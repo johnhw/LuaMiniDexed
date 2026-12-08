@@ -1,0 +1,60 @@
+#!/bin/bash
+#
+# Build a MiniDexed kernel (kernel8.img) for QEMU's raspi3b machine.
+#
+# Same system options as ../build.sh uses for RPI=3, except that USE_SDHOST is
+# left out (QEMU does not emulate the SDHOST controller) and circle-stdlib is
+# configured with --qemu (adds -DNO_SDHOST -DLEAVE_QEMU_ON_HALT).
+#
+# Usage: qemu/build.sh [--full]
+#   --full   reconfigure and rebuild circle-stdlib even if already set up for QEMU
+#
+# Needs the aarch64-none-elf toolchain on PATH, or in $TOOLCHAIN_DIR
+# (default ~/toolchains/arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-elf),
+# and the submodules checked out (./submod.sh).
+#
+# Note: this configures circle-stdlib in place. A kernel built afterwards with
+# ../build.sh reconfigures it again for hardware, and vice versa.
+#
+set -e
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+: "${TOOLCHAIN_DIR:=$HOME/toolchains/arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-elf}"
+if [ -d "$TOOLCHAIN_DIR/bin" ]; then
+	export PATH="$TOOLCHAIN_DIR/bin:$PATH"
+fi
+if ! command -v aarch64-none-elf-gcc >/dev/null; then
+	echo "aarch64-none-elf-gcc not found: put it on PATH or set TOOLCHAIN_DIR" >&2
+	exit 1
+fi
+
+cd "$REPO"
+if [ ! -f circle-stdlib/configure ]; then
+	echo "circle-stdlib submodule missing: run ./submod.sh first" >&2
+	exit 1
+fi
+
+CONFIG=circle-stdlib/libs/circle/Config.mk
+if [ "$1" == "--full" ] \
+   || ! grep -q -- '-DLEAVE_QEMU_ON_HALT' "$CONFIG" 2>/dev/null \
+   || ! grep -q '^RASPPI = 3' "$CONFIG"
+then
+	echo "*** Configuring and building circle-stdlib for QEMU (raspi3b)"
+	cd circle-stdlib
+	make mrproper || true
+	./configure -r 3 --qemu --prefix aarch64-none-elf- \
+		-o USE_PWM_AUDIO_ON_ZERO -o SAVE_VFP_REGS_ON_IRQ -o REALTIME \
+		-o SCREEN_DMA_BURST_LENGTH=1 -o ARM_ALLOW_MULTI_CORE \
+		-o KERNEL_MAX_SIZE=0x400000
+	make -j
+	for addon in display wlan sensor Properties; do
+		(cd libs/circle/addon/$addon && (make clean || true) && make -j)
+	done
+	cd ..
+	(cd src && make clean)
+fi
+
+echo "*** Building MiniDexed"
+cd src
+make -j
+ls -la kernel8.img kernel8.elf

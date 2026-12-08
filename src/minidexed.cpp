@@ -23,6 +23,7 @@
 #include <circle/sound/pwmsoundbasedevice.h>
 #include <circle/sound/i2ssoundbasedevice.h>
 #include <circle/sound/hdmisoundbasedevice.h>
+#include "nullsoundbasedevice.h"
 #include <circle/net/syslogdaemon.h>
 #include <circle/net/ipaddress.h>
 #include <circle/gpiopin.h>
@@ -220,6 +221,13 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		// TODO: Remove this line, when this has been fixed in the driver.
 		m_bChannelsSwapped = !m_bChannelsSwapped;
 #endif
+	}
+	else if (strcmp (pDeviceName, "null") == 0)
+	{
+		LOGNOTE ("Null sound device (no audio output)");
+
+		m_pSoundDevice = new CNullSoundBaseDevice (pConfig->GetSampleRate (),
+							   pConfig->GetChunkSize ());
 	}
 	else
 	{

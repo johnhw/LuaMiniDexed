@@ -97,6 +97,7 @@ public:
                   mScreenUnbuffered (mOptions.GetWidth (), mOptions.GetHeight ()),
                   mScreen (&mScreenUnbuffered),
                   mbScreenAvailable (false),
+                  mpSerial (0),
                   mTimer (&mInterrupt),
                   mLogger (mOptions.GetLogLevel (), &mTimer)
         {
@@ -110,12 +111,19 @@ public:
                 }
 
                 mbScreenAvailable = mScreenUnbuffered.Initialize ();
-#if 0
-                if (!mSerial.Initialize (115200))
+
+                // Serial debug logging: only when requested with "logdev=ttyS1"
+                // in cmdline.txt, because the same UART (GPIO14/15) is otherwise
+                // used for serial MIDI. Serial MIDI is disabled in this case.
+                if (strcmp (mOptions.GetLogDevice (), "ttyS1") == 0)
                 {
-                        return false;
+                        mpSerial = new CSerialDevice (&mInterrupt);
+                        if (!mpSerial->Initialize (115200))
+                        {
+                                delete mpSerial;
+                                mpSerial = 0;
+                        }
                 }
-#endif
                 CDevice *pTarget =
                         mDeviceNameService.GetDevice (mOptions.GetLogDevice (), false);
                 if (pTarget == 0)
@@ -133,9 +141,9 @@ public:
 
 protected:
         CScreenDevice   mScreenUnbuffered;
-        //CSerialDevice   mSerial;
         CWriteBufferDevice mScreen;
         bool            mbScreenAvailable;
+        CSerialDevice   *mpSerial;      // only set when logging to ttyS1
         CTimer          mTimer;
         CLogger         mLogger;
 };
@@ -197,7 +205,15 @@ public:
                         return false;
                 }
 
-                if (!mConsole.Initialize ())
+                CConsole *pConsole = &mConsole;
+                if (mpSerial != 0)
+                {
+                        // Serial debug logging is active: send stdout
+                        // (printf, std::cout) to the serial port as well
+                        pConsole = new CConsole (&mNullDevice, mpSerial);
+                }
+
+                if (!pConsole->Initialize ())
                 {
                         return false;
                 }
@@ -205,7 +221,7 @@ public:
                 // Initialize newlib stdio with a reference to Circle's console
                 // (Remove mFileSystem as a parameter to mirror change in circle-stdlib's
                 //  commit "Remove obsolete FATFS-related code", dated Dec 2022)
-                CGlueStdioInit (mConsole);
+                CGlueStdioInit (*pConsole);
 
                 mLogger.Write (GetKernelName (), LogNotice, "Compile time: " __DATE__ " " __TIME__);
 

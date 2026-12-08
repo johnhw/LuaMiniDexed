@@ -1,0 +1,53 @@
+#!/bin/bash
+#
+# Mirror this repo's working tree (including uncommitted and untracked,
+# non-ignored files) into a clone on the Linux filesystem, for building there.
+#
+# Why: the Dropbox checkout under /mnt/c has CRLF line endings (bash cannot
+# run CRLF scripts) and building inside Dropbox is slow and syncs gigabytes of
+# build output. Text files are copied with CRLF converted to LF. Only files
+# whose content differs are written, so make does not rebuild everything.
+# Submodules (circle-stdlib, Synth_Dexed, CMSIS_5) are not touched: the clone
+# has its own, set up with ./submod.sh.
+#
+# Usage: notes/sync-to-build-clone.sh [DEST]   (default DEST: ~/build/MiniDexed-qemu)
+#
+set -e
+SRC=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+DST=${1:-$HOME/build/MiniDexed-qemu}
+[ -d "$DST/.git" ] || { echo "$DST is not a git clone (see notes/build.md)" >&2; exit 1; }
+
+python3 - "$SRC" "$DST" <<'PY'
+import os, subprocess, sys
+src, dst = sys.argv[1], sys.argv[2]
+def files(repo):
+    out = subprocess.run(['git', '-C', repo, 'ls-files', '-co', '--exclude-standard', '-z'],
+                         capture_output=True, check=True).stdout
+    subs = set(subprocess.run(['git', '-C', repo, 'config', '--file', '.gitmodules',
+                               '--get-regexp', 'path'], capture_output=True).stdout.decode().split()[1::2])
+    return {f for f in out.decode().split('\0') if f and f.split('/')[0] not in subs
+            and os.path.isfile(os.path.join(repo, f))}
+written = removed = 0
+srcfiles = files(src)
+for f in sorted(srcfiles):
+    data = open(os.path.join(src, f), 'rb').read()
+    if b'\0' not in data[:8192]:                  # text: normalise to LF
+        data = data.replace(b'\r\n', b'\n')
+    target = os.path.join(dst, f)
+    if os.path.exists(target) and open(target, 'rb').read() == data:
+        continue
+    os.makedirs(os.path.dirname(target) or '.', exist_ok=True)
+    mode = os.stat(os.path.join(src, f)).st_mode
+    open(target, 'wb').write(data)
+    if f.endswith('.sh') or (mode & 0o111 and data.startswith(b'#!')):
+        os.chmod(target, 0o755)
+    print('updated', f); written += 1
+# files tracked in the clone that no longer exist in the source tree
+tracked = subprocess.run(['git', '-C', dst, 'ls-files', '-z'], capture_output=True,
+                         check=True).stdout.decode().split('\0')
+for f in tracked:
+    if f and f not in srcfiles and os.path.isfile(os.path.join(dst, f)) \
+       and not os.path.exists(os.path.join(src, f)):
+        os.remove(os.path.join(dst, f)); print('removed', f); removed += 1
+print(f'sync: {written} file(s) updated, {removed} removed -> {dst}')
+PY

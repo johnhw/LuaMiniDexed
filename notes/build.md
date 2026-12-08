@@ -1,0 +1,236 @@
+# Building MiniDexed and running it in QEMU
+
+Working notes for this fork, for Claude and for us. Environment: WSL2, Ubuntu
+24.04, x86_64. The repo lives in Dropbox at
+`/mnt/c/Users/John/Dropbox/devel/MiniDexed`.
+
+## Don't build in the Dropbox checkout
+
+* Every file in the Dropbox working tree has CRLF line endings. That's why
+  `git status` shows almost everything as modified; `git diff --ignore-cr-at-eol`
+  is empty. Bash can't run the CRLF scripts (`build.sh`, `submod.sh`).
+* Building on `/mnt/c` is slow, and Dropbox would sync gigabytes of build output.
+
+So the builds run in two clones on the Linux filesystem:
+
+| Clone | Purpose |
+|---|---|
+| `~/build/MiniDexed` | hardware kernels for all Pi models (same steps as CI) |
+| `~/build/MiniDexed-qemu` | QEMU kernel (Pi 3, circle-stdlib configured with `--qemu`) |
+
+They're separate because circle-stdlib is configured in place: switching one
+clone between hardware and QEMU forces a full circle-stdlib rebuild every time.
+
+Edit in the Dropbox tree, then copy the edits into a clone:
+
+```
+notes/sync-to-build-clone.sh                       # -> ~/build/MiniDexed-qemu
+notes/sync-to-build-clone.sh ~/build/MiniDexed     # -> hardware clone
+```
+
+The sync script copies tracked files and untracked files that aren't ignored,
+uncommitted changes included. It converts CRLF to LF and rewrites only files
+whose content changed. It doesn't touch submodules. Run it with
+`tr -d '\r' < notes/sync-to-build-clone.sh | bash -s -- [DEST]` if the Dropbox
+copy of the script itself has CRLF line endings.
+
+New files written from WSL get LF line endings. Keep them LF: committing the
+CRLF working tree would rewrite every file in git.
+
+## One-time setup
+
+### Packages (need sudo)
+
+`sudo` asks for a password. A `!` command in Claude Code can't prompt for one,
+so the user has to run these in a separate WSL terminal:
+
+```
+sudo apt-get install -y texinfo                         # makeinfo: newlib build fails without it
+sudo apt-get install -y qemu-system-arm dosfstools mtools  # QEMU + SD image tools
+sudo apt-get install -y gdb-multiarch                   # GDB for AArch64 (see Debugging)
+```
+
+Already on the system: make, gcc, git, wget, xz, python3.
+
+### Toolchains (Arm GNU 13.3.rel1, same as CI)
+
+```
+mkdir -p ~/toolchains && cd ~/toolchains
+for t in aarch64-none-elf arm-none-eabi; do
+  wget -q https://developer.arm.com/-/media/Files/downloads/gnu/13.3.rel1/binrel/arm-gnu-toolchain-13.3.rel1-x86_64-$t.tar.xz
+  tar xf arm-gnu-toolchain-13.3.rel1-x86_64-$t.tar.xz && rm arm-gnu-toolchain-13.3.rel1-x86_64-$t.tar.xz
+done
+```
+
+* `aarch64-none-elf` builds the Pi 3, 4 and 5 kernels (64-bit).
+* `arm-none-eabi` builds the Pi 1 and 2 kernels (32-bit).
+
+### Clones
+
+```
+mkdir -p ~/build && cd ~/build
+git clone /mnt/c/Users/John/Dropbox/devel/MiniDexed MiniDexed
+(cd MiniDexed && sh -ex ./submod.sh)           # fetches submodules at pinned commits
+cp -a MiniDexed MiniDexed-qemu                 # second clone, submodules included
+notes/sync-to-build-clone.sh ~/build/MiniDexed      # bring both up to date
+notes/sync-to-build-clone.sh ~/build/MiniDexed-qemu
+```
+
+## Hardware build (all Pi models)
+
+```
+~/build/MiniDexed/notes/build-hw-all.sh            # all models, ~20 min
+~/build/MiniDexed/notes/build-hw-all.sh ~/build/MiniDexed 4   # Pi 4 only
+```
+
+This calls `build.sh` once per model, as CI does. `build.sh` rebuilds
+circle-stdlib from scratch each time. The kernels end up in
+`~/build/MiniDexed/sdcard/`:
+
+| Model | Kernel |
+|---|---|
+| Pi 5 | `kernel_2712.img` |
+| Pi 4 | `kernel8-rpi4.img` |
+| Pi 3 | `kernel8.img` |
+| Pi 2 | `kernel7.img` |
+| Pi 1 / Zero | `kernel.img` |
+
+A full SD card also needs the Circle boot files, `config.txt`, `minidexed.ini`,
+`performance.ini`, the performances and the WLAN firmware. See the "Prepare SD
+card content" step in `.github/workflows/build.yml`. That step hasn't been
+scripted here yet.
+
+## QEMU (headless boot, startup and debug testing)
+
+Scripts are in `qemu/`. Run them from inside the QEMU clone:
+
+```
+cd ~/build/MiniDexed-qemu
+qemu/build.sh            # configures circle-stdlib for QEMU if needed (~5 min first time), then builds src
+qemu/make-sd.sh          # creates qemu/out/sd.img (FAT32, 64 MB) from src/*.ini
+qemu/run.sh -t 30        # boot for 30 s; log on the terminal
+```
+
+* `qemu/build.sh` uses the same options as `build.sh` with `RPI=3`, minus
+  `USE_SDHOST` (QEMU doesn't emulate that SD controller), plus `configure --qemu`.
+  `--full` forces a circle-stdlib rebuild. Otherwise only `src` is rebuilt
+  (about a minute).
+* `qemu/make-sd.sh` sets `SoundDevice=null`. Arguments override `minidexed.ini`
+  settings: `qemu/make-sd.sh ProfileEnabled=1 MIDIDumpEnabled=1`. Files in
+  `qemu/extra/` are copied to the image root, e.g. `qemu/extra/sysex/voice/*.syx`.
+* `qemu/run.sh` options:
+
+| Option | Effect |
+|---|---|
+| `-t SECS` | stop after SECS seconds (non-interactive) |
+| `-l FILE` | write the serial log to FILE instead of the terminal |
+| `-g` | start halted and wait for GDB on `:1234` |
+| `-d` | write QEMU guest errors and unimplemented-device accesses to `qemu/out/qemu-debug.log` |
+| `-m SOCK` | QEMU monitor on a unix socket |
+| `-L N` | Circle log level (default 4, debug) |
+
+  Without `-t`, the serial port and QEMU monitor share the terminal:
+  `Ctrl-A X` quits, `Ctrl-A C` toggles the monitor.
+* The underlying command:
+
+  ```
+  qemu-system-aarch64 -M raspi3b -kernel src/kernel8.img \
+    -drive file=qemu/out/sd.img,if=sd,format=raw -serial stdio -display none \
+    -semihosting -append "logdev=ttyS1 loglevel=4"
+  ```
+
+  `-append` becomes the kernel command line, which is `cmdline.txt` on hardware.
+
+### A good boot looks like this
+
+```
+logger: Circle 50.0.1 started on Raspberry Pi 3 Model B 1GB (AArch64)
+emmc: Found a valid version 2.00 SD card
+minidexed: Null sound device (no audio output)
+ui: LCD initialized
+serialmididevice: Serial MIDI disabled: UART is used for logging (logdev=ttyS1)
+Performance: Loaded Default Performance Bank - Last Performance: 1
+mcore: CPU core 1 started   (cores 2 and 3 too)
+minidexed: CMiniDexed::Initialize: InitNetwork() called
+```
+
+`partm: Drive has no supported partition` is harmless: the image has no
+partition table, and Circle mounts the FAT volume directly.
+
+With `ProfileEnabled=1`, a `GetChunk: Maximum duration ...` line every few
+seconds shows the audio loop is running. QEMU emulates the CPU in software,
+2–6× slower than a real Pi, so the percentage means nothing for real-time
+performance.
+
+### Limits
+
+* Only the Pi 3 model is used. QEMU 8.2 has no `raspi4b`, and no QEMU version
+  emulates a Pi 5. Problems specific to the Pi 4 or 5 won't show up.
+* No PWM, I2S or HDMI audio emulation, so audio must use `SoundDevice=null`.
+* QEMU emulates USB (`-device usb-kbd` etc.), but USB MIDI hasn't been tried.
+  Networking needs a patched QEMU; see
+  `circle-stdlib/libs/circle/doc/qemu.txt`.
+
+## Source changes that made QEMU work (fork-local)
+
+1. **`SoundDevice=null`** (`src/nullsoundbasedevice.{h,cpp}`, selected in
+   `src/minidexed.cpp`). Without it, QEMU hangs completely during
+   `CMiniDexed::Initialize`, inside `CDMASoundBuffers::Start()`. The cause:
+   * QEMU's BCM2835 DMA model runs a transfer immediately, ignoring the
+     PWM/I2S pacing signal (DREQ).
+   * Circle's sound buffers chain their DMA control blocks in a loop, so the
+     transfer never ends. QEMU runs it inside the guest's register write while
+     holding its global lock (BQL).
+   * The QEMU main loop is starved, so the monitor doesn't answer, SIGTERM is
+     ignored (only `kill -9` works), and the serial port goes quiet.
+
+   The null device drains the sound queue at the sample rate from a 100 Hz
+   timer handler, so MiniDexed's audio loop runs at real-time pace.
+2. **Opt-in serial debug logging** (`src/circle_stdlib_app.h`). This used to be
+   disabled with `#if 0`. With `logdev=ttyS1` on the command line, the PL011
+   UART is set up at 115200 baud as the log device, and stdout (printf,
+   std::cout, e.g. `MIDIDumpEnabled` and profiler output) goes there too.
+   Otherwise nothing changes: the log goes to the screen.
+3. **Serial MIDI yields the UART** (`src/serialmididevice.{h,cpp}`). Serial MIDI
+   uses the same UART (device 0, GPIO14/15). If `ttyS1` is already registered
+   for logging, serial MIDI creates no UART driver and logs that it's disabled.
+   Two drivers for UART 0 would fail an assertion; assertions are on, because
+   Circle doesn't define NDEBUG.
+
+These changes also apply on real hardware:
+* `SoundDevice=null` runs MiniDexed without a DAC.
+* Adding `logdev=ttyS1` to `cmdline.txt` gives a serial debug log on GPIO14
+  (TX) and GPIO15 (RX) at 115200 baud 8N1, through a 3.3 V USB-TTL adapter.
+  Serial MIDI is off while it's set.
+
+## Debugging
+
+* **GDB:** run `qemu/run.sh -g` in one terminal, then in another:
+  `gdb-multiarch src/kernel8.elf -ex 'target remote :1234'`, then `break ...`
+  and `continue`.
+  * Ubuntu's plain `gdb` is x86-only (`set architecture aarch64` fails).
+  * The toolchain's `aarch64-none-elf-gdb` needs `libncursesw.so.5`, which
+    Ubuntu 24.04 doesn't have. Use `gdb-multiarch`.
+* **Finding where a hang is when GDB and the monitor are unresponsive.** Use
+  this when QEMU's main loop is starved (see change 1). It's how the DMA hang
+  was found: trace translated blocks, then map the last addresses to source.
+
+  ```
+  timeout -s KILL 15 qemu-system-aarch64 ... -d in_asm -D /tmp/inasm.log
+  grep -A1 '^IN' /tmp/inasm.log | grep -oE '^0x[0-9a-f]+' | tail -40 \
+    | xargs aarch64-none-elf-addr2line -f -C -p -e src/kernel8.elf | uniq
+  ```
+
+  Checking `/proc/<qemu pid>/task/*/stat` and `wchan` shows the main thread
+  waiting on a futex while the vCPU threads spin, which points to lock
+  starvation. `gdb -p` on QEMU doesn't work: `ptrace_scope` is 1.
+* **Monitor commands from a script:** run `qemu/run.sh -m /tmp/mon.sock`, then
+  send commands such as `info status`, `info registers -a` or
+  `screendump /path/x.ppm` with a small Python unix-socket client. `socat`
+  isn't installed.
+* **Stopping QEMU from a script:**
+  * Use `timeout`, which `qemu/run.sh -t` does for you.
+  * Don't use `pkill -f qemu-system-aarch64` in a shell command line that
+    itself contains that string: it matches and kills its own shell. Use
+    `pkill qemu-system-aa` instead (process names are cut to 15 characters).
+  * A wedged QEMU only dies with `-9`.

@@ -47,12 +47,13 @@ public:
 private:
 	CConfig *m_pConfig;
 
-	CSerialDevice m_Serial;
+	// Null if the UART is already in use (e.g. as the log device, "logdev=ttyS1")
+	CSerialDevice *m_pSerial;
 	unsigned m_nSerialState;
 	unsigned m_nSysEx;
 	u8 m_SerialMessage[MAX_MIDI_MESSAGE];
 
-	CWriteBufferDevice m_SendBuffer;
+	CWriteBufferDevice *m_pSendBuffer;
 };
 
 #endif
