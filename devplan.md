@@ -25,7 +25,7 @@ still open.
 | 1 | LuaJIT built into the kernel, "hello world" over serial | Done |
 | 2 | One small component rewritten and tested for equivalence (config loader) | Done |
 | 3 | Migration plan (`notes/lua-plan.md`) | Done |
-| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–D2 done; E next |
+| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–E done; F next |
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Not started (basic hooks exist: `events.on`) |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
 | 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
@@ -80,15 +80,21 @@ A ─┬─ B ── C ──────────────┐
 - **Results.**
   - `tests/run-parse.sh`: Lua parsing matches C++ exactly (821 trace lines).
   - With Lua also handling the messages, the synth and midi lines match per category.
-### Next
+### Done: E, inputs
 
-- **E, inputs.**
-  - GPIO buttons are polled from Lua, with the click, double-click and long-press state
-    machine.
-  - Encoder events go to the queue; the encoder IRQ stays in C++.
-  - The mapping from buttons to menu events becomes config data.
-  - MIDI buttons move from `md_ui_midi` into this.
-  - Test: replay button and encoder scripts and compare menu-event traces.
+- `buttons.lua` is the click, double-click and long-press state machine.
+  `test buttons` compares it with `CUIButton` over 1.4 million generated steps.
+- `ui.lua` (`LuaUI=1`, or `ui on` on the console) does the following:
+  - polls the GPIO buttons and handles the MIDI buttons;
+  - maps button events to menu events (data: `ui.ButtonEvents`);
+  - handles the encoder.
+- C++ hands over through a `"ui"` event device. MIDI buttons and encoder events are queued
+  for Lua when it is routed, and C++ takes over again if Lua stops.
+- `tests/run-ui.sh`: menu and synth traces match C++ under two sets of settings.
+- QEMU reads all GPIO pins as 0, so GPIO buttons are tested only through the state machine.
+  They need a check on real hardware.
+
+### Next
 - **F, menus.**
   - Menu definitions become Lua tables, with one engine for navigation, editing and
     shortcuts, and formatters per parameter. The timers move to the Lua scheduler.
@@ -156,7 +162,7 @@ A ─┬─ B ── C ──────────────┐
      stray note.
    - Fixed in Step 8.
 3. **Kernel size.**
-   - The Pi 4 kernel is 4,011,072 bytes of its 4 MB (0x400000) limit, with about 180 KB left.
+   - The Pi 4 kernel is 4,023,840 bytes of its 4 MB (0x400000) limit, with about 170 KB left.
    - Options, in order: compress the embedded Lua source, then use bytecode, then raise the
      limit (needs a clean Circle rebuild).
    - A decision is needed before phase F, which is large.
@@ -204,6 +210,16 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
 - A SysEx that fits in its first packet is never sent, and swallows the next message.
 - A status byte inside a SysEx drops both the SysEx and that message.
 
+**Buttons and encoder (E):**
+- Button time is counted in main-loop steps (at least 100 us apart), not in real time, so a
+  slow main loop stretches the timeouts.
+- The 16-bit step timer means a timeout above 6553 ms never ends.
+- A MIDI button held past the long-press timeout does nothing (MIDI buttons only click).
+- With a double click bound, a single click fires only when the double-click timeout ends.
+- The button names and events are fixed (11 GPIO, 11 MIDI); the Lua version has no limit, but
+  the settings name only these.
+- The encoder reboots after 120 s of holding the switch, with no setting.
+
 **PC keyboard:**
 - The key map and velocity used to be hard-coded. They are now `pckeyboard.Keys` and
   `pckeyboard.Velocity`, but there is no setting for them yet.
@@ -240,13 +256,15 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
   - The runners are `tests/run-midi.sh`, `tests/run-parse.sh` and
     `tests/run-qemu.sh <cmd> [expected]`, plus the `test NAME` console command for the
     in-kernel comparisons (config, perf, voices).
-- **Regression set before each commit:** `tests/run-all.sh` (about 1.5 minutes):
+- **Regression set before each commit:** `tests/run-all.sh` (about 2 minutes):
   - smoke (against `tests/expected/smoke.trace`);
   - queue;
   - voices;
   - perf;
   - midi;
   - parse;
+  - ui;
+  - every in-kernel test in `tests/lua/` (`test buttons`, ...);
   - a Pi 4 build (`notes/build-hw-all.sh ~/build/MiniDexed 4`) with a kernel-size check.
 - Builds run in Linux clones synced from this tree (`notes/sync-to-build-clone.sh`).
 

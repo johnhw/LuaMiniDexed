@@ -7,12 +7,14 @@
 local events = require "events"
 local console = require "console"
 local midi = require "midi"
+local ui = require "ui"
 local config = require "config"
 
 local M = {}
 
 function M.start()
 	midi.start(config.current)
+	ui.start(config.current)
 	console.start()
 	print("Lua main started")
 end
@@ -36,6 +38,7 @@ function M.tick()
 		if gap > 5000 then loop.gaps_over_5ms = loop.gaps_over_5ms + 1 end
 	end
 	events.drain()
+	ui.tick()
 	console.poll()
 	last_end = tonumber(native.md_clock_us())
 	loop.ticks = loop.ticks + 1

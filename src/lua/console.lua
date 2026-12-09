@@ -152,6 +152,20 @@ commands.raw = { function(args)
 	events.drain()
 end, "DEVICE HEX...", "inject raw input: serial MIDI bytes (ttyS1), a key report (ukbd1)" }
 
+commands.ui = { function(args)
+	local ui = require "ui"
+	if args[1] then ui.enable(args[1] ~= "off") end
+	log("UI input: %s", ui.enabled() and "Lua" or "C++")
+end, "[on|off]", "let Lua handle the buttons, MIDI buttons and encoder" }
+
+local EncoderEvents = { cw = 0, ccw = 1, down = 2, up = 3, hold = 7 }
+commands.encoder = { function(args)
+	local e = EncoderEvents[args[1] or ""]
+	if not e then return nil, "usage: encoder cw|ccw|down|up|hold [SECONDS]" end
+	native.md_test_encoder(e, tonumber(args[2]) or 0)
+	events.drain()
+end, "cw|ccw|down|up|hold [SECONDS]", "inject a rotary encoder event" }
+
 commands.latency = { function(args)
 	local main = require "main"
 	if args[1] == "reset" then

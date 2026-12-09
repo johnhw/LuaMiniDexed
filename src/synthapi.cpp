@@ -26,6 +26,8 @@
 #include "mididevice.h"
 #include "userinterface.h"
 #include <circle/synchronize.h>
+#include <circle/gpiopin.h>
+#include <circle/startup.h>
 #include <assert.h>
 
 static CMiniDexed *s_pSynth = 0;
@@ -277,6 +279,44 @@ void md_perf_bank_lsb (unsigned nValue)
 void md_perf_program (unsigned nValue)
 {
 	if (s_pSynth != 0) s_pSynth->ProgramChangePerformance (nValue);
+}
+
+// User interface
+
+static const unsigned MaxGPIOPins = 54;
+static CGPIOPin *s_pGPIOPins[MaxGPIOPins];
+
+// Reads a GPIO pin as an input with pull-up (set up on the first read).
+// Returns 0 or 1, or -1 for an invalid pin.
+int md_gpio_read (unsigned nPin)
+{
+	if (nPin >= MaxGPIOPins)
+	{
+		return -1;
+	}
+
+	if (s_pGPIOPins[nPin] == 0)
+	{
+		s_pGPIOPins[nPin] = new CGPIOPin (nPin, GPIOModeInputPullUp);
+	}
+
+	return s_pGPIOPins[nPin]->Read () ? 1 : 0;
+}
+
+void md_menu_event (unsigned nEvent)
+{
+	if (s_pSynth != 0) s_pSynth->GetUserInterface ()->MenuEvent (nEvent);
+}
+
+void md_reboot (void)
+{
+	reboot ();
+}
+
+// Test only: an encoder event (CKY040::TEvent), as if the encoder sent it
+void md_test_encoder (unsigned nEvent, unsigned nHoldSeconds)
+{
+	if (s_pSynth != 0) s_pSynth->GetUserInterface ()->InjectEncoderEvent (nEvent, nHoldSeconds);
 }
 
 // Performances. These ask the synthesizer to load or save; it does so in

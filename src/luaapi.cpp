@@ -127,6 +127,11 @@ bool CLuaAPI::PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 	return Push (nDevice, MD_EV_MIDI, pMessage, nLength, nCable);
 }
 
+bool CLuaAPI::IsRouted (unsigned nDevice, unsigned nMask)
+{
+	return nDevice < MaxDevices && (s_RouteMask[nDevice] & nMask) == nMask;
+}
+
 bool CLuaAPI::PushRaw (unsigned nDevice, unsigned nKind, const uint8_t *pData, size_t nLength)
 {
 	if (nDevice >= MaxDevices || !(s_RouteMask[nDevice] & MD_ROUTE_RAW))

@@ -64,6 +64,10 @@ class CMiniDexed;
 		MD_EV_BYTES = 1,	/* MIDI bytes from a stream (serial) */	\
 		MD_EV_KEYS = 2,		/* USB keyboard report: modifiers, */	\
 					/* 6 key codes */			\
+		MD_EV_UI = 3,		/* UI input (device "ui"): */		\
+		MD_UI_ENCODER = 1,	/*   1, CKY040::TEvent, hold seconds */	\
+		MD_UI_MIDI = 2,		/*   2, MIDI button channel, type, */	\
+					/*   data 1, data 2 */			\
 		MD_ROUTE_RAW = 0x10000	/* md_midi_route: Lua parses the */	\
 					/* device's raw input */		\
 	};								\
@@ -195,6 +199,10 @@ extern "C"
 	X (void, md_perf_bank_msb, (unsigned nValue))			\
 	X (void, md_perf_bank_lsb, (unsigned nValue))			\
 	X (void, md_perf_program, (unsigned nValue))			\
+	/* User interface (synthapi.cpp) */				\
+	X (int, md_gpio_read, (unsigned nPin))	/* input, pull-up; -1: bad pin */ \
+	X (void, md_menu_event, (unsigned nEvent))	/* CUIMenu::TMenuEvent */ \
+	X (void, md_reboot, (void))					\
 	/* Performances: done later in the main loop (CMiniDexed::Process) */ \
 	X (void, md_perf_select, (unsigned nID))			\
 	X (void, md_perf_bank_select, (unsigned nBank))			\
@@ -207,7 +215,8 @@ extern "C"
 	X (int, md_test_voices, (const char *pDir, int bHeaderless, char *pDump, unsigned nSize)) \
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
 	X (int, md_test_button, (const unsigned *pConfig, const uint8_t *pLevels, \
-				 unsigned nSteps, uint8_t *pEvents))
+				 unsigned nSteps, uint8_t *pEvents))	\
+	X (void, md_test_encoder, (unsigned nEvent, unsigned nHoldSeconds))
 
 extern "C"
 {
@@ -243,6 +252,9 @@ public:
 	// routed with MD_ROUTE_RAW and the event was queued. IRQ safe.
 	static bool PushRaw (unsigned nDevice, unsigned nKind,
 			     const uint8_t *pData, size_t nLength);
+
+	// Whether all of the bits of nMask are routed for the device
+	static bool IsRouted (unsigned nDevice, unsigned nMask);
 
 	// Routes all MIDI back to C++ (when Lua has stopped)
 	static void ResetRoutes (void);

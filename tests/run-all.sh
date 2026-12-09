@@ -3,7 +3,7 @@
 # The regression set run before each commit (see devplan.md): the smoke,
 # queue, voices and perf tests and the MIDI equivalence suites, in QEMU.
 # Each run stops at its "quit" or, if it hangs, at its time limit (QEMU is
-# killed). Exit status 0 if all pass. About 1.5 minutes.
+# killed). Exit status 0 if all pass. About 2 minutes.
 #
 # Usage: tests/run-all.sh   (after qemu/build.sh)
 #
@@ -28,6 +28,7 @@ for t in voices perf; do
 done
 run midi "$TESTS/run-midi.sh"
 run parse "$TESTS/run-parse.sh"
+run ui "$TESTS/run-ui.sh"
 for t in "$TESTS"/lua/*.lua; do
 	name=$(basename "$t" .lua)
 	case $name in voices|perf) continue ;; esac	# run above, with their data

@@ -26,6 +26,7 @@
 #include "userinterface.h"
 #include "sysexfileloader.h"
 #include "config.h"
+#include "trace.h"
 #include <math.h>
 #include <circle/sysconfig.h>
 #include <assert.h>
@@ -382,6 +383,11 @@ CUIMenu::CUIMenu (CUserInterface *pUI, CMiniDexed *pMiniDexed, CConfig *pConfig)
 
 void CUIMenu::EventHandler (TMenuEvent Event)
 {
+	if (Event >= MenuEventSelect)	// input events, not display updates
+	{
+		TRACE (TraceMenu, "event %u", (unsigned) Event);
+	}
+
 	switch (Event)
 	{
 	case MenuEventBack:				// pop menu

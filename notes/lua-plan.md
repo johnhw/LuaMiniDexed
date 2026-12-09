@@ -124,6 +124,24 @@ stays in C++, since thru needs whole messages. Quirks kept, for step 7:
 * If Lua stops while parsing, the C++ parser takes over with its old state
   (its last keys or a half message): at most a stray note on or off.
 
+**E result:** the button state machine, MIDI buttons, the button-to-menu
+mapping and the encoder are in `buttons.lua` and `ui.lua` (`LuaUI=1`), and
+match C++. The menus are still C++ (phase F). Quirks kept, for step 7:
+* Button time is counted in steps, one per main-loop pass at least 100 us
+  after the last, not in real time. A slow main loop stretches the
+  double-click and long-press timeouts.
+* The step timer is 16 bits, so a timeout above 6553 ms never ends.
+* A MIDI button held past the long-press timeout does nothing, because MIDI
+  buttons only have a click.
+* With a double click bound, a single click fires only when the double-click
+  timeout ends, not on release.
+* GPIO buttons share one pin per name list. The defaults put Back, Select,
+  Home and the encoder switch all on GPIO 11, told apart by click, double
+  click and long press.
+* At most 11 GPIO and 11 MIDI buttons, with fixed names and events. The Lua
+  version has no limit, but the settings still only name these 11.
+* The encoder reboots after 120 s of holding the switch, with no setting.
+
 ### 2.3 GC and allocation in the hot path
 
 The MIDI path must not allocate:

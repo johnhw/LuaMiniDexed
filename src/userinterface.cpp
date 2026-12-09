@@ -20,6 +20,7 @@
 #include "userinterface.h"
 #include "minidexed.h"
 #include "trace.h"
+#include "luaapi.h"
 #include <circle/logger.h>
 #include <circle/string.h>
 #include <circle/startup.h>
@@ -39,8 +40,10 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 	m_pUIButtons (0),
 	m_pRotaryEncoder (0),
 	m_bSwitchPressed (false),
-	m_Menu (this, pMiniDexed, pConfig)
+	m_Menu (this, pMiniDexed, pConfig),
+	m_nInjectedHoldSeconds (0)
 {
+	m_nEventDevice = CLuaAPI::RegisterDevice ("ui");
 }
 
 CUserInterface::~CUserInterface (void)
@@ -207,7 +210,8 @@ void CUserInterface::Process (void)
 	{
 		m_pLCDBuffered->Update ();
 	}
-	if (m_pUIButtons)
+	// Unless Lua polls the buttons (lua/ui.lua)
+	if (m_pUIButtons && !CLuaAPI::IsRouted (m_nEventDevice, MD_ROUTE_RAW))
 	{
 		m_pUIButtons->Update();
 	}
@@ -288,6 +292,19 @@ void CUserInterface::LCDWrite (const char *pString)
 
 void CUserInterface::EncoderEventHandler (CKY040::TEvent Event)
 {
+	unsigned nHold = m_nInjectedHoldSeconds;
+	if (Event == CKY040::EventSwitchHold && m_pRotaryEncoder)
+	{
+		nHold = m_pRotaryEncoder->GetHoldSeconds ();
+	}
+
+	// To Lua, if it handles the UI
+	u8 Data[] = { MD_UI_ENCODER, (u8) Event, (u8) (nHold > 255 ? 255 : nHold) };
+	if (CLuaAPI::PushRaw (m_nEventDevice, MD_EV_UI, Data, sizeof Data))
+	{
+		return;
+	}
+
 	switch (Event)
 	{
 	case CKY040::EventSwitchDown:
@@ -322,7 +339,7 @@ void CUserInterface::EncoderEventHandler (CKY040::TEvent Event)
 		break;
 
 	case CKY040::EventSwitchHold:
-		if (m_pRotaryEncoder->GetHoldSeconds () >= 120)
+		if (nHold >= 120)
 		{
 			delete m_pLCD;		// reset LCD
 
@@ -406,6 +423,13 @@ void CUserInterface::UIButtonsEventStub (CUIButton::BtnEvent Event, void *pParam
 
 void CUserInterface::UIMIDICmdHandler (unsigned nMidiCh, unsigned nMidiType, unsigned nMidiData1, unsigned nMidiData2)
 {
+	// To Lua, if it handles the UI (it checks the channel itself)
+	u8 Data[] = { MD_UI_MIDI, (u8) nMidiCh, (u8) nMidiType, (u8) nMidiData1, (u8) nMidiData2 };
+	if (CLuaAPI::PushRaw (m_nEventDevice, MD_EV_UI, Data, sizeof Data))
+	{
+		return;
+	}
+
 	if (m_nMIDIButtonCh == CMIDIDevice::Disabled)
 	{
 		// MIDI buttons are not enabled
@@ -423,6 +447,21 @@ void CUserInterface::UIMIDICmdHandler (unsigned nMidiCh, unsigned nMidiType, uns
 	{
 		m_pUIButtons->BtnMIDICmdHandler (nMidiType, nMidiData1, nMidiData2);
 	}
+}
+
+void CUserInterface::MenuEvent (unsigned nEvent)
+{
+	if (nEvent < CUIMenu::MenuEventUnknown)
+	{
+		m_Menu.EventHandler ((CUIMenu::TMenuEvent) nEvent);
+	}
+}
+
+void CUserInterface::InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds)
+{
+	m_nInjectedHoldSeconds = nHoldSeconds;
+	EncoderEventHandler ((CKY040::TEvent) nEvent);
+	m_nInjectedHoldSeconds = 0;
 }
 
 void CUserInterface::UISetMIDIButtonChannel (unsigned uCh)

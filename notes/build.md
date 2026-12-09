@@ -567,6 +567,48 @@ See `notes/lua-plan.md` for the plan.
   (`tests/run-all.sh`) takes about 1.5 minutes instead of about 25.
 * **Pi 4 kernel:** 4,011,072 bytes (about 180 KB left).
 
+### Phase E: UI input in Lua
+
+* **Button state machine:** `src/lua/buttons.lua` ports `CUIButton`, quirks
+  included. `test buttons` (`tests/lua/buttons.lua`) steps it and a real
+  `CUIButton` (`md_test_button`) through generated press sequences: 147
+  cases, 1.4 million steps, the same events. A debounce fault (19 steps
+  instead of 20) makes 99 of them differ.
+* **UI input:** `src/lua/ui.lua`, switched on by `LuaUI=1` or the console's
+  `ui on`, does what `CUIButtons` and `CUserInterface` did:
+  * builds the GPIO and MIDI buttons from the settings, in the C++ order;
+  * steps them every main-loop pass at least 100 us apart, reading GPIO pins
+    with `md_gpio_read`;
+  * handles MIDI buttons (CCs or notes, on the MIDI button channel);
+  * maps button events to menu events (`ui.ButtonEvents`, data);
+  * handles the encoder: turn, press and turn (which resets the shortcut
+    button), and reboot after 120 s of holding.
+  * Menu events still go to the C++ menus (`md_menu_event`), until phase F.
+* **How C++ hands over:** the UI registers an event device `"ui"`. When it is
+  routed with `MD_ROUTE_RAW`:
+  * `CUserInterface::Process` stops polling the buttons;
+  * MIDI button messages and encoder events are queued for Lua as `MD_EV_UI`
+    events instead of being handled.
+  * If Lua stops, `ResetRoutes` gives the UI back to C++.
+* **Tracing:** `CUIMenu::EventHandler` writes `menu event N` for input events
+  (Select and above).
+* **Console:** `ui [on|off]`, and `encoder cw|ccw|down|up|hold [SECONDS]`,
+  which injects an encoder event.
+* **Equivalence test:** `tests/run-ui.sh` runs `tests/cmd/ui-body.cmd`:
+  * all 11 MIDI buttons as CCs, values 63 and 64, another channel, a long
+    hold;
+  * MIDI buttons as notes;
+  * encoder turns, press and turn, hold.
+
+  It runs with C++, with Lua, and with Lua also dispatching the MIDI, under
+  two sets of settings (CCs on omni; notes on channel 2). The menu lines and
+  the synth lines each match (53 and 42 lines; 15 and 32).
+  * They interleave differently: when C++ dispatches the MIDI, Lua sees a
+    MIDI button message only when the queue drains.
+  * GPIO buttons are off in this test, because QEMU reads every GPIO pin as 0
+    (pressed). Their logic is the state machine that `test buttons` covers.
+* **Pi 4 kernel:** 4,023,840 bytes (about 170 KB left).
+
 ## Debugging
 
 * **GDB:** run `qemu/run.sh -g` in one terminal, then in another:

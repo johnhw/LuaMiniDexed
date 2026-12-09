@@ -52,6 +52,8 @@ M.settings = {
 	-- Devices whose MIDI Lua handles instead of C++ ("*": all, else
 	-- names separated by commas, e.g. "umidi1,ttyS1"). See midi.lua.
 	{ "LuaMIDI",			"string", "" },
+	-- Lua handles the buttons, MIDI buttons and encoder (ui.lua)
+	{ "LuaUI",			"bool",   0 },
 
 	{ "LCDEnabled",			"bool",   0 },
 	{ "LCDPinEnable",		"number", 4 },

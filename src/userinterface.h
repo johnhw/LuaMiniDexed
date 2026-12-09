@@ -58,6 +58,12 @@ public:
 	// To be called from the MIDI device on reception of a MIDI CC message
 	void UIMIDICmdHandler (unsigned nMidiCh, unsigned nMidiType, unsigned nMidiData1, unsigned nMidiData2);
 
+	// A menu event (CUIMenu::TMenuEvent), from Lua (lua/ui.lua)
+	void MenuEvent (unsigned nEvent);
+
+	// An encoder event, as if the encoder had sent it (for tests)
+	void InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds);
+
 private:
 	void LCDWrite (const char *pString);		// Print to optional HD44780 display
 
@@ -89,6 +95,11 @@ private:
 	bool m_bSwitchPressed;
 
 	CUIMenu m_Menu;
+
+	// The "ui" event device: when routed to Lua (MD_ROUTE_RAW), the
+	// buttons, MIDI buttons and encoder are handled by lua/ui.lua
+	unsigned m_nEventDevice;
+	unsigned m_nInjectedHoldSeconds;
 };
 
 #endif
