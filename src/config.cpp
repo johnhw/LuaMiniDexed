@@ -21,10 +21,22 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "config.h"
+#include "luaengine.h"
 #include "../Synth_Dexed/src/dexed.h"
+#include <circle/logger.h>
+#include <assert.h>
 
-CConfig::CConfig (FATFS *pFileSystem)
-:	m_Properties ("minidexed.ini", pFileSystem)
+extern "C"
+{
+#include <lua.h>
+#include <lauxlib.h>
+}
+
+LOGMODULE ("config");
+
+CConfig::CConfig (FATFS *pFileSystem, const char *pFileName)
+:	m_FileName (pFileName),
+	m_Properties (pFileName, pFileSystem)
 {
 }
 
@@ -32,7 +44,7 @@ CConfig::~CConfig (void)
 {
 }
 
-void CConfig::Load (void)
+void CConfig::LoadNative (void)
 {
 	m_Properties.Load ();
 	
@@ -872,4 +884,407 @@ bool CConfig::GetUDPMIDIEnabled (void) const
 const CIPAddress& CConfig::GetUDPMIDIIPAddress (void) const
 {
 	return m_IUDPMIDIIPAddress;
+}
+
+//
+// Loading with Lua (config.lua)
+//
+// Every value the C++ code reads from the configuration, by kind:
+// N: unsigned number, B: boolean, S: string, IP: IP address (may be unset).
+// The first argument is the key in the table returned by config.load().
+//
+#define CONFIG_FIELDS(N, B, S, IP)						\
+	N (ToneGenerators,		m_nToneGenerators)			\
+	N (Polyphony,			m_nPolyphony)				\
+	B (USBGadget,			m_bUSBGadget)				\
+	N (USBGadgetPin,		m_nUSBGadgetPin)			\
+	B (USBGadgetMode,		m_bUSBGadgetMode)			\
+	S (SoundDevice,			m_SoundDevice)				\
+	N (SampleRate,			m_nSampleRate)				\
+	N (ChunkSize,			m_nChunkSize)				\
+	N (DACI2CAddress,		m_nDACI2CAddress)			\
+	B (ChannelsSwapped,		m_bChannelsSwapped)			\
+	N (EngineType,			m_EngineType)				\
+	B (QuadDAC8Chan,		m_bQuadDAC8Chan)			\
+	N (MIDIBaudRate,		m_nMIDIBaudRate)			\
+	S (MIDIThruIn,			m_MIDIThruIn)				\
+	S (MIDIThruOut,			m_MIDIThruOut)				\
+	S (MIDIThru2In,			m_MIDIThru2In)				\
+	S (MIDIThru2Out,		m_MIDIThru2Out)				\
+	B (MIDIThruIgnoreClock,		m_bMIDIThruIgnoreClock)			\
+	B (MIDIThruIgnoreActiveSensing,	m_bMIDIThruIgnoreActiveSensing)		\
+	B (MIDIRXProgramChange,		m_bMIDIRXProgramChange)			\
+	B (IgnoreAllNotesOff,		m_bIgnoreAllNotesOff)			\
+	B (MIDIAutoVoiceDumpOnPC,	m_bMIDIAutoVoiceDumpOnPC)		\
+	B (HeaderlessSysExVoices,	m_bHeaderlessSysExVoices)		\
+	B (ExpandPCAcrossBanks,		m_bExpandPCAcrossBanks)			\
+	N (MIDISystemCCVol,		m_nMIDISystemCCVol)			\
+	N (MIDISystemCCPan,		m_nMIDISystemCCPan)			\
+	N (MIDISystemCCDetune,		m_nMIDISystemCCDetune)			\
+	N (MIDIGlobalExpression,	m_nMIDIGlobalExpression)		\
+	B (LCDEnabled,			m_bLCDEnabled)				\
+	N (LCDPinEnable,		m_nLCDPinEnable)			\
+	N (LCDPinRegisterSelect,	m_nLCDPinRegisterSelect)		\
+	N (LCDPinReadWrite,		m_nLCDPinReadWrite)			\
+	N (LCDPinData4,			m_nLCDPinData4)				\
+	N (LCDPinData5,			m_nLCDPinData5)				\
+	N (LCDPinData6,			m_nLCDPinData6)				\
+	N (LCDPinData7,			m_nLCDPinData7)				\
+	N (LCDI2CAddress,		m_nLCDI2CAddress)			\
+	N (SSD1306LCDI2CAddress,	m_nSSD1306LCDI2CAddress)		\
+	N (SSD1306LCDWidth,		m_nSSD1306LCDWidth)			\
+	N (SSD1306LCDHeight,		m_nSSD1306LCDHeight)			\
+	B (SSD1306LCDRotate,		m_bSSD1306LCDRotate)			\
+	B (SSD1306LCDMirror,		m_bSSD1306LCDMirror)			\
+	N (SPIBus,			m_nSPIBus)				\
+	N (SPIMode,			m_nSPIMode)				\
+	N (SPIClockKHz,			m_nSPIClockKHz)				\
+	B (ST7789Enabled,		m_bST7789Enabled)			\
+	N (ST7789Data,			m_nST7789Data)				\
+	N (ST7789Select,		m_nST7789Select)			\
+	N (ST7789Reset,			m_nST7789Reset)				\
+	N (ST7789Backlight,		m_nST7789Backlight)			\
+	N (ST7789Width,			m_nST7789Width)				\
+	N (ST7789Height,		m_nST7789Height)			\
+	N (ST7789Rotation,		m_nST7789Rotation)			\
+	B (ST7789SmallFont,		m_bST7789SmallFont)			\
+	N (LCDColumns,			m_nLCDColumns)				\
+	N (LCDRows,			m_nLCDRows)				\
+	N (ButtonPinPrev,		m_nButtonPinPrev)			\
+	N (ButtonPinNext,		m_nButtonPinNext)			\
+	N (ButtonPinBack,		m_nButtonPinBack)			\
+	N (ButtonPinSelect,		m_nButtonPinSelect)			\
+	N (ButtonPinHome,		m_nButtonPinHome)			\
+	N (ButtonPinShortcut,		m_nButtonPinShortcut)			\
+	N (ButtonPinPgmUp,		m_nButtonPinPgmUp)			\
+	N (ButtonPinPgmDown,		m_nButtonPinPgmDown)			\
+	N (ButtonPinBankUp,		m_nButtonPinBankUp)			\
+	N (ButtonPinBankDown,		m_nButtonPinBankDown)			\
+	N (ButtonPinTGUp,		m_nButtonPinTGUp)			\
+	N (ButtonPinTGDown,		m_nButtonPinTGDown)			\
+	S (ButtonActionPrev,		m_ButtonActionPrev)			\
+	S (ButtonActionNext,		m_ButtonActionNext)			\
+	S (ButtonActionBack,		m_ButtonActionBack)			\
+	S (ButtonActionSelect,		m_ButtonActionSelect)			\
+	S (ButtonActionHome,		m_ButtonActionHome)			\
+	S (ButtonActionPgmUp,		m_ButtonActionPgmUp)			\
+	S (ButtonActionPgmDown,		m_ButtonActionPgmDown)			\
+	S (ButtonActionBankUp,		m_ButtonActionBankUp)			\
+	S (ButtonActionBankDown,	m_ButtonActionBankDown)			\
+	S (ButtonActionTGUp,		m_ButtonActionTGUp)			\
+	S (ButtonActionTGDown,		m_ButtonActionTGDown)			\
+	N (DoubleClickTimeout,		m_nDoubleClickTimeout)			\
+	N (LongPressTimeout,		m_nLongPressTimeout)			\
+	N (MIDIButtonCh,		m_nMIDIButtonCh)			\
+	N (MIDIButtonNotes,		m_nMIDIButtonNotes)			\
+	N (MIDIButtonPrev,		m_nMIDIButtonPrev)			\
+	N (MIDIButtonNext,		m_nMIDIButtonNext)			\
+	N (MIDIButtonBack,		m_nMIDIButtonBack)			\
+	N (MIDIButtonSelect,		m_nMIDIButtonSelect)			\
+	N (MIDIButtonHome,		m_nMIDIButtonHome)			\
+	N (MIDIButtonPgmUp,		m_nMIDIButtonPgmUp)			\
+	N (MIDIButtonPgmDown,		m_nMIDIButtonPgmDown)			\
+	N (MIDIButtonBankUp,		m_nMIDIButtonBankUp)			\
+	N (MIDIButtonBankDown,		m_nMIDIButtonBankDown)			\
+	N (MIDIButtonTGUp,		m_nMIDIButtonTGUp)			\
+	N (MIDIButtonTGDown,		m_nMIDIButtonTGDown)			\
+	B (EncoderEnabled,		m_bEncoderEnabled)			\
+	N (EncoderPinClock,		m_nEncoderPinClock)			\
+	N (EncoderPinData,		m_nEncoderPinData)			\
+	N (EncoderDetents,		m_nEncoderDetents)			\
+	B (MIDIDumpEnabled,		m_bMIDIDumpEnabled)			\
+	B (ProfileEnabled,		m_bProfileEnabled)			\
+	B (PerformanceSelectToLoad,	m_bPerformanceSelectToLoad)		\
+	N (PerformanceSelectChannel,	m_bPerformanceSelectChannel)		\
+	N (MasterVolume,		m_nMasterVolume)			\
+	B (NetworkEnabled,		m_bNetworkEnabled)			\
+	B (NetworkDHCP,			m_bNetworkDHCP)				\
+	S (NetworkType,			m_NetworkType)				\
+	S (NetworkHostname,		m_NetworkHostname)			\
+	IP (NetworkIPAddress,		m_INetworkIPAddress)			\
+	IP (NetworkSubnetMask,		m_INetworkSubnetMask)			\
+	IP (NetworkDefaultGateway,	m_INetworkDefaultGateway)		\
+	IP (NetworkDNSServer,		m_INetworkDNSServer)			\
+	B (NetworkSyslogEnabled,	m_bSyslogEnabled)			\
+	IP (NetworkSyslogServerIPAddress, m_INetworkSyslogServerIPAddress)	\
+	B (NetworkFTPEnabled,		m_bNetworkFTPEnabled)			\
+	B (UDPMIDIEnabled,		m_bUDPMIDIEnabled)			\
+	IP (UDPMIDIIPAddress,		m_IUDPMIDIIPAddress)
+
+// Readers for one field of the table on top of the Lua stack
+static bool LuaGetField (lua_State *L, const char *pName, int nType)
+{
+	lua_getfield (L, -1, pName);
+	if (lua_type (L, -1) != nType)
+	{
+		LOGERR ("config.lua: %s is a %s, expected a %s", pName,
+			luaL_typename (L, -1), lua_typename (L, nType));
+		lua_pop (L, 1);
+
+		return false;
+	}
+
+	return true;
+}
+
+static bool LuaGet (lua_State *L, const char *pName, unsigned *pValue)
+{
+	if (!LuaGetField (L, pName, LUA_TNUMBER))
+	{
+		return false;
+	}
+
+	lua_Number Value = lua_tonumber (L, -1);
+	lua_pop (L, 1);
+	if (!(0 <= Value && Value <= 0xFFFFFFFFU) || Value != (lua_Number) (unsigned) Value)
+	{
+		LOGERR ("config.lua: %s is out of range", pName);
+
+		return false;
+	}
+
+	*pValue = (unsigned) Value;
+
+	return true;
+}
+
+static bool LuaGetBool (lua_State *L, const char *pName, bool *pValue)
+{
+	if (!LuaGetField (L, pName, LUA_TBOOLEAN))
+	{
+		return false;
+	}
+
+	*pValue = lua_toboolean (L, -1);
+	lua_pop (L, 1);
+
+	return true;
+}
+
+static bool LuaGetBool (lua_State *L, const char *pName, unsigned *pValue)
+{
+	bool bValue;
+	if (!LuaGetBool (L, pName, &bValue))
+	{
+		return false;
+	}
+
+	*pValue = bValue ? 1 : 0;
+
+	return true;
+}
+
+static bool LuaGet (lua_State *L, const char *pName, std::string *pValue)
+{
+	if (!LuaGetField (L, pName, LUA_TSTRING))
+	{
+		return false;
+	}
+
+	size_t nLength;
+	const char *pString = lua_tolstring (L, -1, &nLength);
+	pValue->assign (pString, nLength);
+	lua_pop (L, 1);
+
+	return true;
+}
+
+// An IP address is a table { a, b, c, d }, or nil if not set
+static bool LuaGet (lua_State *L, const char *pName, CIPAddress *pValue)
+{
+	lua_getfield (L, -1, pName);
+	if (lua_isnil (L, -1))
+	{
+		lua_pop (L, 1);
+
+		return true;
+	}
+
+	u8 Address[4];
+	bool bOK = lua_istable (L, -1);
+	for (int i = 0; bOK && i < 4; i++)
+	{
+		lua_rawgeti (L, -1, i+1);
+		lua_Number Value = lua_tonumber (L, -1);
+		bOK = lua_isnumber (L, -1) && 0 <= Value && Value <= 255;
+		Address[i] = (u8) Value;
+		lua_pop (L, 1);
+	}
+	lua_pop (L, 1);
+
+	if (!bOK)
+	{
+		LOGERR ("config.lua: %s is not a valid IP address", pName);
+
+		return false;
+	}
+
+	pValue->Set (Address);
+
+	return true;
+}
+
+bool CConfig::ReadLuaTable (lua_State *L)
+{
+	bool bOK = true;
+
+#define READ_N(name, member)	bOK &= LuaGet (L, #name, &member);
+#define READ_B(name, member)	bOK &= LuaGetBool (L, #name, &member);
+	CONFIG_FIELDS (READ_N, READ_B, READ_N, READ_N)
+#undef READ_N
+#undef READ_B
+
+	return bOK;
+}
+
+bool CConfig::LoadLua (CLuaEngine *pLua)
+{
+	assert (pLua != 0);
+	lua_State *L = pLua->GetState ();
+	assert (L != 0);
+	int nTop = lua_gettop (L);
+
+	// config.load (path, platform)
+	std::string Path = "SD:/" + m_FileName;
+	lua_pushstring (L, Path.c_str ());
+
+	lua_createtable (L, 0, 6);
+	lua_pushnumber (L, MinToneGenerators);	lua_setfield (L, -2, "MinToneGenerators");
+	lua_pushnumber (L, AllToneGenerators);	lua_setfield (L, -2, "AllToneGenerators");
+	lua_pushnumber (L, DefToneGenerators);	lua_setfield (L, -2, "DefToneGenerators");
+	lua_pushnumber (L, MaxNotes);		lua_setfield (L, -2, "MaxNotes");
+	lua_pushnumber (L, DefaultNotes);	lua_setfield (L, -2, "DefaultNotes");
+#ifdef ARM_ALLOW_MULTI_CORE
+	lua_pushboolean (L, 1);
+#else
+	lua_pushboolean (L, 0);
+#endif
+	lua_setfield (L, -2, "MultiCore");
+
+	if (!pLua->CallFunction ("config", "load", 2, 2))
+	{
+		lua_settop (L, nTop);
+
+		return false;
+	}
+
+	if (lua_isstring (L, -1))
+	{
+		LOGWARN ("%s: %s", m_FileName.c_str (), lua_tostring (L, -1));
+	}
+	lua_pop (L, 1);
+
+	bool bOK = lua_istable (L, -1) && ReadLuaTable (L);
+	lua_settop (L, nTop);
+
+	return bOK;
+}
+
+void CConfig::Load (CLuaEngine *pLua)
+{
+	if (pLua != 0 && LoadLua (pLua))
+	{
+		return;
+	}
+
+	if (pLua != 0)
+	{
+		LOGERR ("Loading %s with Lua failed, using the C++ loader", m_FileName.c_str ());
+	}
+
+	LoadNative ();
+}
+
+unsigned CConfig::Compare (const CConfig &rOther) const
+{
+	unsigned nDiffs = 0;
+
+#define CMP_N(name, member)							\
+	if (member != rOther.member)						\
+	{									\
+		LOGWARN ("%s: " #name " is %u, expected %u", m_FileName.c_str (),\
+			 (unsigned) member, (unsigned) rOther.member);		\
+		nDiffs++;							\
+	}
+#define CMP_S(name, member)							\
+	if (member != rOther.member)						\
+	{									\
+		LOGWARN ("%s: " #name " is \"%s\", expected \"%s\"",		\
+			 m_FileName.c_str (), member.c_str (), rOther.member.c_str ());\
+		nDiffs++;							\
+	}
+#define CMP_IP(name, member)							\
+	if (   member.IsSet () != rOther.member.IsSet ()			\
+	    || (member.IsSet () && (u32) member != (u32) rOther.member))	\
+	{									\
+		LOGWARN ("%s: " #name " differs (set: %d/%d)", m_FileName.c_str (),\
+			 member.IsSet (), rOther.member.IsSet ());		\
+		nDiffs++;							\
+	}
+	CONFIG_FIELDS (CMP_N, CMP_N, CMP_S, CMP_IP)
+#undef CMP_N
+#undef CMP_S
+#undef CMP_IP
+
+	return nDiffs;
+}
+
+// Equivalence test of the Lua and C++ loaders for one file
+static bool VerifyFile (FATFS *pFileSystem, CLuaEngine *pLua, const char *pFileName)
+{
+	CConfig *pNative = new CConfig (pFileSystem, pFileName);
+	CConfig *pLuaConfig = new CConfig (pFileSystem, pFileName);
+	assert (pNative != 0 && pLuaConfig != 0);
+
+	pNative->LoadNative ();
+	bool bOK = pLuaConfig->LoadLua (pLua);
+	if (bOK)
+	{
+		bOK = pLuaConfig->Compare (*pNative) == 0;
+	}
+
+	LOGNOTE ("%s: Lua loader %s", pFileName, bOK ? "matches" : "DIFFERS");
+
+	delete pNative;
+	delete pLuaConfig;
+
+	return bOK;
+}
+
+unsigned CConfig::VerifyLua (FATFS *pFileSystem, CLuaEngine *pLua)
+{
+	unsigned nFailed = 0;
+	unsigned nFiles = 1;
+
+	if (!VerifyFile (pFileSystem, pLua, "minidexed.ini"))
+	{
+		nFailed++;
+	}
+
+	static const char TestDir[] = "test/config";
+	DIR Directory;
+	FILINFO FileInfo;
+	if (f_findfirst (&Directory, &FileInfo, TestDir, "*.ini") == FR_OK)
+	{
+		while (FileInfo.fname[0] != '\0')
+		{
+			std::string FileName = std::string (TestDir) + "/" + FileInfo.fname;
+			if (!VerifyFile (pFileSystem, pLua, FileName.c_str ()))
+			{
+				nFailed++;
+			}
+			nFiles++;
+
+			if (f_findnext (&Directory, &FileInfo) != FR_OK)
+			{
+				break;
+			}
+		}
+
+		f_closedir (&Directory);
+	}
+
+	LOGNOTE ("Config loader equivalence: %u of %u files match", nFiles - nFailed, nFiles);
+
+	return nFailed;
 }

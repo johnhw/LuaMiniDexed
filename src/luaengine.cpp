@@ -35,6 +35,19 @@ extern "C"
 
 LOGMODULE ("lua");
 
+// Lua modules built into the kernel (luamodules.S, generated from lua/*.lua)
+struct TLuaModule
+{
+	const char *pName;
+	const char *pStart;
+	const char *pEnd;
+};
+
+extern "C" const TLuaModule LuaEmbeddedModules[];
+
+// Where require() looks for modules on the SD card
+static const char LuaPath[] = "SD:/lua/?.lua;SD:/lua/?/init.lua";
+
 // Executable memory for JIT machine code and FFI callbacks
 static const size_t ExecMemPoolSize = 2 * 1024 * 1024;
 static const size_t ExecMemCallbackReserve = 64 * 1024;	// not used for JIT code
@@ -71,6 +84,17 @@ bool CLuaEngine::Initialize (void)
 
 	lua_pushcfunction (m_pState, Print);
 	lua_setglobal (m_pState, "print");
+
+	// Module search: SD card first, then the built-in modules
+	lua_getglobal (m_pState, "package");
+	lua_pushstring (m_pState, LuaPath);
+	lua_setfield (m_pState, -2, "path");
+	lua_pushstring (m_pState, "");
+	lua_setfield (m_pState, -2, "cpath");
+	lua_getfield (m_pState, -1, "loaders");
+	lua_pushcfunction (m_pState, EmbeddedSearcher);
+	lua_rawseti (m_pState, -2, (int) lua_objlen (m_pState, -2) + 1);
+	lua_pop (m_pState, 2);
 
 	// The JIT compiler needs executable memory for its machine code
 	if (   CExecutableMemory::IsAvailable ()
@@ -124,8 +148,41 @@ bool CLuaEngine::RunFile (const char *pPath)
 	return Call (0);
 }
 
-// Calls the function below the nArgs arguments on the stack, discards results
-bool CLuaEngine::Call (int nArgs)
+bool CLuaEngine::CallFunction (const char *pModule, const char *pFunction,
+			       int nArgs, int nResults)
+{
+	assert (m_pState != 0);
+	lua_State *L = m_pState;
+	int nBase = lua_gettop (L) - nArgs;
+	assert (nBase >= 0);
+
+	// require (pModule)
+	lua_getglobal (L, "require");
+	lua_pushstring (L, pModule);
+	if (!Call (1, 1))
+	{
+		lua_settop (L, nBase);
+
+		return false;
+	}
+
+	lua_getfield (L, -1, pFunction);
+	lua_remove (L, -2);
+	if (!lua_isfunction (L, -1))
+	{
+		LOGERR ("%s.%s is not a function", pModule, pFunction);
+		lua_settop (L, nBase);
+
+		return false;
+	}
+
+	lua_insert (L, nBase+1);		// function below the arguments
+
+	return Call (nArgs, nResults);
+}
+
+// Calls the function below the nArgs arguments on the stack
+bool CLuaEngine::Call (int nArgs, int nResults)
 {
 	lua_State *L = m_pState;
 
@@ -136,7 +193,7 @@ bool CLuaEngine::Call (int nArgs)
 	lua_remove (L, -2);
 	lua_insert (L, nBase);
 
-	int nResult = lua_pcall (L, nArgs, 0, nBase);
+	int nResult = lua_pcall (L, nArgs, nResults, nBase);
 	lua_remove (L, nBase);
 
 	if (nResult != 0)
@@ -183,6 +240,31 @@ int CLuaEngine::Print (lua_State *L)
 	LOGNOTE ("%s", lua_tostring (L, -1));
 
 	return 0;
+}
+
+// package.loaders entry: finds a module among the built-in ones
+int CLuaEngine::EmbeddedSearcher (lua_State *L)
+{
+	const char *pName = luaL_checkstring (L, 1);
+
+	for (const TLuaModule *pModule = LuaEmbeddedModules; pModule->pName != 0; pModule++)
+	{
+		if (strcmp (pModule->pName, pName) == 0)
+		{
+			lua_pushfstring (L, "@lua/%s.lua", pName);
+			if (luaL_loadbuffer (L, pModule->pStart, pModule->pEnd - pModule->pStart,
+					     lua_tostring (L, -1)) != 0)
+			{
+				return lua_error (L);
+			}
+
+			return 1;
+		}
+	}
+
+	lua_pushfstring (L, "\n\tno built-in module '%s'", pName);
+
+	return 1;
 }
 
 int CLuaEngine::Panic (lua_State *L)

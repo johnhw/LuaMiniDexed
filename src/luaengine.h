@@ -24,6 +24,10 @@ struct lua_State;
 
 // Owns the LuaJIT state that runs MiniDexed's non-audio logic.
 // Must only be used from core 0 (Lua states are not thread-safe).
+//
+// require() finds modules on the SD card first (SD:/lua/name.lua or
+// SD:/lua/name/init.lua), then among the modules built into the kernel
+// (src/lua/*.lua), so any built-in module can be replaced from the SD card.
 class CLuaEngine
 {
 public:
@@ -40,13 +44,21 @@ public:
 	// Runs a Lua file, e.g. "SD:/lua/startup.lua"
 	bool RunFile (const char *pPath);
 
+	// Calls require(pModule)[pFunction] with the nArgs values on top of
+	// the stack. On success leaves nResults results on the stack; on
+	// failure logs the error with a traceback and pops the arguments.
+	bool CallFunction (const char *pModule, const char *pFunction,
+			   int nArgs, int nResults);
+
 	// Checks the interpreter, FFI and file loading; logs the results
 	bool SelfTest (void);
 
 	lua_State *GetState (void)	{ return m_pState; }
 
 private:
-	bool Call (int nArgs);		// pcall with traceback, logs errors
+	bool Call (int nArgs, int nResults = 0);	// pcall with traceback, logs errors
+
+	static int EmbeddedSearcher (lua_State *L);
 
 	static int Print (lua_State *L);
 	static int Panic (lua_State *L);

@@ -38,6 +38,8 @@ done
 
 mcopy -i "$IMG" "$OUT/minidexed.ini" "$REPO/src/performance.ini" ::/
 mmd -i "$IMG" ::/sysex ::/sysex/voice ::/performance
+rm -rf "$OUT/test" && python3 "$REPO/tests/gen-config-tests.py" "$OUT/test/config" >/dev/null
+mcopy -s -i "$IMG" "$OUT/test" ::/	# config loader test cases (CConfig::VerifyLua)
 if [ -d "$QDIR/extra" ] && [ -n "$(ls -A "$QDIR/extra")" ]; then
 	mcopy -o -s -i "$IMG" "$QDIR"/extra/* ::/
 fi

@@ -268,6 +268,50 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
   covers code, data and bss. With LuaJIT and the JIT, the Pi 3 kernel ends at
   about 3.8 MB (`_end` in `aarch64-none-elf-nm src/kernel8.elf`). Raise
   `KERNEL_MAX_SIZE` in `build.sh` and `qemu/build.sh` if it grows past that.
+  After step 2 the Pi 3 `_end` is 0x435de8, against a limit of 0x480000.
+
+### Lua modules
+
+* **Source:** `src/lua/*.lua` (and `src/lua/*/*.lua`). They are built into the
+  kernel: `src/lua/embed.sh` generates `src/luamodules.S` (`.incbin`, rules
+  in `src/LuaJIT.mk`, generated on every build, ignored by git).
+* **`require` order:** `SD:/lua/name.lua` or `SD:/lua/name/init.lua` first,
+  then the built-in module (`CLuaEngine::EmbeddedSearcher`). Any module can
+  be replaced by copying a changed version to `SD:/lua/` (in QEMU:
+  `qemu/extra/lua/`). Tracebacks name built-in modules `lua/name.lua`.
+* **Calling Lua from C++:** push the arguments, then
+  `m_Lua.CallFunction ("module", "function", nArgs, nResults)`.
+* **Host testing:** a host LuaJIT, with `ffi`, is built in
+  `~/build/luajit-host` (`make` in a plain clone of the same LuaJIT commit).
+  Run modules with
+  `cd src && ~/build/luajit-host/src/luajit -e 'package.path="lua/?.lua;"..package.path' test.lua`.
+
+### Step 2: configuration (`minidexed.ini`) in Lua
+
+* `src/lua/properties.lua` is an exact port of Circle's properties parser and
+  `GetNumber`/`GetString`/`GetIPAddress`, quirks included. Its `strtoul`
+  follows newlib, including the size of `long`, so negative numbers behave as
+  in C++ on both 32 and 64 bit.
+* `src/lua/config.lua` holds the settings as a table (name, type, default)
+  plus the derived values. `config.load(path, platform)` returns a table of
+  resolved values.
+* `CConfig::Load (&m_Lua)` (`src/config.cpp`) calls it and copies the values
+  into the C++ members. The `CONFIG_FIELDS` X-macro lists them. If Lua fails,
+  it falls back to the old C++ loader, `LoadNative()`.
+* **Equivalence check, every boot:** `CConfig::VerifyLua()` loads
+  `minidexed.ini` and every `SD:/test/config/*.ini` with both loaders and
+  compares all fields. Expect `config: Config loader equivalence: N of N
+  files match`. A mismatch logs `<file>: <field> is X, expected Y`.
+  * `qemu/make-sd.sh` generates the test files with
+    `tests/gen-config-tests.py`. They cover syntax errors, sections, CRLF,
+    number formats, IP formats, limits and every key.
+  * The files are generated, not committed, so that the CRLF and binary
+    cases aren't changed by git or the sync.
+  * Verified 30/30 in QEMU (64-bit). The 32-bit `long` cases haven't been run
+    on target yet.
+* **To remove once trusted:** `LoadNative()`, `Compare()`, `VerifyLua()` and
+  the `VerifyLua` call in `kernel.cpp`. `gen-config-tests.py` reads the key
+  names from `LoadNative()`, so it needs its own list by then.
 
 ## Debugging
 

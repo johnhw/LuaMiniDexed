@@ -29,6 +29,9 @@
 #include <circle/sysconfig.h>
 #include <string>
 
+class CLuaEngine;
+struct lua_State;
+
 #define SPI_INACTIVE	255
 #define SPI_DEF_CLOCK	15000	// kHz
 #define SPI_DEF_MODE	0		// Default mode (0,1,2,3)
@@ -94,10 +97,23 @@ public:
 	static const unsigned LCDRows = 2;
 
 public:
-	CConfig (FATFS *pFileSystem);
+	CConfig (FATFS *pFileSystem, const char *pFileName = "minidexed.ini");
 	~CConfig (void);
 
-	void Load (void);
+	// Loads the configuration with the Lua module "config" (config.lua).
+	// Falls back to LoadNative() if pLua is null or the Lua code fails.
+	void Load (CLuaEngine *pLua = nullptr);
+
+	// The former C++ loader, kept to check the Lua loader for equivalence
+	void LoadNative (void);
+	bool LoadLua (CLuaEngine *pLua);
+
+	// Logs the fields that differ from rOther; returns their number
+	unsigned Compare (const CConfig &rOther) const;
+
+	// Loads minidexed.ini and every SD:/test/config/*.ini with both
+	// loaders and compares the results; returns the number of failures
+	static unsigned VerifyLua (FATFS *pFileSystem, CLuaEngine *pLua);
 	
 	// TGs and Polyphony
 	unsigned GetToneGenerators (void) const;
@@ -263,6 +279,10 @@ public:
 	const CIPAddress& GetUDPMIDIIPAddress (void) const;
 
 private:
+	bool ReadLuaTable (lua_State *L);
+
+private:
+	std::string m_FileName;
 	CPropertiesFatFsFile m_Properties;
 	
 	unsigned m_nToneGenerators;
