@@ -199,8 +199,8 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		TraceWrite (TraceMIDI, "%s %u %s", m_DeviceName.c_str (), nCable, Hex);
 	}
 
-	// Copy to the Lua event queue (Lua only counts the events for now)
-	CLuaAPI::PushMIDI (m_nEventDevice, pMessage, nLength, nCable);
+	// Copy to the Lua event queue. Lua plays the notes routed to it.
+	bool bLuaHandles = CLuaAPI::PushMIDI (m_nEventDevice, pMessage, nLength, nCable);
 
 	// Handle MIDI Thru
 	bool canThru = TRUE;
@@ -507,7 +507,7 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 					}
 				}
 			}
-		} else {
+		} else if (!bLuaHandles) {
 			for (unsigned nTG = 0; nTG < m_pConfig->GetToneGenerators() && !bSystemCCHandled && !bMiniDexedCCHandled; nTG++) {
 				if (   m_ChannelMap[nTG] == ucChannel
 				    || m_ChannelMap[nTG] == OmniMode) {

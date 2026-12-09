@@ -235,6 +235,9 @@ void CLuaEngine::Tick (void)
 		// serial console runs in tick() too, so it is gone as well.
 		LOGERR ("main.tick() failed, Lua stopped");
 		m_bTickFailed = true;
+
+		// C++ plays all MIDI again, so the instrument does not go silent
+		CLuaAPI::ResetRoutes ();
 	}
 }
 

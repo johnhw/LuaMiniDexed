@@ -82,6 +82,8 @@ static const unsigned LongBufferSize = 16384;		// power of 2
 static const unsigned MaxDeviceName = 32;
 static char s_DeviceNames[MaxDevices][MaxDeviceName];
 static unsigned s_nDevices = 0;
+static volatile uint16_t s_RouteMask[MaxDevices];	// see md_midi_route
+static volatile uint16_t s_RouteMaskAll = 0;		// for devices registered later
 
 static md_event s_EventQueue[EventQueueSize];
 static unsigned s_nEventIn = 0;
@@ -114,16 +116,17 @@ unsigned CLuaAPI::RegisterDevice (const char *pName)
 	}
 
 	strncpy (s_DeviceNames[s_nDevices], pName, MaxDeviceName - 1);
+	s_RouteMask[s_nDevices] = s_RouteMaskAll;
 
 	return s_nDevices++;
 }
 
-void CLuaAPI::PushMIDI (unsigned nDevice, const uint8_t *pMessage,
+bool CLuaAPI::PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 			size_t nLength, unsigned nCable)
 {
 	if (nDevice >= MaxDevices || nLength == 0 || nLength > 0xFFFF)
 	{
-		return;
+		return false;
 	}
 
 	EnterCritical ();
@@ -136,7 +139,7 @@ void CLuaAPI::PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 
 		LeaveCritical ();
 
-		return;
+		return false;		// C++ handles it then: no note gets lost
 	}
 
 	md_event *pEvent = &s_EventQueue[s_nEventIn % EventQueueSize];
@@ -144,6 +147,7 @@ void CLuaAPI::PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 	pEvent->length = (uint16_t) nLength;
 	pEvent->device = (uint8_t) nDevice;
 	pEvent->cable = (uint8_t) nCable;
+	pEvent->routed = s_RouteMask[nDevice] >> (pMessage[0] >> 4) & 1;
 	memset (pEvent->data, 0, sizeof pEvent->data);
 
 	if (bLong)
@@ -159,8 +163,11 @@ void CLuaAPI::PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 	}
 
 	s_nEventIn++;
+	bool bRouted = pEvent->routed != 0;
 
 	LeaveCritical ();
+
+	return bRouted;
 }
 
 // Skips the bytes of a long event that Lua did not read
@@ -220,6 +227,42 @@ const char *md_ev_device_name (unsigned nDevice)
 unsigned md_ev_dropped (void)
 {
 	return s_nDropped;
+}
+
+void CLuaAPI::ResetRoutes (void)
+{
+	md_midi_route ("*", 0);
+}
+
+// Sets the message types Lua handles for a device instead of the C++ MIDI
+// handler: bit n is status nibble n (bit 8 note off, bit 9 note on, ...).
+// The device need not exist yet. "*" sets every device, including those
+// registered later. Returns the previous mask, or -1 if there are too
+// many devices.
+int md_midi_route (const char *pDevice, unsigned nMask)
+{
+	if (strcmp (pDevice, "*") == 0)
+	{
+		int nPrevious = s_RouteMaskAll;
+		s_RouteMaskAll = (uint16_t) nMask;
+		for (unsigned i = 0; i < s_nDevices; i++)
+		{
+			s_RouteMask[i] = (uint16_t) nMask;
+		}
+
+		return nPrevious;
+	}
+
+	unsigned nDevice = CLuaAPI::RegisterDevice (pDevice);
+	if (nDevice >= MaxDevices)
+	{
+		return -1;
+	}
+
+	int nPrevious = s_RouteMask[nDevice];
+	s_RouteMask[nDevice] = (uint16_t) nMask;
+
+	return nPrevious;
 }
 
 // ---------------------------------------------------------------------------

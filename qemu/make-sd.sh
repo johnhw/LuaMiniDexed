@@ -74,6 +74,8 @@ done < "$OUT/voicetests/order.txt"
 while read -r f; do
 	[ -n "$f" ] && mattrib -i "$IMG" +h "::/$f"
 done < "$OUT/voicetests/hidden.txt"
+mmd -i "$IMG" ::/test/cmd
+mcopy -i "$IMG" "$REPO"/tests/cmd/*.cmd ::/test/cmd/	# for "run cmd/NAME.cmd"
 mmd -i "$IMG" ::/lua ::/lua/tests
 mcopy -i "$IMG" "$REPO"/tests/lua/*.lua ::/lua/tests/	# require "tests.NAME"
 if [ -d "$QDIR/extra" ] && [ -n "$(ls -A "$QDIR/extra")" ]; then

@@ -52,6 +52,8 @@ class CMiniDexed;
 		uint8_t cable;						\
 		uint8_t data[4];	/* bytes 0..3; longer messages: */	\
 					/* read them with md_ev_read_long() */	\
+		uint8_t routed;		/* 1: Lua handles it, C++ did not */	\
+					/* (see md_midi_route) */		\
 	} md_event;							\
 									\
 	/* A file or directory (see md_fs_*) */				\
@@ -100,9 +102,10 @@ extern "C"
 	X (int, md_fs_unlink, (const char *pPath))			\
 	X (int, md_fs_rename, (const char *pOld, const char *pNew))	\
 									\
-	/* MIDI (synthapi.cpp) */					\
+	/* MIDI (synthapi.cpp; md_midi_route in luaapi.cpp) */		\
 	X (int, md_midi_inject, (const char *pDevice, const uint8_t *pMessage, \
 				 unsigned nLength, unsigned nCable))	\
+	X (int, md_midi_route, (const char *pDevice, unsigned nMask))	\
 									\
 	/* Synthesizer (synthapi.cpp) */				\
 	X (unsigned, md_tg_count, (void))				\
@@ -155,10 +158,16 @@ public:
 	// The synthesizer the md_* synthesizer functions control (synthapi.cpp)
 	static void SetSynthesizer (CMiniDexed *pSynthesizer);
 
-	// Event queue producers. May be called from IRQ handlers on core 0.
+	// Event queue producers. RegisterDevice runs at task level; PushMIDI
+	// may be called from IRQ handlers on core 0. PushMIDI returns true if
+	// Lua will handle the message (it is routed to Lua, see md_midi_route,
+	// and was queued): the caller must not handle it then.
 	static unsigned RegisterDevice (const char *pName);	// returns the device id
-	static void PushMIDI (unsigned nDevice, const uint8_t *pMessage,
+	static bool PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 			      size_t nLength, unsigned nCable);
+
+	// Routes all MIDI back to C++ (when Lua has stopped)
+	static void ResetRoutes (void);
 };
 
 #endif

@@ -13,6 +13,7 @@ local ffi = require "ffi"
 local native = require "native"
 local trace = require "trace"
 local events = require "events"
+local midi = require "midi"
 
 local M = {}
 
@@ -91,6 +92,9 @@ commands.midi = { function(args)
 	if native.md_midi_inject(device, bytes, n, 0) == 0 then
 		return nil, "no MIDI device " .. device
 	end
+	-- Handle it now, as the device's IRQ would have: while only notes are
+	-- routed to Lua, a following command's message must not overtake it
+	events.drain()
 end, "[DEVICE] HEX...", "inject a MIDI message (default device " .. DefaultMIDIDevice .. ")" }
 
 commands.wait = { function(args)
@@ -118,6 +122,22 @@ commands.stats = { function()
 	    events.count, table.concat(devices, " "), events.dropped(),
 	    collectgarbage("count"))
 end, "", "event counts and memory use" }
+
+commands.route = { function(args)
+	if not args[1] then
+		log("routed to Lua: %s", table.concat(midi.routes(), " "))
+		return
+	end
+	midi.route(args[1], args[2] ~= "off")
+end, "[DEVICE|* [on|off]]", "let Lua play the notes from a device (phase D0)" }
+
+commands.latency = { function(args)
+	if args[1] == "reset" then
+		midi.reset_latency()
+		return
+	end
+	log("latency: %s", midi.latency_report())
+end, "[reset]", "note latency of the notes Lua played" }
 
 commands.lua = { function(_, rest)
 	local chunk, err = loadstring("return " .. rest, "=console")

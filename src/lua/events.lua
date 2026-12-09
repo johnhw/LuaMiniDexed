@@ -6,8 +6,12 @@
 -- device is the device's name ("umidi1", "ttyS1", "udp", ...); data is a
 -- uint8_t pointer, valid only during the call; time is in microseconds.
 --
--- For now (phase A of notes/lua-plan.md) the C++ code still handles every
--- MIDI message itself, and Lua only counts the copies it receives here.
+--   events.on_event(function(event, data, length) ... end)
+--
+-- gets the md_event itself first (fields routed, time, ...), for midi.lua.
+--
+-- The C++ code still handles every MIDI message itself, except the ones
+-- routed to Lua (event.routed, see midi.lua).
 
 local ffi = require "ffi"
 local native = require "native"
@@ -19,7 +23,7 @@ local event = ffi.new("md_event")
 local LongSize = 65536
 local long = ffi.new("uint8_t[?]", LongSize)
 
-local handlers = { midi = {} }
+local handlers = { midi = {}, event = {} }
 
 -- Device names by device id (0-based), looked up once
 local names = {}
@@ -34,6 +38,10 @@ end
 
 M.count = 0			-- events drained since boot
 M.count_by_device = {}		-- by device name
+
+function M.on_event(fn)
+	M.on("event", fn)
+end
 
 function M.on(kind, fn)
 	local list = assert(handlers[kind], "unknown event kind")
@@ -76,7 +84,12 @@ function M.drain()
 			trace.write("event", "%s %u %s", name, event.cable, hex(data, n))
 		end
 
-		local list = handlers.midi
+		local list = handlers.event
+		for i = 1, #list do
+			list[i](event, data, n)
+		end
+
+		list = handlers.midi
 		for i = 1, #list do
 			list[i](name, data, n, event.cable, event.time)
 		end

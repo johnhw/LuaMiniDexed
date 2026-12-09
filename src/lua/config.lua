@@ -19,6 +19,9 @@ local properties = require "properties"
 
 local M = {}
 
+M.File = "SD:/minidexed.ini"
+M.current = nil			-- set when M.File is loaded
+
 -- Simple settings: { name, type, default }
 --   "number": unsigned number, default if absent or invalid
 --   "bool":   number ~= 0
@@ -46,6 +49,9 @@ M.settings = {
 	{ "MIDISystemCCPan",		"number", 0 },
 	{ "MIDISystemCCDetune",		"number", 0 },
 	{ "MIDIGlobalExpression",	"number", 0 },
+	-- Devices whose note on/off Lua plays instead of C++ ("*": all,
+	-- else names separated by commas, e.g. "umidi1,ttyS1"). Phase D0 only.
+	{ "LuaMIDINotes",		"string", "" },
 
 	{ "LCDEnabled",			"bool",   0 },
 	{ "LCDPinEnable",		"number", 4 },
@@ -217,6 +223,9 @@ function M.load(path, platform)
 
 	c.EncoderDetents = ENCODER_DETENTS[p:string("EncoderResolution", "full")] or 4
 
+	if path == M.File then
+		M.current = c	-- the system configuration, for other modules
+	end
 	return c, err
 end
 

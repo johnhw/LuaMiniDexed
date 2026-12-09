@@ -24,6 +24,7 @@
 #include "luaapi.h"
 #include "minidexed.h"
 #include "mididevice.h"
+#include <circle/synchronize.h>
 #include <assert.h>
 
 static CMiniDexed *s_pSynth = 0;
@@ -57,14 +58,22 @@ int md_midi_inject (const char *pDevice, const uint8_t *pMessage,
 	return CMIDIDevice::InjectMessage (pDevice, pMessage, nLength, nCable) ? 1 : 0;
 }
 
+// Notes are played with IRQs off: Lua calls these from the main loop, and a
+// MIDI IRQ that C++ still handles may play the same TG meanwhile.
 void md_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 {
-	if (ValidTG (nTG)) s_pSynth->keydown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
+	if (!ValidTG (nTG)) return;
+	EnterCritical ();
+	s_pSynth->keydown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
+	LeaveCritical ();
 }
 
 void md_keyup (unsigned nTG, int nNote)
 {
-	if (ValidTG (nTG)) s_pSynth->keyup ((int16_t) nNote, nTG);
+	if (!ValidTG (nTG)) return;
+	EnterCritical ();
+	s_pSynth->keyup ((int16_t) nNote, nTG);
+	LeaveCritical ();
 }
 
 void md_sustain (unsigned nTG, int bOn)

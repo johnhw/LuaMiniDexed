@@ -6,10 +6,13 @@
 
 local events = require "events"
 local console = require "console"
+local midi = require "midi"
+local config = require "config"
 
 local M = {}
 
 function M.start()
+	midi.start(config.current)
 	console.start()
 	print("Lua main started")
 end
