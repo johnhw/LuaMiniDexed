@@ -273,8 +273,18 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
 ### Lua modules
 
 * **Source:** `src/lua/*.lua` (and `src/lua/*/*.lua`). They are built into the
-  kernel: `src/lua/embed.sh` generates `src/luamodules.S` (`.incbin`, rules
-  in `src/LuaJIT.mk`, generated on every build, ignored by git).
+  kernel compressed: `src/lua/embed.py` writes each module as raw deflate
+  (zlib level 9) to `src/luaz/NAME.z` and generates `src/luamodules.S`
+  (`.incbin`, rules in `src/LuaJIT.mk`, run on every build, both ignored by
+  git). The build needs `python3`.
+  * `CLuaEngine::EmbeddedSearcher` inflates a module when it is required
+    (`src/inflate.c`, a small decoder written for this) and checks its size
+    and FNV-1a hash.
+  * `tests/test-inflate.sh` tests the decoder on the host. It round-trips
+    the Lua modules and generated data at every zlib level and strategy
+    (1040 streams), and feeds it truncated and corrupted streams under the
+    address and undefined behaviour sanitizers. A wrong length table entry
+    makes 81 streams fail.
 * **`require` order:** `SD:/lua/name.lua` or `SD:/lua/name/init.lua` first,
   then the built-in module (`CLuaEngine::EmbeddedSearcher`). Any module can
   be replaced by copying a changed version to `SD:/lua/` (in QEMU:
@@ -608,6 +618,14 @@ See `notes/lua-plan.md` for the plan.
   * GPIO buttons are off in this test, because QEMU reads every GPIO pin as 0
     (pressed). Their logic is the state machine that `test buttons` covers.
 * **Pi 4 kernel:** 4,023,840 bytes (about 170 KB left).
+
+### Compressed Lua modules
+
+* The built-in Lua modules (17 modules, 105,903 bytes) are now stored as raw
+  deflate (38,110 bytes) and inflated when required; see "Lua modules"
+  above.
+* The Pi 4 kernel went from 4,023,840 to 3,962,848 bytes (about 230 KB
+  left). Boot time in QEMU is unchanged.
 
 ## Debugging
 

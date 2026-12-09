@@ -67,23 +67,22 @@ EXTRACLEAN += $(addprefix $(LUAJIT_SRC)/, \
 	host/buildvm_arch.h luajit.h luajit_relver.txt jit/vmdef.lua \
 	*.o host/*.o)
 
-# Lua modules built into the kernel: every lua/*.lua (and lua/*/*.lua).
-# luamodules.S is regenerated on every build, but only replaced when the
-# list of modules changes; .incbin is not seen by -M, so luamodules.o
-# depends on the Lua files explicitly.
+# Lua modules built into the kernel: every lua/*.lua (and lua/*/*.lua),
+# compressed (raw deflate, in luaz/) and inflated when required (inflate.c).
+# lua/embed.py runs on every build, but only rewrites the files whose
+# content changes; .incbin is not seen by -M, so luamodules.o depends on the
+# Lua files explicitly.
 LUA_MODULES = $(sort $(wildcard lua/*.lua lua/*/*.lua))
 
 luamodules.S: FORCE
-	@sh lua/embed.sh $(LUA_MODULES) > $@.tmp
-	@cmp -s $@.tmp $@ || (echo "  GEN   $@" && mv $@.tmp $@)
-	@rm -f $@.tmp
+	@python3 lua/embed.py $@ luaz $(LUA_MODULES)
 
 luamodules.o: luamodules.S $(LUA_MODULES)
 
 FORCE:
 
-OBJS += luamodules.o
-EXTRACLEAN += luamodules.S luamodules.o luamodules.d
+OBJS += luamodules.o inflate.o
+EXTRACLEAN += luamodules.S luamodules.o luamodules.d luaz/*.z
 
 # The rules in this file must not become make's default goal: clearing it
 # makes the next target read ("all" in Circle's Rules.mk) the default

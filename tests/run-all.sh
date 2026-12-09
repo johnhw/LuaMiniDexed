@@ -1,6 +1,7 @@
 #!/bin/bash
 #
-# The regression set run before each commit (see devplan.md): the smoke,
+# The regression set run before each commit (see devplan.md): the host
+# test of the inflate decoder, then in QEMU the smoke,
 # queue, voices and perf tests and the MIDI equivalence suites, in QEMU.
 # Each run stops at its "quit" or, if it hangs, at its time limit (QEMU is
 # killed). Exit status 0 if all pass. About 2 minutes.
@@ -17,6 +18,7 @@ run() {
 	"$@" || FAILED+=("$name")
 }
 
+run inflate "$TESTS/test-inflate.sh"
 "$REPO/qemu/make-sd.sh" >/dev/null
 run smoke "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/smoke.cmd" "$TESTS/expected/smoke.trace"
 for t in queue voices perf; do

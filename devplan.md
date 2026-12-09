@@ -162,10 +162,11 @@ A ─┬─ B ── C ──────────────┐
      stray note.
    - Fixed in Step 8.
 3. **Kernel size.**
-   - The Pi 4 kernel is 4,023,840 bytes of its 4 MB (0x400000) limit, with about 170 KB left.
-   - Options, in order: compress the embedded Lua source, then use bytecode, then raise the
-     limit (needs a clean Circle rebuild).
-   - A decision is needed before phase F, which is large.
+   - The Pi 4 kernel is 3,962,848 bytes of its 4 MB (0x400000) limit, with about 230 KB left,
+     since the Lua modules are built in compressed (raw deflate, `src/inflate.c`).
+   - Next options, in order: bytecode, then raise the limit (needs a clean Circle rebuild).
+   - Most of the kernel is C++ and LuaJIT; deleting the C++ that Lua replaces (Step 4 cleanup)
+     will win space back.
 4. **Real hardware is unmeasured.**
    - Latency and behaviour still need checking on a Pi 4: `LuaMIDI=*`, a USB keyboard and the
      `latency` console command.
@@ -257,6 +258,7 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
     `tests/run-qemu.sh <cmd> [expected]`, plus the `test NAME` console command for the
     in-kernel comparisons (config, perf, voices).
 - **Regression set before each commit:** `tests/run-all.sh` (about 2 minutes):
+  - the host test of the inflate decoder (`tests/test-inflate.sh`);
   - smoke (against `tests/expected/smoke.trace`);
   - queue;
   - voices;

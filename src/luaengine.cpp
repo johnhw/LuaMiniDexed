@@ -20,6 +20,7 @@
 #include "luaengine.h"
 #include "execmem.h"
 #include "luaapi.h"
+#include "inflate.h"
 #include <circle/logger.h>
 #include <circle/timer.h>
 #include <assert.h>
@@ -36,12 +37,16 @@ extern "C"
 
 LOGMODULE ("lua");
 
-// Lua modules built into the kernel (luamodules.S, generated from lua/*.lua)
+// Lua modules built into the kernel (luamodules.S, generated from lua/*.lua
+// by lua/embed.py): raw deflate data, with the size and FNV-1a hash of the
+// source
 struct TLuaModule
 {
 	const char *pName;
 	const char *pStart;
 	const char *pEnd;
+	uintptr_t nSize;
+	uintptr_t nHash;
 };
 
 extern "C" const TLuaModule LuaEmbeddedModules[];
@@ -302,6 +307,18 @@ int CLuaEngine::Print (lua_State *L)
 	return 0;
 }
 
+// FNV-1a, as lua/embed.py computes it
+static uint32_t Hash (const char *pData, size_t nSize)
+{
+	uint32_t nHash = 2166136261U;
+	for (size_t i = 0; i < nSize; i++)
+	{
+		nHash = (nHash ^ (uint8_t) pData[i]) * 16777619U;
+	}
+
+	return nHash;
+}
+
 // package.loaders entry: finds a module among the built-in ones
 int CLuaEngine::EmbeddedSearcher (lua_State *L)
 {
@@ -311,14 +328,24 @@ int CLuaEngine::EmbeddedSearcher (lua_State *L)
 	{
 		if (strcmp (pModule->pName, pName) == 0)
 		{
+			// The source lives only as long as it is being loaded
+			char *pSource = (char *) lua_newuserdata (L, pModule->nSize + 1);
+			long nSize = Inflate (pSource, pModule->nSize, pModule->pStart,
+					      pModule->pEnd - pModule->pStart);
+			if (   nSize != (long) pModule->nSize
+			    || Hash (pSource, pModule->nSize) != (uint32_t) pModule->nHash)
+			{
+				return luaL_error (L, "built-in module '%s' is corrupt (inflate: %d)",
+						   pName, (int) nSize);
+			}
+
 			lua_pushfstring (L, "@lua/%s.lua", pName);
-			if (luaL_loadbuffer (L, pModule->pStart, pModule->pEnd - pModule->pStart,
-					     lua_tostring (L, -1)) != 0)
+			if (luaL_loadbuffer (L, pSource, pModule->nSize, lua_tostring (L, -1)) != 0)
 			{
 				return lua_error (L);
 			}
 
-			return 1;
+			return 1;	// the chunk (the userdata is collected later)
 		}
 	}
 
