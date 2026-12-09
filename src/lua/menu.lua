@@ -248,6 +248,20 @@ local columns = 16
 local function at(menu, i) return menu and menu[i + 1] end
 
 local handle			-- M.event, forward
+local flush			-- the redraws C++ asked for, forward
+
+-- A change that asks for a redraw (CUserInterface::ParameterChanged) had
+-- the C++ menus redraw at once, inside the change: so the redraw is done
+-- right after it here, before the rest of the handler
+local function tg_set(tg, p, v)
+	S.md_tg_set(tg, p, v)
+	flush()
+end
+
+local function global_set(p, v)
+	S.md_global_set(p, v)
+	flush()
+end
 
 local function start_timer(fn)
 	s.timer = { time = N.md_clock_us() + M.MessageTime, fn = fn }
@@ -380,7 +394,7 @@ function H.global(event)
 		-- nothing
 	elseif event == StepDown or event == StepUp then
 		value = step(value, p, event)
-		S.md_global_set(param, value)
+		global_set(param, value)
 	else
 		return
 	end
@@ -399,8 +413,8 @@ function H.voice_bank(event)
 	if event == Update or event == UpdateParameter then
 		-- nothing
 	elseif event == StepDown or event == StepUp then
-		value = N.md_bank_next(value, event == StepUp and 1 or 0)
-		S.md_tg_set(tg, TG.VoiceBank, value)
+		value = S.md_bank_next(value, event == StepUp and 1 or 0)
+		tg_set(tg, TG.VoiceBank, value)
 	elseif is_shortcut(event) then
 		return tg_shortcut(event)
 	else
@@ -408,7 +422,7 @@ function H.voice_bank(event)
 	end
 
 	display("TG" .. (tg + 1), item_name(),
-		(value + 1) .. "=" .. str(N.md_bank_name, value),
+		(value + 1) .. "=" .. S.bank_name(value),
 		value > 0, value < MaxVoiceBank)
 end
 
@@ -428,17 +442,17 @@ local function step_program(tg, value, up)
 		if value < 0 then
 			value = VoicesPerBank - 1
 			local bank = S.md_tg_get(tg, TG.VoiceBank)
-			S.md_tg_set(tg, TG.VoiceBank, N.md_bank_next(bank, 0))
+			tg_set(tg, TG.VoiceBank, S.md_bank_next(bank, 0))
 		end
 	else
 		value = value + 1
 		if value > VoicesPerBank - 1 then
 			value = 0
 			local bank = S.md_tg_get(tg, TG.VoiceBank)
-			S.md_tg_set(tg, TG.VoiceBank, N.md_bank_next(bank, 1))
+			tg_set(tg, TG.VoiceBank, S.md_bank_next(bank, 1))
 		end
 	end
-	S.md_tg_set(tg, TG.Program, value)
+	tg_set(tg, TG.Program, value)
 	return value
 end
 
@@ -484,7 +498,7 @@ local function tg_parameter(event, tg, param)
 		-- nothing
 	elseif event == StepDown or event == StepUp then
 		value = step(value, p, event)
-		S.md_tg_set(tg, param, value)
+		tg_set(tg, param, value)
 	elseif is_shortcut(event) then
 		return tg_shortcut(event)
 	else
@@ -607,7 +621,7 @@ local function bank_valid(bank) return perfs.bank_valid(bank) end
 
 local function change_perf_bank(bank)
 	s.selected_perf_bank = bank
-	S.md_global_set(P.PerformanceBank, bank)
+	global_set(P.PerformanceBank, bank)
 	perfs.first()
 end
 
@@ -711,7 +725,7 @@ function H.perf_bank(event)
 		end
 	elseif event == Select then
 		if to_load then
-			S.md_global_set(P.PerformanceBank, value)
+			global_set(P.PerformanceBank, value)
 			perfs.first()
 		end
 	else
@@ -867,7 +881,7 @@ local function bank_up_down(event)
 		local tg = current_tg()
 		if tg < s.tgs then
 			local bank = S.md_tg_get(tg, TG.VoiceBank)
-			S.md_tg_set(tg, TG.VoiceBank, N.md_bank_next(bank, event == BankUp and 1 or 0))
+			tg_set(tg, TG.VoiceBank, S.md_bank_next(bank, event == BankUp and 1 or 0))
 		end
 	end
 end
@@ -1080,7 +1094,7 @@ function handle(event)
 	end
 end
 
-local function flush()
+function flush()
 	local pending = N.md_menu_pending()
 	if pending ~= 0 then
 		if bit.band(pending, PendingParameter) ~= 0 then handle(UpdateParameter) end
@@ -1088,8 +1102,8 @@ local function flush()
 	end
 end
 
--- Handles a menu event, then the redraws it asked for (a parameter it
--- changed). C++ redrew at once, inside the change; the display is the same.
+-- Handles a menu event, then any redraws still asked for (tg_set and
+-- global_set do theirs at once).
 function M.event(event)
 	handle(event)
 	flush()

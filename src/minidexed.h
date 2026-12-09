@@ -159,6 +159,17 @@ public:
 	void LoadPerformanceVoice (const uint8_t *pVoice, unsigned nTG);
 	void GetTGPerformance (unsigned nTG, md_tg_perf *pOut);
 	void SyncPerformance (unsigned nBank, unsigned nID);
+
+	// For lua/synth.lua (phase H3): the bank and program as stored, and a
+	// voice of the C++ voice banks (to check Lua's)
+	void StoreTGVoice (unsigned nBank, unsigned nBankMSB, unsigned nProgram, unsigned nTG);
+	void GetBankVoice (unsigned nBank, unsigned nVoice, uint8_t *pVoice);
+
+	// With LuaSynth, main.lua loads the voice banks and applies the
+	// start-up performance. C++ loads the banks instead when Lua stops or
+	// hands the synthesizer back, and applies the performance too if Lua
+	// did not start (bApply). Only acts once.
+	void TakeOverStartup (bool bApply);
 	bool SavePerformance (bool bSaveAsDeault);
 	unsigned GetPerformanceSelectChannel (void);
 	void SetPerformanceSelectChannel (unsigned uCh);
@@ -379,6 +390,11 @@ private:
 	// are queued for lua/performance.lua. Returns true if one was.
 	bool ForwardPerformance (unsigned nOp, unsigned nValue);
 	unsigned m_nPerfDevice;
+
+	void LoadVoiceBanks (void);
+	void ApplyStartupPerformance (void);
+	bool m_bLuaStartup;		// banks and start-up performance left to Lua
+	bool m_bStartupPerformanceOK;	// the start-up performance was read
 };
 
 #endif

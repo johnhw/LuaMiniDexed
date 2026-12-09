@@ -3,7 +3,8 @@
 # Create a FAT32 SD card image for running MiniDexed in QEMU: qemu/out/sd.img
 #
 # Contents: src/minidexed.ini (with SoundDevice=null, as QEMU has no audio
-# hardware), src/performance.ini and empty sysex/voice and performance folders.
+# hardware), src/performance.ini, the voice bank test cases as sysex/voice
+# and a performance folder.
 # Everything in qemu/extra/ (if it exists) is copied to the root of the image
 # on top, e.g. qemu/extra/sysex/voice/*.syx or a custom minidexed.ini.
 #
@@ -73,6 +74,19 @@ while read -r f; do
 done < "$OUT/voicetests/order.txt"
 while read -r f; do
 	[ -n "$f" ] && mattrib -i "$IMG" +h "::/$f"
+done < "$OUT/voicetests/hidden.txt"
+# ... and the same again as the voice banks in use (SD:/sysex/voice), so the
+# MIDI and menu tests select real banks, quirks included
+while read -r f; do
+	f=${f#test/}
+	case "$f" in
+	sysex/voice/) ;;
+	*/) mmd -i "$IMG" "::/${f%/}" ;;
+	*) mcopy -i "$IMG" "$OUT/voicetests/test/$f" "::/$f" ;;
+	esac
+done < "$OUT/voicetests/order.txt"
+while read -r f; do
+	[ -n "$f" ] && mattrib -i "$IMG" +h "::/${f#test/}"
 done < "$OUT/voicetests/hidden.txt"
 mmd -i "$IMG" ::/test/cmd
 mcopy -i "$IMG" "$REPO"/tests/cmd/*.cmd ::/test/cmd/	# for "run cmd/NAME.cmd"

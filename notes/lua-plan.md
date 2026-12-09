@@ -456,6 +456,12 @@ state and is the only way the other modules change or read it; `LuaSynth=1`
 MIDI tests is checked against C++'s copy, and traces and performance files
 still match.
 
+**H3 result (voice banks, start-up).** `synth.lua` owns the voice banks and
+does bank select and program change; with `LuaSynth=1`, `main.lua` loads the
+banks and applies the start-up performance, with C++ taking over if Lua
+fails. The state after a LuaSynth start matches a C++ start for three
+start-up performances, and the menu and MIDI tests pass after one.
+
 ### Phase I: network bring-up
 
 `InitNetwork`/`UpdateNetwork` and the service settings move to Lua. The protocols stay in

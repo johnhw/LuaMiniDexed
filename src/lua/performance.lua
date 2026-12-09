@@ -152,8 +152,11 @@ end
 
 -- Something is being done or waits to be (the console holds back its
 -- commands meanwhile, as C++ did the whole request in one main-loop pass)
+-- The start-up performance waits to be applied (M.apply_startup)
+local startup = false
+
 function M.busy()
-	if job then return true end
+	if job or startup then return true end
 	return req.save or req.save_new or (req.bank and not bank_stuck) or req.first
 	       or req.select or req.delete
 end
@@ -553,6 +556,10 @@ end
 
 -- The next request, in CMiniDexed::Process's order
 local function next_job()
+	if startup then
+		startup = false
+		return load_current
+	end
 	if req.save then
 		req.save = false
 		local default = req.save_default
@@ -625,6 +632,13 @@ function M.enable(on)
 		M.enabled = false
 		N.md_perf_sync(st.bank, st.actual)
 	end
+end
+
+-- With LuaSynth, main.lua at start: applies the start-up performance, which
+-- CMiniDexed::Initialize read but left to Lua (or sets TG 1 to omni if it
+-- has no MIDI channel), as the first request
+function M.apply_startup()
+	startup = true
 end
 
 function M.start(cfg)

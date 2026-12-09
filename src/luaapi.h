@@ -242,6 +242,10 @@ extern "C"
 	X (unsigned, md_bank_name, (unsigned nBank, char *pBuffer, unsigned nSize)) \
 	X (unsigned, md_bank_next, (unsigned nBank, int bUp))		\
 	X (int, md_bank_valid, (unsigned nBank))			\
+	X (void, md_bank_voice, (unsigned nBank, unsigned nVoice, uint8_t *pVoice)) \
+	X (void, md_tg_store_voice, (unsigned nTG, unsigned nBank,	\
+				     unsigned nBankMSB, unsigned nProgram)) \
+	X (void, md_cpp_load_banks, (void))	/* if C++ has none (LuaSynth) */ \
 	X (unsigned, md_master_volume_get, (void))	/* 0..127 */	\
 	X (void, md_master_volume_change, (int nDelta))		\
 	X (unsigned, md_perf_current, (void))				\

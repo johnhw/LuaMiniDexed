@@ -699,6 +699,17 @@ See `notes/lua-plan.md` for the plan.
   (164,760), Pi 2 3,283,820, Pi 1 3,441,036. The "about 210 KB left"
   given for phase F counted only the image file.
 
+### Phase H3: voice banks and the start-up in Lua
+
+* With Lua owning the state, `synth.lua` loads the voice banks
+  (`voices.lua`) and does bank select and program change itself.
+* With `LuaSynth=1`, C++ skips loading the voice banks and applying the
+  start-up performance; `main.lua` does both. If Lua fails to start, C++
+  does them after all; if it stops later, C++ loads the banks.
+* `synth dump` prints the state with a hash of each TG's voice;
+  `tests/run-boot.sh` compares it after a C++ and a LuaSynth start.
+* `qemu/make-sd.sh` puts the voice bank test cases in `SD:/sysex/voice`.
+
 ### Phase H2: the TG state in Lua, and LuaSynth
 
 * `lua/synth.lua` keeps each TG's settings and the global parameters while

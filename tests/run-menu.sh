@@ -20,11 +20,13 @@ OUT=$REPO/qemu/out
 # GPIO buttons off: QEMU reads every GPIO pin as 0 (pressed)
 NOGPIO="ButtonPinBack=0 ButtonPinSelect=0 ButtonPinHome=0 ButtonPinShortcut=0"
 
-# A *-synth run compares synth.lua's state with C++'s after every change
-# (synth verify on): its log must have no mismatch and a clean final check
+# A *-synth or *-boot run compares synth.lua's state with C++'s after every
+# change (synth verify on): its log must have no mismatch and a clean final
+# check. A *-boot run starts with LuaSynth=1: C++ has no voice banks then,
+# and Lua loads them and the start-up performance.
 check_synth() {
 	local log=$OUT/$1.log
-	case $1 in *-synth) ;; *) return 0 ;; esac
+	case $1 in *-synth|*-boot) ;; *) return 0 ;; esac
 	if grep -q "synth MISMATCH" "$log" || ! grep -q "synth check: 0 mismatches" "$log"; then
 		echo "$1: synth state DIFFERS from C++'s" >&2
 		grep "synth MISMATCH\|synth check" "$log" | head -10 >&2
@@ -36,17 +38,24 @@ check_synth() {
 STATUS=0
 for settings in "" "PerformanceSelectToLoad=1"; do
 	echo "== settings: ${settings:-default}"
-	for t in menu-cpp menu-lua menu-perf menu-synth; do
+	for t in menu-cpp menu-lua menu-perf menu-synth menu-boot; do
+		boot=
+		if [ $t == menu-boot ]; then boot=LuaSynth=1; fi
 		# shellcheck disable=SC2086
-		"$REPO/qemu/make-sd.sh" $NOGPIO $settings >/dev/null
-		"$TESTS/run-qemu.sh" -t 300 "$TESTS/cmd/$t.cmd" || STATUS=1
+		"$REPO/qemu/make-sd.sh" $NOGPIO $settings $boot >/dev/null
+		cmd=$TESTS/cmd/$t.cmd
+		if [ $t == menu-boot ]; then	# the cases of menu-synth.cmd, under its own name
+			cmd=$OUT/menu-boot.cmd
+			cp "$TESTS/cmd/menu-synth.cmd" "$cmd"
+		fi
+		"$TESTS/run-qemu.sh" -t 300 "$cmd" || STATUS=1
 		# the performance files as the run left them
 		rm -rf "$OUT/$t-sd"
 		mkdir -p "$OUT/$t-sd"
 		mcopy -s -i "$OUT/sd.img" ::/performance ::/performance.ini "$OUT/$t-sd/"
 	done
 
-	for t in menu-lua menu-perf menu-synth; do
+	for t in menu-lua menu-perf menu-synth menu-boot; do
 		check_synth $t || STATUS=1
 		for cat in lcd display menu synth; do
 			a=$(grep "^$cat " "$OUT/menu-cpp.trace")

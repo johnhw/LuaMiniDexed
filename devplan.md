@@ -25,7 +25,7 @@ still open.
 | 1 | LuaJIT built into the kernel, "hello world" over serial | Done |
 | 2 | One small component rewritten and tested for equivalence (config loader) | Done |
 | 3 | Migration plan (`notes/lua-plan.md`) | Done |
-| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–G, H1 and H2 done; H3 next |
+| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–H done; I next |
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Not started (basic hooks exist: `events.on`) |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
 | 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
@@ -180,6 +180,38 @@ A ─┬─ B ── C ──────────────┐
   to 126) is reported. The test cases set globals through `synth.lua`.
 - Not yet: performance saving still reads the state through `md_tg_perf_get` (identical,
   as checked); expression is not kept.
+
+### Done: H3, voice banks and the start-up
+
+- While Lua owns the state, `synth.lua` has the voice banks too (`voices.lua`, loaded by
+  `synth.enable`) and does bank select (MSB, LSB, `md_tg_set`), program change (with
+  `ExpandPCAcrossBanks` and `MIDIAutoVoiceDumpOnPC`), bank validity, names and stepping
+  itself, with C++'s trace lines. C++ only stores the result (`md_tg_store_voice`) and
+  loads the voice into the TG (`md_perf_voice_load`).
+- With `LuaSynth=1` C++ loads neither the voice banks nor applies the start-up
+  performance (it still reads it). `main.lua` does both: program 0 on each TG (and C++'s
+  transpose 24), then the performance as the first request of `performance.lua`.
+- **Fallback:** if `main.start()` fails, C++ loads the banks and applies the start-up
+  performance itself; if `main.tick()` fails later, or on `synth off`, C++ loads the banks
+  (`CMiniDexed::TakeOverStartup`, `md_cpp_load_banks`).
+- **Tests:**
+  - The QEMU SD card now has the voice bank test cases as `SD:/sysex/voice` (it had no
+    banks: only the built-in bank 0 was ever selected).
+  - `tests/run-boot.sh`: the state after a C++ start and after a LuaSynth start ("synth
+    dump": every TG parameter, note limits, pending MSB, previous channel, a hash of each
+    voice, the globals) for three start-up performances (default; each TG on its own bank,
+    some not loaded, with voice data; no MIDI channel).
+  - `menu-boot` and `midi-boot` runs: the menu and MIDI cases after a LuaSynth start.
+  - With `synth verify on` and C++'s banks loaded (`synth on` at run time), each bank's
+    validity and each voice loaded are also compared with the C++ voice banks.
+- Found with real banks: when a menu handler changed a parameter, the C++ menus redrew
+  at once, inside the change (a program step into the next bank showed the new bank with
+  the old voice first). Lua's menus merged those redraws into one at the end; they now
+  redraw right after each `md_tg_set` and `md_global_set`, as C++ did.
+- `run-midi.sh` compares the number of deferred redraws ("menu event 3") rather than
+  where they fall among MIDI-button menu events, which varies from run to run.
+- Quirk kept: a start-up performance that is not applied leaves every voice transposed to
+  24, whatever the voice says.
 
 ### Next
 - **H, the control layer of `CMiniDexed`.**

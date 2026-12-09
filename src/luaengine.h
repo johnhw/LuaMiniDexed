@@ -60,6 +60,9 @@ public:
 	// Calls main.tick() from the main loop
 	void Tick (void);
 
+	// main.tick() failed: Lua has stopped
+	bool HasStopped (void) const	{ return m_bTickFailed; }
+
 	lua_State *GetState (void)	{ return m_pState; }
 
 private:

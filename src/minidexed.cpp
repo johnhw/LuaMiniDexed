@@ -294,7 +294,12 @@ bool CMiniDexed::Initialize (void)
 		return false;
 	}
 
-	m_SysExFileLoader.Load (m_pConfig->GetHeaderlessSysExVoices ());
+	// With LuaSynth, lua/synth.lua loads the voice banks
+	m_bLuaStartup = m_pConfig->GetLuaSynth ();
+	if (!m_bLuaStartup)
+	{
+		LoadVoiceBanks ();
+	}
 
 	if (m_SerialMIDI.Initialize ())
 	{
@@ -341,13 +346,10 @@ bool CMiniDexed::Initialize (void)
 	}
 
 	m_PerformanceConfig.Init(m_nToneGenerators);
-	if (m_PerformanceConfig.Load ())
+	m_bStartupPerformanceOK = m_PerformanceConfig.Load ();
+	if (!m_bLuaStartup)	// else main.lua applies it
 	{
-		LoadPerformanceParameters(); 
-	}
-	else
-	{
-		SetMIDIChannel (CMIDIDevice::OmniMode, 0);
+		ApplyStartupPerformance ();
 	}
 	
 	// setup and start the sound device
@@ -2297,6 +2299,58 @@ bool CMiniDexed::DoDeletePerformance(void)
 	}
 	
 	return false;
+}
+
+void CMiniDexed::LoadVoiceBanks (void)
+{
+	m_SysExFileLoader.Load (m_pConfig->GetHeaderlessSysExVoices ());
+}
+
+void CMiniDexed::ApplyStartupPerformance (void)
+{
+	if (m_bStartupPerformanceOK)
+	{
+		LoadPerformanceParameters();
+	}
+	else
+	{
+		SetMIDIChannel (CMIDIDevice::OmniMode, 0);
+	}
+}
+
+void CMiniDexed::TakeOverStartup (bool bApply)
+{
+	if (!m_bLuaStartup)
+	{
+		return;
+	}
+	m_bLuaStartup = false;
+
+	LOGNOTE ("C++ loads the voice banks");
+	LoadVoiceBanks ();
+
+	if (bApply)
+	{
+		// What Initialize() left to main.lua
+		for (unsigned i = 0; i < m_nToneGenerators; i++)
+		{
+			ProgramChange (0, i);
+		}
+		ApplyStartupPerformance ();
+	}
+}
+
+void CMiniDexed::StoreTGVoice (unsigned nBank, unsigned nBankMSB, unsigned nProgram, unsigned nTG)
+{
+	assert (nTG < CConfig::AllToneGenerators);
+	m_nVoiceBankID[nTG] = nBank;
+	m_nVoiceBankIDMSB[nTG] = nBankMSB;
+	m_nProgram[nTG] = nProgram;
+}
+
+void CMiniDexed::GetBankVoice (unsigned nBank, unsigned nVoice, uint8_t *pVoice)
+{
+	m_SysExFileLoader.GetVoice (nBank, nVoice, pVoice);
 }
 
 bool CMiniDexed::ForwardPerformance (unsigned nOp, unsigned nValue)

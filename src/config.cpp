@@ -143,6 +143,7 @@ void CConfig::LoadNative (void)
 	m_bMIDIAutoVoiceDumpOnPC = m_Properties.GetNumber ("MIDIAutoVoiceDumpOnPC", 0) != 0;
 	m_bHeaderlessSysExVoices = m_Properties.GetNumber ("HeaderlessSysExVoices", 0) != 0;
 	m_bExpandPCAcrossBanks = m_Properties.GetNumber ("ExpandPCAcrossBanks", 1) != 0;
+	m_bLuaSynth = m_Properties.GetNumber ("LuaSynth", 0) != 0;
 	
 	m_nMIDISystemCCVol = m_Properties.GetNumber ("MIDISystemCCVol", 0);
 	m_nMIDISystemCCPan = m_Properties.GetNumber ("MIDISystemCCPan", 0);
@@ -429,6 +430,11 @@ bool CConfig::GetHeaderlessSysExVoices (void) const
 bool CConfig::GetExpandPCAcrossBanks (void) const
 {
 	return m_bExpandPCAcrossBanks;
+}
+
+bool CConfig::GetLuaSynth (void) const
+{
+	return m_bLuaSynth;
 }
 
 unsigned CConfig::GetMIDISystemCCVol (void) const
@@ -918,6 +924,7 @@ const CIPAddress& CConfig::GetUDPMIDIIPAddress (void) const
 	B (MIDIAutoVoiceDumpOnPC,	m_bMIDIAutoVoiceDumpOnPC)		\
 	B (HeaderlessSysExVoices,	m_bHeaderlessSysExVoices)		\
 	B (ExpandPCAcrossBanks,		m_bExpandPCAcrossBanks)			\
+	B (LuaSynth,			m_bLuaSynth)				\
 	N (MIDISystemCCVol,		m_nMIDISystemCCVol)			\
 	N (MIDISystemCCPan,		m_nMIDISystemCCPan)			\
 	N (MIDISystemCCDetune,		m_nMIDISystemCCDetune)			\

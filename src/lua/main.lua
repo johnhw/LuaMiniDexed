@@ -45,7 +45,12 @@ function M.start()
 		menu.enable(true)	-- the C++ menus would show stale state
 	end
 	performance.start(cfg)
-	if cfg and cfg.LuaSynth then M.own(true) end
+	if cfg and cfg.LuaSynth then
+		M.own(true)
+		-- what CMiniDexed::Initialize left to Lua
+		synth.startup()
+		performance.apply_startup()
+	end
 	console.start()
 	print("Lua main started")
 end

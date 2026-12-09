@@ -160,7 +160,10 @@ bool CKernel::Initialize (void)
 	}
 
 	CLuaAPI::SetSynthesizer (m_pDexed);
-	m_Lua.Start ();
+	if (!m_Lua.Start ())
+	{
+		m_pDexed->TakeOverStartup (true);
+	}
 
 	return TRUE;
 }
@@ -176,6 +179,10 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		m_pDexed->Process(bUpdated);
 
 		m_Lua.Tick ();
+		if (m_Lua.HasStopped ())
+		{
+			m_pDexed->TakeOverStartup (false);	// only acts once
+		}
 
 		if (mbScreenAvailable)
 		{

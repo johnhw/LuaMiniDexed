@@ -417,6 +417,23 @@ int md_bank_valid (unsigned nBank)
 	       && s_pSynth->GetSysExFileLoader ()->IsValidBank (nBank);
 }
 
+// Voice nVoice of bank nBank of the C++ voice banks (156 bytes)
+void md_bank_voice (unsigned nBank, unsigned nVoice, uint8_t *pVoice)
+{
+	if (s_pSynth != 0) s_pSynth->GetBankVoice (nBank, nVoice, pVoice);
+}
+
+// Stores a TG's bank, pending bank MSB and program (no trace, nothing loaded)
+void md_tg_store_voice (unsigned nTG, unsigned nBank, unsigned nBankMSB, unsigned nProgram)
+{
+	if (AnyTG (nTG)) s_pSynth->StoreTGVoice (nBank, nBankMSB, nProgram, nTG);
+}
+
+void md_cpp_load_banks (void)
+{
+	if (s_pSynth != 0) s_pSynth->TakeOverStartup (false);
+}
+
 unsigned md_master_volume_get (void)
 {
 	return s_pSynth != 0 ? s_pSynth->GetMasterVolume127 () : 0;
