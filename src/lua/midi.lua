@@ -30,6 +30,7 @@ local native = require "native"
 local events = require "events"
 local midiparse = require "midiparse"
 local pckeyboard = require "pckeyboard"
+local performance = require "performance"
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 local floor = math.floor
@@ -340,9 +341,9 @@ local function global(kind, ch, data, n)
 	if kind == ControlChange then
 		if matches(ch, perf) then
 			if d1 == 0 then
-				N.md_perf_bank_msb(d2)
+				performance.bank_msb(d2)
 			elseif d1 == 32 then
-				N.md_perf_bank_lsb(d2)
+				performance.bank_lsb(d2)
 			elseif n >= 3 and d1 == 7 then
 				-- the master volume: not also a TG volume
 				N.md_master_volume(d2 / 127)
@@ -358,7 +359,7 @@ local function global(kind, ch, data, n)
 		if n >= 3 then N.md_ui_midi(ch, kind, d1, d2) end
 	elseif kind == ProgramChange then
 		if settings.rx_program_change and matches(ch, perf) then
-			N.md_perf_program(d1)
+			performance.program(d1)
 		end
 	end
 	return false

@@ -699,6 +699,39 @@ See `notes/lua-plan.md` for the plan.
   (164,760), Pi 2 3,283,820, Pi 1 3,441,036. The "about 210 KB left"
   given for phase F counted only the image file.
 
+### Phase H1: performances in Lua
+
+* `lua/performance.lua`, on with `LuaPerformance=1` or the console's
+  `perf on` (which turns the Lua menus on as well: the C++ menus would read
+  C++'s now stale performance state).
+  * State: the banks (`perf.list_banks`), the bank's performances, the
+    current one and its file, the name for "save as new", the performance
+    select channel's bank MSB.
+  * Requests (select, bank, first, save, save as new, delete, and the
+    performance select channel's bank and program) wait in flags, as in
+    `CMiniDexed`, and `performance.tick()` (main loop, after the event
+    drain) does them in `Process()`'s order, as coroutines: a 512-byte read
+    or write, the parse, the settings, one TG applied or gathered per pass.
+  * While one runs, `main.tick()` skips the menu redraws and the console,
+    so a test's commands and redraws come in C++'s order.
+  * C++ requests are forwarded: `SetNewPerformance`,
+    `SetNewPerformanceBank` and `ProgramChangePerformance` push an
+    `MD_EV_PERF` event on the `"perf"` device while it is routed.
+* Console: `perf [on|off|load ID|bank ID|save|stats [reset]]`; `stats`
+  shows the longest time of each kind of step.
+* Tests: `menu-perf.cmd` in `tests/run-menu.sh` (traces and the performance
+  files left on the SD card, copied out with mtools, against the C++ run);
+  `midi-perf.cmd` in `tests/run-midi.sh`; `tests/cmd/latency-perf.cmd`.
+* Latency in QEMU, notes every 10 ms during 4 loads and 3 saves:
+
+  | phase | C++ owns: max | Lua owns: max | C++: mean | Lua: mean |
+  |---|---|---|---|---|
+  | loads | 29 ms | 10.8 ms | 492 us | 348 us |
+  | saves | 48 ms | 20.5 ms | 1098 us | 559 us |
+
+  Longest steps: write chunk 21 ms, read chunk 13 ms, settings 13 ms,
+  serialize 12 ms, parse 11 ms, apply TG 5.5 ms (QEMU; to measure on a Pi).
+
 ### Compressed Lua modules
 
 * The built-in Lua modules (17 modules, 105,903 bytes) are now stored as raw

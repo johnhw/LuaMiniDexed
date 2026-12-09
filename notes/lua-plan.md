@@ -443,6 +443,13 @@ C++ until phase I.
 and after, and so is the audio in QEMU: render to the null sound device and compare
 checksums.
 
+**H1 result (performances).** `lua/performance.lua` owns the performances when
+`LuaPerformance=1` (or `perf on`): CPerformanceConfig's run-time state and the requests
+`Process()` deferred, as coroutines in steps between which MIDI is handled. C++ requests
+reach it as `MD_EV_PERF` events. The menu and MIDI tests match C++ (traces and the SD
+card's performance files), and in QEMU the longest stall during loads and saves fell from
+29 and 48 ms to 11 and 21 ms.
+
 ### Phase I: network bring-up
 
 `InitNetwork`/`UpdateNetwork` and the service settings move to Lua. The protocols stay in

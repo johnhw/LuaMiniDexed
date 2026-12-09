@@ -56,6 +56,7 @@ M.settings = {
 	{ "LuaUI",			"bool",   0 },
 	-- Lua's menus (menu.lua); switches LuaUI on
 	{ "LuaMenu",			"bool",   0 },
+	{ "LuaPerformance",		"bool",   0 },
 
 	{ "LCDEnabled",			"bool",   0 },
 	{ "LCDPinEnable",		"number", 4 },

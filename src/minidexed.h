@@ -47,6 +47,7 @@
 #include "net/mdnspublisher.h"
 #include <circle/spinlock.h>
 #include "common.h"
+#include "luaapi.h"
 #include "effect_mixer.hpp"
 #include "effect_platervbstereo.h"
 #include "udpmididevice.h"
@@ -152,6 +153,12 @@ public:
 	bool DoSetNewPerformance (void);
 	bool DoSetNewPerformanceBank (void);
 	bool GetPerformanceSelectToLoad(void);
+
+	// For lua/performance.lua (phase H1), see synthapi.cpp
+	void SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsigned nTG);
+	void LoadPerformanceVoice (const uint8_t *pVoice, unsigned nTG);
+	void GetTGPerformance (unsigned nTG, md_tg_perf *pOut);
+	void SyncPerformance (unsigned nBank, unsigned nID);
 	bool SavePerformance (bool bSaveAsDeault);
 	unsigned GetPerformanceSelectChannel (void);
 	void SetPerformanceSelectChannel (unsigned uCh);
@@ -367,6 +374,11 @@ private:
 	bool m_bLoadPerformanceBusy;
 	bool m_bLoadPerformanceBankBusy;
 	bool m_bSaveAsDeault;
+
+	// While Lua owns the performances (device "perf" routed), requests
+	// are queued for lua/performance.lua. Returns true if one was.
+	bool ForwardPerformance (unsigned nOp, unsigned nValue);
+	unsigned m_nPerfDevice;
 };
 
 #endif

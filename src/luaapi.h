@@ -74,8 +74,28 @@ class CUserInterface;
 					/* device's raw input */		\
 		MD_ROUTE_MENU = 0x20000,/* "ui": the menus are Lua's */	\
 		MD_MENU_UPDATE = 1,	/* md_menu_pending: redraw */	\
-		MD_MENU_UPDATE_PARAMETER = 2 /* a parameter changed */	\
+		MD_MENU_UPDATE_PARAMETER = 2, /* a parameter changed */	\
+		MD_EV_PERF = 4,		/* a performance request from C++ */	\
+					/* (device "perf", while Lua owns */	\
+					/* the performances): op, value */	\
+					/* (2 bytes, little endian) */		\
+		MD_PERF_SELECT = 1,	/*   SetNewPerformance */		\
+		MD_PERF_BANK = 2,	/*   SetNewPerformanceBank */	\
+		MD_PERF_PROGRAM = 3	/*   ProgramChangePerformance */	\
 	};								\
+									\
+	/* What a performance file holds for one TG, as the synthesizer */ \
+	/* has it now (md_tg_perf_get; until phase H3 moves the state) */ \
+	typedef struct md_tg_perf					\
+	{								\
+		int bank, program, channel, volume, pan, detune,	\
+		    cutoff, resonance, pb_range, pb_step, porta_mode,	\
+		    porta_gliss, porta_time, note_low, note_high,	\
+		    note_shift, mono, reverb_send, mw_range, mw_target,	\
+		    fc_range, fc_target, bc_range, bc_target, at_range,	\
+		    at_target;						\
+		uint8_t voice[156];	/* the voice (default if inactive) */ \
+	} md_tg_perf;							\
 									\
 	/* A file or directory (see md_fs_*) */				\
 	typedef struct md_fileinfo					\
@@ -235,6 +255,15 @@ extern "C"
 	X (int, md_perf_save_as, (int bDefault))			\
 	X (int, md_perf_save_new, (const char *pName))			\
 	X (unsigned, md_perf_new_name, (char *pBuffer, unsigned nSize))	\
+	/* Performances in Lua (phase H1, lua/performance.lua) */	\
+	X (void, md_bank_select, (unsigned nTG, unsigned nBank))	\
+	X (void, md_note_limits, (unsigned nTG, unsigned nLow, unsigned nHigh, \
+				  int nShift))				\
+	X (void, md_perf_voice_load, (unsigned nTG, const uint8_t *pVoice)) \
+	X (void, md_tg_perf_get, (unsigned nTG, md_tg_perf *pOut))	\
+	X (void, md_parameter_changed, (void))	/* the UI redraws */	\
+	X (void, md_display_changed, (void))				\
+	X (void, md_perf_sync, (unsigned nBank, unsigned nID))	/* back to C++ */ \
 	/* Performances: done later in the main loop (CMiniDexed::Process) */ \
 	X (void, md_perf_select, (unsigned nID))			\
 	X (void, md_perf_bank_select, (unsigned nBank))			\

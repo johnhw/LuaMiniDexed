@@ -56,6 +56,13 @@ static inline bool ValidTG (unsigned nTG)
 	return nTG < md_tg_count ();
 }
 
+// Any TG, also inactive ones: their methods trace the call, then ignore it
+// (as LoadPerformanceParameters calls them for every TG)
+static inline bool AnyTG (unsigned nTG)
+{
+	return s_pSynth != 0 && nTG < CConfig::AllToneGenerators;
+}
+
 // Passes a MIDI message to a MIDI device's handler, as if the device had
 // received it. Returns 0 if there is no device with that name.
 int md_midi_inject (const char *pDevice, const uint8_t *pMessage,
@@ -163,7 +170,7 @@ void md_aftertouch (unsigned nTG, unsigned nValue)
 
 void md_program (unsigned nTG, unsigned nProgram)
 {
-	if (ValidTG (nTG)) s_pSynth->ProgramChange (nProgram, nTG);
+	if (AnyTG (nTG)) s_pSynth->ProgramChange (nProgram, nTG);
 }
 
 void md_bank_msb (unsigned nTG, unsigned nBank)
@@ -497,6 +504,43 @@ unsigned md_perf_new_name (char *pBuffer, unsigned nSize)
 void md_test_encoder (unsigned nEvent, unsigned nHoldSeconds)
 {
 	if (s_pSynth != 0) s_pSynth->GetUserInterface ()->InjectEncoderEvent (nEvent, nHoldSeconds);
+}
+
+// Performances in Lua (lua/performance.lua)
+
+void md_bank_select (unsigned nTG, unsigned nBank)
+{
+	if (AnyTG (nTG)) s_pSynth->BankSelect (nBank, nTG);
+}
+
+void md_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
+{
+	if (AnyTG (nTG)) s_pSynth->SetNoteLimits (nLow, nHigh, nShift, nTG);
+}
+
+void md_perf_voice_load (unsigned nTG, const uint8_t *pVoice)
+{
+	if (AnyTG (nTG)) s_pSynth->LoadPerformanceVoice (pVoice, nTG);
+}
+
+void md_tg_perf_get (unsigned nTG, md_tg_perf *pOut)
+{
+	if (AnyTG (nTG)) s_pSynth->GetTGPerformance (nTG, pOut);
+}
+
+void md_parameter_changed (void)
+{
+	if (s_pSynth != 0) s_pSynth->GetUserInterface ()->ParameterChanged ();
+}
+
+void md_display_changed (void)
+{
+	if (s_pSynth != 0) s_pSynth->GetUserInterface ()->DisplayChanged ();
+}
+
+void md_perf_sync (unsigned nBank, unsigned nID)
+{
+	if (s_pSynth != 0) s_pSynth->SyncPerformance (nBank, nID);
 }
 
 // Performances. These ask the synthesizer to load or save; it does so in

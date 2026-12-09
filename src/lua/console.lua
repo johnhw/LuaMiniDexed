@@ -209,17 +209,38 @@ commands.gen = { function(args)
 end, "DEVICE MS COUNT", "send COUNT notes on/off from a timer IRQ, one every MS" }
 
 commands.perf = { function(args)
+	local performance = require "performance"
 	local what, n = args[1], tonumber(args[2])
-	if what == "load" and n then
-		native.md_perf_select(n)
+	if what == "on" then
+		require("menu").enable(true)	-- the C++ menus would show stale state
+		performance.enable(true)
+	elseif what == "off" then
+		performance.enable(false)
+	elseif what == "load" and n then
+		performance.select(n)
 	elseif what == "bank" and n then
-		native.md_perf_bank_select(n)
+		performance.bank_select(n)
 	elseif what == "save" then
-		if native.md_perf_save() == 0 then return nil, "no performance folder" end
-	else
-		return nil, "usage: perf load ID | bank ID | save"
+		if not performance.save_as(false) then return nil, "no performance folder" end
+	elseif what == "stats" then
+		local names = {}
+		for k in pairs(performance.step_us) do names[#names + 1] = k end
+		table.sort(names)
+		for _, k in ipairs(names) do
+			log("longest step %-12s %6d us", k, performance.step_us[k])
+		end
+		if args[2] == "reset" then performance.step_us = {} end
+		return
+	elseif what then
+		return nil, "usage: perf [on|off|load ID|bank ID|save|stats [reset]]"
 	end
-end, "load ID|bank ID|save", "load or save a performance in the synth (0-based)" }
+	if not what or what == "on" or what == "off" then
+		log("performances: %s, bank %d, performance %d%s",
+		    performance.enabled and "Lua" or "C++", performance.bank() + 1,
+		    performance.current() + 1, performance.busy() and " (busy)" or "")
+	end
+end, "[on|off|load ID|bank ID|save|stats [reset]]",
+   "Lua owns the performances (turns Lua's menus on too) or C++; load or save one (0-based)" }
 
 commands.lua = { function(_, rest)
 	local chunk, err = loadstring("return " .. rest, "=console")

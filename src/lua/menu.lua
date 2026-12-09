@@ -17,6 +17,7 @@
 local ffi = require "ffi"
 local native = require "native"
 local trace = require "trace"
+local perfs = require "performance"
 
 local N = native
 local M = {}
@@ -576,7 +577,7 @@ end
 function H.save(event)
 	if event ~= Update then return end
 
-	local ok = N.md_perf_save_as(s.parameter == 1 and 1 or 0) ~= 0
+	local ok = perfs.save_as(s.parameter == 1)
 	local d = s.depth - 1
 	display(at(s.stack_parent[d], s.stack_item[d]).name, item_name(),
 		ok and "Completed" or "Error", false, false)
@@ -600,33 +601,33 @@ local function next_valid(value, start, last, up, valid)
 	return value
 end
 
-local function perf_valid(id) return N.md_perf_valid(id) ~= 0 end
-local function bank_valid(bank) return N.md_perf_bank_valid(bank) ~= 0 end
+local function perf_valid(id) return perfs.valid(id) end
+local function bank_valid(bank) return perfs.bank_valid(bank) end
 
 local function change_perf_bank(bank)
 	s.selected_perf_bank = bank
 	N.md_global_set(P.PerformanceBank, bank)
-	N.md_perf_first()
+	perfs.first()
 end
 
 function H.performance(event)
 	local to_load = select_to_load()
-	local last = N.md_perf_last()
+	local last = perfs.last()
 	local value = s.selected_perf
 	local start = value
-	local last_bank = N.md_perf_last_bank()
+	local last_bank = perfs.last_bank()
 	local bank = s.selected_perf_bank
 	local bank_start = value		-- sic: C++ started from the performance
 
 	if not perf_valid(value) then
 		-- a bank change left the selection out of step
-		value = N.md_perf_current()
+		value = perfs.current()
 		s.selected_perf = value
 	end
 
 	if event == Update or event == UpdateParameter then
 		s.delete_mode = false
-		s.selected_perf = N.md_perf_current()
+		s.selected_perf = perfs.current()
 	end
 
 	if s.splash then return end
@@ -638,7 +639,7 @@ function H.performance(event)
 			value = next_valid(value, start, last, event == StepUp, perf_valid)
 			s.selected_perf = value
 			if not to_load and s.parameter == 0 then
-				N.md_perf_select(value)
+				perfs.select(value)
 			end
 		elseif is_shortcut(event) then
 			bank = next_valid(bank, bank_start, last_bank, event == PressAndStepUp,
@@ -646,7 +647,7 @@ function H.performance(event)
 			change_perf_bank(bank)
 		elseif event == Select then
 			if s.parameter == 0 then
-				if to_load then N.md_perf_select(value) end
+				if to_load then perfs.select(value) end
 			elseif s.parameter == 1 then
 				if perf_valid(s.selected_perf) then
 					s.delete_mode = true
@@ -668,7 +669,7 @@ function H.performance(event)
 			if s.confirm_delete then
 				s.selected_perf = 0
 				s.confirm_delete = false
-				local ok = N.md_perf_delete(value) ~= 0
+				local ok = perfs.delete(value)
 				display("", "Delete", ok and "Completed" or "Error", false, false)
 				s.splash = true
 				start_timer(function()
@@ -683,11 +684,11 @@ function H.performance(event)
 	end
 
 	if not s.delete_mode then
-		local label = pad3(N.md_perf_bank() + 1) .. ":" .. pad3(value + 1)
-		if to_load and value == N.md_perf_current() then
+		local label = pad3(perfs.bank() + 1) .. ":" .. pad3(value + 1)
+		if to_load and value == perfs.current() then
 			label = label .. " [L]"
 		end
-		display(item_name(), label, str(N.md_perf_name, value), true, true)
+		display(item_name(), label, perfs.name(value), true, true)
 	else
 		display("", "Delete?", s.confirm_delete and "Yes" or "No", false, false)
 	end
@@ -695,7 +696,7 @@ end
 
 function H.perf_bank(event)
 	local to_load = select_to_load()
-	local last = N.md_perf_last_bank()
+	local last = perfs.last_bank()
 	local value = s.selected_perf_bank
 	local start = value
 
@@ -710,7 +711,7 @@ function H.perf_bank(event)
 	elseif event == Select then
 		if to_load then
 			N.md_global_set(P.PerformanceBank, value)
-			N.md_perf_first()
+			perfs.first()
 		end
 	else
 		return
@@ -720,7 +721,7 @@ function H.perf_bank(event)
 	if to_load and value == N.md_global_get(P.PerformanceBank) then
 		label = label .. " [L]"
 	end
-	display(item_name(), label, str(N.md_perf_bank_name, value), true, true)
+	display(item_name(), label, perfs.bank_name(value), true, true)
 end
 
 -- Text entry: performance name (parameter 1) or voice name (3)
@@ -750,7 +751,7 @@ function H.text(event)
 	if event == Update then
 		local text
 		if s.parameter == 1 then
-			text = str(N.md_perf_new_name) .. string.rep(" ", 14)
+			text = perfs.new_name() .. string.rep(" ", 14)
 			s.input_text = text:sub(1, 14)
 		else
 			text = voice_name(tg) .. string.rep(" ", 10)
@@ -769,7 +770,7 @@ function H.text(event)
 		end
 	elseif event == Select then
 		if s.parameter == 1 then
-			local ok = N.md_perf_save_new(s.input_text) ~= 0
+			local ok = perfs.save_new(s.input_text)
 			display(ok_right, ok_left, ok and "Completed" or "Error", false, false)
 			start_timer(function() handle(Back) end)
 			return
@@ -842,10 +843,10 @@ end
 
 local function pgm_up_down(event)
 	if perf_select_channel_on() then
-		local value = N.md_perf_current()
-		value = next_valid(value, value, N.md_perf_last(), event == PgmUp, perf_valid)
+		local value = perfs.current()
+		value = next_valid(value, value, perfs.last(), event == PgmUp, perf_valid)
 		s.selected_perf = value
-		N.md_perf_select(value)
+		perfs.select(value)
 	else
 		local tg = current_tg()
 		if tg < s.tgs then
@@ -859,7 +860,7 @@ end
 local function bank_up_down(event)
 	if perf_select_channel_on() then
 		local bank = s.selected_perf_bank
-		bank = next_valid(bank, bank, N.md_perf_last_bank(), event == BankUp, bank_valid)
+		bank = next_valid(bank, bank, perfs.last_bank(), event == BankUp, bank_valid)
 		change_perf_bank(bank)
 	else
 		local tg = current_tg()

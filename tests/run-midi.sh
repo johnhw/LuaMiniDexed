@@ -2,7 +2,8 @@
 #
 # Phase D1 equivalence test: runs the MIDI dispatch cases
 # (tests/gen-midi-tests.py) in QEMU with C++ handling the messages
-# (tests/cmd/midi-cpp.cmd) and with Lua (tests/cmd/midi-lua.cmd), under
+# (tests/cmd/midi-cpp.cmd), with Lua (tests/cmd/midi-lua.cmd) and with Lua
+# owning the performances too (tests/cmd/midi-perf.cmd), under
 # several minidexed.ini settings. Their trace lines must be the same, in
 # the same order, except that the menu lines are compared on their own:
 # the redraw after a deferred performance load is traced from the main
@@ -28,22 +29,24 @@ for i in "${!CONFIGS[@]}"; do
 	"$REPO/qemu/make-sd.sh" ${CONFIGS[$i]} >/dev/null
 	"$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/midi-cpp.cmd" || STATUS=1
 	cp "$OUT/midi-cpp.trace" "$OUT/midi-cpp-$((i + 1)).trace"
-	"$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/midi-lua.cmd" || STATUS=1
-	cp "$OUT/midi-lua.trace" "$OUT/midi-lua-$((i + 1)).trace"
-	for part in other menu; do
-		if [ $part == menu ]; then filter=(grep "^menu "); else filter=(grep -v "^menu "); fi
-		a=$("${filter[@]}" "$OUT/midi-cpp-$((i + 1)).trace")
-		b=$("${filter[@]}" "$OUT/midi-lua.trace")
-		if [ -z "$a" ] && [ $part == other ]; then
-			echo "midi: no trace lines" >&2
-			STATUS=1
-		elif [ "$a" == "$b" ]; then
-			echo "midi-lua: $part lines match ($(echo -n "$b" | grep -c '') lines)"
-		else
-			echo "midi-lua: $part lines DIFFER" >&2
-			diff <(echo "$a") <(echo "$b") | head -20 >&2
-			STATUS=1
-		fi
+	for t in midi-lua midi-perf; do
+		"$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/$t.cmd" || STATUS=1
+		cp "$OUT/$t.trace" "$OUT/$t-$((i + 1)).trace"
+		for part in other menu; do
+			if [ $part == menu ]; then filter=(grep "^menu "); else filter=(grep -v "^menu "); fi
+			a=$("${filter[@]}" "$OUT/midi-cpp-$((i + 1)).trace")
+			b=$("${filter[@]}" "$OUT/$t.trace")
+			if [ -z "$a" ] && [ $part == other ]; then
+				echo "$t: no trace lines" >&2
+				STATUS=1
+			elif [ "$a" == "$b" ]; then
+				echo "$t: $part lines match ($(echo -n "$b" | grep -c '') lines)"
+			else
+				echo "$t: $part lines DIFFER" >&2
+				diff <(echo "$a") <(echo "$b") | head -20 >&2
+				STATUS=1
+			fi
+		done
 	done
 done
 "$REPO/qemu/make-sd.sh" >/dev/null	# back to the default settings

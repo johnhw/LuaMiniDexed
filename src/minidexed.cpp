@@ -81,6 +81,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_bLoadPerformanceBankBusy(false)
 {
 	assert (m_pConfig);
+
+	m_nPerfDevice = CLuaAPI::RegisterDevice ("perf");
 		
 	m_nToneGenerators = m_pConfig->GetToneGenerators();
 	m_nPolyphony = m_pConfig->GetPolyphony();
@@ -702,6 +704,11 @@ void CMiniDexed::ProgramChange (unsigned nProgram, unsigned nTG)
 void CMiniDexed::ProgramChangePerformance (unsigned nProgram)
 {
 	TRACE (TraceSynth, "program_perf pgm=%u", nProgram);
+
+	if (ForwardPerformance (MD_PERF_PROGRAM, nProgram))
+	{
+		return;
+	}
 
 	if (m_nParameter[ParameterPerformanceSelectChannel] != CMIDIDevice::Disabled)
 	{
@@ -2064,6 +2071,11 @@ bool CMiniDexed::SetNewPerformance(unsigned nID)
 {
 	TRACE (TraceSynth, "perf_set id=%u", nID);
 
+	if (ForwardPerformance (MD_PERF_SELECT, nID))
+	{
+		return true;
+	}
+
 	m_bSetNewPerformance = true;
 	m_nSetNewPerformanceID = nID;
 
@@ -2073,6 +2085,11 @@ bool CMiniDexed::SetNewPerformance(unsigned nID)
 bool CMiniDexed::SetNewPerformanceBank(unsigned nBankID)
 {
 	TRACE (TraceSynth, "perf_bank_set id=%u", nBankID);
+
+	if (ForwardPerformance (MD_PERF_BANK, nBankID))
+	{
+		return true;
+	}
 
 	m_bSetNewPerformanceBank = true;
 	m_nSetNewPerformanceBankID = nBankID;
@@ -2280,6 +2297,85 @@ bool CMiniDexed::DoDeletePerformance(void)
 	}
 	
 	return false;
+}
+
+bool CMiniDexed::ForwardPerformance (unsigned nOp, unsigned nValue)
+{
+	uint8_t Data[3] = { (uint8_t) nOp, (uint8_t) (nValue & 0xFF), (uint8_t) ((nValue >> 8) & 0xFF) };
+
+	return CLuaAPI::PushRaw (m_nPerfDevice, MD_EV_PERF, Data, sizeof Data);
+}
+
+void CMiniDexed::SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsigned nTG)
+{
+	assert (nTG < CConfig::AllToneGenerators);
+	m_nNoteLimitLow[nTG] = nLow;
+	m_nNoteLimitHigh[nTG] = nHigh;
+	m_nNoteShift[nTG] = nShift;
+}
+
+// As LoadPerformanceParameters loads a performance's voice data (no trace).
+// Inactive TGs have no Dexed: C++ dereferenced its unset pointer there.
+void CMiniDexed::LoadPerformanceVoice (const uint8_t *pVoice, unsigned nTG)
+{
+	assert (nTG < CConfig::AllToneGenerators);
+	if (nTG >= m_nToneGenerators) return;
+	assert (m_pTG[nTG]);
+
+	uint8_t Voice[NUM_VOICE_PARAM];
+	memcpy (Voice, pVoice, sizeof Voice);
+	m_pTG[nTG]->loadVoiceParameters (Voice);
+	setOPMask (0b111111, nTG);
+}
+
+// What DoSavePerformance gives CPerformanceConfig for a TG
+void CMiniDexed::GetTGPerformance (unsigned nTG, md_tg_perf *pOut)
+{
+	assert (nTG < CConfig::AllToneGenerators);
+
+	pOut->bank = m_nVoiceBankID[nTG];
+	pOut->program = m_nProgram[nTG];
+	pOut->channel = m_nMIDIChannel[nTG];
+	pOut->volume = m_nVolume[nTG];
+	pOut->pan = m_nPan[nTG];
+	pOut->detune = m_nMasterTune[nTG];
+	pOut->cutoff = m_nCutoff[nTG];
+	pOut->resonance = m_nResonance[nTG];
+	pOut->pb_range = m_nPitchBendRange[nTG];
+	pOut->pb_step = m_nPitchBendStep[nTG];
+	pOut->porta_mode = m_nPortamentoMode[nTG];
+	pOut->porta_gliss = m_nPortamentoGlissando[nTG];
+	pOut->porta_time = m_nPortamentoTime[nTG];
+	pOut->note_low = m_nNoteLimitLow[nTG];
+	pOut->note_high = m_nNoteLimitHigh[nTG];
+	pOut->note_shift = m_nNoteShift[nTG];
+	pOut->mono = m_bMonoMode[nTG] ? 1 : 0;
+	pOut->reverb_send = m_nReverbSend[nTG];
+	pOut->mw_range = m_nModulationWheelRange[nTG];
+	pOut->mw_target = m_nModulationWheelTarget[nTG];
+	pOut->fc_range = m_nFootControlRange[nTG];
+	pOut->fc_target = m_nFootControlTarget[nTG];
+	pOut->bc_range = m_nBreathControlRange[nTG];
+	pOut->bc_target = m_nBreathControlTarget[nTG];
+	pOut->at_range = m_nAftertouchRange[nTG];
+	pOut->at_target = m_nAftertouchTarget[nTG];
+
+	if (nTG < m_pConfig->GetToneGenerators ())
+	{
+		m_pTG[nTG]->getVoiceData (pOut->voice);
+	}
+	else
+	{
+		m_SysExFileLoader.GetVoice (CSysExFileLoader::MaxVoiceBankID,
+					    CSysExFileLoader::VoicesPerBank+1, pOut->voice);
+	}
+}
+
+// Lua hands the performances back: C++ selects what Lua had selected
+void CMiniDexed::SyncPerformance (unsigned nBank, unsigned nID)
+{
+	m_PerformanceConfig.SetNewPerformanceBank (nBank);
+	m_PerformanceConfig.SetNewPerformance (nID);
 }
 
 bool CMiniDexed::GetPerformanceSelectToLoad(void)

@@ -25,7 +25,7 @@ still open.
 | 1 | LuaJIT built into the kernel, "hello world" over serial | Done |
 | 2 | One small component rewritten and tested for equivalence (config loader) | Done |
 | 3 | Migration plan (`notes/lua-plan.md`) | Done |
-| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–G done; H next |
+| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–G and H1 done; H2 next |
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Not started (basic hooks exist: `events.on`) |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
 | 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
@@ -131,6 +131,33 @@ A ─┬─ B ── C ──────────────┐
 - Left in C++ for now: `CUserInterface::DisplayWrite` for the C++ menus (fallback, removed
   in the cleanup) and the IP address screen at network start (moves with phase I).
 
+### Done: H1, performances
+
+- `performance.lua` (`LuaPerformance=1`, or `perf on`, which also turns the Lua menus on)
+  holds the run-time state of `CPerformanceConfig` and does what `CMiniDexed::Process`
+  deferred: select and load, bank select, first performance, save, save as new, delete.
+  - Each request runs as a coroutine, one step per main-loop pass after `events.drain()`:
+    a 512-byte read or write, the parse, one TG applied or gathered. The console and the
+    menu redraws wait meanwhile, so traces come out in C++'s order.
+  - Requests from C++ (the C++ MIDI handler, `md_global_set` of the performance bank)
+    are forwarded as `MD_EV_PERF` events on the `"perf"` device.
+  - Off, each function asks C++ as before; menus and `midi.lua` always call this module.
+  - `perf off` hands the bank and performance back to C++ (`md_perf_sync`).
+- New natives: `md_bank_select`, `md_note_limits`, `md_perf_voice_load`, `md_tg_perf_get`
+  (state for saving, until H3), `md_parameter_changed`, `md_display_changed`,
+  `md_perf_sync`. The console's `perf` command: `on|off|load|bank|save|stats`.
+- **Tests:**
+  - `tests/run-menu.sh` has a third run, `menu-perf.cmd`: lcd, display, menu and synth
+    lines match C++ under both settings, and so do the 395 performance files on the SD
+    card afterwards (saved, saved as new and deleted by the cases). Planted faults (voice
+    data in lowercase hex; first performance skipping index 0) are found.
+  - `tests/run-midi.sh` has a third run, `midi-perf.cmd`: matches under all three settings.
+- **Latency** (`tests/cmd/latency-perf.cmd` against `latency.cmd`, QEMU): notes during
+  loads max 10.8 ms (C++ owning: 29 ms), during saves max 20.5 ms (C++: 48 ms); the main
+  loop's longest gap outside Lua fell from 33 and 47 ms to about 8 ms. The longest steps
+  left are a sector write (21 ms in QEMU), the parse and the serialization (11–13 ms):
+  to measure on a Pi 4 before splitting them further.
+
 ### Next
 - **H, the control layer of `CMiniDexed`.**
   - Per-TG and global parameter state, performance load and apply, and bank and program
@@ -139,6 +166,26 @@ A ─┬─ B ── C ──────────────┐
     steps, with `events.drain()` between steps** (the D0 finding).
   - Test: the synth trace of a scripted MIDI and UI session is identical before and after,
     and so are the audio checksums from the null sound device.
+  - **Sub-stages** (each tested and committed; report at the end of H):
+    - **H1, performances.** `performance.lua` holds what `CPerformanceConfig` held at run
+      time (banks, the bank's performances, the current one, its file) and does what
+      `Process()` deferred: select, bank select, first, save, save as new, delete. Each
+      runs as a coroutine, one TG or step per main-loop pass, after `events.drain()`.
+      - Files through `perf.lua` (phase B); settings applied through the setter natives,
+        with the same trace lines; a few new natives for what had no setter.
+      - C++ requests (MIDI for unrouted devices, `md_global_set` of the performance bank)
+        are forwarded to Lua as events while Lua owns performances (`LuaPerformance=1`
+        or `perf on`, which also turns the Lua menus on: the C++ menus would read stale
+        state).
+      - Test: the menu and MIDI tests with Lua performances against C++, and the SD
+        card's performance files afterwards byte for byte; the main-loop gap during
+        load and save (D0's 20 and 45 ms).
+    - **H2, voice banks.** `voices.lua` (phase C) is used live: program change (with
+      `ExpandPCAcrossBanks` and the voice dump on program change), bank select, bank
+      names and stepping.
+    - **H3, parameter state.** Each TG's settings and the global ones are kept by
+      `synth.lua`; the C++ setters only apply them to Dexed, the mixer and the reverb.
+      Audio checksums from the null sound device are compared.
 - **I, network bring-up.** Starting and configuring the network services moves to Lua; the
   protocols stay in C++.
 - **J, boot.** `main.lua` runs the start-up sequence; `kernel.cpp` only constructs hardware
@@ -263,6 +310,17 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
 - The menus' performance bank starts at 0, not the loaded bank; the Load menu's bank
   shortcut stops its search at the performance number.
 - Pan and TG volume displays assume 16 columns; the performance bank maximum is 128.
+
+**Performances (H1):**
+- A performance with no MIDI channel set on any TG is not applied (TG 1 goes to omni).
+- Save writes to the file of the last performance selected, even after a bank change.
+- Save as new records the name uncut (the file has 14 characters), and an empty name makes
+  the new performance invalid until the bank is listed again.
+- An invalid bank request is retried on every pass and blocks performance selects.
+- Voice data that is not hex is decoded with C++'s `npos` arithmetic.
+- C++ loaded performance voice data into inactive TGs through an unset pointer; the Lua
+  path skips them.
+- `perf on` lists the banks in one step (about 45 ms in QEMU), as C++ did at boot.
 
 **Display (G):**
 - The second line starts only because the first is exactly as wide as the display: if
