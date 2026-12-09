@@ -1,0 +1,72 @@
+#
+# LuaJIT.mk
+#
+# Cross-builds LuaJIT (../LuaJIT submodule) as a static library for Circle
+# (bare metal) and links it into MiniDexed. Include before Rules.mk, so the
+# library is a prerequisite of the kernel image.
+#
+# LuaJIT is built with its own Makefile. Its host tools (minilua, buildvm) run
+# on the build machine and must have the same pointer size as the target:
+# 32-bit targets (RPI 1, 2) need a multilib host compiler ("gcc -m32",
+# Ubuntu package gcc-multilib).
+#
+
+LUAJIT_DIR ?= ../LuaJIT
+LUAJIT_SRC  = $(LUAJIT_DIR)/src
+LUAJIT_LIB  = $(LUAJIT_SRC)/libluajit.a
+
+# Host compiler for LuaJIT's build tools (expanded when used: AARCH is only
+# known after Rules.mk has read circle-stdlib's Config.mk)
+LUAJIT_HOST_CC = $(if $(filter 64,$(strip $(AARCH))),gcc,gcc -m32)
+
+# Bare-metal configuration:
+#   USE_SYSMALLOC     no mmap(): allocate through malloc()/realloc()
+#   NO_UNWIND         no DWARF unwinder: Lua errors use LuaJIT's internal unwinding
+#   SECURITY_PRNG=0   no OS entropy source
+#   MCODE_EXTERNAL    executable memory for JIT machine code and FFI callbacks
+#                     comes from MiniDexed (execmem.cpp, see
+#                     patches/luajit-baremetal.diff), as RWX memory, hence
+#   SECURITY_MCODE=0  no protection changes on machine code
+# 32-bit (RPI 1, 2): interpreter only (DISABLE_JIT) for now, as execmem.cpp
+# supports AArch64 page tables only, and __clear_cache() does nothing on
+# bare-metal arm-none-eabi.
+LUAJIT_XCFLAGS ?= -DLUAJIT_USE_SYSMALLOC -DLUAJIT_NO_UNWIND \
+		  -DLUAJIT_SECURITY_PRNG=0 \
+		  -DLUAJIT_MCODE_EXTERNAL -DLUAJIT_SECURITY_MCODE=0 \
+		  $(if $(filter 64,$(strip $(AARCH))),,-DLUAJIT_DISABLE_JIT)
+
+LUAJIT_PATCH = $(abspath patches/luajit-baremetal.diff)
+
+# Compile against circle-stdlib's newlib headers, as the rest of MiniDexed does
+LUAJIT_TARGET_CFLAGS = $(ARCHCPU) -fsigned-char -g \
+		       -I $(abspath $(NEWLIBDIR))/include
+
+$(LUAJIT_LIB): $(LUAJIT_PATCH)
+	@cd $(LUAJIT_DIR) && (git apply -R --check $(LUAJIT_PATCH) 2>/dev/null \
+		|| (echo "  PATCH LuaJIT" && git apply $(LUAJIT_PATCH)))
+	@echo "  MAKE  LuaJIT ($(PREFIX), host: $(LUAJIT_HOST_CC))"
+	@$(MAKE) -s -C $(LUAJIT_SRC) libluajit.a \
+		CC=gcc HOST_CC="$(LUAJIT_HOST_CC)" CROSS=$(PREFIX) \
+		TARGET_SYS=Other BUILDMODE=static \
+		TARGET_CFLAGS="$(LUAJIT_TARGET_CFLAGS)" \
+		XCFLAGS="$(LUAJIT_XCFLAGS)"
+
+LIBS += $(LUAJIT_LIB)
+INCLUDE += -I $(LUAJIT_SRC)
+
+# LuaJIT generates headers (luajit.h, ...) while building the library.
+# Circle creates the dependency files (*.d) with -MG before compiling, so
+# the .d file must wait for the library too, or luajit.h is not found.
+luaengine.d luaengine.o: $(LUAJIT_LIB)
+
+# "make clean" must also clean LuaJIT: the library is architecture-specific
+# (see LuaJIT's ALL_RM)
+EXTRACLEAN += $(addprefix $(LUAJIT_SRC)/, \
+	libluajit.a luajit libluajit.so host/minilua host/buildvm \
+	lj_vm.S lj_bcdef.h lj_ffdef.h lj_libdef.h lj_recdef.h lj_folddef.h \
+	host/buildvm_arch.h luajit.h luajit_relver.txt jit/vmdef.lua \
+	*.o host/*.o)
+
+# The rules in this file must not become make's default goal: clearing it
+# makes the next target read ("all" in Circle's Rules.mk) the default
+.DEFAULT_GOAL :=

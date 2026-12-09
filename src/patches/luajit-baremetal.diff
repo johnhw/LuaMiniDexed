@@ -1,0 +1,82 @@
+diff --git a/src/lj_ccallback.c b/src/lj_ccallback.c
+index 3316c2cf..e1ac91e6 100644
+--- a/src/lj_ccallback.c
++++ b/src/lj_ccallback.c
+@@ -313,6 +313,10 @@ static void callback_mcode_new(CTState *cts)
+ #if CCMAP_CREATE
+   pthread_jit_write_protect_np(0);
+ #endif
++#elif defined(LUAJIT_MCODE_EXTERNAL)
++  p = lj_mcode_ext_alloc(sz);
++  if (!p)
++    lj_err_caller(cts->L, LJ_ERR_FFI_CBACKOV);
+ #else
+   /* Fallback allocator. Fails if memory is not executable by default. */
+   p = lj_mem_new(cts->L, sz);
+@@ -348,6 +352,8 @@ void lj_ccallback_mcode_free(CTState *cts)
+   UNUSED(sz);
+ #elif LJ_TARGET_POSIX
+   munmap(p, sz);
++#elif defined(LUAJIT_MCODE_EXTERNAL)
++  lj_mcode_ext_free(p, sz);
+ #else
+   lj_mem_free(cts->g, p, sz);
+ #endif
+diff --git a/src/lj_mcode.c b/src/lj_mcode.c
+index f560a983..fb39c9c1 100644
+--- a/src/lj_mcode.c
++++ b/src/lj_mcode.c
+@@ -162,6 +162,33 @@ static void mcode_setprot(jit_State *J, void *p, size_t sz, int prot)
+ #endif
+ }
+ 
++#elif defined(LUAJIT_MCODE_EXTERNAL)
++
++/* The application supplies RWX memory: no protection changes. */
++#if LUAJIT_SECURITY_MCODE != 0
++#error "LUAJIT_MCODE_EXTERNAL requires LUAJIT_SECURITY_MCODE=0"
++#endif
++
++#define MCPROT_RW	0
++#define MCPROT_RX	0
++#define MCPROT_RWX	0
++
++static void *mcode_alloc_at(uintptr_t hint, size_t sz, int prot)
++{
++  UNUSED(hint); UNUSED(prot);
++  return lj_mcode_ext_alloc(sz);
++}
++
++static void mcode_free(void *p, size_t sz)
++{
++  lj_mcode_ext_free(p, sz);
++}
++
++static void mcode_setprot(jit_State *J, void *p, size_t sz, int prot)
++{
++  UNUSED(J); UNUSED(p); UNUSED(sz); UNUSED(prot);
++}
++
+ #else
+ 
+ #error "Missing OS support for explicit placement of executable memory"
+diff --git a/src/lj_mcode.h b/src/lj_mcode.h
+index 64320fde..09879917 100644
+--- a/src/lj_mcode.h
++++ b/src/lj_mcode.h
+@@ -10,6 +10,15 @@
+ 
+ #if LJ_HASJIT || LJ_HASFFI
+ LJ_FUNC void lj_mcode_sync(void *start, void *end);
++
++#ifdef LUAJIT_MCODE_EXTERNAL
++/* Executable memory supplied by the embedding application, for targets
++** without an OS (e.g. bare metal). The memory must be readable, writable
++** and executable. Returns NULL if no memory is available.
++*/
++extern void *lj_mcode_ext_alloc(size_t sz);
++extern void lj_mcode_ext_free(void *p, size_t sz);
++#endif
+ #endif
+ 
+ #if LJ_HASJIT

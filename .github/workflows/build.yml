@@ -121,6 +121,9 @@ jobs:
       - name: Install 32-bit toolchain
         run: |
           set -ex
+          # LuaJIT's build tools must match the target's pointer size (gcc -m32)
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib
           wget -q https://developer.arm.com/-/media/Files/downloads/gnu/13.3.rel1/binrel/arm-gnu-toolchain-13.3.rel1-x86_64-arm-none-eabi.tar.xz
           tar xf arm-gnu-toolchain-13.3.rel1-x86_64-arm-none-eabi.tar.xz
 

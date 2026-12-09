@@ -29,6 +29,7 @@
 #include <circle/sched/scheduler.h>
 #include "config.h"
 #include "minidexed.h"
+#include "luaengine.h"
 
 enum TShutdownMode
 {
@@ -60,6 +61,7 @@ private:
 	CMiniDexed	*m_pDexed;
 	CUSBController *m_pUSB;
 	CScheduler	m_Scheduler;
+	CLuaEngine	m_Lua;
 
 	static CKernel *s_pThis;
 };

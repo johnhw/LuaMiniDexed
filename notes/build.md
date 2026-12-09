@@ -48,6 +48,7 @@ so the user has to run these in a separate WSL terminal:
 sudo apt-get install -y texinfo                         # makeinfo: newlib build fails without it
 sudo apt-get install -y qemu-system-arm dosfstools mtools  # QEMU + SD image tools
 sudo apt-get install -y gdb-multiarch                   # GDB for AArch64 (see Debugging)
+sudo apt-get install -y gcc-multilib                    # gcc -m32: LuaJIT host tools for 32-bit builds
 ```
 
 Already on the system: make, gcc, git, wget, xz, python3.
@@ -75,6 +76,21 @@ cp -a MiniDexed MiniDexed-qemu                 # second clone, submodules includ
 notes/sync-to-build-clone.sh ~/build/MiniDexed      # bring both up to date
 notes/sync-to-build-clone.sh ~/build/MiniDexed-qemu
 ```
+
+### LuaJIT submodule in the clones
+
+The sync script doesn't touch submodules. `./submod.sh` fetches LuaJIT once
+the commit that added it (on `lua`) is in the clone's history. For a clone
+made before that, or to follow a new LuaJIT pin, check it out directly:
+
+```
+cd ~/build/MiniDexed-qemu      # or ~/build/MiniDexed
+git clone https://github.com/LuaJIT/LuaJIT.git LuaJIT   # if missing
+git -C LuaJIT checkout <pinned commit>   # git -C /mnt/c/.../MiniDexed ls-tree HEAD LuaJIT
+```
+
+`make` applies `src/patches/luajit-baremetal.diff` to the checkout
+automatically. The checkout then shows as modified; that's expected.
 
 ## Hardware build (all Pi models)
 
@@ -202,6 +218,56 @@ These changes also apply on real hardware:
 * Adding `logdev=ttyS1` to `cmdline.txt` gives a serial debug log on GPIO14
   (TX) and GPIO15 (RX) at 115200 baud 8N1, through a 3.3 V USB-TTL adapter.
   Serial MIDI is off while it's set.
+
+## LuaJIT (the `lua` branch)
+
+`claude.md` describes the plan: everything except audio moves to LuaJIT
+scripts. Step 1 (LuaJIT running on bare metal) is done:
+
+* **Build:** `src/LuaJIT.mk` cross-builds the `LuaJIT/` submodule (v2.1) with
+  LuaJIT's own Makefile into `LuaJIT/src/libluajit.a` (`TARGET_SYS=Other`,
+  static). Its host tools need the target's pointer size, hence
+  `gcc -m32` (`gcc-multilib`) for Pi 1/2. `make clean` cleans LuaJIT too,
+  since `build.sh` switches architecture between models.
+* **Bare-metal settings:** `LUAJIT_USE_SYSMALLOC` (no `mmap`),
+  `LUAJIT_NO_UNWIND` (no DWARF unwinder), `LUAJIT_SECURITY_PRNG=0`,
+  `LUAJIT_MCODE_EXTERNAL` + `LUAJIT_SECURITY_MCODE=0` (see below).
+* **JIT and executable memory (64-bit only):** Circle maps everything above
+  `_etext` as non-executable. `src/execmem.cpp` allocates a 2 MB pool early
+  (so it's within the ±128 MB branch range of LuaJIT's interpreter) and
+  clears PXN in its page-table entries. `src/patches/luajit-baremetal.diff`
+  adds `lj_mcode_ext_alloc`/`lj_mcode_ext_free` hooks to LuaJIT for this,
+  used by the JIT and by FFI callbacks.
+* **32-bit (Pi 1/2):** interpreter only (`LUAJIT_DISABLE_JIT`), no FFI
+  callbacks. Enabling the JIT there needs execmem support for the 32-bit
+  page tables, and a real cache sync: `__clear_cache` does nothing on
+  bare-metal `arm-none-eabi`.
+* **FFI:** `ffi.C.name` can't find symbols (no `dlopen`). C++ hands
+  function pointers to Lua instead (see `SelfTest()` in `src/luaengine.cpp`).
+* **Engine:** `CLuaEngine` (`src/luaengine.{h,cpp}`) is a member of
+  `CKernel` and is set up right after logging and the SD card, before
+  config loading. Lua's `print` goes to the Circle log (module `lua`).
+  Errors are logged with a traceback. Use it from core 0 only.
+* **Self test at boot:** checks the interpreter, an FFI call, an FFI
+  callback, that a hot loop is JIT-compiled, and runs `SD:/lua/startup.lua`
+  if it exists. To try scripts in QEMU, put them in `qemu/extra/lua/` and
+  rerun `qemu/make-sd.sh`. `io.open("SD:/...")` works from Lua.
+* **Expected log in QEMU:**
+
+  ```
+  execmem: 2048 KB at 0x8d0000
+  lua: LuaJIT 2.1.... initialized
+  lua: Hello from LuaJIT 2.1.... on Other/arm64, JIT compiler on
+  lua: FFI ok
+  lua: FFI callback ok
+  lua: 1M loop iterations took ... ms
+  lua: Self test passed, ... KB in use, ... KB machine code
+  ```
+
+* **Kernel size:** `build.sh` sets `KERNEL_MAX_SIZE=0x400000` (4 MB), which
+  covers code, data and bss. With LuaJIT and the JIT, the Pi 3 kernel ends at
+  about 3.8 MB (`_end` in `aarch64-none-elf-nm src/kernel8.elf`). Raise
+  `KERNEL_MAX_SIZE` in `build.sh` and `qemu/build.sh` if it grows past that.
 
 ## Debugging
 

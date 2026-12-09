@@ -59,6 +59,12 @@ bool CKernel::Initialize (void)
 
 	mLogger.RegisterPanicHandler (PanicHandler);
 
+	if (!m_Lua.Initialize ())
+	{
+		return FALSE;
+	}
+	m_Lua.SelfTest ();
+
 	if (!m_GPIOManager.Initialize ())
 	{
 		return FALSE;
