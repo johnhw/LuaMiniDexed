@@ -76,6 +76,25 @@ are bad, but it is to be removed by the end of Step 4.
   move to Lua (phase H), they run in steps, with `events.drain()` between TGs
   and file chunks. Until then, routing stays off by default.
 
+**D1 result:** all MIDI dispatch for routed devices is in `midi.lua` and
+matches C++ exactly over the generated cases. It keeps the C++ handler's
+quirks, for step 7 to decide:
+* Any CC on the global expression channel sets every TG's expression to its
+  value, not just CC 11.
+* Bank select on the performance select channel also changes the voice bank
+  of the TGs on that channel; only CC 7 is kept from the TGs.
+* The TX816 parameter message is recognised by length and byte 3 alone
+  (vendor and end byte are not checked); a dump request goes to the first TG
+  on the channel, other SysEx to all of them.
+* System CCs work only on a channel some TG listens to, and only with 8 TGs
+  or more (and only for TGs 1-8).
+* Omni Off restores a "previous channel" kept per device in C++ (read with
+  `md_midi_prev_channel`); All Notes Off is ignored by omni TGs.
+* MIDI buttons get every note and CC on their channel, also those that play.
+* A bank bulk upload is checked but not stored.
+* A TX816 channel message for TG 9-16 on an 8-TG system is traced by C++ but
+  dropped by Lua (the only known difference; not in the tests).
+
 ### 2.3 GC and allocation in the hot path
 
 The MIDI path must not allocate:

@@ -442,8 +442,8 @@ See `notes/lua-plan.md` for the plan.
 * **Using it:**
   * `src/lua/midi.lua` plays the routed note on/off and keeps latency
     statistics (`midi.latency`).
-  * The setting is `LuaMIDINotes=*` (or device names separated by commas) in
-    `minidexed.ini`. Lua reads it through `config.current`.
+  * The setting was `LuaMIDINotes=*`; since D1 it is `LuaMIDI=*` and routes
+    all messages.
   * Console commands:
     * `route [DEVICE|* [on|off]]` changes the routing.
     * `latency [reset]` shows the note latency and the main loop timing.
@@ -451,10 +451,10 @@ See `notes/lua-plan.md` for the plan.
       stands in for a USB device.
     * `perf load N|bank N|save` triggers a performance change or save in
       the synth.
-* **Equivalence test:** `tests/run-notes.sh` runs `tests/cmd/notes.cmd` (C++
-  plays) and `notes-lua.cmd` (Lua plays). Both run the same cases
-  (`notes-body.cmd`): channels, omni, velocity 0, a 2-byte note, velocity 128
-  and note 255. The synth trace lines must match, and they do (19 lines).
+* **Equivalence test:** `tests/run-notes.sh` (replaced in D1 by
+  `tests/run-midi.sh`) compared the synth trace of note cases played by C++
+  and by Lua: channels, omni, velocity 0, a 2-byte note, velocity 128 and
+  note 255. They matched (19 lines).
   * The console's `midi` command now drains the queue right after injecting,
     as an IRQ would be handled at once. Without that, a later message that
     C++ handles overtakes an earlier note that Lua handles.
@@ -479,6 +479,47 @@ See `notes/lua-plan.md` for the plan.
   * QEMU's timing jitter is large: one idle run had a 39 ms outlier. Real
     numbers need the Pi 4. There, use `LuaMIDINotes=*`, a USB keyboard and
     the `latency` command on the serial console.
+
+### Phase D1: all MIDI dispatch in Lua
+
+* **What moved:** for a routed device, `CMIDIDevice::MIDIMessageHandler` now
+  only logs and traces the message and queues it; `src/lua/midi.lua` does
+  everything else:
+  * MIDI thru (`MIDIThru`, `MIDIThru2` and the ignore-clock/active-sensing
+    settings);
+  * the TX816 channel SysEx and master volume SysEx;
+  * the performance select channel (bank select, CC 7 as master volume,
+    program change) and the global expression channel;
+  * the system CCs (`MIDISystemCCVol/Pan/Detune`);
+  * MIDI buttons (still passed to the C++ UI through `md_ui_midi`, to phase E);
+  * every per-TG channel message and CC, omni and mono/poly modes;
+  * the TX816 performance parameters and Dexed voice SysEx (voice load,
+    parameter change, operator enable, dump requests).
+* **Settings:** `LuaMIDI=*` (or device names) in `minidexed.ini`, or
+  `route * on` on the console. Off by default. Lua reads the MIDI settings
+  once at start (`midi.configure(cfg)`, which can be called again).
+* **New natives:** one setter per CMiniDexed method the handler calls
+  (`LUAAPI_TG_SETTER_LIST` in `luaapi.h`), so Lua and C++ produce the same
+  trace lines; `md_midi_send` (thru and SysEx replies, traced as
+  `midi send ...`), `md_midi_prev_channel` (for Omni Off), `md_sysex_check`,
+  `md_voice_load`, `md_voice_data`, `md_voice_dump`, `md_op_mask`,
+  `md_perf_bank_msb/lsb`, `md_perf_program` and `md_ui_midi`.
+  `md_panic` and `md_notes_off` take the CC value now.
+* **Equivalence test:** `tests/run-midi.sh` runs the cases of
+  `tests/gen-midi-tests.py` (about 400 commands: notes, every CC at its
+  limits, short and stray messages, omni on/off, master volume, the
+  performance select channel set to 1, omni and off, all TX816 parameters,
+  voice and bank SysEx good and bad, dump requests, MIDI buttons, three
+  devices) with C++ (`midi-cpp.cmd`) and with Lua (`midi-lua.cmd`), under
+  three sets of settings (thru on several ports; system CC maps, global
+  expression, IgnoreAllNotesOff and no program change; other maps). The
+  `synth`, `midi` and `menu` trace lines must match.
+  * Result: all three match (2194, 937 and 1666 lines). Smoke, queue,
+    voices and perf still pass. The Pi 4 kernel is 4,000,528 bytes (about
+    190 KB left under 4 MB).
+  * The first run caught a bug: an FFI function called with more arguments
+    than it takes raises an error. `run-qemu.sh` now also fails on any Lua
+    error in the log.
 
 ## Debugging
 

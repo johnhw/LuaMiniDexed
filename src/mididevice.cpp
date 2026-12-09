@@ -199,8 +199,12 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		TraceWrite (TraceMIDI, "%s %u %s", m_DeviceName.c_str (), nCable, Hex);
 	}
 
-	// Copy to the Lua event queue. Lua plays the notes routed to it.
-	bool bLuaHandles = CLuaAPI::PushMIDI (m_nEventDevice, pMessage, nLength, nCable);
+	// Copy to the Lua event queue. Lua handles the messages routed to it
+	// (lua/midi.lua), MIDI thru included.
+	if (CLuaAPI::PushMIDI (m_nEventDevice, pMessage, nLength, nCable))
+	{
+		return;
+	}
 
 	// Handle MIDI Thru
 	bool canThru = TRUE;
@@ -220,25 +224,13 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 	{
 		if (m_DeviceName.compare (m_pConfig->GetMIDIThruIn ()) == 0)
 		{
-			TDeviceMap::const_iterator Iterator;
-
-			Iterator = s_DeviceMap.find (m_pConfig->GetMIDIThruOut ());
-			if (Iterator != s_DeviceMap.end ())
-			{
-				Iterator->second->Send (pMessage, nLength, nCable);
-			}
+			SendTo (m_pConfig->GetMIDIThruOut (), pMessage, nLength, nCable);
 		}
 
 		// Handle MIDI Thru 2
 		if (m_DeviceName.compare (m_pConfig->GetMIDIThru2In ()) == 0)
 		{
-			TDeviceMap::const_iterator Iterator;
-
-			Iterator = s_DeviceMap.find (m_pConfig->GetMIDIThru2Out ());
-			if (Iterator != s_DeviceMap.end ())
-			{
-				Iterator->second->Send (pMessage, nLength, nCable);
-			}
+			SendTo (m_pConfig->GetMIDIThru2Out (), pMessage, nLength, nCable);
 		}
 	}
 
@@ -507,7 +499,7 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 					}
 				}
 			}
-		} else if (!bLuaHandles) {
+		} else {
 			for (unsigned nTG = 0; nTG < m_pConfig->GetToneGenerators() && !bSystemCCHandled && !bMiniDexedCCHandled; nTG++) {
 				if (   m_ChannelMap[nTG] == ucChannel
 				    || m_ChannelMap[nTG] == OmniMode) {
@@ -753,6 +745,37 @@ bool CMIDIDevice::InjectMessage (const char *pDeviceName, const u8 *pMessage,
 	return true;
 }
 
+bool CMIDIDevice::SendTo (const char *pDeviceName, const u8 *pMessage,
+			  size_t nLength, unsigned nCable)
+{
+	TDeviceMap::const_iterator Iterator = s_DeviceMap.find (pDeviceName);
+	if (Iterator == s_DeviceMap.end ())
+	{
+		return false;
+	}
+
+	if (g_nTraceMask & TraceMIDI)
+	{
+		char Hex[100];
+		TraceHex (pMessage, nLength, Hex, sizeof Hex);
+		TraceWrite (TraceMIDI, "send %s %u %s", pDeviceName, nCable, Hex);
+	}
+
+	Iterator->second->Send (pMessage, nLength, nCable);
+
+	return true;
+}
+
+u8 CMIDIDevice::GetPreviousChannel (unsigned nTG)
+{
+	if (nTG >= CConfig::AllToneGenerators || s_DeviceMap.empty ())
+	{
+		return Disabled;
+	}
+
+	return s_DeviceMap.begin ()->second->m_PreviousChannelMap[nTG];
+}
+
 // Formats a message as hex bytes ("90 3C 64") into pBuffer, for trace lines.
 // Long messages end in "... (n bytes)". Does not allocate (may run in an IRQ).
 void CMIDIDevice::TraceHex (const u8 *pMessage, size_t nLength,
@@ -929,9 +952,7 @@ void CMIDIDevice::SendSystemExclusiveVoice(uint8_t nVoice, const std::string& de
 	// Example: F0 43 20 00 F7
     uint8_t voicedump[163];
     m_pSynthesizer->getSysExVoiceDump(voicedump, nTG);
-    TDeviceMap::const_iterator Iterator = s_DeviceMap.find(deviceName);
-    if (Iterator != s_DeviceMap.end()) {
-        Iterator->second->Send(voicedump, sizeof(voicedump), nCable);
+    if (SendTo(deviceName.c_str(), voicedump, sizeof(voicedump), nCable)) {
         LOGDBG("Send SYSEX voice dump %u to \"%s\"", nVoice, deviceName.c_str());
     } else {
         LOGWARN("No device found in s_DeviceMap for name: %s", deviceName.c_str());

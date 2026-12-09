@@ -49,9 +49,9 @@ M.settings = {
 	{ "MIDISystemCCPan",		"number", 0 },
 	{ "MIDISystemCCDetune",		"number", 0 },
 	{ "MIDIGlobalExpression",	"number", 0 },
-	-- Devices whose note on/off Lua plays instead of C++ ("*": all,
-	-- else names separated by commas, e.g. "umidi1,ttyS1"). Phase D0 only.
-	{ "LuaMIDINotes",		"string", "" },
+	-- Devices whose MIDI Lua handles instead of C++ ("*": all, else
+	-- names separated by commas, e.g. "umidi1,ttyS1"). See midi.lua.
+	{ "LuaMIDI",			"string", "" },
 
 	{ "LCDEnabled",			"bool",   0 },
 	{ "LCDPinEnable",		"number", 4 },

@@ -63,6 +63,15 @@ public:
 	static bool InjectMessage (const char *pDeviceName, const u8 *pMessage,
 				   size_t nLength, unsigned nCable = 0);
 
+	// Sends a message to the device with this name (MIDI thru, SysEx
+	// replies). Returns false if there is no such device.
+	static bool SendTo (const char *pDeviceName, const u8 *pMessage,
+			    size_t nLength, unsigned nCable = 0);
+
+	// The channel a TG had before it was set to omni (for Omni Off), as
+	// recorded by SetChannel. All devices record the same channels.
+	static u8 GetPreviousChannel (unsigned nTG);
+
 protected:
 	void MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsigned nCable = 0);
 	void AddDevice (const char *pDeviceName);

@@ -36,6 +36,8 @@ local function device_name(id)
 	return name
 end
 
+M.device_name = device_name
+
 M.count = 0			-- events drained since boot
 M.count_by_device = {}		-- by device name
 

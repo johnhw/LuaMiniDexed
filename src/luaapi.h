@@ -72,6 +72,35 @@ extern "C"
 	LUAAPI_TYPES
 }
 
+// The TG setters: Y (X, name, CMiniDexed method, value type). Each is
+// void name (unsigned nTG, int nValue).
+#define LUAAPI_TG_SETTER_LIST(Y, X)					\
+	Y (X, md_volume,		SetVolume,		unsigned)	\
+	Y (X, md_pan,		SetPan,			unsigned)	\
+	Y (X, md_expression,	SetExpression,		unsigned)	\
+	Y (X, md_reverb_send,	SetReverbSend,		unsigned)	\
+	Y (X, md_master_tune,	SetMasterTune,		int)		\
+	Y (X, md_cutoff,		SetCutoff,		int)		\
+	Y (X, md_resonance,	SetResonance,		int)		\
+	Y (X, md_midi_channel,	SetMIDIChannel,		uint8_t)	\
+	Y (X, md_mono,		setMonoMode,		uint8_t)	\
+	Y (X, md_pb_range,		setPitchbendRange,	uint8_t)	\
+	Y (X, md_pb_step,		setPitchbendStep,	uint8_t)	\
+	Y (X, md_porta_mode,	setPortamentoMode,	uint8_t)	\
+	Y (X, md_porta_gliss,	setPortamentoGlissando,	uint8_t)	\
+	Y (X, md_porta_time,	setPortamentoTime,	uint8_t)	\
+	Y (X, md_mw_range,		setModWheelRange,	uint8_t)	\
+	Y (X, md_mw_target,	setModWheelTarget,	uint8_t)	\
+	Y (X, md_fc_range,		setFootControllerRange,	uint8_t)	\
+	Y (X, md_fc_target,	setFootControllerTarget, uint8_t)	\
+	Y (X, md_bc_range,		setBreathControllerRange, uint8_t)	\
+	Y (X, md_bc_target,	setBreathControllerTarget, uint8_t)	\
+	Y (X, md_at_range,		setAftertouchRange,	uint8_t)	\
+	Y (X, md_at_target,	setAftertouchTarget,	uint8_t)
+
+#define LUAAPI_TG_SETTER_DECL(X, name, method, type)	\
+	X (void, name, (unsigned nTG, int nValue))
+
 // X (return type, name, (parameters))
 #define LUAAPI_FUNCTIONS(X)						\
 	/* Events (luaapi.cpp) */					\
@@ -105,7 +134,13 @@ extern "C"
 	/* MIDI (synthapi.cpp; md_midi_route in luaapi.cpp) */		\
 	X (int, md_midi_inject, (const char *pDevice, const uint8_t *pMessage, \
 				 unsigned nLength, unsigned nCable))	\
+	X (int, md_midi_send, (const char *pDevice, const uint8_t *pMessage, \
+			       unsigned nLength, unsigned nCable))	\
 	X (int, md_midi_route, (const char *pDevice, unsigned nMask))	\
+	X (unsigned, md_midi_prev_channel, (unsigned nTG))		\
+	/* MIDI buttons: the UI checks the MIDI button channel (to phase E) */ \
+	X (void, md_ui_midi, (unsigned nChannel, unsigned nType,	\
+			      unsigned nData1, unsigned nData2))	\
 									\
 	/* Synthesizer (synthapi.cpp) */				\
 	X (unsigned, md_tg_count, (void))				\
@@ -115,8 +150,8 @@ extern "C"
 	X (void, md_sustain, (unsigned nTG, int bOn))			\
 	X (void, md_sostenuto, (unsigned nTG, int bOn))			\
 	X (void, md_hold, (unsigned nTG, int bOn))			\
-	X (void, md_panic, (unsigned nTG))				\
-	X (void, md_notes_off, (unsigned nTG))				\
+	X (void, md_panic, (unsigned nTG, unsigned nValue))		\
+	X (void, md_notes_off, (unsigned nTG, unsigned nValue))		\
 	X (void, md_pitchbend, (unsigned nTG, int nValue))		\
 	X (void, md_modwheel, (unsigned nTG, unsigned nValue))		\
 	X (void, md_breath, (unsigned nTG, unsigned nValue))		\
@@ -130,6 +165,22 @@ extern "C"
 	X (void, md_global_set, (unsigned nParameter, int nValue))	\
 	X (int, md_global_get, (unsigned nParameter))			\
 	X (void, md_master_volume, (float fVolume))			\
+	X (void, md_controllers_refresh, (unsigned nTG))		\
+	/* Setters of one TG value. Unlike md_tg_set, these call the */	\
+	/* CMiniDexed method directly, as the C++ MIDI handler does. */	\
+	/* nTG < md_tg_max(); inactive TGs are ignored by the synth. */	\
+	LUAAPI_TG_SETTER_LIST (LUAAPI_TG_SETTER_DECL, X)		\
+	X (void, md_op_mask, (unsigned nTG, unsigned nMask))		\
+	/* Voice SysEx: md_sysex_check returns Dexed's checkSystemExclusive */ \
+	/* code; md_voice_dump writes a 163-byte single voice dump */	\
+	X (int, md_sysex_check, (unsigned nTG, const uint8_t *pMessage, unsigned nLength)) \
+	X (void, md_voice_load, (unsigned nTG, const uint8_t *pMessage)) \
+	X (void, md_voice_data, (unsigned nTG, unsigned nOffset, unsigned nValue)) \
+	X (void, md_voice_dump, (unsigned nTG, uint8_t *pBuffer))	\
+	/* Performance select channel: bank and program */		\
+	X (void, md_perf_bank_msb, (unsigned nValue))			\
+	X (void, md_perf_bank_lsb, (unsigned nValue))			\
+	X (void, md_perf_program, (unsigned nValue))			\
 	/* Performances: done later in the main loop (CMiniDexed::Process) */ \
 	X (void, md_perf_select, (unsigned nID))			\
 	X (void, md_perf_bank_select, (unsigned nBank))			\

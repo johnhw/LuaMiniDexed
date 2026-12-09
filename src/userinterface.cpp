@@ -19,6 +19,7 @@
 //
 #include "userinterface.h"
 #include "minidexed.h"
+#include "trace.h"
 #include <circle/logger.h>
 #include <circle/string.h>
 #include <circle/startup.h>
@@ -415,6 +416,8 @@ void CUserInterface::UIMIDICmdHandler (unsigned nMidiCh, unsigned nMidiType, uns
 		// Message not on the MIDI Button channel and MIDI buttons not in OMNI mode
 		return;
 	}
+
+	TRACE (TraceMenu, "midi_button type=%u data=%u,%u", nMidiType, nMidiData1, nMidiData2);
 	
 	if (m_pUIButtons)
 	{

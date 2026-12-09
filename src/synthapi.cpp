@@ -24,6 +24,7 @@
 #include "luaapi.h"
 #include "minidexed.h"
 #include "mididevice.h"
+#include "userinterface.h"
 #include <circle/synchronize.h>
 #include <assert.h>
 
@@ -56,6 +57,27 @@ int md_midi_inject (const char *pDevice, const uint8_t *pMessage,
 		    unsigned nLength, unsigned nCable)
 {
 	return CMIDIDevice::InjectMessage (pDevice, pMessage, nLength, nCable) ? 1 : 0;
+}
+
+// Sends a MIDI message out of a device. Returns 0 if there is no device
+// with that name.
+int md_midi_send (const char *pDevice, const uint8_t *pMessage,
+		  unsigned nLength, unsigned nCable)
+{
+	return CMIDIDevice::SendTo (pDevice, pMessage, nLength, nCable) ? 1 : 0;
+}
+
+unsigned md_midi_prev_channel (unsigned nTG)
+{
+	return CMIDIDevice::GetPreviousChannel (nTG);
+}
+
+void md_ui_midi (unsigned nChannel, unsigned nType, unsigned nData1, unsigned nData2)
+{
+	if (s_pSynth != 0)
+	{
+		s_pSynth->GetUserInterface ()->UIMIDICmdHandler (nChannel, nType, nData1, nData2);
+	}
 }
 
 // Notes are played with IRQs off: Lua calls these from the main loop, and a
@@ -91,14 +113,14 @@ void md_hold (unsigned nTG, int bOn)
 	if (ValidTG (nTG)) s_pSynth->setHoldMode (!!bOn, nTG);
 }
 
-void md_panic (unsigned nTG)
+void md_panic (unsigned nTG, unsigned nValue)
 {
-	if (ValidTG (nTG)) s_pSynth->panic (0, nTG);
+	if (ValidTG (nTG)) s_pSynth->panic ((uint8_t) nValue, nTG);
 }
 
-void md_notes_off (unsigned nTG)
+void md_notes_off (unsigned nTG, unsigned nValue)
 {
-	if (ValidTG (nTG)) s_pSynth->notesOff (0, nTG);
+	if (ValidTG (nTG)) s_pSynth->notesOff ((uint8_t) nValue, nTG);
 }
 
 void md_pitchbend (unsigned nTG, int nValue)
@@ -182,6 +204,71 @@ int md_global_get (unsigned nParameter)
 void md_master_volume (float fVolume)
 {
 	if (s_pSynth != 0) s_pSynth->setMasterVolume (fVolume);
+}
+
+void md_controllers_refresh (unsigned nTG)
+{
+	if (ValidTG (nTG)) s_pSynth->ControllersRefresh (nTG);
+}
+
+// The TG setters of LUAAPI_TG_SETTER_LIST. The methods themselves ignore
+// inactive TGs (after their trace line, as for the C++ MIDI handler).
+#define TG_SETTER(X, name, method, type)				\
+	void name (unsigned nTG, int nValue)				\
+	{								\
+		if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators)	\
+		{							\
+			s_pSynth->method ((type) nValue, nTG);		\
+		}							\
+	}
+LUAAPI_TG_SETTER_LIST (TG_SETTER, _)
+#undef TG_SETTER
+
+void md_op_mask (unsigned nTG, unsigned nMask)
+{
+	if (ValidTG (nTG)) s_pSynth->setOPMask ((uint8_t) nMask, nTG);
+}
+
+int md_sysex_check (unsigned nTG, const uint8_t *pMessage, unsigned nLength)
+{
+	if (!ValidTG (nTG) || nLength > 0xFFFF) return 0;
+	return s_pSynth->checkSystemExclusive (pMessage, (uint16_t) nLength, nTG);
+}
+
+// pMessage: a single voice dump (F0 43 0n 00 01 1B, 155 bytes, ...)
+void md_voice_load (unsigned nTG, const uint8_t *pMessage)
+{
+	if (ValidTG (nTG)) s_pSynth->loadVoiceParameters (pMessage, nTG);
+}
+
+// As the C++ MIDI handler calls it: setVoiceDataElement (data, number),
+// with data the parameter offset and number its value
+void md_voice_data (unsigned nTG, unsigned nOffset, unsigned nValue)
+{
+	if (ValidTG (nTG)) s_pSynth->setVoiceDataElement ((uint8_t) nOffset, (uint8_t) nValue, nTG);
+}
+
+void md_voice_dump (unsigned nTG, uint8_t *pBuffer)
+{
+	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators)
+	{
+		s_pSynth->getSysExVoiceDump (pBuffer, nTG);
+	}
+}
+
+void md_perf_bank_msb (unsigned nValue)
+{
+	if (s_pSynth != 0) s_pSynth->BankSelectMSBPerformance (nValue);
+}
+
+void md_perf_bank_lsb (unsigned nValue)
+{
+	if (s_pSynth != 0) s_pSynth->BankSelectLSBPerformance (nValue);
+}
+
+void md_perf_program (unsigned nValue)
+{
+	if (s_pSynth != 0) s_pSynth->ProgramChangePerformance (nValue);
 }
 
 // Performances. These ask the synthesizer to load or save; it does so in
