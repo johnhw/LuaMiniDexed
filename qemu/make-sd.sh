@@ -7,11 +7,11 @@
 # Everything in qemu/extra/ (if it exists) is copied to the root of the image
 # on top, e.g. qemu/extra/sysex/voice/*.syx or a custom minidexed.ini.
 #
-# Test data: generated config and performance test cases (SD:/test/,
-# SD:/performance/), the Lua equivalence tests (tests/lua/ as SD:/lua/tests/)
-# and, if a clone of https://github.com/Banana71/Soundplantage is found in
-# $SOUNDPLANTAGE (default ~/build/Soundplantage), its performances, as CI
-# puts them on the SD card.
+# Test data: generated config, performance and voice bank test cases
+# (SD:/test/, SD:/performance/), the Lua equivalence tests (tests/lua/ as
+# SD:/lua/tests/) and, if a clone of https://github.com/Banana71/Soundplantage
+# is found in $SOUNDPLANTAGE (default ~/build/Soundplantage), its
+# performances, as CI puts them on the SD card.
 #
 # Usage: qemu/make-sd.sh [key=value ...]
 #   Each key=value overrides a setting in minidexed.ini, e.g.
@@ -62,6 +62,18 @@ done < "$OUT/perftests/order.txt"
 while read -r f; do
 	[ -n "$f" ] && mattrib -i "$IMG" +h "::/$f"
 done < "$OUT/perftests/hidden.txt"
+# Voice bank test cases, also in their generated order
+rm -rf "$OUT/voicetests" && python3 "$REPO/tests/gen-voice-tests.py" "$OUT/voicetests"
+mmd -i "$IMG" ::/test/sysex
+while read -r f; do
+	case "$f" in
+	*/) mmd -i "$IMG" "::/${f%/}" ;;
+	*) mcopy -i "$IMG" "$OUT/voicetests/$f" "::/$f" ;;
+	esac
+done < "$OUT/voicetests/order.txt"
+while read -r f; do
+	[ -n "$f" ] && mattrib -i "$IMG" +h "::/$f"
+done < "$OUT/voicetests/hidden.txt"
 mmd -i "$IMG" ::/lua ::/lua/tests
 mcopy -i "$IMG" "$REPO"/tests/lua/*.lua ::/lua/tests/	# require "tests.NAME"
 if [ -d "$QDIR/extra" ] && [ -n "$(ls -A "$QDIR/extra")" ]; then

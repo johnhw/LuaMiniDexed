@@ -131,7 +131,8 @@ extern "C"
 	/* Reference C++ code for equivalence tests (luatest.cpp) */	\
 	X (int, md_test_perf_load, (const char *pPath, char *pDump, unsigned nSize)) \
 	X (int, md_test_perf_save, (const char *pIn, const char *pOut, unsigned nTGs)) \
-	X (int, md_test_perf_list, (unsigned nTGs, char *pDump, unsigned nSize))
+	X (int, md_test_perf_list, (unsigned nTGs, char *pDump, unsigned nSize)) \
+	X (int, md_test_voices, (const char *pDir, int bHeaderless, char *pDump, unsigned nSize))
 
 extern "C"
 {

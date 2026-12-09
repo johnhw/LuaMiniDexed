@@ -23,6 +23,7 @@
 //
 #include "luaapi.h"
 #include "performanceconfig.h"
+#include "sysexfileloader.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -146,6 +147,72 @@ int md_test_perf_list (unsigned nTGs, char *pDump, unsigned nSize)
 	}
 
 	delete pConfig;
+
+	return CopyString (Dump, pDump, nSize);
+}
+
+// FNV-1a of an unpacked voice, for the voice bank dump
+static unsigned VoiceHash (const uint8_t *pVoice)
+{
+	unsigned nHash = 2166136261U;
+	for (unsigned i = 0; i < CSysExFileLoader::SizeSingleVoice; i++)
+	{
+		nHash = (nHash ^ pVoice[i]) * 16777619U;
+	}
+
+	return nHash;
+}
+
+// Loads the voice banks in pDir/voice with CSysExFileLoader and dumps what
+// the rest of MiniDexed sees: for every bank index that is valid or probed,
+// its name, the next bank up and down, and the name and a hash of each
+// unpacked voice. Returns the length of the dump.
+int md_test_voices (const char *pDir, int bHeaderless, char *pDump, unsigned nSize)
+{
+	CSysExFileLoader *pLoader = new CSysExFileLoader (pDir);
+	pLoader->Load (bHeaderless != 0);
+
+	std::string Dump;
+	char Line[200];
+	uint8_t Voice[CSysExFileLoader::SizeSingleVoice];
+
+	snprintf (Line, sizeof Line, "highest=%u\n", pLoader->GetNumHighestBank ());
+	Dump += Line;
+
+	static const unsigned Probes[] = {0, 1, 2, 100, CSysExFileLoader::MaxVoiceBankID};
+	for (unsigned nBank = 0; nBank <= CSysExFileLoader::MaxVoiceBankID; nBank++)
+	{
+		bool bProbe = false;
+		for (unsigned nProbe : Probes)
+		{
+			bProbe = bProbe || nProbe == nBank;
+		}
+		if (!pLoader->IsValidBank (nBank) && !bProbe)
+		{
+			continue;
+		}
+
+		snprintf (Line, sizeof Line, "bank %u valid=%d up=%u down=%u %s\n", nBank,
+			  pLoader->IsValidBank (nBank) ? 1 : 0,
+			  pLoader->GetNextBankUp (nBank), pLoader->GetNextBankDown (nBank),
+			  pLoader->GetBankName (nBank).c_str ());
+		Dump += Line;
+
+		for (unsigned nVoice = 0; nVoice < CSysExFileLoader::VoicesPerBank; nVoice++)
+		{
+			pLoader->GetVoice (nBank, nVoice, Voice);
+			snprintf (Line, sizeof Line, "voice %u %u %08X %s\n", nBank, nVoice,
+				  VoiceHash (Voice), pLoader->GetVoiceName (nBank, nVoice).c_str ());
+			Dump += Line;
+		}
+	}
+
+	// Out of range: the init voice
+	pLoader->GetVoice (CSysExFileLoader::MaxVoiceBankID+1, 0, Voice);
+	snprintf (Line, sizeof Line, "outside %08X\n", VoiceHash (Voice));
+	Dump += Line;
+
+	delete pLoader;
 
 	return CopyString (Dump, pDump, nSize);
 }
