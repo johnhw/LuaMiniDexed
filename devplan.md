@@ -1,0 +1,265 @@
+# MiniDexed Lua development plan
+
+This plan is for moving all of MiniDexed's non-audio work (UI, inputs, MIDI, configuration)
+from C++ to LuaJIT scripts. Audio-rate code stays in C++. The detailed design, the survey and
+the reasoning behind decisions are in `notes/lua-plan.md`; build, test and per-phase results
+are in `notes/build.md`. This file is the overview: where we are, what comes next, and what is
+still open.
+
+## Goals
+
+- Small, simple, fast and configurable. The Lua scripts must be easy to read and change.
+- Scripts load from the SD card at boot and from MIDI SysEx at runtime.
+- Use LuaJIT's FFI to call C++, through small, generic shims.
+- Avoid fixed parameters: the system can be configured at startup and at runtime.
+- Work in stages. Test each stage for equivalence with the C++ it replaces, and commit with
+  the code working at all times.
+- Treat it as a performance instrument. A Lua failure must never crash, lock up or silence
+  it. A MIDI panic always restores normality, and a full reset over MIDI brings back a known
+  good state.
+
+## Steps and status
+
+| Step | What | Status |
+|---|---|---|
+| 1 | LuaJIT built into the kernel, "hello world" over serial | Done |
+| 2 | One small component rewritten and tested for equivalence (config loader) | Done |
+| 3 | Migration plan (`notes/lua-plan.md`) | Done |
+| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A, B, C, D0, D1 done; D2 in testing |
+| 5 | Load scripts from SD and SysEx; a registration and hook system | Not started (basic hooks exist: `events.on`) |
+| 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
+| 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
+| 8 | Robustness: fallbacks, panic, full reset | Not started; some groundwork done (see below) |
+
+## Phases of Step 4
+
+```
+A ─┬─ B ── C ──────────────┐
+   └─ D0 ─ D1 ─ D2 ─┐      │
+                    E ─ F ─ G ─ H ─ I ─ J ─ cleanup
+```
+
+### Done
+
+- **A, infrastructure.**
+  - The native API: the `LUAAPI_FUNCTIONS` X-macro in `luaapi.h`, cast to FFI pointers by
+    `native.lua`.
+  - The IRQ-safe event queue, the serial console, trace lines and the QEMU test harness
+    (`tests/run-qemu.sh`).
+  - File system shims.
+- **B, performance files.**
+  - `performance.lua`, which loads, saves (byte for byte), lists banks, names, creates and
+    deletes performances.
+  - Tested against the C++ on generated trees and the Soundplantage performances.
+- **C, voice banks.**
+  - `voices.lua` scans the `.syx` banks, including headerless files, subdirectories and
+    MSB/LSB numbering, and unpacks voices.
+  - Tested against the C++ on generated trees.
+- **D0, latency.**
+  - Lua's own dispatch adds about 0.1–0.3 ms in QEMU.
+  - The long delays come from C++ performance load and save blocking the main loop: up to
+    20 ms for a load and 45 ms for a save.
+  - Decision: stay pure Lua, and make load and save stepwise in phase H.
+- **D1, MIDI dispatch.**
+  - `midi.lua` handles everything the C++ handler did for routed devices: channel
+    messages, CCs, system CCs, performance and expression channels, TX816 and voice SysEx,
+    dump requests, MIDI buttons.
+  - Its synth traces match the C++ exactly under three sets of settings
+    (`tests/run-midi.sh`).
+
+### In testing: D2, transport parsing
+
+- **MIDI thru stays in C++** (user decision). It runs before a routed message goes to Lua,
+  so thru never waits for the main loop.
+- **Raw input goes to Lua.**
+  - Serial MIDI bytes and USB PC-keyboard reports are queued as raw events.
+  - `midiparse.lua` (the running-status parser) and `pckeyboard.lua` (the key map, now
+    editable data) turn them into messages.
+  - The messages go back through the C++ handler, for its trace and thru.
+- **USB SysEx reassembly stays in C++,** because thru needs whole messages.
+- **Results so far.**
+  - `tests/run-parse.sh`: Lua parsing matches C++ exactly (821 trace lines).
+  - With Lua also handling the messages, the synth and midi lines match per category.
+- **Before committing D2:** re-run D1, smoke, queue, voices and perf, then do the Pi 4
+  build.
+
+### Next
+
+- **E, inputs.**
+  - GPIO buttons are polled from Lua, with the click, double-click and long-press state
+    machine.
+  - Encoder events go to the queue; the encoder IRQ stays in C++.
+  - The mapping from buttons to menu events becomes config data.
+  - MIDI buttons move from `md_ui_midi` into this.
+  - Test: replay button and encoder scripts and compare menu-event traces.
+- **F, menus.**
+  - Menu definitions become Lua tables, with one engine for navigation, editing and
+    shortcuts, and formatters per parameter. The timers move to the Lua scheduler.
+  - This is the largest phase.
+  - Test: compare display traces for every menu, edits at the limits, shortcuts and text
+    entry, with 1, 8 and 16 TGs.
+- **G, display and UI glue.** `DisplayWrite` formatting and the boot messages move to Lua.
+  Display drivers stay in C++.
+- **H, the control layer of `CMiniDexed`.**
+  - Per-TG and global parameter state, performance load and apply, and bank and program
+    selection move to Lua.
+  - The deferred actions in `Process()` become coroutines. **Load and save must run in
+    steps, with `events.drain()` between steps** (the D0 finding).
+  - Test: the synth trace of a scripted MIDI and UI session is identical before and after,
+    and so are the audio checksums from the null sound device.
+- **I, network bring-up.** Starting and configuring the network services moves to Lua; the
+  protocols stay in C++.
+- **J, boot.** `main.lua` runs the start-up sequence; `kernel.cpp` only constructs hardware
+  objects.
+- **Cleanup (end of Step 4).**
+  - Delete each C++ original, its reference copy in `luatest.cpp` and the temporary shims:
+    `md_ui_midi`, `md_midi_prev_channel`, the `md_test_*` functions.
+  - Shrink `CConfig` to what C++ still needs.
+  - Remove the C++ MIDI dispatch fallback (decision: all MIDI through Lua, except thru).
+
+## Steps 5–8 in outline
+
+- **Step 5, script loading and hooks.**
+  - Named hook points with ordered handler lists:
+    - MIDI in, before and after dispatch, and per message type;
+    - MIDI out;
+    - UI events and menu extension;
+    - performance load and save;
+    - tick.
+  - Scripts load from `SD:/lua/` at boot, and from a MiniDexed SysEx message at runtime:
+    chunked, with a checksum, and stored to SD on request.
+  - A script registers, unregisters and replaces itself by name.
+- **Step 6, vestigial C++ and file formats.**
+  - `minidexed.ini` becomes a Lua config, still reading the old ini.
+  - Performances may follow (serpent for safe loading).
+  - Files that Circle reads itself (`cmdline.txt`, `config.txt`) stay as they are.
+- **Step 7, quirks.** Fix the list below, each with a test that shows the new behaviour.
+- **Step 8, robustness.**
+  - A `pcall` around each handler. A failing user hook is disabled and logged; the base MIDI
+    handler keeps playing.
+  - A watchdog on the Lua tick. If Lua stops or hangs, all routing goes back to C++
+    (`ResetRoutes`, already done) or to a minimal built-in Lua handler.
+  - MIDI panic (All Sound Off, All Notes Off, and a reset message) always works, also when
+    user scripts fail.
+  - A full reset over MIDI: reload the stock scripts and the default performance.
+  - Lose no queued messages on failure: replay them through the fallback.
+  - Test by fault injection in QEMU (errors, infinite loops, memory exhaustion in handlers).
+
+## Open problems
+
+1. **Main-loop stalls.**
+   - C++ performance load and save block the main loop for 20–45 ms in QEMU, and notes wait
+     for them.
+   - Fix in phase H with stepwise load and save. Until then, Lua routing stays off by
+     default (`LuaMIDI` unset).
+2. **Handler errors.**
+   - A Lua error in a MIDI handler stops Lua. MIDI then goes back to C++, but the message
+     being handled is lost.
+   - If Lua stops while parsing raw input, the C++ parser resumes from stale state: at most a
+     stray note.
+   - Fixed in Step 8.
+3. **Kernel size.**
+   - The Pi 4 kernel is about 4.00 MB of its 4 MB (0x400000) limit, with about 190 KB left.
+   - Options, in order: compress the embedded Lua source, then use bytecode, then raise the
+     limit (needs a clean Circle rebuild).
+   - A decision is needed before phase F, which is large.
+4. **Real hardware is unmeasured.**
+   - Latency and behaviour still need checking on a Pi 4: `LuaMIDI=*`, a USB keyboard and the
+     `latency` console command.
+   - The interpreter-only Pi 1/2/Zero builds are unmeasured, and QEMU here cannot run them.
+5. **UDP and RTP-MIDI datagrams** go to the handler as single messages and are not parsed by
+   Lua yet. Decide whether they get `midiparse.lua`.
+6. **Minor:** the state of `md_test_midi_gen` is not `volatile` (test code only).
+
+## Quirks of the original code (for Step 7)
+
+The Lua ports reproduce these on purpose, so that the equivalence tests hold.
+
+**MIDI dispatch (D1):**
+- Any CC on the global expression channel sets every TG's expression to its value, not
+  just CC 11.
+- Bank select on the performance select channel also changes the voice bank of the TGs on
+  that channel; only CC 7 is kept away from the TGs.
+- The TX816 parameter message is recognised by length and byte 3 alone; the maker ID and
+  end byte are not checked.
+- A dump request goes to the first TG on the channel; other SysEx goes to all of them.
+- System CCs work only on a channel that some TG listens to, only with 8 or more TGs, and
+  only for TGs 1–8.
+- Omni Off restores a remembered "previous channel"; All Notes Off is ignored by omni TGs.
+- MIDI buttons get every note and CC on their channel, including those that also play.
+- A bank bulk upload is checked but never stored.
+- A TX816 channel message for TG 9–16 on an 8-TG system: C++ writes a trace line and does
+  nothing more, Lua drops it. This is the only known difference.
+
+**Serial parser (D2):**
+- System common messages (F1–F6: MTC, song position, song select, tune request) are
+  dropped, even for thru.
+- F9 and FD are not treated as real-time: they cancel the message in progress.
+- F0 inside a SysEx is stored as data.
+- SysEx and channel messages share one buffer, so a SysEx in the middle of a channel
+  message corrupts the channel message's status byte.
+- A SysEx ended by a status byte other than F7 is dropped, and that status byte is lost
+  too.
+- A SysEx longer than 4104 bytes is dropped silently.
+
+**USB MIDI (C++, `CMIDIKeyboard`):**
+- There is one SysEx buffer per device, not per cable.
+- A SysEx that fits in its first packet is never sent, and swallows the next message.
+- A status byte inside a SysEx drops both the SysEx and that message.
+
+**PC keyboard:**
+- The key map and velocity used to be hard-coded. They are now `pckeyboard.Keys` and
+  `pckeyboard.Velocity`, but there is no setting for them yet.
+- Modifier keys are ignored, so there is no octave shift.
+
+**Configuration (Step 2):**
+- `properties.lua` copies Circle's parser and `strtoul`, including how negative numbers
+  wrap.
+
+**Performance files (B):**
+- A syntax error leaves the previous performance's settings in place.
+- `*.ini` also matches the 8.3 name, so `000005_x.inibak` lists as `x.in`.
+- A directory named `000009_Dir.ini` counts as a performance.
+- `000003_.ini` has an empty name. It isn't listed, but it still moves "last".
+- Hidden banks are listed; hidden performance files aren't.
+- A name with no digits (`abc_Bank`) crashes the C++ (`std::stoi`). Lua logs it and skips
+  it.
+
+**Voice banks (C):**
+- A bank name ends at its first space and is cut to 30 characters.
+- With headerless set, any file of 4096 bytes or more that isn't a valid bank loads as raw
+  data.
+- The substatus, byte count and checksum aren't checked.
+- The first file in directory order wins a duplicate bank number; hidden files count.
+
+## How we test
+
+- QEMU (64-bit `raspi3b`, 8 TGs) with injected input and the serial log. The audio path is
+  assumed correct until hardware testing (Pi 4 only, later).
+- **Equivalence:** the same input goes through the C++ path and the Lua path, and the
+  `trace:` lines must be identical.
+  - The test cases are generated, edge cases included: `tests/gen-*-tests.py`.
+  - The runners are `tests/run-midi.sh`, `tests/run-parse.sh` and
+    `tests/run-qemu.sh <cmd> [expected]`, plus the `test NAME` console command for the
+    in-kernel comparisons (config, perf, voices).
+- **Regression set before each commit:**
+  - smoke (against `tests/expected/smoke.trace`);
+  - queue;
+  - voices;
+  - perf;
+  - midi;
+  - parse;
+  - a Pi 4 build (`notes/build-hw-all.sh ~/build/MiniDexed 4`) with a kernel-size check.
+- Builds run in Linux clones synced from this tree (`notes/sync-to-build-clone.sh`).
+
+## Decisions taken
+
+1. **MIDI:** all MIDI dispatch goes through Lua; the C++ dispatch fallback goes at the end of
+   Step 4. **MIDI thru stays in C++** for its latency (decided at D2).
+2. **Kernel size:** embed Lua source for now. If space runs short, compress it, then use
+   bytecode, then raise the limit.
+3. **Testing:** QEMU until much later. Real hardware means a Pi 4 only.
+4. **Libraries:** the `lfs` shim and `inspect.lua` now, serpent for Step 6. Penlight and
+   others only if a real need appears.
+5. **Main loop:** stay pure Lua, without a C++ note fast path. Slow work (load, save, LCD)
+   must run in steps that let the event queue drain.
