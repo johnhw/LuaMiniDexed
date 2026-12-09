@@ -251,6 +251,19 @@ function Properties:number(name, default)
 	return tonumber(n)
 end
 
+-- CProperties::GetSignedNumber: an optional "-", then an unsigned number
+-- below 0x80000000; default if absent or invalid
+function Properties:signed(name, default)
+	local v = self.props[name]
+	if v == nil then return default end
+	local minus = byte(v, 1) == 45			-- '-'
+	local n, e = strtoul(v, minus and 2 or 1, 0)
+	if e <= #v then return default end		-- trailing characters
+	if n >= 0x80000000ULL then return default end
+	n = tonumber(n)
+	return minus and -n or n
+end
+
 -- CProperties::GetIPAddress: { a, b, c, d } or nil if absent or invalid
 function Properties:ip(name)
 	local v = self.props[name]
@@ -268,6 +281,17 @@ function Properties:ip(name)
 		pos = e + 1
 	end
 	return ip
+end
+
+-- Writes name/value pairs the way CPropertiesFatFsFile::Save does, for
+-- properties in the default section: "name=value\n" in the given order.
+-- pairs_list: { { name, value }, ... } with string values
+function M.serialize(pairs_list)
+	local out = {}
+	for i, p in ipairs(pairs_list) do
+		out[i] = p[1] .. "=" .. p[2] .. "\n"
+	end
+	return table.concat(out)
 end
 
 -- Iterates over all name/value pairs of the default section

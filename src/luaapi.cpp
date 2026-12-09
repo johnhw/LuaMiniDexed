@@ -413,6 +413,8 @@ static void CopyFileInfo (const FILINFO *pFileInfo, md_fileinfo *pInfo)
 	pInfo->attrib = pFileInfo->fattrib;
 	strncpy (pInfo->name, pFileInfo->fname, sizeof pInfo->name - 1);
 	pInfo->name[sizeof pInfo->name - 1] = '\0';
+	strncpy (pInfo->altname, pFileInfo->altname, sizeof pInfo->altname - 1);
+	pInfo->altname[sizeof pInfo->altname - 1] = '\0';
 }
 
 // Returns a handle >= 0, or -1 if the directory cannot be opened

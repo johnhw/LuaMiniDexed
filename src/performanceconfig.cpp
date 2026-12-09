@@ -23,7 +23,8 @@
 #include <circle/logger.h>
 #include "performanceconfig.h"
 #include "mididevice.h"
-#include <cstring> 
+#include <cstring>
+#include <stdio.h>
 #include <algorithm>
 
 LOGMODULE ("Performance");
@@ -1313,4 +1314,73 @@ bool CPerformanceConfig::IsValidPerformanceBank(unsigned nBankID)
 		return false;
 	}
 	return true;
+}
+
+bool CPerformanceConfig::LoadFile (const char *pPath)
+{
+	new (&m_Properties) CPropertiesFatFsFile (pPath, m_pFileSystem);
+
+	return Load ();
+}
+
+bool CPerformanceConfig::SaveFile (const char *pPath, unsigned nToneGenerators)
+{
+	new (&m_Properties) CPropertiesFatFsFile (pPath, m_pFileSystem);
+	m_nToneGenerators = nToneGenerators;
+
+	return Save ();
+}
+
+// The settings in memory, in file order, with the values as stored here
+// (unsigned values as unsigned, voice numbers 0-based, channels internal)
+std::string CPerformanceConfig::Dump (void) const
+{
+	std::string Result;
+	char Line[1000];			// VoiceData has 468 characters
+
+	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
+	{
+#define DUMP(name, format, value)	\
+		snprintf (Line, sizeof Line, name "%u=" format "\n", nTG+1, value);	\
+		Result += Line;
+		DUMP ("BankNumber", "%u", m_nBankNumber[nTG])
+		DUMP ("VoiceNumber", "%u", m_nVoiceNumber[nTG])
+		DUMP ("MIDIChannel", "%u", m_nMIDIChannel[nTG])
+		DUMP ("Volume", "%u", m_nVolume[nTG])
+		DUMP ("Pan", "%u", m_nPan[nTG])
+		DUMP ("Detune", "%d", m_nDetune[nTG])
+		DUMP ("Cutoff", "%u", m_nCutoff[nTG])
+		DUMP ("Resonance", "%u", m_nResonance[nTG])
+		DUMP ("NoteLimitLow", "%u", m_nNoteLimitLow[nTG])
+		DUMP ("NoteLimitHigh", "%u", m_nNoteLimitHigh[nTG])
+		DUMP ("NoteShift", "%d", m_nNoteShift[nTG])
+		DUMP ("ReverbSend", "%u", (unsigned) m_nReverbSend[nTG])
+		DUMP ("PitchBendRange", "%u", m_nPitchBendRange[nTG])
+		DUMP ("PitchBendStep", "%u", m_nPitchBendStep[nTG])
+		DUMP ("PortamentoMode", "%u", m_nPortamentoMode[nTG])
+		DUMP ("PortamentoGlissando", "%u", m_nPortamentoGlissando[nTG])
+		DUMP ("PortamentoTime", "%u", m_nPortamentoTime[nTG])
+		DUMP ("VoiceData", "%s", m_nVoiceDataTxt[nTG].c_str ())
+		DUMP ("MonoMode", "%u", m_bMonoMode[nTG] ? 1 : 0)
+		DUMP ("ModulationWheelRange", "%u", m_nModulationWheelRange[nTG])
+		DUMP ("ModulationWheelTarget", "%u", m_nModulationWheelTarget[nTG])
+		DUMP ("FootControlRange", "%u", m_nFootControlRange[nTG])
+		DUMP ("FootControlTarget", "%u", m_nFootControlTarget[nTG])
+		DUMP ("BreathControlRange", "%u", m_nBreathControlRange[nTG])
+		DUMP ("BreathControlTarget", "%u", m_nBreathControlTarget[nTG])
+		DUMP ("AftertouchRange", "%u", m_nAftertouchRange[nTG])
+		DUMP ("AftertouchTarget", "%u", m_nAftertouchTarget[nTG])
+#undef DUMP
+	}
+
+	snprintf (Line, sizeof Line,
+		  "CompressorEnable=%u\nReverbEnable=%u\nReverbSize=%u\n"
+		  "ReverbHighDamp=%u\nReverbLowDamp=%u\nReverbLowPass=%u\n"
+		  "ReverbDiffusion=%u\nReverbLevel=%u\n",
+		  m_bCompressorEnable ? 1 : 0, m_bReverbEnable ? 1 : 0, m_nReverbSize,
+		  m_nReverbHighDamp, m_nReverbLowDamp, m_nReverbLowPass,
+		  m_nReverbDiffusion, m_nReverbLevel);
+	Result += Line;
+
+	return Result;
 }

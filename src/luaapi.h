@@ -62,6 +62,7 @@ class CMiniDexed;
 		uint16_t time;						\
 		uint8_t attrib;		/* FAT attributes, 0x10: directory */	\
 		char name[256];						\
+		char altname[13];	/* 8.3 name, if different */	\
 	} md_fileinfo;
 
 extern "C"
@@ -105,6 +106,7 @@ extern "C"
 									\
 	/* Synthesizer (synthapi.cpp) */				\
 	X (unsigned, md_tg_count, (void))				\
+	X (unsigned, md_tg_max, (void))		/* CConfig::AllToneGenerators */ \
 	X (void, md_keydown, (unsigned nTG, int nNote, unsigned nVelocity)) \
 	X (void, md_keyup, (unsigned nTG, int nNote))			\
 	X (void, md_sustain, (unsigned nTG, int bOn))			\
@@ -124,7 +126,12 @@ extern "C"
 	X (int, md_tg_get, (unsigned nTG, unsigned nParameter))		\
 	X (void, md_global_set, (unsigned nParameter, int nValue))	\
 	X (int, md_global_get, (unsigned nParameter))			\
-	X (void, md_master_volume, (float fVolume))
+	X (void, md_master_volume, (float fVolume))			\
+									\
+	/* Reference C++ code for equivalence tests (luatest.cpp) */	\
+	X (int, md_test_perf_load, (const char *pPath, char *pDump, unsigned nSize)) \
+	X (int, md_test_perf_save, (const char *pIn, const char *pOut, unsigned nTGs)) \
+	X (int, md_test_perf_list, (unsigned nTGs, char *pDump, unsigned nSize))
 
 extern "C"
 {

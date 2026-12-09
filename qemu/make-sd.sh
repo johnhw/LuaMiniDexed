@@ -7,6 +7,12 @@
 # Everything in qemu/extra/ (if it exists) is copied to the root of the image
 # on top, e.g. qemu/extra/sysex/voice/*.syx or a custom minidexed.ini.
 #
+# Test data: generated config and performance test cases (SD:/test/,
+# SD:/performance/), the Lua equivalence tests (tests/lua/ as SD:/lua/tests/)
+# and, if a clone of https://github.com/Banana71/Soundplantage is found in
+# $SOUNDPLANTAGE (default ~/build/Soundplantage), its performances, as CI
+# puts them on the SD card.
+#
 # Usage: qemu/make-sd.sh [key=value ...]
 #   Each key=value overrides a setting in minidexed.ini, e.g.
 #   qemu/make-sd.sh ProfileEnabled=1 MIDIDumpEnabled=1
@@ -39,7 +45,25 @@ done
 mcopy -i "$IMG" "$OUT/minidexed.ini" "$REPO/src/performance.ini" ::/
 mmd -i "$IMG" ::/sysex ::/sysex/voice ::/performance
 rm -rf "$OUT/test" && python3 "$REPO/tests/gen-config-tests.py" "$OUT/test/config" >/dev/null
-mcopy -s -i "$IMG" "$OUT/test" ::/	# config loader test cases (CConfig::VerifyLua)
+rm -rf "$OUT/perftests" && python3 "$REPO/tests/gen-perf-tests.py" "$OUT/perftests"
+cp -r "$OUT/perftests/test/perf" "$OUT/test/"
+mcopy -s -i "$IMG" "$OUT/test" ::/	# config and performance test cases
+SOUNDPLANTAGE=${SOUNDPLANTAGE:-$HOME/build/Soundplantage}
+if [ -d "$SOUNDPLANTAGE/performance" ]; then
+	mcopy -s -i "$IMG" "$SOUNDPLANTAGE"/performance/* ::/performance/
+fi
+# One by one, in the generated order: directory order decides duplicates
+while read -r f; do
+	case "$f" in
+	*/) mmd -i "$IMG" "::/${f%/}" ;;
+	*) mcopy -i "$IMG" "$OUT/perftests/$f" "::/$f" ;;
+	esac
+done < "$OUT/perftests/order.txt"
+while read -r f; do
+	[ -n "$f" ] && mattrib -i "$IMG" +h "::/$f"
+done < "$OUT/perftests/hidden.txt"
+mmd -i "$IMG" ::/lua ::/lua/tests
+mcopy -i "$IMG" "$REPO"/tests/lua/*.lua ::/lua/tests/	# require "tests.NAME"
 if [ -d "$QDIR/extra" ] && [ -n "$(ls -A "$QDIR/extra")" ]; then
 	mcopy -o -s -i "$IMG" "$QDIR"/extra/* ::/
 fi

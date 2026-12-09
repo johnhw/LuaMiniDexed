@@ -2,6 +2,10 @@
 -- on top of FatFs, so libraries written for lfs work unchanged. Paths look
 -- like "SD:/performance". Implemented: dir, attributes, mkdir, rmdir.
 -- os.remove and os.rename work through newlib already.
+--
+-- Additions to the lfs API: lfs.entries(path) iterates over names and their
+-- attributes in one pass, and attribute tables have the FAT attribute bits
+-- (attrib) and the 8.3 name (altname, "" if the same as the name).
 
 local ffi = require "ffi"
 local native = require "native"
@@ -50,6 +54,8 @@ local function attributes_of(i)
 		access = t,
 		change = t,
 		permissions = bit.band(i.attrib, 1) ~= 0 and "r--r--r--" or "rw-rw-rw-",
+		attrib = i.attrib,
+		altname = ffi.string(i.altname),
 	}
 end
 
@@ -71,6 +77,27 @@ function M.dir(path)
 		return nil
 	end
 	return next_name
+end
+
+-- lfs.entries(path): iterator over name, attributes for each entry of a
+-- directory, in directory order (no "." and ".."); error if it cannot be
+-- opened
+function M.entries(path)
+	local handle = native.md_fs_dir_open(path)
+	if handle < 0 then
+		error(("cannot open directory %s"):format(path), 2)
+	end
+	local entry = ffi.new("md_fileinfo")
+	return function()
+		if handle >= 0 and native.md_fs_dir_next(handle, entry) ~= 0 then
+			return ffi.string(entry.name), attributes_of(entry)
+		end
+		if handle >= 0 then
+			native.md_fs_dir_close(handle)
+			handle = -1
+		end
+		return nil
+	end
 end
 
 -- lfs.attributes(path [, name]): a table, or one field of it, or nil, error

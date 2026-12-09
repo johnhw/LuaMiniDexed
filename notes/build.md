@@ -353,6 +353,46 @@ See `notes/lua-plan.md` for the plan.
   names. So far only `inspect`. The `lua` console command uses it to print
   results.
 
+### Phase B: performance files in Lua
+
+* `src/lua/perf.lua` ports `CPerformanceConfig`. It covers loading, saving
+  (`serialize` gives the exact text C++ writes), listing banks and listing
+  the performances in a bank. The C++ quirks are kept, for example:
+  * a syntax error leaves the previous performance's settings in place;
+  * `*.ini` also matches the 8.3 name, so `000005_x.inibak` lists as `x.in`;
+  * a directory named `000009_Dir.ini` counts as a performance;
+  * `000003_.ini` has an empty name: it isn't a performance, but it still
+    moves "last";
+  * hidden banks are listed, hidden performance files aren't.
+* **Not ported yet:** creating, naming and deleting performances. They change
+  the live `CPerformanceConfig` state that `CMiniDexed` owns, so they move with
+  the control layer (phase H). `perf.lua` isn't used by the running synth yet
+  either.
+* **A C++ crash found:** a bank directory or performance file whose number
+  part has no digits (e.g. `abc_Bank`) makes `std::stoi` throw. With
+  exceptions disabled, C++ aborts. The Lua version logs and skips the entry.
+* **Equivalence test:** run `tests/run-qemu.sh -t 240 tests/cmd/perf.cmd`. It
+  takes about 40 s in QEMU. `tests/lua/perf.lua` (on the SD card as
+  `SD:/lua/tests/perf.lua`, run with the console command `test perf`) compares:
+  * the loaded settings for every performance file on the card;
+  * the saved files, byte for byte;
+  * the bank and performance lists.
+
+  The C++ side comes from `src/luatest.cpp` (the `md_test_*` functions, to be
+  removed in Step 4).
+  * Test data: `tests/gen-perf-tests.py` writes the single-file cases
+    (`SD:/test/perf/`) and edge-case banks (`SD:/performance/005_Edge` and
+    others). `qemu/make-sd.sh` adds the Soundplantage performances that CI
+    ships, from `~/build/Soundplantage`. Clone it with
+    `git clone --depth 1 https://github.com/Banana71/Soundplantage ~/build/Soundplantage`.
+  * Result: 409/409 files load the same, 408/408 save the same, and the
+    listing matches (521 lines). Three deliberate faults in `perf.lua` were
+    each caught: signed numbers, the 8.3-name match, and empty names.
+* **Adding a Lua equivalence test:** put `tests/lua/NAME.lua` returning
+  `{ run = function(log) ... return passed end }`, plus a
+  `tests/cmd/NAME.cmd` that runs `test NAME`. `run-qemu.sh` fails on
+  `test NAME: FAIL`.
+
 ## Debugging
 
 * **GDB:** run `qemu/run.sh -g` in one terminal, then in another:

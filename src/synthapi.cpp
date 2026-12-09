@@ -39,6 +39,11 @@ unsigned md_tg_count (void)
 	return s_pSynth != 0 ? s_pSynth->GetToneGenerators () : 0;
 }
 
+unsigned md_tg_max (void)
+{
+	return CConfig::AllToneGenerators;
+}
+
 static inline bool ValidTG (unsigned nTG)
 {
 	return nTG < md_tg_count ();

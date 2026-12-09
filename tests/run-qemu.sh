@@ -45,6 +45,10 @@ if ! grep -q "luaapi: Exit (" "$LOG"; then
 	echo "$NAME: did not reach 'quit' within $TIMEOUT s (see $LOG)" >&2
 	STATUS=1
 fi
+if grep -q "test .*: FAIL" "$LOG"; then
+	grep "test .*: FAIL" "$LOG" >&2
+	STATUS=1
+fi
 if grep -q "Lua stopped\|unknown command\|stack traceback" "$LOG"; then
 	echo "$NAME: Lua or console errors (see $LOG)" >&2
 	STATUS=1

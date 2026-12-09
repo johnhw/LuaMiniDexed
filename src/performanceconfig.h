@@ -149,6 +149,12 @@ public:
 	std::string GetPerformanceBankName(unsigned nBankID);
 	bool IsValidPerformanceBank(unsigned nBankID);
 
+	// Support for testing the Lua version (lua/perf.lua) against this one,
+	// see luatest.cpp. To be removed with this class.
+	bool LoadFile (const char *pPath);
+	bool SaveFile (const char *pPath, unsigned nToneGenerators);
+	std::string Dump (void) const;		// "name=value\n" for all settings
+
 private:
 	CPropertiesFatFsFile m_Properties;
 	

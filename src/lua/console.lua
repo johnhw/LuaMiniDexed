@@ -142,6 +142,17 @@ commands.run = { function(args)
 	queue(lines, true)
 end, "FILE", "run a command file (relative to " .. ScriptDir .. ")" }
 
+commands.test = { function(args)
+	local name = args[1]
+	if not name then return nil, "usage: test NAME" end
+	local ok, test = pcall(require, "tests." .. name)
+	if not ok then return nil, test end
+	local start = clock_us()
+	local passed = test.run(function(s) log("test %s: %s", name, s) end)
+	log("test %s: %s (%.1f s)", name, passed and "PASS" or "FAIL",
+	    (clock_us() - start) / 1e6)
+end, "NAME", "run the equivalence test SD:/lua/tests/NAME.lua" }
+
 commands.quit = { function(args)
 	native.md_exit(tonumber(args[1]) or 0)
 end, "[CODE]", "exit QEMU (halts on real hardware)" }
