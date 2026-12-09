@@ -4,7 +4,7 @@
 # test of the inflate decoder, then in QEMU the smoke,
 # queue, voices and perf tests and the MIDI equivalence suites, in QEMU.
 # Each run stops at its "quit" or, if it hangs, at its time limit (QEMU is
-# killed). Exit status 0 if all pass. About 2 minutes.
+# killed). Exit status 0 if all pass. About 4 minutes.
 #
 # Usage: tests/run-all.sh   (after qemu/build.sh)
 #
@@ -31,6 +31,7 @@ done
 run midi "$TESTS/run-midi.sh"
 run parse "$TESTS/run-parse.sh"
 run ui "$TESTS/run-ui.sh"
+run menu "$TESTS/run-menu.sh"
 for t in "$TESTS"/lua/*.lua; do
 	name=$(basename "$t" .lua)
 	case $name in voices|perf) continue ;; esac	# run above, with their data

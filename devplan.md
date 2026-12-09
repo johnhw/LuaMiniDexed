@@ -25,7 +25,7 @@ still open.
 | 1 | LuaJIT built into the kernel, "hello world" over serial | Done |
 | 2 | One small component rewritten and tested for equivalence (config loader) | Done |
 | 3 | Migration plan (`notes/lua-plan.md`) | Done |
-| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–E done; F next |
+| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–F done; G next |
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Not started (basic hooks exist: `events.on`) |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
 | 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
@@ -94,13 +94,21 @@ A ─┬─ B ── C ──────────────┐
 - QEMU reads all GPIO pins as 0, so GPIO buttons are tested only through the state machine.
   They need a check on real hardware.
 
+### Done: F, menus
+
+- `menu.lua` (`LuaMenu=1`, or `menu on`) is `CUIMenu` in Lua: menus as tables of items,
+  parameter ranges and formatters as data, the C++ handlers, and the message timers in
+  `menu.tick()`.
+- C++ hands over through `MD_ROUTE_MENU` on the `"ui"` device: redraws it asks for are
+  noted and done by Lua (`md_menu_pending`). The display is written with
+  `md_display_write`, traced as `lcd` lines.
+- The synthesizer's state stays in C++ until phase H; about 20 natives read and change it.
+- `tests/run-menu.sh`: about 18,000 menu events over every menu, limit, shortcut, name
+  entry and performance operation give identical display, menu and synth traces, with
+  both `PerformanceSelectToLoad` settings. Planted faults are found.
+- Only 8 TGs are tested (QEMU is a Pi 3); 1 and 16 TGs need hardware.
+
 ### Next
-- **F, menus.**
-  - Menu definitions become Lua tables, with one engine for navigation, editing and
-    shortcuts, and formatters per parameter. The timers move to the Lua scheduler.
-  - This is the largest phase.
-  - Test: compare display traces for every menu, edits at the limits, shortcuts and text
-    entry, with 1, 8 and 16 TGs.
 - **G, display and UI glue.** `DisplayWrite` formatting and the boot messages move to Lua.
   Display drivers stay in C++.
 - **H, the control layer of `CMiniDexed`.**
@@ -162,7 +170,7 @@ A ─┬─ B ── C ──────────────┐
      stray note.
    - Fixed in Step 8.
 3. **Kernel size.**
-   - The Pi 4 kernel is 3,962,848 bytes of its 4 MB (0x400000) limit, with about 230 KB left,
+   - The Pi 4 kernel is 3,981,376 bytes of its 4 MB (0x400000) limit, with about 210 KB left,
      since the Lua modules are built in compressed (raw deflate, `src/inflate.c`).
    - Next options, in order: bytecode, then raise the limit (needs a clean Circle rebuild).
    - Most of the kernel is C++ and LuaJIT; deleting the C++ that Lua replaces (Step 4 cleanup)
@@ -221,6 +229,16 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
   the settings name only these.
 - The encoder reboots after 120 s of holding the switch, with no setting.
 
+**Menus (F):**
+- Program up/down never skips empty voices (it tests for the wrong events).
+- Program, bank and TG up/down find the current TG from stale menu stack entries.
+- The menus' performance bank starts at 0, not the loaded bank; the Load menu's bank
+  shortcut stops its search at the performance number.
+- Pan and TG volume displays assume 16 columns; the performance bank maximum is 128.
+- Viewing the voice name writes it; names with bytes above 126 step oddly.
+- The Voice menu looped forever if all voices were empty (Lua stops after a pass).
+- Modulation parameters are not redrawn when MIDI changes them.
+
 **PC keyboard:**
 - The key map and velocity used to be hard-coded. They are now `pckeyboard.Keys` and
   `pckeyboard.Velocity`, but there is no setting for them yet.
@@ -257,7 +275,7 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
   - The runners are `tests/run-midi.sh`, `tests/run-parse.sh` and
     `tests/run-qemu.sh <cmd> [expected]`, plus the `test NAME` console command for the
     in-kernel comparisons (config, perf, voices).
-- **Regression set before each commit:** `tests/run-all.sh` (about 2 minutes):
+- **Regression set before each commit:** `tests/run-all.sh` (about 4 minutes):
   - the host test of the inflate decoder (`tests/test-inflate.sh`);
   - smoke (against `tests/expected/smoke.trace`);
   - queue;
@@ -266,6 +284,7 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
   - midi;
   - parse;
   - ui;
+  - menu;
   - every in-kernel test in `tests/lua/` (`test buttons`, ...);
   - a Pi 4 build (`notes/build-hw-all.sh ~/build/MiniDexed 4`) with a kernel-size check.
 - Builds run in Linux clones synced from this tree (`notes/sync-to-build-clone.sh`).

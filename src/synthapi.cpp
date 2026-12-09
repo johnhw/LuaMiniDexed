@@ -25,6 +25,9 @@
 #include "minidexed.h"
 #include "mididevice.h"
 #include "userinterface.h"
+#include "sysexfileloader.h"
+#include "performanceconfig.h"
+#include <string.h>
 #include <circle/synchronize.h>
 #include <circle/gpiopin.h>
 #include <circle/startup.h>
@@ -311,6 +314,178 @@ void md_menu_event (unsigned nEvent)
 void md_reboot (void)
 {
 	reboot ();
+}
+
+// Menus in Lua (lua/menu.lua). These read and change the synthesizer's
+// state as CUIMenu did, until that state moves to Lua (phase H).
+
+// Copies a string into a Lua buffer; returns its full length
+static unsigned CopyString (const std::string &String, char *pBuffer, unsigned nSize)
+{
+	if (nSize > 0)
+	{
+		size_t nCopy = String.length () < nSize - 1 ? String.length () : nSize - 1;
+		memcpy (pBuffer, String.c_str (), nCopy);
+		pBuffer[nCopy] = 0;
+	}
+
+	return String.length ();
+}
+
+void md_display_write (const char *pMenu, const char *pParam, const char *pValue,
+		       int bArrowDown, int bArrowUp)
+{
+	if (s_pSynth != 0)
+	{
+		s_pSynth->GetUserInterface ()->DisplayWrite (pMenu, pParam, pValue,
+							     !!bArrowDown, !!bArrowUp);
+	}
+}
+
+unsigned md_menu_pending (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetUserInterface ()->GetMenuPending () : 0;
+}
+
+// nOP: 0..5, or 6 (CMiniDexed::NoOP) for a voice parameter; nOffset: a
+// DexedVoiceOPParameters or DexedVoiceParameters value, or DEXED_OP_ENABLE
+int md_voice_param_get (unsigned nTG, unsigned nOP, unsigned nOffset)
+{
+	if (!ValidTG (nTG) || nOP > CMiniDexed::NoOP || nOffset > 21)
+	{
+		return 0;
+	}
+
+	return s_pSynth->GetVoiceParameter (nOffset, nOP, nTG);
+}
+
+void md_voice_param_set (unsigned nTG, unsigned nOP, unsigned nOffset, unsigned nValue)
+{
+	if (ValidTG (nTG) && nOP <= CMiniDexed::NoOP && nOffset <= 21)
+	{
+		s_pSynth->SetVoiceParameter (nOffset, nValue, nOP, nTG);
+	}
+}
+
+unsigned md_voice_name (unsigned nTG, char *pBuffer, unsigned nSize)
+{
+	return ValidTG (nTG) ? CopyString (s_pSynth->GetVoiceName (nTG), pBuffer, nSize)
+			     : CopyString ("", pBuffer, nSize);
+}
+
+void md_voice_name_set (unsigned nTG, const char *pName)
+{
+	if (ValidTG (nTG)) s_pSynth->SetVoiceName (pName, nTG);
+}
+
+unsigned md_bank_name (unsigned nBank, char *pBuffer, unsigned nSize)
+{
+	if (s_pSynth == 0 || nBank > CSysExFileLoader::MaxVoiceBankID)
+	{
+		return CopyString ("", pBuffer, nSize);
+	}
+
+	return CopyString (s_pSynth->GetSysExFileLoader ()->GetBankName (nBank), pBuffer, nSize);
+}
+
+unsigned md_bank_next (unsigned nBank, int bUp)
+{
+	if (s_pSynth == 0 || nBank > CSysExFileLoader::MaxVoiceBankID)
+	{
+		return 0;
+	}
+
+	CSysExFileLoader *pLoader = s_pSynth->GetSysExFileLoader ();
+	return bUp ? pLoader->GetNextBankUp (nBank) : pLoader->GetNextBankDown (nBank);
+}
+
+unsigned md_master_volume_get (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetMasterVolume127 () : 0;
+}
+
+void md_master_volume_change (int nDelta)
+{
+	if (s_pSynth != 0) s_pSynth->ChangeMasterVolume (nDelta);
+}
+
+unsigned md_perf_current (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetActualPerformanceID () : 0;
+}
+
+unsigned md_perf_last (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetLastPerformance () : 0;
+}
+
+int md_perf_valid (unsigned nID)
+{
+	return s_pSynth != 0 && s_pSynth->IsValidPerformance (nID) ? 1 : 0;
+}
+
+unsigned md_perf_name (unsigned nID, char *pBuffer, unsigned nSize)
+{
+	return CopyString (s_pSynth != 0 ? s_pSynth->GetPerformanceName (nID) : "", pBuffer, nSize);
+}
+
+unsigned md_perf_bank (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetPerformanceBank () : 0;
+}
+
+unsigned md_perf_last_bank (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetLastPerformanceBank () : 0;
+}
+
+int md_perf_bank_valid (unsigned nBank)
+{
+	return s_pSynth != 0 && s_pSynth->IsValidPerformanceBank (nBank) ? 1 : 0;
+}
+
+unsigned md_perf_bank_name (unsigned nBank, char *pBuffer, unsigned nSize)
+{
+	return CopyString (s_pSynth != 0
+			   ? s_pSynth->GetPerformanceConfig ()->GetPerformanceBankName (nBank) : "",
+			   pBuffer, nSize);
+}
+
+// Load the first performance of the bank (in the next CMiniDexed::Process)
+void md_perf_first (void)
+{
+	if (s_pSynth != 0) s_pSynth->SetFirstPerformance ();
+}
+
+int md_perf_delete (unsigned nID)
+{
+	return s_pSynth != 0 && s_pSynth->DeletePerformance (nID) ? 1 : 0;
+}
+
+// Saves the current performance to its file, or as the default
+int md_perf_save_as (int bDefault)
+{
+	return s_pSynth != 0 && s_pSynth->SavePerformance (!!bDefault) ? 1 : 0;
+}
+
+// Saves the current performance to a new file named pName (in the next
+// CMiniDexed::Process). Returns 0 if there is no folder or free slot.
+int md_perf_save_new (const char *pName)
+{
+	if (s_pSynth == 0)
+	{
+		return 0;
+	}
+
+	s_pSynth->SetNewPerformanceName (pName);
+
+	return s_pSynth->SavePerformanceNewFile () ? 1 : 0;
+}
+
+unsigned md_perf_new_name (char *pBuffer, unsigned nSize)
+{
+	return CopyString (s_pSynth != 0 ? s_pSynth->GetNewPerformanceDefaultName () : "",
+			   pBuffer, nSize);
 }
 
 // Test only: an encoder event (CKY040::TEvent), as if the encoder sent it

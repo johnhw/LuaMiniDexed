@@ -54,6 +54,8 @@ M.settings = {
 	{ "LuaMIDI",			"string", "" },
 	-- Lua handles the buttons, MIDI buttons and encoder (ui.lua)
 	{ "LuaUI",			"bool",   0 },
+	-- Lua's menus (menu.lua); switches LuaUI on
+	{ "LuaMenu",			"bool",   0 },
 
 	{ "LCDEnabled",			"bool",   0 },
 	{ "LCDPinEnable",		"number", 4 },

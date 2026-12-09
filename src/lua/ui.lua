@@ -7,7 +7,8 @@
 --   * maps button events to menu events (M.ButtonEvents, data);
 --   * the rotary encoder: turns, press-and-turn, and reboot after holding
 --     the switch for 2 minutes.
--- The menus themselves are still C++ (md_menu_event), until phase F.
+-- Menu events go to Lua's menus (menu.lua) when they are on, else to the
+-- C++ menus (md_menu_event).
 -- When off, or if Lua stops, C++ does it all as before.
 
 local native = require "native"
@@ -59,9 +60,12 @@ local shortcut_pin = 0
 local switch_pressed = false
 local last_step = 0
 
+local menus = nil			-- menu.lua, when the menus are Lua's
+
 local function menu(name)
 	local e = M.Menu[name]
-	if e then N.md_menu_event(e) end
+	if not e then return end
+	if menus then menus.event(e) else N.md_menu_event(e) end
 end
 
 -- Builds the buttons from a configuration (config.lua) table, as
@@ -175,10 +179,24 @@ local function raw(event, data, n)
 	end
 end
 
--- Lua handles the UI input (on true), or C++
-function M.enable(on)
+-- Lua handles the UI input (on true), or C++. with_menus: menu.lua's
+-- module, when the menus are Lua's too (menu.enable); false when they stop
+-- being; nil leaves them as they are. Input off stops Lua's menus.
+local menu_route = 0
+function M.enable(on, with_menus, route_menu)
 	enabled = on and true or false
-	N.md_midi_route("ui", on and RouteRaw or 0)
+	if not enabled and menus then
+		local m = menus
+		menus = nil
+		m.enable(false)		-- calls back here with on = true
+		enabled = false
+	end
+	if with_menus ~= nil then
+		menus = with_menus or nil
+		menu_route = with_menus and route_menu or 0
+	end
+	if not enabled then menus, menu_route = nil, 0 end
+	N.md_midi_route("ui", enabled and bit.bor(RouteRaw, menu_route) or 0)
 end
 
 function M.enabled()

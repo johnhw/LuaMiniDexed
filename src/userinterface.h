@@ -61,6 +61,10 @@ public:
 	// A menu event (CUIMenu::TMenuEvent), from Lua (lua/ui.lua)
 	void MenuEvent (unsigned nEvent);
 
+	// When the menus are Lua's (MD_ROUTE_MENU): the redraws asked for
+	// since the last call (MD_MENU_*)
+	unsigned GetMenuPending (void);
+
 	// An encoder event, as if the encoder had sent it (for tests)
 	void InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds);
 
@@ -100,6 +104,7 @@ private:
 	// buttons, MIDI buttons and encoder are handled by lua/ui.lua
 	unsigned m_nEventDevice;
 	unsigned m_nInjectedHoldSeconds;
+	volatile unsigned m_nMenuPending;
 };
 
 #endif

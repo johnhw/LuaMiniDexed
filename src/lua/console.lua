@@ -158,6 +158,27 @@ commands.ui = { function(args)
 	log("UI input: %s", ui.enabled() and "Lua" or "C++")
 end, "[on|off]", "let Lua handle the buttons, MIDI buttons and encoder" }
 
+commands.menu = { function(args)
+	local menu = require "menu"
+	local a = args[1]
+	if a == "on" or a == "off" then
+		menu.enable(a == "on")
+	elseif a then
+		local e = menu.Events[a]
+		if not e then
+			local names = {}
+			for k in pairs(menu.Events) do names[#names + 1] = k end
+			table.sort(names)
+			return nil, "events: " .. table.concat(names, " ")
+		end
+		for _ = 1, tonumber(args[2]) or 1 do
+			if menu.enabled() then menu.event(e) else native.md_menu_event(e) end
+		end
+		return
+	end
+	log("menus: %s", menu.enabled() and "Lua" or "C++")
+end, "[on|off|EVENT [COUNT]]", "Lua's menus on or off, or send a menu event (Select, StepUp, ...)" }
+
 local EncoderEvents = { cw = 0, ccw = 1, down = 2, up = 3, hold = 7 }
 commands.encoder = { function(args)
 	local e = EncoderEvents[args[1] or ""]

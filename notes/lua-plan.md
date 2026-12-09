@@ -124,6 +124,30 @@ stays in C++, since thru needs whole messages. Quirks kept, for step 7:
 * If Lua stops while parsing, the C++ parser takes over with its old state
   (its last keys or a half message): at most a stray note on or off.
 
+**F result:** the menus are in `menu.lua` (`LuaMenu=1`) and match C++
+(display, menu events and synth calls, about 62,000 trace lines). Quirks
+kept, for step 7:
+* Program up/down meant to skip empty voices but tested for the wrong
+  events, so it never does (the Voice menu does skip them).
+* Program, bank and TG up/down pick the TG with `(A and B) or C` over menu
+  stack entries that are not cleared when menus are left, so after visiting
+  TG3 they can still act on TG3 from the main menu.
+* The performance bank the menus show starts at 0, not at the loaded bank;
+  the bank shortcut in the Load menu stops its search at the performance
+  number, not the bank.
+* The pan marker is always 13 characters (16 columns) and the TG volume bar
+  14, whatever `LCDColumns` is; the master volume bar follows it.
+* The performance bank parameter's maximum is 128, one past the last bank.
+* Viewing the voice name menu writes the voice name on every event.
+* Characters above 126 in a name are stepped as large numbers.
+* The Voice menu looped forever (C++ recursed) if every voice was empty;
+  Lua stops after one pass over all banks.
+* Modulation parameters are not redrawn when MIDI changes them.
+* The voice menu's up arrow is always shown.
+* Deliberate difference: Lua redraws for changes from outside the menus
+  (MIDI, performance loads) once per main-loop pass, not after every
+  parameter.
+
 **E result:** the button state machine, MIDI buttons, the button-to-menu
 mapping and the encoder are in `buttons.lua` and `ui.lua` (`LuaUI=1`), and
 match C++. The menus are still C++ (phase F). Quirks kept, for step 7:

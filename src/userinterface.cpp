@@ -41,7 +41,8 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 	m_pRotaryEncoder (0),
 	m_bSwitchPressed (false),
 	m_Menu (this, pMiniDexed, pConfig),
-	m_nInjectedHoldSeconds (0)
+	m_nInjectedHoldSeconds (0),
+	m_nMenuPending (0)
 {
 	m_nEventDevice = CLuaAPI::RegisterDevice ("ui");
 }
@@ -217,14 +218,56 @@ void CUserInterface::Process (void)
 	}
 }
 
+// When the menus are Lua's, these are noted, and lua/menu.lua redraws when
+// it next runs (md_menu_pending)
 void CUserInterface::ParameterChanged (void)
 {
+	if (CLuaAPI::IsRouted (m_nEventDevice, MD_ROUTE_MENU))
+	{
+		m_nMenuPending |= MD_MENU_UPDATE_PARAMETER;
+		return;
+	}
+
 	m_Menu.EventHandler (CUIMenu::MenuEventUpdateParameter);
 }
 
 void CUserInterface::DisplayChanged (void)
 {
+	if (CLuaAPI::IsRouted (m_nEventDevice, MD_ROUTE_MENU))
+	{
+		m_nMenuPending |= MD_MENU_UPDATE;
+		return;
+	}
+
 	m_Menu.EventHandler (CUIMenu::MenuEventUpdate);
+}
+
+unsigned CUserInterface::GetMenuPending (void)
+{
+	unsigned nPending = m_nMenuPending;
+	m_nMenuPending = 0;
+
+	return nPending;
+}
+
+// For the trace: control characters and bytes above 126 as \xNN
+static void TraceEscape (CString *pOut, const char *pText)
+{
+	for (; *pText; pText++)
+	{
+		u8 c = (u8) *pText;
+		if (c < ' ' || c > '~' || c == '\\' || c == '|')
+		{
+			CString Hex;
+			Hex.Format ("\\x%02X", (unsigned) c);
+			pOut->Append (Hex);
+		}
+		else
+		{
+			char Char[2] = { (char) c, 0 };
+			pOut->Append (Char);
+		}
+	}
 }
 
 void CUserInterface::DisplayWrite (const char *pMenu, const char *pParam, const char *pValue,
@@ -233,6 +276,19 @@ void CUserInterface::DisplayWrite (const char *pMenu, const char *pParam, const 
 	assert (pMenu);
 	assert (pParam);
 	assert (pValue);
+
+	if (g_nTraceMask & TraceLCD)
+	{
+		CString Line;
+		TraceEscape (&Line, pMenu);
+		Line.Append ("|");
+		TraceEscape (&Line, pParam);
+		Line.Append ("|");
+		TraceEscape (&Line, pValue);
+		Line.Append (bArrowDown ? "|<" : "| ");
+		Line.Append (bArrowUp ? ">" : " ");
+		TraceWrite (TraceLCD, "%s", (const char *) Line);
+	}
 
 	CString Msg ("\x1B[H\E[?25l");		// cursor home and off
 

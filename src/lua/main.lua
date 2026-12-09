@@ -8,6 +8,7 @@ local events = require "events"
 local console = require "console"
 local midi = require "midi"
 local ui = require "ui"
+local menu = require "menu"
 local config = require "config"
 
 local M = {}
@@ -15,6 +16,7 @@ local M = {}
 function M.start()
 	midi.start(config.current)
 	ui.start(config.current)
+	menu.start(config.current)
 	console.start()
 	print("Lua main started")
 end
@@ -39,6 +41,7 @@ function M.tick()
 	end
 	events.drain()
 	ui.tick()
+	menu.tick()
 	console.poll()
 	last_end = tonumber(native.md_clock_us())
 	loop.ticks = loop.ticks + 1

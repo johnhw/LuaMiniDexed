@@ -68,8 +68,11 @@ class CMiniDexed;
 		MD_UI_ENCODER = 1,	/*   1, CKY040::TEvent, hold seconds */	\
 		MD_UI_MIDI = 2,		/*   2, MIDI button channel, type, */	\
 					/*   data 1, data 2 */			\
-		MD_ROUTE_RAW = 0x10000	/* md_midi_route: Lua parses the */	\
+		MD_ROUTE_RAW = 0x10000,	/* md_midi_route: Lua parses the */	\
 					/* device's raw input */		\
+		MD_ROUTE_MENU = 0x20000,/* "ui": the menus are Lua's */	\
+		MD_MENU_UPDATE = 1,	/* md_menu_pending: redraw */	\
+		MD_MENU_UPDATE_PARAMETER = 2 /* a parameter changed */	\
 	};								\
 									\
 	/* A file or directory (see md_fs_*) */				\
@@ -203,6 +206,32 @@ extern "C"
 	X (int, md_gpio_read, (unsigned nPin))	/* input, pull-up; -1: bad pin */ \
 	X (void, md_menu_event, (unsigned nEvent))	/* CUIMenu::TMenuEvent */ \
 	X (void, md_reboot, (void))					\
+	/* Menus in Lua (phase F, lua/menu.lua) */			\
+	X (void, md_display_write, (const char *pMenu, const char *pParam, \
+				    const char *pValue, int bArrowDown, int bArrowUp)) \
+	X (unsigned, md_menu_pending, (void))	/* MD_MENU_*, cleared */ \
+	X (int, md_voice_param_get, (unsigned nTG, unsigned nOP, unsigned nOffset)) \
+	X (void, md_voice_param_set, (unsigned nTG, unsigned nOP, unsigned nOffset, \
+				      unsigned nValue))		\
+	X (unsigned, md_voice_name, (unsigned nTG, char *pBuffer, unsigned nSize)) \
+	X (void, md_voice_name_set, (unsigned nTG, const char *pName))	\
+	X (unsigned, md_bank_name, (unsigned nBank, char *pBuffer, unsigned nSize)) \
+	X (unsigned, md_bank_next, (unsigned nBank, int bUp))		\
+	X (unsigned, md_master_volume_get, (void))	/* 0..127 */	\
+	X (void, md_master_volume_change, (int nDelta))		\
+	X (unsigned, md_perf_current, (void))				\
+	X (unsigned, md_perf_last, (void))				\
+	X (int, md_perf_valid, (unsigned nID))				\
+	X (unsigned, md_perf_name, (unsigned nID, char *pBuffer, unsigned nSize)) \
+	X (unsigned, md_perf_bank, (void))				\
+	X (unsigned, md_perf_last_bank, (void))				\
+	X (int, md_perf_bank_valid, (unsigned nBank))			\
+	X (unsigned, md_perf_bank_name, (unsigned nBank, char *pBuffer, unsigned nSize)) \
+	X (void, md_perf_first, (void))					\
+	X (int, md_perf_delete, (unsigned nID))				\
+	X (int, md_perf_save_as, (int bDefault))			\
+	X (int, md_perf_save_new, (const char *pName))			\
+	X (unsigned, md_perf_new_name, (char *pBuffer, unsigned nSize))	\
 	/* Performances: done later in the main loop (CMiniDexed::Process) */ \
 	X (void, md_perf_select, (unsigned nID))			\
 	X (void, md_perf_bank_select, (unsigned nBank))			\
