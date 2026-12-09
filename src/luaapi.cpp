@@ -82,8 +82,8 @@ static const unsigned LongBufferSize = 16384;		// power of 2
 static const unsigned MaxDeviceName = 32;
 static char s_DeviceNames[MaxDevices][MaxDeviceName];
 static unsigned s_nDevices = 0;
-static volatile uint16_t s_RouteMask[MaxDevices];	// see md_midi_route
-static volatile uint16_t s_RouteMaskAll = 0;		// for devices registered later
+static volatile uint32_t s_RouteMask[MaxDevices];	// see md_midi_route
+static volatile uint32_t s_RouteMaskAll = 0;		// for devices registered later
 
 static md_event s_EventQueue[EventQueueSize];
 static unsigned s_nEventIn = 0;
@@ -124,6 +124,22 @@ unsigned CLuaAPI::RegisterDevice (const char *pName)
 bool CLuaAPI::PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 			size_t nLength, unsigned nCable)
 {
+	return Push (nDevice, MD_EV_MIDI, pMessage, nLength, nCable);
+}
+
+bool CLuaAPI::PushRaw (unsigned nDevice, unsigned nKind, const uint8_t *pData, size_t nLength)
+{
+	if (nDevice >= MaxDevices || !(s_RouteMask[nDevice] & MD_ROUTE_RAW))
+	{
+		return false;
+	}
+
+	return Push (nDevice, nKind, pData, nLength, 0);
+}
+
+bool CLuaAPI::Push (unsigned nDevice, unsigned nKind, const uint8_t *pMessage,
+		    size_t nLength, unsigned nCable)
+{
 	if (nDevice >= MaxDevices || nLength == 0 || nLength > 0xFFFF)
 	{
 		return false;
@@ -147,7 +163,8 @@ bool CLuaAPI::PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 	pEvent->length = (uint16_t) nLength;
 	pEvent->device = (uint8_t) nDevice;
 	pEvent->cable = (uint8_t) nCable;
-	pEvent->routed = s_RouteMask[nDevice] >> (pMessage[0] >> 4) & 1;
+	pEvent->kind = (uint8_t) nKind;
+	pEvent->routed = nKind != MD_EV_MIDI || (s_RouteMask[nDevice] >> (pMessage[0] >> 4) & 1);
 	memset (pEvent->data, 0, sizeof pEvent->data);
 
 	if (bLong)
@@ -236,6 +253,8 @@ void CLuaAPI::ResetRoutes (void)
 
 // Sets the message types Lua handles for a device instead of the C++ MIDI
 // handler: bit n is status nibble n (bit 8 note off, bit 9 note on, ...).
+// With MD_ROUTE_RAW, the transport passes Lua its raw input (MIDI bytes,
+// key reports) to parse, instead of parsing it in C++.
 // The device need not exist yet. "*" sets every device, including those
 // registered later. Returns the previous mask, or -1 if there are too
 // many devices.
@@ -244,10 +263,10 @@ int md_midi_route (const char *pDevice, unsigned nMask)
 	if (strcmp (pDevice, "*") == 0)
 	{
 		int nPrevious = s_RouteMaskAll;
-		s_RouteMaskAll = (uint16_t) nMask;
+		s_RouteMaskAll = nMask;
 		for (unsigned i = 0; i < s_nDevices; i++)
 		{
-			s_RouteMask[i] = (uint16_t) nMask;
+			s_RouteMask[i] = nMask;
 		}
 
 		return nPrevious;
@@ -260,7 +279,7 @@ int md_midi_route (const char *pDevice, unsigned nMask)
 	}
 
 	int nPrevious = s_RouteMask[nDevice];
-	s_RouteMask[nDevice] = (uint16_t) nMask;
+	s_RouteMask[nDevice] = nMask;
 
 	return nPrevious;
 }

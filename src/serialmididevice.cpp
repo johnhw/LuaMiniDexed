@@ -110,18 +110,24 @@ void CSerialMIDIDevice::Process (void)
 		printf("\n");
 	}*/
 
+	HandleRaw (MD_EV_BYTES, Buffer, nResult);
+}
+
+void CSerialMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
+{
 	// Process MIDI messages
 	// See: https://www.midi.org/specifications/item/table-1-summary-of-midi-message
 	// "Running status" see: https://www.lim.di.unimi.it/IEEE/MIDI/SOT5.HTM#Running-	
 	
-	for (int i = 0; i < nResult; i++)
+	for (size_t i = 0; i < nLength; i++)
 	{
-		u8 uchData = Buffer[i];
+		u8 uchData = pData[i];
 
 		if(uchData == 0xF0)
 		{
-			// SYSEX found
-			m_SerialMessage[m_nSysEx++]=uchData;
+			// SYSEX found (F0s past the buffer end are dropped)
+			if (m_nSysEx < MAX_MIDI_MESSAGE)
+				m_SerialMessage[m_nSysEx++]=uchData;
 			continue;
 		}
 

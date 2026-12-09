@@ -10,6 +10,12 @@
 --
 -- gets the md_event itself first (fields routed, time, ...), for midi.lua.
 --
+--   events.on("raw", function(event, data, length) ... end)
+--
+-- gets the raw input of transports that Lua parses (event.kind: 1 MIDI
+-- bytes, 2 a USB keyboard report; see md_midi_route in luaapi.cpp). The
+-- "event" and "midi" handlers do not see these.
+--
 -- The C++ code still handles every MIDI message itself, except the ones
 -- routed to Lua (event.routed, see midi.lua).
 
@@ -23,7 +29,7 @@ local event = ffi.new("md_event")
 local LongSize = 65536
 local long = ffi.new("uint8_t[?]", LongSize)
 
-local handlers = { midi = {}, event = {} }
+local handlers = { midi = {}, event = {}, raw = {} }
 
 -- Device names by device id (0-based), looked up once
 local names = {}
@@ -69,7 +75,32 @@ local function hex(data, n)
 end
 M.hex = hex
 
--- Handles all events waiting in the queue
+local function raw(name, data, n)
+	if trace.enabled("event") then
+		trace.write("event", "%s raw%u %s", name, event.kind, hex(data, n))
+	end
+	local list = handlers.raw
+	for i = 1, #list do
+		list[i](event, data, n)
+	end
+end
+
+local function midi(name, data, n)
+	if trace.enabled("event") then
+		trace.write("event", "%s %u %s", name, event.cable, hex(data, n))
+	end
+	local list = handlers.event
+	for i = 1, #list do
+		list[i](event, data, n)
+	end
+	list = handlers.midi
+	for i = 1, #list do
+		list[i](name, data, n, event.cable, event.time)
+	end
+end
+
+-- Handles all events waiting in the queue, also those that the handlers
+-- queue meanwhile (a parsed raw event becomes a MIDI event)
 function M.drain()
 	while native.md_ev_pop(event) ~= 0 do
 		local name = device_name(event.device)
@@ -82,18 +113,10 @@ function M.drain()
 		M.count = M.count + 1
 		M.count_by_device[name] = (M.count_by_device[name] or 0) + 1
 
-		if trace.enabled("event") then
-			trace.write("event", "%s %u %s", name, event.cable, hex(data, n))
-		end
-
-		local list = handlers.event
-		for i = 1, #list do
-			list[i](event, data, n)
-		end
-
-		list = handlers.midi
-		for i = 1, #list do
-			list[i](name, data, n, event.cable, event.time)
+		if event.kind ~= 0 then
+			raw(name, data, n)
+		else
+			midi(name, data, n)
 		end
 	end
 end

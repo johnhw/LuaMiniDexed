@@ -55,6 +55,7 @@ const unsigned MIDISystemCCMap[NUM_MIDI_CC_MAPS][8] = {
 #define MIDI_ACTIVE_SENSING	0xFE
 
 CMIDIDevice::TDeviceMap CMIDIDevice::s_DeviceMap;
+u8 CMIDIDevice::s_PreviousChannelMap[CConfig::AllToneGenerators];
 
 CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig, CUserInterface *pUI)
 :	m_pSynthesizer (pSynthesizer),
@@ -65,7 +66,6 @@ CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig, CUserInter
 	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
 	{
 		m_ChannelMap[nTG] = Disabled;
-		m_PreviousChannelMap[nTG] = Disabled; // Initialize previous channel map
 	}
 
 	m_nMIDISystemCCVol = m_pConfig->GetMIDISystemCCVol();
@@ -114,12 +114,6 @@ CMIDIDevice::~CMIDIDevice (void)
 void CMIDIDevice::SetChannel (u8 ucChannel, unsigned nTG)
 {
 	assert (nTG < CConfig::AllToneGenerators);
-	
-	// When changing to OMNI mode, store the previous channel
-	if (ucChannel == OmniMode && m_ChannelMap[nTG] != OmniMode) {
-		m_PreviousChannelMap[nTG] = m_ChannelMap[nTG];
-	}
-	
 	m_ChannelMap[nTG] = ucChannel;
 }
 
@@ -199,13 +193,6 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		TraceWrite (TraceMIDI, "%s %u %s", m_DeviceName.c_str (), nCable, Hex);
 	}
 
-	// Copy to the Lua event queue. Lua handles the messages routed to it
-	// (lua/midi.lua), MIDI thru included.
-	if (CLuaAPI::PushMIDI (m_nEventDevice, pMessage, nLength, nCable))
-	{
-		return;
-	}
-
 	// Handle MIDI Thru
 	bool canThru = TRUE;
 	if (nLength == 1)
@@ -232,6 +219,13 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		{
 			SendTo (m_pConfig->GetMIDIThru2Out (), pMessage, nLength, nCable);
 		}
+	}
+
+	// Copy to the Lua event queue. Lua handles the messages routed to it
+	// (lua/midi.lua). MIDI thru (above) stays in C++, for its latency.
+	if (CLuaAPI::PushMIDI (m_nEventDevice, pMessage, nLength, nCable))
+	{
+		return;
 	}
 
 	if (nLength < 2)
@@ -649,8 +643,8 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 							// Sets to "Omni Off" mode
 							if (m_ChannelMap[nTG] == OmniMode) {
 								// Restore the previous channel if available, otherwise use current channel
-								u8 channelToRestore = (m_PreviousChannelMap[nTG] != Disabled) ? 
-									m_PreviousChannelMap[nTG] : ucChannel;
+								u8 channelToRestore = (s_PreviousChannelMap[nTG] != Disabled) ? 
+									s_PreviousChannelMap[nTG] : ucChannel;
 								m_pSynthesizer->SetMIDIChannel(channelToRestore, nTG);
 								LOGDBG("Omni Mode Off: TG %d restored to MIDI channel %d", nTG, channelToRestore+1);
 							}
@@ -745,6 +739,28 @@ bool CMIDIDevice::InjectMessage (const char *pDeviceName, const u8 *pMessage,
 	return true;
 }
 
+void CMIDIDevice::HandleRaw (unsigned nKind, const u8 *pData, size_t nLength)
+{
+	if (!CLuaAPI::PushRaw (m_nEventDevice, nKind, pData, nLength))
+	{
+		ParseRaw (pData, nLength);
+	}
+}
+
+bool CMIDIDevice::InjectRaw (const char *pDeviceName, const u8 *pData, size_t nLength)
+{
+	TDeviceMap::const_iterator Iterator = s_DeviceMap.find (pDeviceName);
+	if (Iterator == s_DeviceMap.end () || Iterator->second->GetRawKind () == 0)
+	{
+		return false;
+	}
+
+	CMIDIDevice *pDevice = Iterator->second;
+	pDevice->HandleRaw (pDevice->GetRawKind (), pData, nLength);
+
+	return true;
+}
+
 bool CMIDIDevice::SendTo (const char *pDeviceName, const u8 *pMessage,
 			  size_t nLength, unsigned nCable)
 {
@@ -766,14 +782,22 @@ bool CMIDIDevice::SendTo (const char *pDeviceName, const u8 *pMessage,
 	return true;
 }
 
+void CMIDIDevice::SetPreviousChannel (unsigned nTG, u8 ucChannel)
+{
+	if (nTG < CConfig::AllToneGenerators)
+	{
+		s_PreviousChannelMap[nTG] = ucChannel;
+	}
+}
+
 u8 CMIDIDevice::GetPreviousChannel (unsigned nTG)
 {
-	if (nTG >= CConfig::AllToneGenerators || s_DeviceMap.empty ())
+	if (nTG >= CConfig::AllToneGenerators)
 	{
 		return Disabled;
 	}
 
-	return s_DeviceMap.begin ()->second->m_PreviousChannelMap[nTG];
+	return s_PreviousChannelMap[nTG];
 }
 
 // Formats a message as hex bytes ("90 3C 64") into pBuffer, for trace lines.

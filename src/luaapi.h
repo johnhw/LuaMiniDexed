@@ -54,7 +54,19 @@ class CMiniDexed;
 					/* read them with md_ev_read_long() */	\
 		uint8_t routed;		/* 1: Lua handles it, C++ did not */	\
 					/* (see md_midi_route) */		\
+		uint8_t kind;		/* MD_EV_MIDI: a MIDI message; */	\
+					/* else raw input to parse (D2) */	\
 	} md_event;							\
+									\
+	enum								\
+	{								\
+		MD_EV_MIDI = 0,		/* a complete MIDI message */	\
+		MD_EV_BYTES = 1,	/* MIDI bytes from a stream (serial) */	\
+		MD_EV_KEYS = 2,		/* USB keyboard report: modifiers, */	\
+					/* 6 key codes */			\
+		MD_ROUTE_RAW = 0x10000	/* md_midi_route: Lua parses the */	\
+					/* device's raw input */		\
+	};								\
 									\
 	/* A file or directory (see md_fs_*) */				\
 	typedef struct md_fileinfo					\
@@ -137,6 +149,8 @@ extern "C"
 	X (int, md_midi_send, (const char *pDevice, const uint8_t *pMessage, \
 			       unsigned nLength, unsigned nCable))	\
 	X (int, md_midi_route, (const char *pDevice, unsigned nMask))	\
+	X (int, md_midi_inject_raw, (const char *pDevice, const uint8_t *pData, \
+				     unsigned nLength))			\
 	X (unsigned, md_midi_prev_channel, (unsigned nTG))		\
 	/* MIDI buttons: the UI checks the MIDI button channel (to phase E) */ \
 	X (void, md_ui_midi, (unsigned nChannel, unsigned nType,	\
@@ -222,8 +236,18 @@ public:
 	static bool PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 			      size_t nLength, unsigned nCable);
 
+	// Raw input of a transport (nKind: MD_EV_BYTES, MD_EV_KEYS), for Lua to
+	// parse. Returns false (the caller parses it) unless the device is
+	// routed with MD_ROUTE_RAW and the event was queued. IRQ safe.
+	static bool PushRaw (unsigned nDevice, unsigned nKind,
+			     const uint8_t *pData, size_t nLength);
+
 	// Routes all MIDI back to C++ (when Lua has stopped)
 	static void ResetRoutes (void);
+
+private:
+	static bool Push (unsigned nDevice, unsigned nKind, const uint8_t *pMessage,
+			  size_t nLength, unsigned nCable);
 };
 
 #endif

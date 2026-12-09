@@ -100,10 +100,23 @@ void CPCKeyboard::KeyStatusHandlerRaw (unsigned char ucModifiers, const unsigned
 {
 	assert (s_pThis != 0);
 
+	u8 Report[7] = { ucModifiers };
+	memcpy (Report + 1, RawKeys, 6);
+	s_pThis->HandleRaw (MD_EV_KEYS, Report, sizeof Report);
+}
+
+void CPCKeyboard::ParseRaw (const u8 *pData, size_t nLength)
+{
+	if (nLength < 7)
+	{
+		return;
+	}
+	const u8 *RawKeys = pData + 1;
+
 	// report released keys
 	for (unsigned i = 0; i < 6; i++)
 	{
-		u8 ucKeyCode = s_pThis->m_LastKeys[i];
+		u8 ucKeyCode = m_LastKeys[i];
 		if (   ucKeyCode != 0
 		    && !FindByte (RawKeys, ucKeyCode, 6))
 		{
@@ -111,7 +124,7 @@ void CPCKeyboard::KeyStatusHandlerRaw (unsigned char ucModifiers, const unsigned
 			if (ucKeyNumber != 0)
 			{
 				u8 NoteOff[] = {0x80, ucKeyNumber, 0};
-				s_pThis->MIDIMessageHandler (NoteOff, sizeof NoteOff);
+				MIDIMessageHandler (NoteOff, sizeof NoteOff);
 			}
 		}
 	}
@@ -121,18 +134,18 @@ void CPCKeyboard::KeyStatusHandlerRaw (unsigned char ucModifiers, const unsigned
 	{
 		u8 ucKeyCode = RawKeys[i];
 		if (   ucKeyCode != 0
-		    && !FindByte (s_pThis->m_LastKeys, ucKeyCode, 6))
+		    && !FindByte (m_LastKeys, ucKeyCode, 6))
 		{
 			u8 ucKeyNumber = GetKeyNumber (ucKeyCode);
 			if (ucKeyNumber != 0)
 			{
 				u8 NoteOn[] = {0x90, ucKeyNumber, 100};
-				s_pThis->MIDIMessageHandler (NoteOn, sizeof NoteOn);
+				MIDIMessageHandler (NoteOn, sizeof NoteOn);
 			}
 		}
 	}
 
-	memcpy (s_pThis->m_LastKeys, RawKeys, sizeof s_pThis->m_LastKeys);
+	memcpy (m_LastKeys, RawKeys, sizeof m_LastKeys);
 }
 
 u8 CPCKeyboard::GetKeyNumber (u8 ucKeyCode)

@@ -98,6 +98,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		m_nCutoff[i] = 99;
 		m_nResonance[i] = 0;
 		m_nMIDIChannel[i] = CMIDIDevice::Disabled;
+		CMIDIDevice::SetPreviousChannel (i, CMIDIDevice::Disabled);
 		m_nPitchBendRange[i] = 2;
 		m_nPitchBendStep[i] = 0;
 		m_nPortamentoMode[i] = 0;
@@ -844,6 +845,12 @@ void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 
 	assert (uchChannel < CMIDIDevice::ChannelUnknown);
 
+	// When changing to omni, remember the channel for Omni Off
+	if (uchChannel == CMIDIDevice::OmniMode && m_nMIDIChannel[nTG] != CMIDIDevice::OmniMode)
+	{
+		CMIDIDevice::SetPreviousChannel (nTG, m_nMIDIChannel[nTG]);
+	}
+
 	m_nMIDIChannel[nTG] = uchChannel;
 
 	for (unsigned i = 0; i < CConfig::MaxUSBMIDIDevices; i++)
@@ -854,10 +861,9 @@ void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 
 	m_PCKeyboard.SetChannel (uchChannel, nTG);
 
-	if (m_bUseSerial)
-	{
-		m_SerialMIDI.SetChannel (uchChannel, nTG);
-	}
+	// Also when serial MIDI is not in use: its device can still get
+	// messages (injected by tests)
+	m_SerialMIDI.SetChannel (uchChannel, nTG);
 	if (m_UDPMIDI)
 	{
 		m_UDPMIDI->SetChannel (uchChannel, nTG);

@@ -21,6 +21,7 @@
 #define _pckeyboard_h
 
 #include "mididevice.h"
+#include "luaapi.h"
 #include "config.h"
 #include <circle/usb/usbkeyboard.h>
 #include <circle/device.h>
@@ -35,6 +36,12 @@ public:
 	~CPCKeyboard (void);
 
 	void Process (boolean bPlugAndPlayUpdated);
+
+protected:
+	// Turns a key report (modifiers, 6 key codes) into note on/off (Lua's
+	// version is lua/pckeyboard.lua)
+	void ParseRaw (const u8 *pData, size_t nLength) override;
+	unsigned GetRawKind (void) const override { return MD_EV_KEYS; }
 
 private:
 	static void KeyStatusHandlerRaw (unsigned char ucModifiers, const unsigned char RawKeys[6]);

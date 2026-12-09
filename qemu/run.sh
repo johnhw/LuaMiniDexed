@@ -70,13 +70,24 @@ if [ -n "$INPUT" ]; then
 	# The console reads the file as if typed. QEMU must not see the end of
 	# the input (it would stop reading the serial port), so keep stdin open.
 	# The first byte can be lost while the UART starts: begin with newlines.
+	# The feeder is a process substitution, not a pipeline: bash would wait
+	# for a pipeline's sleep even after QEMU has exited.
+	exec 3< <(printf "\n\n"; cat "$INPUT"; exec sleep "${TIMEOUT:-infinity}")
+	FEEDER=$!
+	STATUS=0
 	if [ -n "$TIMEOUT" ]; then
-		{ printf "\n\n"; cat "$INPUT"; sleep "$TIMEOUT"; } | timeout "$TIMEOUT" "${CMD[@]}" || [ $? -eq 124 ]
+		# A wedged QEMU ignores SIGTERM: SIGKILL it 5 s later
+		timeout -k 5 "$TIMEOUT" "${CMD[@]}" <&3 || STATUS=$?
 	else
-		{ printf "\n\n"; cat "$INPUT"; sleep infinity; } | "${CMD[@]}"
+		"${CMD[@]}" <&3 || STATUS=$?
 	fi
+	kill "$FEEDER" 2>/dev/null || true
+	exec 3<&-
+	[ $STATUS -eq 0 ] || [ $STATUS -eq 124 ] || [ $STATUS -eq 137 ]
 elif [ -n "$TIMEOUT" ]; then
-	timeout "$TIMEOUT" "${CMD[@]}" </dev/null || [ $? -eq 124 ]
+	STATUS=0
+	timeout -k 5 "$TIMEOUT" "${CMD[@]}" </dev/null || STATUS=$?
+	[ $STATUS -eq 0 ] || [ $STATUS -eq 124 ] || [ $STATUS -eq 137 ]
 else
 	exec "${CMD[@]}"
 fi

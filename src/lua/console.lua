@@ -125,11 +125,32 @@ end, "", "event counts and memory use" }
 
 commands.route = { function(args)
 	if not args[1] then
-		log("routed to Lua: %s", table.concat(midi.routes(), " "))
+		log("routed to Lua: %s", table.concat(midi.routes(), ", "))
 		return
 	end
 	midi.route(args[1], args[2] ~= "off")
-end, "[DEVICE|* [on|off]]", "let Lua play the notes from a device (phase D0)" }
+end, "[DEVICE|* [on|off]]", "let Lua handle the MIDI messages from a device" }
+
+commands.parse = { function(args)
+	if not args[1] then return nil, "usage: parse DEVICE|* [on|off]" end
+	midi.parse(args[1], args[2] ~= "off")
+end, "DEVICE|* [on|off]", "let Lua parse a device's raw input (serial bytes, keyboard)" }
+
+commands.raw = { function(args)
+	local device = args[1]
+	if not device or not args[2] then return nil, "usage: raw DEVICE HEX..." end
+	local n = #args - 1
+	local bytes = ffi.new("uint8_t[?]", n)
+	for i = 2, #args do
+		local b = tonumber(args[i], 16)
+		if not b or b > 255 then return nil, "not a hex byte: " .. args[i] end
+		bytes[i - 2] = b
+	end
+	if native.md_midi_inject_raw(device, bytes, n) == 0 then
+		return nil, "no raw input on device " .. device
+	end
+	events.drain()
+end, "DEVICE HEX...", "inject raw input: serial MIDI bytes (ttyS1), a key report (ukbd1)" }
 
 commands.latency = { function(args)
 	local main = require "main"

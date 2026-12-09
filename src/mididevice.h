@@ -69,12 +69,25 @@ public:
 			    size_t nLength, unsigned nCable = 0);
 
 	// The channel a TG had before it was set to omni (for Omni Off), as
-	// recorded by SetChannel. All devices record the same channels.
+	// recorded by CMiniDexed::SetMIDIChannel
+	static void SetPreviousChannel (unsigned nTG, u8 ucChannel);
 	static u8 GetPreviousChannel (unsigned nTG);
+
+	// Passes raw input (MIDI bytes, a key report) to the device with this
+	// name, as if its transport had received it (for tests). Returns false
+	// if there is no such device.
+	static bool InjectRaw (const char *pDeviceName, const u8 *pData, size_t nLength);
 
 protected:
 	void MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsigned nCable = 0);
 	void AddDevice (const char *pDeviceName);
+
+	// Raw input of the transport (nKind: MD_EV_BYTES or MD_EV_KEYS). Lua
+	// parses it if the device is routed so (MD_ROUTE_RAW), else ParseRaw.
+	// The parsed messages go to MIDIMessageHandler.
+	void HandleRaw (unsigned nKind, const u8 *pData, size_t nLength);
+	virtual void ParseRaw (const u8 *pData, size_t nLength) {}
+	virtual unsigned GetRawKind (void) const { return 0; }
 	void HandleSystemExclusive(const uint8_t* pMessage, const size_t nLength, const unsigned nCable, const uint8_t nTG);
 
 private:
@@ -89,7 +102,7 @@ private:
 	CUserInterface *m_pUI;
 
 	u8 m_ChannelMap[CConfig::AllToneGenerators];
-	u8 m_PreviousChannelMap[CConfig::AllToneGenerators]; // Store previous channels for OMNI OFF restore
+	static u8 s_PreviousChannelMap[CConfig::AllToneGenerators]; // Store previous channels for OMNI OFF restore
 	
 	unsigned m_nMIDISystemCCVol;
 	unsigned m_nMIDISystemCCPan;

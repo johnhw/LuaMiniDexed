@@ -77,7 +77,8 @@ done < "$OUT/voicetests/hidden.txt"
 mmd -i "$IMG" ::/test/cmd
 mcopy -i "$IMG" "$REPO"/tests/cmd/*.cmd ::/test/cmd/	# for "run cmd/NAME.cmd"
 python3 "$REPO/tests/gen-midi-tests.py" "$OUT/midi-body.cmd"
-mcopy -i "$IMG" "$OUT/midi-body.cmd" ::/test/cmd/
+python3 "$REPO/tests/gen-parse-tests.py" "$OUT/parse-body.cmd"
+mcopy -i "$IMG" "$OUT/midi-body.cmd" "$OUT/parse-body.cmd" ::/test/cmd/
 mmd -i "$IMG" ::/lua ::/lua/tests
 mcopy -i "$IMG" "$REPO"/tests/lua/*.lua ::/lua/tests/	# require "tests.NAME"
 if [ -d "$QDIR/extra" ] && [ -n "$(ls -A "$QDIR/extra")" ]; then

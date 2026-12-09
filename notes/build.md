@@ -486,7 +486,7 @@ See `notes/lua-plan.md` for the plan.
   only logs and traces the message and queues it; `src/lua/midi.lua` does
   everything else:
   * MIDI thru (`MIDIThru`, `MIDIThru2` and the ignore-clock/active-sensing
-    settings);
+    settings); moved back to C++ in D2, see below;
   * the TX816 channel SysEx and master volume SysEx;
   * the performance select channel (bank select, CC 7 as master volume,
     program change) and the global expression channel;
@@ -520,6 +520,52 @@ See `notes/lua-plan.md` for the plan.
   * The first run caught a bug: an FFI function called with more arguments
     than it takes raises an error. `run-qemu.sh` now also fails on any Lua
     error in the log.
+
+### Phase D2: transport parsing in Lua
+
+* **MIDI thru is in C++ again.** `MIDIMessageHandler` sends thru before it
+  hands a routed message to Lua, as before D1, so thru keeps the latency of
+  the IRQ (USB) or the main loop (serial) and does not wait for Lua.
+* **Raw input:** the serial MIDI bytes and the USB PC keyboard's key reports
+  are queued for Lua as raw events (`md_event.kind` `MD_EV_BYTES`,
+  `MD_EV_KEYS`) when the device is routed with `MD_ROUTE_RAW`
+  (`midi.parse(device, on)`, the console's `parse DEVICE|* [on|off]`, or
+  `LuaMIDI`, which now routes and parses). Otherwise the C++ parsers run
+  (`CSerialMIDIDevice::ParseRaw`, `CPCKeyboard::ParseRaw`), as before.
+  * `src/lua/midiparse.lua` is the serial running-status parser and
+    `src/lua/pckeyboard.lua` the key map (`pckeyboard.Keys`, now data that
+    can be changed).
+  * Parsed messages go back through the C++ handler (`md_midi_inject`), for
+    its trace and thru; if the device is routed, they come back to Lua as
+    messages in the same `events.drain()`.
+  * USB MIDI still arrives as messages: Circle delivers USB-MIDI packets,
+    and C++ joins the packets of a SysEx, which thru needs whole.
+* **Other changes:**
+  * The channel a TG had before omni (for Omni Off) is now kept once, by
+    `CMiniDexed::SetMIDIChannel`, not per MIDI device. A device created
+    later (UDP) used to start with a wrong copy.
+  * The serial device gets the TG channels also when serial MIDI is off (in
+    QEMU), so injected messages behave as on hardware.
+  * The C++ serial parser no longer writes past its buffer when a SysEx has
+    more than 4104 F0 bytes.
+  * The console's `raw DEVICE HEX...` command injects raw input.
+* **Equivalence test:** `tests/run-parse.sh` feeds the cases of
+  `tests/gen-parse-tests.py` (serial byte streams in UART-sized chunks:
+  running status, real-time bytes inside messages, system common, stray
+  bytes, SysEx split, interrupted or too long, F0 inside messages, a voice
+  and a bank dump, 40 chunks of seeded random bytes; and PC keyboard
+  reports) with thru on from both devices:
+  * parsed by C++ and by Lua, handled by C++: the traces match (821 lines);
+  * parsed and handled by Lua: the synth lines (267) and the midi lines (554)
+    match. They interleave differently, as a chunk's messages are all parsed,
+    traced and sent thru before the first reaches the synth.
+* **Test runner fix:** `qemu/run.sh` fed the command file through a pipeline
+  ending in `sleep TIMEOUT`, and bash waits for every part of a pipeline, so
+  each run took its full time limit even when the guest quit in seconds. The
+  feeder is now a process substitution, killed when QEMU exits, and
+  `timeout -k 5` SIGKILLs a hung QEMU. The regression set
+  (`tests/run-all.sh`) takes about 1.5 minutes instead of about 25.
+* **Pi 4 kernel:** 4,011,072 bytes (about 180 KB left).
 
 ## Debugging
 

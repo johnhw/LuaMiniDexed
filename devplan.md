@@ -25,7 +25,7 @@ still open.
 | 1 | LuaJIT built into the kernel, "hello world" over serial | Done |
 | 2 | One small component rewritten and tested for equivalence (config loader) | Done |
 | 3 | Migration plan (`notes/lua-plan.md`) | Done |
-| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A, B, C, D0, D1 done; D2 in testing |
+| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–D2 done; E next |
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Not started (basic hooks exist: `events.on`) |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
 | 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
@@ -67,7 +67,7 @@ A ─┬─ B ── C ──────────────┐
   - Its synth traces match the C++ exactly under three sets of settings
     (`tests/run-midi.sh`).
 
-### In testing: D2, transport parsing
+### Done: D2, transport parsing
 
 - **MIDI thru stays in C++** (user decision). It runs before a routed message goes to Lua,
   so thru never waits for the main loop.
@@ -77,12 +77,9 @@ A ─┬─ B ── C ──────────────┐
     editable data) turn them into messages.
   - The messages go back through the C++ handler, for its trace and thru.
 - **USB SysEx reassembly stays in C++,** because thru needs whole messages.
-- **Results so far.**
+- **Results.**
   - `tests/run-parse.sh`: Lua parsing matches C++ exactly (821 trace lines).
   - With Lua also handling the messages, the synth and midi lines match per category.
-- **Before committing D2:** re-run D1, smoke, queue, voices and perf, then do the Pi 4
-  build.
-
 ### Next
 
 - **E, inputs.**
@@ -159,7 +156,7 @@ A ─┬─ B ── C ──────────────┐
      stray note.
    - Fixed in Step 8.
 3. **Kernel size.**
-   - The Pi 4 kernel is about 4.00 MB of its 4 MB (0x400000) limit, with about 190 KB left.
+   - The Pi 4 kernel is 4,011,072 bytes of its 4 MB (0x400000) limit, with about 180 KB left.
    - Options, in order: compress the embedded Lua source, then use bytecode, then raise the
      limit (needs a clean Circle rebuild).
    - A decision is needed before phase F, which is large.
@@ -234,7 +231,8 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
 
 ## How we test
 
-- QEMU (64-bit `raspi3b`, 8 TGs) with injected input and the serial log. The audio path is
+- QEMU (64-bit `raspi3b`, 8 TGs) with injected input and the serial log. Each run ends at
+  its `quit`; `qemu/run.sh -t SECS` kills a hung QEMU (SIGKILL 5 s after SIGTERM). The audio path is
   assumed correct until hardware testing (Pi 4 only, later).
 - **Equivalence:** the same input goes through the C++ path and the Lua path, and the
   `trace:` lines must be identical.
@@ -242,7 +240,7 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
   - The runners are `tests/run-midi.sh`, `tests/run-parse.sh` and
     `tests/run-qemu.sh <cmd> [expected]`, plus the `test NAME` console command for the
     in-kernel comparisons (config, perf, voices).
-- **Regression set before each commit:**
+- **Regression set before each commit:** `tests/run-all.sh` (about 1.5 minutes):
   - smoke (against `tests/expected/smoke.trace`);
   - queue;
   - voices;

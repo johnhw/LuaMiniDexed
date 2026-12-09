@@ -24,6 +24,7 @@
 #define _serialmididevice_h
 
 #include "mididevice.h"
+#include "luaapi.h"
 #include "config.h"
 #include <circle/interrupt.h>
 #include <circle/serial.h>
@@ -43,6 +44,11 @@ public:
 	void Process (void);
 
 	void Send (const u8 *pMessage, size_t nLength, unsigned nCable = 0) override;
+
+protected:
+	// The running-status parser (Lua's is lua/midiparse.lua)
+	void ParseRaw (const u8 *pData, size_t nLength) override;
+	unsigned GetRawKind (void) const override { return MD_EV_BYTES; }
 
 private:
 	CConfig *m_pConfig;

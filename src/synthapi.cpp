@@ -59,6 +59,14 @@ int md_midi_inject (const char *pDevice, const uint8_t *pMessage,
 	return CMIDIDevice::InjectMessage (pDevice, pMessage, nLength, nCable) ? 1 : 0;
 }
 
+// Passes raw input (MIDI bytes, a key report) to a device, as if its
+// transport had received it. Returns 0 if there is no such device or it
+// has no raw input.
+int md_midi_inject_raw (const char *pDevice, const uint8_t *pData, unsigned nLength)
+{
+	return CMIDIDevice::InjectRaw (pDevice, pData, nLength) ? 1 : 0;
+}
+
 // Sends a MIDI message out of a device. Returns 0 if there is no device
 // with that name.
 int md_midi_send (const char *pDevice, const uint8_t *pMessage,

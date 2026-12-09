@@ -1,8 +1,9 @@
 -- midi.lua: MIDI handling in Lua.
 --
--- Phase D1 of notes/lua-plan.md: Lua handles all MIDI from the devices
--- routed to it, instead of the C++ handler (CMIDIDevice::MIDIMessageHandler):
--- MIDI thru, the TX816 and master volume SysEx, the performance select
+-- Phases D1 and D2 of notes/lua-plan.md: Lua handles all MIDI from the
+-- devices routed to it, instead of the C++ handler
+-- (CMIDIDevice::MIDIMessageHandler): the TX816 and master volume SysEx, the
+-- performance select
 -- channel, the global expression channel, the system CCs, MIDI buttons and
 -- the per-TG channel messages and voice SysEx. It does what the C++ handler
 -- does, quirks included (see the "C++:" comments); notes/lua-plan.md lists
@@ -10,16 +11,25 @@
 --
 --   midi.route("umidi1", true)     Lua handles MIDI from umidi1
 --   midi.route("*", true)          ... from every device
+--   midi.parse("ttyS1", true)      Lua parses the serial bytes (and the
+--                                  key reports of ukbd1) into messages
+--
+-- MIDI thru stays in C++ (it runs as the message arrives, in the IRQ for
+-- USB). Parsed messages go back through the C++ handler (md_midi_inject),
+-- for its trace and thru, and so come back to Lua if routed.
 --   midi.configure(cfg)            settings from minidexed.ini (config.lua)
 --   midi.latency                   note latency statistics, see below
 --
--- Routing is set at start from the LuaMIDI setting in minidexed.ini.
--- The transports still parse the bytes into messages in C++ (phase D2).
+-- Routing and parsing are set at start from the LuaMIDI setting in
+-- minidexed.ini. USB MIDI arrives as messages (C++ joins the packets of a
+-- SysEx); serial MIDI and the PC keyboard arrive as raw input.
 
 local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
 local events = require "events"
+local midiparse = require "midiparse"
+local pckeyboard = require "pckeyboard"
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 local floor = math.floor
@@ -32,12 +42,14 @@ local M = {}
 -- Message types (status >> 4)
 local NoteOff, NoteOn, ControlChange, ProgramChange = 0x8, 0x9, 0xB, 0xC
 local ChannelAftertouch, PitchBend = 0xD, 0xE
-local SysEx, SysExEnd, TimingClock, ActiveSensing = 0xF0, 0xF7, 0xF8, 0xFE
+local SysEx, SysExEnd = 0xF0, 0xF7
 
 local ParamMIDIChannel = 9	-- CMiniDexed::TGParameterMIDIChannel
 local ParamPerfChannel = 8	-- CMiniDexed::ParameterPerformanceSelectChannel
 local Omni, Disabled = 16, 17	-- CMIDIDevice::OmniMode, Disabled
 local AllRoutes = 0xFFFF	-- md_midi_route mask: every message type
+local RouteRaw = 0x10000	-- ... and parse the raw input (MD_ROUTE_RAW)
+local EvBytes, EvKeys = 1, 2	-- md_event.kind: MD_EV_BYTES, MD_EV_KEYS
 
 local function log(fmt, ...)
 	print("midi: " .. fmt:format(...))
@@ -65,8 +77,6 @@ M.SystemCCMaps = {
 }
 
 local settings = {
-	thru = {},		-- { from, to } pairs of device names
-	thru_ignore = {},	-- [status] = true: single bytes not passed thru
 	rx_program_change = true,
 	ignore_all_notes_off = false,
 	expression_channel = nil,	-- 0..15: CC on it sets all TGs' expression
@@ -82,16 +92,6 @@ end
 -- Applies the MIDI settings of a configuration (config.lua) table
 function M.configure(cfg)
 	cfg = cfg or {}
-	settings.thru = {}
-	for _, t in ipairs { { cfg.MIDIThruIn, cfg.MIDIThruOut }, { cfg.MIDIThru2In, cfg.MIDIThru2Out } } do
-		if t[1] and t[1] ~= "" and t[2] and t[2] ~= "" then
-			settings.thru[#settings.thru + 1] = t
-		end
-	end
-	settings.thru_ignore = {
-		[TimingClock] = cfg.MIDIThruIgnoreClock or nil,
-		[ActiveSensing] = cfg.MIDIThruIgnoreActiveSensing or nil,
-	}
 	settings.rx_program_change = cfg.MIDIRXProgramChange ~= false
 	settings.ignore_all_notes_off = cfg.IgnoreAllNotesOff == true
 	local ch = cfg.MIDIGlobalExpression or 0
@@ -116,6 +116,7 @@ function M.configure(cfg)
 
 	for name in (cfg.LuaMIDI or ""):gmatch("[^,%s]+") do
 		M.route(name, true)
+		M.parse(name, true)
 	end
 end
 
@@ -331,13 +332,6 @@ local function matches(ch, sel)
 	return sel ~= Disabled and (ch == sel or sel == Omni)
 end
 
-local function thru(device, data, n, cable)
-	if n == 1 and settings.thru_ignore[data[0]] then return end
-	for _, t in ipairs(settings.thru) do
-		if t[1] == device then N.md_midi_send(t[2], data, n, cable) end
-	end
-end
-
 -- Synth-wide handling, before the TGs. Returns true if the message was
 -- used up (no TG gets it).
 local function global(kind, ch, data, n)
@@ -401,7 +395,6 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 end
 
 local function message(device, data, n, cable)
-	thru(device, data, n, cable)
 	if n < 2 then return end
 
 	local status = data[0]
@@ -456,27 +449,85 @@ end
 ---------------------------------------------------------------------------
 -- Routing
 
-local routes = {}		-- device name (or "*") -> true
+-- Per device name (or "*", for every device, also those that appear
+-- later): { route = true, parse = true }
+local routes = {}
 
--- Routes all MIDI from a device (a name, or "*" for every device, also
--- those that appear later) to Lua (on true) or back to C++. C++ decides
--- for each message as it arrives (event.routed), so a message is never
--- handled by both or by neither, even while the routing changes.
-function M.route(device, on)
-	N.md_midi_route(device, on and AllRoutes or 0)
-	if device == "*" then routes = {} end
-	routes[device] = on or nil
+local function apply(device)
+	local r = routes[device] or routes["*"] or {}
+	local mask = (r.route and AllRoutes or 0) + (r.parse and RouteRaw or 0)
+	N.md_midi_route(device, mask)
 end
 
+local function set(device, what, on)
+	if device == "*" then
+		local all = routes["*"] or {}
+		routes = { ["*"] = all }
+		all[what] = on or nil
+	else
+		local r = routes[device]
+		if not r then
+			local all = routes["*"] or {}
+			r = { route = all.route, parse = all.parse }
+			routes[device] = r
+		end
+		r[what] = on or nil
+	end
+	apply(device)
+end
+
+-- Routes all MIDI messages from a device (a name, or "*") to Lua (on true)
+-- or back to C++. C++ decides for each message as it arrives
+-- (event.routed), so a message is never handled by both or by neither,
+-- even while the routing changes.
+function M.route(device, on)
+	set(device, "route", on)
+end
+
+-- Has Lua parse the raw input of a device (serial MIDI bytes, PC keyboard
+-- reports) into messages (on true), or C++.
+function M.parse(device, on)
+	set(device, "parse", on)
+end
+
+-- The routing, as text: "umidi1 route, ttyS1 route parse, ..."
 function M.routes()
 	local t = {}
-	for name in pairs(routes) do t[#t + 1] = name end
+	for name, r in pairs(routes) do
+		local s = name
+		if r.route then s = s .. " route" end
+		if r.parse then s = s .. " parse" end
+		t[#t + 1] = s
+	end
 	table.sort(t)
 	return t
 end
 
+-- Raw input: a parser per device, made on its first input
+local parsers = {}
+
+local function raw(event, data, n)
+	local p = parsers[event.device]
+	if not p then
+		local name = events.device_name(event.device)
+		local function emit(msg, len)
+			N.md_midi_inject(name, msg, len, 0)
+		end
+		if event.kind == EvBytes then
+			p = midiparse.new(emit)
+		elseif event.kind == EvKeys then
+			p = pckeyboard.new(emit)
+		else
+			return
+		end
+		parsers[event.device] = p
+	end
+	p(data, n)
+end
+
 function M.start(cfg)
 	events.on_event(handle)
+	events.on("raw", raw)
 	M.configure(cfg)
 end
 

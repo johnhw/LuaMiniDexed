@@ -95,6 +95,35 @@ quirks, for step 7 to decide:
 * A TX816 channel message for TG 9-16 on an 8-TG system is traced by C++ but
   dropped by Lua (the only known difference; not in the tests).
 
+**D2 result:** MIDI thru is back in C++ (it must not wait for the main loop).
+Serial MIDI bytes and PC keyboard reports are parsed by Lua
+(`midiparse.lua`, `pckeyboard.lua`), matching C++ exactly; parsed messages
+go back through the C++ handler for trace and thru. USB SysEx reassembly
+stays in C++, since thru needs whole messages. Quirks kept, for step 7:
+* Serial parser:
+  * system common messages (F1-F6: MTC quarter frame, song position, song
+    select, tune request) are dropped, not passed on, not even thru;
+  * F9 and FD are not treated as real-time: they cancel the message in
+    progress;
+  * F0 inside a SysEx is stored as data instead of starting a new SysEx;
+  * SysEx and channel messages share one buffer, so a SysEx in the middle of
+    a channel message corrupts its status byte;
+  * a SysEx ended by a status byte other than F7 is dropped, and that status
+    byte is lost too (it does not start a new message);
+  * a SysEx longer than 4104 bytes is dropped silently.
+* USB (C++ `CMIDIKeyboard`):
+  * one SysEx buffer per device, not per cable;
+  * a SysEx that starts and ends in its first packet (F0 ... F7 in up to 3
+    bytes) is never sent, and blocks until the next status byte;
+  * a status byte inside a SysEx drops the SysEx and that message.
+* PC keyboard: the map and velocity were hard-coded; they are now
+  `pckeyboard.Keys` and `pckeyboard.Velocity`, but there is no setting for
+  them yet. Modifier keys are ignored (no octave shift).
+* UDP MIDI and RTP-MIDI hand each datagram to the handler as one message,
+  even if it holds several (not parsed by Lua yet).
+* If Lua stops while parsing, the C++ parser takes over with its old state
+  (its last keys or a half message): at most a stray note on or off.
+
 ### 2.3 GC and allocation in the hot path
 
 The MIDI path must not allocate:
