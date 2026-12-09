@@ -422,6 +422,13 @@ Run with 1, 8 and 16 TGs.
 
 **Test:** display traces, as in phase F.
 
+**Result (done).** `lua/display.lua`: `display.write` (the menus' two-line layout),
+`display.boot` (called from C++ by `CLuaAPI::CallHook` once the display exists) and
+`display.raw`, all through the generic `md_lcd_write`. `test display` checks the
+formatter against C++ on 20,000 generated writes at 1–40 columns, and the menu test
+compares the bytes sent to the display (`display` trace). The IP address screen stays in
+C++ until phase I.
+
 ### Phase H: control layer of `CMiniDexed`
 
 - The parameter state of each TG and the global parameters move to `synth.lua`.

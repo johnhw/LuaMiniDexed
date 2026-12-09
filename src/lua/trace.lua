@@ -18,6 +18,7 @@ M.categories = {
 	lcd = 4,	-- display output
 	menu = 8,	-- menu events
 	event = 16,	-- events drained by Lua
+	display = 32,	-- bytes written to the display device
 }
 
 local bit = require "bit"

@@ -49,6 +49,10 @@ if grep -q "test .*: FAIL" "$LOG"; then
 	grep "test .*: FAIL" "$LOG" >&2
 	STATUS=1
 fi
+if grep -q "trace lines dropped" "$LOG"; then
+	echo "$NAME: trace lines were dropped, so the trace is incomplete" >&2
+	STATUS=1
+fi
 if grep -q "Lua stopped\|unknown command\|stack traceback\|\.lua:[0-9]*: " "$LOG"; then
 	echo "$NAME: Lua or console errors (see $LOG)" >&2
 	STATUS=1

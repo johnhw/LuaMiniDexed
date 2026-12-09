@@ -1,10 +1,12 @@
 #!/bin/bash
 #
-# Phase F equivalence test: runs the menu cases (menu-body.cmd, written by
-# tests/gen-menu-tests.py into the SD image by qemu/make-sd.sh) with the C++
-# menus (menu-cpp.cmd) and with Lua's (menu-lua.cmd), with performances
-# loaded on selection and on Select (PerformanceSelectToLoad). The display (lcd),
-# menu and synth trace lines must be the same. Each run gets a new SD image,
+# Phase F and G equivalence test: runs the menu cases (menu-body.cmd, written
+# by tests/gen-menu-tests.py into the SD image by qemu/make-sd.sh) with the
+# C++ menus (menu-cpp.cmd) and with Lua's (menu-lua.cmd, which also format
+# the display in Lua), with performances loaded on selection and on Select
+# (PerformanceSelectToLoad). The display writes (lcd), the bytes sent to the
+# display device (display), and the menu and synth trace lines must be the
+# same. Each run gets a new SD image,
 # as the cases save and delete performances.
 #
 # Usage: tests/run-menu.sh   (after qemu/build.sh)
@@ -25,7 +27,7 @@ for settings in "" "PerformanceSelectToLoad=1"; do
 		"$TESTS/run-qemu.sh" -t 300 "$TESTS/cmd/$t.cmd" || STATUS=1
 	done
 
-	for cat in lcd menu synth; do
+	for cat in lcd display menu synth; do
 		a=$(grep "^$cat " "$OUT/menu-cpp.trace")
 		b=$(grep "^$cat " "$OUT/menu-lua.trace")
 		if [ -z "$a" ]; then

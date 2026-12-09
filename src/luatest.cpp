@@ -27,6 +27,7 @@
 #include "mididevice.h"
 #include "uibuttons.h"
 #include "midipin.h"
+#include "userinterface.h"
 #include <circle/timer.h>
 #include <string.h>
 #include <stdio.h>
@@ -292,4 +293,17 @@ int md_test_button (const unsigned *pConfig, const uint8_t *pLevels, unsigned nS
 	delete pButton;
 
 	return 1;
+}
+
+// Formats a display write as CUserInterface::DisplayWrite does, for a display
+// of nColumns columns. Returns the length of the bytes (copied to pOut).
+int md_test_display (unsigned nColumns, const char *pMenu, const char *pParam,
+		     const char *pValue, int bArrowDown, int bArrowUp,
+		     char *pOut, unsigned nSize)
+{
+	CString Msg;
+	CUserInterface::FormatDisplay (&Msg, nColumns, pMenu, pParam, pValue,
+				       !!bArrowDown, !!bArrowUp);
+
+	return CopyString ((const char *) Msg, pOut, nSize);
 }

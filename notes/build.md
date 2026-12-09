@@ -666,6 +666,39 @@ See `notes/lua-plan.md` for the plan.
   * Only 8 TGs: the QEMU build is a Pi 3 one. 1 TG (no multicore) and 16 TGs
     (Pi 4) need checking on hardware.
 
+### Phase G: the display in Lua
+
+* `lua/display.lua` formats what the menus show (`display.write`: PARAM and
+  MENU on the first line, the value with `<` and `>` on the second) and draws
+  the boot screen (`display.boot`). Both write bytes, escape sequences
+  included, with `md_lcd_write` to the display's character device; the
+  drivers stay in C++.
+* **Boot:** `CUserInterface::Initialize` calls `display.boot` through
+  `CLuaAPI::CallHook` (which calls a Lua function from C++, outside any FFI
+  call). If that fails, C++ draws its own boot screen.
+* **Width:** the `LCDColumns` setting, or `display.columns` set at run time.
+* **Tracing:** category `display`: the bytes sent to the display device, as
+  `\xNN` for control and high bytes.
+* **Tests:** `test display` (`tests/lua/display.lua`) compares
+  `display.format` with the C++ formatter (`md_test_display` in
+  `luatest.cpp`) on 20,000 generated writes at 1–40 columns. The menu test
+  also compares the `display` lines. A planted off-by-one in the clear-to-end
+  test is found (5,921 cases differ).
+* **Trace ring:** 256 KB (was 32 KB, which dropped lines in the menu test's
+  bursts), allocated on the heap when tracing is first switched on. `tests/run-qemu.sh` fails a run that drops trace lines. Flushing
+  the ring synchronously when full was tried and rejected: it slowed
+  performance loads and moved a timing-dependent redraw in the MIDI test.
+* **Kernel size includes static data.** A static 256 KB ring made the kernel
+  hang at boot with no output: the image and its `.bss` together must fit in
+  `KERNEL_MAX_SIZE` (the stacks follow), and Circle checks neither. The
+  default make goal is now `kernelcheck` (`src/Makefile`), which fails the
+  build if `_end - _start` exceeds the limit and otherwise prints
+  `SIZE  kernel8 with static data: USED of MAX bytes, N left`.
+* **Sizes after phase G** (image plus static data, of 4,194,304): Pi 5
+  4,046,744 (147,560 left), Pi 4 4,072,744 (121,560 left), Pi 3 4,029,544
+  (164,760), Pi 2 3,283,820, Pi 1 3,441,036. The "about 210 KB left"
+  given for phase F counted only the image file.
+
 ### Compressed Lua modules
 
 * The built-in Lua modules (17 modules, 105,903 bytes) are now stored as raw

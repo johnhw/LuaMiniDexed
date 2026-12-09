@@ -31,6 +31,7 @@
 #include <circle/writebuffer.h>
 #include <circle/i2cmaster.h>
 #include <circle/spimaster.h>
+#include <circle/string.h>
 
 class CMiniDexed;
 
@@ -52,8 +53,17 @@ public:
 	// |PARAM       MENU|
 	// |[<]VALUE     [>]|
 	// +----------------+
+	// (Lua's menus use lua/display.lua; this is for the C++ menus.)
 	void DisplayWrite (const char *pMenu, const char *pParam, const char *pValue,
 			   bool bArrowDown, bool bArrowUp);
+
+	// The bytes DisplayWrite writes for a display of nColumns columns
+	static void FormatDisplay (CString *pMsg, unsigned nColumns,
+				   const char *pMenu, const char *pParam, const char *pValue,
+				   bool bArrowDown, bool bArrowUp);
+
+	// Writes to the display device, if there is one (traced as "display")
+	void LCDWrite (const char *pData, size_t nLength);
 
 	// To be called from the MIDI device on reception of a MIDI CC message
 	void UIMIDICmdHandler (unsigned nMidiCh, unsigned nMidiType, unsigned nMidiData1, unsigned nMidiData2);
@@ -69,7 +79,7 @@ public:
 	void InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds);
 
 private:
-	void LCDWrite (const char *pString);		// Print to optional HD44780 display
+	void LCDWrite (const char *pString);
 
 	void EncoderEventHandler (CKY040::TEvent Event);
 	static void EncoderEventStub (CKY040::TEvent Event, void *pParam);

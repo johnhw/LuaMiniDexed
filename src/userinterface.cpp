@@ -159,13 +159,21 @@ bool CUserInterface::Initialize (void)
 
 		m_pLCDBuffered = new CWriteBufferDevice (m_pLCD);
 		assert (m_pLCDBuffered);
-		// clear sceen and go to top left corner
-		LCDWrite ("\x1B[H\x1B[J");		// cursor home and clear screen
-		LCDWrite ("\x1B[?25l\x1B""d+");		// cursor off, autopage mode
-		LCDWrite ("MiniDexed\nLoading...");
-		m_pLCDBuffered->Update ();
 
 		LOGDBG ("LCD initialized");
+	}
+
+	// The boot screen: lua/display.lua, else the default
+	CLuaAPI::SetUserInterface (this);
+	if (!CLuaAPI::CallHook ("display", "boot"))
+	{
+		LCDWrite ("\x1B[H\x1B[J");		// cursor home and clear screen
+		LCDWrite ("\x1B[?25l\x1B""d+");	// cursor off, autopage mode
+		LCDWrite ("MiniDexed\nLoading...");
+	}
+	if (m_pLCDBuffered)
+	{
+		m_pLCDBuffered->Update ();
 	}
 
 	m_pUIButtons = new CUIButtons (	m_pConfig );
@@ -251,11 +259,11 @@ unsigned CUserInterface::GetMenuPending (void)
 }
 
 // For the trace: control characters and bytes above 126 as \xNN
-static void TraceEscape (CString *pOut, const char *pText)
+static void TraceEscape (CString *pOut, const char *pText, size_t nLength)
 {
-	for (; *pText; pText++)
+	for (size_t i = 0; i < nLength; i++)
 	{
-		u8 c = (u8) *pText;
+		u8 c = (u8) pText[i];
 		if (c < ' ' || c > '~' || c == '\\' || c == '|')
 		{
 			CString Hex;
@@ -280,31 +288,41 @@ void CUserInterface::DisplayWrite (const char *pMenu, const char *pParam, const 
 	if (g_nTraceMask & TraceLCD)
 	{
 		CString Line;
-		TraceEscape (&Line, pMenu);
+		TraceEscape (&Line, pMenu, strlen (pMenu));
 		Line.Append ("|");
-		TraceEscape (&Line, pParam);
+		TraceEscape (&Line, pParam, strlen (pParam));
 		Line.Append ("|");
-		TraceEscape (&Line, pValue);
+		TraceEscape (&Line, pValue, strlen (pValue));
 		Line.Append (bArrowDown ? "|<" : "| ");
 		Line.Append (bArrowUp ? ">" : " ");
 		TraceWrite (TraceLCD, "%s", (const char *) Line);
 	}
 
-	CString Msg ("\x1B[H\E[?25l");		// cursor home and off
+	CString Msg;
+	FormatDisplay (&Msg, m_pConfig->GetLCDColumns (), pMenu, pParam, pValue,
+		       bArrowDown, bArrowUp);
+	LCDWrite (Msg);
+}
+
+void CUserInterface::FormatDisplay (CString *pMsg, unsigned nColumns,
+				    const char *pMenu, const char *pParam, const char *pValue,
+				    bool bArrowDown, bool bArrowUp)
+{
+	pMsg->Append ("\x1B[H\E[?25l");		// cursor home and off
 
 	// first line
-	Msg.Append (pParam);
+	pMsg->Append (pParam);
 
 	size_t nLen = strlen (pParam) + strlen (pMenu);
-	if (nLen < m_pConfig->GetLCDColumns ())
+	if (nLen < nColumns)
 	{
-		for (unsigned i = m_pConfig->GetLCDColumns ()-nLen; i > 0; i--)
+		for (unsigned i = nColumns-nLen; i > 0; i--)
 		{
-			Msg.Append (" ");
+			pMsg->Append (" ");
 		}
 	}
 
-	Msg.Append (pMenu);
+	pMsg->Append (pMenu);
 
 	// second line
 	CString Value (" ");
@@ -317,9 +335,9 @@ void CUserInterface::DisplayWrite (const char *pMenu, const char *pParam, const 
 
 	if (bArrowUp)
 	{
-		if (Value.GetLength () < m_pConfig->GetLCDColumns ()-1)
+		if (Value.GetLength () < nColumns-1)
 		{
-			for (unsigned i = m_pConfig->GetLCDColumns ()-Value.GetLength ()-1; i > 0; i--)
+			for (unsigned i = nColumns-Value.GetLength ()-1; i > 0; i--)
 			{
 				Value.Append (" ");
 			}
@@ -328,21 +346,31 @@ void CUserInterface::DisplayWrite (const char *pMenu, const char *pParam, const 
 		Value.Append (">");		// arrow right character
 	}
 
-	Msg.Append (Value);
+	pMsg->Append (Value);
 
-	if (Value.GetLength () < m_pConfig->GetLCDColumns ())
+	if (Value.GetLength () < nColumns)
 	{
-		Msg.Append ("\x1B[K");		// clear end of line
+		pMsg->Append ("\x1B[K");		// clear end of line
 	}
-
-	LCDWrite (Msg);
 }
 
 void CUserInterface::LCDWrite (const char *pString)
 {
+	LCDWrite (pString, strlen (pString));
+}
+
+void CUserInterface::LCDWrite (const char *pData, size_t nLength)
+{
+	if (g_nTraceMask & TraceDisplay)
+	{
+		CString Line;
+		TraceEscape (&Line, pData, nLength);
+		TraceWrite (TraceDisplay, "%s", (const char *) Line);
+	}
+
 	if (m_pLCDBuffered)
 	{
-		m_pLCDBuffered->Write (pString, strlen (pString));
+		m_pLCDBuffered->Write (pData, nLength);
 	}
 }
 

@@ -2,8 +2,8 @@
 --
 -- When on (the LuaMenu setting, or menu.enable(true)), Lua's UI input
 -- (ui.lua) sends its menu events here instead of to the C++ menus, and
--- the display is written with md_display_write. The synthesizer's state is
--- still C++'s: it is read and changed through natives.
+-- the display is written with display.write (lua/display.lua). The
+-- synthesizer's state is still C++'s: it is read and changed through natives.
 --
 -- The menus are data: each menu is a list of items
 --   { name, handler, menu = submenu, param = n }
@@ -220,9 +220,7 @@ end
 
 local function voice_name(tg) return str(N.md_voice_name, tg) end
 
-local function display(menu, param, value, down, up)
-	N.md_display_write(menu, param, value, down and 1 or 0, up and 1 or 0)
-end
+local display = require("display").write
 
 ---------------------------------------------------------------------------
 -- State, as in CUIMenu. Stacks are indexed from 0 and are not cleared when

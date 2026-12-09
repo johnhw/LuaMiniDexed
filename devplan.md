@@ -25,7 +25,7 @@ still open.
 | 1 | LuaJIT built into the kernel, "hello world" over serial | Done |
 | 2 | One small component rewritten and tested for equivalence (config loader) | Done |
 | 3 | Migration plan (`notes/lua-plan.md`) | Done |
-| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–F done; G next |
+| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–G done; H next |
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Not started (basic hooks exist: `events.on`) |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
 | 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
@@ -100,17 +100,38 @@ A ─┬─ B ── C ──────────────┐
   parameter ranges and formatters as data, the C++ handlers, and the message timers in
   `menu.tick()`.
 - C++ hands over through `MD_ROUTE_MENU` on the `"ui"` device: redraws it asks for are
-  noted and done by Lua (`md_menu_pending`). The display is written with
-  `md_display_write`, traced as `lcd` lines.
+  noted and done by Lua (`md_menu_pending`). The display is written through
+  `display.lua` (phase G), traced as `lcd` lines.
 - The synthesizer's state stays in C++ until phase H; about 20 natives read and change it.
 - `tests/run-menu.sh`: about 18,000 menu events over every menu, limit, shortcut, name
   entry and performance operation give identical display, menu and synth traces, with
   both `PerformanceSelectToLoad` settings. Planted faults are found.
 - Only 8 TGs are tested (QEMU is a Pi 3); 1 and 16 TGs need hardware.
 
+### Done: G, display
+
+- `display.lua` formats the two-line menu display (`display.write`) and draws the boot
+  screen (`display.boot`, called from `CUserInterface::Initialize` through
+  `CLuaAPI::CallHook` as soon as the display exists; C++ draws the old one if Lua fails).
+- The one native left is generic: `md_lcd_write(bytes, n)` to the display's character
+  device, escape sequences included. `md_display_write` is gone.
+- The width is the `LCDColumns` setting, or `display.columns` if set at run time.
+- New trace category `display`: the bytes sent to the display device.
+- Tests: `test display` compares `display.format` with the C++ formatter
+  (`md_test_display`) on 20,000 generated writes, 1–40 columns, with control and high
+  bytes; `tests/run-menu.sh` also compares the `display` bytes (about 20,700 lines per
+  run). A planted off-by-one is found (5,921 cases differ).
+- The trace ring is now 256 KB, allocated when tracing is first switched on: at 32 KB the
+  menu test dropped about 1,100 lines in bursts, identically on both sides, so they went
+  unchecked. `run-qemu.sh` now fails a run that drops trace lines.
+- **Kernel size check.** A static 256 KB ring made the kernel hang at boot with no
+  message: the kernel image **and its static data (.bss)** must fit in `KERNEL_MAX_SIZE`,
+  as the stacks follow them, and Circle does not check this. `src/Makefile` now does
+  (`kernelcheck`, the default goal), and prints what is left.
+- Left in C++ for now: `CUserInterface::DisplayWrite` for the C++ menus (fallback, removed
+  in the cleanup) and the IP address screen at network start (moves with phase I).
+
 ### Next
-- **G, display and UI glue.** `DisplayWrite` formatting and the boot messages move to Lua.
-  Display drivers stay in C++.
 - **H, the control layer of `CMiniDexed`.**
   - Per-TG and global parameter state, performance load and apply, and bank and program
     selection move to Lua.
@@ -170,8 +191,12 @@ A ─┬─ B ── C ──────────────┐
      stray note.
    - Fixed in Step 8.
 3. **Kernel size.**
-   - The Pi 4 kernel is 3,981,376 bytes of its 4 MB (0x400000) limit, with about 210 KB left,
-     since the Lua modules are built in compressed (raw deflate, `src/inflate.c`).
+   - The limit (`KERNEL_MAX_SIZE`, 4 MB) covers the image **and its static data**; earlier
+     reports counted only the image. After phase G, image plus static data, with what is
+     left: Pi 5 4,046,744 (147,560 left), **Pi 4 4,072,744 (121,560 left)**, Pi 3 4,029,544
+     (164,760), Pi 2 3,283,820 (910,484), Pi 1 3,441,036 (753,268). The build now fails if
+     it is exceeded.
+   - The Lua modules are built in compressed (raw deflate, `src/inflate.c`).
    - Next options, in order: bytecode, then raise the limit (needs a clean Circle rebuild).
    - Most of the kernel is C++ and LuaJIT; deleting the C++ that Lua replaces (Step 4 cleanup)
      will win space back.
@@ -235,6 +260,13 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
 - The menus' performance bank starts at 0, not the loaded bank; the Load menu's bank
   shortcut stops its search at the performance number.
 - Pan and TG volume displays assume 16 columns; the performance bank maximum is 128.
+
+**Display (G):**
+- The second line starts only because the first is exactly as wide as the display: if
+  PARAM and MENU together are too long, nothing is cut and the value line is misplaced.
+  Lines are not cut to the width either.
+- The boot text and the screen layout are fixed (now `display.BootText` and
+  `display.format`, but no setting).
 - Viewing the voice name writes it; names with bytes above 126 step oddly.
 - The Voice menu looped forever if all voices were empty (Lua stops after a pass).
 - Modulation parameters are not redrawn when MIDI changes them.

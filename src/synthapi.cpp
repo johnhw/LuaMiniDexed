@@ -332,13 +332,18 @@ static unsigned CopyString (const std::string &String, char *pBuffer, unsigned n
 	return String.length ();
 }
 
-void md_display_write (const char *pMenu, const char *pParam, const char *pValue,
-		       int bArrowDown, int bArrowUp)
+static CUserInterface *s_pUI = 0;
+
+void CLuaAPI::SetUserInterface (CUserInterface *pUI)
 {
-	if (s_pSynth != 0)
+	s_pUI = pUI;
+}
+
+void md_lcd_write (const char *pData, size_t nLength)
+{
+	if (s_pUI != 0)
 	{
-		s_pSynth->GetUserInterface ()->DisplayWrite (pMenu, pParam, pValue,
-							     !!bArrowDown, !!bArrowUp);
+		s_pUI->LCDWrite (pData, nLength);
 	}
 }
 

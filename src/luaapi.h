@@ -37,6 +37,8 @@
 struct lua_State;
 class CDevice;
 class CMiniDexed;
+class CLuaEngine;
+class CUserInterface;
 
 #define LUAAPI_STR_(...)	#__VA_ARGS__
 #define LUAAPI_STR(...)		LUAAPI_STR_(__VA_ARGS__)
@@ -207,8 +209,9 @@ extern "C"
 	X (void, md_menu_event, (unsigned nEvent))	/* CUIMenu::TMenuEvent */ \
 	X (void, md_reboot, (void))					\
 	/* Menus in Lua (phase F, lua/menu.lua) */			\
-	X (void, md_display_write, (const char *pMenu, const char *pParam, \
-				    const char *pValue, int bArrowDown, int bArrowUp)) \
+	/* Display (phase G, lua/display.lua): bytes for the display's */ \
+	/* character device, escape sequences included. Traced as "display". */ \
+	X (void, md_lcd_write, (const char *pData, size_t nLength))	\
 	X (unsigned, md_menu_pending, (void))	/* MD_MENU_*, cleared */ \
 	X (int, md_voice_param_get, (unsigned nTG, unsigned nOP, unsigned nOffset)) \
 	X (void, md_voice_param_set, (unsigned nTG, unsigned nOP, unsigned nOffset, \
@@ -245,7 +248,10 @@ extern "C"
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
 	X (int, md_test_button, (const unsigned *pConfig, const uint8_t *pLevels, \
 				 unsigned nSteps, uint8_t *pEvents))	\
-	X (void, md_test_encoder, (unsigned nEvent, unsigned nHoldSeconds))
+	X (void, md_test_encoder, (unsigned nEvent, unsigned nHoldSeconds)) \
+	X (int, md_test_display, (unsigned nColumns, const char *pMenu, const char *pParam, \
+				  const char *pValue, int bArrowDown, int bArrowUp, \
+				  char *pOut, unsigned nSize))
 
 extern "C"
 {
@@ -267,6 +273,16 @@ public:
 
 	// The synthesizer the md_* synthesizer functions control (synthapi.cpp)
 	static void SetSynthesizer (CMiniDexed *pSynthesizer);
+
+	// The display md_lcd_write() writes to; set before the synthesizer is,
+	// so that the boot screen can be drawn by Lua
+	static void SetUserInterface (CUserInterface *pUI);
+
+	// Calls MODULE.FUNCTION() in Lua with no arguments, for C++ hooks that
+	// run outside Lua (never from a function Lua has called). False if
+	// there is no engine, or the call failed (the error is logged).
+	static void SetEngine (CLuaEngine *pEngine);
+	static bool CallHook (const char *pModule, const char *pFunction);
 
 	// Event queue producers. RegisterDevice runs at task level; PushMIDI
 	// may be called from IRQ handlers on core 0. PushMIDI returns true if
