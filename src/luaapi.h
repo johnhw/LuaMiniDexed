@@ -94,6 +94,7 @@ class CUserInterface;
 		    note_shift, mono, reverb_send, mw_range, mw_target,	\
 		    fc_range, fc_target, bc_range, bc_target, at_range,	\
 		    at_target;						\
+		int bank_msb;		/* the bank MSB waiting for an LSB */ \
 		uint8_t voice[156];	/* the voice (default if inactive) */ \
 	} md_tg_perf;							\
 									\
@@ -240,6 +241,7 @@ extern "C"
 	X (void, md_voice_name_set, (unsigned nTG, const char *pName))	\
 	X (unsigned, md_bank_name, (unsigned nBank, char *pBuffer, unsigned nSize)) \
 	X (unsigned, md_bank_next, (unsigned nBank, int bUp))		\
+	X (int, md_bank_valid, (unsigned nBank))			\
 	X (unsigned, md_master_volume_get, (void))	/* 0..127 */	\
 	X (void, md_master_volume_change, (int nDelta))		\
 	X (unsigned, md_perf_current, (void))				\

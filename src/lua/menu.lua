@@ -20,6 +20,7 @@ local trace = require "trace"
 local perfs = require "performance"
 
 local N = native
+local S = require "synth"
 local M = {}
 
 local RouteMenu = 0x20000		-- MD_ROUTE_MENU
@@ -373,13 +374,13 @@ end
 function H.global(event)
 	local param = s.parameter
 	local p = M.GlobalParameters[param]
-	local value = N.md_global_get(param)
+	local value = S.md_global_get(param)
 
 	if event == Update or event == UpdateParameter then
 		-- nothing
 	elseif event == StepDown or event == StepUp then
 		value = step(value, p, event)
-		N.md_global_set(param, value)
+		S.md_global_set(param, value)
 	else
 		return
 	end
@@ -387,19 +388,19 @@ function H.global(event)
 	local d = s.depth - 1
 	local menu_name = at(s.stack_parent[d], s.stack_item[d]).name
 	display(menu_name, item_name(),
-		format_value(M.GlobalParameters, param, N.md_global_get(param)),
+		format_value(M.GlobalParameters, param, S.md_global_get(param)),
 		value > p.min, value < p.max)
 end
 
 function H.voice_bank(event)
 	local tg = stack_tg(1)
-	local value = N.md_tg_get(tg, TG.VoiceBank)
+	local value = S.md_tg_get(tg, TG.VoiceBank)
 
 	if event == Update or event == UpdateParameter then
 		-- nothing
 	elseif event == StepDown or event == StepUp then
 		value = N.md_bank_next(value, event == StepUp and 1 or 0)
-		N.md_tg_set(tg, TG.VoiceBank, value)
+		S.md_tg_set(tg, TG.VoiceBank, value)
 	elseif is_shortcut(event) then
 		return tg_shortcut(event)
 	else
@@ -426,18 +427,18 @@ local function step_program(tg, value, up)
 		value = value - 1
 		if value < 0 then
 			value = VoicesPerBank - 1
-			local bank = N.md_tg_get(tg, TG.VoiceBank)
-			N.md_tg_set(tg, TG.VoiceBank, N.md_bank_next(bank, 0))
+			local bank = S.md_tg_get(tg, TG.VoiceBank)
+			S.md_tg_set(tg, TG.VoiceBank, N.md_bank_next(bank, 0))
 		end
 	else
 		value = value + 1
 		if value > VoicesPerBank - 1 then
 			value = 0
-			local bank = N.md_tg_get(tg, TG.VoiceBank)
-			N.md_tg_set(tg, TG.VoiceBank, N.md_bank_next(bank, 1))
+			local bank = S.md_tg_get(tg, TG.VoiceBank)
+			S.md_tg_set(tg, TG.VoiceBank, N.md_bank_next(bank, 1))
 		end
 	end
-	N.md_tg_set(tg, TG.Program, value)
+	S.md_tg_set(tg, TG.Program, value)
 	return value
 end
 
@@ -454,7 +455,7 @@ function H.program(event)
 	-- Empty voices are skipped (C++ recursed, forever if all were empty)
 	local tries = 0
 	repeat
-		value = N.md_tg_get(tg, TG.Program)
+		value = S.md_tg_get(tg, TG.Program)
 		if event == StepDown or event == StepUp then
 			value = step_program(tg, value, event == StepUp)
 		end
@@ -466,7 +467,7 @@ function H.program(event)
 		return			-- shown empty on an update: nothing written
 	end
 
-	local bank = N.md_tg_get(tg, TG.VoiceBank)
+	local bank = S.md_tg_get(tg, TG.VoiceBank)
 	local left = pad3(bank + 1) .. ":" .. pad3(value + 1)
 	local label = "TG" .. (tg + 1)
 	local pad = 0
@@ -477,13 +478,13 @@ end
 
 local function tg_parameter(event, tg, param)
 	local p = M.TGParameters[param]
-	local value = N.md_tg_get(tg, param)
+	local value = S.md_tg_get(tg, param)
 
 	if event == Update or event == UpdateParameter then
 		-- nothing
 	elseif event == StepDown or event == StepUp then
 		value = step(value, p, event)
-		N.md_tg_set(tg, param, value)
+		S.md_tg_set(tg, param, value)
 	elseif is_shortcut(event) then
 		return tg_shortcut(event)
 	else
@@ -491,7 +492,7 @@ local function tg_parameter(event, tg, param)
 	end
 
 	display("TG" .. (tg + 1), item_name(),
-		format_value(M.TGParameters, param, N.md_tg_get(tg, param)),
+		format_value(M.TGParameters, param, S.md_tg_get(tg, param)),
 		value > p.min, value < p.max)
 end
 
@@ -606,7 +607,7 @@ local function bank_valid(bank) return perfs.bank_valid(bank) end
 
 local function change_perf_bank(bank)
 	s.selected_perf_bank = bank
-	N.md_global_set(P.PerformanceBank, bank)
+	S.md_global_set(P.PerformanceBank, bank)
 	perfs.first()
 end
 
@@ -710,7 +711,7 @@ function H.perf_bank(event)
 		end
 	elseif event == Select then
 		if to_load then
-			N.md_global_set(P.PerformanceBank, value)
+			S.md_global_set(P.PerformanceBank, value)
 			perfs.first()
 		end
 	else
@@ -718,7 +719,7 @@ function H.perf_bank(event)
 	end
 
 	local label = pad3(value + 1)
-	if to_load and value == N.md_global_get(P.PerformanceBank) then
+	if to_load and value == S.md_global_get(P.PerformanceBank) then
 		label = label .. " [L]"
 	end
 	display(item_name(), label, perfs.bank_name(value), true, true)
@@ -838,7 +839,7 @@ local function current_tg()
 end
 
 local function perf_select_channel_on()
-	return N.md_global_get(P.PerformanceSelectChannel) ~= Disabled
+	return S.md_global_get(P.PerformanceSelectChannel) ~= Disabled
 end
 
 local function pgm_up_down(event)
@@ -850,7 +851,7 @@ local function pgm_up_down(event)
 	else
 		local tg = current_tg()
 		if tg < s.tgs then
-			step_program(tg, N.md_tg_get(tg, TG.Program), event == PgmUp)
+			step_program(tg, S.md_tg_get(tg, TG.Program), event == PgmUp)
 			-- C++ meant to skip empty voices here, but tested for the
 			-- wrong events, so never did
 		end
@@ -865,8 +866,8 @@ local function bank_up_down(event)
 	else
 		local tg = current_tg()
 		if tg < s.tgs then
-			local bank = N.md_tg_get(tg, TG.VoiceBank)
-			N.md_tg_set(tg, TG.VoiceBank, N.md_bank_next(bank, event == BankUp and 1 or 0))
+			local bank = S.md_tg_get(tg, TG.VoiceBank)
+			S.md_tg_set(tg, TG.VoiceBank, N.md_bank_next(bank, event == BankUp and 1 or 0))
 		end
 	end
 end

@@ -56,7 +56,11 @@ M.settings = {
 	{ "LuaUI",			"bool",   0 },
 	-- Lua's menus (menu.lua); switches LuaUI on
 	{ "LuaMenu",			"bool",   0 },
+	-- Lua owns the performances (performance.lua)
 	{ "LuaPerformance",		"bool",   0 },
+	-- Lua runs it all: the TG state (synth.lua), every device's MIDI, the
+	-- UI, the menus and the performances
+	{ "LuaSynth",			"bool",   0 },
 
 	{ "LCDEnabled",			"bool",   0 },
 	{ "LCDPinEnable",		"number", 4 },

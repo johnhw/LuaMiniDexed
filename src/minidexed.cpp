@@ -2334,6 +2334,7 @@ void CMiniDexed::GetTGPerformance (unsigned nTG, md_tg_perf *pOut)
 	assert (nTG < CConfig::AllToneGenerators);
 
 	pOut->bank = m_nVoiceBankID[nTG];
+	pOut->bank_msb = m_nVoiceBankIDMSB[nTG];
 	pOut->program = m_nProgram[nTG];
 	pOut->channel = m_nMIDIChannel[nTG];
 	pOut->volume = m_nVolume[nTG];

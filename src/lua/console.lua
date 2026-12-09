@@ -242,6 +242,27 @@ commands.perf = { function(args)
 end, "[on|off|load ID|bank ID|save|stats [reset]]",
    "Lua owns the performances (turns Lua's menus on too) or C++; load or save one (0-based)" }
 
+commands.synth = { function(args)
+	local synth = require "synth"
+	local what = args[1]
+	if what == "on" or what == "off" then
+		require("main").own(what == "on")
+	elseif what == "verify" then
+		synth.verify = args[2] ~= "off"
+		synth.mismatches = 0
+	elseif what == "check" then
+		if not synth.enabled then return nil, "C++ owns the state" end
+		synth.check_all()
+		log("synth check: %d mismatches", synth.mismatches)
+		return
+	elseif what then
+		return nil, "usage: synth [on|off|verify [off]|check]"
+	end
+	log("synth state: %s%s, %d mismatches", synth.enabled and "Lua" or "C++",
+	    synth.verify and " (verified)" or "", synth.mismatches)
+end, "[on|off|verify [off]|check]",
+   "Lua runs the synthesizer (TG state, all MIDI, UI, performances) or C++; compare the state with C++'s" }
+
 commands.lua = { function(_, rest)
 	local chunk, err = loadstring("return " .. rest, "=console")
 	if not chunk then

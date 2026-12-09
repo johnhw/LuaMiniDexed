@@ -25,7 +25,7 @@ still open.
 | 1 | LuaJIT built into the kernel, "hello world" over serial | Done |
 | 2 | One small component rewritten and tested for equivalence (config loader) | Done |
 | 3 | Migration plan (`notes/lua-plan.md`) | Done |
-| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–G and H1 done; H2 next |
+| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–G, H1 and H2 done; H3 next |
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Not started (basic hooks exist: `events.on`) |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
 | 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
@@ -158,6 +158,29 @@ A ─┬─ B ── C ──────────────┐
   left are a sector write (21 ms in QEMU), the parse and the serialization (11–13 ms):
   to measure on a Pi 4 before splitting them further.
 
+### Done: H2, the TG and global state, and `LuaSynth`
+
+- `synth.lua` wraps each native that changes TG or global state (`md_volume` ...
+  `md_at_target`, `md_midi_channel`, `md_bank_select/msb/lsb`, `md_program`,
+  `md_note_limits`, `md_tg_set`, `md_global_set`) under the native's own name. It always
+  calls the native (same trace lines, same effect); while Lua owns the state it also keeps
+  the value C++ stores (clamped, cut to a byte, ignored for an inactive TG, the pending
+  bank MSB, the channel before omni), and the getters (`md_tg_get`, `md_global_get`,
+  `md_midi_prev_channel`, `channel`) answer from it. `midi.lua`, `menu.lua` and
+  `performance.lua` call it, never the natives.
+- C++ still stores the same values, so C++ can take over at any time without a hand-back.
+- `LuaSynth=1` or `synth on|off` (`main.own`): Lua takes the state over from C++, routes and
+  parses every device's MIDI, runs the UI and menus and owns the performances; off hands
+  it all back.
+- New natives: `md_bank_valid`; `md_tg_perf` gains the pending `bank_msb`.
+- **Tests:** `menu-synth.cmd` and `midi-synth.cmd`, in `run-menu.sh` and `run-midi.sh`, run
+  with `synth verify on`: after every change the TG's state (33 parameters, previous
+  channel, pending MSB, note limits) and the globals are compared with C++'s. Traces,
+  performance files and state all match under every setting; a planted fault (pan clamped
+  to 126) is reported. The test cases set globals through `synth.lua`.
+- Not yet: performance saving still reads the state through `md_tg_perf_get` (identical,
+  as checked); expression is not kept.
+
 ### Next
 - **H, the control layer of `CMiniDexed`.**
   - Per-TG and global parameter state, performance load and apply, and bank and program
@@ -180,12 +203,15 @@ A ─┬─ B ── C ──────────────┐
       - Test: the menu and MIDI tests with Lua performances against C++, and the SD
         card's performance files afterwards byte for byte; the main-loop gap during
         load and save (D0's 20 and 45 ms).
-    - **H2, voice banks.** `voices.lua` (phase C) is used live: program change (with
-      `ExpandPCAcrossBanks` and the voice dump on program change), bank select, bank
-      names and stepping.
-    - **H3, parameter state.** Each TG's settings and the global ones are kept by
-      `synth.lua`; the C++ setters only apply them to Dexed, the mixer and the reverb.
-      Audio checksums from the null sound device are compared.
+    - **H2, parameter state and `LuaSynth`** (done first: who owns the state decides how
+      program and bank changes work). Each TG's settings and the global ones are kept by
+      `synth.lua`. `LuaSynth=1` (or `synth on`) has Lua run everything at once: the state,
+      every device's MIDI, the UI and menus, the performances.
+    - **H3, voice banks and the start-up.** `voices.lua` (phase C) is used live: program
+      change (with `ExpandPCAcrossBanks` and the voice dump on program change), bank
+      select, bank names and stepping. With `LuaSynth`, C++ loads neither the banks nor
+      the start-up performance: `main.lua` does (part of phase J). Audio checksums from
+      the null sound device are compared.
 - **I, network bring-up.** Starting and configuring the network services moves to Lua; the
   protocols stay in C++.
 - **J, boot.** `main.lua` runs the start-up sequence; `kernel.cpp` only constructs hardware

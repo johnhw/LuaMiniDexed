@@ -699,6 +699,18 @@ See `notes/lua-plan.md` for the plan.
   (164,760), Pi 2 3,283,820, Pi 1 3,441,036. The "about 210 KB left"
   given for phase F counted only the image file.
 
+### Phase H2: the TG state in Lua, and LuaSynth
+
+* `lua/synth.lua` keeps each TG's settings and the global parameters while
+  Lua owns them. Its functions have the names of the natives they wrap;
+  each calls the native, then stores what C++ stores. C++ keeps its copy
+  too, so `synth off` (or a Lua failure) needs no hand-back.
+* `LuaSynth=1` in minidexed.ini, or the console's `synth on`: Lua runs it
+  all (state, every device's MIDI, UI and menus, performances).
+* `synth verify on` compares the state with C++'s after each change and
+  logs `synth MISMATCH` lines; `synth check` compares every TG once.
+  `tests/cmd/menu-synth.cmd` and `midi-synth.cmd` use both.
+
 ### Phase H1: performances in Lua
 
 * `lua/performance.lua`, on with `LuaPerformance=1` or the console's

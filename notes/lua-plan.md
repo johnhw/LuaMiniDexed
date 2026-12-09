@@ -450,6 +450,12 @@ reach it as `MD_EV_PERF` events. The menu and MIDI tests match C++ (traces and t
 card's performance files), and in QEMU the longest stall during loads and saves fell from
 29 and 48 ms to 11 and 21 ms.
 
+**H2 result (TG state, LuaSynth).** `lua/synth.lua` keeps the TG and global
+state and is the only way the other modules change or read it; `LuaSynth=1`
+(or `synth on`) has Lua run everything. Every state change in the menu and
+MIDI tests is checked against C++'s copy, and traces and performance files
+still match.
+
 ### Phase I: network bring-up
 
 `InitNetwork`/`UpdateNetwork` and the service settings move to Lua. The protocols stay in

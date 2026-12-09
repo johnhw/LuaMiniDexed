@@ -33,6 +33,7 @@ local properties = require "properties"
 local lfs = require "lfs"
 
 local N = native
+local S = require "synth"
 local M = {}
 
 local Disabled = perf.Disabled
@@ -248,7 +249,7 @@ end
 
 local function program(pgm, traced)
 	if not traced then strace("program_perf pgm=%u", pgm) end
-	if N.md_global_get(SelectChannel) ~= Disabled then
+	if S.md_global_get(SelectChannel) ~= Disabled then
 		if valid(pgm) then request_select(pgm) end
 		N.md_parameter_changed()
 	end
@@ -322,40 +323,40 @@ end
 local function apply(p)
 	for t = 0, N.md_tg_max() - 1 do
 		local tg = p.tg[t]
-		N.md_bank_select(t, tg.BankNumber)
-		N.md_program(t, tg.VoiceNumber)
-		N.md_midi_channel(t, tg.MIDIChannel)
-		N.md_volume(t, tg.Volume)
-		N.md_pan(t, tg.Pan)
-		N.md_master_tune(t, tg.Detune)
-		N.md_cutoff(t, tg.Cutoff)
-		N.md_resonance(t, tg.Resonance)
-		N.md_pb_range(t, tg.PitchBendRange)
-		N.md_pb_step(t, tg.PitchBendStep)
-		N.md_porta_mode(t, tg.PortamentoMode)
-		N.md_porta_gliss(t, tg.PortamentoGlissando)
-		N.md_porta_time(t, tg.PortamentoTime)
-		N.md_note_limits(t, tg.NoteLimitLow, tg.NoteLimitHigh, tg.NoteShift)
+		S.md_bank_select(t, tg.BankNumber)
+		S.md_program(t, tg.VoiceNumber)
+		S.md_midi_channel(t, tg.MIDIChannel)
+		S.md_volume(t, tg.Volume)
+		S.md_pan(t, tg.Pan)
+		S.md_master_tune(t, tg.Detune)
+		S.md_cutoff(t, tg.Cutoff)
+		S.md_resonance(t, tg.Resonance)
+		S.md_pb_range(t, tg.PitchBendRange)
+		S.md_pb_step(t, tg.PitchBendStep)
+		S.md_porta_mode(t, tg.PortamentoMode)
+		S.md_porta_gliss(t, tg.PortamentoGlissando)
+		S.md_porta_time(t, tg.PortamentoTime)
+		S.md_note_limits(t, tg.NoteLimitLow, tg.NoteLimitHigh, tg.NoteShift)
 		if tg.VoiceData ~= "" then
 			N.md_perf_voice_load(t, voice_from_text(tg.VoiceData))
 		end
-		N.md_mono(t, tg.MonoMode and 1 or 0)
-		N.md_reverb_send(t, tg.ReverbSend)
-		N.md_mw_range(t, tg.ModulationWheelRange)
-		N.md_mw_target(t, tg.ModulationWheelTarget)
-		N.md_fc_range(t, tg.FootControlRange)
-		N.md_fc_target(t, tg.FootControlTarget)
-		N.md_bc_range(t, tg.BreathControlRange)
-		N.md_bc_target(t, tg.BreathControlTarget)
-		N.md_at_range(t, tg.AftertouchRange)
-		N.md_at_target(t, tg.AftertouchTarget)
+		S.md_mono(t, tg.MonoMode and 1 or 0)
+		S.md_reverb_send(t, tg.ReverbSend)
+		S.md_mw_range(t, tg.ModulationWheelRange)
+		S.md_mw_target(t, tg.ModulationWheelTarget)
+		S.md_fc_range(t, tg.FootControlRange)
+		S.md_fc_target(t, tg.FootControlTarget)
+		S.md_bc_range(t, tg.BreathControlRange)
+		S.md_bc_target(t, tg.BreathControlTarget)
+		S.md_at_range(t, tg.AftertouchRange)
+		S.md_at_target(t, tg.AftertouchTarget)
 		yield("apply TG")
 	end
 
 	for i, s in ipairs(perf.global_settings) do
 		local v = p[s[1]]
 		if s[3] == "bool" then v = v and 1 or 0 end
-		N.md_global_set(i - 1, v)	-- ParameterCompressorEnable ...
+		S.md_global_set(i - 1, v)	-- ParameterCompressorEnable ...
 	end
 	N.md_display_changed()
 end
@@ -396,7 +397,7 @@ local function load_current()
 		apply(p)
 		return true
 	end
-	N.md_midi_channel(0, Omni)
+	S.md_midi_channel(0, Omni)
 	return false
 end
 
@@ -449,7 +450,7 @@ local function do_save(default)
 		yield("gather TG")
 	end
 	for i, s in ipairs(perf.global_settings) do
-		local v = N.md_global_get(i - 1)
+		local v = S.md_global_get(i - 1)
 		if s[3] == "bool" then v = v ~= 0 end
 		p[s[1]] = v
 	end

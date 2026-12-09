@@ -10,18 +10,42 @@ local midi = require "midi"
 local ui = require "ui"
 local menu = require "menu"
 local performance = require "performance"
+local synth = require "synth"
 local config = require "config"
 
 local M = {}
 
+-- Lua runs the synthesizer (on: the LuaSynth setting or "synth on"): it
+-- holds the TG and global state (synth.lua), handles the MIDI of every
+-- device, the UI and the menus, and owns the performances. C++ keeps its
+-- copy of the state up to date meanwhile, so off hands all of it back.
+function M.own(on)
+	if on then
+		synth.enable(true)	-- first: takes C++'s state over
+		midi.route("*", true)
+		midi.parse("*", true)
+		menu.enable(true)	-- the UI too
+		performance.enable(true)
+	else
+		performance.enable(false)
+		ui.enable(false)	-- the menus too
+		midi.route("*", false)
+		midi.parse("*", false)
+		synth.enable(false)
+	end
+end
+
 function M.start()
-	midi.start(config.current)
-	ui.start(config.current)
-	menu.start(config.current)
-	if config.current and config.current.LuaPerformance then
+	local cfg = config.current
+	synth.start(cfg)
+	midi.start(cfg)
+	ui.start(cfg)
+	menu.start(cfg)
+	if cfg and cfg.LuaPerformance then
 		menu.enable(true)	-- the C++ menus would show stale state
 	end
-	performance.start(config.current)
+	performance.start(cfg)
+	if cfg and cfg.LuaSynth then M.own(true) end
 	console.start()
 	print("Lua main started")
 end

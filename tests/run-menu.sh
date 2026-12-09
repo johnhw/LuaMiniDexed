@@ -4,7 +4,8 @@
 # written by tests/gen-menu-tests.py into the SD image by qemu/make-sd.sh)
 # with the C++ menus (menu-cpp.cmd), with Lua's (menu-lua.cmd, which also
 # format the display in Lua) and with Lua's owning the performances too
-# (menu-perf.cmd), with performances loaded on selection and on Select
+# (menu-perf.cmd) and with Lua running the synthesizer (menu-synth.cmd,
+# its state checked against C++'s), with performances loaded on selection and on Select
 # (PerformanceSelectToLoad). The display writes (lcd), the bytes sent to the
 # display device (display), and the menu and synth trace lines must be the
 # same, and so must the performance files on the SD card afterwards. Each run gets a new SD image,
@@ -19,10 +20,23 @@ OUT=$REPO/qemu/out
 # GPIO buttons off: QEMU reads every GPIO pin as 0 (pressed)
 NOGPIO="ButtonPinBack=0 ButtonPinSelect=0 ButtonPinHome=0 ButtonPinShortcut=0"
 
+# A *-synth run compares synth.lua's state with C++'s after every change
+# (synth verify on): its log must have no mismatch and a clean final check
+check_synth() {
+	local log=$OUT/$1.log
+	case $1 in *-synth) ;; *) return 0 ;; esac
+	if grep -q "synth MISMATCH" "$log" || ! grep -q "synth check: 0 mismatches" "$log"; then
+		echo "$1: synth state DIFFERS from C++'s" >&2
+		grep "synth MISMATCH\|synth check" "$log" | head -10 >&2
+		return 1
+	fi
+	echo "$1: synth state matches C++'s after every change"
+}
+
 STATUS=0
 for settings in "" "PerformanceSelectToLoad=1"; do
 	echo "== settings: ${settings:-default}"
-	for t in menu-cpp menu-lua menu-perf; do
+	for t in menu-cpp menu-lua menu-perf menu-synth; do
 		# shellcheck disable=SC2086
 		"$REPO/qemu/make-sd.sh" $NOGPIO $settings >/dev/null
 		"$TESTS/run-qemu.sh" -t 300 "$TESTS/cmd/$t.cmd" || STATUS=1
@@ -32,7 +46,8 @@ for settings in "" "PerformanceSelectToLoad=1"; do
 		mcopy -s -i "$OUT/sd.img" ::/performance ::/performance.ini "$OUT/$t-sd/"
 	done
 
-	for t in menu-lua menu-perf; do
+	for t in menu-lua menu-perf menu-synth; do
+		check_synth $t || STATUS=1
 		for cat in lcd display menu synth; do
 			a=$(grep "^$cat " "$OUT/menu-cpp.trace")
 			b=$(grep "^$cat " "$OUT/$t.trace")

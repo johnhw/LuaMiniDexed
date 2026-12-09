@@ -35,7 +35,8 @@ local performance = require "performance"
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 local floor = math.floor
 local N = native
-local md_keydown, md_keyup, md_tg_get = N.md_keydown, N.md_keyup, N.md_tg_get
+local S = require "synth"
+local md_keydown, md_keyup, tg_channel = N.md_keydown, N.md_keyup, S.channel
 local md_tg_count, md_clock_us = N.md_tg_count, N.md_clock_us
 
 local M = {}
@@ -87,7 +88,7 @@ M.settings = settings
 
 local function detune(tg, v)
 	-- 0 is no detune; 1..127 is -99..99 cents
-	N.md_master_tune(tg, v == 0 and 0 or maplong(v, 1, 127, -99, 99))
+	S.md_master_tune(tg, v == 0 and 0 or maplong(v, 1, 127, -99, 99))
 end
 
 -- Applies the MIDI settings of a configuration (config.lua) table
@@ -102,8 +103,8 @@ function M.configure(cfg)
 	local cc = {}
 	for tg = 0, 7 do
 		for _, m in ipairs {
-			{ cfg.MIDISystemCCVol, N.md_volume },
-			{ cfg.MIDISystemCCPan, N.md_pan },
+			{ cfg.MIDISystemCCVol, S.md_volume },
+			{ cfg.MIDISystemCCPan, S.md_pan },
 			{ cfg.MIDISystemCCDetune, detune },
 		} do
 			local map = M.SystemCCMaps[m[1] or 0]
@@ -198,21 +199,21 @@ M.cc = {
 	[1] = refresh(N.md_modwheel),
 	[2] = refresh(N.md_breath),
 	[4] = refresh(N.md_foot),
-	[5] = scaled99(N.md_porta_time),
-	[7] = tgv(N.md_volume),
-	[10] = tgv(N.md_pan),
+	[5] = scaled99(S.md_porta_time),
+	[7] = tgv(S.md_volume),
+	[10] = tgv(S.md_pan),
 	[11] = function(tg, v)
-		if not settings.expression_channel then N.md_expression(tg, v) end
+		if not settings.expression_channel then S.md_expression(tg, v) end
 	end,
-	[0] = tgv(N.md_bank_msb),
-	[32] = tgv(N.md_bank_lsb),
+	[0] = tgv(S.md_bank_msb),
+	[32] = tgv(S.md_bank_lsb),
 	[64] = switch(N.md_sustain),
-	[65] = switch(N.md_porta_mode),
+	[65] = switch(S.md_porta_mode),
 	[66] = switch(N.md_sostenuto),
 	[69] = switch(N.md_hold),
-	[71] = scaled99(N.md_resonance),
-	[74] = scaled99(N.md_cutoff),
-	[91] = scaled99(N.md_reverb_send),
+	[71] = scaled99(S.md_resonance),
+	[74] = scaled99(S.md_cutoff),
+	[91] = scaled99(S.md_reverb_send),
 	[94] = detune,
 	[120] = tgv(N.md_panic),
 	[123] = function(tg, v, tgch)
@@ -224,13 +225,13 @@ M.cc = {
 	end,
 	[124] = function(tg, v, tgch, ch)	-- omni off: back to the previous channel
 		if tgch == Omni then
-			local prev = N.md_midi_prev_channel(tg)
-			N.md_midi_channel(tg, prev ~= Disabled and prev or ch)
+			local prev = S.md_midi_prev_channel(tg)
+			S.md_midi_channel(tg, prev ~= Disabled and prev or ch)
 		end
 	end,
-	[125] = function(tg) N.md_midi_channel(tg, Omni) end,
-	[126] = function(tg) N.md_mono(tg, 1) end,
-	[127] = function(tg) N.md_mono(tg, 0) end,
+	[125] = function(tg) S.md_midi_channel(tg, Omni) end,
+	[126] = function(tg) S.md_mono(tg, 1) end,
+	[127] = function(tg) S.md_mono(tg, 0) end,
 }
 
 ---------------------------------------------------------------------------
@@ -242,28 +243,28 @@ local function sens(set)		-- 0..15 to 0..99
 	return function(tg, v) set(tg, floor(v * 99 / 15)) end
 end
 M.tx816 = {
-	[2] = function(tg, v) N.md_mono(tg, v ~= 0 and 1 or 0) end,
-	[3] = N.md_pb_range,
-	[4] = N.md_pb_step,
-	[5] = N.md_porta_time,
-	[6] = N.md_porta_gliss,
-	[7] = N.md_porta_mode,
-	[9] = sens(N.md_mw_range),
-	[10] = N.md_mw_target,
-	[11] = sens(N.md_fc_range),
-	[12] = N.md_fc_target,
-	[13] = sens(N.md_at_range),
-	[14] = N.md_at_target,
-	[15] = sens(N.md_bc_range),
-	[16] = N.md_bc_target,
+	[2] = function(tg, v) S.md_mono(tg, v ~= 0 and 1 or 0) end,
+	[3] = S.md_pb_range,
+	[4] = S.md_pb_step,
+	[5] = S.md_porta_time,
+	[6] = S.md_porta_gliss,
+	[7] = S.md_porta_mode,
+	[9] = sens(S.md_mw_range),
+	[10] = S.md_mw_target,
+	[11] = sens(S.md_fc_range),
+	[12] = S.md_fc_target,
+	[13] = sens(S.md_at_range),
+	[14] = S.md_at_target,
+	[15] = sens(S.md_bc_range),
+	[16] = S.md_bc_target,
 	[26] = function(tg, v)
 		-- Output level attenuator 0..7, exponential as on the TX816:
 		-- 7=127, 6=63, ... 1=1, and 0 is like 1 (never silent)
 		local a = band(v, 7)
-		N.md_volume(tg, a == 0 and 1 or rshift(127, 7 - a))
+		S.md_volume(tg, a == 0 and 1 or rshift(127, 7 - a))
 	end,
 	[64] = function(tg, v)	-- master tuning (the TX816 has -75..75 cents)
-		N.md_master_tune(tg, maplong(v, 1, 127, -37, 37))
+		S.md_master_tune(tg, maplong(v, 1, 127, -37, 37))
 	end,
 }
 
@@ -312,7 +313,7 @@ end
 local function tg_sysex(data, n, device, cable)
 	local channel = band(data[2], 15)
 	for tg = 0, md_tg_count() - 1 do
-		local tgch = md_tg_get(tg, ParamMIDIChannel)
+		local tgch = tg_channel(tg)
 		if tgch == channel or tgch == Omni then
 			if n == 7 and data[3] == 0x04 then
 				local set = M.tx816[data[4]]
@@ -337,7 +338,7 @@ end
 -- used up (no TG gets it).
 local function global(kind, ch, data, n)
 	local d1, d2 = data[1], data[2]
-	local perf = N.md_global_get(ParamPerfChannel)
+	local perf = S.md_global_get(ParamPerfChannel)
 	if kind == ControlChange then
 		if matches(ch, perf) then
 			if d1 == 0 then
@@ -352,7 +353,7 @@ local function global(kind, ch, data, n)
 		end
 		if ch == settings.expression_channel then
 			-- C++: any CC on this channel sets the expression
-			for tg = 0, md_tg_count() - 1 do N.md_expression(tg, d2) end
+			for tg = 0, md_tg_count() - 1 do S.md_expression(tg, d2) end
 		end
 		if n == 3 then N.md_ui_midi(ch, kind, d1, d2) end
 	elseif kind == NoteOn or kind == NoteOff then
@@ -386,8 +387,8 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 		N.md_controllers_refresh(tg)
 	elseif kind == ProgramChange then
 		if settings.rx_program_change
-		   and N.md_global_get(ParamPerfChannel) == Disabled then
-			N.md_program(tg, d1)
+		   and S.md_global_get(ParamPerfChannel) == Disabled then
+			S.md_program(tg, d1)
 		end
 	elseif kind == PitchBend then
 		if n < 3 then return end
@@ -404,7 +405,7 @@ local function message(device, data, n, cable)
 	if n == 7 and status == SysEx and data[1] == 0x43 and data[3] == 0x04
 	   and data[4] == 0x01 and data[6] == SysExEnd then
 		-- TX816: F0 43 1n 04 01 cc F7 sets TG n+1 to channel cc
-		N.md_midi_channel(band(data[2], 15), band(data[5], 15))
+		S.md_midi_channel(band(data[2], 15), band(data[5], 15))
 		return
 	elseif n == 8 and status == SysEx and data[1] == 0x7F and data[2] == 0x7F
 	   and data[3] == 0x04 and data[4] == 0x01 and data[7] == SysExEnd then
@@ -422,7 +423,7 @@ local function message(device, data, n, cable)
 
 	local checked = false
 	for tg = 0, md_tg_count() - 1 do
-		local tgch = md_tg_get(tg, ParamMIDIChannel)
+		local tgch = tg_channel(tg)
 		if (tgch == ch or tgch == Omni)
 		   and tg_message(tg, tgch, kind, ch, data, n) == "system"
 		   and not checked then

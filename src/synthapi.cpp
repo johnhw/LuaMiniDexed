@@ -411,6 +411,12 @@ unsigned md_bank_next (unsigned nBank, int bUp)
 	return bUp ? pLoader->GetNextBankUp (nBank) : pLoader->GetNextBankDown (nBank);
 }
 
+int md_bank_valid (unsigned nBank)
+{
+	return s_pSynth != 0 && nBank <= CSysExFileLoader::MaxVoiceBankID
+	       && s_pSynth->GetSysExFileLoader ()->IsValidBank (nBank);
+}
+
 unsigned md_master_volume_get (void)
 {
 	return s_pSynth != 0 ? s_pSynth->GetMasterVolume127 () : 0;
