@@ -205,7 +205,9 @@ extern "C"
 	X (int, md_test_perf_save, (const char *pIn, const char *pOut, unsigned nTGs)) \
 	X (int, md_test_perf_list, (unsigned nTGs, char *pDump, unsigned nSize)) \
 	X (int, md_test_voices, (const char *pDir, int bHeaderless, char *pDump, unsigned nSize)) \
-	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount))
+	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
+	X (int, md_test_button, (const unsigned *pConfig, const uint8_t *pLevels, \
+				 unsigned nSteps, uint8_t *pEvents))
 
 extern "C"
 {

@@ -25,6 +25,8 @@
 #include "performanceconfig.h"
 #include "sysexfileloader.h"
 #include "mididevice.h"
+#include "uibuttons.h"
+#include "midipin.h"
 #include <circle/timer.h>
 #include <string.h>
 #include <stdio.h>
@@ -263,6 +265,31 @@ int md_test_midi_gen (const char *pDevice, unsigned nPeriodMs, unsigned nCount)
 	s_Generator.nRemaining = nCount;
 	s_Generator.nIndex = 0;
 	CTimer::Get ()->StartKernelTimer (s_Generator.nTicks, GeneratorHandler);
+
+	return 1;
+}
+
+// Steps a CUIButton through a sequence of pin levels (0: pressed) and
+// writes the event it returns at each step. pConfig: double click and long
+// press timeouts (in steps), then the click, double click and long press
+// events (CUIButton::BtnEvent, 0: none). The button reads a MIDI pin, which
+// takes the levels.
+int md_test_button (const unsigned *pConfig, const uint8_t *pLevels, unsigned nSteps,
+		    uint8_t *pEvents)
+{
+	CUIButton *pButton = new CUIButton;
+	pButton->Initialize (ccToMidiPin (1), pConfig[0], pConfig[1]);
+	pButton->setClickEvent ((CUIButton::BtnEvent) pConfig[2]);
+	pButton->setDoubleClickEvent ((CUIButton::BtnEvent) pConfig[3]);
+	pButton->setLongPressEvent ((CUIButton::BtnEvent) pConfig[4]);
+
+	for (unsigned i = 0; i < nSteps; i++)
+	{
+		pButton->Write (pLevels[i] == 0 ? 127 : 0);
+		pEvents[i] = (uint8_t) pButton->Read ();
+	}
+
+	delete pButton;
 
 	return 1;
 }
