@@ -132,12 +132,38 @@ commands.route = { function(args)
 end, "[DEVICE|* [on|off]]", "let Lua play the notes from a device (phase D0)" }
 
 commands.latency = { function(args)
+	local main = require "main"
 	if args[1] == "reset" then
 		midi.reset_latency()
+		main.reset_loop()
 		return
 	end
 	log("latency: %s", midi.latency_report())
+	local l = main.loop
+	log("main loop: %d ticks, longest gap %d us (%d over 5 ms), longest tick %d us",
+	    l.ticks, l.max_gap, l.gaps_over_5ms, l.max_tick)
 end, "[reset]", "note latency of the notes Lua played" }
+
+commands.gen = { function(args)
+	local device, ms, count = args[1], tonumber(args[2]), tonumber(args[3])
+	if not (device and ms and count) then return nil, "usage: gen DEVICE MS COUNT" end
+	if native.md_test_midi_gen(device, ms, count) == 0 then
+		return nil, "a generator is still running"
+	end
+end, "DEVICE MS COUNT", "send COUNT notes on/off from a timer IRQ, one every MS" }
+
+commands.perf = { function(args)
+	local what, n = args[1], tonumber(args[2])
+	if what == "load" and n then
+		native.md_perf_select(n)
+	elseif what == "bank" and n then
+		native.md_perf_bank_select(n)
+	elseif what == "save" then
+		if native.md_perf_save() == 0 then return nil, "no performance folder" end
+	else
+		return nil, "usage: perf load ID | bank ID | save"
+	end
+end, "load ID|bank ID|save", "load or save a performance in the synth (0-based)" }
 
 commands.lua = { function(_, rest)
 	local chunk, err = loadstring("return " .. rest, "=console")

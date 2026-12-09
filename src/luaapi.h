@@ -130,12 +130,17 @@ extern "C"
 	X (void, md_global_set, (unsigned nParameter, int nValue))	\
 	X (int, md_global_get, (unsigned nParameter))			\
 	X (void, md_master_volume, (float fVolume))			\
+	/* Performances: done later in the main loop (CMiniDexed::Process) */ \
+	X (void, md_perf_select, (unsigned nID))			\
+	X (void, md_perf_bank_select, (unsigned nBank))			\
+	X (int, md_perf_save, (void))					\
 									\
 	/* Reference C++ code for equivalence tests (luatest.cpp) */	\
 	X (int, md_test_perf_load, (const char *pPath, char *pDump, unsigned nSize)) \
 	X (int, md_test_perf_save, (const char *pIn, const char *pOut, unsigned nTGs)) \
 	X (int, md_test_perf_list, (unsigned nTGs, char *pDump, unsigned nSize)) \
-	X (int, md_test_voices, (const char *pDir, int bHeaderless, char *pDump, unsigned nSize))
+	X (int, md_test_voices, (const char *pDir, int bHeaderless, char *pDump, unsigned nSize)) \
+	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount))
 
 extern "C"
 {

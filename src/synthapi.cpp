@@ -183,3 +183,22 @@ void md_master_volume (float fVolume)
 {
 	if (s_pSynth != 0) s_pSynth->setMasterVolume (fVolume);
 }
+
+// Performances. These ask the synthesizer to load or save; it does so in
+// its next CMiniDexed::Process (main loop).
+void md_perf_select (unsigned nID)
+{
+	if (s_pSynth != 0) s_pSynth->SetNewPerformance (nID);
+}
+
+void md_perf_bank_select (unsigned nBank)
+{
+	if (s_pSynth != 0) s_pSynth->SetNewPerformanceBank (nBank);
+}
+
+// Saves the current performance to its file. Returns 0 if there is no
+// performance folder.
+int md_perf_save (void)
+{
+	return s_pSynth != 0 && s_pSynth->SavePerformance (false) ? 1 : 0;
+}

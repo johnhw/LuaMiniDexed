@@ -429,6 +429,57 @@ See `notes/lua-plan.md` for the plan.
     dominates. Four deliberate faults were each caught: the name truncation,
     value clamping, the headerless size rule, and the built-in bank.
 
+### Phase D0: note on/off in Lua, latency
+
+* **Routing:** `md_midi_route(device, mask)` (in `luaapi.cpp`) chooses, per
+  device or for all (`"*"`, which includes devices that appear later), which
+  message types Lua handles instead of the C++ MIDI handler. `PushMIDI`
+  decides once per message as it queues it and stores the decision in
+  `md_event.routed`, so exactly one side plays each message, even while the
+  routing changes.
+  * A full queue sends the message back to C++, so no note is lost.
+  * If Lua stops, `CLuaAPI::ResetRoutes` gives all MIDI back to C++.
+* **Using it:**
+  * `src/lua/midi.lua` plays the routed note on/off and keeps latency
+    statistics (`midi.latency`).
+  * The setting is `LuaMIDINotes=*` (or device names separated by commas) in
+    `minidexed.ini`. Lua reads it through `config.current`.
+  * Console commands:
+    * `route [DEVICE|* [on|off]]` changes the routing.
+    * `latency [reset]` shows the note latency and the main loop timing.
+    * `gen DEVICE MS COUNT` starts a kernel-timer (IRQ) note source that
+      stands in for a USB device.
+    * `perf load N|bank N|save` triggers a performance change or save in
+      the synth.
+* **Equivalence test:** `tests/run-notes.sh` runs `tests/cmd/notes.cmd` (C++
+  plays) and `notes-lua.cmd` (Lua plays). Both run the same cases
+  (`notes-body.cmd`): channels, omni, velocity 0, a 2-byte note, velocity 128
+  and note 255. The synth trace lines must match, and they do (19 lines).
+  * The console's `midi` command now drains the queue right after injecting,
+    as an IRQ would be handled at once. Without that, a later message that
+    C++ handles overtakes an earlier note that Lua handles.
+  * **This ordering is a real issue while only notes go through Lua:** a CC
+    or pitch bend sent just after a note can reach the synth before it. D1
+    fixes it by sending all messages through Lua in order.
+* **Latency:** `tests/run-qemu.sh -t 120 tests/cmd/latency.cmd` sends notes
+  every 10 ms from a timer IRQ, 300 per phase. The measured span runs from
+  the IRQ to `keydown`/`keyup`. Results in QEMU (64-bit, JIT):
+
+  | phase                   | mean   | p99      | max   | main loop: longest gap outside Lua |
+  |-------------------------|--------|----------|-------|------------------------------------|
+  | idle                    | 111 us | < 2 ms   | 2 ms  | 7 ms                               |
+  | during 4 perf loads     | 368 us | < 20 ms  | 15 ms | 19 ms                              |
+  | during 3 perf saves     | 922 us | < 50 ms  | 42 ms | 45 ms                              |
+
+  * Lua's own dispatch is fast: about 290 of every 300 notes take under
+    250 us.
+  * The long delays happen while the main loop is stuck in C++
+    `CMiniDexed::Process`, loading or saving (in QEMU, the SD writes are
+    slow).
+  * QEMU's timing jitter is large: one idle run had a 39 ms outlier. Real
+    numbers need the Pi 4. There, use `LuaMIDINotes=*`, a USB keyboard and
+    the `latency` command on the serial console.
+
 ## Debugging
 
 * **GDB:** run `qemu/run.sh -g` in one terminal, then in another:

@@ -67,6 +67,15 @@ back to the drain. Phase D0 measures latency (IRQ timestamp to `keydown`) while 
 performance loads and during saves. A C++ fast path may be used temporarily if the numbers
 are bad, but it is to be removed by the end of Step 4.
 
+**D0 result (QEMU, see notes/build.md):**
+* Lua dispatch adds about 0.1 to 0.3 ms.
+* Main-loop stalls in C++ add up to 20 ms during a performance load and 45 ms
+  during a save, so notes wait that long.
+* Pure Lua stays the decision, on one condition: performance load and save
+  (and later LCD and other slow work) must not block the drain. When they
+  move to Lua (phase H), they run in steps, with `events.drain()` between TGs
+  and file chunks. Until then, routing stays off by default.
+
 ### 2.3 GC and allocation in the hot path
 
 The MIDI path must not allocate:
