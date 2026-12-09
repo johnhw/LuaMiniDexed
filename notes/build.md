@@ -313,6 +313,46 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
   the `VerifyLua` call in `kernel.cpp`. `gen-config-tests.py` reads the key
   names from `LoadNative()`, so it needs its own list by then.
 
+### Phase A: console, tracing and the native API
+
+See `notes/lua-plan.md` for the plan.
+
+* **Native API:** `src/luaapi.h` lists every C function Lua can call, once, in
+  `LUAAPI_FUNCTIONS`. `lua/native.lua` turns them into FFI function pointers:
+  `require("native").md_keydown(0, 60, 100)`.
+  * To add a function, add a line to the list and implement it, in
+    `luaapi.cpp` (generic) or `synthapi.cpp` (synthesizer).
+  * Shared structs go in `LUAAPI_TYPES`.
+* **Main loop:** `CKernel::Run` calls `CLuaEngine::Tick()` once per pass, which
+  calls `main.tick()` (`lua/main.lua`). It drains the event queue, then runs
+  the console.
+* **Event queue:** every MIDI message any `CMIDIDevice` receives is copied into
+  the queue (`CLuaAPI::PushMIDI`, IRQ-safe). Lua drains it in `events.lua`.
+  For now the C++ handler still acts on each message; Lua only counts them.
+* **Console:** when the log goes to ttyS1 (QEMU), the same UART reads commands.
+  * `help` lists them. The main ones are `midi [DEVICE] HEX...`, `wait MS`,
+    `trace CATEGORY on|off`, `lua CODE`, `run FILE`, `stats` and `quit [CODE]`.
+  * `SD:/test/boot.cmd` runs at boot if present.
+  * Interactively: `qemu/run.sh -L 3`, then type commands. There's no echo
+    while typing; each command is logged as `lua: > ...` when it runs.
+* **Tracing:** `trace: <category> ...` lines (`src/trace.h`, `lua/trace.lua`).
+  The categories are `synth` (every `CMiniDexed` setter), `midi` (messages
+  received), `event` (drained by Lua), `lcd` and `menu`.
+  * Lines are buffered and written from the main loop. Circle's serial driver
+    drops anything written with IRQs off, which includes everything under
+    `m_MIDISpinLock` and USB MIDI in an IRQ.
+* **Tests:** `tests/run-qemu.sh tests/cmd/NAME.cmd [tests/expected/NAME.trace]`
+  sends a command file to QEMU and collects the trace lines into
+  `qemu/out/NAME.trace`. With an expected file, it diffs them.
+  * `smoke.trace` is the C++ reference output for `smoke.cmd`.
+  * `queue.cmd` overflows the event queue (512 events) and checks the drop
+    count.
+* **`lfs`:** `lua/lfs.lua` provides the LuaFileSystem API (`dir`, `attributes`,
+  `mkdir`, `rmdir`) over FatFs.
+* **Third-party libraries:** in `lua/3rdparty/`, embedded under their own
+  names. So far only `inspect`. The `lua` console command uses it to print
+  results.
+
 ## Debugging
 
 * **GDB:** run `qemu/run.sh -g` in one terminal, then in another:

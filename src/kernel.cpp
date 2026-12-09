@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "kernel.h"
+#include "luaapi.h"
 #include <circle/logger.h>
 #include <circle/synchronize.h>
 #include <circle/gpiopin.h>
@@ -64,6 +65,7 @@ bool CKernel::Initialize (void)
 		return FALSE;
 	}
 	m_Lua.SelfTest ();
+	CLuaAPI::SetConsole (mpSerial);		// 0 unless logging to ttyS1
 
 	if (!m_GPIOManager.Initialize ())
 	{
@@ -156,6 +158,9 @@ bool CKernel::Initialize (void)
 		return FALSE;
 	}
 
+	CLuaAPI::SetSynthesizer (m_pDexed);
+	m_Lua.Start ();
+
 	return TRUE;
 }
 
@@ -168,6 +173,8 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		boolean bUpdated = m_pUSB->UpdatePlugAndPlay ();
 
 		m_pDexed->Process(bUpdated);
+
+		m_Lua.Tick ();
 
 		if (mbScreenAvailable)
 		{

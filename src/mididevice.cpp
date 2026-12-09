@@ -29,6 +29,8 @@
 #include <assert.h>
 #include "midi.h"
 #include "userinterface.h"
+#include "luaapi.h"
+#include "trace.h"
 
 LOGMODULE ("mididevice");
 
@@ -57,7 +59,8 @@ CMIDIDevice::TDeviceMap CMIDIDevice::s_DeviceMap;
 CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig, CUserInterface *pUI)
 :	m_pSynthesizer (pSynthesizer),
 	m_pConfig (pConfig),
-	m_pUI (pUI)
+	m_pUI (pUI),
+	m_nEventDevice (0)
 {
 	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
 	{
@@ -188,6 +191,16 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		printf("\n");
 	}
 */
+
+	if (g_nTraceMask & TraceMIDI)
+	{
+		char Hex[100];
+		TraceHex (pMessage, nLength, Hex, sizeof Hex);
+		TraceWrite (TraceMIDI, "%s %u %s", m_DeviceName.c_str (), nCable, Hex);
+	}
+
+	// Copy to the Lua event queue (Lua only counts the events for now)
+	CLuaAPI::PushMIDI (m_nEventDevice, pMessage, nLength, nCable);
 
 	// Handle MIDI Thru
 	bool canThru = TRUE;
@@ -722,6 +735,49 @@ void CMIDIDevice::AddDevice (const char *pDeviceName)
 	assert (!m_DeviceName.empty ());
 
 	s_DeviceMap.insert (std::pair<std::string, CMIDIDevice *> (pDeviceName, this));
+
+	m_nEventDevice = CLuaAPI::RegisterDevice (pDeviceName);
+}
+
+bool CMIDIDevice::InjectMessage (const char *pDeviceName, const u8 *pMessage,
+				 size_t nLength, unsigned nCable)
+{
+	TDeviceMap::const_iterator Iterator = s_DeviceMap.find (pDeviceName);
+	if (Iterator == s_DeviceMap.end ())
+	{
+		return false;
+	}
+
+	Iterator->second->MIDIMessageHandler (pMessage, nLength, nCable);
+
+	return true;
+}
+
+// Formats a message as hex bytes ("90 3C 64") into pBuffer, for trace lines.
+// Long messages end in "... (n bytes)". Does not allocate (may run in an IRQ).
+void CMIDIDevice::TraceHex (const u8 *pMessage, size_t nLength,
+			    char *pBuffer, size_t nSize)
+{
+	static const char Digits[] = "0123456789ABCDEF";
+	size_t nPos = 0;
+	for (size_t i = 0; i < nLength; i++)
+	{
+		if (nPos + 4 + 20 > nSize)
+		{
+			snprintf (pBuffer + nPos, nSize - nPos, "... (%u bytes)", (unsigned) nLength);
+
+			return;
+		}
+
+		if (i > 0)
+		{
+			pBuffer[nPos++] = ' ';
+		}
+		pBuffer[nPos++] = Digits[pMessage[i] >> 4];
+		pBuffer[nPos++] = Digits[pMessage[i] & 0x0F];
+	}
+
+	pBuffer[nPos] = '\0';
 }
 
 bool CMIDIDevice::HandleMIDISystemCC(const u8 ucCC, const u8 ucCCval)

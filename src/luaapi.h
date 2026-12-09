@@ -1,0 +1,156 @@
+//
+// luaapi.h
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+// The C functions and types that Lua calls through the FFI.
+//
+// Each function is listed once, in LUAAPI_FUNCTIONS below. The list declares
+// the C prototypes and builds the table that Lua's "native" module
+// (lua/native.lua) turns into FFI function pointers, so the C and Lua sides
+// cannot disagree. Types shared with Lua are declared with LUAAPI_TYPE, which
+// both defines them for C++ and passes their text to ffi.cdef().
+//
+// All functions are called on core 0 from the main loop (never from an IRQ),
+// unless their comment says otherwise.
+//
+#ifndef _luaapi_h
+#define _luaapi_h
+
+#include <stdint.h>
+#include <stddef.h>
+
+struct lua_State;
+class CDevice;
+class CMiniDexed;
+
+#define LUAAPI_STR_(...)	#__VA_ARGS__
+#define LUAAPI_STR(...)		LUAAPI_STR_(__VA_ARGS__)
+
+// Types shared with Lua
+#define LUAAPI_TYPES							\
+	/* An input event: a MIDI message from a device (see md_ev_*) */	\
+	typedef struct md_event						\
+	{								\
+		uint32_t time;		/* CTimer clock ticks (us) */	\
+		uint16_t length;	/* message length in bytes */	\
+		uint8_t device;		/* md_ev_device_name() */	\
+		uint8_t cable;						\
+		uint8_t data[4];	/* bytes 0..3; longer messages: */	\
+					/* read them with md_ev_read_long() */	\
+	} md_event;							\
+									\
+	/* A file or directory (see md_fs_*) */				\
+	typedef struct md_fileinfo					\
+	{								\
+		uint32_t size;						\
+		uint16_t date;		/* FAT date and time */		\
+		uint16_t time;						\
+		uint8_t attrib;		/* FAT attributes, 0x10: directory */	\
+		char name[256];						\
+	} md_fileinfo;
+
+extern "C"
+{
+	LUAAPI_TYPES
+}
+
+// X (return type, name, (parameters))
+#define LUAAPI_FUNCTIONS(X)						\
+	/* Events (luaapi.cpp) */					\
+	X (int, md_ev_pop, (md_event *pEvent))				\
+	X (unsigned, md_ev_read_long, (uint8_t *pBuffer, unsigned nSize)) \
+	X (const char *, md_ev_device_name, (unsigned nDevice))		\
+	X (unsigned, md_ev_dropped, (void))				\
+									\
+	/* Serial console (luaapi.cpp) */				\
+	X (int, md_con_read, (uint8_t *pBuffer, unsigned nSize))	\
+									\
+	/* Tracing (luaapi.cpp, see trace.h) */				\
+	X (void, md_trace_set_mask, (unsigned nMask))			\
+	X (unsigned, md_trace_get_mask, (void))				\
+	X (void, md_trace_write, (const char *pText))			\
+	X (void, md_trace_flush, (void))				\
+									\
+	/* Time and system (luaapi.cpp) */				\
+	X (uint64_t, md_clock_us, (void))				\
+	X (void, md_exit, (int nCode))					\
+									\
+	/* Files and directories (luaapi.cpp), paths like "SD:/dir" */	\
+	X (int, md_fs_dir_open, (const char *pPath))			\
+	X (int, md_fs_dir_next, (int nHandle, md_fileinfo *pInfo))	\
+	X (void, md_fs_dir_close, (int nHandle))			\
+	X (int, md_fs_stat, (const char *pPath, md_fileinfo *pInfo))	\
+	X (int, md_fs_mkdir, (const char *pPath))			\
+	X (int, md_fs_unlink, (const char *pPath))			\
+	X (int, md_fs_rename, (const char *pOld, const char *pNew))	\
+									\
+	/* MIDI (synthapi.cpp) */					\
+	X (int, md_midi_inject, (const char *pDevice, const uint8_t *pMessage, \
+				 unsigned nLength, unsigned nCable))	\
+									\
+	/* Synthesizer (synthapi.cpp) */				\
+	X (unsigned, md_tg_count, (void))				\
+	X (void, md_keydown, (unsigned nTG, int nNote, unsigned nVelocity)) \
+	X (void, md_keyup, (unsigned nTG, int nNote))			\
+	X (void, md_sustain, (unsigned nTG, int bOn))			\
+	X (void, md_sostenuto, (unsigned nTG, int bOn))			\
+	X (void, md_hold, (unsigned nTG, int bOn))			\
+	X (void, md_panic, (unsigned nTG))				\
+	X (void, md_notes_off, (unsigned nTG))				\
+	X (void, md_pitchbend, (unsigned nTG, int nValue))		\
+	X (void, md_modwheel, (unsigned nTG, unsigned nValue))		\
+	X (void, md_breath, (unsigned nTG, unsigned nValue))		\
+	X (void, md_foot, (unsigned nTG, unsigned nValue))		\
+	X (void, md_aftertouch, (unsigned nTG, unsigned nValue))	\
+	X (void, md_program, (unsigned nTG, unsigned nProgram))		\
+	X (void, md_bank_msb, (unsigned nTG, unsigned nBank))		\
+	X (void, md_bank_lsb, (unsigned nTG, unsigned nBank))		\
+	X (void, md_tg_set, (unsigned nTG, unsigned nParameter, int nValue)) \
+	X (int, md_tg_get, (unsigned nTG, unsigned nParameter))		\
+	X (void, md_global_set, (unsigned nParameter, int nValue))	\
+	X (int, md_global_get, (unsigned nParameter))			\
+	X (void, md_master_volume, (float fVolume))
+
+extern "C"
+{
+#define LUAAPI_PROTOTYPE(type, name, params)	type name params;
+	LUAAPI_FUNCTIONS (LUAAPI_PROTOTYPE)
+#undef LUAAPI_PROTOTYPE
+}
+
+// C++ side
+class CLuaAPI
+{
+public:
+	// Stores the table _NATIVE { cdef = "...", { name, pointer, "type" }, ... }
+	// in the Lua state, for lua/native.lua
+	static void Register (lua_State *L);
+
+	// The device md_con_read() reads from (the debug UART), or 0
+	static void SetConsole (CDevice *pDevice);
+
+	// The synthesizer the md_* synthesizer functions control (synthapi.cpp)
+	static void SetSynthesizer (CMiniDexed *pSynthesizer);
+
+	// Event queue producers. May be called from IRQ handlers on core 0.
+	static unsigned RegisterDevice (const char *pName);	// returns the device id
+	static void PushMIDI (unsigned nDevice, const uint8_t *pMessage,
+			      size_t nLength, unsigned nCable);
+};
+
+#endif

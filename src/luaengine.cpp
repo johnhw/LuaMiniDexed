@@ -19,6 +19,7 @@
 //
 #include "luaengine.h"
 #include "execmem.h"
+#include "luaapi.h"
 #include <circle/logger.h>
 #include <circle/timer.h>
 #include <assert.h>
@@ -53,7 +54,9 @@ static const size_t ExecMemPoolSize = 2 * 1024 * 1024;
 static const size_t ExecMemCallbackReserve = 64 * 1024;	// not used for JIT code
 
 CLuaEngine::CLuaEngine (void)
-:	m_pState (0)
+:	m_pState (0),
+	m_nTickRef (LUA_NOREF),
+	m_bTickFailed (false)
 {
 }
 
@@ -84,6 +87,9 @@ bool CLuaEngine::Initialize (void)
 
 	lua_pushcfunction (m_pState, Print);
 	lua_setglobal (m_pState, "print");
+
+	// The C functions Lua calls through the FFI (lua/native.lua)
+	CLuaAPI::Register (m_pState);
 
 	// Module search: SD card first, then the built-in modules
 	lua_getglobal (m_pState, "package");
@@ -179,6 +185,57 @@ bool CLuaEngine::CallFunction (const char *pModule, const char *pFunction,
 	lua_insert (L, nBase+1);		// function below the arguments
 
 	return Call (nArgs, nResults);
+}
+
+bool CLuaEngine::Start (void)
+{
+	assert (m_pState != 0);
+	lua_State *L = m_pState;
+
+	if (!CallFunction ("main", "start", 0, 0))
+	{
+		return false;
+	}
+
+	lua_getglobal (L, "require");
+	lua_pushstring (L, "main");
+	if (!Call (1, 1))
+	{
+		return false;
+	}
+
+	lua_getfield (L, -1, "tick");
+	lua_remove (L, -2);
+	if (!lua_isfunction (L, -1))
+	{
+		LOGERR ("main.tick is not a function");
+		lua_pop (L, 1);
+
+		return false;
+	}
+
+	m_nTickRef = luaL_ref (L, LUA_REGISTRYINDEX);
+
+	return true;
+}
+
+void CLuaEngine::Tick (void)
+{
+	md_trace_flush ();
+
+	if (m_nTickRef == LUA_NOREF || m_bTickFailed)
+	{
+		return;
+	}
+
+	lua_rawgeti (m_pState, LUA_REGISTRYINDEX, m_nTickRef);
+	if (!Call (0))
+	{
+		// Stop calling a failing tick(), so the log is not flooded. The
+		// serial console runs in tick() too, so it is gone as well.
+		LOGERR ("main.tick() failed, Lua stopped");
+		m_bTickFailed = true;
+	}
 }
 
 // Calls the function below the nArgs arguments on the stack

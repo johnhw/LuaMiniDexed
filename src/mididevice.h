@@ -58,12 +58,20 @@ public:
 	void SendSystemExclusiveVoice(uint8_t nVoice, const std::string& deviceName, unsigned nCable, uint8_t nTG);
 	const std::string& GetDeviceName() const { return m_DeviceName; }
 
+	// Passes a message to the handler of the device with this name, as if
+	// the device had received it (for the serial console and tests)
+	static bool InjectMessage (const char *pDeviceName, const u8 *pMessage,
+				   size_t nLength, unsigned nCable = 0);
+
 protected:
 	void MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsigned nCable = 0);
 	void AddDevice (const char *pDeviceName);
 	void HandleSystemExclusive(const uint8_t* pMessage, const size_t nLength, const unsigned nCable, const uint8_t nTG);
 
 private:
+	static void TraceHex (const u8 *pMessage, size_t nLength,
+			      char *pBuffer, size_t nSize);
+
 	bool HandleMIDISystemCC(const u8 ucCC, const u8 ucCCval);
 
 private:
@@ -81,6 +89,7 @@ private:
 	unsigned m_nMIDIGlobalExpression;
 
 	std::string m_DeviceName;
+	unsigned m_nEventDevice;	// device id in the Lua event queue
 
 	typedef std::unordered_map<std::string, CMIDIDevice *> TDeviceMap;
 	static TDeviceMap s_DeviceMap;

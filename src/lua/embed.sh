@@ -2,7 +2,9 @@
 #
 # Writes an assembler file to stdout that builds the given Lua files into
 # the kernel, with a table LuaEmbeddedModules { name, start, end } ending
-# in a null entry (see luaengine.cpp). lua/foo/bar.lua becomes "foo.bar".
+# in a null entry (see luaengine.cpp). lua/foo/bar.lua becomes "foo.bar";
+# third-party modules keep their own names: lua/3rdparty/inspect.lua is
+# "inspect".
 #
 # usage: embed.sh lua/config.lua lua/properties.lua ... > luamodules.S
 
@@ -20,7 +22,7 @@ echo "	.dc.a 0, 0, 0"
 
 i=0
 for f in "$@"; do
-	name=$(echo "$f" | sed -e 's|^lua/||' -e 's|\.lua$||' -e 's|/|.|g')
+	name=$(echo "$f" | sed -e 's|^lua/3rdparty/||' -e 's|^lua/||' -e 's|\.lua$||' -e 's|/|.|g')
 	echo ".Lname$i:	.asciz \"$name\""
 	echo ".Lstart$i:	.incbin \"$f\""
 	echo ".Lend$i:"

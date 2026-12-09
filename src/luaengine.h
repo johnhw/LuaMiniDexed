@@ -53,6 +53,13 @@ public:
 	// Checks the interpreter, FFI and file loading; logs the results
 	bool SelfTest (void);
 
+	// Calls main.start() (lua/main.lua) once the system is up, and keeps
+	// main.tick for Tick()
+	bool Start (void);
+
+	// Calls main.tick() from the main loop
+	void Tick (void);
+
 	lua_State *GetState (void)	{ return m_pState; }
 
 private:
@@ -65,6 +72,8 @@ private:
 
 private:
 	lua_State *m_pState;
+	int m_nTickRef;			// registry reference to main.tick, or LUA_NOREF
+	bool m_bTickFailed;
 };
 
 #endif

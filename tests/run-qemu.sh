@@ -1,0 +1,64 @@
+#!/bin/bash
+#
+# Run a console command file in QEMU and collect its trace lines.
+#
+# The command file (see src/lua/console.lua) is sent to the serial console.
+# It should end with "quit". The "trace: ..." lines of the log, without
+# timestamps, are written to qemu/out/NAME.trace, and compared with EXPECTED
+# if given. The full log is in qemu/out/NAME.log.
+#
+# Usage: tests/run-qemu.sh [-t SECS] CMDFILE [EXPECTED]
+#   -t SECS   time limit (default 60)
+#
+# Exit status: 0 if the run reached "quit" (and the trace matches EXPECTED),
+# 1 otherwise. Run qemu/build.sh and qemu/make-sd.sh first.
+#
+set -e
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+TIMEOUT=60
+
+while getopts "t:" opt; do
+	case $opt in
+	t) TIMEOUT=$OPTARG ;;
+	*) sed -n '2,15p' "$0" >&2; exit 1 ;;
+	esac
+done
+shift $((OPTIND-1))
+
+CMDFILE=$1
+EXPECTED=$2
+[ -f "$CMDFILE" ] || { sed -n '2,15p' "$0" >&2; exit 1; }
+
+NAME=$(basename "$CMDFILE" .cmd)
+OUT=$REPO/qemu/out
+LOG=$OUT/$NAME.log
+TRACE=$OUT/$NAME.trace
+mkdir -p "$OUT"
+
+"$REPO/qemu/run.sh" -t "$TIMEOUT" -L 3 -i "$CMDFILE" > "$LOG" 2>&1 || true
+
+sed -n 's/^.* trace: //p' "$LOG" | tr -d '\r' > "$TRACE"
+
+STATUS=0
+if ! grep -q "luaapi: Exit (" "$LOG"; then
+	echo "$NAME: did not reach 'quit' within $TIMEOUT s (see $LOG)" >&2
+	STATUS=1
+fi
+if grep -q "Lua stopped\|unknown command\|stack traceback" "$LOG"; then
+	echo "$NAME: Lua or console errors (see $LOG)" >&2
+	STATUS=1
+fi
+
+if [ -n "$EXPECTED" ]; then
+	if diff -u "$EXPECTED" "$TRACE"; then
+		echo "$NAME: trace matches $(basename "$EXPECTED") ($(wc -l < "$TRACE") lines)"
+	else
+		echo "$NAME: trace DIFFERS from $(basename "$EXPECTED")" >&2
+		STATUS=1
+	fi
+else
+	echo "$NAME: $(wc -l < "$TRACE") trace lines in $TRACE"
+fi
+
+exit $STATUS

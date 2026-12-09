@@ -1,0 +1,209 @@
+-- console.lua: a command console on the debug UART, for testing and
+-- development (see notes/lua-plan.md, section 2.6).
+--
+-- Commands are lines of text, read from the serial console (when the log goes
+-- to ttyS1, as in QEMU) or from script files. Lines starting with "#" are
+-- comments. "help" lists the commands. SD:/test/boot.cmd runs at boot if it
+-- exists.
+--
+-- Commands are run in order; "wait" holds back the following commands
+-- without blocking the main loop.
+
+local ffi = require "ffi"
+local native = require "native"
+local trace = require "trace"
+local events = require "events"
+
+local M = {}
+
+local ScriptDir = "SD:/test/"
+local DefaultMIDIDevice = "umidi1"
+
+local readbuf = ffi.new("uint8_t[256]")
+local partial = ""		-- received text without a line end yet
+local pending = {}		-- lines waiting to run
+local resume_at = 0		-- clock (us) before which nothing runs ("wait")
+
+local function clock_us()
+	return tonumber(native.md_clock_us())
+end
+
+local function log(fmt, ...)
+	print(fmt:format(...))
+end
+
+-- Queues lines to run; at the front (before the lines already waiting)
+-- for scripts started with "run", so they run before what follows them
+local function queue(lines, at_front)
+	if at_front then
+		for i = #lines, 1, -1 do table.insert(pending, 1, lines[i]) end
+	else
+		for i = 1, #lines do pending[#pending + 1] = lines[i] end
+	end
+end
+
+local function read_script(name)
+	local path = name:find(":") and name or ScriptDir .. name
+	local f, err = io.open(path, "r")
+	if not f then return nil, err end
+	local lines = {}
+	for line in f:lines() do lines[#lines + 1] = line end
+	f:close()
+	return lines, path
+end
+
+-- Commands: name -> { function(args, line), "usage", "description" }
+local commands = {}
+
+local function words(s)
+	local t = {}
+	for w in s:gmatch("%S+") do t[#t + 1] = w end
+	return t
+end
+
+commands.help = { function()
+	local names = {}
+	for name in pairs(commands) do names[#names + 1] = name end
+	table.sort(names)
+	for _, name in ipairs(names) do
+		log("  %-28s %s", name .. " " .. commands[name][2], commands[name][3])
+	end
+end, "", "list the commands" }
+
+commands.echo = { function(_, rest)
+	log("%s", rest)
+end, "TEXT", "write TEXT to the log" }
+
+commands.midi = { function(args)
+	local device = DefaultMIDIDevice
+	local first = 1
+	if args[1] and not args[1]:match("^%x%x?$") then
+		device, first = args[1], 2
+	end
+	local n = #args - first + 1
+	if n < 1 then return nil, "no bytes" end
+	local bytes = ffi.new("uint8_t[?]", n)
+	for i = first, #args do
+		local b = tonumber(args[i], 16)
+		if not b or b > 255 then return nil, "not a hex byte: " .. args[i] end
+		bytes[i - first] = b
+	end
+	if native.md_midi_inject(device, bytes, n, 0) == 0 then
+		return nil, "no MIDI device " .. device
+	end
+end, "[DEVICE] HEX...", "inject a MIDI message (default device " .. DefaultMIDIDevice .. ")" }
+
+commands.wait = { function(args)
+	local ms = tonumber(args[1])
+	if not ms then return nil, "usage: wait MS" end
+	resume_at = clock_us() + ms * 1000
+end, "MS", "wait before running the next command" }
+
+commands.trace = { function(args)
+	if not args[1] then
+		log("tracing: %s", table.concat(trace.list(), " "))
+		return
+	end
+	local on = args[2] ~= "off"
+	return trace.enable(args[1], on)
+end, "[CATEGORY|all [on|off]]", "switch trace lines on or off (synth midi lcd menu event)" }
+
+commands.stats = { function()
+	local devices = {}
+	for name, count in pairs(events.count_by_device) do
+		devices[#devices + 1] = ("%s=%d"):format(name, count)
+	end
+	table.sort(devices)
+	log("events: %d (%s), dropped %d; Lua memory %d KB",
+	    events.count, table.concat(devices, " "), events.dropped(),
+	    collectgarbage("count"))
+end, "", "event counts and memory use" }
+
+commands.lua = { function(_, rest)
+	local chunk, err = loadstring("return " .. rest, "=console")
+	if not chunk then
+		chunk, err = loadstring(rest, "=console")
+	end
+	if not chunk then return nil, err end
+	local results = { pcall(chunk) }
+	if not results[1] then return nil, results[2] end
+	if #results > 1 then
+		local inspect = require "inspect"
+		local out = {}
+		for i = 2, table.maxn(results) do out[#out + 1] = inspect(results[i]) end
+		log("%s", table.concat(out, "\t"))
+	end
+end, "CODE", "run Lua code (expressions are printed)" }
+
+commands.run = { function(args)
+	if not args[1] then return nil, "usage: run FILE" end
+	local lines, err = read_script(args[1])
+	if not lines then return nil, err end
+	queue(lines, true)
+end, "FILE", "run a command file (relative to " .. ScriptDir .. ")" }
+
+commands.quit = { function(args)
+	native.md_exit(tonumber(args[1]) or 0)
+end, "[CODE]", "exit QEMU (halts on real hardware)" }
+
+for _, name in ipairs { "btn", "enc" } do
+	commands[name] = { function()
+		return nil, "not implemented yet (phase E)"
+	end, "...", "button and encoder events (phase E)" }
+end
+
+-- Runs one command line
+function M.execute(line)
+	line = line:gsub("^%s+", ""):gsub("%s+$", "")
+	if line == "" or line:sub(1, 1) == "#" then return end
+
+	log("> %s", line)
+
+	local name, rest = line:match("^(%S+)%s*(.*)$")
+	local command = commands[name]
+	if not command then
+		log("unknown command '%s' (try 'help')", name)
+		return
+	end
+	local ok, result, err = pcall(command[1], words(rest), rest)
+	native.md_trace_flush()		-- the trace lines of this command, before the next
+	if not ok then
+		log("%s: %s", name, tostring(result))
+	elseif result == nil and err then
+		log("%s: %s", name, err)
+	end
+end
+
+-- Adds a command: fn(args, rest) returns nothing, or nil and an error message
+function M.add(name, fn, usage, description)
+	commands[name] = { fn, usage or "", description or "" }
+end
+
+function M.start()
+	local lines, path = read_script("boot.cmd")
+	if lines then
+		log("Running %s", path)
+		queue(lines)
+	end
+end
+
+-- Reads the serial console and runs the commands that are due
+function M.poll()
+	local n = native.md_con_read(readbuf, 256)
+	if n > 0 then
+		local text = partial .. ffi.string(readbuf, n)
+		local lines, done = {}, 1
+		for line, after in text:gmatch("([^\r\n]*)[\r\n]()") do
+			lines[#lines + 1] = line	-- "\r\n" adds an empty line: ignored
+			done = after
+		end
+		partial = text:sub(done)
+		queue(lines)
+	end
+
+	while pending[1] and clock_us() >= resume_at do
+		M.execute(table.remove(pending, 1))
+	end
+end
+
+return M

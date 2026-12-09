@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "minidexed.h"
+#include "trace.h"
 #include <circle/logger.h>
 #include <circle/memory.h>
 #include <circle/sound/pwmsoundbasedevice.h>
@@ -553,6 +554,8 @@ CPerformanceConfig *CMiniDexed::GetPerformanceConfig (void)
 
 void CMiniDexed::BankSelect (unsigned nBank, unsigned nTG)
 {
+	TRACE (TraceSynth, "bank tg=%u bank=%u", nTG, nBank);
+
 	nBank=constrain((int)nBank,0,16383);
 
 	assert (nTG < CConfig::AllToneGenerators);
@@ -569,6 +572,8 @@ void CMiniDexed::BankSelect (unsigned nBank, unsigned nTG)
 
 void CMiniDexed::BankSelectPerformance (unsigned nBank)
 {
+	TRACE (TraceSynth, "bank_perf bank=%u", nBank);
+
 	nBank=constrain((int)nBank,0,16383);
 
 	if (GetPerformanceConfig ()->IsValidPerformanceBank(nBank))
@@ -583,6 +588,8 @@ void CMiniDexed::BankSelectPerformance (unsigned nBank)
 
 void CMiniDexed::BankSelectMSB (unsigned nBankMSB, unsigned nTG)
 {
+	TRACE (TraceSynth, "bank_msb tg=%u msb=%u", nTG, nBankMSB);
+
 	nBankMSB=constrain((int)nBankMSB,0,127);
 
 	assert (nTG < CConfig::AllToneGenerators);
@@ -600,12 +607,16 @@ void CMiniDexed::BankSelectMSB (unsigned nBankMSB, unsigned nTG)
 
 void CMiniDexed::BankSelectMSBPerformance (unsigned nBankMSB)
 {
+	TRACE (TraceSynth, "bank_msb_perf msb=%u", nBankMSB);
+
 	nBankMSB=constrain((int)nBankMSB,0,127);
 	m_nVoiceBankIDMSBPerformance = nBankMSB;
 }
 
 void CMiniDexed::BankSelectLSB (unsigned nBankLSB, unsigned nTG)
 {
+	TRACE (TraceSynth, "bank_lsb tg=%u lsb=%u", nTG, nBankLSB);
+
 	nBankLSB=constrain((int)nBankLSB,0,127);
 
 	assert (nTG < CConfig::AllToneGenerators);
@@ -621,6 +632,8 @@ void CMiniDexed::BankSelectLSB (unsigned nBankLSB, unsigned nTG)
 
 void CMiniDexed::BankSelectLSBPerformance (unsigned nBankLSB)
 {
+	TRACE (TraceSynth, "bank_lsb_perf lsb=%u", nBankLSB);
+
 	nBankLSB=constrain((int)nBankLSB,0,127);
 
 	unsigned nBank = m_nVoiceBankIDPerformance;
@@ -633,6 +646,8 @@ void CMiniDexed::BankSelectLSBPerformance (unsigned nBankLSB)
 
 void CMiniDexed::ProgramChange (unsigned nProgram, unsigned nTG)
 {
+	TRACE (TraceSynth, "program tg=%u pgm=%u", nTG, nProgram);
+
 	assert (m_pConfig);
 
 	unsigned nBankOffset;
@@ -685,6 +700,8 @@ void CMiniDexed::ProgramChange (unsigned nProgram, unsigned nTG)
 
 void CMiniDexed::ProgramChangePerformance (unsigned nProgram)
 {
+	TRACE (TraceSynth, "program_perf pgm=%u", nProgram);
+
 	if (m_nParameter[ParameterPerformanceSelectChannel] != CMIDIDevice::Disabled)
 	{
 		// Program Change messages change Performances.
@@ -698,6 +715,8 @@ void CMiniDexed::ProgramChangePerformance (unsigned nProgram)
 
 void CMiniDexed::SetVolume (unsigned nVolume, unsigned nTG)
 {
+	TRACE (TraceSynth, "volume tg=%u v=%u", nTG, nVolume);
+
 	nVolume=constrain((int)nVolume,0,127);
 
 	assert (nTG < CConfig::AllToneGenerators);
@@ -713,6 +732,8 @@ void CMiniDexed::SetVolume (unsigned nVolume, unsigned nTG)
 
 void CMiniDexed::SetExpression (unsigned nExpression, unsigned nTG)
 {
+	TRACE (TraceSynth, "expression tg=%u v=%u", nTG, nExpression);
+
 	nExpression=constrain((int)nExpression,0,127);
 
 	assert (nTG < CConfig::AllToneGenerators);
@@ -730,6 +751,8 @@ void CMiniDexed::SetExpression (unsigned nExpression, unsigned nTG)
 
 void CMiniDexed::SetPan (unsigned nPan, unsigned nTG)
 {
+	TRACE (TraceSynth, "pan tg=%u v=%u", nTG, nPan);
+
 	nPan=constrain((int)nPan,0,127);
 
 	assert (nTG < CConfig::AllToneGenerators);
@@ -745,6 +768,8 @@ void CMiniDexed::SetPan (unsigned nPan, unsigned nTG)
 
 void CMiniDexed::SetReverbSend (unsigned nReverbSend, unsigned nTG)
 {
+	TRACE (TraceSynth, "reverb_send tg=%u v=%u", nTG, nReverbSend);
+
 	nReverbSend=constrain((int)nReverbSend,0,99);
 
 	assert (nTG < CConfig::AllToneGenerators);
@@ -759,6 +784,8 @@ void CMiniDexed::SetReverbSend (unsigned nReverbSend, unsigned nTG)
 
 void CMiniDexed::SetMasterTune (int nMasterTune, unsigned nTG)
 {
+	TRACE (TraceSynth, "master_tune tg=%u v=%d", nTG, nMasterTune);
+
 	nMasterTune=constrain((int)nMasterTune,-99,99);
 
 	assert (nTG < CConfig::AllToneGenerators);
@@ -774,6 +801,8 @@ void CMiniDexed::SetMasterTune (int nMasterTune, unsigned nTG)
 
 void CMiniDexed::SetCutoff (int nCutoff, unsigned nTG)
 {
+	TRACE (TraceSynth, "cutoff tg=%u v=%d", nTG, nCutoff);
+
 	nCutoff = constrain (nCutoff, 0, 99);
 
 	assert (nTG < CConfig::AllToneGenerators);
@@ -789,6 +818,8 @@ void CMiniDexed::SetCutoff (int nCutoff, unsigned nTG)
 
 void CMiniDexed::SetResonance (int nResonance, unsigned nTG)
 {
+	TRACE (TraceSynth, "resonance tg=%u v=%d", nTG, nResonance);
+
 	nResonance = constrain (nResonance, 0, 99);
 
 	assert (nTG < CConfig::AllToneGenerators);
@@ -806,6 +837,8 @@ void CMiniDexed::SetResonance (int nResonance, unsigned nTG)
 
 void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 {
+	TRACE (TraceSynth, "midi_channel tg=%u ch=%u", nTG, (unsigned) uchChannel);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -852,6 +885,8 @@ void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 
 void CMiniDexed::keyup (int16_t pitch, unsigned nTG)
 {
+	TRACE (TraceSynth, "keyup tg=%u note=%d", nTG, (int) pitch);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -866,6 +901,8 @@ void CMiniDexed::keyup (int16_t pitch, unsigned nTG)
 
 void CMiniDexed::keydown (int16_t pitch, uint8_t velocity, unsigned nTG)
 {
+	TRACE (TraceSynth, "keydown tg=%u note=%d vel=%u", nTG, (int) pitch, (unsigned) velocity);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -902,6 +939,8 @@ int16_t CMiniDexed::ApplyNoteLimits (int16_t pitch, unsigned nTG)
 
 void CMiniDexed::setSustain(bool sustain, unsigned nTG)
 {
+	TRACE (TraceSynth, "sustain tg=%u on=%d", nTG, (int) sustain);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -911,6 +950,8 @@ void CMiniDexed::setSustain(bool sustain, unsigned nTG)
 
 void CMiniDexed::setSostenuto(bool sostenuto, unsigned nTG)
 {
+	TRACE (TraceSynth, "sostenuto tg=%u on=%d", nTG, (int) sostenuto);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -920,6 +961,8 @@ void CMiniDexed::setSostenuto(bool sostenuto, unsigned nTG)
 
 void CMiniDexed::setHoldMode(bool holdmode, unsigned nTG)
 {
+	TRACE (TraceSynth, "hold tg=%u on=%d", nTG, (int) holdmode);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -929,6 +972,8 @@ void CMiniDexed::setHoldMode(bool holdmode, unsigned nTG)
 
 void CMiniDexed::panic(uint8_t value, unsigned nTG)
 {
+	TRACE (TraceSynth, "panic tg=%u v=%u", nTG, (unsigned) value);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -940,6 +985,8 @@ void CMiniDexed::panic(uint8_t value, unsigned nTG)
 
 void CMiniDexed::notesOff(uint8_t value, unsigned nTG)
 {
+	TRACE (TraceSynth, "notes_off tg=%u v=%u", nTG, (unsigned) value);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -951,6 +998,8 @@ void CMiniDexed::notesOff(uint8_t value, unsigned nTG)
 
 void CMiniDexed::setModWheel (uint8_t value, unsigned nTG)
 {
+	TRACE (TraceSynth, "modwheel tg=%u v=%u", nTG, (unsigned) value);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -961,6 +1010,8 @@ void CMiniDexed::setModWheel (uint8_t value, unsigned nTG)
 
 void CMiniDexed::setFootController (uint8_t value, unsigned nTG)
 {
+	TRACE (TraceSynth, "foot tg=%u v=%u", nTG, (unsigned) value);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -970,6 +1021,8 @@ void CMiniDexed::setFootController (uint8_t value, unsigned nTG)
 
 void CMiniDexed::setBreathController (uint8_t value, unsigned nTG)
 {
+	TRACE (TraceSynth, "breath tg=%u v=%u", nTG, (unsigned) value);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -979,6 +1032,8 @@ void CMiniDexed::setBreathController (uint8_t value, unsigned nTG)
 
 void CMiniDexed::setAftertouch (uint8_t value, unsigned nTG)
 {
+	TRACE (TraceSynth, "aftertouch tg=%u v=%u", nTG, (unsigned) value);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -988,6 +1043,8 @@ void CMiniDexed::setAftertouch (uint8_t value, unsigned nTG)
 
 void CMiniDexed::setPitchbend (int16_t value, unsigned nTG)
 {
+	TRACE (TraceSynth, "pitchbend tg=%u v=%d", nTG, (int) value);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -997,6 +1054,8 @@ void CMiniDexed::setPitchbend (int16_t value, unsigned nTG)
 
 void CMiniDexed::ControllersRefresh (unsigned nTG)
 {
+	TRACE (TraceSynth, "controllers_refresh tg=%u", nTG);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1006,6 +1065,8 @@ void CMiniDexed::ControllersRefresh (unsigned nTG)
 
 void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 {
+	TRACE (TraceSynth, "global_set p=%d v=%d", (int) Parameter, nValue);
+
 	assert (reverb);
 
 	assert (Parameter < ParameterUnknown);
@@ -1092,6 +1153,8 @@ int CMiniDexed::GetParameter (TParameter Parameter)
 
 void CMiniDexed::SetTGParameter (TTGParameter Parameter, int nValue, unsigned nTG)
 {
+	TRACE (TraceSynth, "tg_set tg=%u p=%d v=%d", nTG, (int) Parameter, nValue);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1200,6 +1263,8 @@ int CMiniDexed::GetTGParameter (TTGParameter Parameter, unsigned nTG)
 
 void CMiniDexed::SetVoiceParameter (uint8_t uchOffset, uint8_t uchValue, unsigned nOP, unsigned nTG)
 {
+	TRACE (TraceSynth, "voice_set tg=%u op=%u offset=%u v=%u", nTG, nOP, (unsigned) uchOffset, (unsigned) uchValue);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1498,6 +1563,8 @@ unsigned CMiniDexed::GetPerformanceSelectChannel (void)
 
 void CMiniDexed::SetPerformanceSelectChannel (unsigned uCh)
 {
+	TRACE (TraceSynth, "perf_channel ch=%u", uCh);
+
 	// Turns a configuration setting to MIDI Device Channel definitions
 	// Mirrors the logic in Performance Config for handling MIDI channel configuration
 	if (uCh == 0)
@@ -1592,6 +1659,8 @@ bool CMiniDexed::DoSavePerformance (void)
 
 void CMiniDexed::setMonoMode(uint8_t mono, uint8_t nTG)
 {
+	TRACE (TraceSynth, "mono tg=%u v=%u", (unsigned) nTG, (unsigned) mono);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1604,6 +1673,8 @@ void CMiniDexed::setMonoMode(uint8_t mono, uint8_t nTG)
 
 void CMiniDexed::setPitchbendRange(uint8_t range, uint8_t nTG)
 {
+	TRACE (TraceSynth, "pb_range tg=%u v=%u", (unsigned) nTG, (unsigned) range);
+
 	range = constrain (range, 0, 12);
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -1618,6 +1689,8 @@ void CMiniDexed::setPitchbendRange(uint8_t range, uint8_t nTG)
 
 void CMiniDexed::setPitchbendStep(uint8_t step, uint8_t nTG)
 {
+	TRACE (TraceSynth, "pb_step tg=%u v=%u", (unsigned) nTG, (unsigned) step);
+
 	step= constrain (step, 0, 12);
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -1632,6 +1705,8 @@ void CMiniDexed::setPitchbendStep(uint8_t step, uint8_t nTG)
 
 void CMiniDexed::setPortamentoMode(uint8_t mode, uint8_t nTG)
 {
+	TRACE (TraceSynth, "porta_mode tg=%u v=%u", (unsigned) nTG, (unsigned) mode);
+
 	mode= constrain (mode, 0, 1);
 
 	assert (nTG < CConfig::AllToneGenerators);
@@ -1647,6 +1722,8 @@ void CMiniDexed::setPortamentoMode(uint8_t mode, uint8_t nTG)
 
 void CMiniDexed::setPortamentoGlissando(uint8_t glissando, uint8_t nTG)
 {
+	TRACE (TraceSynth, "porta_gliss tg=%u v=%u", (unsigned) nTG, (unsigned) glissando);
+
 	glissando = constrain (glissando, 0, 1);
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -1661,6 +1738,8 @@ void CMiniDexed::setPortamentoGlissando(uint8_t glissando, uint8_t nTG)
 
 void CMiniDexed::setPortamentoTime(uint8_t time, uint8_t nTG)
 {
+	TRACE (TraceSynth, "porta_time tg=%u v=%u", (unsigned) nTG, (unsigned) time);
+
 	time = constrain (time, 0, 99);
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -1675,6 +1754,8 @@ void CMiniDexed::setPortamentoTime(uint8_t time, uint8_t nTG)
 
 void CMiniDexed::setModWheelRange(uint8_t range, uint8_t nTG)
 {
+	TRACE (TraceSynth, "mw_range tg=%u v=%u", (unsigned) nTG, (unsigned) range);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1690,6 +1771,8 @@ void CMiniDexed::setModWheelRange(uint8_t range, uint8_t nTG)
 
 void CMiniDexed::setModWheelTarget(uint8_t target, uint8_t nTG)
 {
+	TRACE (TraceSynth, "mw_target tg=%u v=%u", (unsigned) nTG, (unsigned) target);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1704,6 +1787,8 @@ void CMiniDexed::setModWheelTarget(uint8_t target, uint8_t nTG)
 
 void CMiniDexed::setFootControllerRange(uint8_t range, uint8_t nTG)
 {
+	TRACE (TraceSynth, "fc_range tg=%u v=%u", (unsigned) nTG, (unsigned) range);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1719,6 +1804,8 @@ void CMiniDexed::setFootControllerRange(uint8_t range, uint8_t nTG)
 
 void CMiniDexed::setFootControllerTarget(uint8_t target, uint8_t nTG)
 {
+	TRACE (TraceSynth, "fc_target tg=%u v=%u", (unsigned) nTG, (unsigned) target);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1733,6 +1820,8 @@ void CMiniDexed::setFootControllerTarget(uint8_t target, uint8_t nTG)
 
 void CMiniDexed::setBreathControllerRange(uint8_t range, uint8_t nTG)
 {
+	TRACE (TraceSynth, "bc_range tg=%u v=%u", (unsigned) nTG, (unsigned) range);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1748,6 +1837,8 @@ void CMiniDexed::setBreathControllerRange(uint8_t range, uint8_t nTG)
 
 void CMiniDexed::setBreathControllerTarget(uint8_t target, uint8_t nTG)
 {
+	TRACE (TraceSynth, "bc_target tg=%u v=%u", (unsigned) nTG, (unsigned) target);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1762,6 +1853,8 @@ void CMiniDexed::setBreathControllerTarget(uint8_t target, uint8_t nTG)
 
 void CMiniDexed::setAftertouchRange(uint8_t range, uint8_t nTG)
 {
+	TRACE (TraceSynth, "at_range tg=%u v=%u", (unsigned) nTG, (unsigned) range);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1777,6 +1870,8 @@ void CMiniDexed::setAftertouchRange(uint8_t range, uint8_t nTG)
 
 void CMiniDexed::setAftertouchTarget(uint8_t target, uint8_t nTG)
 {
+	TRACE (TraceSynth, "at_target tg=%u v=%u", (unsigned) nTG, (unsigned) target);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1791,6 +1886,8 @@ void CMiniDexed::setAftertouchTarget(uint8_t target, uint8_t nTG)
 
 void CMiniDexed::loadVoiceParameters(const uint8_t* data, uint8_t nTG)
 {
+	TRACE (TraceSynth, "voice_load tg=%u name=%.10s", (unsigned) nTG, (const char *) data + 145);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1816,6 +1913,8 @@ void CMiniDexed::loadVoiceParameters(const uint8_t* data, uint8_t nTG)
 
 void CMiniDexed::setVoiceDataElement(uint8_t data, uint8_t number, uint8_t nTG)
 {
+	TRACE (TraceSynth, "voice_data tg=%u n=%u v=%u", (unsigned) nTG, (unsigned) number, (unsigned) data);
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -1869,12 +1968,16 @@ void CMiniDexed::getSysExVoiceDump(uint8_t* dest, uint8_t nTG)
 
 void CMiniDexed::setOPMask(uint8_t uchOPMask, uint8_t nTG)
 {
+	TRACE (TraceSynth, "op_mask tg=%u mask=%u", (unsigned) nTG, (unsigned) uchOPMask);
+
 	m_uchOPMask[nTG] = uchOPMask;
 	m_pTG[nTG]->setOPAll (m_uchOPMask[nTG]);
 }
 
 void CMiniDexed::setMasterVolume(float32_t vol)
 {
+	TRACE (TraceSynth, "master_volume v=%d", (int) (vol * 1000000.0f + 0.5f));
+
     if (vol < 0.0)
         vol = 0.0;
     else if (vol > 1.0)
@@ -1888,6 +1991,8 @@ void CMiniDexed::setMasterVolume(float32_t vol)
 
 void CMiniDexed::ChangeMasterVolume (int nDelta)
 {
+	TRACE (TraceSynth, "master_volume_change d=%d", nDelta);
+
     // Atomic read-modify-write so a UI step cannot drop a concurrent
     // CC 7 or SysEx master-volume update.
     float32_t fOld = nMasterVolume.load (std::memory_order_relaxed);
@@ -1951,6 +2056,8 @@ void CMiniDexed::SetActualPerformanceBankID(unsigned nBankID)
 
 bool CMiniDexed::SetNewPerformance(unsigned nID)
 {
+	TRACE (TraceSynth, "perf_set id=%u", nID);
+
 	m_bSetNewPerformance = true;
 	m_nSetNewPerformanceID = nID;
 
@@ -1959,6 +2066,8 @@ bool CMiniDexed::SetNewPerformance(unsigned nID)
 
 bool CMiniDexed::SetNewPerformanceBank(unsigned nBankID)
 {
+	TRACE (TraceSynth, "perf_bank_set id=%u", nBankID);
+
 	m_bSetNewPerformanceBank = true;
 	m_nSetNewPerformanceBankID = nBankID;
 
@@ -2102,6 +2211,8 @@ std::string CMiniDexed::GetNewPerformanceDefaultName(void)
 
 void CMiniDexed::SetNewPerformanceName(const std::string &Name)
 {
+	TRACE (TraceSynth, "perf_name name=%s", Name.c_str ());
+
 	m_PerformanceConfig.SetNewPerformanceName(Name);
 }
 
@@ -2117,6 +2228,8 @@ bool CMiniDexed::IsValidPerformanceBank(unsigned nBankID)
 
 void CMiniDexed::SetVoiceName (const std::string &VoiceName, unsigned nTG)
 {
+	TRACE (TraceSynth, "voice_name tg=%u name=%s", nTG, VoiceName.c_str ());
+
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
@@ -2129,6 +2242,8 @@ void CMiniDexed::SetVoiceName (const std::string &VoiceName, unsigned nTG)
 
 bool CMiniDexed::DeletePerformance(unsigned nID)
 {
+	TRACE (TraceSynth, "perf_delete id=%u", nID);
+
 	if (m_PerformanceConfig.IsValidPerformance(nID) && m_PerformanceConfig.GetInternalFolderOk())
 	{
 		m_bDeletePerformance = true;

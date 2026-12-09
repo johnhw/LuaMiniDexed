@@ -71,6 +71,7 @@ public:
 #endif
 
 	CSysExFileLoader *GetSysExFileLoader (void);
+	unsigned GetToneGenerators (void) const { return m_nToneGenerators; }
 	CPerformanceConfig *GetPerformanceConfig (void);
 
 	void BankSelect    (unsigned nBank, unsigned nTG);

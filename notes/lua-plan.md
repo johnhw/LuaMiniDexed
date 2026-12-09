@@ -73,8 +73,9 @@ The MIDI path must not allocate:
 
 - messages reach Lua as FFI pointers or numbers, never as Lua strings;
 - handlers are plain functions;
-- the GC runs in incremental mode, with an explicit `collectgarbage("step")` once per loop
-  iteration so that pauses stay bounded.
+- the GC stays in its normal incremental mode, driven by allocation. An explicit
+  `collectgarbage("step")` on every loop pass would keep doing GC work even when
+  nothing allocates, so it is added only if D0 shows long pauses.
 
 Pi 1/2 and Zero have no JIT (32-bit builds are interpreter only). The interpreter is
 fast enough for MIDI rates, but phase D0 measures that as well.
@@ -234,8 +235,8 @@ equivalence result. Then I stop and report. The C++ original is deleted only in 
 
 ### Phase A: infrastructure (no behaviour change)
 
-1. **Main-loop hook.** `main.lua` `tick()` is called from `CMiniDexed::Process`. It runs a
-   GC step and a timer scheduler (`clock_us()` shim).
+1. **Main-loop hook.** `main.lua` `tick()` is called once per main-loop pass
+   (`CKernel::Run`).
 2. **Serial console** (2.6). The C++ side reads the debug UART without blocking and hands the
    bytes to Lua. `console.lua` parses commands; scripts are read from `SD:/test/*.cmd`. A
    `boot.cmd` script runs automatically if present.

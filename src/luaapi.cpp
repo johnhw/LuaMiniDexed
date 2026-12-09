@@ -1,0 +1,498 @@
+//
+// luaapi.cpp
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+// The generic part of the Lua API: event queue, console, tracing, time and
+// files. The synthesizer part is in synthapi.cpp.
+//
+#include "luaapi.h"
+#include "trace.h"
+#include <circle/device.h>
+#include <circle/logger.h>
+#include <circle/synchronize.h>
+#include <circle/timer.h>
+#include <circle/string.h>
+#include <fatfs/ff.h>
+#include <assert.h>
+#include <string.h>
+#include <stdarg.h>
+#include <stdio.h>
+
+extern "C"
+{
+#include <lua.h>
+#include <lauxlib.h>
+}
+
+LOGMODULE ("luaapi");
+
+// ---------------------------------------------------------------------------
+// Registration
+
+void CLuaAPI::Register (lua_State *L)
+{
+	lua_newtable (L);
+
+	lua_pushstring (L, LUAAPI_STR (LUAAPI_TYPES));
+	lua_setfield (L, -2, "cdef");
+
+	int i = 1;
+#define LUAAPI_ENTRY(type, name, params)				\
+	lua_createtable (L, 3, 0);					\
+	lua_pushstring (L, #name);					\
+	lua_rawseti (L, -2, 1);						\
+	lua_pushlightuserdata (L, (void *) name);			\
+	lua_rawseti (L, -2, 2);						\
+	lua_pushstring (L, LUAAPI_STR (type (*) params));		\
+	lua_rawseti (L, -2, 3);						\
+	lua_rawseti (L, -2, i++);
+	LUAAPI_FUNCTIONS (LUAAPI_ENTRY)
+#undef LUAAPI_ENTRY
+
+	lua_setglobal (L, "_NATIVE");
+}
+
+// ---------------------------------------------------------------------------
+// Event queue
+//
+// Producers run on core 0, in IRQ handlers (USB MIDI) or in tasks and the
+// main loop (network, console). The consumer is Lua in the main loop on core
+// 0. A critical section (IRQs off on core 0) is enough to protect the queue.
+// Messages longer than 4 bytes (SysEx) go into a separate byte ring.
+
+static const unsigned MaxDevices = 16;
+static const unsigned EventQueueSize = 512;		// power of 2
+static const unsigned LongBufferSize = 16384;		// power of 2
+
+static const unsigned MaxDeviceName = 32;
+static char s_DeviceNames[MaxDevices][MaxDeviceName];
+static unsigned s_nDevices = 0;
+
+static md_event s_EventQueue[EventQueueSize];
+static unsigned s_nEventIn = 0;
+static unsigned s_nEventOut = 0;
+
+static uint8_t s_LongBuffer[LongBufferSize];
+static unsigned s_nLongIn = 0;
+static unsigned s_nLongOut = 0;
+static unsigned s_nLongPending = 0;	// bytes of the last popped event, still unread
+
+static unsigned s_nDropped = 0;
+
+unsigned CLuaAPI::RegisterDevice (const char *pName)
+{
+	assert (pName != 0);
+
+	for (unsigned i = 0; i < s_nDevices; i++)
+	{
+		if (strcmp (s_DeviceNames[i], pName) == 0)
+		{
+			return i;
+		}
+	}
+
+	if (s_nDevices >= MaxDevices)
+	{
+		LOGWARN ("Too many event devices, %s not registered", pName);
+
+		return MaxDevices;
+	}
+
+	strncpy (s_DeviceNames[s_nDevices], pName, MaxDeviceName - 1);
+
+	return s_nDevices++;
+}
+
+void CLuaAPI::PushMIDI (unsigned nDevice, const uint8_t *pMessage,
+			size_t nLength, unsigned nCable)
+{
+	if (nDevice >= MaxDevices || nLength == 0 || nLength > 0xFFFF)
+	{
+		return;
+	}
+
+	EnterCritical ();
+
+	bool bLong = nLength > sizeof (((md_event *) 0)->data);
+	if (   s_nEventIn - s_nEventOut >= EventQueueSize
+	    || (bLong && s_nLongIn - s_nLongOut + nLength > LongBufferSize))
+	{
+		s_nDropped++;
+
+		LeaveCritical ();
+
+		return;
+	}
+
+	md_event *pEvent = &s_EventQueue[s_nEventIn % EventQueueSize];
+	pEvent->time = CTimer::GetClockTicks ();
+	pEvent->length = (uint16_t) nLength;
+	pEvent->device = (uint8_t) nDevice;
+	pEvent->cable = (uint8_t) nCable;
+	memset (pEvent->data, 0, sizeof pEvent->data);
+
+	if (bLong)
+	{
+		for (size_t i = 0; i < nLength; i++)
+		{
+			s_LongBuffer[s_nLongIn++ % LongBufferSize] = pMessage[i];
+		}
+	}
+	else
+	{
+		memcpy (pEvent->data, pMessage, nLength);
+	}
+
+	s_nEventIn++;
+
+	LeaveCritical ();
+}
+
+// Skips the bytes of a long event that Lua did not read
+static void SkipPendingLong (void)
+{
+	s_nLongOut += s_nLongPending;
+	s_nLongPending = 0;
+}
+
+int md_ev_pop (md_event *pEvent)
+{
+	EnterCritical ();
+
+	SkipPendingLong ();
+
+	if (s_nEventOut == s_nEventIn)
+	{
+		LeaveCritical ();
+
+		return 0;
+	}
+
+	*pEvent = s_EventQueue[s_nEventOut++ % EventQueueSize];
+	if (pEvent->length > sizeof pEvent->data)
+	{
+		s_nLongPending = pEvent->length;
+	}
+
+	LeaveCritical ();
+
+	return 1;
+}
+
+// Copies the bytes of the last popped long event (up to nSize bytes)
+unsigned md_ev_read_long (uint8_t *pBuffer, unsigned nSize)
+{
+	EnterCritical ();
+
+	unsigned nCount = s_nLongPending < nSize ? s_nLongPending : nSize;
+	for (unsigned i = 0; i < nCount; i++)
+	{
+		pBuffer[i] = s_LongBuffer[(s_nLongOut + i) % LongBufferSize];
+	}
+
+	SkipPendingLong ();
+
+	LeaveCritical ();
+
+	return nCount;
+}
+
+const char *md_ev_device_name (unsigned nDevice)
+{
+	return nDevice < s_nDevices ? s_DeviceNames[nDevice] : "";
+}
+
+unsigned md_ev_dropped (void)
+{
+	return s_nDropped;
+}
+
+// ---------------------------------------------------------------------------
+// Serial console
+
+static CDevice *s_pConsole = 0;
+
+void CLuaAPI::SetConsole (CDevice *pDevice)
+{
+	s_pConsole = pDevice;
+}
+
+// Reads the bytes received so far, without waiting. Returns their number.
+int md_con_read (uint8_t *pBuffer, unsigned nSize)
+{
+	if (s_pConsole == 0)
+	{
+		return 0;
+	}
+
+	int nResult = s_pConsole->Read (pBuffer, nSize);
+
+	return nResult > 0 ? nResult : 0;
+}
+
+// ---------------------------------------------------------------------------
+// Tracing
+
+volatile unsigned g_nTraceMask = 0;
+
+static const char *TraceCategoryName (unsigned nCategory)
+{
+	switch (nCategory)
+	{
+	case TraceSynth:	return "synth";
+	case TraceMIDI:		return "midi";
+	case TraceLCD:		return "lcd";
+	case TraceMenu:		return "menu";
+	case TraceEvent:	return "event";
+	default:		return "?";
+	}
+}
+
+// Trace lines are collected in a ring buffer and written to the log from the
+// main loop (md_trace_flush), because the serial driver drops what is written
+// with IRQs disabled: from IRQ handlers (USB MIDI) and under spin locks.
+static const unsigned TraceBufferSize = 32768;		// power of 2
+static const unsigned MaxTraceLine = 200;
+static char s_TraceBuffer[TraceBufferSize];
+static unsigned s_nTraceIn = 0;
+static unsigned s_nTraceOut = 0;
+static unsigned s_nTraceDropped = 0;
+
+static void TracePush (const char *pLine)
+{
+	size_t nLength = strlen (pLine);
+
+	EnterCritical ();
+
+	if (s_nTraceIn - s_nTraceOut + nLength + 1 > TraceBufferSize)
+	{
+		s_nTraceDropped++;
+	}
+	else
+	{
+		for (size_t i = 0; i < nLength; i++)
+		{
+			s_TraceBuffer[s_nTraceIn++ % TraceBufferSize] = pLine[i];
+		}
+		s_TraceBuffer[s_nTraceIn++ % TraceBufferSize] = '\0';
+	}
+
+	LeaveCritical ();
+}
+
+// May be called from IRQ handlers: formats on the stack, does not allocate
+void TraceWrite (unsigned nCategory, const char *pFormat, ...)
+{
+	char Line[MaxTraceLine];
+	int nPrefix = snprintf (Line, sizeof Line, "%s ", TraceCategoryName (nCategory));
+
+	va_list var;
+	va_start (var, pFormat);
+	vsnprintf (Line + nPrefix, sizeof Line - nPrefix, pFormat, var);
+	va_end (var);
+
+	TracePush (Line);
+}
+
+// Writes the collected trace lines to the log (main loop only)
+void md_trace_flush (void)
+{
+	char Line[MaxTraceLine];
+
+	for (;;)
+	{
+		EnterCritical ();
+
+		if (s_nTraceOut == s_nTraceIn)
+		{
+			unsigned nDropped = s_nTraceDropped;
+			s_nTraceDropped = 0;
+
+			LeaveCritical ();
+
+			if (nDropped > 0)
+			{
+				CLogger::Get ()->Write ("trace", LogWarning,
+							"%u trace lines dropped", nDropped);
+			}
+
+			return;
+		}
+
+		unsigned i = 0;
+		char c;
+		while ((c = s_TraceBuffer[s_nTraceOut++ % TraceBufferSize]) != '\0')
+		{
+			if (i < sizeof Line - 1)
+			{
+				Line[i++] = c;
+			}
+		}
+		Line[i] = '\0';
+
+		LeaveCritical ();
+
+		CLogger::Get ()->Write ("trace", LogNotice, "%s", Line);
+	}
+}
+
+void md_trace_set_mask (unsigned nMask)
+{
+	g_nTraceMask = nMask;
+}
+
+unsigned md_trace_get_mask (void)
+{
+	return g_nTraceMask;
+}
+
+// Adds a line from Lua, which has already added the category name
+void md_trace_write (const char *pText)
+{
+	TracePush (pText);
+}
+
+// ---------------------------------------------------------------------------
+// Time and system
+
+uint64_t md_clock_us (void)
+{
+	return CTimer::GetClockTicks64 ();
+}
+
+// Ends QEMU through semihosting (qemu/run.sh passes -semihosting). On real
+// hardware there is no debugger to catch the call, so it just halts.
+void md_exit (int nCode)
+{
+	LOGNOTE ("Exit (%d)", nCode);
+	CTimer::SimpleMsDelay (100);		// let the log reach the UART
+
+#if AARCH == 64
+	// SYS_EXIT (0x18) with { ADP_Stopped_ApplicationExit, code }
+	static volatile uint64_t Block[2];
+	Block[0] = 0x20026;
+	Block[1] = (uint64_t) nCode;
+	register uint64_t x0 asm ("x0") = 0x18;
+	register uint64_t x1 asm ("x1") = (uint64_t) Block;
+	asm volatile ("hlt #0xF000" : : "r" (x0), "r" (x1) : "memory");
+#endif
+
+	for (;;)
+	{
+		CTimer::SimpleMsDelay (1000);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Files and directories (FatFs). Handles index a small pool of directories.
+
+static const unsigned MaxOpenDirs = 8;
+static DIR s_Dirs[MaxOpenDirs];
+static bool s_bDirOpen[MaxOpenDirs];
+
+static void CopyFileInfo (const FILINFO *pFileInfo, md_fileinfo *pInfo)
+{
+	pInfo->size = (uint32_t) pFileInfo->fsize;
+	pInfo->date = pFileInfo->fdate;
+	pInfo->time = pFileInfo->ftime;
+	pInfo->attrib = pFileInfo->fattrib;
+	strncpy (pInfo->name, pFileInfo->fname, sizeof pInfo->name - 1);
+	pInfo->name[sizeof pInfo->name - 1] = '\0';
+}
+
+// Returns a handle >= 0, or -1 if the directory cannot be opened
+int md_fs_dir_open (const char *pPath)
+{
+	for (unsigned i = 0; i < MaxOpenDirs; i++)
+	{
+		if (!s_bDirOpen[i])
+		{
+			if (f_opendir (&s_Dirs[i], pPath) != FR_OK)
+			{
+				return -1;
+			}
+
+			s_bDirOpen[i] = true;
+
+			return (int) i;
+		}
+	}
+
+	LOGWARN ("Too many open directories");
+
+	return -1;
+}
+
+// Returns 1 and the next entry, or 0 at the end of the directory
+int md_fs_dir_next (int nHandle, md_fileinfo *pInfo)
+{
+	if (nHandle < 0 || nHandle >= (int) MaxOpenDirs || !s_bDirOpen[nHandle])
+	{
+		return 0;
+	}
+
+	FILINFO FileInfo;
+	if (   f_readdir (&s_Dirs[nHandle], &FileInfo) != FR_OK
+	    || FileInfo.fname[0] == '\0')
+	{
+		return 0;
+	}
+
+	CopyFileInfo (&FileInfo, pInfo);
+
+	return 1;
+}
+
+void md_fs_dir_close (int nHandle)
+{
+	if (nHandle >= 0 && nHandle < (int) MaxOpenDirs && s_bDirOpen[nHandle])
+	{
+		f_closedir (&s_Dirs[nHandle]);
+		s_bDirOpen[nHandle] = false;
+	}
+}
+
+// Returns 1 and the file's information, or 0 if it does not exist
+int md_fs_stat (const char *pPath, md_fileinfo *pInfo)
+{
+	FILINFO FileInfo;
+	if (f_stat (pPath, &FileInfo) != FR_OK)
+	{
+		return 0;
+	}
+
+	CopyFileInfo (&FileInfo, pInfo);
+
+	return 1;
+}
+
+// These return 0 on success, or the FatFs error code
+int md_fs_mkdir (const char *pPath)
+{
+	return f_mkdir (pPath);
+}
+
+int md_fs_unlink (const char *pPath)
+{
+	return f_unlink (pPath);
+}
+
+int md_fs_rename (const char *pOld, const char *pNew)
+{
+	return f_rename (pOld, pNew);
+}

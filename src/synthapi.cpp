@@ -1,0 +1,171 @@
+//
+// synthapi.cpp
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+// The synthesizer part of the Lua API (see luaapi.h). For now these call
+// the existing CMiniDexed methods, so Lua and the C++ code paths produce the
+// same "trace: synth" lines. Invalid arguments are ignored.
+//
+#include "luaapi.h"
+#include "minidexed.h"
+#include "mididevice.h"
+#include <assert.h>
+
+static CMiniDexed *s_pSynth = 0;
+
+void CLuaAPI::SetSynthesizer (CMiniDexed *pSynthesizer)
+{
+	s_pSynth = pSynthesizer;
+}
+
+// The number of active tone generators (0 before the synthesizer exists)
+unsigned md_tg_count (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetToneGenerators () : 0;
+}
+
+static inline bool ValidTG (unsigned nTG)
+{
+	return nTG < md_tg_count ();
+}
+
+// Passes a MIDI message to a MIDI device's handler, as if the device had
+// received it. Returns 0 if there is no device with that name.
+int md_midi_inject (const char *pDevice, const uint8_t *pMessage,
+		    unsigned nLength, unsigned nCable)
+{
+	return CMIDIDevice::InjectMessage (pDevice, pMessage, nLength, nCable) ? 1 : 0;
+}
+
+void md_keydown (unsigned nTG, int nNote, unsigned nVelocity)
+{
+	if (ValidTG (nTG)) s_pSynth->keydown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
+}
+
+void md_keyup (unsigned nTG, int nNote)
+{
+	if (ValidTG (nTG)) s_pSynth->keyup ((int16_t) nNote, nTG);
+}
+
+void md_sustain (unsigned nTG, int bOn)
+{
+	if (ValidTG (nTG)) s_pSynth->setSustain (!!bOn, nTG);
+}
+
+void md_sostenuto (unsigned nTG, int bOn)
+{
+	if (ValidTG (nTG)) s_pSynth->setSostenuto (!!bOn, nTG);
+}
+
+void md_hold (unsigned nTG, int bOn)
+{
+	if (ValidTG (nTG)) s_pSynth->setHoldMode (!!bOn, nTG);
+}
+
+void md_panic (unsigned nTG)
+{
+	if (ValidTG (nTG)) s_pSynth->panic (0, nTG);
+}
+
+void md_notes_off (unsigned nTG)
+{
+	if (ValidTG (nTG)) s_pSynth->notesOff (0, nTG);
+}
+
+void md_pitchbend (unsigned nTG, int nValue)
+{
+	if (ValidTG (nTG)) s_pSynth->setPitchbend ((int16_t) nValue, nTG);
+}
+
+void md_modwheel (unsigned nTG, unsigned nValue)
+{
+	if (ValidTG (nTG)) s_pSynth->setModWheel ((uint8_t) nValue, nTG);
+}
+
+void md_breath (unsigned nTG, unsigned nValue)
+{
+	if (ValidTG (nTG)) s_pSynth->setBreathController ((uint8_t) nValue, nTG);
+}
+
+void md_foot (unsigned nTG, unsigned nValue)
+{
+	if (ValidTG (nTG)) s_pSynth->setFootController ((uint8_t) nValue, nTG);
+}
+
+void md_aftertouch (unsigned nTG, unsigned nValue)
+{
+	if (ValidTG (nTG)) s_pSynth->setAftertouch ((uint8_t) nValue, nTG);
+}
+
+void md_program (unsigned nTG, unsigned nProgram)
+{
+	if (ValidTG (nTG)) s_pSynth->ProgramChange (nProgram, nTG);
+}
+
+void md_bank_msb (unsigned nTG, unsigned nBank)
+{
+	if (ValidTG (nTG)) s_pSynth->BankSelectMSB (nBank, nTG);
+}
+
+void md_bank_lsb (unsigned nTG, unsigned nBank)
+{
+	if (ValidTG (nTG)) s_pSynth->BankSelectLSB (nBank, nTG);
+}
+
+// nParameter: CMiniDexed::TTGParameter
+void md_tg_set (unsigned nTG, unsigned nParameter, int nValue)
+{
+	if (ValidTG (nTG) && nParameter < CMiniDexed::TGParameterUnknown)
+	{
+		s_pSynth->SetTGParameter ((CMiniDexed::TTGParameter) nParameter, nValue, nTG);
+	}
+}
+
+int md_tg_get (unsigned nTG, unsigned nParameter)
+{
+	if (ValidTG (nTG) && nParameter < CMiniDexed::TGParameterUnknown)
+	{
+		return s_pSynth->GetTGParameter ((CMiniDexed::TTGParameter) nParameter, nTG);
+	}
+
+	return 0;
+}
+
+// nParameter: CMiniDexed::TParameter
+void md_global_set (unsigned nParameter, int nValue)
+{
+	if (s_pSynth != 0 && nParameter < CMiniDexed::ParameterUnknown)
+	{
+		s_pSynth->SetParameter ((CMiniDexed::TParameter) nParameter, nValue);
+	}
+}
+
+int md_global_get (unsigned nParameter)
+{
+	if (s_pSynth != 0 && nParameter < CMiniDexed::ParameterUnknown)
+	{
+		return s_pSynth->GetParameter ((CMiniDexed::TParameter) nParameter);
+	}
+
+	return 0;
+}
+
+void md_master_volume (float fVolume)
+{
+	if (s_pSynth != 0) s_pSynth->setMasterVolume (fVolume);
+}
