@@ -191,11 +191,14 @@ A ─┬─ B ── C ──────────────┐
      stray note.
    - Fixed in Step 8.
 3. **Kernel size.**
-   - The limit (`KERNEL_MAX_SIZE`, 4 MB) covers the image **and its static data**; earlier
-     reports counted only the image. After phase G, image plus static data, with what is
-     left: Pi 5 4,046,744 (147,560 left), **Pi 4 4,072,744 (121,560 left)**, Pi 3 4,029,544
-     (164,760), Pi 2 3,283,820 (910,484), Pi 1 3,441,036 (753,268). The build now fails if
-     it is exceeded.
+   - The limit (`KERNEL_MAX_SIZE`) covers the image **and its static data**; earlier
+     reports counted only the image. After phase G, image plus static data: Pi 5 4,046,744,
+     Pi 4 4,072,744, Pi 3 4,029,544, Pi 2 3,283,820, Pi 1 3,441,036. At the old 4 MB limit
+     the Pi 4 had only 121,560 bytes left.
+   - **Raised to 6 MB (0x600000)** after phase G (user decision): about 2.1 MB left on
+     every model. It costs 2 MB of heap. The build fails if the limit is exceeded.
+   - **Still to check on hardware:** a boot on a Pi 4 and a Pi 5 with the 6 MB layout
+     (QEMU covers only the Pi 3).
    - The Lua modules are built in compressed (raw deflate, `src/inflate.c`).
    - Next options, in order: bytecode, then raise the limit (needs a clean Circle rebuild).
    - Most of the kernel is C++ and LuaJIT; deleting the C++ that Lua replaces (Step 4 cleanup)

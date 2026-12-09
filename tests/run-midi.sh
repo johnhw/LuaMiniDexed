@@ -3,8 +3,11 @@
 # Phase D1 equivalence test: runs the MIDI dispatch cases
 # (tests/gen-midi-tests.py) in QEMU with C++ handling the messages
 # (tests/cmd/midi-cpp.cmd) and with Lua (tests/cmd/midi-lua.cmd), under
-# several minidexed.ini settings. Their trace lines must be the same.
-# Exit status 0 if they are, for every setting.
+# several minidexed.ini settings. Their trace lines must be the same, in
+# the same order, except that the menu lines are compared on their own:
+# the redraw after a deferred performance load is traced from the main
+# loop, and where it falls among the timed MIDI input varies from run to
+# run. Exit status 0 if they are, for every setting.
 #
 # Usage: tests/run-midi.sh   (after qemu/build.sh)
 #
@@ -25,8 +28,23 @@ for i in "${!CONFIGS[@]}"; do
 	"$REPO/qemu/make-sd.sh" ${CONFIGS[$i]} >/dev/null
 	"$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/midi-cpp.cmd" || STATUS=1
 	cp "$OUT/midi-cpp.trace" "$OUT/midi-cpp-$((i + 1)).trace"
-	"$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/midi-lua.cmd" "$OUT/midi-cpp-$((i + 1)).trace" || STATUS=1
+	"$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/midi-lua.cmd" || STATUS=1
 	cp "$OUT/midi-lua.trace" "$OUT/midi-lua-$((i + 1)).trace"
+	for part in other menu; do
+		if [ $part == menu ]; then filter=(grep "^menu "); else filter=(grep -v "^menu "); fi
+		a=$("${filter[@]}" "$OUT/midi-cpp-$((i + 1)).trace")
+		b=$("${filter[@]}" "$OUT/midi-lua.trace")
+		if [ -z "$a" ] && [ $part == other ]; then
+			echo "midi: no trace lines" >&2
+			STATUS=1
+		elif [ "$a" == "$b" ]; then
+			echo "midi-lua: $part lines match ($(echo -n "$b" | grep -c '') lines)"
+		else
+			echo "midi-lua: $part lines DIFFER" >&2
+			diff <(echo "$a") <(echo "$b") | head -20 >&2
+			STATUS=1
+		fi
+	done
 done
 "$REPO/qemu/make-sd.sh" >/dev/null	# back to the default settings
 exit $STATUS

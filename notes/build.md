@@ -264,11 +264,11 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
   lua: Self test passed, ... KB in use, ... KB machine code
   ```
 
-* **Kernel size:** `build.sh` sets `KERNEL_MAX_SIZE=0x400000` (4 MB), which
-  covers code, data and bss. With LuaJIT and the JIT, the Pi 3 kernel ends at
-  about 3.8 MB (`_end` in `aarch64-none-elf-nm src/kernel8.elf`). Raise
-  `KERNEL_MAX_SIZE` in `build.sh` and `qemu/build.sh` if it grows past that.
-  After step 2 the Pi 3 `_end` is 0x435de8, against a limit of 0x480000.
+* **Kernel size:** `build.sh` and `qemu/build.sh` set `KERNEL_MAX_SIZE`
+  (0x600000, 6 MB, since phase G; 4 MB before), which covers code, data and
+  bss. The build checks it and prints what is left (`kernelcheck`). Change
+  both scripts together; `qemu/build.sh` reconfigures Circle when the value
+  differs from the configured one.
 
 ### Lua modules
 

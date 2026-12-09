@@ -187,9 +187,9 @@ Lua runs on **core 0 only**. Cores 1 to 3 run only audio. The synth API that Lua
 
 ### 2.5 Kernel size
 
-`build.sh`, `qemu/build.sh` and CI configure Circle with `KERNEL_MAX_SIZE=0x400000` (4 MB,
-loaded at 0x80000, so `_end` must stay below 0x480000). The Pi 3 kernel is at 0x435de8, about
-300 KB of headroom. The size is recorded at each phase.
+`build.sh` (used by CI) and `qemu/build.sh` configure Circle with `KERNEL_MAX_SIZE=0x600000`
+(6 MB since phase G; it was 4 MB). The image and its static data must fit: `_end - _start`,
+checked by the build (`kernelcheck` in `src/Makefile`). The size is recorded at each phase.
 
 **Raising the limit is low risk.** `MEM_KERNEL_END = MEM_KERNEL_START + KERNEL_MAX_SIZE`, and
 the stacks, page tables, coherent region and heap are all placed after it, so raising it
@@ -197,7 +197,8 @@ costs only that much RAM. The cautions:
 
 - Circle must be rebuilt from clean with the new value (a stale library built with the old
   value would place the stacks wrongly).
-- The value must change in all three places (`build.sh`, `qemu/build.sh`, the CI workflow).
+- The value must change in both places (`build.sh`, which CI runs, and `qemu/build.sh`, which
+  reconfigures Circle when its value differs from the configured one).
 - Upstream MiniDexed has already done this once (from Circle's 2 MB default to 4 MB).
 
 **Decision:** built-in modules are embedded as source for now. If space runs short, the
