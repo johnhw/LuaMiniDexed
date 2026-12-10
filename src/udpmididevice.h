@@ -36,7 +36,7 @@ class CMiniDexed;
 class CUDPMIDIDevice : CAppleMIDIHandler, CUDPMIDIHandler, public CMIDIDevice
 {
 public:
-	CUDPMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig, CUserInterface *pUI);
+	CUDPMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig);
 	~CUDPMIDIDevice (void);
 
 	boolean Initialize (void);

@@ -38,8 +38,14 @@ LOG=$OUT/$NAME.log
 TRACE=$OUT/$NAME.trace
 mkdir -p "$OUT"
 
-# shellcheck disable=SC2086
-"$REPO/qemu/run.sh" -t "$TIMEOUT" -L 3 $RUN_OPTS -i "$CMDFILE" > "$LOG" 2>&1 || true
+# QEMU sometimes hangs before the kernel prints anything (seen with the
+# USB network device): then the run is tried once more
+for try in 1 2; do
+	# shellcheck disable=SC2086
+	"$REPO/qemu/run.sh" -t "$TIMEOUT" -L 3 $RUN_OPTS -i "$CMDFILE" > "$LOG" 2>&1 || true
+	grep -q "logger: Circle .* started" "$LOG" && break
+	echo "$NAME: QEMU printed nothing; trying again" >&2
+done
 
 sed -n 's/^.* trace: //p' "$LOG" | tr -d '\r' > "$TRACE"
 

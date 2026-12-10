@@ -33,8 +33,8 @@
 LOGMODULE("udpmididevice");
 
 CUDPMIDIDevice::CUDPMIDIDevice (CMiniDexed *pSynthesizer,
-				      CConfig *pConfig, CUserInterface *pUI)
-:	CMIDIDevice (pSynthesizer, pConfig, pUI),
+				      CConfig *pConfig)
+:	CMIDIDevice (pSynthesizer, pConfig),
 	m_pSynthesizer (pSynthesizer),
 	m_pConfig (pConfig)
 {

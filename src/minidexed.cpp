@@ -51,8 +51,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	nMasterVolume (1.0f),
 	m_UI (this, pGPIOManager, pI2CMaster, pSPIMaster, pConfig),
 	m_PerformanceConfig (pFileSystem),
-	m_PCKeyboard (this, pConfig, &m_UI),
-	m_SerialMIDI (this, pInterrupt, pConfig, &m_UI),
+	m_PCKeyboard (this, pConfig),
+	m_SerialMIDI (this, pInterrupt, pConfig),
 	m_bUseSerial (false),
 	m_bQuadDAC8Chan (false),
 	m_pSoundDevice (0),
@@ -103,7 +103,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		m_nCutoff[i] = 99;
 		m_nResonance[i] = 0;
 		m_nMIDIChannel[i] = CMIDIDevice::Disabled;
-		CMIDIDevice::SetPreviousChannel (i, CMIDIDevice::Disabled);
 		m_nPitchBendRange[i] = 2;
 		m_nPitchBendStep[i] = 0;
 		m_nPortamentoMode[i] = 0;
@@ -179,7 +178,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 
 	for (unsigned i = 0; i < CConfig::MaxUSBMIDIDevices; i++)
 	{
-		m_pMIDIKeyboard[i] = new CMIDIKeyboard (this, pConfig, &m_UI, i);
+		m_pMIDIKeyboard[i] = new CMIDIKeyboard (this, pConfig, i);
 		assert (m_pMIDIKeyboard[i]);
 	}
 
@@ -690,16 +689,6 @@ void CMiniDexed::ProgramChange (unsigned nProgram, unsigned nTG)
 	m_pTG[nTG]->loadVoiceParameters (Buffer);
 	setOPMask(0b111111, nTG);
 
-	if (m_pConfig->GetMIDIAutoVoiceDumpOnPC())
-	{
-		// Only do the voice dump back out over MIDI if we have a specific
-		// MIDI channel configured for this TG
-		if (m_nMIDIChannel[nTG] < CMIDIDevice::Channels)
-		{
-			m_SerialMIDI.SendSystemExclusiveVoice(nProgram, m_SerialMIDI.GetDeviceName(), 0, nTG);
-		}
-	}
-
 	m_UI.ParameterChanged ();
 }
 
@@ -853,12 +842,6 @@ void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	assert (uchChannel < CMIDIDevice::ChannelUnknown);
-
-	// When changing to omni, remember the channel for Omni Off
-	if (uchChannel == CMIDIDevice::OmniMode && m_nMIDIChannel[nTG] != CMIDIDevice::OmniMode)
-	{
-		CMIDIDevice::SetPreviousChannel (nTG, m_nMIDIChannel[nTG]);
-	}
 
 	m_nMIDIChannel[nTG] = uchChannel;
 
@@ -2812,7 +2795,7 @@ bool CMiniDexed::NetStart (const char *pType, const char *pHostname, u32 nIP, u3
 	m_pNetDevice = CNetDevice::GetNetDevice (NetDeviceType);
 
 	// The UDP MIDI device, with the current channel assignments
-	m_UDPMIDI = new CUDPMIDIDevice (this, m_pConfig, &m_UI);
+	m_UDPMIDI = new CUDPMIDIDevice (this, m_pConfig);
 	for (unsigned nTG = 0; nTG < m_nToneGenerators; ++nTG)
 	{
 		m_UDPMIDI->SetChannel (m_nMIDIChannel[nTG], nTG);

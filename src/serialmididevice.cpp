@@ -34,8 +34,8 @@ LOGMODULE("serialmididevice");
 #define SERIAL_MIDI_DEVICE 0
 
 CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem *pInterrupt,
-				      CConfig *pConfig, CUserInterface *pUI)
-:	CMIDIDevice (pSynthesizer, pConfig, pUI),
+				      CConfig *pConfig)
+:	CMIDIDevice (pSynthesizer, pConfig),
 	m_pConfig (pConfig),
 	m_pSerial (0),
 	m_nSerialState (0),

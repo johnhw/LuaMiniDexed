@@ -28,7 +28,6 @@
 #include <unordered_map>
 #include <circle/types.h>
 #include <circle/spinlock.h>
-#include "userinterface.h"
 
 #define MAX_DX7_SYSEX_LENGTH 4104
 #define MAX_MIDI_MESSAGE MAX_DX7_SYSEX_LENGTH
@@ -47,15 +46,13 @@ public:
 	};
 
 public:
-	CMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig, CUserInterface *pUI);
+	CMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig);
 	virtual ~CMIDIDevice (void);
 
 	void SetChannel (u8 ucChannel, unsigned nTG);
 	u8 GetChannel (unsigned nTG) const;
 
 	virtual void Send (const u8 *pMessage, size_t nLength, unsigned nCable = 0) {}
-	// Change signature to specify device name
-	void SendSystemExclusiveVoice(uint8_t nVoice, const std::string& deviceName, unsigned nCable, uint8_t nTG);
 	const std::string& GetDeviceName() const { return m_DeviceName; }
 
 	// Passes a message to the handler of the device with this name, as if
@@ -67,11 +64,6 @@ public:
 	// replies). Returns false if there is no such device.
 	static bool SendTo (const char *pDeviceName, const u8 *pMessage,
 			    size_t nLength, unsigned nCable = 0);
-
-	// The channel a TG had before it was set to omni (for Omni Off), as
-	// recorded by CMiniDexed::SetMIDIChannel
-	static void SetPreviousChannel (unsigned nTG, u8 ucChannel);
-	static u8 GetPreviousChannel (unsigned nTG);
 
 	// Passes raw input (MIDI bytes, a key report) to the device with this
 	// name, as if its transport had received it (for tests). Returns false
@@ -88,27 +80,18 @@ protected:
 	void HandleRaw (unsigned nKind, const u8 *pData, size_t nLength);
 	virtual void ParseRaw (const u8 *pData, size_t nLength) {}
 	virtual unsigned GetRawKind (void) const { return 0; }
-	void HandleSystemExclusive(const uint8_t* pMessage, const size_t nLength, const unsigned nCable, const uint8_t nTG);
 
 private:
 	static void TraceHex (const u8 *pMessage, size_t nLength,
 			      char *pBuffer, size_t nSize);
 
-	bool HandleMIDISystemCC(const u8 ucCC, const u8 ucCCval);
+	void HandleFallback (const u8 *pMessage, size_t nLength);
 
 private:
 	CMiniDexed *m_pSynthesizer;
 	CConfig *m_pConfig;
-	CUserInterface *m_pUI;
 
-	u8 m_ChannelMap[CConfig::AllToneGenerators];
-	static u8 s_PreviousChannelMap[CConfig::AllToneGenerators]; // Store previous channels for OMNI OFF restore
-	
-	unsigned m_nMIDISystemCCVol;
-	unsigned m_nMIDISystemCCPan;
-	unsigned m_nMIDISystemCCDetune;
-	u32	 m_MIDISystemCCBitmap[4]; // to allow for 128 bit entries
-	unsigned m_nMIDIGlobalExpression;
+	u8 m_ChannelMap[CConfig::AllToneGenerators];	// for the fallback
 
 	std::string m_DeviceName;
 	unsigned m_nEventDevice;	// device id in the Lua event queue
