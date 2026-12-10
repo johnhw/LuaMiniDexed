@@ -70,6 +70,12 @@ public:
 	// if there is no such device.
 	static bool InjectRaw (const char *pDeviceName, const u8 *pData, size_t nLength);
 
+	// Passes a transport packet (a USB MIDI packet's bytes) on a cable to
+	// the device with this name (for tests). Returns false if there is no
+	// such device or it has no packets.
+	static bool InjectPacket (const char *pDeviceName, const u8 *pData, size_t nLength,
+				  unsigned nCable);
+
 protected:
 	void MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsigned nCable = 0);
 	void AddDevice (const char *pDeviceName);
@@ -80,6 +86,7 @@ protected:
 	void HandleRaw (unsigned nKind, const u8 *pData, size_t nLength);
 	virtual void ParseRaw (const u8 *pData, size_t nLength) {}
 	virtual unsigned GetRawKind (void) const { return 0; }
+	virtual bool HandlePacket (const u8 *pData, size_t nLength, unsigned nCable) { return false; }
 
 private:
 	static void TraceHex (const u8 *pMessage, size_t nLength,

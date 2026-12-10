@@ -2,9 +2,9 @@
 #
 # Writes the transport parsing test cases (phase D2): a console command file
 # that feeds raw input to the serial MIDI parser (device ttyS1, in chunks as
-# the UART delivers them) and to the PC keyboard (device ukbd1, key reports).
-# tests/cmd/parse-cpp.cmd runs it with the C++ parsers, parse-lua.cmd with
-# Lua's (lua/midiparse.lua, lua/pckeyboard.lua); the trace lines must match.
+# the UART delivers them), USB MIDI packets to the USB SysEx joining
+# (device umidi1, CMIDIKeyboard) and key reports to the PC keyboard (device
+# ukbd1). tests/run-parse.sh runs it.
 #
 # Usage: tests/gen-parse-tests.py OUTFILE
 #
@@ -50,10 +50,10 @@ serial("90 3c 64 3e 64 40 64 3c 00 3e 00 40 00")
 serial("b0 01 10 01 20 07 64", "c0 01 02 03", "d0 10 20 30", "e0 00 40 7f 7f")
 say("# a message split over chunks, also mid running status")
 serial("90", "3c", "64", "3e", "64 40", "00")
-say("# real-time bytes anywhere; F9 and FD are not real-time here")
+say("# real-time bytes anywhere; F9 and FD are dropped")
 serial("90 f8 3c fe 64 fa 3e fb 64 fc", "ff 80 3c 00")
 serial("90 3c f9 64", "90 3c fd 64 3e 64")
-say("# system common messages are dropped, also with running status after")
+say("# system common messages; they cancel running status")
 serial("f1 10 f2 10 20 f3 05 f6", "90 3c 64 f2 10 20 3e 64")
 say("# stray data bytes and F7")
 serial("10 20 30 f7 40", "90 3c 64 f7 3e 64")
@@ -95,6 +95,20 @@ for _ in range(40):
             chunk.append(rnd.randint(0, 0x7F))
     serial(chunk)
 serial("f7 90 3c 00")
+
+say("# USB MIDI packets (umidi1): SysEx joined per cable")
+def packets(cable, *chunks):
+    for c in chunks:
+        say(f"packet umidi1 {cable} {c}")
+packets(0, "f0 7e f7", "90 3c 64")		# a SysEx in one packet
+packets(0, "f0 43 10", "04 01 00", "f7")	# in three
+packets(0, "f0 43 10", "04", "f8", "01 00 f7")	# real-time inside
+packets(0, "f0 43 11", "90 3e 64", "04 01 00 f7")	# a note ends it unsent
+packets(0, "f0 43 11", "f0 43 10 04 01 00 f7")	# F0 restarts it
+packets(0, "f0 43 12", "04 01")		# cable 0 waits ...
+packets(1, "f0 43 13 04", "01 00 f7")		# ... while cable 1 sends one
+packets(0, "00 f7", "80 3c 00", "80 3e 00")	# ... and cable 0 ends
+packets(0, "f7", "f8")				# stray F7, real-time
 
 say("# PC keyboard: press, chord, release, unmapped keys, all 6 keys")
 keys(0x1D)			# Z

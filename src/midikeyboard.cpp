@@ -27,10 +27,15 @@
 
 CMIDIKeyboard::CMIDIKeyboard (CMiniDexed *pSynthesizer, CConfig *pConfig, unsigned nInstance)
 :	CMIDIDevice (pSynthesizer, pConfig),
-	m_nSysExIdx (0),
 	m_nInstance (nInstance),
 	m_pMIDIDevice (0)
 {
+	for (unsigned i = 0; i < MaxCables; i++)
+	{
+		m_SysEx[i].nLength = 0;
+		m_SysEx[i].bTooLong = FALSE;
+	}
+
 	m_DeviceName.Format ("umidi%u", nInstance+1);
 
 	AddDevice (m_DeviceName);
@@ -85,64 +90,93 @@ void CMIDIKeyboard::Send (const u8 *pMessage, size_t nLength, unsigned nCable)
 	m_SendQueue.push (Entry);
 }
 
-// Most packets will be passed straight onto the main MIDI message handler
-// but SysEx messages are multiple USB packets and so will need building up
-// before parsing.
-void CMIDIKeyboard::USBMIDIMessageHandler (u8 *pPacket, unsigned nLength, unsigned nCable, unsigned nDevice)
+// Most packets are passed straight on to the MIDI message handler, but a
+// SysEx comes in several packets (on each cable separately), which are
+// joined first. Real-time bytes inside a SysEx are passed on at once. Any
+// other status byte ends the SysEx unsent (it is incomplete), and its packet
+// is a message of its own. A SysEx longer than the buffer is dropped, and
+// outside a SysEx so are data bytes and F7 alone.
+void CMIDIKeyboard::USBMIDIMessageHandler (const u8 *pPacket, unsigned nLength, unsigned nCable, unsigned nDevice)
 {
 	assert (nDevice == m_nInstance + 1);
 
-	if ((pPacket[0] == 0xF0) && (m_nSysExIdx == 0))
+	if (nLength == 0 || nCable >= MaxCables)
 	{
-		// Start of SysEx message
-		//printf("SysEx Start  Idx=%d, (%d)\n", m_nSysExIdx, nLength);
-		for (unsigned i=0; i<USB_SYSEX_BUFFER_SIZE; i++) {
-			m_SysEx[i] = 0;
-		}
-		for (unsigned i=0; i<nLength; i++) {
-			m_SysEx[m_nSysExIdx++] = pPacket[i];
-		}
+		return;
 	}
-	else if (m_nSysExIdx != 0)
+
+	TSysEx &SysEx = m_SysEx[nCable];
+	boolean bInSysEx = SysEx.nLength != 0 || SysEx.bTooLong;
+
+	u8 uchFirst = pPacket[0];
+	if (uchFirst == 0xF0)
 	{
-		// Continue processing SysEx message
-		//printf("SysEx Packet Idx=%d, (%d)\n", m_nSysExIdx, nLength);
-		for (unsigned i=0; i<nLength; i++) {
-			if (pPacket[i] == 0xF8 || pPacket[i] == 0xFA || pPacket[i] == 0xFB || pPacket[i] == 0xFC || pPacket[i] == 0xFE || pPacket[i] == 0xFF) {
-				// Singe-byte System Realtime Messages can happen at any time!
-				MIDIMessageHandler (&pPacket[i], 1, nCable);
-			}
-			else if (m_nSysExIdx >= USB_SYSEX_BUFFER_SIZE) {
-				// Run out of space, so reset and ignore rest of the message
-				m_nSysExIdx = 0;
-				break;
-			}
-			else if (pPacket[i] == 0xF7) {
-				// End of SysEx message
-				m_SysEx[m_nSysExIdx++] = pPacket[i];
-				//printf ("SysEx End    Idx=%d\n", m_nSysExIdx);
-				MIDIMessageHandler (m_SysEx, m_nSysExIdx, nCable);
-				// Reset ready for next time
-				m_nSysExIdx = 0;
-			}
-			else if ((pPacket[i] & 0x80) != 0) {
-				// Received another command, so reset processing as something has gone wrong
-				//printf ("SysEx Reset\n");
-				m_nSysExIdx = 0;
-				break;
-			}
-			else
-			{
-				// Store the byte
-				m_SysEx[m_nSysExIdx++] = pPacket[i];
-			}
-		}
+		// the start of a SysEx (an unfinished one is dropped)
+		SysEx.nLength = 0;
+		SysEx.bTooLong = FALSE;
 	}
-	else
+	else if (!bInSysEx && (uchFirst < 0x80 || uchFirst == 0xF7))
 	{
-		// Assume it is a standard message
+		// not in a SysEx: data bytes and F7 alone are dropped
+		return;
+	}
+	else if (!bInSysEx || (uchFirst & 0x80 && uchFirst < 0xF7))
+	{
+		// a message of its own, ending any SysEx unsent
+		SysEx.nLength = 0;
+		SysEx.bTooLong = FALSE;
 		MIDIMessageHandler (pPacket, nLength, nCable);
+		return;
 	}
+
+	for (unsigned i = 0; i < nLength; i++)
+	{
+		u8 uchByte = pPacket[i];
+		if (uchByte >= 0xF8)
+		{
+			// single-byte system real-time messages can come at any time
+			MIDIMessageHandler (&pPacket[i], 1, nCable);
+			continue;
+		}
+
+		if (SysEx.nLength >= USB_SYSEX_BUFFER_SIZE)
+		{
+			SysEx.nLength = 0;
+			SysEx.bTooLong = TRUE;
+		}
+		if (!SysEx.bTooLong)
+		{
+			SysEx.Data[SysEx.nLength++] = uchByte;
+		}
+
+		if (uchByte == 0xF7)
+		{
+			// the end of the SysEx
+			if (!SysEx.bTooLong)
+			{
+				MIDIMessageHandler (SysEx.Data, SysEx.nLength, nCable);
+			}
+			SysEx.nLength = 0;
+			SysEx.bTooLong = FALSE;
+			return;
+		}
+
+		if (uchByte & 0x80 && !(i == 0 && uchByte == 0xF0))
+		{
+			// a status byte in the middle of a packet: give up
+			SysEx.nLength = 0;
+			SysEx.bTooLong = FALSE;
+			return;
+		}
+	}
+}
+
+// A packet from a test (CMIDIDevice::InjectPacket)
+bool CMIDIKeyboard::HandlePacket (const u8 *pData, size_t nLength, unsigned nCable)
+{
+	USBMIDIMessageHandler (pData, nLength, nCable, m_nInstance + 1);
+
+	return true;
 }
 
 void CMIDIKeyboard::MIDIPacketHandler (unsigned nCable, u8 *pPacket, unsigned nLength, unsigned nDevice, void *pParam)

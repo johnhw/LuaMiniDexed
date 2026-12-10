@@ -280,6 +280,14 @@ bool CMIDIDevice::InjectRaw (const char *pDeviceName, const u8 *pData, size_t nL
 	return true;
 }
 
+bool CMIDIDevice::InjectPacket (const char *pDeviceName, const u8 *pData, size_t nLength,
+				unsigned nCable)
+{
+	TDeviceMap::const_iterator Iterator = s_DeviceMap.find (pDeviceName);
+	return Iterator != s_DeviceMap.end ()
+	       && Iterator->second->HandlePacket (pData, nLength, nCable);
+}
+
 bool CMIDIDevice::SendTo (const char *pDeviceName, const u8 *pMessage,
 			  size_t nLength, unsigned nCable)
 {

@@ -160,6 +160,22 @@ commands.raw = { function(args)
 	events.drain()
 end, "DEVICE HEX...", "inject raw input: serial MIDI bytes (ttyS1), a key report (ukbd1)" }
 
+commands.packet = { function(args)
+	local device, cable = args[1], tonumber(args[2] or "")
+	if not cable or not args[3] then return nil, "usage: packet DEVICE CABLE HEX..." end
+	local n = #args - 2
+	local bytes = ffi.new("uint8_t[?]", n)
+	for i = 3, #args do
+		local b = tonumber(args[i], 16)
+		if not b or b > 255 then return nil, "not a hex byte: " .. args[i] end
+		bytes[i - 3] = b
+	end
+	if native.md_midi_inject_packet(device, bytes, n, cable) == 0 then
+		return nil, "no packet input on device " .. device
+	end
+	events.drain()
+end, "DEVICE CABLE HEX...", "inject a USB MIDI packet's bytes (umidi1)" }
+
 commands.menu = { function(args)
 	local menu = require "menu"
 	local a = args[1]

@@ -158,6 +158,8 @@ extern "C"
 	X (int, md_midi_route, (const char *pDevice, unsigned nMask))	\
 	X (int, md_midi_inject_raw, (const char *pDevice, const uint8_t *pData, \
 				     unsigned nLength))			\
+	X (int, md_midi_inject_packet, (const char *pDevice, const uint8_t *pData, \
+					unsigned nLength, unsigned nCable)) \
 									\
 	/* Synthesizer (synthapi.cpp) */				\
 	X (unsigned, md_tg_count, (void))				\

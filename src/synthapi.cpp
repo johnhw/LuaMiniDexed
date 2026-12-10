@@ -77,6 +77,15 @@ int md_midi_inject_raw (const char *pDevice, const uint8_t *pData, unsigned nLen
 	return CMIDIDevice::InjectRaw (pDevice, pData, nLength) ? 1 : 0;
 }
 
+// Passes a transport packet (USB MIDI: the bytes of one packet) on a cable
+// to a device, for tests. Returns 0 if there is no such device or it has no
+// packets.
+int md_midi_inject_packet (const char *pDevice, const uint8_t *pData, unsigned nLength,
+			   unsigned nCable)
+{
+	return CMIDIDevice::InjectPacket (pDevice, pData, nLength, nCable) ? 1 : 0;
+}
+
 // Sends a MIDI message out of a device. Returns 0 if there is no device
 // with that name.
 int md_midi_send (const char *pDevice, const uint8_t *pMessage,

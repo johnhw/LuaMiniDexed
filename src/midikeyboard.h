@@ -49,7 +49,9 @@ private:
 	static void MIDIPacketHandler (unsigned nCable, u8 *pPacket, unsigned nLength, unsigned nDevice, void *pParam);
 	static void DeviceRemovedHandler (CDevice *pDevice, void *pContext);
 	
-	void USBMIDIMessageHandler (u8 *pPacket, unsigned nLength, unsigned nCable, unsigned nDevice);
+	void USBMIDIMessageHandler (const u8 *pPacket, unsigned nLength, unsigned nCable, unsigned nDevice);
+
+	bool HandlePacket (const u8 *pData, size_t nLength, unsigned nCable) override;
 
 private:
 	struct TSendQueueEntry
@@ -58,8 +60,15 @@ private:
 		size_t	 nLength;
 		unsigned nCable;
 	};
-	uint8_t m_SysEx[USB_SYSEX_BUFFER_SIZE];
-	unsigned m_nSysExIdx;
+	// A SysEx being built up from its packets, one for each cable
+	static const unsigned MaxCables = 16;
+	struct TSysEx
+	{
+		u8	 Data[USB_SYSEX_BUFFER_SIZE];
+		unsigned nLength;	// 0: not in a SysEx
+		boolean	 bTooLong;	// in a SysEx too long for Data: dropped
+	};
+	TSysEx m_SysEx[MaxCables];
 
 private:
 	unsigned m_nInstance;
