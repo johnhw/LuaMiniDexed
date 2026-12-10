@@ -549,9 +549,12 @@ needs hardware (in QEMU the UART carries the log).
 - Network MIDI (UDP, RTP) runs in Circle tasks that the main loop schedules, so it stops
   while Lua holds up the main loop. Reading it from an IRQ would mean changing Circle's
   network stack.
-- The character LCD is written from the main loop; on I2C a full two-line redraw may take
-  tens of milliseconds, which notes then wait for (the original did the same). Writing only
-  the changed characters (in `display.lua`) would cut it. To measure on hardware.
+- The character LCD is written from the main loop (`CWriteBufferDevice::Update`, up to 100
+  bytes a pass); on I2C a two-line redraw may take tens of milliseconds. The original had
+  the same stall, but played USB notes from the USB IRQ, so only serial MIDI waited for it.
+  Now every note waits (dispatch is in the main loop), and the watchdog does not take over
+  (the stall is in C++, outside `main.tick`). Fixes: smaller `Update` chunks per pass, and
+  writing only the changed characters (`display.lua`). To measure on hardware.
 
 ## Open problems
 
