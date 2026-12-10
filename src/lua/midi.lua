@@ -19,8 +19,9 @@
 -- Panic messages are handled before any script sees them, so that they
 -- always work: All Sound Off (CC 120), Reset All Controllers (CC 121) and
 -- All Notes Off (CC 123) on their channel, and System Reset (FF) for every
--- TG. Scripts then get the midi.panic hook (to clear their own state, such
--- as held notes); the other hooks do not see these messages.
+-- TG; System Reset also cancels every timed task (sched.lua). Scripts then
+-- get the midi.panic hook (to clear their own state, such as held notes);
+-- the other hooks do not see these messages.
 --
 -- Scripts see and change the messages through the hooks midi.in, the
 -- per-type midi.note_on, midi.cc, ... and midi.after (hooks.lua).
@@ -538,6 +539,7 @@ local function panic(device, data, n)
 	local status = data[0]
 	if status == SystemReset then
 		M.panic()
+		require("sched").cancel_all()	-- no delayed note plays after it
 	else
 		base(device, data, n)
 	end

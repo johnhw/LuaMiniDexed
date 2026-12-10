@@ -1,0 +1,220 @@
+-- sched.lua: timed tasks for scripts: arpeggios, note delays, coarse LFOs.
+--
+--   sched.after(ms, fn, ...)   run fn(...) once, ms milliseconds from now
+--   sched.every(ms, fn, ...)   run fn(...) every ms milliseconds (the first
+--                              time ms from now); fn returning false stops it
+--   sched.at(us, fn, ...)      run fn(...) once at time us (sched.now())
+--   sched.cancel(task)         or task:cancel(); true if it was pending
+--   sched.now()                microseconds since boot (does not wrap)
+--   sched.cancel_owner(name)   every task of a script (scripts.unload)
+--   sched.cancel_all()         every task (System Reset does this)
+--   sched.list()               the pending tasks, soonest first
+--
+-- Each returns a task: { due = us, period = us or nil, owner, name }.
+-- Times are fractional milliseconds; the tasks run from the main loop
+-- (main.tick, after the input events), so a task runs up to one main-loop
+-- pass late (task.late: by how much, in us). A periodic task keeps to its
+-- grid (no drift); if it fell more than a period behind, the ticks it
+-- missed are dropped, not played in a burst. A task added while tasks run
+-- runs on the next pass at the earliest.
+--
+-- A task that raises an error is logged and cancelled; the others go on.
+-- A task belongs to the script that was loading, or whose hook or task was
+-- running, when it was made (hooks.owner, hooks.current): unloading the
+-- script cancels it.
+--
+-- For tests, sched.new(clock) makes a scheduler of its own, with a clock
+-- function returning microseconds.
+
+local hooks = require "hooks"
+
+local M = {}
+
+local function log(fmt, ...)
+	print("sched: " .. fmt:format(...))
+end
+
+local Sched = {}
+Sched.__index = Sched
+
+local Task = {}
+Task.__index = Task
+
+function Task:cancel()
+	return self.sched:cancel(self)
+end
+
+-- The heap: an array ordered by (due, seq)
+local function before(a, b)
+	return a.due < b.due or (a.due == b.due and a.seq < b.seq)
+end
+
+local function up(heap, i)
+	local t = heap[i]
+	while i > 1 do
+		local p = math.floor(i / 2)
+		local parent = heap[p]
+		if not before(t, parent) then break end
+		heap[i], parent.index = parent, i
+		i = p
+	end
+	heap[i] = t
+	t.index = i
+end
+
+local function down(heap, i)
+	local n, t = #heap, heap[i]
+	while true do
+		local c = 2 * i
+		if c > n then break end
+		if c < n and before(heap[c + 1], heap[c]) then c = c + 1 end
+		local child = heap[c]
+		if not before(child, t) then break end
+		heap[i], child.index = child, i
+		i = c
+	end
+	heap[i] = t
+	t.index = i
+end
+
+local function remove(heap, i)
+	local n = #heap
+	local t = heap[i]
+	if i == n then
+		heap[n] = nil
+	else
+		local last = heap[n]
+		heap[n] = nil
+		heap[i] = last
+		last.index = i
+		down(heap, i)
+		up(heap, last.index)
+	end
+	t.index = nil
+	return t
+end
+
+function M.new(clock)
+	local s = setmetatable({ heap = {}, seq = 0, errors = 0, ran = 0 }, Sched)
+	s.clock = clock
+	return s
+end
+
+function Sched:now()
+	return self.clock()
+end
+
+function Sched:add(due, period, fn, ...)
+	assert(type(fn) == "function", "sched: not a function")
+	self.seq = self.seq + 1
+	local t = setmetatable({
+		sched = self, due = due, period = period, fn = fn,
+		args = { n = select("#", ...), ... }, seq = self.seq,
+		owner = hooks.owner or hooks.current, late = 0,
+	}, Task)
+	local heap = self.heap
+	heap[#heap + 1] = t
+	up(heap, #heap)
+	return t
+end
+
+function Sched:after(ms, fn, ...)
+	return self:add(self:now() + (ms or 0) * 1000, nil, fn, ...)
+end
+
+function Sched:every(ms, fn, ...)
+	assert(ms and ms > 0, "sched.every: the period must be above 0")
+	local period = ms * 1000
+	return self:add(self:now() + period, period, fn, ...)
+end
+
+function Sched:at(us, fn, ...)
+	return self:add(us, nil, fn, ...)
+end
+
+function Sched:cancel(t)
+	if not t then return false end
+	t.cancelled = true		-- also while it runs (a periodic task)
+	if t.index and self.heap[t.index] == t then
+		remove(self.heap, t.index)
+		return true
+	end
+	return false
+end
+
+function Sched:cancel_owner(owner)
+	local mine = {}
+	for _, t in ipairs(self.heap) do
+		if t.owner == owner then mine[#mine + 1] = t end
+	end
+	for _, t in ipairs(mine) do self:cancel(t) end
+	return #mine
+end
+
+function Sched:cancel_all()
+	for _, t in ipairs(self.heap) do t.index, t.cancelled = nil, true end
+	self.heap = {}
+end
+
+function Sched:list()
+	local copy = {}
+	for i, t in ipairs(self.heap) do copy[i] = t end
+	table.sort(copy, before)
+	return copy
+end
+
+local function describe(t)
+	return ("%s#%d"):format(t.owner and (t.owner .. ":") or "", t.seq)
+end
+
+-- Runs the tasks that are due (from main.tick)
+function Sched:run()
+	local heap = self.heap
+	if #heap == 0 then return end
+	local now = self:now()
+	local last = self.seq		-- tasks added from here on wait
+	while true do
+		local t = heap[1]
+		if not t or t.due > now or t.seq > last then break end
+		remove(heap, 1)
+		t.late = now - t.due
+		local previous = hooks.current
+		hooks.current = t.owner
+		local ok, result = xpcall(t.fn, debug.traceback, unpack(t.args, 1, t.args.n))
+		hooks.current = previous
+		self.ran = self.ran + 1
+		if not ok then
+			self.errors = self.errors + 1
+			log("task %s failed and is cancelled: %s", describe(t), tostring(result))
+		elseif t.period and result ~= false and not t.cancelled then
+			local due = t.due + t.period
+			if due <= now then due = now + t.period end	-- fell behind: skip
+			t.due = due
+			heap[#heap + 1] = t
+			up(heap, #heap)
+		end
+		heap = self.heap		-- cancel_all may have replaced it
+	end
+end
+
+-- The scheduler of the system, on the microsecond clock. md_clock_us() is
+-- 32 bits (it wraps every 71 minutes): the time here goes on.
+local native = require "native"
+local last_raw, base = nil, 0
+local function clock()
+	local raw = tonumber(native.md_clock_us())
+	if last_raw then base = base + (raw - last_raw) % 4294967296 end
+	last_raw = raw
+	return base
+end
+
+local default = M.new(clock)
+M.default = default
+
+for _, name in ipairs { "now", "after", "every", "at", "cancel", "cancel_owner",
+			"cancel_all", "list", "run" } do
+	M[name] = function(...) return default[name](default, ...) end
+end
+M.describe = describe
+
+return M

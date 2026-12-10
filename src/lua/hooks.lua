@@ -65,6 +65,7 @@
 local M = {}
 
 M.owner = nil
+M.current = nil		-- the owner of the handler running (sched.lua uses it)
 
 -- point -> array of { fn, name, owner, order, seq }. An array is never
 -- changed: a change makes a new one, so a run in progress is not upset.
@@ -170,9 +171,12 @@ end
 function M.run(point, ...)
 	local list = lists[point]
 	if not list then return nil end
+	local previous = M.current
 	for i = 1, #list do
 		local e = list[i]
+		M.current = e.owner
 		local ok, r = xpcall(e.fn, traceback, ...)
+		M.current = previous
 		if not ok then
 			failed(point, e, r)
 		elseif r then

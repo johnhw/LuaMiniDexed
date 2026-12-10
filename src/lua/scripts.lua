@@ -87,6 +87,7 @@ function M.unload(name)
 		if not ok then log("%s: unload failed: %s", name, tostring(err)) end
 	end
 	hooks.remove_owner(name)
+	require("sched").cancel_owner(name)
 	loaded[name] = nil
 	for i = #order, 1, -1 do
 		if order[i] == name then table.remove(order, i) end
@@ -116,6 +117,7 @@ function M.load(name, source, from)
 	hooks.owner = previous
 	if not ok then
 		hooks.remove_owner(name)
+		require("sched").cancel_owner(name)
 		log("%s failed: %s", name, tostring(result))
 		return nil, result
 	end

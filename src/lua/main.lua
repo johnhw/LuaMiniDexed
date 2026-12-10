@@ -22,6 +22,7 @@ local net = require "net"
 local hooks = require "hooks"
 local scripts = require "scripts"
 local fault = require "fault"
+local sched = require "sched"
 
 local M = {}
 
@@ -122,6 +123,7 @@ function M.tick()
 		if gap > 5000 then loop.gaps_over_5ms = loop.gaps_over_5ms + 1 end
 	end
 	call("events", events.drain)
+	call("sched", sched.run)	-- timed tasks (sched.lua)
 	call("performance", performance.tick)
 	call("ui", ui.tick)
 	if hooks.lists.tick then hooks.run("tick", t0) end

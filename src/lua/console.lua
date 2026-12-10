@@ -150,6 +150,19 @@ commands.faults = { function()
 	for _, line in ipairs(fault.summary()) do log("faults: %s", line) end
 end, "", "errors caught in the built-in code, by place (fault.lua)" }
 
+commands.sched = { function()
+	local sched = require "sched"
+	local now = sched.now()
+	local list = sched.list()
+	log("sched: %d tasks pending, %d ran, %d failed", #list, sched.default.ran,
+	    sched.default.errors)
+	for i = 1, math.min(#list, 20) do
+		local t = list[i]
+		log("sched: %s in %.1f ms%s", sched.describe(t), (t.due - now) / 1000,
+		    t.period and (" every %.1f ms"):format(t.period / 1000) or "")
+	end
+end, "", "the timed tasks (sched.lua)" }
+
 commands.raw = { function(args)
 	local device = args[1]
 	if not device or not args[2] then return nil, "usage: raw DEVICE HEX..." end
