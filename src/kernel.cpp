@@ -87,7 +87,6 @@ bool CKernel::Initialize (void)
 	}
 
 	m_Config.Load (&m_Lua);
-	CConfig::VerifyLua (&mFileSystem, &m_Lua);	// until the C++ loader is removed
 	
 	unsigned nSPIMaster = m_Config.GetSPIBus();
 	unsigned nSPIMode = m_Config.GetSPIMode();

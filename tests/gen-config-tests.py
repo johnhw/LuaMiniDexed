@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # Generates minidexed.ini test cases into OUTDIR (copied to SD:/test/config
-# by qemu/make-sd.sh), which CConfig::VerifyLua() loads with both the Lua
-# and the C++ loader on boot. Generated rather than stored, so that CRLF and
-# binary cases survive git and the build clone sync.
+# by qemu/make-sd.sh), which the "test config" console command loads with
+# lua/config.lua (tests/lua/config.lua). Generated rather than stored, so
+# that CRLF and binary cases survive git and the build clone sync.
 #
 # usage: gen-config-tests.py OUTDIR
 import os, re, sys
@@ -20,11 +20,17 @@ def write(name, data):
     with open(os.path.join(out, name), 'wb') as f:
         f.write(data)
 
-# Every key the loader knows, taken from config.cpp (GetNumber/GetString/GetIPAddress)
-src = open(os.path.join(repo, 'src', 'config.cpp')).read()
-keys = sorted(set(re.findall(r'm_Properties\.Get\w+\s*\("(\w+)"', src)))
-ips = set(re.findall(r'GetIPAddress\s*\("(\w+)"', src))
-strings = set(re.findall(r'GetString\s*\("(\w+)"', src))
+# Every key the loader knows, taken from lua/config.lua: its settings
+# table ({ "Key", "type", ... }) and the keys it reads itself (p:number,
+# p:string, p:ip, thru_ports)
+src = open(os.path.join(repo, 'src', 'lua', 'config.lua')).read()
+table = re.findall(r'\{\s*"(\w+)",\s*"(number|bool|string|ip)"', src)
+calls = re.findall(r'p:(number|string|ip)\("(\w+)"', src)
+calls += [('string', k) for k in re.findall(r'thru_ports\(p, "(\w+)"\)', src)]
+kinds = [(t, k) for k, t in table] + calls
+keys = sorted(set(k for _, k in kinds))
+ips = set(k for t, k in kinds if t == 'ip')
+strings = set(k for t, k in kinds if t == 'string')
 
 write('empty.ini', '')
 

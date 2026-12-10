@@ -25,7 +25,6 @@
 
 #include <circle/net/ipaddress.h>
 #include <fatfs/ff.h>
-#include <Properties/propertiesfatfsfile.h>
 #include <circle/sysconfig.h>
 #include <string>
 
@@ -92,329 +91,128 @@ public:
 	static const unsigned MaxUSBMIDIDevices = 4;
 #endif
 
+// The settings the C++ code reads, with their defaults (used if Lua cannot
+// load minidexed.ini). lua/config.lua reads the file, and reads, checks
+// and derives every setting, those of the Lua modules too.
+// N: unsigned, B: bool, S: string, IP: IP address (unset by default)
+#ifdef ARM_ALLOW_MULTI_CORE
+#define CONFIG_DEF_CHUNKSIZE	256
+#else
+#define CONFIG_DEF_CHUNKSIZE	1024
+#endif
+#define CONFIG_FIELDS(N, B, S, IP)						\
+	N (ToneGenerators,		DefToneGenerators)			\
+	N (Polyphony,			DefaultNotes)				\
+	B (USBGadget,			false)					\
+	N (USBGadgetPin,		0)					\
+	S (SoundDevice,			"pwm")					\
+	N (SampleRate,			48000)					\
+	N (ChunkSize,			CONFIG_DEF_CHUNKSIZE)			\
+	N (DACI2CAddress,		0)		/* 0: probe */		\
+	B (ChannelsSwapped,		false)					\
+	N (EngineType,			0)		/* MSFA */		\
+	B (QuadDAC8Chan,		false)					\
+	N (MIDIBaudRate,		31250)					\
+	S (MIDIThruIn,			"")					\
+	S (MIDIThruOut,			"")					\
+	S (MIDIThru2In,			"")					\
+	S (MIDIThru2Out,		"")					\
+	B (MIDIThruIgnoreClock,		false)					\
+	B (MIDIThruIgnoreActiveSensing,	false)					\
+	B (LCDEnabled,			false)					\
+	N (LCDPinEnable,		4)		/* GPIO chip numbers */	\
+	N (LCDPinRegisterSelect,	27)					\
+	N (LCDPinReadWrite,		0)		/* 0: not connected */	\
+	N (LCDPinData4,			22)					\
+	N (LCDPinData5,			23)					\
+	N (LCDPinData6,			24)					\
+	N (LCDPinData7,			25)					\
+	N (LCDI2CAddress,		0)					\
+	N (SSD1306LCDI2CAddress,	0)					\
+	N (SSD1306LCDWidth,		128)					\
+	N (SSD1306LCDHeight,		32)					\
+	B (SSD1306LCDRotate,		false)					\
+	B (SSD1306LCDMirror,		false)					\
+	N (SPIBus,			SPI_INACTIVE)				\
+	N (SPIMode,			SPI_DEF_MODE)				\
+	N (SPIClockKHz,			SPI_DEF_CLOCK)				\
+	B (ST7789Enabled,		false)					\
+	N (ST7789Data,			0)					\
+	N (ST7789Select,		0)					\
+	N (ST7789Reset,			0)					\
+	N (ST7789Backlight,		0)					\
+	N (ST7789Width,			240)					\
+	N (ST7789Height,		240)					\
+	N (ST7789Rotation,		0)					\
+	B (ST7789SmallFont,		false)					\
+	N (LCDColumns,			16)					\
+	N (LCDRows,			2)					\
+	N (ButtonPinShortcut,		11)		/* the encoder switch */ \
+	B (EncoderEnabled,		false)					\
+	N (EncoderPinClock,		10)					\
+	N (EncoderPinData,		9)					\
+	N (EncoderDetents,		4)					\
+	B (MIDIDumpEnabled,		false)					\
+	B (ProfileEnabled,		false)					\
+	B (NetworkEnabled,		false)					\
+	B (NetworkDHCP,			false)					\
+	S (NetworkType,			"wlan")					\
+	S (NetworkHostname,		"MiniDexed")				\
+	IP (NetworkIPAddress)							\
+	IP (NetworkSubnetMask)							\
+	IP (NetworkDefaultGateway)						\
+	IP (NetworkDNSServer)							\
+	B (NetworkSyslogEnabled,	false)					\
+	IP (NetworkSyslogServerIPAddress)					\
+	B (NetworkFTPEnabled,		false)					\
+	B (UDPMIDIEnabled,		false)					\
+	IP (UDPMIDIIPAddress)							\
+	N (MasterVolume,		64)
 
 public:
 	CConfig (FATFS *pFileSystem, const char *pFileName = "minidexed.ini");
 	~CConfig (void);
 
-	// Loads the configuration with the Lua module "config" (config.lua).
-	// Falls back to LoadNative() if pLua is null or the Lua code fails.
-	void Load (CLuaEngine *pLua = nullptr);
+	// Loads the settings with lua/config.lua. If that fails, reads the
+	// file without it (LoadFallback) and returns false.
+	bool Load (CLuaEngine *pLua);
 
-	// The former C++ loader, kept to check the Lua loader for equivalence
-	void LoadNative (void);
-	bool LoadLua (CLuaEngine *pLua);
+#define CONFIG_GET_N(name, def)	unsigned Get##name (void) const { return m_n##name; }
+#define CONFIG_GET_B(name, def)	bool Get##name (void) const { return m_b##name; }
+#define CONFIG_GET_S(name, def)	const char *Get##name (void) const { return m_##name.c_str (); }
+#define CONFIG_GET_IP(name)	const CIPAddress &Get##name (void) const { return m_I##name; }
+	CONFIG_FIELDS (CONFIG_GET_N, CONFIG_GET_B, CONFIG_GET_S, CONFIG_GET_IP)
+#undef CONFIG_GET_N
+#undef CONFIG_GET_B
+#undef CONFIG_GET_S
+#undef CONFIG_GET_IP
 
-	// Logs the fields that differ from rOther; returns their number
-	unsigned Compare (const CConfig &rOther) const;
-
-	// Loads minidexed.ini and every SD:/test/config/*.ini with both
-	// loaders and compares the results; returns the number of failures
-	static unsigned VerifyLua (FATFS *pFileSystem, CLuaEngine *pLua);
-	
-	// TGs and Polyphony
-	unsigned GetToneGenerators (void) const;
-	unsigned GetPolyphony (void) const;
+	// The TGs each core processes (multi-core)
 	unsigned GetTGsCore1 (void) const;
 	unsigned GetTGsCore23 (void) const;
-	
-	// USB Mode
-	bool GetUSBGadget (void) const;
-	unsigned GetUSBGadgetPin (void) const;
-	bool GetUSBGadgetMode (void) const;	// true if in USB gadget mode depending on USBGadget and USBGadgetPin
-	void SetUSBGadgetMode (bool USBGadgetMode);
 
-	// Sound device
-	const char *GetSoundDevice (void) const;
-	unsigned GetSampleRate (void) const;
-	unsigned GetChunkSize (void) const;
-	unsigned GetDACI2CAddress (void) const;		// 0 for auto probing
-	bool GetChannelsSwapped (void) const;
-	unsigned GetEngineType (void) const;
-	bool GetQuadDAC8Chan (void) const; // false if not specified
-
-	// MIDI
-	unsigned GetMIDIBaudRate (void) const;
-	const char *GetMIDIThruIn (void) const;	// "" if not specified
-	const char *GetMIDIThruOut (void) const;	// "" if not specified
-	const char *GetMIDIThru2In (void) const;	// "" if not specified
-	const char *GetMIDIThru2Out (void) const;	// "" if not specified
-	bool GetMIDIThruIgnoreClock (void) const;		// false if not specified
-	bool GetMIDIThruIgnoreActiveSensing (void) const;		// false if not specified
-	bool GetMIDIRXProgramChange (void) const;	// true if not specified
-	bool GetIgnoreAllNotesOff (void) const;
-	bool GetMIDIAutoVoiceDumpOnPC (void) const; // false if not specified
-	bool GetHeaderlessSysExVoices (void) const; // false if not specified
-	bool GetExpandPCAcrossBanks (void) const; // true if not specified
-	unsigned GetMIDISystemCCVol (void) const;
-	unsigned GetMIDISystemCCPan (void) const;
-	unsigned GetMIDISystemCCDetune (void) const;
-	unsigned GetMIDIGlobalExpression (void) const;
-
-	// HD44780 LCD
-	// GPIO pin numbers are chip numbers, not header positions
-	bool GetLCDEnabled (void) const;
-	unsigned GetLCDPinEnable (void) const;
-	unsigned GetLCDPinRegisterSelect (void) const;
-	unsigned GetLCDPinReadWrite (void) const;	// set to 0 if not connected
-	unsigned GetLCDPinData4 (void) const;
-	unsigned GetLCDPinData5 (void) const;
-	unsigned GetLCDPinData6 (void) const;
-	unsigned GetLCDPinData7 (void) const;
-	unsigned GetLCDI2CAddress (void) const;
-	
-	// SSD1306 LCD
-	unsigned GetSSD1306LCDI2CAddress (void) const;
-	unsigned GetSSD1306LCDWidth (void) const;
-	unsigned GetSSD1306LCDHeight (void) const;
-	bool     GetSSD1306LCDRotate (void) const;
-	bool     GetSSD1306LCDMirror (void) const;
-
-	// SPI support
-	unsigned GetSPIBus (void) const;
-	unsigned GetSPIMode (void) const;
-	unsigned GetSPIClockKHz (void) const;
-
-	// ST7789 LCD
-	bool     GetST7789Enabled (void) const;
-	unsigned GetST7789Data (void) const;
-	unsigned GetST7789Select (void) const;
-	unsigned GetST7789Reset (void) const;
-	unsigned GetST7789Backlight (void) const;
-	unsigned GetST7789Width (void) const;
-	unsigned GetST7789Height (void) const;
-	unsigned GetST7789Rotation (void) const;
-	bool     GetST7789SmallFont (void) const;
-
-	unsigned GetLCDColumns (void) const;
-	unsigned GetLCDRows (void) const;
-
-	// GPIO Button Navigation
-	// GPIO pin numbers are chip numbers, not header positions
-	unsigned GetButtonPinPrev (void) const;
-	unsigned GetButtonPinNext (void) const;
-	unsigned GetButtonPinBack (void) const;
-	unsigned GetButtonPinSelect (void) const;
-	unsigned GetButtonPinHome (void) const;
-	unsigned GetButtonPinShortcut (void) const;
-
-	// Action type for buttons: "click", "doubleclick", "longpress", ""
-	const char *GetButtonActionPrev (void) const;
-	const char *GetButtonActionNext (void) const;
-	const char *GetButtonActionBack (void) const;
-	const char *GetButtonActionSelect (void) const;
-	const char *GetButtonActionHome (void) const;
-	
-	// Timeouts for button events in milliseconds
-	unsigned GetDoubleClickTimeout (void) const;
-	unsigned GetLongPressTimeout (void) const;
-
-	// GPIO Button Program and TG Selection
-	// GPIO pin numbers are chip numbers, not header positions
-	unsigned GetButtonPinPgmUp (void) const;
-	unsigned GetButtonPinPgmDown (void) const;
-	unsigned GetButtonPinBankUp (void) const;
-	unsigned GetButtonPinBankDown (void) const;
-	unsigned GetButtonPinTGUp (void) const;
-	unsigned GetButtonPinTGDown (void) const;
-
-	// Action type for buttons: "click", "doubleclick", "longpress", ""
-	const char *GetButtonActionPgmUp (void) const;
-	const char *GetButtonActionPgmDown (void) const;
-	const char *GetButtonActionBankUp (void) const;
-	const char *GetButtonActionBankDown (void) const;
-	const char *GetButtonActionTGUp (void) const;
-	const char *GetButtonActionTGDown (void) const;
-
-	// MIDI Button Navigation
-	unsigned GetMIDIButtonCh   (void) const;
-	unsigned GetMIDIButtonNotes (void) const;
-	unsigned GetMIDIButtonPrev (void) const;
-	unsigned GetMIDIButtonNext (void) const;
-	unsigned GetMIDIButtonBack (void) const;
-	unsigned GetMIDIButtonSelect (void) const;
-	unsigned GetMIDIButtonHome (void) const;
-
-	// MIDI Button Program and TG Selection
-	unsigned GetMIDIButtonPgmUp (void) const;
-	unsigned GetMIDIButtonPgmDown (void) const;
-	unsigned GetMIDIButtonBankUp (void) const;
-	unsigned GetMIDIButtonBankDown (void) const;
-	unsigned GetMIDIButtonTGUp (void) const;
-	unsigned GetMIDIButtonTGDown (void) const;
-	
-	// KY-040 Rotary Encoder
-	// GPIO pin numbers are chip numbers, not header positions
-	bool GetEncoderEnabled (void) const;
-	unsigned GetEncoderPinClock (void) const;
-	unsigned GetEncoderPinData (void) const;
-	unsigned GetEncoderDetents (void) const;
-
-	// Debug
-	bool GetMIDIDumpEnabled (void) const;
-	bool GetProfileEnabled (void) const;
-	
-	// Load performance mode. 0 for load just rotating encoder, 1 load just when Select is pushed
-	bool GetPerformanceSelectToLoad (void) const;
-	unsigned GetPerformanceSelectChannel (void) const;
-
-	unsigned GetMasterVolume() const { return m_nMasterVolume; }
-
-	// Network
-	bool GetNetworkEnabled (void) const;
-	bool GetNetworkDHCP (void) const;
-	const char *GetNetworkType (void) const;
-	const char *GetNetworkHostname (void) const;
-	const CIPAddress& GetNetworkIPAddress (void) const;
-	const CIPAddress& GetNetworkSubnetMask (void) const;
-	const CIPAddress& GetNetworkDefaultGateway (void) const;
-	const CIPAddress& GetNetworkDNSServer (void) const;
-	bool GetSyslogEnabled (void) const;
-	const CIPAddress& GetNetworkSyslogServerIPAddress (void) const;
-	bool GetNetworkFTPEnabled (void) const;
-	bool GetUDPMIDIEnabled (void) const;
-	const CIPAddress& GetUDPMIDIIPAddress (void) const;
+	// USB gadget mode, as decided from USBGadget and USBGadgetPin
+	bool GetUSBGadgetMode (void) const { return m_bUSBGadgetMode; }
+	void SetUSBGadgetMode (bool bUSBGadgetMode) { m_bUSBGadgetMode = bUSBGadgetMode; }
 
 private:
 	bool ReadLuaTable (lua_State *L);
+	void LoadFallback (void);
 
 private:
+	FATFS *m_pFileSystem;
 	std::string m_FileName;
-	CPropertiesFatFsFile m_Properties;
-	
-	unsigned m_nToneGenerators;
-	unsigned m_nPolyphony;
-	
-	bool m_bUSBGadget;
-	unsigned m_nUSBGadgetPin;
 	bool m_bUSBGadgetMode;
 
-	std::string m_SoundDevice;
-	unsigned m_nSampleRate;
-	unsigned m_nChunkSize;
-	unsigned m_nDACI2CAddress;
-	bool m_bChannelsSwapped;
-	unsigned m_EngineType;
-	bool m_bQuadDAC8Chan;
-
-	unsigned m_nMIDIBaudRate;
-	std::string m_MIDIThruIn;
-	std::string m_MIDIThruOut;
-	std::string m_MIDIThru2In;
-	std::string m_MIDIThru2Out;
-	bool m_bMIDIThruIgnoreClock;
-	bool m_bMIDIThruIgnoreActiveSensing;
-	bool m_bMIDIRXProgramChange;
-	bool m_bIgnoreAllNotesOff;
-	bool m_bMIDIAutoVoiceDumpOnPC;
-	bool m_bHeaderlessSysExVoices;
-	bool m_bExpandPCAcrossBanks;
-	unsigned m_nMIDISystemCCVol;
-	unsigned m_nMIDISystemCCPan;
-	unsigned m_nMIDISystemCCDetune;
-	unsigned m_nMIDIGlobalExpression;
-
-	bool m_bLCDEnabled;
-	unsigned m_nLCDPinEnable;
-	unsigned m_nLCDPinRegisterSelect;
-	unsigned m_nLCDPinReadWrite;
-	unsigned m_nLCDPinData4;
-	unsigned m_nLCDPinData5;
-	unsigned m_nLCDPinData6;
-	unsigned m_nLCDPinData7;
-	unsigned m_nLCDI2CAddress;
-	
-	unsigned m_nSSD1306LCDI2CAddress;
-	unsigned m_nSSD1306LCDWidth;
-	unsigned m_nSSD1306LCDHeight;
-	bool     m_bSSD1306LCDRotate;
-	bool     m_bSSD1306LCDMirror;
-
-	unsigned m_nSPIBus;
-	unsigned m_nSPIMode;
-	unsigned m_nSPIClockKHz;
-
-	bool     m_bST7789Enabled;
-	unsigned m_nST7789Data;
-	unsigned m_nST7789Select;
-	unsigned m_nST7789Reset;
-	unsigned m_nST7789Backlight;
-	unsigned m_nST7789Width;
-	unsigned m_nST7789Height;
-	unsigned m_nST7789Rotation;
-	unsigned m_bST7789SmallFont;
-
-	unsigned m_nLCDColumns;
-	unsigned m_nLCDRows;
-	
-	unsigned m_nButtonPinPrev;
-	unsigned m_nButtonPinNext;
-	unsigned m_nButtonPinBack;
-	unsigned m_nButtonPinSelect;
-	unsigned m_nButtonPinHome;
-	unsigned m_nButtonPinShortcut;
-	unsigned m_nButtonPinPgmUp;
-	unsigned m_nButtonPinPgmDown;
-	unsigned m_nButtonPinBankUp;
-	unsigned m_nButtonPinBankDown;
-	unsigned m_nButtonPinTGUp;
-	unsigned m_nButtonPinTGDown;
-
-	std::string m_ButtonActionPrev;
-	std::string m_ButtonActionNext;
-	std::string m_ButtonActionBack;
-	std::string m_ButtonActionSelect;
-	std::string m_ButtonActionHome;
-	std::string m_ButtonActionPgmUp;
-	std::string m_ButtonActionPgmDown;
-	std::string m_ButtonActionBankUp;
-	std::string m_ButtonActionBankDown;
-	std::string m_ButtonActionTGUp;
-	std::string m_ButtonActionTGDown;
-	
-	unsigned m_nDoubleClickTimeout;
-	unsigned m_nLongPressTimeout;
-
-	unsigned m_nMIDIButtonCh;
-	unsigned m_nMIDIButtonNotes;
-	unsigned m_nMIDIButtonPrev;
-	unsigned m_nMIDIButtonNext;
-	unsigned m_nMIDIButtonBack;
-	unsigned m_nMIDIButtonSelect;
-	unsigned m_nMIDIButtonHome;
-	unsigned m_nMIDIButtonPgmUp;
-	unsigned m_nMIDIButtonPgmDown;
-	unsigned m_nMIDIButtonBankUp;
-	unsigned m_nMIDIButtonBankDown;
-	unsigned m_nMIDIButtonTGUp;
-	unsigned m_nMIDIButtonTGDown;
-
-	bool m_bEncoderEnabled;
-	unsigned m_nEncoderPinClock;
-	unsigned m_nEncoderPinData;
-	unsigned m_nEncoderDetents;
-
-	bool m_bMIDIDumpEnabled;
-	bool m_bProfileEnabled;
-	bool m_bPerformanceSelectToLoad;
-	unsigned m_bPerformanceSelectChannel;
-
-	unsigned m_nMasterVolume; // Master volume 0-127
-
-	// Network
-	bool m_bNetworkEnabled;
-	bool m_bNetworkDHCP;
-	std::string m_NetworkType;
-	std::string m_NetworkHostname;
-	CIPAddress m_INetworkIPAddress;
-	CIPAddress m_INetworkSubnetMask;
-	CIPAddress m_INetworkDefaultGateway;
-	CIPAddress m_INetworkDNSServer;
-	bool m_bSyslogEnabled;
-	CIPAddress m_INetworkSyslogServerIPAddress;
-	bool m_bNetworkFTPEnabled;
-	bool m_bUDPMIDIEnabled;
-	CIPAddress m_IUDPMIDIIPAddress;
+#define CONFIG_MEMBER_N(name, def)	unsigned m_n##name;
+#define CONFIG_MEMBER_B(name, def)	bool m_b##name;
+#define CONFIG_MEMBER_S(name, def)	std::string m_##name;
+#define CONFIG_MEMBER_IP(name)		CIPAddress m_I##name;
+	CONFIG_FIELDS (CONFIG_MEMBER_N, CONFIG_MEMBER_B, CONFIG_MEMBER_S, CONFIG_MEMBER_IP)
+#undef CONFIG_MEMBER_N
+#undef CONFIG_MEMBER_B
+#undef CONFIG_MEMBER_S
+#undef CONFIG_MEMBER_IP
 };
 
 #endif

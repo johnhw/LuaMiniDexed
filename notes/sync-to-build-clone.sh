@@ -49,5 +49,14 @@ for f in tracked:
     if f and f not in srcfiles and os.path.isfile(os.path.join(dst, f)) \
        and not os.path.exists(os.path.join(src, f)):
         os.remove(os.path.join(dst, f)); print('removed', f); removed += 1
+        # make's dependency files that name it would stop the build
+        base = os.path.basename(f)
+        for root, _, names in os.walk(os.path.join(dst, 'src')):
+            for n in names:
+                d = os.path.join(root, n)
+                if n.endswith('.d') and base in open(d, errors='replace').read():
+                    os.remove(d)
+                    obj = d[:-2] + '.o'
+                    if os.path.exists(obj): os.remove(obj)
 print(f'sync: {written} file(s) updated, {removed} removed -> {dst}')
 PY

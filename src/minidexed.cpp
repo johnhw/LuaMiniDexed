@@ -1844,7 +1844,7 @@ void CMiniDexed::UpdateNetwork()
 			LOGPANIC ("Cannot publish mdns service");
 		}
 
-		if (m_pConfig->GetSyslogEnabled())
+		if (m_pConfig->GetNetworkSyslogEnabled())
 		{
 			LOGNOTE ("Syslog server is enabled in configuration");
 			const CIPAddress& ServerIP = m_pConfig->GetNetworkSyslogServerIPAddress();
