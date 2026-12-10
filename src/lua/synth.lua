@@ -43,6 +43,7 @@ M.G = {
 	PerformanceSelectChannel = 8, PerformanceBank = 9,
 }
 M.GlobalCount = 10			-- ParameterUnknown
+local PerformanceBank = 9		-- ParameterPerformanceBank
 
 -- The modulation sources, in TTGParameter order: [i] = { range, target }
 local Mod = {
@@ -215,10 +216,6 @@ local function u32(v)			-- an int as printed with %u
 	return v < 0 and v + 4294967296 or v
 end
 
-local function store(tg, s)
-	N.md_tg_store_voice(tg, s.bank, s.bank_msb, s.program)
-end
-
 function M.md_bank_valid(bank)
 	return voices.is_valid(banks, bank) and 1 or 0
 end
@@ -242,7 +239,6 @@ local function bank_select(tg, bank)
 	local valid = voices.is_valid(banks, bank)
 	if valid then
 		s.bank = bank
-		store(tg, s)
 		N.md_parameter_changed()
 	end
 end
@@ -252,7 +248,6 @@ local function bank_msb(tg, msb)
 	local s = state(tg)
 	if not s then return end
 	s.bank_msb = clamp(int(msb), 0, 127)
-	store(tg, s)
 end
 
 local function bank_lsb(tg, lsb)
@@ -280,7 +275,6 @@ local function program_change(tg, program)
 	s.program = program
 	local voice = voices.get_voice(banks, s.bank + offset, program, voice_buf)
 	N.md_perf_voice_load(tg, voice)
-	store(tg, s)
 	-- the voice back out over serial MIDI, if the TG has a channel
 	if auto_dump and s.channel < 16 then
 		N.md_voice_dump(tg, dump_buf)
@@ -448,6 +442,9 @@ function M.md_global_set(p, v)
 	N.md_global_set(p, v)
 	if p >= 0 and p < M.GlobalCount then
 		globals[p] = int(v)
+	end
+	if p == PerformanceBank then
+		require("performance").bank_perf(int(v))
 	end
 end
 

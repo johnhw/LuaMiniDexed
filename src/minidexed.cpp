@@ -41,6 +41,22 @@ const char WLANConfigFile[]   = "SD:wpa_supplicant.conf";
 
 LOGMODULE ("minidexed");
 
+// Dexed's INIT VOICE (the voice data of an inactive TG)
+static const uint8_t InitVoice[155] =
+{
+	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	// OP6
+	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	// OP5
+	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	// OP4
+	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	// OP3
+	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	// OP2
+	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 99, 00, 01, 00, 07,	// OP1
+	99, 99, 99, 99, 50, 50, 50, 50,		// pitch EG rates and levels
+	00, 00, 01,				// algorithm, feedback, osc sync
+	35, 00, 00, 00, 01, 00,			// LFO
+	03, 24,					// pitch mod sensitivity, transpose
+	73, 78, 73, 84, 32, 86, 79, 73, 67, 69	// "INIT VOICE"
+};
+
 CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 			CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, FATFS *pFileSystem)
 :
@@ -50,7 +66,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_pConfig (pConfig),
 	nMasterVolume (1.0f),
 	m_UI (this, pGPIOManager, pI2CMaster, pSPIMaster, pConfig),
-	m_PerformanceConfig (pFileSystem),
 	m_PCKeyboard (this, pConfig),
 	m_SerialMIDI (this, pInterrupt, pConfig),
 	m_bUseSerial (false),
@@ -74,28 +89,16 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_pmDNSPublisher (nullptr),
 	m_bLuaNetwork (false),
 	m_nNetTestLink (-1),
-	m_bSavePerformance (false),
-	m_bSavePerformanceNewFile (false),
-	m_bSetNewPerformance (false),
-	m_bSetNewPerformanceBank (false),
-	m_bSetFirstPerformance (false),
-	m_bDeletePerformance (false),
-	m_bLoadPerformanceBusy(false),
-	m_bLoadPerformanceBankBusy(false)
+	m_bReverbEnable (false)
 {
 	assert (m_pConfig);
 
-	m_nPerfDevice = CLuaAPI::RegisterDevice ("perf");
-		
 	m_nToneGenerators = m_pConfig->GetToneGenerators();
 	m_nPolyphony = m_pConfig->GetPolyphony();
 	LOGNOTE("Tone Generators=%d, Polyphony=%d", m_nToneGenerators, m_nPolyphony);
 
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
 	{
-		m_nVoiceBankID[i] = 0;
-		m_nVoiceBankIDMSB[i] = 0;
-		m_nProgram[i] = 0;
 		m_nVolume[i] = 100;
 		m_nExpression[i] = 127;
 		m_nPan[i] = 64;
@@ -259,15 +262,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	reverb = new AudioEffectPlateReverb(pConfig->GetSampleRate());
 	// END setup reverb
 
-	for (unsigned i = 0; i < ParameterUnknown; i++)
-	{
-		m_nParameter[i] = 0;
-	}
-
-	// main.lua sets the defaults (synth.boot); C++ only if Lua fails
-	// (TakeOverStartup)
-
-	SetParameter (ParameterPerformanceBank, 0);
+	// main.lua sets the defaults (synth.boot); C++ only if Lua fails to
+	// start (StartFallback)
 };
 
 // The start-up values of the global parameters (lua/synth.lua has them as
@@ -286,11 +282,9 @@ void CMiniDexed::ApplyGlobalDefaults (void)
 	SetParameter (ParameterReverbLevel, 99);
 
 	SetParameter (ParameterCompressorEnable, 1);
-
-	SetPerformanceSelectChannel(m_pConfig->GetPerformanceSelectChannel());
 }
 
-// The start-up state of a TG, before the start-up performance
+// The start-up state of a TG (the engine's INIT VOICE)
 void CMiniDexed::ApplyTGDefaults (unsigned i)
 {
 	if (i >= CConfig::AllToneGenerators)
@@ -301,7 +295,6 @@ void CMiniDexed::ApplyTGDefaults (unsigned i)
 
 	SetVolume (100, i);
 	SetExpression (127, i);
-	ProgramChange (0, i);
 
 	m_pTG[i]->setTranspose (24);
 
@@ -338,9 +331,6 @@ bool CMiniDexed::Initialize (void)
 		return false;
 	}
 
-	// lua/synth.lua loads the voice banks, and main.lua does the rest of
-	// the start-up; C++ only if Lua fails (TakeOverStartup)
-	m_bLuaStartup = true;
 
 	if (m_SerialMIDI.Initialize ())
 	{
@@ -349,8 +339,6 @@ bool CMiniDexed::Initialize (void)
 		m_bUseSerial = true;
 	}
 	
-	m_PerformanceConfig.Init(m_nToneGenerators);
-	m_bStartupPerformanceOK = m_PerformanceConfig.Load ();
 	
 	// setup and start the sound device
 	int Channels = 1;	// 16-bit Mono
@@ -420,56 +408,6 @@ void CMiniDexed::Process (bool bPlugAndPlayUpdated)
 
 	m_UI.Process ();
 
-	if (m_bSavePerformance)
-	{
-		DoSavePerformance ();
-
-		m_bSavePerformance = false;
-		pScheduler->Yield();
-	}
-
-	if (m_bSavePerformanceNewFile)
-	{
-		DoSavePerformanceNewFile ();
-		m_bSavePerformanceNewFile = false;
-		pScheduler->Yield();
-	}
-	
-	if (m_bSetNewPerformanceBank && !m_bLoadPerformanceBusy && !m_bLoadPerformanceBankBusy)
-	{
-		DoSetNewPerformanceBank ();
-		if (m_nSetNewPerformanceBankID == GetActualPerformanceBankID())
-		{
-			m_bSetNewPerformanceBank = false;
-		}
-		
-		// If there is no pending SetNewPerformance already, then see if we need to find the first performance to load
-		// NB: If called from the UI, then there will not be a SetNewPerformance, so load the first existing one.
-		//     If called from MIDI, there will probably be a SetNewPerformance alongside the Bank select.
-		if (!m_bSetNewPerformance && m_bSetFirstPerformance)
-		{
-			DoSetFirstPerformance();
-		}
-		pScheduler->Yield();
-	}
-	
-	if (m_bSetNewPerformance && !m_bSetNewPerformanceBank && !m_bLoadPerformanceBusy && !m_bLoadPerformanceBankBusy)
-	{
-		DoSetNewPerformance ();
-		if (m_nSetNewPerformanceID == GetActualPerformanceID())
-		{
-			m_bSetNewPerformance = false;
-		}
-		pScheduler->Yield();
-	}
-	
-	if(m_bDeletePerformance)
-	{
-		DoDeletePerformance ();
-		m_bDeletePerformance = false;
-		pScheduler->Yield();
-	}
-		
 	if (m_bProfileEnabled)
 	{
 		m_GetChunkTimer.Dump ();
@@ -545,172 +483,6 @@ void CMiniDexed::Run (unsigned nCore)
 }
 
 #endif
-
-CSysExFileLoader *CMiniDexed::GetSysExFileLoader (void)
-{
-	return &m_SysExFileLoader;
-}
-
-CPerformanceConfig *CMiniDexed::GetPerformanceConfig (void)
-{
-	return &m_PerformanceConfig;
-}
-
-void CMiniDexed::BankSelect (unsigned nBank, unsigned nTG)
-{
-	TRACE (TraceSynth, "bank tg=%u bank=%u", nTG, nBank);
-
-	nBank=constrain((int)nBank,0,16383);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-	
-	if (GetSysExFileLoader ()->IsValidBank(nBank))
-	{
-		// Only change if we have the bank loaded
-		m_nVoiceBankID[nTG] = nBank;
-
-		m_UI.ParameterChanged ();
-	}
-}
-
-void CMiniDexed::BankSelectPerformance (unsigned nBank)
-{
-	TRACE (TraceSynth, "bank_perf bank=%u", nBank);
-
-	nBank=constrain((int)nBank,0,16383);
-
-	if (GetPerformanceConfig ()->IsValidPerformanceBank(nBank))
-	{
-		// Only change if we have the bank loaded
-		m_nVoiceBankIDPerformance = nBank;
-		SetNewPerformanceBank (nBank);
-
-		m_UI.ParameterChanged ();
-	}
-}
-
-void CMiniDexed::BankSelectMSB (unsigned nBankMSB, unsigned nTG)
-{
-	TRACE (TraceSynth, "bank_msb tg=%u msb=%u", nTG, nBankMSB);
-
-	nBankMSB=constrain((int)nBankMSB,0,127);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	// MIDI Spec 1.0 "BANK SELECT" states:
-	//   "The transmitter must transmit the MSB and LSB as a pair,
-	//   and the Program Change must be sent immediately after
-	//   the Bank Select pair."
-	//
-	// So it isn't possible to validate the selected bank ID until
-	// we receive both MSB and LSB so just store the MSB for now.
-	m_nVoiceBankIDMSB[nTG] = nBankMSB;
-}
-
-void CMiniDexed::BankSelectMSBPerformance (unsigned nBankMSB)
-{
-	TRACE (TraceSynth, "bank_msb_perf msb=%u", nBankMSB);
-
-	nBankMSB=constrain((int)nBankMSB,0,127);
-	m_nVoiceBankIDMSBPerformance = nBankMSB;
-}
-
-void CMiniDexed::BankSelectLSB (unsigned nBankLSB, unsigned nTG)
-{
-	TRACE (TraceSynth, "bank_lsb tg=%u lsb=%u", nTG, nBankLSB);
-
-	nBankLSB=constrain((int)nBankLSB,0,127);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	unsigned nBank = m_nVoiceBankID[nTG];
-	unsigned nBankMSB = m_nVoiceBankIDMSB[nTG];
-	nBank = (nBankMSB << 7) + nBankLSB;
-
-	// Now should have both MSB and LSB so enable the BankSelect
-	BankSelect(nBank, nTG);
-}
-
-void CMiniDexed::BankSelectLSBPerformance (unsigned nBankLSB)
-{
-	TRACE (TraceSynth, "bank_lsb_perf lsb=%u", nBankLSB);
-
-	nBankLSB=constrain((int)nBankLSB,0,127);
-
-	unsigned nBank = m_nVoiceBankIDPerformance;
-	unsigned nBankMSB = m_nVoiceBankIDMSBPerformance;
-	nBank = (nBankMSB << 7) + nBankLSB;
-
-	// Now should have both MSB and LSB so enable the BankSelect
-	BankSelectPerformance(nBank);
-}
-
-void CMiniDexed::ProgramChange (unsigned nProgram, unsigned nTG)
-{
-	TRACE (TraceSynth, "program tg=%u pgm=%u", nTG, nProgram);
-
-	assert (m_pConfig);
-
-	unsigned nBankOffset;
-	bool bPCAcrossBanks = m_pConfig->GetExpandPCAcrossBanks();
-	if (bPCAcrossBanks)
-	{
-		// Note: This doesn't actually change the bank in use
-		//       but will allow PC messages of 0..127
-		//       to select across four consecutive banks of voices.
-		//
-		//   So if the current bank = 5 then:
-		//       PC  0-31  = Bank 5, Program 0-31
-		//       PC 32-63  = Bank 6, Program 0-31
-		//       PC 64-95  = Bank 7, Program 0-31
-		//       PC 96-127 = Bank 8, Program 0-31
-		nProgram=constrain((int)nProgram,0,127);
-		nBankOffset = nProgram >> 5;
-		nProgram = nProgram % 32;
-	}
-	else
-	{
-		nBankOffset = 0;
-		nProgram=constrain((int)nProgram,0,31);
-	}
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	m_nProgram[nTG] = nProgram;
-
-	uint8_t Buffer[156];
-	m_SysExFileLoader.GetVoice (m_nVoiceBankID[nTG]+nBankOffset, nProgram, Buffer);
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->loadVoiceParameters (Buffer);
-	setOPMask(0b111111, nTG);
-
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::ProgramChangePerformance (unsigned nProgram)
-{
-	TRACE (TraceSynth, "program_perf pgm=%u", nProgram);
-
-	if (ForwardPerformance (MD_PERF_PROGRAM, nProgram))
-	{
-		return;
-	}
-
-	if (m_nParameter[ParameterPerformanceSelectChannel] != CMIDIDevice::Disabled)
-	{
-		// Program Change messages change Performances.
-		if (m_PerformanceConfig.IsValidPerformance(nProgram))
-		{
-			SetNewPerformance(nProgram);
-		}
-		m_UI.ParameterChanged ();
-	}
-}
 
 void CMiniDexed::SetVolume (unsigned nVolume, unsigned nTG)
 {
@@ -1068,7 +840,6 @@ void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 	assert (reverb);
 
 	assert (Parameter < ParameterUnknown);
-	m_nParameter[Parameter] = nValue;
 
 	switch (Parameter)
 	{
@@ -1081,6 +852,7 @@ void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 		break;
 
 	case ParameterReverbEnable:
+		m_bReverbEnable = nValue != 0;		// the audio mixes the reverb in
 		nValue=constrain((int)nValue,0,1);
 		m_ReverbSpinLock.Acquire ();
 		reverb->set_bypass (!nValue);
@@ -1129,24 +901,14 @@ void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 		m_ReverbSpinLock.Release ();
 		break;
 
-	case ParameterPerformanceSelectChannel:
-		// Nothing more to do
-		break;
-
-	case ParameterPerformanceBank:
-		BankSelectPerformance(nValue);
+	case ParameterPerformanceSelectChannel:	// lua/midi.lua's
+	case ParameterPerformanceBank:		// lua/performance.lua's
 		break;
 
 	default:
 		assert (0);
 		break;
 	}
-}
-
-int CMiniDexed::GetParameter (TParameter Parameter)
-{
-	assert (Parameter < ParameterUnknown);
-	return m_nParameter[Parameter];
 }
 
 void CMiniDexed::SetTGParameter (TTGParameter Parameter, int nValue, unsigned nTG)
@@ -1158,10 +920,6 @@ void CMiniDexed::SetTGParameter (TTGParameter Parameter, int nValue, unsigned nT
 
 	switch (Parameter)
 	{
-	case TGParameterVoiceBank:	BankSelect (nValue, nTG);	break;
-	case TGParameterVoiceBankMSB:	BankSelectMSB (nValue, nTG);	break;
-	case TGParameterVoiceBankLSB:	BankSelectLSB (nValue, nTG);	break;
-	case TGParameterProgram:	ProgramChange (nValue, nTG);	break;
 	case TGParameterVolume:		SetVolume (nValue, nTG);	break;
 	case TGParameterPan:		SetPan (nValue, nTG);		break;
 	case TGParameterMasterTune:	SetMasterTune (nValue, nTG);	break;
@@ -1205,57 +963,6 @@ void CMiniDexed::SetTGParameter (TTGParameter Parameter, int nValue, unsigned nT
 	default:
 		assert (0);
 		break;
-	}
-}
-
-int CMiniDexed::GetTGParameter (TTGParameter Parameter, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-
-	switch (Parameter)
-	{
-	case TGParameterVoiceBank:	return m_nVoiceBankID[nTG];
-	case TGParameterVoiceBankMSB:	return m_nVoiceBankID[nTG] >> 7;
-	case TGParameterVoiceBankLSB:	return m_nVoiceBankID[nTG] & 0x7F;
-	case TGParameterProgram:	return m_nProgram[nTG];
-	case TGParameterVolume:		return m_nVolume[nTG];
-	case TGParameterPan:		return m_nPan[nTG];
-	case TGParameterMasterTune:	return m_nMasterTune[nTG];
-	case TGParameterCutoff:		return m_nCutoff[nTG];
-	case TGParameterResonance:	return m_nResonance[nTG];
-	case TGParameterMIDIChannel:	return m_nMIDIChannel[nTG];
-	case TGParameterReverbSend:	return m_nReverbSend[nTG];
-	case TGParameterPitchBendRange:	return m_nPitchBendRange[nTG];
-	case TGParameterPitchBendStep:	return m_nPitchBendStep[nTG];
-	case TGParameterPortamentoMode:		return m_nPortamentoMode[nTG];
-	case TGParameterPortamentoGlissando:	return m_nPortamentoGlissando[nTG];
-	case TGParameterPortamentoTime:		return m_nPortamentoTime[nTG];
-	case TGParameterMonoMode:		return m_bMonoMode[nTG] ? 1 : 0; 
-	
-	case TGParameterMWRange:					return getModController(0, 0, nTG);
-	case TGParameterMWPitch:					return getModController(0, 1, nTG);
-	case TGParameterMWAmplitude:				return getModController(0, 2, nTG); 
-	case TGParameterMWEGBias:					return getModController(0, 3, nTG); 
-	
-	case TGParameterFCRange:					return getModController(1, 0,  nTG); 
-	case TGParameterFCPitch:					return getModController(1, 1,  nTG); 
-	case TGParameterFCAmplitude:				return getModController(1, 2,  nTG); 
-	case TGParameterFCEGBias:					return getModController(1, 3,  nTG); 
-	
-	case TGParameterBCRange:					return getModController(2, 0,  nTG); 
-	case TGParameterBCPitch:					return getModController(2, 1,  nTG); 
-	case TGParameterBCAmplitude:				return getModController(2, 2,  nTG); 
-	case TGParameterBCEGBias:					return getModController(2, 3,  nTG); 
-	
-	case TGParameterATRange:					return getModController(3, 0,  nTG); 
-	case TGParameterATPitch:					return getModController(3, 1,  nTG); 
-	case TGParameterATAmplitude:				return getModController(3, 2,  nTG); 
-	case TGParameterATEGBias:					return getModController(3, 3,  nTG); 
-	
-	
-	default:
-		assert (0);
-		return 0;
 	}
 }
 
@@ -1491,7 +1198,7 @@ void CMiniDexed::ProcessSound (void)
 			// END TG mixing
 
 			// BEGIN adding reverb
-			if (m_nParameter[ParameterReverbEnable])
+			if (m_bReverbEnable)
 			{
 				float32_t ReverbBuffer[2][nFrames];
 
@@ -1552,108 +1259,6 @@ void CMiniDexed::ProcessSound (void)
 }
 
 #endif
-
-unsigned CMiniDexed::GetPerformanceSelectChannel (void)
-{
-	// Stores and returns Select Channel using MIDI Device Channel definitions
-	return (unsigned) GetParameter (ParameterPerformanceSelectChannel);
-}
-
-void CMiniDexed::SetPerformanceSelectChannel (unsigned uCh)
-{
-	TRACE (TraceSynth, "perf_channel ch=%u", uCh);
-
-	// Turns a configuration setting to MIDI Device Channel definitions
-	// Mirrors the logic in Performance Config for handling MIDI channel configuration
-	if (uCh == 0)
-	{
-		SetParameter (ParameterPerformanceSelectChannel, CMIDIDevice::Disabled);
-	}
-	else if (uCh < CMIDIDevice::Channels)
-	{
-		SetParameter (ParameterPerformanceSelectChannel, uCh - 1);
-	}
-	else
-	{
-		SetParameter (ParameterPerformanceSelectChannel, CMIDIDevice::OmniMode);
-	}
-}
-
-bool CMiniDexed::SavePerformance (bool bSaveAsDeault)
-{
-	if (m_PerformanceConfig.GetInternalFolderOk())
-	{
-		m_bSavePerformance = true;
-		m_bSaveAsDeault=bSaveAsDeault;
-
-		return true;
-	}
-	else
-	{
-		return false;
-	}
-}
-
-bool CMiniDexed::DoSavePerformance (void)
-{
-	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
-	{
-		m_PerformanceConfig.SetBankNumber (m_nVoiceBankID[nTG], nTG);
-		m_PerformanceConfig.SetVoiceNumber (m_nProgram[nTG], nTG);
-		m_PerformanceConfig.SetMIDIChannel (m_nMIDIChannel[nTG], nTG);
-		m_PerformanceConfig.SetVolume (m_nVolume[nTG], nTG);
-		m_PerformanceConfig.SetPan (m_nPan[nTG], nTG);
-		m_PerformanceConfig.SetDetune (m_nMasterTune[nTG], nTG);
-		m_PerformanceConfig.SetCutoff (m_nCutoff[nTG], nTG);
-		m_PerformanceConfig.SetResonance (m_nResonance[nTG], nTG);
-		m_PerformanceConfig.SetPitchBendRange (m_nPitchBendRange[nTG], nTG);
-		m_PerformanceConfig.SetPitchBendStep	(m_nPitchBendStep[nTG], nTG);
-		m_PerformanceConfig.SetPortamentoMode (m_nPortamentoMode[nTG], nTG);
-		m_PerformanceConfig.SetPortamentoGlissando (m_nPortamentoGlissando[nTG], nTG);
-		m_PerformanceConfig.SetPortamentoTime (m_nPortamentoTime[nTG], nTG);
-
-		m_PerformanceConfig.SetNoteLimitLow (m_nNoteLimitLow[nTG], nTG);
-		m_PerformanceConfig.SetNoteLimitHigh (m_nNoteLimitHigh[nTG], nTG);
-		m_PerformanceConfig.SetNoteShift (m_nNoteShift[nTG], nTG);
-		if (nTG < m_pConfig->GetToneGenerators())
-		{
-			m_pTG[nTG]->getVoiceData(m_nRawVoiceData);
-		} else {
-			// Not an active TG so provide default voice by asking for an invalid voice ID.
-			m_SysExFileLoader.GetVoice(CSysExFileLoader::MaxVoiceBankID, CSysExFileLoader::VoicesPerBank+1, m_nRawVoiceData);
-		}
-		m_PerformanceConfig.SetVoiceDataToTxt (m_nRawVoiceData, nTG); 
-		m_PerformanceConfig.SetMonoMode (m_bMonoMode[nTG], nTG); 
-				
-		m_PerformanceConfig.SetModulationWheelRange (m_nModulationWheelRange[nTG], nTG);
-		m_PerformanceConfig.SetModulationWheelTarget (m_nModulationWheelTarget[nTG], nTG);
-		m_PerformanceConfig.SetFootControlRange (m_nFootControlRange[nTG], nTG);
-		m_PerformanceConfig.SetFootControlTarget (m_nFootControlTarget[nTG], nTG);
-		m_PerformanceConfig.SetBreathControlRange (m_nBreathControlRange[nTG], nTG);
-		m_PerformanceConfig.SetBreathControlTarget (m_nBreathControlTarget[nTG], nTG);
-		m_PerformanceConfig.SetAftertouchRange (m_nAftertouchRange[nTG], nTG);
-		m_PerformanceConfig.SetAftertouchTarget (m_nAftertouchTarget[nTG], nTG);
-		
-		m_PerformanceConfig.SetReverbSend (m_nReverbSend[nTG], nTG);
-	}
-
-	m_PerformanceConfig.SetCompressorEnable (!!m_nParameter[ParameterCompressorEnable]);
-	m_PerformanceConfig.SetReverbEnable (!!m_nParameter[ParameterReverbEnable]);
-	m_PerformanceConfig.SetReverbSize (m_nParameter[ParameterReverbSize]);
-	m_PerformanceConfig.SetReverbHighDamp (m_nParameter[ParameterReverbHighDamp]);
-	m_PerformanceConfig.SetReverbLowDamp (m_nParameter[ParameterReverbLowDamp]);
-	m_PerformanceConfig.SetReverbLowPass (m_nParameter[ParameterReverbLowPass]);
-	m_PerformanceConfig.SetReverbDiffusion (m_nParameter[ParameterReverbDiffusion]);
-	m_PerformanceConfig.SetReverbLevel (m_nParameter[ParameterReverbLevel]);
-
-	if(m_bSaveAsDeault)
-	{
-		m_PerformanceConfig.SetNewPerformanceBank(0);
-		m_PerformanceConfig.SetNewPerformance(0);
-		
-	}
-	return m_PerformanceConfig.Save ();
-}
 
 void CMiniDexed::setMonoMode(uint8_t mono, uint8_t nTG)
 {
@@ -1935,7 +1540,7 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t* pMessage,const  uint16_t
 void CMiniDexed::getSysExVoiceDump(uint8_t* dest, uint8_t nTG)
 {
 	uint8_t checksum = 0;
-	uint8_t data[155];
+	uint8_t data[156];
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG < m_nToneGenerators)
@@ -1945,8 +1550,8 @@ void CMiniDexed::getSysExVoiceDump(uint8_t* dest, uint8_t nTG)
 	}
 	else
 	{
-		// Not an active TG so grab a default voice
-		m_SysExFileLoader.GetVoice(CSysExFileLoader::MaxVoiceBankID, CSysExFileLoader::VoicesPerBank+1, data);
+		// Not an active TG: the INIT VOICE
+		memcpy (data, InitVoice, sizeof InitVoice);
 	}
 
 	dest[0] = 0xF0; // SysEx start
@@ -2007,233 +1612,6 @@ void CMiniDexed::ChangeMasterVolume (int nDelta)
     }
 }
 
-std::string CMiniDexed::GetPerformanceFileName(unsigned nID)
-{
-	return m_PerformanceConfig.GetPerformanceFileName(nID);
-}
-
-std::string CMiniDexed::GetPerformanceName(unsigned nID)
-{
-	return m_PerformanceConfig.GetPerformanceName(nID);
-}
-
-unsigned CMiniDexed::GetLastPerformance()
-{
-	return m_PerformanceConfig.GetLastPerformance();
-}
-
-unsigned CMiniDexed::GetPerformanceBank()
-{
-	return m_PerformanceConfig.GetPerformanceBank();
-}
-
-unsigned CMiniDexed::GetLastPerformanceBank()
-{
-	return m_PerformanceConfig.GetLastPerformanceBank();
-}
-
-unsigned CMiniDexed::GetActualPerformanceID()
-{
-	return m_PerformanceConfig.GetActualPerformanceID();
-}
-
-void CMiniDexed::SetActualPerformanceID(unsigned nID)
-{
-	m_PerformanceConfig.SetActualPerformanceID(nID);
-}
-
-unsigned CMiniDexed::GetActualPerformanceBankID()
-{
-	return m_PerformanceConfig.GetActualPerformanceBankID();
-}
-
-void CMiniDexed::SetActualPerformanceBankID(unsigned nBankID)
-{
-	m_PerformanceConfig.SetActualPerformanceBankID(nBankID);
-}
-
-bool CMiniDexed::SetNewPerformance(unsigned nID)
-{
-	TRACE (TraceSynth, "perf_set id=%u", nID);
-
-	if (ForwardPerformance (MD_PERF_SELECT, nID))
-	{
-		return true;
-	}
-
-	m_bSetNewPerformance = true;
-	m_nSetNewPerformanceID = nID;
-
-	return true;
-}
-
-bool CMiniDexed::SetNewPerformanceBank(unsigned nBankID)
-{
-	TRACE (TraceSynth, "perf_bank_set id=%u", nBankID);
-
-	if (ForwardPerformance (MD_PERF_BANK, nBankID))
-	{
-		return true;
-	}
-
-	m_bSetNewPerformanceBank = true;
-	m_nSetNewPerformanceBankID = nBankID;
-
-	return true;
-}
-
-void CMiniDexed::SetFirstPerformance(void)
-{
-	m_bSetFirstPerformance = true;
-	return;
-}
-
-bool CMiniDexed::DoSetNewPerformance (void)
-{
-	m_bLoadPerformanceBusy = true;
-	
-	unsigned nID = m_nSetNewPerformanceID;
-	m_PerformanceConfig.SetNewPerformance(nID);
-	
-	if (m_PerformanceConfig.Load ())
-	{
-		LoadPerformanceParameters();
-		m_bLoadPerformanceBusy = false;
-		return true;
-	}
-	else
-	{
-		SetMIDIChannel (CMIDIDevice::OmniMode, 0);
-		m_bLoadPerformanceBusy = false;
-		return false;
-	}
-}
-
-bool CMiniDexed::DoSetNewPerformanceBank (void)
-{
-	m_bLoadPerformanceBankBusy = true;
-	
-	unsigned nBankID = m_nSetNewPerformanceBankID;
-	m_PerformanceConfig.SetNewPerformanceBank(nBankID);
-	
-	m_bLoadPerformanceBankBusy = false;
-	return true;
-}
-
-void CMiniDexed::DoSetFirstPerformance(void)
-{
-	unsigned nID = m_PerformanceConfig.FindFirstPerformance();
-	SetNewPerformance(nID);
-	m_bSetFirstPerformance = false;
-	return;
-}
-
-bool CMiniDexed::SavePerformanceNewFile ()
-{
-	m_bSavePerformanceNewFile = m_PerformanceConfig.GetInternalFolderOk() && m_PerformanceConfig.CheckFreePerformanceSlot();
-	return m_bSavePerformanceNewFile;
-}
-
-bool CMiniDexed::DoSavePerformanceNewFile (void)
-{
-	if (m_PerformanceConfig.CreateNewPerformanceFile())
-	{
-		if(SavePerformance(false))
-		{
-			return true;
-		}
-		else
-		{
-			return false;
-		}
-	}
-	else
-	{
-		return false;
-	}
-	
-}
-
-
-void CMiniDexed::LoadPerformanceParameters(void)
-{
-	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
-		{
-			
-			BankSelect (m_PerformanceConfig.GetBankNumber (nTG), nTG);
-			ProgramChange (m_PerformanceConfig.GetVoiceNumber (nTG), nTG);
-			SetMIDIChannel (m_PerformanceConfig.GetMIDIChannel (nTG), nTG);
-			SetVolume (m_PerformanceConfig.GetVolume (nTG), nTG);
-			SetPan (m_PerformanceConfig.GetPan (nTG), nTG);
-			SetMasterTune (m_PerformanceConfig.GetDetune (nTG), nTG);
-			SetCutoff (m_PerformanceConfig.GetCutoff (nTG), nTG);
-			SetResonance (m_PerformanceConfig.GetResonance (nTG), nTG);
-			setPitchbendRange (m_PerformanceConfig.GetPitchBendRange (nTG), nTG);
-			setPitchbendStep (m_PerformanceConfig.GetPitchBendStep (nTG), nTG);
-			setPortamentoMode (m_PerformanceConfig.GetPortamentoMode (nTG), nTG);
-			setPortamentoGlissando (m_PerformanceConfig.GetPortamentoGlissando  (nTG), nTG);
-			setPortamentoTime (m_PerformanceConfig.GetPortamentoTime (nTG), nTG);
-
-			m_nNoteLimitLow[nTG] = m_PerformanceConfig.GetNoteLimitLow (nTG);
-			m_nNoteLimitHigh[nTG] = m_PerformanceConfig.GetNoteLimitHigh (nTG);
-			m_nNoteShift[nTG] = m_PerformanceConfig.GetNoteShift (nTG);
-			
-			if(m_PerformanceConfig.VoiceDataFilled(nTG)) 
-			{
-			uint8_t* tVoiceData = m_PerformanceConfig.GetVoiceDataFromTxt(nTG);
-			m_pTG[nTG]->loadVoiceParameters(tVoiceData); 
-			setOPMask(0b111111, nTG);
-			}
-			setMonoMode(m_PerformanceConfig.GetMonoMode(nTG) ? 1 : 0, nTG); 
-			SetReverbSend (m_PerformanceConfig.GetReverbSend (nTG), nTG);
-					
-			setModWheelRange (m_PerformanceConfig.GetModulationWheelRange (nTG),  nTG);
-			setModWheelTarget (m_PerformanceConfig.GetModulationWheelTarget (nTG),  nTG);
-			setFootControllerRange (m_PerformanceConfig.GetFootControlRange (nTG),  nTG);
-			setFootControllerTarget (m_PerformanceConfig.GetFootControlTarget (nTG),  nTG);
-			setBreathControllerRange (m_PerformanceConfig.GetBreathControlRange (nTG),  nTG);
-			setBreathControllerTarget (m_PerformanceConfig.GetBreathControlTarget (nTG),  nTG);
-			setAftertouchRange (m_PerformanceConfig.GetAftertouchRange (nTG),  nTG);
-			setAftertouchTarget (m_PerformanceConfig.GetAftertouchTarget (nTG),  nTG);
-			
-		
-		}
-
-		// Effects
-		SetParameter (ParameterCompressorEnable, m_PerformanceConfig.GetCompressorEnable () ? 1 : 0);
-		SetParameter (ParameterReverbEnable, m_PerformanceConfig.GetReverbEnable () ? 1 : 0);
-		SetParameter (ParameterReverbSize, m_PerformanceConfig.GetReverbSize ());
-		SetParameter (ParameterReverbHighDamp, m_PerformanceConfig.GetReverbHighDamp ());
-		SetParameter (ParameterReverbLowDamp, m_PerformanceConfig.GetReverbLowDamp ());
-		SetParameter (ParameterReverbLowPass, m_PerformanceConfig.GetReverbLowPass ());
-		SetParameter (ParameterReverbDiffusion, m_PerformanceConfig.GetReverbDiffusion ());
-		SetParameter (ParameterReverbLevel, m_PerformanceConfig.GetReverbLevel ());
-
-		m_UI.DisplayChanged ();
-}
-
-std::string CMiniDexed::GetNewPerformanceDefaultName(void)	
-{
-	return m_PerformanceConfig.GetNewPerformanceDefaultName();
-}
-
-void CMiniDexed::SetNewPerformanceName(const std::string &Name)
-{
-	TRACE (TraceSynth, "perf_name name=%s", Name.c_str ());
-
-	m_PerformanceConfig.SetNewPerformanceName(Name);
-}
-
-bool CMiniDexed::IsValidPerformance(unsigned nID)
-{
-	return m_PerformanceConfig.IsValidPerformance(nID);
-}
-
-bool CMiniDexed::IsValidPerformanceBank(unsigned nBankID)
-{
-	return m_PerformanceConfig.IsValidPerformanceBank(nBankID);
-}
-
 void CMiniDexed::SetVoiceName (const std::string &VoiceName, unsigned nTG)
 {
 	TRACE (TraceSynth, "voice_name tg=%u name=%s", nTG, VoiceName.c_str ());
@@ -2248,80 +1626,17 @@ void CMiniDexed::SetVoiceName (const std::string &VoiceName, unsigned nTG)
 	m_pTG[nTG]->setName (Name);
 }
 
-bool CMiniDexed::DeletePerformance(unsigned nID)
+// Lua did not start: the defaults, the engine's INIT VOICE on every TG,
+// and TG 1 in omni mode, so the instrument plays
+void CMiniDexed::StartFallback (void)
 {
-	TRACE (TraceSynth, "perf_delete id=%u", nID);
-
-	if (m_PerformanceConfig.IsValidPerformance(nID) && m_PerformanceConfig.GetInternalFolderOk())
+	LOGWARN ("Lua did not start: C++ sets up a minimal synthesizer");
+	ApplyGlobalDefaults ();
+	for (unsigned i = 0; i < m_nToneGenerators; i++)
 	{
-		m_bDeletePerformance = true;
-		m_nDeletePerformanceID = nID;
-
-		return true;
+		ApplyTGDefaults (i);
 	}
-	else
-	{
-		return false;
-	}
-}
-
-bool CMiniDexed::DoDeletePerformance(void)
-{
-	unsigned nID = m_nDeletePerformanceID;
-	if(m_PerformanceConfig.DeletePerformance(nID))
-	{
-		if (m_PerformanceConfig.Load ())
-		{
-			LoadPerformanceParameters();
-			return true;
-		}
-		else
-		{
-			SetMIDIChannel (CMIDIDevice::OmniMode, 0);
-		}
-	}
-	
-	return false;
-}
-
-void CMiniDexed::LoadVoiceBanks (void)
-{
-	m_SysExFileLoader.Load (m_pConfig->GetHeaderlessSysExVoices ());
-}
-
-void CMiniDexed::ApplyStartupPerformance (void)
-{
-	if (m_bStartupPerformanceOK)
-	{
-		LoadPerformanceParameters();
-	}
-	else
-	{
-		SetMIDIChannel (CMIDIDevice::OmniMode, 0);
-	}
-}
-
-void CMiniDexed::TakeOverStartup (bool bApply)
-{
-	if (!m_bLuaStartup)
-	{
-		return;
-	}
-	m_bLuaStartup = false;
-
-	LOGNOTE ("C++ loads the voice banks");
-	LoadVoiceBanks ();
-
-	if (bApply)
-	{
-		// What the constructor and Initialize() left to main.lua
-		ApplyGlobalDefaults ();
-		for (unsigned i = 0; i < m_nToneGenerators; i++)
-		{
-			ApplyTGDefaults (i);
-		}
-		ApplyStartupPerformance ();
-	}
+	SetMIDIChannel (CMIDIDevice::OmniMode, 0);
 }
 
 void CMiniDexed::SetTGController (unsigned nTG, unsigned nKind, unsigned nRange,
@@ -2394,26 +1709,6 @@ void CMiniDexed::DumpEngine (int nTG, char *pBuffer, unsigned nSize)
 		  Micro (reverb_send_mixer->getPanorama (nTG, 1)));
 }
 
-void CMiniDexed::StoreTGVoice (unsigned nBank, unsigned nBankMSB, unsigned nProgram, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	m_nVoiceBankID[nTG] = nBank;
-	m_nVoiceBankIDMSB[nTG] = nBankMSB;
-	m_nProgram[nTG] = nProgram;
-}
-
-void CMiniDexed::GetBankVoice (unsigned nBank, unsigned nVoice, uint8_t *pVoice)
-{
-	m_SysExFileLoader.GetVoice (nBank, nVoice, pVoice);
-}
-
-bool CMiniDexed::ForwardPerformance (unsigned nOp, unsigned nValue)
-{
-	uint8_t Data[3] = { (uint8_t) nOp, (uint8_t) (nValue & 0xFF), (uint8_t) ((nValue >> 8) & 0xFF) };
-
-	return CLuaAPI::PushRaw (m_nPerfDevice, MD_EV_PERF, Data, sizeof Data);
-}
-
 void CMiniDexed::SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsigned nTG)
 {
 	assert (nTG < CConfig::AllToneGenerators);
@@ -2430,7 +1725,7 @@ void CMiniDexed::LoadPerformanceVoice (const uint8_t *pVoice, unsigned nTG)
 	if (nTG >= m_nToneGenerators) return;
 	assert (m_pTG[nTG]);
 
-	uint8_t Voice[NUM_VOICE_PARAM];
+	uint8_t Voice[NUM_VOICE_PARAMETERS];
 	memcpy (Voice, pVoice, sizeof Voice);
 	m_pTG[nTG]->loadVoiceParameters (Voice);
 	setOPMask (0b111111, nTG);
@@ -2441,11 +1736,6 @@ void CMiniDexed::GetTGVoice (unsigned nTG, uint8_t *pVoice)
 {
 	assert (nTG < m_nToneGenerators);
 	m_pTG[nTG]->getVoiceData (pVoice);
-}
-
-bool CMiniDexed::GetPerformanceSelectToLoad(void)
-{
-	return m_pConfig->GetPerformanceSelectToLoad();
 }
 
 void CMiniDexed::setModController (unsigned controller, unsigned parameter, uint8_t value, uint8_t nTG)
@@ -2512,71 +1802,6 @@ void CMiniDexed::setModController (unsigned controller, unsigned parameter, uint
 		default:
 		break;
 	}
-}
-
-unsigned CMiniDexed::getModController (unsigned controller, unsigned parameter, uint8_t nTG)
-{
-	unsigned nBits;
-	switch (controller)
-	{
-		case 0:
-			if (parameter == 0)
-			{
-			    return m_nModulationWheelRange[nTG];
-			}
-			else
-			{
-	
-				nBits=m_nModulationWheelTarget[nTG];
-				nBits &= 1 << (parameter-1);				
-				return (nBits != 0 ? 1 : 0) ; 
-			}
-		break;
-		
-		case 1:
-			if (parameter == 0)
-			{
-				return m_nFootControlRange[nTG];
-			}
-			else
-			{
-				nBits=m_nFootControlTarget[nTG];
-				nBits &= 1 << (parameter-1)	;			
-				return (nBits != 0 ? 1 : 0) ; 
-			}
-		break;	
-
-		case 2:
-			if (parameter == 0)
-			{
-				return m_nBreathControlRange[nTG];
-			}
-			else
-			{
-				nBits=m_nBreathControlTarget[nTG];	
-				nBits &= 1 << (parameter-1)	;			
-				return (nBits != 0 ? 1 : 0) ; 
-			}
-		break;			
-		
-		case 3:
-			if (parameter == 0)
-			{
-				return m_nAftertouchRange[nTG];
-			}
-			else
-			{
-				nBits=m_nAftertouchTarget[nTG];
-				nBits &= 1 << (parameter-1)	;			
-				return (nBits != 0 ? 1 : 0) ; 
-			}
-		break;	
-		
-		default:
-			return 0;
-		break;
-	}
-	
 }
 
 // The decisions of the network bring-up. With LuaSynth, lua/net.lua takes

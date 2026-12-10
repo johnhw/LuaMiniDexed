@@ -170,7 +170,7 @@ bool CKernel::Initialize (void)
 	CLuaAPI::SetSynthesizer (m_pDexed);
 	if (!m_Lua.Start ())
 	{
-		m_pDexed->TakeOverStartup (true);
+		m_pDexed->StartFallback ();
 		m_pDexed->TakeOverNetwork ();
 	}
 
@@ -190,8 +190,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		m_Lua.Tick ();
 		if (m_Lua.HasStopped ())
 		{
-			m_pDexed->TakeOverStartup (false);	// only acts once
-			m_pDexed->TakeOverNetwork ();
+			m_pDexed->TakeOverNetwork ();	// only acts once
 		}
 
 		if (mbScreenAvailable)

@@ -25,8 +25,6 @@
 #include "minidexed.h"
 #include "mididevice.h"
 #include "userinterface.h"
-#include "sysexfileloader.h"
-#include "performanceconfig.h"
 #include <string.h>
 #include <circle/synchronize.h>
 #include <circle/gpiopin.h>
@@ -327,12 +325,6 @@ unsigned md_voice_name (unsigned nTG, char *pBuffer, unsigned nSize)
 void md_voice_name_set (unsigned nTG, const char *pName)
 {
 	if (ValidTG (nTG)) s_pSynth->SetVoiceName (pName, nTG);
-}
-
-// Stores a TG's bank, pending bank MSB and program (no trace, nothing loaded)
-void md_tg_store_voice (unsigned nTG, unsigned nBank, unsigned nBankMSB, unsigned nProgram)
-{
-	if (AnyTG (nTG)) s_pSynth->StoreTGVoice (nBank, nBankMSB, nProgram, nTG);
 }
 
 void md_tg_controller (unsigned nTG, unsigned nKind, unsigned nRange, unsigned nAssign,

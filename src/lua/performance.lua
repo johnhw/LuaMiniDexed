@@ -9,18 +9,14 @@
 -- scan, one piece of a file), so MIDI is handled between the steps
 -- (events.drain() comes first in main.tick()).
 --
--- C++ code that asks for a performance or a bank (the C++ MIDI handler,
--- md_global_set of the performance bank) has its request forwarded here
--- as a raw event on the "perf" device (MD_EV_PERF).
---
--- Behaviour and trace lines are C++'s, quirks included (see the notes at
--- the functions); files are read and written with perf.lua (phase B).
+-- Behaviour and trace lines are CMiniDexed's and CPerformanceConfig's,
+-- quirks included (see the notes at the functions); files are read and
+-- written with perf.lua.
 
 local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
 local trace = require "trace"
-local events = require "events"
 local perf = require "perf"
 local properties = require "properties"
 local lfs = require "lfs"
@@ -31,9 +27,6 @@ local M = {}
 
 local Disabled = perf.Disabled
 local Omni = perf.Omni
-local RouteRaw = 0x10000		-- MD_ROUTE_RAW
-local EvPerf = 4			-- MD_EV_PERF
-local OpSelect, OpBank, OpProgram = 1, 2, 3
 local SelectChannel = 8			-- CMiniDexed::ParameterPerformanceSelectChannel
 
 -- Bytes read or written per main-loop pass (one SD card sector)
@@ -137,14 +130,14 @@ end
 ---------------------------------------------------------------------------
 -- Requests
 
--- SetNewPerformance; traced unless C++ did (forwarded)
-local function request_select(id, traced)
-	if not traced then strace("perf_set id=%u", id) end
+-- SetNewPerformance
+local function request_select(id)
+	strace("perf_set id=%u", id)
 	req.select, req.select_id = true, id
 end
 
-local function request_bank(id, traced)
-	if not traced then strace("perf_bank_set id=%u", id) end
+local function request_bank(id)
+	strace("perf_bank_set id=%u", id)
 	req.bank, req.bank_id = true, id
 	bank_stuck = false
 end
@@ -195,6 +188,7 @@ local function constrain(v, lo, hi)
 	return v < lo and lo or (v > hi and hi or v)
 end
 
+-- Also for the performance bank global parameter (synth.lua)
 local function bank_perf(b)
 	strace("bank_perf bank=%u", b)
 	b = constrain(b, 0, 16383)
@@ -204,6 +198,8 @@ local function bank_perf(b)
 		N.md_parameter_changed()
 	end
 end
+
+M.bank_perf = bank_perf
 
 function M.bank_msb(v)
 	strace("bank_msb_perf msb=%u", v)
@@ -215,8 +211,8 @@ function M.bank_lsb(v)
 	bank_perf(st.bank_msb * 128 + constrain(v, 0, 127))
 end
 
-local function program(pgm, traced)
-	if not traced then strace("program_perf pgm=%u", pgm) end
+local function program(pgm)
+	strace("program_perf pgm=%u", pgm)
 	if S.md_global_get(SelectChannel) ~= Disabled then
 		if valid(pgm) then request_select(pgm) end
 		N.md_parameter_changed()
@@ -225,19 +221,6 @@ end
 
 function M.program(pgm)
 	program(pgm)
-end
-
--- A request forwarded by C++ (already traced there)
-local function raw(event, data, n)
-	if event.kind ~= EvPerf or n < 3 then return end
-	local op, value = data[0], data[1] + data[2] * 256
-	if op == OpSelect then
-		request_select(value, true)
-	elseif op == OpBank then
-		request_bank(value, true)
-	elseif op == OpProgram then
-		program(value, true)
-	end
 end
 
 ---------------------------------------------------------------------------
@@ -577,14 +560,12 @@ end
 -- Lists the banks; the current performance is the default one (bank 0,
 -- performance 0: performance.ini)
 function M.start(cfg)
-	events.on("raw", raw)
 	st.banks = perf.list_banks()
 	st.bank, st.actual_bank = 0, 0
 	if bank_valid(0) then
 		st.perfs = perf.list_performances(st.banks, 0)
 	end
 	set_performance(0)
-	N.md_midi_route("perf", RouteRaw)	-- C++'s requests, forwarded
 end
 
 return M

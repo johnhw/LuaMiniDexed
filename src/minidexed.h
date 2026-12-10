@@ -23,8 +23,6 @@
 #include "dexedadapter.h"
 #include "config.h"
 #include "userinterface.h"
-#include "sysexfileloader.h"
-#include "performanceconfig.h"
 #include "midikeyboard.h"
 #include "pckeyboard.h"
 #include "serialmididevice.h"
@@ -71,19 +69,9 @@ public:
 	void Run (unsigned nCore);
 #endif
 
-	CSysExFileLoader *GetSysExFileLoader (void);
 	unsigned GetToneGenerators (void) const { return m_nToneGenerators; }
-	CPerformanceConfig *GetPerformanceConfig (void);
 	CUserInterface *GetUserInterface (void) { return &m_UI; }
 
-	void BankSelect    (unsigned nBank, unsigned nTG);
-	void BankSelectPerformance    (unsigned nBank);
-	void BankSelectMSB (unsigned nBankMSB, unsigned nTG);
-	void BankSelectMSBPerformance (unsigned nBankMSB);
-	void BankSelectLSB (unsigned nBankLSB, unsigned nTG);
-	void BankSelectLSBPerformance (unsigned nBankLSB);
-	void ProgramChange (unsigned nProgram, unsigned nTG);
-	void ProgramChangePerformance (unsigned nProgram);
 	void SetVolume (unsigned nVolume, unsigned nTG);
 	void SetExpression (unsigned nExpression, unsigned nTG);
 	void SetPan (unsigned nPan, unsigned nTG);			// 0 .. 127
@@ -130,47 +118,19 @@ public:
 	void setOPMask(uint8_t uchOPMask, uint8_t nTG);
 
 	void setModController (unsigned controller, unsigned parameter, uint8_t value, uint8_t nTG);
-	unsigned getModController (unsigned controller, unsigned parameter, uint8_t nTG);
 
 	int16_t checkSystemExclusive(const uint8_t* pMessage, const uint16_t nLength, uint8_t nTG);
-
-	std::string GetPerformanceFileName(unsigned nID);
-	std::string GetPerformanceName(unsigned nID);
-	unsigned GetLastPerformance();
-	unsigned GetPerformanceBank();
-	unsigned GetLastPerformanceBank();
-	unsigned GetActualPerformanceID();
-	void SetActualPerformanceID(unsigned nID);
-	unsigned GetActualPerformanceBankID();
-	void SetActualPerformanceBankID(unsigned nBankID);
-	bool SetNewPerformance(unsigned nID);
-	bool SetNewPerformanceBank(unsigned nBankID);
-	void SetFirstPerformance(void);
-	void DoSetFirstPerformance(void);
-	bool SavePerformanceNewFile ();
-	
-	bool DoSavePerformanceNewFile (void);
-	bool DoSetNewPerformance (void);
-	bool DoSetNewPerformanceBank (void);
-	bool GetPerformanceSelectToLoad(void);
 
 	// For lua/performance.lua, see synthapi.cpp
 	void SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsigned nTG);
 	void LoadPerformanceVoice (const uint8_t *pVoice, unsigned nTG);
 	void GetTGVoice (unsigned nTG, uint8_t *pVoice);
 
-	// For lua/synth.lua (phase H3): the bank and program as stored, and a
-	// voice of the C++ voice banks (to check Lua's)
-	void StoreTGVoice (unsigned nBank, unsigned nBankMSB, unsigned nProgram, unsigned nTG);
-	void GetBankVoice (unsigned nBank, unsigned nVoice, uint8_t *pVoice);
+	// main.lua does the start-up (lua/synth.lua: synth.boot). If Lua did
+	// not start: the defaults, the INIT VOICE and TG 1 in omni mode.
+	void StartFallback (void);
 
-	// With LuaSynth, main.lua loads the voice banks and applies the
-	// start-up performance. C++ loads the banks instead when Lua stops or
-	// hands the synthesizer back, and applies the performance too if Lua
-	// did not start (bApply). Only acts once.
-	void TakeOverStartup (bool bApply);
-
-	// For synth.boot() (phase J): a TG's controller as the engine has it
+	// For synth.boot(): a TG's controller as the engine has it
 	// (kind 0 pitch bend: range and step; 1 modulation wheel, 2 foot,
 	// 3 breath, 4 aftertouch: range, assignment and mode), without the
 	// stored parameters, as Initialize() set it
@@ -179,11 +139,6 @@ public:
 	// Tests: the engine's own state of a TG, or (nTG < 0) of the effects
 	// and the master volume, as text
 	void DumpEngine (int nTG, char *pBuffer, unsigned nSize);
-	bool SavePerformance (bool bSaveAsDeault);
-	unsigned GetPerformanceSelectChannel (void);
-	void SetPerformanceSelectChannel (unsigned uCh);
-	bool IsValidPerformance(unsigned nID);
-	bool IsValidPerformanceBank(unsigned nBankID);
 
 	// Must match lua/synth.lua (GlobalCount) and lua/perf.lua (global_settings)
 	enum TParameter
@@ -202,13 +157,8 @@ public:
 	};
 
 	void SetParameter (TParameter Parameter, int nValue);
-	int GetParameter (TParameter Parameter);
 
-	std::string GetNewPerformanceDefaultName(void);
-	void SetNewPerformanceName(const std::string &Name);
 	void SetVoiceName (const std::string &VoiceName, unsigned nTG);
-	bool DeletePerformance(unsigned nID);
-	bool DoDeletePerformance(void);
 
 	// Must match the order in lua/synth.lua (P)
 	enum TTGParameter
@@ -255,7 +205,6 @@ public:
 	};
 
 	void SetTGParameter (TTGParameter Parameter, int nValue, unsigned nTG);
-	int GetTGParameter (TTGParameter Parameter, unsigned nTG);
 
 	// access (global or OP-related) parameter of the active voice of a TG
 	static const unsigned NoOP = 6;		// for global parameters
@@ -264,9 +213,6 @@ public:
 
 	std::string GetVoiceName (unsigned nTG);
 
-	bool SavePerformance (void);
-	bool DoSavePerformance (void);
-
 	void setMasterVolume (float32_t vol);
 	void ChangeMasterVolume (int nDelta);
 	int GetMasterVolume127() const { float32_t fVolume = nMasterVolume.load (std::memory_order_relaxed); return (int)(fVolume >= 1.0f ? 127 : (fVolume <= 0.0f ? 0 : sqrtf (fVolume) * 127.0f)); }
@@ -274,7 +220,7 @@ public:
 	bool InitNetwork();
 	void UpdateNetwork();
 
-	// The steps of the network bring-up (phase I), used by InitNetwork() and
+	// The steps of the network bring-up, used by InitNetwork() and
 	// UpdateNetwork() and by lua/net.lua, which decides when to take them.
 	// Each is traced ("net"). IP addresses as CIPAddress::Get() (0: none).
 	bool NetStart (const char *pType, const char *pHostname, u32 nIP, u32 nMask,
@@ -291,15 +237,14 @@ public:
 	void NetSetReady (bool bInit, bool bReady);	// C++'s copy of net.lua's state
 	void NetTestLink (int nState) { m_nNetTestLink = nState; }	// tests: 0 down, 1 up, -1 real
 
-	// With LuaSynth, lua/net.lua brings the network up. C++ does when Lua did
-	// not start or stops: InitNetwork() if Lua has not started it, and
-	// UpdateNetwork() from then on.
+	// lua/net.lua brings the network up. C++ does when Lua did not start or
+	// stops: InitNetwork() if Lua has not started it, and UpdateNetwork()
+	// from then on.
 	void TakeOverNetwork (void);
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
 	uint8_t m_uchOPMask[CConfig::AllToneGenerators];
-	void LoadPerformanceParameters(void); 
 	void ProcessSound (void);
 	const char* GetNetworkDeviceShortName() const;
 
@@ -317,18 +262,11 @@ private:
 private:
 	CConfig *m_pConfig;
 
-	int m_nParameter[ParameterUnknown];			// global (non-TG) parameters
-	
 	unsigned m_nToneGenerators;
 	unsigned m_nPolyphony;
 
 	CDexedAdapter *m_pTG[CConfig::AllToneGenerators];
 
-	unsigned m_nVoiceBankID[CConfig::AllToneGenerators];
-	unsigned m_nVoiceBankIDMSB[CConfig::AllToneGenerators];
-	unsigned m_nVoiceBankIDPerformance;
-	unsigned m_nVoiceBankIDMSBPerformance;
-	unsigned m_nProgram[CConfig::AllToneGenerators];
 	unsigned m_nVolume[CConfig::AllToneGenerators];
 	unsigned m_nExpression[CConfig::AllToneGenerators];
 	unsigned m_nPan[CConfig::AllToneGenerators];
@@ -358,14 +296,9 @@ private:
 
 	unsigned m_nReverbSend[CConfig::AllToneGenerators];
   
-	uint8_t m_nRawVoiceData[156]; 
-	
-	
 	std::atomic<float32_t> nMasterVolume;
 
 	CUserInterface m_UI;
-	CSysExFileLoader m_SysExFileLoader;
-	CPerformanceConfig m_PerformanceConfig;
 
 	CMIDIKeyboard *m_pMIDIKeyboard[CConfig::MaxUSBMIDIDevices];
 	CPCKeyboard m_PCKeyboard;
@@ -408,30 +341,10 @@ private:
 	bool m_bLuaNetwork;		// lua/net.lua brings the network up
 	int m_nNetTestLink;		// NetRunning() forced by a test, -1 if not
 
-	bool m_bSavePerformance;
-	bool m_bSavePerformanceNewFile;
-	bool m_bSetNewPerformance;
-	unsigned m_nSetNewPerformanceID;	
-	bool m_bSetNewPerformanceBank;
-	unsigned m_nSetNewPerformanceBankID;	
-	bool m_bSetFirstPerformance;
-	bool	m_bDeletePerformance;
-	unsigned m_nDeletePerformanceID;
-	bool m_bLoadPerformanceBusy;
-	bool m_bLoadPerformanceBankBusy;
-	bool m_bSaveAsDeault;
+	bool m_bReverbEnable;		// ParameterReverbEnable (not 0)
 
-	// While Lua owns the performances (device "perf" routed), requests
-	// are queued for lua/performance.lua. Returns true if one was.
-	bool ForwardPerformance (unsigned nOp, unsigned nValue);
-	unsigned m_nPerfDevice;
-
-	void LoadVoiceBanks (void);
-	void ApplyStartupPerformance (void);
-	void ApplyGlobalDefaults (void);	// not with LuaSynth: synth.boot()
+	void ApplyGlobalDefaults (void);	// StartFallback (else synth.boot)
 	void ApplyTGDefaults (unsigned nTG);
-	bool m_bLuaStartup;		// banks and start-up performance left to Lua
-	bool m_bStartupPerformanceOK;	// the start-up performance was read
 };
 
 #endif

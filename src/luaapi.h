@@ -74,13 +74,7 @@ class CUserInterface;
 					/* device's raw input */		\
 		MD_ROUTE_MENU = 0x20000,/* "ui": the menus are Lua's */	\
 		MD_MENU_UPDATE = 1,	/* md_menu_pending: redraw */	\
-		MD_MENU_UPDATE_PARAMETER = 2, /* a parameter changed */	\
-		MD_EV_PERF = 4,		/* a performance request from C++ */	\
-					/* (device "perf"): op, value */	\
-					/* (2 bytes, little endian) */		\
-		MD_PERF_SELECT = 1,	/*   SetNewPerformance */		\
-		MD_PERF_BANK = 2,	/*   SetNewPerformanceBank */	\
-		MD_PERF_PROGRAM = 3	/*   ProgramChangePerformance */	\
+		MD_MENU_UPDATE_PARAMETER = 2 /* a parameter changed */	\
 	};								\
 									\
 	/* A file or directory (see md_fs_*) */				\
@@ -212,8 +206,6 @@ extern "C"
 				      unsigned nValue))		\
 	X (unsigned, md_voice_name, (unsigned nTG, char *pBuffer, unsigned nSize)) \
 	X (void, md_voice_name_set, (unsigned nTG, const char *pName))	\
-	X (void, md_tg_store_voice, (unsigned nTG, unsigned nBank,	\
-				     unsigned nBankMSB, unsigned nProgram)) \
 	/* A TG's controller in the engine only (synth.boot): */	\
 	/* kind 0 pitch bend (range, step), 1 mod wheel, 2 foot, 3 breath, */ \
 	/* 4 aftertouch (range, assignment, mode) */			\
