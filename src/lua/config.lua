@@ -49,18 +49,6 @@ M.settings = {
 	{ "MIDISystemCCPan",		"number", 0 },
 	{ "MIDISystemCCDetune",		"number", 0 },
 	{ "MIDIGlobalExpression",	"number", 0 },
-	-- Devices whose MIDI Lua handles instead of C++ ("*": all, else
-	-- names separated by commas, e.g. "umidi1,ttyS1"). See midi.lua.
-	{ "LuaMIDI",			"string", "" },
-	-- Lua handles the buttons, MIDI buttons and encoder (ui.lua)
-	{ "LuaUI",			"bool",   0 },
-	-- Lua's menus (menu.lua); switches LuaUI on
-	{ "LuaMenu",			"bool",   0 },
-	-- Lua owns the performances (performance.lua)
-	{ "LuaPerformance",		"bool",   0 },
-	-- Lua runs it all: the TG state (synth.lua), every device's MIDI, the
-	-- UI, the menus and the performances
-	{ "LuaSynth",			"bool",   0 },
 
 	{ "LCDEnabled",			"bool",   0 },
 	{ "LCDPinEnable",		"number", 4 },

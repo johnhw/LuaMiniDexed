@@ -16,26 +16,6 @@ local net = require "net"
 
 local M = {}
 
--- Lua runs the synthesizer (on: the LuaSynth setting or "synth on"): it
--- holds the TG and global state (synth.lua), handles the MIDI of every
--- device, the UI and the menus, and owns the performances. C++ keeps its
--- copy of the state up to date meanwhile, so off hands all of it back.
-function M.own(on)
-	if on then
-		synth.enable(true)	-- first: takes C++'s state over
-		midi.route("*", true)
-		midi.parse("*", true)
-		menu.enable(true)	-- the UI too
-		performance.enable(true)
-	else
-		performance.enable(false)
-		ui.enable(false)	-- the menus too
-		midi.route("*", false)
-		midi.parse("*", false)
-		synth.enable(false)
-	end
-end
-
 -- How program change is set up (C++ logged this at start-up)
 local function log_program_change(cfg)
 	if cfg.MIDIRXProgramChange == false then
@@ -52,36 +32,27 @@ local function log_program_change(cfg)
 	end
 end
 
--- The start-up sequence (phase J). C++ has read the settings (config.lua)
--- and made the hardware objects: the sound device, the display, the MIDI
--- devices. With LuaSynth, the steps after "modules" are Lua's: C++ set
--- none of the state. Each step is { name, function(cfg) }; a script may
--- add or replace steps before main.start() runs.
+-- The start-up sequence. C++ has read the settings (config.lua) and made
+-- the hardware objects: the sound device, the display, the MIDI devices;
+-- it set none of the state. Each step is { name, function(cfg) }; a script
+-- may add or replace steps before main.start() runs.
 M.boot = {
 	{ "modules", function(cfg)
-		synth.start(cfg)	-- LuaSynth: takes the state, loads the voice banks
-		midi.start(cfg)
+		synth.start(cfg)	-- the state; loads the voice banks
+		midi.start(cfg)		-- all MIDI, from every device
 		ui.start(cfg)
 		menu.start(cfg)
-		if cfg.LuaPerformance then
-			menu.enable(true)	-- the C++ menus would show stale state
-		end
 		performance.start(cfg)
 	end },
-	{ "own", function(cfg)
-		if cfg.LuaSynth then M.own(true) end
-	end },
 	{ "synth", function(cfg)	-- the defaults and program 0
-		if cfg.LuaSynth then
-			log_program_change(cfg)
-			synth.boot(cfg)
-		end
+		log_program_change(cfg)
+		synth.boot(cfg)
 	end },
-	{ "performance", function(cfg)	-- the start-up performance (in steps)
-		if cfg.LuaSynth then performance.apply_startup() end
+	{ "performance", function()	-- the start-up performance (in steps)
+		performance.apply_startup()
 	end },
 	{ "network", function(cfg)
-		if cfg.LuaSynth then net.start(cfg) end
+		net.start(cfg)
 	end },
 	{ "console", function()
 		console.start()

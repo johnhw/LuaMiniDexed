@@ -23,7 +23,7 @@ run() {
 
 run inflate "$TESTS/test-inflate.sh"
 # shellcheck disable=SC2086
-"$REPO/qemu/make-sd.sh" $BOOT >/dev/null
+"$REPO/qemu/make-sd.sh" >/dev/null
 run smoke "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/smoke.cmd"
 run "smoke trace" expect smoke "$OUT/smoke.trace" "smoke: trace"
 run queue "$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/queue.cmd"

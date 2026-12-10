@@ -154,11 +154,10 @@ public:
 	bool DoSetNewPerformanceBank (void);
 	bool GetPerformanceSelectToLoad(void);
 
-	// For lua/performance.lua (phase H1), see synthapi.cpp
+	// For lua/performance.lua, see synthapi.cpp
 	void SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsigned nTG);
 	void LoadPerformanceVoice (const uint8_t *pVoice, unsigned nTG);
-	void GetTGPerformance (unsigned nTG, md_tg_perf *pOut);
-	void SyncPerformance (unsigned nBank, unsigned nID);
+	void GetTGVoice (unsigned nTG, uint8_t *pVoice);
 
 	// For lua/synth.lua (phase H3): the bank and program as stored, and a
 	// voice of the C++ voice banks (to check Lua's)

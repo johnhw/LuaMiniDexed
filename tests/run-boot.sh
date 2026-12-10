@@ -61,7 +61,7 @@ STATUS=0
 for perf in default varied nochannel; do
 	make_perf $perf "$OUT/boot-$perf.ini"
 	# shellcheck disable=SC2086
-	"$REPO/qemu/make-sd.sh" $BOOT >/dev/null
+	"$REPO/qemu/make-sd.sh" >/dev/null
 	mcopy -o -i "$OUT/sd.img" "$OUT/boot-$perf.ini" ::/performance.ini
 	"$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/boot-dump.cmd" >/dev/null || STATUS=1
 	sed -n 's/^.*lua: dump //p' "$OUT/boot-dump.log" | tr -d '\r' > "$OUT/boot-$perf.dump"

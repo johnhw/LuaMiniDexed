@@ -1,21 +1,12 @@
 -- synth.lua: the state of the tone generators (TGs) and the global
--- parameters (phase H2 of notes/lua-plan.md).
+-- parameters, the voice banks, bank select and program change.
 --
 -- Each function has the name and the arguments of the native it wraps (the
--- md_* setters and getters of luaapi.h), and the other modules call these
--- instead of the natives. A setter always calls its native, which traces
--- the call and applies it to the synth as before. While Lua owns the state
--- (M.enable(true): the LuaSynth setting or "synth on"), a setter also works
--- out the value CMiniDexed stores (clamped, cut to a byte, or ignored for
--- an inactive TG, as C++ did) and keeps it here, and the getters answer
--- from here. Otherwise the getters ask C++.
---
--- C++ still stores the same values (each native does), so C++ can take
--- over again at any time ("synth off", or after a Lua failure): nothing
--- needs to be handed back.
---
--- M.verify ("synth verify on") compares a TG's state here with C++'s after
--- every change, and logs "synth MISMATCH" lines: the test of this module.
+-- md_* setters of luaapi.h), and the other modules call these instead of
+-- the natives. A setter calls its native, which traces the call and applies
+-- it to the engine, and keeps the value as CMiniDexed stored it (clamped,
+-- cut to a byte, or ignored for an inactive TG). The getters answer from
+-- here: this is the only copy of the state.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -59,9 +50,6 @@ local Mod = {
 	{ "bc_range", "bc_target" }, { "at_range", "at_target" },
 }
 
-M.enabled = false
-M.verify = false
-M.mismatches = 0
 
 -- [tg] = { bank, bank_msb, program, volume, pan, master_tune, cutoff,
 -- resonance, channel, prev_channel, reverb_send, pb_range, pb_step,
@@ -74,10 +62,8 @@ local active = 0			-- md_tg_count(): the TGs that store
 local expand_pc = true			-- ExpandPCAcrossBanks
 local auto_dump = false			-- MIDIAutoVoiceDumpOnPC
 local headerless = false		-- HeaderlessSysExVoices
-local banks = nil			-- voices.load(), while Lua owns the state
-local cpp_banks = false			-- C++ has its banks too (M.verify compares)
+local banks = nil			-- voices.load()
 local voice_buf = ffi.new("uint8_t[156]")
-local check_buf = ffi.new("uint8_t[156]")
 local engine_buf = ffi.new("char[512]")
 local dump_buf = ffi.new("uint8_t[163]")
 
@@ -99,11 +85,9 @@ local function u8(v)			-- cast to uint8_t
 end
 
 ---------------------------------------------------------------------------
--- Checking against C++
+-- The state
 
-local perf_buf = ffi.new("md_tg_perf")
-
--- The value C++'s md_tg_get gives for parameter p of state s
+-- The value of parameter p (TTGParameter) of state s
 local function get(s, p)
 	if p == P.VoiceBank then return s.bank
 	elseif p == P.VoiceBankMSB then return rshift(s.bank, 7)
@@ -132,95 +116,26 @@ local function get(s, p)
 	return 0
 end
 
-local function mismatch(what, tg, lua, cpp)
-	M.mismatches = M.mismatches + 1
-	if M.mismatches <= 20 then
-		print(string.format("synth MISMATCH %s tg=%d lua=%s c++=%s", what, tg, tostring(lua), tostring(cpp)))
-	end
-end
+-- Every TG's state before the start-up: what the engine starts with
+-- (CMiniDexed's constructor), for the inactive TGs too
+M.initial = {
+	bank = 0, bank_msb = 0, program = 0, channel = Disabled, prev_channel = Disabled,
+	note_low = 0, note_high = 127, note_shift = 0,
+	volume = 100, pan = 64, master_tune = 0, cutoff = 99, resonance = 0,
+	reverb_send = 0, pb_range = 2, pb_step = 0,
+	porta_mode = 0, porta_gliss = 0, porta_time = 0, mono = 0,
+	mw_range = 99, mw_target = 7, fc_range = 99, fc_target = 0,
+	bc_range = 99, bc_target = 0, at_range = 99, at_target = 0,
+}
 
--- Compares TG tg (and the globals) with C++; returns the mismatches found
-function M.check(tg)
-	local before = M.mismatches
-	local s = tgs[tg]
-	if s then
-		for p = 0, M.ParameterCount - 1 do
-			local c = N.md_tg_get(tg, p)
-			if get(s, p) ~= c then mismatch("p=" .. p, tg, get(s, p), c) end
-		end
-		local prev = N.md_midi_prev_channel(tg)
-		if s.prev_channel ~= prev then mismatch("prev_channel", tg, s.prev_channel, prev) end
-		N.md_tg_perf_get(tg, perf_buf)
-		for _, f in ipairs { "bank_msb", "note_low", "note_high", "note_shift" } do
-			if s[f] ~= perf_buf[f] then mismatch(f, tg, s[f], perf_buf[f]) end
-		end
-	end
-	for p = 0, M.GlobalCount - 1 do
-		local c = N.md_global_get(p)
-		if globals[p] ~= c then mismatch("global p=" .. p, -1, globals[p], c) end
-	end
-	return M.mismatches - before
-end
-
-function M.check_all()
-	local n = 0
-	for tg = 0, N.md_tg_max() - 1 do n = n + M.check(tg) end
-	return n
-end
-
-local function changed(tg)
-	if M.verify then M.check(tg) end
-end
-
----------------------------------------------------------------------------
--- Taking the state over from C++
-
-local function snapshot()
+local function init_state()
 	active = N.md_tg_count()
 	for tg = 0, N.md_tg_max() - 1 do
-		N.md_tg_perf_get(tg, perf_buf)
-		local s = {
-			bank = N.md_tg_get(tg, P.VoiceBank),
-			bank_msb = perf_buf.bank_msb,
-			program = N.md_tg_get(tg, P.Program),
-			channel = N.md_tg_get(tg, P.MIDIChannel),
-			prev_channel = N.md_midi_prev_channel(tg),
-			note_low = perf_buf.note_low, note_high = perf_buf.note_high,
-			note_shift = perf_buf.note_shift,
-			volume = perf_buf.volume, pan = perf_buf.pan,
-			master_tune = perf_buf.detune, cutoff = perf_buf.cutoff,
-			resonance = perf_buf.resonance, reverb_send = perf_buf.reverb_send,
-			pb_range = perf_buf.pb_range, pb_step = perf_buf.pb_step,
-			porta_mode = perf_buf.porta_mode, porta_gliss = perf_buf.porta_gliss,
-			porta_time = perf_buf.porta_time, mono = perf_buf.mono,
-			mw_range = perf_buf.mw_range, mw_target = perf_buf.mw_target,
-			fc_range = perf_buf.fc_range, fc_target = perf_buf.fc_target,
-			bc_range = perf_buf.bc_range, bc_target = perf_buf.bc_target,
-			at_range = perf_buf.at_range, at_target = perf_buf.at_target,
-		}
+		local s = {}
+		for k, v in pairs(M.initial) do s[k] = v end
 		tgs[tg] = s
 	end
-	for p = 0, M.GlobalCount - 1 do globals[p] = N.md_global_get(p) end
-end
-
--- Lua owns the state (on) or C++ (off). On takes C++'s state over and
--- loads the voice banks; off has C++ load them, if it has none (LuaSynth
--- at start).
-function M.enable(on)
-	on = on and true or false
-	if on == M.enabled then return end
-	if on then
-		snapshot()
-		banks = voices.load(nil, headerless)
-		for _, line in ipairs(banks.log) do print(line) end
-		-- with LuaSynth at start C++ has none
-		local first = voices.next_up(banks, voices.MaxBank)
-		cpp_banks = voices.is_valid(banks, first) and N.md_bank_valid(first) ~= 0
-	else
-		banks = nil
-		N.md_cpp_load_banks()
-	end
-	M.enabled = on
+	for p = 0, M.GlobalCount - 1 do globals[p] = 0 end
 end
 
 function M.start(cfg)
@@ -228,7 +143,9 @@ function M.start(cfg)
 	expand_pc = cfg.ExpandPCAcrossBanks ~= false
 	auto_dump = cfg.MIDIAutoVoiceDumpOnPC == true
 	headerless = cfg.HeaderlessSysExVoices == true
-	if cfg.LuaSynth then M.enable(true) end
+	init_state()
+	banks = voices.load(nil, headerless)
+	for _, line in ipairs(banks.log) do print(line) end
 end
 
 ---------------------------------------------------------------------------
@@ -236,7 +153,7 @@ end
 
 -- The state of tg if it is active (C++'s setters ignore the others)
 local function state(tg)
-	if not M.enabled or tg >= active then return nil end
+	if tg >= active then return nil end
 	return tgs[tg]
 end
 
@@ -267,7 +184,6 @@ for name, def in pairs(simple) do
 		local s = state(tg)
 		if s then
 			s[field] = convert(v)
-			changed(tg)
 		end
 	end
 end
@@ -286,15 +202,13 @@ function M.md_midi_channel(tg, ch)
 	local s = state(tg)
 	if s then
 		store_channel(s, u8(ch))
-		changed(tg)
 	end
 end
 
 ---------------------------------------------------------------------------
--- Voice banks, bank select and program change. While Lua owns the state
--- it has the voice banks too (voices.lua, loaded by M.enable) and does
--- these itself, with C++'s trace lines: C++ only stores the result
--- (md_tg_store_voice) and loads the voice into the TG (md_perf_voice_load).
+-- Voice banks (voices.lua, loaded by M.start), bank select and program
+-- change, with the trace lines C++ wrote: the engine only gets the voice
+-- (md_perf_voice_load).
 
 local function u32(v)			-- an int as printed with %u
 	v = int(v)
@@ -306,22 +220,15 @@ local function store(tg, s)
 end
 
 function M.md_bank_valid(bank)
-	if not banks then return N.md_bank_valid(bank) end
 	return voices.is_valid(banks, bank) and 1 or 0
 end
 
 function M.md_bank_next(bank, up)
-	if not banks then return N.md_bank_next(bank, up) end
 	if bank < 0 or bank > voices.MaxBank then return 0 end
 	return up ~= 0 and voices.next_up(banks, bank) or voices.next_down(banks, bank)
 end
 
-local name_buf = ffi.new("char[256]")
 function M.bank_name(bank)
-	if not banks then
-		N.md_bank_name(bank, name_buf, 256)
-		return ffi.string(name_buf)
-	end
 	if bank < 0 or bank > voices.MaxBank then return "" end
 	return voices.bank_name(banks, bank)
 end
@@ -333,15 +240,11 @@ local function bank_select(tg, bank)
 	local s = state(tg)
 	if not s then return end
 	local valid = voices.is_valid(banks, bank)
-	if M.verify and cpp_banks and valid ~= (N.md_bank_valid(bank) ~= 0) then
-		mismatch("bank valid " .. bank, tg, valid, not valid)
-	end
 	if valid then
 		s.bank = bank
 		store(tg, s)
 		N.md_parameter_changed()
 	end
-	changed(tg)
 end
 
 local function bank_msb(tg, msb)
@@ -350,7 +253,6 @@ local function bank_msb(tg, msb)
 	if not s then return end
 	s.bank_msb = clamp(int(msb), 0, 127)
 	store(tg, s)
-	changed(tg)
 end
 
 local function bank_lsb(tg, lsb)
@@ -358,13 +260,6 @@ local function bank_lsb(tg, lsb)
 	local s = state(tg)
 	if not s then return end
 	bank_select(tg, lshift(s.bank_msb, 7) + clamp(int(lsb), 0, 127))
-end
-
-local function same_voice(a, b)
-	for i = 0, voices.VoiceSize - 1 do
-		if a[i] ~= b[i] then return false end
-	end
-	return true
 end
 
 -- ProgramChange: with ExpandPCAcrossBanks, programs 32..127 are those of
@@ -384,12 +279,6 @@ local function program_change(tg, program)
 	if not s then return end
 	s.program = program
 	local voice = voices.get_voice(banks, s.bank + offset, program, voice_buf)
-	if M.verify and cpp_banks then
-		N.md_bank_voice(s.bank + offset, program, check_buf)
-		if not same_voice(voice, check_buf) then
-			mismatch("voice " .. (s.bank + offset) .. "/" .. program, tg, "lua", "c++")
-		end
-	end
 	N.md_perf_voice_load(tg, voice)
 	store(tg, s)
 	-- the voice back out over serial MIDI, if the TG has a channel
@@ -400,26 +289,21 @@ local function program_change(tg, program)
 		end
 	end
 	N.md_parameter_changed()
-	changed(tg)
 end
 
 function M.md_bank_select(tg, bank)
-	if not banks then return N.md_bank_select(tg, bank) end
 	if tg < N.md_tg_max() then bank_select(tg, bank) end
 end
 
 function M.md_bank_msb(tg, msb)
-	if not banks then return N.md_bank_msb(tg, msb) end
 	if tg < active then bank_msb(tg, msb) end
 end
 
 function M.md_bank_lsb(tg, lsb)
-	if not banks then return N.md_bank_lsb(tg, lsb) end
 	if tg < active then bank_lsb(tg, lsb) end
 end
 
 function M.md_program(tg, program)
-	if not banks then return N.md_program(tg, program) end
 	if tg < N.md_tg_max() then program_change(tg, program) end
 end
 
@@ -450,7 +334,7 @@ M.defaults = {
 	},
 }
 
--- The start-up with LuaSynth (main.lua): the master volume and the
+-- The start-up (main.lua): the master volume and the
 -- performance select channel from the settings, the defaults above, and
 -- program 0 of each TG's bank.
 local Transpose = 144			-- offset in the voice data
@@ -483,10 +367,9 @@ end
 function M.md_note_limits(tg, low, high, shift)
 	N.md_note_limits(tg, low, high, shift)
 	-- SetNoteLimits stores for inactive TGs too
-	local s = M.enabled and tgs[tg]
+	local s = tgs[tg]
 	if s then
 		s.note_low, s.note_high, s.note_shift = uint(low), uint(high), int(shift)
-		changed(tg)
 	end
 end
 
@@ -528,7 +411,7 @@ local voice_set = {
 }
 
 function M.md_tg_set(tg, p, v)
-	if banks and voice_set[p] then
+	if voice_set[p] then
 		if tg < active then	-- md_tg_set: active TGs only
 			trace.write("synth", "tg_set tg=%d p=%d v=%d", tg, p, int(v))
 			voice_set[p](tg, v)
@@ -540,60 +423,56 @@ function M.md_tg_set(tg, p, v)
 	local set = tg_set[p]
 	if s and set then
 		set(s, int(v))
-		changed(tg)
 	end
 end
 
 function M.md_tg_get(tg, p)
-	local s = M.enabled and tgs[tg]
-	if not s or p < 0 or p >= M.ParameterCount then return N.md_tg_get(tg, p) end
+	local s = tgs[tg]
+	if not s or p < 0 or p >= M.ParameterCount then return 0 end
 	return get(s, p)
 end
 
 function M.md_midi_prev_channel(tg)
-	local s = M.enabled and tgs[tg]
-	if not s then return N.md_midi_prev_channel(tg) end
-	return s.prev_channel
+	local s = tgs[tg]
+	return s and s.prev_channel or Disabled
 end
 
 -- The MIDI channel of a TG (as md_tg_get(tg, MIDIChannel), but quicker)
 function M.channel(tg)
-	local s = M.enabled and tgs[tg]
-	if not s then return N.md_tg_get(tg, P.MIDIChannel) end
-	return s.channel
+	local s = tgs[tg]
+	return s and s.channel or Disabled
 end
 
 -- SetParameter stores the value as it is given
 function M.md_global_set(p, v)
 	N.md_global_set(p, v)
-	if M.enabled and p >= 0 and p < M.GlobalCount then
+	if p >= 0 and p < M.GlobalCount then
 		globals[p] = int(v)
-		if M.verify then M.check(-1) end
 	end
 end
 
 function M.md_global_get(p)
-	if not M.enabled or p < 0 or p >= M.GlobalCount then return N.md_global_get(p) end
-	return globals[p]
+	return globals[p] or 0
 end
 
--- The state as C++ has it, one line per TG and one for the globals, with a
--- hash of each TG's voice (its SysEx dump): to compare two runs
+-- The state, one line per TG and one for the globals, with a hash of each
+-- TG's voice (its SysEx dump from the engine) and the engine's own state:
+-- to compare two runs
 function M.dump()
 	local lines = {}
 	for tg = 0, N.md_tg_max() - 1 do
+		local s = tgs[tg]
 		local v = {}
-		for p = 0, M.ParameterCount - 1 do v[#v + 1] = N.md_tg_get(tg, p) end
-		N.md_tg_perf_get(tg, perf_buf)
+		for p = 0, M.ParameterCount - 1 do v[#v + 1] = get(s, p) end
 		N.md_voice_dump(tg, dump_buf)
 		local h = 0			-- exact in a double: h * 31 < 2^37
 		for i = 0, 162 do h = (h * 31 + dump_buf[i]) % 4294967296 end
 		lines[#lines + 1] = string.format("tg%d %s limits %d %d %d msb %d prev %d voice %08x",
-			tg, table.concat(v, " "), perf_buf.note_low, perf_buf.note_high,
-			perf_buf.note_shift, perf_buf.bank_msb, N.md_midi_prev_channel(tg), h)
+			tg, table.concat(v, " "), s.note_low, s.note_high,
+			s.note_shift, s.bank_msb, s.prev_channel, h)
 	end
 	local g = {}
-	for p = 0, M.GlobalCount - 1 do g[#g + 1] = N.md_global_get(p) end
+	for p = 0, M.GlobalCount - 1 do g[#g + 1] = globals[p] end
 	lines[#lines + 1] = "globals " .. table.concat(g, " ")
 	-- the engine's own state (phase J): what no parameter shows
 	for tg = 0, N.md_tg_count() - 1 do
@@ -605,10 +484,9 @@ function M.dump()
 	return lines
 end
 
--- The state of a TG for saving a performance (the fields of md_tg_perf),
--- or nil while C++ owns the state
+-- The state of a TG, for saving a performance
 function M.tg_state(tg)
-	return M.enabled and tgs[tg] or nil
+	return tgs[tg]
 end
 
 return M

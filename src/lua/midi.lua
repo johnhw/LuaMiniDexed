@@ -1,28 +1,16 @@
--- midi.lua: MIDI handling in Lua.
---
--- Phases D1 and D2 of notes/lua-plan.md: Lua handles all MIDI from the
--- devices routed to it, instead of the C++ handler
--- (CMIDIDevice::MIDIMessageHandler): the TX816 and master volume SysEx, the
--- performance select
--- channel, the global expression channel, the system CCs, MIDI buttons and
--- the per-TG channel messages and voice SysEx. It does what the C++ handler
--- does, quirks included (see the "C++:" comments); notes/lua-plan.md lists
--- the quirks to clean up in step 7.
---
---   midi.route("umidi1", true)     Lua handles MIDI from umidi1
---   midi.route("*", true)          ... from every device
---   midi.parse("ttyS1", true)      Lua parses the serial bytes (and the
---                                  key reports of ukbd1) into messages
+-- midi.lua: MIDI handling: the TX816 and master volume SysEx, the
+-- performance select channel, the global expression channel, the system
+-- CCs, MIDI buttons and the per-TG channel messages and voice SysEx, for
+-- every device. Serial MIDI and the PC keyboard arrive as raw input, which
+-- Lua parses into messages; USB MIDI arrives as messages (C++ joins the
+-- packets of a SysEx).
 --
 -- MIDI thru stays in C++ (it runs as the message arrives, in the IRQ for
--- USB). Parsed messages go back through the C++ handler (md_midi_inject),
--- for its trace and thru, and so come back to Lua if routed.
+-- USB). Parsed messages go back through C++ (md_midi_inject), for its
+-- trace and thru, and so come back here. Quirks of the C++ handler are
+-- kept (see the "C++:" comments) until step 7.
 --   midi.configure(cfg)            settings from minidexed.ini (config.lua)
 --   midi.latency                   note latency statistics, see below
---
--- Routing and parsing are set at start from the LuaMIDI setting in
--- minidexed.ini. USB MIDI arrives as messages (C++ joins the packets of a
--- SysEx); serial MIDI and the PC keyboard arrive as raw input.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -115,11 +103,6 @@ function M.configure(cfg)
 		end
 	end
 	settings.system_cc = cc
-
-	for name in (cfg.LuaMIDI or ""):gmatch("[^,%s]+") do
-		M.route(name, true)
-		M.parse(name, true)
-	end
 end
 
 ---------------------------------------------------------------------------
@@ -448,63 +431,6 @@ local function handle(event, data, n)
 	message(events.device_name(event.device), data, n, event.cable)
 end
 
----------------------------------------------------------------------------
--- Routing
-
--- Per device name (or "*", for every device, also those that appear
--- later): { route = true, parse = true }
-local routes = {}
-
-local function apply(device)
-	local r = routes[device] or routes["*"] or {}
-	local mask = (r.route and AllRoutes or 0) + (r.parse and RouteRaw or 0)
-	N.md_midi_route(device, mask)
-end
-
-local function set(device, what, on)
-	if device == "*" then
-		local all = routes["*"] or {}
-		routes = { ["*"] = all }
-		all[what] = on or nil
-	else
-		local r = routes[device]
-		if not r then
-			local all = routes["*"] or {}
-			r = { route = all.route, parse = all.parse }
-			routes[device] = r
-		end
-		r[what] = on or nil
-	end
-	apply(device)
-end
-
--- Routes all MIDI messages from a device (a name, or "*") to Lua (on true)
--- or back to C++. C++ decides for each message as it arrives
--- (event.routed), so a message is never handled by both or by neither,
--- even while the routing changes.
-function M.route(device, on)
-	set(device, "route", on)
-end
-
--- Has Lua parse the raw input of a device (serial MIDI bytes, PC keyboard
--- reports) into messages (on true), or C++.
-function M.parse(device, on)
-	set(device, "parse", on)
-end
-
--- The routing, as text: "umidi1 route, ttyS1 route parse, ..."
-function M.routes()
-	local t = {}
-	for name, r in pairs(routes) do
-		local s = name
-		if r.route then s = s .. " route" end
-		if r.parse then s = s .. " parse" end
-		t[#t + 1] = s
-	end
-	table.sort(t)
-	return t
-end
-
 -- Raw input: a parser per device, made on its first input
 local parsers = {}
 
@@ -527,10 +453,12 @@ local function raw(event, data, n)
 	p(data, n)
 end
 
+-- Every device's messages and raw input come here
 function M.start(cfg)
 	events.on_event(handle)
 	events.on("raw", raw)
 	M.configure(cfg)
+	N.md_midi_route("*", AllRoutes + RouteRaw)
 end
 
 return M

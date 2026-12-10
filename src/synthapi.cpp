@@ -87,11 +87,6 @@ int md_midi_send (const char *pDevice, const uint8_t *pMessage,
 	return CMIDIDevice::SendTo (pDevice, pMessage, nLength, nCable) ? 1 : 0;
 }
 
-unsigned md_midi_prev_channel (unsigned nTG)
-{
-	return CMIDIDevice::GetPreviousChannel (nTG);
-}
-
 void md_ui_midi (unsigned nChannel, unsigned nType, unsigned nData1, unsigned nData2)
 {
 	if (s_pSynth != 0)
@@ -168,21 +163,6 @@ void md_aftertouch (unsigned nTG, unsigned nValue)
 	if (ValidTG (nTG)) s_pSynth->setAftertouch ((uint8_t) nValue, nTG);
 }
 
-void md_program (unsigned nTG, unsigned nProgram)
-{
-	if (AnyTG (nTG)) s_pSynth->ProgramChange (nProgram, nTG);
-}
-
-void md_bank_msb (unsigned nTG, unsigned nBank)
-{
-	if (ValidTG (nTG)) s_pSynth->BankSelectMSB (nBank, nTG);
-}
-
-void md_bank_lsb (unsigned nTG, unsigned nBank)
-{
-	if (ValidTG (nTG)) s_pSynth->BankSelectLSB (nBank, nTG);
-}
-
 // nParameter: CMiniDexed::TTGParameter
 void md_tg_set (unsigned nTG, unsigned nParameter, int nValue)
 {
@@ -192,16 +172,6 @@ void md_tg_set (unsigned nTG, unsigned nParameter, int nValue)
 	}
 }
 
-int md_tg_get (unsigned nTG, unsigned nParameter)
-{
-	if (ValidTG (nTG) && nParameter < CMiniDexed::TGParameterUnknown)
-	{
-		return s_pSynth->GetTGParameter ((CMiniDexed::TTGParameter) nParameter, nTG);
-	}
-
-	return 0;
-}
-
 // nParameter: CMiniDexed::TParameter
 void md_global_set (unsigned nParameter, int nValue)
 {
@@ -209,16 +179,6 @@ void md_global_set (unsigned nParameter, int nValue)
 	{
 		s_pSynth->SetParameter ((CMiniDexed::TParameter) nParameter, nValue);
 	}
-}
-
-int md_global_get (unsigned nParameter)
-{
-	if (s_pSynth != 0 && nParameter < CMiniDexed::ParameterUnknown)
-	{
-		return s_pSynth->GetParameter ((CMiniDexed::TParameter) nParameter);
-	}
-
-	return 0;
 }
 
 void md_master_volume (float fVolume)
@@ -276,21 +236,6 @@ void md_voice_dump (unsigned nTG, uint8_t *pBuffer)
 	}
 }
 
-void md_perf_bank_msb (unsigned nValue)
-{
-	if (s_pSynth != 0) s_pSynth->BankSelectMSBPerformance (nValue);
-}
-
-void md_perf_bank_lsb (unsigned nValue)
-{
-	if (s_pSynth != 0) s_pSynth->BankSelectLSBPerformance (nValue);
-}
-
-void md_perf_program (unsigned nValue)
-{
-	if (s_pSynth != 0) s_pSynth->ProgramChangePerformance (nValue);
-}
-
 // User interface
 
 static const unsigned MaxGPIOPins = 54;
@@ -311,11 +256,6 @@ int md_gpio_read (unsigned nPin)
 	}
 
 	return s_pGPIOPins[nPin]->Read () ? 1 : 0;
-}
-
-void md_menu_event (unsigned nEvent)
-{
-	if (s_pSynth != 0) s_pSynth->GetUserInterface ()->MenuEvent (nEvent);
 }
 
 void md_reboot (void)
@@ -390,48 +330,10 @@ void md_voice_name_set (unsigned nTG, const char *pName)
 	if (ValidTG (nTG)) s_pSynth->SetVoiceName (pName, nTG);
 }
 
-unsigned md_bank_name (unsigned nBank, char *pBuffer, unsigned nSize)
-{
-	if (s_pSynth == 0 || nBank > CSysExFileLoader::MaxVoiceBankID)
-	{
-		return CopyString ("", pBuffer, nSize);
-	}
-
-	return CopyString (s_pSynth->GetSysExFileLoader ()->GetBankName (nBank), pBuffer, nSize);
-}
-
-unsigned md_bank_next (unsigned nBank, int bUp)
-{
-	if (s_pSynth == 0 || nBank > CSysExFileLoader::MaxVoiceBankID)
-	{
-		return 0;
-	}
-
-	CSysExFileLoader *pLoader = s_pSynth->GetSysExFileLoader ();
-	return bUp ? pLoader->GetNextBankUp (nBank) : pLoader->GetNextBankDown (nBank);
-}
-
-int md_bank_valid (unsigned nBank)
-{
-	return s_pSynth != 0 && nBank <= CSysExFileLoader::MaxVoiceBankID
-	       && s_pSynth->GetSysExFileLoader ()->IsValidBank (nBank);
-}
-
-// Voice nVoice of bank nBank of the C++ voice banks (156 bytes)
-void md_bank_voice (unsigned nBank, unsigned nVoice, uint8_t *pVoice)
-{
-	if (s_pSynth != 0) s_pSynth->GetBankVoice (nBank, nVoice, pVoice);
-}
-
 // Stores a TG's bank, pending bank MSB and program (no trace, nothing loaded)
 void md_tg_store_voice (unsigned nTG, unsigned nBank, unsigned nBankMSB, unsigned nProgram)
 {
 	if (AnyTG (nTG)) s_pSynth->StoreTGVoice (nBank, nBankMSB, nProgram, nTG);
-}
-
-void md_cpp_load_banks (void)
-{
-	if (s_pSynth != 0) s_pSynth->TakeOverStartup (false);
 }
 
 void md_tg_controller (unsigned nTG, unsigned nKind, unsigned nRange, unsigned nAssign,
@@ -457,85 +359,6 @@ void md_master_volume_change (int nDelta)
 	if (s_pSynth != 0) s_pSynth->ChangeMasterVolume (nDelta);
 }
 
-unsigned md_perf_current (void)
-{
-	return s_pSynth != 0 ? s_pSynth->GetActualPerformanceID () : 0;
-}
-
-unsigned md_perf_last (void)
-{
-	return s_pSynth != 0 ? s_pSynth->GetLastPerformance () : 0;
-}
-
-int md_perf_valid (unsigned nID)
-{
-	return s_pSynth != 0 && s_pSynth->IsValidPerformance (nID) ? 1 : 0;
-}
-
-unsigned md_perf_name (unsigned nID, char *pBuffer, unsigned nSize)
-{
-	return CopyString (s_pSynth != 0 ? s_pSynth->GetPerformanceName (nID) : "", pBuffer, nSize);
-}
-
-unsigned md_perf_bank (void)
-{
-	return s_pSynth != 0 ? s_pSynth->GetPerformanceBank () : 0;
-}
-
-unsigned md_perf_last_bank (void)
-{
-	return s_pSynth != 0 ? s_pSynth->GetLastPerformanceBank () : 0;
-}
-
-int md_perf_bank_valid (unsigned nBank)
-{
-	return s_pSynth != 0 && s_pSynth->IsValidPerformanceBank (nBank) ? 1 : 0;
-}
-
-unsigned md_perf_bank_name (unsigned nBank, char *pBuffer, unsigned nSize)
-{
-	return CopyString (s_pSynth != 0
-			   ? s_pSynth->GetPerformanceConfig ()->GetPerformanceBankName (nBank) : "",
-			   pBuffer, nSize);
-}
-
-// Load the first performance of the bank (in the next CMiniDexed::Process)
-void md_perf_first (void)
-{
-	if (s_pSynth != 0) s_pSynth->SetFirstPerformance ();
-}
-
-int md_perf_delete (unsigned nID)
-{
-	return s_pSynth != 0 && s_pSynth->DeletePerformance (nID) ? 1 : 0;
-}
-
-// Saves the current performance to its file, or as the default
-int md_perf_save_as (int bDefault)
-{
-	return s_pSynth != 0 && s_pSynth->SavePerformance (!!bDefault) ? 1 : 0;
-}
-
-// Saves the current performance to a new file named pName (in the next
-// CMiniDexed::Process). Returns 0 if there is no folder or free slot.
-int md_perf_save_new (const char *pName)
-{
-	if (s_pSynth == 0)
-	{
-		return 0;
-	}
-
-	s_pSynth->SetNewPerformanceName (pName);
-
-	return s_pSynth->SavePerformanceNewFile () ? 1 : 0;
-}
-
-unsigned md_perf_new_name (char *pBuffer, unsigned nSize)
-{
-	return CopyString (s_pSynth != 0 ? s_pSynth->GetNewPerformanceDefaultName () : "",
-			   pBuffer, nSize);
-}
-
 // Test only: an encoder event (CKY040::TEvent), as if the encoder sent it
 void md_test_encoder (unsigned nEvent, unsigned nHoldSeconds)
 {
@@ -543,11 +366,6 @@ void md_test_encoder (unsigned nEvent, unsigned nHoldSeconds)
 }
 
 // Performances in Lua (lua/performance.lua)
-
-void md_bank_select (unsigned nTG, unsigned nBank)
-{
-	if (AnyTG (nTG)) s_pSynth->BankSelect (nBank, nTG);
-}
 
 void md_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
 {
@@ -559,9 +377,9 @@ void md_perf_voice_load (unsigned nTG, const uint8_t *pVoice)
 	if (AnyTG (nTG)) s_pSynth->LoadPerformanceVoice (pVoice, nTG);
 }
 
-void md_tg_perf_get (unsigned nTG, md_tg_perf *pOut)
+void md_tg_voice (unsigned nTG, uint8_t *pVoice)
 {
-	if (AnyTG (nTG)) s_pSynth->GetTGPerformance (nTG, pOut);
+	if (ValidTG (nTG)) s_pSynth->GetTGVoice (nTG, pVoice);
 }
 
 void md_parameter_changed (void)
@@ -572,30 +390,6 @@ void md_parameter_changed (void)
 void md_display_changed (void)
 {
 	if (s_pSynth != 0) s_pSynth->GetUserInterface ()->DisplayChanged ();
-}
-
-void md_perf_sync (unsigned nBank, unsigned nID)
-{
-	if (s_pSynth != 0) s_pSynth->SyncPerformance (nBank, nID);
-}
-
-// Performances. These ask the synthesizer to load or save; it does so in
-// its next CMiniDexed::Process (main loop).
-void md_perf_select (unsigned nID)
-{
-	if (s_pSynth != 0) s_pSynth->SetNewPerformance (nID);
-}
-
-void md_perf_bank_select (unsigned nBank)
-{
-	if (s_pSynth != 0) s_pSynth->SetNewPerformanceBank (nBank);
-}
-
-// Saves the current performance to its file. Returns 0 if there is no
-// performance folder.
-int md_perf_save (void)
-{
-	return s_pSynth != 0 && s_pSynth->SavePerformance (false) ? 1 : 0;
 }
 
 // ---------------------------------------------------------------------------

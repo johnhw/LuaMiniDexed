@@ -1,13 +1,6 @@
--- performance.lua: the current performance and what is done with it
--- (phase H1 of notes/lua-plan.md): select and load, bank select, save, save
--- as new, delete.
---
--- While Lua owns the performances (M.enable(true): the LuaPerformance
--- setting or "perf on"), this module holds what CPerformanceConfig held at
--- run time (the banks, the performances of the bank, the current one and
--- its file) and does what CMiniDexed::Process deferred. Otherwise each
--- function asks C++, as before. The menus and midi.lua call this module
--- either way.
+-- performance.lua: the performances (the banks, the performances of the
+-- bank, the current one and its file) and what is done with them: select
+-- and load, bank select, save, save as new, delete.
 --
 -- Requests are done later, from M.tick() in the main loop, in the order
 -- C++ did them: save, save as new, bank select (then the first performance
@@ -47,10 +40,9 @@ local SelectChannel = 8			-- CMiniDexed::ParameterPerformanceSelectChannel
 M.ReadChunk = 512
 M.WriteChunk = 512
 
-M.enabled = false
 
 ---------------------------------------------------------------------------
--- State (CPerformanceConfig's, while Lua owns the performances)
+-- State (what CPerformanceConfig held)
 
 local st = {
 	banks = nil,		-- perf.list_banks(); nil: no performance directory
@@ -81,7 +73,6 @@ local function strace(fmt, ...)
 	trace.write("synth", fmt, ...)
 end
 
-local buffer = ffi.new("char[256]")
 
 ---------------------------------------------------------------------------
 -- Queries (as the CPerformanceConfig getters)
@@ -95,58 +86,40 @@ local function bank_valid(b)
 end
 
 function M.current()
-	if not M.enabled then return N.md_perf_current() end
 	return st.actual
 end
 
 function M.last()
-	if not M.enabled then return N.md_perf_last() end
 	return st.perfs.last
 end
 
 function M.valid(id)
-	if not M.enabled then return N.md_perf_valid(id) ~= 0 end
 	return valid(id)
 end
 
 function M.name(id)
-	if not M.enabled then
-		N.md_perf_name(id, buffer, 256)
-		return ffi.string(buffer)
-	end
 	if st.bank == 0 and id == 0 then return perf.DefaultName end
 	return st.perfs.names[id] or ""
 end
 
 function M.bank()
-	if not M.enabled then return N.md_perf_bank() end
 	return st.bank
 end
 
 function M.last_bank()
-	if not M.enabled then return N.md_perf_last_bank() end
 	return st.banks and st.banks.last or 0
 end
 
 function M.bank_valid(b)
-	if not M.enabled then return N.md_perf_bank_valid(b) ~= 0 end
 	return bank_valid(b)
 end
 
 function M.bank_name(b)
-	if not M.enabled then
-		N.md_perf_bank_name(b, buffer, 256)
-		return ffi.string(buffer)
-	end
 	return bank_valid(b) and st.banks.names[b] or ""
 end
 
 -- "Perf000005": the default name for a new performance
 function M.new_name()
-	if not M.enabled then
-		N.md_perf_new_name(buffer, 256)
-		return ffi.string(buffer)
-	end
 	return ("Perf%06d"):format(st.perfs.last + 2)
 end
 
@@ -177,24 +150,20 @@ local function request_bank(id, traced)
 end
 
 function M.select(id)
-	if not M.enabled then return N.md_perf_select(id) end
 	request_select(id)
 end
 
 function M.bank_select(b)
-	if not M.enabled then return N.md_perf_bank_select(b) end
 	request_bank(b)
 end
 
 -- Load the bank's first performance after the next bank select
 function M.first()
-	if not M.enabled then return N.md_perf_first() end
 	req.first = true
 end
 
 -- SavePerformance: to the current file, or as the default performance
 function M.save_as(default)
-	if not M.enabled then return N.md_perf_save_as(default and 1 or 0) ~= 0 end
 	if not st.banks then return false end
 	req.save, req.save_default = true, default and true or false
 	return true
@@ -202,7 +171,6 @@ end
 
 -- SetNewPerformanceName then SavePerformanceNewFile
 function M.save_new(name)
-	if not M.enabled then return N.md_perf_save_new(name) ~= 0 end
 	strace("perf_name name=%s", name)
 	-- trailing spaces off (all spaces: "", as C++'s npos + 1 == 0)
 	st.new_name = name:match("^(.-) *$")
@@ -212,7 +180,6 @@ function M.save_new(name)
 end
 
 function M.delete(id)
-	if not M.enabled then return N.md_perf_delete(id) ~= 0 end
 	strace("perf_delete id=%u", id)
 	if valid(id) and st.banks then
 		req.delete, req.delete_id = true, id
@@ -239,13 +206,11 @@ local function bank_perf(b)
 end
 
 function M.bank_msb(v)
-	if not M.enabled then return N.md_perf_bank_msb(v) end
 	strace("bank_msb_perf msb=%u", v)
 	st.bank_msb = constrain(v, 0, 127)
 end
 
 function M.bank_lsb(v)
-	if not M.enabled then return N.md_perf_bank_lsb(v) end
 	strace("bank_lsb_perf lsb=%u", v)
 	bank_perf(st.bank_msb * 128 + constrain(v, 0, 127))
 end
@@ -259,7 +224,6 @@ local function program(pgm, traced)
 end
 
 function M.program(pgm)
-	if not M.enabled then return N.md_perf_program(pgm) end
 	program(pgm)
 end
 
@@ -426,29 +390,30 @@ local function voice_text(bytes)
 end
 
 -- DoSavePerformance: the synthesizer's settings into the file
-local tgp = ffi.new("md_tg_perf")
+local voice_buf = ffi.new("uint8_t[156]")
 local function do_save(default)
 	local tg_count = N.md_tg_count()
 	local p = { tg = {} }
 	for t = 0, tg_count - 1 do
-		N.md_tg_perf_get(t, tgp)
+		local s = S.tg_state(t)
+		N.md_tg_voice(t, voice_buf)
 		p.tg[t] = {
-			BankNumber = tgp.bank, VoiceNumber = tgp.program,
-			MIDIChannel = tgp.channel, Volume = tgp.volume, Pan = tgp.pan,
-			Detune = tgp.detune, Cutoff = tgp.cutoff, Resonance = tgp.resonance,
-			NoteLimitLow = tgp.note_low, NoteLimitHigh = tgp.note_high,
-			NoteShift = tgp.note_shift, ReverbSend = tgp.reverb_send,
-			PitchBendRange = tgp.pb_range, PitchBendStep = tgp.pb_step,
-			PortamentoMode = tgp.porta_mode,
-			PortamentoGlissando = tgp.porta_gliss,
-			PortamentoTime = tgp.porta_time,
-			VoiceData = voice_text(tgp.voice), MonoMode = tgp.mono ~= 0,
-			ModulationWheelRange = tgp.mw_range,
-			ModulationWheelTarget = tgp.mw_target,
-			FootControlRange = tgp.fc_range, FootControlTarget = tgp.fc_target,
-			BreathControlRange = tgp.bc_range,
-			BreathControlTarget = tgp.bc_target,
-			AftertouchRange = tgp.at_range, AftertouchTarget = tgp.at_target,
+			BankNumber = s.bank, VoiceNumber = s.program,
+			MIDIChannel = s.channel, Volume = s.volume, Pan = s.pan,
+			Detune = s.master_tune, Cutoff = s.cutoff, Resonance = s.resonance,
+			NoteLimitLow = s.note_low, NoteLimitHigh = s.note_high,
+			NoteShift = s.note_shift, ReverbSend = s.reverb_send,
+			PitchBendRange = s.pb_range, PitchBendStep = s.pb_step,
+			PortamentoMode = s.porta_mode,
+			PortamentoGlissando = s.porta_gliss,
+			PortamentoTime = s.porta_time,
+			VoiceData = voice_text(voice_buf), MonoMode = s.mono ~= 0,
+			ModulationWheelRange = s.mw_range,
+			ModulationWheelTarget = s.mw_target,
+			FootControlRange = s.fc_range, FootControlTarget = s.fc_target,
+			BreathControlRange = s.bc_range,
+			BreathControlTarget = s.bc_target,
+			AftertouchRange = s.at_range, AftertouchTarget = s.at_target,
 		}
 		yield("gather TG")
 	end
@@ -584,7 +549,6 @@ M.step_us = {}
 -- From main.tick(): one step of the current request, or the start of the
 -- next one
 function M.tick()
-	if not M.enabled then return end
 	if not job then
 		local fn = next_job()
 		if not fn then return end
@@ -604,46 +568,23 @@ end
 
 ---------------------------------------------------------------------------
 
--- Lua takes the performances over from C++ (on), or hands them back
-function M.enable(on)
-	on = on and true or false
-	if on == M.enabled then return end
-	if on then
-		-- what C++ has now
-		st.banks = perf.list_banks()
-		st.bank = N.md_perf_bank()
-		st.actual_bank = st.bank
-		if bank_valid(st.bank) then
-			st.perfs = perf.list_performances(st.banks, st.bank)
-		else
-			st.perfs = { names = {}, last = 0 }
-		end
-		set_performance(N.md_perf_current())
-		st.new_name = ""
-		for k, v in pairs(req) do
-			if type(v) == "boolean" then req[k] = false else req[k] = 0 end
-		end
-		job, bank_stuck = nil, false
-		M.enabled = true
-		N.md_midi_route("perf", RouteRaw)
-	else
-		N.md_midi_route("perf", 0)
-		job = nil
-		M.enabled = false
-		N.md_perf_sync(st.bank, st.actual)
-	end
-end
-
--- With LuaSynth, main.lua at start: applies the start-up performance, which
--- CMiniDexed::Initialize read but left to Lua (or sets TG 1 to omni if it
--- has no MIDI channel), as the first request
+-- From main.lua's start-up: applies the start-up performance (or sets TG 1
+-- to omni if it has no MIDI channel), as the first request
 function M.apply_startup()
 	startup = true
 end
 
+-- Lists the banks; the current performance is the default one (bank 0,
+-- performance 0: performance.ini)
 function M.start(cfg)
 	events.on("raw", raw)
-	if cfg and cfg.LuaPerformance then M.enable(true) end
+	st.banks = perf.list_banks()
+	st.bank, st.actual_bank = 0, 0
+	if bank_valid(0) then
+		st.perfs = perf.list_performances(st.banks, 0)
+	end
+	set_performance(0)
+	N.md_midi_route("perf", RouteRaw)	-- C++'s requests, forwarded
 end
 
 return M

@@ -27,7 +27,7 @@ for settings in "" "PerformanceSelectToLoad=1"; do
 	s=${s:-default}
 	echo "== settings: $s"
 	# shellcheck disable=SC2086
-	"$REPO/qemu/make-sd.sh" $NOGPIO $settings $BOOT >/dev/null
+	"$REPO/qemu/make-sd.sh" $NOGPIO $settings >/dev/null
 	"$TESTS/run-qemu.sh" -t 300 "$TESTS/cmd/menu.cmd" || STATUS=1
 	for cat in lcd display menu synth; do
 		grep "^$cat " "$OUT/menu.trace" > "$OUT/menu-$s-$cat"

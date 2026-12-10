@@ -16,7 +16,7 @@ OUT=$REPO/qemu/out
 
 STATUS=0
 # shellcheck disable=SC2086
-"$REPO/qemu/make-sd.sh" MIDIThru=ttyS1,umidi1 MIDIThru2=ukbd1,umidi2 $BOOT >/dev/null
+"$REPO/qemu/make-sd.sh" MIDIThru=ttyS1,umidi1 MIDIThru2=ukbd1,umidi2 >/dev/null
 "$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/parse.cmd" || STATUS=1
 for cat in synth midi; do
 	grep "^$cat " "$OUT/parse.trace" > "$OUT/parse-$cat"

@@ -76,27 +76,12 @@ class CUserInterface;
 		MD_MENU_UPDATE = 1,	/* md_menu_pending: redraw */	\
 		MD_MENU_UPDATE_PARAMETER = 2, /* a parameter changed */	\
 		MD_EV_PERF = 4,		/* a performance request from C++ */	\
-					/* (device "perf", while Lua owns */	\
-					/* the performances): op, value */	\
+					/* (device "perf"): op, value */	\
 					/* (2 bytes, little endian) */		\
 		MD_PERF_SELECT = 1,	/*   SetNewPerformance */		\
 		MD_PERF_BANK = 2,	/*   SetNewPerformanceBank */	\
 		MD_PERF_PROGRAM = 3	/*   ProgramChangePerformance */	\
 	};								\
-									\
-	/* What a performance file holds for one TG, as the synthesizer */ \
-	/* has it now (md_tg_perf_get; until phase H3 moves the state) */ \
-	typedef struct md_tg_perf					\
-	{								\
-		int bank, program, channel, volume, pan, detune,	\
-		    cutoff, resonance, pb_range, pb_step, porta_mode,	\
-		    porta_gliss, porta_time, note_low, note_high,	\
-		    note_shift, mono, reverb_send, mw_range, mw_target,	\
-		    fc_range, fc_target, bc_range, bc_target, at_range,	\
-		    at_target;						\
-		int bank_msb;		/* the bank MSB waiting for an LSB */ \
-		uint8_t voice[156];	/* the voice (default if inactive) */ \
-	} md_tg_perf;							\
 									\
 	/* A file or directory (see md_fs_*) */				\
 	typedef struct md_fileinfo					\
@@ -181,7 +166,6 @@ extern "C"
 	X (int, md_midi_route, (const char *pDevice, unsigned nMask))	\
 	X (int, md_midi_inject_raw, (const char *pDevice, const uint8_t *pData, \
 				     unsigned nLength))			\
-	X (unsigned, md_midi_prev_channel, (unsigned nTG))		\
 	/* MIDI buttons: the UI checks the MIDI button channel (to phase E) */ \
 	X (void, md_ui_midi, (unsigned nChannel, unsigned nType,	\
 			      unsigned nData1, unsigned nData2))	\
@@ -201,13 +185,8 @@ extern "C"
 	X (void, md_breath, (unsigned nTG, unsigned nValue))		\
 	X (void, md_foot, (unsigned nTG, unsigned nValue))		\
 	X (void, md_aftertouch, (unsigned nTG, unsigned nValue))	\
-	X (void, md_program, (unsigned nTG, unsigned nProgram))		\
-	X (void, md_bank_msb, (unsigned nTG, unsigned nBank))		\
-	X (void, md_bank_lsb, (unsigned nTG, unsigned nBank))		\
 	X (void, md_tg_set, (unsigned nTG, unsigned nParameter, int nValue)) \
-	X (int, md_tg_get, (unsigned nTG, unsigned nParameter))		\
 	X (void, md_global_set, (unsigned nParameter, int nValue))	\
-	X (int, md_global_get, (unsigned nParameter))			\
 	X (void, md_master_volume, (float fVolume))			\
 	X (void, md_controllers_refresh, (unsigned nTG))		\
 	/* Setters of one TG value. Unlike md_tg_set, these call the */	\
@@ -221,16 +200,10 @@ extern "C"
 	X (void, md_voice_load, (unsigned nTG, const uint8_t *pMessage)) \
 	X (void, md_voice_data, (unsigned nTG, unsigned nOffset, unsigned nValue)) \
 	X (void, md_voice_dump, (unsigned nTG, uint8_t *pBuffer))	\
-	/* Performance select channel: bank and program */		\
-	X (void, md_perf_bank_msb, (unsigned nValue))			\
-	X (void, md_perf_bank_lsb, (unsigned nValue))			\
-	X (void, md_perf_program, (unsigned nValue))			\
 	/* User interface (synthapi.cpp) */				\
 	X (int, md_gpio_read, (unsigned nPin))	/* input, pull-up; -1: bad pin */ \
-	X (void, md_menu_event, (unsigned nEvent))	/* CUIMenu::TMenuEvent */ \
 	X (void, md_reboot, (void))					\
-	/* Menus in Lua (phase F, lua/menu.lua) */			\
-	/* Display (phase G, lua/display.lua): bytes for the display's */ \
+	/* Display (lua/display.lua): bytes for the display's */	\
 	/* character device, escape sequences included. Traced as "display". */ \
 	X (void, md_lcd_write, (const char *pData, size_t nLength))	\
 	X (unsigned, md_menu_pending, (void))	/* MD_MENU_*, cleared */ \
@@ -239,19 +212,14 @@ extern "C"
 				      unsigned nValue))		\
 	X (unsigned, md_voice_name, (unsigned nTG, char *pBuffer, unsigned nSize)) \
 	X (void, md_voice_name_set, (unsigned nTG, const char *pName))	\
-	X (unsigned, md_bank_name, (unsigned nBank, char *pBuffer, unsigned nSize)) \
-	X (unsigned, md_bank_next, (unsigned nBank, int bUp))		\
-	X (int, md_bank_valid, (unsigned nBank))			\
-	X (void, md_bank_voice, (unsigned nBank, unsigned nVoice, uint8_t *pVoice)) \
 	X (void, md_tg_store_voice, (unsigned nTG, unsigned nBank,	\
 				     unsigned nBankMSB, unsigned nProgram)) \
-	X (void, md_cpp_load_banks, (void))	/* if C++ has none (LuaSynth) */ \
-	/* A TG's controller in the engine only (phase J, synth.boot): */ \
+	/* A TG's controller in the engine only (synth.boot): */	\
 	/* kind 0 pitch bend (range, step), 1 mod wheel, 2 foot, 3 breath, */ \
 	/* 4 aftertouch (range, assignment, mode) */			\
 	X (void, md_tg_controller, (unsigned nTG, unsigned nKind, unsigned nRange, \
 				    unsigned nAssign, unsigned nMode))	\
-	/* Network bring-up (phase I, lua/net.lua). IP addresses are */	\
+	/* Network bring-up (lua/net.lua). IP addresses are */		\
 	/* uint32_t, the first byte lowest; 0 is none (DHCP for nIP). */ \
 	/* md_net_start returns -1 if this build has no network. */	\
 	X (int, md_net_start, (const char *pType, const char *pHostname,	\
@@ -270,46 +238,18 @@ extern "C"
 	X (void, md_net_test_link, (int nState))	/* tests: 0 down, 1 up, -1 real */ \
 	X (unsigned, md_master_volume_get, (void))	/* 0..127 */	\
 	X (void, md_master_volume_change, (int nDelta))		\
-	X (unsigned, md_perf_current, (void))				\
-	X (unsigned, md_perf_last, (void))				\
-	X (int, md_perf_valid, (unsigned nID))				\
-	X (unsigned, md_perf_name, (unsigned nID, char *pBuffer, unsigned nSize)) \
-	X (unsigned, md_perf_bank, (void))				\
-	X (unsigned, md_perf_last_bank, (void))				\
-	X (int, md_perf_bank_valid, (unsigned nBank))			\
-	X (unsigned, md_perf_bank_name, (unsigned nBank, char *pBuffer, unsigned nSize)) \
-	X (void, md_perf_first, (void))					\
-	X (int, md_perf_delete, (unsigned nID))				\
-	X (int, md_perf_save_as, (int bDefault))			\
-	X (int, md_perf_save_new, (const char *pName))			\
-	X (unsigned, md_perf_new_name, (char *pBuffer, unsigned nSize))	\
-	/* Performances in Lua (phase H1, lua/performance.lua) */	\
-	X (void, md_bank_select, (unsigned nTG, unsigned nBank))	\
+	/* Performances (lua/performance.lua) */			\
 	X (void, md_note_limits, (unsigned nTG, unsigned nLow, unsigned nHigh, \
 				  int nShift))				\
 	X (void, md_perf_voice_load, (unsigned nTG, const uint8_t *pVoice)) \
-	X (void, md_tg_perf_get, (unsigned nTG, md_tg_perf *pOut))	\
+	X (void, md_tg_voice, (unsigned nTG, uint8_t *pVoice))	/* 156 bytes */ \
 	X (void, md_parameter_changed, (void))	/* the UI redraws */	\
 	X (void, md_display_changed, (void))				\
-	X (void, md_perf_sync, (unsigned nBank, unsigned nID))	/* back to C++ */ \
-	/* Performances: done later in the main loop (CMiniDexed::Process) */ \
-	X (void, md_perf_select, (unsigned nID))			\
-	X (void, md_perf_bank_select, (unsigned nBank))			\
-	X (int, md_perf_save, (void))					\
 									\
-	/* Reference C++ code for equivalence tests (luatest.cpp) */	\
-	X (int, md_test_perf_load, (const char *pPath, char *pDump, unsigned nSize)) \
-	X (int, md_test_perf_save, (const char *pIn, const char *pOut, unsigned nTGs)) \
-	X (int, md_test_perf_list, (unsigned nTGs, char *pDump, unsigned nSize)) \
-	X (int, md_test_voices, (const char *pDir, int bHeaderless, char *pDump, unsigned nSize)) \
+	/* Tests */							\
 	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG < 0: effects */ \
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
-	X (int, md_test_button, (const unsigned *pConfig, const uint8_t *pLevels, \
-				 unsigned nSteps, uint8_t *pEvents))	\
-	X (void, md_test_encoder, (unsigned nEvent, unsigned nHoldSeconds)) \
-	X (int, md_test_display, (unsigned nColumns, const char *pMenu, const char *pParam, \
-				  const char *pValue, int bArrowDown, int bArrowUp, \
-				  char *pOut, unsigned nSize))
+	X (void, md_test_encoder, (unsigned nEvent, unsigned nHoldSeconds))
 
 extern "C"
 {

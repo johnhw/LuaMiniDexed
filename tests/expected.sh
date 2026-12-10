@@ -37,5 +37,3 @@ expect() {
 	fi
 }
 
-# Settings every run boots with (until Lua owns everything by default)
-BOOT=${BOOT-LuaSynth=1}

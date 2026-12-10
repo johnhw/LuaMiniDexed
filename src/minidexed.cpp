@@ -265,11 +265,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		m_nParameter[i] = 0;
 	}
 
-	// With LuaSynth, main.lua sets the defaults (synth.boot)
-	if (!pConfig->GetLuaSynth ())
-	{
-		ApplyGlobalDefaults ();
-	}
+	// main.lua sets the defaults (synth.boot); C++ only if Lua fails
+	// (TakeOverStartup)
 
 	SetParameter (ParameterPerformanceBank, 0);
 };
@@ -338,12 +335,9 @@ bool CMiniDexed::Initialize (void)
 		return false;
 	}
 
-	// With LuaSynth, lua/synth.lua loads the voice banks
-	m_bLuaStartup = m_pConfig->GetLuaSynth ();
-	if (!m_bLuaStartup)
-	{
-		LoadVoiceBanks ();
-	}
+	// lua/synth.lua loads the voice banks, and main.lua does the rest of
+	// the start-up; C++ only if Lua fails (TakeOverStartup)
+	m_bLuaStartup = true;
 
 	if (m_SerialMIDI.Initialize ())
 	{
@@ -352,35 +346,8 @@ bool CMiniDexed::Initialize (void)
 		m_bUseSerial = true;
 	}
 	
-	if (m_bLuaStartup)
-	{
-		// main.lua logs this
-	}
-	else if (m_pConfig->GetMIDIRXProgramChange())
-	{
-		int nPerfCh = GetParameter(ParameterPerformanceSelectChannel);
-		if (nPerfCh == CMIDIDevice::Disabled) {
-			LOGNOTE("Program Change: Enabled for Voices");
-		} else if (nPerfCh == CMIDIDevice::OmniMode) {
-			LOGNOTE("Program Change: Enabled for Performances (Omni)");
-		} else {
-			LOGNOTE("Program Change: Enabled for Performances (CH %d)", nPerfCh+1);
-		}
-	} else {
-		LOGNOTE("Program Change: Disabled");
-	}
-
-	for (unsigned i = 0; i < m_nToneGenerators && !m_bLuaStartup; i++)
-	{
-		ApplyTGDefaults (i);
-	}
-
 	m_PerformanceConfig.Init(m_nToneGenerators);
 	m_bStartupPerformanceOK = m_PerformanceConfig.Load ();
-	if (!m_bLuaStartup)	// else main.lua applies it
-	{
-		ApplyStartupPerformance ();
-	}
 	
 	// setup and start the sound device
 	int Channels = 1;	// 16-bit Mono
@@ -419,12 +386,7 @@ bool CMiniDexed::Initialize (void)
 		return false;
 	}
 
-	m_bLuaNetwork = m_pConfig->GetLuaSynth ();
-	if (!m_bLuaNetwork)	// else lua/net.lua brings it up
-	{
-		InitNetwork();  // returns bool but we continue even if something goes wrong
-		LOGNOTE("CMiniDexed::Initialize: InitNetwork() called");
-	}
+	m_bLuaNetwork = true;	// lua/net.lua brings it up; C++ if Lua fails
 #endif
 
 	return true;
@@ -2487,55 +2449,11 @@ void CMiniDexed::LoadPerformanceVoice (const uint8_t *pVoice, unsigned nTG)
 	setOPMask (0b111111, nTG);
 }
 
-// What DoSavePerformance gives CPerformanceConfig for a TG
-void CMiniDexed::GetTGPerformance (unsigned nTG, md_tg_perf *pOut)
+// A TG's voice (156 bytes), for saving a performance
+void CMiniDexed::GetTGVoice (unsigned nTG, uint8_t *pVoice)
 {
-	assert (nTG < CConfig::AllToneGenerators);
-
-	pOut->bank = m_nVoiceBankID[nTG];
-	pOut->bank_msb = m_nVoiceBankIDMSB[nTG];
-	pOut->program = m_nProgram[nTG];
-	pOut->channel = m_nMIDIChannel[nTG];
-	pOut->volume = m_nVolume[nTG];
-	pOut->pan = m_nPan[nTG];
-	pOut->detune = m_nMasterTune[nTG];
-	pOut->cutoff = m_nCutoff[nTG];
-	pOut->resonance = m_nResonance[nTG];
-	pOut->pb_range = m_nPitchBendRange[nTG];
-	pOut->pb_step = m_nPitchBendStep[nTG];
-	pOut->porta_mode = m_nPortamentoMode[nTG];
-	pOut->porta_gliss = m_nPortamentoGlissando[nTG];
-	pOut->porta_time = m_nPortamentoTime[nTG];
-	pOut->note_low = m_nNoteLimitLow[nTG];
-	pOut->note_high = m_nNoteLimitHigh[nTG];
-	pOut->note_shift = m_nNoteShift[nTG];
-	pOut->mono = m_bMonoMode[nTG] ? 1 : 0;
-	pOut->reverb_send = m_nReverbSend[nTG];
-	pOut->mw_range = m_nModulationWheelRange[nTG];
-	pOut->mw_target = m_nModulationWheelTarget[nTG];
-	pOut->fc_range = m_nFootControlRange[nTG];
-	pOut->fc_target = m_nFootControlTarget[nTG];
-	pOut->bc_range = m_nBreathControlRange[nTG];
-	pOut->bc_target = m_nBreathControlTarget[nTG];
-	pOut->at_range = m_nAftertouchRange[nTG];
-	pOut->at_target = m_nAftertouchTarget[nTG];
-
-	if (nTG < m_pConfig->GetToneGenerators ())
-	{
-		m_pTG[nTG]->getVoiceData (pOut->voice);
-	}
-	else
-	{
-		m_SysExFileLoader.GetVoice (CSysExFileLoader::MaxVoiceBankID,
-					    CSysExFileLoader::VoicesPerBank+1, pOut->voice);
-	}
-}
-
-// Lua hands the performances back: C++ selects what Lua had selected
-void CMiniDexed::SyncPerformance (unsigned nBank, unsigned nID)
-{
-	m_PerformanceConfig.SetNewPerformanceBank (nBank);
-	m_PerformanceConfig.SetNewPerformance (nID);
+	assert (nTG < m_nToneGenerators);
+	m_pTG[nTG]->getVoiceData (pVoice);
 }
 
 bool CMiniDexed::GetPerformanceSelectToLoad(void)

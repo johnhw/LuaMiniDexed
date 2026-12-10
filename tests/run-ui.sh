@@ -28,7 +28,7 @@ for i in "${!CONFIGS[@]}"; do
 	n=$((i + 1))
 	echo "== settings $n: ${CONFIGS[$i]}"
 	# shellcheck disable=SC2086
-	"$REPO/qemu/make-sd.sh" ${CONFIGS[$i]} $BOOT >/dev/null
+	"$REPO/qemu/make-sd.sh" ${CONFIGS[$i]} >/dev/null
 	"$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/ui.cmd" || STATUS=1
 	for cat in menu synth; do
 		grep "^$cat " "$OUT/ui.trace" > "$OUT/ui-$n-$cat"

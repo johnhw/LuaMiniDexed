@@ -123,19 +123,6 @@ commands.stats = { function()
 	    collectgarbage("count"))
 end, "", "event counts and memory use" }
 
-commands.route = { function(args)
-	if not args[1] then
-		log("routed to Lua: %s", table.concat(midi.routes(), ", "))
-		return
-	end
-	midi.route(args[1], args[2] ~= "off")
-end, "[DEVICE|* [on|off]]", "let Lua handle the MIDI messages from a device" }
-
-commands.parse = { function(args)
-	if not args[1] then return nil, "usage: parse DEVICE|* [on|off]" end
-	midi.parse(args[1], args[2] ~= "off")
-end, "DEVICE|* [on|off]", "let Lua parse a device's raw input (serial bytes, keyboard)" }
-
 commands.raw = { function(args)
 	local device = args[1]
 	if not device or not args[2] then return nil, "usage: raw DEVICE HEX..." end
@@ -152,18 +139,10 @@ commands.raw = { function(args)
 	events.drain()
 end, "DEVICE HEX...", "inject raw input: serial MIDI bytes (ttyS1), a key report (ukbd1)" }
 
-commands.ui = { function(args)
-	local ui = require "ui"
-	if args[1] then ui.enable(args[1] ~= "off") end
-	log("UI input: %s", ui.enabled() and "Lua" or "C++")
-end, "[on|off]", "let Lua handle the buttons, MIDI buttons and encoder" }
-
 commands.menu = { function(args)
 	local menu = require "menu"
 	local a = args[1]
-	if a == "on" or a == "off" then
-		menu.enable(a == "on")
-	elseif a then
+	if a then
 		local e = menu.Events[a]
 		if not e then
 			local names = {}
@@ -172,12 +151,12 @@ commands.menu = { function(args)
 			return nil, "events: " .. table.concat(names, " ")
 		end
 		for _ = 1, tonumber(args[2]) or 1 do
-			if menu.enabled() then menu.event(e) else native.md_menu_event(e) end
+			menu.event(e)
 		end
 		return
 	end
-	log("menus: %s", menu.enabled() and "Lua" or "C++")
-end, "[on|off|EVENT [COUNT]]", "Lua's menus on or off, or send a menu event (Select, StepUp, ...)" }
+	return nil, "usage: menu EVENT [COUNT]"
+end, "EVENT [COUNT]", "send a menu event (Select, StepUp, ...)" }
 
 local EncoderEvents = { cw = 0, ccw = 1, down = 2, up = 3, hold = 7 }
 commands.encoder = { function(args)
@@ -211,12 +190,7 @@ end, "DEVICE MS COUNT", "send COUNT notes on/off from a timer IRQ, one every MS"
 commands.perf = { function(args)
 	local performance = require "performance"
 	local what, n = args[1], tonumber(args[2])
-	if what == "on" then
-		require("menu").enable(true)	-- the C++ menus would show stale state
-		performance.enable(true)
-	elseif what == "off" then
-		performance.enable(false)
-	elseif what == "load" and n then
+	if what == "load" and n then
 		performance.select(n)
 	elseif what == "bank" and n then
 		performance.bank_select(n)
@@ -232,39 +206,20 @@ commands.perf = { function(args)
 		if args[2] == "reset" then performance.step_us = {} end
 		return
 	elseif what then
-		return nil, "usage: perf [on|off|load ID|bank ID|save|stats [reset]]"
+		return nil, "usage: perf [load ID|bank ID|save|stats [reset]]"
 	end
-	if not what or what == "on" or what == "off" then
-		log("performances: %s, bank %d, performance %d%s",
-		    performance.enabled and "Lua" or "C++", performance.bank() + 1,
+	if not what then
+		log("performances: bank %d, performance %d%s", performance.bank() + 1,
 		    performance.current() + 1, performance.busy() and " (busy)" or "")
 	end
-end, "[on|off|load ID|bank ID|save|stats [reset]]",
-   "Lua owns the performances (turns Lua's menus on too) or C++; load or save one (0-based)" }
+end, "[load ID|bank ID|save|stats [reset]]",
+   "the current performance; load or save one (0-based)" }
 
 commands.synth = { function(args)
 	local synth = require "synth"
-	local what = args[1]
-	if what == "on" or what == "off" then
-		require("main").own(what == "on")
-	elseif what == "verify" then
-		synth.verify = args[2] ~= "off"
-		synth.mismatches = 0
-	elseif what == "dump" then
-		for _, line in ipairs(synth.dump()) do log("dump %s", line) end
-		return
-	elseif what == "check" then
-		if not synth.enabled then return nil, "C++ owns the state" end
-		synth.check_all()
-		log("synth check: %d mismatches", synth.mismatches)
-		return
-	elseif what then
-		return nil, "usage: synth [on|off|verify [off]|check|dump]"
-	end
-	log("synth state: %s%s, %d mismatches", synth.enabled and "Lua" or "C++",
-	    synth.verify and " (verified)" or "", synth.mismatches)
-end, "[on|off|verify [off]|check|dump]",
-   "Lua runs the synthesizer (TG state, all MIDI, UI, performances) or C++; compare the state with C++'s" }
+	if args[1] ~= "dump" then return nil, "usage: synth dump" end
+	for _, line in ipairs(synth.dump()) do log("dump %s", line) end
+end, "dump", "the TG and global state, and the engine's" }
 
 commands.net = { function(args)
 	if args[1] == "link" then	-- tests: force the link state seen
@@ -280,7 +235,7 @@ commands.net = { function(args)
 	    init and "started" or "not started", ready and "up" or "down",
 	    ip and (", " .. ip) or "")
 end, "[link down|up|real]",
-   "the network bring-up (lua/net.lua, with LuaSynth); force the link state (tests)" }
+   "the network bring-up (lua/net.lua); force the link state (tests)" }
 
 commands.lua = { function(_, rest)
 	local chunk, err = loadstring("return " .. rest, "=console")
@@ -314,17 +269,11 @@ commands.test = { function(args)
 	local passed = test.run(function(s) log("test %s: %s", name, s) end)
 	log("test %s: %s (%.1f s)", name, passed and "PASS" or "FAIL",
 	    (clock_us() - start) / 1e6)
-end, "NAME", "run the equivalence test SD:/lua/tests/NAME.lua" }
+end, "NAME", "run the test SD:/lua/tests/NAME.lua" }
 
 commands.quit = { function(args)
 	native.md_exit(tonumber(args[1]) or 0)
 end, "[CODE]", "exit QEMU (halts on real hardware)" }
-
-for _, name in ipairs { "btn", "enc" } do
-	commands[name] = { function()
-		return nil, "not implemented yet (phase E)"
-	end, "...", "button and encoder events (phase E)" }
-end
 
 -- Runs one command line
 function M.execute(line)

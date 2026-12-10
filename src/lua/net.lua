@@ -1,6 +1,4 @@
--- net.lua: the network bring-up (phase I).
---
--- With LuaSynth, CMiniDexed leaves the network to this module: start()
+-- net.lua: the network bring-up. start()
 -- reads the settings and starts the network device, and tick() (every
 -- main-loop pass) starts the services once the network is up, and
 -- publishes or withdraws them as it goes down and comes back. This is what

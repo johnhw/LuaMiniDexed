@@ -1,9 +1,6 @@
--- menu.lua: the menus (phase F of notes/lua-plan.md), a port of CUIMenu.
---
--- When on (the LuaMenu setting, or menu.enable(true)), Lua's UI input
--- (ui.lua) sends its menu events here instead of to the C++ menus, and
--- the display is written with display.write (lua/display.lua). The
--- synthesizer's state is still C++'s: it is read and changed through natives.
+-- menu.lua: the menus, a port of CUIMenu. The UI input (ui.lua) sends its
+-- menu events here, and the display is written with display.write
+-- (lua/display.lua). The state is read and changed through synth.lua.
 --
 -- The menus are data: each menu is a list of items
 --   { name, handler, menu = submenu, param = n }
@@ -242,7 +239,6 @@ local s = {
 }
 M.state = s
 
-local enabled = false
 local columns = 16
 
 local function at(menu, i) return menu and menu[i + 1] end
@@ -1125,7 +1121,6 @@ end
 
 -- Called from the main loop: the timers and redraws C++ asked for
 function M.tick()
-	if not enabled then return end
 
 	local t = s.timer
 	if t and N.md_clock_us() >= t.time then
@@ -1136,33 +1131,11 @@ function M.tick()
 	flush()
 end
 
--- Lua's menus on or off. They need Lua's UI input (ui.lua), which they
--- switch on.
-function M.enable(on)
-	local ui = require "ui"
-	if on then
-		if not enabled then
-			M.reset(M.config)
-		end
-		enabled = true
-		ui.enable(true, M, RouteMenu)
-		handle(Update)
-	elseif enabled then
-		enabled = false
-		if ui.enabled() then ui.enable(true, false) end
-		N.md_menu_event(Update)		-- C++ redraws its menu
-	end
-end
-
-function M.enabled()
-	return enabled
-end
-
 function M.start(cfg)
 	M.config = cfg
-	if cfg and cfg.LuaMenu then
-		M.enable(true)
-	end
+	M.reset(cfg)
+	require("ui").set_menus(M, RouteMenu)
+	handle(Update)
 end
 
 return M

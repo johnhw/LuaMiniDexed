@@ -49,7 +49,7 @@ for case in ${CASES:-static dhcp noaddr minimal nodevice badtype disabled}; do
 	case $case in dhcp|noaddr) CMD=$TESTS/cmd/net-wait.cmd ;; esac
 	NAME=$(basename "$CMD" .cmd)
 	# shellcheck disable=SC2046,SC2086
-	"$REPO/qemu/make-sd.sh" $(settings $case) $BOOT >/dev/null
+	"$REPO/qemu/make-sd.sh" $(settings $case) >/dev/null
 	RUN_OPTS="$OPTS" "$TESTS/run-qemu.sh" -t 60 "$CMD" >/dev/null || STATUS=1
 	{
 		grep '^net ' "$OUT/$NAME.trace"

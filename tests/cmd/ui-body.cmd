@@ -1,5 +1,4 @@
-# UI input cases (phase E), run by ui-cpp.cmd (C++ handles the buttons and
-# encoder) and ui-lua*.cmd (Lua does); the trace lines must be the same.
+# UI input cases, run by ui.cmd (tests/run-ui.sh)
 trace menu on
 trace synth on
 # MIDI buttons as CCs (MIDIButton* = 46..56 by default): press and release

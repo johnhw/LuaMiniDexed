@@ -1,15 +1,10 @@
--- ui.lua: user interface input in Lua (phase E of notes/lua-plan.md).
---
--- When on (the LuaUI setting, or ui.enable(true)), Lua handles what
--- CUIButtons and CUserInterface did:
+-- ui.lua: user interface input, what CUIButtons and CUserInterface did:
 --   * polls the GPIO buttons and steps every button (buttons.lua);
 --   * MIDI buttons: CCs or notes on the MIDI button channel press them;
 --   * maps button events to menu events (M.ButtonEvents, data);
 --   * the rotary encoder: turns, press-and-turn, and reboot after holding
 --     the switch for 2 minutes.
--- Menu events go to Lua's menus (menu.lua) when they are on, else to the
--- C++ menus (md_menu_event).
--- When off, or if Lua stops, C++ does it all as before.
+-- Menu events go to the menus (menu.lua).
 
 local native = require "native"
 local events = require "events"
@@ -50,7 +45,6 @@ M.ButtonNames = { "Prev", "Next", "Back", "Select", "Home", "PgmUp", "PgmDown",
 local Clockwise, CounterClockwise, SwitchDown, SwitchUp, SwitchHold = 0, 1, 2, 3, 7
 M.RebootHoldSeconds = 120
 
-local enabled = false
 local list = {}			-- the buttons, in step order
 local by_pin = {}		-- pin -> button
 local midi_levels = {}		-- MIDI pin -> level (1: released)
@@ -60,12 +54,11 @@ local shortcut_pin = 0
 local switch_pressed = false
 local last_step = 0
 
-local menus = nil			-- menu.lua, when the menus are Lua's
+local menus = nil			-- menu.lua (M.set_menus)
 
 local function menu(name)
 	local e = M.Menu[name]
-	if not e then return end
-	if menus then menus.event(e) else N.md_menu_event(e) end
+	if e and menus then menus.event(e) end
 end
 
 -- Builds the buttons from a configuration (config.lua) table, as
@@ -118,7 +111,6 @@ end
 
 -- Steps every button, at most every M.StepInterval us (as CUIButtons::Update)
 function M.tick()
-	if not enabled then return end
 	local now = tonumber(N.md_clock_us()) % 4294967296
 	if (now - last_step) % 4294967296 < M.StepInterval then return end
 	last_step = now
@@ -179,34 +171,17 @@ local function raw(event, data, n)
 	end
 end
 
--- Lua handles the UI input (on true), or C++. with_menus: menu.lua's
--- module, when the menus are Lua's too (menu.enable); false when they stop
--- being; nil leaves them as they are. Input off stops Lua's menus.
-local menu_route = 0
-function M.enable(on, with_menus, route_menu)
-	enabled = on and true or false
-	if not enabled and menus then
-		local m = menus
-		menus = nil
-		m.enable(false)		-- calls back here with on = true
-		enabled = false
-	end
-	if with_menus ~= nil then
-		menus = with_menus or nil
-		menu_route = with_menus and route_menu or 0
-	end
-	if not enabled then menus, menu_route = nil, 0 end
-	N.md_midi_route("ui", enabled and bit.bor(RouteRaw, menu_route) or 0)
-end
-
-function M.enabled()
-	return enabled
+-- The menus (menu.lua) get the menu events; route_menu: the route bits
+-- with which C++ notes redraws for them (MD_ROUTE_MENU)
+function M.set_menus(module, route_menu)
+	menus = module
+	N.md_midi_route("ui", bit.bor(RouteRaw, route_menu or 0))
 end
 
 function M.start(cfg)
 	M.configure(cfg)
 	events.on("raw", raw)
-	if cfg and cfg.LuaUI then M.enable(true) end
+	N.md_midi_route("ui", RouteRaw)
 end
 
 return M
