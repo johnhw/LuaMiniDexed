@@ -210,6 +210,20 @@ extern "C"
 	/* jobs in one pass (the console's commands) */			\
 	X (void, md_watchdog_kick, (void))				\
 	X (int, md_safe_mode, (void))					\
+	/* Curves (src/curves.h, lua/curves.lua): slots 0..15; nTarget, */ \
+	/* nInterp as CCurves::TTarget, TInterp. md_curve_start: 1 if */ \
+	/* started; md_curve_stop: 1 if it ran (bRestore: apply the */	\
+	/* setting again); md_curve_state: 0 none, 1 running, 2 ended; */ \
+	/* md_curve_target: the setting, or the value applied now (NAN */ \
+	/* if unknown), in the curve's range */				\
+	X (int, md_curve_start, (unsigned nSlot, unsigned nTarget, unsigned nTG, \
+				 unsigned nInterp, int bLoop, unsigned nPoints, \
+				 const float *pTimes, const float *pValues))	\
+	X (int, md_curve_stop, (unsigned nSlot, int bRestore))		\
+	X (int, md_curve_state, (unsigned nSlot, float *pValue, float *pTime)) \
+	X (float, md_curve_eval, (unsigned nInterp, int bLoop, unsigned nPoints, \
+				  const float *pTimes, const float *pValues, float fTime)) \
+	X (float, md_curve_target, (unsigned nTarget, unsigned nTG, int bApplied)) \
 	/* Display (lua/display.lua): bytes for the display's */	\
 	/* character device, escape sequences included. Traced as "display". */ \
 	X (void, md_lcd_write, (const char *pData, size_t nLength))	\

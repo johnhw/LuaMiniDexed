@@ -88,6 +88,7 @@ function M.unload(name)
 	end
 	hooks.remove_owner(name)
 	require("sched").cancel_owner(name)
+	require("curves").stop_owner(name)
 	loaded[name] = nil
 	for i = #order, 1, -1 do
 		if order[i] == name then table.remove(order, i) end
@@ -118,6 +119,7 @@ function M.load(name, source, from)
 	if not ok then
 		hooks.remove_owner(name)
 		require("sched").cancel_owner(name)
+		require("curves").stop_owner(name)
 		log("%s failed: %s", name, tostring(result))
 		return nil, result
 	end

@@ -31,6 +31,7 @@ still open.
 | 7 | Remove the quirks of the original code | Done (see "Step 7" below) |
 | 8 | Robustness: fallbacks, panic, full reset | Done (see "Step 8" below; hardware checks still to do) |
 | 9 | Move back to C++ what gains from it and has nothing to configure | Done (see "Step 9" below; hardware checks still to do) |
+| 10 | Core support for scripts: scheduler, events, curves, mixer | Done (see "Step 10" below; to hear on hardware) |
 
 ## Phases of Step 4
 
@@ -575,6 +576,51 @@ stall is in C++, outside `main.tick`).
   quarter of the bytes (refrozen: `menu-*-display`, `test-display`).
 - Left: the SSD1306 sends its whole frame buffer per write (about 12 ms at 400 kHz),
   however little changed. To measure on hardware, as is the HD44780 time per character.
+
+## Step 10: core support for scripts
+
+Small pieces for scripts to build on (arpeggios, note delays, LFOs, envelopes).
+
+**Scheduler** (`sched.lua`): `sched.after(ms, fn, ...)`, `every(ms, fn, ...)` (on its grid,
+no drift; ticks missed by more than a period are dropped, not played in a burst; `fn`
+returning false stops it), `at(us, ...)`, `cancel`, `now()` (microseconds; does not wrap
+like `md_clock_us`). In Lua, from the main loop after the input events: a task is up to one
+pass late, which suits arpeggios and coarse LFOs; audio-rate changes are the curves' job.
+A failing task is logged and cancelled. A task belongs to the script that was loading or
+whose hook or task was running (`hooks.owner`, the new `hooks.current`); unloading the
+script cancels it. System Reset cancels every task (a delayed note must not sound after a
+panic). Console: `sched`. Test: `test sched` (a fake clock; 2,000 random tasks against a
+sorted list).
+
+**Events:** the hooks of Step 5 are the event system (every MIDI message by type, panic,
+UI events, menus, performances, `tick`), and scripts may run points of their own. Nothing
+was added but `hooks.current`.
+
+**Curves** (`src/curves.cpp`, `curves.lua`): a parameter follows a table of up to 64
+points (ms, value), step, linear or cubic (Hermite through the points; a loop's ends are
+neighbours), once or looping. Up to 16 run at a time, on the audio core, once per audio
+buffer before the TGs render; they advance by audio time (samples), not the clock.
+- Targets: per TG cutoff, resonance, volume (times expression), pan, reverb send, pitch
+  bend, tune; master volume, reverb level. Values in 0..1 (bend -1..1, tune in cents).
+- A curve sets the target, not the setting: the menus keep showing the setting, and
+  stopping a curve applies the setting again (`curves.stop(slot, keep)`). A curve that
+  does not loop holds its last value until stopped. `curves.setting` and
+  `curves.applied` read both. Script unload, System Reset and a full reset stop curves.
+- Locking: a spinlock between Lua (core 0) and the audio core, held for the copy of a
+  curve and for one pass over the curves.
+- Test: `test curves` (interpolation at and between points, ends, loops, the cubic's
+  continuity and slope, 300 random tables hashed; then live: a curve rises in audio time,
+  is applied to the TG, ends at its last value, and stop and System Reset restore the
+  setting). In QEMU audio time runs at about half the clock.
+
+**Mixer:** the graph (TGs with pan, a reverb send, the reverb, master volume) already does
+what scripts need, so it was not made configurable. What was missing is smoothness: a pan,
+reverb send, reverb level or master volume change now ramps over one audio buffer from the
+last buffer's gains (Dexed already ramps its own volume). Checked on the host with stub DSP
+functions. Also fixed: the mono mixer added an unset buffer at unity gain (unused).
+
+**Left:** to hear on hardware (the ramps, curves on cutoff and pitch). A tempo or MIDI clock
+follower for `sched` is for a script to add when it is needed.
 
 ## Open problems
 

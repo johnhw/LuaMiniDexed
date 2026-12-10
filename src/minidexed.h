@@ -22,6 +22,7 @@
 
 #include "dexedadapter.h"
 #include "config.h"
+#include "curves.h"
 #include "userinterface.h"
 #include "midikeyboard.h"
 #include "pckeyboard.h"
@@ -163,6 +164,15 @@ public:
 	};
 
 	void SetParameter (TParameter Parameter, int nValue);
+
+	// Curves (curves.h, lua/curves.lua). ApplyCurve sets a target (audio
+	// core), not its setting; RestoreCurveTarget applies the setting again.
+	// GetCurveTarget: the setting, or what is applied now (NAN if it cannot
+	// be read), in the curve's range.
+	CCurves *GetCurves (void)	{ return &m_Curves; }
+	void ApplyCurve (unsigned nTarget, unsigned nTG, float fValue);
+	void RestoreCurveTarget (unsigned nTarget, unsigned nTG);
+	float GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied);
 
 	void SetVoiceName (const std::string &VoiceName, unsigned nTG);
 
@@ -307,6 +317,8 @@ private:
 	unsigned m_nReverbSend[CConfig::AllToneGenerators];
   
 	std::atomic<float32_t> nMasterVolume;
+	float32_t m_fMasterVolumeApplied;	// the gains of the last audio buffer:
+	float32_t m_fReverbLevelApplied;	// a change ramps over the next one
 
 	CUserInterface m_UI;
 
@@ -352,6 +364,12 @@ private:
 	int m_nNetTestLink;		// NetRunning() forced by a test, -1 if not
 
 	bool m_bReverbEnable;		// ParameterReverbEnable (not 0)
+	int m_nReverbLevel;		// ParameterReverbLevel
+	int16_t m_nPitchbend[CConfig::AllToneGenerators];
+	float32_t m_fMasterVolumeSetting;	// nMasterVolume without a curve
+
+	CCurves m_Curves;
+	static void ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue, void *pParam);
 
 	void ApplyGlobalDefaults (void);	// StartFallback (else synth.boot)
 	void ApplyTGDefaults (unsigned nTG);

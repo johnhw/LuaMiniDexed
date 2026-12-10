@@ -1,0 +1,129 @@
+-- curves.lua: a parameter follows a curve in the audio loop (src/curves.h).
+--
+--   local slot = curves.play {
+--       target = "cutoff", tg = 0,                -- tg: per-TG targets
+--       points = { { 0, 0.2 }, { 500, 0.9 }, { 1000, 0.2 } },  -- { ms, value }
+--       interp = "cubic",                         -- "step", "linear", "cubic"
+--       loop = true,                              -- else it holds the last value
+--   }
+--   curves.stop(slot [, keep])   stop it; the setting is applied again
+--                                unless keep
+--   curves.state(slot)           "running", "ended" or nil; value; time (ms)
+--   curves.setting(target, tg)   the setting, in the curve's range
+--   curves.applied(target, tg)   the value applied now (nil if unknown)
+--   curves.eval(points, interp, loop, ms)   a curve's value at a time
+--   curves.stop_owner(name), curves.stop_all()
+--
+-- Targets and their ranges: cutoff, resonance, volume, pan, reverb_send
+-- (per TG), master_volume, reverb_level: 0..1; pitch_bend (per TG): -1..1;
+-- tune (per TG): cents, -99..99. The curve runs once per audio buffer (a
+-- few ms); levels are smoothed within the buffer. It sets the target, not
+-- the setting: the menus show the setting, and MIDI or the menus may
+-- overwrite the target until the next buffer. A cubic curve passes through
+-- the points and may overshoot between them: values are clamped.
+--
+-- Up to 16 curves (slots 0..15) run at a time; play uses a free slot
+-- unless spec.slot is given (that one is replaced). A curve belongs to the
+-- script that started it (hooks.owner, hooks.current): unloading the
+-- script stops it. System Reset and a full reset stop every curve.
+
+local ffi = require "ffi"
+local hooks = require "hooks"
+local native = require "native"
+
+local M = {}
+
+M.Slots = 16
+M.MaxPoints = 64
+
+M.Targets = {
+	cutoff = 1, resonance = 2, volume = 3, pan = 4, reverb_send = 5,
+	pitch_bend = 6, tune = 7, master_volume = 8, reverb_level = 9,
+}
+M.Interp = { step = 0, linear = 1, cubic = 2 }
+
+local owners = {}		-- [slot] = owner, for the slots Lua started
+
+local function arrays(points)
+	local n = #points
+	if n < 1 or n > M.MaxPoints then return nil end
+	local times, values = ffi.new("float[?]", n), ffi.new("float[?]", n)
+	for i, p in ipairs(points) do
+		times[i - 1], values[i - 1] = p[1], p[2]
+	end
+	return n, times, values
+end
+
+local function target_id(target)
+	return type(target) == "number" and target or M.Targets[target]
+end
+
+function M.state(slot)
+	local value, time = ffi.new("float[1]"), ffi.new("float[1]")
+	local s = native.md_curve_state(slot, value, time)
+	if s == 0 then return nil end
+	return s == 1 and "running" or "ended", value[0], time[0]
+end
+
+local function free_slot()
+	for slot = 0, M.Slots - 1 do
+		if not M.state(slot) then return slot end
+	end
+end
+
+-- Returns the slot, or nil and the error
+function M.play(spec)
+	local target = target_id(spec.target)
+	if not target then return nil, "unknown target: " .. tostring(spec.target) end
+	local interp = M.Interp[spec.interp or "linear"]
+	if not interp then return nil, "unknown interpolation: " .. tostring(spec.interp) end
+	local n, times, values = arrays(spec.points or {})
+	if not n then return nil, ("1 to %d points"):format(M.MaxPoints) end
+	local slot = spec.slot or free_slot()
+	if not slot then return nil, "no free curve" end
+	if native.md_curve_start(slot, target, spec.tg or 0, interp, spec.loop and 1 or 0,
+				 n, times, values) == 0 then
+		return nil, "bad curve (times from 0, ascending; numbers)"
+	end
+	owners[slot] = hooks.owner or hooks.current or false
+	return slot
+end
+
+function M.stop(slot, keep)
+	owners[slot] = nil
+	return native.md_curve_stop(slot, keep and 0 or 1) ~= 0
+end
+
+function M.stop_owner(owner)
+	for slot, o in pairs(owners) do
+		if o == owner then M.stop(slot) end
+	end
+end
+
+function M.stop_all()
+	for slot = 0, M.Slots - 1 do
+		owners[slot] = nil
+		native.md_curve_stop(slot, 1)
+	end
+end
+
+local function number(v)
+	return v == v and v or nil		-- NAN: nil
+end
+
+function M.setting(target, tg)
+	return number(native.md_curve_target(target_id(target) or 0, tg or 0, 0))
+end
+
+function M.applied(target, tg)
+	return number(native.md_curve_target(target_id(target) or 0, tg or 0, 1))
+end
+
+function M.eval(points, interp, loop, ms)
+	local n, times, values = arrays(points)
+	if not n then return nil end
+	return native.md_curve_eval(M.Interp[interp or "linear"] or 1, loop and 1 or 0,
+				    n, times, values, ms)
+end
+
+return M

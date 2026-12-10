@@ -27,6 +27,7 @@
 #include "userinterface.h"
 #include "luaengine.h"
 #include <string.h>
+#include <math.h>
 #include <circle/synchronize.h>
 #include <circle/gpiopin.h>
 #include <circle/startup.h>
@@ -307,6 +308,49 @@ static unsigned CopyString (const std::string &String, char *pBuffer, unsigned n
 	}
 
 	return String.length ();
+}
+
+int md_curve_start (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nInterp,
+		    int bLoop, unsigned nPoints, const float *pTimes, const float *pValues)
+{
+	return s_pSynth != 0 && s_pSynth->GetCurves ()->Start (nSlot, nTarget, nTG, nInterp,
+							       bLoop != 0, nPoints, pTimes, pValues);
+}
+
+int md_curve_stop (unsigned nSlot, int bRestore)
+{
+	unsigned nTarget, nTG;
+	if (s_pSynth == 0 || !s_pSynth->GetCurves ()->Stop (nSlot, &nTarget, &nTG))
+	{
+		return 0;
+	}
+	if (bRestore)
+	{
+		s_pSynth->RestoreCurveTarget (nTarget, nTG);
+	}
+
+	return 1;
+}
+
+int md_curve_state (unsigned nSlot, float *pValue, float *pTime)
+{
+	return s_pSynth != 0 ? s_pSynth->GetCurves ()->GetState (nSlot, pValue, pTime) : 0;
+}
+
+float md_curve_eval (unsigned nInterp, int bLoop, unsigned nPoints,
+		     const float *pTimes, const float *pValues, float fTime)
+{
+	if (nPoints > CCurves::MaxPoints || pTimes == 0 || pValues == 0)
+	{
+		return 0.0f;
+	}
+
+	return CCurves::Evaluate (nInterp, bLoop != 0, nPoints, pTimes, pValues, fTime);
+}
+
+float md_curve_target (unsigned nTarget, unsigned nTG, int bApplied)
+{
+	return s_pSynth != 0 ? s_pSynth->GetCurveTarget (nTarget, nTG, bApplied != 0) : NAN;
 }
 
 static CUserInterface *s_pUI = 0;

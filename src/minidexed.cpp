@@ -31,6 +31,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <assert.h>
+#include <math.h>
 #include "arm_float_to_q23.h"
 #include "arm_scale_zip_f32.h"
 
@@ -65,6 +66,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 #endif
 	m_pConfig (pConfig),
 	nMasterVolume (1.0f),
+	m_fMasterVolumeApplied (1.0f),
+	m_fReverbLevelApplied (0.0f),
 	m_UI (this, pGPIOManager, pI2CMaster, pSPIMaster, pConfig),
 	m_PCKeyboard (this, pConfig),
 	m_SerialMIDI (this, pInterrupt, pConfig),
@@ -89,8 +92,16 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_pmDNSPublisher (nullptr),
 	m_bLuaNetwork (false),
 	m_nNetTestLink (-1),
-	m_bReverbEnable (false)
+	m_bReverbEnable (false),
+	m_nReverbLevel (99),
+	m_fMasterVolumeSetting (1.0f),
+	m_Curves (ApplyCurveStub, this)
 {
+	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
+	{
+		m_nPitchbend[i] = 0;
+	}
+
 	assert (m_pConfig);
 
 	m_nToneGenerators = m_pConfig->GetToneGenerators();
@@ -828,6 +839,7 @@ void CMiniDexed::setPitchbend (int16_t value, unsigned nTG)
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	assert (m_pTG[nTG]);
+	m_nPitchbend[nTG] = value;
 	m_pTG[nTG]->setPitchbend (value);
 }
 
@@ -905,6 +917,7 @@ void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 
 	case ParameterReverbLevel:
 		nValue=constrain((int)nValue,0,99);
+		m_nReverbLevel = nValue;
 		m_ReverbSpinLock.Acquire ();
 		reverb->level (nValue / 99.0f);
 		m_ReverbSpinLock.Release ();
@@ -1051,6 +1064,27 @@ std::string CMiniDexed::GetVoiceName (unsigned nTG)
 	return Result;
 }
 
+// The gain of sample i of a buffer whose gain goes from fFrom (the last
+// buffer's) to fTo: a ramp over the buffer, so that a change does not click
+static inline float32_t RampGain (float32_t fFrom, float32_t fTo, unsigned i, unsigned nFrames)
+{
+	return fFrom == fTo ? fTo : fFrom + (fTo - fFrom) * (i + 1) / nFrames;
+}
+
+static void ScaleRamp (float32_t *pBuffer, unsigned nFrames, float32_t fFrom, float32_t fTo)
+{
+	if (fFrom == fTo)
+	{
+		arm_scale_f32 (pBuffer, fTo, pBuffer, nFrames);
+		return;
+	}
+
+	for (unsigned i = 0; i < nFrames; i++)
+	{
+		pBuffer[i] *= RampGain (fFrom, fTo, i, nFrames);
+	}
+}
+
 #ifndef ARM_ALLOW_MULTI_CORE
 
 void CMiniDexed::ProcessSound (void)
@@ -1065,14 +1099,14 @@ void CMiniDexed::ProcessSound (void)
 			m_GetChunkTimer.Start ();
 		}
 
+		m_Curves.Process (nFrames, m_pConfig->GetSampleRate ());
+
 		float32_t SampleBuffer[nFrames];
 		m_pTG[0]->getSamples (SampleBuffer, nFrames);
 
 		float32_t fMasterVolume = nMasterVolume.load (std::memory_order_relaxed);
-		for (unsigned i = 0; i < nFrames; i++)
-		{
-			SampleBuffer[i] *= fMasterVolume;
-		}
+		ScaleRamp (SampleBuffer, nFrames, m_fMasterVolumeApplied, fMasterVolume);
+		m_fMasterVolumeApplied = fMasterVolume;
 
 		// Convert single float array (mono) to int16 array
 		int32_t tmp_int[nFrames];
@@ -1116,6 +1150,8 @@ void CMiniDexed::ProcessSound (void)
 		}
 
 		m_nFramesToProcess = nFrames;
+
+		m_Curves.Process (nFrames, m_pConfig->GetSampleRate ());
 
 		// kick secondary cores
 		for (unsigned nCore = 2; nCore < CORES; nCore++)
@@ -1165,10 +1201,12 @@ void CMiniDexed::ProcessSound (void)
 				// no additional processing.
 				for (uint8_t tg = 0; tg < Channels; tg++)
 				{
-					tmp_float[(i*Channels)+tg]=m_OutputLevel[tg][i] * fMasterVolume;
+					tmp_float[(i*Channels)+tg]=m_OutputLevel[tg][i]
+						* RampGain (m_fMasterVolumeApplied, fMasterVolume, i, nFrames);
 				}
 			}
 
+			m_fMasterVolumeApplied = fMasterVolume;
 			arm_float_to_q23(tmp_float,tmp_int,nFrames*Channels);
 
 			// Prevent PCM510x analog mute from kicking in
@@ -1225,12 +1263,14 @@ void CMiniDexed::ProcessSound (void)
 
 				reverb->doReverb(ReverbSendBuffer[indexL],ReverbSendBuffer[indexR],ReverbBuffer[indexL], ReverbBuffer[indexR],nFrames);
 
-				// scale down and add left reverb buffer by reverb level 
-				arm_scale_f32(ReverbBuffer[indexL], reverb->get_level(), ReverbBuffer[indexL], nFrames);
+				// scale down and add the reverb buffers by the reverb
+				// level (a change ramps over the buffer)
+				float32_t fLevel = reverb->get_level();
+				ScaleRamp (ReverbBuffer[indexL], nFrames, m_fReverbLevelApplied, fLevel);
 				arm_add_f32(SampleBuffer[indexL], ReverbBuffer[indexL], SampleBuffer[indexL], nFrames);
-				// scale down and add right reverb buffer by reverb level 
-				arm_scale_f32(ReverbBuffer[indexR], reverb->get_level(), ReverbBuffer[indexR], nFrames);
+				ScaleRamp (ReverbBuffer[indexR], nFrames, m_fReverbLevelApplied, fLevel);
 				arm_add_f32(SampleBuffer[indexR], ReverbBuffer[indexR], SampleBuffer[indexR], nFrames);
+				m_fReverbLevelApplied = fLevel;
 
 				m_ReverbSpinLock.Release ();
 			}
@@ -1244,7 +1284,17 @@ void CMiniDexed::ProcessSound (void)
 			}
 
 			// Convert dual float array (left, right) to single int16 array (left/right)
-			arm_scale_zip_f32(SampleBuffer[indexL], SampleBuffer[indexR], fMasterVolume, tmp_float, nFrames);
+			if (fMasterVolume != m_fMasterVolumeApplied)
+			{
+				ScaleRamp (SampleBuffer[indexL], nFrames, m_fMasterVolumeApplied, fMasterVolume);
+				ScaleRamp (SampleBuffer[indexR], nFrames, m_fMasterVolumeApplied, fMasterVolume);
+				arm_scale_zip_f32(SampleBuffer[indexL], SampleBuffer[indexR], 1.0f, tmp_float, nFrames);
+			}
+			else
+			{
+				arm_scale_zip_f32(SampleBuffer[indexL], SampleBuffer[indexR], fMasterVolume, tmp_float, nFrames);
+			}
+			m_fMasterVolumeApplied = fMasterVolume;
 
 			arm_float_to_q23(tmp_float,tmp_int,nFrames*2);
 
@@ -1598,6 +1648,7 @@ void CMiniDexed::setMasterVolume(float32_t vol)
     // Apply logarithmic scaling to match perceived loudness
     vol = powf(vol, 2.0f);
 
+    m_fMasterVolumeSetting = vol;
     nMasterVolume.store (vol, std::memory_order_relaxed);
 }
 
@@ -1646,6 +1697,11 @@ void CMiniDexed::StartFallback (void)
 
 void CMiniDexed::ResetToDefaults (void)
 {
+	for (unsigned i = 0; i < CCurves::MaxCurves; i++)
+	{
+		m_Curves.Stop (i, 0, 0);	// the defaults below set the targets
+	}
+
 	for (unsigned i = 0; i < m_nToneGenerators; i++)
 	{
 		panic (0, i);
@@ -2200,4 +2256,127 @@ void CMiniDexed::TakeOverNetwork (void)
 		InitNetwork ();
 	}
 #endif
+}
+
+// Curves (curves.h)
+
+void CMiniDexed::ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue, void *pParam)
+{
+	static_cast<CMiniDexed *> (pParam)->ApplyCurve (nTarget, nTG, fValue);
+}
+
+static float Clamp (float fValue, float fMin, float fMax)
+{
+	return fValue < fMin ? fMin : (fValue > fMax ? fMax : fValue);
+}
+
+// From the audio loop: the target only, not the setting (no trace, no
+// menu redraw)
+void CMiniDexed::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
+{
+	if (nTarget < CCurves::TargetMasterVolume && nTG >= m_nToneGenerators)
+	{
+		return;
+	}
+
+	float f01 = Clamp (fValue, 0.0f, 1.0f);
+	switch (nTarget)
+	{
+	case CCurves::TargetCutoff:	m_pTG[nTG]->setFilterCutoff (f01);	break;
+	case CCurves::TargetResonance:	m_pTG[nTG]->setFilterResonance (f01);	break;
+	case CCurves::TargetVolume:
+		m_pTG[nTG]->setGain (f01 * m_nExpression[nTG] / 127.0f);
+		break;
+	case CCurves::TargetPan:
+		tg_mixer->pan (nTG, f01);
+		reverb_send_mixer->pan (nTG, f01);
+		break;
+	case CCurves::TargetReverbSend:	reverb_send_mixer->gain (nTG, f01);	break;
+	case CCurves::TargetPitchBend:
+		m_pTG[nTG]->setPitchbend ((int16_t) lrintf (Clamp (fValue, -1.0f, 1.0f) * 8191.0f));
+		break;
+	case CCurves::TargetTune:
+		m_pTG[nTG]->setMasterTune ((int8_t) lrintf (Clamp (fValue, -99.0f, 99.0f)));
+		break;
+	case CCurves::TargetMasterVolume:
+		nMasterVolume.store (f01 * f01, std::memory_order_relaxed);	// as setMasterVolume
+		break;
+	case CCurves::TargetReverbLevel:
+		m_ReverbSpinLock.Acquire ();
+		reverb->level (f01);
+		m_ReverbSpinLock.Release ();
+		break;
+	default:
+		break;
+	}
+}
+
+void CMiniDexed::RestoreCurveTarget (unsigned nTarget, unsigned nTG)
+{
+	if (nTarget < CCurves::TargetMasterVolume && nTG >= m_nToneGenerators)
+	{
+		return;
+	}
+
+	switch (nTarget)
+	{
+	case CCurves::TargetCutoff:	SetCutoff (m_nCutoff[nTG], nTG);		break;
+	case CCurves::TargetResonance:	SetResonance (m_nResonance[nTG], nTG);		break;
+	case CCurves::TargetVolume:	SetVolume (m_nVolume[nTG], nTG);		break;
+	case CCurves::TargetPan:	SetPan (m_nPan[nTG], nTG);			break;
+	case CCurves::TargetReverbSend:	SetReverbSend (m_nReverbSend[nTG], nTG);	break;
+	case CCurves::TargetPitchBend:	setPitchbend (m_nPitchbend[nTG], nTG);		break;
+	case CCurves::TargetTune:	SetMasterTune (m_nMasterTune[nTG], nTG);	break;
+	case CCurves::TargetMasterVolume:
+		nMasterVolume.store (m_fMasterVolumeSetting, std::memory_order_relaxed);
+		break;
+	case CCurves::TargetReverbLevel:
+		SetParameter (ParameterReverbLevel, m_nReverbLevel);
+		break;
+	default:
+		break;
+	}
+}
+
+float CMiniDexed::GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied)
+{
+	if (nTarget < CCurves::TargetMasterVolume && nTG >= m_nToneGenerators)
+	{
+		return NAN;
+	}
+
+	switch (nTarget)
+	{
+	case CCurves::TargetCutoff:
+		return bApplied ? m_pTG[nTG]->getFilterCutoff () : m_nCutoff[nTG] / 99.0f;
+	case CCurves::TargetResonance:
+		return bApplied ? m_pTG[nTG]->getFilterResonance () : m_nResonance[nTG] / 99.0f;
+	case CCurves::TargetVolume:
+		if (bApplied)
+		{
+			return m_nExpression[nTG] > 0
+				? m_pTG[nTG]->getGain () * 127.0f / m_nExpression[nTG] : NAN;
+		}
+		return m_nVolume[nTG] / 127.0f;
+	case CCurves::TargetPan:
+		if (bApplied)	// left = sin (pan * pi/2)
+		{
+			return asinf (Clamp (tg_mixer->getPanorama (nTG, 0), 0.0f, 1.0f)) * 2.0f / (float) M_PI;
+		}
+		return m_nPan[nTG] / 127.0f;
+	case CCurves::TargetReverbSend:	// the multiplier is gain^4
+		return bApplied ? powf (reverb_send_mixer->getMultiplier (nTG), 0.25f)
+				: m_nReverbSend[nTG] / 99.0f;
+	case CCurves::TargetPitchBend:
+		return bApplied ? NAN : m_nPitchbend[nTG] / 8191.0f;
+	case CCurves::TargetTune:
+		return bApplied ? NAN : (float) m_nMasterTune[nTG];
+	case CCurves::TargetMasterVolume:
+		return sqrtf (bApplied ? nMasterVolume.load (std::memory_order_relaxed)
+				       : m_fMasterVolumeSetting);
+	case CCurves::TargetReverbLevel:
+		return bApplied ? reverb->get_level () : m_nReverbLevel / 99.0f;
+	default:
+		return NAN;
+	}
 }
