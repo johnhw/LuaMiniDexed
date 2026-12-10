@@ -285,42 +285,60 @@ A ─┬─ B ── C ──────────────┐
   `tests/run-boot.sh` compares it after a C++ start and a LuaSynth start. A planted
   controller fault is found in the case where no start-up performance is applied.
 
-### Next
-- **H, the control layer of `CMiniDexed`.**
-  - Per-TG and global parameter state, performance load and apply, and bank and program
-    selection move to Lua.
-  - The deferred actions in `Process()` become coroutines. **Load and save must run in
-    steps, with `events.drain()` between steps** (the D0 finding).
-  - Test: the synth trace of a scripted MIDI and UI session is identical before and after,
-    and so are the audio checksums from the null sound device.
-  - **Sub-stages** (each tested and committed; report at the end of H):
-    - **H1, performances.** `performance.lua` holds what `CPerformanceConfig` held at run
-      time (banks, the bank's performances, the current one, its file) and does what
-      `Process()` deferred: select, bank select, first, save, save as new, delete. Each
-      runs as a coroutine, one TG or step per main-loop pass, after `events.drain()`.
-      - Files through `perf.lua` (phase B); settings applied through the setter natives,
-        with the same trace lines; a few new natives for what had no setter.
-      - C++ requests (MIDI for unrouted devices, `md_global_set` of the performance bank)
-        are forwarded to Lua as events while Lua owns performances (`LuaPerformance=1`
-        or `perf on`, which also turns the Lua menus on: the C++ menus would read stale
-        state).
-      - Test: the menu and MIDI tests with Lua performances against C++, and the SD
-        card's performance files afterwards byte for byte; the main-loop gap during
-        load and save (D0's 20 and 45 ms).
-    - **H2, parameter state and `LuaSynth`** (done first: who owns the state decides how
-      program and bank changes work). Each TG's settings and the global ones are kept by
-      `synth.lua`. `LuaSynth=1` (or `synth on`) has Lua run everything at once: the state,
-      every device's MIDI, the UI and menus, the performances.
-    - **H3, voice banks and the start-up.** `voices.lua` (phase C) is used live: program
-      change (with `ExpandPCAcrossBanks` and the voice dump on program change), bank
-      select, bank names and stepping. With `LuaSynth`, C++ loads neither the banks nor
-      the start-up performance: `main.lua` does (part of phase J). Audio checksums from
-      the null sound device are compared.
-- **Cleanup (end of Step 4).**
-  - Delete each C++ original, its reference copy in `luatest.cpp` and the temporary shims:
-    `md_ui_midi`, `md_midi_prev_channel`, the `md_test_*` functions.
-  - Shrink `CConfig` to what C++ still needs.
-  - Remove the C++ MIDI dispatch fallback (decision: all MIDI through Lua, except thru).
+### Next: the cleanup (end of Step 4)
+
+Lua runs everything, always. C++ keeps the hardware, the audio and the protocols, and one
+very small fallback. No C++ original stays as an alternative path.
+
+**What C++ keeps:**
+- `kernel.cpp`: makes the hardware objects (GPIO, I2C, SPI, USB host or gadget), reads the
+  settings through `config.lua`, makes `CMiniDexed`, runs the main loop, starts Lua and
+  calls `main.tick()`.
+- `CMiniDexed`: the audio engine:
+  - the TGs, the mixers, the reverb and the sound device, on the cores;
+  - one setter per engine parameter, keeping only what the engine computation needs;
+  - the network steps (`Net*`).
+- The MIDI transports: USB, serial, UDP and RTP-MIDI, the USB gadget. They queue every
+  message for Lua. MIDI thru stays in C++.
+- The display devices and the rotary encoder driver, both feeding Lua.
+- The FTP, mDNS, AppleMIDI and syslog protocols.
+
+**What goes:**
+- The C++ menus (`uimenu`), buttons (`uibuttons`, `midipin`), performance files
+  (`performanceconfig`), voice banks (`sysexfileloader`, `voices.c`) and the C++ config
+  loader.
+- The C++ MIDI dispatch, the parameter switches (`SetTGParameter`, `GetTGParameter`), the
+  deferred actions in `Process()`, the start-up defaults, the network decisions and the
+  take-over paths.
+- The reference copies (`luatest.cpp`), the comparison natives (`md_test_*` and the state
+  getters used only to check Lua), and the modes (`LuaMIDI`, `LuaPerformance`,
+  `LuaSynth`, `route`, `perf on`, `synth on`, `synth verify`).
+
+**The fallback**, if Lua fails to start or stops:
+- The C++ transports play notes through a minimal handler: note on and off, pitch bend and
+  control change on each TG's channel, with TG 1 on omni if Lua never set the channels.
+- MIDI thru goes on.
+- The display shows that Lua stopped.
+- Step 8 replaces this with a Lua reset.
+
+**Tests:** the equivalence tests compared C++ with Lua. Their reference outputs are frozen
+in `tests/expected/` (gzipped, `tests/expected.sh`) while both still matched. The runners
+now run Lua only and compare with those files. `FREEZE=1` accepts a deliberate change, to
+check with `git diff`.
+
+**Sub-stages**, each tested and committed:
+1. **Freeze:** the expected outputs, and the runners in their final form. The in-kernel tests
+   (`tests/lua/*.lua`, a new `config` test) hash their results.
+2. **Lua owns everything:** `LuaSynth` and the other modes go, together with the Lua code
+   for the C++ alternative (snapshot, verify, enable and disable, the route switches).
+3. **The C++ UI:** the menus, the buttons, `midipin` and the menu natives.
+4. **The C++ MIDI dispatch:** replaced by the minimal fallback, with the system CC, SysEx
+   and previous-channel code.
+5. **Performances and voice banks:** `performanceconfig`, `sysexfileloader`, `voices.c`,
+   `luatest.cpp`, the deferred actions and the defaults.
+6. **`CMiniDexed` itself:** the parameter switches, state kept only for checks, the
+   network decisions, the take-over paths.
+7. **`CConfig`:** cut to what C++ reads, from `config.lua`'s table only.
 
 ## Steps 5–8 in outline
 

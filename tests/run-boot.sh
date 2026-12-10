@@ -1,23 +1,24 @@
 #!/bin/bash
 #
-# Phase H3 equivalence test of the start-up: with LuaSynth=1, C++ loads
-# neither the voice banks nor the start-up performance, and main.lua does
-# (synth.lua, performance.lua). For several start-up performances
-# (performance.ini), the state after a C++ start and after a LuaSynth start
-# must be the same: every TG parameter, the note limits, a hash of each
-# TG's voice and the globals ("synth dump", tests/cmd/boot-dump.cmd).
+# Start-up test: for several start-up performances (performance.ini), the
+# state after the start ("synth dump", tests/cmd/boot-dump.cmd: every TG
+# parameter, the note limits, a hash of each TG's voice, the globals and the
+# engine's own state) is compared with the expected one
+# (tests/expected/boot-*.gz, frozen from the C++ start-up; see
+# tests/expected.sh).
 #
 #   default   src/performance.ini
 #   varied    each TG on its own bank (some not loaded) and program, one
 #             with voice data, note limits, mono, other channels
 #   nochannel no TG has a MIDI channel: not applied, TG 1 goes to omni
 #
-# Usage: tests/run-boot.sh   (after qemu/build.sh)
+# Usage: tests/run-boot.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
 TESTS=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$TESTS/.." && pwd)
 OUT=$REPO/qemu/out
 export MTOOLS_SKIP_CHECK=1
+. "$TESTS/expected.sh"
 
 # Writes the performance.ini of case $1 to $2
 make_perf() {
@@ -59,23 +60,12 @@ EOF
 STATUS=0
 for perf in default varied nochannel; do
 	make_perf $perf "$OUT/boot-$perf.ini"
-	for start in cpp lua; do
-		if [ $start == lua ]; then set -- LuaSynth=1; else set --; fi
-		"$REPO/qemu/make-sd.sh" "$@" >/dev/null
-		mcopy -o -i "$OUT/sd.img" "$OUT/boot-$perf.ini" ::/performance.ini
-		"$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/boot-dump.cmd" >/dev/null || STATUS=1
-		sed -n 's/^.*lua: dump //p' "$OUT/boot-dump.log" | tr -d '\r' > "$OUT/boot-$perf-$start.dump"
-	done
-	if [ ! -s "$OUT/boot-$perf-cpp.dump" ]; then
-		echo "$perf: no state dumped" >&2
-		STATUS=1
-	elif diff "$OUT/boot-$perf-cpp.dump" "$OUT/boot-$perf-lua.dump" >&2; then
-		echo "$perf: the state after a LuaSynth start matches C++'s ($(wc -l < "$OUT/boot-$perf-lua.dump") lines," \
-		     "$(sed -n 's/.* voice //p' "$OUT/boot-$perf-lua.dump" | sort -u | wc -l) different voices)"
-	else
-		echo "$perf: the state after a LuaSynth start DIFFERS" >&2
-		STATUS=1
-	fi
+	# shellcheck disable=SC2086
+	"$REPO/qemu/make-sd.sh" $BOOT >/dev/null
+	mcopy -o -i "$OUT/sd.img" "$OUT/boot-$perf.ini" ::/performance.ini
+	"$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/boot-dump.cmd" >/dev/null || STATUS=1
+	sed -n 's/^.*lua: dump //p' "$OUT/boot-dump.log" | tr -d '\r' > "$OUT/boot-$perf.dump"
+	expect "boot-$perf" "$OUT/boot-$perf.dump" "boot $perf: state" || STATUS=1
 done
 "$REPO/qemu/make-sd.sh" >/dev/null	# back to the default settings
 exit $STATUS

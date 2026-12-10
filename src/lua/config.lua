@@ -192,6 +192,8 @@ local ENCODER_DETENTS = { full = 4, half = 2, quarter = 1 }
 
 -- Returns the resolved configuration table, and a parse error message or nil
 function M.load(path, platform)
+	platform = platform or M.platform
+	M.platform = platform		-- for later loads (tests)
 	local p, err = properties.load(path)
 	local c = {}
 
