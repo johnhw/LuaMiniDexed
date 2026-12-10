@@ -39,6 +39,8 @@ arm-gnu-*
 # Build artifacts
 kernel*
 MiniDexed*
+!src/minidexed.lua
+__pycache__
 sdcard
 *.zip
 *.img

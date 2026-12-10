@@ -9,7 +9,7 @@
 -- MIDI thru stays in C++ (it runs as the message arrives, in the IRQ for
 -- USB). The PC keyboard's notes go back through C++ (md_midi_inject), for
 -- its trace and thru, and so come back here.
---   midi.configure(cfg)            settings from minidexed.ini (config.lua)
+--   midi.configure(cfg)            settings from minidexed.lua (config.lua)
 --   midi.latency                   note latency statistics, see below
 --   midi.send(device, data, n [, cable])   send a message (hook midi.out)
 --   midi.play(status, d1, d2)      handle a message as if received, without

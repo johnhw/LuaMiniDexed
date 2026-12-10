@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-# Generates minidexed.ini test cases into OUTDIR (copied to SD:/test/config
-# by qemu/make-sd.sh), which the "test config" console command loads with
-# lua/config.lua (tests/lua/config.lua). Generated rather than stored, so
+# Generates minidexed.ini test cases into OUTDIR. qemu/make-sd.sh converts
+# them with tools/ini2lua.py into SD:/test/config/*.lua, which the "test
+# config" console command loads with lua/config.lua (tests/lua/config.lua);
+# tests/host/config-equiv.sh checks that the old loader read each ini as
+# the new one reads its conversion. Generated rather than stored, so
 # that CRLF and binary cases survive git and the build clone sync.
 #
 # usage: gen-config-tests.py OUTDIR
@@ -20,17 +22,13 @@ def write(name, data):
     with open(os.path.join(out, name), 'wb') as f:
         f.write(data)
 
-# Every key the loader knows, taken from lua/config.lua: its settings
-# table ({ "Key", "type", ... }) and the keys it reads itself (p:number,
-# p:string, p:ip, thru_ports)
-src = open(os.path.join(repo, 'src', 'lua', 'config.lua')).read()
-table = re.findall(r'\{\s*"(\w+)",\s*"(number|bool|string|ip)"', src)
-calls = re.findall(r'p:(number|string|ip)\("(\w+)"', src)
-calls += [('string', k) for k in re.findall(r'thru_ports\(p, "(\w+)"\)', src)]
-kinds = [(t, k) for k, t in table] + calls
-keys = sorted(set(k for _, k in kinds))
-ips = set(k for t, k in kinds if t == 'ip')
-strings = set(k for t, k in kinds if t == 'string')
+# Every key the old loader knew (tools/ini2lua.py's OLD_CONFIG: the ini
+# files are the input of the porting script now)
+sys.path.insert(0, os.path.join(repo, 'tools'))
+from ini2lua import OLD_CONFIG
+keys = sorted(OLD_CONFIG)
+ips = set(k for k in keys if OLD_CONFIG[k][0] == 'ip')
+strings = set(k for k in keys if OLD_CONFIG[k][0] in ('string', 'resolution', 'thru'))
 
 write('empty.ini', '')
 

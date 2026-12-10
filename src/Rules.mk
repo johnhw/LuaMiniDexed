@@ -19,7 +19,6 @@ LIBS += \
 	$(NEWLIBDIR)/lib/libcirclenewlib.a \
 	$(CIRCLEHOME)/addon/display/libdisplay.a \
 	$(CIRCLEHOME)/addon/sensor/libsensor.a \
-	$(CIRCLEHOME)/addon/Properties/libproperties.a \
 	$(CIRCLEHOME)/addon/SDCard/libsdcard.a \
   	$(CIRCLEHOME)/lib/usb/libusb.a \
 	$(CIRCLEHOME)/lib/usb/gadget/libusbgadget.a \

@@ -1,373 +1,492 @@
 -- config.lua
 --
--- MiniDexed system configuration (minidexed.ini).
+-- MiniDexed's settings: SD:/minidexed.lua.
 --
--- config.load(path, platform) reads the file and returns a table with one
--- resolved value for every setting: defaults filled in, invalid values
--- replaced and derived values (EngineType, EncoderDetents, MIDI thru
--- ports, ...) worked out. It gives the same results as the former C++
--- CConfig::Load().
+-- The settings file is Lua (datafile.lua), in sections:
+--
+--   sound = { device = "i2s", sample_rate = 48000 }
+--   hd44780.enabled = false
+--   network.ip_address = "192.168.1.20"       -- or { 192, 168, 1, 20 }
+--   if platform.MultiCore then engine.tone_generators = 16 end
+--
+-- Every section exists before the file runs, so "section.name = value"
+-- works as well as a whole table. A setting left out has its default (the
+-- schema below; src/minidexed.lua shows them all). The file sees platform
+-- (below) and the math, string and table libraries, and is stopped if it
+-- runs too long.
+--
+-- config.load(path, platform) runs the file and returns a table with one
+-- resolved value for every setting, under the names C++ and the modules
+-- use (SoundDevice, LCDEnabled, ...): values checked, defaults filled in
+-- and derived values (EngineType, EncoderDetents, MIDI thru ports, ...)
+-- worked out. A value of the wrong kind is logged and its default used.
+--
+-- If the file cannot be run (a syntax error, say), the last one that could
+-- is used (M.LastGood, kept by config.load), so a typo does not cost the
+-- sound device or the display. Without either, every setting has its
+-- default.
 --
 -- platform holds build constants from C++ (CConfig):
 --   MinToneGenerators, AllToneGenerators, DefToneGenerators,
 --   MaxNotes, DefaultNotes, MultiCore (boolean)
 --
--- To add a simple setting, add a line to the "settings" table below and
--- a field to CONFIG_FIELDS in config.cpp (if C++ needs to read it).
---
--- minidexed.lua: if a file of that name sits next to the ini (for the
--- system, SD:/minidexed.lua), it runs after the ini is read, and every
--- setting it assigns replaces the ini's:
---
---   SoundDevice = "i2s"
---   LCDEnabled = true
---   NetworkIPAddress = "192.168.1.20"       -- or { 192, 168, 1, 20 }
---   if platform.MultiCore then ToneGenerators = 16 end
---
--- A value counts as if it were written in the ini (true is 1), so it is
--- checked and resolved the same way. The file runs in a sandbox: it sees
--- platform, ini(name) (the ini's text for a setting), and the math,
--- string and table libraries. On an error, or if it runs too long, it is
--- skipped as a whole and the ini stands. The C++ fallback
--- (CConfig::LoadFallback) reads only the ini.
+-- To add a setting, add a line to M.schema (and a field to CONFIG_FIELDS in
+-- config.h if C++ reads it), then run tools/ini2lua.py --defaults to remake
+-- src/minidexed.lua. tools/ini2lua.py also converts the minidexed.ini of
+-- older versions.
 
-local properties = require "properties"
+local datafile = require "datafile"
 
 local M = {}
 
-M.File = "SD:/minidexed.ini"
+M.File = "SD:/minidexed.lua"
+M.LastGood = "SD:/minidexed.last-good.lua"
 M.current = nil			-- set when M.File is loaded
 
--- Simple settings: { name, type, default }
---   "number": unsigned number, default if absent or invalid
---   "bool":   number ~= 0
---   "string": raw text
---   "ip":     { a, b, c, d } or nil if absent or invalid
-local SPI_INACTIVE, SPI_DEF_MODE, SPI_DEF_CLOCK = 255, 0, 15000
-
-M.settings = {
-	{ "USBGadget",			"bool",   0 },
-	{ "USBGadgetPin",		"number", 0 },
-	{ "SoundDevice",		"string", "pwm" },
-	{ "SampleRate",			"number", 48000 },
-	{ "QuadDAC8Chan",		"bool",   0 },
-	{ "DACI2CAddress",		"number", 0 },
-	{ "ChannelsSwapped",		"bool",   0 },
-	{ "MIDIBaudRate",		"number", 31250 },
-	{ "MIDIThruIgnoreClock",	"bool",   0 },
-	{ "MIDIThruIgnoreActiveSensing","bool",   0 },
-	{ "MIDIRXProgramChange",	"bool",   1 },
-	{ "IgnoreAllNotesOff",		"bool",   0 },
-	{ "MIDIAutoVoiceDumpOnPC",	"bool",   0 },
-	{ "HeaderlessSysExVoices",	"bool",   0 },
-	{ "ExpandPCAcrossBanks",	"bool",   1 },
-	{ "MIDISystemCCVol",		"number", 0 },
-	{ "MIDISystemCCPan",		"number", 0 },
-	{ "MIDISystemCCDetune",		"number", 0 },
-	{ "MIDIGlobalExpression",	"number", 0 },
-
-	{ "LCDEnabled",			"bool",   0 },
-	{ "LCDPinEnable",		"number", 4 },
-	{ "LCDPinRegisterSelect",	"number", 27 },
-	{ "LCDPinReadWrite",		"number", 0 },
-	{ "LCDPinData4",		"number", 22 },
-	{ "LCDPinData5",		"number", 23 },
-	{ "LCDPinData6",		"number", 24 },
-	{ "LCDPinData7",		"number", 25 },
-	{ "LCDI2CAddress",		"number", 0 },
-
-	{ "SSD1306LCDI2CAddress",	"number", 0 },
-	{ "SSD1306LCDWidth",		"number", 128 },
-	{ "SSD1306LCDHeight",		"number", 32 },
-	{ "SSD1306LCDRotate",		"bool",   0 },
-	{ "SSD1306LCDMirror",		"bool",   0 },
-
-	{ "SPIBus",			"number", SPI_INACTIVE },
-	{ "SPIMode",			"number", SPI_DEF_MODE },
-	{ "SPIClockKHz",		"number", SPI_DEF_CLOCK },
-
-	{ "ST7789Enabled",		"bool",   0 },
-	{ "ST7789Data",			"number", 0 },
-	{ "ST7789Select",		"number", 0 },
-	{ "ST7789Reset",		"number", 0 },
-	{ "ST7789Backlight",		"number", 0 },
-	{ "ST7789Width",		"number", 240 },
-	{ "ST7789Height",		"number", 240 },
-	{ "ST7789Rotation",		"number", 0 },
-	{ "ST7789SmallFont",		"bool",   0 },
-
-	{ "LCDColumns",			"number", 16 },
-	{ "LCDRows",			"number", 2 },
-
-	{ "ButtonPinPrev",		"number", 0 },
-	{ "ButtonPinNext",		"number", 0 },
-	{ "ButtonPinBack",		"number", 11 },
-	{ "ButtonPinSelect",		"number", 11 },
-	{ "ButtonPinHome",		"number", 11 },
-	{ "ButtonPinShortcut",		"number", 11 },
-
-	{ "ButtonActionPrev",		"string", "" },
-	{ "ButtonActionNext",		"string", "" },
-	{ "ButtonActionBack",		"string", "doubleclick" },
-	{ "ButtonActionSelect",		"string", "click" },
-	{ "ButtonActionHome",		"string", "longpress" },
-
-	{ "DoubleClickTimeout",		"number", 400 },
-	{ "LongPressTimeout",		"number", 600 },
-
-	{ "ButtonPinPgmUp",		"number", 0 },
-	{ "ButtonPinPgmDown",		"number", 0 },
-	{ "ButtonPinBankUp",		"number", 0 },
-	{ "ButtonPinBankDown",		"number", 0 },
-	{ "ButtonPinTGUp",		"number", 0 },
-	{ "ButtonPinTGDown",		"number", 0 },
-
-	{ "ButtonActionPgmUp",		"string", "" },
-	{ "ButtonActionPgmDown",	"string", "" },
-	{ "ButtonActionBankUp",		"string", "" },
-	{ "ButtonActionBankDown",	"string", "" },
-	{ "ButtonActionTGUp",		"string", "" },
-	{ "ButtonActionTGDown",		"string", "" },
-
-	{ "MIDIButtonCh",		"number", 0 },
-	{ "MIDIButtonNotes",		"number", 0 },
-	{ "MIDIButtonPrev",		"number", 0 },
-	{ "MIDIButtonNext",		"number", 0 },
-	{ "MIDIButtonBack",		"number", 0 },
-	{ "MIDIButtonSelect",		"number", 0 },
-	{ "MIDIButtonHome",		"number", 0 },
-	{ "MIDIButtonPgmUp",		"number", 0 },
-	{ "MIDIButtonPgmDown",		"number", 0 },
-	{ "MIDIButtonBankUp",		"number", 0 },
-	{ "MIDIButtonBankDown",		"number", 0 },
-	{ "MIDIButtonTGUp",		"number", 0 },
-	{ "MIDIButtonTGDown",		"number", 0 },
-
-	{ "EncoderEnabled",		"bool",   0 },
-	{ "EncoderPinClock",		"number", 10 },
-	{ "EncoderPinData",		"number", 9 },
-	{ "EncoderRebootHold",		"number", 120 },
-
-	{ "MIDIDumpEnabled",		"bool",   0 },
-	{ "ProfileEnabled",		"bool",   0 },
-	{ "PerformanceSelectToLoad",	"bool",   0 },
-	{ "PerformanceSelectChannel",	"number", 0 },
-
-	{ "NetworkEnabled",		"bool",   0 },
-	{ "NetworkDHCP",		"bool",   0 },
-	{ "NetworkType",		"string", "wlan" },
-	{ "NetworkHostname",		"string", "MiniDexed" },
-	{ "NetworkIPAddress",		"ip" },
-	{ "NetworkSubnetMask",		"ip" },
-	{ "NetworkDefaultGateway",	"ip" },
-	{ "NetworkDNSServer",		"ip" },
-	{ "NetworkSyslogEnabled",	"bool",   0 },
-	{ "NetworkSyslogServerIPAddress","ip" },
-	{ "NetworkFTPEnabled",		"bool",   0 },
-	{ "UDPMIDIEnabled",		"bool",   0 },
-	{ "UDPMIDIIPAddress",		"ip" },
-
-	{ "MasterVolume",		"number", 64 },
-
-	{ "LuaScripts",			"bool",   1 },	-- load SD:/lua/scripts/*.lua
-	{ "LuaScriptSysEx",		"bool",   1 },	-- accept scripts over SysEx
-
-	-- the watchdog and the full reset (Step 8, luaengine.cpp)
-	{ "LuaWatchdogTakeover",	"number", 100 },	-- ms; 0: off
-	{ "LuaWatchdogStop",		"number", 1000 },	-- ms; 0: never
-	{ "LuaWatchdogReboot",		"number", 0 },		-- s; 0: never
-	{ "ResetButtonPin",		"number", 0 },
-	{ "ResetButtonHold",		"number", 3000 },	-- ms
+-- The sections, in the order of src/minidexed.lua: { name, comment }
+M.sections = {
+	{ "sound", "Sound output" },
+	{ "engine", "Synthesizer" },
+	{ "midi", "MIDI" },
+	{ "performance", "Performances" },
+	{ "display", "Display size (characters)" },
+	{ "hd44780", "HD44780 character LCD" },
+	{ "ssd1306", "SSD1306 OLED" },
+	{ "spi", "SPI bus (for the ST7789)" },
+	{ "st7789", "ST7789 colour display" },
+	{ "buttons", "GPIO buttons: GPIO pin (0: none) and action (click, doubleclick, longpress)" },
+	{ "midi_buttons", "MIDI buttons: a CC (or note) number per button, 0: none" },
+	{ "encoder", "KY-040 rotary encoder" },
+	{ "network", "Network" },
+	{ "usb", "USB" },
+	{ "lua", "Lua scripts and the watchdog" },
+	{ "reset_button", "Reset button: held, it resets the system in safe mode" },
+	{ "debug", "Debugging" },
 }
 
-local readers = {
-	number = function (p, name, default) return p:number(name, default) end,
-	bool   = function (p, name, default) return p:number(name, default) ~= 0 end,
-	string = function (p, name, default) return p:string(name, default) end,
-	ip     = function (p, name)          return p:ip(name) end,
+-- The settings: { path, name, kind, default, comment }
+--   path:  where it is in the file (section.name, or section.group.name)
+--   name:  its name in the resolved table (and in the minidexed.ini of
+--          older versions)
+--   kind:  "number" (whole, 0 to 4294967295), "bool", "string", "ip" (a
+--          string "a.b.c.d" or { a, b, c, d }; unset by default), or one
+--          resolved below: "engine", "thru", "resolution", "tgs",
+--          "polyphony", "chunk"
+--   default: nil for the kinds whose default depends on the platform
+local SPI_NONE = 255
+
+M.schema = {
+	{ "sound.device",			"SoundDevice",		"string", "pwm",	"pwm (headphone jack), i2s (DAC), hdmi or null" },
+	{ "sound.sample_rate",			"SampleRate",		"number", 48000 },
+	{ "sound.chunk_size",			"ChunkSize",		"chunk",  nil,		"samples per audio buffer; default: 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1" },
+	{ "sound.dac_i2c_address",		"DACI2CAddress",	"number", 0,		"0: find it" },
+	{ "sound.channels_swapped",		"ChannelsSwapped",	"bool",   false },
+	{ "sound.quad_dac_8chan",		"QuadDAC8Chan",		"bool",   false,	"eight channels, one per TG" },
+	{ "sound.master_volume",		"MasterVolume",		"number", 64,		"0-127" },
+
+	{ "engine.type",			"EngineType",		"engine", "msfa",	"msfa (modern), mki (Mark I) or opl" },
+	{ "engine.tone_generators",		"ToneGenerators",	"tgs",    nil,		"8, or 16 on a Pi 4 or 5; default: the most the Pi can play" },
+	{ "engine.polyphony",			"Polyphony",		"polyphony", nil,	"notes per TG; default: the most the Pi can play" },
+
+	{ "midi.baud_rate",			"MIDIBaudRate",		"number", 31250 },
+	{ "midi.thru",				"MIDIThru",		"thru",   nil,		"e.g. { from = \"umidi1\", to = \"ttyS1\" }" },
+	{ "midi.thru2",				"MIDIThru2",		"thru",   nil,		"a second thru route" },
+	{ "midi.thru_ignore_clock",		"MIDIThruIgnoreClock",	"bool",   false },
+	{ "midi.thru_ignore_active_sensing",	"MIDIThruIgnoreActiveSensing", "bool", false },
+	{ "midi.program_change",		"MIDIRXProgramChange",	"bool",   true,		"false: ignore program changes" },
+	{ "midi.expand_pc_across_banks",	"ExpandPCAcrossBanks",	"bool",   true,		"program changes 0-127 select from four banks (else 0-31 only)" },
+	{ "midi.ignore_all_notes_off",		"IgnoreAllNotesOff",	"bool",   false },
+	{ "midi.auto_voice_dump_on_pc",		"MIDIAutoVoiceDumpOnPC", "bool",  false },
+	{ "midi.headerless_sysex_voices",	"HeaderlessSysExVoices", "bool",  false },
+	{ "midi.system_cc_volume",		"MIDISystemCCVol",	"number", 0 },
+	{ "midi.system_cc_pan",			"MIDISystemCCPan",	"number", 0 },
+	{ "midi.system_cc_detune",		"MIDISystemCCDetune",	"number", 0 },
+	{ "midi.global_expression",		"MIDIGlobalExpression",	"number", 0 },
+
+	{ "performance.select_channel",		"PerformanceSelectChannel", "number", 0, "program changes on this channel (1-16, 17: any) select performances; 0: they select voices" },
+	{ "performance.select_to_load",		"PerformanceSelectToLoad", "bool", false, "the menu loads a performance only when it is selected" },
+
+	{ "display.columns",			"LCDColumns",		"number", 16,		"20 for a 128-pixel SSD1306, 15 for a 240-pixel ST7789" },
+	{ "display.rows",			"LCDRows",		"number", 2,		"4 for a 128x64 SSD1306" },
+
+	{ "hd44780.enabled",			"LCDEnabled",		"bool",   true },
+	{ "hd44780.i2c_address",		"LCDI2CAddress",	"number", 0,		"0: on GPIO pins; an I2C backpack is often 0x27" },
+	{ "hd44780.pin_enable",			"LCDPinEnable",		"number", 17 },
+	{ "hd44780.pin_register_select",	"LCDPinRegisterSelect",	"number", 4 },
+	{ "hd44780.pin_read_write",		"LCDPinReadWrite",	"number", 0,		"0: not connected" },
+	{ "hd44780.pin_data4",			"LCDPinData4",		"number", 22 },
+	{ "hd44780.pin_data5",			"LCDPinData5",		"number", 23 },
+	{ "hd44780.pin_data6",			"LCDPinData6",		"number", 24 },
+	{ "hd44780.pin_data7",			"LCDPinData7",		"number", 25 },
+
+	{ "ssd1306.i2c_address",		"SSD1306LCDI2CAddress",	"number", 0,		"0: none; often 0x3C" },
+	{ "ssd1306.width",			"SSD1306LCDWidth",	"number", 128 },
+	{ "ssd1306.height",			"SSD1306LCDHeight",	"number", 32 },
+	{ "ssd1306.rotate",			"SSD1306LCDRotate",	"bool",   false },
+	{ "ssd1306.mirror",			"SSD1306LCDMirror",	"bool",   false },
+
+	{ "spi.bus",				"SPIBus",		"number", SPI_NONE,	"0 for any Pi (GPIO 10, 11, 8, 7); 255: none" },
+	{ "spi.mode",				"SPIMode",		"number", 0 },
+	{ "spi.clock_khz",			"SPIClockKHz",		"number", 15000 },
+
+	{ "st7789.enabled",			"ST7789Enabled",	"bool",   false },
+	{ "st7789.data",			"ST7789Data",		"number", 0,		"GPIO pin" },
+	{ "st7789.select",			"ST7789Select",		"number", 0,		"0 or 1: CE0 or CE1" },
+	{ "st7789.reset",			"ST7789Reset",		"number", 0,		"GPIO pin, 0: none" },
+	{ "st7789.backlight",			"ST7789Backlight",	"number", 0,		"GPIO pin, 0: none" },
+	{ "st7789.width",			"ST7789Width",		"number", 240 },
+	{ "st7789.height",			"ST7789Height",		"number", 240 },
+	{ "st7789.rotation",			"ST7789Rotation",	"number", 0,		"0, 90, 180 or 270" },
+	{ "st7789.small_font",			"ST7789SmallFont",	"bool",   false },
+
+	{ "buttons.prev.pin",			"ButtonPinPrev",	"number", 0 },
+	{ "buttons.prev.action",		"ButtonActionPrev",	"string", "" },
+	{ "buttons.next.pin",			"ButtonPinNext",	"number", 0 },
+	{ "buttons.next.action",		"ButtonActionNext",	"string", "" },
+	{ "buttons.back.pin",			"ButtonPinBack",	"number", 11 },
+	{ "buttons.back.action",		"ButtonActionBack",	"string", "longpress" },
+	{ "buttons.select.pin",			"ButtonPinSelect",	"number", 11 },
+	{ "buttons.select.action",		"ButtonActionSelect",	"string", "click" },
+	{ "buttons.home.pin",			"ButtonPinHome",	"number", 11 },
+	{ "buttons.home.action",		"ButtonActionHome",	"string", "doubleclick" },
+	{ "buttons.shortcut.pin",		"ButtonPinShortcut",	"number", 11,		"held with the encoder: shortcuts" },
+	{ "buttons.pgm_up.pin",			"ButtonPinPgmUp",	"number", 0 },
+	{ "buttons.pgm_up.action",		"ButtonActionPgmUp",	"string", "" },
+	{ "buttons.pgm_down.pin",		"ButtonPinPgmDown",	"number", 0 },
+	{ "buttons.pgm_down.action",		"ButtonActionPgmDown",	"string", "" },
+	{ "buttons.bank_up.pin",		"ButtonPinBankUp",	"number", 0 },
+	{ "buttons.bank_up.action",		"ButtonActionBankUp",	"string", "" },
+	{ "buttons.bank_down.pin",		"ButtonPinBankDown",	"number", 0 },
+	{ "buttons.bank_down.action",		"ButtonActionBankDown",	"string", "" },
+	{ "buttons.tg_up.pin",			"ButtonPinTGUp",	"number", 0 },
+	{ "buttons.tg_up.action",		"ButtonActionTGUp",	"string", "" },
+	{ "buttons.tg_down.pin",		"ButtonPinTGDown",	"number", 0 },
+	{ "buttons.tg_down.action",		"ButtonActionTGDown",	"string", "" },
+	{ "buttons.double_click_timeout",	"DoubleClickTimeout",	"number", 400,		"ms" },
+	{ "buttons.long_press_timeout",		"LongPressTimeout",	"number", 400,		"ms" },
+
+	{ "midi_buttons.channel",		"MIDIButtonCh",		"number", 17,		"0: off, 1-16, 17: any" },
+	{ "midi_buttons.notes",			"MIDIButtonNotes",	"bool",   false,	"true: note numbers (note on is pressed), not CCs" },
+	{ "midi_buttons.prev",			"MIDIButtonPrev",	"number", 46 },
+	{ "midi_buttons.next",			"MIDIButtonNext",	"number", 47 },
+	{ "midi_buttons.back",			"MIDIButtonBack",	"number", 48 },
+	{ "midi_buttons.select",		"MIDIButtonSelect",	"number", 49 },
+	{ "midi_buttons.home",			"MIDIButtonHome",	"number", 50 },
+	{ "midi_buttons.pgm_up",		"MIDIButtonPgmUp",	"number", 51 },
+	{ "midi_buttons.pgm_down",		"MIDIButtonPgmDown",	"number", 52 },
+	{ "midi_buttons.bank_up",		"MIDIButtonBankUp",	"number", 53 },
+	{ "midi_buttons.bank_down",		"MIDIButtonBankDown",	"number", 54 },
+	{ "midi_buttons.tg_up",			"MIDIButtonTGUp",	"number", 55 },
+	{ "midi_buttons.tg_down",		"MIDIButtonTGDown",	"number", 56 },
+
+	{ "encoder.enabled",			"EncoderEnabled",	"bool",   true },
+	{ "encoder.pin_clock",			"EncoderPinClock",	"number", 10 },
+	{ "encoder.pin_data",			"EncoderPinData",	"number", 9 },
+	{ "encoder.resolution",			"EncoderResolution",	"resolution", "full",	"full, half or quarter" },
+	{ "encoder.reboot_hold",		"EncoderRebootHold",	"number", 120,		"seconds the switch is held to reboot, 0: never" },
+
+	{ "network.enabled",			"NetworkEnabled",	"bool",   false },
+	{ "network.type",			"NetworkType",		"string", "wlan",	"wlan or ethernet" },
+	{ "network.hostname",			"NetworkHostname",	"string", "MiniDexed" },
+	{ "network.dhcp",			"NetworkDHCP",		"bool",   true,		"false: the addresses below" },
+	{ "network.ip_address",			"NetworkIPAddress",	"ip",     nil },
+	{ "network.subnet_mask",		"NetworkSubnetMask",	"ip",     nil },
+	{ "network.default_gateway",		"NetworkDefaultGateway", "ip",    nil },
+	{ "network.dns_server",			"NetworkDNSServer",	"ip",     nil },
+	{ "network.ftp",			"NetworkFTPEnabled",	"bool",   false },
+	{ "network.syslog",			"NetworkSyslogEnabled",	"bool",   false },
+	{ "network.syslog_server",		"NetworkSyslogServerIPAddress", "ip", nil },
+	{ "network.udp_midi",			"UDPMIDIEnabled",	"bool",   false,	"MIDI over UDP, port 1999" },
+	{ "network.udp_midi_address",		"UDPMIDIIPAddress",	"ip",     nil,		"where it sends; default: broadcast, 0.0.0.0: does not send" },
+
+	{ "usb.gadget",				"USBGadget",		"bool",   false,	"the Pi is a USB MIDI device" },
+	{ "usb.gadget_pin",			"USBGadgetPin",		"number", 0,		"GPIO pin that, held low, chooses gadget mode; 0: none" },
+
+	{ "lua.scripts",			"LuaScripts",		"bool",   true,		"load SD:/lua/scripts/*.lua at boot" },
+	{ "lua.script_sysex",			"LuaScriptSysEx",	"bool",   true,		"accept scripts over MIDI SysEx (tools/lua-sysex.py)" },
+	{ "lua.watchdog_takeover",		"LuaWatchdogTakeover",	"number", 100,		"ms Lua may be busy before C++ plays the MIDI; 0: never" },
+	{ "lua.watchdog_stop",			"LuaWatchdogStop",	"number", 1000,		"ms before the Lua code is stopped; 0: never" },
+	{ "lua.watchdog_reboot",		"LuaWatchdogReboot",	"number", 0,		"s before the system reboots; 0: never" },
+
+	{ "reset_button.pin",			"ResetButtonPin",	"number", 0,		"GPIO pin, to ground; 0: none" },
+	{ "reset_button.hold",			"ResetButtonHold",	"number", 3000,		"ms" },
+
+	{ "debug.midi_dump",			"MIDIDumpEnabled",	"bool",   false },
+	{ "debug.profile",			"ProfileEnabled",	"bool",   false },
 }
-
--- "in,out" -> in, out; both empty unless both parts are non-empty
-local function thru_ports(p, name)
-	local arg = p:string(name)
-	if arg then
-		local pos = arg:find(",", 1, true)
-		if pos then
-			local from, to = arg:sub(1, pos - 1), arg:sub(pos + 1)
-			if from ~= "" and to ~= "" then
-				return from, to
-			end
-		end
-	end
-	return "", ""
-end
-
-local ENGINE_MSFA, ENGINE_MKI, ENGINE_OPL = 0, 1, 2
-local ENCODER_DETENTS = { full = 4, half = 2, quarter = 1 }
-
----------------------------------------------------------------------------
--- minidexed.lua
 
 M.LuaMaxInstructions = 10000000	-- then the file is stopped
 
--- A Lua value as the ini would have it, or nil if it cannot be one
-local function as_text(v)
-	local t = type(v)
-	if t == "boolean" then
-		return v and "1" or "0"
-	elseif t == "number" then
-		if v == math.floor(v) then return ("%d"):format(v) end
-		return tostring(v)
-	elseif t == "string" then
-		return v
-	elseif t == "table" and #v == 4 then		-- an IP address
-		for i = 1, 4 do
-			if type(v[i]) ~= "number" then return nil end
-		end
-		return table.concat(v, ".")
+local ENGINE = { msfa = 0, mki = 1, opl = 2 }
+local DETENTS = { full = 4, half = 2, quarter = 1 }
+
+---------------------------------------------------------------------------
+-- Checking values
+
+local function whole(v)
+	return type(v) == "number" and v == math.floor(v) and v >= 0 and v <= 4294967295
+end
+
+local function ip(v)
+	local parts
+	if type(v) == "string" then
+		parts = { v:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$") }
+		if #parts ~= 4 then return nil end
+		for i = 1, 4 do parts[i] = tonumber(parts[i]) end
+	elseif type(v) == "table" and #v == 4 then
+		parts = { v[1], v[2], v[3], v[4] }
+	else
+		return nil
+	end
+	for i = 1, 4 do
+		local n = parts[i]
+		if type(n) ~= "number" or n ~= math.floor(n) or n < 0 or n > 255 then return nil end
+	end
+	return parts
+end
+
+-- "in,out" or { from = "in", to = "out" } -> "in", "out"
+local function thru(v)
+	local from, to
+	if type(v) == "string" then
+		from, to = v:match("^([^,]*),(.*)$")
+	elseif type(v) == "table" then
+		from, to = v.from, v.to
+	end
+	if type(from) == "string" and type(to) == "string" and from ~= "" and to ~= "" then
+		return from, to
 	end
 	return nil
 end
 
--- Runs the Lua file (if it exists) and puts the settings it assigns into
--- the properties p. Returns a list of warnings and an error, or nil.
-local function apply_lua(p, path, platform)
-	local f = io.open(path, "rb")
-	if not f then return {}, nil end
-	local source = f:read("*a")
-	f:close()
-	local chunk, err = loadstring(source, "@" .. path)
-	if not chunk then return {}, err end
+-- Each kind: function(value) -> resolved value, or nil if it is not one
+local check = {
+	number = function (v) if whole(v) then return v end end,
+	bool = function (v)
+		if type(v) == "boolean" then return v end
+		if type(v) == "number" then return v ~= 0 end
+	end,
+	string = function (v) if type(v) == "string" then return v end end,
+	ip = ip,
+	engine = function (v) return type(v) == "string" and ENGINE[v:lower()] and v:lower() or nil end,
+	resolution = function (v) return type(v) == "string" and DETENTS[v:lower()] and v:lower() or nil end,
+	thru = function (v) if thru(v) then return v end end,
+	tgs = function (v) if whole(v) then return v end end,
+	polyphony = function (v) if whole(v) then return v end end,
+	chunk = function (v) if whole(v) and v > 0 then return v end end,
+}
 
-	local pf = {}
-	for k, v in pairs(platform or {}) do pf[k] = v end
-	local sandbox = {
-		platform = pf,
-		ini = function(name) return p:string(name) end,
-		math = math, string = string, table = table,
-		tonumber = tonumber, tostring = tostring, type = type,
-		pairs = pairs, ipairs = ipairs, print = print,
-		error = error, assert = assert, select = select,
-	}
-	local env = setmetatable({}, { __index = sandbox })
-	setfenv(chunk, env)
+-- A value for a message (a table's address would change every run)
+local function describe(v)
+	if type(v) == "string" then return ("%q"):format(v) end
+	if type(v) == "table" or type(v) == "function" then return "a " .. type(v) end
+	return tostring(v)
+end
 
-	-- A step limit: interpreted only, as compiled code does not count
-	jit.off(chunk, true)
-	debug.sethook(function() error("runs too long", 2) end, "", M.LuaMaxInstructions)
-	local ok, run_err = pcall(chunk)
-	debug.sethook()
-	if not ok then return {}, tostring(run_err) end
+local Expect = {
+	number = "a whole number from 0", bool = "true or false", string = "a string",
+	ip = "an IP address (\"a.b.c.d\")", engine = "msfa, mki or opl",
+	resolution = "full, half or quarter", thru = "{ from = ..., to = ... }",
+	tgs = "a whole number", polyphony = "a whole number", chunk = "a whole number above 0",
+}
 
-	local warnings, set = {}, {}
-	local names = {}
-	for name in pairs(env) do names[#names + 1] = name end
-	table.sort(names)
-	for _, name in ipairs(names) do
-		local v = env[name]
-		if type(v) ~= "function" then	-- helpers are allowed
-			local text = as_text(v)
-			if text then
-				set[name] = text
-			else
-				warnings[#warnings + 1] = ("%s: not a setting value"):format(name)
+---------------------------------------------------------------------------
+-- The file
+
+-- An empty table for each section and group: the file's globals
+local function new_env()
+	local env = {}
+	for _, s in ipairs(M.schema) do
+		local t = env
+		for part in s[1]:gmatch("([%w_]+)%.") do
+			t[part] = t[part] or {}
+			t = t[part]
+		end
+	end
+	return env
+end
+
+local function lookup(root, path)
+	local v = root
+	for part in path:gmatch("[%w_]+") do
+		if type(v) ~= "table" then return nil end
+		v = v[part]
+	end
+	return v
+end
+
+-- The paths of the file's values that are not settings
+local function unknown(root, known)
+	local found = {}
+	local function walk(t, prefix, depth)
+		for k, v in pairs(t) do
+			local path = prefix .. tostring(k)
+			if known[path] == "group" then
+				if type(v) == "table" then
+					walk(v, path .. ".", depth + 1)
+				else
+					found[#found + 1] = path
+				end
+			elseif not known[path] and type(v) ~= "function" then
+				found[#found + 1] = path
 			end
 		end
 	end
-	for name, text in pairs(set) do p.props[name] = text end
-	return warnings, nil, set
+	walk(root, "", 0)
+	table.sort(found)
+	return found
 end
 
--- Records the names the resolution reads, to find unknown settings
-local function recorder(p, asked)
-	local q = setmetatable({}, { __index = function(_, method)
-		local f = p[method]
-		if type(f) ~= "function" then return f end
-		return function(_, name, ...)
-			asked[name] = true
-			return f(p, name, ...)
+local Known
+local function known_paths()
+	if Known then return Known end
+	Known = {}
+	for _, s in ipairs(M.schema) do
+		Known[s[1]] = "setting"
+		local prefix = ""
+		for part in s[1]:gmatch("([%w_]+)%.") do
+			prefix = prefix .. part
+			Known[prefix] = "group"
+			prefix = prefix .. "."
 		end
-	end })
-	return q
+	end
+	return Known
 end
 
--- Returns the resolved configuration table, and a parse error message or nil
-function M.load(path, platform)
-	platform = platform or M.platform
-	M.platform = platform		-- for later loads (tests)
-	local p, err = properties.load(path)
+-- Runs a settings file. Returns its table, or nil and an error message
+-- (nil, nil if there is no such file).
+local function run(path, platform)
+	local text = datafile.read(path)
+	if not text then return nil, nil end
+	local pf = {}
+	for k, v in pairs(platform or {}) do pf[k] = v end
+	return datafile.run(text, path, new_env(), {
+		lib = { platform = pf },
+		max_instructions = M.LuaMaxInstructions,
+	})
+end
+
+-- The resolved settings from the file's table (nil: all defaults). Appends
+-- a line to warnings for each value that was not used.
+local function resolve(root, platform, warnings)
+	root = root or {}
 	local c = {}
-
-	local lua_path = path:match("^(.*)%.[Ii][Nn][Ii]$")
-	local warnings, lua_err, set = {}, nil, nil
-	if lua_path and rawget(_G, "MINIDEXED_SAFE") then
-		print(("config: safe mode, %s.lua not read"):format(lua_path))
-		lua_path = nil
-	end
-	if lua_path then
-		lua_path = lua_path .. ".lua"
-		warnings, lua_err, set = apply_lua(p, lua_path, platform)
-		if lua_err then
-			print(("config: %s skipped: %s"):format(lua_path, lua_err))
-		elseif set and next(set) then
-			local n = 0
-			for _ in pairs(set) do n = n + 1 end
-			print(("config: %d settings from %s"):format(n, lua_path))
+	for _, s in ipairs(M.schema) do
+		local path, name, kind, default = s[1], s[2], s[3], s[4]
+		local v = lookup(root, path)
+		local value = nil
+		if v ~= nil then
+			value = check[kind](v)
+			if value == nil then
+				warnings[#warnings + 1] = ("%s: %s is not %s"):format(path, describe(v), Expect[kind])
+			end
 		end
-	end
-	local asked = {}
-	p = recorder(p, asked)
-
-	for _, s in ipairs(M.settings) do
-		c[s[1]] = readers[s[2]](p, s[1], s[3])
+		if value == nil and kind ~= "ip" then value = default end
+		c[name] = value
 	end
 
 	-- Number of tone generators and polyphony: only min or max TGs
-	c.ToneGenerators = p:number("ToneGenerators", platform.DefToneGenerators)
-	if c.ToneGenerators ~= platform.MinToneGenerators
-	   and c.ToneGenerators ~= platform.AllToneGenerators then
-		c.ToneGenerators = platform.DefToneGenerators
+	local tgs = c.ToneGenerators
+	if tgs ~= nil and tgs ~= platform.MinToneGenerators and tgs ~= platform.AllToneGenerators then
+		warnings[#warnings + 1] = ("engine.tone_generators: %d is not %d or %d"):format(
+			tgs, platform.MinToneGenerators, platform.AllToneGenerators)
+		tgs = nil
 	end
-	c.Polyphony = p:number("Polyphony", platform.DefaultNotes)
-	if c.Polyphony > platform.MaxNotes then
-		c.Polyphony = platform.DefaultNotes
+	c.ToneGenerators = tgs or platform.DefToneGenerators
+	if c.Polyphony ~= nil and c.Polyphony > platform.MaxNotes then
+		warnings[#warnings + 1] = ("engine.polyphony: %d is more than %d"):format(c.Polyphony, platform.MaxNotes)
+		c.Polyphony = nil
 	end
+	c.Polyphony = c.Polyphony or platform.DefaultNotes
 
 	-- May be overridden later by the USBGadgetPin state
 	c.USBGadgetMode = c.USBGadget
 
 	-- Audio chunk size defaults depend on the device and the core count
-	local chunk
-	if c.SoundDevice == "hdmi" then
-		chunk = 384 * 6
-	elseif platform.MultiCore then
-		chunk = c.QuadDAC8Chan and 1024 or 256		-- 128 per channel
-	else
-		chunk = 1024
-	end
-	c.ChunkSize = p:number("ChunkSize", chunk)
-
-	local engine = p:number("EngineType", 1)
-	c.EngineType = engine == 2 and ENGINE_MKI or engine == 3 and ENGINE_OPL or ENGINE_MSFA
-
-	c.MIDIThruIn, c.MIDIThruOut = thru_ports(p, "MIDIThru")
-	c.MIDIThru2In, c.MIDIThru2Out = thru_ports(p, "MIDIThru2")
-
-	c.EncoderDetents = ENCODER_DETENTS[p:string("EncoderResolution", "full")] or 4
-
-	for name in pairs(set or {}) do
-		if not asked[name] then
-			warnings[#warnings + 1] = ("%s: not a setting"):format(name)
+	if not c.ChunkSize then
+		if c.SoundDevice == "hdmi" then
+			c.ChunkSize = 384 * 6
+		elseif platform.MultiCore then
+			c.ChunkSize = c.QuadDAC8Chan and 1024 or 256	-- 128 per channel
+		else
+			c.ChunkSize = 1024
 		end
 	end
-	table.sort(warnings)
-	for _, w in ipairs(warnings) do print(("config: %s: %s"):format(lua_path, w)) end
-	M.lua_warnings, M.lua_error = warnings, lua_err
 
-	if path == M.File then
+	c.EngineType = ENGINE[c.EngineType:lower()]
+
+	c.MIDIThruIn, c.MIDIThruOut = "", ""
+	if c.MIDIThru then c.MIDIThruIn, c.MIDIThruOut = thru(c.MIDIThru) end
+	c.MIDIThru2In, c.MIDIThru2Out = "", ""
+	if c.MIDIThru2 then c.MIDIThru2In, c.MIDIThru2Out = thru(c.MIDIThru2) end
+	c.MIDIThru, c.MIDIThru2 = nil, nil
+
+	c.EncoderDetents = DETENTS[c.EncoderResolution]
+	c.EncoderResolution = nil
+
+	for _, path in ipairs(unknown(root, known_paths())) do
+		warnings[#warnings + 1] = ("%s: not a setting"):format(path)
+	end
+	return c
+end
+
+-- Keeps a copy of a settings file that ran, for when a later one does not
+local function keep(path, copy)
+	local text = datafile.read(path)
+	if text and datafile.read(copy) ~= text then
+		local ok, err = datafile.write(copy, text)
+		if not ok then print(("config: cannot write %s: %s"):format(copy, tostring(err))) end
+	end
+end
+
+-- Returns the resolved settings, and an error message or nil. Warnings
+-- are logged, and kept in M.warnings.
+function M.load(path, platform)
+	platform = platform or M.platform
+	M.platform = platform		-- for later loads (tests)
+	local system = path == M.File
+
+	local root, err = run(path, platform)
+	local used = path
+	if not root then
+		if err then
+			print(("config: %s cannot be used: %s"):format(path, err))
+		else
+			print(("config: no %s, using the defaults"):format(path))
+			local ini = path:gsub("%.lua$", ".ini")
+			local f = ini ~= path and io.open(ini, "rb")
+			if f then
+				f:close()
+				print(("config: %s is not read any more: convert it with tools/ini2lua.py"):format(ini))
+			end
+		end
+		if system then
+			root = run(M.LastGood, platform)
+			if root then
+				used = M.LastGood
+				print(("config: using %s"):format(M.LastGood))
+			end
+		end
+	elseif system then
+		keep(path, M.LastGood)
+	end
+
+	local warnings = {}
+	local c = resolve(root, platform, warnings)
+	for _, w in ipairs(warnings) do print(("config: %s: %s"):format(used, w)) end
+	M.warnings, M.error = warnings, err
+
+	if system then
 		M.current = c	-- the system configuration, for other modules
 	end
 	return c, err
+end
+
+-- The resolved settings of a table (as a settings file gives it), for tests
+-- and scripts: M.resolve(root[, platform]) -> settings, warnings
+function M.resolve(root, platform)
+	local warnings = {}
+	return resolve(root, platform or M.platform, warnings), warnings
 end
 
 return M

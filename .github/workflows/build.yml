@@ -70,7 +70,12 @@ jobs:
           cd -
           cp -r ./circle-stdlib/libs/circle/boot/* sdcard
           rm -rf sdcard/config*.txt sdcard/README sdcard/Makefile sdcard/armstub sdcard/COPYING.linux
-          cp ./src/config.txt ./src/minidexed.ini ./src/performance.ini sdcard/
+          cp ./src/config.txt ./src/minidexed.lua ./src/performance.ini sdcard/
+          # The porting script for the ini files of older versions, with the
+          # modules it reads the settings' layout from
+          mkdir -p sdcard/tools/lua
+          cp ./tools/ini2lua.py sdcard/tools/
+          cp ./src/lua/config.lua ./src/lua/perf.lua sdcard/tools/lua/
           cp ./getsysex.sh sdcard/
           echo "usbspeed=full" > sdcard/cmdline.txt
           # Performances
@@ -81,7 +86,7 @@ jobs:
           sh -ex ./customize.sh
           cd -
           mkdir -p ./sdcard/hardware/
-          cp -r ./hwconfig/minidexed_* ./sdcard/minidexed.ini ./sdcard/hardware/
+          cp -r ./hwconfig/minidexed_* ./sdcard/minidexed.lua ./sdcard/hardware/
           # WLAN firmware
           mkdir -p sdcard/firmware
           cp circle-stdlib/libs/circle/addon/wlan/sample/hello_wlan/wpa_supplicant.conf sdcard/

@@ -2,11 +2,11 @@
 #
 # Create a FAT32 SD card image for running MiniDexed in QEMU: qemu/out/sd.img
 #
-# Contents: src/minidexed.ini (with SoundDevice=null, as QEMU has no audio
-# hardware), src/performance.ini, the voice bank test cases as sysex/voice
-# and a performance folder.
+# Contents: src/minidexed.lua (with sound.device = "null", as QEMU has no
+# audio hardware), src/performance.ini, the voice bank test cases as
+# sysex/voice and a performance folder.
 # Everything in qemu/extra/ (if it exists) is copied to the root of the image
-# on top, e.g. qemu/extra/sysex/voice/*.syx or a custom minidexed.ini.
+# on top, e.g. qemu/extra/sysex/voice/*.syx or a custom minidexed.lua.
 #
 # Test data: generated config, performance and voice bank test cases
 # (SD:/test/, SD:/performance/), the Lua equivalence tests (tests/lua/ as
@@ -15,7 +15,8 @@
 # performances, as CI puts them on the SD card.
 #
 # Usage: qemu/make-sd.sh [key=value ...]
-#   Each key=value overrides a setting in minidexed.ini, e.g.
+#   Each key=value changes a setting, named as in the minidexed.ini of
+#   older versions (tools/ini2lua.py config --set), e.g.
 #   qemu/make-sd.sh ProfileEnabled=1 MIDIDumpEnabled=1
 #
 # Needs dosfstools (mkfs.vfat) and mtools (mcopy, mmd); no root required.
@@ -33,26 +34,24 @@ rm -f "$IMG"
 truncate -s 64M "$IMG"			# QEMU requires a power-of-two SD size
 mkfs.vfat -F 32 -n MINIDEXED "$IMG" >/dev/null
 
-sed 's/^SoundDevice=.*/SoundDevice=null/' "$REPO/src/minidexed.ini" > "$OUT/minidexed.ini"
-for kv in "$@"; do
-	key=${kv%%=*}
-	if grep -q "^#\?$key=" "$OUT/minidexed.ini"; then
-		sed -i "s|^#\?$key=.*|$kv|" "$OUT/minidexed.ini"
-	else
-		echo "$kv" >> "$OUT/minidexed.ini"
-	fi
-done
+# The settings: src/minidexed.lua's (the defaults), with the null sound
+# device and the given changes, in the names of the old ini (the porting
+# script applies them)
+sets=(--set SoundDevice=null)
+for kv in "$@"; do sets+=(--set "$kv"); done
+python3 "$REPO/tools/ini2lua.py" config --defaults "${sets[@]}" -o "$OUT/minidexed.lua"
 
-mcopy -i "$IMG" "$OUT/minidexed.ini" "$REPO/src/performance.ini" ::/
+mcopy -i "$IMG" "$OUT/minidexed.lua" "$REPO/src/performance.ini" ::/
 mmd -i "$IMG" ::/sysex ::/sysex/voice ::/performance
-rm -rf "$OUT/test" && python3 "$REPO/tests/gen-config-tests.py" "$OUT/test/config" >/dev/null
+# The settings test cases: minidexed.ini cases converted to Lua (the
+# "config" test reads the .lua files)
+rm -rf "$OUT/test" "$OUT/configini" && python3 "$REPO/tests/gen-config-tests.py" "$OUT/configini" >/dev/null
+mkdir -p "$OUT/test/config"
+for f in "$OUT"/configini/*.ini; do
+	python3 "$REPO/tools/ini2lua.py" config "$f" -o "$OUT/test/config/$(basename "$f" .ini).lua" 2>/dev/null
+done
 rm -rf "$OUT/perftests" && python3 "$REPO/tests/gen-perf-tests.py" "$OUT/perftests"
 cp -r "$OUT/perftests/test/perf" "$OUT/test/"
-# minidexed.ini converted to Lua (tools/ini2lua.py), next to an empty ini:
-# "test configlua" checks that both give the same settings
-mkdir -p "$OUT/test/ini2lua"
-: > "$OUT/test/ini2lua/minidexed.ini"
-python3 "$REPO/tools/ini2lua.py" "$OUT/minidexed.ini" "$OUT/test/ini2lua/minidexed.lua"
 mcopy -s -i "$IMG" "$OUT/test" ::/	# config and performance test cases
 SOUNDPLANTAGE=${SOUNDPLANTAGE:-$HOME/build/Soundplantage}
 if [ -d "$SOUNDPLANTAGE/performance" ]; then

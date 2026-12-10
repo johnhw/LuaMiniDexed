@@ -23,7 +23,7 @@
 #include <circle/sound/soundbasedevice.h>
 #include <circle/types.h>
 
-// Sound device without hardware ("SoundDevice=null" in minidexed.ini).
+// Sound device without hardware (sound.device = "null" in minidexed.lua).
 // Samples written to the queue are consumed and discarded at the
 // configured sample rate, paced by the system timer. Useful for running
 // MiniDexed in QEMU, which does not emulate the PWM/I2S/HDMI audio

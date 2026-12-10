@@ -116,7 +116,7 @@ function M.configure(cfg)
 
 	local ch = cfg.MIDIButtonCh or 0
 	midi_channel = ch == 0 and Disabled or ch <= 16 and ch - 1 or Omni
-	midi_notes = (cfg.MIDIButtonNotes or 0) ~= 0
+	midi_notes = cfg.MIDIButtonNotes == true
 	shortcut_pin = cfg.ButtonPinShortcut or 0
 end
 

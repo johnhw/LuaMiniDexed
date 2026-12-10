@@ -19,7 +19,7 @@
 --     press within the timeouts counts as the second.
 --
 -- The trigger names are "click", "doubleclick" and "longpress", as in
--- minidexed.ini's ButtonAction* settings.
+-- the buttons.*.action settings (minidexed.lua).
 
 local M = {}
 

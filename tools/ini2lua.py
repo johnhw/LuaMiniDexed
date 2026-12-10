@@ -1,79 +1,763 @@
 #!/usr/bin/env python3
 #
-# Converts a minidexed.ini into a minidexed.lua with the same settings
-# (see src/lua/config.lua): comments are kept, booleans become true/false,
-# numbers stay numbers and text and IP addresses become strings. The
-# types come from config.lua's settings table.
+# ini2lua.py: converts the ini files of older MiniDexed versions to the Lua
+# files this version reads (Step 11, devplan.md).
 #
-# usage: ini2lua.py [minidexed.ini [minidexed.lua]]   (default: stdin, stdout)
+#   minidexed.ini               -> minidexed.lua         (settings)
+#   performance.ini             -> performance.lua       (default performance)
+#   performance/NNN_Bank/NNNNNN_Name.ini -> ...Name.lua  (performances)
+#
+# Usage:
+#   ini2lua.py sd DIR [--force]
+#       converts a whole SD card (or a copy of one) in place: the settings,
+#       the default performance and every performance bank. The ini files
+#       stay (this version ignores them); a Lua file that exists already is
+#       kept unless --force.
+#   ini2lua.py config [INI] [-o OUT] [--defaults] [--set KEY=VALUE]... [--set-file FILE]...
+#       one settings file. Without INI and --defaults, from stdin.
+#       --defaults: start from this version's defaults (what
+#       src/minidexed.lua holds) rather than from the old ones; then INI,
+#       the files and the --set values change only the settings they name.
+#       (src/minidexed.lua is "ini2lua.py config --defaults"; the hardware
+#       files are "--defaults --set-file hwconfig/NAME.override".)
+#   ini2lua.py performance IN [-o OUT]
+#       one performance file, or (IN a directory) every *.ini under it,
+#       each to a .lua file next to it.
+#
+# The values are read exactly as the old versions read them (Circle's
+# property parser, strtoul numbers, the old defaults for what a file leaves
+# out), so a converted file gives the same settings, except:
+#   - an empty number ("SPIBus=") is not set, as the comments in the old
+#     minidexed.ini meant (they read it as 0: an SPI bus was opened);
+#   - names the old version did not know are listed in comments at the end.
+#
+# The layout and the comments of the settings file come from this
+# version's src/lua/config.lua (M.sections and M.schema); those of a
+# performance from src/lua/perf.lua. A performance is written exactly as
+# MiniDexed itself saves one.
 
 import os
 import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CONFIG_LUA = os.path.join(HERE, "..", "src", "lua", "config.lua")
+# config.lua and perf.lua: in the repository, or next to this script (as
+# the release's SD card has them: tools/lua/)
+SRC_LUA = next((d for d in (os.path.join(HERE, "..", "src", "lua"), os.path.join(HERE, "lua"))
+                if os.path.exists(os.path.join(d, "config.lua"))), os.path.join(HERE, "lua"))
+
+ULONG_MAX = 0xFFFFFFFFFFFFFFFF		# a 64-bit long, as on the Pi 3 and up
 
 
-def setting_types():
-    types = {}
-    with open(CONFIG_LUA, encoding="utf-8") as f:
-        for name, kind in re.findall(r'\{\s*"(\w+)",\s*"(\w+)"', f.read()):
-            types[name] = kind
-    return types
+# ---------------------------------------------------------------------------
+# Circle's property file parser (addon/Properties), as src/lua/properties.lua
+# had it: the first definition of a name wins, comments start a line, only
+# the default section counts, and on a syntax error the names read so far
+# are kept.
+
+MAX_SECTION, MAX_NAME, MAX_VALUE = 98, 98, 498
 
 
-def is_number(text):
-    return re.fullmatch(r"(0[xX][0-9a-fA-F]+|\d+)", text) is not None
+def is_name_char(c):
+    return c.isascii() and (c.isalnum() or c in "_-.")
 
 
-def lua_string(text):
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+def parse_properties(data):
+    """Returns (dict of the default section, error line or None)."""
+    if isinstance(data, str):
+        data = data.encode("latin-1")
+    text = data.decode("latin-1")
+    sections = {}
+    current = ""
+    state, prev = "wait_section", None
+    section, name, value = [], [], []
+    line = 1
+
+    def add(v):
+        props = sections.setdefault(current, {})
+        n = "".join(name)
+        if n not in props:
+            props[n] = v
+
+    def feed(c):
+        nonlocal state, prev, section, name, value, current, line
+        o = ord(c)
+        if c == "\r":
+            return True
+        if state == "wait_section":
+            if c in " \t":
+                pass
+            elif c == "\n":
+                line += 1
+            elif c == "#":
+                prev, state = state, "comment"
+            elif c == "[":
+                state, section = "copy_section", []
+            else:
+                state = "wait_name"
+                return feed(c)
+        elif state == "copy_section":
+            if c in " \t":
+                pass
+            elif c in "\n#":
+                return False
+            elif c == "]":
+                if not section:
+                    return False
+                current = "".join(section)
+                state = "wait_name"
+            elif is_name_char(c):
+                if len(section) >= MAX_SECTION:
+                    return False
+                section.append(c)
+            else:
+                return False
+        elif state == "wait_name":
+            if c in " \t":
+                pass
+            elif c == "\n":
+                line += 1
+            elif c == "#":
+                prev, state = state, "comment"
+            elif is_name_char(c):
+                name, state = [c], "copy_name"
+            else:
+                return False
+        elif state == "copy_name":
+            if is_name_char(c):
+                if len(name) >= MAX_NAME:
+                    return False
+                name.append(c)
+            elif c in "= \t":
+                state = "wait_value"
+            elif c == "\n":
+                add("")
+                state = "wait_section"
+                line += 1
+            else:
+                return False
+        elif state == "wait_value":
+            if c in " \t=":
+                pass
+            elif c == "\n":
+                add("")
+                state = "wait_section"
+                line += 1
+            else:
+                if not (32 < o <= 126):
+                    return False
+                value, state = [c], "copy_value"
+        elif state == "copy_value":
+            if c == "\n":
+                n = len(value)
+                while n > 1 and value[n - 1] in " \t":
+                    value.pop()
+                    n -= 1
+                add("".join(value))
+                state = "wait_section"
+                line += 1
+            elif not (32 <= o <= 126):
+                return False
+            else:
+                if len(value) >= MAX_VALUE:
+                    return False
+                value.append(c)
+        else:  # comment
+            if c == "\n":
+                state, prev = prev, None
+                line += 1
+        return True
+
+    err = None
+    for c in text:
+        if not feed(c):
+            err = line
+            break
+    if err is None and not feed("\n"):
+        err = line
+    selected = current if err is not None else ""
+    return sections.get(selected, {}), err
 
 
-def value(name, text, types):
-    kind = types.get(name)
-    if kind == "bool" and is_number(text):
-        return "true" if int(text, 0) != 0 else "false"
-    if kind in (None, "number") and is_number(text):
-        return text
-    return lua_string(text)
-
-
-def convert(lines, types):
-    out = []
-    for raw in lines:
-        line = raw.rstrip("\r\n")
-        stripped = line.strip()
-        m = re.fullmatch(r"(#\s*)?([A-Za-z_]\w*)\s*=(.*)", stripped)
-        if m:
-            name, text = m.group(2), m.group(3).strip()
-            # "Key=value ; note" or "# note" after a value
-            note = ""
-            c = re.search(r"\s+[;#]\s*(.*)$", text)
-            if c:
-                note, text = "  -- " + c.group(1), text[:c.start()]
-            assignment = "%s = %s%s" % (name, value(name, text, types), note)
-            out.append(("-- " + assignment) if m.group(1) else assignment)
-        elif stripped.startswith("#"):
-            out.append("--" + stripped[1:])
-        elif stripped.startswith("["):
-            out.append("-- " + stripped)
+def strtoul(s, i, base):
+    """newlib's strtoul on s from index i: (value, index after it)."""
+    start = i
+    n = len(s)
+    while i < n and (s[i] == " " or "\t" <= s[i] <= "\r"):
+        i += 1
+    neg = False
+    if i < n and s[i] in "+-":
+        neg = s[i] == "-"
+        i += 1
+    if (base in (0, 16)) and i + 1 < n and s[i] == "0" and s[i + 1] in "xX":
+        i += 2
+        base = 16
+    if base == 0:
+        base = 8 if i < n and s[i] == "0" else 10
+    acc, any_, overflow = 0, False, False
+    while i < n:
+        c = s[i]
+        if c.isdigit():
+            d = ord(c) - 48
+        elif "A" <= c <= "Z":
+            d = ord(c) - 55
+        elif "a" <= c <= "z":
+            d = ord(c) - 87
         else:
-            out.append(stripped)
-    return "\n".join(out).rstrip("\n") + "\n"
+            break
+        if d >= base:
+            break
+        any_ = True
+        acc = acc * base + d
+        if acc > ULONG_MAX:
+            overflow = True
+        i += 1
+    if overflow:
+        acc = ULONG_MAX
+    elif neg:
+        acc = (-acc) % (ULONG_MAX + 1)
+    return acc, (i if any_ else start)
 
 
-def main():
-    src = open(sys.argv[1], encoding="latin-1") if len(sys.argv) > 1 else sys.stdin
-    text = convert(src.readlines(), setting_types())
-    header = "-- minidexed.lua: the settings (see src/lua/config.lua), converted from the ini\n\n"
-    if len(sys.argv) > 2:
-        with open(sys.argv[2], "w", encoding="latin-1") as f:
-            f.write(header + text)
+def get_number(v):
+    """CProperties::GetNumber: an unsigned number or None if invalid."""
+    n, e = strtoul(v, 0, 0)
+    if e < len(v) or n > 0xFFFFFFFF:
+        return None
+    return n
+
+
+def get_signed(v):
+    minus = v[:1] == "-"
+    n, e = strtoul(v, 1 if minus else 0, 0)
+    if e < len(v) or n >= 0x80000000:
+        return None
+    return -n if minus else n
+
+
+def get_ip(v):
+    parts, pos = [], 0
+    for i in range(4):
+        n, e = strtoul(v, pos, 10)
+        if i < 3:
+            if e >= len(v) or v[e] != ".":
+                return None
+        elif e < len(v):
+            return None
+        if n > 255:
+            return None
+        parts.append(n)
+        pos = e + 1
+    return parts
+
+
+# ---------------------------------------------------------------------------
+# Lua values
+
+def lua_string(s):
+    out = ['"']
+    for c in s:
+        if c in '"\\':
+            out.append("\\" + c)
+        elif 32 <= ord(c) <= 126:
+            out.append(c)
+        elif c == "\n":
+            out.append("\\n")
+        else:
+            out.append("\\%d" % ord(c))
+    out.append('"')
+    return "".join(out)
+
+
+def lua_value(v, hexadecimal=False):
+    if v is None:
+        return "nil"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return ("0x%02X" % v) if hexadecimal and v else str(v)
+    if isinstance(v, dict):
+        return "{ " + ", ".join("%s = %s" % (k, lua_value(x)) for k, x in v.items()) + " }"
+    return lua_string(v)
+
+
+def parse_lua_value(text):
+    """A default in config.lua or perf.lua: a number, string, boolean or nil."""
+    text = text.strip()
+    if text == "nil":
+        return None
+    if text in ("true", "false"):
+        return text == "true"
+    if text.startswith('"'):
+        return text[1:-1].replace('\\"', '"')
+    if re.fullmatch(r"-?\d+", text):
+        return int(text)
+    if re.fullmatch(r"0[xX][0-9a-fA-F]+", text):
+        return int(text, 16)
+    return text		# a name (resolved by the caller)
+
+
+def lua_source(name):
+    with open(os.path.join(SRC_LUA, name), encoding="utf-8") as f:
+        return f.read()
+
+
+# ---------------------------------------------------------------------------
+# Settings (minidexed.ini -> minidexed.lua)
+
+# The old version's settings and defaults (lua/config.lua before Step 11):
+# kind, default. ToneGenerators, Polyphony and ChunkSize had defaults that
+# depended on the Pi; left out, they stay so.
+OLD_CONFIG = {
+    "USBGadget": ("bool", 0), "USBGadgetPin": ("number", 0),
+    "SoundDevice": ("string", "pwm"), "SampleRate": ("number", 48000),
+    "QuadDAC8Chan": ("bool", 0), "DACI2CAddress": ("number", 0),
+    "ChannelsSwapped": ("bool", 0), "MIDIBaudRate": ("number", 31250),
+    "MIDIThruIgnoreClock": ("bool", 0), "MIDIThruIgnoreActiveSensing": ("bool", 0),
+    "MIDIRXProgramChange": ("bool", 1), "IgnoreAllNotesOff": ("bool", 0),
+    "MIDIAutoVoiceDumpOnPC": ("bool", 0), "HeaderlessSysExVoices": ("bool", 0),
+    "ExpandPCAcrossBanks": ("bool", 1), "MIDISystemCCVol": ("number", 0),
+    "MIDISystemCCPan": ("number", 0), "MIDISystemCCDetune": ("number", 0),
+    "MIDIGlobalExpression": ("number", 0),
+    "LCDEnabled": ("bool", 0), "LCDPinEnable": ("number", 4),
+    "LCDPinRegisterSelect": ("number", 27), "LCDPinReadWrite": ("number", 0),
+    "LCDPinData4": ("number", 22), "LCDPinData5": ("number", 23),
+    "LCDPinData6": ("number", 24), "LCDPinData7": ("number", 25),
+    "LCDI2CAddress": ("number", 0),
+    "SSD1306LCDI2CAddress": ("number", 0), "SSD1306LCDWidth": ("number", 128),
+    "SSD1306LCDHeight": ("number", 32), "SSD1306LCDRotate": ("bool", 0),
+    "SSD1306LCDMirror": ("bool", 0),
+    "SPIBus": ("number", 255), "SPIMode": ("number", 0), "SPIClockKHz": ("number", 15000),
+    "ST7789Enabled": ("bool", 0), "ST7789Data": ("number", 0),
+    "ST7789Select": ("number", 0), "ST7789Reset": ("number", 0),
+    "ST7789Backlight": ("number", 0), "ST7789Width": ("number", 240),
+    "ST7789Height": ("number", 240), "ST7789Rotation": ("number", 0),
+    "ST7789SmallFont": ("bool", 0),
+    "LCDColumns": ("number", 16), "LCDRows": ("number", 2),
+    "ButtonPinPrev": ("number", 0), "ButtonPinNext": ("number", 0),
+    "ButtonPinBack": ("number", 11), "ButtonPinSelect": ("number", 11),
+    "ButtonPinHome": ("number", 11), "ButtonPinShortcut": ("number", 11),
+    "ButtonActionPrev": ("string", ""), "ButtonActionNext": ("string", ""),
+    "ButtonActionBack": ("string", "doubleclick"), "ButtonActionSelect": ("string", "click"),
+    "ButtonActionHome": ("string", "longpress"),
+    "DoubleClickTimeout": ("number", 400), "LongPressTimeout": ("number", 600),
+    "ButtonPinPgmUp": ("number", 0), "ButtonPinPgmDown": ("number", 0),
+    "ButtonPinBankUp": ("number", 0), "ButtonPinBankDown": ("number", 0),
+    "ButtonPinTGUp": ("number", 0), "ButtonPinTGDown": ("number", 0),
+    "ButtonActionPgmUp": ("string", ""), "ButtonActionPgmDown": ("string", ""),
+    "ButtonActionBankUp": ("string", ""), "ButtonActionBankDown": ("string", ""),
+    "ButtonActionTGUp": ("string", ""), "ButtonActionTGDown": ("string", ""),
+    "MIDIButtonCh": ("number", 0), "MIDIButtonNotes": ("bool", 0),
+    "MIDIButtonPrev": ("number", 0), "MIDIButtonNext": ("number", 0),
+    "MIDIButtonBack": ("number", 0), "MIDIButtonSelect": ("number", 0),
+    "MIDIButtonHome": ("number", 0), "MIDIButtonPgmUp": ("number", 0),
+    "MIDIButtonPgmDown": ("number", 0), "MIDIButtonBankUp": ("number", 0),
+    "MIDIButtonBankDown": ("number", 0), "MIDIButtonTGUp": ("number", 0),
+    "MIDIButtonTGDown": ("number", 0),
+    "EncoderEnabled": ("bool", 0), "EncoderPinClock": ("number", 10),
+    "EncoderPinData": ("number", 9), "EncoderRebootHold": ("number", 120),
+    "EncoderResolution": ("resolution", "full"),
+    "MIDIDumpEnabled": ("bool", 0), "ProfileEnabled": ("bool", 0),
+    "PerformanceSelectToLoad": ("bool", 0), "PerformanceSelectChannel": ("number", 0),
+    "NetworkEnabled": ("bool", 0), "NetworkDHCP": ("bool", 0),
+    "NetworkType": ("string", "wlan"), "NetworkHostname": ("string", "MiniDexed"),
+    "NetworkIPAddress": ("ip", None), "NetworkSubnetMask": ("ip", None),
+    "NetworkDefaultGateway": ("ip", None), "NetworkDNSServer": ("ip", None),
+    "NetworkSyslogEnabled": ("bool", 0), "NetworkSyslogServerIPAddress": ("ip", None),
+    "NetworkFTPEnabled": ("bool", 0), "UDPMIDIEnabled": ("bool", 0),
+    "UDPMIDIIPAddress": ("ip", None),
+    "MasterVolume": ("number", 64),
+    "LuaScripts": ("bool", 1), "LuaScriptSysEx": ("bool", 1),
+    "LuaWatchdogTakeover": ("number", 100), "LuaWatchdogStop": ("number", 1000),
+    "LuaWatchdogReboot": ("number", 0), "ResetButtonPin": ("number", 0),
+    "ResetButtonHold": ("number", 3000),
+    "ToneGenerators": ("number", None), "Polyphony": ("number", None),
+    "ChunkSize": ("number", None), "EngineType": ("engine", 1),
+    "MIDIThru": ("thru", None), "MIDIThru2": ("thru", None),
+}
+
+
+def config_schema():
+    """config.lua's sections and settings: ([(name, comment)], [entry])."""
+    src = lua_source("config.lua")
+    consts = dict(re.findall(r"local (SPI_\w+) = (\d+)", src))
+    body = src[src.index("M.sections = {"):]
+    sections = re.findall(r'\{\s*"(\w+)",\s*"((?:[^"\\]|\\.)*)"\s*\},', body[:body.index("\n}\n")])
+    entries = []
+    schema = src[src.index("M.schema = {"):]
+    schema = schema[:schema.index("\n}\n")]
+    for m in re.finditer(r'^\s*\{\s*"([\w.]+)",\s*"(\w+)",\s*"(\w+)",\s*([^,}]+?)\s*(?:,\s*"((?:[^"\\]|\\.)*)")?\s*\},\s*$',
+                         schema, re.M):
+        path, name, kind, default, comment = m.groups()
+        default = parse_lua_value(default)
+        if isinstance(default, str) and default in consts:
+            default = int(consts[default])
+        entries.append({"path": path, "name": name, "kind": kind, "default": default,
+                        "comment": (comment or "").replace('\\"', '"')})
+    return sections, entries
+
+
+def old_config_value(name, raw):
+    """The value an old version gave a setting from its ini text, in the
+    new form; None if not set (or not valid, so the default)."""
+    kind, _ = OLD_CONFIG[name]
+    if raw is None:
+        return None
+    if kind == "string":
+        return raw
+    if kind == "resolution":
+        return raw.lower() if raw.lower() in ("full", "half", "quarter") else "full"
+    if kind == "thru":
+        if "," in raw:
+            a, b = raw.split(",", 1)
+            if a and b:
+                return {"from": a, "to": b}
+        return None
+    if raw == "":
+        return None			# an empty number is not set
+    if kind == "ip":
+        ip = get_ip(raw)
+        return ".".join(map(str, ip)) if ip else None
+    n = get_number(raw)
+    if n is None:
+        return None
+    if kind == "bool":
+        return n != 0
+    if kind == "engine":
+        return {2: "mki", 3: "opl"}.get(n, "msfa")
+    return n
+
+
+def old_config_default(name):
+    kind, default = OLD_CONFIG[name]
+    if default is None:
+        return None
+    if kind == "bool":
+        return default != 0
+    if kind == "engine":
+        return "msfa"
+    return default
+
+
+def convert_config(inputs, defaults, warn):
+    """inputs: [(label, text)] of ini text, applied in order. Returns the
+    Lua text."""
+    sections, entries = config_schema()
+    names = {e["name"] for e in entries}
+    missing = set(OLD_CONFIG) - names
+    assert not missing, "config.lua lacks %s" % sorted(missing)
+    new_default = {e["name"]: e["default"] for e in entries}
+    values = {}
+    for e in entries:
+        values[e["name"]] = e["default"] if defaults else old_config_default(e["name"])
+    notes = []
+    for label, text in inputs:
+        props, err = parse_properties(text)
+        if err is not None:
+            warn("%s: syntax error in line %d: what follows it is lost (as before)" % (label, err))
+            notes.append("%s: syntax error in line %d; the settings after it were not read" % (label, err))
+        for key, raw in props.items():
+            if key not in OLD_CONFIG:
+                notes.append("%s=%s" % (key, raw))
+                continue
+            v = old_config_value(key, raw)
+            if v is None:		# not valid, or empty: the default
+                v = new_default[key] if defaults else old_config_default(key)
+            values[key] = v
+    return write_config(sections, entries, values, notes)
+
+
+def write_config(sections, entries, values, notes):
+    out = [
+        "-- minidexed.lua: MiniDexed's settings",
+        "--",
+        "-- Lua: each section below is a table, and a setting left out has its",
+        "-- default (see src/lua/config.lua). A file may set only what it changes:",
+        "--   sound = { device = \"i2s\" }",
+        "--   hd44780.enabled = false",
+        "-- and may use platform (MultiCore, AllToneGenerators, ...):",
+        "--   if platform.MultiCore then engine.tone_generators = 16 end",
+        "-- tools/ini2lua.py converts the minidexed.ini of older versions.",
+    ]
+    by_section = {}
+    for e in entries:
+        by_section.setdefault(e["path"].split(".")[0], []).append(e)
+    for section, comment in sections:
+        items = by_section.get(section, [])
+        out.append("")
+        out.append("-- " + comment)
+        out.append("%s = {" % section)
+        lines = []			# (code, comment)
+        i = 0
+        while i < len(items):
+            e = items[i]
+            parts = e["path"].split(".")
+            if len(parts) == 3:		# a group: one line
+                group = [x for x in items if x["path"].split(".")[1] == parts[1]]
+                fields = ", ".join("%s = %s" % (x["path"].split(".")[2], lua_value(values[x["name"]]))
+                                   for x in group)
+                comment = "; ".join(x["comment"] for x in group if x["comment"])
+                lines.append(("%s = { %s }," % (parts[1], fields), comment))
+                i += len(group)
+                continue
+            v = values[e["name"]]
+            hexadecimal = e["name"].endswith("I2CAddress")
+            lines.append(("%s = %s," % (parts[1], lua_value(v, hexadecimal)), e["comment"]))
+            i += 1
+        width = max(len(code) for code, _ in lines)
+        for code, comment in lines:
+            if comment:
+                out.append("\t%s%s-- %s" % (code, " " * (width - len(code) + 2), comment))
+            else:
+                out.append("\t" + code)
+        out.append("}")
+    if notes:
+        out.append("")
+        out.append("-- Not converted (not settings of this version):")
+        for n in notes:
+            out.append("--   " + n)
+    return "\n".join(out) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Performances (performance.ini -> performance.lua): see perf.lua
+
+def perf_schema():
+    """perf.lua's TG and global settings: [entry] each."""
+    src = lua_source("perf.lua")
+
+    def table(name):
+        body = src[src.index("M.%s = {" % name):]
+        body = body[:body.index("\n}\n")]
+        out = []
+        for m in re.finditer(r'^\s*\{\s*"([\w.]+)",\s*"(\w+)",\s*"(\w+)",\s*([^,}]+?)\s*(?:,\s*"((?:[^"\\]|\\.)*)")?\s*\},\s*$',
+                             body, re.M):
+            path, name, kind, default, comment = m.groups()
+            out.append({"path": path, "name": name, "kind": kind,
+                        "default": parse_lua_value(default), "comment": comment or ""})
+        return out
+    return table("tg_schema"), table("global_schema")
+
+
+def old_perf_value(kind, raw, default):
+    """An old performance value from its ini text, in the new form."""
+    if raw is None:
+        v = None
+    elif kind == "string":
+        return raw
+    elif raw == "":
+        v = None
+    elif kind == "signed":
+        v = get_signed(raw)
     else:
-        sys.stdout.write(header + text)
+        v = get_number(raw)
+    if v is None:
+        if kind == "channel":
+            v = 0
+        elif kind == "bool":
+            return default
+        else:
+            return default
+    if kind == "bool":
+        return v != 0
+    if kind == "channel":		# file: 0 off, 1-16, above omni
+        return "off" if v == 0 else (v if v <= 16 else "omni")
+    return v
+
+
+def convert_performance(text, label, warn):
+    tg_schema, global_schema = perf_schema()
+    props, err = parse_properties(text)
+    notes = []
+    if err is not None:
+        warn("%s: syntax error in line %d: not converted (MiniDexed did not load it)" % (label, err))
+        return None
+    known = set()
+    count = 0
+    for key in props:
+        m = re.fullmatch(r"([A-Za-z]+)(\d+)", key)
+        if m and any(e["name"] == m.group(1) for e in tg_schema) and m.group(2)[0] != "0":
+            count = max(count, int(m.group(2)))
+    tgs = []
+    for t in range(1, max(count, 1) + 1):
+        tg = {}
+        for e in tg_schema:
+            key = "%s%d" % (e["name"], t)
+            known.add(key)
+            tg[e["path"]] = old_perf_value(e["kind"], props.get(key), e["default"])
+        tgs.append(tg)
+    glob = {}
+    for e in global_schema:
+        known.add(e["name"])
+        glob[e["path"]] = old_perf_value(e["kind"], props.get(e["name"]), e["default"])
+    for key, raw in props.items():
+        if key not in known:
+            notes.append("%s=%s" % (key, raw))
+    return write_performance(tg_schema, global_schema, tgs, glob, notes)
+
+
+def nested(entries, values):
+    """[(key, value or [(key, value)])] in schema order, groups joined."""
+    out, groups = [], {}
+    for e in entries:
+        parts = e["path"].split(".")
+        v = values[e["path"]]
+        if len(parts) == 1:
+            out.append((parts[0], v))
+        else:
+            if parts[0] not in groups:
+                groups[parts[0]] = []
+                out.append((parts[0], groups[parts[0]]))
+            groups[parts[0]].append((parts[1], v))
+    return out
+
+
+def lua_item(key, v):
+    if isinstance(v, list):
+        return "%s = { %s }," % (key, ", ".join("%s = %s" % (k, lua_value(x)) for k, x in v))
+    return "%s = %s," % (key, lua_value(v))
+
+
+def write_performance(tg_schema, global_schema, tgs, glob, notes):
+    # As perf.serialize writes it
+    out = ["-- MiniDexed performance", "return {", "\ttg = {"]
+    for t, tg in enumerate(tgs):
+        out.append("\t\t{\t-- TG %d" % (t + 1))
+        for key, v in nested(tg_schema, tg):
+            out.append("\t\t\t" + lua_item(key, v))
+        out.append("\t\t},")
+    out.append("\t},")
+    for key, v in nested(global_schema, glob):
+        out.append("\t" + lua_item(key, v))
+    out.append("}")
+    if notes:
+        out.append("-- Not converted (not settings of this version):")
+        for n in notes:
+            out.append("--   " + n)
+    return "\n".join(out) + "\n"
+
+
+# ---------------------------------------------------------------------------
+
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def write_text(path, text):
+    with open(path, "w", encoding="latin-1", newline="\n") as f:
+        f.write(text)
+
+
+def warn(msg):
+    sys.stderr.write("ini2lua: %s\n" % msg)
+
+
+def lua_name(path):
+    return re.sub(r"\.[iI][nN][iI]$", ".lua", path)
+
+
+def is_ini(name):
+    return name.lower().endswith(".ini")
+
+
+def convert_perf_file(src, dst, force=False):
+    if os.path.exists(dst) and not force:
+        warn("%s exists: kept" % dst)
+        return False
+    text = convert_performance(read_bytes(src), src, warn)
+    if text is None:
+        return False
+    write_text(dst, text)
+    return True
+
+
+def convert_tree(top, force=False):
+    n = 0
+    for root, dirs, files in os.walk(top):
+        dirs.sort()
+        for name in sorted(files):
+            if is_ini(name):
+                src = os.path.join(root, name)
+                n += convert_perf_file(src, lua_name(src), force)
+    return n
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ("-h", "--help"):
+        sys.stdout.write(__doc__ if __doc__ else open(__file__).read().split("\n\n")[0])
+        return 0 if len(argv) >= 2 else 2
+    mode, args = argv[1], argv[2:]
+    force = "--force" in args
+    args = [a for a in args if a != "--force"]
+
+    out = None
+    if "-o" in args:
+        i = args.index("-o")
+        out = args[i + 1]
+        del args[i:i + 2]
+
+    if mode == "config":
+        defaults = "--defaults" in args
+        args = [a for a in args if a != "--defaults"]
+        inputs, files = [], []
+        i = 0
+        while i < len(args):
+            if args[i] == "--set":
+                inputs.append(("--set", args[i + 1] + "\n"))
+                i += 2
+            elif args[i] == "--set-file":
+                inputs.append((args[i + 1], read_bytes(args[i + 1])))
+                i += 2
+            else:
+                files.append(args[i])
+                i += 1
+        if files:
+            inputs = [(files[0], read_bytes(files[0]))] + inputs
+        elif not defaults:
+            inputs = [("stdin", sys.stdin.buffer.read())] + inputs
+        text = convert_config(inputs, defaults, warn)
+    elif mode == "performance":
+        if not args:
+            warn("performance: no input")
+            return 2
+        if os.path.isdir(args[0]):
+            n = convert_tree(args[0], force)
+            print("%d performances converted" % n)
+            return 0
+        text = convert_performance(read_bytes(args[0]), args[0], warn)
+        if text is None:
+            return 1
+    elif mode == "sd":
+        if not args:
+            warn("sd: no directory")
+            return 2
+        top = args[0]
+        ini = os.path.join(top, "minidexed.ini")
+        lua = os.path.join(top, "minidexed.lua")
+        if os.path.exists(ini):
+            if os.path.exists(lua) and not force:
+                warn("%s exists: kept" % lua)
+            else:
+                write_text(lua, convert_config([(ini, read_bytes(ini))], False, warn))
+                print("settings: %s" % lua)
+        perf = os.path.join(top, "performance.ini")
+        if os.path.exists(perf) and convert_perf_file(perf, lua_name(perf), force):
+            print("default performance: %s" % lua_name(perf))
+        bank_dir = os.path.join(top, "performance")
+        if os.path.isdir(bank_dir):
+            print("%d performances converted" % convert_tree(bank_dir, force))
+        return 0
+    else:
+        warn("unknown mode %s" % mode)
+        return 2
+
+    if out:
+        write_text(out, text)
+    else:
+        sys.stdout.write(text)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv))

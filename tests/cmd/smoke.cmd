@@ -11,7 +11,7 @@ midi b0 07 50
 midi e0 00 50
 midi f0 43 10 04 01 05 f7
 lua 1 + 2
-lua require("lfs").attributes("SD:/minidexed.ini")
+lua require("lfs").attributes("SD:/minidexed.lua")
 wait 200
 stats
 trace all off

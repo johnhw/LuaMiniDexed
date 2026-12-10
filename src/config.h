@@ -92,8 +92,9 @@ public:
 #endif
 
 // The settings the C++ code reads, with their defaults (used if Lua cannot
-// load minidexed.ini). lua/config.lua reads the file, and reads, checks
-// and derives every setting, those of the Lua modules too.
+// load minidexed.lua). lua/config.lua reads the file, and reads, checks
+// and derives every setting, those of the Lua modules too. The defaults
+// are config.lua's.
 // N: unsigned, B: bool, S: string, IP: IP address (unset by default)
 #ifdef ARM_ALLOW_MULTI_CORE
 #define CONFIG_DEF_CHUNKSIZE	256
@@ -119,9 +120,9 @@ public:
 	S (MIDIThru2Out,		"")					\
 	B (MIDIThruIgnoreClock,		false)					\
 	B (MIDIThruIgnoreActiveSensing,	false)					\
-	B (LCDEnabled,			false)					\
-	N (LCDPinEnable,		4)		/* GPIO chip numbers */	\
-	N (LCDPinRegisterSelect,	27)					\
+	B (LCDEnabled,			true)					\
+	N (LCDPinEnable,		17)		/* GPIO chip numbers */	\
+	N (LCDPinRegisterSelect,	4)					\
 	N (LCDPinReadWrite,		0)		/* 0: not connected */	\
 	N (LCDPinData4,			22)					\
 	N (LCDPinData5,			23)					\
@@ -148,14 +149,14 @@ public:
 	N (LCDColumns,			16)					\
 	N (LCDRows,			2)					\
 	N (ButtonPinShortcut,		11)		/* the encoder switch */ \
-	B (EncoderEnabled,		false)					\
+	B (EncoderEnabled,		true)					\
 	N (EncoderPinClock,		10)					\
 	N (EncoderPinData,		9)					\
 	N (EncoderDetents,		4)					\
 	B (MIDIDumpEnabled,		false)					\
 	B (ProfileEnabled,		false)					\
 	B (NetworkEnabled,		false)					\
-	B (NetworkDHCP,			false)					\
+	B (NetworkDHCP,			true)					\
 	S (NetworkType,			"wlan")					\
 	S (NetworkHostname,		"MiniDexed")				\
 	IP (NetworkIPAddress)							\
@@ -175,11 +176,12 @@ public:
 	N (ResetButtonHold,		3000)	/* ms */
 
 public:
-	CConfig (FATFS *pFileSystem, const char *pFileName = "minidexed.ini");
+	CConfig (FATFS *pFileSystem, const char *pFileName = "minidexed.lua");
 	~CConfig (void);
 
-	// Loads the settings with lua/config.lua. If that fails, reads the
-	// file without it (LoadFallback) and returns false.
+	// Loads the settings with lua/config.lua. If that fails (a broken
+	// SD:/lua/config.lua, say), tries the built-in config.lua; if that
+	// fails too, every setting has its default. Returns false then.
 	bool Load (CLuaEngine *pLua);
 
 	// Runs config.load in a new Lua state (after a restart) so that Lua has
@@ -207,7 +209,7 @@ public:
 private:
 	bool CallLoad (CLuaEngine *pLua);	// leaves config.load's table
 	bool ReadLuaTable (lua_State *L);
-	void LoadFallback (void);
+	bool LoadBuiltIn (CLuaEngine *pLua);
 
 private:
 	FATFS *m_pFileSystem;

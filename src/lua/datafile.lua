@@ -1,0 +1,151 @@
+-- datafile.lua: Lua files that hold data, such as the settings
+-- (minidexed.lua, config.lua) and the performances (perf.lua).
+--
+-- datafile.run(source, name, env, opts) runs the text of such a file in a
+-- sandbox: what the file assigns goes into env (its global table), and it
+-- can read only a few safe libraries (no require, io, os, natives or
+-- debug), plus opts.lib. The result is the table the file returns, if it
+-- returns one, else env. So a file may be written either way:
+--
+--   sound = { device = "i2s" }           return {
+--   sound.sample_rate = 44100              sound = { device = "i2s" },
+--                                         }
+--
+-- opts.max_instructions stops a file that runs too long (it runs in the
+-- interpreter, where the count holds). Without it the Lua watchdog
+-- (Step 8) is the limit.
+--
+-- datafile.serialize(value, indent) writes a value back as Lua source.
+
+local M = {}
+
+M.MaxInstructions = 10000000
+
+local Safe = {
+	math = math, string = string, table = table,
+	tonumber = tonumber, tostring = tostring, type = type,
+	pairs = pairs, ipairs = ipairs, next = next, select = select,
+	unpack = unpack, error = error, assert = assert, print = print,
+}
+
+-- Returns the file's table, or nil and an error message
+function M.run(source, name, env, opts)
+	opts = opts or {}
+	local chunk, err = loadstring(source, "@" .. name)
+	if not chunk then return nil, err end
+
+	local lib = {}
+	for k, v in pairs(Safe) do lib[k] = v end
+	for k, v in pairs(opts.lib or {}) do lib[k] = v end
+	setmetatable(env, { __index = lib })
+	setfenv(chunk, env)
+	jit.off(chunk, true)
+
+	local ok, result
+	if opts.max_instructions then
+		debug.sethook(function() error("runs too long", 2) end, "", opts.max_instructions)
+		ok, result = pcall(chunk)
+		debug.sethook()
+	else
+		ok, result = pcall(chunk)
+	end
+	setmetatable(env, nil)
+	if not ok then return nil, tostring(result) end
+	if type(result) == "table" then return result end
+	return env
+end
+
+-- Reads a whole file; nil, error if it cannot be read
+function M.read(path)
+	local f, err = io.open(path, "rb")
+	if not f then return nil, err end
+	local text = f:read("*a")
+	f:close()
+	return text
+end
+
+function M.write(path, text)
+	local f, err = io.open(path, "wb")
+	if not f then return nil, err end
+	local ok, werr = f:write(text)
+	f:close()
+	if not ok then return nil, werr end
+	return true
+end
+
+---------------------------------------------------------------------------
+-- Writing values as Lua
+
+local Keywords = {}
+for w in ([[and break do else elseif end false for function if in local
+	    nil not or repeat return then true until while]]):gmatch("%a+") do
+	Keywords[w] = true
+end
+
+local function key_text(k)
+	if type(k) == "string" and k:match("^[%a_][%w_]*$") and not Keywords[k] then
+		return k
+	end
+	return "[" .. M.value_text(k) .. "]"
+end
+
+-- A number, string or boolean as Lua source
+function M.value_text(v)
+	local t = type(v)
+	if t == "number" then
+		if v == math.floor(v) and v > -2^53 and v < 2^53 then
+			return ("%d"):format(v)
+		end
+		if v ~= v then return "0/0" end
+		if v == math.huge then return "math.huge" end
+		if v == -math.huge then return "-math.huge" end
+		return ("%.17g"):format(v)
+	elseif t == "string" then
+		local s = ("%q"):format(v):gsub("\\\n", "\\n")
+		return s
+	elseif t == "boolean" or t == "nil" then
+		return tostring(v)
+	end
+	error("cannot write a " .. t, 0)
+end
+
+local function sorted_keys(t)
+	local keys = {}
+	for k in pairs(t) do keys[#keys + 1] = k end
+	table.sort(keys, function(a, b)
+		local ta, tb = type(a), type(b)
+		if ta ~= tb then return ta < tb end
+		if ta == "number" or ta == "string" then return a < b end
+		return tostring(a) < tostring(b)
+	end)
+	return keys
+end
+
+-- A value (tables nested, no cycles; functions are an error) as Lua source.
+-- Keys in order: the array part first, then the others sorted.
+function M.serialize(v, indent, seen)
+	if type(v) ~= "table" then return M.value_text(v) end
+	indent = indent or ""
+	seen = seen or {}
+	if seen[v] then error("a table that contains itself", 0) end
+	seen[v] = true
+	local inner = indent .. "\t"
+	local out = {}
+	local n = #v
+	for i = 1, n do
+		out[#out + 1] = inner .. M.serialize(v[i], inner, seen) .. ","
+	end
+	for _, k in ipairs(sorted_keys(v)) do
+		local array = type(k) == "number" and k >= 1 and k <= n and k == math.floor(k)
+		if not array then
+			out[#out + 1] = inner .. key_text(k) .. " = " .. M.serialize(v[k], inner, seen) .. ","
+		end
+	end
+	seen[v] = nil
+	if #out == 0 then return "{}" end
+	return "{\n" .. table.concat(out, "\n") .. "\n" .. indent .. "}"
+end
+
+M.key_text = key_text
+
+return M

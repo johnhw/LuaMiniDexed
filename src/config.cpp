@@ -22,7 +22,6 @@
 //
 #include "config.h"
 #include "luaengine.h"
-#include <Properties/propertiesfatfsfile.h>
 #include <circle/logger.h>
 #include <assert.h>
 
@@ -247,8 +246,46 @@ bool CConfig::Load (CLuaEngine *pLua)
 	lua_settop (L, nTop);
 	if (!bOK)
 	{
-		LoadFallback ();
+		*this = CConfig (m_pFileSystem, m_FileName.c_str ());
+
+		if (!LoadBuiltIn (pLua))
+		{
+			LOGERR ("%s: cannot be loaded, using the defaults", m_FileName.c_str ());
+
+			*this = CConfig (m_pFileSystem, m_FileName.c_str ());
+		}
 	}
+
+	return bOK;
+}
+
+// config.load with the built-in modules only (not those on the SD card)
+bool CConfig::LoadBuiltIn (CLuaEngine *pLua)
+{
+	LOGERR ("lua/config.lua failed, trying the built-in one");
+
+	lua_State *L = pLua->GetState ();
+	int nTop = lua_gettop (L);
+
+	lua_getglobal (L, "package");
+	lua_getfield (L, -1, "path");			// package, path
+	lua_pushstring (L, "");
+	lua_setfield (L, -3, "path");
+	lua_getfield (L, -2, "loaded");			// package, path, loaded
+	static const char *Modules[] = {"config", "datafile"};
+	for (const char *pModule : Modules)
+	{
+		lua_pushnil (L);
+		lua_setfield (L, -2, pModule);
+	}
+	lua_pop (L, 1);					// package, path
+	int nSaved = lua_gettop (L);
+
+	bool bOK = CallLoad (pLua) && ReadLuaTable (L);
+
+	lua_settop (L, nSaved);
+	lua_setfield (L, -2, "path");			// restored
+	lua_settop (L, nTop);
 
 	return bOK;
 }
@@ -262,37 +299,4 @@ bool CConfig::Reload (CLuaEngine *pLua)
 	lua_settop (L, nTop);
 
 	return bOK;
-}
-
-// Without lua/config.lua: each setting of the table straight from the file
-// (Circle's parser), so that the hardware is still set up as configured.
-// The settings lua/config.lua derives keep their defaults, except
-// EngineType.
-void CConfig::LoadFallback (void)
-{
-	LOGERR ("%s: lua/config.lua failed, reading the file without it", m_FileName.c_str ());
-
-	*this = CConfig (m_pFileSystem, m_FileName.c_str ());
-
-	CPropertiesFatFsFile Properties (m_FileName.c_str (), m_pFileSystem);
-	if (!Properties.Load ())
-	{
-		LOGERR ("%s: cannot read it, using the defaults", m_FileName.c_str ());
-
-		return;
-	}
-
-#define FALLBACK_N(name, def)	m_n##name = Properties.GetNumber (#name, m_n##name);
-#define FALLBACK_B(name, def)	m_b##name = Properties.GetNumber (#name, m_b##name) != 0;
-#define FALLBACK_S(name, def)	m_##name = Properties.GetString (#name, m_##name.c_str ());
-#define FALLBACK_IP(name)	if (const u8 *pIP = Properties.GetIPAddress (#name)) m_I##name.Set (pIP);
-	CONFIG_FIELDS (FALLBACK_N, FALLBACK_B, FALLBACK_S, FALLBACK_IP)
-#undef FALLBACK_N
-#undef FALLBACK_B
-#undef FALLBACK_S
-#undef FALLBACK_IP
-
-	// The file's 1, 2, 3 are the engine's MSFA, MKI, OPL (0, 1, 2)
-	unsigned nEngine = Properties.GetNumber ("EngineType", 1);
-	m_nEngineType = nEngine >= 1 && nEngine <= 3 ? nEngine - 1 : 0;
 }
