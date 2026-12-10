@@ -266,6 +266,22 @@ commands.synth = { function(args)
 end, "[on|off|verify [off]|check|dump]",
    "Lua runs the synthesizer (TG state, all MIDI, UI, performances) or C++; compare the state with C++'s" }
 
+commands.net = { function(args)
+	if args[1] == "link" then	-- tests: force the link state seen
+		local state = ({ down = 0, up = 1, real = -1 })[args[2]]
+		if not state then return nil, "usage: net link down|up|real" end
+		require("native").md_net_test_link(state)
+		return
+	elseif args[1] then
+		return nil, "usage: net [link down|up|real]"
+	end
+	local started, init, ready, ip = require("net").status()
+	log("net: %s, services %s, %s%s", started and "started" or "not started",
+	    init and "started" or "not started", ready and "up" or "down",
+	    ip and (", " .. ip) or "")
+end, "[link down|up|real]",
+   "the network bring-up (lua/net.lua, with LuaSynth); force the link state (tests)" }
+
 commands.lua = { function(_, rest)
 	local chunk, err = loadstring("return " .. rest, "=console")
 	if not chunk then

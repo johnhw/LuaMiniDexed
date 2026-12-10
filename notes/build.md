@@ -699,6 +699,26 @@ See `notes/lua-plan.md` for the plan.
   (164,760), Pi 2 3,283,820, Pi 1 3,441,036. The "about 210 KB left"
   given for phase F counted only the image file.
 
+### Phase I: the network bring-up in Lua
+
+* With `LuaSynth=1`, C++ leaves the network to `lua/net.lua`: `net.start`
+  from `main.start`, and `net.tick` from `main.tick`, which waits while a
+  performance loads. The steps are `CMiniDexed::Net*` methods with natives
+  (`md_net_*`), traced as `net` by C++ whoever calls them.
+* The paths, the FTP login, the syslog port and the mDNS services are
+  fields of `net.lua`. Set them before `net.start`.
+* Console: `net` shows the state; `net link down|up|real` forces the link
+  state seen by C++ and by Lua (tests).
+* `trace=MASK` on the kernel command line switches trace categories on at
+  boot (64 is `net`). `qemu/run.sh -a OPTS` adds to the command line, and
+  `-n FWD` adds QEMU's USB network device (`-n none`: no host forwards).
+  `tests/run-qemu.sh` passes `$RUN_OPTS` on to `qemu/run.sh`.
+* QEMU's user network: use a static 10.0.2.15/24. Circle never sees a
+  DHCP answer, and host forwards do not reach it, because receiving needs
+  the patched QEMU in `circle/doc/qemu.txt`.
+* `tests/run-net.sh` compares a C++ and a LuaSynth start for seven network
+  setups.
+
 ### Phase H3: voice banks and the start-up in Lua
 
 * With Lua owning the state, `synth.lua` loads the voice banks

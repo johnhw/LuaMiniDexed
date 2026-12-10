@@ -33,6 +33,7 @@ run parse "$TESTS/run-parse.sh"
 run ui "$TESTS/run-ui.sh"
 run menu "$TESTS/run-menu.sh"
 run boot "$TESTS/run-boot.sh"
+run net "$TESTS/run-net.sh"
 for t in "$TESTS"/lua/*.lua; do
 	name=$(basename "$t" .lua)
 	case $name in voices|perf) continue ;; esac	# run above, with their data

@@ -246,6 +246,23 @@ extern "C"
 	X (void, md_tg_store_voice, (unsigned nTG, unsigned nBank,	\
 				     unsigned nBankMSB, unsigned nProgram)) \
 	X (void, md_cpp_load_banks, (void))	/* if C++ has none (LuaSynth) */ \
+	/* Network bring-up (phase I, lua/net.lua). IP addresses are */	\
+	/* uint32_t, the first byte lowest; 0 is none (DHCP for nIP). */ \
+	/* md_net_start returns -1 if this build has no network. */	\
+	X (int, md_net_start, (const char *pType, const char *pHostname,	\
+			       uint32_t nIP, uint32_t nMask, uint32_t nGateway, \
+			       uint32_t nDNS, const char *pFirmwarePath,	\
+			       const char *pWPAConfig))			\
+	X (int, md_net_running, (void))					\
+	X (uint32_t, md_net_ip, (void))					\
+	X (void, md_net_udpmidi, (void))				\
+	X (int, md_net_ftp, (const char *pUser, const char *pPassword))	\
+	X (int, md_net_publish, (const char *pName, const char *pType,	\
+				 unsigned nPort, const char *pText))	\
+	X (void, md_net_unpublish, (const char *pName))		\
+	X (void, md_net_syslog, (uint32_t nServer, unsigned nPort))	\
+	X (void, md_net_ready, (int bInit, int bReady))		\
+	X (void, md_net_test_link, (int nState))	/* tests: 0 down, 1 up, -1 real */ \
 	X (unsigned, md_master_volume_get, (void))	/* 0..127 */	\
 	X (void, md_master_volume_change, (int nDelta))		\
 	X (unsigned, md_perf_current, (void))				\

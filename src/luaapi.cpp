@@ -340,6 +340,7 @@ static const char *TraceCategoryName (unsigned nCategory)
 	case TraceMenu:		return "menu";
 	case TraceEvent:	return "event";
 	case TraceDisplay:	return "display";
+	case TraceNet:		return "net";
 	default:		return "?";
 	}
 }

@@ -12,6 +12,7 @@ local menu = require "menu"
 local performance = require "performance"
 local synth = require "synth"
 local config = require "config"
+local net = require "net"
 
 local M = {}
 
@@ -50,6 +51,7 @@ function M.start()
 		-- what CMiniDexed::Initialize left to Lua
 		synth.startup()
 		performance.apply_startup()
+		net.start(cfg)		-- also left to Lua (phase I)
 	end
 	console.start()
 	print("Lua main started")
@@ -77,9 +79,11 @@ function M.tick()
 	performance.tick()
 	ui.tick()
 	-- While a performance is loaded or saved (in steps), the menus do not
-	-- redraw and the console waits: C++ did it all in one main-loop pass
+	-- redraw, the console waits and the network services wait (their IP
+	-- address screen would be redrawn over): C++ did it all in one pass
 	if not performance.busy() then
 		menu.tick()
+		net.tick()
 		console.poll()
 	end
 	last_end = tonumber(native.md_clock_us())

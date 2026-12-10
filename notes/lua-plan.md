@@ -470,6 +470,13 @@ C++ with a start/stop shim.
 **Test:** real hardware (Wi-Fi and Ethernet), plus QEMU with user networking if it can be
 made to work.
 
+**Done.** With `LuaSynth`, `lua/net.lua` makes the decisions, and C++ takes the steps
+(`CMiniDexed::Net*`, `md_net_*`). For seven network setups, QEMU's USB network device gives
+the same `net` trace lines and the same last screen after a C++ start and a LuaSynth start.
+That includes the link going down and coming back, forced from the console. Stock QEMU does
+not deliver received frames to Circle, so the protocols are untested here. Wi-Fi and
+Ethernet on hardware are still to check.
+
 ### Phase J: boot
 
 `main.lua` runs the whole start-up sequence: config, then synth, then performance, then UI.

@@ -60,6 +60,14 @@ bool CKernel::Initialize (void)
 
 	mLogger.RegisterPanicHandler (PanicHandler);
 
+	// "trace=MASK" on the kernel command line traces from the start (the
+	// bits of TTraceCategory, e.g. 64 for the network bring-up)
+	unsigned nTraceMask = mOptions.GetAppOptionDecimal ("trace", 0);
+	if (nTraceMask != 0 && nTraceMask != (unsigned) -1)
+	{
+		md_trace_set_mask (nTraceMask);
+	}
+
 	if (!m_Lua.Initialize ())
 	{
 		return FALSE;
@@ -163,6 +171,7 @@ bool CKernel::Initialize (void)
 	if (!m_Lua.Start ())
 	{
 		m_pDexed->TakeOverStartup (true);
+		m_pDexed->TakeOverNetwork ();
 	}
 
 	return TRUE;
@@ -182,6 +191,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		if (m_Lua.HasStopped ())
 		{
 			m_pDexed->TakeOverStartup (false);	// only acts once
+			m_pDexed->TakeOverNetwork ();
 		}
 
 		if (mbScreenAvailable)

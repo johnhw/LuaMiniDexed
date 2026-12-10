@@ -265,6 +265,28 @@ public:
 	bool InitNetwork();
 	void UpdateNetwork();
 
+	// The steps of the network bring-up (phase I), used by InitNetwork() and
+	// UpdateNetwork() and by lua/net.lua, which decides when to take them.
+	// Each is traced ("net"). IP addresses as CIPAddress::Get() (0: none).
+	bool NetStart (const char *pType, const char *pHostname, u32 nIP, u32 nMask,
+		       u32 nGateway, u32 nDNS, const char *pFirmwarePath,
+		       const char *pWPAConfig);	// nIP 0: DHCP
+	bool NetRunning (void);			// running, link up or WLAN connected
+	u32 NetIPAddress (void);
+	void NetStartUDPMIDI (void);
+	bool NetStartFTP (const char *pUser, const char *pPassword);
+	bool NetPublish (const char *pName, const char *pType, unsigned nPort,
+			 const char *pText);	// TXT records separated by '\n'
+	void NetUnpublish (const char *pName);
+	void NetStartSyslog (u32 nServer, unsigned nPort);
+	void NetSetReady (bool bInit, bool bReady);	// C++'s copy of net.lua's state
+	void NetTestLink (int nState) { m_nNetTestLink = nState; }	// tests: 0 down, 1 up, -1 real
+
+	// With LuaSynth, lua/net.lua brings the network up. C++ does when Lua did
+	// not start or stops: InitNetwork() if Lua has not started it, and
+	// UpdateNetwork() from then on.
+	void TakeOverNetwork (void);
+
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
 	uint8_t m_uchOPMask[CConfig::AllToneGenerators];
@@ -372,6 +394,10 @@ private:
 	CUDPMIDIDevice* m_UDPMIDI; // Changed to pointer
 	CFTPDaemon* m_pFTPDaemon;
 	CmDNSPublisher *m_pmDNSPublisher;
+	CString m_FTPUser;		// CFTPDaemon keeps the pointers
+	CString m_FTPPassword;
+	bool m_bLuaNetwork;		// lua/net.lua brings the network up
+	int m_nNetTestLink;		// NetRunning() forced by a test, -1 if not
 
 	bool m_bSavePerformance;
 	bool m_bSavePerformanceNewFile;

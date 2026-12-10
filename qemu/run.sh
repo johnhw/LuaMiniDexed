@@ -16,6 +16,11 @@
 #   -L LEVEL     Circle log level 0-5 (default 4 = debug)
 #   -i FILE      send FILE to the serial console (console commands, see
 #                src/lua/console.lua); implies plain stdio, not the monitor
+#   -a OPTS      add OPTS to the kernel command line, e.g. "trace=64"
+#   -n FWD       a USB network device on QEMU's user network (10.0.2.0/24,
+#                gateway 10.0.2.2, no DHCP answer seen by Circle: set a
+#                static 10.0.2.15), with host forwards FWD ("none" for none),
+#                e.g. "hostfwd=tcp::2121-:21,hostfwd=udp::1999-:1999"
 #
 # Needs qemu-system-arm (provides qemu-system-aarch64), qemu/build.sh and
 # qemu/make-sd.sh run first.
@@ -32,8 +37,9 @@ INPUT=""
 SERIAL="mon:stdio"
 EXTRA=()
 LOGLEVEL=4
+APPEND=""
 
-while getopts "t:l:gdm:L:i:" opt; do
+while getopts "t:l:gdm:L:i:a:n:" opt; do
 	case $opt in
 	t) TIMEOUT=$OPTARG ;;
 	l) SERIAL="file:$OPTARG" ;;
@@ -42,7 +48,10 @@ while getopts "t:l:gdm:L:i:" opt; do
 	m) rm -f "$OPTARG"; EXTRA+=(-monitor "unix:$OPTARG,server,nowait") ;;
 	L) LOGLEVEL=$OPTARG ;;
 	i) INPUT=$OPTARG ;;
-	*) sed -n '2,25p' "$0" >&2; exit 1 ;;
+	a) APPEND="$APPEND $OPTARG" ;;
+	n) FWD=",$OPTARG"; [ "$OPTARG" == none ] && FWD=""
+	   EXTRA+=(-device usb-net,netdev=n0 -netdev "user,id=n0$FWD") ;;
+	*) sed -n '2,30p' "$0" >&2; exit 1 ;;
 	esac
 done
 shift $((OPTIND-1))
@@ -63,7 +72,7 @@ CMD=(qemu-system-aarch64 -M raspi3b
 	-serial "$SERIAL"
 	-display none
 	-semihosting
-	-append "logdev=ttyS1 loglevel=$LOGLEVEL"
+	-append "logdev=ttyS1 loglevel=$LOGLEVEL$APPEND"
 	"${EXTRA[@]}" "$@")
 
 if [ -n "$INPUT" ]; then

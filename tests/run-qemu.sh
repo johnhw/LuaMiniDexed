@@ -9,6 +9,8 @@
 #
 # Usage: tests/run-qemu.sh [-t SECS] CMDFILE [EXPECTED]
 #   -t SECS   time limit (default 60)
+#   RUN_OPTS  (environment) more options for qemu/run.sh, e.g. "-a trace=64"
+#             (word-split; an option's value cannot contain spaces)
 #
 # Exit status: 0 if the run reached "quit" (and the trace matches EXPECTED),
 # 1 otherwise. Run qemu/build.sh and qemu/make-sd.sh first.
@@ -21,14 +23,14 @@ TIMEOUT=60
 while getopts "t:" opt; do
 	case $opt in
 	t) TIMEOUT=$OPTARG ;;
-	*) sed -n '2,15p' "$0" >&2; exit 1 ;;
+	*) sed -n '2,17p' "$0" >&2; exit 1 ;;
 	esac
 done
 shift $((OPTIND-1))
 
 CMDFILE=$1
 EXPECTED=$2
-[ -f "$CMDFILE" ] || { sed -n '2,15p' "$0" >&2; exit 1; }
+[ -f "$CMDFILE" ] || { sed -n '2,17p' "$0" >&2; exit 1; }
 
 NAME=$(basename "$CMDFILE" .cmd)
 OUT=$REPO/qemu/out
@@ -36,7 +38,8 @@ LOG=$OUT/$NAME.log
 TRACE=$OUT/$NAME.trace
 mkdir -p "$OUT"
 
-"$REPO/qemu/run.sh" -t "$TIMEOUT" -L 3 -i "$CMDFILE" > "$LOG" 2>&1 || true
+# shellcheck disable=SC2086
+"$REPO/qemu/run.sh" -t "$TIMEOUT" -L 3 $RUN_OPTS -i "$CMDFILE" > "$LOG" 2>&1 || true
 
 sed -n 's/^.* trace: //p' "$LOG" | tr -d '\r' > "$TRACE"
 

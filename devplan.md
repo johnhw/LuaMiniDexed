@@ -25,7 +25,7 @@ still open.
 | 1 | LuaJIT built into the kernel, "hello world" over serial | Done |
 | 2 | One small component rewritten and tested for equivalence (config loader) | Done |
 | 3 | Migration plan (`notes/lua-plan.md`) | Done |
-| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–H done; I next |
+| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–I done; J next |
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Not started (basic hooks exist: `events.on`) |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
 | 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
@@ -129,7 +129,7 @@ A ─┬─ B ── C ──────────────┐
   as the stacks follow them, and Circle does not check this. `src/Makefile` now does
   (`kernelcheck`, the default goal), and prints what is left.
 - Left in C++ for now: `CUserInterface::DisplayWrite` for the C++ menus (fallback, removed
-  in the cleanup) and the IP address screen at network start (moves with phase I).
+  in the cleanup) and the IP address screen at network start (in `net.lua` since phase I).
 
 ### Done: H1, performances
 
@@ -213,6 +213,50 @@ A ─┬─ B ── C ──────────────┐
 - Quirk kept: a start-up performance that is not applied leaves every voice transposed to
   24, whatever the voice says.
 
+### Done: I, network bring-up
+
+- With `LuaSynth=1` C++ leaves the network to `lua/net.lua`. `net.start(cfg)` (from
+  `main.start`) chooses DHCP or the static address and starts the device. `net.tick()`
+  starts the services once the network is up: UDP MIDI and RTP-MIDI, FTP, the IP address
+  screen, mDNS, syslog. It also withdraws and republishes the mDNS services as the link
+  goes down and comes back. That is what `InitNetwork` and `UpdateNetwork` did.
+- The protocols stay in C++. Each step is a `CMiniDexed::Net*` method and a native
+  (`md_net_start`, `md_net_running`, `md_net_ip`, `md_net_udpmidi`, `md_net_ftp`,
+  `md_net_publish`, `md_net_unpublish`, `md_net_syslog`, `md_net_ready`). `InitNetwork` and
+  `UpdateNetwork` now call the same methods.
+- The values the C++ code fixed are now fields of `net.lua`: the WLAN firmware path, the
+  WPA configuration file, the FTP user and password, the syslog port, and the list of
+  mDNS services.
+- `net.tick()` waits while a performance loads. The start-up performance loads in steps
+  after the network has come up, and its redraw would cover the IP address screen. C++
+  applied it before.
+- An mDNS service that cannot be published is logged, where C++ stopped (`LOGPANIC`).
+- **Fallback:** if `main.start()` fails, C++ runs `InitNetwork`. If `main.tick()` fails
+  later, C++ calls `UpdateNetwork` from Lua's state on (`md_net_ready` keeps C++'s copy);
+  the services already started are not started again (`TakeOverNetwork`). Both were tested
+  with a failure planted in `net.lua`.
+- **Tests:** `tests/run-net.sh` starts seven network setups with C++ and with
+  `LuaSynth`, and compares the `net` trace lines (written by the C++ steps whoever calls
+  them) and the last screen:
+  - a static address with every service, the link going down and up twice;
+  - DHCP;
+  - neither DHCP nor an address;
+  - FTP off, with syslog on but no server;
+  - no network device;
+  - an unknown type;
+  - network disabled.
+- **Test tools:**
+  - `trace=MASK` on the kernel command line traces from boot (`qemu/run.sh -a`).
+  - `qemu/run.sh -n FWD` adds QEMU's USB network device.
+  - `net link down|up|real` forces the link state that C++ and Lua see.
+- **Not tested:** the traffic itself. Stock QEMU's USB network device does not deliver
+  received frames to Circle (Circle's notes ask for a patched QEMU). So DHCP gets no
+  answer, and FTP and UDP MIDI from the host did not arrive. WLAN cannot be emulated.
+- C++ fixes made while splitting the code into steps:
+  - `m_pFTPDaemon` was never initialized.
+  - With no network device, `UpdateNetwork` dereferenced a null `m_pNetDevice`; now the
+    network is simply never up.
+
 ### Next
 - **H, the control layer of `CMiniDexed`.**
   - Per-TG and global parameter state, performance load and apply, and bank and program
@@ -244,8 +288,6 @@ A ─┬─ B ── C ──────────────┐
       select, bank names and stepping. With `LuaSynth`, C++ loads neither the banks nor
       the start-up performance: `main.lua` does (part of phase J). Audio checksums from
       the null sound device are compared.
-- **I, network bring-up.** Starting and configuring the network services moves to Lua; the
-  protocols stay in C++.
 - **J, boot.** `main.lua` runs the start-up sequence; `kernel.cpp` only constructs hardware
   objects.
 - **Cleanup (end of Step 4).**
@@ -408,6 +450,18 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
 - A name with no digits (`abc_Bank`) crashes the C++ (`std::stoi`). Lua logs it and skips
   it.
 
+**Network (I):**
+- When the link goes down, only one of the two mDNS services is withdrawn
+  (`UnpublishService` by name removes the first match). When the link comes back, both are
+  published again, so a service can be listed twice.
+- The FTP service is published over mDNS even when FTP is off.
+- The FTP daemon gets the mDNS publisher before it exists, so an FTP `BYE` that reboots
+  never withdraws the services.
+- C++ stops (`LOGPANIC`) if an mDNS service cannot be published, for example when the
+  link is up without an address. `net.lua` logs it instead.
+- The IP address screen is written once and stays until the next redraw.
+- The syslog daemon is never stopped, and there is no way to set its port.
+
 **Voice banks (C):**
 - A bank name ends at its first space and is cut to 30 characters.
 - With headerless set, any file of 4096 bytes or more that isn't a valid bank loads as raw
@@ -426,7 +480,7 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
   - The runners are `tests/run-midi.sh`, `tests/run-parse.sh` and
     `tests/run-qemu.sh <cmd> [expected]`, plus the `test NAME` console command for the
     in-kernel comparisons (config, perf, voices).
-- **Regression set before each commit:** `tests/run-all.sh` (about 4 minutes):
+- **Regression set before each commit:** `tests/run-all.sh` (about 20 minutes):
   - the host test of the inflate decoder (`tests/test-inflate.sh`);
   - smoke (against `tests/expected/smoke.trace`);
   - queue;
@@ -436,6 +490,8 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
   - parse;
   - ui;
   - menu;
+  - boot (`tests/run-boot.sh`);
+  - net (`tests/run-net.sh`);
   - every in-kernel test in `tests/lua/` (`test buttons`, ...);
   - a Pi 4 build (`notes/build-hw-all.sh ~/build/MiniDexed 4`) with a kernel-size check.
 - Builds run in Linux clones synced from this tree (`notes/sync-to-build-clone.sh`).
