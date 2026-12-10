@@ -40,6 +40,12 @@ LOG=$OUT/$NAME.log
 TRACE=$OUT/$NAME.trace
 mkdir -p "$OUT"
 
+# QEMU sends the file at once: past Circle's serial buffer (2048 bytes) the
+# console loses what it has not read yet
+if [ "$(wc -c < "$CMDFILE")" -gt 2000 ]; then
+	echo "$NAME: $CMDFILE is over 2000 bytes: the console may lose its end" >&2
+fi
+
 # QEMU sometimes hangs before the kernel prints anything (seen with the
 # USB network device): then the run is tried once more
 for try in 1 2; do
@@ -64,7 +70,7 @@ if grep -q "trace lines dropped" "$LOG"; then
 	echo "$NAME: trace lines were dropped, so the trace is incomplete" >&2
 	STATUS=1
 fi
-if grep -q "Lua stopped" "$LOG" || { [ -z "$LUA_ERRORS_OK" ] &&
+if { [ -z "$LUA_STOP_OK" ] && grep -q "Lua stopped" "$LOG"; } || { [ -z "$LUA_ERRORS_OK" ] &&
    grep -q "unknown command\|stack traceback\|\.lua:[0-9]*: " "$LOG"; }; then
 	echo "$NAME: Lua or console errors (see $LOG)" >&2
 	STATUS=1
@@ -72,7 +78,7 @@ fi
 
 # The watchdog acts on real time: on a busy host QEMU can be slow enough to
 # trip it, and then C++ handles MIDI that Lua would have (the trace differs)
-if [ "$NAME" != watchdog ] && grep -aq "C++ played the MIDI meanwhile\|watchdog: Lua ran" "$LOG"; then
+if [ "$NAME" != watchdog ] && grep -aq "late note ons skipped\|watchdog: Lua ran" "$LOG"; then
 	echo "$NAME: note: the Lua watchdog fired (host too busy?), see $LOG" >&2
 fi
 

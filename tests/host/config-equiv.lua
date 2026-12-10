@@ -49,6 +49,10 @@ end
 local fixed = 0
 
 local failed, same, allowed = 0, 0, 0
+-- settings since renamed (tools/ini2lua.py RENAMED): old name, new name
+local renamed = { LuaWatchdogTakeover = "LuaLateNote" }
+local new_name = {}
+for old_name, nn in pairs(renamed) do new_name[nn] = old_name end
 for _, pf in ipairs(platforms) do
 	for _, f in ipairs(files) do
 		local ini = work .. "/ini/" .. f .. ".ini"
@@ -68,9 +72,9 @@ for _, pf in ipairs(platforms) do
 		local raw = properties.load(ini).props
 		local keys = {}
 		for k in pairs(o) do keys[k] = true end
-		for k in pairs(n) do keys[k] = true end
+		for k in pairs(n) do keys[new_name[k] or k] = true end
 		for k in pairs(keys) do
-			local want, got = o[k], n[k]
+			local want, got = o[k], n[renamed[k] or k]
 			local why = nil
 			local s = old_settings[k]
 			if raw[k] == "" and (k == "Polyphony" or k == "ChunkSize"

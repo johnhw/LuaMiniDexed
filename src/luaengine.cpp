@@ -71,17 +71,15 @@ CLuaEngine::CLuaEngine (void)
 	m_bSafe (false),
 	m_bWatchdogStarted (false),
 	m_bWatchdogEnabled (true),
-	m_nTakeoverUs (0), m_nStopUs (0), m_nRebootUs (0), m_nResetHoldMs (0),
+	m_nLateUs (0), m_nStopUs (0), m_nRebootUs (0), m_nResetHoldMs (0),
 	m_pResetPin (0),
 	m_nResetHeldMs (0),
 	m_bInTick (false),
 	m_nTickStart (0),
-	m_bSuspended (false),
+	m_bLate (false),
 	m_nStops (0),
 	m_nResetRequest (0),
-	m_nWatchScale (1),
-	m_pBusyPoll (0),
-	m_pBusyParam (0)
+	m_nWatchScale (1)
 {
 	s_pThis = this;
 }
@@ -266,9 +264,6 @@ void CLuaEngine::Tick (void)
 		// kernel restarts Lua). The serial console runs in tick() too.
 		LOGERR ("main.tick() failed, Lua stopped");
 		m_bTickFailed = true;
-
-		// C++ plays all MIDI again, so the instrument does not go silent
-		CLuaAPI::ResetRoutes ();
 	}
 }
 
@@ -277,6 +272,7 @@ void CLuaEngine::BeginWatch (unsigned nScale)
 	m_nWatchScale = nScale;
 	m_nTickStart = CTimer::GetClockTicks ();
 	m_nStops = 0;
+	m_bLate = false;
 	m_bInTick = true;
 }
 
@@ -285,21 +281,22 @@ void CLuaEngine::EndWatch (void)
 	m_bInTick = false;
 	lua_sethook (m_pState, 0, 0, 0);
 
-	if (m_bSuspended)
+	unsigned nUs = CTimer::GetClockTicks () - m_nTickStart;
+	if (m_bLate || (m_nLateUs != 0 && nUs >= m_nLateUs * m_nWatchScale))
 	{
-		// the watchdog took over: Lua goes on from here
-		unsigned nMs = (CTimer::GetClockTicks () - m_nTickStart) / 1000;
-		CLuaAPI::DropQueuedNoteOns ();
-		m_bSuspended = false;
-		CLuaAPI::Suspend (false);
+		// m_bLate: the watchdog saw it (the tick may have been timed
+		// again since, md_watchdog_kick)
+		m_bLate = false;
+		// the MIDI waited: the note ons that are now too late are skipped
+		CLuaAPI::MarkLateNoteOns (m_nLateUs);
 		if (m_nWatchScale == 1)
 		{
 			LOGWARN ("Lua was busy for %u ms (stopped %u times); "
-				 "C++ played the MIDI meanwhile", nMs, m_nStops);
+				 "late note ons skipped", nUs / 1000, m_nStops);
 		}
 		else
 		{
-			LOGNOTE ("Lua start took %u ms", nMs);
+			LOGNOTE ("Lua start took %u ms", nUs / 1000);
 		}
 	}
 }
@@ -327,10 +324,10 @@ static void WatchdogHandler (TKernelTimerHandle hTimer, void *pParam, void *pCon
 	CTimer::Get ()->StartKernelTimer (MSEC2HZ (WatchdogPeriodMs), WatchdogHandler);
 }
 
-void CLuaEngine::StartWatchdog (unsigned nTakeoverMs, unsigned nStopMs, unsigned nRebootS,
+void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRebootS,
 				unsigned nResetPin, unsigned nResetHoldMs)
 {
-	m_nTakeoverUs = nTakeoverMs * 1000;
+	m_nLateUs = nLateMs * 1000;
 	m_nStopUs = nStopMs * 1000;
 	m_nRebootUs = nRebootS * 1000000;
 	m_nResetHoldMs = nResetHoldMs;
@@ -339,9 +336,9 @@ void CLuaEngine::StartWatchdog (unsigned nTakeoverMs, unsigned nStopMs, unsigned
 		m_pResetPin = new CGPIOPin (nResetPin, GPIOModeInputPullUp);
 	}
 
-	LOGNOTE ("Watchdog: C++ takes over after %u ms, Lua is stopped after %u ms, "
-		 "reboot after %u s (0: never); reset button: GPIO %u",
-		 nTakeoverMs, nStopMs, nRebootS, nResetPin);
+	LOGNOTE ("Watchdog: Lua is stopped after %u ms, reboot after %u s (0: never); "
+		 "late note ons after %u ms; reset button: GPIO %u",
+		 nStopMs, nRebootS, nLateMs, nResetPin);
 
 	if (!m_bWatchdogStarted)
 	{
@@ -376,15 +373,9 @@ void CLuaEngine::Watchdog (void)
 
 	unsigned nElapsed = (CTimer::GetClockTicks () - m_nTickStart) / m_nWatchScale;
 
-	if (m_nTakeoverUs != 0 && nElapsed >= m_nTakeoverUs && !m_bSuspended)
+	if (m_nLateUs != 0 && nElapsed >= m_nLateUs)
 	{
-		m_bSuspended = true;
-		CLuaAPI::Suspend (true);	// C++ plays every message from now
-	}
-
-	if (m_bSuspended && m_pBusyPoll != 0)
-	{
-		(*m_pBusyPoll) (m_pBusyParam);
+		m_bLate = true;
 	}
 
 	if (m_nStopUs != 0 && nElapsed >= m_nStopUs)
@@ -400,7 +391,7 @@ void CLuaEngine::Watchdog (void)
 }
 
 // Runs in the stuck Lua code: an error stops it (a pcall around it catches
-// it: a hook handler is removed, an event goes to the C++ fallback)
+// it: a hook handler is removed, a failed event is reported)
 void CLuaEngine::StopHook (lua_State *L, lua_Debug *pDebug)
 {
 	lua_sethook (L, 0, 0, 0);
@@ -416,13 +407,6 @@ void CLuaEngine::EnableWatchdog (bool bEnable)
 		m_nTickStart = CTimer::GetClockTicks ();
 	}
 	m_bWatchdogEnabled = bEnable;
-}
-
-void CLuaEngine::SetBusyPoll (TBusyPoll *pHandler, void *pParam)
-{
-	m_pBusyPoll = 0;
-	m_pBusyParam = pParam;
-	m_pBusyPoll = pHandler;
 }
 
 void CLuaEngine::KickWatchdog (void)

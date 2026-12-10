@@ -83,8 +83,6 @@ static const unsigned LongBufferSize = 16384;		// power of 2
 static const unsigned MaxDeviceName = 32;
 static char s_DeviceNames[MaxDevices][MaxDeviceName];
 static unsigned s_nDevices = 0;
-static volatile uint32_t s_RouteMask[MaxDevices];	// see md_midi_route
-static volatile uint32_t s_RouteMaskAll = 0;		// for devices registered later
 
 static md_event s_EventQueue[EventQueueSize];
 static unsigned s_nEventIn = 0;
@@ -96,7 +94,6 @@ static unsigned s_nLongOut = 0;
 static unsigned s_nLongPending = 0;	// bytes of the last popped event, still unread
 
 static unsigned s_nDropped = 0;
-static volatile bool s_bSuspended = false;	// see Suspend
 
 unsigned CLuaAPI::RegisterDevice (const char *pName)
 {
@@ -118,7 +115,6 @@ unsigned CLuaAPI::RegisterDevice (const char *pName)
 	}
 
 	strncpy (s_DeviceNames[s_nDevices], pName, MaxDeviceName - 1);
-	s_RouteMask[s_nDevices] = s_RouteMaskAll;
 
 	return s_nDevices++;
 }
@@ -129,25 +125,15 @@ bool CLuaAPI::PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 	return Push (nDevice, MD_EV_MIDI, pMessage, nLength, nCable);
 }
 
-bool CLuaAPI::IsRouted (unsigned nDevice, unsigned nMask)
-{
-	return nDevice < MaxDevices && (s_RouteMask[nDevice] & nMask) == nMask;
-}
-
 bool CLuaAPI::PushRaw (unsigned nDevice, unsigned nKind, const uint8_t *pData, size_t nLength)
 {
-	if (nDevice >= MaxDevices || !(s_RouteMask[nDevice] & MD_ROUTE_RAW) || s_bSuspended)
-	{
-		return false;
-	}
-
 	return Push (nDevice, nKind, pData, nLength, 0);
 }
 
 bool CLuaAPI::Push (unsigned nDevice, unsigned nKind, const uint8_t *pMessage,
 		    size_t nLength, unsigned nCable)
 {
-	if (nDevice >= MaxDevices || nLength == 0 || nLength > 0xFFFF || s_bSuspended)
+	if (nDevice >= MaxDevices || nLength == 0 || nLength > 0xFFFF)
 	{
 		return false;
 	}
@@ -162,7 +148,7 @@ bool CLuaAPI::Push (unsigned nDevice, unsigned nKind, const uint8_t *pMessage,
 
 		LeaveCritical ();
 
-		return false;		// C++ handles it then: no note gets lost
+		return false;
 	}
 
 	md_event *pEvent = &s_EventQueue[s_nEventIn % EventQueueSize];
@@ -171,7 +157,7 @@ bool CLuaAPI::Push (unsigned nDevice, unsigned nKind, const uint8_t *pMessage,
 	pEvent->device = (uint8_t) nDevice;
 	pEvent->cable = (uint8_t) nCable;
 	pEvent->kind = (uint8_t) nKind;
-	pEvent->routed = nKind != MD_EV_MIDI || (s_RouteMask[nDevice] >> (pMessage[0] >> 4) & 1);
+	pEvent->late = 0;
 	memset (pEvent->data, 0, sizeof pEvent->data);
 
 	if (bLong)
@@ -187,11 +173,10 @@ bool CLuaAPI::Push (unsigned nDevice, unsigned nKind, const uint8_t *pMessage,
 	}
 
 	s_nEventIn++;
-	bool bRouted = pEvent->routed != 0;
 
 	LeaveCritical ();
 
-	return bRouted;
+	return true;
 }
 
 // Skips the bytes of a long event that Lua did not read
@@ -253,27 +238,19 @@ unsigned md_ev_dropped (void)
 	return s_nDropped;
 }
 
-void CLuaAPI::ResetRoutes (void)
-{
-	md_midi_route ("*", 0);
-}
-
-void CLuaAPI::Suspend (bool bSuspend)
-{
-	s_bSuspended = bSuspend;
-}
-
-void CLuaAPI::DropQueuedNoteOns (void)
+void CLuaAPI::MarkLateNoteOns (unsigned nMaxAgeUs)
 {
 	EnterCritical ();
 
+	unsigned nNow = CTimer::GetClockTicks ();
 	for (unsigned i = s_nEventOut; i != s_nEventIn; i++)
 	{
 		md_event *pEvent = &s_EventQueue[i % EventQueueSize];
 		if (   pEvent->kind == MD_EV_MIDI && pEvent->length >= 3
-		    && (pEvent->data[0] & 0xF0) == 0x90 && pEvent->data[2] != 0)
+		    && (pEvent->data[0] & 0xF0) == 0x90 && pEvent->data[2] != 0
+		    && nNow - pEvent->time > nMaxAgeUs)
 		{
-			pEvent->routed = 0;	// neither Lua nor C++ plays it
+			pEvent->late = 1;
 		}
 	}
 
@@ -289,39 +266,6 @@ void CLuaAPI::ClearQueue (void)
 	s_nLongPending = 0;
 
 	LeaveCritical ();
-}
-
-// Sets the message types Lua handles for a device instead of the C++ MIDI
-// handler: bit n is status nibble n (bit 8 note off, bit 9 note on, ...).
-// With MD_ROUTE_RAW, the transport passes Lua its raw input (key reports)
-// to parse, instead of parsing it in C++. MIDI bytes are parsed in C++.
-// The device need not exist yet. "*" sets every device, including those
-// registered later. Returns the previous mask, or -1 if there are too
-// many devices.
-int md_midi_route (const char *pDevice, unsigned nMask)
-{
-	if (strcmp (pDevice, "*") == 0)
-	{
-		int nPrevious = s_RouteMaskAll;
-		s_RouteMaskAll = nMask;
-		for (unsigned i = 0; i < s_nDevices; i++)
-		{
-			s_RouteMask[i] = nMask;
-		}
-
-		return nPrevious;
-	}
-
-	unsigned nDevice = CLuaAPI::RegisterDevice (pDevice);
-	if (nDevice >= MaxDevices)
-	{
-		return -1;
-	}
-
-	int nPrevious = s_RouteMask[nDevice];
-	s_RouteMask[nDevice] = nMask;
-
-	return nPrevious;
 }
 
 // ---------------------------------------------------------------------------
@@ -351,14 +295,24 @@ static char s_Unread[4096];
 static unsigned s_nUnread = 0;
 static unsigned s_nUnreadPos = 0;
 
+// The text goes before what is still unread (an earlier reset's)
 void md_con_unread (const char *pText, unsigned nLength)
 {
+	static char Rest[sizeof s_Unread];
+	unsigned nRest = s_nUnread - s_nUnreadPos;
+	memcpy (Rest, s_Unread + s_nUnreadPos, nRest);
+
 	if (nLength > sizeof s_Unread)
 	{
 		nLength = sizeof s_Unread;
 	}
+	if (nRest > sizeof s_Unread - nLength)
+	{
+		nRest = sizeof s_Unread - nLength;
+	}
 	memcpy (s_Unread, pText, nLength);
-	s_nUnread = nLength;
+	memcpy (s_Unread + nLength, Rest, nRest);
+	s_nUnread = nLength + nRest;
 	s_nUnreadPos = 0;
 }
 

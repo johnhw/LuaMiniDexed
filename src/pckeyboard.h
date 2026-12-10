@@ -38,24 +38,16 @@ public:
 	void Process (boolean bPlugAndPlayUpdated);
 
 protected:
-	// Turns a key report (modifiers, 6 key codes) into note on/off (Lua's
-	// version is lua/pckeyboard.lua)
-	void ParseRaw (const u8 *pData, size_t nLength) override;
+	// The key reports go to Lua (lua/pckeyboard.lua makes the notes)
 	unsigned GetRawKind (void) const override { return MD_EV_KEYS; }
 
 private:
 	static void KeyStatusHandlerRaw (unsigned char ucModifiers, const unsigned char RawKeys[6]);
 
-	static u8 GetKeyNumber (u8 ucKeyCode);
-
-	static boolean FindByte (const u8 *pBuffer, u8 ucByte, unsigned nLength);
-
 	static void DeviceRemovedHandler (CDevice *pDevice, void *pContext);
 
 private:
 	CUSBKeyboardDevice * volatile m_pKeyboard;
-
-	u8 m_LastKeys[6];
 
 	static CPCKeyboard *s_pThis;
 };

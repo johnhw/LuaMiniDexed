@@ -51,6 +51,8 @@ public:
 private:
 	static void PanicHandler (void);
 	void Reset (bool bSafe);	// a full reset (CLuaEngine::RequestReset)
+	void LuaFailed (void);		// Lua did not start again, even in safe mode
+	void LuaStopped (void);		// main.tick() failed: an automatic reset
 
 private:
 	// do not change this order
@@ -63,6 +65,9 @@ private:
 	CUSBController *m_pUSB;
 	CScheduler	m_Scheduler;
 	CLuaEngine	m_Lua;
+
+	bool		m_bLuaFailed;		// LuaFailed(): no more automatic resets
+	unsigned	m_nLastAutoReset;	// clock ticks (us), 0: none yet
 
 	static CKernel *s_pThis;
 };

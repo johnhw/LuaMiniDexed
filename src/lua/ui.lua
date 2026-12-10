@@ -16,7 +16,6 @@ local hooks = require "hooks"
 local N = native
 local M = {}
 
-local RouteRaw = 0x10000		-- MD_ROUTE_RAW
 local EvUI, UIEncoder = 3, 1		-- MD_EV_UI, MD_UI_ENCODER
 local Omni, Disabled = 16, 17
 local NoteOff, NoteOn, ControlChange = 0x8, 0x9, 0xB
@@ -190,17 +189,14 @@ local function raw(event, data, n)
 	end
 end
 
--- The menus (menu.lua) get the menu events; route_menu: the route bits
--- with which C++ notes redraws for them (MD_ROUTE_MENU)
-function M.set_menus(module, route_menu)
+-- The menus (menu.lua) get the menu events
+function M.set_menus(module)
 	menus = module
-	N.md_midi_route("ui", bit.bor(RouteRaw, route_menu or 0))
 end
 
 function M.start(cfg)
 	M.configure(cfg)
 	events.on("raw", raw)
-	N.md_midi_route("ui", RouteRaw)
 end
 
 return M

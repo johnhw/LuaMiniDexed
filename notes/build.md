@@ -319,6 +319,9 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
 * If `config.lua` fails, `CConfig::LoadFallback()` reads each of those
   settings straight from the file with Circle's parser, so the hardware still
   comes up as configured (only the derived values keep their defaults).
+  (Since Step 11 the settings are `minidexed.lua`: `CConfig::LoadBuiltIn`
+  runs the built-in `config.lua` instead, and the last file that loaded,
+  `minidexed.last-good.lua`, stands in for one that fails.)
 * **Test:** `test config` (`tests/lua/config.lua`) loads `minidexed.ini` and
   every `SD:/test/config/*.ini` and hashes the results; the hash is frozen in
   `tests/expected/`. It was frozen while the old C++ loader, since removed,
@@ -457,6 +460,9 @@ See `notes/lua-plan.md` for the plan.
   routing changes.
   * A full queue sends the message back to C++, so no note is lost.
   * If Lua stops, `CLuaAPI::ResetRoutes` gives all MIDI back to C++.
+  * **Removed after Step 11** (see devplan.md, "The C++ note fallback
+    removed"): every message is queued for Lua, and C++ plays none itself;
+    the routing, `md_event.routed` and `md_midi_route` are gone.
 * **Using it:**
   * `src/lua/midi.lua` plays the routed note on/off and keeps latency
     statistics (`midi.latency`).
@@ -551,6 +557,8 @@ See `notes/lua-plan.md` for the plan.
   (`midi.parse(device, on)`, the console's `parse DEVICE|* [on|off]`, or
   `LuaMIDI`, which now routes and parses). Otherwise the C++ parsers run
   (`CSerialMIDIDevice::ParseRaw`, `CPCKeyboard::ParseRaw`), as before.
+  (Later: MIDI bytes are parsed only in C++ since Step 9, and key reports
+  only in Lua since the note fallback went: `CPCKeyboard` just queues them.)
   * `src/lua/midiparse.lua` is the serial running-status parser and
     `src/lua/pckeyboard.lua` the key map (`pckeyboard.Keys`, now data that
     can be changed).
@@ -608,7 +616,8 @@ See `notes/lua-plan.md` for the plan.
   * `CUserInterface::Process` stops polling the buttons;
   * MIDI button messages and encoder events are queued for Lua as `MD_EV_UI`
     events instead of being handled.
-  * If Lua stops, `ResetRoutes` gives the UI back to C++.
+  * If Lua stops, `ResetRoutes` gives the UI back to C++. (Later the C++ UI
+    went, and with the routing the input is always Lua's.)
 * **Tracing:** `CUIMenu::EventHandler` writes `menu event N` for input events
   (Select and above).
 * **Console:** `ui [on|off]`, and `encoder cw|ccw|down|up|hold [SECONDS]`,
@@ -644,7 +653,8 @@ See `notes/lua-plan.md` for the plan.
     (`md_voice_param_*`, `md_voice_name*`, `md_bank_*`, `md_perf_*`,
     `md_master_volume_*`), and `md_display_write` writes the display.
 * **How C++ hands over:** `menu.lua` routes the `"ui"` device with
-  `MD_ROUTE_MENU` as well as `MD_ROUTE_RAW`. Then `ParameterChanged` and
+  `MD_ROUTE_MENU` as well as `MD_ROUTE_RAW` (both gone since; the menus are
+  only Lua's). Then `ParameterChanged` and
   `DisplayChanged` only note a redraw; `md_menu_pending` returns it, and
   Lua redraws after each menu event and in `menu.tick()`.
   * So a change from outside the menus (MIDI, a performance load) redraws

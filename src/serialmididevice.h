@@ -43,7 +43,6 @@ public:
 	boolean Initialize (void);
 
 	void Process (void);
-	void PollWhileBusy (void);	// IRQ: see the .cpp
 
 	void Send (const u8 *pMessage, size_t nLength, unsigned nCable = 0) override;
 
@@ -62,7 +61,6 @@ private:
 	// Null if the UART is already in use (e.g. as the log device, "logdev=ttyS1")
 	CSerialDevice *m_pSerial;
 	CMIDIParser m_Parser;
-	volatile bool m_bParsing;
 
 	CWriteBufferDevice *m_pSendBuffer;
 };

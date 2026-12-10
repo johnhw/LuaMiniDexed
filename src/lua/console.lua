@@ -92,8 +92,8 @@ commands.midi = { function(args)
 	if native.md_midi_inject(device, bytes, n, 0) == 0 then
 		return nil, "no MIDI device " .. device
 	end
-	-- Handle it now, as the device's IRQ would have: while only notes are
-	-- routed to Lua, a following command's message must not overtake it
+	-- Handle it now, as the device's IRQ would have been followed by the
+	-- next tick: the next command must find it done
 	events.drain()
 end, "[DEVICE] HEX...", "inject a MIDI message (default device " .. DefaultMIDIDevice .. ")" }
 
@@ -378,7 +378,7 @@ commands.watchdog = { function(args)
 	local on = ({ on = 1, off = 0 })[args[1] or ""]
 	if not on then return nil, "usage: watchdog on|off" end
 	native.md_watchdog_enable(on)
-end, "on|off", "the Lua watchdog (see LuaWatchdogTakeover)" }
+end, "on|off", "the Lua watchdog (see lua.watchdog_stop)" }
 
 commands.quit = { function(args)
 	native.md_exit(tonumber(args[1]) or 0)

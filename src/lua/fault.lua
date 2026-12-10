@@ -8,7 +8,8 @@
 --
 -- A performance instrument must not stop: main.tick() runs each part of
 -- the main loop through fault.call, and events.lua each event (a MIDI
--- message whose handling fails is played by the C++ fallback handler).
+-- message whose handling fails is dropped). If main.tick() itself fails,
+-- the kernel resets Lua (in safe mode if it fails again within 10 s).
 -- The same error from the same place is logged in full once, then counted
 -- and summed up at most every M.RepeatSeconds.
 

@@ -2,14 +2,15 @@
 #
 # Fault injection test (Step 8): breaks parts of the built-in Lua code at
 # run time (console "lua" commands) and checks that the instrument goes on:
-#   - a MIDI handler that fails on every note: the C++ fallback plays them;
+#   - a MIDI handler that fails on every note: they are reported and
+#     dropped (C++ does not play them), and play again once it is fixed;
 #   - a CC handler that fails: the error is reported, later notes play;
 #   - a main-loop part (ui.tick) that fails on every pass: logged once,
 #     then counted; MIDI and the console go on;
 #   - a performance load that fails half way: reported once, not retried;
 #   - a script that swallows every message: All Sound Off, Reset All
-#     Controllers, All Notes Off and System Reset still work, and the
-#     midi.panic hook sees them.
+#     Controllers, All Notes Off and System Reset still work (C++ takes
+#     them, then Lua), and the midi.panic hook sees them.
 # The synth trace lines and the "faults" counts are compared with
 # tests/expected/fault.gz; the number of "fault:" log lines must stay small
 # (the repeats are counted, not logged).
@@ -26,7 +27,7 @@ notes() { printf "midi 90 3c 64\nmidi 80 3c 00\n"; }
 	echo "trace synth on"
 	echo "echo -- working"
 	notes
-	echo "echo -- every note fails in Lua: C++ plays it"
+	echo "echo -- every note fails in Lua: reported and dropped"
 	echo "lua _G.saved_button = require('ui').midi_button"
 	echo "lua require('ui').midi_button = function() error('injected: note') end"
 	notes

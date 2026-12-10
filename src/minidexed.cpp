@@ -273,8 +273,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	reverb = new AudioEffectPlateReverb(pConfig->GetSampleRate());
 	// END setup reverb
 
-	// main.lua sets the defaults (synth.boot); C++ only if Lua fails to
-	// start (StartFallback)
+	// main.lua sets the defaults (synth.boot)
 };
 
 // The start-up values of the global parameters (lua/synth.lua has them as
@@ -392,15 +391,6 @@ bool CMiniDexed::Initialize (void)
 #endif
 
 	return true;
-}
-
-void CMiniDexed::PollWhileBusy (void *pParam)
-{
-	CMiniDexed *pThis = static_cast<CMiniDexed *> (pParam);
-	if (pThis->m_bUseSerial)
-	{
-		pThis->m_SerialMIDI.PollWhileBusy ();
-	}
 }
 
 void CMiniDexed::Process (bool bPlugAndPlayUpdated)
@@ -1684,15 +1674,6 @@ void CMiniDexed::SetVoiceName (const std::string &VoiceName, unsigned nTG)
 	strncpy(Name, VoiceName.c_str(),10);
 	Name[10] = '\0';
 	m_pTG[nTG]->setName (Name);
-}
-
-// Lua did not start: the defaults, the engine's INIT VOICE on every TG,
-// and TG 1 in omni mode, so the instrument plays
-void CMiniDexed::StartFallback (void)
-{
-	LOGWARN ("Lua did not start: C++ sets up a minimal synthesizer");
-	ResetToDefaults ();
-	SetMIDIChannel (CMIDIDevice::OmniMode, 0);
 }
 
 void CMiniDexed::ResetToDefaults (void)

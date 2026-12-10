@@ -24,7 +24,6 @@ local N = native
 local S = require "synth"
 local M = {}
 
-local RouteMenu = 0x20000		-- MD_ROUTE_MENU
 local PendingUpdate, PendingParameter = 1, 2
 
 -- Menu events (CUIMenu::TMenuEvent)
@@ -1186,7 +1185,7 @@ end
 function M.start(cfg)
 	M.config = cfg
 	M.reset(cfg)
-	require("ui").set_menus(M, RouteMenu)
+	require("ui").set_menus(M)
 	handle(Update)
 	-- A script added or removed a menu.build hook: build the menus again
 	-- (back at the main menu)

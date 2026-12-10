@@ -167,11 +167,11 @@ usb = {
 
 -- Lua scripts and the watchdog
 lua = {
-	scripts = true,           -- load SD:/lua/scripts/*.lua at boot
-	script_sysex = true,      -- accept scripts over MIDI SysEx (tools/lua-sysex.py)
-	watchdog_takeover = 100,  -- ms Lua may be busy before C++ plays the MIDI; 0: never
-	watchdog_stop = 1000,     -- ms before the Lua code is stopped; 0: never
-	watchdog_reboot = 0,      -- s before the system reboots; 0: never
+	scripts = true,        -- load SD:/lua/scripts/*.lua at boot
+	script_sysex = true,   -- accept scripts over MIDI SysEx (tools/lua-sysex.py)
+	late_note = 100,       -- ms a note on may wait while Lua is busy; later, it is skipped; 0: never
+	watchdog_stop = 1000,  -- ms before the Lua code is stopped; 0: never
+	watchdog_reboot = 0,   -- s before the system reboots; 0: never
 }
 
 -- Reset button: held, it resets the system in safe mode

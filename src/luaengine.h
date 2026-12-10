@@ -48,22 +48,17 @@ public:
 	bool IsSafe (void) const	{ return m_bSafe; }
 
 	// The watchdog: a kernel timer every 10 ms, while main.tick() runs.
-	// After nTakeoverMs C++ handles all MIDI (CLuaAPI::Suspend); after
-	// nStopMs the Lua code running is interrupted with an error (only
-	// code the interpreter runs: user code is not compiled); after
-	// nRebootS the system reboots. 0: never. It also watches the reset
-	// button (a GPIO pin to ground, held nResetHoldMs: a safe reset).
-	void StartWatchdog (unsigned nTakeoverMs, unsigned nStopMs, unsigned nRebootS,
+	// After nStopMs the Lua code running is interrupted with an error
+	// (only code the interpreter runs: user code is not compiled); after
+	// nRebootS the system reboots. 0: never. After a tick, note ons that
+	// waited for Lua longer than nLateMs are skipped (they would sound
+	// late; 0: never). It also watches the reset button (a GPIO pin to
+	// ground, held nResetHoldMs: a safe reset).
+	void StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRebootS,
 			    unsigned nResetPin, unsigned nResetHoldMs);
 	void EnableWatchdog (bool bEnable);	// on: its time starts again
 	bool IsWatchdogEnabled (void) const	{ return m_bWatchdogEnabled; }
 	void KickWatchdog (void);
-
-	// Called from the watchdog's timer IRQ every 10 ms while C++ has taken
-	// over (Lua holds up the main loop): for the inputs that the main loop
-	// polls (serial MIDI), so that they still play
-	typedef void TBusyPoll (void *pParam);
-	void SetBusyPoll (TBusyPoll *pHandler, void *pParam);
 
 	// A full reset (a new Lua state, the default performance), done by the
 	// main loop after the tick (TakeResetRequest). If Lua is stuck, the
@@ -93,7 +88,7 @@ public:
 	// Calls main.tick() from the main loop
 	void Tick (void);
 
-	// main.tick() failed: Lua has stopped
+	// main.tick() failed: Lua has stopped (the kernel resets it)
 	bool HasStopped (void) const	{ return m_bTickFailed; }
 
 	lua_State *GetState (void)	{ return m_pState; }
@@ -119,17 +114,15 @@ private:
 	// the watchdog (see StartWatchdog)
 	bool m_bWatchdogStarted;
 	volatile bool m_bWatchdogEnabled;
-	unsigned m_nTakeoverUs, m_nStopUs, m_nRebootUs, m_nResetHoldMs;
+	unsigned m_nLateUs, m_nStopUs, m_nRebootUs, m_nResetHoldMs;
 	CGPIOPin *m_pResetPin;
 	unsigned m_nResetHeldMs;
 	volatile bool m_bInTick;
 	volatile unsigned m_nTickStart;		// clock ticks (us)
-	volatile bool m_bSuspended;		// C++ took over during this tick
+	volatile bool m_bLate;			// this tick ran past m_nLateUs
 	volatile unsigned m_nStops;		// interruptions during this tick
 	volatile unsigned m_nResetRequest;
 	volatile unsigned m_nWatchScale;
-	TBusyPoll *m_pBusyPoll;
-	void *m_pBusyParam;
 
 	static CLuaEngine *s_pThis;
 };

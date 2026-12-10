@@ -65,9 +65,6 @@ public:
 	bool Initialize (void);
 
 	void Process (bool bPlugAndPlayUpdated);
-	// The inputs Process() polls, from an IRQ while Lua holds up the main
-	// loop (CLuaEngine::SetBusyPoll; pParam: this)
-	static void PollWhileBusy (void *pParam);
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	void Run (unsigned nCore);
@@ -130,9 +127,6 @@ public:
 	void LoadPerformanceVoice (const uint8_t *pVoice, unsigned nTG);
 	void GetTGVoice (unsigned nTG, uint8_t *pVoice);
 
-	// main.lua does the start-up (lua/synth.lua: synth.boot). If Lua did
-	// not start: the defaults, the INIT VOICE and TG 1 in omni mode.
-	void StartFallback (void);
 	// Every TG silent, the defaults applied (a full reset, before Lua is
 	// started again)
 	void ResetToDefaults (void);
@@ -371,7 +365,7 @@ private:
 	CCurves m_Curves;
 	static void ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue, void *pParam);
 
-	void ApplyGlobalDefaults (void);	// StartFallback (else synth.boot)
+	void ApplyGlobalDefaults (void);	// ResetToDefaults (synth.boot: Lua's)
 	void ApplyTGDefaults (unsigned nTG);
 };
 

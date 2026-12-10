@@ -33,6 +33,7 @@ still open.
 | 9 | Move back to C++ what gains from it and has nothing to configure | Done (see "Step 9" below; hardware checks still to do) |
 | 10 | Core support for scripts: scheduler, events, curves, mixer | Done (see "Step 10" below; to hear on hardware) |
 | 11 | The ini files to Lua files, with a porting script | Done (see "Step 11" below) |
+| — | The C++ note fallback removed; the PC keyboard reduced (user request after Step 11) | Done (see "The C++ note fallback removed" below) |
 
 ## Phases of Step 4
 
@@ -713,6 +714,54 @@ files Circle or the boot loader read stay as they are: `config.txt`, `cmdline.tx
   start-up performances), net, scripts and fault. Re-frozen: watchdog (the safe mode line
   that said the Lua settings were not read) and the menu tests' saved files.
 
+## The C++ note fallback removed
+
+Asked for after Step 11. The fallback played notes in C++ when Lua failed on a message, or
+when Lua was busy for over 100 ms (the takeover). It played them untransformed, so with a
+note filter, microtuning or an arpeggiator loaded it played wrong notes, which is no better
+than a short silence. That reverses part of Step 8's "never silent" for notes.
+
+**What C++ still does:**
+- **Panics:** All Sound Off, Reset All Controllers, All Notes Off (not on omni TGs, nor with
+  `midi.ignore_all_notes_off`, as in `midi.lua`) and System Reset are taken as they arrive
+  (`CMIDIDevice::HandlePanic`, the IRQ for USB), so they work while Lua is busy or stuck.
+  Lua gets them too, for its own state and the `midi.panic` hook (each panic shows twice
+  in the synth trace).
+- **The reset SysEx** and the reset button, as before.
+- **The watchdog stop** (`lua.watchdog_stop`) and reboot, as before.
+- **Late note ons:** MIDI waits in the queue while Lua is busy. If a tick ran past
+  `lua.late_note` (100 ms, was `lua.watchdog_takeover`), note ons that waited longer than
+  that are marked `md_event.late` and skipped; their note offs, and all else, play.
+  `ini2lua.py` carries `LuaWatchdogTakeover` over to it.
+
+**What changed when Lua fails:**
+- A message whose handling fails is reported and dropped (a failing hook is removed
+  first, as in Step 8, and the message goes on through the built-in handler).
+- `main.tick()` fails: an automatic full reset; again within 10 s, a reset in safe mode;
+  again within 10 s, Lua is left stopped (logged; the reset SysEx or button tries again).
+  It played in C++ before, with Lua stopped until a reset.
+- Lua does not start at boot or after a reset: a reset in safe mode; if that fails too,
+  the same. `CMiniDexed::StartFallback` (INIT VOICE, TG 1 omni, played by C++) is gone.
+- Fixed on the way: `md_con_unread` dropped the console input that an earlier reset had
+  handed back but Lua had not read yet; it now goes after the text handed back.
+
+**Removed:** `CMIDIDevice::HandleFallback` and `Fallback`, `md_midi_fallback`, the route
+mask (`md_midi_route`, `MD_ROUTE_RAW`, `MD_ROUTE_MENU`, `md_event.routed`), the takeover
+(`CLuaAPI::Suspend`, `CLuaEngine::SetBusyPoll`, `CMiniDexed::PollWhileBusy`,
+`CSerialMIDIDevice::PollWhileBusy`), `CMiniDexed::StartFallback`, and the C++ key map of
+`CPCKeyboard`: it now only queues the key reports, and `pckeyboard.lua` makes the notes.
+
+**Tests:** `tests/run-watchdog.sh` rewritten (a note at 250 ms of a 300 ms stall plays, one
+queued at 0 ms is skipped and its note off plays, serial bytes during a stall play after it,
+All Sound Off during a stall, the endless loop, two automatic resets, the manual and SysEx
+resets); `tests/run-fault.sh`: the notes sent while the handler fails are now dropped, and
+the panics show twice.
+- The rest of the QEMU suite differs only as intended, and was re-frozen: each panic twice in
+  the MIDI and parse tests (C++ then Lua), and the config hashes (the setting's new name:
+  with the name mapped back, the resolved settings of all 30 files are the same).
+  `tests/host/config-equiv.sh` maps the rename and still finds 0 differences.
+- Kernel sizes within 1 KB of before (Pi 4: 3,957,848 bytes with static data).
+
 ## Open problems
 
 1. **Main-loop stalls.**
@@ -720,7 +769,8 @@ files Circle or the boot loader read stay as they are: `config.txt`, `cmdline.tx
      write (21 ms in QEMU), the parse and the serialization (11–13 ms); notes wait for them.
    - Measure on a Pi 4 before splitting them further.
 2. **Handler errors.** Fixed in Step 8: errors are isolated per event and per main-loop
-   part, and the failed message goes to the C++ fallback. (The stale state of the C++ raw
+   part; the failed message went to the C++ fallback, and since that was removed (after
+   Step 11) it is dropped. (The stale state of the C++ raw
    parser went with Step 9: MIDI bytes are parsed only in C++.)
 3. **Kernel size.**
    - The limit (`KERNEL_MAX_SIZE`) covers the image **and its static data**; earlier
@@ -742,10 +792,11 @@ files Circle or the boot loader read stay as they are: `config.txt`, `cmdline.tx
 5. **UDP MIDI datagrams** are parsed as a byte stream since Step 9 (`CMIDIParser`); RTP-MIDI
    was parsed already. Untested: QEMU has no network MIDI input.
 6. **Minor:** the state of `md_test_midi_gen` is not `volatile` (test code only).
-7. **Long console lines stall QEMU's serial input.** After about 1,800 bytes of 900-byte
-   lines no more input arrives, even with no SysEx in them. Commands of ordinary length
-   work. The tests inject long SysEx from `.syx` files (`sysex FILE`) instead. Not seen on
-   hardware yet; the cause (Circle's 2 KB receive ring, or QEMU's PL011) is not known.
+7. **Long console input is cut at 2 KB in QEMU.** QEMU sends a command file at once, and
+   what Circle's 2048-byte receive ring holds before Lua reads it is all that arrives (found
+   after Step 11: a watchdog test file of 2,333 bytes stopped at byte 2,048).
+   `run-qemu.sh` warns about files over 2000 bytes. The tests inject long SysEx from
+   `.syx` files (`sysex FILE`). Typed input on hardware is read long before the ring fills.
 8. **Scripts run with full access** to the Lua state and the natives, as the SD card
    already gave. SysEx upload can be turned off (`lua.script_sysex = false`). A script that loops
    forever is stopped by the Step 8 watchdog.

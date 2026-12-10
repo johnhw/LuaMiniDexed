@@ -88,13 +88,6 @@ int md_midi_inject_packet (const char *pDevice, const uint8_t *pData, unsigned n
 	return CMIDIDevice::InjectPacket (pDevice, pData, nLength, nCable) ? 1 : 0;
 }
 
-// Lua failed on this message (bRaw: raw input) from a device: the C++
-// fallback plays it (raw input: C++ parses it). 0 if there is no device.
-int md_midi_fallback (const char *pDevice, const uint8_t *pData, unsigned nLength, int bRaw)
-{
-	return CMIDIDevice::Fallback (pDevice, pData, nLength, bRaw != 0) ? 1 : 0;
-}
-
 // Sends a MIDI message out of a device. Returns 0 if there is no device
 // with that name.
 int md_midi_send (const char *pDevice, const uint8_t *pMessage,
@@ -104,8 +97,8 @@ int md_midi_send (const char *pDevice, const uint8_t *pMessage,
 }
 
 // Notes are played with IRQs off: Lua calls these from the main loop, and
-// the C++ fallback (CMIDIDevice::HandleFallback, from a MIDI IRQ when the
-// queue is full) may play the same TG meanwhile.
+// a panic (CMIDIDevice::HandlePanic, from a MIDI IRQ) may silence the same
+// TG meanwhile.
 void md_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 {
 	if (!ValidTG (nTG)) return;

@@ -39,7 +39,6 @@ CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem
 	m_pConfig (pConfig),
 	m_pSerial (0),
 	m_Parser (MessageHandler, this),
-	m_bParsing (false),
 	m_pSendBuffer (0)
 {
 	// If the UART has already been claimed (serial debug logging via
@@ -89,18 +88,6 @@ void CSerialMIDIDevice::Process (void)
 	Receive ();
 }
 
-// From the Lua watchdog's timer IRQ, while Lua holds up the main loop
-// (CLuaEngine::SetBusyPoll): the bytes are parsed and played by C++, as
-// USB MIDI is. Not while the main loop is itself parsing (an injected
-// test message): the bytes then wait for the next poll.
-void CSerialMIDIDevice::PollWhileBusy (void)
-{
-	if (m_pSerial != 0 && !m_bParsing)
-	{
-		Receive ();
-	}
-}
-
 void CSerialMIDIDevice::Receive (void)
 {
 	u8 Buffer[100];
@@ -119,9 +106,7 @@ void CSerialMIDIDevice::Receive (void)
 
 void CSerialMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
 {
-	m_bParsing = true;
 	m_Parser.Parse (pData, nLength);
-	m_bParsing = false;
 }
 
 void CSerialMIDIDevice::MessageHandler (const u8 *pMessage, size_t nLength, void *pParam)

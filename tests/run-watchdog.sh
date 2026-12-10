@@ -1,14 +1,18 @@
 #!/bin/bash
 #
 # Watchdog and full reset test (Step 8):
-#   - Lua busy for 300 ms, a note arriving at 200 ms: C++ plays it (it took
-#     over after LuaWatchdogTakeover, 100 ms);
-#   - serial MIDI bytes in two chunks (running status) while C++ has taken
-#     over: the C++ parser (CMIDIParser) plays them;
-#   - a note on queued for Lua before the takeover is dropped when Lua
-#     comes back (too late), its note off still plays;
-#   - an endless loop is stopped after LuaWatchdogStop (1000 ms) and Lua
+#   - Lua busy for 300 ms, a note on at 250 ms: it waited 50 ms, under
+#     lua.late_note (100 ms), and plays when Lua comes back;
+#   - serial MIDI bytes in two chunks (running status) at 250 and 280 ms:
+#     parsed by C++ as they arrive, played when Lua comes back;
+#   - a note on queued at 0 ms: too late when Lua comes back, skipped; its
+#     note off still plays;
+#   - All Sound Off at 100 ms while Lua is busy: C++ silences the TGs at
+#     once, and Lua does too when it is back (two synth lines per TG);
+#   - an endless loop is stopped after lua.watchdog_stop (1000 ms) and Lua
 #     goes on;
+#   - main.tick() fails: an automatic full reset; again within 10 s: one
+#     in safe mode;
 #   - "reset": a new Lua state boots, the console goes on, notes play;
 #   - the reset SysEx (F0 7D 4D 44 05 01 F7): the same in safe mode, without
 #     startup.lua or the scripts (the settings are read).
@@ -22,30 +26,43 @@ REPO=$(cd "$TESTS/.." && pwd)
 OUT=$REPO/qemu/out
 . "$TESTS/expected.sh"
 
-# a Lua chunk that keeps the main loop for MS ms, then runs CODE
-busy() {
-	echo "lua local N=require'native'; local ffi=require'ffi'; local t=N.md_clock_us(); $2; while N.md_clock_us()-t < $1*1000 do $3 end; $4"
-}
+# The console's input must stay under 2048 bytes (Circle's serial buffer;
+# QEMU sends it all at once), so the busy loops use one helper:
+# B(ms, {{at_ms, device, byte, ...}, ...}) keeps the main loop for ms ms and
+# injects each message at its time (ttyS1: as raw serial bytes)
+helper="lua _G.B=function(ms,ev) local N,ffi=require'native',require'ffi'; local t,i=N.md_clock_us(),1; while N.md_clock_us()-t<ms*1000 do local e=ev[i]; if e and N.md_clock_us()-t>=e[1]*1000 then local n=#e-2; local b=ffi.new('uint8_t[?]',n,{unpack(e,3)}); if e[2]=='ttyS1' then N.md_midi_inject_raw(e[2],b,n) else N.md_midi_inject(e[2],b,n,0) end; i=i+1 end end end"
 {
 	echo "trace synth on"
-	echo "echo -- busy 300 ms; a note at 200 ms: C++ plays it"
-	busy 300 "local on=ffi.new('uint8_t[3]',0x90,60,100); local sent=false" \
-		"if not sent and N.md_clock_us()-t > 200000 then N.md_midi_inject('umidi1',on,3,0); sent=true end"
+	echo "$helper"
+	echo "echo -- busy 300 ms; a note on at 250 ms plays when Lua is back"
+	echo "lua B(300,{{250,'umidi1',0x90,60,100}})"
 	echo "wait 50"
 	echo "midi 80 3c 00"
-	echo "echo -- busy 300 ms; serial bytes at 150 and 200 ms (90 3E | 64 3E 00): C++ parses and plays them"
-	busy 300 "local a=ffi.new('uint8_t[2]',0x90,62); local b=ffi.new('uint8_t[3]',100,62,0); local n=0" \
-		"if n==0 and N.md_clock_us()-t > 150000 then N.md_midi_inject_raw('ttyS1',a,2); n=1 elseif n==1 and N.md_clock_us()-t > 200000 then N.md_midi_inject_raw('ttyS1',b,3); n=2 end"
+	echo "echo -- busy 300 ms; serial bytes at 250 and 280 ms (90 3E | 64 3E 00): played when Lua is back"
+	echo "lua B(300,{{250,'ttyS1',0x90,62},{280,'ttyS1',100,62,0}})"
 	echo "wait 50"
-	echo "echo -- a note on queued at 0 ms is dropped; its note off still plays"
-	busy 300 "local on=ffi.new('uint8_t[3]',0x90,62,100); local off=ffi.new('uint8_t[3]',0x80,62,0); N.md_midi_inject('umidi1',on,3,0)" \
-		"" "N.md_midi_inject('umidi1',off,3,0)"
+	echo "echo -- a note on queued at 0 ms is skipped; its note off (at 299 ms) still plays"
+	echo "lua B(300,{{0,'umidi1',0x90,62,100},{299,'umidi1',0x80,62,0}})"
+	echo "wait 50"
+	echo "echo -- All Sound Off at 100 ms while Lua is busy: C++ takes it at once"
+	echo "midi 90 43 64"
+	echo "lua B(300,{{100,'umidi1',0xB0,120,0}})"
 	echo "wait 50"
 	echo "echo -- an endless loop is stopped"
 	echo "lua while true do end"
 	echo "wait 50"
 	echo "midi 90 3d 64"
 	echo "midi 80 3d 00"
+	echo "echo -- main.tick() fails: an automatic reset"
+	echo "lua require('main').loop.ticks = 'x'"
+	echo "wait 300"
+	echo "lua print('safe mode', require'native'.md_safe_mode())"
+	echo "echo -- it fails again within 10 s: a reset in safe mode"
+	echo "lua require('main').loop.ticks = 'x'"
+	echo "wait 300"
+	echo "lua print('safe mode', require'native'.md_safe_mode())"
+	echo "midi 90 3f 64"
+	echo "midi 80 3f 00"
 	echo "echo -- full reset"
 	echo "reset"
 	echo "wait 100"
@@ -63,11 +80,11 @@ busy() {
 
 STATUS=0
 "$REPO/qemu/make-sd.sh" >/dev/null
-LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t 60 "$OUT/watchdog.cmd" || STATUS=1
+LUA_ERRORS_OK=1 LUA_STOP_OK=1 "$TESTS/run-qemu.sh" -t 60 "$OUT/watchdog.cmd" || STATUS=1
 {
-	grep "^synth key" "$OUT/watchdog.trace"
+	grep "^synth key\|^synth panic" "$OUT/watchdog.trace"
 	tr -d '\r' < "$OUT/watchdog.log" |
-		grep -a "lua: -- \|lua: lua: watchdog\|kernel: Full reset\|safe mode\|Safe mode\|C++ played" |
+		grep -a "lua: -- \|lua: lua: watchdog\|kernel: Full reset\|safe mode\|Safe mode\|late note ons\|Lua stopped\|main.tick() failed" |
 		grep -v "lua: > " | sed 's/^[0-9:.]* //; s/busy for [0-9]* ms/busy for N ms/'
 } > "$OUT/watchdog"
 expect watchdog "$OUT/watchdog" "watchdog: notes and log lines" || STATUS=1

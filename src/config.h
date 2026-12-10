@@ -120,6 +120,7 @@ public:
 	S (MIDIThru2Out,		"")					\
 	B (MIDIThruIgnoreClock,		false)					\
 	B (MIDIThruIgnoreActiveSensing,	false)					\
+	B (IgnoreAllNotesOff,		false)		/* the panics */	\
 	B (LCDEnabled,			true)					\
 	N (LCDPinEnable,		17)		/* GPIO chip numbers */	\
 	N (LCDPinRegisterSelect,	4)					\
@@ -169,7 +170,7 @@ public:
 	B (UDPMIDIEnabled,		false)					\
 	IP (UDPMIDIIPAddress)							\
 	N (MasterVolume,		64)					\
-	N (LuaWatchdogTakeover,		100)	/* ms, 0: off */	\
+	N (LuaLateNote,			100)	/* ms, 0: never */	\
 	N (LuaWatchdogStop,		1000)	/* ms, 0: never */	\
 	N (LuaWatchdogReboot,		0)	/* s, 0: never */	\
 	N (ResetButtonPin,		0)					\

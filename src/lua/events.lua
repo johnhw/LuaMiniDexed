@@ -8,20 +8,21 @@
 --
 --   events.on_event(function(event, data, length) ... end)
 --
--- gets the md_event itself first (fields routed, time, ...), for midi.lua.
+-- gets the md_event itself first (fields late, time, ...), for midi.lua.
 --
 --   events.on("raw", function(event, data, length) ... end)
 --
 -- gets the raw input that Lua parses (event.kind: 2 a USB keyboard report,
--- 3 UI input; see md_midi_route in luaapi.cpp). MIDI byte streams (serial,
+-- 3 UI input; see luaapi.h). MIDI byte streams (serial,
 -- UDP) are parsed in C++. The "event" and "midi" handlers do not see these.
 --
--- Every MIDI message comes here (midi.lua routes them all); C++ handles a
--- message itself only when Lua has stopped or the queue is full.
+-- Every MIDI message comes here. C++ plays nothing itself: only the panics
+-- (All Sound Off, Reset All Controllers, All Notes Off, System Reset) are
+-- also taken in C++ as they arrive, so that they work while Lua is busy.
 --
 -- Each event is handled on its own (fault.lua): if a handler fails, the
--- error is reported, the C++ fallback plays the message (or parses the
--- raw input), and the next event is handled as usual.
+-- error is reported, the event is dropped, and the next event is handled
+-- as usual. (A failing hook is removed before that: see hooks.lua.)
 
 local ffi = require "ffi"
 local native = require "native"
@@ -133,10 +134,6 @@ function M.drain()
 			M.failed = M.failed + 1
 			local is_raw = event.kind ~= 0
 			fault.report(is_raw and "raw input" or "midi", err)
-			-- an unrouted message was C++'s already
-			if is_raw or event.routed ~= 0 then
-				native.md_midi_fallback(name, data, n, is_raw and 1 or 0)
-			end
 		end
 	end
 end

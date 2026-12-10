@@ -22,6 +22,7 @@
 #include <circle/logger.h>
 #include <circle/synchronize.h>
 #include <circle/gpiopin.h>
+#include <circle/timer.h>
 #include <assert.h>
 #include <circle/usb/usbhcidevice.h>
 #include "usbminidexedmidigadget.h"
@@ -39,7 +40,9 @@ CKernel::CKernel (void)
 	m_GPIOManager (&mInterrupt),
  	m_I2CMaster (CMachineInfo::Get ()->GetDevice (DeviceI2CMaster), TRUE),
 	m_pSPIMaster (nullptr),
-	m_pDexed (0)
+	m_pDexed (0),
+	m_bLuaFailed (false),
+	m_nLastAutoReset (0)
 {
 	s_pThis = this;
 
@@ -166,14 +169,12 @@ bool CKernel::Initialize (void)
 	}
 
 	CLuaAPI::SetSynthesizer (m_pDexed);
-	m_Lua.SetBusyPoll (CMiniDexed::PollWhileBusy, m_pDexed);
-	m_Lua.StartWatchdog (m_Config.GetLuaWatchdogTakeover (), m_Config.GetLuaWatchdogStop (),
+	m_Lua.StartWatchdog (m_Config.GetLuaLateNote (), m_Config.GetLuaWatchdogStop (),
 			     m_Config.GetLuaWatchdogReboot (), m_Config.GetResetButtonPin (),
 			     m_Config.GetResetButtonHold ());
 	if (!m_Lua.Start ())
 	{
-		m_pDexed->StartFallback ();
-		m_pDexed->TakeOverNetwork ();
+		Reset (true);
 	}
 
 	return TRUE;
@@ -187,22 +188,55 @@ void CKernel::Reset (bool bSafe)
 {
 	LOGNOTE ("Full reset%s", bSafe ? " in safe mode" : "");
 
-	CLuaAPI::ResetRoutes ();	// C++ plays meanwhile
 	CLuaAPI::ClearQueue ();
-	if (!m_Lua.HasStopped ())
-	{
-		CLuaAPI::CallHook ("console", "before_reset");
-	}
+	CLuaAPI::CallHook ("console", "before_reset");	// also if the tick failed
 	m_pDexed->ResetToDefaults ();
 
 	if (   !m_Lua.Restart (bSafe)
 	    || (m_Config.Reload (&m_Lua), !m_Lua.Start ()))
 	{
-		m_pDexed->StartFallback ();
-		m_pDexed->TakeOverNetwork ();
+		if (!bSafe)
+		{
+			Reset (true);
+		}
+		else
+		{
+			LuaFailed ();
+		}
+
+		return;
 	}
 
+	m_bLuaFailed = false;
 	LOGNOTE ("Full reset done");
+}
+
+// Nothing plays MIDI now (only the panics and the reset SysEx are taken,
+// in C++); the reset button or SysEx tries again
+void CKernel::LuaFailed (void)
+{
+	LOGERR ("Lua did not start, even in safe mode: MIDI is not played");
+	m_bLuaFailed = true;
+	m_pDexed->TakeOverNetwork ();
+}
+
+// A full reset; in safe mode if Lua stopped within 10 s of the last one. If
+// that stops within 10 s too, Lua is left stopped (LuaFailed).
+void CKernel::LuaStopped (void)
+{
+	unsigned nNow = CTimer::GetClockTicks ();
+	bool bRecent = m_nLastAutoReset != 0 && nNow - m_nLastAutoReset < 10000000;
+	m_nLastAutoReset = nNow ? nNow : 1;
+
+	if (bRecent && m_Lua.IsSafe ())
+	{
+		LuaFailed ();
+
+		return;
+	}
+
+	LOGWARN ("Lua stopped: an automatic reset%s", bRecent ? " in safe mode" : "");
+	Reset (bRecent);
 }
 
 CStdlibApp::TShutdownMode CKernel::Run (void)
@@ -216,9 +250,9 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		m_pDexed->Process(bUpdated);
 
 		m_Lua.Tick ();
-		if (m_Lua.HasStopped ())
+		if (m_Lua.HasStopped () && !m_bLuaFailed)
 		{
-			m_pDexed->TakeOverNetwork ();	// only acts once
+			LuaStopped ();
 		}
 
 		unsigned nReset = m_Lua.TakeResetRequest ();

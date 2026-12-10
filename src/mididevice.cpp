@@ -166,14 +166,13 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		return;
 	}
 
+	// The panics are taken here too, so that they work even if Lua is
+	// busy, stuck or failing; Lua gets them as well (for its own state)
+	HandlePanic (pMessage, nLength);
+
 	// To the Lua event queue: lua/midi.lua handles the message. MIDI thru
 	// (above) stays in C++, for its latency.
-	if (CLuaAPI::PushMIDI (m_nEventDevice, pMessage, nLength, nCable))
-	{
-		return;
-	}
-
-	HandleFallback (pMessage, nLength);
+	CLuaAPI::PushMIDI (m_nEventDevice, pMessage, nLength, nCable);
 }
 
 // The controllers back to their rest positions (Reset All Controllers)
@@ -185,86 +184,55 @@ void CMIDIDevice::ResetControllers (unsigned nTG)
 	m_pSynthesizer->ControllersRefresh (nTG);
 }
 
-// Only if Lua does not take the message (it failed or stopped): the
-// instrument still plays. Notes, pitch bend, the modulation wheel,
-// sustain, all sound off, reset all controllers and all notes off, on each
-// TG's channel; System Reset (FF) silences every TG.
-void CMIDIDevice::HandleFallback (const u8 *pMessage, size_t nLength)
+// All Sound Off, Reset All Controllers and All Notes Off on each TG's
+// channel; System Reset (FF) silences every TG. These mean the same
+// whatever the scripts do with the notes. As in lua/midi.lua: All Notes
+// Off is ignored by a TG in omni mode (MIDI 1.0), and if the settings say
+// so (midi.ignore_all_notes_off).
+void CMIDIDevice::HandlePanic (const u8 *pMessage, size_t nLength)
 {
-	if (nLength >= 1 && pMessage[0] == 0xFF)
-	{
-		m_MIDISpinLock.Acquire ();
-		for (unsigned nTG = 0; nTG < m_pConfig->GetToneGenerators (); nTG++)
-		{
-			ResetControllers (nTG);
-			m_pSynthesizer->panic (0, nTG);
-		}
-		m_MIDISpinLock.Release ();
-
-		return;
-	}
-
-	if (nLength < 3 || pMessage[0] >= 0xF0)
+	bool bReset = nLength == 1 && pMessage[0] == 0xFF;
+	if (   !bReset
+	    && (   nLength != 3 || (pMessage[0] & 0xF0) != 0xB0
+		|| (   pMessage[1] != MIDI_CC_ALL_SOUND_OFF && pMessage[1] != 121
+		    && pMessage[1] != MIDI_CC_ALL_NOTES_OFF)))
 	{
 		return;
 	}
 
 	u8 ucChannel = pMessage[0] & 0x0F;
-	u8 ucType = pMessage[0] >> 4;
 
 	m_MIDISpinLock.Acquire ();
 
 	for (unsigned nTG = 0; nTG < m_pConfig->GetToneGenerators (); nTG++)
 	{
+		if (bReset)
+		{
+			ResetControllers (nTG);
+			m_pSynthesizer->panic (0, nTG);
+			continue;
+		}
+
 		if (m_ChannelMap[nTG] != ucChannel && m_ChannelMap[nTG] != OmniMode)
 		{
 			continue;
 		}
 
-		switch (ucType)
+		switch (pMessage[1])
 		{
-		case MIDI_NOTE_ON:
-			if (pMessage[2] > 0)
-			{
-				m_pSynthesizer->keydown (pMessage[1], pMessage[2], nTG);
-			}
-			else
-			{
-				m_pSynthesizer->keyup (pMessage[1], nTG);
-			}
+		case MIDI_CC_ALL_SOUND_OFF:
+			m_pSynthesizer->panic (pMessage[2], nTG);
 			break;
 
-		case MIDI_NOTE_OFF:
-			m_pSynthesizer->keyup (pMessage[1], nTG);
+		case 121:	// reset all controllers
+			ResetControllers (nTG);
 			break;
 
-		case MIDI_PITCH_BEND:
-			m_pSynthesizer->setPitchbend ((pMessage[1] | pMessage[2] << 7) - 0x2000, nTG);
-			break;
-
-		case MIDI_CONTROL_CHANGE:
-			switch (pMessage[1])
+		case MIDI_CC_ALL_NOTES_OFF:
+			if (   m_ChannelMap[nTG] != OmniMode
+			    && !m_pConfig->GetIgnoreAllNotesOff ())
 			{
-			case MIDI_CC_MODULATION:
-				m_pSynthesizer->setModWheel (pMessage[2], nTG);
-				m_pSynthesizer->ControllersRefresh (nTG);
-				break;
-
-			case MIDI_CC_SUSTAIN:
-				m_pSynthesizer->setSustain (pMessage[2] >= 64, nTG);
-				break;
-
-			case MIDI_CC_ALL_SOUND_OFF:
-				m_pSynthesizer->panic (pMessage[2], nTG);
-				break;
-
-			case 121:	// reset all controllers
-				ResetControllers (nTG);
-				break;
-
-			case MIDI_CC_ALL_NOTES_OFF:
 				m_pSynthesizer->notesOff (pMessage[2], nTG);
-				break;
 			}
 			break;
 		}
@@ -302,11 +270,15 @@ bool CMIDIDevice::InjectMessage (const char *pDeviceName, const u8 *pMessage,
 
 void CMIDIDevice::HandleRaw (unsigned nKind, const u8 *pData, size_t nLength)
 {
-	// MIDI bytes are always parsed here, as they arrive (CMIDIParser)
-	if (   nKind == MD_EV_BYTES
-	    || !CLuaAPI::PushRaw (m_nEventDevice, nKind, pData, nLength))
+	// MIDI bytes are parsed here, as they arrive (CMIDIParser); the rest
+	// (key reports) Lua parses
+	if (nKind == MD_EV_BYTES)
 	{
 		ParseRaw (pData, nLength);
+	}
+	else
+	{
+		CLuaAPI::PushRaw (m_nEventDevice, nKind, pData, nLength);
 	}
 }
 
@@ -320,27 +292,6 @@ bool CMIDIDevice::InjectRaw (const char *pDeviceName, const u8 *pData, size_t nL
 
 	CMIDIDevice *pDevice = Iterator->second;
 	pDevice->HandleRaw (pDevice->GetRawKind (), pData, nLength);
-
-	return true;
-}
-
-bool CMIDIDevice::Fallback (const char *pDeviceName, const u8 *pData, size_t nLength,
-			    bool bRaw)
-{
-	TDeviceMap::const_iterator Iterator = s_DeviceMap.find (pDeviceName);
-	if (Iterator == s_DeviceMap.end ())
-	{
-		return false;
-	}
-
-	if (bRaw)
-	{
-		Iterator->second->ParseRaw (pData, nLength);
-	}
-	else
-	{
-		Iterator->second->HandleFallback (pData, nLength);
-	}
 
 	return true;
 }

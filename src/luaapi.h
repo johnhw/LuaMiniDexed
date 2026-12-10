@@ -54,8 +54,9 @@ class CUserInterface;
 		uint8_t cable;						\
 		uint8_t data[4];	/* bytes 0..3; longer messages: */	\
 					/* read them with md_ev_read_long() */	\
-		uint8_t routed;		/* 1: Lua handles it, C++ did not */	\
-					/* (see md_midi_route) */		\
+		uint8_t late;		/* 1: a note on that waited too */	\
+					/* long for Lua (lua.late_note): */	\
+					/* skip it */			\
 		uint8_t kind;		/* MD_EV_MIDI: a MIDI message; */	\
 					/* else raw input to parse (D2) */	\
 	} md_event;							\
@@ -69,9 +70,6 @@ class CUserInterface;
 					/* 6 key codes */			\
 		MD_EV_UI = 3,		/* UI input (device "ui"): */		\
 		MD_UI_ENCODER = 1,	/*   1, CKY040::TEvent, hold seconds */	\
-		MD_ROUTE_RAW = 0x10000,	/* md_midi_route: Lua parses the */	\
-					/* device's raw input */		\
-		MD_ROUTE_MENU = 0x20000,/* "ui": the menus are Lua's */	\
 		MD_MENU_UPDATE = 1,	/* md_menu_pending: redraw */	\
 		MD_MENU_UPDATE_PARAMETER = 2 /* a parameter changed */	\
 	};								\
@@ -154,18 +152,15 @@ extern "C"
 	X (int, md_fs_unlink, (const char *pPath))			\
 	X (int, md_fs_rename, (const char *pOld, const char *pNew))	\
 									\
-	/* MIDI (synthapi.cpp; md_midi_route in luaapi.cpp) */		\
+	/* MIDI (synthapi.cpp) */					\
 	X (int, md_midi_inject, (const char *pDevice, const uint8_t *pMessage, \
 				 unsigned nLength, unsigned nCable))	\
 	X (int, md_midi_send, (const char *pDevice, const uint8_t *pMessage, \
 			       unsigned nLength, unsigned nCable))	\
-	X (int, md_midi_route, (const char *pDevice, unsigned nMask))	\
 	X (int, md_midi_inject_raw, (const char *pDevice, const uint8_t *pData, \
 				     unsigned nLength))			\
 	X (int, md_midi_inject_packet, (const char *pDevice, const uint8_t *pData, \
 					unsigned nLength, unsigned nCable)) \
-	X (int, md_midi_fallback, (const char *pDevice, const uint8_t *pData, \
-				   unsigned nLength, int bRaw))		\
 									\
 	/* Synthesizer (synthapi.cpp) */				\
 	X (unsigned, md_tg_count, (void))				\
@@ -312,31 +307,21 @@ public:
 	static bool CallHook (const char *pModule, const char *pFunction);
 
 	// Event queue producers. RegisterDevice runs at task level; PushMIDI
-	// may be called from IRQ handlers on core 0. PushMIDI returns true if
-	// Lua will handle the message (it is routed to Lua, see md_midi_route,
-	// and was queued): the caller must not handle it then.
+	// may be called from IRQ handlers on core 0. PushMIDI returns false
+	// if the queue was full (the message is lost; md_ev_dropped counts).
 	static unsigned RegisterDevice (const char *pName);	// returns the device id
 	static bool PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 			      size_t nLength, unsigned nCable);
 
-	// Raw input of a transport (nKind: MD_EV_KEYS), for Lua to parse. Returns false (the caller parses it) unless the device is
-	// routed with MD_ROUTE_RAW and the event was queued. IRQ safe.
+	// Raw input of a transport (nKind: MD_EV_KEYS, MD_EV_UI), for Lua to
+	// parse. False if the queue was full. IRQ safe.
 	static bool PushRaw (unsigned nDevice, unsigned nKind,
 			     const uint8_t *pData, size_t nLength);
 
-	// Whether all of the bits of nMask are routed for the device
-	static bool IsRouted (unsigned nDevice, unsigned nMask);
-
-	// Routes all MIDI back to C++ (when Lua has stopped)
-	static void ResetRoutes (void);
-
-	// While suspended (Lua is stuck, see the watchdog in luaengine.cpp),
-	// nothing is queued: C++ handles every message. IRQ safe.
-	static void Suspend (bool bSuspend);
-
-	// After a suspension: the note ons still queued are too late, Lua
-	// skips them (their note offs, and all else, it still handles)
-	static void DropQueuedNoteOns (void);
+	// Marks the note ons that have waited in the queue for longer than
+	// nMaxAgeUs (Lua was busy): Lua skips them, as they would sound late.
+	// Their note offs, and all else, it still handles.
+	static void MarkLateNoteOns (unsigned nMaxAgeUs);
 
 	// Empties the queue (before the Lua state is made again)
 	static void ClearQueue (void);

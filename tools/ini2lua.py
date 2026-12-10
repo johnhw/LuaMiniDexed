@@ -400,6 +400,11 @@ def config_schema():
     return sections, entries
 
 
+# Settings since renamed: the old name, the new one
+RENAMED = {"LuaWatchdogTakeover": "LuaLateNote"}
+OLD_NAME = {new: old for old, new in RENAMED.items()}
+
+
 def old_config_value(name, raw):
     """The value an old version gave a setting from its ini text, in the
     new form; None if not set (or not valid, so the default)."""
@@ -432,7 +437,7 @@ def old_config_value(name, raw):
 
 
 def old_config_default(name):
-    kind, default = OLD_CONFIG[name]
+    kind, default = OLD_CONFIG[OLD_NAME.get(name, name)]
     if default is None:
         return None
     if kind == "bool":
@@ -447,7 +452,7 @@ def convert_config(inputs, defaults, warn):
     Lua text."""
     sections, entries = config_schema()
     names = {e["name"] for e in entries}
-    missing = set(OLD_CONFIG) - names
+    missing = {RENAMED.get(k, k) for k in OLD_CONFIG} - names
     assert not missing, "config.lua lacks %s" % sorted(missing)
     new_default = {e["name"]: e["default"] for e in entries}
     values = {}
@@ -464,6 +469,7 @@ def convert_config(inputs, defaults, warn):
                 notes.append("%s=%s" % (key, raw))
                 continue
             v = old_config_value(key, raw)
+            key = RENAMED.get(key, key)
             if v is None:		# not valid, or empty: the default
                 v = new_default[key] if defaults else old_config_default(key)
             values[key] = v

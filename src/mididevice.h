@@ -76,20 +76,13 @@ public:
 	static bool InjectPacket (const char *pDeviceName, const u8 *pData, size_t nLength,
 				  unsigned nCable);
 
-	// Lua failed on a message (or raw input) from the device with this
-	// name: the C++ fallback handler plays the message (raw input: C++
-	// parses it). Returns false if there is no such device.
-	static bool Fallback (const char *pDeviceName, const u8 *pData, size_t nLength,
-			      bool bRaw);
-
 protected:
 	void MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsigned nCable = 0);
 	void AddDevice (const char *pDeviceName);
 
-	// Raw input of the transport (nKind: MD_EV_BYTES or MD_EV_KEYS). Lua
-	// parses a key report if the device is routed so (MD_ROUTE_RAW); MIDI
-	// bytes, and key reports not routed so, go to ParseRaw.
-	// The parsed messages go to MIDIMessageHandler.
+	// Raw input of the transport (nKind: MD_EV_BYTES or MD_EV_KEYS). MIDI
+	// bytes go to ParseRaw, which passes the messages to
+	// MIDIMessageHandler; Lua parses key reports.
 	void HandleRaw (unsigned nKind, const u8 *pData, size_t nLength);
 	virtual void ParseRaw (const u8 *pData, size_t nLength) {}
 	virtual unsigned GetRawKind (void) const { return 0; }
@@ -99,14 +92,14 @@ private:
 	static void TraceHex (const u8 *pMessage, size_t nLength,
 			      char *pBuffer, size_t nSize);
 
-	void HandleFallback (const u8 *pMessage, size_t nLength);
+	void HandlePanic (const u8 *pMessage, size_t nLength);
 	void ResetControllers (unsigned nTG);
 
 private:
 	CMiniDexed *m_pSynthesizer;
 	CConfig *m_pConfig;
 
-	u8 m_ChannelMap[CConfig::AllToneGenerators];	// for the fallback
+	u8 m_ChannelMap[CConfig::AllToneGenerators];	// for the panics
 
 	std::string m_DeviceName;
 	unsigned m_nEventDevice;	// device id in the Lua event queue

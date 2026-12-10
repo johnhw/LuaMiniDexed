@@ -53,8 +53,6 @@ local SysEx, SysExEnd = 0xF0, 0xF7
 local ParamMIDIChannel = 9	-- CMiniDexed::TGParameterMIDIChannel
 local ParamPerfChannel = 8	-- CMiniDexed::ParameterPerformanceSelectChannel
 local Omni, Disabled = 16, 17	-- CMIDIDevice::OmniMode, Disabled
-local AllRoutes = 0xFFFF	-- md_midi_route mask: every message type
-local RouteRaw = 0x10000	-- ... and parse the raw input (MD_ROUTE_RAW)
 local EvKeys = 2			-- md_event.kind: MD_EV_KEYS
 local MaxSysEx = 4104		-- CMIDIParser::MaxSysEx (a DX7 bank dump)
 
@@ -582,7 +580,7 @@ function M.play(status, d1, d2)
 end
 
 local function handle(event, data, n)
-	if event.routed == 0 then return end
+	if event.late ~= 0 then return end	-- Lua was busy: too late to play
 	local kind = rshift(data[0], 4)
 	if (kind == NoteOn or kind == NoteOff) and n >= 3 then
 		record(event.time)
@@ -612,7 +610,6 @@ function M.start(cfg)
 	events.on_event(handle)
 	events.on("raw", raw)
 	M.configure(cfg)
-	N.md_midi_route("*", AllRoutes + RouteRaw)
 end
 
 return M
