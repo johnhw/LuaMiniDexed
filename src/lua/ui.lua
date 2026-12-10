@@ -3,7 +3,8 @@
 --   * MIDI buttons: CCs or notes on the MIDI button channel press them;
 --   * maps button events to menu events (M.ButtonEvents, data);
 --   * the rotary encoder: turns, press-and-turn, and reboot after holding
---     the switch for 2 minutes.
+--     the switch for EncoderRebootHold seconds (default 2 minutes).
+-- Button timeouts are in real time (buttons.lua).
 -- Menu events go to the menus (menu.lua), after the ui.event hooks.
 
 local native = require "native"
@@ -21,7 +22,7 @@ local Omni, Disabled = 16, 17
 local NoteOff, NoteOn, ControlChange = 0x8, 0x9, 0xB
 local MIDIPins = 128			-- MIDI button "pins" are CC + 128
 
-M.StepInterval = 100			-- us between button steps (BUTTONS_UPDATE_NUM_TICKS)
+M.StepInterval = 100			-- us between button steps at least
 
 -- Menu events (CUIMenu::TMenuEvent)
 M.Menu = {
@@ -44,7 +45,7 @@ M.ButtonNames = { "Prev", "Next", "Back", "Select", "Home", "PgmUp", "PgmDown",
 
 -- Encoder events (CKY040::TEvent)
 local Clockwise, CounterClockwise, SwitchDown, SwitchUp, SwitchHold = 0, 1, 2, 3, 7
-M.RebootHoldSeconds = 120
+M.RebootHoldSeconds = 120		-- EncoderRebootHold; 0: never
 
 local list = {}			-- the buttons, in step order
 local by_pin = {}		-- pin -> button
@@ -54,6 +55,7 @@ local midi_notes = false	-- MIDI buttons are notes, not CCs
 local shortcut_pin = 0
 local switch_pressed = false
 local last_step = 0
+local now_ms = 0			-- ms since the start, not wrapping
 
 local menus = nil			-- menu.lua (M.set_menus)
 
@@ -69,13 +71,14 @@ end
 function M.configure(cfg)
 	cfg = cfg or {}
 	list, by_pin, midi_levels = {}, {}, {}
-	local double = (cfg.DoubleClickTimeout or 400) * 10
-	local long = (cfg.LongPressTimeout or 600) * 10
+	local double = cfg.DoubleClickTimeout or 400
+	local long = cfg.LongPressTimeout or 600
 	if long < double then
 		print(("ui: LongPressTimeout (%d) should not be shorter than DoubleClickTimeout (%d)")
-			:format(long / 10, double / 10))
+			:format(long, double))
 		long = double
 	end
+	M.RebootHoldSeconds = cfg.EncoderRebootHold or 120
 
 	local function add(pin)
 		local b = by_pin[pin]
@@ -94,7 +97,8 @@ function M.configure(cfg)
 	end
 
 	local Triggers = { click = "click", doubleclick = "double_click", longpress = "long_press" }
-	-- GPIO buttons first, then MIDI buttons (a click only)
+	-- GPIO buttons first, then MIDI buttons (a click only: the MIDIButton
+	-- settings bind no other trigger)
 	for _, name in ipairs(M.ButtonNames) do
 		local pin = cfg["ButtonPin" .. name] or 0
 		if pin ~= 0 then
@@ -116,15 +120,17 @@ function M.configure(cfg)
 	shortcut_pin = cfg.ButtonPinShortcut or 0
 end
 
--- Steps every button, at most every M.StepInterval us (as CUIButtons::Update)
+-- Steps every button, at most every M.StepInterval us
 function M.tick()
 	local now = tonumber(N.md_clock_us()) % 4294967296
-	if (now - last_step) % 4294967296 < M.StepInterval then return end
+	local elapsed = (now - last_step) % 4294967296
+	if elapsed < M.StepInterval then return end
 	last_step = now
+	now_ms = now_ms + elapsed / 1000
 	for i = 1, #list do
 		local b = list[i]
 		local level = b.pin >= MIDIPins and midi_levels[b.pin] or N.md_gpio_read(b.pin)
-		local event = buttons.step(b, level)
+		local event = buttons.step(b, level, now_ms)
 		if event then menu(M.ButtonEvents[event]) end
 	end
 end
@@ -172,7 +178,8 @@ local function encoder(event, hold)
 			menu(up and "StepUp" or "StepDown")
 		end
 	elseif event == SwitchHold then
-		if hold >= M.RebootHoldSeconds then N.md_reboot() end
+		local limit = M.RebootHoldSeconds
+		if limit > 0 and hold >= limit then N.md_reboot() end
 	end
 end
 

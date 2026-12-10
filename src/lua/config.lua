@@ -146,6 +146,7 @@ M.settings = {
 	{ "EncoderEnabled",		"bool",   0 },
 	{ "EncoderPinClock",		"number", 10 },
 	{ "EncoderPinData",		"number", 9 },
+	{ "EncoderRebootHold",		"number", 120 },
 
 	{ "MIDIDumpEnabled",		"bool",   0 },
 	{ "ProfileEnabled",		"bool",   0 },

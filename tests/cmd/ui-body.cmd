@@ -46,7 +46,7 @@ midi b0 38 7f
 wait 30
 midi b0 38 00
 wait 30
-# value 63 is not a press; another channel; a held button (no long press)
+# value 63 is not a press; another channel; a held button (clicks on release)
 midi b0 2e 3f
 wait 30
 midi b5 2f 7f
