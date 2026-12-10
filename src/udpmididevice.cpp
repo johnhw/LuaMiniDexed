@@ -36,7 +36,8 @@ CUDPMIDIDevice::CUDPMIDIDevice (CMiniDexed *pSynthesizer,
 				      CConfig *pConfig)
 :	CMIDIDevice (pSynthesizer, pConfig),
 	m_pSynthesizer (pSynthesizer),
-	m_pConfig (pConfig)
+	m_pConfig (pConfig),
+	m_Parser (MessageHandler, this)
 {
 	AddDevice ("udp");
 }
@@ -123,7 +124,17 @@ void CUDPMIDIDevice::OnAppleMIDIDisconnect(const CIPAddress* pIPAddress, const c
 
 void CUDPMIDIDevice::OnUDPMIDIDataReceived(const u8* pData, size_t nSize)
 {
-	MIDIMessageHandler(pData, nSize, VIRTUALCABLE);
+	HandleRaw (MD_EV_BYTES, pData, nSize);
+}
+
+void CUDPMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
+{
+	m_Parser.Parse (pData, nLength);
+}
+
+void CUDPMIDIDevice::MessageHandler (const u8 *pMessage, size_t nLength, void *pParam)
+{
+	static_cast<CUDPMIDIDevice *> (pParam)->MIDIMessageHandler (pMessage, nLength, VIRTUALCABLE);
 }
 
 void CUDPMIDIDevice::Send(const u8 *pMessage, size_t nLength, unsigned nCable)

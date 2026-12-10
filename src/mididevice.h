@@ -87,7 +87,8 @@ protected:
 	void AddDevice (const char *pDeviceName);
 
 	// Raw input of the transport (nKind: MD_EV_BYTES or MD_EV_KEYS). Lua
-	// parses it if the device is routed so (MD_ROUTE_RAW), else ParseRaw.
+	// parses a key report if the device is routed so (MD_ROUTE_RAW); MIDI
+	// bytes, and key reports not routed so, go to ParseRaw.
 	// The parsed messages go to MIDIMessageHandler.
 	void HandleRaw (unsigned nKind, const u8 *pData, size_t nLength);
 	virtual void ParseRaw (const u8 *pData, size_t nLength) {}

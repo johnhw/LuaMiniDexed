@@ -24,6 +24,7 @@
 #define _serialmididevice_h
 
 #include "mididevice.h"
+#include "midiparser.h"
 #include "luaapi.h"
 #include "config.h"
 #include <circle/interrupt.h>
@@ -42,22 +43,26 @@ public:
 	boolean Initialize (void);
 
 	void Process (void);
+	void PollWhileBusy (void);	// IRQ: see the .cpp
 
 	void Send (const u8 *pMessage, size_t nLength, unsigned nCable = 0) override;
 
 protected:
-	// The running-status parser (Lua's is lua/midiparse.lua)
+	// The bytes go to CMIDIParser (MIDI 1.0), then MIDIMessageHandler
 	void ParseRaw (const u8 *pData, size_t nLength) override;
 	unsigned GetRawKind (void) const override { return MD_EV_BYTES; }
+
+private:
+	void Receive (void);
+	static void MessageHandler (const u8 *pMessage, size_t nLength, void *pParam);
 
 private:
 	CConfig *m_pConfig;
 
 	// Null if the UART is already in use (e.g. as the log device, "logdev=ttyS1")
 	CSerialDevice *m_pSerial;
-	unsigned m_nSerialState;
-	unsigned m_nSysEx;
-	u8 m_SerialMessage[MAX_MIDI_MESSAGE];
+	CMIDIParser m_Parser;
+	volatile bool m_bParsing;
 
 	CWriteBufferDevice *m_pSendBuffer;
 };

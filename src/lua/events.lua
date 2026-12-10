@@ -12,9 +12,9 @@
 --
 --   events.on("raw", function(event, data, length) ... end)
 --
--- gets the raw input of transports that Lua parses (event.kind: 1 MIDI
--- bytes, 2 a USB keyboard report; see md_midi_route in luaapi.cpp). The
--- "event" and "midi" handlers do not see these.
+-- gets the raw input that Lua parses (event.kind: 2 a USB keyboard report,
+-- 3 UI input; see md_midi_route in luaapi.cpp). MIDI byte streams (serial,
+-- UDP) are parsed in C++. The "event" and "midi" handlers do not see these.
 --
 -- Every MIDI message comes here (midi.lua routes them all); C++ handles a
 -- message itself only when Lua has stopped or the queue is full.

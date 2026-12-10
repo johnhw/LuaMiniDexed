@@ -3,6 +3,8 @@
 # Watchdog and full reset test (Step 8):
 #   - Lua busy for 300 ms, a note arriving at 200 ms: C++ plays it (it took
 #     over after LuaWatchdogTakeover, 100 ms);
+#   - serial MIDI bytes in two chunks (running status) while C++ has taken
+#     over: the C++ parser (CMIDIParser) plays them;
 #   - a note on queued for Lua before the takeover is dropped when Lua
 #     comes back (too late), its note off still plays;
 #   - an endless loop is stopped after LuaWatchdogStop (1000 ms) and Lua
@@ -31,6 +33,10 @@ busy() {
 		"if not sent and N.md_clock_us()-t > 200000 then N.md_midi_inject('umidi1',on,3,0); sent=true end"
 	echo "wait 50"
 	echo "midi 80 3c 00"
+	echo "echo -- busy 300 ms; serial bytes at 150 and 200 ms (90 3E | 64 3E 00): C++ parses and plays them"
+	busy 300 "local a=ffi.new('uint8_t[2]',0x90,62); local b=ffi.new('uint8_t[3]',100,62,0); local n=0" \
+		"if n==0 and N.md_clock_us()-t > 150000 then N.md_midi_inject_raw('ttyS1',a,2); n=1 elseif n==1 and N.md_clock_us()-t > 200000 then N.md_midi_inject_raw('ttyS1',b,3); n=2 end"
+	echo "wait 50"
 	echo "echo -- a note on queued at 0 ms is dropped; its note off still plays"
 	busy 300 "local on=ffi.new('uint8_t[3]',0x90,62,100); local off=ffi.new('uint8_t[3]',0x80,62,0); N.md_midi_inject('umidi1',on,3,0)" \
 		"" "N.md_midi_inject('umidi1',off,3,0)"

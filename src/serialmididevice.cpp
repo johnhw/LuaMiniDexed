@@ -38,8 +38,8 @@ CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem
 :	CMIDIDevice (pSynthesizer, pConfig),
 	m_pConfig (pConfig),
 	m_pSerial (0),
-	m_nSerialState (0),
-	m_nSysEx (0),
+	m_Parser (MessageHandler, this),
+	m_bParsing (false),
 	m_pSendBuffer (0)
 {
 	// If the UART has already been claimed (serial debug logging via
@@ -56,8 +56,6 @@ CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem
 CSerialMIDIDevice::~CSerialMIDIDevice (void)
 
 {
-	m_nSerialState = 255;
-
 	delete m_pSendBuffer;
 	delete m_pSerial;
 }
@@ -88,120 +86,47 @@ void CSerialMIDIDevice::Process (void)
 
 	m_pSendBuffer->Update ();
 
-	// Read serial MIDI data
-	u8 Buffer[100];
-	int nResult = m_pSerial->Read (Buffer, sizeof Buffer);
-	if (nResult <= 0)
+	Receive ();
+}
+
+// From the Lua watchdog's timer IRQ, while Lua holds up the main loop
+// (CLuaEngine::SetBusyPoll): the bytes are parsed and played by C++, as
+// USB MIDI is. Not while the main loop is itself parsing (an injected
+// test message): the bytes then wait for the next poll.
+void CSerialMIDIDevice::PollWhileBusy (void)
+{
+	if (m_pSerial != 0 && !m_bParsing)
 	{
-		if(nResult!=0)
-			LOGERR("Serial.Read() error: %d\n",nResult);
-		return;
+		Receive ();
 	}
+}
 
-/*        if (m_pConfig->GetMIDIDumpEnabled ())
+void CSerialMIDIDevice::Receive (void)
+{
+	u8 Buffer[100];
+	int nResult;
+	while ((nResult = m_pSerial->Read (Buffer, sizeof Buffer)) != 0)
 	{
-		printf("Incoming MIDI data:");
-		for (uint16_t i = 0; i < nResult; i++)
+		if (nResult < 0)
 		{
-			if((i % 8) == 0)
-				printf("\n%04d:",i);
-			printf(" 0x%02x",Buffer[i]);
+			LOGERR ("Serial.Read() error: %d", nResult);
+			continue;	// the error is cleared; read on
 		}
-		printf("\n");
-	}*/
 
-	HandleRaw (MD_EV_BYTES, Buffer, nResult);
+		HandleRaw (MD_EV_BYTES, Buffer, nResult);
+	}
 }
 
 void CSerialMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
 {
-	// Process MIDI messages
-	// See: https://www.midi.org/specifications/item/table-1-summary-of-midi-message
-	// "Running status" see: https://www.lim.di.unimi.it/IEEE/MIDI/SOT5.HTM#Running-	
-	
-	for (size_t i = 0; i < nLength; i++)
-	{
-		u8 uchData = pData[i];
+	m_bParsing = true;
+	m_Parser.Parse (pData, nLength);
+	m_bParsing = false;
+}
 
-		if(uchData == 0xF0)
-		{
-			// SYSEX found (F0s past the buffer end are dropped)
-			if (m_nSysEx < MAX_MIDI_MESSAGE)
-				m_SerialMessage[m_nSysEx++]=uchData;
-			continue;
-		}
-
-		// System Real Time messages may appear anywhere in the byte stream, so handle them specially
-		if(uchData == 0xF8 || uchData == 0xFA || uchData == 0xFB || uchData == 0xFC || uchData == 0xFE || uchData == 0xFF)
-		{
-			MIDIMessageHandler (&uchData, 1);
-			continue;
-		}
-		else if(m_nSysEx > 0)
-		{
-			m_SerialMessage[m_nSysEx++]=uchData;
-			if ((uchData & 0x80) == 0x80 || m_nSysEx >= MAX_MIDI_MESSAGE)
-			{
-				if(uchData == 0xF7)
-					MIDIMessageHandler (m_SerialMessage, m_nSysEx);
-				m_nSysEx = 0;
-			}
-			continue;
-		}
-		else
-		{
-			switch (m_nSerialState)
-			{
-			case 0:
-			MIDIRestart:
-				if (   (uchData & 0x80) == 0x80		// status byte, all channels
-				    && (uchData & 0xF0) != 0xF0)	// ignore system messages
-				{
-					m_SerialMessage[m_nSerialState++] = uchData;
-				}
-				break;
-	
-			case 1:
-			case 2:
-			DATABytes:
-				if (uchData & 0x80)			// got status when parameter expected
-				{
-					m_nSerialState = 0;
-	
-					goto MIDIRestart;
-				}
-	
-				m_SerialMessage[m_nSerialState++] = uchData;
-	
-				if (   (m_SerialMessage[0] & 0xE0) == 0xC0
-				    || m_nSerialState == 3		// message is complete
-				    || (m_SerialMessage[0] & 0xF0) == 0xD0)   // channel aftertouch
-				{
-					MIDIMessageHandler (m_SerialMessage, m_nSerialState);
-	
-					m_nSerialState = 4; // State 4 for test if 4th byte is a status byte or a data byte 
-				}
-	
-				break;
-			case 4:
-				
-				if ((uchData & 0x80) == 0)  // true data byte, false status byte
-				{
-					m_nSerialState = 1;
-					goto DATABytes;
-				}
-				else 
-				{
-					m_nSerialState = 0;
-					goto MIDIRestart; 
-				}
-				break;
-			default:
-				assert (0);
-				break;
-			}
-		}
-	}
+void CSerialMIDIDevice::MessageHandler (const u8 *pMessage, size_t nLength, void *pParam)
+{
+	static_cast<CSerialMIDIDevice *> (pParam)->MIDIMessageHandler (pMessage, nLength);
 }
 
 void CSerialMIDIDevice::Send (const u8 *pMessage, size_t nLength, unsigned nCable)

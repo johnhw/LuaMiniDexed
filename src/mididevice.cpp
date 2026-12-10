@@ -302,7 +302,9 @@ bool CMIDIDevice::InjectMessage (const char *pDeviceName, const u8 *pMessage,
 
 void CMIDIDevice::HandleRaw (unsigned nKind, const u8 *pData, size_t nLength)
 {
-	if (!CLuaAPI::PushRaw (m_nEventDevice, nKind, pData, nLength))
+	// MIDI bytes are always parsed here, as they arrive (CMIDIParser)
+	if (   nKind == MD_EV_BYTES
+	    || !CLuaAPI::PushRaw (m_nEventDevice, nKind, pData, nLength))
 	{
 		ParseRaw (pData, nLength);
 	}

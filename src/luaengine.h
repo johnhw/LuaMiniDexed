@@ -59,6 +59,12 @@ public:
 	bool IsWatchdogEnabled (void) const	{ return m_bWatchdogEnabled; }
 	void KickWatchdog (void);
 
+	// Called from the watchdog's timer IRQ every 10 ms while C++ has taken
+	// over (Lua holds up the main loop): for the inputs that the main loop
+	// polls (serial MIDI), so that they still play
+	typedef void TBusyPoll (void *pParam);
+	void SetBusyPoll (TBusyPoll *pHandler, void *pParam);
+
 	// A full reset (a new Lua state, the default performance), done by the
 	// main loop after the tick (TakeResetRequest). If Lua is stuck, the
 	// system reboots instead. IRQ safe.
@@ -122,6 +128,8 @@ private:
 	volatile unsigned m_nStops;		// interruptions during this tick
 	volatile unsigned m_nResetRequest;
 	volatile unsigned m_nWatchScale;
+	TBusyPoll *m_pBusyPoll;
+	void *m_pBusyParam;
 
 	static CLuaEngine *s_pThis;
 };

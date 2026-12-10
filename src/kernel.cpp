@@ -166,6 +166,7 @@ bool CKernel::Initialize (void)
 	}
 
 	CLuaAPI::SetSynthesizer (m_pDexed);
+	m_Lua.SetBusyPoll (CMiniDexed::PollWhileBusy, m_pDexed);
 	m_Lua.StartWatchdog (m_Config.GetLuaWatchdogTakeover (), m_Config.GetLuaWatchdogStop (),
 			     m_Config.GetLuaWatchdogReboot (), m_Config.GetResetButtonPin (),
 			     m_Config.GetResetButtonHold ());

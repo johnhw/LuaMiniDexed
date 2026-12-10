@@ -79,7 +79,9 @@ CLuaEngine::CLuaEngine (void)
 	m_bSuspended (false),
 	m_nStops (0),
 	m_nResetRequest (0),
-	m_nWatchScale (1)
+	m_nWatchScale (1),
+	m_pBusyPoll (0),
+	m_pBusyParam (0)
 {
 	s_pThis = this;
 }
@@ -380,6 +382,11 @@ void CLuaEngine::Watchdog (void)
 		CLuaAPI::Suspend (true);	// C++ plays every message from now
 	}
 
+	if (m_bSuspended && m_pBusyPoll != 0)
+	{
+		(*m_pBusyPoll) (m_pBusyParam);
+	}
+
 	if (m_nStopUs != 0 && nElapsed >= m_nStopUs)
 	{
 		// set again every period: the code may catch the error and go on
@@ -409,6 +416,13 @@ void CLuaEngine::EnableWatchdog (bool bEnable)
 		m_nTickStart = CTimer::GetClockTicks ();
 	}
 	m_bWatchdogEnabled = bEnable;
+}
+
+void CLuaEngine::SetBusyPoll (TBusyPoll *pHandler, void *pParam)
+{
+	m_pBusyPoll = 0;
+	m_pBusyParam = pParam;
+	m_pBusyPoll = pHandler;
 }
 
 void CLuaEngine::KickWatchdog (void)

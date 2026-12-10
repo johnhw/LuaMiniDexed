@@ -1,13 +1,14 @@
 -- midi.lua: MIDI handling: the TX816 and master volume SysEx, the
 -- performance select channel, the global expression channel, the system
 -- CCs, MIDI buttons and the per-TG channel messages and voice SysEx, for
--- every device. Serial MIDI and the PC keyboard arrive as raw input, which
--- Lua parses into messages; USB MIDI arrives as messages (C++ joins the
--- packets of a SysEx).
+-- every device. Every transport arrives as messages: C++ joins the packets
+-- of a USB SysEx and parses the byte streams of serial and UDP MIDI
+-- (CMIDIParser, as MIDI 1.0 says). The PC keyboard arrives as raw key
+-- reports, which pckeyboard.lua turns into notes.
 --
 -- MIDI thru stays in C++ (it runs as the message arrives, in the IRQ for
--- USB). Parsed messages go back through C++ (md_midi_inject), for its
--- trace and thru, and so come back here.
+-- USB). The PC keyboard's notes go back through C++ (md_midi_inject), for
+-- its trace and thru, and so come back here.
 --   midi.configure(cfg)            settings from minidexed.ini (config.lua)
 --   midi.latency                   note latency statistics, see below
 --   midi.send(device, data, n [, cable])   send a message (hook midi.out)
@@ -28,7 +29,6 @@ local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
 local events = require "events"
-local midiparse = require "midiparse"
 local pckeyboard = require "pckeyboard"
 local performance = require "performance"
 local hooks = require "hooks"
@@ -53,7 +53,8 @@ local ParamPerfChannel = 8	-- CMiniDexed::ParameterPerformanceSelectChannel
 local Omni, Disabled = 16, 17	-- CMIDIDevice::OmniMode, Disabled
 local AllRoutes = 0xFFFF	-- md_midi_route mask: every message type
 local RouteRaw = 0x10000	-- ... and parse the raw input (MD_ROUTE_RAW)
-local EvBytes, EvKeys = 1, 2	-- md_event.kind: MD_EV_BYTES, MD_EV_KEYS
+local EvKeys = 2			-- md_event.kind: MD_EV_KEYS
+local MaxSysEx = 4104		-- CMIDIParser::MaxSysEx (a DX7 bank dump)
 
 local function log(fmt, ...)
 	print("midi: " .. fmt:format(...))
@@ -286,10 +287,10 @@ local voice_dump = ffi.new("uint8_t[163]")
 -- Sends a message out of a device, unless a midi.out hook drops it.
 -- data: a uint8_t pointer, or a Lua string. Returns true if sent, else
 -- false and "dropped" (a hook) or "no device".
-local send_buf = ffi.new("uint8_t[?]", midiparse.MaxSysEx)
+local send_buf = ffi.new("uint8_t[?]", MaxSysEx)
 function M.send(device, data, n, cable)
 	if type(data) == "string" then
-		n = math.min(n or #data, midiparse.MaxSysEx)
+		n = math.min(n or #data, MaxSysEx)
 		ffi.copy(send_buf, data, n)
 		data = send_buf
 	end
@@ -585,23 +586,18 @@ local function handle(event, data, n)
 	message(events.device_name(event.device), data, n, event.cable)
 end
 
--- Raw input: a parser per device, made on its first input
+-- Raw input (the PC keyboard's key reports): a parser per device, made on
+-- its first input
 local parsers = {}
 
 local function raw(event, data, n)
+	if event.kind ~= EvKeys then return end
 	local p = parsers[event.device]
 	if not p then
 		local name = events.device_name(event.device)
-		local function emit(msg, len)
+		p = pckeyboard.new(function(msg, len)
 			N.md_midi_inject(name, msg, len, 0)
-		end
-		if event.kind == EvBytes then
-			p = midiparse.new(emit)
-		elseif event.kind == EvKeys then
-			p = pckeyboard.new(emit)
-		else
-			return
-		end
+		end)
 		parsers[event.device] = p
 	end
 	p(data, n)

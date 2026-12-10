@@ -293,8 +293,8 @@ void CLuaAPI::ClearQueue (void)
 
 // Sets the message types Lua handles for a device instead of the C++ MIDI
 // handler: bit n is status nibble n (bit 8 note off, bit 9 note on, ...).
-// With MD_ROUTE_RAW, the transport passes Lua its raw input (MIDI bytes,
-// key reports) to parse, instead of parsing it in C++.
+// With MD_ROUTE_RAW, the transport passes Lua its raw input (key reports)
+// to parse, instead of parsing it in C++. MIDI bytes are parsed in C++.
 // The device need not exist yet. "*" sets every device, including those
 // registered later. Returns the previous mask, or -1 if there are too
 // many devices.

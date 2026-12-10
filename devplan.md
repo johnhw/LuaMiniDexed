@@ -30,6 +30,7 @@ still open.
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Done |
 | 7 | Remove the quirks of the original code | Done (see "Step 7" below) |
 | 8 | Robustness: fallbacks, panic, full reset | Done (see "Step 8" below; hardware checks still to do) |
+| 9 | Move back to C++ what gains from it and has nothing to configure | Done (see "Step 9" below; hardware checks still to do) |
 
 ## Phases of Step 4
 
@@ -498,6 +499,60 @@ performance load; panic messages past a swallowing script) and `tests/run-watchd
   like any other; one in the allocator outside a protected call ends in Lua's panic handler.
 - The reset button and the reboot are untested on hardware (no GPIO in QEMU).
 
+## Step 9: what went back to C++
+
+The rule (CLAUDE.md): move back only what would be better in an interrupt handler, or for
+speed or concurrency, **and** has nothing a user would configure or a developer would tweak.
+
+**Moved: the MIDI byte-stream parser** (`src/midiparser.cpp`, `CMIDIParser`, a port of
+`midiparse.lua`, which is gone).
+- It is the MIDI 1.0 protocol: nothing to configure.
+- Serial bytes no longer go through the queue twice (raw bytes to Lua, then each parsed
+  message back through C++ for thru and again to Lua). Serial thru now runs as the bytes
+  are read, as USB thru does.
+- There is one parser instead of two. The C++ one, used while Lua was down or busy, still
+  had the old quirks; its stale state after a failed chunk (open problem 2) is gone too.
+- It is reusable: UDP MIDI datagrams now go through it as well (open problem 5). A
+  datagram may hold several messages or part of one; RTP-MIDI was already parsed.
+- Checked against `midiparse.lua` on the host: identical messages and too-long counts
+  for 300 random streams (every message type, running status, real-time bytes inside
+  messages, SysEx around and over the 4104-byte limit, random chunking). `run-parse.sh`
+  matches unchanged.
+- `MD_EV_BYTES` input is never queued now; `MD_ROUTE_RAW` still gives Lua the PC keyboard's
+  key reports (the key map is Lua's) and the UI input.
+
+**Moved: serial MIDI input while Lua holds up the main loop.** Serial is read by the main
+loop, so during a Lua stall it went silent although the watchdog had given USB MIDI to C++,
+and after 0.65 s the 2 KB receive buffer overflowed. Now the watchdog timer (10 ms) also
+reads serial MIDI once C++ has taken over (`CLuaEngine::SetBusyPoll`,
+`CMiniDexed::PollWhileBusy`): the bytes are parsed and played by C++, up to 10 ms late.
+The hook is generic: other polled inputs can be added there. The watchdog test now checks
+serial bytes (split across chunks, running status) during a takeover; the IRQ read itself
+needs hardware (in QEMU the UART carries the log).
+
+**Kept in Lua, and why:**
+- Note and controller dispatch (`midi.lua`): channels, the CC maps, the system CCs and the
+  hooks are all configuration. Note latency is set mostly by how long a main-loop pass
+  takes, not by this dispatch (decision 5); to measure on hardware (`latency`).
+- Buttons (`buttons.lua`): the timings and actions are settings, the UI is not time
+  critical, and the reset button is already read by the watchdog timer. The rotary encoder
+  was always C++ (`CKY040`, in its IRQ).
+- PC keyboard (`pckeyboard.lua`): the key map is data to edit. It does not play while Lua
+  is stuck; it is a convenience input.
+- Performance load and save, voice banks, menus, display layout, settings, network
+  bring-up: file formats, layouts and choices that users change, none on a hot path.
+  (The slow steps are open problem 1.)
+- Already in C++: USB MIDI packets and SysEx joining, MIDI thru, voice SysEx checks, the
+  watchdog, the reset SysEx and the panic fallback.
+
+**Found, not changed (not Lua's):**
+- Network MIDI (UDP, RTP) runs in Circle tasks that the main loop schedules, so it stops
+  while Lua holds up the main loop. Reading it from an IRQ would mean changing Circle's
+  network stack.
+- The character LCD is written from the main loop; on I2C a full two-line redraw may take
+  tens of milliseconds, which notes then wait for (the original did the same). Writing only
+  the changed characters (in `display.lua`) would cut it. To measure on hardware.
+
 ## Open problems
 
 1. **Main-loop stalls.**
@@ -505,8 +560,8 @@ performance load; panic messages past a swallowing script) and `tests/run-watchd
      write (21 ms in QEMU), the parse and the serialization (11–13 ms); notes wait for them.
    - Measure on a Pi 4 before splitting them further.
 2. **Handler errors.** Fixed in Step 8: errors are isolated per event and per main-loop
-   part, and the failed message goes to the C++ fallback. Left: the C++ raw parser, given one
-   failed chunk, starts from its own (stale) state: at most a stray note.
+   part, and the failed message goes to the C++ fallback. (The stale state of the C++ raw
+   parser went with Step 9: MIDI bytes are parsed only in C++.)
 3. **Kernel size.**
    - The limit (`KERNEL_MAX_SIZE`) covers the image **and its static data**; earlier
      reports counted only the image. After phase G, image plus static data: Pi 5 4,046,744,
@@ -524,8 +579,8 @@ performance load; panic messages past a swallowing script) and `tests/run-watchd
    - Latency and behaviour still need checking on a Pi 4: a USB keyboard and the `latency`
      console command. The cleanup itself is tested only in QEMU so far.
    - The interpreter-only Pi 1/2/Zero builds are unmeasured, and QEMU here cannot run them.
-5. **UDP and RTP-MIDI datagrams** go to the handler as single messages and are not parsed by
-   Lua yet. Decide whether they get `midiparse.lua`.
+5. **UDP MIDI datagrams** are parsed as a byte stream since Step 9 (`CMIDIParser`); RTP-MIDI
+   was parsed already. Untested: QEMU has no network MIDI input.
 6. **Minor:** the state of `md_test_midi_gen` is not `volatile` (test code only).
 7. **Long console lines stall QEMU's serial input.** After about 1,800 bytes of 900-byte
    lines no more input arrives, even with no SysEx in them. Commands of ordinary length
@@ -554,16 +609,17 @@ fix only. What is left is kept on purpose (reason given).
   (MIDI 1.0 says so).
 - Kept: a bank bulk upload is checked but not stored (there is nowhere to store it yet).
 
-**Serial parser (D2)** (`midiparse.lua`): as MIDI 1.0 says now.
+**Serial parser (D2)** (`midiparse.lua`; in C++ since Step 9, `CMIDIParser`): as MIDI 1.0
+says now.
 - Fixed: system common messages (F1, F2, F3, F6) are passed on and thru; they cancel running
   status.
 - Fixed: F9 and FD are dropped without cancelling the message in progress.
 - Fixed: SysEx has its own buffer, so F0 in a channel message no longer corrupts it.
 - Fixed: F0 inside a SysEx starts a new one, and a status byte that ends a SysEx early
   starts its own message (it was lost).
-- Kept: SysEx longer than 4104 bytes is dropped, now counted in `midiparse.too_long`.
-- Kept: the C++ parser (`CSerialMIDIDevice::ParseRaw`), used only while Lua is down, keeps
-  the old behaviour.
+- Kept: SysEx longer than 4104 bytes is dropped, now counted (`CMIDIParser::GetTooLong`).
+- The old C++ parser, used only while Lua was down, kept the old behaviour until Step 9
+  replaced it.
 
 **USB MIDI** (`CMIDIKeyboard`):
 - Fixed: one SysEx buffer per cable, not per device.
@@ -686,6 +742,7 @@ fix only. What is left is kept on purpose (reason given).
 
 1. **MIDI:** all MIDI dispatch goes through Lua; C++ keeps only a minimal fallback handler
    for when Lua is down. **MIDI thru stays in C++** for its latency (decided at D2).
+   The parsing of byte streams went back to C++ in Step 9.
 2. **Kernel size:** embed Lua source for now. If space runs short, compress it, then use
    bytecode, then raise the limit.
 3. **Testing:** QEMU until much later. Real hardware means a Pi 4 only.

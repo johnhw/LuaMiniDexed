@@ -26,6 +26,8 @@
 #define _udpmididevice_h
 
 #include "mididevice.h"
+#include "midiparser.h"
+#include "luaapi.h"
 #include "config.h"
 #include "net/applemidi.h"
 #include "net/udpmidi.h"
@@ -46,6 +48,15 @@ public:
 	virtual void OnUDPMIDIDataReceived(const u8* pData, size_t nSize) override;
 	virtual void Send(const u8 *pMessage, size_t nLength, unsigned nCable = 0) override;
 
+protected:
+	// UDP MIDI datagrams are a byte stream for CMIDIParser: a datagram may
+	// hold several messages, or part of one (RTP-MIDI is parsed already)
+	void ParseRaw (const u8 *pData, size_t nLength) override;
+	unsigned GetRawKind (void) const override { return MD_EV_BYTES; }
+
+private:
+	static void MessageHandler (const u8 *pMessage, size_t nLength, void *pParam);
+
 private:
 	CMiniDexed *m_pSynthesizer;
 	CConfig *m_pConfig;
@@ -58,6 +69,7 @@ private:
 	unsigned m_UDPDestPort = 1999;
 	CIPAddress m_LastUDPSenderAddress;
 	unsigned m_LastUDPSenderPort = 0;
+	CMIDIParser m_Parser;		// last: it needs only this
 };
 
 #endif

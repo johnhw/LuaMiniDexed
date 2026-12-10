@@ -383,6 +383,15 @@ bool CMiniDexed::Initialize (void)
 	return true;
 }
 
+void CMiniDexed::PollWhileBusy (void *pParam)
+{
+	CMiniDexed *pThis = static_cast<CMiniDexed *> (pParam);
+	if (pThis->m_bUseSerial)
+	{
+		pThis->m_SerialMIDI.PollWhileBusy ();
+	}
+}
+
 void CMiniDexed::Process (bool bPlugAndPlayUpdated)
 {
 	CScheduler* const pScheduler = CScheduler::Get();

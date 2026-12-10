@@ -63,7 +63,8 @@ class CUserInterface;
 	enum								\
 	{								\
 		MD_EV_MIDI = 0,		/* a complete MIDI message */	\
-		MD_EV_BYTES = 1,	/* MIDI bytes from a stream (serial) */	\
+		MD_EV_BYTES = 1,	/* MIDI bytes (serial, UDP): C++ */	\
+					/* parses them, not queued */	\
 		MD_EV_KEYS = 2,		/* USB keyboard report: modifiers, */	\
 					/* 6 key codes */			\
 		MD_EV_UI = 3,		/* UI input (device "ui"): */		\
@@ -297,8 +298,7 @@ public:
 	static bool PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 			      size_t nLength, unsigned nCable);
 
-	// Raw input of a transport (nKind: MD_EV_BYTES, MD_EV_KEYS), for Lua to
-	// parse. Returns false (the caller parses it) unless the device is
+	// Raw input of a transport (nKind: MD_EV_KEYS), for Lua to parse. Returns false (the caller parses it) unless the device is
 	// routed with MD_ROUTE_RAW and the event was queued. IRQ safe.
 	static bool PushRaw (unsigned nDevice, unsigned nKind,
 			     const uint8_t *pData, size_t nLength);

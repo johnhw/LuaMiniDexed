@@ -64,6 +64,9 @@ public:
 	bool Initialize (void);
 
 	void Process (bool bPlugAndPlayUpdated);
+	// The inputs Process() polls, from an IRQ while Lua holds up the main
+	// loop (CLuaEngine::SetBusyPoll; pParam: this)
+	static void PollWhileBusy (void *pParam);
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	void Run (unsigned nCore);
