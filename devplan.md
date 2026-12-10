@@ -28,7 +28,7 @@ still open.
 | 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | Done (hardware checks still to do) |
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Done |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Done |
-| 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
+| 7 | Remove the quirks of the original code | Done (see "Step 7" below) |
 | 8 | Robustness: fallbacks, panic, full reset | Not started; the minimal C++ fallbacks exist (see the cleanup) |
 
 ## Phases of Step 4
@@ -214,8 +214,8 @@ side by side (`LuaMIDI`, `LuaPerformance`, `LuaSynth`, `route`, `perf on`, `synt
   redraw right after each `md_tg_set` and `md_global_set`, as C++ did.
 - `run-midi.sh` compares the number of deferred redraws ("menu event 3") rather than
   where they fall among MIDI-button menu events, which varies from run to run.
-- Quirk kept: a start-up performance that is not applied leaves every voice transposed to
-  24, whatever the voice says.
+- Quirk kept (until Step 7): a start-up performance that is not applied leaves every voice
+  transposed to 24, whatever the voice says.
 
 ### Done: I, network bring-up
 
@@ -440,8 +440,7 @@ and Lua stopping at run time (notes go on playing).
 - **Stays as it is:** files Circle reads itself (`cmdline.txt`, `config.txt`), and
   `performance.ini`.
 
-## Steps 7–8 in outline
-- **Step 7, quirks.** Fix the list below, each with a test that shows the new behaviour.
+## Step 8 in outline
 - **Step 8, robustness.**
   - A `pcall` around each handler. A failing user hook is disabled and logged; the base MIDI
     handler keeps playing. (Done for hooks in Step 5; the built-in handlers are not yet
@@ -494,121 +493,120 @@ and Lua stopping at run time (notes go on playing).
    already gave. SysEx upload can be turned off (`LuaScriptSysEx=0`). A script that loops
    forever hangs Lua; that is for the Step 8 watchdog.
 
-## Quirks of the original code (for Step 7)
+## Step 7: the quirks of the original code
 
-The Lua ports reproduce these on purpose, so that the equivalence tests hold.
+The Lua ports reproduced these on purpose, so that the equivalence tests held. Step 7 fixed
+most of them; each fix has a test case, and each re-frozen expected output changed for that
+fix only. What is left is kept on purpose (reason given).
 
-**MIDI dispatch (D1):**
-- Any CC on the global expression channel sets every TG's expression to its value, not
-  just CC 11.
-- Bank select on the performance select channel also changes the voice bank of the TGs on
-  that channel; only CC 7 is kept away from the TGs.
-- The TX816 parameter message is recognised by length and byte 3 alone; the maker ID and
-  end byte are not checked.
-- A dump request goes to the first TG on the channel; other SysEx goes to all of them.
-- System CCs work only on a channel that some TG listens to, only with 8 or more TGs, and
-  only for TGs 1–8.
-- Omni Off restores a remembered "previous channel"; All Notes Off is ignored by omni TGs.
-- MIDI buttons get every note and CC on their channel, including those that also play.
-- A bank bulk upload is checked but never stored.
-- A TX816 channel message for TG 9–16 on an 8-TG system: C++ writes a trace line and does
-  nothing more, Lua drops it. This is the only known difference.
+**MIDI dispatch (D1)** (`midi.lua`, `ui.lua`):
+- Fixed: only CC 11 on the global expression channel sets the expression (any CC did).
+- Fixed: bank select on the performance select channel selects the performance bank only,
+  no longer also the voice bank of the TGs on that channel.
+- Fixed: the TX816 parameter message is checked in full (maker 43, 1n, F7).
+- Fixed: system CCs work with any number of TGs (they needed 8 or more), for as many TGs as
+  a map lists (`midi.SystemCCMaps`). They still work only on channels that TGs listen to.
+- Fixed: a note or CC that is a MIDI button no longer also plays.
+- Kept: a dump request is answered once, by the first TG on the channel (one reply per
+  request); Omni Off restores the remembered channel; All Notes Off is ignored by omni TGs
+  (MIDI 1.0 says so).
+- Kept: a bank bulk upload is checked but not stored (there is nowhere to store it yet).
 
-**Serial parser (D2):**
-- System common messages (F1–F6: MTC, song position, song select, tune request) are
-  dropped, even for thru.
-- F9 and FD are not treated as real-time: they cancel the message in progress.
-- F0 inside a SysEx is stored as data.
-- SysEx and channel messages share one buffer, so a SysEx in the middle of a channel
-  message corrupts the channel message's status byte.
-- A SysEx ended by a status byte other than F7 is dropped, and that status byte is lost
-  too.
-- A SysEx longer than 4104 bytes is dropped silently.
+**Serial parser (D2)** (`midiparse.lua`): as MIDI 1.0 says now.
+- Fixed: system common messages (F1, F2, F3, F6) are passed on and thru; they cancel running
+  status.
+- Fixed: F9 and FD are dropped without cancelling the message in progress.
+- Fixed: SysEx has its own buffer, so F0 in a channel message no longer corrupts it.
+- Fixed: F0 inside a SysEx starts a new one, and a status byte that ends a SysEx early
+  starts its own message (it was lost).
+- Kept: SysEx longer than 4104 bytes is dropped, now counted in `midiparse.too_long`.
+- Kept: the C++ parser (`CSerialMIDIDevice::ParseRaw`), used only while Lua is down, keeps
+  the old behaviour.
 
-**USB MIDI (C++, `CMIDIKeyboard`):**
-- There is one SysEx buffer per device, not per cable.
-- A SysEx that fits in its first packet is never sent, and swallows the next message.
-- A status byte inside a SysEx drops both the SysEx and that message.
+**USB MIDI** (`CMIDIKeyboard`):
+- Fixed: one SysEx buffer per cable, not per device.
+- Fixed: a SysEx that fits in its first packet is sent (it swallowed the next message).
+- Fixed: a status byte inside a SysEx ends the SysEx, and its message is still handled.
+- Fixed: after an overlong SysEx, the rest is skipped up to F7 (it was passed on as
+  messages); stray data packets are dropped.
+- Tested with the `packet` console command (`md_midi_inject_packet`).
 
-**Buttons and encoder (E):**
-- Button time is counted in main-loop steps (at least 100 us apart), not in real time, so a
-  slow main loop stretches the timeouts.
-- The 16-bit step timer means a timeout above 6553 ms never ends.
-- A MIDI button held past the long-press timeout does nothing (MIDI buttons only click).
-- With a double click bound, a single click fires only when the double-click timeout ends.
-- The button names and events are fixed (11 GPIO, 11 MIDI); the Lua version has no limit, but
-  the settings name only these.
-- The encoder reboots after 120 s of holding the switch, with no setting.
+**Buttons and encoder (E)** (`buttons.lua`, `ui.lua`):
+- Fixed: button time is real time (ms), so a slow main loop no longer stretches the
+  timeouts, and timeouts above 6553 ms work.
+- Fixed: a button held long with no long press bound clicks on release (MIDI buttons did
+  nothing).
+- Fixed: the encoder's reboot hold is a setting, `EncoderRebootHold` (seconds, 0: never).
+- Kept: with a double click bound, a single click waits for the double click timeout (it
+  must, to know no second click follows).
+- Kept: the settings name 11 buttons; scripts can add more (`ui.ButtonNames`,
+  `ui.ButtonEvents`).
 
-**Menus (F):**
-- Program up/down never skips empty voices (it tests for the wrong events).
-- Program, bank and TG up/down find the current TG from stale menu stack entries.
-- The menus' performance bank starts at 0, not the loaded bank; the Load menu's bank
-  shortcut stops its search at the performance number.
-- Pan and TG volume displays assume 16 columns; the performance bank maximum is 128.
+**Menus (F)** (`menu.lua`):
+- Fixed: program up/down skips empty voices, at most one pass round the banks.
+- Fixed: program, bank and TG up/down act on the TG whose menus are open, read from the
+  live part of the menu stack (stale entries could pick another TG).
+- Fixed: the performance bank the menus show follows the loaded bank (it started at 0 and
+  missed bank changes over MIDI); the Load menu's bank shortcut searches from the bank.
+- Fixed: the volume and pan bars fit the display width (they assumed 16 columns); the
+  performance bank maximum is 127.
+- Fixed: modulation parameters are redrawn when MIDI changes them.
 
-**Performances (H1):**
-- A performance with no MIDI channel set on any TG is not applied (TG 1 goes to omni).
-- Save writes to the file of the last performance selected, even after a bank change.
-- Save as new records the name uncut (the file has 14 characters), and an empty name makes
-  the new performance invalid until the bank is listed again.
-- An invalid bank request is retried on every pass and blocks performance selects.
-- Voice data that is not hex is decoded with C++'s `npos` arithmetic.
-- C++ loaded performance voice data into inactive TGs through an unset pointer; the Lua
-  path skips them.
-- The start lists the banks in one step (about 45 ms in QEMU), as C++ did at boot.
+**Display (G)** (`display.lua`, `menu.lua`):
+- Fixed: both lines are cut and padded to the display width; the second line is placed
+  with a cursor move, not by the first line's wrap.
+- Fixed: viewing the voice name no longer writes it, and characters outside 32–126 step to
+  the nearest end first.
+- Kept: the boot text and the layout are `display.BootText` and `display.format`, which
+  scripts can change, but have no setting.
 
-**Display (G):**
-- The second line starts only because the first is exactly as wide as the display: if
-  PARAM and MENU together are too long, nothing is cut and the value line is misplaced.
-  Lines are not cut to the width either.
-- The boot text and the screen layout are fixed (now `display.BootText` and
-  `display.format`, but no setting).
-- Viewing the voice name writes it; names with bytes above 126 step oddly.
-- The Voice menu looped forever if all voices were empty (Lua stops after a pass).
-- Modulation parameters are not redrawn when MIDI changes them.
+**Performances (H1, B)** (`performance.lua`, `perf.lua`):
+- Fixed: a performance with no MIDI channel on any TG is applied (it was not). After any
+  load, if no TG has a channel, TG 1 goes to omni.
+- Fixed: a file that cannot be read or parsed is logged and not applied; the settings stay
+  as they were.
+- Fixed: Save as new records the name as the file has it (cut to 14 characters; an empty
+  name is "PerfNNNNNN"), so the new performance is valid at once.
+- Fixed: a request for a bank that does not exist is logged and dropped (it was retried on
+  every pass and blocked performance selects).
+- Fixed: voice data that is not 156 hex bytes is logged and ignored (it was decoded with
+  C++'s `npos` arithmetic).
+- Fixed: only the long name counts for `*.ini` (`000005_x.inibak` listed as `x.in`);
+  directories and hidden banks are skipped; `000003_.ini` is a valid performance, shown as
+  `Perf000003`.
+- Kept: Save writes to the file of the performance loaded, also after a bank change over
+  MIDI that loaded nothing.
+- Kept: the start lists the banks in one step (about 45 ms in QEMU, at boot only).
 
-**PC keyboard:**
-- The key map and velocity used to be hard-coded. They are now `pckeyboard.Keys` and
-  `pckeyboard.Velocity`, but there is no setting for them yet.
-- Modifier keys are ignored, so there is no octave shift.
+**Voice banks (C)** (`voices.lua`):
+- Fixed: the bank name is the whole name after `NNN_` (it ended at the first space), cut
+  to 30 characters.
+- Fixed: the header's substatus and byte count are checked; a wrong checksum is logged,
+  and the bank is loaded all the same (many banks in the wild have one).
+- Fixed: with headerless set, only a file of exactly 4096 bytes is bare voice data.
+- Fixed: hidden and system files are skipped.
+- Kept: of two files with the same bank number, the first in directory order wins (logged).
 
-**Configuration (Step 2):**
-- `properties.lua` copies Circle's parser and `strtoul`, including how negative numbers
-  wrap.
+**Start-up (J)** (`synth.lua`, `main.lua`):
+- Fixed: `PerformanceSelectChannel=16` is channel 16 (it meant omni; 17 and up are omni).
+- Fixed: the engine's controllers are set from the stored parameters at start-up (targets
+  1 against 7 until a performance was applied), and program 0 keeps its own transpose (24
+  was forced).
 
-**Performance files (B):**
-- A syntax error leaves the previous performance's settings in place.
-- `*.ini` also matches the 8.3 name, so `000005_x.inibak` lists as `x.in`.
-- A directory named `000009_Dir.ini` counts as a performance.
-- `000003_.ini` has an empty name. It isn't listed, but it still moves "last".
-- Hidden banks are listed; hidden performance files aren't.
-- A name with no digits (`abc_Bank`) crashes the C++ (`std::stoi`). Lua logs it and skips
-  it.
+**Network (I)** (`net.lua`, `CMiniDexed`):
+- Fixed: when the link goes down, every service of the host name is withdrawn (one was), so
+  none is listed twice when it comes back.
+- Fixed: the FTP service is published only when FTP is on.
+- Fixed: the FTP daemon gets the mDNS publisher (it got none), so an FTP `BYE` that reboots
+  withdraws the services.
+- Kept: the IP address screen stays until the next redraw; the syslog daemon is never
+  stopped and its port is `net.syslog_port`.
 
-**Start-up (J):**
-- `PerformanceSelectChannel=16` means omni, not channel 16 (`< Channels`).
-- The engine's controller targets are set to 1 (pitch) at start-up, while the stored
-  parameters say 7 (all three). They agree once a performance is applied.
-
-**Network (I):**
-- When the link goes down, only one of the two mDNS services is withdrawn
-  (`UnpublishService` by name removes the first match). When the link comes back, both are
-  published again, so a service can be listed twice.
-- The FTP service is published over mDNS even when FTP is off.
-- The FTP daemon gets the mDNS publisher before it exists, so an FTP `BYE` that reboots
-  never withdraws the services.
-- C++ stops (`LOGPANIC`) if an mDNS service cannot be published, for example when the
-  link is up without an address. `net.lua` logs it instead.
-- The IP address screen is written once and stays until the next redraw.
-- The syslog daemon is never stopped, and there is no way to set its port.
-
-**Voice banks (C):**
-- A bank name ends at its first space and is cut to 30 characters.
-- With headerless set, any file of 4096 bytes or more that isn't a valid bank loads as raw
-  data.
-- The substatus, byte count and checksum aren't checked.
-- The first file in directory order wins a duplicate bank number; hidden files count.
+**PC keyboard, configuration:**
+- Kept: the key map and velocity are `pckeyboard.Keys` and `pckeyboard.Velocity` (scripts can
+  change them); modifier keys are ignored.
+- Kept: `properties.lua` parses numbers as Circle does (`strtoul`, so negative numbers wrap);
+  `minidexed.lua` (Step 6) is the place for anything beyond that.
 
 ## How we test
 

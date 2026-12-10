@@ -8,13 +8,13 @@
 --   SD:/sysex/voice/Yamaha/0002_rom1b.SYX     bank 2 (index 1), "rom1b"
 --
 -- A file is the DX7 32-voice bulk dump: F0 43 0n 09 20 00, 4096 bytes of
--- voice data, checksum, F7. With headerless set, a file that is not one
--- but has 4096 bytes or more is taken as bare voice data.
+-- voice data, checksum, F7 (a wrong checksum is logged, and the bank is
+-- loaded all the same). With headerless set, a file of exactly 4096 bytes
+-- is taken as bare voice data. Hidden and system files are skipped.
 --
--- This is a port of CSysExFileLoader (src/sysexfileloader.cpp) and must
--- behave exactly like it until the C++ version is removed; the quirks noted
--- below are deliberate (to be fixed in Step 7). Indices are 0-based here, as
--- in C++; files and the user see them 1-based.
+-- A port of CSysExFileLoader (src/sysexfileloader.cpp), less the quirks
+-- fixed in Step 7. Indices are 0-based here, as in C++; files and the user
+-- see them 1-based.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -117,21 +117,32 @@ local function scan_number(name)
 	return n
 end
 
--- Loads one bank file; returns its voice data (4096 bytes) or nil
-local function read_bank(path, headerless)
+-- The DX7 checksum of voice data: the two's complement of the sum, 7 bits
+local function checksum(data)
+	local sum = 0
+	for i = 1, #data do sum = sum + data:byte(i) end
+	return band(-sum, 0x7F)
+end
+
+-- Loads one bank file; returns its voice data (4096 bytes), or nil. warn:
+-- for a wrong checksum.
+local function read_bank(path, headerless, warn)
 	local f = io.open(path, "rb")
 	if not f then return nil end
 	local data = f:read(M.FileSize) or ""
 	f:close()
 	local b = { data:byte(1, 6) }
-	-- Quirk: the substatus, byte count and checksum are not checked
-	if #data == M.FileSize and b[1] == 0xF0 and b[2] == 0x43 and b[4] == 0x09
+	if #data == M.FileSize and b[1] == 0xF0 and b[2] == 0x43 and b[3] < 0x10
+	   and b[4] == 0x09 and b[5] == 0x20 and b[6] == 0x00
 	   and data:byte(M.FileSize) == 0xF7 then
-		return data:sub(7, 6 + M.BankSize)
+		local voices = data:sub(7, 6 + M.BankSize)
+		if checksum(voices) ~= data:byte(M.FileSize - 1) then
+			warn("%s: checksum error (loaded all the same)", path)
+		end
+		return voices
 	end
-	-- Quirk: any file of 4096 bytes or more is taken, even one with a header
-	if headerless and #data >= M.BankSize then
-		return data:sub(1, M.BankSize)
+	if headerless and #data == M.BankSize then
+		return data
 	end
 	return nil
 end
@@ -149,16 +160,17 @@ function M.load(dir, headerless)
 		banks.log[#banks.log + 1] = fmt:format(...)
 	end
 
-	local function load_entry(path, name, depth)
+	local function load_entry(path, name, attrs, depth)
+		if band(attrs.attrib, 6) ~= 0 then return end	-- hidden, system
 		local bank = #name >= 5 and name:sub(-4):lower() == ".syx" and scan_number(name)
 		if not bank then
-			if lfs.attributes(path .. "/" .. name, "mode") == "directory" then
+			if attrs.mode == "directory" then
 				if depth >= M.MaxSubDirs then
 					warn("Too many nested subdirectories: %s", name)
 					return
 				end
-				for entry in lfs.dir(path .. "/" .. name) do
-					load_entry(path .. "/" .. name, entry, depth + 1)
+				for entry, a in lfs.entries(path .. "/" .. name) do
+					load_entry(path .. "/" .. name, entry, a, depth + 1)
 				end
 			else
 				warn("%s: Invalid filename format", name)
@@ -176,13 +188,13 @@ function M.load(dir, headerless)
 			return
 		end
 
-		local data = read_bank(path .. "/" .. name, headerless)
+		local data = read_bank(path .. "/" .. name, headerless, warn)
 		if data then
 			banks.data[index] = data
 			banks.file[index] = name
 			if index > banks.highest then banks.highest = index end
 			banks.count = banks.count + 1
-		elseif lfs.attributes(path .. "/" .. name, "mode") == "file" then
+		elseif attrs.mode == "file" then
 			warn("%s/%s: Invalid size or format", path, name)
 		end
 	end
@@ -191,8 +203,8 @@ function M.load(dir, headerless)
 		warn("Directory %s not found", dir)
 		return banks
 	end
-	for name in lfs.dir(dir) do
-		load_entry(dir, name, 0)
+	for name, attrs in lfs.entries(dir) do
+		load_entry(dir, name, attrs, 0)
 	end
 	return banks
 end
@@ -201,14 +213,13 @@ function M.is_valid(banks, index)
 	return banks.data[index] ~= nil
 end
 
--- The name after "NNN_" in the file name, without ".syx"
+-- The name after "NNN_" in the file name, without ".syx", spaces and all
+-- (cut to 30 characters)
 function M.bank_name(banks, index)
 	local file = banks.file[index]
 	if file and #file > 4 then
-		-- Quirk: as sscanf "%u_%30s", the name ends at the first space
-		-- and is cut to 30 characters
-		local rest = file:sub(1, -5):match("^%s*[+-]?%d+_%s*(%S+)")
-		if rest then return rest:sub(1, 30) end
+		local rest = file:sub(1, -5):match("^%s*[+-]?%d+_%s*(.-)%s*$")
+		if rest and rest ~= "" then return rest:sub(1, 30) end
 	end
 	return M.DefaultName
 end

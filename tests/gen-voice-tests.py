@@ -96,7 +96,17 @@ put("0001_dup.syx", syx(bank_data()))
 put("22_valid.syx", syx(bank_data()))
 put("0022_dupraw.syx", bank_data())
 
-# hidden files count
+# a wrong checksum (loaded, with a warning), a wrong byte count, a name
+# with spaces
+bad = bytearray(syx(bank_data()))
+bad[-2] ^= 0x01
+put("24_bad checksum.syx", bytes(bad))
+bad = bytearray(syx(bank_data()))
+bad[4] = 0x10
+put("25_badcount.syx", bytes(bad))
+put("26_Two Words Here.syx", syx(bank_data()))
+
+# hidden files are skipped
 put("23_hidden.syx", syx(bank_data()))
 hidden.append(root + "/23_hidden.syx")
 
