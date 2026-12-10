@@ -48,6 +48,11 @@ mmd -i "$IMG" ::/sysex ::/sysex/voice ::/performance
 rm -rf "$OUT/test" && python3 "$REPO/tests/gen-config-tests.py" "$OUT/test/config" >/dev/null
 rm -rf "$OUT/perftests" && python3 "$REPO/tests/gen-perf-tests.py" "$OUT/perftests"
 cp -r "$OUT/perftests/test/perf" "$OUT/test/"
+# minidexed.ini converted to Lua (tools/ini2lua.py), next to an empty ini:
+# "test configlua" checks that both give the same settings
+mkdir -p "$OUT/test/ini2lua"
+: > "$OUT/test/ini2lua/minidexed.ini"
+python3 "$REPO/tools/ini2lua.py" "$OUT/minidexed.ini" "$OUT/test/ini2lua/minidexed.lua"
 mcopy -s -i "$IMG" "$OUT/test" ::/	# config and performance test cases
 SOUNDPLANTAGE=${SOUNDPLANTAGE:-$HOME/build/Soundplantage}
 if [ -d "$SOUNDPLANTAGE/performance" ]; then

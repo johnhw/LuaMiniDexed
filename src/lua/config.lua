@@ -14,6 +14,22 @@
 --
 -- To add a simple setting, add a line to the "settings" table below and
 -- a field to CONFIG_FIELDS in config.cpp (if C++ needs to read it).
+--
+-- minidexed.lua: if a file of that name sits next to the ini (for the
+-- system, SD:/minidexed.lua), it runs after the ini is read, and every
+-- setting it assigns replaces the ini's:
+--
+--   SoundDevice = "i2s"
+--   LCDEnabled = true
+--   NetworkIPAddress = "192.168.1.20"       -- or { 192, 168, 1, 20 }
+--   if platform.MultiCore then ToneGenerators = 16 end
+--
+-- A value counts as if it were written in the ini (true is 1), so it is
+-- checked and resolved the same way. The file runs in a sandbox: it sees
+-- platform, ini(name) (the ini's text for a setting), and the math,
+-- string and table libraries. On an error, or if it runs too long, it is
+-- skipped as a whole and the ini stands. The C++ fallback
+-- (CConfig::LoadFallback) reads only the ini.
 
 local properties = require "properties"
 
@@ -181,12 +197,114 @@ end
 local ENGINE_MSFA, ENGINE_MKI, ENGINE_OPL = 0, 1, 2
 local ENCODER_DETENTS = { full = 4, half = 2, quarter = 1 }
 
+---------------------------------------------------------------------------
+-- minidexed.lua
+
+M.LuaMaxInstructions = 10000000	-- then the file is stopped
+
+-- A Lua value as the ini would have it, or nil if it cannot be one
+local function as_text(v)
+	local t = type(v)
+	if t == "boolean" then
+		return v and "1" or "0"
+	elseif t == "number" then
+		if v == math.floor(v) then return ("%d"):format(v) end
+		return tostring(v)
+	elseif t == "string" then
+		return v
+	elseif t == "table" and #v == 4 then		-- an IP address
+		for i = 1, 4 do
+			if type(v[i]) ~= "number" then return nil end
+		end
+		return table.concat(v, ".")
+	end
+	return nil
+end
+
+-- Runs the Lua file (if it exists) and puts the settings it assigns into
+-- the properties p. Returns a list of warnings and an error, or nil.
+local function apply_lua(p, path, platform)
+	local f = io.open(path, "rb")
+	if not f then return {}, nil end
+	local source = f:read("*a")
+	f:close()
+	local chunk, err = loadstring(source, "@" .. path)
+	if not chunk then return {}, err end
+
+	local pf = {}
+	for k, v in pairs(platform or {}) do pf[k] = v end
+	local sandbox = {
+		platform = pf,
+		ini = function(name) return p:string(name) end,
+		math = math, string = string, table = table,
+		tonumber = tonumber, tostring = tostring, type = type,
+		pairs = pairs, ipairs = ipairs, print = print,
+		error = error, assert = assert, select = select,
+	}
+	local env = setmetatable({}, { __index = sandbox })
+	setfenv(chunk, env)
+
+	-- A step limit: interpreted only, as compiled code does not count
+	jit.off(chunk, true)
+	debug.sethook(function() error("runs too long", 2) end, "", M.LuaMaxInstructions)
+	local ok, run_err = pcall(chunk)
+	debug.sethook()
+	if not ok then return {}, tostring(run_err) end
+
+	local warnings, set = {}, {}
+	local names = {}
+	for name in pairs(env) do names[#names + 1] = name end
+	table.sort(names)
+	for _, name in ipairs(names) do
+		local v = env[name]
+		if type(v) ~= "function" then	-- helpers are allowed
+			local text = as_text(v)
+			if text then
+				set[name] = text
+			else
+				warnings[#warnings + 1] = ("%s: not a setting value"):format(name)
+			end
+		end
+	end
+	for name, text in pairs(set) do p.props[name] = text end
+	return warnings, nil, set
+end
+
+-- Records the names the resolution reads, to find unknown settings
+local function recorder(p, asked)
+	local q = setmetatable({}, { __index = function(_, method)
+		local f = p[method]
+		if type(f) ~= "function" then return f end
+		return function(_, name, ...)
+			asked[name] = true
+			return f(p, name, ...)
+		end
+	end })
+	return q
+end
+
 -- Returns the resolved configuration table, and a parse error message or nil
 function M.load(path, platform)
 	platform = platform or M.platform
 	M.platform = platform		-- for later loads (tests)
 	local p, err = properties.load(path)
 	local c = {}
+
+	local lua_path = path:match("^(.*)%.[Ii][Nn][Ii]$")
+	local warnings, lua_err, set = {}, nil, nil
+	if lua_path then
+		lua_path = lua_path .. ".lua"
+		warnings, lua_err, set = apply_lua(p, lua_path, platform)
+		if lua_err then
+			print(("config: %s skipped: %s"):format(lua_path, lua_err))
+		elseif set and next(set) then
+			local n = 0
+			for _ in pairs(set) do n = n + 1 end
+			print(("config: %d settings from %s"):format(n, lua_path))
+		end
+	end
+	local asked = {}
+	p = recorder(p, asked)
 
 	for _, s in ipairs(M.settings) do
 		c[s[1]] = readers[s[2]](p, s[1], s[3])
@@ -224,6 +342,15 @@ function M.load(path, platform)
 	c.MIDIThru2In, c.MIDIThru2Out = thru_ports(p, "MIDIThru2")
 
 	c.EncoderDetents = ENCODER_DETENTS[p:string("EncoderResolution", "full")] or 4
+
+	for name in pairs(set or {}) do
+		if not asked[name] then
+			warnings[#warnings + 1] = ("%s: not a setting"):format(name)
+		end
+	end
+	table.sort(warnings)
+	for _, w in ipairs(warnings) do print(("config: %s: %s"):format(lua_path, w)) end
+	M.lua_warnings, M.lua_error = warnings, lua_err
 
 	if path == M.File then
 		M.current = c	-- the system configuration, for other modules
