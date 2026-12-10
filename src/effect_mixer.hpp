@@ -40,8 +40,12 @@ public:
 		assert(in);
 
 		if(multiplier[channel]!=UNITY_GAIN)
+		{
 			arm_scale_f32(in,multiplier[channel],tmp,buffer_length);
-		arm_add_f32(sumbufL, tmp, sumbufL, buffer_length);
+			arm_add_f32(sumbufL, tmp, sumbufL, buffer_length);
+		}
+		else
+			arm_add_f32(sumbufL, in, sumbufL, buffer_length);	// (tmp was unset)
 	}
 
 	void gain(uint8_t channel, float32_t gain)
@@ -94,6 +98,8 @@ public:
 		{
 			panorama[i][0] = UNITY_PANORAMA;
 			panorama[i][1] = UNITY_PANORAMA;
+			applied[i][0] = UNITY_PANORAMA * UNITY_GAIN;
+			applied[i][1] = UNITY_PANORAMA * UNITY_GAIN;
 		}
 
 		sumbufR=new float32_t[buffer_length];
@@ -125,12 +131,28 @@ public:
 
 		assert(in);
 
-		// left
-		arm_scale_f32(in, panorama[channel][0] * multiplier[channel], tmp, buffer_length);
-		arm_add_f32(sumbufL, tmp, sumbufL, buffer_length);
-		// right
-		arm_scale_f32(in, panorama[channel][1] * multiplier[channel], tmp, buffer_length);
-		arm_add_f32(sumbufR, tmp, sumbufR, buffer_length);
+		// left, then right. A changed gain (pan or level) ramps over
+		// the buffer from the one applied last, so that it does not click.
+		float32_t *sum[2] = { sumbufL, sumbufR };
+		for (unsigned side = 0; side < 2; side++)
+		{
+			float32_t target = panorama[channel][side] * multiplier[channel];
+			float32_t from = applied[channel][side];
+			if (target == from)
+			{
+				arm_scale_f32(in, target, tmp, buffer_length);
+			}
+			else
+			{
+				float32_t step = (target - from) / buffer_length;
+				for (uint16_t i = 0; i < buffer_length; i++)
+				{
+					tmp[i] = in[i] * (from + step * (i + 1));
+				}
+				applied[channel][side] = target;
+			}
+			arm_add_f32(sum[side], tmp, sum[side], buffer_length);
+		}
 	}
 
 	void getMix(float32_t* bufferL, float32_t* bufferR)
@@ -170,6 +192,7 @@ protected:
 	using AudioMixer<NN>::multiplier;
 	using AudioMixer<NN>::buffer_length;
 	float32_t panorama[NN][2];
+	float32_t applied[NN][2];	// the gains of the last buffer (ramps)
 	float32_t* sumbufR;
 };
 
