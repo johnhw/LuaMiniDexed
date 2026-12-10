@@ -434,6 +434,19 @@ void md_cpp_load_banks (void)
 	if (s_pSynth != 0) s_pSynth->TakeOverStartup (false);
 }
 
+void md_tg_controller (unsigned nTG, unsigned nKind, unsigned nRange, unsigned nAssign,
+		       unsigned nMode)
+{
+	if (s_pSynth != 0) s_pSynth->SetTGController (nTG, nKind, nRange, nAssign, nMode);
+}
+
+// Tests: the engine's own state of a TG, or of the effects (nTG < 0)
+void md_test_engine (int nTG, char *pDump, unsigned nSize)
+{
+	if (s_pSynth != 0) s_pSynth->DumpEngine (nTG, pDump, nSize);
+	else if (nSize > 0) pDump[0] = '\0';
+}
+
 unsigned md_master_volume_get (void)
 {
 	return s_pSynth != 0 ? s_pSynth->GetMasterVolume127 () : 0;

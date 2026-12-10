@@ -25,7 +25,7 @@ still open.
 | 1 | LuaJIT built into the kernel, "hello world" over serial | Done |
 | 2 | One small component rewritten and tested for equivalence (config loader) | Done |
 | 3 | Migration plan (`notes/lua-plan.md`) | Done |
-| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–I done; J next |
+| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–J done; the cleanup next |
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Not started (basic hooks exist: `events.on`) |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
 | 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
@@ -257,6 +257,34 @@ A ─┬─ B ── C ──────────────┐
   - With no network device, `UpdateNetwork` dereferenced a null `m_pNetDevice`; now the
     network is simply never up.
 
+### Done: J, boot
+
+- `main.start` runs `main.boot`, an ordered list of named steps that a script can change:
+  modules, own, synth, performance, network, console.
+- With `LuaSynth=1`, C++ sets none of the start-up state. The constructor and
+  `Initialize` skip the global and per-TG defaults (`ApplyGlobalDefaults`,
+  `ApplyTGDefaults`) and the program change log lines.
+- `synth.boot(cfg)` sets them, from `synth.defaults` (a table to change, no longer fixed
+  values):
+  - the master volume and the performance select channel, from the settings;
+  - reverb and compressor;
+  - each TG's volume, expression, program 0 and transpose;
+  - the engine's controllers (`md_tg_controller`, the engine only, as `Initialize` did);
+  - pan and reverb send.
+- C++ is left with constructing the hardware objects (kernel), the sound device and the
+  TGs, and the bookkeeping of its own copy (the performance bank, zeroed parameters).
+- **Fallback:** if `main.start()` fails, C++ applies all the defaults, program 0 and the
+  start-up performance (`TakeOverStartup`). Tested with a failure planted in the first
+  step: the `synth` trace from boot (`trace=1`) has the same 245 lines as a C++ start; only
+  the performance bank reset comes at another point.
+- **Tests:** `synth dump` now includes the engine's own state, through `md_test_engine`:
+  - for each TG: gain, controllers, master tune, portamento, mono, filter, compressor,
+    transpose, and the mixer gain and pans;
+  - for the effects: the reverb's stored coefficients and the master volume.
+
+  `tests/run-boot.sh` compares it after a C++ start and a LuaSynth start. A planted
+  controller fault is found in the case where no start-up performance is applied.
+
 ### Next
 - **H, the control layer of `CMiniDexed`.**
   - Per-TG and global parameter state, performance load and apply, and bank and program
@@ -288,8 +316,6 @@ A ─┬─ B ── C ──────────────┐
       select, bank names and stepping. With `LuaSynth`, C++ loads neither the banks nor
       the start-up performance: `main.lua` does (part of phase J). Audio checksums from
       the null sound device are compared.
-- **J, boot.** `main.lua` runs the start-up sequence; `kernel.cpp` only constructs hardware
-  objects.
 - **Cleanup (end of Step 4).**
   - Delete each C++ original, its reference copy in `luatest.cpp` and the temporary shims:
     `md_ui_midi`, `md_midi_prev_channel`, the `md_test_*` functions.
@@ -449,6 +475,11 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
 - Hidden banks are listed; hidden performance files aren't.
 - A name with no digits (`abc_Bank`) crashes the C++ (`std::stoi`). Lua logs it and skips
   it.
+
+**Start-up (J):**
+- `PerformanceSelectChannel=16` means omni, not channel 16 (`< Channels`).
+- The engine's controller targets are set to 1 (pitch) at start-up, while the stored
+  parameters say 7 (all three). They agree once a performance is applied.
 
 **Network (I):**
 - When the link goes down, only one of the two mDNS services is withdrawn

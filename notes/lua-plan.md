@@ -482,6 +482,12 @@ Ethernet on hardware are still to check.
 `main.lua` runs the whole start-up sequence: config, then synth, then performance, then UI.
 `kernel.cpp` constructs the hardware objects and calls Lua.
 
+**Done.** `main.boot` is an ordered list of steps. With `LuaSynth`, `synth.boot` sets the
+whole start-up state from `synth.defaults`. After a C++ start and a LuaSynth start, every
+parameter, voice and engine setting matches, for three start-up performances. The
+configuration is still read by C++ (through `config.lua`) before the hardware is made, as the
+hardware needs it.
+
 ### Then Step 4 (cleanup)
 
 - Delete each C++ original and its shadow comparison.

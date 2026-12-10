@@ -699,6 +699,16 @@ See `notes/lua-plan.md` for the plan.
   (164,760), Pi 2 3,283,820, Pi 1 3,441,036. The "about 210 KB left"
   given for phase F counted only the image file.
 
+### Phase J: the boot sequence in Lua
+
+* `main.boot` is the list of start-up steps that `main.start` runs.
+* With `LuaSynth=1`, `synth.boot` sets the start-up state from
+  `synth.defaults`; C++ skips `ApplyGlobalDefaults` and `ApplyTGDefaults`.
+* `md_test_engine(tg)` dumps the engine's own state (for `tg < 0`, the
+  reverb and the master volume); `synth dump` includes it, so
+  `tests/run-boot.sh` compares it. The mixer and the reverb gained test
+  getters (`getMultiplier`, `getPanorama`, `get_state`).
+
 ### Phase I: the network bring-up in Lua
 
 * With `LuaSynth=1`, C++ leaves the network to `lua/net.lua`: `net.start`

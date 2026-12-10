@@ -170,6 +170,16 @@ public:
 	// hands the synthesizer back, and applies the performance too if Lua
 	// did not start (bApply). Only acts once.
 	void TakeOverStartup (bool bApply);
+
+	// For synth.boot() (phase J): a TG's controller as the engine has it
+	// (kind 0 pitch bend: range and step; 1 modulation wheel, 2 foot,
+	// 3 breath, 4 aftertouch: range, assignment and mode), without the
+	// stored parameters, as Initialize() set it
+	void SetTGController (unsigned nTG, unsigned nKind, unsigned nRange,
+			      unsigned nAssign, unsigned nMode);
+	// Tests: the engine's own state of a TG, or (nTG < 0) of the effects
+	// and the master volume, as text
+	void DumpEngine (int nTG, char *pBuffer, unsigned nSize);
 	bool SavePerformance (bool bSaveAsDeault);
 	unsigned GetPerformanceSelectChannel (void);
 	void SetPerformanceSelectChannel (unsigned uCh);
@@ -419,6 +429,8 @@ private:
 
 	void LoadVoiceBanks (void);
 	void ApplyStartupPerformance (void);
+	void ApplyGlobalDefaults (void);	// not with LuaSynth: synth.boot()
+	void ApplyTGDefaults (unsigned nTG);
 	bool m_bLuaStartup;		// banks and start-up performance left to Lua
 	bool m_bStartupPerformanceOK;	// the start-up performance was read
 };

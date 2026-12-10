@@ -246,6 +246,11 @@ extern "C"
 	X (void, md_tg_store_voice, (unsigned nTG, unsigned nBank,	\
 				     unsigned nBankMSB, unsigned nProgram)) \
 	X (void, md_cpp_load_banks, (void))	/* if C++ has none (LuaSynth) */ \
+	/* A TG's controller in the engine only (phase J, synth.boot): */ \
+	/* kind 0 pitch bend (range, step), 1 mod wheel, 2 foot, 3 breath, */ \
+	/* 4 aftertouch (range, assignment, mode) */			\
+	X (void, md_tg_controller, (unsigned nTG, unsigned nKind, unsigned nRange, \
+				    unsigned nAssign, unsigned nMode))	\
 	/* Network bring-up (phase I, lua/net.lua). IP addresses are */	\
 	/* uint32_t, the first byte lowest; 0 is none (DHCP for nIP). */ \
 	/* md_net_start returns -1 if this build has no network. */	\
@@ -297,6 +302,7 @@ extern "C"
 	X (int, md_test_perf_save, (const char *pIn, const char *pOut, unsigned nTGs)) \
 	X (int, md_test_perf_list, (unsigned nTGs, char *pDump, unsigned nSize)) \
 	X (int, md_test_voices, (const char *pDir, int bHeaderless, char *pDump, unsigned nSize)) \
+	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG < 0: effects */ \
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
 	X (int, md_test_button, (const unsigned *pConfig, const uint8_t *pLevels, \
 				 unsigned nSteps, uint8_t *pEvents))	\

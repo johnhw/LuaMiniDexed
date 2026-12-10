@@ -109,6 +109,14 @@ public:
     void set_bypass(bool state) {bypass = state;};
     void tgl_bypass(void) {bypass ^=1;}
     float32_t get_level(void) {return reverb_level;}
+    // Tests: the settings as stored (size, input attenuation, damping, low
+    // pass, diffusion, level, bypass)
+    void get_state(float32_t *p)
+    {
+        p[0] = rv_time_k; p[1] = input_attn; p[2] = lp_hidamp_k; p[3] = lp_lodamp_k;
+        p[4] = rv_time_scaler; p[5] = master_lowpass_f; p[6] = in_allp_k;
+        p[7] = loop_allp_k; p[8] = reverb_level; p[9] = bypass;
+    }
 private:
     bool bypass = false;
     float32_t reverb_level;

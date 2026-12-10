@@ -77,6 +77,8 @@ public:
 			arm_fill_f32(0.0f, sumbufL, buffer_length);
 	}
 
+	float32_t getMultiplier(uint8_t channel) const { return multiplier[channel]; }	// tests
+
 protected:
 	float32_t multiplier[NN];
 	float32_t* sumbufL;
@@ -160,6 +162,8 @@ public:
 		if(sumbufR)
 			arm_fill_f32(0.0f, sumbufR, buffer_length);
 	}
+
+	float32_t getPanorama(uint8_t channel, unsigned side) const { return panorama[channel][side]; }	// tests
 
 protected:
 	using AudioMixer<NN>::sumbufL;

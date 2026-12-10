@@ -251,9 +251,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	}
 #endif
 
-	float masterVolNorm = (float)(pConfig->GetMasterVolume()) / 127.0f;
-	setMasterVolume(masterVolNorm);
-
 	// BEGIN setup tg_mixer
 	tg_mixer = new AudioStereoMixer<CConfig::AllToneGenerators>(pConfig->GetChunkSize()/2);
 	// END setup tgmixer
@@ -261,6 +258,29 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	// BEGIN setup reverb
 	reverb_send_mixer = new AudioStereoMixer<CConfig::AllToneGenerators>(pConfig->GetChunkSize()/2);
 	reverb = new AudioEffectPlateReverb(pConfig->GetSampleRate());
+	// END setup reverb
+
+	for (unsigned i = 0; i < ParameterUnknown; i++)
+	{
+		m_nParameter[i] = 0;
+	}
+
+	// With LuaSynth, main.lua sets the defaults (synth.boot)
+	if (!pConfig->GetLuaSynth ())
+	{
+		ApplyGlobalDefaults ();
+	}
+
+	SetParameter (ParameterPerformanceBank, 0);
+};
+
+// The start-up values of the global parameters (lua/synth.lua has them as
+// synth.defaults)
+void CMiniDexed::ApplyGlobalDefaults (void)
+{
+	float masterVolNorm = (float)(m_pConfig->GetMasterVolume()) / 127.0f;
+	setMasterVolume(masterVolNorm);
+
 	SetParameter (ParameterReverbEnable, 1);
 	SetParameter (ParameterReverbSize, 70);
 	SetParameter (ParameterReverbHighDamp, 50);
@@ -268,14 +288,35 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	SetParameter (ParameterReverbLowPass, 30);
 	SetParameter (ParameterReverbDiffusion, 65);
 	SetParameter (ParameterReverbLevel, 99);
-	// END setup reverb
 
 	SetParameter (ParameterCompressorEnable, 1);
 
 	SetPerformanceSelectChannel(m_pConfig->GetPerformanceSelectChannel());
-		
-	SetParameter (ParameterPerformanceBank, 0);
-};
+}
+
+// The start-up state of a TG, before the start-up performance
+void CMiniDexed::ApplyTGDefaults (unsigned i)
+{
+	assert (m_pTG[i]);
+
+	SetVolume (100, i);
+	SetExpression (127, i);
+	ProgramChange (0, i);
+
+	m_pTG[i]->setTranspose (24);
+
+	m_pTG[i]->setPBController (2, 0);
+	m_pTG[i]->setMWController (99, 1, 0); 
+
+	m_pTG[i]->setFCController (99, 1, 0); 
+	m_pTG[i]->setBCController (99, 1, 0);
+	m_pTG[i]->setATController (99, 1, 0);
+	
+	tg_mixer->pan(i,mapfloat(m_nPan[i],0,127,0.0f,1.0f));
+	tg_mixer->gain(i,1.0f);
+	reverb_send_mixer->pan(i,mapfloat(m_nPan[i],0,127,0.0f,1.0f));
+	reverb_send_mixer->gain(i,mapfloat(m_nReverbSend[i],0,99,0.0f,1.0f));
+}
 
 CMiniDexed::~CMiniDexed (void)
 {
@@ -311,7 +352,11 @@ bool CMiniDexed::Initialize (void)
 		m_bUseSerial = true;
 	}
 	
-	if (m_pConfig->GetMIDIRXProgramChange())
+	if (m_bLuaStartup)
+	{
+		// main.lua logs this
+	}
+	else if (m_pConfig->GetMIDIRXProgramChange())
 	{
 		int nPerfCh = GetParameter(ParameterPerformanceSelectChannel);
 		if (nPerfCh == CMIDIDevice::Disabled) {
@@ -325,27 +370,9 @@ bool CMiniDexed::Initialize (void)
 		LOGNOTE("Program Change: Disabled");
 	}
 
-	for (unsigned i = 0; i < m_nToneGenerators; i++)
+	for (unsigned i = 0; i < m_nToneGenerators && !m_bLuaStartup; i++)
 	{
-		assert (m_pTG[i]);
-
-		SetVolume (100, i);
-		SetExpression (127, i);
-		ProgramChange (0, i);
-
-		m_pTG[i]->setTranspose (24);
-
-		m_pTG[i]->setPBController (2, 0);
-		m_pTG[i]->setMWController (99, 1, 0); 
-
-		m_pTG[i]->setFCController (99, 1, 0); 
-		m_pTG[i]->setBCController (99, 1, 0);
-		m_pTG[i]->setATController (99, 1, 0);
-		
-		tg_mixer->pan(i,mapfloat(m_nPan[i],0,127,0.0f,1.0f));
-		tg_mixer->gain(i,1.0f);
-		reverb_send_mixer->pan(i,mapfloat(m_nPan[i],0,127,0.0f,1.0f));
-		reverb_send_mixer->gain(i,mapfloat(m_nReverbSend[i],0,99,0.0f,1.0f));
+		ApplyTGDefaults (i);
 	}
 
 	m_PerformanceConfig.Init(m_nToneGenerators);
@@ -2338,13 +2365,84 @@ void CMiniDexed::TakeOverStartup (bool bApply)
 
 	if (bApply)
 	{
-		// What Initialize() left to main.lua
+		// What the constructor and Initialize() left to main.lua
+		ApplyGlobalDefaults ();
 		for (unsigned i = 0; i < m_nToneGenerators; i++)
 		{
-			ProgramChange (0, i);
+			ApplyTGDefaults (i);
 		}
 		ApplyStartupPerformance ();
 	}
+}
+
+void CMiniDexed::SetTGController (unsigned nTG, unsigned nKind, unsigned nRange,
+				  unsigned nAssign, unsigned nMode)
+{
+	TRACE (TraceSynth, "tg_controller tg=%u kind=%u range=%u assign=%u mode=%u",
+	       nTG, nKind, nRange, nAssign, nMode);
+
+	assert (nTG < CConfig::AllToneGenerators);
+	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+	assert (m_pTG[nTG]);
+
+	switch (nKind)
+	{
+	case 0:	m_pTG[nTG]->setPBController (nRange, nAssign);		break;
+	case 1:	m_pTG[nTG]->setMWController (nRange, nAssign, nMode);	break;
+	case 2:	m_pTG[nTG]->setFCController (nRange, nAssign, nMode);	break;
+	case 3:	m_pTG[nTG]->setBCController (nRange, nAssign, nMode);	break;
+	case 4:	m_pTG[nTG]->setATController (nRange, nAssign, nMode);	break;
+	default:							break;
+	}
+}
+
+static int Micro (float32_t fValue)
+{
+	return (int) (fValue * 1000000.0f + (fValue < 0 ? -0.5f : 0.5f));
+}
+
+void CMiniDexed::DumpEngine (int nTG, char *pBuffer, unsigned nSize)
+{
+	assert (pBuffer && nSize > 0);
+	pBuffer[0] = '\0';
+
+	if (nTG < 0)
+	{
+		float32_t Reverb[10];
+		reverb->get_state (Reverb);
+		unsigned n = snprintf (pBuffer, nSize, "master %d reverb",
+				       Micro (nMasterVolume.load (std::memory_order_relaxed)));
+		for (unsigned i = 0; i < 10 && n < nSize; i++)
+		{
+			n += snprintf (pBuffer + n, nSize - n, " %d", Micro (Reverb[i]));
+		}
+		return;
+	}
+
+	if ((unsigned) nTG >= m_nToneGenerators)
+	{
+		return;
+	}
+
+	CDexedAdapter *pTG = m_pTG[nTG];
+	assert (pTG);
+	snprintf (pBuffer, nSize,
+		  "gain %d pb %u %u mw %u %u fc %u %u bc %u %u at %u %u tune %d porta %u %u %u"
+		  " mono %d filter %d %d comp %d transpose %u mix %d %d %d send %d %d %d",
+		  Micro (pTG->getGain ()), pTG->getPitchbendRange (), pTG->getPitchbendStep (),
+		  pTG->getModWheelRange (), pTG->getModWheelTarget (),
+		  pTG->getFootControllerRange (), pTG->getFootControllerTarget (),
+		  pTG->getBreathControllerRange (), pTG->getBreathControllerTarget (),
+		  pTG->getAftertouchRange (), pTG->getAftertouchTarget (),
+		  pTG->getMasterTune (), pTG->getPortamentoMode (), pTG->getPortamentoGlissando (),
+		  pTG->getPortamentoTime (), pTG->getMonoMode (),
+		  Micro (pTG->getFilterCutoff ()), Micro (pTG->getFilterResonance ()),
+		  pTG->getCompressor (), pTG->getVoiceDataElement (144),
+		  Micro (tg_mixer->getMultiplier (nTG)), Micro (tg_mixer->getPanorama (nTG, 0)),
+		  Micro (tg_mixer->getPanorama (nTG, 1)),
+		  Micro (reverb_send_mixer->getMultiplier (nTG)),
+		  Micro (reverb_send_mixer->getPanorama (nTG, 0)),
+		  Micro (reverb_send_mixer->getPanorama (nTG, 1)));
 }
 
 void CMiniDexed::StoreTGVoice (unsigned nBank, unsigned nBankMSB, unsigned nProgram, unsigned nTG)

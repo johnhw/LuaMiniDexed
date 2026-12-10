@@ -78,6 +78,7 @@ local banks = nil			-- voices.load(), while Lua owns the state
 local cpp_banks = false			-- C++ has its banks too (M.verify compares)
 local voice_buf = ffi.new("uint8_t[156]")
 local check_buf = ffi.new("uint8_t[156]")
+local engine_buf = ffi.new("char[512]")
 local dump_buf = ffi.new("uint8_t[163]")
 
 local function clamp(v, lo, hi)
@@ -422,15 +423,60 @@ function M.md_program(tg, program)
 	if tg < N.md_tg_max() then program_change(tg, program) end
 end
 
--- What CMiniDexed::Initialize left to Lua with LuaSynth: program 0 of each
--- TG's bank (the start-up performance comes next, from performance.lua).
--- Quirk: C++ then set the voice's transpose to 24 (middle C), which stays
--- if the performance is not applied.
+-- The start-up state (phase J), set by M.boot() before the start-up
+-- performance: what CMiniDexed's constructor and Initialize() set. Change
+-- before main.start() runs, e.g. from a script on the SD card.
+M.defaults = {
+	-- global parameters, in this order
+	globals = {
+		{ "ReverbEnable", 1 }, { "ReverbSize", 70 }, { "ReverbHighDamp", 50 },
+		{ "ReverbLowDamp", 50 }, { "ReverbLowPass", 30 }, { "ReverbDiffusion", 65 },
+		{ "ReverbLevel", 99 }, { "CompressorEnable", 1 },
+	},
+	-- each active TG
+	volume = 100, expression = 127, program = 0,
+	-- Quirk: the voice's transpose is set to 24 (middle C), which stays if
+	-- the start-up performance is not applied
+	transpose = 24,
+	-- the engine's controllers, without the stored parameters (a quirk:
+	-- the stored targets say otherwise until a performance sets them):
+	-- { kind (md_tg_controller), range, assignment or step, mode }
+	controllers = {
+		{ 0, 2, 0, 0 },		-- pitch bend: range 2, step 0
+		{ 1, 99, 1, 0 },	-- modulation wheel
+		{ 2, 99, 1, 0 },	-- foot
+		{ 3, 99, 1, 0 },	-- breath
+		{ 4, 99, 1, 0 },	-- aftertouch
+	},
+}
+
+-- The start-up with LuaSynth (main.lua): the master volume and the
+-- performance select channel from the settings, the defaults above, and
+-- program 0 of each TG's bank.
 local Transpose = 144			-- offset in the voice data
-function M.startup()
+function M.boot(cfg)
+	cfg = cfg or {}
+	local d = M.defaults
+	N.md_master_volume((cfg.MasterVolume or 64) / 127)
+	for _, g in ipairs(d.globals) do
+		M.md_global_set(M.G[g[1]], g[2])
+	end
+	-- 0: off, 1-15: that channel, more: omni (SetPerformanceSelectChannel;
+	-- quirk: 16 is omni too)
+	local ch = cfg.PerformanceSelectChannel or 0
+	M.md_global_set(M.G.PerformanceSelectChannel,
+			ch == 0 and Disabled or ch < 16 and ch - 1 or Omni)
 	for tg = 0, active - 1 do
-		M.md_program(tg, 0)
-		N.md_voice_data(tg, Transpose, 24)
+		local s = tgs[tg]
+		M.md_volume(tg, d.volume)
+		N.md_expression(tg, d.expression)
+		M.md_program(tg, d.program)
+		N.md_voice_data(tg, Transpose, d.transpose)
+		for _, c in ipairs(d.controllers) do
+			N.md_tg_controller(tg, c[1], c[2], c[3], c[4] or 0)
+		end
+		M.md_pan(tg, s.pan)
+		M.md_reverb_send(tg, s.reverb_send)
 	end
 end
 
@@ -549,6 +595,13 @@ function M.dump()
 	local g = {}
 	for p = 0, M.GlobalCount - 1 do g[#g + 1] = N.md_global_get(p) end
 	lines[#lines + 1] = "globals " .. table.concat(g, " ")
+	-- the engine's own state (phase J): what no parameter shows
+	for tg = 0, N.md_tg_count() - 1 do
+		N.md_test_engine(tg, engine_buf, 512)
+		lines[#lines + 1] = ("engine tg%d %s"):format(tg, ffi.string(engine_buf))
+	end
+	N.md_test_engine(-1, engine_buf, 512)
+	lines[#lines + 1] = "engine " .. ffi.string(engine_buf)
 	return lines
 end
 

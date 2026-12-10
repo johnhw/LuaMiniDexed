@@ -36,24 +36,63 @@ function M.own(on)
 	end
 end
 
+-- How program change is set up (C++ logged this at start-up)
+local function log_program_change(cfg)
+	if cfg.MIDIRXProgramChange == false then
+		print("Program Change: Disabled")
+		return
+	end
+	local ch = cfg.PerformanceSelectChannel or 0
+	if ch == 0 then
+		print("Program Change: Enabled for Voices")
+	elseif ch >= 16 then	-- quirk: 16 is omni too
+		print("Program Change: Enabled for Performances (Omni)")
+	else
+		print(("Program Change: Enabled for Performances (CH %d)"):format(ch))
+	end
+end
+
+-- The start-up sequence (phase J). C++ has read the settings (config.lua)
+-- and made the hardware objects: the sound device, the display, the MIDI
+-- devices. With LuaSynth, the steps after "modules" are Lua's: C++ set
+-- none of the state. Each step is { name, function(cfg) }; a script may
+-- add or replace steps before main.start() runs.
+M.boot = {
+	{ "modules", function(cfg)
+		synth.start(cfg)	-- LuaSynth: takes the state, loads the voice banks
+		midi.start(cfg)
+		ui.start(cfg)
+		menu.start(cfg)
+		if cfg.LuaPerformance then
+			menu.enable(true)	-- the C++ menus would show stale state
+		end
+		performance.start(cfg)
+	end },
+	{ "own", function(cfg)
+		if cfg.LuaSynth then M.own(true) end
+	end },
+	{ "synth", function(cfg)	-- the defaults and program 0
+		if cfg.LuaSynth then
+			log_program_change(cfg)
+			synth.boot(cfg)
+		end
+	end },
+	{ "performance", function(cfg)	-- the start-up performance (in steps)
+		if cfg.LuaSynth then performance.apply_startup() end
+	end },
+	{ "network", function(cfg)
+		if cfg.LuaSynth then net.start(cfg) end
+	end },
+	{ "console", function()
+		console.start()
+	end },
+}
+
 function M.start()
-	local cfg = config.current
-	synth.start(cfg)
-	midi.start(cfg)
-	ui.start(cfg)
-	menu.start(cfg)
-	if cfg and cfg.LuaPerformance then
-		menu.enable(true)	-- the C++ menus would show stale state
+	local cfg = config.current or {}
+	for _, step in ipairs(M.boot) do
+		step[2](cfg)
 	end
-	performance.start(cfg)
-	if cfg and cfg.LuaSynth then
-		M.own(true)
-		-- what CMiniDexed::Initialize left to Lua
-		synth.startup()
-		performance.apply_startup()
-		net.start(cfg)		-- also left to Lua (phase I)
-	end
-	console.start()
 	print("Lua main started")
 end
 
