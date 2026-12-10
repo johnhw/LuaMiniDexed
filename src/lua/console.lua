@@ -97,6 +97,27 @@ commands.midi = { function(args)
 	events.drain()
 end, "[DEVICE] HEX...", "inject a MIDI message (default device " .. DefaultMIDIDevice .. ")" }
 
+commands.sysex = { function(args)
+	local name, device = args[1], args[2] or DefaultMIDIDevice
+	if not name then return nil, "usage: sysex FILE [DEVICE]" end
+	local path = name:find(":") and name or ScriptDir .. name
+	local f, err = io.open(path, "rb")
+	if not f then return nil, err end
+	local data = f:read("*a")
+	f:close()
+	local count = 0
+	for msg in data:gmatch("\240[^\240\247]*\247") do
+		local buf = ffi.new("uint8_t[?]", #msg)
+		ffi.copy(buf, msg, #msg)
+		if native.md_midi_inject(device, buf, #msg, 0) == 0 then
+			return nil, "no MIDI device " .. device
+		end
+		events.drain()
+		count = count + 1
+	end
+	log("sysex: %d messages from %s", count, path)
+end, "FILE [DEVICE]", "inject the SysEx messages of a .syx file (relative to " .. ScriptDir .. ")" }
+
 commands.wait = { function(args)
 	local ms = tonumber(args[1])
 	if not ms then return nil, "usage: wait MS" end
@@ -252,6 +273,43 @@ commands.lua = { function(_, rest)
 		log("%s", table.concat(out, "\t"))
 	end
 end, "CODE", "run Lua code (expressions are printed)" }
+
+commands.script = { function(args)
+	local scripts = require "scripts"
+	local what, name = args[1], args[2]
+	if what == nil or what == "list" then
+		log("scripts loaded: %s", table.concat(scripts.list(), " "))
+		log("scripts on SD: %s", table.concat(scripts.files(), " "))
+		return
+	elseif what == "load" and name then
+		local ok, err = scripts.load_file(name)
+		if not ok then return nil, err end
+	elseif what == "unload" and name then
+		local ok, err = scripts.unload(name)
+		if not ok then return nil, err end
+	elseif what == "delete" and name then
+		scripts.unload(name)
+		local ok, err = scripts.delete(name)
+		if not ok then return nil, err end
+	elseif what == "reload" then
+		for _, n in ipairs(scripts.list()) do scripts.unload(n) end
+		scripts.load_all()
+	else
+		return nil, "usage: script [list|load NAME|unload NAME|delete NAME|reload]"
+	end
+end, "[list|load NAME|unload NAME|delete NAME|reload]",
+   "user scripts (" .. "SD:/lua/scripts/)" }
+
+commands.hooks = { function()
+	local list = require("hooks").list()
+	local points = {}
+	for point in pairs(list) do points[#points + 1] = point end
+	table.sort(points)
+	for _, point in ipairs(points) do
+		log("hook %s: %s", point, table.concat(list[point], " "))
+	end
+	log("hooks: %d points, %d errors", #points, require("hooks").errors)
+end, "", "the hook points in use and their handlers" }
 
 commands.run = { function(args)
 	if not args[1] then return nil, "usage: run FILE" end

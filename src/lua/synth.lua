@@ -278,7 +278,9 @@ local function program_change(tg, program)
 	-- the voice back out over serial MIDI, if the TG has a channel
 	if auto_dump and s.channel < 16 then
 		N.md_voice_dump(tg, dump_buf)
-		if N.md_midi_send("ttyS1", dump_buf, 163, 0) == 0 then
+		-- (midi.send: midi.lua requires this module)
+		local _, why = require("midi").send("ttyS1", dump_buf, 163, 0)
+		if why == "no device" then
 			print("No device found for name: ttyS1")
 		end
 	end

@@ -4,6 +4,9 @@
 --
 -- The menus are data: each menu is a list of items
 --   { name, handler, menu = submenu, param = n }
+-- Scripts add items with the menu.build hook (hooks.lua): a handler gets
+-- the menu events (M.Events) and writes the display; M.value_item makes
+-- an item that edits a value.
 -- and each editable parameter has a { min, max, step, format } entry.
 -- Behaviour, quirks included, is CUIMenu's; see notes/lua-plan.md (phase F)
 -- for the known quirks, kept until step 7.
@@ -15,6 +18,7 @@ local ffi = require "ffi"
 local native = require "native"
 local trace = require "trace"
 local perfs = require "performance"
+local hooks = require "hooks"
 
 local N = native
 local S = require "synth"
@@ -400,6 +404,27 @@ function H.global(event)
 	display(menu_name, item_name(),
 		format_value(M.GlobalParameters, param, S.md_global_get(param)),
 		value > p.min, value < p.max)
+end
+
+-- An item for scripts that edits a Lua value (see the menu.build hook):
+--   menu.value_item { name = "Transpose", get = fn(), set = fn(v),
+--                     min = -24, max = 24, step = 1, format = fn(v) }
+function M.value_item(spec)
+	local p = { min = spec.min or 0, max = spec.max or 127, step = spec.step or 1 }
+	local format = spec.format or tostring
+	return { name = spec.name, handler = function(event)
+		local value = spec.get()
+		if event == StepDown or event == StepUp then
+			value = step(value, p, event)
+			spec.set(value)
+			value = spec.get()
+		elseif event ~= Update and event ~= UpdateParameter then
+			return
+		end
+		local d = s.depth - 1
+		display(at(s.stack_parent[d], s.stack_item[d]).name, item_name(),
+			format(value), value > p.min, value < p.max)
+	end }
 end
 
 function H.voice_bank(event)
@@ -1055,6 +1080,9 @@ local function build()
 	m.edit_voice, m.operator, m.save = EditVoice, Operator, Save
 	m.pitch_bend, m.portamento, m.performance = PitchBend, Portamento, Performance
 	m.modulation, m.modulation_parameters = Modulation, ModulationParameters
+
+	-- Scripts add or change items here: hooks.on("menu.build", fn(menus))
+	hooks.run("menu.build", m)
 end
 
 ---------------------------------------------------------------------------
@@ -1136,6 +1164,12 @@ function M.start(cfg)
 	M.reset(cfg)
 	require("ui").set_menus(M, RouteMenu)
 	handle(Update)
+	-- A script added or removed a menu.build hook: build the menus again
+	-- (back at the main menu)
+	hooks.watch("menu.build", function()
+		M.reset(M.config)
+		handle(Update)
+	end)
 end
 
 return M

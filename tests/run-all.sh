@@ -36,7 +36,9 @@ for t in "$TESTS"/lua/*.lua; do
 	name=$(basename "$t" .lua)
 	[ "$name" == hash ] && continue		# a helper
 	printf "test %s\nquit 0\n" "$name" > "$OUT/test-$name.cmd"
-	run "test $name" "$TESTS/run-qemu.sh" -t 120 "$OUT/test-$name.cmd"
+	# the hooks test makes scripts and handlers fail on purpose
+	errors_ok=; [ "$name" == hooks ] && errors_ok=1
+	run "test $name" env LUA_ERRORS_OK=$errors_ok "$TESTS/run-qemu.sh" -t 120 "$OUT/test-$name.cmd"
 	sed -n "s/^.*lua: \(test $name: hash .*\)$/\1/p" "$OUT/test-$name.log" | tr -d '\r' > "$OUT/test-$name.hash"
 	run "test $name" expect "test-$name" "$OUT/test-$name.hash" "test $name"
 done
@@ -47,6 +49,7 @@ run ui "$TESTS/run-ui.sh"
 run menu "$TESTS/run-menu.sh"
 run boot "$TESTS/run-boot.sh"
 run net "$TESTS/run-net.sh"
+run scripts "$TESTS/run-scripts.sh"
 
 if [ ${#FAILED[@]} -eq 0 ]; then
 	echo "ALL PASSED"

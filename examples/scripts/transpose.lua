@@ -1,0 +1,49 @@
+-- transpose.lua: an example user script. Transposes the notes played on
+-- every channel, with a "Transpose" item at the end of the main menu.
+--
+-- Copy it to SD:/lua/scripts/ (it then loads at every boot), or send it
+-- over MIDI: tools/lua-sysex.py load transpose.lua --port "MiniDexed"
+--
+-- Each note off goes to the note its note on played, even if the
+-- transposition changed in between, so no note hangs.
+
+local hooks = require "hooks"
+local menu = require "menu"
+
+local transpose = 0
+local playing = {}	-- [channel * 128 + note] = the note played
+
+local function clamp(n)
+	return math.max(0, math.min(127, n))
+end
+
+hooks.on("midi.note_on", function(ch, note, _, msg)
+	local played = clamp(note + transpose)
+	playing[ch * 128 + note] = played
+	msg.data[1] = played
+end)
+
+hooks.on("midi.note_off", function(ch, note, _, msg)
+	local key = ch * 128 + note
+	msg.data[1] = playing[key] or clamp(note + transpose)
+	playing[key] = nil
+end)
+
+hooks.on("menu.build", function(menus)
+	table.insert(menus.main, menu.value_item {
+		name = "Transpose", min = -24, max = 24,
+		get = function() return transpose end,
+		set = function(v) transpose = v end,
+		format = function(v) return v > 0 and "+" .. v or tostring(v) end,
+	})
+end)
+
+return {
+	-- When the script is unloaded or replaced: release the notes it moved
+	unload = function()
+		local midi = require "midi"
+		for key, played in pairs(playing) do
+			midi.play(0x80 + math.floor(key / 128), played, 0)
+		end
+	end,
+}

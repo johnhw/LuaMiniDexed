@@ -1,0 +1,191 @@
+-- hooks.lua: named hook points, each with an ordered list of handlers.
+--
+--   hooks.on(point, fn [, opts])   add fn to a point; returns fn
+--   hooks.off(point, fn_or_name)   remove a handler
+--   hooks.run(point, ...)          call the handlers in order (see below)
+--   hooks.remove_owner(owner)      remove every handler of a script
+--   hooks.watch(point, fn)         fn(point) after the point's list changes
+--
+-- opts (or a string, the name):
+--   name   a name, unique for its owner in this point: adding a handler
+--          with the same owner and name replaces the old one
+--   order  a number, default 0: lower runs first; equal orders run in the
+--          order they were added
+--   owner  the script it belongs to; default hooks.owner, which
+--          scripts.lua sets while a script loads
+--
+-- hooks.run calls each handler with the arguments; the first that returns
+-- a true value ends the run, and run returns that value: for the input
+-- points this means "used up" (see below). A handler that raises an error
+-- is logged and removed; the others, and the built-in handling, go on.
+--
+-- The points that MiniDexed runs (scripts may run their own as well):
+--
+--   midi.in (device, data, n, cable)
+--       every MIDI message, before anything else. data is a uint8_t
+--       pointer, valid only during the call; its bytes may be changed in
+--       place. true: the message is used up.
+--   midi.note_on, midi.note_off (channel, note, velocity, msg)
+--   midi.poly_aftertouch (channel, note, value, msg)
+--   midi.cc (channel, controller, value, msg)
+--   midi.program (channel, program, msg)
+--   midi.aftertouch (channel, value, msg)
+--   midi.pitchbend (channel, value -8192..8191, msg)
+--   midi.sysex, midi.system (msg)
+--       after midi.in, by message type (a note on with velocity 0 is a
+--       note off). Channels are 0..15. msg = { device, data, n, cable },
+--       reused for each message. true: used up.
+--   midi.after (device, data, n, cable)
+--       after the built-in handling of a message that was not used up
+--   midi.out (device, data, n, cable)
+--       a message Lua sends (midi.send). true: not sent.
+--   ui.event (name)
+--       a menu event from the buttons or the encoder ("Select", "StepUp",
+--       ...), before the menus. true: used up.
+--   menu.build (menus)
+--       the menus were built (menu.lua, M.menus): add or change items.
+--       Adding a handler here rebuilds the menus.
+--   performance.load (perf, props)
+--       a performance file was read, before it is applied; perf may be
+--       changed. props: the file's settings (properties.lua), extra keys
+--       included.
+--   performance.applied (perf)
+--       a performance was applied
+--   performance.save (perf, extra)
+--       before a performance is written; append { key, value } to extra
+--       to write more keys
+--   tick (now_us)
+--       every pass of the main loop: return quickly
+
+local M = {}
+
+M.owner = nil
+
+-- point -> array of { fn, name, owner, order, seq }. An array is never
+-- changed: a change makes a new one, so a run in progress is not upset.
+-- A point without handlers has no entry, so callers can test
+-- hooks.lists[point] cheaply before calling run.
+local lists = {}
+M.lists = lists
+
+local watchers = {}
+local seq = 0
+
+local function log(fmt, ...)
+	print("hooks: " .. fmt:format(...))
+end
+
+local function changed(point)
+	local w = watchers[point]
+	if not w then return end
+	for i = 1, #w do
+		local ok, err = pcall(w[i], point)
+		if not ok then log("watcher of %s failed: %s", point, tostring(err)) end
+	end
+end
+
+-- A copy of point's list without the entries for which drop(e) is true
+local function filtered(point, drop)
+	local old = lists[point]
+	if not old then return nil, false end
+	local new = {}
+	for i = 1, #old do
+		if not drop(old[i]) then new[#new + 1] = old[i] end
+	end
+	return new, #new ~= #old
+end
+
+local function set(point, list)
+	lists[point] = #list > 0 and list or nil
+	changed(point)
+end
+
+function M.on(point, fn, opts)
+	assert(type(point) == "string", "hook point must be a string")
+	assert(type(fn) == "function", "hook handler must be a function")
+	if type(opts) == "string" then opts = { name = opts } end
+	opts = opts or {}
+	local owner = opts.owner or M.owner
+	local name = opts.name
+	local order = opts.order or 0
+	seq = seq + 1
+	local e = { fn = fn, name = name, owner = owner, order = order, seq = seq }
+
+	local list = filtered(point, function(o)
+		return o.fn == fn or (name ~= nil and o.name == name and o.owner == owner)
+	end) or {}
+	list[#list + 1] = e
+	table.sort(list, function(a, b)
+		if a.order ~= b.order then return a.order < b.order end
+		return a.seq < b.seq
+	end)
+	set(point, list)
+	return fn
+end
+
+function M.off(point, what)
+	local list, removed = filtered(point, function(o)
+		return o.fn == what or o.name == what
+	end)
+	if removed then set(point, list) end
+	return removed
+end
+
+function M.remove_owner(owner)
+	local points = {}
+	for point in pairs(lists) do points[#points + 1] = point end
+	for _, point in ipairs(points) do
+		local list, removed = filtered(point, function(o) return o.owner == owner end)
+		if removed then set(point, list) end
+	end
+end
+
+function M.watch(point, fn)
+	local w = watchers[point] or {}
+	w[#w + 1] = fn
+	watchers[point] = w
+end
+
+local function describe(e)
+	return ("%s%s"):format(e.owner and (e.owner .. ":") or "", e.name or ("#" .. e.seq))
+end
+M.describe = describe
+
+-- Errors: logged with a traceback, and the handler removed
+M.errors = 0
+local traceback = debug.traceback
+
+local function failed(point, e, err)
+	M.errors = M.errors + 1
+	log("%s handler %s failed, removed: %s", point, describe(e), tostring(err))
+	local list, removed = filtered(point, function(o) return o == e end)
+	if removed then set(point, list) end
+end
+
+function M.run(point, ...)
+	local list = lists[point]
+	if not list then return nil end
+	for i = 1, #list do
+		local e = list[i]
+		local ok, r = xpcall(e.fn, traceback, ...)
+		if not ok then
+			failed(point, e, r)
+		elseif r then
+			return r
+		end
+	end
+	return nil
+end
+
+-- { point = { "owner:name", ... }, ... } for the console
+function M.list()
+	local t = {}
+	for point, list in pairs(lists) do
+		local names = {}
+		for i = 1, #list do names[i] = describe(list[i]) end
+		t[point] = names
+	end
+	return t
+end
+
+return M

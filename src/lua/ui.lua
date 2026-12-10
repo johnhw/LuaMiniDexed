@@ -4,12 +4,13 @@
 --   * maps button events to menu events (M.ButtonEvents, data);
 --   * the rotary encoder: turns, press-and-turn, and reboot after holding
 --     the switch for 2 minutes.
--- Menu events go to the menus (menu.lua).
+-- Menu events go to the menus (menu.lua), after the ui.event hooks.
 
 local native = require "native"
 local events = require "events"
 local trace = require "trace"
 local buttons = require "buttons"
+local hooks = require "hooks"
 
 local N = native
 local M = {}
@@ -56,7 +57,9 @@ local last_step = 0
 
 local menus = nil			-- menu.lua (M.set_menus)
 
+-- A menu event, unless a ui.event hook uses it up (hooks.lua)
 local function menu(name)
+	if hooks.lists["ui.event"] and hooks.run("ui.event", name) then return end
 	local e = M.Menu[name]
 	if e and menus then menus.event(e) end
 end

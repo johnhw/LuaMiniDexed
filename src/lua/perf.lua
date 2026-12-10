@@ -144,8 +144,9 @@ local function format_value(value, kind)
 	return ("%d"):format(u32(value))
 end
 
--- The text CPerformanceConfig::Save writes for TGs 0..tg_count-1
-function M.serialize(perf, tg_count)
+-- The text CPerformanceConfig::Save writes for TGs 0..tg_count-1, then
+-- the { key, value } pairs of extra (from scripts), if given
+function M.serialize(perf, tg_count, extra)
 	local list = {}
 	for t = 0, tg_count - 1 do
 		local tg = perf.tg[t]
@@ -168,6 +169,9 @@ function M.serialize(perf, tg_count)
 	end
 	for _, s in ipairs(M.global_settings) do
 		list[#list + 1] = { s[1], format_value(perf[s[1]], s[3]) }
+	end
+	for _, kv in ipairs(extra or {}) do
+		list[#list + 1] = { tostring(kv[1]), tostring(kv[2]) }
 	end
 	return properties.serialize(list)
 end

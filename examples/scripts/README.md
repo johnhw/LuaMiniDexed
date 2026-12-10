@@ -1,0 +1,70 @@
+# MiniDexed user scripts
+
+A user script is a Lua file that hooks into MiniDexed while it runs: it can change or
+consume incoming MIDI, add menu items, add keys to performance files, react to button
+events, or run code on every main-loop pass.
+
+## Loading a script
+
+- **From the SD card:** put `NAME.lua` in `SD:/lua/scripts/`. Every script there loads at
+  boot, in name order (use `10-first.lua`, `20-second.lua` to set the order). Set
+  `LuaScripts=0` in `minidexed.ini` to stop this.
+- **Over MIDI, at run time:** `tools/lua-sysex.py` turns a file into SysEx messages.
+  - `--port NAME` sends them through python-mido and checks the answer to each one.
+  - `-o FILE.syx` writes a file for any SysEx tool, e.g. `amidi -p hw:1 -s FILE.syx -i 20`.
+
+  `--store` also writes the script to `SD:/lua/scripts/`, so it loads at every boot.
+  `tools/lua-sysex.py unload NAME [--delete]` removes it again. Set `LuaScriptSysEx=0` to
+  refuse scripts over MIDI.
+- **From the serial console:** `script` lists the scripts. `script load NAME`,
+  `script unload NAME`, `script delete NAME` and `script reload` manage them. `hooks`
+  lists the handlers in use.
+
+Loading a script with the name of a loaded one replaces it. A script that fails while
+loading is logged and skipped, and nothing it hooked in stays.
+
+## Writing a script
+
+A script runs once when it loads, and hooks itself in with `hooks.on`. Every hook added
+while it loads belongs to it and is removed when it is unloaded. It may return a table with
+an `unload` function, which is called first.
+
+```lua
+local hooks = require "hooks"
+
+-- Drop every note below middle C
+hooks.on("midi.note_on", function(channel, note, velocity, msg)
+	if note < 60 then return true end	-- true: used up, nothing plays it
+end)
+```
+
+A handler that raises an error is logged and removed. The other handlers and the built-in
+MIDI handling go on.
+
+The hook points and their arguments are listed at the top of `src/lua/hooks.lua`. In
+short:
+
+| Point | Called with | A true result |
+|---|---|---|
+| `midi.in` | every message: device, data, length, cable | uses it up |
+| `midi.note_on`, `midi.note_off`, `midi.cc`, `midi.program`, `midi.pitchbend`, `midi.aftertouch`, `midi.poly_aftertouch`, `midi.sysex`, `midi.system` | by message type | uses it up |
+| `midi.after` | a message after the built-in handling | – |
+| `midi.out` | a message Lua sends | drops it |
+| `ui.event` | a menu event name from a button or the encoder | uses it up |
+| `menu.build` | the menus, to add items (`menu.value_item`) | – |
+| `performance.load`, `performance.applied`, `performance.save` | the performance's settings | – |
+| `tick` | every main-loop pass | – |
+
+Some tips:
+- **Changing a message:** a MIDI handler may change the message's bytes in place
+  (`msg.data[1] = note + 12`).
+- **Making notes:** `require("midi").play(status, d1, d2)` plays a message as if it were
+  received, without the hooks.
+- **Order:** `hooks.on(point, fn, { order = -10 })` runs a handler before the others
+  (default 0).
+
+The rest of MiniDexed is open to scripts too, through its modules: `synth`, `performance`,
+`menu`, `midi`, `config.current`, and others.
+
+`transpose.lua` here is a complete example: it transposes the notes, keeps note offs
+matched to their note ons, adds a menu item and releases its notes when it is unloaded.

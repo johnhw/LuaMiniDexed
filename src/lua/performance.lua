@@ -20,6 +20,7 @@ local trace = require "trace"
 local perf = require "perf"
 local properties = require "properties"
 local lfs = require "lfs"
+local hooks = require "hooks"
 
 local N = native
 local S = require "synth"
@@ -309,6 +310,7 @@ local function apply(p)
 		S.md_global_set(i - 1, v)	-- ParameterCompressorEnable ...
 	end
 	N.md_display_changed()
+	hooks.run("performance.applied", p)
 end
 
 -- A file's contents, M.ReadChunk bytes per step; nil if it cannot be read
@@ -334,6 +336,7 @@ local function load_file(path)
 	yield("parse")
 	if err then return nil end
 	local p, has_channels = perf.parse(props, N.md_tg_max())
+	hooks.run("performance.load", p, props)
 	yield("settings")
 	return p, has_channels
 end
@@ -411,7 +414,9 @@ local function do_save(default)
 		set_performance(0)
 	end
 	if not st.path then return false end
-	local text = perf.serialize(p, tg_count)
+	local extra = {}
+	hooks.run("performance.save", p, extra)
+	local text = perf.serialize(p, tg_count, extra)
 	yield("serialize")
 	return write_file(st.path, text)
 end

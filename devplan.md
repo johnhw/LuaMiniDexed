@@ -26,7 +26,7 @@ still open.
 | 2 | One small component rewritten and tested for equivalence (config loader) | Done |
 | 3 | Migration plan (`notes/lua-plan.md`) | Done |
 | 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | Done (hardware checks still to do) |
-| 5 | Load scripts from SD and SysEx; a registration and hook system | Not started (basic hooks exist: `events.on`) |
+| 5 | Load scripts from SD and SysEx; a registration and hook system | Done |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
 | 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
 | 8 | Robustness: fallbacks, panic, full reset | Not started; the minimal C++ fallbacks exist (see the cleanup) |
@@ -350,18 +350,59 @@ and Lua stopping at run time (notes go on playing).
 5. and 6. The performances, voice banks and `CMiniDexed`'s state and switches.
 7. `CConfig`: cut to what C++ reads, from `config.lua`'s table only.
 
-## Steps 5–8 in outline
+### Done: Step 5, user scripts and hooks
 
-- **Step 5, script loading and hooks.**
-  - Named hook points with ordered handler lists:
-    - MIDI in, before and after dispatch, and per message type;
-    - MIDI out;
-    - UI events and menu extension;
-    - performance load and save;
-    - tick.
-  - Scripts load from `SD:/lua/` at boot, and from a MiniDexed SysEx message at runtime:
-    chunked, with a checksum, and stored to SD on request.
-  - A script registers, unregisters and replaces itself by name.
+- **`hooks.lua`:** named hook points, each an ordered list of handlers.
+  - `hooks.on(point, fn, { name, order, owner })`, `hooks.off`, `hooks.run`,
+    `hooks.remove_owner`, and `hooks.watch` (called when a point's list changes).
+  - The first true result ends a run; for the input points it means "used up".
+  - A failing handler is logged and removed (`xpcall`); the others and the built-in
+    handling go on.
+  - Lists are never changed in place, so a handler may add or remove hooks while a run is
+    in progress.
+  - A point without handlers costs one table lookup.
+- **The points MiniDexed runs:**
+  - MIDI in: `midi.in`, then one point per message type (`midi.note_on`, `midi.cc`, ...).
+    A handler may change the bytes in place or use the message up.
+  - `midi.after`, after the built-in handling.
+  - `midi.out`: what Lua sends. `midi.send` is the one way out; the auto voice dump uses
+    it too.
+  - `ui.event`: menu events from buttons and the encoder.
+  - `menu.build`: adding a handler rebuilds the menus; `menu.value_item` makes an item that
+    edits a value.
+  - `performance.load`, `performance.applied`, `performance.save` (extra keys).
+  - `tick`.
+- **`scripts.lua`:** a script is a named chunk.
+  - Its hooks belong to it (`hooks.owner` while it loads).
+  - Loading the same name replaces the script; `unload()` runs first and its hooks go.
+  - A script that fails while loading leaves no hooks behind.
+  - At boot (main.boot step `scripts`, before the start-up performance), every
+    `SD:/lua/scripts/*.lua` loads in name order.
+- **SysEx upload:** `F0 7D 4D 44 cmd ... F7`, with the commands BEGIN (flags, size, name),
+  DATA (sequence number, data packed 7 in 8), END (FNV-1a of the source) and UNLOAD.
+  - Each message is answered on its device with a status.
+  - The flags store the script on the SD card or delete it.
+  - Up to 64 KB per script.
+  - `midi.lua` takes these messages before any hook, so a script cannot block uploads.
+  - The host tool is `tools/lua-sysex.py`: a `.syx` file, hex, or sent through
+    python-mido, waiting for each answer.
+- **Settings:** `LuaScripts` and `LuaScriptSysEx` (both default 1) in `minidexed.ini`.
+- **Console:** `script [list|load|unload|delete|reload]`, `hooks`, and `sysex FILE` (injects
+  a `.syx` file from the SD card through the MIDI input).
+- **Example and guide:** `examples/scripts/` (transpose with a menu item; the README).
+- **Tests:**
+  - `test hooks` (`tests/lua/hooks.lua`), 42 checks: the registry, script loading and
+    replacing, error handling, the MIDI points through the real input, `midi.out`, the
+    SysEx protocol (chunks, bad hash, Lua errors, names, sizes, disabled), and storing,
+    loading from and deleting on the SD card.
+  - `tests/run-scripts.sh`: uploads the example over SysEx and stores it, plays notes
+    through it, sets it with its menu item, replaces it while a note is held, then unloads
+    it. A second boot of the same SD image must load it by itself.
+  - Re-frozen: the config test's hash (the two new keys). The other frozen outputs are
+    unchanged: with no scripts loaded, nothing behaves differently.
+
+## Steps 6–8 in outline
+
 - **Step 6, vestigial C++ and file formats.**
   - `minidexed.ini` becomes a Lua config, still reading the old ini.
   - Performances may follow (serpent for safe loading).
@@ -369,7 +410,8 @@ and Lua stopping at run time (notes go on playing).
 - **Step 7, quirks.** Fix the list below, each with a test that shows the new behaviour.
 - **Step 8, robustness.**
   - A `pcall` around each handler. A failing user hook is disabled and logged; the base MIDI
-    handler keeps playing.
+    handler keeps playing. (Done for hooks in Step 5; the built-in handlers are not yet
+    protected.)
   - A watchdog on the Lua tick. If Lua stops or hangs, all routing goes back to C++
     (`ResetRoutes`, already done) or to a minimal built-in Lua handler.
   - MIDI panic (All Sound Off, All Notes Off, and a reset message) always works, also when
@@ -410,6 +452,13 @@ and Lua stopping at run time (notes go on playing).
 5. **UDP and RTP-MIDI datagrams** go to the handler as single messages and are not parsed by
    Lua yet. Decide whether they get `midiparse.lua`.
 6. **Minor:** the state of `md_test_midi_gen` is not `volatile` (test code only).
+7. **Long console lines stall QEMU's serial input.** After about 1,800 bytes of 900-byte
+   lines no more input arrives, even with no SysEx in them. Commands of ordinary length
+   work. The tests inject long SysEx from `.syx` files (`sysex FILE`) instead. Not seen on
+   hardware yet; the cause (Circle's 2 KB receive ring, or QEMU's PL011) is not known.
+8. **Scripts run with full access** to the Lua state and the natives, as the SD card
+   already gave. SysEx upload can be turned off (`LuaScriptSysEx=0`). A script that loops
+   forever hangs Lua; that is for the Step 8 watchdog.
 
 ## Quirks of the original code (for Step 7)
 
@@ -550,6 +599,7 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
   - menu;
   - boot (`tests/run-boot.sh`);
   - net (`tests/run-net.sh`);
+  - scripts (`tests/run-scripts.sh`);
   - every in-kernel test in `tests/lua/` (`test buttons`, ...);
   - a Pi 4 build (`notes/build-hw-all.sh ~/build/MiniDexed 4`) with a kernel-size check.
 - Builds run in Linux clones synced from this tree (`notes/sync-to-build-clone.sh`).

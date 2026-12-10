@@ -11,6 +11,12 @@
 -- kept (see the "C++:" comments) until step 7.
 --   midi.configure(cfg)            settings from minidexed.ini (config.lua)
 --   midi.latency                   note latency statistics, see below
+--   midi.send(device, data, n [, cable])   send a message (hook midi.out)
+--   midi.play(status, d1, d2)      handle a message as if received, without
+--                                  the hooks (for scripts that make notes)
+--
+-- Scripts see and change the messages through the hooks midi.in, the
+-- per-type midi.note_on, midi.cc, ... and midi.after (hooks.lua).
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -19,6 +25,7 @@ local events = require "events"
 local midiparse = require "midiparse"
 local pckeyboard = require "pckeyboard"
 local performance = require "performance"
+local hooks = require "hooks"
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 local floor = math.floor
@@ -253,9 +260,28 @@ M.tx816 = {
 
 local voice_dump = ffi.new("uint8_t[163]")
 
+-- Sends a message out of a device, unless a midi.out hook drops it.
+-- data: a uint8_t pointer, or a Lua string. Returns true if sent, else
+-- false and "dropped" (a hook) or "no device".
+local send_buf = ffi.new("uint8_t[?]", midiparse.MaxSysEx)
+function M.send(device, data, n, cable)
+	if type(data) == "string" then
+		n = math.min(n or #data, midiparse.MaxSysEx)
+		ffi.copy(send_buf, data, n)
+		data = send_buf
+	end
+	cable = cable or 0
+	if hooks.lists["midi.out"] and hooks.run("midi.out", device, data, n, cable) then
+		return false, "dropped"
+	end
+	if N.md_midi_send(device, data, n, cable) == 0 then return false, "no device" end
+	return true
+end
+local send = M.send
+
 local function send_voice(tg, device, cable)
 	N.md_voice_dump(tg, voice_dump)
-	N.md_midi_send(device, voice_dump, 163, cable)
+	send(device, voice_dump, 163, cable)
 end
 
 local SysExErrors = {
@@ -379,7 +405,7 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 	end
 end
 
-local function message(device, data, n, cable)
+local function base(device, data, n, cable)
 	if n < 2 then return end
 
 	local status = data[0]
@@ -420,6 +446,68 @@ local function message(device, data, n, cable)
 			end
 		end
 	end
+end
+
+-- The per-type hook points, by status >> 4 (SysEx and system: by status)
+local TypePoints = {
+	[NoteOff] = "midi.note_off", [NoteOn] = "midi.note_on",
+	[0xA] = "midi.poly_aftertouch", [ControlChange] = "midi.cc",
+	[ProgramChange] = "midi.program", [ChannelAftertouch] = "midi.aftertouch",
+	[PitchBend] = "midi.pitchbend",
+}
+local hook_lists, run = hooks.lists, hooks.run
+local msg = {}
+
+-- Runs the per-type hooks; true if one used the message up
+local function typed(device, data, n, cable)
+	local status = data[0]
+	local point
+	if status >= 0xF0 then
+		point = status == SysEx and "midi.sysex" or "midi.system"
+	else
+		local kind = rshift(status, 4)
+		if kind == NoteOn and n >= 3 and data[2] == 0 then kind = NoteOff end
+		point = TypePoints[kind]
+	end
+	if not hook_lists[point] then return false end
+	msg.device, msg.data, msg.n, msg.cable = device, data, n, cable
+	if status >= 0xF0 then return run(point, msg) end
+	local ch, d1, d2 = band(status, 15), data[1], data[2]
+	if point == "midi.pitchbend" then
+		return run(point, ch, bor(d1, lshift(d2, 7)) - 0x2000, msg)
+	elseif point == "midi.program" or point == "midi.aftertouch" then
+		return run(point, ch, d1, msg)
+	end
+	return run(point, ch, d1, d2, msg)
+end
+
+-- Script upload over SysEx (scripts.lua): F0 7D 4D 44 ...
+local scripts_sysex
+local function is_script_sysex(data, n)
+	return n >= 6 and data[0] == SysEx and data[1] == 0x7D and data[2] == 0x4D
+	       and data[3] == 0x44
+end
+
+local function message(device, data, n, cable)
+	if is_script_sysex(data, n) then
+		scripts_sysex = scripts_sysex or require("scripts").sysex
+		return scripts_sysex(device, data, n, cable)
+	end
+	if hook_lists["midi.in"] and run("midi.in", device, data, n, cable) then return end
+	if n >= 1 and typed(device, data, n, cable) then return end
+	base(device, data, n, cable)
+	if hook_lists["midi.after"] then run("midi.after", device, data, n, cable) end
+end
+
+-- midi.play(status, d1, d2): the built-in handling of a message, as if it
+-- came from device "script", without the hooks
+local play_buf = ffi.new("uint8_t[3]")
+function M.play(status, d1, d2)
+	play_buf[0], play_buf[1], play_buf[2] = status, d1 or 0, d2 or 0
+	local n = 3
+	local kind = rshift(status, 4)
+	if kind == ProgramChange or kind == ChannelAftertouch then n = 2 end
+	base("script", play_buf, n, 0)
 end
 
 local function handle(event, data, n)

@@ -151,6 +151,9 @@ M.settings = {
 	{ "UDPMIDIIPAddress",		"ip" },
 
 	{ "MasterVolume",		"number", 64 },
+
+	{ "LuaScripts",			"bool",   1 },	-- load SD:/lua/scripts/*.lua
+	{ "LuaScriptSysEx",		"bool",   1 },	-- accept scripts over SysEx
 }
 
 local readers = {

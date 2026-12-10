@@ -3,6 +3,8 @@
 -- The kernel calls main.start() once the synthesizer is running, then
 -- main.tick() on every pass of its main loop (core 0). tick() must return
 -- quickly: the main loop also polls the USB devices and refreshes the UI.
+-- User scripts (scripts.lua) load at boot, before the start-up
+-- performance, and hook in through hooks.lua; "tick" hooks run here.
 
 local events = require "events"
 local console = require "console"
@@ -13,6 +15,8 @@ local performance = require "performance"
 local synth = require "synth"
 local config = require "config"
 local net = require "net"
+local hooks = require "hooks"
+local scripts = require "scripts"
 
 local M = {}
 
@@ -47,6 +51,9 @@ M.boot = {
 	{ "synth", function(cfg)	-- the defaults and program 0
 		log_program_change(cfg)
 		synth.boot(cfg)
+	end },
+	{ "scripts", function(cfg)	-- SD:/lua/scripts/*.lua (scripts.lua)
+		scripts.start(cfg)
 	end },
 	{ "performance", function()	-- the start-up performance (in steps)
 		performance.apply_startup()
@@ -88,6 +95,7 @@ function M.tick()
 	events.drain()
 	performance.tick()
 	ui.tick()
+	if hooks.lists.tick then hooks.run("tick", t0) end
 	-- While a performance is loaded or saved (in steps), the menus do not
 	-- redraw, the console waits and the network services wait (their IP
 	-- address screen would be redrawn over): C++ did it all in one pass

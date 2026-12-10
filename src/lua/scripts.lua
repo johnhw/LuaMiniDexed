@@ -1,0 +1,330 @@
+-- scripts.lua: user scripts, loaded from the SD card at boot and over MIDI
+-- SysEx at run time.
+--
+-- A script is a Lua chunk with a name. It runs once when loaded, and
+-- hooks itself in with hooks.on (hooks.lua); every hook it adds while it
+-- loads belongs to it. It may return a table with an unload() function.
+-- Loading a script with the name of a loaded one replaces it: the old one
+-- is unloaded first (its unload() is called and its hooks removed).
+--
+--   -- SD:/lua/scripts/transpose.lua
+--   local hooks = require "hooks"
+--   hooks.on("midi.note_on", function(ch, note, vel, msg)
+--           msg.data[1] = note + 12
+--   end)
+--   hooks.on("midi.note_off", function(ch, note, vel, msg)
+--           msg.data[1] = note + 12
+--   end)
+--
+-- At boot every SD:/lua/scripts/*.lua is loaded, in name order (setting
+-- LuaScripts=0 turns this off). A script that fails to load is logged and
+-- skipped. The console command "script" lists, loads and unloads them.
+--
+--   scripts.load(name, source)    load (or replace) a script from a string
+--   scripts.load_file(name)       ... from M.Dir .. name .. ".lua"
+--   scripts.unload(name)
+--   scripts.store(name, source)   write it to M.Dir; scripts.delete(name)
+--   scripts.load_all()            every script in M.Dir
+--   scripts.list()                the loaded scripts' names, in load order
+--
+-- SysEx upload (setting LuaScriptSysEx=0 turns it off). The messages are
+-- F0 7D 4D 44 <command> ... F7 (7D: the non-commercial manufacturer ID,
+-- 4D 44: "MD"); numbers are 7 bits a byte, least significant first:
+--
+--   01 BEGIN   flags(1) size(3) name...   flags: 1 store on the SD card
+--   02 DATA    seq(2) data...             data packed 7 in 8: a byte with
+--                                         the top bits of the next (up to)
+--                                         7 bytes, bit 0 for the first
+--   03 END     hash(5)                    FNV-1a of the source: load it
+--   04 UNLOAD  flags(1) name...           flags: 1 also delete the file
+--
+-- Each message is answered on the device it came from with
+-- F0 7D 4D 44 7F <command> <status> seq(2) F7 (status: M.Status).
+-- tools/lua-sysex.py makes the messages from a file.
+
+local ffi = require "ffi"
+local bit = require "bit"
+local lfs = require "lfs"
+local hooks = require "hooks"
+
+local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
+
+local M = {}
+
+M.Dir = "SD:/lua/scripts/"
+M.MaxSize = 65536		-- the largest script accepted over SysEx
+
+local loaded = {}		-- name -> { name, source, exports }
+local order = {}		-- names, in load order
+M.loaded = loaded
+
+local function log(fmt, ...)
+	print("scripts: " .. fmt:format(...))
+end
+
+local function valid_name(name)
+	return type(name) == "string" and #name > 0 and #name <= 32
+	       and name:match("^[%w_%-]+$") ~= nil
+end
+M.valid_name = valid_name
+
+function M.list()
+	local t = {}
+	for i, name in ipairs(order) do t[i] = name end
+	return t
+end
+
+function M.unload(name)
+	local s = loaded[name]
+	if not s then return nil, "not loaded: " .. tostring(name) end
+	if s.exports and type(s.exports.unload) == "function" then
+		local ok, err = xpcall(s.exports.unload, debug.traceback)
+		if not ok then log("%s: unload failed: %s", name, tostring(err)) end
+	end
+	hooks.remove_owner(name)
+	loaded[name] = nil
+	for i = #order, 1, -1 do
+		if order[i] == name then table.remove(order, i) end
+	end
+	log("unloaded %s", name)
+	return true
+end
+
+-- Loads (or replaces) a script. from: where it came from, for the log.
+-- Returns true, or nil and the error.
+function M.load(name, source, from)
+	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+	if loaded[name] then M.unload(name) end
+
+	local chunk, err = loadstring(source, "@" .. name)
+	if not chunk then
+		log("%s: %s", name, err)
+		return nil, err
+	end
+
+	local previous = hooks.owner
+	hooks.owner = name
+	local ok, result = xpcall(chunk, debug.traceback, name)
+	hooks.owner = previous
+	if not ok then
+		hooks.remove_owner(name)
+		log("%s failed: %s", name, tostring(result))
+		return nil, result
+	end
+
+	loaded[name] = { name = name, from = from,
+			 exports = type(result) == "table" and result or nil }
+	order[#order + 1] = name
+	log("loaded %s%s", name, from and (" from " .. from) or "")
+	return true
+end
+
+local function path_of(name)
+	return M.Dir .. name .. ".lua"
+end
+
+function M.load_file(name)
+	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+	local f, err = io.open(path_of(name), "rb")
+	if not f then return nil, err end
+	local source = f:read("*a")
+	f:close()
+	return M.load(name, source, path_of(name))
+end
+
+-- The names of the scripts in M.Dir, sorted
+function M.files()
+	local names = {}
+	if not lfs.attributes(M.Dir:sub(1, -2)) then return names end
+	for file in lfs.dir(M.Dir:sub(1, -2)) do
+		local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
+		if name and valid_name(name) then names[#names + 1] = name end
+	end
+	table.sort(names)
+	return names
+end
+
+function M.load_all()
+	local count = 0
+	for _, name in ipairs(M.files()) do
+		if M.load_file(name) then count = count + 1 end
+	end
+	return count
+end
+
+local function mkdirs(path)
+	local dir = ""
+	for part in path:gmatch("[^/]+/") do
+		dir = dir .. part
+		if dir:sub(-2) ~= ":/" and not lfs.attributes(dir:sub(1, -2)) then
+			lfs.mkdir(dir:sub(1, -2))
+		end
+	end
+end
+
+function M.store(name, source)
+	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+	mkdirs(M.Dir)
+	local f, err = io.open(path_of(name), "wb")
+	if not f then return nil, err end
+	local ok, werr = f:write(source)
+	f:close()
+	if not ok then return nil, werr end
+	log("stored %s", path_of(name))
+	return true
+end
+
+function M.delete(name)
+	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+	return os.remove(path_of(name))
+end
+
+---------------------------------------------------------------------------
+-- SysEx upload
+
+M.Status = {
+	ok = 0, bad_message = 1, no_transfer = 2, too_big = 3, bad_data = 4,
+	lua_error = 5, store_failed = 6, disabled = 7, bad_name = 8, not_loaded = 9,
+}
+local St = M.Status
+local Begin, Data, End, Unload, Reply = 1, 2, 3, 4, 0x7F
+
+M.sysex_enabled = true
+local transfer = nil	-- { name, size, store, buf, got, seq }
+
+-- FNV-1a, as tools/lua-sysex.py computes it (signed 32 bits)
+local function fnv1a(p, n)
+	local h = bit.tobit(2166136261)
+	for i = 0, n - 1 do
+		h = bit.bxor(h, p[i])
+		h = bit.tobit(bit.tobit(h * 403) + lshift(h, 24))
+	end
+	return h
+end
+M.fnv1a = fnv1a
+
+-- A number of k 7-bit bytes from data[i]
+local function number(data, i, k)
+	local v = 0
+	for j = k - 1, 0, -1 do v = v * 128 + band(data[i + j], 0x7F) end
+	return v
+end
+
+local function text(data, i, j)
+	local t = {}
+	for k = i, j do t[#t + 1] = string.char(band(data[k], 0x7F)) end
+	return table.concat(t)
+end
+
+local reply = ffi.new("uint8_t[10]", 0xF0, 0x7D, 0x4D, 0x44, Reply, 0, 0, 0, 0, 0xF7)
+local function answer(device, cable, command, status, seq)
+	seq = seq or 0
+	reply[5], reply[6] = command, status
+	reply[7], reply[8] = band(seq, 0x7F), band(rshift(seq, 7), 0x7F)
+	require("midi").send(device, reply, 10, cable)
+	return status
+end
+
+local function begin(data, n)
+	if n < 11 then return St.bad_message end
+	local flags, size = data[5], number(data, 6, 3)
+	local name = text(data, 9, n - 2)
+	if not valid_name(name) then return St.bad_name end
+	if size > M.MaxSize then return St.too_big end
+	transfer = { name = name, size = size, store = band(flags, 1) ~= 0,
+		     buf = ffi.new("uint8_t[?]", size + 1), got = 0, seq = 0 }
+	return St.ok
+end
+
+-- Unpacks 7-in-8 data into the transfer buffer
+local function data_message(data, n)
+	local t = transfer
+	if not t then return St.no_transfer end
+	if n < 8 then return St.bad_message end
+	local seq = number(data, 5, 2)
+	if seq ~= t.seq then return St.no_transfer, seq end
+	local i, last = 7, n - 2
+	while i <= last do
+		local high = data[i]
+		i = i + 1
+		for k = 0, 6 do
+			if i > last then break end
+			if t.got >= t.size then transfer = nil return St.too_big, seq end
+			t.buf[t.got] = bor(band(data[i], 0x7F), lshift(band(rshift(high, k), 1), 7))
+			t.got = t.got + 1
+			i = i + 1
+		end
+	end
+	t.seq = band(seq + 1, 0x3FFF)
+	return St.ok, seq
+end
+
+local function finish(data, n)
+	local t = transfer
+	transfer = nil
+	if not t then return St.no_transfer end
+	if n < 11 then return St.bad_message end
+	local hash = bit.tobit(number(data, 5, 5) % 4294967296)
+	if t.got ~= t.size or fnv1a(t.buf, t.size) ~= hash then
+		log("%s: wrong size or checksum (%d of %d bytes)", t.name, t.got, t.size)
+		return St.bad_data
+	end
+	local source = ffi.string(t.buf, t.size)
+	if not M.load(t.name, source, "SysEx") then return St.lua_error end
+	if t.store and not M.store(t.name, source) then return St.store_failed end
+	return St.ok
+end
+
+local function unload(data, n)
+	if n < 8 then return St.bad_message end
+	local name = text(data, 6, n - 2)
+	if not valid_name(name) then return St.bad_name end
+	local was_loaded = M.unload(name)
+	if band(data[5], 1) ~= 0 then
+		if M.delete(name) then
+			log("deleted %s", path_of(name))
+			return St.ok
+		end
+	end
+	return was_loaded and St.ok or St.not_loaded
+end
+
+-- A script SysEx message (midi.lua passes F0 7D 4D 44 ... here, before
+-- the hooks see it). Returns the status sent back.
+function M.sysex(device, data, n, cable)
+	local command = data[4]
+	if command == Reply then return end		-- our own answer, echoed
+	if data[n - 1] ~= 0xF7 then
+		return answer(device, cable, command, St.bad_message)
+	end
+	if not M.sysex_enabled then
+		return answer(device, cable, command, St.disabled)
+	end
+	local status, seq
+	if command == Begin then
+		status = begin(data, n)
+	elseif command == Data then
+		status, seq = data_message(data, n)
+	elseif command == End then
+		status = finish(data, n)
+	elseif command == Unload then
+		status = unload(data, n)
+	else
+		status = St.bad_message
+	end
+	return answer(device, cable, command, status, seq)
+end
+
+---------------------------------------------------------------------------
+
+-- At boot (main.lua): the settings, then every script on the SD card
+function M.start(cfg)
+	cfg = cfg or {}
+	M.sysex_enabled = cfg.LuaScriptSysEx ~= false
+	if cfg.LuaScripts ~= false then
+		local count = M.load_all()
+		if count > 0 then log("%d scripts loaded", count) end
+	end
+end
+
+return M

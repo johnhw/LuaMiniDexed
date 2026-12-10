@@ -11,6 +11,8 @@
 #   -t SECS   time limit (default 60)
 #   RUN_OPTS  (environment) more options for qemu/run.sh, e.g. "-a trace=64"
 #             (word-split; an option's value cannot contain spaces)
+#   LUA_ERRORS_OK  (environment) if set, Lua errors in the log do not fail
+#             the run (for tests that cause them on purpose)
 #
 # Exit status: 0 if the run reached "quit" (and the trace matches EXPECTED),
 # 1 otherwise. Run qemu/build.sh and qemu/make-sd.sh first.
@@ -62,7 +64,8 @@ if grep -q "trace lines dropped" "$LOG"; then
 	echo "$NAME: trace lines were dropped, so the trace is incomplete" >&2
 	STATUS=1
 fi
-if grep -q "Lua stopped\|unknown command\|stack traceback\|\.lua:[0-9]*: " "$LOG"; then
+if grep -q "Lua stopped" "$LOG" || { [ -z "$LUA_ERRORS_OK" ] &&
+   grep -q "unknown command\|stack traceback\|\.lua:[0-9]*: " "$LOG"; }; then
 	echo "$NAME: Lua or console errors (see $LOG)" >&2
 	STATUS=1
 fi
