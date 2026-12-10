@@ -20,9 +20,10 @@ M.ftp_user = "admin"
 M.ftp_password = "admin"
 M.syslog_port = 8514
 -- The mDNS services published while the network is up, under the hostname
+-- The mDNS services; one with a setting is published only if that is on
 M.services = {
 	{ type = "_apple-midi._udp", port = 5004 },
-	{ type = "_ftp._tcp", port = 21, text = "app=MiniDexed" },
+	{ type = "_ftp._tcp", port = 21, text = "app=MiniDexed", setting = "NetworkFTPEnabled" },
 }
 
 local cfg			-- settings (config.lua), nil until start()
@@ -44,7 +45,9 @@ end
 
 local function publish_all()
 	for _, s in ipairs(M.services) do
-		if N.md_net_publish(cfg.NetworkHostname, s.type, s.port, s.text) == 0 then
+		if s.setting and not cfg[s.setting] then
+			-- not running: not published
+		elseif N.md_net_publish(cfg.NetworkHostname, s.type, s.port, s.text) == 0 then
 			-- C++ stopped here (LOGPANIC); a performance instrument goes on
 			print(("net: cannot publish the mDNS service %s"):format(s.type))
 		end

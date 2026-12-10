@@ -7,10 +7,9 @@
 --   SD:/performance/001_Bank Name/            bank 1 (index 0)
 --   SD:/performance/002_Other/000002_Pad.ini  bank 2, performance 2 (index 1)
 --
--- This is a port of CPerformanceConfig (src/performanceconfig.cpp) and must
--- behave exactly like it until the C++ version is removed; the quirks noted
--- below are deliberate. Indices are 0-based here, as in C++; files and the
--- user see them 1-based.
+-- A port of CPerformanceConfig (src/performanceconfig.cpp), less the quirks
+-- fixed in Step 7 (devplan.md). Indices are 0-based here, as in C++; files
+-- and the user see them 1-based.
 
 local properties = require "properties"
 local lfs = require "lfs"
@@ -210,8 +209,9 @@ function M.list_banks(log)
 	end
 	local banks = { names = {}, last = 0, count = 0 }
 	for name, attrs in lfs.entries(M.Dir) do
-		-- Format "001_Bank Name": three digits, "_", name
-		if attrs.mode == "directory"
+		-- Format "001_Bank Name": three digits, "_", name. Hidden and
+		-- system directories are skipped, as performance files are.
+		if attrs.mode == "directory" and bit.band(attrs.attrib, 6) == 0
 		   and #name > 4 and #name < 26 and name:sub(4, 4) == "_" then
 			local n = stoi(name:sub(1, 3))
 			if not n then
@@ -246,17 +246,16 @@ function M.bank_dir(banks, bank)
 	return ("%s/%03d_%s"):format(M.Dir, bank + 1, name)
 end
 
--- FatFs pattern "*.ini" (f_findfirst): case-insensitive, and it also
--- matches the 8.3 name, so "x.inibak" matches as "X~1.INI"
+-- A file "*.ini" (any case). Only the long name counts: FatFs's pattern
+-- also matched the 8.3 name, so "x.inibak" listed as "X~1.INI".
 local function is_ini(name, attrs)
-	local function match(n) return #n >= 4 and n:sub(-4):lower() == ".ini" end
-	return match(name) or match(attrs.altname)
+	return attrs.mode ~= "directory" and #name >= 4 and name:sub(-4):lower() == ".ini"
 end
 
 -- Lists the performances of a bank (ListPerformances). Returns
 -- { names = { [index] = name }, last = highest index }; a name may be ""
--- (no valid performance, see below). Bank 0 always has
--- "Default" (SD:/performance.ini) at index 0.
+-- ("000003_.ini"). Bank 0 always has "Default" (SD:/performance.ini) at
+-- index 0.
 function M.list_performances(banks, bank, log)
 	log = log or function() end
 	local perfs = { names = {}, last = 0 }
@@ -271,8 +270,8 @@ function M.list_performances(banks, bank, log)
 		return perfs		-- C++ returns false here; the lists are the same
 	end
 	for name, attrs in lfs.entries(dir) do
-		-- hidden (0x02) and system (0x04) entries are skipped; directories
-		-- are not (C++ does not check)
+		-- hidden (0x02) and system (0x04) entries and directories are
+		-- skipped
 		local hidden = bit.band(attrs.attrib, 6) ~= 0
 		-- Format "000002_Name.ini": six digits, "_", name, ".ini"
 		if not hidden and is_ini(name, attrs)
@@ -286,9 +285,7 @@ function M.list_performances(banks, bank, log)
 					log(("Performance number out of range: %s (1 to %d)"):format(name, M.PerBank))
 				else
 					local index = n - 1
-					-- "000003_.ini" gives an empty name: that counts as
-					-- no performance, but does move "last" (as in C++)
-					if (perfs.names[index] or "") == "" then
+					if not perfs.names[index] then
 						if index > perfs.last then perfs.last = index end
 						perfs.names[index] = name:sub(1, -5):sub(8, 21)
 					else

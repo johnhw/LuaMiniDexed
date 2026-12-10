@@ -9,9 +9,10 @@
 -- scan, one piece of a file), so MIDI is handled between the steps
 -- (events.drain() comes first in main.tick()).
 --
--- Behaviour and trace lines are CMiniDexed's and CPerformanceConfig's,
--- quirks included (see the notes at the functions); files are read and
--- written with perf.lua.
+-- Behaviour and trace lines are CMiniDexed's and CPerformanceConfig's, less
+-- the quirks fixed in Step 7 (devplan.md); files are read and written with
+-- perf.lua. After any load, if no TG has a MIDI channel, TG 1 is set to
+-- omni, so that something plays.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -61,7 +62,6 @@ local req = {
 M.requests = req
 
 local job = nil			-- the coroutine of the request being done
-local bank_stuck = false	-- a bank request that cannot be done (see tick)
 
 local function strace(fmt, ...)
 	trace.write("synth", fmt, ...)
@@ -71,8 +71,10 @@ end
 ---------------------------------------------------------------------------
 -- Queries (as the CPerformanceConfig getters)
 
+-- A performance file "000003_.ini" has the name "": it is valid, and is
+-- shown as "Perf000003"
 local function valid(id)
-	return id >= 0 and id < perf.PerBank and (st.perfs.names[id] or "") ~= ""
+	return id >= 0 and id < perf.PerBank and st.perfs.names[id] ~= nil
 end
 
 local function bank_valid(b)
@@ -93,7 +95,9 @@ end
 
 function M.name(id)
 	if st.bank == 0 and id == 0 then return perf.DefaultName end
-	return st.perfs.names[id] or ""
+	local name = st.perfs.names[id]
+	if name == "" then return ("Perf%06d"):format(id + 1) end
+	return name or ""
 end
 
 function M.bank()
@@ -124,7 +128,7 @@ local startup = false
 
 function M.busy()
 	if job or startup then return true end
-	return req.save or req.save_new or (req.bank and not bank_stuck) or req.first
+	return req.save or req.save_new or req.bank or req.first
 	       or req.select or req.delete
 end
 
@@ -140,7 +144,6 @@ end
 local function request_bank(id)
 	strace("perf_bank_set id=%u", id)
 	req.bank, req.bank_id = true, id
-	bank_stuck = false
 end
 
 function M.select(id)
@@ -247,26 +250,17 @@ local function set_bank(b)
 	end
 end
 
--- "AB 01 ..." (156 bytes as hex) to bytes, as GetVoiceDataFromTxt: a
--- character that is not a hex digit counts as C++'s npos (the high digit
--- then adds 0xF0, the low one 0xFF); past the end of the text C++ reads
--- the string's terminating zero, then whatever follows it (taken as zero)
-local function hex_digit(c)
-	if not c then return nil end
-	c = c:upper()
-	local v = ("0123456789ABCDEF"):find(c, 1, true)
-	return v and v - 1
-end
-
+-- "AB 01 ..." (156 bytes as hex, separated by spaces) to bytes; nil if
+-- the text is not that
 local voice = ffi.new("uint8_t[156]")
 local function voice_from_text(text)
-	for i = 0, 155 do
-		local hi = hex_digit(text:sub(3 * i + 1, 3 * i + 1))
-		local lo = hex_digit(text:sub(3 * i + 2, 3 * i + 2))
-		local h = hi and hi * 16 or 0xF0
-		local l = lo or 0xFF
-		voice[i] = bit.band(h + l, 0xFF)
+	local i = 0
+	for byte in text:gmatch("%S+") do
+		if i >= 156 or not byte:match("^%x%x$") then return nil end
+		voice[i] = tonumber(byte, 16)
+		i = i + 1
 	end
+	if i ~= 156 then return nil end
 	return voice
 end
 
@@ -288,8 +282,13 @@ local function apply(p)
 		S.md_porta_gliss(t, tg.PortamentoGlissando)
 		S.md_porta_time(t, tg.PortamentoTime)
 		S.md_note_limits(t, tg.NoteLimitLow, tg.NoteLimitHigh, tg.NoteShift)
-		if tg.VoiceData ~= "" then
-			N.md_perf_voice_load(t, voice_from_text(tg.VoiceData))
+		if tg.VoiceData ~= "" and t < N.md_tg_count() then
+			local v = voice_from_text(tg.VoiceData)
+			if v then
+				N.md_perf_voice_load(t, v)
+			else
+				print(("performance: VoiceData%d is not 156 hex bytes: ignored"):format(t + 1))
+			end
 		end
 		S.md_mono(t, tg.MonoMode and 1 or 0)
 		S.md_reverb_send(t, tg.ReverbSend)
@@ -331,27 +330,36 @@ end
 -- perf.load, in steps
 local function load_file(path)
 	local text = read_file(path)
-	if not text then return nil end
+	if not text then return nil, "cannot be read" end
 	local props, err = properties.parse(text)
 	yield("parse")
-	if err then return nil end
+	if err then return nil, err end
 	local p, has_channels = perf.parse(props, N.md_tg_max())
 	hooks.run("performance.load", p, props)
 	yield("settings")
 	return p, has_channels
 end
 
--- CPerformanceConfig::Load then LoadPerformanceParameters. A performance
--- without any MIDI channel (Load returns false) is not applied: TG 1 is
--- set to omni instead, as after a load error.
-local function load_current()
-	local p, has_channels = load_file(st.path)
-	if p and has_channels then
-		apply(p)
-		return true
+-- If no active TG has a MIDI channel, TG 1 goes to omni
+local function ensure_playable()
+	for t = 0, N.md_tg_count() - 1 do
+		if S.channel(t) ~= Disabled then return end
 	end
 	S.md_midi_channel(0, Omni)
-	return false
+end
+
+-- CPerformanceConfig::Load then LoadPerformanceParameters. A file that
+-- cannot be read or parsed is not applied (the settings stay as they
+-- were) and is logged.
+local function load_current()
+	local p, err = load_file(st.path)
+	if p then
+		apply(p)
+	else
+		print(("performance: %s: %s"):format(tostring(st.path), err))
+	end
+	ensure_playable()
+	return p ~= nil
 end
 
 -- Writes text to path, M.WriteChunk bytes per step
@@ -433,10 +441,9 @@ local function do_save_new()
 	st.new_name = ""
 	local id = last + 1
 	local index = ("%06d"):format(id + 1)
-	local file = index .. "_" .. (name == "" and "Perf" .. index or name:sub(1, 14)) .. ".ini"
-	-- the name as given (not cut to 14), "" if none: then the new
-	-- performance counts as invalid until the bank is listed again
-	st.perfs.names[id] = name
+	name = name == "" and "Perf" .. index or name:sub(1, 14)
+	local file = index .. "_" .. name .. ".ini"
+	st.perfs.names[id] = name		-- as listing the bank would give it
 	local path = perf.bank_dir(st.banks, st.bank) .. "/" .. file
 
 	local f = io.open(path, "wb")
@@ -479,16 +486,14 @@ local function do_delete(id)
 end
 
 local function do_bank()
-	set_bank(req.bank_id)
-	if req.bank_id == st.actual_bank then
-		req.bank = false
-		bank_stuck = false
-	else
-		-- an invalid bank: C++ tried again on every pass, and selected
-		-- no performance meanwhile. So does this, but the console does
-		-- not wait for it.
-		bank_stuck = true
+	req.bank = false
+	if not bank_valid(req.bank_id) then
+		-- (C++ tried again on every pass, blocking performance selects)
+		print(("performance: no bank %d"):format(req.bank_id + 1))
+		req.first = false
+		return
 	end
+	set_bank(req.bank_id)
 	if not req.select and req.first then
 		-- DoSetFirstPerformance
 		local id = 0

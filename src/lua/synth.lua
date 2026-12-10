@@ -313,27 +313,13 @@ M.defaults = {
 		{ "ReverbLowDamp", 50 }, { "ReverbLowPass", 30 }, { "ReverbDiffusion", 65 },
 		{ "ReverbLevel", 99 }, { "CompressorEnable", 1 },
 	},
-	-- each active TG
+	-- each active TG (the controllers come from M.initial)
 	volume = 100, expression = 127, program = 0,
-	-- Quirk: the voice's transpose is set to 24 (middle C), which stays if
-	-- the start-up performance is not applied
-	transpose = 24,
-	-- the engine's controllers, without the stored parameters (a quirk:
-	-- the stored targets say otherwise until a performance sets them):
-	-- { kind (md_tg_controller), range, assignment or step, mode }
-	controllers = {
-		{ 0, 2, 0, 0 },		-- pitch bend: range 2, step 0
-		{ 1, 99, 1, 0 },	-- modulation wheel
-		{ 2, 99, 1, 0 },	-- foot
-		{ 3, 99, 1, 0 },	-- breath
-		{ 4, 99, 1, 0 },	-- aftertouch
-	},
 }
 
 -- The start-up (main.lua): the master volume and the
 -- performance select channel from the settings, the defaults above, and
--- program 0 of each TG's bank.
-local Transpose = 144			-- offset in the voice data
+-- program 0 of each TG's bank (with that voice's own transpose).
 function M.boot(cfg)
 	cfg = cfg or {}
 	local d = M.defaults
@@ -341,19 +327,21 @@ function M.boot(cfg)
 	for _, g in ipairs(d.globals) do
 		M.md_global_set(M.G[g[1]], g[2])
 	end
-	-- 0: off, 1-15: that channel, more: omni (SetPerformanceSelectChannel;
-	-- quirk: 16 is omni too)
+	-- 0: off, 1-16: that channel, more: omni
 	local ch = cfg.PerformanceSelectChannel or 0
 	M.md_global_set(M.G.PerformanceSelectChannel,
-			ch == 0 and Disabled or ch < 16 and ch - 1 or Omni)
+			ch == 0 and Disabled or ch <= 16 and ch - 1 or Omni)
 	for tg = 0, active - 1 do
 		local s = tgs[tg]
 		M.md_volume(tg, d.volume)
 		N.md_expression(tg, d.expression)
 		M.md_program(tg, d.program)
-		N.md_voice_data(tg, Transpose, d.transpose)
-		for _, c in ipairs(d.controllers) do
-			N.md_tg_controller(tg, c[1], c[2], c[3], c[4] or 0)
+		-- the engine's controllers as the stored parameters say
+		M.md_pb_range(tg, s.pb_range)
+		M.md_pb_step(tg, s.pb_step)
+		for _, m in ipairs(Mod) do
+			M["md_" .. m[1]](tg, s[m[1]])
+			M["md_" .. m[2]](tg, s[m[2]])
 		end
 		M.md_pan(tg, s.pan)
 		M.md_reverb_send(tg, s.reverb_send)

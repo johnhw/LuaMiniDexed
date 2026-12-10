@@ -29,7 +29,7 @@ local function log_program_change(cfg)
 	local ch = cfg.PerformanceSelectChannel or 0
 	if ch == 0 then
 		print("Program Change: Enabled for Voices")
-	elseif ch >= 16 then	-- quirk: 16 is omni too
+	elseif ch > 16 then
 		print("Program Change: Enabled for Performances (Omni)")
 	else
 		print(("Program Change: Enabled for Performances (CH %d)"):format(ch))

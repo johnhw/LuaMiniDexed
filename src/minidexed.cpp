@@ -2073,7 +2073,12 @@ bool CMiniDexed::NetStartFTP (const char *pUser, const char *pPassword)
 		return false;
 	}
 
-	// The daemon gets the mDNS publisher as it is now (none at the start)
+	// The daemon withdraws the mDNS services before a reboot (BYE)
+	if (!m_pmDNSPublisher)
+	{
+		m_pmDNSPublisher = new CmDNSPublisher (m_pNet);
+	}
+
 	m_FTPUser = pUser;
 	m_FTPPassword = pPassword;
 	m_pFTPDaemon = new CFTPDaemon (m_FTPUser, m_FTPPassword, m_pmDNSPublisher, m_pConfig);
@@ -2135,7 +2140,10 @@ void CMiniDexed::NetUnpublish (const char *pName)
 	TRACE (TraceNet, "unpublish %s", pName);
 	if (m_pmDNSPublisher)
 	{
-		m_pmDNSPublisher->UnpublishService (pName);
+		// every service of that name (one call removes the first)
+		while (m_pmDNSPublisher->UnpublishService (pName))
+		{
+		}
 	}
 }
 

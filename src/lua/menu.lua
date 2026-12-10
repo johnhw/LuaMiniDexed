@@ -8,8 +8,8 @@
 -- the menu events (M.Events) and writes the display; M.value_item makes
 -- an item that edits a value.
 -- and each editable parameter has a { min, max, step, format } entry.
--- Behaviour, quirks included, is CUIMenu's; see notes/lua-plan.md (phase F)
--- for the known quirks, kept until step 7.
+-- Behaviour is CUIMenu's (notes/lua-plan.md, phase F), less the quirks
+-- fixed in Step 7 (devplan.md).
 --
 -- Redraws that C++ asks for (a parameter changed, a performance loaded)
 -- come through md_menu_pending and are done in M.tick().
@@ -77,18 +77,24 @@ local OP = {
 -- Value formatting
 
 local Block = "\255"			-- the block character
+local columns = 16			-- LCDColumns (M.reset)
 
+-- A bar of columns - 2 characters (14 on a 16-column display)
 local function to_volume(v)
-	local filled = math.floor((v * 14 + 63) / 127)
+	local length = math.max(columns - 2, 1)
+	local filled = math.floor((v * length + 63) / 127)
 	local t = {}
-	for i = 0, 13 do t[#t + 1] = i < filled and Block or "." end
+	for i = 0, length - 1 do t[#t + 1] = i < filled and Block or "." end
 	return table.concat(t)
 end
 
+-- A marker on a line of columns - 3 characters, ":" at the centre
 local function to_pan(v)
-	local marker = "......:......"	-- LCDColumns - 3, always 16 columns
-	local i = math.floor(v * 13 / 127)
-	if i == 13 then i = 12 end
+	local length = math.max(columns - 3, 3)
+	local half = math.floor(length / 2)
+	local marker = ("."):rep(half) .. ":" .. ("."):rep(length - half - 1)
+	local i = math.floor(v * length / 127)
+	if i == length then i = length - 1 end
 	return marker:sub(1, i) .. Block .. marker:sub(i + 2)
 end
 
@@ -149,7 +155,7 @@ M.GlobalParameters = {
 	[P.ReverbLowDamp] = range(0, 99), [P.ReverbLowPass] = range(0, 99),
 	[P.ReverbDiffusion] = range(0, 99), [P.ReverbLevel] = range(0, 99),
 	[P.PerformanceSelectChannel] = range(0, 17, 1, F.midi_channel),
-	[P.PerformanceBank] = range(0, 128),
+	[P.PerformanceBank] = range(0, require("perf").Banks - 1),
 }
 
 M.TGParameters = {
@@ -227,7 +233,7 @@ local display = require("display").write
 
 ---------------------------------------------------------------------------
 -- State, as in CUIMenu. Stacks are indexed from 0 and are not cleared when
--- popped: some handlers read stale entries, as C++ did.
+-- popped: read only entries below s.depth.
 
 local s = {
 	tgs = 1,		-- active tone generators
@@ -238,12 +244,11 @@ local s = {
 	input_text = "1234567890ABCD", input_position = 0,
 	delete_mode = false, confirm_delete = false,
 	selected_perf = 0, selected_perf_bank = 0,
+	seen_perf_bank = nil,	-- the loaded bank when last looked at
 	splash = false,
 	timer = nil,		-- { time, handler }
 }
 M.state = s
-
-local columns = 16
 
 local function at(menu, i) return menu and menu[i + 1] end
 
@@ -477,6 +482,20 @@ local function step_program(tg, value, up)
 	return value
 end
 
+-- Program up or down, skipping empty voices. One pass round the banks at
+-- most: if all are empty, it stops where it started.
+local function step_program_skip(tg, up)
+	local bank0, value0 = S.md_tg_get(tg, TG.VoiceBank), S.md_tg_get(tg, TG.Program)
+	local value, tries = value0, 0
+	repeat
+		value = step_program(tg, value, up)
+		tries = tries + 1
+	until not EmptyVoices[voice_name(tg)]
+	      or (value == value0 and S.md_tg_get(tg, TG.VoiceBank) == bank0)
+	      or tries > (MaxVoiceBank + 1) * VoicesPerBank
+	return value
+end
+
 function H.program(event)
 	local tg = stack_tg(1)
 
@@ -486,17 +505,10 @@ function H.program(event)
 		return
 	end
 
-	local value
-	-- Empty voices are skipped (C++ recursed, forever if all were empty)
-	local tries = 0
-	repeat
-		value = S.md_tg_get(tg, TG.Program)
-		if event == StepDown or event == StepUp then
-			value = step_program(tg, value, event == StepUp)
-		end
-		tries = tries + 1
-	until not ((event == StepDown or event == StepUp) and EmptyVoices[voice_name(tg)])
-	      or tries > (MaxVoiceBank + 1) * VoicesPerBank
+	local value = S.md_tg_get(tg, TG.Program)
+	if event == StepDown or event == StepUp then
+		value = step_program_skip(tg, event == StepUp)
+	end
 
 	if EmptyVoices[voice_name(tg)] then
 		return			-- shown empty on an update: nothing written
@@ -535,8 +547,6 @@ function H.tg(event) return tg_parameter(event, stack_tg(1), s.parameter) end
 function H.tg2(event) return tg_parameter(event, stack_tg(2), s.parameter) end
 
 function H.modulation(event)
-	-- C++ ignored UpdateParameter here
-	if event == UpdateParameter then return end
 	return tg_parameter(event, stack_tg(3), s.parameter + s.stack_parameter[s.depth - 1])
 end
 
@@ -640,6 +650,17 @@ end
 local function perf_valid(id) return perfs.valid(id) end
 local function bank_valid(bank) return perfs.bank_valid(bank) end
 
+-- The performance bank the menus show follows the loaded one when that
+-- changes (at the start, or by MIDI); else it is the one last chosen
+local function perf_bank()
+	local loaded = perfs.bank()
+	if loaded ~= s.seen_perf_bank then
+		s.seen_perf_bank = loaded
+		s.selected_perf_bank = loaded
+	end
+	return s.selected_perf_bank
+end
+
 local function change_perf_bank(bank)
 	s.selected_perf_bank = bank
 	global_set(P.PerformanceBank, bank)
@@ -652,8 +673,8 @@ function H.performance(event)
 	local value = s.selected_perf
 	local start = value
 	local last_bank = perfs.last_bank()
-	local bank = s.selected_perf_bank
-	local bank_start = value		-- sic: C++ started from the performance
+	local bank = perf_bank()
+	local bank_start = bank
 
 	if not perf_valid(value) then
 		-- a bank change left the selection out of step
@@ -733,7 +754,7 @@ end
 function H.perf_bank(event)
 	local to_load = select_to_load()
 	local last = perfs.last_bank()
-	local value = s.selected_perf_bank
+	local value = perf_bank()
 	local start = value
 
 	if event == Update then
@@ -796,13 +817,19 @@ function H.text(event)
 		s.input_position = 0
 		position = 0
 		char = s.input_text:byte(1) or 0
-	elseif event == StepDown then
-		if char > 32 then
-			repeat char = char - 1 until not invalid[char]
-		end
-	elseif event == StepUp then
-		if char < 126 then
-			repeat char = char + 1 until not invalid[char]
+	elseif event == StepDown or event == StepUp then
+		-- printable characters only: one outside them (a voice name
+		-- may have any byte) goes to the nearest end first
+		if char < 32 then
+			char = 32
+		elseif char > 126 then
+			char = 126
+		elseif event == StepDown then
+			if char > 32 then
+				repeat char = char - 1 until not invalid[char] or char == 32
+			end
+		elseif char < 126 then
+			repeat char = char + 1 until not invalid[char] or char == 126
 		end
 	elseif event == Select then
 		if s.parameter == 1 then
@@ -825,12 +852,11 @@ function H.text(event)
 	end
 
 	local text = s.input_text
-	-- C++ assigned past the end of a short string too; that never happens
-	-- here, as the text is padded to max_chars
 	text = text:sub(1, position) .. string.char(char) .. text:sub(position + 2)
 	s.input_text = text
 
-	if s.parameter == 3 then
+	-- the voice name is written when a character changes, not when viewed
+	if s.parameter == 3 and (event == StepDown or event == StepUp) then
 		N.md_voice_name_set(tg, text)
 	end
 
@@ -864,11 +890,11 @@ end
 ---------------------------------------------------------------------------
 -- Program, bank and TG up/down (buttons)
 
--- The TG the menus are in, else TG1. C++ tested (A and B) or C, reading
--- stack entries that may be stale; so does this.
+-- The TG whose menus are open (at any depth), else TG1
 local function current_tg()
-	if (s.stack_menu[0] == Main and s.current == TGMenu) or s.stack_menu[1] == TGMenu then
-		return s.stack_selection[0] or 0
+	if s.depth >= 1 and s.stack_menu[0] == Main then
+		local it = at(Main, s.stack_selection[0])
+		if it and it.menu == TGMenu then return it.param end
 	end
 	return 0
 end
@@ -886,16 +912,14 @@ local function pgm_up_down(event)
 	else
 		local tg = current_tg()
 		if tg < s.tgs then
-			step_program(tg, S.md_tg_get(tg, TG.Program), event == PgmUp)
-			-- C++ meant to skip empty voices here, but tested for the
-			-- wrong events, so never did
+			step_program_skip(tg, event == PgmUp)
 		end
 	end
 end
 
 local function bank_up_down(event)
 	if perf_select_channel_on() then
-		local bank = s.selected_perf_bank
+		local bank = perf_bank()
 		bank = next_valid(bank, bank, perfs.last_bank(), event == BankUp, bank_valid)
 		change_perf_bank(bank)
 	else
