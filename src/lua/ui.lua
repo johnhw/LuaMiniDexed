@@ -129,25 +129,31 @@ function M.tick()
 	end
 end
 
--- A note or CC that may be a MIDI button (from midi.lua)
+-- A note or CC that may be a MIDI button (from midi.lua). Returns true if
+-- it is one (it then plays nothing).
 function M.midi_button(ch, kind, d1, d2)
 	if midi_channel == Disabled or (ch ~= midi_channel and midi_channel ~= Omni) then
-		return
+		return false
 	end
 	if trace.enabled("menu") then
 		trace.write("menu", "midi_button type=%u data=%u,%u", kind, d1, d2)
 	end
 	local pin = d1 == 0 and 0 or d1 + MIDIPins
-	if midi_levels[pin] == nil then return end
+	if midi_levels[pin] == nil then return false end
 	if midi_notes then
 		if kind == NoteOff or (kind == NoteOn and d2 == 0) then
 			midi_levels[pin] = 1
 		elseif kind == NoteOn then
 			midi_levels[pin] = 0
+		else
+			return false
 		end
 	elseif kind == ControlChange then
 		midi_levels[pin] = d2 >= 64 and 0 or 1
+	else
+		return false
 	end
+	return true
 end
 
 local function encoder(event, hold)

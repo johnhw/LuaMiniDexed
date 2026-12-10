@@ -7,8 +7,7 @@
 --
 -- MIDI thru stays in C++ (it runs as the message arrives, in the IRQ for
 -- USB). Parsed messages go back through C++ (md_midi_inject), for its
--- trace and thru, and so come back here. Quirks of the C++ handler are
--- kept (see the "C++:" comments) until step 7.
+-- trace and thru, and so come back here.
 --   midi.configure(cfg)            settings from minidexed.ini (config.lua)
 --   midi.latency                   note latency statistics, see below
 --   midi.send(device, data, n [, cable])   send a message (hook midi.out)
@@ -63,7 +62,8 @@ end
 -- Settings
 
 -- The system CC maps (MIDISystemCCVol, ...Pan, ...Detune): CC numbers for
--- TGs 1..8. Only 8 TGs can be controlled this way.
+-- TGs 1, 2, ... A map may list more TGs (scripts can add to these maps
+-- before midi.configure); TGs the synth does not have are skipped.
 M.SystemCCMaps = {
 	{ 16, 17, 18, 19, 80, 81, 82, 83 },	-- 1: general purpose 1-8
 	{ 20, 21, 22, 23, 24, 25, 26, 27 },
@@ -95,16 +95,16 @@ function M.configure(cfg)
 	local ch = cfg.MIDIGlobalExpression or 0
 	settings.expression_channel = ch >= 1 and ch <= 16 and ch - 1 or nil	-- omni: off
 
-	-- The system CCs. C++: the first map that has the CC wins, TG by TG.
+	-- The system CCs: the first map that has the CC wins, TG by TG
 	local cc = {}
-	for tg = 0, 7 do
+	for tg = 0, md_tg_count() - 1 do
 		for _, m in ipairs {
 			{ cfg.MIDISystemCCVol, S.md_volume },
 			{ cfg.MIDISystemCCPan, S.md_pan },
 			{ cfg.MIDISystemCCDetune, detune },
 		} do
 			local map = M.SystemCCMaps[m[1] or 0]
-			if map and not cc[map[tg + 1]] then
+			if map and map[tg + 1] and not cc[map[tg + 1]] then
 				local set = m[2]
 				cc[map[tg + 1]] = function(v) set(tg, v) end
 			end
@@ -322,15 +322,18 @@ end
 -- SysEx for the TGs on the channel of byte 2 (or omni)
 local function tg_sysex(data, n, device, cable)
 	local channel = band(data[2], 15)
+	-- a TX816 parameter: F0 43 1n 04 pp vv F7, all of it checked
+	local tx816 = n == 7 and data[1] == 0x43 and band(data[2], 0xF0) == 0x10
+		      and data[3] == 0x04 and data[6] == SysExEnd
 	for tg = 0, md_tg_count() - 1 do
 		local tgch = tg_channel(tg)
 		if tgch == channel or tgch == Omni then
-			if n == 7 and data[3] == 0x04 then
+			if tx816 then
 				local set = M.tx816[data[4]]
 				if set then set(tg, data[5]) end
 			else
 				voice_sysex(tg, data, n, device, cable)
-				-- C++: a dump request goes to the first TG only
+				-- a dump request is answered once, by the first TG
 				if n == 5 then break end
 			end
 		end
@@ -350,24 +353,29 @@ local function global(kind, ch, data, n)
 	local d1, d2 = data[1], data[2]
 	local perf = S.md_global_get(ParamPerfChannel)
 	if kind == ControlChange then
+		if n < 3 then return false end
 		if matches(ch, perf) then
+			-- the performance bank and the master volume, not also the
+			-- TGs' voice bank and volume
 			if d1 == 0 then
 				performance.bank_msb(d2)
+				return true
 			elseif d1 == 32 then
 				performance.bank_lsb(d2)
-			elseif n >= 3 and d1 == 7 then
-				-- the master volume: not also a TG volume
+				return true
+			elseif d1 == 7 then
 				N.md_master_volume(d2 / 127)
 				return true
 			end
 		end
-		if ch == settings.expression_channel then
-			-- C++: any CC on this channel sets the expression
+		if d1 == 11 and ch == settings.expression_channel then
 			for tg = 0, md_tg_count() - 1 do S.md_expression(tg, d2) end
+			return true
 		end
-		if n == 3 then ui.midi_button(ch, kind, d1, d2) end
+		-- a MIDI button's CC presses the button, and no TG gets it
+		if ui.midi_button(ch, kind, d1, d2) then return true end
 	elseif kind == NoteOn or kind == NoteOff then
-		if n >= 3 then ui.midi_button(ch, kind, d1, d2) end
+		if n >= 3 and ui.midi_button(ch, kind, d1, d2) then return true end
 	elseif kind == ProgramChange then
 		if settings.rx_program_change and matches(ch, perf) then
 			performance.program(d1)
@@ -437,11 +445,12 @@ local function base(device, data, n, cable)
 		if (tgch == ch or tgch == Omni)
 		   and tg_message(tg, tgch, kind, ch, data, n) == "system"
 		   and not checked then
-			-- C++: system CCs work only on the channels of TGs, and
-			-- only with 8 TGs or more. Once handled, no TG gets it.
+			-- System CCs work on the channels that TGs listen to
+			-- (not on every channel, where other instruments may
+			-- be). Once handled, no TG gets it.
 			checked = true
 			local sys = settings.system_cc[data[1]]
-			if sys and md_tg_count() >= 8 then
+			if sys then
 				sys(data[2])
 				return
 			end
