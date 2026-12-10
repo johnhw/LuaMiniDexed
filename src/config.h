@@ -167,7 +167,12 @@ public:
 	B (NetworkFTPEnabled,		false)					\
 	B (UDPMIDIEnabled,		false)					\
 	IP (UDPMIDIIPAddress)							\
-	N (MasterVolume,		64)
+	N (MasterVolume,		64)					\
+	N (LuaWatchdogTakeover,		100)	/* ms, 0: off */	\
+	N (LuaWatchdogStop,		1000)	/* ms, 0: never */	\
+	N (LuaWatchdogReboot,		0)	/* s, 0: never */	\
+	N (ResetButtonPin,		0)					\
+	N (ResetButtonHold,		3000)	/* ms */
 
 public:
 	CConfig (FATFS *pFileSystem, const char *pFileName = "minidexed.ini");
@@ -176,6 +181,10 @@ public:
 	// Loads the settings with lua/config.lua. If that fails, reads the
 	// file without it (LoadFallback) and returns false.
 	bool Load (CLuaEngine *pLua);
+
+	// Runs config.load in a new Lua state (after a restart) so that Lua has
+	// the settings, but keeps the values read at boot here
+	bool Reload (CLuaEngine *pLua);
 
 #define CONFIG_GET_N(name, def)	unsigned Get##name (void) const { return m_n##name; }
 #define CONFIG_GET_B(name, def)	bool Get##name (void) const { return m_b##name; }
@@ -196,6 +205,7 @@ public:
 	void SetUSBGadgetMode (bool bUSBGadgetMode) { m_bUSBGadgetMode = bUSBGadgetMode; }
 
 private:
+	bool CallLoad (CLuaEngine *pLua);	// leaves config.load's table
 	bool ReadLuaTable (lua_State *L);
 	void LoadFallback (void);
 

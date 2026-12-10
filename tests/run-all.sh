@@ -50,6 +50,8 @@ run menu "$TESTS/run-menu.sh"
 run boot "$TESTS/run-boot.sh"
 run net "$TESTS/run-net.sh"
 run scripts "$TESTS/run-scripts.sh"
+run fault "$TESTS/run-fault.sh"
+run watchdog "$TESTS/run-watchdog.sh"
 
 if [ ${#FAILED[@]} -eq 0 ]; then
 	echo "ALL PASSED"

@@ -25,6 +25,7 @@
 #include "minidexed.h"
 #include "mididevice.h"
 #include "userinterface.h"
+#include "luaengine.h"
 #include <string.h>
 #include <circle/synchronize.h>
 #include <circle/gpiopin.h>
@@ -84,6 +85,13 @@ int md_midi_inject_packet (const char *pDevice, const uint8_t *pData, unsigned n
 			   unsigned nCable)
 {
 	return CMIDIDevice::InjectPacket (pDevice, pData, nLength, nCable) ? 1 : 0;
+}
+
+// Lua failed on this message (bRaw: raw input) from a device: the C++
+// fallback plays it (raw input: C++ parses it). 0 if there is no device.
+int md_midi_fallback (const char *pDevice, const uint8_t *pData, unsigned nLength, int bRaw)
+{
+	return CMIDIDevice::Fallback (pDevice, pData, nLength, bRaw != 0) ? 1 : 0;
 }
 
 // Sends a MIDI message out of a device. Returns 0 if there is no device
@@ -263,6 +271,29 @@ void md_reboot (void)
 	reboot ();
 }
 
+void md_system_reset (int bSafe)
+{
+	CLuaEngine::Get ()->RequestReset (!!bSafe);
+}
+
+int md_watchdog_enable (int bEnable)
+{
+	bool bWas = CLuaEngine::Get ()->IsWatchdogEnabled ();
+	CLuaEngine::Get ()->EnableWatchdog (!!bEnable);
+
+	return bWas ? 1 : 0;
+}
+
+void md_watchdog_kick (void)
+{
+	CLuaEngine::Get ()->KickWatchdog ();
+}
+
+int md_safe_mode (void)
+{
+	return CLuaEngine::Get ()->IsSafe () ? 1 : 0;
+}
+
 // The menus (lua/menu.lua): the voice parameters
 
 // Copies a string into a Lua buffer; returns its full length
@@ -404,6 +435,11 @@ int md_net_running (void)
 	return s_pSynth != 0 && s_pSynth->NetRunning () ? 1 : 0;
 }
 
+unsigned md_net_state (void)
+{
+	return s_pSynth != 0 ? s_pSynth->NetState () : 0;
+}
+
 uint32_t md_net_ip (void)
 {
 	return s_pSynth != 0 ? s_pSynth->NetIPAddress () : 0;
@@ -450,6 +486,7 @@ int md_net_start (const char *, const char *, uint32_t, uint32_t, uint32_t, uint
 		  const char *, const char *)		{ return -1; }
 int md_net_running (void)				{ return 0; }
 uint32_t md_net_ip (void)				{ return 0; }
+unsigned md_net_state (void)				{ return 0; }
 void md_net_udpmidi (void)				{ }
 int md_net_ftp (const char *, const char *)		{ return 0; }
 int md_net_publish (const char *, const char *, unsigned, const char *) { return 0; }

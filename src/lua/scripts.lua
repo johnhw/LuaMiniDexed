@@ -37,6 +37,9 @@
 --                                         7 bytes, bit 0 for the first
 --   03 END     hash(5)                    FNV-1a of the source: load it
 --   04 UNLOAD  flags(1) name...           flags: 1 also delete the file
+--   05 RESET   flags(1)                   a full reset; flags: 1 in safe
+--                                         mode (C++ takes it, not
+--                                         answered: see luaengine.h)
 --
 -- Each message is answered on the device it came from with
 -- F0 7D 4D 44 7F <command> <status> seq(2) F7 (status: M.Status).
@@ -53,6 +56,8 @@ local M = {}
 
 M.Dir = "SD:/lua/scripts/"
 M.MaxSize = 65536		-- the largest script accepted over SysEx
+M.Compile = false		-- true: the JIT may compile scripts (then the
+				-- watchdog cannot stop one that hangs)
 
 local loaded = {}		-- name -> { name, source, exports }
 local order = {}		-- names, in load order
@@ -101,6 +106,9 @@ function M.load(name, source, from)
 		log("%s: %s", name, err)
 		return nil, err
 	end
+	-- the interpreter runs it, so that the watchdog can stop it if it
+	-- hangs (compiled code cannot be stopped)
+	if not M.Compile then jit.off(chunk, true) end
 
 	local previous = hooks.owner
 	hooks.owner = name
@@ -321,7 +329,9 @@ end
 function M.start(cfg)
 	cfg = cfg or {}
 	M.sysex_enabled = cfg.LuaScriptSysEx ~= false
-	if cfg.LuaScripts ~= false then
+	if rawget(_G, "MINIDEXED_SAFE") then
+		log("safe mode: the scripts in %s are not loaded", M.Dir)
+	elseif cfg.LuaScripts ~= false then
 		local count = M.load_all()
 		if count > 0 then log("%d scripts loaded", count) end
 	end

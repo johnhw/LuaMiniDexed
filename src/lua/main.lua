@@ -5,6 +5,9 @@
 -- quickly: the main loop also polls the USB devices and refreshes the UI.
 -- User scripts (scripts.lua) load at boot, before the start-up
 -- performance, and hook in through hooks.lua; "tick" hooks run here.
+--
+-- Each part of tick() and each boot step runs through fault.call: an error
+-- is logged and the rest goes on, so Lua never stops.
 
 local events = require "events"
 local console = require "console"
@@ -17,6 +20,7 @@ local config = require "config"
 local net = require "net"
 local hooks = require "hooks"
 local scripts = require "scripts"
+local fault = require "fault"
 
 local M = {}
 
@@ -71,6 +75,10 @@ M.boot = {
 M.StartupFile = "SD:/lua/startup.lua"
 
 local function run_startup()
+	if rawget(_G, "MINIDEXED_SAFE") then
+		print("Safe mode: " .. M.StartupFile .. " not run")
+		return
+	end
 	local chunk, err = loadfile(M.StartupFile)
 	if not chunk then
 		local f = io.open(M.StartupFile, "rb")
@@ -78,6 +86,7 @@ local function run_startup()
 		return
 	end
 	print("Running " .. M.StartupFile)
+	jit.off(chunk, true)		-- interpreted: the watchdog can stop it
 	local ok, run_err = xpcall(chunk, debug.traceback)
 	if not ok then print(run_err) end
 end
@@ -86,7 +95,7 @@ function M.start()
 	local cfg = config.current or {}
 	run_startup()
 	for _, step in ipairs(M.boot) do
-		step[2](cfg)
+		fault.call("boot " .. step[1], step[2], cfg)
 	end
 	print("Lua main started")
 end
@@ -102,6 +111,8 @@ function M.reset_loop()
 	loop.ticks, loop.max_gap, loop.max_tick, loop.gaps_over_5ms = 0, 0, 0, 0
 end
 
+local call = fault.call
+
 function M.tick()
 	local t0 = tonumber(native.md_clock_us())
 	if last_end > 0 then
@@ -109,17 +120,18 @@ function M.tick()
 		if gap > loop.max_gap then loop.max_gap = gap end
 		if gap > 5000 then loop.gaps_over_5ms = loop.gaps_over_5ms + 1 end
 	end
-	events.drain()
-	performance.tick()
-	ui.tick()
+	call("events", events.drain)
+	call("performance", performance.tick)
+	call("ui", ui.tick)
 	if hooks.lists.tick then hooks.run("tick", t0) end
 	-- While a performance is loaded or saved (in steps), the menus do not
 	-- redraw, the console waits and the network services wait (their IP
 	-- address screen would be redrawn over): C++ did it all in one pass
-	if not performance.busy() then
-		menu.tick()
-		net.tick()
-		console.poll()
+	local ok, busy = call("performance", performance.busy)
+	if not (ok and busy) then
+		call("menu", menu.tick)
+		call("net", net.tick)
+		call("console", console.poll)
 	end
 	last_end = tonumber(native.md_clock_us())
 	loop.ticks = loop.ticks + 1

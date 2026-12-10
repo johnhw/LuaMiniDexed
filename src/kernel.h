@@ -50,6 +50,7 @@ public:
 
 private:
 	static void PanicHandler (void);
+	void Reset (bool bSafe);	// a full reset (CLuaEngine::RequestReset)
 
 private:
 	// do not change this order

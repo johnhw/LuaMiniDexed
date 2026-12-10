@@ -171,6 +171,13 @@ M.settings = {
 
 	{ "LuaScripts",			"bool",   1 },	-- load SD:/lua/scripts/*.lua
 	{ "LuaScriptSysEx",		"bool",   1 },	-- accept scripts over SysEx
+
+	-- the watchdog and the full reset (Step 8, luaengine.cpp)
+	{ "LuaWatchdogTakeover",	"number", 100 },	-- ms; 0: off
+	{ "LuaWatchdogStop",		"number", 1000 },	-- ms; 0: never
+	{ "LuaWatchdogReboot",		"number", 0 },		-- s; 0: never
+	{ "ResetButtonPin",		"number", 0 },
+	{ "ResetButtonHold",		"number", 3000 },	-- ms
 }
 
 local readers = {
@@ -293,6 +300,10 @@ function M.load(path, platform)
 
 	local lua_path = path:match("^(.*)%.[Ii][Nn][Ii]$")
 	local warnings, lua_err, set = {}, nil, nil
+	if lua_path and rawget(_G, "MINIDEXED_SAFE") then
+		print(("config: safe mode, %s.lua not read"):format(lua_path))
+		lua_path = nil
+	end
 	if lua_path then
 		lua_path = lua_path .. ".lua"
 		warnings, lua_err, set = apply_lua(p, lua_path, platform)

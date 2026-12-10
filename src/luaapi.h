@@ -130,6 +130,9 @@ extern "C"
 									\
 	/* Serial console (luaapi.cpp) */				\
 	X (int, md_con_read, (uint8_t *pBuffer, unsigned nSize))	\
+	/* Input given back before a full reset: the new Lua state */	\
+	/* reads it first (up to 4 KB) */				\
+	X (void, md_con_unread, (const char *pText, unsigned nLength))	\
 									\
 	/* Tracing (luaapi.cpp, see trace.h) */				\
 	X (void, md_trace_set_mask, (unsigned nMask))			\
@@ -160,6 +163,8 @@ extern "C"
 				     unsigned nLength))			\
 	X (int, md_midi_inject_packet, (const char *pDevice, const uint8_t *pData, \
 					unsigned nLength, unsigned nCable)) \
+	X (int, md_midi_fallback, (const char *pDevice, const uint8_t *pData, \
+				   unsigned nLength, int bRaw))		\
 									\
 	/* Synthesizer (synthapi.cpp) */				\
 	X (unsigned, md_tg_count, (void))				\
@@ -194,6 +199,16 @@ extern "C"
 	/* User interface (synthapi.cpp) */				\
 	X (int, md_gpio_read, (unsigned nPin))	/* input, pull-up; -1: bad pin */ \
 	X (void, md_reboot, (void))					\
+	/* A full reset after this tick (a new Lua state); bSafe: */	\
+	/* without the user's Lua files (luaengine.h) */		\
+	X (void, md_system_reset, (int bSafe))				\
+	/* Turns the Lua watchdog off (0) and on; returns the old */	\
+	/* state */							\
+	X (int, md_watchdog_enable, (int bEnable))			\
+	/* Starts the watchdog's time again: for a run of separate */	\
+	/* jobs in one pass (the console's commands) */			\
+	X (void, md_watchdog_kick, (void))				\
+	X (int, md_safe_mode, (void))					\
 	/* Display (lua/display.lua): bytes for the display's */	\
 	/* character device, escape sequences included. Traced as "display". */ \
 	X (void, md_lcd_write, (const char *pData, size_t nLength))	\
@@ -216,6 +231,9 @@ extern "C"
 			       uint32_t nDNS, const char *pFirmwarePath,	\
 			       const char *pWPAConfig))			\
 	X (int, md_net_running, (void))					\
+	/* bit 0: started, 1: services started, 2: ready (it */	\
+	/* outlives a Lua restart) */					\
+	X (unsigned, md_net_state, (void))				\
 	X (uint32_t, md_net_ip, (void))					\
 	X (void, md_net_udpmidi, (void))				\
 	X (int, md_net_ftp, (const char *pUser, const char *pPassword))	\
@@ -290,6 +308,17 @@ public:
 
 	// Routes all MIDI back to C++ (when Lua has stopped)
 	static void ResetRoutes (void);
+
+	// While suspended (Lua is stuck, see the watchdog in luaengine.cpp),
+	// nothing is queued: C++ handles every message. IRQ safe.
+	static void Suspend (bool bSuspend);
+
+	// After a suspension: the note ons still queued are too late, Lua
+	// skips them (their note offs, and all else, it still handles)
+	static void DropQueuedNoteOns (void);
+
+	// Empties the queue (before the Lua state is made again)
+	static void ClearQueue (void);
 
 private:
 	static bool Push (unsigned nDevice, unsigned nKind, const uint8_t *pMessage,

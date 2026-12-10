@@ -506,10 +506,11 @@ local function do_bank()
 end
 
 local function do_select()
+	-- done (or failed) once; a new select meanwhile sets req.select again
 	local id = req.select_id
+	req.select = false
 	set_performance(id)
 	load_current()
-	if req.select_id == st.actual then req.select = false end
 end
 
 -- The next request, in CMiniDexed::Process's order

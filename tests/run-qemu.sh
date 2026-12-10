@@ -70,6 +70,12 @@ if grep -q "Lua stopped" "$LOG" || { [ -z "$LUA_ERRORS_OK" ] &&
 	STATUS=1
 fi
 
+# The watchdog acts on real time: on a busy host QEMU can be slow enough to
+# trip it, and then C++ handles MIDI that Lua would have (the trace differs)
+if [ "$NAME" != watchdog ] && grep -aq "C++ played the MIDI meanwhile\|watchdog: Lua ran" "$LOG"; then
+	echo "$NAME: note: the Lua watchdog fired (host too busy?), see $LOG" >&2
+fi
+
 if [ -n "$EXPECTED" ]; then
 	if diff -u "$EXPECTED" "$TRACE"; then
 		echo "$NAME: trace matches $(basename "$EXPECTED") ($(wc -l < "$TRACE") lines)"

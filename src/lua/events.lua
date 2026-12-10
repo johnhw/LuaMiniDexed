@@ -18,10 +18,15 @@
 --
 -- Every MIDI message comes here (midi.lua routes them all); C++ handles a
 -- message itself only when Lua has stopped or the queue is full.
+--
+-- Each event is handled on its own (fault.lua): if a handler fails, the
+-- error is reported, the C++ fallback plays the message (or parses the
+-- raw input), and the next event is handled as usual.
 
 local ffi = require "ffi"
 local native = require "native"
 local trace = require "trace"
+local fault = require "fault"
 
 local M = {}
 
@@ -99,6 +104,16 @@ local function midi(name, data, n)
 	end
 end
 
+M.failed = 0			-- events whose handling failed
+
+local function dispatch(name, data, n)
+	if event.kind ~= 0 then
+		raw(name, data, n)
+	else
+		midi(name, data, n)
+	end
+end
+
 -- Handles all events waiting in the queue, also those that the handlers
 -- queue meanwhile (a parsed raw event becomes a MIDI event)
 function M.drain()
@@ -113,10 +128,15 @@ function M.drain()
 		M.count = M.count + 1
 		M.count_by_device[name] = (M.count_by_device[name] or 0) + 1
 
-		if event.kind ~= 0 then
-			raw(name, data, n)
-		else
-			midi(name, data, n)
+		local ok, err = xpcall(dispatch, debug.traceback, name, data, n)
+		if not ok then
+			M.failed = M.failed + 1
+			local is_raw = event.kind ~= 0
+			fault.report(is_raw and "raw input" or "midi", err)
+			-- an unrouted message was C++'s already
+			if is_raw or event.routed ~= 0 then
+				native.md_midi_fallback(name, data, n, is_raw and 1 or 0)
+			end
 		end
 	end
 end

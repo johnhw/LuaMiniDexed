@@ -189,7 +189,9 @@ bool CConfig::ReadLuaTable (lua_State *L)
 	return bOK;
 }
 
-bool CConfig::Load (CLuaEngine *pLua)
+// Calls config.load (path, platform). On success leaves its settings table
+// on the stack (and logs its message), else leaves the stack as it was.
+bool CConfig::CallLoad (CLuaEngine *pLua)
 {
 	assert (pLua != 0);
 	lua_State *L = pLua->GetState ();
@@ -216,7 +218,6 @@ bool CConfig::Load (CLuaEngine *pLua)
 	if (!pLua->CallFunction ("config", "load", 2, 2))
 	{
 		lua_settop (L, nTop);
-		LoadFallback ();
 
 		return false;
 	}
@@ -227,12 +228,38 @@ bool CConfig::Load (CLuaEngine *pLua)
 	}
 	lua_pop (L, 1);
 
-	bool bOK = lua_istable (L, -1) && ReadLuaTable (L);
+	if (!lua_istable (L, -1))
+	{
+		lua_settop (L, nTop);
+
+		return false;
+	}
+
+	return true;
+}
+
+bool CConfig::Load (CLuaEngine *pLua)
+{
+	lua_State *L = pLua->GetState ();
+	int nTop = lua_gettop (L);
+
+	bool bOK = CallLoad (pLua) && ReadLuaTable (L);
 	lua_settop (L, nTop);
 	if (!bOK)
 	{
 		LoadFallback ();
 	}
+
+	return bOK;
+}
+
+bool CConfig::Reload (CLuaEngine *pLua)
+{
+	lua_State *L = pLua->GetState ();
+	int nTop = lua_gettop (L);
+
+	bool bOK = CallLoad (pLua);
+	lua_settop (L, nTop);
 
 	return bOK;
 }

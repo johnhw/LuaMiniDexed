@@ -144,6 +144,12 @@ commands.stats = { function()
 	    collectgarbage("count"))
 end, "", "event counts and memory use" }
 
+commands.faults = { function()
+	local fault = require "fault"
+	log("faults: events failed %d", events.failed)
+	for _, line in ipairs(fault.summary()) do log("faults: %s", line) end
+end, "", "errors caught in the built-in code, by place (fault.lua)" }
+
 commands.raw = { function(args)
 	local device = args[1]
 	if not device or not args[2] then return nil, "usage: raw DEVICE HEX..." end
@@ -280,6 +286,7 @@ commands.lua = { function(_, rest)
 		chunk, err = loadstring(rest, "=console")
 	end
 	if not chunk then return nil, err end
+	jit.off(chunk, true)		-- interpreted: the watchdog can stop it
 	local results = { pcall(chunk) }
 	if not results[1] then return nil, results[2] end
 	if #results > 1 then
@@ -340,10 +347,25 @@ commands.test = { function(args)
 	local ok, test = pcall(require, "tests." .. name)
 	if not ok then return nil, test end
 	local start = clock_us()
-	local passed = test.run(function(s) log("test %s: %s", name, s) end)
+	-- a test may take seconds in one go
+	local watchdog = native.md_watchdog_enable(0)
+	local ok_run, passed = pcall(test.run, function(s) log("test %s: %s", name, s) end)
+	native.md_watchdog_enable(watchdog)
+	if not ok_run then return nil, passed end
 	log("test %s: %s (%.1f s)", name, passed and "PASS" or "FAIL",
 	    (clock_us() - start) / 1e6)
 end, "NAME", "run the test SD:/lua/tests/NAME.lua" }
+
+commands.reset = { function(args)
+	if args[1] and args[1] ~= "safe" then return nil, "usage: reset [safe]" end
+	native.md_system_reset(args[1] == "safe" and 1 or 0)
+end, "[safe]", "full reset: Lua starts again (safe: without the SD card's Lua files)" }
+
+commands.watchdog = { function(args)
+	local on = ({ on = 1, off = 0 })[args[1] or ""]
+	if not on then return nil, "usage: watchdog on|off" end
+	native.md_watchdog_enable(on)
+end, "on|off", "the Lua watchdog (see LuaWatchdogTakeover)" }
 
 commands.quit = { function(args)
 	native.md_exit(tonumber(args[1]) or 0)
@@ -384,6 +406,14 @@ function M.start()
 	end
 end
 
+-- Before a full reset (kernel.cpp): the commands not yet run go back to
+-- C++, for the new Lua state's console
+function M.before_reset()
+	local text = table.concat(pending, "\n") .. (pending[1] and "\n" or "") .. partial
+	pending, partial = {}, ""
+	native.md_con_unread(text, #text)
+end
+
 -- Reads the serial console and runs the commands that are due
 function M.poll()
 	local n = native.md_con_read(readbuf, 256)
@@ -399,6 +429,7 @@ function M.poll()
 	end
 
 	while pending[1] and clock_us() >= resume_at do
+		native.md_watchdog_kick()	-- each command is timed on its own
 		M.execute(table.remove(pending, 1))
 	end
 end

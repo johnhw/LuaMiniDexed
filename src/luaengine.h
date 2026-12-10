@@ -21,6 +21,8 @@
 #define _luaengine_h
 
 struct lua_State;
+struct lua_Debug;
+class CGPIOPin;
 
 // Owns the LuaJIT state that runs MiniDexed's non-audio logic.
 // Must only be used from core 0 (Lua states are not thread-safe).
@@ -35,8 +37,39 @@ public:
 	~CLuaEngine (void);
 
 	// Creates the Lua state and opens the standard libraries (including
-	// jit, ffi and bit). print() goes to the Circle logger.
+	// jit, ffi and bit). print() goes to the Circle logger. In safe mode
+	// only the built-in modules are found (not those on the SD card), and
+	// the global MINIDEXED_SAFE is true (no user scripts, no minidexed.lua).
 	bool Initialize (void);
+
+	// Closes the Lua state and makes a new one (then load the settings
+	// and Start() again). bSafe: in safe mode.
+	bool Restart (bool bSafe);
+	bool IsSafe (void) const	{ return m_bSafe; }
+
+	// The watchdog: a kernel timer every 10 ms, while main.tick() runs.
+	// After nTakeoverMs C++ handles all MIDI (CLuaAPI::Suspend); after
+	// nStopMs the Lua code running is interrupted with an error (only
+	// code the interpreter runs: user code is not compiled); after
+	// nRebootS the system reboots. 0: never. It also watches the reset
+	// button (a GPIO pin to ground, held nResetHoldMs: a safe reset).
+	void StartWatchdog (unsigned nTakeoverMs, unsigned nStopMs, unsigned nRebootS,
+			    unsigned nResetPin, unsigned nResetHoldMs);
+	void EnableWatchdog (bool bEnable);	// on: its time starts again
+	bool IsWatchdogEnabled (void) const	{ return m_bWatchdogEnabled; }
+	void KickWatchdog (void);
+
+	// A full reset (a new Lua state, the default performance), done by the
+	// main loop after the tick (TakeResetRequest). If Lua is stuck, the
+	// system reboots instead. IRQ safe.
+	void RequestReset (bool bSafe);
+	// 0: none, 1: a reset, 2: a reset in safe mode
+	unsigned TakeResetRequest (void);
+
+	static CLuaEngine *Get (void)	{ return s_pThis; }
+
+	// One watchdog check (from its kernel timer, IRQ context)
+	void Watchdog (void);
 
 	// Runs a chunk of Lua source; errors are logged with a traceback
 	bool RunString (const char *pSource, const char *pChunkName = "=string");
@@ -67,10 +100,30 @@ private:
 	static int Print (lua_State *L);
 	static int Panic (lua_State *L);
 
+	static void StopHook (lua_State *L, lua_Debug *pDebug);
+	void BeginWatch (unsigned nScale);	// the limits times nScale
+	void EndWatch (void);
+
 private:
 	lua_State *m_pState;
 	int m_nTickRef;			// registry reference to main.tick, or LUA_NOREF
 	bool m_bTickFailed;
+	bool m_bSafe;
+
+	// the watchdog (see StartWatchdog)
+	bool m_bWatchdogStarted;
+	volatile bool m_bWatchdogEnabled;
+	unsigned m_nTakeoverUs, m_nStopUs, m_nRebootUs, m_nResetHoldMs;
+	CGPIOPin *m_pResetPin;
+	unsigned m_nResetHeldMs;
+	volatile bool m_bInTick;
+	volatile unsigned m_nTickStart;		// clock ticks (us)
+	volatile bool m_bSuspended;		// C++ took over during this tick
+	volatile unsigned m_nStops;		// interruptions during this tick
+	volatile unsigned m_nResetRequest;
+	volatile unsigned m_nWatchScale;
+
+	static CLuaEngine *s_pThis;
 };
 
 #endif

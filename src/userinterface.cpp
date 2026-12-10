@@ -38,6 +38,7 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 	m_pLCDBuffered (0),
 	m_pRotaryEncoder (0),
 	m_nInjectedHoldSeconds (0),
+	m_bInjecting (false),
 	m_nMenuPending (0)
 {
 	m_nEventDevice = CLuaAPI::RegisterDevice ("ui");
@@ -264,7 +265,7 @@ void CUserInterface::LCDWrite (const char *pData, size_t nLength)
 void CUserInterface::EncoderEventHandler (CKY040::TEvent Event)
 {
 	unsigned nHold = m_nInjectedHoldSeconds;
-	if (Event == CKY040::EventSwitchHold && m_pRotaryEncoder)
+	if (Event == CKY040::EventSwitchHold && m_pRotaryEncoder && !m_bInjecting)
 	{
 		nHold = m_pRotaryEncoder->GetHoldSeconds ();
 	}
@@ -288,6 +289,8 @@ void CUserInterface::EncoderEventStub (CKY040::TEvent Event, void *pParam)
 void CUserInterface::InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds)
 {
 	m_nInjectedHoldSeconds = nHoldSeconds;
+	m_bInjecting = true;
 	EncoderEventHandler ((CKY040::TEvent) nEvent);
+	m_bInjecting = false;
 	m_nInjectedHoldSeconds = 0;
 }

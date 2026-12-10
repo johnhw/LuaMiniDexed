@@ -29,6 +29,7 @@
 #include <assert.h>
 #include "midi.h"
 #include "luaapi.h"
+#include "luaengine.h"
 #include "trace.h"
 
 LOGMODULE ("mididevice");
@@ -151,6 +152,20 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		}
 	}
 
+	// A full reset, F0 7D 4D 44 05 flags F7 (flags: 1 safe mode): taken
+	// here, so that it works even if Lua is stuck
+	if (   nLength == 7 && pMessage[0] == 0xF0 && pMessage[1] == 0x7D
+	    && pMessage[2] == 0x4D && pMessage[3] == 0x44 && pMessage[4] == 0x05
+	    && pMessage[6] == 0xF7)
+	{
+		if (CLuaEngine::Get () != 0)
+		{
+			CLuaEngine::Get ()->RequestReset (pMessage[5] & 1);
+		}
+
+		return;
+	}
+
 	// To the Lua event queue: lua/midi.lua handles the message. MIDI thru
 	// (above) stays in C++, for its latency.
 	if (CLuaAPI::PushMIDI (m_nEventDevice, pMessage, nLength, nCable))
@@ -161,11 +176,34 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 	HandleFallback (pMessage, nLength);
 }
 
+// The controllers back to their rest positions (Reset All Controllers)
+void CMIDIDevice::ResetControllers (unsigned nTG)
+{
+	m_pSynthesizer->setPitchbend (0, nTG);
+	m_pSynthesizer->setModWheel (0, nTG);
+	m_pSynthesizer->setSustain (false, nTG);
+	m_pSynthesizer->ControllersRefresh (nTG);
+}
+
 // Only if Lua does not take the message (it failed or stopped): the
 // instrument still plays. Notes, pitch bend, the modulation wheel,
-// sustain, all sound off and all notes off, on each TG's channel.
+// sustain, all sound off, reset all controllers and all notes off, on each
+// TG's channel; System Reset (FF) silences every TG.
 void CMIDIDevice::HandleFallback (const u8 *pMessage, size_t nLength)
 {
+	if (nLength >= 1 && pMessage[0] == 0xFF)
+	{
+		m_MIDISpinLock.Acquire ();
+		for (unsigned nTG = 0; nTG < m_pConfig->GetToneGenerators (); nTG++)
+		{
+			ResetControllers (nTG);
+			m_pSynthesizer->panic (0, nTG);
+		}
+		m_MIDISpinLock.Release ();
+
+		return;
+	}
+
 	if (nLength < 3 || pMessage[0] >= 0xF0)
 	{
 		return;
@@ -218,6 +256,10 @@ void CMIDIDevice::HandleFallback (const u8 *pMessage, size_t nLength)
 
 			case MIDI_CC_ALL_SOUND_OFF:
 				m_pSynthesizer->panic (pMessage[2], nTG);
+				break;
+
+			case 121:	// reset all controllers
+				ResetControllers (nTG);
 				break;
 
 			case MIDI_CC_ALL_NOTES_OFF:
@@ -276,6 +318,27 @@ bool CMIDIDevice::InjectRaw (const char *pDeviceName, const u8 *pData, size_t nL
 
 	CMIDIDevice *pDevice = Iterator->second;
 	pDevice->HandleRaw (pDevice->GetRawKind (), pData, nLength);
+
+	return true;
+}
+
+bool CMIDIDevice::Fallback (const char *pDeviceName, const u8 *pData, size_t nLength,
+			    bool bRaw)
+{
+	TDeviceMap::const_iterator Iterator = s_DeviceMap.find (pDeviceName);
+	if (Iterator == s_DeviceMap.end ())
+	{
+		return false;
+	}
+
+	if (bRaw)
+	{
+		Iterator->second->ParseRaw (pData, nLength);
+	}
+	else
+	{
+		Iterator->second->HandleFallback (pData, nLength);
+	}
 
 	return true;
 }

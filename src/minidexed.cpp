@@ -1631,12 +1631,21 @@ void CMiniDexed::SetVoiceName (const std::string &VoiceName, unsigned nTG)
 void CMiniDexed::StartFallback (void)
 {
 	LOGWARN ("Lua did not start: C++ sets up a minimal synthesizer");
+	ResetToDefaults ();
+	SetMIDIChannel (CMIDIDevice::OmniMode, 0);
+}
+
+void CMiniDexed::ResetToDefaults (void)
+{
+	for (unsigned i = 0; i < m_nToneGenerators; i++)
+	{
+		panic (0, i);
+	}
 	ApplyGlobalDefaults ();
 	for (unsigned i = 0; i < m_nToneGenerators; i++)
 	{
 		ApplyTGDefaults (i);
 	}
-	SetMIDIChannel (CMIDIDevice::OmniMode, 0);
 }
 
 void CMiniDexed::SetTGController (unsigned nTG, unsigned nKind, unsigned nRange,

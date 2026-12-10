@@ -29,7 +29,7 @@ still open.
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Done |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Done |
 | 7 | Remove the quirks of the original code | Done (see "Step 7" below) |
-| 8 | Robustness: fallbacks, panic, full reset | Not started; the minimal C++ fallbacks exist (see the cleanup) |
+| 8 | Robustness: fallbacks, panic, full reset | Done (see "Step 8" below; hardware checks still to do) |
 
 ## Phases of Step 4
 
@@ -440,18 +440,63 @@ and Lua stopping at run time (notes go on playing).
 - **Stays as it is:** files Circle reads itself (`cmdline.txt`, `config.txt`), and
   `performance.ini`.
 
-## Step 8 in outline
-- **Step 8, robustness.**
-  - A `pcall` around each handler. A failing user hook is disabled and logged; the base MIDI
-    handler keeps playing. (Done for hooks in Step 5; the built-in handlers are not yet
-    protected.)
-  - A watchdog on the Lua tick. If Lua stops or hangs, all routing goes back to C++
-    (`ResetRoutes`, already done) or to a minimal built-in Lua handler.
-  - MIDI panic (All Sound Off, All Notes Off, and a reset message) always works, also when
-    user scripts fail.
-  - A full reset over MIDI: reload the stock scripts and the default performance.
-  - Lose no queued messages on failure: replay them through the fallback.
-  - Test by fault injection in QEMU (errors, infinite loops, memory exhaustion in handlers).
+## Step 8: robustness
+
+A Lua failure must never crash, hang or silence the instrument; panic must always work; a
+full reset must be possible over MIDI and from a button.
+
+**Errors** (`fault.lua`, `events.lua`, `main.lua`):
+- Each part of `main.tick()` (events, performance, UI, menus, network, console) and each
+  boot step runs through `fault.call`. An error is logged in full the first time; repeats
+  are counted and summed up at most every 5 s (`faults` console command). Lua no longer
+  stops on a built-in error.
+- Each queued event is handled on its own. If its handler fails, the message goes to the
+  C++ fallback (`md_midi_fallback`: notes, pitch bend, modulation, sustain, the panic
+  CCs), and raw input to the C++ parser. So the note that failed still plays.
+- A performance load that fails half way is logged and not retried.
+- User hooks were already isolated (Step 5): a failing hook is removed.
+
+**Panic** (`midi.lua`, `CMIDIDevice::HandleFallback`):
+- All Sound Off (CC 120), Reset All Controllers (CC 121), All Notes Off (CC 123) and System
+  Reset (FF: every TG silent, controllers at rest) are handled before any script hook, so a
+  script that swallows messages cannot block them. Scripts then get the `midi.panic` hook,
+  to drop their own held notes.
+- The C++ fallback handles the same messages (CC 121 and FF are new).
+- Changed output: the parse test's FF byte now resets every TG (`parse-synth` refrozen).
+
+**Watchdog** (`CLuaEngine`, a 10 ms kernel timer):
+- `LuaWatchdogTakeover` (100 ms): if one main-loop pass of Lua runs longer, nothing more
+  is queued for Lua and C++ plays every message from the IRQ handler. When Lua returns, the
+  note ons still queued are dropped (too late); their note offs, and all else, are handled.
+- `LuaWatchdogStop` (1000 ms): the running Lua code is interrupted with an error (a count
+  hook set from the IRQ). It is caught like any other error: the hook or command is dropped
+  and Lua goes on. Compiled code cannot be interrupted, so user code (scripts, console
+  chunks, `startup.lua`) runs in the interpreter (`scripts.Compile` turns that off).
+- `LuaWatchdogReboot` (s, default 0: never): reboot if Lua is still stuck.
+- The boot is watched with ten times the limits (it reads the SD card).
+- `watchdog off|on` console command; `test NAME` turns it off while the test runs, and
+  each console command is timed on its own (`md_watchdog_kick`), since the console runs
+  every command up to the next `wait` in one pass.
+
+**Full reset** (`CKernel::Reset`):
+- The Lua state is closed and made again; it boots as at power on (settings, default
+  performance). The hardware settings stay as read at boot; the network keeps running and
+  the new state adopts it (`md_net_state`). The console's unread commands carry over.
+- Asked by SysEx `F0 7D 4D 44 05 flags F7` (taken in C++, so it works with Lua stuck), the
+  `reset [safe]` console command (`md_system_reset`), or a button: `ResetButtonPin` held
+  `ResetButtonHold` ms (default 3000), read by the watchdog timer.
+- Safe mode (flags 1, and the button): only the built-in Lua modules (no SD card modules),
+  no `minidexed.lua`, `startup.lua` or scripts.
+- If Lua is stuck (over 500 ms in one pass) when a reset is asked, the system reboots.
+
+**Tests:** `tests/run-fault.sh` (injected errors in the MIDI handlers, `ui.tick`, a
+performance load; panic messages past a swallowing script) and `tests/run-watchdog.sh`
+(takeover, stale note on dropped, endless loop stopped, reset, safe reset by SysEx).
+
+**Not covered:**
+- Memory exhaustion: Lua has no memory cap. An allocation failure in a handler is an error
+  like any other; one in the allocator outside a protected call ends in Lua's panic handler.
+- The reset button and the reboot are untested on hardware (no GPIO in QEMU).
 
 ## Open problems
 
@@ -459,12 +504,9 @@ and Lua stopping at run time (notes go on playing).
    - Performance load and save run in steps (phase H1). The longest steps left are a sector
      write (21 ms in QEMU), the parse and the serialization (11–13 ms); notes wait for them.
    - Measure on a Pi 4 before splitting them further.
-2. **Handler errors.**
-   - A Lua error in a MIDI handler stops Lua. MIDI then goes back to C++, but the message
-     being handled is lost.
-   - If Lua stops while parsing raw input, the C++ parser resumes from stale state: at most a
-     stray note.
-   - Fixed in Step 8.
+2. **Handler errors.** Fixed in Step 8: errors are isolated per event and per main-loop
+   part, and the failed message goes to the C++ fallback. Left: the C++ raw parser, given one
+   failed chunk, starts from its own (stale) state: at most a stray note.
 3. **Kernel size.**
    - The limit (`KERNEL_MAX_SIZE`) covers the image **and its static data**; earlier
      reports counted only the image. After phase G, image plus static data: Pi 5 4,046,744,
@@ -491,7 +533,7 @@ and Lua stopping at run time (notes go on playing).
    hardware yet; the cause (Circle's 2 KB receive ring, or QEMU's PL011) is not known.
 8. **Scripts run with full access** to the Lua state and the natives, as the SD card
    already gave. SysEx upload can be turned off (`LuaScriptSysEx=0`). A script that loops
-   forever hangs Lua; that is for the Step 8 watchdog.
+   forever is stopped by the Step 8 watchdog.
 
 ## Step 7: the quirks of the original code
 
@@ -613,6 +655,9 @@ fix only. What is left is kept on purpose (reason given).
 - QEMU (64-bit `raspi3b`, 8 TGs) with injected input and the serial log. Each run ends at
   its `quit`; `qemu/run.sh -t SECS` kills a hung QEMU (SIGKILL 5 s after SIGTERM). The audio path is
   assumed correct until hardware testing (Pi 4 only, later).
+- The Lua watchdog (Step 8) acts on real time. On a heavily loaded host QEMU can trip it
+  (C++ then handles MIDI that Lua would have, and traces differ); `run-qemu.sh` says so.
+  Run the suite on an otherwise idle host.
 - **Frozen outputs:** the `trace:` lines (or an in-kernel test's hash) must match
   `tests/expected/`, recorded while the C++ and Lua paths still matched each other.
   - The test cases are generated, edge cases included: `tests/gen-*-tests.py`.
@@ -632,6 +677,7 @@ fix only. What is left is kept on purpose (reason given).
   - boot (`tests/run-boot.sh`);
   - net (`tests/run-net.sh`);
   - scripts (`tests/run-scripts.sh`);
+  - fault (`tests/run-fault.sh`) and watchdog (`tests/run-watchdog.sh`);
   - every in-kernel test in `tests/lua/` (`test buttons`, ...);
   - a Pi 4 build (`notes/build-hw-all.sh ~/build/MiniDexed 4`) with a kernel-size check.
 - Builds run in Linux clones synced from this tree (`notes/sync-to-build-clone.sh`).

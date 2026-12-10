@@ -13,6 +13,13 @@
 --   midi.send(device, data, n [, cable])   send a message (hook midi.out)
 --   midi.play(status, d1, d2)      handle a message as if received, without
 --                                  the hooks (for scripts that make notes)
+--   midi.panic()                   silence every TG and reset its controllers
+--
+-- Panic messages are handled before any script sees them, so that they
+-- always work: All Sound Off (CC 120), Reset All Controllers (CC 121) and
+-- All Notes Off (CC 123) on their channel, and System Reset (FF) for every
+-- TG. Scripts then get the midi.panic hook (to clear their own state, such
+-- as held notes); the other hooks do not see these messages.
 --
 -- Scripts see and change the messages through the hooks midi.in, the
 -- per-type midi.note_on, midi.cc, ... and midi.after (hooks.lua).
@@ -185,6 +192,20 @@ local function scaled99(set)
 	return function(tg, v) set(tg, maplong(v, 0, 127, 0, 99)) end
 end
 
+-- Reset All Controllers (RP-015): the wheels, pedals and pressure to rest
+function M.reset_controllers(tg)
+	N.md_pitchbend(tg, 0)
+	N.md_modwheel(tg, 0)
+	N.md_foot(tg, 0)
+	N.md_breath(tg, 0)
+	N.md_aftertouch(tg, 0)
+	N.md_sustain(tg, 0)
+	N.md_sostenuto(tg, 0)
+	N.md_hold(tg, 0)
+	S.md_expression(tg, 127)
+	N.md_controllers_refresh(tg)
+end
+
 -- Control changes for a TG: [cc] = function(tg, value, tg_channel, channel)
 M.cc = {
 	[1] = refresh(N.md_modwheel),
@@ -207,6 +228,7 @@ M.cc = {
 	[91] = scaled99(S.md_reverb_send),
 	[94] = detune,
 	[120] = tgv(N.md_panic),
+	[121] = function(tg) M.reset_controllers(tg) end,
 	[123] = function(tg, v, tgch)
 		-- MIDI 1.0: "Receivers should ignore an All Notes Off message
 		-- while Omni is on"
@@ -498,7 +520,41 @@ local function is_script_sysex(data, n)
 	       and data[3] == 0x44
 end
 
+-- Every TG silent and its controllers at rest (System Reset)
+function M.panic()
+	for tg = 0, md_tg_count() - 1 do
+		M.reset_controllers(tg)
+		N.md_panic(tg, 0)
+	end
+end
+
+local SystemReset = 0xFF
+local PanicCC = { [120] = true, [121] = true, [123] = true }
+
+-- A panic message: handled at once, then the midi.panic hooks
+-- (status: FF, or the CC's status byte; cc: 120, 121, 123 or nil)
+local function panic(device, data, n)
+	local status = data[0]
+	if status == SystemReset then
+		M.panic()
+	else
+		base(device, data, n)
+	end
+	if hook_lists["midi.panic"] then
+		if status == SystemReset then
+			run("midi.panic", nil, nil, device)
+		else
+			run("midi.panic", band(status, 15), data[1], device)
+		end
+	end
+end
+
 local function message(device, data, n, cable)
+	local status = n >= 1 and data[0] or 0
+	if status == SystemReset or (n >= 3 and rshift(status, 4) == ControlChange
+				     and PanicCC[data[1]]) then
+		return panic(device, data, n)
+	end
 	if is_script_sysex(data, n) then
 		scripts_sysex = scripts_sysex or require("scripts").sysex
 		return scripts_sysex(device, data, n, cable)

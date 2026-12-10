@@ -129,6 +129,9 @@ public:
 	// main.lua does the start-up (lua/synth.lua: synth.boot). If Lua did
 	// not start: the defaults, the INIT VOICE and TG 1 in omni mode.
 	void StartFallback (void);
+	// Every TG silent, the defaults applied (a full reset, before Lua is
+	// started again)
+	void ResetToDefaults (void);
 
 	// For synth.boot(): a TG's controller as the engine has it
 	// (kind 0 pitch bend: range and step; 1 modulation wheel, 2 foot,
@@ -227,6 +230,10 @@ public:
 		       u32 nGateway, u32 nDNS, const char *pFirmwarePath,
 		       const char *pWPAConfig);	// nIP 0: DHCP
 	bool NetRunning (void);			// running, link up or WLAN connected
+	unsigned NetState (void) const		// see md_net_state
+	{
+		return (m_pNet ? 1 : 0) | (m_bNetworkInit ? 2 : 0) | (m_bNetworkReady ? 4 : 0);
+	}
 	u32 NetIPAddress (void);
 	void NetStartUDPMIDI (void);
 	bool NetStartFTP (const char *pUser, const char *pPassword);

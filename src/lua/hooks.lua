@@ -22,7 +22,8 @@
 -- The points that MiniDexed runs (scripts may run their own as well):
 --
 --   midi.in (device, data, n, cable)
---       every MIDI message, before anything else. data is a uint8_t
+--       every MIDI message but the panic ones (below), before anything
+--       else. data is a uint8_t
 --       pointer, valid only during the call; its bytes may be changed in
 --       place. true: the message is used up.
 --   midi.note_on, midi.note_off (channel, note, velocity, msg)
@@ -37,6 +38,10 @@
 --       reused for each message. true: used up.
 --   midi.after (device, data, n, cable)
 --       after the built-in handling of a message that was not used up
+--   midi.panic (channel, cc, device)
+--       after a panic message was handled (always, before any hook): All
+--       Sound Off, Reset All Controllers, All Notes Off (cc 120, 121, 123)
+--       or System Reset (channel and cc nil): drop held notes and such
 --   midi.out (device, data, n, cable)
 --       a message Lua sends (midi.send). true: not sent.
 --   ui.event (name)

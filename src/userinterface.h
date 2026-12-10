@@ -80,6 +80,7 @@ private:
 
 	unsigned m_nEventDevice;	// "ui"
 	unsigned m_nInjectedHoldSeconds;
+	bool m_bInjecting;		// the event is InjectEncoderEvent's
 	volatile unsigned m_nMenuPending;
 };
 

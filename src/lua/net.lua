@@ -10,6 +10,7 @@
 -- start() (or before the network comes up, for the services).
 
 local N = require "native"
+local bit = require "bit"
 local display = require "display"
 
 local M = {}
@@ -86,6 +87,15 @@ end
 -- started.
 function M.start(settings)
 	cfg = settings or {}
+	local state = N.md_net_state()
+	if not started and bit.band(state, 1) ~= 0 then
+		-- Lua was restarted: the network runs on
+		started = true
+		init = bit.band(state, 2) ~= 0
+		ready = bit.band(state, 4) ~= 0
+		print("net: the network is already started")
+		return started
+	end
 	if started or not cfg.NetworkEnabled then
 		if not cfg.NetworkEnabled then
 			print("Network is not enabled in configuration")

@@ -96,6 +96,7 @@ static unsigned s_nLongOut = 0;
 static unsigned s_nLongPending = 0;	// bytes of the last popped event, still unread
 
 static unsigned s_nDropped = 0;
+static volatile bool s_bSuspended = false;	// see Suspend
 
 unsigned CLuaAPI::RegisterDevice (const char *pName)
 {
@@ -135,7 +136,7 @@ bool CLuaAPI::IsRouted (unsigned nDevice, unsigned nMask)
 
 bool CLuaAPI::PushRaw (unsigned nDevice, unsigned nKind, const uint8_t *pData, size_t nLength)
 {
-	if (nDevice >= MaxDevices || !(s_RouteMask[nDevice] & MD_ROUTE_RAW))
+	if (nDevice >= MaxDevices || !(s_RouteMask[nDevice] & MD_ROUTE_RAW) || s_bSuspended)
 	{
 		return false;
 	}
@@ -146,7 +147,7 @@ bool CLuaAPI::PushRaw (unsigned nDevice, unsigned nKind, const uint8_t *pData, s
 bool CLuaAPI::Push (unsigned nDevice, unsigned nKind, const uint8_t *pMessage,
 		    size_t nLength, unsigned nCable)
 {
-	if (nDevice >= MaxDevices || nLength == 0 || nLength > 0xFFFF)
+	if (nDevice >= MaxDevices || nLength == 0 || nLength > 0xFFFF || s_bSuspended)
 	{
 		return false;
 	}
@@ -257,6 +258,39 @@ void CLuaAPI::ResetRoutes (void)
 	md_midi_route ("*", 0);
 }
 
+void CLuaAPI::Suspend (bool bSuspend)
+{
+	s_bSuspended = bSuspend;
+}
+
+void CLuaAPI::DropQueuedNoteOns (void)
+{
+	EnterCritical ();
+
+	for (unsigned i = s_nEventOut; i != s_nEventIn; i++)
+	{
+		md_event *pEvent = &s_EventQueue[i % EventQueueSize];
+		if (   pEvent->kind == MD_EV_MIDI && pEvent->length >= 3
+		    && (pEvent->data[0] & 0xF0) == 0x90 && pEvent->data[2] != 0)
+		{
+			pEvent->routed = 0;	// neither Lua nor C++ plays it
+		}
+	}
+
+	LeaveCritical ();
+}
+
+void CLuaAPI::ClearQueue (void)
+{
+	EnterCritical ();
+
+	s_nEventOut = s_nEventIn;
+	s_nLongOut = s_nLongIn;
+	s_nLongPending = 0;
+
+	LeaveCritical ();
+}
+
 // Sets the message types Lua handles for a device instead of the C++ MIDI
 // handler: bit n is status nibble n (bit 8 note off, bit 9 note on, ...).
 // With MD_ROUTE_RAW, the transport passes Lua its raw input (MIDI bytes,
@@ -313,8 +347,36 @@ bool CLuaAPI::CallHook (const char *pModule, const char *pFunction)
 }
 
 // Reads the bytes received so far, without waiting. Returns their number.
+static char s_Unread[4096];
+static unsigned s_nUnread = 0;
+static unsigned s_nUnreadPos = 0;
+
+void md_con_unread (const char *pText, unsigned nLength)
+{
+	if (nLength > sizeof s_Unread)
+	{
+		nLength = sizeof s_Unread;
+	}
+	memcpy (s_Unread, pText, nLength);
+	s_nUnread = nLength;
+	s_nUnreadPos = 0;
+}
+
 int md_con_read (uint8_t *pBuffer, unsigned nSize)
 {
+	if (s_nUnreadPos < s_nUnread)
+	{
+		unsigned n = s_nUnread - s_nUnreadPos;
+		if (n > nSize)
+		{
+			n = nSize;
+		}
+		memcpy (pBuffer, s_Unread + s_nUnreadPos, n);
+		s_nUnreadPos += n;
+
+		return n;
+	}
+
 	if (s_pConsole == 0)
 	{
 		return 0;

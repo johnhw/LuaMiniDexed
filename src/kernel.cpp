@@ -166,6 +166,9 @@ bool CKernel::Initialize (void)
 	}
 
 	CLuaAPI::SetSynthesizer (m_pDexed);
+	m_Lua.StartWatchdog (m_Config.GetLuaWatchdogTakeover (), m_Config.GetLuaWatchdogStop (),
+			     m_Config.GetLuaWatchdogReboot (), m_Config.GetResetButtonPin (),
+			     m_Config.GetResetButtonHold ());
 	if (!m_Lua.Start ())
 	{
 		m_pDexed->StartFallback ();
@@ -173,6 +176,32 @@ bool CKernel::Initialize (void)
 	}
 
 	return TRUE;
+}
+
+// A full reset: a new Lua state, which boots as at power on (the default
+// performance). In safe mode, only the built-in Lua modules: no scripts,
+// startup.lua, minidexed.lua or modules from the SD card. The hardware
+// settings stay as read at boot.
+void CKernel::Reset (bool bSafe)
+{
+	LOGNOTE ("Full reset%s", bSafe ? " in safe mode" : "");
+
+	CLuaAPI::ResetRoutes ();	// C++ plays meanwhile
+	CLuaAPI::ClearQueue ();
+	if (!m_Lua.HasStopped ())
+	{
+		CLuaAPI::CallHook ("console", "before_reset");
+	}
+	m_pDexed->ResetToDefaults ();
+
+	if (   !m_Lua.Restart (bSafe)
+	    || (m_Config.Reload (&m_Lua), !m_Lua.Start ()))
+	{
+		m_pDexed->StartFallback ();
+		m_pDexed->TakeOverNetwork ();
+	}
+
+	LOGNOTE ("Full reset done");
 }
 
 CStdlibApp::TShutdownMode CKernel::Run (void)
@@ -189,6 +218,12 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		if (m_Lua.HasStopped ())
 		{
 			m_pDexed->TakeOverNetwork ();	// only acts once
+		}
+
+		unsigned nReset = m_Lua.TakeResetRequest ();
+		if (nReset != 0)
+		{
+			Reset (nReset == 2);
 		}
 
 		if (mbScreenAvailable)
