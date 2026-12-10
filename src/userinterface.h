@@ -21,8 +21,6 @@
 #define _userinterface_h
 
 #include "config.h"
-#include "uimenu.h"
-#include "uibuttons.h"
 #include <sensor/ky040.h>
 #include <display/hd44780device.h>
 #include <display/ssd1306device.h>
@@ -31,10 +29,13 @@
 #include <circle/writebuffer.h>
 #include <circle/i2cmaster.h>
 #include <circle/spimaster.h>
-#include <circle/string.h>
 
 class CMiniDexed;
 
+// The display and the rotary encoder. The menus, the buttons (polled by
+// Lua through md_gpio_read) and the MIDI buttons are Lua's (lua/ui.lua,
+// lua/menu.lua): the encoder's events and the MIDI button messages go to
+// the "ui" event device.
 class CUserInterface
 {
 public:
@@ -45,35 +46,16 @@ public:
 
 	void Process (void);
 
+	// The menus redraw (lua/menu.lua reads these: md_menu_pending)
 	void ParameterChanged (void);
 	void DisplayChanged (void);
-
-	// Write to display in this format:
-	// +----------------+
-	// |PARAM       MENU|
-	// |[<]VALUE     [>]|
-	// +----------------+
-	// (Lua's menus use lua/display.lua; this is for the C++ menus.)
-	void DisplayWrite (const char *pMenu, const char *pParam, const char *pValue,
-			   bool bArrowDown, bool bArrowUp);
-
-	// The bytes DisplayWrite writes for a display of nColumns columns
-	static void FormatDisplay (CString *pMsg, unsigned nColumns,
-				   const char *pMenu, const char *pParam, const char *pValue,
-				   bool bArrowDown, bool bArrowUp);
+	unsigned GetMenuPending (void);	// MD_MENU_*, cleared
 
 	// Writes to the display device, if there is one (traced as "display")
 	void LCDWrite (const char *pData, size_t nLength);
 
-	// To be called from the MIDI device on reception of a MIDI CC message
+	// A message on a MIDI button channel, from the MIDI handler
 	void UIMIDICmdHandler (unsigned nMidiCh, unsigned nMidiType, unsigned nMidiData1, unsigned nMidiData2);
-
-	// A menu event (CUIMenu::TMenuEvent), from Lua (lua/ui.lua)
-	void MenuEvent (unsigned nEvent);
-
-	// When the menus are Lua's (MD_ROUTE_MENU): the redraws asked for
-	// since the last call (MD_MENU_*)
-	unsigned GetMenuPending (void);
 
 	// An encoder event, as if the encoder had sent it (for tests)
 	void InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds);
@@ -83,12 +65,8 @@ private:
 
 	void EncoderEventHandler (CKY040::TEvent Event);
 	static void EncoderEventStub (CKY040::TEvent Event, void *pParam);
-	void UIButtonsEventHandler (CUIButton::BtnEvent Event);
-	static void UIButtonsEventStub (CUIButton::BtnEvent Event, void *pParam);
-	void UISetMIDIButtonChannel (unsigned uCh);
 
 private:
-	CMiniDexed *m_pMiniDexed;
 	CGPIOManager *m_pGPIOManager;
 	CI2CMaster *m_pI2CMaster;
 	CSPIMaster *m_pSPIMaster;
@@ -100,19 +78,10 @@ private:
 	CST7789Display *m_pST7789Display;
 	CST7789Device  *m_pST7789;
 	CWriteBufferDevice *m_pLCDBuffered;
-	
-	CUIButtons *m_pUIButtons;
-
-	unsigned m_nMIDIButtonCh;
 
 	CKY040 *m_pRotaryEncoder;
-	bool m_bSwitchPressed;
 
-	CUIMenu m_Menu;
-
-	// The "ui" event device: when routed to Lua (MD_ROUTE_RAW), the
-	// buttons, MIDI buttons and encoder are handled by lua/ui.lua
-	unsigned m_nEventDevice;
+	unsigned m_nEventDevice;	// "ui"
 	unsigned m_nInjectedHoldSeconds;
 	volatile unsigned m_nMenuPending;
 };

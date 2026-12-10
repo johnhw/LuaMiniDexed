@@ -263,8 +263,7 @@ void md_reboot (void)
 	reboot ();
 }
 
-// Menus in Lua (lua/menu.lua). These read and change the synthesizer's
-// state as CUIMenu did, until that state moves to Lua (phase H).
+// The menus (lua/menu.lua): the voice parameters
 
 // Copies a string into a Lua buffer; returns its full length
 static unsigned CopyString (const std::string &String, char *pBuffer, unsigned nSize)

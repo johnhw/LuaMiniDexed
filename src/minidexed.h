@@ -185,7 +185,7 @@ public:
 	bool IsValidPerformance(unsigned nID);
 	bool IsValidPerformanceBank(unsigned nBankID);
 
-	// Must match the order in CUIMenu::TParameter
+	// Must match lua/synth.lua (GlobalCount) and lua/perf.lua (global_settings)
 	enum TParameter
 	{
 		ParameterCompressorEnable,
@@ -210,7 +210,7 @@ public:
 	bool DeletePerformance(unsigned nID);
 	bool DoDeletePerformance(void);
 
-	// Must match the order in CUIMenu::TGParameter
+	// Must match the order in lua/synth.lua (P)
 	enum TTGParameter
 	{
 		TGParameterVoiceBank,

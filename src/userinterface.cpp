@@ -30,17 +30,13 @@
 LOGMODULE ("ui");
 
 CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, CConfig *pConfig)
-:	m_pMiniDexed (pMiniDexed),
-	m_pGPIOManager (pGPIOManager),
+:	m_pGPIOManager (pGPIOManager),
 	m_pI2CMaster (pI2CMaster),
 	m_pSPIMaster (pSPIMaster),
 	m_pConfig (pConfig),
 	m_pLCD (0),
 	m_pLCDBuffered (0),
-	m_pUIButtons (0),
 	m_pRotaryEncoder (0),
-	m_bSwitchPressed (false),
-	m_Menu (this, pMiniDexed, pConfig),
 	m_nInjectedHoldSeconds (0),
 	m_nMenuPending (0)
 {
@@ -50,7 +46,6 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 CUserInterface::~CUserInterface (void)
 {
 	delete m_pRotaryEncoder;
-	delete m_pUIButtons;
 	delete m_pLCDBuffered;
 	delete m_pLCD;
 }
@@ -176,19 +171,6 @@ bool CUserInterface::Initialize (void)
 		m_pLCDBuffered->Update ();
 	}
 
-	m_pUIButtons = new CUIButtons (	m_pConfig );
-	assert (m_pUIButtons);
-
-	if (!m_pUIButtons->Initialize ())
-	{
-		return false;
-	}
-
-	m_pUIButtons->RegisterEventHandler (UIButtonsEventStub, this);
-	UISetMIDIButtonChannel (m_pConfig->GetMIDIButtonCh ());
-
-	LOGDBG ("Button User Interface initialized");
-
 	if (m_pConfig->GetEncoderEnabled ())
 	{
 		m_pRotaryEncoder = new CKY040 (m_pConfig->GetEncoderPinClock (),
@@ -208,8 +190,6 @@ bool CUserInterface::Initialize (void)
 		LOGDBG ("Rotary encoder initialized");
 	}
 
-	m_Menu.EventHandler (CUIMenu::MenuEventUpdate);
-
 	return true;
 }
 
@@ -219,35 +199,16 @@ void CUserInterface::Process (void)
 	{
 		m_pLCDBuffered->Update ();
 	}
-	// Unless Lua polls the buttons (lua/ui.lua)
-	if (m_pUIButtons && !CLuaAPI::IsRouted (m_nEventDevice, MD_ROUTE_RAW))
-	{
-		m_pUIButtons->Update();
-	}
 }
 
-// When the menus are Lua's, these are noted, and lua/menu.lua redraws when
-// it next runs (md_menu_pending)
 void CUserInterface::ParameterChanged (void)
 {
-	if (CLuaAPI::IsRouted (m_nEventDevice, MD_ROUTE_MENU))
-	{
-		m_nMenuPending |= MD_MENU_UPDATE_PARAMETER;
-		return;
-	}
-
-	m_Menu.EventHandler (CUIMenu::MenuEventUpdateParameter);
+	m_nMenuPending |= MD_MENU_UPDATE_PARAMETER;
 }
 
 void CUserInterface::DisplayChanged (void)
 {
-	if (CLuaAPI::IsRouted (m_nEventDevice, MD_ROUTE_MENU))
-	{
-		m_nMenuPending |= MD_MENU_UPDATE;
-		return;
-	}
-
-	m_Menu.EventHandler (CUIMenu::MenuEventUpdate);
+	m_nMenuPending |= MD_MENU_UPDATE;
 }
 
 unsigned CUserInterface::GetMenuPending (void)
@@ -278,82 +239,6 @@ static void TraceEscape (CString *pOut, const char *pText, size_t nLength)
 	}
 }
 
-void CUserInterface::DisplayWrite (const char *pMenu, const char *pParam, const char *pValue,
-				   bool bArrowDown, bool bArrowUp)
-{
-	assert (pMenu);
-	assert (pParam);
-	assert (pValue);
-
-	if (g_nTraceMask & TraceLCD)
-	{
-		CString Line;
-		TraceEscape (&Line, pMenu, strlen (pMenu));
-		Line.Append ("|");
-		TraceEscape (&Line, pParam, strlen (pParam));
-		Line.Append ("|");
-		TraceEscape (&Line, pValue, strlen (pValue));
-		Line.Append (bArrowDown ? "|<" : "| ");
-		Line.Append (bArrowUp ? ">" : " ");
-		TraceWrite (TraceLCD, "%s", (const char *) Line);
-	}
-
-	CString Msg;
-	FormatDisplay (&Msg, m_pConfig->GetLCDColumns (), pMenu, pParam, pValue,
-		       bArrowDown, bArrowUp);
-	LCDWrite (Msg);
-}
-
-void CUserInterface::FormatDisplay (CString *pMsg, unsigned nColumns,
-				    const char *pMenu, const char *pParam, const char *pValue,
-				    bool bArrowDown, bool bArrowUp)
-{
-	pMsg->Append ("\x1B[H\E[?25l");		// cursor home and off
-
-	// first line
-	pMsg->Append (pParam);
-
-	size_t nLen = strlen (pParam) + strlen (pMenu);
-	if (nLen < nColumns)
-	{
-		for (unsigned i = nColumns-nLen; i > 0; i--)
-		{
-			pMsg->Append (" ");
-		}
-	}
-
-	pMsg->Append (pMenu);
-
-	// second line
-	CString Value (" ");
-	if (bArrowDown)
-	{
-		Value = "<";			// arrow left character
-	}
-
-	Value.Append (pValue);
-
-	if (bArrowUp)
-	{
-		if (Value.GetLength () < nColumns-1)
-		{
-			for (unsigned i = nColumns-Value.GetLength ()-1; i > 0; i--)
-			{
-				Value.Append (" ");
-			}
-		}
-
-		Value.Append (">");		// arrow right character
-	}
-
-	pMsg->Append (Value);
-
-	if (Value.GetLength () < nColumns)
-	{
-		pMsg->Append ("\x1B[K");		// clear end of line
-	}
-}
-
 void CUserInterface::LCDWrite (const char *pString)
 {
 	LCDWrite (pString, strlen (pString));
@@ -374,6 +259,8 @@ void CUserInterface::LCDWrite (const char *pData, size_t nLength)
 	}
 }
 
+// To lua/ui.lua. If Lua does not take it, holding the switch for two
+// minutes still reboots.
 void CUserInterface::EncoderEventHandler (CKY040::TEvent Event)
 {
 	unsigned nHold = m_nInjectedHoldSeconds;
@@ -382,57 +269,11 @@ void CUserInterface::EncoderEventHandler (CKY040::TEvent Event)
 		nHold = m_pRotaryEncoder->GetHoldSeconds ();
 	}
 
-	// To Lua, if it handles the UI
 	u8 Data[] = { MD_UI_ENCODER, (u8) Event, (u8) (nHold > 255 ? 255 : nHold) };
-	if (CLuaAPI::PushRaw (m_nEventDevice, MD_EV_UI, Data, sizeof Data))
+	if (!CLuaAPI::PushRaw (m_nEventDevice, MD_EV_UI, Data, sizeof Data)
+	    && Event == CKY040::EventSwitchHold && nHold >= 120)
 	{
-		return;
-	}
-
-	switch (Event)
-	{
-	case CKY040::EventSwitchDown:
-		m_bSwitchPressed = true;
-		break;
-
-	case CKY040::EventSwitchUp:
-		m_bSwitchPressed = false;
-		break;
-
-	case CKY040::EventClockwise:
-		if (m_bSwitchPressed) {
-			// We must reset the encoder switch button to prevent events from being
-			// triggered after the encoder is rotated
-			m_pUIButtons->ResetButton(m_pConfig->GetButtonPinShortcut());
-			m_Menu.EventHandler(CUIMenu::MenuEventPressAndStepUp);
-
-		}
-		else {
-			m_Menu.EventHandler(CUIMenu::MenuEventStepUp);
-		}
-		break;
-
-	case CKY040::EventCounterclockwise:
-		if (m_bSwitchPressed) {
-			m_pUIButtons->ResetButton(m_pConfig->GetButtonPinShortcut());
-			m_Menu.EventHandler(CUIMenu::MenuEventPressAndStepDown);
-		}
-		else {
-			m_Menu.EventHandler(CUIMenu::MenuEventStepDown);
-		}
-		break;
-
-	case CKY040::EventSwitchHold:
-		if (nHold >= 120)
-		{
-			delete m_pLCD;		// reset LCD
-
-			reboot ();
-		}
-		break;
-
-	default:
-		break;
+		reboot ();
 	}
 }
 
@@ -444,101 +285,11 @@ void CUserInterface::EncoderEventStub (CKY040::TEvent Event, void *pParam)
 	pThis->EncoderEventHandler (Event);
 }
 
-void CUserInterface::UIButtonsEventHandler (CUIButton::BtnEvent Event)
-{
-	switch (Event)
-	{
-	case CUIButton::BtnEventPrev:
-		m_Menu.EventHandler (CUIMenu::MenuEventStepDown);
-		break;
-
-	case CUIButton::BtnEventNext:
-		m_Menu.EventHandler (CUIMenu::MenuEventStepUp);
-		break;
-
-	case CUIButton::BtnEventBack:
-		m_Menu.EventHandler (CUIMenu::MenuEventBack);
-		break;
-
-	case CUIButton::BtnEventSelect:
-		m_Menu.EventHandler (CUIMenu::MenuEventSelect);
-		break;
-
-	case CUIButton::BtnEventHome:
-		m_Menu.EventHandler (CUIMenu::MenuEventHome);
-		break;
-
-	case CUIButton::BtnEventPgmUp:
-		m_Menu.EventHandler (CUIMenu::MenuEventPgmUp);
-		break;
-
-	case CUIButton::BtnEventPgmDown:
-		m_Menu.EventHandler (CUIMenu::MenuEventPgmDown);
-		break;
-
-	case CUIButton::BtnEventBankUp:
-		m_Menu.EventHandler (CUIMenu::MenuEventBankUp);
-		break;
-
-	case CUIButton::BtnEventBankDown:
-		m_Menu.EventHandler (CUIMenu::MenuEventBankDown);
-		break;
-
-	case CUIButton::BtnEventTGUp:
-		m_Menu.EventHandler (CUIMenu::MenuEventTGUp);
-		break;
-
-	case CUIButton::BtnEventTGDown:
-		m_Menu.EventHandler (CUIMenu::MenuEventTGDown);
-		break;
-
-	default:
-		break;
-	}
-}
-
-void CUserInterface::UIButtonsEventStub (CUIButton::BtnEvent Event, void *pParam)
-{
-	CUserInterface *pThis = static_cast<CUserInterface *> (pParam);
-	assert (pThis != 0);
-
-	pThis->UIButtonsEventHandler (Event);
-}
-
+// To lua/ui.lua (it checks the channel)
 void CUserInterface::UIMIDICmdHandler (unsigned nMidiCh, unsigned nMidiType, unsigned nMidiData1, unsigned nMidiData2)
 {
-	// To Lua, if it handles the UI (it checks the channel itself)
 	u8 Data[] = { MD_UI_MIDI, (u8) nMidiCh, (u8) nMidiType, (u8) nMidiData1, (u8) nMidiData2 };
-	if (CLuaAPI::PushRaw (m_nEventDevice, MD_EV_UI, Data, sizeof Data))
-	{
-		return;
-	}
-
-	if (m_nMIDIButtonCh == CMIDIDevice::Disabled)
-	{
-		// MIDI buttons are not enabled
-		return;
-	}
-	if ((m_nMIDIButtonCh != nMidiCh) && (m_nMIDIButtonCh != CMIDIDevice::OmniMode))
-	{
-		// Message not on the MIDI Button channel and MIDI buttons not in OMNI mode
-		return;
-	}
-
-	TRACE (TraceMenu, "midi_button type=%u data=%u,%u", nMidiType, nMidiData1, nMidiData2);
-	
-	if (m_pUIButtons)
-	{
-		m_pUIButtons->BtnMIDICmdHandler (nMidiType, nMidiData1, nMidiData2);
-	}
-}
-
-void CUserInterface::MenuEvent (unsigned nEvent)
-{
-	if (nEvent < CUIMenu::MenuEventUnknown)
-	{
-		m_Menu.EventHandler ((CUIMenu::TMenuEvent) nEvent);
-	}
+	CLuaAPI::PushRaw (m_nEventDevice, MD_EV_UI, Data, sizeof Data);
 }
 
 void CUserInterface::InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds)
@@ -546,24 +297,4 @@ void CUserInterface::InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds)
 	m_nInjectedHoldSeconds = nHoldSeconds;
 	EncoderEventHandler ((CKY040::TEvent) nEvent);
 	m_nInjectedHoldSeconds = 0;
-}
-
-void CUserInterface::UISetMIDIButtonChannel (unsigned uCh)
-{
-	// Mirrors the logic in Performance Config for handling MIDI channel configuration
-	if (uCh == 0)
-	{
-		m_nMIDIButtonCh = CMIDIDevice::Disabled;
-		LOGNOTE("MIDI Button channel not set");
-	}
-	else if (uCh <= CMIDIDevice::Channels)
-	{
-		m_nMIDIButtonCh = uCh - 1;
-		LOGNOTE("MIDI Button channel set to: %d", m_nMIDIButtonCh+1);
-	}
-	else
-	{
-		m_nMIDIButtonCh = CMIDIDevice::OmniMode;
-		LOGNOTE("MIDI Button channel set to: OMNI");
-	}
 }

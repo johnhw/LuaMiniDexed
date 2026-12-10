@@ -81,7 +81,11 @@ function M.configure(cfg)
 			b.pin = pin
 			by_pin[pin] = b
 			list[#list + 1] = b
-			if pin >= MIDIPins then midi_levels[pin] = 1 end
+			if pin >= MIDIPins then
+				midi_levels[pin] = 1
+			else
+				N.md_gpio_read(pin)	-- an input with pull-up from now
+			end
 		end
 		return b
 	end

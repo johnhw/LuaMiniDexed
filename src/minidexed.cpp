@@ -294,6 +294,10 @@ void CMiniDexed::ApplyGlobalDefaults (void)
 // The start-up state of a TG, before the start-up performance
 void CMiniDexed::ApplyTGDefaults (unsigned i)
 {
+	if (i >= CConfig::AllToneGenerators)
+	{
+		return;
+	}
 	assert (m_pTG[i]);
 
 	SetVolume (100, i);
@@ -2618,7 +2622,9 @@ void CMiniDexed::UpdateNetwork()
 			LOGNOTE("FTP daemon not started (NetworkFTPEnabled=0)");
 		}
 
-		m_UI.DisplayWrite (IPString, "", "TG1", 0, 1);
+		CString Screen;
+		Screen.Format ("\x1B[H\x1B[J%s", (const char *) IPString);
+		m_UI.LCDWrite (Screen, Screen.GetLength ());
 
 		if (!NetPublish (m_pConfig->GetNetworkHostname(), CmDNSPublisher::ServiceTypeAppleMIDI, 5004, nullptr))
 		{
