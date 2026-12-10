@@ -1,5 +1,10 @@
 # Lua migration plan (Step 3)
 
+**Status:** carried out. All the components below marked for Lua have moved,
+and the C++ they replaced has been removed (Step 4, see `devplan.md`). This
+file is kept for the design reasoning; its line counts and "today" describe
+the code before the migration.
+
 The goal from `CLAUDE.md`: everything in `src/` that does not run at audio rate moves to
 LuaJIT. That covers the UI, inputs, MIDI processing and configuration. The C++ that
 remains is the synth engine plus small, generic hardware shims.

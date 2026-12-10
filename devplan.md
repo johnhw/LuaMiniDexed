@@ -25,11 +25,11 @@ still open.
 | 1 | LuaJIT built into the kernel, "hello world" over serial | Done |
 | 2 | One small component rewritten and tested for equivalence (config loader) | Done |
 | 3 | Migration plan (`notes/lua-plan.md`) | Done |
-| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | In progress: A–J done; the cleanup next |
+| 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | Done (hardware checks still to do) |
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Not started (basic hooks exist: `events.on`) |
 | 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
 | 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
-| 8 | Robustness: fallbacks, panic, full reset | Not started; some groundwork done (see below) |
+| 8 | Robustness: fallbacks, panic, full reset | Not started; the minimal C++ fallbacks exist (see the cleanup) |
 
 ## Phases of Step 4
 
@@ -38,6 +38,10 @@ A ─┬─ B ── C ──────────────┐
    └─ D0 ─ D1 ─ D2 ─┐      │
                     E ─ F ─ G ─ H ─ I ─ J ─ cleanup
 ```
+
+The phase sections below are a record. They mention the modes used while C++ and Lua ran
+side by side (`LuaMIDI`, `LuaPerformance`, `LuaSynth`, `route`, `perf on`, `synth on`,
+`synth verify`, `VerifyLua`): the cleanup removed them all.
 
 ### Done
 
@@ -285,60 +289,66 @@ A ─┬─ B ── C ──────────────┐
   `tests/run-boot.sh` compares it after a C++ start and a LuaSynth start. A planted
   controller fault is found in the case where no start-up performance is applied.
 
-### Next: the cleanup (end of Step 4)
+### Done: the cleanup (end of Step 4)
 
-Lua runs everything, always. C++ keeps the hardware, the audio and the protocols, and one
-very small fallback. No C++ original stays as an alternative path.
+Lua runs everything, always. C++ keeps the hardware, the audio, the protocols and very
+small fallbacks. No C++ original stays as an alternative path.
 
 **What C++ keeps:**
 - `kernel.cpp`: makes the hardware objects (GPIO, I2C, SPI, USB host or gadget), reads the
   settings through `config.lua`, makes `CMiniDexed`, runs the main loop, starts Lua and
   calls `main.tick()`.
-- `CMiniDexed`: the audio engine:
-  - the TGs, the mixers, the reverb and the sound device, on the cores;
-  - one setter per engine parameter, keeping only what the engine computation needs;
-  - the network steps (`Net*`).
-- The MIDI transports: USB, serial, UDP and RTP-MIDI, the USB gadget. They queue every
-  message for Lua. MIDI thru stays in C++.
+- `CMiniDexed`: the audio engine (TGs, mixers, reverb, sound device, cores), one setter per
+  engine parameter, and the network steps (`Net*`).
+- The MIDI transports (USB, serial, UDP, RTP-MIDI, USB gadget) queue every message for
+  Lua. MIDI thru stays in C++.
 - The display devices and the rotary encoder driver, both feeding Lua.
 - The FTP, mDNS, AppleMIDI and syslog protocols.
+- `CConfig`: one table (`CONFIG_FIELDS` in `config.h`) of the 67 settings C++ reads, with
+  their defaults; it makes the members and the getters. `config.lua` reads the file.
 
-**What goes:**
+**What went** (about 8,400 lines of C++ in `src/`: 19,000 → 10,600, not counting `net/`):
 - The C++ menus (`uimenu`), buttons (`uibuttons`, `midipin`), performance files
   (`performanceconfig`), voice banks (`sysexfileloader`, `voices.c`) and the C++ config
-  loader.
-- The C++ MIDI dispatch, the parameter switches (`SetTGParameter`, `GetTGParameter`), the
-  deferred actions in `Process()`, the start-up defaults, the network decisions and the
-  take-over paths.
-- The reference copies (`luatest.cpp`), the comparison natives (`md_test_*` and the state
-  getters used only to check Lua), and the modes (`LuaMIDI`, `LuaPerformance`,
-  `LuaSynth`, `route`, `perf on`, `synth on`, `synth verify`).
+  loader with its comparison.
+- The C++ MIDI dispatch (system CCs, SysEx, previous channel), the parameter switches and
+  getters, the deferred actions in `Process()`, the start-up defaults, the network decisions.
+- The reference copies in `luatest.cpp` (only `md_test_midi_gen` is left), 40-odd natives,
+  and all the modes.
 
-**The fallback**, if Lua fails to start or stops:
-- The C++ transports play notes through a minimal handler: note on and off, pitch bend and
-  control change on each TG's channel, with TG 1 on omni if Lua never set the channels.
-- MIDI thru goes on.
-- The display shows that Lua stopped.
-- Step 8 replaces this with a Lua reset.
+**The fallbacks:**
+- **`config.lua` fails:** C++ reads each setting of its table straight from
+  `minidexed.ini` with Circle's parser (`CConfig::LoadFallback`), so the sound device,
+  display and network come up as configured.
+- **Lua fails to start:** `CMiniDexed::StartFallback` applies the default effects and
+  master volume, keeps INIT VOICE on every TG and puts TG 1 on omni; `TakeOverNetwork`
+  brings the network (and FTP, to repair the scripts) up from C++.
+- **Lua stops at run time, or its queue is full:** the routes reset and
+  `CMIDIDevice::HandleFallback` plays notes, pitch bend, mod wheel, sustain, All Sound Off
+  and All Notes Off on each TG's channel. MIDI thru goes on.
+- **Encoder:** holding the switch for 2 minutes reboots if Lua does not take the event.
+- Step 8 builds on these.
 
-**Tests:** the equivalence tests compared C++ with Lua. Their reference outputs are frozen
-in `tests/expected/` (gzipped, `tests/expected.sh`) while both still matched. The runners
-now run Lua only and compare with those files. `FREEZE=1` accepts a deliberate change, to
-check with `git diff`.
+**Tests:** the equivalence tests compared C++ with Lua. Their reference outputs were frozen
+in `tests/expected/` (gzipped, `tests/expected.sh`) while both still matched, and the
+runners now compare Lua with those files. `FREEZE=1` accepts a deliberate change, to check
+with `git diff`. Re-frozen during the cleanup, each for a known reason:
+- the config hash: the five `Lua*` mode keys left the table;
+- the queue counts: with the C++ dispatch gone, the overflow test drops 88 messages.
 
-**Sub-stages**, each tested and committed:
-1. **Freeze:** the expected outputs, and the runners in their final form. The in-kernel tests
-   (`tests/lua/*.lua`, a new `config` test) hash their results.
-2. **Lua owns everything:** `LuaSynth` and the other modes go, together with the Lua code
-   for the C++ alternative (snapshot, verify, enable and disable, the route switches).
-3. **The C++ UI:** the menus, the buttons, `midipin` and the menu natives.
-4. **The C++ MIDI dispatch:** replaced by the minimal fallback, with the system CC, SysEx
-   and previous-channel code.
-5. **Performances and voice banks:** `performanceconfig`, `sysexfileloader`, `voices.c`,
-   `luatest.cpp`, the deferred actions and the defaults.
-6. **`CMiniDexed` itself:** the parameter switches, state kept only for checks, the
-   network decisions, the take-over paths.
-7. **`CConfig`:** cut to what C++ reads, from `config.lua`'s table only.
+All models build within the 6 MB limit. Kernel images after the cleanup: Pi 5 3,802,336,
+Pi 4 3,826,384, Pi 3 3,785,696, Pi 2 3,070,596, Pi 1 3,230,124 bytes.
+
+Planted faults checked in QEMU: `config.lua` raising an error, `main.lua` failing at start,
+and Lua stopping at run time (notes go on playing).
+
+**Sub-stages**, each tested with the full suite and committed:
+1. Freeze the expected outputs.
+2. Lua owns everything: the modes go.
+3. The C++ menus, buttons and MIDI pins.
+4. The C++ MIDI handler, down to the minimal fallback.
+5. and 6. The performances, voice banks and `CMiniDexed`'s state and switches.
+7. `CConfig`: cut to what C++ reads, from `config.lua`'s table only.
 
 ## Steps 5–8 in outline
 
@@ -371,10 +381,9 @@ check with `git diff`.
 ## Open problems
 
 1. **Main-loop stalls.**
-   - C++ performance load and save block the main loop for 20–45 ms in QEMU, and notes wait
-     for them.
-   - Fix in phase H with stepwise load and save. Until then, Lua routing stays off by
-     default (`LuaMIDI` unset).
+   - Performance load and save run in steps (phase H1). The longest steps left are a sector
+     write (21 ms in QEMU), the parse and the serialization (11–13 ms); notes wait for them.
+   - Measure on a Pi 4 before splitting them further.
 2. **Handler errors.**
    - A Lua error in a MIDI handler stops Lua. MIDI then goes back to C++, but the message
      being handled is lost.
@@ -395,8 +404,8 @@ check with `git diff`.
    - Most of the kernel is C++ and LuaJIT; deleting the C++ that Lua replaces (Step 4 cleanup)
      will win space back.
 4. **Real hardware is unmeasured.**
-   - Latency and behaviour still need checking on a Pi 4: `LuaMIDI=*`, a USB keyboard and the
-     `latency` console command.
+   - Latency and behaviour still need checking on a Pi 4: a USB keyboard and the `latency`
+     console command. The cleanup itself is tested only in QEMU so far.
    - The interpreter-only Pi 1/2/Zero builds are unmeasured, and QEMU here cannot run them.
 5. **UDP and RTP-MIDI datagrams** go to the handler as single messages and are not parsed by
    Lua yet. Decide whether they get `midiparse.lua`.
@@ -464,7 +473,7 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
 - Voice data that is not hex is decoded with C++'s `npos` arithmetic.
 - C++ loaded performance voice data into inactive TGs through an unset pointer; the Lua
   path skips them.
-- `perf on` lists the banks in one step (about 45 ms in QEMU), as C++ did at boot.
+- The start lists the banks in one step (about 45 ms in QEMU), as C++ did at boot.
 
 **Display (G):**
 - The second line starts only because the first is exactly as wide as the display: if
@@ -523,12 +532,12 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
 - QEMU (64-bit `raspi3b`, 8 TGs) with injected input and the serial log. Each run ends at
   its `quit`; `qemu/run.sh -t SECS` kills a hung QEMU (SIGKILL 5 s after SIGTERM). The audio path is
   assumed correct until hardware testing (Pi 4 only, later).
-- **Equivalence:** the same input goes through the C++ path and the Lua path, and the
-  `trace:` lines must be identical.
+- **Frozen outputs:** the `trace:` lines (or an in-kernel test's hash) must match
+  `tests/expected/`, recorded while the C++ and Lua paths still matched each other.
   - The test cases are generated, edge cases included: `tests/gen-*-tests.py`.
   - The runners are `tests/run-midi.sh`, `tests/run-parse.sh` and
     `tests/run-qemu.sh <cmd> [expected]`, plus the `test NAME` console command for the
-    in-kernel comparisons (config, perf, voices).
+    in-kernel tests (`tests/lua/`).
 - **Regression set before each commit:** `tests/run-all.sh` (about 20 minutes):
   - the host test of the inflate decoder (`tests/test-inflate.sh`);
   - smoke (against `tests/expected/smoke.trace`);
@@ -547,8 +556,8 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
 
 ## Decisions taken
 
-1. **MIDI:** all MIDI dispatch goes through Lua; the C++ dispatch fallback goes at the end of
-   Step 4. **MIDI thru stays in C++** for its latency (decided at D2).
+1. **MIDI:** all MIDI dispatch goes through Lua; C++ keeps only a minimal fallback handler
+   for when Lua is down. **MIDI thru stays in C++** for its latency (decided at D2).
 2. **Kernel size:** embed Lua source for now. If space runs short, compress it, then use
    bytecode, then raise the limit.
 3. **Testing:** QEMU until much later. Real hardware means a Pi 4 only.

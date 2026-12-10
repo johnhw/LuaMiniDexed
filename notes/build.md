@@ -221,6 +221,14 @@ These changes also apply on real hardware:
 
 ## LuaJIT (the `lua` branch)
 
+**Current state:** Lua runs all the non-audio work, always; the Step 4
+cleanup removed the C++ it replaced and every switch between the two
+(see `devplan.md`). The phase sections below are a record of the migration:
+the settings and console commands they mention for running C++ and Lua side
+by side (`LuaMIDI`, `LuaPerformance`, `LuaSynth`, `route`, `perf on`,
+`synth on`, `synth verify`) and the `md_test_*` reference copies in
+`luatest.cpp` no longer exist.
+
 `claude.md` describes the plan: everything except audio moves to LuaJIT
 scripts. Step 1 (LuaJIT running on bare metal) is done:
 
@@ -306,22 +314,22 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
   plus the derived values. `config.load(path, platform)` returns a table of
   resolved values.
 * `CConfig::Load (&m_Lua)` (`src/config.cpp`) calls it and copies the values
-  into the C++ members. The `CONFIG_FIELDS` X-macro lists them. If Lua fails,
-  it falls back to the old C++ loader, `LoadNative()`.
-* **Equivalence check, every boot:** `CConfig::VerifyLua()` loads
-  `minidexed.ini` and every `SD:/test/config/*.ini` with both loaders and
-  compares all fields. Expect `config: Config loader equivalence: N of N
-  files match`. A mismatch logs `<file>: <field> is X, expected Y`.
+  C++ needs into its members. The `CONFIG_FIELDS` X-macro in `config.h` lists
+  those settings with their defaults, and makes the members and getters.
+* If `config.lua` fails, `CConfig::LoadFallback()` reads each of those
+  settings straight from the file with Circle's parser, so the hardware still
+  comes up as configured (only the derived values keep their defaults).
+* **Test:** `test config` (`tests/lua/config.lua`) loads `minidexed.ini` and
+  every `SD:/test/config/*.ini` and hashes the results; the hash is frozen in
+  `tests/expected/`. It was frozen while the old C++ loader, since removed,
+  still agreed on all 30 files.
   * `qemu/make-sd.sh` generates the test files with
-    `tests/gen-config-tests.py`. They cover syntax errors, sections, CRLF,
-    number formats, IP formats, limits and every key.
+    `tests/gen-config-tests.py`, which takes the key names from
+    `config.lua`. They cover syntax errors, sections, CRLF, number formats,
+    IP formats, limits and every key.
   * The files are generated, not committed, so that the CRLF and binary
     cases aren't changed by git or the sync.
-  * Verified 30/30 in QEMU (64-bit). The 32-bit `long` cases haven't been run
-    on target yet.
-* **To remove once trusted:** `LoadNative()`, `Compare()`, `VerifyLua()` and
-  the `VerifyLua` call in `kernel.cpp`. `gen-config-tests.py` reads the key
-  names from `LoadNative()`, so it needs its own list by then.
+  * The 32-bit `long` cases haven't been run on target yet.
 
 ### Phase A: console, tracing and the native API
 
