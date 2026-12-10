@@ -1,6 +1,6 @@
 # Smoke test for the serial console (phase A of notes/lua-plan.md):
-# MIDI injected here goes through the C++ MIDI handler, which traces the
-# synthesizer calls, and is copied to the Lua event queue.
+# MIDI injected here goes through the Lua event queue to midi.lua, which
+# makes the synthesizer calls (traced).
 echo smoke test start
 trace synth on
 trace midi on

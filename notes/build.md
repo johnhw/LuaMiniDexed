@@ -251,25 +251,24 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
   page tables, and a real cache sync: `__clear_cache` does nothing on
   bare-metal `arm-none-eabi`.
 * **FFI:** `ffi.C.name` can't find symbols (no `dlopen`). C++ hands
-  function pointers to Lua instead (see `SelfTest()` in `src/luaengine.cpp`).
+  function pointers to Lua instead (the natives: `CLuaAPI::Register`,
+  `lua/native.lua`).
 * **Engine:** `CLuaEngine` (`src/luaengine.{h,cpp}`) is a member of
   `CKernel` and is set up right after logging and the SD card, before
   config loading. Lua's `print` goes to the Circle log (module `lua`).
   Errors are logged with a traceback. Use it from core 0 only.
-* **Self test at boot:** checks the interpreter, an FFI call, an FFI
-  callback, that a hot loop is JIT-compiled, and runs `SD:/lua/startup.lua`
-  if it exists. To try scripts in QEMU, put them in `qemu/extra/lua/` and
-  rerun `qemu/make-sd.sh`. `io.open("SD:/...")` works from Lua.
+* **Self test:** the boot logs the LuaJIT version and whether the JIT
+  compiler is on. The console command `test jit` checks that a hot loop is
+  compiled, times it, and checks an FFI callback (until Step 6 this ran in
+  C++ at every boot). `SD:/lua/startup.lua`, if it exists, runs at the start
+  of `main.start` and may change the boot steps. To try scripts in QEMU, put
+  them in `qemu/extra/lua/` and rerun `qemu/make-sd.sh`.
+  `io.open("SD:/...")` works from Lua.
 * **Expected log in QEMU:**
 
   ```
   execmem: 2048 KB at 0x8d0000
-  lua: LuaJIT 2.1.... initialized
-  lua: Hello from LuaJIT 2.1.... on Other/arm64, JIT compiler on
-  lua: FFI ok
-  lua: FFI callback ok
-  lua: 1M loop iterations took ... ms
-  lua: Self test passed, ... KB in use, ... KB machine code
+  lua: LuaJIT 2.1.... initialized, JIT compiler on
   ```
 
 * **Kernel size:** `build.sh` and `qemu/build.sh` set `KERNEL_MAX_SIZE`
@@ -509,7 +508,8 @@ See `notes/lua-plan.md` for the plan.
   * the performance select channel (bank select, CC 7 as master volume,
     program change) and the global expression channel;
   * the system CCs (`MIDISystemCCVol/Pan/Detune`);
-  * MIDI buttons (still passed to the C++ UI through `md_ui_midi`, to phase E);
+  * MIDI buttons (passed through C++ with `md_ui_midi` until Step 6; now
+    `midi.lua` calls `ui.midi_button`);
   * every per-TG channel message and CC, omni and mono/poly modes;
   * the TX816 performance parameters and Dexed voice SysEx (voice load,
     parameter change, operator enable, dump requests).
@@ -521,7 +521,7 @@ See `notes/lua-plan.md` for the plan.
   trace lines; `md_midi_send` (thru and SysEx replies, traced as
   `midi send ...`), `md_midi_prev_channel` (for Omni Off), `md_sysex_check`,
   `md_voice_load`, `md_voice_data`, `md_voice_dump`, `md_op_mask`,
-  `md_perf_bank_msb/lsb`, `md_perf_program` and `md_ui_midi`.
+  `md_perf_bank_msb/lsb`, `md_perf_program` and `md_ui_midi` (removed in Step 6).
   `md_panic` and `md_notes_off` take the CC value now.
 * **Equivalence test:** `tests/run-midi.sh` runs the cases of
   `tests/gen-midi-tests.py` (about 400 commands: notes, every CC at its

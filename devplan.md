@@ -27,7 +27,7 @@ still open.
 | 3 | Migration plan (`notes/lua-plan.md`) | Done |
 | 4 | Migrate all remaining components (phases A–J), then remove the C++ they replace | Done (hardware checks still to do) |
 | 5 | Load scripts from SD and SysEx; a registration and hook system | Done |
-| 6 | Move what is left to Lua (ini files to Lua config, etc.) | Not started |
+| 6 | Move what is left to Lua (ini files to Lua config, etc.) | Done |
 | 7 | Remove the quirks of the original code | Not started; the quirks are listed below |
 | 8 | Robustness: fallbacks, panic, full reset | Not started; the minimal C++ fallbacks exist (see the cleanup) |
 
@@ -401,12 +401,46 @@ and Lua stopping at run time (notes go on playing).
   - Re-frozen: the config test's hash (the two new keys). The other frozen outputs are
     unchanged: with no scripts loaded, nothing behaves differently.
 
-## Steps 6–8 in outline
+### Done: Step 6, what was left
 
-- **Step 6, vestigial C++ and file formats.**
-  - `minidexed.ini` becomes a Lua config, still reading the old ini.
-  - Performances may follow (serpent for safe loading).
-  - Files that Circle reads itself (`cmdline.txt`, `config.txt`) stay as they are.
+- **Settings in Lua:** `SD:/minidexed.lua`, if it exists, runs after `minidexed.ini` is
+  read. Every setting it assigns replaces the ini's.
+  - A value counts as if written in the ini (`true` is 1, an IP address is a string or
+    `{ a, b, c, d }`), so it is checked and resolved the same way. Logic is allowed
+    (`if platform.MultiCore then ... end`), and `ini(name)` gives the ini's text.
+  - It runs in a sandbox (no `require`, `io` or natives) with an instruction limit. On an
+    error the whole file is skipped and the ini stands.
+  - Unknown names and values that cannot be settings are logged.
+  - `tools/ini2lua.py` converts an ini, with the types from `config.lua`.
+  - `test configlua` (31 checks) includes the shipped ini converted to Lua, which must give
+    the same settings as the ini.
+- **Why the ini stays as the base:**
+  - The hardware configurations (`hwconfig/*.override`, `customize.sh`) patch it at build
+    time.
+  - The C++ fallback (`CConfig::LoadFallback`) reads it with Circle's parser when Lua
+    fails.
+  - Users and guides know it.
+  - A Lua file over it gives the Lua-first path without breaking any of these.
+- **Performances stay ini files.** They are interchange data: shared collections
+  (Soundplantage), other tools and older MiniDexed versions read them. Scripts can add
+  their own keys (`performance.save` hook), so nothing needs a new format. The voice banks
+  stay `.syx`, a standard format.
+- **The self test** that ran in C++ at every boot (Step 1: hello world, FFI checks,
+  1M-loop timing) became `test jit` (`tests/lua/jit.lua`). The boot logs only the version
+  and whether the JIT compiler is on. `CLuaEngine::SelfTest` and `RunFile` went.
+- **`SD:/lua/startup.lua`** runs at the start of `main.start`, before the boot steps,
+  which it may change. It used to run inside the self test, before the settings and the
+  synthesizer existed.
+- **MIDI buttons** go straight from `midi.lua` to `ui.midi_button`. Before, they went to
+  C++ (`md_ui_midi`, `UIMIDICmdHandler`) and back to Lua as a raw "ui" event.
+- **Re-frozen,** each for this reason only:
+  - smoke: three `event ui raw3` lines of that round trip are gone;
+  - queue: the overflow test counts 512 events instead of 1,024, as no "ui" event is
+    queued per CC. The 88 dropped messages are unchanged.
+- **Stays as it is:** files Circle reads itself (`cmdline.txt`, `config.txt`), and
+  `performance.ini`.
+
+## Steps 7–8 in outline
 - **Step 7, quirks.** Fix the list below, each with a test that shows the new behaviour.
 - **Step 8, robustness.**
   - A `pcall` around each handler. A failing user hook is disabled and logged; the base MIDI
@@ -611,7 +645,8 @@ The Lua ports reproduce these on purpose, so that the equivalence tests hold.
 2. **Kernel size:** embed Lua source for now. If space runs short, compress it, then use
    bytecode, then raise the limit.
 3. **Testing:** QEMU until much later. Real hardware means a Pi 4 only.
-4. **Libraries:** the `lfs` shim and `inspect.lua` now, serpent for Step 6. Penlight and
+4. **Libraries:** the `lfs` shim and `inspect.lua`. Serpent was planned for Lua performance
+   files, which Step 6 decided against. Penlight and
    others only if a real need appears.
 5. **Main loop:** stay pure Lua, without a C++ note fast path. Slow work (load, save, LCD)
    must run in steps that let the event queue drain.

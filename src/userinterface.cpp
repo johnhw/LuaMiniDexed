@@ -285,13 +285,6 @@ void CUserInterface::EncoderEventStub (CKY040::TEvent Event, void *pParam)
 	pThis->EncoderEventHandler (Event);
 }
 
-// To lua/ui.lua (it checks the channel)
-void CUserInterface::UIMIDICmdHandler (unsigned nMidiCh, unsigned nMidiType, unsigned nMidiData1, unsigned nMidiData2)
-{
-	u8 Data[] = { MD_UI_MIDI, (u8) nMidiCh, (u8) nMidiType, (u8) nMidiData1, (u8) nMidiData2 };
-	CLuaAPI::PushRaw (m_nEventDevice, MD_EV_UI, Data, sizeof Data);
-}
-
 void CUserInterface::InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds)
 {
 	m_nInjectedHoldSeconds = nHoldSeconds;

@@ -16,7 +16,7 @@ local N = native
 local M = {}
 
 local RouteRaw = 0x10000		-- MD_ROUTE_RAW
-local EvUI, UIEncoder, UIMIDI = 3, 1, 2	-- MD_EV_UI, MD_UI_ENCODER, MD_UI_MIDI
+local EvUI, UIEncoder = 3, 1		-- MD_EV_UI, MD_UI_ENCODER
 local Omni, Disabled = 16, 17
 local NoteOff, NoteOn, ControlChange = 0x8, 0x9, 0xB
 local MIDIPins = 128			-- MIDI button "pins" are CC + 128
@@ -129,7 +129,8 @@ function M.tick()
 	end
 end
 
-local function midi_button(ch, kind, d1, d2)
+-- A note or CC that may be a MIDI button (from midi.lua)
+function M.midi_button(ch, kind, d1, d2)
 	if midi_channel == Disabled or (ch ~= midi_channel and midi_channel ~= Omni) then
 		return
 	end
@@ -173,8 +174,6 @@ local function raw(event, data, n)
 	if event.kind ~= EvUI then return end
 	if data[0] == UIEncoder and n >= 3 then
 		encoder(data[1], data[2])
-	elseif data[0] == UIMIDI and n >= 5 then
-		midi_button(data[1], data[2], data[3], data[4])
 	end
 end
 

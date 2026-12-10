@@ -85,16 +85,9 @@ int md_midi_send (const char *pDevice, const uint8_t *pMessage,
 	return CMIDIDevice::SendTo (pDevice, pMessage, nLength, nCable) ? 1 : 0;
 }
 
-void md_ui_midi (unsigned nChannel, unsigned nType, unsigned nData1, unsigned nData2)
-{
-	if (s_pSynth != 0)
-	{
-		s_pSynth->GetUserInterface ()->UIMIDICmdHandler (nChannel, nType, nData1, nData2);
-	}
-}
-
-// Notes are played with IRQs off: Lua calls these from the main loop, and a
-// MIDI IRQ that C++ still handles may play the same TG meanwhile.
+// Notes are played with IRQs off: Lua calls these from the main loop, and
+// the C++ fallback (CMIDIDevice::HandleFallback, from a MIDI IRQ when the
+// queue is full) may play the same TG meanwhile.
 void md_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 {
 	if (!ValidTG (nTG)) return;

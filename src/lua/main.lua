@@ -66,8 +66,25 @@ M.boot = {
 	end },
 }
 
+-- SD:/lua/startup.lua, if it exists, runs before the boot steps: it may
+-- change them (M.boot). An error in it is logged and the boot goes on.
+M.StartupFile = "SD:/lua/startup.lua"
+
+local function run_startup()
+	local chunk, err = loadfile(M.StartupFile)
+	if not chunk then
+		local f = io.open(M.StartupFile, "rb")
+		if f then f:close() print(err) end	-- it exists, but is broken
+		return
+	end
+	print("Running " .. M.StartupFile)
+	local ok, run_err = xpcall(chunk, debug.traceback)
+	if not ok then print(run_err) end
+end
+
 function M.start()
 	local cfg = config.current or {}
+	run_startup()
 	for _, step in ipairs(M.boot) do
 		step[2](cfg)
 	end

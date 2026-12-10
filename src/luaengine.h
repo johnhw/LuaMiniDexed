@@ -41,17 +41,11 @@ public:
 	// Runs a chunk of Lua source; errors are logged with a traceback
 	bool RunString (const char *pSource, const char *pChunkName = "=string");
 
-	// Runs a Lua file, e.g. "SD:/lua/startup.lua"
-	bool RunFile (const char *pPath);
-
 	// Calls require(pModule)[pFunction] with the nArgs values on top of
 	// the stack. On success leaves nResults results on the stack; on
 	// failure logs the error with a traceback and pops the arguments.
 	bool CallFunction (const char *pModule, const char *pFunction,
 			   int nArgs, int nResults);
-
-	// Checks the interpreter, FFI and file loading; logs the results
-	bool SelfTest (void);
 
 	// Calls main.start() (lua/main.lua) once the system is up, and keeps
 	// main.tick for Tick()

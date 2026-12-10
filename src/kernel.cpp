@@ -72,7 +72,6 @@ bool CKernel::Initialize (void)
 	{
 		return FALSE;
 	}
-	m_Lua.SelfTest ();
 	CLuaAPI::SetEngine (&m_Lua);
 	CLuaAPI::SetConsole (mpSerial);		// 0 unless logging to ttyS1
 

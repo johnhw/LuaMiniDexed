@@ -26,6 +26,7 @@ local midiparse = require "midiparse"
 local pckeyboard = require "pckeyboard"
 local performance = require "performance"
 local hooks = require "hooks"
+local ui = require "ui"
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 local floor = math.floor
@@ -364,9 +365,9 @@ local function global(kind, ch, data, n)
 			-- C++: any CC on this channel sets the expression
 			for tg = 0, md_tg_count() - 1 do S.md_expression(tg, d2) end
 		end
-		if n == 3 then N.md_ui_midi(ch, kind, d1, d2) end
+		if n == 3 then ui.midi_button(ch, kind, d1, d2) end
 	elseif kind == NoteOn or kind == NoteOff then
-		if n >= 3 then N.md_ui_midi(ch, kind, d1, d2) end
+		if n >= 3 then ui.midi_button(ch, kind, d1, d2) end
 	elseif kind == ProgramChange then
 		if settings.rx_program_change and matches(ch, perf) then
 			performance.program(d1)

@@ -22,7 +22,6 @@
 #include "luaapi.h"
 #include "inflate.h"
 #include <circle/logger.h>
-#include <circle/timer.h>
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -122,7 +121,12 @@ bool CLuaEngine::Initialize (void)
 		luaJIT_setmode (m_pState, 0, LUAJIT_MODE_ENGINE | LUAJIT_MODE_OFF);
 	}
 
-	LOGNOTE ("%s initialized", LUAJIT_VERSION);
+	lua_getglobal (m_pState, "jit");
+	lua_getfield (m_pState, -1, "status");
+	lua_call (m_pState, 0, 1);
+	LOGNOTE ("%s initialized, JIT compiler %s", LUAJIT_VERSION,
+		 lua_toboolean (m_pState, -1) ? "on" : "off");
+	lua_pop (m_pState, 2);
 
 	return true;
 }
@@ -133,22 +137,6 @@ bool CLuaEngine::RunString (const char *pSource, const char *pChunkName)
 	assert (pSource != 0);
 
 	if (luaL_loadbuffer (m_pState, pSource, strlen (pSource), pChunkName) != 0)
-	{
-		LOGERR ("%s", lua_tostring (m_pState, -1));
-		lua_pop (m_pState, 1);
-
-		return false;
-	}
-
-	return Call (0);
-}
-
-bool CLuaEngine::RunFile (const char *pPath)
-{
-	assert (m_pState != 0);
-	assert (pPath != 0);
-
-	if (luaL_loadfile (m_pState, pPath) != 0)
 	{
 		LOGERR ("%s", lua_tostring (m_pState, -1));
 		lua_pop (m_pState, 1);
@@ -359,91 +347,4 @@ int CLuaEngine::Panic (lua_State *L)
 	LOGPANIC ("Unprotected Lua error: %s", lua_tostring (L, -1));
 
 	return 0;
-}
-
-// Used by SelfTest() to check FFI calls into C/C++ through a function pointer
-static int SelfTestAdd (int a, int b)
-{
-	return a + b;
-}
-
-// Used by SelfTest() to check FFI callbacks (C/C++ calling Lua)
-static int SelfTestCallback (int (*pFunction) (int), int nValue)
-{
-	return pFunction (nValue);
-}
-
-bool CLuaEngine::SelfTest (void)
-{
-	assert (m_pState != 0);
-	lua_State *L = m_pState;
-	bool bOK = true;
-
-	// 1. Interpreter
-	bOK &= RunString (
-		"print(('Hello from %s on %s/%s, JIT compiler %s'):format("
-		"  jit.version, jit.os, jit.arch, jit.status() and 'on' or 'off'))",
-		"=selftest");
-
-	// 2. FFI: call a C function through a pointer handed over from C++
-	// (ffi.C cannot resolve symbols on bare metal, as there is no dlopen())
-	lua_pushlightuserdata (L, (void *) SelfTestAdd);
-	lua_setglobal (L, "_selftest_add");
-	bOK &= RunString (
-		"local ffi = require('ffi')\n"
-		"local add = ffi.cast('int (*)(int, int)', _selftest_add)\n"
-		"assert(add(2, 3) == 5, 'FFI call returned a wrong result')\n"
-		"local buf = ffi.new('uint8_t[?]', 16)\n"
-		"for i = 0, 15 do buf[i] = i * 3 end\n"
-		"assert(buf[15] == 45)\n"
-		"_selftest_add = nil\n"
-		"print('FFI ok')",
-		"=selftest");
-
-	// 3. FFI callback: C++ calls a Lua function (needs executable memory)
-	if (CExecutableMemory::IsAvailable ())
-	{
-		lua_pushlightuserdata (L, (void *) SelfTestCallback);
-		lua_setglobal (L, "_selftest_callback");
-		bOK &= RunString (
-			"local ffi = require('ffi')\n"
-			"local call = ffi.cast('int (*)(int (*)(int), int)', _selftest_callback)\n"
-			"local cb = ffi.cast('int (*)(int)', function(x) return x * 2 end)\n"
-			"assert(call(cb, 21) == 42, 'FFI callback returned a wrong result')\n"
-			"cb:free()\n"
-			"_selftest_callback = nil\n"
-			"print('FFI callback ok')",
-			"=selftest");
-	}
-
-	// 4. Speed: a simple loop, timed with the system timer. With the JIT
-	// compiler on, the loop must have been compiled to a trace.
-	unsigned nStart = CTimer::GetClockTicks ();
-	bOK &= RunString (
-		"local s = 0\n"
-		"for i = 1, 1000000 do s = s + i % 7 end\n"
-		"assert(s == 2999998)\n"
-		"if jit.status() then\n"
-		"  assert(require('jit.util').traceinfo(1), 'loop was not compiled')\n"
-		"end",
-		"=selftest");
-	unsigned nMicros = CTimer::GetClockTicks () - nStart;
-	LOGNOTE ("1M loop iterations took %u.%03u ms", nMicros / 1000, nMicros % 1000);
-
-	// 5. Loading a script from the SD card (optional file)
-	FILE *pFile = fopen ("SD:/lua/startup.lua", "r");
-	if (pFile != 0)
-	{
-		fclose (pFile);
-
-		LOGNOTE ("Running SD:/lua/startup.lua");
-		bOK &= RunFile ("SD:/lua/startup.lua");
-	}
-
-	lua_gc (L, LUA_GCCOLLECT, 0);
-	LOGNOTE ("Self test %s, %d KB in use, %u KB machine code",
-		 bOK ? "passed" : "FAILED", lua_gc (L, LUA_GCCOUNT, 0),
-		 (unsigned) (CExecutableMemory::GetUsed () / 1024));
-
-	return bOK;
 }

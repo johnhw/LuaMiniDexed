@@ -54,9 +54,6 @@ public:
 	// Writes to the display device, if there is one (traced as "display")
 	void LCDWrite (const char *pData, size_t nLength);
 
-	// A message on a MIDI button channel, from the MIDI handler
-	void UIMIDICmdHandler (unsigned nMidiCh, unsigned nMidiType, unsigned nMidiData1, unsigned nMidiData2);
-
 	// An encoder event, as if the encoder had sent it (for tests)
 	void InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds);
 

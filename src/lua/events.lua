@@ -16,8 +16,8 @@
 -- bytes, 2 a USB keyboard report; see md_midi_route in luaapi.cpp). The
 -- "event" and "midi" handlers do not see these.
 --
--- The C++ code still handles every MIDI message itself, except the ones
--- routed to Lua (event.routed, see midi.lua).
+-- Every MIDI message comes here (midi.lua routes them all); C++ handles a
+-- message itself only when Lua has stopped or the queue is full.
 
 local ffi = require "ffi"
 local native = require "native"

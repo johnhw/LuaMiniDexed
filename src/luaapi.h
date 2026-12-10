@@ -68,8 +68,6 @@ class CUserInterface;
 					/* 6 key codes */			\
 		MD_EV_UI = 3,		/* UI input (device "ui"): */		\
 		MD_UI_ENCODER = 1,	/*   1, CKY040::TEvent, hold seconds */	\
-		MD_UI_MIDI = 2,		/*   2, MIDI button channel, type, */	\
-					/*   data 1, data 2 */			\
 		MD_ROUTE_RAW = 0x10000,	/* md_midi_route: Lua parses the */	\
 					/* device's raw input */		\
 		MD_ROUTE_MENU = 0x20000,/* "ui": the menus are Lua's */	\
@@ -160,9 +158,6 @@ extern "C"
 	X (int, md_midi_route, (const char *pDevice, unsigned nMask))	\
 	X (int, md_midi_inject_raw, (const char *pDevice, const uint8_t *pData, \
 				     unsigned nLength))			\
-	/* MIDI buttons: the UI checks the MIDI button channel (to phase E) */ \
-	X (void, md_ui_midi, (unsigned nChannel, unsigned nType,	\
-			      unsigned nData1, unsigned nData2))	\
 									\
 	/* Synthesizer (synthapi.cpp) */				\
 	X (unsigned, md_tg_count, (void))				\
