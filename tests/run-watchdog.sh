@@ -11,7 +11,7 @@
 #     goes on;
 #   - "reset": a new Lua state boots, the console goes on, notes play;
 #   - the reset SysEx (F0 7D 4D 44 05 01 F7): the same in safe mode, without
-#     minidexed.lua, startup.lua or the scripts.
+#     startup.lua or the scripts (the settings are read).
 # The synth note lines and the marked log lines are compared with
 # tests/expected/watchdog.gz.
 #

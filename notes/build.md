@@ -111,8 +111,8 @@ circle-stdlib from scratch each time. The kernels end up in
 | Pi 2 | `kernel7.img` |
 | Pi 1 / Zero | `kernel.img` |
 
-A full SD card also needs the Circle boot files, `config.txt`, `minidexed.ini`,
-`performance.ini`, the performances and the WLAN firmware. See the "Prepare SD
+A full SD card also needs the Circle boot files, `config.txt`, `minidexed.lua`,
+`performance.lua`, the performances and the WLAN firmware. See the "Prepare SD
 card content" step in `.github/workflows/build.yml`. That step hasn't been
 scripted here yet.
 
@@ -123,7 +123,7 @@ Scripts are in `qemu/`. Run them from inside the QEMU clone:
 ```
 cd ~/build/MiniDexed-qemu
 qemu/build.sh            # configures circle-stdlib for QEMU if needed (~5 min first time), then builds src
-qemu/make-sd.sh          # creates qemu/out/sd.img (FAT32, 64 MB) from src/*.ini
+qemu/make-sd.sh          # creates qemu/out/sd.img (FAT32, 64 MB) from src/minidexed.lua and src/performance.lua
 qemu/run.sh -t 30        # boot for 30 s; log on the terminal
 ```
 
@@ -131,8 +131,9 @@ qemu/run.sh -t 30        # boot for 30 s; log on the terminal
   `USE_SDHOST` (QEMU doesn't emulate that SD controller), plus `configure --qemu`.
   `--full` forces a circle-stdlib rebuild. Otherwise only `src` is rebuilt
   (about a minute).
-* `qemu/make-sd.sh` sets `SoundDevice=null`. Arguments override `minidexed.ini`
-  settings: `qemu/make-sd.sh ProfileEnabled=1 MIDIDumpEnabled=1`. Files in
+* `qemu/make-sd.sh` sets `sound.device = "null"`. Arguments change settings,
+  named as in the old `minidexed.ini` (`tools/ini2lua.py config --set`):
+  `qemu/make-sd.sh ProfileEnabled=1 MIDIDumpEnabled=1`. Files in
   `qemu/extra/` are copied to the image root, e.g. `qemu/extra/sysex/voice/*.syx`.
 * `qemu/run.sh` options:
 

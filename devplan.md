@@ -32,6 +32,7 @@ still open.
 | 8 | Robustness: fallbacks, panic, full reset | Done (see "Step 8" below; hardware checks still to do) |
 | 9 | Move back to C++ what gains from it and has nothing to configure | Done (see "Step 9" below; hardware checks still to do) |
 | 10 | Core support for scripts: scheduler, events, curves, mixer | Done (see "Step 10" below; to hear on hardware) |
+| 11 | The ini files to Lua files, with a porting script | Done (see "Step 11" below) |
 
 ## Phases of Step 4
 
@@ -405,7 +406,7 @@ and Lua stopping at run time (notes go on playing).
 
 ### Done: Step 6, what was left
 
-- **Settings in Lua:** `SD:/minidexed.lua`, if it exists, runs after `minidexed.ini` is
+- **Settings in Lua:** (Step 11 replaced this with a Lua file alone.) `SD:/minidexed.lua`, if it exists, runs after `minidexed.ini` is
   read. Every setting it assigns replaces the ini's.
   - A value counts as if written in the ini (`true` is 1, an IP address is a string or
     `{ a, b, c, d }`), so it is checked and resolved the same way. Logic is allowed
@@ -423,7 +424,7 @@ and Lua stopping at run time (notes go on playing).
     fails.
   - Users and guides know it.
   - A Lua file over it gives the Lua-first path without breaking any of these.
-- **Performances stay ini files.** They are interchange data: shared collections
+- **Performances stay ini files** (until Step 11, which made them Lua as well). They are interchange data: shared collections
   (Soundplantage), other tools and older MiniDexed versions read them. Scripts can add
   their own keys (`performance.save` hook), so nothing needs a new format. The voice banks
   stay `.syx`, a standard format.
@@ -488,7 +489,8 @@ full reset must be possible over MIDI and from a button.
   `reset [safe]` console command (`md_system_reset`), or a button: `ResetButtonPin` held
   `ResetButtonHold` ms (default 3000), read by the watchdog timer.
 - Safe mode (flags 1, and the button): only the built-in Lua modules (no SD card modules),
-  no `minidexed.lua`, `startup.lua` or scripts.
+  no `startup.lua` or scripts. (Until Step 11 also no `minidexed.lua`; since then it holds
+  every setting, and is read.)
 - If Lua is stuck (over 500 ms in one pass) when a reset is asked, the system reboots.
 
 **Tests:** `tests/run-fault.sh` (injected errors in the MIDI handlers, `ui.tick`, a
@@ -622,6 +624,95 @@ functions. Also fixed: the mono mixer added an unset buffer at unity gain (unuse
 **Left:** to hear on hardware (the ramps, curves on cutoff and pitch). A tempo or MIDI clock
 follower for `sched` is for a script to add when it is needed.
 
+## Step 11: the ini files to Lua
+
+The settings and the performances are Lua files now; the ini files are not read. Only
+files Circle or the boot loader read stay as they are: `config.txt`, `cmdline.txt`,
+`wpa_supplicant.conf`.
+
+**Settings: `SD:/minidexed.lua`** (`config.lua`, `src/minidexed.lua`):
+- In sections (`sound`, `engine`, `midi`, `performance`, `display`, `hd44780`, `ssd1306`,
+  `spi`, `st7789`, `buttons`, `midi_buttons`, `encoder`, `network`, `usb`, `lua`,
+  `reset_button`, `debug`). Every section exists before the file runs, so a file may set
+  only what it changes (`sound.device = "i2s"`), whole sections, or return a table.
+  `platform` is there for logic. Sandboxed, with an instruction limit (`datafile.lua`).
+- A setting left out has its default. The defaults are the last shipped
+  `minidexed.ini`'s values, so a short file acts like the full one (before, a setting left
+  out of the ini had a default that was often not the shipped value: LCD off, other pins,
+  the Back and Home actions swapped, no MIDI buttons). `src/minidexed.lua` shows them all,
+  with comments; it is generated from the schema in `config.lua`
+  (`tools/ini2lua.py config --defaults`).
+- A value of the wrong kind is logged and its default used; so are names that are not
+  settings (a typo no longer passes silently).
+- The file that last ran is kept (`SD:/minidexed.last-good.lua`) and used when the file
+  cannot run, so a syntax error does not cost the sound device or the display.
+- The resolved table keeps the old names (`SoundDevice`, ...), which C++
+  (`CONFIG_FIELDS`) and the modules read.
+- C++ no longer parses the file: if `lua/config.lua` fails, the built-in one is tried
+  (an SD override may be broken), then C++'s defaults (now the same as Lua's). Circle's
+  Properties library is no longer linked.
+- Safe mode reads the settings file: it is sandboxed data, and holds the sound device.
+
+**Performances: `SD:/performance.lua` and `SD:/performance/NNN_Bank/NNNNNN_Name.lua`**
+(`perf.lua`):
+- `return { tg = { { voice = 5, channel = 1, ... }, ... }, compressor = true,
+  reverb = { ... } }`. One table per TG, in order; a setting or a TG left out has its
+  default. Channels are 1-16, `"omni"` or `"off"`; voices are 1-based, as before.
+- Saved files are written in a fixed layout (`perf.serialize`), which the porting script
+  also writes. A value that is not valid is logged and its default used.
+- Scripts save data with a performance: the `performance.save` hook fills a table, saved as
+  the file's `scripts`; `performance.load` gets the file's table, and `perf.scripts` has it.
+  (Before, scripts appended ini keys and read them back from the parser.)
+- `properties.lua`, the port of Circle's parser, is gone from the kernel.
+- An old `performance.ini` or `*.ini` performances are not read; MiniDexed says so once
+  and names the porting script.
+- Running a file is one main-loop step (4 ms in QEMU for a 16-TG Soundplantage file);
+  reading its settings and writing a file yield after each TG (at most 7.5 and 3.7 ms a
+  step; writing a file in one piece took 27 ms). The longest steps are still listing a
+  bank (21-28 ms) and applying a TG (7-9 ms), as before.
+- Fixed: `perf stats` failed after a save (the job's result was taken for a step name).
+
+**Porting script: `tools/ini2lua.py`:**
+- `ini2lua.py sd DIR` converts a whole SD card (or a copy) in place: `minidexed.ini`,
+  `performance.ini` and every bank. The ini files stay; existing Lua files are kept
+  unless `--force`. `config` and `performance` modes convert one file (or a tree).
+- It carries the old version's rules: Circle's parser (first definition wins, sections,
+  syntax errors), the `strtoul` numbers and the old defaults, so a converted file gives
+  the settings the old version gave. The layout and comments come from `config.lua` and
+  `perf.lua` (the release has copies in `tools/lua/`).
+- Hardware files: `hwconfig/customize.sh` writes `minidexed_NAME.lua`: the defaults with
+  the `.override` values (`--defaults --set-file`). The overrides keep the old names.
+- `qemu/make-sd.sh KEY=VALUE` still takes the old names (`--set`).
+- The release build converts the Soundplantage performances it ships.
+
+**Intended changes** (the rest is checked to be the same):
+- An empty number (`SPIBus=`) is not set. It read as 0: the shipped ini opened SPI bus 0
+  on every Pi, though its comment said blank means none.
+- The old `customize.sh` changed only lines the shipped ini had uncommented, so these
+  override values were dropped: `MIDIThru` (chrissy-mt32-pi-midi-hat,
+  dxeus_machina_eurorack (`ttyS1,ttyS1`), serdaco_mp32l) and `ChunkSize=256` (DT-DX). They
+  apply now.
+- `MIDIButtonNotes` is a boolean; a performance's voice 0 is written as 1 (both are
+  voice 1).
+
+**Tests:**
+- `tests/host/config-equiv.sh` (host LuaJIT, the old loader from git): the 29 config test
+  cases, the last shipped ini and the 11 hardware files, on two platforms. Every setting is
+  the same through the old loader and through the conversion and the new loader: 9,825
+  settings, plus the 100 empty numbers and 13 override values above.
+- `tests/host/perf-equiv.sh`: the performance test cases, the shipped performance and the
+  362 Soundplantage performances (409 files): all 179,520 settings of 16 TGs the same, and
+  every converted file exactly what `perf.serialize` writes. (One case, a tab in a value,
+  did not load before and is not converted.)
+- In QEMU the tests now read the converted files: `test config`, `configlua` (69 checks
+  of the new file: partial files, kinds, warnings, errors, sandbox, the last good copy),
+  `perf` (the converted cases, Soundplantage and the listing), and the new `perflua`
+  (50 checks of the performance format and of scripts' data). Their hashes were re-frozen.
+- Everything else gives the same output from the converted files as from the ini files:
+  smoke, queue, midi, parse, ui, menu (but the saved files' checksums), boot (all three
+  start-up performances), net, scripts and fault. Re-frozen: watchdog (the safe mode line
+  that said the Lua settings were not read) and the menu tests' saved files.
+
 ## Open problems
 
 1. **Main-loop stalls.**
@@ -656,7 +747,7 @@ follower for `sched` is for a script to add when it is needed.
    work. The tests inject long SysEx from `.syx` files (`sysex FILE`) instead. Not seen on
    hardware yet; the cause (Circle's 2 KB receive ring, or QEMU's PL011) is not known.
 8. **Scripts run with full access** to the Lua state and the natives, as the SD card
-   already gave. SysEx upload can be turned off (`LuaScriptSysEx=0`). A script that loops
+   already gave. SysEx upload can be turned off (`lua.script_sysex = false`). A script that loops
    forever is stopped by the Step 8 watchdog.
 
 ## Step 7: the quirks of the original code
@@ -816,7 +907,7 @@ says now.
    bytecode, then raise the limit.
 3. **Testing:** QEMU until much later. Real hardware means a Pi 4 only.
 4. **Libraries:** the `lfs` shim and `inspect.lua`. Serpent was planned for Lua performance
-   files, which Step 6 decided against. Penlight and
+   files; Step 11 made them Lua with a small writer of its own (`datafile.lua`). Penlight and
    others only if a real need appears.
 5. **Main loop:** stay pure Lua, without a C++ note fast path. Slow work (load, save, LCD)
    must run in steps that let the event queue drain.

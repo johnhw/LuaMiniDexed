@@ -12,15 +12,25 @@
 #                               duplicates); "dir/" ends a directory
 #   OUTDIR/hidden.txt           paths (relative to OUTDIR) to mark hidden
 #
-# qemu/make-sd.sh copies them onto the SD image. No case may make the C++
-# version crash: names whose number part has no digits would (std::stoi
-# throws, and exceptions are disabled).
+# No case may make the C++ version crash: names whose number part has no
+# digits would (std::stoi throws, and exceptions are disabled).
 #
-# Usage: tests/gen-perf-tests.py OUTDIR
+# The cases are ini files, as performances were until Step 11. With --lua
+# they are then converted (tools/ini2lua.py): each *.ini file to a *.lua
+# file (a file the old version did not load is left out), and in every
+# name, the lists included, ".ini" becomes ".lua" (".INI" ".LUA"), so the
+# listing cases stay the same. qemu/make-sd.sh copies the --lua cases onto
+# the SD image; tests/host/perf-equiv.sh checks the conversions.
+#
+# Usage: tests/gen-perf-tests.py OUTDIR [--lua]
 
 import os
 import random
+import re
 import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 
 TG_SETTINGS = [
     "BankNumber", "VoiceNumber", "MIDIChannel", "Volume", "Pan", "Detune",
@@ -154,12 +164,49 @@ def banks(out):
     write(os.path.join(out, "hidden.txt"), "\n".join(HIDDEN) + "\n")
 
 
+def lua_name(name):
+    """.ini (any case) at the end of each part of a path, or before "bak",
+    to .lua (in the same case)"""
+    def part(p):
+        return re.sub(r"\.(ini|INI|Ini)(?=(bak)?$)",
+                      lambda m: "." + {"ini": "lua", "INI": "LUA", "Ini": "Lua"}[m.group(1)], p)
+    return "/".join(part(p) for p in name.split("/"))
+
+
+def to_lua(out):
+    import ini2lua
+    for root, dirs, files in os.walk(out, topdown=False):
+        for f in files:
+            path = os.path.join(root, f)
+            new = os.path.join(root, lua_name(f))
+            if f.lower().endswith(".ini"):
+                with open(path, "rb") as fh:
+                    text = ini2lua.convert_performance(fh.read(), path, lambda msg: None)
+                os.remove(path)
+                if text is not None:
+                    ini2lua.write_text(new, text)
+            elif new != path:
+                os.rename(path, new)
+        for d in dirs:
+            if lua_name(d) != d:
+                os.rename(os.path.join(root, d), os.path.join(root, lua_name(d)))
+    for lst in ("order.txt", "hidden.txt"):
+        path = os.path.join(out, lst)
+        with open(path) as f:
+            lines = [lua_name(l.rstrip("\n")) for l in f]
+        with open(path, "w") as f:
+            f.write("\n".join(lines) + "\n")
+
+
 def main():
-    if len(sys.argv) != 2:
-        sys.exit("usage: gen-perf-tests.py OUTDIR")
-    out = sys.argv[1]
+    args = [a for a in sys.argv[1:] if a != "--lua"]
+    if len(args) != 1:
+        sys.exit("usage: gen-perf-tests.py OUTDIR [--lua]")
+    out = args[0]
     single_files(out)
     banks(out)
+    if "--lua" in sys.argv:
+        to_lua(out)
 
 
 if __name__ == "__main__":

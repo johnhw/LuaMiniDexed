@@ -8,7 +8,7 @@ events, or run code on every main-loop pass.
 
 - **From the SD card:** put `NAME.lua` in `SD:/lua/scripts/`. Every script there loads at
   boot, in name order (use `10-first.lua`, `20-second.lua` to set the order). Set
-  `LuaScripts=0` in `minidexed.ini` to stop this.
+  `lua.scripts = false` in `minidexed.lua` to stop this.
 - **Over MIDI, at run time:** `tools/lua-sysex.py` turns a file into SysEx messages.
   - `--port NAME` sends them through python-mido and checks the answer to each one.
   - `-o FILE.syx` writes a file for any SysEx tool, e.g. `amidi -p hw:1 -s FILE.syx -i 20`.
@@ -52,7 +52,7 @@ short:
 | `midi.out` | a message Lua sends | drops it |
 | `ui.event` | a menu event name from a button or the encoder | uses it up |
 | `menu.build` | the menus, to add items (`menu.value_item`) | – |
-| `performance.load`, `performance.applied`, `performance.save` | the performance's settings | – |
+| `performance.load`, `performance.applied`, `performance.save` | the performance's settings; scripts save their own data in `extra` (`performance.save`) and read it back from `perf.scripts` | – |
 | `tick` | every main-loop pass | – |
 
 Some tips:

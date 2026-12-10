@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # MIDI dispatch test: runs the MIDI dispatch cases (tests/gen-midi-tests.py,
-# tests/cmd/midi.cmd) in QEMU under several minidexed.ini settings, and
+# tests/cmd/midi.cmd) in QEMU under several settings (minidexed.lua), and
 # compares the trace with the expected one (tests/expected/midi-N-*.gz,
 # frozen from the C++ dispatch it replaced; see tests/expected.sh).
 #

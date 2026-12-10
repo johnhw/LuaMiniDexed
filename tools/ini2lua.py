@@ -20,9 +20,10 @@
 #       the files and the --set values change only the settings they name.
 #       (src/minidexed.lua is "ini2lua.py config --defaults"; the hardware
 #       files are "--defaults --set-file hwconfig/NAME.override".)
-#   ini2lua.py performance IN [-o OUT]
+#   ini2lua.py performance IN [-o OUT] [--doc]
 #       one performance file, or (IN a directory) every *.ini under it,
-#       each to a .lua file next to it.
+#       each to a .lua file next to it. --doc: with comments on every
+#       setting (as src/performance.lua has them).
 #
 # The values are read exactly as the old versions read them (Circle's
 # property parser, strtoul numbers, the old defaults for what a file leaves
@@ -36,6 +37,7 @@
 # performance from src/lua/perf.lua. A performance is written exactly as
 # MiniDexed itself saves one.
 
+import functools
 import os
 import re
 import sys
@@ -377,6 +379,7 @@ OLD_CONFIG = {
 }
 
 
+@functools.lru_cache(maxsize=None)
 def config_schema():
     """config.lua's sections and settings: ([(name, comment)], [entry])."""
     src = lua_source("config.lua")
@@ -522,6 +525,10 @@ def write_config(sections, entries, values, notes):
 # ---------------------------------------------------------------------------
 # Performances (performance.ini -> performance.lua): see perf.lua
 
+MAX_TGS = 16
+
+
+@functools.lru_cache(maxsize=None)
 def perf_schema():
     """perf.lua's TG and global settings: [entry] each."""
     src = lua_source("perf.lua")
@@ -540,32 +547,27 @@ def perf_schema():
 
 
 def old_perf_value(kind, raw, default):
-    """An old performance value from its ini text, in the new form."""
+    """An old performance value from its ini text, in the new form; the
+    default (as perf.lua's schema has it) if not set or not valid."""
     if raw is None:
-        v = None
-    elif kind == "string":
+        return default
+    if kind == "string":
         return raw
-    elif raw == "":
-        v = None
-    elif kind == "signed":
-        v = get_signed(raw)
-    else:
-        v = get_number(raw)
-    if v is None:
-        if kind == "channel":
-            v = 0
-        elif kind == "bool":
-            return default
-        else:
-            return default
+    if raw == "":
+        return default			# an empty number is not set
+    n = get_signed(raw) if kind == "signed" else get_number(raw)
+    if n is None:
+        return default
     if kind == "bool":
-        return v != 0
+        return n != 0
     if kind == "channel":		# file: 0 off, 1-16, above omni
-        return "off" if v == 0 else (v if v <= 16 else "omni")
-    return v
+        return "off" if n == 0 else (n if n <= 16 else "omni")
+    if kind == "voice":		# 0 was voice 1 too
+        return max(n, 1)
+    return n
 
 
-def convert_performance(text, label, warn):
+def convert_performance(text, label, warn, doc=False):
     tg_schema, global_schema = perf_schema()
     props, err = parse_properties(text)
     notes = []
@@ -574,9 +576,9 @@ def convert_performance(text, label, warn):
         return None
     known = set()
     count = 0
-    for key in props:
-        m = re.fullmatch(r"([A-Za-z]+)(\d+)", key)
-        if m and any(e["name"] == m.group(1) for e in tg_schema) and m.group(2)[0] != "0":
+    for key in props:			# the TGs: up to the last one set
+        m = re.fullmatch(r"([A-Za-z]+)([1-9]\d?)", key)
+        if m and any(e["name"] == m.group(1) for e in tg_schema) and int(m.group(2)) <= MAX_TGS:
             count = max(count, int(m.group(2)))
     tgs = []
     for t in range(1, max(count, 1) + 1):
@@ -593,7 +595,7 @@ def convert_performance(text, label, warn):
     for key, raw in props.items():
         if key not in known:
             notes.append("%s=%s" % (key, raw))
-    return write_performance(tg_schema, global_schema, tgs, glob, notes)
+    return write_performance(tg_schema, global_schema, tgs, glob, notes, doc)
 
 
 def nested(entries, values):
@@ -618,9 +620,29 @@ def lua_item(key, v):
     return "%s = %s," % (key, lua_value(v))
 
 
-def write_performance(tg_schema, global_schema, tgs, glob, notes):
+def performance_doc(tg_schema, global_schema):
+    """Comment lines on every setting (for src/performance.lua)."""
+    def lines(schema, indent):
+        out = []
+        for e in schema:
+            default = lua_value(e["default"])
+            text = "%s%-22s default %s" % (indent, e["path"], default)
+            if e["comment"]:
+                text += "; " + e["comment"].replace('\\"', '"')
+            out.append(text.rstrip())
+        return out
+    return (["--", "-- Each TG's settings (one table per TG, in order; a setting or a TG left",
+             "-- out has its default):"] + ["--" + l for l in lines(tg_schema, "   ")]
+            + ["-- The effects:"] + ["--" + l for l in lines(global_schema, "   ")]
+            + ["-- tools/ini2lua.py converts the performance.ini files of older versions."])
+
+
+def write_performance(tg_schema, global_schema, tgs, glob, notes, doc=False):
     # As perf.serialize writes it
-    out = ["-- MiniDexed performance", "return {", "\ttg = {"]
+    out = ["-- MiniDexed performance"]
+    if doc:
+        out += performance_doc(tg_schema, global_schema)
+    out += ["return {", "\ttg = {"]
     for t, tg in enumerate(tgs):
         out.append("\t\t{\t-- TG %d" % (t + 1))
         for key, v in nested(tg_schema, tg):
@@ -661,10 +683,12 @@ def is_ini(name):
     return name.lower().endswith(".ini")
 
 
-def convert_perf_file(src, dst, force=False):
+def convert_perf_file(src, dst, force=False, quiet=False):
+    """True if converted, False if not (logged), None if dst was kept."""
     if os.path.exists(dst) and not force:
-        warn("%s exists: kept" % dst)
-        return False
+        if not quiet:
+            warn("%s exists: kept (--force to overwrite)" % dst)
+        return None
     text = convert_performance(read_bytes(src), src, warn)
     if text is None:
         return False
@@ -673,13 +697,19 @@ def convert_perf_file(src, dst, force=False):
 
 
 def convert_tree(top, force=False):
-    n = 0
+    n = kept = 0
     for root, dirs, files in os.walk(top):
         dirs.sort()
         for name in sorted(files):
             if is_ini(name):
                 src = os.path.join(root, name)
-                n += convert_perf_file(src, lua_name(src), force)
+                done = convert_perf_file(src, lua_name(src), force, quiet=True)
+                if done is None:
+                    kept += 1
+                elif done:
+                    n += 1
+    if kept:
+        warn("%d performances had a .lua file already: kept (--force to overwrite)" % kept)
     return n
 
 
@@ -725,7 +755,7 @@ def main(argv):
             n = convert_tree(args[0], force)
             print("%d performances converted" % n)
             return 0
-        text = convert_performance(read_bytes(args[0]), args[0], warn)
+        text = convert_performance(read_bytes(args[0]), args[0], warn, "--doc" in sys.argv)
         if text is None:
             return 1
     elif mode == "sd":
@@ -737,12 +767,12 @@ def main(argv):
         lua = os.path.join(top, "minidexed.lua")
         if os.path.exists(ini):
             if os.path.exists(lua) and not force:
-                warn("%s exists: kept" % lua)
+                warn("%s exists: kept (--force to overwrite)" % lua)
             else:
                 write_text(lua, convert_config([(ini, read_bytes(ini))], False, warn))
                 print("settings: %s" % lua)
         perf = os.path.join(top, "performance.ini")
-        if os.path.exists(perf) and convert_perf_file(perf, lua_name(perf), force):
+        if os.path.exists(perf) and convert_perf_file(perf, lua_name(perf), force) is True:
             print("default performance: %s" % lua_name(perf))
         bank_dir = os.path.join(top, "performance")
         if os.path.isdir(bank_dir):

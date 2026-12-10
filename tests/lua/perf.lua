@@ -1,14 +1,17 @@
 -- Test of lua/perf.lua. Run with the console command "test perf".
 --
--- 1. Loading: every performance file on the SD card (SD:/performance.ini,
---    SD:/performance/*/*.ini, SD:/test/perf/*.ini) is loaded, and the
+-- 1. Loading: every performance file on the SD card (SD:/performance.lua,
+--    SD:/performance/*/*.lua, SD:/test/perf/*.lua) is loaded, and the
 --    result and all its settings are dumped.
 -- 2. Saving: each file that loads is serialized, for the active and the
 --    maximum number of TGs.
 -- 3. Listing: the banks and the performances in each bank.
 --
--- The hash of all of it is compared with the one frozen from
--- CPerformanceConfig (phase B).
+-- The files are the ini test cases of tests/gen-perf-tests.py, converted
+-- by tools/ini2lua.py. Until Step 11 the ini files were loaded and the
+-- hash was the one frozen from CPerformanceConfig (phase B);
+-- tests/host/perf-equiv.sh checks that the conversions give the same
+-- settings as the old loader gave the ini files.
 local native = require "native"
 local perf = require "perf"
 local lfs = require "lfs"
@@ -24,8 +27,8 @@ local function dump(p, tg_count)
 	local out = {}
 	for t = 0, tg_count - 1 do
 		local tg = p.tg[t]
-		for _, s in ipairs(perf.tg_settings) do
-			local name, kind = s[1], s[3]
+		for _, s in ipairs(perf.tg_schema) do
+			local name, kind = s[2], s[3]
 			local v = tg[name]
 			if kind == "string" then
 				v = v
@@ -39,10 +42,10 @@ local function dump(p, tg_count)
 			out[#out + 1] = ("%s%d=%s\n"):format(name, t + 1, v)
 		end
 	end
-	for _, s in ipairs(perf.global_settings) do
-		local v = p[s[1]]
+	for _, s in ipairs(perf.global_schema) do
+		local v = p[s[2]]
 		if s[3] == "bool" then v = v and 1 or 0 end
-		out[#out + 1] = ("%s=%d\n"):format(s[1], u32(v))
+		out[#out + 1] = ("%s=%d\n"):format(s[2], u32(v))
 	end
 	return table.concat(out)
 end
@@ -53,7 +56,7 @@ local function performance_files()
 		if lfs.attributes(dir, "mode") ~= "directory" then return end
 		local names = {}
 		for name, attrs in lfs.entries(dir) do
-			if attrs.mode == "file" and name:lower():match("%.ini$") then
+			if attrs.mode == "file" and name:lower():match("%.lua$") then
 				names[#names + 1] = dir .. "/" .. name
 			elseif attrs.mode == "directory" then
 				add_dir(dir .. "/" .. name)

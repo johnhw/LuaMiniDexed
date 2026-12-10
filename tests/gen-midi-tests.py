@@ -4,7 +4,7 @@
 # injects MIDI messages of every kind handled by CMIDIDevice and lua/midi.lua.
 # tests/cmd/midi-cpp.cmd runs it with C++ handling the messages and
 # tests/cmd/midi-lua.cmd with Lua; their trace lines must be the same.
-# tests/run-midi.sh runs both under several minidexed.ini settings.
+# tests/run-midi.sh runs both under several settings (minidexed.lua).
 #
 # Usage: tests/gen-midi-tests.py OUTFILE
 #

@@ -1,17 +1,30 @@
 -- perf.lua: performance files and performance banks.
 --
--- A performance is a properties (.ini) file with settings for each tone
--- generator (TG) and the effects. Banks are directories on the SD card:
+-- A performance is a Lua file (datafile.lua) with settings for each tone
+-- generator (TG) and the effects:
 --
---   SD:/performance.ini                       bank 1, performance 1 ("Default")
+--   return {
+--   	tg = {
+--   		{ bank = 0, voice = 1, channel = 1, volume = 100, ... },	-- TG 1
+--   		{ bank = 0, voice = 5, channel = "omni", ... },		-- TG 2
+--   	},
+--   	compressor = true,
+--   	reverb = { enabled = true, size = 70, ... },
+--   }
+--
+-- A setting left out has its default (M.tg_schema, M.global_schema), as
+-- does a TG left out. scripts = { ... } holds what scripts save with a
+-- performance (the performance.save hook). Banks are directories on the
+-- SD card:
+--
+--   SD:/performance.lua                       bank 1, performance 1 ("Default")
 --   SD:/performance/001_Bank Name/            bank 1 (index 0)
---   SD:/performance/002_Other/000002_Pad.ini  bank 2, performance 2 (index 1)
+--   SD:/performance/002_Other/000002_Pad.lua  bank 2, performance 2 (index 1)
 --
--- A port of CPerformanceConfig (src/performanceconfig.cpp), less the quirks
--- fixed in Step 7 (devplan.md). Indices are 0-based here, as in C++; files
--- and the user see them 1-based.
+-- Until Step 11 these were .ini files; tools/ini2lua.py converts them.
+-- Indices are 0-based here, as in C++; files and the user see them 1-based.
 
-local properties = require "properties"
+local datafile = require "datafile"
 local lfs = require "lfs"
 local bit = require "bit"
 
@@ -20,111 +33,151 @@ local M = {}
 M.Banks = 128			-- NUM_PERFORMANCE_BANKS
 M.PerBank = 128			-- NUM_PERFORMANCES
 M.Dir = "SD:/performance"
-M.DefaultFile = "SD:/performance.ini"
+M.DefaultFile = "SD:/performance.lua"
 M.DefaultName = "Default"
+M.Extension = ".lua"
 
 -- MIDI channel values (CMIDIDevice::TChannel): 0..15, omni, disabled
 M.Omni = 16
 M.Disabled = 17
 
--- Settings for each TG, in file order: { name, default, kind }
--- kind: nil (unsigned number), "signed", "bool" or "string"
-M.tg_settings = {
-	{ "BankNumber", 0 },
-	{ "VoiceNumber", 1 },		-- 1-based in the file, 0-based in memory
-	{ "MIDIChannel", 0 },		-- file: 0 off, 1-16, >16 omni (saved as 255)
-	{ "Volume", 100 },
-	{ "Pan", 64 },
-	{ "Detune", 0, "signed" },
-	{ "Cutoff", 99 },
-	{ "Resonance", 0 },
-	{ "NoteLimitLow", 0 },
-	{ "NoteLimitHigh", 127 },
-	{ "NoteShift", 0, "signed" },
-	{ "ReverbSend", 50 },
-	{ "PitchBendRange", 2 },
-	{ "PitchBendStep", 0 },
-	{ "PortamentoMode", 0 },
-	{ "PortamentoGlissando", 0 },
-	{ "PortamentoTime", 0 },
-	{ "VoiceData", "", "string" },	-- 156 hex bytes, or empty
-	{ "MonoMode", 0, "bool" },
-	{ "ModulationWheelRange", 99 },
-	{ "ModulationWheelTarget", 1 },
-	{ "FootControlRange", 99 },
-	{ "FootControlTarget", 0 },
-	{ "BreathControlRange", 99 },
-	{ "BreathControlTarget", 0 },
-	{ "AftertouchRange", 99 },
-	{ "AftertouchTarget", 0 },
+-- The settings: { path, name, kind, default, comment }
+--   path: where it is in the file (in a TG's table for M.tg_schema)
+--   name: its name in memory (and in the ini files of older versions)
+--   kind: "number" (whole, 0 to 4294967295), "signed" (whole, -2147483648
+--         to 2147483647), "bool", "string", "channel" (1-16, "omni" or
+--         "off") or "voice" (a number, 1-based in the file, 0-based in
+--         memory)
+--   default: as the file has it
+M.tg_schema = {
+	{ "bank",			"BankNumber",		"number",  0,	"voice bank, 0-127" },
+	{ "voice",			"VoiceNumber",		"voice",   1,	"1-32" },
+	{ "channel",			"MIDIChannel",		"channel", "off", "1-16, \"omni\" or \"off\"" },
+	{ "volume",			"Volume",		"number",  100,	"0-127" },
+	{ "pan",			"Pan",			"number",  64,	"0-127" },
+	{ "detune",			"Detune",		"signed",  0,	"-99 to 99" },
+	{ "cutoff",			"Cutoff",		"number",  99,	"0-99" },
+	{ "resonance",			"Resonance",		"number",  0,	"0-99" },
+	{ "note_low",			"NoteLimitLow",		"number",  0,	"0-127 (C-2 to G8)" },
+	{ "note_high",			"NoteLimitHigh",	"number",  127,	"0-127" },
+	{ "note_shift",			"NoteShift",		"signed",  0,	"-24 to 24" },
+	{ "reverb_send",		"ReverbSend",		"number",  50,	"0-99" },
+	{ "mono",			"MonoMode",		"bool",    false },
+	{ "pitch_bend.range",		"PitchBendRange",	"number",  2,	"0-12" },
+	{ "pitch_bend.step",		"PitchBendStep",	"number",  0,	"0-12" },
+	{ "portamento.mode",		"PortamentoMode",	"number",  0,	"0-1" },
+	{ "portamento.glissando",	"PortamentoGlissando",	"number",  0,	"0-1" },
+	{ "portamento.time",		"PortamentoTime",	"number",  0,	"0-99" },
+	{ "mod_wheel.range",		"ModulationWheelRange",	"number",  99,	"0-99" },
+	{ "mod_wheel.target",		"ModulationWheelTarget", "number", 1,	"0-7: bits for pitch, amplitude, EG bias" },
+	{ "foot_control.range",		"FootControlRange",	"number",  99,	"0-99" },
+	{ "foot_control.target",	"FootControlTarget",	"number",  0,	"0-7" },
+	{ "breath_control.range",	"BreathControlRange",	"number",  99,	"0-99" },
+	{ "breath_control.target",	"BreathControlTarget",	"number",  0,	"0-7" },
+	{ "aftertouch.range",		"AftertouchRange",	"number",  99,	"0-99" },
+	{ "aftertouch.target",		"AftertouchTarget",	"number",  0,	"0-7" },
+	{ "voice_data",			"VoiceData",		"string",  "",	"156 hex bytes (\"5F 1D 14 ...\"), or empty: the bank's voice" },
 }
 
--- Global settings, in file order
-M.global_settings = {
-	{ "CompressorEnable", 1, "bool" },
-	{ "ReverbEnable", 1, "bool" },
-	{ "ReverbSize", 70 },
-	{ "ReverbHighDamp", 50 },
-	{ "ReverbLowDamp", 50 },
-	{ "ReverbLowPass", 30 },
-	{ "ReverbDiffusion", 65 },
-	{ "ReverbLevel", 99 },
+-- In the order of the synthesizer's global parameters (md_global_set)
+M.global_schema = {
+	{ "compressor",			"CompressorEnable",	"bool",    true },
+	{ "reverb.enabled",		"ReverbEnable",		"bool",    true },
+	{ "reverb.size",		"ReverbSize",		"number",  70,	"0-99" },
+	{ "reverb.high_damp",		"ReverbHighDamp",	"number",  50,	"0-99" },
+	{ "reverb.low_damp",		"ReverbLowDamp",	"number",  50,	"0-99" },
+	{ "reverb.low_pass",		"ReverbLowPass",	"number",  30,	"0-99" },
+	{ "reverb.diffusion",		"ReverbDiffusion",	"number",  65,	"0-99" },
+	{ "reverb.level",		"ReverbLevel",		"number",  99,	"0-99" },
 }
 
-local function get(props, name, default, kind)
-	if kind == "signed" then
-		return props:signed(name, default)
-	elseif kind == "string" then
-		return props:string(name, default)
-	elseif kind == "bool" then
-		return props:number(name, default) ~= 0
-	end
-	return props:number(name, default)
+local function whole(v, lo, hi)
+	return type(v) == "number" and v == math.floor(v) and v >= lo and v <= hi
 end
 
--- Reads the settings from a properties object. Returns perf, has_channels.
--- perf = { tg = { [0] = {...}, ... }, <globals> }, with the values as the
--- synthesizer uses them (0-based voice, channel values as above, booleans).
--- Every TG up to tg_count-1 is read, as C++ reads
--- CConfig::AllToneGenerators. has_channels is true if any TG has a MIDI
--- channel (CPerformanceConfig::Load's result).
-function M.parse(props, tg_count)
+-- A file value as the synthesizer has it, or nil if it is not valid
+local to_memory = {
+	number = function (v) if whole(v, 0, 4294967295) then return v end end,
+	voice = function (v) if whole(v, 0, 4294967295) then return v > 0 and v - 1 or v end end,
+	signed = function (v) if whole(v, -2147483648, 2147483647) then return v end end,
+	bool = function (v)
+		if type(v) == "boolean" then return v end
+		if type(v) == "number" then return v ~= 0 end
+	end,
+	string = function (v) if type(v) == "string" then return v end end,
+	channel = function (v)
+		if v == "off" or v == 0 then return M.Disabled end
+		if v == "omni" then return M.Omni end
+		if whole(v, 1, 4294967295) then return v <= 16 and v - 1 or M.Omni end
+	end,
+}
+
+local function lookup(t, path)
+	local v = t
+	for part in path:gmatch("[%w_]+") do
+		if type(v) ~= "table" then return nil end
+		v = v[part]
+	end
+	return v
+end
+
+-- One setting from a file's table: its value in memory, or the default's
+-- (and a warning)
+local function get(t, s, warnings)
+	local v = lookup(t, s[1])
+	if v ~= nil then
+		local m = to_memory[s[3]](v)
+		if m ~= nil then return m end
+		warnings[#warnings + 1] = s[1]
+	end
+	return to_memory[s[3]](s[4])
+end
+
+-- Reads the settings from a performance file's table. Returns perf,
+-- has_channels, warnings. perf = { tg = { [0] = {...}, ... }, <globals>,
+-- scripts = the file's scripts table or nil }, with the values as the
+-- synthesizer uses them (0-based voice, channel values as above,
+-- booleans). TGs 0..tg_count-1 are read. has_channels is true if any TG
+-- has a MIDI channel. step, if given, is called after each TG (to yield).
+function M.parse(root, tg_count, step)
 	local perf = { tg = {} }
 	local has_channels = false
+	local warnings = {}
+	local tgs = type(root.tg) == "table" and root.tg or {}
 	for t = 0, tg_count - 1 do
 		local tg = {}
-		for _, s in ipairs(M.tg_settings) do
-			tg[s[1]] = get(props, s[1] .. (t + 1), s[2], s[3])
+		local file = type(tgs[t + 1]) == "table" and tgs[t + 1] or {}
+		for _, s in ipairs(M.tg_schema) do
+			tg[s[2]] = get(file, s, warnings)
 		end
-		if tg.VoiceNumber > 0 then
-			tg.VoiceNumber = tg.VoiceNumber - 1
-		end
-		local ch = tg.MIDIChannel
-		if ch == 0 then
-			tg.MIDIChannel = M.Disabled
-		elseif ch <= 16 then
-			tg.MIDIChannel = ch - 1
-			has_channels = true
-		else
-			tg.MIDIChannel = M.Omni
+		if tg.MIDIChannel ~= M.Disabled then
 			has_channels = true
 		end
 		perf.tg[t] = tg
+		if step then step() end
 	end
-	for _, s in ipairs(M.global_settings) do
-		perf[s[1]] = get(props, s[1], s[2], s[3])
+	for _, s in ipairs(M.global_schema) do
+		perf[s[2]] = get(root, s, warnings)
 	end
-	return perf, has_channels
+	if type(root.scripts) == "table" then perf.scripts = root.scripts end
+	return perf, has_channels, warnings
 end
 
--- On a syntax error nothing is returned: C++ then keeps the settings of the
--- previous performance (CPerformanceConfig::Load returns early).
+-- Runs a performance file's text. Returns its table, or nil and an error.
+function M.run(text, name)
+	return datafile.run(text, name or "performance", {})
+end
+
+-- Loads a performance file: perf, has_channels; or nil and an error (the
+-- settings of the previous performance then stay, as in C++).
 function M.load(path, tg_count)
-	local props, err = properties.load(path)
-	if err then
-		return nil, err
-	end
-	return M.parse(props, tg_count)
+	local text, err = datafile.read(path)
+	if not text then return nil, err end
+	local root
+	root, err = M.run(text, path)
+	if not root then return nil, err end
+	local p, has_channels = M.parse(root, tg_count)
+	return p, has_channels
 end
 
 -- unsigned (32-bit) arithmetic, as in C++
@@ -132,56 +185,77 @@ local function u32(n)
 	return n % 4294967296
 end
 
-local function format_value(value, kind)
-	if kind == "string" then
-		return value
-	elseif kind == "bool" then
-		return value and "1" or "0"
-	elseif kind == "signed" then
-		return ("%d"):format(value)
+-- A value in memory as the file has it
+local function to_file(kind, v)
+	if kind == "channel" then
+		if v == M.Omni then return "omni" end
+		if v < 16 then return v + 1 end
+		return "off"
+	elseif kind == "number" then
+		return u32(v)
+	elseif kind == "voice" then
+		return u32(v + 1)
 	end
-	return ("%d"):format(u32(value))
+	return v
 end
 
--- The text CPerformanceConfig::Save writes for TGs 0..tg_count-1, then
--- the { key, value } pairs of extra (from scripts), if given
-function M.serialize(perf, tg_count, extra)
-	local list = {}
-	for t = 0, tg_count - 1 do
-		local tg = perf.tg[t]
-		for _, s in ipairs(M.tg_settings) do
-			local name, kind = s[1], s[3]
-			local value = tg[name]
-			if name == "VoiceNumber" then
-				value = value + 1
-			elseif name == "MIDIChannel" then
-				if value < 16 then
-					value = value + 1
-				elseif value == M.Omni then
-					value = 255
-				else
-					value = 0
-				end
+-- [(key, value or { (key, value) })] in schema order, a group's settings
+-- joined (pitch_bend = { range = 2, step = 0 })
+local function items(schema, values)
+	local out, groups = {}, {}
+	for _, s in ipairs(schema) do
+		local group, key = s[1]:match("^([%w_]+)%.([%w_]+)$")
+		local v = to_file(s[3], values[s[2]])
+		if not group then
+			out[#out + 1] = { s[1], v }
+		else
+			if not groups[group] then
+				groups[group] = {}
+				out[#out + 1] = { group, groups[group] }
 			end
-			list[#list + 1] = { name .. (t + 1), format_value(value, kind) }
+			local g = groups[group]
+			g[#g + 1] = { key, v }
 		end
 	end
-	for _, s in ipairs(M.global_settings) do
-		list[#list + 1] = { s[1], format_value(perf[s[1]], s[3]) }
-	end
-	for _, kv in ipairs(extra or {}) do
-		list[#list + 1] = { tostring(kv[1]), tostring(kv[2]) }
-	end
-	return properties.serialize(list)
+	return out
 end
 
-function M.save(path, perf, tg_count)
-	local f, err = io.open(path, "wb")
-	if not f then return nil, err end
-	local ok, werr = f:write(M.serialize(perf, tg_count))
-	f:close()
-	if not ok then return nil, werr end
-	return true
+local function item_text(item)
+	local v = item[2]
+	if type(v) == "table" then
+		local fields = {}
+		for i, f in ipairs(v) do fields[i] = f[1] .. " = " .. datafile.value_text(f[2]) end
+		return item[1] .. " = { " .. table.concat(fields, ", ") .. " },"
+	end
+	return item[1] .. " = " .. datafile.value_text(v) .. ","
+end
+
+-- The text of a performance file for TGs 0..tg_count-1 (tools/ini2lua.py
+-- writes the same), with scripts = extra if extra has anything in it.
+-- step, if given, is called after each TG (to yield).
+function M.serialize(perf, tg_count, extra, step)
+	local out = { "-- MiniDexed performance", "return {", "\ttg = {" }
+	for t = 0, tg_count - 1 do
+		out[#out + 1] = ("\t\t{\t-- TG %d"):format(t + 1)
+		for _, item in ipairs(items(M.tg_schema, perf.tg[t])) do
+			out[#out + 1] = "\t\t\t" .. item_text(item)
+		end
+		out[#out + 1] = "\t\t},"
+		if step then step() end
+	end
+	out[#out + 1] = "\t},"
+	for _, item in ipairs(items(M.global_schema, perf)) do
+		out[#out + 1] = "\t" .. item_text(item)
+	end
+	if extra and next(extra) ~= nil then
+		out[#out + 1] = "\tscripts = " .. datafile.serialize(extra, "\t") .. ","
+	end
+	out[#out + 1] = "}"
+	return table.concat(out, "\n") .. "\n"
+end
+
+function M.save(path, perf, tg_count, extra)
+	return datafile.write(path, M.serialize(perf, tg_count, extra))
 end
 
 -- std::stoi on a short string: optional white space and sign, then digits.
@@ -246,15 +320,27 @@ function M.bank_dir(banks, bank)
 	return ("%s/%03d_%s"):format(M.Dir, bank + 1, name)
 end
 
--- A file "*.ini" (any case). Only the long name counts: FatFs's pattern
--- also matched the 8.3 name, so "x.inibak" listed as "X~1.INI".
-local function is_ini(name, attrs)
-	return attrs.mode ~= "directory" and #name >= 4 and name:sub(-4):lower() == ".ini"
+-- A file "*.lua" (any case). Only the long name counts: FatFs's pattern
+-- also matched the 8.3 name, so "x.luabak" listed as "X~1.LUA".
+local function is_perf(name, attrs)
+	return attrs.mode ~= "directory" and #name >= 4 and name:sub(-4):lower() == M.Extension
 end
+
+-- Performance files of older versions (*.ini) are not read: said once per
+-- directory
+local told = {}
+local function tell_ini(dir, n)
+	if n > 0 and not told[dir] then
+		told[dir] = true
+		print(("perf: %s: %d .ini performance files are not read any more: convert them with tools/ini2lua.py")
+			:format(dir, n))
+	end
+end
+M.tell_ini = tell_ini
 
 -- Lists the performances of a bank (ListPerformances). Returns
 -- { names = { [index] = name }, last = highest index }; a name may be ""
--- ("000003_.ini"). Bank 0 always has "Default" (SD:/performance.ini) at
+-- ("000003_.lua"). Bank 0 always has "Default" (SD:/performance.lua) at
 -- index 0.
 function M.list_performances(banks, bank, log)
 	log = log or function() end
@@ -269,12 +355,16 @@ function M.list_performances(banks, bank, log)
 	if not lfs.attributes(dir) then
 		return perfs		-- C++ returns false here; the lists are the same
 	end
+	local ini = 0
 	for name, attrs in lfs.entries(dir) do
 		-- hidden (0x02) and system (0x04) entries and directories are
 		-- skipped
 		local hidden = bit.band(attrs.attrib, 6) ~= 0
-		-- Format "000002_Name.ini": six digits, "_", name, ".ini"
-		if not hidden and is_ini(name, attrs)
+		if attrs.mode ~= "directory" and name:sub(-4):lower() == ".ini" then
+			ini = ini + 1
+		end
+		-- Format "000002_Name.lua": six digits, "_", name, ".lua"
+		if not hidden and is_perf(name, attrs)
 		   and #name > 8 and #name < 26 and name:sub(7, 7) == "_" then
 			local n = stoi(name:sub(1, 6))
 			if not n then
@@ -295,6 +385,7 @@ function M.list_performances(banks, bank, log)
 			end
 		end
 	end
+	tell_ini(dir, ini)
 	return perfs
 end
 
@@ -306,8 +397,8 @@ function M.performance_path(banks, perfs, bank, index)
 	if not banks then
 		return "SD:/"		-- as C++ without a performance directory
 	end
-	return ("%s/%06d_%s.ini"):format(M.bank_dir(banks, bank), index + 1,
-					 perfs.names[index] or "")
+	return ("%s/%06d_%s%s"):format(M.bank_dir(banks, bank), index + 1,
+					 perfs.names[index] or "", M.Extension)
 end
 
 return M

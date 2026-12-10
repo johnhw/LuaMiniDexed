@@ -411,14 +411,14 @@ if __name__ == "__main__":
                 print("Uploaded new /SD/performance directory.")
             else:
                 print("No extracted performance/ directory found, skipping upload.")
-            # Upload performance.ini if it exists in extract_path
-            local_perfini = os.path.join(extract_path, 'performance.ini')
-            if os.path.isfile(local_perfini):
-                with open(local_perfini, 'rb') as fobj:
-                    ftp.storbinary('STOR /SD/performance.ini', fobj)
-                print("Uploaded /SD/performance.ini.")
+            # Upload performance.lua if it exists in extract_path
+            local_perf = os.path.join(extract_path, 'performance.lua')
+            if os.path.isfile(local_perf):
+                with open(local_perf, 'rb') as fobj:
+                    ftp.storbinary('STOR /SD/performance.lua', fobj)
+                print("Uploaded /SD/performance.lua.")
             else:
-                print("No extracted performance.ini found, skipping upload.")
+                print("No extracted performance.lua found, skipping upload.")
         # Upload kernel files
         if use_local_build:
             for file in local_kernel_imgs:

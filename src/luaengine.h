@@ -39,7 +39,7 @@ public:
 	// Creates the Lua state and opens the standard libraries (including
 	// jit, ffi and bit). print() goes to the Circle logger. In safe mode
 	// only the built-in modules are found (not those on the SD card), and
-	// the global MINIDEXED_SAFE is true (no user scripts, no minidexed.lua).
+	// the global MINIDEXED_SAFE is true (no user scripts or startup.lua).
 	bool Initialize (void);
 
 	// Closes the Lua state and makes a new one (then load the settings

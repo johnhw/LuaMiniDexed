@@ -70,7 +70,7 @@ jobs:
           cd -
           cp -r ./circle-stdlib/libs/circle/boot/* sdcard
           rm -rf sdcard/config*.txt sdcard/README sdcard/Makefile sdcard/armstub sdcard/COPYING.linux
-          cp ./src/config.txt ./src/minidexed.lua ./src/performance.ini sdcard/
+          cp ./src/config.txt ./src/minidexed.lua ./src/performance.lua sdcard/
           # The porting script for the ini files of older versions, with the
           # modules it reads the settings' layout from
           mkdir -p sdcard/tools/lua
@@ -81,6 +81,9 @@ jobs:
           # Performances
           git clone https://github.com/Banana71/Soundplantage --depth 1
           cp -r ./Soundplantage/performance ./Soundplantage/*.pdf ./sdcard/
+          # (ini files, as older versions read them: converted)
+          python3 ./tools/ini2lua.py performance ./sdcard/performance
+          find ./sdcard/performance -type f -iname '*.ini' -delete
           # Hardware configuration
           cd hwconfig
           sh -ex ./customize.sh

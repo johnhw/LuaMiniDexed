@@ -19,7 +19,6 @@ local bit = require "bit"
 local native = require "native"
 local trace = require "trace"
 local perf = require "perf"
-local properties = require "properties"
 local lfs = require "lfs"
 local hooks = require "hooks"
 
@@ -71,7 +70,7 @@ end
 ---------------------------------------------------------------------------
 -- Queries (as the CPerformanceConfig getters)
 
--- A performance file "000003_.ini" has the name "": it is valid, and is
+-- A performance file "000003_.lua" has the name "": it is valid, and is
 -- shown as "Perf000003"
 local function valid(id)
 	return id >= 0 and id < perf.PerBank and st.perfs.names[id] ~= nil
@@ -303,8 +302,8 @@ local function apply(p)
 		yield("apply TG")
 	end
 
-	for i, s in ipairs(perf.global_settings) do
-		local v = p[s[1]]
+	for i, s in ipairs(perf.global_schema) do
+		local v = p[s[2]]
 		if s[3] == "bool" then v = v and 1 or 0 end
 		S.md_global_set(i - 1, v)	-- ParameterCompressorEnable ...
 	end
@@ -327,15 +326,21 @@ local function read_file(path)
 	return table.concat(parts)
 end
 
--- perf.load, in steps
+-- perf.load, in steps. Values that are not valid are logged (their
+-- defaults are used).
 local function load_file(path)
 	local text = read_file(path)
 	if not text then return nil, "cannot be read" end
-	local props, err = properties.parse(text)
-	yield("parse")
-	if err then return nil, err end
-	local p, has_channels = perf.parse(props, N.md_tg_max())
-	hooks.run("performance.load", p, props)
+	local root, err = perf.run(text, path)
+	yield("run")
+	if not root then return nil, err end
+	local p, has_channels, warnings = perf.parse(root, N.md_tg_max(),
+						     function() yield("parse TG") end)
+	if #warnings > 0 then
+		print(("performance: %s: not valid, the default used: %s")
+			:format(path, table.concat(warnings, ", ")))
+	end
+	hooks.run("performance.load", p, root)
 	yield("settings")
 	return p, has_channels
 end
@@ -411,10 +416,10 @@ local function do_save(default)
 		}
 		yield("gather TG")
 	end
-	for i, s in ipairs(perf.global_settings) do
+	for i, s in ipairs(perf.global_schema) do
 		local v = S.md_global_get(i - 1)
 		if s[3] == "bool" then v = v ~= 0 end
-		p[s[1]] = v
+		p[s[2]] = v
 	end
 
 	if default then
@@ -424,7 +429,8 @@ local function do_save(default)
 	if not st.path then return false end
 	local extra = {}
 	hooks.run("performance.save", p, extra)
-	local text = perf.serialize(p, tg_count, extra)
+	local text = perf.serialize(p, tg_count, extra,
+				    function() yield("serialize TG") end)
 	yield("serialize")
 	return write_file(st.path, text)
 end
@@ -442,7 +448,7 @@ local function do_save_new()
 	local id = last + 1
 	local index = ("%06d"):format(id + 1)
 	name = name == "" and "Perf" .. index or name:sub(1, 14)
-	local file = index .. "_" .. name .. ".ini"
+	local file = index .. "_" .. name .. perf.Extension
 	st.perfs.names[id] = name		-- as listing the bank would give it
 	local path = perf.bank_dir(st.banks, st.bank) .. "/" .. file
 
@@ -466,7 +472,7 @@ local function do_delete(id)
 	if not st.banks then return false end
 	if st.bank == 0 and id == 0 then return false end	-- the default
 	local dir = perf.bank_dir(st.banks, st.bank)
-	local path = ("%s/%06d_%s.ini"):format(dir, id + 1, st.perfs.names[id] or "")
+	local path = ("%s/%06d_%s%s"):format(dir, id + 1, st.perfs.names[id] or "", perf.Extension)
 	if not lfs.attributes(path) then return false end
 	if not os.remove(path) then return false end
 	yield("remove file")
@@ -554,7 +560,7 @@ function M.tick()
 		job = nil
 		error(step, 0)
 	end
-	step = step or "last"
+	if type(step) ~= "string" then step = "last" end	-- the job's result
 	local us = tonumber(N.md_clock_us() - t0)
 	if us > (M.step_us[step] or 0) then M.step_us[step] = us end
 	if coroutine.status(job) == "dead" then job = nil end
@@ -569,8 +575,11 @@ function M.apply_startup()
 end
 
 -- Lists the banks; the current performance is the default one (bank 0,
--- performance 0: performance.ini)
+-- performance 0: performance.lua)
 function M.start(cfg)
+	if not lfs.attributes(perf.DefaultFile) and lfs.attributes("SD:/performance.ini") then
+		print("performance: SD:/performance.ini is not read any more: convert it with tools/ini2lua.py")
+	end
 	st.banks = perf.list_banks()
 	st.bank, st.actual_bank = 0, 0
 	if bank_valid(0) then

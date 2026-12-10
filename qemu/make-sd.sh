@@ -3,7 +3,7 @@
 # Create a FAT32 SD card image for running MiniDexed in QEMU: qemu/out/sd.img
 #
 # Contents: src/minidexed.lua (with sound.device = "null", as QEMU has no
-# audio hardware), src/performance.ini, the voice bank test cases as
+# audio hardware), src/performance.lua, the voice bank test cases as
 # sysex/voice and a performance folder.
 # Everything in qemu/extra/ (if it exists) is copied to the root of the image
 # on top, e.g. qemu/extra/sysex/voice/*.syx or a custom minidexed.lua.
@@ -12,7 +12,8 @@
 # (SD:/test/, SD:/performance/), the Lua equivalence tests (tests/lua/ as
 # SD:/lua/tests/) and, if a clone of https://github.com/Banana71/Soundplantage
 # is found in $SOUNDPLANTAGE (default ~/build/Soundplantage), its
-# performances, as CI puts them on the SD card.
+# performances, as CI puts them on the SD card (converted to Lua with
+# tools/ini2lua.py, as a user would).
 #
 # Usage: qemu/make-sd.sh [key=value ...]
 #   Each key=value changes a setting, named as in the minidexed.ini of
@@ -41,7 +42,7 @@ sets=(--set SoundDevice=null)
 for kv in "$@"; do sets+=(--set "$kv"); done
 python3 "$REPO/tools/ini2lua.py" config --defaults "${sets[@]}" -o "$OUT/minidexed.lua"
 
-mcopy -i "$IMG" "$OUT/minidexed.lua" "$REPO/src/performance.ini" ::/
+mcopy -i "$IMG" "$OUT/minidexed.lua" "$REPO/src/performance.lua" ::/
 mmd -i "$IMG" ::/sysex ::/sysex/voice ::/performance
 # The settings test cases: minidexed.ini cases converted to Lua (the
 # "config" test reads the .lua files)
@@ -50,12 +51,22 @@ mkdir -p "$OUT/test/config"
 for f in "$OUT"/configini/*.ini; do
 	python3 "$REPO/tools/ini2lua.py" config "$f" -o "$OUT/test/config/$(basename "$f" .ini).lua" 2>/dev/null
 done
-rm -rf "$OUT/perftests" && python3 "$REPO/tests/gen-perf-tests.py" "$OUT/perftests"
+rm -rf "$OUT/perftests" && python3 "$REPO/tests/gen-perf-tests.py" "$OUT/perftests" --lua
 cp -r "$OUT/perftests/test/perf" "$OUT/test/"
 mcopy -s -i "$IMG" "$OUT/test" ::/	# config and performance test cases
 SOUNDPLANTAGE=${SOUNDPLANTAGE:-$HOME/build/Soundplantage}
 if [ -d "$SOUNDPLANTAGE/performance" ]; then
-	mcopy -s -i "$IMG" "$SOUNDPLANTAGE"/performance/* ::/performance/
+	# converted to Lua once (again when the porting script or perf.lua
+	# changes)
+	SP=$OUT/soundplantage
+	if [ ! -f "$SP/.stamp" ] || [ "$REPO/tools/ini2lua.py" -nt "$SP/.stamp" ] \
+	   || [ "$REPO/src/lua/perf.lua" -nt "$SP/.stamp" ]; then
+		rm -rf "$SP" && cp -r "$SOUNDPLANTAGE/performance" "$SP"
+		python3 "$REPO/tools/ini2lua.py" performance "$SP" >/dev/null
+		find "$SP" -type f ! -name '*.lua' -delete
+		touch "$SP/.stamp"
+	fi
+	mcopy -s -i "$IMG" "$SP"/* ::/performance/
 fi
 # One by one, in the generated order: directory order decides duplicates
 while read -r f; do

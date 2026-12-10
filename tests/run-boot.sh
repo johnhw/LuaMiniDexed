@@ -1,13 +1,13 @@
 #!/bin/bash
 #
-# Start-up test: for several start-up performances (performance.ini), the
+# Start-up test: for several start-up performances (performance.lua), the
 # state after the start ("synth dump", tests/cmd/boot-dump.cmd: every TG
 # parameter, the note limits, a hash of each TG's voice, the globals and the
 # engine's own state) is compared with the expected one
 # (tests/expected/boot-*.gz, frozen from the C++ start-up; see
 # tests/expected.sh).
 #
-#   default   src/performance.ini
+#   default   src/performance.lua
 #   varied    each TG on its own bank (some not loaded) and program, one
 #             with voice data, note limits, mono, other channels
 #   nochannel no TG has a MIDI channel: not applied, TG 1 goes to omni
@@ -20,11 +20,12 @@ OUT=$REPO/qemu/out
 export MTOOLS_SKIP_CHECK=1
 . "$TESTS/expected.sh"
 
-# Writes the performance.ini of case $1 to $2
+# Writes the performance.lua of case $1 to $2 (the cases were written as
+# ini files: converted by tools/ini2lua.py)
 make_perf() {
 	case $1 in
-	default) cp "$REPO/src/performance.ini" "$2" ;;
-	varied|nochannel) python3 - "$1" "$2" <<'EOF'
+	default) cp "$REPO/src/performance.lua" "$2" ;;
+	varied|nochannel) python3 - "$1" "$2.ini" <<'EOF'
 import random, sys
 case, path = sys.argv[1], sys.argv[2]
 rng = random.Random(3)
@@ -53,16 +54,17 @@ lines += ["CompressorEnable=0", "ReverbEnable=1", "ReverbSize=40", "ReverbHighDa
           "ReverbLowDamp=30", "ReverbLowPass=60", "ReverbDiffusion=10", "ReverbLevel=77"]
 open(path, "w").write("\r\n".join(lines) + "\r\n")
 EOF
+	python3 "$REPO/tools/ini2lua.py" performance "$2.ini" -o "$2"
 	;;
 	esac
 }
 
 STATUS=0
 for perf in default varied nochannel; do
-	make_perf $perf "$OUT/boot-$perf.ini"
+	make_perf $perf "$OUT/boot-$perf.lua"
 	# shellcheck disable=SC2086
 	"$REPO/qemu/make-sd.sh" >/dev/null
-	mcopy -o -i "$OUT/sd.img" "$OUT/boot-$perf.ini" ::/performance.ini
+	mcopy -o -i "$OUT/sd.img" "$OUT/boot-$perf.lua" ::/performance.lua
 	"$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/boot-dump.cmd" >/dev/null || STATUS=1
 	sed -n 's/^.*lua: dump //p' "$OUT/boot-dump.log" | tr -d '\r' > "$OUT/boot-$perf.dump"
 	expect "boot-$perf" "$OUT/boot-$perf.dump" "boot $perf: state" || STATUS=1

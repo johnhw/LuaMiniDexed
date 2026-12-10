@@ -181,8 +181,8 @@ bool CKernel::Initialize (void)
 
 // A full reset: a new Lua state, which boots as at power on (the default
 // performance). In safe mode, only the built-in Lua modules: no scripts,
-// startup.lua, minidexed.lua or modules from the SD card. The hardware
-// settings stay as read at boot.
+// startup.lua or modules from the SD card (minidexed.lua is read: it holds
+// the settings). The hardware settings stay as read at boot.
 void CKernel::Reset (bool bSafe)
 {
 	LOGNOTE ("Full reset%s", bSafe ? " in safe mode" : "");

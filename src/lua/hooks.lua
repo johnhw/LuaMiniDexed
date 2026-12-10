@@ -50,15 +50,16 @@
 --   menu.build (menus)
 --       the menus were built (menu.lua, M.menus): add or change items.
 --       Adding a handler here rebuilds the menus.
---   performance.load (perf, props)
+--   performance.load (perf, data)
 --       a performance file was read, before it is applied; perf may be
---       changed. props: the file's settings (properties.lua), extra keys
---       included.
+--       changed. data: the file's table (perf.lua), with what scripts
+--       saved in data.scripts (also perf.scripts).
 --   performance.applied (perf)
 --       a performance was applied
 --   performance.save (perf, extra)
---       before a performance is written; append { key, value } to extra
---       to write more keys
+--       before a performance is written: what a script puts in the table
+--       extra (extra.myscript = { rate = 4 }, say: values, strings,
+--       booleans and tables of them) is saved as the file's scripts
 --   tick (now_us)
 --       every pass of the main loop: return quickly
 

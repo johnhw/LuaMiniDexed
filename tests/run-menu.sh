@@ -36,7 +36,7 @@ for settings in "" "PerformanceSelectToLoad=1"; do
 	# the performance files as the run left them
 	rm -rf "$OUT/menu-sd"
 	mkdir -p "$OUT/menu-sd"
-	mcopy -s -i "$OUT/sd.img" ::/performance ::/performance.ini "$OUT/menu-sd/"
+	mcopy -s -i "$OUT/sd.img" ::/performance ::/performance.lua "$OUT/menu-sd/"
 	(cd "$OUT/menu-sd" && find . -type f -print0 | sort -z | xargs -0 md5sum) > "$OUT/menu-$s-files"
 	expect "menu-$s-files" "$OUT/menu-$s-files" "menu $s: performance files" || STATUS=1
 done
