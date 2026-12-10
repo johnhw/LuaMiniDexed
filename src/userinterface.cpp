@@ -39,6 +39,9 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 	m_pRotaryEncoder (0),
 	m_nInjectedHoldSeconds (0),
 	m_bInjecting (false),
+	m_nLCDWrites (0),
+	m_nLCDChunk (100),
+	m_nLCDQueued (0),
 	m_nMenuPending (0)
 {
 	m_nEventDevice = CLuaAPI::RegisterDevice ("ui");
@@ -155,6 +158,10 @@ bool CUserInterface::Initialize (void)
 
 		m_pLCDBuffered = new CWriteBufferDevice (m_pLCD);
 		assert (m_pLCDBuffered);
+		if (m_pLCD == m_pHD44780)
+		{
+			m_nLCDChunk = 8;
+		}
 
 		LOGDBG ("LCD initialized");
 	}
@@ -169,7 +176,7 @@ bool CUserInterface::Initialize (void)
 	}
 	if (m_pLCDBuffered)
 	{
-		m_pLCDBuffered->Update ();
+		LCDFlush (MaxLCDChunk);			// the boot screen at once
 	}
 
 	if (m_pConfig->GetEncoderEnabled ())
@@ -196,10 +203,28 @@ bool CUserInterface::Initialize (void)
 
 void CUserInterface::Process (void)
 {
-	if (m_pLCDBuffered)
+	LCDFlush (m_nLCDChunk);
+}
+
+void CUserInterface::LCDFlush (unsigned nMaxBytes)
+{
+	unsigned nBytes = m_nLCDQueued < nMaxBytes ? m_nLCDQueued : nMaxBytes;
+	if (m_pLCDBuffered && nBytes > 0)
 	{
-		m_pLCDBuffered->Update ();
+		m_pLCDBuffered->Update (nBytes);
+		m_nLCDQueued -= nBytes;
 	}
+}
+
+unsigned CUserInterface::SetLCDChunk (unsigned nBytes)
+{
+	unsigned nPrevious = m_nLCDChunk;
+	if (nBytes > 0)
+	{
+		m_nLCDChunk = nBytes < MaxLCDChunk ? nBytes : MaxLCDChunk;
+	}
+
+	return nPrevious;
 }
 
 void CUserInterface::ParameterChanged (void)
@@ -247,6 +272,8 @@ void CUserInterface::LCDWrite (const char *pString)
 
 void CUserInterface::LCDWrite (const char *pData, size_t nLength)
 {
+	m_nLCDWrites++;
+
 	if (g_nTraceMask & TraceDisplay)
 	{
 		CString Line;
@@ -256,7 +283,11 @@ void CUserInterface::LCDWrite (const char *pData, size_t nLength)
 
 	if (m_pLCDBuffered)
 	{
-		m_pLCDBuffered->Write (pData, nLength);
+		int nWritten = m_pLCDBuffered->Write (pData, nLength);
+		if (nWritten > 0)
+		{
+			m_nLCDQueued += nWritten;
+		}
 	}
 }
 

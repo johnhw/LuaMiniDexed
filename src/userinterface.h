@@ -53,12 +53,22 @@ public:
 
 	// Writes to the display device, if there is one (traced as "display")
 	void LCDWrite (const char *pData, size_t nLength);
+	unsigned GetLCDWrites (void) const	{ return m_nLCDWrites; }
+	unsigned GetLCDQueued (void) const	{ return m_nLCDQueued; }	// not sent yet
+
+	// The bytes sent to the display device per main-loop pass: a slow
+	// display (HD44780: about 2 ms a character on I2C) then holds up the
+	// notes for less. Default: 8 for the HD44780, else 100. Sets it if
+	// nBytes > 0 (at most MaxLCDChunk); returns the previous value.
+	unsigned SetLCDChunk (unsigned nBytes);
+	static const unsigned MaxLCDChunk = 256;
 
 	// An encoder event, as if the encoder had sent it (for tests)
 	void InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds);
 
 private:
 	void LCDWrite (const char *pString);
+	void LCDFlush (unsigned nMaxBytes);
 
 	void EncoderEventHandler (CKY040::TEvent Event);
 	static void EncoderEventStub (CKY040::TEvent Event, void *pParam);
@@ -81,6 +91,9 @@ private:
 	unsigned m_nEventDevice;	// "ui"
 	unsigned m_nInjectedHoldSeconds;
 	bool m_bInjecting;		// the event is InjectEncoderEvent's
+	unsigned m_nLCDWrites;
+	unsigned m_nLCDChunk;
+	unsigned m_nLCDQueued;
 	volatile unsigned m_nMenuPending;
 };
 

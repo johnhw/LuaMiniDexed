@@ -549,12 +549,32 @@ needs hardware (in QEMU the UART carries the log).
 - Network MIDI (UDP, RTP) runs in Circle tasks that the main loop schedules, so it stops
   while Lua holds up the main loop. Reading it from an IRQ would mean changing Circle's
   network stack.
-- The character LCD is written from the main loop (`CWriteBufferDevice::Update`, up to 100
-  bytes a pass); on I2C a two-line redraw may take tens of milliseconds. The original had
-  the same stall, but played USB notes from the USB IRQ, so only serial MIDI waited for it.
-  Now every note waits (dispatch is in the main loop), and the watchdog does not take over
-  (the stall is in C++, outside `main.tick`). Fixes: smaller `Update` chunks per pass, and
-  writing only the changed characters (`display.lua`). To measure on hardware.
+
+**The display stall** (found in Step 9, fixed). The display is written from the main loop,
+up to 100 bytes a pass. Circle's HD44780 driver sends every character with its own address
+command, about 2 ms a character on I2C by its delays and bus time, so a whole two-line
+redraw holds up the main loop for some 60 ms (an estimate, to measure). The original had the
+same stall but played USB notes from the USB IRQ, so only serial MIDI waited for it. Since
+dispatch moved to the main loop every note waits, and the watchdog does not take over (the
+stall is in C++, outside `main.tick`).
+- `display.lua` sends only what changed (`display.update`): runs of changed characters,
+  each with a cursor move, against a model of what the display shows. A cursor tail (the
+  name editor) is sent again from where a whole write leaves the cursor. It falls back to
+  the whole write if the width changed, a line has control characters, or anything else
+  wrote to the display since (`md_lcd_writes`). `display.Diff = false` turns it off.
+- C++ sends at most `md_lcd_chunk()` bytes a pass: 8 for the HD44780, 100 (as before) for
+  the others, whose drivers redraw the whole screen per write. `display.chunk(n)` sets it.
+- While the display is behind (`md_lcd_queued`), a new write waits and only the latest is
+  sent (`display.flush`, every main-loop pass), so the queue stays short and nothing is
+  dropped. The menu test turns this off (`display.Coalesce = false`), so that its bytes
+  do not depend on timing.
+- Checked: `test display` drives 2,800 writes of small changes (and cursor tails) through
+  a model of Circle's character device, as whole writes and as updates: the same screen
+  and cursor after every write, with 35% of the bytes. The menu test's display bytes,
+  replayed through the same model, give the same 15,539 screens as before with about a
+  quarter of the bytes (refrozen: `menu-*-display`, `test-display`).
+- Left: the SSD1306 sends its whole frame buffer per write (about 12 ms at 400 kHz),
+  however little changed. To measure on hardware, as is the HD44780 time per character.
 
 ## Open problems
 

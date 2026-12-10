@@ -324,6 +324,21 @@ void md_lcd_write (const char *pData, size_t nLength)
 	}
 }
 
+unsigned md_lcd_writes (void)
+{
+	return s_pUI != 0 ? s_pUI->GetLCDWrites () : 0;
+}
+
+unsigned md_lcd_queued (void)
+{
+	return s_pUI != 0 ? s_pUI->GetLCDQueued () : 0;
+}
+
+unsigned md_lcd_chunk (unsigned nBytes)
+{
+	return s_pUI != 0 ? s_pUI->SetLCDChunk (nBytes) : 0;
+}
+
 unsigned md_menu_pending (void)
 {
 	return s_pSynth != 0 ? s_pSynth->GetUserInterface ()->GetMenuPending () : 0;

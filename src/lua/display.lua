@@ -15,6 +15,20 @@
 --   +----------------+
 --
 -- M.columns, if set, overrides the LCDColumns setting.
+--
+-- A character display is slow (an HD44780 on I2C takes about 2 ms a
+-- character, and the notes wait while the main loop writes it), so
+-- M.write sends only the characters that changed since the last write,
+-- and C++ sends the display at most md_lcd_chunk() bytes per main-loop
+-- pass (8 for the HD44780). While the display is still behind, a new write
+-- waits: only the latest one is sent (M.flush, every main-loop pass).
+--   M.Diff = false             always send the whole screen
+--   M.Coalesce = false         send every write, even if the display is
+--                              behind (the tests: then what is sent does
+--                              not depend on timing)
+--   display.chunk(n)           bytes per pass (returns the previous value)
+-- Anything else written to the display (M.raw, md_lcd_write, C++) makes
+-- the next write send the whole screen.
 
 local native = require "native"
 local trace = require "trace"
@@ -37,11 +51,18 @@ function M.raw(bytes)
 	native.md_lcd_write(bytes, #bytes)
 end
 
--- The bytes for a two-line write on a display of COLUMNS columns. Each
--- line is cut and padded to the width: PARAM is cut before MENU, and VALUE
--- to fit between the arrows. The second line is placed with a cursor move,
--- and VALUE may end in escape sequences (from ESC on: not cut or counted).
-function M.format(columns, menu, param, value, down, up)
+M.Diff = true
+M.Coalesce = true
+
+function M.chunk(n)
+	return native.md_lcd_chunk(n or 0)
+end
+
+-- The two lines of a write on a display of COLUMNS columns, and what
+-- follows them. Each line is cut to the width, the first padded: PARAM is
+-- cut before MENU, and VALUE to fit between the arrows. VALUE may end in
+-- escape sequences (from ESC on: the tail, not cut or counted).
+function M.lines(columns, menu, param, value, down, up)
 	menu = menu:sub(1, columns)
 	param = param:sub(1, math.max(columns - #menu - (#menu > 0 and 1 or 0), 0))
 	local line1 = param .. (" "):rep(columns - #param - #menu) .. menu
@@ -55,8 +76,80 @@ function M.format(columns, menu, param, value, down, up)
 		line = line .. (" "):rep(columns - #line - 1) .. ">"
 	end
 	line = line:sub(1, columns)
+	return line1, line, tail
+end
+
+-- The bytes for the whole two-line write; the second line is placed with a
+-- cursor move
+function M.format(columns, menu, param, value, down, up)
+	local line1, line, tail = M.lines(columns, menu, param, value, down, up)
 	local clear = #line < columns and ESC .. "[K" or ""
 	return ESC .. "[H" .. ESC .. "[?25l" .. line1 .. ESC .. "[2;1H" .. line .. clear .. tail
+end
+
+-- What the display shows after a write (for M.update): the lines as wide
+-- as the display, the tail, and the cursor's place after line 2 as a whole
+-- write leaves it (the tail may move the cursor from there)
+function M.screen(columns, line1, line2, tail)
+	local row, col = 2, #line2 + 1
+	if col > columns then row, col = 1, 1 end	-- wrapped (autopage)
+	return { columns = columns, rows = { line1, line2 .. (" "):rep(columns - #line2) },
+		 tail = tail, after = ("%s[%d;%dH"):format(ESC, row, col) }
+end
+
+-- The bytes that turn screen OLD into screen NEW (M.screen), or nil if
+-- only a whole write will do (no OLD, another width, control characters, which
+-- the display interprets). Runs of changed characters are sent with a
+-- cursor move each; runs two characters or less apart are joined. The
+-- tail is sent again after any change, from where a whole write leaves
+-- the cursor (the tail may move it, or turn it on: then it is turned off
+-- first).
+function M.update(old, new)
+	if not old or old.columns ~= new.columns then return nil end
+	local out = {}
+	for row = 1, 2 do
+		local a, b = old.rows[row], new.rows[row]
+		if b:find("[%z\1-\31]") then return nil end
+		if a ~= b then
+			local i = 1
+			while i <= #b do
+				if a:byte(i) ~= b:byte(i) then
+					local j, last = i, i
+					while j <= #b and j - last <= 3 do
+						if a:byte(j) ~= b:byte(j) then last = j end
+						j = j + 1
+					end
+					out[#out + 1] = ("%s[%d;%dH%s"):format(ESC, row, i, b:sub(i, last))
+					i = last + 1
+				else
+					i = i + 1
+				end
+			end
+		end
+	end
+	if #out == 0 and new.tail == old.tail then return "" end
+	local off = old.tail ~= "" and ESC .. "[?25l" or ""
+	local after = new.tail ~= "" and new.after or ""
+	return off .. table.concat(out) .. after .. new.tail
+end
+
+local shown = nil	-- what the display shows (M.update), nil: not known
+local pending = nil	-- the latest write, not sent yet
+local writes = -1	-- md_lcd_writes() after our last write
+
+-- Sends the latest write, unless the display is still behind
+function M.flush()
+	if not pending or (M.Coalesce and native.md_lcd_queued() > 0) then return end
+	local new = pending
+	pending = nil
+	local bytes = M.Diff and native.md_lcd_writes() == writes and M.update(shown, new)
+	if not bytes then
+		bytes = new.full
+	end
+	if bytes ~= "" then M.raw(bytes) end
+	writes = native.md_lcd_writes()
+	local controls = (new.rows[1] .. new.rows[2]):find("[%z\1-\31]")
+	shown = not controls and new or nil
 end
 
 -- For the trace: control characters, bytes above 126, \ and | as \xNN
@@ -71,7 +164,11 @@ function M.write(menu, param, value, down, up)
 		trace.write("lcd", "%s|%s|%s|%s%s", escape(menu), escape(param),
 			    escape(value), down and "<" or " ", up and ">" or " ")
 	end
-	M.raw(M.format(M.get_columns(), menu, param, value, down, up))
+	local columns = M.get_columns()
+	local line1, line2, tail = M.lines(columns, menu, param, value, down, up)
+	pending = M.screen(columns, line1, line2, tail)
+	pending.full = M.format(columns, menu, param, value, down, up)
+	M.flush()
 end
 
 -- The boot screen, drawn from C++ (CUserInterface::Initialize) as soon as

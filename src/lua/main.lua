@@ -14,6 +14,7 @@ local console = require "console"
 local midi = require "midi"
 local ui = require "ui"
 local menu = require "menu"
+local display = require "display"
 local performance = require "performance"
 local synth = require "synth"
 local config = require "config"
@@ -133,6 +134,7 @@ function M.tick()
 		call("net", net.tick)
 		call("console", console.poll)
 	end
+	call("display", display.flush)	-- a write that waited for the display
 	last_end = tonumber(native.md_clock_us())
 	loop.ticks = loop.ticks + 1
 	local d = last_end - t0

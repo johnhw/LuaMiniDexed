@@ -78,7 +78,131 @@ function M.run(log)
 		end
 	end
 	log(("%d cases, %d failed"):format(cases, failed))
+
+	local ok = M.run_update(log, h)
 	log("hash " .. h:hex())
+	return failed == 0 and ok
+end
+
+-- A model of Circle's CCharDevice (addon/display/chardevice.cpp), in the
+-- autopage mode display.boot sets: what a display shows after some bytes
+local function screen(columns, rows)
+	local sc = { x = 0, y = 0, cursor = false, cells = {} }
+	for y = 0, rows - 1 do
+		sc.cells[y] = {}
+		for x = 0, columns - 1 do sc.cells[y][x] = " " end
+	end
+	function sc.feed(bytes)
+		local i = 1
+		while i <= #bytes do
+			local c = bytes:sub(i, i)
+			if c == ESC then
+				local seq = bytes:match("^%[[%d;?]*%a", i + 1)
+				i = i + 1 + #seq
+				local r, col = seq:match("^%[(%d+);(%d+)H$")
+				if seq == "[H" then
+					sc.x, sc.y = 0, 0
+				elseif r then
+					r, col = tonumber(r) - 1, tonumber(col) - 1
+					if r < rows and col < columns then sc.x, sc.y = col, r end
+				elseif seq == "[K" then
+					for x = sc.x, columns - 1 do sc.cells[sc.y][x] = " " end
+				elseif seq == "[?25l" then
+					sc.cursor = false
+				elseif seq == "[?25h" then
+					sc.cursor = true
+				else
+					error("escape sequence not modelled: " .. seq)
+				end
+			else
+				sc.cells[sc.y][sc.x] = c
+				sc.x = sc.x + 1
+				if sc.x >= columns then	-- a new line; autopage
+					sc.x, sc.y = 0, sc.y + 1
+					if sc.y >= rows then sc.y = 0 end
+				end
+				i = i + 1
+			end
+		end
+	end
+	function sc.state()
+		local t = {}
+		for y = 0, rows - 1 do t[#t + 1] = table.concat(sc.cells[y], "", 0, columns - 1) end
+		if sc.cursor then t[#t + 1] = ("cursor %d,%d"):format(sc.x, sc.y) end
+		return table.concat(t, "|")
+	end
+	return sc
+end
+
+-- Printable or high bytes (control characters make display.update give up)
+local function printable(rnd, len)
+	local t = {}
+	for i = 1, len do
+		t[i] = string.char(rnd() < 0.95 and 32 + math.floor(rnd() * 95)
+				   or 128 + math.floor(rnd() * 128))
+	end
+	return table.concat(t)
+end
+
+-- Changes a few characters of S, sometimes its length
+local function mutate(rnd, s, columns)
+	if rnd() < 0.1 then return printable(rnd, math.floor(rnd() * (columns + 2))) end
+	local t = { s:byte(1, -1) }
+	for _ = 1, 1 + math.floor(rnd() * 3) do
+		if #t > 0 then t[1 + math.floor(rnd() * #t)] = 32 + math.floor(rnd() * 95) end
+	end
+	return string.char(unpack(t))
+end
+
+-- display.update against whole writes: sequences of writes that change a
+-- few characters (and the arrows, and a cursor tail as the name editor
+-- sends), each applied as a whole write to one model display and as
+-- display.update's bytes to another. The two must show the same, cursor
+-- included, after every write. Also: control characters give nil.
+function M.run_update(log, h)
+	local rnd = rng(2)
+	local writes, failed, full_bytes, diff_bytes = 0, 0, 0, 0
+	for _, columns in ipairs { 1, 2, 3, 8, 16, 20, 40 } do
+		local a, b = screen(columns, 2), screen(columns, 2)
+		local shown
+		local menu, param, value = "TG1", "Voice", "1 E.PIANO 1"
+		for _ = 1, 400 do
+			local r = rnd()
+			if r < 0.2 then menu = mutate(rnd, menu, columns)
+			elseif r < 0.4 then param = mutate(rnd, param, columns)
+			elseif r < 0.95 then value = mutate(rnd, value, columns) end
+			local down, up = rnd() < 0.8, rnd() < 0.8
+			local v = value
+			if rnd() < 0.2 then
+				v = v .. ESC .. "[?25h" .. ESC .. "[2;" .. (2 + math.floor(rnd() * columns)) .. "H"
+			end
+			local full = display.format(columns, menu, param, v, down, up)
+			local l1, l2, tail = display.lines(columns, menu, param, v, down, up)
+			local new = display.screen(columns, l1, l2, tail)
+			local bytes = display.update(shown, new) or full
+			shown = new
+			a.feed(full)
+			b.feed(bytes)
+			full_bytes, diff_bytes = full_bytes + #full, diff_bytes + #bytes
+			h:add(bytes)
+			writes = writes + 1
+			if a.state() ~= b.state() then
+				failed = failed + 1
+				if failed <= 10 then
+					log(("FAILED update, %d columns: [%s] vs [%s]"):format(columns,
+						a.state(), b.state()))
+				end
+			end
+		end
+	end
+	local old = { columns = 4, rows = { "abcd", "efgh" }, tail = "" }
+	if display.update(old, { columns = 4, rows = { "ab\ncd", "efgh" }, tail = "" }) ~= nil
+	   or display.update(old, { columns = 5, rows = { "abcde", "efghi" }, tail = "" }) ~= nil then
+		failed = failed + 1
+		log("FAILED update: control characters or a new width not refused")
+	end
+	log(("%d update writes, %d failed; bytes %d whole, %d as updates"):format(writes,
+		failed, full_bytes, diff_bytes))
 	return failed == 0
 end
 

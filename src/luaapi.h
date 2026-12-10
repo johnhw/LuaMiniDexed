@@ -213,6 +213,13 @@ extern "C"
 	/* Display (lua/display.lua): bytes for the display's */	\
 	/* character device, escape sequences included. Traced as "display". */ \
 	X (void, md_lcd_write, (const char *pData, size_t nLength))	\
+	/* Writes so far, by anyone (display.lua redraws all if another */ \
+	/* wrote); bytes written but not yet sent to the device; the */ \
+	/* bytes sent to the device per main-loop pass (set if */	\
+	/* nBytes > 0; returns the previous value) */			\
+	X (unsigned, md_lcd_writes, (void))				\
+	X (unsigned, md_lcd_queued, (void))				\
+	X (unsigned, md_lcd_chunk, (unsigned nBytes))			\
 	X (unsigned, md_menu_pending, (void))	/* MD_MENU_*, cleared */ \
 	X (int, md_voice_param_get, (unsigned nTG, unsigned nOP, unsigned nOffset)) \
 	X (void, md_voice_param_set, (unsigned nTG, unsigned nOP, unsigned nOffset, \
