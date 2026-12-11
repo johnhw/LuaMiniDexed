@@ -214,6 +214,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_pDattorro = new CDattorroReverb (pConfig->GetSampleRate ());
 	m_nReverbType = ReverbTypePlate;
 	// END setup reverb
+	m_pDelay = new CFeedbackDelay (pConfig->GetSampleRate ());
 
 	// main.lua sets the defaults (synth.boot)
 };
@@ -828,11 +829,12 @@ void CMiniDexed::ProcessSound (void)
 			}
 			// END TG mixing
 
-			// BEGIN adding reverb
-			if (m_bReverbEnable)
+			// BEGIN adding the effects: the delay, then the reverb, both fed
+			// from the reverb's send; the delay's echoes go on into the reverb
+			// (by its reverb send)
+			bool bDelay = !m_pDelay->IsOff ();
+			if (m_bReverbEnable || bDelay)
 			{
-				float32_t ReverbBuffer[2][nFrames];
-
 				float32_t *ReverbSendBuffer[2];
 				reverb_send_mixer->getBuffers(ReverbSendBuffer);
 
@@ -845,28 +847,52 @@ void CMiniDexed::ProcessSound (void)
 
 				m_ReverbSpinLock.Acquire ();
 
-				if (m_nReverbType == ReverbTypeDattorro)
+				if (bDelay)
 				{
-					m_pDattorro->Process (ReverbSendBuffer[indexL], ReverbSendBuffer[indexR],
-							      ReverbBuffer[indexL], ReverbBuffer[indexR], nFrames);
-				}
-				else
-				{
-					reverb->doReverb(ReverbSendBuffer[indexL],ReverbSendBuffer[indexR],ReverbBuffer[indexL], ReverbBuffer[indexR],nFrames);
+					float32_t DelayBuffer[2][nFrames];
+					m_pDelay->Process (ReverbSendBuffer[indexL], ReverbSendBuffer[indexR],
+							   DelayBuffer[indexL], DelayBuffer[indexR], nFrames);
+					arm_add_f32(SampleBuffer[indexL], DelayBuffer[indexL], SampleBuffer[indexL], nFrames);
+					arm_add_f32(SampleBuffer[indexR], DelayBuffer[indexR], SampleBuffer[indexR], nFrames);
+
+					float32_t fSend = m_pDelay->GetParameter (CFeedbackDelay::ParameterReverbSend);
+					if (m_bReverbEnable && fSend > 0.0f)
+					{
+						for (unsigned i = 0; i < nFrames; i++)
+						{
+							ReverbSendBuffer[indexL][i] += fSend * DelayBuffer[indexL][i];
+							ReverbSendBuffer[indexR][i] += fSend * DelayBuffer[indexR][i];
+						}
+					}
 				}
 
-				// scale down and add the reverb buffers by the reverb
-				// level (a change ramps over the buffer)
-				float32_t fLevel = reverb->get_level();
-				ScaleRamp (ReverbBuffer[indexL], nFrames, m_fReverbLevelApplied, fLevel);
-				arm_add_f32(SampleBuffer[indexL], ReverbBuffer[indexL], SampleBuffer[indexL], nFrames);
-				ScaleRamp (ReverbBuffer[indexR], nFrames, m_fReverbLevelApplied, fLevel);
-				arm_add_f32(SampleBuffer[indexR], ReverbBuffer[indexR], SampleBuffer[indexR], nFrames);
-				m_fReverbLevelApplied = fLevel;
+				if (m_bReverbEnable)
+				{
+					float32_t ReverbBuffer[2][nFrames];
+
+					if (m_nReverbType == ReverbTypeDattorro)
+					{
+						m_pDattorro->Process (ReverbSendBuffer[indexL], ReverbSendBuffer[indexR],
+								      ReverbBuffer[indexL], ReverbBuffer[indexR], nFrames);
+					}
+					else
+					{
+						reverb->doReverb(ReverbSendBuffer[indexL],ReverbSendBuffer[indexR],ReverbBuffer[indexL], ReverbBuffer[indexR],nFrames);
+					}
+
+					// scale down and add the reverb buffers by the reverb
+					// level (a change ramps over the buffer)
+					float32_t fLevel = reverb->get_level();
+					ScaleRamp (ReverbBuffer[indexL], nFrames, m_fReverbLevelApplied, fLevel);
+					arm_add_f32(SampleBuffer[indexL], ReverbBuffer[indexL], SampleBuffer[indexL], nFrames);
+					ScaleRamp (ReverbBuffer[indexR], nFrames, m_fReverbLevelApplied, fLevel);
+					arm_add_f32(SampleBuffer[indexR], ReverbBuffer[indexR], SampleBuffer[indexR], nFrames);
+					m_fReverbLevelApplied = fLevel;
+				}
 
 				m_ReverbSpinLock.Release ();
 			}
-			// END adding reverb
+			// END adding the effects
 
 			// swap stereo channels if needed prior to writing back out
 			if (m_bChannelsSwapped)
@@ -957,6 +983,25 @@ void CMiniDexed::SetDattorroParameter (unsigned nParameter, float fValue)
 float CMiniDexed::GetDattorroParameter (unsigned nParameter) const
 {
 	return m_pDattorro->GetParameter ((CDattorroReverb::TParameter) nParameter);
+}
+
+void CMiniDexed::SetDelayParameter (unsigned nParameter, float fValue)
+{
+	if (nParameter >= CFeedbackDelay::ParameterUnknown)
+	{
+		return;
+	}
+
+	TRACE (TraceSynth, "delay p=%u v=%d", nParameter, (int) lrintf (fValue * 1000.0f));
+
+	m_ReverbSpinLock.Acquire ();
+	m_pDelay->SetParameter ((CFeedbackDelay::TParameter) nParameter, fValue);
+	m_ReverbSpinLock.Release ();
+}
+
+float CMiniDexed::GetDelayParameter (unsigned nParameter) const
+{
+	return m_pDelay->GetParameter ((CFeedbackDelay::TParameter) nParameter);
 }
 
 void CMiniDexed::SetMasterVolume (float32_t fVolume)
@@ -1126,6 +1171,15 @@ void CMiniDexed::DumpEngine (int nTG, char *pBuffer, unsigned nSize)
 					       (int) lrintf (GetDattorroParameter (i) * 1000.0f));
 			}
 		}
+		if (GetDelayParameter (CFeedbackDelay::ParameterLevel) > 0.0f)
+		{
+			n += snprintf (pBuffer + n, nSize - n, " delay");	// in thousandths
+			for (unsigned i = 0; i < CFeedbackDelay::ParameterUnknown && n < nSize; i++)
+			{
+				n += snprintf (pBuffer + n, nSize - n, " %d",
+					       (int) lrintf (GetDelayParameter (i) * 1000.0f));
+			}
+		}
 		return;
 	}
 
@@ -1177,11 +1231,13 @@ void CMiniDexed::LoadVoice (const uint8_t *pVoice, unsigned nTG)
 	SetOPMask (0b111111, nTG);
 }
 
-// A TG's voice (156 bytes), for saving a performance
+// A TG's voice (156 bytes), for saving a performance. Dexed loads only the
+// first 155 and never sets the last, so it would be whatever the heap held.
 void CMiniDexed::GetVoice (unsigned nTG, uint8_t *pVoice)
 {
 	assert (nTG < m_nToneGenerators);
 	m_pTG[nTG]->getVoiceData (pVoice);
+	pVoice[NUM_VOICE_PARAMETERS - 1] = 0;
 }
 
 void CMiniDexed::WriteVoice (unsigned nOffset, const uint8_t *pData, unsigned nSize, unsigned nTG)

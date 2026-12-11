@@ -154,6 +154,16 @@ float md_dattorro_get (unsigned nParameter)
 	return s_pSynth != 0 ? s_pSynth->GetDattorroParameter (nParameter) : 0.0f;
 }
 
+void md_delay_set (unsigned nParameter, float fValue)
+{
+	if (s_pSynth != 0) s_pSynth->SetDelayParameter (nParameter, fValue);
+}
+
+float md_delay_get (unsigned nParameter)
+{
+	return s_pSynth != 0 ? s_pSynth->GetDelayParameter (nParameter) : 0.0f;
+}
+
 void md_tg_param (unsigned nTG, unsigned nParam, int nValue)
 {
 	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators && nParam < TGParamCount)

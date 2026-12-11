@@ -183,6 +183,10 @@ extern "C"
 	X (int, md_reverb_type, (int nType)) \
 	X (void, md_dattorro_set, (unsigned nParameter, float fValue)) \
 	X (float, md_dattorro_get, (unsigned nParameter)) \
+	/* The feedback delay's parameters (CFeedbackDelay::TParameter), */ \
+	/* clamped (lua/synth.lua) */ \
+	X (void, md_delay_set, (unsigned nParameter, float fValue)) \
+	X (float, md_delay_get, (unsigned nParameter)) \
 	/* Mute (nOn 1) or unmute (0) the output; -1: only ask. Returns the */ \
 	/* state before. A full reset unmutes. */ \
 	X (int, md_mute, (int nOn)) \

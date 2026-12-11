@@ -198,6 +198,10 @@ Each tool has its usage at the top of the file.
    - Try `size` (0.5, 2), `modulation` (0, 3) and `predelay` (100) with
      `lua require("synth").dattorro("NAME", VALUE)`.
    - Note the longest audio chunk with each reverb under the load test below.
+   - The delay: `lua require("synth").delay("level", 0.5)` while the demo plays. Listen
+     for each echo darker than the last; try `time_left` (100, 1000) while it plays (a
+     short pitch bend, no click), `ping_pong` 1, `feedback` 0.9, and `reverb_send` 0.5
+     with the reverb on. Level 0, then 0.5 again: the old echoes must not return.
 5. **Load:**
    - `gen umidi1 20 2000` plays notes from a timer interrupt, as the device the console's
      `midi` command uses. It plays on every TG listening on the notes' channel; set all

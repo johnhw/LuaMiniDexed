@@ -1000,6 +1000,15 @@ the paper (within 1e-8), properties at the extremes, level within about 1 dB of 
 the new reverb's tail; the plate reverb gained `clear()` (its bypass cleared only once, with
 a static flag).
 
+**Feedback delay** (`src/audio/effect_delay.*`): a stereo delay with a one-pole low pass in its
+loop, so each echo is darker than the last. Fed from the reverb's send (each TG's reverb send),
+it is mixed into the output and, by its own reverb send, into the reverb. Settings `delay.*`
+(times left and right, feedback, tone, ping-pong, level, reverb send); `synth.delay(name,
+value)` at runtime. Level 0 is off and skips it; turned on again it starts silent. A change of
+time glides over about 50 ms (a tape-like bend, no click). About 10 ns a frame on the host;
+one 1 MB buffer (2 s a side at 48 kHz), allocated once. Host tests:
+`tests/host/delay/delay-test.sh`; in the kernel: `test delay`.
+
 ## Open problems
 
 1. **Main-loop stalls.**

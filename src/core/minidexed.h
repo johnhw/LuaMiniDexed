@@ -47,6 +47,7 @@
 #include "effect_mixer.hpp"
 #include "effect_platervbstereo.h"
 #include "effect_dattorro.h"
+#include "effect_delay.h"
 #include "net/network.h"
  
 class CMiniDexed
@@ -163,6 +164,11 @@ public:
 	void SetDattorroParameter (unsigned nParameter, float fValue);
 	float GetDattorroParameter (unsigned nParameter) const;
 
+	// The feedback delay (CFeedbackDelay::TParameter): fed from the reverb's
+	// send, mixed into the output and (by its reverb send) the reverb
+	void SetDelayParameter (unsigned nParameter, float fValue);
+	float GetDelayParameter (unsigned nParameter) const;
+
 	// Curves (curves.h, lua/curves.lua). ApplyCurve sets a target (audio
 	// core), not its setting; RestoreCurveTarget applies the setting again.
 	// GetCurveTarget: the setting, or what is applied now (NAN if it cannot
@@ -246,6 +252,7 @@ private:
 	AudioEffectPlateReverb* reverb;
 	CDattorroReverb *m_pDattorro;
 	volatile unsigned m_nReverbType;	// TReverbType
+	CFeedbackDelay *m_pDelay;
 	AudioStereoMixer<CConfig::AllToneGenerators>* tg_mixer;
 	AudioStereoMixer<CConfig::AllToneGenerators>* reverb_send_mixer;
 

@@ -39,6 +39,17 @@ reverb = {
 	},
 }
 
+-- Feedback delay: fed from each TG's reverb send, each echo darker than the last; level 0 is off
+delay = {
+	time_left = 375,   -- ms, 1-2000
+	time_right = 500,  -- ms, 1-2000
+	feedback = 0.4,    -- each echo's gain from the last, 0-0.95
+	tone = 3000,       -- Hz, the low pass on each echo, 100-20000 (20000: none)
+	ping_pong = 0,     -- 0-1: 1 bounces the echoes between left and right
+	level = 0,         -- the echoes' level, 0-1 (0: off)
+	reverb_send = 0,   -- how much of the echoes go on into the reverb, 0-1
+}
+
 -- MIDI
 midi = {
 	baud_rate = 31250,

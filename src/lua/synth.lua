@@ -539,13 +539,44 @@ function M.set_reverb(r)
 	end
 end
 
--- The start-up (main.lua): the master volume, the reverb and the
+-- The feedback delay's parameters, in CFeedbackDelay::TParameter order (see
+-- src/audio/effect_delay.h for their units and ranges). It is fed from the
+-- reverb's send; level 0 turns it off.
+M.DelayParameters = {
+	"time_left", "time_right", "feedback", "tone", "ping_pong", "level",
+	"reverb_send",
+}
+local delay_id = {}
+for i, name in ipairs(M.DelayParameters) do delay_id[name] = i - 1 end
+
+-- One of the delay's parameters by name: set to value if given (clamped);
+-- returns it (nil: no such parameter)
+function M.delay(name, value)
+	local id = delay_id[name]
+	if not id then return nil end
+	if value ~= nil then N.md_delay_set(id, value) end
+	return N.md_delay_get(id)
+end
+
+-- The delay of the settings (config's delay section). Only what differs is
+-- set.
+function M.set_delay(d)
+	for _, name in ipairs(M.DelayParameters) do
+		local v = d[name]
+		if v ~= nil and math.abs(M.delay(name) - v) > 1e-6 then
+			M.delay(name, v)
+		end
+	end
+end
+
+-- The start-up (main.lua): the master volume, the reverb, the delay and the
 -- performance select channel from the settings, the defaults above, and
 -- program 0 of each TG's bank (with that voice's own transpose).
 function M.boot(cfg)
 	local d = M.defaults
 	N.md_master_volume(cfg.sound.master_volume / 127)
 	M.set_reverb(cfg.reverb)
+	M.set_delay(cfg.delay)
 	for _, g in ipairs(d.globals) do
 		M.md_global_set(M.G[g[1]], g[2])
 	end
