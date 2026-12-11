@@ -508,7 +508,7 @@ performance load; panic messages past a swallowing script) and `tests/run-watchd
 The rule (CLAUDE.md): move back only what would be better in an interrupt handler, or for
 speed or concurrency, **and** has nothing a user would configure or a developer would tweak.
 
-**Moved: the MIDI byte-stream parser** (`src/midiparser.cpp`, `CMIDIParser`, a port of
+**Moved: the MIDI byte-stream parser** (`src/midi/midiparser.cpp`, `CMIDIParser`, a port of
 `midiparse.lua`, which is gone).
 - It is the MIDI 1.0 protocol: nothing to configure.
 - Serial bytes no longer go through the queue twice (raw bytes to Lua, then each parsed
@@ -599,7 +599,7 @@ sorted list).
 UI events, menus, performances, `tick`), and scripts may run points of their own. Nothing
 was added but `hooks.current`.
 
-**Curves** (`src/curves.cpp`, `curves.lua`): a parameter follows a table of up to 64
+**Curves** (`src/audio/curves.cpp`, `curves.lua`): a parameter follows a table of up to 64
 points (ms, value), step, linear or cubic (Hermite through the points; a loop's ends are
 neighbours), once or looping. Up to 16 run at a time, on the audio core, once per audio
 buffer before the TGs render; they advance by audio time (samples), not the clock.
@@ -801,7 +801,7 @@ source), with the same natives and trace lines.
      every model. It costs 2 MB of heap. The build fails if the limit is exceeded.
    - **Still to check on hardware:** a boot on a Pi 4 and a Pi 5 with the 6 MB layout
      (QEMU covers only the Pi 3).
-   - The Lua modules are built in compressed (raw deflate, `src/inflate.c`).
+   - The Lua modules are built in compressed (raw deflate, `src/support/inflate.c`).
    - Next options, in order: bytecode, then raise the limit (needs a clean Circle rebuild).
    - Most of the kernel is C++ and LuaJIT; deleting the C++ that Lua replaces (Step 4 cleanup)
      will win space back.
@@ -936,6 +936,22 @@ says now.
   change them); modifier keys are ignored.
 - Kept: `properties.lua` parses numbers as Circle does (`strtoul`, so negative numbers wrap);
   `minidexed.lua` (Step 6) is the place for anything beyond that.
+
+## The source layout
+
+`src/` holds the makefiles, the SD card's default files (`config.txt`, `minidexed.lua`,
+`performance.lua`) and `patches/`; the code is in folders (each is on the include path,
+so `#include "name.h"` works from any of them):
+
+| Folder | What |
+|---|---|
+| `core/` | start-up (`main`, `kernel`), the synth (`minidexed`), the settings (`config`), the UI devices (`userinterface`) |
+| `audio/` | the audio path: the Dexed adapter, the mixer, the reverb, the curves, the sample conversions, the null sound device |
+| `lua/` | the Lua engine (`luaengine`, `execmem`), the natives (`luaapi`, `synthapi`, `luatest`) and the Lua modules |
+| `midi/` | the MIDI devices (USB, serial, UDP, the PC keyboard) and the byte parser |
+| `net/` | the network protocols (RTP-MIDI, UDP MIDI, FTP, mDNS) |
+| `support/` | helpers: `common.h`, `trace.h`, `perftimer`, `inflate` |
+
 
 ## How we test
 

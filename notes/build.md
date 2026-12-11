@@ -191,7 +191,7 @@ performance.
 ## Source changes that made QEMU work (fork-local)
 
 1. **`SoundDevice=null`** (`src/nullsoundbasedevice.{h,cpp}`, selected in
-   `src/minidexed.cpp`). Without it, QEMU hangs completely during
+   `src/core/minidexed.cpp`). Without it, QEMU hangs completely during
    `CMiniDexed::Initialize`, inside `CDMASoundBuffers::Start()`. The cause:
    * QEMU's BCM2835 DMA model runs a transfer immediately, ignoring the
      PWM/I2S pacing signal (DREQ).
@@ -203,7 +203,7 @@ performance.
 
    The null device drains the sound queue at the sample rate from a 100 Hz
    timer handler, so MiniDexed's audio loop runs at real-time pace.
-2. **Opt-in serial debug logging** (`src/circle_stdlib_app.h`). This used to be
+2. **Opt-in serial debug logging** (`src/core/circle_stdlib_app.h`). This used to be
    disabled with `#if 0`. With `logdev=ttyS1` on the command line, the PL011
    UART is set up at 115200 baud as the log device, and stdout (printf,
    std::cout, e.g. `MIDIDumpEnabled` and profiler output) goes there too.
@@ -242,7 +242,7 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
   `LUAJIT_NO_UNWIND` (no DWARF unwinder), `LUAJIT_SECURITY_PRNG=0`,
   `LUAJIT_MCODE_EXTERNAL` + `LUAJIT_SECURITY_MCODE=0` (see below).
 * **JIT and executable memory (64-bit only):** Circle maps everything above
-  `_etext` as non-executable. `src/execmem.cpp` allocates a 2 MB pool early
+  `_etext` as non-executable. `src/lua/execmem.cpp` allocates a 2 MB pool early
   (so it's within the ±128 MB branch range of LuaJIT's interpreter) and
   clears PXN in its page-table entries. `src/patches/luajit-baremetal.diff`
   adds `lj_mcode_ext_alloc`/`lj_mcode_ext_free` hooks to LuaJIT for this,
@@ -286,7 +286,7 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
   (`.incbin`, rules in `src/LuaJIT.mk`, run on every build, both ignored by
   git). The build needs `python3`.
   * `CLuaEngine::EmbeddedSearcher` inflates a module when it is required
-    (`src/inflate.c`, a small decoder written for this) and checks its size
+    (`src/support/inflate.c`, a small decoder written for this) and checks its size
     and FNV-1a hash.
   * `tests/test-inflate.sh` tests the decoder on the host. It round-trips
     the Lua modules and generated data at every zlib level and strategy
@@ -313,7 +313,7 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
 * `src/lua/config.lua` holds the settings as a table (name, type, default)
   plus the derived values. `config.load(path, platform)` returns a table of
   resolved values.
-* `CConfig::Load (&m_Lua)` (`src/config.cpp`) calls it and copies the values
+* `CConfig::Load (&m_Lua)` (`src/core/config.cpp`) calls it and copies the values
   C++ needs into its members. The `CONFIG_FIELDS` X-macro in `config.h` lists
   those settings with their defaults, and makes the members and getters.
 * If `config.lua` fails, `CConfig::LoadFallback()` reads each of those
@@ -338,7 +338,7 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
 
 See `notes/lua-plan.md` for the plan.
 
-* **Native API:** `src/luaapi.h` lists every C function Lua can call, once, in
+* **Native API:** `src/lua/luaapi.h` lists every C function Lua can call, once, in
   `LUAAPI_FUNCTIONS`. `lua/native.lua` turns them into FFI function pointers:
   `require("native").md_keydown(0, 60, 100)`.
   * To add a function, add a line to the list and implement it, in
@@ -356,7 +356,7 @@ See `notes/lua-plan.md` for the plan.
   * `SD:/test/boot.cmd` runs at boot if present.
   * Interactively: `qemu/run.sh -L 3`, then type commands. There's no echo
     while typing; each command is logged as `lua: > ...` when it runs.
-* **Tracing:** `trace: <category> ...` lines (`src/trace.h`, `lua/trace.lua`).
+* **Tracing:** `trace: <category> ...` lines (`src/support/trace.h`, `lua/trace.lua`).
   The categories are `synth` (every `CMiniDexed` setter), `midi` (messages
   received), `event` (drained by Lua), `lcd` and `menu`.
   * Lines are buffered and written from the main loop. Circle's serial driver
@@ -399,7 +399,7 @@ See `notes/lua-plan.md` for the plan.
   * the saved files, byte for byte;
   * the bank and performance lists.
 
-  The C++ side comes from `src/luatest.cpp` (the `md_test_*` functions, to be
+  The C++ side comes from `src/lua/luatest.cpp` (the `md_test_*` functions, to be
   removed in Step 4).
   * Test data: `tests/gen-perf-tests.py` writes the single-file cases
     (`SD:/test/perf/`) and edge-case banks (`SD:/performance/005_Edge` and
@@ -438,7 +438,7 @@ See `notes/lua-plan.md` for the plan.
 * **Not switched over yet:** the synth still uses `CSysExFileLoader`; that
   happens with the control layer (phase H).
 * **Equivalence test:** run `tests/run-qemu.sh -t 300 tests/cmd/voices.cmd`. It
-  takes about 4 s in QEMU and compares `md_test_voices` (`src/luatest.cpp`) with
+  takes about 4 s in QEMU and compares `md_test_voices` (`src/lua/luatest.cpp`) with
   `voices.lua` on three trees: `SD:/test/sysex` (generated by
   `tests/gen-voice-tests.py`, 85 entries of edge cases plus 40 spread banks),
   the empty `SD:/sysex`, and a missing directory. Each tree is loaded with and

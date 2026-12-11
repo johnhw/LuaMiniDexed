@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Host test of src/inflate.c (used for the compressed built-in Lua modules):
+# Host test of src/support/inflate.c (used for the compressed built-in Lua modules):
 # compresses test data with Python's zlib (raw deflate, every level, so also
 # stored and fixed-code blocks), inflates it and compares. Corrupt and
 # truncated inputs must give an error or garbage, never a crash: the driver
@@ -16,7 +16,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra \
-	-o "$WORK/test-inflate" "$TESTS/test-inflate.c" "$REPO/src/inflate.c"
+	-o "$WORK/test-inflate" "$TESTS/test-inflate.c" "$REPO/src/support/inflate.c"
 
 python3 - "$WORK" "$REPO"/src/lua/*.lua "$REPO"/src/lua/*/*.lua > "$WORK/list" <<'PY'
 import os, random, sys, zlib

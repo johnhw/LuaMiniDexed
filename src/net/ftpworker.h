@@ -27,7 +27,7 @@
 #include <circle/net/socket.h>
 #include <circle/sched/task.h>
 #include <circle/string.h>
-#include "../config.h"
+#include "config.h"
 #include "mdnspublisher.h"
 
 // TODO: These may be incomplete/inaccurate

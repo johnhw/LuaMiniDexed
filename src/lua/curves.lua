@@ -1,4 +1,4 @@
--- curves.lua: a parameter follows a curve in the audio loop (src/curves.h).
+-- curves.lua: a parameter follows a curve in the audio loop (src/audio/curves.h).
 --
 --   local slot = curves.play {
 --       target = "cutoff", tg = 0,                -- tg: per-TG targets

@@ -1,7 +1,7 @@
 // Host test driver for src/inflate.c (see tests/test-inflate.sh):
 // test-inflate COMPRESSED EXPECTED   -> 0 if it inflates to EXPECTED
 // test-inflate COMPRESSED -          -> 0 if Inflate() reports an error
-#include "../src/inflate.h"
+#include "../src/support/inflate.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -1,7 +1,7 @@
 -- trace.lua: trace lines for equivalence tests.
 --
 -- A trace line is "trace: <category> <text>" in the log. The C++ code writes
--- them too (src/trace.h), so the same events traced from C++ and from Lua
+-- them too (src/support/trace.h), so the same events traced from C++ and from Lua
 -- produce the same lines, and two runs can be compared with diff.
 --
 --   trace.enable("synth", true)
@@ -11,7 +11,7 @@ local native = require "native"
 
 local M = {}
 
--- Must match TTraceCategory in src/trace.h
+-- Must match TTraceCategory in src/support/trace.h
 M.categories = {
 	synth = 1,	-- calls into the synthesizer
 	midi = 2,	-- MIDI messages received

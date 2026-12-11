@@ -26,7 +26,7 @@
 #include <circle/net/socket.h>
 #include <circle/sched/task.h>
 #include "mdnspublisher.h"
-#include "../config.h"
+#include "config.h"
 
 class CFTPDaemon : protected CTask
 {

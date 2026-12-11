@@ -57,7 +57,7 @@ INCLUDE += -I $(LUAJIT_SRC)
 # LuaJIT generates headers (luajit.h, ...) while building the library.
 # Circle creates the dependency files (*.d) with -MG before compiling, so
 # the .d file must wait for the library too, or luajit.h is not found.
-luaengine.d luaengine.o config.d config.o luaapi.d luaapi.o: $(LUAJIT_LIB)
+lua/luaengine.d lua/luaengine.o core/config.d core/config.o lua/luaapi.d lua/luaapi.o: $(LUAJIT_LIB)
 
 # "make clean" must also clean LuaJIT: the library is architecture-specific
 # (see LuaJIT's ALL_RM)
@@ -68,7 +68,8 @@ EXTRACLEAN += $(addprefix $(LUAJIT_SRC)/, \
 	*.o host/*.o)
 
 # Lua modules built into the kernel: every lua/*.lua (and lua/*/*.lua),
-# compressed (raw deflate, in luaz/) and inflated when required (inflate.c).
+# compressed (raw deflate, in luaz/) and inflated when required
+# (support/inflate.c).
 # lua/embed.py runs on every build, but only rewrites the files whose
 # content changes; .incbin is not seen by -M, so luamodules.o depends on the
 # Lua files explicitly.
@@ -81,7 +82,7 @@ luamodules.o: luamodules.S $(LUA_MODULES)
 
 FORCE:
 
-OBJS += luamodules.o inflate.o
+OBJS += luamodules.o support/inflate.o
 EXTRACLEAN += luamodules.S luamodules.o luamodules.d luaz/*.z
 
 # The rules in this file must not become make's default goal: clearing it
