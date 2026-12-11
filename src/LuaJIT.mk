@@ -57,7 +57,8 @@ INCLUDE += -I $(LUAJIT_SRC)
 # LuaJIT generates headers (luajit.h, ...) while building the library.
 # Circle creates the dependency files (*.d) with -MG before compiling, so
 # the .d file must wait for the library too, or luajit.h is not found.
-lua/luaengine.d lua/luaengine.o core/config.d core/config.o lua/luaapi.d lua/luaapi.o: $(LUAJIT_LIB)
+lua_support/luaengine.d lua_support/luaengine.o core/config.d core/config.o \
+lua_support/luaapi.d lua_support/luaapi.o: $(LUAJIT_LIB)
 
 # "make clean" must also clean LuaJIT: the library is architecture-specific
 # (see LuaJIT's ALL_RM)

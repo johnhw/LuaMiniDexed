@@ -1,4 +1,4 @@
--- native.lua: the C functions of src/lua/luaapi.h, as FFI function pointers.
+-- native.lua: the C functions of src/lua_support/luaapi.h, as FFI function pointers.
 --
 --   local native = require "native"
 --   native.md_keydown(0, 60, 100)

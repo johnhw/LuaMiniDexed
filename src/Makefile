@@ -7,19 +7,20 @@ SYNTH_DEXED_DIR = ../Synth_Dexed/src
 CMSIS_DIR = ../CMSIS_5/CMSIS
 
 # The sources by folder: core/ (start-up, the synth, the UI devices),
-# audio/ (the audio path), lua/ (the Lua engine and its natives, and the
-# Lua modules), midi/ (the MIDI devices), net/ (the network protocols) and
-# support/ (helpers)
+# audio/ (the audio path), lua_support/ (the Lua engine and its natives;
+# the Lua modules are in lua/), midi/ (the MIDI devices), net/ (the network
+# protocols) and support/ (helpers)
 OBJS = core/main.o core/kernel.o core/minidexed.o core/config.o core/userinterface.o \
        audio/curves.o audio/nullsoundbasedevice.o audio/effect_platervbstereo.o \
        audio/arm_float_to_q23.o audio/arm_scale_zip_f32.o \
-       lua/luaengine.o lua/execmem.o lua/luaapi.o lua/synthapi.o lua/luatest.o \
+       lua_support/luaengine.o lua_support/execmem.o lua_support/luaapi.o \
+       lua_support/synthapi.o lua_support/luatest.o \
        midi/mididevice.o midi/midikeyboard.o midi/serialmididevice.o midi/midiparser.o \
        midi/pckeyboard.o midi/udpmididevice.o \
        net/ftpdaemon.o net/ftpworker.o net/applemidi.o net/udpmidi.o net/mdnspublisher.o \
        support/perftimer.o
 
-INCLUDE += -I core -I audio -I lua -I midi -I support -I .
+INCLUDE += -I core -I audio -I lua_support -I midi -I support -I .
 
 EXTRACLEAN = $(OBJS) $(OBJS:.o=.d)
 

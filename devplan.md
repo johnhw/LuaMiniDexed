@@ -971,7 +971,8 @@ so `#include "name.h"` works from any of them):
 |---|---|
 | `core/` | start-up (`main`, `kernel`), the synth (`minidexed`), the settings (`config`), the UI devices (`userinterface`) |
 | `audio/` | the audio path: the Dexed adapter, the mixer, the reverb, the curves, the sample conversions, the null sound device |
-| `lua/` | the Lua engine (`luaengine`, `execmem`), the natives (`luaapi`, `synthapi`, `luatest`) and the Lua modules |
+| `lua_support/` | the Lua engine (`luaengine`, `execmem`) and the natives (`luaapi`, `synthapi`, `luatest`) |
+| `lua/` | the Lua modules (built into the kernel; only `*.lua` and `embed.py`) |
 | `midi/` | the MIDI devices (USB, serial, UDP, the PC keyboard) and the byte parser |
 | `net/` | the network protocols (RTP-MIDI, UDP MIDI, FTP, mDNS) |
 | `support/` | helpers: `common.h`, `trace.h`, `perftimer`, `inflate` |

@@ -1,4 +1,4 @@
--- events.lua: drains the input event queue (src/lua/luaapi.cpp) and passes the
+-- events.lua: drains the input event queue (src/lua_support/luaapi.cpp) and passes the
 -- events to the registered handlers.
 --
 --   events.on("midi", function(device, data, length, cable, time) ... end)
