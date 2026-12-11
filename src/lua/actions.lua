@@ -80,8 +80,9 @@ end
 -- The built-in actions
 
 local function volume(delta)
-	N.md_master_volume_step(clamp(delta, -127, 127))
-	require("synth").display_changed()
+	local synth = require "synth"
+	synth.master_volume_step(clamp(delta, -127, 127))
+	synth.display_changed()
 end
 
 local function tune(cents)

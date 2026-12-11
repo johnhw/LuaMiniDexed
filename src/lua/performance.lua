@@ -26,7 +26,7 @@ local M = {}
 
 local Disabled = perf.Disabled
 local Omni = perf.Omni
-local SelectChannel = 8			-- CMiniDexed::ParameterPerformanceSelectChannel
+local SelectChannel = S.G.PerformanceSelectChannel
 
 -- Bytes read or written per main-loop pass (one SD card sector)
 M.ReadChunk = 512

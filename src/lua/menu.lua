@@ -826,13 +826,13 @@ end
 
 function H.master_volume(event)
 	local step_size = 8
-	local value = N.md_master_volume_step(0)
+	local value = S.master_volume_step(0)
 	if event == Update or event == UpdateParameter then
 		-- nothing
 	elseif event == StepDown then
-		value = N.md_master_volume_step(-step_size)
+		value = S.master_volume_step(-step_size)
 	elseif event == StepUp then
-		value = N.md_master_volume_step(step_size)
+		value = S.master_volume_step(step_size)
 	else
 		return
 	end

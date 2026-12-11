@@ -178,7 +178,6 @@ extern "C"
 	/* The master volume: set (0..1); changed by nDelta steps of 1/127 (0: */ \
 	/* none), returning the setting in steps (0..127) */ \
 	X (void, md_master_volume, (float fVolume)) \
-	X (unsigned, md_master_volume_step, (int nDelta)) \
 	/* Mute (nOn 1) or unmute (0) the output; -1: only ask. Returns the */ \
 	/* state before. A full reset unmutes. */ \
 	X (int, md_mute, (int nOn)) \

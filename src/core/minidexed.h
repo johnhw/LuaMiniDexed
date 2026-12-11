@@ -131,7 +131,8 @@ public:
 	// and the master volume, as text
 	void DumpEngine (int nTG, char *pBuffer, unsigned nSize);
 
-	// Must match lua/synth.lua (GlobalCount) and lua/perf.lua (global_settings)
+	// The engine's global parameters: must match lua/synth.lua (G, the first
+	// EngineGlobals) and lua/perf.lua (global_schema). Lua keeps the rest.
 	enum TParameter
 	{
 		ParameterCompressorEnable,
@@ -142,8 +143,6 @@ public:
 		ParameterReverbLowPass,
 		ParameterReverbDiffusion,
 		ParameterReverbLevel,
-		ParameterPerformanceSelectChannel,
-		ParameterPerformanceBank,
 		ParameterUnknown
 	};
 
@@ -158,10 +157,8 @@ public:
 	void RestoreCurveTarget (unsigned nTarget, unsigned nTG);
 	float GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied);
 
-	// The master volume: set (0..1, squared for loudness), or changed in
-	// steps of 1/127; returns the setting in steps (0..127)
+	// The master volume: 0..1, squared for loudness
 	void SetMasterVolume (float32_t fVolume);
-	unsigned ChangeMasterVolume (int nDelta);
 	void SetMute (bool bMute);		// a full reset unmutes
 	bool IsMuted (void) const	{ return m_bMute; }
 

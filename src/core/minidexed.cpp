@@ -642,10 +642,6 @@ void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 		m_ReverbSpinLock.Release ();
 		break;
 
-	case ParameterPerformanceSelectChannel:	// lua/midi.lua's
-	case ParameterPerformanceBank:		// lua/performance.lua's
-		break;
-
 	default:
 		assert (0);
 		break;
@@ -923,26 +919,6 @@ void CMiniDexed::SetMute (bool bMute)
 	TRACE (TraceSynth, "mute v=%u", bMute ? 1 : 0);
 	m_bMute = bMute;
 }
-
-unsigned CMiniDexed::ChangeMasterVolume (int nDelta)
-{
-	float32_t fOld = m_fMasterVolumeSetting;
-	int nOld = fOld >= 1.0f ? 127 : fOld <= 0.0f ? 0 : (int) (sqrtf (fOld) * 127.0f);
-	if (nDelta == 0)
-	{
-		return nOld;
-	}
-
-	TRACE (TraceSynth, "master_volume_change d=%d", nDelta);
-
-	int nNew = constrain (nOld + nDelta, 0, 127);
-	float32_t fNew = (float32_t) nNew / 127.0f;
-	m_fMasterVolumeSetting = fNew * fNew;
-	nMasterVolume.store (fNew * fNew, std::memory_order_relaxed);
-
-	return nNew;
-}
-
 
 void CMiniDexed::Silence (void)
 {

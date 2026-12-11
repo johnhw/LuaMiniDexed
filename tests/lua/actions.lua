@@ -7,6 +7,7 @@
 local native = require "native"
 local actions = require "actions"
 local tuning = require "tuning"
+local S = require "synth"
 local config = require "config"
 local hash = require "tests.hash"
 
@@ -43,15 +44,15 @@ function M.run(log)
 	check("mute_off", N.md_mute(-1), 0)
 
 	-- Master volume, of 127
-	local v0 = N.md_master_volume_step(0)
+	local v0 = S.master_volume_step(0)
 	N.md_master_volume(64 / 127)
-	local v = N.md_master_volume_step(0)
+	local v = S.master_volume_step(0)
 	actions.run("volume_up")
-	check("volume_up", N.md_master_volume_step(0) - v, 8)
+	check("volume_up", S.master_volume_step(0) - v, 8)
 	actions.run("volume_down:3")
-	check("volume_down:3", N.md_master_volume_step(0) - v, 5)
+	check("volume_down:3", S.master_volume_step(0) - v, 5)
 	actions.run("volume:2", -2)
-	check("volume turned", N.md_master_volume_step(0) - v, 1)
+	check("volume turned", S.master_volume_step(0) - v, 1)
 	N.md_master_volume(v0 / 127)
 
 	-- Tune offset (every TG)

@@ -962,6 +962,17 @@ described the code by the C++ classes it replaced, or by plan phases, now descri
   plays as usual; a panic stops it too. `lua/demo.lua`, the console's `demo`.
   Test: `tests/run-debug.sh`.
 
+**Leftovers moved to Lua:**
+- The master volume's steps of 1/127 (`synth.master_volume_step`, for the menu and the
+  volume actions) read the setting back (`curves.setting`) and set it; the native
+  `md_master_volume_step` and `CMiniDexed::ChangeMasterVolume` are gone.
+- The performance select channel and bank are Lua's globals only (`synth.EngineGlobals`:
+  the engine's are the first 8); C++'s `TParameter` stops at the reverb level. Their
+  trace lines are written from Lua, unchanged.
+- The synth-wide SysEx messages (TX816 channel, device master volume, MIDI Tuning
+  Standard) are entries of `midi.sysex` (length and byte patterns, a handler), which
+  scripts may extend.
+
 ## Open problems
 
 1. **Main-loop stalls.**

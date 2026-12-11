@@ -52,7 +52,6 @@ local ChannelAftertouch, PitchBend = 0xD, 0xE
 local SysEx, SysExEnd = 0xF0, 0xF7
 
 local ParamMIDIChannel = 9	-- CMiniDexed::TGParameterMIDIChannel
-local ParamPerfChannel = 8	-- CMiniDexed::ParameterPerformanceSelectChannel
 local Omni, Disabled = 16, 17	-- CMIDIDevice::OmniMode, Disabled
 local EvKeys = 2			-- md_event.kind: MD_EV_KEYS
 local MaxSysEx = 4104		-- CMIDIParser::MaxSysEx (a DX7 bank dump)
@@ -388,7 +387,7 @@ end
 -- used up (no TG gets it).
 local function global(kind, ch, data, n)
 	local d1, d2 = data[1], data[2]
-	local perf = S.md_global_get(ParamPerfChannel)
+	local perf = S.md_global_get(S.G.PerformanceSelectChannel)
 	if kind == ControlChange then
 		if n < 3 then return false end
 		if matches(ch, perf) then
@@ -442,7 +441,7 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 		md_tg_control(tg, C.refresh, 0)
 	elseif kind == ProgramChange then
 		if settings.rx_program_change
-		   and S.md_global_get(ParamPerfChannel) == Disabled then
+		   and S.md_global_get(S.G.PerformanceSelectChannel) == Disabled then
 			S.md_program(tg, d1)
 		end
 	elseif kind == PitchBend then
@@ -451,29 +450,57 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 	end
 end
 
+-- The synth-wide SysEx messages, tried in order before the TGs' (voice and
+-- parameter) SysEx. A message matches an entry if it has the length (n, or
+-- at least min) and each byte given in bytes (index from 0: a value, or a
+-- list of values); fn(data, n) then returns true if it used the message up
+-- (no other entry and no TG gets it). Scripts may add entries.
+M.sysex = {
+	{ name = "tx816_channel", n = 7,	-- F0 43 1n 04 01 cc F7: TG n+1 to channel cc
+	  bytes = { [1] = 0x43, [3] = 0x04, [4] = 0x01, [6] = SysExEnd },
+	  fn = function(data)
+		S.md_midi_channel(band(data[2], 15), band(data[5], 15))
+		return true
+	  end },
+	{ name = "master_volume", n = 8,	-- F0 7F 7F 04 01 ll hh F7 (device control)
+	  bytes = { [1] = 0x7F, [2] = 0x7F, [3] = 0x04, [4] = 0x01, [7] = SysExEnd },
+	  fn = function(data)
+		local v = bor(band(data[5], 0x7F), lshift(band(data[6], 0x7F), 7))
+		N.md_master_volume(v / 16384)
+		return true
+	  end },
+	{ name = "tuning", min = 8,		-- MIDI Tuning Standard: every TG (tuning.lua)
+	  bytes = { [1] = { 0x7E, 0x7F }, [3] = 0x08 },
+	  fn = tuning.mts },
+}
+
+local function sysex_matches(e, data, n)
+	if n ~= (e.n or n) or n < (e.min or 0) then return false end
+	for i, want in pairs(e.bytes) do
+		local b = data[i]
+		if type(want) == "table" then
+			local any = false
+			for _, w in ipairs(want) do any = any or b == w end
+			if not any then return false end
+		elseif b ~= want then
+			return false
+		end
+	end
+	return true
+end
+
 local function base(device, data, n, cable)
 	if n < 2 then return end
 
 	local status = data[0]
 	local kind, ch = rshift(status, 4), band(status, 15)
 
-	if n == 7 and status == SysEx and data[1] == 0x43 and data[3] == 0x04
-	   and data[4] == 0x01 and data[6] == SysExEnd then
-		-- TX816: F0 43 1n 04 01 cc F7 sets TG n+1 to channel cc
-		S.md_midi_channel(band(data[2], 15), band(data[5], 15))
-		return
-	elseif n == 8 and status == SysEx and data[1] == 0x7F and data[2] == 0x7F
-	   and data[3] == 0x04 and data[4] == 0x01 and data[7] == SysExEnd then
-		-- Master volume (device control): F0 7F 7F 04 01 ll hh F7
-		local v = bor(band(data[5], 0x7F), lshift(band(data[6], 0x7F), 7))
-		N.md_master_volume(v / 16384)
-		return
-	end
-
-	-- MIDI Tuning Standard: every TG (tuning.lua)
-	if status == SysEx and (data[1] == 0x7E or data[1] == 0x7F) and n >= 8
-	   and data[3] == 0x08 and tuning.mts(data, n) then
-		return
+	if status == SysEx then
+		for _, e in ipairs(M.sysex) do
+			if sysex_matches(e, data, n) and e.fn(data, n) then
+				return
+			end
+		end
 	end
 
 	if global(kind, ch, data, n) then return end

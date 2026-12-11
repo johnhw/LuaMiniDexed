@@ -137,11 +137,6 @@ void md_master_volume (float fVolume)
 	if (s_pSynth != 0) s_pSynth->SetMasterVolume (fVolume);
 }
 
-unsigned md_master_volume_step (int nDelta)
-{
-	return s_pSynth != 0 ? s_pSynth->ChangeMasterVolume (nDelta) : 0;
-}
-
 void md_tg_param (unsigned nTG, unsigned nParam, int nValue)
 {
 	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators && nParam < TGParamCount)

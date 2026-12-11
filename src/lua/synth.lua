@@ -42,8 +42,9 @@ M.G = {
 	ReverbLowDamp = 4, ReverbLowPass = 5, ReverbDiffusion = 6, ReverbLevel = 7,
 	PerformanceSelectChannel = 8, PerformanceBank = 9,
 }
-M.GlobalCount = 10			-- ParameterUnknown
-local PerformanceBank = 9		-- ParameterPerformanceBank
+M.EngineGlobals = 8			-- ParameterUnknown: the rest are Lua's
+M.GlobalCount = 10
+local PerformanceBank = M.G.PerformanceBank
 
 -- The modulation sources, in P order: [i] = { range, target }
 local Mod = {
@@ -482,6 +483,18 @@ M.defaults = {
 	volume = 100, expression = 127, program = 0,
 }
 
+-- The master volume in steps of 1/127 (0..127): moved by delta (0: only
+-- read) and returned. The engine squares it for loudness.
+function M.master_volume_step(delta)
+	local v = require("curves").setting("master_volume") or 0
+	v = math.floor(v * 127 + 0.5)
+	if delta ~= 0 then
+		v = math.max(0, math.min(127, v + delta))
+		N.md_master_volume(v / 127)
+	end
+	return v
+end
+
 -- The start-up (main.lua): the master volume and the
 -- performance select channel from the settings, the defaults above, and
 -- program 0 of each TG's bank (with that voice's own transpose).
@@ -580,9 +593,14 @@ function M.channel(tg)
 	return s and s.channel or Disabled
 end
 
--- SetParameter stores the value as it is given
+-- The engine's own (SetParameter) get the value as it is given; each is
+-- kept here
 function M.md_global_set(p, v)
-	N.md_global_set(p, v)
+	if p < M.EngineGlobals then
+		N.md_global_set(p, v)
+	else
+		trace.write("synth", "global_set p=%d v=%d", p, v)
+	end
 	if p >= 0 and p < M.GlobalCount then
 		globals[p] = int(v)
 	end
