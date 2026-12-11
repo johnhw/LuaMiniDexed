@@ -367,10 +367,6 @@ unsigned md_lcd_chunk (unsigned nBytes)
 	return s_pUI != 0 ? s_pUI->SetLCDChunk (nBytes) : 0;
 }
 
-unsigned md_menu_pending (void)
-{
-	return s_pSynth != 0 ? s_pSynth->GetUserInterface ()->GetMenuPending () : 0;
-}
 
 // nOP: 0..5, or 6 (CMiniDexed::NoOP) for a voice parameter; nOffset: a
 // DexedVoiceOPParameters or DexedVoiceParameters value, or DEXED_OP_ENABLE
@@ -449,15 +445,7 @@ void md_tg_voice (unsigned nTG, uint8_t *pVoice)
 	if (ValidTG (nTG)) s_pSynth->GetTGVoice (nTG, pVoice);
 }
 
-void md_parameter_changed (void)
-{
-	if (s_pSynth != 0) s_pSynth->GetUserInterface ()->ParameterChanged ();
-}
 
-void md_display_changed (void)
-{
-	if (s_pSynth != 0) s_pSynth->GetUserInterface ()->DisplayChanged ();
-}
 
 // ---------------------------------------------------------------------------
 // Network bring-up (phase I): the steps, for lua/net.lua. Only multi-core

@@ -158,6 +158,19 @@ local function state(tg)
 	return tgs[tg]
 end
 
+-- The redraws asked for, taken by menu.lua: M.Redraw (the screen) and
+-- M.RedrawParameter (a parameter shown may have changed)
+M.Redraw, M.RedrawParameter = 1, 2
+local pending = 0
+function M.parameter_changed() pending = bor(pending, M.RedrawParameter) end
+function M.display_changed() pending = bor(pending, M.Redraw) end
+function M.take_pending()
+	local p = pending
+	pending = 0
+	return p
+end
+local changed = M.parameter_changed
+
 -- Simple setters: name = { field, convert(value) -> stored value }
 local simple = {
 	md_volume = { "volume", function(v) return clamp(uint(v), 0, 127) end },
@@ -185,6 +198,7 @@ for name, def in pairs(simple) do
 		local s = state(tg)
 		if s then
 			s[field] = convert(v)
+			changed()
 		end
 	end
 end
@@ -203,7 +217,19 @@ function M.md_midi_channel(tg, ch)
 	local s = state(tg)
 	if s then
 		store_channel(s, u8(ch))
+		changed()
 	end
+end
+
+-- A voice SysEx: a single voice dump, or one byte of the voice
+function M.md_voice_load(tg, message)
+	N.md_voice_load(tg, message)
+	if state(tg) then changed() end
+end
+
+function M.md_voice_data(tg, offset, value)
+	N.md_voice_data(tg, offset, value)
+	if state(tg) then changed() end
 end
 
 ---------------------------------------------------------------------------
@@ -239,7 +265,7 @@ local function bank_select(tg, bank)
 	local valid = voices.is_valid(banks, bank)
 	if valid then
 		s.bank = bank
-		N.md_parameter_changed()
+		changed()
 	end
 end
 
@@ -284,7 +310,7 @@ local function program_change(tg, program)
 			print("No device found for name: ttyS1")
 		end
 	end
-	N.md_parameter_changed()
+	changed()
 end
 
 function M.md_bank_select(tg, bank)

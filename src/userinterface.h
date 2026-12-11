@@ -46,11 +46,6 @@ public:
 
 	void Process (void);
 
-	// The menus redraw (lua/menu.lua reads these: md_menu_pending)
-	void ParameterChanged (void);
-	void DisplayChanged (void);
-	unsigned GetMenuPending (void);	// MD_MENU_*, cleared
-
 	// Writes to the display device, if there is one (traced as "display")
 	void LCDWrite (const char *pData, size_t nLength);
 	unsigned GetLCDWrites (void) const	{ return m_nLCDWrites; }
@@ -94,7 +89,6 @@ private:
 	unsigned m_nLCDWrites;
 	unsigned m_nLCDChunk;
 	unsigned m_nLCDQueued;
-	volatile unsigned m_nMenuPending;
 };
 
 #endif

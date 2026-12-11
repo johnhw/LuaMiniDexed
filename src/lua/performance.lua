@@ -198,7 +198,7 @@ local function bank_perf(b)
 	if bank_valid(b) then
 		st.voice_bank = b
 		request_bank(b)
-		N.md_parameter_changed()
+		S.parameter_changed()
 	end
 end
 
@@ -218,7 +218,7 @@ local function program(pgm)
 	strace("program_perf pgm=%u", pgm)
 	if S.md_global_get(SelectChannel) ~= Disabled then
 		if valid(pgm) then request_select(pgm) end
-		N.md_parameter_changed()
+		S.parameter_changed()
 	end
 end
 
@@ -307,7 +307,7 @@ local function apply(p)
 		if s[3] == "bool" then v = v and 1 or 0 end
 		S.md_global_set(i - 1, v)	-- ParameterCompressorEnable ...
 	end
-	N.md_display_changed()
+	S.display_changed()
 	hooks.run("performance.applied", p)
 end
 

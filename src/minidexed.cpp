@@ -484,7 +484,6 @@ void CMiniDexed::SetVolume (unsigned nVolume, unsigned nTG)
 	assert (m_pTG[nTG]);
 	m_pTG[nTG]->setGain ((m_nVolume[nTG] * m_nExpression[nTG]) / (127.0f * 127.0f));
 
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::SetExpression (unsigned nExpression, unsigned nTG)
@@ -503,7 +502,6 @@ void CMiniDexed::SetExpression (unsigned nExpression, unsigned nTG)
 
 	// Expression is a "live performance" parameter only set
 	// via MIDI and not via the UI.
-	//m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::SetPan (unsigned nPan, unsigned nTG)
@@ -520,7 +518,6 @@ void CMiniDexed::SetPan (unsigned nPan, unsigned nTG)
 	tg_mixer->pan(nTG,mapfloat(nPan,0,127,0.0f,1.0f));
 	reverb_send_mixer->pan(nTG,mapfloat(nPan,0,127,0.0f,1.0f));
 
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::SetReverbSend (unsigned nReverbSend, unsigned nTG)
@@ -536,7 +533,6 @@ void CMiniDexed::SetReverbSend (unsigned nReverbSend, unsigned nTG)
 
 	reverb_send_mixer->gain(nTG,mapfloat(nReverbSend,0,99,0.0f,1.0f));
 	
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::SetMasterTune (int nMasterTune, unsigned nTG)
@@ -553,7 +549,6 @@ void CMiniDexed::SetMasterTune (int nMasterTune, unsigned nTG)
 	assert (m_pTG[nTG]);
 	m_pTG[nTG]->setMasterTune ((int8_t) nMasterTune);
 
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::SetCutoff (int nCutoff, unsigned nTG)
@@ -570,7 +565,6 @@ void CMiniDexed::SetCutoff (int nCutoff, unsigned nTG)
 	assert (m_pTG[nTG]);
 	m_pTG[nTG]->setFilterCutoff (mapfloat (nCutoff, 0, 99, 0.0f, 1.0f));
 
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::SetResonance (int nResonance, unsigned nTG)
@@ -587,7 +581,6 @@ void CMiniDexed::SetResonance (int nResonance, unsigned nTG)
 	assert (m_pTG[nTG]);
 	m_pTG[nTG]->setFilterResonance (mapfloat (nResonance, 0, 99, 0.0f, 1.0f));
 
-	m_UI.ParameterChanged ();
 }
 
 
@@ -636,7 +629,6 @@ void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 */
 #endif
 
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::keyup (int16_t pitch, unsigned nTG)
@@ -1240,7 +1232,6 @@ void CMiniDexed::setMonoMode(uint8_t mono, uint8_t nTG)
 	assert (m_pTG[nTG]);
 	m_pTG[nTG]->setMonoMode(constrain(mono, 0, 1));
 	m_pTG[nTG]->doRefreshVoice();
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::setPitchbendRange(uint8_t range, uint8_t nTG)
@@ -1255,7 +1246,6 @@ void CMiniDexed::setPitchbendRange(uint8_t range, uint8_t nTG)
 	
 	m_pTG[nTG]->setPitchbendRange(range);
 	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::setPitchbendStep(uint8_t step, uint8_t nTG)
@@ -1270,7 +1260,6 @@ void CMiniDexed::setPitchbendStep(uint8_t step, uint8_t nTG)
 	
 	m_pTG[nTG]->setPitchbendStep(step);
 	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::setPortamentoMode(uint8_t mode, uint8_t nTG)
@@ -1286,7 +1275,6 @@ void CMiniDexed::setPortamentoMode(uint8_t mode, uint8_t nTG)
 	
 	m_pTG[nTG]->setPortamentoMode(mode);
 	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::setPortamentoGlissando(uint8_t glissando, uint8_t nTG)
@@ -1301,7 +1289,6 @@ void CMiniDexed::setPortamentoGlissando(uint8_t glissando, uint8_t nTG)
 	
 	m_pTG[nTG]->setPortamentoGlissando(glissando);
 	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::setPortamentoTime(uint8_t time, uint8_t nTG)
@@ -1316,7 +1303,6 @@ void CMiniDexed::setPortamentoTime(uint8_t time, uint8_t nTG)
 	
 	m_pTG[nTG]->setPortamentoTime(time);
 	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
 }
 
 // The modulation sources: 0 wheel, 1 foot, 2 breath, 3 aftertouch
@@ -1341,7 +1327,6 @@ void CMiniDexed::SetModRange (unsigned nSource, uint8_t range, uint8_t nTG)
 	case 3:	pTG->setATController (range, pTG->getAftertouchTarget (), 0);		break;
 	}
 	pTG->ControllersRefresh ();
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::SetModTarget (unsigned nSource, uint8_t target, uint8_t nTG)
@@ -1363,7 +1348,6 @@ void CMiniDexed::SetModTarget (unsigned nSource, uint8_t target, uint8_t nTG)
 	case 3:	pTG->setAftertouchTarget (target);		break;
 	}
 	pTG->ControllersRefresh ();
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::loadVoiceParameters(const uint8_t* data, uint8_t nTG)
@@ -1390,7 +1374,6 @@ void CMiniDexed::loadVoiceParameters(const uint8_t* data, uint8_t nTG)
 	m_pTG[nTG]->doRefreshVoice();
 	setOPMask(0b111111, nTG);
 
-	m_UI.ParameterChanged ();
 }
 
 void CMiniDexed::setVoiceDataElement(uint8_t data, uint8_t number, uint8_t nTG)
@@ -1403,7 +1386,6 @@ void CMiniDexed::setVoiceDataElement(uint8_t data, uint8_t number, uint8_t nTG)
 	assert (m_pTG[nTG]);
 
 	m_pTG[nTG]->setVoiceDataElement(constrain(data, 0, 155),constrain(number, 0, 99));
-	m_UI.ParameterChanged ();
 }
 
 int16_t CMiniDexed::checkSystemExclusive(const uint8_t* pMessage,const  uint16_t nLength, uint8_t nTG)

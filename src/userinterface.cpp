@@ -41,8 +41,7 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 	m_bInjecting (false),
 	m_nLCDWrites (0),
 	m_nLCDChunk (100),
-	m_nLCDQueued (0),
-	m_nMenuPending (0)
+	m_nLCDQueued (0)
 {
 	m_nEventDevice = CLuaAPI::RegisterDevice ("ui");
 }
@@ -225,24 +224,6 @@ unsigned CUserInterface::SetLCDChunk (unsigned nBytes)
 	}
 
 	return nPrevious;
-}
-
-void CUserInterface::ParameterChanged (void)
-{
-	m_nMenuPending |= MD_MENU_UPDATE_PARAMETER;
-}
-
-void CUserInterface::DisplayChanged (void)
-{
-	m_nMenuPending |= MD_MENU_UPDATE;
-}
-
-unsigned CUserInterface::GetMenuPending (void)
-{
-	unsigned nPending = m_nMenuPending;
-	m_nMenuPending = 0;
-
-	return nPending;
 }
 
 // For the trace: control characters and bytes above 126 as \xNN

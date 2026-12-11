@@ -11,8 +11,8 @@
 -- Behaviour is CUIMenu's (notes/lua-plan.md, phase F), less the quirks
 -- fixed in Step 7 (devplan.md).
 --
--- Redraws that C++ asks for (a parameter changed, a performance loaded)
--- come through md_menu_pending and are done in M.tick().
+-- Redraws that synth.lua notes (a parameter changed, a performance
+-- loaded) are done in M.tick().
 
 local ffi = require "ffi"
 local native = require "native"
@@ -24,7 +24,7 @@ local N = native
 local S = require "synth"
 local M = {}
 
-local PendingUpdate, PendingParameter = 1, 2
+local PendingUpdate, PendingParameter = S.Redraw, S.RedrawParameter
 
 -- Menu events (CUIMenu::TMenuEvent)
 local Update, UpdateParameter, Select, Back, Home = 0, 1, 2, 3, 4
@@ -1142,7 +1142,7 @@ function handle(event)
 end
 
 function flush()
-	local pending = N.md_menu_pending()
+	local pending = S.take_pending()
 	if pending ~= 0 then
 		if bit.band(pending, PendingParameter) ~= 0 then handle(UpdateParameter) end
 		if bit.band(pending, PendingUpdate) ~= 0 then handle(Update) end

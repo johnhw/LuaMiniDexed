@@ -69,9 +69,7 @@ class CUserInterface;
 		MD_EV_KEYS = 2,		/* USB keyboard report: modifiers, */	\
 					/* 6 key codes */			\
 		MD_EV_UI = 3,		/* UI input (device "ui"): */		\
-		MD_UI_ENCODER = 1,	/*   1, CKY040::TEvent, hold seconds */	\
-		MD_MENU_UPDATE = 1,	/* md_menu_pending: redraw */	\
-		MD_MENU_UPDATE_PARAMETER = 2 /* a parameter changed */	\
+		MD_UI_ENCODER = 1	/*   1, CKY040::TEvent, hold seconds */	\
 	};								\
 									\
 	/* A file or directory (see md_fs_*) */				\
@@ -228,7 +226,6 @@ extern "C"
 	X (unsigned, md_lcd_writes, (void))				\
 	X (unsigned, md_lcd_queued, (void))				\
 	X (unsigned, md_lcd_chunk, (unsigned nBytes))			\
-	X (unsigned, md_menu_pending, (void))	/* MD_MENU_*, cleared */ \
 	X (int, md_voice_param_get, (unsigned nTG, unsigned nOP, unsigned nOffset)) \
 	X (void, md_voice_param_set, (unsigned nTG, unsigned nOP, unsigned nOffset, \
 				      unsigned nValue))		\
@@ -266,8 +263,6 @@ extern "C"
 				  int nShift))				\
 	X (void, md_perf_voice_load, (unsigned nTG, const uint8_t *pVoice)) \
 	X (void, md_tg_voice, (unsigned nTG, uint8_t *pVoice))	/* 156 bytes */ \
-	X (void, md_parameter_changed, (void))	/* the UI redraws */	\
-	X (void, md_display_changed, (void))				\
 									\
 	/* Tests */							\
 	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG < 0: effects */ \

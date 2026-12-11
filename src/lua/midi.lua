@@ -326,14 +326,14 @@ local function voice_sysex(tg, data, n, device, cable)
 	end
 	local r = N.md_sysex_check(tg, data, n)
 	if r == 100 then			-- one voice
-		N.md_voice_load(tg, data)
+		S.md_voice_load(tg, data)
 	elseif r == 200 then
 		log("bank bulk upload is not supported")
 	elseif r == 455 then			-- operators enabled
 		N.md_op_mask(tg, data[5])
 	elseif r >= 300 and r < 500 then	-- voice parameter change
 		local offset = data[4] + band(data[3], 3) * 128
-		N.md_voice_data(tg, offset, data[5])
+		S.md_voice_data(tg, offset, data[5])
 		if offset == 134 then N.md_notes_off(tg, 0) end	-- algorithm
 	elseif r >= 500 and r < 600 then	-- voice request
 		send_voice(tg, device, cable)
