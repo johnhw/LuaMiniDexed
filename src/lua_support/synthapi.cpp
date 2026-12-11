@@ -335,6 +335,11 @@ unsigned md_lcd_queued (void)
 	return s_pUI != 0 ? s_pUI->GetLCDQueued () : 0;
 }
 
+unsigned md_audio_chunk_max (int bReset)
+{
+	return s_pSynth != 0 ? s_pSynth->GetChunkMax (bReset != 0) : 0;
+}
+
 unsigned md_lcd_chunk (unsigned nBytes)
 {
 	return s_pUI != 0 ? s_pUI->SetLCDChunk (nBytes) : 0;

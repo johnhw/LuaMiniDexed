@@ -228,6 +228,8 @@ extern "C"
 	X (unsigned, md_lcd_writes, (void))				\
 	X (unsigned, md_lcd_queued, (void))				\
 	X (unsigned, md_lcd_chunk, (unsigned nBytes))			\
+	/* The longest audio chunk so far (us); bReset: start again */	\
+	X (unsigned, md_audio_chunk_max, (int bReset))			\
 	/* A TG's controller in the engine only (synth.boot): */	\
 	/* kind 0 pitch bend (range, step), 1 mod wheel, 2 foot, 3 breath, */ \
 	/* 4 aftertouch (range, assignment, mode) */			\

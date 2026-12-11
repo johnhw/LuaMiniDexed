@@ -806,6 +806,14 @@ byte past the voice).
 (with the engine's own state) after a reset, with parameters and controllers changed
 before it, is the same as after boot.
 
+**Debug output in Lua:** `debug.midi_dump` is done by `midi.lua` (every message it gets,
+not the clock or active sensing, SysEx 16 bytes a line); C++ logged it from the interrupt
+handler. `debug.profile` is a boot step of `main.lua` that prints the longest audio chunk
+every second, from `md_audio_chunk_max` (also in the console's `stats`); C++ measures it
+always (two clock reads a chunk). `CPerformanceTimer` is gone, and with it the only use of
+`std::cout`: the kernel is about 700 KB smaller (the C++ stream library is no longer
+linked).
+
 ## Open problems
 
 1. **Main-loop stalls.**
@@ -976,7 +984,7 @@ so `#include "name.h"` works from any of them):
 | `lua/` | the Lua modules (built into the kernel; only `*.lua` and `embed.py`) |
 | `midi/` | the MIDI devices (USB, serial, UDP, the PC keyboard) and the byte parser |
 | `net/` | the network protocols (RTP-MIDI, UDP MIDI, FTP, mDNS) |
-| `support/` | helpers: `common.h`, `trace.h`, `perftimer`, `inflate` |
+| `support/` | helpers: `common.h`, `trace.h`, `inflate` |
 
 
 ## How we test

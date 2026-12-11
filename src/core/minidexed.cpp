@@ -58,9 +58,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 #ifdef ARM_ALLOW_MULTI_CORE
 //	m_nActiveTGsLog2 (0),
 #endif
-	m_GetChunkTimer ("GetChunk",
-			 1000000U * pConfig->GetChunkSize ()/2 / pConfig->GetSampleRate ()),
-	m_bProfileEnabled (m_pConfig->GetProfileEnabled ()),
+	m_nChunkMaxMicros (0),
 	m_pNet(nullptr),
 	m_pNetDevice(nullptr),
 	m_WLAN(nullptr),
@@ -335,11 +333,6 @@ void CMiniDexed::Process (bool bPlugAndPlayUpdated)
 
 	m_UI.Process ();
 
-	if (m_bProfileEnabled)
-	{
-		m_GetChunkTimer.Dump ();
-		pScheduler->Yield();
-	}
 	// Allow other tasks to run
 	pScheduler->Yield();
 }
@@ -862,10 +855,7 @@ void CMiniDexed::ProcessSound (void)
 	unsigned nFrames = m_nQueueSizeFrames - m_pSoundDevice->GetQueueFramesAvail ();
 	if (nFrames >= m_nQueueSizeFrames/2)
 	{
-		if (m_bProfileEnabled)
-		{
-			m_GetChunkTimer.Start ();
-		}
+		unsigned nStartTicks = CTimer::GetClockTicks ();
 
 		m_Curves.Process (nFrames, m_pConfig->GetSampleRate ());
 
@@ -891,10 +881,7 @@ void CMiniDexed::ProcessSound (void)
 			LOGERR ("Sound data dropped");
 		}
 
-		if (m_bProfileEnabled)
-		{
-			m_GetChunkTimer.Stop ();
-		}
+		ChunkDone (nStartTicks);
 	}
 }
 
@@ -912,10 +899,7 @@ void CMiniDexed::ProcessSound (void)
 		// as the tg_mixer cannot process more
 		nFrames = m_nQueueSizeFrames / 2;
 
-		if (m_bProfileEnabled)
-		{
-			m_GetChunkTimer.Start ();
-		}
+		unsigned nStartTicks = CTimer::GetClockTicks ();
 
 		m_nFramesToProcess = nFrames;
 
@@ -1078,10 +1062,7 @@ void CMiniDexed::ProcessSound (void)
 			}
 		} // End of Stereo mixing
 
-		if (m_bProfileEnabled)
-		{
-			m_GetChunkTimer.Stop ();
-		}
+		ChunkDone (nStartTicks);
 	}
 }
 
@@ -1622,6 +1603,27 @@ void CMiniDexed::NetSetReady (bool bInit, bool bReady)
 	TRACE (TraceNet, "ready init=%d ready=%d", bInit, bReady);
 	m_bNetworkInit = bInit;
 	m_bNetworkReady = bReady;
+}
+
+// The longest audio chunk (debug.profile, the console's stats)
+void CMiniDexed::ChunkDone (unsigned nStartTicks)
+{
+	unsigned nMicros = (CTimer::GetClockTicks () - nStartTicks) / (CLOCKHZ / 1000000);
+	if (nMicros > m_nChunkMaxMicros)
+	{
+		m_nChunkMaxMicros = nMicros;
+	}
+}
+
+unsigned CMiniDexed::GetChunkMax (bool bReset)
+{
+	unsigned nMicros = m_nChunkMaxMicros;
+	if (bReset)
+	{
+		m_nChunkMaxMicros = 0;
+	}
+
+	return nMicros;
 }
 
 // Curves (curves.h)

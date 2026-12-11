@@ -139,9 +139,9 @@ commands.stats = { function()
 		devices[#devices + 1] = ("%s=%d"):format(name, count)
 	end
 	table.sort(devices)
-	log("events: %d (%s), dropped %d; Lua memory %d KB",
+	log("events: %d (%s), dropped %d; Lua memory %d KB; longest audio chunk %d us",
 	    events.count, table.concat(devices, " "), events.dropped(),
-	    collectgarbage("count"))
+	    collectgarbage("count"), native.md_audio_chunk_max(0))
 end, "", "event counts and memory use" }
 
 commands.faults = { function()

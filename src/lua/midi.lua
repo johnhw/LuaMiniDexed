@@ -100,6 +100,7 @@ function M.configure(cfg)
 	cfg = cfg or {}
 	settings.rx_program_change = cfg.MIDIRXProgramChange ~= false
 	settings.ignore_all_notes_off = cfg.IgnoreAllNotesOff == true
+	settings.dump = cfg.MIDIDumpEnabled == true
 	local ch = cfg.MIDIGlobalExpression or 0
 	settings.expression_channel = ch >= 1 and ch <= 16 and ch - 1 or nil	-- omni: off
 
@@ -579,7 +580,24 @@ function M.play(status, d1, d2)
 	base("script", play_buf, n, 0)
 end
 
+-- debug.midi_dump: each message in the log (not the clock or active
+-- sensing), SysEx 16 bytes a line
+local function dump(data, n, cable)
+	if n == 1 and (data[0] == 0xF8 or data[0] == 0xFE) then return end
+	local hex = {}
+	for i = 0, n - 1 do hex[#hex + 1] = ("%02X"):format(data[i]) end
+	if n <= 3 then
+		log("MIDI%d: %s", cable, table.concat(hex, " "))
+		return
+	end
+	log("MIDI%d: %d bytes", cable, n)
+	for i = 1, n, 16 do
+		log("%04d: %s", i - 1, table.concat(hex, " ", i, math.min(i + 15, n)))
+	end
+end
+
 local function handle(event, data, n)
+	if settings.dump then dump(data, n, event.cable) end
 	if event.late ~= 0 then return end	-- Lua was busy: too late to play
 	local kind = rshift(data[0], 4)
 	if (kind == NoteOn or kind == NoteOff) and n >= 3 then

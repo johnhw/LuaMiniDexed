@@ -70,6 +70,15 @@ M.boot = {
 	{ "console", function()
 		console.start()
 	end },
+	{ "profile", function(cfg)	-- debug.profile: the longest audio chunk
+		if cfg.ProfileEnabled then
+			local native = require "native"
+			sched.every(1000, function()
+				print(("GetChunk: Maximum duration was %dus"):format(
+					native.md_audio_chunk_max(0)))
+			end)
+		end
+	end },
 }
 
 -- SD:/lua/startup.lua, if it exists, runs before the boot steps: it may

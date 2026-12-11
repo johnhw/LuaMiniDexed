@@ -74,49 +74,6 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 	// The packet contents are just normal MIDI data - see
 	// https://www.midi.org/specifications/item/table-1-summary-of-midi-message
 
-	if (m_pConfig->GetMIDIDumpEnabled ())
-	{
-		switch (nLength)
-		{
-		case 1:
-			if (   pMessage[0] != MIDI_TIMING_CLOCK
-			    && pMessage[0] != MIDI_ACTIVE_SENSING)
-			{
-				LOGNOTE("MIDI%u: %02X", nCable, (unsigned) pMessage[0]);
-			}
-			break;
-
-		case 2:
-			LOGNOTE("MIDI%u: %02X %02X", nCable,
-				(unsigned) pMessage[0], (unsigned) pMessage[1]);
-			break;
-
-		case 3:
-			LOGNOTE("MIDI%u: %02X %02X %02X", nCable,
-				(unsigned) pMessage[0], (unsigned) pMessage[1],
-				(unsigned) pMessage[2]);
-			break;
-				
-		default:
-			switch(pMessage[0])
-			{
-				case MIDI_SYSTEM_EXCLUSIVE_BEGIN:
-					LOGNOTE("MIDI%u: SysEx data length: [%d]:",nCable, uint16_t(nLength));
-					for (uint16_t i = 0; i < nLength; i++)
-					{
-						if((i % 16) == 0)
-							LOGNOTE("%04d:",i);
-						LOGNOTE(" 0x%02x",pMessage[i]);
-					}
-					LOGNOTE("");
-					break;
-				default:
-					LOGNOTE("MIDI%u: Unhandled MIDI event type %0x02x",nCable,pMessage[0]);
-			}
-			break;
-		}
-	}
-
 	if (g_nTraceMask & TraceMIDI)
 	{
 		char Hex[100];

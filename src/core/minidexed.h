@@ -27,7 +27,7 @@
 #include "midikeyboard.h"
 #include "pckeyboard.h"
 #include "serialmididevice.h"
-#include "perftimer.h"
+#include <circle/timer.h>
 #include <fatfs/ff.h>
 #include <stdint.h>
 #include <string>
@@ -124,6 +124,10 @@ public:
 	void LoadVoice (const uint8_t *pVoice, unsigned nTG);	// all operators on
 	void GetVoice (unsigned nTG, uint8_t *pVoice);
 	void WriteVoice (unsigned nOffset, const uint8_t *pData, unsigned nSize, unsigned nTG);
+
+	// The longest audio chunk so far, in microseconds; the time it may take
+	// is ChunkSize / 2 frames
+	unsigned GetChunkMax (bool bReset);
 
 	// The curves stopped and every TG silent (a full reset, before Lua is
 	// started again: synth.boot() sets the defaults)
@@ -251,8 +255,8 @@ private:
 	float32_t m_OutputLevel[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
 #endif
 
-	CPerformanceTimer m_GetChunkTimer;
-	bool m_bProfileEnabled;
+	void ChunkDone (unsigned nStartTicks);
+	volatile unsigned m_nChunkMaxMicros;
 
 	AudioEffectPlateReverb* reverb;
 	AudioStereoMixer<CConfig::AllToneGenerators>* tg_mixer;

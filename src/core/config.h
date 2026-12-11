@@ -154,8 +154,6 @@ public:
 	N (EncoderPinClock,		10)					\
 	N (EncoderPinData,		9)					\
 	N (EncoderDetents,		4)					\
-	B (MIDIDumpEnabled,		false)					\
-	B (ProfileEnabled,		false)					\
 	S (NetworkHostname,		"MiniDexed")				\
 	B (UDPMIDIEnabled,		false)					\
 	IP (UDPMIDIIPAddress)							\
