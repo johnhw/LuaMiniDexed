@@ -197,30 +197,44 @@ end, "DEVICE CABLE HEX...", "inject a USB MIDI packet's bytes (umidi1)" }
 
 commands.menu = { function(args)
 	local menu = require "menu"
-	local a = args[1]
-	if a then
-		local e = menu.Events[a]
-		if not e then
-			local names = {}
-			for k in pairs(menu.Events) do names[#names + 1] = k end
-			table.sort(names)
-			return nil, "events: " .. table.concat(names, " ")
-		end
-		for _ = 1, tonumber(args[2]) or 1 do
-			menu.event(e)
-		end
-		return
+	local e = menu.Events[args[1] or ""]
+	if not e then
+		local names = {}
+		for k in pairs(menu.Events) do names[#names + 1] = k end
+		table.sort(names)
+		return nil, "usage: menu EVENT [COUNT]; events: " .. table.concat(names, " ")
 	end
-	return nil, "usage: menu EVENT [COUNT]"
-end, "EVENT [COUNT]", "send a menu event (Select, StepUp, ...)" }
+	for _ = 1, tonumber(args[2]) or 1 do
+		menu.event(e)
+	end
+end, "EVENT [COUNT]", "send a menu event (select, up, press_up, ...)" }
 
-local EncoderEvents = { cw = 0, ccw = 1, down = 2, up = 3, hold = 7 }
+-- The levels (clock * 2 + data) a detent passes through, from rest (3)
+local Detents = { cw = { 1, 0, 2, 3 }, ccw = { 2, 0, 1, 3 } }
+local encoder_rest = {}		-- slot -> fed its rest position
 commands.encoder = { function(args)
-	local e = EncoderEvents[args[1] or ""]
-	if not e then return nil, "usage: encoder cw|ccw|down|up|hold [SECONDS]" end
-	native.md_test_encoder(e, tonumber(args[2]) or 0)
+	local slot = tonumber(args[1]) or 0
+	local i = tonumber(args[1]) and 2 or 1
+	local levels = Detents[args[i] or ""]
+	if not levels then return nil, "usage: encoder [SLOT] cw|ccw [COUNT]" end
+	local feed = native.md_test_control_encoder
+	if not encoder_rest[slot] then
+		feed(slot, 1, 1)	-- QEMU's pins read low: start at rest
+		encoder_rest[slot] = true
+	end
+	for _ = 1, tonumber(args[i + 1]) or 1 do
+		for _, l in ipairs(levels) do feed(slot, math.floor(l / 2), l % 2) end
+	end
 	events.drain()
-end, "cw|ccw|down|up|hold [SECONDS]", "inject a rotary encoder event" }
+end, "[SLOT] cw|ccw [COUNT]", "turn a controls encoder (default slot 0, the menu encoder)" }
+
+commands.pin = { function(args)
+	local pin, level = tonumber(args[1]), args[2]
+	if not pin or not (level == "0" or level == "1" or level == "off") then
+		return nil, "usage: pin PIN 0|1|off"
+	end
+	require("ui").force(pin, tonumber(level))
+end, "PIN 0|1|off", "a GPIO input's level as the buttons see it (0: pressed; off: the pin's own)" }
 
 commands.latency = { function(args)
 	local main = require "main"

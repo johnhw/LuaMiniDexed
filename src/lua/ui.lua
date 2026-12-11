@@ -1,15 +1,15 @@
--- ui.lua: user interface input, what CUIButtons and CUserInterface did:
---   * polls the GPIO buttons and steps every button (buttons.lua);
---   * MIDI buttons: CCs or notes on the MIDI button channel press them;
---   * maps button events to menu events (M.ButtonEvents, data);
---   * the controls' buttons (controls.buttons): GPIO or MIDI buttons that
---     run actions (actions.lua);
---   * the controls' encoders (controls.encoders): each detent runs the turn
---     action with its step (+1, -1); the switch is a controls button;
---   * the rotary encoder: turns, press-and-turn, and reboot after holding
---     the switch for EncoderRebootHold seconds (default 2 minutes).
--- Button timeouts are in real time (buttons.lua).
--- Menu events go to the menus (menu.lua), after the ui.event hooks.
+-- ui.lua: the controls: buttons and rotary encoders, each bound to actions
+-- (actions.lua) by the controls settings (minidexed.lua):
+--   * controls.encoders: rotary encoders (CControlEncoder, up to 8). Each
+--     detent runs the turn action with its steps (+1 clockwise, -1); while
+--     the switch is held, the press_turn action instead (and the switch's
+--     own triggers do not fire for that press). The switch is a button.
+--   * controls.buttons and controls.midi_buttons: GPIO buttons (pin) and
+--     MIDI buttons (cc: a CC, or a note, on controls.midi_channel).
+-- A button's triggers (click, double_click, long_press, hold) each run an
+-- action (buttons.lua has the timing). The menus are driven by actions
+-- too (up, down, select, ...: actions.lua), through M.menu_event.
+-- Button timeouts are in real time.
 
 local native = require "native"
 local events = require "events"
@@ -21,123 +21,93 @@ local actions = require "actions"
 local N = native
 local M = {}
 
-local EvUI, UIEncoder, UIControl = 3, 1, 2	-- MD_EV_UI, MD_UI_ENCODER, MD_UI_CONTROL
+local EvUI, UIControl = 3, 2		-- MD_EV_UI, MD_UI_CONTROL
 local MaxEncoders = 8			-- CControlEncoder::MaxEncoders
 local Transitions = { full = 4, half = 2, quarter = 1 }
+local Triggers = { "click", "double_click", "long_press", "hold" }
 local Omni, Disabled = 16, 17
 local NoteOff, NoteOn, ControlChange = 0x8, 0x9, 0xB
 local MIDIPins = 128			-- MIDI button "pins" are CC + 128
 
 M.StepInterval = 100			-- us between button steps at least
 
--- Menu events (CUIMenu::TMenuEvent)
-M.Menu = {
-	Select = 2, Back = 3, Home = 4, StepDown = 5, StepUp = 6,
-	PressAndStepDown = 7, PressAndStepUp = 8, PgmUp = 9, PgmDown = 10,
-	BankUp = 11, BankDown = 12, TGUp = 13, TGDown = 14,
-}
-
--- What each button does: [button event] = menu event name
-M.ButtonEvents = {
-	Prev = "StepDown", Next = "StepUp", Back = "Back", Select = "Select",
-	Home = "Home", PgmUp = "PgmUp", PgmDown = "PgmDown", BankUp = "BankUp",
-	BankDown = "BankDown", TGUp = "TGUp", TGDown = "TGDown",
-}
-
--- The buttons, in CUIButtons' order: the settings ButtonPin<name>,
--- ButtonAction<name> and MIDIButton<name>
-M.ButtonNames = { "Prev", "Next", "Back", "Select", "Home", "PgmUp", "PgmDown",
-		  "BankUp", "BankDown", "TGUp", "TGDown" }
-
--- Encoder events (CKY040::TEvent)
-local Clockwise, CounterClockwise, SwitchDown, SwitchUp, SwitchHold = 0, 1, 2, 3, 7
-M.RebootHoldSeconds = 120		-- EncoderRebootHold; 0: never
-
 local list = {}			-- the buttons, in step order
 local by_pin = {}		-- pin -> button
 local midi_levels = {}		-- MIDI pin -> level (1: released)
-local turn_actions = {}		-- controls encoder slot -> its turn action
+local forced = {}		-- GPIO pin -> level set by M.force (tests)
+local encoders = {}		-- encoder slot -> { turn, press_turn, switch }
 local midi_channel = Disabled
 local midi_notes = false	-- MIDI buttons are notes, not CCs
-local shortcut_pin = 0
-local switch_pressed = false
 local last_step = 0
 local now_ms = 0			-- ms since the start, not wrapping
 
 local menus = nil			-- menu.lua (M.set_menus)
 
--- A menu event, unless a ui.event hook uses it up (hooks.lua)
-local function menu(name)
+-- A menu event (menu.lua's M.Events), unless a ui.event hook uses it up
+-- (hooks.lua)
+function M.menu_event(name)
 	if hooks.lists["ui.event"] and hooks.run("ui.event", name) then return end
-	local e = M.Menu[name]
-	if e and menus then menus.event(e) end
+	if menus and menus.Events[name] then menus.event(name) end
 end
-M.menu_event = menu			-- (actions.lua)
 
--- Builds the buttons from a configuration (config.lua) table, as
--- CUIButtons::Initialize does
+local function run(action, steps)
+	if not actions.run(action, steps) then
+		print("ui: no action " .. tostring(action))
+	end
+end
+
+local function level_of(pin)
+	if pin >= MIDIPins then return midi_levels[pin] end
+	return forced[pin] or N.md_gpio_read(pin)
+end
+
+-- Builds the controls from a configuration (config.lua) table
 function M.configure(cfg)
 	cfg = cfg or {}
-	list, by_pin, midi_levels = {}, {}, {}
-	local double = cfg.DoubleClickTimeout or 400
-	local long = cfg.LongPressTimeout or 600
-	if long < double then
-		print(("ui: LongPressTimeout (%d) should not be shorter than DoubleClickTimeout (%d)")
-			:format(long, double))
-		long = double
+	list, by_pin, midi_levels, encoders = {}, {}, {}, {}
+	local timeouts = {
+		double = cfg.DoubleClickTimeout or 400,
+		long = cfg.LongPressTimeout or 400,
+	}
+	if timeouts.long < timeouts.double then
+		print(("ui: controls.long_press (%d) should not be shorter than controls.double_click (%d)")
+			:format(timeouts.long, timeouts.double))
+		timeouts.long = timeouts.double
 	end
-	M.RebootHoldSeconds = cfg.EncoderRebootHold or 120
 
-	local function add(pin)
+	-- A button: a pin, or a CC (or note) on the MIDI button channel; each
+	-- trigger runs an action
+	local function add(c)
+		local pin = c.pin or c.cc + MIDIPins
 		local b = by_pin[pin]
 		if not b then
-			b = buttons.new { double = double, long = long }
+			b = buttons.new(timeouts)
 			b.pin = pin
 			by_pin[pin] = b
 			list[#list + 1] = b
 			if pin >= MIDIPins then
 				midi_levels[pin] = 1
-			elseif N.md_gpio_read(pin) == 0 then	-- an input with pull-up from now
-				-- held already (at boot, or as the settings change):
-				-- nothing until it is released
-				b.last, b.fired = 0, true
+			elseif level_of(pin) == 0 then	-- an input with pull-up from now
+				buttons.held(b)		-- (at boot, or as the settings change)
 			end
 		end
+		for _, t in ipairs(Triggers) do b[t] = c[t] or b[t] end
+		b.hold_time = c.hold_time or b.hold_time
 		return b
 	end
 
-	local Triggers = { click = "click", doubleclick = "double_click", longpress = "long_press" }
-	-- GPIO buttons first, then MIDI buttons (a click only: the MIDIButton
-	-- settings bind no other trigger)
-	for _, name in ipairs(M.ButtonNames) do
-		local pin = cfg["ButtonPin" .. name] or 0
-		if pin ~= 0 then
-			local field = Triggers[cfg["ButtonAction" .. name] or ""]
-			local b = add(pin)
-			if field then b[field] = name end
-		end
-	end
-	for _, name in ipairs(M.ButtonNames) do
-		local cc = cfg["MIDIButton" .. name] or 0
-		if cc ~= 0 then
-			add(cc + MIDIPins).click = name
-		end
-	end
-
-	-- The controls' encoders (in slots 0..7; the rest are freed), and
-	-- their switches as controls buttons
-	local controls = {}
-	turn_actions = {}
+	-- The encoders, in slots 0..7 (the rest are freed)
 	for i = 1, MaxEncoders do
 		local e = (cfg.ControlEncoders or {})[i]
 		if e then
 			local t = Transitions[(e.resolution or "full"):lower()]
 			if N.md_control_encoder(i - 1, e.clock, e.data, t) == 0 then
-				turn_actions[i - 1] = e.turn
-				if e.switch then
-					controls[#controls + 1] = { pin = e.switch, click = e.click,
-						double_click = e.double_click, long_press = e.long_press }
-				end
+				encoders[i - 1] = {
+					turn = e.turn, press_turn = e.press_turn,
+					switch = e.switch and add { pin = e.switch, click = e.click,
+						double_click = e.double_click, long_press = e.long_press,
+						hold = e.hold, hold_time = e.hold_time },
+				}
 			else
 				print(("ui: controls.encoders[%d] cannot be used"):format(i))
 			end
@@ -145,21 +115,19 @@ function M.configure(cfg)
 			N.md_control_encoder(i - 1, 0, 0, 4)
 		end
 	end
-	for _, c in ipairs(cfg.ControlButtons or {}) do controls[#controls + 1] = c end
-
-	-- The controls' buttons: a pin, or a CC (or note) on the MIDI button
-	-- channel; each trigger runs an action
-	for _, c in ipairs(controls) do
-		local b = add(c.pin or c.cc + MIDIPins)
-		for _, field in ipairs { "click", "double_click", "long_press" } do
-			if c[field] then b[field] = { action = c[field] } end
-		end
-	end
+	for _, c in ipairs(cfg.ControlButtons or {}) do add(c) end
+	for _, c in ipairs(cfg.MIDIButtons or {}) do add(c) end
 
 	local ch = cfg.MIDIButtonCh or 0
 	midi_channel = ch == 0 and Disabled or ch <= 16 and ch - 1 or Omni
 	midi_notes = cfg.MIDIButtonNotes == true
-	shortcut_pin = cfg.ButtonPinShortcut or 0
+end
+
+-- A GPIO pin's level as the buttons see it, whatever the pin reads (0
+-- pressed, 1 released; nil: the pin again): for tests, as QEMU has no
+-- inputs
+function M.force(pin, level)
+	forced[pin] = level
 end
 
 -- Steps every button, at most every M.StepInterval us
@@ -171,15 +139,8 @@ function M.tick()
 	now_ms = now_ms + elapsed / 1000
 	for i = 1, #list do
 		local b = list[i]
-		local level = b.pin >= MIDIPins and midi_levels[b.pin] or N.md_gpio_read(b.pin)
-		local event = buttons.step(b, level, now_ms)
-		if type(event) == "table" then
-			if not actions.run(event.action) then
-				print("ui: no action " .. tostring(event.action))
-			end
-		elseif event then
-			menu(M.ButtonEvents[event])
-		end
+		local action = buttons.step(b, level_of(b.pin), now_ms)
+		if action then run(action) end
 	end
 end
 
@@ -210,37 +171,22 @@ function M.midi_button(ch, kind, d1, d2)
 	return true
 end
 
-local function encoder(event, hold)
-	if event == SwitchDown then
-		switch_pressed = true
-	elseif event == SwitchUp then
-		switch_pressed = false
-	elseif event == Clockwise or event == CounterClockwise then
-		local up = event == Clockwise
-		if switch_pressed then
-			-- the switch must not also fire its own events
-			local b = by_pin[shortcut_pin]
-			if b then buttons.reset(b) end
-			menu(up and "PressAndStepUp" or "PressAndStepDown")
-		else
-			menu(up and "StepUp" or "StepDown")
-		end
-	elseif event == SwitchHold then
-		local limit = M.RebootHoldSeconds
-		if limit > 0 and hold >= limit then N.md_reboot() end
+-- An encoder's detents
+local function turned(slot, steps)
+	local e = encoders[slot]
+	if not e then return end
+	local switch = e.switch
+	if e.press_turn and switch and buttons.pressed(switch) then
+		buttons.cancel(switch)	-- the press fires nothing more
+		run(e.press_turn, steps)
+	elseif e.turn then
+		run(e.turn, steps)
 	end
 end
 
 local function raw(event, data, n)
-	if event.kind ~= EvUI then return end
-	if data[0] == UIEncoder and n >= 3 then
-		encoder(data[1], data[2])
-	elseif data[0] == UIControl and n >= 3 then
-		local action = turn_actions[data[1]]
-		local steps = data[2] >= 128 and data[2] - 256 or data[2]
-		if action and not actions.run(action, steps) then
-			print("ui: no action " .. tostring(action))
-		end
+	if event.kind == EvUI and data[0] == UIControl and n >= 3 then
+		turned(data[1], data[2] >= 128 and data[2] - 256 or data[2])
 	end
 end
 

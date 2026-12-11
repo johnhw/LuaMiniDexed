@@ -900,6 +900,32 @@ in safe mode; lit while Lua is stopped or could not start. A full reset sets the
 clears the errors. The fault LED is left out (a warning) if its pin is in use.
 `tests/run-gpio.sh` checks it (`faultled.gz`).
 
+**One native for the performance controls:** `md_tg_control(tg, control, value)`
+(`CMiniDexed::SetTGControl`, a table of trace names) replaces ten natives (sustain,
+sostenuto, hold, panic, notes off, mod wheel, breath, foot, aftertouch, refresh);
+`midi.Control` names them, and Reset All Controllers resets a list. `md_master_volume_step`
+replaces the volume get and change. `luaapi.h` is grouped by subsystem. Traces unchanged.
+
+**One input model:** every button and encoder is a control whose triggers run actions. The
+menu encoder is `controls.encoders[1]` (a `CControlEncoder`; Circle's `CKY040` and the
+`MD_UI_ENCODER` event are gone): `turn = "menu"`, `press_turn = "menu_press"` (the
+shortcuts: a turn while the switch is held, which then fires nothing else), its switch's
+click/double click/long press bound to select/home/back, and a new trigger, `hold`
+(`hold_time` ms: 120000, `reboot`), replacing `EncoderRebootHold`. The MIDI buttons are
+`controls.midi_buttons` (CCs or notes bound to the menu actions); `controls.midi_channel`,
+`.midi_notes`, `.double_click`, `.long_press` are the old button settings. The `buttons`,
+`midi_buttons` and `encoder` sections are gone; `tools/ini2lua.py` converts the old
+`ButtonPin*`/`ButtonAction*`/`MIDIButton*`/`Encoder*` keys (and the hardware overrides) into
+the lists, leaving out pins and CCs that cannot be one, and `--set` takes a setting's path
+with a Lua value. Menu events are names (`select`, `up`, `press_up`, ...), the same as their
+actions; the `ui.event` hook gets them. The console's `encoder [SLOT] cw|ccw` turns a
+controls encoder and `pin PIN 0|1|off` sets a GPIO input's level for the buttons (QEMU has
+no inputs), so the UI test now runs the encoder's switch. Checked: the menu and UI tests
+give the old event sequences exactly (numbers mapped to names), `config-equiv.sh` checks
+the conversion of the old keys against the old loader's settings. The fault LED test now
+checks the LED's level at the end (whether a reset printed "off" depended on the blink
+phase).
+
 ## Open problems
 
 1. **Main-loop stalls.**

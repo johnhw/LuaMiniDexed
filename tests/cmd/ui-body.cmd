@@ -1,4 +1,7 @@
 # UI input cases, run by ui.cmd (tests/run-ui.sh)
+# the menu encoder's switch (pin 11) released: QEMU's pins read low
+pin 11 1
+wait 30
 trace menu on
 trace synth on
 # MIDI buttons as CCs (MIDIButton* = 46..56 by default): press and release
@@ -74,15 +77,20 @@ midi 90 41 64
 wait 30
 midi 80 41 00
 wait 30
-# the encoder: turn, press and turn, hold (no reboot below 120 s)
+# the menu encoder: turn, press and turn (shortcuts; no click on the
+# release), turn; a long press of the switch (back)
 encoder cw
 encoder cw
 encoder ccw
-encoder down
+pin 11 0
+wait 30
 encoder cw
 encoder ccw
-encoder up
+pin 11 1
+wait 30
 encoder ccw
-encoder hold 5
+pin 11 0
+wait 600
+pin 11 1
 wait 100
 trace all off

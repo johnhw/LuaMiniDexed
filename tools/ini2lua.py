@@ -19,7 +19,9 @@
 #       src/config/minidexed.lua holds) rather than from the old ones; then INI,
 #       the files and the --set values change only the settings they name.
 #       (src/config/minidexed.lua is "ini2lua.py config --defaults"; the hardware
-#       files are "--defaults --set-file hwconfig/NAME.override".)
+#       files are "--defaults --set-file hwconfig/NAME.override".) A KEY may
+#       be a setting's path in minidexed.lua, its VALUE then Lua: --set
+#       'controls.encoders={}'.
 #   ini2lua.py performance IN [-o OUT] [--doc]
 #       one performance file, or (IN a directory) every *.ini under it,
 #       each to a .lua file next to it. --doc: with comments on every
@@ -30,6 +32,9 @@
 # out), so a converted file gives the same settings, except:
 #   - an empty number ("SPIBus=") is not set, as the comments in the old
 #     minidexed.ini meant (they read it as 0: an SPI bus was opened);
+#   - the buttons, MIDI buttons and the rotary encoder (ButtonPin*,
+#     ButtonAction*, MIDIButton*, Encoder*) are controls (controls.encoders,
+#     .buttons, .midi_buttons), their triggers bound to the menu actions;
 #   - names the old version did not know are listed in comments at the end.
 #
 # The layout and the comments of the settings file come from this
@@ -271,7 +276,9 @@ def lua_string(s):
     return "".join(out)
 
 
-def lua_value(v, hexadecimal=False):
+def lua_value(v, hexadecimal=False, indent=None):
+    """v as Lua. indent: a list's items on lines of their own, indented
+    so (the closing brace one tab less)."""
     if v is None:
         return "nil"
     if isinstance(v, bool):
@@ -280,7 +287,54 @@ def lua_value(v, hexadecimal=False):
         return ("0x%02X" % v) if hexadecimal and v else str(v)
     if isinstance(v, dict):
         return "{ " + ", ".join("%s = %s" % (k, lua_value(x)) for k, x in v.items()) + " }"
+    if isinstance(v, list):
+        if not v:
+            return "{}"
+        if indent is None:
+            return "{ " + ", ".join(lua_value(x) for x in v) + " }"
+        return "{\n" + "".join("%s%s,\n" % (indent, lua_value(x)) for x in v) + indent[:-1] + "}"
     return lua_string(v)
+
+
+def parse_lua_table(text):
+    """A Lua table constructor of strings, whole numbers, booleans and
+    tables, as Python: a list, or a dict if it has named fields."""
+    tokens = re.findall(r'"(?:[^"\\]|\\.)*"|-?0[xX][0-9a-fA-F]+|-?\d+|[A-Za-z_]\w*|[{}=,;]|--[^\n]*|\S',
+                        text)
+    tokens = [t for t in tokens if not t.startswith("--")]
+    pos = 0
+
+    def value():
+        nonlocal pos
+        t = tokens[pos]
+        pos += 1
+        if t == "{":
+            items, fields = [], {}
+            while tokens[pos] != "}":
+                if re.fullmatch(r"[A-Za-z_]\w*", tokens[pos]) and tokens[pos + 1] == "=":
+                    key = tokens[pos]
+                    pos += 2
+                    fields[key] = value()
+                else:
+                    items.append(value())
+                if tokens[pos] in (",", ";"):
+                    pos += 1
+            pos += 1
+            if fields and items:
+                raise ValueError("a table with items and fields")
+            return fields if fields else items
+        if t in ("true", "false"):
+            return t == "true"
+        if t.startswith('"'):
+            return t[1:-1].replace('\\"', '"')
+        if t == "nil":
+            return None
+        return int(t, 0) if not t.startswith("-") else -int(t[1:], 0)
+
+    v = value()
+    if pos != len(tokens):
+        raise ValueError("more after the table")
+    return v
 
 
 def parse_lua_value(text):
@@ -296,6 +350,8 @@ def parse_lua_value(text):
         return int(text)
     if re.fullmatch(r"0[xX][0-9a-fA-F]+", text):
         return int(text, 16)
+    if text.startswith("{"):
+        return parse_lua_table(text)
     return text		# a name (resolved by the caller)
 
 
@@ -379,6 +435,13 @@ OLD_CONFIG = {
 }
 
 
+def local_table(src, name):
+    """The value of "local NAME = { ... }" in a Lua source (a default)."""
+    m = (re.search(r"^local %s = (\{[^\n]*\})\s*$" % name, src, re.M)
+         or re.search(r"^local %s = (\{\n.*?^\})" % name, src, re.M | re.S))
+    return parse_lua_table(m.group(1))
+
+
 @functools.lru_cache(maxsize=None)
 def config_schema():
     """config.lua's sections and settings: ([(name, comment)], [entry])."""
@@ -395,6 +458,8 @@ def config_schema():
         default = parse_lua_value(default)
         if isinstance(default, str) and default in consts:
             default = int(consts[default])
+        elif isinstance(default, str) and re.fullmatch(r"[A-Z_]+", default):
+            default = local_table(src, default)
         entries.append({"path": path, "name": name, "kind": kind, "default": default,
                         "comment": (comment or "").replace('\\"', '"')})
     return sections, entries
@@ -454,13 +519,78 @@ def old_config_default(name, new_default):
     return default
 
 
+# The old versions' buttons, MIDI buttons and rotary encoder: this version
+# has them as controls (controls.encoders, .buttons, .midi_buttons), each
+# trigger bound to an action. The button names and their actions:
+LEGACY_BUTTONS = [("Prev", "down"), ("Next", "up"), ("Back", "back"), ("Select", "select"),
+                  ("Home", "home"), ("PgmUp", "program_up"), ("PgmDown", "program_down"),
+                  ("BankUp", "bank_up"), ("BankDown", "bank_down"), ("TGUp", "tg_up"),
+                  ("TGDown", "tg_down")]
+LEGACY_TRIGGERS = {"click": "click", "doubleclick": "double_click", "longpress": "long_press"}
+LEGACY_CONTROLS = (["ButtonPin" + b for b, _ in LEGACY_BUTTONS] + ["ButtonPinShortcut"]
+                   + ["ButtonAction" + b for b, _ in LEGACY_BUTTONS]
+                   + ["MIDIButton" + b for b, _ in LEGACY_BUTTONS]
+                   + ["EncoderEnabled", "EncoderPinClock", "EncoderPinData",
+                      "EncoderRebootHold", "EncoderResolution"])
+# This version's default controls, in the old settings (for --defaults)
+LEGACY_NEW_DEFAULTS = {k: 0 if k.startswith("ButtonPin") else "" for k in LEGACY_CONTROLS
+                       if k.startswith("Button")}
+LEGACY_NEW_DEFAULTS.update({"MIDIButton" + b: 46 + i for i, (b, _) in enumerate(LEGACY_BUTTONS)})
+LEGACY_NEW_DEFAULTS.update(
+    ButtonPinBack=11, ButtonActionBack="longpress", ButtonPinSelect=11,
+    ButtonActionSelect="click", ButtonPinHome=11, ButtonActionHome="doubleclick",
+    ButtonPinShortcut=11, EncoderEnabled=True, EncoderPinClock=10, EncoderPinData=9,
+    EncoderRebootHold=120, EncoderResolution="full")
+
+
+def legacy_controls(v):
+    """The controls of the old settings v (name: value): (encoders, buttons,
+    midi_buttons). A pin or CC that cannot be one (it never worked) is
+    left out."""
+    def pin_ok(p):
+        return 1 <= p <= 53
+
+    pins = {}				# pin: button
+    for name, action in LEGACY_BUTTONS:
+        pin, trigger = v["ButtonPin" + name], LEGACY_TRIGGERS.get(v["ButtonAction" + name])
+        if pin_ok(pin) and trigger:
+            pins.setdefault(pin, {})[trigger] = action
+    triggers = ["click", "double_click", "long_press"]
+
+    def ordered(b):
+        return {t: b[t] for t in triggers if t in b}
+
+    encoders = []
+    clock, data, switch = v["EncoderPinClock"], v["EncoderPinData"], v["ButtonPinShortcut"]
+    if v["EncoderEnabled"] and pin_ok(clock) and pin_ok(data) and clock != data:
+        e = {"clock": clock, "data": data, "turn": "menu"}
+        if pin_ok(switch) and switch not in (clock, data):
+            e.update(switch=switch, press_turn="menu_press")
+            e.update(ordered(pins.pop(switch, {})))
+            if v["EncoderRebootHold"]:
+                e.update(hold="reboot", hold_time=v["EncoderRebootHold"] * 1000)
+        if v["EncoderResolution"] != "full":
+            e["resolution"] = v["EncoderResolution"]
+        encoders.append(e)
+    buttons = [dict(pin=pin, **ordered(b)) for pin, b in sorted(pins.items())]
+    midi = [{"cc": v["MIDIButton" + name], "click": action}
+            for name, action in LEGACY_BUTTONS if 1 <= v["MIDIButton" + name] <= 127]
+    return encoders, buttons, midi
+
+
 def convert_config(inputs, defaults, warn):
     """inputs: [(label, text)] of ini text, applied in order. Returns the
     Lua text."""
     sections, entries = config_schema()
     names = {e["name"] for e in entries}
-    missing = {RENAMED.get(k, k) for k in OLD_CONFIG} - names
+    missing = {RENAMED.get(k, k) for k in OLD_CONFIG} - names - set(LEGACY_CONTROLS)
     assert not missing, "config.lua lacks %s" % sorted(missing)
+    by_path = {e["path"]: e["name"] for e in entries}
+    if defaults:
+        legacy = dict(LEGACY_NEW_DEFAULTS)
+    else:
+        legacy = {k: old_config_default(k, None) for k in LEGACY_CONTROLS}
+    legacy_set = False
     new_default = {e["name"]: e["default"] for e in entries}
     kinds = {e["name"]: e["kind"] for e in entries}
     values = {}
@@ -473,6 +603,18 @@ def convert_config(inputs, defaults, warn):
             warn("%s: syntax error in line %d: what follows it is lost (as before)" % (label, err))
             notes.append("%s: syntax error in line %d; the settings after it were not read" % (label, err))
         for key, raw in props.items():
+            if key in by_path:		# this version's name: a Lua value
+                try:
+                    values[by_path[key]] = parse_lua_value(raw)
+                except (ValueError, IndexError):
+                    warn("%s: %s: not a Lua value: %s" % (label, key, raw))
+                continue
+            if key in LEGACY_CONTROLS:
+                v = old_config_value(key, raw)
+                if v is not None:
+                    legacy[key] = v
+                legacy_set = True
+                continue
             if key in OLD_CONFIG:
                 v = old_config_value(key, raw)
             elif key in kinds and kinds[key] in ("bool", "number", "string", "ip"):
@@ -484,6 +626,9 @@ def convert_config(inputs, defaults, warn):
             if v is None:		# not valid, or empty: the default
                 v = new_default[key] if defaults else old_config_default(key, new_default[key])
             values[key] = v
+    if legacy_set or not defaults:
+        (values["ControlEncoders"], values["ControlButtons"],
+         values["MIDIButtons"]) = legacy_controls(legacy)
     return write_config(sections, entries, values, notes)
 
 
@@ -508,25 +653,18 @@ def write_config(sections, entries, values, notes):
         out.append("-- " + comment)
         out.append("%s = {" % section)
         lines = []			# (code, comment)
-        i = 0
-        while i < len(items):
-            e = items[i]
+        for e in items:
             parts = e["path"].split(".")
-            if len(parts) == 3:		# a group: one line
-                group = [x for x in items if x["path"].split(".")[1] == parts[1]]
-                fields = ", ".join("%s = %s" % (x["path"].split(".")[2], lua_value(values[x["name"]]))
-                                   for x in group)
-                comment = "; ".join(x["comment"] for x in group if x["comment"])
-                lines.append(("%s = { %s }," % (parts[1], fields), comment))
-                i += len(group)
-                continue
             v = values[e["name"]]
             hexadecimal = e["name"].endswith("I2CAddress")
-            lines.append(("%s = %s," % (parts[1], lua_value(v, hexadecimal)), e["comment"]))
-            i += 1
-        width = max(len(code) for code, _ in lines)
+            lines.append(("%s = %s," % (parts[1], lua_value(v, hexadecimal, "\t\t")), e["comment"]))
+        width = max(len(code) for code, _ in lines if "\n" not in code)
         for code, comment in lines:
-            if comment:
+            if "\n" in code:		# a list: the comment above it
+                if comment:
+                    out.append("\t-- " + comment)
+                out.append("\t" + code)
+            elif comment:
                 out.append("\t%s%s-- %s" % (code, " " * (width - len(code) + 2), comment))
             else:
                 out.append("\t" + code)

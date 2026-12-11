@@ -26,17 +26,19 @@ local M = {}
 
 local PendingUpdate, PendingParameter = S.Redraw, S.RedrawParameter
 
--- Menu events (CUIMenu::TMenuEvent)
-local Update, UpdateParameter, Select, Back, Home = 0, 1, 2, 3, 4
-local StepDown, StepUp, PressAndStepDown, PressAndStepUp = 5, 6, 7, 8
-local PgmUp, PgmDown, BankUp, BankDown, TGUp, TGDown = 9, 10, 11, 12, 13, 14
-M.Events = {
-	Update = Update, UpdateParameter = UpdateParameter, Select = Select,
-	Back = Back, Home = Home, StepDown = StepDown, StepUp = StepUp,
-	PressAndStepDown = PressAndStepDown, PressAndStepUp = PressAndStepUp,
-	PgmUp = PgmUp, PgmDown = PgmDown, BankUp = BankUp, BankDown = BankDown,
-	TGUp = TGUp, TGDown = TGDown,
-}
+-- The menu events, by name (the actions of the same names, actions.lua,
+-- send them): update and update_parameter redraw
+local Update, UpdateParameter = "update", "update_parameter"
+local Select, Back, Home = "select", "back", "home"
+local StepDown, StepUp, PressAndStepDown, PressAndStepUp = "down", "up", "press_down", "press_up"
+local PgmUp, PgmDown, BankUp, BankDown = "program_up", "program_down", "bank_up", "bank_down"
+local TGUp, TGDown = "tg_up", "tg_down"
+M.Events = {}
+for _, e in ipairs { Update, UpdateParameter, Select, Back, Home, StepDown, StepUp,
+		     PressAndStepDown, PressAndStepUp, PgmUp, PgmDown, BankUp, BankDown,
+		     TGUp, TGDown } do
+	M.Events[e] = e
+end
 
 local Omni, Disabled = 16, 17		-- CMIDIDevice
 local NoOP = 6				-- CMiniDexed::NoOP
@@ -1098,8 +1100,8 @@ end
 
 -- Handles a menu event (CUIMenu::EventHandler)
 function handle(event)
-	if event >= Select and trace.enabled("menu") then
-		trace.write("menu", "event %u", event)
+	if event ~= Update and event ~= UpdateParameter and trace.enabled("menu") then
+		trace.write("menu", "event %s", event)
 	end
 
 	if event == Back then

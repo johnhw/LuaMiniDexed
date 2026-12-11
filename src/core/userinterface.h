@@ -21,7 +21,6 @@
 #define _userinterface_h
 
 #include "config.h"
-#include <sensor/ky040.h>
 #include <display/hd44780device.h>
 #include <display/ssd1306device.h>
 #include <display/st7789device.h>
@@ -32,10 +31,9 @@
 
 class CMiniDexed;
 
-// The display and the rotary encoder. The menus, the buttons (polled by
-// Lua through md_gpio_read) and the MIDI buttons are Lua's (lua/ui.lua,
-// lua/menu.lua): the encoder's events and the MIDI button messages go to
-// the "ui" event device.
+// The display, and the "ui" event device that the controls' encoders
+// (encoder.h) send their detents to. The controls and the menus are Lua's
+// (lua/ui.lua, lua/menu.lua).
 class CUserInterface
 {
 public:
@@ -58,15 +56,9 @@ public:
 	unsigned SetLCDChunk (unsigned nBytes);
 	static const unsigned MaxLCDChunk = 256;
 
-	// An encoder event, as if the encoder had sent it (for tests)
-	void InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds);
-
 private:
 	void LCDWrite (const char *pString);
 	void LCDFlush (unsigned nMaxBytes);
-
-	void EncoderEventHandler (CKY040::TEvent Event);
-	static void EncoderEventStub (CKY040::TEvent Event, void *pParam);
 
 private:
 	CGPIOManager *m_pGPIOManager;
@@ -81,11 +73,7 @@ private:
 	CST7789Device  *m_pST7789;
 	CWriteBufferDevice *m_pLCDBuffered;
 
-	CKY040 *m_pRotaryEncoder;
-
 	unsigned m_nEventDevice;	// "ui"
-	unsigned m_nInjectedHoldSeconds;
-	bool m_bInjecting;		// the event is InjectEncoderEvent's
 	unsigned m_nLCDWrites;
 	unsigned m_nLCDChunk;
 	unsigned m_nLCDQueued;

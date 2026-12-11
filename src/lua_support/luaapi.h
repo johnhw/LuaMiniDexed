@@ -69,7 +69,6 @@ class CUserInterface;
 		MD_EV_KEYS = 2,		/* USB keyboard report: modifiers, */	\
 					/* 6 key codes */			\
 		MD_EV_UI = 3,		/* UI input (device "ui"): */		\
-		MD_UI_ENCODER = 1,	/*   1, CKY040::TEvent, hold seconds */	\
 		MD_UI_CONTROL = 2	/*   2, controls encoder slot, steps */	\
 					/*   (signed: +1 or -1) */		\
 	};								\
@@ -256,7 +255,6 @@ extern "C"
 	X (void, md_net_test_link, (int nState))	/* 0 down, 1 up, -1 real */ \
 	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG < 0: effects */ \
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
-	X (void, md_test_encoder, (unsigned nEvent, unsigned nHoldSeconds)) \
 	/* Clock and data levels to a controls encoder, as its pins would */ \
 	X (void, md_test_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData))
 

@@ -56,6 +56,76 @@ for _, e in ipairs(new.schema) do
 end
 local new_count = 0
 
+-- The old buttons, MIDI buttons and encoder are controls now: what the old
+-- settings o give (as tools/ini2lua.py converts them, written again here)
+local Buttons = { { "Prev", "down" }, { "Next", "up" }, { "Back", "back" },
+	{ "Select", "select" }, { "Home", "home" }, { "PgmUp", "program_up" },
+	{ "PgmDown", "program_down" }, { "BankUp", "bank_up" }, { "BankDown", "bank_down" },
+	{ "TGUp", "tg_up" }, { "TGDown", "tg_down" } }
+local Triggers = { click = "click", doubleclick = "double_click", longpress = "long_press" }
+local Resolutions = { [4] = "full", [2] = "half", [1] = "quarter" }
+local legacy = { EncoderEnabled = true, EncoderPinClock = true, EncoderPinData = true,
+	EncoderRebootHold = true, EncoderResolution = true, EncoderDetents = true,
+	ButtonPinShortcut = true, ControlEncoders = true, ControlButtons = true, MIDIButtons = true }
+for _, b in ipairs(Buttons) do
+	legacy["ButtonPin" .. b[1]], legacy["ButtonAction" .. b[1]] = true, true
+	legacy["MIDIButton" .. b[1]] = true
+end
+-- (pins and CCs that cannot be one never worked: none)
+local function pin_ok(p) return p >= 1 and p <= 53 end
+local function controls(o)
+	local pins, order = {}, {}
+	for _, b in ipairs(Buttons) do
+		local pin, t = o["ButtonPin" .. b[1]] or 0, Triggers[o["ButtonAction" .. b[1]] or ""]
+		if pin_ok(pin) and t then
+			if not pins[pin] then pins[pin] = {}; order[#order + 1] = pin end
+			pins[pin][t] = b[2]
+		end
+	end
+	local encoders = {}
+	local clock, data = o.EncoderPinClock, o.EncoderPinData
+	if (o.EncoderEnabled == true or o.EncoderEnabled == 1) and pin_ok(clock) and pin_ok(data)
+	   and clock ~= data then
+		local e = { clock = clock, data = data, turn = "menu" }
+		local sw = o.ButtonPinShortcut or 0
+		if pin_ok(sw) and sw ~= clock and sw ~= data then
+			e.switch, e.press_turn = sw, "menu_press"
+			for t, a in pairs(pins[sw] or {}) do e[t] = a end
+			pins[sw] = nil
+			if (o.EncoderRebootHold or 0) ~= 0 then
+				e.hold, e.hold_time = "reboot", o.EncoderRebootHold * 1000
+			end
+		end
+		local r = o.EncoderResolution or Resolutions[o.EncoderDetents]
+		if r ~= "full" then e.resolution = r end
+		encoders[1] = e
+	end
+	local buttons = {}
+	table.sort(order)
+	for _, pin in ipairs(order) do
+		if pins[pin] then
+			local b = { pin = pin }
+			for t, a in pairs(pins[pin]) do b[t] = a end
+			buttons[#buttons + 1] = b
+		end
+	end
+	local midi = {}
+	for _, b in ipairs(Buttons) do
+		local cc = o["MIDIButton" .. b[1]] or 0
+		if cc >= 1 and cc <= 127 then midi[#midi + 1] = { cc = cc, click = b[2] } end
+	end
+	return { ControlEncoders = encoders, ControlButtons = buttons, MIDIButtons = midi }
+end
+local function serial(v)
+	if type(v) ~= "table" then return tostring(v) end
+	local keys = {}
+	for k in pairs(v) do keys[#keys + 1] = k end
+	table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+	local parts = {}
+	for _, k in ipairs(keys) do parts[#parts + 1] = tostring(k) .. "=" .. serial(v[k]) end
+	return "{" .. table.concat(parts, ",") .. "}"
+end
+
 local failed, same, allowed = 0, 0, 0
 -- settings since renamed (tools/ini2lua.py RENAMED): old name, new name
 local renamed = { LuaWatchdogTakeover = "LuaLateNote" }
@@ -81,6 +151,30 @@ for _, pf in ipairs(platforms) do
 		local keys = {}
 		for k in pairs(o) do keys[k] = true end
 		for k in pairs(n) do keys[new_name[k] or k] = true end
+		-- (an empty number is not set: its default, as below)
+		local o2, empty = {}, false
+		for k, v in pairs(o) do o2[k] = v end
+		for k in pairs(legacy) do
+			local s = old_settings[k]
+			if raw[k] == "" and s and (s[2] == "number" or s[2] == "bool") then
+				o2[k], empty = s[3], true
+				if s[2] == "bool" then o2[k] = s[3] ~= 0 end
+			end
+		end
+		local want_controls, as_before = controls(o2), controls(o)
+		for k, want in pairs(want_controls) do
+			if serial(want) == serial(n[k]) then
+				if empty and serial(as_before[k]) ~= serial(n[k]) then
+					allowed = allowed + 1
+				else
+					same = same + 1
+				end
+			else
+				failed = failed + 1
+				new_print(("%s: %s: old settings give %s, new %s"):format(f, k, serial(want), serial(n[k])))
+			end
+		end
+		for k in pairs(keys) do if legacy[k] then keys[k] = nil end end
 		for k in pairs(keys) do
 			local want, got = o[k], n[renamed[k] or k]
 			local why = nil

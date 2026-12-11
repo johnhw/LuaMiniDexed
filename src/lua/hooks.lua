@@ -45,7 +45,7 @@
 --   midi.out (device, data, n, cable)
 --       a message Lua sends (midi.send). true: not sent.
 --   ui.event (name)
---       a menu event from the buttons or the encoder ("Select", "StepUp",
+--       a menu event (menu.lua's M.Events: "select", "up", "press_up",
 --       ...), before the menus. true: used up.
 --   menu.build (menus)
 --       the menus were built (menu.lua, M.menus): add or change items.

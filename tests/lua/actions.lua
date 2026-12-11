@@ -1,5 +1,5 @@
 -- Test of the actions (lua/actions.lua) and of the controls settings
--- (config.lua's "buttons" kind). Run with the console command "test
+-- (config.lua's "buttons" and "encoders" kinds). Run with the console command "test
 -- actions". Each check logs a line only if it fails; the hash covers every
 -- check's name and result. Leaves the output unmuted, the master volume and
 -- the tune offset as they were.
@@ -83,8 +83,8 @@ function M.run(log)
 
 	-- The settings: controls.buttons
 	local function buttons(v)
-		local c, w = config.resolve({ controls = { buttons = v } })
-		return c.ControlButtons ~= nil, table.concat(w, "; ")
+		local _, w = config.resolve({ controls = { buttons = v } })
+		return #w == 0, table.concat(w, "; ")
 	end
 	check("buttons pin", buttons { { pin = 5, click = "mute" } }, true)
 	check("buttons cc", buttons { { cc = 20, long_press = "tune_reset", double_click = "panic" } }, true)
@@ -94,15 +94,19 @@ function M.run(log)
 	check("buttons bad pin", buttons { { pin = 60, click = "mute" } }, false)
 	check("buttons bad field", buttons { { pin = 5, clik = "mute" } }, false)
 	check("buttons not a list", buttons { x = { pin = 5, click = "mute" } }, false)
+	check("buttons hold", buttons { { pin = 5, hold = "reboot", hold_time = 3000 } }, true)
+	check("buttons bad hold time", buttons { { pin = 5, hold = "reboot", hold_time = 0 } }, false)
+	check("buttons hold time only", buttons { { pin = 5, hold_time = 3000 } }, false)
 	check("buttons warning", select(2, buttons { { pin = 5 } }),
-	      "controls.buttons: a table is not a list of { pin = ... or cc = ..., click, double_click, long_press = \"action\" }")
+	      "controls.buttons: a table is not a list of { pin = ... or cc = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }")
 
 	-- The settings: controls.encoders, and pins in use
 	local function encoders(v, more)
 		local root = { controls = { encoders = v } }
 		for k, x in pairs(more or {}) do root[k] = x end
 		local c, w = config.resolve(root)
-		return c.ControlEncoders and #c.ControlEncoders, table.concat(w, "; ")
+		w = table.concat(w, "; ")
+		return not w:find(" is not ") and #c.ControlEncoders or nil, w	-- nil: not valid
 	end
 	local E = { clock = 17, data = 27, turn = "volume" }
 	check("encoders one", encoders { E }, 1)
@@ -117,11 +121,14 @@ function M.run(log)
 	local nine = {}
 	for i = 1, 9 do nine[i] = { clock = 2 * i + 12, data = 2 * i + 13, turn = "volume" } end
 	check("encoders nine", encoders(nine), nil)
-	check("encoders menu pin", encoders { { clock = 10, data = 27, turn = "volume" } }, 0)
-	check("encoders menu pin warning", select(2, encoders { { clock = 10, data = 27, turn = "volume" } }),
-	      "controls.encoders[1]: pin 10 is used by encoder.pin_clock (left out)")
-	check("encoders menu encoder off", encoders({ { clock = 10, data = 27, turn = "volume" } },
-		{ encoder = { enabled = false } }), 1)
+	check("encoders press_turn", encoders { { clock = 17, data = 27, switch = 22, turn = "menu",
+		press_turn = "menu_press", hold = "reboot", hold_time = 120000 } }, 1)
+	check("encoders press_turn without switch", encoders { { clock = 17, data = 27, turn = "menu",
+		press_turn = "menu_press" } }, nil)
+	check("encoders default", encoders(nil), 1)
+	check("encoders reset pin", encoders({ E }, { reset_button = { pin = 17 } }), 0)
+	check("encoders reset pin warning", select(2, encoders({ E }, { reset_button = { pin = 17 } })),
+	      "controls.encoders[1]: pin 17 is used by reset_button.pin (left out)")
 	check("encoders twice", encoders { E, { clock = 5, data = 27, turn = "tune" } }, 1)
 	check("encoders led", encoders({ E }, { midi_led = { pin = 27 } }), 0)
 	local c, w = config.resolve({ controls = { encoders = { { clock = 17, data = 27, switch = 22,

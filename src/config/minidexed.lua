@@ -98,54 +98,31 @@ st7789 = {
 	small_font = false,
 }
 
--- GPIO buttons: GPIO pin (0: none) and action (click, doubleclick, longpress)
-buttons = {
-	prev = { pin = 0, action = "" },
-	next = { pin = 0, action = "" },
-	back = { pin = 11, action = "longpress" },
-	select = { pin = 11, action = "click" },
-	home = { pin = 11, action = "doubleclick" },
-	shortcut = { pin = 11 },                      -- held with the encoder: shortcuts
-	pgm_up = { pin = 0, action = "" },
-	pgm_down = { pin = 0, action = "" },
-	bank_up = { pin = 0, action = "" },
-	bank_down = { pin = 0, action = "" },
-	tg_up = { pin = 0, action = "" },
-	tg_down = { pin = 0, action = "" },
-	double_click_timeout = 400,                   -- ms
-	long_press_timeout = 400,                     -- ms
-}
-
--- MIDI buttons: a CC (or note) number per button, 0: none
-midi_buttons = {
-	channel = 17,    -- 0: off, 1-16, 17: any
-	notes = false,   -- true: note numbers (note on is pressed), not CCs
-	prev = 46,
-	next = 47,
-	back = 48,
-	select = 49,
-	home = 50,
-	pgm_up = 51,
-	pgm_down = 52,
-	bank_up = 53,
-	bank_down = 54,
-	tg_up = 55,
-	tg_down = 56,
-}
-
--- KY-040 rotary encoder
-encoder = {
-	enabled = true,
-	pin_clock = 10,
-	pin_data = 9,
-	resolution = "full",  -- full, half or quarter
-	reboot_hold = 120,    -- seconds the switch is held to reboot, 0: never
-}
-
--- Controls: buttons and rotary encoders that run actions (lua/actions.lua: mute, volume_up, tune_down:5, ...)
+-- Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (lua/actions.lua: select, menu, mute, volume_up, tune_down:5, ...)
 controls = {
-	encoders = nil,  -- rotary encoders (8 at most): each detent runs the turn action with +1 or -1 steps; the switch pin is a button. E.g. { { clock = 17, data = 27, switch = 22, turn = "volume:4", click = "mute" } }; resolution: full (default), half or quarter
-	buttons = nil,   -- GPIO (pin) or MIDI (cc, on midi_buttons.channel) buttons, e.g. { { pin = 5, click = "mute", long_press = "tune_reset" } }
+	double_click = 400,  -- ms
+	long_press = 400,    -- ms
+	midi_channel = 17,   -- the MIDI buttons' channel: 0 off, 1-16, 17 any
+	midi_notes = false,  -- MIDI buttons are notes (note on is pressed), not CCs
+	-- rotary encoders (8 at most): each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter
+	encoders = {
+		{ clock = 10, data = 9, turn = "menu", switch = 11, press_turn = "menu_press", click = "select", double_click = "home", long_press = "back", hold = "reboot", hold_time = 120000 },
+	},
+	buttons = {},        -- GPIO buttons, e.g. { pin = 5, click = "mute", long_press = "tune_reset" }; hold (with hold_time, ms) fires once when held that long
+	-- MIDI buttons: a CC (or note) number on midi_channel each
+	midi_buttons = {
+		{ cc = 46, click = "down" },
+		{ cc = 47, click = "up" },
+		{ cc = 48, click = "back" },
+		{ cc = 49, click = "select" },
+		{ cc = 50, click = "home" },
+		{ cc = 51, click = "program_up" },
+		{ cc = 52, click = "program_down" },
+		{ cc = 53, click = "bank_up" },
+		{ cc = 54, click = "bank_down" },
+		{ cc = 55, click = "tg_up" },
+		{ cc = 56, click = "tg_down" },
+	},
 }
 
 -- Network

@@ -24,7 +24,6 @@
 #include "encoder.h"
 #include <circle/logger.h>
 #include <circle/string.h>
-#include <circle/startup.h>
 #include <string.h>
 #include <assert.h>
 
@@ -37,9 +36,6 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 	m_pConfig (pConfig),
 	m_pLCD (0),
 	m_pLCDBuffered (0),
-	m_pRotaryEncoder (0),
-	m_nInjectedHoldSeconds (0),
-	m_bInjecting (false),
 	m_nLCDWrites (0),
 	m_nLCDChunk (100),
 	m_nLCDQueued (0)
@@ -49,7 +45,6 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 
 CUserInterface::~CUserInterface (void)
 {
-	delete m_pRotaryEncoder;
 	delete m_pLCDBuffered;
 	delete m_pLCD;
 }
@@ -181,25 +176,6 @@ bool CUserInterface::Initialize (void)
 
 	CControlEncoder::Initialize (m_pGPIOManager, m_nEventDevice);
 
-	if (m_pConfig->GetEncoderEnabled ())
-	{
-		m_pRotaryEncoder = new CKY040 (m_pConfig->GetEncoderPinClock (),
-					       m_pConfig->GetEncoderPinData (),
-					       m_pConfig->GetButtonPinShortcut (),
-					       m_pGPIOManager,
-					       m_pConfig->GetEncoderDetents ());
-		assert (m_pRotaryEncoder);
-
-		if (!m_pRotaryEncoder->Initialize ())
-		{
-			return false;
-		}
-
-		m_pRotaryEncoder->RegisterEventHandler (EncoderEventStub, this);
-
-		LOGDBG ("Rotary encoder initialized");
-	}
-
 	return true;
 }
 
@@ -273,39 +249,4 @@ void CUserInterface::LCDWrite (const char *pData, size_t nLength)
 			m_nLCDQueued += nWritten;
 		}
 	}
-}
-
-// To lua/ui.lua. If Lua does not take it, holding the switch for two
-// minutes still reboots.
-void CUserInterface::EncoderEventHandler (CKY040::TEvent Event)
-{
-	unsigned nHold = m_nInjectedHoldSeconds;
-	if (Event == CKY040::EventSwitchHold && m_pRotaryEncoder && !m_bInjecting)
-	{
-		nHold = m_pRotaryEncoder->GetHoldSeconds ();
-	}
-
-	u8 Data[] = { MD_UI_ENCODER, (u8) Event, (u8) (nHold > 255 ? 255 : nHold) };
-	if (!CLuaAPI::PushRaw (m_nEventDevice, MD_EV_UI, Data, sizeof Data)
-	    && Event == CKY040::EventSwitchHold && nHold >= 120)
-	{
-		reboot ();
-	}
-}
-
-void CUserInterface::EncoderEventStub (CKY040::TEvent Event, void *pParam)
-{
-	CUserInterface *pThis = static_cast<CUserInterface *> (pParam);
-	assert (pThis != 0);
-
-	pThis->EncoderEventHandler (Event);
-}
-
-void CUserInterface::InjectEncoderEvent (unsigned nEvent, unsigned nHoldSeconds)
-{
-	m_nInjectedHoldSeconds = nHoldSeconds;
-	m_bInjecting = true;
-	EncoderEventHandler ((CKY040::TEvent) nEvent);
-	m_bInjecting = false;
-	m_nInjectedHoldSeconds = 0;
 }

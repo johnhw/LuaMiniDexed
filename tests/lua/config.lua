@@ -14,6 +14,17 @@ local hash = require "tests.hash"
 
 local M = {}
 
+-- A value as text: an IP address a.b.c.d, a table { k=v, ... } by key
+local function text(v)
+	if type(v) ~= "table" then return tostring(v) end
+	if type(v[1]) == "number" then return table.concat(v, ".") end
+	local keys, out = {}, {}
+	for k in pairs(v) do keys[#keys + 1] = k end
+	table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+	for _, k in ipairs(keys) do out[#out + 1] = tostring(k) .. "=" .. text(v[k]) end
+	return "{" .. table.concat(out, ",") .. "}"
+end
+
 local function dump(c)
 	local keys = {}
 	for k in pairs(c) do keys[#keys + 1] = k end
@@ -21,7 +32,7 @@ local function dump(c)
 	local out = {}
 	for _, k in ipairs(keys) do
 		local v = c[k]
-		if type(v) == "table" then v = table.concat(v, ".") end
+		v = text(v)
 		out[#out + 1] = k .. "=" .. tostring(v)
 	end
 	return table.concat(out, "\n")

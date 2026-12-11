@@ -18,7 +18,7 @@
 -- config.load(path, platform) runs the file and returns a table with one
 -- resolved value for every setting, under the names C++ and the modules
 -- use (SoundDevice, LCDEnabled, ...): values checked, defaults filled in
--- and derived values (EngineType, EncoderDetents, MIDI thru ports, ...)
+-- and derived values (EngineType, MIDI thru ports, ...)
 -- worked out. A value of the wrong kind is logged and its default used.
 --
 -- If the file cannot be run (a syntax error, say), the last one that could
@@ -54,10 +54,7 @@ M.sections = {
 	{ "ssd1306", "SSD1306 OLED" },
 	{ "spi", "SPI bus (for the ST7789)" },
 	{ "st7789", "ST7789 colour display" },
-	{ "buttons", "GPIO buttons: GPIO pin (0: none) and action (click, doubleclick, longpress)" },
-	{ "midi_buttons", "MIDI buttons: a CC (or note) number per button, 0: none" },
-	{ "encoder", "KY-040 rotary encoder" },
-	{ "controls", "Controls: buttons and rotary encoders that run actions (lua/actions.lua: mute, volume_up, tune_down:5, ...)" },
+	{ "controls", "Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (lua/actions.lua: select, menu, mute, volume_up, tune_down:5, ...)" },
 	{ "network", "Network" },
 	{ "usb", "USB" },
 	{ "lua", "Lua scripts and the watchdog" },
@@ -73,14 +70,30 @@ M.sections = {
 --   name:  its name in the resolved table (and in the minidexed.ini of
 --          older versions)
 --   kind:  "number" (whole, 0 to 4294967295), "cents" (-2400..2400, not
---          only whole), "buttons", "encoders" (lists, see button
---          and encoder below), "bool",
---          "string", "ip" (a
---          string "a.b.c.d" or { a, b, c, d }; unset by default), or one
---          resolved below: "engine", "thru", "resolution", "tgs",
---          "polyphony", "chunk"
---   default: nil for the kinds whose default depends on the platform
+--          only whole), "buttons", "encoders" (lists, see button and
+--          encoder below), "bool", "string", "ip" (a string "a.b.c.d" or
+--          { a, b, c, d }; unset by default), or one resolved below:
+--          "engine", "thru", "tgs", "polyphony", "chunk"
+--   default: nil for the kinds whose default depends on the platform; a
+--          table is copied for each load
 local SPI_NONE = 255
+
+-- The controls' defaults: the menu encoder (a KY-040) with its switch, and
+-- the MIDI buttons that drive the menus
+local MENU_ENCODERS = {
+	{ clock = 10, data = 9, turn = "menu", switch = 11, press_turn = "menu_press",
+	  click = "select", double_click = "home", long_press = "back",
+	  hold = "reboot", hold_time = 120000 },
+}
+local MENU_MIDI_BUTTONS = {
+	{ cc = 46, click = "down" }, { cc = 47, click = "up" },
+	{ cc = 48, click = "back" }, { cc = 49, click = "select" },
+	{ cc = 50, click = "home" }, { cc = 51, click = "program_up" },
+	{ cc = 52, click = "program_down" }, { cc = 53, click = "bank_up" },
+	{ cc = 54, click = "bank_down" }, { cc = 55, click = "tg_up" },
+	{ cc = 56, click = "tg_down" },
+}
+local NONE = {}
 
 M.schema = {
 	{ "sound.device",			"SoundDevice",		"string", "pwm",	"pwm (headphone jack), i2s (DAC), hdmi or null" },
@@ -146,54 +159,13 @@ M.schema = {
 	{ "st7789.rotation",			"ST7789Rotation",	"number", 0,		"0, 90, 180 or 270" },
 	{ "st7789.small_font",			"ST7789SmallFont",	"bool",   false },
 
-	{ "buttons.prev.pin",			"ButtonPinPrev",	"number", 0 },
-	{ "buttons.prev.action",		"ButtonActionPrev",	"string", "" },
-	{ "buttons.next.pin",			"ButtonPinNext",	"number", 0 },
-	{ "buttons.next.action",		"ButtonActionNext",	"string", "" },
-	{ "buttons.back.pin",			"ButtonPinBack",	"number", 11 },
-	{ "buttons.back.action",		"ButtonActionBack",	"string", "longpress" },
-	{ "buttons.select.pin",			"ButtonPinSelect",	"number", 11 },
-	{ "buttons.select.action",		"ButtonActionSelect",	"string", "click" },
-	{ "buttons.home.pin",			"ButtonPinHome",	"number", 11 },
-	{ "buttons.home.action",		"ButtonActionHome",	"string", "doubleclick" },
-	{ "buttons.shortcut.pin",		"ButtonPinShortcut",	"number", 11,		"held with the encoder: shortcuts" },
-	{ "buttons.pgm_up.pin",			"ButtonPinPgmUp",	"number", 0 },
-	{ "buttons.pgm_up.action",		"ButtonActionPgmUp",	"string", "" },
-	{ "buttons.pgm_down.pin",		"ButtonPinPgmDown",	"number", 0 },
-	{ "buttons.pgm_down.action",		"ButtonActionPgmDown",	"string", "" },
-	{ "buttons.bank_up.pin",		"ButtonPinBankUp",	"number", 0 },
-	{ "buttons.bank_up.action",		"ButtonActionBankUp",	"string", "" },
-	{ "buttons.bank_down.pin",		"ButtonPinBankDown",	"number", 0 },
-	{ "buttons.bank_down.action",		"ButtonActionBankDown",	"string", "" },
-	{ "buttons.tg_up.pin",			"ButtonPinTGUp",	"number", 0 },
-	{ "buttons.tg_up.action",		"ButtonActionTGUp",	"string", "" },
-	{ "buttons.tg_down.pin",		"ButtonPinTGDown",	"number", 0 },
-	{ "buttons.tg_down.action",		"ButtonActionTGDown",	"string", "" },
-	{ "buttons.double_click_timeout",	"DoubleClickTimeout",	"number", 400,		"ms" },
-	{ "buttons.long_press_timeout",		"LongPressTimeout",	"number", 400,		"ms" },
-
-	{ "midi_buttons.channel",		"MIDIButtonCh",		"number", 17,		"0: off, 1-16, 17: any" },
-	{ "midi_buttons.notes",			"MIDIButtonNotes",	"bool",   false,	"true: note numbers (note on is pressed), not CCs" },
-	{ "midi_buttons.prev",			"MIDIButtonPrev",	"number", 46 },
-	{ "midi_buttons.next",			"MIDIButtonNext",	"number", 47 },
-	{ "midi_buttons.back",			"MIDIButtonBack",	"number", 48 },
-	{ "midi_buttons.select",		"MIDIButtonSelect",	"number", 49 },
-	{ "midi_buttons.home",			"MIDIButtonHome",	"number", 50 },
-	{ "midi_buttons.pgm_up",		"MIDIButtonPgmUp",	"number", 51 },
-	{ "midi_buttons.pgm_down",		"MIDIButtonPgmDown",	"number", 52 },
-	{ "midi_buttons.bank_up",		"MIDIButtonBankUp",	"number", 53 },
-	{ "midi_buttons.bank_down",		"MIDIButtonBankDown",	"number", 54 },
-	{ "midi_buttons.tg_up",			"MIDIButtonTGUp",	"number", 55 },
-	{ "midi_buttons.tg_down",		"MIDIButtonTGDown",	"number", 56 },
-
-	{ "encoder.enabled",			"EncoderEnabled",	"bool",   true },
-	{ "encoder.pin_clock",			"EncoderPinClock",	"number", 10 },
-	{ "encoder.pin_data",			"EncoderPinData",	"number", 9 },
-	{ "encoder.resolution",			"EncoderResolution",	"resolution", "full",	"full, half or quarter" },
-	{ "encoder.reboot_hold",		"EncoderRebootHold",	"number", 120,		"seconds the switch is held to reboot, 0: never" },
-
-	{ "controls.encoders",			"ControlEncoders",	"encoders", nil,	"rotary encoders (8 at most): each detent runs the turn action with +1 or -1 steps; the switch pin is a button. E.g. { { clock = 17, data = 27, switch = 22, turn = \"volume:4\", click = \"mute\" } }; resolution: full (default), half or quarter" },
-	{ "controls.buttons",			"ControlButtons",	"buttons", nil,		"GPIO (pin) or MIDI (cc, on midi_buttons.channel) buttons, e.g. { { pin = 5, click = \"mute\", long_press = \"tune_reset\" } }" },
+	{ "controls.double_click",		"DoubleClickTimeout",	"number", 400,		"ms" },
+	{ "controls.long_press",		"LongPressTimeout",	"number", 400,		"ms" },
+	{ "controls.midi_channel",		"MIDIButtonCh",		"number", 17,		"the MIDI buttons' channel: 0 off, 1-16, 17 any" },
+	{ "controls.midi_notes",		"MIDIButtonNotes",	"bool",   false,	"MIDI buttons are notes (note on is pressed), not CCs" },
+	{ "controls.encoders",			"ControlEncoders",	"encoders", MENU_ENCODERS, "rotary encoders (8 at most): each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter" },
+	{ "controls.buttons",			"ControlButtons",	"buttons", NONE,	"GPIO buttons, e.g. { pin = 5, click = \"mute\", long_press = \"tune_reset\" }; hold (with hold_time, ms) fires once when held that long" },
+	{ "controls.midi_buttons",		"MIDIButtons",		"buttons", MENU_MIDI_BUTTONS, "MIDI buttons: a CC (or note) number on midi_channel each" },
 
 	{ "network.enabled",			"NetworkEnabled",	"bool",   false },
 	{ "network.type",			"NetworkType",		"string", "wlan",	"wlan or ethernet" },
@@ -297,7 +269,12 @@ end
 
 -- A controls button: a GPIO pin (1-53) or a MIDI button CC (1-127), and
 -- at least one trigger bound to an action name
-local ButtonFields = { click = true, double_click = true, long_press = true }
+local Triggers = { click = true, double_click = true, long_press = true, hold = true }
+local function trigger_field(k, a)	-- true: a good one, false: bad, nil: not one
+	if Triggers[k] then return type(a) == "string" end
+	if k == "hold_time" then return whole(a) and a > 0 end
+	return nil		-- not a trigger field
+end
 local function button(b)
 	if type(b) ~= "table" then return false end
 	local pin, cc = b.pin, b.cc
@@ -307,19 +284,18 @@ local function button(b)
 	end
 	local any = false
 	for k, a in pairs(b) do
-		if ButtonFields[k] then
-			if type(a) ~= "string" then return false end
-			any = true
-		elseif k ~= "pin" and k ~= "cc" then
-			return false
-		end
+		local ok = trigger_field(k, a)
+		if ok == false then return false end
+		if ok == nil and k ~= "pin" and k ~= "cc" then return false end
+		any = any or Triggers[k] ~= nil
 	end
 	return any
 end
 
--- A controls encoder: clock and data pins, a turn action; a switch pin
--- with its triggers, a resolution, optional
-local EncoderFields = { clock = true, data = true, switch = true, turn = true, resolution = true }
+-- A controls encoder: clock and data pins, a turn action; a press_turn
+-- action, a switch pin with its triggers, a resolution, optional
+local EncoderFields = { clock = true, data = true, switch = true, resolution = true }
+local Turns = { turn = true, press_turn = true }
 local MaxEncoders = 8
 local function encoder(e)
 	if type(e) ~= "table" then return false end
@@ -334,31 +310,26 @@ local function encoder(e)
 		return false
 	end
 	for k, a in pairs(e) do
-		if ButtonFields[k] then
-			if type(a) ~= "string" or e.switch == nil then return false end
-		elseif not EncoderFields[k] then
-			return false
+		local ok = trigger_field(k, a)
+		if ok == false or (ok and e.switch == nil) then return false end
+		if ok == nil then
+			if Turns[k] then
+				if type(a) ~= "string" or (k == "press_turn" and e.switch == nil) then return false end
+			elseif not EncoderFields[k] then
+				return false
+			end
 		end
 	end
 	return true
 end
 
--- The controls' GPIO pins and the fault LED's must be free: not the menu
--- encoder's, a menu button's (they may share one pin among them), the
--- reset button's, the MIDI LED's, or another control's. A control with a
--- pin in use is left out, as is the fault LED (a warning).
+-- The controls' GPIO pins and the fault LED's must be free: not the reset
+-- button's, the MIDI LED's, or another control's. A control with a pin in
+-- use is left out, as is the fault LED (a warning).
 local function controls_pins(c, warnings)
 	local used = {}
 	local function take(pin, what)
 		used[pin] = used[pin] or what
-	end
-	if c.EncoderEnabled then
-		take(c.EncoderPinClock, "encoder.pin_clock")
-		take(c.EncoderPinData, "encoder.pin_data")
-	end
-	for _, row in ipairs(M.schema) do
-		local name = row[2]
-		if name:match("^ButtonPin") and (c[name] or 0) ~= 0 then take(c[name], row[1]) end
 	end
 	if (c.ResetButtonPin or 0) ~= 0 then take(c.ResetButtonPin, "reset_button.pin") end
 	if (c.MIDILEDPin or 0) ~= 0 then take(c.MIDILEDPin, "midi_led.pin") end
@@ -396,6 +367,8 @@ local function controls_pins(c, warnings)
 		function (e) return { e.clock, e.data, e.switch } end)
 	c.ControlButtons = keep(c.ControlButtons, "controls.buttons",
 		function (b) return { b.pin } end)
+	c.MIDIButtons = keep(c.MIDIButtons, "controls.midi_buttons",
+		function (b) return { b.pin } end)
 end
 
 -- Each kind: function(value) -> resolved value, or nil if it is not one
@@ -408,7 +381,6 @@ local check = {
 	string = function (v) if type(v) == "string" then return v end end,
 	ip = ip,
 	engine = function (v) return type(v) == "string" and ENGINE[v:lower()] and v:lower() or nil end,
-	resolution = function (v) return type(v) == "string" and DETENTS[v:lower()] and v:lower() or nil end,
 	thru = function (v) if thru(v) then return v end end,
 	tgs = function (v) if whole(v) then return v end end,
 	polyphony = function (v) if whole(v) then return v end end,
@@ -432,11 +404,11 @@ end
 local Expect = {
 	number = "a whole number from 0", bool = "true or false", string = "a string",
 	ip = "an IP address (\"a.b.c.d\")", engine = "msfa, mki or opl",
-	resolution = "full, half or quarter", thru = "{ from = ..., to = ... }",
+thru = "{ from = ..., to = ... }",
 	tgs = "a whole number", polyphony = "a whole number", chunk = "a whole number above 0",
 	cents = "a number from -2400 to 2400",
-	buttons = "a list of { pin = ... or cc = ..., click, double_click, long_press = \"action\" }",
-	encoders = "a list (8 at most) of { clock = pin, data = pin, turn = \"action\" [, switch = pin, click, double_click, long_press = \"action\", resolution] }",
+	buttons = "a list of { pin = ... or cc = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }",
+	encoders = "a list (8 at most) of { clock = pin, data = pin, turn = \"action\" [, switch = pin, press_turn, click, double_click, long_press, hold = \"action\", hold_time = ms, resolution] }",
 }
 
 ---------------------------------------------------------------------------
@@ -515,6 +487,13 @@ local function run(path, platform)
 	})
 end
 
+local function copy(v)
+	if type(v) ~= "table" then return v end
+	local t = {}
+	for k, x in pairs(v) do t[k] = copy(x) end
+	return t
+end
+
 -- The resolved settings from the file's table (nil: all defaults). Appends
 -- a line to warnings for each value that was not used.
 local function resolve(root, platform, warnings)
@@ -530,7 +509,7 @@ local function resolve(root, platform, warnings)
 				warnings[#warnings + 1] = ("%s: %s is not %s"):format(path, describe(v), Expect[kind])
 			end
 		end
-		if value == nil and kind ~= "ip" then value = default end
+		if value == nil and kind ~= "ip" then value = copy(default) end
 		c[name] = value
 	end
 
@@ -569,9 +548,6 @@ local function resolve(root, platform, warnings)
 	c.MIDIThru2In, c.MIDIThru2Out = "", ""
 	if c.MIDIThru2 then c.MIDIThru2In, c.MIDIThru2Out = thru(c.MIDIThru2) end
 	c.MIDIThru, c.MIDIThru2 = nil, nil
-
-	c.EncoderDetents = DETENTS[c.EncoderResolution]
-	c.EncoderResolution = nil
 
 	controls_pins(c, warnings)
 

@@ -16,9 +16,10 @@
 # tools/ini2lua.py, as a user would).
 #
 # Usage: qemu/make-sd.sh [key=value ...]
-#   Each key=value changes a setting, named as in the minidexed.ini of
-#   older versions (tools/ini2lua.py config --set), e.g.
-#   qemu/make-sd.sh ProfileEnabled=1 MIDIDumpEnabled=1
+#   Each key=value changes a setting (tools/ini2lua.py config --set): by
+#   its path, with a Lua value, or named as in the minidexed.ini of older
+#   versions, e.g.
+#   qemu/make-sd.sh 'controls.encoders={}' ProfileEnabled=1
 #
 # Needs dosfstools (mkfs.vfat) and mtools (mcopy, mmd); no root required.
 #

@@ -18,8 +18,9 @@ OUT=$REPO/qemu/out
 export MTOOLS_SKIP_CHECK=1
 . "$TESTS/expected.sh"
 
-# GPIO buttons off: QEMU reads every GPIO pin as 0 (pressed)
-NOGPIO="ButtonPinBack=0 ButtonPinSelect=0 ButtonPinHome=0 ButtonPinShortcut=0"
+# No encoder (its switch would be a GPIO button: QEMU reads every GPIO pin
+# as 0, pressed)
+NOGPIO="controls.encoders={}"
 
 STATUS=0
 for settings in "" "PerformanceSelectToLoad=1"; do

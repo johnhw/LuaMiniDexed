@@ -18,10 +18,13 @@
 --   tune (1)                     encoder: steps x amount cents
 --   tune_reset                   back to the tuning.offset setting
 --   panic                        every TG silent (as System Reset)
---   select, back, home, up, down, program_up, program_down, bank_up,
---   bank_down, tg_up, tg_down    the menu events (up and down: as turning
---                                the encoder)
+--   select, back, home, up, down, press_up, press_down, program_up,
+--   program_down, bank_up, bank_down, tg_up, tg_down
+--                                the menu events (menu.lua)
+--   menu, menu_press             encoder: up or down, a step each (press_:
+--                                as turned with the switch held: shortcuts)
 --   reset, safe_reset            a full reset (in safe mode)
+--   reboot                       restart the Pi
 
 local native = require "native"
 
@@ -90,6 +93,18 @@ local function menu(event)
 	return function() require("ui").menu_event(event) end
 end
 
+-- An encoder's steps as menu events, one a step
+local function menu_steps(up, down)
+	return function(_, steps)
+		steps = steps or 1
+		local ui = require "ui"
+		for _ = 1, math.abs(steps) do ui.menu_event(steps > 0 and up or down) end
+	end
+end
+
+local MenuEvents = { "select", "back", "home", "up", "down", "press_up", "press_down",
+		     "program_up", "program_down", "bank_up", "bank_down", "tg_up", "tg_down" }
+
 builtin = {
 	mute = function() N.md_mute(N.md_mute(-1) == 1 and 0 or 1) end,
 	mute_on = function() N.md_mute(1) end,
@@ -105,14 +120,13 @@ builtin = {
 		tuning.offset(tuning.base_offset())
 	end,
 	panic = function() require("midi").panic() end,
-	select = menu("Select"), back = menu("Back"), home = menu("Home"),
-	up = menu("StepUp"), down = menu("StepDown"),
-	program_up = menu("PgmUp"), program_down = menu("PgmDown"),
-	bank_up = menu("BankUp"), bank_down = menu("BankDown"),
-	tg_up = menu("TGUp"), tg_down = menu("TGDown"),
+	menu = menu_steps("up", "down"),
+	menu_press = menu_steps("press_up", "press_down"),
 	reset = function() N.md_system_reset(0) end,
 	safe_reset = function() N.md_system_reset(1) end,
+	reboot = function() N.md_reboot() end,
 }
+for _, event in ipairs(MenuEvents) do builtin[event] = menu(event) end
 for name, fn in pairs(builtin) do list[name] = { fn = fn } end
 
 return M

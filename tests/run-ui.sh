@@ -1,14 +1,16 @@
 #!/bin/bash
 #
 # UI input test: runs the UI input cases (tests/cmd/ui-body.cmd: MIDI
-# buttons as CCs and notes, encoder events; tests/cmd/ui.cmd) under two sets
-# of settings, and compares the menu and synth trace lines with the expected
-# ones (tests/expected/ui-N-*.gz, frozen from the C++ UI; see
-# tests/expected.sh).
+# buttons as CCs and notes, the menu encoder and its switch; tests/cmd/ui.cmd)
+# under two sets of settings, and compares the menu and synth trace lines
+# with the expected ones (tests/expected/ui-N-*.gz, first frozen from the
+# C++ UI; see tests/expected.sh).
 #
-# GPIO buttons are off: QEMU reads every GPIO pin as 0 (pressed), so their
-# events would depend on when the polling starts. The button state machine
-# itself is tested by "test buttons" (tests/lua/buttons.lua).
+# QEMU reads every GPIO pin as 0 (pressed): the test sets the encoder
+# switch's level with the console's "pin" command, and turns the encoder
+# with "encoder". The second settings are the old MIDIButton* names, as
+# tools/ini2lua.py converts them. The button state machine itself is
+# tested by "test buttons" (tests/lua/buttons.lua).
 #
 # Usage: tests/run-ui.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
@@ -17,10 +19,9 @@ REPO=$(cd "$TESTS/.." && pwd)
 OUT=$REPO/qemu/out
 . "$TESTS/expected.sh"
 
-NOGPIO="ButtonPinBack=0 ButtonPinSelect=0 ButtonPinHome=0 ButtonPinShortcut=0"
 CONFIGS=(
-	"$NOGPIO"
-	"$NOGPIO MIDIButtonCh=2 MIDIButtonNotes=1 MIDIButtonPrev=60 MIDIButtonNext=62 MIDIButtonBack=64 MIDIButtonSelect=65 MIDIButtonHome=0"
+	""
+	"MIDIButtonCh=2 MIDIButtonNotes=1 MIDIButtonPrev=60 MIDIButtonNext=62 MIDIButtonBack=64 MIDIButtonSelect=65 MIDIButtonHome=0"
 )
 
 STATUS=0

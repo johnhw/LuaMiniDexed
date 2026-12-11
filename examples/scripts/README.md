@@ -50,7 +50,7 @@ short:
 | `midi.note_on`, `midi.note_off`, `midi.cc`, `midi.program`, `midi.pitchbend`, `midi.aftertouch`, `midi.poly_aftertouch`, `midi.sysex`, `midi.system` | by message type | uses it up |
 | `midi.after` | a message after the built-in handling | – |
 | `midi.out` | a message Lua sends | drops it |
-| `ui.event` | a menu event name from a button or the encoder | uses it up |
+| `ui.event` | a menu event name (`select`, `up`, `press_up`, ...) from the controls | uses it up |
 | `menu.build` | the menus, to add items (`menu.value_item`) | – |
 | `performance.load`, `performance.applied`, `performance.save` | the performance's settings; scripts save their own data in `extra` (`performance.save`) and read it back from `perf.scripts` | – |
 | `tick` | every main-loop pass | – |

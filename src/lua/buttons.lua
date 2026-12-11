@@ -1,8 +1,10 @@
--- buttons.lua: the button state machine (click, double click, long press).
+-- buttons.lua: the button state machine (click, double click, long press,
+-- hold).
 --
---   local b = buttons.new { double = 400, long = 600,
---                           click = "Select", double_click = "Back", long_press = "Home" }
---   local event = buttons.step(b, level, now)   -- level 0 = pressed; now in ms
+--   local b = buttons.new { double = 400, long = 600, hold_time = 120000,
+--                           click = "select", double_click = "home",
+--                           long_press = "back", hold = "reboot" }
+--   local action = buttons.step(b, level, now)   -- level 0 = pressed; now in ms
 --
 -- Time is real time (milliseconds, any start), however often a button is
 -- stepped, and the timeouts have no upper limit:
@@ -16,10 +18,13 @@
 --     timeout, if one is bound. If none is, a long hold is just a click;
 --   * a second press within the double click timeout makes a double click
 --     on its release (unless held past the long press timeout); a third
---     press within the timeouts counts as the second.
+--     press within the timeouts counts as the second;
+--   * a hold fires when the button has been held for hold_time, if one is
+--     bound, whatever else it fired (a long press first, say). A button
+--     held when it is made (M.held) has to be released first.
 --
--- The trigger names are "click", "doubleclick" and "longpress", as in
--- the buttons.*.action settings (minidexed.lua).
+-- The triggers are named as the fields that bind them: "click",
+-- "double_click", "long_press" and "hold".
 
 local M = {}
 
@@ -31,21 +36,47 @@ local function reset(b)
 end
 M.reset = reset
 
--- A button. t: double, long (timeouts in ms), and the event to return for
--- each trigger: click, double_click, long_press (nil: none)
+-- A button. t: double, long, hold_time (timeouts in ms), and what to
+-- return for each trigger: click, double_click, long_press, hold (nil:
+-- none)
 function M.new(t)
 	local b = {
-		double = t.double, long = t.long,
+		double = t.double, long = t.long, hold_time = t.hold_time or math.huge,
 		click = t.click, double_click = t.double_click, long_press = t.long_press,
+		hold = t.hold,
 		last = 1, changed = -math.huge, start = 0,
+		down = 0, hold_done = true,	-- the last press: its time, hold fired
+		stale = false,			-- held since it was made
 	}
 	reset(b)
 	return b
 end
 
+-- The button is held already (as it is made): nothing until it is released
+function M.held(b)
+	b.last, b.fired, b.stale = 0, true, true
+end
+
+-- Pressed now (not held since it was made)
+function M.pressed(b)
+	return b.last == 0 and not b.stale
+end
+
+-- This press fires nothing more (it was used for something else)
+function M.cancel(b)
+	reset(b)
+	b.fired = b.last == 0
+	b.hold_done = true
+end
+
 -- One step with the pin level (0: pressed, as a pull-up input) at time now
--- (ms). Returns the trigger ("click", "doubleclick", "longpress") or nil.
+-- (ms). Returns the trigger ("click", "double_click", "long_press",
+-- "hold") or nil.
 function M.trigger(b, level, now)
+	if not b.hold_done and b.last == 0 and now - b.down >= b.hold_time then
+		b.hold_done = true		-- once a press
+		if b.hold then return "hold" end
+	end
 	if b.clicks > 0 then
 		local held = now - b.start
 		if b.clicks == 1 and b.last == 1 and held >= b.double then
@@ -54,7 +85,7 @@ function M.trigger(b, level, now)
 		elseif b.clicks == 1 and b.last == 0 and held >= b.long
 		       and b.long_press and not b.fired then
 			b.fired = true		-- the release does nothing more
-			return "longpress"
+			return "long_press"
 		elseif b.clicks == 2 and held >= b.long then
 			reset(b)		-- the second press is held too long
 			b.fired = b.last == 0
@@ -65,13 +96,13 @@ function M.trigger(b, level, now)
 
 	if level == 0 then
 		if b.last ~= 0 then		-- pressed
-			b.last, b.changed = 0, now
+			b.last, b.changed, b.down, b.hold_done = 0, now, now, false
 			if b.fired then return nil end
 			if b.clicks == 0 then b.start = now end
 			if b.clicks < 2 then b.clicks = b.clicks + 1 end
 		end
 	elseif b.last ~= 1 then			-- released
-		b.last, b.changed = 1, now
+		b.last, b.changed, b.stale = 1, now, false
 		if b.fired then
 			reset(b)
 		elseif b.clicks == 1 and (b.double_click == nil or now - b.start >= b.double) then
@@ -79,18 +110,16 @@ function M.trigger(b, level, now)
 			return "click"
 		elseif b.clicks == 2 then
 			reset(b)
-			return "doubleclick"
+			return "double_click"
 		end
 	end
 	return nil
 end
 
-local events = { click = "click", doubleclick = "double_click", longpress = "long_press" }
-
--- One step; returns the event bound to the trigger, if any
+-- One step; returns what is bound to the trigger, if anything
 function M.step(b, level, now)
 	local trigger = M.trigger(b, level, now)
-	return trigger and b[events[trigger]]
+	return trigger and b[trigger]
 end
 
 return M

@@ -149,11 +149,6 @@ public:
 	B (ST7789SmallFont,		false)					\
 	N (LCDColumns,			16)					\
 	N (LCDRows,			2)					\
-	N (ButtonPinShortcut,		11)		/* the encoder switch */ \
-	B (EncoderEnabled,		true)					\
-	N (EncoderPinClock,		10)					\
-	N (EncoderPinData,		9)					\
-	N (EncoderDetents,		4)					\
 	S (NetworkHostname,		"MiniDexed")				\
 	B (UDPMIDIEnabled,		false)					\
 	IP (UDPMIDIIPAddress)							\

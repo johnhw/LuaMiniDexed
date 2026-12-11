@@ -29,13 +29,24 @@ local function load(text, path)
 	return c, table.concat(config.warnings or {}, "; "), err
 end
 
+-- A value as text: an IP address a.b.c.d, a table { k=v, ... } by key
+local function text(v)
+	if type(v) ~= "table" then return tostring(v) end
+	if type(v[1]) == "number" then return table.concat(v, ".") end
+	local keys, out = {}, {}
+	for k in pairs(v) do keys[#keys + 1] = k end
+	table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+	for _, k in ipairs(keys) do out[#out + 1] = tostring(k) .. "=" .. text(v[k]) end
+	return "{" .. table.concat(out, ",") .. "}"
+end
+
 local function dump(t)
 	local keys, out = {}, {}
 	for k in pairs(t) do keys[#keys + 1] = k end
 	table.sort(keys)
 	for _, k in ipairs(keys) do
 		local v = t[k]
-		if type(v) == "table" then v = table.concat(v, ".") end
+		v = text(v)
 		out[#out + 1] = k .. "=" .. tostring(v)
 	end
 	return table.concat(out, "\n")
@@ -61,7 +72,7 @@ function M.run(log)
 	check("none: sound", c.SoundDevice, "pwm")
 	check("none: lcd", c.LCDEnabled, true)
 	check("none: pin", c.LCDPinEnable, 17)
-	check("none: back", c.ButtonActionBack, "longpress")
+	check("none: back", c.ControlEncoders[1].long_press, "back")
 	check("none: spi", c.SPIBus, 255)
 	check("none: tgs", c.ToneGenerators, pf.DefToneGenerators)
 	check("none: no warnings", w, "")
@@ -86,16 +97,15 @@ function M.run(log)
 	c, w, e = load([[
 		hd44780.enabled = false
 		hd44780.i2c_address = 0x27
-		encoder.enabled = 0
+		lua.scripts = 0
 		usb.gadget = 1
 		network.ip_address = "192.168.1.20"
 		network.default_gateway = { 192, 168, 1, 1 }
 		engine.type = "mki"
 		midi.thru = { from = "umidi1", to = "ttyS1" }
 		midi.thru2 = "ukbd1,umidi2"
-		encoder.resolution = "half"
-		buttons.prev = { pin = 5, action = "click" }
-		buttons.next.pin = 6
+		controls.encoders = { { clock = 5, data = 6, turn = "volume", resolution = "half" } }
+		controls.buttons = { { pin = 7, click = "mute", hold = "reset", hold_time = 5000 } }
 		engine.tone_generators = platform.AllToneGenerators
 		network.hostname = "md-" .. string.lower("X")
 		local function helper() return 1 end
@@ -105,7 +115,7 @@ function M.run(log)
 	check("kinds: no warnings", w, "")
 	check("bool false", c.LCDEnabled, false)
 	check("hex number", c.LCDI2CAddress, 39)
-	check("bool from 0", c.EncoderEnabled, false)
+	check("bool from 0", c.LuaScripts, false)
 	check("bool from 1", c.USBGadget, true)
 	check("gadget mode", c.USBGadgetMode, true)
 	check("ip string", table.concat(c.NetworkIPAddress, "."), "192.168.1.20")
@@ -116,11 +126,9 @@ function M.run(log)
 	check("thru out", c.MIDIThruOut, "ttyS1")
 	check("thru2 in", c.MIDIThru2In, "ukbd1")
 	check("thru2 out", c.MIDIThru2Out, "umidi2")
-	check("detents", c.EncoderDetents, 2)
-	check("group", c.ButtonPinPrev, 5)
-	check("group action", c.ButtonActionPrev, "click")
-	check("group field", c.ButtonPinNext, 6)
-	check("group default", c.ButtonActionNext, "")
+	check("encoder", c.ControlEncoders[1].resolution, "half")
+	check("button", c.ControlButtons[1].hold_time, 5000)
+	check("list default", #c.MIDIButtons, 11)
 	check("platform", c.ToneGenerators, pf.AllToneGenerators)
 	check("string lib", c.NetworkHostname, "md-x")
 
@@ -132,7 +140,7 @@ function M.run(log)
 		network.ip_address = "300.1.1.1"
 		network.subnet_mask = { 255, 255, 0 }
 		engine.type = "dx7"
-		encoder.resolution = "fine"
+		controls.encoders = { { clock = 5, data = 6, turn = "volume", resolution = "fine" } }
 		midi.thru = "umidi1"
 		engine.tone_generators = 7
 		engine.polyphony = 1000
@@ -146,7 +154,7 @@ function M.run(log)
 	check("bad ip", c.NetworkIPAddress, nil)
 	check("bad ip table", c.NetworkSubnetMask, nil)
 	check("bad engine", c.EngineType, 0)
-	check("bad resolution", c.EncoderDetents, 4)
+	check("bad encoder", c.ControlEncoders[1].turn, "menu")
 	check("bad thru", c.MIDIThruIn, "")
 	check("bad tgs", c.ToneGenerators, pf.DefToneGenerators)
 	check("bad polyphony", c.Polyphony, pf.DefaultNotes)
@@ -160,7 +168,7 @@ function M.run(log)
 		"midi.baud_rate: -5 is not a whole number from 0",
 		'midi.thru: "umidi1" is not { from = ..., to = ... }',
 		'hd44780.enabled: "yes" is not true or false',
-		'encoder.resolution: "fine" is not full, half or quarter',
+		'controls.encoders: a table is not a list (8 at most) of { clock = pin, data = pin, turn = "action" [, switch = pin, press_turn, click, double_click, long_press, hold = "action", hold_time = ms, resolution] }',
 		'network.ip_address: "300.1.1.1" is not an IP address ("a.b.c.d")',
 		'network.subnet_mask: a table is not an IP address ("a.b.c.d")',
 		("engine.tone_generators: 7 is not %d or %d"):format(pf.MinToneGenerators, pf.AllToneGenerators),
@@ -171,11 +179,11 @@ function M.run(log)
 	c, w, e = load([[
 		sound.devise = "i2s"
 		coords = { 1, 2 }
-		buttons.prev.pinn = 3
+		controls.buttonz = 3
 		display = 4
 		sound.master_volume = 80
 	]])
-	check("unknown: warnings", w, "buttons.prev.pinn: not a setting; coords: not a setting; display: not a setting; sound.devise: not a setting")
+	check("unknown: warnings", w, "controls.buttonz: not a setting; coords: not a setting; display: not a setting; sound.devise: not a setting")
 	check("unknown: known still set", c.MasterVolume, 80)
 	check("unknown: section replaced", c.LCDColumns, 16)
 

@@ -5,7 +5,7 @@
 # compares the trace with the expected one (tests/expected/midi-N-*.gz,
 # frozen from the C++ dispatch it replaced; see tests/expected.sh).
 #
-# The menu lines are compared on their own, and "menu event 3" (Back) only
+# The menu lines are compared on their own, and "menu event back" only
 # by its count: QEMU's GPIO inputs read low, and button pin 11 (Back on a
 # long press) used to fire once at a time that varied. A button held when
 # it is configured now waits for its release, so the count is 0.
@@ -32,8 +32,8 @@ for i in "${!CONFIGS[@]}"; do
 	"$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/midi.cmd" || STATUS=1
 	T=$OUT/midi.trace
 	grep -v "^menu " "$T" > "$OUT/midi-$n-other"
-	grep "^menu \(event [^3]\|[^e]\)" "$T" > "$OUT/midi-$n-menu"	# but the redraws
-	grep -c "^menu event 3$" "$T" > "$OUT/midi-$n-redraws"		# how many
+	grep "^menu " "$T" | grep -v "^menu event back$" > "$OUT/midi-$n-menu"
+	grep -c "^menu event back$" "$T" > "$OUT/midi-$n-redraws"	# how many
 	for part in other menu redraws; do
 		expect "midi-$n-$part" "$OUT/midi-$n-$part" "midi $n: $part lines" || STATUS=1
 	done

@@ -34,7 +34,7 @@ expect gpio "$OUT/gpio.lines" "gpio: writes and the MIDI LED" || STATUS=1
 
 export MTOOLS_SKIP_CHECK=1
 cat "$OUT/minidexed.lua" - > "$OUT/controls-minidexed.lua" <<'LUA'
-midi_buttons.channel = 16
+controls.midi_channel = 16
 controls.buttons = {
 	{ cc = 20, click = "mute" },
 	{ cc = 21, long_press = "tune_up:7" },
@@ -60,9 +60,13 @@ LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/faultled.cmd" >/dev/null 
 mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
 grep -a "trace: gpio fault_led \|lua: -- " "$OUT/faultled.log" |
 	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' |
-	awk '/^lua: -- a safe reset/ { print; safe = 1; n = 0; next }
+	awk '/fault_led pin=/ { lit = $NF }
+	     /^lua: -- a safe reset/ { print; safe = 1; n = 0; next }
 	     safe && /^lua: -- / { if (n >= 4) print "blinks"; else print "blinked " n " times"; safe = 0 }
 	     safe { if (n == 0) print; n++; next }
-	     { print }' > "$OUT/faultled.lines"
+	     /^lua: -- a reset/ { print; after = 1; next }
+	     after && /fault_led pin=/ { next }	# off now, or already (blink phase)
+	     { print }
+	     END { print "at the end: " lit }' > "$OUT/faultled.lines"
 expect faultled "$OUT/faultled.lines" "fault LED: errors, safe mode" || STATUS=1
 exit $STATUS

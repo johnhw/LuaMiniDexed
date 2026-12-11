@@ -18,11 +18,11 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 //
-// The controls' rotary encoders (controls.encoders): rotation only, decoded
-// from GPIO interrupts. Each detent is a UI event for Lua (MD_UI_CONTROL:
-// the encoder's slot and +1 or -1), which runs the action bound to it. An
-// encoder's switch is a controls button. The menu encoder is CKY040's
-// (CUserInterface).
+// The controls' rotary encoders (controls.encoders, the menu encoder
+// among them): rotation only, decoded from GPIO interrupts. Each detent is
+// a UI event for Lua (MD_UI_CONTROL: the encoder's slot and +1 or -1),
+// which runs the action bound to it. An encoder's switch is a button
+// (lua/ui.lua).
 //
 #ifndef _encoder_h
 #define _encoder_h

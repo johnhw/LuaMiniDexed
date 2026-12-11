@@ -368,12 +368,6 @@ void md_test_engine (int nTG, char *pDump, unsigned nSize)
 	else if (nSize > 0) pDump[0] = '\0';
 }
 
-// Test only: an encoder event (CKY040::TEvent), as if the encoder sent it
-void md_test_encoder (unsigned nEvent, unsigned nHoldSeconds)
-{
-	if (s_pSynth != 0) s_pSynth->GetUserInterface ()->InjectEncoderEvent (nEvent, nHoldSeconds);
-}
-
 // Performances in Lua (lua/performance.lua)
 
 void md_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)

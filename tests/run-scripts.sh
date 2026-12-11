@@ -38,9 +38,9 @@ notes() { printf "midi 90 3c 64\nmidi 80 3c 00\n"; }
 	notes
 	echo "echo -- the menu item: Transpose +2"
 	echo "trace lcd on"
-	echo "menu StepDown"
-	echo "menu Select"
-	echo "menu StepUp 2"
+	echo "menu down"
+	echo "menu select"
+	echo "menu up 2"
 	echo "trace lcd off"
 	notes
 	echo "echo -- a note held while the script is replaced, then released"
