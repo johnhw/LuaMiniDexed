@@ -240,51 +240,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	// main.lua sets the defaults (synth.boot)
 };
 
-// The start-up values of the global parameters (lua/synth.lua has them as
-// synth.defaults)
-void CMiniDexed::ApplyGlobalDefaults (void)
-{
-	float masterVolNorm = (float)(m_pConfig->GetMasterVolume()) / 127.0f;
-	setMasterVolume(masterVolNorm);
-
-	SetParameter (ParameterReverbEnable, 1);
-	SetParameter (ParameterReverbSize, 70);
-	SetParameter (ParameterReverbHighDamp, 50);
-	SetParameter (ParameterReverbLowDamp, 50);
-	SetParameter (ParameterReverbLowPass, 30);
-	SetParameter (ParameterReverbDiffusion, 65);
-	SetParameter (ParameterReverbLevel, 99);
-
-	SetParameter (ParameterCompressorEnable, 1);
-}
-
-// The start-up state of a TG (the engine's INIT VOICE)
-void CMiniDexed::ApplyTGDefaults (unsigned i)
-{
-	if (i >= CConfig::AllToneGenerators)
-	{
-		return;
-	}
-	assert (m_pTG[i]);
-
-	SetVolume (100, i);
-	SetExpression (127, i);
-
-	m_pTG[i]->setTranspose (24);
-
-	m_pTG[i]->setPBController (2, 0);
-	m_pTG[i]->setMWController (99, 1, 0); 
-
-	m_pTG[i]->setFCController (99, 1, 0); 
-	m_pTG[i]->setBCController (99, 1, 0);
-	m_pTG[i]->setATController (99, 1, 0);
-	
-	tg_mixer->pan(i,mapfloat(m_nPan[i],0,127,0.0f,1.0f));
-	tg_mixer->gain(i,1.0f);
-	reverb_send_mixer->pan(i,mapfloat(m_nPan[i],0,127,0.0f,1.0f));
-	reverb_send_mixer->gain(i,mapfloat(m_nReverbSend[i],0,99,0.0f,1.0f));
-}
-
 CMiniDexed::~CMiniDexed (void)
 {
 	delete m_WLAN;
@@ -1308,21 +1263,16 @@ void CMiniDexed::ChangeMasterVolume (int nDelta)
 }
 
 
-void CMiniDexed::ResetToDefaults (void)
+void CMiniDexed::Silence (void)
 {
 	for (unsigned i = 0; i < CCurves::MaxCurves; i++)
 	{
-		m_Curves.Stop (i, 0, 0);	// the defaults below set the targets
+		m_Curves.Stop (i, 0, 0);	// synth.boot() sets the targets again
 	}
 
 	for (unsigned i = 0; i < m_nToneGenerators; i++)
 	{
 		panic (0, i);
-	}
-	ApplyGlobalDefaults ();
-	for (unsigned i = 0; i < m_nToneGenerators; i++)
-	{
-		ApplyTGDefaults (i);
 	}
 }
 

@@ -125,9 +125,9 @@ public:
 	void GetVoice (unsigned nTG, uint8_t *pVoice);
 	void WriteVoice (unsigned nOffset, const uint8_t *pData, unsigned nSize, unsigned nTG);
 
-	// Every TG silent, the defaults applied (a full reset, before Lua is
-	// started again)
-	void ResetToDefaults (void);
+	// The curves stopped and every TG silent (a full reset, before Lua is
+	// started again: synth.boot() sets the defaults)
+	void Silence (void);
 
 	// For synth.boot(): a TG's controller as the engine has it
 	// (kind 0 pitch bend: range and step; 1 modulation wheel, 2 foot,
@@ -281,9 +281,6 @@ private:
 
 	CCurves m_Curves;
 	static void ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue, void *pParam);
-
-	void ApplyGlobalDefaults (void);	// ResetToDefaults (synth.boot: Lua's)
-	void ApplyTGDefaults (unsigned nTG);
 };
 
 #endif

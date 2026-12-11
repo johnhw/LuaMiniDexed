@@ -190,7 +190,7 @@ void CKernel::Reset (bool bSafe)
 
 	CLuaAPI::ClearQueue ();
 	CLuaAPI::CallHook ("console", "before_reset");	// also if the tick failed
-	m_pDexed->ResetToDefaults ();
+	m_pDexed->Silence ();
 
 	if (   !m_Lua.Restart (bSafe)
 	    || (m_Config.Reload (&m_Lua), !m_Lua.Start ()))

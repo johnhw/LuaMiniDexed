@@ -800,6 +800,12 @@ re-frozen: only those lines); a bank's checksum is read from the end of the mess
 byte 161; a parameter change for an offset above 155 is ignored (it wrapped, or wrote one
 byte past the voice).
 
+**The reset:** C++ no longer applies its own copy of the defaults (`ApplyGlobalDefaults`,
+`ApplyTGDefaults`); `CMiniDexed::Silence` stops the curves and silences every TG, and
+`synth.boot()` sets the defaults when Lua starts again. Checked in QEMU: `synth.dump()`
+(with the engine's own state) after a reset, with parameters and controllers changed
+before it, is the same as after boot.
+
 ## Open problems
 
 1. **Main-loop stalls.**
