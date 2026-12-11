@@ -443,6 +443,11 @@ function M.value_item(spec)
 	end }
 end
 
+-- A submenu for scripts: menu.submenu_item("Arpeggio", { item, ... })
+function M.submenu_item(name, items)
+	return { name = name, handler = H.menu, menu = items, param = 0 }
+end
+
 function H.voice_bank(event)
 	local tg = stack_tg(1)
 	local value = S.md_tg_get(tg, TG.VoiceBank)

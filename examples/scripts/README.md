@@ -68,3 +68,14 @@ The rest of MiniDexed is open to scripts too, through its modules: `synth`, `per
 
 `transpose.lua` here is a complete example: it transposes the notes, keeps note offs
 matched to their note ons, adds a menu item and releases its notes when it is unloaded.
+
+The other examples:
+
+| Script | Does |
+|---|---|
+| `transpose.lua` | Transposes every note (menu: Transpose) |
+| `spread.lua` | Copies a reference TG to the TGs after it, detuned and panned either side (menu: Spread) |
+| `autochord.lua` | Each key plays a chord: major, minor, 7th... (menu: Chord) |
+| `arpeggio.lua` | A basic arpeggiator: up, down, up/down, random, played; tempo, steps, octaves, gate (menu: Arpeggio) |
+
+Each saves its settings with the performance.

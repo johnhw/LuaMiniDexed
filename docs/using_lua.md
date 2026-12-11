@@ -198,6 +198,78 @@ The targets are:
   `tune`;
 - global: `master_volume` and `reverb_level`.
 
+## Performances
+
+A performance is the settings of every TG, plus the reverb. Lua can change a performance
+at three points: the TGs while it plays, the settings as it loads, and its files.
+
+### Change the TGs while they play
+
+The `synth` setters above change the current TGs. Saving the performance writes what
+the TGs have at that moment, so these changes are saved with it. Detune is called
+`master_tune` (-99 to 99):
+
+```lua
+local synth = require "synth"
+
+synth.md_master_tune(0, -7)        -- TG 1 a little flat
+synth.md_master_tune(1, 7)         -- TG 2 a little sharp
+```
+
+The other setters are:
+
+- `md_volume`, `md_pan`, `md_cutoff`, `md_resonance`, `md_reverb_send`
+- `md_pb_range`, `md_porta_time`, `md_mono`
+- `md_midi_channel`, `md_program`
+- `md_note_limits(tg, low, high, shift)`
+
+`synth.md_tg_set(tg, synth.P.Name, value)` and `synth.md_tg_get(tg, synth.P.Name)`
+reach them all by number.
+
+### Change a performance as it loads
+
+`performance.load` gets each performance after its file is read and before it is
+applied. Anything a handler changes is applied as if the file had said it:
+
+```lua
+hooks.on("performance.load", function(perf)
+  for tg = 0, #perf.tg do                       -- TGs from 0
+    perf.tg[tg].MasterTune = (tg % 2 == 0) and 5 or -5
+  end
+end)
+```
+
+Inside `perf`, the fields use the old ini names:
+
+| Where | Fields |
+|---|---|
+| Each `perf.tg[tg]` | `Volume`, `Pan`, `MasterTune`, `Cutoff`, `Resonance`, `MIDIChannel`, `ReverbSend`, `NoteLimitLow`, `NoteLimitHigh`, `NoteShift`... |
+| Top level | `ReverbSize`, `ReverbLevel`, `CompressorEnable`... |
+
+The full list is the second column of `M.tg_schema` and `M.global_schema` in
+`src/lua/perf.lua`.
+
+`performance.applied` runs once the performance is in place. Use it to adjust the live
+TGs instead.
+
+### Load, save and manage
+
+```lua
+local performance = require "performance"
+
+performance.select(3)            -- load performance 4 of the bank
+performance.bank_select(1)       -- go to bank 2
+performance.save_as()            -- overwrite the current performance's file
+performance.save_as(true)        -- save as the default (performance.lua)
+performance.save_new("Wide")     -- save as a new performance, "Wide"
+performance.delete(5)
+print(performance.name(performance.current()))
+```
+
+These calls don't wait for the job to finish. A load or save then runs a step at a time
+over the next few main-loop passes, so MIDI keeps being handled meanwhile. To act once a
+load is done, use `performance.applied`.
+
 ## Extending the UI
 
 ### A menu item
@@ -220,6 +292,8 @@ end)
 `menus` holds every menu: `main`, `tg`, `effects`, `performance`, `midi`,
 `edit_voice` and the rest. Add items to any of them, or change or remove existing ones.
 Pass `format = function(v) return v .. " ms" end` to change how the value is shown.
+
+`menu.submenu_item("Echo", { item, ... })` makes a submenu of items.
 
 `menu.message("Echo", "Repeats", "4")` shows a short message, then puts the screen back.
 
@@ -344,4 +418,5 @@ the log and takes commands:
   name, so you can change any part of MiniDexed without rebuilding. Set
   `lua.restore_modules = true` once to copy all the built-in modules there to start from.
   Safe mode ignores these files.
-- **Examples:** `examples/scripts/transpose.lua` is a complete example.
+- **Examples:** `examples/scripts/` has complete scripts: transpose, spread, autochord
+  and arpeggio.

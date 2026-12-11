@@ -1,0 +1,158 @@
+-- arpeggio.lua: a basic arpeggiator. While it is on, the keys held are
+-- not played as they are; their notes are played one at a time, in turn,
+-- at a steady rate.
+--
+-- Menu: Arpeggio (at the end of the main menu)
+--   Mode      Off, Up, Down, Up/Down, Random or Played (the order the
+--             keys went down)
+--   Tempo     beats a minute, 40-300
+--   Steps     notes a beat: 1 (quarter notes), 2 (eighths), 3 (triplets)
+--             or 4 (sixteenths)
+--   Octaves   the pattern repeats this many octaves up, 1-4
+--   Gate      how long each note sounds, as a % of a step
+--
+-- The settings are saved with the performance (a performance saved with
+-- it off turns it off). The notes go out on the channel of the last key
+-- pressed. MIDI System Reset turns it off.
+
+local hooks = require "hooks"
+local menu = require "menu"
+local midi = require "midi"
+local sched = require "sched"
+
+local Modes = { "Off", "Up", "Down", "Up/Down", "Random", "Played" }
+
+local cfg = { mode = 1, tempo = 120, steps = 2, octaves = 1, gate = 50 }
+
+local held = {}			-- the keys held, in the order pressed
+local channel = 0		-- the channel of the last key pressed
+local pos = 0			-- the step in the pattern
+local sounding = nil		-- { ch, note } playing now
+local task = nil		-- the step task
+
+local function on() return cfg.mode > 1 end
+
+local function release()
+	if sounding then
+		midi.play(0x80 + sounding[1], sounding[2], 0)
+		sounding = nil
+	end
+end
+
+-- The pattern: the notes held, in mode order, over the octaves
+local function pattern()
+	local keys = {}
+	for i, k in ipairs(held) do keys[i] = k end
+	local mode = Modes[cfg.mode]
+	if mode ~= "Played" then
+		table.sort(keys, function(a, b) return a.note < b.note end)
+	end
+	local notes = {}
+	for o = 0, cfg.octaves - 1 do
+		for _, k in ipairs(keys) do
+			local n = k.note + 12 * o
+			if n <= 127 then notes[#notes + 1] = { n, k.vel } end
+		end
+	end
+	if mode == "Down" then
+		for i = 1, math.floor(#notes / 2) do
+			notes[i], notes[#notes + 1 - i] = notes[#notes + 1 - i], notes[i]
+		end
+	elseif mode == "Up/Down" then
+		for i = #notes - 1, 2, -1 do notes[#notes + 1] = notes[i] end
+	end
+	return notes
+end
+
+local function step()
+	release()
+	if #held == 0 then return end
+	local notes = pattern()
+	local n
+	if Modes[cfg.mode] == "Random" then
+		n = notes[math.random(#notes)]
+	else
+		n = notes[pos % #notes + 1]
+		pos = pos + 1
+	end
+	midi.play(0x90 + channel, n[1], n[2])
+	local this = { channel, n[1] }
+	sounding = this
+	local gate = 60000 / cfg.tempo / cfg.steps * cfg.gate / 100
+	sched.after(gate, function()
+		if sounding == this then release() end
+	end)
+end
+
+-- Starts (or restarts, at a new rate) the step task
+local function restart()
+	if task then task:cancel() task = nil end
+	release()
+	if on() then task = sched.every(60000 / cfg.tempo / cfg.steps, step) end
+end
+
+hooks.on("midi.note_on", function(ch, note, vel)
+	if not on() then return end
+	if #held == 0 then pos = 0 end
+	held[#held + 1] = { note = note, vel = vel }
+	channel = ch
+	if #held == 1 then step() end		-- the first note at once
+	return true
+end)
+
+hooks.on("midi.note_off", function(ch, note)
+	for i, k in ipairs(held) do
+		if k.note == note then
+			table.remove(held, i)
+			return true
+		end
+	end
+	-- not one of ours (held before the arpeggio was on): plays as usual
+end)
+
+-- All Notes Off: the keys are up. System Reset (ch nil) also cancelled the
+-- step task: the arpeggio is off until turned on again.
+hooks.on("midi.panic", function(ch)
+	held, sounding = {}, nil
+	if ch == nil then cfg.mode, task = 1, nil end
+end)
+
+local function item(name, key, min, max, format)
+	return menu.value_item {
+		name = name, min = min, max = max, format = format,
+		get = function() return cfg[key] end,
+		set = function(v)
+			cfg[key] = v
+			if key == "mode" and not on() then held = {} end
+			restart()
+		end,
+	}
+end
+
+hooks.on("menu.build", function(menus)
+	table.insert(menus.main, menu.submenu_item("Arpeggio", {
+		item("Mode", "mode", 1, #Modes, function(v) return Modes[v] end),
+		item("Tempo", "tempo", 40, 300),
+		item("Steps", "steps", 1, 4),
+		item("Octaves", "octaves", 1, 4),
+		item("Gate", "gate", 5, 100, function(v) return v .. "%" end),
+	}))
+end)
+
+hooks.on("performance.save", function(_, extra)
+	if on() then extra.arpeggio = cfg end
+end)
+
+hooks.on("performance.applied", function(perf)
+	local saved = perf.scripts and perf.scripts.arpeggio
+	cfg.mode = 1
+	if type(saved) == "table" then
+		for k in pairs(cfg) do
+			if type(saved[k]) == "number" then cfg[k] = saved[k] end
+		end
+	end
+	held = {}
+	restart()
+end)
+
+return { unload = release }
