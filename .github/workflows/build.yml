@@ -70,7 +70,7 @@ jobs:
           cd -
           cp -r ./circle-stdlib/libs/circle/boot/* sdcard
           rm -rf sdcard/config*.txt sdcard/README sdcard/Makefile sdcard/armstub sdcard/COPYING.linux
-          cp ./src/config.txt ./src/minidexed.lua ./src/performance.lua sdcard/
+          cp ./src/config.txt ./src/config/minidexed.lua ./src/config/performance.lua sdcard/
           # The porting script for the ini files of older versions, with the
           # modules it reads the settings' layout from
           mkdir -p sdcard/tools/lua

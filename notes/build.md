@@ -123,7 +123,7 @@ Scripts are in `qemu/`. Run them from inside the QEMU clone:
 ```
 cd ~/build/MiniDexed-qemu
 qemu/build.sh            # configures circle-stdlib for QEMU if needed (~5 min first time), then builds src
-qemu/make-sd.sh          # creates qemu/out/sd.img (FAT32, 64 MB) from src/minidexed.lua and src/performance.lua
+qemu/make-sd.sh          # creates qemu/out/sd.img (FAT32, 64 MB) from src/config/minidexed.lua and src/config/performance.lua
 qemu/run.sh -t 30        # boot for 30 s; log on the terminal
 ```
 

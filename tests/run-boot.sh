@@ -7,7 +7,7 @@
 # (tests/expected/boot-*.gz, frozen from the C++ start-up; see
 # tests/expected.sh).
 #
-#   default   src/performance.lua
+#   default   src/config/performance.lua
 #   varied    each TG on its own bank (some not loaded) and program, one
 #             with voice data, note limits, mono, other channels
 #   nochannel no TG has a MIDI channel: not applied, TG 1 goes to omni
@@ -24,7 +24,7 @@ export MTOOLS_SKIP_CHECK=1
 # ini files: converted by tools/ini2lua.py)
 make_perf() {
 	case $1 in
-	default) cp "$REPO/src/performance.lua" "$2" ;;
+	default) cp "$REPO/src/config/performance.lua" "$2" ;;
 	varied|nochannel) python3 - "$1" "$2.ini" <<'EOF'
 import random, sys
 case, path = sys.argv[1], sys.argv[2]

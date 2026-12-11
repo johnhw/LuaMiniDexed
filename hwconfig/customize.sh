@@ -2,7 +2,7 @@
 
 # This script creates a settings file, minidexed_NAME.lua, for each
 # *.override file, to provide customized configurations for well-known
-# hardware: the default settings (src/minidexed.lua) with the override's
+# hardware: the default settings (src/config/minidexed.lua) with the override's
 # values. The overrides name the settings as the minidexed.ini of older
 # versions did; tools/ini2lua.py applies them.
 

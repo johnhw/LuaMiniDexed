@@ -11,7 +11,7 @@
 --
 -- Every section exists before the file runs, so "section.name = value"
 -- works as well as a whole table. A setting left out has its default (the
--- schema below; src/minidexed.lua shows them all). The file sees platform
+-- schema below; src/config/minidexed.lua shows them all). The file sees platform
 -- (below) and the math, string and table libraries, and is stopped if it
 -- runs too long.
 --
@@ -32,7 +32,7 @@
 --
 -- To add a setting, add a line to M.schema (and a field to CONFIG_FIELDS in
 -- config.h if C++ reads it), then run tools/ini2lua.py --defaults to remake
--- src/minidexed.lua. tools/ini2lua.py also converts the minidexed.ini of
+-- src/config/minidexed.lua. tools/ini2lua.py also converts the minidexed.ini of
 -- older versions.
 
 local datafile = require "datafile"
@@ -43,7 +43,7 @@ M.File = "SD:/minidexed.lua"
 M.LastGood = "SD:/minidexed.last-good.lua"
 M.current = nil			-- set when M.File is loaded
 
--- The sections, in the order of src/minidexed.lua: { name, comment }
+-- The sections, in the order of src/config/minidexed.lua: { name, comment }
 M.sections = {
 	{ "sound", "Sound output" },
 	{ "engine", "Synthesizer" },

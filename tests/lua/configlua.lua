@@ -56,7 +56,7 @@ function M.run(log)
 	if not lfs.attributes(Dir) then lfs.mkdir(Dir) end
 	local pf = config.platform
 
-	-- No file: the defaults (those src/minidexed.lua shows)
+	-- No file: the defaults (those src/config/minidexed.lua shows)
 	local c, w, e = load(nil)
 	check("none: sound", c.SoundDevice, "pwm")
 	check("none: lcd", c.LCDEnabled, true)

@@ -631,7 +631,7 @@ The settings and the performances are Lua files now; the ini files are not read.
 files Circle or the boot loader read stay as they are: `config.txt`, `cmdline.txt`,
 `wpa_supplicant.conf`.
 
-**Settings: `SD:/minidexed.lua`** (`config.lua`, `src/minidexed.lua`):
+**Settings: `SD:/minidexed.lua`** (`config.lua`, `src/config/minidexed.lua`):
 - In sections (`sound`, `engine`, `midi`, `performance`, `display`, `hd44780`, `ssd1306`,
   `spi`, `st7789`, `buttons`, `midi_buttons`, `encoder`, `network`, `usb`, `lua`,
   `reset_button`, `debug`). Every section exists before the file runs, so a file may set
@@ -640,7 +640,7 @@ files Circle or the boot loader read stay as they are: `config.txt`, `cmdline.tx
 - A setting left out has its default. The defaults are the last shipped
   `minidexed.ini`'s values, so a short file acts like the full one (before, a setting left
   out of the ini had a default that was often not the shipped value: LCD off, other pins,
-  the Back and Home actions swapped, no MIDI buttons). `src/minidexed.lua` shows them all,
+  the Back and Home actions swapped, no MIDI buttons). `src/config/minidexed.lua` shows them all,
   with comments; it is generated from the schema in `config.lua`
   (`tools/ini2lua.py config --defaults`).
 - A value of the wrong kind is logged and its default used; so are names that are not
@@ -963,8 +963,9 @@ says now.
 
 ## The source layout
 
-`src/` holds the makefiles, the SD card's default files (`config.txt`, `minidexed.lua`,
-`performance.lua`) and `patches/`; the code is in folders (each is on the include path,
+`src/` holds the makefiles, `config.txt` (the Pi firmware's, read by the firmware before
+the kernel) and `patches/`; the SD card's default Lua files (`minidexed.lua`, the settings,
+and `performance.lua`, the default performance) are in `config/`; the code is in folders (each is on the include path,
 so `#include "name.h"` works from any of them):
 
 | Folder | What |

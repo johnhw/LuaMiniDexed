@@ -7,7 +7,7 @@
 # tools/ini2lua.py and read by the new lua/config.lua; every resolved
 # setting must be the same, except for the intended changes (an empty
 # number is not set; MIDIButtonNotes is a boolean). The new defaults
-# (src/minidexed.lua) must give the last shipped ini's settings, and each
+# (src/config/minidexed.lua) must give the last shipped ini's settings, and each
 # hardware file (hwconfig/customize.sh) the old one's settings, except for
 # the override values the old customize.sh dropped (those the shipped ini
 # had commented out: MIDIThru, ChunkSize). On the host, with the
@@ -30,9 +30,9 @@ git -C "$REPO" show "$OLD:src/minidexed.ini" > "$T/ini/shipped.ini"
 for f in "$T"/ini/*.ini; do
 	python3 "$REPO/tools/ini2lua.py" config "$f" -o "$T/lua/$(basename "$f" .ini).lua" 2>/dev/null || exit 1
 done
-# The new defaults (src/minidexed.lua) are the last shipped ini's settings
+# The new defaults (src/config/minidexed.lua) are the last shipped ini's settings
 cp "$T/ini/shipped.ini" "$T/ini/zz-defaults.ini"
-cp "$REPO/src/minidexed.lua" "$T/lua/zz-defaults.lua"
+cp "$REPO/src/config/minidexed.lua" "$T/lua/zz-defaults.lua"
 # The hardware files: the old customize.sh's ini files against the new
 # Lua files (in the hw/ subdirectories)
 mkdir -p "$T/hwold/hwconfig" "$T/hwold/src" "$T/hwnew"

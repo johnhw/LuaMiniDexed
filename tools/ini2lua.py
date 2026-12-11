@@ -16,14 +16,14 @@
 #   ini2lua.py config [INI] [-o OUT] [--defaults] [--set KEY=VALUE]... [--set-file FILE]...
 #       one settings file. Without INI and --defaults, from stdin.
 #       --defaults: start from this version's defaults (what
-#       src/minidexed.lua holds) rather than from the old ones; then INI,
+#       src/config/minidexed.lua holds) rather than from the old ones; then INI,
 #       the files and the --set values change only the settings they name.
-#       (src/minidexed.lua is "ini2lua.py config --defaults"; the hardware
+#       (src/config/minidexed.lua is "ini2lua.py config --defaults"; the hardware
 #       files are "--defaults --set-file hwconfig/NAME.override".)
 #   ini2lua.py performance IN [-o OUT] [--doc]
 #       one performance file, or (IN a directory) every *.ini under it,
 #       each to a .lua file next to it. --doc: with comments on every
-#       setting (as src/performance.lua has them).
+#       setting (as src/config/performance.lua has them).
 #
 # The values are read exactly as the old versions read them (Circle's
 # property parser, strtoul numbers, the old defaults for what a file leaves
@@ -627,7 +627,7 @@ def lua_item(key, v):
 
 
 def performance_doc(tg_schema, global_schema):
-    """Comment lines on every setting (for src/performance.lua)."""
+    """Comment lines on every setting (for src/config/performance.lua)."""
     def lines(schema, indent):
         out = []
         for e in schema:
