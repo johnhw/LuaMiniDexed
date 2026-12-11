@@ -84,7 +84,10 @@ function M.unload(name)
 	if not s then return nil, "not loaded: " .. tostring(name) end
 	if s.exports and type(s.exports.unload) == "function" then
 		local ok, err = xpcall(s.exports.unload, debug.traceback)
-		if not ok then log("%s: unload failed: %s", name, tostring(err)) end
+		if not ok then
+			require("fault").signal()
+			log("%s: unload failed: %s", name, tostring(err))
+		end
 	end
 	hooks.remove_owner(name)
 	require("sched").cancel_owner(name)
@@ -122,6 +125,7 @@ function M.load(name, source, from)
 		require("sched").cancel_owner(name)
 		require("curves").stop_owner(name)
 		require("actions").remove_owner(name)
+		require("fault").signal()
 		log("%s failed: %s", name, tostring(result))
 		return nil, result
 	end

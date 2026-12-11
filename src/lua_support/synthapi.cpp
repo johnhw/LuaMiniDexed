@@ -278,6 +278,11 @@ int md_gpio_write (unsigned nPin, int bHigh)
 	return CGPIO::Write (nPin, !!bHigh) ? 0 : -1;
 }
 
+void md_fault_led (void)
+{
+	CFaultLED::Error ();
+}
+
 void md_midi_led (unsigned nPin, unsigned nFlashMs, int bActiveLow)
 {
 	CMIDILED::Configure (nPin, nFlashMs, !!bActiveLow);

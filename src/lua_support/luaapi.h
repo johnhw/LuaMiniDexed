@@ -196,6 +196,8 @@ extern "C"
 	X (int, md_gpio_read, (unsigned nPin))				\
 	X (int, md_gpio_write, (unsigned nPin, int bHigh))		\
 	X (void, md_midi_led, (unsigned nPin, unsigned nFlashMs, int bActiveLow)) \
+	/* Lua caught an error: the fault LED (fault_led) is lit a while */ \
+	X (void, md_fault_led, (void))					\
 	X (void, md_reboot, (void))					\
 	/* A full reset after this tick (a new Lua state); bSafe: */	\
 	/* without the user's Lua files (luaengine.h) */		\

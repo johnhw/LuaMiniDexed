@@ -892,6 +892,14 @@ menu button, the MIDI LED, another control), with a warning. A button held when 
 configured now waits for its release: in QEMU (GPIO inputs read low) pin 11 used to fire a
 spurious Back at boot, which `tests/run-midi.sh` had counted as a redraw.
 
+**Fault LED:** `fault_led = { pin, hold, active_low }`, read at boot by the kernel (as the
+reset button), so it works without Lua. `CFaultLED` (`support/gpio.cpp`, main loop only): lit
+for `hold` ms after a caught Lua error (`fault.signal()`: `fault.report`, failed hooks,
+timed tasks and scripts call it; native `md_fault_led`), 0: until a reset; blinking (250 ms)
+in safe mode; lit while Lua is stopped or could not start. A full reset sets the state and
+clears the errors. The fault LED is left out (a warning) if its pin is in use.
+`tests/run-gpio.sh` checks it (`faultled.gz`).
+
 ## Open problems
 
 1. **Main-loop stalls.**

@@ -14,6 +14,11 @@
 # the actions' log lines
 # are compared with tests/expected/controls.gz.
 #
+# The fault LED (tests/cmd/faultled.cmd, fault_led.pin 13, hold 500 ms):
+# lit after an error and a failing hook, off after the hold, blinking in
+# safe mode (the blinks are summed up as "blinks" if there are 4 or more),
+# off after a normal reset. Compared with tests/expected/faultled.gz.
+#
 # Usage: tests/run-gpio.sh   (after qemu/build.sh and qemu/make-sd.sh;
 # FREEZE=1 to accept)
 #
@@ -46,4 +51,18 @@ mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
 grep -a "trace: synth \(mute\|tune_offset\|master_volume_change\)\|trace: gpio encoder\|lua: ui: \|lua: -- " "$OUT/controls.log" |
 	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' > "$OUT/controls.lines"
 expect controls "$OUT/controls.lines" "controls: buttons bound to actions" || STATUS=1
+cat "$OUT/minidexed.lua" - > "$OUT/faultled-minidexed.lua" <<'LUA'
+fault_led.pin = 13
+fault_led.hold = 500
+LUA
+mcopy -o -i "$OUT/sd.img" "$OUT/faultled-minidexed.lua" ::/minidexed.lua
+LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/faultled.cmd" >/dev/null || STATUS=1	# errors on purpose
+mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
+grep -a "trace: gpio fault_led \|lua: -- " "$OUT/faultled.log" |
+	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' |
+	awk '/^lua: -- a safe reset/ { print; safe = 1; n = 0; next }
+	     safe && /^lua: -- / { if (n >= 4) print "blinks"; else print "blinked " n " times"; safe = 0 }
+	     safe { if (n == 0) print; n++; next }
+	     { print }' > "$OUT/faultled.lines"
+expect faultled "$OUT/faultled.lines" "fault LED: errors, safe mode" || STATUS=1
 exit $STATUS

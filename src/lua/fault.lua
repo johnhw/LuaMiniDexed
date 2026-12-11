@@ -5,6 +5,9 @@
 --   fault.report(where, err)     logs an error caught elsewhere
 --   fault.counts                 { [where] = errors so far }
 --   fault.last                   { where =, error =, time = } or nil
+--   fault.signal()               lights the fault LED (fault_led) for a
+--                                while: report does, and the other places
+--                                that catch errors (hooks, sched, scripts)
 --
 -- A performance instrument must not stop: main.tick() runs each part of
 -- the main loop through fault.call, and events.lua each event (a MIDI
@@ -28,7 +31,12 @@ local function now_s()
 	return tonumber(native.md_clock_us()) / 1e6
 end
 
+function M.signal()
+	native.md_fault_led()
+end
+
 function M.report(where, err)
+	M.signal()
 	err = tostring(err)
 	M.counts[where] = (M.counts[where] or 0) + 1
 	local t = now_s()

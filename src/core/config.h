@@ -162,7 +162,10 @@ public:
 	N (LuaWatchdogStop,		1000)	/* ms, 0: never */	\
 	N (LuaWatchdogReboot,		0)	/* s, 0: never */	\
 	N (ResetButtonPin,		0)					\
-	N (ResetButtonHold,		3000)	/* ms */
+	N (ResetButtonHold,		3000)	/* ms */			\
+	N (FaultLEDPin,			0)					\
+	N (FaultLEDHold,		2000)	/* ms, 0: until a reset */	\
+	B (FaultLEDActiveLow,		false)
 
 public:
 	CConfig (FATFS *pFileSystem, const char *pFileName = "minidexed.lua");

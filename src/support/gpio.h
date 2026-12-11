@@ -20,7 +20,8 @@
 //
 // The GPIO pins that Lua reads and writes (md_gpio_read, md_gpio_write),
 // and the MIDI activity LED, which the MIDI handler flashes directly (also
-// when Lua is busy or stopped). Lua configures it (md_midi_led).
+// when Lua is busy or stopped). Lua configures it (md_midi_led). And the
+// fault LED, which shows that Lua failed (CFaultLED).
 //
 #ifndef _gpio_h
 #define _gpio_h
@@ -49,6 +50,35 @@ public:
 	static void Trigger (void);
 
 	// The main loop: off when the flash is over
+	static void Update (void);
+};
+
+// Lua failed: lit for a while after an error that Lua caught (and went on),
+// blinking in safe mode (a reset after Lua stopped), lit while Lua is
+// stopped or could not start. The kernel sets it up from the settings at
+// boot, so it works without Lua.
+class CFaultLED
+{
+public:
+	enum TState
+	{
+		StateNormal,
+		StateSafe,		// blinks
+		StateFailed		// lit
+	};
+
+	// nPin 0: none. nHoldMs: lit for so long after an error; 0: until a
+	// reset. bActiveLow: lit when the pin is low.
+	static void Configure (unsigned nPin, unsigned nHoldMs, bool bActiveLow);
+
+	// An error was caught (Lua, md_fault_led)
+	static void Error (void);
+
+	// The kernel: after a reset (normal or safe), when Lua fails; clears
+	// the errors
+	static void SetState (TState State);
+
+	// The main loop: hold time and blinking
 	static void Update (void);
 };
 

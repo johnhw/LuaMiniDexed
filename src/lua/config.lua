@@ -63,6 +63,7 @@ M.sections = {
 	{ "lua", "Lua scripts and the watchdog" },
 	{ "reset_button", "Reset button: held, it resets the system in safe mode" },
 	{ "midi_led", "MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)" },
+	{ "fault_led", "Fault LED: lit a while after a Lua error, blinking in safe mode, lit while Lua is stopped" },
 	{ "tuning", "Microtuning (lua/tuning.lua): a Scala scale and keyboard mapping, every TG" },
 	{ "debug", "Debugging" },
 }
@@ -225,6 +226,10 @@ M.schema = {
 	{ "midi_led.flash",			"MIDILEDFlash",		"number", 30,		"ms it stays lit after a message" },
 	{ "midi_led.active_low",		"MIDILEDActiveLow",	"bool",   false,	"lit when the pin is low" },
 
+	{ "fault_led.pin",			"FaultLEDPin",		"number", 0,		"GPIO pin; 0: none. Read at boot" },
+	{ "fault_led.hold",			"FaultLEDHold",		"number", 2000,		"ms it stays lit after a Lua error; 0: until a reset" },
+	{ "fault_led.active_low",		"FaultLEDActiveLow",	"bool",   false,	"lit when the pin is low" },
+
 	{ "tuning.scale",			"TuningScale",		"string", nil,		"a Scala scale, e.g. \"SD:/tuning/werckmeister3.scl\"; none: equal temperament" },
 	{ "tuning.keymap",			"TuningKeymap",		"string", nil,		"its Scala keyboard mapping (.kbm); none: note 60 is the first degree, A4 (69) 440 Hz" },
 	{ "tuning.offset",			"TuningOffset",		"cents",  0,		"cents, -2400..2400: moves every TG (master tune)" },
@@ -338,9 +343,10 @@ local function encoder(e)
 	return true
 end
 
--- The controls' GPIO pins must be free: not the menu encoder's, a menu
--- button's (they may share one pin among them), the MIDI LED's, or
--- another control's. A control with a pin in use is left out (a warning).
+-- The controls' GPIO pins and the fault LED's must be free: not the menu
+-- encoder's, a menu button's (they may share one pin among them), the
+-- reset button's, the MIDI LED's, or another control's. A control with a
+-- pin in use is left out, as is the fault LED (a warning).
 local function controls_pins(c, warnings)
 	local used = {}
 	local function take(pin, what)
@@ -354,7 +360,17 @@ local function controls_pins(c, warnings)
 		local name = row[2]
 		if name:match("^ButtonPin") and (c[name] or 0) ~= 0 then take(c[name], row[1]) end
 	end
+	if (c.ResetButtonPin or 0) ~= 0 then take(c.ResetButtonPin, "reset_button.pin") end
 	if (c.MIDILEDPin or 0) ~= 0 then take(c.MIDILEDPin, "midi_led.pin") end
+	if (c.FaultLEDPin or 0) ~= 0 then
+		if used[c.FaultLEDPin] then
+			warnings[#warnings + 1] = ("fault_led.pin: pin %d is used by %s (no fault LED)")
+				:format(c.FaultLEDPin, used[c.FaultLEDPin])
+			c.FaultLEDPin = 0
+		else
+			take(c.FaultLEDPin, "fault_led.pin")
+		end
+	end
 
 	local function keep(list, setting, pins_of)
 		if not list then return nil end

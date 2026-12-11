@@ -170,6 +170,8 @@ bool CKernel::Initialize (void)
 	}
 
 	CLuaAPI::SetSynthesizer (m_pDexed);
+	CFaultLED::Configure (m_Config.GetFaultLEDPin (), m_Config.GetFaultLEDHold (),
+			      m_Config.GetFaultLEDActiveLow ());
 	m_Lua.StartWatchdog (m_Config.GetLuaLateNote (), m_Config.GetLuaWatchdogStop (),
 			     m_Config.GetLuaWatchdogReboot (), m_Config.GetResetButtonPin (),
 			     m_Config.GetResetButtonHold ());
@@ -209,6 +211,7 @@ void CKernel::Reset (bool bSafe)
 	}
 
 	m_bLuaFailed = false;
+	CFaultLED::SetState (bSafe ? CFaultLED::StateSafe : CFaultLED::StateNormal);
 	LOGNOTE ("Full reset done");
 }
 
@@ -218,6 +221,7 @@ void CKernel::LuaFailed (void)
 {
 	LOGERR ("Lua did not start, even in safe mode: MIDI is not played");
 	m_bLuaFailed = true;
+	CFaultLED::SetState (CFaultLED::StateFailed);
 }
 
 // A full reset; in safe mode if Lua stopped within 10 s of the last one. If
@@ -249,10 +253,12 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 
 		m_pDexed->Process(bUpdated);
 		CMIDILED::Update ();
+		CFaultLED::Update ();
 
 		m_Lua.Tick ();
 		if (m_Lua.HasStopped () && !m_bLuaFailed)
 		{
+			CFaultLED::SetState (CFaultLED::StateFailed);	// until the reset
 			LuaStopped ();
 		}
 

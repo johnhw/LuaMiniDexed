@@ -185,6 +185,7 @@ function Sched:run()
 		self.ran = self.ran + 1
 		if not ok then
 			self.errors = self.errors + 1
+			require("fault").signal()
 			log("task %s failed and is cancelled: %s", describe(t), tostring(result))
 		elseif t.period and result ~= false and not t.cancelled then
 			local due = t.due + t.period

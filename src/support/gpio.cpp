@@ -148,3 +148,90 @@ void CMIDILED::Update (void)
 	}
 	LeaveCritical ();
 }
+
+// ---------------------------------------------------------------------------
+// The fault LED (main loop only)
+
+static const unsigned BlinkTicks = 250 * (CLOCKHZ / 1000);	// in safe mode
+
+static unsigned s_nFaultPin = 0;
+static unsigned s_nHoldTicks = 0;
+static bool s_bFaultActiveLow = false;
+static bool s_bFaultLit = false;
+static CFaultLED::TState s_FaultState = CFaultLED::StateNormal;
+static bool s_bError = false;
+static unsigned s_nErrorTicks = 0;		// the last error
+
+static void SetFaultLED (bool bLit)
+{
+	if (s_nFaultPin == 0 || bLit == s_bFaultLit)
+	{
+		return;
+	}
+	s_bFaultLit = bLit;
+	CGPIO::Write (s_nFaultPin, bLit != s_bFaultActiveLow);
+	TRACE (TraceGPIO, "fault_led pin=%u %s", s_nFaultPin, bLit ? "on" : "off");
+}
+
+void CFaultLED::Configure (unsigned nPin, unsigned nHoldMs, bool bActiveLow)
+{
+	TRACE (TraceGPIO, "fault_led_config pin=%u hold=%u low=%u", nPin, nHoldMs,
+	       bActiveLow ? 1 : 0);
+
+	SetFaultLED (false);
+	s_nFaultPin = 0;
+	if (nPin == 0 || nPin >= CGPIO::MaxPins)
+	{
+		return;
+	}
+
+	s_nHoldTicks = nHoldMs * (CLOCKHZ / 1000);
+	s_bFaultActiveLow = bActiveLow;
+	CGPIO::Write (nPin, bActiveLow);	// an output, off
+	s_nFaultPin = nPin;
+	s_bFaultLit = false;
+	Update ();
+}
+
+void CFaultLED::Error (void)
+{
+	s_bError = true;
+	s_nErrorTicks = CTimer::GetClockTicks ();
+	Update ();
+}
+
+void CFaultLED::SetState (TState State)
+{
+	s_FaultState = State;
+	s_bError = false;
+	Update ();
+}
+
+void CFaultLED::Update (void)
+{
+	if (s_nFaultPin == 0)
+	{
+		return;
+	}
+
+	unsigned nNow = CTimer::GetClockTicks ();
+	if (s_bError && s_nHoldTicks != 0 && nNow - s_nErrorTicks >= s_nHoldTicks)
+	{
+		s_bError = false;
+	}
+
+	switch (s_FaultState)
+	{
+	case StateFailed:
+		SetFaultLED (true);
+		break;
+
+	case StateSafe:
+		SetFaultLED ((nNow / BlinkTicks) % 2 == 0);
+		break;
+
+	default:
+		SetFaultLED (s_bError);
+		break;
+	}
+}

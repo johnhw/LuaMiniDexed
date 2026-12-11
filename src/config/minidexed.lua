@@ -194,6 +194,13 @@ midi_led = {
 	active_low = false,  -- lit when the pin is low
 }
 
+-- Fault LED: lit a while after a Lua error, blinking in safe mode, lit while Lua is stopped
+fault_led = {
+	pin = 0,             -- GPIO pin; 0: none. Read at boot
+	hold = 2000,         -- ms it stays lit after a Lua error; 0: until a reset
+	active_low = false,  -- lit when the pin is low
+}
+
 -- Microtuning (lua/tuning.lua): a Scala scale and keyboard mapping, every TG
 tuning = {
 	scale = nil,   -- a Scala scale, e.g. "SD:/tuning/werckmeister3.scl"; none: equal temperament
