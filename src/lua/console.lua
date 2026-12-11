@@ -1,5 +1,5 @@
 -- console.lua: a command console on the debug UART, for testing and
--- development (see notes/lua-plan.md, section 2.6).
+-- development.
 --
 -- Commands are lines of text, read from the serial console (when the log goes
 -- to ttyS1, as in QEMU) or from script files. Lines starting with "#" are

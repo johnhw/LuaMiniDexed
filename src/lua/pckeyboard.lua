@@ -4,7 +4,7 @@
 --   kbd(report, n)        -- report: modifiers, then 6 key codes
 --
 -- Each key press is a note on (velocity M.Velocity) and each release a note
--- off on channel 1, like CPCKeyboard (phase D2 of notes/lua-plan.md). The
+-- off on channel 1, as CPCKeyboard gives them. The
 -- keys are two piano rows of a QWERTY keyboard: Z S X D C V ... is C3 to
 -- C4, Q 2 W 3 E ... is C2 to B3 (the C++ note names). Change M.Keys to
 -- remap them: [USB HID key code] = note.

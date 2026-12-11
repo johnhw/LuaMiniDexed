@@ -378,7 +378,7 @@ void md_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
 
 
 // ---------------------------------------------------------------------------
-// Network bring-up (phase I): the steps, for lua/net.lua. Only multi-core
+// Network bring-up: the steps, for lua/net.lua. Only multi-core
 // builds have the network.
 
 #ifdef ARM_ALLOW_MULTI_CORE

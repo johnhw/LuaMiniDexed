@@ -937,6 +937,14 @@ fallbacks of their own: the defaults are only in the schema (`main.lua` passes
 `tools/ini2lua.py` (`INI_NAMES`, name to path), which `config-equiv.sh` also uses to
 compare with the old loader (same counts as before, 0 different).
 
+**Menus as data:** every item that edits a value goes through one helper (`edit`: step
+on down and up, write with `set`, pass on the shortcuts), so the global, TG, voice,
+operator and script (`menu.value_item`) items differ only in where the value lives and
+how it is shown. The menus are lists built with `items(handler, { {name, param}, ... })`,
+`item` and `submenu`; items that need more than one TG carry `when = multi`. The
+parameter ranges are table constructors. The menu traces are unchanged. Comments that
+described the code by the C++ classes it replaced, or by plan phases, now describe it.
+
 ## Open problems
 
 1. **Main-loop stalls.**

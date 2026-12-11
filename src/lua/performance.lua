@@ -9,9 +9,7 @@
 -- scan, one piece of a file), so MIDI is handled between the steps
 -- (events.drain() comes first in main.tick()).
 --
--- Behaviour and trace lines are CMiniDexed's and CPerformanceConfig's, less
--- the quirks fixed in Step 7 (devplan.md); files are read and written with
--- perf.lua. After any load, if no TG has a MIDI channel, TG 1 is set to
+-- Files are read and written with perf.lua. After any load, if no TG has a MIDI channel, TG 1 is set to
 -- omni, so that something plays.
 
 local ffi = require "ffi"
@@ -36,7 +34,7 @@ M.WriteChunk = 512
 
 
 ---------------------------------------------------------------------------
--- State (what CPerformanceConfig held)
+-- State
 
 local st = {
 	banks = nil,		-- perf.list_banks(); nil: no performance directory
@@ -68,7 +66,7 @@ end
 
 
 ---------------------------------------------------------------------------
--- Queries (as the CPerformanceConfig getters)
+-- Queries
 
 -- A performance file "000003_.lua" has the name "": it is valid, and is
 -- shown as "Perf000003"
@@ -232,7 +230,7 @@ end
 
 local yield = coroutine.yield
 
--- CPerformanceConfig::SetNewPerformance: the file is fixed here, from the
+-- Selects a performance: the file is fixed here, from the
 -- bank listed now (a later bank change does not move it: Save then writes
 -- to this file)
 local function set_performance(id)
@@ -240,7 +238,7 @@ local function set_performance(id)
 	st.path = perf.performance_path(st.banks, st.perfs, st.bank, id)
 end
 
--- CPerformanceConfig::SetNewPerformanceBank: only a valid bank is listed
+-- Selects a bank: only a valid bank is listed
 local function set_bank(b)
 	if bank_valid(b) then
 		st.bank, st.actual_bank = b, b
@@ -353,7 +351,7 @@ local function ensure_playable()
 	S.md_midi_channel(0, Omni)
 end
 
--- CPerformanceConfig::Load then LoadPerformanceParameters. A file that
+-- Loads a performance file and applies it to the TGs. A file that
 -- cannot be read or parsed is not applied (the settings stay as they
 -- were) and is logged.
 local function load_current()

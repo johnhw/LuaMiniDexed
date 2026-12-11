@@ -1,4 +1,4 @@
--- display.lua: what is shown on the display (phase G of notes/lua-plan.md).
+-- display.lua: what is shown on the display.
 --
 -- The display drivers stay in C++; md_lcd_write() sends them bytes, with
 -- the escape sequences of Circle's character devices (CCharDevice):

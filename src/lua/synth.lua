@@ -469,9 +469,8 @@ function M.md_program(tg, program)
 	if tg < N.md_tg_max() then program_change(tg, program) end
 end
 
--- The start-up state (phase J), set by M.boot() before the start-up
--- performance: what CMiniDexed's constructor and Initialize() set. Change
--- before main.start() runs, e.g. from a script on the SD card.
+-- The start-up state, set by M.boot() before the start-up performance.
+-- Change it before main.start() runs, e.g. from a script on the SD card.
 M.defaults = {
 	-- global parameters, in this order
 	globals = {
@@ -615,7 +614,7 @@ function M.dump()
 	local g = {}
 	for p = 0, M.GlobalCount - 1 do g[#g + 1] = globals[p] end
 	lines[#lines + 1] = "globals " .. table.concat(g, " ")
-	-- the engine's own state (phase J): what no parameter shows
+	-- the engine's own state: what no parameter shows
 	for tg = 0, N.md_tg_count() - 1 do
 		N.md_test_engine(tg, engine_buf, 512)
 		lines[#lines + 1] = ("engine tg%d %s"):format(tg, ffi.string(engine_buf))

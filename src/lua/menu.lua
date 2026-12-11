@@ -1,15 +1,14 @@
--- menu.lua: the menus, a port of CUIMenu. The UI input (ui.lua) sends its
--- menu events here, and the display is written with display.write
--- (lua/display.lua). The state is read and changed through synth.lua.
+-- menu.lua: the menus. The UI input (ui.lua) sends its menu events here,
+-- and the display is written with display.write (lua/display.lua). The
+-- state is read and changed through synth.lua.
 --
 -- The menus are data: each menu is a list of items
 --   { name, handler, menu = submenu, param = n }
+-- and each editable parameter has a { min, max, step, format } entry
+-- (M.GlobalParameters, M.TGParameters, M.VoiceParameters, M.OPParameters).
 -- Scripts add items with the menu.build hook (hooks.lua): a handler gets
 -- the menu events (M.Events) and writes the display; M.value_item makes
 -- an item that edits a value.
--- and each editable parameter has a { min, max, step, format } entry.
--- Behaviour is CUIMenu's (notes/lua-plan.md, phase F), less the quirks
--- fixed in Step 7 (devplan.md).
 --
 -- Redraws that synth.lua notes (a parameter changed, a performance
 -- loaded) are done in M.tick().
@@ -40,12 +39,12 @@ for _, e in ipairs { Update, UpdateParameter, Select, Back, Home, StepDown, Step
 	M.Events[e] = e
 end
 
-local Omni, Disabled = 16, 17		-- CMIDIDevice
-local NoOP = 6				-- CMiniDexed::NoOP
+local Omni, Disabled = 16, 17		-- the MIDI channel values beyond 0..15
+local NoOP = 6				-- the voice, not an operator (md_voice_param_*)
 local MaxVoiceBank, VoicesPerBank = 16383, 32
 M.MessageTime = 1500000			-- us a "Completed" message stays
 
--- CMiniDexed::TParameter
+-- The global parameters (md_global_get/set)
 local P = {
 	CompressorEnable = 0, ReverbEnable = 1, ReverbSize = 2, ReverbHighDamp = 3,
 	ReverbLowDamp = 4, ReverbLowPass = 5, ReverbDiffusion = 6, ReverbLevel = 7,
@@ -180,36 +179,33 @@ for _, base in ipairs { TG.MWRange, TG.FCRange, TG.BCRange, TG.ATRange } do
 	for i = 1, 3 do M.TGParameters[base + i] = range(0, 1, 1, F.on_off) end
 end
 
-M.VoiceParameters = {}
-for i = V.PitchEGR1, V.PitchEGL1 + 3 do M.VoiceParameters[i] = range(0, 99) end
-M.VoiceParameters[V.Algorithm] = range(0, 31, 1, F.algorithm)
-M.VoiceParameters[V.Feedback] = range(0, 7)
-M.VoiceParameters[V.OscKeySync] = range(0, 1, 1, F.on_off)
-M.VoiceParameters[V.LFOSpeed] = range(0, 99)
-M.VoiceParameters[V.LFODelay] = range(0, 99)
-M.VoiceParameters[V.LFOPitchModDep] = range(0, 99)
-M.VoiceParameters[V.LFOAmpModDep] = range(0, 99)
-M.VoiceParameters[V.LFOSync] = range(0, 1, 1, F.on_off)
-M.VoiceParameters[V.LFOWave] = range(0, 5, 1, F.lfo_wave)
-M.VoiceParameters[V.LFOPitchModSens] = range(0, 7)
-M.VoiceParameters[V.Transpose] = range(0, 48, 1, F.transpose)
-
-M.OPParameters = {}
-for i = OP.EGR1, OP.EGL1 + 3 do M.OPParameters[i] = range(0, 99) end
-M.OPParameters[OP.BreakPoint] = range(0, 99, 1, F.breakpoint)
-M.OPParameters[OP.LeftDepth] = range(0, 99)
-M.OPParameters[OP.RightDepth] = range(0, 99)
-M.OPParameters[OP.LeftCurve] = range(0, 3, 1, F.curve)
-M.OPParameters[OP.RightCurve] = range(0, 3, 1, F.curve)
-M.OPParameters[OP.RateScale] = range(0, 7)
-M.OPParameters[OP.AmpModSens] = range(0, 3)
-M.OPParameters[OP.KeyVelSens] = range(0, 7)
-M.OPParameters[OP.OutputLevel] = range(0, 99)
-M.OPParameters[OP.OscMode] = range(0, 1, 1, F.osc_mode)
-M.OPParameters[OP.FreqCoarse] = range(0, 31)
-M.OPParameters[OP.FreqFine] = range(0, 99)
-M.OPParameters[OP.OscDetune] = range(0, 14, 1, F.detune)
-M.OPParameters[OP.Enable] = range(0, 1, 1, F.on_off)
+M.VoiceParameters = {
+	[V.Algorithm] = range(0, 31, 1, F.algorithm),
+	[V.Feedback] = range(0, 7),
+	[V.OscKeySync] = range(0, 1, 1, F.on_off),
+	[V.LFOSpeed] = range(0, 99), [V.LFODelay] = range(0, 99),
+	[V.LFOPitchModDep] = range(0, 99), [V.LFOAmpModDep] = range(0, 99),
+	[V.LFOSync] = range(0, 1, 1, F.on_off),
+	[V.LFOWave] = range(0, 5, 1, F.lfo_wave),
+	[V.LFOPitchModSens] = range(0, 7),
+	[V.Transpose] = range(0, 48, 1, F.transpose),
+}
+M.OPParameters = {
+	[OP.BreakPoint] = range(0, 99, 1, F.breakpoint),
+	[OP.LeftDepth] = range(0, 99), [OP.RightDepth] = range(0, 99),
+	[OP.LeftCurve] = range(0, 3, 1, F.curve), [OP.RightCurve] = range(0, 3, 1, F.curve),
+	[OP.RateScale] = range(0, 7), [OP.AmpModSens] = range(0, 3),
+	[OP.KeyVelSens] = range(0, 7), [OP.OutputLevel] = range(0, 99),
+	[OP.OscMode] = range(0, 1, 1, F.osc_mode),
+	[OP.FreqCoarse] = range(0, 31), [OP.FreqFine] = range(0, 99),
+	[OP.OscDetune] = range(0, 14, 1, F.detune),
+	[OP.Enable] = range(0, 1, 1, F.on_off),
+}
+-- The EG rates and levels: 4 of each
+for i = 0, 7 do
+	M.VoiceParameters[V.PitchEGR1 + i] = range(0, 99)
+	M.OPParameters[OP.EGR1 + i] = range(0, 99)
+end
 
 local function format_value(params, n, value)
 	local p = params[n]
@@ -221,8 +217,8 @@ local function voice_name(tg) return S.md_voice_name(tg) end
 local display = require("display").write
 
 ---------------------------------------------------------------------------
--- State, as in CUIMenu. Stacks are indexed from 0 and are not cleared when
--- popped: read only entries below s.depth.
+-- State. Stacks are indexed from 0 and are not cleared when popped: read
+-- only entries below s.depth.
 
 local s = {
 	tgs = 1,		-- active tone generators
@@ -244,9 +240,8 @@ local function at(menu, i) return menu and menu[i + 1] end
 local handle			-- M.event, forward
 local flush			-- the redraws C++ asked for, forward
 
--- A change that asks for a redraw (CUserInterface::ParameterChanged) had
--- the C++ menus redraw at once, inside the change: so the redraw is done
--- right after it here, before the rest of the handler
+-- A change that asks for a redraw (synth.lua notes it) is redrawn at once,
+-- before the rest of the handler
 local function tg_set(tg, p, v)
 	S.md_tg_set(tg, p, v)
 	flush()
@@ -308,6 +303,29 @@ end
 
 local function is_shortcut(event)
 	return event == PressAndStepDown or event == PressAndStepUp
+end
+
+-- The name of the menu the current one is in
+local function parent_name()
+	local d = s.depth - 1
+	return at(s.stack_parent[d], s.stack_item[d]).name
+end
+
+-- What every item that edits a value does with an event: steps the value
+-- (p: { min, max, step }) on down and up and writes it with set(value),
+-- and passes the shortcut events to shortcut(event). Returns the value to
+-- show, or nil if there is nothing more to do.
+local function edit(event, p, value, set, shortcut)
+	if event == StepDown or event == StepUp then
+		value = step(value, p, event)
+		set(value)
+		return value
+	elseif event == Update or event == UpdateParameter then
+		return value
+	elseif shortcut and is_shortcut(event) then
+		shortcut(event)
+	end
+	return nil
 end
 
 ---------------------------------------------------------------------------
@@ -382,20 +400,10 @@ end
 function H.global(event)
 	local param = s.parameter
 	local p = M.GlobalParameters[param]
-	local value = S.md_global_get(param)
-
-	if event == Update or event == UpdateParameter then
-		-- nothing
-	elseif event == StepDown or event == StepUp then
-		value = step(value, p, event)
-		global_set(param, value)
-	else
-		return
-	end
-
-	local d = s.depth - 1
-	local menu_name = at(s.stack_parent[d], s.stack_item[d]).name
-	display(menu_name, item_name(),
+	local value = edit(event, p, S.md_global_get(param),
+		function(v) global_set(param, v) end)
+	if not value then return end
+	display(parent_name(), item_name(),
 		format_value(M.GlobalParameters, param, S.md_global_get(param)),
 		value > p.min, value < p.max)
 end
@@ -407,17 +415,9 @@ function M.value_item(spec)
 	local p = { min = spec.min or 0, max = spec.max or 127, step = spec.step or 1 }
 	local format = spec.format or tostring
 	return { name = spec.name, handler = function(event)
+		if not edit(event, p, spec.get(), spec.set) then return end
 		local value = spec.get()
-		if event == StepDown or event == StepUp then
-			value = step(value, p, event)
-			spec.set(value)
-			value = spec.get()
-		elseif event ~= Update and event ~= UpdateParameter then
-			return
-		end
-		local d = s.depth - 1
-		display(at(s.stack_parent[d], s.stack_item[d]).name, item_name(),
-			format(value), value > p.min, value < p.max)
+		display(parent_name(), item_name(), format(value), value > p.min, value < p.max)
 	end }
 end
 
@@ -514,19 +514,9 @@ end
 
 local function tg_parameter(event, tg, param)
 	local p = M.TGParameters[param]
-	local value = S.md_tg_get(tg, param)
-
-	if event == Update or event == UpdateParameter then
-		-- nothing
-	elseif event == StepDown or event == StepUp then
-		value = step(value, p, event)
-		tg_set(tg, param, value)
-	elseif is_shortcut(event) then
-		return tg_shortcut(event)
-	else
-		return
-	end
-
+	local value = edit(event, p, S.md_tg_get(tg, param),
+		function(v) tg_set(tg, param, v) end, tg_shortcut)
+	if not value then return end
 	display("TG" .. (tg + 1), item_name(),
 		format_value(M.TGParameters, param, S.md_tg_get(tg, param)),
 		value > p.min, value < p.max)
@@ -543,18 +533,9 @@ function H.voice(event)
 	local tg = stack_tg(2)
 	local param = s.parameter
 	local p = M.VoiceParameters[param]
-	local value = S.md_voice_param_get(tg, NoOP, param)
-
-	if event == Update or event == UpdateParameter then
-		-- nothing
-	elseif event == StepDown or event == StepUp then
-		value = step(value, p, event)
-		S.md_voice_param_set(tg, NoOP, param, value)
-	elseif is_shortcut(event) then
-		return tg_shortcut(event)
-	else
-		return
-	end
+	local value = edit(event, p, S.md_voice_param_get(tg, NoOP, param),
+		function(v) S.md_voice_param_set(tg, NoOP, param, v) end, tg_shortcut)
+	if not value then return end
 
 	display("TG" .. (tg + 1), item_name(), format_value(M.VoiceParameters, param, value),
 		value > p.min, value < p.max)
@@ -570,18 +551,9 @@ function H.op(event)
 	local op = s.stack_parameter[s.depth - 1]
 	local param = s.parameter
 	local p = M.OPParameters[param]
-	local value = S.md_voice_param_get(tg, op, param)
-
-	if event == Update or event == UpdateParameter then
-		-- nothing
-	elseif event == StepDown or event == StepUp then
-		value = step(value, p, event)
-		S.md_voice_param_set(tg, op, param, value)
-	elseif is_shortcut(event) then
-		return op_shortcut(event)
-	else
-		return
-	end
+	local value = edit(event, p, S.md_voice_param_get(tg, op, param),
+		function(v) S.md_voice_param_set(tg, op, param, v) end, op_shortcut)
+	if not value then return end
 
 	local text
 	local fixed = S.md_voice_param_get(tg, op, OP.OscMode) ~= 0
@@ -613,9 +585,7 @@ function H.save(event)
 	if event ~= Update then return end
 
 	local ok = perfs.save_as(s.parameter == 1)
-	local d = s.depth - 1
-	display(at(s.stack_parent[d], s.stack_item[d]).name, item_name(),
-		ok and "Completed" or "Error", false, false)
+	display(parent_name(), item_name(), ok and "Completed" or "Error", false, false)
 	start_timer(function() handle(Back) end)
 end
 
@@ -867,11 +837,7 @@ function H.master_volume(event)
 		return
 	end
 
-	local length = columns > 2 and columns - 2 or 0
-	local filled = math.floor((value * length + 63) / 127)
-	local t = {}
-	for i = 0, length - 1 do t[#t + 1] = i < filled and Block or "." end
-	display("Master Volume", "", table.concat(t), true, true)
+	display("Master Volume", "", F.volume(value), true, true)
 end
 
 ---------------------------------------------------------------------------
@@ -951,42 +917,50 @@ end
 ---------------------------------------------------------------------------
 -- The menus
 
+-- A menu of items with one handler: { { name, param }, ... }
+local function items(handler, list)
+	local menu = {}
+	for i, it in ipairs(list) do menu[i] = { name = it[1], handler = handler, param = it[2] } end
+	return menu
+end
+
+local function item(name, handler, param) return { name = name, handler = handler, param = param or 0 } end
+local function submenu(name, menu, param) return { name = name, handler = H.menu, menu = menu, param = param or 0 } end
+
+-- A menu of items, less those whose when is false: { item, ... }
+local function list(t)
+	local out = {}
+	for _, it in ipairs(t) do
+		if it.when ~= false then
+			it.when = nil
+			out[#out + 1] = it
+		end
+	end
+	return out
+end
+
 local function build()
 	local multi = N.md_tg_max() > 1
 
-	Root = { { name = "MiniDexed", handler = H.menu } }
-
-	TGMenu = {}
-	Main = {}
-	-- Items before the TGs would change TG shortcuts (stack_selection[0])
-	for tg = 0, N.md_tg_max() - 1 do
-		Main[#Main + 1] = { name = "TG" .. (tg + 1), handler = H.menu, menu = TGMenu, param = tg }
-	end
-	Root[1].menu = Main
-
-	PitchBend = {
-		{ name = "Bend Range", handler = H.tg2, param = TG.PitchBendRange },
-		{ name = "Bend Step", handler = H.tg2, param = TG.PitchBendStep },
-	}
-	Portamento = {
-		{ name = "Mode", handler = H.tg2, param = TG.PortamentoMode },
-		{ name = "Glissando", handler = H.tg2, param = TG.PortamentoGlissando },
-		{ name = "Time", handler = H.tg2, param = TG.PortamentoTime },
-	}
-	ModulationParameters = {
-		{ name = "Range", handler = H.modulation, param = 0 },
-		{ name = "Pitch", handler = H.modulation, param = 1 },
-		{ name = "Amplitude", handler = H.modulation, param = 2 },
-		{ name = "EG Bias", handler = H.modulation, param = 3 },
-	}
+	PitchBend = items(H.tg2, {
+		{ "Bend Range", TG.PitchBendRange }, { "Bend Step", TG.PitchBendStep },
+	})
+	Portamento = items(H.tg2, {
+		{ "Mode", TG.PortamentoMode }, { "Glissando", TG.PortamentoGlissando },
+		{ "Time", TG.PortamentoTime },
+	})
+	-- param: the offset from the controller's first parameter (Modulation's param)
+	ModulationParameters = items(H.modulation, {
+		{ "Range", 0 }, { "Pitch", 1 }, { "Amplitude", 2 }, { "EG Bias", 3 },
+	})
 	Modulation = {
-		{ name = "Mod. Wheel", handler = H.menu, menu = ModulationParameters, param = TG.MWRange },
-		{ name = "Foot Control", handler = H.menu, menu = ModulationParameters, param = TG.FCRange },
-		{ name = "Breath Control", handler = H.menu, menu = ModulationParameters, param = TG.BCRange },
-		{ name = "Aftertouch", handler = H.menu, menu = ModulationParameters, param = TG.ATRange },
+		submenu("Mod. Wheel", ModulationParameters, TG.MWRange),
+		submenu("Foot Control", ModulationParameters, TG.FCRange),
+		submenu("Breath Control", ModulationParameters, TG.BCRange),
+		submenu("Aftertouch", ModulationParameters, TG.ATRange),
 	}
 
-	local op_items = {
+	Operator = items(H.op, {
 		{ "Output Level", OP.OutputLevel }, { "Freq Coarse", OP.FreqCoarse },
 		{ "Freq Fine", OP.FreqFine }, { "Osc Detune", OP.OscDetune },
 		{ "Osc Mode", OP.OscMode },
@@ -999,18 +973,12 @@ local function build()
 		{ "R Key Scale", OP.RightCurve }, { "Rate Scaling", OP.RateScale },
 		{ "A Mod Sens.", OP.AmpModSens }, { "K Vel. Sens.", OP.KeyVelSens },
 		{ "Enable", OP.Enable },
-	}
-	Operator = {}
-	for _, it in ipairs(op_items) do
-		Operator[#Operator + 1] = { name = it[1], handler = H.op, param = it[2] }
-	end
+	})
 
-	-- Items before the OPs would change OP shortcuts
+	-- The OPs come first: items before them would change the OP shortcuts
 	EditVoice = {}
-	for op = 0, 5 do
-		EditVoice[#EditVoice + 1] = { name = "OP" .. (op + 1), handler = H.menu, menu = Operator, param = op }
-	end
-	local voice_items = {
+	for op = 0, 5 do EditVoice[#EditVoice + 1] = submenu("OP" .. (op + 1), Operator, op) end
+	for _, it in ipairs(items(H.voice, {
 		{ "Algorithm", V.Algorithm }, { "Feedback", V.Feedback },
 		{ "P EG Rate 1", V.PitchEGR1 }, { "P EG Rate 2", V.PitchEGR1 + 1 },
 		{ "P EG Rate 3", V.PitchEGR1 + 2 }, { "P EG Rate 4", V.PitchEGR1 + 3 },
@@ -1021,70 +989,60 @@ local function build()
 		{ "LFO AMD", V.LFOAmpModDep }, { "LFO Sync", V.LFOSync },
 		{ "LFO Wave", V.LFOWave }, { "P Mod Sens.", V.LFOPitchModSens },
 		{ "Transpose", V.Transpose },
-	}
-	for _, it in ipairs(voice_items) do
-		EditVoice[#EditVoice + 1] = { name = it[1], handler = H.voice, param = it[2] }
-	end
-	EditVoice[#EditVoice + 1] = { name = "Name", handler = H.text, param = 3 }
+	})) do EditVoice[#EditVoice + 1] = it end
+	EditVoice[#EditVoice + 1] = item("Name", H.text, 3)
 
-	local tg_items = {
-		{ name = "Voice", handler = H.program, param = 0 },
-		{ name = "Bank", handler = H.voice_bank, param = 0 },
-		{ name = "Volume", handler = H.tg, param = TG.Volume },
+	TGMenu = list {
+		item("Voice", H.program),
+		item("Bank", H.voice_bank),
+		item("Volume", H.tg, TG.Volume),
+		{ name = "Pan", handler = H.tg, param = TG.Pan, when = multi },
+		{ name = "Reverb-Send", handler = H.tg, param = TG.ReverbSend, when = multi },
+		item("Detune", H.tg, TG.MasterTune),
+		item("Cutoff", H.tg, TG.Cutoff),
+		item("Resonance", H.tg, TG.Resonance),
+		submenu("Pitch Bend", PitchBend),
+		submenu("Portamento", Portamento),
+		item("Poly/Mono", H.tg, TG.MonoMode),
+		submenu("Modulation", Modulation),
+		item("Channel", H.tg, TG.MIDIChannel),
+		submenu("Edit Voice", EditVoice),
 	}
-	if multi then
-		tg_items[#tg_items + 1] = { name = "Pan", handler = H.tg, param = TG.Pan }
-		tg_items[#tg_items + 1] = { name = "Reverb-Send", handler = H.tg, param = TG.ReverbSend }
-	end
-	for _, it in ipairs {
-		{ name = "Detune", handler = H.tg, param = TG.MasterTune },
-		{ name = "Cutoff", handler = H.tg, param = TG.Cutoff },
-		{ name = "Resonance", handler = H.tg, param = TG.Resonance },
-		{ name = "Pitch Bend", handler = H.menu, menu = PitchBend, param = 0 },
-		{ name = "Portamento", handler = H.menu, menu = Portamento, param = 0 },
-		{ name = "Poly/Mono", handler = H.tg, param = TG.MonoMode },
-		{ name = "Modulation", handler = H.menu, menu = Modulation, param = 0 },
-		{ name = "Channel", handler = H.tg, param = TG.MIDIChannel },
-		{ name = "Edit Voice", handler = H.menu, menu = EditVoice, param = 0 },
-	} do
-		tg_items[#tg_items + 1] = it
-	end
-	for i, it in ipairs(tg_items) do TGMenu[i] = it end
 
-	Reverb = {
-		{ name = "Enable", handler = H.global, param = P.ReverbEnable },
-		{ name = "Size", handler = H.global, param = P.ReverbSize },
-		{ name = "High damp", handler = H.global, param = P.ReverbHighDamp },
-		{ name = "Low damp", handler = H.global, param = P.ReverbLowDamp },
-		{ name = "Low pass", handler = H.global, param = P.ReverbLowPass },
-		{ name = "Diffusion", handler = H.global, param = P.ReverbDiffusion },
-		{ name = "Level", handler = H.global, param = P.ReverbLevel },
+	Reverb = items(H.global, {
+		{ "Enable", P.ReverbEnable }, { "Size", P.ReverbSize },
+		{ "High damp", P.ReverbHighDamp }, { "Low damp", P.ReverbLowDamp },
+		{ "Low pass", P.ReverbLowPass }, { "Diffusion", P.ReverbDiffusion },
+		{ "Level", P.ReverbLevel },
+	})
+	Effects = list {
+		item("Compress", H.global, P.CompressorEnable),
+		{ name = "Reverb", handler = H.menu, menu = Reverb, param = 0, when = multi },
 	}
-	Effects = { { name = "Compress", handler = H.global, param = P.CompressorEnable } }
-	if multi then
-		Effects[2] = { name = "Reverb", handler = H.menu, menu = Reverb, param = 0 }
-	end
 
 	Save = {
-		{ name = "Overwrite", handler = H.save, param = 0 },
-		{ name = "New", handler = H.text, param = 1 },
-		{ name = "Save as default", handler = H.save, param = 1 },
+		item("Overwrite", H.save, 0),
+		item("New", H.text, 1),
+		item("Save as default", H.save, 1),
 	}
 	Performance = {
-		{ name = "Load", handler = H.performance, param = 0 },
-		{ name = "Save", handler = H.menu, menu = Save, param = 0 },
-		{ name = "Delete", handler = H.performance, param = 1 },
-		{ name = "Bank", handler = H.perf_bank, param = 0 },
-		{ name = "PCCH", handler = H.global, param = P.PerformanceSelectChannel },
+		item("Load", H.performance, 0),
+		submenu("Save", Save),
+		item("Delete", H.performance, 1),
+		item("Bank", H.perf_bank),
+		item("PCCH", H.global, P.PerformanceSelectChannel),
 	}
 
+	-- The TGs come first: items before them would change the TG shortcuts
+	-- (stack_selection[0])
+	Main = {}
+	for tg = 0, N.md_tg_max() - 1 do Main[#Main + 1] = submenu("TG" .. (tg + 1), TGMenu, tg) end
 	for _, it in ipairs {
-		{ name = "Effects", handler = H.menu, menu = Effects, param = 0 },
-		{ name = "Master Volume", handler = H.master_volume, param = 0 },
-		{ name = "Performance", handler = H.menu, menu = Performance, param = 0 },
-	} do
-		Main[#Main + 1] = it
-	end
+		submenu("Effects", Effects),
+		item("Master Volume", H.master_volume),
+		submenu("Performance", Performance),
+	} do Main[#Main + 1] = it end
+	Root = { submenu("MiniDexed", Main) }
 
 	local m = M.menus
 	m.root, m.main, m.tg, m.effects, m.reverb = Root, Main, TGMenu, Effects, Reverb
@@ -1098,7 +1056,7 @@ end
 
 ---------------------------------------------------------------------------
 
--- Handles a menu event (CUIMenu::EventHandler)
+-- Handles a menu event
 function handle(event)
 	if event ~= Update and event ~= UpdateParameter and trace.enabled("menu") then
 		trace.write("menu", "event %s", event)
@@ -1144,7 +1102,7 @@ function M.event(event)
 	flush()
 end
 
--- Sets up the menus at the start (CUIMenu's constructor)
+-- Sets up the menus at the start
 function M.reset(cfg)
 	M.config = cfg
 	columns = cfg.display.columns

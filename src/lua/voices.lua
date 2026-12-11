@@ -12,8 +12,7 @@
 -- loaded all the same). With headerless set, a file of exactly 4096 bytes
 -- is taken as bare voice data. Hidden and system files are skipped.
 --
--- A port of CSysExFileLoader (src/sysexfileloader.cpp), less the quirks
--- fixed in Step 7. Indices are 0-based here, as in C++; files and the user
+-- Indices are 0-based here, as in C++; files and the user
 -- see them 1-based.
 
 local ffi = require "ffi"
