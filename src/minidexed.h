@@ -227,11 +227,7 @@ public:
 	void ChangeMasterVolume (int nDelta);
 	int GetMasterVolume127() const { float32_t fVolume = nMasterVolume.load (std::memory_order_relaxed); return (int)(fVolume >= 1.0f ? 127 : (fVolume <= 0.0f ? 0 : sqrtf (fVolume) * 127.0f)); }
 
-	bool InitNetwork();
-	void UpdateNetwork();
-
-	// The steps of the network bring-up, used by InitNetwork() and
-	// UpdateNetwork() and by lua/net.lua, which decides when to take them.
+	// The steps of the network bring-up: lua/net.lua decides when to take them.
 	// Each is traced ("net"). IP addresses as CIPAddress::Get() (0: none).
 	bool NetStart (const char *pType, const char *pHostname, u32 nIP, u32 nMask,
 		       u32 nGateway, u32 nDNS, const char *pFirmwarePath,
@@ -248,13 +244,8 @@ public:
 			 const char *pText);	// TXT records separated by '\n'
 	void NetUnpublish (const char *pName);
 	void NetStartSyslog (u32 nServer, unsigned nPort);
-	void NetSetReady (bool bInit, bool bReady);	// C++'s copy of net.lua's state
+	void NetSetReady (bool bInit, bool bReady);	// net.lua's state, kept over a Lua reset
 	void NetTestLink (int nState) { m_nNetTestLink = nState; }	// tests: 0 down, 1 up, -1 real
-
-	// lua/net.lua brings the network up. C++ does when Lua did not start or
-	// stops: InitNetwork() if Lua has not started it, and UpdateNetwork()
-	// from then on.
-	void TakeOverNetwork (void);
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
@@ -354,7 +345,6 @@ private:
 	CmDNSPublisher *m_pmDNSPublisher;
 	CString m_FTPUser;		// CFTPDaemon keeps the pointers
 	CString m_FTPPassword;
-	bool m_bLuaNetwork;		// lua/net.lua brings the network up
 	int m_nNetTestLink;		// NetRunning() forced by a test, -1 if not
 
 	bool m_bReverbEnable;		// ParameterReverbEnable (not 0)

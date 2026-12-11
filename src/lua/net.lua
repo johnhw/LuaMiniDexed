@@ -1,8 +1,8 @@
 -- net.lua: the network bring-up. start()
 -- reads the settings and starts the network device, and tick() (every
 -- main-loop pass) starts the services once the network is up, and
--- publishes or withdraws them as it goes down and comes back. This is what
--- CMiniDexed::InitNetwork and UpdateNetwork did. The protocols (UDP MIDI,
+-- publishes or withdraws them as it goes down and comes back. If Lua does
+-- not run, neither does the network. The protocols (UDP MIDI,
 -- RTP-MIDI, FTP, mDNS, syslog) stay in C++: each step is a native, traced
 -- as "net" by C++ whoever calls it.
 --

@@ -33,7 +33,7 @@ still open.
 | 9 | Move back to C++ what gains from it and has nothing to configure | Done (see "Step 9" below; hardware checks still to do) |
 | 10 | Core support for scripts: scheduler, events, curves, mixer | Done (see "Step 10" below; to hear on hardware) |
 | 11 | The ini files to Lua files, with a porting script | Done (see "Step 11" below) |
-| — | The C++ note fallback removed; the PC keyboard reduced (user request after Step 11) | Done (see "The C++ note fallback removed" below) |
+| — | The C++ note fallback and network takeover removed; the PC keyboard reduced (user request after Step 11) | Done (see "The C++ note fallback removed" below) |
 
 ## Phases of Step 4
 
@@ -761,6 +761,14 @@ the panics show twice.
   with the name mapped back, the resolved settings of all 30 files are the same).
   `tests/host/config-equiv.sh` maps the rename and still finds 0 differences.
 - Kernel sizes within 1 KB of before (Pi 4: 3,957,848 bytes with static data).
+
+**The network bring-up, after that:** `lua/net.lua` alone decides it. C++ took it over when
+Lua failed (`CMiniDexed::InitNetwork`, `UpdateNetwork`, `TakeOverNetwork`); those are gone,
+with the network settings only they read from `CConfig` (`NetworkEnabled`, `NetworkDHCP`,
+`NetworkType`, the addresses, `NetworkSyslog*`, `NetworkFTPEnabled`: Lua's schema keeps
+them). If Lua fails even in safe mode, the network is not started either (nor FTP).
+`md_net_ready` stays: the services' state outlives a Lua reset. `tests/run-net.sh` and the
+rest of the suite are unchanged.
 
 ## Open problems
 

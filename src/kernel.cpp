@@ -217,7 +217,6 @@ void CKernel::LuaFailed (void)
 {
 	LOGERR ("Lua did not start, even in safe mode: MIDI is not played");
 	m_bLuaFailed = true;
-	m_pDexed->TakeOverNetwork ();
 }
 
 // A full reset; in safe mode if Lua stopped within 10 s of the last one. If

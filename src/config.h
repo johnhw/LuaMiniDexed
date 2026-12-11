@@ -156,17 +156,7 @@ public:
 	N (EncoderDetents,		4)					\
 	B (MIDIDumpEnabled,		false)					\
 	B (ProfileEnabled,		false)					\
-	B (NetworkEnabled,		false)					\
-	B (NetworkDHCP,			true)					\
-	S (NetworkType,			"wlan")					\
 	S (NetworkHostname,		"MiniDexed")				\
-	IP (NetworkIPAddress)							\
-	IP (NetworkSubnetMask)							\
-	IP (NetworkDefaultGateway)						\
-	IP (NetworkDNSServer)							\
-	B (NetworkSyslogEnabled,	false)					\
-	IP (NetworkSyslogServerIPAddress)					\
-	B (NetworkFTPEnabled,		false)					\
 	B (UDPMIDIEnabled,		false)					\
 	IP (UDPMIDIIPAddress)							\
 	N (MasterVolume,		64)					\

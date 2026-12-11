@@ -35,10 +35,6 @@
 #include "arm_float_to_q23.h"
 #include "arm_scale_zip_f32.h"
 
-const char WLANFirmwarePath[] = "SD:firmware/";
-const char WLANConfigFile[]   = "SD:wpa_supplicant.conf";
-#define FTPUSERNAME "admin"
-#define FTPPASSWORD "admin"
 
 LOGMODULE ("minidexed");
 
@@ -90,7 +86,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_UDPMIDI(nullptr),
 	m_pFTPDaemon (nullptr),
 	m_pmDNSPublisher (nullptr),
-	m_bLuaNetwork (false),
 	m_nNetTestLink (-1),
 	m_bReverbEnable (false),
 	m_nReverbLevel (99),
@@ -386,8 +381,6 @@ bool CMiniDexed::Initialize (void)
 	{
 		return false;
 	}
-
-	m_bLuaNetwork = true;	// lua/net.lua brings it up; C++ if Lua fails
 #endif
 
 	return true;
@@ -422,9 +415,6 @@ void CMiniDexed::Process (bool bPlugAndPlayUpdated)
 	{
 		m_GetChunkTimer.Dump ();
 		pScheduler->Yield();
-	}
-	if (m_pNet && !m_bLuaNetwork) {
-		UpdateNetwork();
 	}
 	// Allow other tasks to run
 	pScheduler->Yield();
@@ -1859,132 +1849,6 @@ void CMiniDexed::setModController (unsigned controller, unsigned parameter, uint
 	}
 }
 
-// The decisions of the network bring-up. With LuaSynth, lua/net.lua takes
-// them instead, with the same steps (NetStart() and the following).
-void CMiniDexed::UpdateNetwork()
-{
-	if (!m_pNet) {
-		LOGNOTE("CMiniDexed::UpdateNetwork: m_pNet is nullptr, returning early");
-		return;
-	}
-
-	bool bNetIsRunning = NetRunning ();
-
-	if (!m_bNetworkInit && bNetIsRunning)
-	{
-		LOGNOTE("CMiniDexed::UpdateNetwork: Network became ready, initializing network services");
-		NetSetReady (true, false);
-		CString IPString;
-		CIPAddress (NetIPAddress ()).Format (&IPString);
-
-		NetStartUDPMIDI ();
-
-		if (m_pConfig->GetNetworkFTPEnabled()) {
-			NetStartFTP (FTPUSERNAME, FTPPASSWORD);
-		} else {
-			LOGNOTE("FTP daemon not started (NetworkFTPEnabled=0)");
-		}
-
-		CString Screen;
-		Screen.Format ("\x1B[H\x1B[J%s", (const char *) IPString);
-		m_UI.LCDWrite (Screen, Screen.GetLength ());
-
-		if (!NetPublish (m_pConfig->GetNetworkHostname(), CmDNSPublisher::ServiceTypeAppleMIDI, 5004, nullptr))
-		{
-			LOGPANIC ("Cannot publish mdns service");
-		}
-
-		if (!NetPublish (m_pConfig->GetNetworkHostname(), "_ftp._tcp", 21, "app=MiniDexed"))
-		{
-			LOGPANIC ("Cannot publish mdns service");
-		}
-
-		if (m_pConfig->GetNetworkSyslogEnabled())
-		{
-			LOGNOTE ("Syslog server is enabled in configuration");
-			const CIPAddress& ServerIP = m_pConfig->GetNetworkSyslogServerIPAddress();
-			if (ServerIP.IsSet () && !ServerIP.IsNull ())
-			{
-				NetStartSyslog ((u32) ServerIP, 8514);
-			}
-			else
-			{
-				LOGNOTE ("Syslog server IP not set");
-			}	
-		}
-		else
-		{
-			LOGNOTE ("Syslog server is not enabled in configuration");
-		}
-		NetSetReady (true, true);
-	}
-
-	if (m_bNetworkReady && !bNetIsRunning)
-	{
-		LOGNOTE("CMiniDexed::UpdateNetwork: Network disconnected");
-		NetSetReady (true, false);
-		NetUnpublish (m_pConfig->GetNetworkHostname());
-		LOGNOTE("Network disconnected.");
-	}
-	else if (!m_bNetworkReady && bNetIsRunning)
-	{
-		LOGNOTE("CMiniDexed::UpdateNetwork: Network connection reestablished");
-		NetSetReady (true, true);
-		
-		if (!NetPublish (m_pConfig->GetNetworkHostname(), CmDNSPublisher::ServiceTypeAppleMIDI, 5004, nullptr))
-		{
-			LOGPANIC ("Cannot publish mdns service");
-		}
-
-		if (!NetPublish (m_pConfig->GetNetworkHostname(), "_ftp._tcp", 21, "app=MiniDexed"))
-		{
-			LOGPANIC ("Cannot publish mdns service");
-		}
-		
-		LOGNOTE("Network connection reestablished.");
-	}
-}
-
-bool CMiniDexed::InitNetwork()
-{
-	LOGNOTE("CMiniDexed::InitNetwork called");
-	assert(m_pNet == nullptr);
-
-	if (m_pConfig->GetNetworkEnabled())
-	{
-		LOGNOTE("CMiniDexed::InitNetwork: Network is enabled in configuration");
-
-		LOGNOTE("CMiniDexed::InitNetwork: Network type set in configuration: %s", m_pConfig->GetNetworkType());
-
-		u32 nIP = 0, nMask = 0, nGateway = 0, nDNS = 0;	// DHCP
-		if (m_pConfig->GetNetworkDHCP())
-		{
-		}
-		else if (m_pConfig->GetNetworkIPAddress().IsSet() && m_pConfig->GetNetworkSubnetMask().IsSet())
-		{
-			nIP = (u32) m_pConfig->GetNetworkIPAddress();
-			nMask = (u32) m_pConfig->GetNetworkSubnetMask();
-			nGateway = m_pConfig->GetNetworkDefaultGateway().IsSet() ? (u32) m_pConfig->GetNetworkDefaultGateway() : 0;
-			nDNS = m_pConfig->GetNetworkDNSServer().IsSet() ? (u32) m_pConfig->GetNetworkDNSServer() : 0;
-		}
-		else
-		{
-			LOGNOTE ("CMiniDexed::InitNetwork: Neither DHCP nor IP address/subnet mask is set, using DHCP");
-		}
-
-		NetStart (m_pConfig->GetNetworkType(), m_pConfig->GetNetworkHostname(),
-			  nIP, nMask, nGateway, nDNS, WLANFirmwarePath, WLANConfigFile);
-
-		LOGNOTE("CMiniDexed::InitNetwork: returning %d", m_pNet != nullptr);
-		return m_pNet != nullptr;
-	}
-	else
-	{
-		LOGNOTE("CMiniDexed::InitNetwork: Network is not enabled in configuration");
-		return false;
-	}
-}
-
 static CString FormatIP (u32 nIP)
 {
 	CString String;
@@ -2010,39 +1874,39 @@ bool CMiniDexed::NetStart (const char *pType, const char *pHostname, u32 nIP, u3
 	TNetDeviceType NetDeviceType;
 	if (strcmp (pType, "wlan") == 0)
 	{
-		LOGNOTE("CMiniDexed::InitNetwork: Initializing WLAN");
+		LOGNOTE("Network: Initializing WLAN");
 		NetDeviceType = NetDeviceTypeWLAN;
 		m_WLAN = new CBcm4343Device (pFirmwarePath);
 		if (m_WLAN && m_WLAN->Initialize())
 		{
-			LOGNOTE("CMiniDexed::InitNetwork: WLAN initialized");
+			LOGNOTE("Network: WLAN initialized");
 		}
 		else
 		{
-			LOGERR("CMiniDexed::InitNetwork: Failed to initialize WLAN, maybe firmware files are missing?");
+			LOGERR("Network: Failed to initialize WLAN, maybe firmware files are missing?");
 			delete m_WLAN; m_WLAN = nullptr;
 			return false;
 		}
 	}
 	else if (strcmp (pType, "ethernet") == 0)
 	{
-		LOGNOTE("CMiniDexed::InitNetwork: Initializing Ethernet");
+		LOGNOTE("Network: Initializing Ethernet");
 		NetDeviceType = NetDeviceTypeEthernet;
 	}
 	else
 	{
-		LOGERR("CMiniDexed::InitNetwork: Network type is not set, please check your minidexed configuration file.");
+		LOGERR("Network: Network type is not set, please check your minidexed configuration file.");
 		return false;
 	}
 
 	if (nIP == 0)
 	{
-		LOGNOTE("CMiniDexed::InitNetwork: Creating CNetSubSystem with DHCP (Hostname: %s)", pHostname);
+		LOGNOTE("Network: Creating CNetSubSystem with DHCP (Hostname: %s)", pHostname);
 		m_pNet = new CNetSubSystem (0, 0, 0, 0, pHostname, NetDeviceType);
 	}
 	else
 	{
-		LOGNOTE("CMiniDexed::InitNetwork: Creating CNetSubSystem with IP: %s / %s",
+		LOGNOTE("Network: Creating CNetSubSystem with IP: %s / %s",
 			(const char *) FormatIP (nIP), (const char *) FormatIP (nMask));
 		u8 IP[4], Mask[4], Gateway[4], DNS[4];
 		CIPAddress (nIP).CopyTo (IP);
@@ -2055,7 +1919,7 @@ bool CMiniDexed::NetStart (const char *pType, const char *pHostname, u32 nIP, u3
 
 	if (!m_pNet || !m_pNet->Initialize(false))
 	{
-		LOGERR("CMiniDexed::InitNetwork: Failed to initialize network subsystem");
+		LOGERR("Network: Failed to initialize network subsystem");
 		delete m_pNet; m_pNet = nullptr;
 		delete m_WLAN; m_WLAN = nullptr;
 		return false;
@@ -2063,11 +1927,11 @@ bool CMiniDexed::NetStart (const char *pType, const char *pHostname, u32 nIP, u3
 	// WPASupplicant needs to be started after netdevice available
 	if (NetDeviceType == NetDeviceTypeWLAN)
 	{
-		LOGNOTE("CMiniDexed::InitNetwork: Initializing WPASupplicant");
+		LOGNOTE("Network: Initializing WPASupplicant");
 		m_WPASupplicant = new CWPASupplicant (pWPAConfig);
 		if (!m_WPASupplicant || !m_WPASupplicant->Initialize())
 		{
-			LOGERR("CMiniDexed::InitNetwork: Failed to initialize WPASupplicant, maybe wlan config is missing?");
+			LOGERR("Network: Failed to initialize WPASupplicant, maybe wlan config is missing?");
 			delete m_WPASupplicant; m_WPASupplicant = nullptr;
 			// Continue without the supplicant
 		}
@@ -2220,23 +2084,6 @@ void CMiniDexed::NetSetReady (bool bInit, bool bReady)
 	TRACE (TraceNet, "ready init=%d ready=%d", bInit, bReady);
 	m_bNetworkInit = bInit;
 	m_bNetworkReady = bReady;
-}
-
-void CMiniDexed::TakeOverNetwork (void)
-{
-	if (!m_bLuaNetwork)
-	{
-		return;
-	}
-	m_bLuaNetwork = false;
-
-#ifdef ARM_ALLOW_MULTI_CORE
-	LOGNOTE ("C++ takes the network bring-up over");
-	if (!m_pNet)
-	{
-		InitNetwork ();
-	}
-#endif
 }
 
 // Curves (curves.h)
