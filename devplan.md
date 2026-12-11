@@ -814,6 +814,11 @@ always (two clock reads a chunk). `CPerformanceTimer` is gone, and with it the o
 `std::cout`: the kernel is about 700 KB smaller (the C++ stream library is no longer
 linked).
 
+**The network out of CMiniDexed:** `CNetwork` (`src/net/network.cpp`) has the bring-up
+steps (`md_net_*`) and the services, and keeps each TG's MIDI channel for the UDP MIDI
+device; CMiniDexed owns one (`GetNetwork`). Also removed: `m_nMIDIChannel` (only read by
+code that was commented out) and that code. `tests/run-net.sh` and the suite are unchanged.
+
 ## Open problems
 
 1. **Main-loop stalls.**
@@ -983,7 +988,7 @@ so `#include "name.h"` works from any of them):
 | `lua_support/` | the Lua engine (`luaengine`, `execmem`) and the natives (`luaapi`, `synthapi`, `luatest`) |
 | `lua/` | the Lua modules (built into the kernel; only `*.lua` and `embed.py`) |
 | `midi/` | the MIDI devices (USB, serial, UDP, the PC keyboard) and the byte parser |
-| `net/` | the network protocols (RTP-MIDI, UDP MIDI, FTP, mDNS) |
+| `net/` | the network (`network`: the bring-up steps for `net.lua` and the services) and its protocols (RTP-MIDI, UDP MIDI, FTP, mDNS) |
 | `support/` | helpers: `common.h`, `trace.h`, `inflate` |
 
 

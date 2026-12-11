@@ -25,8 +25,6 @@
 #include <circle/sound/i2ssoundbasedevice.h>
 #include <circle/sound/hdmisoundbasedevice.h>
 #include "nullsoundbasedevice.h"
-#include <circle/net/syslogdaemon.h>
-#include <circle/net/ipaddress.h>
 #include <circle/gpiopin.h>
 #include <string.h>
 #include <stdio.h>
@@ -55,20 +53,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_bQuadDAC8Chan (false),
 	m_pSoundDevice (0),
 	m_bChannelsSwapped (pConfig->GetChannelsSwapped ()),
-#ifdef ARM_ALLOW_MULTI_CORE
-//	m_nActiveTGsLog2 (0),
-#endif
 	m_nChunkMaxMicros (0),
-	m_pNet(nullptr),
-	m_pNetDevice(nullptr),
-	m_WLAN(nullptr),
-	m_WPASupplicant(nullptr),
-	m_bNetworkReady(false),
-	m_bNetworkInit(false),
-	m_UDPMIDI(nullptr),
-	m_pFTPDaemon (nullptr),
-	m_pmDNSPublisher (nullptr),
-	m_nNetTestLink (-1),
+	m_Network (this, pConfig),
 	m_bReverbEnable (false),
 	m_nReverbLevel (99),
 	m_fMasterVolumeSetting (1.0f),
@@ -93,7 +79,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		m_nMasterTune[i] = 0;
 		m_nCutoff[i] = 99;
 		m_nResonance[i] = 0;
-		m_nMIDIChannel[i] = CMIDIDevice::Disabled;
 		m_nNoteLimitLow[i] = 0;
 		m_nNoteLimitHigh[i] = 127;
 		m_nNoteShift[i] = 0;
@@ -237,15 +222,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 
 	// main.lua sets the defaults (synth.boot)
 };
-
-CMiniDexed::~CMiniDexed (void)
-{
-	delete m_WLAN;
-	delete m_WPASupplicant;
-	delete m_UDPMIDI;
-	delete m_pFTPDaemon;
-	delete m_pmDNSPublisher;
-}
 
 bool CMiniDexed::Initialize (void)
 {
@@ -525,8 +501,6 @@ void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 
 	assert (uchChannel < CMIDIDevice::ChannelUnknown);
 
-	m_nMIDIChannel[nTG] = uchChannel;
-
 	for (unsigned i = 0; i < CConfig::MaxUSBMIDIDevices; i++)
 	{
 		assert (m_pMIDIKeyboard[i]);
@@ -538,28 +512,7 @@ void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 	// Also when serial MIDI is not in use: its device can still get
 	// messages (injected by tests)
 	m_SerialMIDI.SetChannel (uchChannel, nTG);
-	if (m_UDPMIDI)
-	{
-		m_UDPMIDI->SetChannel (uchChannel, nTG);
-	}
-
-#ifdef ARM_ALLOW_MULTI_CORE
-/* This doesn't appear to be used anywhere...
-	unsigned nActiveTGs = 0;
-	for (unsigned nTG = 0; nTG < CConfig::ToneGenerators; nTG++)
-	{
-		if (m_nMIDIChannel[nTG] != CMIDIDevice::Disabled)
-		{
-			nActiveTGs++;
-		}
-	}
-
-	assert (nActiveTGs <= 8);
-	static const unsigned Log2[] = {0, 0, 1, 2, 2, 3, 3, 3, 3};
-		m_nActiveTGsLog2 = Log2[nActiveTGs];
-*/
-#endif
-
+	m_Network.SetChannel (uchChannel, nTG);
 }
 
 void CMiniDexed::keyup (int16_t pitch, unsigned nTG)
@@ -1366,243 +1319,6 @@ void CMiniDexed::WriteVoice (unsigned nOffset, const uint8_t *pData, unsigned nS
 	{
 		m_pTG[nTG]->setVoiceDataElement (nOffset + i, pData[i]);
 	}
-}
-
-static CString FormatIP (u32 nIP)
-{
-	CString String;
-	CIPAddress (nIP).Format (&String);
-	return String;
-}
-
-bool CMiniDexed::NetStart (const char *pType, const char *pHostname, u32 nIP, u32 nMask,
-			   u32 nGateway, u32 nDNS, const char *pFirmwarePath,
-			   const char *pWPAConfig)
-{
-	assert (pType && pHostname && pFirmwarePath && pWPAConfig);
-	TRACE (TraceNet, "start %s host=%s ip=%s mask=%s gw=%s dns=%s", pType, pHostname,
-	       (const char *) FormatIP (nIP), (const char *) FormatIP (nMask),
-	       (const char *) FormatIP (nGateway), (const char *) FormatIP (nDNS));
-
-	if (m_pNet != nullptr)
-	{
-		LOGERR ("The network is already started");
-		return false;
-	}
-
-	TNetDeviceType NetDeviceType;
-	if (strcmp (pType, "wlan") == 0)
-	{
-		LOGNOTE("Network: Initializing WLAN");
-		NetDeviceType = NetDeviceTypeWLAN;
-		m_WLAN = new CBcm4343Device (pFirmwarePath);
-		if (m_WLAN && m_WLAN->Initialize())
-		{
-			LOGNOTE("Network: WLAN initialized");
-		}
-		else
-		{
-			LOGERR("Network: Failed to initialize WLAN, maybe firmware files are missing?");
-			delete m_WLAN; m_WLAN = nullptr;
-			return false;
-		}
-	}
-	else if (strcmp (pType, "ethernet") == 0)
-	{
-		LOGNOTE("Network: Initializing Ethernet");
-		NetDeviceType = NetDeviceTypeEthernet;
-	}
-	else
-	{
-		LOGERR("Network: Network type is not set, please check your minidexed configuration file.");
-		return false;
-	}
-
-	if (nIP == 0)
-	{
-		LOGNOTE("Network: Creating CNetSubSystem with DHCP (Hostname: %s)", pHostname);
-		m_pNet = new CNetSubSystem (0, 0, 0, 0, pHostname, NetDeviceType);
-	}
-	else
-	{
-		LOGNOTE("Network: Creating CNetSubSystem with IP: %s / %s",
-			(const char *) FormatIP (nIP), (const char *) FormatIP (nMask));
-		u8 IP[4], Mask[4], Gateway[4], DNS[4];
-		CIPAddress (nIP).CopyTo (IP);
-		CIPAddress (nMask).CopyTo (Mask);
-		CIPAddress (nGateway).CopyTo (Gateway);
-		CIPAddress (nDNS).CopyTo (DNS);
-		m_pNet = new CNetSubSystem (IP, Mask, nGateway ? Gateway : 0, nDNS ? DNS : 0,
-					    pHostname, NetDeviceType);
-	}
-
-	if (!m_pNet || !m_pNet->Initialize(false))
-	{
-		LOGERR("Network: Failed to initialize network subsystem");
-		delete m_pNet; m_pNet = nullptr;
-		delete m_WLAN; m_WLAN = nullptr;
-		return false;
-	}
-	// WPASupplicant needs to be started after netdevice available
-	if (NetDeviceType == NetDeviceTypeWLAN)
-	{
-		LOGNOTE("Network: Initializing WPASupplicant");
-		m_WPASupplicant = new CWPASupplicant (pWPAConfig);
-		if (!m_WPASupplicant || !m_WPASupplicant->Initialize())
-		{
-			LOGERR("Network: Failed to initialize WPASupplicant, maybe wlan config is missing?");
-			delete m_WPASupplicant; m_WPASupplicant = nullptr;
-			// Continue without the supplicant
-		}
-	}
-	m_pNetDevice = CNetDevice::GetNetDevice (NetDeviceType);
-
-	// The UDP MIDI device, with the current channel assignments
-	m_UDPMIDI = new CUDPMIDIDevice (this, m_pConfig);
-	for (unsigned nTG = 0; nTG < m_nToneGenerators; ++nTG)
-	{
-		m_UDPMIDI->SetChannel (m_nMIDIChannel[nTG], nTG);
-	}
-
-	TRACE (TraceNet, "started");
-	return true;
-}
-
-bool CMiniDexed::NetRunning (void)
-{
-	if (!m_pNet || !m_pNetDevice)
-	{
-		return false;
-	}
-	if (m_nNetTestLink >= 0)
-	{
-		return m_nNetTestLink != 0;
-	}
-
-	bool bRunning = m_pNet->IsRunning();
-	if (m_pNetDevice->GetType() == NetDeviceTypeEthernet)
-		bRunning &= m_pNetDevice->IsLinkUp();
-	else if (m_pNetDevice->GetType() == NetDeviceTypeWLAN)
-		bRunning &= (m_WPASupplicant && m_WPASupplicant->IsConnected());
-
-	return bRunning;
-}
-
-u32 CMiniDexed::NetIPAddress (void)
-{
-	return m_pNet ? (u32) *m_pNet->GetConfig()->GetIPAddress() : 0;
-}
-
-void CMiniDexed::NetStartUDPMIDI (void)
-{
-	TRACE (TraceNet, "udpmidi");
-	if (m_UDPMIDI)
-	{
-		m_UDPMIDI->Initialize();
-	}
-}
-
-bool CMiniDexed::NetStartFTP (const char *pUser, const char *pPassword)
-{
-	assert (pUser && pPassword);
-	if (!m_pNet || m_pFTPDaemon)
-	{
-		TRACE (TraceNet, "ftp 0");
-		return false;
-	}
-
-	// The daemon withdraws the mDNS services before a reboot (BYE)
-	if (!m_pmDNSPublisher)
-	{
-		m_pmDNSPublisher = new CmDNSPublisher (m_pNet);
-	}
-
-	m_FTPUser = pUser;
-	m_FTPPassword = pPassword;
-	m_pFTPDaemon = new CFTPDaemon (m_FTPUser, m_FTPPassword, m_pmDNSPublisher, m_pConfig);
-	if (!m_pFTPDaemon->Initialize())
-	{
-		LOGERR("Failed to init FTP daemon");
-		delete m_pFTPDaemon;
-		m_pFTPDaemon = nullptr;
-	}
-	else 
-	{
-		LOGNOTE("FTP daemon initialized");
-	}
-
-	TRACE (TraceNet, "ftp %d", m_pFTPDaemon != nullptr);
-	return m_pFTPDaemon != nullptr;
-}
-
-bool CMiniDexed::NetPublish (const char *pName, const char *pType, unsigned nPort,
-			     const char *pText)
-{
-	assert (pName && pType);
-	if (!m_pNet)
-	{
-		TRACE (TraceNet, "publish %s %s %u 0", pName, pType, nPort);
-		return false;
-	}
-
-	if (!m_pmDNSPublisher)
-	{
-		m_pmDNSPublisher = new CmDNSPublisher (m_pNet);
-	}
-
-	// The TXT records, separated by '\n'
-	static const unsigned MaxText = 8;
-	CString Text[MaxText];
-	const char *ppText[MaxText + 1] = {nullptr};
-	unsigned nText = 0;
-	while (pText && *pText && nText < MaxText)
-	{
-		const char *pEnd = strchr (pText, '\n');
-		size_t nLength = pEnd ? (size_t) (pEnd - pText) : strlen (pText);
-		char Record[256];
-		snprintf (Record, sizeof Record, "%.*s", (int) nLength, pText);
-		Text[nText] = Record;
-		ppText[nText] = Text[nText];
-		nText++;
-		pText = pEnd ? pEnd + 1 : nullptr;
-	}
-
-	bool bOK = m_pmDNSPublisher->PublishService (pName, pType, nPort, nText ? ppText : nullptr);
-	TRACE (TraceNet, "publish %s %s %u %d", pName, pType, nPort, bOK);
-	return bOK;
-}
-
-void CMiniDexed::NetUnpublish (const char *pName)
-{
-	assert (pName);
-	TRACE (TraceNet, "unpublish %s", pName);
-	if (m_pmDNSPublisher)
-	{
-		// every service of that name (one call removes the first)
-		while (m_pmDNSPublisher->UnpublishService (pName))
-		{
-		}
-	}
-}
-
-void CMiniDexed::NetStartSyslog (u32 nServer, unsigned nPort)
-{
-	CString IPString = FormatIP (nServer);
-	TRACE (TraceNet, "syslog %s:%u", (const char *) IPString, nPort);
-	if (!m_pNet)
-	{
-		return;
-	}
-
-	LOGNOTE ("Sending log messages to syslog server %s:%u", (const char *) IPString, nPort);
-	new CSysLogDaemon (m_pNet, CIPAddress (nServer), nPort);
-}
-
-void CMiniDexed::NetSetReady (bool bInit, bool bReady)
-{
-	TRACE (TraceNet, "ready init=%d ready=%d", bInit, bReady);
-	m_bNetworkInit = bInit;
-	m_bNetworkReady = bReady;
 }
 
 // The longest audio chunk (debug.profile, the console's stats)

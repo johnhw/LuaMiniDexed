@@ -40,17 +40,12 @@
 #include <circle/multicore.h>
 #include <circle/sound/soundbasedevice.h>
 #include <circle/sched/scheduler.h>
-#include <circle/net/netsubsystem.h>
-#include <wlan/bcm4343.h>
-#include <wlan/hostap/wpa_supplicant/wpasupplicant.h>
-#include "net/mdnspublisher.h"
 #include <circle/spinlock.h>
 #include "common.h"
 #include "luaapi.h"
 #include "effect_mixer.hpp"
 #include "effect_platervbstereo.h"
-#include "udpmididevice.h"
-#include "net/ftpdaemon.h"
+#include "net/network.h"
  
 class CMiniDexed
 #ifdef ARM_ALLOW_MULTI_CORE
@@ -60,7 +55,7 @@ class CMiniDexed
 public:
 	CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		    CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, FATFS *pFileSystem);
-	~CMiniDexed (void); // Add destructor
+	~CMiniDexed (void) {}
 
 	bool Initialize (void);
 
@@ -174,30 +169,11 @@ public:
 	void ChangeMasterVolume (int nDelta);
 	int GetMasterVolume127() const { float32_t fVolume = nMasterVolume.load (std::memory_order_relaxed); return (int)(fVolume >= 1.0f ? 127 : (fVolume <= 0.0f ? 0 : sqrtf (fVolume) * 127.0f)); }
 
-	// The steps of the network bring-up: lua/net.lua decides when to take them.
-	// Each is traced ("net"). IP addresses as CIPAddress::Get() (0: none).
-	bool NetStart (const char *pType, const char *pHostname, u32 nIP, u32 nMask,
-		       u32 nGateway, u32 nDNS, const char *pFirmwarePath,
-		       const char *pWPAConfig);	// nIP 0: DHCP
-	bool NetRunning (void);			// running, link up or WLAN connected
-	unsigned NetState (void) const		// see md_net_state
-	{
-		return (m_pNet ? 1 : 0) | (m_bNetworkInit ? 2 : 0) | (m_bNetworkReady ? 4 : 0);
-	}
-	u32 NetIPAddress (void);
-	void NetStartUDPMIDI (void);
-	bool NetStartFTP (const char *pUser, const char *pPassword);
-	bool NetPublish (const char *pName, const char *pType, unsigned nPort,
-			 const char *pText);	// TXT records separated by '\n'
-	void NetUnpublish (const char *pName);
-	void NetStartSyslog (u32 nServer, unsigned nPort);
-	void NetSetReady (bool bInit, bool bReady);	// net.lua's state, kept over a Lua reset
-	void NetTestLink (int nState) { m_nNetTestLink = nState; }	// tests: 0 down, 1 up, -1 real
+	CNetwork *GetNetwork (void) { return &m_Network; }
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
 	void ProcessSound (void);
-	const char* GetNetworkDeviceShortName() const;
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	enum TCoreStatus
@@ -224,7 +200,6 @@ private:
 	int m_nMasterTune[CConfig::AllToneGenerators];
 	int m_nCutoff[CConfig::AllToneGenerators];
 	int m_nResonance[CConfig::AllToneGenerators];
-	unsigned m_nMIDIChannel[CConfig::AllToneGenerators];
 
 	unsigned m_nNoteLimitLow[CConfig::AllToneGenerators];
 	unsigned m_nNoteLimitHigh[CConfig::AllToneGenerators];
@@ -249,7 +224,6 @@ private:
 	unsigned m_nQueueSizeFrames;
 
 #ifdef ARM_ALLOW_MULTI_CORE
-//	unsigned m_nActiveTGsLog2;
 	volatile TCoreStatus m_CoreStatus[CORES];
 	volatile unsigned m_nFramesToProcess;
 	float32_t m_OutputLevel[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
@@ -264,19 +238,7 @@ private:
 
 	CSpinLock m_ReverbSpinLock;
 
-	// Network
-	CNetSubSystem* m_pNet;
-	CNetDevice* m_pNetDevice;
-	CBcm4343Device* m_WLAN; // Changed to pointer
-	CWPASupplicant* m_WPASupplicant; // Changed to pointer
-	bool m_bNetworkReady;
-	bool m_bNetworkInit;
-	CUDPMIDIDevice* m_UDPMIDI; // Changed to pointer
-	CFTPDaemon* m_pFTPDaemon;
-	CmDNSPublisher *m_pmDNSPublisher;
-	CString m_FTPUser;		// CFTPDaemon keeps the pointers
-	CString m_FTPPassword;
-	int m_nNetTestLink;		// NetRunning() forced by a test, -1 if not
+	CNetwork m_Network;
 
 	bool m_bReverbEnable;		// ParameterReverbEnable (not 0)
 	int m_nReverbLevel;		// ParameterReverbLevel

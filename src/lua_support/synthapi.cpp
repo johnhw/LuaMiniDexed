@@ -394,58 +394,58 @@ int md_net_start (const char *pType, const char *pHostname, uint32_t nIP, uint32
 		  uint32_t nGateway, uint32_t nDNS, const char *pFirmwarePath,
 		  const char *pWPAConfig)
 {
-	return s_pSynth != 0 && s_pSynth->NetStart (pType, pHostname, nIP, nMask, nGateway, nDNS,
+	return s_pSynth != 0 && s_pSynth->GetNetwork ()->Start (pType, pHostname, nIP, nMask, nGateway, nDNS,
 						    pFirmwarePath, pWPAConfig) ? 1 : 0;
 }
 
 int md_net_running (void)
 {
-	return s_pSynth != 0 && s_pSynth->NetRunning () ? 1 : 0;
+	return s_pSynth != 0 && s_pSynth->GetNetwork ()->Running () ? 1 : 0;
 }
 
 unsigned md_net_state (void)
 {
-	return s_pSynth != 0 ? s_pSynth->NetState () : 0;
+	return s_pSynth != 0 ? s_pSynth->GetNetwork ()->State () : 0;
 }
 
 uint32_t md_net_ip (void)
 {
-	return s_pSynth != 0 ? s_pSynth->NetIPAddress () : 0;
+	return s_pSynth != 0 ? s_pSynth->GetNetwork ()->IPAddress () : 0;
 }
 
 void md_net_udpmidi (void)
 {
-	if (s_pSynth != 0) s_pSynth->NetStartUDPMIDI ();
+	if (s_pSynth != 0) s_pSynth->GetNetwork ()->StartUDPMIDI ();
 }
 
 int md_net_ftp (const char *pUser, const char *pPassword)
 {
-	return s_pSynth != 0 && s_pSynth->NetStartFTP (pUser, pPassword) ? 1 : 0;
+	return s_pSynth != 0 && s_pSynth->GetNetwork ()->StartFTP (pUser, pPassword) ? 1 : 0;
 }
 
 int md_net_publish (const char *pName, const char *pType, unsigned nPort, const char *pText)
 {
-	return s_pSynth != 0 && s_pSynth->NetPublish (pName, pType, nPort, pText) ? 1 : 0;
+	return s_pSynth != 0 && s_pSynth->GetNetwork ()->Publish (pName, pType, nPort, pText) ? 1 : 0;
 }
 
 void md_net_unpublish (const char *pName)
 {
-	if (s_pSynth != 0) s_pSynth->NetUnpublish (pName);
+	if (s_pSynth != 0) s_pSynth->GetNetwork ()->Unpublish (pName);
 }
 
 void md_net_syslog (uint32_t nServer, unsigned nPort)
 {
-	if (s_pSynth != 0) s_pSynth->NetStartSyslog (nServer, nPort);
+	if (s_pSynth != 0) s_pSynth->GetNetwork ()->StartSyslog (nServer, nPort);
 }
 
 void md_net_ready (int bInit, int bReady)
 {
-	if (s_pSynth != 0) s_pSynth->NetSetReady (bInit != 0, bReady != 0);
+	if (s_pSynth != 0) s_pSynth->GetNetwork ()->SetReady (bInit != 0, bReady != 0);
 }
 
 void md_net_test_link (int nState)
 {
-	if (s_pSynth != 0) s_pSynth->NetTestLink (nState);
+	if (s_pSynth != 0) s_pSynth->GetNetwork ()->TestLink (nState);
 }
 
 #else

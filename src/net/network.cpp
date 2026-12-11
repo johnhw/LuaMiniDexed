@@ -1,0 +1,307 @@
+//
+// network.cpp
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+#include "network.h"
+#include "minidexed.h"
+#include "trace.h"
+#include <circle/logger.h>
+#include <circle/net/syslogdaemon.h>
+#include <circle/net/ipaddress.h>
+#include <string.h>
+#include <stdio.h>
+#include <assert.h>
+
+LOGMODULE ("network");
+
+CNetwork::CNetwork (CMiniDexed *pSynth, CConfig *pConfig)
+:	m_pSynth (pSynth),
+	m_pConfig (pConfig),
+	m_pNet (nullptr),
+	m_pNetDevice (nullptr),
+	m_WLAN (nullptr),
+	m_WPASupplicant (nullptr),
+	m_bNetworkReady (false),
+	m_bNetworkInit (false),
+	m_UDPMIDI (nullptr),
+	m_pFTPDaemon (nullptr),
+	m_pmDNSPublisher (nullptr),
+	m_nTestLink (-1)
+{
+	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
+	{
+		m_Channel[nTG] = CMIDIDevice::Disabled;
+	}
+}
+
+CNetwork::~CNetwork (void)
+{
+	delete m_WLAN;
+	delete m_WPASupplicant;
+	delete m_UDPMIDI;
+	delete m_pFTPDaemon;
+	delete m_pmDNSPublisher;
+}
+
+void CNetwork::SetChannel (u8 ucChannel, unsigned nTG)
+{
+	assert (nTG < CConfig::AllToneGenerators);
+	m_Channel[nTG] = ucChannel;
+	if (m_UDPMIDI)
+	{
+		m_UDPMIDI->SetChannel (ucChannel, nTG);
+	}
+}
+
+static CString FormatIP (u32 nIP)
+{
+	CString String;
+	CIPAddress (nIP).Format (&String);
+	return String;
+}
+
+bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMask,
+		      u32 nGateway, u32 nDNS, const char *pFirmwarePath,
+		      const char *pWPAConfig)
+{
+	assert (pType && pHostname && pFirmwarePath && pWPAConfig);
+	TRACE (TraceNet, "start %s host=%s ip=%s mask=%s gw=%s dns=%s", pType, pHostname,
+	       (const char *) FormatIP (nIP), (const char *) FormatIP (nMask),
+	       (const char *) FormatIP (nGateway), (const char *) FormatIP (nDNS));
+
+	if (m_pNet != nullptr)
+	{
+		LOGERR ("The network is already started");
+		return false;
+	}
+
+	TNetDeviceType NetDeviceType;
+	if (strcmp (pType, "wlan") == 0)
+	{
+		LOGNOTE ("Initializing WLAN");
+		NetDeviceType = NetDeviceTypeWLAN;
+		m_WLAN = new CBcm4343Device (pFirmwarePath);
+		if (m_WLAN && m_WLAN->Initialize())
+		{
+			LOGNOTE ("WLAN initialized");
+		}
+		else
+		{
+			LOGERR ("Failed to initialize WLAN, maybe firmware files are missing?");
+			delete m_WLAN; m_WLAN = nullptr;
+			return false;
+		}
+	}
+	else if (strcmp (pType, "ethernet") == 0)
+	{
+		LOGNOTE ("Initializing Ethernet");
+		NetDeviceType = NetDeviceTypeEthernet;
+	}
+	else
+	{
+		LOGERR ("Network type is not set, please check your minidexed configuration file.");
+		return false;
+	}
+
+	if (nIP == 0)
+	{
+		LOGNOTE ("Creating CNetSubSystem with DHCP (Hostname: %s)", pHostname);
+		m_pNet = new CNetSubSystem (0, 0, 0, 0, pHostname, NetDeviceType);
+	}
+	else
+	{
+		LOGNOTE ("Creating CNetSubSystem with IP: %s / %s",
+			(const char *) FormatIP (nIP), (const char *) FormatIP (nMask));
+		u8 IP[4], Mask[4], Gateway[4], DNS[4];
+		CIPAddress (nIP).CopyTo (IP);
+		CIPAddress (nMask).CopyTo (Mask);
+		CIPAddress (nGateway).CopyTo (Gateway);
+		CIPAddress (nDNS).CopyTo (DNS);
+		m_pNet = new CNetSubSystem (IP, Mask, nGateway ? Gateway : 0, nDNS ? DNS : 0,
+					    pHostname, NetDeviceType);
+	}
+
+	if (!m_pNet || !m_pNet->Initialize(false))
+	{
+		LOGERR ("Failed to initialize network subsystem");
+		delete m_pNet; m_pNet = nullptr;
+		delete m_WLAN; m_WLAN = nullptr;
+		return false;
+	}
+	// WPASupplicant needs to be started after netdevice available
+	if (NetDeviceType == NetDeviceTypeWLAN)
+	{
+		LOGNOTE ("Initializing WPASupplicant");
+		m_WPASupplicant = new CWPASupplicant (pWPAConfig);
+		if (!m_WPASupplicant || !m_WPASupplicant->Initialize())
+		{
+			LOGERR ("Failed to initialize WPASupplicant, maybe wlan config is missing?");
+			delete m_WPASupplicant; m_WPASupplicant = nullptr;
+			// Continue without the supplicant
+		}
+	}
+	m_pNetDevice = CNetDevice::GetNetDevice (NetDeviceType);
+
+	// The UDP MIDI device, with the current channel assignments
+	m_UDPMIDI = new CUDPMIDIDevice (m_pSynth, m_pConfig);
+	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; ++nTG)
+	{
+		m_UDPMIDI->SetChannel (m_Channel[nTG], nTG);
+	}
+
+	TRACE (TraceNet, "started");
+	return true;
+}
+
+bool CNetwork::Running (void)
+{
+	if (!m_pNet || !m_pNetDevice)
+	{
+		return false;
+	}
+	if (m_nTestLink >= 0)
+	{
+		return m_nTestLink != 0;
+	}
+
+	bool bRunning = m_pNet->IsRunning();
+	if (m_pNetDevice->GetType() == NetDeviceTypeEthernet)
+		bRunning &= m_pNetDevice->IsLinkUp();
+	else if (m_pNetDevice->GetType() == NetDeviceTypeWLAN)
+		bRunning &= (m_WPASupplicant && m_WPASupplicant->IsConnected());
+
+	return bRunning;
+}
+
+u32 CNetwork::IPAddress (void)
+{
+	return m_pNet ? (u32) *m_pNet->GetConfig()->GetIPAddress() : 0;
+}
+
+void CNetwork::StartUDPMIDI (void)
+{
+	TRACE (TraceNet, "udpmidi");
+	if (m_UDPMIDI)
+	{
+		m_UDPMIDI->Initialize();
+	}
+}
+
+bool CNetwork::StartFTP (const char *pUser, const char *pPassword)
+{
+	assert (pUser && pPassword);
+	if (!m_pNet || m_pFTPDaemon)
+	{
+		TRACE (TraceNet, "ftp 0");
+		return false;
+	}
+
+	// The daemon withdraws the mDNS services before a reboot (BYE)
+	if (!m_pmDNSPublisher)
+	{
+		m_pmDNSPublisher = new CmDNSPublisher (m_pNet);
+	}
+
+	m_FTPUser = pUser;
+	m_FTPPassword = pPassword;
+	m_pFTPDaemon = new CFTPDaemon (m_FTPUser, m_FTPPassword, m_pmDNSPublisher, m_pConfig);
+	if (!m_pFTPDaemon->Initialize())
+	{
+		LOGERR("Failed to init FTP daemon");
+		delete m_pFTPDaemon;
+		m_pFTPDaemon = nullptr;
+	}
+	else 
+	{
+		LOGNOTE("FTP daemon initialized");
+	}
+
+	TRACE (TraceNet, "ftp %d", m_pFTPDaemon != nullptr);
+	return m_pFTPDaemon != nullptr;
+}
+
+bool CNetwork::Publish (const char *pName, const char *pType, unsigned nPort,
+			const char *pText)
+{
+	assert (pName && pType);
+	if (!m_pNet)
+	{
+		TRACE (TraceNet, "publish %s %s %u 0", pName, pType, nPort);
+		return false;
+	}
+
+	if (!m_pmDNSPublisher)
+	{
+		m_pmDNSPublisher = new CmDNSPublisher (m_pNet);
+	}
+
+	// The TXT records, separated by '\n'
+	static const unsigned MaxText = 8;
+	CString Text[MaxText];
+	const char *ppText[MaxText + 1] = {nullptr};
+	unsigned nText = 0;
+	while (pText && *pText && nText < MaxText)
+	{
+		const char *pEnd = strchr (pText, '\n');
+		size_t nLength = pEnd ? (size_t) (pEnd - pText) : strlen (pText);
+		char Record[256];
+		snprintf (Record, sizeof Record, "%.*s", (int) nLength, pText);
+		Text[nText] = Record;
+		ppText[nText] = Text[nText];
+		nText++;
+		pText = pEnd ? pEnd + 1 : nullptr;
+	}
+
+	bool bOK = m_pmDNSPublisher->PublishService (pName, pType, nPort, nText ? ppText : nullptr);
+	TRACE (TraceNet, "publish %s %s %u %d", pName, pType, nPort, bOK);
+	return bOK;
+}
+
+void CNetwork::Unpublish (const char *pName)
+{
+	assert (pName);
+	TRACE (TraceNet, "unpublish %s", pName);
+	if (m_pmDNSPublisher)
+	{
+		// every service of that name (one call removes the first)
+		while (m_pmDNSPublisher->UnpublishService (pName))
+		{
+		}
+	}
+}
+
+void CNetwork::StartSyslog (u32 nServer, unsigned nPort)
+{
+	CString IPString = FormatIP (nServer);
+	TRACE (TraceNet, "syslog %s:%u", (const char *) IPString, nPort);
+	if (!m_pNet)
+	{
+		return;
+	}
+
+	LOGNOTE ("Sending log messages to syslog server %s:%u", (const char *) IPString, nPort);
+	new CSysLogDaemon (m_pNet, CIPAddress (nServer), nPort);
+}
+
+void CNetwork::SetReady (bool bInit, bool bReady)
+{
+	TRACE (TraceNet, "ready init=%d ready=%d", bInit, bReady);
+	m_bNetworkInit = bInit;
+	m_bNetworkReady = bReady;
+}
+
