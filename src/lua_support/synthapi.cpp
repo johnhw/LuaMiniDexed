@@ -216,6 +216,21 @@ void md_op_mask (unsigned nTG, unsigned nMask)
 	if (ValidTG (nTG)) s_pSynth->setOPMask ((uint8_t) nMask, nTG);
 }
 
+void md_tuning (unsigned nTG, const double *pHz)
+{
+	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators) s_pSynth->SetTuning (nTG, pHz);
+}
+
+void md_tune_offset (float fCents)
+{
+	if (s_pSynth != 0) s_pSynth->SetTuneOffset (fCents);
+}
+
+int md_note_logfreq (unsigned nTG, unsigned nNote)
+{
+	return s_pSynth != 0 ? s_pSynth->GetNoteLogFreq (nTG, nNote) : 0;
+}
+
 void md_tg_voice (unsigned nTG, uint8_t *pVoice)
 {
 	if (ValidTG (nTG)) s_pSynth->GetVoice (nTG, pVoice);

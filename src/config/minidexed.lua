@@ -188,6 +188,13 @@ midi_led = {
 	active_low = false,  -- lit when the pin is low
 }
 
+-- Microtuning (lua/tuning.lua): a Scala scale and keyboard mapping, every TG
+tuning = {
+	scale = nil,   -- a Scala scale, e.g. "SD:/tuning/werckmeister3.scl"; none: equal temperament
+	keymap = nil,  -- its Scala keyboard mapping (.kbm); none: note 60 is the first degree, A4 (69) 440 Hz
+	offset = 0,    -- cents, -2400..2400: moves every TG (master tune)
+}
+
 -- Debugging
 debug = {
 	midi_dump = false,

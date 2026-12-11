@@ -103,9 +103,16 @@ public:
 	// is ChunkSize / 2 frames
 	unsigned GetChunkMax (bool bReset);
 
-	// The curves stopped and every TG silent (a full reset, before Lua is
-	// started again: synth.boot() sets the defaults)
+	// The curves stopped, every TG silent and in equal temperament (a full
+	// reset, before Lua is started again: synth.boot() sets the defaults)
 	void Silence (void);
+
+	// Microtuning (lua/tuning.lua): the frequency (Hz) of each MIDI note
+	// 0..127 of a TG (ascending), or NULL: equal temperament (A4 440 Hz).
+	// New notes use it. The tune offset (cents) moves every TG.
+	void SetTuning (unsigned nTG, const double *pHz);
+	void SetTuneOffset (float fCents);
+	int32_t GetNoteLogFreq (unsigned nTG, unsigned nNote) const;	// as applied
 
 	// For synth.boot(): a TG's controller as the engine has it
 	// (kind 0 pitch bend: range and step; 1 modulation wheel, 2 foot,
@@ -174,6 +181,14 @@ private:
 	CDexedAdapter *m_pTG[CConfig::AllToneGenerators];
 
 	int m_nTGParam[CConfig::AllToneGenerators][TGParamCount];
+
+	// Tunings, as the engine's logfreq ((1 << 24) * log2 (Hz)): the TG's
+	// own (m_bTuned) and what it plays (with the offset)
+	int32_t m_TuningBase[CConfig::AllToneGenerators][128];
+	int32_t m_Tuning[CConfig::AllToneGenerators][128];
+	bool m_bTuned[CConfig::AllToneGenerators];
+	int32_t m_nTuneOffset;		// logfreq
+	void ApplyTuning (unsigned nTG);
 	void ApplyTGParam (unsigned nParam, unsigned nTG, float fValue);
 
 	unsigned m_nNoteLimitLow[CConfig::AllToneGenerators];

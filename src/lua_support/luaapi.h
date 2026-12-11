@@ -163,6 +163,13 @@ extern "C"
 	X (int, md_tg_param_info, (unsigned nParam, md_param_info *pInfo)) \
 	X (void, md_midi_channel, (unsigned nTG, int nValue))		\
 	X (void, md_op_mask, (unsigned nTG, unsigned nMask))		\
+	/* Microtuning (lua/tuning.lua): a TG's 128 note frequencies */	\
+	/* (Hz, ascending; NULL: equal temperament); the offset of */	\
+	/* every TG (cents); a note's logfreq as played */		\
+	/* ((1 << 24) * log2 (Hz)) */					\
+	X (void, md_tuning, (unsigned nTG, const double *pHz))		\
+	X (void, md_tune_offset, (float fCents))			\
+	X (int, md_note_logfreq, (unsigned nTG, unsigned nNote))	\
 	/* The voice (156 bytes; lua/synth.lua does the voice SysEx and */ \
 	/* the parameters): md_tg_voice reads it, md_voice_load loads a */ \
 	/* whole one (all operators on), md_voice_write changes nSize */ \

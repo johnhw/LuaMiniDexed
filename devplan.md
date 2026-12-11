@@ -858,6 +858,19 @@ works when Lua is busy or stopped; the main loop turns it off. Lua configures it
 pulse) is for scripts. Trace category `gpio`; `tests/run-gpio.sh`. `config-equiv` now takes
 the settings added since its reference loader from the new schema.
 
+**Microtuning:** Synth_Dexed computed a note's pitch from a fixed equal temperament
+(`midinote_to_logfreq`). `src/patches/synth-dexed-tuning.diff` (applied by
+`Synth_Dexed.mk` when make starts, once) gives each instance a table of 128 logfreqs
+(`Dexed::setTuning`, `Controllers::tuning`); NULL keeps the original code path exactly.
+Glissando snaps to the table's notes (binary search: tables are ascending). `CMiniDexed`
+keeps a table per TG and a tune offset (cents, every TG: the master tune), and goes back to
+equal temperament on a full reset (`Silence`). Natives `md_tuning` (Hz, as doubles),
+`md_tune_offset`, `md_note_logfreq`. `lua/tuning.lua` parses Scala scales and keyboard
+mappings, takes MIDI Tuning Standard bulk dumps and single note changes (every TG), and
+applies the settings `tuning.scale`, `.keymap`, `.offset` (a new kind, `cents`). In-kernel
+test `test tuning` (33 checks). Not done: a tuning per performance or per TG in the
+settings (the Lua API is per TG).
+
 ## Open problems
 
 1. **Main-loop stalls.**

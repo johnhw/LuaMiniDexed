@@ -62,6 +62,7 @@ M.sections = {
 	{ "lua", "Lua scripts and the watchdog" },
 	{ "reset_button", "Reset button: held, it resets the system in safe mode" },
 	{ "midi_led", "MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)" },
+	{ "tuning", "Microtuning (lua/tuning.lua): a Scala scale and keyboard mapping, every TG" },
 	{ "debug", "Debugging" },
 }
 
@@ -69,7 +70,8 @@ M.sections = {
 --   path:  where it is in the file (section.name, or section.group.name)
 --   name:  its name in the resolved table (and in the minidexed.ini of
 --          older versions)
---   kind:  "number" (whole, 0 to 4294967295), "bool", "string", "ip" (a
+--   kind:  "number" (whole, 0 to 4294967295), "cents" (-2400..2400, not
+--          only whole), "bool", "string", "ip" (a
 --          string "a.b.c.d" or { a, b, c, d }; unset by default), or one
 --          resolved below: "engine", "thru", "resolution", "tgs",
 --          "polyphony", "chunk"
@@ -217,6 +219,10 @@ M.schema = {
 	{ "midi_led.flash",			"MIDILEDFlash",		"number", 30,		"ms it stays lit after a message" },
 	{ "midi_led.active_low",		"MIDILEDActiveLow",	"bool",   false,	"lit when the pin is low" },
 
+	{ "tuning.scale",			"TuningScale",		"string", nil,		"a Scala scale, e.g. \"SD:/tuning/werckmeister3.scl\"; none: equal temperament" },
+	{ "tuning.keymap",			"TuningKeymap",		"string", nil,		"its Scala keyboard mapping (.kbm); none: note 60 is the first degree, A4 (69) 440 Hz" },
+	{ "tuning.offset",			"TuningOffset",		"cents",  0,		"cents, -2400..2400: moves every TG (master tune)" },
+
 	{ "debug.midi_dump",			"MIDIDumpEnabled",	"bool",   false },
 	{ "debug.profile",			"ProfileEnabled",	"bool",   false },
 }
@@ -280,6 +286,9 @@ local check = {
 	tgs = function (v) if whole(v) then return v end end,
 	polyphony = function (v) if whole(v) then return v end end,
 	chunk = function (v) if whole(v) and v > 0 then return v end end,
+	cents = function (v)
+		if type(v) == "number" and v >= -2400 and v <= 2400 then return v end
+	end,
 }
 
 -- A value for a message (a table's address would change every run)
@@ -294,6 +303,7 @@ local Expect = {
 	ip = "an IP address (\"a.b.c.d\")", engine = "msfa, mki or opl",
 	resolution = "full, half or quarter", thru = "{ from = ..., to = ... }",
 	tgs = "a whole number", polyphony = "a whole number", chunk = "a whole number above 0",
+	cents = "a number from -2400 to 2400",
 }
 
 ---------------------------------------------------------------------------

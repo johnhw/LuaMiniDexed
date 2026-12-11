@@ -9,6 +9,18 @@ CMSIS_DSP_COMPUTELIB_INCLUDE_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Include
 CMSIS_DSP_SOURCE_DIR = $(CMSIS_DIR)/DSP/Source
 CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 
+# MiniDexed's change to Synth_Dexed (patches/synth-dexed-tuning.diff): a
+# tuning table per instance (microtuning, Dexed::setTuning). Applied when
+# make starts (once: it is not applied again), before anything that
+# includes dexed.h is compiled.
+SYNTH_DEXED_PATCH := $(abspath patches/synth-dexed-tuning.diff)
+SYNTH_DEXED_PATCHED := $(shell cd $(SYNTH_DEXED_DIR)/.. && \
+	(git apply -R --check $(SYNTH_DEXED_PATCH) 2>/dev/null && echo yes) || \
+	(git apply $(SYNTH_DEXED_PATCH) && echo yes) || echo no)
+ifneq ($(SYNTH_DEXED_PATCHED),yes)
+$(error Synth_Dexed: patches/synth-dexed-tuning.diff does not apply)
+endif
+
 OBJS += \
        $(SYNTH_DEXED_DIR)/PluginFx.o \
        $(SYNTH_DEXED_DIR)/dexed.o \

@@ -105,6 +105,9 @@ M.boot = {
 		menu.start(cfg)
 		performance.start(cfg)
 	end },
+	{ "tuning", function(cfg)	-- tuning.scale, .keymap, .offset
+		require("tuning").start(cfg)
+	end },
 	{ "synth", function(cfg)	-- the defaults and program 0
 		log_program_change(cfg)
 		synth.boot(cfg)

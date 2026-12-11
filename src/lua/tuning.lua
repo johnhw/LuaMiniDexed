@@ -1,0 +1,267 @@
+-- tuning.lua: microtuning. Scala scales (.scl) and keyboard mappings
+-- (.kbm), the MIDI Tuning Standard, and the tune offset (master tune).
+--
+--   tuning.equal()                   the frequencies of equal temperament
+--                                    (A4 = 440 Hz): a table [0..127] of Hz
+--   tuning.scala(scl [, kbm])        a scale (and mapping) as text -> a
+--                                    table of Hz, or nil, error
+--   tuning.load(scl_path [, kbm_path])   the same, from files
+--   tuning.set(hz [, tg])            plays it on a TG (every active TG if tg
+--                                    is nil); hz nil: equal temperament
+--   tuning.get(tg)                   a TG's table (Hz)
+--   tuning.offset([cents])           moves every TG, -2400..2400 (a master
+--                                    tune); returns the offset
+--   tuning.mts(data, n)              a MIDI Tuning Standard SysEx (bulk
+--                                    dump, single note change): every TG;
+--                                    true if it was one (midi.lua)
+--
+-- A table must be ascending (glissando finds the nearest note in it).
+-- Keys a mapping leaves out ("x", or outside its first..last note) play the
+-- next lower mapped key's pitch. New notes use a change; playing notes keep
+-- their pitch. The settings (tuning.scale, tuning.keymap, tuning.offset)
+-- are applied at start-up (main.lua), and a full reset goes back to them.
+
+local ffi = require "ffi"
+local native = require "native"
+local datafile = require "datafile"
+
+local M = {}
+
+local N = native
+local tables = {}		-- [tg] = { [0..127] = Hz } (nil: equal)
+local cents_offset = 0
+local hz_buf = ffi.new("double[128]")
+
+function M.equal()
+	local t = {}
+	for n = 0, 127 do t[n] = 440 * 2 ^ ((n - 69) / 12) end
+	return t
+end
+
+---------------------------------------------------------------------------
+-- Scala files (https://www.huygens-fokker.org/scala/scl_format.html)
+
+-- The lines that are not comments ("!"), without the line ends
+local function lines(text)
+	local t = {}
+	for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+		line = line:gsub("\r$", "")
+		if not line:match("^!") then t[#t + 1] = line end
+	end
+	return t
+end
+
+-- A pitch line: cents ("100.0") or a ratio ("3/2", "2") -> cents
+local function pitch(line)
+	local w = line:match("^%s*(%S+)")
+	if not w then return nil end
+	if w:find("%.") then return tonumber(w) end
+	local a, b = w:match("^(%d+)/(%d+)$")
+	a, b = tonumber(a or w), tonumber(b or 1)
+	if not a or not b or a <= 0 or b <= 0 then return nil end
+	return 1200 * math.log(a / b) / math.log(2)
+end
+
+local function parse_scl(text)
+	local l = lines(text)
+	local count = tonumber((l[2] or ""):match("^%s*(%d+)"))
+	if not count or count < 1 then return nil, "no number of notes" end
+	local degrees = { [0] = 0 }
+	for i = 1, count do
+		local c = pitch(l[2 + i] or "")
+		if not c then return nil, ("pitch %d is not cents or a ratio"):format(i) end
+		degrees[i] = c
+	end
+	return { size = count, degrees = degrees, period = degrees[count] }
+end
+
+local function parse_kbm(text)
+	local l = lines(text)
+	local v = {}
+	for i = 1, 7 do
+		v[i] = tonumber((l[i] or ""):match("^%s*(%S+)"))
+		if not v[i] then return nil, ("line %d of the mapping is not a number"):format(i) end
+	end
+	local k = { size = v[1], first = v[2], last = v[3], middle = v[4],
+		    ref_note = v[5], ref_hz = v[6], octave = v[7], map = {} }
+	for i = 1, k.size do
+		local w = (l[7 + i] or "x"):match("^%s*(%S+)") or "x"
+		k.map[i - 1] = tonumber(w)		-- nil: "x", not mapped
+	end
+	return k
+end
+
+local function floor_div(a, b)
+	local q = math.floor(a / b)
+	return q, a - q * b
+end
+
+-- The scale degree of a MIDI note (nil: not mapped)
+local function degree(k, note)
+	if note < k.first or note > k.last then return nil end
+	local d = note - k.middle
+	if k.size == 0 then return d end
+	local oct, idx = floor_div(d, k.size)
+	local m = k.map[idx]
+	if m == nil then return nil end
+	return m + oct * k.octave
+end
+
+local function cents(s, d)
+	local oct, step = floor_div(d, s.size)
+	return oct * s.period + s.degrees[step]
+end
+
+function M.scala(scl, kbm)
+	local s, err = parse_scl(scl)
+	if not s then return nil, "scale: " .. err end
+	local k
+	if kbm then
+		k, err = parse_kbm(kbm)
+		if not k then return nil, "mapping: " .. err end
+	else
+		k = { size = 0, first = 0, last = 127, middle = 60, ref_note = 69,
+		      ref_hz = 440, octave = s.size, map = {} }
+	end
+	-- the reference note's pitch, as if it were mapped linearly if not
+	local ref = degree(k, k.ref_note) or (k.ref_note - k.middle)
+	local ref_cents = cents(s, ref)
+	local t, last = {}, nil
+	for n = 0, 127 do
+		local d = degree(k, n)
+		if d then
+			local hz = k.ref_hz * 2 ^ ((cents(s, d) - ref_cents) / 1200)
+			t[n] = math.min(math.max(hz, 1), 30000)
+			last = t[n]
+		else
+			t[n] = last		-- nil until the first mapped key
+		end
+	end
+	local first
+	for n = 0, 127 do if t[n] then first = t[n] break end end
+	if not first then return nil, "the mapping maps no key" end
+	for n = 0, 127 do t[n] = t[n] or first end
+	-- ascending: a scale or mapping that goes down is not played as such
+	for n = 1, 127 do
+		if t[n] < t[n - 1] then return nil, "the pitches do not ascend" end
+	end
+	return t
+end
+
+function M.load(scl_path, kbm_path)
+	local scl, err = datafile.read(scl_path)
+	if not scl then return nil, err end
+	local kbm
+	if kbm_path then
+		kbm, err = datafile.read(kbm_path)
+		if not kbm then return nil, err end
+	end
+	return M.scala(scl, kbm)
+end
+
+---------------------------------------------------------------------------
+-- Applying
+
+function M.set(hz, tg)
+	if tg == nil then
+		for t = 0, N.md_tg_count() - 1 do M.set(hz, t) end
+		return
+	end
+	if hz then
+		for n = 0, 127 do hz_buf[n] = hz[n] end
+		N.md_tuning(tg, hz_buf)
+		local copy = {}
+		for n = 0, 127 do copy[n] = hz[n] end
+		tables[tg] = copy
+	else
+		N.md_tuning(tg, nil)
+		tables[tg] = nil
+	end
+end
+
+function M.get(tg)
+	return tables[tg] or M.equal()
+end
+
+function M.offset(c)
+	if c ~= nil then
+		c = math.min(math.max(tonumber(c) or 0, -2400), 2400)
+		cents_offset = c
+		N.md_tune_offset(c)
+	end
+	return cents_offset
+end
+
+---------------------------------------------------------------------------
+-- MIDI Tuning Standard
+
+-- A note's frequency from xx yy zz (semitone, 1/16384 of a semitone)
+local function mts_hz(xx, yy, zz)
+	local semis = xx + (yy * 128 + zz) / 16384
+	return 440 * 2 ^ ((semis - 69) / 12)
+end
+
+-- Every active TG gets the changed table (nil entries: unchanged)
+local function apply_changes(changes)
+	for tg = 0, N.md_tg_count() - 1 do
+		local t = M.get(tg)
+		for n, hz in pairs(changes) do t[n] = hz end
+		for n = 1, 127 do		-- kept ascending
+			if t[n] < t[n - 1] then t[n] = t[n - 1] end
+		end
+		M.set(t, tg)
+	end
+end
+
+function M.mts(data, n)
+	if n < 8 or data[0] ~= 0xF0 or data[n - 1] ~= 0xF7 or data[3] ~= 0x08 then return false end
+	if data[1] == 0x7E and data[4] == 0x01 and n == 408 then
+		-- bulk tuning dump: F0 7E dev 08 01 prog name[16] 128 x (xx yy zz) chk F7
+		local changes = {}
+		for note = 0, 127 do
+			local o = 22 + note * 3
+			local xx, yy, zz = data[o], data[o + 1], data[o + 2]
+			if not (xx == 0x7F and yy == 0x7F and zz == 0x7F) then
+				changes[note] = mts_hz(xx, yy, zz)
+			end
+		end
+		apply_changes(changes)
+		return true
+	elseif data[1] == 0x7F and data[4] == 0x02 then
+		-- single note tuning change: F0 7F dev 08 02 prog count (kk xx yy zz)... F7
+		local count = data[6]
+		if n ~= 8 + count * 4 then return false end
+		local changes = {}
+		for i = 0, count - 1 do
+			local o = 7 + i * 4
+			if not (data[o + 1] == 0x7F and data[o + 2] == 0x7F and data[o + 3] == 0x7F) then
+				changes[data[o]] = mts_hz(data[o + 1], data[o + 2], data[o + 3])
+			end
+		end
+		apply_changes(changes)
+		return true
+	end
+	return false
+end
+
+---------------------------------------------------------------------------
+-- The settings (main.lua's boot)
+
+-- C++ starts (and a full reset goes back to) equal temperament, no offset
+function M.start(cfg)
+	cfg = cfg or {}
+	tables, cents_offset = {}, 0
+	if cfg.TuningScale and cfg.TuningScale ~= "" then
+		local keymap = cfg.TuningKeymap ~= "" and cfg.TuningKeymap or nil
+		local hz, err = M.load(cfg.TuningScale, keymap)
+		if hz then
+			M.set(hz)
+			print("tuning: " .. cfg.TuningScale .. (keymap and ", " .. keymap or ""))
+		else
+			print("tuning: " .. tostring(err) .. ": equal temperament")
+		end
+	end
+	if (cfg.TuningOffset or 0) ~= 0 then M.offset(cfg.TuningOffset) end
+end
+
+return M

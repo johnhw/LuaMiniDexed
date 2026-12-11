@@ -1,0 +1,150 @@
+diff --git a/src/controllers.h b/src/controllers.h
+index 2d3d6ce..e6407df 100644
+--- a/src/controllers.h
++++ b/src/controllers.h
+@@ -121,6 +121,9 @@ class Controllers {
+     int32_t portamento_cc;
+     bool portamento_gliss_cc;
+     int32_t masterTune;
++    // MiniDexed: the logfreq of each MIDI note (128, ascending), or NULL:
++    // equal temperament (midinote_to_logfreq)
++    const int32_t *tuning;
+ 
+     uint8_t opSwitch;
+ 
+diff --git a/src/dexed.cpp b/src/dexed.cpp
+index 987b61a..5206084 100644
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -62,6 +62,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
+   currentNote = 0;
+   resetControllers();
+   controllers.masterTune = 0;
++  controllers.tuning = NULL;
+   controllers.opSwitch = 0x3f; // enable all operators
+   lastKeyDown = -1;
+   lfo.reset(data + 137);
+diff --git a/src/dexed.h b/src/dexed.h
+index a5a491c..1b4e5f6 100644
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -228,6 +228,9 @@ class Dexed
+     void resetControllers(void);
+     void setMasterTune(int8_t mastertune);
+     int8_t getMasterTune(void);
++    // MiniDexed: a tuning (see Controllers::tuning); the table must stay
++    // valid while it is set. New notes use it.
++    void setTuning(const int32_t *pLogFreq) { controllers.tuning = pLogFreq; }
+     void setPortamento(uint8_t portamento_mode, uint8_t portamento_glissando, uint8_t portamento_time);
+     void setPortamentoMode(uint8_t portamento_mode);
+     uint8_t getPortamentoMode(void);
+diff --git a/src/dx7note.cpp b/src/dx7note.cpp
+index 2a07836..1e52e87 100644
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -49,11 +49,30 @@ const int32_t coarsemul[] = {
+   81503396, 82323963, 83117622
+ };
+ 
+-int32_t osc_freq(int midinote, int mode, int coarse, int fine, int detune) {
++// MiniDexed: a note's logfreq in the tuning (Controllers::tuning)
++static int32_t note_logfreq(int midinote, const Controllers *ctrls) {
++  if (ctrls != NULL && ctrls->tuning != NULL)
++    return ctrls->tuning[midinote & 127];
++  return midinote_to_logfreq(midinote);
++}
++
++// MiniDexed: the logfreq of the tuning's note nearest to freq (glissando)
++static int32_t logfreq_round2tuning(int32_t freq, const int32_t *tuning) {
++  int lo = 0, hi = 127;
++  while (lo < hi) {
++    int mid = (lo + hi) / 2;
++    if (tuning[mid] < freq) lo = mid + 1; else hi = mid;
++  }
++  if (lo > 0 && freq - tuning[lo - 1] < tuning[lo] - freq)
++    lo--;
++  return tuning[lo];
++}
++
++int32_t osc_freq(int midinote, int mode, int coarse, int fine, int detune, const Controllers *ctrls) {
+   // TODO: pitch randomization
+   int32_t logfreq;
+   if (mode == 0) {
+-    logfreq = midinote_to_logfreq(midinote);
++    logfreq = note_logfreq(midinote, ctrls);
+     // could use more precision, closer enough for now. those numbers comes from my DX7
+     //FRAC_NUM detuneRatio = 0.0209 * exp(-0.396 * (((float)logfreq) / (1 << 24))) / 7;
+     FRAC_NUM detuneRatio = 0.0209 * EXP_FUNC(-0.396 * (((float)logfreq) / (1 << 24))) / 7;
+@@ -157,6 +176,7 @@ Dx7Note::Dx7Note() {
+ 
+ //void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity) {
+ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int srcnote, int porta, const Controllers *ctrls) {
++  note_logfreq_ = note_logfreq(midinote, ctrls);
+   int rates[4];
+   int levels[4];
+   for (int op = 0; op < 6; op++) {
+@@ -181,7 +201,7 @@ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int src
+     int coarse = patch[off + 18];
+     int fine = patch[off + 19];
+     int detune = patch[off + 20];
+-    int32_t freq = osc_freq(midinote, mode, coarse, fine, detune);
++    int32_t freq = osc_freq(midinote, mode, coarse, fine, detune, ctrls);
+     opMode[op] = mode;
+     basepitch_[op] = freq;
+     ampmodsens_[op] = ampmodsenstab[patch[off + 14] & 3];
+@@ -190,7 +210,7 @@ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int src
+     if (porta < 0 || porta >= 128 || srcnote == midinote) {
+       porta_curpitch_[op] = freq;
+     } else {
+-      porta_curpitch_[op] = osc_freq(srcnote, mode, coarse, fine, detune);
++      porta_curpitch_[op] = osc_freq(srcnote, mode, coarse, fine, detune, ctrls);
+     }
+   }
+   for (int i = 0; i < 4; i++) {
+@@ -263,8 +283,15 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
+         if (porta_rateindex_ >= 0) {
+           if (porta_curpitch_[op] != basepitch_[op]) {
+             basepitch = porta_curpitch_[op];
+-            if (porta_gliss_)
+-              basepitch = logfreq_round2semi(basepitch);
++            if (porta_gliss_) {
++              if (ctrls->tuning != NULL) {
++                // to the tuning's notes, as this operator plays them
++                int32_t offset = basepitch_[op] - note_logfreq_;
++                basepitch = logfreq_round2tuning(basepitch - offset, ctrls->tuning) + offset;
++              } else {
++                basepitch = logfreq_round2semi(basepitch);
++              }
++            }
+           }
+           // else: no transition, use basepitch_ as is
+         }
+@@ -315,6 +342,7 @@ void Dx7Note::keyup() {
+ }
+ 
+ void Dx7Note::update(const uint8_t patch[156], int midinote, int velocity, int porta, const Controllers *ctrls) {
++  note_logfreq_ = note_logfreq(midinote, ctrls);
+   int rates[4];
+   int levels[4];
+   for (int op = 0; op < 6; op++) {
+@@ -323,7 +351,7 @@ void Dx7Note::update(const uint8_t patch[156], int midinote, int velocity, int p
+     int coarse = patch[off + 18];
+     int fine = patch[off + 19];
+     int detune = patch[off + 20];
+-    int32_t freq = osc_freq(midinote, mode, coarse, fine, detune);
++    int32_t freq = osc_freq(midinote, mode, coarse, fine, detune, ctrls);
+     basepitch_[op] = freq;
+     ampmodsens_[op] = ampmodsenstab[patch[off + 14] & 3];
+     opMode[op] = mode;
+diff --git a/src/dx7note.h b/src/dx7note.h
+index e66f4b6..332ca86 100644
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -77,6 +77,7 @@ class Dx7Note {
+     int porta_rateindex_;
+     int porta_gliss_;
+     int32_t porta_curpitch_[6];
++    int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
+ };
+ 
+ #endif

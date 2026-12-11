@@ -72,6 +72,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		{
 			m_nTGParam[i][p] = TGParamInfo[p].nDefault;
 		}
+		m_bTuned[i] = false;
+		m_nTuneOffset = 0;
 		m_nNoteLimitLow[i] = 0;
 		m_nNoteLimitHigh[i] = 127;
 		m_nNoteShift[i] = 0;
@@ -1016,6 +1018,89 @@ void CMiniDexed::Silence (void)
 	{
 		panic (0, i);
 	}
+
+	m_nTuneOffset = 0;
+	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
+	{
+		m_bTuned[i] = false;
+		if (i < m_nToneGenerators)
+		{
+			ApplyTuning (i);
+		}
+	}
+}
+
+// Microtuning. Synth_Dexed's equal temperament (midinote_to_logfreq)
+static int32_t EqualLogFreq (unsigned nNote)
+{
+	return 50857777 + ((1 << 24) / 12) * (int32_t) nNote;
+}
+
+void CMiniDexed::SetTuning (unsigned nTG, const double *pHz)
+{
+	TRACE (TraceSynth, "tuning tg=%u %s", nTG, pHz ? "table" : "equal");
+
+	assert (nTG < CConfig::AllToneGenerators);
+	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+
+	m_bTuned[nTG] = pHz != 0;
+	if (pHz != 0)
+	{
+		for (unsigned n = 0; n < 128; n++)
+		{
+			double fHz = pHz[n] > 1.0 ? pHz[n] : 1.0;
+			m_TuningBase[nTG][n] = (int32_t) lrint (log2 (fHz) * (1 << 24));
+		}
+	}
+	ApplyTuning (nTG);
+}
+
+void CMiniDexed::SetTuneOffset (float fCents)
+{
+	if (!(fCents >= -2400.0f && fCents <= 2400.0f))	// also NAN
+	{
+		fCents = 0.0f;
+	}
+	TRACE (TraceSynth, "tune_offset c100=%d", (int) lrintf (fCents * 100.0f));
+
+	m_nTuneOffset = (int32_t) lrint (fCents / 1200.0 * (1 << 24));
+	for (unsigned i = 0; i < m_nToneGenerators; i++)
+	{
+		ApplyTuning (i);
+	}
+}
+
+// The table the engine plays: none (its own equal temperament) unless the
+// TG has a tuning or there is an offset. Written in place: a note started
+// meanwhile may get a part old, part new table.
+void CMiniDexed::ApplyTuning (unsigned nTG)
+{
+	assert (m_pTG[nTG]);
+	if (!m_bTuned[nTG] && m_nTuneOffset == 0)
+	{
+		m_pTG[nTG]->setTuning (0);
+		return;
+	}
+
+	for (unsigned n = 0; n < 128; n++)
+	{
+		m_Tuning[nTG][n] = (m_bTuned[nTG] ? m_TuningBase[nTG][n] : EqualLogFreq (n))
+				   + m_nTuneOffset;
+	}
+	m_pTG[nTG]->setTuning (m_Tuning[nTG]);
+}
+
+int32_t CMiniDexed::GetNoteLogFreq (unsigned nTG, unsigned nNote) const
+{
+	if (nTG >= m_nToneGenerators || nNote > 127)
+	{
+		return 0;
+	}
+	if (!m_bTuned[nTG] && m_nTuneOffset == 0)
+	{
+		return EqualLogFreq (nNote);
+	}
+	return m_Tuning[nTG][nNote];
 }
 
 void CMiniDexed::SetTGController (unsigned nTG, unsigned nKind, unsigned nRange,

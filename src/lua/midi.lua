@@ -39,6 +39,7 @@ local ui = require "ui"
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 local floor = math.floor
 local N = native
+local tuning = require "tuning"
 local S = require "synth"
 local md_keydown, md_keyup, tg_channel = N.md_keydown, N.md_keyup, S.channel
 local md_tg_count, md_clock_us = N.md_tg_count, N.md_clock_us
@@ -456,6 +457,12 @@ local function base(device, data, n, cable)
 		-- Master volume (device control): F0 7F 7F 04 01 ll hh F7
 		local v = bor(band(data[5], 0x7F), lshift(band(data[6], 0x7F), 7))
 		N.md_master_volume(v / 16384)
+		return
+	end
+
+	-- MIDI Tuning Standard: every TG (tuning.lua)
+	if status == SysEx and (data[1] == 0x7E or data[1] == 0x7F) and n >= 8
+	   and data[3] == 0x08 and tuning.mts(data, n) then
 		return
 	end
 
