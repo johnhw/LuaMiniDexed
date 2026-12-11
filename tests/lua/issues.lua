@@ -48,21 +48,32 @@ function M.run(log)
 	S.note_filter(0, 1, 0)
 	check("filter off", st.note_every .. "/" .. st.note_offset, "1/0")
 
+	-- The TG's output delay (ms): clamped, kept in the state
+	S.md_delay(0, 7)
+	check("delay", st.delay, 7)
+	S.md_delay(0, 80)
+	check("delay clamped", st.delay, 50)
+	S.md_delay(0, 0)
+	check("delay off", st.delay, 0)
+
 	-- Optional performance settings: written only when not the default
-	local root = { tg = { { note_filter = { every = 2, offset = 1 } } },
+	local root = { tg = { { note_filter = { every = 2, offset = 1 }, delay_ms = 3 } },
 		       midi_thru = { from = "umidi1", to = "ttyS1" } }
 	local p, _, warnings = perf.parse(root, 2)
 	check("parse warnings", #warnings, 0)
 	check("parse filter", p.tg[0].NoteFilterEvery .. "/" .. p.tg[0].NoteFilterOffset, "2/1")
 	check("parse thru", p.MIDIThruIn .. ">" .. p.MIDIThruOut, "umidi1>ttyS1")
+	check("parse delay", p.tg[0].Delay, 3)
 	local text = perf.serialize(p, 2)
 	check("serialize filter", text:find("note_filter = { every = 2, offset = 1 }", 1, true) ~= nil, true)
 	check("serialize thru", text:find("midi_thru = { from = \"umidi1\", to = \"ttyS1\" }", 1, true) ~= nil, true)
+	check("serialize delay", text:find("delay_ms = 3", 1, true) ~= nil, true)
 	local plain = perf.serialize(perf.parse({}, 2), 2)
 	check("default left out", plain:find("note_filter", 1, true) == nil
-				  and plain:find("midi_thru", 1, true) == nil, true)
+				  and plain:find("midi_thru", 1, true) == nil
+				  and plain:find("delay_ms", 1, true) == nil, true)
 	local back = perf.parse(perf.run(text), 2)
-	check("round trip", back.tg[0].NoteFilterEvery .. back.MIDIThruOut, "2ttyS1")
+	check("round trip", back.tg[0].NoteFilterEvery .. back.MIDIThruOut .. back.tg[0].Delay, "2ttyS13")
 
 	-- Packing: the inverse of unpacking (the ROM voices)
 	local v = voices.get_voice({ data = {} }, 0, 5, ffi.new("uint8_t[156]"))

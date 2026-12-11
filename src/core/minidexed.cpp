@@ -220,6 +220,14 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_pDelay = new CFeedbackDelay (pConfig->GetSampleRate ());
 	m_pChorus = new CChorus (pConfig->GetSampleRate ());
 
+	// The TGs' output delays, for the longest delay a TG may have
+	unsigned nMaxDelay = TGParamInfo[TGParamDelay].nMax * pConfig->GetSampleRate () / 1000;
+	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
+	{
+		m_TGDelay[nTG].Allocate (nMaxDelay);
+		m_nTGDelay[nTG] = 0;
+	}
+
 	// main.lua sets the defaults (synth.boot)
 };
 
@@ -369,6 +377,7 @@ void CMiniDexed::Run (unsigned nCore)
 				{
 					assert (m_pTG[nTG]);
 					m_pTG[nTG]->getSamples (m_OutputLevel[nTG],m_nFramesToProcess);
+					DelayTG (nTG, m_OutputLevel[nTG], m_nFramesToProcess);
 				}
 			}
 		}
@@ -427,6 +436,9 @@ void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 		reverb_send_mixer->pan (nTG, fValue / 127.0f);
 		return;
 	case TGParamReverbSend:	reverb_send_mixer->gain (nTG, fValue / 99.0f);	return;
+	case TGParamDelay:
+		m_nTGDelay[nTG] = (unsigned) nValue * m_pConfig->GetSampleRate () / 1000;
+		return;
 	case TGParamMasterTune:	pTG->setMasterTune ((int8_t) nValue);		return;
 	case TGParamCutoff:	pTG->setFilterCutoff (fValue / 99.0f);		return;
 	case TGParamResonance:	pTG->setFilterResonance (fValue / 99.0f);	return;
@@ -698,6 +710,7 @@ void CMiniDexed::ProcessSound (void)
 
 		float32_t SampleBuffer[nFrames];
 		m_pTG[0]->getSamples (SampleBuffer, nFrames);
+		DelayTG (0, SampleBuffer, nFrames);
 
 		float32_t fMasterVolume = OutputGain (nFrames);
 		ScaleRamp (SampleBuffer, nFrames, m_fMasterVolumeApplied, fMasterVolume);
@@ -755,6 +768,7 @@ void CMiniDexed::ProcessSound (void)
 		{
 			assert (m_pTG[i]);
 			m_pTG[i]->getSamples (m_OutputLevel[i], nFrames);
+			DelayTG (i, m_OutputLevel[i], nFrames);
 		}
 
 		// wait for cores 2 and 3 to complete their work
@@ -1045,6 +1059,29 @@ void CMiniDexed::ClearEffects (void)
 	m_pDelay->Clear ();
 	m_pChorus->Clear ();
 	m_ReverbSpinLock.Release ();
+
+	// The TGs' delays: while the fade is down, so a race with the audio
+	// cores is silent
+	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
+	{
+		m_TGDelay[nTG].Clear ();
+	}
+}
+
+// A TG's samples, nFrames, m_nTGDelay[nTG] samples late. The line is written
+// even at 0, so that a delay set later starts from the TG's recent sound. A
+// change of delay while the TG sounds jumps (a click): it is a setting, not
+// a control.
+void CMiniDexed::DelayTG (unsigned nTG, float32_t *pSamples, unsigned nFrames)
+{
+	CDelayLine &Line = m_TGDelay[nTG];
+	unsigned nDelay = m_nTGDelay[nTG];
+	for (unsigned i = 0; i < nFrames; i++)
+	{
+		Line.Write (pSamples[i]);
+		pSamples[i] = Line.Tap (nDelay);
+		Line.Advance ();
+	}
 }
 
 void CMiniDexed::SetFade (float fTarget, float fMillis)

@@ -308,6 +308,7 @@ local function apply(p)
 		S.md_porta_time(t, tg.PortamentoTime)
 		S.md_note_limits(t, tg.NoteLimitLow, tg.NoteLimitHigh, tg.NoteShift)
 		S.note_filter(t, tg.NoteFilterEvery, tg.NoteFilterOffset)
+		S.md_delay(t, tg.Delay)
 		if tg.VoiceData ~= "" and t < N.md_tg_count() then
 			local v = voice_from_text(tg.VoiceData)
 			if v then
@@ -449,6 +450,7 @@ local function do_save(default)
 			BreathControlTarget = s.bc_target,
 			AftertouchRange = s.at_range, AftertouchTarget = s.at_target,
 			NoteFilterEvery = s.note_every, NoteFilterOffset = s.note_offset,
+			Delay = s.delay,
 		}
 		yield("gather TG")
 	end

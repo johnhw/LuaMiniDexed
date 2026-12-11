@@ -58,7 +58,10 @@
 	X (BCRange,	"bc_range",	0,	99,	99,	1, TargetNone,		0.0f)	\
 	X (BCTarget,	"bc_target",	0,	7,	0,	1, TargetNone,		0.0f)	\
 	X (ATRange,	"at_range",	0,	99,	99,	1, TargetNone,		0.0f)	\
-	X (ATTarget,	"at_target",	0,	7,	0,	1, TargetNone,		0.0f)
+	X (ATTarget,	"at_target",	0,	7,	0,	1, TargetNone,		0.0f)	\
+	/* ms the TG's sound is late (a delay line on its output: a layered */	\
+	/* TG a few ms behind another) */					\
+	X (Delay,	"delay",	0,	50,	0,	1, TargetNone,		0.0f)
 
 enum TTGParam
 {

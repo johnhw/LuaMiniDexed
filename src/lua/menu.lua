@@ -939,6 +939,18 @@ function H.notes(event)
 		value > p.min, value < p.max)
 end
 
+-- The TG's output delay, ms (a layered TG a little behind another)
+function H.tg_delay(event)
+	local tg = stack_tg(1)
+	local st = S.tg_state(tg)
+	local info = S.params.delay
+	local p = { min = info.min, max = info.max, step = 1 }
+	local value = edit(event, p, st.delay, function(v) S.md_delay(tg, v) end, tg_shortcut)
+	if not value then return end
+	value = st.delay
+	display("TG" .. (tg + 1), item_name(), value .. " ms", value > p.min, value < p.max)
+end
+
 -- Unison: the TG and the next ones (voices in all) play its voice, each
 -- detuned and panned a step further apart. [param] = { key, min, max }
 local UnisonItems = { [0] = { "voices", 1, 8 }, { "detune", 0, 99 }, { "spread", 0, 127 } }
@@ -1356,6 +1368,7 @@ local function build()
 		submenu("Edit Voice", EditVoice),
 		submenu("Note Limits", NoteLimits),
 		{ name = "Unison", handler = H.menu, menu = Unison, param = 0, when = multi },
+		item("Delay", H.tg_delay),
 	}
 
 	Reverb = items(H.global, {

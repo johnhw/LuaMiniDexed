@@ -260,6 +260,12 @@ private:
 	volatile TCoreStatus m_CoreStatus[CORES];
 	volatile unsigned m_nFramesToProcess;
 	float32_t m_OutputLevel[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
+
+	// Each TG's output delay (TGParamDelay): a delay line on its samples,
+	// on the core that makes them
+	void DelayTG (unsigned nTG, float32_t *pSamples, unsigned nFrames);
+	CDelayLine m_TGDelay[CConfig::AllToneGenerators];
+	unsigned m_nTGDelay[CConfig::AllToneGenerators];	// samples
 #endif
 
 	void ChunkDone (unsigned nStartTicks);
