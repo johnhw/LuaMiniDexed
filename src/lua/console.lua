@@ -418,7 +418,11 @@ end, "on|off", "the Lua watchdog (see lua.watchdog_stop)" }
 
 commands.quit = { function(args)
 	native.md_exit(tonumber(args[1]) or 0)
-end, "[CODE]", "exit QEMU (halts on real hardware)" }
+end, "[CODE]", "exit QEMU (reboots real hardware)" }
+
+commands.reboot = { function()
+	native.md_reboot()
+end, "", "reboot (the kernel starts again)" }
 
 -- Runs one command line
 function M.execute(line)

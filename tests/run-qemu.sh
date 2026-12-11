@@ -11,6 +11,8 @@
 #   -t SECS   time limit (default 60)
 #   RUN_OPTS  (environment) more options for qemu/run.sh, e.g. "-a trace=64"
 #             (word-split; an option's value cannot contain spaces)
+#   RUNNER    (environment) what runs the file: default qemu/run.sh;
+#             tests/hw/run.sh runs it on real hardware
 #   LUA_ERRORS_OK  (environment) if set, Lua errors in the log do not fail
 #             the run (for tests that cause them on purpose)
 #
@@ -25,14 +27,14 @@ TIMEOUT=60
 while getopts "t:" opt; do
 	case $opt in
 	t) TIMEOUT=$OPTARG ;;
-	*) sed -n '2,17p' "$0" >&2; exit 1 ;;
+	*) sed -n '2,19p' "$0" >&2; exit 1 ;;
 	esac
 done
 shift $((OPTIND-1))
 
 CMDFILE=$1
 EXPECTED=$2
-[ -f "$CMDFILE" ] || { sed -n '2,17p' "$0" >&2; exit 1; }
+[ -f "$CMDFILE" ] || { sed -n '2,19p' "$0" >&2; exit 1; }
 
 NAME=$(basename "$CMDFILE" .cmd)
 OUT=$REPO/qemu/out
@@ -50,7 +52,7 @@ fi
 # USB network device): then the run is tried once more
 for try in 1 2; do
 	# shellcheck disable=SC2086
-	"$REPO/qemu/run.sh" -t "$TIMEOUT" -L 3 $RUN_OPTS -i "$CMDFILE" > "$LOG" 2>&1 || true
+	"${RUNNER:-$REPO/qemu/run.sh}" -t "$TIMEOUT" -L 3 $RUN_OPTS -i "$CMDFILE" > "$LOG" 2>&1 || true
 	grep -q "logger: Circle .* started" "$LOG" && break
 	echo "$NAME: QEMU printed nothing; trying again" >&2
 done

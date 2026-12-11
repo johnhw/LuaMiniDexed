@@ -42,43 +42,65 @@ Each method is much faster than the one before it:
 
 Most fixes are expected to be in Lua, so method 3 is the normal working loop.
 
-## Stage 0: preparation (before the kit arrives)
+## Stage 0: preparation (done)
 
-1. **`notes/make-hw-sd.sh`:** assembles a Pi 4 SD card tree as `.github/workflows/build.yml`
-   does:
-   - Circle's boot files with `armstub8-rpi4.bin`, `config.txt` and `kernel8-rpi4.img`;
-   - the default `minidexed.lua` and `performance.lua`, the voice banks and the performances;
-   - the WLAN firmware and a `wpa_supplicant.conf` template;
-   - a debug `cmdline.txt`: `logdev=ttyS1 loglevel=4 usbspeed=full`;
-   - `SD:/lua/tests/` (the in-kernel tests) and `SD:/test/` (the command files), so tests
-     can run on the Pi.
-   - The Wi-Fi credentials are filled in by you on the card and are never committed.
-     `wpa_supplicant.conf` goes in `.gitignore`.
-2. **`tools/hwconsole.py`:** a serial console for scripted use, with pyserial.
-   - It sends a command file line by line, at a steady pace, so Circle's 2 KB receive ring
-     cannot overflow (open problem 7).
-   - It ends its capture at an `echo` marker, or after a timeout. `quit` halts the hardware,
-     so it is not used.
-   - It writes a log in the same format as `qemu/out/*.log`, so that `tests/expected.sh`
-     and the awk filters in `tests/run-*.sh` can compare it as they compare QEMU logs.
-3. **`tools/deploy.py`:** the FTP client for the working loop.
-   - `deploy.py lua FILE...` uploads into `SD:/lua/`, then sends `reset` over serial.
-   - `deploy.py kernel` uploads the kernel, then sends `BYE`.
-   - `deploy.py get PATH` downloads a file, such as a saved performance.
-   - It takes the IP address as an argument; the boot log shows it. mDNS from WSL2 is not
-     reliable.
-4. **A `reboot` console command** (`md_reboot` exists already), so that the Pi can be
-   rebooted without you.
-5. **`tests/hw/`:** the command files for stages 2–7, and a `run-hw.sh` that runs a
-   `tests/cmd` file on the Pi and compares the trace with `tests/expected/`.
-6. **WSL2 serial access.** You choose one, before the kit arrives:
-   - `usbipd-win` attaches the USB serial adapter to WSL2, where it appears as
-     `/dev/ttyUSB0`. This is the simplest choice for scripts.
-   - Or the console script runs on Windows (`python.exe`, port `COMn`), started from WSL.
+Each tool has its usage at the top of the file.
 
-   WSL2's NAT networking lets FTP out to the Pi, using passive mode. The syslog and UDP
-   MIDI replies need traffic coming in, which needs WSL's mirrored networking. The serial
-   log makes syslog unnecessary.
+1. **`notes/make-hw-sd.sh`** builds `~/build/MiniDexed/sdcard-rpi4.img` (256 MB, one FAT32
+   partition). Write it with Raspberry Pi Imager ("Use custom") or `dd`. Build the kernel
+   first with `notes/build-hw-all.sh ~/build/MiniDexed 4`. The image holds:
+   - Circle's Pi 4 boot files, `armstub8-rpi4.bin`, `config.txt` and `kernel8-rpi4.img`;
+   - `cmdline.txt` set to `logdev=ttyS1 loglevel=4 usbspeed=full`;
+   - what `qemu/make-sd.sh` puts on the QEMU card: the settings with
+     `sound.device = "pwm"` and Wi-Fi and FTP on, the default performance, the Lua modules,
+     `SD:/lua/tests/`, `SD:/test/` with its data, and the Soundplantage performances;
+   - the voice banks from `getsysex.sh`, or with `-t` the QEMU test banks, which the MIDI
+     and menu tests need;
+   - the WLAN firmware and `wpa_supplicant.conf`.
+
+   Downloads are made once, into `~/build/hw-cache/`. Your Wi-Fi network goes in
+   `~/build/hw-cache/wpa_supplicant.conf`, outside the repository: the first run leaves
+   Circle's template there to fill in. Extra settings can be given as `key=value`, as
+   `qemu/make-sd.sh` takes them.
+2. **`tools/hwconsole.py`** is the serial console, using pyserial:
+   - `log` and `send` read the log and send commands;
+   - `term` is for typing;
+   - `run FILE` reboots the Pi, waits for Lua, sends a command file and logs until `quit`.
+   - It sends one line every 20 ms, so Circle's 2 KB receive buffer cannot overflow
+     (open problem 7). Tested with an 11 KB file to QEMU over a pseudo-terminal: all 300
+     lines arrived, and the smoke test's trace matched QEMU's.
+3. **`tools/deploy.py`** is the FTP client:
+   - `lua FILE...` uploads to `SD:/lua/`, then sends `reset` over serial;
+   - `kernel` uploads the kernel, then sends `BYE` to reboot;
+   - `put`, `get`, `rm`, `ls` and `reboot`.
+   - It sends `BYE` only when it should reboot; closing the connection without it doesn't
+     reboot.
+   - The address comes from `--ip` or `$MINIDEXED_IP`; the boot log shows it.
+   - Tested against a local FTP server.
+4. **`quit` and `reboot`:**
+   - `quit` stops QEMU only when the kernel command line has `exit=semihost`, which
+     `qemu/run.sh` passes. Otherwise it reboots: the semihosting call would fault on real
+     hardware. A test run on the Pi therefore ends with a fresh start.
+   - The new console command `reboot` reboots.
+5. **`tests/hw/run.sh`** stands in for `qemu/run.sh`, so that any test runs on the Pi:
+   `RUNNER=tests/hw/run.sh tests/run-qemu.sh -t 120 FILE [EXPECTED]`.
+   - **`tests/hw/run-hw.sh`** runs stage 3's set (smoke, queue, every in-kernel test) on the
+     Pi and compares the results with QEMU's expected outputs.
+   - For the run, it puts a settings file with 8 TGs on the card over FTP, as QEMU has, and
+     restores the card's own settings afterwards.
+6. **WSL2 serial access with `usbipd-win`:** done once on your side.
+   1. On Windows, install it with `winget install usbipd`. Nothing needs installing in WSL.
+   2. In an administrator PowerShell, run `usbipd list` and find the adapter's bus ID
+      (e.g. `2-3`). Then run `usbipd bind --busid 2-3`, once.
+   3. Each time it is plugged in, run `usbipd attach --wsl --busid 2-3` (no administrator
+      needed). It then appears in WSL as `/dev/ttyUSB0`. The WSL kernel has the usual
+      adapters' drivers (FTDI, CP210x, CH341, PL2303) as modules.
+   4. `/dev/ttyUSB0` belongs to the `dialout` group. Run `sudo usermod -aG dialout john`
+      once, then restart WSL (`wsl --shutdown`).
+
+   WSL2's NAT networking lets FTP out to the Pi, in passive mode. The syslog and UDP MIDI
+   replies need traffic coming in, which needs WSL's mirrored networking. The serial log
+   makes syslog unnecessary.
 
 ## Stage 1: the first boot (SD card)
 

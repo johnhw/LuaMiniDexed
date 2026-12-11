@@ -21,30 +21,49 @@
 #   versions, e.g.
 #   qemu/make-sd.sh 'controls.encoders={}' ProfileEnabled=1
 #
-# Needs dosfstools (mkfs.vfat) and mtools (mcopy, mmd); no root required.
+# For a hardware card (notes/make-hw-sd.sh), the environment changes it:
+#   SD_IMG     the image (default qemu/out/sd.img)
+#   SD_SIZE    its size (default 64M)
+#   SD_PART    if set, the image has an MBR partition table, with the FAT32
+#              file system in one partition at 1 MiB (as the Pi's firmware
+#              needs; QEMU reads a bare file system)
+#   SD_SOUND   sound.device (default null)
+#   SD_VOICES  test (default): the voice bank test cases are also the banks
+#              in use (SD:/sysex/voice); none: no banks there
+#
+# Needs dosfstools (mkfs.vfat) and mtools (mcopy, mmd); no root required
+# (and sfdisk for SD_PART).
 #
 set -e
 
 QDIR=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$QDIR/.." && pwd)
 OUT=$QDIR/out
-IMG=$OUT/sd.img
+IMG=${SD_IMG:-$OUT/sd.img}
 export MTOOLS_SKIP_CHECK=1
 
 mkdir -p "$OUT"
 rm -f "$IMG"
-truncate -s 64M "$IMG"			# QEMU requires a power-of-two SD size
-mkfs.vfat -F 32 -n MINIDEXED "$IMG" >/dev/null
+truncate -s "${SD_SIZE:-64M}" "$IMG"	# QEMU requires a power-of-two SD size
+if [ -n "$SD_PART" ]; then
+	echo 'start=2048, type=c, bootable' | sfdisk -q "$IMG"
+	SECTORS=$(( $(stat -c %s "$IMG") / 512 - 2048 ))
+	mkfs.vfat -F 32 -n MINIDEXED --offset 2048 "$IMG" $((SECTORS / 2)) >/dev/null
+	MT="$IMG@@1M"			# mtools: the file system's offset
+else
+	mkfs.vfat -F 32 -n MINIDEXED "$IMG" >/dev/null
+	MT="$IMG"
+fi
 
 # The settings: src/config/minidexed.lua's (the defaults), with the null sound
 # device and the given changes, in the names of the old ini (the porting
 # script applies them)
-sets=(--set SoundDevice=null)
+sets=(--set "SoundDevice=${SD_SOUND:-null}")
 for kv in "$@"; do sets+=(--set "$kv"); done
 python3 "$REPO/tools/ini2lua.py" config --defaults "${sets[@]}" -o "$OUT/minidexed.lua"
 
-mcopy -i "$IMG" "$OUT/minidexed.lua" "$REPO/src/config/performance.lua" ::/
-mmd -i "$IMG" ::/sysex ::/sysex/voice ::/performance
+mcopy -i "$MT" "$OUT/minidexed.lua" "$REPO/src/config/performance.lua" ::/
+mmd -i "$MT" ::/sysex ::/sysex/voice ::/performance
 # The settings test cases: minidexed.ini cases converted to Lua (the
 # "config" test reads the .lua files)
 rm -rf "$OUT/test" "$OUT/configini" && python3 "$REPO/tests/gen-config-tests.py" "$OUT/configini" >/dev/null
@@ -54,7 +73,7 @@ for f in "$OUT"/configini/*.ini; do
 done
 rm -rf "$OUT/perftests" && python3 "$REPO/tests/gen-perf-tests.py" "$OUT/perftests" --lua
 cp -r "$OUT/perftests/test/perf" "$OUT/test/"
-mcopy -s -i "$IMG" "$OUT/test" ::/	# config and performance test cases
+mcopy -s -i "$MT" "$OUT/test" ::/	# config and performance test cases
 SOUNDPLANTAGE=${SOUNDPLANTAGE:-$HOME/build/Soundplantage}
 if [ -d "$SOUNDPLANTAGE/performance" ]; then
 	# converted to Lua once (again when the porting script or perf.lua
@@ -67,59 +86,59 @@ if [ -d "$SOUNDPLANTAGE/performance" ]; then
 		find "$SP" -type f ! -name '*.lua' -delete
 		touch "$SP/.stamp"
 	fi
-	mcopy -s -i "$IMG" "$SP"/* ::/performance/
+	mcopy -s -i "$MT" "$SP"/* ::/performance/
 fi
 # One by one, in the generated order: directory order decides duplicates
 while read -r f; do
 	case "$f" in
-	*/) mmd -i "$IMG" "::/${f%/}" ;;
-	*) mcopy -i "$IMG" "$OUT/perftests/$f" "::/$f" ;;
+	*/) mmd -i "$MT" "::/${f%/}" ;;
+	*) mcopy -i "$MT" "$OUT/perftests/$f" "::/$f" ;;
 	esac
 done < "$OUT/perftests/order.txt"
 while read -r f; do
-	[ -n "$f" ] && mattrib -i "$IMG" +h "::/$f"
+	[ -n "$f" ] && mattrib -i "$MT" +h "::/$f"
 done < "$OUT/perftests/hidden.txt"
 # Voice bank test cases, also in their generated order
 rm -rf "$OUT/voicetests" && python3 "$REPO/tests/gen-voice-tests.py" "$OUT/voicetests"
-mmd -i "$IMG" ::/test/sysex
+mmd -i "$MT" ::/test/sysex
 while read -r f; do
 	case "$f" in
-	*/) mmd -i "$IMG" "::/${f%/}" ;;
-	*) mcopy -i "$IMG" "$OUT/voicetests/$f" "::/$f" ;;
+	*/) mmd -i "$MT" "::/${f%/}" ;;
+	*) mcopy -i "$MT" "$OUT/voicetests/$f" "::/$f" ;;
 	esac
 done < "$OUT/voicetests/order.txt"
 while read -r f; do
-	[ -n "$f" ] && mattrib -i "$IMG" +h "::/$f"
+	[ -n "$f" ] && mattrib -i "$MT" +h "::/$f"
 done < "$OUT/voicetests/hidden.txt"
 # ... and the same again as the voice banks in use (SD:/sysex/voice), so the
 # MIDI and menu tests select real banks, quirks included
-while read -r f; do
+[ "${SD_VOICES:-test}" = test ] && while read -r f; do
 	f=${f#test/}
 	case "$f" in
 	sysex/voice/) ;;
-	*/) mmd -i "$IMG" "::/${f%/}" ;;
-	*) mcopy -i "$IMG" "$OUT/voicetests/test/$f" "::/$f" ;;
+	*/) mmd -i "$MT" "::/${f%/}" ;;
+	*) mcopy -i "$MT" "$OUT/voicetests/test/$f" "::/$f" ;;
 	esac
 done < "$OUT/voicetests/order.txt"
-while read -r f; do
-	[ -n "$f" ] && mattrib -i "$IMG" +h "::/${f#test/}"
+[ "${SD_VOICES:-test}" = test ] && while read -r f; do
+	[ -n "$f" ] && mattrib -i "$MT" +h "::/${f#test/}"
 done < "$OUT/voicetests/hidden.txt"
-mmd -i "$IMG" ::/test/cmd
-mcopy -i "$IMG" "$REPO"/tests/cmd/*.cmd ::/test/cmd/	# for "run cmd/NAME.cmd"
+mmd -i "$MT" ::/test/cmd
+mcopy -i "$MT" "$REPO"/tests/cmd/*.cmd ::/test/cmd/	# for "run cmd/NAME.cmd"
 python3 "$REPO/tests/gen-midi-tests.py" "$OUT/midi-body.cmd"
 python3 "$REPO/tests/gen-parse-tests.py" "$OUT/parse-body.cmd"
 python3 "$REPO/tests/gen-menu-tests.py" "$OUT/menu-body.cmd"
-mcopy -i "$IMG" "$OUT/midi-body.cmd" "$OUT/parse-body.cmd" "$OUT/menu-body.cmd" ::/test/cmd/
+mcopy -i "$MT" "$OUT/midi-body.cmd" "$OUT/parse-body.cmd" "$OUT/menu-body.cmd" ::/test/cmd/
 # The Lua modules, as a release has them (lua/embed.py --sd), so that the
 # tests run from the SD card's copies
 rm -rf "$OUT/sdlua" && (cd "$REPO/src" && python3 lua/embed.py --sd "$OUT/sdlua" lua/*.lua lua/*/*.lua)
-mmd -i "$IMG" ::/lua
-mcopy -s -i "$IMG" "$OUT"/sdlua/* ::/lua/
-mmd -i "$IMG" ::/lua/tests
-mcopy -i "$IMG" "$REPO"/tests/lua/*.lua ::/lua/tests/	# require "tests.NAME"
+mmd -i "$MT" ::/lua
+mcopy -s -i "$MT" "$OUT"/sdlua/* ::/lua/
+mmd -i "$MT" ::/lua/tests
+mcopy -i "$MT" "$REPO"/tests/lua/*.lua ::/lua/tests/	# require "tests.NAME"
 if [ -d "$QDIR/extra" ] && [ -n "$(ls -A "$QDIR/extra")" ]; then
-	mcopy -o -s -i "$IMG" "$QDIR"/extra/* ::/
+	mcopy -o -s -i "$MT" "$QDIR"/extra/* ::/
 fi
 
 echo "Created $IMG"
-mdir -/ -b -i "$IMG" ::/
+mdir -/ -b -i "$MT" ::/

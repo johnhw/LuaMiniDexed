@@ -72,7 +72,7 @@ CMD=(qemu-system-aarch64 -M raspi3b
 	-serial "$SERIAL"
 	-display none
 	-semihosting
-	-append "logdev=ttyS1 loglevel=$LOGLEVEL$APPEND"
+	-append "logdev=ttyS1 loglevel=$LOGLEVEL exit=semihost$APPEND"
 	"${EXTRA[@]}" "$@")
 
 if [ -n "$INPUT" ]; then

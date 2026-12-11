@@ -973,6 +973,14 @@ described the code by the C++ classes it replaced, or by plan phases, now descri
   Standard) are entries of `midi.sysex` (length and byte patterns, a handler), which
   scripts may extend.
 
+**Hardware debug tools (debug_plan.md, stage 0):** `notes/make-hw-sd.sh` (a Pi 4 card image:
+the QEMU card's contents, boot files, serial console, Wi-Fi and FTP), `tools/hwconsole.py`
+(the serial console, paced against the 2 KB receive buffer), `tools/deploy.py` (FTP), and
+`tests/hw/` (`RUNNER=tests/hw/run.sh` runs any `run-qemu.sh` test on the Pi; `run-hw.sh`
+runs stage 3's set). `quit` reboots unless the command line has `exit=semihost`
+(`qemu/run.sh`); the console has `reboot`. `qemu/make-sd.sh` takes `SD_IMG`, `SD_SIZE`,
+`SD_PART`, `SD_SOUND` and `SD_VOICES`.
+
 ## Open problems
 
 1. **Main-loop stalls.**

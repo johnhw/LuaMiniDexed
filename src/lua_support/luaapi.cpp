@@ -24,6 +24,8 @@
 #include "trace.h"
 #include "luaengine.h"
 #include <circle/device.h>
+#include <circle/koptions.h>
+#include <circle/startup.h>
 #include <circle/logger.h>
 #include <circle/synchronize.h>
 #include <circle/timer.h>
@@ -483,12 +485,20 @@ uint64_t md_clock_us (void)
 	return CTimer::GetClockTicks64 ();
 }
 
-// Ends QEMU through semihosting (qemu/run.sh passes -semihosting). On real
-// hardware there is no debugger to catch the call, so it just halts.
+// Ends QEMU through semihosting, when the kernel command line has
+// "exit=semihost" (qemu/run.sh passes it, with -semihosting). Otherwise (real
+// hardware: no debugger catches the call, which would fault) it reboots, so
+// a test run on hardware ends with a fresh start.
 void md_exit (int nCode)
 {
 	LOGNOTE ("Exit (%d)", nCode);
 	CTimer::SimpleMsDelay (100);		// let the log reach the UART
+
+	const char *pExit = CKernelOptions::Get ()->GetAppOptionString ("exit", "");
+	if (strcmp (pExit, "semihost") != 0)
+	{
+		reboot ();
+	}
 
 #if AARCH == 64
 	// SYS_EXIT (0x18) with { ADP_Stopped_ApplicationExit, code }

@@ -153,10 +153,11 @@ qemu/run.sh -t 30        # boot for 30 s; log on the terminal
   ```
   qemu-system-aarch64 -M raspi3b -kernel src/kernel8.img \
     -drive file=qemu/out/sd.img,if=sd,format=raw -serial stdio -display none \
-    -semihosting -append "logdev=ttyS1 loglevel=4"
+    -semihosting -append "logdev=ttyS1 loglevel=4 exit=semihost"
   ```
 
   `-append` becomes the kernel command line, which is `cmdline.txt` on hardware.
+  `exit=semihost` lets the console's `quit` end QEMU; without it `quit` reboots.
 
 ### A good boot looks like this
 
