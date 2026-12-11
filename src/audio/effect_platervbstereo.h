@@ -106,9 +106,12 @@ public:
 
     float32_t get_size(void) {return rv_time_k;}
     bool get_bypass(void) {return bypass;}
-    void set_bypass(bool state) {bypass = state;};
+    // Bypassed, the tail is cleared, so it does not resume when the reverb
+    // is used again (MiniDexed)
+    void set_bypass(bool state) {if (state && !bypass) clear(); bypass = state;};
     void tgl_bypass(void) {bypass ^=1;}
     float32_t get_level(void) {return reverb_level;}
+    void clear(void);            // silences the tail (MiniDexed)
     // Tests: the settings as stored (size, input attenuation, damping, low
     // pass, diffusion, level, bypass)
     void get_state(float32_t *p)

@@ -49,6 +49,7 @@ M.current = nil			-- set when M.File is loaded
 M.sections = {
 	{ "sound", "Sound output" },
 	{ "engine", "Synthesizer" },
+	{ "reverb", "Reverb: the type, and Dattorro's own parameters (the performance sets the size, damping, low pass and diffusion of either)" },
 	{ "midi", "MIDI" },
 	{ "performance", "Performances" },
 	{ "display", "Display size (characters)" },
@@ -110,6 +111,14 @@ M.schema = {
 	{ "engine.polyphony",			"polyphony", nil,	"notes per TG; default: the most the Pi can play" },
 
 	{ "midi.baud_rate",			"number", 31250 },
+	{ "reverb.type",			"reverb", "plate",	"plate, or dattorro (Jon Dattorro's, from his 1997 paper)" },
+	{ "reverb.dattorro.predelay",		"real",   0,		"ms before the tail starts, 0-500" },
+	{ "reverb.dattorro.size",		"real",   1.0,		"scales every delay, 0.25-2 (1: the paper's)" },
+	{ "reverb.dattorro.modulation",		"real",   1.0,		"the depth of the tail's chorus, 0-4 (1: the paper's)" },
+	{ "reverb.dattorro.modulation_rate",	"real",   1.0,		"Hz, 0-10" },
+	{ "reverb.dattorro.input_diffusion_1",	"real",   0.75,		"0-0.9" },
+	{ "reverb.dattorro.input_diffusion_2",	"real",   0.625,	"0-0.9" },
+
 	{ "midi.thru",				"thru",   nil,		"e.g. { from = \"umidi1\", to = \"ttyS1\" }" },
 	{ "midi.thru2",				"thru",   nil,		"a second thru route" },
 	{ "midi.thru_ignore_clock",		"bool",   false },
@@ -219,6 +228,7 @@ M.LuaMaxInstructions = 10000000	-- then the file is stopped
 
 local ENGINE = { msfa = true, mki = true, opl = true }	-- (CConfig::GetEngineTypeId)
 M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }	-- (md_log_level)
+M.ReverbTypes = { plate = 0, dattorro = 1 }		-- (md_reverb_type)
 local DETENTS = { full = 4, half = 2, quarter = 1 }
 
 ---------------------------------------------------------------------------
@@ -389,6 +399,10 @@ local check = {
 	string = function (v) if type(v) == "string" then return v end end,
 	ip = ip,
 	engine = function (v) return type(v) == "string" and ENGINE[v:lower()] and v:lower() or nil end,
+	reverb = function (v) return type(v) == "string" and M.ReverbTypes[v:lower()] and v:lower() or nil end,
+	real = function (v)
+		if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then return v end
+	end,
 	log = function (v) return type(v) == "string" and M.LogLevels[v:lower()] and v:lower() or nil end,
 	thru = function (v)
 		local from, to = thru(v)
@@ -417,6 +431,7 @@ local Expect = {
 	number = "a whole number from 0", bool = "true or false", string = "a string",
 	ip = "an IP address (\"a.b.c.d\")", engine = "msfa, mki or opl",
 	log = "off, error, warning, notice or debug",
+	reverb = "plate or dattorro", real = "a number",
 thru = "{ from = ..., to = ... }",
 	tgs = "a whole number", polyphony = "a whole number", chunk = "a whole number above 0",
 	cents = "a number from -2400 to 2400",

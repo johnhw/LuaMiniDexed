@@ -46,6 +46,7 @@
 #include "luaapi.h"
 #include "effect_mixer.hpp"
 #include "effect_platervbstereo.h"
+#include "effect_dattorro.h"
 #include "net/network.h"
  
 class CMiniDexed
@@ -148,6 +149,20 @@ public:
 
 	void SetParameter (TParameter Parameter, int nValue);
 
+	// The reverb: the plate (AudioEffectPlateReverb) or Dattorro's
+	// (CDattorroReverb). Both take the performance's reverb parameters
+	// above; a switch silences the new one's tail. Returns the type before.
+	enum TReverbType
+	{
+		ReverbTypePlate,
+		ReverbTypeDattorro,
+		ReverbTypeUnknown
+	};
+	unsigned SetReverbType (unsigned nType);	// ReverbTypeUnknown: only reads
+	// Dattorro's own parameters (CDattorroReverb::TParameter)
+	void SetDattorroParameter (unsigned nParameter, float fValue);
+	float GetDattorroParameter (unsigned nParameter) const;
+
 	// Curves (curves.h, lua/curves.lua). ApplyCurve sets a target (audio
 	// core), not its setting; RestoreCurveTarget applies the setting again.
 	// GetCurveTarget: the setting, or what is applied now (NAN if it cannot
@@ -229,6 +244,8 @@ private:
 	volatile unsigned m_nChunkMaxMicros;
 
 	AudioEffectPlateReverb* reverb;
+	CDattorroReverb *m_pDattorro;
+	volatile unsigned m_nReverbType;	// TReverbType
 	AudioStereoMixer<CConfig::AllToneGenerators>* tg_mixer;
 	AudioStereoMixer<CConfig::AllToneGenerators>* reverb_send_mixer;
 

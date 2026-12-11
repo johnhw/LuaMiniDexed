@@ -175,9 +175,14 @@ extern "C"
 	X (int, md_note_logfreq, (unsigned nTG, unsigned nNote)) \
 	/* nParameter: CMiniDexed::TParameter */ \
 	X (void, md_global_set, (unsigned nParameter, int nValue)) \
-	/* The master volume: set (0..1); changed by nDelta steps of 1/127 (0: */ \
-	/* none), returning the setting in steps (0..127) */ \
+	/* The master volume: 0..1 (squared for loudness) */ \
 	X (void, md_master_volume, (float fVolume)) \
+	/* The reverb (lua/synth.lua): its type (CMiniDexed::TReverbType: 0 */ \
+	/* plate, 1 Dattorro's; -1: only ask), returning the type before; */ \
+	/* Dattorro's own parameters (CDattorroReverb::TParameter), clamped */ \
+	X (int, md_reverb_type, (int nType)) \
+	X (void, md_dattorro_set, (unsigned nParameter, float fValue)) \
+	X (float, md_dattorro_get, (unsigned nParameter)) \
 	/* Mute (nOn 1) or unmute (0) the output; -1: only ask. Returns the */ \
 	/* state before. A full reset unmutes. */ \
 	X (int, md_mute, (int nOn)) \

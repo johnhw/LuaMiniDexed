@@ -211,6 +211,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	// BEGIN setup reverb
 	reverb_send_mixer = new AudioStereoMixer<CConfig::AllToneGenerators>(pConfig->GetChunkSize()/2);
 	reverb = new AudioEffectPlateReverb(pConfig->GetSampleRate());
+	m_pDattorro = new CDattorroReverb (pConfig->GetSampleRate ());
+	m_nReverbType = ReverbTypePlate;
 	// END setup reverb
 
 	// main.lua sets the defaults (synth.boot)
@@ -603,6 +605,7 @@ void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 		nValue=constrain((int)nValue,0,99);
 		m_ReverbSpinLock.Acquire ();
 		reverb->size (nValue / 99.0f);
+		m_pDattorro->SetSize (nValue / 99.0f);
 		m_ReverbSpinLock.Release ();
 		break;
 
@@ -610,6 +613,7 @@ void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 		nValue=constrain((int)nValue,0,99);
 		m_ReverbSpinLock.Acquire ();
 		reverb->hidamp (nValue / 99.0f);
+		m_pDattorro->SetHighDamp (nValue / 99.0f);
 		m_ReverbSpinLock.Release ();
 		break;
 
@@ -624,6 +628,7 @@ void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 		nValue=constrain((int)nValue,0,99);
 		m_ReverbSpinLock.Acquire ();
 		reverb->lowpass (nValue / 99.0f);
+		m_pDattorro->SetLowPass (nValue / 99.0f);
 		m_ReverbSpinLock.Release ();
 		break;
 
@@ -631,6 +636,7 @@ void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 		nValue=constrain((int)nValue,0,99);
 		m_ReverbSpinLock.Acquire ();
 		reverb->diffusion (nValue / 99.0f);
+		m_pDattorro->SetDiffusion (nValue / 99.0f);
 		m_ReverbSpinLock.Release ();
 		break;
 
@@ -839,7 +845,15 @@ void CMiniDexed::ProcessSound (void)
 
 				m_ReverbSpinLock.Acquire ();
 
-				reverb->doReverb(ReverbSendBuffer[indexL],ReverbSendBuffer[indexR],ReverbBuffer[indexL], ReverbBuffer[indexR],nFrames);
+				if (m_nReverbType == ReverbTypeDattorro)
+				{
+					m_pDattorro->Process (ReverbSendBuffer[indexL], ReverbSendBuffer[indexR],
+							      ReverbBuffer[indexL], ReverbBuffer[indexR], nFrames);
+				}
+				else
+				{
+					reverb->doReverb(ReverbSendBuffer[indexL],ReverbSendBuffer[indexR],ReverbBuffer[indexL], ReverbBuffer[indexR],nFrames);
+				}
 
 				// scale down and add the reverb buffers by the reverb
 				// level (a change ramps over the buffer)
@@ -899,6 +913,50 @@ void CMiniDexed::SetOPMask (uint8_t uchOPMask, uint8_t nTG)
 	TRACE (TraceSynth, "op_mask tg=%u mask=%u", (unsigned) nTG, (unsigned) uchOPMask);
 
 	m_pTG[nTG]->setOPAll (uchOPMask);
+}
+
+unsigned CMiniDexed::SetReverbType (unsigned nType)
+{
+	unsigned nOld = m_nReverbType;
+	if (nType >= ReverbTypeUnknown || nType == nOld)
+	{
+		return nOld;
+	}
+
+	TRACE (TraceSynth, "reverb_type v=%u", nType);
+
+	m_ReverbSpinLock.Acquire ();
+	if (nType == ReverbTypeDattorro)		// its tail from before is stale
+	{
+		m_pDattorro->Clear ();
+	}
+	else
+	{
+		reverb->clear ();
+	}
+	m_nReverbType = nType;
+	m_ReverbSpinLock.Release ();
+
+	return nOld;
+}
+
+void CMiniDexed::SetDattorroParameter (unsigned nParameter, float fValue)
+{
+	if (nParameter >= CDattorroReverb::ParameterUnknown)
+	{
+		return;
+	}
+
+	TRACE (TraceSynth, "dattorro p=%u v=%d", nParameter, (int) lrintf (fValue * 1000.0f));
+
+	m_ReverbSpinLock.Acquire ();
+	m_pDattorro->SetParameter ((CDattorroReverb::TParameter) nParameter, fValue);
+	m_ReverbSpinLock.Release ();
+}
+
+float CMiniDexed::GetDattorroParameter (unsigned nParameter) const
+{
+	return m_pDattorro->GetParameter ((CDattorroReverb::TParameter) nParameter);
 }
 
 void CMiniDexed::SetMasterVolume (float32_t fVolume)
@@ -1058,6 +1116,15 @@ void CMiniDexed::DumpEngine (int nTG, char *pBuffer, unsigned nSize)
 		for (unsigned i = 0; i < 10 && n < nSize; i++)
 		{
 			n += snprintf (pBuffer + n, nSize - n, " %d", Micro (Reverb[i]));
+		}
+		if (m_nReverbType == ReverbTypeDattorro)
+		{
+			n += snprintf (pBuffer + n, nSize - n, " dattorro");	// in thousandths
+			for (unsigned i = 0; i < CDattorroReverb::ParameterUnknown && n < nSize; i++)
+			{
+				n += snprintf (pBuffer + n, nSize - n, " %d",
+					       (int) lrintf (GetDattorroParameter (i) * 1000.0f));
+			}
 		}
 		return;
 	}

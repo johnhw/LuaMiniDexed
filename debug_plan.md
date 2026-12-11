@@ -190,17 +190,25 @@ Each tool has its usage at the top of the file.
    - Inject CC 10 with the value 0, then 127, on one TG. You listen for left, then right.
    - Raise a TG's reverb send (CC 91) and turn reverb on and off in the effects menu
      (`menu` events): a tail, then none, without clicks.
-4. **Load:**
+4. **Dattorro's reverb:**
+   - `lua require("synth").reverb_type("dattorro")` while the demo plays, then `"plate"`.
+     You listen for: a similar level (matched within about 1 dB on the host), a smooth
+     dense tail, a gentle chorus in the tail, no clicks at the switch, and no old tail
+     coming back.
+   - Try `size` (0.5, 2), `modulation` (0, 3) and `predelay` (100) with
+     `lua require("synth").dattorro("NAME", VALUE)`.
+   - Note the longest audio chunk with each reverb under the load test below.
+5. **Load:**
    - `gen umidi1 20 2000` plays notes from a timer interrupt, as the device the console's
      `midi` command uses. It plays on every TG listening on the notes' channel; set all
      16 TGs to that channel for the full load.
    - `perf stats` reports the longest audio chunk. **Pass:** below the chunk's time budget
      (`GetChunkMax` against the chunk length), with margin.
    - You listen for dropouts.
-5. **Main-loop stalls (open problem 1):**
+6. **Main-loop stalls (open problem 1):**
    - `perf load` and `perf save` while notes play; `perf stats` gives the time of each step.
    - Decide here whether the 21 ms sector write needs to be split.
-6. **NOLOG:**
+7. **NOLOG:**
    - Build with `NOLOG=1`, upload it and run the same load test.
    - Compare the longest chunk and the note latency with the normal build. Only `perf stats`
      output is visible there, so run it from a boot command file (`SD:/test/boot.cmd`) and

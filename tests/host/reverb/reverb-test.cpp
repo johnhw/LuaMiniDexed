@@ -1,0 +1,322 @@
+// Host tests of src/audio/effect_dattorro.cpp (run by reverb-test.sh):
+//
+//   reverb-test ir SAMPLES BANDWIDTH_HZ DAMPING_HZ DECAY DD1 ID1 ID2
+//       the impulse response at 29761 Hz without modulation, one "L R" line
+//       per sample (compared with reverb-ref.py)
+//   reverb-test props
+//       properties: finite and bounded at the extremes, the tail dies away,
+//       a longer decay rings longer, Clear silences, the channels differ
+//   reverb-test level
+//       the wet level of each reverb for the same input and settings
+//   reverb-test bench
+//       the time per sample of each reverb
+//
+// Exit status 0 if every property holds.
+
+#include "effect_dattorro.h"
+#include "effect_platervbstereo.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+typedef CDattorroReverb R;
+static const unsigned Block = 256;
+
+static int s_nFailed = 0;
+
+static void Check (bool bOK, const char *pWhat)
+{
+	printf ("%s: %s\n", bOK ? "ok" : "FAILED", pWhat);
+	if (!bOK) s_nFailed++;
+}
+
+// Deterministic white noise in -1..1
+static float Noise (void)
+{
+	static unsigned s = 12345;
+	s = s * 1664525u + 1013904223u;
+	return (float) (int) s / 2147483648.0f;
+}
+
+// Runs nFrames of input (bNoise: noise, else silence); returns the output's
+// RMS, and in *pPeak its peak; *pFinite false if any sample is not finite
+static double Run (R &r, unsigned nFrames, bool bNoise, float *pPeak = 0, bool *pFinite = 0,
+		   double *pCorrelation = 0)
+{
+	float inL[Block], inR[Block], outL[Block], outR[Block];
+	double fSum = 0, fLR = 0, fLL = 0, fRR = 0;
+	float fPeak = 0;
+	bool bFinite = true;
+	for (unsigned n = 0; n < nFrames; n += Block)
+	{
+		for (unsigned i = 0; i < Block; i++)
+		{
+			inL[i] = bNoise ? 0.5f * Noise () : 0.0f;
+			inR[i] = bNoise ? 0.5f * Noise () : 0.0f;
+		}
+		r.Process (inL, inR, outL, outR, Block);
+		for (unsigned i = 0; i < Block; i++)
+		{
+			if (!isfinite (outL[i]) || !isfinite (outR[i])) bFinite = false;
+			fSum += outL[i] * outL[i] + outR[i] * outR[i];
+			fLR += outL[i] * outR[i];
+			fLL += outL[i] * outL[i];
+			fRR += outR[i] * outR[i];
+			fPeak = fmaxf (fPeak, fmaxf (fabsf (outL[i]), fabsf (outR[i])));
+		}
+	}
+	if (pPeak) *pPeak = fPeak;
+	if (pFinite) *pFinite = bFinite;
+	if (pCorrelation) *pCorrelation = fLR / sqrt (fLL * fRR + 1e-30);
+	return sqrt (fSum / (2.0 * nFrames));
+}
+
+// The time (s) until the tail is 60 dB below its level as the input stops
+static double DecayTime (R &r, float fRate)
+{
+	Run (r, (unsigned) fRate, true);
+	double fStart = Run (r, Block, false);
+	for (unsigned n = 1; n < 60 * fRate / Block; n++)
+	{
+		if (Run (r, Block, false) < fStart * 0.001) return n * Block / fRate;
+	}
+	return 60.0;
+}
+
+static int IR (int argc, char **argv)
+{
+	if (argc < 9) return 2;
+	unsigned nSamples = atoi (argv[2]);
+	R r (29761.0f);
+	r.SetParameter (R::ParameterModulation, 0.0f);
+	r.SetParameter (R::ParameterBandwidth, atof (argv[3]));
+	r.SetParameter (R::ParameterDamping, atof (argv[4]));
+	r.SetParameter (R::ParameterDecay, atof (argv[5]));
+	r.SetParameter (R::ParameterDecayDiffusion1, atof (argv[6]));
+	r.SetParameter (R::ParameterInputDiffusion1, atof (argv[7]));
+	r.SetParameter (R::ParameterInputDiffusion2, atof (argv[8]));
+	for (unsigned i = 0; i < nSamples; i++)
+	{
+		float x = i == 0 ? 1.0f : 0.0f, l, rr;
+		r.Process (&x, &x, &l, &rr, 1);
+		printf ("%.9g %.9g\n", l / R::OutputGain, rr / R::OutputGain);	// the paper's level
+	}
+	return 0;
+}
+
+static int Props (void)
+{
+	const float fRate = 48000.0f;
+
+	// Every parameter at its extremes: all high, all low, then each alone
+	for (int nCase = 0; nCase < 2 + 2 * R::ParameterUnknown; nCase++)
+	{
+		R r (fRate);
+		for (unsigned p = 0; p < R::ParameterUnknown; p++)
+		{
+			bool bAll = nCase < 2;
+			bool bHigh = bAll ? nCase == 0 : nCase % 2 == 0;
+			if (bAll || (unsigned) (nCase - 2) / 2 == p)
+			{
+				r.SetParameter ((R::TParameter) p, bHigh ? 1e9f : -1e9f);
+			}
+		}
+		r.SetParameter (R::ParameterUnknown, 1.0f);		// ignored
+		r.SetParameter (R::ParameterDecay, NAN);		// ignored
+		float fPeak;
+		bool bFinite;
+		Run (r, 10 * (unsigned) fRate, true, &fPeak, &bFinite);
+		char Text[100];
+		snprintf (Text, sizeof Text, "extremes case %d: finite and bounded (peak %.2f)", nCase, fPeak);
+		Check (bFinite && fPeak < 20.0f, Text);
+	}
+
+	// The longest decay still dies away: a minute of noise, then silence
+	{
+		R r (fRate);
+		r.SetParameter (R::ParameterDecay, 0.99f);
+		Run (r, 60 * (unsigned) fRate, true);
+		double fStart = Run (r, Block, false);
+		Run (r, 120 * (unsigned) fRate, false);
+		double fEnd = Run (r, Block, false);
+		Check (fEnd < fStart * 1e-3, "decay 0.99: the tail dies away within 2 minutes");
+	}
+
+	// A longer decay rings longer; damping shortens it
+	{
+		R a (fRate), b (fRate), c (fRate);
+		a.SetParameter (R::ParameterDecay, 0.3f);
+		b.SetParameter (R::ParameterDecay, 0.8f);
+		c.SetParameter (R::ParameterDecay, 0.8f);
+		c.SetParameter (R::ParameterDamping, 1000.0f);
+		double ta = DecayTime (a, fRate), tb = DecayTime (b, fRate), tc = DecayTime (c, fRate);
+		printf ("RT60: decay 0.3 %.2f s, 0.8 %.2f s, 0.8 damped at 1 kHz %.2f s\n", ta, tb, tc);
+		Check (ta < tb, "a longer decay rings longer");
+		Check (tc < tb, "damping shortens the tail");
+	}
+
+	// The performance's size maps onto the decay: monotonic
+	{
+		double fLast = 0;
+		bool bMonotonic = true;
+		for (int n = 0; n <= 4; n++)
+		{
+			R r (fRate);
+			r.SetSize (n / 4.0f);
+			double t = DecayTime (r, fRate);
+			bMonotonic = bMonotonic && t > fLast;
+			fLast = t;
+		}
+		Check (bMonotonic, "the performance's size lengthens the tail");
+	}
+
+	// Clear silences at once
+	{
+		R r (fRate);
+		Run (r, (unsigned) fRate, true);
+		r.Clear ();
+		float fPeak;
+		Run (r, Block, false, &fPeak);
+		Check (fPeak == 0.0f, "Clear silences the tail");
+	}
+
+	// The plate reverb's clear (added for MiniDexed) silences it too
+	{
+		AudioEffectPlateReverb *p = new AudioEffectPlateReverb (fRate);
+		float inL[Block], inR[Block], outL[Block], outR[Block];
+		for (unsigned n = 0; n < fRate; n += Block)
+		{
+			for (unsigned i = 0; i < Block; i++) { inL[i] = 0.5f * Noise (); inR[i] = 0.5f * Noise (); }
+			p->doReverb (inL, inR, outL, outR, Block);
+		}
+		memset (inL, 0, sizeof inL);
+		memset (inR, 0, sizeof inR);
+		p->doReverb (inL, inR, outL, outR, Block);
+		float fBefore = fabsf (outL[Block - 1]) + fabsf (outR[Block - 1]);
+		p->clear ();
+		p->doReverb (inL, inR, outL, outR, Block);
+		float fAfter = 0.0f;
+		for (unsigned i = 0; i < Block; i++) fAfter = fmaxf (fAfter, fabsf (outL[i]) + fabsf (outR[i]));
+		Check (fBefore > 0.0f && fAfter == 0.0f, "the plate reverb's clear silences its tail");
+		delete p;
+	}
+
+	// The two channels are decorrelated (a stereo tail from a mono input)
+	{
+		R r (fRate);
+		double fCorrelation;
+		Run (r, 2 * (unsigned) fRate, true, 0, 0, &fCorrelation);
+		printf ("L/R correlation %.3f\n", fCorrelation);
+		Check (fabs (fCorrelation) < 0.3, "the channels are decorrelated");
+	}
+
+	// The predelay delays the onset
+	{
+		R r (fRate);
+		r.SetParameter (R::ParameterPreDelay, 100.0f);
+		float in[Block] = { 1.0f }, l[Block], rr[Block], zero[Block] = { 0 };
+		unsigned nFirst = 0;
+		for (unsigned n = 0; n < fRate && !nFirst; n += Block)
+		{
+			r.Process (n == 0 ? in : zero, n == 0 ? in : zero, l, rr, Block);
+			for (unsigned i = 0; i < Block && !nFirst; i++)
+				if (l[i] != 0.0f || rr[i] != 0.0f) nFirst = n + i;
+		}
+		printf ("predelay 100 ms: first output at %.1f ms\n", nFirst * 1000.0 / fRate);
+		Check (nFirst >= 0.1f * fRate, "the predelay delays the onset");
+	}
+
+	printf (s_nFailed ? "PROPERTIES FAILED: %d\n" : "properties hold\n", s_nFailed);
+	return s_nFailed ? 1 : 0;
+}
+
+// The performance's default settings (src/lua/synth.lua): size 70, high damp
+// 50, low damp 50, low pass 30, diffusion 65
+static void Defaults (R &r)
+{
+	r.SetSize (0.70f); r.SetHighDamp (0.50f); r.SetLowPass (0.30f); r.SetDiffusion (0.65f);
+}
+
+static void Defaults (AudioEffectPlateReverb &p)
+{
+	p.size (0.70f); p.hidamp (0.50f); p.lodamp (0.50f); p.lowpass (0.30f); p.diffusion (0.65f);
+	p.level (1.0f);
+}
+
+static int Level (void)
+{
+	const float fRate = 48000.0f;
+	float inL[Block], inR[Block], outL[Block], outR[Block];
+	for (int nSetting = 0; nSetting < 3; nSetting++)
+	{
+		R r (fRate);
+		AudioEffectPlateReverb *p = new AudioEffectPlateReverb (fRate);
+		Defaults (r);
+		Defaults (*p);
+		float fLowPass = nSetting == 0 ? 0.30f : nSetting == 1 ? 0.6f : 1.0f;
+		r.SetLowPass (fLowPass);
+		p->lowpass (fLowPass);
+		double fR = 0, fP = 0;
+		const unsigned nFrames = 4 * (unsigned) fRate;
+		for (unsigned n = 0; n < nFrames; n += Block)
+		{
+			for (unsigned i = 0; i < Block; i++)
+			{
+				inL[i] = 0.25f * Noise ();
+				inR[i] = 0.25f * Noise ();
+			}
+			r.Process (inL, inR, outL, outR, Block);
+			for (unsigned i = 0; i < Block; i++) fR += outL[i] * outL[i] + outR[i] * outR[i];
+			p->doReverb (inL, inR, outL, outR, Block);
+			for (unsigned i = 0; i < Block; i++) fP += outL[i] * outL[i] + outR[i] * outR[i];
+		}
+		printf ("low pass %.2f: RMS dattorro %.4f plate %.4f (dattorro/plate %.2f dB)\n", fLowPass,
+			sqrt (fR / (2.0 * nFrames)), sqrt (fP / (2.0 * nFrames)),
+			10 * log10 (fR / fP));
+		delete p;
+	}
+	return 0;
+}
+
+static double Seconds (void)
+{
+	struct timespec t;
+	clock_gettime (CLOCK_MONOTONIC, &t);
+	return t.tv_sec + t.tv_nsec * 1e-9;
+}
+
+static int Bench (void)
+{
+	const float fRate = 48000.0f;
+	const unsigned nFrames = 60 * 48000;		// a minute of audio
+	static float inL[Block], inR[Block], outL[Block], outR[Block];
+	for (unsigned i = 0; i < Block; i++) { inL[i] = 0.1f * Noise (); inR[i] = 0.1f * Noise (); }
+
+	R r (fRate);
+	Defaults (r);
+	double t0 = Seconds ();
+	for (unsigned n = 0; n < nFrames; n += Block) r.Process (inL, inR, outL, outR, Block);
+	double fDattorro = (Seconds () - t0) / nFrames * 1e9;
+
+	AudioEffectPlateReverb *p = new AudioEffectPlateReverb (fRate);
+	Defaults (*p);
+	t0 = Seconds ();
+	for (unsigned n = 0; n < nFrames; n += Block) p->doReverb (inL, inR, outL, outR, Block);
+	double fPlate = (Seconds () - t0) / nFrames * 1e9;
+	delete p;
+
+	printf ("ns per frame: dattorro %.1f, plate %.1f\n", fDattorro, fPlate);
+	return 0;
+}
+
+int main (int argc, char **argv)
+{
+	if (argc >= 2 && strcmp (argv[1], "ir") == 0) return IR (argc, argv);
+	if (argc >= 2 && strcmp (argv[1], "props") == 0) return Props ();
+	if (argc >= 2 && strcmp (argv[1], "level") == 0) return Level ();
+	if (argc >= 2 && strcmp (argv[1], "bench") == 0) return Bench ();
+	fprintf (stderr, "usage: reverb-test ir|props|level|bench\n");
+	return 2;
+}

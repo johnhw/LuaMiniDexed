@@ -137,6 +137,23 @@ void md_master_volume (float fVolume)
 	if (s_pSynth != 0) s_pSynth->SetMasterVolume (fVolume);
 }
 
+int md_reverb_type (int nType)
+{
+	if (s_pSynth == 0) return 0;
+	return s_pSynth->SetReverbType (nType < 0 ? (unsigned) CMiniDexed::ReverbTypeUnknown
+						  : (unsigned) nType);
+}
+
+void md_dattorro_set (unsigned nParameter, float fValue)
+{
+	if (s_pSynth != 0) s_pSynth->SetDattorroParameter (nParameter, fValue);
+}
+
+float md_dattorro_get (unsigned nParameter)
+{
+	return s_pSynth != 0 ? s_pSynth->GetDattorroParameter (nParameter) : 0.0f;
+}
+
 void md_tg_param (unsigned nTG, unsigned nParam, int nValue)
 {
 	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators && nParam < TGParamCount)

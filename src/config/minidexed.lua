@@ -26,6 +26,19 @@ engine = {
 	polyphony = nil,        -- notes per TG; default: the most the Pi can play
 }
 
+-- Reverb: the type, and Dattorro's own parameters (the performance sets the size, damping, low pass and diffusion of either)
+reverb = {
+	type = "plate",             -- plate, or dattorro (Jon Dattorro's, from his 1997 paper)
+	dattorro = {
+		predelay = 0,               -- ms before the tail starts, 0-500
+		size = 1.0,                 -- scales every delay, 0.25-2 (1: the paper's)
+		modulation = 1.0,           -- the depth of the tail's chorus, 0-4 (1: the paper's)
+		modulation_rate = 1.0,      -- Hz, 0-10
+		input_diffusion_1 = 0.75,   -- 0-0.9
+		input_diffusion_2 = 0.625,  -- 0-0.9
+	},
+}
+
 -- MIDI
 midi = {
 	baud_rate = 31250,

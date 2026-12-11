@@ -495,12 +495,57 @@ function M.master_volume_step(delta)
 	return v
 end
 
--- The start-up (main.lua): the master volume and the
+-- The reverb's type, "plate" or "dattorro" (config.ReverbTypes; nil or
+-- another name: only read); returns the type before
+function M.reverb_type(name)
+	local types = require("config").ReverbTypes
+	local before = N.md_reverb_type(name and types[name] or -1)
+	for type_name, id in pairs(types) do
+		if id == before then return type_name end
+	end
+end
+
+-- Dattorro's parameters, in CDattorroReverb::TParameter order (see
+-- src/audio/effect_dattorro.h for their units and ranges)
+M.DattorroParameters = {
+	"predelay", "bandwidth", "damping", "decay", "decay_diffusion_1",
+	"decay_diffusion_2", "input_diffusion_1", "input_diffusion_2",
+	"modulation", "modulation_rate", "size",
+}
+local dattorro_id = {}
+for i, name in ipairs(M.DattorroParameters) do dattorro_id[name] = i - 1 end
+
+-- One of Dattorro's parameters by name: set to value if given (clamped);
+-- returns it (nil: no such parameter)
+function M.dattorro(name, value)
+	local id = dattorro_id[name]
+	if not id then return nil end
+	if value ~= nil then N.md_dattorro_set(id, value) end
+	return N.md_dattorro_get(id)
+end
+
+-- The reverb of the settings (config's reverb section): the type and
+-- Dattorro's own parameters (the performance sets the others); decay
+-- diffusion 2 follows the decay. Only what differs is set.
+function M.set_reverb(r)
+	M.reverb_type(r.type)
+	local want = { decay_diffusion_2 = -1 }
+	for name, v in pairs(r.dattorro) do want[name] = v end
+	for _, name in ipairs(M.DattorroParameters) do
+		local v = want[name]
+		if v ~= nil and math.abs(M.dattorro(name) - v) > 1e-6 then
+			M.dattorro(name, v)
+		end
+	end
+end
+
+-- The start-up (main.lua): the master volume, the reverb and the
 -- performance select channel from the settings, the defaults above, and
 -- program 0 of each TG's bank (with that voice's own transpose).
 function M.boot(cfg)
 	local d = M.defaults
 	N.md_master_volume(cfg.sound.master_volume / 127)
+	M.set_reverb(cfg.reverb)
 	for _, g in ipairs(d.globals) do
 		M.md_global_set(M.G[g[1]], g[2])
 	end

@@ -981,6 +981,25 @@ runs stage 3's set). `quit` reboots unless the command line has `exit=semihost`
 (`qemu/run.sh`); the console has `reboot`. `qemu/make-sd.sh` takes `SD_IMG`, `SD_SIZE`,
 `SD_PART`, `SD_SOUND` and `SD_VOICES`.
 
+**Dattorro's reverb** (`src/audio/effect_dattorro.*`, ported from
+github.com/johnhw/dattoro_reverb, MIT): an alternative to the plate reverb, chosen by the
+setting `reverb.type` (`plate`, `dattorro`) or `synth.reverb_type(name)` at runtime. The
+performance's reverb parameters drive both (size → decay, high damp → damping, low pass →
+bandwidth with the plate's curve, diffusion → decay diffusion 1). Dattorro's own parameters
+(`reverb.dattorro.*`: predelay, size, modulation, its rate, input diffusions) come from the
+settings, and every parameter can be set with `synth.dattorro(name, value)`. Fixed while
+porting: the left half of the tank was never written, the halves were not cross-coupled,
+modulation never switched on, the output taps were not scaled with the rate and size,
+bandwidth in Hz was mapped linearly, short delays read outside their buffer. The tank's
+modulated allpasses have the paper's reversed sign, and decay diffusion 2 follows the decay
+(table 1). One buffer pool of power-of-two lines (no allocation after construction), a
+magic-circle LFO, allpass interpolation kept away from its pole. Host tests
+(`tests/host/reverb/reverb-test.sh`): the impulse response matches a reference written from
+the paper (within 1e-8), properties at the extremes, level within about 1 dB of the plate's,
+60 ns a frame against the original C's 150. In the kernel: `test reverb`. A switch clears
+the new reverb's tail; the plate reverb gained `clear()` (its bypass cleared only once, with
+a static flag).
+
 ## Open problems
 
 1. **Main-loop stalls.**

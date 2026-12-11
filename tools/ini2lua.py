@@ -285,6 +285,8 @@ def lua_value(v, hexadecimal=False, indent=None):
         return "true" if v else "false"
     if isinstance(v, int):
         return ("0x%02X" % v) if hexadecimal and v else str(v)
+    if isinstance(v, float):
+        return repr(v)
     if isinstance(v, dict):
         return "{ " + ", ".join("%s = %s" % (k, lua_value(x)) for k, x in v.items()) + " }"
     if isinstance(v, list):
@@ -348,6 +350,8 @@ def parse_lua_value(text):
         return text[1:-1].replace('\\"', '"')
     if re.fullmatch(r"-?\d+", text):
         return int(text)
+    if re.fullmatch(r"-?\d+\.\d+", text):
+        return float(text)
     if re.fullmatch(r"0[xX][0-9a-fA-F]+", text):
         return int(text, 16)
     if text.startswith("{"):
@@ -710,22 +714,33 @@ def write_config(sections, entries, values, notes):
         out.append("")
         out.append("-- " + comment)
         out.append("%s = {" % section)
-        lines = []			# (code, comment)
+        lines = []			# (indent, code, comment)
+        group = None			# a.group.name: a table of its own
         for e in items:
             parts = e["path"].split(".")
+            if group is not None and (len(parts) < 3 or parts[1] != group):
+                lines.append(("\t", "},", ""))
+                group = None
+            if len(parts) == 3 and group is None:
+                group = parts[1]
+                lines.append(("\t", "%s = {" % group, ""))
+            indent = "\t\t" if group is not None else "\t"
             v = values[e["path"]]
             hexadecimal = e["path"].endswith("i2c_address")
-            lines.append(("%s = %s," % (parts[1], lua_value(v, hexadecimal, "\t\t")), e["comment"]))
-        width = max(len(code) for code, _ in lines if "\n" not in code)
-        for code, comment in lines:
+            lines.append((indent, "%s = %s," % (parts[-1], lua_value(v, hexadecimal, indent + "\t")),
+                          e["comment"]))
+        if group is not None:
+            lines.append(("\t", "},", ""))
+        width = max(len(code) for _, code, _ in lines if "\n" not in code)
+        for indent, code, comment in lines:
             if "\n" in code:		# a list: the comment above it
                 if comment:
-                    out.append("\t-- " + comment)
-                out.append("\t" + code)
+                    out.append(indent + "-- " + comment)
+                out.append(indent + code)
             elif comment:
-                out.append("\t%s%s-- %s" % (code, " " * (width - len(code) + 2), comment))
+                out.append("%s%s%s-- %s" % (indent, code, " " * (width - len(code) + 2), comment))
             else:
-                out.append("\t" + code)
+                out.append(indent + code)
         out.append("}")
     if notes:
         out.append("")
