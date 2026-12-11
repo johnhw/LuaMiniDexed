@@ -1052,6 +1052,17 @@ Not done: #24 (performance SysEx, PCED): the TX802/DX7II byte layout was not fou
 source that could be checked, and guessing it would be worse than nothing. #1049's other half,
 the display on HDMI, is not done either: the HDMI screen is the log's.
 
+## Hardware results (debug_plan.md)
+
+- **2026-12-11, Pi 4, no debug kit:** the kernel of f745c1b, card from
+  `notes/make-hw-sd.sh`, `cmdline.txt` without `logdev` (the log on HDMI).
+  It boots, Lua starts, and `debug.demo = true` plays the scale correctly on
+  the headphone jack (noisy, as expected of PWM) and cleanly on an I2S DAC
+  (`sound.device = "i2s"`). Stage 1 passes, apart from the serial console;
+  stage 4 step 1 passes.
+- Found: Raspberry Pi Imager leaves the written card without a drive letter
+  in Windows. The card is fine: assign one (Disk Management) or reinsert.
+
 ## Open problems
 
 1. **Main-loop stalls.**
