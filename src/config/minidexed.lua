@@ -181,6 +181,13 @@ reset_button = {
 	hold = 3000,  -- ms
 }
 
+-- MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)
+midi_led = {
+	pin = 0,             -- GPIO pin; 0: none
+	flash = 30,          -- ms it stays lit after a message
+	active_low = false,  -- lit when the pin is low
+}
+
 -- Debugging
 debug = {
 	midi_dump = false,

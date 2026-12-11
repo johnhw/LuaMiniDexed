@@ -101,6 +101,8 @@ function M.configure(cfg)
 	settings.rx_program_change = cfg.MIDIRXProgramChange ~= false
 	settings.ignore_all_notes_off = cfg.IgnoreAllNotesOff == true
 	settings.dump = cfg.MIDIDumpEnabled == true
+	-- the MIDI LED: C++'s MIDI handler flashes it
+	N.md_midi_led(cfg.MIDILEDPin or 0, cfg.MIDILEDFlash or 30, cfg.MIDILEDActiveLow and 1 or 0)
 	local ch = cfg.MIDIGlobalExpression or 0
 	settings.expression_channel = ch >= 1 and ch <= 16 and ch - 1 or nil	-- omni: off
 

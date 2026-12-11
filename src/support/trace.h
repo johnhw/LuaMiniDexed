@@ -32,7 +32,8 @@ enum TTraceCategory
 	TraceMenu	= 1 << 3,	// menu events
 	TraceEvent	= 1 << 4,	// events drained by Lua
 	TraceDisplay	= 1 << 5,	// bytes written to the display device
-	TraceNet	= 1 << 6	// network bring-up (phase I)
+	TraceNet	= 1 << 6,	// network bring-up (phase I)
+	TraceGPIO	= 1 << 7	// GPIO writes, the MIDI LED
 };
 
 extern volatile unsigned g_nTraceMask;

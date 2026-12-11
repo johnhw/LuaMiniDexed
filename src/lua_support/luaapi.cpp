@@ -357,6 +357,7 @@ static const char *TraceCategoryName (unsigned nCategory)
 	case TraceEvent:	return "event";
 	case TraceDisplay:	return "display";
 	case TraceNet:		return "net";
+	case TraceGPIO:		return "gpio";
 	default:		return "?";
 	}
 }

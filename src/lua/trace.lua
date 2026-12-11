@@ -20,6 +20,7 @@ M.categories = {
 	event = 16,	-- events drained by Lua
 	display = 32,	-- bytes written to the display device
 	net = 64,	-- network bring-up
+	gpio = 128,	-- GPIO writes, the MIDI LED
 }
 
 local bit = require "bit"

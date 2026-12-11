@@ -61,6 +61,7 @@ M.sections = {
 	{ "usb", "USB" },
 	{ "lua", "Lua scripts and the watchdog" },
 	{ "reset_button", "Reset button: held, it resets the system in safe mode" },
+	{ "midi_led", "MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)" },
 	{ "debug", "Debugging" },
 }
 
@@ -211,6 +212,10 @@ M.schema = {
 
 	{ "reset_button.pin",			"ResetButtonPin",	"number", 0,		"GPIO pin, to ground; 0: none" },
 	{ "reset_button.hold",			"ResetButtonHold",	"number", 3000,		"ms" },
+
+	{ "midi_led.pin",			"MIDILEDPin",		"number", 0,		"GPIO pin; 0: none" },
+	{ "midi_led.flash",			"MIDILEDFlash",		"number", 30,		"ms it stays lit after a message" },
+	{ "midi_led.active_low",		"MIDILEDActiveLow",	"bool",   false,	"lit when the pin is low" },
 
 	{ "debug.midi_dump",			"MIDIDumpEnabled",	"bool",   false },
 	{ "debug.profile",			"ProfileEnabled",	"bool",   false },

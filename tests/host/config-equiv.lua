@@ -47,9 +47,13 @@ for line in io.popen("cd " .. work .. "/hwold/hwconfig && grep -H -o '^[A-Za-z0-
 	end
 end
 local fixed = 0
--- Settings added after the old loader (bool): the new loader must give
--- the file's value, or the default
-local added = { LuaRestoreModules = false }
+-- Settings added after the old loader (the new schema's that it lacks):
+-- the new loader must give the file's value, or the default
+local added = {}
+local renamed_to = { LuaLateNote = true }
+for _, e in ipairs(new.schema) do
+	if not old_settings[e[2]] and not renamed_to[e[2]] then added[e[2]] = e[4] end
+end
 local new_count = 0
 
 local failed, same, allowed = 0, 0, 0
@@ -89,7 +93,8 @@ for _, pf in ipairs(platforms) do
 			if k == "MIDIButtonNotes" then want = want ~= 0 end
 			local added_want = added[k]
 			local r = tonumber(raw[k])
-			if r and added_want ~= nil then added_want = r ~= 0 end	-- else: the default
+			if r and type(added_want) == "boolean" then added_want = r ~= 0
+			elseif r and type(added_want) == "number" then added_want = r end	-- else: the default
 			if o[k] == nil and added_want ~= nil and text(got) == text(added_want) then
 				new_count = new_count + 1
 			elseif text(want) ~= text(got) and dropped[f] and dropped[f][k] then

@@ -19,6 +19,7 @@
 //
 #include "kernel.h"
 #include "luaapi.h"
+#include "gpio.h"
 #include <circle/logger.h>
 #include <circle/synchronize.h>
 #include <circle/gpiopin.h>
@@ -247,6 +248,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		boolean bUpdated = m_pUSB->UpdatePlugAndPlay ();
 
 		m_pDexed->Process(bUpdated);
+		CMIDILED::Update ();
 
 		m_Lua.Tick ();
 		if (m_Lua.HasStopped () && !m_bLuaFailed)

@@ -850,6 +850,14 @@ module was there. A file that is there is kept, whatever it holds. The natives
 modules; Lua writes the files. `tests/host/config-equiv.lua` accepts settings added since
 its reference loader (`added`).
 
+**GPIO and the MIDI LED:** `support/gpio.{h,cpp}`: `CGPIO` (the pins Lua reads and writes:
+`md_gpio_read`, `md_gpio_write`; an output reads back its last level) and `CMIDILED`, the
+LED that C++'s MIDI handler flashes on each message (not the clock or active sensing), so it
+works when Lua is busy or stopped; the main loop turns it off. Lua configures it
+(`midi_led.pin`, `.flash`, `.active_low`; `md_midi_led`). `lua/gpio.lua` (read, write,
+pulse) is for scripts. Trace category `gpio`; `tests/run-gpio.sh`. `config-equiv` now takes
+the settings added since its reference loader from the new schema.
+
 ## Open problems
 
 1. **Main-loop stalls.**

@@ -31,6 +31,7 @@
 #include "luaapi.h"
 #include "luaengine.h"
 #include "trace.h"
+#include "gpio.h"
 
 LOGMODULE ("mididevice");
 
@@ -79,6 +80,12 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		char Hex[100];
 		TraceHex (pMessage, nLength, Hex, sizeof Hex);
 		TraceWrite (TraceMIDI, "%s %u %s", m_DeviceName.c_str (), nCable, Hex);
+	}
+
+	// The MIDI LED: not for the clock or active sensing
+	if (!(nLength == 1 && (pMessage[0] == MIDI_TIMING_CLOCK || pMessage[0] == MIDI_ACTIVE_SENSING)))
+	{
+		CMIDILED::Trigger ();
 	}
 
 	// Handle MIDI Thru

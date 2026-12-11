@@ -26,6 +26,7 @@
 #include "mididevice.h"
 #include "userinterface.h"
 #include "luaengine.h"
+#include "gpio.h"
 #include <string.h>
 #include <math.h>
 #include <circle/synchronize.h>
@@ -232,24 +233,20 @@ void md_voice_write (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsig
 
 // User interface
 
-static const unsigned MaxGPIOPins = 54;
-static CGPIOPin *s_pGPIOPins[MaxGPIOPins];
-
-// Reads a GPIO pin as an input with pull-up (set up on the first read).
-// Returns 0 or 1, or -1 for an invalid pin.
+// GPIO pins (support/gpio.h)
 int md_gpio_read (unsigned nPin)
 {
-	if (nPin >= MaxGPIOPins)
-	{
-		return -1;
-	}
+	return CGPIO::Read (nPin);
+}
 
-	if (s_pGPIOPins[nPin] == 0)
-	{
-		s_pGPIOPins[nPin] = new CGPIOPin (nPin, GPIOModeInputPullUp);
-	}
+int md_gpio_write (unsigned nPin, int bHigh)
+{
+	return CGPIO::Write (nPin, !!bHigh) ? 0 : -1;
+}
 
-	return s_pGPIOPins[nPin]->Read () ? 1 : 0;
+void md_midi_led (unsigned nPin, unsigned nFlashMs, int bActiveLow)
+{
+	CMIDILED::Configure (nPin, nFlashMs, !!bActiveLow);
 }
 
 void md_reboot (void)
