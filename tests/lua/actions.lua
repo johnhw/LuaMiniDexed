@@ -106,7 +106,7 @@ function M.run(log)
 		for k, x in pairs(more or {}) do root[k] = x end
 		local c, w = config.resolve(root)
 		w = table.concat(w, "; ")
-		return not w:find(" is not ") and #c.ControlEncoders or nil, w	-- nil: not valid
+		return not w:find(" is not ") and #c.controls.encoders or nil, w	-- nil: not valid
 	end
 	local E = { clock = 17, data = 27, turn = "volume" }
 	check("encoders one", encoders { E }, 1)
@@ -133,7 +133,7 @@ function M.run(log)
 	check("encoders led", encoders({ E }, { midi_led = { pin = 27 } }), 0)
 	local c, w = config.resolve({ controls = { encoders = { { clock = 17, data = 27, switch = 22,
 		turn = "volume", click = "mute" } }, buttons = { { pin = 22, click = "panic" }, { cc = 22, click = "panic" } } } })
-	check("button on encoder switch", #c.ControlButtons, 1)
+	check("button on encoder switch", #c.controls.buttons, 1)
 	check("button on encoder switch warning", table.concat(w, "; "),
 	      "controls.buttons[1]: pin 22 is used by controls.encoders[1] (left out)")
 

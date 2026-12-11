@@ -256,20 +256,19 @@ end
 
 -- C++ starts (and a full reset goes back to) equal temperament, no offset
 function M.start(cfg)
-	cfg = cfg or {}
 	tables, cents_offset = {}, 0
-	base_offset = cfg.TuningOffset or 0
-	if cfg.TuningScale and cfg.TuningScale ~= "" then
-		local keymap = cfg.TuningKeymap ~= "" and cfg.TuningKeymap or nil
-		local hz, err = M.load(cfg.TuningScale, keymap)
+	base_offset = cfg.tuning.offset
+	if cfg.tuning.scale and cfg.tuning.scale ~= "" then
+		local keymap = cfg.tuning.keymap ~= "" and cfg.tuning.keymap or nil
+		local hz, err = M.load(cfg.tuning.scale, keymap)
 		if hz then
 			M.set(hz)
-			print("tuning: " .. cfg.TuningScale .. (keymap and ", " .. keymap or ""))
+			print("tuning: " .. cfg.tuning.scale .. (keymap and ", " .. keymap or ""))
 		else
 			print("tuning: " .. tostring(err) .. ": equal temperament")
 		end
 	end
-	if (cfg.TuningOffset or 0) ~= 0 then M.offset(cfg.TuningOffset) end
+	if cfg.tuning.offset ~= 0 then M.offset(cfg.tuning.offset) end
 end
 
 return M

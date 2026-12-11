@@ -28,11 +28,11 @@ local M = {}
 
 -- How program change is set up (C++ logged this at start-up)
 local function log_program_change(cfg)
-	if cfg.MIDIRXProgramChange == false then
+	if cfg.midi.program_change == false then
 		print("Program Change: Disabled")
 		return
 	end
-	local ch = cfg.PerformanceSelectChannel or 0
+	local ch = cfg.performance.select_channel
 	if ch == 0 then
 		print("Program Change: Enabled for Voices")
 	elseif ch > 16 then
@@ -94,7 +94,7 @@ end
 -- may add or replace steps before main.start() runs.
 M.boot = {
 	{ "restore", function(cfg)	-- lua.restore_modules (not in safe mode)
-		if cfg.LuaRestoreModules and not MINIDEXED_SAFE then
+		if cfg.lua.restore_modules and not MINIDEXED_SAFE then
 			M.restore_modules()
 		end
 	end },
@@ -125,7 +125,7 @@ M.boot = {
 		console.start()
 	end },
 	{ "profile", function(cfg)	-- debug.profile: the longest audio chunk
-		if cfg.ProfileEnabled then
+		if cfg.debug.profile then
 			local native = require "native"
 			sched.every(1000, function()
 				print(("GetChunk: Maximum duration was %dus"):format(
@@ -157,7 +157,7 @@ local function run_startup()
 end
 
 function M.start()
-	local cfg = config.current or {}
+	local cfg = config.current or config.resolve({})
 	run_startup()
 	for _, step in ipairs(M.boot) do
 		fault.call("boot " .. step[1], step[2], cfg)

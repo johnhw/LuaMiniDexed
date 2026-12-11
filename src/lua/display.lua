@@ -14,7 +14,7 @@
 --   |[<]VALUE     [>]|
 --   +----------------+
 --
--- M.columns, if set, overrides the LCDColumns setting.
+-- M.columns, if set, overrides the display.columns setting.
 --
 -- A character display is slow (an HD44780 on I2C takes about 2 ms a
 -- character, and the notes wait while the main loop writes it), so
@@ -43,7 +43,7 @@ local ESC = "\27"
 
 function M.get_columns()
 	local cfg = config.current
-	return M.columns or (cfg and cfg.LCDColumns) or 16
+	return M.columns or (cfg and cfg.display.columns) or 16
 end
 
 -- Bytes straight to the display

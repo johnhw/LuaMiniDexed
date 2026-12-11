@@ -24,7 +24,7 @@ M.syslog_port = 8514
 -- The mDNS services; one with a setting is published only if that is on
 M.services = {
 	{ type = "_apple-midi._udp", port = 5004 },
-	{ type = "_ftp._tcp", port = 21, text = "app=MiniDexed", setting = "NetworkFTPEnabled" },
+	{ type = "_ftp._tcp", port = 21, text = "app=MiniDexed", setting = "ftp" },	-- network.ftp
 }
 
 local cfg			-- settings (config.lua), nil until start()
@@ -46,9 +46,9 @@ end
 
 local function publish_all()
 	for _, s in ipairs(M.services) do
-		if s.setting and not cfg[s.setting] then
+		if s.setting and not cfg.network[s.setting] then
 			-- not running: not published
-		elseif N.md_net_publish(cfg.NetworkHostname, s.type, s.port, s.text) == 0 then
+		elseif N.md_net_publish(cfg.network.hostname, s.type, s.port, s.text) == 0 then
 			-- C++ stopped here (LOGPANIC); a performance instrument goes on
 			print(("net: cannot publish the mDNS service %s"):format(s.type))
 		end
@@ -62,15 +62,15 @@ local function start_services()
 	N.md_net_ready(1, 0)
 	local ip = M.format_ip(N.md_net_ip())
 	N.md_net_udpmidi()
-	if cfg.NetworkFTPEnabled then
+	if cfg.network.ftp then
 		N.md_net_ftp(M.ftp_user, M.ftp_password)
 	else
-		print("FTP daemon not started (NetworkFTPEnabled=0)")
+		print("FTP daemon not started (network.ftp = false)")
 	end
 	display.write(ip, "", "TG1", false, true)
 	publish_all()
-	if cfg.NetworkSyslogEnabled then
-		local server = ip_u32(cfg.NetworkSyslogServerIPAddress)
+	if cfg.network.syslog then
+		local server = ip_u32(cfg.network.syslog_server)
 		if server ~= 0 then
 			N.md_net_syslog(server, M.syslog_port)
 		else
@@ -96,22 +96,22 @@ function M.start(settings)
 		print("net: the network is already started")
 		return started
 	end
-	if started or not cfg.NetworkEnabled then
-		if not cfg.NetworkEnabled then
+	if started or not cfg.network.enabled then
+		if not cfg.network.enabled then
 			print("Network is not enabled in configuration")
 		end
 		return started
 	end
 	local ip, mask, gw, dns = 0, 0, 0, 0		-- DHCP
-	if not cfg.NetworkDHCP then
-		if cfg.NetworkIPAddress and cfg.NetworkSubnetMask then
-			ip, mask = ip_u32(cfg.NetworkIPAddress), ip_u32(cfg.NetworkSubnetMask)
-			gw, dns = ip_u32(cfg.NetworkDefaultGateway), ip_u32(cfg.NetworkDNSServer)
+	if not cfg.network.dhcp then
+		if cfg.network.ip_address and cfg.network.subnet_mask then
+			ip, mask = ip_u32(cfg.network.ip_address), ip_u32(cfg.network.subnet_mask)
+			gw, dns = ip_u32(cfg.network.default_gateway), ip_u32(cfg.network.dns_server)
 		else
 			print("Neither DHCP nor IP address/subnet mask is set, using DHCP")
 		end
 	end
-	local result = N.md_net_start(cfg.NetworkType or "", cfg.NetworkHostname or "",
+	local result = N.md_net_start(cfg.network.type, cfg.network.hostname,
 				      ip, mask, gw, dns, M.firmware_path, M.wpa_config)
 	started = result == 1
 	return started
@@ -128,7 +128,7 @@ function M.tick()
 		print("Network disconnected")
 		ready = false
 		N.md_net_ready(1, 0)
-		N.md_net_unpublish(cfg.NetworkHostname)
+		N.md_net_unpublish(cfg.network.hostname)
 	elseif not ready and running then
 		print("Network connection reestablished")
 		ready = true

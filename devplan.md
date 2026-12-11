@@ -647,8 +647,8 @@ files Circle or the boot loader read stay as they are: `config.txt`, `cmdline.tx
   settings (a typo no longer passes silently).
 - The file that last ran is kept (`SD:/minidexed.last-good.lua`) and used when the file
   cannot run, so a syntax error does not cost the sound device or the display.
-- The resolved table keeps the old names (`SoundDevice`, ...), which C++
-  (`CONFIG_FIELDS`) and the modules read.
+- The resolved table kept the old names (`SoundDevice`, ...) at first; it now has the
+  file's shape and paths (see "One name per setting" below).
 - C++ no longer parses the file: if `lua/config.lua` fails, the built-in one is tried
   (an SD override may be broken), then C++'s defaults (now the same as Lua's). Circle's
   Properties library is no longer linked.
@@ -925,6 +925,17 @@ give the old event sequences exactly (numbers mapped to names), `config-equiv.sh
 the conversion of the old keys against the old loader's settings. The fault LED test now
 checks the LED's level at the end (whether a reset printed "off" depended on the blink
 phase).
+
+**One name per setting:** a setting is named by its path only. The schema rows are
+`{ path, kind, default, comment }`; `config.load` returns a table shaped as the file
+(`cfg.sound.device`, `cfg.controls.encoders`), every value filled in, `engine.type` as its
+name and `midi.thru` as `{ from, to }`. C++ reads its fields by path (`CONFIG_FIELDS` has
+the path beside each C++ name; a field that is not there keeps the C++ default;
+`GetEngineTypeId` maps the engine name). The modules read the table directly, without
+fallbacks of their own: the defaults are only in the schema (`main.lua` passes
+`config.resolve({})` if no file was loaded). The old ini names live only in
+`tools/ini2lua.py` (`INI_NAMES`, name to path), which `config-equiv.sh` also uses to
+compare with the old loader (same counts as before, 0 different).
 
 ## Open problems
 

@@ -78,7 +78,7 @@ local OP = {
 -- Value formatting
 
 local Block = "\255"			-- the block character
-local columns = 16			-- LCDColumns (M.reset)
+local columns = 16			-- display.columns (M.reset)
 
 -- A bar of columns - 2 characters (14 on a 16-column display)
 local function to_volume(v)
@@ -620,7 +620,7 @@ function H.save(event)
 end
 
 local function select_to_load()
-	return M.config ~= nil and M.config.PerformanceSelectToLoad == true
+	return M.config ~= nil and M.config.performance.select_to_load
 end
 
 -- The next valid performance (or bank) up or down, wrapping around; stops
@@ -1147,7 +1147,7 @@ end
 -- Sets up the menus at the start (CUIMenu's constructor)
 function M.reset(cfg)
 	M.config = cfg
-	columns = cfg and cfg.LCDColumns or 16
+	columns = cfg.display.columns
 	s.tgs = N.md_tg_count()
 	build()
 	s.parent, s.current = Root, Main

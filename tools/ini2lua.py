@@ -452,22 +452,79 @@ def config_schema():
     entries = []
     schema = src[src.index("M.schema = {"):]
     schema = schema[:schema.index("\n}\n")]
-    for m in re.finditer(r'^\s*\{\s*"([\w.]+)",\s*"(\w+)",\s*"(\w+)",\s*([^,}]+?)\s*(?:,\s*"((?:[^"\\]|\\.)*)")?\s*\},\s*$',
+    for m in re.finditer(r'^\s*\{\s*"([\w.]+)",\s*"(\w+)",\s*([^,}]+?)\s*(?:,\s*"((?:[^"\\]|\\.)*)")?\s*\},\s*$',
                          schema, re.M):
-        path, name, kind, default, comment = m.groups()
+        path, kind, default, comment = m.groups()
         default = parse_lua_value(default)
         if isinstance(default, str) and default in consts:
             default = int(consts[default])
         elif isinstance(default, str) and re.fullmatch(r"[A-Z_]+", default):
             default = local_table(src, default)
-        entries.append({"path": path, "name": name, "kind": kind, "default": default,
+        entries.append({"path": path, "kind": kind, "default": default,
                         "comment": (comment or "").replace('\\"', '"')})
     return sections, entries
 
 
-# Settings since renamed: the old name, the new one
-RENAMED = {"LuaWatchdogTakeover": "LuaLateNote"}
-OLD_NAME = {new: old for old, new in RENAMED.items()}
+# The settings' names in the minidexed.ini of older versions (and in the
+# resolved settings, before they took the paths): name -> path
+INI_NAMES = {
+    "SoundDevice": "sound.device", "SampleRate": "sound.sample_rate",
+    "ChunkSize": "sound.chunk_size", "DACI2CAddress": "sound.dac_i2c_address",
+    "ChannelsSwapped": "sound.channels_swapped", "QuadDAC8Chan": "sound.quad_dac_8chan",
+    "MasterVolume": "sound.master_volume", "EngineType": "engine.type",
+    "ToneGenerators": "engine.tone_generators", "Polyphony": "engine.polyphony",
+    "MIDIBaudRate": "midi.baud_rate", "MIDIThru": "midi.thru", "MIDIThru2": "midi.thru2",
+    "MIDIThruIgnoreClock": "midi.thru_ignore_clock",
+    "MIDIThruIgnoreActiveSensing": "midi.thru_ignore_active_sensing",
+    "MIDIRXProgramChange": "midi.program_change",
+    "ExpandPCAcrossBanks": "midi.expand_pc_across_banks",
+    "IgnoreAllNotesOff": "midi.ignore_all_notes_off",
+    "MIDIAutoVoiceDumpOnPC": "midi.auto_voice_dump_on_pc",
+    "HeaderlessSysExVoices": "midi.headerless_sysex_voices",
+    "MIDISystemCCVol": "midi.system_cc_volume", "MIDISystemCCPan": "midi.system_cc_pan",
+    "MIDISystemCCDetune": "midi.system_cc_detune",
+    "MIDIGlobalExpression": "midi.global_expression",
+    "PerformanceSelectChannel": "performance.select_channel",
+    "PerformanceSelectToLoad": "performance.select_to_load",
+    "LCDColumns": "display.columns", "LCDRows": "display.rows",
+    "LCDEnabled": "hd44780.enabled", "LCDI2CAddress": "hd44780.i2c_address",
+    "LCDPinEnable": "hd44780.pin_enable",
+    "LCDPinRegisterSelect": "hd44780.pin_register_select",
+    "LCDPinReadWrite": "hd44780.pin_read_write", "LCDPinData4": "hd44780.pin_data4",
+    "LCDPinData5": "hd44780.pin_data5", "LCDPinData6": "hd44780.pin_data6",
+    "LCDPinData7": "hd44780.pin_data7", "SSD1306LCDI2CAddress": "ssd1306.i2c_address",
+    "SSD1306LCDWidth": "ssd1306.width", "SSD1306LCDHeight": "ssd1306.height",
+    "SSD1306LCDRotate": "ssd1306.rotate", "SSD1306LCDMirror": "ssd1306.mirror",
+    "SPIBus": "spi.bus", "SPIMode": "spi.mode", "SPIClockKHz": "spi.clock_khz",
+    "ST7789Enabled": "st7789.enabled", "ST7789Data": "st7789.data",
+    "ST7789Select": "st7789.select", "ST7789Reset": "st7789.reset",
+    "ST7789Backlight": "st7789.backlight", "ST7789Width": "st7789.width",
+    "ST7789Height": "st7789.height", "ST7789Rotation": "st7789.rotation",
+    "ST7789SmallFont": "st7789.small_font", "DoubleClickTimeout": "controls.double_click",
+    "LongPressTimeout": "controls.long_press", "MIDIButtonCh": "controls.midi_channel",
+    "MIDIButtonNotes": "controls.midi_notes", "ControlEncoders": "controls.encoders",
+    "ControlButtons": "controls.buttons", "MIDIButtons": "controls.midi_buttons",
+    "NetworkEnabled": "network.enabled", "NetworkType": "network.type",
+    "NetworkHostname": "network.hostname", "NetworkDHCP": "network.dhcp",
+    "NetworkIPAddress": "network.ip_address", "NetworkSubnetMask": "network.subnet_mask",
+    "NetworkDefaultGateway": "network.default_gateway",
+    "NetworkDNSServer": "network.dns_server", "NetworkFTPEnabled": "network.ftp",
+    "NetworkSyslogEnabled": "network.syslog",
+    "NetworkSyslogServerIPAddress": "network.syslog_server",
+    "UDPMIDIEnabled": "network.udp_midi", "UDPMIDIIPAddress": "network.udp_midi_address",
+    "USBGadget": "usb.gadget", "USBGadgetPin": "usb.gadget_pin",
+    "LuaScripts": "lua.scripts", "LuaScriptSysEx": "lua.script_sysex",
+    "LuaRestoreModules": "lua.restore_modules", "LuaLateNote": "lua.late_note",
+    "LuaWatchdogStop": "lua.watchdog_stop", "LuaWatchdogReboot": "lua.watchdog_reboot",
+    "ResetButtonPin": "reset_button.pin", "ResetButtonHold": "reset_button.hold",
+    "MIDILEDPin": "midi_led.pin", "MIDILEDFlash": "midi_led.flash",
+    "MIDILEDActiveLow": "midi_led.active_low", "FaultLEDPin": "fault_led.pin",
+    "FaultLEDHold": "fault_led.hold", "FaultLEDActiveLow": "fault_led.active_low",
+    "TuningScale": "tuning.scale", "TuningKeymap": "tuning.keymap",
+    "TuningOffset": "tuning.offset", "MIDIDumpEnabled": "debug.midi_dump",
+    "ProfileEnabled": "debug.profile", "LuaWatchdogTakeover": "lua.late_note"
+}
+OLD_NAME = {path: name for name, path in INI_NAMES.items() if name in OLD_CONFIG}
 
 
 def old_config_value(name, raw, kind=None):
@@ -504,9 +561,9 @@ def old_config_value(name, raw, kind=None):
 
 
 def old_config_default(name, new_default):
-    """The default of the old loader; for a setting it did not have (new
-    in minidexed.lua), the new default"""
-    old = OLD_CONFIG.get(OLD_NAME.get(name, name))
+    """The default of the old loader for its setting name; for a setting
+    it did not have (name None), the new default"""
+    old = OLD_CONFIG.get(name)
     if old is None:
         return new_default
     kind, default = old
@@ -582,20 +639,23 @@ def convert_config(inputs, defaults, warn):
     """inputs: [(label, text)] of ini text, applied in order. Returns the
     Lua text."""
     sections, entries = config_schema()
-    names = {e["name"] for e in entries}
-    missing = {RENAMED.get(k, k) for k in OLD_CONFIG} - names - set(LEGACY_CONTROLS)
+    paths = {e["path"] for e in entries}
+    missing = {INI_NAMES.get(k, k) for k in OLD_CONFIG if k not in LEGACY_CONTROLS} - paths
     assert not missing, "config.lua lacks %s" % sorted(missing)
-    by_path = {e["path"]: e["name"] for e in entries}
     if defaults:
         legacy = dict(LEGACY_NEW_DEFAULTS)
     else:
         legacy = {k: old_config_default(k, None) for k in LEGACY_CONTROLS}
     legacy_set = False
-    new_default = {e["name"]: e["default"] for e in entries}
-    kinds = {e["name"]: e["kind"] for e in entries}
-    values = {}
-    for e in entries:
-        values[e["name"]] = e["default"] if defaults else old_config_default(e["name"], e["default"])
+    new_default = {e["path"]: e["default"] for e in entries}
+    kinds = {e["path"]: e["kind"] for e in entries}
+
+    def default(path):
+        if defaults:
+            return new_default[path]
+        return old_config_default(OLD_NAME.get(path), new_default[path])
+
+    values = {path: default(path) for path in paths}
     notes = []
     for label, text in inputs:
         props, err = parse_properties(text)
@@ -603,9 +663,9 @@ def convert_config(inputs, defaults, warn):
             warn("%s: syntax error in line %d: what follows it is lost (as before)" % (label, err))
             notes.append("%s: syntax error in line %d; the settings after it were not read" % (label, err))
         for key, raw in props.items():
-            if key in by_path:		# this version's name: a Lua value
+            if key in paths:		# this version's name: a Lua value
                 try:
-                    values[by_path[key]] = parse_lua_value(raw)
+                    values[key] = parse_lua_value(raw)
                 except (ValueError, IndexError):
                     warn("%s: %s: not a Lua value: %s" % (label, key, raw))
                 continue
@@ -615,20 +675,18 @@ def convert_config(inputs, defaults, warn):
                     legacy[key] = v
                 legacy_set = True
                 continue
+            path = INI_NAMES.get(key)
             if key in OLD_CONFIG:
                 v = old_config_value(key, raw)
-            elif key in kinds and kinds[key] in ("bool", "number", "string", "ip"):
-                v = old_config_value(key, raw, kinds[key])	# a newer setting
+            elif path and kinds[path] in ("bool", "number", "string", "ip"):
+                v = old_config_value(key, raw, kinds[path])	# a newer setting
             else:
                 notes.append("%s=%s" % (key, raw))
                 continue
-            key = RENAMED.get(key, key)
-            if v is None:		# not valid, or empty: the default
-                v = new_default[key] if defaults else old_config_default(key, new_default[key])
-            values[key] = v
+            values[path] = default(path) if v is None else v	# not valid, or empty: the default
     if legacy_set or not defaults:
-        (values["ControlEncoders"], values["ControlButtons"],
-         values["MIDIButtons"]) = legacy_controls(legacy)
+        (values["controls.encoders"], values["controls.buttons"],
+         values["controls.midi_buttons"]) = legacy_controls(legacy)
     return write_config(sections, entries, values, notes)
 
 
@@ -655,8 +713,8 @@ def write_config(sections, entries, values, notes):
         lines = []			# (code, comment)
         for e in items:
             parts = e["path"].split(".")
-            v = values[e["name"]]
-            hexadecimal = e["name"].endswith("I2CAddress")
+            v = values[e["path"]]
+            hexadecimal = e["path"].endswith("i2c_address")
             lines.append(("%s = %s," % (parts[1], lua_value(v, hexadecimal, "\t\t")), e["comment"]))
         width = max(len(code) for code, _ in lines if "\n" not in code)
         for code, comment in lines:

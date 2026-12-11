@@ -47,12 +47,36 @@ for line in io.popen("cd " .. work .. "/hwold/hwconfig && grep -H -o '^[A-Za-z0-
 	end
 end
 local fixed = 0
+-- The settings' old names (tools/ini2lua.py INI_NAMES): name -> path, and
+-- the new settings as a flat table of those names, as the old loader gave
+-- them (the controls are compared below)
+local ini_names = dofile(work .. "/names.lua")
+local name_of = {}
+for name, path in pairs(ini_names) do
+	if name ~= "LuaWatchdogTakeover" then name_of[path] = name end
+end
+local Engines = { msfa = 0, mki = 1, opl = 2 }	-- as the old loader numbered them
+local function flat(c)
+	local t = {}
+	for _, e in ipairs(new.schema) do
+		local v = c
+		for part in e[1]:gmatch("[%w_]+") do v = v[part] end
+		t[name_of[e[1]] or e[1]] = v
+	end
+	t.EngineType = Engines[t.EngineType]
+	t.MIDIThruIn, t.MIDIThruOut = t.MIDIThru and t.MIDIThru.from or "", t.MIDIThru and t.MIDIThru.to or ""
+	t.MIDIThru2In, t.MIDIThru2Out = t.MIDIThru2 and t.MIDIThru2.from or "", t.MIDIThru2 and t.MIDIThru2.to or ""
+	t.MIDIThru, t.MIDIThru2 = nil, nil
+	t.USBGadgetMode = t.USBGadget
+	return t
+end
 -- Settings added after the old loader (the new schema's that it lacks):
 -- the new loader must give the file's value, or the default
 local added = {}
 local renamed_to = { LuaLateNote = true }
 for _, e in ipairs(new.schema) do
-	if not old_settings[e[2]] and not renamed_to[e[2]] then added[e[2]] = e[4] end
+	local name = name_of[e[1]] or e[1]
+	if not old_settings[name] and not renamed_to[name] then added[name] = e[3] end
 end
 local new_count = 0
 
@@ -135,7 +159,7 @@ for _, pf in ipairs(platforms) do
 	for _, f in ipairs(files) do
 		local ini = work .. "/ini/" .. f .. ".ini"
 		local o = old.load(ini, pf)
-		local n = new.load(work .. "/lua/" .. f .. ".lua", pf)
+		local n = flat(new.load(work .. "/lua/" .. f .. ".lua", pf))
 		-- (ToneGenerators and Polyphony are checked against the Pi, which
 		-- the porting script cannot know: the default, as before)
 		local warnings = {}

@@ -63,12 +63,9 @@ end
 
 -- Builds the controls from a configuration (config.lua) table
 function M.configure(cfg)
-	cfg = cfg or {}
+	local controls = cfg.controls
 	list, by_pin, midi_levels, encoders = {}, {}, {}, {}
-	local timeouts = {
-		double = cfg.DoubleClickTimeout or 400,
-		long = cfg.LongPressTimeout or 400,
-	}
+	local timeouts = { double = controls.double_click, long = controls.long_press }
 	if timeouts.long < timeouts.double then
 		print(("ui: controls.long_press (%d) should not be shorter than controls.double_click (%d)")
 			:format(timeouts.long, timeouts.double))
@@ -98,7 +95,7 @@ function M.configure(cfg)
 
 	-- The encoders, in slots 0..7 (the rest are freed)
 	for i = 1, MaxEncoders do
-		local e = (cfg.ControlEncoders or {})[i]
+		local e = controls.encoders[i]
 		if e then
 			local t = Transitions[(e.resolution or "full"):lower()]
 			if N.md_control_encoder(i - 1, e.clock, e.data, t) == 0 then
@@ -115,12 +112,12 @@ function M.configure(cfg)
 			N.md_control_encoder(i - 1, 0, 0, 4)
 		end
 	end
-	for _, c in ipairs(cfg.ControlButtons or {}) do add(c) end
-	for _, c in ipairs(cfg.MIDIButtons or {}) do add(c) end
+	for _, c in ipairs(controls.buttons) do add(c) end
+	for _, c in ipairs(controls.midi_buttons) do add(c) end
 
-	local ch = cfg.MIDIButtonCh or 0
+	local ch = controls.midi_channel
 	midi_channel = ch == 0 and Disabled or ch <= 16 and ch - 1 or Omni
-	midi_notes = cfg.MIDIButtonNotes == true
+	midi_notes = controls.midi_notes
 end
 
 -- A GPIO pin's level as the buttons see it, whatever the pin reads (0

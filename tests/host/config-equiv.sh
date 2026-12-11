@@ -48,4 +48,9 @@ for f in "$T"/hwold/hwconfig/minidexed_*.ini; do
 	cp "$f" "$T/ini/hw/$b.ini"
 	cp "$T/hwnew/$b.lua" "$T/lua/hw/$b.lua"
 done
+# The settings' old names (tools/ini2lua.py INI_NAMES), as a Lua table
+python3 -c "
+import sys; sys.path.insert(0, '$REPO/tools'); import ini2lua
+print('return {' + ', '.join('[\"%s\"] = \"%s\"' % kv for kv in ini2lua.INI_NAMES.items()) + '}')
+" > "$T/names.lua" || exit 1
 cd "$T" && "$LUAJIT" "$HOST/config-equiv.lua" "$REPO" "$T"

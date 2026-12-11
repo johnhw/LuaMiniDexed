@@ -86,7 +86,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 			m_pTG[i] = new CDexedAdapter (m_nPolyphony, pConfig->GetSampleRate ());
 			assert (m_pTG[i]);
 
-			m_pTG[i]->setEngineType(pConfig->GetEngineType ());
+			m_pTG[i]->setEngineType(pConfig->GetEngineTypeId ());
 			m_pTG[i]->activate ();
 		}
 	}

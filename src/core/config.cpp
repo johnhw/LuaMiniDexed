@@ -24,6 +24,7 @@
 #include "luaengine.h"
 #include <circle/logger.h>
 #include <assert.h>
+#include <string.h>
 
 extern "C"
 {
@@ -38,10 +39,10 @@ CConfig::CConfig (FATFS *pFileSystem, const char *pFileName)
 	m_FileName (pFileName),
 	m_bUSBGadgetMode (false)
 {
-#define DEF_VALUE(name, def)	m_##name = def;
-#define DEF_N(name, def)	m_n##name = def;
-#define DEF_B(name, def)	m_b##name = def;
-#define DEF_IP(name)
+#define DEF_VALUE(name, path, def)	m_##name = def;
+#define DEF_N(name, path, def)	m_n##name = def;
+#define DEF_B(name, path, def)	m_b##name = def;
+#define DEF_IP(name, path)
 	CONFIG_FIELDS (DEF_N, DEF_B, DEF_VALUE, DEF_IP)
 #undef DEF_VALUE
 #undef DEF_N
@@ -62,6 +63,20 @@ unsigned CConfig::GetTGsCore1 (void) const
 #endif
 }
 
+unsigned CConfig::GetEngineTypeId (void) const
+{
+	static const char *Engines[] = {"msfa", "mki", "opl"};	// lua/config.lua's
+	for (unsigned i = 0; i < sizeof Engines / sizeof Engines[0]; i++)
+	{
+		if (m_EngineType == Engines[i])
+		{
+			return i;
+		}
+	}
+
+	return 0;
+}
+
 unsigned CConfig::GetTGsCore23 (void) const
 {
 #ifndef ARM_ALLOW_MULTI_CORE
@@ -71,34 +86,67 @@ unsigned CConfig::GetTGsCore23 (void) const
 #endif
 }
 
-// Readers for one field of the table on top of the Lua stack
-static bool LuaGetField (lua_State *L, const char *pName, int nType)
+// Pushes the value at a path ("sound.device") of the table on top of the
+// Lua stack: nil if a part of it is not there
+static void LuaGetPath (lua_State *L, const char *pPath)
 {
-	lua_getfield (L, -1, pName);
-	if (lua_type (L, -1) != nType)
+	lua_pushvalue (L, -1);
+	while (*pPath != '\0')
 	{
-		LOGERR ("config.lua: %s is a %s, expected a %s", pName,
-			luaL_typename (L, -1), lua_typename (L, nType));
-		lua_pop (L, 1);
+		const char *pEnd = strchr (pPath, '.');
+		size_t nLength = pEnd ? (size_t) (pEnd - pPath) : strlen (pPath);
+		if (!lua_istable (L, -1))
+		{
+			lua_pop (L, 1);
+			lua_pushnil (L);
 
-		return false;
+			return;
+		}
+		lua_pushlstring (L, pPath, nLength);
+		lua_gettable (L, -2);
+		lua_remove (L, -2);
+		pPath += nLength + (pEnd ? 1 : 0);
 	}
-
-	return true;
 }
 
-static bool LuaGet (lua_State *L, const char *pName, unsigned *pValue)
+// Readers for one setting (a path) of the table on top of the Lua stack.
+// A setting that is not there keeps its value (the default); false if it
+// has the wrong type.
+
+// 1: the value is pushed; 0: not there; -1: of another type (logged)
+static int LuaGetField (lua_State *L, const char *pPath, int nType)
 {
-	if (!LuaGetField (L, pName, LUA_TNUMBER))
+	LuaGetPath (L, pPath);
+	if (lua_type (L, -1) == nType)
 	{
-		return false;
+		return 1;
+	}
+
+	int nResult = 0;
+	if (!lua_isnil (L, -1))
+	{
+		LOGERR ("config.lua: %s is a %s, expected a %s", pPath,
+			luaL_typename (L, -1), lua_typename (L, nType));
+		nResult = -1;
+	}
+	lua_pop (L, 1);
+
+	return nResult;
+}
+
+static bool LuaGet (lua_State *L, const char *pPath, unsigned *pValue)
+{
+	int nFound = LuaGetField (L, pPath, LUA_TNUMBER);
+	if (nFound <= 0)
+	{
+		return nFound == 0;
 	}
 
 	lua_Number Value = lua_tonumber (L, -1);
 	lua_pop (L, 1);
 	if (!(0 <= Value && Value <= 0xFFFFFFFFU) || Value != (lua_Number) (unsigned) Value)
 	{
-		LOGERR ("config.lua: %s is out of range", pName);
+		LOGERR ("config.lua: %s is out of range", pPath);
 
 		return false;
 	}
@@ -108,11 +156,12 @@ static bool LuaGet (lua_State *L, const char *pName, unsigned *pValue)
 	return true;
 }
 
-static bool LuaGetBool (lua_State *L, const char *pName, bool *pValue)
+static bool LuaGetBool (lua_State *L, const char *pPath, bool *pValue)
 {
-	if (!LuaGetField (L, pName, LUA_TBOOLEAN))
+	int nFound = LuaGetField (L, pPath, LUA_TBOOLEAN);
+	if (nFound <= 0)
 	{
-		return false;
+		return nFound == 0;
 	}
 
 	*pValue = lua_toboolean (L, -1);
@@ -121,11 +170,12 @@ static bool LuaGetBool (lua_State *L, const char *pName, bool *pValue)
 	return true;
 }
 
-static bool LuaGet (lua_State *L, const char *pName, std::string *pValue)
+static bool LuaGet (lua_State *L, const char *pPath, std::string *pValue)
 {
-	if (!LuaGetField (L, pName, LUA_TSTRING))
+	int nFound = LuaGetField (L, pPath, LUA_TSTRING);
+	if (nFound <= 0)
 	{
-		return false;
+		return nFound == 0;
 	}
 
 	size_t nLength;
@@ -137,18 +187,16 @@ static bool LuaGet (lua_State *L, const char *pName, std::string *pValue)
 }
 
 // An IP address is a table { a, b, c, d }, or nil if not set
-static bool LuaGet (lua_State *L, const char *pName, CIPAddress *pValue)
+static bool LuaGet (lua_State *L, const char *pPath, CIPAddress *pValue)
 {
-	lua_getfield (L, -1, pName);
-	if (lua_isnil (L, -1))
+	int nFound = LuaGetField (L, pPath, LUA_TTABLE);
+	if (nFound <= 0)
 	{
-		lua_pop (L, 1);
-
-		return true;
+		return nFound == 0;
 	}
 
 	u8 Address[4];
-	bool bOK = lua_istable (L, -1);
+	bool bOK = true;
 	for (int i = 0; bOK && i < 4; i++)
 	{
 		lua_rawgeti (L, -1, i+1);
@@ -161,7 +209,7 @@ static bool LuaGet (lua_State *L, const char *pName, CIPAddress *pValue)
 
 	if (!bOK)
 	{
-		LOGERR ("config.lua: %s is not a valid IP address", pName);
+		LOGERR ("config.lua: %s is not a valid IP address", pPath);
 
 		return false;
 	}
@@ -175,10 +223,10 @@ bool CConfig::ReadLuaTable (lua_State *L)
 {
 	bool bOK = true;
 
-#define READ_N(name, def)	bOK &= LuaGet (L, #name, &m_n##name);
-#define READ_B(name, def)	bOK &= LuaGetBool (L, #name, &m_b##name);
-#define READ_S(name, def)	bOK &= LuaGet (L, #name, &m_##name);
-#define READ_IP(name)		bOK &= LuaGet (L, #name, &m_I##name);
+#define READ_N(name, path, def)	bOK &= LuaGet (L, path, &m_n##name);
+#define READ_B(name, path, def)	bOK &= LuaGetBool (L, path, &m_b##name);
+#define READ_S(name, path, def)	bOK &= LuaGet (L, path, &m_##name);
+#define READ_IP(name, path)	bOK &= LuaGet (L, path, &m_I##name);
 	CONFIG_FIELDS (READ_N, READ_B, READ_S, READ_IP)
 #undef READ_N
 #undef READ_B

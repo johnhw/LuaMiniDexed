@@ -60,9 +60,9 @@ local tgs = {}
 M.tgs = tgs
 local globals = {}			-- [parameter] = value
 local active = 0			-- md_tg_count(): the TGs that store
-local expand_pc = true			-- ExpandPCAcrossBanks
-local auto_dump = false			-- MIDIAutoVoiceDumpOnPC
-local headerless = false		-- HeaderlessSysExVoices
+local expand_pc = true			-- midi.expand_pc_across_banks
+local auto_dump = false			-- midi.auto_voice_dump_on_pc
+local headerless = false		-- midi.headerless_sysex_voices
 local banks = nil			-- voices.load()
 local voice_buf = ffi.new("uint8_t[156]")
 local engine_buf = ffi.new("char[512]")
@@ -137,10 +137,9 @@ local function init_state()
 end
 
 function M.start(cfg)
-	cfg = cfg or {}
-	expand_pc = cfg.ExpandPCAcrossBanks ~= false
-	auto_dump = cfg.MIDIAutoVoiceDumpOnPC == true
-	headerless = cfg.HeaderlessSysExVoices == true
+	expand_pc = cfg.midi.expand_pc_across_banks
+	auto_dump = cfg.midi.auto_voice_dump_on_pc
+	headerless = cfg.midi.headerless_sysex_voices
 	init_state()
 	banks = voices.load(nil, headerless)
 	for _, line in ipairs(banks.log) do print(line) end
@@ -424,7 +423,7 @@ local function bank_lsb(tg, lsb)
 	bank_select(tg, lshift(s.bank_msb, 7) + clamp(int(lsb), 0, 127))
 end
 
--- ProgramChange: with ExpandPCAcrossBanks, programs 32..127 are those of
+-- ProgramChange: with midi.expand_pc_across_banks, programs 32..127 are those of
 -- the next three banks (the TG's bank stays)
 local function program_change(tg, program)
 	trace.write("synth", "program tg=%d pgm=%d", tg, u32(program))
@@ -488,14 +487,13 @@ M.defaults = {
 -- performance select channel from the settings, the defaults above, and
 -- program 0 of each TG's bank (with that voice's own transpose).
 function M.boot(cfg)
-	cfg = cfg or {}
 	local d = M.defaults
-	N.md_master_volume((cfg.MasterVolume or 64) / 127)
+	N.md_master_volume(cfg.sound.master_volume / 127)
 	for _, g in ipairs(d.globals) do
 		M.md_global_set(M.G[g[1]], g[2])
 	end
 	-- 0: off, 1-16: that channel, more: omni
-	local ch = cfg.PerformanceSelectChannel or 0
+	local ch = cfg.performance.select_channel
 	M.md_global_set(M.G.PerformanceSelectChannel,
 			ch == 0 and Disabled or ch <= 16 and ch - 1 or Omni)
 	for tg = 0, active - 1 do

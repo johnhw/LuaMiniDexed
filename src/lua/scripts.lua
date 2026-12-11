@@ -17,7 +17,7 @@
 --   end)
 --
 -- At boot every SD:/lua/scripts/*.lua is loaded, in name order (setting
--- LuaScripts=0 turns this off). A script that fails to load is logged and
+-- lua.scripts = false turns this off). A script that fails to load is logged and
 -- skipped. The console command "script" lists, loads and unloads them.
 --
 --   scripts.load(name, source)    load (or replace) a script from a string
@@ -27,7 +27,7 @@
 --   scripts.load_all()            every script in M.Dir
 --   scripts.list()                the loaded scripts' names, in load order
 --
--- SysEx upload (setting LuaScriptSysEx=0 turns it off). The messages are
+-- SysEx upload (lua.script_sysex = false turns it off). The messages are
 -- F0 7D 4D 44 <command> ... F7 (7D: the non-commercial manufacturer ID,
 -- 4D 44: "MD"); numbers are 7 bits a byte, least significant first:
 --
@@ -337,11 +337,10 @@ end
 
 -- At boot (main.lua): the settings, then every script on the SD card
 function M.start(cfg)
-	cfg = cfg or {}
-	M.sysex_enabled = cfg.LuaScriptSysEx ~= false
+	M.sysex_enabled = cfg.lua.script_sysex
 	if rawget(_G, "MINIDEXED_SAFE") then
 		log("safe mode: the scripts in %s are not loaded", M.Dir)
-	elseif cfg.LuaScripts ~= false then
+	elseif cfg.lua.scripts then
 		local count = M.load_all()
 		if count > 0 then log("%d scripts loaded", count) end
 	end
