@@ -778,7 +778,9 @@ each parameter to its setter native and sets the bit itself, with the trace line
 so `CMiniDexed::SetTGParameter`, `setModController`, `TTGParameter` and the `md_tg_set`
 native are gone too. The arrays left are read by C++: the curves' base values (volume,
 expression, pan, tune, cutoff, resonance, reverb send, pitch bend), the note limits, the
-operator mask and the MIDI channel (UDP MIDI, the voice dump). The suite is unchanged.
+operator mask and the MIDI channel (UDP MIDI, the voice dump). The suite is unchanged. The
+eight controller range and target setters are now two (`SetModRange`, `SetModTarget`, by
+source), with the same natives and trace lines.
 
 ## Open problems
 
@@ -969,8 +971,8 @@ says now.
 
 ## Decisions taken
 
-1. **MIDI:** all MIDI dispatch goes through Lua; C++ keeps only a minimal fallback handler
-   for when Lua is down. **MIDI thru stays in C++** for its latency (decided at D2).
+1. **MIDI:** all MIDI dispatch goes through Lua; C++ keeps only the panics and the reset
+   SysEx (the fallback handler was removed after Step 11). **MIDI thru stays in C++** for its latency (decided at D2).
    The parsing of byte streams went back to C++ in Step 9.
 2. **Kernel size:** embed Lua source for now. If space runs short, compress it, then use
    bytecode, then raise the limit.
@@ -980,3 +982,8 @@ says now.
    others only if a real need appears.
 5. **Main loop:** stay pure Lua, without a C++ note fast path. Slow work (load, save, LCD)
    must run in steps that let the event queue drain.
+6. **No C++ fallback** (after Step 11): if Lua fails even in safe mode, nothing plays and the
+   network is not started until a reset. Keep it simple; make Lua robust instead.
+7. **Accepted for now:** scripts run with full access (open problem 8), SysEx loading
+   covers scripts only, and the 2 KB console input limit is QEMU-specific (open problem 7).
+   The hardware checks (open problems 1, 3, 4) come later.

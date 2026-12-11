@@ -105,14 +105,17 @@ public:
 	void setPortamentoMode(uint8_t mode, uint8_t nTG);
 	void setPortamentoGlissando(uint8_t glissando, uint8_t nTG);
 	void setPortamentoTime(uint8_t time, uint8_t nTG);
-	void setModWheelRange(uint8_t range, uint8_t nTG);
-	void setModWheelTarget(uint8_t target, uint8_t nTG);
-	void setFootControllerRange(uint8_t range, uint8_t nTG);
-	void setFootControllerTarget(uint8_t target, uint8_t nTG);
-	void setBreathControllerRange(uint8_t range, uint8_t nTG);
-	void setBreathControllerTarget(uint8_t target, uint8_t nTG);
-	void setAftertouchRange(uint8_t range, uint8_t nTG);
-	void setAftertouchTarget(uint8_t target, uint8_t nTG);
+	// The modulation sources: 0 wheel, 1 foot, 2 breath, 3 aftertouch
+	void SetModRange (unsigned nSource, uint8_t range, uint8_t nTG);	// 0..99
+	void SetModTarget (unsigned nSource, uint8_t target, uint8_t nTG);	// bits
+	void setModWheelRange (uint8_t v, uint8_t nTG)		{ SetModRange (0, v, nTG); }
+	void setModWheelTarget (uint8_t v, uint8_t nTG)		{ SetModTarget (0, v, nTG); }
+	void setFootControllerRange (uint8_t v, uint8_t nTG)	{ SetModRange (1, v, nTG); }
+	void setFootControllerTarget (uint8_t v, uint8_t nTG)	{ SetModTarget (1, v, nTG); }
+	void setBreathControllerRange (uint8_t v, uint8_t nTG)	{ SetModRange (2, v, nTG); }
+	void setBreathControllerTarget (uint8_t v, uint8_t nTG)	{ SetModTarget (2, v, nTG); }
+	void setAftertouchRange (uint8_t v, uint8_t nTG)	{ SetModRange (3, v, nTG); }
+	void setAftertouchTarget (uint8_t v, uint8_t nTG)	{ SetModTarget (3, v, nTG); }
 	void loadVoiceParameters(const uint8_t* data, uint8_t nTG);
 	void setVoiceDataElement(uint8_t data, uint8_t number, uint8_t nTG);
 	void getSysExVoiceDump(uint8_t* dest, uint8_t nTG);

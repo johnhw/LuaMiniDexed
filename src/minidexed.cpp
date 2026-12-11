@@ -1319,127 +1319,50 @@ void CMiniDexed::setPortamentoTime(uint8_t time, uint8_t nTG)
 	m_UI.ParameterChanged ();
 }
 
-void CMiniDexed::setModWheelRange(uint8_t range, uint8_t nTG)
+// The modulation sources: 0 wheel, 1 foot, 2 breath, 3 aftertouch
+static const char *const ModName[] = {"mw", "fc", "bc", "at"};
+
+// Dexed's range setters clamp to 0..12: its controller setters take 0..99
+void CMiniDexed::SetModRange (unsigned nSource, uint8_t range, uint8_t nTG)
 {
-	TRACE (TraceSynth, "mw_range tg=%u v=%u", (unsigned) nTG, (unsigned) range);
+	assert (nSource < 4);
+	TRACE (TraceSynth, "%s_range tg=%u v=%u", ModName[nSource], (unsigned) nTG, (unsigned) range);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	assert (m_pTG[nTG]);
-
-	m_pTG[nTG]->setMWController(range, m_pTG[nTG]->getModWheelTarget(), 0);
-//	m_pTG[nTG]->setModWheelRange(constrain(range, 0, 99));  replaces with the above due to wrong constrain on dexed_synth module. 
-
-	m_pTG[nTG]->ControllersRefresh();
+	CDexedAdapter *pTG = m_pTG[nTG];
+	assert (pTG);
+	switch (nSource)
+	{
+	case 0:	pTG->setMWController (range, pTG->getModWheelTarget (), 0);		break;
+	case 1:	pTG->setFCController (range, pTG->getFootControllerTarget (), 0);	break;
+	case 2:	pTG->setBCController (range, pTG->getBreathControllerTarget (), 0);	break;
+	case 3:	pTG->setATController (range, pTG->getAftertouchTarget (), 0);		break;
+	}
+	pTG->ControllersRefresh ();
 	m_UI.ParameterChanged ();
 }
 
-void CMiniDexed::setModWheelTarget(uint8_t target, uint8_t nTG)
+void CMiniDexed::SetModTarget (unsigned nSource, uint8_t target, uint8_t nTG)
 {
-	TRACE (TraceSynth, "mw_target tg=%u v=%u", (unsigned) nTG, (unsigned) target);
+	assert (nSource < 4);
+	TRACE (TraceSynth, "%s_target tg=%u v=%u", ModName[nSource], (unsigned) nTG, (unsigned) target);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	assert (m_pTG[nTG]);
-
-
-	m_pTG[nTG]->setModWheelTarget(constrain(target, 0, 7));
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::setFootControllerRange(uint8_t range, uint8_t nTG)
-{
-	TRACE (TraceSynth, "fc_range tg=%u v=%u", (unsigned) nTG, (unsigned) range);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	m_pTG[nTG]->setFCController(range, m_pTG[nTG]->getFootControllerTarget(), 0);
-//	m_pTG[nTG]->setFootControllerRange(constrain(range, 0, 99));  replaces with the above due to wrong constrain on dexed_synth module. 
-
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::setFootControllerTarget(uint8_t target, uint8_t nTG)
-{
-	TRACE (TraceSynth, "fc_target tg=%u v=%u", (unsigned) nTG, (unsigned) target);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-
-	m_pTG[nTG]->setFootControllerTarget(constrain(target, 0, 7));
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::setBreathControllerRange(uint8_t range, uint8_t nTG)
-{
-	TRACE (TraceSynth, "bc_range tg=%u v=%u", (unsigned) nTG, (unsigned) range);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	m_pTG[nTG]->setBCController(range, m_pTG[nTG]->getBreathControllerTarget(), 0);
-	//m_pTG[nTG]->setBreathControllerRange(constrain(range, 0, 99));
-
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::setBreathControllerTarget(uint8_t target, uint8_t nTG)
-{
-	TRACE (TraceSynth, "bc_target tg=%u v=%u", (unsigned) nTG, (unsigned) target);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-
-	m_pTG[nTG]->setBreathControllerTarget(constrain(target, 0, 7));
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::setAftertouchRange(uint8_t range, uint8_t nTG)
-{
-	TRACE (TraceSynth, "at_range tg=%u v=%u", (unsigned) nTG, (unsigned) range);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	m_pTG[nTG]->setATController(range, m_pTG[nTG]->getAftertouchTarget(), 0);
-//	m_pTG[nTG]->setAftertouchRange(constrain(range, 0, 99));
-
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::setAftertouchTarget(uint8_t target, uint8_t nTG)
-{
-	TRACE (TraceSynth, "at_target tg=%u v=%u", (unsigned) nTG, (unsigned) target);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-
-	m_pTG[nTG]->setAftertouchTarget(constrain(target, 0, 7));
-	m_pTG[nTG]->ControllersRefresh();
+	CDexedAdapter *pTG = m_pTG[nTG];
+	assert (pTG);
+	target = constrain (target, 0, 7);
+	switch (nSource)
+	{
+	case 0:	pTG->setModWheelTarget (target);		break;
+	case 1:	pTG->setFootControllerTarget (target);		break;
+	case 2:	pTG->setBreathControllerTarget (target);	break;
+	case 3:	pTG->setAftertouchTarget (target);		break;
+	}
+	pTG->ControllersRefresh ();
 	m_UI.ParameterChanged ();
 }
 
