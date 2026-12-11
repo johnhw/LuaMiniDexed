@@ -216,6 +216,14 @@ void md_op_mask (unsigned nTG, unsigned nMask)
 	if (ValidTG (nTG)) s_pSynth->setOPMask ((uint8_t) nMask, nTG);
 }
 
+int md_mute (int nOn)
+{
+	if (s_pSynth == 0) return 0;
+	bool bWas = s_pSynth->IsMuted ();
+	if (nOn >= 0) s_pSynth->SetMute (nOn != 0);
+	return bWas ? 1 : 0;
+}
+
 void md_tuning (unsigned nTG, const double *pHz)
 {
 	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators) s_pSynth->SetTuning (nTG, pHz);

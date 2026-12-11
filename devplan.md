@@ -871,6 +871,16 @@ applies the settings `tuning.scale`, `.keymap`, `.offset` (a new kind, `cents`).
 test `test tuning` (33 checks). Not done: a tuning per performance or per TG in the
 settings (the Lua API is per TG).
 
+**Actions and control buttons:** `lua/actions.lua` names what a control does: mute,
+volume, tune (the tune offset), panic, the menu events, a full reset; `name:amount` gives an
+amount (`tune_down:5`); an encoder passes its steps. Scripts add or replace actions (theirs
+go when they are unloaded; a replaced built-in comes back). The setting `controls.buttons`
+(a new kind, a list) binds GPIO pins, or MIDI button CCs, to actions per trigger (click,
+double click, long press); `ui.lua` steps them with the other buttons. Mute is in C++
+(`md_mute`): the audio path ramps to silence and the master volume is kept; System Reset and
+a full reset unmute. In-kernel test `test actions`; `tests/run-gpio.sh` also runs the
+controls through MIDI buttons (`controls.gz`).
+
 ## Open problems
 
 1. **Main-loop stalls.**

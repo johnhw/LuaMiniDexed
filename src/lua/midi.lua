@@ -548,6 +548,7 @@ local function panic(device, data, n)
 	local status = data[0]
 	if status == SystemReset then
 		M.panic()
+		if N.md_mute(-1) == 1 then N.md_mute(0) end	-- muted (actions.lua): heard again
 		require("sched").cancel_all()	-- no delayed note plays after it
 		require("curves").stop_all()	-- the settings apply again
 	else

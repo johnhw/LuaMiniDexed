@@ -153,6 +153,8 @@ public:
 
 	void setMasterVolume (float32_t vol);
 	void ChangeMasterVolume (int nDelta);
+	void SetMute (bool bMute);		// a full reset unmutes
+	bool IsMuted (void) const	{ return m_bMute; }
 	int GetMasterVolume127() const { float32_t fVolume = nMasterVolume.load (std::memory_order_relaxed); return (int)(fVolume >= 1.0f ? 127 : (fVolume <= 0.0f ? 0 : sqrtf (fVolume) * 127.0f)); }
 
 	CNetwork *GetNetwork (void) { return &m_Network; }
@@ -232,6 +234,7 @@ private:
 	bool m_bReverbEnable;		// ParameterReverbEnable (not 0)
 	int m_nReverbLevel;		// ParameterReverbLevel
 	float32_t m_fMasterVolumeSetting;	// nMasterVolume without a curve
+	volatile bool m_bMute;
 
 	CCurves m_Curves;
 	static void ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue, void *pParam);

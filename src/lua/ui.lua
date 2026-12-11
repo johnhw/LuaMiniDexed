@@ -2,6 +2,8 @@
 --   * polls the GPIO buttons and steps every button (buttons.lua);
 --   * MIDI buttons: CCs or notes on the MIDI button channel press them;
 --   * maps button events to menu events (M.ButtonEvents, data);
+--   * the controls' buttons (controls.buttons): GPIO or MIDI buttons that
+--     run actions (actions.lua);
 --   * the rotary encoder: turns, press-and-turn, and reboot after holding
 --     the switch for EncoderRebootHold seconds (default 2 minutes).
 -- Button timeouts are in real time (buttons.lua).
@@ -12,6 +14,7 @@ local events = require "events"
 local trace = require "trace"
 local buttons = require "buttons"
 local hooks = require "hooks"
+local actions = require "actions"
 
 local N = native
 local M = {}
@@ -64,6 +67,7 @@ local function menu(name)
 	local e = M.Menu[name]
 	if e and menus then menus.event(e) end
 end
+M.menu_event = menu			-- (actions.lua)
 
 -- Builds the buttons from a configuration (config.lua) table, as
 -- CUIButtons::Initialize does
@@ -113,6 +117,15 @@ function M.configure(cfg)
 		end
 	end
 
+	-- The controls' buttons: a pin, or a CC (or note) on the MIDI button
+	-- channel; each trigger runs an action
+	for _, c in ipairs(cfg.ControlButtons or {}) do
+		local b = add(c.pin or c.cc + MIDIPins)
+		for _, field in ipairs { "click", "double_click", "long_press" } do
+			if c[field] then b[field] = { action = c[field] } end
+		end
+	end
+
 	local ch = cfg.MIDIButtonCh or 0
 	midi_channel = ch == 0 and Disabled or ch <= 16 and ch - 1 or Omni
 	midi_notes = cfg.MIDIButtonNotes == true
@@ -130,7 +143,13 @@ function M.tick()
 		local b = list[i]
 		local level = b.pin >= MIDIPins and midi_levels[b.pin] or N.md_gpio_read(b.pin)
 		local event = buttons.step(b, level, now_ms)
-		if event then menu(M.ButtonEvents[event]) end
+		if type(event) == "table" then
+			if not actions.run(event.action) then
+				print("ui: no action " .. tostring(event.action))
+			end
+		elseif event then
+			menu(M.ButtonEvents[event])
+		end
 	end
 end
 

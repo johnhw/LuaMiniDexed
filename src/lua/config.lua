@@ -57,6 +57,7 @@ M.sections = {
 	{ "buttons", "GPIO buttons: GPIO pin (0: none) and action (click, doubleclick, longpress)" },
 	{ "midi_buttons", "MIDI buttons: a CC (or note) number per button, 0: none" },
 	{ "encoder", "KY-040 rotary encoder" },
+	{ "controls", "Controls: buttons and rotary encoders that run actions (lua/actions.lua: mute, volume_up, tune_down:5, ...)" },
 	{ "network", "Network" },
 	{ "usb", "USB" },
 	{ "lua", "Lua scripts and the watchdog" },
@@ -71,7 +72,8 @@ M.sections = {
 --   name:  its name in the resolved table (and in the minidexed.ini of
 --          older versions)
 --   kind:  "number" (whole, 0 to 4294967295), "cents" (-2400..2400, not
---          only whole), "bool", "string", "ip" (a
+--          only whole), "buttons" (a list, see button below), "bool",
+--          "string", "ip" (a
 --          string "a.b.c.d" or { a, b, c, d }; unset by default), or one
 --          resolved below: "engine", "thru", "resolution", "tgs",
 --          "polyphony", "chunk"
@@ -188,6 +190,8 @@ M.schema = {
 	{ "encoder.resolution",			"EncoderResolution",	"resolution", "full",	"full, half or quarter" },
 	{ "encoder.reboot_hold",		"EncoderRebootHold",	"number", 120,		"seconds the switch is held to reboot, 0: never" },
 
+	{ "controls.buttons",			"ControlButtons",	"buttons", nil,		"GPIO (pin) or MIDI (cc, on midi_buttons.channel) buttons, e.g. { { pin = 5, click = \"mute\", long_press = \"tune_reset\" } }" },
+
 	{ "network.enabled",			"NetworkEnabled",	"bool",   false },
 	{ "network.type",			"NetworkType",		"string", "wlan",	"wlan or ethernet" },
 	{ "network.hostname",			"NetworkHostname",	"string", "MiniDexed" },
@@ -271,6 +275,41 @@ local function thru(v)
 	return nil
 end
 
+-- A list (1..n, nothing else) whose every item passes ok(item)
+local function list_of(v, ok)
+	if type(v) ~= "table" then return nil end
+	local n = #v
+	for k in pairs(v) do
+		if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then return nil end
+	end
+	for i = 1, n do
+		if not ok(v[i]) then return nil end
+	end
+	return v
+end
+
+-- A controls button: a GPIO pin (1-53) or a MIDI button CC (1-127), and
+-- at least one trigger bound to an action name
+local ButtonFields = { click = true, double_click = true, long_press = true }
+local function button(b)
+	if type(b) ~= "table" then return false end
+	local pin, cc = b.pin, b.cc
+	if not ((whole(pin) and pin >= 1 and pin <= 53 and cc == nil)
+		or (whole(cc) and cc >= 1 and cc <= 127 and pin == nil)) then
+		return false
+	end
+	local any = false
+	for k, a in pairs(b) do
+		if ButtonFields[k] then
+			if type(a) ~= "string" then return false end
+			any = true
+		elseif k ~= "pin" and k ~= "cc" then
+			return false
+		end
+	end
+	return any
+end
+
 -- Each kind: function(value) -> resolved value, or nil if it is not one
 local check = {
 	number = function (v) if whole(v) then return v end end,
@@ -289,6 +328,7 @@ local check = {
 	cents = function (v)
 		if type(v) == "number" and v >= -2400 and v <= 2400 then return v end
 	end,
+	buttons = function (v) return list_of(v, button) end,
 }
 
 -- A value for a message (a table's address would change every run)
@@ -304,6 +344,7 @@ local Expect = {
 	resolution = "full, half or quarter", thru = "{ from = ..., to = ... }",
 	tgs = "a whole number", polyphony = "a whole number", chunk = "a whole number above 0",
 	cents = "a number from -2400 to 2400",
+	buttons = "a list of { pin = ... or cc = ..., click, double_click, long_press = \"action\" }",
 }
 
 ---------------------------------------------------------------------------

@@ -155,6 +155,9 @@ extern "C"
 	X (void, md_aftertouch, (unsigned nTG, unsigned nValue))	\
 	X (void, md_global_set, (unsigned nParameter, int nValue))	\
 	X (void, md_master_volume, (float fVolume))			\
+	/* Mute (nOn 1) or unmute (0) the output; -1: only ask. */	\
+	/* Returns the state before. A full reset unmutes. */		\
+	X (int, md_mute, (int nOn))					\
 	X (void, md_controllers_refresh, (unsigned nTG))		\
 	/* The TG parameters (core/tgparam.h): md_tg_param sets one */	\
 	/* (clamped; an inactive TG's is only traced); info: 0 if */	\

@@ -58,6 +58,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_bReverbEnable (false),
 	m_nReverbLevel (99),
 	m_fMasterVolumeSetting (1.0f),
+	m_bMute (false),
 	m_Curves (ApplyCurveStub, this)
 {
 	assert (m_pConfig);
@@ -757,7 +758,7 @@ void CMiniDexed::ProcessSound (void)
 		float32_t SampleBuffer[nFrames];
 		m_pTG[0]->getSamples (SampleBuffer, nFrames);
 
-		float32_t fMasterVolume = nMasterVolume.load (std::memory_order_relaxed);
+		float32_t fMasterVolume = m_bMute ? 0.0f : nMasterVolume.load (std::memory_order_relaxed);
 		ScaleRamp (SampleBuffer, nFrames, m_fMasterVolumeApplied, fMasterVolume);
 		m_fMasterVolumeApplied = fMasterVolume;
 
@@ -828,7 +829,7 @@ void CMiniDexed::ProcessSound (void)
 		// Audio signal path after tone generators starts here
 		//
 
-		float32_t fMasterVolume = nMasterVolume.load (std::memory_order_relaxed);
+		float32_t fMasterVolume = m_bMute ? 0.0f : nMasterVolume.load (std::memory_order_relaxed);
 
 		if (m_bQuadDAC8Chan) {
 			// This is only supported when there are 8 TGs
@@ -986,6 +987,14 @@ void CMiniDexed::setMasterVolume(float32_t vol)
     nMasterVolume.store (vol, std::memory_order_relaxed);
 }
 
+// Muted, the output ramps to silence; the master volume is kept (and may
+// change meanwhile)
+void CMiniDexed::SetMute (bool bMute)
+{
+	TRACE (TraceSynth, "mute v=%u", bMute ? 1 : 0);
+	m_bMute = bMute;
+}
+
 void CMiniDexed::ChangeMasterVolume (int nDelta)
 {
 	TRACE (TraceSynth, "master_volume_change d=%d", nDelta);
@@ -1018,6 +1027,8 @@ void CMiniDexed::Silence (void)
 	{
 		panic (0, i);
 	}
+
+	m_bMute = false;
 
 	m_nTuneOffset = 0;
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)

@@ -11,6 +11,7 @@
 --   tuning.get(tg)                   a TG's table (Hz)
 --   tuning.offset([cents])           moves every TG, -2400..2400 (a master
 --                                    tune); returns the offset
+--   tuning.base_offset()             the offset of the settings
 --   tuning.mts(data, n)              a MIDI Tuning Standard SysEx (bulk
 --                                    dump, single note change): every TG;
 --                                    true if it was one (midi.lua)
@@ -30,6 +31,7 @@ local M = {}
 local N = native
 local tables = {}		-- [tg] = { [0..127] = Hz } (nil: equal)
 local cents_offset = 0
+local base_offset = 0		-- the setting (tuning.offset)
 local hz_buf = ffi.new("double[128]")
 
 function M.equal()
@@ -183,6 +185,11 @@ function M.get(tg)
 	return tables[tg] or M.equal()
 end
 
+-- The offset the settings give (actions' tune_reset)
+function M.base_offset()
+	return base_offset
+end
+
 function M.offset(c)
 	if c ~= nil then
 		c = math.min(math.max(tonumber(c) or 0, -2400), 2400)
@@ -251,6 +258,7 @@ end
 function M.start(cfg)
 	cfg = cfg or {}
 	tables, cents_offset = {}, 0
+	base_offset = cfg.TuningOffset or 0
 	if cfg.TuningScale and cfg.TuningScale ~= "" then
 		local keymap = cfg.TuningKeymap ~= "" and cfg.TuningKeymap or nil
 		local hz, err = M.load(cfg.TuningScale, keymap)

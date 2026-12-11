@@ -1,0 +1,105 @@
+-- Test of the actions (lua/actions.lua) and of the controls settings
+-- (config.lua's "buttons" kind). Run with the console command "test
+-- actions". Each check logs a line only if it fails; the hash covers every
+-- check's name and result. Leaves the output unmuted, the master volume and
+-- the tune offset as they were.
+
+local native = require "native"
+local actions = require "actions"
+local tuning = require "tuning"
+local config = require "config"
+local hash = require "tests.hash"
+
+local M = {}
+
+function M.run(log)
+	local h = hash.new()
+	local count, failed = 0, 0
+	local function check(name, got, want)
+		count = count + 1
+		if got ~= want then
+			failed = failed + 1
+			log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
+		end
+		h:add(name):add(tostring(got))
+	end
+	local N = native
+
+	-- Specs
+	check("parse name", select(1, actions.parse("mute")), "mute")
+	check("parse amount", select(2, actions.parse(" tune_up : 5 ")), 5)
+	check("parse bad", actions.parse("a b"), nil)
+	check("unknown", actions.run("no_such_action"), false)
+
+	-- Mute
+	N.md_mute(0)
+	check("mute", actions.run("mute"), true)
+	check("muted", N.md_mute(-1), 1)
+	actions.run("mute")
+	check("unmuted", N.md_mute(-1), 0)
+	actions.run("mute_on")
+	check("mute_on", N.md_mute(-1), 1)
+	actions.run("mute_off")
+	check("mute_off", N.md_mute(-1), 0)
+
+	-- Master volume, of 127
+	local v0 = N.md_master_volume_get()
+	N.md_master_volume(64 / 127)
+	local v = N.md_master_volume_get()
+	actions.run("volume_up")
+	check("volume_up", N.md_master_volume_get() - v, 8)
+	actions.run("volume_down:3")
+	check("volume_down:3", N.md_master_volume_get() - v, 5)
+	actions.run("volume:2", -2)
+	check("volume turned", N.md_master_volume_get() - v, 1)
+	N.md_master_volume(v0 / 127)
+
+	-- Tune offset (every TG)
+	local t0 = tuning.offset()
+	tuning.offset(0)
+	actions.run("tune_up")
+	check("tune_up", tuning.offset(), 1)
+	actions.run("tune_down:10")
+	check("tune_down:10", tuning.offset(), -9)
+	actions.run("tune:5", 3)
+	check("tune turned", tuning.offset(), 6)
+	actions.run("tune_reset")
+	check("tune_reset", tuning.offset(), tuning.base_offset())
+	tuning.offset(t0)
+
+	-- A script's own action, and a built-in one it replaces
+	local ran = 0
+	actions.register("test_action", function(a, steps) ran = ran + (a or 1) * (steps or 1) end, "test")
+	actions.register("mute", function() ran = ran + 100 end, "test")
+	actions.run("test_action:2", 3)
+	actions.run("mute")
+	check("registered", ran, 106)
+	check("listed", table.concat(actions.list(), ","):find("test_action") ~= nil, true)
+	actions.remove_owner("test")
+	check("removed", actions.run("test_action"), false)
+	actions.run("mute")
+	check("built-in back", N.md_mute(-1), 1)
+	N.md_mute(0)
+
+	-- The settings: controls.buttons
+	local function buttons(v)
+		local c, w = config.resolve({ controls = { buttons = v } })
+		return c.ControlButtons ~= nil, table.concat(w, "; ")
+	end
+	check("buttons pin", buttons { { pin = 5, click = "mute" } }, true)
+	check("buttons cc", buttons { { cc = 20, long_press = "tune_reset", double_click = "panic" } }, true)
+	check("buttons none", buttons {}, true)
+	check("buttons no trigger", buttons { { pin = 5 } }, false)
+	check("buttons both", buttons { { pin = 5, cc = 3, click = "mute" } }, false)
+	check("buttons bad pin", buttons { { pin = 60, click = "mute" } }, false)
+	check("buttons bad field", buttons { { pin = 5, clik = "mute" } }, false)
+	check("buttons not a list", buttons { x = { pin = 5, click = "mute" } }, false)
+	check("buttons warning", select(2, buttons { { pin = 5 } }),
+	      "controls.buttons: a table is not a list of { pin = ... or cc = ..., click, double_click, long_press = \"action\" }")
+
+	log(("%d checks, %d failed"):format(count, failed))
+	log("hash " .. h:hex())
+	return failed == 0
+end
+
+return M

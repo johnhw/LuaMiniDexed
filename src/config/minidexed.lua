@@ -142,6 +142,11 @@ encoder = {
 	reboot_hold = 120,    -- seconds the switch is held to reboot, 0: never
 }
 
+-- Controls: buttons and rotary encoders that run actions (lua/actions.lua: mute, volume_up, tune_down:5, ...)
+controls = {
+	buttons = nil,  -- GPIO (pin) or MIDI (cc, on midi_buttons.channel) buttons, e.g. { { pin = 5, click = "mute", long_press = "tune_reset" } }
+}
+
 -- Network
 network = {
 	enabled = false,
