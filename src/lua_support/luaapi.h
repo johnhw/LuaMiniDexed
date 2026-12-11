@@ -184,6 +184,14 @@ extern "C"
 	/* jobs in one pass (the console's commands) */			\
 	X (void, md_watchdog_kick, (void))				\
 	X (int, md_safe_mode, (void))					\
+	/* The built-in Lua modules (luaengine.cpp): the name of the */	\
+	/* nIndex-th (NULL after the last); its source, inflated into */ \
+	/* pBuffer if nSize is enough, returns its size (-1: corrupt or */ \
+	/* none); the build stamp (as SD:/lua/BUILD) */		\
+	X (const char *, md_lua_builtin_name, (unsigned nIndex))	\
+	X (int, md_lua_builtin_source, (unsigned nIndex, char *pBuffer,	\
+					unsigned nSize))		\
+	X (const char *, md_lua_build, (void))				\
 	/* Curves (src/curves.h, lua/curves.lua): slots 0..15; nTarget, */ \
 	/* nInterp as CCurves::TTarget, TInterp. md_curve_start: 1 if */ \
 	/* started; md_curve_stop: 1 if it ran (bRestore: apply the */	\

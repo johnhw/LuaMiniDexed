@@ -302,7 +302,11 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
   syntax error) is logged and the built-in one is used; a `BUILD` that is not
   the kernel's (modules of an older release) logs a warning. Safe mode uses
   only the built-in modules. Tracebacks name built-in modules `lua/name.lua`
-  and the SD card's `SD:/lua/name.lua`. `tests/run-sdlua.sh` tests this.
+  and the SD card's `SD:/lua/name.lua`. With `lua.restore_modules = true`,
+  each boot (not in safe mode) writes the built-in modules whose files are
+  not in `SD:/lua/` at all, as the release has them (and `BUILD`, if no
+  module was there); files that are there, edited or broken, are kept.
+  `tests/run-sdlua.sh` tests this.
 * **Calling Lua from C++:** push the arguments, then
   `m_Lua.CallFunction ("module", "function", nArgs, nResults)`.
 * **Host testing:** a host LuaJIT, with `ffi`, is built in

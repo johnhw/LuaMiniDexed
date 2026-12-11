@@ -405,10 +405,12 @@ RENAMED = {"LuaWatchdogTakeover": "LuaLateNote"}
 OLD_NAME = {new: old for old, new in RENAMED.items()}
 
 
-def old_config_value(name, raw):
+def old_config_value(name, raw, kind=None):
     """The value an old version gave a setting from its ini text, in the
-    new form; None if not set (or not valid, so the default)."""
-    kind, _ = OLD_CONFIG[name]
+    new form; None if not set (or not valid, so the default). kind: for a
+    setting the old versions did not have (config.lua's type)."""
+    if kind is None:
+        kind, _ = OLD_CONFIG[name]
     if raw is None:
         return None
     if kind == "string":
@@ -436,8 +438,13 @@ def old_config_value(name, raw):
     return n
 
 
-def old_config_default(name):
-    kind, default = OLD_CONFIG[OLD_NAME.get(name, name)]
+def old_config_default(name, new_default):
+    """The default of the old loader; for a setting it did not have (new
+    in minidexed.lua), the new default"""
+    old = OLD_CONFIG.get(OLD_NAME.get(name, name))
+    if old is None:
+        return new_default
+    kind, default = old
     if default is None:
         return None
     if kind == "bool":
@@ -455,9 +462,10 @@ def convert_config(inputs, defaults, warn):
     missing = {RENAMED.get(k, k) for k in OLD_CONFIG} - names
     assert not missing, "config.lua lacks %s" % sorted(missing)
     new_default = {e["name"]: e["default"] for e in entries}
+    kinds = {e["name"]: e["kind"] for e in entries}
     values = {}
     for e in entries:
-        values[e["name"]] = e["default"] if defaults else old_config_default(e["name"])
+        values[e["name"]] = e["default"] if defaults else old_config_default(e["name"], e["default"])
     notes = []
     for label, text in inputs:
         props, err = parse_properties(text)
@@ -465,13 +473,16 @@ def convert_config(inputs, defaults, warn):
             warn("%s: syntax error in line %d: what follows it is lost (as before)" % (label, err))
             notes.append("%s: syntax error in line %d; the settings after it were not read" % (label, err))
         for key, raw in props.items():
-            if key not in OLD_CONFIG:
+            if key in OLD_CONFIG:
+                v = old_config_value(key, raw)
+            elif key in kinds and kinds[key] in ("bool", "number", "string", "ip"):
+                v = old_config_value(key, raw, kinds[key])	# a newer setting
+            else:
                 notes.append("%s=%s" % (key, raw))
                 continue
-            v = old_config_value(key, raw)
             key = RENAMED.get(key, key)
             if v is None:		# not valid, or empty: the default
-                v = new_default[key] if defaults else old_config_default(key)
+                v = new_default[key] if defaults else old_config_default(key, new_default[key])
             values[key] = v
     return write_config(sections, entries, values, notes)
 

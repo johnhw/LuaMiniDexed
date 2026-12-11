@@ -42,11 +42,62 @@ local function log_program_change(cfg)
 	end
 end
 
+-- lua.restore_modules: each built-in module whose file is not in SD:/lua/
+-- at all is written there, as the release has it (lua/embed.py --sd), to
+-- be edited; files that are there, changed or not, are left alone. If none
+-- was there, SD:/lua/BUILD is written too. Returns how many were written.
+function M.restore_modules()
+	local ffi = require "ffi"
+	local N = require "native"
+	local lfs = require "lfs"
+	local datafile = require "datafile"
+	local root = "SD:/lua"
+	lfs.mkdir(root)
+	local written, count = 0, 0
+	local i = 0
+	while true do
+		local cname = N.md_lua_builtin_name(i)
+		if cname == nil then break end
+		local name = ffi.string(cname)
+		local path = root .. "/" .. name:gsub("%.", "/") .. ".lua"
+		count = count + 1
+		if not lfs.attributes(path) then
+			local dir = root
+			for part in name:gmatch("([^.]+)%.") do	-- foo.bar: SD:/lua/foo/
+				dir = dir .. "/" .. part
+				lfs.mkdir(dir)
+			end
+			local size = N.md_lua_builtin_source(i, nil, 0)
+			local buf = size >= 0 and ffi.new("char[?]", size)
+			local ok, err = false, "built-in module is corrupt"
+			if buf and N.md_lua_builtin_source(i, buf, size) == size then
+				ok, err = datafile.write(path, ffi.string(buf, size))
+			end
+			if ok then
+				print("restored " .. path)
+				written = written + 1
+			else
+				print(("cannot restore %s: %s"):format(path, tostring(err)))
+			end
+		end
+		i = i + 1
+	end
+	if written == count and not lfs.attributes(root .. "/BUILD") then
+		datafile.write(root .. "/BUILD", ffi.string(N.md_lua_build()) .. "\n")
+	end
+	return written
+end
+
 -- The start-up sequence. C++ has read the settings (config.lua) and made
 -- the hardware objects: the sound device, the display, the MIDI devices;
 -- it set none of the state. Each step is { name, function(cfg) }; a script
 -- may add or replace steps before main.start() runs.
 M.boot = {
+	{ "restore", function(cfg)	-- lua.restore_modules (not in safe mode)
+		if cfg.LuaRestoreModules and not MINIDEXED_SAFE then
+			M.restore_modules()
+		end
+	end },
 	{ "modules", function(cfg)
 		synth.start(cfg)	-- the state; loads the voice banks
 		midi.start(cfg)		-- all MIDI, from every device

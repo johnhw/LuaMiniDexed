@@ -204,6 +204,7 @@ M.schema = {
 
 	{ "lua.scripts",			"LuaScripts",		"bool",   true,		"load SD:/lua/scripts/*.lua at boot" },
 	{ "lua.script_sysex",			"LuaScriptSysEx",	"bool",   true,		"accept scripts over MIDI SysEx (tools/lua-sysex.py)" },
+	{ "lua.restore_modules",		"LuaRestoreModules",	"bool",   false,	"at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)" },
 	{ "lua.late_note",			"LuaLateNote",		"number", 100,		"ms a note on may wait while Lua is busy; later, it is skipped; 0: never" },
 	{ "lua.watchdog_stop",			"LuaWatchdogStop",	"number", 1000,		"ms before the Lua code is stopped; 0: never" },
 	{ "lua.watchdog_reboot",		"LuaWatchdogReboot",	"number", 0,		"s before the system reboots; 0: never" },

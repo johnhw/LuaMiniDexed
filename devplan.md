@@ -842,6 +842,14 @@ may not fit its natives. `qemu/make-sd.sh` ships them too, so the suite runs fro
 card's copies; `tests/run-sdlua.sh` checks the shipped, edited, broken, stale and absent
 cases.
 
+**Restoring missing modules:** the setting `lua.restore_modules` (default off): at boot
+(the first step of `main.lua`, not in safe mode) each built-in module whose file is not in
+`SD:/lua/` at all is written there, as the release has it, and `SD:/lua/BUILD` too if no
+module was there. A file that is there is kept, whatever it holds. The natives
+`md_lua_builtin_name`, `md_lua_builtin_source` and `md_lua_build` give Lua the built-in
+modules; Lua writes the files. `tests/host/config-equiv.lua` accepts settings added since
+its reference loader (`added`).
+
 ## Open problems
 
 1. **Main-loop stalls.**

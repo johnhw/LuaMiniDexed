@@ -47,6 +47,10 @@ for line in io.popen("cd " .. work .. "/hwold/hwconfig && grep -H -o '^[A-Za-z0-
 	end
 end
 local fixed = 0
+-- Settings added after the old loader (bool): the new loader must give
+-- the file's value, or the default
+local added = { LuaRestoreModules = false }
+local new_count = 0
 
 local failed, same, allowed = 0, 0, 0
 -- settings since renamed (tools/ini2lua.py RENAMED): old name, new name
@@ -83,7 +87,12 @@ for _, pf in ipairs(platforms) do
 				if s then want = s[3]; if s[2] == "bool" then want = want ~= 0 end end
 			end
 			if k == "MIDIButtonNotes" then want = want ~= 0 end
-			if text(want) ~= text(got) and dropped[f] and dropped[f][k] then
+			local added_want = added[k]
+			local r = tonumber(raw[k])
+			if r and added_want ~= nil then added_want = r ~= 0 end	-- else: the default
+			if o[k] == nil and added_want ~= nil and text(got) == text(added_want) then
+				new_count = new_count + 1
+			elseif text(want) ~= text(got) and dropped[f] and dropped[f][k] then
 				fixed = fixed + 1
 				new_print(("%s: %s: old %s, now %s (the override's value)"):format(f, k, text(want), text(got)))
 			elseif text(want) ~= text(got) then
@@ -101,6 +110,6 @@ for _, pf in ipairs(platforms) do
 		end
 	end
 end
-new_print(("%d files x %d platforms: %d settings the same, %d changed as intended (empty numbers), %d override values applied, %d different")
-	:format(#files, #platforms, same, allowed, fixed, failed))
+new_print(("%d files x %d platforms: %d settings the same, %d changed as intended (empty numbers), %d override values applied, %d new settings as expected, %d different")
+	:format(#files, #platforms, same, allowed, fixed, new_count, failed))
 os.exit(failed == 0 and 0 or 1)

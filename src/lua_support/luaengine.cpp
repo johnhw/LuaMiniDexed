@@ -569,6 +569,51 @@ void CLuaEngine::CheckBuild (void)
 	}
 }
 
+// The built-in modules for lua/main.lua (lua.restore_modules)
+static unsigned EmbeddedCount (void)
+{
+	unsigned n = 0;
+	while (LuaEmbeddedModules[n].pName != 0)
+	{
+		n++;
+	}
+	return n;
+}
+
+const char *md_lua_builtin_name (unsigned nIndex)
+{
+	return nIndex < EmbeddedCount () ? LuaEmbeddedModules[nIndex].pName : 0;
+}
+
+int md_lua_builtin_source (unsigned nIndex, char *pBuffer, unsigned nSize)
+{
+	if (nIndex >= EmbeddedCount ())
+	{
+		return -1;
+	}
+
+	const TLuaModule *pModule = &LuaEmbeddedModules[nIndex];
+	if (pBuffer == 0 || nSize < pModule->nSize)
+	{
+		return (int) pModule->nSize;
+	}
+
+	long nInflated = Inflate (pBuffer, pModule->nSize, pModule->pStart,
+				  pModule->pEnd - pModule->pStart);
+	if (   nInflated != (long) pModule->nSize
+	    || Hash (pBuffer, pModule->nSize) != (uint32_t) pModule->nHash)
+	{
+		return -1;
+	}
+
+	return (int) pModule->nSize;
+}
+
+const char *md_lua_build (void)
+{
+	return LuaEmbeddedBuild;
+}
+
 // package.loaders entry: finds a module among the built-in ones
 int CLuaEngine::EmbeddedSearcher (lua_State *L)
 {

@@ -8,7 +8,11 @@
 #   broken   a module that does not load (midi.lua): logged, and the
 #            built-in one is used (not safe mode)
 #   stale    SD:/lua/BUILD of another build: a warning
-#   none     no modules on the SD card: all built in
+#   none     no modules on the SD card: all built in (lua.restore_modules
+#            is off: none is written)
+#   restore  lua.restore_modules on: the missing modules (midi.lua,
+#            inspect.lua) are written, as shipped; an edited one is kept
+#   restore-all  ... none there: all are written, and SD:/lua/BUILD
 #
 # Usage: tests/run-sdlua.sh   (after qemu/build.sh)
 #
@@ -32,11 +36,14 @@ check() {
 	done
 	[ $ok = 1 ] && echo "sdlua $name: as expected" || STATUS=1
 }
+mksd() {
+	"$REPO/qemu/make-sd.sh" "$@" >/dev/null || { echo "sdlua: qemu/make-sd.sh failed"; exit 1; }
+}
 run() {
 	LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/sdlua.cmd" >/dev/null || STATUS=1
 }
 
-"$REPO/qemu/make-sd.sh" >/dev/null
+mksd
 run
 check shipped "src	@SD:/lua/midi.lua	@SD:/lua/main.lua" "safe	0" "!another build" "!does not load"
 
@@ -51,16 +58,38 @@ run
 check broken "SD:/lua/midi.lua does not load: the built-in module 'midi' is used" \
 	"src	@lua/midi.lua	@SD:/lua/main.lua" "safe	0"
 
-"$REPO/qemu/make-sd.sh" >/dev/null
+mksd
 echo 00000000 > "$OUT/sdlua-build"
 mcopy -o -i "$IMG" "$OUT/sdlua-build" ::/lua/BUILD
 run
 check stale "SD:/lua/ has the modules of another build (00000000" "safe	0"
 
-"$REPO/qemu/make-sd.sh" >/dev/null
+mksd
 mdel -i "$IMG" ::/lua/*.lua ::/lua/BUILD
 run
-check none "src	@lua/midi.lua	@lua/main.lua" "safe	0" "!another build"
+check none "src	@lua/midi.lua	@lua/main.lua" "safe	0" "!another build" "!restored"
 
-"$REPO/qemu/make-sd.sh" >/dev/null	# back to the default
+mksd LuaRestoreModules=1
+mdel -i "$IMG" ::/lua/midi.lua ::/lua/inspect.lua
+mcopy -o -i "$IMG" "$OUT/sdlua-main.lua" ::/lua/main.lua
+run
+check restore "restored SD:/lua/midi.lua" "restored SD:/lua/inspect.lua" "!restored SD:/lua/main.lua" \
+	"lua: edited main.lua" "safe	0"
+rm -rf "$OUT/sdlua-back" && mkdir -p "$OUT/sdlua-back"
+mcopy -i "$IMG" ::/lua/midi.lua ::/lua/inspect.lua ::/lua/main.lua "$OUT/sdlua-back/"
+for f in midi inspect; do
+	cmp -s "$OUT/sdlua/$f.lua" "$OUT/sdlua-back/$f.lua" || { echo "sdlua restore: $f.lua differs"; STATUS=1; }
+done
+cmp -s "$OUT/sdlua-main.lua" "$OUT/sdlua-back/main.lua" || { echo "sdlua restore: main.lua not kept"; STATUS=1; }
+
+mksd LuaRestoreModules=1
+mdel -i "$IMG" ::/lua/*.lua ::/lua/BUILD
+run
+check restore-all "restored SD:/lua/synth.lua" "src	@lua/midi.lua	@lua/main.lua" "safe	0"
+rm -rf "$OUT/sdlua-back" && mkdir -p "$OUT/sdlua-back"
+mcopy -s -i "$IMG" ::/lua "$OUT/sdlua-back/"
+rm -rf "$OUT/sdlua-back/lua/tests"
+diff -r "$OUT/sdlua" "$OUT/sdlua-back/lua" > /dev/null || { echo "sdlua restore-all: SD:/lua/ is not as shipped"; STATUS=1; }
+
+mksd	# back to the default
 exit $STATUS
