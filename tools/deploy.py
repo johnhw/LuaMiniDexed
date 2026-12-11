@@ -56,8 +56,8 @@ def mkdirs(ftp, path):
 		cur += "/" + part
 		try:
 			ftp.mkd(cur)
-		except ftplib.error_perm:
-			pass		# there already
+		except (ftplib.error_perm, ftplib.error_temp):
+			pass		# there already (MiniDexed's server: 450)
 
 
 def put(ftp, local, rpath):
@@ -144,8 +144,10 @@ def main():
 		ftp.delete(remote(a.remote))
 		close(ftp)
 	elif a.cmd == "ls":
-		for line in ftp.nlst(remote(a.remote)):
-			print(line)
+		# MiniDexed's server lists the working folder whatever path
+		# LIST is given (and NLST only its files): go there first
+		ftp.cwd(remote(a.remote))
+		ftp.retrlines("LIST")
 		close(ftp)
 	elif a.cmd == "reboot":
 		bye(ftp)
