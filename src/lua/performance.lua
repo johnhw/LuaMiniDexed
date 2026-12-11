@@ -307,6 +307,7 @@ local function apply(p)
 		S.md_porta_gliss(t, tg.PortamentoGlissando)
 		S.md_porta_time(t, tg.PortamentoTime)
 		S.md_note_limits(t, tg.NoteLimitLow, tg.NoteLimitHigh, tg.NoteShift)
+		S.note_filter(t, tg.NoteFilterEvery, tg.NoteFilterOffset)
 		if tg.VoiceData ~= "" and t < N.md_tg_count() then
 			local v = voice_from_text(tg.VoiceData)
 			if v then
@@ -332,6 +333,13 @@ local function apply(p)
 		local v = p[s[2]]
 		if s[3] == "bool" then v = v and 1 or 0 end
 		S.md_global_set(i - 1, v)	-- ParameterCompressorEnable ...
+	end
+	-- MIDI thru route 1: the performance's, else the settings'
+	local midi = require "midi"
+	if p.MIDIThruIn ~= "" and p.MIDIThruOut ~= "" then
+		midi.set_thru(1, p.MIDIThruIn, p.MIDIThruOut)
+	else
+		midi.set_thru(1, midi.thru_settings[1][1], midi.thru_settings[1][2])
 	end
 	if M.fade_ms > 0 then N.md_fade(1, M.fade_ms) end
 	S.display_changed()
@@ -440,6 +448,7 @@ local function do_save(default)
 			BreathControlRange = s.bc_range,
 			BreathControlTarget = s.bc_target,
 			AftertouchRange = s.at_range, AftertouchTarget = s.at_target,
+			NoteFilterEvery = s.note_every, NoteFilterOffset = s.note_offset,
 		}
 		yield("gather TG")
 	end
@@ -447,6 +456,12 @@ local function do_save(default)
 		local v = S.md_global_get(i - 1)
 		if s[3] == "bool" then v = v ~= 0 end
 		p[s[2]] = v
+	end
+	-- MIDI thru route 1, if not as the settings have it
+	local midi = require "midi"
+	local thru, set = midi.thru[1], midi.thru_settings[1]
+	if thru[1] ~= set[1] or thru[2] ~= set[2] then
+		p.MIDIThruIn, p.MIDIThruOut = thru[1], thru[2]
 	end
 
 	if default then

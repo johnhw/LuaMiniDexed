@@ -8,8 +8,14 @@
 -- keys are two piano rows of a QWERTY keyboard: Z S X D C V ... is C3 to
 -- C4, Q 2 W 3 E ... is C2 to B3 (the C++ note names). Change M.Keys to
 -- remap them: [USB HID key code] = note.
+--
+-- Other keys work the menus (M.Actions, M.ShiftActions: [code] = action):
+-- the arrows turn (up, down), select (right) and go back (left); Enter,
+-- Esc, Backspace, Home, Page Up/Down (program), Tab (TG) and keypad +/-
+-- (volume) do what they say.
 
 local ffi = require "ffi"
+local bit = require "bit"
 
 local M = {}
 
@@ -31,6 +37,21 @@ M.Keys = {
 	[letter "R"] = 53, [letter "E"] = 52, [digit "3"] = 51,
 	[letter "W"] = 50, [digit "2"] = 49, [letter "Q"] = 48,
 }
+
+-- Keys that run actions (actions.lua) instead of playing: the menus from
+-- the keyboard, for a Pi without buttons or an encoder. [code] = action
+M.Actions = {
+	[0x52] = "up", [0x51] = "down",		-- arrow up, down: turn
+	[0x4F] = "select", [0x28] = "select",	-- arrow right, Enter
+	[0x50] = "back", [0x29] = "back", [0x2A] = "back",	-- left, Esc, Backspace
+	[0x4A] = "home",			-- Home
+	[0x4B] = "program_up", [0x4E] = "program_down",	-- Page Up, Page Down
+	[0x2B] = "tg_up",			-- Tab
+	[0x57] = "volume_up", [0x56] = "volume_down",	-- keypad + and -
+}
+-- With Shift, up and down are as turned with the switch held (shortcuts)
+M.ShiftActions = { [0x52] = "press_up", [0x51] = "press_down", [0x2B] = "tg_down" }
+local Shift = 0x22		-- the modifier bits of both shift keys
 
 function M.new(emit)
 	local last = { 0, 0, 0, 0, 0, 0 }
@@ -64,7 +85,13 @@ function M.new(emit)
 		for i = 1, 6 do		-- pressed keys
 			local code = keys[i]
 			if code ~= 0 and not find(last, code) then
-				note(0x90, code, M.Velocity)
+				local action = bit.band(report[0], Shift) ~= 0
+					       and M.ShiftActions[code] or M.Actions[code]
+				if action then
+					require("actions").run(action)
+				else
+					note(0x90, code, M.Velocity)
+				end
 			end
 		end
 		last = keys

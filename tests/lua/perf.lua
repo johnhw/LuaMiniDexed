@@ -30,7 +30,9 @@ local function dump(p, tg_count)
 		for _, s in ipairs(perf.tg_schema) do
 			local name, kind = s[2], s[3]
 			local v = tg[name]
-			if kind == "string" then
+			if s[6] then	-- optional: newer than CPerformanceConfig
+				v = nil
+			elseif kind == "string" then
 				v = v
 			elseif kind == "bool" then
 				v = v and "1" or "0"
@@ -39,7 +41,7 @@ local function dump(p, tg_count)
 			else
 				v = ("%d"):format(u32(v))
 			end
-			out[#out + 1] = ("%s%d=%s\n"):format(name, t + 1, v)
+			if v then out[#out + 1] = ("%s%d=%s\n"):format(name, t + 1, v) end
 		end
 	end
 	for _, s in ipairs(perf.global_schema) do

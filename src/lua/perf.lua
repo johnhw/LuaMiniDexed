@@ -49,6 +49,8 @@ M.Disabled = 17
 --         "off") or "voice" (a number, 1-based in the file, 0-based in
 --         memory)
 --   default: as the file has it
+--   optional: if true, written only when it is not the default (settings
+--         newer than the C++ files: tools/ini2lua.py writes none of them)
 M.tg_schema = {
 	{ "bank",			"BankNumber",		"number",  0,	"voice bank, 0-127" },
 	{ "voice",			"VoiceNumber",		"voice",   1,	"1-32" },
@@ -77,6 +79,8 @@ M.tg_schema = {
 	{ "aftertouch.range",		"AftertouchRange",	"number",  99,	"0-99" },
 	{ "aftertouch.target",		"AftertouchTarget",	"number",  0,	"0-7" },
 	{ "voice_data",			"VoiceData",		"string",  "",	"156 hex bytes (\"5F 1D 14 ...\"), or empty: the bank's voice" },
+	{ "note_filter.every",		"NoteFilterEvery",	"number",  1,	"1-12: the TG plays every Nth note number (1: all)", true },
+	{ "note_filter.offset",		"NoteFilterOffset",	"number",  0,	"0 to every - 1: those whose number mod every is this", true },
 }
 
 -- In the order of the synthesizer's global parameters (md_global_set)
@@ -89,6 +93,12 @@ M.global_schema = {
 	{ "reverb.low_pass",		"ReverbLowPass",	"number",  30,	"0-99" },
 	{ "reverb.diffusion",		"ReverbDiffusion",	"number",  65,	"0-99" },
 	{ "reverb.level",		"ReverbLevel",		"number",  99,	"0-99" },
+}
+
+-- The performance's own settings that are not the synthesizer's globals
+M.extra_schema = {
+	{ "midi_thru.from",		"MIDIThruIn",		"string",  "",	"MIDI thru route 1 for this performance, e.g. \"umidi1\"; empty: as the settings have it", true },
+	{ "midi_thru.to",		"MIDIThruOut",		"string",  "",	"e.g. \"ttyS1\"", true },
 }
 
 local function whole(v, lo, hi)
@@ -159,6 +169,9 @@ function M.parse(root, tg_count, step)
 	for _, s in ipairs(M.global_schema) do
 		perf[s[2]] = get(root, s, warnings)
 	end
+	for _, s in ipairs(M.extra_schema) do
+		perf[s[2]] = get(root, s, warnings)
+	end
 	if type(root.scripts) == "table" then perf.scripts = root.scripts end
 	return perf, has_channels, warnings
 end
@@ -206,7 +219,9 @@ local function items(schema, values)
 	for _, s in ipairs(schema) do
 		local group, key = s[1]:match("^([%w_]+)%.([%w_]+)$")
 		local v = to_file(s[3], values[s[2]])
-		if not group then
+		if s[6] and (values[s[2]] == nil or values[s[2]] == to_memory[s[3]](s[4])) then
+			-- optional, and the default: left out
+		elseif not group then
 			out[#out + 1] = { s[1], v }
 		else
 			if not groups[group] then
@@ -245,6 +260,9 @@ function M.serialize(perf, tg_count, extra, step)
 	end
 	out[#out + 1] = "\t},"
 	for _, item in ipairs(items(M.global_schema, perf)) do
+		out[#out + 1] = "\t" .. item_text(item)
+	end
+	for _, item in ipairs(items(M.extra_schema, perf)) do
 		out[#out + 1] = "\t" .. item_text(item)
 	end
 	if extra and next(extra) ~= nil then

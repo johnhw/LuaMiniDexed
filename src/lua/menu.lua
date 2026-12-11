@@ -18,6 +18,7 @@ local native = require "native"
 local trace = require "trace"
 local perfs = require "performance"
 local hooks = require "hooks"
+local learn = require "learn"
 
 local N = native
 local S = require "synth"
@@ -125,6 +126,16 @@ local function to_detune(v)
 	return v > 0 and "+" .. v or tostring(v)
 end
 
+-- A MIDI note number as the performances count (C3 is 60)
+local MIDINoteNames = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }
+local function to_note(v)
+	return MIDINoteNames[v % 12 + 1] .. (math.floor(v / 12) - 2)
+end
+
+local function to_signed(v)
+	return v > 0 and "+" .. v or tostring(v)
+end
+
 M.Format = {
 	volume = to_volume,
 	pan = to_pan,
@@ -140,6 +151,9 @@ M.Format = {
 	porta_mode = names { "Fingered", "Full time" },
 	porta_gliss = names { "Off", "On" },
 	poly_mono = names { "Poly", "Mono" },
+	note = to_note,
+	signed = to_signed,
+	every = function(v) return v == 1 and "All" or "1 in " .. v end,
 }
 local F = M.Format
 
@@ -232,6 +246,10 @@ local s = {
 	seen_perf_bank = nil,	-- the loaded bank when last looked at
 	splash = false,
 	timer = nil,		-- { time, handler }
+	store_bank = nil,	-- Store: the bank and slot chosen (nil: the TG's)
+	store_slot = 0,
+	confirm = false,	-- Randomize: Select again to do it
+	unison = {},		-- [tg] = { voices, detune, spread }
 }
 M.state = s
 
@@ -261,6 +279,7 @@ end
 
 local Root, Main, TGMenu, Effects, Reverb, EditVoice, Operator, Save
 local PitchBend, Portamento, Performance, Modulation, ModulationParameters
+local NoteLimits, Unison, AllTGs, MIDIMenu
 M.menus = {}
 
 -- The current TG for TG-level handlers: n levels up the stack
@@ -389,7 +408,9 @@ function H.menu(event)
 
 	if s.current then
 		local main = s.current == Main
-		display(item_name(), "", at(s.current, s.selection).name,
+		local it = at(s.current, s.selection)
+		-- an item may show more on line 1 while it is chosen (detail())
+		display(item_name(), it.detail and it.detail() or "", it.name,
 			s.selection > 0 or main,
 			at(s.current, s.selection + 1) ~= nil or main)
 	else
@@ -400,6 +421,7 @@ end
 function H.global(event)
 	local param = s.parameter
 	local p = M.GlobalParameters[param]
+	learn.target { kind = "global", param = param, name = item_name() }
 	local value = edit(event, p, S.md_global_get(param),
 		function(v) global_set(param, v) end)
 	if not value then return end
@@ -430,6 +452,7 @@ function H.voice_bank(event)
 	elseif event == StepDown or event == StepUp then
 		value = S.md_bank_next(value, event == StepUp and 1 or 0)
 		tg_set(tg, TG.VoiceBank, value)
+		require("midi").send_program(tg)
 	elseif is_shortcut(event) then
 		return tg_shortcut(event)
 	else
@@ -497,6 +520,7 @@ function H.program(event)
 	local value = S.md_tg_get(tg, TG.Program)
 	if event == StepDown or event == StepUp then
 		value = step_program_skip(tg, event == StepUp)
+		require("midi").send_program(tg)
 	end
 
 	if EmptyVoices[voice_name(tg)] then
@@ -514,6 +538,7 @@ end
 
 local function tg_parameter(event, tg, param)
 	local p = M.TGParameters[param]
+	learn.target { kind = "tg", tg = tg, param = param, name = "TG" .. (tg + 1) .. " " .. item_name() }
 	local value = edit(event, p, S.md_tg_get(tg, param),
 		function(v) tg_set(tg, param, v) end, tg_shortcut)
 	if not value then return end
@@ -533,6 +558,8 @@ function H.voice(event)
 	local tg = stack_tg(2)
 	local param = s.parameter
 	local p = M.VoiceParameters[param]
+	learn.target { kind = "voice", tg = tg, op = NoOP, param = param,
+		       name = "TG" .. (tg + 1) .. " " .. item_name() }
 	local value = edit(event, p, S.md_voice_param_get(tg, NoOP, param),
 		function(v) S.md_voice_param_set(tg, NoOP, param, v) end, tg_shortcut)
 	if not value then return end
@@ -551,6 +578,8 @@ function H.op(event)
 	local op = s.stack_parameter[s.depth - 1]
 	local param = s.parameter
 	local p = M.OPParameters[param]
+	learn.target { kind = "voice", tg = tg, op = op, param = param,
+		       name = ("TG%d OP%d %s"):format(tg + 1, op + 1, item_name()) }
 	local value = edit(event, p, S.md_voice_param_get(tg, op, param),
 		function(v) S.md_voice_param_set(tg, op, param, v) end, op_shortcut)
 	if not value then return end
@@ -581,11 +610,15 @@ function H.op(event)
 	display("OP" .. (op + 1), item_name(), text, value > p.min, value < p.max)
 end
 
+-- Overwrite (parameter 0) or save as the default (1): at once, showing the
+-- performance's name (the Save menu shows it on Overwrite too)
 function H.save(event)
 	if event ~= Update then return end
 
-	local ok = perfs.save_as(s.parameter == 1)
-	display(parent_name(), item_name(), ok and "Completed" or "Error", false, false)
+	local default = s.parameter == 1
+	local name = default and perfs.name(0) or perfs.name(perfs.current())
+	local ok = perfs.save_as(default)
+	display(item_name(), ok and "Saved" or "Error", name, false, false)
 	start_timer(function() handle(Back) end)
 end
 
@@ -840,6 +873,301 @@ function H.master_volume(event)
 	display("Master Volume", "", F.volume(value), true, true)
 end
 
+-- A short message, then the screen as it was (MessageTime)
+function M.message(menu, param, value)
+	display(menu, param, value, false, false)
+	start_timer(function() handle(Update) end)
+end
+
+-- A voice parameter that SysEx (an editor) changed, shown for a moment
+-- (display.show_midi_edits) unless that parameter is on the screen
+local op_names, voice_names = {}, {}	-- [param] = the menus' name (build)
+local function show_voice_edit(tg, offset, value)
+	local op, param, names, params
+	if offset < 126 then
+		op, param = 5 - math.floor(offset / 21), offset % 21	-- OP6 first
+		names, params = op_names, M.OPParameters
+	elseif offset < 145 then
+		op, param = NoOP, offset - 126
+		names, params = voice_names, M.VoiceParameters
+	else
+		return			-- the name, the operators on
+	end
+	if not names[param] then return end
+	local it = at(s.parent, s.item)
+	if not s.current and it and s.parameter == param
+	   and ((op == NoOP and it.handler == H.voice)
+		or (op ~= NoOP and it.handler == H.op and s.stack_parameter[s.depth - 1] == op)) then
+		return			-- on the screen: redrawn
+	end
+	M.message("TG" .. (tg + 1) .. (op ~= NoOP and " OP" .. (op + 1) or ""), names[param],
+		  format_value(params, param, value))
+end
+
+-- Note limits and the note filter: [param] = { state key, min, max, format }
+local NoteItems = {
+	[0] = { "note_low", 0, 127, F.note }, { "note_high", 0, 127, F.note },
+	{ "note_shift", -24, 24, F.signed }, { "note_every", 1, 12, F.every },
+	{ "note_offset", 0, 11 },
+}
+
+function H.notes(event)
+	local tg = stack_tg(2)
+	local n = NoteItems[s.parameter]
+	local st = S.tg_state(tg)
+	local p = { min = n[2], max = n[3], step = 1 }
+	if n[1] == "note_offset" then p.max = st.note_every - 1 end
+	local value = edit(event, p, st[n[1]], function(v)
+		local t = { note_low = st.note_low, note_high = st.note_high,
+			    note_shift = st.note_shift, note_every = st.note_every,
+			    note_offset = st.note_offset }
+		t[n[1]] = v
+		if n[1]:match("^note_[lhs]") then
+			S.md_note_limits(tg, t.note_low, t.note_high, t.note_shift)
+		else
+			S.note_filter(tg, t.note_every, t.note_offset)
+		end
+	end, tg_shortcut)
+	if not value then return end
+	value = st[n[1]]
+	display("TG" .. (tg + 1), item_name(), n[4] and n[4](value) or tostring(value),
+		value > p.min, value < p.max)
+end
+
+-- Unison: the TG and the next ones (voices in all) play its voice, each
+-- detuned and panned a step further apart. [param] = { key, min, max }
+local UnisonItems = { [0] = { "voices", 1, 8 }, { "detune", 0, 99 }, { "spread", 0, 127 } }
+local unison_voice = ffi.new("uint8_t[156]")
+-- What the other TGs copy of the first
+local UnisonCopy = { TG.Volume, TG.Cutoff, TG.Resonance, TG.MIDIChannel, TG.ReverbSend,
+		     TG.PitchBendRange, TG.PitchBendStep, TG.PortamentoMode,
+		     TG.PortamentoGlissando, TG.PortamentoTime, TG.MonoMode }
+
+local function apply_unison(tg)
+	local u = s.unison[tg]
+	local n = math.min(u.voices, s.tgs - tg)
+	N.md_tg_voice(tg, unison_voice)
+	local st = S.tg_state(tg)
+	for i = 0, n - 1 do
+		local t = tg + i
+		if i > 0 then
+			S.md_tg_set(t, TG.VoiceBank, st.bank)
+			S.md_tg_set(t, TG.Program, st.program)
+			S.md_voice_load(t, unison_voice)
+			for _, param in ipairs(UnisonCopy) do
+				S.md_tg_set(t, param, S.md_tg_get(tg, param))
+			end
+		end
+		-- -1 .. 1 across the voices
+		local x = n > 1 and 2 * i / (n - 1) - 1 or 0
+		S.md_tg_set(t, TG.MasterTune, math.floor(u.detune * x + 0.5))
+		local pan = 64 + math.floor(u.spread * x / 2 + 0.5)
+		S.md_tg_set(t, TG.Pan, math.max(0, math.min(127, pan)))
+	end
+	flush()			-- one redraw, not one a parameter
+end
+
+function H.unison(event)
+	local tg = stack_tg(2)
+	local u = s.unison[tg] or { voices = 1, detune = 0, spread = 0 }
+	s.unison[tg] = u
+	local n = UnisonItems[s.parameter]
+	local p = { min = n[2], max = math.min(n[3], n[1] == "voices" and s.tgs - tg or n[3]), step = 1 }
+	local value = edit(event, p, u[n[1]], function(v)
+		u[n[1]] = v
+		apply_unison(tg)
+	end, tg_shortcut)
+	if not value then return end
+	display("TG" .. (tg + 1), item_name(), tostring(u[n[1]]), value > p.min, value < p.max)
+end
+
+-- All TGs at once: the value shown is TG1's
+function H.all(event)
+	local param = s.parameter
+	local p = M.TGParameters[param]
+	local value = edit(event, p, S.md_tg_get(0, param), function(v)
+		for t = 0, s.tgs - 1 do S.md_tg_set(t, param, v) end
+	end)
+	flush()
+	if not value then return end
+	display("All TGs", item_name(),
+		format_value(M.TGParameters, param, S.md_tg_get(0, param)),
+		value > p.min, value < p.max)
+end
+
+-- The voice (parameter 0) or bank (1) of all TGs: TG1's, stepped, copied
+function H.all_voice(event)
+	if event ~= Update and event ~= UpdateParameter and event ~= StepDown
+	   and event ~= StepUp then
+		return
+	end
+	if event == StepDown or event == StepUp then
+		if s.parameter == 0 then
+			step_program_skip(0, event == StepUp)
+		else
+			tg_set(0, TG.VoiceBank, S.md_bank_next(S.md_tg_get(0, TG.VoiceBank),
+							       event == StepUp and 1 or 0))
+			tg_set(0, TG.Program, S.md_tg_get(0, TG.Program))
+		end
+		for t = 1, s.tgs - 1 do
+			S.md_tg_set(t, TG.VoiceBank, S.md_tg_get(0, TG.VoiceBank))
+			S.md_tg_set(t, TG.Program, S.md_tg_get(0, TG.Program))
+		end
+		flush()
+		require("midi").send_program(0)
+	end
+	local bank, program = S.md_tg_get(0, TG.VoiceBank), S.md_tg_get(0, TG.Program)
+	local text = s.parameter == 0 and voice_name(0) or S.bank_name(bank)
+	display("All TGs", pad3(bank + 1) .. ":" .. pad3(program + 1), text, true, true)
+end
+
+-- Store the TG's voice: Down/Up choose the slot, the shortcuts the bank,
+-- Select stores it there (overwriting the voice shown)
+function H.store(event)
+	local tg = stack_tg(2)
+	if event == Update then
+		s.store_bank = S.md_tg_get(tg, TG.VoiceBank)
+		s.store_slot = S.md_tg_get(tg, TG.Program)
+	elseif event == StepDown or event == StepUp then
+		s.store_slot = step(s.store_slot, { min = 0, max = VoicesPerBank - 1, step = 1 }, event)
+	elseif is_shortcut(event) then
+		s.store_bank = S.md_bank_next(s.store_bank, event == PressAndStepUp and 1 or 0)
+	elseif event == Select then
+		local ok, err = S.store_voice(tg, s.store_bank, s.store_slot)
+		if not ok then print("menu: store: " .. tostring(err)) end
+		flush()			-- the redraw it asks for, before the message
+		display("TG" .. (tg + 1), ok and "Stored" or "Error",
+			pad3(s.store_bank + 1) .. ":" .. pad3(s.store_slot + 1) .. " " .. voice_name(tg),
+			false, false)
+		start_timer(function() handle(Back) end)
+		return
+	elseif event ~= UpdateParameter then
+		return
+	end
+	display("TG" .. (tg + 1), item_name(),
+		pad3(s.store_bank + 1) .. ":" .. pad3(s.store_slot + 1) .. " "
+			.. S.bank_voice_name(s.store_bank, s.store_slot),
+		s.store_slot > 0, s.store_slot < VoicesPerBank - 1)
+end
+
+-- Randomize: Select makes it (a random voice for the TG, parameter 0; a
+-- random voice for every TG, 1)
+local random_voice = ffi.new("uint8_t[156]")
+local function randomize_voice(tg)
+	local voices = require "voices"
+	local r = math.random
+	for op = 0, 5 do
+		local o = op * 21
+		for i = 0, 3 do
+			random_voice[o + i] = r(20, 99)			-- EG rates
+			random_voice[o + 4 + i] = i == 3 and 0 or r(40, 99)	-- levels (L4 0)
+		end
+		random_voice[o + 8] = r(0, 99)				-- break point
+		random_voice[o + 9], random_voice[o + 10] = r(0, 40), r(0, 40)
+		random_voice[o + 11], random_voice[o + 12] = r(0, 3), r(0, 3)
+		random_voice[o + 13] = r(0, 4)				-- rate scaling
+		random_voice[o + 14], random_voice[o + 15] = r(0, 1), r(0, 5)
+		random_voice[o + 16] = r(60, 99)			-- output level
+		random_voice[o + 17] = r(1, 10) == 1 and 1 or 0	-- mostly ratio
+		random_voice[o + 18] = r(0, 8)				-- coarse
+		random_voice[o + 19] = r(1, 4) == 1 and r(0, 99) or 0
+		random_voice[o + 20] = r(4, 10)				-- detune
+	end
+	for i = 0, 3 do random_voice[126 + i], random_voice[130 + i] = 99, 50 end	-- pitch EG flat
+	random_voice[134], random_voice[135], random_voice[136] = r(0, 31), r(0, 7), 1
+	random_voice[137], random_voice[138] = r(10, 50), r(0, 40)	-- LFO speed, delay
+	random_voice[139], random_voice[140] = r(0, 10), r(0, 10)	-- PMD, AMD
+	random_voice[141], random_voice[142], random_voice[143] = 0, r(0, 5), r(0, 3)
+	random_voice[144] = 24
+	local name = "RANDOM " .. ("%03d"):format(r(0, 999))
+	for i = 0, 9 do random_voice[145 + i] = name:byte(i + 1) end
+	random_voice[155] = 63
+	for k = 0, 154 do
+		if random_voice[k] > voices.Max[k] then random_voice[k] = voices.Max[k] end
+	end
+	S.md_voice_load(tg, random_voice)
+end
+
+function H.randomize(event)
+	local all = s.parameter == 1
+	local label = all and "Every TG" or "TG" .. (stack_tg(2) + 1)
+	if event == Update or event == UpdateParameter then
+		s.confirm = false
+	elseif event == Select then
+		if all then
+			for t = 0, s.tgs - 1 do randomize_voice(t) end
+		else
+			randomize_voice(stack_tg(2))
+		end
+		flush()			-- the redraw it asks for, before the message
+		display(label, item_name(), all and "Done" or voice_name(stack_tg(2)), false, false)
+		start_timer(function() handle(Back) end)
+		return
+	else
+		return
+	end
+	display(label, item_name(), "Select: random", false, false)
+end
+
+-- MIDI thru route 1: its input (parameter 0) or output (1), from a list
+M.ThruDevices = { "", "umidi1", "umidi2", "umidi3", "umidi4", "ttyS1", "udp", "ukbd1" }
+function H.thru(event)
+	local midi = require "midi"
+	local which = s.parameter + 1
+	local list = {}
+	for _, d in ipairs(M.ThruDevices) do
+		if which == 1 or d ~= "ukbd1" then list[#list + 1] = d end
+	end
+	local now = midi.thru[1][which]
+	local i = 1
+	for k, d in ipairs(list) do if d == now then i = k end end
+	if event == StepDown or event == StepUp then
+		i = step(i, { min = 1, max = #list, step = 1 }, event)
+		local route = { midi.thru[1][1], midi.thru[1][2] }
+		route[which] = list[i]
+		-- a route is set once both ends are: keep the half chosen
+		s.thru_half = s.thru_half or {}
+		s.thru_half[which] = list[i]
+		local other = s.thru_half[3 - which] or route[3 - which]
+		if which == 1 then midi.set_thru(1, list[i], other)
+		else midi.set_thru(1, other, list[i]) end
+	elseif event ~= Update and event ~= UpdateParameter then
+		return
+	end
+	local shown = (s.thru_half and s.thru_half[which]) or midi.thru[1][which]
+	display(parent_name(), item_name(), shown == "" and "Off" or shown, true, true)
+end
+
+-- MIDI learn: Select waits for a CC (parameter 0: the parameter last shown
+-- in the menus); parameter 1: Select forgets every CC learnt
+function H.learn(event)
+	if event == Update or event == UpdateParameter then
+		learn.disarm()
+	elseif event == Select then
+		if s.parameter == 1 then
+			learn.forget()
+			display(parent_name(), item_name(), "Done", false, false)
+			start_timer(function() handle(Back) end)
+			return
+		end
+		if learn.current() then learn.arm() end
+	else
+		return
+	end
+	if s.parameter == 1 then
+		display(parent_name(), item_name(), learn.count() .. " learnt", false, false)
+		return
+	end
+	local t = learn.current()
+	if not t then
+		display(parent_name(), item_name(), "Edit one first", false, false)
+	elseif learn.armed() then
+		display(t.name, "Move a control", "", false, false)
+	else
+		display(item_name(), "Select:", t.name, false, false)
+	end
+end
+
 ---------------------------------------------------------------------------
 -- Program, bank and TG up/down (buttons)
 
@@ -866,6 +1194,7 @@ local function pgm_up_down(event)
 		local tg = current_tg()
 		if tg < s.tgs then
 			step_program_skip(tg, event == PgmUp)
+			require("midi").send_program(tg)
 		end
 	end
 end
@@ -880,6 +1209,7 @@ local function bank_up_down(event)
 		if tg < s.tgs then
 			local bank = S.md_tg_get(tg, TG.VoiceBank)
 			tg_set(tg, TG.VoiceBank, S.md_bank_next(bank, event == BankUp and 1 or 0))
+			require("midi").send_program(tg)
 		end
 	end
 end
@@ -991,6 +1321,18 @@ local function build()
 		{ "Transpose", V.Transpose },
 	})) do EditVoice[#EditVoice + 1] = it end
 	EditVoice[#EditVoice + 1] = item("Name", H.text, 3)
+	EditVoice[#EditVoice + 1] = item("Store", H.store)
+	EditVoice[#EditVoice + 1] = item("Randomize", H.randomize, 0)
+
+	for _, it in ipairs(Operator) do op_names[it.param] = it.name end
+	for _, it in ipairs(EditVoice) do
+		if it.handler == H.voice then voice_names[it.param] = it.name end
+	end
+
+	NoteLimits = items(H.notes, {
+		{ "Low", 0 }, { "High", 1 }, { "Shift", 2 }, { "Filter", 3 }, { "Filter Pos", 4 },
+	})
+	Unison = items(H.unison, { { "Voices", 0 }, { "Detune", 1 }, { "Spread", 2 } })
 
 	TGMenu = list {
 		item("Voice", H.program),
@@ -1007,6 +1349,8 @@ local function build()
 		submenu("Modulation", Modulation),
 		item("Channel", H.tg, TG.MIDIChannel),
 		submenu("Edit Voice", EditVoice),
+		submenu("Note Limits", NoteLimits),
+		{ name = "Unison", handler = H.menu, menu = Unison, param = 0, when = multi },
 	}
 
 	Reverb = items(H.global, {
@@ -1025,23 +1369,40 @@ local function build()
 		item("New", H.text, 1),
 		item("Save as default", H.save, 1),
 	}
+	Save[1].detail = function() return perfs.name(perfs.current()) end
 	Performance = {
 		item("Load", H.performance, 0),
 		submenu("Save", Save),
 		item("Delete", H.performance, 1),
 		item("Bank", H.perf_bank),
 		item("PCCH", H.global, P.PerformanceSelectChannel),
+		item("Randomize", H.randomize, 1),
+	}
+	AllTGs = {
+		item("Voice", H.all_voice, 0), item("Bank", H.all_voice, 1),
+	}
+	for _, it in ipairs(items(H.all, {
+		{ "Volume", TG.Volume }, { "Pan", TG.Pan }, { "Reverb-Send", TG.ReverbSend },
+		{ "Detune", TG.MasterTune }, { "Cutoff", TG.Cutoff }, { "Resonance", TG.Resonance },
+		{ "Bend Range", TG.PitchBendRange }, { "Porta Time", TG.PortamentoTime },
+		{ "Poly/Mono", TG.MonoMode }, { "Channel", TG.MIDIChannel },
+	})) do AllTGs[#AllTGs + 1] = it end
+	MIDIMenu = {
+		item("Thru In", H.thru, 0), item("Thru Out", H.thru, 1),
+		item("Learn CC", H.learn, 0), item("Forget CCs", H.learn, 1),
 	}
 
 	-- The TGs come first: items before them would change the TG shortcuts
 	-- (stack_selection[0])
 	Main = {}
 	for tg = 0, N.md_tg_max() - 1 do Main[#Main + 1] = submenu("TG" .. (tg + 1), TGMenu, tg) end
-	for _, it in ipairs {
+	for _, it in ipairs(list {
 		submenu("Effects", Effects),
 		item("Master Volume", H.master_volume),
 		submenu("Performance", Performance),
-	} do Main[#Main + 1] = it end
+		{ name = "All TGs", handler = H.menu, menu = AllTGs, param = 0, when = multi },
+		submenu("MIDI", MIDIMenu),
+	}) do Main[#Main + 1] = it end
 	Root = { submenu("MiniDexed", Main) }
 
 	local m = M.menus
@@ -1049,6 +1410,7 @@ local function build()
 	m.edit_voice, m.operator, m.save = EditVoice, Operator, Save
 	m.pitch_bend, m.portamento, m.performance = PitchBend, Portamento, Performance
 	m.modulation, m.modulation_parameters = Modulation, ModulationParameters
+	m.note_limits, m.unison, m.all_tgs, m.midi = NoteLimits, Unison, AllTGs, MIDIMenu
 
 	-- Scripts add or change items here: hooks.on("menu.build", fn(menus))
 	hooks.run("menu.build", m)
@@ -1130,6 +1492,11 @@ end
 
 function M.start(cfg)
 	M.config = cfg
+	require("display").Activity = cfg.display.midi_activity
+	S.on_voice_edit = cfg.display.show_midi_edits and show_voice_edit or nil
+	learn.on_learnt = function(ch, cc, t)
+		M.message(("CC%d ch%d"):format(cc, ch + 1), "Learnt", t.name)
+	end
 	M.reset(cfg)
 	require("ui").set_menus(M)
 	handle(Update)

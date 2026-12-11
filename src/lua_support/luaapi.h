@@ -133,6 +133,9 @@ extern "C"
 	/* MIDI (synthapi.cpp) */					\
 	X (int, md_midi_inject, (const char *pDevice, const uint8_t *pMessage, \
 				 unsigned nLength, unsigned nCable))	\
+	/* MIDI thru (CMIDIDevice::SetThru): route 0 or 1 from one device */ \
+	/* to another, as the messages arrive; "" turns it off */ \
+	X (void, md_midi_thru, (unsigned nRoute, const char *pFrom, const char *pTo)) \
 	X (int, md_midi_send, (const char *pDevice, const uint8_t *pMessage, \
 			       unsigned nLength, unsigned nCable))	\
 	X (int, md_midi_inject_raw, (const char *pDevice, const uint8_t *pData, \

@@ -65,6 +65,7 @@ local expand_pc = true			-- midi.expand_pc_across_banks
 local auto_dump = false			-- midi.auto_voice_dump_on_pc
 local headerless = false		-- midi.headerless_sysex_voices
 local banks = nil			-- voices.load()
+local compressor = nil			-- sound.compressor: nil, or forced on or off
 local voice_buf = ffi.new("uint8_t[156]")
 local engine_buf = ffi.new("char[512]")
 local dump_buf = ffi.new("uint8_t[163]")
@@ -123,6 +124,7 @@ end
 M.initial = {
 	bank = 0, bank_msb = 0, program = 0, channel = Disabled, prev_channel = Disabled,
 	note_low = 0, note_high = 127, note_shift = 0,
+	note_every = 1, note_offset = 0,
 	op_mask = 63,
 	-- and the default of each TG parameter that is a setting (below)
 }
@@ -141,6 +143,7 @@ function M.start(cfg)
 	expand_pc = cfg.midi.expand_pc_across_banks
 	auto_dump = cfg.midi.auto_voice_dump_on_pc
 	headerless = cfg.midi.headerless_sysex_voices
+	compressor = cfg.sound.compressor
 	init_state()
 	banks = voices.load(nil, headerless)
 	for _, line in ipairs(banks.log) do print(line) end
@@ -352,12 +355,15 @@ function M.sysex_voice_load(tg, msg)
 	changed()
 end
 
--- A voice parameter change: the byte at offset (0..155), at most 99
+-- A voice parameter change: the byte at offset (0..155), at most 99.
+-- M.on_voice_edit(tg, offset, value), if set, is told (the menus show it).
 function M.sysex_voice_data(tg, offset, value)
 	if not state(tg) then return end
 	trace.write("synth", "voice_data tg=%d n=%d v=%d", tg, u8(value), u8(offset))
 	if offset >= 0 and offset <= 155 then
-		write_byte(tg, offset, clamp(u8(value), 0, 99))
+		value = clamp(u8(value), 0, 99)
+		write_byte(tg, offset, value)
+		if M.on_voice_edit then M.on_voice_edit(tg, offset, value) end
 	end
 	changed()
 end
@@ -468,6 +474,34 @@ end
 
 function M.md_program(tg, program)
 	if tg < N.md_tg_max() then program_change(tg, program) end
+end
+
+-- The name of the voice in slot (0-31) of a bank, as the bank has it
+function M.bank_voice_name(bank, slot)
+	return voices.voice_name(banks, bank, slot)
+end
+
+-- Stores a TG's voice as it is now (edits and all) into slot (0-31) of a
+-- bank, and writes the bank's file (voices.store); the TG then has that
+-- bank and program. Returns true, or nil and an error.
+function M.store_voice(tg, bank, slot)
+	local v = voice_of(tg)
+	if not v then return nil, "no such TG" end
+	local ok, err = voices.store(banks, bank, slot, v)
+	trace.write("synth", "store_voice tg=%d bank=%d slot=%d ok=%d", tg, bank, slot, ok and 1 or 0)
+	if not ok then return nil, err end
+	local s = state(tg)
+	s.bank, s.program = bank, slot
+	changed()
+	return true
+end
+
+-- A bank bulk dump (4104 bytes, checked by M.sysex_check) saved as a new
+-- bank (voices.add). Returns its index, or nil and an error.
+function M.sysex_bank_add(msg)
+	local index, err = voices.add(banks, ffi.string(msg + 6, voices.BankSize), "received")
+	trace.write("synth", "bank_add bank=%d", index or -1)
+	return index, err
 end
 
 -- The start-up state, set by M.boot() before the start-up performance.
@@ -625,6 +659,21 @@ function M.md_note_limits(tg, low, high, shift)
 	end
 end
 
+-- The note filter (as the DX7II's odd/even notes, to share the notes of a
+-- channel among TGs for more polyphony): the TG plays only the notes whose
+-- number mod every is offset. every 1: all notes. Kept for inactive TGs
+-- too (as the note limits).
+function M.note_filter(tg, every, offset)
+	local s = tgs[tg]
+	if not s then return end
+	every = clamp(int(every), 1, 12)
+	offset = clamp(int(offset), 0, every - 1)
+	if s.note_every ~= every or s.note_offset ~= offset then
+		trace.write("synth", "note_filter tg=%d every=%d offset=%d", tg, every, offset)
+	end
+	s.note_every, s.note_offset = every, offset
+end
+
 -- SetTGParameter (once C++): the setter of each parameter, called with
 -- (tg, value)
 local tg_set = { [P.MIDIChannel] = M.md_midi_channel }
@@ -688,7 +737,13 @@ end
 -- kept here
 function M.md_global_set(p, v)
 	if p < M.EngineGlobals then
-		N.md_global_set(p, v)
+		-- the compressor as the settings force it (the performance's
+		-- own value is kept, and saved)
+		if p == M.G.CompressorEnable and compressor ~= nil then
+			N.md_global_set(p, compressor and 1 or 0)
+		else
+			N.md_global_set(p, v)
+		end
 	else
 		trace.write("synth", "global_set p=%d v=%d", p, v)
 	end

@@ -93,6 +93,11 @@ int md_midi_inject_packet (const char *pDevice, const uint8_t *pData, unsigned n
 
 // Sends a MIDI message out of a device. Returns 0 if there is no device
 // with that name.
+void md_midi_thru (unsigned nRoute, const char *pFrom, const char *pTo)
+{
+	CMIDIDevice::SetThru (nRoute, pFrom, pTo);
+}
+
 int md_midi_send (const char *pDevice, const uint8_t *pMessage,
 		  unsigned nLength, unsigned nCable)
 {

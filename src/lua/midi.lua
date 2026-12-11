@@ -7,14 +7,19 @@
 -- reports, which pckeyboard.lua turns into notes.
 --
 -- MIDI thru stays in C++ (it runs as the message arrives, in the IRQ for
--- USB). The PC keyboard's notes go back through C++ (md_midi_inject), for
--- its trace and thru, and so come back here.
+-- USB); its two routes are set here (midi.set_thru: from the settings, the
+-- menu or a performance). The PC keyboard's notes go back through C++
+-- (md_midi_inject), for its trace and thru, and so come back here.
 --   midi.configure(cfg)            settings from minidexed.lua (config.lua)
 --   midi.latency                   note latency statistics, see below
 --   midi.send(device, data, n [, cable])   send a message (hook midi.out)
 --   midi.play(status, d1, d2)      handle a message as if received, without
 --                                  the hooks (for scripts that make notes)
 --   midi.panic()                   silence every TG and reset its controllers
+--   midi.send_program(tg)          a TG's bank and program out (midi.program_out)
+--   midi.set_thru(route, from, to) MIDI thru route 1 or 2 ("" or nil: off)
+--   midi.thru[route]               { from, to } as set now
+--   midi.thru_settings[route]      ... and as the settings have them
 --
 -- Panic messages are handled before any script sees them, so that they
 -- always work: All Sound Off (CC 120), Reset All Controllers (CC 121) and
@@ -35,6 +40,8 @@ local pckeyboard = require "pckeyboard"
 local performance = require "performance"
 local hooks = require "hooks"
 local ui = require "ui"
+local learn = require "learn"
+local display = require "display"
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 local floor = math.floor
@@ -103,9 +110,27 @@ local function detune(tg, v)
 	S.md_master_tune(tg, v == 0 and 0 or maplong(v, 1, 127, -99, 99))
 end
 
+-- MIDI thru: { from, to } device names per route ("": off)
+M.thru = { { "", "" }, { "", "" } }
+M.thru_settings = { { "", "" }, { "", "" } }
+
+function M.set_thru(route, from, to)
+	if route ~= 1 and route ~= 2 then return end
+	from, to = from or "", to or ""
+	if from == "" or to == "" then from, to = "", "" end
+	M.thru[route] = { from, to }
+	N.md_midi_thru(route - 1, from, to)
+end
+
 -- Applies the MIDI settings of a configuration (config.lua) table
 function M.configure(cfg)
+	for route, t in ipairs { cfg.midi.thru, cfg.midi.thru2 } do
+		M.thru_settings[route] = { t and t.from or "", t and t.to or "" }
+		M.set_thru(route, M.thru_settings[route][1], M.thru_settings[route][2])
+	end
+
 	settings.rx_program_change = cfg.midi.program_change
+	settings.program_out = cfg.midi.program_out
 	settings.ignore_all_notes_off = cfg.midi.ignore_all_notes_off
 	settings.dump = cfg.debug.midi_dump
 	-- the MIDI LED: C++'s MIDI handler flashes it
@@ -296,6 +321,7 @@ M.tx816 = {
 }
 
 local voice_dump = ffi.new("uint8_t[163]")
+local program_msg = ffi.new("uint8_t[3]")
 
 -- Sends a message out of a device, unless a midi.out hook drops it.
 -- data: a uint8_t pointer, or a Lua string. Returns true if sent, else
@@ -315,6 +341,22 @@ function M.send(device, data, n, cable)
 	return true
 end
 local send = M.send
+
+-- A TG's bank (CC 0 and 32) and program out of the midi.program_out
+-- device, on its channel (the menus call it when they change a voice, so
+-- that a DAW or a controller can follow)
+function M.send_program(tg)
+	local device = settings.program_out
+	local ch = tg_channel(tg)
+	if not device or device == "" or ch > 15 then return end
+	local bank = S.md_tg_get(tg, S.P.VoiceBank)
+	program_msg[0], program_msg[1], program_msg[2] = 0xB0 + ch, 0, rshift(bank, 7)
+	send(device, program_msg, 3)
+	program_msg[1], program_msg[2] = 32, band(bank, 127)
+	send(device, program_msg, 3)
+	program_msg[0], program_msg[1] = 0xC0 + ch, S.md_tg_get(tg, S.P.Program)
+	send(device, program_msg, 2)
+end
 
 local function send_voice(tg, device, cable)
 	S.voice_dump(tg, voice_dump)
@@ -340,8 +382,14 @@ local function voice_sysex(tg, data, n, device, cable)
 	local r = S.sysex_check(tg, data, n)
 	if r == 100 then			-- one voice
 		S.sysex_voice_load(tg, data)
-	elseif r == 200 then
-		log("bank bulk upload is not supported")
+	elseif r == 200 then			-- a bank: saved as a new one
+		local index, err = S.sysex_bank_add(data)
+		if index then
+			log("bank received: saved as bank %d", index + 1)
+		else
+			log("bank received, not saved: %s", tostring(err))
+		end
+		return "bank"
 	elseif r == 455 then			-- operators enabled
 		S.md_op_mask(tg, data[5])
 	elseif r >= 300 and r < 500 then	-- voice parameter change
@@ -368,9 +416,12 @@ local function tg_sysex(data, n, device, cable)
 				local set = M.tx816[data[4]]
 				if set then set(tg, data[5]) end
 			else
-				voice_sysex(tg, data, n, device, cable)
-				-- a dump request is answered once, by the first TG
-				if n == 5 then break end
+				-- a dump request is answered once, by the first TG;
+				-- a bank is saved once
+				if voice_sysex(tg, data, n, device, cable) == "bank"
+				   or n == 5 then
+					break
+				end
 			end
 		end
 	end
@@ -390,6 +441,8 @@ local function global(kind, ch, data, n)
 	local perf = S.md_global_get(S.G.PerformanceSelectChannel)
 	if kind == ControlChange then
 		if n < 3 then return false end
+		-- a CC learnt (learn.lua) moves its parameter, and no TG gets it
+		if learn.cc(ch, d1, d2) then return true end
 		if matches(ch, perf) then
 			-- the performance bank and the master volume, not also the
 			-- TGs' voice bank and volume
@@ -422,10 +475,14 @@ end
 
 -- A channel message for one TG. Returns "system" for a CC that is not a
 -- TG's: it may be a system CC.
+local tgs = S.tgs
 local function tg_message(tg, tgch, kind, ch, data, n)
 	local d1, d2 = data[1], data[2]
 	if kind == NoteOn or kind == NoteOff then
 		if n < 3 then return end
+		-- the note filter: every Nth note number only (synth.note_filter)
+		local s = tgs[tg]
+		if s.note_every > 1 and d1 % s.note_every ~= s.note_offset then return end
 		if kind == NoteOff or d2 == 0 then
 			md_keyup(tg, d1)
 		elseif d2 <= 127 then
@@ -643,12 +700,16 @@ local function dump(data, n, cable)
 	end
 end
 
+local activity = display.activity
 local function handle(event, data, n)
 	if settings.dump then dump(data, n, event.cable) end
 	if event.late ~= 0 then return end	-- Lua was busy: too late to play
 	local kind = rshift(data[0], 4)
 	if (kind == NoteOn or kind == NoteOff) and n >= 3 then
 		record(event.time)
+		activity("note")
+	elseif kind == ControlChange then
+		activity("cc")
 	end
 	message(events.device_name(event.device), data, n, event.cable)
 end

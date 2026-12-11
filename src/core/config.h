@@ -115,10 +115,6 @@ public:
 	S  (EngineType,                   "engine.type",                      "msfa") \
 	B  (QuadDAC8Chan,                 "sound.quad_dac_8chan",             false) \
 	N  (MIDIBaudRate,                 "midi.baud_rate",                   31250) \
-	S  (MIDIThruIn,                   "midi.thru.from",                   "") \
-	S  (MIDIThruOut,                  "midi.thru.to",                     "") \
-	S  (MIDIThru2In,                  "midi.thru2.from",                  "") \
-	S  (MIDIThru2Out,                 "midi.thru2.to",                    "") \
 	B  (MIDIThruIgnoreClock,          "midi.thru_ignore_clock",           false) \
 	B  (MIDIThruIgnoreActiveSensing,  "midi.thru_ignore_active_sensing",  false) \
 	B  (IgnoreAllNotesOff,            "midi.ignore_all_notes_off",        false)	/* the panics */ \

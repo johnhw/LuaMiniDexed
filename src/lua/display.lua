@@ -29,6 +29,10 @@
 --   display.chunk(n)           bytes per pass (returns the previous value)
 -- Anything else written to the display (M.raw, md_lcd_write, C++) makes
 -- the next write send the whole screen.
+--
+-- The MIDI activity mark (display.midi_activity, M.Activity): the last
+-- column of line 1 shows M.ActivityNote after a note and M.ActivityCC
+-- after a CC (midi.lua calls M.activity), for M.ActivityTime us.
 
 local native = require "native"
 local trace = require "trace"
@@ -54,6 +58,12 @@ end
 M.Diff = true
 M.Coalesce = true
 
+M.Activity = false
+M.ActivityNote, M.ActivityCC = "*", "~"
+M.ActivityTime = 150000
+local mark, mark_until = " ", 0
+local last = nil		-- the last write's arguments
+
 function M.chunk(n)
 	return native.md_lcd_chunk(n or 0)
 end
@@ -76,6 +86,9 @@ function M.lines(columns, menu, param, value, down, up)
 		line = line .. (" "):rep(columns - #line - 1) .. ">"
 	end
 	line = line:sub(1, columns)
+	if M.Activity and columns > 1 then
+		line1 = line1:sub(1, columns - 1) .. mark
+	end
 	return line1, line, tail
 end
 
@@ -137,8 +150,27 @@ local shown = nil	-- what the display shows (M.update), nil: not known
 local pending = nil	-- the latest write, not sent yet
 local writes = -1	-- md_lcd_writes() after our last write
 
+local function rewrite()
+	if last then M.write(last[1], last[2], last[3], last[4], last[5]) end
+end
+
+-- A MIDI message arrived ("note" or "cc"): the mark shows it
+function M.activity(kind)
+	if not M.Activity then return end
+	mark_until = tonumber(native.md_clock_us()) + M.ActivityTime
+	local m = kind == "note" and M.ActivityNote or M.ActivityCC
+	if m ~= mark then
+		mark = m
+		rewrite()
+	end
+end
+
 -- Sends the latest write, unless the display is still behind
 function M.flush()
+	if mark ~= " " and tonumber(native.md_clock_us()) >= mark_until then
+		mark = " "
+		rewrite()
+	end
 	if not pending or (M.Coalesce and native.md_lcd_queued() > 0) then return end
 	local new = pending
 	pending = nil
@@ -160,6 +192,7 @@ local function escape(text)
 end
 
 function M.write(menu, param, value, down, up)
+	last = { menu, param, value, down, up }
 	if trace.enabled("lcd") then
 		trace.write("lcd", "%s|%s|%s|%s%s", escape(menu), escape(param),
 			    escape(value), down and "<" or " ", up and ">" or " ")

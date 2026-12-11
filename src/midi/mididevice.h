@@ -65,6 +65,12 @@ public:
 	static bool SendTo (const char *pDeviceName, const u8 *pMessage,
 			    size_t nLength, unsigned nCable = 0);
 
+	// MIDI thru: each message from the device named pFrom is sent on to
+	// the device named pTo, as it arrives. nRoute: 0 or 1; an empty name
+	// turns the route off. Set by lua/midi.lua (at boot and at run time).
+	static const unsigned ThruRoutes = 2;
+	static void SetThru (unsigned nRoute, const char *pFrom, const char *pTo);
+
 	// Passes raw input (MIDI bytes, a key report) to the device with this
 	// name, as if its transport had received it (for tests). Returns false
 	// if there is no such device.
@@ -106,6 +112,10 @@ private:
 
 	typedef std::unordered_map<std::string, CMIDIDevice *> TDeviceMap;
 	static TDeviceMap s_DeviceMap;
+
+	static const unsigned ThruNameSize = 20;
+	static char s_ThruFrom[ThruRoutes][ThruNameSize];
+	static char s_ThruTo[ThruRoutes][ThruNameSize];
 
 	CSpinLock m_MIDISpinLock;
 };

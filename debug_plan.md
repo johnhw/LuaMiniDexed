@@ -202,6 +202,12 @@ Each tool has its usage at the top of the file.
      for each echo darker than the last; try `time_left` (100, 1000) while it plays (a
      short pitch bend, no click), `ping_pong` 1, `feedback` 0.9, and `reverb_send` 0.5
      with the reverb on. Level 0, then 0.5 again: the old echoes must not return.
+   - The chorus: `lua require("synth").chorus("level", 1)` with a pad. Listen for a wide,
+     gently moving sound with no zipper noise; try `rate` 3 and `depth` 5 (vibrato-like
+     but clean), and level 0 then 1 again (no click, nothing old).
+   - Performance changes (#828): change performances while holding a chord with reverb and
+     delay on. **Pass:** a short clean fade, no crack, and no wheel modulation carried
+     over. Try `performance.fade_ms` 0 (the old behaviour) for comparison.
 5. **Load:**
    - `gen umidi1 20 2000` plays notes from a timer interrupt, as the device the console's
      `midi` command uses. It plays on every TG listening on the notes' channel; set all
@@ -268,8 +274,12 @@ Attaching the device is awkward, so all of these are done in one sitting:
 3. **SysEx from the device**, if it can send it: a voice dump, and a script upload
    (`tools/lua-sysex.py` through the device, or a DAW).
 4. **Real latency:** `latency` with your playing, for comparison with stage 5.
-5. **MIDI thru:** if a second port is available, check that thru with its filters works.
-6. **Panic:** the device's all-notes-off, while notes are held.
+5. **MIDI thru:** if a second port is available, check that thru with its filters works;
+   change it from the MIDI menu while playing.
+6. **MIDI learn:** MIDI menu, Learn CC after showing a TG's cutoff; turn a knob. Reboot:
+   it is still learnt.
+7. **PC keyboard** (if one is to hand): the arrows, Enter and Esc work the menus.
+8. **Panic:** the device's all-notes-off, while notes are held.
 
 Capture the whole session's log over serial, so anything odd can be analysed afterwards
 without attaching the device again.

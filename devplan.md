@@ -1009,6 +1009,49 @@ time glides over about 50 ms (a tape-like bend, no click). About 10 ns a frame o
 one 1 MB buffer (2 s a side at 48 kHz), allocated once. Host tests:
 `tests/host/delay/delay-test.sh`; in the kernel: `test delay`.
 
+**The delay line** (`src/audio/delayline.h`, `CDelayLine`): the reverb's thirteen lines, the
+delay's two and the chorus's one are the same unit: a power-of-two buffer with its own write
+position, plain, linearly interpolated and allpass reads. The refactor left the reverb's and
+the delay's output bit for bit as before.
+
+**Chorus** (`src/audio/effect_chorus.*`): three taps on one mono line, swept by one quadrature
+LFO a third of a cycle apart and spread left, centre and right; an insert on the TGs' mix
+(the delay and reverb sends are taken before it). Settings `chorus.*` (rate, depth, delay,
+level); `synth.chorus(name, value)`. Level 0 is off. About 12 ns a frame on the host. Host
+tests: `tests/host/chorus/chorus-test.sh`; in the kernel: `test chorus`.
+
+**Performance changes fade** (upstream #828, #603): the output fades out
+(`performance.fade_ms`, 20 ms), the notes stop, the effects' tails are cleared, the
+performance is applied, and the output fades in (`md_fade`, `md_fx_clear`). The controllers
+come to rest at every load, so a mod wheel left up does not carry over.
+
+**The original project's issues done in Lua** (all tested by `test issues` and in the menus):
+
+| Issue | What |
+|---|---|
+| #978 | TG menu "Note Limits": Low, High, Shift (and the filter below) |
+| #995 | Note filter (DX7II odd/even, generalised): a TG plays every Nth note number; per performance (`note_filter`, written only when set) |
+| #856 | The Save menu shows the performance's name on Overwrite, and "Saved" with the name |
+| #396, #314 | Main menu "All TGs": voice, bank and the main TG parameters for every TG at once |
+| #315 | TG menu "Unison": voices, detune and spread over the TG and the ones after it |
+| #404 | Edit Voice "Randomize" (a playable random voice); Performance "Randomize" (every TG) |
+| #975, #541 | Edit Voice "Store": the TG's voice into a slot of a bank file (a new file for a bank without one) |
+| #748 | A bank bulk dump received over MIDI is saved as a new bank (`NNNNNN_received.syx`) |
+| #180 | TX802 (and other) `.syx` files with other messages before the bank load |
+| #63 | MIDI learn: Main menu MIDI, "Learn CC" maps the next CC to the parameter last shown; kept in `SD:/midi-learn.lua`; "Forget CCs" |
+| #549 | A voice parameter changed by SysEx is shown for a moment (`display.show_midi_edits`) |
+| #647 | MIDI activity mark in the display's last column (`display.midi_activity`) |
+| #654 | The menus' voice changes go out as bank select and program change (`midi.program_out`) |
+| #763 | SysEx `F0 7D 4D 44 06 F7` reboots (`tools/lua-sysex.py reboot`) |
+| #144, #453 | MIDI thru route 1 from the MIDI menu, and per performance (`midi_thru`); C++ keeps the routes in a table Lua sets (`md_midi_thru`) |
+| #336 | Pin checks: serial MIDI, the I2S DAC, I2C, SPI and the display's pins are reserved; clashes are warned of, controls on them left out |
+| #644 | `sound.compressor` forces the compressor on or off (off helps a Pi 2) |
+| #1049 | A USB PC keyboard works the menus (arrows, Enter, Esc, Home, Page Up/Down, Tab, keypad +/-) |
+
+Not done: #24 (performance SysEx, PCED): the TX802/DX7II byte layout was not found in a
+source that could be checked, and guessing it would be worse than nothing. #1049's other half,
+the display on HDMI, is not done either: the HDMI screen is the log's.
+
 ## Open problems
 
 1. **Main-loop stalls.**

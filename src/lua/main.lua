@@ -106,6 +106,7 @@ M.boot = {
 		midi.start(cfg)		-- all MIDI, from every device
 		ui.start(cfg)
 		menu.start(cfg)
+		require("learn").start()	-- the CCs learnt before
 		performance.start(cfg)
 	end },
 	{ "tuning", function(cfg)	-- tuning.scale, .keymap, .offset

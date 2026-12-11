@@ -5,6 +5,8 @@
 #
 #   lua-sysex.py load FILE [--name NAME] [--store] [-o OUT.syx | --hex]
 #   lua-sysex.py unload NAME [--delete] [-o OUT.syx | --hex]
+#   lua-sysex.py reset [--safe] [-o OUT.syx | --hex]   a full reset
+#   lua-sysex.py reboot [-o OUT.syx | --hex]           restart the Pi
 #
 # The name defaults to the file's name without .lua. --store also writes
 # the script to SD:/lua/scripts/ (so it loads at every boot); --delete
@@ -20,7 +22,7 @@ import sys
 import time
 
 HEADER = [0xF0, 0x7D, 0x4D, 0x44]
-BEGIN, DATA, END, UNLOAD, REPLY = 1, 2, 3, 4, 0x7F
+BEGIN, DATA, END, UNLOAD, RESET, REBOOT, REPLY = 1, 2, 3, 4, 5, 6, 0x7F
 CHUNK = 256		# source bytes per DATA message
 
 STATUS = ["ok", "bad message", "no transfer or out of sequence", "too big",
@@ -98,7 +100,10 @@ def main():
     up = sub.add_parser("unload")
     up.add_argument("name")
     up.add_argument("--delete", action="store_true")
-    for p in (lp, up):
+    rp = sub.add_parser("reset")
+    rp.add_argument("--safe", action="store_true")
+    bp = sub.add_parser("reboot")
+    for p in (lp, up, rp, bp):
         p.add_argument("-o", "--output")
         p.add_argument("--hex", action="store_true")
         p.add_argument("--port")
@@ -110,10 +115,18 @@ def main():
             source = f.read()
         name = a.name or a.file.replace("\\", "/").split("/")[-1].rsplit(".", 1)[0]
         msgs = load_messages(source, name, a.store)
-    else:
+    elif a.cmd == "unload":
         msgs = unload_messages(a.name, a.delete)
+    elif a.cmd == "reset":
+        msgs = [HEADER + [RESET, 1 if a.safe else 0, 0xF7]]
+    else:
+        msgs = [HEADER + [REBOOT, 0xF7]]
 
-    if a.port:
+    if a.port and a.cmd in ("reset", "reboot"):
+        import mido	# no answer comes back
+        with mido.open_output(a.port) as out:
+            out.send(mido.Message("sysex", data=msgs[0][1:-1]))
+    elif a.port:
         send(msgs, a.port, a.timeout)
     elif a.hex:
         for m in msgs:

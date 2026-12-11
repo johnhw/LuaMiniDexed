@@ -100,6 +100,7 @@ local MENU_MIDI_BUTTONS = {
 local NONE = {}
 
 M.schema = {
+	{ "sound.compressor",			"bool",   nil,		"on or off whatever the performances say (off helps a Pi 2 with many TGs); none: each performance's" },
 	{ "sound.device",			"string", "pwm",	"pwm (headphone jack), i2s (DAC), hdmi or null" },
 	{ "sound.sample_rate",			"number", 48000 },
 	{ "sound.chunk_size",			"chunk",  nil,		"samples per audio buffer; default: 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1" },
@@ -145,6 +146,7 @@ M.schema = {
 	{ "midi.system_cc_pan",			"number", 0 },
 	{ "midi.system_cc_detune",		"number", 0 },
 	{ "midi.global_expression",		"number", 0 },
+	{ "midi.program_out",			"string", nil,		"a device (e.g. \"ttyS1\") that voice changes made in the menus go out of, as bank select and program change; none: not sent" },
 
 	{ "performance.select_channel",		"number", 0, "program changes on this channel (1-16, 17: any) select performances; 0: they select voices" },
 	{ "performance.select_to_load",		"bool", false, "the menu loads a performance only when it is selected" },
@@ -152,6 +154,8 @@ M.schema = {
 
 	{ "display.columns",			"number", 16,		"20 for a 128-pixel SSD1306, 15 for a 240-pixel ST7789" },
 	{ "display.rows",			"number", 2,		"4 for a 128x64 SSD1306" },
+	{ "display.midi_activity",		"bool",   false,	"the last column of line 1 flashes * for a note, ~ for a CC" },
+	{ "display.show_midi_edits",		"bool",   true,		"a voice parameter changed by SysEx (an editor) is shown for a moment" },
 
 	{ "hd44780.enabled",			"bool",   true },
 	{ "hd44780.i2c_address",		"number", 0,		"0: on GPIO pins; an I2C backpack is often 0x27" },
@@ -354,8 +358,10 @@ local function encoder(e)
 end
 
 -- The controls' GPIO pins and the fault LED's must be free: not the reset
--- button's, the MIDI LED's, or another control's. A control with a pin in
--- use is left out, as is the fault LED (a warning).
+-- button's, the MIDI LED's, the hardware's the settings use (serial MIDI,
+-- the I2S DAC, I2C, the display, the USB gadget pin) or another control's.
+-- A control with a pin in use is left out, as is the fault LED (a
+-- warning). Hardware that shares a pin is warned of.
 local function controls_pins(c, warnings)
 	local used = {}
 	local function take(pin, what)
@@ -363,6 +369,42 @@ local function controls_pins(c, warnings)
 	end
 	if c.reset_button.pin ~= 0 then take(c.reset_button.pin, "reset_button.pin") end
 	if c.midi_led.pin ~= 0 then take(c.midi_led.pin, "midi_led.pin") end
+
+	local function fixed(what, pins)
+		local seen = {}
+		for _, pin in ipairs(pins) do
+			if pin ~= 0 then
+				if seen[pin] then
+					warnings[#warnings + 1] = ("%s: pin %d is given twice"):format(what, pin)
+				elseif used[pin] and used[pin] ~= what then
+					warnings[#warnings + 1] = ("%s: pin %d is also used by %s")
+						:format(what, pin, used[pin])
+				end
+				seen[pin] = true
+				take(pin, what)
+			end
+		end
+	end
+	fixed("serial MIDI", { 14, 15 })
+	if c.sound.device == "i2s" then
+		fixed("the I2S DAC", { 18, 19, 20, 21 })
+		fixed("I2C", { 2, 3 })			-- the DAC's control
+	end
+	local h = c.hd44780
+	if h.enabled then			-- the displays, as CUserInterface picks one
+		if c.ssd1306.i2c_address ~= 0 then
+			fixed("I2C", { 2, 3 })
+		elseif c.st7789.enabled then
+			if c.spi.bus == 0 then fixed("SPI 0", { 7, 8, 9, 10, 11 }) end
+			fixed("the ST7789", { c.st7789.data, c.st7789.reset, c.st7789.backlight })
+		elseif h.i2c_address ~= 0 then
+			fixed("I2C", { 2, 3 })
+		else
+			fixed("the HD44780", { h.pin_enable, h.pin_register_select, h.pin_read_write,
+					       h.pin_data4, h.pin_data5, h.pin_data6, h.pin_data7 })
+		end
+	end
+	if c.usb.gadget_pin ~= 0 then fixed("usb.gadget_pin", { c.usb.gadget_pin }) end
 	local led = c.fault_led
 	if led.pin ~= 0 then
 		if used[led.pin] then

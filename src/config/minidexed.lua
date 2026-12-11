@@ -10,6 +10,7 @@
 
 -- Sound output
 sound = {
+	compressor = nil,          -- on or off whatever the performances say (off helps a Pi 2 with many TGs); none: each performance's
 	device = "pwm",            -- pwm (headphone jack), i2s (DAC), hdmi or null
 	sample_rate = 48000,
 	chunk_size = nil,          -- samples per audio buffer; default: 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1
@@ -74,6 +75,7 @@ midi = {
 	system_cc_pan = 0,
 	system_cc_detune = 0,
 	global_expression = 0,
+	program_out = nil,                   -- a device (e.g. "ttyS1") that voice changes made in the menus go out of, as bank select and program change; none: not sent
 }
 
 -- Performances
@@ -85,8 +87,10 @@ performance = {
 
 -- Display size (characters)
 display = {
-	columns = 16,  -- 20 for a 128-pixel SSD1306, 15 for a 240-pixel ST7789
-	rows = 2,      -- 4 for a 128x64 SSD1306
+	columns = 16,            -- 20 for a 128-pixel SSD1306, 15 for a 240-pixel ST7789
+	rows = 2,                -- 4 for a 128x64 SSD1306
+	midi_activity = false,   -- the last column of line 1 flashes * for a note, ~ for a CC
+	show_midi_edits = true,  -- a voice parameter changed by SysEx (an editor) is shown for a moment
 }
 
 -- HD44780 character LCD

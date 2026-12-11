@@ -40,6 +40,9 @@
 --   05 RESET   flags(1)                   a full reset; flags: 1 in safe
 --                                         mode (C++ takes it, not
 --                                         answered: see luaengine.h)
+--   06 REBOOT                             restart the Pi (not answered;
+--                                         works with lua.script_sysex off
+--                                         too, as RESET)
 --
 -- Each message is answered on the device it came from with
 -- F0 7D 4D 44 7F <command> <status> seq(2) F7 (status: M.Status).
@@ -205,7 +208,7 @@ M.Status = {
 	lua_error = 5, store_failed = 6, disabled = 7, bad_name = 8, not_loaded = 9,
 }
 local St = M.Status
-local Begin, Data, End, Unload, Reply = 1, 2, 3, 4, 0x7F
+local Begin, Data, End, Unload, Reboot, Reply = 1, 2, 3, 4, 6, 0x7F
 
 M.sysex_enabled = true
 local transfer = nil	-- { name, size, store, buf, got, seq }
@@ -312,6 +315,11 @@ end
 function M.sysex(device, data, n, cable)
 	local command = data[4]
 	if command == Reply then return end		-- our own answer, echoed
+	if command == Reboot and n == 6 and data[5] == 0xF7 then
+		log("reboot (SysEx)")
+		require("native").md_reboot()
+		return
+	end
 	if data[n - 1] ~= 0xF7 then
 		return answer(device, cable, command, St.bad_message)
 	end
