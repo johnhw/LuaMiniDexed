@@ -770,6 +770,16 @@ them). If Lua fails even in safe mode, the network is not started either (nor FT
 `md_net_ready` stays: the services' state outlives a Lua reset. `tests/run-net.sh` and the
 rest of the suite are unchanged.
 
+**The per-TG state in CMiniDexed:** `lua/synth.lua` keeps the only copy C++ does not need.
+Ten arrays were written and never read (pitch bend range and step, the portamento values,
+mono, the four controller ranges) and are gone. The four controller targets were kept only
+for `setModController`, which set one bit of a target: `synth.lua`'s `md_tg_set` now maps
+each parameter to its setter native and sets the bit itself, with the trace line C++ wrote,
+so `CMiniDexed::SetTGParameter`, `setModController`, `TTGParameter` and the `md_tg_set`
+native are gone too. The arrays left are read by C++: the curves' base values (volume,
+expression, pan, tune, cutoff, resonance, reverb send, pitch bend), the note limits, the
+operator mask and the MIDI channel (UDP MIDI, the voice dump). The suite is unchanged.
+
 ## Open problems
 
 1. **Main-loop stalls.**

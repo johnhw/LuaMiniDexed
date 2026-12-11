@@ -50,7 +50,7 @@ local P = {
 	PerformanceSelectChannel = 8, PerformanceBank = 9,
 }
 
--- CMiniDexed::TTGParameter
+-- The TG parameters (synth.P)
 local TG = {
 	VoiceBank = 0, Program = 3, Volume = 4, Pan = 5, MasterTune = 6,
 	Cutoff = 7, Resonance = 8, MIDIChannel = 9, ReverbSend = 10,

@@ -165,15 +165,6 @@ void md_aftertouch (unsigned nTG, unsigned nValue)
 	if (ValidTG (nTG)) s_pSynth->setAftertouch ((uint8_t) nValue, nTG);
 }
 
-// nParameter: CMiniDexed::TTGParameter
-void md_tg_set (unsigned nTG, unsigned nParameter, int nValue)
-{
-	if (ValidTG (nTG) && nParameter < CMiniDexed::TGParameterUnknown)
-	{
-		s_pSynth->SetTGParameter ((CMiniDexed::TTGParameter) nParameter, nValue, nTG);
-	}
-}
-
 // nParameter: CMiniDexed::TParameter
 void md_global_set (unsigned nParameter, int nValue)
 {

@@ -118,8 +118,6 @@ public:
 	void getSysExVoiceDump(uint8_t* dest, uint8_t nTG);
 	void setOPMask(uint8_t uchOPMask, uint8_t nTG);
 
-	void setModController (unsigned controller, unsigned parameter, uint8_t value, uint8_t nTG);
-
 	int16_t checkSystemExclusive(const uint8_t* pMessage, const uint16_t nLength, uint8_t nTG);
 
 	// For lua/performance.lua, see synthapi.cpp
@@ -169,52 +167,6 @@ public:
 	float GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied);
 
 	void SetVoiceName (const std::string &VoiceName, unsigned nTG);
-
-	// Must match the order in lua/synth.lua (P)
-	enum TTGParameter
-	{
-		TGParameterVoiceBank,
-		TGParameterVoiceBankMSB,
-		TGParameterVoiceBankLSB,
-		TGParameterProgram,
-		TGParameterVolume,
-		TGParameterPan,
-		TGParameterMasterTune,
-		TGParameterCutoff,
-		TGParameterResonance,
-		TGParameterMIDIChannel,
-		TGParameterReverbSend,
-		TGParameterPitchBendRange, 
-		TGParameterPitchBendStep,
-		TGParameterPortamentoMode,
-		TGParameterPortamentoGlissando,
-		TGParameterPortamentoTime,
-		TGParameterMonoMode,  
-				
-		TGParameterMWRange,
-		TGParameterMWPitch,
-		TGParameterMWAmplitude,
-		TGParameterMWEGBias,
-		
-		TGParameterFCRange,
-		TGParameterFCPitch,
-		TGParameterFCAmplitude,
-		TGParameterFCEGBias,
-		
-		TGParameterBCRange,
-		TGParameterBCPitch,
-		TGParameterBCAmplitude,
-		TGParameterBCEGBias,
-		
-		TGParameterATRange,
-		TGParameterATPitch,
-		TGParameterATAmplitude,
-		TGParameterATEGBias,
-		
-		TGParameterUnknown
-	};
-
-	void SetTGParameter (TTGParameter Parameter, int nValue, unsigned nTG);
 
 	// access (global or OP-related) parameter of the active voice of a TG
 	static const unsigned NoOP = 6;		// for global parameters
@@ -279,22 +231,7 @@ private:
 	int m_nCutoff[CConfig::AllToneGenerators];
 	int m_nResonance[CConfig::AllToneGenerators];
 	unsigned m_nMIDIChannel[CConfig::AllToneGenerators];
-	unsigned m_nPitchBendRange[CConfig::AllToneGenerators];	
-	unsigned m_nPitchBendStep[CConfig::AllToneGenerators];	
-	unsigned m_nPortamentoMode[CConfig::AllToneGenerators];	
-	unsigned m_nPortamentoGlissando[CConfig::AllToneGenerators];	
-	unsigned m_nPortamentoTime[CConfig::AllToneGenerators];	
-	bool m_bMonoMode[CConfig::AllToneGenerators]; 
-				
-	unsigned m_nModulationWheelRange[CConfig::AllToneGenerators];
-	unsigned m_nModulationWheelTarget[CConfig::AllToneGenerators];
-	unsigned m_nFootControlRange[CConfig::AllToneGenerators];
-	unsigned m_nFootControlTarget[CConfig::AllToneGenerators];
-	unsigned m_nBreathControlRange[CConfig::AllToneGenerators];	
-	unsigned m_nBreathControlTarget[CConfig::AllToneGenerators];	
-	unsigned m_nAftertouchRange[CConfig::AllToneGenerators];	
-	unsigned m_nAftertouchTarget[CConfig::AllToneGenerators];
-		
+
 	unsigned m_nNoteLimitLow[CConfig::AllToneGenerators];
 	unsigned m_nNoteLimitHigh[CConfig::AllToneGenerators];
 	int m_nNoteShift[CConfig::AllToneGenerators];

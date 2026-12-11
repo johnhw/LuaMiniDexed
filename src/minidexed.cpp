@@ -112,24 +112,10 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		m_nCutoff[i] = 99;
 		m_nResonance[i] = 0;
 		m_nMIDIChannel[i] = CMIDIDevice::Disabled;
-		m_nPitchBendRange[i] = 2;
-		m_nPitchBendStep[i] = 0;
-		m_nPortamentoMode[i] = 0;
-		m_nPortamentoGlissando[i] = 0;
-		m_nPortamentoTime[i] = 0;
-		m_bMonoMode[i]=0; 
 		m_nNoteLimitLow[i] = 0;
 		m_nNoteLimitHigh[i] = 127;
 		m_nNoteShift[i] = 0;
 		
-		m_nModulationWheelRange[i]=99;
-		m_nModulationWheelTarget[i]=7;
-		m_nFootControlRange[i]=99;
-		m_nFootControlTarget[i]=0;	
-		m_nBreathControlRange[i]=99;	
-		m_nBreathControlTarget[i]=0;	
-		m_nAftertouchRange[i]=99;	
-		m_nAftertouchTarget[i]=0;
 		
 		m_nReverbSend[i] = 0;
 
@@ -913,61 +899,6 @@ void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 	}
 }
 
-void CMiniDexed::SetTGParameter (TTGParameter Parameter, int nValue, unsigned nTG)
-{
-	TRACE (TraceSynth, "tg_set tg=%u p=%d v=%d", nTG, (int) Parameter, nValue);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	switch (Parameter)
-	{
-	case TGParameterVolume:		SetVolume (nValue, nTG);	break;
-	case TGParameterPan:		SetPan (nValue, nTG);		break;
-	case TGParameterMasterTune:	SetMasterTune (nValue, nTG);	break;
-	case TGParameterCutoff:		SetCutoff (nValue, nTG);	break;
-	case TGParameterResonance:	SetResonance (nValue, nTG);	break;
-	case TGParameterPitchBendRange:	setPitchbendRange (nValue, nTG);	break;
-	case TGParameterPitchBendStep:	setPitchbendStep (nValue, nTG);	break;
-	case TGParameterPortamentoMode:		setPortamentoMode (nValue, nTG);	break;
-	case TGParameterPortamentoGlissando:	setPortamentoGlissando (nValue, nTG);	break;
-	case TGParameterPortamentoTime:		setPortamentoTime (nValue, nTG);	break;
-	case TGParameterMonoMode:		setMonoMode (nValue , nTG);	break; 
-	
-	case TGParameterMWRange:					setModController(0, 0, nValue, nTG); break;
-	case TGParameterMWPitch:					setModController(0, 1, nValue, nTG); break;
-	case TGParameterMWAmplitude:				setModController(0, 2, nValue, nTG); break;
-	case TGParameterMWEGBias:					setModController(0, 3, nValue, nTG); break;
-	
-	case TGParameterFCRange:					setModController(1, 0, nValue, nTG); break;
-	case TGParameterFCPitch:					setModController(1, 1, nValue, nTG); break;
-	case TGParameterFCAmplitude:				setModController(1, 2, nValue, nTG); break;
-	case TGParameterFCEGBias:					setModController(1, 3, nValue, nTG); break;
-	
-	case TGParameterBCRange:					setModController(2, 0, nValue, nTG); break;
-	case TGParameterBCPitch:					setModController(2, 1, nValue, nTG); break;
-	case TGParameterBCAmplitude:				setModController(2, 2, nValue, nTG); break;
-	case TGParameterBCEGBias:					setModController(2, 3, nValue, nTG); break;
-	
-	case TGParameterATRange:					setModController(3, 0, nValue, nTG); break;
-	case TGParameterATPitch:					setModController(3, 1, nValue, nTG); break;
-	case TGParameterATAmplitude:				setModController(3, 2, nValue, nTG); break;
-	case TGParameterATEGBias:					setModController(3, 3, nValue, nTG); break;
-	
-	
-	case TGParameterMIDIChannel:
-		assert (0 <= nValue && nValue <= 255);
-		SetMIDIChannel ((uint8_t) nValue, nTG);
-		break;
-
-	case TGParameterReverbSend:	SetReverbSend (nValue, nTG);	break;
-
-	default:
-		assert (0);
-		break;
-	}
-}
-
 void CMiniDexed::SetVoiceParameter (uint8_t uchOffset, uint8_t uchValue, unsigned nOP, unsigned nTG)
 {
 	TRACE (TraceSynth, "voice_set tg=%u op=%u offset=%u v=%u", nTG, nOP, (unsigned) uchOffset, (unsigned) uchValue);
@@ -1307,7 +1238,6 @@ void CMiniDexed::setMonoMode(uint8_t mono, uint8_t nTG)
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	assert (m_pTG[nTG]);
-	m_bMonoMode[nTG]= mono != 0; 
 	m_pTG[nTG]->setMonoMode(constrain(mono, 0, 1));
 	m_pTG[nTG]->doRefreshVoice();
 	m_UI.ParameterChanged ();
@@ -1322,7 +1252,6 @@ void CMiniDexed::setPitchbendRange(uint8_t range, uint8_t nTG)
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	assert (m_pTG[nTG]);
-	m_nPitchBendRange[nTG] = range;
 	
 	m_pTG[nTG]->setPitchbendRange(range);
 	m_pTG[nTG]->ControllersRefresh();
@@ -1338,7 +1267,6 @@ void CMiniDexed::setPitchbendStep(uint8_t step, uint8_t nTG)
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	assert (m_pTG[nTG]);
-	m_nPitchBendStep[nTG] = step;
 	
 	m_pTG[nTG]->setPitchbendStep(step);
 	m_pTG[nTG]->ControllersRefresh();
@@ -1355,7 +1283,6 @@ void CMiniDexed::setPortamentoMode(uint8_t mode, uint8_t nTG)
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	assert (m_pTG[nTG]);
-	m_nPortamentoMode[nTG] = mode;
 	
 	m_pTG[nTG]->setPortamentoMode(mode);
 	m_pTG[nTG]->ControllersRefresh();
@@ -1371,7 +1298,6 @@ void CMiniDexed::setPortamentoGlissando(uint8_t glissando, uint8_t nTG)
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	assert (m_pTG[nTG]);
-	m_nPortamentoGlissando[nTG] = glissando;
 	
 	m_pTG[nTG]->setPortamentoGlissando(glissando);
 	m_pTG[nTG]->ControllersRefresh();
@@ -1387,7 +1313,6 @@ void CMiniDexed::setPortamentoTime(uint8_t time, uint8_t nTG)
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	assert (m_pTG[nTG]);
-	m_nPortamentoTime[nTG] = time;
 	
 	m_pTG[nTG]->setPortamentoTime(time);
 	m_pTG[nTG]->ControllersRefresh();
@@ -1403,7 +1328,6 @@ void CMiniDexed::setModWheelRange(uint8_t range, uint8_t nTG)
 
 	assert (m_pTG[nTG]);
 
-	m_nModulationWheelRange[nTG] = range;
 	m_pTG[nTG]->setMWController(range, m_pTG[nTG]->getModWheelTarget(), 0);
 //	m_pTG[nTG]->setModWheelRange(constrain(range, 0, 99));  replaces with the above due to wrong constrain on dexed_synth module. 
 
@@ -1420,7 +1344,6 @@ void CMiniDexed::setModWheelTarget(uint8_t target, uint8_t nTG)
 
 	assert (m_pTG[nTG]);
 
-	m_nModulationWheelTarget[nTG] = target;
 
 	m_pTG[nTG]->setModWheelTarget(constrain(target, 0, 7));
 	m_pTG[nTG]->ControllersRefresh();
@@ -1436,7 +1359,6 @@ void CMiniDexed::setFootControllerRange(uint8_t range, uint8_t nTG)
 
 	assert (m_pTG[nTG]);
 
-	m_nFootControlRange[nTG]=range;
 	m_pTG[nTG]->setFCController(range, m_pTG[nTG]->getFootControllerTarget(), 0);
 //	m_pTG[nTG]->setFootControllerRange(constrain(range, 0, 99));  replaces with the above due to wrong constrain on dexed_synth module. 
 
@@ -1453,7 +1375,6 @@ void CMiniDexed::setFootControllerTarget(uint8_t target, uint8_t nTG)
 
 	assert (m_pTG[nTG]);
 
-	m_nFootControlTarget[nTG] = target;
 
 	m_pTG[nTG]->setFootControllerTarget(constrain(target, 0, 7));
 	m_pTG[nTG]->ControllersRefresh();
@@ -1469,7 +1390,6 @@ void CMiniDexed::setBreathControllerRange(uint8_t range, uint8_t nTG)
 
 	assert (m_pTG[nTG]);
 
-	m_nBreathControlRange[nTG]=range;
 	m_pTG[nTG]->setBCController(range, m_pTG[nTG]->getBreathControllerTarget(), 0);
 	//m_pTG[nTG]->setBreathControllerRange(constrain(range, 0, 99));
 
@@ -1486,7 +1406,6 @@ void CMiniDexed::setBreathControllerTarget(uint8_t target, uint8_t nTG)
 
 	assert (m_pTG[nTG]);
 
-	m_nBreathControlTarget[nTG] = target;
 
 	m_pTG[nTG]->setBreathControllerTarget(constrain(target, 0, 7));
 	m_pTG[nTG]->ControllersRefresh();
@@ -1502,7 +1421,6 @@ void CMiniDexed::setAftertouchRange(uint8_t range, uint8_t nTG)
 
 	assert (m_pTG[nTG]);
 
-	m_nAftertouchRange[nTG]=range;
 	m_pTG[nTG]->setATController(range, m_pTG[nTG]->getAftertouchTarget(), 0);
 //	m_pTG[nTG]->setAftertouchRange(constrain(range, 0, 99));
 
@@ -1519,7 +1437,6 @@ void CMiniDexed::setAftertouchTarget(uint8_t target, uint8_t nTG)
 
 	assert (m_pTG[nTG]);
 
-	m_nAftertouchTarget[nTG] = target;
 
 	m_pTG[nTG]->setAftertouchTarget(constrain(target, 0, 7));
 	m_pTG[nTG]->ControllersRefresh();
@@ -1781,72 +1698,6 @@ void CMiniDexed::GetTGVoice (unsigned nTG, uint8_t *pVoice)
 {
 	assert (nTG < m_nToneGenerators);
 	m_pTG[nTG]->getVoiceData (pVoice);
-}
-
-void CMiniDexed::setModController (unsigned controller, unsigned parameter, uint8_t value, uint8_t nTG)
-{
-	 uint8_t nBits;
-	
-	switch (controller)
-	{
-		case 0:
-			if (parameter == 0)
-			{
-				setModWheelRange(value, nTG);
-			}
-			else
-			{
-				value=constrain(value, 0, 1);
-				nBits=m_nModulationWheelTarget[nTG];
-				value == 1 ?  nBits |= 1 << (parameter-1) : nBits &= ~(1 << (parameter-1)); 
-				setModWheelTarget(nBits , nTG); 
-			}
-		break;
-		
-		case 1:
-			if (parameter == 0)
-			{
-				setFootControllerRange(value, nTG);
-			}
-			else
-			{
-				value=constrain(value, 0, 1);
-				nBits=m_nFootControlTarget[nTG];
-				value == 1 ?  nBits |= 1 << (parameter-1) : nBits &= ~(1 << (parameter-1)); 
-				setFootControllerTarget(nBits , nTG); 
-			}
-		break;	
-
-		case 2:
-			if (parameter == 0)
-			{
-				setBreathControllerRange(value, nTG);
-			}
-			else
-			{
-				value=constrain(value, 0, 1);
-				nBits=m_nBreathControlTarget[nTG];
-				value == 1 ?  nBits |= 1 << (parameter-1) : nBits &= ~(1 << (parameter-1));
-				setBreathControllerTarget(nBits , nTG); 
-			}
-		break;			
-		
-		case 3:
-			if (parameter == 0)
-			{
-				setAftertouchRange(value, nTG);
-			}
-			else
-			{
-				value=constrain(value, 0, 1);
-				nBits=m_nAftertouchTarget[nTG];
-				value == 1 ?  nBits |= 1 << (parameter-1) : nBits &= ~(1 << (parameter-1));
-				setAftertouchTarget(nBits , nTG); 
-			}
-		break;	
-		default:
-		break;
-	}
 }
 
 static CString FormatIP (u32 nIP)

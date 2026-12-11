@@ -21,7 +21,7 @@ local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift,
 
 local Omni, Disabled = 16, 17		-- CMIDIDevice::OmniMode, Disabled
 
--- CMiniDexed::TTGParameter
+-- The TG parameters (numbered as CMiniDexed::TTGParameter was)
 local P = {
 	VoiceBank = 0, VoiceBankMSB = 1, VoiceBankLSB = 2, Program = 3,
 	Volume = 4, Pan = 5, MasterTune = 6, Cutoff = 7, Resonance = 8,
@@ -34,7 +34,7 @@ local P = {
 	ATRange = 29, ATPitch = 30, ATAmplitude = 31, ATEGBias = 32,
 }
 M.P = P
-M.ParameterCount = 33			-- TGParameterUnknown
+M.ParameterCount = 33
 
 -- CMiniDexed::TParameter
 M.G = {
@@ -45,7 +45,7 @@ M.G = {
 M.GlobalCount = 10			-- ParameterUnknown
 local PerformanceBank = 9		-- ParameterPerformanceBank
 
--- The modulation sources, in TTGParameter order: [i] = { range, target }
+-- The modulation sources, in P order: [i] = { range, target }
 local Mod = {
 	{ "mw_range", "mw_target" }, { "fc_range", "fc_target" },
 	{ "bc_range", "bc_target" }, { "at_range", "at_target" },
@@ -88,7 +88,7 @@ end
 ---------------------------------------------------------------------------
 -- The state
 
--- The value of parameter p (TTGParameter) of state s
+-- The value of parameter p (P) of state s
 local function get(s, p)
 	if p == P.VoiceBank then return s.bank
 	elseif p == P.VoiceBankMSB then return rshift(s.bank, 7)
@@ -357,56 +357,45 @@ function M.md_note_limits(tg, low, high, shift)
 	end
 end
 
--- SetTGParameter
-local tg_set = {
-	[P.MIDIChannel] = function(s, v) store_channel(s, u8(v)) end,
-}
-for name, def in pairs(simple) do
-	local p = ({ md_volume = P.Volume, md_pan = P.Pan, md_master_tune = P.MasterTune,
-		md_cutoff = P.Cutoff, md_resonance = P.Resonance,
-		md_reverb_send = P.ReverbSend, md_pb_range = P.PitchBendRange,
-		md_pb_step = P.PitchBendStep, md_porta_mode = P.PortamentoMode,
-		md_porta_gliss = P.PortamentoGlissando, md_porta_time = P.PortamentoTime,
-		md_mono = P.MonoMode })[name]
-	if p then
-		local field, convert = def[1], def[2]
-		tg_set[p] = function(s, v) s[field] = convert(v) end
-	end
+-- SetTGParameter (once C++): the setter of each parameter, called with
+-- (tg, value)
+local tg_set = { [P.MIDIChannel] = M.md_midi_channel }
+for name, p in pairs { md_volume = P.Volume, md_pan = P.Pan,
+		md_master_tune = P.MasterTune, md_cutoff = P.Cutoff,
+		md_resonance = P.Resonance, md_reverb_send = P.ReverbSend,
+		md_pb_range = P.PitchBendRange, md_pb_step = P.PitchBendStep,
+		md_porta_mode = P.PortamentoMode, md_porta_gliss = P.PortamentoGlissando,
+		md_porta_time = P.PortamentoTime, md_mono = P.MonoMode } do
+	tg_set[p] = M[name]
 end
--- setModController: the range, or one bit of the target
+-- setModController (once C++): the range, or one bit of the target
 for i, m in ipairs(Mod) do
 	local base = P.MWRange + (i - 1) * 4
-	tg_set[base] = function(s, v) s[m[1]] = u8(v) end
+	local set_target = M["md_" .. m[2]]
+	tg_set[base] = M["md_" .. m[1]]
 	for bitno = 0, 2 do
-		tg_set[base + 1 + bitno] = function(s, v)
-			local mask = lshift(1, bitno)
+		local mask = lshift(1, bitno)
+		tg_set[base + 1 + bitno] = function(tg, v)
+			local bits = tgs[tg][m[2]]
 			if clamp(u8(v), 0, 1) == 1 then
-				s[m[2]] = band(bor(s[m[2]], mask), 255)
+				bits = bor(bits, mask)
 			else
-				s[m[2]] = band(s[m[2]], bxor(mask, 255))
+				bits = band(bits, bxor(mask, 255))
 			end
+			set_target(tg, band(bits, 255))
 		end
 	end
 end
 
-local voice_set = {
-	[P.VoiceBank] = bank_select, [P.VoiceBankMSB] = bank_msb,
-	[P.VoiceBankLSB] = bank_lsb, [P.Program] = program_change,
-}
+tg_set[P.VoiceBank], tg_set[P.VoiceBankMSB] = bank_select, bank_msb
+tg_set[P.VoiceBankLSB], tg_set[P.Program] = bank_lsb, program_change
 
+-- Active TGs only
 function M.md_tg_set(tg, p, v)
-	if voice_set[p] then
-		if tg < active then	-- md_tg_set: active TGs only
-			trace.write("synth", "tg_set tg=%d p=%d v=%d", tg, p, int(v))
-			voice_set[p](tg, v)
-		end
-		return
-	end
-	N.md_tg_set(tg, p, v)
-	local s = state(tg)
 	local set = tg_set[p]
-	if s and set then
-		set(s, int(v))
+	if set and state(tg) then
+		trace.write("synth", "tg_set tg=%d p=%d v=%d", tg, p, int(v))
+		set(tg, v)
 	end
 end
 

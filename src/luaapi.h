@@ -177,12 +177,11 @@ extern "C"
 	X (void, md_breath, (unsigned nTG, unsigned nValue))		\
 	X (void, md_foot, (unsigned nTG, unsigned nValue))		\
 	X (void, md_aftertouch, (unsigned nTG, unsigned nValue))	\
-	X (void, md_tg_set, (unsigned nTG, unsigned nParameter, int nValue)) \
 	X (void, md_global_set, (unsigned nParameter, int nValue))	\
 	X (void, md_master_volume, (float fVolume))			\
 	X (void, md_controllers_refresh, (unsigned nTG))		\
-	/* Setters of one TG value. Unlike md_tg_set, these call the */	\
-	/* CMiniDexed method directly, as the C++ MIDI handler does. */	\
+	/* Setters of one TG value (lua/synth.lua md_tg_set maps the */	\
+	/* menu's parameter numbers to them). */			\
 	/* nTG < md_tg_max(); inactive TGs are ignored by the synth. */	\
 	LUAAPI_TG_SETTER_LIST (LUAAPI_TG_SETTER_DECL, X)		\
 	X (void, md_op_mask, (unsigned nTG, unsigned nMask))		\
