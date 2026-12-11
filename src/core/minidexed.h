@@ -48,6 +48,7 @@
 #include "effect_platervbstereo.h"
 #include "effect_dattorro.h"
 #include "effect_delay.h"
+#include "effect_chorus.h"
 #include "net/network.h"
  
 class CMiniDexed
@@ -169,6 +170,14 @@ public:
 	void SetDelayParameter (unsigned nParameter, float fValue);
 	float GetDelayParameter (unsigned nParameter) const;
 
+	// The chorus (CChorus::TParameter): an insert on the TGs' mix, before
+	// the delay and the reverb are added
+	void SetChorusParameter (unsigned nParameter, float fValue);
+	float GetChorusParameter (unsigned nParameter) const;
+
+	// Silences every effect's tail (the reverbs, the delay, the chorus)
+	void ClearEffects (void);
+
 	// Curves (curves.h, lua/curves.lua). ApplyCurve sets a target (audio
 	// core), not its setting; RestoreCurveTarget applies the setting again.
 	// GetCurveTarget: the setting, or what is applied now (NAN if it cannot
@@ -183,11 +192,18 @@ public:
 	void SetMute (bool bMute);		// a full reset unmutes
 	bool IsMuted (void) const	{ return m_bMute; }
 
+	// The output's fade: a gain (0..1, after the master volume) that moves
+	// to fTarget over fMillis per whole step (0: in one buffer). A full
+	// reset sets it to 1. GetFade: the gain the last buffer ended at.
+	void SetFade (float fTarget, float fMillis);
+	float GetFade (void) const	{ return m_fFade; }
+
 	CNetwork *GetNetwork (void) { return &m_Network; }
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
 	void ProcessSound (void);
+	float32_t OutputGain (unsigned nFrames);	// for this buffer
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	enum TCoreStatus
@@ -253,6 +269,7 @@ private:
 	CDattorroReverb *m_pDattorro;
 	volatile unsigned m_nReverbType;	// TReverbType
 	CFeedbackDelay *m_pDelay;
+	CChorus *m_pChorus;
 	AudioStereoMixer<CConfig::AllToneGenerators>* tg_mixer;
 	AudioStereoMixer<CConfig::AllToneGenerators>* reverb_send_mixer;
 
@@ -264,6 +281,9 @@ private:
 	int m_nReverbLevel;		// ParameterReverbLevel
 	float32_t m_fMasterVolumeSetting;	// nMasterVolume without a curve
 	volatile bool m_bMute;
+	volatile float32_t m_fFadeTarget;
+	volatile float32_t m_fFadeStep;		// per sample
+	volatile float32_t m_fFade;		// the audio core's
 
 	CCurves m_Curves;
 	static void ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue, void *pParam);

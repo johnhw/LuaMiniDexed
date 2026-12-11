@@ -187,6 +187,15 @@ extern "C"
 	/* clamped (lua/synth.lua) */ \
 	X (void, md_delay_set, (unsigned nParameter, float fValue)) \
 	X (float, md_delay_get, (unsigned nParameter)) \
+	/* The chorus's parameters (CChorus::TParameter), clamped */ \
+	X (void, md_chorus_set, (unsigned nParameter, float fValue)) \
+	X (float, md_chorus_get, (unsigned nParameter)) \
+	/* Silence every effect's tail (reverbs, delay, chorus) */ \
+	X (void, md_fx_clear, (void)) \
+	/* The output's fade (CMiniDexed::SetFade): to fTarget (0..1) over */ \
+	/* fMs; fTarget < 0: only ask. Returns the gain the last buffer */ \
+	/* ended at. A full reset sets it to 1. */ \
+	X (float, md_fade, (float fTarget, float fMs)) \
 	/* Mute (nOn 1) or unmute (0) the output; -1: only ask. Returns the */ \
 	/* state before. A full reset unmutes. */ \
 	X (int, md_mute, (int nOn)) \

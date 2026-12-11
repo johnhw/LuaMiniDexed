@@ -164,6 +164,28 @@ float md_delay_get (unsigned nParameter)
 	return s_pSynth != 0 ? s_pSynth->GetDelayParameter (nParameter) : 0.0f;
 }
 
+void md_chorus_set (unsigned nParameter, float fValue)
+{
+	if (s_pSynth != 0) s_pSynth->SetChorusParameter (nParameter, fValue);
+}
+
+float md_chorus_get (unsigned nParameter)
+{
+	return s_pSynth != 0 ? s_pSynth->GetChorusParameter (nParameter) : 0.0f;
+}
+
+void md_fx_clear (void)
+{
+	if (s_pSynth != 0) s_pSynth->ClearEffects ();
+}
+
+float md_fade (float fTarget, float fMs)
+{
+	if (s_pSynth == 0) return 1.0f;
+	if (fTarget >= 0.0f) s_pSynth->SetFade (fTarget, fMs);
+	return s_pSynth->GetFade ();
+}
+
 void md_tg_param (unsigned nTG, unsigned nParam, int nValue)
 {
 	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators && nParam < TGParamCount)

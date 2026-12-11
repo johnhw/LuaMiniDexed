@@ -50,6 +50,14 @@ delay = {
 	reverb_send = 0,   -- how much of the echoes go on into the reverb, 0-1
 }
 
+-- Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off
+chorus = {
+	rate = 0.6,  -- Hz, the sweep, 0.05-5
+	depth = 2,   -- ms, each voice's sweep either side of the delay, 0-5
+	delay = 12,  -- ms, the voices' centre, 5-30
+	level = 0,   -- the voices' level, 0-1 (0: off; 1: as loud as the dry)
+}
+
 -- MIDI
 midi = {
 	baud_rate = 31250,
@@ -72,6 +80,7 @@ midi = {
 performance = {
 	select_channel = 0,      -- program changes on this channel (1-16, 17: any) select performances; 0: they select voices
 	select_to_load = false,  -- the menu loads a performance only when it is selected
+	fade_ms = 20,            -- ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on
 }
 
 -- Display size (characters)

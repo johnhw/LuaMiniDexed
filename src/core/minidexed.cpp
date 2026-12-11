@@ -59,6 +59,9 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nReverbLevel (99),
 	m_fMasterVolumeSetting (1.0f),
 	m_bMute (false),
+	m_fFadeTarget (1.0f),
+	m_fFadeStep (1.0f),
+	m_fFade (1.0f),
 	m_Curves (ApplyCurveStub, this)
 {
 	assert (m_pConfig);
@@ -215,6 +218,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nReverbType = ReverbTypePlate;
 	// END setup reverb
 	m_pDelay = new CFeedbackDelay (pConfig->GetSampleRate ());
+	m_pChorus = new CChorus (pConfig->GetSampleRate ());
 
 	// main.lua sets the defaults (synth.boot)
 };
@@ -695,7 +699,7 @@ void CMiniDexed::ProcessSound (void)
 		float32_t SampleBuffer[nFrames];
 		m_pTG[0]->getSamples (SampleBuffer, nFrames);
 
-		float32_t fMasterVolume = m_bMute ? 0.0f : nMasterVolume.load (std::memory_order_relaxed);
+		float32_t fMasterVolume = OutputGain (nFrames);
 		ScaleRamp (SampleBuffer, nFrames, m_fMasterVolumeApplied, fMasterVolume);
 		m_fMasterVolumeApplied = fMasterVolume;
 
@@ -766,7 +770,7 @@ void CMiniDexed::ProcessSound (void)
 		// Audio signal path after tone generators starts here
 		//
 
-		float32_t fMasterVolume = m_bMute ? 0.0f : nMasterVolume.load (std::memory_order_relaxed);
+		float32_t fMasterVolume = OutputGain (nFrames);
 
 		if (m_bQuadDAC8Chan) {
 			// This is only supported when there are 8 TGs
@@ -828,6 +832,14 @@ void CMiniDexed::ProcessSound (void)
 				tg_mixer->doAddMix(i,m_OutputLevel[i]);
 			}
 			// END TG mixing
+
+			// The chorus: an insert on the TGs' mix
+			if (!m_pChorus->IsOff ())
+			{
+				m_ReverbSpinLock.Acquire ();
+				m_pChorus->Process (SampleBuffer[indexL], SampleBuffer[indexR], nFrames);
+				m_ReverbSpinLock.Release ();
+			}
 
 			// BEGIN adding the effects: the delay, then the reverb, both fed
 			// from the reverb's send; the delay's echoes go on into the reverb
@@ -1004,6 +1016,76 @@ float CMiniDexed::GetDelayParameter (unsigned nParameter) const
 	return m_pDelay->GetParameter ((CFeedbackDelay::TParameter) nParameter);
 }
 
+void CMiniDexed::SetChorusParameter (unsigned nParameter, float fValue)
+{
+	if (nParameter >= CChorus::ParameterUnknown)
+	{
+		return;
+	}
+
+	TRACE (TraceSynth, "chorus p=%u v=%d", nParameter, (int) lrintf (fValue * 1000.0f));
+
+	m_ReverbSpinLock.Acquire ();
+	m_pChorus->SetParameter ((CChorus::TParameter) nParameter, fValue);
+	m_ReverbSpinLock.Release ();
+}
+
+float CMiniDexed::GetChorusParameter (unsigned nParameter) const
+{
+	return m_pChorus->GetParameter ((CChorus::TParameter) nParameter);
+}
+
+void CMiniDexed::ClearEffects (void)
+{
+	TRACE (TraceSynth, "fx_clear");
+
+	m_ReverbSpinLock.Acquire ();
+	reverb->clear ();
+	m_pDattorro->Clear ();
+	m_pDelay->Clear ();
+	m_pChorus->Clear ();
+	m_ReverbSpinLock.Release ();
+}
+
+void CMiniDexed::SetFade (float fTarget, float fMillis)
+{
+	if (!(fTarget >= 0.0f))		// also NAN
+	{
+		fTarget = 0.0f;
+	}
+	if (fTarget > 1.0f)
+	{
+		fTarget = 1.0f;
+	}
+	float fSamples = fMillis * m_pConfig->GetSampleRate () / 1000.0f;
+
+	TRACE (TraceSynth, "fade v=%d ms=%d", (int) lrintf (fTarget * 1000.0f), (int) lrintf (fMillis));
+
+	m_fFadeStep = fSamples >= 1.0f ? 1.0f / fSamples : 1.0f;
+	m_fFadeTarget = fTarget;
+}
+
+// The master volume (0 muted), times the fade, which moves towards its
+// target by its step a sample (the caller ramps to the result over the
+// buffer)
+float32_t CMiniDexed::OutputGain (unsigned nFrames)
+{
+	float32_t fTarget = m_fFadeTarget;
+	float32_t fStep = m_fFadeStep * nFrames;
+	float32_t fFade = m_fFade;
+	if (fFade < fTarget)
+	{
+		fFade = fFade + fStep < fTarget ? fFade + fStep : fTarget;
+	}
+	else if (fFade > fTarget)
+	{
+		fFade = fFade - fStep > fTarget ? fFade - fStep : fTarget;
+	}
+	m_fFade = fFade;
+
+	return m_bMute ? 0.0f : fFade * nMasterVolume.load (std::memory_order_relaxed);
+}
+
 void CMiniDexed::SetMasterVolume (float32_t fVolume)
 {
 	TRACE (TraceSynth, "master_volume v=%d", (int) (fVolume * 1000000.0f + 0.5f));
@@ -1036,6 +1118,8 @@ void CMiniDexed::Silence (void)
 	}
 
 	m_bMute = false;
+	m_fFadeStep = 1.0f;
+	m_fFadeTarget = 1.0f;
 
 	m_nTuneOffset = 0;
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
@@ -1178,6 +1262,15 @@ void CMiniDexed::DumpEngine (int nTG, char *pBuffer, unsigned nSize)
 			{
 				n += snprintf (pBuffer + n, nSize - n, " %d",
 					       (int) lrintf (GetDelayParameter (i) * 1000.0f));
+			}
+		}
+		if (GetChorusParameter (CChorus::ParameterLevel) > 0.0f)
+		{
+			n += snprintf (pBuffer + n, nSize - n, " chorus");	// in thousandths
+			for (unsigned i = 0; i < CChorus::ParameterUnknown && n < nSize; i++)
+			{
+				n += snprintf (pBuffer + n, nSize - n, " %d",
+					       (int) lrintf (GetChorusParameter (i) * 1000.0f));
 			}
 		}
 		return;

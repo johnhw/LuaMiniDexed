@@ -539,6 +539,31 @@ function M.set_reverb(r)
 	end
 end
 
+-- An effect's parameters by name, with the natives that set and get them
+-- (by index, in the C++ TParameter order): returns get-or-set(name,
+-- value), which sets the parameter if value is given (clamped) and returns
+-- it (nil: no such parameter), and set-all(t), which sets those of t that
+-- differ (a settings section).
+local function effect(names, set, get)
+	local id = {}
+	for i, name in ipairs(names) do id[name] = i - 1 end
+	local function param(name, value)
+		local i = id[name]
+		if not i then return nil end
+		if value ~= nil then set(i, value) end
+		return get(i)
+	end
+	local function set_all(t)
+		for _, name in ipairs(names) do
+			local v = t[name]
+			if v ~= nil and math.abs(param(name) - v) > 1e-6 then
+				param(name, v)
+			end
+		end
+	end
+	return param, set_all
+end
+
 -- The feedback delay's parameters, in CFeedbackDelay::TParameter order (see
 -- src/audio/effect_delay.h for their units and ranges). It is fed from the
 -- reverb's send; level 0 turns it off.
@@ -546,30 +571,19 @@ M.DelayParameters = {
 	"time_left", "time_right", "feedback", "tone", "ping_pong", "level",
 	"reverb_send",
 }
-local delay_id = {}
-for i, name in ipairs(M.DelayParameters) do delay_id[name] = i - 1 end
+-- M.delay(name[, value]); M.set_delay(t) (config's delay section)
+M.delay, M.set_delay = effect(M.DelayParameters,
+	function(i, v) N.md_delay_set(i, v) end, function(i) return N.md_delay_get(i) end)
 
--- One of the delay's parameters by name: set to value if given (clamped);
--- returns it (nil: no such parameter)
-function M.delay(name, value)
-	local id = delay_id[name]
-	if not id then return nil end
-	if value ~= nil then N.md_delay_set(id, value) end
-	return N.md_delay_get(id)
-end
+-- The chorus's parameters, in CChorus::TParameter order (see
+-- src/audio/effect_chorus.h). An insert on the TGs' mix; level 0 turns it
+-- off.
+M.ChorusParameters = { "rate", "depth", "delay", "level" }
+-- M.chorus(name[, value]); M.set_chorus(t) (config's chorus section)
+M.chorus, M.set_chorus = effect(M.ChorusParameters,
+	function(i, v) N.md_chorus_set(i, v) end, function(i) return N.md_chorus_get(i) end)
 
--- The delay of the settings (config's delay section). Only what differs is
--- set.
-function M.set_delay(d)
-	for _, name in ipairs(M.DelayParameters) do
-		local v = d[name]
-		if v ~= nil and math.abs(M.delay(name) - v) > 1e-6 then
-			M.delay(name, v)
-		end
-	end
-end
-
--- The start-up (main.lua): the master volume, the reverb, the delay and the
+-- The start-up (main.lua): the master volume, the effects and the
 -- performance select channel from the settings, the defaults above, and
 -- program 0 of each TG's bank (with that voice's own transpose).
 function M.boot(cfg)
@@ -577,6 +591,7 @@ function M.boot(cfg)
 	N.md_master_volume(cfg.sound.master_volume / 127)
 	M.set_reverb(cfg.reverb)
 	M.set_delay(cfg.delay)
+	M.set_chorus(cfg.chorus)
 	for _, g in ipairs(d.globals) do
 		M.md_global_set(M.G[g[1]], g[2])
 	end

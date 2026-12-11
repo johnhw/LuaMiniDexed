@@ -32,6 +32,10 @@ local SelectChannel = S.G.PerformanceSelectChannel
 M.ReadChunk = 512
 M.WriteChunk = 512
 
+-- ms the output fades out before a performance is applied, and in after
+-- (config's performance.fade_ms); 0: no fade, and the notes go on
+M.fade_ms = 20
+
 
 ---------------------------------------------------------------------------
 -- State
@@ -261,8 +265,32 @@ local function voice_from_text(text)
 	return voice
 end
 
+-- Before a performance is applied. Its TGs change over several main-loop
+-- passes, and a voice changed under a sounding note can crack: so the output
+-- fades out first, then the notes stop and the effects' tails (of the
+-- performance before) are cleared. Without a fade, the notes go on. Either
+-- way the controllers come to rest: a wheel left up does not carry its
+-- modulation into the new performance.
+local function quiet()
+	local midi = require "midi"	-- (midi.lua requires this module)
+	local ms = M.fade_ms
+	if ms > 0 then
+		N.md_fade(0, ms)
+		-- if the audio is not running, the fade does not move: not for ever
+		local limit = tonumber(N.md_clock_us()) + (2 * ms + 50) * 1000
+		while N.md_fade(-1, 0) > 0 and tonumber(N.md_clock_us()) < limit do
+			yield("fade out")
+		end
+		midi.panic()
+		N.md_fx_clear()
+	else
+		for t = 0, N.md_tg_count() - 1 do midi.reset_controllers(t) end
+	end
+end
+
 -- LoadPerformanceParameters, one TG per step
 local function apply(p)
+	quiet()
 	for t = 0, N.md_tg_max() - 1 do
 		local tg = p.tg[t]
 		S.md_bank_select(t, tg.BankNumber)
@@ -305,6 +333,7 @@ local function apply(p)
 		if s[3] == "bool" then v = v and 1 or 0 end
 		S.md_global_set(i - 1, v)	-- ParameterCompressorEnable ...
 	end
+	if M.fade_ms > 0 then N.md_fade(1, M.fade_ms) end
 	S.display_changed()
 	hooks.run("performance.applied", p)
 end
@@ -584,6 +613,7 @@ function M.start(cfg)
 		st.perfs = perf.list_performances(st.banks, 0)
 	end
 	set_performance(0)
+	M.fade_ms = cfg.performance.fade_ms
 end
 
 return M

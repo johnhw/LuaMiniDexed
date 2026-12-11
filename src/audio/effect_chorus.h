@@ -1,0 +1,89 @@
+//
+// effect_chorus.h
+//
+// A three-voice chorus: the stereo input, as mono, into one delay line read
+// at three taps. Each tap's delay is swept by the same LFO, a third of a
+// cycle apart (as the string ensembles' choruses do), and the taps are
+// spread left, centre and right. An insert: it adds the wet signal to the
+// buffers it is given, at its level.
+//
+// Cheap: per sample, one write, three interpolated reads and the LFO (four
+// multiplies for the three phases).
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+#ifndef _effect_chorus_h
+#define _effect_chorus_h
+
+#include <arm_math.h>
+#include "delayline.h"
+
+class CChorus
+{
+public:
+	// Each is clamped to its range
+	enum TParameter
+	{
+		ParameterRate,		// Hz, the sweep, 0.05..5
+		ParameterDepth,		// ms, each tap's sweep either side of the
+					// delay, 0..5 (at most the delay less 1 ms)
+		ParameterDelay,		// ms, the taps' centre, 5..30
+		ParameterLevel,		// 0..1, the wet signal added (0: off; 1:
+					// as loud as the dry)
+		ParameterUnknown
+	};
+
+	CChorus (float32_t fSampleRate);
+	~CChorus (void);
+
+	void SetParameter (TParameter Parameter, float fValue);
+	float GetParameter (TParameter Parameter) const;
+
+	// Off: the level is 0 and has ramped there; Process need not be called.
+	// Turned on again, it starts from silence.
+	bool IsOff (void) const
+	{
+		return m_fLevel == 0.0f && m_fLevelApplied == 0.0f;
+	}
+
+	void Clear (void);
+
+	// Adds the wet signal to pL and pR (nFrames in each)
+	void Process (float32_t *pL, float32_t *pR, unsigned nFrames);
+
+private:
+	void ApplyDelay (void);
+
+private:
+	float32_t m_fSampleRate;
+	CDelayLine m_Line;
+
+	float m_fParameter[ParameterUnknown];
+
+	// The values the audio uses (from the parameters)
+	float32_t m_fDelay;		// samples
+	float32_t m_fExcursion;		// samples
+	float32_t m_fLFOStep;		// 2 sin (pi f / fs)
+	float32_t m_fLevel;
+	float32_t m_fLevelApplied;	// ramps to m_fLevel over a block
+
+	// The LFO, in quadrature
+	float32_t m_fSin;
+	float32_t m_fCos;
+};
+
+#endif

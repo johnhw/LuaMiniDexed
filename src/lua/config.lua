@@ -51,6 +51,7 @@ M.sections = {
 	{ "engine", "Synthesizer" },
 	{ "reverb", "Reverb: the type, and Dattorro's own parameters (the performance sets the size, damping, low pass and diffusion of either)" },
 	{ "delay", "Feedback delay: fed from each TG's reverb send, each echo darker than the last; level 0 is off" },
+	{ "chorus", "Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off" },
 	{ "midi", "MIDI" },
 	{ "performance", "Performances" },
 	{ "display", "Display size (characters)" },
@@ -126,6 +127,10 @@ M.schema = {
 	{ "delay.ping_pong",			"real",   0,		"0-1: 1 bounces the echoes between left and right" },
 	{ "delay.level",			"real",   0,		"the echoes' level, 0-1 (0: off)" },
 	{ "delay.reverb_send",			"real",   0,		"how much of the echoes go on into the reverb, 0-1" },
+	{ "chorus.rate",			"real",   0.6,		"Hz, the sweep, 0.05-5" },
+	{ "chorus.depth",			"real",   2,		"ms, each voice's sweep either side of the delay, 0-5" },
+	{ "chorus.delay",			"real",   12,		"ms, the voices' centre, 5-30" },
+	{ "chorus.level",			"real",   0,		"the voices' level, 0-1 (0: off; 1: as loud as the dry)" },
 
 	{ "midi.thru",				"thru",   nil,		"e.g. { from = \"umidi1\", to = \"ttyS1\" }" },
 	{ "midi.thru2",				"thru",   nil,		"a second thru route" },
@@ -143,6 +148,7 @@ M.schema = {
 
 	{ "performance.select_channel",		"number", 0, "program changes on this channel (1-16, 17: any) select performances; 0: they select voices" },
 	{ "performance.select_to_load",		"bool", false, "the menu loads a performance only when it is selected" },
+	{ "performance.fade_ms",		"real", 20, "ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on" },
 
 	{ "display.columns",			"number", 16,		"20 for a 128-pixel SSD1306, 15 for a 240-pixel ST7789" },
 	{ "display.rows",			"number", 2,		"4 for a 128x64 SSD1306" },
