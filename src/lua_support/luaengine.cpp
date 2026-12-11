@@ -498,7 +498,7 @@ int CLuaEngine::Print (lua_State *L)
 	lua_pop (L, 1);				// tostring
 
 	luaL_pushresult (&Buffer);
-	LOGNOTE ("%s", lua_tostring (L, -1));
+	md_log (LogNotice, lua_tostring (L, -1));
 
 	return 0;
 }

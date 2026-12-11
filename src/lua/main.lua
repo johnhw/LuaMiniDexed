@@ -93,6 +93,9 @@ end
 -- it set none of the state. Each step is { name, function(cfg) }; a script
 -- may add or replace steps before main.start() runs.
 M.boot = {
+	{ "log", function(cfg)		-- debug.log
+		require("logging").set(cfg.debug.log)
+	end },
 	{ "restore", function(cfg)	-- lua.restore_modules (not in safe mode)
 		if cfg.lua.restore_modules and not MINIDEXED_SAFE then
 			M.restore_modules()
@@ -123,6 +126,11 @@ M.boot = {
 	end },
 	{ "console", function()
 		console.start()
+	end },
+	{ "demo", function(cfg)		-- debug.demo: a scale until a note on
+		if cfg.debug.demo then
+			require("demo").start(cfg.debug.demo_channel, cfg.debug.demo_step)
+		end
 	end },
 	{ "profile", function(cfg)	-- debug.profile: the longest audio chunk
 		if cfg.debug.profile then

@@ -187,6 +187,10 @@ tuning = {
 
 -- Debugging
 debug = {
+	log = "debug",      -- off, error, warning, notice or debug: the log lines written (off: none, C++'s neither)
 	midi_dump = false,
 	profile = false,
+	demo = false,       -- at boot, play a C major scale until the first note on arrives
+	demo_step = 500,    -- ms a note of the demo lasts
+	demo_channel = 1,   -- MIDI channel 1..16 the demo plays on (as if received there)
 }

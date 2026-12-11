@@ -75,6 +75,28 @@ commands.echo = { function(_, rest)
 	log("%s", rest)
 end, "TEXT", "write TEXT to the log" }
 
+commands.log = { function(args)
+	local logging = require "logging"
+	if args[1] then
+		local ok, err = logging.set(args[1])
+		if not ok then return log("%s", err) end
+	end
+	log("log: %s", logging.level())
+end, "[off|error|warning|notice|debug]", "the log level (off: this console says nothing either)" }
+
+commands.demo = { function(args)
+	local demo = require "demo"
+	if args[1] == "off" then
+		demo.stop()
+	elseif args[1] == "on" or args[1] == nil then
+		local ok, err = demo.start(tonumber(args[2]), tonumber(args[3]))
+		if not ok then return log("%s", err) end
+	else
+		return log("demo: on [CHANNEL [MS]] or off")
+	end
+	log("demo: %s", demo.running() and "on" or "off")
+end, "[on [CHANNEL [MS]]|off]", "the demo: a C major scale until a note on arrives" }
+
 commands.midi = { function(args)
 	local device = DefaultMIDIDevice
 	local first = 1

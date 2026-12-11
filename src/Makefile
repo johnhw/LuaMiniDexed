@@ -26,6 +26,15 @@ EXTRACLEAN = $(OBJS) $(OBJS:.o=.d)
 
 OPTIMIZE = -O3
 
+# make NOLOG=1: a build without log output, for speed. The C++ log lines
+# (support/nolog.h) and Lua's (print, md_log) are compiled out, and the
+# logger writes nothing from the start (Circle's own lines neither); the
+# debug.log setting cannot turn them on. Panics still halt.
+ifeq ($(NOLOG),1)
+DEFINE += -DMINIDEXED_NOLOG
+EXTRAINCLUDE += -include support/nolog.h
+endif
+
 include ./Synth_Dexed.mk
 include ./LuaJIT.mk
 include ./Rules.mk

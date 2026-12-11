@@ -72,7 +72,8 @@ M.sections = {
 --   kind:  "number" (whole, 0 to 4294967295), "cents" (-2400..2400, not
 --          only whole), "buttons", "encoders" (lists, see button and
 --          encoder below), "bool", "string", "ip" (a string "a.b.c.d" or
---          { a, b, c, d }; unset by default), or one resolved below:
+--          { a, b, c, d }; unset by default), "log" (a level name, as
+--          M.LogLevels), or one resolved below:
 --          "engine", "thru", "tgs", "polyphony", "chunk"
 --   default: nil for the kinds whose default depends on the platform; a
 --          table is copied for each load
@@ -206,13 +207,18 @@ M.schema = {
 	{ "tuning.keymap",			"string", nil,		"its Scala keyboard mapping (.kbm); none: note 60 is the first degree, A4 (69) 440 Hz" },
 	{ "tuning.offset",			"cents",  0,		"cents, -2400..2400: moves every TG (master tune)" },
 
+	{ "debug.log",				"log",    "debug",	"off, error, warning, notice or debug: the log lines written (off: none, C++'s neither)" },
 	{ "debug.midi_dump",			"bool",   false },
 	{ "debug.profile",			"bool",   false },
+	{ "debug.demo",				"bool",   false,	"at boot, play a C major scale until the first note on arrives" },
+	{ "debug.demo_step",			"number", 500,		"ms a note of the demo lasts" },
+	{ "debug.demo_channel",			"number", 1,		"MIDI channel 1..16 the demo plays on (as if received there)" },
 }
 
 M.LuaMaxInstructions = 10000000	-- then the file is stopped
 
 local ENGINE = { msfa = true, mki = true, opl = true }	-- (CConfig::GetEngineTypeId)
+M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }	-- (md_log_level)
 local DETENTS = { full = 4, half = 2, quarter = 1 }
 
 ---------------------------------------------------------------------------
@@ -383,6 +389,7 @@ local check = {
 	string = function (v) if type(v) == "string" then return v end end,
 	ip = ip,
 	engine = function (v) return type(v) == "string" and ENGINE[v:lower()] and v:lower() or nil end,
+	log = function (v) return type(v) == "string" and M.LogLevels[v:lower()] and v:lower() or nil end,
 	thru = function (v)
 		local from, to = thru(v)
 		if from then return { from = from, to = to } end
@@ -409,6 +416,7 @@ end
 local Expect = {
 	number = "a whole number from 0", bool = "true or false", string = "a string",
 	ip = "an IP address (\"a.b.c.d\")", engine = "msfa, mki or opl",
+	log = "off, error, warning, notice or debug",
 thru = "{ from = ..., to = ... }",
 	tgs = "a whole number", polyphony = "a whole number", chunk = "a whole number above 0",
 	cents = "a number from -2400 to 2400",

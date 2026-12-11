@@ -220,6 +220,14 @@ extern "C"
 	\
 	/* System (synthapi.cpp) */ \
 	X (void, md_reboot, (void)) \
+	/* The log. md_log: a line at nSeverity (1 error, 2 warning, 3 */ \
+	/* notice, 4 debug: Circle's TLogSeverity), written if the level */ \
+	/* allows it (Lua's print is a notice). md_log_level: 0 off (nothing */ \
+	/* is written, C++'s lines neither), 1-4: Lua's lines up to that */ \
+	/* severity (C++'s: up to loglevel= in cmdline.txt); nLevel < 0 only */ \
+	/* reads. Returns the previous level. */ \
+	X (void, md_log, (unsigned nSeverity, const char *pText)) \
+	X (int, md_log_level, (int nLevel)) \
 	/* A full reset after this tick (a new Lua state); bSafe: without the */ \
 	/* user's Lua files (luaengine.h) */ \
 	X (void, md_system_reset, (int bSafe)) \

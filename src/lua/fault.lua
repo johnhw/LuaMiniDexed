@@ -46,9 +46,9 @@ function M.report(where, err)
 	local first = err:match("^[^\n]*")
 	if not s or s.first ~= first then
 		seen[where] = { first = first, logged = t, quiet = 0 }
-		print(("fault: %s: %s"):format(where, err))
+		native.md_log(1, ("fault: %s: %s"):format(where, err))
 	elseif t - s.logged >= M.RepeatSeconds then
-		print(("fault: %s: %d more times: %s"):format(where, s.quiet + 1, first))
+		native.md_log(1, ("fault: %s: %d more times: %s"):format(where, s.quiet + 1, first))
 		s.logged, s.quiet = t, 0
 	else
 		s.quiet = s.quiet + 1

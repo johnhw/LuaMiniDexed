@@ -64,6 +64,10 @@ bool CKernel::Initialize (void)
 
 	mLogger.RegisterPanicHandler (PanicHandler);
 
+#ifdef MINIDEXED_NOLOG
+	md_log_level (0);		// nothing is logged (src/Makefile, NOLOG)
+#endif
+
 	// "trace=MASK" on the kernel command line traces from the start (the
 	// bits of TTraceCategory, e.g. 64 for the network bring-up)
 	unsigned nTraceMask = mOptions.GetAppOptionDecimal ("trace", 0);

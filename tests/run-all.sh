@@ -54,6 +54,7 @@ run fault "$TESTS/run-fault.sh"
 run watchdog "$TESTS/run-watchdog.sh"
 run sdlua "$TESTS/run-sdlua.sh"
 run gpio "$TESTS/run-gpio.sh"
+run debug "$TESTS/run-debug.sh"
 
 if [ ${#FAILED[@]} -eq 0 ]; then
 	echo "ALL PASSED"

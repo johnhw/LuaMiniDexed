@@ -33,6 +33,7 @@
 #include <circle/synchronize.h>
 #include <circle/gpiopin.h>
 #include <circle/startup.h>
+#include <circle/logger.h>
 #include <assert.h>
 
 static CMiniDexed *s_pSynth = 0;
@@ -251,6 +252,69 @@ void md_midi_led (unsigned nPin, unsigned nFlashMs, int bActiveLow)
 void md_reboot (void)
 {
 	reboot ();
+}
+
+// The logger's device at log level 0: writes nothing. (Circle's
+// CNullDevice registers itself by name, which a static object cannot.)
+class CLogSink : public CDevice
+{
+public:
+	int Write (const void *pBuffer, size_t nCount) { return (int) nCount; }
+};
+
+// The log level (md_log_level); at 0 the logger writes to s_LogSink and
+// s_pLogTarget keeps its device. A NOLOG build (src/Makefile) is at level 0
+// from the start (CKernel::Initialize) and stays there.
+#ifndef MINIDEXED_NOLOG
+static volatile int s_nLogLevel = LogDebug;
+#else
+static volatile int s_nLogLevel = 0;
+#endif
+static CLogSink s_LogSink;
+static CDevice *s_pLogTarget = 0;
+
+void md_log (unsigned nSeverity, const char *pText)
+{
+#ifdef MINIDEXED_NOLOG
+	return;
+#endif
+	if (nSeverity == 0 || (int) nSeverity > s_nLogLevel)
+	{
+		return;
+	}
+
+	CLogger::Get ()->Write ("lua", (TLogSeverity) nSeverity, "%s", pText);
+}
+
+int md_log_level (int nLevel)
+{
+	int nPrevious = s_nLogLevel;
+	if (nLevel < 0)
+	{
+		return nPrevious;
+	}
+	if (nLevel > LogDebug)
+	{
+		nLevel = LogDebug;
+	}
+#ifdef MINIDEXED_NOLOG
+	nLevel = 0;
+#endif
+
+	CLogger *pLogger = CLogger::Get ();
+	if (nLevel == 0 && s_pLogTarget == 0)
+	{
+		s_pLogTarget = pLogger->GetTarget ();
+		pLogger->SetNewTarget (&s_LogSink);
+	}
+	else if (nLevel > 0 && s_pLogTarget != 0)
+	{
+		pLogger->SetNewTarget (s_pLogTarget);
+		s_pLogTarget = 0;
+	}
+	s_nLogLevel = nLevel;
+
+	return nPrevious;
 }
 
 void md_system_reset (int bSafe)

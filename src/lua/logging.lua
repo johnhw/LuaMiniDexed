@@ -1,0 +1,38 @@
+-- logging.lua: the log level (setting debug.log; the console's "log").
+--
+--   logging.set(name)   off, error, warning, notice or debug; nil, message
+--                       if it is not one of them
+--   logging.level()     the level's name
+--
+-- Lua's print writes a notice; fault.lua writes errors. At off nothing is
+-- written, C++'s lines neither, and print does nothing (its arguments are
+-- still evaluated: keep costly log lines behind a setting). A build made
+-- with NOLOG=1 (src/Makefile) is always off.
+
+local native = require "native"
+local config = require "config"
+
+local M = {}
+
+local Levels = config.LogLevels
+local Names = {}
+for name, n in pairs(Levels) do Names[n] = name end
+
+local print_ = print
+local function nop() end
+
+function M.set(name)
+	local n = type(name) == "string" and Levels[name:lower()]
+	if not n then
+		return nil, ("%s is not off, error, warning, notice or debug"):format(tostring(name))
+	end
+	native.md_log_level(n)
+	_G.print = native.md_log_level(-1) == 0 and nop or print_
+	return true
+end
+
+function M.level()
+	return Names[native.md_log_level(-1)]
+end
+
+return M

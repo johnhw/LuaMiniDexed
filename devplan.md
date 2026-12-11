@@ -945,6 +945,23 @@ how it is shown. The menus are lists built with `items(handler, { {name, param},
 parameter ranges are table constructors. The menu traces are unchanged. Comments that
 described the code by the C++ classes it replaced, or by plan phases, now describe it.
 
+**Debug features:**
+- Log level: the setting `debug.log` (off, error, warning, notice, debug; the console's
+  `log LEVEL` at runtime, `lua/logging.lua`). Lua's print is a notice, fault.lua's lines
+  are errors (`md_log(severity, text)`). At off the logger writes to a device that drops
+  everything (C++'s lines too, Circle's own included) and Lua's print is an empty
+  function. C++'s own lines below off follow Circle's `loglevel=` (cmdline.txt): its
+  logger's level is fixed at boot.
+- `make NOLOG=1` (or `NOLOG=1 ./build.sh`: make reads it from the environment): the C++
+  log lines are compiled out (`support/nolog.h`, force-included; LOGPANIC is kept),
+  `md_log` does nothing and the logger writes nothing from the kernel's start; the level
+  cannot be raised. Checked: it builds, boots and runs console commands in silence.
+- Demo mode: `debug.demo = true` plays a C major scale (`debug.demo_step` ms a note,
+  `debug.demo_channel`) through `midi.play` (as if received on the channel: whatever
+  the start-up performance has there) until the first note on from any device, which
+  plays as usual; a panic stops it too. `lua/demo.lua`, the console's `demo`.
+  Test: `tests/run-debug.sh`.
+
 ## Open problems
 
 1. **Main-loop stalls.**
