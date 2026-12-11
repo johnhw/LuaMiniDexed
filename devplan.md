@@ -1066,6 +1066,22 @@ the display on HDMI, is not done either: the HDMI screen is the log's.
   folder; NLST only its files), and MKD of an existing folder answers 450,
   not 550: `tools/deploy.py` now changes folder before listing and accepts
   both. Files written over FTP are dated 1980 (no clock).
+- **Stage 4, the effects by ear (I2S DAC, demo at 1.5 s a note, set over
+  FTP):** Dattorro's reverb, the plate, the feedback delay and the chorus
+  each work, and all three together (chorus, delay, Dattorro) play cleanly
+  with E.PIANO 1 on four TGs: no crackle, dropout or click. Settings liked:
+  - Dattorro: performance reverb size 90, high_damp 30, low_pass 75,
+    level 65; reverb.dattorro.size 1.5, predelay 50. (Size 99 with
+    dattorro.size 2 was too long; high_damp 5 with low_pass 99 too bright,
+    level 99 too wet.)
+  - Delay: level 0.8, tone 10000, feedback 0.5 (the defaults, level 0.4 and
+    tone 3000, were too quiet and too dark).
+  - Chorus: the defaults at level 0.6.
+  - With the default performance's reverb (low_pass 30: Dattorro's input
+    at about 600 Hz, high_damp 50) Dattorro sounds dull: those values suit
+    the plate. A sustained voice (FLUTE 1) hides the effects; E.PIANO 1 and
+    HARP 1 show them.
+  - A demo scale set from SD:/lua/startup.lua (demo.Scale) worked.
 - Found: Raspberry Pi Imager leaves the written card without a drive letter
   in Windows. The card is fine: assign one (Disk Management) or reinsert.
 
