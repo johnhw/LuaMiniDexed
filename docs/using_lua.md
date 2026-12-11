@@ -406,6 +406,34 @@ the log and takes commands:
 | `hooks` | Lists the handlers on each hook point |
 | `midi umidi1 90 3C 64` | Sends a MIDI message in, as if from a device |
 | `reset`, `reboot` | Resets or restarts |
+| `wait MS` | Waits before the next command, while everything else goes on |
+| `echo TEXT` | Writes a line to the log |
+
+### Commands at boot: `test/boot.cmd`
+
+If `SD:/test/boot.cmd` exists, its commands run at every boot, one per line. Lines that
+start with `#` are comments. This works without a serial port, and the commands and
+their results appear in the log, including on an HDMI screen. Use it to try things out
+or to run a test on a Pi with no serial adapter:
+
+```
+# Effects tour over the demo scale (debug.demo = true)
+wait 3000
+lua require("synth").reverb_type("dattorro")
+wait 10000
+lua require("synth").reverb_type("plate")
+lua require("synth").delay("level", 0.5)
+wait 10000
+lua require("synth").delay("level", 0)
+lua require("synth").chorus("level", 1)
+wait 10000
+lua require("synth").chorus("level", 0)
+echo effects tour done
+```
+
+The file must be `test\boot.cmd` on the card. Windows may hide a `.txt` that Notepad
+added to the name, so turn on file name extensions in Explorer to check. If the file is
+found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it running.
 
 ## Going further
 
