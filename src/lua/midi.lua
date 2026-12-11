@@ -304,7 +304,7 @@ end
 local send = M.send
 
 local function send_voice(tg, device, cable)
-	N.md_voice_dump(tg, voice_dump)
+	S.voice_dump(tg, voice_dump)
 	send(device, voice_dump, 163, cable)
 end
 
@@ -324,16 +324,16 @@ local function voice_sysex(tg, data, n, device, cable)
 	elseif n == 5 and data[3] == 0x09 then	-- bank dump request: not supported
 		return
 	end
-	local r = N.md_sysex_check(tg, data, n)
+	local r = S.sysex_check(tg, data, n)
 	if r == 100 then			-- one voice
-		S.md_voice_load(tg, data)
+		S.sysex_voice_load(tg, data)
 	elseif r == 200 then
 		log("bank bulk upload is not supported")
 	elseif r == 455 then			-- operators enabled
-		N.md_op_mask(tg, data[5])
+		S.md_op_mask(tg, data[5])
 	elseif r >= 300 and r < 500 then	-- voice parameter change
 		local offset = data[4] + band(data[3], 3) * 128
-		S.md_voice_data(tg, offset, data[5])
+		S.sysex_voice_data(tg, offset, data[5])
 		if offset == 134 then N.md_notes_off(tg, 0) end	-- algorithm
 	elseif r >= 500 and r < 600 then	-- voice request
 		send_voice(tg, device, cable)

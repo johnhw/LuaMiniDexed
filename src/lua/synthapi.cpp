@@ -202,31 +202,19 @@ void md_op_mask (unsigned nTG, unsigned nMask)
 	if (ValidTG (nTG)) s_pSynth->setOPMask ((uint8_t) nMask, nTG);
 }
 
-int md_sysex_check (unsigned nTG, const uint8_t *pMessage, unsigned nLength)
+void md_tg_voice (unsigned nTG, uint8_t *pVoice)
 {
-	if (!ValidTG (nTG) || nLength > 0xFFFF) return 0;
-	return s_pSynth->checkSystemExclusive (pMessage, (uint16_t) nLength, nTG);
+	if (ValidTG (nTG)) s_pSynth->GetVoice (nTG, pVoice);
 }
 
-// pMessage: a single voice dump (F0 43 0n 00 01 1B, 155 bytes, ...)
-void md_voice_load (unsigned nTG, const uint8_t *pMessage)
+void md_voice_load (unsigned nTG, const uint8_t *pVoice)
 {
-	if (ValidTG (nTG)) s_pSynth->loadVoiceParameters (pMessage, nTG);
+	if (ValidTG (nTG)) s_pSynth->LoadVoice (pVoice, nTG);
 }
 
-// As the C++ MIDI handler calls it: setVoiceDataElement (data, number),
-// with data the parameter offset and number its value
-void md_voice_data (unsigned nTG, unsigned nOffset, unsigned nValue)
+void md_voice_write (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsigned nSize)
 {
-	if (ValidTG (nTG)) s_pSynth->setVoiceDataElement ((uint8_t) nOffset, (uint8_t) nValue, nTG);
-}
-
-void md_voice_dump (unsigned nTG, uint8_t *pBuffer)
-{
-	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators)
-	{
-		s_pSynth->getSysExVoiceDump (pBuffer, nTG);
-	}
+	if (ValidTG (nTG)) s_pSynth->WriteVoice (nOffset, pData, nSize, nTG);
 }
 
 // User interface
@@ -277,21 +265,6 @@ void md_watchdog_kick (void)
 int md_safe_mode (void)
 {
 	return CLuaEngine::Get ()->IsSafe () ? 1 : 0;
-}
-
-// The menus (lua/menu.lua): the voice parameters
-
-// Copies a string into a Lua buffer; returns its full length
-static unsigned CopyString (const std::string &String, char *pBuffer, unsigned nSize)
-{
-	if (nSize > 0)
-	{
-		size_t nCopy = String.length () < nSize - 1 ? String.length () : nSize - 1;
-		memcpy (pBuffer, String.c_str (), nCopy);
-		pBuffer[nCopy] = 0;
-	}
-
-	return String.length ();
 }
 
 int md_curve_start (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nInterp,
@@ -368,37 +341,6 @@ unsigned md_lcd_chunk (unsigned nBytes)
 }
 
 
-// nOP: 0..5, or 6 (CMiniDexed::NoOP) for a voice parameter; nOffset: a
-// DexedVoiceOPParameters or DexedVoiceParameters value, or DEXED_OP_ENABLE
-int md_voice_param_get (unsigned nTG, unsigned nOP, unsigned nOffset)
-{
-	if (!ValidTG (nTG) || nOP > CMiniDexed::NoOP || nOffset > 21)
-	{
-		return 0;
-	}
-
-	return s_pSynth->GetVoiceParameter (nOffset, nOP, nTG);
-}
-
-void md_voice_param_set (unsigned nTG, unsigned nOP, unsigned nOffset, unsigned nValue)
-{
-	if (ValidTG (nTG) && nOP <= CMiniDexed::NoOP && nOffset <= 21)
-	{
-		s_pSynth->SetVoiceParameter (nOffset, nValue, nOP, nTG);
-	}
-}
-
-unsigned md_voice_name (unsigned nTG, char *pBuffer, unsigned nSize)
-{
-	return ValidTG (nTG) ? CopyString (s_pSynth->GetVoiceName (nTG), pBuffer, nSize)
-			     : CopyString ("", pBuffer, nSize);
-}
-
-void md_voice_name_set (unsigned nTG, const char *pName)
-{
-	if (ValidTG (nTG)) s_pSynth->SetVoiceName (pName, nTG);
-}
-
 void md_tg_controller (unsigned nTG, unsigned nKind, unsigned nRange, unsigned nAssign,
 		       unsigned nMode)
 {
@@ -433,16 +375,6 @@ void md_test_encoder (unsigned nEvent, unsigned nHoldSeconds)
 void md_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
 {
 	if (AnyTG (nTG)) s_pSynth->SetNoteLimits (nLow, nHigh, nShift, nTG);
-}
-
-void md_perf_voice_load (unsigned nTG, const uint8_t *pVoice)
-{
-	if (AnyTG (nTG)) s_pSynth->LoadPerformanceVoice (pVoice, nTG);
-}
-
-void md_tg_voice (unsigned nTG, uint8_t *pVoice)
-{
-	if (ValidTG (nTG)) s_pSynth->GetTGVoice (nTG, pVoice);
 }
 
 

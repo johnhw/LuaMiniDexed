@@ -38,22 +38,6 @@
 
 LOGMODULE ("minidexed");
 
-// Dexed's INIT VOICE (the voice data of an inactive TG)
-static const uint8_t InitVoice[155] =
-{
-	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	// OP6
-	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	// OP5
-	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	// OP4
-	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	// OP3
-	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	// OP2
-	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 99, 00, 01, 00, 07,	// OP1
-	99, 99, 99, 99, 50, 50, 50, 50,		// pitch EG rates and levels
-	00, 00, 01,				// algorithm, feedback, osc sync
-	35, 00, 00, 00, 01, 00,			// LFO
-	03, 24,					// pitch mod sensitivity, transpose
-	73, 78, 73, 84, 32, 86, 79, 73, 67, 69	// "INIT VOICE"
-};
-
 CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 			CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, FATFS *pFileSystem)
 :
@@ -122,7 +106,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		// Active the required number of active TGs
 		if (i<m_nToneGenerators)
 		{
-			m_uchOPMask[i] = 0b111111;	// All operators on
 
 			m_pTG[i] = new CDexedAdapter (m_nPolyphony, pConfig->GetSampleRate ());
 			assert (m_pTG[i]);
@@ -891,81 +874,8 @@ void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 	}
 }
 
-void CMiniDexed::SetVoiceParameter (uint8_t uchOffset, uint8_t uchValue, unsigned nOP, unsigned nTG)
-{
-	TRACE (TraceSynth, "voice_set tg=%u op=%u offset=%u v=%u", nTG, nOP, (unsigned) uchOffset, (unsigned) uchValue);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	assert (nOP <= 6);
-
-	if (nOP < 6)
-	{
-		nOP = 5 - nOP;		// OPs are in reverse order
-
-		if (uchOffset == DEXED_OP_ENABLE)
-		{
-			if (uchValue)
-			{
-				setOPMask(m_uchOPMask[nTG] | 1 << nOP, nTG);
-			}
-			else
-			{
-				setOPMask(m_uchOPMask[nTG] & ~(1 << nOP), nTG);
-			}
 
 
-			return;
-		}		
-	}
-
-	uchOffset += nOP * 21;
-	assert (uchOffset < 156);
-
-	m_pTG[nTG]->setVoiceDataElement (uchOffset, uchValue);
-}
-
-uint8_t CMiniDexed::GetVoiceParameter (uint8_t uchOffset, unsigned nOP, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return 0;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	assert (nOP <= 6);
-
-	if (nOP < 6)
-	{
-		nOP = 5 - nOP;		// OPs are in reverse order
-
-		if (uchOffset == DEXED_OP_ENABLE)
-		{
-			return !!(m_uchOPMask[nTG] & (1 << nOP));
-		}
-	}
-
-	uchOffset += nOP * 21;
-	assert (uchOffset < 156);
-
-	return m_pTG[nTG]->getVoiceDataElement (uchOffset);
-}
-
-std::string CMiniDexed::GetVoiceName (unsigned nTG)
-{
-	char VoiceName[11];
-	memset (VoiceName, 0, sizeof VoiceName);
-	VoiceName[0] = 32; // space
-	assert (nTG < CConfig::AllToneGenerators);
-
-	if (nTG < m_nToneGenerators)
-	{
-		assert (m_pTG[nTG]);
-		m_pTG[nTG]->getName (VoiceName);
-	}
-	std::string Result (VoiceName);
-	return Result;
-}
 
 // The gain of sample i of a buffer whose gain goes from fFrom (the last
 // buffer's) to fTo: a ramp over the buffer, so that a change does not click
@@ -1350,92 +1260,15 @@ void CMiniDexed::SetModTarget (unsigned nSource, uint8_t target, uint8_t nTG)
 	pTG->ControllersRefresh ();
 }
 
-void CMiniDexed::loadVoiceParameters(const uint8_t* data, uint8_t nTG)
-{
-	TRACE (TraceSynth, "voice_load tg=%u name=%.10s", (unsigned) nTG, (const char *) data + 145);
 
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	assert (m_pTG[nTG]);
 
-	uint8_t voice[161];
-
-	memcpy(voice, data, sizeof(uint8_t)*161);
-
-	// fix voice name
-	for (uint8_t i = 0; i < 10; i++)
-	{
-		if (voice[151 + i] > 126) // filter characters
-			voice[151 + i] = 32;
-	}
-
-	m_pTG[nTG]->loadVoiceParameters(&voice[6]);
-	m_pTG[nTG]->doRefreshVoice();
-	setOPMask(0b111111, nTG);
-
-}
-
-void CMiniDexed::setVoiceDataElement(uint8_t data, uint8_t number, uint8_t nTG)
-{
-	TRACE (TraceSynth, "voice_data tg=%u n=%u v=%u", (unsigned) nTG, (unsigned) number, (unsigned) data);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	m_pTG[nTG]->setVoiceDataElement(constrain(data, 0, 155),constrain(number, 0, 99));
-}
-
-int16_t CMiniDexed::checkSystemExclusive(const uint8_t* pMessage,const  uint16_t nLength, uint8_t nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return 0;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	return(m_pTG[nTG]->checkSystemExclusive(pMessage, nLength));
-}
-
-void CMiniDexed::getSysExVoiceDump(uint8_t* dest, uint8_t nTG)
-{
-	uint8_t checksum = 0;
-	uint8_t data[156];
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG < m_nToneGenerators)
-	{
-		assert (m_pTG[nTG]);
-		m_pTG[nTG]->getVoiceData(data);
-	}
-	else
-	{
-		// Not an active TG: the INIT VOICE
-		memcpy (data, InitVoice, sizeof InitVoice);
-	}
-
-	dest[0] = 0xF0; // SysEx start
-	dest[1] = 0x43; // ID=Yamaha
-	dest[2] = 0x00 | m_nMIDIChannel[nTG]; // 0x0c Sub-status 0 and MIDI channel
-	dest[3] = 0x00; // Format number (0=1 voice)
-	dest[4] = 0x01; // Byte count MSB
-	dest[5] = 0x1B; // Byte count LSB
-	for (uint8_t n = 0; n < 155; n++)
-	{
-		checksum -= data[n];
-		dest[6 + n] = data[n];
-	}
-	dest[161] = checksum & 0x7f; // Checksum
-	dest[162] = 0xF7; // SysEx end
-}
 
 void CMiniDexed::setOPMask(uint8_t uchOPMask, uint8_t nTG)
 {
 	TRACE (TraceSynth, "op_mask tg=%u mask=%u", (unsigned) nTG, (unsigned) uchOPMask);
 
-	m_uchOPMask[nTG] = uchOPMask;
-	m_pTG[nTG]->setOPAll (m_uchOPMask[nTG]);
+	m_pTG[nTG]->setOPAll (uchOPMask);
 }
 
 void CMiniDexed::setMasterVolume(float32_t vol)
@@ -1474,19 +1307,6 @@ void CMiniDexed::ChangeMasterVolume (int nDelta)
     }
 }
 
-void CMiniDexed::SetVoiceName (const std::string &VoiceName, unsigned nTG)
-{
-	TRACE (TraceSynth, "voice_name tg=%u name=%s", nTG, VoiceName.c_str ());
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	char Name[11];
-	strncpy(Name, VoiceName.c_str(),10);
-	Name[10] = '\0';
-	m_pTG[nTG]->setName (Name);
-}
 
 void CMiniDexed::ResetToDefaults (void)
 {
@@ -1586,7 +1406,7 @@ void CMiniDexed::SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsig
 
 // As LoadPerformanceParameters loads a performance's voice data (no trace).
 // Inactive TGs have no Dexed: C++ dereferenced its unset pointer there.
-void CMiniDexed::LoadPerformanceVoice (const uint8_t *pVoice, unsigned nTG)
+void CMiniDexed::LoadVoice (const uint8_t *pVoice, unsigned nTG)
 {
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;
@@ -1599,10 +1419,22 @@ void CMiniDexed::LoadPerformanceVoice (const uint8_t *pVoice, unsigned nTG)
 }
 
 // A TG's voice (156 bytes), for saving a performance
-void CMiniDexed::GetTGVoice (unsigned nTG, uint8_t *pVoice)
+void CMiniDexed::GetVoice (unsigned nTG, uint8_t *pVoice)
 {
 	assert (nTG < m_nToneGenerators);
 	m_pTG[nTG]->getVoiceData (pVoice);
+}
+
+void CMiniDexed::WriteVoice (unsigned nOffset, const uint8_t *pData, unsigned nSize, unsigned nTG)
+{
+	assert (nTG < CConfig::AllToneGenerators);
+	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+	assert (m_pTG[nTG]);
+
+	for (unsigned i = 0; i < nSize && nOffset + i < NUM_VOICE_PARAMETERS; i++)
+	{
+		m_pTG[nTG]->setVoiceDataElement (nOffset + i, pData[i]);
+	}
 }
 
 static CString FormatIP (u32 nIP)

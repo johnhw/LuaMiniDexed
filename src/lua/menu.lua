@@ -214,19 +214,7 @@ local function format_value(params, n, value)
 	return p and p.format and p.format(value) or tostring(value)
 end
 
----------------------------------------------------------------------------
--- Natives that return strings
-
-local buffer = ffi.new("char[256]")
-local function str(fn, ...)
-	local args = { ... }
-	args[#args + 1] = buffer
-	args[#args + 1] = 256
-	fn(unpack(args))
-	return ffi.string(buffer)
-end
-
-local function voice_name(tg) return str(N.md_voice_name, tg) end
+local function voice_name(tg) return S.md_voice_name(tg) end
 
 local display = require("display").write
 
@@ -553,13 +541,13 @@ function H.voice(event)
 	local tg = stack_tg(2)
 	local param = s.parameter
 	local p = M.VoiceParameters[param]
-	local value = N.md_voice_param_get(tg, NoOP, param)
+	local value = S.md_voice_param_get(tg, NoOP, param)
 
 	if event == Update or event == UpdateParameter then
 		-- nothing
 	elseif event == StepDown or event == StepUp then
 		value = step(value, p, event)
-		N.md_voice_param_set(tg, NoOP, param, value)
+		S.md_voice_param_set(tg, NoOP, param, value)
 	elseif is_shortcut(event) then
 		return tg_shortcut(event)
 	else
@@ -580,13 +568,13 @@ function H.op(event)
 	local op = s.stack_parameter[s.depth - 1]
 	local param = s.parameter
 	local p = M.OPParameters[param]
-	local value = N.md_voice_param_get(tg, op, param)
+	local value = S.md_voice_param_get(tg, op, param)
 
 	if event == Update or event == UpdateParameter then
 		-- nothing
 	elseif event == StepDown or event == StepUp then
 		value = step(value, p, event)
-		N.md_voice_param_set(tg, op, param, value)
+		S.md_voice_param_set(tg, op, param, value)
 	elseif is_shortcut(event) then
 		return op_shortcut(event)
 	else
@@ -594,7 +582,7 @@ function H.op(event)
 	end
 
 	local text
-	local fixed = N.md_voice_param_get(tg, op, OP.OscMode) ~= 0
+	local fixed = S.md_voice_param_get(tg, op, OP.OscMode) ~= 0
 	if param == OP.FreqCoarse then
 		if not fixed then
 			text = value == 0 and "0.50" or value .. ".00"
@@ -602,7 +590,7 @@ function H.op(event)
 			text = tostring(FixedMultiplier[value % 4])
 		end
 	elseif param == OP.FreqFine then
-		local coarse = N.md_voice_param_get(tg, op, OP.FreqCoarse)
+		local coarse = S.md_voice_param_get(tg, op, OP.FreqCoarse)
 		if not fixed then
 			local f = f32(1 + f32(value / 100))
 			f = f32(f * (coarse == 0 and 0.5 or coarse))
@@ -856,7 +844,7 @@ function H.text(event)
 
 	-- the voice name is written when a character changes, not when viewed
 	if s.parameter == 3 and (event == StepDown or event == StepUp) then
-		N.md_voice_name_set(tg, text)
+		S.md_voice_name_set(tg, text)
 	end
 
 	-- cursor on and moved to the character: ESC [?25h ESC [2;<column>H

@@ -116,17 +116,14 @@ public:
 	void setBreathControllerTarget (uint8_t v, uint8_t nTG)	{ SetModTarget (2, v, nTG); }
 	void setAftertouchRange (uint8_t v, uint8_t nTG)	{ SetModRange (3, v, nTG); }
 	void setAftertouchTarget (uint8_t v, uint8_t nTG)	{ SetModTarget (3, v, nTG); }
-	void loadVoiceParameters(const uint8_t* data, uint8_t nTG);
-	void setVoiceDataElement(uint8_t data, uint8_t number, uint8_t nTG);
-	void getSysExVoiceDump(uint8_t* dest, uint8_t nTG);
 	void setOPMask(uint8_t uchOPMask, uint8_t nTG);
-
-	int16_t checkSystemExclusive(const uint8_t* pMessage, const uint16_t nLength, uint8_t nTG);
 
 	// For lua/performance.lua, see synthapi.cpp
 	void SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsigned nTG);
-	void LoadPerformanceVoice (const uint8_t *pVoice, unsigned nTG);
-	void GetTGVoice (unsigned nTG, uint8_t *pVoice);
+	// The voice (156 bytes): the rest is lua/synth.lua's
+	void LoadVoice (const uint8_t *pVoice, unsigned nTG);	// all operators on
+	void GetVoice (unsigned nTG, uint8_t *pVoice);
+	void WriteVoice (unsigned nOffset, const uint8_t *pData, unsigned nSize, unsigned nTG);
 
 	// Every TG silent, the defaults applied (a full reset, before Lua is
 	// started again)
@@ -169,15 +166,6 @@ public:
 	void RestoreCurveTarget (unsigned nTarget, unsigned nTG);
 	float GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied);
 
-	void SetVoiceName (const std::string &VoiceName, unsigned nTG);
-
-	// access (global or OP-related) parameter of the active voice of a TG
-	static const unsigned NoOP = 6;		// for global parameters
-	void SetVoiceParameter (uint8_t uchOffset, uint8_t uchValue, unsigned nOP, unsigned nTG);
-	uint8_t GetVoiceParameter (uint8_t uchOffset, unsigned nOP, unsigned nTG);
-
-	std::string GetVoiceName (unsigned nTG);
-
 	void setMasterVolume (float32_t vol);
 	void ChangeMasterVolume (int nDelta);
 	int GetMasterVolume127() const { float32_t fVolume = nMasterVolume.load (std::memory_order_relaxed); return (int)(fVolume >= 1.0f ? 127 : (fVolume <= 0.0f ? 0 : sqrtf (fVolume) * 127.0f)); }
@@ -204,7 +192,6 @@ public:
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
-	uint8_t m_uchOPMask[CConfig::AllToneGenerators];
 	void ProcessSound (void);
 	const char* GetNetworkDeviceShortName() const;
 

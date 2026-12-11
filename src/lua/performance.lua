@@ -284,7 +284,7 @@ local function apply(p)
 		if tg.VoiceData ~= "" and t < N.md_tg_count() then
 			local v = voice_from_text(tg.VoiceData)
 			if v then
-				N.md_perf_voice_load(t, v)
+				S.md_voice_load(t, v)
 			else
 				print(("performance: VoiceData%d is not 156 hex bytes: ignored"):format(t + 1))
 			end

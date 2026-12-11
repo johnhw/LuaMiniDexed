@@ -125,7 +125,7 @@ M.initial = {
 	volume = 100, pan = 64, master_tune = 0, cutoff = 99, resonance = 0,
 	reverb_send = 0, pb_range = 2, pb_step = 0,
 	porta_mode = 0, porta_gliss = 0, porta_time = 0, mono = 0,
-	mw_range = 99, mw_target = 7, fc_range = 99, fc_target = 0,
+	op_mask = 63, mw_range = 99, mw_target = 7, fc_range = 99, fc_target = 0,
 	bc_range = 99, bc_target = 0, at_range = 99, at_target = 0,
 }
 
@@ -221,21 +221,170 @@ function M.md_midi_channel(tg, ch)
 	end
 end
 
--- A voice SysEx: a single voice dump, or one byte of the voice
-function M.md_voice_load(tg, message)
-	N.md_voice_load(tg, message)
-	if state(tg) then changed() end
+---------------------------------------------------------------------------
+-- The voice of each TG. The engine keeps it: md_tg_voice reads it,
+-- md_voice_load loads a whole one (with all operators on) and
+-- md_voice_write changes some bytes. The voice SysEx, the voice dump and
+-- the menus' voice parameters are done here.
+
+local NameOffset, NameSize = 145, 10
+local OpSize, OpEnable, NoOP = 21, 21, 6	-- DEXED_OP_ENABLE, CMiniDexed::NoOP
+local read_buf = ffi.new("uint8_t[156]")
+local write_buf = ffi.new("uint8_t[156]")
+M.NoOP = NoOP
+
+-- The voice of an active TG (in a buffer the next call reuses), else nil
+local function voice_of(tg)
+	if not state(tg) then return nil end
+	N.md_tg_voice(tg, read_buf)
+	return read_buf
 end
 
-function M.md_voice_data(tg, offset, value)
-	N.md_voice_data(tg, offset, value)
-	if state(tg) then changed() end
+local function write_byte(tg, offset, value)
+	write_buf[0] = value
+	N.md_voice_write(tg, offset, write_buf, 1)
+end
+
+-- The operator mask (bit 0: OP1)
+function M.md_op_mask(tg, mask)
+	N.md_op_mask(tg, mask)
+	local s = state(tg)
+	if s then s.op_mask = u8(mask) end
+end
+
+-- A whole voice (156 bytes, the engine uses 155), all operators on
+function M.md_voice_load(tg, voice)
+	N.md_voice_load(tg, voice)
+	local s = state(tg)
+	if s then s.op_mask = 63 end
+end
+
+-- Parameter p of operator op (0: OP1), or of the voice (op NoOP), as the
+-- menus number them (CMiniDexed::GetVoiceParameter); OpEnable is the
+-- operator's bit of the mask. The voice keeps OP6 first.
+local function param_offset(op, p)
+	if op < NoOP then op = 5 - op end
+	return op * OpSize + p
+end
+
+local function valid_param(op, p)
+	return op >= 0 and op <= NoOP and p >= 0 and p <= OpEnable
+end
+
+function M.md_voice_param_get(tg, op, p)
+	local s = state(tg)
+	if not s or not valid_param(op, p) then return 0 end
+	if op < NoOP and p == OpEnable then
+		return band(rshift(s.op_mask, 5 - op), 1)
+	end
+	return voice_of(tg)[param_offset(op, p)]
+end
+
+function M.md_voice_param_set(tg, op, p, value)
+	local s = state(tg)
+	if not s or not valid_param(op, p) then return end
+	value = u8(value)
+	trace.write("synth", "voice_set tg=%d op=%d offset=%d v=%d", tg, op, p, value)
+	if op < NoOP and p == OpEnable then
+		local mask = lshift(1, 5 - op)
+		M.md_op_mask(tg, value ~= 0 and bor(s.op_mask, mask)
+			or band(s.op_mask, bxor(mask, 255)))
+	else
+		write_byte(tg, param_offset(op, p), value)
+	end
+end
+
+-- The voice name, up to 10 characters ("" for an inactive TG)
+function M.md_voice_name(tg)
+	local v = voice_of(tg)
+	if not v then return "" end
+	local n = 0
+	while n < NameSize and v[NameOffset + n] ~= 0 do n = n + 1 end
+	return ffi.string(v + NameOffset, n)
+end
+
+function M.md_voice_name_set(tg, name)
+	if not state(tg) then return end
+	trace.write("synth", "voice_name tg=%d name=%s", tg, name)
+	ffi.fill(write_buf, NameSize)
+	ffi.copy(write_buf, name, math.min(#name, NameSize))
+	N.md_voice_write(tg, NameOffset, write_buf, NameSize)
+end
+
+-- The DX7 checksum of n bytes from first
+local function checksum(data, first, n)
+	local sum = 0
+	for i = first, first + n - 1 do sum = sum - data[i] end
+	return band(sum, 0x7F)
+end
+
+-- The codes of Dexed's checkSystemExclusive (midi.lua's SysExErrors): 100
+-- one voice, 200 a bank, 300 + offset a voice parameter, else the function
+-- parameter's number. 0 for an inactive TG.
+function M.sysex_check(tg, msg, n)
+	if not state(tg) then return 0 end
+	if n < 2 or msg[n - 1] ~= 0xF7 then return -1 end
+	if msg[1] ~= 0x43 then return -2 end
+	if n == 7 then				-- parameter change
+		local group = rshift(band(msg[3], 0x7C), 2)
+		if group == 0 then
+			return band(msg[4], 0x7F) + band(msg[3], 3) * 128 + 300
+		elseif group == 2 then
+			return msg[4]
+		end
+		return -3
+	elseif n == 163 then			-- one voice
+		if band(msg[3], 0x7F) ~= 0 then return -5 end
+		if bor(lshift(msg[4], 7), msg[5]) ~= 0x9B then return -6 end
+		return checksum(msg, 6, 155) == msg[n - 2] and 100 or -7
+	elseif n == 4104 then			-- a bank
+		if band(msg[3], 0x7F) ~= 9 then return -8 end
+		if bor(lshift(msg[4], 7), msg[5]) ~= 0x1000 then return -9 end
+		return checksum(msg, 6, 4096) == msg[n - 2] and 200 or -10
+	end
+	return -11
+end
+
+-- A single voice dump (163 bytes, checked) loaded into a TG; name
+-- characters above 126 become spaces
+function M.sysex_voice_load(tg, msg)
+	if not state(tg) then return end
+	ffi.copy(write_buf, msg + 6, 155)
+	write_buf[155] = 0
+	for i = NameOffset, NameOffset + NameSize - 1 do
+		if write_buf[i] > 126 then write_buf[i] = 32 end
+	end
+	local name = ffi.string(write_buf + NameOffset, NameSize):match("^[^%z]*")
+	trace.write("synth", "voice_load tg=%d name=%s", tg, name)
+	M.md_voice_load(tg, write_buf)
+	changed()
+end
+
+-- A voice parameter change: the byte at offset (0..155), at most 99
+function M.sysex_voice_data(tg, offset, value)
+	if not state(tg) then return end
+	trace.write("synth", "voice_data tg=%d n=%d v=%d", tg, u8(value), u8(offset))
+	if offset >= 0 and offset <= 155 then
+		write_byte(tg, offset, clamp(u8(value), 0, 99))
+	end
+	changed()
+end
+
+-- A single voice dump (163 bytes) of a TG's voice: INIT VOICE for an
+-- inactive TG
+function M.voice_dump(tg, out)
+	local s = tgs[tg]
+	if not s then return end
+	ffi.copy(out + 6, voice_of(tg) or voices.InitVoice, 155)
+	out[0], out[1], out[2] = 0xF0, 0x43, band(s.channel, 255)
+	out[3], out[4], out[5] = 0x00, 0x01, 0x1B
+	out[161], out[162] = checksum(out, 6, 155), 0xF7
 end
 
 ---------------------------------------------------------------------------
 -- Voice banks (voices.lua, loaded by M.start), bank select and program
 -- change, with the trace lines C++ wrote: the engine only gets the voice
--- (md_perf_voice_load).
+-- (md_voice_load).
 
 local function u32(v)			-- an int as printed with %u
 	v = int(v)
@@ -300,10 +449,10 @@ local function program_change(tg, program)
 	if not s then return end
 	s.program = program
 	local voice = voices.get_voice(banks, s.bank + offset, program, voice_buf)
-	N.md_perf_voice_load(tg, voice)
+	M.md_voice_load(tg, voice)
 	-- the voice back out over serial MIDI, if the TG has a channel
 	if auto_dump and s.channel < 16 then
-		N.md_voice_dump(tg, dump_buf)
+		M.voice_dump(tg, dump_buf)
 		-- (midi.send: midi.lua requires this module)
 		local _, why = require("midi").send("ttyS1", dump_buf, 163, 0)
 		if why == "no device" then
@@ -466,7 +615,7 @@ function M.dump()
 		local s = tgs[tg]
 		local v = {}
 		for p = 0, M.ParameterCount - 1 do v[#v + 1] = get(s, p) end
-		N.md_voice_dump(tg, dump_buf)
+		M.voice_dump(tg, dump_buf)
 		local h = 0			-- exact in a double: h * 31 < 2^37
 		for i = 0, 162 do h = (h * 31 + dump_buf[i]) % 4294967296 end
 		lines[#lines + 1] = string.format("tg%d %s limits %d %d %d msb %d prev %d voice %08x",

@@ -782,6 +782,24 @@ operator mask and the MIDI channel (UDP MIDI, the voice dump). The suite is unch
 eight controller range and target setters are now two (`SetModRange`, `SetModTarget`, by
 source), with the same natives and trace lines.
 
+**Menu redraws:** every parameter change goes through `lua/synth.lua`, so it notes the
+redraws the menus need (`synth.take_pending`); the 18 `ParameterChanged` calls of
+CMiniDexed, the UI's pending flags and `md_menu_pending`, `md_parameter_changed`,
+`md_display_changed` are gone. The suite is unchanged.
+
+**The voice:** C++ keeps three natives: `md_tg_voice` (read the 156 bytes),
+`md_voice_load` (a whole voice, all operators on) and `md_voice_write` (some bytes).
+`synth.lua` does the rest: Dexed's SysEx check (`synth.sysex_check`, its codes), a voice
+dump loaded from SysEx, a parameter change, the 163-byte voice dump, the menus' voice and
+operator parameters (with the operator mask kept in the TG state) and the voice name.
+Removed: `md_sysex_check`, `md_voice_data`, `md_voice_dump`, `md_voice_param_get/set`,
+`md_voice_name`, `md_voice_name_set`, `md_perf_voice_load` and their CMiniDexed methods,
+the operator mask array and C++'s INIT VOICE copy. Quirks fixed on the way: the
+`voice_load` trace printed 10 bytes of the voice data, not its name (4 expected outputs
+re-frozen: only those lines); a bank's checksum is read from the end of the message, not
+byte 161; a parameter change for an offset above 155 is ignored (it wrapped, or wrote one
+byte past the voice).
+
 ## Open problems
 
 1. **Main-loop stalls.**

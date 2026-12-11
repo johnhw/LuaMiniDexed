@@ -183,12 +183,14 @@ extern "C"
 	/* nTG < md_tg_max(); inactive TGs are ignored by the synth. */	\
 	LUAAPI_TG_SETTER_LIST (LUAAPI_TG_SETTER_DECL, X)		\
 	X (void, md_op_mask, (unsigned nTG, unsigned nMask))		\
-	/* Voice SysEx: md_sysex_check returns Dexed's checkSystemExclusive */ \
-	/* code; md_voice_dump writes a 163-byte single voice dump */	\
-	X (int, md_sysex_check, (unsigned nTG, const uint8_t *pMessage, unsigned nLength)) \
-	X (void, md_voice_load, (unsigned nTG, const uint8_t *pMessage)) \
-	X (void, md_voice_data, (unsigned nTG, unsigned nOffset, unsigned nValue)) \
-	X (void, md_voice_dump, (unsigned nTG, uint8_t *pBuffer))	\
+	/* The voice (156 bytes; lua/synth.lua does the voice SysEx and */ \
+	/* the parameters): md_tg_voice reads it, md_voice_load loads a */ \
+	/* whole one (all operators on), md_voice_write changes nSize */ \
+	/* bytes from nOffset */					\
+	X (void, md_tg_voice, (unsigned nTG, uint8_t *pVoice))		\
+	X (void, md_voice_load, (unsigned nTG, const uint8_t *pVoice))	\
+	X (void, md_voice_write, (unsigned nTG, unsigned nOffset,	\
+				  const uint8_t *pData, unsigned nSize)) \
 	/* User interface (synthapi.cpp) */				\
 	X (int, md_gpio_read, (unsigned nPin))	/* input, pull-up; -1: bad pin */ \
 	X (void, md_reboot, (void))					\
@@ -226,11 +228,6 @@ extern "C"
 	X (unsigned, md_lcd_writes, (void))				\
 	X (unsigned, md_lcd_queued, (void))				\
 	X (unsigned, md_lcd_chunk, (unsigned nBytes))			\
-	X (int, md_voice_param_get, (unsigned nTG, unsigned nOP, unsigned nOffset)) \
-	X (void, md_voice_param_set, (unsigned nTG, unsigned nOP, unsigned nOffset, \
-				      unsigned nValue))		\
-	X (unsigned, md_voice_name, (unsigned nTG, char *pBuffer, unsigned nSize)) \
-	X (void, md_voice_name_set, (unsigned nTG, const char *pName))	\
 	/* A TG's controller in the engine only (synth.boot): */	\
 	/* kind 0 pitch bend (range, step), 1 mod wheel, 2 foot, 3 breath, */ \
 	/* 4 aftertouch (range, assignment, mode) */			\
@@ -261,8 +258,6 @@ extern "C"
 	/* Performances (lua/performance.lua) */			\
 	X (void, md_note_limits, (unsigned nTG, unsigned nLow, unsigned nHigh, \
 				  int nShift))				\
-	X (void, md_perf_voice_load, (unsigned nTG, const uint8_t *pVoice)) \
-	X (void, md_tg_voice, (unsigned nTG, uint8_t *pVoice))	/* 156 bytes */ \
 									\
 	/* Tests */							\
 	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG < 0: effects */ \
