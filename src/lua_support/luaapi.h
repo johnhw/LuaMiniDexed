@@ -69,7 +69,9 @@ class CUserInterface;
 		MD_EV_KEYS = 2,		/* USB keyboard report: modifiers, */	\
 					/* 6 key codes */			\
 		MD_EV_UI = 3,		/* UI input (device "ui"): */		\
-		MD_UI_ENCODER = 1	/*   1, CKY040::TEvent, hold seconds */	\
+		MD_UI_ENCODER = 1,	/*   1, CKY040::TEvent, hold seconds */	\
+		MD_UI_CONTROL = 2	/*   2, controls encoder slot, steps */	\
+					/*   (signed: +1 or -1) */		\
 	};								\
 									\
 	/* A file or directory (see md_fs_*) */				\
@@ -157,6 +159,11 @@ extern "C"
 	X (void, md_master_volume, (float fVolume))			\
 	/* Mute (nOn 1) or unmute (0) the output; -1: only ask. */	\
 	/* Returns the state before. A full reset unmutes. */		\
+	/* Controls encoder slot nIndex (0-7) on these GPIO pins; nClock */ \
+	/* 0: none. nTransitions: 4 full step, 2 half, 1 quarter. Its */	\
+	/* detents are MD_UI_CONTROL events. 0 ok, -1 not possible. */	\
+	X (int, md_control_encoder, (unsigned nIndex, unsigned nClock,	\
+				     unsigned nData, unsigned nTransitions)) \
 	X (int, md_mute, (int nOn))					\
 	X (void, md_controllers_refresh, (unsigned nTG))		\
 	/* The TG parameters (core/tgparam.h): md_tg_param sets one */	\
@@ -268,7 +275,9 @@ extern "C"
 	/* Tests */							\
 	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG < 0: effects */ \
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
-	X (void, md_test_encoder, (unsigned nEvent, unsigned nHoldSeconds))
+	X (void, md_test_encoder, (unsigned nEvent, unsigned nHoldSeconds)) \
+	/* Clock and data levels to a controls encoder, as its pins would */ \
+	X (void, md_test_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData))
 
 extern "C"
 {

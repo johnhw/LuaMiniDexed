@@ -97,6 +97,39 @@ function M.run(log)
 	check("buttons warning", select(2, buttons { { pin = 5 } }),
 	      "controls.buttons: a table is not a list of { pin = ... or cc = ..., click, double_click, long_press = \"action\" }")
 
+	-- The settings: controls.encoders, and pins in use
+	local function encoders(v, more)
+		local root = { controls = { encoders = v } }
+		for k, x in pairs(more or {}) do root[k] = x end
+		local c, w = config.resolve(root)
+		return c.ControlEncoders and #c.ControlEncoders, table.concat(w, "; ")
+	end
+	local E = { clock = 17, data = 27, turn = "volume" }
+	check("encoders one", encoders { E }, 1)
+	check("encoders switch", encoders { { clock = 17, data = 27, switch = 22, turn = "volume:4",
+		click = "mute", resolution = "Half" } }, 1)
+	check("encoders same pin", encoders { { clock = 17, data = 17, turn = "volume" } }, nil)
+	check("encoders no turn", encoders { { clock = 17, data = 27 } }, nil)
+	check("encoders click without switch", encoders { { clock = 17, data = 27, turn = "volume",
+		click = "mute" } }, nil)
+	check("encoders bad resolution", encoders { { clock = 17, data = 27, turn = "volume",
+		resolution = "eighth" } }, nil)
+	local nine = {}
+	for i = 1, 9 do nine[i] = { clock = 2 * i + 12, data = 2 * i + 13, turn = "volume" } end
+	check("encoders nine", encoders(nine), nil)
+	check("encoders menu pin", encoders { { clock = 10, data = 27, turn = "volume" } }, 0)
+	check("encoders menu pin warning", select(2, encoders { { clock = 10, data = 27, turn = "volume" } }),
+	      "controls.encoders[1]: pin 10 is used by encoder.pin_clock (left out)")
+	check("encoders menu encoder off", encoders({ { clock = 10, data = 27, turn = "volume" } },
+		{ encoder = { enabled = false } }), 1)
+	check("encoders twice", encoders { E, { clock = 5, data = 27, turn = "tune" } }, 1)
+	check("encoders led", encoders({ E }, { midi_led = { pin = 27 } }), 0)
+	local c, w = config.resolve({ controls = { encoders = { { clock = 17, data = 27, switch = 22,
+		turn = "volume", click = "mute" } }, buttons = { { pin = 22, click = "panic" }, { cc = 22, click = "panic" } } } })
+	check("button on encoder switch", #c.ControlButtons, 1)
+	check("button on encoder switch warning", table.concat(w, "; "),
+	      "controls.buttons[1]: pin 22 is used by controls.encoders[1] (left out)")
+
 	log(("%d checks, %d failed"):format(count, failed))
 	log("hash " .. h:hex())
 	return failed == 0

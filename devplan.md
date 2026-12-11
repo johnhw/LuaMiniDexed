@@ -881,6 +881,17 @@ double click, long press); `ui.lua` steps them with the other buttons. Mute is i
 a full reset unmute. In-kernel test `test actions`; `tests/run-gpio.sh` also runs the
 controls through MIDI buttons (`controls.gz`).
 
+**Control encoders:** `controls.encoders` (a list, 8 at most) adds rotary encoders:
+`{ clock, data, turn = "action" [, switch, click/double_click/long_press, resolution] }`.
+`CControlEncoder` (`core/encoder.cpp`) decodes them from GPIO interrupts (the KY-040
+quadrature table; bounces cancel) and pushes an `MD_UI_CONTROL` event per detent (slot,
++1/-1); `ui.lua` runs the turn action with the steps, and the switch is a controls button.
+`md_control_encoder` sets a slot (the same pins again keep it); `md_test_control_encoder`
+feeds levels. The settings leave out a control whose pin is in use (the menu encoder, a
+menu button, the MIDI LED, another control), with a warning. A button held when it is
+configured now waits for its release: in QEMU (GPIO inputs read low) pin 11 used to fire a
+spurious Back at boot, which `tests/run-midi.sh` had counted as a redraw.
+
 ## Open problems
 
 1. **Main-loop stalls.**

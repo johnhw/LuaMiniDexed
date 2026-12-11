@@ -18,7 +18,7 @@ OBJS = core/main.o core/kernel.o core/minidexed.o core/config.o core/userinterfa
        midi/mididevice.o midi/midikeyboard.o midi/serialmididevice.o midi/midiparser.o \
        midi/pckeyboard.o midi/udpmididevice.o \
        net/network.o net/ftpdaemon.o net/ftpworker.o net/applemidi.o net/udpmidi.o \
-       net/mdnspublisher.o support/gpio.o
+       net/mdnspublisher.o support/gpio.o core/encoder.o
 
 INCLUDE += -I core -I audio -I lua_support -I midi -I support -I .
 

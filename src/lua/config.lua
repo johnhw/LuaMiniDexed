@@ -72,7 +72,8 @@ M.sections = {
 --   name:  its name in the resolved table (and in the minidexed.ini of
 --          older versions)
 --   kind:  "number" (whole, 0 to 4294967295), "cents" (-2400..2400, not
---          only whole), "buttons" (a list, see button below), "bool",
+--          only whole), "buttons", "encoders" (lists, see button
+--          and encoder below), "bool",
 --          "string", "ip" (a
 --          string "a.b.c.d" or { a, b, c, d }; unset by default), or one
 --          resolved below: "engine", "thru", "resolution", "tgs",
@@ -190,6 +191,7 @@ M.schema = {
 	{ "encoder.resolution",			"EncoderResolution",	"resolution", "full",	"full, half or quarter" },
 	{ "encoder.reboot_hold",		"EncoderRebootHold",	"number", 120,		"seconds the switch is held to reboot, 0: never" },
 
+	{ "controls.encoders",			"ControlEncoders",	"encoders", nil,	"rotary encoders (8 at most): each detent runs the turn action with +1 or -1 steps; the switch pin is a button. E.g. { { clock = 17, data = 27, switch = 22, turn = \"volume:4\", click = \"mute\" } }; resolution: full (default), half or quarter" },
 	{ "controls.buttons",			"ControlButtons",	"buttons", nil,		"GPIO (pin) or MIDI (cc, on midi_buttons.channel) buttons, e.g. { { pin = 5, click = \"mute\", long_press = \"tune_reset\" } }" },
 
 	{ "network.enabled",			"NetworkEnabled",	"bool",   false },
@@ -310,6 +312,76 @@ local function button(b)
 	return any
 end
 
+-- A controls encoder: clock and data pins, a turn action; a switch pin
+-- with its triggers, a resolution, optional
+local EncoderFields = { clock = true, data = true, switch = true, turn = true, resolution = true }
+local MaxEncoders = 8
+local function encoder(e)
+	if type(e) ~= "table" then return false end
+	local function pin(p) return whole(p) and p >= 1 and p <= 53 end
+	if not (pin(e.clock) and pin(e.data) and e.clock ~= e.data and type(e.turn) == "string") then
+		return false
+	end
+	if e.switch ~= nil and not (pin(e.switch) and e.switch ~= e.clock and e.switch ~= e.data) then
+		return false
+	end
+	if e.resolution ~= nil and not (type(e.resolution) == "string" and DETENTS[e.resolution:lower()]) then
+		return false
+	end
+	for k, a in pairs(e) do
+		if ButtonFields[k] then
+			if type(a) ~= "string" or e.switch == nil then return false end
+		elseif not EncoderFields[k] then
+			return false
+		end
+	end
+	return true
+end
+
+-- The controls' GPIO pins must be free: not the menu encoder's, a menu
+-- button's (they may share one pin among them), the MIDI LED's, or
+-- another control's. A control with a pin in use is left out (a warning).
+local function controls_pins(c, warnings)
+	local used = {}
+	local function take(pin, what)
+		used[pin] = used[pin] or what
+	end
+	if c.EncoderEnabled then
+		take(c.EncoderPinClock, "encoder.pin_clock")
+		take(c.EncoderPinData, "encoder.pin_data")
+	end
+	for _, row in ipairs(M.schema) do
+		local name = row[2]
+		if name:match("^ButtonPin") and (c[name] or 0) ~= 0 then take(c[name], row[1]) end
+	end
+	if (c.MIDILEDPin or 0) ~= 0 then take(c.MIDILEDPin, "midi_led.pin") end
+
+	local function keep(list, setting, pins_of)
+		if not list then return nil end
+		local kept = {}
+		for i, item in ipairs(list) do
+			local free = true
+			for _, pin in ipairs(pins_of(item)) do
+				if used[pin] then
+					warnings[#warnings + 1] = ("%s[%d]: pin %d is used by %s (left out)")
+						:format(setting, i, pin, used[pin])
+					free = false
+					break
+				end
+			end
+			if free then
+				for _, pin in ipairs(pins_of(item)) do take(pin, ("%s[%d]"):format(setting, i)) end
+				kept[#kept + 1] = item
+			end
+		end
+		return kept
+	end
+	c.ControlEncoders = keep(c.ControlEncoders, "controls.encoders",
+		function (e) return { e.clock, e.data, e.switch } end)
+	c.ControlButtons = keep(c.ControlButtons, "controls.buttons",
+		function (b) return { b.pin } end)
+end
+
 -- Each kind: function(value) -> resolved value, or nil if it is not one
 local check = {
 	number = function (v) if whole(v) then return v end end,
@@ -329,6 +401,9 @@ local check = {
 		if type(v) == "number" and v >= -2400 and v <= 2400 then return v end
 	end,
 	buttons = function (v) return list_of(v, button) end,
+	encoders = function (v)
+		return type(v) == "table" and #v <= MaxEncoders and list_of(v, encoder) or nil
+	end,
 }
 
 -- A value for a message (a table's address would change every run)
@@ -345,6 +420,7 @@ local Expect = {
 	tgs = "a whole number", polyphony = "a whole number", chunk = "a whole number above 0",
 	cents = "a number from -2400 to 2400",
 	buttons = "a list of { pin = ... or cc = ..., click, double_click, long_press = \"action\" }",
+	encoders = "a list (8 at most) of { clock = pin, data = pin, turn = \"action\" [, switch = pin, click, double_click, long_press = \"action\", resolution] }",
 }
 
 ---------------------------------------------------------------------------
@@ -480,6 +556,8 @@ local function resolve(root, platform, warnings)
 
 	c.EncoderDetents = DETENTS[c.EncoderResolution]
 	c.EncoderResolution = nil
+
+	controls_pins(c, warnings)
 
 	for _, path in ipairs(unknown(root, known_paths())) do
 		warnings[#warnings + 1] = ("%s: not a setting"):format(path)

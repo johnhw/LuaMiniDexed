@@ -1,0 +1,147 @@
+//
+// encoder.cpp
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+//
+#include "encoder.h"
+#include "luaapi.h"
+#include "trace.h"
+#include <circle/synchronize.h>
+#include <assert.h>
+
+static CGPIOManager *s_pManager = 0;
+static unsigned s_nEventDevice = 0;
+static CControlEncoder *s_pEncoders[CControlEncoder::MaxEncoders];
+
+void CControlEncoder::Initialize (CGPIOManager *pManager, unsigned nEventDevice)
+{
+	s_pManager = pManager;
+	s_nEventDevice = nEventDevice;
+}
+
+bool CControlEncoder::Set (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions)
+{
+	if (nIndex >= MaxEncoders)
+	{
+		return false;
+	}
+
+	CControlEncoder *pOld = s_pEncoders[nIndex];
+	if (   pOld != 0 && pOld->m_nClockPin == nClock && pOld->m_nDataPin == nData
+	    && pOld->m_nTransitions == nTransitions)
+	{
+		return true;		// as it is
+	}
+
+	TRACE (TraceGPIO, "encoder %u clock=%u data=%u transitions=%u", nIndex, nClock,
+	       nData, nTransitions);
+
+	EnterCritical ();
+	s_pEncoders[nIndex] = 0;
+	LeaveCritical ();
+	delete pOld;		// its interrupts go
+
+	if (nClock == 0)
+	{
+		return true;
+	}
+	if (   s_pManager == 0 || nClock >= GPIO_PINS || nData >= GPIO_PINS || nClock == nData
+	    || (nTransitions != 1 && nTransitions != 2 && nTransitions != 4))
+	{
+		return false;
+	}
+
+	CControlEncoder *pNew = new CControlEncoder (nIndex, nClock, nData, nTransitions);
+	EnterCritical ();
+	s_pEncoders[nIndex] = pNew;
+	LeaveCritical ();
+
+	return true;
+}
+
+void CControlEncoder::Feed (unsigned nIndex, unsigned nClock, unsigned nData)
+{
+	if (nIndex < MaxEncoders && s_pEncoders[nIndex] != 0)
+	{
+		s_pEncoders[nIndex]->Step ((nClock ? 2 : 0) | (nData ? 1 : 0));
+	}
+}
+
+CControlEncoder::CControlEncoder (unsigned nIndex, unsigned nClock, unsigned nData,
+				  unsigned nTransitions)
+:	m_nIndex (nIndex),
+	m_nClockPin (nClock),
+	m_nDataPin (nData),
+	m_nTransitions (nTransitions),
+	m_Clock (nClock, GPIOModeInputPullUp, s_pManager),
+	m_Data (nData, GPIOModeInputPullUp, s_pManager),
+	m_nState ((m_Clock.Read () ? 2 : 0) | (m_Data.Read () ? 1 : 0)),
+	m_nCount (0)
+{
+	m_Clock.ConnectInterrupt (InterruptHandler, this);
+	m_Data.ConnectInterrupt (InterruptHandler, this);
+	m_Clock.EnableInterrupt (GPIOInterruptOnFallingEdge);
+	m_Clock.EnableInterrupt2 (GPIOInterruptOnRisingEdge);
+	m_Data.EnableInterrupt (GPIOInterruptOnFallingEdge);
+	m_Data.EnableInterrupt2 (GPIOInterruptOnRisingEdge);
+}
+
+CControlEncoder::~CControlEncoder (void)
+{
+	m_Clock.DisableInterrupt2 ();
+	m_Clock.DisableInterrupt ();
+	m_Clock.DisconnectInterrupt ();
+	m_Data.DisableInterrupt2 ();
+	m_Data.DisableInterrupt ();
+	m_Data.DisconnectInterrupt ();
+}
+
+void CControlEncoder::InterruptHandler (void *pParam)
+{
+	CControlEncoder *pThis = static_cast<CControlEncoder *> (pParam);
+	assert (pThis != 0);
+	pThis->Step ((pThis->m_Clock.Read () ? 2 : 0) | (pThis->m_Data.Read () ? 1 : 0));
+}
+
+// Quadrature: the change from the last levels to these is a step forward
+// (+1), back (-1) or none (no change, or a bounce that skipped a state)
+void CControlEncoder::Step (unsigned nLevels)
+{
+	static const int Delta[16] = { 0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0 };
+
+	m_nState = ((m_nState << 2) | (nLevels & 3)) & 15;
+	m_nCount += Delta[m_nState];
+
+	int nSteps = 0;
+	if (m_nCount >= (int) m_nTransitions)
+	{
+		nSteps = 1;
+	}
+	else if (m_nCount <= -(int) m_nTransitions)
+	{
+		nSteps = -1;
+	}
+	if (nSteps == 0)
+	{
+		return;
+	}
+	m_nCount = 0;
+
+	u8 Data[] = { MD_UI_CONTROL, (u8) m_nIndex, (u8) (s8) nSteps };
+	CLuaAPI::PushRaw (s_nEventDevice, MD_EV_UI, Data, sizeof Data);
+}

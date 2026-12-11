@@ -21,6 +21,7 @@
 #include "minidexed.h"
 #include "trace.h"
 #include "luaapi.h"
+#include "encoder.h"
 #include <circle/logger.h>
 #include <circle/string.h>
 #include <circle/startup.h>
@@ -177,6 +178,8 @@ bool CUserInterface::Initialize (void)
 	{
 		LCDFlush (MaxLCDChunk);			// the boot screen at once
 	}
+
+	CControlEncoder::Initialize (m_pGPIOManager, m_nEventDevice);
 
 	if (m_pConfig->GetEncoderEnabled ())
 	{

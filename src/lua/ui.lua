@@ -4,6 +4,8 @@
 --   * maps button events to menu events (M.ButtonEvents, data);
 --   * the controls' buttons (controls.buttons): GPIO or MIDI buttons that
 --     run actions (actions.lua);
+--   * the controls' encoders (controls.encoders): each detent runs the turn
+--     action with its step (+1, -1); the switch is a controls button;
 --   * the rotary encoder: turns, press-and-turn, and reboot after holding
 --     the switch for EncoderRebootHold seconds (default 2 minutes).
 -- Button timeouts are in real time (buttons.lua).
@@ -19,7 +21,9 @@ local actions = require "actions"
 local N = native
 local M = {}
 
-local EvUI, UIEncoder = 3, 1		-- MD_EV_UI, MD_UI_ENCODER
+local EvUI, UIEncoder, UIControl = 3, 1, 2	-- MD_EV_UI, MD_UI_ENCODER, MD_UI_CONTROL
+local MaxEncoders = 8			-- CControlEncoder::MaxEncoders
+local Transitions = { full = 4, half = 2, quarter = 1 }
 local Omni, Disabled = 16, 17
 local NoteOff, NoteOn, ControlChange = 0x8, 0x9, 0xB
 local MIDIPins = 128			-- MIDI button "pins" are CC + 128
@@ -52,6 +56,7 @@ M.RebootHoldSeconds = 120		-- EncoderRebootHold; 0: never
 local list = {}			-- the buttons, in step order
 local by_pin = {}		-- pin -> button
 local midi_levels = {}		-- MIDI pin -> level (1: released)
+local turn_actions = {}		-- controls encoder slot -> its turn action
 local midi_channel = Disabled
 local midi_notes = false	-- MIDI buttons are notes, not CCs
 local shortcut_pin = 0
@@ -92,8 +97,10 @@ function M.configure(cfg)
 			list[#list + 1] = b
 			if pin >= MIDIPins then
 				midi_levels[pin] = 1
-			else
-				N.md_gpio_read(pin)	-- an input with pull-up from now
+			elseif N.md_gpio_read(pin) == 0 then	-- an input with pull-up from now
+				-- held already (at boot, or as the settings change):
+				-- nothing until it is released
+				b.last, b.fired = 0, true
 			end
 		end
 		return b
@@ -117,9 +124,32 @@ function M.configure(cfg)
 		end
 	end
 
+	-- The controls' encoders (in slots 0..7; the rest are freed), and
+	-- their switches as controls buttons
+	local controls = {}
+	turn_actions = {}
+	for i = 1, MaxEncoders do
+		local e = (cfg.ControlEncoders or {})[i]
+		if e then
+			local t = Transitions[(e.resolution or "full"):lower()]
+			if N.md_control_encoder(i - 1, e.clock, e.data, t) == 0 then
+				turn_actions[i - 1] = e.turn
+				if e.switch then
+					controls[#controls + 1] = { pin = e.switch, click = e.click,
+						double_click = e.double_click, long_press = e.long_press }
+				end
+			else
+				print(("ui: controls.encoders[%d] cannot be used"):format(i))
+			end
+		else
+			N.md_control_encoder(i - 1, 0, 0, 4)
+		end
+	end
+	for _, c in ipairs(cfg.ControlButtons or {}) do controls[#controls + 1] = c end
+
 	-- The controls' buttons: a pin, or a CC (or note) on the MIDI button
 	-- channel; each trigger runs an action
-	for _, c in ipairs(cfg.ControlButtons or {}) do
+	for _, c in ipairs(controls) do
 		local b = add(c.pin or c.cc + MIDIPins)
 		for _, field in ipairs { "click", "double_click", "long_press" } do
 			if c[field] then b[field] = { action = c[field] } end
@@ -205,6 +235,12 @@ local function raw(event, data, n)
 	if event.kind ~= EvUI then return end
 	if data[0] == UIEncoder and n >= 3 then
 		encoder(data[1], data[2])
+	elseif data[0] == UIControl and n >= 3 then
+		local action = turn_actions[data[1]]
+		local steps = data[2] >= 128 and data[2] - 256 or data[2]
+		if action and not actions.run(action, steps) then
+			print("ui: no action " .. tostring(action))
+		end
 	end
 end
 

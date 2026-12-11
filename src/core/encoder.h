@@ -1,0 +1,66 @@
+//
+// encoder.h
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+//
+// The controls' rotary encoders (controls.encoders): rotation only, decoded
+// from GPIO interrupts. Each detent is a UI event for Lua (MD_UI_CONTROL:
+// the encoder's slot and +1 or -1), which runs the action bound to it. An
+// encoder's switch is a controls button. The menu encoder is CKY040's
+// (CUserInterface).
+//
+#ifndef _encoder_h
+#define _encoder_h
+
+#include <circle/gpiopin.h>
+#include <circle/gpiomanager.h>
+
+class CControlEncoder
+{
+public:
+	static const unsigned MaxEncoders = 8;
+
+	// The GPIO manager and the event device (CUserInterface::Initialize)
+	static void Initialize (CGPIOManager *pManager, unsigned nEventDevice);
+
+	// Slot nIndex: an encoder on these pins (nClock 0: none);
+	// nTransitions per event: 4 full step, 2 half, 1 quarter. The same
+	// again keeps the encoder. False if it cannot be made.
+	static bool Set (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions);
+
+	// Levels of the clock and data pins (the interrupt handler; tests)
+	static void Feed (unsigned nIndex, unsigned nClock, unsigned nData);
+
+private:
+	CControlEncoder (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions);
+	~CControlEncoder (void);
+
+	void Step (unsigned nLevels);	// bit 1: clock, bit 0: data
+	static void InterruptHandler (void *pParam);
+
+	unsigned m_nIndex;
+	unsigned m_nClockPin;
+	unsigned m_nDataPin;
+	unsigned m_nTransitions;
+	CGPIOPin m_Clock;
+	CGPIOPin m_Data;
+	unsigned m_nState;		// the last two levels, 2 bits each
+	int m_nCount;			// transitions since the last event
+};
+
+#endif

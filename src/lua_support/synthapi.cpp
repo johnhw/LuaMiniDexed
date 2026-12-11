@@ -27,6 +27,7 @@
 #include "userinterface.h"
 #include "luaengine.h"
 #include "gpio.h"
+#include "encoder.h"
 #include <string.h>
 #include <math.h>
 #include <circle/synchronize.h>
@@ -214,6 +215,16 @@ void md_midi_channel (unsigned nTG, int nValue)
 void md_op_mask (unsigned nTG, unsigned nMask)
 {
 	if (ValidTG (nTG)) s_pSynth->setOPMask ((uint8_t) nMask, nTG);
+}
+
+int md_control_encoder (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions)
+{
+	return CControlEncoder::Set (nIndex, nClock, nData, nTransitions) ? 0 : -1;
+}
+
+void md_test_control_encoder (unsigned nIndex, unsigned nClock, unsigned nData)
+{
+	CControlEncoder::Feed (nIndex, nClock, nData);
 }
 
 int md_mute (int nOn)

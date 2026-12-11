@@ -6,9 +6,12 @@
 # "gpio" trace lines are compared with tests/expected/gpio.gz.
 #
 # The controls (tests/cmd/controls.cmd), with controls.buttons bound to
-# MIDI buttons (CCs on channel 16; QEMU has no GPIO input): a click, a
-# long press, a double click run their actions; System Reset unmutes.
-# Their "synth" trace lines (mute, tune_offset) and the actions' log lines
+# MIDI buttons (CCs on channel 16; QEMU has no GPIO input), and
+# controls.encoders fed levels by md_test_control_encoder: a click, a
+# long press, a double click, a detent run their actions; System Reset
+# unmutes.
+# Their "synth" trace lines (mute, tune_offset, master_volume_change) and
+# the actions' log lines
 # are compared with tests/expected/controls.gz.
 #
 # Usage: tests/run-gpio.sh   (after qemu/build.sh and qemu/make-sd.sh;
@@ -32,11 +35,15 @@ controls.buttons = {
 	{ cc = 21, long_press = "tune_up:7" },
 	{ cc = 22, double_click = "tune_reset", click = "no_such_action" },
 }
+controls.encoders = {
+	{ clock = 17, data = 27, switch = 22, turn = "volume:4", click = "mute" },
+	{ clock = 5, data = 6, turn = "tune", resolution = "half" },
+}
 LUA
 mcopy -o -i "$OUT/sd.img" "$OUT/controls-minidexed.lua" ::/minidexed.lua
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/controls.cmd" >/dev/null || STATUS=1
 mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
-grep -a "trace: synth \(mute\|tune_offset\)\|lua: ui: \|lua: -- " "$OUT/controls.log" |
+grep -a "trace: synth \(mute\|tune_offset\|master_volume_change\)\|trace: gpio encoder\|lua: ui: \|lua: -- " "$OUT/controls.log" |
 	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' > "$OUT/controls.lines"
 expect controls "$OUT/controls.lines" "controls: buttons bound to actions" || STATUS=1
 exit $STATUS

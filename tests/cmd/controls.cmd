@@ -1,5 +1,6 @@
 wait 1500
 trace synth on
+lua n = require "native"
 echo -- CC 20 click: mute
 midi bf 14 7f
 wait 100
@@ -31,5 +32,20 @@ midi bf 16 7f
 wait 60
 midi bf 16 00
 wait 600
+echo -- encoder 0 (volume:4): one detent clockwise, one back, a bounce
+lua n.md_master_volume(64 / 127)
+lua n.md_test_control_encoder(0, 1, 1); n.md_test_control_encoder(1, 1, 1)	-- at rest (QEMU pins read low)
+lua for _, l in ipairs { 1, 0, 2, 3 } do n.md_test_control_encoder(0, math.floor(l / 2), l % 2) end
+wait 100
+lua for _, l in ipairs { 2, 0, 1, 3 } do n.md_test_control_encoder(0, math.floor(l / 2), l % 2) end
+wait 100
+lua for _, l in ipairs { 1, 3, 1, 3 } do n.md_test_control_encoder(0, math.floor(l / 2), l % 2) end
+wait 100
+echo -- encoder 1 (tune, half steps): two detents counterclockwise
+lua for _, l in ipairs { 2, 0, 1, 3 } do n.md_test_control_encoder(1, math.floor(l / 2), l % 2) end
+wait 100
+echo -- no encoder in slot 7: nothing
+lua n.md_test_control_encoder(7, 0, 0)
+wait 100
 trace synth off
 quit 0

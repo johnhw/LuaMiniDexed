@@ -144,7 +144,8 @@ encoder = {
 
 -- Controls: buttons and rotary encoders that run actions (lua/actions.lua: mute, volume_up, tune_down:5, ...)
 controls = {
-	buttons = nil,  -- GPIO (pin) or MIDI (cc, on midi_buttons.channel) buttons, e.g. { { pin = 5, click = "mute", long_press = "tune_reset" } }
+	encoders = nil,  -- rotary encoders (8 at most): each detent runs the turn action with +1 or -1 steps; the switch pin is a button. E.g. { { clock = 17, data = 27, switch = 22, turn = "volume:4", click = "mute" } }; resolution: full (default), half or quarter
+	buttons = nil,   -- GPIO (pin) or MIDI (cc, on midi_buttons.channel) buttons, e.g. { { pin = 5, click = "mute", long_press = "tune_reset" } }
 }
 
 -- Network

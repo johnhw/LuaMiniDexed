@@ -5,10 +5,10 @@
 # compares the trace with the expected one (tests/expected/midi-N-*.gz,
 # frozen from the C++ dispatch it replaced; see tests/expected.sh).
 #
-# The menu lines are compared on their own: the redraw after a deferred
-# performance load ("menu event 3") is traced from the main loop, and where
-# it falls among the timed MIDI input (and the menu events of MIDI buttons)
-# varies from run to run, so only the number of redraws is compared.
+# The menu lines are compared on their own, and "menu event 3" (Back) only
+# by its count: QEMU's GPIO inputs read low, and button pin 11 (Back on a
+# long press) used to fire once at a time that varied. A button held when
+# it is configured now waits for its release, so the count is 0.
 #
 # Usage: tests/run-midi.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
