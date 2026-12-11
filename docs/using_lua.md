@@ -1,0 +1,347 @@
+# Using Lua
+
+Everything in MiniDexed except the sound runs in Lua (LuaJIT). This covers the MIDI
+handling, the menus, the controls, the performances and the settings. You can hook your
+own code into any of these, while the instrument is playing.
+
+This guide shows how. For the settings files, see [configuring.md](configuring.md).
+
+## Three ways to run code
+
+| Where | When it runs | Use it for |
+|---|---|---|
+| **Scripts:** `SD:/lua/scripts/NAME.lua` | At boot, or sent over MIDI at any time | Most things: note filters, menu items, new actions |
+| **Console:** `lua CODE` on the serial port | Straight away | Trying things out |
+| **`SD:/lua/startup.lua`** | Once, before anything else starts | Changing how MiniDexed boots |
+
+Scripts are the normal way. Each one is a separate unit that can be loaded, replaced and
+unloaded without a reboot.
+
+## A first script
+
+Save this as `SD:/lua/scripts/quiet.lua`:
+
+```lua
+local hooks = require "hooks"
+
+-- Ignore very soft notes (ghost notes from a noisy keyboard)
+hooks.on("midi.note_on", function(channel, note, velocity, msg)
+  if velocity < 10 then return true end   -- true: used up, nothing plays it
+end)
+```
+
+It loads at the next boot. To load it straight away, send it over MIDI from a computer:
+
+```
+python3 tools/lua-sysex.py load quiet.lua --port "MiniDexed" --store
+```
+
+`--store` also saves it to the card. `tools/lua-sysex.py unload quiet --delete` removes
+it again. Without `--port`, `-o quiet.syx` writes a SysEx file to send with any MIDI
+tool.
+
+### How it works
+
+`hooks.on(point, function)` adds a handler to a hook point. When the event happens,
+MiniDexed calls the handlers in order:
+
+- **A handler returns `true`:** the event is *used up*. No later handler runs, and nor
+  does the built-in handling.
+- **It returns nothing:** the event goes on as normal.
+
+Every hook a script adds belongs to that script. Unloading the script removes them all.
+
+## Hook points
+
+| Point | Arguments | `true` means |
+|---|---|---|
+| `midi.in` | `device, data, n, cable`: every message, raw | Used up |
+| `midi.note_on`, `midi.note_off` | `channel, note, velocity, msg` | Used up |
+| `midi.cc` | `channel, controller, value, msg` | Used up |
+| `midi.program` | `channel, program, msg` | Used up |
+| `midi.pitchbend` | `channel, value (-8192..8191), msg` | Used up |
+| `midi.aftertouch`, `midi.poly_aftertouch` | `channel, [note,] value, msg` | Used up |
+| `midi.sysex`, `midi.system` | `msg` | Used up |
+| `midi.after` | `device, data, n, cable`, after the built-in handling | |
+| `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
+| `midi.panic` | `channel, cc, device`: after All Notes Off or System Reset | |
+| `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
+| `menu.build` | `menus`: add items to the menus | |
+| `performance.load` | `perf, data`: before a performance is applied | |
+| `performance.applied` | `perf` | |
+| `performance.save` | `perf, extra`: put your own data in `extra` | |
+| `tick` | `now_us`: every pass of the main loop. Keep it short. | |
+
+Some details:
+
+- **Channels** are 0-15, so MIDI channel 1 is 0.
+- **A note on with velocity 0** arrives as a note off.
+- **`msg`** is `{ device, data, n, cable }`. Its `data` holds the message's bytes:
+  `data[0]` is the status, `data[1]` and `data[2]` the data bytes. Change them to change
+  the message.
+- **Order:** `hooks.on(point, fn, { order = -10 })` runs a handler before the others. The
+  default order is 0.
+
+## Note filters
+
+### Change a note
+
+Moving every note up an octave just means changing the message:
+
+```lua
+local hooks = require "hooks"
+
+hooks.on("midi.note_on", function(ch, note, vel, msg)
+  msg.data[1] = math.min(note + 12, 127)
+end)
+hooks.on("midi.note_off", function(ch, note, vel, msg)
+  msg.data[1] = math.min(note + 12, 127)
+end)
+```
+
+If the amount can change while notes are held, remember which note each note on played.
+Otherwise the note off goes to the wrong note and the first one hangs.
+`examples/scripts/transpose.lua` shows how.
+
+### Velocity split
+
+This one sends hard notes to a different channel. Then a TG listening on channel 2
+plays them, layered on (or instead of) the TG on channel 1.
+
+```lua
+local hooks = require "hooks"
+
+local Threshold = 100
+local sent = {}           -- [note] = the channel its note on went to
+
+hooks.on("midi.note_on", function(ch, note, vel, msg)
+  if ch ~= 0 then return end
+  local to = vel >= Threshold and 1 or 0       -- channel 2 or channel 1
+  sent[note] = to
+  msg.data[0] = 0x90 + to
+end)
+
+hooks.on("midi.note_off", function(ch, note, vel, msg)
+  if ch ~= 0 then return end
+  msg.data[0] = 0x80 + (sent[note] or 0)
+  sent[note] = nil
+end)
+
+hooks.on("midi.panic", function() sent = {} end)
+```
+
+The settings `note_low`, `note_high`, `note_shift` and `note_filter` already split,
+transpose and thin out notes per TG without a script.
+
+### Delays and echoes
+
+`sched` runs code later. `midi.play` plays a message as if it had come in, but without
+the hooks, so a script's own notes don't loop back into it.
+
+```lua
+local hooks = require "hooks"
+local sched = require "sched"
+local midi = require "midi"
+
+-- Each note repeats three times, softer each time, 200 ms apart
+hooks.on("midi.note_on", function(ch, note, vel)
+  for i = 1, 3 do
+    local v = math.floor(vel * 0.6 ^ i)
+    sched.after(200 * i, midi.play, 0x90 + ch, note, v)
+    sched.after(200 * i + 150, midi.play, 0x80 + ch, note, 0)
+  end
+end)
+```
+
+`sched.every(ms, fn)` repeats until `fn` returns `false`. That is enough for arpeggios
+and slow LFOs. Unloading the script cancels its tasks, and so does a MIDI System Reset.
+
+## Changing the sound
+
+The `synth` module sets each TG's parameters. TGs are numbered from 0.
+
+```lua
+local synth = require "synth"
+
+synth.md_volume(0, 80)             -- TG 1 volume
+synth.md_pan(1, 20)                -- TG 2 pan
+synth.md_cutoff(0, 60)
+synth.md_program(0, 5)             -- TG 1: voice 6 of its bank
+synth.md_tg_set(0, synth.P.Volume, 80)          -- the same, by number
+print(synth.md_tg_get(0, synth.P.Volume))
+
+synth.chorus("level", 0.5)         -- effects, by name
+synth.delay("time_left", 300)
+synth.reverb_type("dattorro")
+```
+
+### Curves
+
+A curve moves a parameter smoothly at audio rate. Use one for a filter sweep, a swell or
+a slow pan.
+
+```lua
+local curves = require "curves"
+
+-- Sweep TG 1's filter up and down every two seconds
+local slot = curves.play {
+  target = "cutoff", tg = 0,
+  points = { { 0, 0.2 }, { 1000, 0.9 }, { 2000, 0.2 } },   -- { ms, value 0..1 }
+  interp = "cubic", loop = true,
+}
+-- curves.stop(slot) puts the setting back
+```
+
+The targets are:
+
+- per TG: `cutoff`, `resonance`, `volume`, `pan`, `reverb_send`, `pitch_bend` and
+  `tune`;
+- global: `master_volume` and `reverb_level`.
+
+## Extending the UI
+
+### A menu item
+
+```lua
+local hooks = require "hooks"
+local menu = require "menu"
+
+local amount = 0
+
+hooks.on("menu.build", function(menus)
+  table.insert(menus.main, menu.value_item {
+    name = "Echo Repeats", min = 0, max = 8,
+    get = function() return amount end,
+    set = function(v) amount = v end,
+  })
+end)
+```
+
+`menus` holds every menu: `main`, `tg`, `effects`, `performance`, `midi`,
+`edit_voice` and the rest. Add items to any of them, or change or remove existing ones.
+Pass `format = function(v) return v .. " ms" end` to change how the value is shown.
+
+`menu.message("Echo", "Repeats", "4")` shows a short message, then puts the screen back.
+
+### A new action for buttons
+
+Actions are what buttons and encoders run (see [configuring.md](configuring.md)). A
+script can add its own:
+
+```lua
+local actions = require "actions"
+local synth = require "synth"
+
+local octave = 0
+actions.register("octave_up", function(amount)
+  octave = math.min(octave + (amount or 1), 3)
+end)
+actions.register("octave_down", function(amount)
+  octave = math.max(octave - (amount or 1), -3)
+end)
+```
+
+Then bind them in `minidexed.lua`:
+
+```lua
+controls.buttons = {
+  { pin = 5, click = "octave_up" },
+  { pin = 6, click = "octave_down" },
+}
+```
+
+`actions.run("volume_up:4")` runs any action from a script.
+
+### Catching menu events
+
+`ui.event` sees each control event before the menus do:
+
+```lua
+hooks.on("ui.event", function(name)
+  if name == "home" then
+    print("home pressed")
+  end
+end)
+```
+
+### A console command
+
+```lua
+local console = require "console"
+
+console.add("octave", function(args)
+  print("octave is " .. octave)
+end, "", "show the octave")
+```
+
+## Saving a script's settings in the performance
+
+A script can store its own values in each performance file, so they change with it:
+
+```lua
+local hooks = require "hooks"
+local amount = 0
+
+hooks.on("performance.save", function(perf, extra)
+  extra.echo = { repeats = amount }          -- numbers, strings, booleans, tables
+end)
+
+hooks.on("performance.load", function(perf, data)
+  local mine = data.scripts and data.scripts.echo
+  amount = mine and mine.repeats or 0
+end)
+```
+
+## Unloading cleanly
+
+When a script is unloaded or replaced, its hooks, scheduled tasks, curves and actions go
+with it. For anything else, such as notes it is still holding, return a table with an
+`unload` function:
+
+```lua
+return {
+  unload = function()
+    for note in pairs(held) do midi.play(0x80, note, 0) end
+  end,
+}
+```
+
+## When things go wrong
+
+A broken script can't take the instrument down:
+
+- **An error in a handler** is logged, and that handler is removed. The other handlers
+  and the built-in MIDI handling carry on.
+- **An error while loading** means the script is skipped, and nothing it hooked in stays.
+- **Code that runs too long** (`lua.watchdog_stop`, 1 s by default) is stopped.
+- **All Notes Off and System Reset** always work, because they are handled before any
+  script sees them. System Reset also cancels all scheduled tasks and curves.
+- **Safe mode** gives a clean start: a full reset that loads no user scripts. Send
+  `tools/lua-sysex.py reset --safe`, or hold the reset button.
+
+## The serial console
+
+With `logdev=ttyS1` in `cmdline.txt`, the serial port (GPIO 14/15, 115200 baud) shows
+the log and takes commands:
+
+| Command | Does |
+|---|---|
+| `help` | Lists the commands |
+| `lua CODE` | Runs Lua and prints the result: `lua require("synth").md_tg_get(0, 4)` |
+| `script` | Lists the scripts. Also `script load NAME`, `unload`, `delete`, `reload`. |
+| `hooks` | Lists the handlers on each hook point |
+| `midi umidi1 90 3C 64` | Sends a MIDI message in, as if from a device |
+| `reset`, `reboot` | Resets or restarts |
+
+## Going further
+
+- **Built-in modules:** every module is a file in `src/lua/`, and each file begins with
+  a summary of what it offers. The useful ones for scripts are:
+  - `hooks`, `sched`, `curves` and `actions`;
+  - `synth`, `midi`, `menu`, `performance` and `display`;
+  - `config.current`: the settings, as loaded.
+- **Replacing a module:** a file in `SD:/lua/` replaces the built-in module of the same
+  name, so you can change any part of MiniDexed without rebuilding. Set
+  `lua.restore_modules = true` once to copy all the built-in modules there to start from.
+  Safe mode ignores these files.
+- **Examples:** `examples/scripts/transpose.lua` is a complete example.

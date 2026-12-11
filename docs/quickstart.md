@@ -1,0 +1,119 @@
+# Quick start
+
+This gets MiniDexed playing. For settings, see [configuring.md](configuring.md).
+For scripts, see [using_lua.md](using_lua.md).
+
+## What you need
+
+- A Raspberry Pi: 1, 2, 3, 4, 400, 5 or a Zero. A Pi 2 or later plays 8 tone
+  generators (TGs); a Pi 4 or 5 can play 16.
+- A microSD card, formatted FAT32.
+- Sound out: the headphone jack (works, but noisy except on a Pi 4), an I2S
+  DAC such as a PCM5102A or PCM5122 (best), or HDMI.
+- A MIDI keyboard on USB. A DIN MIDI circuit on the serial pins works too.
+- Optional: a 16x2 character LCD (HD44780, on GPIO or an I2C backpack) or an
+  SSD1306 / ST7789 display, and a KY-040 rotary encoder.
+
+## 1. Make the SD card
+
+1. Download the release zip and unzip it.
+2. Copy everything in it to the root of the SD card.
+3. Optional, for more voices: run `getsysex.sh`, then copy the `sysex/voice`
+   folder it makes onto the card.
+
+The card then holds:
+
+| Path | What it is |
+|---|---|
+| `kernel*.img`, `config.txt`, `cmdline.txt`, boot files | The program and the Pi's boot files |
+| `minidexed.lua` | The settings |
+| `performance.lua` | The default performance (what each TG plays) |
+| `performance/` | More performances, in banks |
+| `sysex/voice/` | Voice banks (`.syx`, 32 voices each) |
+| `hardware/` | Ready-made settings for known boards |
+| `lua/` | The Lua modules, and your scripts in `lua/scripts/` |
+
+## 2. Pick your hardware
+
+If your board is in `hardware/`, copy its file over `minidexed.lua`:
+
+```
+hardware/minidexed_pirate_audio.lua  ->  minidexed.lua
+```
+
+Otherwise open `minidexed.lua` in a text editor and set at least:
+
+```lua
+sound.device = "i2s"            -- "pwm" (headphone jack), "i2s" (DAC) or "hdmi"
+hd44780.i2c_address = 0x27      -- only for an LCD with an I2C backpack
+```
+
+The default controls are an HD44780 LCD on GPIO pins and a KY-040 encoder on
+GPIO 10, 9 and 11 (switch). With no LCD, set `hd44780.enabled = false`.
+
+## 3. Boot and play
+
+1. Put the card in the Pi, plug in the keyboard and the audio, and power on.
+2. Play. In the default performance, TGs 1-4 listen on every MIDI channel
+   (omni).
+
+If the Pi stops responding a few seconds after boot, delete `usbspeed=full`
+from `cmdline.txt` and try again.
+
+## 4. The menus
+
+With the encoder:
+
+| Do | To |
+|---|---|
+| Turn | Move through items, or change a value |
+| Click | Select (enter) |
+| Double click | Go to the top (home) |
+| Long press | Back |
+| Turn while pressed | Change program, bank or TG (shortcuts) |
+| Hold 2 minutes | Reboot |
+
+The top menu has one entry per TG (voice, bank, volume, pan, channel, edit
+voice, note limits...), then Effects, Master Volume, Performance (load,
+save, delete), All TGs and MIDI.
+
+A USB PC keyboard works the menus too: up/down arrows move, right arrow or
+Enter selects, left arrow or Esc goes back, Home goes to the top, Page Up/Down
+change program, Tab changes TG, and keypad +/- set the master volume. The
+other keys play notes.
+
+MIDI CCs 46-56 work the menus from a controller too (see `controls.midi_buttons`
+in [configuring.md](configuring.md)).
+
+## 5. Getting more voices and performances
+
+- **Voices:** put `.syx` banks in `sysex/voice/`. Name them
+  `000001_name.syx`, `000002_other.syx`... to set the bank numbers.
+- **Performances:** save them from the Performance menu, or copy
+  `.lua` performance files into `performance/001_BankName/`.
+
+## Upgrading from an older MiniDexed
+
+The `.ini` files of older versions are no longer read. Convert a copy of the
+old card with:
+
+```
+python3 tools/ini2lua.py sd /path/to/old/card
+```
+
+This writes `minidexed.lua`, `performance.lua` and a `.lua` beside each
+performance `.ini`. Then copy them to the new card.
+
+## If something goes wrong
+
+- **No sound:** check `sound.device`. On HDMI the TV must take audio.
+- **A setting has a mistake:** MiniDexed logs it and uses the default. If
+  `minidexed.lua` has a syntax error, it uses the last copy that worked
+  (`minidexed.last-good.lua`).
+- **A script misbehaves:** send MIDI System Reset, or All Notes Off, to
+  silence everything. A full reset in safe mode (no user scripts) is
+  `tools/lua-sysex.py reset --safe`, or holding the reset button, if one is
+  set up (`reset_button.pin`).
+- **Seeing the log:** put `logdev=ttyS1` in `cmdline.txt` and connect a
+  3.3 V serial adapter to GPIO 14/15 at 115200 baud. The log and a command
+  console are then on that port (type `help`).

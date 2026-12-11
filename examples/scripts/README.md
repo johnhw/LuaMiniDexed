@@ -14,8 +14,8 @@ events, or run code on every main-loop pass.
   - `-o FILE.syx` writes a file for any SysEx tool, e.g. `amidi -p hw:1 -s FILE.syx -i 20`.
 
   `--store` also writes the script to `SD:/lua/scripts/`, so it loads at every boot.
-  `tools/lua-sysex.py unload NAME [--delete]` removes it again. Set `LuaScriptSysEx=0` to
-  refuse scripts over MIDI.
+  `tools/lua-sysex.py unload NAME [--delete]` removes it again. Set `lua.script_sysex = false`
+  to refuse scripts over MIDI.
 - **From the serial console:** `script` lists the scripts. `script load NAME`,
   `script unload NAME`, `script delete NAME` and `script reload` manage them. `hooks`
   lists the handlers in use.

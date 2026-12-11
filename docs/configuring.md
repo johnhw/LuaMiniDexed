@@ -1,0 +1,273 @@
+# Configuring MiniDexed
+
+MiniDexed reads two kinds of file from the SD card:
+
+- **Settings:** `minidexed.lua`. This covers the hardware, MIDI, controls, network and
+  effects. It is read at boot.
+- **Performances:** `performance.lua` and `performance/*/*.lua`. These say what each tone
+  generator (TG) plays. You switch between them while playing.
+
+Both are plain Lua, but you don't need to know Lua to edit them.
+
+## The settings file
+
+`minidexed.lua` is a list of `section.name = value` lines:
+
+```lua
+sound.device = "i2s"
+sound.master_volume = 100
+engine.tone_generators = 8
+network.enabled = true
+network.ip_address = "192.168.1.20"
+```
+
+Rules:
+
+- **Leaving a setting out** gives its default. The shipped file lists every setting with
+  its default and a comment.
+- **Text** goes in quotes, and `true`/`false` are bare words. `--` starts a comment.
+- **A whole section** can be set as one table:
+  `sound = { device = "i2s", sample_rate = 48000 }`.
+- **A wrong value** is logged and its default used.
+- **A syntax error** makes MiniDexed use the last file that worked
+  (`minidexed.last-good.lua`), so a typo doesn't cost you the sound or the display.
+- **Conditions work** because the file is Lua:
+  `if platform.MultiCore then engine.tone_generators = 16 end`.
+
+Restart after editing.
+
+### Sound
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `sound.device` | `"pwm"` | `"pwm"` (headphone jack), `"i2s"` (DAC), `"hdmi"`, `"null"` |
+| `sound.sample_rate` | `48000` | |
+| `sound.chunk_size` | depends | Samples per buffer. Smaller means less latency but more CPU. |
+| `sound.master_volume` | `64` | 0-127 |
+| `sound.channels_swapped` | `false` | Swap left and right |
+| `sound.compressor` | not set | `true`/`false` forces the compressor; not set: each performance decides |
+
+### Synth engine
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"` |
+| `engine.tone_generators` | most the Pi can do | 8, or 16 on a Pi 4/5 |
+| `engine.polyphony` | most the Pi can do | Notes per TG |
+
+### Effects
+
+There are three effects: the reverb, a feedback delay and a chorus. The performance
+sets the reverb's size, damping and level. These settings choose the rest:
+
+```lua
+reverb.type = "dattorro"        -- or "plate" (the default)
+reverb.dattorro.predelay = 20   -- ms
+
+delay.level = 0.3               -- 0 turns it off
+delay.time_left = 375           -- ms
+delay.time_right = 500
+delay.feedback = 0.4
+delay.tone = 3000               -- Hz: each echo is darker
+
+chorus.level = 0.5              -- 0 turns it off
+chorus.rate = 0.6               -- Hz
+chorus.depth = 2                -- ms
+```
+
+The delay is fed from each TG's reverb send.
+
+### Displays
+
+Pick one display:
+
+```lua
+-- HD44780 16x2 LCD on GPIO pins (the default)
+hd44780.enabled = true
+
+-- ... or with an I2C backpack
+hd44780.i2c_address = 0x27
+
+-- SSD1306 OLED
+hd44780.enabled = false
+ssd1306.i2c_address = 0x3C
+ssd1306.height = 64
+display.rows = 4
+display.columns = 20
+
+-- ST7789 colour screen
+hd44780.enabled = false
+spi.bus = 0
+st7789.enabled = true
+st7789.data = 9
+display.columns = 15
+```
+
+`display.midi_activity = true` flashes a mark in the corner when MIDI comes in.
+
+### Controls
+
+Buttons and encoders run **actions**. Each control has triggers: `click`,
+`double_click`, `long_press`, `hold` and, for encoders, `turn` and `press_turn`. Each
+trigger names an action.
+
+```lua
+controls.encoders = {
+  { clock = 10, data = 9, switch = 11,
+    turn = "menu", press_turn = "menu_press",
+    click = "select", double_click = "home", long_press = "back" },
+}
+
+controls.buttons = {
+  { pin = 5,  click = "mute" },
+  { pin = 6,  click = "volume_up:4", long_press = "volume_down:4" },
+  { pin = 13, click = "tune_up", long_press = "tune_reset" },
+}
+
+-- Buttons sent as MIDI CCs (or notes) from a controller
+controls.midi_channel = 16
+controls.midi_buttons = {
+  { cc = 46, click = "down" }, { cc = 47, click = "up" },
+  { cc = 49, click = "select" }, { cc = 48, click = "back" },
+}
+```
+
+`name:amount` passes an amount, as in `volume_up:4` above.
+
+The actions:
+
+| Group | Actions |
+|---|---|
+| Menu | `select` `back` `home` `up` `down` `press_up` `press_down` `program_up` `program_down` `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` |
+| Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` |
+| System | `reset` `safe_reset` `reboot` |
+
+Scripts can add more actions (see [using_lua.md](using_lua.md)).
+
+**Pin clashes:** if a control uses a pin that the LCD, I2S, I2C, SPI or serial MIDI
+already uses, a warning is logged and the control is left out. The GPIO LCD uses pins
+4, 17 and 22-25. If you have no LCD, set `hd44780.enabled = false` to free them.
+
+### MIDI
+
+```lua
+midi.thru = { from = "umidi1", to = "ttyS1" }   -- USB in -> DIN out
+midi.program_change = true       -- false: ignore program changes
+midi.program_out = "ttyS1"       -- send menu voice changes out here
+performance.select_channel = 16  -- program changes on ch 16 pick performances
+```
+
+The device names are:
+
+- `umidi1`: the first USB MIDI device;
+- `ttyS1`: the serial (DIN) port;
+- `udp`: network MIDI;
+- `ukbd1`: a USB PC keyboard.
+
+The MIDI menu can also set the thru route, and so can each performance.
+
+**MIDI learn:** in the MIDI menu, show a parameter, choose *Learn CC* and move a control.
+The mapping is kept in `midi-learn.lua`, and *Forget CCs* clears it.
+
+### Network
+
+```lua
+network.enabled = true
+network.type = "wlan"            -- or "ethernet"
+network.ftp = true               -- user admin, password admin
+network.udp_midi = true          -- MIDI over UDP, port 1999
+```
+
+Wi-Fi also needs `wpa_supplicant.conf` (your network name and password) and the
+`firmware/` folder on the card. With FTP on, you can copy files to the card without
+taking it out.
+
+### Microtuning
+
+```lua
+tuning.scale = "SD:/tuning/werckmeister3.scl"   -- a Scala file
+tuning.keymap = "SD:/tuning/mykeys.kbm"         -- optional
+tuning.offset = 0                                -- cents, every TG
+```
+
+### Safety
+
+These settings set how the system recovers when something goes wrong:
+
+| Setting | Meaning |
+|---|---|
+| `reset_button.pin` | A button to ground. Held 3 s, it resets in safe mode (no user scripts). |
+| `fault_led.pin` | Lights after a Lua error, and blinks in safe mode |
+| `midi_led.pin` | Flashes on MIDI input |
+| `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms) |
+| `lua.watchdog_reboot` | Reboots if Lua is stuck this long (s); 0: never |
+| `lua.scripts` | `false`: don't load user scripts at boot |
+| `lua.script_sysex` | `false`: refuse scripts sent over MIDI |
+
+## Performances
+
+A performance holds every TG's voice, MIDI channel, volume, pan and so on, plus the
+reverb settings. The menus load and save them (Performance → Load / Save). You can also
+edit the files by hand.
+
+### Where they live
+
+```
+SD:/performance.lua                         the default (bank 1, number 1)
+SD:/performance/001_My Bank/000002_Pad.lua  bank 1, performance 2, "Pad"
+SD:/performance/002_Live/000001_Lead.lua    bank 2, performance 1
+```
+
+The numbers in the file names set the order. Program changes on
+`performance.select_channel` pick performances.
+
+### The format
+
+```lua
+return {
+  tg = {
+    { bank = 0, voice = 1, channel = 1, volume = 100, pan = 40 },    -- TG 1
+    { bank = 0, voice = 5, channel = 1, volume = 90, pan = 88,       -- TG 2
+      detune = 7, note_low = 60 },                                   -- upper half only
+    { channel = "off" },                                             -- TG 3
+  },
+  reverb = { level = 80, size = 70 },
+}
+```
+
+Anything left out has its default. `src/config/performance.lua` lists every field with
+its range. The useful ones:
+
+| Field | Meaning |
+|---|---|
+| `bank`, `voice` | Voice bank (0-127) and voice (1-32) |
+| `channel` | 1-16, `"omni"` or `"off"` |
+| `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone |
+| `note_low`, `note_high`, `note_shift` | Keyboard split and transpose |
+| `note_filter = { every = 2, offset = 1 }` | Play only every Nth note (here the odd ones) |
+| `mono`, `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
+| `voice_data` | A full voice in hex. It overrides `bank`/`voice`, so edits are kept. |
+| `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route |
+
+When a performance loads, the sound fades out for 20 ms (`performance.fade_ms`) and back
+in, so there is no click.
+
+## Voices
+
+Voice banks are 32-voice DX7 `.syx` files in `SD:/sysex/voice/`, in sub-folders if you
+like. A number at the start of the name sets the bank number (`000003_brass.syx` is
+bank 3).
+
+Ways to get voices in:
+
+- **Edit Voice → Store** saves the current voice into a bank slot.
+- **A bank dump** sent over MIDI is saved as a new bank.
+- **TX802 files** load as normal banks.
+
+## Converting old `.ini` files
+
+```
+python3 tools/ini2lua.py sd /path/to/card          # everything on a card
+python3 tools/ini2lua.py config minidexed.ini -o minidexed.lua
+python3 tools/ini2lua.py performance performance.ini -o performance.lua
+```

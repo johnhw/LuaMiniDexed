@@ -27,7 +27,7 @@ CHUNK = 256		# source bytes per DATA message
 
 STATUS = ["ok", "bad message", "no transfer or out of sequence", "too big",
           "wrong size or checksum", "Lua error (see the log)", "cannot store",
-          "disabled (LuaScriptSysEx=0)", "bad name", "not loaded"]
+          "disabled (lua.script_sysex = false)", "bad name", "not loaded"]
 
 
 def num(value, count):
