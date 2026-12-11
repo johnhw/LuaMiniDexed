@@ -81,41 +81,20 @@ class CUserInterface;
 		uint8_t attrib;		/* FAT attributes, 0x10: directory */	\
 		char name[256];						\
 		char altname[13];	/* 8.3 name, if different */	\
-	} md_fileinfo;
+	} md_fileinfo;							\
+									\
+	/* A TG parameter (core/tgparam.h, md_tg_param_info) */	\
+	typedef struct md_param_info					\
+	{								\
+		const char *name;	/* lua/synth.lua: md_<name> */	\
+		int min, max, def;					\
+		int setting;		/* 0: a controller, not kept */	\
+	} md_param_info;
 
 extern "C"
 {
 	LUAAPI_TYPES
 }
-
-// The TG setters: Y (X, name, CMiniDexed method, value type). Each is
-// void name (unsigned nTG, int nValue).
-#define LUAAPI_TG_SETTER_LIST(Y, X)					\
-	Y (X, md_volume,		SetVolume,		unsigned)	\
-	Y (X, md_pan,		SetPan,			unsigned)	\
-	Y (X, md_expression,	SetExpression,		unsigned)	\
-	Y (X, md_reverb_send,	SetReverbSend,		unsigned)	\
-	Y (X, md_master_tune,	SetMasterTune,		int)		\
-	Y (X, md_cutoff,		SetCutoff,		int)		\
-	Y (X, md_resonance,	SetResonance,		int)		\
-	Y (X, md_midi_channel,	SetMIDIChannel,		uint8_t)	\
-	Y (X, md_mono,		setMonoMode,		uint8_t)	\
-	Y (X, md_pb_range,		setPitchbendRange,	uint8_t)	\
-	Y (X, md_pb_step,		setPitchbendStep,	uint8_t)	\
-	Y (X, md_porta_mode,	setPortamentoMode,	uint8_t)	\
-	Y (X, md_porta_gliss,	setPortamentoGlissando,	uint8_t)	\
-	Y (X, md_porta_time,	setPortamentoTime,	uint8_t)	\
-	Y (X, md_mw_range,		setModWheelRange,	uint8_t)	\
-	Y (X, md_mw_target,	setModWheelTarget,	uint8_t)	\
-	Y (X, md_fc_range,		setFootControllerRange,	uint8_t)	\
-	Y (X, md_fc_target,	setFootControllerTarget, uint8_t)	\
-	Y (X, md_bc_range,		setBreathControllerRange, uint8_t)	\
-	Y (X, md_bc_target,	setBreathControllerTarget, uint8_t)	\
-	Y (X, md_at_range,		setAftertouchRange,	uint8_t)	\
-	Y (X, md_at_target,	setAftertouchTarget,	uint8_t)
-
-#define LUAAPI_TG_SETTER_DECL(X, name, method, type)	\
-	X (void, name, (unsigned nTG, int nValue))
 
 // X (return type, name, (parameters))
 #define LUAAPI_FUNCTIONS(X)						\
@@ -170,7 +149,6 @@ extern "C"
 	X (void, md_hold, (unsigned nTG, int bOn))			\
 	X (void, md_panic, (unsigned nTG, unsigned nValue))		\
 	X (void, md_notes_off, (unsigned nTG, unsigned nValue))		\
-	X (void, md_pitchbend, (unsigned nTG, int nValue))		\
 	X (void, md_modwheel, (unsigned nTG, unsigned nValue))		\
 	X (void, md_breath, (unsigned nTG, unsigned nValue))		\
 	X (void, md_foot, (unsigned nTG, unsigned nValue))		\
@@ -178,10 +156,12 @@ extern "C"
 	X (void, md_global_set, (unsigned nParameter, int nValue))	\
 	X (void, md_master_volume, (float fVolume))			\
 	X (void, md_controllers_refresh, (unsigned nTG))		\
-	/* Setters of one TG value (lua/synth.lua md_tg_set maps the */	\
-	/* menu's parameter numbers to them). */			\
-	/* nTG < md_tg_max(); inactive TGs are ignored by the synth. */	\
-	LUAAPI_TG_SETTER_LIST (LUAAPI_TG_SETTER_DECL, X)		\
+	/* The TG parameters (core/tgparam.h): md_tg_param sets one */	\
+	/* (clamped; an inactive TG's is only traced); info: 0 if */	\
+	/* there is no parameter nParam. nTG < md_tg_max(). */		\
+	X (void, md_tg_param, (unsigned nTG, unsigned nParam, int nValue)) \
+	X (int, md_tg_param_info, (unsigned nParam, md_param_info *pInfo)) \
+	X (void, md_midi_channel, (unsigned nTG, int nValue))		\
 	X (void, md_op_mask, (unsigned nTG, unsigned nMask))		\
 	/* The voice (156 bytes; lua/synth.lua does the voice SysEx and */ \
 	/* the parameters): md_tg_voice reads it, md_voice_load loads a */ \

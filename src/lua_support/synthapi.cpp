@@ -140,11 +140,6 @@ void md_notes_off (unsigned nTG, unsigned nValue)
 	if (ValidTG (nTG)) s_pSynth->notesOff ((uint8_t) nValue, nTG);
 }
 
-void md_pitchbend (unsigned nTG, int nValue)
-{
-	if (ValidTG (nTG)) s_pSynth->setPitchbend ((int16_t) nValue, nTG);
-}
-
 void md_modwheel (unsigned nTG, unsigned nValue)
 {
 	if (ValidTG (nTG)) s_pSynth->setModWheel ((uint8_t) nValue, nTG);
@@ -184,18 +179,36 @@ void md_controllers_refresh (unsigned nTG)
 	if (ValidTG (nTG)) s_pSynth->ControllersRefresh (nTG);
 }
 
-// The TG setters of LUAAPI_TG_SETTER_LIST. The methods themselves ignore
-// inactive TGs (after their trace line, as for the C++ MIDI handler).
-#define TG_SETTER(X, name, method, type)				\
-	void name (unsigned nTG, int nValue)				\
-	{								\
-		if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators)	\
-		{							\
-			s_pSynth->method ((type) nValue, nTG);		\
-		}							\
+void md_tg_param (unsigned nTG, unsigned nParam, int nValue)
+{
+	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators && nParam < TGParamCount)
+	{
+		s_pSynth->SetTGParam (nParam, nValue, nTG);
 	}
-LUAAPI_TG_SETTER_LIST (TG_SETTER, _)
-#undef TG_SETTER
+}
+
+int md_tg_param_info (unsigned nParam, md_param_info *pInfo)
+{
+	if (nParam >= TGParamCount || pInfo == 0)
+	{
+		return 0;
+	}
+	const TTGParamInfo &Info = TGParamInfo[nParam];
+	pInfo->name = Info.pName;
+	pInfo->min = Info.nMin;
+	pInfo->max = Info.nMax;
+	pInfo->def = Info.nDefault;
+	pInfo->setting = Info.bSetting;
+	return 1;
+}
+
+void md_midi_channel (unsigned nTG, int nValue)
+{
+	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators)
+	{
+		s_pSynth->SetMIDIChannel ((uint8_t) nValue, nTG);
+	}
+}
 
 void md_op_mask (unsigned nTG, unsigned nMask)
 {

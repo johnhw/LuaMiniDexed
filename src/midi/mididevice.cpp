@@ -135,7 +135,7 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 // The controllers back to their rest positions (Reset All Controllers)
 void CMIDIDevice::ResetControllers (unsigned nTG)
 {
-	m_pSynthesizer->setPitchbend (0, nTG);
+	m_pSynthesizer->SetTGParam (TGParamPitchBend, 0, nTG);
 	m_pSynthesizer->setModWheel (0, nTG);
 	m_pSynthesizer->setSustain (false, nTG);
 	m_pSynthesizer->ControllersRefresh (nTG);

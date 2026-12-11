@@ -196,7 +196,7 @@ end
 
 -- Reset All Controllers (RP-015): the wheels, pedals and pressure to rest
 function M.reset_controllers(tg)
-	N.md_pitchbend(tg, 0)
+	S.md_pitchbend(tg, 0)
 	N.md_modwheel(tg, 0)
 	N.md_foot(tg, 0)
 	N.md_breath(tg, 0)
@@ -434,7 +434,7 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 		end
 	elseif kind == PitchBend then
 		if n < 3 then return end
-		N.md_pitchbend(tg, bor(d1, lshift(d2, 7)) - 0x2000)
+		S.md_pitchbend(tg, bor(d1, lshift(d2, 7)) - 0x2000)
 	end
 end
 

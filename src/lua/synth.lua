@@ -1,12 +1,12 @@
 -- synth.lua: the state of the tone generators (TGs) and the global
 -- parameters, the voice banks, bank select and program change.
 --
--- Each function has the name and the arguments of the native it wraps (the
--- md_* setters of luaapi.h), and the other modules call these instead of
--- the natives. A setter calls its native, which traces the call and applies
--- it to the engine, and keeps the value as CMiniDexed stored it (clamped,
--- cut to a byte, or ignored for an inactive TG). The getters answer from
--- here: this is the only copy of the state.
+-- The TG parameters come from C++'s table (core/tgparam.h): each has a
+-- setter M.md_<name>(tg, value), which the other modules call. It calls
+-- md_tg_param, which clamps, traces and applies the value, and keeps the
+-- value of a setting as CMiniDexed stored it (clamped, or ignored for an
+-- inactive TG). The getters answer from here: this is the only copy of the
+-- state.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -122,11 +122,8 @@ end
 M.initial = {
 	bank = 0, bank_msb = 0, program = 0, channel = Disabled, prev_channel = Disabled,
 	note_low = 0, note_high = 127, note_shift = 0,
-	volume = 100, pan = 64, master_tune = 0, cutoff = 99, resonance = 0,
-	reverb_send = 0, pb_range = 2, pb_step = 0,
-	porta_mode = 0, porta_gliss = 0, porta_time = 0, mono = 0,
-	op_mask = 63, mw_range = 99, mw_target = 7, fc_range = 99, fc_target = 0,
-	bc_range = 99, bc_target = 0, at_range = 99, at_target = 0,
+	op_mask = 63,
+	-- and the default of each TG parameter that is a setting (below)
 }
 
 local function init_state()
@@ -171,40 +168,35 @@ function M.take_pending()
 end
 local changed = M.parameter_changed
 
--- Simple setters: name = { field, convert(value) -> stored value }
-local simple = {
-	md_volume = { "volume", function(v) return clamp(uint(v), 0, 127) end },
-	md_pan = { "pan", function(v) return clamp(uint(v), 0, 127) end },
-	md_reverb_send = { "reverb_send", function(v) return clamp(uint(v), 0, 99) end },
-	md_master_tune = { "master_tune", function(v) return clamp(int(v), -99, 99) end },
-	md_cutoff = { "cutoff", function(v) return clamp(int(v), 0, 99) end },
-	md_resonance = { "resonance", function(v) return clamp(int(v), 0, 99) end },
-	md_mono = { "mono", function(v) return u8(v) ~= 0 and 1 or 0 end },
-	md_pb_range = { "pb_range", function(v) return clamp(u8(v), 0, 12) end },
-	md_pb_step = { "pb_step", function(v) return clamp(u8(v), 0, 12) end },
-	md_porta_mode = { "porta_mode", function(v) return clamp(u8(v), 0, 1) end },
-	md_porta_gliss = { "porta_gliss", function(v) return clamp(u8(v), 0, 1) end },
-	md_porta_time = { "porta_time", function(v) return clamp(u8(v), 0, 99) end },
-	md_mw_range = { "mw_range", u8 }, md_mw_target = { "mw_target", u8 },
-	md_fc_range = { "fc_range", u8 }, md_fc_target = { "fc_target", u8 },
-	md_bc_range = { "bc_range", u8 }, md_bc_target = { "bc_target", u8 },
-	md_at_range = { "at_range", u8 }, md_at_target = { "at_target", u8 },
-}
-
-for name, def in pairs(simple) do
-	local field, convert, set = def[1], def[2], N[name]
-	M[name] = function(tg, v)
-		set(tg, v)
-		local s = state(tg)
-		if s then
-			s[field] = convert(v)
-			changed()
+-- The TG parameters (core/tgparam.h, in its order): [name] = { id, min,
+-- max, default, setting }. A setting is kept in tgs[tg][name]; a controller
+-- (expression, pitchbend) is not.
+M.params = {}
+do
+	local info = ffi.new("md_param_info")
+	local set = N.md_tg_param
+	local id = 0
+	while N.md_tg_param_info(id, info) ~= 0 do
+		local p, name = id, ffi.string(info.name)
+		local lo, hi = info.min, info.max
+		local def = { id = p, min = lo, max = hi, default = info.def, setting = info.setting ~= 0 }
+		M.params[name] = def
+		if def.setting then
+			M.initial[name] = def.default
+			M["md_" .. name] = function(tg, v)
+				set(tg, p, v)
+				local s = state(tg)
+				if s then
+					s[name] = clamp(int(v), lo, hi)
+					changed()
+				end
+			end
+		else
+			M["md_" .. name] = function(tg, v) set(tg, p, v) end
 		end
+		id = id + 1
 	end
 end
-
--- Natives that change no state kept here
-for _, name in ipairs { "md_expression" } do M[name] = N[name] end
 
 -- SetMIDIChannel: going to omni remembers the channel for omni off
 local function store_channel(s, ch)
@@ -509,7 +501,7 @@ function M.boot(cfg)
 	for tg = 0, active - 1 do
 		local s = tgs[tg]
 		M.md_volume(tg, d.volume)
-		N.md_expression(tg, d.expression)
+		M.md_expression(tg, d.expression)
 		M.md_program(tg, d.program)
 		-- the engine's controllers as the stored parameters say
 		M.md_pb_range(tg, s.pb_range)

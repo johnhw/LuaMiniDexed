@@ -819,6 +819,19 @@ steps (`md_net_*`) and the services, and keeps each TG's MIDI channel for the UD
 device; CMiniDexed owns one (`GetNetwork`). Also removed: `m_nMIDIChannel` (only read by
 code that was commented out) and that code. `tests/run-net.sh` and the suite are unchanged.
 
+**The TG parameter table:** `src/core/tgparam.h` has one row per TG parameter (name,
+range, default, setting or controller, curve target and scale). `CMiniDexed::SetTGParam`
+clamps, traces (`<name> tg=N v=V`), stores (`m_nTGParam`) and applies through one switch
+(`ApplyTGParam`); a curve applies through the same switch, and restores and reads the
+setting from the same store. This replaced 21 setters, 8 stored arrays and the per-target
+branches of the curve functions. Lua has two natives, `md_tg_param` and
+`md_tg_param_info`, instead of 22 (and `md_pitchbend`): `synth.lua` makes
+`md_<name>` of each row and takes the ranges and the defaults from the table. Out-of-range
+values are now clamped the same way in C++ and Lua (the controller ranges to 0..99 and
+the targets to 0..7, which C++ had not clamped or Lua had kept unclamped), and the trace
+shows the value given. Re-frozen: `midi-1/2/3-other` (a TX816 sensitivity of 127 scales to
+838: it was cut to a byte, 70, and is now clamped to 99).
+
 ## Open problems
 
 1. **Main-loop stalls.**

@@ -60,11 +60,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_fMasterVolumeSetting (1.0f),
 	m_Curves (ApplyCurveStub, this)
 {
-	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
-	{
-		m_nPitchbend[i] = 0;
-	}
-
 	assert (m_pConfig);
 
 	m_nToneGenerators = m_pConfig->GetToneGenerators();
@@ -73,18 +68,13 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
 	{
-		m_nVolume[i] = 100;
-		m_nExpression[i] = 127;
-		m_nPan[i] = 64;
-		m_nMasterTune[i] = 0;
-		m_nCutoff[i] = 99;
-		m_nResonance[i] = 0;
+		for (unsigned p = 0; p < TGParamCount; p++)
+		{
+			m_nTGParam[i][p] = TGParamInfo[p].nDefault;
+		}
 		m_nNoteLimitLow[i] = 0;
 		m_nNoteLimitHigh[i] = 127;
 		m_nNoteShift[i] = 0;
-		
-		
-		m_nReverbSend[i] = 0;
 
 		// Active the required number of active TGs
 		if (i<m_nToneGenerators)
@@ -377,120 +367,82 @@ void CMiniDexed::Run (unsigned nCore)
 
 #endif
 
-void CMiniDexed::SetVolume (unsigned nVolume, unsigned nTG)
+// The TG parameters (tgparam.h)
+const TTGParamInfo TGParamInfo[TGParamCount] =
 {
-	TRACE (TraceSynth, "volume tg=%u v=%u", nTG, nVolume);
+#define TG_PARAM_INFO(id, name, min, max, def, setting, curve, scale)	\
+	{name, min, max, def, setting, CCurves::curve, scale},
+	TG_PARAMETERS (TG_PARAM_INFO)
+#undef TG_PARAM_INFO
+};
 
-	nVolume=constrain((int)nVolume,0,127);
+void CMiniDexed::SetTGParam (unsigned nParam, int nValue, unsigned nTG)
+{
+	assert (nParam < TGParamCount);
+	const TTGParamInfo &Info = TGParamInfo[nParam];
+	TRACE (TraceSynth, "%s tg=%u v=%d", Info.pName, nTG, nValue);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	m_nVolume[nTG] = nVolume;
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setGain ((m_nVolume[nTG] * m_nExpression[nTG]) / (127.0f * 127.0f));
-
+	nValue = constrain (nValue, Info.nMin, Info.nMax);
+	m_nTGParam[nTG][nParam] = nValue;
+	ApplyTGParam (nParam, nTG, (float) nValue);
 }
 
-void CMiniDexed::SetExpression (unsigned nExpression, unsigned nTG)
+int CMiniDexed::GetTGParam (unsigned nParam, unsigned nTG) const
 {
-	TRACE (TraceSynth, "expression tg=%u v=%u", nTG, nExpression);
-
-	nExpression=constrain((int)nExpression,0,127);
-
+	assert (nParam < TGParamCount);
 	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	m_nExpression[nTG] = nExpression;
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setGain ((m_nVolume[nTG] * m_nExpression[nTG]) / (127.0f * 127.0f));
-
-	// Expression is a "live performance" parameter only set
-	// via MIDI and not via the UI.
+	return m_nTGParam[nTG][nParam];
 }
 
-void CMiniDexed::SetPan (unsigned nPan, unsigned nTG)
+// A value to the engine, in the parameter's range (from a curve: between
+// its steps)
+void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 {
-	TRACE (TraceSynth, "pan tg=%u v=%u", nTG, nPan);
-
-	nPan=constrain((int)nPan,0,127);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	m_nPan[nTG] = nPan;
-	
-	tg_mixer->pan(nTG,mapfloat(nPan,0,127,0.0f,1.0f));
-	reverb_send_mixer->pan(nTG,mapfloat(nPan,0,127,0.0f,1.0f));
-
+	CDexedAdapter *pTG = m_pTG[nTG];
+	assert (pTG);
+	int nValue = (int) lrintf (fValue);
+	switch (nParam)
+	{
+	case TGParamVolume:
+		pTG->setGain (fValue * m_nTGParam[nTG][TGParamExpression] / (127.0f * 127.0f));
+		return;
+	case TGParamExpression:
+		pTG->setGain (m_nTGParam[nTG][TGParamVolume] * fValue / (127.0f * 127.0f));
+		return;
+	case TGParamPan:
+		tg_mixer->pan (nTG, fValue / 127.0f);
+		reverb_send_mixer->pan (nTG, fValue / 127.0f);
+		return;
+	case TGParamReverbSend:	reverb_send_mixer->gain (nTG, fValue / 99.0f);	return;
+	case TGParamMasterTune:	pTG->setMasterTune ((int8_t) nValue);		return;
+	case TGParamCutoff:	pTG->setFilterCutoff (fValue / 99.0f);		return;
+	case TGParamResonance:	pTG->setFilterResonance (fValue / 99.0f);	return;
+	case TGParamPitchBend:	pTG->setPitchbend ((int16_t) nValue);		return;
+	case TGParamMono:
+		pTG->setMonoMode (nValue);
+		pTG->doRefreshVoice ();
+		return;
+	case TGParamPitchBendRange:	pTG->setPitchbendRange (nValue);	break;
+	case TGParamPitchBendStep:	pTG->setPitchbendStep (nValue);		break;
+	case TGParamPortaMode:		pTG->setPortamentoMode (nValue);	break;
+	case TGParamPortaGliss:		pTG->setPortamentoGlissando (nValue);	break;
+	case TGParamPortaTime:		pTG->setPortamentoTime (nValue);	break;
+	case TGParamMWRange:	pTG->setMWController (nValue, pTG->getModWheelTarget (), 0);	 break;
+	case TGParamFCRange:	pTG->setFCController (nValue, pTG->getFootControllerTarget (), 0); break;
+	case TGParamBCRange:	pTG->setBCController (nValue, pTG->getBreathControllerTarget (), 0); break;
+	case TGParamATRange:	pTG->setATController (nValue, pTG->getAftertouchTarget (), 0);	 break;
+	case TGParamMWTarget:	pTG->setModWheelTarget (nValue);		break;
+	case TGParamFCTarget:	pTG->setFootControllerTarget (nValue);		break;
+	case TGParamBCTarget:	pTG->setBreathControllerTarget (nValue);	break;
+	case TGParamATTarget:	pTG->setAftertouchTarget (nValue);		break;
+	default:
+		return;
+	}
+	pTG->ControllersRefresh ();	// the controllers: after each change
 }
-
-void CMiniDexed::SetReverbSend (unsigned nReverbSend, unsigned nTG)
-{
-	TRACE (TraceSynth, "reverb_send tg=%u v=%u", nTG, nReverbSend);
-
-	nReverbSend=constrain((int)nReverbSend,0,99);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	m_nReverbSend[nTG] = nReverbSend;
-
-	reverb_send_mixer->gain(nTG,mapfloat(nReverbSend,0,99,0.0f,1.0f));
-	
-}
-
-void CMiniDexed::SetMasterTune (int nMasterTune, unsigned nTG)
-{
-	TRACE (TraceSynth, "master_tune tg=%u v=%d", nTG, nMasterTune);
-
-	nMasterTune=constrain((int)nMasterTune,-99,99);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	m_nMasterTune[nTG] = nMasterTune;
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setMasterTune ((int8_t) nMasterTune);
-
-}
-
-void CMiniDexed::SetCutoff (int nCutoff, unsigned nTG)
-{
-	TRACE (TraceSynth, "cutoff tg=%u v=%d", nTG, nCutoff);
-
-	nCutoff = constrain (nCutoff, 0, 99);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	m_nCutoff[nTG] = nCutoff;
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setFilterCutoff (mapfloat (nCutoff, 0, 99, 0.0f, 1.0f));
-
-}
-
-void CMiniDexed::SetResonance (int nResonance, unsigned nTG)
-{
-	TRACE (TraceSynth, "resonance tg=%u v=%d", nTG, nResonance);
-
-	nResonance = constrain (nResonance, 0, 99);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	m_nResonance[nTG] = nResonance;
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setFilterResonance (mapfloat (nResonance, 0, 99, 0.0f, 1.0f));
-
-}
-
-
 
 void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 {
@@ -671,18 +623,6 @@ void CMiniDexed::setAftertouch (uint8_t value, unsigned nTG)
 
 	assert (m_pTG[nTG]);
 	m_pTG[nTG]->setAftertouch (value);
-}
-
-void CMiniDexed::setPitchbend (int16_t value, unsigned nTG)
-{
-	TRACE (TraceSynth, "pitchbend tg=%u v=%d", nTG, (int) value);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_nPitchbend[nTG] = value;
-	m_pTG[nTG]->setPitchbend (value);
 }
 
 void CMiniDexed::ControllersRefresh (unsigned nTG)
@@ -1021,138 +961,6 @@ void CMiniDexed::ProcessSound (void)
 
 #endif
 
-void CMiniDexed::setMonoMode(uint8_t mono, uint8_t nTG)
-{
-	TRACE (TraceSynth, "mono tg=%u v=%u", (unsigned) nTG, (unsigned) mono);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setMonoMode(constrain(mono, 0, 1));
-	m_pTG[nTG]->doRefreshVoice();
-}
-
-void CMiniDexed::setPitchbendRange(uint8_t range, uint8_t nTG)
-{
-	TRACE (TraceSynth, "pb_range tg=%u v=%u", (unsigned) nTG, (unsigned) range);
-
-	range = constrain (range, 0, 12);
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	
-	m_pTG[nTG]->setPitchbendRange(range);
-	m_pTG[nTG]->ControllersRefresh();
-}
-
-void CMiniDexed::setPitchbendStep(uint8_t step, uint8_t nTG)
-{
-	TRACE (TraceSynth, "pb_step tg=%u v=%u", (unsigned) nTG, (unsigned) step);
-
-	step= constrain (step, 0, 12);
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	
-	m_pTG[nTG]->setPitchbendStep(step);
-	m_pTG[nTG]->ControllersRefresh();
-}
-
-void CMiniDexed::setPortamentoMode(uint8_t mode, uint8_t nTG)
-{
-	TRACE (TraceSynth, "porta_mode tg=%u v=%u", (unsigned) nTG, (unsigned) mode);
-
-	mode= constrain (mode, 0, 1);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	
-	m_pTG[nTG]->setPortamentoMode(mode);
-	m_pTG[nTG]->ControllersRefresh();
-}
-
-void CMiniDexed::setPortamentoGlissando(uint8_t glissando, uint8_t nTG)
-{
-	TRACE (TraceSynth, "porta_gliss tg=%u v=%u", (unsigned) nTG, (unsigned) glissando);
-
-	glissando = constrain (glissando, 0, 1);
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	
-	m_pTG[nTG]->setPortamentoGlissando(glissando);
-	m_pTG[nTG]->ControllersRefresh();
-}
-
-void CMiniDexed::setPortamentoTime(uint8_t time, uint8_t nTG)
-{
-	TRACE (TraceSynth, "porta_time tg=%u v=%u", (unsigned) nTG, (unsigned) time);
-
-	time = constrain (time, 0, 99);
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	
-	m_pTG[nTG]->setPortamentoTime(time);
-	m_pTG[nTG]->ControllersRefresh();
-}
-
-// The modulation sources: 0 wheel, 1 foot, 2 breath, 3 aftertouch
-static const char *const ModName[] = {"mw", "fc", "bc", "at"};
-
-// Dexed's range setters clamp to 0..12: its controller setters take 0..99
-void CMiniDexed::SetModRange (unsigned nSource, uint8_t range, uint8_t nTG)
-{
-	assert (nSource < 4);
-	TRACE (TraceSynth, "%s_range tg=%u v=%u", ModName[nSource], (unsigned) nTG, (unsigned) range);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	CDexedAdapter *pTG = m_pTG[nTG];
-	assert (pTG);
-	switch (nSource)
-	{
-	case 0:	pTG->setMWController (range, pTG->getModWheelTarget (), 0);		break;
-	case 1:	pTG->setFCController (range, pTG->getFootControllerTarget (), 0);	break;
-	case 2:	pTG->setBCController (range, pTG->getBreathControllerTarget (), 0);	break;
-	case 3:	pTG->setATController (range, pTG->getAftertouchTarget (), 0);		break;
-	}
-	pTG->ControllersRefresh ();
-}
-
-void CMiniDexed::SetModTarget (unsigned nSource, uint8_t target, uint8_t nTG)
-{
-	assert (nSource < 4);
-	TRACE (TraceSynth, "%s_target tg=%u v=%u", ModName[nSource], (unsigned) nTG, (unsigned) target);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	CDexedAdapter *pTG = m_pTG[nTG];
-	assert (pTG);
-	target = constrain (target, 0, 7);
-	switch (nSource)
-	{
-	case 0:	pTG->setModWheelTarget (target);		break;
-	case 1:	pTG->setFootControllerTarget (target);		break;
-	case 2:	pTG->setBreathControllerTarget (target);	break;
-	case 3:	pTG->setAftertouchTarget (target);		break;
-	}
-	pTG->ControllersRefresh ();
-}
-
-
-
-
-
 void CMiniDexed::setOPMask(uint8_t uchOPMask, uint8_t nTG)
 {
 	TRACE (TraceSynth, "op_mask tg=%u mask=%u", (unsigned) nTG, (unsigned) uchOPMask);
@@ -1354,113 +1162,97 @@ static float Clamp (float fValue, float fMin, float fMax)
 	return fValue < fMin ? fMin : (fValue > fMax ? fMax : fValue);
 }
 
+// The TG parameter a curve target drives (TGParamCount: none)
+static unsigned CurveParam (unsigned nTarget)
+{
+	for (unsigned p = 0; p < TGParamCount; p++)
+	{
+		if (TGParamInfo[p].nCurve == nTarget)
+		{
+			return p;
+		}
+	}
+	return TGParamCount;
+}
+
 // From the audio loop: the target only, not the setting (no trace, no
 // menu redraw)
 void CMiniDexed::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
 {
-	if (nTarget < CCurves::TargetMasterVolume && nTG >= m_nToneGenerators)
+	switch (nTarget)
 	{
+	case CCurves::TargetMasterVolume: {
+		float f01 = Clamp (fValue, 0.0f, 1.0f);
+		nMasterVolume.store (f01 * f01, std::memory_order_relaxed);	// as setMasterVolume
+		} return;
+	case CCurves::TargetReverbLevel:
+		m_ReverbSpinLock.Acquire ();
+		reverb->level (Clamp (fValue, 0.0f, 1.0f));
+		m_ReverbSpinLock.Release ();
 		return;
 	}
 
-	float f01 = Clamp (fValue, 0.0f, 1.0f);
-	switch (nTarget)
+	unsigned nParam = CurveParam (nTarget);
+	if (nParam < TGParamCount && nTG < m_nToneGenerators)
 	{
-	case CCurves::TargetCutoff:	m_pTG[nTG]->setFilterCutoff (f01);	break;
-	case CCurves::TargetResonance:	m_pTG[nTG]->setFilterResonance (f01);	break;
-	case CCurves::TargetVolume:
-		m_pTG[nTG]->setGain (f01 * m_nExpression[nTG] / 127.0f);
-		break;
-	case CCurves::TargetPan:
-		tg_mixer->pan (nTG, f01);
-		reverb_send_mixer->pan (nTG, f01);
-		break;
-	case CCurves::TargetReverbSend:	reverb_send_mixer->gain (nTG, f01);	break;
-	case CCurves::TargetPitchBend:
-		m_pTG[nTG]->setPitchbend ((int16_t) lrintf (Clamp (fValue, -1.0f, 1.0f) * 8191.0f));
-		break;
-	case CCurves::TargetTune:
-		m_pTG[nTG]->setMasterTune ((int8_t) lrintf (Clamp (fValue, -99.0f, 99.0f)));
-		break;
-	case CCurves::TargetMasterVolume:
-		nMasterVolume.store (f01 * f01, std::memory_order_relaxed);	// as setMasterVolume
-		break;
-	case CCurves::TargetReverbLevel:
-		m_ReverbSpinLock.Acquire ();
-		reverb->level (f01);
-		m_ReverbSpinLock.Release ();
-		break;
-	default:
-		break;
+		const TTGParamInfo &Info = TGParamInfo[nParam];
+		ApplyTGParam (nParam, nTG, Clamp (fValue * Info.fCurveScale,
+						  (float) Info.nMin, (float) Info.nMax));
 	}
 }
 
 void CMiniDexed::RestoreCurveTarget (unsigned nTarget, unsigned nTG)
 {
-	if (nTarget < CCurves::TargetMasterVolume && nTG >= m_nToneGenerators)
+	switch (nTarget)
 	{
+	case CCurves::TargetMasterVolume:
+		nMasterVolume.store (m_fMasterVolumeSetting, std::memory_order_relaxed);
+		return;
+	case CCurves::TargetReverbLevel:
+		SetParameter (ParameterReverbLevel, m_nReverbLevel);
 		return;
 	}
 
-	switch (nTarget)
+	unsigned nParam = CurveParam (nTarget);
+	if (nParam < TGParamCount && nTG < m_nToneGenerators)
 	{
-	case CCurves::TargetCutoff:	SetCutoff (m_nCutoff[nTG], nTG);		break;
-	case CCurves::TargetResonance:	SetResonance (m_nResonance[nTG], nTG);		break;
-	case CCurves::TargetVolume:	SetVolume (m_nVolume[nTG], nTG);		break;
-	case CCurves::TargetPan:	SetPan (m_nPan[nTG], nTG);			break;
-	case CCurves::TargetReverbSend:	SetReverbSend (m_nReverbSend[nTG], nTG);	break;
-	case CCurves::TargetPitchBend:	setPitchbend (m_nPitchbend[nTG], nTG);		break;
-	case CCurves::TargetTune:	SetMasterTune (m_nMasterTune[nTG], nTG);	break;
-	case CCurves::TargetMasterVolume:
-		nMasterVolume.store (m_fMasterVolumeSetting, std::memory_order_relaxed);
-		break;
-	case CCurves::TargetReverbLevel:
-		SetParameter (ParameterReverbLevel, m_nReverbLevel);
-		break;
-	default:
-		break;
+		SetTGParam (nParam, m_nTGParam[nTG][nParam], nTG);
 	}
 }
 
 float CMiniDexed::GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied)
 {
-	if (nTarget < CCurves::TargetMasterVolume && nTG >= m_nToneGenerators)
-	{
-		return NAN;
-	}
-
 	switch (nTarget)
 	{
-	case CCurves::TargetCutoff:
-		return bApplied ? m_pTG[nTG]->getFilterCutoff () : m_nCutoff[nTG] / 99.0f;
-	case CCurves::TargetResonance:
-		return bApplied ? m_pTG[nTG]->getFilterResonance () : m_nResonance[nTG] / 99.0f;
-	case CCurves::TargetVolume:
-		if (bApplied)
-		{
-			return m_nExpression[nTG] > 0
-				? m_pTG[nTG]->getGain () * 127.0f / m_nExpression[nTG] : NAN;
-		}
-		return m_nVolume[nTG] / 127.0f;
-	case CCurves::TargetPan:
-		if (bApplied)	// left = sin (pan * pi/2)
-		{
-			return asinf (Clamp (tg_mixer->getPanorama (nTG, 0), 0.0f, 1.0f)) * 2.0f / (float) M_PI;
-		}
-		return m_nPan[nTG] / 127.0f;
-	case CCurves::TargetReverbSend:	// the multiplier is gain^4
-		return bApplied ? powf (reverb_send_mixer->getMultiplier (nTG), 0.25f)
-				: m_nReverbSend[nTG] / 99.0f;
-	case CCurves::TargetPitchBend:
-		return bApplied ? NAN : m_nPitchbend[nTG] / 8191.0f;
-	case CCurves::TargetTune:
-		return bApplied ? NAN : (float) m_nMasterTune[nTG];
 	case CCurves::TargetMasterVolume:
 		return sqrtf (bApplied ? nMasterVolume.load (std::memory_order_relaxed)
 				       : m_fMasterVolumeSetting);
 	case CCurves::TargetReverbLevel:
 		return bApplied ? reverb->get_level () : m_nReverbLevel / 99.0f;
-	default:
+	}
+
+	unsigned nParam = CurveParam (nTarget);
+	if (nParam >= TGParamCount || nTG >= m_nToneGenerators)
+	{
+		return NAN;
+	}
+	if (!bApplied)
+	{
+		return m_nTGParam[nTG][nParam] / TGParamInfo[nParam].fCurveScale;
+	}
+
+	unsigned nExpression = m_nTGParam[nTG][TGParamExpression];
+	switch (nParam)
+	{
+	case TGParamCutoff:	return m_pTG[nTG]->getFilterCutoff ();
+	case TGParamResonance:	return m_pTG[nTG]->getFilterResonance ();
+	case TGParamVolume:
+		return nExpression > 0 ? m_pTG[nTG]->getGain () * 127.0f / nExpression : NAN;
+	case TGParamPan:	// left = sin (pan * pi/2)
+		return asinf (Clamp (tg_mixer->getPanorama (nTG, 0), 0.0f, 1.0f)) * 2.0f / (float) M_PI;
+	case TGParamReverbSend:	// the multiplier is gain^4
+		return powf (reverb_send_mixer->getMultiplier (nTG), 0.25f);
+	default:		// not read back
 		return NAN;
 	}
 }

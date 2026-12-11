@@ -23,6 +23,7 @@
 #include "dexedadapter.h"
 #include "config.h"
 #include "curves.h"
+#include "tgparam.h"
 #include "userinterface.h"
 #include "midikeyboard.h"
 #include "pckeyboard.h"
@@ -68,12 +69,10 @@ public:
 	unsigned GetToneGenerators (void) const { return m_nToneGenerators; }
 	CUserInterface *GetUserInterface (void) { return &m_UI; }
 
-	void SetVolume (unsigned nVolume, unsigned nTG);
-	void SetExpression (unsigned nExpression, unsigned nTG);
-	void SetPan (unsigned nPan, unsigned nTG);			// 0 .. 127
-	void SetMasterTune (int nMasterTune, unsigned nTG);		// -99 .. 99
-	void SetCutoff (int nCutoff, unsigned nTG);			// 0 .. 99
-	void SetResonance (int nResonance, unsigned nTG);		// 0 .. 99
+	// A TG parameter (tgparam.h): clamped, traced, stored and applied;
+	// an inactive TG's is only traced
+	void SetTGParam (unsigned nParam, int nValue, unsigned nTG);
+	int GetTGParam (unsigned nParam, unsigned nTG) const;
 	void SetMIDIChannel (uint8_t uchChannel, unsigned nTG);
 
 	void keyup (int16_t pitch, unsigned nTG);
@@ -85,32 +84,12 @@ public:
 	void panic (uint8_t value, unsigned nTG);
 	void notesOff (uint8_t value, unsigned nTG);
 	void setModWheel (uint8_t value, unsigned nTG);
-	void setPitchbend (int16_t value, unsigned nTG);
 	void ControllersRefresh (unsigned nTG);
 
 	void setFootController (uint8_t value, unsigned nTG);
 	void setBreathController (uint8_t value, unsigned nTG);
 	void setAftertouch (uint8_t value, unsigned nTG);
 
-	void SetReverbSend (unsigned nReverbSend, unsigned nTG);			// 0 .. 127
-
-	void setMonoMode(uint8_t mono, uint8_t nTG);
-	void setPitchbendRange(uint8_t range, uint8_t nTG);
-	void setPitchbendStep(uint8_t step, uint8_t nTG);
-	void setPortamentoMode(uint8_t mode, uint8_t nTG);
-	void setPortamentoGlissando(uint8_t glissando, uint8_t nTG);
-	void setPortamentoTime(uint8_t time, uint8_t nTG);
-	// The modulation sources: 0 wheel, 1 foot, 2 breath, 3 aftertouch
-	void SetModRange (unsigned nSource, uint8_t range, uint8_t nTG);	// 0..99
-	void SetModTarget (unsigned nSource, uint8_t target, uint8_t nTG);	// bits
-	void setModWheelRange (uint8_t v, uint8_t nTG)		{ SetModRange (0, v, nTG); }
-	void setModWheelTarget (uint8_t v, uint8_t nTG)		{ SetModTarget (0, v, nTG); }
-	void setFootControllerRange (uint8_t v, uint8_t nTG)	{ SetModRange (1, v, nTG); }
-	void setFootControllerTarget (uint8_t v, uint8_t nTG)	{ SetModTarget (1, v, nTG); }
-	void setBreathControllerRange (uint8_t v, uint8_t nTG)	{ SetModRange (2, v, nTG); }
-	void setBreathControllerTarget (uint8_t v, uint8_t nTG)	{ SetModTarget (2, v, nTG); }
-	void setAftertouchRange (uint8_t v, uint8_t nTG)	{ SetModRange (3, v, nTG); }
-	void setAftertouchTarget (uint8_t v, uint8_t nTG)	{ SetModTarget (3, v, nTG); }
 	void setOPMask(uint8_t uchOPMask, uint8_t nTG);
 
 	// For lua/performance.lua, see synthapi.cpp
@@ -194,18 +173,13 @@ private:
 
 	CDexedAdapter *m_pTG[CConfig::AllToneGenerators];
 
-	unsigned m_nVolume[CConfig::AllToneGenerators];
-	unsigned m_nExpression[CConfig::AllToneGenerators];
-	unsigned m_nPan[CConfig::AllToneGenerators];
-	int m_nMasterTune[CConfig::AllToneGenerators];
-	int m_nCutoff[CConfig::AllToneGenerators];
-	int m_nResonance[CConfig::AllToneGenerators];
+	int m_nTGParam[CConfig::AllToneGenerators][TGParamCount];
+	void ApplyTGParam (unsigned nParam, unsigned nTG, float fValue);
 
 	unsigned m_nNoteLimitLow[CConfig::AllToneGenerators];
 	unsigned m_nNoteLimitHigh[CConfig::AllToneGenerators];
 	int m_nNoteShift[CConfig::AllToneGenerators];
 
-	unsigned m_nReverbSend[CConfig::AllToneGenerators];
   
 	std::atomic<float32_t> nMasterVolume;
 	float32_t m_fMasterVolumeApplied;	// the gains of the last audio buffer:
@@ -242,7 +216,6 @@ private:
 
 	bool m_bReverbEnable;		// ParameterReverbEnable (not 0)
 	int m_nReverbLevel;		// ParameterReverbLevel
-	int16_t m_nPitchbend[CConfig::AllToneGenerators];
 	float32_t m_fMasterVolumeSetting;	// nMasterVolume without a curve
 
 	CCurves m_Curves;
