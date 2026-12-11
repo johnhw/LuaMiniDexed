@@ -832,6 +832,16 @@ the targets to 0..7, which C++ had not clamped or Lua had kept unclamped), and t
 shows the value given. Re-frozen: `midi-1/2/3-other` (a TX816 sensitivity of 127 scales to
 838: it was cut to a byte, 70, and is now clamped to 99).
 
+**The Lua modules on the SD card:** the release ships every module in `SD:/lua/` (written
+by `lua/embed.py --sd`, in the layout `require` searches, with `SD:/lua/BUILD`, a hash of
+the modules' names and contents that the kernel also has). They are found first, so a user
+edits them without a rebuild; the kernel's compressed copies are the fallback. A module that
+does not load is logged and its built-in copy is used (before, the start failed and the
+kernel went to safe mode); a `BUILD` that is not the kernel's logs a warning, as the modules
+may not fit its natives. `qemu/make-sd.sh` ships them too, so the suite runs from the SD
+card's copies; `tests/run-sdlua.sh` checks the shipped, edited, broken, stale and absent
+cases.
+
 ## Open problems
 
 1. **Main-loop stalls.**
@@ -999,7 +1009,7 @@ so `#include "name.h"` works from any of them):
 | `core/` | start-up (`main`, `kernel`), the synth (`minidexed`), the settings (`config`), the UI devices (`userinterface`) |
 | `audio/` | the audio path: the Dexed adapter, the mixer, the reverb, the curves, the sample conversions, the null sound device |
 | `lua_support/` | the Lua engine (`luaengine`, `execmem`) and the natives (`luaapi`, `synthapi`, `luatest`) |
-| `lua/` | the Lua modules (built into the kernel; only `*.lua` and `embed.py`) |
+| `lua/` | the Lua modules (built into the kernel as the fallback, and on the release's SD card to be edited; only `*.lua` and `embed.py`) |
 | `midi/` | the MIDI devices (USB, serial, UDP, the PC keyboard) and the byte parser |
 | `net/` | the network (`network`: the bring-up steps for `net.lua` and the services) and its protocols (RTP-MIDI, UDP MIDI, FTP, mDNS) |
 | `support/` | helpers: `common.h`, `trace.h`, `inflate` |

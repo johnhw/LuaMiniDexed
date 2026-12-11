@@ -52,6 +52,7 @@ struct TLuaModule
 };
 
 extern "C" const TLuaModule LuaEmbeddedModules[];
+extern "C" const char LuaEmbeddedBuild[];	// their build stamp (embed.py)
 
 // Where require() looks for modules on the SD card
 static const char LuaPath[] = "SD:/lua/?.lua;SD:/lua/?/init.lua";
@@ -121,16 +122,24 @@ bool CLuaEngine::Initialize (void)
 	// The C functions Lua calls through the FFI (lua/native.lua)
 	CLuaAPI::Register (m_pState);
 
-	// Module search: SD card first, then the built-in modules
+	// Module search: SD card first (instead of Lua's own file searcher),
+	// then the built-in modules
 	lua_getglobal (m_pState, "package");
 	lua_pushstring (m_pState, m_bSafe ? "" : LuaPath);
 	lua_setfield (m_pState, -2, "path");
 	lua_pushstring (m_pState, "");
 	lua_setfield (m_pState, -2, "cpath");
 	lua_getfield (m_pState, -1, "loaders");
+	lua_pushcfunction (m_pState, SDSearcher);
+	lua_rawseti (m_pState, -2, 2);
 	lua_pushcfunction (m_pState, EmbeddedSearcher);
 	lua_rawseti (m_pState, -2, (int) lua_objlen (m_pState, -2) + 1);
 	lua_pop (m_pState, 2);
+
+	if (!m_bSafe)
+	{
+		CheckBuild ();
+	}
 
 	// The JIT compiler needs executable memory for its machine code
 	if (   CExecutableMemory::IsAvailable ()
@@ -504,6 +513,60 @@ static uint32_t Hash (const char *pData, size_t nSize)
 	}
 
 	return nHash;
+}
+
+// package.loaders entry: finds a module on the SD card (package.path, empty
+// in safe mode). One that does not load is logged and left to the built-in
+// searcher.
+int CLuaEngine::SDSearcher (lua_State *L)
+{
+	const char *pName = luaL_checkstring (L, 1);
+
+	lua_getglobal (L, "package");
+	lua_getfield (L, -1, "searchpath");
+	lua_pushstring (L, pName);
+	lua_getfield (L, -3, "path");
+	lua_call (L, 2, 2);
+	if (lua_isnil (L, -2))
+	{
+		return 1;	// where it looked
+	}
+
+	const char *pPath = lua_tostring (L, -2);
+	if (luaL_loadfile (L, pPath) == 0)
+	{
+		return 1;	// the chunk
+	}
+
+	LOGERR ("%s", lua_tostring (L, -1));
+	LOGERR ("%s does not load: the built-in module '%s' is used", pPath, pName);
+	lua_pushfstring (L, "\n\t%s does not load", pPath);
+
+	return 1;
+}
+
+// SD:/lua/BUILD: the build stamp of the modules on the SD card
+void CLuaEngine::CheckBuild (void)
+{
+	FILE *pFile = fopen ("SD:/lua/BUILD", "r");
+	if (pFile == 0)
+	{
+		return;		// none, or modules of the user's own
+	}
+
+	char Buffer[16] = "";
+	if (fgets (Buffer, sizeof Buffer, pFile) == 0)
+	{
+		Buffer[0] = '\0';
+	}
+	fclose (pFile);
+	Buffer[strcspn (Buffer, "\r\n")] = '\0';
+
+	if (strcmp (Buffer, LuaEmbeddedBuild) != 0)
+	{
+		LOGWARN ("SD:/lua/ has the modules of another build (%s, this kernel's are %s):"
+			 " if they fail, copy this release's lua/ folder", Buffer, LuaEmbeddedBuild);
+	}
 }
 
 // package.loaders entry: finds a module among the built-in ones

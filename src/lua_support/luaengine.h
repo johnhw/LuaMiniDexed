@@ -30,6 +30,10 @@ class CGPIOPin;
 // require() finds modules on the SD card first (SD:/lua/name.lua or
 // SD:/lua/name/init.lua), then among the modules built into the kernel
 // (src/lua/*.lua), so any built-in module can be replaced from the SD card.
+// The release puts all of them there, to be edited (lua/embed.py --sd). A
+// module on the SD card that does not load (a syntax error) is logged, and
+// the built-in one is used. SD:/lua/BUILD names the build the modules came
+// with: if it is not this kernel's, a warning is logged.
 class CLuaEngine
 {
 public:
@@ -96,7 +100,9 @@ public:
 private:
 	bool Call (int nArgs, int nResults = 0);	// pcall with traceback, logs errors
 
+	static int SDSearcher (lua_State *L);
 	static int EmbeddedSearcher (lua_State *L);
+	static void CheckBuild (void);
 
 	static int Print (lua_State *L);
 	static int Panic (lua_State *L);

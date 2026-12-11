@@ -77,6 +77,9 @@ jobs:
           cp ./tools/ini2lua.py sdcard/tools/
           cp ./src/lua/config.lua ./src/lua/perf.lua sdcard/tools/lua/
           cp ./getsysex.sh sdcard/
+          # The Lua modules, to be edited (the kernel has them built in too,
+          # as the fallback)
+          (cd src && python3 lua/embed.py --sd ../sdcard/lua lua/*.lua lua/*/*.lua)
           echo "usbspeed=full" > sdcard/cmdline.txt
           # Performances
           git clone https://github.com/Banana71/Soundplantage --depth 1

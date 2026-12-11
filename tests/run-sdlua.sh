@@ -1,0 +1,66 @@
+#!/bin/bash
+#
+# The Lua modules on the SD card (SD:/lua/, as a release has them, from
+# lua/embed.py --sd) and the built-in ones as the fallback:
+#
+#   shipped  all modules from the SD card, no warning
+#   edited   an edited module (main.lua) is the one that runs
+#   broken   a module that does not load (midi.lua): logged, and the
+#            built-in one is used (not safe mode)
+#   stale    SD:/lua/BUILD of another build: a warning
+#   none     no modules on the SD card: all built in
+#
+# Usage: tests/run-sdlua.sh   (after qemu/build.sh)
+#
+TESTS=$(cd "$(dirname "$0")" && pwd)
+REPO=$(cd "$TESTS/.." && pwd)
+OUT=$REPO/qemu/out
+IMG=$OUT/sd.img
+export MTOOLS_SKIP_CHECK=1
+
+STATUS=0
+# check CASE PATTERN...: each pattern is in the log (a leading ! : is not)
+check() {
+	local name=$1 ok=1 p
+	shift
+	for p in "$@"; do
+		if [ "${p:0:1}" = "!" ]; then
+			grep -aq -- "${p:1}" "$OUT/sdlua.log" && { echo "sdlua $name: has '${p:1}'"; ok=0; }
+		else
+			grep -aq -- "$p" "$OUT/sdlua.log" || { echo "sdlua $name: no '$p'"; ok=0; }
+		fi
+	done
+	[ $ok = 1 ] && echo "sdlua $name: as expected" || STATUS=1
+}
+run() {
+	LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/sdlua.cmd" >/dev/null || STATUS=1
+}
+
+"$REPO/qemu/make-sd.sh" >/dev/null
+run
+check shipped "src	@SD:/lua/midi.lua	@SD:/lua/main.lua" "safe	0" "!another build" "!does not load"
+
+{ echo 'print("edited main.lua")'; cat "$OUT/sdlua/main.lua"; } > "$OUT/sdlua-main.lua"
+mcopy -o -i "$IMG" "$OUT/sdlua-main.lua" ::/lua/main.lua
+run
+check edited "lua: edited main.lua" "src	@SD:/lua/midi.lua	@SD:/lua/main.lua" "safe	0"
+
+echo 'local M = {' > "$OUT/sdlua-midi.lua"
+mcopy -o -i "$IMG" "$OUT/sdlua-midi.lua" ::/lua/midi.lua
+run
+check broken "SD:/lua/midi.lua does not load: the built-in module 'midi' is used" \
+	"src	@lua/midi.lua	@SD:/lua/main.lua" "safe	0"
+
+"$REPO/qemu/make-sd.sh" >/dev/null
+echo 00000000 > "$OUT/sdlua-build"
+mcopy -o -i "$IMG" "$OUT/sdlua-build" ::/lua/BUILD
+run
+check stale "SD:/lua/ has the modules of another build (00000000" "safe	0"
+
+"$REPO/qemu/make-sd.sh" >/dev/null
+mdel -i "$IMG" ::/lua/*.lua ::/lua/BUILD
+run
+check none "src	@lua/midi.lua	@lua/main.lua" "safe	0" "!another build"
+
+"$REPO/qemu/make-sd.sh" >/dev/null	# back to the default
+exit $STATUS

@@ -293,10 +293,16 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
     (1040 streams), and feeds it truncated and corrupted streams under the
     address and undefined behaviour sanitizers. A wrong length table entry
     makes 81 streams fail.
-* **`require` order:** `SD:/lua/name.lua` or `SD:/lua/name/init.lua` first,
-  then the built-in module (`CLuaEngine::EmbeddedSearcher`). Any module can
-  be replaced by copying a changed version to `SD:/lua/` (in QEMU:
-  `qemu/extra/lua/`). Tracebacks name built-in modules `lua/name.lua`.
+* **`require` order:** `SD:/lua/name.lua` or `SD:/lua/name/init.lua` first
+  (`CLuaEngine::SDSearcher`), then the built-in module
+  (`CLuaEngine::EmbeddedSearcher`). The release puts every module on the SD
+  card (`lua/embed.py --sd`, with `SD:/lua/BUILD`, the build stamp), to be
+  edited without a rebuild; `qemu/make-sd.sh` does the same, so the tests run
+  from the SD card's copies. A module on the SD card that does not load (a
+  syntax error) is logged and the built-in one is used; a `BUILD` that is not
+  the kernel's (modules of an older release) logs a warning. Safe mode uses
+  only the built-in modules. Tracebacks name built-in modules `lua/name.lua`
+  and the SD card's `SD:/lua/name.lua`. `tests/run-sdlua.sh` tests this.
 * **Calling Lua from C++:** push the arguments, then
   `m_Lua.CallFunction ("module", "function", nArgs, nResults)`.
 * **Host testing:** a host LuaJIT, with `ffi`, is built in

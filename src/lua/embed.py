@@ -10,10 +10,17 @@
 # lua/foo/bar.lua becomes "foo.bar"; third-party modules keep their own
 # names: lua/3rdparty/inspect.lua is "inspect".
 #
+# The build stamp (LuaEmbeddedBuild) is a hash of every module's name and
+# content: the same modules give the same stamp.
+#
 # Files are only rewritten when their content changes, so make does not
 # rebuild needlessly.
 #
 # usage: embed.py OUT.S OUTDIR lua/config.lua lua/properties.lua ...
+#        embed.py --sd DIR lua/config.lua ...
+#   --sd: the modules for the SD card instead, where require() finds them
+#   (DIR/name.lua, DIR/foo/bar.lua for "foo.bar"), and DIR/BUILD, the build
+#   stamp: the kernel warns when it is not its own (other modules)
 
 import os
 import sys
@@ -47,7 +54,31 @@ def write_if_changed(path, data):
         f.write(data)
 
 
+def build_stamp(modules):
+    """modules: [(name, data)]"""
+    return fnv1a(b"".join(f"{name}:{fnv1a(data):08X}\n".encode()
+                          for name, data in sorted(modules)))
+
+
+def write_sd(out_dir, files):
+    modules = []
+    for path in files:
+        with open(path, "rb") as f:
+            data = f.read()
+        name = module_name(path)
+        target = os.path.join(out_dir, *name.split(".")) + ".lua"
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as f:
+            f.write(data)
+        modules.append((name, data))
+    with open(os.path.join(out_dir, "BUILD"), "w") as f:
+        f.write(f"{build_stamp(modules):08X}\n")
+
+
 def main():
+    if sys.argv[1] == "--sd":
+        write_sd(sys.argv[2], sys.argv[3:])
+        return
     out_s, out_dir, files = sys.argv[1], sys.argv[2], sys.argv[3:]
     os.makedirs(out_dir, exist_ok=True)
 
@@ -57,6 +88,7 @@ def main():
              "\t.global LuaEmbeddedModules",
              "LuaEmbeddedModules:"]
     blobs = []
+    modules = []
     total, packed = 0, 0
     for i, path in enumerate(files):
         with open(path, "rb") as f:
@@ -64,6 +96,7 @@ def main():
         c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
         z = c.compress(data) + c.flush()
         name = module_name(path)
+        modules.append((name, data))
         zpath = os.path.join(out_dir, name + ".z")
         write_if_changed(zpath, z)
         lines.append(f"\t.dc.a .Lname{i}, .Lstart{i}, .Lend{i}, {len(data)}, 0x{fnv1a(data):08X}")
@@ -73,6 +106,8 @@ def main():
         total += len(data)
         packed += len(z)
     lines.append("\t.dc.a 0, 0, 0, 0, 0")
+    lines += ["\t.global LuaEmbeddedBuild",
+              f"LuaEmbeddedBuild:\t.asciz \"{build_stamp(modules):08X}\""]
     lines += blobs
     lines.append(f"// {len(files)} modules, {total} bytes, {packed} compressed")
     write_if_changed(out_s, ("\n".join(lines) + "\n").encode())

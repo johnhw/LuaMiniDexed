@@ -109,7 +109,12 @@ python3 "$REPO/tests/gen-midi-tests.py" "$OUT/midi-body.cmd"
 python3 "$REPO/tests/gen-parse-tests.py" "$OUT/parse-body.cmd"
 python3 "$REPO/tests/gen-menu-tests.py" "$OUT/menu-body.cmd"
 mcopy -i "$IMG" "$OUT/midi-body.cmd" "$OUT/parse-body.cmd" "$OUT/menu-body.cmd" ::/test/cmd/
-mmd -i "$IMG" ::/lua ::/lua/tests
+# The Lua modules, as a release has them (lua/embed.py --sd), so that the
+# tests run from the SD card's copies
+rm -rf "$OUT/sdlua" && (cd "$REPO/src" && python3 lua/embed.py --sd "$OUT/sdlua" lua/*.lua lua/*/*.lua)
+mmd -i "$IMG" ::/lua
+mcopy -s -i "$IMG" "$OUT"/sdlua/* ::/lua/
+mmd -i "$IMG" ::/lua/tests
 mcopy -i "$IMG" "$REPO"/tests/lua/*.lua ::/lua/tests/	# require "tests.NAME"
 if [ -d "$QDIR/extra" ] && [ -n "$(ls -A "$QDIR/extra")" ]; then
 	mcopy -o -s -i "$IMG" "$QDIR"/extra/* ::/
