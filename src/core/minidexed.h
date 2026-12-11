@@ -75,22 +75,29 @@ public:
 	int GetTGParam (unsigned nParam, unsigned nTG) const;
 	void SetMIDIChannel (uint8_t uchChannel, unsigned nTG);
 
-	void keyup (int16_t pitch, unsigned nTG);
-	void keydown (int16_t pitch, uint8_t velocity, unsigned nTG);
+	void KeyUp (int16_t pitch, unsigned nTG);
+	void KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG);
 
-	void setSustain (bool sustain, unsigned nTG);
-	void setSostenuto (bool sostenuto, unsigned nTG);
-	void setHoldMode(bool holdmode, unsigned nTG);
-	void panic (uint8_t value, unsigned nTG);
-	void notesOff (uint8_t value, unsigned nTG);
-	void setModWheel (uint8_t value, unsigned nTG);
-	void ControllersRefresh (unsigned nTG);
+	// A TG's performance controls (luaapi.h md_tg_control). The switches
+	// take 0 or 1; Panic and NotesOff act on 0 only; Refresh applies the
+	// controller values to the voice.
+	enum TTGControl
+	{
+		TGControlSustain,
+		TGControlSostenuto,
+		TGControlHold,
+		TGControlPanic,
+		TGControlNotesOff,
+		TGControlModWheel,
+		TGControlBreath,
+		TGControlFoot,
+		TGControlAftertouch,
+		TGControlRefresh,
+		TGControlUnknown
+	};
+	void SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue);
 
-	void setFootController (uint8_t value, unsigned nTG);
-	void setBreathController (uint8_t value, unsigned nTG);
-	void setAftertouch (uint8_t value, unsigned nTG);
-
-	void setOPMask(uint8_t uchOPMask, uint8_t nTG);
+	void SetOPMask (uint8_t uchOPMask, uint8_t nTG);
 
 	// For lua/performance.lua, see synthapi.cpp
 	void SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsigned nTG);
@@ -151,11 +158,12 @@ public:
 	void RestoreCurveTarget (unsigned nTarget, unsigned nTG);
 	float GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied);
 
-	void setMasterVolume (float32_t vol);
-	void ChangeMasterVolume (int nDelta);
+	// The master volume: set (0..1, squared for loudness), or changed in
+	// steps of 1/127; returns the setting in steps (0..127)
+	void SetMasterVolume (float32_t fVolume);
+	unsigned ChangeMasterVolume (int nDelta);
 	void SetMute (bool bMute);		// a full reset unmutes
 	bool IsMuted (void) const	{ return m_bMute; }
-	int GetMasterVolume127() const { float32_t fVolume = nMasterVolume.load (std::memory_order_relaxed); return (int)(fVolume >= 1.0f ? 127 : (fVolume <= 0.0f ? 0 : sqrtf (fVolume) * 127.0f)); }
 
 	CNetwork *GetNetwork (void) { return &m_Network; }
 

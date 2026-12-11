@@ -143,9 +143,9 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 void CMIDIDevice::ResetControllers (unsigned nTG)
 {
 	m_pSynthesizer->SetTGParam (TGParamPitchBend, 0, nTG);
-	m_pSynthesizer->setModWheel (0, nTG);
-	m_pSynthesizer->setSustain (false, nTG);
-	m_pSynthesizer->ControllersRefresh (nTG);
+	m_pSynthesizer->SetTGControl (nTG, CMiniDexed::TGControlModWheel, 0);
+	m_pSynthesizer->SetTGControl (nTG, CMiniDexed::TGControlSustain, 0);
+	m_pSynthesizer->SetTGControl (nTG, CMiniDexed::TGControlRefresh, 0);
 }
 
 // All Sound Off, Reset All Controllers and All Notes Off on each TG's
@@ -173,7 +173,7 @@ void CMIDIDevice::HandlePanic (const u8 *pMessage, size_t nLength)
 		if (bReset)
 		{
 			ResetControllers (nTG);
-			m_pSynthesizer->panic (0, nTG);
+			m_pSynthesizer->SetTGControl (nTG, CMiniDexed::TGControlPanic, 0);
 			continue;
 		}
 
@@ -185,7 +185,7 @@ void CMIDIDevice::HandlePanic (const u8 *pMessage, size_t nLength)
 		switch (pMessage[1])
 		{
 		case MIDI_CC_ALL_SOUND_OFF:
-			m_pSynthesizer->panic (pMessage[2], nTG);
+			m_pSynthesizer->SetTGControl (nTG, CMiniDexed::TGControlPanic, pMessage[2]);
 			break;
 
 		case 121:	// reset all controllers
@@ -196,7 +196,7 @@ void CMIDIDevice::HandlePanic (const u8 *pMessage, size_t nLength)
 			if (   m_ChannelMap[nTG] != OmniMode
 			    && !m_pConfig->GetIgnoreAllNotesOff ())
 			{
-				m_pSynthesizer->notesOff (pMessage[2], nTG);
+				m_pSynthesizer->SetTGControl (nTG, CMiniDexed::TGControlNotesOff, pMessage[2]);
 			}
 			break;
 		}

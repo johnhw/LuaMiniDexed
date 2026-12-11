@@ -57,6 +57,14 @@ local Omni, Disabled = 16, 17	-- CMIDIDevice::OmniMode, Disabled
 local EvKeys = 2			-- md_event.kind: MD_EV_KEYS
 local MaxSysEx = 4104		-- CMIDIParser::MaxSysEx (a DX7 bank dump)
 
+-- A TG's performance controls (md_tg_control, CMiniDexed::TTGControl)
+M.Control = {
+	sustain = 0, sostenuto = 1, hold = 2, panic = 3, notes_off = 4,
+	modwheel = 5, breath = 6, foot = 7, aftertouch = 8, refresh = 9,
+}
+local C = M.Control
+local md_tg_control = N.md_tg_control
+
 local function log(fmt, ...)
 	print("midi: " .. fmt:format(...))
 end
@@ -187,8 +195,14 @@ end
 local function tgv(set)
 	return function(tg, v) set(tg, v) end
 end
-local function refresh(set)
-	return function(tg, v) set(tg, v); N.md_controllers_refresh(tg) end
+local function control(kind)
+	return function(tg, v) md_tg_control(tg, kind, v) end
+end
+local function refresh(kind)		-- a controller the voice follows
+	return function(tg, v)
+		md_tg_control(tg, kind, v)
+		md_tg_control(tg, C.refresh, 0)
+	end
 end
 local function switch(set)
 	return function(tg, v) set(tg, v >= 64 and 1 or 0) end
@@ -197,25 +211,22 @@ local function scaled99(set)
 	return function(tg, v) set(tg, maplong(v, 0, 127, 0, 99)) end
 end
 
+M.RestControls = { C.modwheel, C.foot, C.breath, C.aftertouch,
+		   C.sustain, C.sostenuto, C.hold }
+
 -- Reset All Controllers (RP-015): the wheels, pedals and pressure to rest
 function M.reset_controllers(tg)
 	S.md_pitchbend(tg, 0)
-	N.md_modwheel(tg, 0)
-	N.md_foot(tg, 0)
-	N.md_breath(tg, 0)
-	N.md_aftertouch(tg, 0)
-	N.md_sustain(tg, 0)
-	N.md_sostenuto(tg, 0)
-	N.md_hold(tg, 0)
+	for _, kind in ipairs(M.RestControls) do md_tg_control(tg, kind, 0) end
 	S.md_expression(tg, 127)
-	N.md_controllers_refresh(tg)
+	md_tg_control(tg, C.refresh, 0)
 end
 
 -- Control changes for a TG: [cc] = function(tg, value, tg_channel, channel)
 M.cc = {
-	[1] = refresh(N.md_modwheel),
-	[2] = refresh(N.md_breath),
-	[4] = refresh(N.md_foot),
+	[1] = refresh(C.modwheel),
+	[2] = refresh(C.breath),
+	[4] = refresh(C.foot),
 	[5] = scaled99(S.md_porta_time),
 	[7] = tgv(S.md_volume),
 	[10] = tgv(S.md_pan),
@@ -224,21 +235,21 @@ M.cc = {
 	end,
 	[0] = tgv(S.md_bank_msb),
 	[32] = tgv(S.md_bank_lsb),
-	[64] = switch(N.md_sustain),
+	[64] = switch(control(C.sustain)),
 	[65] = switch(S.md_porta_mode),
-	[66] = switch(N.md_sostenuto),
-	[69] = switch(N.md_hold),
+	[66] = switch(control(C.sostenuto)),
+	[69] = switch(control(C.hold)),
 	[71] = scaled99(S.md_resonance),
 	[74] = scaled99(S.md_cutoff),
 	[91] = scaled99(S.md_reverb_send),
 	[94] = detune,
-	[120] = tgv(N.md_panic),
+	[120] = control(C.panic),
 	[121] = function(tg) M.reset_controllers(tg) end,
 	[123] = function(tg, v, tgch)
 		-- MIDI 1.0: "Receivers should ignore an All Notes Off message
 		-- while Omni is on"
 		if not settings.ignore_all_notes_off and tgch ~= Omni then
-			N.md_notes_off(tg, v)
+			md_tg_control(tg, C.notes_off, v)
 		end
 	end,
 	[124] = function(tg, v, tgch, ch)	-- omni off: back to the previous channel
@@ -338,7 +349,7 @@ local function voice_sysex(tg, data, n, device, cable)
 	elseif r >= 300 and r < 500 then	-- voice parameter change
 		local offset = data[4] + band(data[3], 3) * 128
 		S.sysex_voice_data(tg, offset, data[5])
-		if offset == 134 then N.md_notes_off(tg, 0) end	-- algorithm
+		if offset == 134 then md_tg_control(tg, C.notes_off, 0) end	-- algorithm
 	elseif r >= 500 and r < 600 then	-- voice request
 		send_voice(tg, device, cable)
 	elseif SysExErrors[r] then
@@ -428,8 +439,8 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 		if not set then return "system" end
 		set(tg, d2, tgch, ch)
 	elseif kind == ChannelAftertouch then
-		N.md_aftertouch(tg, d1)
-		N.md_controllers_refresh(tg)
+		md_tg_control(tg, C.aftertouch, d1)
+		md_tg_control(tg, C.refresh, 0)
 	elseif kind == ProgramChange then
 		if settings.rx_program_change
 		   and S.md_global_get(ParamPerfChannel) == Disabled then
@@ -535,7 +546,7 @@ end
 function M.panic()
 	for tg = 0, md_tg_count() - 1 do
 		M.reset_controllers(tg)
-		N.md_panic(tg, 0)
+		md_tg_control(tg, C.panic, 0)
 	end
 end
 

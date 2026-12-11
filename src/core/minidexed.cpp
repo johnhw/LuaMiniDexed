@@ -470,7 +470,7 @@ void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 	m_Network.SetChannel (uchChannel, nTG);
 }
 
-void CMiniDexed::keyup (int16_t pitch, unsigned nTG)
+void CMiniDexed::KeyUp (int16_t pitch, unsigned nTG)
 {
 	TRACE (TraceSynth, "keyup tg=%u note=%d", nTG, (int) pitch);
 
@@ -486,7 +486,7 @@ void CMiniDexed::keyup (int16_t pitch, unsigned nTG)
 	}
 }
 
-void CMiniDexed::keydown (int16_t pitch, uint8_t velocity, unsigned nTG)
+void CMiniDexed::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG)
 {
 	TRACE (TraceSynth, "keydown tg=%u note=%d vel=%u", nTG, (int) pitch, (unsigned) velocity);
 
@@ -524,119 +524,53 @@ int16_t CMiniDexed::ApplyNoteLimits (int16_t pitch, unsigned nTG)
 	return pitch;
 }
 
-void CMiniDexed::setSustain(bool sustain, unsigned nTG)
+// The trace name of each TTGControl, and whether it is a switch
+static const struct
 {
-	TRACE (TraceSynth, "sustain tg=%u on=%d", nTG, (int) sustain);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setSustain (sustain);
+	const char *pName;
+	bool bSwitch;
 }
-
-void CMiniDexed::setSostenuto(bool sostenuto, unsigned nTG)
+TGControls[CMiniDexed::TGControlUnknown] =
 {
-	TRACE (TraceSynth, "sostenuto tg=%u on=%d", nTG, (int) sostenuto);
+	{"sustain", true}, {"sostenuto", true}, {"hold", true},
+	{"panic", false}, {"notes_off", false}, {"modwheel", false},
+	{"breath", false}, {"foot", false}, {"aftertouch", false},
+	{"controllers_refresh", false},
+};
 
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setSostenuto (sostenuto);
-}
-
-void CMiniDexed::setHoldMode(bool holdmode, unsigned nTG)
+void CMiniDexed::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue)
 {
-	TRACE (TraceSynth, "hold tg=%u on=%d", nTG, (int) holdmode);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setHold (holdmode);
-}
-
-void CMiniDexed::panic(uint8_t value, unsigned nTG)
-{
-	TRACE (TraceSynth, "panic tg=%u v=%u", nTG, (unsigned) value);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	if (value == 0) {
-		m_pTG[nTG]->panic ();
+	if (nControl >= TGControlUnknown)
+	{
+		return;
 	}
-}
 
-void CMiniDexed::notesOff(uint8_t value, unsigned nTG)
-{
-	TRACE (TraceSynth, "notes_off tg=%u v=%u", nTG, (unsigned) value);
+	if (nControl == TGControlRefresh)
+		TRACE (TraceSynth, "%s tg=%u", TGControls[nControl].pName, nTG);
+	else if (TGControls[nControl].bSwitch)
+		TRACE (TraceSynth, "%s tg=%u on=%d", TGControls[nControl].pName, nTG, nValue ? 1 : 0);
+	else
+		TRACE (TraceSynth, "%s tg=%u v=%u", TGControls[nControl].pName, nTG, nValue);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	assert (m_pTG[nTG]);
-	if (value == 0) {
-		m_pTG[nTG]->notesOff ();
+	CDexedAdapter *pTG = m_pTG[nTG];
+	assert (pTG);
+	uint8_t uchValue = (uint8_t) nValue;
+	switch (nControl)
+	{
+	case TGControlSustain:		pTG->setSustain (nValue != 0);		break;
+	case TGControlSostenuto:	pTG->setSostenuto (nValue != 0);	break;
+	case TGControlHold:		pTG->setHold (nValue != 0);		break;
+	case TGControlPanic:		if (nValue == 0) pTG->panic ();		break;
+	case TGControlNotesOff:		if (nValue == 0) pTG->notesOff ();	break;
+	case TGControlModWheel:		pTG->setModWheel (uchValue);		break;
+	case TGControlBreath:		pTG->setBreathController (uchValue);	break;
+	case TGControlFoot:		pTG->setFootController (uchValue);	break;
+	case TGControlAftertouch:	pTG->setAftertouch (uchValue);		break;
+	case TGControlRefresh:		pTG->ControllersRefresh ();		break;
 	}
-}
-
-void CMiniDexed::setModWheel (uint8_t value, unsigned nTG)
-{
-	TRACE (TraceSynth, "modwheel tg=%u v=%u", nTG, (unsigned) value);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setModWheel (value);
-}
-
-
-void CMiniDexed::setFootController (uint8_t value, unsigned nTG)
-{
-	TRACE (TraceSynth, "foot tg=%u v=%u", nTG, (unsigned) value);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setFootController (value);
-}
-
-void CMiniDexed::setBreathController (uint8_t value, unsigned nTG)
-{
-	TRACE (TraceSynth, "breath tg=%u v=%u", nTG, (unsigned) value);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setBreathController (value);
-}
-
-void CMiniDexed::setAftertouch (uint8_t value, unsigned nTG)
-{
-	TRACE (TraceSynth, "aftertouch tg=%u v=%u", nTG, (unsigned) value);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setAftertouch (value);
-}
-
-void CMiniDexed::ControllersRefresh (unsigned nTG)
-{
-	TRACE (TraceSynth, "controllers_refresh tg=%u", nTG);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->ControllersRefresh ();
 }
 
 void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
@@ -964,27 +898,22 @@ void CMiniDexed::ProcessSound (void)
 
 #endif
 
-void CMiniDexed::setOPMask(uint8_t uchOPMask, uint8_t nTG)
+void CMiniDexed::SetOPMask (uint8_t uchOPMask, uint8_t nTG)
 {
 	TRACE (TraceSynth, "op_mask tg=%u mask=%u", (unsigned) nTG, (unsigned) uchOPMask);
 
 	m_pTG[nTG]->setOPAll (uchOPMask);
 }
 
-void CMiniDexed::setMasterVolume(float32_t vol)
+void CMiniDexed::SetMasterVolume (float32_t fVolume)
 {
-	TRACE (TraceSynth, "master_volume v=%d", (int) (vol * 1000000.0f + 0.5f));
+	TRACE (TraceSynth, "master_volume v=%d", (int) (fVolume * 1000000.0f + 0.5f));
 
-    if (vol < 0.0)
-        vol = 0.0;
-    else if (vol > 1.0)
-        vol = 1.0;
+	fVolume = constrain (fVolume, 0.0f, 1.0f);
+	fVolume *= fVolume;		// to match perceived loudness
 
-    // Apply logarithmic scaling to match perceived loudness
-    vol = powf(vol, 2.0f);
-
-    m_fMasterVolumeSetting = vol;
-    nMasterVolume.store (vol, std::memory_order_relaxed);
+	m_fMasterVolumeSetting = fVolume;
+	nMasterVolume.store (fVolume, std::memory_order_relaxed);
 }
 
 // Muted, the output ramps to silence; the master volume is kept (and may
@@ -995,24 +924,23 @@ void CMiniDexed::SetMute (bool bMute)
 	m_bMute = bMute;
 }
 
-void CMiniDexed::ChangeMasterVolume (int nDelta)
+unsigned CMiniDexed::ChangeMasterVolume (int nDelta)
 {
+	float32_t fOld = m_fMasterVolumeSetting;
+	int nOld = fOld >= 1.0f ? 127 : fOld <= 0.0f ? 0 : (int) (sqrtf (fOld) * 127.0f);
+	if (nDelta == 0)
+	{
+		return nOld;
+	}
+
 	TRACE (TraceSynth, "master_volume_change d=%d", nDelta);
 
-    // Atomic read-modify-write so a UI step cannot drop a concurrent
-    // CC 7 or SysEx master-volume update.
-    float32_t fOld = nMasterVolume.load (std::memory_order_relaxed);
-    for (;;)
-    {
-        int nOld = (int)(fOld >= 1.0f ? 127 : (fOld <= 0.0f ? 0 : sqrtf (fOld) * 127.0f));
-        int nNew = constrain (nOld + nDelta, 0, 127);
-        float32_t fNew = powf ((float32_t) nNew / 127.0f, 2.0f);
+	int nNew = constrain (nOld + nDelta, 0, 127);
+	float32_t fNew = (float32_t) nNew / 127.0f;
+	m_fMasterVolumeSetting = fNew * fNew;
+	nMasterVolume.store (fNew * fNew, std::memory_order_relaxed);
 
-        if (nMasterVolume.compare_exchange_weak (fOld, fNew, std::memory_order_relaxed))
-        {
-            break;
-        }
-    }
+	return nNew;
 }
 
 
@@ -1025,7 +953,7 @@ void CMiniDexed::Silence (void)
 
 	for (unsigned i = 0; i < m_nToneGenerators; i++)
 	{
-		panic (0, i);
+		SetTGControl (i, TGControlPanic, 0);
 	}
 
 	m_bMute = false;
@@ -1203,7 +1131,7 @@ void CMiniDexed::LoadVoice (const uint8_t *pVoice, unsigned nTG)
 	uint8_t Voice[NUM_VOICE_PARAMETERS];
 	memcpy (Voice, pVoice, sizeof Voice);
 	m_pTG[nTG]->loadVoiceParameters (Voice);
-	setOPMask (0b111111, nTG);
+	SetOPMask (0b111111, nTG);
 }
 
 // A TG's voice (156 bytes), for saving a performance
@@ -1279,7 +1207,7 @@ void CMiniDexed::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
 	{
 	case CCurves::TargetMasterVolume: {
 		float f01 = Clamp (fValue, 0.0f, 1.0f);
-		nMasterVolume.store (f01 * f01, std::memory_order_relaxed);	// as setMasterVolume
+		nMasterVolume.store (f01 * f01, std::memory_order_relaxed);	// as SetMasterVolume
 		} return;
 	case CCurves::TargetReverbLevel:
 		m_ReverbSpinLock.Acquire ();

@@ -77,7 +77,7 @@ end
 -- The built-in actions
 
 local function volume(delta)
-	N.md_master_volume_change(clamp(delta, -127, 127))
+	N.md_master_volume_step(clamp(delta, -127, 127))
 	require("synth").display_changed()
 end
 

@@ -141,140 +141,119 @@ extern "C"
 	X (int, md_midi_inject_packet, (const char *pDevice, const uint8_t *pData, \
 					unsigned nLength, unsigned nCable)) \
 									\
-	/* Synthesizer (synthapi.cpp) */				\
-	X (unsigned, md_tg_count, (void))				\
+	/* Synthesizer (synthapi.cpp). nTG < md_tg_max(); an inactive TG's calls are only traced. */ \
+	X (unsigned, md_tg_count, (void)) \
 	X (unsigned, md_tg_max, (void))		/* CConfig::AllToneGenerators */ \
 	X (void, md_keydown, (unsigned nTG, int nNote, unsigned nVelocity)) \
-	X (void, md_keyup, (unsigned nTG, int nNote))			\
-	X (void, md_sustain, (unsigned nTG, int bOn))			\
-	X (void, md_sostenuto, (unsigned nTG, int bOn))			\
-	X (void, md_hold, (unsigned nTG, int bOn))			\
-	X (void, md_panic, (unsigned nTG, unsigned nValue))		\
-	X (void, md_notes_off, (unsigned nTG, unsigned nValue))		\
-	X (void, md_modwheel, (unsigned nTG, unsigned nValue))		\
-	X (void, md_breath, (unsigned nTG, unsigned nValue))		\
-	X (void, md_foot, (unsigned nTG, unsigned nValue))		\
-	X (void, md_aftertouch, (unsigned nTG, unsigned nValue))	\
-	X (void, md_global_set, (unsigned nParameter, int nValue))	\
-	X (void, md_master_volume, (float fVolume))			\
-	/* Mute (nOn 1) or unmute (0) the output; -1: only ask. */	\
-	/* Returns the state before. A full reset unmutes. */		\
-	/* Controls encoder slot nIndex (0-7) on these GPIO pins; nClock */ \
-	/* 0: none. nTransitions: 4 full step, 2 half, 1 quarter. Its */	\
-	/* detents are MD_UI_CONTROL events. 0 ok, -1 not possible. */	\
-	X (int, md_control_encoder, (unsigned nIndex, unsigned nClock,	\
-				     unsigned nData, unsigned nTransitions)) \
-	X (int, md_mute, (int nOn))					\
-	X (void, md_controllers_refresh, (unsigned nTG))		\
-	/* The TG parameters (core/tgparam.h): md_tg_param sets one */	\
-	/* (clamped; an inactive TG's is only traced); info: 0 if */	\
-	/* there is no parameter nParam. nTG < md_tg_max(). */		\
+	X (void, md_keyup, (unsigned nTG, int nNote)) \
+	/* A performance control: nControl as CMiniDexed::TTGControl (lua/midi.lua: */ \
+	/* sustain, sostenuto, hold (0/1), panic, notes off (on 0), mod wheel, */ \
+	/* breath, foot, aftertouch (0..127), refresh) */ \
+	X (void, md_tg_control, (unsigned nTG, unsigned nControl, unsigned nValue)) \
+	/* The TG parameters (core/tgparam.h): md_tg_param sets one (clamped); */ \
+	/* info: 0 if there is no parameter nParam */ \
 	X (void, md_tg_param, (unsigned nTG, unsigned nParam, int nValue)) \
 	X (int, md_tg_param_info, (unsigned nParam, md_param_info *pInfo)) \
-	X (void, md_midi_channel, (unsigned nTG, int nValue))		\
-	X (void, md_op_mask, (unsigned nTG, unsigned nMask))		\
-	/* Microtuning (lua/tuning.lua): a TG's 128 note frequencies */	\
-	/* (Hz, ascending; NULL: equal temperament); the offset of */	\
-	/* every TG (cents); a note's logfreq as played */		\
-	/* ((1 << 24) * log2 (Hz)) */					\
-	X (void, md_tuning, (unsigned nTG, const double *pHz))		\
-	X (void, md_tune_offset, (float fCents))			\
-	X (int, md_note_logfreq, (unsigned nTG, unsigned nNote))	\
-	/* The voice (156 bytes; lua/synth.lua does the voice SysEx and */ \
-	/* the parameters): md_tg_voice reads it, md_voice_load loads a */ \
-	/* whole one (all operators on), md_voice_write changes nSize */ \
-	/* bytes from nOffset */					\
-	X (void, md_tg_voice, (unsigned nTG, uint8_t *pVoice))		\
-	X (void, md_voice_load, (unsigned nTG, const uint8_t *pVoice))	\
-	X (void, md_voice_write, (unsigned nTG, unsigned nOffset,	\
-				  const uint8_t *pData, unsigned nSize)) \
-	/* User interface (synthapi.cpp) */				\
-	/* GPIO (support/gpio.h): read: an input with pull-up (an */	\
-	/* output reads back its level), -1: bad pin; write: makes it */	\
-	/* an output, -1: bad pin. md_midi_led: the LED that the MIDI */	\
-	/* handler flashes (nPin 0: none) */				\
-	X (int, md_gpio_read, (unsigned nPin))				\
-	X (int, md_gpio_write, (unsigned nPin, int bHigh))		\
+	X (void, md_midi_channel, (unsigned nTG, int nValue)) \
+	X (void, md_op_mask, (unsigned nTG, unsigned nMask)) \
+	/* Notes outside nLow..nHigh are not played; nShift moves the rest */ \
+	X (void, md_note_limits, (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)) \
+	/* A TG's controller in the engine only (synth.boot): kind 0 pitch bend */ \
+	/* (range, step), 1 mod wheel, 2 foot, 3 breath, 4 aftertouch (range, */ \
+	/* assignment, mode) */ \
+	X (void, md_tg_controller, (unsigned nTG, unsigned nKind, unsigned nRange, unsigned nAssign, unsigned nMode)) \
+	/* The voice (156 bytes; lua/synth.lua does the voice SysEx and the */ \
+	/* parameters): md_tg_voice reads it, md_voice_load loads a whole one */ \
+	/* (all operators on), md_voice_write changes nSize bytes from nOffset */ \
+	X (void, md_tg_voice, (unsigned nTG, uint8_t *pVoice)) \
+	X (void, md_voice_load, (unsigned nTG, const uint8_t *pVoice)) \
+	X (void, md_voice_write, (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsigned nSize)) \
+	/* Microtuning (lua/tuning.lua): a TG's 128 note frequencies (Hz, */ \
+	/* ascending; NULL: equal temperament); the offset of every TG (cents); */ \
+	/* a note's logfreq as played ((1 << 24) * log2 (Hz)) */ \
+	X (void, md_tuning, (unsigned nTG, const double *pHz)) \
+	X (void, md_tune_offset, (float fCents)) \
+	X (int, md_note_logfreq, (unsigned nTG, unsigned nNote)) \
+	/* nParameter: CMiniDexed::TParameter */ \
+	X (void, md_global_set, (unsigned nParameter, int nValue)) \
+	/* The master volume: set (0..1); changed by nDelta steps of 1/127 (0: */ \
+	/* none), returning the setting in steps (0..127) */ \
+	X (void, md_master_volume, (float fVolume)) \
+	X (unsigned, md_master_volume_step, (int nDelta)) \
+	/* Mute (nOn 1) or unmute (0) the output; -1: only ask. Returns the */ \
+	/* state before. A full reset unmutes. */ \
+	X (int, md_mute, (int nOn)) \
+	/* Curves (src/curves.h, lua/curves.lua): slots 0..15; nTarget, nInterp */ \
+	/* as CCurves::TTarget, TInterp. md_curve_start: 1 if started; */ \
+	/* md_curve_stop: 1 if it ran (bRestore: apply the setting again); */ \
+	/* md_curve_state: 0 none, 1 running, 2 ended; md_curve_target: the */ \
+	/* setting, or the value applied now (NAN if unknown), in the curve's range */ \
+	X (int, md_curve_start, (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nInterp, int bLoop, unsigned nPoints, const float *pTimes, const float *pValues)) \
+	X (int, md_curve_stop, (unsigned nSlot, int bRestore)) \
+	X (int, md_curve_state, (unsigned nSlot, float *pValue, float *pTime)) \
+	X (float, md_curve_eval, (unsigned nInterp, int bLoop, unsigned nPoints, const float *pTimes, const float *pValues, float fTime)) \
+	X (float, md_curve_target, (unsigned nTarget, unsigned nTG, int bApplied)) \
+	/* The longest audio chunk so far (us); bReset: start again */ \
+	X (unsigned, md_audio_chunk_max, (int bReset)) \
+	\
+	/* Hardware (synthapi.cpp). GPIO (support/gpio.h): read: an input with */ \
+	/* pull-up (an output reads back its level), -1: bad pin; write: makes */ \
+	/* it an output, -1: bad pin */ \
+	X (int, md_gpio_read, (unsigned nPin)) \
+	X (int, md_gpio_write, (unsigned nPin, int bHigh)) \
+	/* The LED that the MIDI handler flashes (nPin 0: none) */ \
 	X (void, md_midi_led, (unsigned nPin, unsigned nFlashMs, int bActiveLow)) \
 	/* Lua caught an error: the fault LED (fault_led) is lit a while */ \
-	X (void, md_fault_led, (void))					\
-	X (void, md_reboot, (void))					\
-	/* A full reset after this tick (a new Lua state); bSafe: */	\
-	/* without the user's Lua files (luaengine.h) */		\
-	X (void, md_system_reset, (int bSafe))				\
-	/* Turns the Lua watchdog off (0) and on; returns the old */	\
-	/* state */							\
-	X (int, md_watchdog_enable, (int bEnable))			\
-	/* Starts the watchdog's time again: for a run of separate */	\
-	/* jobs in one pass (the console's commands) */			\
-	X (void, md_watchdog_kick, (void))				\
-	X (int, md_safe_mode, (void))					\
-	/* The built-in Lua modules (luaengine.cpp): the name of the */	\
-	/* nIndex-th (NULL after the last); its source, inflated into */ \
-	/* pBuffer if nSize is enough, returns its size (-1: corrupt or */ \
-	/* none); the build stamp (as SD:/lua/BUILD) */		\
-	X (const char *, md_lua_builtin_name, (unsigned nIndex))	\
-	X (int, md_lua_builtin_source, (unsigned nIndex, char *pBuffer,	\
-					unsigned nSize))		\
-	X (const char *, md_lua_build, (void))				\
-	/* Curves (src/curves.h, lua/curves.lua): slots 0..15; nTarget, */ \
-	/* nInterp as CCurves::TTarget, TInterp. md_curve_start: 1 if */ \
-	/* started; md_curve_stop: 1 if it ran (bRestore: apply the */	\
-	/* setting again); md_curve_state: 0 none, 1 running, 2 ended; */ \
-	/* md_curve_target: the setting, or the value applied now (NAN */ \
-	/* if unknown), in the curve's range */				\
-	X (int, md_curve_start, (unsigned nSlot, unsigned nTarget, unsigned nTG, \
-				 unsigned nInterp, int bLoop, unsigned nPoints, \
-				 const float *pTimes, const float *pValues))	\
-	X (int, md_curve_stop, (unsigned nSlot, int bRestore))		\
-	X (int, md_curve_state, (unsigned nSlot, float *pValue, float *pTime)) \
-	X (float, md_curve_eval, (unsigned nInterp, int bLoop, unsigned nPoints, \
-				  const float *pTimes, const float *pValues, float fTime)) \
-	X (float, md_curve_target, (unsigned nTarget, unsigned nTG, int bApplied)) \
-	/* Display (lua/display.lua): bytes for the display's */	\
-	/* character device, escape sequences included. Traced as "display". */ \
-	X (void, md_lcd_write, (const char *pData, size_t nLength))	\
-	/* Writes so far, by anyone (display.lua redraws all if another */ \
-	/* wrote); bytes written but not yet sent to the device; the */ \
-	/* bytes sent to the device per main-loop pass (set if */	\
-	/* nBytes > 0; returns the previous value) */			\
-	X (unsigned, md_lcd_writes, (void))				\
-	X (unsigned, md_lcd_queued, (void))				\
-	X (unsigned, md_lcd_chunk, (unsigned nBytes))			\
-	/* The longest audio chunk so far (us); bReset: start again */	\
-	X (unsigned, md_audio_chunk_max, (int bReset))			\
-	/* A TG's controller in the engine only (synth.boot): */	\
-	/* kind 0 pitch bend (range, step), 1 mod wheel, 2 foot, 3 breath, */ \
-	/* 4 aftertouch (range, assignment, mode) */			\
-	X (void, md_tg_controller, (unsigned nTG, unsigned nKind, unsigned nRange, \
-				    unsigned nAssign, unsigned nMode))	\
-	/* Network bring-up (lua/net.lua). IP addresses are */		\
-	/* uint32_t, the first byte lowest; 0 is none (DHCP for nIP). */ \
-	/* md_net_start returns -1 if this build has no network. */	\
-	X (int, md_net_start, (const char *pType, const char *pHostname,	\
-			       uint32_t nIP, uint32_t nMask, uint32_t nGateway, \
-			       uint32_t nDNS, const char *pFirmwarePath,	\
-			       const char *pWPAConfig))			\
-	X (int, md_net_running, (void))					\
-	/* bit 0: started, 1: services started, 2: ready (it */	\
-	/* outlives a Lua restart) */					\
-	X (unsigned, md_net_state, (void))				\
-	X (uint32_t, md_net_ip, (void))					\
-	X (void, md_net_udpmidi, (void))				\
-	X (int, md_net_ftp, (const char *pUser, const char *pPassword))	\
-	X (int, md_net_publish, (const char *pName, const char *pType,	\
-				 unsigned nPort, const char *pText))	\
-	X (void, md_net_unpublish, (const char *pName))		\
-	X (void, md_net_syslog, (uint32_t nServer, unsigned nPort))	\
-	X (void, md_net_ready, (int bInit, int bReady))		\
-	X (void, md_net_test_link, (int nState))	/* tests: 0 down, 1 up, -1 real */ \
-	X (unsigned, md_master_volume_get, (void))	/* 0..127 */	\
-	X (void, md_master_volume_change, (int nDelta))		\
-	/* Performances (lua/performance.lua) */			\
-	X (void, md_note_limits, (unsigned nTG, unsigned nLow, unsigned nHigh, \
-				  int nShift))				\
-									\
+	X (void, md_fault_led, (void)) \
+	/* Controls encoder slot nIndex (0-7) on these GPIO pins; nClock 0: */ \
+	/* none. nTransitions: 4 full step, 2 half, 1 quarter. Its detents are */ \
+	/* MD_UI_CONTROL events. 0 ok, -1 not possible. */ \
+	X (int, md_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions)) \
+	/* Display (lua/display.lua): bytes for the display's character */ \
+	/* device, escape sequences included. Traced as "display". */ \
+	X (void, md_lcd_write, (const char *pData, size_t nLength)) \
+	/* Writes so far, by anyone (display.lua redraws all if another wrote); */ \
+	/* bytes written but not yet sent to the device; the bytes sent to the */ \
+	/* device per main-loop pass (set if nBytes > 0; returns the previous) */ \
+	X (unsigned, md_lcd_writes, (void)) \
+	X (unsigned, md_lcd_queued, (void)) \
+	X (unsigned, md_lcd_chunk, (unsigned nBytes)) \
+	\
+	/* System (synthapi.cpp) */ \
+	X (void, md_reboot, (void)) \
+	/* A full reset after this tick (a new Lua state); bSafe: without the */ \
+	/* user's Lua files (luaengine.h) */ \
+	X (void, md_system_reset, (int bSafe)) \
+	X (int, md_safe_mode, (void)) \
+	/* Turns the Lua watchdog off (0) and on; returns the old state */ \
+	X (int, md_watchdog_enable, (int bEnable)) \
+	/* Starts the watchdog's time again: for a run of separate jobs in one */ \
+	/* pass (the console's commands) */ \
+	X (void, md_watchdog_kick, (void)) \
+	/* The built-in Lua modules (luaengine.cpp): the name of the nIndex-th */ \
+	/* (NULL after the last); its source, inflated into pBuffer if nSize is */ \
+	/* enough, returns its size (-1: corrupt or none); the build stamp (as */ \
+	/* SD:/lua/BUILD) */ \
+	X (const char *, md_lua_builtin_name, (unsigned nIndex)) \
+	X (int, md_lua_builtin_source, (unsigned nIndex, char *pBuffer, unsigned nSize)) \
+	X (const char *, md_lua_build, (void)) \
+	\
+	/* Network (synthapi.cpp, lua/net.lua). IP addresses are uint32_t, the */ \
+	/* first byte lowest; 0 is none (DHCP for nIP). md_net_start returns -1 */ \
+	/* if this build has no network. */ \
+	X (int, md_net_start, (const char *pType, const char *pHostname, uint32_t nIP, uint32_t nMask, uint32_t nGateway, uint32_t nDNS, const char *pFirmwarePath, const char *pWPAConfig)) \
+	X (int, md_net_running, (void)) \
+	/* bit 0: started, 1: services started, 2: ready (it outlives a Lua restart) */ \
+	X (unsigned, md_net_state, (void)) \
+	X (uint32_t, md_net_ip, (void)) \
+	X (void, md_net_udpmidi, (void)) \
+	X (int, md_net_ftp, (const char *pUser, const char *pPassword)) \
+	X (int, md_net_publish, (const char *pName, const char *pType, unsigned nPort, const char *pText)) \
+	X (void, md_net_unpublish, (const char *pName)) \
+	X (void, md_net_syslog, (uint32_t nServer, unsigned nPort)) \
+	X (void, md_net_ready, (int bInit, int bReady)) \
 	/* Tests */							\
+	X (void, md_net_test_link, (int nState))	/* 0 down, 1 up, -1 real */ \
 	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG < 0: effects */ \
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
 	X (void, md_test_encoder, (unsigned nEvent, unsigned nHoldSeconds)) \

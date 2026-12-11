@@ -105,7 +105,7 @@ void md_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 {
 	if (!ValidTG (nTG)) return;
 	EnterCritical ();
-	s_pSynth->keydown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
+	s_pSynth->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
 	LeaveCritical ();
 }
 
@@ -113,53 +113,13 @@ void md_keyup (unsigned nTG, int nNote)
 {
 	if (!ValidTG (nTG)) return;
 	EnterCritical ();
-	s_pSynth->keyup ((int16_t) nNote, nTG);
+	s_pSynth->KeyUp ((int16_t) nNote, nTG);
 	LeaveCritical ();
 }
 
-void md_sustain (unsigned nTG, int bOn)
+void md_tg_control (unsigned nTG, unsigned nControl, unsigned nValue)
 {
-	if (ValidTG (nTG)) s_pSynth->setSustain (!!bOn, nTG);
-}
-
-void md_sostenuto (unsigned nTG, int bOn)
-{
-	if (ValidTG (nTG)) s_pSynth->setSostenuto (!!bOn, nTG);
-}
-
-void md_hold (unsigned nTG, int bOn)
-{
-	if (ValidTG (nTG)) s_pSynth->setHoldMode (!!bOn, nTG);
-}
-
-void md_panic (unsigned nTG, unsigned nValue)
-{
-	if (ValidTG (nTG)) s_pSynth->panic ((uint8_t) nValue, nTG);
-}
-
-void md_notes_off (unsigned nTG, unsigned nValue)
-{
-	if (ValidTG (nTG)) s_pSynth->notesOff ((uint8_t) nValue, nTG);
-}
-
-void md_modwheel (unsigned nTG, unsigned nValue)
-{
-	if (ValidTG (nTG)) s_pSynth->setModWheel ((uint8_t) nValue, nTG);
-}
-
-void md_breath (unsigned nTG, unsigned nValue)
-{
-	if (ValidTG (nTG)) s_pSynth->setBreathController ((uint8_t) nValue, nTG);
-}
-
-void md_foot (unsigned nTG, unsigned nValue)
-{
-	if (ValidTG (nTG)) s_pSynth->setFootController ((uint8_t) nValue, nTG);
-}
-
-void md_aftertouch (unsigned nTG, unsigned nValue)
-{
-	if (ValidTG (nTG)) s_pSynth->setAftertouch ((uint8_t) nValue, nTG);
+	if (ValidTG (nTG)) s_pSynth->SetTGControl (nTG, nControl, nValue);
 }
 
 // nParameter: CMiniDexed::TParameter
@@ -173,12 +133,12 @@ void md_global_set (unsigned nParameter, int nValue)
 
 void md_master_volume (float fVolume)
 {
-	if (s_pSynth != 0) s_pSynth->setMasterVolume (fVolume);
+	if (s_pSynth != 0) s_pSynth->SetMasterVolume (fVolume);
 }
 
-void md_controllers_refresh (unsigned nTG)
+unsigned md_master_volume_step (int nDelta)
 {
-	if (ValidTG (nTG)) s_pSynth->ControllersRefresh (nTG);
+	return s_pSynth != 0 ? s_pSynth->ChangeMasterVolume (nDelta) : 0;
 }
 
 void md_tg_param (unsigned nTG, unsigned nParam, int nValue)
@@ -214,7 +174,7 @@ void md_midi_channel (unsigned nTG, int nValue)
 
 void md_op_mask (unsigned nTG, unsigned nMask)
 {
-	if (ValidTG (nTG)) s_pSynth->setOPMask ((uint8_t) nMask, nTG);
+	if (ValidTG (nTG)) s_pSynth->SetOPMask ((uint8_t) nMask, nTG);
 }
 
 int md_control_encoder (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions)
@@ -406,16 +366,6 @@ void md_test_engine (int nTG, char *pDump, unsigned nSize)
 {
 	if (s_pSynth != 0) s_pSynth->DumpEngine (nTG, pDump, nSize);
 	else if (nSize > 0) pDump[0] = '\0';
-}
-
-unsigned md_master_volume_get (void)
-{
-	return s_pSynth != 0 ? s_pSynth->GetMasterVolume127 () : 0;
-}
-
-void md_master_volume_change (int nDelta)
-{
-	if (s_pSynth != 0) s_pSynth->ChangeMasterVolume (nDelta);
 }
 
 // Test only: an encoder event (CKY040::TEvent), as if the encoder sent it
