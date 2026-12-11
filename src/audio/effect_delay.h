@@ -29,6 +29,7 @@
 #define _effect_delay_h
 
 #include <arm_math.h>
+#include "delayline.h"
 
 class CFeedbackDelay
 {
@@ -69,23 +70,18 @@ public:
 		      float32_t *pOutL, float32_t *pOutR, unsigned nFrames);
 
 private:
-	// One channel's line
-	struct TLine
+	// One channel
+	struct TChannel
 	{
-		float32_t *pBuffer;
+		CDelayLine Line;
 		float32_t fDelay;	// samples, gliding towards fTarget
 		float32_t fTarget;
 		float32_t fLowPass;	// the low pass's state: the line's output
 	};
 
-	float32_t Read (const TLine &rLine) const;	// fDelay samples ago
-
 private:
 	float32_t m_fSampleRate;
-	float32_t *m_pPool;		// both lines' buffers
-	unsigned m_nMask;
-	unsigned m_nWrite;
-	TLine m_Line[2];
+	TChannel m_Channel[2];
 
 	float m_fParameter[ParameterUnknown];
 

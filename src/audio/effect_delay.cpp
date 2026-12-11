@@ -19,8 +19,6 @@
 //
 #include "effect_delay.h"
 #include <math.h>
-#include <string.h>
-#include <assert.h>
 
 static const float Pi = 3.14159265f;
 static const float GlideTime = 0.05f;	// s: a change of time takes about this
@@ -49,21 +47,13 @@ static float Clamp (float fValue, float fMin, float fMax)
 
 CFeedbackDelay::CFeedbackDelay (float32_t fSampleRate)
 :	m_fSampleRate (fSampleRate),
-	m_nWrite (0),
 	m_fLevel (0.0f),
 	m_fLevelApplied (0.0f)
 {
-	// A power of two holding the longest time and the sample after it
-	unsigned nSize = 1;
-	while (nSize < (unsigned) (Range[ParameterTimeLeft].fMax * fSampleRate / 1000.0f) + 2)
+	for (unsigned i = 0; i < 2; i++)
 	{
-		nSize <<= 1;
+		m_Channel[i].Line.Allocate ((unsigned) (Range[ParameterTimeLeft].fMax * fSampleRate / 1000.0f));
 	}
-	m_nMask = nSize - 1;
-	m_pPool = new float32_t[2 * nSize];
-	assert (m_pPool);
-	m_Line[0].pBuffer = m_pPool;
-	m_Line[1].pBuffer = m_pPool + nSize;
 
 	m_fGlide = 1.0f - expf (-1.0f / (GlideTime * fSampleRate));
 
@@ -76,7 +66,6 @@ CFeedbackDelay::CFeedbackDelay (float32_t fSampleRate)
 
 CFeedbackDelay::~CFeedbackDelay (void)
 {
-	delete [] m_pPool;
 }
 
 void CFeedbackDelay::SetParameter (TParameter Parameter, float fValue)
@@ -92,7 +81,7 @@ void CFeedbackDelay::SetParameter (TParameter Parameter, float fValue)
 	{
 	case ParameterTimeLeft:
 	case ParameterTimeRight:
-		m_Line[Parameter - ParameterTimeLeft].fTarget = fValue * m_fSampleRate / 1000.0f;
+		m_Channel[Parameter - ParameterTimeLeft].fTarget = fValue * m_fSampleRate / 1000.0f;
 		break;
 
 	case ParameterFeedback:	m_fFeedback = fValue;	break;
@@ -123,29 +112,19 @@ float CFeedbackDelay::GetParameter (TParameter Parameter) const
 
 void CFeedbackDelay::Clear (void)
 {
-	memset (m_pPool, 0, 2 * (m_nMask + 1) * sizeof *m_pPool);
 	for (unsigned i = 0; i < 2; i++)
 	{
-		m_Line[i].fLowPass = 0.0f;
-		m_Line[i].fDelay = m_Line[i].fTarget;	// silent: nothing to glide
+		m_Channel[i].Line.Clear ();
+		m_Channel[i].fLowPass = 0.0f;
+		m_Channel[i].fDelay = m_Channel[i].fTarget;	// silent: nothing to glide
 	}
-}
-
-// Linear interpolation, fDelay (>= 1) samples before the write position
-float32_t CFeedbackDelay::Read (const TLine &rLine) const
-{
-	unsigned nWhole = (unsigned) rLine.fDelay;
-	float32_t fFraction = rLine.fDelay - nWhole;
-	float32_t a = rLine.pBuffer[(m_nWrite - nWhole) & m_nMask];
-	float32_t b = rLine.pBuffer[(m_nWrite - nWhole - 1) & m_nMask];
-	return a + fFraction * (b - a);
 }
 
 void CFeedbackDelay::Process (const float32_t *pInL, const float32_t *pInR,
 			      float32_t *pOutL, float32_t *pOutR, unsigned nFrames)
 {
-	TLine &rL = m_Line[0];
-	TLine &rR = m_Line[1];
+	TChannel &rL = m_Channel[0];
+	TChannel &rR = m_Channel[1];
 	float32_t fStraight = 1.0f - m_fCross;
 	float32_t fHalfCross = 0.5f * m_fCross;
 	float32_t fLevel = m_fLevelApplied;
@@ -157,16 +136,17 @@ void CFeedbackDelay::Process (const float32_t *pInL, const float32_t *pInR,
 		rR.fDelay += m_fGlide * (rR.fTarget - rR.fDelay);
 
 		// Each echo through the low pass: the output, and what feeds back
-		rL.fLowPass += m_fTone * (Read (rL) - rL.fLowPass);
-		rR.fLowPass += m_fTone * (Read (rR) - rR.fLowPass);
+		rL.fLowPass += m_fTone * (rL.Line.TapLinear (rL.fDelay) - rL.fLowPass);
+		rR.fLowPass += m_fTone * (rR.Line.TapLinear (rR.fDelay) - rR.fLowPass);
 
 		// Ping-pong crosses the feedback, and sends the input (as mono)
 		// into the left line only, so the first echo is on the left
 		float32_t fFeedL = m_fFeedback * (fStraight * rL.fLowPass + m_fCross * rR.fLowPass);
 		float32_t fFeedR = m_fFeedback * (fStraight * rR.fLowPass + m_fCross * rL.fLowPass);
-		rL.pBuffer[m_nWrite & m_nMask] = pInL[i] + fHalfCross * (pInR[i] - pInL[i]) + fFeedL;
-		rR.pBuffer[m_nWrite & m_nMask] = fStraight * pInR[i] + fFeedR;
-		m_nWrite++;
+		rL.Line.Write (pInL[i] + fHalfCross * (pInR[i] - pInL[i]) + fFeedL);
+		rR.Line.Write (fStraight * pInR[i] + fFeedR);
+		rL.Line.Advance ();
+		rR.Line.Advance ();
 
 		fLevel += fLevelStep;
 		pOutL[i] = fLevel * rL.fLowPass;

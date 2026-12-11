@@ -25,8 +25,6 @@
 //
 #include "effect_dattorro.h"
 #include <math.h>
-#include <string.h>
-#include <assert.h>
 
 static const float PaperRate = 29761.0f;	// the sample rate of the paper's lengths
 static const float Pi = 3.14159265f;
@@ -78,16 +76,6 @@ Range[CDattorroReverb::ParameterUnknown] =
 	{ 0.25f, 2.0f, 1.0f },		// Size
 };
 
-static unsigned PowerOfTwo (unsigned nAtLeast)
-{
-	unsigned n = 1;
-	while (n < nAtLeast)
-	{
-		n <<= 1;
-	}
-	return n;
-}
-
 static float Clamp (float fValue, float fMin, float fMax)
 {
 	return fValue < fMin ? fMin : fValue > fMax ? fMax : fValue;
@@ -100,34 +88,19 @@ static float LowPassCoefficient (float fHz, float fSampleRate)
 }
 
 CDattorroReverb::CDattorroReverb (float32_t fSampleRate)
-:	m_fSampleRate (fSampleRate),
-	m_nWrite (0)
+:	m_fSampleRate (fSampleRate)
 {
-	// Each buffer holds its line at the largest size, with the modulation's
+	// Each line holds its delay at the largest size, with the modulation's
 	// largest excursion (and one more sample to interpolate)
 	float fMost = Range[ParameterSize].fMax * fSampleRate / PaperRate;
 	unsigned nExcursion = (unsigned) (Range[ParameterModulation].fMax * PaperExcursion
 					  * fSampleRate / PaperRate) + 2;
-	unsigned nSize[DelayLines];
-	unsigned nTotal = 0;
 	for (unsigned i = 0; i < DelayLines; i++)
 	{
-		unsigned nLongest = i == PreDelay
+		m_Line[i].Allocate (i == PreDelay
 				    ? (unsigned) (Range[ParameterPreDelay].fMax * fSampleRate / 1000.0f)
-				    : (unsigned) (PaperLength[i] * fMost) + nExcursion;
-		nSize[i] = PowerOfTwo (nLongest + 2);
-		nTotal += nSize[i];
-	}
-
-	m_pPool = new float32_t[nTotal];
-	assert (m_pPool);
-	float32_t *pBuffer = m_pPool;
-	for (unsigned i = 0; i < DelayLines; i++)
-	{
-		m_Delay[i].pBuffer = pBuffer;
-		m_Delay[i].nMask = nSize[i] - 1;
-		m_Delay[i].nLength = 1;
-		pBuffer += nSize[i];
+				    : (unsigned) (PaperLength[i] * fMost) + nExcursion);
+		m_nLength[i] = 1;
 	}
 
 	for (unsigned i = 0; i < ParameterUnknown; i++)
@@ -144,8 +117,6 @@ CDattorroReverb::CDattorroReverb (float32_t fSampleRate)
 
 CDattorroReverb::~CDattorroReverb (void)
 {
-	delete [] m_pPool;
-	m_pPool = 0;
 }
 
 void CDattorroReverb::SetParameter (TParameter Parameter, float fValue)
@@ -161,7 +132,7 @@ void CDattorroReverb::SetParameter (TParameter Parameter, float fValue)
 	switch (Parameter)
 	{
 	case ParameterPreDelay:
-		m_Delay[PreDelay].nLength = (unsigned) (fValue * m_fSampleRate / 1000.0f + 0.5f);
+		m_nLength[PreDelay] = (unsigned) (fValue * m_fSampleRate / 1000.0f + 0.5f);
 		break;
 
 	case ParameterBandwidth:
@@ -239,7 +210,7 @@ void CDattorroReverb::Clear (void)
 {
 	for (unsigned i = 0; i < DelayLines; i++)
 	{
-		memset (m_Delay[i].pBuffer, 0, (m_Delay[i].nMask + 1) * sizeof (float32_t));
+		m_Line[i].Clear ();
 	}
 	m_fInputLowPass = 0.0f;
 	m_fLeftLowPass = 0.0f;
@@ -260,7 +231,7 @@ void CDattorroReverb::ApplySize (void)
 {
 	for (unsigned i = 0; i < PreDelay; i++)
 	{
-		m_Delay[i].nLength = Scaled (PaperLength[i]);
+		m_nLength[i] = Scaled (PaperLength[i]);
 	}
 	for (unsigned i = 0; i < OutputTaps; i++)
 	{
@@ -269,7 +240,7 @@ void CDattorroReverb::ApplySize (void)
 
 	// At most half the shorter modulated line, so its delay stays positive
 	float fExcursion = m_fParameter[ParameterModulation] * PaperExcursion * m_fSampleRate / PaperRate;
-	float fMost = 0.5f * m_Delay[Left672].nLength;
+	float fMost = 0.5f * m_nLength[Left672];
 	m_fExcursion = fExcursion < fMost ? fExcursion : fMost;
 }
 
@@ -286,17 +257,17 @@ void CDattorroReverb::ApplyDecay (void)
 // delayed value is read with allpass interpolation, which does not low-pass
 // the tank as linear interpolation would; its fraction is kept in 0.5..1.5,
 // away from the interpolator's pole at 0.
-float32_t CDattorroReverb::ModulatedAllpass (TDelay &rDelay, float32_t x, float32_t g,
+float32_t CDattorroReverb::ModulatedAllpass (CDelayLine &rLine, float32_t x, float32_t g,
 					     float32_t fDelay, float32_t &rState)
 {
 	unsigned nWhole = (unsigned) (fDelay - 0.5f);
 	float32_t fFraction = fDelay - nWhole;
 	float32_t eta = (1.0f - fFraction) / (1.0f + fFraction);
-	float32_t fDelayed = eta * (Tap (rDelay, nWhole) - rState) + Tap (rDelay, nWhole + 1);
+	float32_t fDelayed = eta * (rLine.Tap (nWhole) - rState) + rLine.Tap (nWhole + 1);
 	rState = fDelayed;
 
 	float32_t v = x - g * fDelayed;
-	Write (rDelay, v);
+	rLine.Write (v);
 	return fDelayed + g * v;
 }
 
@@ -309,46 +280,48 @@ void CDattorroReverb::Process (const float32_t *pInL, const float32_t *pInR,
 	m_fSin *= fNorm;
 	m_fCos *= fNorm;
 
-	const float32_t fLeftDelay = (float32_t) m_Delay[Left672].nLength;
-	const float32_t fRightDelay = (float32_t) m_Delay[Right908].nLength;
+	const float32_t fLeftDelay = (float32_t) m_nLength[Left672];
+	const float32_t fRightDelay = (float32_t) m_nLength[Right908];
+	CDelayLine *L = m_Line;
+	const unsigned *n = m_nLength;
 
 	for (unsigned i = 0; i < nFrames; i++)
 	{
 		float32_t x = 0.5f * (pInL[i] + pInR[i]);
 
-		Write (m_Delay[PreDelay], x);
-		x = Tap (m_Delay[PreDelay], m_Delay[PreDelay].nLength);
+		L[PreDelay].Write (x);
+		x = L[PreDelay].Tap (n[PreDelay]);
 		m_fInputLowPass += m_fBandwidth * (x - m_fInputLowPass);
 
-		x = Allpass (m_Delay[Input142], m_fInputLowPass, m_fInputDiffusion1);
-		x = Allpass (m_Delay[Input107], x, m_fInputDiffusion1);
-		x = Allpass (m_Delay[Input379], x, m_fInputDiffusion2);
-		x = Allpass (m_Delay[Input277], x, m_fInputDiffusion2);
+		x = L[Input142].Allpass (m_fInputLowPass, m_fInputDiffusion1, n[Input142]);
+		x = L[Input107].Allpass (x, m_fInputDiffusion1, n[Input107]);
+		x = L[Input379].Allpass (x, m_fInputDiffusion2, n[Input379]);
+		x = L[Input277].Allpass (x, m_fInputDiffusion2, n[Input277]);
 
 		// The tank: each half is fed by the end of the other
-		float32_t fLeft = x + m_fDecay * Tap (m_Delay[Right3163], m_Delay[Right3163].nLength);
-		float32_t fRight = x + m_fDecay * Tap (m_Delay[Left3720], m_Delay[Left3720].nLength);
+		float32_t fLeft = x + m_fDecay * L[Right3163].Tap (n[Right3163]);
+		float32_t fRight = x + m_fDecay * L[Left3720].Tap (n[Left3720]);
 
 		m_fSin += m_fLFOStep * m_fCos;
 		m_fCos -= m_fLFOStep * m_fSin;
 
 		// The modulated allpasses have the sign of their coefficient
 		// reversed (figure 1)
-		fLeft = ModulatedAllpass (m_Delay[Left672], fLeft, -m_fDecayDiffusion1,
+		fLeft = ModulatedAllpass (L[Left672], fLeft, -m_fDecayDiffusion1,
 					  fLeftDelay + m_fExcursion * m_fSin, m_fLeftAllpass);
-		Write (m_Delay[Left4453], fLeft);
-		fLeft = Tap (m_Delay[Left4453], m_Delay[Left4453].nLength);
+		L[Left4453].Write (fLeft);
+		fLeft = L[Left4453].Tap (n[Left4453]);
 		m_fLeftLowPass += m_fDamping * (fLeft - m_fLeftLowPass);
-		fLeft = Allpass (m_Delay[Left1800], m_fDecay * m_fLeftLowPass, m_fDecayDiffusion2);
-		Write (m_Delay[Left3720], fLeft);
+		fLeft = L[Left1800].Allpass (m_fDecay * m_fLeftLowPass, m_fDecayDiffusion2, n[Left1800]);
+		L[Left3720].Write (fLeft);
 
-		fRight = ModulatedAllpass (m_Delay[Right908], fRight, -m_fDecayDiffusion1,
+		fRight = ModulatedAllpass (L[Right908], fRight, -m_fDecayDiffusion1,
 					   fRightDelay + m_fExcursion * m_fCos, m_fRightAllpass);
-		Write (m_Delay[Right4217], fRight);
-		fRight = Tap (m_Delay[Right4217], m_Delay[Right4217].nLength);
+		L[Right4217].Write (fRight);
+		fRight = L[Right4217].Tap (n[Right4217]);
 		m_fRightLowPass += m_fDamping * (fRight - m_fRightLowPass);
-		fRight = Allpass (m_Delay[Right2656], m_fDecay * m_fRightLowPass, m_fDecayDiffusion2);
-		Write (m_Delay[Right3163], fRight);
+		fRight = L[Right2656].Allpass (m_fDecay * m_fRightLowPass, m_fDecayDiffusion2, n[Right2656]);
+		L[Right3163].Write (fRight);
 
 		float32_t fOutL = 0.0f;
 		float32_t fOutR = 0.0f;
@@ -357,12 +330,15 @@ void CDattorroReverb::Process (const float32_t *pInL, const float32_t *pInR,
 		{
 			const TTap &rLeft = s_OutputTap[j];
 			const TTap &rRight = s_OutputTap[nHalf + j];
-			fOutL += rLeft.fSign * Tap (m_Delay[rLeft.nLine], m_nTap[j]);
-			fOutR += rRight.fSign * Tap (m_Delay[rRight.nLine], m_nTap[nHalf + j]);
+			fOutL += rLeft.fSign * L[rLeft.nLine].Tap (m_nTap[j]);
+			fOutR += rRight.fSign * L[rRight.nLine].Tap (m_nTap[nHalf + j]);
 		}
 		pOutL[i] = (TapGain * OutputGain) * fOutL;
 		pOutR[i] = (TapGain * OutputGain) * fOutR;
 
-		m_nWrite++;
+		for (unsigned j = 0; j < DelayLines; j++)
+		{
+			L[j].Advance ();
+		}
 	}
 }

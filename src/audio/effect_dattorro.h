@@ -32,6 +32,7 @@
 #define _effect_dattorro_h
 
 #include <arm_math.h>
+#include "delayline.h"
 
 class CDattorroReverb
 {
@@ -81,16 +82,6 @@ public:
 		      float32_t *pOutL, float32_t *pOutR, unsigned nFrames);
 
 private:
-	// A delay line: a power-of-two buffer, written once per sample at the
-	// reverb's write position. Tap (n) is the sample written n samples ago
-	// (0: this sample's, once written).
-	struct TDelay
-	{
-		float32_t *pBuffer;
-		unsigned nMask;
-		unsigned nLength;	// the delay, in samples (at the current size)
-	};
-
 	enum TDelayLine			// the paper's lengths at 29761 Hz
 	{
 		Input142, Input107, Input379, Input277,
@@ -110,26 +101,7 @@ private:
 	static const unsigned OutputTaps = 14;
 	static const TTap s_OutputTap[OutputTaps];
 
-	float32_t Tap (const TDelay &rDelay, unsigned nAgo) const
-	{
-		return rDelay.pBuffer[(m_nWrite - nAgo) & rDelay.nMask];
-	}
-
-	void Write (TDelay &rDelay, float32_t fValue)
-	{
-		rDelay.pBuffer[m_nWrite & rDelay.nMask] = fValue;
-	}
-
-	// An allpass on a delay line: x is fed back with -g, as the paper draws it
-	float32_t Allpass (TDelay &rDelay, float32_t x, float32_t g)
-	{
-		float32_t fDelayed = Tap (rDelay, rDelay.nLength);
-		float32_t v = x - g * fDelayed;
-		Write (rDelay, v);
-		return fDelayed + g * v;
-	}
-
-	float32_t ModulatedAllpass (TDelay &rDelay, float32_t x, float32_t g,
+	float32_t ModulatedAllpass (CDelayLine &rLine, float32_t x, float32_t g,
 				    float32_t fDelay, float32_t &rState);
 	unsigned Scaled (unsigned nSamples) const;	// at 29761 Hz, to this size
 	void ApplySize (void);
@@ -137,9 +109,9 @@ private:
 
 private:
 	float32_t m_fSampleRate;
-	float32_t *m_pPool;		// every delay line's buffer
-	TDelay m_Delay[DelayLines];
-	unsigned m_nWrite;
+	CDelayLine m_Line[DelayLines];
+	unsigned m_nLength[DelayLines];	// each line's delay, in samples (at the
+					// current size)
 
 	float m_fParameter[ParameterUnknown];
 
