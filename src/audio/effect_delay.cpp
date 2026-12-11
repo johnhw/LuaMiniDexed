@@ -33,8 +33,8 @@ Range[CFeedbackDelay::ParameterUnknown] =
 {
 	{ 1.0f, 2000.0f, 375.0f },	// TimeLeft (ms)
 	{ 1.0f, 2000.0f, 500.0f },	// TimeRight (ms)
-	{ 0.0f, 0.95f, 0.4f },		// Feedback
-	{ 100.0f, 20000.0f, 3000.0f },	// Tone (Hz)
+	{ 0.0f, 0.95f, 0.5f },		// Feedback
+	{ 100.0f, 20000.0f, 10000.0f },	// Tone (Hz)
 	{ 0.0f, 1.0f, 0.0f },		// PingPong
 	{ 0.0f, 1.0f, 0.0f },		// Level: off
 	{ 0.0f, 1.0f, 0.0f },		// ReverbSend

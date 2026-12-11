@@ -57,10 +57,12 @@ public:
 		ParameterUnknown
 	};
 
-	// The output's gain after the paper's taps: matched to the plate
-	// reverb's level at the performance's default settings (within 1 dB;
-	// tests/host/reverb, "level")
-	static constexpr float OutputGain = 0.5f;
+	// The output's gain after the paper's taps: set by ear on the Pi, so
+	// that the performance's default reverb level (99) is as wet as level
+	// 65 sounded right with the earlier gain of 0.5 (tests/host/reverb,
+	// "level", prints it against the plate's: on white noise Dattorro is
+	// the louder at the defaults, its low pass being the more open)
+	static constexpr float OutputGain = 0.33f;
 
 	CDattorroReverb (float32_t fSampleRate);
 	~CDattorroReverb (void);

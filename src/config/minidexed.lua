@@ -17,7 +17,7 @@ sound = {
 	dac_i2c_address = 0,       -- 0: find it
 	channels_swapped = false,
 	quad_dac_8chan = false,    -- eight channels, one per TG
-	master_volume = 64,        -- 0-127
+	master_volume = 27,        -- 0-127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
 }
 
 -- Synthesizer
@@ -44,8 +44,8 @@ reverb = {
 delay = {
 	time_left = 375,   -- ms, 1-2000
 	time_right = 500,  -- ms, 1-2000
-	feedback = 0.4,    -- each echo's gain from the last, 0-0.95
-	tone = 3000,       -- Hz, the low pass on each echo, 100-20000 (20000: none)
+	feedback = 0.5,    -- each echo's gain from the last, 0-0.95
+	tone = 10000,      -- Hz, the low pass on each echo, 100-20000 (20000: none)
 	ping_pong = 0,     -- 0-1: 1 bounces the echoes between left and right
 	level = 0,         -- the echoes' level, 0-1 (0: off)
 	reverb_send = 0,   -- how much of the echoes go on into the reverb, 0-1

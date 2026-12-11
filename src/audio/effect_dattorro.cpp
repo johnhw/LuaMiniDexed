@@ -179,8 +179,13 @@ float CDattorroReverb::GetParameter (TParameter Parameter) const
 	return Parameter < ParameterUnknown ? m_fParameter[Parameter] : 0.0f;
 }
 
-// The performance's settings. The ranges are chosen to sound like the plate
-// reverb's at the same settings.
+// The performance's settings. The size and diffusion are chosen to sound
+// like the plate reverb's at the same settings. The high damp and low pass
+// have curves of their own, tuned by ear on the Pi: the plate's (a one-pole
+// with coefficient 0.05 + 0.95 n^3 for the low pass) made Dattorro's tail
+// dull at the performance's defaults (low pass 30: about 600 Hz). These put
+// the defaults where it sounded right: high damp 50 at about 6.6 kHz, low
+// pass 30 at about 4.6 kHz. Both run from 500 Hz to 20 kHz.
 void CDattorroReverb::SetSize (float fValue)
 {
 	SetParameter (ParameterDecay, 0.25f + 0.7f * Clamp (fValue, 0.0f, 1.0f));
@@ -188,17 +193,14 @@ void CDattorroReverb::SetSize (float fValue)
 
 void CDattorroReverb::SetHighDamp (float fValue)	// 0: 20 kHz .. 1: 500 Hz
 {
-	SetParameter (ParameterDamping, 20000.0f * powf (500.0f / 20000.0f, Clamp (fValue, 0.0f, 1.0f)));
+	float n = powf (Clamp (fValue, 0.0f, 1.0f), 1.74f);
+	SetParameter (ParameterDamping, 20000.0f * powf (500.0f / 20000.0f, n));
 }
 
-// The plate reverb's low pass: a one-pole with coefficient 0.05 + 0.95 n^3
-void CDattorroReverb::SetLowPass (float fValue)
+void CDattorroReverb::SetLowPass (float fValue)		// 0: 500 Hz .. 1: 20 kHz
 {
-	fValue = Clamp (fValue, 0.0f, 1.0f);
-	float k = 0.05f + 0.95f * fValue * fValue * fValue;
-	float fHz = k < 0.999f ? -logf (1.0f - k) * m_fSampleRate / (2.0f * Pi)
-			       : Range[ParameterBandwidth].fMax;
-	SetParameter (ParameterBandwidth, fHz);
+	float n = powf (Clamp (fValue, 0.0f, 1.0f), 0.42f);
+	SetParameter (ParameterBandwidth, 500.0f * powf (20000.0f / 500.0f, n));
 }
 
 void CDattorroReverb::SetDiffusion (float fValue)

@@ -192,7 +192,7 @@ Each tool has its usage at the top of the file.
      (`menu` events): a tail, then none, without clicks.
 4. **Dattorro's reverb:**
    - `lua require("synth").reverb_type("dattorro")` while the demo plays, then `"plate"`.
-     You listen for: a similar level (matched within about 1 dB on the host), a smooth
+     You listen for: a level set by ear on the Pi (OutputGain, devplan.md), a smooth
      dense tail, a gentle chorus in the tail, no clicks at the switch, and no old tail
      coming back.
    - Try `size` (0.5, 2), `modulation` (0, 3) and `predelay` (100) with

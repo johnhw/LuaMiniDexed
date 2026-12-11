@@ -43,7 +43,7 @@ Restart after editing.
 | `sound.device` | `"pwm"` | `"pwm"` (headphone jack), `"i2s"` (DAC), `"hdmi"`, `"null"` |
 | `sound.sample_rate` | `48000` | |
 | `sound.chunk_size` | depends | Samples per buffer. Smaller means less latency but more CPU. |
-| `sound.master_volume` | `64` | 0-127 |
+| `sound.master_volume` | `27` | 0-127. The gain is the square, so 27 is -27 dB, 64 is -12 dB and 127 is full. |
 | `sound.channels_swapped` | `false` | Swap left and right |
 | `sound.compressor` | not set | `true`/`false` forces the compressor; not set: each performance decides |
 
@@ -67,8 +67,8 @@ reverb.dattorro.predelay = 20   -- ms
 delay.level = 0.3               -- 0 turns it off
 delay.time_left = 375           -- ms
 delay.time_right = 500
-delay.feedback = 0.4
-delay.tone = 3000               -- Hz: each echo is darker
+delay.feedback = 0.5
+delay.tone = 10000              -- Hz: lower makes each echo darker
 
 chorus.level = 0.5              -- 0 turns it off
 chorus.rate = 0.6               -- Hz
