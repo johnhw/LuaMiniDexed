@@ -8,7 +8,7 @@ time. Each stage depends on the ones before it, and each has a check that passes
 
 - **Pi 4** with the release build's SD card layout (`kernel8-rpi4.img`, 6 MB layout).
 - **Serial debug interface** on GPIO14 (TX, pin 8), GPIO15 (RX, pin 10) and GND (pin 6),
-  at 3.3 V and 115200 8N1, seen as a USB serial port on this machine.
+  at 3.3 V and 115200 8N1, seen as a USB serial port on the host.
   - With `logdev=ttyS1` in `cmdline.txt`, the log goes to this UART and the Lua console
     reads commands from it, as in QEMU. Serial MIDI is then off, which is expected:
     "Serial MIDI disabled: UART is used for logging".
@@ -21,7 +21,7 @@ time. Each stage depends on the ones before it, and each has a check that passes
 - **Who does what:**
   - **You:** wiring, the first SD card, power cycles, the Wi-Fi credentials, listening, and
     plugging in MIDI.
-  - **Claude:** everything over the serial console and FTP: builds, uploads, commands,
+  - **The host, by script:** everything over the serial console and FTP: builds, uploads, commands,
     reading logs, and comparing results with QEMU.
 
 ### Getting new code onto the Pi

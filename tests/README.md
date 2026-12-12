@@ -1,0 +1,99 @@
+# Tests
+
+The tests run MiniDexed in QEMU, which emulates a Raspberry Pi 3. They check
+the Lua side (settings, performances, MIDI, menus, scripts, recovery) against
+known good output. The audio effects are tested on the host, where their
+output can be measured.
+
+## Quick start
+
+On Linux or WSL2 (x86_64, Debian or Ubuntu), in a clone on a Linux filesystem:
+
+```
+sudo apt-get install -y make gcc g++ git wget xz-utils python3 texinfo \
+	qemu-system-arm dosfstools mtools
+git clone -b lua <this repository> MiniDexed
+cd MiniDexed
+tests/test.sh --fetch-toolchain
+```
+
+`tests/test.sh` checks what it needs, downloads the Arm toolchain if asked
+(into `~/toolchains`), fetches the submodules, builds the QEMU kernel, then
+runs everything. It ends with `ALL PASSED` or a list of what failed.
+
+- The first build takes several minutes (it builds circle-stdlib); later ones
+  about a minute.
+- The QEMU suite takes 10 to 20 minutes, depending on the machine.
+- The host tests take a few seconds: `tests/test.sh --host` runs only those.
+
+Options: `--host`, `--no-host`, `--no-build` (use the kernel already built),
+`--full` (rebuild circle-stdlib, after a submodule change).
+
+Don't use a checkout made by git on Windows: its scripts have CRLF line
+endings and bash can't run them. In WSL, clone into the Linux filesystem
+(`~/...`), not under `/mnt/c`.
+
+## What runs
+
+| Part | Script | Checks |
+|---|---|---|
+| Host: effects | `tests/host/{reverb,delay,chorus,eq}/*-test.sh` | Dattorro against the paper's reference, the effects' measured responses, stability, cost |
+| Host: inflate | `tests/test-inflate.sh` | the decoder for compressed Lua modules (run by the suite) |
+| In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... Each prints a hash of its results |
+| Suites | `tests/run-*.sh` | MIDI, parsing, UI, menus, boot, network bring-up, scripts, faults, watchdog, SD Lua files, GPIO, debug |
+
+`tests/run-all.sh` runs the QEMU part: it makes the test SD card
+(`qemu/make-sd.sh`), then each test in turn. Each QEMU run is killed if it
+passes its time limit.
+
+## Results
+
+Output is compared with the expected output in `tests/expected/` (gzipped).
+A difference prints the first lines of the diff and marks the test FAILED.
+
+- Logs: `qemu/out/NAME.log` (the serial log) and `qemu/out/NAME.trace`
+  (the trace lines compared).
+- The suite's own log: `qemu/out/run-all.log` when run by `tests/test.sh`.
+
+When a change is meant to alter the output, check each difference, then
+accept the new output:
+
+```
+FREEZE=1 tests/run-all.sh      # re-freeze everything
+```
+
+or copy one result in by hand, e.g. for an in-kernel test:
+
+```
+gzip -9n < qemu/out/test-NAME.hash > tests/expected/test-NAME.gz
+```
+
+## Running one thing
+
+After a build (`qemu/build.sh`) and an SD card (`qemu/make-sd.sh`):
+
+```
+tests/run-menu.sh                       # one suite
+printf 'test eq\nquit 0\n' > /tmp/t.cmd && tests/run-qemu.sh /tmp/t.cmd   # one in-kernel test
+qemu/run.sh -t 30                       # boot for 30 s, log on the terminal
+qemu/run.sh                             # interactive console: Ctrl-A X quits
+```
+
+The console takes the commands in `src/lua/console.lua` (`help` lists them):
+`lua CODE`, `test NAME`, `menu up`, `midi ...` and more.
+
+## Adding a test
+
+- **In-kernel:** add `tests/lua/NAME.lua` with `M.run(log)` returning true on
+  success (copy `tests/lua/eq.lua`). The suite finds it. Run it once, check
+  it passes, and freeze its hash.
+- **Effects:** a host test in `tests/host/NAME/`, as the others are.
+
+## Limits
+
+- QEMU emulates a Pi 3 only, with no audio output: the sound is tested on
+  the host, and Pi 4/5 specifics only on hardware.
+- The network tests use stock QEMU, which doesn't deliver packets to Circle:
+  they check the bring-up steps, not the protocols.
+
+More detail: `notes/build.md` (building, QEMU options, debugging).

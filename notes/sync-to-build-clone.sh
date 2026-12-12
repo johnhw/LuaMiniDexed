@@ -3,9 +3,8 @@
 # Mirror this repo's working tree (including uncommitted and untracked,
 # non-ignored files) into a clone on the Linux filesystem, for building there.
 #
-# Why: the Dropbox checkout under /mnt/c has CRLF line endings (bash cannot
-# run CRLF scripts) and building inside Dropbox is slow and syncs gigabytes of
-# build output. Text files are copied with CRLF converted to LF. Only files
+# Why: a checkout kept on a Windows drive has CRLF line endings (bash cannot
+# run CRLF scripts), and building there from WSL is slow. Text files are copied with CRLF converted to LF. Only files
 # whose content differs are written, so make does not rebuild everything.
 # Submodules (circle-stdlib, Synth_Dexed, CMSIS_5) are not touched: the clone
 # has its own, set up with ./submod.sh.

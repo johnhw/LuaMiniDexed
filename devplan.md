@@ -1061,7 +1061,7 @@ the display on HDMI, is not done either: the HDMI screen is the log's.
   (`sound.device = "i2s"`). Stage 1 passes, apart from the serial console;
   stage 4 step 1 passes.
 - **Stage 2, Wi-Fi and FTP:** the Pi joins the Wi-Fi at boot; ping, FTP login,
-  listing, get, put (new folders too), delete and RMD all work from WSL.
+  listing, get, put (new folders too), delete and RMD all work from the host.
   Found: the FTP server's LIST and NLST ignore a path (they list the working
   folder; NLST only its files), and MKD of an existing folder answers 450,
   not 550: `tools/deploy.py` now changes folder before listing and accepts

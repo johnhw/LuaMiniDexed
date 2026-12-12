@@ -1,27 +1,19 @@
 # Building MiniDexed and running it in QEMU
 
-Working notes for this fork, for Claude and for us. Environment: WSL2, Ubuntu
-24.04, x86_64. The repo lives in Dropbox at
-`/mnt/c/Users/John/Dropbox/devel/MiniDexed`.
+Working notes for this fork. The commands assume Linux (or WSL2) on x86_64,
+Debian or Ubuntu. To just run the tests, `tests/test.sh` does all of this; see
+`tests/README.md`.
 
-## Don't build in the Dropbox checkout
+## Where to build
 
-* Every file in the Dropbox working tree has CRLF line endings. That's why
-  `git status` shows almost everything as modified; `git diff --ignore-cr-at-eol`
-  is empty. Bash can't run the CRLF scripts (`build.sh`, `submod.sh`).
-* Building on `/mnt/c` is slow, and Dropbox would sync gigabytes of build output.
+Build in a clone on a Linux filesystem, with LF line endings:
 
-So the builds run in two clones on the Linux filesystem:
+* Bash can't run scripts with CRLF line endings. A checkout made by git on
+  Windows, or kept in a Windows folder, usually has them.
+* Building on a Windows drive from WSL (`/mnt/c/...`) is slow.
 
-| Clone | Purpose |
-|---|---|
-| `~/build/MiniDexed` | hardware kernels for all Pi models (same steps as CI) |
-| `~/build/MiniDexed-qemu` | QEMU kernel (Pi 3, circle-stdlib configured with `--qemu`) |
-
-They're separate because circle-stdlib is configured in place: switching one
-clone between hardware and QEMU forces a full circle-stdlib rebuild every time.
-
-Edit in the Dropbox tree, then copy the edits into a clone:
+If you edit in a Windows checkout, keep a Linux clone for building and copy
+your edits into it:
 
 ```
 notes/sync-to-build-clone.sh                       # -> ~/build/MiniDexed-qemu
@@ -30,28 +22,33 @@ notes/sync-to-build-clone.sh ~/build/MiniDexed     # -> hardware clone
 
 The sync script copies tracked files and untracked files that aren't ignored,
 uncommitted changes included. It converts CRLF to LF and rewrites only files
-whose content changed. It doesn't touch submodules. Run it with
-`tr -d '\r' < notes/sync-to-build-clone.sh | bash -s -- [DEST]` if the Dropbox
-copy of the script itself has CRLF line endings.
+whose content changed. It doesn't touch submodules. If the script itself has
+CRLF line endings, run it with
+`tr -d '\r' < notes/sync-to-build-clone.sh | bash -s -- [DEST]`.
 
-New files written from WSL get LF line endings. Keep them LF: committing the
-CRLF working tree would rewrite every file in git.
+Two clones help if you build both kernels:
+
+| Clone | Purpose |
+|---|---|
+| `~/build/MiniDexed` | hardware kernels for all Pi models (same steps as CI) |
+| `~/build/MiniDexed-qemu` | QEMU kernel (Pi 3, circle-stdlib configured with `--qemu`) |
+
+circle-stdlib is configured in place, so switching one clone between hardware
+and QEMU forces a full circle-stdlib rebuild every time. The paths are only
+defaults: every script takes the clone as an argument or works from its own
+checkout.
 
 ## One-time setup
 
-### Packages (need sudo)
-
-`sudo` asks for a password. A `!` command in Claude Code can't prompt for one,
-so the user has to run these in a separate WSL terminal:
+### Packages
 
 ```
+sudo apt-get install -y make gcc g++ git wget xz-utils python3   # usually there already
 sudo apt-get install -y texinfo                         # makeinfo: newlib build fails without it
 sudo apt-get install -y qemu-system-arm dosfstools mtools  # QEMU + SD image tools
 sudo apt-get install -y gdb-multiarch                   # GDB for AArch64 (see Debugging)
 sudo apt-get install -y gcc-multilib                    # gcc -m32: LuaJIT host tools for 32-bit builds
 ```
-
-Already on the system: make, gcc, git, wget, xz, python3.
 
 ### Toolchains (Arm GNU 13.3.rel1, same as CI)
 
@@ -63,30 +60,28 @@ for t in aarch64-none-elf arm-none-eabi; do
 done
 ```
 
-* `aarch64-none-elf` builds the Pi 3, 4 and 5 kernels (64-bit).
+* `aarch64-none-elf` builds the Pi 3, 4 and 5 kernels (64-bit), and the QEMU kernel.
 * `arm-none-eabi` builds the Pi 1 and 2 kernels (32-bit).
+
+The scripts look in `~/toolchains` by default; set `TOOLCHAIN_DIR` or put the
+toolchain on `PATH` to use another.
 
 ### Clones
 
 ```
 mkdir -p ~/build && cd ~/build
-git clone /mnt/c/Users/John/Dropbox/devel/MiniDexed MiniDexed
-(cd MiniDexed && sh -ex ./submod.sh)           # fetches submodules at pinned commits
+git clone -b lua <this repository> MiniDexed
+(cd MiniDexed && bash ./submod.sh)             # fetches submodules at pinned commits
 cp -a MiniDexed MiniDexed-qemu                 # second clone, submodules included
-notes/sync-to-build-clone.sh ~/build/MiniDexed      # bring both up to date
-notes/sync-to-build-clone.sh ~/build/MiniDexed-qemu
 ```
 
-### LuaJIT submodule in the clones
+### LuaJIT submodule
 
-The sync script doesn't touch submodules. `./submod.sh` fetches LuaJIT once
-the commit that added it (on `lua`) is in the clone's history. For a clone
-made before that, or to follow a new LuaJIT pin, check it out directly:
+`./submod.sh` fetches LuaJIT with the other submodules. To follow a new LuaJIT
+pin in an existing clone, check it out directly:
 
 ```
-cd ~/build/MiniDexed-qemu      # or ~/build/MiniDexed
-git clone https://github.com/LuaJIT/LuaJIT.git LuaJIT   # if missing
-git -C LuaJIT checkout <pinned commit>   # git -C /mnt/c/.../MiniDexed ls-tree HEAD LuaJIT
+git -C LuaJIT checkout <pinned commit>   # git ls-tree HEAD LuaJIT shows it
 ```
 
 `make` applies `src/patches/luajit-baremetal.diff` to the checkout
@@ -112,9 +107,8 @@ circle-stdlib from scratch each time. The kernels end up in
 | Pi 1 / Zero | `kernel.img` |
 
 A full SD card also needs the Circle boot files, `config.txt`, `minidexed.lua`,
-`performance.lua`, the performances and the WLAN firmware. See the "Prepare SD
-card content" step in `.github/workflows/build.yml`. That step hasn't been
-scripted here yet.
+`performance.lua`, the performances and the WLAN firmware.
+`notes/make-hw-sd.sh` makes a Pi 4 card image with all of them (see its usage).
 
 ## QEMU (headless boot, startup and debug testing)
 
@@ -231,7 +225,7 @@ by side (`LuaMIDI`, `LuaPerformance`, `LuaSynth`, `route`, `perf on`,
 `synth on`, `synth verify`) and the `md_test_*` reference copies in
 `luatest.cpp` no longer exist.
 
-`claude.md` describes the plan: everything except audio moves to LuaJIT
+`CLAUDE.md` describes the plan: everything except audio moves to LuaJIT
 scripts. Step 1 (LuaJIT running on bare metal) is done:
 
 * **Build:** `src/LuaJIT.mk` cross-builds the `LuaJIT/` submodule (v2.1) with
