@@ -225,7 +225,23 @@ expression.poly_pressure(6)          -- poly aftertouch: each key up to +6 dB
 expression.poly_pressure(nil)        -- off again
 ```
 
-A note starts with neither, so set them after its note on. `examples/scripts/mpe.lua`
+A note starts with neither, so set them after its note on.
+
+### Response curves
+
+Velocity and each controller can go through a curve per TG before the TG uses it (the
+performance's `response` table keeps them, and the TG menu's Response steps through the
+named ones):
+
+```lua
+local response = require "response"
+response.set(0, "velocity", "soft")                   -- light touch plays louder
+response.set(0, "breath_control", "points 0 0 20 0 127 127")  -- a dead zone
+response.set(0, "aftertouch", "power 2.5")
+print(response.get(0, "velocity"))
+```
+
+`response.table(text)` gives the 128 values, to check a curve before using it. `examples/scripts/mpe.lua`
 uses them for MPE controllers: each channel's pitch bend and pressure act on its own
 notes.
 

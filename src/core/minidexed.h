@@ -82,6 +82,9 @@ public:
 	// A note's own gain and pitch offset (Dexed::setNoteGain, setNotePitch)
 	void SetNoteGain (int16_t pitch, unsigned nTG, float fGain);
 	void SetNotePitch (int16_t pitch, unsigned nTG, float fSemitones);
+	// A controller's response (0 wheel, 1 foot, 2 breath, 3 aftertouch): a
+	// table of 128 values 0..127, copied; NULL: none (Dexed::setControllerCurve)
+	void SetResponse (unsigned nTG, unsigned nSource, const uint8_t *pTable);
 
 	// A TG's performance controls (luaapi.h md_tg_control). The switches
 	// take 0 or 1; Panic and NotesOff act on 0 only; Refresh applies the
@@ -153,6 +156,10 @@ public:
 	// and the master volume, as text
 	void DumpEngine (int nTG, char *pBuffer, unsigned nSize);
 	// For the tests: the TG's last events applied (CDexedAdapter::GetApplied)
+	unsigned GetTGModulation (unsigned nTG) const
+	{
+		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetModulation () : 0;
+	}
 	unsigned GetTGApplied (unsigned nTG, uint32_t *pOut, unsigned nMax) const
 	{
 		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetApplied (pOut, nMax) : 0;
@@ -248,6 +255,7 @@ private:
 	volatile TCoreStatus m_CoreStatus[CORES];
 	volatile unsigned m_nFramesToProcess;
 	float32_t m_OutputLevel[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
+	uint8_t m_Response[CConfig::AllToneGenerators][4][128];	// SetResponse
 
 	// Each TG's output delay (TGParamDelay): a delay line on its samples,
 	// on the core that makes them

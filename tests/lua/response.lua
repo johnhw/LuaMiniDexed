@@ -1,0 +1,119 @@
+-- Test of the responses (lua/response.lua; Synth_Dexed
+-- patches/synth-dexed-curves.diff). Run with the console command "test
+-- response".
+--
+-- The shapes and the text forms (and errors); velocity through TG 0's
+-- response (the note as applied, md_test_tg_applied); the mod wheel's
+-- response in the engine (md_test_tg_modulation), and back to linear. The
+-- hash covers each check's name and result. Leaves TG 0 linear and silent.
+
+local ffi = require "ffi"
+local N = require "native"
+local synth = require "synth"
+local midi = require "midi"
+local response = require "response"
+local hash = require "tests.hash"
+
+local M = {}
+
+local function wait_ms(ms)
+	local t = N.md_clock_us()
+	while N.md_clock_us() - t < ms * 1000 do end
+end
+
+local applied = ffi.new("uint32_t[64]")
+-- The velocity of TG 0's last key down applied, or nil
+local function last_velocity()
+	local total = N.md_test_tg_applied(0, applied, 64)
+	local n = math.min(total, 32)
+	for i = n - 1, 0, -1 do
+		local e = applied[2 * i]
+		if bit.rshift(e, 16) == 0 then return bit.band(e, 255) end
+	end
+end
+
+function M.run(log)
+	local h = hash.new()
+	local failed = 0
+	local function check(cond, what)
+		h:add(what .. (cond and " ok" or " FAILED"))
+		if not cond then
+			failed = failed + 1
+			log("FAILED " .. what)
+		end
+	end
+
+	-- shapes
+	check(response.table("linear") == nil and response.table(nil) == nil
+	      and response.table("") == nil, "linear: no table")
+	local soft, hard, s = response.table("soft"), response.table("hard"), response.table("s-curve")
+	check(soft[0] == 0 and soft[127] == 127 and soft[64] > 64, "soft: more at the low end")
+	check(hard[0] == 0 and hard[127] == 127 and hard[64] < 64, "hard: more at the high end")
+	check(s[32] < 32 and s[96] > 96 and s[0] == 0 and s[127] == 127, "s-curve")
+	local p = response.table("points 0 0 64 100 127 127")
+	check(p[0] == 0 and p[32] == 50 and p[64] == 100 and p[127] == 127, "points")
+	local q = response.table("points 10 20 100 90")
+	check(q[0] == 20 and q[10] == 20 and q[100] == 90 and q[127] == 90, "points: flat outside")
+	local pw = response.table("power 2")
+	check(pw[64] == math.floor(127 * (64 / 127) ^ 2 + 0.5), "power")
+	local bad = 0
+	for _, text in ipairs { "loud", "power", "power x", "power -1", "points 1 2 3",
+				"points 50 0 40 127", "points 0 0 200 127", 7 } do
+		local t, err = response.table(text)
+		if t == nil and err then bad = bad + 1 end
+	end
+	check(bad == 8, "not responses: errors")
+	check(not response.set(0, "pitch", "soft"), "not a source")
+
+	-- velocity, in Lua, per TG
+	local ch = synth.channel(0)
+	if ch == 16 then ch = 0 end
+	if ch < 16 then
+		N.md_tg_control(0, midi.Control.panic, 0)
+		check(response.set(0, "velocity", "points 0 0 127 64"), "velocity set")
+		check(response.get(0, "velocity") == "points 0 0 127 64", "velocity get")
+		midi.play(0x90 + ch, 60, 100)
+		wait_ms(10)
+		check(last_velocity() == 50, "velocity 100 plays 50")
+		midi.play(0x90 + ch, 61, 1)
+		wait_ms(10)
+		check(last_velocity() == 1, "velocity 1 still plays")
+		midi.play(0x80 + ch, 60, 0)
+		midi.play(0x80 + ch, 61, 0)
+		response.set(0, "velocity", "linear")
+		midi.play(0x90 + ch, 62, 100)
+		wait_ms(10)
+		check(last_velocity() == 100 and response.get(0, "velocity") == "linear", "linear again")
+		midi.play(0x80 + ch, 62, 0)
+	else
+		h:add("TG 0 has no channel")
+	end
+
+	-- the mod wheel, in the engine: to pitch, range 99
+	local range, target = synth.get(0, "mw_range"), synth.get(0, "mw_target")
+	synth.set(0, "mw_range", 99)
+	synth.set(0, "mw_target", 1)
+	N.md_tg_control(0, midi.Control.modwheel, 127)
+	N.md_tg_control(0, midi.Control.refresh, 0)
+	wait_ms(10)
+	local function pitch_mod() return bit.rshift(N.md_test_tg_modulation(0), 16) end
+	local full = pitch_mod()
+	check(full == 125, "wheel full: 125")
+	response.set(0, "mod_wheel", "points 0 0 127 64")
+	wait_ms(10)
+	check(pitch_mod() == 63, "through its response: 63")
+	response.set(0, "mod_wheel", "linear")
+	wait_ms(10)
+	check(pitch_mod() == full, "linear again")
+	N.md_tg_control(0, midi.Control.modwheel, 0)
+	N.md_tg_control(0, midi.Control.refresh, 0)
+	synth.set(0, "mw_range", range)
+	synth.set(0, "mw_target", target)
+
+	N.md_tg_control(0, midi.Control.panic, 0)
+	log(("%d failed checks"):format(failed))
+	log("hash " .. h:hex())
+	return failed == 0
+end
+
+return M

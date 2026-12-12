@@ -213,6 +213,14 @@ leaf(2, 0, 127, 8)
 leave(7)
 ev("home")
 
+c("# TG1 response (the TG menu's last item): each source through every shape, back to linear")
+enter(0)
+ev("up", 40)
+ev("select")
+for source in range(5):
+    leaf(source, 1, 4)
+ev("home")
+
 c("# effects")
 enter(8)
 leaf(0, 0, 1)

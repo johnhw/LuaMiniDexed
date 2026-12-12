@@ -87,6 +87,11 @@ M.tg_schema = {
 	{ "delay_ms",			"Delay",		"real",    0,	"0-200, decimals allowed: the TG sounds this many ms late (to layer it behind another, or as a slapback)", true },
 	{ "delay_send",			"DelaySend",		"number",  50,	"0-99: the TG's level into the delay (as reverb_send into the reverb)", true },
 	{ "compressor",			"Compressor",		"bool",    true,	"the TG's compressor", true },
+	{ "response.velocity",		"ResponseVelocity",	"string",  "linear", "linear, soft, hard, s-curve, \"power G\" or \"points X Y ...\" (lua/response.lua)", true },
+	{ "response.mod_wheel",		"ResponseModWheel",	"string",  "linear", "the same, for the mod wheel", true },
+	{ "response.foot_control",	"ResponseFoot",		"string",  "linear", "foot control", true },
+	{ "response.breath_control",	"ResponseBreath",	"string",  "linear", "breath control", true },
+	{ "response.aftertouch",	"ResponseAftertouch",	"string",  "linear", "aftertouch", true },
 }
 
 -- Earlier versions' reverb settings, 0-99: [name] = their default. A

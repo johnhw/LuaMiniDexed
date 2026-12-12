@@ -157,6 +157,11 @@ void md_note_gain (unsigned nTG, int nNote, float fGain)
 	if (ValidTG (nTG)) s_pSynth->SetNoteGain ((int16_t) nNote, nTG, fGain);
 }
 
+void md_tg_response (unsigned nTG, unsigned nSource, const uint8_t *pTable)
+{
+	if (ValidTG (nTG)) s_pSynth->SetResponse (nTG, nSource, pTable);
+}
+
 void md_note_pitch (unsigned nTG, int nNote, float fSemitones)
 {
 	if (ValidTG (nTG)) s_pSynth->SetNotePitch ((int16_t) nNote, nTG, fSemitones);
@@ -596,6 +601,11 @@ void md_tg_controller (unsigned nTG, unsigned nKind, unsigned nRange, unsigned n
 }
 
 // Tests: the engine's own state of a TG, or of the effects (nTG < 0)
+unsigned md_test_tg_modulation (unsigned nTG)
+{
+	return s_pSynth != 0 ? s_pSynth->GetTGModulation (nTG) : 0;
+}
+
 unsigned md_test_tg_applied (unsigned nTG, uint32_t *pOut, unsigned nMax)
 {
 	return s_pSynth != 0 ? s_pSynth->GetTGApplied (nTG, pOut, nMax) : 0;

@@ -239,3 +239,31 @@ must still pass, and `tests/hw/load.sh` on the Pi must show no added cost.
   (struck again) and 1790 µs (held), against 1941–1986, 1931–1941 and 1745–1776: within
   noise, and at most 1–2% for the gain check per voice and block.
 
+**Stage 5, E4 and C5 response curves.**
+- **The patch:** `synth-dexed-curves.diff`. `FmMod::curve` is an optional table of 128
+  values; `applyMod` maps the controller's value through it before range and mode.
+  `Dexed::setControllerCurve(source, table)` sets it. It runs at controller refresh,
+  not per sample, so it costs nothing.
+- **MiniDexed:** `md_tg_response(tg, source, table)` copies the table into a per-TG
+  store and refreshes the controllers.
+- **Lua:** `response.lua` has:
+  - the shapes as text: `linear`, `soft` (power 0.6), `hard` (power 1.7),
+    `s-curve`, `power G` and `points X Y ...`;
+  - the builders `power`, `s_curve` and `points`;
+  - `set`, `get` and `table`.
+
+  Velocity is Lua-only: `midi.lua` looks up the TG's table per note on, and never
+  maps a velocity to 0.
+- **Performance and menu:** five optional performance fields under `response`, and
+  the TG menu has a Response submenu (Velocity, Mod Wheel, Foot, Breath,
+  Aftertouch). It steps through the named shapes, and a curve set elsewhere shows as
+  "Custom".
+- **Tests:** the in-kernel test `response` covers:
+  - the shapes and the errors;
+  - velocity 100 through `points 0 0 127 64` plays at 50;
+  - velocity 1 still plays;
+  - the wheel at full gives 125, 63 through its curve, and 125 again when linear
+    (`md_test_tg_modulation`).
+
+  Saving and reloading a performance keeps the responses (checked by hand in QEMU).
+

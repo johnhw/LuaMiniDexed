@@ -51,6 +51,7 @@ local S = require "synth"
 local md_keydown, md_keyup, tg_channel = N.md_keydown, N.md_keyup, S.channel
 local md_keydown_at, md_keyup_at = N.md_keydown_at, N.md_keyup_at
 local play_delay = 0	-- us: midi.play's delay, while it plays
+local velocity_curves = require("response").velocity	-- [tg]: 128 velocities, or nil
 local md_tg_count, md_clock_us = N.md_tg_count, N.md_clock_us
 
 local M = {}
@@ -490,6 +491,8 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 			if play_delay > 0 then md_keyup_at(tg, d1, play_delay)
 			else md_keyup(tg, d1) end
 		elseif d2 <= 127 then
+			local curve = velocity_curves[tg]
+			if curve then d2 = curve[d2] end
 			if play_delay > 0 then md_keydown_at(tg, d1, d2, play_delay)
 			else md_keydown(tg, d1, d2) end
 		end

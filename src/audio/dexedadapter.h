@@ -167,6 +167,13 @@ public:
 		return bOK;
 	}
 
+	// For the tests: the modulation the controllers give, as last refreshed:
+	// pitch << 16 | amplitude << 8 | EG bias (0..127 each)
+	unsigned GetModulation (void) const
+	{
+		return controllers.pitch_mod << 16 | controllers.amp_mod << 8 | controllers.eg_mod;
+	}
+
 	// For the tests: the last events applied, each as two words: type << 16
 	// | A << 8 | B (type: 0 key down, 1 key up, 2 control), and the frame it
 	// applied at. Returns how many were applied in all; up to the last

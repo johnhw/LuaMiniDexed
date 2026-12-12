@@ -548,6 +548,20 @@ float CMiniDexed::GetTGPeak (unsigned nTG) const
 	return fPeak;
 }
 
+void CMiniDexed::SetResponse (unsigned nTG, unsigned nSource, const uint8_t *pTable)
+{
+	if (nTG >= m_nToneGenerators || nSource >= 4) return;
+	if (pTable != 0)
+	{
+		for (unsigned i = 0; i < 128; i++)
+		{
+			m_Response[nTG][nSource][i] = pTable[i] > 127 ? 127 : pTable[i];
+		}
+	}
+	m_pTG[nTG]->setControllerCurve ((uint8_t) nSource, pTable != 0 ? m_Response[nTG][nSource] : 0);
+	m_pTG[nTG]->ControllersRefreshNow ();
+}
+
 void CMiniDexed::SetNoteGain (int16_t pitch, unsigned nTG, float fGain)
 {
 	if (nTG >= m_nToneGenerators) return;

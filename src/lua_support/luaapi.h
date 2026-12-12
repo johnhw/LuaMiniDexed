@@ -186,6 +186,9 @@ extern "C"
 	/* sounding), until they take a new note: poly aftertouch, per-note bends */ \
 	X (void, md_note_gain, (unsigned nTG, int nNote, float fGain)) \
 	X (void, md_note_pitch, (unsigned nTG, int nNote, float fSemitones)) \
+	/* A controller's response (0 wheel, 1 foot, 2 breath, 3 aftertouch): 128 */ \
+	/* values 0..127 for its values (copied); NULL: none (lua/response.lua) */ \
+	X (void, md_tg_response, (unsigned nTG, unsigned nSource, const uint8_t *pTable)) \
 	/* The TG parameters (core/tgparam.h): md_tg_param sets one (clamped); */ \
 	/* info: 0 if there is no parameter nParam */ \
 	X (void, md_tg_param, (unsigned nTG, unsigned nParam, int nValue)) \
@@ -341,6 +344,9 @@ extern "C"
 	/* GetApplied): the event, and the frame it applied at. Returns how many */ \
 	/* were applied in all. */ \
 	X (unsigned, md_test_tg_applied, (unsigned nTG, uint32_t *pOut, unsigned nMax)) \
+	/* The modulation a TG's controllers give, as last refreshed: pitch << 16 | */ \
+	/* amplitude << 8 | EG bias (0..127 each) */ \
+	X (unsigned, md_test_tg_modulation, (unsigned nTG)) \
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
 	/* Clock and data levels to a controls encoder, as its pins would */ \
 	X (void, md_test_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData))

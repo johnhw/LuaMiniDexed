@@ -1,0 +1,67 @@
+diff --git a/src/controllers.h b/src/controllers.h
+index e6407df..4f49372 100644
+--- a/src/controllers.h
++++ b/src/controllers.h
+@@ -38,11 +38,15 @@ class FmMod {
+     bool amp;
+     bool eg;
+     uint8_t ctrl_mode;
++    // MiniDexed: the controller's response, 128 entries (0..127), applied to
++    // its value before the range and mode; NULL: as it comes
++    const uint8_t *curve;
+ 
+     FmMod()
+     {
+       range = 0;
+       ctrl_mode = 0;
++      curve = NULL;
+       pitch = false;
+       amp = false;
+       eg = false;
+@@ -83,6 +87,9 @@ class Controllers {
+       uint8_t total = 0;
+       float range = mod.range / 100.0;
+ 
++      if (mod.curve)
++        cc = mod.curve[cc & 127];  // MiniDexed: the response table
++
+       switch (mod.ctrl_mode)
+       {
+         case 0:
+diff --git a/src/dexed.cpp b/src/dexed.cpp
+index 7791b05..2a91d54 100644
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -263,6 +263,17 @@ void Dexed::resetNoteControls(uint8_t v)
+   voices[v].dx7_note->setPitchOffset(0);
+ }
+ 
++void Dexed::setControllerCurve(uint8_t source, const uint8_t *curve)
++{
++  switch (source)
++  {
++    case 0: controllers.wheel.curve = curve; break;
++    case 1: controllers.foot.curve = curve; break;
++    case 2: controllers.breath.curve = curve; break;
++    case 3: controllers.at.curve = curve; break;
++  }
++}
++
+ void Dexed::setNoteGain(uint8_t pitch, float gain)
+ {
+   pitch += data[144] - TRANSPOSE_FIX;
+diff --git a/src/dexed.h b/src/dexed.h
+index 3c78361..6aed910 100644
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -224,6 +224,10 @@ class Dexed
+     // an octave; 0: none), until they take a new note
+     void setNoteGain(uint8_t pitch, float gain);
+     void setNotePitch(uint8_t pitch, int32_t offset);
++    // MiniDexed: a response table for a controller (0 wheel, 1 foot, 2
++    // breath, 3 aftertouch): 128 entries, kept by the caller; NULL: none.
++    // Takes effect at the next ControllersRefresh.
++    void setControllerCurve(uint8_t source, const uint8_t *curve);
+     void setSustain(bool sustain);
+     bool getSustain(void);
+     void setSostenuto(bool sostenuto);

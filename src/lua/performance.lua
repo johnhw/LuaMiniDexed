@@ -27,6 +27,10 @@ local M = {}
 local Disabled = perf.Disabled
 local Omni = perf.Omni
 local SelectChannel = S.G.PerformanceSelectChannel
+local response = require "response"
+-- The performance's names of response.Sources' responses
+local ResponseNames = { "ResponseVelocity", "ResponseModWheel", "ResponseFoot",
+			"ResponseBreath", "ResponseAftertouch" }
 
 -- Bytes read or written per main-loop pass (one SD card sector)
 M.ReadChunk = 512
@@ -310,6 +314,13 @@ local function apply(p)
 		S.md_note_limits(t, tg.NoteLimitLow, tg.NoteLimitHigh, tg.NoteShift)
 		S.note_filter(t, tg.NoteFilterEvery, tg.NoteFilterOffset)
 		S.md_delay(t, tg.Delay)
+		for i, source in ipairs(response.Sources) do
+			local ok, err = response.set(t, source, tg[ResponseNames[i]])
+			if not ok then
+				print(("performance: TG%d %s response: %s: linear"):format(t + 1, source, err))
+				response.set(t, source, "linear")
+			end
+		end
 		if tg.VoiceData ~= "" and t < N.md_tg_count() then
 			local v = voice_from_text(tg.VoiceData)
 			if v then
@@ -459,6 +470,9 @@ local function do_save(default)
 			Delay = s.delay, DelaySend = s.delay_send,
 			Compressor = s.compressor ~= 0,
 		}
+		for i, source in ipairs(response.Sources) do
+			p.tg[t][ResponseNames[i]] = response.get(t, source)
+		end
 		yield("gather TG")
 	end
 	p.effects = require("fx").overrides()

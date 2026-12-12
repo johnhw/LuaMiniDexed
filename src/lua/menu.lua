@@ -263,7 +263,7 @@ end
 
 local Root, Main, TGMenu, Effects, Reverb, EditVoice, Operator, Save
 local PitchBend, Portamento, Performance, Modulation, ModulationParameters
-local NoteLimits, Unison, AllTGs, MIDIMenu
+local NoteLimits, Unison, AllTGs, MIDIMenu, Response
 M.menus = {}
 
 -- The current TG for TG-level handlers: n levels up the stack
@@ -1013,6 +1013,34 @@ function H.notes(event)
 		value > p.min, value < p.max)
 end
 
+-- A response (lua/response.lua): param is its source's index in
+-- response.Sources. Steps through response.Shapes; one set otherwise (a
+-- file, a script) shows as "Custom" until stepped off.
+local response = require "response"
+local ShapeNames = { linear = "Linear", soft = "Soft", hard = "Hard", ["s-curve"] = "S-Curve" }
+
+function H.response(event)
+	local tg = stack_tg(2)
+	local source = response.Sources[s.parameter + 1]
+	local text = response.get(tg, source)
+	local index = 0				-- 0: custom
+	for i, name in ipairs(response.Shapes) do
+		if name == text then index = i end
+	end
+	local p = { min = index == 0 and 0 or 1, max = #response.Shapes, step = 1 }
+	local value = edit(event, p, index, function(v)
+		if v >= 1 then response.set(tg, source, response.Shapes[v]) end
+	end, tg_shortcut)
+	if not value then return end
+	text = response.get(tg, source)
+	index = 0
+	for i, name in ipairs(response.Shapes) do
+		if name == text then index = i end
+	end
+	display("TG" .. (tg + 1), item_name(), index > 0 and ShapeNames[text] or "Custom",
+		index > 1, index < #response.Shapes)
+end
+
 -- The TG's output delay, ms (a layered TG a little behind another). Steps
 -- of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms; a value between steps
 -- (from a file or a script) goes to the next step. In hundredths of a ms
@@ -1447,6 +1475,10 @@ local function build()
 		{ "Low", 0 }, { "High", 1 }, { "Shift", 2 }, { "Filter", 3 }, { "Filter Pos", 4 },
 	})
 	Unison = items(H.unison, { { "Voices", 0 }, { "Detune", 1 }, { "Spread", 2 } })
+	Response = items(H.response, {
+		{ "Velocity", 0 }, { "Mod Wheel", 1 }, { "Foot", 2 }, { "Breath", 3 },
+		{ "Aftertouch", 4 },
+	})
 
 	TGMenu = list {
 		item("Voice", H.program),
@@ -1468,6 +1500,7 @@ local function build()
 		{ name = "Unison", handler = H.menu, menu = Unison, param = 0, when = multi },
 		item("Delay", H.tg_delay),
 		item("Compressor", H.tg, "compressor"),
+		submenu("Response", Response),
 	}
 
 	-- each effect in the route (those in another's section are in its
@@ -1530,6 +1563,7 @@ local function build()
 	m.pitch_bend, m.portamento, m.performance = PitchBend, Portamento, Performance
 	m.modulation, m.modulation_parameters = Modulation, ModulationParameters
 	m.note_limits, m.unison, m.all_tgs, m.midi = NoteLimits, Unison, AllTGs, MIDIMenu
+	m.response = Response
 
 	-- Scripts add or change items here: hooks.on("menu.build", fn(menus))
 	hooks.run("menu.build", m)
