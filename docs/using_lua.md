@@ -221,7 +221,7 @@ The other setters are:
 
 - `md_volume`, `md_pan`, `md_cutoff`, `md_resonance`, `md_reverb_send`
 - `md_pb_range`, `md_porta_time`, `md_mono`
-- `md_delay` (ms late, 0-50)
+- `md_delay` (ms late, 0-200)
 - `md_midi_channel`, `md_program`
 - `md_note_limits(tg, low, high, shift)`
 

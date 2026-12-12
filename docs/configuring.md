@@ -261,7 +261,7 @@ its range. The useful ones:
 | `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone |
 | `note_low`, `note_high`, `note_shift` | Keyboard split and transpose |
 | `note_filter = { every = 2, offset = 1 }` | Play only every Nth note (here the odd ones) |
-| `delay_ms` | 0-50: the TG sounds this many ms late, to layer it just behind another. TG menu: Delay. |
+| `delay_ms` | 0-200: the TG sounds this many ms late, to layer it behind another or as a slapback. TG menu: Delay. |
 | `mono`, `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
 | `voice_data` | A full voice in hex. It overrides `bank`/`voice`, so edits are kept. |
 | `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route |

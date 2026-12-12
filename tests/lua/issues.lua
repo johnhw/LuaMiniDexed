@@ -51,8 +51,10 @@ function M.run(log)
 	-- The TG's output delay (ms): clamped, kept in the state
 	S.md_delay(0, 7)
 	check("delay", st.delay, 7)
-	S.md_delay(0, 80)
-	check("delay clamped", st.delay, 50)
+	S.md_delay(0, 150)
+	check("delay long", st.delay, 150)
+	S.md_delay(0, 300)
+	check("delay clamped", st.delay, 200)
 	S.md_delay(0, 0)
 	check("delay off", st.delay, 0)
 

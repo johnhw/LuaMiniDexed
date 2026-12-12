@@ -939,12 +939,21 @@ function H.notes(event)
 		value > p.min, value < p.max)
 end
 
--- The TG's output delay, ms (a layered TG a little behind another)
+-- The TG's output delay, ms (a layered TG a little behind another). Steps
+-- of 1 ms up to 20, then to the next multiple of 5.
+local DelayFine = 20
+
+local function delay_step(value, up)
+	if up and value >= DelayFine then return 5 - value % 5 end
+	if not up and value > DelayFine then return value % 5 == 0 and 5 or value % 5 end
+	return 1
+end
+
 function H.tg_delay(event)
 	local tg = stack_tg(1)
 	local st = S.tg_state(tg)
 	local info = S.params.delay
-	local p = { min = info.min, max = info.max, step = 1 }
+	local p = { min = info.min, max = info.max, step = delay_step(st.delay, event == StepUp) }
 	local value = edit(event, p, st.delay, function(v) S.md_delay(tg, v) end, tg_shortcut)
 	if not value then return end
 	value = st.delay

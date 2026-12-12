@@ -81,7 +81,7 @@ M.tg_schema = {
 	{ "voice_data",			"VoiceData",		"string",  "",	"156 hex bytes (\"5F 1D 14 ...\"), or empty: the bank's voice" },
 	{ "note_filter.every",		"NoteFilterEvery",	"number",  1,	"1-12: the TG plays every Nth note number (1: all)", true },
 	{ "note_filter.offset",		"NoteFilterOffset",	"number",  0,	"0 to every - 1: those whose number mod every is this", true },
-	{ "delay_ms",			"Delay",		"number",  0,	"0-50: the TG sounds this many ms late (to layer it just behind another)", true },
+	{ "delay_ms",			"Delay",		"number",  0,	"0-200: the TG sounds this many ms late (to layer it behind another, or as a slapback)", true },
 }
 
 -- In the order of the synthesizer's global parameters (md_global_set)
