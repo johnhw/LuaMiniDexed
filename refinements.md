@@ -285,3 +285,100 @@ must still pass, and `tests/hw/load.sh` on the Pi must show no added cost.
   "cutoff" swept Detune, and so on. The indices are corrected, and Delay-Send,
   Device and Note Limits are walked too.
 
+**After stage 6 (outside the plan, on request):**
+- Response curves are point tables interpolated by `curves.eval`, and scripts can add
+  named curves.
+- `patch.lua`: voices as tables, with single-voice and 32-voice SysEx in and out.
+- `performance.capture` and `apply_table`.
+- `checkpoint.lua`, with button actions.
+
+## 9. Second review (after stage 6)
+
+The question: is it clean, user-configurable, flexible and powerful, and what is still
+simpler than it looks? Sizes: 38 Lua modules, 10.6k lines (menu.lua 1.8k; synth, midi,
+config and performance 0.7–0.8k each). The C++ outside third-party code is 17.6k lines,
+and 4k of that is networking.
+
+### 9.1 Simplifications
+
+1. **One table per TG setting.** A TG setting has up to six names. Pitch-bend range,
+   for example:
+   - the parameter number `P.PitchBendRange` = 11 (CMiniDexed's enum order, kept for
+     the traces);
+   - the setter `md_pb_range`;
+   - the state key `pb_range`;
+   - the performance's in-memory name `PitchBendRange` (the ini name);
+   - the file path `pitch_bend.range`;
+   - the menu's parameter.
+
+   Adding a setting means editing perf.lua's schema, performance.lua's `apply` and
+   `gather`, and the menu. Stages 5 and 6 each did all four. Instead:
+   - Give each schema row its getter and setter (or a `synth.params` name). `apply`
+     and `gather` become loops, and the ini-era middle names go.
+   - `tools/ini2lua.py` reads those names from perf.lua, so it would keep its own
+     table.
+   - About 150 lines less, and no "set but never saved" bugs.
+2. **Equivalence shims from the migration:**
+   - in synth.lua: the `md_*` setter names, the `P` numbering, `%u` formatting and
+     "as C++ stored it" clamping for inactive TGs;
+   - in perf.lua, unsigned 32-bit numbers.
+
+   These were there to prove the Lua matched C++ line by line, and that is done. Retire
+   them once, at a quiet point (after stage 9), with a single refreeze of the trace
+   hashes.
+3. **The menu test navigates by position.** It went stale without anyone noticing: it
+   predated Delay-Send, so "cutoff" swept Detune (fixed in stage 6). Add a console
+   `menu goto TG1/Note Limits/Low` that finds items by name, and generate the walk by
+   names. Then new items don't shift it, and an index can't silently point at the wrong
+   item.
+4. **menu.lua** is 1.8k lines: this is R3, stage 8.
+5. **Small:**
+   - `CMiniDexed::GetTGParam` is never called.
+   - `midi.lua` keeps its own copy of channel matching (noted in stage 3).
+
+### 9.2 Configurability
+
+6. **Settings can't change at runtime in one general way.** minidexed.lua is read at
+   boot. Some modules have `configure(cfg)` (midi, fx, ui), and others read `cfg`
+   once. Add `config.set(path, value)`: check the value against config.lua's schema,
+   update `config.current`, and run a `config.changed` hook that the modules'
+   `configure` listen to. Scripts, the console and SysEx could then change settings
+   without a reboot. A checkpoint could also include the settings that differ from the
+   file.
+7. **The scope of a checkpoint:** the performance (all per-TG state, effects, routing,
+   responses, voices), the master volume, the tune offset and tunings. It doesn't
+   include settings (see 6) or which scripts are loaded. That is deliberate: a
+   checkpoint is data, and a script keeps its state through the performance hooks.
+
+### 9.3 Power
+
+8. **Recording** (requested, not started). Feasible in the plan's terms:
+   - The output stage (core 1) copies each chunk into a lock-free ring: 16- or 24-bit,
+     about 2 MB, which is 5–10 s of slack.
+   - Lua, on core 0, writes the ring to `SD:/recordings/NNNN.wav` a few KB per pass,
+     and fixes the header sizes on stop.
+   - The cost on the audio core is a copy of 128 frames: negligible.
+   - The risk is SD write stalls on core 0 (MIDI handling waits during a write). That
+     needs measuring on the Pi. If writes of 4 KB stay under about 2 ms, it is
+     acceptable; if not, recording waits for a write path off the main loop.
+9. **Performances could save voices as tables** (readable diffs) instead of hex, as a
+   setting. Hex stays the default: it is short, and older builds read it.
+10. **Remaining stages:** 7 (gentler cpuguard), 8 (menu split), 9 (E5/E6).
+
+### 9.4 Robustness
+
+11. **`checkpoint.save` writes its file at once** (10–20 KB): a pause in MIDI handling
+    while it writes. Use performance.lua's chunked writer, or measure first.
+12. **Velocity curves are applied in `midi.lua`.** Notes from the MIDI inputs and from
+    `midi.play` go through them. A script calling `md_keydown` directly does not, and
+    that is intended (the natives are the raw layer).
+
+### 9.5 Suggested order
+
+1. 9.1.1, one table per TG setting: the biggest simplification. It touches perf.lua,
+   performance.lua, synth.lua and the menu. File formats don't change.
+2. 9.2.6, runtime settings.
+3. Recording (9.3.8), measured on the Pi first.
+4. Stages 7–9.
+5. 9.1.2 and 9.1.3, test-facing cleanup with one refreeze.
+
