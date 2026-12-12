@@ -1417,6 +1417,41 @@ function M.event(event)
 	flush()
 end
 
+-- Goes to an item by name, with the events a user would send: for each
+-- name of path, Up or Down to it in the menu shown, then Select. A path
+-- starting with "/" starts at Home ("/TG1/Note Limits/Low"; with one TG,
+-- Home is TG1's menu, and "TG1" is passed over). A name may hold a "/"
+-- ("Poly/Mono"): the longest item name that the path goes on with is
+-- taken. Returns true, or nil and a message (no more events are sent).
+function M.go(path)
+	local rest = path
+	if rest:sub(1, 1) == "/" then
+		M.event(Home)
+		rest = rest:sub(2)
+		if s.tgs == 1 and (rest == "TG1" or rest:sub(1, 4) == "TG1/") then rest = rest:sub(5) end
+	end
+	while rest ~= "" do
+		local menu = s.current
+		if not menu then return nil, rest .. ": not in a menu" end
+		local target, length = nil, 0
+		for i, it in ipairs(menu) do
+			local name = it.name
+			if #name > length and (rest == name or rest:sub(1, #name + 1) == name .. "/") then
+				target, length = i - 1, #name
+			end
+		end
+		if not target then return nil, ("no %s in %s"):format(rest:match("^[^/]*"), item_name()) end
+		rest = rest:sub(length + 2)
+		for _ = 1, #menu do
+			if s.selection == target then break end
+			M.event(s.selection < target and StepUp or StepDown)
+		end
+		if s.selection ~= target then return nil, menu[target + 1].name .. ": not reached" end
+		M.event(Select)
+	end
+	return true
+end
+
 -- Sets up the menus at the start
 function M.reset(cfg)
 	M.config = cfg

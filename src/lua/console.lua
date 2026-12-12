@@ -227,20 +227,23 @@ commands.packet = { function(args)
 	events.drain()
 end, "DEVICE CABLE HEX...", "inject a USB MIDI packet's bytes (umidi1)" }
 
-commands.menu = { function(args)
+commands.menu = { function(args, rest)
 	local menu = require "menu"
+	if args[1] == "goto" then
+		return menu.go(rest:match("^goto%s+(.-)%s*$") or "")
+	end
 	local e = menu.Events[args[1] or ""]
 	if not e then
 		local names = {}
 		for k in pairs(menu.Events) do names[#names + 1] = k end
 		table.sort(names)
-		return nil, "usage: menu EVENT [COUNT]; events: " .. table.concat(names, " ")
+		return nil, "usage: menu EVENT [COUNT] | goto [/]NAME/NAME...; events: " .. table.concat(names, " ")
 	end
 	for _ = 1, tonumber(args[2]) or 1 do
 		native.md_watchdog_kick()	-- each event timed on its own (a bank
 		menu.event(e)			-- is read when first shown)
 	end
-end, "EVENT [COUNT]", "send a menu event (select, up, press_up, ...)" }
+end, "EVENT [COUNT] | goto PATH", "send a menu event (select, up, ...), or go to an item by name" }
 
 -- The levels (clock * 2 + data) a detent passes through, from rest (3)
 local Detents = { cw = { 1, 0, 2, 3 }, ccw = { 2, 0, 1, 3 } }

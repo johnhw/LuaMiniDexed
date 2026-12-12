@@ -388,7 +388,7 @@ and 4k of that is networking.
   checkpoints keep changed settings), stage 7 (C4: dropped voices fade out, held notes
   kept), stage 8 (R3: `menus.lua`). Checkpoint files are written a sector per main-loop
   pass, like performance saves.
-- **Recording: blocked by the card.** Measured on the Pi 4 (the card in use), writing
+- **Recording: pinned** (left for later, at the user's decision), blocked by the card. Measured on the Pi 4 (the card in use), writing
   from the main loop:
 
   | Write size | Typical | 99th percentile | Worst | Rate |
@@ -403,5 +403,12 @@ and 4k of that is networking.
   to RAM (a Pi 4 holds tens of minutes) and write the file after stopping, a sector
   per pass as checkpoints are; or drop recording.
 - **Stage 9 (E5, E6):** waits on E3 being used, as planned.
+- **9.1.2, 9.1.3, 9.1.5 done:** the TG parameters are set and got by name only (the
+  numbering, the if-chain and the unsigned conversions gone: synth.lua, perf.lua);
+  `menu goto PATH` goes to an item by name, and the menu walk is written with names;
+  `CMiniDexed::GetTGParam` and midi.lua's own channel matching removed. One refreeze:
+  the synth traces name the parameter (`tg_set tg=0 volume=100`, `delay_send` traced
+  too), and the menu walk takes direct routes. The parameter changes are otherwise the
+  same, line for line, and the performance files the walk saves are unchanged.
 
 

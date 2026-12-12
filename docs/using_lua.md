@@ -644,9 +644,11 @@ the log and takes commands:
 | Command | Does |
 |---|---|
 | `help` | Lists the commands |
-| `lua CODE` | Runs Lua and prints the result: `lua require("synth").md_tg_get(0, 4)` |
+| `lua CODE` | Runs Lua and prints the result: `lua require("synth").get(0, "volume")` |
 | `script` | Lists the scripts. Also `script load NAME`, `unload`, `delete`, `reload`. |
 | `hooks` | Lists the handlers on each hook point |
+| `set PATH VALUE` | Changes a setting while running; `set` alone lists those changed |
+| `menu goto /TG1/Note Limits/Low` | Goes to a menu item by name, as the buttons would; `menu up`, `menu select` send one event |
 | `midi umidi1 90 3C 64` | Sends a MIDI message in, as if from a device |
 | `reset`, `reboot` | Resets or restarts |
 | `wait MS` | Waits before the next command, while everything else goes on |

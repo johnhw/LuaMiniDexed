@@ -4,9 +4,9 @@
 -- The TG parameters come from C++'s table (core/tgparam.h): each has a
 -- setter M.md_<name>(tg, value), which the other modules call. It calls
 -- md_tg_param, which clamps, traces and applies the value, and keeps the
--- value of a setting as CMiniDexed stored it (clamped, or ignored for an
--- inactive TG). The getters answer from here: this is the only copy of the
--- state.
+-- value of a setting (clamped; an inactive TG's are not kept). Scripts use
+-- M.set and M.get, by name. The getters answer from here: this is the only
+-- copy of the state.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -22,24 +22,11 @@ local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift,
 local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
 
--- The TG parameters by number (as CMiniDexed::TTGParameter was): the
--- order of md_tg_set, md_tg_get, their traces and M.dump. Scripts use the
--- names (M.Names, M.set, M.get).
-local P = {
-	VoiceBank = 0, VoiceBankMSB = 1, VoiceBankLSB = 2, Program = 3,
-	Volume = 4, Pan = 5, MasterTune = 6, Cutoff = 7, Resonance = 8,
-	MIDIChannel = 9, ReverbSend = 10, PitchBendRange = 11,
-	PitchBendStep = 12, PortamentoMode = 13, PortamentoGlissando = 14,
-	PortamentoTime = 15, MonoMode = 16,
-	MWRange = 17, MWPitch = 18, MWAmplitude = 19, MWEGBias = 20,
-	FCRange = 21, FCPitch = 22, FCAmplitude = 23, FCEGBias = 24,
-	BCRange = 25, BCPitch = 26, BCAmplitude = 27, BCEGBias = 28,
-	ATRange = 29, ATPitch = 30, ATAmplitude = 31, ATEGBias = 32,
-}
-M.ParameterCount = 33
-
--- Each numbered parameter's name ([p + 1]): as tgparam.h and the TG state
--- name them, "bank" and "channel" aside
+-- The TG parameters scripts set and get by name (M.set, M.get): those of
+-- C++'s table (M.params, core/tgparam.h) that are settings, and bank,
+-- bank_msb, bank_lsb, program, and each controller's pitch, amplitude
+-- and eg_bias (one bit of its target). M.Names: the order M.dump shows
+-- them in (and the numbers learnt CCs had, learn.lua).
 M.Names = {
 	"bank", "bank_msb", "bank_lsb", "program", "volume", "pan", "master_tune",
 	"cutoff", "resonance", "channel", "reverb_send", "pb_range", "pb_step",
@@ -50,8 +37,6 @@ for _, c in ipairs { "mw", "fc", "bc", "at" } do
 		M.Names[#M.Names + 1] = c .. "_" .. k
 	end
 end
-local number = {}			-- [name] = p
-for i, name in ipairs(M.Names) do number[name] = i - 1 end
 
 -- The global parameters (md_global_get/set). Numbered after the engine's
 -- (compressor, reverb: 0-7) that were: now TG and effect parameters.
@@ -59,7 +44,7 @@ M.G = { PerformanceSelectChannel = 8, PerformanceBank = 9 }
 M.FirstGlobal, M.GlobalCount = 8, 10
 local PerformanceBank = M.G.PerformanceBank
 
--- The modulation sources, in P order: [i] = { range, target }
+-- The modulation sources: [i] = { range, target }
 local Mod = {
 	{ "mw_range", "mw_target" }, { "fc_range", "fc_target" },
 	{ "bc_range", "bc_target" }, { "at_range", "at_target" },
@@ -92,10 +77,6 @@ local function int(v)			-- as passed to an int parameter
 	return v >= 0 and math.floor(v) or -math.floor(-v)
 end
 
-local function uint(v)			-- ... and read back as (int) of unsigned
-	return int(v)
-end
-
 local function u8(v)			-- cast to uint8_t
 	return band(int(v), 255)
 end
@@ -103,33 +84,23 @@ end
 ---------------------------------------------------------------------------
 -- The state
 
--- The value of parameter p (P) of state s
-local function get(s, p)
-	if p == P.VoiceBank then return s.bank
-	elseif p == P.VoiceBankMSB then return rshift(s.bank, 7)
-	elseif p == P.VoiceBankLSB then return band(s.bank, 127)
-	elseif p == P.Program then return s.program
-	elseif p == P.Volume then return s.volume
-	elseif p == P.Pan then return s.pan
-	elseif p == P.MasterTune then return s.master_tune
-	elseif p == P.Cutoff then return s.cutoff
-	elseif p == P.Resonance then return s.resonance
-	elseif p == P.MIDIChannel then return s.channel
-	elseif p == P.ReverbSend then return s.reverb_send
-	elseif p == P.PitchBendRange then return s.pb_range
-	elseif p == P.PitchBendStep then return s.pb_step
-	elseif p == P.PortamentoMode then return s.porta_mode
-	elseif p == P.PortamentoGlissando then return s.porta_gliss
-	elseif p == P.PortamentoTime then return s.porta_time
-	elseif p == P.MonoMode then return s.mono
-	elseif p >= P.MWRange and p <= P.ATEGBias then
-		local i = p - P.MWRange
-		local m = Mod[rshift(i, 2) + 1]
-		local which = band(i, 3)
-		if which == 0 then return s[m[1]] end
-		return band(rshift(s[m[2]], which - 1), 1)
+-- The values that are not kept as they are: [name] = fn(state)
+local getters = {
+	bank_msb = function(s) return rshift(s.bank, 7) end,
+	bank_lsb = function(s) return band(s.bank, 127) end,
+}
+for _, m in ipairs(Mod) do
+	local c = m[1]:sub(1, 2)
+	for bitno, k in ipairs { "pitch", "amplitude", "eg_bias" } do
+		getters[c .. "_" .. k] = function(s) return band(rshift(s[m[2]], bitno - 1), 1) end
 	end
-	return 0
+end
+
+-- The value of TG parameter name of state s
+local function get(s, name)
+	local g = getters[name]
+	if g then return g(s) end
+	return s[name]
 end
 
 -- Every TG's state before the start-up: what the engine starts with
@@ -438,11 +409,6 @@ end
 -- change, with the trace lines C++ wrote: the engine only gets the voice
 -- (md_voice_load).
 
-local function u32(v)			-- an int as printed with %u
-	v = int(v)
-	return v < 0 and v + 4294967296 or v
-end
-
 function M.md_bank_valid(bank)
 	return voices.is_valid(banks, bank) and 1 or 0
 end
@@ -459,7 +425,7 @@ end
 
 -- BankSelect: only a bank that is loaded
 local function bank_select(tg, bank)
-	trace.write("synth", "bank tg=%d bank=%d", tg, u32(bank))
+	trace.write("synth", "bank tg=%d bank=%d", tg, int(bank))
 	bank = clamp(int(bank), 0, voices.MaxBank)
 	local s = state(tg)
 	if not s then return end
@@ -471,14 +437,14 @@ local function bank_select(tg, bank)
 end
 
 local function bank_msb(tg, msb)
-	trace.write("synth", "bank_msb tg=%d msb=%d", tg, u32(msb))
+	trace.write("synth", "bank_msb tg=%d msb=%d", tg, int(msb))
 	local s = state(tg)
 	if not s then return end
 	s.bank_msb = clamp(int(msb), 0, 127)
 end
 
 local function bank_lsb(tg, lsb)
-	trace.write("synth", "bank_lsb tg=%d lsb=%d", tg, u32(lsb))
+	trace.write("synth", "bank_lsb tg=%d lsb=%d", tg, int(lsb))
 	local s = state(tg)
 	if not s then return end
 	bank_select(tg, lshift(s.bank_msb, 7) + clamp(int(lsb), 0, 127))
@@ -487,7 +453,7 @@ end
 -- ProgramChange: with midi.expand_pc_across_banks, programs 32..127 are those of
 -- the next three banks (the TG's bank stays)
 local function program_change(tg, program)
-	trace.write("synth", "program tg=%d pgm=%d", tg, u32(program))
+	trace.write("synth", "program tg=%d pgm=%d", tg, int(program))
 	program = int(program)
 	local offset = 0
 	if expand_pc then
@@ -637,7 +603,7 @@ function M.md_note_limits(tg, low, high, shift)
 	-- SetNoteLimits stores for inactive TGs too
 	local s = tgs[tg]
 	if s then
-		s.note_low, s.note_high, s.note_shift = uint(low), uint(high), int(shift)
+		s.note_low, s.note_high, s.note_shift = int(low), int(high), int(shift)
 	end
 end
 
@@ -656,25 +622,21 @@ function M.note_filter(tg, every, offset)
 	s.note_every, s.note_offset = every, offset
 end
 
--- SetTGParameter (once C++): the setter of each parameter, called with
--- (tg, value)
-local tg_set = { [P.MIDIChannel] = M.md_midi_channel }
-for name, p in pairs { md_volume = P.Volume, md_pan = P.Pan,
-		md_master_tune = P.MasterTune, md_cutoff = P.Cutoff,
-		md_resonance = P.Resonance, md_reverb_send = P.ReverbSend,
-		md_pb_range = P.PitchBendRange, md_pb_step = P.PitchBendStep,
-		md_porta_mode = P.PortamentoMode, md_porta_gliss = P.PortamentoGlissando,
-		md_porta_time = P.PortamentoTime, md_mono = P.MonoMode } do
-	tg_set[p] = M[name]
+-- The setter of each TG parameter, called with (tg, value): the settings
+-- of M.params, and those below
+local setters = {
+	channel = M.md_midi_channel,
+	bank = bank_select, bank_msb = bank_msb, bank_lsb = bank_lsb, program = program_change,
+}
+for name, info in pairs(M.params) do
+	if info.setting and not setters[name] then setters[name] = M["md_" .. name] end
 end
--- setModController (once C++): the range, or one bit of the target
-for i, m in ipairs(Mod) do
-	local base = P.MWRange + (i - 1) * 4
-	local set_target = M["md_" .. m[2]]
-	tg_set[base] = M["md_" .. m[1]]
-	for bitno = 0, 2 do
-		local mask = lshift(1, bitno)
-		tg_set[base + 1 + bitno] = function(tg, v)
+-- a controller's pitch, amplitude and EG bias: one bit of its target
+for _, m in ipairs(Mod) do
+	local c, set_target = m[1]:sub(1, 2), M["md_" .. m[2]]
+	for bitno, k in ipairs { "pitch", "amplitude", "eg_bias" } do
+		local mask = lshift(1, bitno - 1)
+		setters[c .. "_" .. k] = function(tg, v)
 			local bits = tgs[tg][m[2]]
 			if clamp(u8(v), 0, 1) == 1 then
 				bits = bor(bits, mask)
@@ -686,48 +648,23 @@ for i, m in ipairs(Mod) do
 	end
 end
 
-tg_set[P.VoiceBank], tg_set[P.VoiceBankMSB] = bank_select, bank_msb
-tg_set[P.VoiceBankLSB], tg_set[P.Program] = bank_lsb, program_change
-
--- Active TGs only
-function M.md_tg_set(tg, p, v)
-	local set = tg_set[p]
-	if set and state(tg) then
-		trace.write("synth", "tg_set tg=%d p=%d v=%d", tg, p, int(v))
+-- Sets a TG parameter by name (an active TG's: the others are not
+-- playing); false for a name that is not one
+function M.set(tg, name, v)
+	local set = setters[name]
+	if not set then return false end
+	if state(tg) then
+		trace.write("synth", "tg_set tg=%d %s=%s", tg, name, tostring(v))
 		set(tg, v)
 	end
+	return true
 end
 
-function M.md_tg_get(tg, p)
-	local s = tgs[tg]
-	if not s or p < 0 or p >= M.ParameterCount then return 0 end
-	return get(s, p)
-end
-
--- A TG parameter by name: those of M.Names (as md_tg_set and md_tg_get),
--- and the other settings of M.params (delay in ms, delay_send,
--- compressor). set returns false for a name that is neither.
-function M.set(tg, name, v)
-	local p = number[name]
-	if p then
-		M.md_tg_set(tg, p, v)
-		return true
-	end
-	local info = M.params[name]
-	if info and info.setting then
-		M["md_" .. name](tg, v)
-		return true
-	end
-	return false
-end
-
+-- A TG parameter by name; nil for a name that is not one
 function M.get(tg, name)
-	local p = number[name]
-	if p then return M.md_tg_get(tg, p) end
-	local info = M.params[name]
-	local st = tgs[tg]
-	if info and info.setting and st then return st[name] end
-	return nil
+	local s = tgs[tg]
+	if not s or not (setters[name] or getters[name]) then return nil end
+	return get(s, name)
 end
 
 function M.md_midi_prev_channel(tg)
@@ -735,7 +672,7 @@ function M.md_midi_prev_channel(tg)
 	return s and s.prev_channel or Disabled
 end
 
--- The MIDI channel of a TG (as md_tg_get(tg, MIDIChannel), but quicker)
+-- The MIDI channel of a TG (as M.get(tg, "channel"), but quicker)
 function M.channel(tg)
 	local s = tgs[tg]
 	return s and s.channel or Disabled
@@ -762,7 +699,7 @@ function M.dump()
 	for tg = 0, N.md_tg_max() - 1 do
 		local s = tgs[tg]
 		local v = {}
-		for p = 0, M.ParameterCount - 1 do v[#v + 1] = get(s, p) end
+		for _, name in ipairs(M.Names) do v[#v + 1] = get(s, name) end
 		M.voice_dump(tg, dump_buf)
 		local h = 0			-- exact in a double: h * 31 < 2^37
 		for i = 0, 162 do h = (h * 31 + dump_buf[i]) % 4294967296 end

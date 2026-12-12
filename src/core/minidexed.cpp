@@ -404,13 +404,6 @@ void CMiniDexed::SetTGParam (unsigned nParam, int nValue, unsigned nTG)
 	ApplyTGParam (nParam, nTG, (float) nValue);
 }
 
-int CMiniDexed::GetTGParam (unsigned nParam, unsigned nTG) const
-{
-	assert (nParam < TGParamCount);
-	assert (nTG < CConfig::AllToneGenerators);
-	return m_nTGParam[nTG][nParam];
-}
-
 // A value to the engine, in the parameter's range (from a curve: between
 // its steps)
 void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)

@@ -434,9 +434,7 @@ end
 ---------------------------------------------------------------------------
 -- Messages
 
-local function matches(ch, sel)	-- channels.matches, inline: per message
-	return sel ~= Disabled and (ch == sel or sel == Omni)
-end
+local matches = channels.matches	-- (selector, channel)
 
 -- Synth-wide handling, before the TGs. Returns true if the message was
 -- used up (no TG gets it).
@@ -447,7 +445,7 @@ local function global(kind, ch, data, n)
 		if n < 3 then return false end
 		-- a CC learnt (learn.lua) moves its parameter, and no TG gets it
 		if learn.cc(ch, d1, d2) then return true end
-		if matches(ch, perf) then
+		if matches(perf, ch) then
 			-- the performance bank and the master volume, not also the
 			-- TGs' voice bank and volume
 			if d1 == 0 then
@@ -470,7 +468,7 @@ local function global(kind, ch, data, n)
 	elseif kind == NoteOn or kind == NoteOff then
 		if n >= 3 and ui.midi_button(ch, kind, d1, d2) then return true end
 	elseif kind == ProgramChange then
-		if settings.rx_program_change and matches(ch, perf) then
+		if settings.rx_program_change and matches(perf, ch) then
 			performance.program(d1)
 		end
 	end

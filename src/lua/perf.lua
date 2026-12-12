@@ -164,21 +164,14 @@ local to_memory = {
 	end,
 }
 
--- unsigned (32-bit) arithmetic
-local function u32(n)
-	return n % 4294967296
-end
-
 -- A value as the synthesizer has it, as the file has it
 local function to_file(kind, v)
 	if kind == "channel" then
 		if v == M.Omni then return "omni" end
 		if v < 16 then return v + 1 end
 		return "off"
-	elseif kind == "number" then
-		return u32(v)
 	elseif kind == "voice" then
-		return u32(v + 1)
+		return v + 1
 	end
 	return v
 end
@@ -397,11 +390,6 @@ local function stoi(s)
 	return sign == "-" and -n or n
 end
 
--- unsigned conversion of a stoi result, as "unsigned n = stoi (...)"
-local function to_unsigned(n)
-	return n < 0 and u32(n) or n
-end
-
 -- Lists the bank directories in SD:/performance (ListPerformanceBanks).
 -- Returns { names = { [index] = name }, last = highest index, count = n },
 -- or nil if there is no performance directory.
@@ -420,7 +408,6 @@ function M.list_banks(log)
 			if not n then
 				log("Performance bank name not a number (the C++ version crashes): " .. name)
 			else
-				n = to_unsigned(n)
 				if n > 0 and n <= M.Banks then
 					local index = n - 1
 					if not banks.names[index] then
@@ -499,7 +486,6 @@ function M.list_performances(banks, bank, log)
 			if not n then
 				log("Performance name not a number (the C++ version crashes): " .. name)
 			else
-				n = to_unsigned(n)
 				if n < 1 or n >= M.PerBank + 1 then
 					log(("Performance number out of range: %s (1 to %d)"):format(name, M.PerBank))
 				else

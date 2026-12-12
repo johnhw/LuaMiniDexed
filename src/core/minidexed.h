@@ -72,7 +72,6 @@ public:
 	// A TG parameter (tgparam.h): clamped, traced, stored and applied;
 	// an inactive TG's is only traced
 	void SetTGParam (unsigned nParam, int nValue, unsigned nTG);
-	int GetTGParam (unsigned nParam, unsigned nTG) const;
 	void SetMIDIChannel (uint8_t uchChannel, unsigned nTG);
 
 	// Notes and controls are queued for the TG's core (CDexedAdapter):
