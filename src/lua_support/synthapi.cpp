@@ -425,6 +425,13 @@ int md_log_level (int nLevel)
 	return nPrevious;
 }
 
+unsigned md_log_read (char *pBuffer, unsigned nMax)
+{
+	int nRead = CLogger::Get ()->Read (pBuffer, nMax, FALSE);
+
+	return nRead > 0 ? (unsigned) nRead : 0;
+}
+
 void md_system_reset (int bSafe)
 {
 	CLuaEngine::Get ()->RequestReset (!!bSafe);

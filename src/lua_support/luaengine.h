@@ -131,6 +131,7 @@ private:
 	volatile unsigned m_nStopStart;		// the same, or the last stop: the stop limit counts from it
 	volatile bool m_bLate;			// this tick ran past m_nLateUs
 	volatile unsigned m_nStops;		// interruptions during this tick
+	unsigned m_nStoppedTicks;		// ticks in a row the watchdog stopped
 	volatile unsigned m_nResetRequest;
 	volatile unsigned m_nWatchScale;
 

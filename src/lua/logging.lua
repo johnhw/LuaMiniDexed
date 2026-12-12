@@ -3,6 +3,10 @@
 --   logging.set(name)   off, error, warning, notice or debug; nil, message
 --                       if it is not one of them
 --   logging.level()     the level's name
+--   logging.recent()    the log's recent text (the last 16 KB or so, kept
+--                       across a full reset)
+--   logging.save(path)  writes it to a file (default SD:/minidexed.log):
+--                       the log without a serial console, over FTP
 --
 -- Lua's print writes a notice; fault.lua writes errors. At off nothing is
 -- written, C++'s lines neither, and print does nothing (its arguments are
@@ -33,6 +37,23 @@ end
 
 function M.level()
 	return Names[native.md_log_level(-1)]
+end
+
+local ffi = require "ffi"
+local LogSize = 16384
+
+function M.recent()
+	local buf = ffi.new("char[?]", LogSize)
+	return ffi.string(buf, native.md_log_read(buf, LogSize))
+end
+
+function M.save(path)
+	path = path or "SD:/minidexed.log"
+	local f, err = io.open(path, "wb")
+	if not f then return nil, err end
+	f:write(M.recent())
+	f:close()
+	return true
 end
 
 return M

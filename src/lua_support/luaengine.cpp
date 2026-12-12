@@ -96,6 +96,7 @@ CLuaEngine::CLuaEngine (void)
 	m_nStopStart (0),
 	m_bLate (false),
 	m_nStops (0),
+	m_nStoppedTicks (0),
 	m_nResetRequest (0),
 	m_nWatchScale (1)
 {
@@ -286,10 +287,25 @@ void CLuaEngine::Tick (void)
 
 	if (!bOK)
 	{
+		// Stopped by the watchdog where nothing caught the error (the stop
+		// can land anywhere, the main loop's own code too, once a long C
+		// call returns): not a broken tick(), which goes on next time.
+		// Three such ticks in a row: Lua is stuck.
+		if (m_nStops > 0 && ++m_nStoppedTicks < 3)
+		{
+			LOGWARN ("main.tick() was stopped by the watchdog; it goes on");
+
+			return;
+		}
+
 		// Stop calling a failing tick(), so the log is not flooded (the
 		// kernel restarts Lua). The serial console runs in tick() too.
 		LOGERR ("main.tick() failed, Lua stopped");
 		m_bTickFailed = true;
+	}
+	else
+	{
+		m_nStoppedTicks = 0;
 	}
 }
 
@@ -337,6 +353,7 @@ bool CLuaEngine::Restart (bool bSafe)
 	}
 	m_nTickRef = LUA_NOREF;
 	m_bTickFailed = false;
+	m_nStoppedTicks = 0;
 	m_bSafe = bSafe;
 
 	return Initialize ();
@@ -442,10 +459,16 @@ void CLuaEngine::EnableWatchdog (bool bEnable)
 	m_bWatchdogEnabled = bEnable;
 }
 
+// From Lua (md_watchdog_kick): the time starts again, and a stop the
+// watchdog armed meanwhile (during a long C call: a card write) is taken back
 void CLuaEngine::KickWatchdog (void)
 {
 	m_nTickStart = CTimer::GetClockTicks ();
 	m_nStopStart = m_nTickStart;
+	if (m_pState != 0)
+	{
+		lua_sethook (m_pState, 0, 0, 0);
+	}
 }
 
 void CLuaEngine::RequestReset (bool bSafe)

@@ -302,6 +302,9 @@ extern "C"
 	/* reads. Returns the previous level. */ \
 	X (void, md_log, (unsigned nSeverity, const char *pText)) \
 	X (int, md_log_level, (int nLevel)) \
+	/* The log's recent text (Circle's ring of the last 16 KB), oldest */ \
+	/* first, up to nMax bytes; returns the bytes copied */ \
+	X (unsigned, md_log_read, (char *pBuffer, unsigned nMax)) \
 	/* A full reset after this tick (a new Lua state); bSafe: without the */ \
 	/* user's Lua files (luaengine.h) */ \
 	X (void, md_system_reset, (int bSafe)) \

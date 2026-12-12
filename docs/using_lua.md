@@ -653,6 +653,7 @@ the log and takes commands:
 | `reset`, `reboot` | Resets or restarts |
 | `wait MS` | Waits before the next command, while everything else goes on |
 | `echo TEXT` | Writes a line to the log |
+| `log save [PATH]` | Writes the recent log (the last 16 KB, kept across a reset) to a file, `SD:/minidexed.log` by default: read it over FTP when there is no serial console. A script can call `require("logging").save()` |
 
 ### Commands at boot: `test/boot.cmd`
 

@@ -43,9 +43,10 @@ CKernel::CKernel (void)
  	m_I2CMaster (CMachineInfo::Get ()->GetDevice (DeviceI2CMaster), TRUE),
 	m_pSPIMaster (nullptr),
 	m_pDexed (0),
-	m_bLuaFailed (false),
+	m_pUSB (0),
 	m_USBState (USBNotStarted),
 	m_nLuaStartTicks (0),
+	m_bLuaFailed (false),
 	m_nLastAutoReset (0)
 {
 	s_pThis = this;

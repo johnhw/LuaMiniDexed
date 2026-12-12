@@ -77,12 +77,19 @@ end, "TEXT", "write TEXT to the log" }
 
 commands.log = { function(args)
 	local logging = require "logging"
+	if args[1] == "save" then
+		local path = args[2] or "SD:/minidexed.log"
+		local ok, err = logging.save(path)
+		if not ok then return nil, err end
+		return log("log: written to %s", path)
+	end
 	if args[1] then
 		local ok, err = logging.set(args[1])
 		if not ok then return log("%s", err) end
 	end
 	log("log: %s", logging.level())
-end, "[off|error|warning|notice|debug]", "the log level (off: this console says nothing either)" }
+end, "[off|error|warning|notice|debug] | save [PATH]",
+   "the log level (off: this console says nothing either), or the recent log to a file" }
 
 commands.demo = { function(args)
 	local demo = require "demo"

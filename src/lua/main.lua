@@ -9,6 +9,30 @@
 -- Each part of tick() and each boot step runs through fault.call: an error
 -- is logged and the rest goes on, so Lua never stops.
 
+-- A card can stall a write for a second: that is not Lua stuck. After each
+-- file operation the watchdog's time starts again (lua.watchdog_stop is
+-- for code that computes too long), so a slow card does not stop the code
+-- that writes, or code after it.
+do
+	local native = require "native"
+	local kick = native.md_watchdog_kick
+	local function after(...) kick() return ... end
+	local open = io.open
+	local file
+	io.open = function(...)
+		local f, err, code = open(...)
+		kick()
+		if f and not file then
+			file = getmetatable(f).__index
+			for _, name in ipairs { "write", "read", "close", "flush", "seek" } do
+				local fn = file[name]
+				file[name] = function(...) return after(fn(...)) end
+			end
+		end
+		return f, err, code
+	end
+end
+
 local events = require "events"
 local console = require "console"
 local midi = require "midi"
