@@ -198,6 +198,11 @@ public:
 	{
 		m_SpinLock.Acquire ();
 		Take ();
+		bool bShrink = m_nVoicesTo != 0 && m_nVoicesTo < used_notes;
+		if (bShrink)
+		{
+			BeginShrink (m_nVoicesTo);
+		}
 
 		// Apply the events due before each block, and render up to the
 		// block of the next one: in one call when none is due inside the
@@ -210,31 +215,116 @@ public:
 			nPos = nNext;
 		}
 
+		if (bShrink)
+		{
+			EndShrink ();
+		}
 		m_nFrame += n_samples;
 		m_SpinLock.Release ();
 	}
 
-	// The voices in use, 1 to maxnotes, without the panic setMaxNotes has:
-	// the notes on the voices given up stop at once, the rest play on
+	// The voices in use, 1 to maxnotes, without the panic setMaxNotes has.
+	// More: at once. Fewer: in the next render, the notes kept are those
+	// whose key is down, then those sustained, then the loudest of the
+	// rest (they move to the first voices); the others fade out over a
+	// block and stop (no click), the notes kept play on.
 	void SetVoices (uint8_t nVoices)
 	{
-		m_SpinLock.Acquire ();
 		if (nVoices < 1) nVoices = 1;
 		if (nVoices > max_notes) nVoices = max_notes;
-		for (uint8_t i = nVoices; i < used_notes; i++)
+		m_SpinLock.Acquire ();
+		if (nVoices >= used_notes)
 		{
-			voices[i].keydown = false;
-			voices[i].sustained = false;
-			voices[i].sostenuted = false;
-			voices[i].held = false;
-			voices[i].live = false;
+			used_notes = nVoices;
+			m_nVoicesTo = 0;
 		}
-		used_notes = nVoices;
-		if (currentNote >= nVoices) currentNote = 0;
+		else
+		{
+			m_nVoicesTo = nVoices;
+		}
 		m_SpinLock.Release ();
 	}
 
 private:
+	// SetVoices, fewer: the notes to keep into voices 0..nVoices-1, the
+	// others to fade to silence over this render's first block (held as by
+	// sostenuto meanwhile, so no new note takes them)
+	void BeginShrink (uint8_t nVoices)
+	{
+		uint8_t nUsed = used_notes;
+		uint8_t carriers = FmCore::get_carrier_operators (data[134]);
+		int64_t Score[MaxVoices];
+		bool Keep[MaxVoices];
+		for (uint8_t i = 0; i < nUsed; i++)
+		{
+			const ProcessorVoice &v = voices[i];
+			int64_t nClass = !v.live ? 0
+				: v.keydown ? 3
+				: (v.sustained || v.sostenuted || v.held) ? 2 : 1;
+			Score[i] = nClass << 40 | (v.live ? (int64_t) v.dx7_note->loudness (carriers) + 0x80000000LL : 0);
+			Keep[i] = false;
+		}
+		for (uint8_t k = 0; k < nVoices; k++)
+		{
+			int nBest = -1;
+			for (uint8_t i = 0; i < nUsed; i++)
+			{
+				if (!Keep[i] && (nBest < 0 || Score[i] > Score[nBest]))
+				{
+					nBest = i;
+				}
+			}
+			Keep[nBest] = true;
+		}
+		// the kept first (in their order), then the rest
+		ProcessorVoice Old[MaxVoices];
+		for (uint8_t i = 0; i < nUsed; i++)
+		{
+			Old[i] = voices[i];
+		}
+		uint8_t nTo = 0;
+		for (int pass = 1; pass >= 0; pass--)
+		{
+			for (uint8_t i = 0; i < nUsed; i++)
+			{
+				if (Keep[i] == (pass == 1))
+				{
+					voices[nTo++] = Old[i];
+				}
+			}
+		}
+		for (uint8_t i = nVoices; i < nUsed; i++)
+		{
+			ProcessorVoice &v = voices[i];
+			v.keydown = false;
+			v.sustained = false;
+			v.held = false;
+			v.sostenuted = true;
+			v.gain = 0.0f;
+		}
+		m_nShrinkFrom = nUsed;
+	}
+
+	// After the render: the faded voices stop
+	void EndShrink (void)
+	{
+		uint8_t nVoices = m_nVoicesTo;
+		for (uint8_t i = nVoices; i < m_nShrinkFrom; i++)
+		{
+			ProcessorVoice &v = voices[i];
+			v.live = false;
+			v.sostenuted = false;
+			v.gain = v.gain_now = 1.0f;
+		}
+		used_notes = nVoices;
+		if (currentNote >= nVoices) currentNote = 0;
+		m_nVoicesTo = 0;
+	}
+
+	static const unsigned MaxVoices = 64;
+	uint8_t m_nVoicesTo = 0;	// SetVoices: fewer from the next render; 0: none
+	uint8_t m_nShrinkFrom = 0;
+
 	enum TEventType : uint8_t
 	{
 		EventKeyDown,

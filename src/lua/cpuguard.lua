@@ -6,7 +6,9 @@
 -- Once a second this compares the clock with the most it can be. Slowed,
 -- each TG gets half its voices, then half again while the chunks still take
 -- longer than M.Busy of their time (down to M.Least). At full speed again,
--- all of them. Each change is logged.
+-- all of them. Each change is logged. The notes given up fade out over a
+-- block (no click): those released and quietest first, keys held last
+-- (md_voices, the adapter's SetVoices).
 --
 --   cpuguard.start(cfg)   (main.lua's boot)   cpuguard.stop()
 --   cpuguard.state()  -> { on, slowed, voices, clock, most, temperature }
