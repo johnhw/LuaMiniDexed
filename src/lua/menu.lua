@@ -1145,7 +1145,7 @@ function H.response(event)
 	for i, name in ipairs(response.Shapes) do
 		if name == text then index = i end
 	end
-	display("TG" .. (tg + 1), item_name(), index > 0 and ShapeNames[text] or "Custom",
+	display("TG" .. (tg + 1), item_name(), index > 0 and (ShapeNames[text] or text) or "Custom",
 		index > 1, index < #response.Shapes)
 end
 

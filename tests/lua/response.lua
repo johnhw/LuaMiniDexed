@@ -64,6 +64,18 @@ function M.run(log)
 	end
 	check(bad == 8, "not responses: errors")
 	check(not response.set(0, "pitch", "soft"), "not a source")
+	local c = response.table("cubic 0 0 64 100 127 127")
+	check(c[0] == 0 and c[64] == 100 and c[127] == 127 and c[32] > 50, "cubic: through the points, smooth")
+	local st = response.table("step 0 10 64 100")
+	check(st[0] == 10 and st[63] == 10 and st[64] == 100 and st[127] == 100, "step")
+	check(response.define("test-gentle", { { 0, 10 }, { 127, 127 } }) and response.table("test-gentle")[0] == 10
+	      and response.Shapes[#response.Shapes] == "test-gentle", "define")
+	check(not response.define("test-bad", { { 0, 10 } }), "define: two points or more")
+	check(response.set(0, "foot_control", { { 0, 0 }, { 64, 127 }, interp = "cubic" })
+	      and response.get(0, "foot_control") == "cubic 0 0 64 127", "a table, as text")
+	response.set(0, "foot_control", "linear")
+	response.Named["test-gentle"] = nil
+	table.remove(response.Shapes)
 
 	-- velocity, in Lua, per TG
 	local ch = synth.channel(0)

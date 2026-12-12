@@ -260,7 +260,20 @@ response.set(0, "aftertouch", "power 2.5")
 print(response.get(0, "velocity"))
 ```
 
-`response.table(text)` gives the 128 values, to check a curve before using it. `examples/scripts/mpe.lua`
+`response.table(text)` gives the 128 values, to check a curve before using it.
+
+The named curves are point tables in `response.Named`, interpolated by the same code as
+`curves.play` (`"step"`, `"linear"` or `"cubic"`). A script can change them or add its
+own, and the menu then offers them too:
+
+```lua
+response.define("gentle", { { 0, 10 }, { 64, 80 }, { 127, 127 } }, "cubic")
+response.set(1, "velocity", "gentle")
+response.set(1, "breath_control", { { 0, 0 }, { 40, 90 }, { 127, 127 }, interp = "cubic" })
+```
+
+A table is kept as its text (`"cubic 0 0 40 90 127 127"`), so a performance saves it.
+A name a script defines is saved as the name, so that script must be loaded too. `examples/scripts/mpe.lua`
 uses them for MPE controllers: each channel's pitch bend and pressure act on its own
 notes.
 
