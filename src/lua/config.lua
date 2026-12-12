@@ -112,8 +112,9 @@ M.schema = {
 	{ "sound.effects_route",		"route",  nil,		"the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { \"chorus\", \"main\", \"main\" }, { \"delay\", \"delay\", \"main\" }, { \"reverb\", \"reverb\", \"main\" }, { \"eq\", \"main\", \"main\" } }; none: that one" },
 
 	{ "engine.type",			"engine", "msfa",	"msfa (modern), mki (Mark I) or opl" },
-	{ "engine.tone_generators",		"tgs",    nil,		"8, or 16 on a Pi 4 or 5; default: 8 (1 on a Pi 1)" },
-	{ "engine.polyphony",			"polyphony", nil,	"notes per TG, up to 32 (16 on a Pi 2 or 3, 8 on a Pi 1); default: 24 on a Pi 4, else the most" },
+	{ "engine.tone_generators",		"tgs",    nil,		"8 to 32 on a Pi 4 or 5 (8 on a Pi 2 or 3, 1 on a Pi 1); default: 8" },
+	{ "engine.polyphony",			"polyphony", nil,	"notes per TG, up to 32 (16 on a Pi 2 or 3, 8 on a Pi 1); default: the most, but 24 above 16 TGs" },
+	{ "engine.cpu_guard",			"bool",   true,		"while the CPU is slowed (too hot, supply too low), half the notes per TG (fewer still if that is not enough), so the sound does not break up" },
 
 	{ "midi.baud_rate",			"number", 31250 },
 	-- The effects (src/core/effects.h, lua/fx.lua): the defaults of every
@@ -632,6 +633,12 @@ local function set(root, path, value)
 	t[path:match("([%w_]+)$")] = value
 end
 
+-- Above ManyTGs TGs the default polyphony is at most ManyTGsNotes: a Pi 4
+-- plays 32 TGs of 24 notes in 73% of the time an audio chunk lasts (32 of
+-- 32: 94%, too close; tests/hw/load.sh)
+M.ManyTGs = 16
+M.ManyTGsNotes = 24
+
 -- The platform when none was given (tests on the host): a Pi 1's
 local Pi1 = { MinToneGenerators = 1, AllToneGenerators = 1, DefToneGenerators = 1,
 	      MaxNotes = 8, DefaultNotes = 8, MultiCore = false }
@@ -654,12 +661,14 @@ local function resolve(root, platform, warnings)
 		set(c, path, value)
 	end
 
-	-- Number of tone generators and polyphony: only min or max TGs
+	-- Number of tone generators (any from the platform's least to its
+	-- most) and polyphony (fewer notes by default above M.ManyTGs)
 	local engine, sound = c.engine, c.sound
 	local tgs = engine.tone_generators
-	if tgs ~= nil and tgs ~= platform.MinToneGenerators and tgs ~= platform.AllToneGenerators then
-		warnings[#warnings + 1] = ("engine.tone_generators: %d is not %d or %d"):format(
-			tgs, platform.MinToneGenerators, platform.AllToneGenerators)
+	local least, most = platform.MinToneGenerators, platform.AllToneGenerators
+	if tgs ~= nil and (tgs < least or tgs > most) then
+		warnings[#warnings + 1] = (least == most and "engine.tone_generators: %d is not %d"
+			or "engine.tone_generators: %d is not %d to %d"):format(tgs, least, most)
 		tgs = nil
 	end
 	engine.tone_generators = tgs or platform.DefToneGenerators
@@ -667,7 +676,9 @@ local function resolve(root, platform, warnings)
 		warnings[#warnings + 1] = ("engine.polyphony: %d is more than %d"):format(engine.polyphony, platform.MaxNotes)
 		engine.polyphony = nil
 	end
-	engine.polyphony = engine.polyphony or platform.DefaultNotes
+	local notes = platform.DefaultNotes
+	if engine.tone_generators > M.ManyTGs then notes = math.min(notes, M.ManyTGsNotes) end
+	engine.polyphony = engine.polyphony or notes
 
 	-- Audio chunk size defaults depend on the device and the core count
 	if not sound.chunk_size then

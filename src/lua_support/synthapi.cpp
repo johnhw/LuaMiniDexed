@@ -29,6 +29,8 @@
 #include "luaengine.h"
 #include "gpio.h"
 #include "encoder.h"
+#include <circle/cputhrottle.h>
+#include <circle/bcmpropertytags.h>
 #include <string.h>
 #include <math.h>
 #include <circle/synchronize.h>
@@ -481,6 +483,39 @@ unsigned md_lcd_queued (void)
 unsigned md_audio_chunk_max (int bReset)
 {
 	return s_pSynth != 0 ? s_pSynth->GetChunkMax (bReset != 0) : 0;
+}
+
+unsigned md_voices (unsigned nVoices)
+{
+	return s_pSynth != 0 ? s_pSynth->SetVoices (nVoices) : 0;
+}
+
+unsigned md_cpu_temperature (void)
+{
+	CCPUThrottle *pThrottle = CCPUThrottle::Get ();
+	return pThrottle != 0 ? pThrottle->GetTemperature () : 0;
+}
+
+// As measured: the rate asked for (CCPUThrottle::GetClockRate) may not be
+// the one it runs at
+unsigned md_cpu_clock (int bMax)
+{
+	if (bMax)
+	{
+		CCPUThrottle *pThrottle = CCPUThrottle::Get ();
+		return pThrottle != 0 && pThrottle->IsDynamic ()
+		       ? pThrottle->GetMaxClockRate () / 1000000 : 0;
+	}
+
+	CBcmPropertyTags Tags;
+	TPropertyTagClockRate TagClockRate;
+	TagClockRate.nClockId = CLOCK_ID_ARM;
+	if (!Tags.GetTag (PROPTAG_GET_CLOCK_RATE_MEASURED, &TagClockRate, sizeof TagClockRate, 4))
+	{
+		return 0;
+	}
+
+	return TagClockRate.nRate / 1000000;
 }
 
 unsigned md_lcd_chunk (unsigned nBytes)

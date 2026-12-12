@@ -80,7 +80,11 @@ jobs:
           # The Lua modules are built into the kernel: none on the card (a
           # copy of one in SD:/lua/ replaces it; docs/using_lua.md)
           mkdir -p sdcard/lua
-          echo "usbspeed=full" > sdcard/cmdline.txt
+          # fast=true: the CPU at full speed (without it, Circle's speed is
+          # the lowest once the Pi has been above socmaxtemp, for good);
+          # socmaxtemp: above it, 600 MHz until 3 C cooler (default 60, most
+          # 78). docs/configuring.md, Heat.
+          echo "usbspeed=full fast=true socmaxtemp=78" > sdcard/cmdline.txt
           # Performances
           git clone https://github.com/Banana71/Soundplantage --depth 1
           cp -r ./Soundplantage/performance ./Soundplantage/*.pdf ./sdcard/

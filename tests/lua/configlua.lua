@@ -131,6 +131,20 @@ function M.run(log)
 	check("platform", c.engine.tone_generators, pf.AllToneGenerators)
 	check("string lib", c.network.hostname, "md-x")
 
+	-- TGs on a Pi 4 (8 to 32): the default polyphony is 24 above 16 TGs
+	local pi4 = { MinToneGenerators = 8, AllToneGenerators = 32, DefToneGenerators = 8,
+		      MaxNotes = 32, DefaultNotes = 32, MultiCore = true }
+	local function tgs(n, notes)
+		local r, warn = config.resolve({ engine = { tone_generators = n, polyphony = notes } }, pi4)
+		return ("%s %s %s"):format(r.engine.tone_generators, r.engine.polyphony, table.concat(warn, "; "))
+	end
+	check("pi4: default", tgs(nil), "8 32 ")
+	check("pi4: 16", tgs(16), "16 32 ")
+	check("pi4: 17", tgs(17), "17 24 ")
+	check("pi4: 32", tgs(32), "32 24 ")
+	check("pi4: 32 of 32", tgs(32, 32), "32 32 ")
+	check("pi4: 33", tgs(33), "8 32 engine.tone_generators: 33 is not 8 to 32")
+
 	-- A value of the wrong kind: its default, and a warning
 	c, w, e = load([[
 		midi.baud_rate = -5
@@ -170,7 +184,8 @@ function M.run(log)
 		'controls.encoders: a table is not a list (8 at most) of { clock = pin, data = pin, turn = "action" [, switch = pin, press_turn, click, double_click, long_press, hold = "action", hold_time = ms, resolution] }',
 		'network.ip_address: "300.1.1.1" is not an IP address ("a.b.c.d")',
 		'network.subnet_mask: a table is not an IP address ("a.b.c.d")',
-		("engine.tone_generators: 7 is not %d or %d"):format(pf.MinToneGenerators, pf.AllToneGenerators),
+		(pf.MinToneGenerators == pf.AllToneGenerators and ("engine.tone_generators: 7 is not %d"):format(pf.MinToneGenerators)
+		 or ("engine.tone_generators: 7 is not %d to %d"):format(pf.MinToneGenerators, pf.AllToneGenerators)),
 		("engine.polyphony: 1000 is more than %d"):format(pf.MaxNotes),
 	}, "; "))
 

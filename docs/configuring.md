@@ -52,8 +52,27 @@ Restart after editing.
 | Setting | Default | Meaning |
 |---|---|---|
 | `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"` |
-| `engine.tone_generators` | 8 (1 on a Pi 1) | 8, or 16 on a Pi 4/5 |
-| `engine.polyphony` | 24 on a Pi 4, else the most | Notes per TG: up to 32 on a Pi 4/5, 16 on a Pi 2/3, 8 on a Pi 1 |
+| `engine.tone_generators` | 8 (1 on a Pi 1) | 8 to 32 on a Pi 4/5 (more than 16 is for layers: MIDI has 16 channels) |
+| `engine.polyphony` | the most; 24 above 16 TGs | Notes per TG: up to 32 on a Pi 4/5, 16 on a Pi 2/3, 8 on a Pi 1 |
+| `engine.cpu_guard` | `true` | While the CPU is slowed (see Heat), half the notes per TG, so the sound does not break up |
+
+**Heat and the CPU clock.** Many TGs playing many notes keep three of the Pi's
+cores busy. Above `socmaxtemp` in `cmdline.txt` the Pi drops to its lowest clock,
+600 MHz, until it is 3 °C cooler, and while it is there the sound breaks up: at
+600 MHz even 16 TGs of 32 notes take longer to compute than they last. The release
+card's `cmdline.txt` has `fast=true socmaxtemp=78`. Keep both if you edit it:
+- Without `fast=true` the Pi starts at full speed, but once it has been above
+  `socmaxtemp` it stays at 600 MHz, even when it cools, until it restarts.
+- Without `socmaxtemp` the limit is 60 °C, which a Pi 4 with no heatsink reaches in
+  a minute of hard playing. 78 is the most it can be (the Pi's own limit is 85).
+
+A Pi 4 with no heatsink, playing every note of 32 TGs of 24 notes for 10 minutes,
+stayed below 70 °C with these settings. If the Pi slows all the same (or its supply
+is too low, which slows it too), `engine.cpu_guard` halves the notes per TG until it
+is back at full speed, and logs both: dropped notes rather than broken-up sound. A heatsink is still worth fitting for a
+warm room or a case, or a fan (`gpiofanpin=` in `cmdline.txt` switches one).
+`tests/hw/load.sh -s MINUTES TGS NOTES` checks a Pi: it plays every note for that
+long and logs the temperature and clock each minute.
 
 ### Effects
 

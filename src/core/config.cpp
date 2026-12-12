@@ -59,7 +59,9 @@ unsigned CConfig::GetTGsCore1 (void) const
 #ifndef ARM_ALLOW_MULTI_CORE
 	return 0;
 #else
-	return m_nToneGenerators > MinToneGenerators ? TGsCore1 + TGsCore1Opt : TGsCore1;
+	// Core 1 also mixes and runs the effects, after the others are done:
+	// it plays about a quarter (8: 2, 16: 4, 32: 8; at least 0 from 8 up)
+	return m_nToneGenerators - 2 * GetTGsCore23 ();
 #endif
 }
 
@@ -82,7 +84,7 @@ unsigned CConfig::GetTGsCore23 (void) const
 #ifndef ARM_ALLOW_MULTI_CORE
 	return 0;
 #else
-	return m_nToneGenerators > MinToneGenerators ? TGsCore23 + TGsCore23Opt : TGsCore23;
+	return (3 * m_nToneGenerators + 7) / 8;		// 8: 3, 16: 6, 32: 12
 #endif
 }
 

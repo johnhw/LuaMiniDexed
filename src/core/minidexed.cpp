@@ -68,6 +68,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 
 	m_nToneGenerators = m_pConfig->GetToneGenerators();
 	m_nPolyphony = m_pConfig->GetPolyphony();
+	m_nVoices = m_nPolyphony;
 	LOGNOTE("Tone Generators=%d, Polyphony=%d", m_nToneGenerators, m_nPolyphony);
 
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
@@ -1111,6 +1112,23 @@ void CMiniDexed::ChunkDone (unsigned nStartTicks)
 	{
 		m_nChunkMaxMicros = nMicros;
 	}
+}
+
+// The voices each TG may use (lua/cpuguard.lua lowers it while the CPU is
+// slowed): 1 to the polyphony; notes on voices given up stop. 0: no change.
+unsigned CMiniDexed::SetVoices (unsigned nVoices)
+{
+	if (nVoices != 0)
+	{
+		m_nVoices = nVoices < m_nPolyphony ? nVoices : m_nPolyphony;
+		for (unsigned i = 0; i < m_nToneGenerators; i++)
+		{
+			assert (m_pTG[i]);
+			m_pTG[i]->SetVoices ((uint8_t) m_nVoices);
+		}
+	}
+
+	return m_nVoices;
 }
 
 unsigned CMiniDexed::GetChunkMax (bool bReset)

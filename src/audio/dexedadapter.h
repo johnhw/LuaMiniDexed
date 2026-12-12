@@ -80,6 +80,26 @@ public:
 		m_SpinLock.Release ();
 	}
 
+	// The voices in use, 1 to maxnotes, without the panic setMaxNotes has:
+	// the notes on the voices given up stop at once, the rest play on
+	void SetVoices (uint8_t nVoices)
+	{
+		m_SpinLock.Acquire ();
+		if (nVoices < 1) nVoices = 1;
+		if (nVoices > max_notes) nVoices = max_notes;
+		for (uint8_t i = nVoices; i < used_notes; i++)
+		{
+			voices[i].keydown = false;
+			voices[i].sustained = false;
+			voices[i].sostenuted = false;
+			voices[i].held = false;
+			voices[i].live = false;
+		}
+		used_notes = nVoices;
+		if (currentNote >= nVoices) currentNote = 0;
+		m_SpinLock.Release ();
+	}
+
 private:
 	CSpinLock m_SpinLock;
 };

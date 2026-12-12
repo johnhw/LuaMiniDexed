@@ -7,14 +7,29 @@
 # settings are kept) and load.lua replaces SD:/lua/startup.lua; both are
 # put back at the end and the Pi reboots with them.
 #
-# Usage: tests/hw/load.sh [TGS [POLYPHONY]]   (default: 16 32)
-#   needs $MINIDEXED_IP (tools/deploy.py). Takes about a minute.
+# Usage: tests/hw/load.sh [-g] [-s MINUTES [-q] [-H]] [TGS [POLYPHONY]]   (default: 16 32)
+#   -g: engine.cpu_guard kept on (else off: the whole load, even slowed)
+#   -s: then a soak of MINUTES, every note struck again twice a second,
+#   while a 3 MB file goes to the card and back over FTP all the time;
+#   -q: without the FTP traffic, -H: the notes held (not struck again)
+#   needs $MINIDEXED_IP (tools/deploy.py). Takes about a minute (plus -s).
 # Exit status 0 if every step is within its budget.
 #
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 OUT=$REPO/qemu/out/hw
 DEPLOY="python3 $REPO/tools/deploy.py"
+SOAK= QUIET= HOLD= GUARD=
+while getopts "gs:qH" opt; do
+	case $opt in
+	g) GUARD=1 ;;
+	s) SOAK=$OPTARG ;;
+	q) QUIET=1 ;;
+	H) HOLD=1 ;;
+	*) exit 2 ;;
+	esac
+done
+shift $((OPTIND - 1))
 TGS=${1:-16}
 POLYPHONY=${2:-32}
 mkdir -p "$OUT"
@@ -23,16 +38,33 @@ mkdir -p "$OUT"
 $DEPLOY get minidexed.lua "$OUT/card-minidexed.lua" >/dev/null || exit 1
 had_startup=
 $DEPLOY get lua/startup.lua "$OUT/card-startup.lua" >/dev/null 2>&1 && had_startup=1
+# a few tries: the server takes a while to free the connections of
+# transfers just stopped ("421 Maximum number of connections reached")
+retry() {
+	local i
+	for i in 1 2 3 4 5 6; do "$@" >/dev/null 2>&1 && return 0; sleep 5; done
+	echo "load.sh: failed: $*" >&2
+	return 1
+}
 restore() {
-	$DEPLOY put "$OUT/card-minidexed.lua" minidexed.lua >/dev/null || true
-	if [ -n "$had_startup" ]; then
-		$DEPLOY put "$OUT/card-startup.lua" lua/startup.lua >/dev/null || true
-	else
-		$DEPLOY rm lua/startup.lua >/dev/null 2>&1 || true
+	if [ -n "$traffic" ]; then	# the soak's transfers: the loop, then its current one
+		kill $traffic 2>/dev/null; pkill -P $traffic 2>/dev/null; wait $traffic 2>/dev/null
 	fi
-	$DEPLOY rm loadtest.txt >/dev/null 2>&1 || true
-	$DEPLOY reboot >/dev/null 2>&1 || true
-	echo "load.sh: the card's minidexed.lua and startup.lua are back; the Pi reboots with them"
+	local ok=1
+	retry $DEPLOY put "$OUT/card-minidexed.lua" minidexed.lua || ok=
+	if [ -n "$had_startup" ]; then
+		retry $DEPLOY put "$OUT/card-startup.lua" lua/startup.lua || ok=
+	else
+		$DEPLOY rm lua/startup.lua >/dev/null 2>&1
+	fi
+	$DEPLOY rm loadtest.txt >/dev/null 2>&1
+	[ -n "$SOAK" ] && $DEPLOY rm soaktest.bin >/dev/null 2>&1
+	retry $DEPLOY reboot || ok=
+	if [ -n "$ok" ]; then
+		echo "load.sh: the card's minidexed.lua and startup.lua are back; the Pi reboots with them"
+	else
+		echo "load.sh: RESTORE FAILED: put back $OUT/card-minidexed.lua and card-startup.lua by hand" >&2
+	fi
 }
 trap restore EXIT
 
@@ -41,14 +73,29 @@ trap restore EXIT
 } > "$OUT/load-minidexed.lua"
 $DEPLOY rm loadtest.txt >/dev/null 2>&1
 $DEPLOY put "$OUT/load-minidexed.lua" minidexed.lua >/dev/null || exit 1
-$DEPLOY put "$HERE/load.lua" lua/startup.lua >/dev/null || exit 1
+{ [ -n "$SOAK" ] && printf 'LOAD_SOAK_MINUTES = %d\n' "$SOAK"
+  [ -n "$HOLD" ] && printf 'LOAD_SOAK_HOLD = true\n'
+  [ -n "$GUARD" ] && printf 'LOAD_KEEP_GUARD = true\n'
+  cat "$HERE/load.lua"; } > "$OUT/load-startup.lua"
+$DEPLOY put "$OUT/load-startup.lua" lua/startup.lua >/dev/null || exit 1
 $DEPLOY reboot >/dev/null 2>&1
 
 rm -f "$OUT/loadtest.txt"
-deadline=$((SECONDS + 180))
+deadline=$((SECONDS + 180 + ${SOAK:-0} * 60))
+traffic=
+if [ -n "$SOAK" ] && [ -z "$QUIET" ]; then
+	head -c 3000000 /dev/urandom > "$OUT/soaktest.bin"
+	( sleep 40		# booted, the test under way
+	  while :; do
+		$DEPLOY put "$OUT/soaktest.bin" soaktest.bin >/dev/null 2>&1
+		$DEPLOY get soaktest.bin "$OUT/soaktest.back" >/dev/null 2>&1
+		sleep 1
+	  done ) &
+	traffic=$!
+fi
 until $DEPLOY get loadtest.txt "$OUT/loadtest.txt" >/dev/null 2>&1 && grep -q '^done' "$OUT/loadtest.txt"; do
 	if [ $SECONDS -ge $deadline ]; then
-		echo "load.sh: no result after 180 s" >&2
+		echo "load.sh: no result in time" >&2
 		cat "$OUT/loadtest.txt" 2>/dev/null
 		exit 1
 	fi

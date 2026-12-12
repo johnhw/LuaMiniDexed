@@ -92,7 +92,7 @@ for f in "$BOOT"/*; do
 	esac
 done
 mcopy -i "$MT" "$CLONE/src/config.txt" "$KERNEL" ::/
-printf 'logdev=ttyS1 loglevel=4 usbspeed=full\n' > "$CLONE/cmdline-rpi4.txt"
+printf 'logdev=ttyS1 loglevel=4 usbspeed=full fast=true socmaxtemp=78\n' > "$CLONE/cmdline-rpi4.txt"
 mcopy -i "$MT" "$CLONE/cmdline-rpi4.txt" ::/cmdline.txt
 mmd -i "$MT" ::/firmware
 mcopy -i "$MT" "$CACHE"/firmware/* ::/firmware/

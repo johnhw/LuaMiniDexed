@@ -46,23 +46,16 @@ public:
 	static const unsigned AllToneGenerators = 1;
 	static const unsigned DefToneGenerators = AllToneGenerators;
 #else
+// Cores 1 to 3 play the TGs (GetTGsCore1, GetTGsCore23 split them).
 #if (RASPPI==4 || RASPPI==5)
-	// Pi 4 and 5 quad core
-	// These are max values, default is to support 8 in total with optional 16 TGs
-	static const unsigned TGsCore1 = 2;		// process 2 TGs on core 1
-	static const unsigned TGsCore23 = 3;		// process 3 TGs on core 2 and 3 each
-	static const unsigned TGsCore1Opt = 2;		// process optional additional 2 TGs on core 1
-	static const unsigned TGsCore23Opt = 3;		// process optional additional 3 TGs on core 2 and 3 each
-	static const unsigned MinToneGenerators = TGsCore1 + 2*TGsCore23;
-	static const unsigned AllToneGenerators = TGsCore1 + TGsCore1Opt + 2*TGsCore23 + 2*TGsCore23Opt;
+	// Pi 4 and 5: 8 by default, up to 32 (tests/hw/load.sh: a Pi 4 plays
+	// 32 TGs of 24 notes in 73% of the time a chunk lasts)
+	static const unsigned MinToneGenerators = 8;
+	static const unsigned AllToneGenerators = 32;
 	static const unsigned DefToneGenerators = MinToneGenerators;
 #else
-	// Pi 2 or 3 quad core
-	static const unsigned TGsCore1 = 2;		// process 2 TGs on core 1
-	static const unsigned TGsCore23 = 3;		// process 3 TGs on core 2 and 3 each
-	static const unsigned TGsCore1Opt = 0;
-	static const unsigned TGsCore23Opt = 0;
-	static const unsigned MinToneGenerators = TGsCore1 + 2*TGsCore23;
+	// Pi 2 or 3
+	static const unsigned MinToneGenerators = 8;
 	static const unsigned AllToneGenerators = MinToneGenerators;
 	static const unsigned DefToneGenerators = AllToneGenerators;
 #endif
@@ -74,7 +67,7 @@ public:
 	static const unsigned DefaultNotes = 8;
 #elif RASPPI == 4
 	static const unsigned MaxNotes = 32;
-	static const unsigned DefaultNotes = 24;
+	static const unsigned DefaultNotes = 32;	// 24 above 16 TGs (lua/config.lua)
 #elif RASPPI == 5
 	static const unsigned MaxNotes = 32;
 	static const unsigned DefaultNotes = 32;

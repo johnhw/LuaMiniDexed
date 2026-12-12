@@ -3,7 +3,9 @@
 -- effect on and every TG sending to them, and the longest audio chunk of
 -- each step (md_audio_chunk_max) goes to SD:/loadtest.txt with the budget,
 -- the time a chunk plays for. No listening needed: a chunk that takes
--- longer than its budget means the sound breaks up.
+-- longer than its budget means the sound breaks up. With LOAD_SOAK_MINUTES
+-- set (load.sh -s), a soak follows: every note struck again twice a
+-- second (held with LOAD_SOAK_HOLD), the longest chunk of each minute.
 
 local sched, N = require "sched", require "native"
 local fx, synth, config = require "fx", require "synth", require "config"
@@ -29,7 +31,12 @@ local function keys(down)
 end
 
 local steps = {
-	{ "idle", 3000, function() require("demo").stop() end },
+	{ "idle", 3000, function()
+		require("demo").stop()
+		if not rawget(_G, "LOAD_KEEP_GUARD") then
+			require("cpuguard").stop()	-- the whole load, even if the CPU slows
+		end
+	end },
 	{ "effects on, every TG sending", 3000, function()
 		for _, s in ipairs {
 			{ "reverb", "enabled", true }, { "reverb", "level", 1 },
@@ -54,6 +61,24 @@ local steps = {
 	{ "all released (tails)", 4000, function() keys(false) end },
 }
 
+local soak = rawget(_G, "LOAD_SOAK_MINUTES")
+if soak then
+	local again
+	steps[#steps + 1] = { "soak: notes on", 1000, function()
+		keys(true)
+		if not rawget(_G, "LOAD_SOAK_HOLD") then
+			again = sched.every(500, function() keys(false); keys(true) end)
+		end
+	end }
+	for minute = 1, soak do
+		steps[#steps + 1] = { ("soak minute %d"):format(minute), 60000, function() end }
+	end
+	steps[#steps + 1] = { "soak: released", 4000, function()
+		if again then again:cancel() end
+		keys(false)
+	end }
+end
+
 local function run(i)
 	local s = steps[i]
 	if not s then rec("done"); return end
@@ -61,8 +86,8 @@ local function run(i)
 	N.md_audio_chunk_max(1)
 	sched.after(s[2], function()
 		local us = N.md_audio_chunk_max(0)
-		rec("%-32s %5d us  %3d%%  %s", s[1], us, math.floor(100 * us / budget + 0.5),
-		    us < budget and "ok" or "OVER")
+		rec("%-32s %5d us  %3d%%  %-4s  %2d C %4d MHz %2d voices", s[1], us, math.floor(100 * us / budget + 0.5),
+		    us < budget and "ok" or "OVER", N.md_cpu_temperature(), N.md_cpu_clock(0), N.md_voices(0))
 		run(i + 1)
 	end)
 end

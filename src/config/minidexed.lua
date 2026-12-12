@@ -24,8 +24,9 @@ sound = {
 -- Synthesizer
 engine = {
 	type = "msfa",          -- msfa (modern), mki (Mark I) or opl
-	tone_generators = nil,  -- 8, or 16 on a Pi 4 or 5; default: 8 (1 on a Pi 1)
-	polyphony = nil,        -- notes per TG, up to 32 (16 on a Pi 2 or 3, 8 on a Pi 1); default: 24 on a Pi 4, else the most
+	tone_generators = nil,  -- 8 to 32 on a Pi 4 or 5 (8 on a Pi 2 or 3, 1 on a Pi 1); default: 8
+	polyphony = nil,        -- notes per TG, up to 32 (16 on a Pi 2 or 3, 8 on a Pi 1); default: the most, but 24 above 16 TGs
+	cpu_guard = true,       -- while the CPU is slowed (too hot, supply too low), half the notes per TG (fewer still if that is not enough), so the sound does not break up
 }
 
 -- Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting

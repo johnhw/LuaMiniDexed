@@ -124,12 +124,21 @@ For a clean refresh, every time:
    `require("synth").params.delay.max` (the kernel's C++) and
    `type(require("synth").eq)` (the Lua), and fetch it with
    `tools/deploy.py get`. Put the normal `startup.lua` back afterwards.
-5. **CPU headroom:** `tests/hw/load.sh [TGS [POLYPHONY]]` (default 16 and
-   32) does exactly that with `tests/hw/load.lua`. It plays every voice of
-   every TG with every effect on, and reports the longest audio chunk of
-   each step against the time a chunk plays for (2666 us at 256 samples and
-   48 kHz). It restores the card's files afterwards. On a Pi 4 (2026-12-12),
-   16 TGs at 32 notes take 1247 us at worst (47%), and at 24 notes 983 us.
+5. **CPU headroom:** `tests/hw/load.sh [-s MINUTES [-q] [-H]] [TGS
+   [POLYPHONY]]` (default 16 and 32) does exactly that with
+   `tests/hw/load.lua`. It plays every voice of every TG with every effect
+   on, and reports the longest audio chunk of each step against the time a
+   chunk plays for (2666 us at 256 samples and 48 kHz), with the SoC's
+   temperature and the measured CPU clock. `-s` adds a soak (every note
+   struck again twice a second, a 3 MB file to the card and back over FTP
+   all the while; `-q` without the FTP, `-H` with the notes held). It
+   restores the card's files afterwards. On a Pi 4 (2026-12-12, no
+   heatsink): 16 TGs of 32 notes 1247 us at worst (47%); 32 of 24 1954 us
+   (73%); 32 of 32 2506 us (94%).
+   - A soak needs `fast=true` in `cmdline.txt`: without it, the first time
+     the SoC passes `socmaxtemp` (default 60 C, after about a minute)
+     Circle sets 600 MHz for good, and every chunk takes 2.45 times as
+     long (32 of 24: 4268 us, 160%). Upstream's card has the same flaw.
 
 `SD:/lua/MANIFEST` lists each module's SHA-1 as the release has it: that is
 how `deploy.py` tells an unedited copy from your own edit. The kernel uses it

@@ -227,6 +227,14 @@ extern "C"
 	X (float, md_curve_target, (unsigned nTarget, unsigned nTG, int bApplied)) \
 	/* The longest audio chunk so far (us); bReset: start again */ \
 	X (unsigned, md_audio_chunk_max, (int bReset)) \
+	/* The SoC's temperature (degrees C) and the CPU clock as measured, */ \
+	/* or (bMax) the most it can be (MHz): 0 if unknown. Circle drops the */ \
+	/* clock to its least above socmaxtemp (cmdline.txt) */ \
+	X (unsigned, md_cpu_temperature, (void)) \
+	X (unsigned, md_cpu_clock, (int bMax)) \
+	/* The voices each TG may use, 1 to the polyphony (notes on voices */ \
+	/* given up stop): returns the number in use. 0: only reads it */ \
+	X (unsigned, md_voices, (unsigned nVoices)) \
 	\
 	/* Hardware (synthapi.cpp). GPIO (support/gpio.h): read: an input with */ \
 	/* pull-up (an output reads back its level), -1: bad pin; write: makes */ \

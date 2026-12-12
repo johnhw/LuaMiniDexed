@@ -109,6 +109,7 @@ public:
 	// The longest audio chunk so far, in microseconds; the time it may take
 	// is ChunkSize / 2 frames
 	unsigned GetChunkMax (bool bReset);
+	unsigned SetVoices (unsigned nVoices);	// per TG, 1 to the polyphony; 0: reads
 
 	// The curves stopped, every TG silent and in equal temperament (a full
 	// reset, before Lua is started again: synth.boot() sets the defaults)
@@ -180,6 +181,7 @@ private:
 
 	unsigned m_nToneGenerators;
 	unsigned m_nPolyphony;
+	unsigned m_nVoices;		// in use (SetVoices), up to m_nPolyphony
 
 	CDexedAdapter *m_pTG[CConfig::AllToneGenerators];
 

@@ -148,6 +148,9 @@ M.boot = {
 			require("demo").start(cfg.debug.demo_channel, cfg.debug.demo_step)
 		end
 	end },
+	{ "cpuguard", function(cfg)	-- engine.cpu_guard: fewer notes while the CPU is slowed
+		if cfg.engine.cpu_guard then require("cpuguard").start(cfg) end
+	end },
 	{ "profile", function(cfg)	-- debug.profile: the longest audio chunk
 		if cfg.debug.profile then
 			local native = require "native"
