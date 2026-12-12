@@ -94,25 +94,30 @@ leaf(3, 0, 127, 8)		# pan
 enter(3)
 ev("up", 8)
 leave(3)
+# The TG menu: Voice 0, Bank 1, Volume 2, Pan 3, Reverb-Send 4, Delay-Send 5,
+# Detune 6, Cutoff 7, Resonance 8, Pitch Bend 9, Portamento 10, Poly/Mono 11,
+# Modulation 12, Channel 13, Device 14, Edit Voice 15, Note Limits 16,
+# Unison 17, Delay 18, Compressor 19, Response 20
 leaf(4, 0, 99)			# reverb send
-leaf(5, -99, 99)		# detune
-enter(5)
-ev("up", 99)
-leave(5)
-leaf(6, 0, 99)			# cutoff
+leaf(5, 0, 99)			# delay send
+leaf(6, -99, 99)		# detune
 enter(6)
 ev("up", 99)
 leave(6)
-leaf(7, 0, 99)			# resonance
+leaf(7, 0, 99)			# cutoff
+enter(7)
+ev("up", 99)
+leave(7)
+leaf(8, 0, 99)			# resonance
 c("# pitch bend")
-enter(8)
+enter(9)
 leaf(0, 0, 12)
 leaf(1, 0, 12)
 ev("up", 3)
 ev("down", 3)
-leave(8)
+leave(9)
 c("# portamento")
-enter(9)
+enter(10)
 leaf(0, 0, 1)
 leaf(1, 0, 1)
 leaf(2, 0, 99)
@@ -120,10 +125,10 @@ enter(2)
 ev("press_up")		# TG shortcut two levels down
 ev("press_down")
 leave(2)
-leave(9)
-leaf(10, 0, 1)			# poly/mono
+leave(10)
+leaf(11, 0, 1)			# poly/mono
 c("# modulation: each controller, each parameter")
-enter(11)
+enter(12)
 for ctl in range(4):
     enter(ctl)
     leaf(0, 0, 99)
@@ -135,12 +140,28 @@ for ctl in range(4):
     ev("press_down")
     leave(3)
     leave(ctl)
-leave(11)
+leave(12)
 c("# MIDI channel: back to 1 at the end")
-leaf(12, 0, 17)
+leaf(13, 0, 17)
+c("# device: any, each input, back to any")
+leaf(14, 0, 5)
+c("# note limits (not Split: it waits for a key)")
+enter(16)
+leaf(0, 0, 127, 8)
+leaf(1, 0, 127, 8)
+enter(1)
+ev("up", 20)			# back to G8
+leave(1)
+leaf(2, -24, 24, 4)
+enter(2)
+ev("up", 14)			# back to 0
+leave(2)
+leaf(3, 1, 12)
+leaf(4, 0, 11)
+leave(16)
 
 c("# edit voice")
-enter(13)
+enter(15)
 c("# OP1: every parameter")
 enter(0)
 op_ranges = [(0, 99), (0, 31), (0, 99), (0, 14), (0, 1),
@@ -204,7 +225,7 @@ ev("select")
 leave(25)
 ev("up", 30)		# end of the list
 ev("down", 30)
-leave(13)
+leave(15)
 leave(0)
 
 c("# TG8 via the list, TG2 back")
@@ -240,7 +261,7 @@ ev("up", 20)
 leave(9)
 
 c("# program, bank and TG up/down: from the main menu, a TG menu, deeper")
-for where in ([], [0], [2, 13, 0]):
+for where in ([], [0], [2, 15, 0]):
     ev("home")
     for i in where:
         enter(i)
@@ -256,7 +277,7 @@ for where in ([], [0], [2, 13, 0]):
 ev("home")
 c("# after leaving TG3's menus: TG1 again (not from the stack entries left)")
 enter(2)
-enter(13)
+enter(15)
 ev("home")
 ev("program_up")
 ev("bank_up")

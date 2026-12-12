@@ -990,8 +990,83 @@ local NoteItems = {
 	{ "note_offset", 0, 11 },
 }
 
+-- Note limits from a key: Select on Low, High or Split waits for the next
+-- note on (from any device or channel, and not played), while the menu
+-- stays on that item. Split: the TG plays from that key up, and the other
+-- TGs on its channel that played it stop just below.
+local learning		-- { tg, param, parent, item }, while waiting
+local function set_limits(tg, low, high)
+	local st = S.tg_state(tg)
+	S.md_note_limits(tg, low or st.note_low, high or st.note_high, st.note_shift)
+end
+
+local function learn_key(_, key, velocity)
+	local l = learning
+	if not l or velocity == 0 then return end
+	learning = nil
+	hooks.off("midi.note_on", learn_key)
+	if s.parent ~= l.parent or s.item ~= l.item or stack_tg(2) ~= l.tg then
+		return			-- the menu moved on: the note plays
+	end
+	local tg = l.tg
+	local st = S.tg_state(tg)
+	if l.param == 0 then
+		set_limits(tg, key, math.max(key, st.note_high))
+	elseif l.param == 1 then
+		set_limits(tg, math.min(key, st.note_low), key)
+	else
+		set_limits(tg, key, math.max(key, st.note_high))
+		local ch = S.channel(tg)
+		for t = 0, s.tgs - 1 do
+			local o = S.tg_state(t)
+			local och = S.channel(t)
+			if t ~= tg and (och == ch or och == Omni or ch == Omni) and och ~= Disabled
+			   and o.note_low < key and o.note_high >= key then
+				set_limits(t, o.note_low, key - 1)
+			end
+		end
+	end
+	handle(Update)
+	flush()
+	return true		-- used: not played
+end
+
 function H.notes(event)
 	local tg = stack_tg(2)
+	if s.parameter == 5 then		-- Split
+		if event == Select then
+			if learning then
+				learning = nil
+				hooks.off("midi.note_on", learn_key)
+			else
+				learning = { tg = tg, param = 5, parent = s.parent, item = s.item }
+				hooks.on("midi.note_on", learn_key, { order = -1000 })
+			end
+		elseif event == PressAndStepDown or event == PressAndStepUp then
+			tg_shortcut(event)
+			return
+		elseif event ~= Update and event ~= UpdateParameter then
+			return
+		end
+		local st = S.tg_state(tg)
+		display("TG" .. (tg + 1), item_name(),
+			learning and "Play a key" or F.note(st.note_low) .. ".." .. F.note(st.note_high),
+			false, false)
+		return
+	end
+	if event == Select and s.parameter <= 1 then
+		if learning then
+			learning = nil
+			hooks.off("midi.note_on", learn_key)
+		else
+			learning = { tg = tg, param = s.parameter, parent = s.parent, item = s.item }
+			hooks.on("midi.note_on", learn_key, { order = -1000 })
+		end
+		event = Update
+	elseif learning and learning.param == s.parameter and (event == StepDown or event == StepUp) then
+		learning = nil
+		hooks.off("midi.note_on", learn_key)
+	end
 	local n = NoteItems[s.parameter]
 	local st = S.tg_state(tg)
 	local p = { min = n[2], max = n[3], step = 1 }
@@ -1009,8 +1084,41 @@ function H.notes(event)
 	end, tg_shortcut)
 	if not value then return end
 	value = st[n[1]]
+	if learning and learning.param == s.parameter and learning.tg == tg then
+		display("TG" .. (tg + 1), item_name(), "Play a key", false, false)
+		return
+	end
 	display("TG" .. (tg + 1), item_name(), n[4] and n[4](value) or tostring(value),
 		value > p.min, value < p.max)
+end
+
+-- The MIDI inputs the TG plays from (midi.tg_device): Any, or one device;
+-- a list set otherwise (a file, a script) shows as it is until stepped off
+local events = require "events"
+function H.device(event)
+	local tg = stack_tg(1)
+	local midi = require "midi"
+	local names = { "" }
+	for _, name in ipairs(events.devices()) do
+		if name ~= "ui" then names[#names + 1] = name end
+	end
+	local text = midi.tg_device_text(tg)
+	local index = 0				-- 0: a list
+	for i, name in ipairs(names) do
+		if name == text then index = i end
+	end
+	local p = { min = index == 0 and 0 or 1, max = #names, step = 1 }
+	local value = edit(event, p, index, function(v)
+		if v >= 1 then midi.tg_device(tg, names[v]) end
+	end, tg_shortcut)
+	if not value then return end
+	text = midi.tg_device_text(tg)
+	index = 0
+	for i, name in ipairs(names) do
+		if name == text then index = i end
+	end
+	display("TG" .. (tg + 1), item_name(), text == "" and "Any" or text,
+		index > 1, index < #names)
 end
 
 -- A response (lua/response.lua): param is its source's index in
@@ -1473,6 +1581,7 @@ local function build()
 
 	NoteLimits = items(H.notes, {
 		{ "Low", 0 }, { "High", 1 }, { "Shift", 2 }, { "Filter", 3 }, { "Filter Pos", 4 },
+		{ "Split", 5 },
 	})
 	Unison = items(H.unison, { { "Voices", 0 }, { "Detune", 1 }, { "Spread", 2 } })
 	Response = items(H.response, {
@@ -1495,6 +1604,7 @@ local function build()
 		item("Poly/Mono", H.tg, "mono"),
 		submenu("Modulation", Modulation),
 		item("Channel", H.tg, "channel"),
+		{ name = "Device", handler = H.device, param = 0 },
 		submenu("Edit Voice", EditVoice),
 		submenu("Note Limits", NoteLimits),
 		{ name = "Unison", handler = H.menu, menu = Unison, param = 0, when = multi },

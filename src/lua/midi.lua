@@ -554,6 +554,29 @@ local function sysex_matches(e, data, n)
 	return true
 end
 
+-- Routing by device: [tg] = { [device name] = true }, or nil (any device).
+-- Messages played by scripts ("script") and the panic CCs reach every TG.
+local tg_devices = {}
+local tg_device_text = {}
+local PanicCC = { [120] = true, [121] = true, [123] = true }
+
+-- midi.tg_device(tg, text): the TG takes channel messages only from these
+-- devices ("umidi1" or "umidi1,ttyS1"); nil or "": from any
+function M.tg_device(tg, text)
+	if text == nil or text == "" or text == "any" then
+		tg_devices[tg], tg_device_text[tg] = nil, nil
+		return
+	end
+	local set = {}
+	for name in tostring(text):gmatch("[^,%s]+") do set[name] = true end
+	tg_devices[tg], tg_device_text[tg] = set, text
+end
+
+-- The TG's devices as set ("" for any)
+function M.tg_device_text(tg)
+	return tg_device_text[tg] or ""
+end
+
 local function base(device, data, n, cable)
 	if n < 2 then return end
 
@@ -574,10 +597,13 @@ local function base(device, data, n, cable)
 		return tg_sysex(data, n, device, cable)
 	end
 
+	local any_device = device == "script" or (kind == ControlChange and PanicCC[data[1]])
 	local checked = false
 	for tg = 0, md_tg_count() - 1 do
 		local tgch = tg_channel(tg)
+		local only = tg_devices[tg]
 		if (tgch == ch or tgch == Omni)
+		   and (only == nil or any_device or only[device])
 		   and tg_message(tg, tgch, kind, ch, data, n) == "system"
 		   and not checked then
 			-- System CCs work on the channels that TGs listen to
@@ -642,7 +668,6 @@ function M.panic()
 end
 
 local SystemReset = 0xFF
-local PanicCC = { [120] = true, [121] = true, [123] = true }
 
 -- A panic message: handled at once, then the midi.panic hooks
 -- (status: FF, or the CC's status byte; cc: 120, 121, 123 or nil)

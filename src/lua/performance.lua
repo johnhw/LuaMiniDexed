@@ -314,6 +314,7 @@ local function apply(p)
 		S.md_note_limits(t, tg.NoteLimitLow, tg.NoteLimitHigh, tg.NoteShift)
 		S.note_filter(t, tg.NoteFilterEvery, tg.NoteFilterOffset)
 		S.md_delay(t, tg.Delay)
+		require("midi").tg_device(t, tg.MIDIDevice)
 		for i, source in ipairs(response.Sources) do
 			local ok, err = response.set(t, source, tg[ResponseNames[i]])
 			if not ok then
@@ -473,6 +474,7 @@ local function do_save(default)
 		for i, source in ipairs(response.Sources) do
 			p.tg[t][ResponseNames[i]] = response.get(t, source)
 		end
+		p.tg[t].MIDIDevice = require("midi").tg_device_text(t)
 		yield("gather TG")
 	end
 	p.effects = require("fx").overrides()

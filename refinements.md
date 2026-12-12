@@ -267,3 +267,21 @@ must still pass, and `tests/hw/load.sh` on the Pi must show no added cost.
 
   Saving and reloading a performance keeps the responses (checked by hand in QEMU).
 
+**Stage 6, C3 routing by device and C6 splits.**
+- **Routing:** `midi.tg_device(tg, "umidi1,ttyS1")` limits a TG's channel messages
+  to those inputs. It costs one table lookup per TG and message.
+  - Notes played by scripts and the panic CCs reach every TG.
+  - SysEx is not filtered.
+  - Performances keep it as the optional `device` field.
+  - The TG menu has a Device item: Any, then each input that is not "ui".
+    `events.devices()` lists them.
+- **Splits:** in Note Limits, Select on Low or High arms learning, and the next note
+  on sets the limit (the note is not played). Split sets this TG's low to the key and
+  ends the other TGs on its channel (omni included) just below it. If the menu
+  leaves the item first, the learning is dropped and the note plays.
+- **Test:** the in-kernel test `routing` covers any device, a single device, others
+  only, a list, a script's notes, and a panic CC from a filtered input.
+- **The menu test's walk was stale:** its TG menu indices predated Delay-Send, so
+  "cutoff" swept Detune, and so on. The indices are corrected, and Delay-Send,
+  Device and Note Limits are walked too.
+

@@ -131,7 +131,26 @@ hooks.on("midi.panic", function() sent = {} end)
 ```
 
 The settings `note_low`, `note_high`, `note_shift` and `note_filter` already split,
-transpose and thin out notes per TG without a script.
+transpose and thin out notes per TG without a script. In the TG menu's Note Limits,
+Select on Low, High or Split and then play a key to set it. Split makes the TG play
+from that key up, and the other TGs on its channel play up to the key below it.
+
+### Two keyboards
+
+Each TG can take its notes from certain MIDI inputs only, as well as from its
+channel. This lets two keyboards on the same channel play different TGs, and with
+more than 16 TGs it gives more layers than MIDI's 16 channels allow:
+
+```lua
+local midi = require "midi"
+midi.tg_device(0, "umidi1")          -- TG1: the first USB keyboard only
+midi.tg_device(1, "umidi2,ttyS1")    -- TG2: the second, or the serial port
+midi.tg_device(2, "")                -- TG3: any input (the default)
+```
+
+`events.devices()` lists the input names. Notes played by scripts (`midi.play`) and
+the panic messages (CC 120, 121 and 123, System Reset) reach every TG whatever its
+inputs. The performance keeps this as `device`, and the TG menu has a Device item.
 
 ### Delays and echoes
 

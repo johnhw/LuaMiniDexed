@@ -50,6 +50,17 @@ end
 
 M.device_name = device_name
 
+-- The names of the devices registered so far (MIDI inputs, "ui", ...), by id
+function M.devices()
+	local list = {}
+	for id = 0, 255 do
+		local name = ffi.string(native.md_ev_device_name(id))
+		if name == "" then break end
+		list[#list + 1] = name
+	end
+	return list
+end
+
 M.count = 0			-- events drained since boot
 M.count_by_device = {}		-- by device name
 

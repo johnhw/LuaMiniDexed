@@ -58,6 +58,7 @@ M.tg_schema = {
 	{ "bank",			"BankNumber",		"number",  0,	"voice bank, 0-127" },
 	{ "voice",			"VoiceNumber",		"voice",   1,	"1-32" },
 	{ "channel",			"MIDIChannel",		"channel", "off", "1-16, \"omni\" or \"off\"" },
+	{ "device",			"MIDIDevice",		"string",  "",	"the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any", true },
 	{ "volume",			"Volume",		"number",  100,	"0-127" },
 	{ "pan",			"Pan",			"number",  64,	"0-127" },
 	{ "detune",			"Detune",		"signed",  0,	"-99 to 99" },
