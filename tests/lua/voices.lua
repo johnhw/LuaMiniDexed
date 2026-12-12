@@ -1,7 +1,8 @@
 -- Test of lua/voices.lua. Run with the console command "test voices".
 --
 -- For each voice directory (generated test banks, the real SD:/sysex and a
--- missing one), with and without headerless banks, it loads the banks and
+-- missing one), with and without headerless banks, it loads all the banks
+-- (voices.load_all: as the boot did before they were read when used) and
 -- dumps the bank names, next bank up and down, voice names and a hash of
 -- every unpacked voice. The hash of the dumps is compared with the one
 -- frozen from CSysExFileLoader (phase C).
@@ -21,7 +22,7 @@ end
 local function dump(banks)
 	local out = { ("highest=%d\n"):format(banks.highest) }
 	local indices = {}
-	for i in pairs(banks.data) do indices[#indices + 1] = i end
+	for i in pairs(banks.file) do indices[#indices + 1] = i end
 	for i in pairs(Probes) do
 		if not banks.data[i] then indices[#indices + 1] = i end
 	end
@@ -44,7 +45,7 @@ function M.run(log)
 	for _, dir in ipairs { "SD:/test/sysex", "SD:/sysex", "SD:/test/nosuch" } do
 		for _, headerless in ipairs { false, true } do
 			local t0 = tonumber(native.md_clock_us())
-			local banks = voices.load(dir .. "/voice", headerless)
+			local banks = voices.load_all(voices.load(dir .. "/voice", headerless))
 			local t1 = tonumber(native.md_clock_us())
 			local text = dump(banks)
 			h:add(text)

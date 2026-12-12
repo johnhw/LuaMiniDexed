@@ -227,7 +227,8 @@ commands.menu = { function(args)
 		return nil, "usage: menu EVENT [COUNT]; events: " .. table.concat(names, " ")
 	end
 	for _ = 1, tonumber(args[2]) or 1 do
-		menu.event(e)
+		native.md_watchdog_kick()	-- each event timed on its own (a bank
+		menu.event(e)			-- is read when first shown)
 	end
 end, "EVENT [COUNT]", "send a menu event (select, up, press_up, ...)" }
 

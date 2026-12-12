@@ -195,17 +195,28 @@ end
 M.find_bank = find_bank
 
 -- Scans dir (default M.Dir) for banks. Returns a table:
---   data[index]     the voice data (4096 bytes, packed) of each bank
+--   data[index]     the voice data (4096 bytes, packed) of each bank, read
+--                   from its file when first asked for (so the boot does
+--                   not read every bank)
 --   file[index]     its file name (without the directory)
 --   dir[index]      its directory
 --   highest         the highest bank index (0 if none)
---   count           the number of banks loaded
+--   count           the number of banks
 --   log             warnings, in order
+-- A file too small to hold a bank is left out here. One that turns out
+-- not to hold a bank when it is read is logged then and left out from
+-- then on.
 function M.load(dir, headerless)
 	dir = dir or M.Dir
 	local banks = { data = {}, file = {}, dir = {}, highest = 0, count = 0, log = {} }
+	local listed = false
 	local function warn(fmt, ...)
-		banks.log[#banks.log + 1] = fmt:format(...)
+		local line = fmt:format(...)
+		banks.log[#banks.log + 1] = line
+		if listed then print(line) end	-- a bank read after the boot's log
+	end
+	local function holds_bank(size)
+		return size >= M.FileSize or (headerless and size == M.BankSize)
 	end
 
 	local function load_entry(path, name, attrs, depth)
@@ -236,9 +247,7 @@ function M.load(dir, headerless)
 			return
 		end
 
-		local data = read_bank(path .. "/" .. name, headerless, warn)
-		if data then
-			banks.data[index] = data
+		if attrs.mode == "file" and holds_bank(attrs.size) then
 			banks.file[index] = name
 			banks.dir[index] = path
 			if index > banks.highest then banks.highest = index end
@@ -248,6 +257,29 @@ function M.load(dir, headerless)
 		end
 	end
 
+	-- A bank is read when first asked for; one that is not a bank is
+	-- taken out of the list
+	setmetatable(banks.data, { __index = function(data, index)
+		local name = banks.file[index]
+		if not name then return nil end
+		local path = banks.dir[index] .. "/" .. name
+		local voices = read_bank(path, headerless, warn)
+		if voices then
+			rawset(data, index, voices)
+			return voices
+		end
+		warn("%s: Invalid size or format", path)
+		banks.file[index], banks.dir[index] = nil, nil
+		banks.count = banks.count - 1
+		if index == banks.highest then
+			banks.highest = 0
+			for i in pairs(banks.file) do
+				if i > banks.highest then banks.highest = i end
+			end
+		end
+		return nil
+	end })
+
 	if lfs.attributes(dir, "mode") ~= "directory" then
 		warn("Directory %s not found", dir)
 		return banks
@@ -255,6 +287,17 @@ function M.load(dir, headerless)
 	for name, attrs in lfs.entries(dir) do
 		load_entry(dir, name, attrs, 0)
 	end
+	listed = true
+	return banks
+end
+
+-- Reads every bank not read yet (as the boot did before banks were read
+-- when first asked for): the warnings go to banks.log
+function M.load_all(banks)
+	local indices = {}
+	for i in pairs(banks.file) do indices[#indices + 1] = i end
+	table.sort(indices)
+	for _, i in ipairs(indices) do local _ = banks.data[i] end
 	return banks
 end
 
@@ -361,7 +404,7 @@ function M.add(banks, data, name)
 	local index = banks.highest + 1
 	if index > M.MaxBank then
 		index = 1
-		while index <= M.MaxBank and banks.data[index] do index = index + 1 end
+		while index <= M.MaxBank and banks.file[index] do index = index + 1 end
 	end
 	if index > M.MaxBank then return nil, "no bank number free" end
 	local file = ("%06d_%s.syx"):format(index + 1, name)
@@ -377,20 +420,20 @@ end
 -- there is no other
 function M.next_up(banks, index)
 	for i = index + 1, banks.highest do
-		if banks.data[i] then return i end
+		if banks.file[i] and banks.data[i] then return i end
 	end
 	for i = 0, index - 1 do
-		if banks.data[i] then return i end
+		if banks.file[i] and banks.data[i] then return i end
 	end
 	return index
 end
 
 function M.next_down(banks, index)
 	for i = index - 1, 0, -1 do
-		if banks.data[i] then return i end
+		if banks.file[i] and banks.data[i] then return i end
 	end
 	for i = banks.highest, index + 1, -1 do
-		if banks.data[i] then return i end
+		if banks.file[i] and banks.data[i] then return i end
 	end
 	return index
 end

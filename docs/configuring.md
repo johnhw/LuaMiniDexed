@@ -310,6 +310,11 @@ Voice banks are 32-voice DX7 `.syx` files in `SD:/sysex/voice/`, in sub-folders 
 like. A number at the start of the name sets the bank number (`000003_brass.syx` is
 bank 3).
 
+At boot only the folder is listed. Each bank is read the first time one of its voices is
+used, so a big library does not slow the boot. A file too small to be a bank is logged at
+boot. A file that turns out not to hold a bank is logged when it is first used, and is
+skipped from then on.
+
 Ways to get voices in:
 
 - **Edit Voice → Store** saves the current voice into a bank slot.
