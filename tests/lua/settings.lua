@@ -46,6 +46,7 @@ function M.run(log)
 
 	settle()
 	local start = checkpoint.take()
+	fx.apply(nil)		-- no performance's own effect values (they win over settings)
 	check(next(config.changes()) == nil, "no changes at first")
 	local ok, err = config.set("midi.nothing", 1)
 	check(ok == nil and err:find("not a setting"), "not a setting")

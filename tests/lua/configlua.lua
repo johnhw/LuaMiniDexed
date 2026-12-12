@@ -217,7 +217,7 @@ function M.run(log)
 
 	-- The system's file: a copy is kept of the last one that ran, and used
 	-- when the file does not
-	local file, last_good, current = config.File, config.LastGood, config.current
+	local file, last_good, current, loaded = config.File, config.LastGood, config.current, config.loaded
 	config.File, config.LastGood = Dir .. "/system.lua", Dir .. "/system.last-good.lua"
 	os.remove(config.LastGood)
 	c, w, e = load([[ sound.device = "i2s" ]], config.File)
@@ -232,7 +232,7 @@ function M.run(log)
 	check("system: missing, last good", c.sound.device, "i2s")
 	os.remove(config.File)
 	os.remove(config.LastGood)
-	config.File, config.LastGood, config.current = file, last_good, current
+	config.File, config.LastGood, config.current, config.loaded = file, last_good, current, loaded
 
 	os.remove(File)
 
