@@ -31,7 +31,7 @@ The card then holds:
 | `performance/` | More performances, in banks |
 | `sysex/voice/` | Voice banks (`.syx`, 32 voices each) |
 | `hardware/` | Ready-made settings for known boards |
-| `lua/` | The Lua modules, and your scripts in `lua/scripts/` |
+| `lua/` | Your scripts in `lua/scripts/`, and any module you replace (the modules are built in) |
 
 ## 2. Pick your hardware
 

@@ -1,7 +1,8 @@
 #!/bin/bash
 #
-# The Lua modules on the SD card (SD:/lua/, as a release has them, from
-# lua/embed.py --sd) and the built-in ones as the fallback:
+# Copies of the Lua modules on the SD card (SD:/lua/, from lua/embed.py
+# --sd, which qemu/make-sd.sh puts there with SD_LUA=copies) and the
+# built-in ones as the fallback:
 #
 #   shipped  all modules from the SD card, no warning
 #   edited   an edited module (main.lua) is the one that runs
@@ -40,7 +41,7 @@ check() {
 	[ $ok = 1 ] && echo "sdlua $name: as expected" || STATUS=1
 }
 mksd() {
-	"$REPO/qemu/make-sd.sh" "$@" >/dev/null || { echo "sdlua: qemu/make-sd.sh failed"; exit 1; }
+	SD_LUA=copies "$REPO/qemu/make-sd.sh" "$@" >/dev/null || { echo "sdlua: qemu/make-sd.sh failed"; exit 1; }
 }
 run() {
 	LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/sdlua.cmd" >/dev/null || STATUS=1
@@ -104,5 +105,5 @@ mcopy -s -i "$IMG" ::/lua "$OUT/sdlua-back/"
 rm -rf "$OUT/sdlua-back/lua/tests"
 diff -r "$OUT/sdlua" "$OUT/sdlua-back/lua" > /dev/null || { echo "sdlua restore-all: SD:/lua/ is not as shipped"; STATUS=1; }
 
-mksd	# back to the default
+"$REPO/qemu/make-sd.sh" >/dev/null	# back to the default (no copies)
 exit $STATUS

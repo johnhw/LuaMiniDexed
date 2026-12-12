@@ -16,10 +16,11 @@
 #   lua-sync           bring the card's Lua modules (SD:/lua/) up to date
 #                      with the build clone, then reboot (--no-reboot: not)
 #
-# The Lua modules on the card take the place of the kernel's built-in ones,
-# even when they come from an older build (the kernel only warns, in the
-# log). So a kernel alone, with the old modules on the card, runs the old
-# Lua. lua-sync makes them from the clone the kernel came from (--clone,
+# A release has no Lua modules on the card (they are built in). Any there
+# (put with "lua", or lua.restore_modules) take the place of the kernel's
+# built-in ones, even when they come from an older build (the kernel only
+# warns, in the log). So a kernel alone, with old modules on the card, runs
+# the old Lua. lua-sync makes them from the clone the kernel came from (--clone,
 # default: the folder above the kernel's sdcard/, or ~/build/MiniDexed),
 # checks their build stamp is the kernel's, then for each module on the card:
 #   - a copy as a release has it (its hash is in the card's MANIFEST, or the

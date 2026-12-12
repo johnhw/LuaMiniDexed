@@ -30,6 +30,9 @@
 #   SD_SOUND   sound.device (default null)
 #   SD_VOICES  test (default): the voice bank test cases are also the banks
 #              in use (SD:/sysex/voice); none: no banks there
+#   SD_LUA     none (default): no copies of the Lua modules on the card, as
+#              a release has none; copies: all of them in SD:/lua/ (from
+#              lua/embed.py --sd, with BUILD and MANIFEST: tests/run-sdlua.sh)
 #
 # Needs dosfstools (mkfs.vfat) and mtools (mcopy, mmd); no root required
 # (and sfdisk for SD_PART).
@@ -129,11 +132,14 @@ python3 "$REPO/tests/gen-midi-tests.py" "$OUT/midi-body.cmd"
 python3 "$REPO/tests/gen-parse-tests.py" "$OUT/parse-body.cmd"
 python3 "$REPO/tests/gen-menu-tests.py" "$OUT/menu-body.cmd"
 mcopy -i "$MT" "$OUT/midi-body.cmd" "$OUT/parse-body.cmd" "$OUT/menu-body.cmd" ::/test/cmd/
-# The Lua modules, as a release has them (lua/embed.py --sd), so that the
-# tests run from the SD card's copies
+# The Lua modules as copies to edit (lua/embed.py --sd: qemu/out/sdlua/ is
+# also what tests/run-sdlua.sh compares with); on the card only with
+# SD_LUA=copies
 rm -rf "$OUT/sdlua" && (cd "$REPO/src" && python3 lua/embed.py --sd "$OUT/sdlua" lua/*.lua lua/*/*.lua)
 mmd -i "$MT" ::/lua
-mcopy -s -i "$MT" "$OUT"/sdlua/* ::/lua/
+if [ "${SD_LUA:-none}" = copies ]; then
+	mcopy -s -i "$MT" "$OUT"/sdlua/* ::/lua/
+fi
 mmd -i "$MT" ::/lua/tests
 mcopy -i "$MT" "$REPO"/tests/lua/*.lua ::/lua/tests/	# require "tests.NAME"
 if [ -d "$QDIR/extra" ] && [ -n "$(ls -A "$QDIR/extra")" ]; then

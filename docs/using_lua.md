@@ -503,11 +503,17 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
   - `hooks`, `sched`, `curves` and `actions`;
   - `synth`, `midi`, `menu`, `performance` and `display`;
   - `config.current`: the settings, as loaded.
-- **Replacing a module:** a file in `SD:/lua/` replaces the built-in module of the same
-  name, so you can change any part of MiniDexed without rebuilding. Set
-  `lua.restore_modules = true` once to copy all the built-in modules there to start from.
-  Safe mode ignores these files. After a kernel update, the modules that came with an
-  older release and were never edited are skipped, and the new kernel's own are used.
-  Modules you edited are still used, with a warning in the log.
+- **Replacing a module:** the modules are built into the kernel, and the card has no
+  copies of them. To change one without rebuilding, copy its source file from `src/lua/`
+  into `SD:/lua/`, keeping its folder (`src/lua/menu.lua` goes to `SD:/lua/menu.lua`),
+  then edit it. A file there replaces the built-in module of the same name.
+  - **Boot time:** a module read from the card takes longer than a built-in one. All of
+    them together add about 200 ms to the boot, so copy only the ones you change.
+  - **All of them:** set `lua.restore_modules = true` once to write every built-in module
+    there as a starting point.
+  - **Safe mode** ignores these files.
+  - **Kernel updates:** modules written for an older release and never edited are
+    skipped, and the new kernel's own are used. Modules you edited are still used, with
+    a warning in the log.
 - **Examples:** `examples/scripts/` has complete scripts: transpose, spread, autochord
   and arpeggio.
