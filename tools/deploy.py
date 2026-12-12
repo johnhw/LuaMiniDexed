@@ -124,6 +124,23 @@ def fetch(ftp, rpath):
 	return buf.getvalue()
 
 
+def names_in(ftp, rdir):
+	"""The names in a remote folder (empty if it is not there). lua-sync
+	fetches only files that are there: after a run of RETRs of missing
+	files the card's FTP server refuses data connections."""
+	lines = []
+	here = ftp.pwd()
+	try:
+		ftp.cwd(rdir)		# LIST lists the working folder (see "ls")
+		ftp.dir(lines.append)
+	except ftplib.Error:
+		return set()
+	finally:
+		ftp.cwd(here)
+	return {line.split(None, 3)[3] for line in lines if len(line.split(None, 3)) == 4
+		and "<DIR>" not in line}
+
+
 def clone_of(kernel, clone):
 	if clone:
 		return clone
@@ -171,14 +188,20 @@ def lua_sync(ftp, clone, kernel):
 					return False
 		with open(os.path.join(out, "MANIFEST"), "rb") as f:
 			new = manifest(f.read())
-		card_build = fetch(ftp, remote("lua/BUILD"))
-		card_manifest = fetch(ftp, remote("lua/MANIFEST"))
+		present = {}		# folder under lua/ -> the files there
+		def on_card(path):
+			folder, _, name = path.rpartition("/")
+			if folder not in present:
+				present[folder] = names_in(ftp, remote("lua/" + folder if folder else "lua"))
+			return name in present[folder]
+		card_build = fetch(ftp, remote("lua/BUILD")) if on_card("BUILD") else None
+		card_manifest = fetch(ftp, remote("lua/MANIFEST")) if on_card("MANIFEST") else None
 		old = manifest(card_manifest) if card_manifest is not None else None
 		backup = os.path.join(clone, "sdcard", time.strftime("lua-backup-%Y%m%d-%H%M%S"))
 		replaced = same = 0
 		kept = []
 		for path in sorted(new):
-			card = fetch(ftp, remote("lua/" + path))
+			card = fetch(ftp, remote("lua/" + path)) if on_card(path) else None
 			if card is None:
 				continue
 			sha = hashlib.sha1(card).hexdigest()

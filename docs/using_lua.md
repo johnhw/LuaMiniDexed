@@ -508,7 +508,7 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
   into `SD:/lua/`, keeping its folder (`src/lua/menu.lua` goes to `SD:/lua/menu.lua`),
   then edit it. A file there replaces the built-in module of the same name.
   - **Boot time:** a module read from the card takes longer than a built-in one. All of
-    them together add about 200 ms to the boot, so copy only the ones you change.
+    them together add about 150 ms to the boot (on a Pi 4), so copy only the ones you change.
   - **All of them:** set `lua.restore_modules = true` once to write every built-in module
     there as a starting point.
   - **Safe mode** ignores these files.
