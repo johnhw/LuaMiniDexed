@@ -8,7 +8,20 @@
 -- (attrib) and the 8.3 name (altname, "" if the same as the name).
 
 local ffi = require "ffi"
-local native = require "native"
+-- the natives, each followed by a watchdog kick: a card can stall for a
+-- second, which is not Lua stuck (main.lua does the same for io)
+local native
+do
+	local N = require "native"
+	local kick = N.md_watchdog_kick
+	local function after(...) kick() return ... end
+	native = setmetatable({}, { __index = function(t, k)
+		local fn = N[k]
+		local wrapped = function(...) return after(fn(...)) end
+		rawset(t, k, wrapped)
+		return wrapped
+	end })
+end
 local bit = require "bit"
 
 local M = {}

@@ -3,8 +3,9 @@
 --
 -- Notes come in on umidi1 (md_midi_inject); TG 0 plays them or not as its
 -- devices say (md_test_tg_applied: the key downs applied). Messages played
--- by scripts and the panic CCs reach it whatever its devices. Leaves TG 0
--- taking any device, silent.
+-- by scripts and the panic CCs reach it whatever its devices; a panic CC
+-- on any channel reaches a TG whose channel is off. Leaves TG 0 taking any
+-- device, silent.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -97,6 +98,25 @@ function M.run(log)
 	check(try(65), "a list with umidi1")
 	midi.tg_device(0, "")
 	check(midi.tg_device_text(0) == "" and try(66), "any again")
+
+	-- a TG whose channel is off (scripts play it): a panic CC on any
+	-- channel reaches it; a TG on another channel it does not
+	local Disabled = require("channels").Disabled
+	local ch0, ch1 = synth.get(0, "channel"), synth.get(1, "channel")
+	synth.set(0, "channel", Disabled)
+	synth.set(1, "channel", 3)
+	N.md_keydown(0, 67, 100)
+	N.md_keydown(1, 67, 100)
+	wait_ms(10)
+	local _, off_down = synth.voice_count(0)
+	inject(0xB0 + 9, 120, 0)		-- channel 10: neither TG's
+	local _, off_after = synth.voice_count(0)
+	local _, other_after = synth.voice_count(1)
+	check(off_down >= 1 and off_after == 0, "channel off: a panic CC on any channel reaches it")
+	check(other_after >= 1, "a TG on another channel: not reached")
+	N.md_tg_control(1, midi.Control.panic, 0)
+	synth.set(0, "channel", ch0)
+	synth.set(1, "channel", ch1)
 
 	N.md_tg_control(0, midi.Control.panic, 0)
 	log(("%d failed checks"):format(failed))

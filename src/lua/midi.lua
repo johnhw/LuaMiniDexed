@@ -595,12 +595,15 @@ local function base(device, data, n, cable)
 		return tg_sysex(data, n, device, cable)
 	end
 
-	local any_device = device == "script" or (kind == ControlChange and PanicCC[data[1]])
+	-- a panic CC reaches the TGs of every device, and on any channel the
+	-- TGs whose channel is off (only scripts play those)
+	local panic_cc = kind == ControlChange and PanicCC[data[1]]
+	local any_device = device == "script" or panic_cc
 	local checked = false
 	for tg = 0, md_tg_count() - 1 do
 		local tgch = tg_channel(tg)
 		local only = tg_devices[tg]
-		if (tgch == ch or tgch == Omni)
+		if (tgch == ch or tgch == Omni or (panic_cc and tgch == Disabled))
 		   and (only == nil or any_device or only[device])
 		   and tg_message(tg, tgch, kind, ch, data, n) == "system"
 		   and not checked then

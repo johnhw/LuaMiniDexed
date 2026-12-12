@@ -17,6 +17,10 @@ do
 	local native = require "native"
 	local kick = native.md_watchdog_kick
 	local function after(...) kick() return ... end
+	for _, name in ipairs { "remove", "rename" } do
+		local fn = os[name]
+		os[name] = function(...) return after(fn(...)) end
+	end
 	local open = io.open
 	local file
 	io.open = function(...)
