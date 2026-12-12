@@ -1,8 +1,27 @@
-# MiniDexed ![Github Build Status](https://github.com/probonopd/MiniDexed/actions/workflows/build.yml/badge.svg)
+# LuaMiniDexed 
 
 ![minidexed](https://user-images.githubusercontent.com/2480569/161813414-bb156a1c-efec-44c0-802a-8926412a08e0.jpg)
 
 MiniDexed is a FM synthesizer closely modeled on the famous DX7 by a well-known Japanese manufacturer running on a bare metal Raspberry Pi (without a Linux kernel or operating system). On Raspberry Pi 2 and larger, it can run 8 tone generators, not unlike the TX816/TX802 (8 DX7 instances without the keyboard in one box). [Featured by HACKADAY](https://hackaday.com/2022/04/19/bare-metal-gives-this-pi-some-classic-synths/), [Adafruit](https://blog.adafruit.com/2022/04/25/free-yamaha-dx7-synth-emulator-on-a-raspberry-pi/), [The MagPi magazine](https://magpi.raspberrypi.com/articles/mini-dexed) (Issue 142 June 2024, [PDF](https://magpi.raspberrypi.com/issues/142)) and [Synth Geekery](https://www.youtube.com/watch?v=TDSy5nnm0jA).
+
+# Lua adaptation 
+
+This version replaces most of the core C++ with LuaJIT (configuration, UI, MIDI, voice management, etc.) while keeping the audio processing stream in C++. This makes it easy to configure and extend the system, including at runtime, and allows for more complex MIDI processing, note filtering, and other features to be implemented in simple Lua scripts. This version is *experimental* and while it implements all of the original features in theory, it may well have introduced new bugs or deviations in behaviour. Basic DX7 synthesis should not have changed, however. 
+
+This version also adds an alternative Dattorro-style reverb, basic chorus, delay and EQ. These are implemented in C++ and can be configured from Lua scripts.
+
+What this version can do:
+
+- Settings (`minidexed.lua`) and performances (`performance.lua`) are Lua files. `tools/ini2lua.py` converts old `.ini` files.
+- The menus, MIDI handling, controls and displays are Lua modules that you can read and change.
+- Your own scripts load from the SD card at boot, or over MIDI SysEx while it runs. They can filter or make notes, add menus and actions, and change performances. `examples/scripts/` has transposition, chords, arpeggios and TG spread.
+- A scheduler, event hooks and audio-rate curves let scripts build arpeggiators, LFOs and sweeps. A table interpolator in the C++ audio path allows for smooth audio-rate parameter changes.
+- Each TG can be delayed by 0-50 ms, to layer it just behind another.
+- A failing script falls back to the built-in handling, and MIDI panic or System Reset restores a known good state. 
+- LEDs can be configured system status and MIDI activity.
+- Multiple rotary encoders and GPIO buttons can be used with flexible mapping to any action, including MIDI messages, menu navigation, and Lua script actions.
+- Updates over Wi-Fi by FTP (`tools/deploy.py`).
+- See [Quick start](docs/quickstart.md), [Configuring](docs/configuring.md) and [Using Lua](docs/using_lua.md).
 
 ## Demo songs
 
