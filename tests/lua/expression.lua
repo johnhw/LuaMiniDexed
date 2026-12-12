@@ -56,7 +56,13 @@ function M.run(log)
 
 	N.md_tg_control(0, midi.Control.panic, 0)
 	wait_ms(30)
-	check(peak(10) < 1e-4, "silent")
+	-- an earlier test's notes may still be dying away (the effects too)
+	local quiet, limit = peak(10) < 1e-4, N.md_clock_us() + 500000
+	while not quiet and N.md_clock_us() < limit do
+		N.md_watchdog_kick()
+		quiet = peak(10) < 1e-4
+	end
+	check(quiet, "silent")
 
 	N.md_keydown(0, 60, 100)
 	N.md_keydown(0, 67, 100)

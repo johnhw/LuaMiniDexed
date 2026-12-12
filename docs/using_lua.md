@@ -535,6 +535,11 @@ Pass `format = function(v) return v .. " ms" end` to change how the value is sho
 
 `menu.message("Echo", "Repeats", "4")` shows a short message, then puts the screen back.
 
+To rework the menus as a whole (reorder, rename, drop items, change a value's range or
+how it shows), copy `src/lua/menus.lua` to `SD:/lua/menus.lua` and edit it there. It
+holds only the menus' data: the layout (`build`), the ranges (`TGParameters` and the
+rest) and the formats. The handlers and navigation stay in `menu.lua`.
+
 ### A new action for buttons
 
 Actions are what buttons and encoders run (see [configuring.md](configuring.md)). A
@@ -679,7 +684,7 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
   a summary of what it offers. The useful ones for scripts are:
   - `hooks`, `sched`, `curves` and `actions`;
   - `synth`, `midi`, `menu`, `performance` and `display`;
-  - `config.current`: the settings, as loaded.
+  - `config.current`: the settings (`config.set` changes one while running).
 - **Replacing a module:** the modules are built into the kernel, and the card has no
   copies of them. To change one without rebuilding, copy its source file from `src/lua/`
   into `SD:/lua/`, keeping its folder (`src/lua/menu.lua` goes to `SD:/lua/menu.lua`),
