@@ -87,6 +87,53 @@ git -C LuaJIT checkout <pinned commit>   # git ls-tree HEAD LuaJIT shows it
 `make` applies `src/patches/luajit-baremetal.diff` to the checkout
 automatically. The checkout then shows as modified; that's expected.
 
+## Refreshing a Pi during development
+
+**The Lua modules on the SD card take the place of the kernel's built-in ones,
+even when they come from an older build.** A card made by `notes/make-hw-sd.sh`
+(or a release) has a copy of every module in `SD:/lua/`. A new kernel alone,
+with the old copies on the card, runs the new C++ with the old Lua: new
+settings and performance fields are skipped (with only a warning in the log),
+and new Lua functions are missing. The kernel warns about the mismatch in the
+log only, which on HDMI or with no serial console nobody sees.
+
+For a clean refresh, every time:
+
+1. Build from a clone that matches the repository exactly. The sync script
+   removes files deleted from the repository; a stray file in `src/lua/` is
+   built into the kernel and the card.
+   ```
+   notes/sync-to-build-clone.sh ~/build/MiniDexed
+   ~/build/MiniDexed/notes/build-hw-all.sh ~/build/MiniDexed 4
+   ```
+2. Deploy the kernel and the modules together:
+   ```
+   MINIDEXED_IP=<address> tools/deploy.py kernel
+   ```
+   It makes the modules from the same clone, refuses if their build stamp is
+   not the kernel's, replaces the card's unedited copies (saving them in
+   `~/build/MiniDexed/sdcard/lua-backup-TIME/`), keeps edited ones with a
+   warning, writes `SD:/lua/BUILD` and `SD:/lua/MANIFEST`, then reboots.
+3. After a change to the Lua modules only (no kernel build), use
+   `tools/deploy.py lua-sync`. It still checks the modules against the
+   clone's kernel, so rebuild the kernel first if `src/lua/` changed:
+   the built-in modules are the fallback when a card module fails.
+4. To check what the Pi is running without a serial console, have
+   `SD:/lua/startup.lua` write a file a few seconds after boot
+   (`require("sched").after(5000, ...)`) with what you need, e.g.
+   `require("synth").params.delay.max` (the kernel's C++) and
+   `type(require("synth").eq)` (the Lua), and fetch it with
+   `tools/deploy.py get`. Put the normal `startup.lua` back afterwards.
+
+`SD:/lua/MANIFEST` lists each module's SHA-1 as the release has it: that is
+how `deploy.py` tells an unedited copy from your own edit. Cards made before
+it existed have only `BUILD`; their modules are all taken as unedited copies
+(and backed up before they are replaced).
+
+To run only the built-in modules, delete `SD:/lua/*.lua` except your own
+files (`startup.lua`, `scripts/`); with `lua.restore_modules = true` the
+kernel writes them back, matching it, at the next boot.
+
 ## Hardware build (all Pi models)
 
 ```

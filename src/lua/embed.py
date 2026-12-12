@@ -19,9 +19,12 @@
 # usage: embed.py OUT.S OUTDIR lua/config.lua lua/properties.lua ...
 #        embed.py --sd DIR lua/config.lua ...
 #   --sd: the modules for the SD card instead, where require() finds them
-#   (DIR/name.lua, DIR/foo/bar.lua for "foo.bar"), and DIR/BUILD, the build
-#   stamp: the kernel warns when it is not its own (other modules)
+#   (DIR/name.lua, DIR/foo/bar.lua for "foo.bar"), DIR/BUILD, the build
+#   stamp: the kernel warns when it is not its own (other modules), and
+#   DIR/MANIFEST, each file's SHA-1 and path ("sha1  foo/bar.lua"), which
+#   tools/deploy.py uses to tell a release copy from an edited file
 
+import hashlib
 import os
 import sys
 import zlib
@@ -62,6 +65,7 @@ def build_stamp(modules):
 
 def write_sd(out_dir, files):
     modules = []
+    manifest = []
     for path in files:
         with open(path, "rb") as f:
             data = f.read()
@@ -71,8 +75,11 @@ def write_sd(out_dir, files):
         with open(target, "wb") as f:
             f.write(data)
         modules.append((name, data))
+        manifest.append(f"{hashlib.sha1(data).hexdigest()}  {name.replace('.', '/')}.lua\n")
     with open(os.path.join(out_dir, "BUILD"), "w") as f:
         f.write(f"{build_stamp(modules):08X}\n")
+    with open(os.path.join(out_dir, "MANIFEST"), "w") as f:
+        f.write("".join(sorted(manifest)))
 
 
 def main():

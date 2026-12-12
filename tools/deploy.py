@@ -10,8 +10,24 @@
 #                      with them, in a few seconds. Names under src/lua/
 #                      keep their folders (src/lua/a/b.lua: SD:/lua/a/b.lua).
 #   kernel [FILE]      copy the Pi 4 kernel (default
-#                      ~/build/MiniDexed/sdcard/kernel8-rpi4.img) and reboot
-#                      (FTP's BYE)
+#                      ~/build/MiniDexed/sdcard/kernel8-rpi4.img), bring the
+#                      card's Lua modules up to date with it (lua-sync), and
+#                      reboot (FTP's BYE). --no-lua: the kernel only.
+#   lua-sync           bring the card's Lua modules (SD:/lua/) up to date
+#                      with the build clone, then reboot (--no-reboot: not)
+#
+# The Lua modules on the card take the place of the kernel's built-in ones,
+# even when they come from an older build (the kernel only warns, in the
+# log). So a kernel alone, with the old modules on the card, runs the old
+# Lua. lua-sync makes them from the clone the kernel came from (--clone,
+# default: the folder above the kernel's sdcard/, or ~/build/MiniDexed),
+# checks their build stamp is the kernel's, then for each module on the card:
+#   - a copy as a release has it (its hash is in the card's MANIFEST, or the
+#     card has no MANIFEST but has a BUILD): replaced;
+#   - edited (not as in the card's MANIFEST): kept, with a warning;
+#   - not there: left out (the built-in one, the same, is used).
+# Then the new BUILD and MANIFEST are copied. Each file replaced is saved
+# first in CLONE/sdcard/lua-backup-TIME/.
 #   put LOCAL REMOTE   copy a file (REMOTE from the card's root, e.g.
 #                      minidexed.lua or test/cmd/x.cmd)
 #   get REMOTE [LOCAL] copy a file from the card
@@ -25,15 +41,21 @@
 
 import argparse
 import ftplib
+import glob
+import hashlib
+import io
 import os
 import subprocess
 import sys
+import tempfile
+import time
 
 User, Password = "admin", "admin"
 Root = "/SD"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SrcLua = os.path.normpath(os.path.join(HERE, "..", "src", "lua"))
-DefaultKernel = os.path.expanduser("~/build/MiniDexed/sdcard/kernel8-rpi4.img")
+DefaultClone = os.path.expanduser("~/build/MiniDexed")
+DefaultKernel = os.path.join(DefaultClone, "sdcard", "kernel8-rpi4.img")
 
 
 def connect(ip, port):
@@ -91,6 +113,99 @@ def lua_name(path):
 	return os.path.basename(path)
 
 
+def fetch(ftp, rpath):
+	"""A remote file's bytes, or None if it is not there"""
+	buf = io.BytesIO()
+	try:
+		ftp.retrbinary("RETR " + rpath, buf.write)
+	except ftplib.Error:
+		return None
+	return buf.getvalue()
+
+
+def clone_of(kernel, clone):
+	if clone:
+		return clone
+	d = os.path.dirname(os.path.abspath(kernel))
+	if os.path.basename(d) == "sdcard":
+		return os.path.dirname(d)
+	return DefaultClone
+
+
+def build_modules(clone, out):
+	"""The clone's modules as a release has them (lua/embed.py --sd), in
+	out; returns their build stamp"""
+	src = os.path.join(clone, "src")
+	files = sorted(os.path.relpath(f, src) for f in
+		       glob.glob(os.path.join(src, "lua", "*.lua")) +
+		       glob.glob(os.path.join(src, "lua", "*", "*.lua")))
+	if not files:
+		sys.exit(f"deploy: no Lua modules in {src}/lua")
+	subprocess.run([sys.executable, os.path.join("lua", "embed.py"), "--sd", out] + files,
+		       cwd=src, check=True)
+	with open(os.path.join(out, "BUILD")) as f:
+		return f.read().strip()
+
+
+def manifest(data):
+	"""MANIFEST's text as { path: sha1 }"""
+	m = {}
+	for line in data.decode(errors="replace").splitlines():
+		parts = line.split(None, 1)
+		if len(parts) == 2:
+			m[parts[1].strip()] = parts[0]
+	return m
+
+
+def lua_sync(ftp, clone, kernel):
+	"""Brings the card's Lua modules up to date (see the top); False if
+	they do not match the kernel"""
+	with tempfile.TemporaryDirectory() as out:
+		stamp = build_modules(clone, out)
+		if kernel:
+			with open(kernel, "rb") as f:
+				if (stamp.encode() + b"\0") not in f.read():
+					print(f"deploy: the modules of {clone} (build {stamp}) are not "
+					      f"{kernel}'s: rebuild the kernel, or give --clone")
+					return False
+		with open(os.path.join(out, "MANIFEST"), "rb") as f:
+			new = manifest(f.read())
+		card_build = fetch(ftp, remote("lua/BUILD"))
+		card_manifest = fetch(ftp, remote("lua/MANIFEST"))
+		old = manifest(card_manifest) if card_manifest is not None else None
+		backup = os.path.join(clone, "sdcard", time.strftime("lua-backup-%Y%m%d-%H%M%S"))
+		replaced = same = 0
+		kept = []
+		for path in sorted(new):
+			card = fetch(ftp, remote("lua/" + path))
+			if card is None:
+				continue
+			sha = hashlib.sha1(card).hexdigest()
+			if sha == new[path]:
+				same += 1
+				continue
+			release = old.get(path) == sha if old is not None else card_build is not None
+			if not release:
+				kept.append(path)
+				continue
+			dest = os.path.join(backup, path)
+			os.makedirs(os.path.dirname(dest), exist_ok=True)
+			with open(dest, "wb") as f:
+				f.write(card)
+			with open(os.path.join(out, path), "rb") as f:
+				ftp.storbinary("STOR " + remote("lua/" + path), f)
+			replaced += 1
+		if replaced or same or kept or card_build is not None:
+			for name in ("BUILD", "MANIFEST"):
+				with open(os.path.join(out, name), "rb") as f:
+					ftp.storbinary("STOR " + remote("lua/" + name), f)
+		print(f"lua-sync: build {stamp}: {replaced} module(s) replaced, {same} already "
+		      f"up to date" + (f"; the old ones saved in {backup}" if replaced else ""))
+		for path in kept:
+			print(f"lua-sync: SD:/lua/{path} is edited: kept (it may not work with this kernel)")
+		return True
+
+
 def console_reset():
 	subprocess.run([sys.executable, os.path.join(HERE, "hwconsole.py"), "send",
 			"-t", "15", "-u", "Lua main started|Safe mode", "reset"], check=False)
@@ -106,6 +221,11 @@ def main():
 	s.add_argument("files", nargs="+")
 	s = sub.add_parser("kernel")
 	s.add_argument("file", nargs="?", default=DefaultKernel)
+	s.add_argument("--no-lua", action="store_true")
+	s.add_argument("--clone")
+	s = sub.add_parser("lua-sync")
+	s.add_argument("--clone", default=DefaultClone)
+	s.add_argument("--no-reboot", action="store_true")
 	s = sub.add_parser("put")
 	s.add_argument("local")
 	s.add_argument("remote")
@@ -129,8 +249,20 @@ def main():
 		if not a.no_reset:
 			console_reset()
 	elif a.cmd == "kernel":
+		if not a.no_lua and not lua_sync(ftp, clone_of(a.file, a.clone), a.file):
+			close(ftp)
+			sys.exit(1)
 		put(ftp, a.file, remote(os.path.basename(a.file)))
 		bye(ftp)
+	elif a.cmd == "lua-sync":
+		kernel = os.path.join(a.clone, "sdcard", "kernel8-rpi4.img")
+		ok = lua_sync(ftp, a.clone, kernel if os.path.exists(kernel) else None)
+		if ok and not a.no_reboot:
+			bye(ftp)
+		else:
+			close(ftp)
+		if not ok:
+			sys.exit(1)
 	elif a.cmd == "put":
 		put(ftp, a.local, remote(a.remote))
 		close(ftp)

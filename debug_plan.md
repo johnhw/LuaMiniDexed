@@ -30,8 +30,10 @@ Each method is much faster than the one before it:
 
 1. **SD card swap** (slow): only for the first boot, and to recover if the network is down.
 2. **FTP over Wi-Fi** (`network.ftp = true`; user `admin`, password `admin`):
-   - Upload `kernel8-rpi4.img` and send `BYE`, which reboots the Pi. A new kernel is
-     running in about 30 s.
+   - `tools/deploy.py kernel` uploads `kernel8-rpi4.img`, brings the card's Lua modules
+     up to date with it, and sends `BYE`, which reboots the Pi. A new kernel is running
+     in about 30 s. Never upload the kernel alone: see "Refreshing a Pi during
+     development" in `notes/build.md`.
 3. **A Lua module over FTP plus a console `reset`:**
    - `SD:/lua/NAME.lua` takes the place of the built-in module.
    - `reset` restarts Lua and reads the module and the settings again. It takes a few

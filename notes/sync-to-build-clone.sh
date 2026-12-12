@@ -6,6 +6,8 @@
 # Why: a checkout kept on a Windows drive has CRLF line endings (bash cannot
 # run CRLF scripts), and building there from WSL is slow. Text files are copied with CRLF converted to LF. Only files
 # whose content differs are written, so make does not rebuild everything.
+# Files deleted from this tree are deleted from the clone too: those the
+# clone's git tracks, and those an earlier sync copied (.git/synced-files).
 # Submodules (circle-stdlib, Synth_Dexed, CMSIS_5) are not touched: the clone
 # has its own, set up with ./submod.sh.
 #
@@ -41,10 +43,16 @@ for f in sorted(srcfiles):
     if f.endswith('.sh') or (mode & 0o111 and data.startswith(b'#!')):
         os.chmod(target, 0o755)
     print('updated', f); written += 1
-# files tracked in the clone that no longer exist in the source tree
+# files that no longer exist in the source tree: those tracked in the clone,
+# and those an earlier sync copied there (listed in .git/synced-files)
 tracked = subprocess.run(['git', '-C', dst, 'ls-files', '-z'], capture_output=True,
                          check=True).stdout.decode().split('\0')
-for f in tracked:
+listing = os.path.join(dst, '.git', 'synced-files')
+try:
+    tracked += open(listing).read().split('\0')
+except OSError:
+    pass
+for f in sorted(set(tracked)):
     if f and f not in srcfiles and os.path.isfile(os.path.join(dst, f)) \
        and not os.path.exists(os.path.join(src, f)):
         os.remove(os.path.join(dst, f)); print('removed', f); removed += 1
@@ -57,5 +65,6 @@ for f in tracked:
                     os.remove(d)
                     obj = d[:-2] + '.o'
                     if os.path.exists(obj): os.remove(obj)
+open(listing, 'w').write('\0'.join(sorted(srcfiles)))
 print(f'sync: {written} file(s) updated, {removed} removed -> {dst}')
 PY
