@@ -126,6 +126,7 @@ end
 -- commands meanwhile, as C++ did the whole request in one main-loop pass)
 -- The start-up performance waits to be applied (M.apply_startup)
 local startup = false
+local booted = false		-- the first performance applied (a boot mark)
 
 function M.busy()
 	if job or startup then return true end
@@ -345,6 +346,10 @@ local function apply(p)
 	end
 	if M.fade_ms > 0 then N.md_fade(1, M.fade_ms) end
 	S.display_changed()
+	if not booted then
+		booted = true
+		N.md_boot_mark("performance applied")
+	end
 	hooks.run("performance.applied", p)
 end
 

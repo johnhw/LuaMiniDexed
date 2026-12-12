@@ -33,6 +33,7 @@
 #include "arm_float_to_q23.h"
 #include "arm_scale_zip_f32.h"
 #include "ramp.h"
+#include "bootmark.h"
 
 
 LOGMODULE ("minidexed");
@@ -272,6 +273,7 @@ bool CMiniDexed::Initialize (void)
 	m_nQueueSizeFrames = m_pSoundDevice->GetQueueSizeFrames ();
 
 	m_pSoundDevice->Start ();
+	BootMark ("sound start");
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	// start secondary cores
@@ -713,6 +715,12 @@ void CMiniDexed::ProcessSound (void)
 				}
 			}
 			
+			static bool bFirst = true;
+			if (bFirst)
+			{
+				bFirst = false;
+				BootMark ("first buffer");
+			}
 			if (m_pSoundDevice->Write (tmp_int, sizeof(tmp_int)) != (int) sizeof(tmp_int))
 			{
 				LOGERR ("Sound data dropped");
@@ -771,6 +779,12 @@ void CMiniDexed::ProcessSound (void)
 				tmp_int[nFrames * 2 - 1]++;
 			}
 			
+			static bool bFirst = true;
+			if (bFirst)
+			{
+				bFirst = false;
+				BootMark ("first buffer");
+			}
 			if (m_pSoundDevice->Write (tmp_int, sizeof(tmp_int)) != (int) sizeof(tmp_int))
 			{
 				LOGERR ("Sound data dropped");

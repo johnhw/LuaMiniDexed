@@ -122,8 +122,23 @@ M.boot = {
 	{ "performance", function()	-- the start-up performance (in steps)
 		performance.apply_startup()
 	end },
-	{ "network", function(cfg)
-		net.start(cfg)
+	{ "network", function(cfg)	-- once the start-up performance plays: USB
+		-- and Wi-Fi take a second each to start, which would hold up the
+		-- first notes. USB first (the Pi 3's Ethernet is on USB).
+		local native = require "native"
+		local started = false
+		local function start()
+			if started then return end
+			if native.md_usb_started() == 0 then
+				native.md_usb_start()		-- after this tick
+				sched.after(1, start)
+				return
+			end
+			started = true
+			net.start(cfg)
+		end
+		hooks.on("performance.applied", start)
+		sched.after(3000, start)	-- if no performance is applied
 	end },
 	{ "console", function()
 		console.start()
@@ -167,9 +182,12 @@ end
 
 function M.start()
 	local cfg = config.current or config.resolve({})
+	local mark = require("native").md_boot_mark
+	mark("lua main")
 	run_startup()
 	for _, step in ipairs(M.boot) do
 		fault.call("boot " .. step[1], step[2], cfg)
+		mark(step[1])
 	end
 	print("Lua main started")
 end

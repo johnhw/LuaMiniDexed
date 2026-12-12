@@ -111,8 +111,11 @@ function M.start(settings)
 			print("Neither DHCP nor IP address/subnet mask is set, using DHCP")
 		end
 	end
+	-- Wi-Fi takes a second or so to start: the watchdog waits
+	local was = N.md_watchdog_enable(0)
 	local result = N.md_net_start(cfg.network.type, cfg.network.hostname,
 				      ip, mask, gw, dns, M.firmware_path, M.wpa_config)
+	N.md_watchdog_enable(was)
 	started = result == 1
 	return started
 end

@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "kernel.h"
+#include "bootmark.h"
 #include "luaapi.h"
 #include "gpio.h"
 #include <circle/logger.h>
@@ -43,6 +44,8 @@ CKernel::CKernel (void)
 	m_pSPIMaster (nullptr),
 	m_pDexed (0),
 	m_bLuaFailed (false),
+	m_USBState (USBNotStarted),
+	m_nLuaStartTicks (0),
 	m_nLastAutoReset (0)
 {
 	s_pThis = this;
@@ -57,6 +60,7 @@ CKernel::~CKernel(void)
 
 bool CKernel::Initialize (void)
 {
+	BootMark ("kernel");
 	if (!CStdlibAppStdio::Initialize ())
 	{
 		return FALSE;
@@ -76,6 +80,7 @@ bool CKernel::Initialize (void)
 		md_trace_set_mask (nTraceMask);
 	}
 
+	BootMark ("stdio");	// screen, serial, logger, timer, EMMC, mount, console
 	if (!m_Lua.Initialize ())
 	{
 		return FALSE;
@@ -93,7 +98,9 @@ bool CKernel::Initialize (void)
 		return FALSE;
 	}
 
+	BootMark ("lua state");
 	m_Config.Load (&m_Lua);
+	BootMark ("settings");
 	
 	unsigned nSPIMaster = m_Config.GetSPIBus();
 	unsigned nSPIMode = m_Config.GetSPIMode();
@@ -159,15 +166,14 @@ bool CKernel::Initialize (void)
 	}
 	m_Config.SetUSBGadgetMode(bUSBGadgetMode);
 
-    if (!m_pUSB->Initialize ())
-    {
-		return FALSE;
-    }
+	// USB is started from the main loop (StartUSB), once the boot's
+	// performance plays: its second or so does not hold up the first notes
 	
 	m_pDexed = new CMiniDexed (&m_Config, &mInterrupt, &m_GPIOManager, &m_I2CMaster, m_pSPIMaster,
 				   &mFileSystem);
 	assert (m_pDexed);
 
+	BootMark ("synth new");
 	if (!m_pDexed->Initialize ())
 	{
 		return FALSE;
@@ -179,6 +185,8 @@ bool CKernel::Initialize (void)
 	m_Lua.StartWatchdog (m_Config.GetLuaLateNote (), m_Config.GetLuaWatchdogStop (),
 			     m_Config.GetLuaWatchdogReboot (), m_Config.GetResetButtonPin (),
 			     m_Config.GetResetButtonHold ());
+	BootMark ("synth");
+	m_nLuaStartTicks = CTimer::GetClockTicks ();
 	if (!m_Lua.Start ())
 	{
 		Reset (true);
@@ -253,7 +261,17 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 
 	while (42 == 42)
 	{
-		boolean bUpdated = m_pUSB->UpdatePlugAndPlay ();
+		boolean bUpdated = FALSE;
+		if (m_USBState == USBStarted)
+		{
+			bUpdated = m_pUSB->UpdatePlugAndPlay ();
+		}
+		else if (   m_USBState == USBNotStarted
+			 && (   CLuaAPI::USBRequested ()
+			     || CTimer::GetClockTicks () - m_nLuaStartTicks >= 2000000))
+		{
+			bUpdated = StartUSB ();
+		}
 
 		m_pDexed->Process(bUpdated);
 		CMIDILED::Update ();
@@ -281,6 +299,21 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 	}
 
 	return ShutdownHalt;
+}
+
+// Lua asked for it (md_usb_start), or 2 s have gone since Lua started
+bool CKernel::StartUSB (void)
+{
+	if (!m_pUSB->Initialize ())
+	{
+		LOGERR ("USB did not start: no USB MIDI, keyboard or (Pi 3) Ethernet");
+		m_USBState = USBFailed;
+		return false;
+	}
+	m_USBState = USBStarted;
+	BootMark ("usb");
+	CLuaAPI::SetUSBStarted ();
+	return m_pUSB->UpdatePlugAndPlay ();
 }
 
 void CKernel::PanicHandler (void)

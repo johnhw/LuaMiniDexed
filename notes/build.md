@@ -900,3 +900,24 @@ See `notes/lua-plan.md` for the plan.
     itself contains that string: it matches and kills its own shell. Use
     `pkill qemu-system-aa` instead (process names are cut to 15 characters).
   * A wedged QEMU only dies with `-9`.
+
+### Boot time
+
+* `BootMark(name)` (`src/support/bootmark.h`) records the system timer,
+  which counts from reset, so the firmware's time is included. The kernel
+  marks its steps, `main.start` marks each boot step, and `performance.lua`
+  marks the first performance applied. In Lua, `md_boot_mark(name)` adds a
+  mark (16 names at most) and `md_boot_marks(buf, size)` returns them all as
+  "name microseconds" lines. To see them on the Pi, have a `startup.lua` write
+  them to the card a few seconds after boot with `sched.after`.
+* On a Pi 4 at 1.5 GHz, the start-up performance is ready about 1.96 s after
+  reset. It was 4.37 s before USB and the network were moved after it:
+  * The firmware takes 0.56 s.
+  * The screen, logger, SD card and mount take 0.81 s.
+  * Lua loading its modules takes 0.20 s.
+  * The voice banks take 0.19 s, about 8 ms each.
+  * USB starts in the main loop once the start-up performance is applied (Lua's
+    `md_usb_start`), or 2 s after Lua starts if Lua has not asked. Starting it
+    takes 1.2 s.
+  * The network starts on the tick after USB is up (the Pi 3's Ethernet is on
+    USB). Starting Wi-Fi takes 1.1 s, with the Lua watchdog paused.

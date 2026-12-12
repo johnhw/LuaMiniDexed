@@ -22,6 +22,7 @@
 // same "trace: synth" lines. Invalid arguments are ignored.
 //
 #include "luaapi.h"
+#include "bootmark.h"
 #include "minidexed.h"
 #include "mididevice.h"
 #include "userinterface.h"
@@ -590,3 +591,29 @@ void md_net_ready (int, int)				{ }
 void md_net_test_link (int)				{ }
 
 #endif
+
+// Lua's names live as long as the strings: kept in a table here
+static char s_BootNames[16][24];
+static unsigned s_nBootNames = 0;
+
+void md_boot_mark (const char *pName)
+{
+	if (pName == 0 || s_nBootNames >= 16) return;
+	char *p = s_BootNames[s_nBootNames++];
+	strncpy (p, pName, sizeof s_BootNames[0] - 1);
+	p[sizeof s_BootNames[0] - 1] = '\0';
+	BootMark (p);
+}
+
+unsigned md_boot_marks (char *pBuffer, unsigned nSize)
+{
+	return pBuffer != 0 && nSize > 0 ? BootMarksText (pBuffer, nSize) : 0;
+}
+
+static volatile bool s_bUSBRequested = false;
+static volatile bool s_bUSBStarted = false;
+
+void md_usb_start (void)		{ s_bUSBRequested = true; }
+int md_usb_started (void)		{ return s_bUSBStarted ? 1 : 0; }
+bool CLuaAPI::USBRequested (void)	{ return s_bUSBRequested; }
+void CLuaAPI::SetUSBStarted (void)	{ s_bUSBStarted = true; }

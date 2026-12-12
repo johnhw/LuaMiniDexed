@@ -204,6 +204,10 @@ extern "C"
 	X (unsigned, md_fx_route_get, (uint8_t *pSteps, unsigned nMax)) \
 	/* Silence every effect's tail (reverbs, delay, chorus, EQ) */ \
 	X (void, md_fx_clear, (void)) \
+	/* The boot's steps (support/bootmark.h): a step of Lua's; all of */ \
+	/* them as text, "name microseconds-since-reset" lines */ \
+	X (void, md_boot_mark, (const char *pName)) \
+	X (unsigned, md_boot_marks, (char *pBuffer, unsigned nSize)) \
 	/* The output's fade (CMiniDexed::SetFade): to fTarget (0..1) over */ \
 	/* fMs; fTarget < 0: only ask. Returns the gain the last buffer */ \
 	/* ended at. A full reset sets it to 1. */ \
@@ -261,6 +265,10 @@ extern "C"
 	/* user's Lua files (luaengine.h) */ \
 	X (void, md_system_reset, (int bSafe)) \
 	X (int, md_safe_mode, (void)) \
+	/* Starts USB after this tick, if it is not started (it takes a */ \
+	/* second or so: the kernel starts it 2 s after Lua at the latest) */ \
+	X (void, md_usb_start, (void)) \
+	X (int, md_usb_started, (void)) \
 	/* Turns the Lua watchdog off (0) and on; returns the old state */ \
 	X (int, md_watchdog_enable, (int bEnable)) \
 	/* Starts the watchdog's time again: for a run of separate jobs in one */ \
@@ -325,6 +333,11 @@ public:
 	// there is no engine, or the call failed (the error is logged).
 	static void SetEngine (CLuaEngine *pEngine);
 	static bool CallHook (const char *pModule, const char *pFunction);
+
+	// md_usb_start: asked for (the kernel's main loop); the kernel says
+	// when it has started
+	static bool USBRequested (void);
+	static void SetUSBStarted (void);
 
 	// Event queue producers. RegisterDevice runs at task level; PushMIDI
 	// may be called from IRQ handlers on core 0. PushMIDI returns false

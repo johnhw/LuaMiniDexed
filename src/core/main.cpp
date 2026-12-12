@@ -14,11 +14,13 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
+#include "bootmark.h"
 #include "kernel.h"
 #include <circle/startup.h>
 
 int main (void)
 {
+	BootMark ("main");
 	// cannot return here because some destructors used in CKernel are not implemented
 
 	CKernel Kernel;

@@ -17,6 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
+#include "bootmark.h"
 #include "network.h"
 #include "minidexed.h"
 #include "trace.h"
@@ -229,6 +230,7 @@ bool CNetwork::StartFTP (const char *pUser, const char *pPassword)
 	else 
 	{
 		LOGNOTE("FTP daemon initialized");
+		BootMark ("ftp");
 	}
 
 	TRACE (TraceNet, "ftp %d", m_pFTPDaemon != nullptr);
@@ -301,6 +303,10 @@ void CNetwork::StartSyslog (u32 nServer, unsigned nPort)
 void CNetwork::SetReady (bool bInit, bool bReady)
 {
 	TRACE (TraceNet, "ready init=%d ready=%d", bInit, bReady);
+	if (bReady && !m_bNetworkReady)
+	{
+		BootMark ("network ready");
+	}
 	m_bNetworkInit = bInit;
 	m_bNetworkReady = bReady;
 }

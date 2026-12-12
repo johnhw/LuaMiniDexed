@@ -63,6 +63,10 @@ private:
 	CSPIMaster	*m_pSPIMaster;
 	CMiniDexed	*m_pDexed;
 	CUSBController *m_pUSB;
+	enum TUSBState { USBNotStarted, USBStarted, USBFailed };
+	TUSBState	m_USBState;		// StartUSB(): after the boot's performance
+	unsigned	m_nLuaStartTicks;	// for the latest time to start USB
+	bool StartUSB (void);
 	CScheduler	m_Scheduler;
 	CLuaEngine	m_Lua;
 
