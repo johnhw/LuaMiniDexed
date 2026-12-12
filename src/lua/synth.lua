@@ -201,6 +201,22 @@ do
 	end
 end
 
+-- The TG's delay in ms, decimals allowed (C++ keeps hundredths of a ms and
+-- rounds to the nearest sample); the state keeps ms
+do
+	local d = M.params.delay
+	M.DelayMax = d.max / 100
+	function M.md_delay(tg, ms)
+		local v = clamp(math.floor((tonumber(ms) or 0) * 100 + 0.5), d.min, d.max)
+		N.md_tg_param(tg, d.id, v)
+		local s = state(tg)
+		if s then
+			s.delay = v / 100
+			changed()
+		end
+	end
+end
+
 -- SetMIDIChannel: going to omni remembers the channel for omni off
 local function store_channel(s, ch)
 	if ch == Omni and s.channel ~= Omni then s.prev_channel = s.channel end

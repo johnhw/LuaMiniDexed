@@ -99,6 +99,10 @@ function M.value_text(v)
 		if v ~= v then return "0/0" end
 		if v == math.huge then return "math.huge" end
 		if v == -math.huge then return "-math.huge" end
+		for digits = 15, 16 do		-- the shortest that reads back the same
+			local s = ("%." .. digits .. "g"):format(v)
+			if tonumber(s) == v then return s end
+		end
 		return ("%.17g"):format(v)
 	elseif t == "string" then
 		local s = ("%q"):format(v):gsub("\\\n", "\\n")

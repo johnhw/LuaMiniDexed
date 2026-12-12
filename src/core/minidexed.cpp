@@ -222,7 +222,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_pEQ = new CEqualizer (pConfig->GetSampleRate ());
 
 	// The TGs' output delays, for the longest delay a TG may have
-	unsigned nMaxDelay = TGParamInfo[TGParamDelay].nMax * pConfig->GetSampleRate () / 1000;
+	unsigned nMaxDelay = (unsigned) ceilf (TGParamInfo[TGParamDelay].nMax
+					       * (float) pConfig->GetSampleRate () / 100000.0f);
 	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
 	{
 		m_TGDelay[nTG].Allocate (nMaxDelay);
@@ -437,8 +438,9 @@ void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 		reverb_send_mixer->pan (nTG, fValue / 127.0f);
 		return;
 	case TGParamReverbSend:	reverb_send_mixer->gain (nTG, fValue / 99.0f);	return;
-	case TGParamDelay:
-		m_nTGDelay[nTG] = (unsigned) nValue * m_pConfig->GetSampleRate () / 1000;
+	case TGParamDelay:		// hundredths of a ms, to the nearest sample
+		m_nTGDelay[nTG] = (unsigned) lrintf (nValue * (float) m_pConfig->GetSampleRate ()
+						     / 100000.0f);
 		return;
 	case TGParamMasterTune:	pTG->setMasterTune ((int8_t) nValue);		return;
 	case TGParamCutoff:	pTG->setFilterCutoff (fValue / 99.0f);		return;

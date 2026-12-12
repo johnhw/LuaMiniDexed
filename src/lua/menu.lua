@@ -940,24 +940,38 @@ function H.notes(event)
 end
 
 -- The TG's output delay, ms (a layered TG a little behind another). Steps
--- of 1 ms up to 20, then to the next multiple of 5.
-local DelayFine = 20
+-- of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms; a value between steps
+-- (from a file or a script) goes to the next step. In hundredths of a ms
+-- here, so that the steps are exact.
+local function delay_next(h, up)
+	local step
+	if up then
+		step = h < 100 and 10 or h < 2000 and 100 or 500
+		return (math.floor(h / step) + 1) * step
+	end
+	step = h <= 100 and 10 or h <= 2000 and 100 or 500
+	return (math.ceil(h / step) - 1) * step
+end
 
-local function delay_step(value, up)
-	if up and value >= DelayFine then return 5 - value % 5 end
-	if not up and value > DelayFine then return value % 5 == 0 and 5 or value % 5 end
-	return 1
+local function delay_text(h)
+	if h % 100 == 0 then return ("%d ms"):format(h / 100) end
+	return (("%.2f"):format(h / 100):gsub("0$", "")) .. " ms"
 end
 
 function H.tg_delay(event)
 	local tg = stack_tg(1)
 	local st = S.tg_state(tg)
-	local info = S.params.delay
-	local p = { min = info.min, max = info.max, step = delay_step(st.delay, event == StepUp) }
-	local value = edit(event, p, st.delay, function(v) S.md_delay(tg, v) end, tg_shortcut)
-	if not value then return end
-	value = st.delay
-	display("TG" .. (tg + 1), item_name(), value .. " ms", value > p.min, value < p.max)
+	local max = S.DelayMax * 100
+	local h = math.floor(st.delay * 100 + 0.5)
+	if event == StepDown or event == StepUp then
+		h = math.max(0, math.min(max, delay_next(h, event == StepUp)))
+		S.md_delay(tg, h / 100)
+	elseif event ~= Update and event ~= UpdateParameter then
+		if is_shortcut(event) then tg_shortcut(event) end
+		return
+	end
+	h = math.floor(st.delay * 100 + 0.5)
+	display("TG" .. (tg + 1), item_name(), delay_text(h), h > 0, h < max)
 end
 
 -- Unison: the TG and the next ones (voices in all) play its voice, each

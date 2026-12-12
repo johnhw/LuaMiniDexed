@@ -45,7 +45,7 @@ M.Disabled = 17
 --   path: where it is in the file (in a TG's table for M.tg_schema)
 --   name: its name in memory (and in the ini files of older versions)
 --   kind: "number" (whole, 0 to 4294967295), "signed" (whole, -2147483648
---         to 2147483647), "bool", "string", "channel" (1-16, "omni" or
+--         to 2147483647), "real" (0 or more, decimals allowed), "bool", "string", "channel" (1-16, "omni" or
 --         "off") or "voice" (a number, 1-based in the file, 0-based in
 --         memory)
 --   default: as the file has it
@@ -81,7 +81,7 @@ M.tg_schema = {
 	{ "voice_data",			"VoiceData",		"string",  "",	"156 hex bytes (\"5F 1D 14 ...\"), or empty: the bank's voice" },
 	{ "note_filter.every",		"NoteFilterEvery",	"number",  1,	"1-12: the TG plays every Nth note number (1: all)", true },
 	{ "note_filter.offset",		"NoteFilterOffset",	"number",  0,	"0 to every - 1: those whose number mod every is this", true },
-	{ "delay_ms",			"Delay",		"number",  0,	"0-200: the TG sounds this many ms late (to layer it behind another, or as a slapback)", true },
+	{ "delay_ms",			"Delay",		"real",    0,	"0-200, decimals allowed: the TG sounds this many ms late (to layer it behind another, or as a slapback)", true },
 }
 
 -- In the order of the synthesizer's global parameters (md_global_set)
@@ -111,6 +111,7 @@ local to_memory = {
 	number = function (v) if whole(v, 0, 4294967295) then return v end end,
 	voice = function (v) if whole(v, 0, 4294967295) then return v > 0 and v - 1 or v end end,
 	signed = function (v) if whole(v, -2147483648, 2147483647) then return v end end,
+	real = function (v) if type(v) == "number" and v >= 0 and v < math.huge then return v end end,
 	bool = function (v)
 		if type(v) == "boolean" then return v end
 		if type(v) == "number" then return v ~= 0 end

@@ -55,27 +55,40 @@ function M.run(log)
 	check("delay long", st.delay, 150)
 	S.md_delay(0, 300)
 	check("delay clamped", st.delay, 200)
+	S.md_delay(0, 0.3)
+	check("delay tenths", st.delay, 0.3)
+	S.md_delay(0, 12.34)
+	check("delay hundredths", st.delay, 12.34)
+	S.md_delay(0, 1.004)
+	check("delay rounded", st.delay, 1)
+	S.md_delay(0, -2)
+	check("delay negative", st.delay, 0)
 	S.md_delay(0, 0)
 	check("delay off", st.delay, 0)
 
 	-- Optional performance settings: written only when not the default
-	local root = { tg = { { note_filter = { every = 2, offset = 1 }, delay_ms = 3 } },
+	local root = { tg = { { note_filter = { every = 2, offset = 1 }, delay_ms = 3 }, { delay_ms = 0.25 } },
 		       midi_thru = { from = "umidi1", to = "ttyS1" } }
 	local p, _, warnings = perf.parse(root, 2)
 	check("parse warnings", #warnings, 0)
 	check("parse filter", p.tg[0].NoteFilterEvery .. "/" .. p.tg[0].NoteFilterOffset, "2/1")
 	check("parse thru", p.MIDIThruIn .. ">" .. p.MIDIThruOut, "umidi1>ttyS1")
 	check("parse delay", p.tg[0].Delay, 3)
+	check("parse delay decimals", p.tg[1].Delay, 0.25)
 	local text = perf.serialize(p, 2)
 	check("serialize filter", text:find("note_filter = { every = 2, offset = 1 }", 1, true) ~= nil, true)
 	check("serialize thru", text:find("midi_thru = { from = \"umidi1\", to = \"ttyS1\" }", 1, true) ~= nil, true)
-	check("serialize delay", text:find("delay_ms = 3", 1, true) ~= nil, true)
+	check("serialize delay", text:find("delay_ms = 3,", 1, true) ~= nil, true)
+	check("serialize delay decimals", text:find("delay_ms = 0.25,", 1, true) ~= nil, true)
+	local _, _, w2 = perf.parse({ tg = { { delay_ms = -1 } } }, 1)
+	check("parse delay negative", #w2, 1)
 	local plain = perf.serialize(perf.parse({}, 2), 2)
 	check("default left out", plain:find("note_filter", 1, true) == nil
 				  and plain:find("midi_thru", 1, true) == nil
 				  and plain:find("delay_ms", 1, true) == nil, true)
 	local back = perf.parse(perf.run(text), 2)
-	check("round trip", back.tg[0].NoteFilterEvery .. back.MIDIThruOut .. back.tg[0].Delay, "2ttyS13")
+	check("round trip", back.tg[0].NoteFilterEvery .. back.MIDIThruOut .. back.tg[0].Delay
+			    .. " " .. back.tg[1].Delay, "2ttyS13 0.25")
 
 	-- Packing: the inverse of unpacking (the ROM voices)
 	local v = voices.get_voice({ data = {} }, 0, 5, ffi.new("uint8_t[156]"))

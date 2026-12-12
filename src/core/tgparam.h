@@ -59,9 +59,10 @@
 	X (BCTarget,	"bc_target",	0,	7,	0,	1, TargetNone,		0.0f)	\
 	X (ATRange,	"at_range",	0,	99,	99,	1, TargetNone,		0.0f)	\
 	X (ATTarget,	"at_target",	0,	7,	0,	1, TargetNone,		0.0f)	\
-	/* ms the TG's sound is late (a delay line on its output: a layered */	\
-	/* TG behind another, or a slapback) */				\
-	X (Delay,	"delay",	0,	200,	0,	1, TargetNone,		0.0f)
+	/* hundredths of a ms the TG's sound is late, to the nearest sample (a */ \
+	/* delay line on its output: a layered TG behind another, or a */	\
+	/* slapback); Lua's synth.md_delay takes ms */			\
+	X (Delay,	"delay",	0,	20000,	0,	1, TargetNone,		0.0f)
 
 enum TTGParam
 {
