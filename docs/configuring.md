@@ -52,8 +52,8 @@ Restart after editing.
 | Setting | Default | Meaning |
 |---|---|---|
 | `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"` |
-| `engine.tone_generators` | most the Pi can do | 8, or 16 on a Pi 4/5 |
-| `engine.polyphony` | most the Pi can do | Notes per TG |
+| `engine.tone_generators` | 8 (1 on a Pi 1) | 8, or 16 on a Pi 4/5 |
+| `engine.polyphony` | 24 on a Pi 4, else the most | Notes per TG: up to 32 on a Pi 4/5, 16 on a Pi 2/3, 8 on a Pi 1 |
 
 ### Effects
 

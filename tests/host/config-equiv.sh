@@ -6,7 +6,8 @@
 # by the old lua/config.lua (from git, commit $OLD), converted by
 # tools/ini2lua.py and read by the new lua/config.lua; every resolved
 # setting must be the same, except for the intended changes (an empty
-# number is not set; MIDIButtonNotes is a boolean). The new defaults
+# number is not set; MIDIButtonNotes is a boolean; defaults retuned since:
+# config-equiv.lua retuned). The new defaults
 # (src/config/minidexed.lua) must give the last shipped ini's settings, and each
 # hardware file (hwconfig/customize.sh) the old one's settings, except for
 # the override values the old customize.sh dropped (those the shipped ini

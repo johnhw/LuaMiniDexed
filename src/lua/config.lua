@@ -112,8 +112,8 @@ M.schema = {
 	{ "sound.effects_route",		"route",  nil,		"the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { \"chorus\", \"main\", \"main\" }, { \"delay\", \"delay\", \"main\" }, { \"reverb\", \"reverb\", \"main\" }, { \"eq\", \"main\", \"main\" } }; none: that one" },
 
 	{ "engine.type",			"engine", "msfa",	"msfa (modern), mki (Mark I) or opl" },
-	{ "engine.tone_generators",		"tgs",    nil,		"8, or 16 on a Pi 4 or 5; default: the most the Pi can play" },
-	{ "engine.polyphony",			"polyphony", nil,	"notes per TG; default: the most the Pi can play" },
+	{ "engine.tone_generators",		"tgs",    nil,		"8, or 16 on a Pi 4 or 5; default: 8 (1 on a Pi 1)" },
+	{ "engine.polyphony",			"polyphony", nil,	"notes per TG, up to 32 (16 on a Pi 2 or 3, 8 on a Pi 1); default: 24 on a Pi 4, else the most" },
 
 	{ "midi.baud_rate",			"number", 31250 },
 	-- The effects (src/core/effects.h, lua/fx.lua): the defaults of every
@@ -423,7 +423,9 @@ local function controls_pins(c, warnings)
 		if c.ssd1306.i2c_address ~= 0 then
 			fixed("I2C", { 2, 3 })
 		elseif c.st7789.enabled then
-			if c.spi.bus == 0 then fixed("SPI 0", { 7, 8, 9, 10, 11 }) end
+			-- (not GPIO 9, MISO: the ST7789 is only written; Pirate Audio's
+			-- takes it for D/C)
+			if c.spi.bus == 0 then fixed("SPI 0", { 7, 8, 10, 11 }) end
 			fixed("the ST7789", { c.st7789.data, c.st7789.reset, c.st7789.backlight })
 		elseif h.i2c_address ~= 0 then
 			fixed("I2C", { 2, 3 })

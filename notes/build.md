@@ -124,6 +124,12 @@ For a clean refresh, every time:
    `require("synth").params.delay.max` (the kernel's C++) and
    `type(require("synth").eq)` (the Lua), and fetch it with
    `tools/deploy.py get`. Put the normal `startup.lua` back afterwards.
+5. **CPU headroom:** `tests/hw/load.sh [TGS [POLYPHONY]]` (default 16 and
+   32) does exactly that with `tests/hw/load.lua`. It plays every voice of
+   every TG with every effect on, and reports the longest audio chunk of
+   each step against the time a chunk plays for (2666 us at 256 samples and
+   48 kHz). It restores the card's files afterwards. On a Pi 4 (2026-12-12),
+   16 TGs at 32 notes take 1247 us at worst (47%), and at 24 notes 983 us.
 
 `SD:/lua/MANIFEST` lists each module's SHA-1 as the release has it: that is
 how `deploy.py` tells an unedited copy from your own edit. The kernel uses it

@@ -151,6 +151,9 @@ local function serial(v)
 end
 
 local failed, same, allowed = 0, 0, 0
+-- defaults changed since on purpose (5839a15: tuned by ear on the Pi):
+-- the files made from the new defaults (zz-defaults, hw/) have the new value
+local retuned = { MasterVolume = 27 }
 -- settings since renamed (tools/ini2lua.py RENAMED): old name, new name
 local renamed = { LuaWatchdogTakeover = "LuaLateNote" }
 local new_name = {}
@@ -221,6 +224,9 @@ for _, pf in ipairs(platforms) do
 			elseif text(want) ~= text(got) then
 				if why and (k == "Polyphony" or k == "ChunkSize") then
 					allowed = allowed + 1
+				elseif retuned[k] ~= nil and (f == "zz-defaults" or f:match("^hw/"))
+				       and text(got) == text(retuned[k]) then
+					allowed = allowed + 1
 				else
 					failed = failed + 1
 					new_print(("%s: %s: old %s, new %s"):format(f, k, text(o[k]), text(got)))
@@ -233,6 +239,6 @@ for _, pf in ipairs(platforms) do
 		end
 	end
 end
-new_print(("%d files x %d platforms: %d settings the same, %d changed as intended (empty numbers), %d override values applied, %d new settings as expected, %d different")
+new_print(("%d files x %d platforms: %d settings the same, %d changed as intended (empty numbers, retuned defaults), %d override values applied, %d new settings as expected, %d different")
 	:format(#files, #platforms, same, allowed, fixed, new_count, failed))
 os.exit(failed == 0 and 0 or 1)
