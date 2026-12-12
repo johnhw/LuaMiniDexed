@@ -18,14 +18,13 @@ local menu = require "menu"
 local native = require "native"
 local synth = require "synth"
 
-local P = synth.P
 local voice = ffi.new("uint8_t[156]")
 
 local cfg = { ref = 0, copies = 0, detune = 10, width = 80 }
 
 -- The settings copied with the voice
-local Copied = { P.Volume, P.Cutoff, P.Resonance, P.MIDIChannel, P.ReverbSend,
-		 P.PitchBendRange, P.PortamentoTime, P.MonoMode }
+local Copied = { "volume", "cutoff", "resonance", "channel", "reverb_send",
+		 "pb_range", "porta_time", "mono", "delay_send", "compressor" }
 
 local function tg_count() return native.md_tg_count() end
 
@@ -39,7 +38,7 @@ local function apply()
 		local tg = ref + i
 		synth.md_voice_load(tg, voice)
 		for _, p in ipairs(Copied) do
-			synth.md_tg_set(tg, p, synth.md_tg_get(ref, p))
+			synth.set(tg, p, synth.get(ref, p))
 		end
 	end
 

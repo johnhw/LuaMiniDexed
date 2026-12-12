@@ -3,7 +3,7 @@
 -- state is read and changed through synth.lua.
 --
 -- The menus are data: each menu is a list of items
---   { name, handler, menu = submenu, param = n }
+--   { name, handler, menu = submenu, param = n or name }
 -- and each editable parameter has a { min, max, step, format } entry
 -- (M.GlobalParameters, M.TGParameters, M.VoiceParameters, M.OPParameters).
 -- Scripts add items with the menu.build hook (hooks.lua): a handler gets
@@ -48,14 +48,6 @@ M.MessageTime = 1500000			-- us a "Completed" message stays
 -- The global parameters (md_global_get/set)
 local P = S.G
 
--- The TG parameters (synth.P)
-local TG = {
-	VoiceBank = 0, Program = 3, Volume = 4, Pan = 5, MasterTune = 6,
-	Cutoff = 7, Resonance = 8, MIDIChannel = 9, ReverbSend = 10,
-	PitchBendRange = 11, PitchBendStep = 12, PortamentoMode = 13,
-	PortamentoGlissando = 14, PortamentoTime = 15, MonoMode = 16,
-	MWRange = 17, FCRange = 21, BCRange = 25, ATRange = 29,
-}
 
 -- DexedVoiceParameters and DexedVoiceOPParameters
 local V = {
@@ -164,29 +156,28 @@ M.GlobalParameters = {
 }
 
 M.TGParameters = {
-	[TG.VoiceBank] = range(0, MaxVoiceBank),
-	[TG.Program] = range(0, VoicesPerBank - 1),
-	[TG.Volume] = range(0, 127, 8, F.volume),
-	[TG.Pan] = range(0, 127, 8, F.pan),
-	[TG.MasterTune] = range(-99, 99),
-	[TG.Cutoff] = range(0, 99), [TG.Resonance] = range(0, 99),
-	[TG.MIDIChannel] = range(0, 17, 1, F.midi_channel),
-	[TG.ReverbSend] = range(0, 99),
-	[TG.PitchBendRange] = range(0, 12), [TG.PitchBendStep] = range(0, 12),
-	[TG.PortamentoMode] = range(0, 1, 1, F.porta_mode),
-	[TG.PortamentoGlissando] = range(0, 1, 1, F.porta_gliss),
-	[TG.PortamentoTime] = range(0, 99),
-	[TG.MonoMode] = range(0, 1, 1, F.poly_mono),
-}
--- TG parameters by name (synth.lua's md_<name>, kept in its TG state)
-M.TGNamedParameters = {
-	delay_send = range(0, 99),
-	compressor = range(0, 1, 1, F.on_off),
+	["bank"] = range(0, MaxVoiceBank),
+	["program"] = range(0, VoicesPerBank - 1),
+	["volume"] = range(0, 127, 8, F.volume),
+	["pan"] = range(0, 127, 8, F.pan),
+	["master_tune"] = range(-99, 99),
+	["cutoff"] = range(0, 99), ["resonance"] = range(0, 99),
+	["channel"] = range(0, 17, 1, F.midi_channel),
+	["reverb_send"] = range(0, 99),
+	["pb_range"] = range(0, 12), ["pb_step"] = range(0, 12),
+	["porta_mode"] = range(0, 1, 1, F.porta_mode),
+	["porta_gliss"] = range(0, 1, 1, F.porta_gliss),
+	["porta_time"] = range(0, 99),
+	["mono"] = range(0, 1, 1, F.poly_mono),
+	["delay_send"] = range(0, 99),
+	["compressor"] = range(0, 1, 1, F.on_off),
 }
 -- Modulation: range, then pitch, amplitude and EG bias, per controller
-for _, base in ipairs { TG.MWRange, TG.FCRange, TG.BCRange, TG.ATRange } do
-	M.TGParameters[base] = range(0, 99)
-	for i = 1, 3 do M.TGParameters[base + i] = range(0, 1, 1, F.on_off) end
+for _, c in ipairs { "mw", "fc", "bc", "at" } do
+	M.TGParameters[c .. "_range"] = range(0, 99)
+	for _, k in ipairs { "pitch", "amplitude", "eg_bias" } do
+		M.TGParameters[c .. "_" .. k] = range(0, 1, 1, F.on_off)
+	end
 end
 
 M.VoiceParameters = {
@@ -256,8 +247,8 @@ local flush			-- the redraws C++ asked for, forward
 
 -- A change that asks for a redraw (synth.lua notes it) is redrawn at once,
 -- before the rest of the handler
-local function tg_set(tg, p, v)
-	S.md_tg_set(tg, p, v)
+local function tg_set(tg, name, v)
+	S.set(tg, name, v)
 	flush()
 end
 
@@ -446,13 +437,13 @@ end
 
 function H.voice_bank(event)
 	local tg = stack_tg(1)
-	local value = S.md_tg_get(tg, TG.VoiceBank)
+	local value = S.get(tg, "bank")
 
 	if event == Update or event == UpdateParameter then
 		-- nothing
 	elseif event == StepDown or event == StepUp then
 		value = S.md_bank_next(value, event == StepUp and 1 or 0)
-		tg_set(tg, TG.VoiceBank, value)
+		tg_set(tg, "bank", value)
 		require("midi").send_program(tg)
 	elseif is_shortcut(event) then
 		return tg_shortcut(event)
@@ -480,31 +471,31 @@ local function step_program(tg, value, up)
 		value = value - 1
 		if value < 0 then
 			value = VoicesPerBank - 1
-			local bank = S.md_tg_get(tg, TG.VoiceBank)
-			tg_set(tg, TG.VoiceBank, S.md_bank_next(bank, 0))
+			local bank = S.get(tg, "bank")
+			tg_set(tg, "bank", S.md_bank_next(bank, 0))
 		end
 	else
 		value = value + 1
 		if value > VoicesPerBank - 1 then
 			value = 0
-			local bank = S.md_tg_get(tg, TG.VoiceBank)
-			tg_set(tg, TG.VoiceBank, S.md_bank_next(bank, 1))
+			local bank = S.get(tg, "bank")
+			tg_set(tg, "bank", S.md_bank_next(bank, 1))
 		end
 	end
-	tg_set(tg, TG.Program, value)
+	tg_set(tg, "program", value)
 	return value
 end
 
 -- Program up or down, skipping empty voices. One pass round the banks at
 -- most: if all are empty, it stops where it started.
 local function step_program_skip(tg, up)
-	local bank0, value0 = S.md_tg_get(tg, TG.VoiceBank), S.md_tg_get(tg, TG.Program)
+	local bank0, value0 = S.get(tg, "bank"), S.get(tg, "program")
 	local value, tries = value0, 0
 	repeat
 		value = step_program(tg, value, up)
 		tries = tries + 1
 	until not EmptyVoices[voice_name(tg)]
-	      or (value == value0 and S.md_tg_get(tg, TG.VoiceBank) == bank0)
+	      or (value == value0 and S.get(tg, "bank") == bank0)
 	      or tries > (MaxVoiceBank + 1) * VoicesPerBank
 	return value
 end
@@ -518,7 +509,7 @@ function H.program(event)
 		return
 	end
 
-	local value = S.md_tg_get(tg, TG.Program)
+	local value = S.get(tg, "program")
 	if event == StepDown or event == StepUp then
 		value = step_program_skip(tg, event == StepUp)
 		require("midi").send_program(tg)
@@ -528,7 +519,7 @@ function H.program(event)
 		return			-- shown empty on an update: nothing written
 	end
 
-	local bank = S.md_tg_get(tg, TG.VoiceBank)
+	local bank = S.get(tg, "bank")
 	local left = pad3(bank + 1) .. ":" .. pad3(value + 1)
 	local label = "TG" .. (tg + 1)
 	local pad = 0
@@ -540,44 +531,15 @@ end
 local function tg_parameter(event, tg, param)
 	local p = M.TGParameters[param]
 	learn.target { kind = "tg", tg = tg, param = param, name = "TG" .. (tg + 1) .. " " .. item_name() }
-	local value = edit(event, p, S.md_tg_get(tg, param),
+	local value = edit(event, p, S.get(tg, param),
 		function(v) tg_set(tg, param, v) end, tg_shortcut)
 	if not value then return end
 	display("TG" .. (tg + 1), item_name(),
-		format_value(M.TGParameters, param, S.md_tg_get(tg, param)),
+		format_value(M.TGParameters, param, S.get(tg, param)),
 		value > p.min, value < p.max)
 end
 
 function H.tg(event) return tg_parameter(event, stack_tg(1), s.parameter) end
-
--- A TG parameter by name (M.TGNamedParameters): param is the name
-local function tg_named(tg, name) return S.tg_state(tg)[name] end
-function H.tg_named(event)
-	local tg, name = stack_tg(1), s.parameter
-	local p = M.TGNamedParameters[name]
-	learn.target { kind = "tg", tg = tg, param = name, name = "TG" .. (tg + 1) .. " " .. item_name() }
-	local value = edit(event, p, tg_named(tg, name), function(v)
-		S["md_" .. name](tg, v)
-		flush()
-	end, tg_shortcut)
-	if not value then return end
-	value = tg_named(tg, name)
-	display("TG" .. (tg + 1), item_name(), format_value(M.TGNamedParameters, name, value),
-		value > p.min, value < p.max)
-end
-
-function H.all_named(event)
-	local name = s.parameter
-	local p = M.TGNamedParameters[name]
-	local value = edit(event, p, tg_named(0, name), function(v)
-		for t = 0, s.tgs - 1 do S["md_" .. name](t, v) end
-	end)
-	flush()
-	if not value then return end
-	value = tg_named(0, name)
-	display("All TGs", item_name(), format_value(M.TGNamedParameters, name, value),
-		value > p.min, value < p.max)
-end
 
 ---------------------------------------------------------------------------
 -- The effects (fx.lua): an item per parameter, made from C++'s tables
@@ -662,8 +624,8 @@ local function fx_menu(effect)
 end
 function H.tg2(event) return tg_parameter(event, stack_tg(2), s.parameter) end
 
-function H.modulation(event)
-	return tg_parameter(event, stack_tg(3), s.parameter + s.stack_parameter[s.depth - 1])
+function H.modulation(event)	-- the controller ("mw") and the parameter ("range")
+	return tg_parameter(event, stack_tg(3), s.stack_parameter[s.depth - 1] .. "_" .. s.parameter)
 end
 
 function H.voice(event)
@@ -1086,9 +1048,9 @@ end
 local UnisonItems = { [0] = { "voices", 1, 8 }, { "detune", 0, 99 }, { "spread", 0, 127 } }
 local unison_voice = ffi.new("uint8_t[156]")
 -- What the other TGs copy of the first
-local UnisonCopy = { TG.Volume, TG.Cutoff, TG.Resonance, TG.MIDIChannel, TG.ReverbSend,
-		     TG.PitchBendRange, TG.PitchBendStep, TG.PortamentoMode,
-		     TG.PortamentoGlissando, TG.PortamentoTime, TG.MonoMode }
+local UnisonCopy = { "volume", "cutoff", "resonance", "channel", "reverb_send",
+		     "pb_range", "pb_step", "porta_mode",
+		     "porta_gliss", "porta_time", "mono" }
 
 local function apply_unison(tg)
 	local u = s.unison[tg]
@@ -1098,18 +1060,18 @@ local function apply_unison(tg)
 	for i = 0, n - 1 do
 		local t = tg + i
 		if i > 0 then
-			S.md_tg_set(t, TG.VoiceBank, st.bank)
-			S.md_tg_set(t, TG.Program, st.program)
+			S.set(t, "bank", st.bank)
+			S.set(t, "program", st.program)
 			S.md_voice_load(t, unison_voice)
 			for _, param in ipairs(UnisonCopy) do
-				S.md_tg_set(t, param, S.md_tg_get(tg, param))
+				S.set(t, param, S.get(tg, param))
 			end
 		end
 		-- -1 .. 1 across the voices
 		local x = n > 1 and 2 * i / (n - 1) - 1 or 0
-		S.md_tg_set(t, TG.MasterTune, math.floor(u.detune * x + 0.5))
+		S.set(t, "master_tune", math.floor(u.detune * x + 0.5))
 		local pan = 64 + math.floor(u.spread * x / 2 + 0.5)
-		S.md_tg_set(t, TG.Pan, math.max(0, math.min(127, pan)))
+		S.set(t, "pan", math.max(0, math.min(127, pan)))
 	end
 	flush()			-- one redraw, not one a parameter
 end
@@ -1132,13 +1094,13 @@ end
 function H.all(event)
 	local param = s.parameter
 	local p = M.TGParameters[param]
-	local value = edit(event, p, S.md_tg_get(0, param), function(v)
-		for t = 0, s.tgs - 1 do S.md_tg_set(t, param, v) end
+	local value = edit(event, p, S.get(0, param), function(v)
+		for t = 0, s.tgs - 1 do S.set(t, param, v) end
 	end)
 	flush()
 	if not value then return end
 	display("All TGs", item_name(),
-		format_value(M.TGParameters, param, S.md_tg_get(0, param)),
+		format_value(M.TGParameters, param, S.get(0, param)),
 		value > p.min, value < p.max)
 end
 
@@ -1152,18 +1114,18 @@ function H.all_voice(event)
 		if s.parameter == 0 then
 			step_program_skip(0, event == StepUp)
 		else
-			tg_set(0, TG.VoiceBank, S.md_bank_next(S.md_tg_get(0, TG.VoiceBank),
+			tg_set(0, "bank", S.md_bank_next(S.get(0, "bank"),
 							       event == StepUp and 1 or 0))
-			tg_set(0, TG.Program, S.md_tg_get(0, TG.Program))
+			tg_set(0, "program", S.get(0, "program"))
 		end
 		for t = 1, s.tgs - 1 do
-			S.md_tg_set(t, TG.VoiceBank, S.md_tg_get(0, TG.VoiceBank))
-			S.md_tg_set(t, TG.Program, S.md_tg_get(0, TG.Program))
+			S.set(t, "bank", S.get(0, "bank"))
+			S.set(t, "program", S.get(0, "program"))
 		end
 		flush()
 		require("midi").send_program(0)
 	end
-	local bank, program = S.md_tg_get(0, TG.VoiceBank), S.md_tg_get(0, TG.Program)
+	local bank, program = S.get(0, "bank"), S.get(0, "program")
 	local text = s.parameter == 0 and voice_name(0) or S.bank_name(bank)
 	display("All TGs", pad3(bank + 1) .. ":" .. pad3(program + 1), text, true, true)
 end
@@ -1173,8 +1135,8 @@ end
 function H.store(event)
 	local tg = stack_tg(2)
 	if event == Update then
-		s.store_bank = S.md_tg_get(tg, TG.VoiceBank)
-		s.store_slot = S.md_tg_get(tg, TG.Program)
+		s.store_bank = S.get(tg, "bank")
+		s.store_slot = S.get(tg, "program")
 	elseif event == StepDown or event == StepUp then
 		s.store_slot = step(s.store_slot, { min = 0, max = VoicesPerBank - 1, step = 1 }, event)
 	elseif is_shortcut(event) then
@@ -1354,8 +1316,8 @@ local function bank_up_down(event)
 	else
 		local tg = current_tg()
 		if tg < s.tgs then
-			local bank = S.md_tg_get(tg, TG.VoiceBank)
-			tg_set(tg, TG.VoiceBank, S.md_bank_next(bank, event == BankUp and 1 or 0))
+			local bank = S.get(tg, "bank")
+			tg_set(tg, "bank", S.md_bank_next(bank, event == BankUp and 1 or 0))
 			require("midi").send_program(tg)
 		end
 	end
@@ -1420,21 +1382,21 @@ local function build()
 	local multi = N.md_tg_max() > 1
 
 	PitchBend = items(H.tg2, {
-		{ "Bend Range", TG.PitchBendRange }, { "Bend Step", TG.PitchBendStep },
+		{ "Bend Range", "pb_range" }, { "Bend Step", "pb_step" },
 	})
 	Portamento = items(H.tg2, {
-		{ "Mode", TG.PortamentoMode }, { "Glissando", TG.PortamentoGlissando },
-		{ "Time", TG.PortamentoTime },
+		{ "Mode", "porta_mode" }, { "Glissando", "porta_gliss" },
+		{ "Time", "porta_time" },
 	})
-	-- param: the offset from the controller's first parameter (Modulation's param)
+	-- param: the parameter, after the controller (Modulation's param): "mw" .. "_range"
 	ModulationParameters = items(H.modulation, {
-		{ "Range", 0 }, { "Pitch", 1 }, { "Amplitude", 2 }, { "EG Bias", 3 },
+		{ "Range", "range" }, { "Pitch", "pitch" }, { "Amplitude", "amplitude" }, { "EG Bias", "eg_bias" },
 	})
 	Modulation = {
-		submenu("Mod. Wheel", ModulationParameters, TG.MWRange),
-		submenu("Foot Control", ModulationParameters, TG.FCRange),
-		submenu("Breath Control", ModulationParameters, TG.BCRange),
-		submenu("Aftertouch", ModulationParameters, TG.ATRange),
+		submenu("Mod. Wheel", ModulationParameters, "mw"),
+		submenu("Foot Control", ModulationParameters, "fc"),
+		submenu("Breath Control", ModulationParameters, "bc"),
+		submenu("Aftertouch", ModulationParameters, "at"),
 	}
 
 	Operator = items(H.op, {
@@ -1484,23 +1446,23 @@ local function build()
 	TGMenu = list {
 		item("Voice", H.program),
 		item("Bank", H.voice_bank),
-		item("Volume", H.tg, TG.Volume),
-		{ name = "Pan", handler = H.tg, param = TG.Pan, when = multi },
-		{ name = "Reverb-Send", handler = H.tg, param = TG.ReverbSend, when = multi },
-		{ name = "Delay-Send", handler = H.tg_named, param = "delay_send", when = multi },
-		item("Detune", H.tg, TG.MasterTune),
-		item("Cutoff", H.tg, TG.Cutoff),
-		item("Resonance", H.tg, TG.Resonance),
+		item("Volume", H.tg, "volume"),
+		{ name = "Pan", handler = H.tg, param = "pan", when = multi },
+		{ name = "Reverb-Send", handler = H.tg, param = "reverb_send", when = multi },
+		{ name = "Delay-Send", handler = H.tg, param = "delay_send", when = multi },
+		item("Detune", H.tg, "master_tune"),
+		item("Cutoff", H.tg, "cutoff"),
+		item("Resonance", H.tg, "resonance"),
 		submenu("Pitch Bend", PitchBend),
 		submenu("Portamento", Portamento),
-		item("Poly/Mono", H.tg, TG.MonoMode),
+		item("Poly/Mono", H.tg, "mono"),
 		submenu("Modulation", Modulation),
-		item("Channel", H.tg, TG.MIDIChannel),
+		item("Channel", H.tg, "channel"),
 		submenu("Edit Voice", EditVoice),
 		submenu("Note Limits", NoteLimits),
 		{ name = "Unison", handler = H.menu, menu = Unison, param = 0, when = multi },
 		item("Delay", H.tg_delay),
-		item("Compressor", H.tg_named, "compressor"),
+		item("Compressor", H.tg, "compressor"),
 	}
 
 	-- each effect in the route (those in another's section are in its
@@ -1532,13 +1494,13 @@ local function build()
 		item("Voice", H.all_voice, 0), item("Bank", H.all_voice, 1),
 	}
 	for _, it in ipairs(items(H.all, {
-		{ "Volume", TG.Volume }, { "Pan", TG.Pan }, { "Reverb-Send", TG.ReverbSend },
-		{ "Detune", TG.MasterTune }, { "Cutoff", TG.Cutoff }, { "Resonance", TG.Resonance },
-		{ "Bend Range", TG.PitchBendRange }, { "Porta Time", TG.PortamentoTime },
-		{ "Poly/Mono", TG.MonoMode }, { "Channel", TG.MIDIChannel },
+		{ "Volume", "volume" }, { "Pan", "pan" }, { "Reverb-Send", "reverb_send" },
+		{ "Detune", "master_tune" }, { "Cutoff", "cutoff" }, { "Resonance", "resonance" },
+		{ "Bend Range", "pb_range" }, { "Porta Time", "porta_time" },
+		{ "Poly/Mono", "mono" }, { "Channel", "channel" },
 	})) do AllTGs[#AllTGs + 1] = it end
-	AllTGs[#AllTGs + 1] = item("Delay-Send", H.all_named, "delay_send")
-	AllTGs[#AllTGs + 1] = item("Compressor", H.all_named, "compressor")
+	AllTGs[#AllTGs + 1] = item("Delay-Send", H.all, "delay_send")
+	AllTGs[#AllTGs + 1] = item("Compressor", H.all, "compressor")
 	MIDIMenu = {
 		item("Thru In", H.thru, 0), item("Thru Out", H.thru, 1),
 		item("Learn CC", H.learn, 0), item("Forget CCs", H.learn, 1),

@@ -5,8 +5,7 @@
 --                          tg, op, param } (op 6: the voice's own),
 --                          { kind = "global", param } or { kind = "fx",
 --                          effect, param } (fx.lua's names); a TG's param
---                          is a number (synth.P) or a name (synth.params);
---                          t.name is shown
+--                          is its name (synth.set); t.name is shown
 --   learn.current()        that target, or nil
 --   learn.arm()            the next CC, on any channel, moves the target
 --   learn.disarm(), learn.armed()
@@ -84,9 +83,7 @@ local function apply(t, value)
 		return
 	end
 	local p
-	if t.kind == "tg" and type(t.param) == "string" then
-		p = menu.TGNamedParameters[t.param]
-	elseif t.kind == "tg" then
+	if t.kind == "tg" then
 		p = menu.TGParameters[t.param]
 	elseif t.kind == "voice" then
 		p = (t.op == 6 and menu.VoiceParameters or menu.OPParameters)[t.param]
@@ -95,10 +92,8 @@ local function apply(t, value)
 	end
 	if not p then return end
 	local v = p.min + math.floor(value * (p.max - p.min) / 127 + 0.5)
-	if t.kind == "tg" and type(t.param) == "string" then
-		S["md_" .. t.param](t.tg, v)
-	elseif t.kind == "tg" then
-		S.md_tg_set(t.tg, t.param, v)
+	if t.kind == "tg" then
+		S.set(t.tg, t.param, v)
 	elseif t.kind == "voice" then
 		S.md_voice_param_set(t.tg, t.op, t.param, v)
 	else
@@ -143,8 +138,12 @@ function M.start()
 		if type(e) == "table" and e.kind == "global" and LegacyGlobals[e.param] then
 			e.kind, e.effect, e.param = "fx", "reverb", LegacyGlobals[e.param]
 		end
+		-- ... and a TG's parameters were numbers (synth.lua's md_tg_set)
+		if type(e) == "table" and e.kind == "tg" and type(e.param) == "number" then
+			e.param = require("synth").Names[e.param + 1]
+		end
 		if type(e) == "table" and type(e.channel) == "number" and type(e.cc) == "number"
-		   and ((e.kind == "tg" and (type(e.param) == "number" or type(e.param) == "string"))
+		   and ((e.kind == "tg" and type(e.param) == "string")
 			or ((e.kind == "voice" or e.kind == "global") and type(e.param) == "number")
 			or (e.kind == "fx" and type(e.effect) == "string" and type(e.param) == "string")) then
 			map[(e.channel - 1) * 128 + e.cc] = copy(e)

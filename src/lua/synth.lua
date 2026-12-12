@@ -21,7 +21,9 @@ local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift,
 
 local Omni, Disabled = 16, 17		-- CMIDIDevice::OmniMode, Disabled
 
--- The TG parameters (numbered as CMiniDexed::TTGParameter was)
+-- The TG parameters by number (as CMiniDexed::TTGParameter was): the
+-- order of md_tg_set, md_tg_get, their traces and M.dump. Scripts use the
+-- names (M.Names, M.set, M.get).
 local P = {
 	VoiceBank = 0, VoiceBankMSB = 1, VoiceBankLSB = 2, Program = 3,
 	Volume = 4, Pan = 5, MasterTune = 6, Cutoff = 7, Resonance = 8,
@@ -33,8 +35,22 @@ local P = {
 	BCRange = 25, BCPitch = 26, BCAmplitude = 27, BCEGBias = 28,
 	ATRange = 29, ATPitch = 30, ATAmplitude = 31, ATEGBias = 32,
 }
-M.P = P
 M.ParameterCount = 33
+
+-- Each numbered parameter's name ([p + 1]): as tgparam.h and the TG state
+-- name them, "bank" and "channel" aside
+M.Names = {
+	"bank", "bank_msb", "bank_lsb", "program", "volume", "pan", "master_tune",
+	"cutoff", "resonance", "channel", "reverb_send", "pb_range", "pb_step",
+	"porta_mode", "porta_gliss", "porta_time", "mono",
+}
+for _, c in ipairs { "mw", "fc", "bc", "at" } do
+	for _, k in ipairs { "range", "pitch", "amplitude", "eg_bias" } do
+		M.Names[#M.Names + 1] = c .. "_" .. k
+	end
+end
+local number = {}			-- [name] = p
+for i, name in ipairs(M.Names) do number[name] = i - 1 end
 
 -- The global parameters (md_global_get/set). Numbered after the engine's
 -- (compressor, reverb: 0-7) that were: now TG and effect parameters.
@@ -674,6 +690,32 @@ function M.md_tg_get(tg, p)
 	local s = tgs[tg]
 	if not s or p < 0 or p >= M.ParameterCount then return 0 end
 	return get(s, p)
+end
+
+-- A TG parameter by name: those of M.Names (as md_tg_set and md_tg_get),
+-- and the other settings of M.params (delay in ms, delay_send,
+-- compressor). set returns false for a name that is neither.
+function M.set(tg, name, v)
+	local p = number[name]
+	if p then
+		M.md_tg_set(tg, p, v)
+		return true
+	end
+	local info = M.params[name]
+	if info and info.setting then
+		M["md_" .. name](tg, v)
+		return true
+	end
+	return false
+end
+
+function M.get(tg, name)
+	local p = number[name]
+	if p then return M.md_tg_get(tg, p) end
+	local info = M.params[name]
+	local st = tgs[tg]
+	if info and info.setting and st then return st[name] end
+	return nil
 end
 
 function M.md_midi_prev_channel(tg)

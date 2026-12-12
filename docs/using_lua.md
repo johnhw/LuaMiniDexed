@@ -167,8 +167,8 @@ synth.md_volume(0, 80)             -- TG 1 volume
 synth.md_pan(1, 20)                -- TG 2 pan
 synth.md_cutoff(0, 60)
 synth.md_program(0, 5)             -- TG 1: voice 6 of its bank
-synth.md_tg_set(0, synth.P.Volume, 80)          -- the same, by number
-print(synth.md_tg_get(0, synth.P.Volume))
+synth.set(0, "volume", 80)         -- the same, by name
+print(synth.get(0, "volume"))
 
 synth.md_delay_send(0, 70)         -- TG 1 into the delay
 synth.md_compressor(0, false)
@@ -283,8 +283,9 @@ The other setters are:
 - `md_midi_channel`, `md_program`
 - `md_note_limits(tg, low, high, shift)`
 
-`synth.md_tg_set(tg, synth.P.Name, value)` and `synth.md_tg_get(tg, synth.P.Name)`
-reach them all by number.
+`synth.set(tg, name, value)` and `synth.get(tg, name)` reach them all by name:
+`synth.Names` lists the numbered ones (`"volume"`, `"pb_range"`, `"mw_pitch"`...),
+and `synth.params` has the rest (`"delay"`, `"delay_send"`, `"compressor"`).
 
 ### Change a performance as it loads
 
@@ -504,6 +505,8 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
 - **Replacing a module:** a file in `SD:/lua/` replaces the built-in module of the same
   name, so you can change any part of MiniDexed without rebuilding. Set
   `lua.restore_modules = true` once to copy all the built-in modules there to start from.
-  Safe mode ignores these files.
+  Safe mode ignores these files. After a kernel update, the modules that came with an
+  older release and were never edited are skipped, and the new kernel's own are used.
+  Modules you edited are still used, with a warning in the log.
 - **Examples:** `examples/scripts/` has complete scripts: transpose, spread, autochord
   and arpeggio.

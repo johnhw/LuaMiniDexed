@@ -349,12 +349,12 @@ function M.send_program(tg)
 	local device = settings.program_out
 	local ch = tg_channel(tg)
 	if not device or device == "" or ch > 15 then return end
-	local bank = S.md_tg_get(tg, S.P.VoiceBank)
+	local bank = S.get(tg, "bank")
 	program_msg[0], program_msg[1], program_msg[2] = 0xB0 + ch, 0, rshift(bank, 7)
 	send(device, program_msg, 3)
 	program_msg[1], program_msg[2] = 32, band(bank, 127)
 	send(device, program_msg, 3)
-	program_msg[0], program_msg[1] = 0xC0 + ch, S.md_tg_get(tg, S.P.Program)
+	program_msg[0], program_msg[1] = 0xC0 + ch, S.get(tg, "program")
 	send(device, program_msg, 2)
 end
 

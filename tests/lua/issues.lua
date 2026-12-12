@@ -128,17 +128,17 @@ function M.run(log)
 	local saved_file = learn.File
 	learn.File = Dir .. "/learn.lua"
 	learn.forget()
-	local volume = S.md_tg_get(0, S.P.Volume)
+	local volume = S.get(0, "volume")
 	check("nothing learnt", learn.cc(3, 21, 64), false)
-	learn.target { kind = "tg", tg = 0, param = S.P.Volume, name = "TG1 Volume" }
+	learn.target { kind = "tg", tg = 0, param = "volume", name = "TG1 Volume" }
 	learn.arm()
 	check("armed", learn.armed(), true)
 	check("learns", learn.cc(3, 21, 64), true)
 	check("learnt", learn.count(), 1)
 	learn.cc(3, 21, 127)
-	check("moves", S.md_tg_get(0, S.P.Volume), 127)
+	check("moves", S.get(0, "volume"), 127)
 	learn.cc(3, 21, 0)
-	check("moves to 0", S.md_tg_get(0, S.P.Volume), 0)
+	check("moves to 0", S.get(0, "volume"), 0)
 	check("other channel", learn.cc(4, 21, 64), false)
 	learn.start()		-- read back
 	check("kept", learn.count(), 1)
@@ -146,7 +146,7 @@ function M.run(log)
 	check("forgotten", learn.count(), 0)
 	learn.File = saved_file
 	learn.target(nil)
-	S.md_tg_set(0, S.P.Volume, volume)
+	S.set(0, "volume", volume)
 
 	-- MIDI thru routes
 	local thru = { midi.thru[2][1], midi.thru[2][2] }
