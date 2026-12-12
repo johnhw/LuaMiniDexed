@@ -246,6 +246,39 @@ expression.poly_pressure(nil)        -- off again
 
 A note starts with neither, so set them after its note on.
 
+### Voices as tables
+
+`patch` turns a DX7 voice into a readable table and back, and into the DX7's own SysEx:
+
+```lua
+local patch = require "patch"
+local t = patch.get(0)                 -- TG1's voice
+t.ops[1].level = 90                    -- OP1 (ops[1] to ops[6])
+t.lfo.wave = "sine"
+patch.set(0, t)
+
+local syx = patch.to_sysex(t, 0)       -- a single voice dump (163 bytes), channel 1
+midi.send("umidi1", syx, #syx)
+local v = patch.from_sysex(syx)        -- the 156 bytes back (or nil, error)
+local bank = patch.bank(io.open("SD:/sysex/voice/000001_rom1a.syx", "rb"):read("*a"))
+print(bank[1].name, bank[1].algorithm) -- 32 tables
+local dump = patch.to_bank(bank)       -- a 32-voice dump again
+```
+
+A voice can be written from scratch. Anything left out is INIT VOICE's, and a value
+out of range is an error that names it:
+
+```lua
+patch.set(1, {
+  name = "BELL", algorithm = 5, feedback = 6,
+  ops = { { level = 99, coarse = 1, rates = { 95, 29, 20, 50 }, levels = { 99, 95, 0, 0 } },
+          { level = 80, coarse = 3, fine = 50, detune = -3 } },
+})
+```
+
+The same table can be a performance's `voice_data`. The comments at the top of
+`lua/patch.lua` list every field.
+
 ### Response curves
 
 Velocity and each controller can go through a curve per TG before the TG uses it (the

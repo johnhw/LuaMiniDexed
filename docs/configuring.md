@@ -319,7 +319,7 @@ its range. The useful ones:
 | `delay_ms` | 0-200: the TG sounds this many ms late, to layer it behind another or as a slapback. Decimals are allowed (`0.5`), to the nearest sample. TG menu: Delay, in steps of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms. |
 | `mono`, `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
 | `response = { velocity = "soft", aftertouch = "points 0 0 100 127" }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch`. Each value is mapped through a curve before the controller's range: `"linear"` (the default), `"soft"` (more at the low end), `"hard"` (more at the high end), `"s-curve"`, a name a script defined, `"points X Y ..."` (straight lines through the points, 0-127), `"cubic X Y ..."` (a smooth curve through them), `"step X Y ..."` or `"power G"`. TG menu: Response. |
-| `voice_data` | A full voice in hex. It overrides `bank`/`voice`, so edits are kept. |
+| `voice_data` | A full voice: 156 bytes in hex (as saved), or a voice table (see below). It overrides `bank`/`voice`, so edits are kept. |
 | `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route |
 
 When a performance loads, the sound fades out for 20 ms (`performance.fade_ms`) and back

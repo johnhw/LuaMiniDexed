@@ -82,7 +82,7 @@ M.tg_schema = {
 	{ "breath_control.target",	"BreathControlTarget",	"number",  0,	"0-7" },
 	{ "aftertouch.range",		"AftertouchRange",	"number",  99,	"0-99" },
 	{ "aftertouch.target",		"AftertouchTarget",	"number",  0,	"0-7" },
-	{ "voice_data",			"VoiceData",		"string",  "",	"156 hex bytes (\"5F 1D 14 ...\"), or empty: the bank's voice" },
+	{ "voice_data",			"VoiceData",		"string",  "",	"156 hex bytes (\"5F 1D 14 ...\"), a voice table (lua/patch.lua), or empty: the bank's voice" },
 	{ "note_filter.every",		"NoteFilterEvery",	"number",  1,	"1-12: the TG plays every Nth note number (1: all)", true },
 	{ "note_filter.offset",		"NoteFilterOffset",	"number",  0,	"0 to every - 1: those whose number mod every is this", true },
 	{ "delay_ms",			"Delay",		"real",    0,	"0-200, decimals allowed: the TG sounds this many ms late (to layer it behind another, or as a slapback)", true },
@@ -166,6 +166,20 @@ function M.parse(root, tg_count, step)
 	for t = 0, tg_count - 1 do
 		local tg = {}
 		local file = type(tgs[t + 1]) == "table" and tgs[t + 1] or {}
+		if type(file.voice_data) == "table" then	-- a voice table: as hex
+			local v, err = require("patch").from_table(file.voice_data)
+			local copy = {}
+			for k, x in pairs(file) do copy[k] = x end
+			copy.voice_data = nil
+			if v then
+				local hex = {}
+				for i = 0, 155 do hex[#hex + 1] = ("%02X"):format(v[i]) end
+				copy.voice_data = table.concat(hex, " ")
+			else
+				warnings[#warnings + 1] = ("tg[%d].voice_data: %s"):format(t + 1, err)
+			end
+			file = copy
+		end
 		for _, s in ipairs(M.tg_schema) do
 			tg[s[2]] = get(file, s, warnings)
 		end
