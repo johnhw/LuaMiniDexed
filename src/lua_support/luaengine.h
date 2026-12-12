@@ -128,6 +128,7 @@ private:
 	unsigned m_nResetHeldMs;
 	volatile bool m_bInTick;
 	volatile unsigned m_nTickStart;		// clock ticks (us)
+	volatile unsigned m_nStopStart;		// the same, or the last stop: the stop limit counts from it
 	volatile bool m_bLate;			// this tick ran past m_nLateUs
 	volatile unsigned m_nStops;		// interruptions during this tick
 	volatile unsigned m_nResetRequest;

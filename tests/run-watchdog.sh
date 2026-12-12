@@ -29,8 +29,9 @@ OUT=$REPO/qemu/out
 # The console's input must stay under 2048 bytes (Circle's serial buffer;
 # QEMU sends it all at once), so the busy loops use one helper:
 # B(ms, {{at_ms, device, byte, ...}, ...}) keeps the main loop for ms ms and
-# injects each message at its time (ttyS1: as raw serial bytes)
-helper="lua _G.B=function(ms,ev) local N,ffi=require'native',require'ffi'; local t,i=N.md_clock_us(),1; while N.md_clock_us()-t<ms*1000 do local e=ev[i]; if e and N.md_clock_us()-t>=e[1]*1000 then local n=#e-2; local b=ffi.new('uint8_t[?]',n,{unpack(e,3)}); if e[2]=='ttyS1' then N.md_midi_inject_raw(e[2],b,n) else N.md_midi_inject(e[2],b,n,0) end; i=i+1 end end end"
+# injects each message at its time (ttyS1: as raw serial bytes); any not
+# yet injected when the time is up (a slow host) are injected then
+helper="lua _G.B=function(ms,ev) local N,ffi=require'native',require'ffi'; local function J(e) local n=#e-2; local b=ffi.new('uint8_t[?]',n,{unpack(e,3)}); if e[2]=='ttyS1' then N.md_midi_inject_raw(e[2],b,n) else N.md_midi_inject(e[2],b,n,0) end end; local t,i=N.md_clock_us(),1; while N.md_clock_us()-t<ms*1000 do local e=ev[i]; if e and N.md_clock_us()-t>=e[1]*1000 then J(e); i=i+1 end end; for j=i,#ev do J(ev[j]) end end"
 {
 	echo "trace synth on"
 	echo "$helper"

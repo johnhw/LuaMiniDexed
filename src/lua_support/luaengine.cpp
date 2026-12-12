@@ -93,6 +93,7 @@ CLuaEngine::CLuaEngine (void)
 	m_nResetHeldMs (0),
 	m_bInTick (false),
 	m_nTickStart (0),
+	m_nStopStart (0),
 	m_bLate (false),
 	m_nStops (0),
 	m_nResetRequest (0),
@@ -296,6 +297,7 @@ void CLuaEngine::BeginWatch (unsigned nScale)
 {
 	m_nWatchScale = nScale;
 	m_nTickStart = CTimer::GetClockTicks ();
+	m_nStopStart = m_nTickStart;
 	m_nStops = 0;
 	m_bLate = false;
 	m_bInTick = true;
@@ -396,14 +398,18 @@ void CLuaEngine::Watchdog (void)
 		return;
 	}
 
-	unsigned nElapsed = (CTimer::GetClockTicks () - m_nTickStart) / m_nWatchScale;
+	unsigned nNow = CTimer::GetClockTicks ();
+	unsigned nElapsed = (nNow - m_nTickStart) / m_nWatchScale;
 
 	if (m_nLateUs != 0 && nElapsed >= m_nLateUs)
 	{
 		m_bLate = true;
 	}
 
-	if (m_nStopUs != 0 && nElapsed >= m_nStopUs)
+	// From the last stop: code that caught it (the console's pcall) and
+	// goes on gets the whole limit again, so the rest of the tick is not
+	// stopped too when it takes over one watchdog period
+	if (m_nStopUs != 0 && (nNow - m_nStopStart) / m_nWatchScale >= m_nStopUs)
 	{
 		// set again every period: the code may catch the error and go on
 		lua_sethook (m_pState, StopHook, LUA_MASKCOUNT, 100);
@@ -421,6 +427,7 @@ void CLuaEngine::StopHook (lua_State *L, lua_Debug *pDebug)
 {
 	lua_sethook (L, 0, 0, 0);
 	s_pThis->m_nStops++;
+	s_pThis->m_nStopStart = CTimer::GetClockTicks ();
 	luaL_error (L, "watchdog: Lua ran for over %d ms, stopped",
 		    (int) (s_pThis->m_nStopUs / 1000 * s_pThis->m_nWatchScale));
 }
@@ -430,6 +437,7 @@ void CLuaEngine::EnableWatchdog (bool bEnable)
 	if (bEnable)
 	{
 		m_nTickStart = CTimer::GetClockTicks ();
+		m_nStopStart = m_nTickStart;
 	}
 	m_bWatchdogEnabled = bEnable;
 }
@@ -437,6 +445,7 @@ void CLuaEngine::EnableWatchdog (bool bEnable)
 void CLuaEngine::KickWatchdog (void)
 {
 	m_nTickStart = CTimer::GetClockTicks ();
+	m_nStopStart = m_nTickStart;
 }
 
 void CLuaEngine::RequestReset (bool bSafe)

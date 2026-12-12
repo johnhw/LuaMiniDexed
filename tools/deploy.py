@@ -126,8 +126,9 @@ def fetch(ftp, rpath):
 
 def names_in(ftp, rdir):
 	"""The names in a remote folder (empty if it is not there). lua-sync
-	fetches only files that are there: after a run of RETRs of missing
-	files the card's FTP server refuses data connections."""
+	fetches only files that are there (servers before the fix of
+	refinements.md B5 refused data connections after a run of RETRs of
+	missing files)."""
 	lines = []
 	here = ftp.pwd()
 	try:

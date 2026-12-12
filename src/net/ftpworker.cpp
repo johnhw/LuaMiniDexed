@@ -39,6 +39,7 @@
 #define From m_LogName
 
 constexpr u16 PassivePortBase = 9000;
+constexpr u8 PassivePorts = 16;		// PASV uses 9000 to 9015 in turn
 constexpr size_t TextBufferSize = 512;
 constexpr unsigned int SocketTimeout = 60;
 constexpr unsigned int NumRetries = 3;
@@ -99,6 +100,7 @@ const TFTPCommand CFTPWorker::Commands[] =
 };
 
 u8 CFTPWorker::s_nInstanceCount = 0;
+u8 CFTPWorker::s_nNextPassivePort = 0;
 
 // Volume names from ffconf.h
 // TODO: Share with soundfontmanager.cpp
@@ -232,7 +234,17 @@ void CFTPWorker::Run()
 		}
 
 		if (pHandler)
+		{
 			(this->*pHandler)(pSavePtr);
+
+			// A passive listener serves one transfer, whether it was used
+			// or not: a client connects to it before it sends the command,
+			// so one left open after a failed RETR (a missing file) keeps
+			// that connection queued, and a few of them fill its backlog
+			if (pHandler == &CFTPWorker::Retrieve || pHandler == &CFTPWorker::Store
+			    || pHandler == &CFTPWorker::List || pHandler == &CFTPWorker::ListFileNames)
+				CloseDataListener();
+		}
 		else
 			SendStatus(TFTPStatus::CommandNotImplemented, "Command not implemented.");
 
@@ -243,6 +255,15 @@ void CFTPWorker::Run()
 
 	delete m_pControlSocket;
 	m_pControlSocket = nullptr;
+}
+
+void CFTPWorker::CloseDataListener()
+{
+	if (m_pDataSocket != nullptr)
+	{
+		delete m_pDataSocket;
+		m_pDataSocket = nullptr;
+	}
 }
 
 CSocket* CFTPWorker::OpenDataConnection()
@@ -523,10 +544,13 @@ bool CFTPWorker::Passive(const char* pArgs)
 	if (!CheckLoggedIn())
 		return false;
 
-	if (m_pDataSocket == nullptr)
+	// A new listener for each PASV (on the next port, so it is not bound
+	// again at once), which drops any connection queued on the last one
+	CloseDataListener();
 	{
 		m_TransferMode = TTransferMode::Passive;
-		m_nDataSocketPort = PassivePortBase + s_nInstanceCount - 1;
+		m_nDataSocketPort = PassivePortBase + s_nNextPassivePort;
+		s_nNextPassivePort = (s_nNextPassivePort + 1) % PassivePorts;
 
 		CNetSubSystem* const pNet = CNetSubSystem::Get();
 		m_pDataSocket = new CSocket(pNet, IPPROTO_TCP);

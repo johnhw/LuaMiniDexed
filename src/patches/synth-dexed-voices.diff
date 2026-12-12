@@ -1,0 +1,125 @@
+diff --git a/src/dexed.cpp b/src/dexed.cpp
+index 5206084..a0ee5a5 100644
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -63,6 +63,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
+   resetControllers();
+   controllers.masterTune = 0;
+   controllers.tuning = NULL;
++  keyOrder = 0;
+   controllers.opSwitch = 0x3f; // enable all operators
+   lastKeyDown = -1;
+   lfo.reset(data + 137);
+@@ -236,6 +237,40 @@ void Dexed::getSamples(int16_t* buffer, uint16_t n_samples)
+   arm_float_to_q15(tmp, (q15_t*)buffer, n_samples);
+ }
+ 
++// MiniDexed: the voice a new note takes, in polyphonic mode. Of the voices
++// whose key is up (and not held by sostenuto): one that has never played,
++// then one released (not sustained or held), then any, and of those the
++// quietest; in a tie, the first from currentNote on (round robin). When
++// every key is down, currentNote, and keydown steals the oldest.
++uint8_t Dexed::chooseVoice(void)
++{
++  uint8_t carriers = FmCore::get_carrier_operators(data[134]);
++  uint8_t best = currentNote;
++  int64_t bestScore = INT64_MAX;
++
++  for (uint8_t k = 0; k < used_notes; k++)
++  {
++    uint8_t n = (currentNote + k) % used_notes;
++    ProcessorVoice &v = voices[n];
++    if (v.keydown || v.sostenuted)
++      continue;
++    int64_t score;
++    if (!v.live)
++      score = INT64_MIN;
++    else
++      score = int64_t(v.dx7_note->loudness(carriers))
++              + ((v.sustained || v.held) ? (int64_t(1) << 40) : 0);
++    if (score < bestScore)
++    {
++      bestScore = score;
++      best = n;
++      if (score == INT64_MIN)
++        break;
++    }
++  }
++  return best;
++}
++
+ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
+   if ( velo == 0 ) {
+     keyup(pitch);
+@@ -272,12 +307,15 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
+         voices[i].held = hold;
+         voices[i].live = true;
+         voices[i].dx7_note->init(data, pitch, velo, pitch, porta, &controllers);
+-        voices[i].key_pressed_timer = millis();
++        voices[i].key_pressed_timer = ++keyOrder;
+         return;
+       }
+     }
+   }
+ 
++  if (!monoMode)
++    note = chooseVoice();
++
+   for (uint8_t i = 0; i <= used_notes; i++)
+   {
+     if (i == used_notes)
+@@ -343,7 +381,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
+       voices[note].dx7_note->init(data, pitch, velo, srcnote, porta, &controllers);
+       if ( data[136] )
+         voices[note].dx7_note->oscSync();
+-      voices[i].key_pressed_timer = millis();
++      voices[note].key_pressed_timer = ++keyOrder;
+       keydown_counter++;
+       break;
+     }
+diff --git a/src/dexed.h b/src/dexed.h
+index 1b4e5f6..421b70b 100644
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -374,6 +374,8 @@ class Dexed
+     uint32_t xrun;
+     uint16_t render_time_max;
+     int16_t currentNote;
++    uint32_t keyOrder;  // MiniDexed: counts key presses, for key_pressed_timer
++    uint8_t chooseVoice(void);
+     bool sustain;
+     bool sostenuto;
+     bool hold;
+diff --git a/src/dx7note.cpp b/src/dx7note.cpp
+index 1e52e87..8893bf6 100644
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -389,6 +389,14 @@ void Dx7Note::update(const uint8_t patch[156], int midinote, int velocity, int p
+ 
+ }
+ 
++int32_t Dx7Note::loudness(uint8_t mask) const {
++  int32_t most = 0;
++  for (int op = 0; op < 6; op++)
++    if ((mask & (1 << op)) && params_[op].level_in > most)
++      most = params_[op].level_in;
++  return most;
++}
++
+ void Dx7Note::peekVoiceStatus(VoiceStatus &status) {
+   for (int i = 0; i < 6; i++) {
+     status.amp[i] = Exp2::lookup(params_[i].level_in - (14 * (1 << 24)));
+diff --git a/src/dx7note.h b/src/dx7note.h
+index 332ca86..ff8f811 100644
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -54,6 +54,9 @@ class Dx7Note {
+     // PG:add the update
+     void update(const uint8_t patch[156], int midinote, int velocity, int porta, const Controllers *ctrls);
+     void peekVoiceStatus(VoiceStatus &status);
++    // MiniDexed: the loudest of the operators in mask (carriers), as each
++    // was last computed (Q24 log level): for choosing a voice to reuse
++    int32_t loudness(uint8_t mask) const;
+     void transferState(Dx7Note& src);
+     void transferSignal(Dx7Note &src);
+     void transferPortamento(Dx7Note &src);

@@ -9,16 +9,17 @@ CMSIS_DSP_COMPUTELIB_INCLUDE_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Include
 CMSIS_DSP_SOURCE_DIR = $(CMSIS_DIR)/DSP/Source
 CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 
-# MiniDexed's change to Synth_Dexed (patches/synth-dexed-tuning.diff): a
-# tuning table per instance (microtuning, Dexed::setTuning). Applied when
-# make starts (once: it is not applied again), before anything that
-# includes dexed.h is compiled.
-SYNTH_DEXED_PATCH := $(abspath patches/synth-dexed-tuning.diff)
-SYNTH_DEXED_PATCHED := $(shell cd $(SYNTH_DEXED_DIR)/.. && \
-	(git apply -R --check $(SYNTH_DEXED_PATCH) 2>/dev/null && echo yes) || \
-	(git apply $(SYNTH_DEXED_PATCH) && echo yes) || echo no)
+# MiniDexed's changes to Synth_Dexed (patches/synth-dexed-*.diff), applied in
+# this order when make starts, before anything that includes dexed.h is
+# compiled (see patches/apply-synth-dexed.sh):
+#   tuning: a tuning table per instance (microtuning, Dexed::setTuning)
+#   voices: which voice a new note takes (a silent or the quietest
+#           released one), and the oldest-note steal fixed
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices,$(abspath patches/synth-dexed-$(p).diff))
+SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
+	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)
-$(error Synth_Dexed: patches/synth-dexed-tuning.diff does not apply)
+$(error Synth_Dexed: patches/synth-dexed-*.diff do not apply)
 endif
 
 OBJS += \

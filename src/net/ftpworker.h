@@ -90,6 +90,7 @@ public:
 
 private:
 	CSocket* OpenDataConnection();
+	void CloseDataListener();
 
 	bool SendStatus(TFTPStatus StatusCode, const char* pMessage);
 
@@ -157,6 +158,7 @@ private:
 
 	static const TFTPCommand Commands[];
 	static u8 s_nInstanceCount;
+	static u8 s_nNextPassivePort;
 };
 
 #endif

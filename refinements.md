@@ -122,3 +122,37 @@ no added cost.
 - Sample-accurate (rather than block-accurate) events: at 64 frames (1.3 ms) the
   remaining jitter is below what is audible in note timing. Going further means
   changing Dexed's inner loop.
+
+## 8. Progress
+
+**Stage 1, fixes.**
+- **E1 (B1, B2):** `synth-dexed-voices.diff`. Each key press gets the next number of a
+  counter, in place of `millis()`, and the new voice's own. Ties no longer depend on
+  the clock, and nothing wraps for 4 billion presses.
+- **E2:** a new note takes, of the voices whose key is up, one that has never
+  played, then a released one rather than a sustained or held one, the quietest first
+  (the loudest carrier's level), with round robin from `currentNote` in a tie. Mono
+  mode is as before. The Synth_Dexed patches now stack: `apply-synth-dexed.sh`
+  applies them in order and records the set applied.
+- **B4:** two faults, both seen under heavy host load:
+  - **The double stop:** after the watchdog stopped a runaway loop, the console's
+    pcall caught it and the tick went on. But the stop limit still counted from the
+    tick's start, so the watchdog armed again 10 ms later and stopped the rest of the
+    tick, outside any pcall. That failed the tick, so an unwanted automatic reset
+    followed, and a later one (within 10 s, in safe mode) left Lua stopped. The limit
+    now counts from the last stop.
+  - **The give-up message** now says why Lua was left stopped.
+  - **A test flake:** the watchdog test's busy helper now injects any events it had
+    not reached by the end of its window.
+  - **Not reproduced:** one hang, during a reset's boot, did not come back in 32
+    loaded runs after the fix.
+- **B5:** after RETRs of missing files, data connections were refused. The client
+  connects to the passive port before it sends RETR, so each failed RETR left one
+  connection queued, and four filled the backlog. Each PASV now opens a new listener
+  (ports 9000–9015 in turn), and it is closed after the transfer command. The "421"
+  in `load.sh` was only its own sessions overlapping (one connection is allowed).
+  Killed clients free the slot at once.
+- **Tests:** the QEMU suite passes unchanged. On the Pi 4 (32 TGs × 24 notes),
+  the worst chunks are 1986 µs (notes on) and 1941 µs (struck again), against 1962
+  and 1931 µs before: no added cost.
+

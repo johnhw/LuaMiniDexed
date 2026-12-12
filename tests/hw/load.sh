@@ -38,8 +38,8 @@ mkdir -p "$OUT"
 $DEPLOY get minidexed.lua "$OUT/card-minidexed.lua" >/dev/null || exit 1
 had_startup=
 $DEPLOY get lua/startup.lua "$OUT/card-startup.lua" >/dev/null 2>&1 && had_startup=1
-# a few tries: the server takes a while to free the connections of
-# transfers just stopped ("421 Maximum number of connections reached")
+# a few tries: the server takes one session at a time ("421 Maximum
+# number of connections reached" while another is still closing)
 retry() {
 	local i
 	for i in 1 2 3 4 5 6; do "$@" >/dev/null 2>&1 && return 0; sleep 5; done

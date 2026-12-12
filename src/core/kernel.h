@@ -51,7 +51,7 @@ public:
 private:
 	static void PanicHandler (void);
 	void Reset (bool bSafe);	// a full reset (CLuaEngine::RequestReset)
-	void LuaFailed (void);		// Lua did not start again, even in safe mode
+	void LuaFailed (const char *pWhy);	// Lua stays stopped, until a reset by hand
 	void LuaStopped (void);		// main.tick() failed: an automatic reset
 
 private:

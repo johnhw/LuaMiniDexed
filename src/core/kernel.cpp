@@ -216,7 +216,7 @@ void CKernel::Reset (bool bSafe)
 		}
 		else
 		{
-			LuaFailed ();
+			LuaFailed ("Lua did not start, even in safe mode");
 		}
 
 		return;
@@ -229,9 +229,9 @@ void CKernel::Reset (bool bSafe)
 
 // Nothing plays MIDI now (only the panics and the reset SysEx are taken,
 // in C++); the reset button or SysEx tries again
-void CKernel::LuaFailed (void)
+void CKernel::LuaFailed (const char *pWhy)
 {
-	LOGERR ("Lua did not start, even in safe mode: MIDI is not played");
+	LOGERR ("%s: MIDI is not played (the reset button or SysEx tries again)", pWhy);
 	m_bLuaFailed = true;
 	CFaultLED::SetState (CFaultLED::StateFailed);
 }
@@ -246,7 +246,7 @@ void CKernel::LuaStopped (void)
 
 	if (bRecent && m_Lua.IsSafe ())
 	{
-		LuaFailed ();
+		LuaFailed ("Lua stopped again within 10 s, in safe mode");
 
 		return;
 	}
