@@ -595,7 +595,11 @@ function M.boot(cfg)
 	local d = M.defaults
 	local fx = require "fx"
 	N.md_master_volume(cfg.sound.master_volume / 127)
-	fx.route(fx.DefaultRoute)
+	local ok, err = fx.route(cfg.sound.effects_route or fx.DefaultRoute)
+	if not ok then
+		print("sound.effects_route: " .. err .. ": the default route is used")
+		fx.route(fx.DefaultRoute)
+	end
 	fx.configure(cfg)
 	-- 0: off, 1-16: that channel, more: omni
 	local ch = cfg.performance.select_channel

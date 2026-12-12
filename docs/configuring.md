@@ -87,10 +87,18 @@ sends the echoes on into the reverb.
 
 Effects → Reverb, Delay, Chorus and EQ in the menus edit every parameter.
 
-The order of the effects, and which bus feeds each one, is the *route*. Only Lua sets it
-(see [using_lua.md](using_lua.md#effects)). The default route is: chorus on the TG mix,
-the delay from the delay sends, the reverb from the reverb sends, then the EQ on the
-whole mix.
+The order of the effects, and which bus feeds each one, is the *route*. The default
+route is: chorus on the TG mix, the delay from the delay sends, the reverb from the
+reverb sends, then the EQ on the whole mix. `sound.effects_route` sets another, as a list
+of `{ effect, from bus, to bus }`; the buses are `main`, `reverb` and `delay` (see
+[using_lua.md](using_lua.md#effects)). For example, to EQ only what goes into the reverb (the dry mix is left as it is):
+
+```lua
+sound.effects_route = {
+  { "chorus", "main", "main" }, { "delay", "delay", "main" },
+  { "eq", "reverb", "reverb" }, { "reverb", "reverb", "main" },
+}
+```
 
 With `sound.quad_dac_8chan` (8 outputs, one per TG), there are no effects: each TG goes
 out as it is.

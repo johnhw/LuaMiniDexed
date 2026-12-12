@@ -544,8 +544,16 @@ function H.tg(event) return tg_parameter(event, stack_tg(1), s.parameter) end
 ---------------------------------------------------------------------------
 -- The effects (fx.lua): an item per parameter, made from C++'s tables
 
+-- Labels that would not fit a menu line (14 characters on a 16-column
+-- display): [parameter name] = label
+M.FXLabels = {
+	input_diffusion_1 = "In diffusion 1", input_diffusion_2 = "In diffusion 2",
+	modulation_rate = "Mod rate", modulation = "Mod depth",
+}
+
 -- "high_damp" as a menu shows it: "High damp"; "eq" and "q" in capitals
 local function fx_label(name)
+	if M.FXLabels[name] then return M.FXLabels[name] end
 	name = name:gsub("_", " "):gsub("^eq$", "EQ"):gsub(" q$", " Q")
 	return name:sub(1, 1):upper() .. name:sub(2)
 end

@@ -1,6 +1,7 @@
 -- Test of the effects by name (lua/fx.lua, core/effects.h): the settings
 -- rows against C++'s tables, values (clamped, choices, switches), the
--- route, a performance's overrides, curve targets and the menus' steps.
+-- route (and its setting), a performance's overrides, curve targets, MIDI
+-- learn and the menus' steps and labels.
 -- Run with the console command "test fx". Each check logs a line only if
 -- it fails; the hash covers every check's name and result. Leaves the
 -- effects as the settings have them, in the default route.
@@ -10,6 +11,7 @@ local fx = require "fx"
 local config = require "config"
 local curves = require "curves"
 local menu = require "menu"
+local learn = require "learn"
 local hash = require "tests.hash"
 
 local M = {}
@@ -160,6 +162,52 @@ function M.run(log)
 	local _, level = fx.find("delay", "level")
 	check("level text", menu.fx_text(level, 0.35), "0.35")
 	check("label", menu.fx_label("mid1_q") .. "/" .. menu.fx_label("eq"), "Mid1 Q/EQ")
+
+	-- Every label fits a menu line (14 characters)
+	local long = {}
+	for _, e in ipairs(fx.effects) do
+		for _, p in ipairs(e.params) do
+			if #menu.fx_label(p.name) > 14 then long[#long + 1] = menu.fx_label(p.name) end
+		end
+	end
+	check("labels fit", table.concat(long, ", "), "")
+
+	-- MIDI learn: a CC moves an effect parameter over its range (log
+	-- parameters logarithmically), and is read back
+	local saved_file = learn.File
+	learn.File = "SD:/test/fx-learn.lua"
+	learn.forget()
+	learn.target { kind = "fx", effect = "delay", param = "level", name = "Delay Level" }
+	learn.arm()
+	check("learn: learns", learn.cc(2, 30, 0), true)
+	learn.cc(2, 30, 127)
+	check("learn: top", f3(fx.get("delay", "level")), "1.000")
+	learn.cc(2, 30, 64)
+	check("learn: middle", f3(fx.get("delay", "level")), "0.504")
+	learn.target { kind = "fx", effect = "eq", param = "low_freq", name = "EQ Low freq" }
+	learn.arm()
+	learn.cc(2, 31, 0)
+	learn.cc(2, 31, 0)
+	check("learn: log bottom", f3(fx.get("eq", "low_freq")), "20.000")
+	learn.cc(2, 31, 127)
+	check("learn: log top", f3(fx.get("eq", "low_freq")), "20000.000")
+	learn.cc(2, 31, 64)
+	check("learn: log middle", math.floor(fx.get("eq", "low_freq") + 0.5), 650)
+	learn.start()		-- read back
+	check("learn: kept", learn.count(), 2)
+	learn.cc(2, 30, 0)
+	check("learn: kept moves", f3(fx.get("delay", "level")), "0.000")
+	learn.forget()
+	learn.File = saved_file
+	learn.target(nil)
+
+	-- The route in the settings
+	local c, w = config.resolve({ sound = { effects_route = { { "eq", "main", "main" } } } })
+	check("route setting", #w .. " " .. route_text(c.sound.effects_route), "0 eq>main>main")
+	local _, w2 = config.resolve({ sound = { effects_route = { { "eq", "main" } } } })
+	check("bad route setting", table.concat(w2, "; "),
+	      "sound.effects_route: a table is not a list (8 at most) of { effect, from bus, to bus }")
+	check("no route setting", config.resolve({}).sound.effects_route, nil)
 
 	-- Put back
 	fx.configure(cfg)

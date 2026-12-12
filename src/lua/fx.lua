@@ -26,12 +26,13 @@
 --   fx.overrides()          what differs from the settings, for saving
 --
 -- The route: the effects in order, each from one bus to another
--- (effects.h). Only Lua sets it (a script may offer it in a menu):
+-- (effects.h). The settings set it at the start (sound.effects_route), and
+-- Lua at any time (a script may offer it in a menu):
 --
 --   fx.route { { "chorus", "main", "main" }, { "delay", "delay", "main" },
 --              { "reverb", "reverb", "main" }, { "eq", "main", "main" } }
 --   fx.route()              the route now, in that form
---   fx.DefaultRoute         the route at the start (and after a full reset)
+--   fx.DefaultRoute         the route without sound.effects_route
 
 local ffi = require "ffi"
 local bit = require "bit"

@@ -218,18 +218,19 @@ fx.route {
 }
 ```
 
-`fx.route()` with no argument returns the route now. An effect left out does not run. For
-example, to put the delay before the chorus and EQ only the reverb:
+`fx.route()` with no argument returns the route now. An effect left out does not run. A
+step works on its bus as earlier steps left it. For example, to put the delay before the
+chorus (so the echoes are chorused too) and EQ only what goes into the reverb:
 
 ```lua
 fx.route {
   { "delay", "delay", "main" }, { "chorus", "main", "main" },
-  { "reverb", "reverb", "main" }, { "eq", "reverb", "reverb" },
+  { "eq", "reverb", "reverb" }, { "reverb", "reverb", "main" },
 }
 ```
 
-The route is not saved. Set it from `startup.lua` to keep it. A full reset puts the
-default back.
+At boot the route comes from the settings (`sound.effects_route`), or is the default. A
+route set from Lua lasts until the next boot or full reset.
 
 ### Curves
 

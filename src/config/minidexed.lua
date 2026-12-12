@@ -18,6 +18,7 @@ sound = {
 	channels_swapped = false,
 	quad_dac_8chan = false,    -- eight channels, one per TG
 	master_volume = 27,        -- 0-127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
+	effects_route = nil,       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { "chorus", "main", "main" }, { "delay", "delay", "main" }, { "reverb", "reverb", "main" }, { "eq", "main", "main" } }; none: that one
 }
 
 -- Synthesizer
@@ -27,7 +28,7 @@ engine = {
 	polyphony = nil,        -- notes per TG; default: the most the Pi can play
 }
 
--- Reverb: the type, and Dattorro's own parameters (the performance sets the size, damping, low pass and diffusion of either)
+-- Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting
 reverb = {
 	type = "plate",             -- plate, or dattorro (Jon Dattorro's, from his 1997 paper)
 	size = 0.7,                 -- 0-1, each of the reverb's settings (both types take them)
@@ -47,7 +48,7 @@ reverb = {
 	},
 }
 
--- Feedback delay: fed from each TG's reverb send, each echo darker than the last; level 0 is off
+-- Feedback delay: fed from each TG's delay send, each echo darker than the last; level 0 is off
 delay = {
 	time_left = 375,   -- ms, 1-2000
 	time_right = 500,  -- ms, 1-2000

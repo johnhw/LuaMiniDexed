@@ -49,8 +49,8 @@ M.current = nil			-- set when M.File is loaded
 M.sections = {
 	{ "sound", "Sound output" },
 	{ "engine", "Synthesizer" },
-	{ "reverb", "Reverb: the type, and Dattorro's own parameters (the performance sets the size, damping, low pass and diffusion of either)" },
-	{ "delay", "Feedback delay: fed from each TG's reverb send, each echo darker than the last; level 0 is off" },
+	{ "reverb", "Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting" },
+	{ "delay", "Feedback delay: fed from each TG's delay send, each echo darker than the last; level 0 is off" },
 	{ "chorus", "Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off" },
 	{ "eq", "Equalizer on the whole mix, after the effects: a low shelf, three peaks, a high shelf; a band at 0 dB is off, and all at 0 dB take the EQ out of the path" },
 	{ "midi", "MIDI" },
@@ -109,6 +109,7 @@ M.schema = {
 	{ "sound.channels_swapped",		"bool",   false },
 	{ "sound.quad_dac_8chan",		"bool",   false,	"eight channels, one per TG" },
 	{ "sound.master_volume",		"number", 27,		"0-127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full" },
+	{ "sound.effects_route",		"route",  nil,		"the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { \"chorus\", \"main\", \"main\" }, { \"delay\", \"delay\", \"main\" }, { \"reverb\", \"reverb\", \"main\" }, { \"eq\", \"main\", \"main\" } }; none: that one" },
 
 	{ "engine.type",			"engine", "msfa",	"msfa (modern), mki (Mark I) or opl" },
 	{ "engine.tone_generators",		"tgs",    nil,		"8, or 16 on a Pi 4 or 5; default: the most the Pi can play" },
@@ -497,6 +498,18 @@ local check = {
 	cents = function (v)
 		if type(v) == "number" and v >= -2400 and v <= 2400 then return v end
 	end,
+	route = function (v)		-- fx.route checks the names
+		if type(v) ~= "table" or #v > 8 then return nil end
+		local out = {}
+		for i, step in ipairs(v) do
+			if type(step) ~= "table" or type(step[1]) ~= "string"
+			   or type(step[2]) ~= "string" or type(step[3]) ~= "string" then
+				return nil
+			end
+			out[i] = { step[1], step[2], step[3] }
+		end
+		return out
+	end,
 	buttons = function (v) return list_of(v, button) end,
 	encoders = function (v)
 		return type(v) == "table" and #v <= MaxEncoders and list_of(v, encoder) or nil
@@ -518,6 +531,7 @@ local Expect = {
 thru = "{ from = ..., to = ... }",
 	tgs = "a whole number", polyphony = "a whole number", chunk = "a whole number above 0",
 	cents = "a number from -2400 to 2400",
+	route = "a list (8 at most) of { effect, from bus, to bus }",
 	buttons = "a list of { pin = ... or cc = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }",
 	encoders = "a list (8 at most) of { clock = pin, data = pin, turn = \"action\" [, switch = pin, press_turn, click, double_click, long_press, hold = \"action\", hold_time = ms, resolution] }",
 }
