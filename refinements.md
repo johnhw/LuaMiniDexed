@@ -382,3 +382,26 @@ and 4k of that is networking.
 4. Stages 7–9.
 5. 9.1.2 and 9.1.3, test-facing cleanup with one refreeze.
 
+### 9.6 Progress
+
+- **Done:** 9.1.1 (one table per TG setting), 9.2.6 (`config.set`, the console `set`,
+  checkpoints keep changed settings), stage 7 (C4: dropped voices fade out, held notes
+  kept), stage 8 (R3: `menus.lua`). Checkpoint files are written a sector per main-loop
+  pass, like performance saves.
+- **Recording: blocked by the card.** Measured on the Pi 4 (the card in use), writing
+  from the main loop:
+
+  | Write size | Typical | 99th percentile | Worst | Rate |
+  |---|---|---|---|---|
+  | 4 KB | 7.3 ms | 23 ms | 472 ms | 437 KB/s |
+  | 8 KB | 15 ms | 36 ms | 343 ms | 435 KB/s |
+  | 16 KB | | | over 1 s (watchdog) | |
+
+  Stereo 16-bit at 48 kHz is 192 KB/s, so the card would be busy about 45% of the
+  time. Each write blocks core 0 (Lua, MIDI, USB) for 7 ms on average and up to a
+  second. A ring buffer covers the audio side, but MIDI would stall. Options: record
+  to RAM (a Pi 4 holds tens of minutes) and write the file after stopping, a sector
+  per pass as checkpoints are; or drop recording.
+- **Stage 9 (E5, E6):** waits on E3 being used, as planned.
+
+
