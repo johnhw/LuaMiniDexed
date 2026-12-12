@@ -44,9 +44,9 @@ M.Extension = ".lua"
 M.Omni = require("channels").Omni
 M.Disabled = require("channels").Disabled
 
--- The settings: { path, name, kind, default, comment }
---   path: where it is in the file (in a TG's table for M.tg_schema)
---   name: its name in memory (and in the ini files of older versions)
+-- The settings: { path, kind, default, comment, optional }
+--   path: where it is in the file (in a TG's table for M.tg_schema); a
+--         performance in memory has the same form (M.parse)
 --   kind: "number" (whole, 0 to 4294967295), "signed" (whole, -2147483648
 --         to 2147483647), "real" (0 or more, decimals allowed), "bool", "string", "channel" (1-16, "omni" or
 --         "off") or "voice" (a number, 1-based in the file, 0-based in
@@ -55,44 +55,78 @@ M.Disabled = require("channels").Disabled
 --   optional: if true, written only when it is not the default (settings
 --         newer than the C++ files: tools/ini2lua.py writes none of them)
 M.tg_schema = {
-	{ "bank",			"BankNumber",		"number",  0,	"voice bank, 0-127" },
-	{ "voice",			"VoiceNumber",		"voice",   1,	"1-32" },
-	{ "channel",			"MIDIChannel",		"channel", "off", "1-16, \"omni\" or \"off\"" },
-	{ "device",			"MIDIDevice",		"string",  "",	"the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any", true },
-	{ "volume",			"Volume",		"number",  100,	"0-127" },
-	{ "pan",			"Pan",			"number",  64,	"0-127" },
-	{ "detune",			"Detune",		"signed",  0,	"-99 to 99" },
-	{ "cutoff",			"Cutoff",		"number",  99,	"0-99" },
-	{ "resonance",			"Resonance",		"number",  0,	"0-99" },
-	{ "note_low",			"NoteLimitLow",		"number",  0,	"0-127 (C-2 to G8)" },
-	{ "note_high",			"NoteLimitHigh",	"number",  127,	"0-127" },
-	{ "note_shift",			"NoteShift",		"signed",  0,	"-24 to 24" },
-	{ "reverb_send",		"ReverbSend",		"number",  50,	"0-99" },
-	{ "mono",			"MonoMode",		"bool",    false },
-	{ "pitch_bend.range",		"PitchBendRange",	"number",  2,	"0-12" },
-	{ "pitch_bend.step",		"PitchBendStep",	"number",  0,	"0-12" },
-	{ "portamento.mode",		"PortamentoMode",	"number",  0,	"0-1" },
-	{ "portamento.glissando",	"PortamentoGlissando",	"number",  0,	"0-1" },
-	{ "portamento.time",		"PortamentoTime",	"number",  0,	"0-99" },
-	{ "mod_wheel.range",		"ModulationWheelRange",	"number",  99,	"0-99" },
-	{ "mod_wheel.target",		"ModulationWheelTarget", "number", 1,	"0-7: bits for pitch, amplitude, EG bias" },
-	{ "foot_control.range",		"FootControlRange",	"number",  99,	"0-99" },
-	{ "foot_control.target",	"FootControlTarget",	"number",  0,	"0-7" },
-	{ "breath_control.range",	"BreathControlRange",	"number",  99,	"0-99" },
-	{ "breath_control.target",	"BreathControlTarget",	"number",  0,	"0-7" },
-	{ "aftertouch.range",		"AftertouchRange",	"number",  99,	"0-99" },
-	{ "aftertouch.target",		"AftertouchTarget",	"number",  0,	"0-7" },
-	{ "voice_data",			"VoiceData",		"string",  "",	"156 hex bytes (\"5F 1D 14 ...\"), a voice table (lua/patch.lua), or empty: the bank's voice" },
-	{ "note_filter.every",		"NoteFilterEvery",	"number",  1,	"1-12: the TG plays every Nth note number (1: all)", true },
-	{ "note_filter.offset",		"NoteFilterOffset",	"number",  0,	"0 to every - 1: those whose number mod every is this", true },
-	{ "delay_ms",			"Delay",		"real",    0,	"0-200, decimals allowed: the TG sounds this many ms late (to layer it behind another, or as a slapback)", true },
-	{ "delay_send",			"DelaySend",		"number",  50,	"0-99: the TG's level into the delay (as reverb_send into the reverb)", true },
-	{ "compressor",			"Compressor",		"bool",    true,	"the TG's compressor", true },
-	{ "response.velocity",		"ResponseVelocity",	"string",  "linear", "linear, soft, hard, s-curve, \"power G\" or \"points X Y ...\" (lua/response.lua)", true },
-	{ "response.mod_wheel",		"ResponseModWheel",	"string",  "linear", "the same, for the mod wheel", true },
-	{ "response.foot_control",	"ResponseFoot",		"string",  "linear", "foot control", true },
-	{ "response.breath_control",	"ResponseBreath",	"string",  "linear", "breath control", true },
-	{ "response.aftertouch",	"ResponseAftertouch",	"string",  "linear", "aftertouch", true },
+	{ "bank",		"number",  0,	"voice bank, 0-127" },
+	{ "voice",		"voice",   1,	"1-32" },
+	{ "channel",		"channel", "off", "1-16, \"omni\" or \"off\"" },
+	{ "device",		"string",  "",	"the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any", true },
+	{ "volume",		"number",  100,	"0-127" },
+	{ "pan",			"number",  64,	"0-127" },
+	{ "detune",		"signed",  0,	"-99 to 99" },
+	{ "cutoff",		"number",  99,	"0-99" },
+	{ "resonance",		"number",  0,	"0-99" },
+	{ "note_low",		"number",  0,	"0-127 (C-2 to G8)" },
+	{ "note_high",	"number",  127,	"0-127" },
+	{ "note_shift",		"signed",  0,	"-24 to 24" },
+	{ "reverb_send",		"number",  50,	"0-99" },
+	{ "mono",		"bool",    false },
+	{ "pitch_bend.range",	"number",  2,	"0-12" },
+	{ "pitch_bend.step",	"number",  0,	"0-12" },
+	{ "portamento.mode",	"number",  0,	"0-1" },
+	{ "portamento.glissando",	"number",  0,	"0-1" },
+	{ "portamento.time",	"number",  0,	"0-99" },
+	{ "mod_wheel.range",	"number",  99,	"0-99" },
+	{ "mod_wheel.target", "number", 1,	"0-7: bits for pitch, amplitude, EG bias" },
+	{ "foot_control.range",	"number",  99,	"0-99" },
+	{ "foot_control.target",	"number",  0,	"0-7" },
+	{ "breath_control.range",	"number",  99,	"0-99" },
+	{ "breath_control.target",	"number",  0,	"0-7" },
+	{ "aftertouch.range",	"number",  99,	"0-99" },
+	{ "aftertouch.target",	"number",  0,	"0-7" },
+	{ "voice_data",		"string",  "",	"156 hex bytes (\"5F 1D 14 ...\"), a voice table (lua/patch.lua), or empty: the bank's voice" },
+	{ "note_filter.every",	"number",  1,	"1-12: the TG plays every Nth note number (1: all)", true },
+	{ "note_filter.offset",	"number",  0,	"0 to every - 1: those whose number mod every is this", true },
+	{ "delay_ms",		"real",    0,	"0-200, decimals allowed: the TG sounds this many ms late (to layer it behind another, or as a slapback)", true },
+	{ "delay_send",		"number",  50,	"0-99: the TG's level into the delay (as reverb_send into the reverb)", true },
+	{ "compressor",		"bool",    true,	"the TG's compressor", true },
+	{ "response.velocity",	"string",  "linear", "linear, soft, hard, s-curve, \"power G\" or \"points X Y ...\" (lua/response.lua)", true },
+	{ "response.mod_wheel",	"string",  "linear", "the same, for the mod wheel", true },
+	{ "response.foot_control",		"string",  "linear", "foot control", true },
+	{ "response.breath_control",	"string",  "linear", "breath control", true },
+	{ "response.aftertouch",	"string",  "linear", "aftertouch", true },
+}
+
+-- The settings' names in the .ini files of older versions (tools/ini2lua.py
+-- and the tests of old files read them)
+M.IniNames = {
+	["bank"] = "BankNumber",
+	["voice"] = "VoiceNumber",
+	["channel"] = "MIDIChannel",
+	["volume"] = "Volume",
+	["pan"] = "Pan",
+	["detune"] = "Detune",
+	["cutoff"] = "Cutoff",
+	["resonance"] = "Resonance",
+	["note_low"] = "NoteLimitLow",
+	["note_high"] = "NoteLimitHigh",
+	["note_shift"] = "NoteShift",
+	["reverb_send"] = "ReverbSend",
+	["mono"] = "MonoMode",
+	["pitch_bend.range"] = "PitchBendRange",
+	["pitch_bend.step"] = "PitchBendStep",
+	["portamento.mode"] = "PortamentoMode",
+	["portamento.glissando"] = "PortamentoGlissando",
+	["portamento.time"] = "PortamentoTime",
+	["mod_wheel.range"] = "ModulationWheelRange",
+	["mod_wheel.target"] = "ModulationWheelTarget",
+	["foot_control.range"] = "FootControlRange",
+	["foot_control.target"] = "FootControlTarget",
+	["breath_control.range"] = "BreathControlRange",
+	["breath_control.target"] = "BreathControlTarget",
+	["aftertouch.range"] = "AftertouchRange",
+	["aftertouch.target"] = "AftertouchTarget",
+	["voice_data"] = "VoiceData",
+	["midi_thru.from"] = "MIDIThruIn",
+	["midi_thru.to"] = "MIDIThruOut",
 }
 
 -- Earlier versions' reverb settings, 0-99: [name] = their default. A
@@ -104,8 +138,8 @@ local LegacyReverb = {
 
 -- The performance's own settings that are not the synthesizer's globals
 M.extra_schema = {
-	{ "midi_thru.from",		"MIDIThruIn",		"string",  "",	"MIDI thru route 1 for this performance, e.g. \"umidi1\"; empty: as the settings have it", true },
-	{ "midi_thru.to",		"MIDIThruOut",		"string",  "",	"e.g. \"ttyS1\"", true },
+	{ "midi_thru.from",		"string",  "",	"MIDI thru route 1 for this performance, e.g. \"umidi1\"; empty: as the settings have it", true },
+	{ "midi_thru.to",		"string",  "",	"e.g. \"ttyS1\"", true },
 }
 
 local function whole(v, lo, hi)
@@ -130,7 +164,37 @@ local to_memory = {
 	end,
 }
 
-local function lookup(t, path)
+-- unsigned (32-bit) arithmetic
+local function u32(n)
+	return n % 4294967296
+end
+
+-- A value as the synthesizer has it, as the file has it
+local function to_file(kind, v)
+	if kind == "channel" then
+		if v == M.Omni then return "omni" end
+		if v < 16 then return v + 1 end
+		return "off"
+	elseif kind == "number" then
+		return u32(v)
+	elseif kind == "voice" then
+		return u32(v + 1)
+	end
+	return v
+end
+
+-- M.memory(kind, v): a file value as the synthesizer has it (nil if not
+-- valid); M.file(kind, v): back
+function M.memory(kind, v) return to_memory[kind](v) end
+M.file = to_file
+
+-- The settings by path
+M.by_path = {}
+for _, s in ipairs(M.tg_schema) do M.by_path[s[1]] = s end
+for _, s in ipairs(M.extra_schema) do M.by_path[s[1]] = s end
+
+-- The value at path ("pitch_bend.range") in t, or nil
+function M.lookup(t, path)
 	local v = t
 	for part in path:gmatch("[%w_]+") do
 		if type(v) ~= "table" then return nil end
@@ -138,26 +202,40 @@ local function lookup(t, path)
 	end
 	return v
 end
+local lookup = M.lookup
 
--- One setting from a file's table: its value in memory, or the default's
--- (and a warning)
+-- Sets the value at path in t, making the groups it needs
+function M.put(t, path, v)
+	local group, key = path:match("^([%w_]+)%.([%w_]+)$")
+	if group then
+		t[group] = t[group] or {}
+		t[group][key] = v
+	else
+		t[path] = v
+	end
+end
+local put = M.put
+
+-- One setting from a file's table, as the file has it (one form for each
+-- value: channel 1-16, "omni" or "off"), or the default's (and a warning)
 local function get(t, s, warnings)
 	local v = lookup(t, s[1])
 	if v ~= nil then
-		local m = to_memory[s[3]](v)
-		if m ~= nil then return m end
+		local m = to_memory[s[2]](v)
+		if m ~= nil then return to_file(s[2], m) end
 		warnings[#warnings + 1] = s[1]
 	end
-	return to_memory[s[3]](s[4])
+	return to_file(s[2], to_memory[s[2]](s[3]))
 end
 
 -- Reads the settings from a performance file's table. Returns perf,
--- has_channels, warnings. perf = { tg = { [0] = {...}, ... }, effects =
--- the effects table or nil, <MIDI thru>, scripts = the file's scripts
--- table or nil }, with the values as the
--- synthesizer uses them (0-based voice, channel values as above,
--- booleans). TGs 0..tg_count-1 are read. has_channels is true if any TG
--- has a MIDI channel. step, if given, is called after each TG (to yield).
+-- has_channels, warnings. perf has the file's form, every setting there
+-- and valid: { tg = { [0] = { bank = 0, voice = 1, channel = 1, ...,
+-- pitch_bend = { range = 2, step = 0 }, ... }, ... }, effects = the
+-- effects table or nil, midi_thru = { from, to }, scripts = the file's
+-- scripts table or nil }. TGs 0..tg_count-1 are read (tg[0] is the file's
+-- first). has_channels is true if any TG has a MIDI channel. step, if
+-- given, is called after each TG (to yield).
 function M.parse(root, tg_count, step)
 	local perf = { tg = {} }
 	local has_channels = false
@@ -181,9 +259,9 @@ function M.parse(root, tg_count, step)
 			file = copy
 		end
 		for _, s in ipairs(M.tg_schema) do
-			tg[s[2]] = get(file, s, warnings)
+			put(tg, s[1], get(file, s, warnings))
 		end
-		if tg.MIDIChannel ~= M.Disabled then
+		if tg.channel ~= "off" then
 			has_channels = true
 		end
 		perf.tg[t] = tg
@@ -216,12 +294,12 @@ function M.parse(root, tg_count, step)
 		else
 			for t = 0, tg_count - 1 do
 				local file = type(tgs[t + 1]) == "table" and tgs[t + 1] or {}
-				if file.compressor == nil then perf.tg[t].Compressor = c end
+				if file.compressor == nil then perf.tg[t].compressor = c end
 			end
 		end
 	end
 	for _, s in ipairs(M.extra_schema) do
-		perf[s[2]] = get(root, s, warnings)
+		put(perf, s[1], get(root, s, warnings))
 	end
 	if type(root.scripts) == "table" then perf.scripts = root.scripts end
 	return perf, has_channels, warnings
@@ -244,33 +322,15 @@ function M.load(path, tg_count)
 	return p, has_channels
 end
 
--- unsigned (32-bit) arithmetic, as in C++
-local function u32(n)
-	return n % 4294967296
-end
-
--- A value in memory as the file has it
-local function to_file(kind, v)
-	if kind == "channel" then
-		if v == M.Omni then return "omni" end
-		if v < 16 then return v + 1 end
-		return "off"
-	elseif kind == "number" then
-		return u32(v)
-	elseif kind == "voice" then
-		return u32(v + 1)
-	end
-	return v
-end
-
 -- [(key, value or { (key, value) })] in schema order, a group's settings
--- joined (pitch_bend = { range = 2, step = 0 })
+-- joined (pitch_bend = { range = 2, step = 0 }); optional settings at
+-- their default left out
 local function items(schema, values)
 	local out, groups = {}, {}
 	for _, s in ipairs(schema) do
 		local group, key = s[1]:match("^([%w_]+)%.([%w_]+)$")
-		local v = to_file(s[3], values[s[2]])
-		if s[6] and (values[s[2]] == nil or values[s[2]] == to_memory[s[3]](s[4])) then
+		local v = lookup(values, s[1])
+		if s[5] and (v == nil or v == to_file(s[2], to_memory[s[2]](s[3]))) then
 			-- optional, and the default: left out
 		elseif not group then
 			out[#out + 1] = { s[1], v }

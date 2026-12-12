@@ -28,9 +28,6 @@ local Disabled = perf.Disabled
 local Omni = perf.Omni
 local SelectChannel = S.G.PerformanceSelectChannel
 local response = require "response"
--- The performance's names of response.Sources' responses
-local ResponseNames = { "ResponseVelocity", "ResponseModWheel", "ResponseFoot",
-			"ResponseBreath", "ResponseAftertouch" }
 
 -- Bytes read or written per main-loop pass (one SD card sector)
 M.ReadChunk = 512
@@ -294,55 +291,151 @@ local function quiet()
 	end
 end
 
--- LoadPerformanceParameters, one TG per step
-local function apply(p)
-	quiet()
-	for t = 0, N.md_tg_max() - 1 do
-		local tg = p.tg[t]
-		S.md_bank_select(t, tg.BankNumber)
-		S.md_program(t, tg.VoiceNumber)
-		S.md_midi_channel(t, tg.MIDIChannel)
-		S.md_volume(t, tg.Volume)
-		S.md_pan(t, tg.Pan)
-		S.md_master_tune(t, tg.Detune)
-		S.md_cutoff(t, tg.Cutoff)
-		S.md_resonance(t, tg.Resonance)
-		S.md_pb_range(t, tg.PitchBendRange)
-		S.md_pb_step(t, tg.PitchBendStep)
-		S.md_porta_mode(t, tg.PortamentoMode)
-		S.md_porta_gliss(t, tg.PortamentoGlissando)
-		S.md_porta_time(t, tg.PortamentoTime)
-		S.md_note_limits(t, tg.NoteLimitLow, tg.NoteLimitHigh, tg.NoteShift)
-		S.note_filter(t, tg.NoteFilterEvery, tg.NoteFilterOffset)
-		S.md_delay(t, tg.Delay)
-		require("midi").tg_device(t, tg.MIDIDevice)
+local function voice_text(bytes)
+	local t = {}
+	for i = 0, 155 do t[#t + 1] = ("%02X"):format(bytes[i]) end
+	return table.concat(t, " ")
+end
+
+-- A TG's voice as hex text
+local voice_buf = ffi.new("uint8_t[156]")
+local function tg_voice_text(t)
+	N.md_tg_voice(t, voice_buf)
+	return voice_text(voice_buf)
+end
+
+-- How each TG setting of a performance (perf.tg_schema, by path) is set
+-- and read, in the order a performance is applied: { path, ..., set =
+-- fn(tg, value, ...), get = fn(tg, state) -> value, ... }. The values are
+-- as the synthesizer has them (perf.memory). Every setting has one
+-- binding: a new setting is a row in perf.lua and a line here.
+local function state(...)
+	local keys = { ... }
+	if #keys == 1 then
+		local key = keys[1]
+		return function(_, s) return s[key] end
+	end
+	return function(_, s)
+		local out = {}
+		for i, key in ipairs(keys) do out[i] = s[key] end
+		return unpack(out)
+	end
+end
+local function midi() return require "midi" end	-- (midi.lua requires this module)
+-- synth.lua's setter by name, looked up when called (a script may wrap it)
+local function synth(name) return function(...) return S[name](...) end end
+
+M.Bindings = {
+	{ "bank", set = synth "md_bank_select", get = state "bank" },
+	{ "voice", set = synth "md_program", get = state "program" },
+	{ "channel", set = synth "md_midi_channel", get = state "channel" },
+	{ "volume", set = synth "md_volume", get = state "volume" },
+	{ "pan", set = synth "md_pan", get = state "pan" },
+	{ "detune", set = synth "md_master_tune", get = state "master_tune" },
+	{ "cutoff", set = synth "md_cutoff", get = state "cutoff" },
+	{ "resonance", set = synth "md_resonance", get = state "resonance" },
+	{ "pitch_bend.range", set = synth "md_pb_range", get = state "pb_range" },
+	{ "pitch_bend.step", set = synth "md_pb_step", get = state "pb_step" },
+	{ "portamento.mode", set = synth "md_porta_mode", get = state "porta_mode" },
+	{ "portamento.glissando", set = synth "md_porta_gliss", get = state "porta_gliss" },
+	{ "portamento.time", set = synth "md_porta_time", get = state "porta_time" },
+	{ "note_low", "note_high", "note_shift", set = synth "md_note_limits",
+	  get = state("note_low", "note_high", "note_shift") },
+	{ "note_filter.every", "note_filter.offset", set = synth "note_filter",
+	  get = state("note_every", "note_offset") },
+	{ "delay_ms", set = synth "md_delay", get = state "delay" },
+	{ "device", set = function(t, v) midi().tg_device(t, v) end,
+	  get = function(t) return midi().tg_device_text(t) end },
+	{ "response.velocity", "response.mod_wheel", "response.foot_control",
+	  "response.breath_control", "response.aftertouch",
+	  set = function(t, ...)
 		for i, source in ipairs(response.Sources) do
-			local ok, err = response.set(t, source, tg[ResponseNames[i]])
+			local ok, err = response.set(t, source, (select(i, ...)))
 			if not ok then
 				print(("performance: TG%d %s response: %s: linear"):format(t + 1, source, err))
 				response.set(t, source, "linear")
 			end
 		end
-		if tg.VoiceData ~= "" and t < N.md_tg_count() then
-			local v = voice_from_text(tg.VoiceData)
-			if v then
-				S.md_voice_load(t, v)
-			else
-				print(("performance: VoiceData%d is not 156 hex bytes: ignored"):format(t + 1))
-			end
+	  end,
+	  get = function(t)
+		local out = {}
+		for i, source in ipairs(response.Sources) do out[i] = response.get(t, source) end
+		return unpack(out)
+	  end },
+	{ "voice_data",
+	  set = function(t, text)
+		if text == "" or t >= N.md_tg_count() then return end
+		local v = voice_from_text(text)
+		if v then
+			S.md_voice_load(t, v)
+		else
+			print(("performance: TG%d voice_data is not 156 hex bytes: ignored"):format(t + 1))
 		end
-		S.md_mono(t, tg.MonoMode and 1 or 0)
-		S.md_reverb_send(t, tg.ReverbSend)
-		S.md_delay_send(t, tg.DelaySend)
-		S.md_compressor(t, tg.Compressor)
-		S.md_mw_range(t, tg.ModulationWheelRange)
-		S.md_mw_target(t, tg.ModulationWheelTarget)
-		S.md_fc_range(t, tg.FootControlRange)
-		S.md_fc_target(t, tg.FootControlTarget)
-		S.md_bc_range(t, tg.BreathControlRange)
-		S.md_bc_target(t, tg.BreathControlTarget)
-		S.md_at_range(t, tg.AftertouchRange)
-		S.md_at_target(t, tg.AftertouchTarget)
+	  end,
+	  get = tg_voice_text },
+	{ "mono", set = function(t, v) S.md_mono(t, v and 1 or 0) end,
+	  get = function(_, s) return s.mono ~= 0 end },
+	{ "reverb_send", set = synth "md_reverb_send", get = state "reverb_send" },
+	{ "delay_send", set = synth "md_delay_send", get = state "delay_send" },
+	{ "compressor", set = synth "md_compressor", get = function(_, s) return s.compressor ~= 0 end },
+	{ "mod_wheel.range", set = synth "md_mw_range", get = state "mw_range" },
+	{ "mod_wheel.target", set = synth "md_mw_target", get = state "mw_target" },
+	{ "foot_control.range", set = synth "md_fc_range", get = state "fc_range" },
+	{ "foot_control.target", set = synth "md_fc_target", get = state "fc_target" },
+	{ "breath_control.range", set = synth "md_bc_range", get = state "bc_range" },
+	{ "breath_control.target", set = synth "md_bc_target", get = state "bc_target" },
+	{ "aftertouch.range", set = synth "md_at_range", get = state "at_range" },
+	{ "aftertouch.target", set = synth "md_at_target", get = state "at_target" },
+}
+
+-- Each setting has one binding (checked once, at the start)
+do
+	local bound = {}
+	for _, b in ipairs(M.Bindings) do
+		for _, path in ipairs(b) do
+			assert(perf.by_path[path] and not bound[path], "performance binding: " .. path)
+			bound[path] = true
+		end
+	end
+	for _, s in ipairs(perf.tg_schema) do
+		assert(bound[s[1]], "performance setting with no binding: " .. s[1])
+	end
+end
+
+-- A TG's settings (perf.parse's form) into the synthesizer
+local function apply_tg(t, tg)
+	for _, b in ipairs(M.Bindings) do
+		local n = #b
+		if n == 1 then
+			b.set(t, perf.memory(perf.by_path[b[1]][2], perf.lookup(tg, b[1])))
+		else
+			local values = {}
+			for i = 1, n do
+				values[i] = perf.memory(perf.by_path[b[i]][2], perf.lookup(tg, b[i]))
+			end
+			b.set(t, unpack(values, 1, n))
+		end
+	end
+end
+
+-- A TG's settings from the synthesizer, in perf.parse's form
+local function gather_tg(t)
+	local s = S.tg_state(t)
+	local tg = {}
+	for _, b in ipairs(M.Bindings) do
+		local values = { b.get(t, s) }
+		for i, path in ipairs(b) do
+			perf.put(tg, path, perf.file(perf.by_path[path][2], values[i]))
+		end
+	end
+	return tg
+end
+
+-- LoadPerformanceParameters, one TG per step
+local function apply(p)
+	quiet()
+	for t = 0, N.md_tg_max() - 1 do
+		apply_tg(t, p.tg[t])
 		yield("apply TG")
 	end
 
@@ -352,8 +445,9 @@ local function apply(p)
 	end
 	-- MIDI thru route 1: the performance's, else the settings'
 	local midi = require "midi"
-	if p.MIDIThruIn ~= "" and p.MIDIThruOut ~= "" then
-		midi.set_thru(1, p.MIDIThruIn, p.MIDIThruOut)
+	local thru = p.midi_thru
+	if thru.from ~= "" and thru.to ~= "" then
+		midi.set_thru(1, thru.from, thru.to)
 	else
 		midi.set_thru(1, midi.thru_settings[1][1], midi.thru_settings[1][2])
 	end
@@ -437,55 +531,23 @@ local function write_file(path, text)
 	return ok
 end
 
-local function voice_text(bytes)
-	local t = {}
-	for i = 0, 155 do t[#t + 1] = ("%02X"):format(bytes[i]) end
-	return table.concat(t, " ")
-end
 
 -- The synthesizer's settings as a performance (perf.parse's form), and
 -- the scripts' additions (hooks: performance.save). step, if given, is
 -- called after each TG (to yield).
-local voice_buf = ffi.new("uint8_t[156]")
 local function gather(step)
-	local tg_count = N.md_tg_count()
 	local p = { tg = {} }
-	for t = 0, tg_count - 1 do
-		local s = S.tg_state(t)
-		N.md_tg_voice(t, voice_buf)
-		p.tg[t] = {
-			BankNumber = s.bank, VoiceNumber = s.program,
-			MIDIChannel = s.channel, Volume = s.volume, Pan = s.pan,
-			Detune = s.master_tune, Cutoff = s.cutoff, Resonance = s.resonance,
-			NoteLimitLow = s.note_low, NoteLimitHigh = s.note_high,
-			NoteShift = s.note_shift, ReverbSend = s.reverb_send,
-			PitchBendRange = s.pb_range, PitchBendStep = s.pb_step,
-			PortamentoMode = s.porta_mode,
-			PortamentoGlissando = s.porta_gliss,
-			PortamentoTime = s.porta_time,
-			VoiceData = voice_text(voice_buf), MonoMode = s.mono ~= 0,
-			ModulationWheelRange = s.mw_range,
-			ModulationWheelTarget = s.mw_target,
-			FootControlRange = s.fc_range, FootControlTarget = s.fc_target,
-			BreathControlRange = s.bc_range,
-			BreathControlTarget = s.bc_target,
-			AftertouchRange = s.at_range, AftertouchTarget = s.at_target,
-			NoteFilterEvery = s.note_every, NoteFilterOffset = s.note_offset,
-			Delay = s.delay, DelaySend = s.delay_send,
-			Compressor = s.compressor ~= 0,
-		}
-		for i, source in ipairs(response.Sources) do
-			p.tg[t][ResponseNames[i]] = response.get(t, source)
-		end
-		p.tg[t].MIDIDevice = require("midi").tg_device_text(t)
+	for t = 0, N.md_tg_count() - 1 do
+		p.tg[t] = gather_tg(t)
 		if step then step() end
 	end
 	p.effects = require("fx").overrides()
 	-- MIDI thru route 1, if not as the settings have it
 	local midi = require "midi"
 	local thru, set = midi.thru[1], midi.thru_settings[1]
+	p.midi_thru = { from = "", to = "" }
 	if thru[1] ~= set[1] or thru[2] ~= set[2] then
-		p.MIDIThruIn, p.MIDIThruOut = thru[1], thru[2]
+		p.midi_thru.from, p.midi_thru.to = thru[1], thru[2]
 	end
 	local extra = {}
 	hooks.run("performance.save", p, extra)

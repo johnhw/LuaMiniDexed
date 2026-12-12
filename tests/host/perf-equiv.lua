@@ -15,7 +15,15 @@ local datafile = require "datafile"
 
 local TGs = 16
 local kinds = {}
-for _, s in ipairs(new.tg_schema) do kinds[s[2]] = s end
+local paths = {}		-- [old name] = the new path
+for _, s in ipairs(new.tg_schema) do
+	local name = new.IniNames[s[1]]
+	if name then kinds[name], paths[name] = { s[1], name, s[2] }, s[1] end
+end
+-- A TG's setting in the new form, as the old loader had it in memory
+local function new_value(tg, name)
+	return new.memory(kinds[name][3], new.lookup(tg, paths[name]))
+end
 for _, s in ipairs(old.global_settings) do kinds[s[1]] = s end
 
 -- The old globals from the new form: the compressor is each TG's (TG 1's
@@ -27,7 +35,7 @@ local Reverb = {
 }
 local function legacy(p, name)
 	local r = p.effects and p.effects.reverb or {}
-	if name == "CompressorEnable" then return p.tg[0].Compressor end
+	if name == "CompressorEnable" then return p.tg[0].compressor end
 	if name == "ReverbEnable" then return r.enabled ~= false end
 	local g = Reverb[name]
 	local v = r[g[1]]
@@ -71,7 +79,7 @@ for ini in io.lines(work .. "/list") do
 		end
 		for t = 0, TGs - 1 do
 			for name in pairs(po.tg[t]) do
-				compare(name, name .. (t + 1), po.tg[t][name], pn.tg[t][name])
+				compare(name, name .. (t + 1), po.tg[t][name], new_value(pn.tg[t], name))
 			end
 		end
 		for _, s in ipairs(old.global_settings) do

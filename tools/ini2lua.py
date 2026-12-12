@@ -762,17 +762,20 @@ def perf_schema():
     the ini files)."""
     src = lua_source("perf.lua")
 
-    def table(name):
+    def body_of(name):
         body = src[src.index("M.%s = {" % name):]
-        body = body[:body.index("\n}\n")]
-        out = []
-        for m in re.finditer(r'^\s*\{\s*"([\w.]+)",\s*"(\w+)",\s*"(\w+)",\s*([^,}]+?)\s*(?:,\s*"((?:[^"\\]|\\.)*)")?\s*\},\s*$',
-                             body, re.M):
-            path, name, kind, default, comment = m.groups()
-            out.append({"path": path, "name": name, "kind": kind,
+        return body[:body.index("\n}\n")]
+
+    # the old ini names: M.IniNames = { ["path"] = "Name", ... }
+    ini_names = dict(re.findall(r'\["([\w.]+)"\]\s*=\s*"(\w+)"', body_of("IniNames")))
+    out = []
+    for m in re.finditer(r'^\s*\{\s*"([\w.]+)",\s*"(\w+)",\s*([^,}]+?)\s*(?:,\s*"((?:[^"\\]|\\.)*)")?\s*\},\s*$',
+                         body_of("tg_schema"), re.M):
+        path, kind, default, comment = m.groups()
+        if path in ini_names:	# the optional ones (", true }") do not match: newer
+            out.append({"path": path, "name": ini_names[path], "kind": kind,
                         "default": parse_lua_value(default), "comment": comment or ""})
-        return out
-    return table("tg_schema")
+    return out
 
 
 # The old performance's global settings: (ini name, path, default). The

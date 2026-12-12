@@ -28,9 +28,9 @@ local function dump(p, tg_count)
 	for t = 0, tg_count - 1 do
 		local tg = p.tg[t]
 		for _, s in ipairs(perf.tg_schema) do
-			local name, kind = s[2], s[3]
-			local v = tg[name]
-			if s[6] then	-- optional: newer than CPerformanceConfig
+			local name, kind = perf.IniNames[s[1]], s[2]
+			local v = perf.memory(kind, perf.lookup(tg, s[1]))
+			if s[5] then	-- optional: newer than CPerformanceConfig
 				v = nil
 			elseif kind == "string" then
 				v = v
@@ -48,7 +48,7 @@ local function dump(p, tg_count)
 	-- TG 1's here) and the reverb (effects.reverb, 0..1 now; left out: the
 	-- old default)
 	local r = p.effects and p.effects.reverb or {}
-	out[#out + 1] = ("CompressorEnable=%d\n"):format(p.tg[0].Compressor and 1 or 0)
+	out[#out + 1] = ("CompressorEnable=%d\n"):format(p.tg[0].compressor and 1 or 0)
 	out[#out + 1] = ("ReverbEnable=%d\n"):format(r.enabled == false and 0 or 1)
 	for _, g in ipairs { { "Size", "size", 70 }, { "HighDamp", "high_damp", 50 },
 			     { "LowDamp", "low_damp", 50 }, { "LowPass", "low_pass", 30 },

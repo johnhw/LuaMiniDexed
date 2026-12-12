@@ -432,19 +432,17 @@ applied. Anything a handler changes is applied as if the file had said it:
 ```lua
 hooks.on("performance.load", function(perf)
   for tg = 0, #perf.tg do                       -- TGs from 0
-    perf.tg[tg].MasterTune = (tg % 2 == 0) and 5 or -5
+    perf.tg[tg].detune = (tg % 2 == 0) and 5 or -5
+    perf.tg[tg].pitch_bend.range = 12
   end
 end)
 ```
 
-Inside `perf`, the fields use the old ini names:
-
-| Where | Fields |
-|---|---|
-| Each `perf.tg[tg]` | `Volume`, `Pan`, `MasterTune`, `Cutoff`, `Resonance`, `MIDIChannel`, `ReverbSend`, `NoteLimitLow`, `NoteLimitHigh`, `NoteShift`... |
-| Top level | `effects`: the performance's effect settings, as in its file (`{ delay = { level = 0.3 } }`), or `nil` |
-
-The full list is the second column of `M.tg_schema` in `src/lua/perf.lua`.
+`perf` has the file's own form, with every setting present and valid. Each `perf.tg[tg]`
+has the fields of a TG in the file (`volume`, `channel` as 1-16, `"omni"` or `"off"`,
+`pitch_bend = { range, step }`...), and `perf.effects` and `perf.midi_thru` are as in
+the file. The full list is `M.tg_schema` in `src/lua/perf.lua`, also shown in
+[configuring.md](configuring.md).
 
 `performance.applied` runs once the performance is in place. Use it to adjust the live
 TGs instead.

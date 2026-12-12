@@ -115,8 +115,8 @@ function M.run(log)
 	local p, _, warnings = perf.parse({ tg = { { voice_data = v }, { voice_data = { algorithm = 99 } } } }, 2)
 	local hex = {}
 	for i = 0, 155 do hex[#hex + 1] = ("%02X"):format(bytes[i]) end
-	check(p.tg[0].VoiceData == table.concat(hex, " "), "performance: a voice table as hex")
-	check(p.tg[1].VoiceData == "" and #warnings == 1, "performance: a bad one warned")
+	check(p.tg[0].voice_data == table.concat(hex, " "), "performance: a voice table as hex")
+	check(p.tg[1].voice_data == "" and #warnings == 1, "performance: a bad one warned")
 
 	synth.md_bank_select(0, bank0)
 	synth.md_program(0, program0)

@@ -71,10 +71,10 @@ function M.run(log)
 		       midi_thru = { from = "umidi1", to = "ttyS1" } }
 	local p, _, warnings = perf.parse(root, 2)
 	check("parse warnings", #warnings, 0)
-	check("parse filter", p.tg[0].NoteFilterEvery .. "/" .. p.tg[0].NoteFilterOffset, "2/1")
-	check("parse thru", p.MIDIThruIn .. ">" .. p.MIDIThruOut, "umidi1>ttyS1")
-	check("parse delay", p.tg[0].Delay, 3)
-	check("parse delay decimals", p.tg[1].Delay, 0.25)
+	check("parse filter", p.tg[0].note_filter.every .. "/" .. p.tg[0].note_filter.offset, "2/1")
+	check("parse thru", p.midi_thru.from .. ">" .. p.midi_thru.to, "umidi1>ttyS1")
+	check("parse delay", p.tg[0].delay_ms, 3)
+	check("parse delay decimals", p.tg[1].delay_ms, 0.25)
 	local text = perf.serialize(p, 2)
 	check("serialize filter", text:find("note_filter = { every = 2, offset = 1 }", 1, true) ~= nil, true)
 	check("serialize thru", text:find("midi_thru = { from = \"umidi1\", to = \"ttyS1\" }", 1, true) ~= nil, true)
@@ -87,8 +87,8 @@ function M.run(log)
 				  and plain:find("midi_thru", 1, true) == nil
 				  and plain:find("delay_ms", 1, true) == nil, true)
 	local back = perf.parse(perf.run(text), 2)
-	check("round trip", back.tg[0].NoteFilterEvery .. back.MIDIThruOut .. back.tg[0].Delay
-			    .. " " .. back.tg[1].Delay, "2ttyS13 0.25")
+	check("round trip", back.tg[0].note_filter.every .. back.midi_thru.to .. back.tg[0].delay_ms
+			    .. " " .. back.tg[1].delay_ms, "2ttyS13 0.25")
 
 	-- Packing: the inverse of unpacking (the ROM voices)
 	local v = voices.get_voice({ data = {} }, 0, 5, ffi.new("uint8_t[156]"))
