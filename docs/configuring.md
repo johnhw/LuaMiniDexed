@@ -266,6 +266,23 @@ These settings set how the system recovers when something goes wrong:
 | `lua.scripts` | `false`: don't load user scripts at boot |
 | `lua.script_sysex` | `false`: refuse scripts sent over MIDI |
 
+### Changing settings while running
+
+A setting can be changed without editing the file: from the serial console with
+`set midi.program_change false`, or from a script with `config.set("reverb.size", 0.5)`.
+These apply at once:
+- the MIDI settings, except `midi.baud_rate` and the thru filters;
+- the effects, `sound.master_volume`, `sound.effects_route` and `sound.compressor`;
+- the controls;
+- `performance.select_channel`, `select_to_load` and `fade_ms`;
+- `display.midi_activity` and `show_midi_edits`;
+- tuning, `debug.log`, `debug.midi_dump` and `engine.cpu_guard`.
+
+The others (the sound device, the TG count, the displays, network, USB) apply from the
+next boot, and are not written to the file. `set` alone lists what changed, and
+`set PATH default` goes back to the file's value. A checkpoint (`checkpoint_save`) keeps
+the changed settings.
+
 ## Performances
 
 A performance holds every TG's voice, MIDI channel, volume, pan and so on, plus any

@@ -10,7 +10,11 @@
 --     master_volume = 0-127,
 --     tune_offset = cents,      every TG (tuning.offset)
 --     tunings = { [tg] = { [0] = Hz, ..., [127] = Hz } },   TGs not in
---                               equal temperament (tuning.set) }
+--                               equal temperament (tuning.set)
+--     settings = { ["midi.program_change"] = false, ... } }   the settings
+--                               changed since boot (config.set); restoring
+--                               sets those and puts the others back as the
+--                               settings file has them
 --
 --   checkpoint.take()            the configuration now
 --   checkpoint.restore(cp)       applies one: the performance over the next
@@ -18,12 +22,14 @@
 --                                its fade), the rest at once
 --   checkpoint.save(slot)        take(), kept as slot (a number or a name)
 --                                and written to SD:/checkpoints/<slot>.lua
+--                                over the next main-loop passes
 --   checkpoint.load(slot)        restores slot: as kept, else from its file.
 --                                true, or nil and an error
 --   checkpoint.text(cp)          as Lua source (what save writes)
 --
 -- It is the configuration only: not the notes sounding, the controllers'
--- positions or the scripts loaded (a script keeps its own settings in a
+-- positions, the settings that apply only from the next boot, or the
+-- scripts loaded (a script keeps its own settings in a
 -- performance with the hooks performance.save and performance.load).
 -- Actions (buttons, encoders: actions.lua): checkpoint_save:N and
 -- checkpoint_restore:N (N: the slot, 1 if not given).
@@ -44,6 +50,7 @@ function M.take()
 		performance = require("performance").capture(),
 		master_volume = require("synth").master_volume_step(0),
 		tune_offset = tuning.offset(),
+		settings = require("config").changes(),
 	}
 	for tg = 0, N.md_tg_count() - 1 do
 		local t = tuning.custom(tg)
@@ -61,6 +68,15 @@ function M.restore(cp)
 	end
 	local synth = require "synth"
 	local tuning = require "tuning"
+	local config = require "config"
+	local settings = type(cp.settings) == "table" and cp.settings or {}
+	for path in pairs(config.changes()) do		-- back to the file's
+		if settings[path] == nil then config.set(path, nil) end
+	end
+	for path, v in pairs(settings) do
+		local ok, err = config.set(path, v)
+		if not ok then print("checkpoint: " .. err) end
+	end
 	if type(cp.master_volume) == "number" then
 		synth.master_volume_step(math.floor(cp.master_volume) - synth.master_volume_step(0))
 	end
@@ -90,11 +106,10 @@ function M.save(slot)
 	local cp = M.take()
 	slots[slot] = cp
 	if not lfs.attributes(M.Dir) then lfs.mkdir(M.Dir) end
-	local ok, err = datafile.write(file, M.text(cp))
-	if not ok then
-		print(("checkpoint: %s: %s (kept until the next reset)"):format(file, tostring(err)))
-		return nil, err
-	end
+	-- a sector per main-loop pass (a card write can stall: performance.lua)
+	require("performance").write_file(file, M.text(cp), function(ok)
+		if not ok then print(("checkpoint: %s: not written (kept until the next reset)"):format(file)) end
+	end)
 	return true
 end
 

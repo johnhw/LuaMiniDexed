@@ -484,7 +484,20 @@ performance.apply_table {        -- what is left out takes its default
 ```
 
 A checkpoint is the whole configuration: the performance, the master volume, the tune
-offset and any tunings. It doesn't include the notes sounding or the scripts loaded.
+offset, any tunings, and the settings changed since boot (`config.set`). It doesn't
+include the notes sounding or the scripts loaded.
+
+```lua
+local config = require "config"
+config.set("midi.program_change", false)   -- "live": applied now
+config.set("engine.polyphony", 12)         -- "reboot": from the next boot
+config.set("midi.program_change", nil)     -- back to the settings file's
+print(config.get("reverb.size"), config.changes())
+```
+
+A module whose settings can change at once registers a handler,
+`config.on_change({ "mysection" }, function(cfg, path) ... end)`. `main.lua`'s
+`live_settings` lists the built-in ones.
 
 ```lua
 local checkpoint = require "checkpoint"

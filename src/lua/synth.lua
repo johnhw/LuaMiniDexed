@@ -152,11 +152,20 @@ local function init_state()
 	for p = M.FirstGlobal, M.GlobalCount - 1 do globals[p] = 0 end
 end
 
-function M.start(cfg)
+-- The settings synth.lua reads (again when they change: config.set)
+function M.configure(cfg)
 	expand_pc = cfg.midi.expand_pc_across_banks
 	auto_dump = cfg.midi.auto_voice_dump_on_pc
 	headerless = cfg.midi.headerless_sysex_voices
+	local forced = compressor
 	compressor = cfg.sound.compressor
+	if forced ~= compressor and tgs then		-- each TG's again, or forced
+		for tg, s in pairs(tgs) do M.md_compressor(tg, s.compressor) end
+	end
+end
+
+function M.start(cfg)
+	M.configure(cfg)
 	init_state()
 	banks = voices.load(nil, headerless)
 	for _, line in ipairs(banks.log) do print(line) end

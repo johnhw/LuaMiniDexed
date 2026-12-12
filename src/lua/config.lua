@@ -755,8 +755,99 @@ function M.load(path, platform)
 
 	if system then
 		M.current = c	-- the system configuration, for other modules
+		M.loaded = copy(c)	-- as the file gave it (M.changes)
 	end
 	return c, err
+end
+
+---------------------------------------------------------------------------
+-- Changing settings while running
+--
+--   config.set(path, value)   checks value as the file's would be, and puts
+--                             it in config.current. Returns "live" if it
+--                             applies at once, "reboot" if it applies from
+--                             the next boot (C++ and the hardware read it
+--                             then: the sound device, the TG count, the
+--                             displays, pins...); nil and an error if it is
+--                             not valid. value nil: back to the file's.
+--   config.get(path)          the value in config.current
+--   config.changes()          { [path] = value } of the settings set since
+--                             the file was read (checkpoint.lua keeps them)
+--   config.on_change(paths, fn)   fn(cfg, path) applies the settings that
+--                             start with one of paths ("midi.thru",
+--                             "reverb"): the modules register what they can
+--                             apply live
+--
+-- A change is not written to the settings file.
+
+local by_path
+local function schema_row(path)
+	if not by_path then
+		by_path = {}
+		for _, s in ipairs(M.schema) do by_path[s[1]] = s end
+	end
+	return by_path[path]
+end
+
+local handlers = {}		-- { paths, fn }
+
+function M.on_change(paths, fn)
+	if type(paths) == "string" then paths = { paths } end
+	handlers[#handlers + 1] = { paths, fn }
+end
+
+local function handler_of(path)
+	for _, h in ipairs(handlers) do
+		for _, p in ipairs(h[1]) do
+			if path == p or path:sub(1, #p + 1) == p .. "." then return h[2] end
+		end
+	end
+end
+
+function M.get(path)
+	return lookup(M.current or {}, path)
+end
+
+local function same(a, b)
+	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+	for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+	for k in pairs(b) do if a[k] == nil then return false end end
+	return true
+end
+
+function M.set(path, value)
+	local s = schema_row(path)
+	if not s then return nil, ("%s: not a setting"):format(tostring(path)) end
+	if not M.current then return nil, "no settings loaded" end
+	local v
+	if value == nil then
+		v = copy(lookup(M.loaded or {}, path))
+	else
+		v = check[s[2]](value)
+		if v == nil then
+			return nil, ("%s: %s is not %s"):format(path, describe(value), Expect[s[2]])
+		end
+	end
+	set(M.current, path, v)
+	if path:match("^controls%.") then
+		local warnings = {}
+		controls_pins(M.current, warnings)
+		for _, w in ipairs(warnings) do print("config: " .. w) end
+	end
+	local fn = handler_of(path)
+	if not fn then return "reboot" end
+	fn(M.current, path)
+	return "live"
+end
+
+function M.changes()
+	local out = {}
+	if not (M.current and M.loaded) then return out end
+	for _, s in ipairs(M.schema) do
+		local now = lookup(M.current, s[1])
+		if not same(now, lookup(M.loaded, s[1])) then out[s[1]] = copy(now) end
+	end
+	return out
 end
 
 -- The resolved settings of a table (as a settings file gives it), for tests

@@ -340,6 +340,40 @@ commands.net = { function(args)
 end, "[link down|up|real]",
    "the network bring-up (lua/net.lua); force the link state (tests)" }
 
+commands.set = { function(args, rest)
+	local config = require "config"
+	local datafile = require "datafile"
+	local path = args[1]
+	if not path then
+		local changes = config.changes()
+		local paths = {}
+		for p in pairs(changes) do paths[#paths + 1] = p end
+		table.sort(paths)
+		for _, p in ipairs(paths) do log("%s = %s", p, datafile.serialize(changes[p])) end
+		if #paths == 0 then log("no settings changed since boot") end
+		return
+	end
+	local text = rest:match("^%S+%s+(.-)%s*$")
+	if not text or text == "" then
+		log("%s = %s", path, datafile.serialize(config.get(path)))
+		return
+	end
+	local value
+	if text ~= "default" then		-- a Lua value: false, 12, "i2s", { ... }
+		local chunk, err = loadstring("return " .. text, "=value")
+		if not chunk then return nil, err end
+		setfenv(chunk, {})
+		local ok, v = pcall(chunk)
+		if not ok then return nil, v end
+		if v == nil then return nil, text .. " is not a value (a string needs quotes; default: the file's)" end
+		value = v
+	end
+	local how, err = config.set(path, value)
+	if not how then return nil, err end
+	log("%s = %s (%s)", path, datafile.serialize(config.get(path)),
+	    how == "live" and "applied" or "from the next boot")
+end, "[PATH [VALUE|default]]", "show or change a setting while running (no PATH: those changed)" }
+
 commands.lua = { function(_, rest)
 	local chunk, err = loadstring("return " .. rest, "=console")
 	if not chunk then

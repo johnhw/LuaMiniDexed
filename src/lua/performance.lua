@@ -61,6 +61,7 @@ local req = {
 	select = false, select_id = 0,
 	delete = false, delete_id = 0,
 	apply = nil,		-- a table to apply (M.apply_table)
+	writes = {},		-- { path, text, done }: files to write (M.write_file)
 }
 M.requests = req
 
@@ -133,7 +134,7 @@ local booted = false		-- the first performance applied (a boot mark)
 function M.busy()
 	if job or startup then return true end
 	return req.save or req.save_new or req.bank or req.first
-	       or req.select or req.delete or req.apply ~= nil
+	       or req.select or req.delete or req.apply ~= nil or #req.writes > 0
 end
 
 ---------------------------------------------------------------------------
@@ -562,6 +563,13 @@ function M.capture()
 	return root
 end
 
+-- Writes text to path a sector per main-loop pass, as saving a
+-- performance does (a card write can take a long time: one at once could
+-- hold up MIDI, or the watchdog). done(ok), if given, is called after.
+function M.write_file(path, text, done)
+	req.writes[#req.writes + 1] = { path, text, done }
+end
+
 -- Applies a performance file's table (M.capture's, or one a script made),
 -- as loading a file does (the next main-loop passes), without changing
 -- the current performance's file. Returns false if it is not a table.
@@ -675,6 +683,14 @@ local function next_job()
 	if startup then
 		startup = false
 		return load_current
+	end
+	if #req.writes > 0 then
+		local w = table.remove(req.writes, 1)
+		return function()
+			local ok = write_file(w[1], w[2])
+			if not ok then print(("performance: %s: cannot be written"):format(w[1])) end
+			if w[3] then w[3](ok) end
+		end
 	end
 	if req.apply then
 		local root = req.apply

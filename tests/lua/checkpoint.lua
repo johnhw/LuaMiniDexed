@@ -92,6 +92,7 @@ function M.run(log)
 
 	-- to the card and back
 	check(checkpoint.save("test"), "save")
+	settle()				-- written a sector per pass
 	local file = checkpoint.Dir .. "/test.lua"
 	local saved = datafile.read(file)
 	check(saved ~= nil and saved:find("volume = 77", 1, true) ~= nil, "save: written")

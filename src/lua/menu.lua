@@ -1753,10 +1753,15 @@ function M.tick()
 	flush()
 end
 
-function M.start(cfg)
-	M.config = cfg
+-- The display settings the menus read (again when they change: config.set)
+function M.configure(cfg)
 	require("display").Activity = cfg.display.midi_activity
 	S.on_voice_edit = cfg.display.show_midi_edits and show_voice_edit or nil
+end
+
+function M.start(cfg)
+	M.config = cfg
+	M.configure(cfg)
 	learn.on_learnt = function(ch, cc, t)
 		M.message(("CC%d ch%d"):format(cc, ch + 1), "Learnt", t.name)
 	end
