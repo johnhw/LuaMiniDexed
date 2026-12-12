@@ -57,7 +57,7 @@ Restart after editing.
 
 ### Effects
 
-There are three effects: the reverb, a feedback delay and a chorus. The performance
+There are four effects: the reverb, a feedback delay, a chorus and an EQ. The performance
 sets the reverb's size, damping and level. These settings choose the rest:
 
 ```lua
@@ -76,6 +76,22 @@ chorus.depth = 2                -- ms
 ```
 
 The delay is fed from each TG's reverb send.
+
+The EQ shapes the whole mix, after the other effects. It has five bands: a low
+shelf, three peaks and a high shelf. Each band has a frequency in Hz and a gain in
+dB. The peaks also have a Q: higher is narrower. A band at 0 dB is off, and with
+all five at 0 dB (the default) the EQ is out of the signal path.
+
+```lua
+eq.low_gain = 3                 -- dB: +3 below about 100 Hz
+eq.low_freq = 100               -- Hz: where the shelf is half way
+eq.mid2_gain = -4               -- dB: a dip at 1500 Hz
+eq.mid2_freq = 1500
+eq.mid2_q = 2
+eq.high_gain = -2               -- dB: a little darker above 8 kHz
+```
+
+Gains go from -18 to 18 dB.
 
 ### Displays
 

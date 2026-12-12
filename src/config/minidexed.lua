@@ -59,6 +59,23 @@ chorus = {
 	level = 0,   -- the voices' level, 0-1 (0: off; 1: as loud as the dry)
 }
 
+-- Equalizer on the whole mix, after the effects: a low shelf, three peaks, a high shelf; a band at 0 dB is off, and all at 0 dB take the EQ out of the path
+eq = {
+	low_freq = 100,    -- Hz, the low shelf's midpoint (half its gain), 20-20000
+	low_gain = 0,      -- dB, -18 to 18 (0: off)
+	mid1_freq = 400,   -- Hz, peak 1's centre, 20-20000
+	mid1_gain = 0,     -- dB, -18 to 18 (0: off)
+	mid1_q = 1,        -- 0.1-10: higher is narrower (1: about 1.4 octaves)
+	mid2_freq = 1500,  -- Hz, peak 2's centre, 20-20000
+	mid2_gain = 0,     -- dB, -18 to 18 (0: off)
+	mid2_q = 1,        -- 0.1-10: higher is narrower (1: about 1.4 octaves)
+	mid3_freq = 5000,  -- Hz, peak 3's centre, 20-20000
+	mid3_gain = 0,     -- dB, -18 to 18 (0: off)
+	mid3_q = 1,        -- 0.1-10: higher is narrower (1: about 1.4 octaves)
+	high_freq = 8000,  -- Hz, the high shelf's midpoint (half its gain), 20-20000
+	high_gain = 0,     -- dB, -18 to 18 (0: off)
+}
+
 -- MIDI
 midi = {
 	baud_rate = 31250,

@@ -219,6 +219,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	// END setup reverb
 	m_pDelay = new CFeedbackDelay (pConfig->GetSampleRate ());
 	m_pChorus = new CChorus (pConfig->GetSampleRate ());
+	m_pEQ = new CEqualizer (pConfig->GetSampleRate ());
 
 	// The TGs' output delays, for the longest delay a TG may have
 	unsigned nMaxDelay = TGParamInfo[TGParamDelay].nMax * pConfig->GetSampleRate () / 1000;
@@ -920,6 +921,14 @@ void CMiniDexed::ProcessSound (void)
 			}
 			// END adding the effects
 
+			// The equalizer, on the whole mix
+			if (!m_pEQ->IsOff ())
+			{
+				m_ReverbSpinLock.Acquire ();
+				m_pEQ->Process (SampleBuffer[indexL], SampleBuffer[indexR], nFrames);
+				m_ReverbSpinLock.Release ();
+			}
+
 			// swap stereo channels if needed prior to writing back out
 			if (m_bChannelsSwapped)
 			{
@@ -1049,6 +1058,25 @@ float CMiniDexed::GetChorusParameter (unsigned nParameter) const
 	return m_pChorus->GetParameter ((CChorus::TParameter) nParameter);
 }
 
+void CMiniDexed::SetEQParameter (unsigned nParameter, float fValue)
+{
+	if (nParameter >= CEqualizer::ParameterUnknown)
+	{
+		return;
+	}
+
+	TRACE (TraceSynth, "eq p=%u v=%d", nParameter, (int) lrintf (fValue * 1000.0f));
+
+	m_ReverbSpinLock.Acquire ();
+	m_pEQ->SetParameter ((CEqualizer::TParameter) nParameter, fValue);
+	m_ReverbSpinLock.Release ();
+}
+
+float CMiniDexed::GetEQParameter (unsigned nParameter) const
+{
+	return m_pEQ->GetParameter ((CEqualizer::TParameter) nParameter);
+}
+
 void CMiniDexed::ClearEffects (void)
 {
 	TRACE (TraceSynth, "fx_clear");
@@ -1058,6 +1086,7 @@ void CMiniDexed::ClearEffects (void)
 	m_pDattorro->Clear ();
 	m_pDelay->Clear ();
 	m_pChorus->Clear ();
+	m_pEQ->Clear ();
 	m_ReverbSpinLock.Release ();
 
 	// The TGs' delays: while the fade is down, so a race with the audio
@@ -1308,6 +1337,15 @@ void CMiniDexed::DumpEngine (int nTG, char *pBuffer, unsigned nSize)
 			{
 				n += snprintf (pBuffer + n, nSize - n, " %d",
 					       (int) lrintf (GetChorusParameter (i) * 1000.0f));
+			}
+		}
+		if (!m_pEQ->IsOff ())
+		{
+			n += snprintf (pBuffer + n, nSize - n, " eq");	// in thousandths
+			for (unsigned i = 0; i < CEqualizer::ParameterUnknown && n < nSize; i++)
+			{
+				n += snprintf (pBuffer + n, nSize - n, " %d",
+					       (int) lrintf (GetEQParameter (i) * 1000.0f));
 			}
 		}
 		return;

@@ -172,6 +172,7 @@ print(synth.md_tg_get(0, synth.P.Volume))
 
 synth.chorus("level", 0.5)         -- effects, by name
 synth.delay("time_left", 300)
+synth.eq("high_gain", -3)          -- dB; 0 turns the band off
 synth.reverb_type("dattorro")
 ```
 

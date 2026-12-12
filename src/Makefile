@@ -11,7 +11,7 @@ CMSIS_DIR = ../CMSIS_5/CMSIS
 # the Lua modules are in lua/), midi/ (the MIDI devices), net/ (the network
 # protocols) and support/ (helpers)
 OBJS = core/main.o core/kernel.o core/minidexed.o core/config.o core/userinterface.o \
-       audio/curves.o audio/nullsoundbasedevice.o audio/effect_platervbstereo.o audio/effect_dattorro.o audio/effect_delay.o audio/effect_chorus.o \
+       audio/curves.o audio/nullsoundbasedevice.o audio/effect_platervbstereo.o audio/effect_dattorro.o audio/effect_delay.o audio/effect_chorus.o audio/effect_eq.o \
        audio/arm_float_to_q23.o audio/arm_scale_zip_f32.o \
        lua_support/luaengine.o lua_support/execmem.o lua_support/luaapi.o \
        lua_support/synthapi.o lua_support/luatest.o \

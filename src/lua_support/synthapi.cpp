@@ -179,6 +179,16 @@ float md_chorus_get (unsigned nParameter)
 	return s_pSynth != 0 ? s_pSynth->GetChorusParameter (nParameter) : 0.0f;
 }
 
+void md_eq_set (unsigned nParameter, float fValue)
+{
+	if (s_pSynth != 0) s_pSynth->SetEQParameter (nParameter, fValue);
+}
+
+float md_eq_get (unsigned nParameter)
+{
+	return s_pSynth != 0 ? s_pSynth->GetEQParameter (nParameter) : 0.0f;
+}
+
 void md_fx_clear (void)
 {
 	if (s_pSynth != 0) s_pSynth->ClearEffects ();

@@ -49,6 +49,7 @@
 #include "effect_dattorro.h"
 #include "effect_delay.h"
 #include "effect_chorus.h"
+#include "effect_eq.h"
 #include "net/network.h"
  
 class CMiniDexed
@@ -175,7 +176,14 @@ public:
 	void SetChorusParameter (unsigned nParameter, float fValue);
 	float GetChorusParameter (unsigned nParameter) const;
 
-	// Silences every effect's tail (the reverbs, the delay, the chorus)
+	// The equalizer (CEqualizer::TParameter): on the whole mix, after the
+	// effects, before the master volume; out of the path while every gain
+	// is 0 dB
+	void SetEQParameter (unsigned nParameter, float fValue);
+	float GetEQParameter (unsigned nParameter) const;
+
+	// Silences every effect's tail (the reverbs, the delay, the chorus, the
+	// EQ's filters)
 	void ClearEffects (void);
 
 	// Curves (curves.h, lua/curves.lua). ApplyCurve sets a target (audio
@@ -276,6 +284,7 @@ private:
 	volatile unsigned m_nReverbType;	// TReverbType
 	CFeedbackDelay *m_pDelay;
 	CChorus *m_pChorus;
+	CEqualizer *m_pEQ;
 	AudioStereoMixer<CConfig::AllToneGenerators>* tg_mixer;
 	AudioStereoMixer<CConfig::AllToneGenerators>* reverb_send_mixer;
 

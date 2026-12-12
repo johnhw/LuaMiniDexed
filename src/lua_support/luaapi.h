@@ -193,7 +193,10 @@ extern "C"
 	/* The chorus's parameters (CChorus::TParameter), clamped */ \
 	X (void, md_chorus_set, (unsigned nParameter, float fValue)) \
 	X (float, md_chorus_get, (unsigned nParameter)) \
-	/* Silence every effect's tail (reverbs, delay, chorus) */ \
+	/* The equalizer's parameters (CEqualizer::TParameter), clamped */ \
+	X (void, md_eq_set, (unsigned nParameter, float fValue)) \
+	X (float, md_eq_get, (unsigned nParameter)) \
+	/* Silence every effect's tail (reverbs, delay, chorus, EQ) */ \
 	X (void, md_fx_clear, (void)) \
 	/* The output's fade (CMiniDexed::SetFade): to fTarget (0..1) over */ \
 	/* fMs; fTarget < 0: only ask. Returns the gain the last buffer */ \

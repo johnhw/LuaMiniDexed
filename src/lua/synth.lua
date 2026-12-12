@@ -617,6 +617,21 @@ M.ChorusParameters = { "rate", "depth", "delay", "level" }
 M.chorus, M.set_chorus = effect(M.ChorusParameters,
 	function(i, v) N.md_chorus_set(i, v) end, function(i) return N.md_chorus_get(i) end)
 
+-- The equalizer's parameters, in CEqualizer::TParameter order (see
+-- src/audio/effect_eq.h): a low shelf, three peaks and a high shelf, in Hz
+-- and dB, on the whole mix. A band at 0 dB is off; all at 0 dB, the EQ is
+-- out of the path.
+M.EQParameters = {
+	"low_freq", "low_gain",
+	"mid1_freq", "mid1_gain", "mid1_q",
+	"mid2_freq", "mid2_gain", "mid2_q",
+	"mid3_freq", "mid3_gain", "mid3_q",
+	"high_freq", "high_gain",
+}
+-- M.eq(name[, value]); M.set_eq(t) (config's eq section)
+M.eq, M.set_eq = effect(M.EQParameters,
+	function(i, v) N.md_eq_set(i, v) end, function(i) return N.md_eq_get(i) end)
+
 -- The start-up (main.lua): the master volume, the effects and the
 -- performance select channel from the settings, the defaults above, and
 -- program 0 of each TG's bank (with that voice's own transpose).
@@ -626,6 +641,7 @@ function M.boot(cfg)
 	M.set_reverb(cfg.reverb)
 	M.set_delay(cfg.delay)
 	M.set_chorus(cfg.chorus)
+	M.set_eq(cfg.eq)
 	for _, g in ipairs(d.globals) do
 		M.md_global_set(M.G[g[1]], g[2])
 	end
