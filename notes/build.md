@@ -126,7 +126,10 @@ For a clean refresh, every time:
    `tools/deploy.py get`. Put the normal `startup.lua` back afterwards.
 
 `SD:/lua/MANIFEST` lists each module's SHA-1 as the release has it: that is
-how `deploy.py` tells an unedited copy from your own edit. Cards made before
+how `deploy.py` tells an unedited copy from your own edit. The kernel uses it
+too: with a `BUILD` that is not its own, it skips the modules that still
+match the MANIFEST and uses its built-in ones, so a kernel deployed without
+its modules still runs its own Lua (edited modules are used, with a warning). Cards made before
 it existed have only `BUILD`; their modules are all taken as unedited copies
 (and backed up before they are replaced).
 
@@ -341,8 +344,10 @@ scripts. Step 1 (LuaJIT running on bare metal) is done:
   card (`lua/embed.py --sd`, with `SD:/lua/BUILD`, the build stamp), to be
   edited without a rebuild; `qemu/make-sd.sh` does the same, so the tests run
   from the SD card's copies. A module on the SD card that does not load (a
-  syntax error) is logged and the built-in one is used; a `BUILD` that is not
-  the kernel's (modules of an older release) logs a warning. Safe mode uses
+  syntax error) is logged and the built-in one is used. A `BUILD` that is not
+  the kernel's (modules of an older release) logs a warning; with a
+  `SD:/lua/MANIFEST`, the modules whose SHA-1 still matches it are skipped
+  (the built-in ones are used), and the edited ones are used. Safe mode uses
   only the built-in modules. Tracebacks name built-in modules `lua/name.lua`
   and the SD card's `SD:/lua/name.lua`. With `lua.restore_modules = true`,
   each boot (not in safe mode) writes the built-in modules whose files are

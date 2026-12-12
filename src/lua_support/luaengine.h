@@ -33,7 +33,10 @@ class CGPIOPin;
 // The release puts all of them there, to be edited (lua/embed.py --sd). A
 // module on the SD card that does not load (a syntax error) is logged, and
 // the built-in one is used. SD:/lua/BUILD names the build the modules came
-// with: if it is not this kernel's, a warning is logged.
+// with. If it is not this kernel's, a warning is logged, and SD:/lua/MANIFEST
+// (each module's SHA-1 as shipped) tells the unedited modules: those are
+// not used (the built-in ones are), so an old card works with a new kernel;
+// edited ones are.
 class CLuaEngine
 {
 public:

@@ -21,6 +21,7 @@
 #include "execmem.h"
 #include "luaapi.h"
 #include "inflate.h"
+#include "sha1.h"
 #include <circle/logger.h>
 #include <circle/timer.h>
 #include <circle/gpiopin.h>
@@ -56,6 +57,21 @@ extern "C" const char LuaEmbeddedBuild[];	// their build stamp (embed.py)
 
 // Where require() looks for modules on the SD card
 static const char LuaPath[] = "SD:/lua/?.lua;SD:/lua/?/init.lua";
+static const char LuaDir[] = "SD:/lua/";
+
+// SD:/lua/MANIFEST of another build (CheckBuild): each module's SHA-1 as
+// that build wrote it. A module that still has it is not edited: the
+// built-in one is used instead (SDSearcher).
+struct TManifestEntry
+{
+	char Path[48];		// "midi.lua", "foo/bar.lua"
+	char Hex[41];
+};
+static const unsigned MaxManifest = 256;
+static TManifestEntry s_Manifest[MaxManifest];
+static unsigned s_nManifest = 0;
+static bool s_bOtherBuild = false;	// with a MANIFEST
+static char s_OtherBuild[16];
 
 // Executable memory for JIT machine code and FFI callbacks
 static const size_t ExecMemPoolSize = 2 * 1024 * 1024;
@@ -533,6 +549,31 @@ int CLuaEngine::SDSearcher (lua_State *L)
 	}
 
 	const char *pPath = lua_tostring (L, -2);
+
+	// From another build's release: unedited, it is left for the built-in
+	// one (this build's); edited, it is used
+	if (s_bOtherBuild && strncmp (pPath, LuaDir, sizeof LuaDir - 1) == 0)
+	{
+		const char *pRelative = pPath + sizeof LuaDir - 1;
+		for (unsigned i = 0; i < s_nManifest; i++)
+		{
+			if (strcmp (s_Manifest[i].Path, pRelative) != 0)
+			{
+				continue;
+			}
+			char Hex[41];
+			if (CSHA1::File (pPath, Hex) && strcmp (Hex, s_Manifest[i].Hex) == 0)
+			{
+				LOGNOTE ("%s is build %s's, unedited: the built-in module '%s' is used",
+					 pPath, s_OtherBuild, pName);
+				lua_pushfstring (L, "\n\t%s is another build's, unedited", pPath);
+				return 1;
+			}
+			break;
+		}
+		LOGWARN ("%s is edited, or not build %s's: it is used", pPath, s_OtherBuild);
+	}
+
 	if (luaL_loadfile (L, pPath) == 0)
 	{
 		return 1;	// the chunk
@@ -545,9 +586,14 @@ int CLuaEngine::SDSearcher (lua_State *L)
 	return 1;
 }
 
-// SD:/lua/BUILD: the build stamp of the modules on the SD card
+// SD:/lua/BUILD: the build stamp of the modules on the SD card. If it is
+// another build's, SD:/lua/MANIFEST (lua/embed.py --sd) says which modules
+// are as that build shipped them.
 void CLuaEngine::CheckBuild (void)
 {
+	s_bOtherBuild = false;
+	s_nManifest = 0;
+
 	FILE *pFile = fopen ("SD:/lua/BUILD", "r");
 	if (pFile == 0)
 	{
@@ -562,11 +608,42 @@ void CLuaEngine::CheckBuild (void)
 	fclose (pFile);
 	Buffer[strcspn (Buffer, "\r\n")] = '\0';
 
-	if (strcmp (Buffer, LuaEmbeddedBuild) != 0)
+	if (strcmp (Buffer, LuaEmbeddedBuild) == 0)
+	{
+		return;
+	}
+
+	pFile = fopen ("SD:/lua/MANIFEST", "r");
+	if (pFile == 0)
 	{
 		LOGWARN ("SD:/lua/ has the modules of another build (%s, this kernel's are %s):"
 			 " if they fail, copy this release's lua/ folder", Buffer, LuaEmbeddedBuild);
+		return;
 	}
+
+	// "sha1  path" lines
+	char Line[128];
+	while (fgets (Line, sizeof Line, pFile) != 0 && s_nManifest < MaxManifest)
+	{
+		Line[strcspn (Line, "\r\n")] = '\0';
+		char *pPath = strstr (Line, "  ");
+		if (pPath == 0 || pPath - Line != 40 || strlen (pPath + 2) >= sizeof s_Manifest[0].Path)
+		{
+			continue;
+		}
+		TManifestEntry *pEntry = &s_Manifest[s_nManifest++];
+		memcpy (pEntry->Hex, Line, 40);
+		pEntry->Hex[40] = '\0';
+		strcpy (pEntry->Path, pPath + 2);
+	}
+	fclose (pFile);
+
+	strncpy (s_OtherBuild, Buffer, sizeof s_OtherBuild - 1);
+	s_OtherBuild[sizeof s_OtherBuild - 1] = '\0';
+	s_bOtherBuild = true;
+	LOGWARN ("SD:/lua/ has the modules of another build (%s, this kernel's are %s):"
+		 " the unedited ones are not used (%u in its MANIFEST)",
+		 Buffer, LuaEmbeddedBuild, s_nManifest);
 }
 
 // The built-in modules for lua/main.lua (lua.restore_modules)

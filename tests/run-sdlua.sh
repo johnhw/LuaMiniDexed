@@ -7,7 +7,10 @@
 #   edited   an edited module (main.lua) is the one that runs
 #   broken   a module that does not load (midi.lua): logged, and the
 #            built-in one is used (not safe mode)
-#   stale    SD:/lua/BUILD of another build: a warning
+#   stale    SD:/lua/BUILD of another build, with its MANIFEST: the
+#            unedited modules are not used (the built-in ones are)
+#   stale-edited  ... and an edited main.lua: that one is used
+#   stale-nomanifest  ... without a MANIFEST: a warning, and all are used
 #   none     no modules on the SD card: all built in (lua.restore_modules
 #            is off: none is written)
 #   restore  lua.restore_modules on: the missing modules (midi.lua,
@@ -62,7 +65,17 @@ mksd
 echo 00000000 > "$OUT/sdlua-build"
 mcopy -o -i "$IMG" "$OUT/sdlua-build" ::/lua/BUILD
 run
-check stale "SD:/lua/ has the modules of another build (00000000" "safe	0"
+check stale "SD:/lua/ has the modules of another build (00000000" "the unedited ones are not used" \
+	"SD:/lua/midi.lua is build 00000000's, unedited" "src	@lua/midi.lua	@lua/main.lua" \
+	"!is edited" "safe	0"
+mcopy -o -i "$IMG" "$OUT/sdlua-main.lua" ::/lua/main.lua
+run
+check stale-edited "SD:/lua/main.lua is edited, or not build 00000000's: it is used" \
+	"lua: edited main.lua" "src	@lua/midi.lua	@SD:/lua/main.lua" "safe	0"
+mdel -i "$IMG" ::/lua/MANIFEST
+run
+check stale-nomanifest "SD:/lua/ has the modules of another build (00000000" "if they fail, copy" \
+	"src	@SD:/lua/midi.lua	@SD:/lua/main.lua" "!unedited" "safe	0"
 
 mksd
 mdel -i "$IMG" ::/lua/*.lua ::/lua/BUILD
