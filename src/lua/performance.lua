@@ -63,6 +63,7 @@ local req = {
 	bank = false, bank_id = 0, first = false,
 	select = false, select_id = 0,
 	delete = false, delete_id = 0,
+	apply = nil,		-- a table to apply (M.apply_table)
 }
 M.requests = req
 
@@ -135,7 +136,7 @@ local booted = false		-- the first performance applied (a boot mark)
 function M.busy()
 	if job or startup then return true end
 	return req.save or req.save_new or req.bank or req.first
-	       or req.select or req.delete
+	       or req.select or req.delete or req.apply ~= nil
 end
 
 ---------------------------------------------------------------------------
@@ -442,9 +443,11 @@ local function voice_text(bytes)
 	return table.concat(t, " ")
 end
 
--- DoSavePerformance: the synthesizer's settings into the file
+-- The synthesizer's settings as a performance (perf.parse's form), and
+-- the scripts' additions (hooks: performance.save). step, if given, is
+-- called after each TG (to yield).
 local voice_buf = ffi.new("uint8_t[156]")
-local function do_save(default)
+local function gather(step)
 	local tg_count = N.md_tg_count()
 	local p = { tg = {} }
 	for t = 0, tg_count - 1 do
@@ -475,7 +478,7 @@ local function do_save(default)
 			p.tg[t][ResponseNames[i]] = response.get(t, source)
 		end
 		p.tg[t].MIDIDevice = require("midi").tg_device_text(t)
-		yield("gather TG")
+		if step then step() end
 	end
 	p.effects = require("fx").overrides()
 	-- MIDI thru route 1, if not as the settings have it
@@ -484,14 +487,37 @@ local function do_save(default)
 	if thru[1] ~= set[1] or thru[2] ~= set[2] then
 		p.MIDIThruIn, p.MIDIThruOut = thru[1], thru[2]
 	end
+	local extra = {}
+	hooks.run("performance.save", p, extra)
+	return p, extra
+end
 
+-- The synthesizer's settings now, as a performance file's table (what
+-- saving would write, as data): to keep, change, serialize or apply
+function M.capture()
+	local p, extra = gather()
+	local root = assert(perf.run(perf.serialize(p, N.md_tg_count(), extra)))
+	return root
+end
+
+-- Applies a performance file's table (M.capture's, or one a script made),
+-- as loading a file does (the next main-loop passes), without changing
+-- the current performance's file. Returns false if it is not a table.
+function M.apply_table(root)
+	if type(root) ~= "table" then return false end
+	req.apply = root
+	return true
+end
+
+-- DoSavePerformance: the synthesizer's settings into the file
+local function do_save(default)
+	local tg_count = N.md_tg_count()
+	local p, extra = gather(function() yield("gather TG") end)
 	if default then
 		set_bank(0)
 		set_performance(0)
 	end
 	if not st.path then return false end
-	local extra = {}
-	hooks.run("performance.save", p, extra)
 	local text = perf.serialize(p, tg_count, extra,
 				    function() yield("serialize TG") end)
 	yield("serialize")
@@ -587,6 +613,21 @@ local function next_job()
 	if startup then
 		startup = false
 		return load_current
+	end
+	if req.apply then
+		local root = req.apply
+		req.apply = nil
+		return function()
+			local p, _, warnings = perf.parse(root, N.md_tg_max(),
+							  function() yield("parse TG") end)
+			if #warnings > 0 then
+				print(("performance: a table: not valid, the default used: %s")
+					:format(table.concat(warnings, ", ")))
+			end
+			hooks.run("performance.load", p, root)
+			apply(p)
+			ensure_playable()
+		end
 	end
 	if req.save then
 		req.save = false

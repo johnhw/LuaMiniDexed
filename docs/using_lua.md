@@ -467,6 +467,36 @@ These calls don't wait for the job to finish. A load or save then runs a step at
 over the next few main-loop passes, so MIDI keeps being handled meanwhile. To act once a
 load is done, use `performance.applied`.
 
+### Performances as tables, and checkpoints
+
+`performance.capture()` returns the current settings as a performance file's table: the
+data a save would write. `performance.apply_table(t)` applies such a table, as loading a
+file would. A table can come from `capture`, be written by hand, or be built by code:
+
+```lua
+local performance = require "performance"
+local t = performance.capture()
+t.tg[2].volume = 90
+performance.apply_table(t)
+
+performance.apply_table {        -- what is left out takes its default
+  tg = { { channel = 1, voice_data = { name = "PAD", algorithm = 1 } },
+         { channel = 1, bank = 0, voice = 12, note_low = 60 } },
+}
+```
+
+A checkpoint is the whole configuration: the performance, the master volume, the tune
+offset and any tunings. It doesn't include the notes sounding or the scripts loaded.
+
+```lua
+local checkpoint = require "checkpoint"
+checkpoint.save(1)        -- keep it as slot 1, and write SD:/checkpoints/1.lua
+checkpoint.load(1)        -- back to it (from the card after a reboot)
+local cp = checkpoint.take()     -- a plain table: checkpoint.restore(cp) applies it
+```
+
+Buttons can do the same with the actions `checkpoint_save:N` and `checkpoint_restore:N`.
+
 ## Extending the UI
 
 ### A menu item

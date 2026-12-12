@@ -185,6 +185,15 @@ function M.get(tg)
 	return tables[tg] or M.equal()
 end
 
+-- The TG's own table (a copy), or nil if it is equal temperament
+function M.custom(tg)
+	local t = tables[tg]
+	if not t then return nil end
+	local copy = {}
+	for n = 0, 127 do copy[n] = t[n] end
+	return copy
+end
+
 -- The offset the settings give (actions' tune_reset)
 function M.base_offset()
 	return base_offset

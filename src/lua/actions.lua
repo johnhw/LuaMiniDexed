@@ -24,6 +24,8 @@
 --   menu, menu_press             encoder: up or down, a step each (press_:
 --                                as turned with the switch held: shortcuts)
 --   reset, safe_reset            a full reset (in safe mode)
+--   checkpoint_save (1)          the configuration into checkpoint slot N
+--   checkpoint_restore (1)       and back (checkpoint.lua)
 --   reboot                       restart the Pi
 
 local native = require "native"
@@ -126,6 +128,11 @@ builtin = {
 	reset = function() N.md_system_reset(0) end,
 	safe_reset = function() N.md_system_reset(1) end,
 	reboot = function() N.md_reboot() end,
+	checkpoint_save = function(a) require("checkpoint").save(a or 1) end,
+	checkpoint_restore = function(a)
+		local ok, err = require("checkpoint").load(a or 1)
+		if not ok then print("checkpoint: " .. tostring(err)) end
+	end,
 }
 for _, event in ipairs(MenuEvents) do builtin[event] = menu(event) end
 for name, fn in pairs(builtin) do list[name] = { fn = fn } end
