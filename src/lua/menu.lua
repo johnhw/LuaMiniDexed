@@ -40,7 +40,8 @@ for _, e in ipairs { Update, UpdateParameter, Select, Back, Home, StepDown, Step
 	M.Events[e] = e
 end
 
-local Omni, Disabled = 16, 17		-- the MIDI channel values beyond 0..15
+local channels = require "channels"
+local Omni, Disabled = channels.Omni, channels.Disabled
 local NoOP = 6				-- the voice, not an operator (md_voice_param_*)
 local MaxVoiceBank, VoicesPerBank = 16383, 32
 M.MessageTime = 1500000			-- us a "Completed" message stays
@@ -87,11 +88,7 @@ local function to_pan(v)
 	return marker:sub(1, i) .. Block .. marker:sub(i + 2)
 end
 
-local function to_midi_channel(v)
-	if v == Omni then return "Omni" end
-	if v == Disabled then return "Off" end
-	return tostring(v + 1)
-end
+local to_midi_channel = channels.name
 
 local function names(list)
 	return function(v) return list[v + 1] or tostring(v) end

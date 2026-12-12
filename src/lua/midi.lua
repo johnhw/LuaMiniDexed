@@ -61,7 +61,8 @@ local ChannelAftertouch, PitchBend = 0xD, 0xE
 local SysEx, SysExEnd = 0xF0, 0xF7
 
 local ParamMIDIChannel = 9	-- CMiniDexed::TGParameterMIDIChannel
-local Omni, Disabled = 16, 17	-- CMIDIDevice::OmniMode, Disabled
+local channels = require "channels"
+local Omni, Disabled = channels.Omni, channels.Disabled
 local EvKeys = 2			-- md_event.kind: MD_EV_KEYS
 local MaxSysEx = 4104		-- CMIDIParser::MaxSysEx (a DX7 bank dump)
 
@@ -432,7 +433,7 @@ end
 ---------------------------------------------------------------------------
 -- Messages
 
-local function matches(ch, sel)
+local function matches(ch, sel)	-- channels.matches, inline: per message
 	return sel ~= Disabled and (ch == sel or sel == Omni)
 end
 

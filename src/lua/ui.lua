@@ -25,7 +25,8 @@ local EvUI, UIControl = 3, 2		-- MD_EV_UI, MD_UI_CONTROL
 local MaxEncoders = 8			-- CControlEncoder::MaxEncoders
 local Transitions = { full = 4, half = 2, quarter = 1 }
 local Triggers = { "click", "double_click", "long_press", "hold" }
-local Omni, Disabled = 16, 17
+local channels = require "channels"
+local Disabled = channels.Disabled
 local NoteOff, NoteOn, ControlChange = 0x8, 0x9, 0xB
 local MIDIPins = 128			-- MIDI button "pins" are CC + 128
 
@@ -115,8 +116,7 @@ function M.configure(cfg)
 	for _, c in ipairs(controls.buttons) do add(c) end
 	for _, c in ipairs(controls.midi_buttons) do add(c) end
 
-	local ch = controls.midi_channel
-	midi_channel = ch == 0 and Disabled or ch <= 16 and ch - 1 or Omni
+	midi_channel = channels.from_setting(controls.midi_channel)
 	midi_notes = controls.midi_notes
 end
 
@@ -144,7 +144,7 @@ end
 -- A note or CC that may be a MIDI button (from midi.lua). Returns true if
 -- it is one (it then plays nothing).
 function M.midi_button(ch, kind, d1, d2)
-	if midi_channel == Disabled or (ch ~= midi_channel and midi_channel ~= Omni) then
+	if not channels.matches(midi_channel, ch) then
 		return false
 	end
 	if trace.enabled("menu") then

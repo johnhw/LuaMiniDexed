@@ -710,6 +710,14 @@ end
 
 -- Returns the resolved settings, and an error message or nil. Warnings
 -- are logged, and kept in M.warnings.
+-- An audio chunk of resolved settings cfg: its frames (samples per
+-- channel), and the us it plays for: the time to render it in
+function M.audio_chunk(cfg)
+	local s = cfg.sound
+	local frames = s.chunk_size / (s.quad_dac_8chan and 8 or 2)
+	return frames, frames * 1e6 / s.sample_rate
+end
+
 function M.load(path, platform)
 	platform = platform or M.platform
 	M.platform = platform		-- for later loads (tests)

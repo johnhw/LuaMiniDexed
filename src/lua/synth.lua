@@ -19,7 +19,8 @@ local M = {}
 
 local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift, bit.rshift
 
-local Omni, Disabled = 16, 17		-- CMIDIDevice::OmniMode, Disabled
+local channels = require "channels"
+local Omni, Disabled = channels.Omni, channels.Disabled
 
 -- The TG parameters by number (as CMiniDexed::TTGParameter was): the
 -- order of md_tg_set, md_tg_get, their traces and M.dump. Scripts use the
@@ -601,10 +602,8 @@ function M.boot(cfg)
 		fx.route(fx.DefaultRoute)
 	end
 	fx.configure(cfg)
-	-- 0: off, 1-16: that channel, more: omni
-	local ch = cfg.performance.select_channel
 	M.md_global_set(M.G.PerformanceSelectChannel,
-			ch == 0 and Disabled or ch <= 16 and ch - 1 or Omni)
+			channels.from_setting(cfg.performance.select_channel))
 	for tg = 0, active - 1 do
 		local s = tgs[tg]
 		M.md_volume(tg, d.volume)
@@ -778,6 +777,24 @@ end
 -- The state of a TG, for saving a performance
 function M.tg_state(tg)
 	return tgs[tg]
+end
+
+-- A TG's voices: how many sound (not yet silent), and how many have their
+-- key down
+local voice_down = ffi.new("unsigned[1]")
+function M.voice_count(tg)
+	local sounding = N.md_voice_count(tg, voice_down)
+	return sounding, voice_down[0]
+end
+
+-- Voice i of a TG (0 up to md_voices(0)): { note (-1: not in use), down,
+-- sustained, sounding, level (log2, 0 silent: 1 is 6 dB) }, or nil
+local voice_info = ffi.new("md_voice")
+function M.voice_info(tg, i)
+	if N.md_voice_info(tg, i, voice_info) == 0 then return nil end
+	local v = voice_info
+	return { note = v.note, down = v.down ~= 0, sustained = v.sustained ~= 0,
+		 sounding = v.sounding ~= 0, level = v.level }
 end
 
 return M

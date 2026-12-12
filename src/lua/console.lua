@@ -164,7 +164,17 @@ commands.stats = { function()
 	log("events: %d (%s), dropped %d; Lua memory %d KB; longest audio chunk %d us",
 	    events.count, table.concat(devices, " "), events.dropped(),
 	    collectgarbage("count"), native.md_audio_chunk_max(0))
-end, "", "event counts and memory use" }
+	local g = require("cpuguard").state()
+	log("cpu: %d C, %d of %d MHz; cpuguard %s; %d voices per TG",
+	    g.temperature, g.clock, g.most,
+	    not g.on and "off" or g.slowed and "slowed" or "on", g.voices)
+	local synth, tgs = require "synth", {}
+	for tg = 0, native.md_tg_count() - 1 do
+		local sounding, down = synth.voice_count(tg)
+		if sounding > 0 or down > 0 then tgs[#tgs + 1] = ("%d:%d/%d"):format(tg, sounding, down) end
+	end
+	log("voices sounding/down by TG: %s", #tgs > 0 and table.concat(tgs, " ") or "none")
+end, "", "event counts, memory use, the CPU and the voices" }
 
 commands.faults = { function()
 	local fault = require "fault"

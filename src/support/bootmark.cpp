@@ -20,9 +20,11 @@
 #include "bootmark.h"
 #include <circle/timer.h>
 #include <stdio.h>
+#include <string.h>
 
-static const unsigned MaxMarks = 48;
-static const char *s_pName[MaxMarks];
+// The names are copied (Lua's go when its strings do), to 23 characters
+static const unsigned MaxMarks = 64;
+static char s_Name[MaxMarks][24];
 static u64 s_nTicks[MaxMarks];
 static volatile unsigned s_nMarks = 0;
 
@@ -32,7 +34,8 @@ void BootMark (const char *pName)
 	if (n < MaxMarks)
 	{
 		s_nTicks[n] = CTimer::GetClockTicks64 ();
-		s_pName[n] = pName;
+		strncpy (s_Name[n], pName, sizeof s_Name[0] - 1);
+		s_Name[n][sizeof s_Name[0] - 1] = '\0';
 		s_nMarks = n + 1;
 	}
 }
@@ -42,7 +45,7 @@ unsigned BootMarksText (char *pBuffer, unsigned nSize)
 	unsigned n = 0;
 	for (unsigned i = 0; i < s_nMarks && n < nSize; i++)
 	{
-		n += snprintf (pBuffer + n, nSize - n, "%s %llu\n", s_pName[i],
+		n += snprintf (pBuffer + n, nSize - n, "%s %llu\n", s_Name[i],
 			       (unsigned long long) s_nTicks[i]);
 	}
 	return n < nSize ? n : nSize;

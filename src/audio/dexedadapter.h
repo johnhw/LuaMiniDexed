@@ -113,6 +113,58 @@ public:
 	// in one chunk)
 	unsigned GetDropped (void) const { return m_nDropped; }
 
+	// The voices sounding (Dexed::getNumNotesPlaying: not every carrier
+	// silent), and in rDown those with their key down
+	unsigned GetVoiceCount (unsigned &rDown)
+	{
+		m_SpinLock.Acquire ();
+		unsigned nDown = 0;
+		for (uint8_t i = 0; i < used_notes; i++)
+		{
+			if (voices[i].live && voices[i].keydown) nDown++;
+		}
+		unsigned nSounding = getNumNotesPlaying ();
+		m_SpinLock.Release ();
+		rDown = nDown;
+		return nSounding;
+	}
+
+	// Voice nVoice: false if it is beyond those in use
+	bool GetVoiceInfo (unsigned nVoice, int &rNote, bool &rDown, bool &rSustained,
+			   bool &rSounding, float &rLevel)
+	{
+		m_SpinLock.Acquire ();
+		bool bOK = nVoice < used_notes;
+		if (bOK)
+		{
+			const ProcessorVoice &rV = voices[nVoice];
+			uint8_t uchCarriers = FmCore::get_carrier_operators (data[134]);
+			// the key (Dexed keeps it with the voice's transpose)
+			rNote = rV.live ? rV.midi_note - (data[144] - TRANSPOSE_FIX) : -1;
+			rDown = rV.live && rV.keydown;
+			rSustained = rV.live && (rV.sustained || rV.sostenuted || rV.held);
+			rLevel = rV.live ? rV.dx7_note->loudness (uchCarriers) / (float) (1 << 24) : 0.0f;
+			// as Dexed::getNumNotesPlaying: silent when every carrier is
+			// at the end of its release and below VOICE_SILENCE_LEVEL
+			rSounding = false;
+			if (rV.live)
+			{
+				VoiceStatus Status;
+				rV.dx7_note->peekVoiceStatus (Status);
+				for (uint8_t op = 0; op < 6; op++)
+				{
+					if (   (uchCarriers & (1 << op))
+					    && !(Status.amp[op] <= VOICE_SILENCE_LEVEL && Status.ampStep[op] == 4))
+					{
+						rSounding = true;
+					}
+				}
+			}
+		}
+		m_SpinLock.Release ();
+		return bOK;
+	}
+
 	// For the tests: the last events applied, each as two words: type << 16
 	// | A << 8 | B (type: 0 key down, 1 key up, 2 control), and the frame it
 	// applied at. Returns how many were applied in all; up to the last

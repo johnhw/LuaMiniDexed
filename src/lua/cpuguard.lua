@@ -9,7 +9,7 @@
 -- all of them. Each change is logged.
 --
 --   cpuguard.start(cfg)   (main.lua's boot)   cpuguard.stop()
---   cpuguard.state()  -> { slowed, voices, clock, temperature }
+--   cpuguard.state()  -> { on, slowed, voices, clock, most, temperature }
 
 local N = require "native"
 local sched = require "sched"
@@ -26,7 +26,8 @@ local most, budget, full = 0, 0, 0
 local slowed = false
 
 function M.state()
-	return { slowed = slowed, voices = N.md_voices(0), clock = N.md_cpu_clock(0),
+	return { on = task ~= nil, slowed = slowed, voices = N.md_voices(0),
+		 clock = N.md_cpu_clock(0), most = N.md_cpu_clock(1),
 		 temperature = N.md_cpu_temperature() }
 end
 
@@ -61,9 +62,8 @@ function M.start(cfg)
 	M.stop()
 	most = N.md_cpu_clock(1)
 	full = N.md_voices(0)
-	local s = cfg.sound
-	local frames = s.chunk_size / (s.quad_dac_8chan and 8 or 2)
-	budget = frames * 1e6 / s.sample_rate
+	local _, us = require("config").audio_chunk(cfg)
+	budget = us
 	if most == 0 or full == 0 then return end	-- no clock to watch (QEMU)
 	task = sched.every(M.Period, check)
 end

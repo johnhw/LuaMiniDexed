@@ -511,6 +511,32 @@ unsigned md_voices (unsigned nVoices)
 	return s_pSynth != 0 ? s_pSynth->SetVoices (nVoices) : 0;
 }
 
+unsigned md_voice_count (unsigned nTG, unsigned *pDown)
+{
+	unsigned nDown = 0;
+	unsigned nSounding = s_pSynth != 0 ? s_pSynth->GetVoiceCount (nTG, nDown) : 0;
+	if (pDown != 0) *pDown = nDown;
+	return nSounding;
+}
+
+int md_voice_info (unsigned nTG, unsigned nVoice, md_voice *pInfo)
+{
+	int nNote = -1;
+	bool bDown = false, bSustained = false, bSounding = false;
+	float fLevel = 0.0f;
+	if (   s_pSynth == 0 || pInfo == 0
+	    || !s_pSynth->GetVoiceInfo (nTG, nVoice, nNote, bDown, bSustained, bSounding, fLevel))
+	{
+		return 0;
+	}
+	pInfo->note = nNote;
+	pInfo->down = bDown;
+	pInfo->sustained = bSustained;
+	pInfo->sounding = bSounding;
+	pInfo->level = fLevel;
+	return 1;
+}
+
 unsigned md_cpu_temperature (void)
 {
 	CCPUThrottle *pThrottle = CCPUThrottle::Get ();
@@ -653,17 +679,9 @@ void md_net_test_link (int)				{ }
 
 #endif
 
-// Lua's names live as long as the strings: kept in a table here
-static char s_BootNames[16][24];
-static unsigned s_nBootNames = 0;
-
 void md_boot_mark (const char *pName)
 {
-	if (pName == 0 || s_nBootNames >= 16) return;
-	char *p = s_BootNames[s_nBootNames++];
-	strncpy (p, pName, sizeof s_BootNames[0] - 1);
-	p[sizeof s_BootNames[0] - 1] = '\0';
-	BootMark (p);
+	if (pName != 0) BootMark (pName);	// it copies the name
 }
 
 unsigned md_boot_marks (char *pBuffer, unsigned nSize)

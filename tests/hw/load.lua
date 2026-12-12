@@ -94,9 +94,9 @@ end
 
 sched.after(Start, function()
 	local c = config.current
-	local frames = c.sound.chunk_size / (c.sound.quad_dac_8chan and 8 or 2)	-- per chunk
+	local frames, us = config.audio_chunk(c)
 	tgs = N.md_tg_count()
-	budget = math.floor(frames * 1e6 / c.sound.sample_rate)
+	budget = math.floor(us)
 	rec("%d TGs, %d notes each; %d frames at %d Hz: budget %d us",
 	    tgs, c.engine.polyphony, frames, c.sound.sample_rate, budget)
 	run(1)

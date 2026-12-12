@@ -112,6 +112,19 @@ public:
 	// is ChunkSize / 2 frames
 	unsigned GetChunkMax (bool bReset);
 	unsigned SetVoices (unsigned nVoices);	// per TG, 1 to the polyphony; 0: reads
+	// A TG's voices (CDexedAdapter::GetVoiceCount, GetVoiceInfo); 0, false:
+	// not an active TG
+	unsigned GetVoiceCount (unsigned nTG, unsigned &rDown)
+	{
+		rDown = 0;
+		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetVoiceCount (rDown) : 0;
+	}
+	bool GetVoiceInfo (unsigned nTG, unsigned nVoice, int &rNote, bool &rDown,
+			   bool &rSustained, bool &rSounding, float &rLevel)
+	{
+		return    nTG < m_nToneGenerators
+		       && m_pTG[nTG]->GetVoiceInfo (nVoice, rNote, rDown, rSustained, rSounding, rLevel);
+	}
 
 	// The curves stopped, every TG silent and in equal temperament (a full
 	// reset, before Lua is started again: synth.boot() sets the defaults)

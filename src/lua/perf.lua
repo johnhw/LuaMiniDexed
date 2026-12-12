@@ -41,8 +41,8 @@ M.DefaultName = "Default"
 M.Extension = ".lua"
 
 -- MIDI channel values (CMIDIDevice::TChannel): 0..15, omni, disabled
-M.Omni = 16
-M.Disabled = 17
+M.Omni = require("channels").Omni
+M.Disabled = require("channels").Disabled
 
 -- The settings: { path, name, kind, default, comment }
 --   path: where it is in the file (in a TG's table for M.tg_schema)

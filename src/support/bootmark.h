@@ -21,8 +21,7 @@
 #ifndef _bootmark_h
 #define _bootmark_h
 
-// Records the step (the name is kept, not copied: a literal); the first
-// MaxMarks only
+// Records the step (its name copied, to 23 characters); the first 64 only
 void BootMark (const char *pName);
 
 // The steps as text, "name microseconds\n" each; returns the length

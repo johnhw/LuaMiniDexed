@@ -101,7 +101,17 @@ class CUserInterface;
 		const char *unit;	/* "ms", "Hz", "dB" or "" */	\
 		const char *choices;	/* "a,b,c" or NULL */		\
 		unsigned flags;		/* 2: log steps */		\
-	} md_fx_param;
+	} md_fx_param;							\
+									\
+	/* A TG's voice (md_voice_info) */				\
+	typedef struct md_voice						\
+	{								\
+		int note;		/* -1: not in use */		\
+		int down;		/* 1: its key is down */	\
+		int sustained;		/* 1: by sustain, sostenuto or hold */ \
+		int sounding;		/* 1: not yet silent */		\
+		float level;		/* log2, 0 silent (1 step: 6 dB) */ \
+	} md_voice;
 
 extern "C"
 {
@@ -241,6 +251,11 @@ extern "C"
 	/* The voices each TG may use, 1 to the polyphony (notes on voices */ \
 	/* given up stop): returns the number in use. 0: only reads it */ \
 	X (unsigned, md_voices, (unsigned nVoices)) \
+	/* A TG's voices: how many sound (not yet silent), and in *pDown how many */ \
+	/* have their key down; md_voice_info: voice i (0 <= i < md_voices(0)); */ \
+	/* 0 if there is no such voice */ \
+	X (unsigned, md_voice_count, (unsigned nTG, unsigned *pDown)) \
+	X (int, md_voice_info, (unsigned nTG, unsigned nVoice, md_voice *pInfo)) \
 	\
 	/* Hardware (synthapi.cpp). GPIO (support/gpio.h): read: an input with */ \
 	/* pull-up (an output reads back its level), -1: bad pin; write: makes */ \

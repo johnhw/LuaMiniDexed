@@ -183,3 +183,24 @@ no added cost.
 - **Tests:** the QEMU suite passes. On the Pi 4 (32 × 24), 1941 µs (notes on) and
   1931 µs (struck again): the same as before.
 
+**Stage 3, C2 voice state and R1, R2, R5.**
+- **C2:** `md_voice_count(tg, &down)` (voices sounding, as
+  `Dexed::getNumNotesPlaying`, and keys down) and `md_voice_info(tg, i, &info)`:
+  - `note`: the key, without the voice's transpose;
+  - `down`, `sustained`, `sounding`;
+  - `level`: the loudest carrier, log2.
+
+  Both are read under the TG's lock, and Lua has `synth.voice_count` and
+  `synth.voice_info`. The in-kernel test `voicestate` checks them, and through them
+  stage 1's voice choice and oldest-note steal (B1 would fail it).
+- **R1:** `channels.lua` holds `Omni`, `Disabled`, `from_setting`, `matches` and `name`,
+  used by menu, midi, synth, ui and perf. midi.lua keeps its own inline `matches`,
+  since it runs for every message.
+- **R2:** `config.audio_chunk(cfg)` returns the frames and µs of a chunk, for
+  cpuguard and the load test.
+- **R4** (in no stage of the order, so done here): the boot marks copy their names,
+  64 of them; the separate 16-name table for Lua's is gone.
+- **R5:** `console stats` adds the temperature, the clock (and its most), the guard's
+  state, the voices per TG, and the voices sounding and down per TG.
+- **Tests:** the QEMU suite passes. On the Pi 4 (32 × 24), 1951 µs and 1934 µs.
+

@@ -198,6 +198,18 @@ synth.md_delay_send(0, 70)         -- TG 1 into the delay
 synth.md_compressor(0, false)
 ```
 
+A script can also see what each TG's voices are doing:
+
+```lua
+local sounding, down = synth.voice_count(0)   -- TG 1: voices sounding, keys down
+local v = synth.voice_info(0, 3)              -- its voice 4
+-- v.note (the key; -1: not in use), v.down, v.sustained, v.sounding,
+-- v.level (log2 of the loudest carrier: 0 is silent, each 1 is 6 dB)
+```
+
+The console's `stats` command shows the voices sounding per TG, with the CPU's
+temperature and clock.
+
 ### Effects
 
 The `fx` module sets every effect parameter by name, in its own units. Values are
