@@ -80,7 +80,7 @@ bool CKernel::Initialize (void)
 		md_trace_set_mask (nTraceMask);
 	}
 
-	BootMark ("stdio");	// screen, serial, logger, timer, EMMC, mount, console
+	BootMark ("stdio");	// and the console (circle_stdlib_app.h)
 	if (!m_Lua.Initialize ())
 	{
 		return FALSE;

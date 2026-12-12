@@ -41,15 +41,20 @@ KERNEL_MAX_SIZE=0x600000
 if [ "$1" == "--full" ] \
    || ! grep -q -- '-DLEAVE_QEMU_ON_HALT' "$CONFIG" 2>/dev/null \
    || ! grep -q '^RASPPI = 3' "$CONFIG" \
-   || ! grep -q -- "-DKERNEL_MAX_SIZE=$KERNEL_MAX_SIZE" "$CONFIG"
+   || ! grep -q -- "-DKERNEL_MAX_SIZE=$KERNEL_MAX_SIZE" "$CONFIG" \
+   || ! grep -q -- '-DNO_CALIBRATE_DELAY' "$CONFIG"
 then
 	echo "*** Configuring and building circle-stdlib for QEMU (raspi3b)"
+	# build.sh's change to Circle (src/patches/circle-emmc-poll.diff)
+	(cd circle-stdlib/libs/circle && \
+		(git apply -R --check ../../../src/patches/circle-emmc-poll.diff 2>/dev/null || \
+		 git apply ../../../src/patches/circle-emmc-poll.diff))
 	cd circle-stdlib
 	make mrproper || true
 	./configure -r 3 --qemu --prefix aarch64-none-elf- \
 		-o USE_PWM_AUDIO_ON_ZERO -o SAVE_VFP_REGS_ON_IRQ -o REALTIME \
 		-o SCREEN_DMA_BURST_LENGTH=1 -o ARM_ALLOW_MULTI_CORE \
-		-o KERNEL_MAX_SIZE=$KERNEL_MAX_SIZE
+		-o NO_CALIBRATE_DELAY -o KERNEL_MAX_SIZE=$KERNEL_MAX_SIZE
 	make -j
 	for addon in display wlan sensor Properties; do
 		(cd libs/circle/addon/$addon && (make clean || true) && make -j)

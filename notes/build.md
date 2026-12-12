@@ -910,10 +910,17 @@ See `notes/lua-plan.md` for the plan.
   mark (16 names at most) and `md_boot_marks(buf, size)` returns them all as
   "name microseconds" lines. To see them on the Pi, have a `startup.lua` write
   them to the card a few seconds after boot with `sched.after`.
-* On a Pi 4 at 1.5 GHz, the start-up performance is ready about 1.96 s after
-  reset. It was 4.37 s before USB and the network were moved after it:
+* On a Pi 4 at 1.5 GHz, the start-up performance is ready about 1.23 s after
+  reset. It was 4.37 s before these changes:
   * The firmware takes 0.56 s.
-  * The screen, logger, SD card and mount take 0.81 s.
+  * The screen, logger, SD card and mount take 0.05 s. Two changes to Circle
+    made that 0.81 s shorter:
+    * Circle's delay loop calibration took 0.27 s and only logs a
+      "SpeedFactor". `build.sh` now turns it off (`-o NO_CALIBRATE_DELAY`).
+    * The SD card driver waited 500 ms each time the card was still busy
+      starting up. `src/patches/circle-emmc-poll.diff` polls it every 10 ms
+      instead. `build.sh` and `qemu/build.sh` apply the patch once.
+  * Making the screen optional would gain nothing: it takes 1 ms.
   * Lua loading its modules takes 0.20 s.
   * The voice banks take 0.19 s, about 8 ms each.
   * USB starts in the main loop once the start-up performance is applied (Lua's

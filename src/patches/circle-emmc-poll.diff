@@ -1,0 +1,13 @@
+diff --git a/addon/SDCard/emmc.cpp b/addon/SDCard/emmc.cpp
+index 86d7d6db..cc0c7b5c 100644
+--- a/addon/SDCard/emmc.cpp
++++ b/addon/SDCard/emmc.cpp
+@@ -1757,7 +1757,7 @@ int CEMMCDevice::CardReset (void)
+ #ifdef EMMC_DEBUG2
+ 			LogWrite (LogDebug, "Card is busy, retrying");
+ #endif
+-			usDelay (500000);
++			usDelay (10000);	// MiniDexed: was 500 ms (boot time)
+ 		}
+ 	}
+ 

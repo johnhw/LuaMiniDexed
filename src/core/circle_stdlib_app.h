@@ -13,6 +13,7 @@
 #ifndef _circle_stdlib_app_h
 #define _circle_stdlib_app_h
 
+#include "bootmark.h"
 #include <circle/actled.h>
 #include <circle/string.h>
 #include <circle/koptions.h>
@@ -111,6 +112,7 @@ public:
                 }
 
                 mbScreenAvailable = mScreenUnbuffered.Initialize ();
+                BootMark ("screen");
 
                 // Serial debug logging: only when requested with "logdev=ttyS1"
                 // in cmdline.txt, because the same UART (GPIO14/15) is otherwise
@@ -135,8 +137,11 @@ public:
                 {
                         return false;
                 }
+                BootMark ("logger");
 
-                return mTimer.Initialize ();
+                bool bOK = mTimer.Initialize ();
+                BootMark ("timer");
+                return bOK;
         }
 
 protected:
@@ -188,6 +193,7 @@ public:
                 {
                         return false;
                 }
+                BootMark ("sd card");
 
                 char const *partitionName = mpPartitionName;
 
@@ -205,6 +211,7 @@ public:
                         return false;
                 }
 
+                BootMark ("mount");
                 CConsole *pConsole = &mConsole;
                 if (mpSerial != 0)
                 {
