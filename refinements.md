@@ -1,0 +1,124 @@
+# Refinements: a review and a plan
+
+Where the Lua branch stands after Steps 1–11, and what to do next. It covers the core and
+small changes to Synth_Dexed. DX7-style synthesis stays as it is: nothing here replaces
+the engine, and every engine change sounds exactly the same as today until a script
+uses it.
+
+## 1. Where we are
+
+**The goal is largely met.**
+- Everything that isn't audio is Lua: the UI, menus, MIDI handling, settings,
+  performances, voice banks, microtuning, the scheduler, curves, effects routing,
+  learn, controls and recovery. That's about 10,000 lines in 35 modules.
+- What remains in C++ (about 10,800 lines) is drivers, the audio path, the four
+  effects and a thin native API.
+- A user can change behaviour at several levels:
+  - **Settings:** `minidexed.lua`, which is itself Lua.
+  - **Scripts:** `SD:/lua/scripts/` or SysEx, attached through about 20 hook points.
+  - **Menus:** menu items, actions and console commands.
+  - **Modules:** any module can be replaced by a copy on the SD card.
+- Robustness work (Step 8) keeps a broken script from silencing the instrument.
+
+**The gaps are below the level of a TG.** Everything a script can touch is per TG or
+global:
+1. **No per-note or per-voice control.** A script can't give one note its own pitch,
+   level, pan or pressure once it is playing. Poly aftertouch, MPE-style bends, per-note
+   drift or velocity-to-pan are out of reach, so the "layers" use of many TGs is the
+   only way to get variety.
+2. **Timing is quantised to the audio chunk.** A note from Lua or MIDI takes effect at
+   the start of the TG's next chunk, 128 frames (2.7 ms) at the defaults. So a
+   scheduled delay of 0.5 ms or 2 ms sounds the same, and micro-delays,
+   strums and humanising have a coarse floor.
+3. **Scripts can't see voice state.** There's no way to ask how many voices are
+   sounding, which notes are held, or how loud a voice is. Meters, smarter CPU
+   guarding and voice-aware scripts need this.
+4. **Response curves are fixed.** The controllers (wheel, breath, foot, aftertouch) map
+   linearly or reversed, through one of three hard-coded modes. Velocity can be
+   remapped in a note hook, but not the controllers' internal response.
+5. **No MIDI routing by device.** Each TG only has a channel, so with 32 TGs, or two
+   keyboards, TGs can't be split by input port.
+
+## 2. Bugs found in this review
+
+To fix first: each is small.
+
+| # | Where | Bug | Effect |
+|---|---|---|---|
+| B1 | Synth_Dexed `Dexed::keydown`, new-voice path | It sets `voices[i].key_pressed_timer`, where `i` is the loop counter, not the voice `note` just started | Stealing the "oldest" voice picks the wrong one, often a just-pressed note |
+| B2 | Synth_Dexed `millis()` (synth.h) | `CTimer::GetClockTicks()` is 32-bit microseconds, which wrap every 71.6 minutes | After about 72 minutes of uptime the oldest-voice comparison inverts for notes held across the wrap |
+| B3 | `CDexedAdapter` locks (dexedadapter.h) | Note calls on core 0 and `getSamples` on cores 1–3 share one `IRQ_LEVEL` spinlock per TG. Core 0 waits with interrupts off while a TG renders, and a burst of note calls on one TG can starve the audio core | Unmeasured so far (this session's dropouts turned out to be throttling), but a latent risk at 32 TGs. Section 4, C1 removes it |
+| B4 | The `watchdog` QEMU test | Hung once, after a full reset into safe mode while the suite was loaded. Passed 3 of 3 on its own | Possible rare hang in the safe-mode reset path. Reproduce under load, then fix |
+| B5 | The FTP server (src/net) | After a run of RETRs for missing files it refuses connections, and after stopped transfers it answers "421 Maximum number of connections reached" for a while | `deploy.py` and `load.sh` work around it. Free a worker's slot when its connection closes |
+| B6 | Upstream `cmdline.txt`, fixed on this branch | Without `fast=true`, the first time the SoC passes 60 °C Circle drops the CPU to 600 MHz for good | Fixed here (`fast=true socmaxtemp=78`). Worth reporting upstream |
+
+## 3. Core: low-hanging refactors
+
+| # | Change | Why | Effort |
+|---|---|---|---|
+| R1 | A `channels.lua` (or a `midi` export) for `Omni = 16, Disabled = 17` and the 1–16 ↔ 0–15 conversions | The same constants are redefined in menu, midi, synth, perf and ui | Small |
+| R2 | An `audio.budget()` helper: µs per chunk from the settings | Computed separately in cpuguard, the load test and the profile | Small |
+| R3 | Split `menu.lua` (1633 lines): the menu data (parameter tables, menu lists) from the engine (navigation, editing, display) | It's the largest module and the one users most want to customise. Split, a user can replace the data without copying the engine | Medium |
+| R4 | `md_boot_mark`: drop the 16-name cap, or add marks to the C++ table directly | Hit while measuring boot time | Small |
+| R5 | `console stats`: add the CPU temperature and clock, cpuguard's state and voices per TG | Diagnosis without a script | Small |
+
+## 4. Core: features worth adding
+
+| # | Feature | What it unlocks | Effort |
+|---|---|---|---|
+| C1 | **A lock-free, timestamped event queue per TG.** Note on/off, pedals, panic and controller refresh are queued from core 0 with a sample time. `CDexedAdapter::getSamples` renders the chunk in blocks of `_N_` (64 frames, 1.3 ms) and applies each event at its block | Removes B3 (no shared lock on the note path), and timing gets 2× finer for free (block, not chunk). Opens `md_keydown_at(tg, note, vel, delay_us)` for micro-delays, strums and humanising, with the delay chosen in Lua (velocity-mapped, random, per layer). No Synth_Dexed change: the adapter splits the call | Medium |
+| C2 | **Voice state for Lua:** `md_voice_count(tg)` (sounding, held) and `md_voice_info(tg, i)` (note, key down, level from `peekVoiceStatus`) | Meters, voice-aware scripts, a smarter cpuguard (count voices actually sounding), tests | Small |
+| C3 | **MIDI routing by device:** each TG gets an optional input device (or device mask) as well as its channel, in midi.lua with a performance field | Two keyboards, or splits for 17–32 TGs (MIDI's 16 channels) | Small/medium, all Lua |
+| C4 | **cpuguard, gentler:** fade voices out over one block instead of cutting them, and drop the quietest releasing voices first | Removes the click when it drops voices. Needs E3 | Small, after E3 |
+| C5 | **Velocity and controller curves as data:** a 128-entry table per TG from Lua (`tuning.lua`-style helpers: power, S-curve, from points) for velocity, wheel, breath, foot and aftertouch | Playable response tuned per keyboard or per patch without scripts. Velocity is Lua-only; the controller curves need E4 | Small |
+| C6 | **Note-limit splits in the menus** (they exist as performance fields), with a "split at the next key" action | Live splits and layers without editing files | Small, Lua |
+
+## 5. Synth_Dexed: small changes
+
+These are added to `src/patches/`, beside `synth-dexed-tuning.diff`, and applied the same
+way (`Synth_Dexed.mk`, applied once, the build fails if it doesn't apply). Each one:
+- **Changes nothing by default:** sound is bit-identical until a script uses it. The
+  QEMU audio hashes check this.
+- **Costs nothing when unused:** a branch per voice per block at most. The load test
+  measures it.
+- **Is one patch per feature**, so any of them can be dropped or sent upstream.
+
+| # | Change | Unlocks | Size |
+|---|---|---|---|
+| E1 | B1 and B2: the right voice's timer, and 64-bit ticks for `millis` | Correct oldest-note stealing | A few lines |
+| E2 | **Voice allocation preference.** A free voice first: one not sounding at all, then the quietest releasing voice (`env_[].getsample()`, already computed), then the oldest held. Today it's round-robin: the next voice whose key is up, even if its release is still loud | Fewer audible steals at full polyphony, which matters more at 24 notes × 32 TGs | ~20 lines in `keydown` |
+| E3 | **Per-voice gain and pitch offset.** Two fields in `ProcessorVoice`: `gain` (float, 1.0) and `pitch_offset` (logfreq, 0). The gain is applied in the mix loop of `getSamples`, the offset added to `pitch_mod` in `Dx7Note::compute`. Set by MIDI note: `setNoteGain(note, g)`, `setNotePitch(note, offset)`, found through the voices playing that note | **Poly aftertouch** (pressure → per-note level: a Lua mapping), **MPE-style per-note bends**, per-note drift and detune ("analogue" spread), velocity-mapped detune, glides on one note of a chord. Lua does the mapping; the engine only applies two numbers | ~40 lines |
+| E4 | **Controller response tables.** In `Controllers::applyMod`, an optional pointer to a 128-entry table per source (wheel, breath, foot, aftertouch), used in place of the linear/reverse/direct formula when set | Expressive curves (breath, aftertouch) from Lua data (C5) | ~15 lines |
+| E5 | **Per-voice EG bias from poly pressure.** Like E3's gain, but added to the voice's `eg_mod` input (`amod_3` in `Dx7Note::compute`), so pressure acts through the patch's amp-mod sensitivity, as the DX7's own aftertouch does, but per note | Poly aftertouch that respects the voice's AMS settings (more DX-like than E3's plain gain) | ~20 lines |
+| E6 | **Stereo voices.** `getSamples(L, R)` with a per-voice pan (E3-style field, centre by default). The TG's mixer channel becomes stereo in, with the TG pan applied on top | Note-to-pan, round-robin spread and unison width inside one TG (today spread needs several TGs: `examples/scripts/spread.lua`) | Medium: also changes CMiniDexed's TG buffers and mixer. **Last, and optional** |
+
+Leave alone: the operators, the envelopes' shapes, the LFO (one per TG, as on the DX7),
+the algorithms, the filter (PluginFx), and the msfa/MkI/OPL engines.
+
+## 6. Order
+
+Each stage is committed and tested on its own. For the engine stages: the QEMU suite
+must still pass (bit-identical by default), and `tests/hw/load.sh` on the Pi must show
+no added cost.
+
+1. **Fixes:** E1 (B1, B2) and E2, then B4 and B5.
+2. **C1, the event queue:** it removes B3 and is the base for timing features. A
+   test checks event order and timing within a chunk (keydown, keyup, panic).
+3. **C2 voice state and R1, R2, R5:** quick, and C2 helps test everything after.
+4. **E3 per-note gain and pitch,** with a Lua `expression.lua`: poly aftertouch → level,
+   per-note pitch, and an example script (MPE-style bends on one channel per note).
+5. **E4 and C5 curves,** with menu entries for the common shapes.
+6. **C3 routing by device and C6 splits:** completes the 32-TG layering story.
+7. **C4 gentler cpuguard:** needs E3's gain.
+8. **R3 menu split.**
+9. **E5 and E6:** only if E3 proves popular; E6 is the largest change here.
+
+## 7. Not planned
+
+- Per-voice LFOs, new operators or algorithms, a new filter: these change the synthesis
+  model.
+- A general audio graph: the effects route (Step 10) already covers the four
+  effects. More effects are separate work.
+- Sample-accurate (rather than block-accurate) events: at 64 frames (1.3 ms) the
+  remaining jitter is below what is audible in note timing. Going further means
+  changing Dexed's inner loop.
