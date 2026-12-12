@@ -44,10 +44,17 @@ local function dump(p, tg_count)
 			if v then out[#out + 1] = ("%s%d=%s\n"):format(name, t + 1, v) end
 		end
 	end
-	for _, s in ipairs(perf.global_schema) do
-		local v = p[s[2]]
-		if s[3] == "bool" then v = v and 1 or 0 end
-		out[#out + 1] = ("%s=%d\n"):format(s[2], u32(v))
+	-- the globals of CPerformanceConfig: the compressor (each TG's now,
+	-- TG 1's here) and the reverb (effects.reverb, 0..1 now; left out: the
+	-- old default)
+	local r = p.effects and p.effects.reverb or {}
+	out[#out + 1] = ("CompressorEnable=%d\n"):format(p.tg[0].Compressor and 1 or 0)
+	out[#out + 1] = ("ReverbEnable=%d\n"):format(r.enabled == false and 0 or 1)
+	for _, g in ipairs { { "Size", "size", 70 }, { "HighDamp", "high_damp", 50 },
+			     { "LowDamp", "low_damp", 50 }, { "LowPass", "low_pass", 30 },
+			     { "Diffusion", "diffusion", 65 }, { "Level", "level", 99 } } do
+		local v = r[g[2]]
+		out[#out + 1] = ("Reverb%s=%d\n"):format(g[1], v and math.floor(v * 99 + 0.5) or g[3])
 	end
 	return table.concat(out)
 end

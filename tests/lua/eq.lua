@@ -1,10 +1,11 @@
--- Test of the equalizer's controls (synth.eq, synth.set_eq, the eq
+-- Test of the equalizer's controls (synth.eq, fx.configure, the eq
 -- settings). Run with the console command "test eq". The sound itself is
 -- tested on the host (tests/host/eq/). Each check logs a line only if it
 -- fails; the hash covers every check's name and result. Leaves the EQ as it
 -- was.
 
 local S = require "synth"
+local fx = require "fx"
 local config = require "config"
 local hash = require "tests.hash"
 
@@ -27,7 +28,9 @@ function M.run(log)
 	end
 
 	local saved = {}
-	for _, name in ipairs(S.EQParameters) do saved[name] = S.eq(name) end
+	local names = {}
+	for _, p in ipairs(fx.by_name.eq.params) do names[#names + 1] = p.name end
+	for _, name in ipairs(names) do saved[name] = S.eq(name) end
 
 	-- The defaults (the settings' are the class's): every band off
 	check("low freq", f3(S.eq("low_freq")), "100.000")
@@ -36,7 +39,7 @@ function M.run(log)
 	check("mid3 freq", f3(S.eq("mid3_freq")), "5000.000")
 	check("high freq", f3(S.eq("high_freq")), "8000.000")
 	check("mid2 q", f3(S.eq("mid2_q")), "1.000")
-	for _, name in ipairs(S.EQParameters) do
+	for _, name in ipairs(names) do
 		if name:match("_gain$") then check(name .. " off", f3(S.eq(name)), "0.000") end
 	end
 	check("unknown", S.eq("mid4_gain"), nil)
@@ -53,7 +56,7 @@ function M.run(log)
 	-- The settings
 	local c, w = config.resolve({ eq = { high_gain = -3, mid2_gain = 2.5, mid2_q = 2 } })
 	check("settings warnings", #w, 0)
-	S.set_eq(c.eq)
+	fx.configure(c)
 	check("settings high gain", f3(S.eq("high_gain")), "-3.000")
 	check("settings high freq", f3(S.eq("high_freq")), "8000.000")
 	check("settings mid2", f3(S.eq("mid2_gain")) .. " " .. f3(S.eq("mid2_q")), "2.500 2.000")
@@ -64,7 +67,8 @@ function M.run(log)
 	      "eq.low_gain: \"loud\" is not a number; eq.mid4_gain: not a setting")
 
 	-- Put back
-	for _, name in ipairs(S.EQParameters) do S.eq(name, saved[name]) end
+	fx.configure(config.current or config.resolve({}))
+	for _, name in ipairs(names) do S.eq(name, saved[name]) end
 	check("restored", f3(S.eq("high_gain")) .. " " .. f3(S.eq("mid2_q")),
 	      f3(saved.high_gain) .. " " .. f3(saved.mid2_q))
 

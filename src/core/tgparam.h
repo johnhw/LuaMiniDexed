@@ -62,7 +62,9 @@
 	/* hundredths of a ms the TG's sound is late, to the nearest sample (a */ \
 	/* delay line on its output: a layered TG behind another, or a */	\
 	/* slapback); Lua's synth.md_delay takes ms */			\
-	X (Delay,	"delay",	0,	20000,	0,	1, TargetNone,		0.0f)
+	X (Delay,	"delay",	0,	20000,	0,	1, TargetNone,		0.0f)	\
+	X (DelaySend,	"delay_send",	0,	99,	0,	1, TargetDelaySend,	99.0f)	\
+	X (Compressor,	"compressor",	0,	1,	1,	1, TargetNone,		0.0f)
 
 enum TTGParam
 {

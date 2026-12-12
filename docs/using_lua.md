@@ -170,11 +170,66 @@ synth.md_program(0, 5)             -- TG 1: voice 6 of its bank
 synth.md_tg_set(0, synth.P.Volume, 80)          -- the same, by number
 print(synth.md_tg_get(0, synth.P.Volume))
 
-synth.chorus("level", 0.5)         -- effects, by name
-synth.delay("time_left", 300)
-synth.eq("high_gain", -3)          -- dB; 0 turns the band off
-synth.reverb_type("dattorro")
+synth.md_delay_send(0, 70)         -- TG 1 into the delay
+synth.md_compressor(0, false)
 ```
+
+### Effects
+
+The `fx` module sets every effect parameter by name, in its own units. Values are
+clamped to the parameter's range.
+
+```lua
+local fx = require "fx"
+
+fx.set("chorus", "level", 0.5)
+fx.set("delay", "time_left", 300)  -- ms
+fx.set("eq", "high_gain", -3)      -- dB; 0 turns the band off
+fx.set("reverb", "type", "dattorro")
+fx.set("reverb", "size", 0.8)      -- 0..1
+fx.set("dattorro", "predelay", 20) -- Dattorro's own (settings: reverb.dattorro)
+fx.set("delay", "enabled", false)  -- out of the path, settings kept
+print(fx.get("delay", "level"))
+
+for _, e in ipairs(fx.effects) do  -- every effect and parameter
+  for _, p in ipairs(e.params) do
+    print(e.name, p.name, p.min, p.max, p.default, p.unit)
+  end
+end
+```
+
+`synth.chorus(name, value)`, `synth.delay`, `synth.eq`, `synth.reverb` and
+`synth.dattorro` are shorthands for these. The settings file holds every effect's
+default. A performance overrides some of them: `fx.apply(perf.effects)` sets the
+settings' values plus the performance's, and `fx.overrides()` lists what differs.
+
+The *route* says which effects run, in what order, and what feeds each one. Each step
+takes an effect from one bus to another. The buses are `main` (the TG mix), `reverb`
+(each TG's reverb send) and `delay` (each TG's delay send). The chorus and the EQ change
+their input in place, so their two buses must be the same. The delay and the reverb add
+their output to their "to" bus at their level. The default:
+
+```lua
+fx.route {
+  { "chorus", "main", "main" },
+  { "delay", "delay", "main" },
+  { "reverb", "reverb", "main" },
+  { "eq", "main", "main" },
+}
+```
+
+`fx.route()` with no argument returns the route now. An effect left out does not run. For
+example, to put the delay before the chorus and EQ only the reverb:
+
+```lua
+fx.route {
+  { "delay", "delay", "main" }, { "chorus", "main", "main" },
+  { "reverb", "reverb", "main" }, { "eq", "reverb", "reverb" },
+}
+```
+
+The route is not saved. Set it from `startup.lua` to keep it. A full reset puts the
+default back.
 
 ### Curves
 
@@ -195,13 +250,15 @@ local slot = curves.play {
 
 The targets are:
 
-- per TG: `cutoff`, `resonance`, `volume`, `pan`, `reverb_send`, `pitch_bend` and
-  `tune`;
-- global: `master_volume` and `reverb_level`.
+- per TG: `cutoff`, `resonance`, `volume`, `pan`, `reverb_send`, `delay_send`,
+  `pitch_bend` and `tune`;
+- global: `master_volume`, and any effect parameter by its path, in its own units:
+  `"delay.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
+  `reverb_level` is `"reverb.level"`.
 
 ## Performances
 
-A performance is the settings of every TG, plus the reverb. Lua can change a performance
+A performance is the settings of every TG, plus any effect settings of its own. Lua can change a performance
 at three points: the TGs while it plays, the settings as it loads, and its files.
 
 ### Change the TGs while they play
@@ -219,7 +276,8 @@ synth.md_master_tune(1, 7)         -- TG 2 a little sharp
 
 The other setters are:
 
-- `md_volume`, `md_pan`, `md_cutoff`, `md_resonance`, `md_reverb_send`
+- `md_volume`, `md_pan`, `md_cutoff`, `md_resonance`, `md_reverb_send`, `md_delay_send`,
+  `md_compressor`
 - `md_pb_range`, `md_porta_time`, `md_mono`
 - `md_delay` (ms late, 0-200; decimals allowed)
 - `md_midi_channel`, `md_program`
@@ -246,10 +304,9 @@ Inside `perf`, the fields use the old ini names:
 | Where | Fields |
 |---|---|
 | Each `perf.tg[tg]` | `Volume`, `Pan`, `MasterTune`, `Cutoff`, `Resonance`, `MIDIChannel`, `ReverbSend`, `NoteLimitLow`, `NoteLimitHigh`, `NoteShift`... |
-| Top level | `ReverbSize`, `ReverbLevel`, `CompressorEnable`... |
+| Top level | `effects`: the performance's effect settings, as in its file (`{ delay = { level = 0.3 } }`), or `nil` |
 
-The full list is the second column of `M.tg_schema` and `M.global_schema` in
-`src/lua/perf.lua`.
+The full list is the second column of `M.tg_schema` in `src/lua/perf.lua`.
 
 `performance.applied` runs once the performance is in place. Use it to adjust the live
 TGs instead.

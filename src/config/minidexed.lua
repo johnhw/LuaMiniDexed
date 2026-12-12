@@ -30,6 +30,13 @@ engine = {
 -- Reverb: the type, and Dattorro's own parameters (the performance sets the size, damping, low pass and diffusion of either)
 reverb = {
 	type = "plate",             -- plate, or dattorro (Jon Dattorro's, from his 1997 paper)
+	size = 0.7,                 -- 0-1, each of the reverb's settings (both types take them)
+	high_damp = 0.5,
+	low_damp = 0.5,             -- the plate only
+	low_pass = 0.3,
+	diffusion = 0.65,
+	level = 1,                  -- the tail's level (0: off)
+	enabled = true,             -- false: out of the route (the TGs' reverb sends go nowhere)
 	dattorro = {
 		predelay = 0,               -- ms before the tail starts, 0-500
 		size = 1.0,                 -- scales every delay, 0.25-2 (1: the paper's)
@@ -49,14 +56,16 @@ delay = {
 	ping_pong = 0,     -- 0-1: 1 bounces the echoes between left and right
 	level = 0,         -- the echoes' level, 0-1 (0: off)
 	reverb_send = 0,   -- how much of the echoes go on into the reverb, 0-1
+	enabled = true,
 }
 
 -- Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off
 chorus = {
-	rate = 0.6,  -- Hz, the sweep, 0.05-5
-	depth = 2,   -- ms, each voice's sweep either side of the delay, 0-5
-	delay = 12,  -- ms, the voices' centre, 5-30
-	level = 0,   -- the voices' level, 0-1 (0: off; 1: as loud as the dry)
+	rate = 0.6,      -- Hz, the sweep, 0.05-5
+	depth = 2,       -- ms, each voice's sweep either side of the delay, 0-5
+	delay = 12,      -- ms, the voices' centre, 5-30
+	level = 0,       -- the voices' level, 0-1 (0: off; 1: as loud as the dry)
+	enabled = true,
 }
 
 -- Equalizer on the whole mix, after the effects: a low shelf, three peaks, a high shelf; a band at 0 dB is off, and all at 0 dB take the EQ out of the path
@@ -74,6 +83,7 @@ eq = {
 	mid3_q = 1,        -- 0.1-10: higher is narrower (1: about 1.4 octaves)
 	high_freq = 8000,  -- Hz, the high shelf's midpoint (half its gain), 20-20000
 	high_gain = 0,     -- dB, -18 to 18 (0: off)
+	enabled = true,
 }
 
 -- MIDI

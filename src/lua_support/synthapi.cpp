@@ -128,65 +128,75 @@ void md_tg_control (unsigned nTG, unsigned nControl, unsigned nValue)
 	if (ValidTG (nTG)) s_pSynth->SetTGControl (nTG, nControl, nValue);
 }
 
-// nParameter: CMiniDexed::TParameter
-void md_global_set (unsigned nParameter, int nValue)
-{
-	if (s_pSynth != 0 && nParameter < CMiniDexed::ParameterUnknown)
-	{
-		s_pSynth->SetParameter ((CMiniDexed::TParameter) nParameter, nValue);
-	}
-}
-
 void md_master_volume (float fVolume)
 {
 	if (s_pSynth != 0) s_pSynth->SetMasterVolume (fVolume);
 }
 
-int md_reverb_type (int nType)
+const char *md_fx_name (unsigned nEffect)
+{
+	return CEffects::GetName (nEffect);
+}
+
+const char *md_fx_section (unsigned nEffect)
+{
+	return CEffects::GetSection (nEffect);
+}
+
+int md_fx_param_info (unsigned nEffect, unsigned nParam, md_fx_param *pInfo)
+{
+	if (s_pSynth == 0 || pInfo == 0) return 0;
+	const TEffectParameter *p = s_pSynth->GetEffects ()->GetParameterInfo (nEffect, nParam);
+	if (p == 0) return 0;
+	pInfo->name = p->pName;
+	pInfo->min = p->fMin;
+	pInfo->max = p->fMax;
+	pInfo->def = p->fDefault;
+	pInfo->step = p->fStep;
+	pInfo->unit = p->pUnit;
+	pInfo->choices = p->pChoices;
+	pInfo->flags = p->nFlags;
+	return 1;
+}
+
+void md_fx_set (unsigned nEffect, unsigned nParam, float fValue)
+{
+	if (s_pSynth != 0) s_pSynth->GetEffects ()->SetParameter (nEffect, nParam, fValue);
+}
+
+float md_fx_get (unsigned nEffect, unsigned nParam)
+{
+	return s_pSynth != 0 ? s_pSynth->GetEffects ()->GetParameter (nEffect, nParam) : NAN;
+}
+
+const char *md_fx_bus_name (unsigned nBus)
+{
+	return CEffects::GetBusName (nBus);
+}
+
+int md_fx_route_set (const uint8_t *pSteps, unsigned nSteps)
+{
+	if (s_pSynth == 0 || pSteps == 0 || nSteps > CEffects::MaxSteps) return 0;
+	CEffects::TStep Steps[CEffects::MaxSteps];
+	for (unsigned i = 0; i < nSteps; i++)
+	{
+		Steps[i] = { pSteps[3*i], pSteps[3*i+1], pSteps[3*i+2] };
+	}
+	return s_pSynth->GetEffects ()->SetRoute (Steps, nSteps) ? 1 : 0;
+}
+
+unsigned md_fx_route_get (uint8_t *pSteps, unsigned nMax)
 {
 	if (s_pSynth == 0) return 0;
-	return s_pSynth->SetReverbType (nType < 0 ? (unsigned) CMiniDexed::ReverbTypeUnknown
-						  : (unsigned) nType);
-}
-
-void md_dattorro_set (unsigned nParameter, float fValue)
-{
-	if (s_pSynth != 0) s_pSynth->SetDattorroParameter (nParameter, fValue);
-}
-
-float md_dattorro_get (unsigned nParameter)
-{
-	return s_pSynth != 0 ? s_pSynth->GetDattorroParameter (nParameter) : 0.0f;
-}
-
-void md_delay_set (unsigned nParameter, float fValue)
-{
-	if (s_pSynth != 0) s_pSynth->SetDelayParameter (nParameter, fValue);
-}
-
-float md_delay_get (unsigned nParameter)
-{
-	return s_pSynth != 0 ? s_pSynth->GetDelayParameter (nParameter) : 0.0f;
-}
-
-void md_chorus_set (unsigned nParameter, float fValue)
-{
-	if (s_pSynth != 0) s_pSynth->SetChorusParameter (nParameter, fValue);
-}
-
-float md_chorus_get (unsigned nParameter)
-{
-	return s_pSynth != 0 ? s_pSynth->GetChorusParameter (nParameter) : 0.0f;
-}
-
-void md_eq_set (unsigned nParameter, float fValue)
-{
-	if (s_pSynth != 0) s_pSynth->SetEQParameter (nParameter, fValue);
-}
-
-float md_eq_get (unsigned nParameter)
-{
-	return s_pSynth != 0 ? s_pSynth->GetEQParameter (nParameter) : 0.0f;
+	CEffects::TStep Steps[CEffects::MaxSteps];
+	unsigned n = s_pSynth->GetEffects ()->GetRoute (Steps, CEffects::MaxSteps);
+	for (unsigned i = 0; i < n && i < nMax && pSteps; i++)
+	{
+		pSteps[3*i] = Steps[i].nEffect;
+		pSteps[3*i+1] = Steps[i].nFrom;
+		pSteps[3*i+2] = Steps[i].nTo;
+	}
+	return n;
 }
 
 void md_fx_clear (void)

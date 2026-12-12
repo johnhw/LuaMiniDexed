@@ -29,6 +29,7 @@
 #define _effect_delay_h
 
 #include <arm_math.h>
+#include "effect_param.h"
 #include "delayline.h"
 
 class CFeedbackDelay
@@ -49,6 +50,9 @@ public:
 					// the reverb (CMiniDexed mixes it in)
 		ParameterUnknown
 	};
+
+	// Each parameter's name, range, default, step and unit (effect_param.h)
+	static const TEffectParameter Parameters[ParameterUnknown];
 
 	CFeedbackDelay (float32_t fSampleRate);
 	~CFeedbackDelay (void);

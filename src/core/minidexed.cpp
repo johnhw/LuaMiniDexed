@@ -32,6 +32,7 @@
 #include <math.h>
 #include "arm_float_to_q23.h"
 #include "arm_scale_zip_f32.h"
+#include "ramp.h"
 
 
 LOGMODULE ("minidexed");
@@ -45,7 +46,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_pConfig (pConfig),
 	nMasterVolume (1.0f),
 	m_fMasterVolumeApplied (1.0f),
-	m_fReverbLevelApplied (0.0f),
 	m_UI (this, pGPIOManager, pI2CMaster, pSPIMaster, pConfig),
 	m_PCKeyboard (this, pConfig),
 	m_SerialMIDI (this, pInterrupt, pConfig),
@@ -54,9 +54,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_pSoundDevice (0),
 	m_bChannelsSwapped (pConfig->GetChannelsSwapped ()),
 	m_nChunkMaxMicros (0),
+	m_Effects (pConfig->GetSampleRate (), pConfig->GetChunkSize () / 2),
 	m_Network (this, pConfig),
-	m_bReverbEnable (false),
-	m_nReverbLevel (99),
 	m_fMasterVolumeSetting (1.0f),
 	m_bMute (false),
 	m_fFadeTarget (1.0f),
@@ -155,6 +154,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		}
 		if (m_bQuadDAC8Chan) {
 			LOGNOTE ("Configured for Quad DAC 8-channel Mono audio");
+			LOGWARN ("The 8-channel output has no effects: each TG goes out as it is");
 			m_pSoundDevice = new CI2SSoundBaseDevice (pInterrupt, pConfig->GetSampleRate (),
 								  pConfig->GetChunkSize (), false,
 								  pI2CMaster, pConfig->GetDACI2CAddress (),
@@ -210,16 +210,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	// BEGIN setup tg_mixer
 	tg_mixer = new AudioStereoMixer<CConfig::AllToneGenerators>(pConfig->GetChunkSize()/2);
 	// END setup tgmixer
-
-	// BEGIN setup reverb
-	reverb_send_mixer = new AudioStereoMixer<CConfig::AllToneGenerators>(pConfig->GetChunkSize()/2);
-	reverb = new AudioEffectPlateReverb(pConfig->GetSampleRate());
-	m_pDattorro = new CDattorroReverb (pConfig->GetSampleRate ());
-	m_nReverbType = ReverbTypePlate;
-	// END setup reverb
-	m_pDelay = new CFeedbackDelay (pConfig->GetSampleRate ());
-	m_pChorus = new CChorus (pConfig->GetSampleRate ());
-	m_pEQ = new CEqualizer (pConfig->GetSampleRate ());
 
 	// The TGs' output delays, for the longest delay a TG may have
 	unsigned nMaxDelay = (unsigned) ceilf (TGParamInfo[TGParamDelay].nMax
@@ -435,9 +425,11 @@ void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 		return;
 	case TGParamPan:
 		tg_mixer->pan (nTG, fValue / 127.0f);
-		reverb_send_mixer->pan (nTG, fValue / 127.0f);
+		m_Effects.SetPan (nTG, fValue / 127.0f);
 		return;
-	case TGParamReverbSend:	reverb_send_mixer->gain (nTG, fValue / 99.0f);	return;
+	case TGParamReverbSend:	m_Effects.SetSend (CEffects::BusReverb, nTG, fValue / 99.0f);	return;
+	case TGParamDelaySend:	m_Effects.SetSend (CEffects::BusDelay, nTG, fValue / 99.0f);	return;
+	case TGParamCompressor:	pTG->setCompressor (nValue != 0);				return;
 	case TGParamDelay:		// hundredths of a ms, to the nearest sample
 		m_nTGDelay[nTG] = (unsigned) lrintf (nValue * (float) m_pConfig->GetSampleRate ()
 						     / 100000.0f);
@@ -595,109 +587,6 @@ void CMiniDexed::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue)
 	}
 }
 
-void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
-{
-	TRACE (TraceSynth, "global_set p=%d v=%d", (int) Parameter, nValue);
-
-	assert (reverb);
-
-	assert (Parameter < ParameterUnknown);
-
-	switch (Parameter)
-	{
-	case ParameterCompressorEnable:
-		for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
-		{
-			assert (m_pTG[nTG]);
-			m_pTG[nTG]->setCompressor (!!nValue);
-		}
-		break;
-
-	case ParameterReverbEnable:
-		m_bReverbEnable = nValue != 0;		// the audio mixes the reverb in
-		nValue=constrain((int)nValue,0,1);
-		m_ReverbSpinLock.Acquire ();
-		reverb->set_bypass (!nValue);
-		m_ReverbSpinLock.Release ();
-		break;
-
-	case ParameterReverbSize:
-		nValue=constrain((int)nValue,0,99);
-		m_ReverbSpinLock.Acquire ();
-		reverb->size (nValue / 99.0f);
-		m_pDattorro->SetSize (nValue / 99.0f);
-		m_ReverbSpinLock.Release ();
-		break;
-
-	case ParameterReverbHighDamp:
-		nValue=constrain((int)nValue,0,99);
-		m_ReverbSpinLock.Acquire ();
-		reverb->hidamp (nValue / 99.0f);
-		m_pDattorro->SetHighDamp (nValue / 99.0f);
-		m_ReverbSpinLock.Release ();
-		break;
-
-	case ParameterReverbLowDamp:
-		nValue=constrain((int)nValue,0,99);
-		m_ReverbSpinLock.Acquire ();
-		reverb->lodamp (nValue / 99.0f);
-		m_ReverbSpinLock.Release ();
-		break;
-
-	case ParameterReverbLowPass:
-		nValue=constrain((int)nValue,0,99);
-		m_ReverbSpinLock.Acquire ();
-		reverb->lowpass (nValue / 99.0f);
-		m_pDattorro->SetLowPass (nValue / 99.0f);
-		m_ReverbSpinLock.Release ();
-		break;
-
-	case ParameterReverbDiffusion:
-		nValue=constrain((int)nValue,0,99);
-		m_ReverbSpinLock.Acquire ();
-		reverb->diffusion (nValue / 99.0f);
-		m_pDattorro->SetDiffusion (nValue / 99.0f);
-		m_ReverbSpinLock.Release ();
-		break;
-
-	case ParameterReverbLevel:
-		nValue=constrain((int)nValue,0,99);
-		m_nReverbLevel = nValue;
-		m_ReverbSpinLock.Acquire ();
-		reverb->level (nValue / 99.0f);
-		m_ReverbSpinLock.Release ();
-		break;
-
-	default:
-		assert (0);
-		break;
-	}
-}
-
-
-
-
-// The gain of sample i of a buffer whose gain goes from fFrom (the last
-// buffer's) to fTo: a ramp over the buffer, so that a change does not click
-static inline float32_t RampGain (float32_t fFrom, float32_t fTo, unsigned i, unsigned nFrames)
-{
-	return fFrom == fTo ? fTo : fFrom + (fTo - fFrom) * (i + 1) / nFrames;
-}
-
-static void ScaleRamp (float32_t *pBuffer, unsigned nFrames, float32_t fFrom, float32_t fTo)
-{
-	if (fFrom == fTo)
-	{
-		arm_scale_f32 (pBuffer, fTo, pBuffer, nFrames);
-		return;
-	}
-
-	for (unsigned i = 0; i < nFrames; i++)
-	{
-		pBuffer[i] *= RampGain (fFrom, fTo, i, nFrames);
-	}
-}
-
 #ifndef ARM_ALLOW_MULTI_CORE
 
 void CMiniDexed::ProcessSound (void)
@@ -850,86 +739,9 @@ void CMiniDexed::ProcessSound (void)
 			}
 			// END TG mixing
 
-			// The chorus: an insert on the TGs' mix
-			if (!m_pChorus->IsOff ())
-			{
-				m_ReverbSpinLock.Acquire ();
-				m_pChorus->Process (SampleBuffer[indexL], SampleBuffer[indexR], nFrames);
-				m_ReverbSpinLock.Release ();
-			}
-
-			// BEGIN adding the effects: the delay, then the reverb, both fed
-			// from the reverb's send; the delay's echoes go on into the reverb
-			// (by its reverb send)
-			bool bDelay = !m_pDelay->IsOff ();
-			if (m_bReverbEnable || bDelay)
-			{
-				float32_t *ReverbSendBuffer[2];
-				reverb_send_mixer->getBuffers(ReverbSendBuffer);
-
-				reverb_send_mixer->zeroFill();
-
-				for (uint8_t i = 0; i < m_nToneGenerators; i++)
-				{
-					reverb_send_mixer->doAddMix(i,m_OutputLevel[i]);
-				}
-
-				m_ReverbSpinLock.Acquire ();
-
-				if (bDelay)
-				{
-					float32_t DelayBuffer[2][nFrames];
-					m_pDelay->Process (ReverbSendBuffer[indexL], ReverbSendBuffer[indexR],
-							   DelayBuffer[indexL], DelayBuffer[indexR], nFrames);
-					arm_add_f32(SampleBuffer[indexL], DelayBuffer[indexL], SampleBuffer[indexL], nFrames);
-					arm_add_f32(SampleBuffer[indexR], DelayBuffer[indexR], SampleBuffer[indexR], nFrames);
-
-					float32_t fSend = m_pDelay->GetParameter (CFeedbackDelay::ParameterReverbSend);
-					if (m_bReverbEnable && fSend > 0.0f)
-					{
-						for (unsigned i = 0; i < nFrames; i++)
-						{
-							ReverbSendBuffer[indexL][i] += fSend * DelayBuffer[indexL][i];
-							ReverbSendBuffer[indexR][i] += fSend * DelayBuffer[indexR][i];
-						}
-					}
-				}
-
-				if (m_bReverbEnable)
-				{
-					float32_t ReverbBuffer[2][nFrames];
-
-					if (m_nReverbType == ReverbTypeDattorro)
-					{
-						m_pDattorro->Process (ReverbSendBuffer[indexL], ReverbSendBuffer[indexR],
-								      ReverbBuffer[indexL], ReverbBuffer[indexR], nFrames);
-					}
-					else
-					{
-						reverb->doReverb(ReverbSendBuffer[indexL],ReverbSendBuffer[indexR],ReverbBuffer[indexL], ReverbBuffer[indexR],nFrames);
-					}
-
-					// scale down and add the reverb buffers by the reverb
-					// level (a change ramps over the buffer)
-					float32_t fLevel = reverb->get_level();
-					ScaleRamp (ReverbBuffer[indexL], nFrames, m_fReverbLevelApplied, fLevel);
-					arm_add_f32(SampleBuffer[indexL], ReverbBuffer[indexL], SampleBuffer[indexL], nFrames);
-					ScaleRamp (ReverbBuffer[indexR], nFrames, m_fReverbLevelApplied, fLevel);
-					arm_add_f32(SampleBuffer[indexR], ReverbBuffer[indexR], SampleBuffer[indexR], nFrames);
-					m_fReverbLevelApplied = fLevel;
-				}
-
-				m_ReverbSpinLock.Release ();
-			}
-			// END adding the effects
-
-			// The equalizer, on the whole mix
-			if (!m_pEQ->IsOff ())
-			{
-				m_ReverbSpinLock.Acquire ();
-				m_pEQ->Process (SampleBuffer[indexL], SampleBuffer[indexR], nFrames);
-				m_ReverbSpinLock.Release ();
-			}
+			// The effects, by their route (effects.h)
+			m_Effects.Process (SampleBuffer[indexL], SampleBuffer[indexR],
+					   m_OutputLevel, m_nToneGenerators, nFrames);
 
 			// swap stereo channels if needed prior to writing back out
 			if (m_bChannelsSwapped)
@@ -978,118 +790,11 @@ void CMiniDexed::SetOPMask (uint8_t uchOPMask, uint8_t nTG)
 	m_pTG[nTG]->setOPAll (uchOPMask);
 }
 
-unsigned CMiniDexed::SetReverbType (unsigned nType)
-{
-	unsigned nOld = m_nReverbType;
-	if (nType >= ReverbTypeUnknown || nType == nOld)
-	{
-		return nOld;
-	}
-
-	TRACE (TraceSynth, "reverb_type v=%u", nType);
-
-	m_ReverbSpinLock.Acquire ();
-	if (nType == ReverbTypeDattorro)		// its tail from before is stale
-	{
-		m_pDattorro->Clear ();
-	}
-	else
-	{
-		reverb->clear ();
-	}
-	m_nReverbType = nType;
-	m_ReverbSpinLock.Release ();
-
-	return nOld;
-}
-
-void CMiniDexed::SetDattorroParameter (unsigned nParameter, float fValue)
-{
-	if (nParameter >= CDattorroReverb::ParameterUnknown)
-	{
-		return;
-	}
-
-	TRACE (TraceSynth, "dattorro p=%u v=%d", nParameter, (int) lrintf (fValue * 1000.0f));
-
-	m_ReverbSpinLock.Acquire ();
-	m_pDattorro->SetParameter ((CDattorroReverb::TParameter) nParameter, fValue);
-	m_ReverbSpinLock.Release ();
-}
-
-float CMiniDexed::GetDattorroParameter (unsigned nParameter) const
-{
-	return m_pDattorro->GetParameter ((CDattorroReverb::TParameter) nParameter);
-}
-
-void CMiniDexed::SetDelayParameter (unsigned nParameter, float fValue)
-{
-	if (nParameter >= CFeedbackDelay::ParameterUnknown)
-	{
-		return;
-	}
-
-	TRACE (TraceSynth, "delay p=%u v=%d", nParameter, (int) lrintf (fValue * 1000.0f));
-
-	m_ReverbSpinLock.Acquire ();
-	m_pDelay->SetParameter ((CFeedbackDelay::TParameter) nParameter, fValue);
-	m_ReverbSpinLock.Release ();
-}
-
-float CMiniDexed::GetDelayParameter (unsigned nParameter) const
-{
-	return m_pDelay->GetParameter ((CFeedbackDelay::TParameter) nParameter);
-}
-
-void CMiniDexed::SetChorusParameter (unsigned nParameter, float fValue)
-{
-	if (nParameter >= CChorus::ParameterUnknown)
-	{
-		return;
-	}
-
-	TRACE (TraceSynth, "chorus p=%u v=%d", nParameter, (int) lrintf (fValue * 1000.0f));
-
-	m_ReverbSpinLock.Acquire ();
-	m_pChorus->SetParameter ((CChorus::TParameter) nParameter, fValue);
-	m_ReverbSpinLock.Release ();
-}
-
-float CMiniDexed::GetChorusParameter (unsigned nParameter) const
-{
-	return m_pChorus->GetParameter ((CChorus::TParameter) nParameter);
-}
-
-void CMiniDexed::SetEQParameter (unsigned nParameter, float fValue)
-{
-	if (nParameter >= CEqualizer::ParameterUnknown)
-	{
-		return;
-	}
-
-	TRACE (TraceSynth, "eq p=%u v=%d", nParameter, (int) lrintf (fValue * 1000.0f));
-
-	m_ReverbSpinLock.Acquire ();
-	m_pEQ->SetParameter ((CEqualizer::TParameter) nParameter, fValue);
-	m_ReverbSpinLock.Release ();
-}
-
-float CMiniDexed::GetEQParameter (unsigned nParameter) const
-{
-	return m_pEQ->GetParameter ((CEqualizer::TParameter) nParameter);
-}
-
 void CMiniDexed::ClearEffects (void)
 {
 	TRACE (TraceSynth, "fx_clear");
 
-	m_ReverbSpinLock.Acquire ();
-	reverb->clear ();
-	m_pDattorro->Clear ();
-	m_pDelay->Clear ();
-	m_pChorus->Clear ();
-	m_pEQ->Clear ();
-	m_ReverbSpinLock.Release ();
+	m_Effects.Clear ();
 
 	// The TGs' delays: while the fade is down, so a race with the audio
 	// cores is silent
@@ -1306,49 +1011,11 @@ void CMiniDexed::DumpEngine (int nTG, char *pBuffer, unsigned nSize)
 
 	if (nTG < 0)
 	{
-		float32_t Reverb[10];
-		reverb->get_state (Reverb);
-		unsigned n = snprintf (pBuffer, nSize, "master %d reverb",
+		unsigned n = snprintf (pBuffer, nSize, "master %d",
 				       Micro (nMasterVolume.load (std::memory_order_relaxed)));
-		for (unsigned i = 0; i < 10 && n < nSize; i++)
+		if (n < nSize)
 		{
-			n += snprintf (pBuffer + n, nSize - n, " %d", Micro (Reverb[i]));
-		}
-		if (m_nReverbType == ReverbTypeDattorro)
-		{
-			n += snprintf (pBuffer + n, nSize - n, " dattorro");	// in thousandths
-			for (unsigned i = 0; i < CDattorroReverb::ParameterUnknown && n < nSize; i++)
-			{
-				n += snprintf (pBuffer + n, nSize - n, " %d",
-					       (int) lrintf (GetDattorroParameter (i) * 1000.0f));
-			}
-		}
-		if (GetDelayParameter (CFeedbackDelay::ParameterLevel) > 0.0f)
-		{
-			n += snprintf (pBuffer + n, nSize - n, " delay");	// in thousandths
-			for (unsigned i = 0; i < CFeedbackDelay::ParameterUnknown && n < nSize; i++)
-			{
-				n += snprintf (pBuffer + n, nSize - n, " %d",
-					       (int) lrintf (GetDelayParameter (i) * 1000.0f));
-			}
-		}
-		if (GetChorusParameter (CChorus::ParameterLevel) > 0.0f)
-		{
-			n += snprintf (pBuffer + n, nSize - n, " chorus");	// in thousandths
-			for (unsigned i = 0; i < CChorus::ParameterUnknown && n < nSize; i++)
-			{
-				n += snprintf (pBuffer + n, nSize - n, " %d",
-					       (int) lrintf (GetChorusParameter (i) * 1000.0f));
-			}
-		}
-		if (!m_pEQ->IsOff ())
-		{
-			n += snprintf (pBuffer + n, nSize - n, " eq");	// in thousandths
-			for (unsigned i = 0; i < CEqualizer::ParameterUnknown && n < nSize; i++)
-			{
-				n += snprintf (pBuffer + n, nSize - n, " %d",
-					       (int) lrintf (GetEQParameter (i) * 1000.0f));
-			}
+			m_Effects.Dump (pBuffer + n, nSize - n);
 		}
 		return;
 	}
@@ -1374,9 +1041,9 @@ void CMiniDexed::DumpEngine (int nTG, char *pBuffer, unsigned nSize)
 		  pTG->getCompressor (), pTG->getVoiceDataElement (144),
 		  Micro (tg_mixer->getMultiplier (nTG)), Micro (tg_mixer->getPanorama (nTG, 0)),
 		  Micro (tg_mixer->getPanorama (nTG, 1)),
-		  Micro (reverb_send_mixer->getMultiplier (nTG)),
-		  Micro (reverb_send_mixer->getPanorama (nTG, 0)),
-		  Micro (reverb_send_mixer->getPanorama (nTG, 1)));
+		  Micro (m_Effects.GetSendMultiplier (CEffects::BusReverb, nTG)),
+		  Micro (m_Effects.GetSendPanorama (CEffects::BusReverb, nTG, 0)),
+		  Micro (m_Effects.GetSendPanorama (CEffects::BusReverb, nTG, 1)));
 }
 
 void CMiniDexed::SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsigned nTG)
@@ -1479,9 +1146,10 @@ void CMiniDexed::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
 		nMasterVolume.store (f01 * f01, std::memory_order_relaxed);	// as SetMasterVolume
 		} return;
 	case CCurves::TargetReverbLevel:
-		m_ReverbSpinLock.Acquire ();
-		reverb->level (Clamp (fValue, 0.0f, 1.0f));
-		m_ReverbSpinLock.Release ();
+		m_Effects.ApplyParameter (CEffects::EffectReverb, CEffects::ReverbLevel, fValue);
+		return;
+	case CCurves::TargetFX:
+		m_Effects.ApplyParameter (nTG >> 8, nTG & 0xFF, fValue);
 		return;
 	}
 
@@ -1502,7 +1170,10 @@ void CMiniDexed::RestoreCurveTarget (unsigned nTarget, unsigned nTG)
 		nMasterVolume.store (m_fMasterVolumeSetting, std::memory_order_relaxed);
 		return;
 	case CCurves::TargetReverbLevel:
-		SetParameter (ParameterReverbLevel, m_nReverbLevel);
+		m_Effects.RestoreParameter (CEffects::EffectReverb, CEffects::ReverbLevel);
+		return;
+	case CCurves::TargetFX:
+		m_Effects.RestoreParameter (nTG >> 8, nTG & 0xFF);
 		return;
 	}
 
@@ -1521,7 +1192,11 @@ float CMiniDexed::GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied)
 		return sqrtf (bApplied ? nMasterVolume.load (std::memory_order_relaxed)
 				       : m_fMasterVolumeSetting);
 	case CCurves::TargetReverbLevel:
-		return bApplied ? reverb->get_level () : m_nReverbLevel / 99.0f;
+		nTG = CEffects::EffectReverb * 256 + CEffects::ReverbLevel;
+		// fall through
+	case CCurves::TargetFX:
+		return bApplied ? m_Effects.GetApplied (nTG >> 8, nTG & 0xFF)
+				: m_Effects.GetParameter (nTG >> 8, nTG & 0xFF);
 	}
 
 	unsigned nParam = CurveParam (nTarget);
@@ -1544,7 +1219,9 @@ float CMiniDexed::GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied)
 	case TGParamPan:	// left = sin (pan * pi/2)
 		return asinf (Clamp (tg_mixer->getPanorama (nTG, 0), 0.0f, 1.0f)) * 2.0f / (float) M_PI;
 	case TGParamReverbSend:	// the multiplier is gain^4
-		return powf (reverb_send_mixer->getMultiplier (nTG), 0.25f);
+		return powf (m_Effects.GetSendMultiplier (CEffects::BusReverb, nTG), 0.25f);
+	case TGParamDelaySend:
+		return powf (m_Effects.GetSendMultiplier (CEffects::BusDelay, nTG), 0.25f);
 	default:		// not read back
 		return NAN;
 	}

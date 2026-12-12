@@ -22,27 +22,21 @@
 
 static const double Pi = 3.14159265358979323846;
 
-static const struct
+const TEffectParameter CEqualizer::Parameters[CEqualizer::ParameterUnknown] =
 {
-	float fMin;
-	float fMax;
-	float fDefault;
-}
-Range[CEqualizer::ParameterUnknown] =
-{
-	{ 20.0f, 20000.0f, 100.0f },	// LowFreq (Hz)
-	{ -18.0f, 18.0f, 0.0f },	// LowGain (dB): off
-	{ 20.0f, 20000.0f, 400.0f },	// Mid1Freq
-	{ -18.0f, 18.0f, 0.0f },	// Mid1Gain
-	{ 0.1f, 10.0f, 1.0f },		// Mid1Q
-	{ 20.0f, 20000.0f, 1500.0f },	// Mid2Freq
-	{ -18.0f, 18.0f, 0.0f },	// Mid2Gain
-	{ 0.1f, 10.0f, 1.0f },		// Mid2Q
-	{ 20.0f, 20000.0f, 5000.0f },	// Mid3Freq
-	{ -18.0f, 18.0f, 0.0f },	// Mid3Gain
-	{ 0.1f, 10.0f, 1.0f },		// Mid3Q
-	{ 20.0f, 20000.0f, 8000.0f },	// HighFreq
-	{ -18.0f, 18.0f, 0.0f },	// HighGain
+	{ "low_freq", 20.0f, 20000.0f, 100.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
+	{ "low_gain", -18.0f, 18.0f, 0.0f, 0.5f, "dB", 0, 0 },		// off
+	{ "mid1_freq", 20.0f, 20000.0f, 400.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
+	{ "mid1_gain", -18.0f, 18.0f, 0.0f, 0.5f, "dB", 0, 0 },
+	{ "mid1_q", 0.1f, 10.0f, 1.0f, 1.12f, "", 0, TEffectParameter::FlagLog },
+	{ "mid2_freq", 20.0f, 20000.0f, 1500.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
+	{ "mid2_gain", -18.0f, 18.0f, 0.0f, 0.5f, "dB", 0, 0 },
+	{ "mid2_q", 0.1f, 10.0f, 1.0f, 1.12f, "", 0, TEffectParameter::FlagLog },
+	{ "mid3_freq", 20.0f, 20000.0f, 5000.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
+	{ "mid3_gain", -18.0f, 18.0f, 0.0f, 0.5f, "dB", 0, 0 },
+	{ "mid3_q", 0.1f, 10.0f, 1.0f, 1.12f, "", 0, TEffectParameter::FlagLog },
+	{ "high_freq", 20.0f, 20000.0f, 8000.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
+	{ "high_gain", -18.0f, 18.0f, 0.0f, 0.5f, "dB", 0, 0 },
 };
 
 // Each band's parameters: its frequency, its gain and its Q (-1: a shelf)
@@ -78,7 +72,7 @@ CEqualizer::CEqualizer (float32_t fSampleRate)
 {
 	for (unsigned i = 0; i < ParameterUnknown; i++)
 	{
-		m_fParameter[i] = Range[i].fDefault;
+		m_fParameter[i] = Parameters[i].fDefault;
 	}
 	for (unsigned i = 0; i < BandUnknown; i++)
 	{
@@ -94,7 +88,7 @@ void CEqualizer::SetParameter (TParameter Parameter, float fValue)
 	{
 		return;
 	}
-	m_fParameter[Parameter] = Clamp (fValue, Range[Parameter].fMin, Range[Parameter].fMax);
+	m_fParameter[Parameter] = Clamp (fValue, Parameters[Parameter].fMin, Parameters[Parameter].fMax);
 	ApplyBand ((TBand) ParameterBand[Parameter]);
 }
 

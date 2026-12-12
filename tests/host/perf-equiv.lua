@@ -16,7 +16,23 @@ local datafile = require "datafile"
 local TGs = 16
 local kinds = {}
 for _, s in ipairs(new.tg_schema) do kinds[s[2]] = s end
-for _, s in ipairs(new.global_schema) do kinds[s[2]] = s end
+for _, s in ipairs(old.global_settings) do kinds[s[1]] = s end
+
+-- The old globals from the new form: the compressor is each TG's (TG 1's
+-- here), the reverb's are 0..1 in effects.reverb (left out: the old default)
+local Reverb = {
+	ReverbSize = { "size", 70 }, ReverbHighDamp = { "high_damp", 50 },
+	ReverbLowDamp = { "low_damp", 50 }, ReverbLowPass = { "low_pass", 30 },
+	ReverbDiffusion = { "diffusion", 65 }, ReverbLevel = { "level", 99 },
+}
+local function legacy(p, name)
+	local r = p.effects and p.effects.reverb or {}
+	if name == "CompressorEnable" then return p.tg[0].Compressor end
+	if name == "ReverbEnable" then return r.enabled ~= false end
+	local g = Reverb[name]
+	local v = r[g[1]]
+	return v and math.floor(v * 99 + 0.5) or g[2]
+end
 
 local files, failed, same, allowed, skipped, serialized = 0, 0, 0, 0, 0, 0
 for ini in io.lines(work .. "/list") do
@@ -59,7 +75,7 @@ for ini in io.lines(work .. "/list") do
 			end
 		end
 		for _, s in ipairs(old.global_settings) do
-			compare(s[1], s[1], po[s[1]], pn[s[1]])
+			compare(s[1], s[1], po[s[1]], legacy(pn, s[1]))
 		end
 
 		-- The conversion is what MiniDexed would write

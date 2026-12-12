@@ -23,21 +23,15 @@
 static const float Pi = 3.14159265f;
 static const float GlideTime = 0.05f;	// s: a change of time takes about this
 
-static const struct
+const TEffectParameter CFeedbackDelay::Parameters[CFeedbackDelay::ParameterUnknown] =
 {
-	float fMin;
-	float fMax;
-	float fDefault;
-}
-Range[CFeedbackDelay::ParameterUnknown] =
-{
-	{ 1.0f, 2000.0f, 375.0f },	// TimeLeft (ms)
-	{ 1.0f, 2000.0f, 500.0f },	// TimeRight (ms)
-	{ 0.0f, 0.95f, 0.5f },		// Feedback
-	{ 100.0f, 20000.0f, 10000.0f },	// Tone (Hz)
-	{ 0.0f, 1.0f, 0.0f },		// PingPong
-	{ 0.0f, 1.0f, 0.0f },		// Level: off
-	{ 0.0f, 1.0f, 0.0f },		// ReverbSend
+	{ "time_left", 1.0f, 2000.0f, 375.0f, 1.03f, "ms", 0, TEffectParameter::FlagLog },
+	{ "time_right", 1.0f, 2000.0f, 500.0f, 1.03f, "ms", 0, TEffectParameter::FlagLog },
+	{ "feedback", 0.0f, 0.95f, 0.5f, 0.01f, "", 0, 0 },
+	{ "tone", 100.0f, 20000.0f, 10000.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },	// 20000: none
+	{ "ping_pong", 0.0f, 1.0f, 0.0f, 0.05f, "", 0, 0 },
+	{ "level", 0.0f, 1.0f, 0.0f, 0.01f, "", 0, 0 },		// off
+	{ "reverb_send", 0.0f, 1.0f, 0.0f, 0.01f, "", 0, 0 },
 };
 
 static float Clamp (float fValue, float fMin, float fMax)
@@ -52,14 +46,14 @@ CFeedbackDelay::CFeedbackDelay (float32_t fSampleRate)
 {
 	for (unsigned i = 0; i < 2; i++)
 	{
-		m_Channel[i].Line.Allocate ((unsigned) (Range[ParameterTimeLeft].fMax * fSampleRate / 1000.0f));
+		m_Channel[i].Line.Allocate ((unsigned) (Parameters[ParameterTimeLeft].fMax * fSampleRate / 1000.0f));
 	}
 
 	m_fGlide = 1.0f - expf (-1.0f / (GlideTime * fSampleRate));
 
 	for (unsigned i = 0; i < ParameterUnknown; i++)
 	{
-		SetParameter ((TParameter) i, Range[i].fDefault);
+		SetParameter ((TParameter) i, Parameters[i].fDefault);
 	}
 	Clear ();
 }
@@ -74,7 +68,7 @@ void CFeedbackDelay::SetParameter (TParameter Parameter, float fValue)
 	{
 		return;
 	}
-	fValue = Clamp (fValue, Range[Parameter].fMin, Range[Parameter].fMax);
+	fValue = Clamp (fValue, Parameters[Parameter].fMin, Parameters[Parameter].fMax);
 	m_fParameter[Parameter] = fValue;
 
 	switch (Parameter)
@@ -87,7 +81,7 @@ void CFeedbackDelay::SetParameter (TParameter Parameter, float fValue)
 	case ParameterFeedback:	m_fFeedback = fValue;	break;
 
 	case ParameterTone:
-		m_fTone = fValue >= Range[ParameterTone].fMax ? 1.0f
+		m_fTone = fValue >= Parameters[ParameterTone].fMax ? 1.0f
 			  : 1.0f - expf (-2.0f * Pi * fValue / m_fSampleRate);
 		break;
 

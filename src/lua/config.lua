@@ -115,7 +115,17 @@ M.schema = {
 	{ "engine.polyphony",			"polyphony", nil,	"notes per TG; default: the most the Pi can play" },
 
 	{ "midi.baud_rate",			"number", 31250 },
+	-- The effects (src/core/effects.h, lua/fx.lua): the defaults of every
+	-- performance, which may override any of them (its effects table).
+	-- These rows mirror the C++ tables (tests/lua/fx.lua checks them).
 	{ "reverb.type",			"reverb", "plate",	"plate, or dattorro (Jon Dattorro's, from his 1997 paper)" },
+	{ "reverb.size",			"real",   0.7,		"0-1, each of the reverb's settings (both types take them)" },
+	{ "reverb.high_damp",			"real",   0.5 },
+	{ "reverb.low_damp",			"real",   0.5,		"the plate only" },
+	{ "reverb.low_pass",			"real",   0.3 },
+	{ "reverb.diffusion",			"real",   0.65 },
+	{ "reverb.level",			"real",   1,		"the tail's level (0: off)" },
+	{ "reverb.enabled",			"bool",   true,		"false: out of the route (the TGs' reverb sends go nowhere)" },
 	{ "reverb.dattorro.predelay",		"real",   0,		"ms before the tail starts, 0-500" },
 	{ "reverb.dattorro.size",		"real",   1.0,		"scales every delay, 0.25-2 (1: the paper's)" },
 	{ "reverb.dattorro.modulation",		"real",   1.0,		"the depth of the tail's chorus, 0-4 (1: the paper's)" },
@@ -129,10 +139,12 @@ M.schema = {
 	{ "delay.ping_pong",			"real",   0,		"0-1: 1 bounces the echoes between left and right" },
 	{ "delay.level",			"real",   0,		"the echoes' level, 0-1 (0: off)" },
 	{ "delay.reverb_send",			"real",   0,		"how much of the echoes go on into the reverb, 0-1" },
+	{ "delay.enabled",			"bool",   true },
 	{ "chorus.rate",			"real",   0.6,		"Hz, the sweep, 0.05-5" },
 	{ "chorus.depth",			"real",   2,		"ms, each voice's sweep either side of the delay, 0-5" },
 	{ "chorus.delay",			"real",   12,		"ms, the voices' centre, 5-30" },
 	{ "chorus.level",			"real",   0,		"the voices' level, 0-1 (0: off; 1: as loud as the dry)" },
+	{ "chorus.enabled",			"bool",   true },
 	{ "eq.low_freq",			"real",   100,		"Hz, the low shelf's midpoint (half its gain), 20-20000" },
 	{ "eq.low_gain",			"real",   0,		"dB, -18 to 18 (0: off)" },
 	{ "eq.mid1_freq",			"real",   400,		"Hz, peak 1's centre, 20-20000" },
@@ -146,6 +158,7 @@ M.schema = {
 	{ "eq.mid3_q",			"real",   1,		"0.1-10: higher is narrower (1: about 1.4 octaves)" },
 	{ "eq.high_freq",			"real",   8000,		"Hz, the high shelf's midpoint (half its gain), 20-20000" },
 	{ "eq.high_gain",			"real",   0,		"dB, -18 to 18 (0: off)" },
+	{ "eq.enabled",				"bool",   true },
 
 	{ "midi.thru",				"thru",   nil,		"e.g. { from = \"umidi1\", to = \"ttyS1\" }" },
 	{ "midi.thru2",				"thru",   nil,		"a second thru route" },
@@ -260,7 +273,7 @@ M.LuaMaxInstructions = 10000000	-- then the file is stopped
 
 local ENGINE = { msfa = true, mki = true, opl = true }	-- (CConfig::GetEngineTypeId)
 M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }	-- (md_log_level)
-M.ReverbTypes = { plate = 0, dattorro = 1 }		-- (md_reverb_type)
+M.ReverbTypes = { plate = 0, dattorro = 1 }		-- (reverb.type, fx.lua)
 local DETENTS = { full = 4, half = 2, quarter = 1 }
 
 ---------------------------------------------------------------------------

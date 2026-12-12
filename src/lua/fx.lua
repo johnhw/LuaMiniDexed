@@ -1,0 +1,295 @@
+-- fx.lua: the effects (src/core/effects.h) by name.
+--
+-- Each effect's parameters come from C++'s tables (audio/effect_param.h):
+-- a name, range, default, menu step and unit, and for a choice its names
+-- ("type": "plate" or "dattorro"; "enabled": a switch, "off,on"). Values
+-- are in the parameter's own units (ms, Hz, dB, 0..1).
+--
+--   fx.get("delay", "level")           the value (nil: no such parameter)
+--   fx.set("delay", "level", 0.3)      clamped, kept and applied; returns it.
+--                                      A choice takes its name or number, a
+--                                      switch true/false too.
+--   fx.value("reverb", "type")         as a file has it: "plate", true, 0.3
+--   fx.effects, fx.find(e, p)          the effects: { name, section, params,
+--                                      by = { [name] = param } }; a param:
+--                                      { name, min, max, default, step, unit,
+--                                      choices, log, switch }
+--
+-- The settings (config's reverb, reverb.dattorro, delay, chorus and eq
+-- sections) are the defaults; a performance overrides what it lists:
+--
+--   effects = { reverb = { size = 0.8, dattorro = { predelay = 20 } },
+--               delay = { level = 0.3 } }
+--
+--   fx.configure(cfg)       the settings, applied (main.lua)
+--   fx.apply(over)          the settings with a performance's overrides
+--   fx.overrides()          what differs from the settings, for saving
+--
+-- The route: the effects in order, each from one bus to another
+-- (effects.h). Only Lua sets it (a script may offer it in a menu):
+--
+--   fx.route { { "chorus", "main", "main" }, { "delay", "delay", "main" },
+--              { "reverb", "reverb", "main" }, { "eq", "main", "main" } }
+--   fx.route()              the route now, in that form
+--   fx.DefaultRoute         the route at the start (and after a full reset)
+
+local ffi = require "ffi"
+local bit = require "bit"
+local native = require "native"
+
+local N = native
+local M = {}
+
+M.FlagLog = 2
+
+M.DefaultRoute = {
+	{ "chorus", "main", "main" }, { "delay", "delay", "main" },
+	{ "reverb", "reverb", "main" }, { "eq", "main", "main" },
+}
+
+-- floats from C++, as the tables wrote them (0.95f is 0.949999988)
+local function tidy(x)
+	return tonumber(("%.7g"):format(x))
+end
+
+local function split(s)
+	local t = {}
+	for part in s:gmatch("[^,]+") do t[#t + 1] = part end
+	return t
+end
+
+M.effects = {}
+M.by_name = {}
+M.buses = {}				-- [name] = id
+M.bus_names = {}			-- [id] = name
+
+local values = {}			-- [effect][param] = value (the setting)
+local settings = {}			-- [effect][param] = the settings' value
+
+do
+	local info = ffi.new("md_fx_param")
+	local e = 0
+	while true do
+		local name = N.md_fx_name(e)
+		if name == nil then break end
+		local effect = { id = e, name = ffi.string(name),
+				 section = ffi.string(N.md_fx_section(e)), params = {}, by = {} }
+		local p = 0
+		while N.md_fx_param_info(e, p, info) ~= 0 do
+			local param = {
+				id = p, name = ffi.string(info.name),
+				min = tidy(info.min), max = tidy(info.max), default = tidy(info.def),
+				step = tidy(info.step), unit = ffi.string(info.unit),
+				log = bit.band(info.flags, M.FlagLog) ~= 0,
+			}
+			if info.choices ~= nil then
+				param.choices = split(ffi.string(info.choices))
+				param.switch = param.choices[1] == "off" and param.choices[2] == "on"
+						and #param.choices == 2
+			end
+			effect.params[#effect.params + 1] = param
+			effect.by[param.name] = param
+			p = p + 1
+		end
+		M.effects[#M.effects + 1] = effect
+		M.by_name[effect.name] = effect
+		values[effect.name], settings[effect.name] = {}, {}
+		for _, param in ipairs(effect.params) do
+			values[effect.name][param.name] = param.default
+			settings[effect.name][param.name] = param.default
+		end
+		e = e + 1
+	end
+	local b = 0
+	while true do
+		local name = N.md_fx_bus_name(b)
+		if name == nil then break end
+		M.buses[ffi.string(name)], M.bus_names[b] = b, ffi.string(name)
+		b = b + 1
+	end
+end
+
+function M.find(e, p)
+	local effect = M.by_name[e]
+	return effect, effect and effect.by[p]
+end
+
+-- A value given for param as its number (nil: not one)
+function M.to_number(param, v)
+	if param.choices then
+		if type(v) == "boolean" and param.switch then return v and 1 or 0 end
+		if type(v) == "string" then
+			for i, c in ipairs(param.choices) do
+				if c == v:lower() then return i - 1 end
+			end
+			return nil
+		end
+	end
+	if type(v) ~= "number" or v ~= v then return nil end
+	v = math.max(param.min, math.min(param.max, v))
+	if param.choices then v = math.floor(v + 0.5) end
+	return v
+end
+
+-- A value as a file has it
+function M.to_file(param, v)
+	if param.switch then return v >= 0.5 end
+	if param.choices then return param.choices[v + 1] end
+	return v
+end
+
+local function same(a, b)
+	return math.abs(a - b) <= 1e-9 * math.max(1, math.abs(b))
+end
+
+function M.get(e, p)
+	local effect, param = M.find(e, p)
+	if not param then return nil end
+	return values[e][p]
+end
+
+function M.value(e, p)
+	local effect, param = M.find(e, p)
+	if not param then return nil end
+	return M.to_file(param, values[e][p])
+end
+
+-- Set and applied, unless it is the value already (force: applied anyway)
+function M.set(e, p, v, force)
+	local effect, param = M.find(e, p)
+	if not param then return nil end
+	v = M.to_number(param, v)
+	if v == nil then return values[e][p] end
+	if force or not same(v, values[e][p]) then
+		values[e][p] = v
+		N.md_fx_set(effect.id, param.id, v)
+		require("synth").parameter_changed()
+	end
+	return v
+end
+
+-- The value at path ("reverb.dattorro") of t, or nil
+local function section(t, path)
+	for part in path:gmatch("[%w_]+") do
+		if type(t) ~= "table" then return nil end
+		t = t[part]
+	end
+	return type(t) == "table" and t or nil
+end
+
+-- The settings (config.resolve's), applied. Every parameter is set, so
+-- that C++ and Lua agree whatever came before.
+function M.configure(cfg)
+	for _, effect in ipairs(M.effects) do
+		local t = section(cfg, effect.section) or {}
+		for _, param in ipairs(effect.params) do
+			local v = t[param.name] ~= nil and M.to_number(param, t[param.name]) or nil
+			if v == nil then v = param.default end
+			settings[effect.name][param.name] = v
+			M.set(effect.name, param.name, v, true)
+		end
+	end
+end
+
+-- The settings with over's values (a performance's effects table, or
+-- nil). Returns what over has that is not a parameter, or not a value of
+-- one: { "delay.levle", ... }
+function M.apply(over)
+	local bad = {}
+	for _, effect in ipairs(M.effects) do
+		local t = over and section(over, effect.section) or nil
+		for _, param in ipairs(effect.params) do
+			local v
+			if t and t[param.name] ~= nil then
+				v = M.to_number(param, t[param.name])
+				if v == nil then bad[#bad + 1] = effect.section .. "." .. param.name end
+			end
+			M.set(effect.name, param.name, v == nil and settings[effect.name][param.name] or v)
+		end
+	end
+	-- names that are not parameters (nor a section's, as reverb.dattorro)
+	local function walk(t, path)
+		for k, v in pairs(t) do
+			local name = path == "" and tostring(k) or path .. "." .. tostring(k)
+			local effect
+			for _, e in ipairs(M.effects) do
+				if e.section == path and e.by[k] then effect = e end
+			end
+			if not effect then
+				local is_section = false
+				for _, e in ipairs(M.effects) do
+					if e.section == name then is_section = true end
+				end
+				if is_section and type(v) == "table" then
+					walk(v, name)
+				else
+					bad[#bad + 1] = name
+				end
+			end
+		end
+	end
+	if type(over) == "table" then walk(over, "") end
+	table.sort(bad)
+	return bad
+end
+
+-- What differs from the settings: { reverb = { size = 0.8, dattorro = {...} }, ... },
+-- or nil if nothing does
+function M.overrides()
+	local out
+	for _, effect in ipairs(M.effects) do
+		for _, param in ipairs(effect.params) do
+			local v = values[effect.name][param.name]
+			if not same(v, settings[effect.name][param.name]) then
+				out = out or {}
+				local t = out
+				for part in effect.section:gmatch("[%w_]+") do
+					t[part] = t[part] or {}
+					t = t[part]
+				end
+				t[param.name] = M.to_file(param, v)
+			end
+		end
+	end
+	return out
+end
+
+-- The settings' value of a parameter
+function M.setting(e, p)
+	local effect, param = M.find(e, p)
+	if not param then return nil end
+	return settings[e][p]
+end
+
+local route_buf = ffi.new("uint8_t[24]")
+
+-- Sets the route (steps: { { effect, from, to }, ... }) and returns true,
+-- or returns nil and why not; with no steps, returns the route now
+function M.route(steps)
+	if steps == nil then
+		local n = N.md_fx_route_get(route_buf, 8)
+		local out = {}
+		for i = 0, math.min(n, 8) - 1 do
+			local e = M.effects[route_buf[3 * i] + 1]
+			out[#out + 1] = { e and e.name or tostring(route_buf[3 * i]),
+					  M.bus_names[route_buf[3 * i + 1]], M.bus_names[route_buf[3 * i + 2]] }
+		end
+		return out
+	end
+	if type(steps) ~= "table" or #steps > 8 then return nil, "up to 8 steps" end
+	for i, s in ipairs(steps) do
+		local effect = type(s) == "table" and M.by_name[s[1]]
+		local from, to = type(s) == "table" and M.buses[s[2]], type(s) == "table" and M.buses[s[3]]
+		if not effect or not from or not to then
+			return nil, ("step %d: { effect, from bus, to bus } (buses: main, reverb, delay)"):format(i)
+		end
+		route_buf[3 * (i - 1)], route_buf[3 * (i - 1) + 1], route_buf[3 * (i - 1) + 2] =
+			effect.id, from, to
+	end
+	if N.md_fx_route_set(route_buf, #steps) == 0 then
+		return nil, "not a route: each effect once (not dattorro), and the chorus and the eq from a bus to the same bus"
+	end
+	return true
+end
+
+return M

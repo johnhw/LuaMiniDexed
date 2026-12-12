@@ -36,14 +36,10 @@ local P = {
 M.P = P
 M.ParameterCount = 33
 
--- CMiniDexed::TParameter
-M.G = {
-	CompressorEnable = 0, ReverbEnable = 1, ReverbSize = 2, ReverbHighDamp = 3,
-	ReverbLowDamp = 4, ReverbLowPass = 5, ReverbDiffusion = 6, ReverbLevel = 7,
-	PerformanceSelectChannel = 8, PerformanceBank = 9,
-}
-M.EngineGlobals = 8			-- ParameterUnknown: the rest are Lua's
-M.GlobalCount = 10
+-- The global parameters (md_global_get/set). Numbered after the engine's
+-- (compressor, reverb: 0-7) that were: now TG and effect parameters.
+M.G = { PerformanceSelectChannel = 8, PerformanceBank = 9 }
+M.FirstGlobal, M.GlobalCount = 8, 10
 local PerformanceBank = M.G.PerformanceBank
 
 -- The modulation sources, in P order: [i] = { range, target }
@@ -136,7 +132,7 @@ local function init_state()
 		for k, v in pairs(M.initial) do s[k] = v end
 		tgs[tg] = s
 	end
-	for p = 0, M.GlobalCount - 1 do globals[p] = 0 end
+	for p = M.FirstGlobal, M.GlobalCount - 1 do globals[p] = 0 end
 end
 
 function M.start(cfg)
@@ -212,6 +208,22 @@ do
 		local s = state(tg)
 		if s then
 			s.delay = v / 100
+			changed()
+		end
+	end
+end
+
+-- The compressor: as the settings force it (sound.compressor), if they
+-- do; the state keeps the TG's own (a performance's, saved with it)
+do
+	local c = M.params.compressor
+	function M.md_compressor(tg, on)
+		local v = (on == true or (type(on) == "number" and on ~= 0)) and 1 or 0
+		local forced = compressor == nil and v or (compressor and 1 or 0)
+		N.md_tg_param(tg, c.id, forced)
+		local s = state(tg)
+		if s then
+			s.compressor = v
 			changed()
 		end
 	end
@@ -523,12 +535,6 @@ end
 -- The start-up state, set by M.boot() before the start-up performance.
 -- Change it before main.start() runs, e.g. from a script on the SD card.
 M.defaults = {
-	-- global parameters, in this order
-	globals = {
-		{ "ReverbEnable", 1 }, { "ReverbSize", 70 }, { "ReverbHighDamp", 50 },
-		{ "ReverbLowDamp", 50 }, { "ReverbLowPass", 30 }, { "ReverbDiffusion", 65 },
-		{ "ReverbLevel", 99 }, { "CompressorEnable", 1 },
-	},
 	-- each active TG (the controllers come from M.initial)
 	volume = 100, expression = 127, program = 0,
 }
@@ -545,122 +551,36 @@ function M.master_volume_step(delta)
 	return v
 end
 
--- The reverb's type, "plate" or "dattorro" (config.ReverbTypes; nil or
--- another name: only read); returns the type before
+-- The effects by name (fx.lua): M.reverb(name[, value]), M.dattorro,
+-- M.delay, M.chorus, M.eq set a parameter if value is given (clamped) and
+-- return it (nil: no such parameter)
+for _, e in ipairs { "reverb", "dattorro", "delay", "chorus", "eq" } do
+	M[e] = function(name, value)
+		local fx = require "fx"
+		if value ~= nil then return fx.set(e, name, value) end
+		return fx.get(e, name)
+	end
+end
+
+-- The reverb's type, "plate" or "dattorro" (another name, or nil: only
+-- read); returns the type before
 function M.reverb_type(name)
-	local types = require("config").ReverbTypes
-	local before = N.md_reverb_type(name and types[name] or -1)
-	for type_name, id in pairs(types) do
-		if id == before then return type_name end
-	end
+	local fx = require "fx"
+	local before = fx.value("reverb", "type")
+	if name ~= nil then fx.set("reverb", "type", name) end
+	return before
 end
 
--- Dattorro's parameters, in CDattorroReverb::TParameter order (see
--- src/audio/effect_dattorro.h for their units and ranges)
-M.DattorroParameters = {
-	"predelay", "bandwidth", "damping", "decay", "decay_diffusion_1",
-	"decay_diffusion_2", "input_diffusion_1", "input_diffusion_2",
-	"modulation", "modulation_rate", "size",
-}
-local dattorro_id = {}
-for i, name in ipairs(M.DattorroParameters) do dattorro_id[name] = i - 1 end
-
--- One of Dattorro's parameters by name: set to value if given (clamped);
--- returns it (nil: no such parameter)
-function M.dattorro(name, value)
-	local id = dattorro_id[name]
-	if not id then return nil end
-	if value ~= nil then N.md_dattorro_set(id, value) end
-	return N.md_dattorro_get(id)
-end
-
--- The reverb of the settings (config's reverb section): the type and
--- Dattorro's own parameters (the performance sets the others); decay
--- diffusion 2 follows the decay. Only what differs is set.
-function M.set_reverb(r)
-	M.reverb_type(r.type)
-	local want = { decay_diffusion_2 = -1 }
-	for name, v in pairs(r.dattorro) do want[name] = v end
-	for _, name in ipairs(M.DattorroParameters) do
-		local v = want[name]
-		if v ~= nil and math.abs(M.dattorro(name) - v) > 1e-6 then
-			M.dattorro(name, v)
-		end
-	end
-end
-
--- An effect's parameters by name, with the natives that set and get them
--- (by index, in the C++ TParameter order): returns get-or-set(name,
--- value), which sets the parameter if value is given (clamped) and returns
--- it (nil: no such parameter), and set-all(t), which sets those of t that
--- differ (a settings section).
-local function effect(names, set, get)
-	local id = {}
-	for i, name in ipairs(names) do id[name] = i - 1 end
-	local function param(name, value)
-		local i = id[name]
-		if not i then return nil end
-		if value ~= nil then set(i, value) end
-		return get(i)
-	end
-	local function set_all(t)
-		for _, name in ipairs(names) do
-			local v = t[name]
-			if v ~= nil and math.abs(param(name) - v) > 1e-6 then
-				param(name, v)
-			end
-		end
-	end
-	return param, set_all
-end
-
--- The feedback delay's parameters, in CFeedbackDelay::TParameter order (see
--- src/audio/effect_delay.h for their units and ranges). It is fed from the
--- reverb's send; level 0 turns it off.
-M.DelayParameters = {
-	"time_left", "time_right", "feedback", "tone", "ping_pong", "level",
-	"reverb_send",
-}
--- M.delay(name[, value]); M.set_delay(t) (config's delay section)
-M.delay, M.set_delay = effect(M.DelayParameters,
-	function(i, v) N.md_delay_set(i, v) end, function(i) return N.md_delay_get(i) end)
-
--- The chorus's parameters, in CChorus::TParameter order (see
--- src/audio/effect_chorus.h). An insert on the TGs' mix; level 0 turns it
--- off.
-M.ChorusParameters = { "rate", "depth", "delay", "level" }
--- M.chorus(name[, value]); M.set_chorus(t) (config's chorus section)
-M.chorus, M.set_chorus = effect(M.ChorusParameters,
-	function(i, v) N.md_chorus_set(i, v) end, function(i) return N.md_chorus_get(i) end)
-
--- The equalizer's parameters, in CEqualizer::TParameter order (see
--- src/audio/effect_eq.h): a low shelf, three peaks and a high shelf, in Hz
--- and dB, on the whole mix. A band at 0 dB is off; all at 0 dB, the EQ is
--- out of the path.
-M.EQParameters = {
-	"low_freq", "low_gain",
-	"mid1_freq", "mid1_gain", "mid1_q",
-	"mid2_freq", "mid2_gain", "mid2_q",
-	"mid3_freq", "mid3_gain", "mid3_q",
-	"high_freq", "high_gain",
-}
--- M.eq(name[, value]); M.set_eq(t) (config's eq section)
-M.eq, M.set_eq = effect(M.EQParameters,
-	function(i, v) N.md_eq_set(i, v) end, function(i) return N.md_eq_get(i) end)
-
--- The start-up (main.lua): the master volume, the effects and the
--- performance select channel from the settings, the defaults above, and
--- program 0 of each TG's bank (with that voice's own transpose).
+-- The start-up (main.lua): the master volume, the effects (their route
+-- and the settings' values) and the performance select channel from the
+-- settings, the defaults above, and program 0 of each TG's bank (with that
+-- voice's own transpose).
 function M.boot(cfg)
 	local d = M.defaults
+	local fx = require "fx"
 	N.md_master_volume(cfg.sound.master_volume / 127)
-	M.set_reverb(cfg.reverb)
-	M.set_delay(cfg.delay)
-	M.set_chorus(cfg.chorus)
-	M.set_eq(cfg.eq)
-	for _, g in ipairs(d.globals) do
-		M.md_global_set(M.G[g[1]], g[2])
-	end
+	fx.route(fx.DefaultRoute)
+	fx.configure(cfg)
 	-- 0: off, 1-16: that channel, more: omni
 	local ch = cfg.performance.select_channel
 	M.md_global_set(M.G.PerformanceSelectChannel,
@@ -679,6 +599,8 @@ function M.boot(cfg)
 		end
 		M.md_pan(tg, s.pan)
 		M.md_reverb_send(tg, s.reverb_send)
+		M.md_delay_send(tg, s.delay_send)
+		M.md_compressor(tg, s.compressor)
 	end
 end
 
@@ -765,23 +687,10 @@ function M.channel(tg)
 	return s and s.channel or Disabled
 end
 
--- The engine's own (SetParameter) get the value as it is given; each is
--- kept here
 function M.md_global_set(p, v)
-	if p < M.EngineGlobals then
-		-- the compressor as the settings force it (the performance's
-		-- own value is kept, and saved)
-		if p == M.G.CompressorEnable and compressor ~= nil then
-			N.md_global_set(p, compressor and 1 or 0)
-		else
-			N.md_global_set(p, v)
-		end
-	else
-		trace.write("synth", "global_set p=%d v=%d", p, v)
-	end
-	if p >= 0 and p < M.GlobalCount then
-		globals[p] = int(v)
-	end
+	if p < M.FirstGlobal or p >= M.GlobalCount then return end
+	trace.write("synth", "global_set p=%d v=%d", p, v)
+	globals[p] = int(v)
 	if p == PerformanceBank then
 		require("performance").bank_perf(int(v))
 	end
@@ -808,7 +717,7 @@ function M.dump()
 			s.note_shift, s.bank_msb, s.prev_channel, h)
 	end
 	local g = {}
-	for p = 0, M.GlobalCount - 1 do g[#g + 1] = globals[p] end
+	for p = M.FirstGlobal, M.GlobalCount - 1 do g[#g + 1] = globals[p] end
 	lines[#lines + 1] = "globals " .. table.concat(g, " ")
 	-- the engine's own state: what no parameter shows
 	for tg = 0, N.md_tg_count() - 1 do

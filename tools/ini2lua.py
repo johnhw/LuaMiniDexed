@@ -758,7 +758,8 @@ MAX_TGS = 16
 
 @functools.lru_cache(maxsize=None)
 def perf_schema():
-    """perf.lua's TG and global settings: [entry] each."""
+    """perf.lua's TG settings: [entry] (not the optional ones, newer than
+    the ini files)."""
     src = lua_source("perf.lua")
 
     def table(name):
@@ -771,7 +772,20 @@ def perf_schema():
             out.append({"path": path, "name": name, "kind": kind,
                         "default": parse_lua_value(default), "comment": comment or ""})
         return out
-    return table("tg_schema"), table("global_schema")
+    return table("tg_schema")
+
+
+# The old performance's global settings: (ini name, path, default). The
+# compressor is each TG's now, and the reverb's are 0..1 in effects.reverb:
+# a value at its old default is left to the settings (as perf.lua reads
+# the Lua files of the version before).
+LEGACY_GLOBALS = [
+    ("CompressorEnable", "compressor", 1),
+    ("ReverbEnable", "enabled", 1),
+    ("ReverbSize", "size", 70), ("ReverbHighDamp", "high_damp", 50),
+    ("ReverbLowDamp", "low_damp", 50), ("ReverbLowPass", "low_pass", 30),
+    ("ReverbDiffusion", "diffusion", 65), ("ReverbLevel", "level", 99),
+]
 
 
 def old_perf_value(kind, raw, default):
@@ -796,7 +810,7 @@ def old_perf_value(kind, raw, default):
 
 
 def convert_performance(text, label, warn, doc=False):
-    tg_schema, global_schema = perf_schema()
+    tg_schema = perf_schema()
     props, err = parse_properties(text)
     notes = []
     if err is not None:
@@ -816,14 +830,22 @@ def convert_performance(text, label, warn, doc=False):
             known.add(key)
             tg[e["path"]] = old_perf_value(e["kind"], props.get(key), e["default"])
         tgs.append(tg)
-    glob = {}
-    for e in global_schema:
-        known.add(e["name"])
-        glob[e["path"]] = old_perf_value(e["kind"], props.get(e["name"]), e["default"])
+    compressor, reverb = True, {}
+    for name, key, default in LEGACY_GLOBALS:
+        known.add(name)
+        v = old_perf_value("number", props.get(name), default)
+        if key == "compressor":
+            compressor = v != 0
+        elif key == "enabled":
+            if v == 0:
+                reverb["enabled"] = False
+        elif v != default and v <= 99:
+            x = round(v / 99, 4)
+            reverb[key] = int(x) if x == int(x) else x	# 1, as Lua writes it
     for key, raw in props.items():
         if key not in known:
             notes.append("%s=%s" % (key, raw))
-    return write_performance(tg_schema, global_schema, tgs, glob, notes, doc)
+    return write_performance(tg_schema, tgs, compressor, reverb, notes, doc)
 
 
 def nested(entries, values):
@@ -848,7 +870,7 @@ def lua_item(key, v):
     return "%s = %s," % (key, lua_value(v))
 
 
-def performance_doc(tg_schema, global_schema):
+def performance_doc(tg_schema):
     """Comment lines on every setting (for src/config/performance.lua)."""
     def lines(schema, indent):
         out = []
@@ -861,24 +883,31 @@ def performance_doc(tg_schema, global_schema):
         return out
     return (["--", "-- Each TG's settings (one table per TG, in order; a setting or a TG left",
              "-- out has its default):"] + ["--" + l for l in lines(tg_schema, "   ")]
-            + ["-- The effects:"] + ["--" + l for l in lines(global_schema, "   ")]
-            + ["-- tools/ini2lua.py converts the performance.ini files of older versions."])
+            + ["--   delay_send             default 50; 0-99: the TG's level into the delay",
+               "--   compressor             default true",
+               "-- effects = { reverb = { size = 0.8, ... }, delay = { ... }, ... }: what",
+               "-- differs from the settings (their reverb, delay, chorus and eq sections).",
+               "-- tools/ini2lua.py converts the performance.ini files of older versions."])
 
 
-def write_performance(tg_schema, global_schema, tgs, glob, notes, doc=False):
+def write_performance(tg_schema, tgs, compressor, reverb, notes, doc=False):
     # As perf.serialize writes it
     out = ["-- MiniDexed performance"]
     if doc:
-        out += performance_doc(tg_schema, global_schema)
+        out += performance_doc(tg_schema)
     out += ["return {", "\ttg = {"]
     for t, tg in enumerate(tgs):
         out.append("\t\t{\t-- TG %d" % (t + 1))
         for key, v in nested(tg_schema, tg):
             out.append("\t\t\t" + lua_item(key, v))
+        if not compressor:
+            out.append("\t\t\tcompressor = false,")
         out.append("\t\t},")
     out.append("\t},")
-    for key, v in nested(global_schema, glob):
-        out.append("\t" + lua_item(key, v))
+    if reverb:				# as datafile.serialize: keys sorted
+        out += ["\teffects = {", "\t\treverb = {"]
+        out += ["\t\t\t%s = %s," % (k, lua_value(reverb[k])) for k in sorted(reverb)]
+        out += ["\t\t},", "\t},"]
     out.append("}")
     if notes:
         out.append("-- Not converted (not settings of this version):")

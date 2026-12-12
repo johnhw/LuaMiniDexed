@@ -46,11 +46,7 @@ local MaxVoiceBank, VoicesPerBank = 16383, 32
 M.MessageTime = 1500000			-- us a "Completed" message stays
 
 -- The global parameters (md_global_get/set)
-local P = {
-	CompressorEnable = 0, ReverbEnable = 1, ReverbSize = 2, ReverbHighDamp = 3,
-	ReverbLowDamp = 4, ReverbLowPass = 5, ReverbDiffusion = 6, ReverbLevel = 7,
-	PerformanceSelectChannel = 8, PerformanceBank = 9,
-}
+local P = S.G
 
 -- The TG parameters (synth.P)
 local TG = {
@@ -163,11 +159,6 @@ local function range(min, max, step, format)
 end
 
 M.GlobalParameters = {
-	[P.CompressorEnable] = range(0, 1, 1, F.on_off),
-	[P.ReverbEnable] = range(0, 1, 1, F.on_off),
-	[P.ReverbSize] = range(0, 99), [P.ReverbHighDamp] = range(0, 99),
-	[P.ReverbLowDamp] = range(0, 99), [P.ReverbLowPass] = range(0, 99),
-	[P.ReverbDiffusion] = range(0, 99), [P.ReverbLevel] = range(0, 99),
 	[P.PerformanceSelectChannel] = range(0, 17, 1, F.midi_channel),
 	[P.PerformanceBank] = range(0, require("perf").Banks - 1),
 }
@@ -186,6 +177,11 @@ M.TGParameters = {
 	[TG.PortamentoGlissando] = range(0, 1, 1, F.porta_gliss),
 	[TG.PortamentoTime] = range(0, 99),
 	[TG.MonoMode] = range(0, 1, 1, F.poly_mono),
+}
+-- TG parameters by name (synth.lua's md_<name>, kept in its TG state)
+M.TGNamedParameters = {
+	delay_send = range(0, 99),
+	compressor = range(0, 1, 1, F.on_off),
 }
 -- Modulation: range, then pitch, amplitude and EG bias, per controller
 for _, base in ipairs { TG.MWRange, TG.FCRange, TG.BCRange, TG.ATRange } do
@@ -553,6 +549,117 @@ local function tg_parameter(event, tg, param)
 end
 
 function H.tg(event) return tg_parameter(event, stack_tg(1), s.parameter) end
+
+-- A TG parameter by name (M.TGNamedParameters): param is the name
+local function tg_named(tg, name) return S.tg_state(tg)[name] end
+function H.tg_named(event)
+	local tg, name = stack_tg(1), s.parameter
+	local p = M.TGNamedParameters[name]
+	learn.target { kind = "tg", tg = tg, param = name, name = "TG" .. (tg + 1) .. " " .. item_name() }
+	local value = edit(event, p, tg_named(tg, name), function(v)
+		S["md_" .. name](tg, v)
+		flush()
+	end, tg_shortcut)
+	if not value then return end
+	value = tg_named(tg, name)
+	display("TG" .. (tg + 1), item_name(), format_value(M.TGNamedParameters, name, value),
+		value > p.min, value < p.max)
+end
+
+function H.all_named(event)
+	local name = s.parameter
+	local p = M.TGNamedParameters[name]
+	local value = edit(event, p, tg_named(0, name), function(v)
+		for t = 0, s.tgs - 1 do S["md_" .. name](t, v) end
+	end)
+	flush()
+	if not value then return end
+	value = tg_named(0, name)
+	display("All TGs", item_name(), format_value(M.TGNamedParameters, name, value),
+		value > p.min, value < p.max)
+end
+
+---------------------------------------------------------------------------
+-- The effects (fx.lua): an item per parameter, made from C++'s tables
+
+-- "high_damp" as a menu shows it: "High damp"; "eq" and "q" in capitals
+local function fx_label(name)
+	name = name:gsub("_", " "):gsub("^eq$", "EQ"):gsub(" q$", " Q")
+	return name:sub(1, 1):upper() .. name:sub(2)
+end
+M.fx_label = fx_label
+
+-- A value as the display shows it: a choice's name, else the number (as
+-- many places as the step has; log steps: 3 figures) and the unit
+function M.fx_text(param, v)
+	if param.switch then return v >= 0.5 and "On" or "Off" end
+	if param.choices then return fx_label(param.choices[v + 1] or tostring(v)) end
+	local text
+	if param.log then
+		local a = math.abs(v)
+		text = a >= 100 and ("%d"):format(math.floor(v + 0.5))
+			or a >= 10 and ("%.1f"):format(v) or ("%.2f"):format(v)
+	else
+		local places = 0
+		local st = param.step
+		while places < 4 and math.abs(st - math.floor(st + 0.5)) > 1e-6 do
+			st = st * 10
+			places = places + 1
+		end
+		text = ("%." .. places .. "f"):format(v)
+	end
+	if text:match("%.") then text = text:gsub("0+$", ""):gsub("%.$", "") end
+	return param.unit ~= "" and text .. " " .. param.unit or text
+end
+
+-- The next value up or down: on the step's grid (a value between steps
+-- goes to the next one), or (log) times or over the step's ratio, to 3
+-- figures
+function M.fx_step(param, v, up)
+	local n
+	if param.log then
+		n = up and v * param.step or v / param.step
+		local r = tonumber(("%.3g"):format(n))
+		if (up and r > v) or (not up and r < v) then n = r end
+	else
+		local q = v / param.step
+		n = (up and math.floor(q + 1e-6) + 1 or math.ceil(q - 1e-6) - 1) * param.step
+	end
+	return math.max(param.min, math.min(param.max, n))
+end
+
+local function fx_item(effect, param)
+	local fx = require "fx"
+	local e, pn = effect.name, param.name
+	return { name = fx_label(pn), handler = function(event)
+		learn.target { kind = "fx", effect = e, param = pn,
+			       name = fx_label(e) .. " " .. fx_label(pn) }
+		local v = fx.get(e, pn)
+		if event == StepDown or event == StepUp then
+			fx.set(e, pn, M.fx_step(param, v, event == StepUp))
+			flush()
+		elseif event ~= Update and event ~= UpdateParameter then
+			return
+		end
+		v = fx.get(e, pn)
+		display(parent_name(), item_name(), M.fx_text(param, v), v > param.min, v < param.max)
+	end }
+end
+
+-- An effect's menu: its parameters, then the effects whose settings are
+-- in its section (reverb: Dattorro's)
+local function fx_menu(effect)
+	local fx = require "fx"
+	local menu = {}
+	for _, param in ipairs(effect.params) do menu[#menu + 1] = fx_item(effect, param) end
+	for _, other in ipairs(fx.effects) do
+		if other.section:match("^(.*)%.[%w_]+$") == effect.section then
+			menu[#menu + 1] = { name = fx_label(other.name), handler = H.menu,
+					    menu = fx_menu(other), param = 0 }
+		end
+	end
+	return menu
+end
 function H.tg2(event) return tg_parameter(event, stack_tg(2), s.parameter) end
 
 function H.modulation(event)
@@ -1380,6 +1487,7 @@ local function build()
 		item("Volume", H.tg, TG.Volume),
 		{ name = "Pan", handler = H.tg, param = TG.Pan, when = multi },
 		{ name = "Reverb-Send", handler = H.tg, param = TG.ReverbSend, when = multi },
+		{ name = "Delay-Send", handler = H.tg_named, param = "delay_send", when = multi },
 		item("Detune", H.tg, TG.MasterTune),
 		item("Cutoff", H.tg, TG.Cutoff),
 		item("Resonance", H.tg, TG.Resonance),
@@ -1392,18 +1500,19 @@ local function build()
 		submenu("Note Limits", NoteLimits),
 		{ name = "Unison", handler = H.menu, menu = Unison, param = 0, when = multi },
 		item("Delay", H.tg_delay),
+		item("Compressor", H.tg_named, "compressor"),
 	}
 
-	Reverb = items(H.global, {
-		{ "Enable", P.ReverbEnable }, { "Size", P.ReverbSize },
-		{ "High damp", P.ReverbHighDamp }, { "Low damp", P.ReverbLowDamp },
-		{ "Low pass", P.ReverbLowPass }, { "Diffusion", P.ReverbDiffusion },
-		{ "Level", P.ReverbLevel },
-	})
-	Effects = list {
-		item("Compress", H.global, P.CompressorEnable),
-		{ name = "Reverb", handler = H.menu, menu = Reverb, param = 0, when = multi },
-	}
+	-- each effect in the route (those in another's section are in its
+	-- menu: Dattorro's in the reverb's)
+	Effects = {}
+	for _, effect in ipairs(require("fx").effects) do
+		if not effect.section:match("%.") then
+			Effects[#Effects + 1] = { name = fx_label(effect.name), handler = H.menu,
+						  menu = fx_menu(effect), param = 0 }
+		end
+	end
+	Reverb = Effects[1] and Effects[1].menu
 
 	Save = {
 		item("Overwrite", H.save, 0),
@@ -1428,6 +1537,8 @@ local function build()
 		{ "Bend Range", TG.PitchBendRange }, { "Porta Time", TG.PortamentoTime },
 		{ "Poly/Mono", TG.MonoMode }, { "Channel", TG.MIDIChannel },
 	})) do AllTGs[#AllTGs + 1] = it end
+	AllTGs[#AllTGs + 1] = item("Delay-Send", H.all_named, "delay_send")
+	AllTGs[#AllTGs + 1] = item("Compressor", H.all_named, "compressor")
 	MIDIMenu = {
 		item("Thru In", H.thru, 0), item("Thru Out", H.thru, 1),
 		item("Learn CC", H.learn, 0), item("Forget CCs", H.learn, 1),
@@ -1438,7 +1549,7 @@ local function build()
 	Main = {}
 	for tg = 0, N.md_tg_max() - 1 do Main[#Main + 1] = submenu("TG" .. (tg + 1), TGMenu, tg) end
 	for _, it in ipairs(list {
-		submenu("Effects", Effects),
+		{ name = "Effects", handler = H.menu, menu = Effects, param = 0, when = multi },
 		item("Master Volume", H.master_volume),
 		submenu("Performance", Performance),
 		{ name = "All TGs", handler = H.menu, menu = AllTGs, param = 0, when = multi },

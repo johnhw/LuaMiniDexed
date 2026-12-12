@@ -28,6 +28,7 @@
 #define _effect_eq_h
 
 #include <arm_math.h>
+#include "effect_param.h"
 
 class CEqualizer
 {
@@ -50,6 +51,9 @@ public:
 		ParameterHighGain,	// dB, -18..18
 		ParameterUnknown
 	};
+
+	// Each parameter's name, range, default, step and unit (effect_param.h)
+	static const TEffectParameter Parameters[ParameterUnknown];
 
 	CEqualizer (float32_t fSampleRate);
 

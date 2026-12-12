@@ -30,8 +30,9 @@
 // curve on a level does not step. Lua starts and stops them (lua/
 // curves.lua); the audio core runs them (Process). The values are in the
 // target's own range (CMiniDexed::ApplyCurve):
-//   cutoff, resonance, volume, pan, reverb send, master volume, reverb
-//   level: 0..1; pitch bend: -1..1; tune: cents, -99..99.
+//   cutoff, resonance, volume, pan, reverb send, delay send, master volume,
+//   reverb level: 0..1; pitch bend: -1..1; tune: cents, -99..99; an effect
+//   parameter: its own (CEffects).
 class CCurves
 {
 public:
@@ -49,7 +50,9 @@ public:
 		TargetPitchBend,
 		TargetTune,
 		TargetMasterVolume,	// global
-		TargetReverbLevel,
+		TargetReverbLevel,	// the effect parameter reverb.level
+		TargetDelaySend,	// per TG
+		TargetFX,		// an effect parameter: nTG is effect * 256 + parameter
 		TargetUnknown
 	};
 

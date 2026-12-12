@@ -55,25 +55,19 @@ const CDattorroReverb::TTap CDattorroReverb::s_OutputTap[OutputTaps] =
 static const float TapGain = 0.6f;	// table 2
 static const float PaperExcursion = 16.0f;	// samples at 29761 Hz, modulation 1
 
-static const struct
-{
-	float fMin;
-	float fMax;
-	float fDefault;		// the paper's values (table 1)
-}
-Range[CDattorroReverb::ParameterUnknown] =
-{
-	{ 0.0f, 500.0f, 0.0f },		// PreDelay (ms)
-	{ 20.0f, 20000.0f, 20000.0f },	// Bandwidth (Hz): wide open
-	{ 20.0f, 20000.0f, 20000.0f },	// Damping (Hz): wide open
-	{ 0.0f, 0.99f, 0.5f },		// Decay
-	{ 0.0f, 0.9f, 0.7f },		// DecayDiffusion1
-	{ -1.0f, 0.9f, -1.0f },		// DecayDiffusion2: from the decay
-	{ 0.0f, 0.9f, 0.75f },		// InputDiffusion1
-	{ 0.0f, 0.9f, 0.625f },		// InputDiffusion2
-	{ 0.0f, 4.0f, 1.0f },		// Modulation
-	{ 0.0f, 10.0f, 1.0f },		// ModulationRate (Hz)
-	{ 0.25f, 2.0f, 1.0f },		// Size
+const TEffectParameter CDattorroReverb::Parameters[CDattorroReverb::ParameterUnknown] =
+{	// the defaults are the paper's (table 1)
+	{ "predelay", 0.0f, 500.0f, 0.0f, 5.0f, "ms", 0, 0 },
+	{ "bandwidth", 20.0f, 20000.0f, 20000.0f, 1.06f, "Hz", 0, TEffectParameter::FlagHidden },	// reverb.low_pass
+	{ "damping", 20.0f, 20000.0f, 20000.0f, 1.06f, "Hz", 0, TEffectParameter::FlagHidden },	// reverb.high_damp
+	{ "decay", 0.0f, 0.99f, 0.5f, 0.01f, "", 0, TEffectParameter::FlagHidden },		// reverb.size
+	{ "decay_diffusion_1", 0.0f, 0.9f, 0.7f, 0.01f, "", 0, TEffectParameter::FlagHidden },	// reverb.diffusion
+	{ "decay_diffusion_2", -1.0f, 0.9f, -1.0f, 0.01f, "", 0, TEffectParameter::FlagHidden },	// < 0: from the decay
+	{ "input_diffusion_1", 0.0f, 0.9f, 0.75f, 0.01f, "", 0, 0 },
+	{ "input_diffusion_2", 0.0f, 0.9f, 0.625f, 0.01f, "", 0, 0 },
+	{ "modulation", 0.0f, 4.0f, 1.0f, 0.05f, "", 0, 0 },
+	{ "modulation_rate", 0.0f, 10.0f, 1.0f, 0.05f, "Hz", 0, 0 },
+	{ "size", 0.25f, 2.0f, 1.0f, 0.05f, "", 0, 0 },
 };
 
 static float Clamp (float fValue, float fMin, float fMax)
@@ -92,24 +86,24 @@ CDattorroReverb::CDattorroReverb (float32_t fSampleRate)
 {
 	// Each line holds its delay at the largest size, with the modulation's
 	// largest excursion (and one more sample to interpolate)
-	float fMost = Range[ParameterSize].fMax * fSampleRate / PaperRate;
-	unsigned nExcursion = (unsigned) (Range[ParameterModulation].fMax * PaperExcursion
+	float fMost = Parameters[ParameterSize].fMax * fSampleRate / PaperRate;
+	unsigned nExcursion = (unsigned) (Parameters[ParameterModulation].fMax * PaperExcursion
 					  * fSampleRate / PaperRate) + 2;
 	for (unsigned i = 0; i < DelayLines; i++)
 	{
 		m_Line[i].Allocate (i == PreDelay
-				    ? (unsigned) (Range[ParameterPreDelay].fMax * fSampleRate / 1000.0f)
+				    ? (unsigned) (Parameters[ParameterPreDelay].fMax * fSampleRate / 1000.0f)
 				    : (unsigned) (PaperLength[i] * fMost) + nExcursion);
 		m_nLength[i] = 1;
 	}
 
 	for (unsigned i = 0; i < ParameterUnknown; i++)
 	{
-		m_fParameter[i] = Range[i].fDefault;
+		m_fParameter[i] = Parameters[i].fDefault;
 	}
 	for (unsigned i = 0; i < ParameterUnknown; i++)
 	{
-		SetParameter ((TParameter) i, Range[i].fDefault);
+		SetParameter ((TParameter) i, Parameters[i].fDefault);
 	}
 
 	Clear ();
@@ -126,7 +120,7 @@ void CDattorroReverb::SetParameter (TParameter Parameter, float fValue)
 		return;
 	}
 
-	fValue = Clamp (fValue, Range[Parameter].fMin, Range[Parameter].fMax);
+	fValue = Clamp (fValue, Parameters[Parameter].fMin, Parameters[Parameter].fMax);
 	m_fParameter[Parameter] = fValue;
 
 	switch (Parameter)

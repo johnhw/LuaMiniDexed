@@ -14,9 +14,11 @@
 --   curves.eval(points, interp, loop, ms)   a curve's value at a time
 --   curves.stop_owner(name), curves.stop_all()
 --
--- Targets and their ranges: cutoff, resonance, volume, pan, reverb_send
--- (per TG), master_volume, reverb_level: 0..1; pitch_bend (per TG): -1..1;
--- tune (per TG): cents, -99..99. The curve runs once per audio buffer (a
+-- Targets and their ranges: cutoff, resonance, volume, pan, reverb_send,
+-- delay_send (per TG), master_volume, reverb_level: 0..1; pitch_bend (per
+-- TG): -1..1; tune (per TG): cents, -99..99; any effect parameter by its
+-- path, "delay.level", "eq.low_gain", "dattorro.predelay" (fx.lua): in its
+-- own units ("reverb.level" is reverb_level). The curve runs once per audio buffer (a
 -- few ms); levels are smoothed within the buffer. It sets the target, not
 -- the setting: the menus show the setting, and MIDI or the menus may
 -- overwrite the target until the next buffer. A cubic curve passes through
@@ -39,7 +41,9 @@ M.MaxPoints = 64
 M.Targets = {
 	cutoff = 1, resonance = 2, volume = 3, pan = 4, reverb_send = 5,
 	pitch_bend = 6, tune = 7, master_volume = 8, reverb_level = 9,
+	delay_send = 10,
 }
+M.TargetFX = 11			-- CCurves::TargetFX: tg is effect * 256 + parameter
 M.Interp = { step = 0, linear = 1, cubic = 2 }
 
 local owners = {}		-- [slot] = owner, for the slots Lua started
@@ -54,8 +58,14 @@ local function arrays(points)
 	return n, times, values
 end
 
-local function target_id(target)
-	return type(target) == "number" and target or M.Targets[target]
+-- The target's id and the tg it is given (an effect parameter's ids),
+-- or nil
+local function target_id(target, tg)
+	if type(target) == "number" then return target, tg or 0 end
+	if M.Targets[target] then return M.Targets[target], tg or 0 end
+	local e, p = tostring(target):match("^([%w_]+)%.([%w_]+)$")
+	local effect, param = require("fx").find(e, p)
+	if param then return M.TargetFX, effect.id * 256 + param.id end
 end
 
 function M.state(slot)
@@ -73,7 +83,7 @@ end
 
 -- Returns the slot, or nil and the error
 function M.play(spec)
-	local target = target_id(spec.target)
+	local target, tg = target_id(spec.target, spec.tg)
 	if not target then return nil, "unknown target: " .. tostring(spec.target) end
 	local interp = M.Interp[spec.interp or "linear"]
 	if not interp then return nil, "unknown interpolation: " .. tostring(spec.interp) end
@@ -81,7 +91,7 @@ function M.play(spec)
 	if not n then return nil, ("1 to %d points"):format(M.MaxPoints) end
 	local slot = spec.slot or free_slot()
 	if not slot then return nil, "no free curve" end
-	if native.md_curve_start(slot, target, spec.tg or 0, interp, spec.loop and 1 or 0,
+	if native.md_curve_start(slot, target, tg, interp, spec.loop and 1 or 0,
 				 n, times, values) == 0 then
 		return nil, "bad curve (times from 0, ascending; numbers)"
 	end
@@ -112,11 +122,13 @@ local function number(v)
 end
 
 function M.setting(target, tg)
-	return number(native.md_curve_target(target_id(target) or 0, tg or 0, 0))
+	local id, t = target_id(target, tg)
+	return number(native.md_curve_target(id or 0, t or 0, 0))
 end
 
 function M.applied(target, tg)
-	return number(native.md_curve_target(target_id(target) or 0, tg or 0, 1))
+	local id, t = target_id(target, tg)
+	return number(native.md_curve_target(id or 0, t or 0, 1))
 end
 
 function M.eval(points, interp, loop, ms)

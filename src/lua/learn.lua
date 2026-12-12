@@ -2,8 +2,11 @@
 --
 --   learn.target(t)        the parameter the menus show (menu.lua calls it):
 --                          t = { kind = "tg", tg, param }, { kind = "voice",
---                          tg, op, param } (op 6: the voice's own) or
---                          { kind = "global", param }; t.name is shown
+--                          tg, op, param } (op 6: the voice's own),
+--                          { kind = "global", param } or { kind = "fx",
+--                          effect, param } (fx.lua's names); a TG's param
+--                          is a number (synth.P) or a name (synth.params);
+--                          t.name is shown
 --   learn.current()        that target, or nil
 --   learn.arm()            the next CC, on any channel, moves the target
 --   learn.disarm(), learn.armed()
@@ -14,7 +17,8 @@
 --   learn.count()          how many are learnt
 --   learn.on_learnt        fn(ch, cc, t), if set (the menus show it)
 --
--- A CC's 0-127 is scaled to the parameter's range (menu.lua's tables).
+-- A CC's 0-127 is scaled to the parameter's range (menu.lua's tables; an
+-- effect's own, by its steps: log steps scale logarithmically).
 -- What is learnt is kept in M.File, read at the start.
 
 local datafile = require "datafile"
@@ -28,7 +32,7 @@ local target = nil
 local armed = false
 
 local function copy(t)
-	return { kind = t.kind, tg = t.tg, op = t.op, param = t.param, name = t.name }
+	return { kind = t.kind, tg = t.tg, op = t.op, effect = t.effect, param = t.param, name = t.name }
 end
 
 function M.target(t) target = t end
@@ -65,8 +69,24 @@ end
 -- The parameter's range and setter (menu.lua's tables, synth.lua)
 local function apply(t, value)
 	local menu, S = require "menu", require "synth"
+	if t.kind == "fx" then
+		local fx = require "fx"
+		local _, param = fx.find(t.effect, t.param)
+		if not param then return end
+		local x = value / 127
+		local v
+		if param.log and param.min > 0 then
+			v = param.min * (param.max / param.min) ^ x
+		else
+			v = param.min + x * (param.max - param.min)
+		end
+		fx.set(t.effect, t.param, v)
+		return
+	end
 	local p
-	if t.kind == "tg" then
+	if t.kind == "tg" and type(t.param) == "string" then
+		p = menu.TGNamedParameters[t.param]
+	elseif t.kind == "tg" then
 		p = menu.TGParameters[t.param]
 	elseif t.kind == "voice" then
 		p = (t.op == 6 and menu.VoiceParameters or menu.OPParameters)[t.param]
@@ -75,7 +95,9 @@ local function apply(t, value)
 	end
 	if not p then return end
 	local v = p.min + math.floor(value * (p.max - p.min) / 127 + 0.5)
-	if t.kind == "tg" then
+	if t.kind == "tg" and type(t.param) == "string" then
+		S["md_" .. t.param](t.tg, v)
+	elseif t.kind == "tg" then
 		S.md_tg_set(t.tg, t.param, v)
 	elseif t.kind == "voice" then
 		S.md_voice_param_set(t.tg, t.op, t.param, v)
@@ -100,6 +122,11 @@ function M.cc(ch, cc, value)
 	return true
 end
 
+local LegacyGlobals = {
+	[1] = "enabled", [2] = "size", [3] = "high_damp", [4] = "low_damp",
+	[5] = "low_pass", [6] = "diffusion", [7] = "level",
+}
+
 -- At the start (main.lua): what was learnt before
 function M.start()
 	map = {}
@@ -111,9 +138,15 @@ function M.start()
 		return
 	end
 	for _, e in ipairs(list) do
+		-- earlier versions: the reverb's global parameters (1-7) are
+		-- the effect's now; the compressor (0) is each TG's
+		if type(e) == "table" and e.kind == "global" and LegacyGlobals[e.param] then
+			e.kind, e.effect, e.param = "fx", "reverb", LegacyGlobals[e.param]
+		end
 		if type(e) == "table" and type(e.channel) == "number" and type(e.cc) == "number"
-		   and (e.kind == "tg" or e.kind == "voice" or e.kind == "global")
-		   and type(e.param) == "number" then
+		   and ((e.kind == "tg" and (type(e.param) == "number" or type(e.param) == "string"))
+			or ((e.kind == "voice" or e.kind == "global") and type(e.param) == "number")
+			or (e.kind == "fx" and type(e.effect) == "string" and type(e.param) == "string")) then
 			map[(e.channel - 1) * 128 + e.cc] = copy(e)
 		end
 	end

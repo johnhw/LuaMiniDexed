@@ -32,6 +32,7 @@
 #define _effect_dattorro_h
 
 #include <arm_math.h>
+#include "effect_param.h"
 #include "delayline.h"
 
 class CDattorroReverb
@@ -56,6 +57,9 @@ public:
 		ParameterSize,			// 0.25..2, scales every delay
 		ParameterUnknown
 	};
+
+	// Each parameter's name, range, default, step and unit (effect_param.h)
+	static const TEffectParameter Parameters[ParameterUnknown];
 
 	// The output's gain after the paper's taps: set by ear on the Pi, so
 	// that the performance's default reverb level (99) is as wet as level

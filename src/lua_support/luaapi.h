@@ -90,7 +90,18 @@ class CUserInterface;
 		const char *name;	/* lua/synth.lua: md_<name> */	\
 		int min, max, def;					\
 		int setting;		/* 0: a controller, not kept */	\
-	} md_param_info;
+	} md_param_info;						\
+									\
+	/* An effect parameter (audio/effect_param.h, md_fx_param_info) */ \
+	typedef struct md_fx_param					\
+	{								\
+		const char *name;					\
+		float min, max, def;					\
+		float step;		/* log: a ratio */		\
+		const char *unit;	/* "ms", "Hz", "dB" or "" */	\
+		const char *choices;	/* "a,b,c" or NULL */		\
+		unsigned flags;		/* 2: log steps */		\
+	} md_fx_param;
 
 extern "C"
 {
@@ -176,26 +187,21 @@ extern "C"
 	X (void, md_tuning, (unsigned nTG, const double *pHz)) \
 	X (void, md_tune_offset, (float fCents)) \
 	X (int, md_note_logfreq, (unsigned nTG, unsigned nNote)) \
-	/* nParameter: CMiniDexed::TParameter */ \
-	X (void, md_global_set, (unsigned nParameter, int nValue)) \
 	/* The master volume: 0..1 (squared for loudness) */ \
 	X (void, md_master_volume, (float fVolume)) \
-	/* The reverb (lua/synth.lua): its type (CMiniDexed::TReverbType: 0 */ \
-	/* plate, 1 Dattorro's; -1: only ask), returning the type before; */ \
-	/* Dattorro's own parameters (CDattorroReverb::TParameter), clamped */ \
-	X (int, md_reverb_type, (int nType)) \
-	X (void, md_dattorro_set, (unsigned nParameter, float fValue)) \
-	X (float, md_dattorro_get, (unsigned nParameter)) \
-	/* The feedback delay's parameters (CFeedbackDelay::TParameter), */ \
-	/* clamped (lua/synth.lua) */ \
-	X (void, md_delay_set, (unsigned nParameter, float fValue)) \
-	X (float, md_delay_get, (unsigned nParameter)) \
-	/* The chorus's parameters (CChorus::TParameter), clamped */ \
-	X (void, md_chorus_set, (unsigned nParameter, float fValue)) \
-	X (float, md_chorus_get, (unsigned nParameter)) \
-	/* The equalizer's parameters (CEqualizer::TParameter), clamped */ \
-	X (void, md_eq_set, (unsigned nParameter, float fValue)) \
-	X (float, md_eq_get, (unsigned nParameter)) \
+	/* The effects (core/effects.h): each effect's name and settings */ \
+	/* section, its parameters by number (0 if none), set (clamped) and */ \
+	/* read in their own units; the buses; the route as (effect, from, */ \
+	/* to) triples, returning 0 if it is wrong (then nothing changes); */ \
+	/* md_fx_route_get returns the steps (writing up to nMax) */ \
+	X (const char *, md_fx_name, (unsigned nEffect)) \
+	X (const char *, md_fx_section, (unsigned nEffect)) \
+	X (int, md_fx_param_info, (unsigned nEffect, unsigned nParam, md_fx_param *pInfo)) \
+	X (void, md_fx_set, (unsigned nEffect, unsigned nParam, float fValue)) \
+	X (float, md_fx_get, (unsigned nEffect, unsigned nParam)) \
+	X (const char *, md_fx_bus_name, (unsigned nBus)) \
+	X (int, md_fx_route_set, (const uint8_t *pSteps, unsigned nSteps)) \
+	X (unsigned, md_fx_route_get, (uint8_t *pSteps, unsigned nMax)) \
 	/* Silence every effect's tail (reverbs, delay, chorus, EQ) */ \
 	X (void, md_fx_clear, (void)) \
 	/* The output's fade (CMiniDexed::SetFade): to fTarget (0..1) over */ \

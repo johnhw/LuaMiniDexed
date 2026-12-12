@@ -1,0 +1,180 @@
+//
+// effects.h
+//
+// The effects and their route. Each effect describes its parameters
+// (effect_param.h); here they are set by number, in one table per effect
+// that leaves out those another sets (FlagHidden) and adds "enabled" to
+// each effect in the route. lua/synth.lua names them, and builds the
+// settings, performances, menus, MIDI learn and curves on that.
+//
+// The route is a list of steps, each an effect from one bus to another:
+//   main     the TGs' mix (by their volume and pan)
+//   reverb   each TG by its reverb send
+//   delay    each TG by its delay send
+// An effect that changes its input (the chorus, the EQ) is an insert: from
+// a bus to the same bus. One that makes a wet signal (the delay, the
+// reverb) adds it to its "to" bus, at its level; the delay also adds it to
+// the reverb bus, at its reverb_send. The default:
+//   chorus main>main, delay delay>main, reverb reverb>main, eq main>main
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+#ifndef _effects_h
+#define _effects_h
+
+#include <math.h>
+#ifndef M_PI				// effect_mixer.hpp needs it (as Dexed's synth.h)
+#define M_PI 3.14159265358979323846
+#endif
+#include <arm_math.h>
+#include <circle/spinlock.h>
+#include "config.h"
+#include "common.h"		// effect_mixer.hpp needs it first
+#include "effect_param.h"
+#include "effect_mixer.hpp"
+#include "effect_platervbstereo.h"
+#include "effect_dattorro.h"
+#include "effect_delay.h"
+#include "effect_chorus.h"
+#include "effect_eq.h"
+
+class CEffects
+{
+public:
+	enum TEffect
+	{
+		EffectReverb,		// the plate or Dattorro's: the type, and what both take
+		EffectDattorro,		// Dattorro's own (reverb.dattorro); not in the route
+		EffectDelay,
+		EffectChorus,
+		EffectEQ,
+		EffectUnknown
+	};
+
+	enum TBus
+	{
+		BusMain,
+		BusReverb,
+		BusDelay,
+		BusUnknown
+	};
+
+	// The reverb's own parameters (EffectReverb, before "enabled")
+	enum TReverbParameter
+	{
+		ReverbType,		// 0: plate, 1: dattorro
+		ReverbSize,		// 0..1, each of the others too
+		ReverbHighDamp,
+		ReverbLowDamp,
+		ReverbLowPass,
+		ReverbDiffusion,
+		ReverbLevel,
+		ReverbParameterUnknown
+	};
+	static const TEffectParameter ReverbParameters[ReverbParameterUnknown];
+
+	struct TStep
+	{
+		uint8_t nEffect;	// TEffect
+		uint8_t nFrom;		// TBus
+		uint8_t nTo;
+	};
+	static const unsigned MaxSteps = 8;
+	static const unsigned MaxParameters = 16;
+
+	CEffects (float32_t fSampleRate, unsigned nChunkFrames);
+	~CEffects (void);
+
+	// The effects' names, and the settings section each is in ("reverb.dattorro")
+	static const char *GetName (unsigned nEffect);
+	static const char *GetSection (unsigned nEffect);
+	static const char *GetBusName (unsigned nBus);
+
+	// The parameters by number, 0 .. GetParameterCount () - 1
+	unsigned GetParameterCount (unsigned nEffect) const;
+	const TEffectParameter *GetParameterInfo (unsigned nEffect, unsigned nParam) const;
+
+	// The setting: clamped (and whole, for choices), kept and applied
+	void SetParameter (unsigned nEffect, unsigned nParam, float fValue);
+	float GetParameter (unsigned nEffect, unsigned nParam) const;
+	// A value applied, not kept (curves, on the audio core); RestoreParameter
+	// applies the setting again; GetApplied: the value in use (NAN: unknown)
+	void ApplyParameter (unsigned nEffect, unsigned nParam, float fValue);
+	void RestoreParameter (unsigned nEffect, unsigned nParam);
+	float GetApplied (unsigned nEffect, unsigned nParam) const;
+
+	// The route: false if a step is wrong (then nothing changes)
+	bool SetRoute (const TStep *pSteps, unsigned nSteps);
+	unsigned GetRoute (TStep *pSteps, unsigned nMax) const;
+	void SetDefaultRoute (void);
+
+	// Each TG's sends (BusReverb, BusDelay: 0..1, as the mixer takes them)
+	// and pan (0..1, the sends follow the TG's pan)
+	void SetSend (unsigned nBus, unsigned nTG, float fGain);
+	void SetPan (unsigned nTG, float fPan);
+	float GetSendMultiplier (unsigned nBus, unsigned nTG) const;	// tests, curves
+	float GetSendPanorama (unsigned nBus, unsigned nTG, unsigned nSide) const;	// tests
+
+	// The effects, by the route, on the TGs' mix (pMainL, pMainR, in place)
+	// from each TG's output (pTGs[0 .. nTGs-1])
+	void Process (float32_t *pMainL, float32_t *pMainR,
+		      float32_t (*pTGs)[CConfig::MaxChunkSize], unsigned nTGs, unsigned nFrames);
+
+	// Silences every tail
+	void Clear (void);
+
+	// The effects' state for the engine dump (tests): " reverb ..." and
+	// each effect that is on
+	unsigned Dump (char *pBuffer, unsigned nSize);
+
+private:
+	struct TParam
+	{
+		const TEffectParameter *pInfo;
+		unsigned nIndex;		// in the effect's own table; Enabled: "enabled"
+	};
+	static const unsigned Enabled = ~0U;
+
+	void Apply (unsigned nEffect, const TParam &Param, float fValue);
+	bool IsActive (unsigned nEffect);
+	void ClearEffect (unsigned nEffect);
+	float Clamp (const TEffectParameter *pInfo, float fValue) const;
+
+private:
+	AudioEffectPlateReverb *m_pPlate;
+	CDattorroReverb *m_pDattorro;
+	CFeedbackDelay *m_pDelay;
+	CChorus *m_pChorus;
+	CEqualizer *m_pEQ;
+	AudioStereoMixer<CConfig::AllToneGenerators> *m_pSend[BusUnknown];	// [BusMain]: 0
+
+	TParam m_Param[EffectUnknown][MaxParameters];
+	unsigned m_nParams[EffectUnknown];
+	float m_fSetting[EffectUnknown][MaxParameters];
+
+	bool m_bEnabled[EffectUnknown];
+	unsigned m_nReverbType;
+	float m_fReverbApplied[ReverbParameterUnknown];
+	float32_t m_fReverbLevelApplied;	// the ramp's start in the next buffer
+
+	TStep m_Route[MaxSteps];
+	unsigned m_nSteps;
+
+	CSpinLock m_SpinLock;		// the audio core against Lua
+};
+
+#endif

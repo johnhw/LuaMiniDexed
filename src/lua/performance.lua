@@ -319,6 +319,8 @@ local function apply(p)
 		end
 		S.md_mono(t, tg.MonoMode and 1 or 0)
 		S.md_reverb_send(t, tg.ReverbSend)
+		S.md_delay_send(t, tg.DelaySend)
+		S.md_compressor(t, tg.Compressor)
 		S.md_mw_range(t, tg.ModulationWheelRange)
 		S.md_mw_target(t, tg.ModulationWheelTarget)
 		S.md_fc_range(t, tg.FootControlRange)
@@ -330,10 +332,9 @@ local function apply(p)
 		yield("apply TG")
 	end
 
-	for i, s in ipairs(perf.global_schema) do
-		local v = p[s[2]]
-		if s[3] == "bool" then v = v and 1 or 0 end
-		S.md_global_set(i - 1, v)	-- ParameterCompressorEnable ...
+	-- the effects: the settings', with the performance's own values
+	for _, name in ipairs(require("fx").apply(p.effects)) do
+		print(("performance: effects.%s: not an effect parameter, or not a value of it: ignored"):format(name))
 	end
 	-- MIDI thru route 1: the performance's, else the settings'
 	local midi = require "midi"
@@ -450,15 +451,12 @@ local function do_save(default)
 			BreathControlTarget = s.bc_target,
 			AftertouchRange = s.at_range, AftertouchTarget = s.at_target,
 			NoteFilterEvery = s.note_every, NoteFilterOffset = s.note_offset,
-			Delay = s.delay,
+			Delay = s.delay, DelaySend = s.delay_send,
+			Compressor = s.compressor ~= 0,
 		}
 		yield("gather TG")
 	end
-	for i, s in ipairs(perf.global_schema) do
-		local v = S.md_global_get(i - 1)
-		if s[3] == "bool" then v = v ~= 0 end
-		p[s[2]] = v
-	end
+	p.effects = require("fx").overrides()
 	-- MIDI thru route 1, if not as the settings have it
 	local midi = require "midi"
 	local thru, set = midi.thru[1], midi.thru_settings[1]

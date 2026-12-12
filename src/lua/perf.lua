@@ -8,12 +8,15 @@
 --   		{ bank = 0, voice = 1, channel = 1, volume = 100, ... },	-- TG 1
 --   		{ bank = 0, voice = 5, channel = "omni", ... },		-- TG 2
 --   	},
---   	compressor = true,
---   	reverb = { enabled = true, size = 70, ... },
+--   	effects = { reverb = { size = 0.8 }, delay = { level = 0.3 } },
 --   }
 --
--- A setting left out has its default (M.tg_schema, M.global_schema), as
--- does a TG left out. scripts = { ... } holds what scripts save with a
+-- A TG setting left out has its default (M.tg_schema), as does a TG left
+-- out. effects lists only what differs from the settings (their reverb,
+-- delay, chorus and eq sections, in the same units: fx.lua); the rest is
+-- as the settings have it. Files of earlier versions had compressor = and
+-- reverb = { enabled, size, ... } in 0-99: they are read as each TG's
+-- compressor and effects.reverb (M.parse). scripts = { ... } holds what scripts save with a
 -- performance (the performance.save hook). Banks are directories on the
 -- SD card:
 --
@@ -82,18 +85,15 @@ M.tg_schema = {
 	{ "note_filter.every",		"NoteFilterEvery",	"number",  1,	"1-12: the TG plays every Nth note number (1: all)", true },
 	{ "note_filter.offset",		"NoteFilterOffset",	"number",  0,	"0 to every - 1: those whose number mod every is this", true },
 	{ "delay_ms",			"Delay",		"real",    0,	"0-200, decimals allowed: the TG sounds this many ms late (to layer it behind another, or as a slapback)", true },
+	{ "delay_send",			"DelaySend",		"number",  50,	"0-99: the TG's level into the delay (as reverb_send into the reverb)", true },
+	{ "compressor",			"Compressor",		"bool",    true,	"the TG's compressor", true },
 }
 
--- In the order of the synthesizer's global parameters (md_global_set)
-M.global_schema = {
-	{ "compressor",			"CompressorEnable",	"bool",    true },
-	{ "reverb.enabled",		"ReverbEnable",		"bool",    true },
-	{ "reverb.size",		"ReverbSize",		"number",  70,	"0-99" },
-	{ "reverb.high_damp",		"ReverbHighDamp",	"number",  50,	"0-99" },
-	{ "reverb.low_damp",		"ReverbLowDamp",	"number",  50,	"0-99" },
-	{ "reverb.low_pass",		"ReverbLowPass",	"number",  30,	"0-99" },
-	{ "reverb.diffusion",		"ReverbDiffusion",	"number",  65,	"0-99" },
-	{ "reverb.level",		"ReverbLevel",		"number",  99,	"0-99" },
+-- Earlier versions' reverb settings, 0-99: [name] = their default. A
+-- value at its default is left to the settings (those files wrote every
+-- one); another becomes 0..1, to 4 places.
+local LegacyReverb = {
+	size = 70, high_damp = 50, low_damp = 50, low_pass = 30, diffusion = 65, level = 99,
 }
 
 -- The performance's own settings that are not the synthesizer's globals
@@ -146,8 +146,9 @@ local function get(t, s, warnings)
 end
 
 -- Reads the settings from a performance file's table. Returns perf,
--- has_channels, warnings. perf = { tg = { [0] = {...}, ... }, <globals>,
--- scripts = the file's scripts table or nil }, with the values as the
+-- has_channels, warnings. perf = { tg = { [0] = {...}, ... }, effects =
+-- the effects table or nil, <MIDI thru>, scripts = the file's scripts
+-- table or nil }, with the values as the
 -- synthesizer uses them (0-based voice, channel values as above,
 -- booleans). TGs 0..tg_count-1 are read. has_channels is true if any TG
 -- has a MIDI channel. step, if given, is called after each TG (to yield).
@@ -168,8 +169,36 @@ function M.parse(root, tg_count, step)
 		perf.tg[t] = tg
 		if step then step() end
 	end
-	for _, s in ipairs(M.global_schema) do
-		perf[s[2]] = get(root, s, warnings)
+	-- the effects (fx.apply checks them); earlier versions' reverb
+	local effects = type(root.effects) == "table" and root.effects or nil
+	if type(root.reverb) == "table" and not (effects and effects.reverb ~= nil) then
+		local r = {}
+		for k, v in pairs(root.reverb) do
+			if k == "enabled" and to_memory.bool(v) ~= nil then
+				if not to_memory.bool(v) then r.enabled = false end
+			elseif LegacyReverb[k] and whole(v, 0, 99) then
+				if v ~= LegacyReverb[k] then r[k] = math.floor(v / 99 * 10000 + 0.5) / 10000 end
+			else
+				warnings[#warnings + 1] = "reverb." .. tostring(k)
+			end
+		end
+		if next(r) ~= nil then
+			effects = effects or {}
+			effects.reverb = r
+		end
+	end
+	perf.effects = effects
+	-- earlier versions' compressor: each TG's, unless the TG has its own
+	if root.compressor ~= nil then
+		local c = to_memory.bool(root.compressor)
+		if c == nil then
+			warnings[#warnings + 1] = "compressor"
+		else
+			for t = 0, tg_count - 1 do
+				local file = type(tgs[t + 1]) == "table" and tgs[t + 1] or {}
+				if file.compressor == nil then perf.tg[t].Compressor = c end
+			end
+		end
 	end
 	for _, s in ipairs(M.extra_schema) do
 		perf[s[2]] = get(root, s, warnings)
@@ -261,8 +290,8 @@ function M.serialize(perf, tg_count, extra, step)
 		if step then step() end
 	end
 	out[#out + 1] = "\t},"
-	for _, item in ipairs(items(M.global_schema, perf)) do
-		out[#out + 1] = "\t" .. item_text(item)
+	if perf.effects and next(perf.effects) ~= nil then
+		out[#out + 1] = "\teffects = " .. datafile.serialize(perf.effects, "\t") .. ","
 	end
 	for _, item in ipairs(items(M.extra_schema, perf)) do
 		out[#out + 1] = "\t" .. item_text(item)

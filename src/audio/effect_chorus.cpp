@@ -25,18 +25,12 @@ static const float Sin120 = 0.8660254f;		// sin (120 degrees)
 static const float Centre = 0.70710678f;	// the centre tap, in each channel
 static const float WetGain = 1.0f / (1.0f + Centre);	// a steady input: unity
 
-static const struct
+const TEffectParameter CChorus::Parameters[CChorus::ParameterUnknown] =
 {
-	float fMin;
-	float fMax;
-	float fDefault;
-}
-Range[CChorus::ParameterUnknown] =
-{
-	{ 0.05f, 5.0f, 0.6f },		// Rate (Hz)
-	{ 0.0f, 5.0f, 2.0f },		// Depth (ms)
-	{ 5.0f, 30.0f, 12.0f },		// Delay (ms)
-	{ 0.0f, 1.0f, 0.0f },		// Level: off
+	{ "rate", 0.05f, 5.0f, 0.6f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
+	{ "depth", 0.0f, 5.0f, 2.0f, 0.1f, "ms", 0, 0 },
+	{ "delay", 5.0f, 30.0f, 12.0f, 0.5f, "ms", 0, 0 },
+	{ "level", 0.0f, 1.0f, 0.0f, 0.01f, "", 0, 0 },	// off
 };
 
 static float Clamp (float fValue, float fMin, float fMax)
@@ -49,16 +43,16 @@ CChorus::CChorus (float32_t fSampleRate)
 	m_fLevel (0.0f),
 	m_fLevelApplied (0.0f)
 {
-	m_Line.Allocate ((unsigned) ((Range[ParameterDelay].fMax + Range[ParameterDepth].fMax)
+	m_Line.Allocate ((unsigned) ((Parameters[ParameterDelay].fMax + Parameters[ParameterDepth].fMax)
 				     * fSampleRate / 1000.0f) + 1);
 
 	for (unsigned i = 0; i < ParameterUnknown; i++)
 	{
-		m_fParameter[i] = Range[i].fDefault;
+		m_fParameter[i] = Parameters[i].fDefault;
 	}
 	for (unsigned i = 0; i < ParameterUnknown; i++)
 	{
-		SetParameter ((TParameter) i, Range[i].fDefault);
+		SetParameter ((TParameter) i, Parameters[i].fDefault);
 	}
 	Clear ();
 }
@@ -73,7 +67,7 @@ void CChorus::SetParameter (TParameter Parameter, float fValue)
 	{
 		return;
 	}
-	fValue = Clamp (fValue, Range[Parameter].fMin, Range[Parameter].fMax);
+	fValue = Clamp (fValue, Parameters[Parameter].fMin, Parameters[Parameter].fMax);
 	m_fParameter[Parameter] = fValue;
 
 	switch (Parameter)

@@ -1,10 +1,11 @@
--- Test of the feedback delay's controls (synth.delay, synth.set_delay, the
+-- Test of the feedback delay's controls (synth.delay, fx.configure, the
 -- delay settings). Run with the console command "test delay". The sound
 -- itself is tested on the host (tests/host/delay/). Each check logs a line
 -- only if it fails; the hash covers every check's name and result. Leaves
 -- the delay as it was.
 
 local S = require "synth"
+local fx = require "fx"
 local config = require "config"
 local hash = require "tests.hash"
 
@@ -27,7 +28,9 @@ function M.run(log)
 	end
 
 	local saved = {}
-	for _, name in ipairs(S.DelayParameters) do saved[name] = S.delay(name) end
+	local names = {}
+	for _, p in ipairs(fx.by_name.delay.params) do names[#names + 1] = p.name end
+	for _, name in ipairs(names) do saved[name] = S.delay(name) end
 
 	-- The defaults (the settings' are the class's): off
 	check("time left", f3(S.delay("time_left")), "375.000")
@@ -51,7 +54,7 @@ function M.run(log)
 	-- The settings
 	local c, w = config.resolve({ delay = { level = 0.5, time_left = 250, ping_pong = 1 } })
 	check("settings warnings", #w, 0)
-	S.set_delay(c.delay)
+	fx.configure(c)
 	check("settings level", f3(S.delay("level")), "0.500")
 	check("settings time", f3(S.delay("time_left")), "250.000")
 	check("settings ping pong", f3(S.delay("ping_pong")), "1.000")
@@ -62,7 +65,8 @@ function M.run(log)
 	      "delay.echo: not a setting; delay.level: \"loud\" is not a number")
 
 	-- Put back
-	for _, name in ipairs(S.DelayParameters) do S.delay(name, saved[name]) end
+	fx.configure(config.current or config.resolve({}))
+	for _, name in ipairs(names) do S.delay(name, saved[name]) end
 	check("restored", f3(S.delay("level")), f3(saved.level))
 
 	log(("%d checks, %d failed"):format(count, failed))

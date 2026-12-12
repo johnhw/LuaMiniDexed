@@ -29,15 +29,10 @@
 --   aftertouch.range       default 99; 0-99
 --   aftertouch.target      default 0; 0-7
 --   voice_data             default ""; 156 hex bytes ("5F 1D 14 ..."), or empty: the bank's voice
--- The effects:
+--   delay_send             default 50; 0-99: the TG's level into the delay
 --   compressor             default true
---   reverb.enabled         default true
---   reverb.size            default 70; 0-99
---   reverb.high_damp       default 50; 0-99
---   reverb.low_damp        default 50; 0-99
---   reverb.low_pass        default 30; 0-99
---   reverb.diffusion       default 65; 0-99
---   reverb.level           default 99; 0-99
+-- effects = { reverb = { size = 0.8, ... }, delay = { ... }, ... }: what
+-- differs from the settings (their reverb, delay, chorus and eq sections).
 -- tools/ini2lua.py converts the performance.ini files of older versions.
 return {
 	tg = {
@@ -218,6 +213,4 @@ return {
 			voice_data = "",
 		},
 	},
-	compressor = true,
-	reverb = { enabled = true, size = 70, high_damp = 50, low_damp = 50, low_pass = 30, diffusion = 65, level = 99 },
 }

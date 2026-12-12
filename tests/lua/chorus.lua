@@ -1,4 +1,4 @@
--- Test of the chorus's controls (synth.chorus, synth.set_chorus, the chorus
+-- Test of the chorus's controls (synth.chorus, fx.configure, the chorus
 -- settings) and of the output's fade (md_fade, which performance loads use).
 -- Run with the console command "test chorus". The sound itself is tested on
 -- the host (tests/host/chorus/). Each check logs a line only if it fails;
@@ -6,6 +6,7 @@
 -- fade as they were.
 
 local S = require "synth"
+local fx = require "fx"
 local N = require "native"
 local config = require "config"
 local hash = require "tests.hash"
@@ -38,7 +39,9 @@ function M.run(log)
 	end
 
 	local saved = {}
-	for _, name in ipairs(S.ChorusParameters) do saved[name] = S.chorus(name) end
+	local names = {}
+	for _, p in ipairs(fx.by_name.chorus.params) do names[#names + 1] = p.name end
+	for _, name in ipairs(names) do saved[name] = S.chorus(name) end
 
 	-- The defaults (the settings' are the class's): off
 	check("rate", f3(S.chorus("rate")), "0.600")
@@ -58,7 +61,7 @@ function M.run(log)
 	-- The settings
 	local c, w = config.resolve({ chorus = { level = 0.5, rate = 1.5 } })
 	check("settings warnings", #w, 0)
-	S.set_chorus(c.chorus)
+	fx.configure(c)
 	check("settings level", f3(S.chorus("level")), "0.500")
 	check("settings rate", f3(S.chorus("rate")), "1.500")
 	check("settings delay", f3(S.chorus("delay")), "12.000")
@@ -68,7 +71,8 @@ function M.run(log)
 	      "chorus.level: \"loud\" is not a number; chorus.width: not a setting")
 
 	-- Put back
-	for _, name in ipairs(S.ChorusParameters) do S.chorus(name, saved[name]) end
+	fx.configure(config.current or config.resolve({}))
+	for _, name in ipairs(names) do S.chorus(name, saved[name]) end
 	check("restored", f3(S.chorus("level")), f3(saved.level))
 
 	-- The fade: at rest 1; out and in again as the audio runs

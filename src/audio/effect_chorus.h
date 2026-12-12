@@ -30,6 +30,7 @@
 #define _effect_chorus_h
 
 #include <arm_math.h>
+#include "effect_param.h"
 #include "delayline.h"
 
 class CChorus
@@ -46,6 +47,9 @@ public:
 					// as loud as the dry)
 		ParameterUnknown
 	};
+
+	// Each parameter's name, range, default, step and unit (effect_param.h)
+	static const TEffectParameter Parameters[ParameterUnknown];
 
 	CChorus (float32_t fSampleRate);
 	~CChorus (void);

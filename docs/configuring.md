@@ -45,7 +45,7 @@ Restart after editing.
 | `sound.chunk_size` | depends | Samples per buffer. Smaller means less latency but more CPU. |
 | `sound.master_volume` | `27` | 0-127. The gain is the square, so 27 is -27 dB, 64 is -12 dB and 127 is full. |
 | `sound.channels_swapped` | `false` | Swap left and right |
-| `sound.compressor` | not set | `true`/`false` forces the compressor; not set: each performance decides |
+| `sound.compressor` | not set | `true`/`false` forces every TG's compressor; not set: each performance decides |
 
 ### Synth engine
 
@@ -57,11 +57,14 @@ Restart after editing.
 
 ### Effects
 
-There are four effects: the reverb, a feedback delay, a chorus and an EQ. The performance
-sets the reverb's size, damping and level. These settings choose the rest:
+There are four effects: the reverb, a feedback delay, a chorus and an EQ. These settings
+are the defaults of every performance. A performance can override any of them (see
+[The format](#the-format)). Values are in real units: ms, Hz, dB, or 0-1.
 
 ```lua
 reverb.type = "dattorro"        -- or "plate" (the default)
+reverb.size = 0.7               -- 0-1; so are high_damp, low_damp, low_pass, diffusion
+reverb.level = 1                -- 0 turns it off
 reverb.dattorro.predelay = 20   -- ms
 
 delay.level = 0.3               -- 0 turns it off
@@ -75,7 +78,22 @@ chorus.rate = 0.6               -- Hz
 chorus.depth = 2                -- ms
 ```
 
-The delay is fed from each TG's reverb send.
+Each effect also has `enabled` (`true` by default). `false` takes it out of the signal
+path without losing its other settings.
+
+The delay is fed from each TG's delay send (`delay_send` in a performance, 50 by default;
+TG menu: Delay-Send). The reverb is fed from each TG's reverb send. `delay.reverb_send`
+sends the echoes on into the reverb.
+
+Effects → Reverb, Delay, Chorus and EQ in the menus edit every parameter.
+
+The order of the effects, and which bus feeds each one, is the *route*. Only Lua sets it
+(see [using_lua.md](using_lua.md#effects)). The default route is: chorus on the TG mix,
+the delay from the delay sends, the reverb from the reverb sends, then the EQ on the
+whole mix.
+
+With `sound.quad_dac_8chan` (8 outputs, one per TG), there are no effects: each TG goes
+out as it is.
 
 The EQ shapes the whole mix, after the other effects. It has five bands: a low
 shelf, three peaks and a high shelf. Each band has a frequency in Hz and a gain in
@@ -222,8 +240,8 @@ These settings set how the system recovers when something goes wrong:
 
 ## Performances
 
-A performance holds every TG's voice, MIDI channel, volume, pan and so on, plus the
-reverb settings. The menus load and save them (Performance → Load / Save). You can also
+A performance holds every TG's voice, MIDI channel, volume, pan and so on, plus any
+effect settings that differ from the settings file. The menus load and save them (Performance → Load / Save). You can also
 edit the files by hand.
 
 ### Where they live
@@ -247,11 +265,18 @@ return {
       detune = 7, note_low = 60 },                                   -- upper half only
     { channel = "off" },                                             -- TG 3
   },
-  reverb = { level = 80, size = 70 },
+  effects = {                                                        -- optional
+    reverb = { size = 0.8, dattorro = { predelay = 12 } },
+    delay = { level = 0.3, time_left = 250 },
+  },
 }
 ```
 
-Anything left out has its default. `src/config/performance.lua` lists every field with
+Anything left out has its default. An effect setting left out is as the settings file
+has it (see [Effects](#effects)). Saving writes only the effect settings that differ.
+Performances from earlier versions had `reverb = { size = 70, ... }` in 0-99, and a
+global `compressor`. These still load: the reverb values become 0-1 and the compressor
+applies to every TG. `src/config/performance.lua` lists every field with
 its range. The useful ones:
 
 | Field | Meaning |
@@ -259,6 +284,8 @@ its range. The useful ones:
 | `bank`, `voice` | Voice bank (0-127) and voice (1-32) |
 | `channel` | 1-16, `"omni"` or `"off"` |
 | `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone |
+| `delay_send` | 0-99: how much of the TG goes to the delay (default 50) |
+| `compressor` | `true` (the default) or `false`: the TG's compressor |
 | `note_low`, `note_high`, `note_shift` | Keyboard split and transpose |
 | `note_filter = { every = 2, offset = 1 }` | Play only every Nth note (here the odd ones) |
 | `delay_ms` | 0-200: the TG sounds this many ms late, to layer it behind another or as a slapback. Decimals are allowed (`0.5`), to the nearest sample. TG menu: Delay, in steps of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms. |

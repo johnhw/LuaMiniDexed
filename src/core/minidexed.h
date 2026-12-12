@@ -45,11 +45,7 @@
 #include "common.h"
 #include "luaapi.h"
 #include "effect_mixer.hpp"
-#include "effect_platervbstereo.h"
-#include "effect_dattorro.h"
-#include "effect_delay.h"
-#include "effect_chorus.h"
-#include "effect_eq.h"
+#include "effects.h"
 #include "net/network.h"
  
 class CMiniDexed
@@ -135,55 +131,10 @@ public:
 	// and the master volume, as text
 	void DumpEngine (int nTG, char *pBuffer, unsigned nSize);
 
-	// The engine's global parameters: must match lua/synth.lua (G, the first
-	// EngineGlobals) and lua/perf.lua (global_schema). Lua keeps the rest.
-	enum TParameter
-	{
-		ParameterCompressorEnable,
-		ParameterReverbEnable,
-		ParameterReverbSize,
-		ParameterReverbHighDamp,
-		ParameterReverbLowDamp,
-		ParameterReverbLowPass,
-		ParameterReverbDiffusion,
-		ParameterReverbLevel,
-		ParameterUnknown
-	};
+	// The effects, their parameters and their route (effects.h)
+	CEffects *GetEffects (void)	{ return &m_Effects; }
 
-	void SetParameter (TParameter Parameter, int nValue);
-
-	// The reverb: the plate (AudioEffectPlateReverb) or Dattorro's
-	// (CDattorroReverb). Both take the performance's reverb parameters
-	// above; a switch silences the new one's tail. Returns the type before.
-	enum TReverbType
-	{
-		ReverbTypePlate,
-		ReverbTypeDattorro,
-		ReverbTypeUnknown
-	};
-	unsigned SetReverbType (unsigned nType);	// ReverbTypeUnknown: only reads
-	// Dattorro's own parameters (CDattorroReverb::TParameter)
-	void SetDattorroParameter (unsigned nParameter, float fValue);
-	float GetDattorroParameter (unsigned nParameter) const;
-
-	// The feedback delay (CFeedbackDelay::TParameter): fed from the reverb's
-	// send, mixed into the output and (by its reverb send) the reverb
-	void SetDelayParameter (unsigned nParameter, float fValue);
-	float GetDelayParameter (unsigned nParameter) const;
-
-	// The chorus (CChorus::TParameter): an insert on the TGs' mix, before
-	// the delay and the reverb are added
-	void SetChorusParameter (unsigned nParameter, float fValue);
-	float GetChorusParameter (unsigned nParameter) const;
-
-	// The equalizer (CEqualizer::TParameter): on the whole mix, after the
-	// effects, before the master volume; out of the path while every gain
-	// is 0 dB
-	void SetEQParameter (unsigned nParameter, float fValue);
-	float GetEQParameter (unsigned nParameter) const;
-
-	// Silences every effect's tail (the reverbs, the delay, the chorus, the
-	// EQ's filters)
+	// Silences every effect's tail, and the TGs' delays
 	void ClearEffects (void);
 
 	// Curves (curves.h, lua/curves.lua). ApplyCurve sets a target (audio
@@ -249,8 +200,8 @@ private:
 
   
 	std::atomic<float32_t> nMasterVolume;
-	float32_t m_fMasterVolumeApplied;	// the gains of the last audio buffer:
-	float32_t m_fReverbLevelApplied;	// a change ramps over the next one
+	float32_t m_fMasterVolumeApplied;	// the gain of the last audio buffer: a
+						// change ramps over the next one
 
 	CUserInterface m_UI;
 
@@ -279,21 +230,11 @@ private:
 	void ChunkDone (unsigned nStartTicks);
 	volatile unsigned m_nChunkMaxMicros;
 
-	AudioEffectPlateReverb* reverb;
-	CDattorroReverb *m_pDattorro;
-	volatile unsigned m_nReverbType;	// TReverbType
-	CFeedbackDelay *m_pDelay;
-	CChorus *m_pChorus;
-	CEqualizer *m_pEQ;
 	AudioStereoMixer<CConfig::AllToneGenerators>* tg_mixer;
-	AudioStereoMixer<CConfig::AllToneGenerators>* reverb_send_mixer;
-
-	CSpinLock m_ReverbSpinLock;
+	CEffects m_Effects;
 
 	CNetwork m_Network;
 
-	bool m_bReverbEnable;		// ParameterReverbEnable (not 0)
-	int m_nReverbLevel;		// ParameterReverbLevel
 	float32_t m_fMasterVolumeSetting;	// nMasterVolume without a curve
 	volatile bool m_bMute;
 	volatile float32_t m_fFadeTarget;

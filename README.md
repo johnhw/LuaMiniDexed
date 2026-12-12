@@ -16,7 +16,8 @@ What this version can do:
 - The menus, MIDI handling, controls and displays are Lua modules that you can read and change.
 - Your own scripts load from the SD card at boot, or over MIDI SysEx while it runs. They can filter or make notes, add menus and actions, and change performances. `examples/scripts/` has transposition, chords, arpeggios and TG spread.
 - A scheduler, event hooks and audio-rate curves let scripts build arpeggiators, LFOs and sweeps. A table interpolator in the C++ audio path allows for smooth audio-rate parameter changes.
-- Each TG can be delayed by 0-50 ms, to layer it just behind another.
+- Each TG can be delayed by 0-200 ms (to the nearest sample), to layer it just behind another.
+- Every effect parameter is in real units (ms, Hz, dB). The settings hold the defaults, and each performance can override them. The menus, MIDI learn and curves reach every parameter, and Lua can reorder and reroute the effects.
 - A failing script falls back to the built-in handling, and MIDI panic or System Reset restores a known good state. 
 - LEDs can be configured system status and MIDI activity.
 - Multiple rotary encoders and GPIO buttons can be used with flexible mapping to any action, including MIDI messages, menu navigation, and Lua script actions.
