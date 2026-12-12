@@ -75,27 +75,29 @@ public:
 	int GetTGParam (unsigned nParam, unsigned nTG) const;
 	void SetMIDIChannel (uint8_t uchChannel, unsigned nTG);
 
-	void KeyUp (int16_t pitch, unsigned nTG);
-	void KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG);
+	// Notes and controls are queued for the TG's core (CDexedAdapter):
+	// nDelayUs after the start of the next chunk, to a 64-frame block
+	void KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs = 0);
+	void KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsigned nDelayUs = 0);
 
 	// A TG's performance controls (luaapi.h md_tg_control). The switches
 	// take 0 or 1; Panic and NotesOff act on 0 only; Refresh applies the
 	// controller values to the voice.
 	enum TTGControl
 	{
-		TGControlSustain,
-		TGControlSostenuto,
-		TGControlHold,
-		TGControlPanic,
-		TGControlNotesOff,
-		TGControlModWheel,
-		TGControlBreath,
-		TGControlFoot,
-		TGControlAftertouch,
-		TGControlRefresh,
-		TGControlUnknown
+		TGControlSustain	= CDexedAdapter::ControlSustain,
+		TGControlSostenuto	= CDexedAdapter::ControlSostenuto,
+		TGControlHold		= CDexedAdapter::ControlHold,
+		TGControlPanic		= CDexedAdapter::ControlPanic,
+		TGControlNotesOff	= CDexedAdapter::ControlNotesOff,
+		TGControlModWheel	= CDexedAdapter::ControlModWheel,
+		TGControlBreath		= CDexedAdapter::ControlBreath,
+		TGControlFoot		= CDexedAdapter::ControlFoot,
+		TGControlAftertouch	= CDexedAdapter::ControlAftertouch,
+		TGControlRefresh	= CDexedAdapter::ControlRefresh,
+		TGControlUnknown	= CDexedAdapter::ControlUnknown
 	};
-	void SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue);
+	void SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs = 0);
 
 	void SetOPMask (uint8_t uchOPMask, uint8_t nTG);
 
@@ -131,6 +133,11 @@ public:
 	// Tests: the engine's own state of a TG, or (nTG < 0) of the effects
 	// and the master volume, as text
 	void DumpEngine (int nTG, char *pBuffer, unsigned nSize);
+	// For the tests: the TG's last events applied (CDexedAdapter::GetApplied)
+	unsigned GetTGApplied (unsigned nTG, uint32_t *pOut, unsigned nMax) const
+	{
+		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetApplied (pOut, nMax) : 0;
+	}
 
 	// The effects, their parameters and their route (effects.h)
 	CEffects *GetEffects (void)	{ return &m_Effects; }
@@ -162,6 +169,7 @@ public:
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
+	unsigned DelayFrames (unsigned nDelayUs) const;
 	void ProcessSound (void);
 	float32_t OutputGain (unsigned nFrames);	// for this buffer
 

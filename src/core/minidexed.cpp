@@ -461,7 +461,7 @@ void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 	default:
 		return;
 	}
-	pTG->ControllersRefresh ();	// the controllers: after each change
+	pTG->ControllersRefreshNow ();	// the controllers: after each change
 }
 
 void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
@@ -487,9 +487,18 @@ void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 	m_Network.SetChannel (uchChannel, nTG);
 }
 
-void CMiniDexed::KeyUp (int16_t pitch, unsigned nTG)
+// A delay in us as frames
+unsigned CMiniDexed::DelayFrames (unsigned nDelayUs) const
 {
-	TRACE (TraceSynth, "keyup tg=%u note=%d", nTG, (int) pitch);
+	return (unsigned) ((uint64_t) nDelayUs * m_pConfig->GetSampleRate () / 1000000);
+}
+
+void CMiniDexed::KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs)
+{
+	if (nDelayUs != 0)
+		TRACE (TraceSynth, "keyup tg=%u note=%d at=%u", nTG, (int) pitch, nDelayUs);
+	else
+		TRACE (TraceSynth, "keyup tg=%u note=%d", nTG, (int) pitch);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -499,13 +508,17 @@ void CMiniDexed::KeyUp (int16_t pitch, unsigned nTG)
 	pitch = ApplyNoteLimits (pitch, nTG);
 	if (pitch >= 0)
 	{
-		m_pTG[nTG]->keyup (pitch);
+		m_pTG[nTG]->keyup (pitch, DelayFrames (nDelayUs));
 	}
 }
 
-void CMiniDexed::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG)
+void CMiniDexed::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsigned nDelayUs)
 {
-	TRACE (TraceSynth, "keydown tg=%u note=%d vel=%u", nTG, (int) pitch, (unsigned) velocity);
+	if (nDelayUs != 0)
+		TRACE (TraceSynth, "keydown tg=%u note=%d vel=%u at=%u", nTG, (int) pitch,
+		       (unsigned) velocity, nDelayUs);
+	else
+		TRACE (TraceSynth, "keydown tg=%u note=%d vel=%u", nTG, (int) pitch, (unsigned) velocity);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -515,7 +528,7 @@ void CMiniDexed::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG)
 	pitch = ApplyNoteLimits (pitch, nTG);
 	if (pitch >= 0)
 	{
-		m_pTG[nTG]->keydown (pitch, velocity);
+		m_pTG[nTG]->keydown (pitch, velocity, DelayFrames (nDelayUs));
 	}
 }
 
@@ -555,7 +568,8 @@ TGControls[CMiniDexed::TGControlUnknown] =
 	{"controllers_refresh", false},
 };
 
-void CMiniDexed::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue)
+void CMiniDexed::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue,
+				unsigned nDelayUs)
 {
 	if (nControl >= TGControlUnknown)
 	{
@@ -572,22 +586,9 @@ void CMiniDexed::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue)
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	CDexedAdapter *pTG = m_pTG[nTG];
-	assert (pTG);
-	uint8_t uchValue = (uint8_t) nValue;
-	switch (nControl)
-	{
-	case TGControlSustain:		pTG->setSustain (nValue != 0);		break;
-	case TGControlSostenuto:	pTG->setSostenuto (nValue != 0);	break;
-	case TGControlHold:		pTG->setHold (nValue != 0);		break;
-	case TGControlPanic:		if (nValue == 0) pTG->panic ();		break;
-	case TGControlNotesOff:		if (nValue == 0) pTG->notesOff ();	break;
-	case TGControlModWheel:		pTG->setModWheel (uchValue);		break;
-	case TGControlBreath:		pTG->setBreathController (uchValue);	break;
-	case TGControlFoot:		pTG->setFootController (uchValue);	break;
-	case TGControlAftertouch:	pTG->setAftertouch (uchValue);		break;
-	case TGControlRefresh:		pTG->ControllersRefresh ();		break;
-	}
+	assert (m_pTG[nTG]);
+	m_pTG[nTG]->Control (nControl, nValue > 255 ? 255 : (uint8_t) nValue,
+			     DelayFrames (nDelayUs));
 }
 
 #ifndef ARM_ALLOW_MULTI_CORE

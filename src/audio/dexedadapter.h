@@ -23,18 +23,53 @@
 
 #include <synth_dexed.h>
 #include <circle/spinlock.h>
+#include <circle/synchronize.h>
 #include <stdint.h>
 
 #define DEXED_OP_ENABLE (DEXED_OP_OSC_DETUNE + 1)
 
-// Some Dexed methods require to be guarded from being interrupted
-// by other Dexed calls. This is done herein.
-
+// A Dexed whose notes and performance controls may be given a delay: they
+// are then queued, and applied by the core that renders the TG, at the
+// 64-frame block (_N_) of the chunk they are due in.
+//
+// An event with no delay is applied at once, on core 0, under the lock
+// that keeps the engine apart from its rendering, as before; unless
+// delayed events are still waiting, when it is queued too (so the order
+// holds). Applying every event on the rendering core would take the notes'
+// set-up (Dx7Note::init) out of core 0 and into the audio budget: measured
+// on a Pi 4, 32 TGs of 24 notes all struck at once took 2876 us, not 1941.
+//
+// The queue has one writer, core 0 (the main loop, and MIDI IRQs: IRQs are
+// masked while an event is written) and one reader, the rendering core.
 class CDexedAdapter : public Dexed
 {
 public:
+	// The performance controls (CMiniDexed::TTGControl has the same values)
+	enum TControl
+	{
+		ControlSustain,
+		ControlSostenuto,
+		ControlHold,
+		ControlPanic,
+		ControlNotesOff,
+		ControlModWheel,
+		ControlBreath,
+		ControlFoot,
+		ControlAftertouch,
+		ControlRefresh,
+		ControlUnknown
+	};
+
 	CDexedAdapter (uint8_t maxnotes, int rate)
-	: Dexed (maxnotes, rate)
+	: Dexed (maxnotes, rate),
+	  m_nHead (0),
+	  m_nTail (0),
+	  m_nDone (0),
+	  m_nDropped (0),
+	  m_nPending (0),
+	  m_nFrame (0),
+	  m_nSeq (0),
+	  m_nApplied (0)
 	{
 	}
 
@@ -45,38 +80,76 @@ public:
 		m_SpinLock.Release ();
 	}
 
-	void keyup (int16_t pitch)
+	// nDelay frames after the start of the next chunk (to the nearest
+	// 64-frame block); 0: at once
+	void keyup (int16_t pitch, unsigned nDelay = 0)
 	{
-		m_SpinLock.Acquire ();
-		Dexed::keyup (pitch);
-		m_SpinLock.Release ();
+		Event (EventKeyUp, (uint8_t) pitch, 0, nDelay);
 	}
 
-	void keydown (int16_t pitch, uint8_t velo)
+	void keydown (int16_t pitch, uint8_t velo, unsigned nDelay = 0)
 	{
-		m_SpinLock.Acquire ();
-		Dexed::keydown (pitch, velo);
-		m_SpinLock.Release ();
+		Event (EventKeyDown, (uint8_t) pitch, velo, nDelay);
 	}
 
-	void getSamples (float32_t* buffer, uint16_t n_samples)
+	void Control (unsigned nControl, uint8_t uchValue, unsigned nDelay = 0)
 	{
-		m_SpinLock.Acquire ();
-		Dexed::getSamples (buffer, n_samples);
-		m_SpinLock.Release ();
+		if (nControl < ControlUnknown)
+		{
+			Event (EventControl, (uint8_t) nControl, uchValue, nDelay);
+		}
 	}
 
-	void ControllersRefresh (void)
+	// At once, under the lock: for the TG parameters, which curves set from
+	// the audio loop (core 1), so not through the queue (core 0 only)
+	void ControllersRefreshNow (void)
 	{
 		m_SpinLock.Acquire ();
 		Dexed::ControllersRefresh ();
 		m_SpinLock.Release ();
 	}
 
-	void setSustain (bool sustain)
+	// The events dropped as the queue was full (a burst of over QueueSize
+	// in one chunk)
+	unsigned GetDropped (void) const { return m_nDropped; }
+
+	// For the tests: the last events applied, each as two words: type << 16
+	// | A << 8 | B (type: 0 key down, 1 key up, 2 control), and the frame it
+	// applied at. Returns how many were applied in all; up to the last
+	// AppliedSize are in pOut (nMax words).
+	static const unsigned AppliedSize = 32;
+	unsigned GetApplied (uint32_t *pOut, unsigned nMax) const
+	{
+		unsigned nCount = m_nApplied;
+		DataMemBarrier ();
+		unsigned nFirst = nCount > AppliedSize ? nCount - AppliedSize : 0;
+		unsigned k = 0;
+		for (unsigned i = nFirst; i < nCount && k + 2 <= nMax; i++)
+		{
+			const TApplied &rA = m_Applied[i % AppliedSize];
+			pOut[k++] = rA.nEvent;
+			pOut[k++] = rA.nFrame;
+		}
+		return nCount;
+	}
+
+	void getSamples (float32_t* buffer, uint16_t n_samples)
 	{
 		m_SpinLock.Acquire ();
-		Dexed::setSustain (sustain);
+		Take ();
+
+		// Apply the events due before each block, and render up to the
+		// block of the next one: in one call when none is due inside the
+		// chunk (Dexed's filter and compressor run on the whole of it)
+		unsigned nPos = 0;
+		while (nPos < n_samples)
+		{
+			unsigned nNext = ApplyDue (nPos, n_samples);
+			Dexed::getSamples (buffer + nPos, (uint16_t) (nNext - nPos));
+			nPos = nNext;
+		}
+
+		m_nFrame += n_samples;
 		m_SpinLock.Release ();
 	}
 
@@ -101,7 +174,239 @@ public:
 	}
 
 private:
+	enum TEventType : uint8_t
+	{
+		EventKeyDown,
+		EventKeyUp,
+		EventControl
+	};
+
+	struct TEvent
+	{
+		uint8_t	 Type;
+		uint8_t	 A;		// the note, or the TControl
+		uint8_t	 B;		// the velocity, or the value
+		uint32_t nTime;		// in the queue: the delay (frames); pending: the frame it is due
+		uint32_t nSeq;		// pending: the order it came in
+	};
+
+	static const unsigned QueueSize = 256;		// a power of 2
+	static const unsigned MaxPending = 128;
+	static const unsigned BlockFrames = _N_;
+
+	// Core 0 (thread or IRQ): at once, or queued
+	void Event (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nDelay)
+	{
+		EnterCritical ();
+		if (nDelay == 0 && m_nTail == m_nDone)	// none waiting
+		{
+			TEvent Now = { uchType, uchA, uchB, 0, 0 };
+			m_SpinLock.Acquire ();
+			Apply (Now, m_nFrame);		// the next chunk's start
+			m_SpinLock.Release ();
+		}
+		else
+		{
+			Push (uchType, uchA, uchB, nDelay);
+		}
+		LeaveCritical ();
+	}
+
+	// IRQs are masked: one writer
+	void Push (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nDelay)
+	{
+		unsigned nTail = m_nTail;
+		if (nTail - m_nHead < QueueSize)
+		{
+			TEvent &rEvent = m_Queue[nTail & (QueueSize-1)];
+			rEvent.Type = uchType;
+			rEvent.A = uchA;
+			rEvent.B = uchB;
+			rEvent.nTime = nDelay;
+			DataMemBarrier ();		// the event before the index
+			m_nTail = nTail + 1;
+		}
+		else
+		{
+			m_nDropped++;
+		}
+	}
+
+	// The rendering core: the queue's events to the pending list, each due
+	// its delay after the start of this chunk
+	void Take (void)
+	{
+		unsigned nHead = m_nHead;
+		unsigned nTail = m_nTail;
+		DataMemBarrier ();			// the index before the events
+		while (nHead != nTail && m_nPending < MaxPending)
+		{
+			TEvent Event = m_Queue[nHead & (QueueSize-1)];
+			nHead++;
+			Event.nTime += m_nFrame;
+			Event.nSeq = m_nSeq++;
+
+			// A panic or notes off drops the note ons still waiting
+			// (queued before it, due later): a strum stops too
+			if (   Event.Type == EventControl
+			    && (Event.A == ControlPanic || Event.A == ControlNotesOff)
+			    && Event.B == 0)
+			{
+				unsigned j = 0;
+				for (unsigned i = 0; i < m_nPending; i++)
+				{
+					const TEvent &rOld = m_Pending[i];
+					if (!(   rOld.Type == EventKeyDown
+					      && (int32_t) (rOld.nTime - Event.nTime) > 0))
+					{
+						m_Pending[j++] = rOld;
+					}
+				}
+				Done (m_nPending - j);
+				m_nPending = j;
+			}
+
+			// A key up is never applied before a key down of its note
+			// that waits (a quick key under a strum): it follows it,
+			// or the note would hang
+			if (Event.Type == EventKeyUp)
+			{
+				for (unsigned i = 0; i < m_nPending; i++)
+				{
+					const TEvent &rOld = m_Pending[i];
+					if (   rOld.Type == EventKeyDown && rOld.A == Event.A
+					    && (int32_t) (rOld.nTime - Event.nTime) > 0)
+					{
+						Event.nTime = rOld.nTime;
+					}
+				}
+			}
+
+			m_Pending[m_nPending++] = Event;
+		}
+		DataMemBarrier ();			// the events read before the slots are freed
+		m_nHead = nHead;
+	}
+
+	// The offset from the chunk's start of the block an event applies at:
+	// its time rounded to the nearest block (past-due: 0)
+	unsigned BlockOf (const TEvent &rEvent) const
+	{
+		int32_t nOffset = (int32_t) (rEvent.nTime - m_nFrame);
+		if (nOffset <= 0)
+		{
+			return 0;
+		}
+		return (((unsigned) nOffset + BlockFrames/2) / BlockFrames) * BlockFrames;
+	}
+
+	// Applies the pending events that are due at block nPos, in time order
+	// (in a tie, the order they came in); returns where the next one is due,
+	// or nEnd
+	unsigned ApplyDue (unsigned nPos, unsigned nEnd)
+	{
+		for (;;)
+		{
+			int nBest = -1;
+			for (unsigned i = 0; i < m_nPending; i++)
+			{
+				if (   BlockOf (m_Pending[i]) <= nPos
+				    && (   nBest < 0
+					|| Earlier (m_Pending[i], m_Pending[nBest])))
+				{
+					nBest = (int) i;
+				}
+			}
+			if (nBest < 0)
+			{
+				break;
+			}
+
+			TEvent Event = m_Pending[nBest];
+			for (unsigned i = (unsigned) nBest; i + 1 < m_nPending; i++)
+			{
+				m_Pending[i] = m_Pending[i+1];
+			}
+			m_nPending--;
+			Apply (Event, m_nFrame + nPos);
+			Done (1);
+		}
+
+		unsigned nNext = nEnd;
+		for (unsigned i = 0; i < m_nPending; i++)
+		{
+			unsigned nBlock = BlockOf (m_Pending[i]);
+			if (nBlock > nPos && nBlock < nNext)
+			{
+				nNext = nBlock;
+			}
+		}
+		return nNext;
+	}
+
+	static bool Earlier (const TEvent &rA, const TEvent &rB)
+	{
+		int32_t nDiff = (int32_t) (rA.nTime - rB.nTime);
+		return nDiff < 0 || (nDiff == 0 && (int32_t) (rA.nSeq - rB.nSeq) < 0);
+	}
+
+	// Queued events that have been applied or dropped
+	void Done (unsigned nCount)
+	{
+		DataMemBarrier ();
+		m_nDone = m_nDone + nCount;
+	}
+
+	void Apply (const TEvent &rEvent, uint32_t nFrame)
+	{
+		TApplied &rA = m_Applied[m_nApplied % AppliedSize];
+		rA.nEvent = (uint32_t) rEvent.Type << 16 | rEvent.A << 8 | rEvent.B;
+		rA.nFrame = nFrame;
+		DataMemBarrier ();
+		m_nApplied = m_nApplied + 1;
+
+		switch (rEvent.Type)
+		{
+		case EventKeyDown:	Dexed::keydown (rEvent.A, rEvent.B);	break;
+		case EventKeyUp:	Dexed::keyup (rEvent.A);		break;
+		case EventControl:
+			switch (rEvent.A)
+			{
+			case ControlSustain:	setSustain (rEvent.B != 0);		break;
+			case ControlSostenuto:	setSostenuto (rEvent.B != 0);		break;
+			case ControlHold:	setHold (rEvent.B != 0);		break;
+			case ControlPanic:	if (rEvent.B == 0) panic ();		break;
+			case ControlNotesOff:	if (rEvent.B == 0) notesOff ();		break;
+			case ControlModWheel:	setModWheel (rEvent.B);			break;
+			case ControlBreath:	setBreathController (rEvent.B);		break;
+			case ControlFoot:	setFootController (rEvent.B);		break;
+			case ControlAftertouch:	setAftertouch (rEvent.B);		break;
+			case ControlRefresh:	ControllersRefresh ();			break;
+			}
+			break;
+		}
+	}
+
 	CSpinLock m_SpinLock;
+
+	TEvent m_Queue[QueueSize];
+	volatile unsigned m_nHead;		// written by the rendering core
+	volatile unsigned m_nTail;		// written by core 0
+	volatile unsigned m_nDone;		// queued events applied or dropped (rendering core)
+	volatile unsigned m_nDropped;
+
+	TEvent m_Pending[MaxPending];		// the rendering core's only
+	unsigned m_nPending;
+	uint32_t m_nFrame;			// frames rendered
+	uint32_t m_nSeq;
+
+	struct TApplied
+	{
+		uint32_t nEvent;
+		uint32_t nFrame;
+	};
+	TApplied m_Applied[AppliedSize];	// GetApplied
+	volatile unsigned m_nApplied;
 };
 
 #endif

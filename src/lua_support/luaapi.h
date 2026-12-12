@@ -163,6 +163,12 @@ extern "C"
 	/* sustain, sostenuto, hold (0/1), panic, notes off (on 0), mod wheel, */ \
 	/* breath, foot, aftertouch (0..127), refresh) */ \
 	X (void, md_tg_control, (unsigned nTG, unsigned nControl, unsigned nValue)) \
+	/* The same, nDelayUs later: after the start of the TG's next chunk, to the */ \
+	/* nearest 64-frame block (1.3 ms at 48 kHz). A panic or notes off drops */ \
+	/* the note ons still waiting. */ \
+	X (void, md_keydown_at, (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)) \
+	X (void, md_keyup_at, (unsigned nTG, int nNote, unsigned nDelayUs)) \
+	X (void, md_tg_control_at, (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)) \
 	/* The TG parameters (core/tgparam.h): md_tg_param sets one (clamped); */ \
 	/* info: 0 if there is no parameter nParam */ \
 	X (void, md_tg_param, (unsigned nTG, unsigned nParam, int nValue)) \
@@ -307,6 +313,10 @@ extern "C"
 	/* Tests */							\
 	X (void, md_net_test_link, (int nState))	/* 0 down, 1 up, -1 real */ \
 	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG < 0: effects */ \
+	/* A TG's last notes and controls applied, two words each (CDexedAdapter:: */ \
+	/* GetApplied): the event, and the frame it applied at. Returns how many */ \
+	/* were applied in all. */ \
+	X (unsigned, md_test_tg_applied, (unsigned nTG, uint32_t *pOut, unsigned nMax)) \
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
 	/* Clock and data levels to a controls encoder, as its pins would */ \
 	X (void, md_test_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData))

@@ -156,6 +156,30 @@ end)
 `sched.every(ms, fn)` repeats until `fn` returns `false`. That is enough for arpeggios
 and slow LFOs. Unloading the script cancels its tasks, and so does a MIDI System Reset.
 
+`sched` runs code from the main loop, so its timing is a few ms. For finer delays,
+`midi.play` takes a fourth argument, a delay in ms: the note is queued for its tone
+generator and starts that much later, to the nearest 1.3 ms (64 samples at 48 kHz).
+That suits strums, flams and humanising:
+
+```lua
+-- Each key strums a major chord: its notes 15 ms apart, plus up to 3 ms
+-- at random, each softer than the last
+local function chord(note) return { note, note + 4, note + 7 } end
+hooks.on("midi.note_on", function(ch, note, vel)
+  for i, n in ipairs(chord(note)) do
+    local late = 15 * (i - 1) + math.random() * 3
+    midi.play(0x90 + ch, n, math.max(1, vel - 10 * (i - 1)), late)
+  end
+  return true    -- the key's own note is not played
+end)
+hooks.on("midi.note_off", function(ch, note)
+  for _, n in ipairs(chord(note)) do midi.play(0x80 + ch, n, 0) end
+  return true
+end)
+```
+
+A panic, or All Notes Off, drops the note ons still waiting.
+
 ## Changing the sound
 
 The `synth` module sets each TG's parameters. TGs are numbered from 0.

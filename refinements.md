@@ -156,3 +156,30 @@ no added cost.
   the worst chunks are 1986 µs (notes on) and 1941 µs (struck again), against 1962
   and 1931 µs before: no added cost.
 
+**Stage 2, C1 (delayed events), with a change of plan.**
+- **What was built first:** every note and control queued, and applied by the
+  rendering core. That moves each note's set-up (`Dx7Note::init`, a few µs) from
+  core 0 into the audio budget. On the Pi 4, at 32 TGs × 24 notes all struck at once,
+  the worst chunk went from 1941 µs to 2876 µs (108%, dropouts).
+- **What was kept:** an event with no delay is applied at once on core 0, under the
+  lock, as before. Only delayed events are queued (lock-free: one writer, core 0 with
+  IRQs masked; one reader, the rendering core). While any are waiting, events with no
+  delay are queued too, so the order holds.
+- **The effect on B3:** it stays for undelayed notes. The lock is the cheaper of the
+  two, as the measurement shows.
+- **Rendering:** a chunk is split into 64-frame blocks only when a delayed event is
+  due inside it, so it is bit-identical when there are none.
+- **The rules:**
+  - Events apply in time order, and in the order queued when times tie.
+  - A key up never applies before a waiting key down of its note (a quick key
+    under a strum).
+  - A panic or All Notes Off drops the note ons still waiting.
+- **The API:**
+  - The natives `md_keydown_at`, `md_keyup_at` and `md_tg_control_at` take a delay
+    in µs.
+  - `midi.play(status, d1, d2, delay_ms)` delays a note.
+  - The in-kernel test `events` covers order, blocks, ties, key-up ordering,
+    panic and `midi.play`.
+- **Tests:** the QEMU suite passes. On the Pi 4 (32 × 24), 1941 µs (notes on) and
+  1931 µs (struck again): the same as before.
+

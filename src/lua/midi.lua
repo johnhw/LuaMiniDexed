@@ -49,6 +49,8 @@ local N = native
 local tuning = require "tuning"
 local S = require "synth"
 local md_keydown, md_keyup, tg_channel = N.md_keydown, N.md_keyup, S.channel
+local md_keydown_at, md_keyup_at = N.md_keydown_at, N.md_keyup_at
+local play_delay = 0	-- us: midi.play's delay, while it plays
 local md_tg_count, md_clock_us = N.md_tg_count, N.md_clock_us
 
 local M = {}
@@ -484,9 +486,11 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 		local s = tgs[tg]
 		if s.note_every > 1 and d1 % s.note_every ~= s.note_offset then return end
 		if kind == NoteOff or d2 == 0 then
-			md_keyup(tg, d1)
+			if play_delay > 0 then md_keyup_at(tg, d1, play_delay)
+			else md_keyup(tg, d1) end
 		elseif d2 <= 127 then
-			md_keydown(tg, d1, d2)
+			if play_delay > 0 then md_keydown_at(tg, d1, d2, play_delay)
+			else md_keydown(tg, d1, d2) end
 		end
 	elseif kind == ControlChange then
 		if n < 3 then return end
@@ -673,15 +677,24 @@ local function message(device, data, n, cable)
 	if hook_lists["midi.after"] then run("midi.after", device, data, n, cable) end
 end
 
--- midi.play(status, d1, d2): the built-in handling of a message, as if it
--- came from device "script", without the hooks
+-- midi.play(status, d1, d2, delay_ms): the built-in handling of a message,
+-- as if it came from device "script", without the hooks. With delay_ms, its
+-- notes sound that much later, to 1.3 ms (a 64-frame block): finer than
+-- sched, for strums, micro-delays and humanising. Other messages act at once.
 local play_buf = ffi.new("uint8_t[3]")
-function M.play(status, d1, d2)
+function M.play(status, d1, d2, delay_ms)
 	play_buf[0], play_buf[1], play_buf[2] = status, d1 or 0, d2 or 0
 	local n = 3
 	local kind = rshift(status, 4)
 	if kind == ProgramChange or kind == ChannelAftertouch then n = 2 end
-	base("script", play_buf, n, 0)
+	if delay_ms and delay_ms > 0 then
+		play_delay = floor(delay_ms * 1000 + 0.5)
+		local ok, err = pcall(base, "script", play_buf, n, 0)
+		play_delay = 0
+		if not ok then error(err, 0) end
+	else
+		base("script", play_buf, n, 0)
+	end
 end
 
 -- debug.midi_dump: each message in the log (not the clock or active

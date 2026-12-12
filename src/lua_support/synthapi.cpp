@@ -131,6 +131,27 @@ void md_tg_control (unsigned nTG, unsigned nControl, unsigned nValue)
 	if (ValidTG (nTG)) s_pSynth->SetTGControl (nTG, nControl, nValue);
 }
 
+void md_keydown_at (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)
+{
+	if (!ValidTG (nTG)) return;
+	EnterCritical ();
+	s_pSynth->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG, nDelayUs);
+	LeaveCritical ();
+}
+
+void md_keyup_at (unsigned nTG, int nNote, unsigned nDelayUs)
+{
+	if (!ValidTG (nTG)) return;
+	EnterCritical ();
+	s_pSynth->KeyUp ((int16_t) nNote, nTG, nDelayUs);
+	LeaveCritical ();
+}
+
+void md_tg_control_at (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)
+{
+	if (ValidTG (nTG)) s_pSynth->SetTGControl (nTG, nControl, nValue, nDelayUs);
+}
+
 void md_master_volume (float fVolume)
 {
 	if (s_pSynth != 0) s_pSynth->SetMasterVolume (fVolume);
@@ -531,6 +552,11 @@ void md_tg_controller (unsigned nTG, unsigned nKind, unsigned nRange, unsigned n
 }
 
 // Tests: the engine's own state of a TG, or of the effects (nTG < 0)
+unsigned md_test_tg_applied (unsigned nTG, uint32_t *pOut, unsigned nMax)
+{
+	return s_pSynth != 0 ? s_pSynth->GetTGApplied (nTG, pOut, nMax) : 0;
+}
+
 void md_test_engine (int nTG, char *pDump, unsigned nSize)
 {
 	if (s_pSynth != 0) s_pSynth->DumpEngine (nTG, pDump, nSize);
