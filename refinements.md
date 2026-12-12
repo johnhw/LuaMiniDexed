@@ -77,8 +77,9 @@ To fix first: each is small.
 
 These are added to `src/patches/`, beside `synth-dexed-tuning.diff`, and applied the same
 way (`Synth_Dexed.mk`, applied once, the build fails if it doesn't apply). Each one:
-- **Changes nothing by default:** sound is bit-identical until a script uses it. The
-  QEMU audio hashes check this.
+- **Changes nothing by default:** sound is bit-identical until a script uses it. That
+  holds by construction: the original code runs while the feature is unused. The QEMU
+  suite does not capture audio, so it does not check this.
 - **Costs nothing when unused:** a branch per voice per block at most. The load test
   measures it.
 - **Is one patch per feature**, so any of them can be dropped or sent upstream.
@@ -98,8 +99,7 @@ the algorithms, the filter (PluginFx), and the msfa/MkI/OPL engines.
 ## 6. Order
 
 Each stage is committed and tested on its own. For the engine stages: the QEMU suite
-must still pass (bit-identical by default), and `tests/hw/load.sh` on the Pi must show
-no added cost.
+must still pass, and `tests/hw/load.sh` on the Pi must show no added cost.
 
 1. **Fixes:** E1 (B1, B2) and E2, then B4 and B5.
 2. **C1, the event queue:** it removes B3 and is the base for timing features. A
@@ -203,4 +203,39 @@ no added cost.
 - **R5:** `console stats` adds the temperature, the clock (and its most), the guard's
   state, the voices per TG, and the voices sounding and down per TG.
 - **Tests:** the QEMU suite passes. On the Pi 4 (32 × 24), 1951 µs and 1934 µs.
+
+**Stage 4, E3 per-note gain and pitch.**
+- **The patch:** `synth-dexed-notes.diff`.
+  - `ProcessorVoice` gets a `gain`, ramped over one 64-frame block from where the
+    last block ended. The original mixing loop runs when both ends are 1.
+  - `Dx7Note` gets a `pitch_offset_`, added to `pitch_mod`, so fixed-frequency
+    operators don't move.
+  - Both are set by key with `setNoteGain` and `setNotePitch`, for the live voices
+    on that key, and reset when a voice takes a new note.
+  - There's no lock: they're single-word writes that the renderer only reads.
+- **MiniDexed:**
+  - `md_note_gain` (0 to 8) and `md_note_pitch` (semitones, ±48) apply the TG's
+    note limits and shift, like notes do.
+  - `md_voice` gains `gain` and `pitch`.
+  - `md_tg_peak(tg)` reads a TG's last chunk, as a meter.
+- **Lua:** `expression.lua` has `note_gain`, `note_pitch`, `tgs(ch)` and
+  `poly_pressure(depth_db, curve)`, a hook on `midi.poly_aftertouch`. The example
+  `mpe.lua`:
+  - applies per-channel bend and pressure to that channel's notes;
+  - re-applies a channel's last bend and pressure to its new notes in `midi.after`,
+    since an MPE controller sends them before the note on.
+- **Tests:** the in-kernel test `expression` checks:
+  - gain 0.5 halves the TG's peak;
+  - the voice shows its gain and pitch;
+  - the other key is untouched, and the pitch is clamped;
+  - a new note starts afresh;
+  - poly pressure works, and switches off.
+
+  `mpe.lua` was checked by hand in QEMU: a bend before the note on, a second channel,
+  pressure, and the master channel. Bit-identity by default isn't checked by any test
+  (the suite has no audio capture); it holds by construction, since the unchanged
+  code runs whenever the gain is 1 and the offset 0.
+- **Load:** the QEMU suite passes. On the Pi 4 (32 × 24), 1961 µs (notes on), 1947 µs
+  (struck again) and 1790 µs (held), against 1941–1986, 1931–1941 and 1745–1776: within
+  noise, and at most 1–2% for the gain check per voice and block.
 

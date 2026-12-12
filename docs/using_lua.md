@@ -208,7 +208,26 @@ local v = synth.voice_info(0, 3)              -- its voice 4
 ```
 
 The console's `stats` command shows the voices sounding per TG, with the CPU's
-temperature and clock.
+temperature and clock. `native.md_tg_peak(tg)` is the peak of the TG's last audio
+chunk, for a meter.
+
+### Per-note expression
+
+Each note playing can have its own level and pitch, on top of the TG's. The
+`expression` module sets them by key, for as long as the note plays:
+
+```lua
+local expression = require "expression"
+
+expression.note_gain(0, 60, 0.5)     -- TG 1's middle C at half level (ramped over 1.3 ms)
+expression.note_pitch(0, 60, 0.25)   -- and a quarter tone sharp
+expression.poly_pressure(6)          -- poly aftertouch: each key up to +6 dB
+expression.poly_pressure(nil)        -- off again
+```
+
+A note starts with neither, so set them after its note on. `examples/scripts/mpe.lua`
+uses them for MPE controllers: each channel's pitch bend and pressure act on its own
+notes.
 
 ### Effects
 

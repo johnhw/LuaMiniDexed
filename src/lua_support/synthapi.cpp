@@ -152,6 +152,16 @@ void md_tg_control_at (unsigned nTG, unsigned nControl, unsigned nValue, unsigne
 	if (ValidTG (nTG)) s_pSynth->SetTGControl (nTG, nControl, nValue, nDelayUs);
 }
 
+void md_note_gain (unsigned nTG, int nNote, float fGain)
+{
+	if (ValidTG (nTG)) s_pSynth->SetNoteGain ((int16_t) nNote, nTG, fGain);
+}
+
+void md_note_pitch (unsigned nTG, int nNote, float fSemitones)
+{
+	if (ValidTG (nTG)) s_pSynth->SetNotePitch ((int16_t) nNote, nTG, fSemitones);
+}
+
 void md_master_volume (float fVolume)
 {
 	if (s_pSynth != 0) s_pSynth->SetMasterVolume (fVolume);
@@ -523,18 +533,26 @@ int md_voice_info (unsigned nTG, unsigned nVoice, md_voice *pInfo)
 {
 	int nNote = -1;
 	bool bDown = false, bSustained = false, bSounding = false;
-	float fLevel = 0.0f;
+	float fLevel = 0.0f, fGain = 1.0f, fPitch = 0.0f;
 	if (   s_pSynth == 0 || pInfo == 0
-	    || !s_pSynth->GetVoiceInfo (nTG, nVoice, nNote, bDown, bSustained, bSounding, fLevel))
+	    || !s_pSynth->GetVoiceInfo (nTG, nVoice, nNote, bDown, bSustained, bSounding, fLevel,
+					fGain, fPitch))
 	{
 		return 0;
 	}
+	pInfo->gain = fGain;
+	pInfo->pitch = fPitch;
 	pInfo->note = nNote;
 	pInfo->down = bDown;
 	pInfo->sustained = bSustained;
 	pInfo->sounding = bSounding;
 	pInfo->level = fLevel;
 	return 1;
+}
+
+float md_tg_peak (unsigned nTG)
+{
+	return s_pSynth != 0 ? s_pSynth->GetTGPeak (nTG) : 0.0f;
 }
 
 unsigned md_cpu_temperature (void)

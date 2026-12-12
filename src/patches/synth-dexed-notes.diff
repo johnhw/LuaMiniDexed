@@ -1,0 +1,165 @@
+diff --git a/src/dexed.cpp b/src/dexed.cpp
+index a0ee5a5..7791b05 100644
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -85,6 +85,8 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
+       voices[i].held = false;
+       voices[i].live = false;
+       voices[i].key_pressed_timer = 0;
++      voices[i].gain = 1.0f;
++      voices[i].gain_now = 1.0f;
+     }
+   }
+   else
+@@ -212,10 +214,26 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
+       {
+         voices[note].dx7_note->compute(audiobuf.get(), lfovalue, lfodelay, &controllers);
+ 
+-        for (uint8_t j = 0; j < _N_; ++j)
++        float g0 = voices[note].gain_now, g1 = voices[note].gain;
++        if (g0 == 1.0f && g1 == 1.0f)
+         {
+-          buffer[i + j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0;
+-          audiobuf.get()[j] = 0;
++          for (uint8_t j = 0; j < _N_; ++j)
++          {
++            buffer[i + j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0;
++            audiobuf.get()[j] = 0;
++          }
++        }
++        else
++        {
++          // MiniDexed: the note's gain, from where the last block ended
++          float step = (g1 - g0) / _N_;
++          for (uint8_t j = 0; j < _N_; ++j)
++          {
++            g0 += step;
++            buffer[i + j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0 * g0;
++            audiobuf.get()[j] = 0;
++          }
++          voices[note].gain_now = g1;
+         }
+       }
+     }
+@@ -237,6 +255,30 @@ void Dexed::getSamples(int16_t* buffer, uint16_t n_samples)
+   arm_float_to_q15(tmp, (q15_t*)buffer, n_samples);
+ }
+ 
++// MiniDexed: a voice's own gain and pitch offset (setNoteGain, setNotePitch)
++void Dexed::resetNoteControls(uint8_t v)
++{
++  voices[v].gain = 1.0f;
++  voices[v].gain_now = 1.0f;
++  voices[v].dx7_note->setPitchOffset(0);
++}
++
++void Dexed::setNoteGain(uint8_t pitch, float gain)
++{
++  pitch += data[144] - TRANSPOSE_FIX;
++  for (uint8_t i = 0; i < used_notes; i++)
++    if (voices[i].live && voices[i].midi_note == pitch)
++      voices[i].gain = gain;
++}
++
++void Dexed::setNotePitch(uint8_t pitch, int32_t offset)
++{
++  pitch += data[144] - TRANSPOSE_FIX;
++  for (uint8_t i = 0; i < used_notes; i++)
++    if (voices[i].live && voices[i].midi_note == pitch)
++      voices[i].dx7_note->setPitchOffset(offset);
++}
++
+ // MiniDexed: the voice a new note takes, in polyphonic mode. Of the voices
+ // whose key is up (and not held by sostenuto): one that has never played,
+ // then one released (not sustained or held), then any, and of those the
+@@ -308,6 +350,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
+         voices[i].live = true;
+         voices[i].dx7_note->init(data, pitch, velo, pitch, porta, &controllers);
+         voices[i].key_pressed_timer = ++keyOrder;
++        resetNoteControls(i);
+         return;
+       }
+     }
+@@ -382,6 +425,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
+       if ( data[136] )
+         voices[note].dx7_note->oscSync();
+       voices[note].key_pressed_timer = ++keyOrder;
++      resetNoteControls(note);
+       keydown_counter++;
+       break;
+     }
+diff --git a/src/dexed.h b/src/dexed.h
+index 421b70b..3c78361 100644
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -61,6 +61,8 @@ struct ProcessorVoice {
+   bool live;
+   uint32_t key_pressed_timer;
+   Dx7Note *dx7_note;
++  float gain;      // MiniDexed: the note's own gain (setNoteGain), 1: none
++  float gain_now;  // the gain the last block ended at (it ramps over a block)
+ };
+ 
+ enum DexedVoiceOPParameters {
+@@ -217,6 +219,11 @@ class Dexed
+     // Sound methods
+     void keyup(uint8_t pitch);
+     void keydown(uint8_t pitch, uint8_t velo);
++    // MiniDexed: the voices playing a key (its key down, or still sounding)
++    // get their own gain (1: as played) or pitch offset (logfreq: 1 << 24
++    // an octave; 0: none), until they take a new note
++    void setNoteGain(uint8_t pitch, float gain);
++    void setNotePitch(uint8_t pitch, int32_t offset);
+     void setSustain(bool sustain);
+     bool getSustain(void);
+     void setSostenuto(bool sostenuto);
+@@ -376,6 +383,7 @@ class Dexed
+     int16_t currentNote;
+     uint32_t keyOrder;  // MiniDexed: counts key presses, for key_pressed_timer
+     uint8_t chooseVoice(void);
++    void resetNoteControls(uint8_t v);
+     bool sustain;
+     bool sostenuto;
+     bool hold;
+diff --git a/src/dx7note.cpp b/src/dx7note.cpp
+index 8893bf6..87fb123 100644
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -168,6 +168,7 @@ static const uint32_t ampmodsenstab[] = {
+ };
+ 
+ Dx7Note::Dx7Note() {
++  pitch_offset_ = 0;
+   for (int op = 0; op < 6; op++) {
+     params_[op].phase = 0;
+     params_[op].gain_out = 0;
+@@ -238,6 +239,7 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
+   pmod_2 = abs(pmod_2);
+   int32_t pitch_mod = std::max(pmod_1, pmod_2);
+   pitch_mod = pitchenv_.getsample() + (pitch_mod * (senslfo < 0 ? -1 : 1));
++  pitch_mod += pitch_offset_;  // MiniDexed: the note's own (0: none)
+ 
+   // ---- PITCH BEND ----
+   int pitchbend = ctrls->values_[kControllerPitch];
+diff --git a/src/dx7note.h b/src/dx7note.h
+index ff8f811..843aff0 100644
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -57,6 +57,9 @@ class Dx7Note {
+     // MiniDexed: the loudest of the operators in mask (carriers), as each
+     // was last computed (Q24 log level): for choosing a voice to reuse
+     int32_t loudness(uint8_t mask) const;
++    // MiniDexed: added to the pitch modulation (logfreq), 0: none
++    void setPitchOffset(int32_t offset) { pitch_offset_ = offset; }
++    int32_t getPitchOffset(void) const { return pitch_offset_; }
+     void transferState(Dx7Note& src);
+     void transferSignal(Dx7Note &src);
+     void transferPortamento(Dx7Note &src);
+@@ -81,6 +84,7 @@ class Dx7Note {
+     int porta_gliss_;
+     int32_t porta_curpitch_[6];
+     int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
++    int32_t pitch_offset_;  // MiniDexed: setPitchOffset
+ };
+ 
+ #endif

@@ -131,7 +131,7 @@ public:
 
 	// Voice nVoice: false if it is beyond those in use
 	bool GetVoiceInfo (unsigned nVoice, int &rNote, bool &rDown, bool &rSustained,
-			   bool &rSounding, float &rLevel)
+			   bool &rSounding, float &rLevel, float &rGain, float &rPitch)
 	{
 		m_SpinLock.Acquire ();
 		bool bOK = nVoice < used_notes;
@@ -141,6 +141,8 @@ public:
 			uint8_t uchCarriers = FmCore::get_carrier_operators (data[134]);
 			// the key (Dexed keeps it with the voice's transpose)
 			rNote = rV.live ? rV.midi_note - (data[144] - TRANSPOSE_FIX) : -1;
+			rGain = rV.gain;
+			rPitch = rV.dx7_note->getPitchOffset () * (12.0f / 16777216.0f);
 			rDown = rV.live && rV.keydown;
 			rSustained = rV.live && (rV.sustained || rV.sostenuted || rV.held);
 			rLevel = rV.live ? rV.dx7_note->loudness (uchCarriers) / (float) (1 << 24) : 0.0f;

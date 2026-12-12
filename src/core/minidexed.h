@@ -79,6 +79,9 @@ public:
 	// nDelayUs after the start of the next chunk, to a 64-frame block
 	void KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs = 0);
 	void KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsigned nDelayUs = 0);
+	// A note's own gain and pitch offset (Dexed::setNoteGain, setNotePitch)
+	void SetNoteGain (int16_t pitch, unsigned nTG, float fGain);
+	void SetNotePitch (int16_t pitch, unsigned nTG, float fSemitones);
 
 	// A TG's performance controls (luaapi.h md_tg_control). The switches
 	// take 0 or 1; Panic and NotesOff act on 0 only; Refresh applies the
@@ -120,11 +123,14 @@ public:
 		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetVoiceCount (rDown) : 0;
 	}
 	bool GetVoiceInfo (unsigned nTG, unsigned nVoice, int &rNote, bool &rDown,
-			   bool &rSustained, bool &rSounding, float &rLevel)
+			   bool &rSustained, bool &rSounding, float &rLevel, float &rGain,
+			   float &rPitch)
 	{
 		return    nTG < m_nToneGenerators
-		       && m_pTG[nTG]->GetVoiceInfo (nVoice, rNote, rDown, rSustained, rSounding, rLevel);
+		       && m_pTG[nTG]->GetVoiceInfo (nVoice, rNote, rDown, rSustained, rSounding,
+						    rLevel, rGain, rPitch);
 	}
+	float GetTGPeak (unsigned nTG) const;
 
 	// The curves stopped, every TG silent and in equal temperament (a full
 	// reset, before Lua is started again: synth.boot() sets the defaults)

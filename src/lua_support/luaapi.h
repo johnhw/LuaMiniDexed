@@ -111,6 +111,8 @@ class CUserInterface;
 		int sustained;		/* 1: by sustain, sostenuto or hold */ \
 		int sounding;		/* 1: not yet silent */		\
 		float level;		/* log2, 0 silent (1 step: 6 dB) */ \
+		float gain;		/* its own (md_note_gain), 1: none */ \
+		float pitch;		/* its own (md_note_pitch), semitones */ \
 	} md_voice;
 
 extern "C"
@@ -179,6 +181,11 @@ extern "C"
 	X (void, md_keydown_at, (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)) \
 	X (void, md_keyup_at, (unsigned nTG, int nNote, unsigned nDelayUs)) \
 	X (void, md_tg_control_at, (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)) \
+	/* One note's own gain (1: as played; it ramps over 64 frames) and pitch */ \
+	/* offset (semitones), for the voices playing the key (down, or still */ \
+	/* sounding), until they take a new note: poly aftertouch, per-note bends */ \
+	X (void, md_note_gain, (unsigned nTG, int nNote, float fGain)) \
+	X (void, md_note_pitch, (unsigned nTG, int nNote, float fSemitones)) \
 	/* The TG parameters (core/tgparam.h): md_tg_param sets one (clamped); */ \
 	/* info: 0 if there is no parameter nParam */ \
 	X (void, md_tg_param, (unsigned nTG, unsigned nParam, int nValue)) \
@@ -256,6 +263,8 @@ extern "C"
 	/* 0 if there is no such voice */ \
 	X (unsigned, md_voice_count, (unsigned nTG, unsigned *pDown)) \
 	X (int, md_voice_info, (unsigned nTG, unsigned nVoice, md_voice *pInfo)) \
+	/* The peak of a TG's last chunk (0..1 and more: before the mixer), a meter */ \
+	X (float, md_tg_peak, (unsigned nTG)) \
 	\
 	/* Hardware (synthapi.cpp). GPIO (support/gpio.h): read: an input with */ \
 	/* pull-up (an output reads back its level), -1: bad pin; write: makes */ \

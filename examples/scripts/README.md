@@ -77,5 +77,6 @@ The other examples:
 | `spread.lua` | Copies a reference TG to the TGs after it, detuned and panned either side (menu: Spread) |
 | `autochord.lua` | Each key plays a chord: major, minor, 7th... (menu: Chord) |
 | `arpeggio.lua` | A basic arpeggiator: up, down, up/down, random, played; tempo, steps, octaves, gate (menu: Arpeggio) |
+| `mpe.lua` | MPE-style expression: each channel's pitch bend and pressure bend and swell only its own notes (TGs on Omni) |
 
 Each saves its settings with the performance.

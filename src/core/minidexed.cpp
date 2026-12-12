@@ -532,6 +532,43 @@ void CMiniDexed::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsigne
 	}
 }
 
+// The peak of the TG's last chunk, as rendered (read while the next may
+// be: a meter)
+float CMiniDexed::GetTGPeak (unsigned nTG) const
+{
+	if (nTG >= m_nToneGenerators) return 0.0f;
+	unsigned nFrames = m_nFramesToProcess;
+	if (nFrames > CConfig::MaxChunkSize) nFrames = CConfig::MaxChunkSize;
+	float fPeak = 0.0f;
+	for (unsigned i = 0; i < nFrames; i++)
+	{
+		float f = fabsf (m_OutputLevel[nTG][i]);
+		if (f > fPeak) fPeak = f;
+	}
+	return fPeak;
+}
+
+void CMiniDexed::SetNoteGain (int16_t pitch, unsigned nTG, float fGain)
+{
+	if (nTG >= m_nToneGenerators) return;
+	pitch = ApplyNoteLimits (pitch, nTG);
+	if (pitch < 0) return;
+	if (!(fGain >= 0.0f)) fGain = 0.0f;		// also NaN
+	if (fGain > 8.0f) fGain = 8.0f;			// +18 dB
+	m_pTG[nTG]->setNoteGain ((uint8_t) pitch, fGain);
+}
+
+// Semitones to logfreq (1 << 24 an octave), within 4 octaves
+void CMiniDexed::SetNotePitch (int16_t pitch, unsigned nTG, float fSemitones)
+{
+	if (nTG >= m_nToneGenerators) return;
+	pitch = ApplyNoteLimits (pitch, nTG);
+	if (pitch < 0) return;
+	if (!(fSemitones >= -48.0f)) fSemitones = -48.0f;
+	if (fSemitones > 48.0f) fSemitones = 48.0f;
+	m_pTG[nTG]->setNotePitch ((uint8_t) pitch, (int32_t) lrintf (fSemitones * (16777216.0f / 12.0f)));
+}
+
 int16_t CMiniDexed::ApplyNoteLimits (int16_t pitch, unsigned nTG)
 {
 	assert (nTG < CConfig::AllToneGenerators);

@@ -15,7 +15,8 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #   tuning: a tuning table per instance (microtuning, Dexed::setTuning)
 #   voices: which voice a new note takes (a silent or the quietest
 #           released one), and the oldest-note steal fixed
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices,$(abspath patches/synth-dexed-$(p).diff))
+#   notes:  a gain and a pitch offset per note (setNoteGain, setNotePitch)
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)
