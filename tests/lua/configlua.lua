@@ -204,7 +204,7 @@ function M.run(log)
 		'performance.select_channel: 17 is not 1-16, "omni" or "off"',
 		"display.type: true is not one of none, hd44780, ssd1306, st7789",
 		"display.columns: 99 is not a whole number from 1 to 40: 40",
-		'controls.encoders: a table is not a list (8 at most) of { clock = pin, data = pin, turn = "action" [, switch = pin, press_turn, click, double_click, long_press, hold = "action", hold_time = ms, resolution] }',
+		'controls.encoders: a table is not a list (8 at most) of { clock = pin, data = pin, turn = "action" [, switch = pin, press_turn, click, double_click, long_press, hold, press, release = "action", hold_time = ms, resolution] }',
 		'network.ip_address: "300.1.1.1" is not an IP address ("a.b.c.d")',
 		'network.subnet_mask: a table is not an IP address ("a.b.c.d")',
 		"reset_button.pin: 0 is not a GPIO pin, 1-53",
