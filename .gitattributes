@@ -1,0 +1,16 @@
+# Text files are kept with LF line endings, in the repository and when
+# checked out (on Windows too, and through Dropbox), since the build, the
+# scripts and the Pi all expect LF.
+* text=auto eol=lf
+
+# Binary files (git also detects these; listed so they are never touched)
+*.gz binary
+*.syx binary
+*.img binary
+*.bin binary
+*.elf binary
+*.dat binary
+*.dtb binary
+*.dtbo binary
+*.png binary
+*.jpg binary
