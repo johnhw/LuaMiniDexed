@@ -153,6 +153,11 @@ the panic messages (CC 120, 121 and 123, System Reset) reach every TG whatever i
 inputs. A panic CC on any channel also reaches the TGs whose channel is off, which only
 scripts play. The performance keeps this as `device`, and the TG menu has a Device item.
 
+MIDI waits in a queue of 512 messages until the main loop takes it. If it comes in faster
+than that, newer messages are dropped (`md_ev_dropped()` counts them), but the last 64
+places are kept for note offs, pedal releases and panics, so a burst cannot leave notes
+stuck.
+
 ### Delays and echoes
 
 `sched` runs code later. `midi.play` plays a message as if it had come in, but without

@@ -81,6 +81,10 @@ void CLuaAPI::Register (lua_State *L)
 static const unsigned MaxDevices = 16;
 static const unsigned EventQueueSize = 512;		// power of 2
 static const unsigned LongBufferSize = 16384;		// power of 2
+// The queue's last entries take only the messages that end sound (below):
+// a burst of other messages (a controller sweep, say) that fills the queue
+// cannot leave notes stuck
+static const unsigned EventReserve = 64;
 
 static const unsigned MaxDeviceName = 32;
 static char s_DeviceNames[MaxDevices][MaxDeviceName];
@@ -132,6 +136,46 @@ bool CLuaAPI::PushRaw (unsigned nDevice, unsigned nKind, const uint8_t *pData, s
 	return Push (nDevice, nKind, pData, nLength, 0);
 }
 
+// Note off (or on with velocity 0), a pedal let go (CC 64, 66, 67 or 69
+// under 64), the panic CCs (120, 121, 123), System Reset
+static bool EndsSound (unsigned nKind, const uint8_t *pMessage, size_t nLength)
+{
+	if (nKind != MD_EV_MIDI)
+	{
+		return false;
+	}
+
+	uint8_t uchStatus = pMessage[0];
+	switch (uchStatus & 0xF0)
+	{
+	case 0x80:
+		return true;
+
+	case 0x90:
+		return nLength >= 3 && pMessage[2] == 0;
+
+	case 0xB0:
+		if (nLength < 3)
+		{
+			return false;
+		}
+		switch (pMessage[1])
+		{
+		case 120: case 121: case 123:
+			return true;
+
+		case 64: case 66: case 67: case 69:
+			return pMessage[2] < 64;
+
+		default:
+			return false;
+		}
+
+	default:
+		return uchStatus == 0xFF;
+	}
+}
+
 bool CLuaAPI::Push (unsigned nDevice, unsigned nKind, const uint8_t *pMessage,
 		    size_t nLength, unsigned nCable)
 {
@@ -143,7 +187,10 @@ bool CLuaAPI::Push (unsigned nDevice, unsigned nKind, const uint8_t *pMessage,
 	EnterCritical ();
 
 	bool bLong = nLength > sizeof (((md_event *) 0)->data);
-	if (   s_nEventIn - s_nEventOut >= EventQueueSize
+	unsigned nUsed = s_nEventIn - s_nEventOut;
+	if (   nUsed >= EventQueueSize
+	    || (   nUsed >= EventQueueSize - EventReserve
+		&& !EndsSound (nKind, pMessage, nLength))
 	    || (bLong && s_nLongIn - s_nLongOut + nLength > LongBufferSize))
 	{
 		s_nDropped++;

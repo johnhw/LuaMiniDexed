@@ -4,7 +4,8 @@
 -- Notes come in on umidi1 (md_midi_inject); TG 0 plays them or not as its
 -- devices say (md_test_tg_applied: the key downs applied). Messages played
 -- by scripts and the panic CCs reach it whatever its devices; midi.input
--- is routed as from its device; a panic CC
+-- is routed as from its device; a burst that fills the input queue leaves
+-- no note down; a panic CC
 -- on any channel reaches a TG whose channel is off. Leaves TG 0 taking any
 -- device, silent.
 
@@ -118,6 +119,22 @@ function M.run(log)
 	check(not input(nil, 70), "midi.input: not from another device")
 	midi.tg_device(0, "")
 	hooks.off("midi.in", hook)
+
+	-- a burst that fills the input queue: the note offs after it still get
+	-- in (the queue keeps room for them), no key left down
+	local buf = ffi.new("uint8_t[3]")
+	local function put(a, b, c) buf[0], buf[1], buf[2] = a, b, c; N.md_midi_inject("umidi1", buf, 3, 0) end
+	local dropped = N.md_ev_dropped()
+	for note = 72, 81 do put(on, note, 100) end
+	for i = 1, 600 do put(0xB0 + ch, 1, i % 128) end
+	for note = 72, 81 do put(off, note, 0) end
+	events.drain()
+	wait_ms(10)
+	events.drain()
+	local _, stuck = synth.voice_count(0)
+	check(N.md_ev_dropped() > dropped, "a burst: some messages dropped")
+	check(stuck == 0, "a burst: no note left down")
+	inject(0xB0 + ch, 1, 0)
 
 	-- a TG whose channel is off (scripts play it): a panic CC on any
 	-- channel reaches it; a TG on another channel it does not
