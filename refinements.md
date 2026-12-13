@@ -411,4 +411,53 @@ and 4k of that is networking.
   too), and the menu walk takes direct routes. The parameter changes are otherwise the
   same, line for line, and the performance files the walk saves are unchanged.
 
+### 9.7 Hardware test pass (Pi 4)
 
+Run over FTP (there is no serial console): a test script as `lua/startup.lua`, its
+results written to the card. The card's own settings and performances were put back
+after each run.
+
+**Equivalence.** Every in-kernel test (tests/lua) ran on the Pi with QEMU-like
+settings. All passed. The hashes for config, configlua, patch, perf and voices differ
+from QEMU's because of the environment: Wi-Fi/I2S settings, the Pi 4's default
+polyphony and the card's own banks.
+
+**Under play** (the card's settings, 16 TGs, 32 voices each, 256 notes held):
+
+| Phase | Longest chunk | Longest main-loop tick | Result |
+|---|---|---|---|
+| idle | 169 us (6%) | 1.1 ms | |
+| voices 32/8/2/full x10 | 747 us | 1.1 ms | no TG over its count |
+| `config.set` x200 | 877 us | 3.6 ms | 0 errors |
+| effects routes x40 | 979 us | 1.0 ms | 0 errors |
+| panic, CC 120 + 123 | 1127 us (42%) | 1.2 ms | 512 voices silent in 4.9 ms |
+| checkpoint save/restore x30 | 680 us | 50 ms | 0 errors |
+| every performance (122) | 781 us | 37 ms | longest load 97 ms |
+| program changes, 27 banks | 166 us | 9.4 ms | 0 errors |
+| performance save x5 + delete | 672 us | 54 ms | all saved and deleted |
+
+No audio overruns and no faults in any phase. Lua memory stayed between 1.7 and 3.7 MB.
+
+**Bugs found and fixed:**
+- A 16 KB card write took over a second. The watchdog stopped Lua and the kernel
+  reset it. Card I/O now kicks the watchdog, and a tick the watchdog stops is
+  tolerated twice before a reset (88afbd3, bf83196).
+- With the card's performance (TGs 3-16 on channel off), CC 120 on every channel
+  left the notes that scripts played on those TGs sounding. A panic CC now reaches
+  channel-off TGs (bf83196).
+- Two tests depended on the order they ran in (fdf5a68).
+- The Pi had no MIDI device, so the hook robustness checks injected nothing.
+  `midi.input` now feeds a message through the hooks and routing as if from a device.
+
+**Open: the Pi lost the network after full resets.** Four full resets in a row
+worked, each about 270 ms plus the script's 5 s wait. Shortly after the fourth, the
+Pi stopped answering on Wi-Fi, even to ping, and did not come back. It needs a power
+cycle. QEMU did not reproduce it: 20 resets with the network, FTP, syslog and UDP
+MIDI up showed a steady C heap (`md_heap_free`). Wi-Fi cannot be emulated. The
+runner now saves the log to the card every 5 s, so the next occurrence leaves a
+trace. To find out after the power cycle: was the synth still sounding (the network
+alone lost), or was the whole kernel stuck?
+
+**Still to run on the Pi:** the erroring and looping hook checks through
+`midi.input` (they passed on QEMU), the resets again with the log, the load test
+at 16x32 and with the CPU guard, and the soaks.
