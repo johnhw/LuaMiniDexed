@@ -518,8 +518,12 @@ local function load_current()
 end
 
 -- Writes text to path, M.WriteChunk bytes per step
+-- Written to path .. ".tmp" over several passes, then put in place of
+-- the old file in one pass: a reset (or a Lua failure) part way through
+-- leaves the old file whole, not cut short
 local function write_file(path, text)
-	local f = io.open(path, "wb")
+	local tmp = path .. ".tmp"
+	local f = io.open(tmp, "wb")
 	if not f then return false end
 	yield("open")
 	local ok = true
@@ -527,7 +531,12 @@ local function write_file(path, text)
 		if not f:write(text:sub(i, i + M.WriteChunk - 1)) then ok = false break end
 		yield("write chunk")
 	end
-	f:close()
+	ok = f:close() and ok
+	if ok then
+		os.remove(path)			-- FAT's rename does not replace
+		ok = os.rename(tmp, path) and true or false
+	end
+	if not ok then os.remove(tmp) end
 	yield("close")
 	return ok
 end
