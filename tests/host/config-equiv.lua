@@ -12,6 +12,7 @@ package.loaded.config, package.loaded.properties = nil, nil
 -- The new one
 package.path = repo .. "/src/lua/?.lua"
 local new = require "config"
+new.BoardDir = repo .. "/hwconfig/"
 local new_print = print
 print = function() end		-- the loaders' log lines
 
@@ -112,7 +113,7 @@ local function flat(c)
 	local cc = t["midi.system_cc"]
 	t.MIDISystemCCVol, t.MIDISystemCCPan = map_number(cc.volume), map_number(cc.pan)
 	t.MIDISystemCCDetune = map_number(cc.detune)
-	t["midi.thru"], t["midi.system_cc"], t.modules = nil, nil, nil
+	t["midi.thru"], t["midi.system_cc"], t.modules, t.board = nil, nil, nil, nil	-- (board: what it gives is compared)
 	t.USBGadgetMode = t.USBGadget
 	return t
 end

@@ -91,12 +91,9 @@ jobs:
           # (ini files, as older versions read them: converted)
           python3 ./tools/ini2lua.py performance ./sdcard/performance
           find ./sdcard/performance -type f -iname '*.ini' -delete
-          # Hardware configuration
-          cd hwconfig
-          sh -ex ./customize.sh
-          cd -
-          mkdir -p ./sdcard/hardware/
-          cp -r ./hwconfig/minidexed_* ./sdcard/minidexed.lua ./sdcard/hardware/
+          # Board presets (board = "NAME" in minidexed.lua)
+          mkdir -p ./sdcard/boards/
+          cp ./hwconfig/*.lua ./sdcard/boards/
           # WLAN firmware
           mkdir -p sdcard/firmware
           cp circle-stdlib/libs/circle/addon/wlan/sample/hello_wlan/wpa_supplicant.conf sdcard/

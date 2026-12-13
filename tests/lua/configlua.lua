@@ -239,6 +239,32 @@ function M.run(log)
 	c, w, e = load([[ network.hostname = io and "io" or os and "os" or "none" ]])
 	check("sandbox: no io, os", c.network.hostname, "none")
 
+	-- A board preset: its settings, each replaced by the file's
+	local board_dir = config.BoardDir
+	config.BoardDir = Dir .. "/"
+	write(Dir .. "/testboard.lua", [[
+		sound.device = "i2s"
+		display = { type = "ssd1306" }
+		ssd1306.rotate = true
+		controls.buttons = { { pin = 5, click = "back" } }
+		nonsense = 1
+	]])
+	c, w, e = load([[
+		board = "testboard"
+		ssd1306 = { rotate = false }
+		controls.encoders = {}
+	]])
+	check("board: its value", c.sound.device .. " " .. c.display.type, "i2s ssd1306")
+	check("board: replaced", c.ssd1306.rotate, false)
+	check("board: list", #c.controls.buttons .. " " .. #c.controls.encoders, "1 0")
+	check("board: warnings", w, "SD:/test/configlua/testboard.lua: nonsense: not a setting")
+	c, w, e = load([[ board = "missing" ]])
+	check("board: missing", w, "board: SD:/test/configlua/missing.lua is not there")
+	c, w, e = load([[ board = "../testboard" ]])
+	check("board: bad name", w, 'board: "../testboard" is not a board\'s name')
+	os.remove(Dir .. "/testboard.lua")
+	config.BoardDir = board_dir
+
 	-- The system's file: a copy is kept of the last one that ran, and used
 	-- when the file does not
 	local file, last_good, current, loaded = config.File, config.LastGood, config.current, config.loaded

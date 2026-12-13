@@ -36,6 +36,21 @@ Rules:
 
 Restart after editing.
 
+### Board presets
+
+`board = "NAME"` applies `SD:/boards/NAME.lua` (from `hwconfig/` in the source): a
+file of settings like this one, with only what the board fixes (sound device,
+display, buttons and encoders). Every setting in `minidexed.lua` replaces the
+board's, so a board's file can be updated without losing your own changes:
+
+```lua
+board = "serdaco_mp32l"
+ssd1306.rotate = false          -- this one is mounted the other way up
+```
+
+To add a board, put a file of its settings in `boards/` (and send it to
+`hwconfig/` upstream).
+
 ### Sound
 
 | Setting | Default | Meaning |

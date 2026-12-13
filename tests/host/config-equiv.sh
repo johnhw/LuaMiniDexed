@@ -9,9 +9,10 @@
 # number is not set; MIDIButtonNotes is a boolean; defaults retuned since:
 # config-equiv.lua retuned). The new defaults
 # (src/config/minidexed.lua) must give the last shipped ini's settings, and each
-# hardware file (hwconfig/customize.sh) the old one's settings, except for
-# the override values the old customize.sh dropped (those the shipped ini
-# had commented out: MIDIThru, ChunkSize). On the host, with the
+# board preset (hwconfig/NAME.lua, as board = "NAME") the settings the old
+# hwconfig/customize.sh made from its override, except for the override
+# values it dropped (those the shipped ini had commented out: MIDIThru,
+# ChunkSize). On the host, with the
 # host LuaJIT ($LUAJIT). Exit status 0 if all are the same.
 #
 # Usage: tests/host/config-equiv.sh
@@ -34,20 +35,19 @@ done
 # The new defaults (src/config/minidexed.lua) are the last shipped ini's settings
 cp "$T/ini/shipped.ini" "$T/ini/zz-defaults.ini"
 cp "$REPO/src/config/minidexed.lua" "$T/lua/zz-defaults.lua"
-# The hardware files: the old customize.sh's ini files against the new
-# Lua files (in the hw/ subdirectories)
-mkdir -p "$T/hwold/hwconfig" "$T/hwold/src" "$T/hwnew"
+# The hardware files: the old customize.sh's ini files against settings
+# files that name the board (in the hw/ subdirectories)
+mkdir -p "$T/hwold/hwconfig" "$T/hwold/src"
 git -C "$REPO" show "$OLD:src/minidexed.ini" > "$T/hwold/src/minidexed.ini"
-git -C "$REPO" show "$OLD:hwconfig/customize.sh" > "$T/hwold/hwconfig/customize.sh"
-cp "$REPO"/hwconfig/*.override "$T/hwold/hwconfig/"
-cp "$REPO"/hwconfig/*.override "$REPO/hwconfig/customize.sh" "$T/hwnew/"
+for f in $(git -C "$REPO" ls-tree --name-only "$OLD" hwconfig/); do
+	git -C "$REPO" show "$OLD:$f" > "$T/hwold/$f"
+done
 (cd "$T/hwold/hwconfig" && sh customize.sh >/dev/null) || exit 1
-(cd "$T/hwnew" && sed -i "s|python3 ../tools/ini2lua.py|python3 $REPO/tools/ini2lua.py|" customize.sh && sh customize.sh >/dev/null) || exit 1
 mkdir -p "$T/ini/hw" "$T/lua/hw"
 for f in "$T"/hwold/hwconfig/minidexed_*.ini; do
 	b=$(basename "$f" .ini)
 	cp "$f" "$T/ini/hw/$b.ini"
-	cp "$T/hwnew/$b.lua" "$T/lua/hw/$b.lua"
+	echo "board = \"${b#minidexed_}\"" > "$T/lua/hw/$b.lua"
 done
 # The settings' old names (tools/ini2lua.py INI_NAMES), as a Lua table
 python3 -c "

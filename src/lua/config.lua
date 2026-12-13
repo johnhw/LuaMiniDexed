@@ -4,6 +4,7 @@
 --
 -- The settings file is Lua (datafile.lua), in sections:
 --
+--   board = "pirate_audio"
 --   sound = { device = "i2s", sample_rate = 48000 }
 --   display.type = "ssd1306"
 --   network.ip_address = "192.168.1.20"       -- or { 192, 168, 1, 20 }
@@ -23,6 +24,11 @@
 -- number out of range is logged and kept to the range. nil is "none" (no
 -- pin, no address). C++ reads its settings from this table by path
 -- (CONFIG_FIELDS in config.h; nil there: its own default, which is none).
+--
+-- board names a preset for the hardware, a file of settings like this one
+-- (M.BoardDir .. NAME .. ".lua": SD:/boards/, from hwconfig/ in the
+-- source) for what the board fixes: the sound device, the display, the
+-- controls. Each setting this file gives replaces the board's.
 --
 -- If the file cannot be run (a syntax error, say), the last one that could
 -- is used (M.LastGood, kept by config.load), so a typo does not cost the
@@ -48,6 +54,7 @@ M.current = nil			-- set when M.File is loaded
 
 -- The sections, in the order of src/config/minidexed.lua: { name, comment }
 M.sections = {
+	{ "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); every setting in this file replaces the board's" },
 	{ "sound", "Sound output" },
 	{ "engine", "Synthesizer" },
 	{ "reverb", "Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting" },
@@ -120,6 +127,8 @@ local NONE = {}
 local U32 = 4294967295
 
 M.schema = {
+	{ "board",				"string", nil,		"e.g. \"pirate_audio\"; nil: none" },
+
 	{ "sound.compressor",			"bool",   nil,		"nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
 	{ "sound.device",			"choice", "pwm",	"pwm (headphone jack), i2s (DAC), hdmi or null", choices = { "pwm", "i2s", "hdmi", "null" } },
 	{ "sound.sample_rate",			"number", 48000,	"Hz", min = 8000, max = 192000 },
@@ -725,13 +734,36 @@ M.DisplaySizes = {
 local Pi1 = { MinToneGenerators = 1, AllToneGenerators = 1, DefToneGenerators = 1,
 	      MaxNotes = 8, DefaultNotes = 8, MultiCore = false }
 
+M.BoardDir = "SD:/boards/"
+
+-- The settings of board preset name (a settings file), or nil
+local function board_settings(name, platform, warnings)
+	if type(name) ~= "string" then return nil end	-- (the row's check warns)
+	if not name:match("^[%w_%-]+$") then
+		warnings[#warnings + 1] = ("board: %q is not a board's name"):format(name)
+		return nil
+	end
+	local path = M.BoardDir .. name .. ".lua"
+	local root, err = run(path, platform)
+	if not root then
+		warnings[#warnings + 1] = ("board: %s %s"):format(path, err and "cannot be used: " .. err or "is not there")
+		return nil
+	end
+	for _, p in ipairs(unknown(root, known_paths())) do
+		if p ~= "board" then warnings[#warnings + 1] = ("%s: %s: not a setting"):format(path, p) end
+	end
+	return root
+end
+
 local function resolve(root, platform, warnings)
 	root = root or {}
 	platform = platform or Pi1
+	local board = board_settings(root.board, platform, warnings)
 	local c = {}
 	for _, s in ipairs(M.schema) do
 		local path, kind, default = s[1], s[2], s[3]
 		local v = lookup(root, path)
+		if v == nil and board and path ~= "board" then v = lookup(board, path) end
 		local value, kept = nil, false
 		if v ~= nil then
 			value, kept = check[kind](v, s)

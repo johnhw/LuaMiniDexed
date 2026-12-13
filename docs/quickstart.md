@@ -30,16 +30,19 @@ The card then holds:
 | `performance.lua` | The default performance (what each TG plays) |
 | `performance/` | More performances, in banks |
 | `sysex/voice/` | Voice banks (`.syx`, 32 voices each) |
-| `hardware/` | Ready-made settings for known boards |
+| `boards/` | Presets for known boards (`board = "NAME"`) |
 | `lua/` | Your scripts in `lua/scripts/`, and any module you replace (the modules are built in) |
 
 ## 2. Pick your hardware
 
-If your board is in `hardware/`, copy its file over `minidexed.lua`:
+If your board has a preset in `boards/`, name it in `minidexed.lua`:
 
+```lua
+board = "pirate_audio"          -- boards/pirate_audio.lua
 ```
-hardware/minidexed_pirate_audio.lua  ->  minidexed.lua
-```
+
+The preset sets the sound device, display and controls the board has; any of
+them you also set in `minidexed.lua` replaces the board's.
 
 Otherwise open `minidexed.lua` in a text editor and set at least:
 

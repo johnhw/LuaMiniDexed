@@ -18,8 +18,7 @@
 #       --defaults: start from this version's defaults (what
 #       src/config/minidexed.lua holds) rather than from the old ones; then INI,
 #       the files and the --set values change only the settings they name.
-#       (src/config/minidexed.lua is "ini2lua.py config --defaults"; the hardware
-#       files are "--defaults --set-file hwconfig/NAME.override".) A KEY may
+#       (src/config/minidexed.lua is "ini2lua.py config --defaults".) A KEY may
 #       be a setting's path in minidexed.lua, its VALUE then Lua: --set
 #       'controls.encoders={}'.
 #   ini2lua.py performance IN [-o OUT] [--doc]
