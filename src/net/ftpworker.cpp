@@ -206,8 +206,15 @@ void CFTPWorker::Run()
 			break;
 		}
 
-		// FIXME
-		m_CommandBuffer[nReceiveBytes - 2] = '\0';
+		// The command without its line end. (It was cut 2 bytes short
+		// whatever came: a 1-byte packet wrote before the buffer.)
+		size_t nCommand = static_cast<size_t>(nReceiveBytes);
+		if (nCommand >= sizeof m_CommandBuffer)
+			nCommand = sizeof m_CommandBuffer - 1;
+		while (nCommand > 0 && (m_CommandBuffer[nCommand - 1] == '\r'
+					|| m_CommandBuffer[nCommand - 1] == '\n'))
+			nCommand--;
+		m_CommandBuffer[nCommand] = '\0';
 
 #ifdef FTPDAEMON_DEBUG
 		const u8* pIPAddress = m_pControlSocket->GetForeignIP();
