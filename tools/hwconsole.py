@@ -22,6 +22,10 @@
 #
 # PORT: default $MINIDEXED_SERIAL, else /dev/ttyUSB0. On WSL2 attach the USB
 # serial adapter first (usbipd-win on Windows: usbipd attach --wsl --busid X).
+# tcp:HOST[:PORT] is the console over telnet instead (network.telnet = true;
+# port 23): no logdev needed, the UART stays free for serial MIDI. It sees
+# only what is logged while connected: run waits for the Pi to go away and
+# come back instead of reading the boot log.
 #
 # Exit status: 0 if REGEX (log, send) or the exit line (run) was seen, 1 if
 # the time ran out first, 2 if the port cannot be opened.
@@ -33,10 +37,7 @@ import sys
 import threading
 import time
 
-try:
-	import serial
-except ImportError:
-	sys.exit("needs pyserial: pip install pyserial (or apt install python3-serial)")
+import socket
 
 Baud = 115200
 # Circle's UART receive buffer holds 2048 bytes until the console reads it;
@@ -45,26 +46,126 @@ LinePause = 0.02
 BootLine = re.compile(r"logger: Circle .* started")
 ReadyLine = re.compile(r"Lua main started|Safe mode")
 ExitLine = re.compile(r"luaapi: Exit \(")
+# Over telnet: the console runs the lines in turn, so its echo of quit comes
+# after everything before it (the exit line itself may not get out)
+TelnetExitLine = re.compile(r"luaapi: Exit \(|lua: > quit\b")
+Uptime = re.compile(r"^(\d+):(\d\d):(\d\d)\.\d+ lua: booted\b")
 
 
-class Console:
+class SerialPort:
 	def __init__(self, port):
+		try:
+			import serial
+		except ImportError:
+			sys.exit("needs pyserial: pip install pyserial (or apt install python3-serial)")
+		self.error = serial.SerialException
 		try:
 			self.s = serial.Serial(port, Baud, timeout=0.1)
 		except serial.SerialException as e:
 			print(f"hwconsole: cannot open {port}: {e}", file=sys.stderr)
 			sys.exit(2)
+
+	def read(self):
+		"""Bytes (b"" if none came within 0.1 s), or None once the port went away."""
+		try:
+			return self.s.read(4096)
+		except self.error:
+			return None
+
+	def write(self, data):
+		self.s.write(data)
+		self.s.flush()
+
+	def reset_input(self):
+		self.s.reset_input_buffer()
+
+
+# Telnet's option negotiation (IAC, a verb, an option) and an escaped 255
+Telnet = re.compile(rb"\xff[\xfb-\xfe].|\xff\xff", re.S)
+
+
+class TelnetPort:
+	def __init__(self, port, wait=0):
+		host, _, number = port[4:].partition(":")
+		self.addr = (host, int(number or 23))
+		self.s = None
+		if not self.connect(wait):
+			print(f"hwconsole: cannot connect to {port}", file=sys.stderr)
+			sys.exit(2)
+
+	def connect(self, wait):
+		"""Connects, trying again for wait seconds; True if connected."""
+		end = time.monotonic() + wait
+		while True:
+			try:
+				self.s = socket.create_connection(self.addr, timeout=3)
+				self.s.settimeout(0.1)
+				self.greeting()
+				return True
+			except OSError:
+				self.s = None
+				if time.monotonic() >= end:
+					return False
+				time.sleep(1)
+
+	def greeting(self):
+		"""Waits for the console's greeting: what is sent before it is lost."""
+		got, end = b"", time.monotonic() + 5
+		while b"console" not in got and time.monotonic() < end:
+			try:
+				data = self.s.recv(4096)
+			except socket.timeout:
+				continue
+			if not data:
+				raise OSError("closed")
+			got += data
+
+	def read(self):
+		if self.s is None:
+			return None
+		try:
+			data = self.s.recv(4096)
+		except socket.timeout:
+			return b""
+		except OSError:
+			data = b""
+		if not data:			# closed (a reboot)
+			self.s.close()
+			self.s = None
+			return None
+		return Telnet.sub(b"", data)
+
+	def write(self, data):
+		if self.s is not None:
+			try:
+				self.s.sendall(data.replace(b"\n", b"\r\n"))
+			except OSError:
+				pass
+
+	def reset_input(self):
+		while self.read():
+			pass
+
+	def close(self):
+		if self.s is not None:
+			self.s.close()
+			self.s = None
+
+
+class Console:
+	def __init__(self, port):
+		self.telnet = port.startswith("tcp:")
+		self.s = TelnetPort(port) if self.telnet else SerialPort(port)
 		self.partial = b""
 
-	def lines(self, until=None, timeout=None, echo=True):
+	def lines(self, until=None, timeout=None, echo=True, check=None):
 		"""Yields the log's lines (and prints them, if echo) until one matches
 		until (then returns True) or timeout seconds pass (False)."""
 		end = None if timeout is None else time.monotonic() + timeout
 		while end is None or time.monotonic() < end:
-			try:
-				data = self.s.read(4096)
-			except serial.SerialException:
-				return False	# the port went away (QEMU's pty at exit)
+			data = self.s.read()
+			if data is None:
+				return False	# the port went away (QEMU's pty at exit, a reboot)
 			if not data:
 				continue
 			self.partial += data
@@ -73,6 +174,8 @@ class Console:
 				line = raw.rstrip(b"\r").decode("latin-1")
 				if echo:
 					print(line, flush=True)
+				if check:
+					check(line)
 				if until is not None and until.search(line):
 					return True
 		return False
@@ -80,7 +183,6 @@ class Console:
 	def send(self, lines):
 		for line in lines:
 			self.s.write(line.rstrip("\r\n").encode("latin-1") + b"\n")
-			self.s.flush()
 			time.sleep(LinePause)
 
 
@@ -100,19 +202,46 @@ def cmd_run(con, a):
 	with open(a.file, encoding="latin-1") as f:
 		body = f.read().splitlines()
 	end = time.monotonic() + a.t
-	if not a.no_reboot:
-		con.s.reset_input_buffer()
-		con.send(["", "reboot"])
-		if not con.lines(BootLine, min(30, a.t)):
-			print("hwconsole: the Pi did not reboot: power-cycle it", file=sys.stderr)
+	if con.telnet:
+		# The boot log comes before the console is up: the Pi going away
+		# and the console answering again are the reboot
+		# A Pi that restarts does not close the connection: it goes quiet
+		if not a.no_reboot:
+			con.s.reset_input()
+			con.send(["", "reboot"])
+			con.lines(None, 2)
+			con.s.close()
+			time.sleep(8)
+			if not con.s.connect(max(1, min(120, end - time.monotonic()))):
+				print("hwconsole: the Pi did not come back", file=sys.stderr)
+				return False
+			# its uptime says it did restart
+			con.send(["echo booted"])
+			up = None
+			def seen(line):
+				nonlocal up
+				m = Uptime.match(line)
+				if m:
+					up = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])
+				return m is not None
+			con.lines(re.compile(r"lua: booted"), 5, echo=False, check=seen)
+			if up is None or up > 150:
+				print(f"hwconsole: the Pi did not reboot (uptime {up} s)", file=sys.stderr)
+				return False
+	else:
+		if not a.no_reboot:
+			con.s.reset_input()
+			con.send(["", "reboot"])
+			if not con.lines(BootLine, min(30, a.t)):
+				print("hwconsole: the Pi did not reboot: power-cycle it", file=sys.stderr)
+				return False
+		if not con.lines(ReadyLine, max(1, end - time.monotonic())):
+			print("hwconsole: Lua did not start", file=sys.stderr)
 			return False
-	if not con.lines(ReadyLine, max(1, end - time.monotonic())):
-		print("hwconsole: Lua did not start", file=sys.stderr)
-		return False
 	# Sent from a thread, so that the log is read meanwhile
 	sender = threading.Thread(target=con.send, args=([""] + body,), daemon=True)
 	sender.start()
-	if con.lines(ExitLine, max(1, end - time.monotonic())):
+	if con.lines(TelnetExitLine if con.telnet else ExitLine, max(1, end - time.monotonic())):
 		con.lines(None, 0.3)	# the last lines before the reboot
 		return True
 	return False

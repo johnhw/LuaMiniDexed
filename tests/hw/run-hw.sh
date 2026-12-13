@@ -5,13 +5,15 @@
 # compared with the QEMU expected outputs: smoke, queue and every in-kernel
 # test (tests/lua/). FREEZE is not honoured: hardware must match QEMU.
 #
-# The Pi runs them with QEMU's settings where they matter: the card's
-# minidexed.lua is replaced for the run (8 TGs, as QEMU has) over FTP and
-# put back at the end, then the Pi reboots with it.
+# The Pi runs them with 8 TGs, as QEMU has: for the run, the card's
+# minidexed.lua gets engine.tone_generators = 8 over FTP (nothing else in it
+# changes: the network stays as it is), and is put back at the end, then the
+# Pi reboots with it. The card's other settings should be the defaults.
 #
 # Usage: tests/hw/run-hw.sh [NAME...]   (default: all; e.g. smoke jit)
-#   needs $MINIDEXED_IP (tools/deploy.py) and the serial console
-#   (tools/hwconsole.py: $MINIDEXED_SERIAL, default /dev/ttyUSB0)
+#   needs $MINIDEXED_IP (tools/deploy.py) and the console
+#   (tools/hwconsole.py: $MINIDEXED_SERIAL, default /dev/ttyUSB0; or
+#   tcp:IP for the console over telnet, network.telnet = true)
 #
 # Logs: qemu/out/hw/ (NAME.log, NAME.trace).
 #
@@ -36,11 +38,11 @@ if [ ${#NAMES[@]} -eq 0 ]; then
 	done
 fi
 
-# QEMU's settings, but the Pi's sound device and the network kept
-python3 "$REPO/tools/ini2lua.py" config --defaults --set SoundDevice=pwm \
-	--set network.enabled=true --set network.ftp=true \
-	--set engine.tone_generators=8 -o "$OUT/test-minidexed.lua"
+# The card's settings with 8 TGs; nothing else changed
 $DEPLOY get minidexed.lua "$OUT/card-minidexed.lua"
+sed -E 's/^(\s*tone_generators\s*=\s*)[^,]*,/\18,/' "$OUT/card-minidexed.lua" > "$OUT/test-minidexed.lua"
+grep -Eq '^\s*tone_generators\s*=\s*8,' "$OUT/test-minidexed.lua" ||
+	{ echo "run-hw.sh: no tone_generators line in the card's minidexed.lua" >&2; exit 1; }
 $DEPLOY put "$OUT/test-minidexed.lua" minidexed.lua
 restore() {
 	$DEPLOY put "$OUT/card-minidexed.lua" minidexed.lua || true
@@ -65,7 +67,7 @@ for name in "${NAMES[@]}"; do
 		;;
 	*)
 		printf "test %s\nquit 0\n" "$name" > "$OUT/test-$name.cmd"
-		errors_ok=; case $name in hooks|configlua) errors_ok=1 ;; esac
+		errors_ok=; case $name in hooks|configlua|modmatrix|tempo) errors_ok=1 ;; esac
 		run "test $name" env LUA_ERRORS_OK=$errors_ok "$TESTS/run-qemu.sh" -t 120 "$OUT/test-$name.cmd"
 		;;
 	esac

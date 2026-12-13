@@ -31,6 +31,9 @@
 # first in CLONE/sdcard/lua-backup-TIME/.
 #   put LOCAL REMOTE   copy a file (REMOTE from the card's root, e.g.
 #                      minidexed.lua or test/cmd/x.cmd)
+#   put-dir LOCAL REMOTE
+#                      copy a folder and everything in it (REMOTE: the
+#                      folder it becomes, e.g. lua/tests)
 #   get REMOTE [LOCAL] copy a file from the card
 #   rm REMOTE          delete a file
 #   ls [REMOTE]        list a folder
@@ -254,6 +257,9 @@ def main():
 	s = sub.add_parser("put")
 	s.add_argument("local")
 	s.add_argument("remote")
+	s = sub.add_parser("put-dir")
+	s.add_argument("local")
+	s.add_argument("remote")
 	s = sub.add_parser("get")
 	s.add_argument("remote")
 	s.add_argument("local", nargs="?")
@@ -290,6 +296,17 @@ def main():
 			sys.exit(1)
 	elif a.cmd == "put":
 		put(ftp, a.local, remote(a.remote))
+		close(ftp)
+	elif a.cmd == "put-dir":
+		n = 0
+		for top, dirs, files in os.walk(a.local):
+			dirs.sort()
+			for name in sorted(files):
+				path = os.path.join(top, name)
+				rel = os.path.relpath(path, a.local).replace(os.sep, "/")
+				put(ftp, path, remote(a.remote.rstrip("/") + "/" + rel))
+				n += 1
+		print(f"{n} files")
 		close(ftp)
 	elif a.cmd == "get":
 		local = a.local or os.path.basename(a.remote)

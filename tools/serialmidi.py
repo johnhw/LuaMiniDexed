@@ -85,7 +85,10 @@ class PowerShellPort:
 			fail(f"cannot open {name}: {line[4:] if line.startswith('ERR ') else 'no answer'}")
 
 	def write(self, data):
-		self.p.stdin.write(" ".join(f"{b:02X}" for b in data) + "\n")
+		# In pieces: each must go out within the port's write timeout (2 s;
+		# 64 bytes take 20 ms at 31250 baud)
+		for i in range(0, len(data), 64):
+			self.p.stdin.write(" ".join(f"{b:02X}" for b in data[i:i + 64]) + "\n")
 		self.p.stdin.flush()
 
 	def close(self):
@@ -108,7 +111,7 @@ class PySerialPort:
 		except ImportError:
 			fail("needs pyserial: pip install pyserial (or apt install python3-serial)")
 		try:
-			self.s = serial.Serial(name, baud, write_timeout=2)
+			self.s = serial.Serial(name, baud, write_timeout=None)
 			self.s.dtr = True
 			self.s.rts = True
 		except serial.SerialException as e:
