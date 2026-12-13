@@ -29,6 +29,8 @@
 --   checkpoint_restore (1)       and back (checkpoint.lua)
 --   reboot                       restart the Pi
 --   perf:N                       select performance N of the bank (1-based)
+--   perf_bank:N                  select performance bank N, and its first
+--                                performance
 --   set:PATH=V, set:PATH+N, set:PATH-N
 --                                set a value, or step it (an encoder: N
 --                                a detent). PATH: a TG setting of the
@@ -185,6 +187,16 @@ local function select_performance(n)
 	else print(("perf: %s is not a performance of the bank"):format(tostring(n))) end
 end
 
+local function select_bank(n)
+	local performance = require "performance"
+	if n and performance.bank_valid(n - 1) then
+		performance.bank_select(n - 1)
+		performance.first()
+	else
+		print(("perf_bank: %s is not a performance bank"):format(tostring(n)))
+	end
+end
+
 local MenuEvents = { "select", "back", "home", "up", "down", "press_up", "press_down",
 		     "program_up", "program_down", "bank_up", "bank_down", "tg_up", "tg_down" }
 
@@ -210,6 +222,7 @@ builtin = {
 	reboot = function() N.md_reboot() end,
 	set = set_value,
 	perf = select_performance,
+	perf_bank = select_bank,
 	checkpoint_save = function(a) require("checkpoint").save(a or 1) end,
 	checkpoint_restore = function(a)
 		local ok, err = require("checkpoint").load(a or 1)
