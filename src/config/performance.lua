@@ -2,7 +2,7 @@
 --
 -- Each TG's settings (one table per TG, in order; a setting or a TG left
 -- out has its default):
---   bank                       default 0; 0 to 16383; voice bank
+--   bank                       default 1; 1 to 16384; voice bank (the number its file name starts with)
 --   voice                      default 1; 1 to 32
 --   channel                    default "off"; 1-16, "omni" or "off"
 --   device                     default ""; the MIDI inputs the TG plays from, e.g. "umidi1" or "umidi1,ttyS1"; empty: any
