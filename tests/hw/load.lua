@@ -24,7 +24,7 @@ end
 
 local tgs, budget = 0, 0
 local function keys(down)
-	for t = 0, tgs - 1 do
+	for t = 1, tgs do
 		for i = 0, Notes - 1 do
 			if down then N.md_keydown(t, 36 + i, 100) else N.md_keyup(t, 36 + i) end
 		end
@@ -50,7 +50,7 @@ local steps = {
 		} do
 			if fx.set(s[1], s[2], s[3]) == nil then rec("fx.set %s.%s failed", s[1], s[2]) end
 		end
-		for t = 0, tgs - 1 do
+		for t = 1, tgs do
 			synth.set(t, "reverb_send", 99)
 			synth.set(t, "delay_send", 99)
 			synth.set(t, "delay", 100)	-- the TG's own delay line

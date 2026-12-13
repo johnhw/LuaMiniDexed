@@ -35,23 +35,23 @@ function M.run(log)
 	end
 
 	local saved = ffi.new("uint8_t[156]")
-	N.md_tg_voice(0, saved)
+	N.md_tg_voice(1, saved)
 	local buf = ffi.new("uint8_t[156]")
 	local function byte(offset)
-		N.md_tg_voice(0, buf)
+		N.md_tg_voice(1, buf)
 		return buf[offset]
 	end
 	local function plays(what)
-		N.md_tg_control(0, 3, 0)	-- panic
-		N.md_keydown(0, 60, 100)
+		N.md_tg_control(1, 3, 0)	-- panic
+		N.md_keydown(1, 60, 100)
 		wait_ms(30)
 		local sounding = false
-		for i = 0, N.md_voices(0) - 1 do
-			local v = synth.voice_info(0, i)
+		for i = 1, N.md_voices(0) do
+			local v = synth.voice_info(1, i)
 			if v and v.note == 60 and v.sounding then sounding = true end
 		end
-		N.md_keyup(0, 60)
-		N.md_tg_control(0, 3, 0)
+		N.md_keyup(1, 60)
+		N.md_tg_control(1, 3, 0)
 		check(sounding, what .. ": a note plays")
 	end
 
@@ -71,20 +71,20 @@ function M.run(log)
 	for _, c in ipairs(cases) do
 		local offset, value, want, what = c[1], c[2], c[3], c[4]
 		edits[offset] = nil
-		synth.sysex_voice_data(0, offset, value)
+		synth.sysex_voice_data(1, offset, value)
 		local got = byte(offset)
 		check(got == want, ("%s: kept %d (want %d)"):format(what, got, want))
 		check(edits[offset] == want, what .. ": the edit shown")
 	end
 	synth.on_voice_edit = old_edit
-	synth.sysex_voice_data(0, 134, 99)
-	synth.sysex_voice_data(0, 135, 99)
+	synth.sysex_voice_data(1, 134, 99)
+	synth.sysex_voice_data(1, 135, 99)
 	plays("algorithm 100, feedback 99")
 
 	-- a whole voice of 127s
 	local wild = ffi.new("uint8_t[156]")
 	ffi.fill(wild, 156, 127)
-	synth.md_voice_load(0, wild)
+	synth.md_voice_load(1, wild)
 	check(byte(134) == 31 and byte(135) == 7, "voice of 127s: algorithm 32, feedback 7")
 	check(byte(0) == 99 and byte(18) == 31 and byte(20) == 14 and byte(144) == 48,
 		"voice of 127s: rates, coarse, detune, transpose in range")
@@ -100,8 +100,8 @@ function M.run(log)
 	local sum = 0
 	for i = 6, 160 do sum = sum + dump[i] end
 	dump[161], dump[162] = bit.band(-sum, 0x7F), 0xF7
-	check(synth.sysex_check(0, dump, 163) == 100, "voice dump: checksum good")
-	synth.sysex_voice_load(0, dump)
+	check(synth.sysex_check(1, dump, 163) == 100, "voice dump: checksum good")
+	synth.sysex_voice_load(1, dump)
 	check(byte(134) == 31 and byte(135) == 7, "voice dump: algorithm 32, feedback 7")
 	plays("voice dump of algorithm 128")
 
@@ -135,9 +135,9 @@ function M.run(log)
 		"bank voice: algorithm 6, feedback 3, osc sync despite the spare bits")
 	check(v[15] == 2 and v[18] == 4, "bank voice: OP6 KVS 2, coarse 4 despite the spare bits")
 
-	synth.md_voice_load(0, saved)
+	synth.md_voice_load(1, saved)
 	local same = true
-	N.md_tg_voice(0, buf)
+	N.md_tg_voice(1, buf)
 	for i = 0, 154 do if buf[i] ~= saved[i] then same = false end end
 	check(same, "the voice restored")
 

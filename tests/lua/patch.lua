@@ -33,17 +33,17 @@ function M.run(log)
 		end
 	end
 
-	-- the first bank, through TG 0
+	-- the first bank, through TG 1
 	local saved = ffi.new("uint8_t[156]")
-	N.md_tg_voice(0, saved)
-	local bank0, program0 = synth.tg_state(0).bank, synth.tg_state(0).program
+	N.md_tg_voice(1, saved)
+	local bank1, voice1 = synth.tg_state(1).bank, synth.tg_state(1).voice
 	local bank_voices, names = {}, {}
 	local buf = ffi.new("uint8_t[156]")
 	local round, dumps = 0, 0
 	for i = 0, 31 do
-		synth.md_bank_select(0, 0)
-		synth.md_program(0, i)
-		N.md_tg_voice(0, buf)
+		synth.md_bank_select(1, 1)
+		synth.md_program(1, i)
+		N.md_tg_voice(1, buf)
 		local v = ffi.new("uint8_t[156]")
 		ffi.copy(v, buf, 156)
 		bank_voices[i + 1] = v
@@ -59,7 +59,7 @@ function M.run(log)
 	check(dumps == 32, "32 voices: single voice dumps")
 
 	local dump = ffi.new("uint8_t[163]")
-	synth.voice_dump(0, dump)
+	synth.voice_dump(1, dump)
 	check(patch.to_sysex(bank_voices[32]):sub(4) == ffi.string(dump + 3, 160),
 	      "as synth.voice_dump sends it")
 	local bad = patch.to_sysex(bank_voices[1]):sub(1, 161) .. "\0\xF7"
@@ -67,7 +67,7 @@ function M.run(log)
 
 	local tables = {}
 	for i = 1, 32 do tables[i] = patch.to_table(bank_voices[i]) end
-	local syx = patch.to_bank(tables, 0)
+	local syx = patch.to_bank(tables, 1)
 	check(#syx == 4104, "a 32-voice dump")
 	local list = patch.bank(syx)
 	local banked = 0
@@ -95,12 +95,12 @@ function M.run(log)
 	      and bytes[4 * 21 + 19] == 50 and bytes[4 * 21 + 20] == 4 and bytes[4 * 21 + 11] == 2,
 	      "OP1 and OP2 (OP6 first in the bytes)")
 	check(bytes[155] == 0x3F - 16, "OP2 off")
-	check(patch.set(0, v), "set")
-	local got = patch.get(0)
+	check(patch.set(1, v), "set")
+	local got = patch.get(1)
 	check(got.name == "TEST BELL" and got.algorithm == 5 and got.ops[2].detune == -3
 	      and got.ops[2].left_curve == "+exp" and got.lfo.wave == "sine" and got.transpose == 12,
 	      "get: as set")
-	check(synth.tg_state(0).op_mask == 0x3F - 16, "set: OP2 off in the TG")
+	check(synth.tg_state(1).op_mask == 0x3F - 16, "set: OP2 off in the TG")
 
 	for _, case in ipairs {
 		{ { algorithm = 33 }, "algorithm" }, { { ops = { { level = 100 } } }, "ops[1].level" },
@@ -115,12 +115,12 @@ function M.run(log)
 	local p, _, warnings = perf.parse({ tg = { { voice_data = v }, { voice_data = { algorithm = 99 } } } }, 2)
 	local hex = {}
 	for i = 0, 155 do hex[#hex + 1] = ("%02X"):format(bytes[i]) end
-	check(p.tg[0].voice_data == table.concat(hex, " "), "performance: a voice table as hex")
-	check(p.tg[1].voice_data == "" and #warnings == 1, "performance: a bad one warned")
+	check(p.tg[1].voice_data == table.concat(hex, " "), "performance: a voice table as hex")
+	check(p.tg[2].voice_data == "" and #warnings == 1, "performance: a bad one warned")
 
-	synth.md_bank_select(0, bank0)
-	synth.md_program(0, program0)
-	synth.md_voice_load(0, saved)
+	synth.md_bank_select(1, bank1)
+	synth.voice_select(1, voice1)
+	synth.md_voice_load(1, saved)
 	log(("%d failed checks"):format(failed))
 	log("hash " .. h:hex())
 	return failed == 0

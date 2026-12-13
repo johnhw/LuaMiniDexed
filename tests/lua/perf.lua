@@ -24,10 +24,10 @@ local function u32(n) return n % 4294967296 end
 local datafile = require "datafile"
 local function dump(p, tg_count)
 	local out = {}
-	for t = 0, tg_count - 1 do
+	for t = 1, tg_count do
 		for _, s in ipairs(perf.tg_schema) do
 			local v = perf.lookup(p.tg[t], s[1])
-			out[#out + 1] = ("%s%d=%s\n"):format(s[1], t + 1,
+			out[#out + 1] = ("%s%d=%s\n"):format(s[1], t,
 				type(v) == "table" and datafile.serialize(v) or datafile.value_text(v))
 		end
 	end
@@ -63,13 +63,13 @@ local function list_dump()
 	if banks then count, last = banks.count, banks.last end
 	out[#out + 1] = ("banks dir=%d count=%d last=%d\n"):format(banks and 1 or 0, count, last)
 
-	-- Init selects bank 0, which lists its performances only if it exists
+	-- Init selects bank 1, which lists its performances only if it exists
 	local init = { names = {}, last = 0 }
-	if banks and banks.names[0] then
-		init = perf.list_performances(banks, 0)
+	if banks and banks.names[1] then
+		init = perf.list_performances(banks, 1)
 	end
 	local function names(perfs, prefix)
-		for id = 0, perf.PerBank - 1 do
+		for id = 1, perf.PerBank do
 			local name = perfs.names[id]
 			if name and name ~= "" then
 				out[#out + 1] = prefix .. id .. " " .. name .. "\n"
@@ -80,7 +80,7 @@ local function list_dump()
 	out[#out + 1] = ("init last=%d\n"):format(init.last)
 
 	if banks then
-		for b = 0, perf.Banks - 1 do
+		for b = 1, perf.Banks do
 			if banks.names[b] then
 				out[#out + 1] = ("bank %d %s\n"):format(b, banks.names[b])
 				local perfs = perf.list_performances(banks, b)

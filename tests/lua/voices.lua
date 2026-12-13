@@ -13,7 +13,8 @@ local hash = require "tests.hash"
 
 local M = {}
 
-local Probes = { [0] = true, [1] = true, [2] = true, [100] = true, [voices.MaxBank] = true }
+-- Banks count from 1: 0 and MaxBank + 1 are outside
+local Probes = { [0] = true, [1] = true, [2] = true, [3] = true, [101] = true, [voices.MaxBank] = true }
 
 local function voice_hash(v)
 	return hash.bytes(v, voices.VoiceSize)
@@ -31,12 +32,12 @@ local function dump(banks)
 		out[#out + 1] = ("bank %d valid=%d up=%d down=%d %s\n"):format(b,
 			voices.is_valid(banks, b) and 1 or 0, voices.next_up(banks, b),
 			voices.next_down(banks, b), voices.bank_name(banks, b))
-		for v = 0, voices.PerBank - 1 do
+		for v = 1, voices.PerBank do
 			out[#out + 1] = ("voice %d %d %s %s\n"):format(b, v,
 				voice_hash(voices.get_voice(banks, b, v)), voices.voice_name(banks, b, v))
 		end
 	end
-	out[#out + 1] = ("outside %s\n"):format(voice_hash(voices.get_voice(banks, voices.MaxBank + 1, 0)))
+	out[#out + 1] = ("outside %s\n"):format(voice_hash(voices.get_voice(banks, voices.MaxBank + 1, 1)))
 	return table.concat(out)
 end
 

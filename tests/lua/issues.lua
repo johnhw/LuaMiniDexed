@@ -38,32 +38,32 @@ function M.run(log)
 	lfs.mkdir(Dir)
 
 	-- The note filter: clamped, kept in the state
-	local st = S.tg_state(0)
-	S.note_filter(0, 2, 1)
+	local st = S.tg_state(1)
+	S.note_filter(1, 2, 1)
 	check("filter every", st.note_every, 2)
 	check("filter offset", st.note_offset, 1)
-	S.note_filter(0, 20, 30)
+	S.note_filter(1, 20, 30)
 	check("filter every clamped", st.note_every, 12)
 	check("filter offset clamped", st.note_offset, 11)
-	S.note_filter(0, 1, 0)
+	S.note_filter(1, 1, 0)
 	check("filter off", st.note_every .. "/" .. st.note_offset, "1/0")
 
 	-- The TG's output delay (ms): clamped, kept in the state
-	S.md_delay(0, 7)
+	S.md_delay(1, 7)
 	check("delay", st.delay, 7)
-	S.md_delay(0, 150)
+	S.md_delay(1, 150)
 	check("delay long", st.delay, 150)
-	S.md_delay(0, 300)
+	S.md_delay(1, 300)
 	check("delay clamped", st.delay, 200)
-	S.md_delay(0, 0.3)
+	S.md_delay(1, 0.3)
 	check("delay tenths", st.delay, 0.3)
-	S.md_delay(0, 12.34)
+	S.md_delay(1, 12.34)
 	check("delay hundredths", st.delay, 12.34)
-	S.md_delay(0, 1.004)
+	S.md_delay(1, 1.004)
 	check("delay rounded", st.delay, 1)
-	S.md_delay(0, -2)
+	S.md_delay(1, -2)
 	check("delay negative", st.delay, 0)
-	S.md_delay(0, 0)
+	S.md_delay(1, 0)
 	check("delay off", st.delay, 0)
 
 	-- Optional performance settings: written only when not the default
@@ -71,10 +71,10 @@ function M.run(log)
 		       midi_thru = { from = "umidi1", to = "ttyS1" } }
 	local p, _, warnings = perf.parse(root, 2)
 	check("parse warnings", #warnings, 0)
-	check("parse filter", p.tg[0].note_filter.every .. "/" .. p.tg[0].note_filter.offset, "2/1")
+	check("parse filter", p.tg[1].note_filter.every .. "/" .. p.tg[1].note_filter.offset, "2/1")
 	check("parse thru", p.midi_thru.from .. ">" .. p.midi_thru.to, "umidi1>ttyS1")
-	check("parse delay", p.tg[0].delay_ms, 3)
-	check("parse delay decimals", p.tg[1].delay_ms, 0.25)
+	check("parse delay", p.tg[1].delay_ms, 3)
+	check("parse delay decimals", p.tg[2].delay_ms, 0.25)
 	local text = perf.serialize(p, 2)
 	check("serialize filter", text:find("note_filter = { every = 2, offset = 1 }", 1, true) ~= nil, true)
 	check("serialize thru", text:find("midi_thru = { from = \"umidi1\", to = \"ttyS1\" }", 1, true) ~= nil, true)
@@ -87,11 +87,11 @@ function M.run(log)
 				  and plain:find("midi_thru", 1, true) == nil
 				  and plain:find("delay_ms", 1, true) == nil, true)
 	local back = perf.parse(perf.run(text), 2)
-	check("round trip", back.tg[0].note_filter.every .. back.midi_thru.to .. back.tg[0].delay_ms
-			    .. " " .. back.tg[1].delay_ms, "2ttyS13 0.25")
+	check("round trip", back.tg[1].note_filter.every .. back.midi_thru.to .. back.tg[1].delay_ms
+			    .. " " .. back.tg[2].delay_ms, "2ttyS13 0.25")
 
 	-- Packing: the inverse of unpacking (the ROM voices)
-	local v = voices.get_voice({ data = {} }, 0, 5, ffi.new("uint8_t[156]"))
+	local v = voices.get_voice({ data = {} }, 1, 6, ffi.new("uint8_t[156]"))
 	local again = voices.unpack(voices.pack(v), 0)
 	local same = true
 	for k = 0, 154 do same = same and again[k] == v[k] end
@@ -107,20 +107,20 @@ function M.run(log)
 	f:close()
 	local banks = voices.load(Dir)
 	check("tx802 loaded", banks.count, 1)
-	check("tx802 voice", voices.voice_name(banks, 0, 3), voices.voice_name({ data = { [0] = bank } }, 0, 3))
+	check("tx802 voice", voices.voice_name(banks, 1, 4), voices.voice_name({ data = { [1] = bank } }, 1, 4))
 
 	-- Storing a voice, and a bank added
 	v[145] = ("X"):byte()
-	check("store", voices.store(banks, 0, 7, v), true)
+	check("store", voices.store(banks, 1, 8, v), true)
 	local reloaded = voices.load(Dir)
-	check("stored name", voices.voice_name(reloaded, 0, 7):sub(1, 1), "X")
+	check("stored name", voices.voice_name(reloaded, 1, 8):sub(1, 1), "X")
 	local saved_dir = voices.Dir
 	voices.Dir = Dir	-- a bank without a file gets one here
-	check("store new bank", voices.store(reloaded, 4, 0, v), true)
+	check("store new bank", voices.store(reloaded, 5, 1, v), true)
 	check("new bank file", lfs.attributes(Dir .. "/000005_user.syx", "mode"), "file")
-	local index = voices.add(reloaded, bank, "received")
+	local added = voices.add(reloaded, bank, "received")
 	voices.Dir = saved_dir
-	check("bank added", index, 5)
+	check("bank added", added, 6)
 	check("bank file", lfs.attributes(Dir .. "/000006_received.syx", "mode"), "file")
 	check("bank reloads", voices.load(Dir).count, 3)
 
@@ -128,17 +128,17 @@ function M.run(log)
 	local saved_file = learn.File
 	learn.File = Dir .. "/learn.lua"
 	learn.forget()
-	local volume = S.get(0, "volume")
+	local volume = S.get(1, "volume")
 	check("nothing learnt", learn.cc(3, 21, 64), false)
-	learn.target { kind = "tg", tg = 0, param = "volume", name = "TG1 Volume" }
+	learn.target { kind = "tg", tg = 1, param = "volume", name = "TG1 Volume" }
 	learn.arm()
 	check("armed", learn.armed(), true)
 	check("learns", learn.cc(3, 21, 64), true)
 	check("learnt", learn.count(), 1)
 	learn.cc(3, 21, 127)
-	check("moves", S.get(0, "volume"), 127)
+	check("moves", S.get(1, "volume"), 127)
 	learn.cc(3, 21, 0)
-	check("moves to 0", S.get(0, "volume"), 0)
+	check("moves to 0", S.get(1, "volume"), 0)
 	check("other channel", learn.cc(4, 21, 64), false)
 	learn.start()		-- read back
 	check("kept", learn.count(), 1)
@@ -146,7 +146,7 @@ function M.run(log)
 	check("forgotten", learn.count(), 0)
 	learn.File = saved_file
 	learn.target(nil)
-	S.set(0, "volume", volume)
+	S.set(1, "volume", volume)
 
 	-- MIDI thru routes
 	local thru = { midi.thru[2][1], midi.thru[2][2] }

@@ -30,8 +30,9 @@ def midi(*parts, device=None):
 
 
 def perf_channel(ch):
-    """Sets the performance select channel (0..15, 16 omni, 17 off)."""
-    say(f'lua require("synth").md_global_set("performance_select_channel", {ch})')
+    """Sets the performance select channel (1-16, "omni" or "off")."""
+    v = f'"{ch}"' if isinstance(ch, str) else ch
+    say(f'lua require("synth").md_global_set("performance_select_channel", {v})')
 
 
 def init_voice(name=b"INIT VOICE"):
@@ -141,18 +142,18 @@ midi(0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x12, 0x34, 0xF7)
 midi(0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x12, 0x34, 0xF6)
 
 say("# performance select channel 1, then omni, then off")
-perf_channel(0)
+perf_channel(1)
 for m in ["b0 07 64", "b0 07 00", "b0 0a 40", "b0 01 40", "b0 00 00", "b0 20 01",
           "b1 07 50", "c1 03"]:
     say("midi " + m)
 midi(0xC0, 0x02)
 say("wait 300")
-perf_channel(16)
+perf_channel("omni")
 midi(0xB3, 0x07, 0x50)
 midi(0xB3, 0x20, 0x00)
 midi(0xC3, 0x01)
 say("wait 300")
-perf_channel(17)
+perf_channel("off")
 midi(0xC0, 0x00)
 say("wait 300")
 

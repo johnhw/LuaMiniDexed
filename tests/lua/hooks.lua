@@ -177,12 +177,12 @@ function M.run(log)
 	inject(0xC0, 5)
 	hooks.remove_owner("t")
 	check("midi hooks", table.concat(seen, "; "),
-	      "in umidi1 91/3; on 1 60 100; after 91 72; " ..
-	      "in umidi1 91/3; off 1 60 0; after 91 60; " ..
-	      "in umidi1 E2/3; pb 2 0; after E2 0; " ..
-	      "in umidi1 E2/3; pb 2 -8192; after E2 0; " ..
+	      "in umidi1 91/3; on 2 60 100; after 91 72; " ..
+	      "in umidi1 91/3; off 2 60 0; after 91 60; " ..
+	      "in umidi1 E2/3; pb 3 0; after E2 0; " ..
+	      "in umidi1 E2/3; pb 3 -8192; after E2 0; " ..
 	      "in umidi1 B0/3; " ..
-	      "in umidi1 C0/2; pc 0 5")
+	      "in umidi1 C0/2; pc 1 5")
 
 	-- midi.out: drop the messages sent to one device
 	local midi = require "midi"

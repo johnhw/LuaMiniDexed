@@ -2,11 +2,11 @@
 -- md_note_pitch; Synth_Dexed patches/synth-dexed-notes.diff). Run with the
 -- console command "test expression".
 --
--- A note on TG 0: its own gain halves the TG's output (md_tg_peak) and
+-- A note on TG 1: its own gain halves the TG's output (md_tg_peak) and
 -- shows in its voice (synth.voice_info), as does its pitch; another key is
 -- not touched; a new note on the voice starts with neither; poly
 -- aftertouch through expression.poly_pressure. The hash covers each
--- check's name and result. Leaves TG 0 silent and poly pressure off.
+-- check's name and result. Leaves TG 1 silent and poly pressure off.
 
 local N = require "native"
 local synth = require "synth"
@@ -22,19 +22,19 @@ local function wait_ms(ms)
 	while N.md_clock_us() - t < ms * 1000 do end
 end
 
--- The loudest of TG 0's chunks over ms
+-- The loudest of TG 1's chunks over ms
 local function peak(ms)
 	local most, t = 0, N.md_clock_us()
 	while N.md_clock_us() - t < ms * 1000 do
-		most = math.max(most, N.md_tg_peak(0))
+		most = math.max(most, N.md_tg_peak(1))
 	end
 	return most
 end
 
 local function voice_of(note)
-	local i = 0
+	local i = 1
 	while true do
-		local v = synth.voice_info(0, i)
+		local v = synth.voice_info(1, i)
 		if not v then return nil end
 		if v.down and v.note == note then return v end
 		i = i + 1
@@ -54,7 +54,7 @@ function M.run(log)
 		end
 	end
 
-	N.md_tg_control(0, midi.Control.panic, 0)
+	N.md_tg_control(1, midi.Control.panic, 0)
 	wait_ms(30)
 	-- an earlier test's notes may still be dying away (the effects too)
 	local quiet, limit = peak(10) < 1e-4, N.md_clock_us() + 500000
@@ -64,52 +64,52 @@ function M.run(log)
 	end
 	check(quiet, "silent")
 
-	N.md_keydown(0, 60, 100)
-	N.md_keydown(0, 67, 100)
+	N.md_keydown(1, 60, 100)
+	N.md_keydown(1, 67, 100)
 	wait_ms(200)
 	local v = voice_of(60)
 	check(v ~= nil and v.gain == 1 and v.pitch == 0, "a new note: no gain or pitch of its own")
 
 	-- the output with both notes at gain 1, then both at 0.5, then 1 again
 	local p1 = peak(40)
-	expression.note_gain(0, 60, 0.5)
-	expression.note_gain(0, 67, 0.5)
+	expression.note_gain(1, 60, 0.5)
+	expression.note_gain(1, 67, 0.5)
 	wait_ms(10)
 	local p2 = peak(40)
-	expression.note_gain(0, 60, 1)
-	expression.note_gain(0, 67, 1)
+	expression.note_gain(1, 60, 1)
+	expression.note_gain(1, 67, 1)
 	wait_ms(10)
 	local p3 = peak(40)
 	local ratio = p2 / ((p1 + p3) / 2)
 	check(p1 > 0 and ratio > 0.4 and ratio < 0.6, "gain 0.5 halves the output")
 	if not (ratio > 0.4 and ratio < 0.6) then log(("peaks %.4f %.4f %.4f"):format(p1, p2, p3)) end
 
-	expression.note_gain(0, 60, 0.25)
-	expression.note_pitch(0, 60, 1.5)
+	expression.note_gain(1, 60, 0.25)
+	expression.note_pitch(1, 60, 1.5)
 	v = voice_of(60)
 	local other = voice_of(67)
 	check(v and near(v.gain, 0.25, 1e-6) and near(v.pitch, 1.5, 1e-3), "its voice shows them")
 	check(other and other.gain == 1 and other.pitch == 0, "another key is not touched")
-	expression.note_pitch(0, 60, -100)
+	expression.note_pitch(1, 60, -100)
 	v = voice_of(60)
 	check(v and near(v.pitch, -48, 1e-3), "pitch within 4 octaves")
 
 	-- a new note on the key starts afresh
-	N.md_keyup(0, 60)
-	N.md_tg_control(0, midi.Control.panic, 0)
+	N.md_keyup(1, 60)
+	N.md_tg_control(1, midi.Control.panic, 0)
 	wait_ms(10)
-	N.md_keydown(0, 60, 100)
+	N.md_keydown(1, 60, 100)
 	wait_ms(10)
 	v = voice_of(60)
 	check(v and v.gain == 1 and v.pitch == 0, "the next note on the key starts afresh")
 
 	-- expression.tgs, and poly aftertouch through its hook
-	local ch = synth.channel(0)
-	if ch == 16 then ch = 0 end
-	if ch < 16 then
+	local ch = synth.channel(1)
+	if ch == "omni" then ch = 1 end
+	if type(ch) == "number" then
 		local found = false
-		for _, tg in ipairs(expression.tgs(ch)) do found = found or tg == 0 end
-		check(found, "expression.tgs: TG 0 on its channel")
+		for _, tg in ipairs(expression.tgs(ch)) do found = found or tg == 1 end
+		check(found, "expression.tgs: TG 1 on its channel")
 		expression.poly_pressure(6)
 		hooks.run("midi.poly_aftertouch", ch, 60, 127)
 		v = voice_of(60)
@@ -122,10 +122,10 @@ function M.run(log)
 		v = voice_of(60)
 		check(v and near(v.gain, 1, 1e-6), "poly pressure off")
 	else
-		h:add("TG 0 has no channel")
+		h:add("TG 1 has no channel")
 	end
 
-	N.md_tg_control(0, midi.Control.panic, 0)
+	N.md_tg_control(1, midi.Control.panic, 0)
 	wait_ms(10)
 	log(("%d failed checks"):format(failed))
 	log("hash " .. h:hex())

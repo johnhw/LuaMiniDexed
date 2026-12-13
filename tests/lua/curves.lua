@@ -94,7 +94,7 @@ function M.run(log)
 
 	-- live
 	local setting = curves.setting("cutoff", 0)
-	local slot = curves.play { target = "cutoff", tg = 0, interp = "linear",
+	local slot = curves.play { target = "cutoff", tg = 1, interp = "linear",
 				   points = { { 0, 0.1 }, { 300, 0.9 } } }
 	check(slot ~= nil, "play")
 	if slot then
@@ -116,7 +116,7 @@ function M.run(log)
 
 	-- System Reset (FF) stops every curve and applies the settings again
 	local ffi = require "ffi"
-	local loop = curves.play { target = "cutoff", tg = 0, loop = true,
+	local loop = curves.play { target = "cutoff", tg = 1, loop = true,
 				   points = { { 0, 0 }, { 100, 1 }, { 200, 0 } } }
 	wait_curve(loop, 50)
 	native.md_midi_inject("umidi1", ffi.new("uint8_t[1]", 0xFF), 1, 0)

@@ -20,8 +20,8 @@ end
 -- TG 0's notes playing: { [note] = "down" or "released" }, and how many
 local function playing()
 	local out, n = {}, 0
-	for i = 0, N.md_voices(0) - 1 do
-		local v = synth.voice_info(0, i)
+	for i = 1, N.md_voices(0) do
+		local v = synth.voice_info(1, i)
 		if v and v.note >= 0 and v.sounding then
 			out[v.note] = v.down and "down" or "released"
 			n = n + 1
@@ -47,11 +47,11 @@ function M.run(log)
 		log("hash " .. h:hex())
 		return true
 	end
-	N.md_tg_control(0, 3, 0)		-- panic
+	N.md_tg_control(1, 3, 0)		-- panic
 	wait_ms(10)
-	for note = 60, 65 do N.md_keydown(0, note, 100) end
+	for note = 60, 65 do N.md_keydown(1, note, 100) end
 	wait_ms(20)
-	for note = 60, 62 do N.md_keyup(0, note) end	-- released, in their tails
+	for note = 60, 62 do N.md_keyup(1, note) end	-- released, in their tails
 	wait_ms(20)
 	local p, n = playing()
 	check(n == 6, "6 notes")
@@ -72,18 +72,18 @@ function M.run(log)
 	for note = 63, 65 do if p[note] == "down" then held = held + 1 end end
 	check(held == 2, "2 of the held notes kept")
 
-	N.md_keydown(0, 70, 100)
+	N.md_keydown(1, 70, 100)
 	wait_ms(20)
 	p = playing()
 	check(p[70] == "down", "a new note plays")
 
 	check(N.md_voices(full) == full, "back to " .. full .. " voices")
-	N.md_keydown(0, 72, 100)
+	N.md_keydown(1, 72, 100)
 	wait_ms(20)
 	p, n = playing()
 	check(p[72] == "down" and n >= 3, "more voices again")
 
-	N.md_tg_control(0, 3, 0)
+	N.md_tg_control(1, 3, 0)
 	log(("%d failed checks"):format(failed))
 	log("hash " .. h:hex())
 	return failed == 0

@@ -46,7 +46,7 @@ local st = {
 	path = nil,		-- its file (m_Properties), set when selected
 	new_name = "",		-- name for the next "save as new"
 	bank_msb = 0,		-- performance select channel: bank MSB
-	voice_bank = 0,		-- and the bank selected with it
+	voice_bank = 1,		-- and the bank selected with it
 }
 M.state = st
 

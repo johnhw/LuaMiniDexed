@@ -27,7 +27,7 @@ LUA
 mcopy -o -i "$OUT/sd.img" "$OUT/debug-minidexed.lua" ::/minidexed.lua
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/debug.cmd" >/dev/null || STATUS=1
 mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
-grep -a "trace: synth key\(down\|up\) tg=0 \|lua: demo\|lua: log\|lua: hidden\|lua: shown" "$OUT/debug.log" |
+grep -a "trace: synth key\(down\|up\) tg=1 \|lua: demo\|lua: log\|lua: hidden\|lua: shown" "$OUT/debug.log" |
 	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' |
 	awk 'BEGIN { split("60 62 64 65 67 69 71 72 71 69 67 65 64 62", scale, " ") }
 	     /^lua: demo: a note on arrived/ {

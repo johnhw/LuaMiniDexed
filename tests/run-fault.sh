@@ -48,7 +48,7 @@ notes() { printf "midi 90 3c 64\nmidi 80 3c 00\n"; }
 	echo "echo -- a performance load fails half way: logged, not retried"
 	echo "lua _G.saved_md_volume = require('synth').md_volume"
 	echo "lua require('synth').md_volume = function() error('injected: load') end"
-	echo "perf load 0"
+	echo "perf load 1"
 	echo "wait 300"
 	echo "lua require('synth').md_volume = _G.saved_md_volume"
 	notes

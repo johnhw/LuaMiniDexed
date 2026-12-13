@@ -24,7 +24,7 @@ end
 local applied = ffi.new("uint32_t[64]")
 -- The velocity of TG 0's last key down applied, or nil
 local function last_velocity()
-	local total = N.test.md_test_tg_applied(0, applied, 64)
+	local total = N.test.md_test_tg_applied(1, applied, 64)
 	local n = math.min(total, 32)
 	for i = n - 1, 0, -1 do
 		local e = applied[2 * i]
@@ -63,7 +63,7 @@ function M.run(log)
 		if t == nil and err then bad = bad + 1 end
 	end
 	check(bad == 10, "not responses: errors")
-	check(not response.set(0, "pitch", "soft"), "not a source")
+	check(not response.set(1, "pitch", "soft"), "not a source")
 	local c = response.table({ { 0, 0 }, { 64, 100 }, { 127, 127 }, interp = "cubic" })
 	check(c[0] == 0 and c[64] == 100 and c[127] == 127 and c[32] > 50, "cubic: through the points, smooth")
 	local st = response.table({ { 0, 10 }, { 64, 100 }, interp = "step" })
@@ -72,21 +72,22 @@ function M.run(log)
 	      and response.Shapes[#response.Shapes] == "test-gentle", "define")
 	check(not response.define("test-bad", { { 0, 10 } }), "define: two points or more")
 	local foot = { { 0, 0 }, { 64, 127 }, interp = "cubic" }
-	local ok = response.set(0, "foot_control", foot)
+	local ok = response.set(1, "foot_control", foot)
 	foot[2][2] = 1				-- the caller's table: not kept
-	local got = response.get(0, "foot_control")
+	local got = response.get(1, "foot_control")
 	check(ok and got.interp == "cubic" and got[2][1] == 64 and got[2][2] == 127, "a table, copied")
-	response.set(0, "foot_control", "linear")
+	response.set(1, "foot_control", "linear")
 	response.Named["test-gentle"] = nil
 	table.remove(response.Shapes)
 
 	-- velocity, in Lua, per TG
-	local ch = synth.channel(0)
-	if ch == 16 then ch = 0 end
-	if ch < 16 then
-		N.md_tg_control(0, midi.Control.panic, 0)
-		check(response.set(0, "velocity", { { 0, 0 }, { 127, 64 } }), "velocity set")
-		check(response.get(0, "velocity")[2][2] == 64, "velocity get")
+	local ch = synth.channel(1)
+	if ch == "omni" then ch = 1 end
+	if type(ch) == "number" then
+		ch = ch - 1			-- (in the status byte)
+		N.md_tg_control(1, midi.Control.panic, 0)
+		check(response.set(1, "velocity", { { 0, 0 }, { 127, 64 } }), "velocity set")
+		check(response.get(1, "velocity")[2][2] == 64, "velocity get")
 		midi.play(0x90 + ch, 60, 100)
 		wait_ms(10)
 		check(last_velocity() == 50, "velocity 100 plays 50")
@@ -95,37 +96,39 @@ function M.run(log)
 		check(last_velocity() == 1, "velocity 1 still plays")
 		midi.play(0x80 + ch, 60, 0)
 		midi.play(0x80 + ch, 61, 0)
-		response.set(0, "velocity", "linear")
+		response.set(1, "velocity", "linear")
 		midi.play(0x90 + ch, 62, 100)
 		wait_ms(10)
-		check(last_velocity() == 100 and response.get(0, "velocity") == "linear", "linear again")
+		check(last_velocity() == 100 and response.get(1, "velocity") == "linear", "linear again")
 		midi.play(0x80 + ch, 62, 0)
 	else
-		h:add("TG 0 has no channel")
+		h:add("TG 1 has no channel")
 	end
 
 	-- the mod wheel, in the engine: to pitch, range 99
-	local range, target = synth.get(0, "mod_wheel.range"), synth.get(0, "mw_target")
-	synth.set(0, "mod_wheel.range", 99)
-	synth.set(0, "mw_target", 1)
-	N.md_tg_control(0, midi.Control.modwheel, 127)
-	N.md_tg_control(0, midi.Control.refresh, 0)
+	local Switches = { "mod_wheel.pitch", "mod_wheel.amplitude", "mod_wheel.eg_bias" }
+	local range, switches = synth.get(1, "mod_wheel.range"), {}
+	for i, path in ipairs(Switches) do switches[i] = synth.get(1, path) end
+	synth.set(1, "mod_wheel.range", 99)
+	for i, path in ipairs(Switches) do synth.set(1, path, i == 1) end	-- to pitch only
+	N.md_tg_control(1, midi.Control.modwheel, 127)
+	N.md_tg_control(1, midi.Control.refresh, 0)
 	wait_ms(10)
-	local function pitch_mod() return bit.rshift(N.test.md_test_tg_modulation(0), 16) end
+	local function pitch_mod() return bit.rshift(N.test.md_test_tg_modulation(1), 16) end
 	local full = pitch_mod()
 	check(full == 125, "wheel full: 125")
-	response.set(0, "mod_wheel", { { 0, 0 }, { 127, 64 } })
+	response.set(1, "mod_wheel", { { 0, 0 }, { 127, 64 } })
 	wait_ms(10)
 	check(pitch_mod() == 63, "through its response: 63")
-	response.set(0, "mod_wheel", "linear")
+	response.set(1, "mod_wheel", "linear")
 	wait_ms(10)
 	check(pitch_mod() == full, "linear again")
-	N.md_tg_control(0, midi.Control.modwheel, 0)
-	N.md_tg_control(0, midi.Control.refresh, 0)
-	synth.set(0, "mod_wheel.range", range)
-	synth.set(0, "mw_target", target)
+	N.md_tg_control(1, midi.Control.modwheel, 0)
+	N.md_tg_control(1, midi.Control.refresh, 0)
+	synth.set(1, "mod_wheel.range", range)
+	for i, path in ipairs(Switches) do synth.set(1, path, switches[i]) end
 
-	N.md_tg_control(0, midi.Control.panic, 0)
+	N.md_tg_control(1, midi.Control.panic, 0)
 	log(("%d failed checks"):format(failed))
 	log("hash " .. h:hex())
 	return failed == 0

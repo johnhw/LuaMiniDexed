@@ -66,7 +66,7 @@ function M.run(log)
 	-- engine's state (in thousandths, in CDattorroReverb::TParameter order)
 	local Hidden = { bandwidth = 2, damping = 3, decay = 4, decay_diffusion_1 = 5, decay_diffusion_2 = 6 }
 	local function hidden(name)
-		N.test.md_test_engine(-1, buf, 512)
+		N.test.md_test_engine(0, buf, 512)
 		local d = ffi.string(buf):match(" dattorro ([%-%d ]+)")
 		local v = {}
 		for n in (d or ""):gmatch("%-?%d+") do v[#v + 1] = tonumber(n) end

@@ -12,13 +12,13 @@ latency
 latency reset
 gen umidi1 10 300
 wait 200
-perf load 1
-wait 600
 perf load 2
 wait 600
 perf load 3
 wait 600
-perf load 0
+perf load 4
+wait 600
+perf load 1
 wait 1500
 echo latency during performance loads
 latency

@@ -255,7 +255,7 @@ end
 
 -- Reads the settings from a performance file's table. Returns perf,
 -- has_channels, warnings. perf has the file's form, every setting there
--- and valid: { tg = { { bank = 0, voice = 1, channel = 1, ...,
+-- and valid: { tg = { { bank = 1, voice = 1, channel = 1, ...,
 -- pitch_bend = { range = 2, step = 0 }, ... }, ... }, effects = the
 -- effects table or nil, midi_thru = { from, to }, scripts = the file's
 -- scripts table or nil }. TGs 1..tg_count are read. has_channels is true if any TG has a MIDI channel. step, if

@@ -54,19 +54,20 @@ function M.run(log)
 	check(ok == nil and err:find("midi.program_change", 1, true) == 1, "a wrong kind")
 
 	-- live: program changes ignored
-	local ch = synth.channel(0)
-	if ch == 16 then ch = 0 end
-	local program = synth.tg_state(0).program
-	local other = program == 5 and 6 or 5
+	local ch = synth.channel(1)
+	if ch == "omni" then ch = 1 end
+	local status = 0xC0 + (tonumber(ch) or 1) - 1
+	local voice = synth.get(1, "voice")
+	local other = voice == 6 and 7 or 6
 	check(config.set("midi.program_change", false) == "live", "program_change: live")
 	check(config.get("midi.program_change") == false, "get")
-	midi.play(0xC0 + ch, other)
-	check(synth.tg_state(0).program == program, "a program change ignored")
+	midi.play(status, other - 1)			-- (MIDI's programs from 0)
+	check(synth.get(1, "voice") == voice, "a program change ignored")
 	check(config.set("midi.program_change", nil) == "live" and config.get("midi.program_change") == true,
 	      "back to the file's")
-	midi.play(0xC0 + ch, other)
-	check(synth.tg_state(0).program == other, "a program change taken")
-	midi.play(0xC0 + ch, program)
+	midi.play(status, other - 1)
+	check(synth.get(1, "voice") == other, "a program change taken")
+	midi.play(status, voice - 1)
 
 	-- an effect: the setting changes, a performance's own value stays
 	local size = fx.value("reverb", "size")
