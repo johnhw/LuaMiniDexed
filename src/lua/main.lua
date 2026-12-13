@@ -125,7 +125,8 @@ function M.set_constants(modules)
 			print(("modules.%s: no such module"):format(tostring(name)))
 		else
 			for k, v in pairs(fields) do
-				if type(k) == "string" and type(mod[k]) == type(v) and type(v) ~= "function" then
+				if type(k) == "string" and k:match("^%u") and type(mod[k]) == type(v)
+				   and type(v) ~= "function" then
 					mod[k] = v
 				else
 					print(("modules.%s.%s: not a constant of that module, or not its type"):format(name, tostring(k)))

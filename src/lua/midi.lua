@@ -794,19 +794,29 @@ end
 -- as for a MIDI input (midi.play skips the hooks). bytes: a string, for
 -- SysEx. For bridges from other protocols, scripts whose notes other
 -- scripts should see, and tests.
+-- A buffer per depth: a hook that inputs a message while one is handled
+-- does not change the one before
+local input_bufs, input_depth = {}, 0
 function M.input(device, status, d1, d2)
-	local data, n
 	if type(status) == "string" then
-		n = #status
-		data = ffi.new("uint8_t[?]", n)
+		local n = #status
+		local data = ffi.new("uint8_t[?]", n)
 		ffi.copy(data, status, n)
-	else
-		local kind = rshift(status, 4)
-		n = (kind == ProgramChange or kind == ChannelAftertouch) and 2
-		    or (status == SystemReset and 1) or 3
-		data = ffi.new("uint8_t[3]", status, d1 or 0, d2 or 0)
+		return message(device or "virtual", data, n, 0)
 	end
-	message(device or "virtual", data, n, 0)
+	local kind = rshift(status, 4)
+	local n = (kind == ProgramChange or kind == ChannelAftertouch) and 2
+		  or (status == SystemReset and 1) or 3
+	input_depth = input_depth + 1
+	local data = input_bufs[input_depth]
+	if not data then
+		data = ffi.new("uint8_t[3]")
+		input_bufs[input_depth] = data
+	end
+	data[0], data[1], data[2] = status, d1 or 0, d2 or 0
+	local ok, err = pcall(message, device or "virtual", data, n, 0)
+	input_depth = input_depth - 1
+	if not ok then error(err, 0) end
 end
 
 -- Raw input (the PC keyboard's key reports): a parser per device, made on
