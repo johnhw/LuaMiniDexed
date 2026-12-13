@@ -59,6 +59,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_Network (this, pConfig),
 	m_fMasterVolumeSetting (1.0f),
 	m_bMute (false),
+	m_bIgnoreAllNotesOff (false),
 	m_fFadeTarget (1.0f),
 	m_fFadeStep (1.0f),
 	m_fFade (1.0f),
@@ -70,6 +71,11 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nPolyphony = m_pConfig->GetPolyphony();
 	m_nVoices = m_nPolyphony;
 	LOGNOTE("Tone Generators=%d, Polyphony=%d", m_nToneGenerators, m_nPolyphony);
+
+	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
+	{
+		m_uchMIDIChannel[i] = CMIDIDevice::Disabled;
+	}
 
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
 	{
@@ -428,18 +434,69 @@ void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 
 	assert (uchChannel < CMIDIDevice::ChannelUnknown);
 
-	for (unsigned i = 0; i < CConfig::MaxUSBMIDIDevices; i++)
+	m_uchMIDIChannel[nTG] = uchChannel;
+}
+
+void CMiniDexed::ResetControllers (unsigned nTG)
+{
+	static const unsigned Rest[] = {
+		TGControlModWheel, TGControlFoot, TGControlBreath, TGControlAftertouch,
+		TGControlSustain, TGControlSostenuto, TGControlHold
+	};
+
+	SetTGParam (TGParamPitchBend, 0, nTG);
+	for (unsigned nControl : Rest)
 	{
-		assert (m_pMIDIKeyboard[i]);
-		m_pMIDIKeyboard[i]->SetChannel (uchChannel, nTG);
+		SetTGControl (nTG, nControl, 0);
+	}
+	SetTGParam (TGParamExpression, 127, nTG);
+	SetTGControl (nTG, TGControlRefresh, 0);
+}
+
+void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
+{
+	bool bReset = nLength == 1 && pMessage[0] == 0xFF;
+	if (   !bReset
+	    && (   nLength != 3 || (pMessage[0] & 0xF0) != 0xB0
+		|| (pMessage[1] != 120 && pMessage[1] != 121 && pMessage[1] != 123)))
+	{
+		return;
 	}
 
-	m_PCKeyboard.SetChannel (uchChannel, nTG);
+	u8 ucChannel = pMessage[0] & 0x0F;
+	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
+	{
+		if (bReset)
+		{
+			ResetControllers (nTG);
+			SetTGControl (nTG, TGControlPanic, 0);
+			continue;
+		}
 
-	// Also when serial MIDI is not in use: its device can still get
-	// messages (injected by tests)
-	m_SerialMIDI.SetChannel (uchChannel, nTG);
-	m_Network.SetChannel (uchChannel, nTG);
+		u8 ucTGChannel = m_uchMIDIChannel[nTG];
+		if (ucTGChannel != ucChannel && ucTGChannel != CMIDIDevice::OmniMode)
+		{
+			continue;
+		}
+
+		switch (pMessage[1])
+		{
+		case 120:	// All Sound Off
+			SetTGControl (nTG, TGControlPanic, pMessage[2]);
+			break;
+
+		case 121:	// Reset All Controllers
+			ResetControllers (nTG);
+			break;
+
+		case 123:	// All Notes Off
+			if (ucTGChannel != CMIDIDevice::OmniMode && !m_bIgnoreAllNotesOff)
+			{
+				SetTGControl (nTG, TGControlNotesOff, pMessage[2]);
+			}
+			break;
+		}
+	}
 }
 
 // A delay in us as frames

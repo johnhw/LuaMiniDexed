@@ -97,9 +97,24 @@ int md_midi_inject_packet (const char *pDevice, const uint8_t *pData, unsigned n
 
 // Sends a MIDI message out of a device. Returns 0 if there is no device
 // with that name.
-void md_midi_thru (unsigned nRoute, const char *pFrom, const char *pTo)
+void md_midi_thru (unsigned nRoute, const char *pFrom, const char *pTo, unsigned nIgnore)
 {
-	CMIDIDevice::SetThru (nRoute, pFrom, pTo);
+	CMIDIDevice::SetThru (nRoute, pFrom, pTo, nIgnore);
+}
+
+void md_midi_panic (const uint8_t *pMessage, unsigned nLength)
+{
+	s_pSynth->Panic (pMessage, nLength);
+}
+
+void md_midi_ignore_all_notes_off (int bIgnore)
+{
+	s_pSynth->SetIgnoreAllNotesOff (bIgnore != 0);
+}
+
+void md_reset_controllers (unsigned nTG)
+{
+	if (ValidTG (nTG)) s_pSynth->ResetControllers (nTG);
 }
 
 int md_midi_send (const char *pDevice, const uint8_t *pMessage,

@@ -158,7 +158,12 @@ extern "C"
 				 unsigned nLength, unsigned nCable))	\
 	/* MIDI thru (CMIDIDevice::SetThru): route 0 or 1 from one device */ \
 	/* to another, as the messages arrive; "" turns it off */ \
-	X (void, md_midi_thru, (unsigned nRoute, const char *pFrom, const char *pTo)) \
+	X (void, md_midi_thru, (unsigned nRoute, const char *pFrom, const char *pTo, \
+				unsigned nIgnore))	/* 1: the clock, 2: active sensing */ \
+	/* The panics (CMiniDexed::Panic): FF, or CC 120, 121 or 123 */	\
+	X (void, md_midi_panic, (const uint8_t *pMessage, unsigned nLength)) \
+	X (void, md_midi_ignore_all_notes_off, (int bIgnore))		\
+	X (void, md_reset_controllers, (unsigned nTG))			\
 	X (int, md_midi_send, (const char *pDevice, const uint8_t *pMessage, \
 			       unsigned nLength, unsigned nCable))	\
 	X (int, md_midi_inject_raw, (const char *pDevice, const uint8_t *pData, \

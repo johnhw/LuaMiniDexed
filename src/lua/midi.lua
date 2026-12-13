@@ -60,6 +60,7 @@ local M = {}
 local NoteOff, NoteOn, ControlChange, ProgramChange = 0x8, 0x9, 0xB, 0xC
 local ChannelAftertouch, PitchBend = 0xD, 0xE
 local SysEx, SysExEnd = 0xF0, 0xF7
+local SystemReset = 0xFF
 
 local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
@@ -89,7 +90,6 @@ end
 
 local settings = {
 	rx_program_change = true,
-	ignore_all_notes_off = false,
 }
 M.settings = settings
 
@@ -98,7 +98,9 @@ local function detune(tg, v)
 	S.md_master_tune(tg, v == 0 and 0 or maplong(v, 1, 127, -99, 99))
 end
 
--- MIDI thru: { from, to } device names per route ("": off)
+-- MIDI thru: { from, to } device names per route ("": off); what the
+-- routes do not pass on (1: the clock, 2: active sensing; md_midi_thru)
+M.thru_ignore = 0
 M.ThruRoutes = require("config").ThruRoutes	-- (CMIDIDevice::ThruRoutes, from C++)
 M.thru, M.thru_settings = {}, {}
 for route = 1, M.ThruRoutes do M.thru[route], M.thru_settings[route] = { "", "" }, { "", "" } end
@@ -108,11 +110,13 @@ function M.set_thru(route, from, to)
 	from, to = from or "", to or ""
 	if from == "" or to == "" then from, to = "", "" end
 	M.thru[route] = { from, to }
-	N.md_midi_thru(route - 1, from, to)
+	N.md_midi_thru(route - 1, from, to, M.thru_ignore)
 end
 
 -- Applies the MIDI settings of a configuration (config.lua) table
 function M.configure(cfg)
+	M.thru_ignore = (cfg.midi.thru_ignore_clock and 1 or 0)
+		      + (cfg.midi.thru_ignore_active_sensing and 2 or 0)
 	for route = 1, M.ThruRoutes do
 		local t = cfg.midi.thru[route]
 		M.thru_settings[route] = { t and t.from or "", t and t.to or "" }
@@ -121,7 +125,7 @@ function M.configure(cfg)
 
 	settings.rx_program_change = cfg.midi.program_change
 	settings.program_out = cfg.midi.program_out
-	settings.ignore_all_notes_off = cfg.midi.ignore_all_notes_off
+	N.md_midi_ignore_all_notes_off(cfg.midi.ignore_all_notes_off and 1 or 0)
 	settings.dump = cfg.debug.midi_dump
 	M.set_cc(cfg.midi.cc)
 	-- the MIDI LED: C++'s MIDI handler flashes it
@@ -203,16 +207,9 @@ local function switch(set)
 	return function(tg, v) set(tg, v >= 64 and 1 or 0) end
 end
 
-M.RestControls = { C.modwheel, C.foot, C.breath, C.aftertouch,
-		   C.sustain, C.sostenuto, C.hold }
-
 -- Reset All Controllers (RP-015): the wheels, pedals and pressure to rest
-function M.reset_controllers(tg)
-	S.md_pitchbend(tg, 0)
-	for _, kind in ipairs(M.RestControls) do md_tg_control(tg, kind, 0) end
-	S.md_expression(tg, 127)
-	md_tg_control(tg, C.refresh, 0)
-end
+-- (CMiniDexed::ResetControllers, as CC 121 and System Reset do)
+function M.reset_controllers(tg) N.md_reset_controllers(tg) end
 
 -- What a CC can set on a TG (midi.cc names them): [name] =
 -- function(tg, value, tg_channel, channel). A TG setting of the
@@ -232,17 +229,10 @@ M.CCTargets = {
 	detune = detune,		-- 0 is none
 }
 
--- The channel mode messages (CCs 120-127), always
+-- The channel mode messages (CCs 124-127), always. The panics (120, 121,
+-- 123) are C++'s (CMiniDexed::Panic): each device takes them as they
+-- arrive, and midi.play passes them there.
 M.ChannelMode = {
-	[120] = control(C.panic),
-	[121] = function(tg) M.reset_controllers(tg) end,
-	[123] = function(tg, v, tgch)
-		-- MIDI 1.0: "Receivers should ignore an All Notes Off message
-		-- while Omni is on"
-		if not settings.ignore_all_notes_off and tgch ~= Omni then
-			md_tg_control(tg, C.notes_off, v)
-		end
-	end,
 	[124] = function(tg, v, tgch, ch)	-- omni off: back to the previous channel
 		if tgch == Omni then
 			local prev = S.md_midi_prev_channel(tg)
@@ -604,10 +594,14 @@ function M.tg_device_text(tg)
 end
 
 local function base(device, data, n, cable)
+	local status = data[0]
+	if status == SystemReset then return N.md_midi_panic(data, 1) end
 	if n < 2 then return end
 
-	local status = data[0]
 	local kind, ch = rshift(status, 4), band(status, 15)
+	if kind == ControlChange and n >= 3 and PanicCC[data[1]] then	-- (played: midi.play)
+		return N.md_midi_panic(data, 3)
+	end
 
 	if status == SysEx then
 		for _, e in ipairs(M.sysex) do
@@ -689,26 +683,19 @@ local function is_script_sysex(data, n)
 end
 
 -- Every TG silent and its controllers at rest (System Reset)
-function M.panic()
-	for tg = 0, md_tg_count() - 1 do
-		M.reset_controllers(tg)
-		md_tg_control(tg, C.panic, 0)
-	end
-end
+local reset_buf = ffi.new("uint8_t[1]", 0xFF)
+function M.panic() N.md_midi_panic(reset_buf, 1) end
 
-local SystemReset = 0xFF
-
--- A panic message: handled at once, then the midi.panic hooks
+-- A panic message from a device: the TGs were silenced as it arrived
+-- (CMiniDexed::Panic); Lua's own state, then the midi.panic hooks
 -- (status: FF, or the CC's status byte; cc: 120, 121, 123 or nil)
-local function panic(device, data, n)
+local function panic(device, data, n, input)
 	local status = data[0]
+	if input then N.md_midi_panic(data, n) end	-- (midi.input: not from a device)
 	if status == SystemReset then
-		M.panic()
 		if N.md_mute(-1) == 1 then N.md_mute(0) end	-- muted (actions.lua): heard again
 		require("sched").cancel_all()	-- no delayed note plays after it
 		require("curves").stop_all()	-- the settings apply again
-	else
-		base(device, data, n)
 	end
 	if hook_lists["midi.panic"] then
 		if status == SystemReset then
@@ -719,11 +706,12 @@ local function panic(device, data, n)
 	end
 end
 
-local function message(device, data, n, cable)
+-- input: from midi.input, not a device (C++ has not seen it)
+local function message(device, data, n, cable, input)
 	local status = n >= 1 and data[0] or 0
 	if status == SystemReset or (n >= 3 and rshift(status, 4) == ControlChange
 				     and PanicCC[data[1]]) then
-		return panic(device, data, n)
+		return panic(device, data, n, input)
 	end
 	if is_script_sysex(data, n) then
 		scripts_sysex = scripts_sysex or require("scripts").sysex
@@ -799,7 +787,7 @@ function M.input(device, status, d1, d2)
 		local n = #status
 		local data = ffi.new("uint8_t[?]", n)
 		ffi.copy(data, status, n)
-		return message(device or "virtual", data, n, 0)
+		return message(device or "virtual", data, n, 0, true)
 	end
 	local kind = rshift(status, 4)
 	local n = (kind == ProgramChange or kind == ChannelAftertouch) and 2
@@ -811,7 +799,7 @@ function M.input(device, status, d1, d2)
 		input_bufs[input_depth] = data
 	end
 	data[0], data[1], data[2] = status, d1 or 0, d2 or 0
-	local ok, err = pcall(message, device or "virtual", data, n, 0)
+	local ok, err = pcall(message, device or "virtual", data, n, 0, true)
 	input_depth = input_depth - 1
 	if not ok then error(err, 0) end
 end
@@ -842,8 +830,8 @@ end
 
 -- The settings this module applies at once when they change (config.set)
 local on_change = require("config").on_change
-on_change({ "midi.thru", "midi.program_change", "midi.program_out",
-	    "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led" }, M.configure)
+on_change({ "midi.thru", "midi.thru_ignore_clock", "midi.thru_ignore_active_sensing",
+	    "midi.program_change", "midi.program_out", "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led" }, M.configure)
 on_change("midi.cc", function(cfg)	-- the TGs' CCs, and the MIDI buttons
 	M.configure(cfg)
 	ui.configure(cfg)

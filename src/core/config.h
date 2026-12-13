@@ -126,9 +126,6 @@ public:
 	S  (EngineType,                   "engine.type",                      "msfa") \
 	B  (QuadDAC8Chan,                 "sound.quad_dac_8chan",             false) \
 	N  (MIDIBaudRate,                 "midi.baud_rate",                   31250) \
-	B  (MIDIThruIgnoreClock,          "midi.thru_ignore_clock",           false) \
-	B  (MIDIThruIgnoreActiveSensing,  "midi.thru_ignore_active_sensing",  false) \
-	B  (IgnoreAllNotesOff,            "midi.ignore_all_notes_off",        false)	/* the panics */ \
 	S  (DisplayType,                  "display.type",                     "none")	/* none, hd44780, ssd1306, st7789 */ \
 	N  (LCDPinEnable,                 "hd44780.pin_enable",               17)	/* GPIO chip numbers */ \
 	N  (LCDPinRegisterSelect,         "hd44780.pin_register_select",      4) \

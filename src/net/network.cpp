@@ -44,10 +44,6 @@ CNetwork::CNetwork (CMiniDexed *pSynth, CConfig *pConfig)
 	m_pmDNSPublisher (nullptr),
 	m_nTestLink (-1)
 {
-	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
-	{
-		m_Channel[nTG] = CMIDIDevice::Disabled;
-	}
 }
 
 CNetwork::~CNetwork (void)
@@ -59,15 +55,6 @@ CNetwork::~CNetwork (void)
 	delete m_pmDNSPublisher;
 }
 
-void CNetwork::SetChannel (u8 ucChannel, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	m_Channel[nTG] = ucChannel;
-	if (m_UDPMIDI)
-	{
-		m_UDPMIDI->SetChannel (ucChannel, nTG);
-	}
-}
 
 static CString FormatIP (u32 nIP)
 {
@@ -158,12 +145,7 @@ bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMa
 	}
 	m_pNetDevice = CNetDevice::GetNetDevice (NetDeviceType);
 
-	// The UDP MIDI device, with the current channel assignments
 	m_UDPMIDI = new CUDPMIDIDevice (m_pSynth, m_pConfig);
-	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; ++nTG)
-	{
-		m_UDPMIDI->SetChannel (m_Channel[nTG], nTG);
-	}
 
 	TRACE (TraceNet, "started");
 	return true;

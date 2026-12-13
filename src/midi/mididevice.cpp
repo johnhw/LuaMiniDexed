@@ -45,10 +45,11 @@ LOGMODULE ("mididevice");
 CMIDIDevice::TDeviceMap CMIDIDevice::s_DeviceMap;
 char CMIDIDevice::s_ThruFrom[ThruRoutes][ThruNameSize];
 char CMIDIDevice::s_ThruTo[ThruRoutes][ThruNameSize];
+unsigned CMIDIDevice::s_ThruIgnore[ThruRoutes];
 
 // The handlers read the routes as messages arrive (USB: in the IRQ), so
 // they are changed with the IRQs off
-void CMIDIDevice::SetThru (unsigned nRoute, const char *pFrom, const char *pTo)
+void CMIDIDevice::SetThru (unsigned nRoute, const char *pFrom, const char *pTo, unsigned nIgnore)
 {
 	if (nRoute >= ThruRoutes)
 	{
@@ -60,6 +61,7 @@ void CMIDIDevice::SetThru (unsigned nRoute, const char *pFrom, const char *pTo)
 	s_ThruFrom[nRoute][ThruNameSize - 1] = '\0';
 	strncpy (s_ThruTo[nRoute], pTo ? pTo : "", ThruNameSize - 1);
 	s_ThruTo[nRoute][ThruNameSize - 1] = '\0';
+	s_ThruIgnore[nRoute] = nIgnore;
 	LeaveCritical ();
 }
 
@@ -68,10 +70,6 @@ CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig)
 	m_pConfig (pConfig),
 	m_nEventDevice (0)
 {
-	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
-	{
-		m_ChannelMap[nTG] = Disabled;
-	}
 }
 
 CMIDIDevice::~CMIDIDevice (void)
@@ -79,17 +77,6 @@ CMIDIDevice::~CMIDIDevice (void)
 	m_pSynthesizer = 0;
 }
 
-void CMIDIDevice::SetChannel (u8 ucChannel, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	m_ChannelMap[nTG] = ucChannel;
-}
-
-u8 CMIDIDevice::GetChannel (unsigned nTG) const
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	return m_ChannelMap[nTG];
-}
 
 void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsigned nCable)
 {
@@ -109,28 +96,19 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		CMIDILED::Trigger ();
 	}
 
-	// Handle MIDI Thru
-	bool canThru = TRUE;
+	// MIDI thru, but what a route ignores
+	unsigned nKind = 0;
 	if (nLength == 1)
 	{
-		if ((pMessage[0] == MIDI_TIMING_CLOCK) && m_pConfig->GetMIDIThruIgnoreClock())
-		{
-			canThru = FALSE;
-		}
-		if ((pMessage[0] == MIDI_ACTIVE_SENSING) && m_pConfig->GetMIDIThruIgnoreActiveSensing())
-		{
-			canThru = FALSE;
-		}
+		nKind = pMessage[0] == MIDI_TIMING_CLOCK ? ThruIgnoreClock
+		      : pMessage[0] == MIDI_ACTIVE_SENSING ? ThruIgnoreActiveSensing : 0;
 	}
-
-	if (canThru)
+	for (unsigned i = 0; i < ThruRoutes; i++)
 	{
-		for (unsigned i = 0; i < ThruRoutes; i++)
+		if (   s_ThruFrom[i][0] != '\0' && !(s_ThruIgnore[i] & nKind)
+		    && m_DeviceName.compare (s_ThruFrom[i]) == 0)
 		{
-			if (s_ThruFrom[i][0] != '\0' && m_DeviceName.compare (s_ThruFrom[i]) == 0)
-			{
-				SendTo (s_ThruTo[i], pMessage, nLength, nCable);
-			}
+			SendTo (s_ThruTo[i], pMessage, nLength, nCable);
 		}
 	}
 
@@ -150,77 +128,11 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 
 	// The panics are taken here too, so that they work even if Lua is
 	// busy, stuck or failing; Lua gets them as well (for its own state)
-	HandlePanic (pMessage, nLength);
+	m_pSynthesizer->Panic (pMessage, nLength);
 
 	// To the Lua event queue: lua/midi.lua handles the message. MIDI thru
 	// (above) stays in C++, for its latency.
 	CLuaAPI::PushMIDI (m_nEventDevice, pMessage, nLength, nCable);
-}
-
-// The controllers back to their rest positions (Reset All Controllers)
-void CMIDIDevice::ResetControllers (unsigned nTG)
-{
-	m_pSynthesizer->SetTGParam (TGParamPitchBend, 0, nTG);
-	m_pSynthesizer->SetTGControl (nTG, CMiniDexed::TGControlModWheel, 0);
-	m_pSynthesizer->SetTGControl (nTG, CMiniDexed::TGControlSustain, 0);
-	m_pSynthesizer->SetTGControl (nTG, CMiniDexed::TGControlRefresh, 0);
-}
-
-// All Sound Off, Reset All Controllers and All Notes Off on each TG's
-// channel; System Reset (FF) silences every TG. These mean the same
-// whatever the scripts do with the notes. As in lua/midi.lua: All Notes
-// Off is ignored by a TG in omni mode (MIDI 1.0), and if the settings say
-// so (midi.ignore_all_notes_off).
-void CMIDIDevice::HandlePanic (const u8 *pMessage, size_t nLength)
-{
-	bool bReset = nLength == 1 && pMessage[0] == 0xFF;
-	if (   !bReset
-	    && (   nLength != 3 || (pMessage[0] & 0xF0) != 0xB0
-		|| (   pMessage[1] != MIDI_CC_ALL_SOUND_OFF && pMessage[1] != 121
-		    && pMessage[1] != MIDI_CC_ALL_NOTES_OFF)))
-	{
-		return;
-	}
-
-	u8 ucChannel = pMessage[0] & 0x0F;
-
-	m_MIDISpinLock.Acquire ();
-
-	for (unsigned nTG = 0; nTG < m_pConfig->GetToneGenerators (); nTG++)
-	{
-		if (bReset)
-		{
-			ResetControllers (nTG);
-			m_pSynthesizer->SetTGControl (nTG, CMiniDexed::TGControlPanic, 0);
-			continue;
-		}
-
-		if (m_ChannelMap[nTG] != ucChannel && m_ChannelMap[nTG] != OmniMode)
-		{
-			continue;
-		}
-
-		switch (pMessage[1])
-		{
-		case MIDI_CC_ALL_SOUND_OFF:
-			m_pSynthesizer->SetTGControl (nTG, CMiniDexed::TGControlPanic, pMessage[2]);
-			break;
-
-		case 121:	// reset all controllers
-			ResetControllers (nTG);
-			break;
-
-		case MIDI_CC_ALL_NOTES_OFF:
-			if (   m_ChannelMap[nTG] != OmniMode
-			    && !m_pConfig->GetIgnoreAllNotesOff ())
-			{
-				m_pSynthesizer->SetTGControl (nTG, CMiniDexed::TGControlNotesOff, pMessage[2]);
-			}
-			break;
-		}
-	}
-
-	m_MIDISpinLock.Release ();
 }
 
 void CMIDIDevice::AddDevice (const char *pDeviceName)

@@ -74,6 +74,17 @@ public:
 	void SetTGParam (unsigned nParam, int nValue, unsigned nTG);
 	void SetMIDIChannel (uint8_t uchChannel, unsigned nTG);
 
+	// The panics: All Sound Off (CC 120), Reset All Controllers (121) and
+	// All Notes Off (123) on the TGs of the message's channel, System
+	// Reset (FF) on every TG. Taken by each MIDI device as a message
+	// arrives (so that they work even if Lua is stuck), and by Lua for
+	// the messages it plays (md_midi_panic). All Notes Off is ignored by a
+	// TG in omni mode (MIDI 1.0), and if SetIgnoreAllNotesOff says so.
+	void Panic (const u8 *pMessage, size_t nLength);
+	void SetIgnoreAllNotesOff (bool bIgnore) { m_bIgnoreAllNotesOff = bIgnore; }
+	// The wheels, pedals and pressure to rest (RP-015)
+	void ResetControllers (unsigned nTG);
+
 	// Notes and controls are queued for the TG's core (CDexedAdapter):
 	// nDelayUs after the start of the next chunk, to a 64-frame block
 	void KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs = 0);
@@ -225,6 +236,8 @@ private:
 	CDexedAdapter *m_pTG[CConfig::AllToneGenerators];
 
 	int m_nTGParam[CConfig::AllToneGenerators][TGParamCount];
+	u8 m_uchMIDIChannel[CConfig::AllToneGenerators];	// for the panics
+	bool m_bIgnoreAllNotesOff;
 
 	// Tunings, as the engine's logfreq ((1 << 24) * log2 (Hz)): the TG's
 	// own (m_bTuned) and what it plays (with the offset)

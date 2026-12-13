@@ -49,9 +49,6 @@ public:
 	CMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig);
 	virtual ~CMIDIDevice (void);
 
-	void SetChannel (u8 ucChannel, unsigned nTG);
-	u8 GetChannel (unsigned nTG) const;
-
 	virtual void Send (const u8 *pMessage, size_t nLength, unsigned nCable = 0) {}
 	const std::string& GetDeviceName() const { return m_DeviceName; }
 
@@ -66,11 +63,14 @@ public:
 			    size_t nLength, unsigned nCable = 0);
 
 	// MIDI thru: each message from the device named pFrom is sent on to
-	// the device named pTo, as it arrives. nRoute: 0 to ThruRoutes - 1;
-	// an empty name turns the route off. Set by lua/midi.lua (at boot and
-	// at run time; CConfig gives it to lua/config.lua, as platform.ThruRoutes).
+	// the device named pTo, as it arrives, but those nIgnore names
+	// (ThruIgnoreClock, ThruIgnoreActiveSensing). nRoute: 0 to
+	// ThruRoutes - 1; an empty name turns the route off. Set by
+	// lua/midi.lua (at boot and at run time; CConfig gives it to
+	// lua/config.lua, as platform.ThruRoutes).
 	static const unsigned ThruRoutes = 8;
-	static void SetThru (unsigned nRoute, const char *pFrom, const char *pTo);
+	static const unsigned ThruIgnoreClock = 1, ThruIgnoreActiveSensing = 2;
+	static void SetThru (unsigned nRoute, const char *pFrom, const char *pTo, unsigned nIgnore);
 
 	// Passes raw input (MIDI bytes, a key report) to the device with this
 	// name, as if its transport had received it (for tests). Returns false
@@ -99,14 +99,10 @@ private:
 	static void TraceHex (const u8 *pMessage, size_t nLength,
 			      char *pBuffer, size_t nSize);
 
-	void HandlePanic (const u8 *pMessage, size_t nLength);
-	void ResetControllers (unsigned nTG);
 
 private:
 	CMiniDexed *m_pSynthesizer;
 	CConfig *m_pConfig;
-
-	u8 m_ChannelMap[CConfig::AllToneGenerators];	// for the panics
 
 	std::string m_DeviceName;
 	unsigned m_nEventDevice;	// device id in the Lua event queue
@@ -117,8 +113,7 @@ private:
 	static const unsigned ThruNameSize = 20;
 	static char s_ThruFrom[ThruRoutes][ThruNameSize];
 	static char s_ThruTo[ThruRoutes][ThruNameSize];
-
-	CSpinLock m_MIDISpinLock;
+	static unsigned s_ThruIgnore[ThruRoutes];
 };
 
 #endif

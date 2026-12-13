@@ -62,7 +62,6 @@ public:
 	void TestLink (int nState) { m_nTestLink = nState; }	// tests: 0 down, 1 up, -1 real
 
 	// A TG's MIDI channel, for the UDP MIDI device (also before it exists)
-	void SetChannel (u8 ucChannel, unsigned nTG);
 
 private:
 	CMiniDexed *m_pSynth;
@@ -80,7 +79,6 @@ private:
 	CString m_FTPUser;		// CFTPDaemon keeps the pointers
 	CString m_FTPPassword;
 	int m_nTestLink;		// Running() forced by a test, -1 if not
-	u8 m_Channel[CConfig::AllToneGenerators];
 };
 
 #endif
