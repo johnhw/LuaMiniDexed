@@ -28,7 +28,7 @@
 --   checkpoint_save (1)          the configuration into checkpoint slot N
 --   checkpoint_restore (1)       and back (checkpoint.lua)
 --   reboot                       restart the Pi
---   perf:N                       select performance N of the bank (1-based)
+--   perf:N                       select performance N of the bank
 --   perf_bank:N                  select performance bank N, and its first
 --                                performance
 --   set:PATH=V, set:PATH+N, set:PATH-N
@@ -183,14 +183,14 @@ end
 
 local function select_performance(n)
 	local performance = require "performance"
-	if n and performance.valid(n - 1) then performance.select(n - 1)
+	if n and performance.valid(n) then performance.select(n)
 	else print(("perf: %s is not a performance of the bank"):format(tostring(n))) end
 end
 
 local function select_bank(n)
 	local performance = require "performance"
-	if n and performance.bank_valid(n - 1) then
-		performance.bank_select(n - 1)
+	if n and performance.bank_valid(n) then
+		performance.bank_select(n)
 		performance.first()
 	else
 		print(("perf_bank: %s is not a performance bank"):format(tostring(n)))

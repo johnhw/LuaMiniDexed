@@ -77,7 +77,7 @@ local function apply(t, value)
 	if t.kind == "tg" then
 		p = menu.TGParameters[t.param]
 	elseif t.kind == "voice" then
-		p = (t.op == 6 and menu.VoiceParameters or menu.OPParameters)[t.param]
+		p = (t.op == S.NoOP and menu.VoiceParameters or menu.OPParameters)[t.param]
 	elseif t.kind == "global" then
 		p = menu.GlobalParameters[t.param]
 	end

@@ -45,7 +45,7 @@ end
 
 local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
-local NoOP = 6				-- the voice, not an operator (md_voice_param_*)
+local NoOP = S.NoOP			-- the voice, not an operator (md_voice_param_*)
 M.MessageTime = 1500000			-- us a "Completed" message stays
 
 -- The global parameters (md_global_get/set)
@@ -82,7 +82,7 @@ local s = {
 	stack_selection = {}, stack_parameter = {},
 	input_text = "1234567890ABCD", input_position = 0,
 	delete_mode = false, confirm_delete = false,
-	selected_perf = 0, selected_perf_bank = 0,
+	selected_perf = 1, selected_perf_bank = 1,
 	seen_perf_bank = nil,	-- the loaded bank when last looked at
 	splash = false,
 	timer = nil,		-- { time, handler }
@@ -162,7 +162,7 @@ end
 local function op_shortcut(event)
 	local d = s.depth - 1
 	local op = s.stack_parameter[d] + (event == PressAndStepDown and -1 or 1)
-	local i = op >= 0 and index_of(s.stack_parent[d], Operator, op)
+	local i = op >= 1 and index_of(s.stack_parent[d], Operator, op)
 	if i then
 		s.stack_selection[d - 1] = i
 		s.stack_item[d] = i
@@ -523,7 +523,7 @@ function H.op(event)
 	local param = s.parameter
 	local p = M.OPParameters[param]
 	learn.target { kind = "voice", tg = tg, op = op, param = param,
-		       name = ("TG%d OP%d %s"):format(tg, op + 1, item_name()) }
+		       name = ("TG%d OP%d %s"):format(tg, op, item_name()) }
 	local value = edit(event, p, S.md_voice_param_get(tg, op, param),
 		function(v) S.md_voice_param_set(tg, op, param, v) end, op_shortcut)
 	if not value then return end
@@ -551,7 +551,7 @@ function H.op(event)
 		text = format_value(M.OPParameters, param, value)
 	end
 
-	display("OP" .. (op + 1), item_name(), text, value > p.min, value < p.max)
+	display("OP" .. op, item_name(), text, value > p.min, value < p.max)
 end
 
 -- Overwrite ("overwrite") or save as the default ("default"): at once, showing the
@@ -560,7 +560,7 @@ function H.save(event)
 	if event ~= Update then return end
 
 	local default = s.parameter == "default"
-	local name = default and perfs.name(0) or perfs.name(perfs.current())
+	local name = default and perfs.name(1) or perfs.name(perfs.current())
 	local ok = perfs.save_as(default)
 	display(item_name(), ok and "Saved" or "Error", name, false, false)
 	start_timer(function() handle(Back) end)
@@ -570,14 +570,14 @@ local function select_to_load()
 	return M.config ~= nil and M.config.performance.select_to_load
 end
 
--- The next valid performance (or bank) up or down, wrapping around; stops
--- where it started if there is none
+-- The next valid performance (or bank) up or down, wrapping around (both
+-- count from 1); stops where it started if there is none
 local function next_valid(value, start, last, up, valid)
 	repeat
 		if not up then
-			if value == 0 then value = last else value = value - 1 end
+			if value <= 1 then value = last else value = value - 1 end
 		else
-			if value == last then value = 0 elseif value < last then value = value + 1 end
+			if value >= last then value = 1 else value = value + 1 end
 		end
 	until valid(value) or value == start
 	return value
@@ -642,7 +642,7 @@ local function perf_confirm_delete(event, value)
 	elseif event == Select then
 		s.delete_mode = false
 		if s.confirm_delete then
-			s.selected_perf = 0
+			s.selected_perf = 1
 			s.confirm_delete = false
 			local ok = perfs.delete(value)
 			display("", "Delete", ok and "Completed" or "Error", false, false)
@@ -664,7 +664,7 @@ local function perf_show(value)
 		display("", "Delete?", s.confirm_delete and "Yes" or "No", false, false)
 		return
 	end
-	local label = pad3(perfs.bank() + 1) .. ":" .. pad3(value + 1)
+	local label = pad3(perfs.bank()) .. ":" .. pad3(value)
 	if select_to_load() and value == perfs.current() then
 		label = label .. " [L]"
 	end
@@ -717,7 +717,7 @@ function H.perf_bank(event)
 		return
 	end
 
-	local label = pad3(value + 1)
+	local label = pad3(value)
 	if to_load and value == S.md_global_get(P.PerformanceBank) then
 		label = label .. " [L]"
 	end
@@ -753,7 +753,7 @@ local function show_voice_edit(tg, offset, value)
 	local op, param, names, params
 	local v = require "voices"
 	if offset < v.Common then
-		op, param = 5 - math.floor(offset / v.OpSize), offset % v.OpSize	-- OP6 first
+		op, param = 6 - math.floor(offset / v.OpSize), offset % v.OpSize	-- OP6 first
 		names, params = op_names, M.OPParameters
 	elseif offset < v.NameOffset then
 		op, param = NoOP, offset - v.Common
@@ -768,7 +768,7 @@ local function show_voice_edit(tg, offset, value)
 		or (op ~= NoOP and it.handler == H.op and s.stack_parameter[s.depth - 1] == op)) then
 		return			-- on the screen: redrawn
 	end
-	M.message("TG" .. tg .. (op ~= NoOP and " OP" .. (op + 1) or ""), names[param],
+	M.message("TG" .. tg .. (op ~= NoOP and " OP" .. op or ""), names[param],
 		  format_value(params, param, value))
 end
 

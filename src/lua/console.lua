@@ -319,14 +319,14 @@ commands.perf = { function(args)
 		if args[2] == "reset" then performance.step_us = {} end
 		return
 	elseif what then
-		return nil, "usage: perf [load ID|bank ID|save|stats [reset]]"
+		return nil, "usage: perf [load N|bank N|save|stats [reset]]"
 	end
 	if not what then
-		log("performances: bank %d, performance %d%s", performance.bank() + 1,
-		    performance.current() + 1, performance.busy() and " (busy)" or "")
+		log("performances: bank %d, performance %d%s", performance.bank(),
+		    performance.current(), performance.busy() and " (busy)" or "")
 	end
-end, "[load ID|bank ID|save|stats [reset]]",
-   "the current performance; load or save one (0-based)" }
+end, "[load N|bank N|save|stats [reset]]",
+   "the current performance; load or save one" }
 
 commands.synth = { function(args)
 	local synth = require "synth"

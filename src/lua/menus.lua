@@ -139,7 +139,7 @@ end
 
 M.GlobalParameters = {
 	[P.PerformanceSelectChannel] = channel_range(),
-	[P.PerformanceBank] = range(0, perf.Banks - 1),
+	[P.PerformanceBank] = range(1, perf.Banks),
 }
 
 -- The TG parameters, by their path in a performance file: the range is
@@ -264,7 +264,7 @@ function M.build(E)
 	})
 
 	EditVoice = {}
-	for op = 0, 5 do EditVoice[#EditVoice + 1] = submenu("OP" .. (op + 1), Operator, op) end
+	for op = 1, 6 do EditVoice[#EditVoice + 1] = submenu("OP" .. op, Operator, op) end
 	for _, it in ipairs(items(H.voice, {
 		{ "Algorithm", V.Algorithm }, { "Feedback", V.Feedback },
 		{ "P EG Rate 1", V.PitchEGR1 }, { "P EG Rate 2", V.PitchEGR1 + 1 },

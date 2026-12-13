@@ -39,10 +39,10 @@ M.fade_ms = 20
 
 local st = {
 	banks = nil,		-- perf.list_banks(); nil: no performance directory
-	bank = 0,		-- m_nPerformanceBank: the bank listed in perfs
-	actual_bank = 0,	-- m_nActualPerformanceBank
+	bank = 1,		-- the bank listed in perfs (from 1)
+	actual_bank = 1,	-- the bank of the current performance
 	perfs = { names = {}, files = {}, last = 0 },	-- the bank's performances
-	actual = 0,		-- the current performance
+	actual = 1,		-- the current performance (from 1)
 	path = nil,		-- its file (m_Properties), set when selected
 	new_name = "",		-- name for the next "save as new"
 	bank_msb = 0,		-- performance select channel: bank MSB
@@ -74,11 +74,11 @@ end
 -- A performance file "000003_.lua" has the name "": it is valid, and is
 -- shown as "Perf000003"
 local function valid(id)
-	return id >= 0 and id < perf.PerBank and st.perfs.names[id] ~= nil
+	return id >= 1 and id <= perf.PerBank and st.perfs.names[id] ~= nil
 end
 
 local function bank_valid(b)
-	return st.banks ~= nil and b >= 0 and b < perf.Banks and st.banks.names[b] ~= nil
+	return st.banks ~= nil and b >= 1 and b <= perf.Banks and st.banks.names[b] ~= nil
 end
 
 function M.current()
@@ -94,9 +94,9 @@ function M.valid(id)
 end
 
 function M.name(id)
-	if st.bank == 0 and id == 0 then return perf.DefaultName end
+	if st.bank == 1 and id == 1 then return perf.DefaultName end
 	local name = st.perfs.names[id]
-	if name == "" then return ("Perf%06d"):format(id + 1) end
+	if name == "" then return ("Perf%06d"):format(id) end
 	return name or ""
 end
 
@@ -118,7 +118,7 @@ end
 
 -- "Perf000005": the default name for a new performance
 function M.new_name()
-	return ("Perf%06d"):format(st.perfs.last + 2)
+	return ("Perf%06d"):format(st.perfs.last + 1)
 end
 
 -- Something is being done or waits to be (the console holds back its
@@ -173,7 +173,7 @@ function M.save_new(name)
 	-- trailing spaces off (all spaces: "")
 	st.new_name = name:match("^(.-) *$")
 	-- a failed request cancels a waiting one
-	req.save_new = st.banks ~= nil and st.perfs.last < perf.PerBank - 1
+	req.save_new = st.banks ~= nil and st.perfs.last < perf.PerBank
 	return req.save_new
 end
 
@@ -186,17 +186,17 @@ function M.delete(id)
 	return false
 end
 
--- Performance select channel (midi.lua): bank MSB and LSB, program change.
--- BankSelectMSBPerformance, BankSelectLSBPerformance, BankSelectPerformance
--- and ProgramChangePerformance.
+-- Performance select channel (midi.lua): bank MSB and LSB, program change
+-- (MIDI data, from 0: bank MSB * 128 + LSB + 1, program + 1).
 local function constrain(v, lo, hi)
 	return v < lo and lo or (v > hi and hi or v)
 end
 
--- Also for the performance bank global parameter (synth.lua)
+-- A performance bank (from 1); also the performance bank global parameter
+-- (synth.lua)
 local function bank_perf(b)
 	strace("bank_perf bank=%u", b)
-	b = constrain(b, 0, 16383)
+	b = constrain(b, 1, 16384)
 	if bank_valid(b) then
 		st.voice_bank = b
 		request_bank(b)
@@ -213,13 +213,13 @@ end
 
 function M.bank_lsb(v)
 	strace("bank_lsb_perf lsb=%u", v)
-	bank_perf(st.bank_msb * 128 + constrain(v, 0, 127))
+	bank_perf(st.bank_msb * 128 + constrain(v, 0, 127) + 1)
 end
 
 local function program(pgm)
 	strace("program_perf pgm=%u", pgm)
 	if S.md_global_get(SelectChannel) ~= Disabled then
-		if valid(pgm) then request_select(pgm) end
+		if valid(pgm + 1) then request_select(pgm + 1) end
 		S.parameter_changed()
 	end
 end
@@ -460,8 +460,8 @@ local function do_save(default)
 	local tg_count = N.md_tg_count()
 	local p, extra = gather(function() yield("gather TG") end)
 	if default then
-		set_bank(0)
-		set_performance(0)
+		set_bank(1)
+		set_performance(1)
 	end
 	if not st.path then return false end
 	local text = perf.serialize(p, tg_count, extra,
@@ -480,7 +480,7 @@ local function do_save_new()
 	local name = st.new_name
 	st.new_name = ""
 	local id = last + 1
-	local index = ("%06d"):format(id + 1)
+	local index = ("%06d"):format(id)
 	name = name == "" and "Perf" .. index or name
 	local file = index .. "_" .. name .. perf.Extension
 	st.perfs.names[id], st.perfs.files[id] = name, file	-- as listing the bank would give it
@@ -504,13 +504,13 @@ end
 -- DeletePerformance, then load the bank's first performance
 local function do_delete(id)
 	if not st.banks then return false end
-	if st.bank == 0 and id == 0 then return false end	-- the default
+	if st.bank == 1 and id == 1 then return false end	-- the default
 	local path = perf.performance_path(st.banks, st.perfs, st.bank, id)
 	if not lfs.attributes(path) then return false end
 	if not os.remove(path) then return false end
 	yield("remove file")
 
-	set_performance(0)
+	set_performance(1)
 	st.perfs.names[id], st.perfs.files[id] = nil, nil
 	if id == st.perfs.last then
 		-- the one before it that is there
@@ -526,15 +526,15 @@ end
 local function do_bank()
 	req.bank = false
 	if not bank_valid(req.bank_id) then
-		print(("performance: no bank %d"):format(req.bank_id + 1))
+		print(("performance: no bank %d"):format(req.bank_id))
 		req.first = false
 		return
 	end
 	set_bank(req.bank_id)
 	if not req.select and req.first then
 		-- DoSetFirstPerformance
-		local id = 0
-		for i = 0, perf.PerBank - 1 do
+		local id = 1
+		for i = 1, perf.PerBank do
 			if valid(i) then id = i break end
 		end
 		request_select(id)
@@ -628,18 +628,18 @@ function M.apply_startup()
 	startup = true
 end
 
--- Lists the banks; the current performance is the default one (bank 0,
--- performance 0: performance.lua)
+-- Lists the banks; the current performance is the default one (bank 1,
+-- performance 1: performance.lua)
 function M.start(cfg)
 	if not lfs.attributes(perf.DefaultFile) and lfs.attributes("SD:/performance.ini") then
 		print("performance: SD:/performance.ini is not read any more: convert it with tools/ini2lua.py")
 	end
 	st.banks = perf.list_banks()
-	st.bank, st.actual_bank = 0, 0
-	if bank_valid(0) then
-		st.perfs = perf.list_performances(st.banks, 0)
+	st.bank, st.actual_bank = 1, 1
+	if bank_valid(1) then
+		st.perfs = perf.list_performances(st.banks, 1)
 	end
-	set_performance(0)
+	set_performance(1)
 	M.fade_ms = cfg.performance.fade_ms
 end
 

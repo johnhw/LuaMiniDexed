@@ -19,8 +19,8 @@
 -- are directories on the SD card:
 --
 --   SD:/performance.lua                       bank 1, performance 1 ("Default")
---   SD:/performance/001_Bank Name/            bank 1 (index 0)
---   SD:/performance/002_Other/000002_Pad.lua  bank 2, performance 2 (index 1)
+--   SD:/performance/001_Bank Name/            bank 1
+--   SD:/performance/002_Other/000002_Pad.lua  bank 2, performance 2
 --
 -- tools/ini2lua.py converts the .ini files of older versions. Banks and
 -- performances are numbered from 1, as the files and the user number them.
@@ -401,10 +401,9 @@ function M.save(path, perf, tg_count, extra)
 end
 
 -- Lists the bank directories in SD:/performance: "001_Bank Name", the
--- number (1 to M.Banks), "_", the name. Returns { names = { [index] =
--- name }, dirs = { [index] = directory name }, last = highest index,
--- count = n }, or nil if there is no
--- performance directory.
+-- number (1 to M.Banks), "_", the name. Returns { names = { [bank] =
+-- name }, dirs = { [bank] = directory name }, last = highest bank, count =
+-- n }, or nil if there is no performance directory.
 function M.list_banks(log)
 	log = log or function() end
 	if not lfs.attributes(M.Dir) then
@@ -417,11 +416,10 @@ function M.list_banks(log)
 		if attrs.mode == "directory" and bit.band(attrs.attrib, 6) == 0 and number then
 			local n = tonumber(number)
 			if n > 0 and n <= M.Banks then
-				local index = n - 1
-				if not banks.names[index] then
-					banks.names[index], banks.dirs[index] = title, name
+				if not banks.names[n] then
+					banks.names[n], banks.dirs[n] = title, name
 					banks.count = banks.count + 1
-					if index > banks.last then banks.last = index end
+					if n > banks.last then banks.last = n end
 				else
 					log("Duplicate Performance Bank: " .. name)
 				end
@@ -440,7 +438,7 @@ function M.bank_dir(banks, bank)
 	if not name then
 		return M.Dir
 	end
-	return M.Dir .. "/" .. (banks.dirs and banks.dirs[bank] or ("%03d_%s"):format(bank + 1, name))
+	return M.Dir .. "/" .. (banks.dirs and banks.dirs[bank] or ("%03d_%s"):format(bank, name))
 end
 
 -- Performance files of older versions (*.ini) are not read: said once per
@@ -456,14 +454,15 @@ end
 M.tell_ini = tell_ini
 
 -- Lists the performances of a bank: files "000002_Name.lua", the number
--- (1 to M.PerBank), "_", the name. Returns { names = { [index] = name },
--- files = { [index] = file name }, last = highest index }; a name may be "" ("000003_.lua"). Bank 0 always
--- has "Default" (SD:/performance.lua) at index 0.
+-- (1 to M.PerBank), "_", the name. Returns { names = { [n] = name },
+-- files = { [n] = file name }, last = the highest n (0: none) }; a name may
+-- be "" ("000003_.lua"). Bank 1 always has "Default" (SD:/performance.lua)
+-- as performance 1.
 function M.list_performances(banks, bank, log)
 	log = log or function() end
 	local perfs = { names = {}, files = {}, last = 0 }
-	if bank == 0 then
-		perfs.names[0] = M.DefaultName
+	if bank == 1 then
+		perfs.names[1], perfs.last = M.DefaultName, 1
 	end
 	if not banks then
 		return perfs
@@ -486,10 +485,9 @@ function M.list_performances(banks, bank, log)
 			if n < 1 or n > M.PerBank then
 				log(("Performance number out of range: %s (1 to %d)"):format(name, M.PerBank))
 			else
-				local index = n - 1
-				if not perfs.names[index] then
-					if index > perfs.last then perfs.last = index end
-					perfs.names[index], perfs.files[index] = title, name
+				if not perfs.names[n] then
+					if n > perfs.last then perfs.last = n end
+					perfs.names[n], perfs.files[n] = title, name
 				else
 					log("Duplicate performance " .. name)
 				end
@@ -500,16 +498,16 @@ function M.list_performances(banks, bank, log)
 	return perfs
 end
 
--- The file of a performance
-function M.performance_path(banks, perfs, bank, index)
-	if bank == 0 and index == 0 then
+-- The file of performance n of a bank
+function M.performance_path(banks, perfs, bank, n)
+	if bank == 1 and n == 1 then
 		return M.DefaultFile
 	end
 	if not banks then
 		return "SD:/"		-- no performance directory
 	end
-	local file = perfs.files and perfs.files[index]
-		or ("%06d_%s%s"):format(index + 1, perfs.names[index] or "", M.Extension)
+	local file = perfs.files and perfs.files[n]
+		or ("%06d_%s%s"):format(n, perfs.names[n] or "", M.Extension)
 	return M.bank_dir(banks, bank) .. "/" .. file
 end
 

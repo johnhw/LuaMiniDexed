@@ -98,7 +98,7 @@ local function init_state()
 		for k, v in pairs(M.initial) do s[k] = v end
 		tgs[tg] = s
 	end
-	globals[M.G.PerformanceSelectChannel], globals[PerformanceBank] = Disabled, 0
+	globals[M.G.PerformanceSelectChannel], globals[PerformanceBank] = Disabled, 1
 end
 
 -- The settings synth.lua reads (again when they change: config.set)
@@ -228,7 +228,7 @@ end
 
 local NameOffset, NameSize = voices.NameOffset, voices.NameSize
 local OpSize, OpsOn = voices.OpSize, voices.OpsOn
-local OpEnable, NoOP = OpSize, 6	-- the menus' numbers: DEXED_OP_ENABLE, CMiniDexed::NoOP
+local OpEnable, NoOP = OpSize, 0	-- an operator's on/off; the voice's own (not an operator)
 local read_buf = ffi.new("uint8_t[156]")
 local write_buf = ffi.new("uint8_t[156]")
 M.NoOP = NoOP
@@ -259,23 +259,23 @@ function M.md_voice_load(tg, voice)
 	if s then s.op_mask = 63 end
 end
 
--- Parameter p of operator op (0: OP1), or of the voice (op NoOP), as the
--- menus number them (CMiniDexed::GetVoiceParameter); OpEnable is the
--- operator's bit of the mask. The voice keeps OP6 first.
+-- Parameter p (the byte of its operator, or of the voice's own from
+-- voices.Common) of operator op (1-6: OP1-OP6), or of the voice (op
+-- NoOP); OpEnable is the operator's bit of the mask (bit 5: OP1). The
+-- voice keeps OP6 first.
 local function param_offset(op, p)
-	if op < NoOP then op = 5 - op end
-	return op * OpSize + p
+	return (op == NoOP and 6 or 6 - op) * OpSize + p
 end
 
 local function valid_param(op, p)
-	return op >= 0 and op <= NoOP and p >= 0 and p <= OpEnable
+	return op >= 0 and op <= 6 and p >= 0 and p <= OpEnable
 end
 
 function M.md_voice_param_get(tg, op, p)
 	local s = state(tg)
 	if not s or not valid_param(op, p) then return 0 end
-	if op < NoOP and p == OpEnable then
-		return band(rshift(s.op_mask, 5 - op), 1)
+	if op ~= NoOP and p == OpEnable then
+		return band(rshift(s.op_mask, 6 - op), 1)
 	end
 	return voice_of(tg)[param_offset(op, p)]
 end
@@ -285,8 +285,8 @@ function M.md_voice_param_set(tg, op, p, value)
 	if not s or not valid_param(op, p) then return end
 	value = u8(value)
 	trace.write("synth", "voice_set tg=%d op=%d offset=%d v=%d", tg, op, p, value)
-	if op < NoOP and p == OpEnable then
-		local mask = lshift(1, 5 - op)
+	if op ~= NoOP and p == OpEnable then
+		local mask = lshift(1, 6 - op)
 		M.md_op_mask(tg, value ~= 0 and bor(s.op_mask, mask)
 			or band(s.op_mask, bxor(mask, 255)))
 	else
