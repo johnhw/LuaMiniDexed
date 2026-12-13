@@ -41,6 +41,7 @@ CNetwork::CNetwork (CMiniDexed *pSynth, CConfig *pConfig)
 	m_bNetworkInit (false),
 	m_UDPMIDI (nullptr),
 	m_pFTPDaemon (nullptr),
+	m_pTelnet (nullptr),
 	m_pmDNSPublisher (nullptr),
 	m_nTestLink (-1)
 {
@@ -217,6 +218,23 @@ bool CNetwork::StartFTP (const char *pUser, const char *pPassword)
 
 	TRACE (TraceNet, "ftp %d", m_pFTPDaemon != nullptr);
 	return m_pFTPDaemon != nullptr;
+}
+
+bool CNetwork::StartTelnet (unsigned nPort)
+{
+	if (!m_pNet || m_pTelnet)
+	{
+		TRACE (TraceNet, "telnet %u 0", nPort);
+		return false;
+	}
+	m_pTelnet = new CTelnetConsole (nPort);
+	if (!m_pTelnet->Initialize ())
+	{
+		delete m_pTelnet;
+		m_pTelnet = nullptr;
+	}
+	TRACE (TraceNet, "telnet %u %d", nPort, m_pTelnet != nullptr);
+	return m_pTelnet != nullptr;
 }
 
 bool CNetwork::Publish (const char *pName, const char *pType, unsigned nPort,

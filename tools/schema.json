@@ -144,6 +144,8 @@
 	{"path": "network.default_gateway", "kind": "ip"},
 	{"path": "network.dns_server", "kind": "ip"},
 	{"path": "network.ftp", "kind": "bool", "default": false},
+	{"path": "network.telnet", "kind": "bool", "default": false, "comment": "the console over the network (telnet HOST): every command of the serial console, Lua included, for anyone on the network; and the log"},
+	{"path": "network.telnet_port", "kind": "number", "default": 23, "comment": "its TCP port", "min": 1, "max": 65535},
 	{"path": "network.syslog", "kind": "bool", "default": false},
 	{"path": "network.syslog_server", "kind": "ip"},
 	{"path": "network.udp_midi", "kind": "bool", "default": false, "comment": "MIDI over UDP, port 1999"},

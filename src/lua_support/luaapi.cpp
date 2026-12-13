@@ -23,6 +23,7 @@
 #include "luaapi.h"
 #include "trace.h"
 #include "luaengine.h"
+#include "net/telnet.h"
 #include <circle/device.h>
 #include <circle/koptions.h>
 #include <circle/startup.h>
@@ -385,12 +386,15 @@ int md_con_read (uint8_t *pBuffer, unsigned nSize)
 		return n;
 	}
 
-	if (s_pConsole == 0)
+	// the telnet console's lines (whole lines: they do not mix with the
+	// serial console's, which come a few bytes at a time)
+	int nResult = CTelnetConsole::Read (pBuffer, nSize);
+	if (nResult > 0 || s_pConsole == 0)
 	{
-		return 0;
+		return nResult;
 	}
 
-	int nResult = s_pConsole->Read (pBuffer, nSize);
+	nResult = s_pConsole->Read (pBuffer, nSize);
 
 	return nResult > 0 ? nResult : 0;
 }

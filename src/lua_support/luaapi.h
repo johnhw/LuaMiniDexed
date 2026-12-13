@@ -350,6 +350,8 @@ extern "C"
 	X (int, md_net_publish, (const char *pName, const char *pType, unsigned nPort, const char *pText)) \
 	X (void, md_net_unpublish, (const char *pName)) \
 	X (void, md_net_syslog, (uint32_t nServer, unsigned nPort)) \
+	/* The console over telnet (net/telnet.h) on nPort; 1 if it listens */ \
+	X (int, md_net_telnet, (unsigned nPort)) \
 	X (void, md_net_ready, (int bInit, int bReady))
 
 // The functions only tests and the console's debug commands use: Lua has

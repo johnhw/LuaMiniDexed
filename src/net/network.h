@@ -33,6 +33,7 @@
 #include <wlan/hostap/wpa_supplicant/wpasupplicant.h>
 #include "net/mdnspublisher.h"
 #include "net/ftpdaemon.h"
+#include "net/telnet.h"
 #include "udpmididevice.h"
 
 class CMiniDexed;
@@ -58,6 +59,7 @@ public:
 		      const char *pText);	// TXT records separated by '\n'
 	void Unpublish (const char *pName);
 	void StartSyslog (u32 nServer, unsigned nPort);
+	bool StartTelnet (unsigned nPort);	// the console (net/telnet.h)
 	void SetReady (bool bInit, bool bReady);	// net.lua's state, kept over a Lua reset
 	void TestLink (int nState) { m_nTestLink = nState; }	// tests: 0 down, 1 up, -1 real
 
@@ -75,6 +77,7 @@ private:
 	bool m_bNetworkInit;
 	CUDPMIDIDevice *m_UDPMIDI;
 	CFTPDaemon *m_pFTPDaemon;
+	CTelnetConsole *m_pTelnet;
 	CmDNSPublisher *m_pmDNSPublisher;
 	CString m_FTPUser;		// CFTPDaemon keeps the pointers
 	CString m_FTPPassword;

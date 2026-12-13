@@ -732,7 +732,8 @@ A broken script can't take the instrument down:
 ## The serial console
 
 With `logdev=ttyS1` in `cmdline.txt`, the serial port (GPIO 14/15, 115200 baud) shows
-the log and takes commands:
+the log and takes commands. With `network.telnet = true` the same console is on the
+network: `telnet MiniDexed.local` (the hostname, or the IP address the screen shows).
 
 | Command | Does |
 |---|---|

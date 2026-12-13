@@ -3,7 +3,7 @@
 -- main-loop pass) starts the services once the network is up, and
 -- publishes or withdraws them as it goes down and comes back. If Lua does
 -- not run, neither does the network. The protocols (UDP MIDI,
--- RTP-MIDI, FTP, mDNS, syslog) stay in C++: each step is a native, traced
+-- RTP-MIDI, FTP, mDNS, syslog, the telnet console's bytes) stay in C++: each step is a native, traced
 -- as "net" by C++ whoever calls it.
 --
 -- The fixed values of the C++ code are fields here, to change before
@@ -25,6 +25,7 @@ M.syslog_port = 8514
 M.services = {
 	{ type = "_apple-midi._udp", port = 5004 },
 	{ type = "_ftp._tcp", port = 21, text = "app=MiniDexed", setting = "ftp" },	-- network.ftp
+	{ type = "_telnet._tcp", port_setting = "telnet_port", text = "app=MiniDexed", setting = "telnet" },
 }
 
 local cfg			-- settings (config.lua), nil until start()
@@ -48,7 +49,8 @@ local function publish_all()
 	for _, s in ipairs(M.services) do
 		if s.setting and not cfg.network[s.setting] then
 			-- not running: not published
-		elseif N.md_net_publish(cfg.network.hostname, s.type, s.port, s.text) == 0 then
+		elseif N.md_net_publish(cfg.network.hostname, s.type,
+					s.port or cfg.network[s.port_setting], s.text) == 0 then
 			-- C++ stopped here (LOGPANIC); a performance instrument goes on
 			print(("net: cannot publish the mDNS service %s"):format(s.type))
 		end
@@ -66,6 +68,9 @@ local function start_services()
 		N.md_net_ftp(M.ftp_user, M.ftp_password)
 	else
 		print("FTP daemon not started (network.ftp = false)")
+	end
+	if cfg.network.telnet then
+		N.md_net_telnet(cfg.network.telnet_port)	-- the console (console.lua)
 	end
 	display.write(ip, "", "TG1", false, true)
 	publish_all()

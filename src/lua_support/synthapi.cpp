@@ -480,6 +480,25 @@ int md_log_level (int nLevel)
 	return nPrevious;
 }
 
+// The telnet console's tee (net/telnet.cpp): in front of the logger's
+// device, or of the one kept while the log is off
+CDevice *LogInsertDevice (CDevice *pDevice)
+{
+	CDevice *pInner;
+	if (s_pLogTarget != 0)
+	{
+		pInner = s_pLogTarget;
+		s_pLogTarget = pDevice;
+	}
+	else
+	{
+		CLogger *pLogger = CLogger::Get ();
+		pInner = pLogger->GetTarget ();
+		pLogger->SetNewTarget (pDevice);
+	}
+	return pInner;
+}
+
 unsigned md_heap_free (void)
 {
 	return (unsigned) (CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_ANY) / 1024);
@@ -755,6 +774,11 @@ void md_net_syslog (uint32_t nServer, unsigned nPort)
 	if (s_pSynth != 0) s_pSynth->GetNetwork ()->StartSyslog (nServer, nPort);
 }
 
+int md_net_telnet (unsigned nPort)
+{
+	return s_pSynth != 0 && s_pSynth->GetNetwork ()->StartTelnet (nPort) ? 1 : 0;
+}
+
 void md_net_ready (int bInit, int bReady)
 {
 	if (s_pSynth != 0) s_pSynth->GetNetwork ()->SetReady (bInit != 0, bReady != 0);
@@ -777,6 +801,7 @@ int md_net_ftp (const char *, const char *)		{ return 0; }
 int md_net_publish (const char *, const char *, unsigned, const char *) { return 0; }
 void md_net_unpublish (const char *)			{ }
 void md_net_syslog (uint32_t, unsigned)			{ }
+int md_net_telnet (unsigned)				{ return 0; }
 void md_net_ready (int, int)				{ }
 void md_net_test_link (int)				{ }
 

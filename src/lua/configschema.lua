@@ -212,6 +212,8 @@ M.schema = {
 	{ "network.default_gateway",		"ip",     nil },
 	{ "network.dns_server",			"ip",     nil },
 	{ "network.ftp",			"bool",   false },
+	{ "network.telnet",			"bool",   false,	"the console over the network (telnet HOST): every command of the serial console, Lua included, for anyone on the network; and the log" },
+	{ "network.telnet_port",		"number", 23,		"its TCP port", min = 1, max = 65535 },
 	{ "network.syslog",			"bool",   false },
 	{ "network.syslog_server",		"ip",     nil },
 	{ "network.udp_midi",			"bool",   false,	"MIDI over UDP, port 1999" },

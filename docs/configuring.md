@@ -295,11 +295,17 @@ network.enabled = true
 network.type = "wlan"            -- or "ethernet"
 network.ftp = true               -- user admin, password admin
 network.udp_midi = true          -- MIDI over UDP, port 1999
+network.telnet = true            -- the console over the network: telnet MiniDexed.local
 ```
 
 Wi-Fi also needs `wpa_supplicant.conf` (your network name and password) and the
 `firmware/` folder on the card. With FTP on, you can copy files to the card without
 taking it out.
+
+With `network.telnet` on, `telnet HOST` (or PuTTY, in telnet mode) gives the console of
+`docs/using_lua.md` over the network: the log, and every command, `lua` included. There is
+no password, so turn it on only on a network you trust. One client at a time; Ctrl-D
+closes. `network.telnet_port` changes the port (23).
 
 ### Microtuning
 

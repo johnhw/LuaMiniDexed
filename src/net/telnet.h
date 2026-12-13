@@ -1,0 +1,97 @@
+//
+// telnet.h
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+// The console over the network (network.telnet): one telnet client at a
+// time gets the log, as the serial console does, and its lines go to
+// lua/console.lua as the serial console's do (md_con_read). The server
+// echoes what is typed and takes Backspace, so any telnet client works
+// (it asks the client not to echo, and to send each key: IAC WILL ECHO,
+// IAC WILL SUPPRESS-GO-AHEAD). Only the bytes move here; the commands are
+// Lua's.
+//
+#ifndef _telnet_h
+#define _telnet_h
+
+#include <circle/device.h>
+#include <circle/net/socket.h>
+#include <circle/sched/task.h>
+#include <circle/spinlock.h>
+#include <circle/types.h>
+
+class CTelnetConsole : protected CTask
+{
+public:
+	CTelnetConsole (unsigned nPort);
+	~CTelnetConsole (void);
+
+	bool Initialize (void);
+
+	void Run (void) override;
+
+	// The lines typed so far (up to nSize bytes), for md_con_read; 0 if
+	// none, or there is no telnet console
+	static int Read (u8 *pBuffer, unsigned nSize);
+
+	bool Connected (void) const { return m_pConnection != nullptr; }
+
+private:
+	// The logger writes through this, to its own device and to the client
+	class CTee : public CDevice
+	{
+	public:
+		CTee (CTelnetConsole *pOwner) : m_pOwner (pOwner), m_pInner (nullptr) {}
+		int Write (const void *pBuffer, size_t nCount) override;
+		CTelnetConsole *m_pOwner;
+		CDevice *m_pInner;
+	};
+
+	void Output (const void *pBuffer, size_t nCount);	// any context
+	void Session (void);
+	bool SendPending (void);
+	void Input (const u8 *pData, int nLength);
+	bool Send (const char *pText, unsigned nLength);
+
+private:
+	unsigned m_nPort;
+	CSocket *m_pListen;
+	CSocket *volatile m_pConnection;
+
+	CTee m_Tee;
+
+	// The log for the client: \n made \r\n. Written from any context.
+	static const unsigned OutSize = 16384;
+	char m_Out[OutSize];
+	volatile unsigned m_nOutIn, m_nOutOut;
+	CSpinLock m_OutLock;
+
+	// What the client typed: whole lines, for Read (core 0, task level)
+	static const unsigned InSize = 4096;
+	u8 m_In[InSize];
+	unsigned m_nInLength;
+
+	// The line being typed, and the telnet protocol's state
+	char m_Line[256];
+	unsigned m_nLine;
+	unsigned m_nIAC;		// bytes of a command still to skip
+	bool m_bCR;			// the last byte was \r (skip a \n or \0 after it)
+
+	static CTelnetConsole *s_pThis;
+};
+
+#endif
