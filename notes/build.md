@@ -925,9 +925,10 @@ See `notes/lua-plan.md` for the plan.
   mark (16 names at most) and `md_boot_marks(buf, size)` returns them all as
   "name microseconds" lines. To see them on the Pi, have a `startup.lua` write
   them to the card a few seconds after boot with `sched.after`.
-* On a Pi 4 at 1.5 GHz, the start-up performance is ready about 0.91 s after
-  reset. It was 4.37 s before these changes:
-  * The firmware takes 0.56 s.
+* On a Pi 4 at 1.5 GHz, the start-up performance is ready about 0.87 s after
+  reset (measured 2026-12-13 on three boots: 0.867-0.874 s). It was 4.37 s
+  before these changes:
+  * The firmware takes 0.57 s.
   * The screen, logger, SD card and mount take 0.05 s. Two changes to Circle
     made that 0.81 s shorter:
     * Circle's delay loop calibration took 0.27 s and only logs a
@@ -936,8 +937,14 @@ See `notes/lua-plan.md` for the plan.
       starting up. `src/patches/circle-emmc-poll.diff` polls it every 10 ms
       instead. `build.sh` and `qemu/build.sh` apply the patch once.
   * Making the screen optional would gain nothing: it takes 1 ms.
-  * Lua loading its modules (built in) takes about 0.1 s. With copies of all
-    of them on the card, as releases used to have, it took 0.14 s longer.
+  * Reading the settings takes 0.04 s; the synth and the first audio buffer
+    0.02 s.
+  * Lua loading its built-in modules: 37 ms inflating, checking and parsing
+    them (`menu` and `midi` over 5 ms each). Each `require` first looked for
+    the module on the card (two failed opens, 3.5 ms a module, 0.1 s in
+    all): `luaengine.cpp` now lists `SD:/lua/` once when Lua starts (7 ms)
+    and looks only for the modules there. With copies of all of them on the
+    card, as releases used to have, it took 0.14 s longer.
   * The voice banks are read when first used: the boot only lists them.
     Reading them all took 0.19 s for 25 banks, about 8 ms each.
   * USB starts in the main loop once the start-up performance is applied (Lua's

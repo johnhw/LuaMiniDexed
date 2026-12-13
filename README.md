@@ -8,20 +8,33 @@ The original MiniDexed is a FM synthesizer closely modeled on the famous DX7 by 
 
 This version (**LuaMiniDexed**) replaces most of the core C++ with LuaJIT (configuration, UI, MIDI, voice management, etc.) while keeping the audio processing stream in C++. This makes it easy to configure and extend the system, including at runtime, and allows for more complex MIDI processing, note filtering, and other features to be implemented in simple Lua scripts. This version is *experimental* and while it implements all of the original features *in theory*, it may well have introduced new bugs or deviations in behaviour. Basic DX7 synthesis should not have changed, however. 
 
-This version also adds an alternative Dattorro-style reverb, basic chorus, delay and EQ. These are implemented in C++ and can be configured from Lua scripts.
+## What's new in this version
 
-What this version can do:
+**Performance**
 
-- Settings (`minidexed.lua`) and performances (`performance.lua`) are Lua files. `tools/ini2lua.py` converts old `.ini` files.
-- The menus, MIDI handling, controls and displays are Lua modules that you can read and change.
-- Your own scripts load from the SD card at boot, or over MIDI SysEx while it runs. They can filter or make notes, add menus and actions, and change performances. `examples/scripts/` has transposition, chords, arpeggios and TG spread.
-- A scheduler, event hooks and audio-rate curves let scripts build arpeggiators, LFOs and sweeps. A table interpolator in the C++ audio path allows for smooth audio-rate parameter changes.
-- Each TG can be delayed by 0-200 ms (to the nearest sample), to layer it just behind another.
-- Every effect parameter is in real units (ms, Hz, dB). The settings hold the defaults, and each performance can override them. The menus, MIDI learn and curves reach every parameter, and Lua can reorder and reroute the effects.
-- A failing script falls back to the built-in handling, and MIDI panic or System Reset restores a known good state. 
-- LEDs can be configured system status and MIDI activity.
-- Multiple rotary encoders and GPIO buttons can be used with flexible mapping to any action, including MIDI messages, menu navigation, and Lua script actions.
-- Updates over Wi-Fi by FTP (`tools/deploy.py`).
+- **Up to 32 tone generators on a Pi 4 or 5** (`engine.tone_generators`), with up to 32 notes each (24 above 16 TGs). More than 16 TGs is for layering, since MIDI has 16 channels. On a Pi 2 or 3 it stays at 8 TGs of 16 notes.
+- **Sub-second boot:** on a Pi 4 the start-up performance is ready about 0.87 s after power-on. 0.57 s of that is the Pi's own firmware.
+- **The CPU guard** (`engine.cpu_guard`): if the Pi slows down (too hot, or its supply too low), it halves the notes per TG rather than letting the sound break up.
+
+**Sound**
+
+- **Effects:** an alternative Dattorro reverb, a feedback delay, chorus and a five-band EQ, alongside the original plate reverb and compressor. Every effect parameter is in real units (ms, Hz, dB). The settings hold the defaults, each performance can override them, and the effects can be reordered and rerouted.
+- **Delays per TG and per note:** each TG can be delayed by 0-200 ms (to the nearest sample), to layer it just behind another. Scripts can also play single notes late, at sample accuracy (echoes, strums, flams).
+- **Per-note gain and pitch:** scripts can give each note its own level and pitch offset (poly aftertouch, per-note bends, "analogue" drift).
+- **Response curves:** velocity and each controller (mod wheel, foot, breath, aftertouch) go through a curve per TG: soft, hard, S-curve, or your own points.
+- **Microtuning** from Scala files (`.scl`, `.kbm`), and unison (several TGs detuned and spread from one menu item).
+
+**Configuration and scripting**
+
+- **Everything is Lua:** settings (`minidexed.lua`) and performances (`performance.lua`) are plain Lua tables, and `tools/ini2lua.py` converts old `.ini` files. Each setting states its range or choices; a value out of range is kept to it, with a warning in the log. Performance files save only what differs from the defaults.
+- **The menus, MIDI handling, controls and displays are Lua modules** that you can read and change. A copy on the SD card replaces the built-in one.
+- **Your own scripts** load from the SD card at boot, or over MIDI SysEx while it runs. They can filter or make notes, add menus and actions, and change performances. `examples/scripts/` has transposition, chords, arpeggios and TG spread.
+- **A scheduler, event hooks and audio-rate curves** let scripts build arpeggiators, LFOs and sweeps. A table interpolator in the C++ audio path gives smooth audio-rate parameter changes.
+- **MIDI mapping as data:** what each CC does is a setting (`midi.cc = { cutoff = 74, ... }`), up to 8 MIDI thru routes, and MIDI learn from the menu.
+- **Controls:** several rotary encoders, GPIO buttons and MIDI buttons, each mapped to any action. Actions include menu navigation, `set:cutoff+5` or `set:tg2.volume=100` (any TG or effect setting), `perf:3`, checkpoints and script actions. A USB PC keyboard can play notes and run actions.
+- **Displays:** HD44780 (GPIO or I2C), SSD1306 and ST7789.
+- **Robustness:** a failing script falls back to the built-in handling, watchdogs stop runaway Lua code (and restart a hung Pi), and MIDI panic or System Reset restores a known good state. A reset button gives a safe mode without user scripts. LEDs can show faults and MIDI activity.
+- **Updates over Wi-Fi** by FTP (`tools/deploy.py`), and settings can be changed while it runs, from the serial console or a script.
 - See [Quick start](docs/quickstart.md), [Configuring](docs/configuring.md) and [Using Lua](docs/using_lua.md).
 
 ## Demo songs
@@ -37,11 +50,11 @@ Listen to some examples made with MiniDexed by Banana71 [here](https://soundclou
 - [x] Supports multiple voices through Program Change and Bank Change LSB/MSB MIDI messages
 - [x] Loads voices from `.syx` files from SD card (e.g., using `getsysex.sh` or from [Dexed_cart_1.0.zip](http://hsjp.eu/downloads/Dexed/Dexed_cart_1.0.zip))
 - [x] Menu structure on optional [HD44780 display](https://www.berrybase.de/sensoren-module/displays/alphanumerische-displays/alphanumerisches-lcd-16x2-gr-252-n/gelb) and rotary encoder
-- [x] Runs up to 8 Dexed instances simultaneously (like in a TX816) and mixes their output together
+- [x] Runs up to 8 Dexed instances simultaneously (like in a TX816) and mixes their output together; up to 32 on a Pi 4 or 5
 - [x] Allows for each Dexed instance to be detuned and stereo shifted
 - [x] Allows to configure multiple Dexed instances through performance files (`performance.lua`; `tools/ini2lua.py` converts the `performance.ini` files of older versions, e.g. those [converted](https://github.com/BobanSpasic/MDX_Vault) from DX1, DX5, TX816, DX7II, TX802)
 - [x] Compressor effect
-- [x] Reverb effect
+- [x] Reverb (plate or Dattorro), delay, chorus and EQ effects
 - [x] Voices can be edited over MIDI, e.g., using the [synthmata](https://synthmata.github.io/volca-fm/) online editor (requires [additional hardware](https://github.com/probonopd/MiniDexed/wiki/Hardware#usb-midi-devices))
 
 ## Introduction
@@ -53,7 +66,7 @@ Video about this project by [Floyd Steinberg](https://www.youtube.com/watch?v=Z3
 ## System Requirements
 
 - Raspberry Pi 1, 2, 3, 4, or 400. Raspberry Pi Zero and Zero 2 can be used but need HDMI or a supported i2s DAC for audio out. On Raspberry Pi 1 and on Raspberry Pi Zero there will be severely limited functionality (only one tone generator instead of 8)
-- Raspberry Pi 5 can be used but currently support is experimental: HDMI sound and USB Gadget mode are not available yet, and it is not clear if there are implications for cooling from running MiniDexed. Also, MiniDexed is currently not taking advantage of the higher processing power of the Raspberry Pi 5 yet. *Hence, you may consider using one of the less expensive, older Raspberry Pi boards for your first build.*
+- Raspberry Pi 5 can be used but currently support is experimental: HDMI sound and USB Gadget mode are not available yet, and it is not clear if there are implications for cooling from running MiniDexed. *Hence, you may consider using one of the less expensive, older Raspberry Pi boards for your first build.*
 - A [PCM5102A or PCM5122 based DAC](https://github.com/probonopd/MiniDexed/wiki/Hardware#i2s-dac), HDMI display or [audio extractor](https://github.com/probonopd/MiniDexed/wiki/Hardware#hdmi-to-audio) for good sound quality. If you don't have this, you can use the headphone jack on the Raspberry Pi but on anything but the Raspberry 4 the sound quality will be seriously limited
 - Optionally (but highly recommended), an [LCDC1602 Display](https://www.berrybase.de/en/sensors-modules/displays/alphanumeric-displays/alphanumerisches-lcd-16x2-gr-252-n/gelb) (with or without i2c "backpack" board) and a [KY-040 rotary encoder](https://www.berrybase.de/en/components/passive-components/potentiometer/rotary-encoder/drehregler/rotary-encoder-mit-breakoutboard-ohne-gewinde-und-mutter)
 
@@ -72,7 +85,7 @@ Video about this project by [Floyd Steinberg](https://www.youtube.com/watch?v=Z3
 - Put the files into the root directory of a FAT32 formatted partition on SD/microSD card (Note for small SD cards which are no longer sold: If less than 65525 clusters, you may need to format as FAT16.)
 - Put SD/microSD card into Raspberry Pi 1, 2, 3 or 4, or 400 (Zero and Zero 2 can be used but need HDMI or a supported i2c DAC for audio out)
 - Attach headphones to the headphone jack using `sound.device = "pwm"` in `minidexed.lua` (default) (poor audio quality)
-- Alternatively, attach a  PCM5102A or PCM5122 based DAC and select i2c sound output using `sound.device = "i2s"` in `minidexed.lua` (best audio quality)
+- Alternatively, attach a  PCM5102A or PCM5122 based DAC and select I2S sound output using `sound.device = "i2s"` in `minidexed.lua` (best audio quality)
 - Alternatively, attach a HDMI display with sound and select HDMI sound output using `sound.device = "hdmi"` in `minidexed.lua` (this may introduce slight latency)
 - Attach a MIDI keyboard via USB (alternatively you can build a circuit that allows you to attach a "traditional" MIDI keyboard using a DIN connector, or use a DIN-MIDI-to-USB adapter)
 - If you are using a LCDC1602 with an i2c "backpack" board, then you need to set `hd44780.i2c_address = 0x27` (or another address your i2c "backpack" board is set to) in `minidexed.lua`

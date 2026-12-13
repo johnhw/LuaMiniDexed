@@ -37,6 +37,7 @@ extern "C"
 #include <lauxlib.h>
 #include <lualib.h>
 #include <luajit.h>
+#include <fatfs/ff.h>
 }
 
 LOGMODULE ("lua");
@@ -73,6 +74,16 @@ static TManifestEntry s_Manifest[MaxManifest];
 static unsigned s_nManifest = 0;
 static bool s_bOtherBuild = false;	// with a MANIFEST
 static char s_OtherBuild[16];
+
+// The .lua files in SD:/lua/ and its folders when Lua started (IndexCard):
+// a module that is not among them is not looked for on the card, which
+// saves two failed opens (about 3.5 ms on a Pi 4) for each built-in module.
+// Paths are lower case (FAT ignores case), relative ("foo/bar.lua"). A card
+// with more files, or package.path changed, is searched as before.
+static const unsigned MaxCardModules = 256;
+static char s_CardModules[MaxCardModules][48];
+static unsigned s_nCardModules = 0;
+static bool s_bCardIndexed = false;
 
 // Executable memory for JIT machine code and FFI callbacks
 static const size_t ExecMemPoolSize = 2 * 1024 * 1024;
@@ -245,6 +256,7 @@ bool CLuaEngine::Initialize (void)
 	if (!m_bSafe)
 	{
 		CheckBuild ();
+		IndexCard ();
 	}
 
 	// The JIT compiler needs executable memory for its machine code
@@ -666,6 +678,12 @@ int CLuaEngine::SDSearcher (lua_State *L)
 {
 	const char *pName = luaL_checkstring (L, 1);
 
+	if (s_bCardIndexed && !OnCard (L, pName))
+	{
+		lua_pushfstring (L, "\n\tno file '%s%s.lua' on the card at start-up", LuaDir, pName);
+		return 1;
+	}
+
 	lua_getglobal (L, "package");
 	lua_getfield (L, -1, "searchpath");
 	lua_pushstring (L, pName);
@@ -712,6 +730,120 @@ int CLuaEngine::SDSearcher (lua_State *L)
 	lua_pushfstring (L, "\n\t%s does not load", pPath);
 
 	return 1;
+}
+
+static void Lower (char *pDest, const char *pSource, size_t nSize)
+{
+	size_t i = 0;
+	for (; pSource[i] != '\0' && i < nSize - 1; i++)
+	{
+		char c = pSource[i];
+		pDest[i] = c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c;
+	}
+	pDest[i] = '\0';
+}
+
+// Adds the .lua files of pDir (prefix: their path relative to SD:/lua/);
+// false if there are too many
+static bool IndexDir (const char *pDir, const char *pPrefix, unsigned nDepth)
+{
+	DIR Dir;
+	if (f_opendir (&Dir, pDir) != FR_OK)
+	{
+		return true;
+	}
+
+	bool bOK = true;
+	FILINFO Info;
+	while (bOK && f_readdir (&Dir, &Info) == FR_OK && Info.fname[0] != '\0')
+	{
+		char Name[48];
+		Lower (Name, Info.fname, sizeof Name);
+		char Relative[48];
+		if (   strlen (Info.fname) >= sizeof Name
+		    || snprintf (Relative, sizeof Relative, "%s%s", pPrefix, Name) >= (int) sizeof Relative)
+		{
+			bOK = false;	// a path too long to keep: search the card
+		}
+		else if (Info.fattrib & AM_DIR)
+		{
+			if (Name[0] != '.' && nDepth < 4)
+			{
+				char Path[96], Prefix[48];
+				bOK =    snprintf (Path, sizeof Path, "%s/%s", pDir, Info.fname) < (int) sizeof Path
+				      && snprintf (Prefix, sizeof Prefix, "%s/", Relative) < (int) sizeof Prefix
+				      && IndexDir (Path, Prefix, nDepth + 1);
+			}
+		}
+		else
+		{
+			size_t n = strlen (Name);
+			if (n > 4 && strcmp (Name + n - 4, ".lua") == 0)
+			{
+				if (s_nCardModules == MaxCardModules)
+				{
+					bOK = false;
+				}
+				else
+				{
+					strcpy (s_CardModules[s_nCardModules++], Relative);
+				}
+			}
+		}
+	}
+	f_closedir (&Dir);
+
+	return bOK;
+}
+
+void CLuaEngine::IndexCard (void)
+{
+	s_nCardModules = 0;
+	s_bCardIndexed = IndexDir ("SD:/lua", "", 0);
+	if (!s_bCardIndexed)
+	{
+		LOGNOTE ("SD:/lua/ has too many files to index: every module is looked for there");
+	}
+}
+
+// Might module pName be on the card? True if package.path is not the
+// default (a script changed it: it is searched)
+bool CLuaEngine::OnCard (lua_State *L, const char *pName)
+{
+	lua_getglobal (L, "package");
+	lua_getfield (L, -1, "path");
+	const char *pPath = lua_tostring (L, -1);
+	bool bDefault = pPath != 0 && strcmp (pPath, LuaPath) == 0;
+	lua_pop (L, 2);
+	if (!bDefault)
+	{
+		return true;
+	}
+
+	char Module[48];
+	Lower (Module, pName, sizeof Module);
+	for (char *p = Module; *p != '\0'; p++)
+	{
+		if (*p == '.')
+		{
+			*p = '/';
+		}
+	}
+	char File[48], Init[48];
+	if (   snprintf (File, sizeof File, "%s.lua", Module) >= (int) sizeof File
+	    || snprintf (Init, sizeof Init, "%s/init.lua", Module) >= (int) sizeof Init)
+	{
+		return true;
+	}
+	for (unsigned i = 0; i < s_nCardModules; i++)
+	{
+		if (strcmp (s_CardModules[i], File) == 0 || strcmp (s_CardModules[i], Init) == 0)
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 
 // SD:/lua/BUILD: the build stamp of the modules on the SD card. If it is

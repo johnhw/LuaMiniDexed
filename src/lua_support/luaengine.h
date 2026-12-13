@@ -111,6 +111,8 @@ private:
 	static int SDSearcher (lua_State *L);
 	static int EmbeddedSearcher (lua_State *L);
 	static void CheckBuild (void);
+	static void IndexCard (void);
+	static bool OnCard (lua_State *L, const char *pName);
 
 	static int Print (lua_State *L);
 	static int Panic (lua_State *L);
