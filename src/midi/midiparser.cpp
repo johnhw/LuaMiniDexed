@@ -150,6 +150,14 @@ void CMIDIParser::Parse (const u8 *pData, size_t nLength)
 			{
 				Status (uchByte);
 			}
+			else
+			{
+				// An F7 with no SysEx to end is a system common
+				// message all the same: it cancels running status
+				// (else the data bytes after it would play as notes)
+				m_uchRunning = 0;
+				m_nNeed = 0;
+			}
 		}
 		else if (m_nNeed > 0)
 		{
