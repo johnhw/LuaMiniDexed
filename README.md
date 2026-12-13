@@ -32,7 +32,8 @@ This version (**LuaMiniDexed**) replaces most of the core C++ with LuaJIT (confi
 - **A scheduler, event hooks and audio-rate curves** let scripts build arpeggiators, LFOs and sweeps. A table interpolator in the C++ audio path gives smooth audio-rate parameter changes.
 - **MIDI mapping as data:** one map says what each CC does (`midi.cc[74] = "cutoff"`): a TG setting on its channel, one TG's or every TG's (`"tg3.volume"`), an effect's (`"reverb.size"`), or an action or MIDI button (`"action:program_up"`). Up to 8 MIDI thru routes, and MIDI learn from the menu.
 - **Controls:** several rotary encoders, GPIO buttons and MIDI buttons, each mapped to any action. Actions include menu navigation, `set:cutoff+5` or `set:tg2.volume=100` (any TG or effect setting), `perf:3`, checkpoints and script actions. A USB PC keyboard can play notes and run actions.
-- **Displays:** HD44780 (GPIO or I2C), SSD1306 and ST7789.
+- **Board presets:** `board = "pirate_audio"` sets up a known board (sound, display, buttons, encoders) from a short preset file, and anything you set yourself replaces the board's, so a preset can be updated without losing your changes.
+- **Displays:** HD44780 (GPIO or I2C), SSD1306 and ST7789, chosen with `display.type`; the size in characters follows from the display.
 - **Robustness:** a failing script falls back to the built-in handling, watchdogs stop runaway Lua code (and restart a hung Pi), and MIDI panic or System Reset restores a known good state. A reset button gives a safe mode without user scripts. LEDs can show faults and MIDI activity.
 - **Updates over Wi-Fi** by FTP (`tools/deploy.py`), and settings can be changed while it runs, from the serial console or a script.
 - See [Quick start](docs/quickstart.md), [Configuring](docs/configuring.md) and [Using Lua](docs/using_lua.md).
