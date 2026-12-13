@@ -164,6 +164,13 @@ local check = {
 }
 check.voice = check.number
 
+-- A file value of a setting (its row or path), checked: the value (kept to
+-- the range) and whether it was changed; nil if it is not one
+function M.check(s, v)
+	if type(s) == "string" then s = M.by_path[s] end
+	return check[s[2]](v, s)
+end
+
 -- A file value as the synthesizer has it (M.memory) and back (M.file):
 -- channels 0..15, omni or disabled; voices 0-31; choices 0, 1, ...;
 -- booleans 1 and 0. s: the setting's row (or its path).

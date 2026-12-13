@@ -402,6 +402,35 @@ do
 	end
 end
 
+-- One TG setting by its path in a performance file, in the file's form
+-- ("voice", 1-32; "channel", 1-16 or "omni"; "portamento.mode",
+-- "full_time"): set_tg is true, or nil and why; get_tg is the value, or
+-- nil for a path that is not a TG setting
+local binding_of = {}		-- [path] = { binding, index }
+for _, b in ipairs(M.Bindings) do
+	for i, path in ipairs(b) do binding_of[path] = { b, i } end
+end
+
+function M.set_tg(t, path, v)
+	local e = binding_of[path]
+	if not e then return nil, path .. " is not a TG setting" end
+	local value = perf.check(path, v)
+	if value == nil then return nil, ("%s: %s is not a value of it"):format(path, tostring(v)) end
+	local state = S.tg_state(t)
+	if not state then return nil, ("TG%d is not playing"):format(t + 1) end
+	local b, i = e[1], e[2]
+	local values = { b.get(t, state) }
+	values[i] = perf.memory(path, value)
+	b.set(t, unpack(values, 1, #b))
+	return true
+end
+
+function M.get_tg(t, path)
+	local e = binding_of[path]
+	if not e or not S.tg_state(t) then return nil end
+	return perf.file(path, (select(e[2], e[1].get(t, S.tg_state(t)))))
+end
+
 -- A TG's settings (perf.parse's form) into the synthesizer
 local function apply_tg(t, tg)
 	for _, b in ipairs(M.Bindings) do

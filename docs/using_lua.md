@@ -425,6 +425,17 @@ synth.set(0, "portamento.mode", "full_time")
 synth.set(0, "mod_wheel.pitch", true)
 ```
 
+`performance.set_tg(tg, path, value)` and `performance.get_tg(tg, path)` take every
+TG setting of a performance file, in the file's form: those above, and `voice`
+(1-32), `channel` (1-16, `"omni"`, `"off"`), `note_low`, `note_filter.every`,
+`device`, `response.velocity`, ... (the `set:` action uses them):
+
+```lua
+local performance = require "performance"
+performance.set_tg(1, "voice", 12)
+performance.set_tg(1, "note_low", 60)      -- TG 2 plays from middle C up
+```
+
 `synth.Names` lists them in order, plus `bank`, `bank_msb`, `bank_lsb` and `program`.
 Underneath are C++'s setters, `synth.md_<name>(tg, value)` with C++'s names
 (`synth.aliases` maps each path to one: `"detune"` is `master_tune`); also

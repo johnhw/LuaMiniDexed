@@ -21,14 +21,17 @@
 --     press within the timeouts counts as the second;
 --   * a hold fires when the button has been held for hold_time, if one is
 --     bound, whatever else it fired (a long press first, say). A button
---     held when it is made (M.held) has to be released first.
+--     held when it is made (M.held) has to be released first;
+--   * press and release fire at once, whatever else the press makes (a
+--     pedal or a momentary switch: press = "set:sustain=127", release =
+--     "set:sustain=0").
 --
 -- The triggers are named as the fields that bind them: "click",
--- "double_click", "long_press" and "hold".
+-- "double_click", "long_press", "hold", "press" and "release".
 
 local M = {}
 
-M.Triggers = { "click", "double_click", "long_press", "hold" }
+M.Triggers = { "click", "double_click", "long_press", "hold", "press", "release" }
 M.DebounceMs = 2
 
 local function reset(b)
@@ -44,7 +47,7 @@ function M.new(t)
 	local b = {
 		double = t.double, long = t.long, hold_time = t.hold_time or math.huge,
 		click = t.click, double_click = t.double_click, long_press = t.long_press,
-		hold = t.hold,
+		hold = t.hold, press = t.press, release = t.release,
 		last = 1, changed = -math.huge, start = 0,
 		down = 0, hold_done = true,	-- the last press: its time, hold fired
 		stale = false,			-- held since it was made
@@ -72,7 +75,8 @@ end
 
 -- One step with the pin level (0: pressed, as a pull-up input) at time now
 -- (ms). Returns the trigger ("click", "double_click", "long_press",
--- "hold") or nil.
+-- "hold", "press", "release") or nil; a release that clicks returns
+-- "release" second.
 function M.trigger(b, level, now)
 	if not b.hold_done and b.last == 0 and now - b.down >= b.hold_time then
 		b.hold_done = true		-- once a press
@@ -98,9 +102,10 @@ function M.trigger(b, level, now)
 	if level == 0 then
 		if b.last ~= 0 then		-- pressed
 			b.last, b.changed, b.down, b.hold_done = 0, now, now, false
-			if b.fired then return nil end
+			if b.fired then return "press" end
 			if b.clicks == 0 then b.start = now end
 			if b.clicks < 2 then b.clicks = b.clicks + 1 end
+			return "press"
 		end
 	elseif b.last ~= 1 then			-- released
 		b.last, b.changed, b.stale = 1, now, false
@@ -108,19 +113,23 @@ function M.trigger(b, level, now)
 			reset(b)
 		elseif b.clicks == 1 and (b.double_click == nil or now - b.start >= b.double) then
 			reset(b)
-			return "click"
+			return "click", "release"
 		elseif b.clicks == 2 then
 			reset(b)
-			return "double_click"
+			return "double_click", "release"
 		end
+		return "release"
 	end
 	return nil
 end
 
--- One step; returns what is bound to the trigger, if anything
+-- One step; returns what is bound to the triggers, if anything (two: a
+-- release that clicks)
 function M.step(b, level, now)
-	local trigger = M.trigger(b, level, now)
-	return trigger and b[trigger]
+	local t1, t2 = M.trigger(b, level, now)
+	local a1, a2 = t1 and b[t1], t2 and b[t2]
+	if a1 then return a1, a2 end
+	return a2
 end
 
 return M

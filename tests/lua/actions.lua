@@ -106,6 +106,23 @@ function M.run(log)
 	check("set effect stepped", fx.get("reverb", "level"), 0.25)
 	fx.set("reverb", "level", level)
 	check("set unknown", actions.run("set:no_such=1"), true)
+	-- every TG setting of a performance file, in its form, and the controls
+	local performance = require "performance"
+	local low1, pr1 = performance.get_tg(1, "note_low"), performance.get_tg(1, "voice")
+	actions.run("set:tg2.note_low=36")
+	check("set note limit", performance.get_tg(1, "note_low"), 36)
+	actions.run("set:tg2.voice=7")
+	check("set voice", performance.get_tg(1, "voice") .. " " .. S.tg_state(1).program, "7 6")
+	actions.run("set:tg2.voice+40")
+	check("set voice kept to range", performance.get_tg(1, "voice"), 32)
+	actions.run("set:all.resonance=9")
+	check("set all.", S.get(0, "resonance") .. " " .. S.get(1, "resonance"), "9 9")
+	check("set a control", actions.run("set:tg2.sustain=127"), true)
+	actions.run("set:tg2.sustain=0")
+	check("get_tg unknown", performance.get_tg(1, "no_such"), nil)
+	check("set_tg bad value", select(2, performance.set_tg(1, "channel", 17)), "channel: 17 is not a value of it")
+	performance.set_tg(1, "note_low", low1)
+	performance.set_tg(1, "voice", pr1)
 	S.set(0, "cutoff", cut0)
 	S.set(1, "cutoff", cut1)
 	for tg, r in pairs(res) do S.set(tg, "resonance", r) end
@@ -130,7 +147,7 @@ function M.run(log)
 	check("buttons bad hold time", buttons { { pin = 5, hold = "reboot", hold_time = 0 } }, false)
 	check("buttons hold time only", buttons { { pin = 5, hold_time = 3000 } }, false)
 	check("buttons warning", select(2, buttons { { pin = 5 } }),
-	      "controls.buttons: a table is not a list of { pin = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }")
+	      "controls.buttons: a table is not a list of { pin = ..., click, double_click, long_press, hold, press, release = \"action\" [, hold_time = ms] }")
 
 	-- The settings: controls.encoders, and pins in use (no display, the
 	-- default: an HD44780 on GPIO pins would take 4, 17 and 22-25)

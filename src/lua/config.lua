@@ -375,8 +375,8 @@ local function expect(s)
 		thru = ("a list (%d at most) of { from = , to = }"):format(M.ThruRoutes),
 		cc_map = "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)",
 		route = ("a list (%d at most) of { effect = , from = , to = }"):format(M.MaxRouteSteps),
-		buttons = "a list of { pin = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }",
-		encoders = ("a list (%d at most) of { clock = pin, data = pin, turn = \"action\" [, switch = pin, press_turn, click, double_click, long_press, hold = \"action\", hold_time = ms, resolution] }"):format(M.MaxEncoders),
+		buttons = "a list of { pin = ..., click, double_click, long_press, hold, press, release = \"action\" [, hold_time = ms] }",
+		encoders = ("a list (%d at most) of { clock = pin, data = pin, turn = \"action\" [, switch = pin, press_turn, click, double_click, long_press, hold, press, release = \"action\", hold_time = ms, resolution] }"):format(M.MaxEncoders),
 		modules = "{ module = { Name = value, ... }, ... }",
 	})[kind]
 end

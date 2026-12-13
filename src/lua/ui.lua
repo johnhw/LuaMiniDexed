@@ -104,7 +104,8 @@ function M.configure(cfg)
 					turn = e.turn, press_turn = e.press_turn,
 					switch = e.switch and add { pin = e.switch, click = e.click,
 						double_click = e.double_click, long_press = e.long_press,
-						hold = e.hold, hold_time = e.hold_time },
+						hold = e.hold, hold_time = e.hold_time,
+						press = e.press, release = e.release },
 				}
 			else
 				print(("ui: controls.encoders[%d] cannot be used"):format(i))
@@ -148,8 +149,9 @@ function M.tick()
 	now_ms = now_ms + elapsed / 1000
 	for i = 1, #list do
 		local b = list[i]
-		local action = buttons.step(b, level_of(b), now_ms)
+		local action, action2 = buttons.step(b, level_of(b), now_ms)
 		if action then run(action) end
+		if action2 then run(action2) end
 	end
 end
 

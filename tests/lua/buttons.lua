@@ -87,6 +87,20 @@ function M.run(log)
 	local double = { { 0, 50 }, { 1, 100 }, { 0, 50 }, { 1, 1000 } }
 	local hold = { { 0, 9000 }, { 1, 1000 } }		-- held 9 s
 
+	-- Press and release fire at once, with the click on the same release
+	do
+		local b = buttons.new { double = 400, long = 600, click = "C", press = "P", release = "R" }
+		local out = {}
+		for _, s in ipairs { { 0, 1000 }, { 0, 1003 }, { 1, 1050 }, { 1, 1053 } } do
+			local a1, a2 = buttons.step(b, s[1], s[2])
+			if a1 then out[#out + 1] = a1 .. (a2 or "") end
+		end
+		check("press and release", table.concat(out, " "), "P CR")
+		local p = buttons.new { double = 400, long = 600, release = "R" }
+		buttons.step(p, 0, 1000); buttons.step(p, 0, 1003)
+		check("release alone", buttons.step(p, 1, 1050), "R")
+	end
+
 	-- A click on release, with no double click bound
 	check("click", play(button(400, 600, "C"), short, 1), "50:C")
 	-- With a double click bound, a single click waits for its timeout

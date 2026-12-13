@@ -184,8 +184,9 @@ The size in characters follows from the display: 16x2 for an HD44780, 20x2
 ### Controls
 
 Buttons and encoders run **actions**. Each control has triggers: `click`,
-`double_click`, `long_press`, `hold` and, for encoders, `turn` and `press_turn`. Each
-trigger names an action.
+`double_click`, `long_press`, `hold`, `press`, `release` and, for encoders, `turn`
+and `press_turn`. Each trigger names an action. `press` and `release` fire at once
+(a foot switch as a sustain pedal: `press = "set:sustain=127", release = "set:sustain=0"`).
 
 ```lua
 controls.encoders = {
@@ -216,7 +217,8 @@ The actions:
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` |
 | System | `reset` `safe_reset` `reboot` |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
-| Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set a TG setting of the performance file (every TG, or `tgN.` for one) or an effect's parameter, or step it (on an encoder, each detent steps it) |
+| Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:tg1.voice=5`, `set:tg3.channel=omni`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set any TG setting of the performance file, in its form (every TG, `all.` too, or `tgN.` for one), or an effect's parameter, or step it (on an encoder, each detent steps it) |
+| Controls | `set:sustain=127`, `set:tg2.mod_wheel=64`, `set:expression=100`: a performance control, as its MIDI CC sets it (0-127) |
 | Performances | `perf:N`: select performance N of the bank |
 
 Scripts can add more actions (see [using_lua.md](using_lua.md)).

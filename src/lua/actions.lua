@@ -32,10 +32,14 @@
 --   set:PATH=V, set:PATH+N, set:PATH-N
 --                                set a value, or step it (an encoder: N
 --                                a detent). PATH: a TG setting of the
---                                performance file ("cutoff", every TG;
---                                "tg2.cutoff", TG 2; "portamento.mode=
---                                full_time") or an effect's parameter
---                                ("reverb.level"), as lua/fx.lua names it
+--                                performance file, in its form ("cutoff"
+--                                or "all.cutoff", every TG; "tg2.cutoff",
+--                                TG 2; "voice=5", "channel=omni",
+--                                "portamento.mode=full_time"), a
+--                                performance control as its CC sets it
+--                                ("sustain=127", "mod_wheel=64": = only),
+--                                or an effect's parameter ("reverb.level"),
+--                                as lua/fx.lua names it
 
 local native = require "native"
 
@@ -129,34 +133,50 @@ local function set_value(_, steps, arg)
 		print(("set: %s: %s is not a number"):format(path, text))
 		return
 	end
-	local synth, fx = require "synth", require "fx"
+	local fx = require "fx"
 	local first, rest = path:match("^([%w_]+)%.(.+)$")
 	if first and fx.find(first, rest) then
 		local v = step and fx.get(first, rest) + step or value
 		if not fx.set(first, rest, v) then print(("set: %s: %s is not a value"):format(path, tostring(v))) end
 		return
 	end
+	-- the TGs: "tgN.path" one, "all.path" or "path" every one
 	local tgs = {}
 	local n = path:match("^tg(%d+)%.")
 	if n then
 		path = path:sub(#n + 4)
 		tgs[1] = tonumber(n) - 1
 	else
+		path = path:gsub("^all%.", "")
 		for tg = 0, N.md_tg_count() - 1 do tgs[#tgs + 1] = tg end
 	end
+	-- a performance control (as its MIDI CC sets it, 0-127): "sustain=127"
+	-- (a TG setting of the same name, "detune", is the setting)
+	local control = not require("perf").by_path[path] and require("midi").CCTargets[path]
+	if control then
+		if step or type(value) ~= "number" then
+			print(("set: %s: a control takes =0..127"):format(path))
+			return
+		end
+		for _, tg in ipairs(tgs) do control(tg, clamp(value, 0, 127), 0, 0) end
+		return
+	end
+	-- a TG setting of the performance file, in its form ("voice=5",
+	-- "channel=omni", "portamento.mode=full_time")
+	local performance = require "performance"
 	for _, tg in ipairs(tgs) do
 		local v, ok, err = value, nil, nil
 		if step then
-			local now = synth.get(tg, path)
+			local now = performance.get_tg(tg, path)
 			v = type(now) == "number" and now + step or nil
 		end
-		if v ~= nil then ok, err = synth.set(tg, path, v) end
+		if v ~= nil then ok, err = performance.set_tg(tg, path, v) end
 		if not ok then
-			print(("set: %s: %s"):format(path, err or "not a TG setting or an effect's"))
+			print(("set: %s"):format(err or path .. " is not a number"))
 			return
 		end
 	end
-	synth.parameter_changed()
+	require("synth").parameter_changed()
 end
 
 local function select_performance(n)
