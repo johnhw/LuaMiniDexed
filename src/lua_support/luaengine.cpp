@@ -608,13 +608,17 @@ int CLuaEngine::Print (lua_State *L)
 {
 	int nArgs = lua_gettop (L);
 
+	// tostring below the buffer: a long text puts the buffer's pieces on
+	// the stack, above it
+	lua_getglobal (L, "tostring");
+	int nToString = lua_gettop (L);
+
 	luaL_Buffer Buffer;
 	luaL_buffinit (L, &Buffer);
 
-	lua_getglobal (L, "tostring");
 	for (int i = 1; i <= nArgs; i++)
 	{
-		lua_pushvalue (L, -1);		// tostring
+		lua_pushvalue (L, nToString);
 		lua_pushvalue (L, i);
 		lua_call (L, 1, 1);
 
@@ -630,7 +634,6 @@ int CLuaEngine::Print (lua_State *L)
 
 		luaL_addvalue (&Buffer);
 	}
-	lua_pop (L, 1);				// tostring
 
 	luaL_pushresult (&Buffer);
 	md_log (LogNotice, lua_tostring (L, -1));

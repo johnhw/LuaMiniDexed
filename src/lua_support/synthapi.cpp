@@ -392,6 +392,21 @@ void md_log (unsigned nSeverity, const char *pText)
 		return;
 	}
 
+	// A long line is cut: the log ring (16 KB) would take it all, and the
+	// serial console drops what is over its 2 KB buffer (the end of line)
+	static const size_t MaxLine = 1024;
+	size_t nLength = strlen (pText);
+	if (nLength > MaxLine)
+	{
+		static char Line[MaxLine + 1];		// (core 0 only)
+		memcpy (Line, pText, MaxLine);
+		Line[MaxLine] = '\0';
+		CLogger::Get ()->Write ("lua", (TLogSeverity) nSeverity, "%s ... (%u bytes)",
+					Line, (unsigned) nLength);
+
+		return;
+	}
+
 	CLogger::Get ()->Write ("lua", (TLogSeverity) nSeverity, "%s", pText);
 }
 
