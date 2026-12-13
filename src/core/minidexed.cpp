@@ -1114,6 +1114,45 @@ void CMiniDexed::SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsig
 	m_nNoteShift[nTG] = nShift;
 }
 
+// The largest value of each byte of a voice (the DX7's VCED order: OP6
+// first, 21 bytes an operator). The engine checks none of them: an
+// algorithm above 31 indexes past its table of algorithms (and its signal
+// buffers), a feedback above 7 shifts by a negative count. Every voice
+// byte comes in through LoadVoice or WriteVoice, which hold to these.
+static uint8_t VoiceByteMax (unsigned nOffset)
+{
+	static const uint8_t OpMax[21] =
+	{
+		99, 99, 99, 99,	99, 99, 99, 99,	// EG rates, levels
+		99, 99, 99, 3, 3,		// breakpoint, depths, curves
+		7, 3, 7, 99, 1, 31, 99, 14	// rate scaling, AMS, KVS, level,
+						// mode, coarse, fine, detune
+	};
+	static const uint8_t VoiceMax[] =
+	{
+		99, 99, 99, 99, 99, 99, 99, 99,	// 126: pitch EG rates, levels
+		31, 7, 1,			// 134: algorithm, feedback, osc sync
+		99, 99, 99, 99, 1, 5, 7,	// 137: LFO speed .. wave, pitch mod sens
+		48				// 144: transpose
+	};
+
+	if (nOffset < 126)
+	{
+		return OpMax[nOffset % 21];
+	}
+	if (nOffset < 145)
+	{
+		return VoiceMax[nOffset - 126];
+	}
+	return 127;			// the name; 155, the operators on (unused)
+}
+
+static uint8_t VoiceByte (unsigned nOffset, uint8_t uchValue)
+{
+	uint8_t uchMax = VoiceByteMax (nOffset);
+	return uchValue < uchMax ? uchValue : uchMax;
+}
+
 // As LoadPerformanceParameters loads a performance's voice data (no trace).
 // Inactive TGs have no Dexed: C++ dereferenced its unset pointer there.
 void CMiniDexed::LoadVoice (const uint8_t *pVoice, unsigned nTG)
@@ -1123,7 +1162,10 @@ void CMiniDexed::LoadVoice (const uint8_t *pVoice, unsigned nTG)
 	assert (m_pTG[nTG]);
 
 	uint8_t Voice[NUM_VOICE_PARAMETERS];
-	memcpy (Voice, pVoice, sizeof Voice);
+	for (unsigned i = 0; i < NUM_VOICE_PARAMETERS; i++)
+	{
+		Voice[i] = VoiceByte (i, pVoice[i]);
+	}
 	m_pTG[nTG]->loadVoiceParameters (Voice);
 	SetOPMask (0b111111, nTG);
 }
@@ -1145,7 +1187,8 @@ void CMiniDexed::WriteVoice (unsigned nOffset, const uint8_t *pData, unsigned nS
 
 	for (unsigned i = 0; i < nSize && nOffset + i < NUM_VOICE_PARAMETERS; i++)
 	{
-		m_pTG[nTG]->setVoiceDataElement (nOffset + i, pData[i]);
+		m_pTG[nTG]->setVoiceDataElement (nOffset + i,
+						 VoiceByte (nOffset + i, pData[i]));
 	}
 }
 

@@ -380,15 +380,16 @@ function M.sysex_voice_load(tg, msg)
 	changed()
 end
 
--- A voice parameter change: the byte at offset (0..155), at most 99.
--- M.on_voice_edit(tg, offset, value), if set, is told (the menus show it).
+-- A voice parameter change: the byte at offset (0..155). The engine holds
+-- each byte to its range (CMiniDexed::WriteVoice: an algorithm to 31, a
+-- feedback to 7, a name character to 127); M.on_voice_edit(tg, offset,
+-- value), if set, is told the value kept (the menus show it).
 function M.sysex_voice_data(tg, offset, value)
 	if not state(tg) then return end
 	trace.write("synth", "voice_data tg=%d n=%d v=%d", tg, u8(value), u8(offset))
 	if offset >= 0 and offset <= 155 then
-		value = clamp(u8(value), 0, 99)
-		write_byte(tg, offset, value)
-		if M.on_voice_edit then M.on_voice_edit(tg, offset, value) end
+		write_byte(tg, offset, band(u8(value), 0x7F))
+		if M.on_voice_edit then M.on_voice_edit(tg, offset, voice_of(tg)[offset]) end
 	end
 	changed()
 end
