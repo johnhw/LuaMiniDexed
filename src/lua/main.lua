@@ -61,9 +61,9 @@ local function log_program_change(cfg)
 		return
 	end
 	local ch = cfg.performance.select_channel
-	if ch == 0 then
+	if ch == "off" then
 		print("Program Change: Enabled for Voices")
-	elseif ch > 16 then
+	elseif ch == "omni" then
 		print("Program Change: Enabled for Performances (Omni)")
 	else
 		print(("Program Change: Enabled for Performances (CH %d)"):format(ch))
@@ -116,6 +116,25 @@ function M.restore_modules()
 	return written
 end
 
+-- modules = { name = { Constant = value, ... } }: each module's constant
+-- (an M.Name field of the same type) set, others warned of
+function M.set_constants(modules)
+	for name, fields in pairs(modules or {}) do
+		local ok, mod = pcall(require, name)
+		if not ok or type(mod) ~= "table" then
+			print(("modules.%s: no such module"):format(tostring(name)))
+		else
+			for k, v in pairs(fields) do
+				if type(k) == "string" and type(mod[k]) == type(v) and type(v) ~= "function" then
+					mod[k] = v
+				else
+					print(("modules.%s.%s: not a constant of that module, or not its type"):format(name, tostring(k)))
+				end
+			end
+		end
+	end
+end
+
 -- The start-up sequence. C++ has read the settings (config.lua) and made
 -- the hardware objects: the sound device, the display, the MIDI devices;
 -- it set none of the state. Each step is { name, function(cfg) }; a script
@@ -123,6 +142,9 @@ end
 M.boot = {
 	{ "log", function(cfg)		-- debug.log
 		require("logging").set(cfg.debug.log)
+	end },
+	{ "constants", function(cfg)	-- modules: module constants
+		M.set_constants(cfg.modules)
 	end },
 	{ "restore", function(cfg)	-- lua.restore_modules (not in safe mode)
 		if cfg.lua.restore_modules and not MINIDEXED_SAFE then
@@ -200,9 +222,9 @@ function M.live_settings()
 	local N = require "native"
 	local fx = require "fx"
 	local on = config.on_change
-	on({ "midi.thru", "midi.thru2", "midi.program_change", "midi.program_out",
-	     "midi.ignore_all_notes_off", "midi.system_cc_volume", "midi.system_cc_pan",
-	     "midi.system_cc_detune", "midi.global_expression", "debug.midi_dump", "midi_led" },
+	on({ "midi.thru", "midi.cc", "midi.program_change", "midi.program_out",
+	     "midi.ignore_all_notes_off", "midi.system_cc", "midi.expression_channel",
+	     "debug.midi_dump", "midi_led" },
 	   midi.configure)
 	on({ "midi.expand_pc_across_banks", "midi.auto_voice_dump_on_pc",
 	     "midi.headerless_sysex_voices", "sound.compressor" }, synth.configure)
@@ -219,7 +241,7 @@ function M.live_settings()
 	on("controls", ui.configure)
 	on("performance.select_channel", function(cfg)
 		synth.md_global_set(synth.G.PerformanceSelectChannel,
-				    require("channels").from_setting(cfg.performance.select_channel))
+				    require("channels").from_file(cfg.performance.select_channel))
 	end)
 	on("performance.select_to_load", function() end)	-- the menus read it as they go
 	on("performance.fade_ms", function(cfg) performance.fade_ms = cfg.performance.fade_ms end)

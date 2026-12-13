@@ -29,10 +29,10 @@ local function load(text, path)
 	return c, table.concat(config.warnings or {}, "; "), err
 end
 
--- A value as text: an IP address a.b.c.d, a table { k=v, ... } by key
+-- A value as text: a list {a,b,...}, a table {k=v,...} by key
 local function text(v)
 	if type(v) ~= "table" then return tostring(v) end
-	if type(v[1]) == "number" then return table.concat(v, ".") end
+	if type(v[1]) == "number" then return "{" .. table.concat(v, ",") .. "}" end
 	local keys, out = {}, {}
 	for k in pairs(v) do keys[#keys + 1] = k end
 	table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
@@ -73,7 +73,9 @@ function M.run(log)
 	check("none: lcd", c.hd44780.enabled, true)
 	check("none: pin", c.hd44780.pin_enable, 17)
 	check("none: back", c.controls.encoders[1].long_press, "back")
-	check("none: spi", c.spi.bus, 255)
+	check("none: spi", c.spi.bus, nil)
+	check("none: no reset button", c.reset_button.pin, nil)
+	check("none: channels", c.performance.select_channel .. " " .. c.controls.midi_channel, "off omni")
 	check("none: tgs", c.engine.tone_generators, pf.DefToneGenerators)
 	check("none: no warnings", w, "")
 	check("none: no error", e, nil)
@@ -97,13 +99,17 @@ function M.run(log)
 	c, w, e = load([[
 		hd44780.enabled = false
 		hd44780.i2c_address = 0x27
-		lua.scripts = 0
-		usb.gadget = 1
+		lua.scripts = false
+		usb.gadget = true
 		network.ip_address = "192.168.1.20"
 		network.default_gateway = { 192, 168, 1, 1 }
-		engine.type = "mki"
-		midi.thru = { from = "umidi1", to = "ttyS1" }
-		midi.thru2 = "ukbd1,umidi2"
+		engine.type = "MKI"
+		midi.thru = { { from = "umidi1", to = "ttyS1" }, { from = "ukbd1", to = "umidi2" } }
+		midi.system_cc = { volume = { 16, 17 }, detune = { 20 } }
+		performance.select_channel = 3
+		controls.midi_channel = "off"
+		reset_button.pin = 26
+		st7789.rotation = 90
 		controls.encoders = { { clock = 5, data = 6, turn = "volume", resolution = "half" } }
 		controls.buttons = { { pin = 7, click = "mute", hold = "reset", hold_time = 5000 } }
 		engine.tone_generators = platform.AllToneGenerators
@@ -115,16 +121,20 @@ function M.run(log)
 	check("kinds: no warnings", w, "")
 	check("bool false", c.hd44780.enabled, false)
 	check("hex number", c.hd44780.i2c_address, 39)
-	check("bool from 0", c.lua.scripts, false)
-	check("bool from 1", c.usb.gadget, true)
+	check("bool", c.lua.scripts, false)
+	check("bool true", c.usb.gadget, true)
 	check("ip string", table.concat(c.network.ip_address, "."), "192.168.1.20")
 	check("ip table", table.concat(c.network.default_gateway, "."), "192.168.1.1")
 	check("ip unset", c.network.dns_server, nil)
-	check("engine", c.engine.type, "mki")
-	check("thru in", c.midi.thru.from, "umidi1")
-	check("thru out", c.midi.thru.to, "ttyS1")
-	check("thru2 in", c.midi.thru2.from, "ukbd1")
-	check("thru2 out", c.midi.thru2.to, "umidi2")
+	check("choice, any case", c.engine.type, "mki")
+	check("thru in", c.midi.thru[1].from, "umidi1")
+	check("thru out", c.midi.thru[1].to, "ttyS1")
+	check("thru 2", c.midi.thru[2].from .. ">" .. c.midi.thru[2].to, "ukbd1>umidi2")
+	check("system cc", text(c.midi.system_cc), "{detune={20},volume={16,17}}")
+	check("channel", c.performance.select_channel, 3)
+	check("channel off", c.controls.midi_channel, "off")
+	check("pin", c.reset_button.pin, 26)
+	check("numeric choice", c.st7789.rotation, 90)
 	check("encoder", c.controls.encoders[1].resolution, "half")
 	check("button", c.controls.buttons[1].hold_time, 5000)
 	check("list default", #c.controls.midi_buttons, 11)
@@ -145,7 +155,8 @@ function M.run(log)
 	check("pi4: 32 of 32", tgs(32, 32), "32 32 ")
 	check("pi4: 33", tgs(33), "8 32 engine.tone_generators: 33 is not 8 to 32")
 
-	-- A value of the wrong kind: its default, and a warning
+	-- A value of the wrong kind: its default, and a warning; a number out
+	-- of range: kept to the range, and a warning
 	c, w, e = load([[
 		midi.baud_rate = -5
 		sound.sample_rate = 44100.5
@@ -154,36 +165,47 @@ function M.run(log)
 		network.subnet_mask = { 255, 255, 0 }
 		engine.type = "dx7"
 		controls.encoders = { { clock = 5, data = 6, turn = "volume", resolution = "fine" } }
-		midi.thru = "umidi1"
+		midi.thru = { from = "umidi1", to = "ttyS1" }
 		engine.tone_generators = 7
 		engine.polyphony = 1000
 		sound.chunk_size = 0
 		sound.device = 3
+		display.columns = 99
+		reset_button.pin = 0
+		performance.select_channel = 17
+		midi.system_cc = { volume = 16 }
 	]])
 	check("bad: no error", e, nil)
-	check("bad number", c.midi.baud_rate, 31250)
+	check("low number", c.midi.baud_rate, 300)
 	check("bad fraction", c.sound.sample_rate, 48000)
 	check("bad bool", c.hd44780.enabled, true)
 	check("bad ip", c.network.ip_address, nil)
 	check("bad ip table", c.network.subnet_mask, nil)
 	check("bad engine", c.engine.type, "msfa")
 	check("bad encoder", c.controls.encoders[1].turn, "menu")
-	check("bad thru", c.midi.thru, nil)
+	check("bad thru", #c.midi.thru, 0)
 	check("bad tgs", c.engine.tone_generators, pf.DefToneGenerators)
 	check("bad polyphony", c.engine.polyphony, pf.DefaultNotes)
-	check("bad chunk", c.sound.chunk_size ~= 0, true)
-	check("bad string", c.sound.device, "pwm")
+	check("low chunk", c.sound.chunk_size, 64)
+	check("bad choice", c.sound.device, "pwm")
+	check("high number", c.display.columns, 40)
+	check("pin 0", c.reset_button.pin, nil)
+	check("channel 17", c.performance.select_channel, "off")
 	check("bad: warnings", w, table.concat({
-		"sound.device: 3 is not a string",
-		"sound.sample_rate: 44100.5 is not a whole number from 0",
-		"sound.chunk_size: 0 is not a whole number above 0",
-		'engine.type: "dx7" is not msfa, mki or opl',
-		"midi.baud_rate: -5 is not a whole number from 0",
-		'midi.thru: "umidi1" is not { from = ..., to = ... }',
+		"sound.device: 3 is not one of pwm, i2s, hdmi, null",
+		"sound.sample_rate: 44100.5 is not a whole number from 8000 to 192000",
+		"sound.chunk_size: 0 is not a whole number from 64 to 4096: 64",
+		'engine.type: "dx7" is not one of msfa, mki, opl',
+		"midi.baud_rate: -5 is not a whole number from 300 to 4000000: 300",
+		"midi.thru: a table is not a list (8 at most) of { from = , to = }",
+		"midi.system_cc: a table is not { volume = { CC, ... }, pan = { ... }, detune = { ... } }",
+		'performance.select_channel: 17 is not 1-16, "omni" or "off"',
+		"display.columns: 99 is not a whole number from 1 to 40: 40",
 		'hd44780.enabled: "yes" is not true or false',
 		'controls.encoders: a table is not a list (8 at most) of { clock = pin, data = pin, turn = "action" [, switch = pin, press_turn, click, double_click, long_press, hold = "action", hold_time = ms, resolution] }',
 		'network.ip_address: "300.1.1.1" is not an IP address ("a.b.c.d")',
 		'network.subnet_mask: a table is not an IP address ("a.b.c.d")',
+		"reset_button.pin: 0 is not a GPIO pin, 1-53",
 		(pf.MinToneGenerators == pf.AllToneGenerators and ("engine.tone_generators: 7 is not %d"):format(pf.MinToneGenerators)
 		 or ("engine.tone_generators: 7 is not %d to %d"):format(pf.MinToneGenerators, pf.AllToneGenerators)),
 		("engine.polyphony: 1000 is more than %d"):format(pf.MaxNotes),
@@ -212,8 +234,8 @@ function M.run(log)
 	check("endless loop stopped", e and e:match("runs too long") ~= nil, true)
 	c, w, e = load([[ sound.device = "i2s"; require("native") ]])
 	check("sandbox: no require", e ~= nil, true)
-	c, w, e = load([[ sound.device = io and "io" or os and "os" or "none" ]])
-	check("sandbox: no io, os", c.sound.device, "none")
+	c, w, e = load([[ network.hostname = io and "io" or os and "os" or "none" ]])
+	check("sandbox: no io, os", c.network.hostname, "none")
 
 	-- The system's file: a copy is kept of the last one that ran, and used
 	-- when the file does not

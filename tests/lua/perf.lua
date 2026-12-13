@@ -8,10 +8,8 @@
 -- 3. Listing: the banks and the performances in each bank.
 --
 -- The files are the ini test cases of tests/gen-perf-tests.py, converted
--- by tools/ini2lua.py. Until Step 11 the ini files were loaded and the
--- hash was the one frozen from CPerformanceConfig (phase B);
--- tests/host/perf-equiv.sh checks that the conversions give the same
--- settings as the old loader gave the ini files.
+-- by tools/ini2lua.py; tests/host/perf-equiv.sh checks that the
+-- conversions give the settings the old loader gave the ini files.
 local native = require "native"
 local perf = require "perf"
 local lfs = require "lfs"
@@ -22,40 +20,18 @@ local M = {}
 
 local function u32(n) return n % 4294967296 end
 
--- Every setting, as CPerformanceConfig::Dump wrote them
+-- Every setting, one line each ("volume1=100")
+local datafile = require "datafile"
 local function dump(p, tg_count)
 	local out = {}
 	for t = 0, tg_count - 1 do
-		local tg = p.tg[t]
 		for _, s in ipairs(perf.tg_schema) do
-			local name, kind = perf.IniNames[s[1]], s[2]
-			local v = perf.memory(kind, perf.lookup(tg, s[1]))
-			if s[5] then	-- optional: newer than CPerformanceConfig
-				v = nil
-			elseif kind == "string" then
-				v = v
-			elseif kind == "bool" then
-				v = v and "1" or "0"
-			elseif kind == "signed" then
-				v = ("%d"):format(v)
-			else
-				v = ("%d"):format(u32(v))
-			end
-			if v then out[#out + 1] = ("%s%d=%s\n"):format(name, t + 1, v) end
+			local v = perf.lookup(p.tg[t], s[1])
+			out[#out + 1] = ("%s%d=%s\n"):format(s[1], t + 1,
+				type(v) == "table" and datafile.serialize(v) or datafile.value_text(v))
 		end
 	end
-	-- the globals of CPerformanceConfig: the compressor (each TG's now,
-	-- TG 1's here) and the reverb (effects.reverb, 0..1 now; left out: the
-	-- old default)
-	local r = p.effects and p.effects.reverb or {}
-	out[#out + 1] = ("CompressorEnable=%d\n"):format(p.tg[0].compressor and 1 or 0)
-	out[#out + 1] = ("ReverbEnable=%d\n"):format(r.enabled == false and 0 or 1)
-	for _, g in ipairs { { "Size", "size", 70 }, { "HighDamp", "high_damp", 50 },
-			     { "LowDamp", "low_damp", 50 }, { "LowPass", "low_pass", 30 },
-			     { "Diffusion", "diffusion", 65 }, { "Level", "level", 99 } } do
-		local v = r[g[2]]
-		out[#out + 1] = ("Reverb%s=%d\n"):format(g[1], v and math.floor(v * 99 + 0.5) or g[3])
-	end
+	if p.effects then out[#out + 1] = "effects=" .. datafile.serialize(p.effects) .. "\n" end
 	return table.concat(out)
 end
 

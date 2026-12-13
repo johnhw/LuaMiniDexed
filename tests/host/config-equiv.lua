@@ -56,6 +56,48 @@ for name, path in pairs(ini_names) do
 	if name ~= "LuaWatchdogTakeover" then name_of[path] = name end
 end
 local Engines = { msfa = 0, mki = 1, opl = 2 }	-- as the old loader numbered them
+-- The old system CC maps (the new settings list their CCs)
+local SystemCCMaps = {
+	{ 16, 17, 18, 19, 80, 81, 82, 83 }, { 20, 21, 22, 23, 24, 25, 26, 27 },
+	{ 52, 53, 54, 55, 56, 57, 58, 59 }, { 102, 103, 104, 105, 106, 107, 108, 109 },
+	{ 110, 111, 112, 113, 114, 115, 116, 117 }, { 3, 9, 14, 15, 28, 29, 30, 31 },
+	{ 35, 41, 46, 47, 60, 61, 62, 63 },
+}
+local function map_number(list)
+	if not list then return 0 end
+	for i, m in ipairs(SystemCCMaps) do
+		if table.concat(m, ",") == table.concat(list, ",") then return i end
+	end
+	return -1
+end
+local row_of = {}
+for _, e in ipairs(new.schema) do row_of[name_of[e[1]] or e[1]] = e end
+-- An old value in the new form: 0 (SPIBus 255) is none, channels are
+-- 1-16, "omni" or "off", numbers are kept to the new ranges
+local function to_new(name, v)
+	local e = row_of[name]
+	if name:match("^MIDISystemCC") then	-- a map that is not one: none
+		return type(v) == "number" and v >= 1 and v <= #SystemCCMaps and v or 0
+	end
+	if e and e[2] == "choice" and name ~= "EngineType" then	-- not one: the default
+		-- (the engine is compared as the old loader numbered it)
+		local c = type(v) == "string" and v:lower() or v
+		for _, x in ipairs(e.choices) do if x == c then return c end end
+		return e[3]
+	end
+	if type(v) ~= "number" or not e then return v end
+	if e[2] == "pin" then return v ~= 0 and (v <= 53 and v or e[3]) or nil end
+	if e[2] == "i2c" then return v ~= 0 and (v >= 3 and v <= 0x77 and v or e[3]) or nil end
+	if e[2] == "channel" then
+		local omni = not e.channels
+		if v == 0 or (v > 16 and not omni) then return "off" end
+		return v <= 16 and v or "omni"
+	end
+	if e[1] == "spi.bus" and v == 255 then return nil end
+	if e.min then v = math.max(e.min, v) end
+	if e.max then v = math.min(e.max, v) end
+	return v
+end
 local function flat(c)
 	local t = {}
 	for _, e in ipairs(new.schema) do
@@ -64,9 +106,13 @@ local function flat(c)
 		t[name_of[e[1]] or e[1]] = v
 	end
 	t.EngineType = Engines[t.EngineType]
-	t.MIDIThruIn, t.MIDIThruOut = t.MIDIThru and t.MIDIThru.from or "", t.MIDIThru and t.MIDIThru.to or ""
-	t.MIDIThru2In, t.MIDIThru2Out = t.MIDIThru2 and t.MIDIThru2.from or "", t.MIDIThru2 and t.MIDIThru2.to or ""
-	t.MIDIThru, t.MIDIThru2 = nil, nil
+	local thru = t["midi.thru"]
+	t.MIDIThruIn, t.MIDIThruOut = thru[1] and thru[1].from or "", thru[1] and thru[1].to or ""
+	t.MIDIThru2In, t.MIDIThru2Out = thru[2] and thru[2].from or "", thru[2] and thru[2].to or ""
+	local cc = t["midi.system_cc"]
+	t.MIDISystemCCVol, t.MIDISystemCCPan = map_number(cc.volume), map_number(cc.pan)
+	t.MIDISystemCCDetune = map_number(cc.detune)
+	t["midi.thru"], t["midi.system_cc"], t.modules = nil, nil, nil
 	t.USBGadgetMode = t.USBGadget
 	return t
 end
@@ -203,13 +249,13 @@ for _, pf in ipairs(platforms) do
 		end
 		for k in pairs(keys) do if legacy[k] then keys[k] = nil end end
 		for k in pairs(keys) do
-			local want, got = o[k], n[renamed[k] or k]
+			local want, got = to_new(k, o[k]), n[renamed[k] or k]
 			local why = nil
 			local s = old_settings[k]
 			if raw[k] == "" and (k == "Polyphony" or k == "ChunkSize"
 			   or (s and (s[2] == "number" or s[2] == "bool"))) then
 				why = "empty: not set"
-				if s then want = s[3]; if s[2] == "bool" then want = want ~= 0 end end
+				if s then want = to_new(k, s[3]); if s[2] == "bool" then want = want ~= 0 end end
 			end
 			if k == "MIDIButtonNotes" then want = want ~= 0 end
 			local added_want = added[k]

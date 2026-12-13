@@ -29,8 +29,12 @@
 -- (effects.h). The settings set it at the start (sound.effects_route), and
 -- Lua at any time (a script may offer it in a menu):
 --
---   fx.route { { "chorus", "main", "main" }, { "delay", "delay", "main" },
---              { "reverb", "reverb", "main" }, { "eq", "main", "main" } }
+--   fx.route {
+--       { effect = "chorus", from = "main", to = "main" },
+--       { effect = "delay", from = "delay", to = "main" },
+--       { effect = "reverb", from = "reverb", to = "main" },
+--       { effect = "eq", from = "main", to = "main" },
+--   }
 --   fx.route()              the route now, in that form
 --   fx.DefaultRoute         the route without sound.effects_route
 
@@ -44,9 +48,12 @@ local M = {}
 M.FlagLog = 2
 
 M.DefaultRoute = {
-	{ "chorus", "main", "main" }, { "delay", "delay", "main" },
-	{ "reverb", "reverb", "main" }, { "eq", "main", "main" },
+	{ effect = "chorus", from = "main", to = "main" },
+	{ effect = "delay", from = "delay", to = "main" },
+	{ effect = "reverb", from = "reverb", to = "main" },
+	{ effect = "eq", from = "main", to = "main" },
 }
+M.MaxRouteSteps = 8
 
 -- floats from C++, as the tables wrote them (0.95f is 0.949999988)
 local function tidy(x)
@@ -262,27 +269,31 @@ function M.setting(e, p)
 	return settings[e][p]
 end
 
-local route_buf = ffi.new("uint8_t[24]")
+local route_buf = ffi.new("uint8_t[?]", 3 * M.MaxRouteSteps)
 
--- Sets the route (steps: { { effect, from, to }, ... }) and returns true,
--- or returns nil and why not; with no steps, returns the route now
+-- Sets the route (steps: { { effect = , from = , to = }, ... }) and
+-- returns true, or returns nil and why not; with no steps, returns the
+-- route now
 function M.route(steps)
+	local max = M.MaxRouteSteps
 	if steps == nil then
-		local n = N.md_fx_route_get(route_buf, 8)
+		local n = N.md_fx_route_get(route_buf, max)
 		local out = {}
-		for i = 0, math.min(n, 8) - 1 do
+		for i = 0, math.min(n, max) - 1 do
 			local e = M.effects[route_buf[3 * i] + 1]
-			out[#out + 1] = { e and e.name or tostring(route_buf[3 * i]),
-					  M.bus_names[route_buf[3 * i + 1]], M.bus_names[route_buf[3 * i + 2]] }
+			out[#out + 1] = { effect = e and e.name or tostring(route_buf[3 * i]),
+					  from = M.bus_names[route_buf[3 * i + 1]],
+					  to = M.bus_names[route_buf[3 * i + 2]] }
 		end
 		return out
 	end
-	if type(steps) ~= "table" or #steps > 8 then return nil, "up to 8 steps" end
+	if type(steps) ~= "table" or #steps > max then return nil, ("up to %d steps"):format(max) end
 	for i, s in ipairs(steps) do
-		local effect = type(s) == "table" and M.by_name[s[1]]
-		local from, to = type(s) == "table" and M.buses[s[2]], type(s) == "table" and M.buses[s[3]]
+		local ok = type(s) == "table"
+		local effect = ok and M.by_name[s.effect]
+		local from, to = ok and M.buses[s.from], ok and M.buses[s.to]
 		if not effect or not from or not to then
-			return nil, ("step %d: { effect, from bus, to bus } (buses: main, reverb, delay)"):format(i)
+			return nil, ("step %d: { effect = , from = , to = } (buses: main, reverb, delay)"):format(i)
 		end
 		route_buf[3 * (i - 1)], route_buf[3 * (i - 1) + 1], route_buf[3 * (i - 1) + 2] =
 			effect.id, from, to

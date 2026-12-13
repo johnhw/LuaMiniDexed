@@ -68,7 +68,7 @@ function M.run(log)
 	local _, w2 = config.resolve({ chorus = { level = "loud", width = 1 } })
 	table.sort(w2)
 	check("bad settings", table.concat(w2, "; "),
-	      "chorus.level: \"loud\" is not a number; chorus.width: not a setting")
+	      "chorus.level: \"loud\" is not a number from 0 to 1; chorus.width: not a setting")
 
 	-- Put back
 	fx.configure(config.current or config.resolve({}))

@@ -62,7 +62,7 @@ function M.run(log)
 	local _, w2 = config.resolve({ delay = { level = "loud", echo = 1 } })
 	table.sort(w2)
 	check("bad settings", table.concat(w2, "; "),
-	      "delay.echo: not a setting; delay.level: \"loud\" is not a number")
+	      "delay.echo: not a setting; delay.level: \"loud\" is not a number from 0 to 1")
 
 	-- Put back
 	fx.configure(config.current or config.resolve({}))

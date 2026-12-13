@@ -82,6 +82,35 @@ function M.run(log)
 	check("built-in back", N.md_mute(-1), 1)
 	N.md_mute(0)
 
+	-- set: a TG setting (one TG, every TG, stepped) and an effect's
+	check("parse arg", select(3, actions.parse("set:tg2.cutoff+5")), "tg2.cutoff+5")
+	local cut0, cut1 = S.get(0, "cutoff"), S.get(1, "cutoff")
+	local res = {}
+	for tg = 0, N.md_tg_count() - 1 do res[tg] = S.get(tg, "resonance") end
+	local mode1 = S.get(1, "porta_mode")
+	actions.run("set:tg2.cutoff=50")
+	check("set one TG", S.get(1, "cutoff") .. " " .. S.get(0, "cutoff"), "50 " .. cut0)
+	actions.run("set:tg2.cutoff+5", -2)
+	check("set stepped", S.get(1, "cutoff"), 40)
+	actions.run("set:resonance=7")
+	check("set every TG", S.get(0, "resonance") .. " " .. S.get(1, "resonance"), "7 7")
+	actions.run("set:tg2.portamento.mode=full_time")
+	check("set a choice", S.get(1, "porta_mode"), 1)
+	actions.run("set:tg2.cutoff+500")
+	check("set kept to range", S.get(1, "cutoff"), 99)
+	local fx = require "fx"
+	local level = fx.get("reverb", "level")
+	actions.run("set:reverb.level=0.5")
+	check("set effect", fx.get("reverb", "level"), 0.5)
+	actions.run("set:reverb.level-0.25")
+	check("set effect stepped", fx.get("reverb", "level"), 0.25)
+	fx.set("reverb", "level", level)
+	check("set unknown", actions.run("set:no_such=1"), true)
+	S.set(0, "cutoff", cut0)
+	S.set(1, "cutoff", cut1)
+	for tg, r in pairs(res) do S.set(tg, "resonance", r) end
+	S.set(1, "porta_mode", mode1)
+
 	-- The settings: controls.buttons
 	local function buttons(v)
 		local _, w = config.resolve({ controls = { buttons = v } })

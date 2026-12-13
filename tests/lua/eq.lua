@@ -64,7 +64,7 @@ function M.run(log)
 	local _, w2 = config.resolve({ eq = { low_gain = "loud", mid4_gain = 1 } })
 	table.sort(w2)
 	check("bad settings", table.concat(w2, "; "),
-	      "eq.low_gain: \"loud\" is not a number; eq.mid4_gain: not a setting")
+	      "eq.low_gain: \"loud\" is not a number from -18 to 18; eq.mid4_gain: not a setting")
 
 	-- Put back
 	fx.configure(config.current or config.resolve({}))

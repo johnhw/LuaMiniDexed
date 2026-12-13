@@ -89,7 +89,9 @@ public:
 // derives every setting, those of the Lua modules too). The defaults are
 // config.lua's on a Pi 4: tests/host/config-defaults.sh checks them.
 // N: unsigned, B: bool, S: string, IP: IP address (unset by default). Each
-// field: its C++ name, its path in config.load's table, its default.
+// field: its C++ name, its path in config.load's table, its default. A
+// setting that is nil (a pin, an I2C address, the SPI bus: none) keeps
+// the default here, 0 or SPI_INACTIVE, which C++ reads as none.
 #ifdef ARM_ALLOW_MULTI_CORE
 #define CONFIG_DEF_CHUNKSIZE	256
 #else

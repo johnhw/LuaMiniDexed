@@ -21,7 +21,9 @@
 // SetTGParam clamps a value to the row's range, traces it ("<name> tg=N
 // v=V"), stores it and applies it to the engine (CMiniDexed::ApplyTGParam).
 // Lua reads the table (md_tg_param_info): lua/synth.lua makes a setter
-// md_<name> of each row and keeps the values of the settings.
+// md_<name> of each row and keeps the values of the settings. A setting's
+// range and default are also a performance file's (lua/perf.lua, whose
+// rows synth.lua checks against these).
 //
 // X (Id, name, min, max, default, setting, curve target, curve scale)
 //   setting	1: a setting (synth.lua keeps it, the menus show it);
@@ -38,7 +40,7 @@
 	X (Volume,	"volume",	0,	127,	100,	1, TargetVolume,	127.0f)	\
 	X (Expression,	"expression",	0,	127,	127,	0, TargetNone,		0.0f)	\
 	X (Pan,		"pan",		0,	127,	64,	1, TargetPan,		127.0f)	\
-	X (ReverbSend,	"reverb_send",	0,	99,	0,	1, TargetReverbSend,	99.0f)	\
+	X (ReverbSend,	"reverb_send",	0,	99,	50,	1, TargetReverbSend,	99.0f)	\
 	X (MasterTune,	"master_tune",	-99,	99,	0,	1, TargetTune,		1.0f)	\
 	X (Cutoff,	"cutoff",	0,	99,	99,	1, TargetCutoff,	99.0f)	\
 	X (Resonance,	"resonance",	0,	99,	0,	1, TargetResonance,	99.0f)	\
@@ -52,7 +54,7 @@
 	/* the modulation sources: range 0..99, target bits (1 pitch, */	\
 	/* 2 amplitude, 4 EG bias); in this order (TGParamMWRange + 2 * n) */	\
 	X (MWRange,	"mw_range",	0,	99,	99,	1, TargetNone,		0.0f)	\
-	X (MWTarget,	"mw_target",	0,	7,	7,	1, TargetNone,		0.0f)	\
+	X (MWTarget,	"mw_target",	0,	7,	1,	1, TargetNone,		0.0f)	\
 	X (FCRange,	"fc_range",	0,	99,	99,	1, TargetNone,		0.0f)	\
 	X (FCTarget,	"fc_target",	0,	7,	0,	1, TargetNone,		0.0f)	\
 	X (BCRange,	"bc_range",	0,	99,	99,	1, TargetNone,		0.0f)	\
@@ -63,7 +65,7 @@
 	/* delay line on its output: a layered TG behind another, or a */	\
 	/* slapback); Lua's synth.md_delay takes ms */			\
 	X (Delay,	"delay",	0,	20000,	0,	1, TargetNone,		0.0f)	\
-	X (DelaySend,	"delay_send",	0,	99,	0,	1, TargetDelaySend,	99.0f)	\
+	X (DelaySend,	"delay_send",	0,	99,	50,	1, TargetDelaySend,	99.0f)	\
 	X (Compressor,	"compressor",	0,	1,	1,	1, TargetNone,		0.0f)
 
 enum TTGParam

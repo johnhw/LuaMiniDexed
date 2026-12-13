@@ -288,7 +288,10 @@ def lua_value(v, hexadecimal=False, indent=None):
     if isinstance(v, float):
         return repr(v)
     if isinstance(v, dict):
-        return "{ " + ", ".join("%s = %s" % (k, lua_value(x)) for k, x in v.items()) + " }"
+        line = "{ " + ", ".join("%s = %s" % (k, lua_value(x)) for k, x in v.items()) + " }"
+        if indent is None or len(line) <= 100:
+            return line
+        return "{\n" + "".join("%s%s = %s,\n" % (indent, k, lua_value(x)) for k, x in v.items()) + indent[:-1] + "}"
     if isinstance(v, list):
         if not v:
             return "{}"
@@ -301,7 +304,7 @@ def lua_value(v, hexadecimal=False, indent=None):
 def parse_lua_table(text):
     """A Lua table constructor of strings, whole numbers, booleans and
     tables, as Python: a list, or a dict if it has named fields."""
-    tokens = re.findall(r'"(?:[^"\\]|\\.)*"|-?0[xX][0-9a-fA-F]+|-?\d+|[A-Za-z_]\w*|[{}=,;]|--[^\n]*|\S',
+    tokens = re.findall(r'"(?:[^"\\]|\\.)*"|-?0[xX][0-9a-fA-F]+|-?\d+\.\d+|-?\d+|[A-Za-z_]\w*|[{}=,;]|--[^\n]*|\S',
                         text)
     tokens = [t for t in tokens if not t.startswith("--")]
     pos = 0
@@ -331,6 +334,8 @@ def parse_lua_table(text):
             return t[1:-1].replace('\\"', '"')
         if t == "nil":
             return None
+        if "." in t:
+            return float(t)
         return int(t, 0) if not t.startswith("-") else -int(t[1:], 0)
 
     v = value()
@@ -448,24 +453,31 @@ def local_table(src, name):
 
 @functools.lru_cache(maxsize=None)
 def config_schema():
-    """config.lua's sections and settings: ([(name, comment)], [entry])."""
+    """config.lua's sections and settings: ([(name, comment)], [entry]);
+    an entry: {path, kind, default, comment, min, max, choices}."""
     src = lua_source("config.lua")
-    consts = dict(re.findall(r"local (SPI_\w+) = (\d+)", src))
     body = src[src.index("M.sections = {"):]
     sections = re.findall(r'\{\s*"(\w+)",\s*"((?:[^"\\]|\\.)*)"\s*\},', body[:body.index("\n}\n")])
     entries = []
     schema = src[src.index("M.schema = {"):]
     schema = schema[:schema.index("\n}\n")]
-    for m in re.finditer(r'^\s*\{\s*"([\w.]+)",\s*"(\w+)",\s*([^,}]+?)\s*(?:,\s*"((?:[^"\\]|\\.)*)")?\s*\},\s*$',
-                         schema, re.M):
-        path, kind, default, comment = m.groups()
+    for m in re.finditer(r'^\s*\{\s*"([\w.]+)",\s*"(\w+)",\s*([^,}]+?)\s*'
+                         r'(?:,\s*("(?:[^"\\]|\\.)*"|nil))?\s*(?:,\s*(.*?))?\s*\},\s*$', schema, re.M):
+        path, kind, default, comment, rest = m.groups()
         default = parse_lua_value(default)
-        if isinstance(default, str) and default in consts:
-            default = int(consts[default])
-        elif isinstance(default, str) and re.fullmatch(r"[A-Z_]+", default):
+        if isinstance(default, str) and re.fullmatch(r"[A-Z_]+", default):
             default = local_table(src, default)
-        entries.append({"path": path, "kind": kind, "default": default,
-                        "comment": (comment or "").replace('\\"', '"')})
+        e = {"path": path, "kind": kind, "default": default,
+             "comment": (comment or '""')[1:-1].replace('\\"', '"') if comment != "nil" else ""}
+        for field in ("min", "max"):
+            f = re.search(r"\b%s = (-?[\d.]+)" % field, rest or "")
+            if f:
+                e[field] = parse_lua_value(f.group(1))
+        for field in ("choices", "channels"):
+            f = re.search(r"\b%s = (\{[^}]*\})" % field, rest or "")
+            if f:
+                e[field] = parse_lua_table(f.group(1))
+        entries.append(e)
     return sections, entries
 
 
@@ -477,7 +489,7 @@ INI_NAMES = {
     "ChannelsSwapped": "sound.channels_swapped", "QuadDAC8Chan": "sound.quad_dac_8chan",
     "MasterVolume": "sound.master_volume", "EngineType": "engine.type",
     "ToneGenerators": "engine.tone_generators", "Polyphony": "engine.polyphony",
-    "MIDIBaudRate": "midi.baud_rate", "MIDIThru": "midi.thru", "MIDIThru2": "midi.thru2",
+    "MIDIBaudRate": "midi.baud_rate",
     "MIDIThruIgnoreClock": "midi.thru_ignore_clock",
     "MIDIThruIgnoreActiveSensing": "midi.thru_ignore_active_sensing",
     "MIDIRXProgramChange": "midi.program_change",
@@ -485,9 +497,7 @@ INI_NAMES = {
     "IgnoreAllNotesOff": "midi.ignore_all_notes_off",
     "MIDIAutoVoiceDumpOnPC": "midi.auto_voice_dump_on_pc",
     "HeaderlessSysExVoices": "midi.headerless_sysex_voices",
-    "MIDISystemCCVol": "midi.system_cc_volume", "MIDISystemCCPan": "midi.system_cc_pan",
-    "MIDISystemCCDetune": "midi.system_cc_detune",
-    "MIDIGlobalExpression": "midi.global_expression",
+    "MIDIGlobalExpression": "midi.expression_channel",
     "PerformanceSelectChannel": "performance.select_channel",
     "PerformanceSelectToLoad": "performance.select_to_load",
     "LCDColumns": "display.columns", "LCDRows": "display.rows",
@@ -529,6 +539,62 @@ INI_NAMES = {
     "ProfileEnabled": "debug.profile", "LuaWatchdogTakeover": "lua.late_note"
 }
 OLD_NAME = {path: name for name, path in INI_NAMES.items() if name in OLD_CONFIG}
+
+# Old settings that are parts of a new one: MIDI thru routes 1 and 2 (now
+# the list midi.thru), and the system CC maps 1-7 (now the CC lists of
+# midi.system_cc: volume, pan, detune)
+THRU_NAMES = ["MIDIThru", "MIDIThru2"]
+SYSTEM_CC_NAMES = {"MIDISystemCCVol": "volume", "MIDISystemCCPan": "pan",
+                   "MIDISystemCCDetune": "detune"}
+SYSTEM_CC_MAPS = [
+    [16, 17, 18, 19, 80, 81, 82, 83],	# 1: general purpose 1-8
+    [20, 21, 22, 23, 24, 25, 26, 27],
+    [52, 53, 54, 55, 56, 57, 58, 59],
+    [102, 103, 104, 105, 106, 107, 108, 109],
+    [110, 111, 112, 113, 114, 115, 116, 117],
+    [3, 9, 14, 15, 28, 29, 30, 31],
+    [35, 41, 46, 47, 60, 61, 62, 63],
+]
+
+
+def new_form(e, v):
+    """An old value (a number for a pin, a channel...) in the new form:
+    0 (and SPIBus 255) is none, channels are 1-16, "omni" or "off", and a
+    number is kept to the new range. A value the new version would not
+    take (a pin 300, a sound device "") is the default."""
+    kind = e["kind"]
+    if kind == "choice":
+        c = v.lower() if isinstance(v, str) else v
+        return c if c in e["choices"] else e["default"]
+    if not isinstance(v, int) or isinstance(v, bool):
+        return v
+    if kind == "pin":
+        return None if v == 0 else (v if 1 <= v <= 53 else e["default"])
+    if kind == "i2c":
+        return None if v == 0 else (v if 0x03 <= v <= 0x77 else e["default"])
+    if kind == "channel":
+        if v == 0 or (v > 16 and "omni" not in e.get("channels", ["omni", "off"])):
+            return "off"
+        return v if v <= 16 else "omni"
+    if e["path"] == "spi.bus" and v == 255:
+        return None
+    if kind in ("number", "real") and "min" in e:
+        v = max(e["min"], v)
+    if kind in ("number", "real") and "max" in e:
+        v = min(e["max"], v)
+    return v
+    kind = e["kind"]
+    if kind in ("pin", "i2c"):
+        return v or None
+    if kind == "channel":
+        if v == 0 or (v > 16 and "omni" not in e.get("channels", ["omni", "off"])):
+            return "off"
+        return v if v <= 16 else "omni"
+    if e["path"] == "spi.bus" and v == 255:
+        return None
+    if kind in ("number", "real") and "min" in e:
+        return max(e["min"], min(e["max"], v))
+    return v
 
 
 def old_config_value(name, raw, kind=None):
@@ -644,7 +710,8 @@ def convert_config(inputs, defaults, warn):
     Lua text."""
     sections, entries = config_schema()
     paths = {e["path"] for e in entries}
-    missing = {INI_NAMES.get(k, k) for k in OLD_CONFIG if k not in LEGACY_CONTROLS} - paths
+    missing = {INI_NAMES.get(k, k) for k in OLD_CONFIG if k not in LEGACY_CONTROLS
+               and k not in THRU_NAMES and k not in SYSTEM_CC_NAMES} - paths
     assert not missing, "config.lua lacks %s" % sorted(missing)
     if defaults:
         legacy = dict(LEGACY_NEW_DEFAULTS)
@@ -661,6 +728,7 @@ def convert_config(inputs, defaults, warn):
 
     values = {path: default(path) for path in paths}
     notes = []
+    parts = {}				# THRU_NAMES and SYSTEM_CC_NAMES: value
     for label, text in inputs:
         props, err = parse_properties(text)
         if err is not None:
@@ -679,15 +747,26 @@ def convert_config(inputs, defaults, warn):
                     legacy[key] = v
                 legacy_set = True
                 continue
+            if key in THRU_NAMES or key in SYSTEM_CC_NAMES:
+                parts[key] = old_config_value(key, raw)
+                continue
             path = INI_NAMES.get(key)
             if key in OLD_CONFIG:
                 v = old_config_value(key, raw)
-            elif path and kinds[path] in ("bool", "number", "string", "ip"):
-                v = old_config_value(key, raw, kinds[path])	# a newer setting
+            elif path and kinds[path] in ("bool", "number", "string", "ip", "pin", "i2c"):
+                v = old_config_value(key, raw, {"pin": "number", "i2c": "number"}.get(kinds[path], kinds[path]))	# a newer setting
             else:
                 notes.append("%s=%s" % (key, raw))
                 continue
             values[path] = default(path) if v is None else v	# not valid, or empty: the default
+    if any(k in parts for k in THRU_NAMES):
+        values["midi.thru"] = [parts[k] for k in THRU_NAMES if parts.get(k)]
+    if any(k in parts for k in SYSTEM_CC_NAMES):
+        values["midi.system_cc"] = {name: SYSTEM_CC_MAPS[parts[k] - 1]
+                                    for k, name in SYSTEM_CC_NAMES.items()
+                                    if parts.get(k) and 1 <= parts[k] <= len(SYSTEM_CC_MAPS)}
+    for e in entries:
+        values[e["path"]] = new_form(e, values[e["path"]])
     if legacy_set or not defaults:
         (values["controls.encoders"], values["controls.buttons"],
          values["controls.midi_buttons"]) = legacy_controls(legacy)
@@ -709,10 +788,21 @@ def write_config(sections, entries, values, notes):
     by_section = {}
     for e in entries:
         by_section.setdefault(e["path"].split(".")[0], []).append(e)
+    def describe(e):
+        """The comment: the range, then what the setting is."""
+        text = e["comment"]
+        if "min" in e and "max" in e:
+            text = "%s to %s%s" % (lua_value(e["min"]), lua_value(e["max"]), "; " + text if text else "")
+        return text
+
     for section, comment in sections:
         items = by_section.get(section, [])
         out.append("")
         out.append("-- " + comment)
+        if len(items) == 1 and items[0]["path"] == section:	# one setting
+            out.append("-- " + describe(items[0]))
+            out.append("%s = %s" % (section, lua_value(values[section], False, "\t")))
+            continue
         out.append("%s = {" % section)
         lines = []			# (indent, code, comment)
         group = None			# a.group.name: a table of its own
@@ -728,7 +818,7 @@ def write_config(sections, entries, values, notes):
             v = values[e["path"]]
             hexadecimal = e["path"].endswith("i2c_address")
             lines.append((indent, "%s = %s," % (parts[-1], lua_value(v, hexadecimal, indent + "\t")),
-                          e["comment"]))
+                          describe(e)))
         if group is not None:
             lines.append(("\t", "},", ""))
         width = max(len(code) for _, code, _ in lines if "\n" not in code)
@@ -758,30 +848,62 @@ MAX_TGS = 16
 
 @functools.lru_cache(maxsize=None)
 def perf_schema():
-    """perf.lua's TG settings: [entry] (not the optional ones, newer than
-    the ini files)."""
+    """perf.lua's TG settings, in its order: [{path, kind, default, min,
+    max, choices, doc}]."""
     src = lua_source("perf.lua")
-
-    def body_of(name):
-        body = src[src.index("M.%s = {" % name):]
-        return body[:body.index("\n}\n")]
-
-    # the old ini names: M.IniNames = { ["path"] = "Name", ... }
-    ini_names = dict(re.findall(r'\["([\w.]+)"\]\s*=\s*"(\w+)"', body_of("IniNames")))
+    body = src[src.index("M.tg_schema = {"):]
+    body = body[:body.index("\n}\n")]
     out = []
-    for m in re.finditer(r'^\s*\{\s*"([\w.]+)",\s*"(\w+)",\s*([^,}]+?)\s*(?:,\s*"((?:[^"\\]|\\.)*)")?\s*\},\s*$',
-                         body_of("tg_schema"), re.M):
-        path, kind, default, comment = m.groups()
-        if path in ini_names:	# the optional ones (", true }") do not match: newer
-            out.append({"path": path, "name": ini_names[path], "kind": kind,
-                        "default": parse_lua_value(default), "comment": comment or ""})
+    for line in body.split("\n"):
+        m = re.match(r'^\s*\{\s*"([\w.]+)",\s*"(\w+)",\s*(true|false|-?[\d.]+|"(?:[^"\\]|\\.)*")(.*)\},\s*$', line)
+        if not m:
+            continue
+        path, kind, default, rest = m.groups()
+        e = {"path": path, "kind": kind, "default": parse_lua_value(default), "doc": ""}
+        r = re.search(r"\bmin = (-?[\d.]+), max = (-?[\d.]+)", rest)
+        if r:
+            e["min"], e["max"] = parse_lua_value(r.group(1)), parse_lua_value(r.group(2))
+        c = re.search(r"\bchoices = \{([^}]*)\}", rest)
+        if c:
+            e["choices"] = re.findall(r'"(\w+)"', c.group(1))
+        d = re.search(r'\bdoc = "((?:[^"\\]|\\.)*)"', rest)
+        if d:
+            e["doc"] = d.group(1).replace('\\"', '"')
+        out.append(e)
     return out
 
 
+# The old performances' TG settings: ini name -> (kind, paths). Each value
+# is read as the old versions read it (strtoul, or strtol for the signed
+# ones); a target (0-7: bits for pitch, amplitude, EG bias) becomes its
+# controller's three switches.
+OLD_PERF_TG = [
+    ("BankNumber", "number", "bank"), ("VoiceNumber", "voice", "voice"),
+    ("MIDIChannel", "channel", "channel"), ("Volume", "number", "volume"),
+    ("Pan", "number", "pan"), ("Detune", "signed", "detune"),
+    ("Cutoff", "number", "cutoff"), ("Resonance", "number", "resonance"),
+    ("NoteLimitLow", "number", "note_low"), ("NoteLimitHigh", "number", "note_high"),
+    ("NoteShift", "signed", "note_shift"), ("ReverbSend", "number", "reverb_send"),
+    ("MonoMode", "bool", "mono"),
+    ("PitchBendRange", "number", "pitch_bend.range"), ("PitchBendStep", "number", "pitch_bend.step"),
+    ("PortamentoMode", "choice", "portamento.mode"),
+    ("PortamentoGlissando", "bool", "portamento.glissando"),
+    ("PortamentoTime", "number", "portamento.time"),
+    ("ModulationWheelRange", "number", "mod_wheel.range"),
+    ("ModulationWheelTarget", "target", "mod_wheel"),
+    ("FootControlRange", "number", "foot_control.range"),
+    ("FootControlTarget", "target", "foot_control"),
+    ("BreathControlRange", "number", "breath_control.range"),
+    ("BreathControlTarget", "target", "breath_control"),
+    ("AftertouchRange", "number", "aftertouch.range"),
+    ("AftertouchTarget", "target", "aftertouch"),
+    ("VoiceData", "string", "voice_data"),
+]
+OLD_NAMES = {name for name, _, _ in OLD_PERF_TG}
+
 # The old performance's global settings: (ini name, path, default). The
 # compressor is each TG's now, and the reverb's are 0..1 in effects.reverb:
-# a value at its old default is left to the settings (as perf.lua reads
-# the Lua files of the version before).
+# a value at its old default is left to the settings.
 LEGACY_GLOBALS = [
     ("CompressorEnable", "compressor", 1),
     ("ReverbEnable", "enabled", 1),
@@ -791,29 +913,34 @@ LEGACY_GLOBALS = [
 ]
 
 
-def old_perf_value(kind, raw, default):
-    """An old performance value from its ini text, in the new form; the
-    default (as perf.lua's schema has it) if not set or not valid."""
+def old_perf_values(kind, path, raw, schema):
+    """[(path, value)] of one old ini value in the new form; nothing (the
+    defaults) if not set or not valid. Numbers are kept to the new range."""
     if raw is None:
-        return default
+        return []
     if kind == "string":
-        return raw
+        return [(path, raw)]
     if raw == "":
-        return default			# an empty number is not set
+        return []			# an empty number is not set
     n = get_signed(raw) if kind == "signed" else get_number(raw)
     if n is None:
-        return default
+        return []
+    if kind == "target":
+        return [(path + ".pitch", n & 1 != 0), (path + ".amplitude", n & 2 != 0),
+                (path + ".eg_bias", n & 4 != 0)]
     if kind == "bool":
-        return n != 0
+        return [(path, n != 0)]
+    if kind == "choice":
+        choices = schema[path]["choices"]
+        return [(path, choices[min(n, len(choices) - 1)])]
     if kind == "channel":		# file: 0 off, 1-16, above omni
-        return "off" if n == 0 else (n if n <= 16 else "omni")
-    if kind == "voice":		# 0 was voice 1 too
-        return max(n, 1)
-    return n
+        return [(path, "off" if n == 0 else (n if n <= 16 else "omni"))]
+    e = schema[path]
+    return [(path, max(e["min"], min(e["max"], n)))]	# voice: 0 was 1 too
 
 
 def convert_performance(text, label, warn, doc=False):
-    tg_schema = perf_schema()
+    schema = {e["path"]: e for e in perf_schema()}
     props, err = parse_properties(text)
     notes = []
     if err is not None:
@@ -823,20 +950,23 @@ def convert_performance(text, label, warn, doc=False):
     count = 0
     for key in props:			# the TGs: up to the last one set
         m = re.fullmatch(r"([A-Za-z]+)([1-9]\d?)", key)
-        if m and any(e["name"] == m.group(1) for e in tg_schema) and int(m.group(2)) <= MAX_TGS:
+        if m and m.group(1) in OLD_NAMES and int(m.group(2)) <= MAX_TGS:
             count = max(count, int(m.group(2)))
     tgs = []
     for t in range(1, max(count, 1) + 1):
         tg = {}
-        for e in tg_schema:
-            key = "%s%d" % (e["name"], t)
+        for name, kind, path in OLD_PERF_TG:
+            key = "%s%d" % (name, t)
             known.add(key)
-            tg[e["path"]] = old_perf_value(e["kind"], props.get(key), e["default"])
+            for p, v in old_perf_values(kind, path, props.get(key), schema):
+                tg[p] = v
         tgs.append(tg)
     compressor, reverb = True, {}
     for name, key, default in LEGACY_GLOBALS:
         known.add(name)
-        v = old_perf_value("number", props.get(name), default)
+        raw = props.get(name)
+        v = get_number(raw) if raw not in (None, "") else None
+        v = default if v is None else v
         if key == "compressor":
             compressor = v != 0
         elif key == "enabled":
@@ -848,15 +978,21 @@ def convert_performance(text, label, warn, doc=False):
     for key, raw in props.items():
         if key not in known:
             notes.append("%s=%s" % (key, raw))
-    return write_performance(tg_schema, tgs, compressor, reverb, notes, doc)
+    if not compressor:
+        for tg in tgs:
+            tg["compressor"] = False
+    return write_performance(perf_schema(), tgs, reverb, notes, doc)
 
 
 def nested(entries, values):
-    """[(key, value or [(key, value)])] in schema order, groups joined."""
+    """[(key, value or [(key, value)])] in schema order, groups joined;
+    those at their default left out."""
     out, groups = [], {}
     for e in entries:
         parts = e["path"].split(".")
-        v = values[e["path"]]
+        v = values.get(e["path"], e["default"])
+        if v == e["default"] and type(v) == type(e["default"]):
+            continue
         if len(parts) == 1:
             out.append((parts[0], v))
         else:
@@ -875,36 +1011,36 @@ def lua_item(key, v):
 
 def performance_doc(tg_schema):
     """Comment lines on every setting (for src/config/performance.lua)."""
-    def lines(schema, indent):
-        out = []
-        for e in schema:
-            default = lua_value(e["default"])
-            text = "%s%-22s default %s" % (indent, e["path"], default)
-            if e["comment"]:
-                text += "; " + e["comment"].replace('\\"', '"')
-            out.append(text.rstrip())
-        return out
-    return (["--", "-- Each TG's settings (one table per TG, in order; a setting or a TG left",
-             "-- out has its default):"] + ["--" + l for l in lines(tg_schema, "   ")]
-            + ["--   delay_send             default 50; 0-99: the TG's level into the delay",
-               "--   compressor             default true",
-               "-- effects = { reverb = { size = 0.8, ... }, delay = { ... }, ... }: what",
-               "-- differs from the settings (their reverb, delay, chorus and eq sections).",
-               "-- tools/ini2lua.py converts the performance.ini files of older versions."])
+    out = ["--", "-- Each TG's settings (one table per TG, in order; a setting or a TG left",
+           "-- out has its default):"]
+    for e in tg_schema:
+        text = "--   %-26s default %s" % (e["path"], lua_value(e["default"]))
+        if "min" in e:
+            text += "; %s to %s" % (lua_value(e["min"]), lua_value(e["max"]))
+        if "choices" in e:
+            text += "; " + " or ".join(e["choices"])
+        if e["doc"]:
+            text += ("; " if "min" in e or "choices" in e else "; ") + e["doc"]
+        out.append(text.rstrip())
+    return out + ["-- effects = { reverb = { size = 0.8, ... }, delay = { ... }, ... }: what",
+                  "-- differs from the settings (their reverb, delay, chorus and eq sections).",
+                  "-- tools/ini2lua.py converts the performance.ini files of older versions."]
 
 
-def write_performance(tg_schema, tgs, compressor, reverb, notes, doc=False):
+def write_performance(tg_schema, tgs, reverb, notes, doc=False):
     # As perf.serialize writes it
     out = ["-- MiniDexed performance"]
     if doc:
         out += performance_doc(tg_schema)
     out += ["return {", "\ttg = {"]
     for t, tg in enumerate(tgs):
+        items = nested(tg_schema, tg)
+        if not items:
+            out.append("\t\t{},\t-- TG %d" % (t + 1))
+            continue
         out.append("\t\t{\t-- TG %d" % (t + 1))
-        for key, v in nested(tg_schema, tg):
+        for key, v in items:
             out.append("\t\t\t" + lua_item(key, v))
-        if not compressor:
-            out.append("\t\t\tcompressor = false,")
         out.append("\t\t},")
     out.append("\t},")
     if reverb:				# as datafile.serialize: keys sorted

@@ -203,6 +203,8 @@ The actions:
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` |
 | System | `reset` `safe_reset` `reboot` |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
+| Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set a TG setting of the performance file (every TG, or `tgN.` for one) or an effect's parameter, or step it (on an encoder, each detent steps it) |
+| Performances | `perf:N`: select performance N of the bank |
 
 Scripts can add more actions (see [using_lua.md](using_lua.md)).
 
@@ -213,11 +215,25 @@ already uses, a warning is logged and the control is left out. The GPIO LCD uses
 ### MIDI
 
 ```lua
-midi.thru = { from = "umidi1", to = "ttyS1" }   -- USB in -> DIN out
+midi.thru = { { from = "umidi1", to = "ttyS1" } }   -- USB in -> DIN out (up to 8 routes)
 midi.program_change = true       -- false: ignore program changes
 midi.program_out = "ttyS1"       -- send menu voice changes out here
-performance.select_channel = 16  -- program changes on ch 16 pick performances
+performance.select_channel = 16  -- program changes on ch 16 pick performances ("omni", "off")
+midi.system_cc = { volume = { 16, 17, 18, 19, 80, 81, 82, 83 } }  -- CC per TG
+midi.expression_channel = 1      -- CC 11 here sets every TG's expression ("off")
 ```
+
+**What CCs do:** `midi.cc` names what each CC sets on a TG's channel, e.g.
+`midi.cc = { cutoff = { 74, 21 }, resonance = 71, pitch_bend_range = 22 }` (the
+whole table: list every CC you want). A name is a TG setting of the performance file,
+with `_` for `.` (scaled from 0-127 to its range; a true/false setting is on from 64), or
+`mod_wheel`, `breath_control`, `foot_control`, `expression`, `sustain`, `sostenuto`,
+`hold`, `bank_msb`, `bank_lsb`, `detune` (0: none). CCs 120-127 are always the
+channel mode messages.
+
+A MIDI channel is 1-16, `"omni"` or `"off"`. A pin or address that is not
+connected is left out (`nil`), never 0. A number out of its range is kept to the
+range, with a warning in the log.
 
 The device names are:
 
@@ -338,7 +354,7 @@ its range. The useful ones:
 | `note_filter = { every = 2, offset = 1 }` | Play only every Nth note (here the odd ones) |
 | `delay_ms` | 0-200: the TG sounds this many ms late, to layer it behind another or as a slapback. Decimals are allowed (`0.5`), to the nearest sample. TG menu: Delay, in steps of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms. |
 | `mono`, `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
-| `response = { velocity = "soft", aftertouch = "points 0 0 100 127" }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch`. Each value is mapped through a curve before the controller's range: `"linear"` (the default), `"soft"` (more at the low end), `"hard"` (more at the high end), `"s-curve"`, a name a script defined, `"points X Y ..."` (straight lines through the points, 0-127), `"cubic X Y ..."` (a smooth curve through them), `"step X Y ..."` or `"power G"`. TG menu: Response. |
+| `response = { velocity = "soft", aftertouch = { { 0, 0 }, { 100, 127 } } }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch`. Each value is mapped through a curve before the controller's range: `"linear"` (the default), `"soft"` (more at the low end), `"hard"` (more at the high end), `"s-curve"`, a name a script defined, a list of `{ x, y }` points (0-127; straight lines through them, or add `interp = "cubic"` for a smooth curve or `"step"`), or `{ power = g }`. TG menu: Response (a table shows as Custom). |
 | `voice_data` | A full voice: 156 bytes in hex (as saved), or a voice table (see below). It overrides `bank`/`voice`, so edits are kept. |
 | `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route |
 

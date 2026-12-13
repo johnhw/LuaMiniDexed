@@ -51,8 +51,9 @@ function M.run(log)
 
 	-- channels.lua
 	local C = channels
-	check(C.from_setting(0) == C.Disabled and C.from_setting(1) == 0
-	      and C.from_setting(16) == 15 and C.from_setting(17) == C.Omni, "channels.from_setting")
+	check(C.from_file("off") == C.Disabled and C.from_file(1) == 0
+	      and C.from_file(16) == 15 and C.from_file("omni") == C.Omni
+	      and C.to_file(C.Omni) == "omni" and C.to_file(3) == 4, "channels.from_file")
 	check(C.name(0) == "1" and C.name(15) == "16" and C.name(C.Omni) == "Omni"
 	      and C.name(C.Disabled) == "Off", "channels.name")
 	check(C.matches(3, 3) and not C.matches(3, 4) and C.matches(C.Omni, 9)

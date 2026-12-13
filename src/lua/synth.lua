@@ -582,7 +582,7 @@ function M.boot(cfg)
 	end
 	fx.configure(cfg)
 	M.md_global_set(M.G.PerformanceSelectChannel,
-			channels.from_setting(cfg.performance.select_channel))
+			channels.from_file(cfg.performance.select_channel))
 	for tg = 0, active - 1 do
 		local s = tgs[tg]
 		M.md_volume(tg, d.volume)
@@ -652,15 +652,46 @@ for _, m in ipairs(Mod) do
 	end
 end
 
+-- A performance file's name of a parameter ("pitch_bend.range",
+-- "detune", "mod_wheel.pitch"; lua/perf.lua) is a name of it too. Its
+-- range and default there are C++'s (checked here, once).
+local perf = require "perf"
+local aliases = {}		-- [file path] = the parameter's name
+M.aliases = aliases
+for _, row in ipairs(perf.tg_schema) do
+	local name = row.param
+	if name then
+		aliases[row[1]] = name
+		local info = M.params[name]
+		local default = perf.memory(row, row[3])
+		local c = name:match("^(%a%a)_[pae]")	-- a controller's target bit
+		if c then
+			local bitno = ({ pitch = 0, amplitude = 1, eg_bias = 2 })[name:sub(4)]
+			local want = band(rshift(M.params[c .. "_target"].default, bitno), 1)
+			assert(default == want, "perf.lua: default of " .. row[1] .. " is not C++'s")
+		else
+			assert(info, "perf.lua: " .. row[1] .. ": no parameter " .. name)
+			local lo, hi = row.min or 0, row.max or (row.choices and #row.choices - 1) or 1
+			assert(lo == info.min and hi == info.max and default == info.default,
+				("perf.lua: %s: range %s..%s default %s, C++'s %d..%d default %d"):format(row[1],
+				tostring(lo), tostring(hi), tostring(default), info.min, info.max, info.default))
+		end
+	end
+end
+
 -- Sets a TG parameter by name (an active TG's: the others are not
 -- playing); false for a name that is not one; nil, error for a value that
--- is not a number (true and false: 1 and 0). A number is kept to the
+-- is not a number (true and false: 1 and 0; a choice's name, as a
+-- performance file has it: its number). A number is kept to the
 -- parameter's range (the channel's: 0-15, omni, off).
 local ChannelMax = Disabled
 function M.set(tg, name, v)
+	local row = perf.by_path[name]
+	name = aliases[name] or name
 	local set = setters[name]
 	if not set then return false end
 	if type(v) == "boolean" then v = v and 1 or 0 end
+	if type(v) == "string" and row and row.choices then v = perf.memory(row, v) end
 	if type(v) ~= "number" or v ~= v then
 		return nil, ("%s: %s is not a number"):format(name, tostring(v))
 	end
@@ -683,6 +714,7 @@ end
 
 -- A TG parameter by name; nil for a name that is not one
 function M.get(tg, name)
+	name = aliases[name] or name
 	local s = tgs[tg]
 	if not s or not (setters[name] or getters[name]) then return nil end
 	return get(s, name)

@@ -116,7 +116,7 @@ function M.configure(cfg)
 	for _, c in ipairs(controls.buttons) do add(c) end
 	for _, c in ipairs(controls.midi_buttons) do add(c) end
 
-	midi_channel = channels.from_setting(controls.midi_channel)
+	midi_channel = channels.from_file(controls.midi_channel)
 	midi_notes = controls.midi_notes
 end
 

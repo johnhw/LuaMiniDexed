@@ -4,18 +4,20 @@
 -- foot, breath and aftertouch in the engine (md_tg_response: before their
 -- range and mode, as the controllers are refreshed).
 --
--- A response is given as text, so a performance can keep it (its
+-- A response is a name or a table, so a performance can keep it (its
 -- "response" table) and a menu can step through the named ones:
 --
---   "linear"         as it comes (also nil or "")
+--   "linear"         as it comes (also nil)
 --   "soft"           more at the low end
 --   "hard"           more at the high end
 --   "s-curve"        gentle at both ends, steep in the middle
 --   (any name added with response.define)
---   "points X Y ..." straight lines through the points (X ascending, 0-127)
---   "cubic X Y ..."  a smooth curve through them (clamped to 0-127)
---   "step X Y ..."   each point's Y until the next X
---   "power G"        (x / 127) ^ G
+--   { { x, y }, ..., interp = "linear" }
+--                    through the points (x ascending, 0-127; y 0-127):
+--                    interp "linear" (the default: straight lines),
+--                    "cubic" (a smooth curve) or "step" (each point's y
+--                    until the next x)
+--   { power = g }    (x / 127) ^ g, g above 0, at most 10
 --
 -- The named ones are point tables too (M.Named), interpolated as curves.lua's
 -- curves are (curves.eval: the same code), and a script can change them or
@@ -23,11 +25,11 @@
 --
 --   response.define("gentle", { { 0, 10 }, { 64, 80 }, { 127, 127 } }, "cubic")
 --
---   response.set(tg, source, text)   source: one of M.Sources; nil, err
---                                    if text is not a response. text may
---                                    be a table: { {x, y}, ..., interp = }
---   response.get(tg, source)         the text ("linear" if none)
---   response.table(text)             the 128 values (0-based), or nil
+--   response.set(tg, source, value)  source: one of M.Sources; nil, err
+--                                    if value is not a response
+--   response.get(tg, source)         the value ("linear" if none; a table
+--                                    is a copy)
+--   response.table(value)            the 128 values (0-based), or nil
 --                                    for linear, or nil, err
 
 local ffi = require "ffi"
@@ -76,14 +78,6 @@ function M.power(g)
 	return t
 end
 
--- Straight lines through { x1, y1, x2, y2, ... }
-function M.points(list, interp)
-	if #list < 4 or #list % 2 ~= 0 then return nil, "points: pairs of X Y, two or more" end
-	local points = {}
-	for k = 1, #list, 2 do points[#points + 1] = { list[k], list[k + 1] } end
-	return M.interpolate(points, interp)
-end
-
 -- The named responses: their points and interpolation. M.Shapes: the
 -- order the menu steps through them.
 M.Named = {
@@ -95,8 +89,7 @@ M.Shapes = { "linear", "soft", "hard", "s-curve" }
 
 -- Adds or replaces a named response (and the menu's list)
 function M.define(name, points, interp)
-	assert(type(name) == "string" and name:match("^[%w_%-]+$") and name ~= "linear"
-	       and not ({ points = 1, cubic = 1, step = 1, power = 1 })[name], "response name")
+	assert(type(name) == "string" and name:match("^[%w_%-]+$") and name ~= "linear", "response name")
 	local _, err = M.interpolate(points, interp or points.interp)
 	if err then return nil, err end
 	local copy = { interp = interp or points.interp or "linear" }
@@ -106,55 +99,45 @@ function M.define(name, points, interp)
 	return true
 end
 
-local Interps = { points = "linear", cubic = "cubic", step = "step" }
+local NotOne = "not a response (linear, a name, { { x, y }, ..., interp = }, { power = g })"
 
-function M.table(text)
-	if text == nil or text == "" or text == "linear" then return nil end
-	if type(text) ~= "string" then return nil, "not a response" end
-	local named = M.Named[text]
-	if named then return M.interpolate(named, named.interp) end
-	local words = {}
-	for w in text:gmatch("%S+") do words[#words + 1] = w end
-	local kind = table.remove(words, 1)
-	local nums = {}
-	for i, w in ipairs(words) do
-		nums[i] = tonumber(w)
-		if not nums[i] then return nil, ("%s: %q is not a number"):format(kind, w) end
+function M.table(v)
+	if v == nil or v == "linear" then return nil end
+	if type(v) == "string" then
+		local named = M.Named[v]
+		if named then return M.interpolate(named, named.interp) end
+		return nil, ("%q is %s"):format(v, NotOne)
 	end
-	if kind == "power" and #nums == 1 and nums[1] > 0 and nums[1] <= 10 then
-		return M.power(nums[1])
-	elseif Interps[kind] then
-		return M.points(nums, Interps[kind])
+	if type(v) ~= "table" then return nil, NotOne end
+	if v.power ~= nil then
+		local g = v.power
+		if type(g) ~= "number" or g <= 0 or g > 10 or #v > 0 then
+			return nil, "power: a number above 0, at most 10, alone"
+		end
+		return M.power(g)
 	end
-	return nil, ("%q is not a response (linear, a name, points/cubic/step X Y ..., power G)"):format(text)
+	return M.interpolate(v, v.interp)
 end
 
--- A table { {x, y}, ..., interp = } as text
-local function as_text(t)
-	local words = { t.interp == "cubic" and "cubic" or t.interp == "step" and "step" or "points" }
-	for _, p in ipairs(t) do
-		if type(p) ~= "table" then return nil end
-		words[#words + 1] = tostring(p[1])
-		words[#words + 1] = tostring(p[2])
-	end
-	return table.concat(words, " ")
+-- A copy of a response table (the caller may change theirs)
+local function copy(v)
+	if type(v) ~= "table" then return v end
+	local c = { interp = v.interp, power = v.power }
+	for i, p in ipairs(v) do c[i] = { p[1], p[2] } end
+	return c
 end
 
 -- [tg] = the 128 velocities (lua/midi.lua), or nil: as played
 M.velocity = {}
 
-local texts = {}	-- [tg][source] = the text, if not linear
+local values = {}	-- [tg][source] = the value, if not linear
 local buf = ffi.new("uint8_t[128]")
 
-function M.set(tg, source, text)
-	if type(text) == "table" then
-		text = as_text(text)
-		if not text then return nil, "a table of { x, y } points" end
-	end
+function M.set(tg, source, value)
 	if source ~= "velocity" and not Engine[source] then
 		return nil, ("%s: not a response source"):format(tostring(source))
 	end
-	local t, err = M.table(text)
+	local t, err = M.table(value)
 	if err then return nil, err end
 	if source == "velocity" then
 		if t then
@@ -169,13 +152,13 @@ function M.set(tg, source, text)
 			N.md_tg_response(tg, Engine[source], nil)
 		end
 	end
-	texts[tg] = texts[tg] or {}
-	texts[tg][source] = t and text or nil
+	values[tg] = values[tg] or {}
+	values[tg][source] = t and copy(value) or nil
 	return true
 end
 
 function M.get(tg, source)
-	return texts[tg] and texts[tg][source] or "linear"
+	return copy(values[tg] and values[tg][source]) or "linear"
 end
 
 return M

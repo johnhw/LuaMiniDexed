@@ -2,7 +2,7 @@
 -- patches/synth-dexed-curves.diff). Run with the console command "test
 -- response".
 --
--- The shapes and the text forms (and errors); velocity through TG 0's
+-- The shapes and the tables (and errors); velocity through TG 0's
 -- response (the note as applied, md_test_tg_applied); the mod wheel's
 -- response in the engine (md_test_tg_modulation), and back to linear. The
 -- hash covers each check's name and result. Leaves TG 0 linear and silent.
@@ -44,35 +44,38 @@ function M.run(log)
 	end
 
 	-- shapes
-	check(response.table("linear") == nil and response.table(nil) == nil
-	      and response.table("") == nil, "linear: no table")
+	check(response.table("linear") == nil and response.table(nil) == nil, "linear: no table")
 	local soft, hard, s = response.table("soft"), response.table("hard"), response.table("s-curve")
 	check(soft[0] == 0 and soft[127] == 127 and soft[64] > 64, "soft: more at the low end")
 	check(hard[0] == 0 and hard[127] == 127 and hard[64] < 64, "hard: more at the high end")
 	check(s[32] < 32 and s[96] > 96 and s[0] == 0 and s[127] == 127, "s-curve")
-	local p = response.table("points 0 0 64 100 127 127")
+	local p = response.table({ { 0, 0 }, { 64, 100 }, { 127, 127 } })
 	check(p[0] == 0 and p[32] == 50 and p[64] == 100 and p[127] == 127, "points")
-	local q = response.table("points 10 20 100 90")
+	local q = response.table({ { 10, 20 }, { 100, 90 } })
 	check(q[0] == 20 and q[10] == 20 and q[100] == 90 and q[127] == 90, "points: flat outside")
-	local pw = response.table("power 2")
+	local pw = response.table({ power = 2 })
 	check(pw[64] == math.floor(127 * (64 / 127) ^ 2 + 0.5), "power")
 	local bad = 0
-	for _, text in ipairs { "loud", "power", "power x", "power -1", "points 1 2 3",
-				"points 50 0 40 127", "points 0 0 200 127", 7 } do
-		local t, err = response.table(text)
+	for _, v in ipairs { "loud", "", { power = "x" }, { power = -1 }, { { 1, 2 } },
+			     { { 50, 0 }, { 40, 127 } }, { { 0, 0 }, { 200, 127 } }, 7,
+			     { { 0, 0 }, { 127, 127 }, interp = "smooth" }, { power = 2, { 0, 0 } } } do
+		local t, err = response.table(v)
 		if t == nil and err then bad = bad + 1 end
 	end
-	check(bad == 8, "not responses: errors")
+	check(bad == 10, "not responses: errors")
 	check(not response.set(0, "pitch", "soft"), "not a source")
-	local c = response.table("cubic 0 0 64 100 127 127")
+	local c = response.table({ { 0, 0 }, { 64, 100 }, { 127, 127 }, interp = "cubic" })
 	check(c[0] == 0 and c[64] == 100 and c[127] == 127 and c[32] > 50, "cubic: through the points, smooth")
-	local st = response.table("step 0 10 64 100")
+	local st = response.table({ { 0, 10 }, { 64, 100 }, interp = "step" })
 	check(st[0] == 10 and st[63] == 10 and st[64] == 100 and st[127] == 100, "step")
 	check(response.define("test-gentle", { { 0, 10 }, { 127, 127 } }) and response.table("test-gentle")[0] == 10
 	      and response.Shapes[#response.Shapes] == "test-gentle", "define")
 	check(not response.define("test-bad", { { 0, 10 } }), "define: two points or more")
-	check(response.set(0, "foot_control", { { 0, 0 }, { 64, 127 }, interp = "cubic" })
-	      and response.get(0, "foot_control") == "cubic 0 0 64 127", "a table, as text")
+	local foot = { { 0, 0 }, { 64, 127 }, interp = "cubic" }
+	local ok = response.set(0, "foot_control", foot)
+	foot[2][2] = 1				-- the caller's table: not kept
+	local got = response.get(0, "foot_control")
+	check(ok and got.interp == "cubic" and got[2][1] == 64 and got[2][2] == 127, "a table, copied")
 	response.set(0, "foot_control", "linear")
 	response.Named["test-gentle"] = nil
 	table.remove(response.Shapes)
@@ -82,8 +85,8 @@ function M.run(log)
 	if ch == 16 then ch = 0 end
 	if ch < 16 then
 		N.md_tg_control(0, midi.Control.panic, 0)
-		check(response.set(0, "velocity", "points 0 0 127 64"), "velocity set")
-		check(response.get(0, "velocity") == "points 0 0 127 64", "velocity get")
+		check(response.set(0, "velocity", { { 0, 0 }, { 127, 64 } }), "velocity set")
+		check(response.get(0, "velocity")[2][2] == 64, "velocity get")
 		midi.play(0x90 + ch, 60, 100)
 		wait_ms(10)
 		check(last_velocity() == 50, "velocity 100 plays 50")
@@ -111,7 +114,7 @@ function M.run(log)
 	local function pitch_mod() return bit.rshift(N.test.md_test_tg_modulation(0), 16) end
 	local full = pitch_mod()
 	check(full == 125, "wheel full: 125")
-	response.set(0, "mod_wheel", "points 0 0 127 64")
+	response.set(0, "mod_wheel", { { 0, 0 }, { 127, 64 } })
 	wait_ms(10)
 	check(pitch_mod() == 63, "through its response: 63")
 	response.set(0, "mod_wheel", "linear")

@@ -18,10 +18,11 @@
 -- config.load(path, platform) runs the file and returns the resolved
 -- settings, a table shaped as the file (cfg.sound.device, cfg.controls.
 -- encoders, ...) with one value for every setting: values checked,
--- defaults filled in (those that depend on the platform too), engine.type
--- in lower case, midi.thru as { from, to }. A value of the wrong kind is
--- logged and its default used. C++ reads its settings from this table by
--- path (CONFIG_FIELDS in config.h).
+-- defaults filled in (those that depend on the platform too), choices in
+-- lower case. A value of the wrong kind is logged and its default used; a
+-- number out of range is logged and kept to the range. nil is "none" (no
+-- pin, no address). C++ reads its settings from this table by path
+-- (CONFIG_FIELDS in config.h; nil there: its own default, which is none).
 --
 -- If the file cannot be run (a syntax error, say), the last one that could
 -- is used (M.LastGood, kept by config.load), so a typo does not cost the
@@ -69,20 +70,27 @@ M.sections = {
 	{ "fault_led", "Fault LED: lit a while after a Lua error, blinking in safe mode, lit while Lua is stopped" },
 	{ "tuning", "Microtuning (lua/tuning.lua): a Scala scale and keyboard mapping, every TG" },
 	{ "debug", "Debugging" },
+	{ "modules", "Module constants (the M.Name fields of src/lua/*.lua), set before the start" },
 }
 
--- The settings: { path, kind, default, comment }
---   path:  where it is in the file and the resolved table (section.name)
---   kind:  "number" (whole, 0 to 4294967295), "cents" (-2400..2400, not
---          only whole), "buttons", "encoders" (lists, see button and
---          encoder below), "bool", "string", "ip" (a string "a.b.c.d" or
---          { a, b, c, d }; unset by default), "log" (a level name, as
---          M.LogLevels), or one resolved below:
---          "engine", "thru", "tgs", "polyphony", "chunk"
---   default: nil for the kinds whose default depends on the platform; a
---          table is copied for each load
-local SPI_NONE = 255
-
+-- The settings: { path, kind, default, comment, min = , max = , choices = }
+--   path:    where it is in the file and the resolved table (section.name)
+--   kind:    "number" (whole), "real" (decimals allowed): from min to max
+--              (a value out of range is kept to it, with a warning);
+--            "bool"; "string"; "choice" (one of choices, any case);
+--            "pin" (a GPIO pin, 1-53); "i2c" (an I2C address, 0x03-0x77);
+--            "channel" (a MIDI channel: 1-16, "omni" or "off"; the
+--              channels choices those it may be); "ip" (a string
+--              "a.b.c.d" or { a, b, c, d }); "cc_lists" (midi.system_cc);
+--              "cc_map" (midi.cc);
+--            "thru", "route", "buttons", "encoders" (the lists below);
+--            "cents" (-2400..2400)
+--   default: nil means none (no pin, no address: the hardware is not
+--            there) or, where the comment says, one the platform decides;
+--            a table is copied for each load
+--   comment: what it is, for src/config/minidexed.lua (which
+--            tools/ini2lua.py writes from these rows, ranges and all)
+--
 -- The controls' defaults: the menu encoder (a KY-040) with its switch, and
 -- the MIDI buttons that drive the menus
 local MENU_ENCODERS = {
@@ -98,193 +106,204 @@ local MENU_MIDI_BUTTONS = {
 	{ cc = 54, click = "bank_down" }, { cc = 55, click = "tg_up" },
 	{ cc = 56, click = "tg_down" },
 }
+-- What each CC sets, on a TG's channel (lua/midi.lua resolves the names:
+-- a TG setting of the performance file, its path with _ for ., kept to
+-- its range; the controllers; sustain, sostenuto, hold; expression; the
+-- bank select). CCs 120-127 are the channel mode messages, always.
+local CC_MAP = {
+	bank_msb = 0, mod_wheel = 1, breath_control = 2, foot_control = 4,
+	portamento_time = 5, volume = 7, pan = 10, expression = 11, bank_lsb = 32,
+	sustain = 64, portamento_mode = 65, sostenuto = 66, hold = 69,
+	resonance = 71, cutoff = 74, reverb_send = 91, detune = 94,
+}
 local NONE = {}
+local U32 = 4294967295
 
 M.schema = {
-	{ "sound.compressor",			"bool",   nil,		"on or off whatever the performances say (off helps a Pi 2 with many TGs); none: each performance's" },
-	{ "sound.device",			"string", "pwm",	"pwm (headphone jack), i2s (DAC), hdmi or null" },
-	{ "sound.sample_rate",			"number", 48000 },
-	{ "sound.chunk_size",			"chunk",  nil,		"samples per audio buffer; default: 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1" },
-	{ "sound.dac_i2c_address",		"number", 0,		"0: find it" },
+	{ "sound.compressor",			"bool",   nil,		"nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
+	{ "sound.device",			"choice", "pwm",	"pwm (headphone jack), i2s (DAC), hdmi or null", choices = { "pwm", "i2s", "hdmi", "null" } },
+	{ "sound.sample_rate",			"number", 48000,	"Hz", min = 8000, max = 192000 },
+	{ "sound.chunk_size",			"number", nil,		"samples per audio buffer; nil: 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1", min = 64, max = 4096 },
+	{ "sound.dac_i2c_address",		"i2c",    nil,		"nil: find it" },
 	{ "sound.channels_swapped",		"bool",   false },
 	{ "sound.quad_dac_8chan",		"bool",   false,	"eight channels, one per TG" },
-	{ "sound.master_volume",		"number", 27,		"0-127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full" },
-	{ "sound.effects_route",		"route",  nil,		"the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { \"chorus\", \"main\", \"main\" }, { \"delay\", \"delay\", \"main\" }, { \"reverb\", \"reverb\", \"main\" }, { \"eq\", \"main\", \"main\" } }; none: that one" },
+	{ "sound.master_volume",		"number", 27,		"the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", min = 0, max = 127 },
+	{ "sound.effects_route",		"route",  nil,		"the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, then eq" },
 
-	{ "engine.type",			"engine", "msfa",	"msfa (modern), mki (Mark I) or opl" },
-	{ "engine.tone_generators",		"tgs",    nil,		"8 to 32 on a Pi 4 or 5 (8 on a Pi 2 or 3, 1 on a Pi 1); default: 8" },
-	{ "engine.polyphony",			"polyphony", nil,	"notes per TG, up to 32 (16 on a Pi 2 or 3, 8 on a Pi 1); default: the most, but 24 above 16 TGs" },
+	{ "engine.type",			"choice", "msfa",	"msfa (modern), mki (Mark I) or opl", choices = { "msfa", "mki", "opl" } },
+	{ "engine.tone_generators",		"number", nil,		"8 to 32 on a Pi 4 or 5 (8 on a Pi 2 or 3, 1 on a Pi 1); nil: 8", min = 1 },
+	{ "engine.polyphony",			"number", nil,		"notes per TG, up to 32 (16 on a Pi 2 or 3, 8 on a Pi 1); nil: the most, but 24 above 16 TGs", min = 1 },
 	{ "engine.cpu_guard",			"bool",   true,		"while the CPU is slowed (too hot, supply too low), half the notes per TG (fewer still if that is not enough), so the sound does not break up" },
 
-	{ "midi.baud_rate",			"number", 31250 },
 	-- The effects (src/core/effects.h, lua/fx.lua): the defaults of every
 	-- performance, which may override any of them (its effects table).
 	-- These rows mirror the C++ tables (tests/lua/fx.lua checks them).
-	{ "reverb.type",			"reverb", "plate",	"plate, or dattorro (Jon Dattorro's, from his 1997 paper)" },
-	{ "reverb.size",			"real",   0.7,		"0-1, each of the reverb's settings (both types take them)" },
-	{ "reverb.high_damp",			"real",   0.5 },
-	{ "reverb.low_damp",			"real",   0.5,		"the plate only" },
-	{ "reverb.low_pass",			"real",   0.3 },
-	{ "reverb.diffusion",			"real",   0.65 },
-	{ "reverb.level",			"real",   1,		"the tail's level (0: off)" },
+	{ "reverb.type",			"choice", "plate",	"plate, or dattorro (Jon Dattorro's, from his 1997 paper)", choices = { "plate", "dattorro" } },
+	{ "reverb.size",			"real",   0.7,		"each of the reverb's settings (both types take them)", min = 0, max = 1 },
+	{ "reverb.high_damp",			"real",   0.5,		nil, min = 0, max = 1 },
+	{ "reverb.low_damp",			"real",   0.5,		"the plate only", min = 0, max = 1 },
+	{ "reverb.low_pass",			"real",   0.3,		nil, min = 0, max = 1 },
+	{ "reverb.diffusion",			"real",   0.65,		nil, min = 0, max = 1 },
+	{ "reverb.level",			"real",   1,		"the tail's level (0: off)", min = 0, max = 1 },
 	{ "reverb.enabled",			"bool",   true,		"false: out of the route (the TGs' reverb sends go nowhere)" },
-	{ "reverb.dattorro.predelay",		"real",   0,		"ms before the tail starts, 0-500" },
-	{ "reverb.dattorro.size",		"real",   1.0,		"scales every delay, 0.25-2 (1: the paper's)" },
-	{ "reverb.dattorro.modulation",		"real",   1.0,		"the depth of the tail's chorus, 0-4 (1: the paper's)" },
-	{ "reverb.dattorro.modulation_rate",	"real",   1.0,		"Hz, 0-10" },
-	{ "reverb.dattorro.input_diffusion_1",	"real",   0.75,		"0-0.9" },
-	{ "reverb.dattorro.input_diffusion_2",	"real",   0.625,	"0-0.9" },
-	{ "delay.time_left",			"real",   375,		"ms, 1-2000" },
-	{ "delay.time_right",			"real",   500,		"ms, 1-2000" },
-	{ "delay.feedback",			"real",   0.5,		"each echo's gain from the last, 0-0.95" },
-	{ "delay.tone",				"real",   10000,		"Hz, the low pass on each echo, 100-20000 (20000: none)" },
-	{ "delay.ping_pong",			"real",   0,		"0-1: 1 bounces the echoes between left and right" },
-	{ "delay.level",			"real",   0,		"the echoes' level, 0-1 (0: off)" },
-	{ "delay.reverb_send",			"real",   0,		"how much of the echoes go on into the reverb, 0-1" },
+	{ "reverb.dattorro.predelay",		"real",   0,		"ms before the tail starts", min = 0, max = 500 },
+	{ "reverb.dattorro.size",		"real",   1.0,		"scales every delay (1: the paper's)", min = 0.25, max = 2 },
+	{ "reverb.dattorro.modulation",		"real",   1.0,		"the depth of the tail's chorus (1: the paper's)", min = 0, max = 4 },
+	{ "reverb.dattorro.modulation_rate",	"real",   1.0,		"Hz", min = 0, max = 10 },
+	{ "reverb.dattorro.input_diffusion_1",	"real",   0.75,		nil, min = 0, max = 0.9 },
+	{ "reverb.dattorro.input_diffusion_2",	"real",   0.625,	nil, min = 0, max = 0.9 },
+	{ "delay.time_left",			"real",   375,		"ms", min = 1, max = 2000 },
+	{ "delay.time_right",			"real",   500,		"ms", min = 1, max = 2000 },
+	{ "delay.feedback",			"real",   0.5,		"each echo's gain from the last", min = 0, max = 0.95 },
+	{ "delay.tone",				"real",   10000,	"Hz, the low pass on each echo (20000: none)", min = 100, max = 20000 },
+	{ "delay.ping_pong",			"real",   0,		"1 bounces the echoes between left and right", min = 0, max = 1 },
+	{ "delay.level",			"real",   0,		"the echoes' level (0: off)", min = 0, max = 1 },
+	{ "delay.reverb_send",			"real",   0,		"how much of the echoes go on into the reverb", min = 0, max = 1 },
 	{ "delay.enabled",			"bool",   true },
-	{ "chorus.rate",			"real",   0.6,		"Hz, the sweep, 0.05-5" },
-	{ "chorus.depth",			"real",   2,		"ms, each voice's sweep either side of the delay, 0-5" },
-	{ "chorus.delay",			"real",   12,		"ms, the voices' centre, 5-30" },
-	{ "chorus.level",			"real",   0,		"the voices' level, 0-1 (0: off; 1: as loud as the dry)" },
+	{ "chorus.rate",			"real",   0.6,		"Hz, the sweep", min = 0.05, max = 5 },
+	{ "chorus.depth",			"real",   2,		"ms, each voice's sweep either side of the delay", min = 0, max = 5 },
+	{ "chorus.delay",			"real",   12,		"ms, the voices' centre", min = 5, max = 30 },
+	{ "chorus.level",			"real",   0,		"the voices' level (0: off; 1: as loud as the dry)", min = 0, max = 1 },
 	{ "chorus.enabled",			"bool",   true },
-	{ "eq.low_freq",			"real",   100,		"Hz, the low shelf's midpoint (half its gain), 20-20000" },
-	{ "eq.low_gain",			"real",   0,		"dB, -18 to 18 (0: off)" },
-	{ "eq.mid1_freq",			"real",   400,		"Hz, peak 1's centre, 20-20000" },
-	{ "eq.mid1_gain",			"real",   0,		"dB, -18 to 18 (0: off)" },
-	{ "eq.mid1_q",			"real",   1,		"0.1-10: higher is narrower (1: about 1.4 octaves)" },
-	{ "eq.mid2_freq",			"real",   1500,		"Hz, peak 2's centre, 20-20000" },
-	{ "eq.mid2_gain",			"real",   0,		"dB, -18 to 18 (0: off)" },
-	{ "eq.mid2_q",			"real",   1,		"0.1-10: higher is narrower (1: about 1.4 octaves)" },
-	{ "eq.mid3_freq",			"real",   5000,		"Hz, peak 3's centre, 20-20000" },
-	{ "eq.mid3_gain",			"real",   0,		"dB, -18 to 18 (0: off)" },
-	{ "eq.mid3_q",			"real",   1,		"0.1-10: higher is narrower (1: about 1.4 octaves)" },
-	{ "eq.high_freq",			"real",   8000,		"Hz, the high shelf's midpoint (half its gain), 20-20000" },
-	{ "eq.high_gain",			"real",   0,		"dB, -18 to 18 (0: off)" },
+	{ "eq.low_freq",			"real",   100,		"Hz, the low shelf's midpoint (half its gain)", min = 20, max = 20000 },
+	{ "eq.low_gain",			"real",   0,		"dB (0: off)", min = -18, max = 18 },
+	{ "eq.mid1_freq",			"real",   400,		"Hz, peak 1's centre", min = 20, max = 20000 },
+	{ "eq.mid1_gain",			"real",   0,		"dB (0: off)", min = -18, max = 18 },
+	{ "eq.mid1_q",				"real",   1,		"higher is narrower (1: about 1.4 octaves)", min = 0.1, max = 10 },
+	{ "eq.mid2_freq",			"real",   1500,		"Hz, peak 2's centre", min = 20, max = 20000 },
+	{ "eq.mid2_gain",			"real",   0,		"dB (0: off)", min = -18, max = 18 },
+	{ "eq.mid2_q",				"real",   1,		"higher is narrower (1: about 1.4 octaves)", min = 0.1, max = 10 },
+	{ "eq.mid3_freq",			"real",   5000,		"Hz, peak 3's centre", min = 20, max = 20000 },
+	{ "eq.mid3_gain",			"real",   0,		"dB (0: off)", min = -18, max = 18 },
+	{ "eq.mid3_q",				"real",   1,		"higher is narrower (1: about 1.4 octaves)", min = 0.1, max = 10 },
+	{ "eq.high_freq",			"real",   8000,		"Hz, the high shelf's midpoint (half its gain)", min = 20, max = 20000 },
+	{ "eq.high_gain",			"real",   0,		"dB (0: off)", min = -18, max = 18 },
 	{ "eq.enabled",				"bool",   true },
 
-	{ "midi.thru",				"thru",   nil,		"e.g. { from = \"umidi1\", to = \"ttyS1\" }" },
-	{ "midi.thru2",				"thru",   nil,		"a second thru route" },
+	{ "midi.baud_rate",			"number", 31250,	"serial MIDI", min = 300, max = 4000000 },
+	{ "midi.thru",				"thru",   NONE,		"routes, each message from one device sent on to another as it arrives, e.g. { { from = \"umidi1\", to = \"ttyS1\" } }" },
 	{ "midi.thru_ignore_clock",		"bool",   false },
-	{ "midi.thru_ignore_active_sensing",	"bool", false },
+	{ "midi.thru_ignore_active_sensing",	"bool",   false },
 	{ "midi.program_change",		"bool",   true,		"false: ignore program changes" },
 	{ "midi.expand_pc_across_banks",	"bool",   true,		"program changes 0-127 select from four banks (else 0-31 only)" },
 	{ "midi.ignore_all_notes_off",		"bool",   false },
-	{ "midi.auto_voice_dump_on_pc",		"bool",  false },
-	{ "midi.headerless_sysex_voices",	"bool",  false },
-	{ "midi.system_cc_volume",		"number", 0 },
-	{ "midi.system_cc_pan",			"number", 0 },
-	{ "midi.system_cc_detune",		"number", 0 },
-	{ "midi.global_expression",		"number", 0 },
-	{ "midi.program_out",			"string", nil,		"a device (e.g. \"ttyS1\") that voice changes made in the menus go out of, as bank select and program change; none: not sent" },
+	{ "midi.auto_voice_dump_on_pc",		"bool",   false },
+	{ "midi.headerless_sysex_voices",	"bool",   false },
+	{ "midi.cc",				"cc_map", CC_MAP,	"what each CC (0-119) sets on a TG's channel: name = CC or { CC, ... }; the names: lua/midi.lua (CCTargets) or a TG setting, _ for ., e.g. pitch_bend_range" },
+	{ "midi.system_cc",			"cc_lists", NONE,	"CCs that set a TG's volume, pan or detune, one per TG on the channels TGs listen to, e.g. { volume = { 16, 17, 18, 19, 80, 81, 82, 83 } }" },
+	{ "midi.expression_channel",		"channel", "off",	"CC 11 (expression) on this channel sets every TG's", channels = { "off" } },
+	{ "midi.program_out",			"string", nil,		"a device (e.g. \"ttyS1\") that voice changes made in the menus go out of, as bank select and program change; nil: not sent" },
 
-	{ "performance.select_channel",		"number", 0, "program changes on this channel (1-16, 17: any) select performances; 0: they select voices" },
-	{ "performance.select_to_load",		"bool", false, "the menu loads a performance only when it is selected" },
-	{ "performance.fade_ms",		"real", 20, "ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on" },
+	{ "performance.select_channel",		"channel", "off",	"program changes on this channel select performances (off: they select voices)" },
+	{ "performance.select_to_load",		"bool",   false,	"the menu loads a performance only when it is selected" },
+	{ "performance.fade_ms",		"real",   20,		"ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on", min = 0, max = 1000 },
 
-	{ "display.columns",			"number", 16,		"20 for a 128-pixel SSD1306, 15 for a 240-pixel ST7789" },
-	{ "display.rows",			"number", 2,		"4 for a 128x64 SSD1306" },
+	{ "display.columns",			"number", 16,		"20 for a 128-pixel SSD1306, 15 for a 240-pixel ST7789", min = 1, max = 40 },
+	{ "display.rows",			"number", 2,		"4 for a 128x64 SSD1306", min = 1, max = 8 },
 	{ "display.midi_activity",		"bool",   false,	"the last column of line 1 flashes * for a note, ~ for a CC" },
 	{ "display.show_midi_edits",		"bool",   true,		"a voice parameter changed by SysEx (an editor) is shown for a moment" },
 
 	{ "hd44780.enabled",			"bool",   true },
-	{ "hd44780.i2c_address",		"number", 0,		"0: on GPIO pins; an I2C backpack is often 0x27" },
-	{ "hd44780.pin_enable",			"number", 17 },
-	{ "hd44780.pin_register_select",	"number", 4 },
-	{ "hd44780.pin_read_write",		"number", 0,		"0: not connected" },
-	{ "hd44780.pin_data4",			"number", 22 },
-	{ "hd44780.pin_data5",			"number", 23 },
-	{ "hd44780.pin_data6",			"number", 24 },
-	{ "hd44780.pin_data7",			"number", 25 },
+	{ "hd44780.i2c_address",		"i2c",    nil,		"nil: on GPIO pins; an I2C backpack is often 0x27" },
+	{ "hd44780.pin_enable",			"pin",    17 },
+	{ "hd44780.pin_register_select",	"pin",    4 },
+	{ "hd44780.pin_read_write",		"pin",    nil,		"nil: not connected" },
+	{ "hd44780.pin_data4",			"pin",    22 },
+	{ "hd44780.pin_data5",			"pin",    23 },
+	{ "hd44780.pin_data6",			"pin",    24 },
+	{ "hd44780.pin_data7",			"pin",    25 },
 
-	{ "ssd1306.i2c_address",		"number", 0,		"0: none; often 0x3C" },
-	{ "ssd1306.width",			"number", 128 },
-	{ "ssd1306.height",			"number", 32 },
+	{ "ssd1306.i2c_address",		"i2c",    nil,		"nil: none; often 0x3C" },
+	{ "ssd1306.width",			"number", 128,		nil, min = 64, max = 128 },
+	{ "ssd1306.height",			"number", 32,		nil, min = 32, max = 64 },
 	{ "ssd1306.rotate",			"bool",   false },
 	{ "ssd1306.mirror",			"bool",   false },
 
-	{ "spi.bus",				"number", SPI_NONE,	"0 for any Pi (GPIO 10, 11, 8, 7); 255: none" },
-	{ "spi.mode",				"number", 0 },
-	{ "spi.clock_khz",			"number", 15000 },
+	{ "spi.bus",				"number", nil,		"0 for any Pi (GPIO 10, 11, 8, 7); nil: none", min = 0, max = 6 },
+	{ "spi.mode",				"number", 0,		nil, min = 0, max = 3 },
+	{ "spi.clock_khz",			"number", 15000,	nil, min = 1, max = 125000 },
 
 	{ "st7789.enabled",			"bool",   false },
-	{ "st7789.data",			"number", 0,		"GPIO pin" },
-	{ "st7789.select",			"number", 0,		"0 or 1: CE0 or CE1" },
-	{ "st7789.reset",			"number", 0,		"GPIO pin, 0: none" },
-	{ "st7789.backlight",			"number", 0,		"GPIO pin, 0: none" },
-	{ "st7789.width",			"number", 240 },
-	{ "st7789.height",			"number", 240 },
-	{ "st7789.rotation",			"number", 0,		"0, 90, 180 or 270" },
+	{ "st7789.data",			"pin",    nil,		"the D/C pin" },
+	{ "st7789.select",			"number", 0,		"CE0 or CE1", min = 0, max = 1 },
+	{ "st7789.reset",			"pin",    nil,		"nil: none" },
+	{ "st7789.backlight",			"pin",    nil,		"nil: none" },
+	{ "st7789.width",			"number", 240,		nil, min = 1, max = 480 },
+	{ "st7789.height",			"number", 240,		nil, min = 1, max = 480 },
+	{ "st7789.rotation",			"choice", 0,		"degrees: 0, 90, 180 or 270", choices = { 0, 90, 180, 270 } },
 	{ "st7789.small_font",			"bool",   false },
 
-	{ "controls.double_click",		"number", 400,		"ms" },
-	{ "controls.long_press",		"number", 400,		"ms" },
-	{ "controls.midi_channel",		"number", 17,		"the MIDI buttons' channel: 0 off, 1-16, 17 any" },
+	{ "controls.double_click",		"number", 400,		"ms", min = 10, max = 5000 },
+	{ "controls.long_press",		"number", 400,		"ms", min = 10, max = 5000 },
+	{ "controls.midi_channel",		"channel", "omni",	"the MIDI buttons' channel" },
 	{ "controls.midi_notes",		"bool",   false,	"MIDI buttons are notes (note on is pressed), not CCs" },
 	{ "controls.encoders",			"encoders", MENU_ENCODERS, "rotary encoders (8 at most): each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter" },
 	{ "controls.buttons",			"buttons", NONE,	"GPIO buttons, e.g. { pin = 5, click = \"mute\", long_press = \"tune_reset\" }; hold (with hold_time, ms) fires once when held that long" },
 	{ "controls.midi_buttons",		"buttons", MENU_MIDI_BUTTONS, "MIDI buttons: a CC (or note) number on midi_channel each" },
 
 	{ "network.enabled",			"bool",   false },
-	{ "network.type",			"string", "wlan",	"wlan or ethernet" },
+	{ "network.type",			"choice", "wlan",	"wlan or ethernet", choices = { "wlan", "ethernet" } },
 	{ "network.hostname",			"string", "MiniDexed" },
 	{ "network.dhcp",			"bool",   true,		"false: the addresses below" },
 	{ "network.ip_address",			"ip",     nil },
 	{ "network.subnet_mask",		"ip",     nil },
-	{ "network.default_gateway",		"ip",    nil },
+	{ "network.default_gateway",		"ip",     nil },
 	{ "network.dns_server",			"ip",     nil },
 	{ "network.ftp",			"bool",   false },
 	{ "network.syslog",			"bool",   false },
-	{ "network.syslog_server",		"ip", nil },
+	{ "network.syslog_server",		"ip",     nil },
 	{ "network.udp_midi",			"bool",   false,	"MIDI over UDP, port 1999" },
-	{ "network.udp_midi_address",		"ip",     nil,		"where it sends; default: broadcast, 0.0.0.0: does not send" },
+	{ "network.udp_midi_address",		"ip",     nil,		"where it sends; nil: broadcast, 0.0.0.0: does not send" },
 
 	{ "usb.gadget",				"bool",   false,	"the Pi is a USB MIDI device" },
-	{ "usb.gadget_pin",			"number", 0,		"GPIO pin that, held low, chooses gadget mode; 0: none" },
+	{ "usb.gadget_pin",			"pin",    nil,		"held low, it chooses gadget mode; nil: none" },
 
 	{ "lua.scripts",			"bool",   true,		"load SD:/lua/scripts/*.lua at boot" },
 	{ "lua.script_sysex",			"bool",   true,		"accept scripts over MIDI SysEx (tools/lua-sysex.py)" },
 	{ "lua.restore_modules",		"bool",   false,	"at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)" },
-	{ "lua.late_note",			"number", 100,		"ms a note on may wait while Lua is busy; later, it is skipped; 0: never" },
-	{ "lua.watchdog_stop",			"number", 1000,		"ms before the Lua code is stopped; 0: never" },
-	{ "lua.watchdog_reboot",		"number", 0,		"s before the system reboots; 0: never" },
-	{ "lua.watchdog_hardware",		"number", 15,		"s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off; at most 15" },
-	{ "lua.memory_limit",			"number", 0,		"MB Lua may use (past it, a script gets \"not enough memory\"); 0: all but 64 MB of the heap" },
+	{ "lua.late_note",			"number", 100,		"ms a note on may wait while Lua is busy; later, it is skipped; 0: never", min = 0, max = 10000 },
+	{ "lua.watchdog_stop",			"number", 1000,		"ms before the Lua code is stopped; 0: never", min = 0, max = 600000 },
+	{ "lua.watchdog_reboot",		"number", 0,		"s before the system reboots; 0: never", min = 0, max = 3600 },
+	{ "lua.watchdog_hardware",		"number", 15,		"s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off", min = 0, max = 15 },
+	{ "lua.memory_limit",			"number", 0,		"MB Lua may use (past it, a script gets \"not enough memory\"); 0: all but 64 MB of the heap", min = 0, max = 4096 },
 
-	{ "reset_button.pin",			"number", 0,		"GPIO pin, to ground; 0: none" },
-	{ "reset_button.hold",			"number", 3000,		"ms" },
+	{ "reset_button.pin",			"pin",    nil,		"to ground; nil: none" },
+	{ "reset_button.hold",			"number", 3000,		"ms", min = 100, max = 60000 },
 
-	{ "midi_led.pin",			"number", 0,		"GPIO pin; 0: none" },
-	{ "midi_led.flash",			"number", 30,		"ms it stays lit after a message" },
+	{ "midi_led.pin",			"pin",    nil,		"nil: none" },
+	{ "midi_led.flash",			"number", 30,		"ms it stays lit after a message", min = 1, max = 1000 },
 	{ "midi_led.active_low",		"bool",   false,	"lit when the pin is low" },
 
-	{ "fault_led.pin",			"number", 0,		"GPIO pin; 0: none. Read at boot" },
-	{ "fault_led.hold",			"number", 2000,		"ms it stays lit after a Lua error; 0: until a reset" },
+	{ "fault_led.pin",			"pin",    nil,		"nil: none. Read at boot" },
+	{ "fault_led.hold",			"number", 2000,		"ms it stays lit after a Lua error; 0: until a reset", min = 0, max = 600000 },
 	{ "fault_led.active_low",		"bool",   false,	"lit when the pin is low" },
 
-	{ "tuning.scale",			"string", nil,		"a Scala scale, e.g. \"SD:/tuning/werckmeister3.scl\"; none: equal temperament" },
-	{ "tuning.keymap",			"string", nil,		"its Scala keyboard mapping (.kbm); none: note 60 is the first degree, A4 (69) 440 Hz" },
-	{ "tuning.offset",			"cents",  0,		"cents, -2400..2400: moves every TG (master tune)" },
+	{ "tuning.scale",			"string", nil,		"a Scala scale, e.g. \"SD:/tuning/werckmeister3.scl\"; nil: equal temperament" },
+	{ "tuning.keymap",			"string", nil,		"its Scala keyboard mapping (.kbm); nil: note 60 is the first degree, A4 (69) 440 Hz" },
+	{ "tuning.offset",			"real",   0,		"cents: moves every TG (master tune)", min = -2400, max = 2400 },
 
-	{ "debug.log",				"log",    "debug",	"off, error, warning, notice or debug: the log lines written (off: none, C++'s neither)" },
+	{ "debug.log",				"choice", "notice",	"the log lines written: off (none, C++'s neither), error, warning, notice or debug", choices = { "off", "error", "warning", "notice", "debug" } },
 	{ "debug.midi_dump",			"bool",   false },
 	{ "debug.profile",			"bool",   false },
 	{ "debug.demo",				"bool",   false,	"at boot, play a C major scale until the first note on arrives" },
-	{ "debug.demo_step",			"number", 500,		"ms a note of the demo lasts" },
-	{ "debug.demo_channel",			"number", 1,		"MIDI channel 1..16 the demo plays on (as if received there)" },
+	{ "debug.demo_step",			"number", 500,		"ms a note of the demo lasts", min = 50, max = 10000 },
+	{ "debug.demo_channel",			"number", 1,		"MIDI channel the demo plays on (as if received there)", min = 1, max = 16 },
+	{ "modules",				"modules", NONE,	"e.g. { pckeyboard = { Velocity = 90 }, cpuguard = { Slow = 0.7 } }" },
 }
 
 M.LuaMaxInstructions = 10000000	-- then the file is stopped
 
-local ENGINE = { msfa = true, mki = true, opl = true }	-- (CConfig::GetEngineTypeId)
 M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }	-- (md_log_level)
 M.ReverbTypes = { plate = 0, dattorro = 1 }		-- (reverb.type, fx.lua)
 local DETENTS = { full = 4, half = 2, quarter = 1 }
+M.ThruRoutes = 8		-- (CMIDIDevice::ThruRoutes)
+M.SystemCCs = { "volume", "pan", "detune" }	-- (midi.system_cc)
 
 ---------------------------------------------------------------------------
 -- Checking values
 
 local function whole(v)
-	return type(v) == "number" and v == math.floor(v) and v >= 0 and v <= 4294967295
+	return type(v) == "number" and v == math.floor(v) and v >= -U32 and v <= U32
 end
 
 local function ip(v)
@@ -305,19 +324,8 @@ local function ip(v)
 	return parts
 end
 
--- "in,out" or { from = "in", to = "out" } -> "in", "out"
-local function thru(v)
-	local from, to
-	if type(v) == "string" then
-		from, to = v:match("^([^,]*),(.*)$")
-	elseif type(v) == "table" then
-		from, to = v.from, v.to
-	end
-	if type(from) == "string" and type(to) == "string" and from ~= "" and to ~= "" then
-		return from, to
-	end
-	return nil
-end
+-- (GPIO 0 and 1 are the HAT EEPROM's: C++ takes 0 as "none")
+local function is_pin(p) return whole(p) and p >= 1 and p <= 53 end
 
 -- A list (1..n, nothing else) whose every item passes ok(item)
 local function list_of(v, ok)
@@ -332,8 +340,8 @@ local function list_of(v, ok)
 	return v
 end
 
--- A controls button: a GPIO pin (1-53) or a MIDI button CC (1-127), and
--- at least one trigger bound to an action name
+-- A controls button: a GPIO pin or a MIDI button CC (1-127), and at least
+-- one trigger bound to an action name
 local Triggers = { click = true, double_click = true, long_press = true, hold = true }
 local function trigger_field(k, a)	-- true: a good one, false: bad, nil: not one
 	if Triggers[k] then return type(a) == "string" end
@@ -343,7 +351,7 @@ end
 local function button(b)
 	if type(b) ~= "table" then return false end
 	local pin, cc = b.pin, b.cc
-	if not ((whole(pin) and pin >= 1 and pin <= 53 and cc == nil)
+	if not ((is_pin(pin) and cc == nil)
 		or (whole(cc) and cc >= 1 and cc <= 127 and pin == nil)) then
 		return false
 	end
@@ -364,11 +372,10 @@ local Turns = { turn = true, press_turn = true }
 local MaxEncoders = 8
 local function encoder(e)
 	if type(e) ~= "table" then return false end
-	local function pin(p) return whole(p) and p >= 1 and p <= 53 end
-	if not (pin(e.clock) and pin(e.data) and e.clock ~= e.data and type(e.turn) == "string") then
+	if not (is_pin(e.clock) and is_pin(e.data) and e.clock ~= e.data and type(e.turn) == "string") then
 		return false
 	end
-	if e.switch ~= nil and not (pin(e.switch) and e.switch ~= e.clock and e.switch ~= e.data) then
+	if e.switch ~= nil and not (is_pin(e.switch) and e.switch ~= e.clock and e.switch ~= e.data) then
 		return false
 	end
 	if e.resolution ~= nil and not (type(e.resolution) == "string" and DETENTS[e.resolution:lower()]) then
@@ -388,6 +395,14 @@ local function encoder(e)
 	return true
 end
 
+-- The GPIO pins the hardware the settings use takes: [kind] = pins
+M.HardwarePins = {
+	serial_midi = { 14, 15 },
+	i2s = { 18, 19, 20, 21 },	-- the I2S DAC
+	i2c = { 2, 3 },			-- the DAC's control, and I2C displays
+	spi0 = { 7, 8, 10, 11 },	-- (not 9, MISO: the ST7789 is only written; Pirate Audio's takes it for D/C)
+}
+
 -- The controls' GPIO pins and the fault LED's must be free: not the reset
 -- button's, the MIDI LED's, the hardware's the settings use (serial MIDI,
 -- the I2S DAC, I2C, the display, the USB gadget pin) or another control's.
@@ -398,52 +413,49 @@ local function controls_pins(c, warnings)
 	local function take(pin, what)
 		used[pin] = used[pin] or what
 	end
-	if c.reset_button.pin ~= 0 then take(c.reset_button.pin, "reset_button.pin") end
-	if c.midi_led.pin ~= 0 then take(c.midi_led.pin, "midi_led.pin") end
+	if c.reset_button.pin then take(c.reset_button.pin, "reset_button.pin") end
+	if c.midi_led.pin then take(c.midi_led.pin, "midi_led.pin") end
 
 	local function fixed(what, pins)
 		local seen = {}
-		for _, pin in ipairs(pins) do
-			if pin ~= 0 then
-				if seen[pin] then
-					warnings[#warnings + 1] = ("%s: pin %d is given twice"):format(what, pin)
-				elseif used[pin] and used[pin] ~= what then
-					warnings[#warnings + 1] = ("%s: pin %d is also used by %s")
-						:format(what, pin, used[pin])
-				end
-				seen[pin] = true
-				take(pin, what)
+		for _, pin in pairs(pins) do
+			if seen[pin] then
+				warnings[#warnings + 1] = ("%s: pin %d is given twice"):format(what, pin)
+			elseif used[pin] and used[pin] ~= what then
+				warnings[#warnings + 1] = ("%s: pin %d is also used by %s")
+					:format(what, pin, used[pin])
 			end
+			seen[pin] = true
+			take(pin, what)
 		end
 	end
-	fixed("serial MIDI", { 14, 15 })
+	local hw = M.HardwarePins
+	fixed("serial MIDI", hw.serial_midi)
 	if c.sound.device == "i2s" then
-		fixed("the I2S DAC", { 18, 19, 20, 21 })
-		fixed("I2C", { 2, 3 })			-- the DAC's control
+		fixed("the I2S DAC", hw.i2s)
+		fixed("I2C", hw.i2c)
 	end
 	local h = c.hd44780
 	if h.enabled then			-- the displays, as CUserInterface picks one
-		if c.ssd1306.i2c_address ~= 0 then
-			fixed("I2C", { 2, 3 })
+		if c.ssd1306.i2c_address then
+			fixed("I2C", hw.i2c)
 		elseif c.st7789.enabled then
-			-- (not GPIO 9, MISO: the ST7789 is only written; Pirate Audio's
-			-- takes it for D/C)
-			if c.spi.bus == 0 then fixed("SPI 0", { 7, 8, 10, 11 }) end
+			if c.spi.bus == 0 then fixed("SPI 0", hw.spi0) end
 			fixed("the ST7789", { c.st7789.data, c.st7789.reset, c.st7789.backlight })
-		elseif h.i2c_address ~= 0 then
-			fixed("I2C", { 2, 3 })
+		elseif h.i2c_address then
+			fixed("I2C", hw.i2c)
 		else
 			fixed("the HD44780", { h.pin_enable, h.pin_register_select, h.pin_read_write,
 					       h.pin_data4, h.pin_data5, h.pin_data6, h.pin_data7 })
 		end
 	end
-	if c.usb.gadget_pin ~= 0 then fixed("usb.gadget_pin", { c.usb.gadget_pin }) end
+	if c.usb.gadget_pin then fixed("usb.gadget_pin", { c.usb.gadget_pin }) end
 	local led = c.fault_led
-	if led.pin ~= 0 then
+	if led.pin then
 		if used[led.pin] then
 			warnings[#warnings + 1] = ("fault_led.pin: pin %d is used by %s (no fault LED)")
 				:format(led.pin, used[led.pin])
-			led.pin = 0
+			led.pin = nil
 		else
 			take(led.pin, "fault_led.pin")
 		end
@@ -454,7 +466,7 @@ local function controls_pins(c, warnings)
 		local kept = {}
 		for i, item in ipairs(list) do
 			local free = true
-			for _, pin in ipairs(pins_of(item)) do
+			for _, pin in pairs(pins_of(item)) do
 				if used[pin] then
 					warnings[#warnings + 1] = ("%s[%d]: pin %d is used by %s (left out)")
 						:format(setting, i, pin, used[pin])
@@ -463,7 +475,7 @@ local function controls_pins(c, warnings)
 				end
 			end
 			if free then
-				for _, pin in ipairs(pins_of(item)) do take(pin, ("%s[%d]"):format(setting, i)) end
+				for _, pin in pairs(pins_of(item)) do take(pin, ("%s[%d]"):format(setting, i)) end
 				kept[#kept + 1] = item
 			end
 		end
@@ -478,46 +490,91 @@ local function controls_pins(c, warnings)
 		function (b) return { b.pin } end)
 end
 
--- Each kind: function(value) -> resolved value, or nil if it is not one
+local function in_range(v, s)
+	if s.min and v < s.min then return s.min, true end
+	if s.max and v > s.max then return s.max, true end
+	return v
+end
+
+-- Each kind: function(value, row) -> resolved value (and true if it was
+-- kept to the range), or nil if it is not one
 local check = {
-	number = function (v) if whole(v) then return v end end,
-	bool = function (v)
-		if type(v) == "boolean" then return v end
-		if type(v) == "number" then return v ~= 0 end
+	number = function (v, s) if whole(v) then return in_range(v, s) end end,
+	real = function (v, s)
+		if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then
+			return in_range(v, s)
+		end
 	end,
+	bool = function (v) if type(v) == "boolean" then return v end end,
 	string = function (v) if type(v) == "string" then return v end end,
+	choice = function (v, s)
+		if type(v) == "string" then v = v:lower() end
+		for _, c in ipairs(s.choices) do if v == c then return v end end
+	end,
+	pin = function (v) if is_pin(v) then return v end end,
+	i2c = function (v) if whole(v) and v >= 0x03 and v <= 0x77 then return v end end,
+	channel = function (v, s)
+		if whole(v) and v >= 1 and v <= 16 then return v end
+		for _, c in ipairs(s.channels or { "omni", "off" }) do if v == c then return v end end
+	end,
 	ip = ip,
-	engine = function (v) return type(v) == "string" and ENGINE[v:lower()] and v:lower() or nil end,
-	reverb = function (v) return type(v) == "string" and M.ReverbTypes[v:lower()] and v:lower() or nil end,
-	real = function (v)
-		if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then return v end
-	end,
-	log = function (v) return type(v) == "string" and M.LogLevels[v:lower()] and v:lower() or nil end,
 	thru = function (v)
-		local from, to = thru(v)
-		if from then return { from = from, to = to } end
+		if type(v) ~= "table" or #v > M.ThruRoutes or next(v) ~= nil and #v == 0 then return nil end
+		local out = {}
+		for i, r in ipairs(v) do
+			if type(r) ~= "table" or type(r.from) ~= "string" or type(r.to) ~= "string"
+			   or r.from == "" or r.to == "" then
+				return nil
+			end
+			out[i] = { from = r.from, to = r.to }
+		end
+		return out
 	end,
-	tgs = function (v) if whole(v) then return v end end,
-	polyphony = function (v) if whole(v) then return v end end,
-	chunk = function (v) if whole(v) and v > 0 then return v end end,
-	cents = function (v)
-		if type(v) == "number" and v >= -2400 and v <= 2400 then return v end
+	cc_lists = function (v)
+		if type(v) ~= "table" then return nil end
+		local out = {}
+		for k, list in pairs(v) do
+			local known = false
+			for _, name in ipairs(M.SystemCCs) do known = known or k == name end
+			if not known or not list_of(list, function (cc) return whole(cc) and cc >= 0 and cc <= 127 end) then
+				return nil
+			end
+			out[k] = { unpack(list) }
+		end
+		return out
+	end,
+	cc_map = function (v)		-- lua/midi.lua checks the names
+		if type(v) ~= "table" then return nil end
+		local out = {}
+		local function cc_ok(cc) return whole(cc) and cc >= 0 and cc <= 119 end
+		for name, cc in pairs(v) do
+			if type(name) ~= "string" or not (cc_ok(cc) or list_of(cc, cc_ok)) then return nil end
+			out[name] = type(cc) == "table" and { unpack(cc) } or cc
+		end
+		return out
 	end,
 	route = function (v)		-- fx.route checks the names
 		if type(v) ~= "table" or #v > 8 then return nil end
 		local out = {}
 		for i, step in ipairs(v) do
-			if type(step) ~= "table" or type(step[1]) ~= "string"
-			   or type(step[2]) ~= "string" or type(step[3]) ~= "string" then
+			if type(step) ~= "table" or type(step.effect) ~= "string"
+			   or type(step.from) ~= "string" or type(step.to) ~= "string" then
 				return nil
 			end
-			out[i] = { step[1], step[2], step[3] }
+			out[i] = { effect = step.effect, from = step.from, to = step.to }
 		end
 		return out
 	end,
 	buttons = function (v) return list_of(v, button) end,
 	encoders = function (v)
 		return type(v) == "table" and #v <= MaxEncoders and list_of(v, encoder) or nil
+	end,
+	modules = function (v)
+		if type(v) ~= "table" then return nil end
+		for k, t in pairs(v) do
+			if type(k) ~= "string" or type(t) ~= "table" then return nil end
+		end
+		return v
 	end,
 }
 
@@ -528,18 +585,31 @@ local function describe(v)
 	return tostring(v)
 end
 
-local Expect = {
-	number = "a whole number from 0", bool = "true or false", string = "a string",
-	ip = "an IP address (\"a.b.c.d\")", engine = "msfa, mki or opl",
-	log = "off, error, warning, notice or debug",
-	reverb = "plate or dattorro", real = "a number",
-thru = "{ from = ..., to = ... }",
-	tgs = "a whole number", polyphony = "a whole number", chunk = "a whole number above 0",
-	cents = "a number from -2400 to 2400",
-	route = "a list (8 at most) of { effect, from bus, to bus }",
-	buttons = "a list of { pin = ... or cc = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }",
-	encoders = "a list (8 at most) of { clock = pin, data = pin, turn = \"action\" [, switch = pin, press_turn, click, double_click, long_press, hold = \"action\", hold_time = ms, resolution] }",
-}
+-- What a row's values may be, for a warning
+local function expect(s)
+	local kind = s[2]
+	if kind == "number" or kind == "real" then
+		return ("a %s from %s%s"):format(kind == "number" and "whole number" or "number",
+			tostring(s.min), s.max and " to " .. tostring(s.max) or "")
+	elseif kind == "choice" then
+		local names = {}
+		for i, c in ipairs(s.choices) do names[i] = tostring(c) end
+		return "one of " .. table.concat(names, ", ")
+	elseif kind == "channel" then
+		return "1-16, " .. table.concat(s.channels or { "\"omni\"", "\"off\"" }, " or ")
+	end
+	return ({
+		bool = "true or false", string = "a string", pin = "a GPIO pin, 1-53",
+		i2c = "an I2C address, 0x03-0x77", ip = "an IP address (\"a.b.c.d\")",
+		thru = ("a list (%d at most) of { from = , to = }"):format(M.ThruRoutes),
+		cc_lists = "{ volume = { CC, ... }, pan = { ... }, detune = { ... } }",
+		cc_map = "{ name = CC (0-119) or { CC, ... }, ... }",
+		route = "a list (8 at most) of { effect = , from = , to = }",
+		buttons = "a list of { pin = ... or cc = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }",
+		encoders = "a list (8 at most) of { clock = pin, data = pin, turn = \"action\" [, switch = pin, press_turn, click, double_click, long_press, hold = \"action\", hold_time = ms, resolution] }",
+		modules = "{ module = { Name = value, ... }, ... }",
+	})[kind]
+end
 
 ---------------------------------------------------------------------------
 -- The file
@@ -652,14 +722,16 @@ local function resolve(root, platform, warnings)
 	for _, s in ipairs(M.schema) do
 		local path, kind, default = s[1], s[2], s[3]
 		local v = lookup(root, path)
-		local value = nil
+		local value, kept = nil, false
 		if v ~= nil then
-			value = check[kind](v)
+			value, kept = check[kind](v, s)
 			if value == nil then
-				warnings[#warnings + 1] = ("%s: %s is not %s"):format(path, describe(v), Expect[kind])
+				warnings[#warnings + 1] = ("%s: %s is not %s"):format(path, describe(v), expect(s))
+			elseif kept then
+				warnings[#warnings + 1] = ("%s: %s is not %s: %s"):format(path, describe(v), expect(s), describe(value))
 			end
 		end
-		if value == nil and kind ~= "ip" then value = copy(default) end
+		if value == nil then value = copy(default) end
 		set(c, path, value)
 	end
 
@@ -710,8 +782,6 @@ local function keep(path, copy)
 	end
 end
 
--- Returns the resolved settings, and an error message or nil. Warnings
--- are logged, and kept in M.warnings.
 -- An audio chunk of resolved settings cfg: its frames (samples per
 -- channel), and the us it plays for: the time to render it in
 function M.audio_chunk(cfg)
@@ -720,6 +790,8 @@ function M.audio_chunk(cfg)
 	return frames, frames * 1e6 / s.sample_rate
 end
 
+-- Loads a settings file. Returns the resolved settings, and an error
+-- message or nil. Warnings are logged, and kept in M.warnings.
 function M.load(path, platform)
 	platform = platform or M.platform
 	M.platform = platform		-- for later loads (tests)
@@ -773,6 +845,7 @@ end
 --                             displays, pins...); nil and an error if it is
 --                             not valid. value nil: back to the file's.
 --   config.get(path)          the value in config.current
+--   config.default(path)      the default the schema gives (a copy)
 --   config.changes()          { [path] = value } of the settings set since
 --                             the file was read (checkpoint.lua keeps them)
 --   config.on_change(paths, fn)   fn(cfg, path) applies the settings that
@@ -810,6 +883,12 @@ function M.get(path)
 	return lookup(M.current or {}, path)
 end
 
+-- A setting's default (a copy), as the schema has it
+function M.default(path)
+	local s = schema_row(path)
+	return s and copy(s[3])
+end
+
 local function same(a, b)
 	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
 	for k, v in pairs(a) do if not same(v, b[k]) then return false end end
@@ -825,9 +904,9 @@ function M.set(path, value)
 	if value == nil then
 		v = copy(lookup(M.loaded or {}, path))
 	else
-		v = check[s[2]](value)
+		v = check[s[2]](value, s)
 		if v == nil then
-			return nil, ("%s: %s is not %s"):format(path, describe(value), Expect[s[2]])
+			return nil, ("%s: %s is not %s"):format(path, describe(value), expect(s))
 		end
 	end
 	set(M.current, path, v)

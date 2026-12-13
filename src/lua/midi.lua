@@ -7,7 +7,7 @@
 -- reports, which pckeyboard.lua turns into notes.
 --
 -- MIDI thru stays in C++ (it runs as the message arrives, in the IRQ for
--- USB); its two routes are set here (midi.set_thru: from the settings, the
+-- USB); its routes (M.ThruRoutes) are set here (midi.set_thru: from the settings, the
 -- menu or a performance). The PC keyboard's notes go back through C++
 -- (md_midi_inject), for its trace and thru, and so come back here.
 --   midi.configure(cfg)            settings from minidexed.lua (config.lua)
@@ -88,19 +88,6 @@ end
 ---------------------------------------------------------------------------
 -- Settings
 
--- The system CC maps (midi.system_cc_volume, _pan, _detune): CC numbers for
--- TGs 1, 2, ... A map may list more TGs (scripts can add to these maps
--- before midi.configure); TGs the synth does not have are skipped.
-M.SystemCCMaps = {
-	{ 16, 17, 18, 19, 80, 81, 82, 83 },	-- 1: general purpose 1-8
-	{ 20, 21, 22, 23, 24, 25, 26, 27 },
-	{ 52, 53, 54, 55, 56, 57, 58, 59 },
-	{ 102, 103, 104, 105, 106, 107, 108, 109 },
-	{ 110, 111, 112, 113, 114, 115, 116, 117 },
-	{ 3, 9, 14, 15, 28, 29, 30, 31 },
-	{ 35, 41, 46, 47, 60, 61, 62, 63 },
-}
-
 local settings = {
 	rx_program_change = true,
 	ignore_all_notes_off = false,
@@ -115,20 +102,26 @@ local function detune(tg, v)
 end
 
 -- MIDI thru: { from, to } device names per route ("": off)
-M.thru = { { "", "" }, { "", "" } }
-M.thru_settings = { { "", "" }, { "", "" } }
+M.ThruRoutes = require("config").ThruRoutes	-- (CMIDIDevice::ThruRoutes)
+M.thru, M.thru_settings = {}, {}
+for route = 1, M.ThruRoutes do M.thru[route], M.thru_settings[route] = { "", "" }, { "", "" } end
 
 function M.set_thru(route, from, to)
-	if route ~= 1 and route ~= 2 then return end
+	if not M.thru[route] then return end
 	from, to = from or "", to or ""
 	if from == "" or to == "" then from, to = "", "" end
 	M.thru[route] = { from, to }
 	N.md_midi_thru(route - 1, from, to)
 end
 
+-- The system CCs (midi.system_cc): what each sets
+local SystemCC = { volume = function(tg, v) S.md_volume(tg, v) end, pan = function(tg, v) S.md_pan(tg, v) end,
+		   detune = detune }
+
 -- Applies the MIDI settings of a configuration (config.lua) table
 function M.configure(cfg)
-	for route, t in ipairs { cfg.midi.thru, cfg.midi.thru2 } do
+	for route = 1, M.ThruRoutes do
+		local t = cfg.midi.thru[route]
 		M.thru_settings[route] = { t and t.from or "", t and t.to or "" }
 		M.set_thru(route, M.thru_settings[route][1], M.thru_settings[route][2])
 	end
@@ -137,23 +130,22 @@ function M.configure(cfg)
 	settings.program_out = cfg.midi.program_out
 	settings.ignore_all_notes_off = cfg.midi.ignore_all_notes_off
 	settings.dump = cfg.debug.midi_dump
+	M.set_cc(cfg.midi.cc)
 	-- the MIDI LED: C++'s MIDI handler flashes it
-	N.md_midi_led(cfg.midi_led.pin, cfg.midi_led.flash, cfg.midi_led.active_low and 1 or 0)
-	local ch = cfg.midi.global_expression
-	settings.expression_channel = ch >= 1 and ch <= 16 and ch - 1 or nil	-- omni: off
+	N.md_midi_led(cfg.midi_led.pin or 0, cfg.midi_led.flash, cfg.midi_led.active_low and 1 or 0)
+	local ch = cfg.midi.expression_channel
+	settings.expression_channel = ch ~= "off" and ch - 1 or nil
 
-	-- The system CCs: the first map that has the CC wins, TG by TG
+	-- The system CCs: [n] is TG n's CC; the first setting that has a CC
+	-- wins, TG by TG
 	local cc = {}
 	for tg = 0, md_tg_count() - 1 do
-		for _, m in ipairs {
-			{ cfg.midi.system_cc_volume, S.md_volume },
-			{ cfg.midi.system_cc_pan, S.md_pan },
-			{ cfg.midi.system_cc_detune, detune },
-		} do
-			local map = M.SystemCCMaps[m[1] or 0]
-			if map and map[tg + 1] and not cc[map[tg + 1]] then
-				local set = m[2]
-				cc[map[tg + 1]] = function(v) set(tg, v) end
+		for _, name in ipairs(require("config").SystemCCs) do
+			local list = cfg.midi.system_cc[name]
+			local n = list and list[tg + 1]
+			if n and not cc[n] then
+				local set = SystemCC[name]
+				cc[n] = function(v) set(tg, v) end
 			end
 		end
 	end
@@ -234,9 +226,6 @@ end
 local function switch(set)
 	return function(tg, v) set(tg, v >= 64 and 1 or 0) end
 end
-local function scaled99(set)
-	return function(tg, v) set(tg, maplong(v, 0, 127, 0, 99)) end
-end
 
 M.RestControls = { C.modwheel, C.foot, C.breath, C.aftertouch,
 		   C.sustain, C.sostenuto, C.hold }
@@ -249,27 +238,28 @@ function M.reset_controllers(tg)
 	md_tg_control(tg, C.refresh, 0)
 end
 
--- Control changes for a TG: [cc] = function(tg, value, tg_channel, channel)
-M.cc = {
-	[1] = refresh(C.modwheel),
-	[2] = refresh(C.breath),
-	[4] = refresh(C.foot),
-	[5] = scaled99(S.md_porta_time),
-	[7] = tgv(S.md_volume),
-	[10] = tgv(S.md_pan),
-	[11] = function(tg, v)
+-- What a CC can set (the setting midi.cc names them): [name] =
+-- function(tg, value, tg_channel, channel). A TG setting of the
+-- performance file (lua/perf.lua) is one too, by its path with _ for .:
+-- a number is scaled from 0-127 to its range, a true/false (or one of
+-- two choices) is off below 64.
+M.CCTargets = {
+	mod_wheel = refresh(C.modwheel),
+	breath_control = refresh(C.breath),
+	foot_control = refresh(C.foot),
+	expression = function(tg, v)
 		if not settings.expression_channel then S.md_expression(tg, v) end
 	end,
-	[0] = tgv(S.md_bank_msb),
-	[32] = tgv(S.md_bank_lsb),
-	[64] = switch(control(C.sustain)),
-	[65] = switch(S.md_porta_mode),
-	[66] = switch(control(C.sostenuto)),
-	[69] = switch(control(C.hold)),
-	[71] = scaled99(S.md_resonance),
-	[74] = scaled99(S.md_cutoff),
-	[91] = scaled99(S.md_reverb_send),
-	[94] = detune,
+	bank_msb = tgv(S.md_bank_msb),
+	bank_lsb = tgv(S.md_bank_lsb),
+	sustain = switch(control(C.sustain)),
+	sostenuto = switch(control(C.sostenuto)),
+	hold = switch(control(C.hold)),
+	detune = detune,		-- 0 is none
+}
+
+-- The channel mode messages (CCs 120-127), always
+M.ChannelMode = {
 	[120] = control(C.panic),
 	[121] = function(tg) M.reset_controllers(tg) end,
 	[123] = function(tg, v, tgch)
@@ -289,6 +279,45 @@ M.cc = {
 	[126] = function(tg) S.md_mono(tg, 1) end,
 	[127] = function(tg) S.md_mono(tg, 0) end,
 }
+
+-- A name's handler, or nil
+function M.cc_target(name)
+	if M.CCTargets[name] then return M.CCTargets[name] end
+	for _, row in ipairs(require("perf").tg_schema) do
+		if row.param and row[1]:gsub("%.", "_") == name then
+			local set = S["md_" .. row.param]
+			if row[2] == "bool" or (row[2] == "choice" and #row.choices == 2) then
+				return switch(set)
+			elseif row[2] == "number" and row.min == 0 and row.max == 127 then
+				return tgv(set)
+			elseif row[2] == "number" then
+				local lo, hi = row.min, row.max
+				return function(tg, v) set(tg, maplong(v, 0, 127, lo, hi)) end
+			end
+		end
+	end
+end
+
+-- Control changes for a TG: [cc] = function(tg, value, tg_channel,
+-- channel), from a midi.cc setting ({ name = CC or { CC, ... } })
+function M.set_cc(map)
+	local cc = {}
+	for n, f in pairs(M.ChannelMode) do cc[n] = f end
+	local names = {}
+	for name in pairs(map) do names[#names + 1] = name end
+	table.sort(names)
+	for _, name in ipairs(names) do
+		local set = M.cc_target(name)
+		if not set then
+			print(("midi.cc: %s is not a CC target"):format(name))
+		else
+			local list = type(map[name]) == "table" and map[name] or { map[name] }
+			for _, n in ipairs(list) do cc[n] = set end
+		end
+	end
+	M.cc = cc
+end
+M.set_cc(require("config").default("midi.cc"))
 
 ---------------------------------------------------------------------------
 -- SysEx

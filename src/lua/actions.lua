@@ -2,10 +2,11 @@
 -- of the controls settings, ui.lua) and scripts can run or add.
 --
 --   actions.run(spec [, steps])  runs an action: true if there is one.
---                                spec: "name" or "name:amount" (a number);
---                                steps: an encoder's turn (+n clockwise,
---                                -n), nil for a button
---   actions.register(name, fn)   adds or replaces one: fn(amount, steps)
+--                                spec: "name" or "name:arg" (amount: arg
+--                                as a number, or nil); steps: an
+--                                encoder's turn (+n clockwise, -n), nil
+--                                for a button
+--   actions.register(name, fn)   adds or replaces one: fn(amount, steps, arg)
 --                                (scripts.lua removes a script's own)
 --   actions.list()               the names, sorted
 --
@@ -27,6 +28,14 @@
 --   checkpoint_save (1)          the configuration into checkpoint slot N
 --   checkpoint_restore (1)       and back (checkpoint.lua)
 --   reboot                       restart the Pi
+--   perf:N                       select performance N of the bank (1-based)
+--   set:PATH=V, set:PATH+N, set:PATH-N
+--                                set a value, or step it (an encoder: N
+--                                a detent). PATH: a TG setting of the
+--                                performance file ("cutoff", every TG;
+--                                "tg2.cutoff", TG 2; "portamento.mode=
+--                                full_time") or an effect's parameter
+--                                ("reverb.level"), as lua/fx.lua names it
 
 local native = require "native"
 
@@ -41,9 +50,9 @@ end
 
 function M.parse(spec)
 	if type(spec) ~= "string" then return nil end
-	local name, amount = spec:match("^%s*([%w_.]+)%s*:%s*(%S+)%s*$")
-	if name then return name, tonumber(amount) end
-	return spec:match("^%s*([%w_.]+)%s*$"), nil
+	local name, arg = spec:match("^%s*([%w_.]+)%s*:%s*(%S+)%s*$")
+	if name then return name, tonumber(arg), arg end
+	return spec:match("^%s*([%w_.]+)%s*$"), nil, nil
 end
 
 local builtin			-- name -> fn (below)
@@ -71,10 +80,10 @@ function M.list()
 end
 
 function M.run(spec, steps)
-	local name, amount = M.parse(spec)
+	local name, amount, arg = M.parse(spec)
 	local a = name and list[name]
 	if not a then return false end
-	a.fn(amount, steps)
+	a.fn(amount, steps, arg)
 	return true
 end
 
@@ -105,6 +114,57 @@ local function menu_steps(up, down)
 	end
 end
 
+-- set:PATH=V, set:PATH+N, set:PATH-N (above)
+local function set_value(_, steps, arg)
+	local path, op, text = (arg or ""):match("^([%w_.]+)([=+%-])(.+)$")
+	if not path then
+		print(("set: %q is not PATH=V, PATH+N or PATH-N"):format(tostring(arg)))
+		return
+	end
+	local value = tonumber(text)
+	if text == "true" or text == "false" then value = text == "true" end
+	if value == nil then value = text end
+	local step = op ~= "=" and type(value) == "number" and value * (steps or 1) * (op == "-" and -1 or 1)
+	if op ~= "=" and not step then
+		print(("set: %s: %s is not a number"):format(path, text))
+		return
+	end
+	local synth, fx = require "synth", require "fx"
+	local first, rest = path:match("^([%w_]+)%.(.+)$")
+	if first and fx.find(first, rest) then
+		local v = step and fx.get(first, rest) + step or value
+		if not fx.set(first, rest, v) then print(("set: %s: %s is not a value"):format(path, tostring(v))) end
+		return
+	end
+	local tgs = {}
+	local n = path:match("^tg(%d+)%.")
+	if n then
+		path = path:sub(#n + 4)
+		tgs[1] = tonumber(n) - 1
+	else
+		for tg = 0, N.md_tg_count() - 1 do tgs[#tgs + 1] = tg end
+	end
+	for _, tg in ipairs(tgs) do
+		local v, ok, err = value, nil, nil
+		if step then
+			local now = synth.get(tg, path)
+			v = type(now) == "number" and now + step or nil
+		end
+		if v ~= nil then ok, err = synth.set(tg, path, v) end
+		if not ok then
+			print(("set: %s: %s"):format(path, err or "not a TG setting or an effect's"))
+			return
+		end
+	end
+	synth.parameter_changed()
+end
+
+local function select_performance(n)
+	local performance = require "performance"
+	if n and performance.valid(n - 1) then performance.select(n - 1)
+	else print(("perf: %s is not a performance of the bank"):format(tostring(n))) end
+end
+
 local MenuEvents = { "select", "back", "home", "up", "down", "press_up", "press_down",
 		     "program_up", "program_down", "bank_up", "bank_down", "tg_up", "tg_down" }
 
@@ -128,6 +188,8 @@ builtin = {
 	reset = function() N.md_system_reset(0) end,
 	safe_reset = function() N.md_system_reset(1) end,
 	reboot = function() N.md_reboot() end,
+	set = set_value,
+	perf = select_performance,
 	checkpoint_save = function(a) require("checkpoint").save(a or 1) end,
 	checkpoint_restore = function(a)
 		local ok, err = require("checkpoint").load(a or 1)

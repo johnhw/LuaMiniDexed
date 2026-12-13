@@ -2,8 +2,8 @@
 -- bank, the current one and its file) and what is done with them: select
 -- and load, bank select, save, save as new, delete.
 --
--- Requests are done later, from M.tick() in the main loop, in the order
--- C++ did them: save, save as new, bank select (then the first performance
+-- Requests are done later, from M.tick() in the main loop, first come
+-- these: save, save as new, bank select (then the first performance
 -- of the bank, if asked for), performance select, delete. Each runs as a
 -- coroutine that does one step per main-loop pass (one TG, one directory
 -- scan, one piece of a file), so MIDI is handled between the steps
@@ -45,7 +45,7 @@ local st = {
 	banks = nil,		-- perf.list_banks(); nil: no performance directory
 	bank = 0,		-- m_nPerformanceBank: the bank listed in perfs
 	actual_bank = 0,	-- m_nActualPerformanceBank
-	perfs = { names = {}, last = 0 },	-- the bank's performances
+	perfs = { names = {}, files = {}, last = 0 },	-- the bank's performances
 	actual = 0,		-- the current performance
 	path = nil,		-- its file (m_Properties), set when selected
 	new_name = "",		-- name for the next "save as new"
@@ -54,7 +54,7 @@ local st = {
 }
 M.state = st
 
--- Requests waiting for M.tick(), as CMiniDexed's flags
+-- Requests waiting for M.tick()
 local req = {
 	save = false, save_default = false, save_new = false,
 	bank = false, bank_id = 0, first = false,
@@ -126,7 +126,7 @@ function M.new_name()
 end
 
 -- Something is being done or waits to be (the console holds back its
--- commands meanwhile, as C++ did the whole request in one main-loop pass)
+-- commands meanwhile)
 -- The start-up performance waits to be applied (M.apply_startup)
 local startup = false
 local booted = false		-- the first performance applied (a boot mark)
@@ -174,9 +174,9 @@ end
 -- SetNewPerformanceName then SavePerformanceNewFile
 function M.save_new(name)
 	strace("perf_name name=%s", name)
-	-- trailing spaces off (all spaces: "", as C++'s npos + 1 == 0)
+	-- trailing spaces off (all spaces: "")
 	st.new_name = name:match("^(.-) *$")
-	-- an assignment in C++: a failed request cancels a waiting one
+	-- a failed request cancels a waiting one
 	req.save_new = st.banks ~= nil and st.perfs.last < perf.PerBank - 1
 	return req.save_new
 end
@@ -305,17 +305,14 @@ local function tg_voice_text(t)
 	return voice_text(voice_buf)
 end
 
--- How each TG setting of a performance (perf.tg_schema, by path) is set
--- and read, in the order a performance is applied: { path, ..., set =
--- fn(tg, value, ...), get = fn(tg, state) -> value, ... }. The values are
--- as the synthesizer has them (perf.memory). Every setting has one
--- binding: a new setting is a row in perf.lua and a line here.
+-- How each TG setting of a performance (perf.tg_schema) is set and read:
+-- { path, ..., set = fn(tg, value, ...), get = fn(tg, state) -> value, ...
+-- }, the values as the synthesizer has them (perf.memory). A row with a
+-- synth parameter (its param) is bound to it; the others are here, and a
+-- binding of several settings sets them together. They are applied in
+-- the order of perf.tg_schema (each binding where its first setting is).
 local function state(...)
 	local keys = { ... }
-	if #keys == 1 then
-		local key = keys[1]
-		return function(_, s) return s[key] end
-	end
 	return function(_, s)
 		local out = {}
 		for i, key in ipairs(keys) do out[i] = s[key] end
@@ -326,20 +323,10 @@ local function midi() return require "midi" end	-- (midi.lua requires this modul
 -- synth.lua's setter by name, looked up when called (a script may wrap it)
 local function synth(name) return function(...) return S[name](...) end end
 
-M.Bindings = {
+local Special = {
 	{ "bank", set = synth "md_bank_select", get = state "bank" },
 	{ "voice", set = synth "md_program", get = state "program" },
 	{ "channel", set = synth "md_midi_channel", get = state "channel" },
-	{ "volume", set = synth "md_volume", get = state "volume" },
-	{ "pan", set = synth "md_pan", get = state "pan" },
-	{ "detune", set = synth "md_master_tune", get = state "master_tune" },
-	{ "cutoff", set = synth "md_cutoff", get = state "cutoff" },
-	{ "resonance", set = synth "md_resonance", get = state "resonance" },
-	{ "pitch_bend.range", set = synth "md_pb_range", get = state "pb_range" },
-	{ "pitch_bend.step", set = synth "md_pb_step", get = state "pb_step" },
-	{ "portamento.mode", set = synth "md_porta_mode", get = state "porta_mode" },
-	{ "portamento.glissando", set = synth "md_porta_gliss", get = state "porta_gliss" },
-	{ "portamento.time", set = synth "md_porta_time", get = state "porta_time" },
 	{ "note_low", "note_high", "note_shift", set = synth "md_note_limits",
 	  get = state("note_low", "note_high", "note_shift") },
 	{ "note_filter.every", "note_filter.offset", set = synth "note_filter",
@@ -347,22 +334,6 @@ M.Bindings = {
 	{ "delay_ms", set = synth "md_delay", get = state "delay" },
 	{ "device", set = function(t, v) midi().tg_device(t, v) end,
 	  get = function(t) return midi().tg_device_text(t) end },
-	{ "response.velocity", "response.mod_wheel", "response.foot_control",
-	  "response.breath_control", "response.aftertouch",
-	  set = function(t, ...)
-		for i, source in ipairs(response.Sources) do
-			local ok, err = response.set(t, source, (select(i, ...)))
-			if not ok then
-				print(("performance: TG%d %s response: %s: linear"):format(t + 1, source, err))
-				response.set(t, source, "linear")
-			end
-		end
-	  end,
-	  get = function(t)
-		local out = {}
-		for i, source in ipairs(response.Sources) do out[i] = response.get(t, source) end
-		return unpack(out)
-	  end },
 	{ "voice_data",
 	  set = function(t, text)
 		if text == "" or t >= N.md_tg_count() then return end
@@ -374,32 +345,60 @@ M.Bindings = {
 		end
 	  end,
 	  get = tg_voice_text },
-	{ "mono", set = function(t, v) S.md_mono(t, v and 1 or 0) end,
-	  get = function(_, s) return s.mono ~= 0 end },
-	{ "reverb_send", set = synth "md_reverb_send", get = state "reverb_send" },
-	{ "delay_send", set = synth "md_delay_send", get = state "delay_send" },
-	{ "compressor", set = synth "md_compressor", get = function(_, s) return s.compressor ~= 0 end },
-	{ "mod_wheel.range", set = synth "md_mw_range", get = state "mw_range" },
-	{ "mod_wheel.target", set = synth "md_mw_target", get = state "mw_target" },
-	{ "foot_control.range", set = synth "md_fc_range", get = state "fc_range" },
-	{ "foot_control.target", set = synth "md_fc_target", get = state "fc_target" },
-	{ "breath_control.range", set = synth "md_bc_range", get = state "bc_range" },
-	{ "breath_control.target", set = synth "md_bc_target", get = state "bc_target" },
-	{ "aftertouch.range", set = synth "md_at_range", get = state "at_range" },
-	{ "aftertouch.target", set = synth "md_at_target", get = state "at_target" },
 }
-
--- Each setting has one binding (checked once, at the start)
+-- The responses: one binding
 do
-	local bound = {}
-	for _, b in ipairs(M.Bindings) do
-		for _, path in ipairs(b) do
-			assert(perf.by_path[path] and not bound[path], "performance binding: " .. path)
-			bound[path] = true
+	local paths = {}
+	for i, source in ipairs(response.Sources) do paths[i] = "response." .. source end
+	paths.set = function(t, ...)
+		for i, source in ipairs(response.Sources) do
+			local ok, err = response.set(t, source, (select(i, ...)))
+			if not ok then
+				print(("performance: TG%d %s response: %s: linear"):format(t + 1, source, err))
+				response.set(t, source, "linear")
+			end
 		end
 	end
+	paths.get = function(t)
+		local out = {}
+		for i, source in ipairs(response.Sources) do out[i] = response.get(t, source) end
+		return unpack(out)
+	end
+	Special[#Special + 1] = paths
+end
+-- Each controller's pitch, amplitude and EG bias: the bits of its target,
+-- set together
+for _, c in ipairs(perf.Controllers) do
+	local file, name = c[1], c[2]
+	local target = name .. "_target"
+	Special[#Special + 1] = {
+		file .. ".pitch", file .. ".amplitude", file .. ".eg_bias",
+		set = function(t, pitch, amplitude, eg_bias)
+			S["md_" .. target](t, pitch + 2 * amplitude + 4 * eg_bias)
+		end,
+		get = function(_, s)
+			local v = s[target]
+			return bit.band(v, 1), bit.band(bit.rshift(v, 1), 1), bit.band(bit.rshift(v, 2), 1)
+		end,
+	}
+end
+
+-- M.Bindings: in perf.tg_schema's order
+M.Bindings = {}
+do
+	local special = {}
+	for _, b in ipairs(Special) do special[b[1]] = b end
+	local bound = {}
 	for _, s in ipairs(perf.tg_schema) do
-		assert(bound[s[1]], "performance setting with no binding: " .. s[1])
+		local path = s[1]
+		if special[path] then
+			M.Bindings[#M.Bindings + 1] = special[path]
+			for _, p in ipairs(special[path]) do bound[p] = true end
+		elseif not bound[path] then
+			assert(s.param, "performance setting with no binding: " .. path)
+			M.Bindings[#M.Bindings + 1] = { path, set = synth("md_" .. s.param), get = state(s.param) }
+			bound[path] = true
+		end
 	end
 end
 
@@ -408,11 +407,11 @@ local function apply_tg(t, tg)
 	for _, b in ipairs(M.Bindings) do
 		local n = #b
 		if n == 1 then
-			b.set(t, perf.memory(perf.by_path[b[1]][2], perf.lookup(tg, b[1])))
+			b.set(t, perf.memory(b[1], perf.lookup(tg, b[1])))
 		else
 			local values = {}
 			for i = 1, n do
-				values[i] = perf.memory(perf.by_path[b[i]][2], perf.lookup(tg, b[i]))
+				values[i] = perf.memory(b[i], perf.lookup(tg, b[i]))
 			end
 			b.set(t, unpack(values, 1, n))
 		end
@@ -426,7 +425,7 @@ local function gather_tg(t)
 	for _, b in ipairs(M.Bindings) do
 		local values = { b.get(t, s) }
 		for i, path in ipairs(b) do
-			perf.put(tg, path, perf.file(perf.by_path[path][2], values[i]))
+			perf.put(tg, path, perf.file(path, values[i]))
 		end
 	end
 	return tg
@@ -604,8 +603,7 @@ local function do_save(default)
 end
 
 -- CreateNewPerformanceFile, then SavePerformance (which only asks for the
--- save: it is done after the requests already passed, in C++ in the next
--- Process call)
+-- save: it is done after the requests already passed)
 local function do_save_new()
 	if not st.banks then return false end
 	local last = st.perfs.last
@@ -615,14 +613,14 @@ local function do_save_new()
 	st.new_name = ""
 	local id = last + 1
 	local index = ("%06d"):format(id + 1)
-	name = name == "" and "Perf" .. index or name:sub(1, 14)
+	name = name == "" and "Perf" .. index or name
 	local file = index .. "_" .. name .. perf.Extension
-	st.perfs.names[id] = name		-- as listing the bank would give it
+	st.perfs.names[id], st.perfs.files[id] = name, file	-- as listing the bank would give it
 	local path = perf.bank_dir(st.banks, st.bank) .. "/" .. file
 
 	local f = io.open(path, "wb")
 	if not f then
-		st.perfs.names[id] = nil
+		st.perfs.names[id], st.perfs.files[id] = nil, nil
 		return false
 	end
 	f:close()
@@ -639,17 +637,15 @@ end
 local function do_delete(id)
 	if not st.banks then return false end
 	if st.bank == 0 and id == 0 then return false end	-- the default
-	local dir = perf.bank_dir(st.banks, st.bank)
-	local path = ("%s/%06d_%s%s"):format(dir, id + 1, st.perfs.names[id] or "", perf.Extension)
+	local path = perf.performance_path(st.banks, st.perfs, st.bank, id)
 	if not lfs.attributes(path) then return false end
 	if not os.remove(path) then return false end
 	yield("remove file")
 
 	set_performance(0)
-	st.perfs.names[id] = nil
+	st.perfs.names[id], st.perfs.files[id] = nil, nil
 	if id == st.perfs.last then
-		-- C++ counted down to the next valid one (wrapping past 0 when
-		-- deleting performance 1 of a bank: the result is the same)
+		-- the one before it that is there
 		local last = 0
 		for i = id - 1, 1, -1 do
 			if valid(i) then last = i break end
@@ -662,7 +658,6 @@ end
 local function do_bank()
 	req.bank = false
 	if not bank_valid(req.bank_id) then
-		-- (C++ tried again on every pass, blocking performance selects)
 		print(("performance: no bank %d"):format(req.bank_id + 1))
 		req.first = false
 		return
@@ -687,7 +682,7 @@ local function do_select()
 	load_current()
 end
 
--- The next request, in CMiniDexed::Process's order
+-- The next request, in the order above
 local function next_job()
 	if startup then
 		startup = false

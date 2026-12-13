@@ -247,7 +247,6 @@ function M.build(E)
 		{ "Enable", OP.Enable },
 	})
 
-	-- The OPs come first: items before them would change the OP shortcuts
 	EditVoice = {}
 	for op = 0, 5 do EditVoice[#EditVoice + 1] = submenu("OP" .. (op + 1), Operator, op) end
 	for _, it in ipairs(items(H.voice, {
@@ -262,18 +261,18 @@ function M.build(E)
 		{ "LFO Wave", V.LFOWave }, { "P Mod Sens.", V.LFOPitchModSens },
 		{ "Transpose", V.Transpose },
 	})) do EditVoice[#EditVoice + 1] = it end
-	EditVoice[#EditVoice + 1] = item("Name", H.text, 3)
+	EditVoice[#EditVoice + 1] = item("Name", H.text, "voice_name")
 	EditVoice[#EditVoice + 1] = item("Store", H.store)
-	EditVoice[#EditVoice + 1] = item("Randomize", H.randomize, 0)
+	EditVoice[#EditVoice + 1] = item("Randomize", H.randomize, "voice")
 
 	NoteLimits = items(H.notes, {
-		{ "Low", 0 }, { "High", 1 }, { "Shift", 2 }, { "Filter", 3 }, { "Filter Pos", 4 },
-		{ "Split", 5 },
+		{ "Low", "low" }, { "High", "high" }, { "Shift", "shift" }, { "Filter", "filter" },
+		{ "Filter Pos", "filter_pos" }, { "Split", "split" },
 	})
-	Unison = items(H.unison, { { "Voices", 0 }, { "Detune", 1 }, { "Spread", 2 } })
+	Unison = items(H.unison, { { "Voices", "voices" }, { "Detune", "detune" }, { "Spread", "spread" } })
 	Response = items(H.response, {
-		{ "Velocity", 0 }, { "Mod Wheel", 1 }, { "Foot", 2 }, { "Breath", 3 },
-		{ "Aftertouch", 4 },
+		{ "Velocity", "velocity" }, { "Mod Wheel", "mod_wheel" }, { "Foot", "foot_control" },
+		{ "Breath", "breath_control" }, { "Aftertouch", "aftertouch" },
 	})
 
 	TGMenu = list {
@@ -312,21 +311,21 @@ function M.build(E)
 	Reverb = Effects[1] and Effects[1].menu
 
 	Save = {
-		item("Overwrite", H.save, 0),
-		item("New", H.text, 1),
-		item("Save as default", H.save, 1),
+		item("Overwrite", H.save, "overwrite"),
+		item("New", H.text, "performance_name"),
+		item("Save as default", H.save, "default"),
 	}
 	Save[1].detail = function() return perfs.name(perfs.current()) end
 	Performance = {
-		item("Load", H.performance, 0),
+		item("Load", H.performance, "load"),
 		submenu("Save", Save),
-		item("Delete", H.performance, 1),
+		item("Delete", H.performance, "delete"),
 		item("Bank", H.perf_bank),
 		item("PCCH", H.global, P.PerformanceSelectChannel),
-		item("Randomize", H.randomize, 1),
+		item("Randomize", H.randomize, "every_tg"),
 	}
 	AllTGs = {
-		item("Voice", H.all_voice, 0), item("Bank", H.all_voice, 1),
+		item("Voice", H.all_voice, "voice"), item("Bank", H.all_voice, "bank"),
 	}
 	for _, it in ipairs(items(H.all, {
 		{ "Volume", "volume" }, { "Pan", "pan" }, { "Reverb-Send", "reverb_send" },
@@ -337,12 +336,10 @@ function M.build(E)
 	AllTGs[#AllTGs + 1] = item("Delay-Send", H.all, "delay_send")
 	AllTGs[#AllTGs + 1] = item("Compressor", H.all, "compressor")
 	MIDIMenu = {
-		item("Thru In", H.thru, 0), item("Thru Out", H.thru, 1),
-		item("Learn CC", H.learn, 0), item("Forget CCs", H.learn, 1),
+		item("Thru In", H.thru, "from"), item("Thru Out", H.thru, "to"),
+		item("Learn CC", H.learn, "learn"), item("Forget CCs", H.learn, "forget"),
 	}
 
-	-- The TGs come first: items before them would change the TG shortcuts
-	-- (stack_selection[0])
 	Main = {}
 	for tg = 0, N.md_tg_max() - 1 do Main[#Main + 1] = submenu("TG" .. (tg + 1), TGMenu, tg) end
 	for _, it in ipairs(list {

@@ -1,4 +1,4 @@
--- Test of the performance file format (lua/perf.lua, Step 11). Run with the
+-- Test of the performance file format (lua/perf.lua). Run with the
 -- console command "test perflua".
 --
 -- Parses hand-written performance files and checks the settings, the
@@ -53,11 +53,9 @@ function M.run(log)
 				{ voice = 5, channel = 1, volume = 80, pitch_bend = { range = 12 } },
 				{ channel = "omni", detune = -7, mono = true },
 				{ channel = "off" },
-				{ channel = 17 },
-				{ channel = 0 },
+				{ portamento = { mode = "full_time", glissando = true },
+				  mod_wheel = { pitch = false, eg_bias = true } },
 			},
-			reverb = { size = 20 },
-			compressor = false,
 		}
 	]])
 	check("some: no warnings", w, "")
@@ -71,41 +69,48 @@ function M.run(log)
 	check("signed", p.tg[1].detune, -7)
 	check("bool", p.tg[1].mono, true)
 	check("off", p.tg[2].channel, "off")
-	check("17: omni", p.tg[3].channel, "omni")
-	check("0: off", p.tg[4].channel, "off")
+	check("portamento mode", p.tg[3].portamento.mode, "full_time")
+	check("glissando", p.tg[3].portamento.glissando, true)
+	check("mod wheel", tostring(p.tg[3].mod_wheel.pitch) .. " " .. tostring(p.tg[3].mod_wheel.eg_bias), "false true")
+	check("mod wheel default", tostring(p.tg[0].mod_wheel.pitch) .. " " .. tostring(p.tg[0].mod_wheel.amplitude), "true false")
 	check("TG left out", p.tg[5].volume, 100)
-	-- earlier versions' reverb (0-99) and compressor
-	check("reverb", p.effects.reverb.size, 0.202)
-	check("reverb default", p.effects.reverb.level, nil)
-	check("compressor", p.tg[0].compressor, false)
-	check("compressor, TG left out", p.tg[TGs - 1].compressor, false)
 
 	-- Assignments rather than a returned table
-	p, hc, w = parse([[ tg = { { volume = 1 } }; reverb = { level = 5 } ]])
+	p, hc, w = parse([[ tg = { { volume = 1 } } ]])
 	check("globals: volume", p.tg[0].volume, 1)
-	check("globals: reverb", p.effects.reverb.level, 0.0505)
 
-	-- The effects: kept as they are (fx.apply checks them); an earlier
-	-- version's reverb is not read if effects has one
+	-- The effects: kept as they are (fx.apply checks them)
 	p, hc, w = parse([[ return { effects = { delay = { level = 0.3 }, reverb = { type = "dattorro" } },
-				     reverb = { size = 20 }, tg = { { compressor = true } }, compressor = false } ]])
+				     tg = { { compressor = false } } } ]])
 	check("effects", p.effects.delay.level, 0.3)
-	check("effects: reverb", p.effects.reverb.type .. " " .. tostring(p.effects.reverb.size), "dattorro nil")
-	check("effects: TG's own compressor", tostring(p.tg[0].compressor) .. " " .. tostring(p.tg[1].compressor), "true false")
+	check("effects: reverb", p.effects.reverb.type, "dattorro")
+	check("effects: TG's own compressor", tostring(p.tg[0].compressor) .. " " .. tostring(p.tg[1].compressor), "false true")
 
-	-- Values that are not valid: the default, and a warning
+	-- Values that are not valid: the default, and a warning; numbers out
+	-- of range are kept to it; names that are not settings are warned of
 	p, hc, w = parse([[
 		return {
-			tg = { { volume = -1, detune = 2.5, channel = "all", mono = "yes", voice_data = 5 } },
-			reverb = { size = "big" },
+			tg = { { volume = -1, detune = 2.5, channel = "all", mono = "yes", voice_data = 5,
+				 note_shift = 30, portamento = { mode = 1 }, mod_wheel = { target = 3 }, colour = "red" },
+			       { channel = 17 }, { channel = 0 } },
 		}
 	]])
-	check("bad volume", p.tg[0].volume, 100)
+	check("low volume", p.tg[0].volume, 0)
+	check("high shift", p.tg[0].note_shift, 24)
 	check("bad detune", p.tg[0].detune, 0)
 	check("bad channel", p.tg[0].channel, "off")
+	check("channel 17", p.tg[1].channel, "off")
+	check("channel 0", p.tg[2].channel, "off")
 	check("bad bool", p.tg[0].mono, false)
+	check("bad choice", p.tg[0].portamento.mode, "fingered")
 	check("bad voice data", p.tg[0].voice_data, "")
-	check("bad: warnings", w, "channel, volume, detune, mono, voice_data, reverb.size")
+	local list = {}
+	for item in w:gmatch("[^,]+") do list[#list + 1] = item:match("^%s*(.-)%s*$") end
+	table.sort(list)
+	check("bad: warnings", table.concat(list, ", "),
+	      "tg[1].channel, tg[1].colour (not a setting), tg[1].detune, tg[1].mod_wheel.target (not a setting), "
+	      .. "tg[1].mono, tg[1].note_shift (kept to its range), tg[1].portamento.mode, "
+	      .. "tg[1].voice_data, tg[1].volume (kept to its range), tg[2].channel, tg[3].channel")
 
 	-- Errors
 	p, hc, w, e = parse("return { tg = ")
@@ -121,7 +126,7 @@ function M.run(log)
 			tg = {
 				{ voice = 32, channel = 16, volume = 127, pan = 0, detune = -99,
 				  note_low = 36, note_high = 96, note_shift = -24, mono = true,
-				  voice_data = "00 01 02" },
+				  voice_data = "00 01 02", response = { velocity = { power = 1.5 } } },
 				{ channel = "omni" },
 			},
 			effects = { reverb = { enabled = false, diffusion = 0.5, dattorro = { predelay = 12.5 } } },
@@ -143,6 +148,8 @@ function M.run(log)
 	check("saved: dattorro", q.effects.reverb.dattorro.predelay, 12.5)
 	check("saved: compressor", tostring(q.tg[0].compressor) .. " " .. tostring(q.tg[1].compressor), "true false")
 	check("saved: delay send", q.tg[1].delay_send, 20)
+	check("saved: response table", q.tg[0].response.velocity.power, 1.5)
+	check("saved: only what differs", text:find("cutoff") == nil and text:find("{},\t%-%- TG 3") ~= nil, true)
 	check("saved: scripts", root.scripts.arp.rate, 4)
 	check("saved: scripts list", table.concat(root.scripts.arp.pattern, ","), "1,3,5")
 	check("saved: scripts string", root.scripts["odd key"], "a \"b\"\n")

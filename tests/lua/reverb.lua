@@ -104,7 +104,7 @@ function M.run(log)
 	check("settings: decay", hidden("decay"), 530)
 	local _, w2 = config.resolve({ reverb = { type = "spring", dattorro = { size = "big" } } })
 	check("bad settings", table.concat(w2, "; "),
-	      "reverb.type: \"spring\" is not plate or dattorro; reverb.dattorro.size: \"big\" is not a number")
+	      "reverb.type: \"spring\" is not one of plate, dattorro; reverb.dattorro.size: \"big\" is not a number from 0.25 to 2")
 	local _, w3 = config.resolve({ reverb = { dattorro = { echo = 1 } } })
 	check("unknown setting", table.concat(w3, "; "), "reverb.dattorro.echo: not a setting")
 

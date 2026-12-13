@@ -61,7 +61,8 @@ fi
 # The settings: src/config/minidexed.lua's (the defaults), with the null sound
 # device and the given changes, in the names of the old ini (the porting
 # script applies them)
-sets=(--set "SoundDevice=${SD_SOUND:-null}")
+# (and the debug log lines the tests read)
+sets=(--set "SoundDevice=${SD_SOUND:-null}" --set 'debug.log="debug"')
 for kv in "$@"; do sets+=(--set "$kv"); done
 python3 "$REPO/tools/ini2lua.py" config --defaults "${sets[@]}" -o "$OUT/minidexed.lua"
 

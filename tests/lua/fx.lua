@@ -22,7 +22,7 @@ end
 
 local function route_text(r)
 	local t = {}
-	for _, s in ipairs(r) do t[#t + 1] = table.concat(s, ">") end
+	for _, s in ipairs(r) do t[#t + 1] = table.concat({ s.effect, s.from, s.to }, ">") end
 	return table.concat(t, " ")
 end
 
@@ -55,7 +55,8 @@ function M.run(log)
 	check("dattorro has no enabled", fx.find("dattorro", "enabled") and select(2, fx.find("dattorro", "enabled")), nil)
 
 	-- The settings rows (lua/config.lua) mirror the tables: each
-	-- parameter has one, of its kind, with its default
+	-- parameter has one, of its kind, with its default and its range or
+	-- choices
 	local rows = {}
 	for _, r in ipairs(config.schema) do rows[r[1]] = r end
 	local bad = {}
@@ -63,7 +64,7 @@ function M.run(log)
 		for _, p in ipairs(e.params) do
 			local path = e.section .. "." .. p.name
 			local r = rows[path]
-			local kind = p.switch and "bool" or p.choices and "reverb" or "real"
+			local kind = p.switch and "bool" or p.choices and "choice" or "real"
 			local default = fx.to_file(p, p.default)
 			if not r then
 				bad[#bad + 1] = path .. ": no row"
@@ -72,6 +73,11 @@ function M.run(log)
 			elseif type(default) == "number" and math.abs(r[3] - default) > 1e-6
 			       or type(default) ~= "number" and r[3] ~= default then
 				bad[#bad + 1] = path .. ": default " .. tostring(r[3]) .. ", C++ " .. tostring(default)
+			elseif kind == "real" and (math.abs(r.min - p.min) > 1e-6 or math.abs(r.max - p.max) > 1e-6) then
+				bad[#bad + 1] = ("%s: %s to %s, C++ %s to %s"):format(path, tostring(r.min),
+					tostring(r.max), tostring(p.min), tostring(p.max))
+			elseif kind == "choice" and table.concat(r.choices, ",") ~= table.concat(p.choices, ",") then
+				bad[#bad + 1] = path .. ": choices " .. table.concat(r.choices, ",")
 			end
 			rows[path] = nil
 		end
@@ -103,15 +109,17 @@ function M.run(log)
 
 	-- The route
 	check("default route", route_text(fx.route()), route_text(fx.DefaultRoute))
-	check("route set", fx.route { { "eq", "main", "main" }, { "reverb", "delay", "main" },
-				      { "delay", "reverb", "reverb" } }, true)
+	check("route set", fx.route {
+		{ effect = "eq", from = "main", to = "main" },
+		{ effect = "reverb", from = "delay", to = "main" },
+		{ effect = "delay", from = "reverb", to = "reverb" } }, true)
 	check("route now", route_text(fx.route()), "eq>main>main reverb>delay>main delay>reverb>reverb")
 	check("empty route", fx.route {}, true)
 	check("empty route now", route_text(fx.route()), "")
-	check("insert to another bus", fx.route { { "chorus", "main", "reverb" } }, nil)
-	check("twice", fx.route { { "delay", "delay", "main" }, { "delay", "main", "main" } }, nil)
-	check("dattorro", fx.route { { "dattorro", "reverb", "main" } }, nil)
-	check("bad bus", fx.route { { "delay", "aux", "main" } }, nil)
+	check("insert to another bus", fx.route { { effect = "chorus", from = "main", to = "reverb" } }, nil)
+	check("twice", fx.route { { effect = "delay", from = "delay", to = "main" }, { effect = "delay", from = "main", to = "main" } }, nil)
+	check("dattorro", fx.route { { effect = "dattorro", from = "reverb", to = "main" } }, nil)
+	check("bad bus", fx.route { { effect = "delay", from = "aux", to = "main" } }, nil)
 	check("too long", fx.route { {}, {}, {}, {}, {}, {}, {}, {}, {} }, nil)
 	check("unchanged", route_text(fx.route()), "")
 	check("default again", fx.route(fx.DefaultRoute), true)
@@ -202,11 +210,11 @@ function M.run(log)
 	learn.target(nil)
 
 	-- The route in the settings
-	local c, w = config.resolve({ sound = { effects_route = { { "eq", "main", "main" } } } })
+	local c, w = config.resolve({ sound = { effects_route = { { effect = "eq", from = "main", to = "main" } } } })
 	check("route setting", #w .. " " .. route_text(c.sound.effects_route), "0 eq>main>main")
 	local _, w2 = config.resolve({ sound = { effects_route = { { "eq", "main" } } } })
 	check("bad route setting", table.concat(w2, "; "),
-	      "sound.effects_route: a table is not a list (8 at most) of { effect, from bus, to bus }")
+	      "sound.effects_route: a table is not a list (8 at most) of { effect = , from = , to = }")
 	check("no route setting", config.resolve({}).sound.effects_route, nil)
 
 	-- Put back

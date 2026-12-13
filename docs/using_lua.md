@@ -297,12 +297,14 @@ named ones):
 ```lua
 local response = require "response"
 response.set(0, "velocity", "soft")                   -- light touch plays louder
-response.set(0, "breath_control", "points 0 0 20 0 127 127")  -- a dead zone
-response.set(0, "aftertouch", "power 2.5")
+response.set(0, "breath_control", { { 0, 0 }, { 20, 0 }, { 127, 127 } })  -- a dead zone
+response.set(0, "mod_wheel", { { 0, 0 }, { 64, 100 }, { 127, 127 }, interp = "cubic" })
+response.set(0, "aftertouch", { power = 2.5 })
 print(response.get(0, "velocity"))
 ```
 
-`response.table(text)` gives the 128 values, to check a curve before using it.
+A table's `interp` is `"linear"` (the default), `"cubic"` or `"step"`.
+`response.table(value)` gives the 128 values, to check a curve before using it.
 
 The named curves are point tables in `response.Named`, interpolated by the same code as
 `curves.play` (`"step"`, `"linear"` or `"cubic"`). A script can change them or add its
@@ -639,7 +641,11 @@ A broken script can't take the instrument down:
 - **An error in a handler** is logged, and that handler is removed. The other handlers
   and the built-in MIDI handling carry on.
 - **An error while loading** means the script is skipped, and nothing it hooked in stays.
-- **Code that runs too long** (`lua.watchdog_stop`, 1 s by default) is stopped.
+- **Code that runs too long** (`lua.watchdog_stop`, 1 s by default) is stopped. For this,
+  scripts run in LuaJIT's interpreter, not compiled (`scripts.Compile = false`): compiled
+  code is faster but the watchdog cannot stop a compiled loop. A script that needs the
+  speed, and is trusted not to hang, can set `scripts.Compile = true` in
+  `SD:/lua/startup.lua` (or `modules = { scripts = { Compile = true } }` in the settings).
 - **All Notes Off and System Reset** always work, because they are handled before any
   script sees them. System Reset also cancels all scheduled tasks and curves.
 - **Safe mode** gives a clean start: a full reset that loads no user scripts. Send
@@ -697,6 +703,11 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
   - `hooks`, `sched`, `curves` and `actions`;
   - `synth`, `midi`, `menu`, `performance` and `display`;
   - `config.current`: the settings (`config.set` changes one while running).
+- **Module constants:** a module's constants (an upper-case name, such as
+  `pckeyboard.Velocity` or `cpuguard.Slow`) can be set without changing the module, from
+  the `modules` setting in `minidexed.lua`:
+  `modules = { pckeyboard = { Velocity = 90 }, menu = { MessageTime = 2000000 } }`.
+  A value must have the type of the one it replaces.
 - **Replacing a module:** the modules are built into the kernel, and the card has no
   copies of them. To change one without rebuilding, copy its source file from `src/lua/`
   into `SD:/lua/`, keeping its folder (`src/lua/menu.lua` goes to `SD:/lua/menu.lua`),

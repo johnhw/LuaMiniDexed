@@ -14,16 +14,51 @@ local new = require "perf"
 local datafile = require "datafile"
 
 local TGs = 16
+local bit = require "bit"
+
+-- Each old TG setting from a TG in the new form, as the old loader had it
+-- in memory; and what the old value is meant to become (numbers kept to
+-- the new ranges, a target's three bits, a mode 0 or 1)
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+local function ranged(path, delta)
+	delta = delta or 0
+	local s = new.by_path[path]
+	return function(tg) return new.lookup(tg, path) + delta end,
+	       function(v) return clamp(v, s.min + delta, s.max + delta) end
+end
+local function flag(path)
+	return function(tg) return new.lookup(tg, path) and 1 or 0 end,
+	       function(v) return v ~= 0 and 1 or 0 end
+end
+local function target(c)
+	return function(tg)
+		local t = tg[c]
+		return (t.pitch and 1 or 0) + (t.amplitude and 2 or 0) + (t.eg_bias and 4 or 0)
+	end, function(v) return bit.band(v, 7) end
+end
+local function same_value(path, f)
+	return function(tg) return f and f(new.lookup(tg, path)) or new.lookup(tg, path) end,
+	       function(v) return v end
+end
+local Old = {
+	BankNumber = { ranged "bank" }, VoiceNumber = { ranged("voice", -1) },
+	MIDIChannel = { same_value("channel", function(v) return new.memory("channel", v) end) },
+	Volume = { ranged "volume" }, Pan = { ranged "pan" }, Detune = { ranged "detune" },
+	Cutoff = { ranged "cutoff" }, Resonance = { ranged "resonance" },
+	NoteLimitLow = { ranged "note_low" }, NoteLimitHigh = { ranged "note_high" },
+	NoteShift = { ranged "note_shift" }, ReverbSend = { ranged "reverb_send" },
+	PitchBendRange = { ranged "pitch_bend.range" }, PitchBendStep = { ranged "pitch_bend.step" },
+	PortamentoMode = { same_value("portamento.mode", function(v) return v == "full_time" and 1 or 0 end),
+			   function(v) return v ~= 0 and 1 or 0 end },
+	PortamentoGlissando = { flag "portamento.glissando" },
+	PortamentoTime = { ranged "portamento.time" },
+	VoiceData = { same_value "voice_data" }, MonoMode = { same_value "mono" },
+	ModulationWheelRange = { ranged "mod_wheel.range" }, ModulationWheelTarget = { target "mod_wheel" },
+	FootControlRange = { ranged "foot_control.range" }, FootControlTarget = { target "foot_control" },
+	BreathControlRange = { ranged "breath_control.range" }, BreathControlTarget = { target "breath_control" },
+	AftertouchRange = { ranged "aftertouch.range" }, AftertouchTarget = { target "aftertouch" },
+}
 local kinds = {}
-local paths = {}		-- [old name] = the new path
-for _, s in ipairs(new.tg_schema) do
-	local name = new.IniNames[s[1]]
-	if name then kinds[name], paths[name] = { s[1], name, s[2] }, s[1] end
-end
--- A TG's setting in the new form, as the old loader had it in memory
-local function new_value(tg, name)
-	return new.memory(kinds[name][3], new.lookup(tg, paths[name]))
-end
 for _, s in ipairs(old.global_settings) do kinds[s[1]] = s end
 
 -- The old globals from the new form: the compressor is each TG's (TG 1's
@@ -41,7 +76,6 @@ local function legacy(p, name)
 	local v = r[g[1]]
 	return v and math.floor(v * 99 + 0.5) or g[2]
 end
-
 local files, failed, same, allowed, skipped, serialized = 0, 0, 0, 0, 0, 0
 for ini in io.lines(work .. "/list") do
 	files = files + 1
@@ -66,12 +100,14 @@ for ini in io.lines(work .. "/list") do
 			failed = failed + 1
 			print(("%s: has_channels old %s, new %s"):format(ini, tostring(hco), tostring(hcn)))
 		end
-		local function compare(name, key, want, got)
+		local function compare(name, key, want, got, intended)
 			local s = kinds[name]
 			if want == got then
 				same = same + 1
-			elseif raw[key] == "" and s[3] ~= "string" then
+			elseif raw[key] == "" and not (s and s[3] == "string") and name ~= "VoiceData" then
 				allowed = allowed + 1	-- empty: the default
+			elseif intended and intended(want) == got then
+				allowed = allowed + 1	-- kept to the new range
 			else
 				failed = failed + 1
 				print(("%s: %s: old %s, new %s"):format(ini, key, tostring(want), tostring(got)))
@@ -79,7 +115,8 @@ for ini in io.lines(work .. "/list") do
 		end
 		for t = 0, TGs - 1 do
 			for name in pairs(po.tg[t]) do
-				compare(name, name .. (t + 1), po.tg[t][name], new_value(pn.tg[t], name))
+				local o = assert(Old[name], name)
+				compare(name, name .. (t + 1), po.tg[t][name], o[1](pn.tg[t]), o[2])
 			end
 		end
 		for _, s in ipairs(old.global_settings) do
@@ -97,6 +134,6 @@ for ini in io.lines(work .. "/list") do
 		end
 	end
 end
-print(("%d files: %d settings the same, %d changed as intended (empty numbers), %d different; %d not loaded before (nor converted); %d written as perf.serialize does")
+print(("%d files: %d settings the same, %d changed as intended (empty numbers, kept to range), %d different; %d not loaded before (nor converted); %d written as perf.serialize does")
 	:format(files, same, allowed, failed, skipped, serialized))
 os.exit(failed == 0 and 0 or 1)

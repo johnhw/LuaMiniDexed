@@ -13,8 +13,10 @@
 #   noaddr     neither DHCP nor an address: DHCP, as above
 #   minimal    static address, FTP off, syslog on without a server
 #   nodevice   ethernet, but no network device
-#   badtype    an unknown NetworkType
 #   disabled   NetworkEnabled=0
+#
+# An unknown network.type is refused by the settings (lua/config.lua, the
+# configlua test), and so never reaches the bring-up.
 #
 # QEMU's usb-net does not receive with Circle without a patched QEMU (see
 # circle/doc/qemu.txt), so the protocols themselves are not exercised.
@@ -36,13 +38,12 @@ settings() {
 	noaddr)   echo "NetworkEnabled=1 NetworkType=ethernet NetworkDHCP=0 NetworkIPAddress= NetworkSubnetMask=" ;;
 	minimal)  echo "NetworkEnabled=1 NetworkType=ethernet NetworkDHCP=0 $STATIC NetworkFTPEnabled=0 NetworkSyslogEnabled=1 NetworkSyslogServerIPAddress=" ;;
 	nodevice) echo "NetworkEnabled=1 NetworkType=ethernet NetworkDHCP=0 $STATIC" ;;
-	badtype)  echo "NetworkEnabled=1 NetworkType=token-ring NetworkDHCP=1" ;;
 	disabled) echo "NetworkEnabled=0" ;;
 	esac
 }
 
 STATUS=0
-for case in ${CASES:-static dhcp noaddr minimal nodevice badtype disabled}; do
+for case in ${CASES:-static dhcp noaddr minimal nodevice disabled}; do
 	OPTS="-a trace=68"			# net and lcd
 	[ $case == nodevice ] || OPTS="$OPTS -n none"
 	CMD=$TESTS/cmd/net-link.cmd

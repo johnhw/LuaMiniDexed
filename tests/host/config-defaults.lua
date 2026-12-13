@@ -22,6 +22,8 @@ for _, row in ipairs(dofile(cpp_file)) do
 	local path, want = row[1], row[2]
 	local got = lookup(resolved, path)
 	n = n + 1
+	-- nil is none: C++'s 0 (a pin, an address) or SPI_INACTIVE (255)
+	if got == nil and (want == 0 or (path == "spi.bus" and want == 255)) then got = want end
 	if got ~= want then
 		failed = failed + 1
 		print(("%s: C++ %s, config.lua %s"):format(path, tostring(want), tostring(got)))
