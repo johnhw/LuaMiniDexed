@@ -319,6 +319,8 @@ local function apply(p)
 	else
 		midi.set_thru(1, midi.thru_settings[1][1], midi.thru_settings[1][2])
 	end
+	require("tempo").apply(p.tempo)	-- the performance's tempo, else the settings'
+	require("modmatrix").set(p.mod)	-- its modulation (none if it has none)
 	if M.fade_ms > 0 then N.md_fade(1, M.fade_ms) end
 	S.display_changed()
 	if not booted then
@@ -426,6 +428,8 @@ local function gather(step)
 	if thru[1] ~= set[1] or thru[2] ~= set[2] then
 		p.midi_thru.from, p.midi_thru.to = thru[1], thru[2]
 	end
+	p.tempo = require("tempo").saved()
+	p.mod = require("modmatrix").get()
 	local extra = {}
 	hooks.run("performance.save", p, extra)
 	return p, extra

@@ -13,6 +13,9 @@
 --   curves.applied(target, tg)   the value applied now (nil if unknown)
 --   curves.eval(points, interp, loop, ms)   a curve's value at a time
 --   curves.stop_owner(name), curves.stop_all()
+--   curves.target_id(target, tg)  C++'s ids of a target (for modmatrix.lua)
+--   curves.claim(owner)           a free slot, marked as the owner's until
+--                                 stopped (nil if none)
 --
 -- Targets and their ranges: cutoff, resonance, volume, pan, reverb_send,
 -- delay_send (per TG), master_volume, reverb_level: 0..1; pitch_bend (per
@@ -68,6 +71,8 @@ local function target_id(target, tg)
 	if param then return M.TargetFX, effect.id * 256 + param.id end
 end
 
+M.target_id = target_id
+
 function M.state(slot)
 	local value, time = ffi.new("float[1]"), ffi.new("float[1]")
 	local s = native.md_curve_state(slot - 1, value, time)	-- (C++'s from 0)
@@ -77,7 +82,16 @@ end
 
 local function free_slot()
 	for slot = 1, M.Slots do
-		if not M.state(slot) then return slot end
+		if owners[slot] == nil and not M.state(slot) then return slot end
+	end
+end
+
+function M.claim(owner)
+	for slot = 1, M.Slots do
+		if owners[slot] == nil and not M.state(slot) then
+			owners[slot] = owner
+			return slot
+		end
 	end
 end
 

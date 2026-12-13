@@ -82,6 +82,16 @@ function M.list()
 	return t
 end
 
+-- Everything a script hooked in or started goes with it
+local function release(name)
+	hooks.remove_owner(name)
+	require("sched").cancel_owner(name)
+	require("tempo").cancel_owner(name)
+	require("modmatrix").remove_owner(name)
+	require("curves").stop_owner(name)
+	require("actions").remove_owner(name)
+end
+
 function M.unload(name)
 	local s = loaded[name]
 	if not s then return nil, "not loaded: " .. tostring(name) end
@@ -92,10 +102,7 @@ function M.unload(name)
 			log("%s: unload failed: %s", name, tostring(err))
 		end
 	end
-	hooks.remove_owner(name)
-	require("sched").cancel_owner(name)
-	require("curves").stop_owner(name)
-	require("actions").remove_owner(name)
+	release(name)
 	loaded[name] = nil
 	for i = #order, 1, -1 do
 		if order[i] == name then table.remove(order, i) end
@@ -124,10 +131,7 @@ function M.load(name, source, from)
 	local ok, result = xpcall(chunk, debug.traceback, name)
 	hooks.owner = previous
 	if not ok then
-		hooks.remove_owner(name)
-		require("sched").cancel_owner(name)
-		require("curves").stop_owner(name)
-		require("actions").remove_owner(name)
+		release(name)
 		require("fault").signal()
 		log("%s failed: %s", name, tostring(result))
 		return nil, result

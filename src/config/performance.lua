@@ -50,6 +50,8 @@
 --   voice_data                 default ""; the voice itself: 156 hex bytes ("5F 1D 14 ...") or a voice table (lua/patch.lua); empty: the bank's voice
 -- effects = { reverb = { size = 0.8, ... }, delay = { ... }, ... }: what
 -- differs from the settings (their reverb, delay, chorus and eq sections).
+-- tempo = 96: this performance's tempo (beats a minute); left out: the settings'.
+-- mod = { lfos = { ... }, routes = { ... } }: its modulation (lua/modmatrix.lua).
 -- tools/ini2lua.py converts the performance.ini files of older versions.
 return {
 	tg = {

@@ -25,8 +25,8 @@
 -- Panic messages are handled before any script sees them, so that they
 -- always work: All Sound Off (CC 120), Reset All Controllers (CC 121) and
 -- All Notes Off (CC 123) on their channel, and System Reset (FF) for every
--- TG; System Reset also cancels every timed task (sched.lua) and stops
--- every curve (curves.lua). Scripts then
+-- TG; System Reset also cancels every timed task (sched.lua, tempo.lua) and stops
+-- every curve (curves.lua) and clears the modulation (modmatrix.lua). Scripts then
 -- get the midi.panic hook (to clear their own state, such as held notes);
 -- the other hooks do not see these messages.
 --
@@ -696,6 +696,8 @@ local function panic(device, data, n, input)
 	if status == SystemReset then
 		if N.md_mute(-1) == 1 then N.md_mute(0) end	-- muted (actions.lua): heard again
 		require("sched").cancel_all()	-- no delayed note plays after it
+		require("tempo").cancel_all()
+		require("modmatrix").clear()	-- no modulation (a performance sets it again)
 		require("curves").stop_all()	-- the settings apply again
 	end
 	if hook_lists["midi.panic"] then
@@ -761,10 +763,17 @@ local function dump(data, n, cable)
 end
 
 local activity = display.activity
+local tempo_in = require("tempo").midi_in
 local function handle(event, data, n)
 	if settings.dump then dump(data, n, event.cable) end
 	if event.late ~= 0 then return end	-- Lua was busy: too late to play
-	local kind = rshift(data[0], 4)
+	local status = data[0]
+	if status >= 0xF8 then				-- clock, start, stop... (tempo.lua)
+		tempo_in(status, event.time)
+	elseif status == 0xF2 and n >= 3 then		-- song position
+		tempo_in(status, event.time, data[1], data[2])
+	end
+	local kind = rshift(status, 4)
 	if (kind == NoteOn or kind == NoteOff) and n >= 3 then
 		record(event.time)
 		activity("note")

@@ -202,6 +202,65 @@ commands.sched = { function()
 	end
 end, "", "the timed tasks (sched.lua)" }
 
+commands.tempo = { function(args)
+	local tempo = require "tempo"
+	local what = args[1]
+	if tonumber(what) then
+		tempo.set_bpm(tonumber(what))
+	elseif what == "start" or what == "stop" or what == "continue" then
+		if not tempo[what]() then return nil, "the MIDI clock drives the beat" end
+	elseif what then
+		return nil, "usage: tempo [BPM|start|stop|continue]"
+	end
+	log("tempo: %.1f bpm, %s, beat %.2f, %s, %d tasks", tempo.bpm(), tempo.source(),
+	    tempo.beat(), tempo.running() and "running" or "stopped", #tempo.list())
+end, "[BPM|start|stop|continue]", "the tempo and beat (tempo.lua); set the bpm, or start or stop" }
+
+commands.mod = { function(args, rest)
+	local modmatrix = require "modmatrix"
+	local what = args[1]
+	if what == "clear" then
+		modmatrix.clear()
+	elseif what == "add" then
+		-- mod add SOURCE TARGET [DEPTH [TG]]
+		local r, err = modmatrix.route { source = args[2], target = args[3],
+						 depth = tonumber(args[4]), tg = tonumber(args[5]) }
+		if not r then return nil, err end
+	elseif what == "lfo" then
+		-- mod lfo N SHAPE RATE|RATEb (b: beats a cycle) | mod lfo N off
+		local n = tonumber(args[2])
+		if args[3] == "off" then return modmatrix.lfo(n, nil) end
+		local rate, beats = args[4] or "", nil
+		if rate:match("b$") then beats, rate = tonumber(rate:sub(1, -2)), nil
+		else rate = tonumber(rate) end
+		local ok, err = modmatrix.lfo(n, { shape = args[3], rate = rate, beats = beats })
+		if not ok then return nil, err end
+	elseif what == "set" then
+		-- mod set { routes = { ... } }: a Lua table, as a performance has it
+		local chunk, err = loadstring("return " .. rest:gsub("^%s*set%s*", ""), "=mod")
+		if not chunk then return nil, err end
+		setfenv(chunk, {})
+		local ok, m = pcall(chunk)
+		if not ok then return nil, m end
+		for _, w in ipairs(modmatrix.set(m)) do log("mod: %s: ignored", w) end
+	elseif what then
+		return nil, "usage: mod [clear | add SOURCE TARGET [DEPTH [TG]] | lfo N SHAPE HZ|BEATSb | lfo N off | set TABLE]"
+	end
+	local datafile = require "datafile"
+	for i, r in ipairs(modmatrix.routes()) do
+		local s = r.spec
+		log("mod route %d: %s -> %s%s depth %g%s (%s)", i, s.source, s.target,
+		    s.tg and (" TG " .. datafile.serialize(s.tg)) or "", s.depth or 1,
+		    s.channel and (" ch " .. s.channel) or "",
+		    r.owner == false and "performance" or tostring(r.owner))
+	end
+	for _, t in ipairs(modmatrix.targets()) do
+		log("mod target %s%s: %s (setting %.3f)", t[1], t[2] and (" TG" .. t[2]) or "",
+		    t[3] and ("%.3f"):format(t[3]) or "-", t[4] or 0)
+	end
+end, "[clear|add SOURCE TARGET [DEPTH [TG]]|lfo N SHAPE HZ|BEATSb|set TABLE]",
+   "the modulation matrix (modmatrix.lua): its routes and what they move" }
+
 commands.raw = { function(args)
 	local device = args[1]
 	if not device or not args[2] then return nil, "usage: raw DEVICE HEX..." end

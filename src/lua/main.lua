@@ -51,6 +51,8 @@ local hooks = require "hooks"
 local scripts = require "scripts"
 local fault = require "fault"
 local sched = require "sched"
+local tempo = require "tempo"
+local modmatrix = require "modmatrix"
 
 local M = {}
 
@@ -158,6 +160,7 @@ M.boot = {
 		ui.start(cfg)
 		menu.start(cfg)
 		require("learn").start()	-- the CCs learnt before
+		tempo.configure(cfg)
 		performance.start(cfg)
 	end },
 	{ "tuning", function(cfg)	-- tuning.scale, .keymap, .offset
@@ -272,6 +275,8 @@ function M.tick()
 	end
 	call("events", events.drain)
 	call("sched", sched.run)	-- timed tasks (sched.lua)
+	call("tempo", tempo.run)	-- tasks timed in beats, MIDI clock out (tempo.lua)
+	call("modmatrix", modmatrix.run)	-- modulation (modmatrix.lua)
 	call("performance", performance.tick)
 	call("ui", ui.tick)
 	if hooks.lists.tick then hooks.run("tick", t0) end

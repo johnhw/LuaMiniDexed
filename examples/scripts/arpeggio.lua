@@ -5,24 +5,26 @@
 -- Menu: Arpeggio (at the end of the main menu)
 --   Mode      Off, Up, Down, Up/Down, Random or Played (the order the
 --             keys went down)
---   Tempo     beats a minute, 40-300
 --   Steps     notes a beat: 1 (quarter notes), 2 (eighths), 3 (triplets)
 --             or 4 (sixteenths)
 --   Octaves   the pattern repeats this many octaves up, 1-4
 --   Gate      how long each note sounds, as a % of a step
 --
--- The settings are saved with the performance (a performance saved with
--- it off turns it off). The notes go out on the channel of the last key
+-- The steps follow the tempo (tempo.lua: MIDI menu > Tempo, or the MIDI
+-- clock that comes in), on its grid, swung by tempo.swing. The settings
+-- are saved with the performance (a performance saved with it off turns
+-- it off). The notes go out on the channel of the last key
 -- pressed. MIDI System Reset turns it off.
 
 local hooks = require "hooks"
 local menu = require "menu"
 local midi = require "midi"
 local sched = require "sched"
+local tempo = require "tempo"
 
 local Modes = { "Off", "Up", "Down", "Up/Down", "Random", "Played" }
 
-local cfg = { mode = 1, tempo = 120, steps = 2, octaves = 1, gate = 50 }
+local cfg = { mode = 1, steps = 2, octaves = 1, gate = 50 }
 
 local held = {}			-- the keys held, in the order pressed
 local channel = 1		-- the channel of the last key pressed (1-16)
@@ -64,7 +66,15 @@ local function pattern()
 	return notes
 end
 
-local function step()
+local early = nil		-- the beat of a note played at once (a key went down)
+
+-- A step: beat is the grid's (nil: at once, for a key that went down)
+local function step(beat)
+	if beat and early and beat - early < 0.5 / cfg.steps then
+		early = nil		-- just played at once: this step is skipped
+		return
+	end
+	early = nil
 	release()
 	if #held == 0 then return end
 	local notes = pattern()
@@ -78,7 +88,7 @@ local function step()
 	midi.play(0x90 + channel - 1, n[1], n[2])	-- (a status byte: channels from 0)
 	local this = { channel, n[1] }
 	sounding = this
-	local gate = 60000 / cfg.tempo / cfg.steps * cfg.gate / 100
+	local gate = tempo.ms(1 / cfg.steps) * cfg.gate / 100
 	sched.after(gate, function()
 		if sounding == this then release() end
 	end)
@@ -88,7 +98,7 @@ end
 local function restart()
 	if task then task:cancel() task = nil end
 	release()
-	if on() then task = sched.every(60000 / cfg.tempo / cfg.steps, step) end
+	if on() then task = tempo.every(1 / cfg.steps, step) end
 end
 
 hooks.on("midi.note_on", function(ch, note, vel)
@@ -96,7 +106,10 @@ hooks.on("midi.note_on", function(ch, note, vel)
 	if #held == 0 then pos = 0 end
 	held[#held + 1] = { note = note, vel = vel }
 	channel = ch
-	if #held == 1 then step() end		-- the first note at once
+	if #held == 1 then		-- the first note at once, then on the beat
+		step()
+		early = tempo.beat()
+	end
 	return true
 end)
 
@@ -132,7 +145,6 @@ end
 hooks.on("menu.build", function(menus)
 	table.insert(menus.main, menu.submenu_item("Arpeggio", {
 		item("Mode", "mode", 1, #Modes, function(v) return Modes[v] end),
-		item("Tempo", "tempo", 40, 300),
 		item("Steps", "steps", 1, 4),
 		item("Octaves", "octaves", 1, 4),
 		item("Gate", "gate", 5, 100, function(v) return v .. "%" end),

@@ -1054,6 +1054,8 @@ def performance_doc(tg_schema):
         out.append(text.rstrip())
     return out + ["-- effects = { reverb = { size = 0.8, ... }, delay = { ... }, ... }: what",
                   "-- differs from the settings (their reverb, delay, chorus and eq sections).",
+                  "-- tempo = 96: this performance's tempo (beats a minute); left out: the settings'.",
+                  "-- mod = { lfos = { ... }, routes = { ... } }: its modulation (lua/modmatrix.lua).",
                   "-- tools/ini2lua.py converts the performance.ini files of older versions."]
 
 

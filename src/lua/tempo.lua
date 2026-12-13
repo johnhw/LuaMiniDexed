@@ -1,0 +1,495 @@
+-- tempo.lua: musical time: a tempo, the position in beats, MIDI clock in
+-- and out, and tasks timed in beats (arpeggios, step sequencers, LFOs in
+-- time with the music).
+--
+--   tempo.bpm()                  the tempo now, in beats a minute (the MIDI
+--                                clock's while it drives)
+--   tempo.set_bpm(bpm)           the internal tempo (20-300)
+--   tempo.source()               what drives the beat now: "internal" or "midi"
+--   tempo.beat()                 the position in beats (quarter notes) since
+--                                the last Start; it has a fraction
+--   tempo.running()              true from Start (or Continue) to Stop
+--   tempo.start(), tempo.stop(), tempo.continue()
+--                                the transport, as MIDI's Start, Stop and
+--                                Continue; start goes back to beat 0. Only
+--                                while the internal clock drives (else false)
+--   tempo.every(beats, fn, ...)  fn(beat, ...) every beats (1/4: sixteenths),
+--                                on the grid (at whole multiples of beats);
+--                                fn returning false stops it
+--   tempo.at(beat, fn, ...)      fn(beat, ...) once, at that position
+--   tempo.after(beats, fn, ...)  fn(beat, ...) once, beats from now
+--   tempo.cancel(task)           or task:cancel(); true if it was pending
+--   tempo.ms(beats)              how long beats last at the tempo now, in ms
+--   tempo.cancel_owner(name), tempo.cancel_all(), tempo.list()
+--
+-- The settings (minidexed.lua, section tempo; a performance may set its own
+-- tempo): bpm, source, swing, clock_out.
+--
+-- Where the beat comes from (tempo.source): "internal", the tempo set;
+-- "midi", the MIDI clock that comes in (24 clocks a beat, from any device;
+-- Start goes to beat 0, Song Position moves it, Stop holds it until
+-- Continue or Start); "auto", the MIDI clock while one comes in and the
+-- internal tempo when it has stopped for tempo.ClockTimeout. The MIDI clock's
+-- tempo is measured over the last tempo.ClockAverage clocks, from the times
+-- the messages came in (not when Lua saw them), and the beat moves on
+-- smoothly between clocks.
+--
+-- Swing (tempo.swing, 50-75%): in a task every 1/2, 1/4 or 1/8 beat, each
+-- second step comes later, so the first of each pair takes swing% of the
+-- pair's time: 50 is straight, 67 a triplet feel.
+--
+-- The tasks run from the main loop (main.tick, after sched), so a task runs
+-- up to one main-loop pass late. A periodic task that fell behind (the
+-- beat jumped) goes on from the next step on its grid; the steps it missed
+-- are dropped. A task belongs to the script that was loading, or whose hook
+-- or task was running, when it was made: unloading the script cancels it.
+-- A task that raises an error is logged and cancelled. System Reset
+-- cancels every task (as sched's).
+--
+-- Clock out (tempo.clock_out, a device name): while the internal tempo
+-- drives, 24 clocks a beat go out of it, and Start, Stop and Continue.
+--
+-- Hooks: tempo.start, tempo.stop, tempo.continue (no arguments), from MIDI
+-- or from the functions above.
+--
+-- For tests, tempo.new(clock, send) makes a tempo of its own: clock returns
+-- microseconds, send(status) sends a clock message.
+
+local hooks = require "hooks"
+
+local M = {}
+
+M.MinBPM, M.MaxBPM = 20, 300
+M.PPQ = 24			-- MIDI clocks a beat
+M.ClockTimeout = 500		-- ms without a MIDI clock before "auto" goes internal
+M.ClockAverage = 24		-- MIDI clock intervals the tempo is measured over
+M.Sources = { "auto", "internal", "midi" }
+
+local Clock, Start, Continue, Stop, SongPosition = 0xF8, 0xFA, 0xFB, 0xFC, 0xF2
+local floor, ceil = math.floor, math.ceil
+
+local function log(fmt, ...)
+	print("tempo: " .. fmt:format(...))
+end
+
+local Tempo = {}
+Tempo.__index = Tempo
+
+local Task = {}
+Task.__index = Task
+
+function Task:cancel()
+	return self.tempo:cancel(self)
+end
+
+local function clamp_bpm(bpm)
+	return math.max(M.MinBPM, math.min(M.MaxBPM, bpm))
+end
+
+function M.new(clock, send)
+	local now = clock()
+	return setmetatable({
+		clock = clock, send = send,
+		set = 120, source_set = "auto", swing = 50, out = false,
+		driving = "internal",
+		t0 = now, b0 = 0,		-- internal: at time t0, beat b0
+		base = 0, count = -1,		-- MIDI: beat base at clock 0
+		last = nil, seen = nil,		-- the last clock's time; any clock message's
+		from = nil,			-- when the beat was at the last clock's
+		halted = false,			-- MIDI Stop: the clocks do not move the beat
+		gaps = {}, gap_i = 0, gap_sum = 0, gap_n = 0,
+		running_ = false,
+		tasks = {}, seq = 0, ran = 0, errors = 0,
+		out_next = nil,			-- the beat of the next clock out
+	}, Tempo)
+end
+
+---------------------------------------------------------------------------
+-- The beat
+
+-- The MIDI clock's period (us), or nil before two clocks
+function Tempo:period()
+	if self.gap_n == 0 then return nil end
+	return self.gap_sum / self.gap_n
+end
+
+function Tempo:bpm()
+	local p = self.driving == "midi" and self:period()
+	if p then return 60e6 / (p * M.PPQ) end
+	return self.set
+end
+
+function Tempo:source()
+	return self.driving
+end
+
+function Tempo:beat(now)
+	now = now or self.clock()
+	if self.driving == "midi" then
+		if self.count < 0 then return self.base end
+		local pos = self.base + self.count / M.PPQ
+		local p = self:period()
+		if p and not self.halted then
+			-- between clocks: on at the tempo, to the next clock at most
+			local f = (now - self.from) / p
+			if f > 1 then f = 1 elseif f < 0 then f = 0 end
+			pos = pos + f / M.PPQ
+		end
+		return pos
+	end
+	return self.b0 + (now - self.t0) * self.set / 60e6
+end
+
+function Tempo:running()
+	return self.running_
+end
+
+function Tempo:ms(beats)
+	return beats * 60000 / self:bpm()
+end
+
+-- The internal clock goes on from here (its beat stays where it is)
+function Tempo:anchor(now, beat)
+	self.b0, self.t0 = beat or self:beat(now), now
+end
+
+function Tempo:set_bpm(bpm)
+	assert(type(bpm) == "number" and bpm == bpm, "tempo.set_bpm: not a number")
+	local now = self.clock()
+	if self.driving == "internal" then self:anchor(now) end
+	self.set = clamp_bpm(bpm)
+	return self.set
+end
+
+---------------------------------------------------------------------------
+-- Tasks
+
+local function align(beat, period)
+	return ceil(beat / period - 1e-9) * period + 0	-- (+ 0: not -0)
+end
+
+-- Every task's next step on its grid, from beat on (the beat jumped)
+function Tempo:realign(beat)
+	for _, t in ipairs(self.tasks) do
+		if t.period then t.next = align(beat, t.period) end
+	end
+end
+
+function Tempo:add(next, period, fn, ...)
+	assert(type(fn) == "function", "tempo: not a function")
+	self.seq = self.seq + 1
+	local t = setmetatable({
+		tempo = self, next = next, period = period, fn = fn,
+		args = { n = select("#", ...), ... }, seq = self.seq,
+		owner = hooks.owner or hooks.current,
+	}, Task)
+	self.tasks[#self.tasks + 1] = t
+	return t
+end
+
+function Tempo:every(beats, fn, ...)
+	assert(type(beats) == "number" and beats > 0, "tempo.every: beats must be above 0")
+	return self:add(align(self:beat(), beats), beats, fn, ...)
+end
+
+function Tempo:at(beat, fn, ...)
+	return self:add(beat, nil, fn, ...)
+end
+
+function Tempo:after(beats, fn, ...)
+	return self:add(self:beat() + (beats or 0), nil, fn, ...)
+end
+
+function Tempo:cancel(t)
+	if not t or t.cancelled then return false end
+	t.cancelled = true
+	for i, x in ipairs(self.tasks) do
+		if x == t then
+			table.remove(self.tasks, i)
+			return true
+		end
+	end
+	return false
+end
+
+function Tempo:cancel_owner(owner)
+	local mine = {}
+	for _, t in ipairs(self.tasks) do
+		if t.owner == owner then mine[#mine + 1] = t end
+	end
+	for _, t in ipairs(mine) do self:cancel(t) end
+	return #mine
+end
+
+function Tempo:cancel_all()
+	for _, t in ipairs(self.tasks) do t.cancelled = true end
+	self.tasks = {}
+end
+
+function Tempo:list()
+	local copy = {}
+	for i, t in ipairs(self.tasks) do copy[i] = t end
+	return copy
+end
+
+-- When a task runs: its step, later if it is a swung one
+local Swung = { [0.5] = true, [0.25] = true, [0.125] = true }
+function Tempo:due(t)
+	if t.period and self.swing ~= 50 and Swung[t.period]
+	   and floor(t.next / t.period + 0.5) % 2 == 1 then
+		return t.next + t.period * (self.swing - 50) / 50
+	end
+	return t.next
+end
+
+local function before(a, b)
+	return a.due_ < b.due_ or (a.due_ == b.due_ and a.seq < b.seq)
+end
+
+---------------------------------------------------------------------------
+-- The transport
+
+function Tempo:transport(what, now)
+	if what == "start" or what == "continue" then
+		self.running_ = true
+	else
+		self.running_ = false
+	end
+	if what == "start" then self:realign(self:beat(now)) end
+	if hooks.lists["tempo." .. what] then hooks.run("tempo." .. what) end
+end
+
+local Message = { start = Start, stop = Stop, continue = Continue }
+
+-- start, stop, continue from Lua: the internal clock only
+function Tempo:control(what)
+	if self.driving ~= "internal" then return false end
+	local now = self.clock()
+	if what == "start" then
+		self:anchor(now, 0)
+		self.out_next = 0
+	end
+	if self.out then self.send(Message[what]) end
+	self:transport(what, now)
+	return true
+end
+
+---------------------------------------------------------------------------
+-- MIDI clock in
+
+function Tempo:take_midi(now)
+	if self.driving == "midi" then return end
+	self.base, self.count = self:beat(now), -1
+	self.last, self.halted = nil, false
+	self.gaps, self.gap_i, self.gap_sum, self.gap_n = {}, 0, 0, 0
+	self.driving = "midi"
+end
+
+function Tempo:release_midi(now)
+	if self.driving ~= "midi" then return end
+	self:anchor(now)
+	self.driving = "internal"
+	self.out_next = nil
+end
+
+function Tempo:add_gap(d)
+	local i = self.gap_i % M.ClockAverage + 1
+	self.gap_i = i
+	if self.gaps[i] then
+		self.gap_sum = self.gap_sum - self.gaps[i]
+	else
+		self.gap_n = self.gap_n + 1
+	end
+	self.gaps[i] = d
+	self.gap_sum = self.gap_sum + d
+end
+
+-- A MIDI real-time or song position message that came in at time t (us,
+-- this clock's time). d1, d2: Song Position's data.
+local Timing = { [Clock] = true, [Start] = true, [Continue] = true, [Stop] = true,
+		 [SongPosition] = true }
+function Tempo:midi(status, t, d1, d2)
+	-- (not Active Sensing and such: a keyboard's would hold the beat)
+	if self.source_set == "internal" or not Timing[status] then return end
+	self:take_midi(t)
+	self.seen = t
+	if status == Clock then
+		if self.last then
+			local d = t - self.last
+			if d > 0 and d < M.ClockTimeout * 1000 then
+				self:add_gap(d)
+			end
+		end
+		self.last = t
+		if not self.halted then
+			self.count, self.from = self.count + 1, t
+		end
+	elseif status == Start then
+		self.base, self.count, self.halted = 0, -1, false
+		self:transport("start", t)
+	elseif status == Continue then
+		self.halted, self.from = false, t	-- (no jump to the next clock)
+		self:transport("continue", t)
+	elseif status == Stop then
+		-- the beat holds at the last clock; Continue goes on from there
+		self.halted = true
+		self:transport("stop", t)
+	elseif status == SongPosition then
+		-- in sixteenths; the next clock is at that position
+		self.base, self.count = ((d1 or 0) + (d2 or 0) * 128) / 4, -1
+		self:realign(self.base)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Every main-loop pass
+
+function Tempo:run()
+	local now = self.clock()
+	if self.driving == "midi" and self.source_set == "auto"
+	   and (not self.seen or now - self.seen > M.ClockTimeout * 1000) then
+		self:release_midi(now)
+	end
+	local pos = self:beat(now)
+
+	if self.out and self.driving == "internal" then
+		local step = 1 / M.PPQ
+		if not self.out_next or pos - self.out_next > 1 then
+			self.out_next = align(pos, step)	-- (the beat jumped)
+		end
+		while self.out_next <= pos + 1e-9 do
+			self.send(Clock)
+			self.out_next = self.out_next + step
+		end
+	end
+
+	local tasks = self.tasks
+	if #tasks == 0 then return end
+	local due
+	for _, t in ipairs(tasks) do
+		t.due_ = self:due(t)
+		if t.due_ <= pos + 1e-9 then
+			due = due or {}
+			due[#due + 1] = t
+		end
+	end
+	if not due then return end
+	if #due > 1 then table.sort(due, before) end
+
+	for _, t in ipairs(due) do
+		if not t.cancelled then
+			local previous = hooks.current
+			hooks.current = t.owner
+			local ok, result = xpcall(t.fn, debug.traceback, t.next,
+						  unpack(t.args, 1, t.args.n))
+			hooks.current = previous
+			self.ran = self.ran + 1
+			if not ok then
+				self.errors = self.errors + 1
+				require("fault").signal()
+				log("task %s#%d failed and is cancelled: %s",
+				    t.owner or "", t.seq, tostring(result))
+				self:cancel(t)
+			elseif t.period and result ~= false and not t.cancelled then
+				t.next = t.next + t.period
+				-- more than a step behind: on from the grid's next
+				if t.next < pos - 1e-9 then t.next = align(pos, t.period) end
+			else
+				self:cancel(t)
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- The system's tempo, on sched's clock
+
+local sched = require "sched"
+local ffi = require "ffi"
+local native = require "native"
+
+local out_buf = ffi.new("uint8_t[1]")
+local function send_out(status)
+	local device = M.default.out
+	if not device then return end
+	out_buf[0] = status
+	require("midi").send(device, out_buf, 1)
+end
+
+local default = M.new(sched.now, send_out)
+M.default = default
+
+for _, name in ipairs { "bpm", "set_bpm", "source", "beat", "running", "ms",
+			"every", "at", "after", "cancel", "cancel_owner",
+			"cancel_all", "list", "run" } do
+	M[name] = function(...) return default[name](default, ...) end
+end
+function M.start() return default:control("start") end
+function M.stop() return default:control("stop") end
+function M.continue() return default:control("continue") end
+
+-- A MIDI message as it came in (midi.lua): time is the event's 32-bit
+-- microseconds
+function M.midi_in(status, time, d1, d2)
+	local now = sched.now()
+	local age = (tonumber(native.md_clock_us()) - time) % 4294967296
+	default:midi(status, now - age, d1, d2)
+end
+
+-- The settings: tempo.bpm, source, swing, clock_out
+local settings_bpm = 120
+function M.configure(cfg)
+	local t = cfg.tempo or {}
+	settings_bpm = t.bpm or 120
+	default:set_bpm(settings_bpm)
+	M.configure_source(t.source or "auto")
+	default.swing = t.swing or 50
+	default.out = t.clock_out or false
+	default.out_next = nil
+end
+
+-- A performance's tempo (perf.tempo; 0 or nil: the settings')
+function M.apply(bpm)
+	default:set_bpm(bpm and bpm > 0 and bpm or settings_bpm)
+end
+
+-- What a performance saves: the internal tempo, 0 if it is the settings'
+function M.saved()
+	return default.set ~= settings_bpm and default.set or 0
+end
+
+-- MIDI menu: Tempo (the internal bpm) and Clock (what drives the beat)
+hooks.on("menu.build", function(menus)
+	local menu = require "menu"
+	local list = menus.midi
+	list[#list + 1] = menu.value_item {
+		name = "Tempo", min = M.MinBPM, max = M.MaxBPM,
+		get = function() return floor(default.set + 0.5) end,
+		set = function(v) default:set_bpm(v) end,
+	}
+	list[#list + 1] = menu.value_item {
+		name = "Clock", min = 1, max = #M.Sources,
+		get = function()
+			for i, s in ipairs(M.Sources) do
+				if s == default.source_set then return i end
+			end
+			return 1
+		end,
+		set = function(i) M.configure_source(M.Sources[i]) end,
+		format = function(i) return M.Sources[i] end,
+	}
+end, { name = "tempo" })
+
+function M.configure_source(source)
+	default.source_set = source
+	if source == "internal" then
+		default:release_midi(default.clock())
+	elseif source == "midi" then
+		default:take_midi(default.clock())	-- held until a clock comes
+	end
+end
+
+require("config").on_change({ "tempo.bpm", "tempo.source", "tempo.swing",
+			      "tempo.clock_out" }, M.configure)
+
+return M

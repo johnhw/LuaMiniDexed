@@ -180,8 +180,8 @@ local midi = require "midi"
 hooks.on("midi.note_on", function(ch, note, vel)
   for i = 1, 3 do
     local v = math.floor(vel * 0.6 ^ i)
-    sched.after(200 * i, midi.play, 0x90 + ch, note, v)
-    sched.after(200 * i + 150, midi.play, 0x80 + ch, note, 0)
+    sched.after(200 * i, midi.play, 0x90 + ch - 1, note, v)
+    sched.after(200 * i + 150, midi.play, 0x80 + ch - 1, note, 0)
   end
 end)
 ```
@@ -201,17 +201,50 @@ local function chord(note) return { note, note + 4, note + 7 } end
 hooks.on("midi.note_on", function(ch, note, vel)
   for i, n in ipairs(chord(note)) do
     local late = 15 * (i - 1) + math.random() * 3
-    midi.play(0x90 + ch, n, math.max(1, vel - 10 * (i - 1)), late)
+    midi.play(0x90 + ch - 1, n, math.max(1, vel - 10 * (i - 1)), late)
   end
   return true    -- the key's own note is not played
 end)
 hooks.on("midi.note_off", function(ch, note)
-  for _, n in ipairs(chord(note)) do midi.play(0x80 + ch, n, 0) end
+  for _, n in ipairs(chord(note)) do midi.play(0x80 + ch - 1, n, 0) end
   return true
 end)
 ```
 
 A panic, or All Notes Off, drops the note ons still waiting.
+
+### In time with the music
+
+`tempo` keeps the beat: the internal tempo, or the MIDI clock that comes in (24 clocks
+a beat, with Start, Stop, Continue and Song Position). Its tasks are timed in beats
+(quarter notes) rather than ms, so they follow the tempo as it changes:
+
+```lua
+local tempo = require "tempo"
+
+-- A hi-hat on every sixteenth, accented on the beat
+tempo.every(1/4, function(beat)
+  local accent = beat % 1 == 0
+  midi.play(0x99, 42, accent and 110 or 60)        -- channel 10
+  sched.after(tempo.ms(1/8), midi.play, 0x89, 42, 0)
+end)
+```
+
+| Function | What it does |
+|---|---|
+| `tempo.every(beats, fn, ...)` | `fn(beat, ...)` on every multiple of `beats`; `false` stops it |
+| `tempo.at(beat, fn, ...)`, `tempo.after(beats, fn, ...)` | once |
+| `tempo.beat()` | the position in beats since Start (with a fraction) |
+| `tempo.bpm()`, `tempo.set_bpm(bpm)` | the tempo now; the internal tempo |
+| `tempo.ms(beats)` | how long that is now, in ms (for gates) |
+| `tempo.source()` | `"internal"` or `"midi"`: what drives the beat now |
+| `tempo.start()`, `stop()`, `continue()`, `running()` | the transport (sent out of `tempo.clock_out`) |
+
+The hooks `tempo.start`, `tempo.stop` and `tempo.continue` run on the transport, from MIDI
+or from the functions. `tempo.swing` (50-75) delays every second step of a task that
+runs on eighths, sixteenths or thirty-seconds. A performance can keep its own tempo.
+Tasks run from the main loop, like `sched`'s; unloading the script, or a MIDI System
+Reset, cancels them. `examples/scripts/arpeggio.lua` steps on the beat.
 
 ## Changing the sound
 
@@ -409,6 +442,45 @@ The targets are:
 - global: `master_volume`, and any effect parameter by its path, in its own units:
   `"delay.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
   `reverb_level` is `"reverb.level"`.
+
+### Modulation
+
+`modmatrix` connects sources to the same targets. Each target's value is its setting
+plus what every route to it adds, worked out every 5 ms and glided to in the audio
+loop. A performance keeps its matrix as `mod`, so a sound can carry its own LFOs and
+wheel routings:
+
+```lua
+mod = {
+  lfos = {
+    { shape = "triangle", beats = 2 },          -- lfo1: a cycle every 2 beats (tempo)
+    { shape = "sine", rate = 5 },               -- lfo2: 5 Hz
+  },
+  routes = {
+    { source = "lfo1", target = "cutoff", depth = 0.3, tg = 1 },
+    { source = "mod_wheel", target = "tune", depth = 20 },          -- cents, every TG
+    { source = "aftertouch", target = "volume", depth = -0.4, tg = { 2, 3 } },
+    { source = "cc74", target = "delay.level", depth = 0.5, channel = 2 },
+  },
+},
+```
+
+| Field | Meaning |
+|---|---|
+| `source` | `mod_wheel`, `breath`, `foot`, `expression`, `cc0`-`cc119`, `aftertouch`, `velocity`, `note` (0-1); `pitchbend`, `lfo1`-`lfo8` (-1 to 1) |
+| `target` | a curve target (above) |
+| `depth` | how far the source at 1 moves the target, in its units (negative: the other way) |
+| `tg` | a TG, a list of TGs, or left out: every TG |
+| `channel` | only the controller or notes on this channel (1-16) |
+| LFO | `shape`: `sine`, `triangle`, `saw`, `square` or `random` (a new value each cycle); `rate` in Hz, or `beats` a cycle; `phase` 0-1 |
+
+From a script, `modmatrix.route { ... }` adds a route of the script's own (it goes when the
+script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO. `modmatrix.set(m)` sets
+the performance's matrix. Nothing is written to the settings: the menus still show and
+save the settings. A MIDI System Reset clears the matrix until a performance sets it
+again. The matrix uses a curve slot per target (16 in all, shared with `curves`). The
+console's `mod` command lists the routes and what they move, and can add, set and clear
+them.
 
 ## Performances
 
@@ -671,6 +743,8 @@ the log and takes commands:
 | `set PATH VALUE` | Changes a setting while running; `set` alone lists those changed |
 | `menu goto /TG1/Note Limits/Low` | Goes to a menu item by name, as the buttons would; `menu up`, `menu select` send one event |
 | `midi umidi1 90 3C 64` | Sends a MIDI message in, as if from a device |
+| `tempo [BPM\|start\|stop]` | The tempo and the beat; sets the bpm, starts or stops |
+| `mod` | The modulation routes and what they move; `mod add lfo1 cutoff 0.3 1`, `mod lfo 1 sine 2`, `mod clear` |
 | `reset`, `reboot` | Resets or restarts |
 | `wait MS` | Waits before the next command, while everything else goes on |
 | `echo TEXT` | Writes a line to the log |

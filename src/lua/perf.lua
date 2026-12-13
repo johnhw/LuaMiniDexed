@@ -118,6 +118,7 @@ M.tg_schema = {
 M.extra_schema = {
 	{ "midi_thru.from", "string", "", doc = "MIDI thru route 1 for this performance, e.g. \"umidi1\"; empty: as the settings have it" },
 	{ "midi_thru.to", "string", "", doc = "e.g. \"ttyS1\"" },
+	{ "tempo", "real", 0, min = 0, max = 300, doc = "beats a minute for this performance (tempo.lua); 0: as the settings have it" },
 }
 
 -- The settings by path, and by synth parameter
@@ -258,7 +259,8 @@ end
 -- has_channels, warnings. perf has the file's form, every setting there
 -- and valid: { tg = { { bank = 1, voice = 1, channel = 1, ...,
 -- pitch_bend = { range = 2, step = 0 }, ... }, ... }, effects = the
--- effects table or nil, midi_thru = { from, to }, scripts = the file's
+-- effects table or nil, mod = the modulation (modmatrix.lua) or nil,
+-- midi_thru = { from, to }, scripts = the file's
 -- scripts table or nil }. TGs 1..tg_count are read. has_channels is true if any TG has a MIDI channel. step, if
 -- given, is called after each TG (to yield).
 function M.parse(root, tg_count, step)
@@ -295,6 +297,7 @@ function M.parse(root, tg_count, step)
 		if step then step() end
 	end
 	perf.effects = type(root.effects) == "table" and root.effects or nil
+	perf.mod = type(root.mod) == "table" and root.mod or nil
 	for _, s in ipairs(M.extra_schema) do
 		put(perf, s[1], get(root, s, warnings, ""))
 	end
@@ -386,6 +389,9 @@ function M.serialize(perf, tg_count, extra, step)
 	out[#out + 1] = "\t},"
 	if perf.effects and next(perf.effects) ~= nil then
 		out[#out + 1] = "\teffects = " .. datafile.serialize(perf.effects, "\t") .. ","
+	end
+	if perf.mod and next(perf.mod) ~= nil then
+		out[#out + 1] = "\tmod = " .. datafile.serialize(perf.mod, "\t") .. ","
 	end
 	for _, item in ipairs(items(M.extra_schema, perf)) do
 		out[#out + 1] = "\t" .. item_text(item)

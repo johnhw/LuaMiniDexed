@@ -259,6 +259,19 @@ midi.cc[11] = "all.expression"   -- one expression pedal for every TG
 With `controls.midi_notes = true` the actions and buttons are notes of those
 numbers instead of CCs.
 
+**Tempo:** the beat that scripts (arpeggios, sequencers, LFOs) keep time by.
+
+```lua
+tempo.bpm = 120            -- the internal tempo; a performance may set its own (tempo = 96)
+tempo.source = "auto"      -- "auto": the MIDI clock while one comes in, else the bpm;
+                           -- "internal": the bpm only; "midi": the MIDI clock only
+tempo.swing = 50           -- 50 straight, 67 a triplet feel
+tempo.clock_out = "ttyS1"  -- send the internal clock out (24 a beat, start/stop)
+```
+
+The MIDI menu has *Tempo* and *Clock* (the source). The console's `tempo` command shows
+the tempo and the beat, and sets the bpm or starts and stops the transport.
+
 A MIDI channel is 1-16, `"omni"` or `"off"`. A pin or address that is not
 connected is left out (`nil`), never 0. A number out of its range is kept to the
 range, with a warning in the log.
@@ -385,6 +398,8 @@ its range. The useful ones:
 | `response = { velocity = "soft", aftertouch = { { 0, 0 }, { 100, 127 } } }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch`. Each value is mapped through a curve before the controller's range: `"linear"` (the default), `"soft"` (more at the low end), `"hard"` (more at the high end), `"s-curve"`, a name a script defined, a list of `{ x, y }` points (0-127; straight lines through them, or add `interp = "cubic"` for a smooth curve or `"step"`), or `{ power = g }`. TG menu: Response (a table shows as Custom). |
 | `voice_data` | A full voice: 156 bytes in hex (as saved), or a voice table (see below). It overrides `bank`/`voice`, so edits are kept. |
 | `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route |
+| `tempo = 96` | This performance's tempo (see [Tempo](#midi)) |
+| `mod = { lfos = { ... }, routes = { ... } }` | This performance's modulation: LFOs and controllers moving the cutoff, the volume, an effect... (see `docs/using_lua.md`, Modulation) |
 
 When a performance loads, the sound fades out for 20 ms (`performance.fade_ms`) and back
 in, so there is no click.
