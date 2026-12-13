@@ -88,7 +88,7 @@ fi
 FAILED=()
 
 if [ $HOST = 1 ]; then
-	echo "*** Host tests of the effects"
+	echo "*** Host tests: the effects, the settings defaults"
 	log=$(mktemp)
 	for t in reverb delay chorus eq; do
 		if bash "tests/host/$t/$t-test.sh" > "$log" 2>&1; then
@@ -99,6 +99,13 @@ if [ $HOST = 1 ]; then
 			FAILED+=("host-$t")
 		fi
 	done
+	if bash tests/host/config-defaults.sh > "$log" 2>&1; then
+		echo "host config-defaults: passed"
+	else
+		echo "host config-defaults: FAILED"
+		tail -20 "$log" | sed 's/^/  /'
+		FAILED+=("host-config-defaults")
+	fi
 	rm -f "$log"
 fi
 

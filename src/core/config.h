@@ -84,10 +84,10 @@ public:
 	static const unsigned MaxUSBMIDIDevices = 4;
 #endif
 
-// The settings the C++ code reads, with their defaults (used if Lua cannot
-// load minidexed.lua). lua/config.lua reads the file, and reads, checks
-// and derives every setting, those of the Lua modules too. The defaults
-// are config.lua's.
+// The settings the C++ code reads, with their defaults (used only if no
+// config.lua loads: lua/config.lua reads the file, and reads, checks and
+// derives every setting, those of the Lua modules too). The defaults are
+// config.lua's on a Pi 4: tests/host/config-defaults.sh checks them.
 // N: unsigned, B: bool, S: string, IP: IP address (unset by default). Each
 // field: its C++ name, its path in config.load's table, its default.
 #ifdef ARM_ALLOW_MULTI_CORE
@@ -142,7 +142,7 @@ public:
 	S  (NetworkHostname,              "network.hostname",                 "MiniDexed") \
 	B  (UDPMIDIEnabled,               "network.udp_midi",                 false) \
 	IP (UDPMIDIIPAddress,             "network.udp_midi_address") \
-	N  (MasterVolume,                 "sound.master_volume",              64) \
+	N  (MasterVolume,                 "sound.master_volume",              27) \
 	N  (LuaLateNote,                  "lua.late_note",                    100)	/* ms, 0: never */ \
 	N  (LuaWatchdogStop,              "lua.watchdog_stop",                1000)	/* ms, 0: never */ \
 	N  (LuaMemoryLimit,               "lua.memory_limit",                 0)	/* MB, 0: the heap but 64 MB */ \
