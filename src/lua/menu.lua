@@ -858,10 +858,14 @@ local function show_voice_edit(tg, offset, value)
 end
 
 -- Note limits and the note filter: [param] = { state key, min, max, format }
+-- [param] = { the TG state's key, the performance file's path (the
+-- range: lua/perf.lua), the format }
+local TGRows = require("perf").by_path
 local NoteItems = {
-	low = { "note_low", 0, 127, F.note }, high = { "note_high", 0, 127, F.note },
-	shift = { "note_shift", -24, 24, F.signed }, filter = { "note_every", 1, 12, F.every },
-	filter_pos = { "note_offset", 0, 11 },
+	low = { "note_low", "note_low", F.note }, high = { "note_high", "note_high", F.note },
+	shift = { "note_shift", "note_shift", F.signed },
+	filter = { "note_every", "note_filter.every", F.every },
+	filter_pos = { "note_offset", "note_filter.offset" },
 }
 
 -- Note limits from a key: Select on Low, High or Split waits for the next
@@ -943,7 +947,8 @@ function H.notes(event)
 	end
 	local n = NoteItems[s.parameter]
 	local st = S.tg_state(tg)
-	local p = { min = n[2], max = n[3], step = 1 }
+	local row = TGRows[n[2]]
+	local p = { min = row.min, max = row.max, step = 1 }
 	if n[1] == "note_offset" then p.max = st.note_every - 1 end
 	local value = edit(event, p, st[n[1]], function(v)
 		local t = { note_low = st.note_low, note_high = st.note_high,
@@ -962,7 +967,7 @@ function H.notes(event)
 		display("TG" .. (tg + 1), item_name(), "Play a key", false, false)
 		return
 	end
-	display("TG" .. (tg + 1), item_name(), n[4] and n[4](value) or tostring(value),
+	display("TG" .. (tg + 1), item_name(), n[3] and n[3](value) or tostring(value),
 		value > p.min, value < p.max)
 end
 
@@ -1058,8 +1063,13 @@ function H.tg_delay(event)
 end
 
 -- Unison: the TG and the next ones (voices in all) play its voice, each
--- detuned and panned a step further apart. [param] = { key, min, max }
-local UnisonItems = { voices = { "voices", 1, 8 }, detune = { "detune", 0, 99 }, spread = { "spread", 0, 127 } }
+-- detuned and panned a step further apart. [param] = { key, min, max }:
+-- the detune and spread go to the TG settings' most (lua/perf.lua)
+M.UnisonVoices = 8		-- the most TGs one unison takes
+local UnisonItems = {
+	voices = { "voices", 1 }, detune = { "detune", 0, TGRows.detune.max },
+	spread = { "spread", 0, TGRows.pan.max },
+}
 local unison_voice = ffi.new("uint8_t[156]")
 -- What the other TGs copy of the first
 local UnisonCopy = { "volume", "cutoff", "resonance", "channel", "reverb_send",
@@ -1095,7 +1105,7 @@ function H.unison(event)
 	local u = s.unison[tg] or { voices = 1, detune = 0, spread = 0 }
 	s.unison[tg] = u
 	local n = UnisonItems[s.parameter]
-	local p = { min = n[2], max = math.min(n[3], n[1] == "voices" and s.tgs - tg or n[3]), step = 1 }
+	local p = { min = n[2], max = n[3] or math.min(M.UnisonVoices, s.tgs - tg), step = 1 }
 	local value = edit(event, p, u[n[1]], function(v)
 		u[n[1]] = v
 		apply_unison(tg)

@@ -100,7 +100,7 @@ local function detune(tg, v)
 end
 
 -- MIDI thru: { from, to } device names per route ("": off)
-M.ThruRoutes = require("config").ThruRoutes	-- (CMIDIDevice::ThruRoutes)
+M.ThruRoutes = require("config").ThruRoutes	-- (CMIDIDevice::ThruRoutes, from C++)
 M.thru, M.thru_settings = {}, {}
 for route = 1, M.ThruRoutes do M.thru[route], M.thru_settings[route] = { "", "" }, { "", "" } end
 

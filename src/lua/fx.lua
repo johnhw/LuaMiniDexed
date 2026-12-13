@@ -56,7 +56,7 @@ M.DefaultRoute = {
 	{ effect = "reverb", from = "reverb", to = "main" },
 	{ effect = "eq", from = "main", to = "main" },
 }
-M.MaxRouteSteps = 8
+M.MaxRouteSteps = require("config").MaxRouteSteps	-- (CEffects::MaxSteps)
 
 -- floats from C++, as the tables wrote them (0.95f is 0.949999988)
 local function tidy(x)

@@ -28,6 +28,7 @@
 
 local M = {}
 
+M.Triggers = { "click", "double_click", "long_press", "hold" }
 M.DebounceMs = 2
 
 local function reset(b)

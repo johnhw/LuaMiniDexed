@@ -22,6 +22,9 @@
 //
 #include "config.h"
 #include "luaengine.h"
+#include "effects.h"
+#include "encoder.h"
+#include "mididevice.h"
 #include <circle/logger.h>
 #include <assert.h>
 #include <string.h>
@@ -251,7 +254,7 @@ bool CConfig::CallLoad (CLuaEngine *pLua)
 	std::string Path = "SD:/" + m_FileName;
 	lua_pushstring (L, Path.c_str ());
 
-	lua_createtable (L, 0, 6);
+	lua_createtable (L, 0, 9);
 	lua_pushnumber (L, MinToneGenerators);	lua_setfield (L, -2, "MinToneGenerators");
 	lua_pushnumber (L, AllToneGenerators);	lua_setfield (L, -2, "AllToneGenerators");
 	lua_pushnumber (L, DefToneGenerators);	lua_setfield (L, -2, "DefToneGenerators");
@@ -263,6 +266,10 @@ bool CConfig::CallLoad (CLuaEngine *pLua)
 	lua_pushboolean (L, 0);
 #endif
 	lua_setfield (L, -2, "MultiCore");
+	// the limits of the C++ code the settings meet
+	lua_pushnumber (L, CMIDIDevice::ThruRoutes);	lua_setfield (L, -2, "ThruRoutes");
+	lua_pushnumber (L, CControlEncoder::MaxEncoders); lua_setfield (L, -2, "MaxEncoders");
+	lua_pushnumber (L, CEffects::MaxSteps);		lua_setfield (L, -2, "MaxRouteSteps");
 
 	if (!pLua->CallFunction ("config", "load", 2, 2))
 	{

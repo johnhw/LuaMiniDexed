@@ -37,7 +37,8 @@
 --
 -- platform holds build constants from C++ (CConfig):
 --   MinToneGenerators, AllToneGenerators, DefToneGenerators,
---   MaxNotes, DefaultNotes, MultiCore (boolean)
+--   MaxNotes, DefaultNotes, MultiCore (boolean), and the limits of the
+--   C++ code: ThruRoutes, MaxEncoders, MaxRouteSteps (M.ThruRoutes, ...)
 --
 -- To add a setting, add a line to M.schema (and a field to CONFIG_FIELDS in
 -- config.h if C++ reads it), then run tools/ini2lua.py --defaults to remake
@@ -238,7 +239,7 @@ M.schema = {
 	{ "controls.long_press",		"number", 400,		"ms", min = 10, max = 5000 },
 	{ "controls.midi_channel",		"channel", "omni",	"the channel of midi.cc's actions and buttons" },
 	{ "controls.midi_notes",		"bool",   false,	"midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs" },
-	{ "controls.encoders",			"encoders", MENU_ENCODERS, "rotary encoders (8 at most): each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter" },
+	{ "controls.encoders",			"encoders", MENU_ENCODERS, "rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter" },
 	{ "controls.buttons",			"buttons", NONE,	"GPIO buttons, e.g. { pin = 5, click = \"mute\", long_press = \"tune_reset\" }; hold (with hold_time, ms) fires once when held that long" },
 
 	{ "network.enabled",			"bool",   false },
@@ -295,8 +296,15 @@ M.LuaMaxInstructions = 10000000	-- then the file is stopped
 
 M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }	-- (md_log_level)
 M.ReverbTypes = { plate = 0, dattorro = 1 }		-- (reverb.type, fx.lua)
-local DETENTS = { full = 4, half = 2, quarter = 1 }
-M.ThruRoutes = 8		-- (CMIDIDevice::ThruRoutes)
+-- An encoder's resolution: the transitions of its two pins in a detent
+-- (CControlEncoder)
+M.EncoderResolutions = { full = 4, half = 2, quarter = 1 }
+-- The limits of the C++ code (the platform gives them; these when it does
+-- not, as in tests on the host)
+M.ThruRoutes = 8		-- CMIDIDevice::ThruRoutes (midi.thru)
+M.MaxEncoders = 8		-- CControlEncoder::MaxEncoders (controls.encoders)
+M.MaxRouteSteps = 8		-- CEffects::MaxSteps (sound.effects_route)
+local Limits = { "ThruRoutes", "MaxEncoders", "MaxRouteSteps" }
 
 ---------------------------------------------------------------------------
 -- Checking values
@@ -355,7 +363,8 @@ end
 
 -- A button: a GPIO pin (controls.buttons) or none (a MIDI button, in
 -- midi.cc), and at least one trigger bound to an action name
-local Triggers = { click = true, double_click = true, long_press = true, hold = true }
+local Triggers = {}
+for _, t in ipairs(require("buttons").Triggers) do Triggers[t] = true end
 local function trigger_field(k, a)	-- true: a good one, false: bad, nil: not one
 	if Triggers[k] then return type(a) == "string" end
 	if k == "hold_time" then return whole(a) and a > 0 end
@@ -379,7 +388,6 @@ end
 -- action, a switch pin with its triggers, a resolution, optional
 local EncoderFields = { clock = true, data = true, switch = true, resolution = true }
 local Turns = { turn = true, press_turn = true }
-local MaxEncoders = 8
 local function encoder(e)
 	if type(e) ~= "table" then return false end
 	if not (is_pin(e.clock) and is_pin(e.data) and e.clock ~= e.data and type(e.turn) == "string") then
@@ -388,7 +396,7 @@ local function encoder(e)
 	if e.switch ~= nil and not (is_pin(e.switch) and e.switch ~= e.clock and e.switch ~= e.data) then
 		return false
 	end
-	if e.resolution ~= nil and not (type(e.resolution) == "string" and DETENTS[e.resolution:lower()]) then
+	if e.resolution ~= nil and not (type(e.resolution) == "string" and M.EncoderResolutions[e.resolution:lower()]) then
 		return false
 	end
 	for k, a in pairs(e) do
@@ -550,7 +558,7 @@ local check = {
 		return out
 	end,
 	route = function (v)		-- fx.route checks the names
-		if type(v) ~= "table" or #v > 8 then return nil end
+		if type(v) ~= "table" or #v > M.MaxRouteSteps then return nil end
 		local out = {}
 		for i, step in ipairs(v) do
 			if type(step) ~= "table" or type(step.effect) ~= "string"
@@ -563,7 +571,7 @@ local check = {
 	end,
 	buttons = function (v) return list_of(v, button) end,
 	encoders = function (v)
-		return type(v) == "table" and #v <= MaxEncoders and list_of(v, encoder) or nil
+		return type(v) == "table" and #v <= M.MaxEncoders and list_of(v, encoder) or nil
 	end,
 	modules = function (v)
 		if type(v) ~= "table" then return nil end
@@ -599,9 +607,9 @@ local function expect(s)
 		i2c = "an I2C address, 0x03-0x77", ip = "an IP address (\"a.b.c.d\")",
 		thru = ("a list (%d at most) of { from = , to = }"):format(M.ThruRoutes),
 		cc_map = "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)",
-		route = "a list (8 at most) of { effect = , from = , to = }",
+		route = ("a list (%d at most) of { effect = , from = , to = }"):format(M.MaxRouteSteps),
 		buttons = "a list of { pin = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }",
-		encoders = "a list (8 at most) of { clock = pin, data = pin, turn = \"action\" [, switch = pin, press_turn, click, double_click, long_press, hold = \"action\", hold_time = ms, resolution] }",
+		encoders = ("a list (%d at most) of { clock = pin, data = pin, turn = \"action\" [, switch = pin, press_turn, click, double_click, long_press, hold = \"action\", hold_time = ms, resolution] }"):format(M.MaxEncoders),
 		modules = "{ module = { Name = value, ... }, ... }",
 	})[kind]
 end
@@ -745,6 +753,7 @@ end
 local function resolve(root, platform, warnings)
 	root = root or {}
 	platform = platform or Pi1
+	for _, k in ipairs(Limits) do M[k] = platform[k] or M[k] end
 	local board = board_settings(root.board, platform, warnings)
 	local c = {}
 	for _, s in ipairs(M.schema) do

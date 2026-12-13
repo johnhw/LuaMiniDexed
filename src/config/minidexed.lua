@@ -199,7 +199,7 @@ controls = {
 	long_press = 400,       -- 10 to 5000; ms
 	midi_channel = "omni",  -- the channel of midi.cc's actions and buttons
 	midi_notes = false,     -- midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs
-	-- rotary encoders (8 at most): each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter
+	-- rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter
 	encoders = {
 		{ clock = 10, data = 9, turn = "menu", switch = 11, press_turn = "menu_press", click = "select", double_click = "home", long_press = "back", hold = "reboot", hold_time = 120000 },
 	},

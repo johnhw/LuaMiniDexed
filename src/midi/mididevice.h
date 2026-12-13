@@ -68,7 +68,7 @@ public:
 	// MIDI thru: each message from the device named pFrom is sent on to
 	// the device named pTo, as it arrives. nRoute: 0 to ThruRoutes - 1;
 	// an empty name turns the route off. Set by lua/midi.lua (at boot and
-	// at run time; lua/config.lua's ThruRoutes is this).
+	// at run time; CConfig gives it to lua/config.lua, as platform.ThruRoutes).
 	static const unsigned ThruRoutes = 8;
 	static void SetThru (unsigned nRoute, const char *pFrom, const char *pTo);
 

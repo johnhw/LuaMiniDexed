@@ -24,9 +24,8 @@ local N = native
 local M = {}
 
 local EvUI, UIControl = 3, 2		-- MD_EV_UI, MD_UI_CONTROL
-local MaxEncoders = 8			-- CControlEncoder::MaxEncoders
-local Transitions = { full = 4, half = 2, quarter = 1 }
-local Triggers = { "click", "double_click", "long_press", "hold" }
+local config = require "config"
+local Triggers = buttons.Triggers
 local channels = require "channels"
 local Disabled = channels.Disabled
 local NoteOff, NoteOn, ControlChange = 0x8, 0x9, 0xB
@@ -97,10 +96,10 @@ function M.configure(cfg)
 	end
 
 	-- The encoders, in slots 0..7 (the rest are freed)
-	for i = 1, MaxEncoders do
+	for i = 1, config.MaxEncoders do
 		local e = controls.encoders[i]
 		if e then
-			local t = Transitions[(e.resolution or "full"):lower()]
+			local t = config.EncoderResolutions[(e.resolution or "full"):lower()]
 			if N.md_control_encoder(i - 1, e.clock, e.data, t) == 0 then
 				encoders[i - 1] = {
 					turn = e.turn, press_turn = e.press_turn,
