@@ -156,7 +156,10 @@ scripts play. The performance keeps this as `device`, and the TG menu has a Devi
 ### Delays and echoes
 
 `sched` runs code later. `midi.play` plays a message as if it had come in, but without
-the hooks, so a script's own notes don't loop back into it.
+the hooks, so a script's own notes don't loop back into it. `midi.input(device, status,
+d1, d2)` (or `midi.input(device, bytes)` for SysEx) is the other way: the message goes
+through the hooks and the device routing as if it had come in from `device`
+(`"virtual"` if nil), for bridges from other protocols and for tests.
 
 ```lua
 local hooks = require "hooks"

@@ -757,6 +757,27 @@ local function handle(event, data, n)
 	message(events.device_name(event.device), data, n, event.cable)
 end
 
+-- midi.input(device, status, d1, d2) or midi.input(device, bytes): a
+-- message handled as if it came in from device ("virtual" if nil): the
+-- panic handling, midi.in and the other hooks, then the built-in handling,
+-- as for a MIDI input (midi.play skips the hooks). bytes: a string, for
+-- SysEx. For bridges from other protocols, scripts whose notes other
+-- scripts should see, and tests.
+function M.input(device, status, d1, d2)
+	local data, n
+	if type(status) == "string" then
+		n = #status
+		data = ffi.new("uint8_t[?]", n)
+		ffi.copy(data, status, n)
+	else
+		local kind = rshift(status, 4)
+		n = (kind == ProgramChange or kind == ChannelAftertouch) and 2
+		    or (status == SystemReset and 1) or 3
+		data = ffi.new("uint8_t[3]", status, d1 or 0, d2 or 0)
+	end
+	message(device or "virtual", data, n, 0)
+end
+
 -- Raw input (the PC keyboard's key reports): a parser per device, made on
 -- its first input
 local parsers = {}

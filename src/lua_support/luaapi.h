@@ -305,6 +305,9 @@ extern "C"
 	/* The log's recent text (Circle's ring of the last 16 KB), oldest */ \
 	/* first, up to nMax bytes; returns the bytes copied */ \
 	X (unsigned, md_log_read, (char *pBuffer, unsigned nMax)) \
+	/* The C heap's untouched space in KB (freed blocks, which are */ \
+	/* reused, not counted): for finding leaks, as it only goes down */ \
+	X (unsigned, md_heap_free, (void)) \
 	/* A full reset after this tick (a new Lua state); bSafe: without the */ \
 	/* user's Lua files (luaengine.h) */ \
 	X (void, md_system_reset, (int bSafe)) \

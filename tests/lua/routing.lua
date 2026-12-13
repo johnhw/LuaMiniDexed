@@ -3,7 +3,8 @@
 --
 -- Notes come in on umidi1 (md_midi_inject); TG 0 plays them or not as its
 -- devices say (md_test_tg_applied: the key downs applied). Messages played
--- by scripts and the panic CCs reach it whatever its devices; a panic CC
+-- by scripts and the panic CCs reach it whatever its devices; midi.input
+-- is routed as from its device; a panic CC
 -- on any channel reaches a TG whose channel is off. Leaves TG 0 taking any
 -- device, silent.
 
@@ -98,6 +99,25 @@ function M.run(log)
 	check(try(65), "a list with umidi1")
 	midi.tg_device(0, "")
 	check(midi.tg_device_text(0) == "" and try(66), "any again")
+
+	-- midi.input: as if from that device (its routing and the hooks)
+	local function input(device, note)
+		local since = count()
+		midi.input(device, on, note, 100)
+		wait_ms(10)
+		midi.input(device, off, note, 0)
+		return played(since, note)
+	end
+	local seen
+	local hooks = require "hooks"
+	local hook = function(device) seen = device end
+	hooks.on("midi.in", hook)
+	check(input(nil, 68) and seen == "virtual", "midi.input: plays, the hooks see it")
+	midi.tg_device(0, "umidi1")
+	check(input("umidi1", 69), "midi.input: from umidi1")
+	check(not input(nil, 70), "midi.input: not from another device")
+	midi.tg_device(0, "")
+	hooks.off("midi.in", hook)
 
 	-- a TG whose channel is off (scripts play it): a panic CC on any
 	-- channel reaches it; a TG on another channel it does not

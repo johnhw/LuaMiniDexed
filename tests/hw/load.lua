@@ -9,6 +9,7 @@
 
 local sched, N = require "sched", require "native"
 local fx, synth, config = require "fx", require "synth", require "config"
+local main = require "main"
 
 local Start = 20000		-- ms after boot: the network is up by then
 local Notes = 32		-- per TG (the most any Pi plays): all its voices
@@ -84,10 +85,14 @@ local function run(i)
 	if not s then rec("done"); return end
 	s[3]()
 	N.md_audio_chunk_max(1)
+	main.reset_loop()
 	sched.after(s[2], function()
 		local us = N.md_audio_chunk_max(0)
-		rec("%-32s %5d us  %3d%%  %-4s  %2d C %4d MHz %2d voices", s[1], us, math.floor(100 * us / budget + 0.5),
-		    us < budget and "ok" or "OVER", N.md_cpu_temperature(), N.md_cpu_clock(0), N.md_voices(0))
+		local loop = main.loop		-- core 0: the longest main-loop tick and gap
+		rec("%-32s %5d us  %3d%%  %-4s  %2d C %4d MHz %2d voices  Lua %5d KB, tick %5d us, gap %5d us",
+		    s[1], us, math.floor(100 * us / budget + 0.5),
+		    us < budget and "ok" or "OVER", N.md_cpu_temperature(), N.md_cpu_clock(0), N.md_voices(0),
+		    collectgarbage("count"), loop.max_tick, loop.max_gap)
 		run(i + 1)
 	end)
 end

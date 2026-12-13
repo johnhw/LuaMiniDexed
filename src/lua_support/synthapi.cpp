@@ -37,6 +37,7 @@
 #include <circle/gpiopin.h>
 #include <circle/startup.h>
 #include <circle/logger.h>
+#include <circle/memory.h>
 #include <assert.h>
 
 static CMiniDexed *s_pSynth = 0;
@@ -423,6 +424,11 @@ int md_log_level (int nLevel)
 	s_nLogLevel = nLevel;
 
 	return nPrevious;
+}
+
+unsigned md_heap_free (void)
+{
+	return (unsigned) (CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_ANY) / 1024);
 }
 
 unsigned md_log_read (char *pBuffer, unsigned nMax)
