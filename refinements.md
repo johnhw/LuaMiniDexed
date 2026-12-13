@@ -458,6 +458,25 @@ runner now saves the log to the card every 5 s, so the next occurrence leaves a
 trace. To find out after the power cycle: was the synth still sounding (the network
 alone lost), or was the whole kernel stuck?
 
+**Found on QEMU while the Pi was down** (probing failure cases; each fixed and tested):
+
+| Probe | Before | Now |
+|---|---|---|
+| A full reset during a chunked save | the performance or checkpoint file cut short (lost) | written to `.tmp`, swapped in within one pass: the old file stays whole |
+| 10 keys down, then 600 CCs in one burst | the queue full, the note offs dropped: 10 stuck notes | the queue's last 64 places take only messages that end sound |
+| A script taking all memory | Lua got "not enough memory", then C++ `new` threw: the kernel stopped | `lua.memory_limit` (default: all but 64 MB), the heap's block sizes up to 16 MB (Circle lost freed blocks over 512 KB for good) |
+| `print` of a long text | one garbage byte (a stack slip in `Print`) | right, cut at 1 KB with its length |
+| `synth.set(tg, "channel", 99)` | a C++ assert: the kernel stopped | the channel is kept to 0-15/omni/off; values are kept to range; non-numbers refused |
+
+Probes that found nothing wrong: 18 resets with the network up (the C heap
+steady); 3 minutes of random MIDI (Lua and the heap level off); erroring,
+looping and deeply recursive hooks (removed, notes still play); scripts that
+loop at load time (stopped after the boot limit of 10 s, then skipped) or in a
+task (cancelled after 1 s); errors in `__gc`, an error object whose
+`__tostring` fails; curves with NaN, infinite or badly ordered points; the
+32-bit clock's wrap (every use is a difference). One observation: a script
+that hangs while loading at boot holds the boot for the 10 s boot limit.
+
 **Still to run on the Pi:** the erroring and looping hook checks through
 `midi.input` (they passed on QEMU), the resets again with the log, the load test
 at 16x32 and with the CPU guard, and the soaks.
