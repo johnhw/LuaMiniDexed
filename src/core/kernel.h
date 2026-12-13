@@ -22,6 +22,7 @@
 
 #include "circle_stdlib_app.h"
 #include <circle/cputhrottle.h>
+#include <circle/bcmwatchdog.h>
 #include <circle/gpiomanager.h>
 #include <circle/i2cmaster.h>
 #include <circle/spimaster.h>
@@ -53,6 +54,7 @@ private:
 	void Reset (bool bSafe);	// a full reset (CLuaEngine::RequestReset)
 	void LuaFailed (const char *pWhy);	// Lua stays stopped, until a reset by hand
 	void LuaStopped (void);		// main.tick() failed: an automatic reset
+	void KickHardwareWatchdog (void);
 
 private:
 	// do not change this order
@@ -72,6 +74,12 @@ private:
 
 	bool		m_bLuaFailed;		// LuaFailed(): no more automatic resets
 	unsigned	m_nLastAutoReset;	// clock ticks (us), 0: none yet
+
+	// The chip's watchdog restarts the Pi when the main loop has not run
+	// for lua.watchdog_hardware seconds (a hang outside Lua's watchdog)
+	CBcmWatchdog	m_HardwareWatchdog;
+	unsigned	m_nHardwareWatchdogS;	// 0: off
+	unsigned	m_nHardwareKickTicks;	// the last kick
 
 	static CKernel *s_pThis;
 };

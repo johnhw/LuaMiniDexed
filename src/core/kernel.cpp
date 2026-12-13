@@ -47,7 +47,9 @@ CKernel::CKernel (void)
 	m_USBState (USBNotStarted),
 	m_nLuaStartTicks (0),
 	m_bLuaFailed (false),
-	m_nLastAutoReset (0)
+	m_nLastAutoReset (0),
+	m_nHardwareWatchdogS (0),
+	m_nHardwareKickTicks (0)
 {
 	s_pThis = this;
 
@@ -204,6 +206,7 @@ bool CKernel::Initialize (void)
 void CKernel::Reset (bool bSafe)
 {
 	LOGNOTE ("Full reset%s", bSafe ? " in safe mode" : "");
+	KickHardwareWatchdog ();	// the Lua start may take the boot's 10 s
 
 	CLuaAPI::ClearQueue ();
 	CLuaAPI::CallHook ("console", "before_reset");	// also if the tick failed
@@ -257,12 +260,45 @@ void CKernel::LuaStopped (void)
 	Reset (bRecent);
 }
 
+// Restarts the hardware watchdog's time (at most once a second: the loop
+// runs far more often)
+void CKernel::KickHardwareWatchdog (void)
+{
+	if (m_nHardwareWatchdogS != 0)
+	{
+		m_HardwareWatchdog.Start (m_nHardwareWatchdogS);
+		m_nHardwareKickTicks = CTimer::GetClockTicks ();
+	}
+}
+
 CStdlibApp::TShutdownMode CKernel::Run (void)
 {
 	assert (m_pDexed);
 
+	// From here: the boot (and its Lua start, up to 10 s) is done
+	m_nHardwareWatchdogS = m_Config.GetLuaWatchdogHardware ();
+#ifdef LEAVE_QEMU_ON_HALT
+	m_nHardwareWatchdogS = 0;	// QEMU would restart at once
+#endif
+	if (m_nHardwareWatchdogS > CBcmWatchdog::MaxTimeoutSeconds)
+	{
+		m_nHardwareWatchdogS = CBcmWatchdog::MaxTimeoutSeconds;
+	}
+	if (m_nHardwareWatchdogS != 0)
+	{
+		LOGNOTE ("Hardware watchdog: the Pi restarts if the main loop stops for %u s",
+			 m_nHardwareWatchdogS);
+		KickHardwareWatchdog ();
+	}
+
 	while (42 == 42)
 	{
+		if (   m_nHardwareWatchdogS != 0
+		    && CTimer::GetClockTicks () - m_nHardwareKickTicks >= 1000000)
+		{
+			KickHardwareWatchdog ();
+		}
+
 		boolean bUpdated = FALSE;
 		if (m_USBState == USBStarted)
 		{

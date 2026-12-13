@@ -222,6 +222,8 @@ lua = {
 	late_note = 100,          -- ms a note on may wait while Lua is busy; later, it is skipped; 0: never
 	watchdog_stop = 1000,     -- ms before the Lua code is stopped; 0: never
 	watchdog_reboot = 0,      -- s before the system reboots; 0: never
+	watchdog_hardware = 15,   -- s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off; at most 15
+	memory_limit = 0,         -- MB Lua may use (past it, a script gets "not enough memory"); 0: all but 64 MB of the heap
 }
 
 -- Reset button: held, it resets the system in safe mode
