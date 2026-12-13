@@ -649,10 +649,27 @@ for _, m in ipairs(Mod) do
 end
 
 -- Sets a TG parameter by name (an active TG's: the others are not
--- playing); false for a name that is not one
+-- playing); false for a name that is not one; nil, error for a value that
+-- is not a number (true and false: 1 and 0). A number is kept to the
+-- parameter's range (the channel's: 0-15, omni, off).
+local ChannelMax = Disabled
 function M.set(tg, name, v)
 	local set = setters[name]
 	if not set then return false end
+	if type(v) == "boolean" then v = v and 1 or 0 end
+	if type(v) ~= "number" or v ~= v then
+		return nil, ("%s: %s is not a number"):format(name, tostring(v))
+	end
+	local info = M.params[name]
+	if name == "delay" then
+		-- ms (md_delay keeps it to the range)
+	elseif info then
+		v = clamp(v, info.min, info.max)
+	elseif name == "channel" then
+		v = clamp(int(v), 0, ChannelMax)
+	else
+		v = clamp(v, 0, 0x3FFF)		-- bank, program, a controller's target bit
+	end
 	if state(tg) then
 		trace.write("synth", "tg_set tg=%d %s=%s", tg, name, tostring(v))
 		set(tg, v)

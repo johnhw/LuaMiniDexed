@@ -276,7 +276,8 @@ int md_tg_param_info (unsigned nParam, md_param_info *pInfo)
 
 void md_midi_channel (unsigned nTG, int nValue)
 {
-	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators)
+	if (   s_pSynth != 0 && nTG < CConfig::AllToneGenerators
+	    && 0 <= nValue && nValue < CMIDIDevice::ChannelUnknown)	// 0-15, omni, off
 	{
 		s_pSynth->SetMIDIChannel ((uint8_t) nValue, nTG);
 	}
