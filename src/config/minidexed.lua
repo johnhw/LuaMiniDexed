@@ -45,9 +45,9 @@ reverb = {
 	enabled = true,             -- false: out of the route (the TGs' reverb sends go nowhere)
 	dattorro = {
 		predelay = 0,               -- 0 to 500; ms before the tail starts
-		size = 1.0,                 -- 0.25 to 2; scales every delay (1: the paper's)
-		modulation = 1.0,           -- 0 to 4; the depth of the tail's chorus (1: the paper's)
-		modulation_rate = 1.0,      -- 0 to 10; Hz
+		size = 1,                   -- 0.25 to 2; scales every delay (1: the paper's)
+		modulation = 1,             -- 0 to 4; the depth of the tail's chorus (1: the paper's)
+		modulation_rate = 1,        -- 0 to 10; Hz
 		input_diffusion_1 = 0.75,   -- 0 to 0.9
 		input_diffusion_2 = 0.625,  -- 0 to 0.9
 	},

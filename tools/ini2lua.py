@@ -41,20 +41,19 @@
 #   - names the old version did not know are listed in comments at the end.
 #
 # The layout and the comments of the settings file come from this
-# version's src/lua/config.lua (M.sections and M.schema); those of a
-# performance from src/lua/perf.lua. A performance is written exactly as
-# MiniDexed itself saves one.
+# version's settings schema (src/lua/configschema.lua), those of a
+# performance from its TG settings (src/lua/perf.lua): both as
+# tools/export-schema.lua writes them to schema.json, next to this script.
+# A performance is written exactly as MiniDexed itself saves one.
 
 import functools
+import json
 import os
 import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# config.lua and perf.lua: in the repository, or next to this script (as
-# the release's SD card has them: tools/lua/)
-SRC_LUA = next((d for d in (os.path.join(HERE, "..", "src", "lua"), os.path.join(HERE, "lua"))
-                if os.path.exists(os.path.join(d, "config.lua"))), os.path.join(HERE, "lua"))
+SCHEMA = os.path.join(HERE, "schema.json")	# tools/export-schema.lua
 
 ULONG_MAX = 0xFFFFFFFFFFFFFFFF		# a 64-bit long, as on the Pi 3 and up
 
@@ -279,6 +278,19 @@ def lua_string(s):
     return "".join(out)
 
 
+# The order a table's fields are written in (schema.json has them sorted):
+# these first, as a reader expects them, then the rest by name or number
+FIELD_ORDER = ["pin", "clock", "data", "turn", "switch", "press_turn", "click", "double_click",
+               "long_press", "hold", "hold_time", "resolution", "effect", "from", "to"]
+
+
+def field_order(item):
+    k = item[0]
+    if isinstance(k, str) and k in FIELD_ORDER:
+        return (0, FIELD_ORDER.index(k), "")
+    return (1, k, "") if not isinstance(k, str) else (2, 0, k)
+
+
 def lua_value(v, hexadecimal=False, indent=None):
     """v as Lua. indent: a list's items on lines of their own, indented
     so (the closing brace one tab less)."""
@@ -291,6 +303,7 @@ def lua_value(v, hexadecimal=False, indent=None):
     if isinstance(v, float):
         return repr(v)
     if isinstance(v, dict):
+        v = dict(sorted(v.items(), key=field_order))
         def key(k):
             return k if isinstance(k, str) else "[%s]" % lua_value(k)
         line = "{ " + ", ".join("%s = %s" % (key(k), lua_value(x)) for k, x in v.items()) + " }"
@@ -374,9 +387,14 @@ def parse_lua_value(text):
     return text		# a name (resolved by the caller)
 
 
-def lua_source(name):
-    with open(os.path.join(SRC_LUA, name), encoding="utf-8") as f:
-        return f.read()
+@functools.lru_cache(maxsize=None)
+def schema():
+    """schema.json: { sections, settings, tg }. An object's keys that are
+    digits are numbers (a Lua table's integer keys)."""
+    def keys(pairs):
+        return {int(k) if k.isdigit() else k: v for k, v in pairs}
+    with open(SCHEMA, encoding="utf-8") as f:
+        return json.load(f, object_pairs_hook=keys)
 
 
 # ---------------------------------------------------------------------------
@@ -454,42 +472,18 @@ OLD_CONFIG = {
 }
 
 
-def local_table(src, name):
-    """The value of "local NAME = { ... }" in a Lua source (a default)."""
-    m = (re.search(r"^local %s = (\{[^\n]*\})\s*$" % name, src, re.M)
-         or re.search(r"^local %s = (\{\n.*?^\})" % name, src, re.M | re.S))
-    return parse_lua_table(m.group(1))
-
-
 @functools.lru_cache(maxsize=None)
 def config_schema():
-    """config.lua's sections and settings: ([(name, comment)], [entry]);
-    an entry: {path, kind, default, comment, min, max, choices}."""
-    src = lua_source("config.lua")
-    body = src[src.index("M.sections = {"):]
-    sections = re.findall(r'\{\s*"(\w+)",\s*"((?:[^"\\]|\\.)*)"\s*\},', body[:body.index("\n}\n")])
-    sections = [(name, comment.replace('\\"', '"')) for name, comment in sections]
+    """The settings' sections and settings: ([(name, comment)], [entry]);
+    an entry: {path, kind, default, comment, min, max, choices, channels}."""
+    j = schema()
     entries = []
-    schema = src[src.index("M.schema = {"):]
-    schema = schema[:schema.index("\n}\n")]
-    for m in re.finditer(r'^\s*\{\s*"([\w.]+)",\s*"(\w+)",\s*([^,}]+?)\s*'
-                         r'(?:,\s*("(?:[^"\\]|\\.)*"|nil))?\s*(?:,\s*(.*?))?\s*\},\s*$', schema, re.M):
-        path, kind, default, comment, rest = m.groups()
-        default = parse_lua_value(default)
-        if isinstance(default, str) and re.fullmatch(r"[A-Z_]+", default):
-            default = local_table(src, default)
-        e = {"path": path, "kind": kind, "default": default,
-             "comment": (comment or '""')[1:-1].replace('\\"', '"') if comment != "nil" else ""}
-        for field in ("min", "max"):
-            f = re.search(r"\b%s = (-?[\d.]+)" % field, rest or "")
-            if f:
-                e[field] = parse_lua_value(f.group(1))
-        for field in ("choices", "channels"):
-            f = re.search(r"\b%s = (\{[^}]*\})" % field, rest or "")
-            if f:
-                e[field] = parse_lua_table(f.group(1))
+    for row in j["settings"]:
+        e = dict(row)
+        e.setdefault("default", None)
+        e["comment"] = e.get("comment", "")
         entries.append(e)
-    return sections, entries
+    return [tuple(x) for x in j["sections"]], entries
 
 
 # The settings' names in the minidexed.ini of older versions (and in the
@@ -897,25 +891,10 @@ MAX_TGS = 16
 def perf_schema():
     """perf.lua's TG settings, in its order: [{path, kind, default, min,
     max, choices, doc}]."""
-    src = lua_source("perf.lua")
-    body = src[src.index("M.tg_schema = {"):]
-    body = body[:body.index("\n}\n")]
     out = []
-    for line in body.split("\n"):
-        m = re.match(r'^\s*\{\s*"([\w.]+)",\s*"(\w+)",\s*(true|false|-?[\d.]+|"(?:[^"\\]|\\.)*")(.*)\},\s*$', line)
-        if not m:
-            continue
-        path, kind, default, rest = m.groups()
-        e = {"path": path, "kind": kind, "default": parse_lua_value(default), "doc": ""}
-        r = re.search(r"\bmin = (-?[\d.]+), max = (-?[\d.]+)", rest)
-        if r:
-            e["min"], e["max"] = parse_lua_value(r.group(1)), parse_lua_value(r.group(2))
-        c = re.search(r"\bchoices = \{([^}]*)\}", rest)
-        if c:
-            e["choices"] = re.findall(r'"(\w+)"', c.group(1))
-        d = re.search(r'\bdoc = "((?:[^"\\]|\\.)*)"', rest)
-        if d:
-            e["doc"] = d.group(1).replace('\\"', '"')
+    for row in schema()["tg"]:
+        e = dict(row)
+        e["doc"] = e.get("doc", "")
         out.append(e)
     return out
 

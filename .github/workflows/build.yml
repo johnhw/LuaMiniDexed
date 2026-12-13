@@ -73,9 +73,8 @@ jobs:
           cp ./src/config.txt ./src/config/minidexed.lua ./src/config/performance.lua sdcard/
           # The porting script for the ini files of older versions, with the
           # modules it reads the settings' layout from
-          mkdir -p sdcard/tools/lua
-          cp ./tools/ini2lua.py sdcard/tools/
-          cp ./src/lua/config.lua ./src/lua/perf.lua sdcard/tools/lua/
+          mkdir -p sdcard/tools
+          cp ./tools/ini2lua.py ./tools/schema.json sdcard/tools/
           cp ./getsysex.sh sdcard/
           # The Lua modules are built into the kernel: none on the card (a
           # copy of one in SD:/lua/ replaces it; docs/using_lua.md)
