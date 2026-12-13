@@ -29,13 +29,12 @@ local Triggers = buttons.Triggers
 local channels = require "channels"
 local Disabled = channels.Disabled
 local NoteOff, NoteOn, ControlChange = 0x8, 0x9, 0xB
-local MIDIPins = 128			-- MIDI button "pins" are CC + 128
 
 M.StepInterval = 100			-- us between button steps at least
 
 local list = {}			-- the buttons, in step order
-local by_pin = {}		-- pin -> button
-local midi_levels = {}		-- MIDI pin -> level (1: released)
+local by_pin = {}		-- GPIO pin -> button
+local by_cc = {}		-- MIDI button (midi.cc) -> button; its level: b.level
 local forced = {}		-- GPIO pin -> level set by M.force (tests)
 local encoders = {}		-- encoder slot -> { turn, press_turn, switch }
 local midi_channel = Disabled
@@ -58,15 +57,15 @@ local function run(action, steps)
 	end
 end
 
-local function level_of(pin)
-	if pin >= MIDIPins then return midi_levels[pin] end
-	return forced[pin] or N.md_gpio_read(pin)
+local function level_of(b)
+	if b.cc then return b.level end
+	return forced[b.pin] or N.md_gpio_read(b.pin)
 end
 
 -- Builds the controls from a configuration (config.lua) table
 function M.configure(cfg)
 	local controls = cfg.controls
-	list, by_pin, midi_levels, encoders = {}, {}, {}, {}
+	list, by_pin, by_cc, encoders = {}, {}, {}, {}
 	local timeouts = { double = controls.double_click, long = controls.long_press }
 	if timeouts.long < timeouts.double then
 		print(("ui: controls.long_press (%d) should not be shorter than controls.double_click (%d)")
@@ -77,16 +76,16 @@ function M.configure(cfg)
 	-- A button: a pin, or a CC (or note) on the MIDI button channel; each
 	-- trigger runs an action
 	local function add(c)
-		local pin = c.pin or c.cc + MIDIPins
-		local b = by_pin[pin]
+		local index, key = c.pin and by_pin or by_cc, c.pin or c.cc
+		local b = index[key]
 		if not b then
 			b = buttons.new(timeouts)
-			b.pin = pin
-			by_pin[pin] = b
+			b.pin, b.cc = c.pin, c.cc
+			index[key] = b
 			list[#list + 1] = b
-			if pin >= MIDIPins then
-				midi_levels[pin] = 1
-			elseif level_of(pin) == 0 then	-- an input with pull-up from now
+			if b.cc then
+				b.level = 1		-- released
+			elseif level_of(b) == 0 then	-- an input with pull-up from now
 				buttons.held(b)		-- (at boot, or as the settings change)
 			end
 		end
@@ -149,7 +148,7 @@ function M.tick()
 	now_ms = now_ms + elapsed / 1000
 	for i = 1, #list do
 		local b = list[i]
-		local action = buttons.step(b, level_of(b.pin), now_ms)
+		local action = buttons.step(b, level_of(b), now_ms)
 		if action then run(action) end
 	end
 end
@@ -163,18 +162,18 @@ function M.midi_button(ch, kind, d1, d2)
 	if trace.enabled("menu") then
 		trace.write("menu", "midi_button type=%u data=%u,%u", kind, d1, d2)
 	end
-	local pin = d1 == 0 and 0 or d1 + MIDIPins
-	if midi_levels[pin] == nil then return false end
+	local b = by_cc[d1]
+	if not b then return false end
 	if midi_notes then
 		if kind == NoteOff or (kind == NoteOn and d2 == 0) then
-			midi_levels[pin] = 1
+			b.level = 1
 		elseif kind == NoteOn then
-			midi_levels[pin] = 0
+			b.level = 0
 		else
 			return false
 		end
 	elseif kind == ControlChange then
-		midi_levels[pin] = d2 >= 64 and 0 or 1
+		b.level = d2 >= 64 and 0 or 1
 	else
 		return false
 	end
