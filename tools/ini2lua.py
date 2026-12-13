@@ -807,6 +807,8 @@ def convert_config(inputs, defaults, warn):
     else:
         midi = [{"cc": cc, "click": t[7:]} for cc, t in values["midi.cc"].items()
                 if isinstance(t, str) and t.startswith("action:")]
+    if values["controls.midi_channel"] == "off":
+        midi = []			# MIDI buttons off: their CCs free for the system CCs
     for b in midi:
         if b["cc"] <= 119:		# (120-127: the channel mode messages)
             cc_map[b["cc"]] = "action:" + b["click"]

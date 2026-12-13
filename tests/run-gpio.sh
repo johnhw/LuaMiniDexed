@@ -5,8 +5,8 @@
 # active sensing), active high or low, and stops when its pin is 0. The
 # "gpio" trace lines are compared with tests/expected/gpio.gz.
 #
-# The controls (tests/cmd/controls.cmd), with controls.buttons bound to
-# MIDI buttons (CCs on channel 16; QEMU has no GPIO input), and
+# The controls (tests/cmd/controls.cmd), with midi.cc buttons bound to
+# actions (CCs on channel 16; QEMU has no GPIO input), and
 # controls.encoders fed levels by md_test_control_encoder: a click, a
 # long press, a double click, a detent run their actions; System Reset
 # unmutes.
@@ -36,11 +36,9 @@ export MTOOLS_SKIP_CHECK=1
 cat "$OUT/minidexed.lua" - > "$OUT/controls-minidexed.lua" <<'LUA'
 controls.midi_channel = 16
 display.type = "none"		-- an HD44780's GPIO pins (4, 17, 22-25) are the encoder's here
-controls.buttons = {
-	{ cc = 20, click = "mute" },
-	{ cc = 21, long_press = "tune_up:7" },
-	{ cc = 22, double_click = "tune_reset", click = "no_such_action" },
-}
+midi.cc[20] = { click = "mute" }
+midi.cc[21] = { long_press = "tune_up:7" }
+midi.cc[22] = { double_click = "tune_reset", click = "no_such_action" }
 controls.encoders = {
 	{ clock = 17, data = 27, switch = 22, turn = "volume:4", click = "mute" },
 	{ clock = 5, data = 6, turn = "tune", resolution = "half" },

@@ -80,6 +80,7 @@ check stale-nomanifest "SD:/lua/ has the modules of another build (00000000" "if
 
 mksd
 mdel -i "$IMG" ::/lua/*.lua ::/lua/BUILD
+mdeltree -i "$IMG" ::/lua/menu
 run
 check none "src	@lua/midi.lua	@lua/main.lua" "safe	0" "!another build" "!restored"
 
@@ -98,6 +99,7 @@ cmp -s "$OUT/sdlua-main.lua" "$OUT/sdlua-back/main.lua" || { echo "sdlua restore
 
 mksd LuaRestoreModules=1
 mdel -i "$IMG" ::/lua/*.lua ::/lua/BUILD
+mdeltree -i "$IMG" ::/lua/menu
 run
 check restore-all "restored SD:/lua/synth.lua" "src	@lua/midi.lua	@lua/main.lua" "safe	0"
 rm -rf "$OUT/sdlua-back" && mkdir -p "$OUT/sdlua-back"

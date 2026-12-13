@@ -117,10 +117,12 @@ function M.run(log)
 		return #w == 0, table.concat(w, "; ")
 	end
 	check("buttons pin", buttons { { pin = 5, click = "mute" } }, true)
-	check("buttons cc", buttons { { cc = 20, long_press = "tune_reset", double_click = "panic" } }, true)
+	-- a MIDI button is a CC's entry in midi.cc, not a controls.buttons one
+	local _, wcc = config.resolve({ midi = { cc = { [20] = { long_press = "tune_reset", double_click = "panic" } } } })
+	check("midi.cc button", #wcc, 0)
+	check("buttons cc", buttons { { cc = 20, click = "mute" } }, false)
 	check("buttons none", buttons {}, true)
 	check("buttons no trigger", buttons { { pin = 5 } }, false)
-	check("buttons both", buttons { { pin = 5, cc = 3, click = "mute" } }, false)
 	check("buttons bad pin", buttons { { pin = 60, click = "mute" } }, false)
 	check("buttons bad field", buttons { { pin = 5, clik = "mute" } }, false)
 	check("buttons not a list", buttons { x = { pin = 5, click = "mute" } }, false)
@@ -128,7 +130,7 @@ function M.run(log)
 	check("buttons bad hold time", buttons { { pin = 5, hold = "reboot", hold_time = 0 } }, false)
 	check("buttons hold time only", buttons { { pin = 5, hold_time = 3000 } }, false)
 	check("buttons warning", select(2, buttons { { pin = 5 } }),
-	      "controls.buttons: a table is not a list of { pin = ... or cc = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }")
+	      "controls.buttons: a table is not a list of { pin = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }")
 
 	-- The settings: controls.encoders, and pins in use (no display, the
 	-- default: an HD44780 on GPIO pins would take 4, 17 and 22-25)
@@ -163,7 +165,7 @@ function M.run(log)
 	check("encoders twice", encoders { E, { clock = 5, data = 27, turn = "tune" } }, 1)
 	check("encoders led", encoders({ E }, { midi_led = { pin = 27 } }), 0)
 	local c, w = config.resolve({ controls = { encoders = { { clock = 17, data = 27, switch = 22,
-		turn = "volume", click = "mute" } }, buttons = { { pin = 22, click = "panic" }, { cc = 22, click = "panic" } } } })
+		turn = "volume", click = "mute" } }, buttons = { { pin = 22, click = "panic" }, { pin = 5, click = "panic" } } } })
 	check("button on encoder switch", #c.controls.buttons, 1)
 	check("button on encoder switch warning", table.concat(w, "; "),
 	      "controls.buttons[1]: pin 22 is used by controls.encoders[1] (left out)")
