@@ -120,7 +120,7 @@ function M.load(slot)
 		local file = path(slot)
 		local text, err = datafile.read(file)
 		if not text then return nil, ("%s: %s"):format(file, tostring(err)) end
-		cp, err = datafile.run(text, file, {})
+		cp, err = datafile.run(text, file, {}, { max_instructions = require("perf").MaxInstructions })
 		if not cp then return nil, err end
 		slots[slot] = cp
 	end

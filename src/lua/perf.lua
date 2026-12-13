@@ -35,6 +35,7 @@ local M = {}
 
 M.Banks = 128			-- NUM_PERFORMANCE_BANKS
 M.PerBank = 128			-- NUM_PERFORMANCES
+M.MaxInstructions = 10000000	-- a file that runs longer is stopped (as the settings)
 M.Dir = "SD:/performance"
 M.DefaultFile = "SD:/performance.lua"
 M.DefaultName = "Default"
@@ -300,7 +301,8 @@ end
 
 -- Runs a performance file's text. Returns its table, or nil and an error.
 function M.run(text, name)
-	return datafile.run(text, name or "performance", {})
+	-- a file that loops is stopped in tens of ms, not by the watchdog (1 s)
+	return datafile.run(text, name or "performance", {}, { max_instructions = M.MaxInstructions })
 end
 
 -- Loads a performance file: perf, has_channels; or nil and an error (the
