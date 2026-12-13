@@ -4,8 +4,8 @@
 -- three levels of subdirectories under it. The file name starts with the
 -- bank number (1-based, up to 16384); the rest after "_" is the bank name:
 --
---   SD:/sysex/voice/000001_rom1a.syx          bank 1 (index 0), "rom1a"
---   SD:/sysex/voice/Yamaha/0002_rom1b.SYX     bank 2 (index 1), "rom1b"
+--   SD:/sysex/voice/000001_rom1a.syx          bank 1, "rom1a"
+--   SD:/sysex/voice/Yamaha/0002_rom1b.SYX     bank 2, "rom1b"
 --
 -- A file is the DX7 32-voice bulk dump: F0 43 0n 09 20 00, 4096 bytes of
 -- voice data, checksum, F7 (a wrong checksum is logged, and the bank is
@@ -17,8 +17,8 @@
 -- A voice can be stored into a bank (M.store), and a bank received over
 -- MIDI saved as a new file (M.add); either is written as a plain bulk dump.
 --
--- Indices are 0-based here, as in C++; files and the user
--- see them 1-based.
+-- Banks are numbered from 1 (1 to M.MaxBank) and the voices of a bank
+-- from 1 (1 to M.PerBank), as the files and the user number them.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -28,7 +28,7 @@ local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 
 local M = {}
 
-M.MaxBank = 16383		-- highest bank index (14 bits: MSB/LSB)
+M.MaxBank = 16384		-- the highest bank number (14 bits of bank select, from 1)
 M.PerBank = 32
 M.PackedSize = 128
 M.VoiceSize = 156		-- unpacked
@@ -201,12 +201,12 @@ end
 M.find_bank = find_bank
 
 -- Scans dir (default M.Dir) for banks. Returns a table:
---   data[index]     the voice data (4096 bytes, packed) of each bank, read
+--   data[bank]      the voice data (4096 bytes, packed) of each bank, read
 --                   from its file when first asked for (so the boot does
 --                   not read every bank)
---   file[index]     its file name (without the directory)
---   dir[index]      its directory
---   highest         the highest bank index (0 if none)
+--   file[bank]      its file name (without the directory)
+--   dir[bank]       its directory
+--   highest         the highest bank number (0 if none)
 --   count           the number of banks
 --   log             warnings, in order
 -- A file too small to hold a bank is left out here. One that turns out
@@ -243,20 +243,19 @@ function M.load(dir, headerless)
 			return
 		end
 
-		local index = bank - 1
-		if index < 0 or index > M.MaxBank then
+		if bank < 1 or bank > M.MaxBank then
 			warn("Bank #%d is not supported", bank)
 			return
 		end
-		if banks.data[index] then
+		if banks.data[bank] then
 			warn("Bank #%d already loaded", bank)
 			return
 		end
 
 		if attrs.mode == "file" and holds_bank(attrs.size) then
-			banks.file[index] = name
-			banks.dir[index] = path
-			if index > banks.highest then banks.highest = index end
+			banks.file[bank] = name
+			banks.dir[bank] = path
+			if bank > banks.highest then banks.highest = bank end
 			banks.count = banks.count + 1
 		elseif attrs.mode == "file" then
 			warn("%s/%s: Invalid size or format", path, name)
@@ -323,19 +322,19 @@ function M.bank_name(banks, index)
 end
 
 -- The 10 characters of the name in the packed voice data (up to a NUL)
-function M.voice_name(banks, index, voice)
-	local data = banks.data[index]
-	if not data or voice < 0 or voice >= M.PerBank then
+function M.voice_name(banks, bank, voice)
+	local data = banks.data[bank]
+	if not data or voice < 1 or voice > M.PerBank then
 		return M.DefaultVoiceName
 	end
-	local at = voice * M.PackedSize + M.PackedSize - 10
+	local at = voice * M.PackedSize - 10
 	return (data:sub(at + 1, at + 10):match("^[^%z]*"))
 end
 
 local rom
 local function rom_voice(voice, out)
 	rom = rom or require "voices_rom"
-	local hex = rom[voice + 1]
+	local hex = rom[voice]
 	for k = 0, M.VoiceSize - 1 do
 		out[k] = tonumber(hex:sub(2 * k + 1, 2 * k + 2), 16)
 	end
@@ -343,15 +342,15 @@ local function rom_voice(voice, out)
 end
 
 -- The unpacked voice (uint8_t[156], into out or a shared buffer).
--- Bank index 0 without a file is the built-in bank; anything else that does
+-- Bank 1 without a file is the built-in bank; anything else that does
 -- not exist is the init voice.
-function M.get_voice(banks, index, voice, out)
+function M.get_voice(banks, bank, voice, out)
 	out = out or voice_buffer
-	if index >= 0 and index <= M.MaxBank and voice >= 0 and voice < M.PerBank then
-		local data = banks.data[index]
+	if bank >= 1 and bank <= M.MaxBank and voice >= 1 and voice <= M.PerBank then
+		local data = banks.data[bank]
 		if data then
-			return M.unpack(data, voice * M.PackedSize, out)
-		elseif index == 0 then
+			return M.unpack(data, (voice - 1) * M.PackedSize, out)
+		elseif bank == 1 then
 			return rom_voice(voice, out)
 		end
 	end
@@ -371,77 +370,77 @@ local function write_bank(path, data)
 end
 
 -- The voice data of a bank as it is now: its file's, the built-in bank's
--- (index 0 without a file) or init voices
-local function bank_data(banks, index)
-	if banks.data[index] then return banks.data[index] end
+-- (bank 1 without a file) or init voices
+local function bank_data(banks, bank)
+	if banks.data[bank] then return banks.data[bank] end
 	local out, parts = ffi.new("uint8_t[156]"), {}
-	for v = 0, M.PerBank - 1 do
-		parts[v + 1] = M.pack(M.get_voice(banks, index, v, out))
+	for v = 1, M.PerBank do
+		parts[v] = M.pack(M.get_voice(banks, bank, v, out))
 	end
 	return table.concat(parts)
 end
 
--- Stores an unpacked voice (uint8_t[156]) into slot (0-31) of bank index,
+-- Stores an unpacked voice (uint8_t[156]) as voice n (1-32) of a bank,
 -- and writes the bank's file (a bank without a file gets a new one in
 -- M.Dir, "NNNNNN_user.syx"). Returns true, or nil and an error.
-function M.store(banks, index, slot, voice)
-	if index < 0 or index > M.MaxBank or slot < 0 or slot >= M.PerBank then
+function M.store(banks, bank, n, voice)
+	if bank < 1 or bank > M.MaxBank or n < 1 or n > M.PerBank then
 		return nil, "no such bank or voice"
 	end
-	local data = bank_data(banks, index)
-	local at = slot * M.PackedSize
+	local data = bank_data(banks, bank)
+	local at = (n - 1) * M.PackedSize
 	data = data:sub(1, at) .. M.pack(voice) .. data:sub(at + M.PackedSize + 1)
-	local dir, file = banks.dir[index], banks.file[index]
+	local dir, file = banks.dir[bank], banks.file[bank]
 	if not file then
-		dir, file = M.Dir, ("%06d_user.syx"):format(index + 1)
+		dir, file = M.Dir, ("%06d_user.syx"):format(bank)
 	end
 	local ok, err = write_bank(dir .. "/" .. file, data)
 	if not ok then return nil, err end
-	banks.data[index], banks.file[index], banks.dir[index] = data, file, dir
-	if index > banks.highest then banks.highest = index end
+	banks.data[bank], banks.file[bank], banks.dir[bank] = data, file, dir
+	if bank > banks.highest then banks.highest = bank end
 	return true
 end
 
 -- Adds a bank (4096 bytes of voice data) as a new file in M.Dir, at the
 -- first bank number free after the highest: "NNNNNN_name.syx". Returns its
--- index, or nil and an error.
+-- number, or nil and an error.
 function M.add(banks, data, name)
 	-- after the highest, else the first free (bank 1 is the built-in one)
-	local index = banks.highest + 1
-	if index > M.MaxBank then
-		index = 1
-		while index <= M.MaxBank and banks.file[index] do index = index + 1 end
+	local bank = banks.highest + 1
+	if bank > M.MaxBank then
+		bank = 2
+		while bank <= M.MaxBank and banks.file[bank] do bank = bank + 1 end
 	end
-	if index > M.MaxBank then return nil, "no bank number free" end
-	local file = ("%06d_%s.syx"):format(index + 1, name)
+	if bank > M.MaxBank then return nil, "no bank number free" end
+	local file = ("%06d_%s.syx"):format(bank, name)
 	local ok, err = write_bank(M.Dir .. "/" .. file, data)
 	if not ok then return nil, err end
-	banks.data[index], banks.file[index], banks.dir[index] = data, file, M.Dir
+	banks.data[bank], banks.file[bank], banks.dir[bank] = data, file, M.Dir
 	banks.count = banks.count + 1
-	if index > banks.highest then banks.highest = index end
-	return index
+	if bank > banks.highest then banks.highest = bank end
+	return bank
 end
 
--- The next bank up or down from index, wrapping around; index itself if
+-- The next bank up or down from bank, wrapping around; bank itself if
 -- there is no other
-function M.next_up(banks, index)
-	for i = index + 1, banks.highest do
+function M.next_up(banks, bank)
+	for i = bank + 1, banks.highest do
 		if banks.file[i] and banks.data[i] then return i end
 	end
-	for i = 0, index - 1 do
+	for i = 1, bank - 1 do
 		if banks.file[i] and banks.data[i] then return i end
 	end
-	return index
+	return bank
 end
 
-function M.next_down(banks, index)
-	for i = index - 1, 0, -1 do
+function M.next_down(banks, bank)
+	for i = bank - 1, 1, -1 do
 		if banks.file[i] and banks.data[i] then return i end
 	end
-	for i = banks.highest, index + 1, -1 do
+	for i = banks.highest, bank + 1, -1 do
 		if banks.file[i] and banks.data[i] then return i end
 	end
-	return index
+	return bank
 end
 
 return M

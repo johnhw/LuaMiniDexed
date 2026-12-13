@@ -4,7 +4,8 @@
 -- every device. Every transport arrives as messages: C++ joins the packets
 -- of a USB SysEx and parses the byte streams of serial and UDP MIDI
 -- (CMIDIParser, as MIDI 1.0 says). The PC keyboard arrives as raw key
--- reports, which pckeyboard.lua turns into notes.
+-- reports, which pckeyboard.lua turns into notes. Channels are 1-16 here
+-- and in the hooks (channels.lua).
 --
 -- MIDI thru stays in C++ (it runs as the message arrives, in the IRQ for
 -- USB); its routes (M.ThruRoutes) are set here (midi.set_thru: from the settings, the
@@ -250,7 +251,10 @@ function M.cc_target(name)
 	for _, row in ipairs(require("perf").tg_schema) do
 		if row.param and row[1] == name then
 			local set = S["md_" .. row.param]
-			if row[2] == "bool" or (row[2] == "choice" and #row.choices == 2) then
+			if not set then		-- a controller's pitch, amplitude, EG bias
+				local path = row[1]
+				return function(tg, v) S.set(tg, path, v >= 64) end
+			elseif row[2] == "bool" or (row[2] == "choice" and #row.choices == 2) then
 				return switch(set)
 			elseif row[2] == "number" and row.min == 0 and row.max == 127 then
 				return tgv(set)
@@ -372,13 +376,13 @@ local send = M.send
 function M.send_program(tg)
 	local device = settings.program_out
 	local ch = tg_channel(tg)
-	if not device or device == "" or ch > 15 then return end
-	local bank = S.get(tg, "bank")
-	program_msg[0], program_msg[1], program_msg[2] = 0xB0 + ch, 0, rshift(bank, 7)
+	if not device or device == "" or type(ch) ~= "number" then return end
+	local bank = S.get(tg, "bank") - 1		-- (MIDI bank select from 0)
+	program_msg[0], program_msg[1], program_msg[2] = 0xB0 + ch - 1, 0, rshift(bank, 7)
 	send(device, program_msg, 3)
 	program_msg[1], program_msg[2] = 32, band(bank, 127)
 	send(device, program_msg, 3)
-	program_msg[0], program_msg[1] = 0xC0 + ch, S.get(tg, "program")
+	program_msg[0], program_msg[1] = 0xC0 + ch - 1, S.get(tg, "voice") - 1
 	send(device, program_msg, 2)
 end
 
@@ -411,7 +415,7 @@ local function voice_sysex(tg, data, n, device, cable)
 	elseif r == 200 then			-- a bank: saved as a new one
 		local index, err = S.sysex_bank_add(data)
 		if index then
-			log("bank received: saved as bank %d", index + 1)
+			log("bank received: saved as bank %d", index)
 		else
 			log("bank received, not saved: %s", tostring(err))
 		end
@@ -431,7 +435,7 @@ end
 
 -- SysEx for the TGs on the channel of byte 2 (or omni)
 local function tg_sysex(data, n, device, cable)
-	local channel = band(data[2], 15)
+	local channel = band(data[2], 15) + 1
 	-- a TX816 parameter: F0 43 1n 04 pp vv F7, all of it checked
 	local tx816 = n == 7 and data[1] == 0x43 and band(data[2], 0xF0) == 0x10
 		      and data[3] == 0x04 and data[6] == SysExEnd
@@ -540,7 +544,7 @@ M.sysex = {
 	{ name = "tx816_channel", n = 7,	-- F0 43 1n 04 01 cc F7: TG n+1 to channel cc
 	  bytes = { [1] = 0x43, [3] = 0x04, [4] = 0x01, [6] = SysExEnd },
 	  fn = function(data)
-		S.md_midi_channel(band(data[2], 15) + 1, band(data[5], 15))
+		S.md_midi_channel(band(data[2], 15) + 1, band(data[5], 15) + 1)
 		return true
 	  end },
 	{ name = "master_volume", n = 8,	-- F0 7F 7F 04 01 ll hh F7 (device control)
@@ -598,7 +602,7 @@ local function base(device, data, n, cable)
 	if status == SystemReset then return N.md_midi_panic(data, 1) end
 	if n < 2 then return end
 
-	local kind, ch = rshift(status, 4), band(status, 15)
+	local kind, ch = rshift(status, 4), band(status, 15) + 1
 	if kind == ControlChange and n >= 3 and PanicCC[data[1]] then	-- (played: midi.play)
 		return N.md_midi_panic(data, 3)
 	end
@@ -663,7 +667,7 @@ local function typed(device, data, n, cable)
 	if not hook_lists[point] then return false end
 	msg.device, msg.data, msg.n, msg.cable = device, data, n, cable
 	if status >= 0xF0 then return run(point, msg) end
-	local ch, d1, d2 = band(status, 15), data[1], data[2]
+	local ch, d1, d2 = band(status, 15) + 1, data[1], data[2]
 	if point == "midi.pitchbend" then
 		return run(point, ch, bor(d1, lshift(d2, 7)) - 0x2000, msg)
 	elseif point == "midi.program" or point == "midi.aftertouch" then
@@ -698,7 +702,7 @@ local function panic(device, data, n, input)
 		if status == SystemReset then
 			run("midi.panic", nil, nil, device)
 		else
-			run("midi.panic", band(status, 15), data[1], device)
+			run("midi.panic", band(status, 15) + 1, data[1], device)
 		end
 	end
 end

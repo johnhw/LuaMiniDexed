@@ -83,12 +83,13 @@ local function apply(t, value)
 	end
 	if not p then return end
 	local v = p.min + math.floor(value * (p.max - p.min) / 127 + 0.5)
+	local from_number = require("menus").from_number	-- (the menus' numbers)
 	if t.kind == "tg" then
-		S.set(t.tg, t.param, v)
+		S.set(t.tg, t.param, from_number(p, v))
 	elseif t.kind == "voice" then
 		S.md_voice_param_set(t.tg, t.op, t.param, v)
 	else
-		S.md_global_set(t.param, v)
+		S.md_global_set(t.param, from_number(p, v))
 	end
 	S.parameter_changed()
 end

@@ -86,8 +86,8 @@ local s = {
 	seen_perf_bank = nil,	-- the loaded bank when last looked at
 	splash = false,
 	timer = nil,		-- { time, handler }
-	store_bank = nil,	-- Store: the bank and slot chosen (nil: the TG's)
-	store_slot = 0,
+	store_bank = nil,	-- Store: the bank and voice chosen (nil: the TG's)
+	store_voice = 1,
 	confirm = false,	-- Randomize: Select again to do it
 	unison = {},		-- [tg] = { voices, detune, spread }
 }
@@ -273,11 +273,11 @@ function H.global(event)
 	local param = s.parameter
 	local p = M.GlobalParameters[param]
 	learn.target { kind = "global", param = param, name = item_name() }
-	local value = edit(event, p, S.md_global_get(param),
-		function(v) global_set(param, v) end)
+	local value = edit(event, p, D.to_number(p, S.md_global_get(param)),
+		function(v) global_set(param, D.from_number(p, v)) end)
 	if not value then return end
 	display(parent_name(), item_name(),
-		format_value(M.GlobalParameters, param, S.md_global_get(param)),
+		format_value(M.GlobalParameters, param, D.to_number(p, S.md_global_get(param))),
 		value > p.min, value < p.max)
 end
 
@@ -306,7 +306,7 @@ function H.voice_bank(event)
 	if event == Update or event == UpdateParameter then
 		-- nothing
 	elseif event == StepDown or event == StepUp then
-		value = S.md_bank_next(value, event == StepUp and 1 or 0)
+		value = S.bank_next(value, event == StepUp)
 		tg_set(tg, "bank", value)
 		require("midi").send_program(tg)
 	elseif is_shortcut(event) then
@@ -316,8 +316,8 @@ function H.voice_bank(event)
 	end
 
 	display("TG" .. tg, item_name(),
-		(value + 1) .. "=" .. S.bank_name(value),
-		value > 0, value < MaxVoiceBank)
+		value .. "=" .. S.bank_name(value),
+		value > 1, value < MaxVoiceBank)
 end
 
 local EmptyVoices = {
@@ -329,31 +329,29 @@ local function pad3(n)
 	return ("000" .. n):sub(-3)
 end
 
--- Program up or down in a TG, changing the bank at the ends
+-- Voice up or down in a TG, changing the bank at the ends
 local function step_program(tg, value, up)
 	if not up then
 		value = value - 1
-		if value < 0 then
-			value = VoicesPerBank - 1
-			local bank = S.get(tg, "bank")
-			tg_set(tg, "bank", S.md_bank_next(bank, 0))
+		if value < 1 then
+			value = VoicesPerBank
+			tg_set(tg, "bank", S.bank_next(S.get(tg, "bank"), false))
 		end
 	else
 		value = value + 1
-		if value > VoicesPerBank - 1 then
-			value = 0
-			local bank = S.get(tg, "bank")
-			tg_set(tg, "bank", S.md_bank_next(bank, 1))
+		if value > VoicesPerBank then
+			value = 1
+			tg_set(tg, "bank", S.bank_next(S.get(tg, "bank"), true))
 		end
 	end
-	tg_set(tg, "program", value)
+	tg_set(tg, "voice", value)
 	return value
 end
 
 -- Program up or down, skipping empty voices. One pass round the banks at
 -- most: if all are empty, it stops where it started.
 local function step_program_skip(tg, up)
-	local bank0, value0 = S.get(tg, "bank"), S.get(tg, "program")
+	local bank0, value0 = S.get(tg, "bank"), S.get(tg, "voice")
 	local value, tries = value0, 0
 	repeat
 		value = step_program(tg, value, up)
@@ -373,7 +371,7 @@ function H.program(event)
 		return
 	end
 
-	local value = S.get(tg, "program")
+	local value = S.get(tg, "voice")
 	if event == StepDown or event == StepUp then
 		value = step_program_skip(tg, event == StepUp)
 		require("midi").send_program(tg)
@@ -384,22 +382,22 @@ function H.program(event)
 	end
 
 	local bank = S.get(tg, "bank")
-	local left = pad3(bank + 1) .. ":" .. pad3(value + 1)
+	local left = pad3(bank) .. ":" .. pad3(value)
 	local label = "TG" .. tg
 	local pad = 0
 	if columns > #left + #label then pad = columns - (#left + #label) end
 	display(left .. string.rep(" ", pad) .. label, "", voice_name(tg),
-		value > 0, value < VoicesPerBank)
+		value > 1, value < VoicesPerBank)
 end
 
 local function tg_parameter(event, tg, param)
 	local p = M.TGParameters[param]
 	learn.target { kind = "tg", tg = tg, param = param, name = "TG" .. tg .. " " .. item_name() }
-	local value = edit(event, p, S.get(tg, param),
-		function(v) tg_set(tg, param, v) end, tg_shortcut)
+	local value = edit(event, p, D.to_number(p, S.get(tg, param)),
+		function(v) tg_set(tg, param, D.from_number(p, v)) end, tg_shortcut)
 	if not value then return end
 	display("TG" .. tg, item_name(),
-		format_value(M.TGParameters, param, S.get(tg, param)),
+		format_value(M.TGParameters, param, D.to_number(p, S.get(tg, param))),
 		value > p.min, value < p.max)
 end
 
@@ -883,13 +881,13 @@ end
 function H.all(event)
 	local param = s.parameter
 	local p = M.TGParameters[param]
-	local value = edit(event, p, S.get(1, param), function(v)
-		for t = 1, s.tgs do S.set(t, param, v) end
+	local value = edit(event, p, D.to_number(p, S.get(1, param)), function(v)
+		for t = 1, s.tgs do S.set(t, param, D.from_number(p, v)) end
 	end)
 	flush()
 	if not value then return end
 	display("All TGs", item_name(),
-		format_value(M.TGParameters, param, S.get(1, param)),
+		format_value(M.TGParameters, param, D.to_number(p, S.get(1, param))),
 		value > p.min, value < p.max)
 end
 
@@ -903,39 +901,38 @@ function H.all_voice(event)
 		if s.parameter == "voice" then
 			step_program_skip(1, event == StepUp)
 		else
-			tg_set(1, "bank", S.md_bank_next(S.get(1, "bank"),
-							       event == StepUp and 1 or 0))
-			tg_set(1, "program", S.get(1, "program"))
+			tg_set(1, "bank", S.bank_next(S.get(1, "bank"), event == StepUp))
+			tg_set(1, "voice", S.get(1, "voice"))
 		end
 		for t = 2, s.tgs do
 			S.set(t, "bank", S.get(1, "bank"))
-			S.set(t, "program", S.get(1, "program"))
+			S.set(t, "voice", S.get(1, "voice"))
 		end
 		flush()
 		require("midi").send_program(1)
 	end
-	local bank, program = S.get(1, "bank"), S.get(1, "program")
+	local bank, voice = S.get(1, "bank"), S.get(1, "voice")
 	local text = s.parameter == "voice" and voice_name(1) or S.bank_name(bank)
-	display("All TGs", pad3(bank + 1) .. ":" .. pad3(program + 1), text, true, true)
+	display("All TGs", pad3(bank) .. ":" .. pad3(voice), text, true, true)
 end
 
--- Store the TG's voice: Down/Up choose the slot, the shortcuts the bank,
+-- Store the TG's voice: Down/Up choose the voice, the shortcuts the bank,
 -- Select stores it there (overwriting the voice shown)
 function H.store(event)
 	local tg = stack_tg(2)
 	if event == Update then
 		s.store_bank = S.get(tg, "bank")
-		s.store_slot = S.get(tg, "program")
+		s.store_voice = S.get(tg, "voice")
 	elseif event == StepDown or event == StepUp then
-		s.store_slot = step(s.store_slot, { min = 0, max = VoicesPerBank - 1, step = 1 }, event)
+		s.store_voice = step(s.store_voice, { min = 1, max = VoicesPerBank, step = 1 }, event)
 	elseif is_shortcut(event) then
-		s.store_bank = S.md_bank_next(s.store_bank, event == PressAndStepUp and 1 or 0)
+		s.store_bank = S.bank_next(s.store_bank, event == PressAndStepUp)
 	elseif event == Select then
-		local ok, err = S.store_voice(tg, s.store_bank, s.store_slot)
+		local ok, err = S.store_voice(tg, s.store_bank, s.store_voice)
 		if not ok then print("menu: store: " .. tostring(err)) end
 		flush()			-- the redraw it asks for, before the message
 		display("TG" .. tg, ok and "Stored" or "Error",
-			pad3(s.store_bank + 1) .. ":" .. pad3(s.store_slot + 1) .. " " .. voice_name(tg),
+			pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " " .. voice_name(tg),
 			false, false)
 		start_timer(function() handle(Back) end)
 		return
@@ -943,9 +940,9 @@ function H.store(event)
 		return
 	end
 	display("TG" .. tg, item_name(),
-		pad3(s.store_bank + 1) .. ":" .. pad3(s.store_slot + 1) .. " "
-			.. S.bank_voice_name(s.store_bank, s.store_slot),
-		s.store_slot > 0, s.store_slot < VoicesPerBank - 1)
+		pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " "
+			.. S.bank_voice_name(s.store_bank, s.store_voice),
+		s.store_voice > 1, s.store_voice < VoicesPerBank)
 end
 
 -- Randomize: Select makes it (a random voice for the TG, parameter 0; a
@@ -1114,7 +1111,7 @@ local function bank_up_down(event)
 		local tg = current_tg()
 		if tg <= s.tgs then
 			local bank = S.get(tg, "bank")
-			tg_set(tg, "bank", S.md_bank_next(bank, event == BankUp and 1 or 0))
+			tg_set(tg, "bank", S.bank_next(bank, event == BankUp))
 			require("midi").send_program(tg)
 		end
 	end

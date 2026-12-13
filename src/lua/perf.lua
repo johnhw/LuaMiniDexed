@@ -22,8 +22,8 @@
 --   SD:/performance/001_Bank Name/            bank 1 (index 0)
 --   SD:/performance/002_Other/000002_Pad.lua  bank 2, performance 2 (index 1)
 --
--- tools/ini2lua.py converts the .ini files of older versions. Indices are
--- 0-based here; files and the user see them 1-based.
+-- tools/ini2lua.py converts the .ini files of older versions. Banks and
+-- performances are numbered from 1, as the files and the user number them.
 
 local datafile = require "datafile"
 local lfs = require "lfs"
@@ -39,10 +39,6 @@ M.DefaultFile = "SD:/performance.lua"
 M.DefaultName = "Default"
 M.Extension = ".lua"
 
--- MIDI channel values (channels.lua): 0..15, omni, disabled
-M.Omni = require("channels").Omni
-M.Disabled = require("channels").Disabled
-
 -- A TG's settings, one row each, in the order of the file (and the order
 -- performance.lua applies them in):
 --
@@ -54,10 +50,10 @@ M.Disabled = require("channels").Disabled
 --            choices), "voice" (1-32), "response" (a name or a table, as
 --            lua/response.lua takes it)
 --   default  as the file has it
---   param    the synth parameter (lua/synth.lua: synth.set and get) it is;
---            performance.lua sets and reads it so. Rows without one are
---            bound there by hand. A param row's range is the setting's,
---            within C++'s (core/tgparam.h: what the engine takes).
+--   param    the C++ parameter (core/tgparam.h) it is: lua/synth.lua sets
+--            and reads it so. Rows without one are bound there by hand. A
+--            param row's range is the setting's, within C++'s (what the
+--            engine takes).
 --   doc      what it is, for the documentation
 --
 -- A value out of range is kept to the range, and a value of the wrong
@@ -69,7 +65,7 @@ local Controllers = {	-- the modulation sources: { path, C++'s prefix }, in the 
 M.Controllers = Controllers
 
 M.tg_schema = {
-	{ "bank", "number", 0, min = 0, max = 16383, doc = "voice bank" },
+	{ "bank", "number", 1, min = 1, max = 16384, doc = "voice bank (the number its file name starts with)" },
 	{ "voice", "voice", 1, min = 1, max = 32 },
 	{ "channel", "channel", "off", doc = "1-16, \"omni\" or \"off\"" },
 	{ "device", "string", "", doc = "the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any" },
@@ -171,42 +167,38 @@ function M.check(s, v)
 	return check[s[2]](v, s)
 end
 
--- A file value as the synthesizer has it (M.memory) and back (M.file):
--- channels 0..15, omni or disabled; voices 0-31; choices 0, 1, ...;
--- booleans 1 and 0. s: the setting's row (or its path).
-function M.memory(s, v)
+-- A setting's value as a number and back: a choice's index from 0 and a
+-- switch 0 or 1 (as C++'s parameters take them), a channel its place in
+-- channels.All (1-18); anything else as it is. The menus step these
+-- numbers, and MIDI learn scales a CC to them. s: the row (or its path).
+local channel_number = {}
+for i, ch in ipairs(require("channels").All) do channel_number[ch] = i end
+
+function M.to_number(s, v)
 	if type(s) == "string" then s = M.by_path[s] end
 	local kind = s[2]
-	if kind == "channel" then
-		if v == "off" then return M.Disabled end
-		if v == "omni" then return M.Omni end
-		return v - 1
-	elseif kind == "voice" then
-		return v - 1
-	elseif kind == "choice" then
+	if kind == "choice" then
 		for i, c in ipairs(s.choices) do if v == c then return i - 1 end end
 		return 0
-	elseif kind == "bool" and s.param then
+	elseif kind == "bool" then
 		return v and 1 or 0
+	elseif kind == "channel" then
+		return channel_number[v] or #require("channels").All
 	end
 	return v
 end
 
-function M.file(s, v)
+function M.from_number(s, n)
 	if type(s) == "string" then s = M.by_path[s] end
 	local kind = s[2]
-	if kind == "channel" then
-		if v == M.Omni then return "omni" end
-		if v < 16 then return v + 1 end
-		return "off"
-	elseif kind == "voice" then
-		return v + 1
-	elseif kind == "choice" then
-		return s.choices[v + 1] or s.choices[1]
-	elseif kind == "bool" and s.param then
-		return v ~= 0 and v ~= false
+	if kind == "choice" then
+		return s.choices[n + 1] or s.choices[1]
+	elseif kind == "bool" then
+		return n ~= 0 and n ~= false
+	elseif kind == "channel" then
+		return require("channels").All[n] or require("channels").Disabled
 	end
-	return v
+	return n
 end
 
 -- The value at path ("pitch_bend.range") in t, or nil

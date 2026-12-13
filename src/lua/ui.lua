@@ -129,7 +129,7 @@ function M.configure(cfg)
 		end
 	end
 
-	midi_channel = channels.from_file(controls.midi_channel)
+	midi_channel = controls.midi_channel
 	midi_notes = controls.midi_notes
 end
 

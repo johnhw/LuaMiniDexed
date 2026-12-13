@@ -11,7 +11,7 @@
 local N = require "native"
 local S = require "synth"
 local voices = require "voices"
-local Disabled = require("channels").Disabled	-- the last channel value
+local channels = require "channels"
 local perfs = require "performance"
 
 local M = {}
@@ -61,7 +61,8 @@ local function to_pan(v)
 	return marker:sub(1, i) .. Block .. marker:sub(i + 2)
 end
 
-local to_midi_channel = require("channels").name
+-- A channel by its place in channels.All (1-18: 1-16, omni, off)
+local function to_midi_channel(n) return channels.name(channels.All[n]) end
 
 local function names(list)
 	return function(v) return list[v + 1] or tostring(v) end
@@ -115,15 +116,30 @@ M.Format = {
 }
 local F = M.Format
 
--- { min, max, step, format }: an editable value
+-- { min, max, step, format, to_number, from_number }: an editable value.
+-- The menus step a number from min to max; a value that is not a number
+-- (a channel's "omni", a switch's true) has to_number(value) and
+-- from_number(n), and format(n) shows the number.
 function M.range(min, max, step, format)
 	return { min = min, max = max, step = step or 1, format = format }
 end
 local range = M.range
 
+-- The number a menu steps for a value, and back
+function M.to_number(p, v) return p.to_number and p.to_number(v) or v end
+function M.from_number(p, n) return p.from_number and p.from_number(n) or n end
+
+local perf = require "perf"
+local function channel_range()
+	local p = range(1, #channels.All, 1, F.midi_channel)
+	p.to_number = function(v) return perf.to_number("channel", v) end
+	p.from_number = function(n) return perf.from_number("channel", n) end
+	return p
+end
+
 M.GlobalParameters = {
-	[P.PerformanceSelectChannel] = range(0, Disabled, 1, F.midi_channel),
-	[P.PerformanceBank] = range(0, require("perf").Banks - 1),
+	[P.PerformanceSelectChannel] = channel_range(),
+	[P.PerformanceBank] = range(0, perf.Banks - 1),
 }
 
 -- The TG parameters, by their path in a performance file: the range is
@@ -131,20 +147,25 @@ M.GlobalParameters = {
 -- last); here only how they step and show ({ step, format }: by 1, as a
 -- number, a switch as on/off, unless TGLook says)
 M.TGParameters = {
-	["bank"] = range(0, MaxVoiceBank),
-	["program"] = range(0, VoicesPerBank - 1),
-	["channel"] = range(0, Disabled, 1, F.midi_channel),	-- then omni, off
+	["bank"] = range(1, MaxVoiceBank),
+	["voice"] = range(1, VoicesPerBank),
+	["channel"] = channel_range(),		-- then omni, off
 }
 local TGLook = {
 	volume = { 8, F.volume }, pan = { 8, F.pan },
 	["portamento.mode"] = { 1, F.porta_mode }, ["portamento.glissando"] = { 1, F.porta_gliss },
 	mono = { 1, F.poly_mono },
 }
-for _, row in ipairs(require("perf").tg_schema) do
+for _, row in ipairs(perf.tg_schema) do
 	if row.param then
 		local look = TGLook[row[1]] or (row[2] == "bool" and { 1, F.on_off }) or {}
 		local max = row.max or (row.choices and #row.choices - 1) or 1
-		M.TGParameters[row[1]] = range(row.min or 0, max, look[1], look[2])
+		local p = range(row.min or 0, max, look[1], look[2])
+		if row.choices or row[2] == "bool" then
+			p.to_number = function(v) return perf.to_number(row, v) end
+			p.from_number = function(n) return perf.from_number(row, n) end
+		end
+		M.TGParameters[row[1]] = p
 	end
 end
 

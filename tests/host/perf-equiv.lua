@@ -41,8 +41,8 @@ local function same_value(path, f)
 	       function(v) return v end
 end
 local Old = {
-	BankNumber = { ranged "bank" }, VoiceNumber = { ranged("voice", -1) },
-	MIDIChannel = { same_value("channel", function(v) return new.memory("channel", v) end) },
+	BankNumber = { ranged("bank", -1) }, VoiceNumber = { ranged("voice", -1) },
+	MIDIChannel = { same_value("channel", function(v) return require("channels").engine(v) end) },
 	Volume = { ranged "volume" }, Pan = { ranged "pan" }, Detune = { ranged "detune" },
 	Cutoff = { ranged "cutoff" }, Resonance = { ranged "resonance" },
 	NoteLimitLow = { ranged "note_low" }, NoteLimitHigh = { ranged "note_high" },
@@ -70,7 +70,7 @@ local Reverb = {
 }
 local function legacy(p, name)
 	local r = p.effects and p.effects.reverb or {}
-	if name == "CompressorEnable" then return p.tg[0].compressor end
+	if name == "CompressorEnable" then return p.tg[1].compressor end
 	if name == "ReverbEnable" then return r.enabled ~= false end
 	local g = Reverb[name]
 	local v = r[g[1]]
@@ -116,7 +116,7 @@ for ini in io.lines(work .. "/list") do
 		for t = 0, TGs - 1 do
 			for name in pairs(po.tg[t]) do
 				local o = assert(Old[name], name)
-				compare(name, name .. (t + 1), po.tg[t][name], o[1](pn.tg[t]), o[2])
+				compare(name, name .. (t + 1), po.tg[t][name], o[1](pn.tg[t + 1]), o[2])
 			end
 		end
 		for _, s in ipairs(old.global_settings) do

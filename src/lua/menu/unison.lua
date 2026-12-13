@@ -38,7 +38,7 @@ function M.install(H, E)
 			local t = tg + i
 			if i > 0 then
 				S.set(t, "bank", st.bank)
-				S.set(t, "program", st.program)
+				S.set(t, "voice", st.voice)
 				S.md_voice_load(t, unison_voice)
 				for _, param in ipairs(UnisonCopy) do
 					S.set(t, param, S.get(tg, param))

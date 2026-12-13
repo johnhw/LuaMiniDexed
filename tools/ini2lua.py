@@ -906,7 +906,7 @@ def perf_schema():
 # ones); a target (0-7: bits for pitch, amplitude, EG bias) becomes its
 # controller's three switches.
 OLD_PERF_TG = [
-    ("BankNumber", "number", "bank"), ("VoiceNumber", "voice", "voice"),
+    ("BankNumber", "bank", "bank"), ("VoiceNumber", "voice", "voice"),
     ("MIDIChannel", "channel", "channel"), ("Volume", "number", "volume"),
     ("Pan", "number", "pan"), ("Detune", "signed", "detune"),
     ("Cutoff", "number", "cutoff"), ("Resonance", "number", "resonance"),
@@ -961,6 +961,8 @@ def old_perf_values(kind, path, raw, schema):
     if kind == "choice":
         choices = schema[path]["choices"]
         return [(path, choices[min(n, len(choices) - 1)])]
+    if kind == "bank":			# the old index from 0: the bank number from 1
+        n += 1
     if kind == "channel":		# file: 0 off, 1-16, above omni
         return [(path, "off" if n == 0 else (n if n <= 16 else "omni"))]
     e = schema[path]

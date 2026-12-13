@@ -165,20 +165,20 @@ local function set_value(_, steps, arg)
 	end
 	-- a TG setting of the performance file, in its form ("voice=5",
 	-- "channel=omni", "portamento.mode=full_time")
-	local performance = require "performance"
+	local synth = require "synth"
 	for _, tg in ipairs(tgs) do
 		local v, ok, err = value, nil, nil
 		if step then
-			local now = performance.get_tg(tg, path)
+			local now = synth.get(tg, path)
 			v = type(now) == "number" and now + step or nil
 		end
-		if v ~= nil then ok, err = performance.set_tg(tg, path, v) end
+		if v ~= nil then ok, err = synth.set(tg, path, v) end
 		if not ok then
 			print(("set: %s"):format(err or path .. " is not a number"))
 			return
 		end
 	end
-	require("synth").parameter_changed()
+	synth.parameter_changed()
 end
 
 local function select_performance(n)

@@ -1,12 +1,16 @@
 -- synth.lua: the state of the tone generators (TGs) and the global
 -- parameters, the voice banks, bank select and program change.
 --
--- The TG parameters come from C++'s table (core/tgparam.h): each has a
--- setter M.md_<name>(tg, value), which the other modules call. It calls
--- md_tg_param, which clamps, traces and applies the value, and keeps the
--- value of a setting (clamped; an inactive TG's are not kept). Scripts use
--- M.set and M.get, by name. The getters answer from here: this is the only
--- copy of the state.
+-- Scripts set and read a TG's settings with M.set(tg, path, value) and
+-- M.get(tg, path): by their path in a performance file ("volume",
+-- "pitch_bend.range"), in the file's form (TGs from 1; voice 1-32; channel
+-- 1-16, "omni" or "off"; portamento.mode "full_time"; switches true and
+-- false). The getters answer from here: this is the only copy of the state.
+--
+-- Underneath, the setters M.md_<name>(tg, value) other modules call (MIDI
+-- CCs, SysEx): C++'s parameters (core/tgparam.h), with C++'s numbers. They
+-- call md_tg_param, which clamps, traces and applies the value, and keep
+-- the value of a setting (clamped; an inactive TG's are not kept).
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -22,21 +26,11 @@ local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift,
 local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
 
--- The TG parameters scripts set and get by name (M.set, M.get), by their
--- path in a performance file (lua/perf.lua: "detune", "pitch_bend.range",
--- "mod_wheel.pitch"), and bank, bank_msb, bank_lsb, program. C++'s names
--- (M.params, core/tgparam.h: master_tune, pb_range, mw_pitch) are only
--- for the native calls (M.md_<name>); M.set and M.get take them too.
--- M.Names: the order M.dump shows them in.
-M.Names = {
-	"bank", "bank_msb", "bank_lsb", "program", "volume", "pan", "detune",
-	"cutoff", "resonance", "channel", "reverb_send", "pitch_bend.range", "pitch_bend.step",
-	"portamento.mode", "portamento.glissando", "portamento.time", "mono",
-}
-for _, c in ipairs(require("perf").Controllers) do	-- the modulation sources
-	for _, k in ipairs { "range", "pitch", "amplitude", "eg_bias" } do
-		M.Names[#M.Names + 1] = c[1] .. "." .. k
-	end
+-- The settings M.dump shows, in order: the voice and channel, and those
+-- that are C++ parameters (perf.lua's rows with a param)
+M.Names = { "bank", "voice", "channel" }
+for _, row in ipairs(require("perf").tg_schema) do
+	if row.param then M.Names[#M.Names + 1] = row[1] end
 end
 
 -- The global parameters (md_global_get/set), by name: M.G gives the
@@ -53,8 +47,9 @@ local Mod = {
 }
 
 
--- [tg] = { bank, bank_msb, program, volume, pan, master_tune, cutoff,
--- resonance, channel, prev_channel, reverb_send, pb_range, pb_step,
+-- [tg] = { bank (1-16384), bank_msb (as MIDI bank select sets it), voice
+-- (1-32), volume, pan, master_tune, cutoff, resonance, channel,
+-- prev_channel, reverb_send, pb_range, pb_step,
 -- porta_mode, porta_gliss, porta_time, mono, mw_range, mw_target, ...,
 -- note_low, note_high, note_shift }, for every TG (1 .. md_tg_max())
 local tgs = {}
@@ -86,29 +81,10 @@ end
 ---------------------------------------------------------------------------
 -- The state
 
--- The values that are not kept as they are: [name] = fn(state)
-local getters = {
-	bank_msb = function(s) return rshift(s.bank, 7) end,
-	bank_lsb = function(s) return band(s.bank, 127) end,
-}
-for _, m in ipairs(Mod) do
-	local c = m[1]:sub(1, 2)
-	for bitno, k in ipairs { "pitch", "amplitude", "eg_bias" } do
-		getters[c .. "_" .. k] = function(s) return band(rshift(s[m[2]], bitno - 1), 1) end
-	end
-end
-
--- The value of TG parameter name of state s
-local function get(s, name)
-	local g = getters[name]
-	if g then return g(s) end
-	return s[name]
-end
-
 -- Every TG's state before the start-up: what the engine starts with
 -- (CMiniDexed's constructor), for the inactive TGs too
 M.initial = {
-	bank = 0, bank_msb = 0, program = 0, channel = Disabled, prev_channel = Disabled,
+	bank = 1, bank_msb = 0, voice = 1, channel = Disabled, prev_channel = Disabled,
 	note_low = 0, note_high = 127, note_shift = 0,
 	note_every = 1, note_offset = 0,
 	op_mask = 63,
@@ -122,7 +98,7 @@ local function init_state()
 		for k, v in pairs(M.initial) do s[k] = v end
 		tgs[tg] = s
 	end
-	for _, name in ipairs(M.Globals) do globals[name] = 0 end
+	globals[M.G.PerformanceSelectChannel], globals[PerformanceBank] = Disabled, 0
 end
 
 -- The settings synth.lua reads (again when they change: config.set)
@@ -228,17 +204,18 @@ do
 	end
 end
 
--- SetMIDIChannel: going to omni remembers the channel for omni off
-local function store_channel(s, ch)
-	if ch == Omni and s.channel ~= Omni then s.prev_channel = s.channel end
-	s.channel = ch
-end
+-- SetMIDIChannel (channels.lua's values: 1-16, omni, off; others are
+-- ignored): going to omni remembers the channel for omni off
+local ValidChannel = {}
+for _, ch in ipairs(channels.All) do ValidChannel[ch] = true end
 
 function M.md_midi_channel(tg, ch)
-	N.md_midi_channel(tg, ch)
+	if not ValidChannel[ch] then return end
+	N.md_midi_channel(tg, channels.engine(ch))
 	local s = state(tg)
 	if s then
-		store_channel(s, u8(ch))
+		if ch == Omni and s.channel ~= Omni then s.prev_channel = s.channel end
+		s.channel = ch
 		changed()
 	end
 end
@@ -403,7 +380,7 @@ function M.voice_dump(tg, out)
 	local s = tgs[tg]
 	if not s then return end
 	ffi.copy(out + 6, voice_of(tg) or voices.InitVoice, OpsOn)
-	out[0], out[1], out[2] = 0xF0, 0x43, band(s.channel, 255)
+	out[0], out[1], out[2] = 0xF0, 0x43, channels.engine(s.channel)
 	out[3], out[4], out[5] = 0x00, 0x01, 0x1B
 	out[161], out[162] = checksum(out, 6, OpsOn), 0xF7
 end
@@ -413,33 +390,38 @@ end
 -- change, with the trace lines C++ wrote: the engine only gets the voice
 -- (md_voice_load).
 
-function M.md_bank_valid(bank)
-	return voices.is_valid(banks, bank) and 1 or 0
+-- Banks are numbered from 1 (the number their file name starts with) and
+-- voices from 1 (1-32), as the performance files and the menus have them
+
+function M.bank_valid(bank)
+	return voices.is_valid(banks, bank)
 end
 
-function M.md_bank_next(bank, up)
-	if bank < 0 or bank > voices.MaxBank then return 0 end
-	return up ~= 0 and voices.next_up(banks, bank) or voices.next_down(banks, bank)
+-- The next loaded bank up or down from bank, wrapping around
+function M.bank_next(bank, up)
+	if bank < 1 or bank > voices.MaxBank then return 1 end
+	return up and voices.next_up(banks, bank) or voices.next_down(banks, bank)
 end
 
 function M.bank_name(bank)
-	if bank < 0 or bank > voices.MaxBank then return "" end
+	if bank < 1 or bank > voices.MaxBank then return "" end
 	return voices.bank_name(banks, bank)
 end
 
 -- BankSelect: only a bank that is loaded
 local function bank_select(tg, bank)
 	trace.write("synth", "bank tg=%d bank=%d", tg, int(bank))
-	bank = clamp(int(bank), 0, voices.MaxBank)
+	bank = clamp(int(bank), 1, voices.MaxBank)
 	local s = state(tg)
 	if not s then return end
-	local valid = voices.is_valid(banks, bank)
-	if valid then
+	if voices.is_valid(banks, bank) then
 		s.bank = bank
 		changed()
 	end
 end
 
+-- MIDI bank select (CC 0 and 32): MSB and LSB 0-127; bank MSB * 128 +
+-- LSB + 1
 local function bank_msb(tg, msb)
 	trace.write("synth", "bank_msb tg=%d msb=%d", tg, int(msb))
 	local s = state(tg)
@@ -451,11 +433,29 @@ local function bank_lsb(tg, lsb)
 	trace.write("synth", "bank_lsb tg=%d lsb=%d", tg, int(lsb))
 	local s = state(tg)
 	if not s then return end
-	bank_select(tg, lshift(s.bank_msb, 7) + clamp(int(lsb), 0, 127))
+	bank_select(tg, lshift(s.bank_msb, 7) + clamp(int(lsb), 0, 127) + 1)
 end
 
--- ProgramChange: with midi.expand_pc_across_banks, programs 32..127 are those of
--- the next three banks (the TG's bank stays)
+-- A voice (1-32) of the TG's bank, or of a bank after it
+local function voice_select(tg, voice, offset)
+	local s = state(tg)
+	if not s then return end
+	s.voice = voice
+	M.md_voice_load(tg, voices.get_voice(banks, s.bank + (offset or 0), voice, voice_buf))
+	-- the voice back out over serial MIDI, if the TG has a channel
+	if auto_dump and type(s.channel) == "number" then
+		M.voice_dump(tg, dump_buf)
+		-- (midi.send: midi.lua requires this module)
+		local _, why = require("midi").send("ttyS1", dump_buf, 163, 0)
+		if why == "no device" then
+			print("No device found for name: ttyS1")
+		end
+	end
+	changed()
+end
+
+-- MIDI program change (0-127): with midi.expand_pc_across_banks, programs
+-- 32..127 are the voices of the next three banks (the TG's bank stays)
 local function program_change(tg, program)
 	trace.write("synth", "program tg=%d pgm=%d", tg, int(program))
 	program = int(program)
@@ -467,21 +467,7 @@ local function program_change(tg, program)
 	else
 		program = clamp(program, 0, 31)
 	end
-	local s = state(tg)
-	if not s then return end
-	s.program = program
-	local voice = voices.get_voice(banks, s.bank + offset, program, voice_buf)
-	M.md_voice_load(tg, voice)
-	-- the voice back out over serial MIDI, if the TG has a channel
-	if auto_dump and s.channel < 16 then
-		M.voice_dump(tg, dump_buf)
-		-- (midi.send: midi.lua requires this module)
-		local _, why = require("midi").send("ttyS1", dump_buf, 163, 0)
-		if why == "no device" then
-			print("No device found for name: ttyS1")
-		end
-	end
-	changed()
+	voice_select(tg, program + 1, offset)
 end
 
 function M.md_bank_select(tg, bank)
@@ -500,39 +486,46 @@ function M.md_program(tg, program)
 	if tgs[tg] then program_change(tg, program) end
 end
 
--- The name of the voice in slot (0-31) of a bank, as the bank has it
-function M.bank_voice_name(bank, slot)
-	return voices.voice_name(banks, bank, slot)
+-- A TG's voice: n (1-32) of its bank (a performance file's voice)
+function M.voice_select(tg, n)
+	if not tgs[tg] then return end
+	trace.write("synth", "voice tg=%d voice=%d", tg, int(n))
+	voice_select(tg, clamp(int(n), 1, voices.PerBank))
 end
 
--- Stores a TG's voice as it is now (edits and all) into slot (0-31) of a
+-- The name of voice n (1-32) of a bank, as the bank has it
+function M.bank_voice_name(bank, n)
+	return voices.voice_name(banks, bank, n)
+end
+
+-- Stores a TG's voice as it is now (edits and all) as voice n (1-32) of a
 -- bank, and writes the bank's file (voices.store); the TG then has that
--- bank and program. Returns true, or nil and an error.
-function M.store_voice(tg, bank, slot)
+-- bank and voice. Returns true, or nil and an error.
+function M.store_voice(tg, bank, n)
 	local v = voice_of(tg)
 	if not v then return nil, "no such TG" end
-	local ok, err = voices.store(banks, bank, slot, v)
-	trace.write("synth", "store_voice tg=%d bank=%d slot=%d ok=%d", tg, bank, slot, ok and 1 or 0)
+	local ok, err = voices.store(banks, bank, n, v)
+	trace.write("synth", "store_voice tg=%d bank=%d voice=%d ok=%d", tg, bank, n, ok and 1 or 0)
 	if not ok then return nil, err end
 	local s = state(tg)
-	s.bank, s.program = bank, slot
+	s.bank, s.voice = bank, n
 	changed()
 	return true
 end
 
 -- A bank bulk dump (4104 bytes, checked by M.sysex_check) saved as a new
--- bank (voices.add). Returns its index, or nil and an error.
+-- bank (voices.add). Returns its number, or nil and an error.
 function M.sysex_bank_add(msg)
-	local index, err = voices.add(banks, ffi.string(msg + 6, voices.BankSize), "received")
-	trace.write("synth", "bank_add bank=%d", index or -1)
-	return index, err
+	local bank, err = voices.add(banks, ffi.string(msg + 6, voices.BankSize), "received")
+	trace.write("synth", "bank_add bank=%d", bank or 0)
+	return bank, err
 end
 
 -- The start-up state, set by M.boot() before the start-up performance.
 -- Change it before main.start() runs, e.g. from a script on the SD card.
 M.defaults = {
 	-- each active TG (the controllers come from M.initial)
-	volume = 100, expression = 127, program = 0,
+	volume = 100, expression = 127, voice = 1,
 }
 
 -- The master volume in steps of 1/127 (0..127): moved by delta (0: only
@@ -569,7 +562,7 @@ end
 
 -- The start-up (main.lua): the master volume, the effects (their route
 -- and the settings' values) and the performance select channel from the
--- settings, the defaults above, and program 0 of each TG's bank (with that
+-- settings, the defaults above, and voice 1 of each TG's bank (with that
 -- voice's own transpose).
 function M.boot(cfg)
 	local d = M.defaults
@@ -581,13 +574,12 @@ function M.boot(cfg)
 		fx.route(fx.DefaultRoute)
 	end
 	fx.configure(cfg)
-	M.md_global_set(M.G.PerformanceSelectChannel,
-			channels.from_file(cfg.performance.select_channel))
+	M.md_global_set(M.G.PerformanceSelectChannel, cfg.performance.select_channel)
 	for tg = 1, active do
 		local s = tgs[tg]
 		M.md_volume(tg, d.volume)
 		M.md_expression(tg, d.expression)
-		M.md_program(tg, d.program)
+		M.voice_select(tg, d.voice)
 		-- the engine's controllers as the stored parameters say
 		M.md_pb_range(tg, s.pb_range)
 		M.md_pb_step(tg, s.pb_step)
@@ -626,96 +618,174 @@ function M.note_filter(tg, every, offset)
 	s.note_every, s.note_offset = every, offset
 end
 
--- The setter of each TG parameter, called with (tg, value): the settings
--- of M.params, and those below
-local setters = {
-	channel = M.md_midi_channel,
-	bank = bank_select, bank_msb = bank_msb, bank_lsb = bank_lsb, program = program_change,
-}
-for name, info in pairs(M.params) do
-	if info.setting and not setters[name] then setters[name] = M["md_" .. name] end
-end
--- a controller's pitch, amplitude and EG bias: one bit of its target
-for _, m in ipairs(Mod) do
-	local c, set_target = m[1]:sub(1, 2), M["md_" .. m[2]]
-	for bitno, k in ipairs { "pitch", "amplitude", "eg_bias" } do
-		local mask = lshift(1, bitno - 1)
-		setters[c .. "_" .. k] = function(tg, v)
-			local bits = tgs[tg][m[2]]
-			if clamp(u8(v), 0, 1) == 1 then
-				bits = bor(bits, mask)
-			else
-				bits = band(bits, bxor(mask, 255))
-			end
-			set_target(tg, band(bits, 255))
-		end
-	end
-end
+---------------------------------------------------------------------------
+-- The TG settings by their path in a performance file (perf.tg_schema), in
+-- the file's form: M.set, M.get, and performance.lua's load and save.
+--
+-- M.Bindings, in perf.tg_schema's order: { path, ..., set = fn(tg, value,
+-- ...), get = fn(tg, state) -> value, ... }. A row with a C++ parameter
+-- (its param) is bound to it; the others are bound here, and a binding of
+-- several settings sets them together. A param row's range is the
+-- setting's; C++'s (core/tgparam.h) is what the engine takes, and the
+-- setting's must be in it (checked here, once).
 
--- A performance file's name of a parameter ("pitch_bend.range",
--- "detune", "mod_wheel.pitch"; lua/perf.lua) is a name of it too. Its
--- range and default there are the setting's; C++'s (core/tgparam.h) are
--- what the engine takes, and the setting's range must be in it (checked
--- here, once).
 local perf = require "perf"
-local aliases = {}		-- [file path] = C++'s name
-M.aliases = aliases
 for _, row in ipairs(perf.tg_schema) do
 	local name = row.param
-	if name then
-		aliases[row[1]] = name
+	if name and not name:match("^%a%a_[pae]") then	-- (not a controller's target bit)
 		local info = M.params[name]
-		if not name:match("^%a%a_[pae]") then	-- (not a controller's target bit)
-			assert(info, "perf.lua: " .. row[1] .. ": no parameter " .. name)
-			local lo, hi = row.min or 0, row.max or (row.choices and #row.choices - 1) or 1
-			assert(info.min <= lo and hi <= info.max,
-				("perf.lua: %s: range %s..%s, outside C++'s %d..%d"):format(row[1],
-				tostring(lo), tostring(hi), info.min, info.max))
+		assert(info, "perf.lua: " .. row[1] .. ": no parameter " .. name)
+		local lo, hi = row.min or 0, row.max or (row.choices and #row.choices - 1) or 1
+		assert(info.min <= lo and hi <= info.max,
+			("perf.lua: %s: range %s..%s, outside C++'s %d..%d"):format(row[1],
+			tostring(lo), tostring(hi), info.min, info.max))
+	end
+end
+
+-- get: the state's values as they are
+local function kept(...)
+	local keys = { ... }
+	return function(_, s)
+		local out = {}
+		for i, key in ipairs(keys) do out[i] = s[key] end
+		return unpack(out)
+	end
+end
+-- M's setter by name, looked up when called (a script may wrap it)
+local function call(name) return function(...) return M[name](...) end end
+local function midi() return require "midi" end		-- (it requires this module)
+
+-- A voice as text, "AB 01 ..." (156 bytes as hex), and back (nil if the
+-- text is not that)
+local text_buf = ffi.new("uint8_t[156]")
+local function voice_from_text(text)
+	local i = 0
+	for byte in text:gmatch("%S+") do
+		if i >= 156 or not byte:match("^%x%x$") then return nil end
+		text_buf[i] = tonumber(byte, 16)
+		i = i + 1
+	end
+	if i ~= 156 then return nil end
+	return text_buf
+end
+
+local function voice_text(tg)
+	local v = voice_of(tg)
+	if not v then return "" end
+	local t = {}
+	for i = 0, 155 do t[i + 1] = ("%02X"):format(v[i]) end
+	return table.concat(t, " ")
+end
+
+local Special = {
+	{ "bank", set = call "md_bank_select", get = kept "bank" },
+	{ "voice", set = call "voice_select", get = kept "voice" },
+	{ "channel", set = call "md_midi_channel", get = kept "channel" },
+	{ "note_low", "note_high", "note_shift", set = call "md_note_limits",
+	  get = kept("note_low", "note_high", "note_shift") },
+	{ "note_filter.every", "note_filter.offset", set = call "note_filter",
+	  get = kept("note_every", "note_offset") },
+	{ "delay_ms", set = call "md_delay", get = kept "delay" },
+	{ "device", set = function(tg, v) midi().tg_device(tg, v) end,
+	  get = function(tg) return midi().tg_device_text(tg) end },
+	{ "voice_data",
+	  set = function(tg, text)
+		if text == "" or not state(tg) then return end
+		local v = voice_from_text(text)
+		if v then
+			M.md_voice_load(tg, v)
+		else
+			print(("synth: TG%d voice_data is not 156 hex bytes: ignored"):format(tg))
+		end
+	  end,
+	  get = voice_text },
+}
+-- The responses (response.lua): one binding
+do
+	local Sources = require("response").Sources
+	local b = {}
+	for i, source in ipairs(Sources) do b[i] = "response." .. source end
+	b.set = function(tg, ...)
+		local response = require "response"
+		for i, source in ipairs(Sources) do
+			local ok, err = response.set(tg, source, (select(i, ...)))
+			if not ok then
+				print(("synth: TG%d %s response: %s: linear"):format(tg, source, err))
+				response.set(tg, source, "linear")
+			end
+		end
+	end
+	b.get = function(tg)
+		local response, out = require "response", {}
+		for i, source in ipairs(Sources) do out[i] = response.get(tg, source) end
+		return unpack(out)
+	end
+	Special[#Special + 1] = b
+end
+-- Each controller's pitch, amplitude and EG bias: the bits of its target,
+-- set together
+for _, c in ipairs(perf.Controllers) do
+	local file, target = c[1], c[2] .. "_target"
+	Special[#Special + 1] = {
+		file .. ".pitch", file .. ".amplitude", file .. ".eg_bias",
+		set = function(tg, pitch, amplitude, eg_bias)
+			M["md_" .. target](tg, (pitch and 1 or 0) + (amplitude and 2 or 0) + (eg_bias and 4 or 0))
+		end,
+		get = function(_, s)
+			local v = s[target]
+			return band(v, 1) ~= 0, band(v, 2) ~= 0, band(v, 4) ~= 0
+		end,
+	}
+end
+
+M.Bindings = {}
+local binding_of = {}		-- [path] = { binding, index }
+do
+	local special = {}
+	for _, b in ipairs(Special) do special[b[1]] = b end
+	for _, row in ipairs(perf.tg_schema) do
+		local path = row[1]
+		local b = special[path]
+		if not b and not binding_of[path] then
+			local param = row.param
+			assert(param, "performance setting with no binding: " .. path)
+			b = { path,
+			      set = function(tg, v) M["md_" .. param](tg, perf.to_number(row, v)) end,
+			      get = function(_, s) return perf.from_number(row, s[param]) end }
+		end
+		if b then
+			M.Bindings[#M.Bindings + 1] = b
+			for i, p in ipairs(b) do binding_of[p] = { b, i } end
 		end
 	end
 end
 
--- Sets a TG parameter by name (an active TG's: the others are not
--- playing); false for a name that is not one; nil, error for a value that
--- is not a number (true and false: 1 and 0; a choice's name, as a
--- performance file has it: its number). A number is kept to the
--- parameter's range (the channel's: 0-15, omni, off).
-local ChannelMax = Disabled
-function M.set(tg, name, v)
-	local row = perf.by_path[name]
-	name = aliases[name] or name
-	local set = setters[name]
-	if not set then return false end
-	if type(v) == "boolean" then v = v and 1 or 0 end
-	if type(v) == "string" and row and row.choices then v = perf.memory(row, v) end
-	if type(v) ~= "number" or v ~= v then
-		return nil, ("%s: %s is not a number"):format(name, tostring(v))
-	end
-	local info = M.params[name]
-	if name == "delay" then
-		-- ms (md_delay keeps it to the range)
-	elseif row and row.min then
-		v = clamp(v, row.min, row.max)		-- the setting's range
-	elseif info then
-		v = clamp(v, info.min, info.max)
-	elseif name == "channel" then
-		v = clamp(int(v), 0, ChannelMax)
-	else
-		v = clamp(v, 0, 0x3FFF)		-- bank, program, a controller's target bit
-	end
-	if state(tg) then
-		trace.write("synth", "tg_set tg=%d %s=%s", tg, name, tostring(v))
-		set(tg, v)
-	end
+-- Sets a TG setting by its path, as a performance file has it ("voice",
+-- 1-32; "channel", 1-16, "omni" or "off"; "portamento.mode", "full_time";
+-- a number is kept to the setting's range). Returns true, or nil and why
+-- (not a setting, not a value of it, or the TG is not playing).
+function M.set(tg, path, v)
+	local e = binding_of[path]
+	if not e then return nil, tostring(path) .. " is not a TG setting" end
+	local value = perf.check(path, v)
+	if value == nil then return nil, ("%s: %s is not a value of it"):format(path, tostring(v)) end
+	local s = state(tg)
+	if not s then return nil, ("TG%s is not playing"):format(tostring(tg)) end
+	trace.write("synth", "tg_set tg=%d %s=%s", tg, path,
+		    type(value) == "table" and "{...}" or tostring(value))
+	local b, i = e[1], e[2]
+	local values = { b.get(tg, s) }
+	values[i] = value
+	b.set(tg, unpack(values, 1, #b))
 	return true
 end
 
--- A TG parameter by name; nil for a name that is not one
-function M.get(tg, name)
-	name = aliases[name] or name
-	local s = tgs[tg]
-	if not s or not (setters[name] or getters[name]) then return nil end
-	return get(s, name)
+-- A TG setting by its path, as a performance file has it; nil for a path
+-- that is not one
+function M.get(tg, path)
+	local e, s = binding_of[path], tgs[tg]
+	if not e or not s then return nil end
+	return (select(e[2], e[1].get(tg, s)))
 end
 
 function M.md_midi_prev_channel(tg)
@@ -734,8 +804,9 @@ function M.md_global_set(p, v)
 		print(("synth: %s is not a global parameter"):format(tostring(p)))
 		return
 	end
-	trace.write("synth", "global_set %s v=%d", p, v)
-	globals[p] = int(v)
+	if p == PerformanceBank then v = int(v) end	-- (the select channel: channels.lua's)
+	trace.write("synth", "global_set %s v=%s", p, tostring(v))
+	globals[p] = v
 	if p == PerformanceBank then
 		require("performance").bank_perf(int(v))
 	end
@@ -753,11 +824,11 @@ function M.dump()
 	for tg = 1, N.md_tg_max() do
 		local s = tgs[tg]
 		local v = {}
-		for _, name in ipairs(M.Names) do v[#v + 1] = get(s, aliases[name] or name) end
+		for _, name in ipairs(M.Names) do v[#v + 1] = tostring(M.get(tg, name)) end
 		M.voice_dump(tg, dump_buf)
 		local h = 0			-- exact in a double: h * 31 < 2^37
 		for i = 0, 162 do h = (h * 31 + dump_buf[i]) % 4294967296 end
-		lines[#lines + 1] = string.format("tg%d %s limits %d %d %d msb %d prev %d voice %08x",
+		lines[#lines + 1] = string.format("tg%d %s limits %d %d %d msb %d prev %s voice %08x",
 			tg, table.concat(v, " "), s.note_low, s.note_high,
 			s.note_shift, s.bank_msb, s.prev_channel, h)
 	end

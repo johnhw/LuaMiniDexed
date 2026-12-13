@@ -171,7 +171,7 @@
 	{"path": "modules", "kind": "modules", "default": [], "comment": "e.g. { pckeyboard = { Velocity = 90 }, cpuguard = { Slow = 0.7 } }"}
 ],
 "tg": [
-	{"path": "bank", "kind": "number", "default": 0, "min": 0, "max": 16383, "doc": "voice bank"},
+	{"path": "bank", "kind": "number", "default": 1, "min": 1, "max": 16384, "doc": "voice bank (the number its file name starts with)"},
 	{"path": "voice", "kind": "voice", "default": 1, "min": 1, "max": 32},
 	{"path": "channel", "kind": "channel", "default": "off", "doc": "1-16, \"omni\" or \"off\""},
 	{"path": "device", "kind": "string", "default": "", "doc": "the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any"},

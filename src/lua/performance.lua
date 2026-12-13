@@ -12,8 +12,6 @@
 -- Files are read and written with perf.lua. After any load, if no TG has a MIDI channel, TG 1 is set to
 -- omni, so that something plays.
 
-local ffi = require "ffi"
-local bit = require "bit"
 local native = require "native"
 local trace = require "trace"
 local perf = require "perf"
@@ -24,10 +22,8 @@ local N = native
 local S = require "synth"
 local M = {}
 
-local Disabled = perf.Disabled
-local Omni = perf.Omni
+local Omni, Disabled = require("channels").Omni, require("channels").Disabled
 local SelectChannel = S.G.PerformanceSelectChannel
-local response = require "response"
 
 -- Bytes read or written per main-loop pass (one SD card sector)
 M.ReadChunk = 512
@@ -255,20 +251,6 @@ local function set_bank(b)
 	end
 end
 
--- "AB 01 ..." (156 bytes as hex, separated by spaces) to bytes; nil if
--- the text is not that
-local voice = ffi.new("uint8_t[156]")
-local function voice_from_text(text)
-	local i = 0
-	for byte in text:gmatch("%S+") do
-		if i >= 156 or not byte:match("^%x%x$") then return nil end
-		voice[i] = tonumber(byte, 16)
-		i = i + 1
-	end
-	if i ~= 156 then return nil end
-	return voice
-end
-
 -- Before a performance is applied. Its TGs change over several main-loop
 -- passes, and a voice changed under a sounding note can crack: so the output
 -- fades out first, then the notes stop and the effects' tails (of the
@@ -292,156 +274,15 @@ local function quiet()
 	end
 end
 
-local function voice_text(bytes)
-	local t = {}
-	for i = 0, 155 do t[#t + 1] = ("%02X"):format(bytes[i]) end
-	return table.concat(t, " ")
-end
-
--- A TG's voice as hex text
-local voice_buf = ffi.new("uint8_t[156]")
-local function tg_voice_text(t)
-	N.md_tg_voice(t, voice_buf)
-	return voice_text(voice_buf)
-end
-
--- How each TG setting of a performance (perf.tg_schema) is set and read:
--- { path, ..., set = fn(tg, value, ...), get = fn(tg, state) -> value, ...
--- }, the values as the synthesizer has them (perf.memory). A row with a
--- synth parameter (its param) is bound to it; the others are here, and a
--- binding of several settings sets them together. They are applied in
--- the order of perf.tg_schema (each binding where its first setting is).
-local function state(...)
-	local keys = { ... }
-	return function(_, s)
-		local out = {}
-		for i, key in ipairs(keys) do out[i] = s[key] end
-		return unpack(out)
-	end
-end
-local function midi() return require "midi" end	-- (midi.lua requires this module)
--- synth.lua's setter by name, looked up when called (a script may wrap it)
-local function synth(name) return function(...) return S[name](...) end end
-
-local Special = {
-	{ "bank", set = synth "md_bank_select", get = state "bank" },
-	{ "voice", set = synth "md_program", get = state "program" },
-	{ "channel", set = synth "md_midi_channel", get = state "channel" },
-	{ "note_low", "note_high", "note_shift", set = synth "md_note_limits",
-	  get = state("note_low", "note_high", "note_shift") },
-	{ "note_filter.every", "note_filter.offset", set = synth "note_filter",
-	  get = state("note_every", "note_offset") },
-	{ "delay_ms", set = synth "md_delay", get = state "delay" },
-	{ "device", set = function(t, v) midi().tg_device(t, v) end,
-	  get = function(t) return midi().tg_device_text(t) end },
-	{ "voice_data",
-	  set = function(t, text)
-		if text == "" or t > N.md_tg_count() then return end
-		local v = voice_from_text(text)
-		if v then
-			S.md_voice_load(t, v)
-		else
-			print(("performance: TG%d voice_data is not 156 hex bytes: ignored"):format(t))
-		end
-	  end,
-	  get = tg_voice_text },
-}
--- The responses: one binding
-do
-	local paths = {}
-	for i, source in ipairs(response.Sources) do paths[i] = "response." .. source end
-	paths.set = function(t, ...)
-		for i, source in ipairs(response.Sources) do
-			local ok, err = response.set(t, source, (select(i, ...)))
-			if not ok then
-				print(("performance: TG%d %s response: %s: linear"):format(t, source, err))
-				response.set(t, source, "linear")
-			end
-		end
-	end
-	paths.get = function(t)
-		local out = {}
-		for i, source in ipairs(response.Sources) do out[i] = response.get(t, source) end
-		return unpack(out)
-	end
-	Special[#Special + 1] = paths
-end
--- Each controller's pitch, amplitude and EG bias: the bits of its target,
--- set together
-for _, c in ipairs(perf.Controllers) do
-	local file, name = c[1], c[2]
-	local target = name .. "_target"
-	Special[#Special + 1] = {
-		file .. ".pitch", file .. ".amplitude", file .. ".eg_bias",
-		set = function(t, pitch, amplitude, eg_bias)
-			S["md_" .. target](t, pitch + 2 * amplitude + 4 * eg_bias)
-		end,
-		get = function(_, s)
-			local v = s[target]
-			return bit.band(v, 1), bit.band(bit.rshift(v, 1), 1), bit.band(bit.rshift(v, 2), 1)
-		end,
-	}
-end
-
--- M.Bindings: in perf.tg_schema's order
-M.Bindings = {}
-do
-	local special = {}
-	for _, b in ipairs(Special) do special[b[1]] = b end
-	local bound = {}
-	for _, s in ipairs(perf.tg_schema) do
-		local path = s[1]
-		if special[path] then
-			M.Bindings[#M.Bindings + 1] = special[path]
-			for _, p in ipairs(special[path]) do bound[p] = true end
-		elseif not bound[path] then
-			assert(s.param, "performance setting with no binding: " .. path)
-			M.Bindings[#M.Bindings + 1] = { path, set = synth("md_" .. s.param), get = state(s.param) }
-			bound[path] = true
-		end
-	end
-end
-
--- One TG setting by its path in a performance file, in the file's form
--- ("voice", 1-32; "channel", 1-16 or "omni"; "portamento.mode",
--- "full_time"): set_tg is true, or nil and why; get_tg is the value, or
--- nil for a path that is not a TG setting
-local binding_of = {}		-- [path] = { binding, index }
-for _, b in ipairs(M.Bindings) do
-	for i, path in ipairs(b) do binding_of[path] = { b, i } end
-end
-
-function M.set_tg(t, path, v)
-	local e = binding_of[path]
-	if not e then return nil, path .. " is not a TG setting" end
-	local value = perf.check(path, v)
-	if value == nil then return nil, ("%s: %s is not a value of it"):format(path, tostring(v)) end
-	local state = S.tg_state(t)
-	if not state then return nil, ("TG%d is not playing"):format(t) end
-	local b, i = e[1], e[2]
-	local values = { b.get(t, state) }
-	values[i] = perf.memory(path, value)
-	b.set(t, unpack(values, 1, #b))
-	return true
-end
-
-function M.get_tg(t, path)
-	local e = binding_of[path]
-	if not e or not S.tg_state(t) then return nil end
-	return perf.file(path, (select(e[2], e[1].get(t, S.tg_state(t)))))
-end
-
 -- A TG's settings (perf.parse's form) into the synthesizer
 local function apply_tg(t, tg)
-	for _, b in ipairs(M.Bindings) do
+	for _, b in ipairs(S.Bindings) do
 		local n = #b
 		if n == 1 then
-			b.set(t, perf.memory(b[1], perf.lookup(tg, b[1])))
+			b.set(t, perf.lookup(tg, b[1]))
 		else
 			local values = {}
-			for i = 1, n do
-				values[i] = perf.memory(b[i], perf.lookup(tg, b[i]))
-			end
+			for i = 1, n do values[i] = perf.lookup(tg, b[i]) end
 			b.set(t, unpack(values, 1, n))
 		end
 	end
@@ -451,11 +292,9 @@ end
 local function gather_tg(t)
 	local s = S.tg_state(t)
 	local tg = {}
-	for _, b in ipairs(M.Bindings) do
+	for _, b in ipairs(S.Bindings) do
 		local values = { b.get(t, s) }
-		for i, path in ipairs(b) do
-			perf.put(tg, path, perf.file(path, values[i]))
-		end
+		for i, path in ipairs(b) do perf.put(tg, path, values[i]) end
 	end
 	return tg
 end
@@ -808,8 +647,7 @@ end
 local on_change = require("config").on_change
 on_change("performance.select_channel", function(cfg)
 	local synth = require "synth"
-	synth.md_global_set(synth.G.PerformanceSelectChannel,
-			    require("channels").from_file(cfg.performance.select_channel))
+	synth.md_global_set(synth.G.PerformanceSelectChannel, cfg.performance.select_channel)
 end)
 on_change("performance.select_to_load", function() end)	-- the menus read it as they go
 on_change("performance.fade_ms", function(cfg) M.fade_ms = cfg.performance.fade_ms end)
