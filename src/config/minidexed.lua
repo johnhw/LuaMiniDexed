@@ -3,7 +3,7 @@
 -- Lua: each section below is a table, and a setting left out has its
 -- default (see src/lua/config.lua). A file may set only what it changes:
 --   sound = { device = "i2s" }
---   hd44780.enabled = false
+--   display.type = "hd44780"
 -- and may use platform (MultiCore, AllToneGenerators, ...):
 --   if platform.MultiCore then engine.tone_generators = 16 end
 -- tools/ini2lua.py converts the minidexed.ini of older versions.
@@ -131,17 +131,17 @@ performance = {
 	fade_ms = 20,            -- 0 to 1000; ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on
 }
 
--- Display size (characters)
+-- Display: which one, its size in characters, what it shows; its own settings are in the section of its type
 display = {
-	columns = 16,            -- 1 to 40; 20 for a 128-pixel SSD1306, 15 for a 240-pixel ST7789
-	rows = 2,                -- 1 to 8; 4 for a 128x64 SSD1306
+	type = "none",           -- none, hd44780, ssd1306 or st7789
+	columns = nil,           -- 1 to 40; nil: the display's: 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)
+	rows = nil,              -- 1 to 8; nil: 2 (an SSD1306: a row per 16 pixels)
 	midi_activity = false,   -- the last column of line 1 flashes * for a note, ~ for a CC
 	show_midi_edits = true,  -- a voice parameter changed by SysEx (an editor) is shown for a moment
 }
 
--- HD44780 character LCD
+-- HD44780 character LCD (display.type = "hd44780"): on GPIO pins, or on an I2C backpack
 hd44780 = {
-	enabled = true,
 	i2c_address = nil,        -- nil: on GPIO pins; an I2C backpack is often 0x27
 	pin_enable = 17,
 	pin_register_select = 4,
@@ -152,25 +152,24 @@ hd44780 = {
 	pin_data7 = 25,
 }
 
--- SSD1306 OLED
+-- SSD1306 OLED on I2C (display.type = "ssd1306")
 ssd1306 = {
-	i2c_address = nil,  -- nil: none; often 0x3C
-	width = 128,        -- 64 to 128
-	height = 32,        -- 32 to 64
+	i2c_address = 0x3C,
+	width = 128,         -- 64 to 128
+	height = 32,         -- 32 to 64
 	rotate = false,
 	mirror = false,
 }
 
 -- SPI bus (for the ST7789)
 spi = {
-	bus = nil,          -- 0 to 6; 0 for any Pi (GPIO 10, 11, 8, 7); nil: none
+	bus = nil,          -- 0 to 6; 0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none
 	mode = 0,           -- 0 to 3
 	clock_khz = 15000,  -- 1 to 125000
 }
 
--- ST7789 colour display
+-- ST7789 colour display on SPI (display.type = "st7789")
 st7789 = {
-	enabled = false,
 	data = nil,          -- the D/C pin
 	select = 0,          -- 0 to 1; CE0 or CE1
 	reset = nil,         -- nil: none

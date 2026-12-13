@@ -113,7 +113,7 @@ public:
 	B  (MIDIThruIgnoreClock,          "midi.thru_ignore_clock",           false) \
 	B  (MIDIThruIgnoreActiveSensing,  "midi.thru_ignore_active_sensing",  false) \
 	B  (IgnoreAllNotesOff,            "midi.ignore_all_notes_off",        false)	/* the panics */ \
-	B  (LCDEnabled,                   "hd44780.enabled",                  true) \
+	S  (DisplayType,                  "display.type",                     "none")	/* none, hd44780, ssd1306, st7789 */ \
 	N  (LCDPinEnable,                 "hd44780.pin_enable",               17)	/* GPIO chip numbers */ \
 	N  (LCDPinRegisterSelect,         "hd44780.pin_register_select",      4) \
 	N  (LCDPinReadWrite,              "hd44780.pin_read_write",           0)	/* 0: not connected */ \
@@ -122,7 +122,7 @@ public:
 	N  (LCDPinData6,                  "hd44780.pin_data6",                24) \
 	N  (LCDPinData7,                  "hd44780.pin_data7",                25) \
 	N  (LCDI2CAddress,                "hd44780.i2c_address",              0) \
-	N  (SSD1306LCDI2CAddress,         "ssd1306.i2c_address",              0) \
+	N  (SSD1306LCDI2CAddress,         "ssd1306.i2c_address",              0x3C) \
 	N  (SSD1306LCDWidth,              "ssd1306.width",                    128) \
 	N  (SSD1306LCDHeight,             "ssd1306.height",                   32) \
 	B  (SSD1306LCDRotate,             "ssd1306.rotate",                   false) \
@@ -130,7 +130,6 @@ public:
 	N  (SPIBus,                       "spi.bus",                          SPI_INACTIVE) \
 	N  (SPIMode,                      "spi.mode",                         SPI_DEF_MODE) \
 	N  (SPIClockKHz,                  "spi.clock_khz",                    SPI_DEF_CLOCK) \
-	B  (ST7789Enabled,                "st7789.enabled",                   false) \
 	N  (ST7789Data,                   "st7789.data",                      0) \
 	N  (ST7789Select,                 "st7789.select",                    0) \
 	N  (ST7789Reset,                  "st7789.reset",                     0) \

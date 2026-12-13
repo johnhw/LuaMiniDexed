@@ -35,7 +35,7 @@ expect gpio "$OUT/gpio.lines" "gpio: writes and the MIDI LED" || STATUS=1
 export MTOOLS_SKIP_CHECK=1
 cat "$OUT/minidexed.lua" - > "$OUT/controls-minidexed.lua" <<'LUA'
 controls.midi_channel = 16
-hd44780.enabled = false		-- its GPIO pins (4, 17, 22-25) are the encoder's here
+display.type = "none"		-- an HD44780's GPIO pins (4, 17, 22-25) are the encoder's here
 controls.buttons = {
 	{ cc = 20, click = "mute" },
 	{ cc = 21, long_press = "tune_up:7" },

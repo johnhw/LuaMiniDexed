@@ -458,6 +458,7 @@ def config_schema():
     src = lua_source("config.lua")
     body = src[src.index("M.sections = {"):]
     sections = re.findall(r'\{\s*"(\w+)",\s*"((?:[^"\\]|\\.)*)"\s*\},', body[:body.index("\n}\n")])
+    sections = [(name, comment.replace('\\"', '"')) for name, comment in sections]
     entries = []
     schema = src[src.index("M.schema = {"):]
     schema = schema[:schema.index("\n}\n")]
@@ -501,7 +502,7 @@ INI_NAMES = {
     "PerformanceSelectChannel": "performance.select_channel",
     "PerformanceSelectToLoad": "performance.select_to_load",
     "LCDColumns": "display.columns", "LCDRows": "display.rows",
-    "LCDEnabled": "hd44780.enabled", "LCDI2CAddress": "hd44780.i2c_address",
+    "LCDI2CAddress": "hd44780.i2c_address",
     "LCDPinEnable": "hd44780.pin_enable",
     "LCDPinRegisterSelect": "hd44780.pin_register_select",
     "LCDPinReadWrite": "hd44780.pin_read_write", "LCDPinData4": "hd44780.pin_data4",
@@ -510,7 +511,7 @@ INI_NAMES = {
     "SSD1306LCDWidth": "ssd1306.width", "SSD1306LCDHeight": "ssd1306.height",
     "SSD1306LCDRotate": "ssd1306.rotate", "SSD1306LCDMirror": "ssd1306.mirror",
     "SPIBus": "spi.bus", "SPIMode": "spi.mode", "SPIClockKHz": "spi.clock_khz",
-    "ST7789Enabled": "st7789.enabled", "ST7789Data": "st7789.data",
+    "ST7789Data": "st7789.data",
     "ST7789Select": "st7789.select", "ST7789Reset": "st7789.reset",
     "ST7789Backlight": "st7789.backlight", "ST7789Width": "st7789.width",
     "ST7789Height": "st7789.height", "ST7789Rotation": "st7789.rotation",
@@ -546,6 +547,9 @@ OLD_NAME = {path: name for name, path in INI_NAMES.items() if name in OLD_CONFIG
 THRU_NAMES = ["MIDIThru", "MIDIThru2"]
 SYSTEM_CC_NAMES = {"MIDISystemCCVol": "volume", "MIDISystemCCPan": "pan",
                    "MIDISystemCCDetune": "detune"}
+# The old display switches (now display.type: LCDEnabled turned any display
+# on; an SSD1306 address, else ST7789Enabled, chose which)
+DISPLAY_SWITCHES = ["LCDEnabled", "ST7789Enabled"]
 SYSTEM_CC_MAPS = [
     [16, 17, 18, 19, 80, 81, 82, 83],	# 1: general purpose 1-8
     [20, 21, 22, 23, 24, 25, 26, 27],
@@ -711,7 +715,8 @@ def convert_config(inputs, defaults, warn):
     sections, entries = config_schema()
     paths = {e["path"] for e in entries}
     missing = {INI_NAMES.get(k, k) for k in OLD_CONFIG if k not in LEGACY_CONTROLS
-               and k not in THRU_NAMES and k not in SYSTEM_CC_NAMES} - paths
+               and k not in THRU_NAMES and k not in SYSTEM_CC_NAMES
+               and k not in DISPLAY_SWITCHES} - paths
     assert not missing, "config.lua lacks %s" % sorted(missing)
     if defaults:
         legacy = dict(LEGACY_NEW_DEFAULTS)
@@ -728,9 +733,11 @@ def convert_config(inputs, defaults, warn):
 
     values = {path: default(path) for path in paths}
     notes = []
-    parts = {}				# THRU_NAMES and SYSTEM_CC_NAMES: value
+    parts = {}				# THRU_NAMES, SYSTEM_CC_NAMES, DISPLAY_SWITCHES: value
+    raw_keys = set()
     for label, text in inputs:
         props, err = parse_properties(text)
+        raw_keys.update(props)
         if err is not None:
             warn("%s: syntax error in line %d: what follows it is lost (as before)" % (label, err))
             notes.append("%s: syntax error in line %d; the settings after it were not read" % (label, err))
@@ -747,7 +754,7 @@ def convert_config(inputs, defaults, warn):
                     legacy[key] = v
                 legacy_set = True
                 continue
-            if key in THRU_NAMES or key in SYSTEM_CC_NAMES:
+            if key in THRU_NAMES or key in SYSTEM_CC_NAMES or key in DISPLAY_SWITCHES:
                 parts[key] = old_config_value(key, raw)
                 continue
             path = INI_NAMES.get(key)
@@ -765,6 +772,22 @@ def convert_config(inputs, defaults, warn):
         values["midi.system_cc"] = {name: SYSTEM_CC_MAPS[parts[k] - 1]
                                     for k, name in SYSTEM_CC_NAMES.items()
                                     if parts.get(k) and 1 <= parts[k] <= len(SYSTEM_CC_MAPS)}
+    ssd1306_set = raw_keys & {"SSD1306LCDI2CAddress", "ssd1306.i2c_address"}
+    display_set = any(k in parts for k in DISPLAY_SWITCHES) or ssd1306_set
+    if (display_set or not defaults) and "display.type" not in raw_keys:
+        # (the old default: off; the shipped ini, which --defaults stands
+        # for, had it on)
+        on = parts.get("LCDEnabled")
+        if on is None:
+            on = defaults
+        if not on:
+            values["display.type"] = "none"
+        elif values["ssd1306.i2c_address"] and (ssd1306_set or not defaults):
+            values["display.type"] = "ssd1306"
+        elif parts.get("ST7789Enabled"):
+            values["display.type"] = "st7789"
+        else:
+            values["display.type"] = "hd44780"
     for e in entries:
         values[e["path"]] = new_form(e, values[e["path"]])
     if legacy_set or not defaults:
@@ -780,7 +803,7 @@ def write_config(sections, entries, values, notes):
         "-- Lua: each section below is a table, and a setting left out has its",
         "-- default (see src/lua/config.lua). A file may set only what it changes:",
         "--   sound = { device = \"i2s\" }",
-        "--   hd44780.enabled = false",
+        "--   display.type = \"hd44780\"",
         "-- and may use platform (MultiCore, AllToneGenerators, ...):",
         "--   if platform.MultiCore then engine.tone_generators = 16 end",
         "-- tools/ini2lua.py converts the minidexed.ini of older versions.",

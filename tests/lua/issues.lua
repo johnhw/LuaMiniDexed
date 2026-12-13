@@ -188,10 +188,10 @@ function M.run(log)
 	display.Activity = saved_activity
 
 	-- The pins of the hardware: a control on one is left out
-	local c, w = config.resolve({ controls = { buttons = { { pin = 17, click = "mute" } } } })
+	local c, w = config.resolve({ display = { type = "hd44780" }, controls = { buttons = { { pin = 17, click = "mute" } } } })
 	check("pin clash", #c.controls.buttons, 0)
 	check("pin warning", w[1], "controls.buttons[1]: pin 17 is used by the HD44780 (left out)")
-	local _, w2 = config.resolve({ hd44780 = { pin_data4 = 14 } })
+	local _, w2 = config.resolve({ display = { type = "hd44780" }, hd44780 = { pin_data4 = 14 } })
 	check("hardware clash", w2[1], "the HD44780: pin 14 is also used by serial MIDI")
 
 	for _, name in ipairs { "000001_tx802.syx", "000005_user.syx", "000006_received.syx", "learn.lua" } do

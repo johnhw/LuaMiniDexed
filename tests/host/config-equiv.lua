@@ -87,7 +87,7 @@ local function to_new(name, v)
 	end
 	if type(v) ~= "number" or not e then return v end
 	if e[2] == "pin" then return v ~= 0 and (v <= 53 and v or e[3]) or nil end
-	if e[2] == "i2c" then return v ~= 0 and (v >= 3 and v <= 0x77 and v or e[3]) or nil end
+	if e[2] == "i2c" then return v ~= 0 and v >= 3 and v <= 0x77 and v or e[3] end
 	if e[2] == "channel" then
 		local omni = not e.channels
 		if v == 0 or (v > 16 and not omni) then return "off" end
@@ -199,7 +199,8 @@ end
 local failed, same, allowed = 0, 0, 0
 -- defaults changed since on purpose (5839a15: tuned by ear on the Pi):
 -- the files made from the new defaults (zz-defaults, hw/) have the new value
-local retuned = { MasterVolume = 27 }
+-- and no display (display.type) unless the settings name one
+local retuned = { MasterVolume = 27, ["display.type"] = "none" }
 -- settings since renamed (tools/ini2lua.py RENAMED): old name, new name
 local renamed = { LuaWatchdogTakeover = "LuaLateNote" }
 local new_name = {}
@@ -208,6 +209,13 @@ for _, pf in ipairs(platforms) do
 	for _, f in ipairs(files) do
 		local ini = work .. "/ini/" .. f .. ".ini"
 		local o = old.load(ini, pf)
+		-- The old display switches are display.type: LCDEnabled turned
+		-- any display on, an SSD1306 address (else ST7789Enabled) chose it
+		local function on(v) return v == true or (type(v) == "number" and v ~= 0) end
+		o["display.type"] = not on(o.LCDEnabled) and "none"
+			or (o.SSD1306LCDI2CAddress or 0) ~= 0 and "ssd1306"
+			or on(o.ST7789Enabled) and "st7789" or "hd44780"
+		o.LCDEnabled, o.ST7789Enabled = nil, nil
 		local n = flat(new.load(work .. "/lua/" .. f .. ".lua", pf))
 		-- (ToneGenerators and Polyphony are checked against the Pi, which
 		-- the porting script cannot know: the default, as before)

@@ -45,11 +45,11 @@ Otherwise open `minidexed.lua` in a text editor and set at least:
 
 ```lua
 sound.device = "i2s"            -- "pwm" (headphone jack), "i2s" (DAC) or "hdmi"
+display.type = "hd44780"        -- or "ssd1306", "st7789"; "none" (the default)
 hd44780.i2c_address = 0x27      -- only for an LCD with an I2C backpack
 ```
 
-The default controls are an HD44780 LCD on GPIO pins and a KY-040 encoder on
-GPIO 10, 9 and 11 (switch). With no LCD, set `hd44780.enabled = false`.
+The default control is a KY-040 encoder on GPIO 10, 9 and 11 (switch).
 
 ## 3. Boot and play
 

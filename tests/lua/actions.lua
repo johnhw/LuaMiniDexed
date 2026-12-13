@@ -130,11 +130,10 @@ function M.run(log)
 	check("buttons warning", select(2, buttons { { pin = 5 } }),
 	      "controls.buttons: a table is not a list of { pin = ... or cc = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }")
 
-	-- The settings: controls.encoders, and pins in use (no HD44780 on
-	-- GPIO pins, which would take 4, 17 and 22-25)
-	local NoLCD = { enabled = false }
+	-- The settings: controls.encoders, and pins in use (no display, the
+	-- default: an HD44780 on GPIO pins would take 4, 17 and 22-25)
 	local function encoders(v, more)
-		local root = { controls = { encoders = v }, hd44780 = NoLCD }
+		local root = { controls = { encoders = v } }
 		for k, x in pairs(more or {}) do root[k] = x end
 		local c, w = config.resolve(root)
 		w = table.concat(w, "; ")
@@ -164,8 +163,7 @@ function M.run(log)
 	check("encoders twice", encoders { E, { clock = 5, data = 27, turn = "tune" } }, 1)
 	check("encoders led", encoders({ E }, { midi_led = { pin = 27 } }), 0)
 	local c, w = config.resolve({ controls = { encoders = { { clock = 17, data = 27, switch = 22,
-		turn = "volume", click = "mute" } }, buttons = { { pin = 22, click = "panic" }, { cc = 22, click = "panic" } } },
-		hd44780 = NoLCD })
+		turn = "volume", click = "mute" } }, buttons = { { pin = 22, click = "panic" }, { cc = 22, click = "panic" } } } })
 	check("button on encoder switch", #c.controls.buttons, 1)
 	check("button on encoder switch warning", table.concat(w, "; "),
 	      "controls.buttons[1]: pin 22 is used by controls.encoders[1] (left out)")

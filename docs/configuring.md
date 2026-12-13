@@ -140,29 +140,29 @@ Gains go from -18 to 18 dB.
 
 ### Displays
 
-Pick one display:
+`display.type` picks the display (there is none by default); the section of
+that type holds its own settings:
 
 ```lua
--- HD44780 16x2 LCD on GPIO pins (the default)
-hd44780.enabled = true
+-- HD44780 16x2 LCD on GPIO pins (4, 17, 22-25 unless hd44780 says others)
+display.type = "hd44780"
 
 -- ... or with an I2C backpack
+display.type = "hd44780"
 hd44780.i2c_address = 0x27
 
--- SSD1306 OLED
-hd44780.enabled = false
-ssd1306.i2c_address = 0x3C
+-- SSD1306 OLED (I2C address 0x3C unless ssd1306.i2c_address says another)
+display.type = "ssd1306"
 ssd1306.height = 64
-display.rows = 4
-display.columns = 20
 
--- ST7789 colour screen
-hd44780.enabled = false
-spi.bus = 0
-st7789.enabled = true
+-- ST7789 colour screen (on SPI bus 0 unless spi.bus says another)
+display.type = "st7789"
 st7789.data = 9
-display.columns = 15
 ```
+
+The size in characters follows from the display: 16x2 for an HD44780, 20x2
+(20x4 at 64 pixels high) for a 128-pixel SSD1306, 15x2 for a 240-pixel ST7789.
+`display.columns` and `display.rows` change it (a 20x4 HD44780, say).
 
 `display.midi_activity = true` flashes a mark in the corner when MIDI comes in.
 
@@ -209,8 +209,8 @@ The actions:
 Scripts can add more actions (see [using_lua.md](using_lua.md)).
 
 **Pin clashes:** if a control uses a pin that the LCD, I2S, I2C, SPI or serial MIDI
-already uses, a warning is logged and the control is left out. The GPIO LCD uses pins
-4, 17 and 22-25. If you have no LCD, set `hd44780.enabled = false` to free them.
+already uses, a warning is logged and the control is left out. An HD44780 on GPIO
+pins (`display.type = "hd44780"`) uses pins 4, 17 and 22-25.
 
 ### MIDI
 

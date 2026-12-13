@@ -53,14 +53,14 @@ bool CUserInterface::Initialize (void)
 {
 	assert (m_pConfig);
 
-	if (m_pConfig->GetLCDEnabled ())
+	// display.type: none, hd44780, ssd1306 or st7789
+	const char *pDisplay = m_pConfig->GetDisplayType ();
+	if (strcmp (pDisplay, "none") != 0)
 	{
 		unsigned i2caddr = m_pConfig->GetLCDI2CAddress ();
-		unsigned ssd1306addr = m_pConfig->GetSSD1306LCDI2CAddress ();
-		bool st7789 = m_pConfig->GetST7789Enabled ();
-		if (ssd1306addr != 0) {
+		if (strcmp (pDisplay, "ssd1306") == 0) {
 			m_pSSD1306 = new CSSD1306Device (m_pConfig->GetSSD1306LCDWidth (), m_pConfig->GetSSD1306LCDHeight (),
-											 m_pI2CMaster, ssd1306addr,
+											 m_pI2CMaster, m_pConfig->GetSSD1306LCDI2CAddress (),
 											 m_pConfig->GetSSD1306LCDRotate (), m_pConfig->GetSSD1306LCDMirror ());
 			if (!m_pSSD1306->Initialize ())
 			{
@@ -70,7 +70,7 @@ bool CUserInterface::Initialize (void)
 			LOGDBG ("LCD: SSD1306");
 			m_pLCD = m_pSSD1306;
 		}
-		else if (st7789)
+		else if (strcmp (pDisplay, "st7789") == 0)
 		{
 			if (m_pSPIMaster == nullptr)
 			{

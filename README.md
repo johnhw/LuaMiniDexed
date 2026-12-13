@@ -88,7 +88,7 @@ Video about this project by [Floyd Steinberg](https://www.youtube.com/watch?v=Z3
 - Alternatively, attach a  PCM5102A or PCM5122 based DAC and select I2S sound output using `sound.device = "i2s"` in `minidexed.lua` (best audio quality)
 - Alternatively, attach a HDMI display with sound and select HDMI sound output using `sound.device = "hdmi"` in `minidexed.lua` (this may introduce slight latency)
 - Attach a MIDI keyboard via USB (alternatively you can build a circuit that allows you to attach a "traditional" MIDI keyboard using a DIN connector, or use a DIN-MIDI-to-USB adapter)
-- If you are using a LCDC1602 with an i2c "backpack" board, then you need to set `hd44780.i2c_address = 0x27` (or another address your i2c "backpack" board is set to) in `minidexed.lua`
+- If you are using a LCDC1602 with an i2c "backpack" board, then you need to set `display.type = "hd44780"` and `hd44780.i2c_address = 0x27` (or another address your i2c "backpack" board is set to) in `minidexed.lua`
 - Boot
 - Start playing
 - If the system seems to become unresponsive after a few seconds, remove `usbspeed=full` from `cmdline.txt` and repeat ([details](https://github.com/probonopd/MiniDexed/issues/39))

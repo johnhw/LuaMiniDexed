@@ -70,7 +70,7 @@ function M.run(log)
 	-- No file: the defaults (those src/config/minidexed.lua shows)
 	local c, w, e = load(nil)
 	check("none: sound", c.sound.device, "pwm")
-	check("none: lcd", c.hd44780.enabled, true)
+	check("none: display", c.display.type .. " " .. c.display.columns .. "x" .. c.display.rows, "none 16x2")
 	check("none: pin", c.hd44780.pin_enable, 17)
 	check("none: back", c.controls.encoders[1].long_press, "back")
 	check("none: spi", c.spi.bus, nil)
@@ -85,7 +85,7 @@ function M.run(log)
 	c, w, e = load([[ sound.device = "i2s" ]])
 	check("one: sound", c.sound.device, "i2s")
 	check("one: rate", c.sound.sample_rate, 48000)
-	check("one: lcd", c.hd44780.enabled, true)
+	check("one: display", c.display.type, "none")
 	c, w, e = load([[ sound = { device = "hdmi" } ]])
 	check("section: sound", c.sound.device, "hdmi")
 	check("section: rate", c.sound.sample_rate, 48000)
@@ -97,7 +97,8 @@ function M.run(log)
 
 	-- Every kind of value
 	c, w, e = load([[
-		hd44780.enabled = false
+		display.type = "SSD1306"
+		ssd1306.height = 64
 		hd44780.i2c_address = 0x27
 		lua.scripts = false
 		usb.gadget = true
@@ -119,7 +120,8 @@ function M.run(log)
 	]])
 	check("kinds: no error", e, nil)
 	check("kinds: no warnings", w, "")
-	check("bool false", c.hd44780.enabled, false)
+	check("choice", c.display.type, "ssd1306")
+	check("display size", c.display.columns .. "x" .. c.display.rows, "20x4")
 	check("hex number", c.hd44780.i2c_address, 39)
 	check("bool", c.lua.scripts, false)
 	check("bool true", c.usb.gadget, true)
@@ -160,7 +162,7 @@ function M.run(log)
 	c, w, e = load([[
 		midi.baud_rate = -5
 		sound.sample_rate = 44100.5
-		hd44780.enabled = "yes"
+		display.type = true
 		network.ip_address = "300.1.1.1"
 		network.subnet_mask = { 255, 255, 0 }
 		engine.type = "dx7"
@@ -178,7 +180,7 @@ function M.run(log)
 	check("bad: no error", e, nil)
 	check("low number", c.midi.baud_rate, 300)
 	check("bad fraction", c.sound.sample_rate, 48000)
-	check("bad bool", c.hd44780.enabled, true)
+	check("bad choice: display", c.display.type, "none")
 	check("bad ip", c.network.ip_address, nil)
 	check("bad ip table", c.network.subnet_mask, nil)
 	check("bad engine", c.engine.type, "msfa")
@@ -200,8 +202,8 @@ function M.run(log)
 		"midi.thru: a table is not a list (8 at most) of { from = , to = }",
 		"midi.system_cc: a table is not { volume = { CC, ... }, pan = { ... }, detune = { ... } }",
 		'performance.select_channel: 17 is not 1-16, "omni" or "off"',
+		"display.type: true is not one of none, hd44780, ssd1306, st7789",
 		"display.columns: 99 is not a whole number from 1 to 40: 40",
-		'hd44780.enabled: "yes" is not true or false',
 		'controls.encoders: a table is not a list (8 at most) of { clock = pin, data = pin, turn = "action" [, switch = pin, press_turn, click, double_click, long_press, hold = "action", hold_time = ms, resolution] }',
 		'network.ip_address: "300.1.1.1" is not an IP address ("a.b.c.d")',
 		'network.subnet_mask: a table is not an IP address ("a.b.c.d")',

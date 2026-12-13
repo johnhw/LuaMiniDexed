@@ -5,7 +5,7 @@
 -- The settings file is Lua (datafile.lua), in sections:
 --
 --   sound = { device = "i2s", sample_rate = 48000 }
---   hd44780.enabled = false
+--   display.type = "ssd1306"
 --   network.ip_address = "192.168.1.20"       -- or { 192, 168, 1, 20 }
 --   if platform.MultiCore then engine.tone_generators = 16 end
 --
@@ -56,11 +56,11 @@ M.sections = {
 	{ "eq", "Equalizer on the whole mix, after the effects: a low shelf, three peaks, a high shelf; a band at 0 dB is off, and all at 0 dB take the EQ out of the path" },
 	{ "midi", "MIDI" },
 	{ "performance", "Performances" },
-	{ "display", "Display size (characters)" },
-	{ "hd44780", "HD44780 character LCD" },
-	{ "ssd1306", "SSD1306 OLED" },
+	{ "display", "Display: which one, its size in characters, what it shows; its own settings are in the section of its type" },
+	{ "hd44780", "HD44780 character LCD (display.type = \"hd44780\"): on GPIO pins, or on an I2C backpack" },
+	{ "ssd1306", "SSD1306 OLED on I2C (display.type = \"ssd1306\")" },
 	{ "spi", "SPI bus (for the ST7789)" },
-	{ "st7789", "ST7789 colour display" },
+	{ "st7789", "ST7789 colour display on SPI (display.type = \"st7789\")" },
 	{ "controls", "Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (lua/actions.lua: select, menu, mute, volume_up, tune_down:5, ...)" },
 	{ "network", "Network" },
 	{ "usb", "USB" },
@@ -198,12 +198,12 @@ M.schema = {
 	{ "performance.select_to_load",		"bool",   false,	"the menu loads a performance only when it is selected" },
 	{ "performance.fade_ms",		"real",   20,		"ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on", min = 0, max = 1000 },
 
-	{ "display.columns",			"number", 16,		"20 for a 128-pixel SSD1306, 15 for a 240-pixel ST7789", min = 1, max = 40 },
-	{ "display.rows",			"number", 2,		"4 for a 128x64 SSD1306", min = 1, max = 8 },
+	{ "display.type",			"choice", "none",	"none, hd44780, ssd1306 or st7789", choices = { "none", "hd44780", "ssd1306", "st7789" } },
+	{ "display.columns",			"number", nil,		"nil: the display's: 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)", min = 1, max = 40 },
+	{ "display.rows",			"number", nil,		"nil: 2 (an SSD1306: a row per 16 pixels)", min = 1, max = 8 },
 	{ "display.midi_activity",		"bool",   false,	"the last column of line 1 flashes * for a note, ~ for a CC" },
 	{ "display.show_midi_edits",		"bool",   true,		"a voice parameter changed by SysEx (an editor) is shown for a moment" },
 
-	{ "hd44780.enabled",			"bool",   true },
 	{ "hd44780.i2c_address",		"i2c",    nil,		"nil: on GPIO pins; an I2C backpack is often 0x27" },
 	{ "hd44780.pin_enable",			"pin",    17 },
 	{ "hd44780.pin_register_select",	"pin",    4 },
@@ -213,17 +213,16 @@ M.schema = {
 	{ "hd44780.pin_data6",			"pin",    24 },
 	{ "hd44780.pin_data7",			"pin",    25 },
 
-	{ "ssd1306.i2c_address",		"i2c",    nil,		"nil: none; often 0x3C" },
+	{ "ssd1306.i2c_address",		"i2c",    0x3C },
 	{ "ssd1306.width",			"number", 128,		nil, min = 64, max = 128 },
 	{ "ssd1306.height",			"number", 32,		nil, min = 32, max = 64 },
 	{ "ssd1306.rotate",			"bool",   false },
 	{ "ssd1306.mirror",			"bool",   false },
 
-	{ "spi.bus",				"number", nil,		"0 for any Pi (GPIO 10, 11, 8, 7); nil: none", min = 0, max = 6 },
+	{ "spi.bus",				"number", nil,		"0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none", min = 0, max = 6 },
 	{ "spi.mode",				"number", 0,		nil, min = 0, max = 3 },
 	{ "spi.clock_khz",			"number", 15000,	nil, min = 1, max = 125000 },
 
-	{ "st7789.enabled",			"bool",   false },
 	{ "st7789.data",			"pin",    nil,		"the D/C pin" },
 	{ "st7789.select",			"number", 0,		"CE0 or CE1", min = 0, max = 1 },
 	{ "st7789.reset",			"pin",    nil,		"nil: none" },
@@ -435,19 +434,15 @@ local function controls_pins(c, warnings)
 		fixed("the I2S DAC", hw.i2s)
 		fixed("I2C", hw.i2c)
 	end
-	local h = c.hd44780
-	if h.enabled then			-- the displays, as CUserInterface picks one
-		if c.ssd1306.i2c_address then
-			fixed("I2C", hw.i2c)
-		elseif c.st7789.enabled then
-			if c.spi.bus == 0 then fixed("SPI 0", hw.spi0) end
-			fixed("the ST7789", { c.st7789.data, c.st7789.reset, c.st7789.backlight })
-		elseif h.i2c_address then
-			fixed("I2C", hw.i2c)
-		else
-			fixed("the HD44780", { h.pin_enable, h.pin_register_select, h.pin_read_write,
-					       h.pin_data4, h.pin_data5, h.pin_data6, h.pin_data7 })
-		end
+	local display, h = c.display.type, c.hd44780
+	if display == "ssd1306" or (display == "hd44780" and h.i2c_address) then
+		fixed("I2C", hw.i2c)
+	elseif display == "st7789" then
+		if c.spi.bus == 0 then fixed("SPI 0", hw.spi0) end
+		fixed("the ST7789", { c.st7789.data, c.st7789.reset, c.st7789.backlight })
+	elseif display == "hd44780" then
+		fixed("the HD44780", { h.pin_enable, h.pin_register_select, h.pin_read_write,
+				       h.pin_data4, h.pin_data5, h.pin_data6, h.pin_data7 })
 	end
 	if c.usb.gadget_pin then fixed("usb.gadget_pin", { c.usb.gadget_pin }) end
 	local led = c.fault_led
@@ -711,6 +706,21 @@ end
 M.ManyTGs = 16
 M.ManyTGsNotes = 24
 
+-- Each display's size in characters when display.columns or .rows is nil:
+-- [type] = function(settings) -> { columns, rows }
+M.DisplaySizes = {
+	none = function () return { 16, 2 } end,
+	hd44780 = function () return { 16, 2 } end,
+	ssd1306 = function (c)		-- (a 6x8 font, double height)
+		return { math.min(20, math.floor(c.ssd1306.width / 6)), math.floor(c.ssd1306.height / 16) }
+	end,
+	st7789 = function (c)		-- (an 8x16 font, doubled unless small_font)
+		local s = c.st7789
+		local width = (s.rotation == 90 or s.rotation == 270) and s.height or s.width
+		return { math.min(40, math.floor(width / (s.small_font and 8 or 16))), 2 }
+	end,
+}
+
 -- The platform when none was given (tests on the host): a Pi 1's
 local Pi1 = { MinToneGenerators = 1, AllToneGenerators = 1, DefToneGenerators = 1,
 	      MaxNotes = 8, DefaultNotes = 8, MultiCore = false }
@@ -764,6 +774,13 @@ local function resolve(root, platform, warnings)
 			sound.chunk_size = 1024
 		end
 	end
+
+	-- The display's size, and the SPI bus an ST7789 is on
+	local display = c.display
+	local size = M.DisplaySizes[display.type](c)
+	display.columns = display.columns or size[1]
+	display.rows = display.rows or size[2]
+	if display.type == "st7789" and c.spi.bus == nil then c.spi.bus = 0 end
 
 	controls_pins(c, warnings)
 
