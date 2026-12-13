@@ -131,38 +131,39 @@ bool CKernel::Initialize (void)
 		}
 	}
 
+	// usb.gadget: gadget (device) mode, unless usb.gadget_pin is set and
+	// high (pulled up: pulled down or grounded is gadget mode)
 	bool bUSBGadgetMode = false;
-	if (m_Config.GetUSBGadget())
+	unsigned nUSBGadgetPin = m_Config.GetUSBGadgetPin ();
+	if (m_Config.GetUSBGadget ())
 	{
-		unsigned nUSBGadgetPin = m_Config.GetUSBGadgetPin();
-		if (nUSBGadgetPin == 0)
-		{
-			// No hardware config option
-			bUSBGadgetMode = true;
-		}
-		else
-		{
-			// State of USB Gadget Mode determined by state of the pin.
-			// Pulled down = enable USB Gadget mode
-			CGPIOPin usbGadgetPin(nUSBGadgetPin, GPIOModeInputPullUp);
-
-			if (usbGadgetPin.Read() == 0)
-			{
-				bUSBGadgetMode = true;
-			}
-		}
+		bUSBGadgetMode = nUSBGadgetPin == 0
+			      || CGPIOPin (nUSBGadgetPin, GPIOModeInputPullUp).Read () == 0;
 	}
-
+#if RASPPI==5
 	if (bUSBGadgetMode)
 	{
-#if RASPPI==5
-#warning No support for USB Gadget Mode on RPI 5 yet
-#else
-		// Run the USB stack in USB Gadget (device) mode
-		m_pUSB = new CUSBMiniDexedMIDIGadget (&mInterrupt);
+		LOGNOTE ("USB gadget mode is not supported on a Pi 5 yet: host mode");
+		bUSBGadgetMode = false;
+	}
 #endif
+	if (nUSBGadgetPin != 0 && m_Config.GetUSBGadget ())
+	{
+		LOGNOTE ("USB %s mode (usb.gadget_pin %u)", bUSBGadgetMode ? "gadget" : "host", nUSBGadgetPin);
 	}
 	else
+	{
+		LOGNOTE ("USB %s mode", bUSBGadgetMode ? "gadget" : "host");
+	}
+
+#if RASPPI!=5
+	if (bUSBGadgetMode)
+	{
+		// Run the USB stack in USB Gadget (device) mode
+		m_pUSB = new CUSBMiniDexedMIDIGadget (&mInterrupt);
+	}
+	else
+#endif
 	{
 		// Run the USB stack in USB Host (default) mode
 		m_pUSB = new CUSBHCIDevice (&mInterrupt, &mTimer, TRUE);
