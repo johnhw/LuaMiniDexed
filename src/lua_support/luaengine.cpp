@@ -168,6 +168,7 @@ CLuaEngine::CLuaEngine (void)
 	m_nResetHeldMs (0),
 	m_bInTick (false),
 	m_nTickStart (0),
+	m_nTickBegin (0),
 	m_nStopStart (0),
 	m_bLate (false),
 	m_nStops (0),
@@ -400,6 +401,7 @@ void CLuaEngine::BeginWatch (unsigned nScale)
 {
 	m_nWatchScale = nScale;
 	m_nTickStart = CTimer::GetClockTicks ();
+	m_nTickBegin = m_nTickStart;
 	m_nStopStart = m_nTickStart;
 	m_nStops = 0;
 	m_bLate = false;
@@ -411,7 +413,8 @@ void CLuaEngine::EndWatch (void)
 	m_bInTick = false;
 	lua_sethook (m_pState, 0, 0, 0);
 
-	unsigned nUs = CTimer::GetClockTicks () - m_nTickStart;
+	unsigned nNow = CTimer::GetClockTicks ();
+	unsigned nUs = nNow - m_nTickStart;
 	if (m_bLate || (m_nLateUs != 0 && nUs >= m_nLateUs * m_nWatchScale))
 	{
 		// m_bLate: the watchdog saw it (the tick may have been timed
@@ -419,6 +422,9 @@ void CLuaEngine::EndWatch (void)
 		m_bLate = false;
 		// the MIDI waited: the note ons that are now too late are skipped
 		CLuaAPI::MarkLateNoteOns (m_nLateUs);
+		// the whole tick (the watchdog's time starts again after each
+		// card access: md_watchdog_kick)
+		nUs = nNow - m_nTickBegin;
 		if (m_nWatchScale == 1)
 		{
 			LOGWARN ("Lua was busy for %u ms (stopped %u times); "
