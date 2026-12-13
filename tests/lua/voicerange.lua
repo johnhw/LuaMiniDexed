@@ -123,6 +123,18 @@ function M.run(log)
 	      and menus.OPParameters[menus.OP.OscDetune].max == 14
 	      and menus.OPParameters[menus.OP.EGR1].max == 99, "menus: the engine's ranges")
 
+	-- a packed voice (a bank's) with junk in the spare bits: each field is
+	-- masked to its width, as a DX7 and Dexed read it, not clamped
+	local packed = { voices.pack(saved):byte(1, voices.PackedSize) }
+	packed[111] = 0x40 + 5		-- algorithm 6, and bit 6
+	packed[112] = 0x70 + 0x08 + 3	-- osc sync on, feedback 3, bits 4-6
+	packed[1 + 13] = 0x60 + 0x08	-- OP6: KVS 2, AMS 0, bits 5-6
+	packed[1 + 15] = 0x40 + 2 * 4	-- OP6: coarse 4, ratio, bit 6
+	local v = voices.unpack(string.char(unpack(packed)))
+	check(v[voices.Algorithm] == 5 and v[voices.Feedback] == 3 and v[136] == 1,
+		"bank voice: algorithm 6, feedback 3, osc sync despite the spare bits")
+	check(v[15] == 2 and v[18] == 4, "bank voice: OP6 KVS 2, coarse 4 despite the spare bits")
+
 	synth.md_voice_load(0, saved)
 	local same = true
 	N.md_tg_voice(0, buf)

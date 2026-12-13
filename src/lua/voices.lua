@@ -76,7 +76,9 @@ M.Max = maxes			-- [i] = the largest value of unpacked byte i
 local voice_buffer = ffi.new("uint8_t[156]")
 
 -- Unpacks the 128-byte voice at offset (0-based) of the string packed into
--- out (uint8_t[156], new if nil). Values are limited to their maximum.
+-- out (uint8_t[156], new if nil). A packed field is masked to its width
+-- (as a DX7 and Dexed read it: some banks have junk in the spare bits),
+-- then each value is limited to its maximum.
 -- See https://github.com/bwhitman/learnfm/blob/master/dx7db.py
 function M.unpack(packed, offset, out)
 	out = out or ffi.new("uint8_t[156]")
@@ -93,16 +95,17 @@ function M.unpack(packed, offset, out)
 		o[i + 20] = rshift(detune_rs, 3)
 		local kvs_ams = p[j + 13]
 		o[i + 14] = band(kvs_ams, 3)
-		o[i + 15] = rshift(kvs_ams, 2)
+		o[i + 15] = band(rshift(kvs_ams, 2), 7)
 		o[i + 16] = p[j + 14]
 		local coarse_mode = p[j + 15]
 		o[i + 17] = band(coarse_mode, 1)
-		o[i + 18] = rshift(coarse_mode, 1)
+		o[i + 18] = band(rshift(coarse_mode, 1), 31)
 		o[i + 19] = p[j + 16]
 	end
-	for k = 0, 8 do o[126 + k] = p[102 + k] end
+	for k = 0, 7 do o[126 + k] = p[102 + k] end
+	o[M.Algorithm] = band(p[110], 31)
 	o[135] = band(p[111], 7)
-	o[136] = rshift(p[111], 3)
+	o[136] = band(rshift(p[111], 3), 1)
 	for k = 0, 3 do o[137 + k] = p[112 + k] end
 	local lfo = p[116]
 	o[141] = band(lfo, 1)
