@@ -263,6 +263,7 @@ These settings set how the system recovers when something goes wrong:
 | `midi_led.pin` | Flashes on MIDI input |
 | `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms) |
 | `lua.watchdog_reboot` | Reboots if Lua is stuck this long (s); 0: never |
+| `lua.memory_limit` | The most memory Lua may use (MB); 0: all but 64 MB of the heap. Past it a script gets "not enough memory" and, if Lua stops, it is reset; one block (a table's values, a string) may be up to 16 MB |
 | `lua.scripts` | `false`: don't load user scripts at boot |
 | `lua.script_sysex` | `false`: refuse scripts sent over MIDI |
 

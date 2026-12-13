@@ -61,6 +61,11 @@ public:
 	// waited for Lua longer than nLateMs are skipped (they would sound
 	// late; 0: never). It also watches the reset button (a GPIO pin to
 	// ground, held nResetHoldMs: a safe reset).
+	// The most memory Lua may use, in MB (0: all but 64 MB of the C heap);
+	// past it, Lua gets "not enough memory" instead of C++ running out.
+	// One block may be up to 16 MB (a table of 1M values, a 16 MB string).
+	static void SetMemoryLimit (unsigned nMB);
+
 	void StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRebootS,
 			    unsigned nResetPin, unsigned nResetHoldMs);
 	void EnableWatchdog (bool bEnable);	// on: its time starts again

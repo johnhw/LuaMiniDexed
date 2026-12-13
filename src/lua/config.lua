@@ -247,6 +247,7 @@ M.schema = {
 	{ "lua.late_note",			"number", 100,		"ms a note on may wait while Lua is busy; later, it is skipped; 0: never" },
 	{ "lua.watchdog_stop",			"number", 1000,		"ms before the Lua code is stopped; 0: never" },
 	{ "lua.watchdog_reboot",		"number", 0,		"s before the system reboots; 0: never" },
+	{ "lua.memory_limit",			"number", 0,		"MB Lua may use (past it, a script gets \"not enough memory\"); 0: all but 64 MB of the heap" },
 
 	{ "reset_button.pin",			"number", 0,		"GPIO pin, to ground; 0: none" },
 	{ "reset_button.hold",			"number", 3000,		"ms" },

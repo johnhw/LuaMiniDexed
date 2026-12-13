@@ -145,6 +145,7 @@ public:
 	N  (MasterVolume,                 "sound.master_volume",              64) \
 	N  (LuaLateNote,                  "lua.late_note",                    100)	/* ms, 0: never */ \
 	N  (LuaWatchdogStop,              "lua.watchdog_stop",                1000)	/* ms, 0: never */ \
+	N  (LuaMemoryLimit,               "lua.memory_limit",                 0)	/* MB, 0: the heap but 64 MB */ \
 	N  (LuaWatchdogReboot,            "lua.watchdog_reboot",              0)	/* s, 0: never */ \
 	N  (ResetButtonPin,               "reset_button.pin",                 0) \
 	N  (ResetButtonHold,              "reset_button.hold",                3000)	/* ms */ \

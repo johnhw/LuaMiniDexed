@@ -26,6 +26,7 @@
 #include <circle/timer.h>
 #include <circle/gpiopin.h>
 #include <circle/startup.h>
+#include <circle/memory.h>
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -79,6 +80,80 @@ static const size_t ExecMemCallbackReserve = 64 * 1024;	// not used for JIT code
 
 CLuaEngine *CLuaEngine::s_pThis = 0;
 
+// Lua's memory is limited, so that a script that takes all it can gets
+// "not enough memory" (and Lua is reset), rather than C++ running out
+// (which stops the kernel). LuaJIT allocates through s_pBaseAlloc (the C
+// heap); LimitedAlloc counts the bytes, as the heap's block sizes round
+// them up, and refuses to grow past the limit. A block bigger than the
+// heap's largest size is refused too: freed, it would be lost for good
+// (Circle's heap; build.sh sets the sizes).
+static const size_t MemoryReserve = 64 * 1024 * 1024;	// the heap kept for C++
+static const size_t MinMemoryLimit = 32 * 1024 * 1024;
+static const size_t s_BlockSizes[] = { HEAP_BLOCK_BUCKET_SIZES };
+static const unsigned NumBlockSizes = sizeof s_BlockSizes / sizeof s_BlockSizes[0];
+static lua_Alloc s_pBaseAlloc = 0;
+static long long s_nLuaBytes = 0;	// (the new state's first blocks, not counted
+					//  in sizes, can take it a little below 0)
+static size_t s_nMemoryLimit = 0;
+
+// The heap's block size for nSize, or 0 if it is too big
+static size_t BlockSize (size_t nSize)
+{
+	if (nSize == 0)
+	{
+		return 0;
+	}
+	for (unsigned i = 0; i < NumBlockSizes; i++)
+	{
+		if (nSize <= s_BlockSizes[i])
+		{
+			return s_BlockSizes[i];
+		}
+	}
+
+	return 0;
+}
+
+static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t nNewSize)
+{
+	size_t nOld = pBlock != 0 ? BlockSize (nOldSize) : 0;
+	size_t nNew = BlockSize (nNewSize);
+	if (nNewSize > nOldSize || pBlock == 0)
+	{
+		if (   nNew == 0
+		    || s_nLuaBytes + (long long) nNew - (long long) nOld > (long long) s_nMemoryLimit)
+		{
+			return 0;	// LuaJIT: "not enough memory"
+		}
+	}
+
+	void *pResult = (*s_pBaseAlloc) (pParam, pBlock, nOldSize, nNewSize);
+	if (pResult != 0 || nNewSize == 0)
+	{
+		s_nLuaBytes += (long long) nNew - (long long) nOld;
+	}
+
+	return pResult;
+}
+
+void CLuaEngine::SetMemoryLimit (unsigned nMB)
+{
+	if (nMB != 0)
+	{
+		s_nMemoryLimit = (size_t) nMB * 1024 * 1024;
+	}
+	else
+	{
+		// all but the reserve of the heap free now, Lua's own included
+		size_t nFree = CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_ANY)
+			       + (s_nLuaBytes > 0 ? (size_t) s_nLuaBytes : 0);
+		s_nMemoryLimit = nFree > MemoryReserve + MinMemoryLimit ? nFree - MemoryReserve
+									: MinMemoryLimit;
+	}
+
+	LOGNOTE ("Lua may use %u MB", (unsigned) (s_nMemoryLimit / (1024 * 1024)));
+}
+
 static const unsigned WatchdogPeriodMs = 10;
 
 CLuaEngine::CLuaEngine (void)
@@ -123,6 +198,18 @@ bool CLuaEngine::Initialize (void)
 
 		return false;
 	}
+
+	// The bytes the new state has (the last state's are gone), then each
+	// allocation counted
+	void *pParam;
+	s_pBaseAlloc = lua_getallocf (m_pState, &pParam);
+	s_nLuaBytes = (long long) lua_gc (m_pState, LUA_GCCOUNT, 0) * 1024
+		      + lua_gc (m_pState, LUA_GCCOUNTB, 0);
+	if (s_nMemoryLimit == 0)
+	{
+		SetMemoryLimit (0);
+	}
+	lua_setallocf (m_pState, LimitedAlloc, pParam);
 
 	lua_atpanic (m_pState, Panic);
 

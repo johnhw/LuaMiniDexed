@@ -38,11 +38,13 @@ CONFIG=circle-stdlib/libs/circle/Config.mk
 # Must match build.sh. Circle is reconfigured when it changes: libraries
 # built with another value would place the stacks and heap differently.
 KERNEL_MAX_SIZE=0x600000
+HEAP_BUCKETS=0x40,0x400,0x1000,0x4000,0x10000,0x40000,0x80000,0x100000,0x180000,0x200000,0x300000,0x400000,0x600000,0x800000,0xC00000,0x1000000
 if [ "$1" == "--full" ] \
    || ! grep -q -- '-DLEAVE_QEMU_ON_HALT' "$CONFIG" 2>/dev/null \
    || ! grep -q '^RASPPI = 3' "$CONFIG" \
    || ! grep -q -- "-DKERNEL_MAX_SIZE=$KERNEL_MAX_SIZE" "$CONFIG" \
-   || ! grep -q -- '-DNO_CALIBRATE_DELAY' "$CONFIG"
+   || ! grep -q -- '-DNO_CALIBRATE_DELAY' "$CONFIG" \
+   || ! grep -q -- "-DHEAP_BLOCK_BUCKET_SIZES=$HEAP_BUCKETS" "$CONFIG"
 then
 	echo "*** Configuring and building circle-stdlib for QEMU (raspi3b)"
 	# build.sh's change to Circle (src/patches/circle-emmc-poll.diff)
@@ -54,7 +56,8 @@ then
 	./configure -r 3 --qemu --prefix aarch64-none-elf- \
 		-o USE_PWM_AUDIO_ON_ZERO -o SAVE_VFP_REGS_ON_IRQ -o REALTIME \
 		-o SCREEN_DMA_BURST_LENGTH=1 -o ARM_ALLOW_MULTI_CORE \
-		-o NO_CALIBRATE_DELAY -o KERNEL_MAX_SIZE=$KERNEL_MAX_SIZE
+		-o NO_CALIBRATE_DELAY -o KERNEL_MAX_SIZE=$KERNEL_MAX_SIZE \
+		-o HEAP_BLOCK_BUCKET_SIZES=$HEAP_BUCKETS
 	make -j
 	for addon in display wlan sensor Properties; do
 		(cd libs/circle/addon/$addon && (make clean || true) && make -j)

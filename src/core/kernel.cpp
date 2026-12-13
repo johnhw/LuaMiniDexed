@@ -183,6 +183,7 @@ bool CKernel::Initialize (void)
 	CLuaAPI::SetSynthesizer (m_pDexed);
 	CFaultLED::Configure (m_Config.GetFaultLEDPin (), m_Config.GetFaultLEDHold (),
 			      m_Config.GetFaultLEDActiveLow ());
+	CLuaEngine::SetMemoryLimit (m_Config.GetLuaMemoryLimit ());
 	m_Lua.StartWatchdog (m_Config.GetLuaLateNote (), m_Config.GetLuaWatchdogStop (),
 			     m_Config.GetLuaWatchdogReboot (), m_Config.GetResetButtonPin (),
 			     m_Config.GetResetButtonHold ());

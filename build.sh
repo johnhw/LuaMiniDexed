@@ -21,6 +21,11 @@ if [ "${RPI}" -gt "1" ]; then
     OPTIONS="${OPTIONS} -o ARM_ALLOW_MULTI_CORE"
 fi
 
+# The heap's block sizes: a freed block bigger than the largest is lost
+# (Circle's heap), so Lua's are kept to 16 MB (luaengine.cpp). Must match
+# qemu/build.sh.
+OPTIONS="${OPTIONS} -o HEAP_BLOCK_BUCKET_SIZES=0x40,0x400,0x1000,0x4000,0x10000,0x40000,0x80000,0x100000,0x180000,0x200000,0x300000,0x400000,0x600000,0x800000,0xC00000,0x1000000"
+
 # For wireless access
 if [ "${RPI}" == "3" ]; then
     OPTIONS="${OPTIONS} -o USE_SDHOST"
