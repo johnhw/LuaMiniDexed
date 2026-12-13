@@ -56,8 +56,8 @@ M.Disabled = require("channels").Disabled
 --   default  as the file has it
 --   param    the synth parameter (lua/synth.lua: synth.set and get) it is;
 --            performance.lua sets and reads it so. Rows without one are
---            bound there by hand. A param row's range and default are
---            C++'s (core/tgparam.h): synth.lua checks that they agree.
+--            bound there by hand. A param row's range is the setting's,
+--            within C++'s (core/tgparam.h: what the engine takes).
 --   doc      what it is, for the documentation
 --
 -- A value out of range is kept to the range, and a value of the wrong

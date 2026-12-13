@@ -21,9 +21,10 @@
 // SetTGParam clamps a value to the row's range, traces it ("<name> tg=N
 // v=V"), stores it and applies it to the engine (CMiniDexed::ApplyTGParam).
 // Lua reads the table (md_tg_param_info): lua/synth.lua makes a setter
-// md_<name> of each row and keeps the values of the settings. A setting's
-// range and default are also a performance file's (lua/perf.lua, whose
-// rows synth.lua checks against these).
+// md_<name> of each row and keeps the values of the settings. The range
+// is what the engine takes and the default the TG's state until Lua sets
+// it: a setting's own range and default are lua/perf.lua's (the
+// performance file's), which synth.lua checks are in this range.
 //
 // X (Id, name, min, max, default, setting, curve target, curve scale)
 //   setting	1: a setting (synth.lua keeps it, the menus show it);

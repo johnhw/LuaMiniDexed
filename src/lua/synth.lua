@@ -654,7 +654,9 @@ end
 
 -- A performance file's name of a parameter ("pitch_bend.range",
 -- "detune", "mod_wheel.pitch"; lua/perf.lua) is a name of it too. Its
--- range and default there are C++'s (checked here, once).
+-- range and default there are the setting's; C++'s (core/tgparam.h) are
+-- what the engine takes, and the setting's range must be in it (checked
+-- here, once).
 local perf = require "perf"
 local aliases = {}		-- [file path] = C++'s name
 M.aliases = aliases
@@ -663,18 +665,12 @@ for _, row in ipairs(perf.tg_schema) do
 	if name then
 		aliases[row[1]] = name
 		local info = M.params[name]
-		local default = perf.memory(row, row[3])
-		local c = name:match("^(%a%a)_[pae]")	-- a controller's target bit
-		if c then
-			local bitno = ({ pitch = 0, amplitude = 1, eg_bias = 2 })[name:sub(4)]
-			local want = band(rshift(M.params[c .. "_target"].default, bitno), 1)
-			assert(default == want, "perf.lua: default of " .. row[1] .. " is not C++'s")
-		else
+		if not name:match("^%a%a_[pae]") then	-- (not a controller's target bit)
 			assert(info, "perf.lua: " .. row[1] .. ": no parameter " .. name)
 			local lo, hi = row.min or 0, row.max or (row.choices and #row.choices - 1) or 1
-			assert(lo == info.min and hi == info.max and default == info.default,
-				("perf.lua: %s: range %s..%s default %s, C++'s %d..%d default %d"):format(row[1],
-				tostring(lo), tostring(hi), tostring(default), info.min, info.max, info.default))
+			assert(info.min <= lo and hi <= info.max,
+				("perf.lua: %s: range %s..%s, outside C++'s %d..%d"):format(row[1],
+				tostring(lo), tostring(hi), info.min, info.max))
 		end
 	end
 end
@@ -698,6 +694,8 @@ function M.set(tg, name, v)
 	local info = M.params[name]
 	if name == "delay" then
 		-- ms (md_delay keeps it to the range)
+	elseif row and row.min then
+		v = clamp(v, row.min, row.max)		-- the setting's range
 	elseif info then
 		v = clamp(v, info.min, info.max)
 	elseif name == "channel" then
