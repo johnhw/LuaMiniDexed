@@ -18,7 +18,7 @@ local midi = require "midi"
 local M = {}
 
 local ScriptDir = "SD:/test/"
-local DefaultMIDIDevice = "umidi1"
+M.DefaultMIDIDevice = "umidi1"	-- inject's device when none is named
 
 local readbuf = ffi.new("uint8_t[256]")
 local partial = ""		-- received text without a line end yet
@@ -105,7 +105,7 @@ commands.demo = { function(args)
 end, "[on [CHANNEL [MS]]|off]", "the demo: a C major scale until a note on arrives" }
 
 commands.midi = { function(args)
-	local device = DefaultMIDIDevice
+	local device = M.DefaultMIDIDevice
 	local first = 1
 	if args[1] and not args[1]:match("^%x%x?$") then
 		device, first = args[1], 2
@@ -124,10 +124,10 @@ commands.midi = { function(args)
 	-- Handle it now, as the device's IRQ would have been followed by the
 	-- next tick: the next command must find it done
 	events.drain()
-end, "[DEVICE] HEX...", "inject a MIDI message (default device " .. DefaultMIDIDevice .. ")" }
+end, "[DEVICE] HEX...", "inject a MIDI message (default device: console.DefaultMIDIDevice)" }
 
 commands.sysex = { function(args)
-	local name, device = args[1], args[2] or DefaultMIDIDevice
+	local name, device = args[1], args[2] or M.DefaultMIDIDevice
 	if not name then return nil, "usage: sysex FILE [DEVICE]" end
 	local path = name:find(":") and name or ScriptDir .. name
 	local f, err = io.open(path, "rb")

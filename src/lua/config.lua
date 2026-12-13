@@ -37,7 +37,9 @@
 --
 -- platform holds build constants from C++ (CConfig):
 --   MinToneGenerators, AllToneGenerators, DefToneGenerators,
---   MaxNotes, DefaultNotes, MultiCore (boolean), and the limits of the
+--   MaxNotes, DefaultNotes, ManyTGs and ManyTGsNotes (above ManyTGs TGs,
+--   the default polyphony is at most ManyTGsNotes), MultiCore (boolean),
+--   and the limits of the
 --   C++ code: ThruRoutes, MaxEncoders, MaxRouteSteps (M.ThruRoutes, ...)
 --
 -- The settings themselves are data, in lua/configschema.lua (which says
@@ -469,12 +471,6 @@ local function set(root, path, value)
 	t[path:match("([%w_]+)$")] = value
 end
 
--- Above ManyTGs TGs the default polyphony is at most ManyTGsNotes: a Pi 4
--- plays 32 TGs of 24 notes in 73% of the time an audio chunk lasts (32 of
--- 32: 94%, too close; tests/hw/load.sh)
-M.ManyTGs = 16
-M.ManyTGsNotes = 24
-
 -- Each display's size in characters when display.columns or .rows is nil:
 -- [type] = function(settings) -> { columns, rows }
 M.DisplaySizes = {
@@ -541,7 +537,7 @@ local function resolve(root, platform, warnings)
 	end
 
 	-- Number of tone generators (any from the platform's least to its
-	-- most) and polyphony (fewer notes by default above M.ManyTGs)
+	-- most) and polyphony (fewer notes by default above platform.ManyTGs)
 	local engine, sound = c.engine, c.sound
 	local tgs = engine.tone_generators
 	local least, most = platform.MinToneGenerators, platform.AllToneGenerators
@@ -556,7 +552,9 @@ local function resolve(root, platform, warnings)
 		engine.polyphony = nil
 	end
 	local notes = platform.DefaultNotes
-	if engine.tone_generators > M.ManyTGs then notes = math.min(notes, M.ManyTGsNotes) end
+	if platform.ManyTGs and engine.tone_generators > platform.ManyTGs then
+		notes = math.min(notes, platform.ManyTGsNotes)
+	end
 	engine.polyphony = engine.polyphony or notes
 
 	-- Audio chunk size defaults depend on the device and the core count

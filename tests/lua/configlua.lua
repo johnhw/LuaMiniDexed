@@ -145,7 +145,7 @@ function M.run(log)
 
 	-- TGs on a Pi 4 (8 to 32): the default polyphony is 24 above 16 TGs
 	local pi4 = { MinToneGenerators = 8, AllToneGenerators = 32, DefToneGenerators = 8,
-		      MaxNotes = 32, DefaultNotes = 32, MultiCore = true }
+		      MaxNotes = 32, DefaultNotes = 32, ManyTGs = 16, ManyTGsNotes = 24, MultiCore = true }
 	local function tgs(n, notes)
 		local r, warn = config.resolve({ engine = { tone_generators = n, polyphony = notes } }, pi4)
 		return ("%s %s %s"):format(r.engine.tone_generators, r.engine.polyphony, table.concat(warn, "; "))

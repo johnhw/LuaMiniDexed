@@ -22,7 +22,7 @@ STATUS=0
 export MTOOLS_SKIP_CHECK=1
 cat "$OUT/minidexed.lua" - > "$OUT/debug-minidexed.lua" <<'LUA'
 debug.demo = true
-debug.demo_step = 200
+modules.demo = { Step = 200 }
 LUA
 mcopy -o -i "$OUT/sd.img" "$OUT/debug-minidexed.lua" ::/minidexed.lua
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/debug.cmd" >/dev/null || STATUS=1

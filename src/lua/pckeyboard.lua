@@ -20,7 +20,7 @@ local bit = require "bit"
 local M = {}
 
 M.Velocity = 100
-M.Channel = 0
+M.Channel = 1			-- 1-16, as every other channel
 
 -- USB HID key codes: A..Z are 0x04..0x1D, 1..9 are 0x1E..0x26, "," is 0x36
 local function letter(c) return 0x04 + c:byte() - ("A"):byte() end
@@ -67,7 +67,7 @@ function M.new(emit)
 	local function note(status, code, velocity)
 		local n = M.Keys[code]
 		if n then
-			msg[0], msg[1], msg[2] = status + M.Channel, n, velocity
+			msg[0], msg[1], msg[2] = status + M.Channel - 1, n, velocity
 			emit(msg, 3)
 		end
 	end

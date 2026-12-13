@@ -108,11 +108,6 @@ function M.cc(ch, cc, value)
 	return true
 end
 
-local LegacyGlobals = {
-	[1] = "enabled", [2] = "size", [3] = "high_damp", [4] = "low_damp",
-	[5] = "low_pass", [6] = "diffusion", [7] = "level",
-}
-
 -- At the start (main.lua): what was learnt before
 function M.start()
 	map = {}
@@ -124,19 +119,6 @@ function M.start()
 		return
 	end
 	for _, e in ipairs(list) do
-		-- earlier versions: the reverb's global parameters (1-7) are
-		-- the effect's now; the compressor (0) is each TG's
-		if type(e) == "table" and e.kind == "global" and LegacyGlobals[e.param] then
-			e.kind, e.effect, e.param = "fx", "reverb", LegacyGlobals[e.param]
-		end
-		-- ... and a TG's parameters were numbers (synth.lua's md_tg_set),
-		-- then C++'s names ("pb_range")
-		if type(e) == "table" and e.kind == "tg" and type(e.param) == "number" then
-			e.param = require("synth").Names[e.param + 1]
-		end
-		if type(e) == "table" and e.kind == "tg" then
-			e.param = require("synth").path_of[e.param] or e.param
-		end
 		if type(e) == "table" and type(e.channel) == "number" and type(e.cc) == "number"
 		   and ((e.kind == "tg" and type(e.param) == "string")
 			or ((e.kind == "voice" or e.kind == "global") and type(e.param) == "number")

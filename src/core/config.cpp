@@ -254,12 +254,14 @@ bool CConfig::CallLoad (CLuaEngine *pLua)
 	std::string Path = "SD:/" + m_FileName;
 	lua_pushstring (L, Path.c_str ());
 
-	lua_createtable (L, 0, 9);
+	lua_createtable (L, 0, 11);
 	lua_pushnumber (L, MinToneGenerators);	lua_setfield (L, -2, "MinToneGenerators");
 	lua_pushnumber (L, AllToneGenerators);	lua_setfield (L, -2, "AllToneGenerators");
 	lua_pushnumber (L, DefToneGenerators);	lua_setfield (L, -2, "DefToneGenerators");
 	lua_pushnumber (L, MaxNotes);		lua_setfield (L, -2, "MaxNotes");
 	lua_pushnumber (L, DefaultNotes);	lua_setfield (L, -2, "DefaultNotes");
+	lua_pushnumber (L, ManyTGs);		lua_setfield (L, -2, "ManyTGs");
+	lua_pushnumber (L, ManyTGsNotes);	lua_setfield (L, -2, "ManyTGsNotes");
 #ifdef ARM_ALLOW_MULTI_CORE
 	lua_pushboolean (L, 1);
 #else

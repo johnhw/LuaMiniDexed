@@ -167,9 +167,7 @@
 	{"path": "debug.log", "kind": "choice", "default": "notice", "comment": "the log lines written: off (none, C++'s neither), error, warning, notice or debug", "choices": ["off", "error", "warning", "notice", "debug"]},
 	{"path": "debug.midi_dump", "kind": "bool", "default": false},
 	{"path": "debug.profile", "kind": "bool", "default": false},
-	{"path": "debug.demo", "kind": "bool", "default": false, "comment": "at boot, play a C major scale until the first note on arrives"},
-	{"path": "debug.demo_step", "kind": "number", "default": 500, "comment": "ms a note of the demo lasts", "min": 50, "max": 10000},
-	{"path": "debug.demo_channel", "kind": "number", "default": 1, "comment": "MIDI channel the demo plays on (as if received there)", "min": 1, "max": 16},
+	{"path": "debug.demo", "kind": "bool", "default": false, "comment": "at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo, lua/demo.lua)"},
 	{"path": "modules", "kind": "modules", "default": [], "comment": "e.g. { pckeyboard = { Velocity = 90 }, cpuguard = { Slow = 0.7 } }"}
 ],
 "tg": [

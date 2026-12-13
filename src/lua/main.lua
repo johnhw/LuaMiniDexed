@@ -196,7 +196,7 @@ M.boot = {
 	end },
 	{ "demo", function(cfg)		-- debug.demo: a scale until a note on
 		if cfg.debug.demo then
-			require("demo").start(cfg.debug.demo_channel, cfg.debug.demo_step)
+			require("demo").start()
 		end
 	end },
 	{ "cpuguard", function(cfg)	-- engine.cpu_guard: fewer notes while the CPU is slowed

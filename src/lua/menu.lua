@@ -7,6 +7,8 @@
 -- and each editable parameter has a { min, max, step, format } entry
 -- (M.GlobalParameters, M.TGParameters, M.VoiceParameters, M.OPParameters:
 -- menus.lua's). This is the engine: the handlers, navigation, display.
+-- The text entry, note limits and unison handlers are modules of their
+-- own (lua/menu/text.lua, notes.lua, unison.lua: menu.text, ...).
 -- Scripts add items with the menu.build hook (hooks.lua): a handler gets
 -- the menu events (M.Events) and writes the display; M.value_item makes
 -- an item that edits a value.
@@ -724,91 +726,6 @@ function H.perf_bank(event)
 	display(item_name(), label, perfs.bank_name(value), true, true)
 end
 
--- Text entry: a new performance's name or the voice name
-local PerfNameInvalid = { [92] = true, [47] = true, [58] = true, [42] = true,
-			  [63] = true, [34] = true, [60] = true, [62] = true, [124] = true }
-local VoiceNameInvalid = { [127] = true }
-
--- The two texts: for each, the characters it may not have, its length,
--- its title (left, right), and the text to start from
-local TextKinds = {
-	performance_name = {	-- a new performance's name
-		invalid = PerfNameInvalid, size = 14,
-		title = function() return "Performance Name", "" end,
-		initial = function() return perfs.new_name() end,
-	},
-	voice_name = {		-- the voice name of the TG two menus up
-		invalid = VoiceNameInvalid, size = require("voices").NameSize,
-		title = function(tg) return "Name", "TG" .. (tg + 1) end,
-		initial = function(tg) return voice_name(tg) end,
-	},
-}
-
--- The next printable character up or down that the text may have; one
--- outside them (a voice name may have any byte) goes to the nearest end
-local function step_char(char, up, invalid)
-	if char < 32 then return 32 end
-	if char > 126 then return 126 end
-	if not up then
-		if char > 32 then
-			repeat char = char - 1 until not invalid[char] or char == 32
-		end
-	elseif char < 126 then
-		repeat char = char + 1 until not invalid[char] or char == 126
-	end
-	return char
-end
-
-function H.text(event)
-	local kind = TextKinds[s.parameter]
-	if not kind then return end
-	local tg = s.parameter == "voice_name" and stack_tg(2) or 0
-
-	local position = s.input_position
-	local function char_at(i) return s.input_text:byte(i + 1) or 0 end
-	local char = char_at(position)
-
-	if event == Update then
-		s.input_text = (kind.initial(tg) .. (" "):rep(kind.size)):sub(1, kind.size)
-		s.input_position, position = 0, 0
-		char = char_at(0)
-	elseif event == StepDown or event == StepUp then
-		char = step_char(char, event == StepUp, kind.invalid)
-	elseif event == Select then
-		if s.parameter == "performance_name" then
-			local ok = perfs.save_new(s.input_text)
-			display("", "New Performance", ok and "Completed" or "Error", false, false)
-			start_timer(function() handle(Back) end)
-			return
-		end
-		-- the voice name: shown again
-	elseif event == PressAndStepDown or event == PressAndStepUp then
-		if event == PressAndStepDown then
-			position = math.max(position - 1, 0)
-		else
-			position = math.min(position + 1, kind.size - 1)
-		end
-		s.input_position = position
-		char = char_at(position)
-	else
-		return
-	end
-
-	local text = s.input_text
-	text = text:sub(1, position) .. string.char(char) .. text:sub(position + 2)
-	s.input_text = text
-
-	-- the voice name is written when a character changes, not when viewed
-	if s.parameter == "voice_name" and (event == StepDown or event == StepUp) then
-		S.md_voice_name_set(tg, text)
-	end
-
-	-- cursor on and moved to the character: ESC [?25h ESC [2;<column>H
-	local cursor = "\27[?25h\27[2;" .. (position + 2) .. "H"
-	local left, right = kind.title(tg)
-	display(right, left, text .. " " .. cursor, false, false)
-end
-
 function H.master_volume(event)
 	local step_size = 8
 	local value = S.master_volume_step(0)
@@ -857,118 +774,18 @@ local function show_voice_edit(tg, offset, value)
 		  format_value(params, param, value))
 end
 
--- Note limits and the note filter: [param] = { state key, min, max, format }
--- [param] = { the TG state's key, the performance file's path (the
--- range: lua/perf.lua), the format }
-local TGRows = require("perf").by_path
-local NoteItems = {
-	low = { "note_low", "note_low", F.note }, high = { "note_high", "note_high", F.note },
-	shift = { "note_shift", "note_shift", F.signed },
-	filter = { "note_every", "note_filter.every", F.every },
-	filter_pos = { "note_offset", "note_filter.offset" },
-}
-
--- Note limits from a key: Select on Low, High or Split waits for the next
--- note on (from any device or channel, and not played), while the menu
--- stays on that item. Split: the TG plays from that key up, and the other
--- TGs on its channel that played it stop just below.
-local learning		-- { tg, param, parent, item }, while waiting
-local function set_limits(tg, low, high)
-	local st = S.tg_state(tg)
-	S.md_note_limits(tg, low or st.note_low, high or st.note_high, st.note_shift)
-end
-
-local function learn_key(_, key, velocity)
-	local l = learning
-	if not l or velocity == 0 then return end
-	learning = nil
-	hooks.off("midi.note_on", learn_key)
-	if s.parent ~= l.parent or s.item ~= l.item or stack_tg(2) ~= l.tg then
-		return			-- the menu moved on: the note plays
+-- Text entry, note limits, unison: modules of their own (lua/menu/)
+do
+	local E = {
+		s = s, S = S, F = F, display = display, item_name = item_name,
+		stack_tg = stack_tg, tg_shortcut = tg_shortcut, edit = edit,
+		start_timer = start_timer, voice_name = voice_name,
+		handle = function(event) return handle(event) end,
+		flush = function() return flush() end,
+	}
+	for _, name in ipairs { "menu.text", "menu.notes", "menu.unison" } do
+		require(name).install(H, E)
 	end
-	local tg = l.tg
-	local st = S.tg_state(tg)
-	if l.param == "low" then
-		set_limits(tg, key, math.max(key, st.note_high))
-	elseif l.param == "high" then
-		set_limits(tg, math.min(key, st.note_low), key)
-	else
-		set_limits(tg, key, math.max(key, st.note_high))
-		local ch = S.channel(tg)
-		for t = 0, s.tgs - 1 do
-			local o = S.tg_state(t)
-			local och = S.channel(t)
-			if t ~= tg and (och == ch or och == Omni or ch == Omni) and och ~= Disabled
-			   and o.note_low < key and o.note_high >= key then
-				set_limits(t, o.note_low, key - 1)
-			end
-		end
-	end
-	handle(Update)
-	flush()
-	return true		-- used: not played
-end
-
-function H.notes(event)
-	local tg = stack_tg(2)
-	if s.parameter == "split" then
-		if event == Select then
-			if learning then
-				learning = nil
-				hooks.off("midi.note_on", learn_key)
-			else
-				learning = { tg = tg, param = "split", parent = s.parent, item = s.item }
-				hooks.on("midi.note_on", learn_key, { order = -1000 })
-			end
-		elseif event == PressAndStepDown or event == PressAndStepUp then
-			tg_shortcut(event)
-			return
-		elseif event ~= Update and event ~= UpdateParameter then
-			return
-		end
-		local st = S.tg_state(tg)
-		display("TG" .. (tg + 1), item_name(),
-			learning and "Play a key" or F.note(st.note_low) .. ".." .. F.note(st.note_high),
-			false, false)
-		return
-	end
-	if event == Select and (s.parameter == "low" or s.parameter == "high") then
-		if learning then
-			learning = nil
-			hooks.off("midi.note_on", learn_key)
-		else
-			learning = { tg = tg, param = s.parameter, parent = s.parent, item = s.item }
-			hooks.on("midi.note_on", learn_key, { order = -1000 })
-		end
-		event = Update
-	elseif learning and learning.param == s.parameter and (event == StepDown or event == StepUp) then
-		learning = nil
-		hooks.off("midi.note_on", learn_key)
-	end
-	local n = NoteItems[s.parameter]
-	local st = S.tg_state(tg)
-	local row = TGRows[n[2]]
-	local p = { min = row.min, max = row.max, step = 1 }
-	if n[1] == "note_offset" then p.max = st.note_every - 1 end
-	local value = edit(event, p, st[n[1]], function(v)
-		local t = { note_low = st.note_low, note_high = st.note_high,
-			    note_shift = st.note_shift, note_every = st.note_every,
-			    note_offset = st.note_offset }
-		t[n[1]] = v
-		if n[1]:match("^note_[lhs]") then
-			S.md_note_limits(tg, t.note_low, t.note_high, t.note_shift)
-		else
-			S.note_filter(tg, t.note_every, t.note_offset)
-		end
-	end, tg_shortcut)
-	if not value then return end
-	value = st[n[1]]
-	if learning and learning.param == s.parameter and learning.tg == tg then
-		display("TG" .. (tg + 1), item_name(), "Play a key", false, false)
-		return
-	end
-	display("TG" .. (tg + 1), item_name(), n[3] and n[3](value) or tostring(value),
-		value > p.min, value < p.max)
 end
 
 -- The MIDI inputs the TG plays from (midi.tg_device): Any, or one device;
@@ -1060,58 +877,6 @@ function H.tg_delay(event)
 	end
 	h = math.floor(st.delay * 100 + 0.5)
 	display("TG" .. (tg + 1), item_name(), delay_text(h), h > 0, h < max)
-end
-
--- Unison: the TG and the next ones (voices in all) play its voice, each
--- detuned and panned a step further apart. [param] = { key, min, max }:
--- the detune and spread go to the TG settings' most (lua/perf.lua)
-M.UnisonVoices = 8		-- the most TGs one unison takes
-local UnisonItems = {
-	voices = { "voices", 1 }, detune = { "detune", 0, TGRows.detune.max },
-	spread = { "spread", 0, TGRows.pan.max },
-}
-local unison_voice = ffi.new("uint8_t[156]")
--- What the other TGs copy of the first
-local UnisonCopy = { "volume", "cutoff", "resonance", "channel", "reverb_send",
-		     "pitch_bend.range", "pitch_bend.step", "portamento.mode",
-		     "portamento.glissando", "portamento.time", "mono" }
-
-local function apply_unison(tg)
-	local u = s.unison[tg]
-	local n = math.min(u.voices, s.tgs - tg)
-	N.md_tg_voice(tg, unison_voice)
-	local st = S.tg_state(tg)
-	for i = 0, n - 1 do
-		local t = tg + i
-		if i > 0 then
-			S.set(t, "bank", st.bank)
-			S.set(t, "program", st.program)
-			S.md_voice_load(t, unison_voice)
-			for _, param in ipairs(UnisonCopy) do
-				S.set(t, param, S.get(tg, param))
-			end
-		end
-		-- -1 .. 1 across the voices
-		local x = n > 1 and 2 * i / (n - 1) - 1 or 0
-		S.set(t, "detune", math.floor(u.detune * x + 0.5))
-		local pan = 64 + math.floor(u.spread * x / 2 + 0.5)
-		S.set(t, "pan", math.max(0, math.min(127, pan)))
-	end
-	flush()			-- one redraw, not one a parameter
-end
-
-function H.unison(event)
-	local tg = stack_tg(2)
-	local u = s.unison[tg] or { voices = 1, detune = 0, spread = 0 }
-	s.unison[tg] = u
-	local n = UnisonItems[s.parameter]
-	local p = { min = n[2], max = n[3] or math.min(M.UnisonVoices, s.tgs - tg), step = 1 }
-	local value = edit(event, p, u[n[1]], function(v)
-		u[n[1]] = v
-		apply_unison(tg)
-	end, tg_shortcut)
-	if not value then return end
-	display("TG" .. (tg + 1), item_name(), tostring(u[n[1]]), value > p.min, value < p.max)
 end
 
 -- All TGs at once: the value shown is TG1's

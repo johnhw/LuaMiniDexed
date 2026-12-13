@@ -67,13 +67,29 @@ public:
 	static const unsigned DefaultNotes = 8;
 #elif RASPPI == 4
 	static const unsigned MaxNotes = 32;
-	static const unsigned DefaultNotes = 32;	// 24 above 16 TGs (lua/config.lua)
+	static const unsigned DefaultNotes = 32;
 #elif RASPPI == 5
 	static const unsigned MaxNotes = 32;
 	static const unsigned DefaultNotes = 32;
 #else
 	static const unsigned MaxNotes = 16;
 	static const unsigned DefaultNotes = 16;
+#endif
+
+// Above ManyTGs TGs the default polyphony is at most ManyTGsNotes
+// (lua/config.lua)
+#if RASPPI == 4
+	// a Pi 4 plays 32 TGs of 24 notes in 73% of the time an audio chunk
+	// lasts (32 of 32: 94%, too close; tests/hw/load.sh)
+	static const unsigned ManyTGs = 16;
+	static const unsigned ManyTGsNotes = 24;
+#elif RASPPI == 5
+	// not measured on a Pi 5 yet: as the Pi 4
+	static const unsigned ManyTGs = 16;
+	static const unsigned ManyTGsNotes = 24;
+#else
+	static const unsigned ManyTGs = AllToneGenerators;	// (never more)
+	static const unsigned ManyTGsNotes = MaxNotes;
 #endif
 
 	static const unsigned MaxChunkSize = 4096;

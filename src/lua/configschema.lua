@@ -242,9 +242,7 @@ M.schema = {
 	{ "debug.log",				"choice", "notice",	"the log lines written: off (none, C++'s neither), error, warning, notice or debug", choices = { "off", "error", "warning", "notice", "debug" } },
 	{ "debug.midi_dump",			"bool",   false },
 	{ "debug.profile",			"bool",   false },
-	{ "debug.demo",				"bool",   false,	"at boot, play a C major scale until the first note on arrives" },
-	{ "debug.demo_step",			"number", 500,		"ms a note of the demo lasts", min = 50, max = 10000 },
-	{ "debug.demo_channel",			"number", 1,		"MIDI channel the demo plays on (as if received there)", min = 1, max = 16 },
+	{ "debug.demo",				"bool",   false,	"at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo, lua/demo.lua)" },
 	{ "modules",				"modules", NONE,	"e.g. { pckeyboard = { Velocity = 90 }, cpuguard = { Slow = 0.7 } }" },
 }
 

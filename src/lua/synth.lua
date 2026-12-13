@@ -27,8 +27,7 @@ local Omni, Disabled = channels.Omni, channels.Disabled
 -- "mod_wheel.pitch"), and bank, bank_msb, bank_lsb, program. C++'s names
 -- (M.params, core/tgparam.h: master_tune, pb_range, mw_pitch) are only
 -- for the native calls (M.md_<name>); M.set and M.get take them too.
--- M.Names: the order M.dump shows them in (and the numbers learnt CCs
--- had, learn.lua).
+-- M.Names: the order M.dump shows them in.
 M.Names = {
 	"bank", "bank_msb", "bank_lsb", "program", "volume", "pan", "detune",
 	"cutoff", "resonance", "channel", "reverb_send", "pitch_bend.range", "pitch_bend.step",
@@ -658,12 +657,11 @@ end
 -- range and default there are C++'s (checked here, once).
 local perf = require "perf"
 local aliases = {}		-- [file path] = C++'s name
-local path_of = {}		-- [C++'s name] = the file path
-M.aliases, M.path_of = aliases, path_of
+M.aliases = aliases
 for _, row in ipairs(perf.tg_schema) do
 	local name = row.param
 	if name then
-		aliases[row[1]], path_of[name] = name, row[1]
+		aliases[row[1]] = name
 		local info = M.params[name]
 		local default = perf.memory(row, row[3])
 		local c = name:match("^(%a%a)_[pae]")	-- a controller's target bit

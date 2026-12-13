@@ -273,9 +273,7 @@ debug = {
 	log = "notice",     -- the log lines written: off (none, C++'s neither), error, warning, notice or debug
 	midi_dump = false,
 	profile = false,
-	demo = false,       -- at boot, play a C major scale until the first note on arrives
-	demo_step = 500,    -- 50 to 10000; ms a note of the demo lasts
-	demo_channel = 1,   -- 1 to 16; MIDI channel the demo plays on (as if received there)
+	demo = false,       -- at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo, lua/demo.lua)
 }
 
 -- Module constants (the M.Name fields of src/lua/*.lua), set before the start

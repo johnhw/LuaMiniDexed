@@ -1,8 +1,10 @@
 -- demo.lua: the demo mode (setting debug.demo): a slow C major scale,
--- played until the first note on arrives.
+-- played until the first note on arrives. What it plays is the module's
+-- constants (M.Scale, M.Channel, M.Step, ...: the modules setting may set
+-- them, e.g. modules = { demo = { Channel = 2, Step = 250 } }).
 --
---   demo.start([channel], [step])   channel 1..16 (default 1), step: ms a
---                                   note lasts (default 500)
+--   demo.start([channel], [step])   channel 1..16 (M.Channel), step: ms a
+--                                   note lasts (M.Step)
 --   demo.stop()
 --   demo.running()
 --
@@ -21,6 +23,8 @@ local performance = require "performance"
 local M = {}
 
 M.Scale = { 60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65, 64, 62 }
+M.Channel = 1			-- as if received on it
+M.Step = 500			-- ms a note lasts
 M.Velocity = 100
 M.Gate = 0.8			-- the part of a step a note sounds
 
@@ -67,7 +71,7 @@ end
 
 function M.start(ch, ms)
 	M.stop()
-	ch, ms = ch or 1, ms or 500
+	ch, ms = ch or M.Channel, ms or M.Step
 	if ch < 1 or ch > 16 or ms <= 0 then
 		return nil, "demo: channel 1..16 and a step above 0 ms"
 	end
