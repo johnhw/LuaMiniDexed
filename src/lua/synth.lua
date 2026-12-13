@@ -22,20 +22,21 @@ local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift,
 local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
 
--- The TG parameters scripts set and get by name (M.set, M.get): those of
--- C++'s table (M.params, core/tgparam.h) that are settings, and bank,
--- bank_msb, bank_lsb, program, and each controller's pitch, amplitude
--- and eg_bias (one bit of its target). M.Names: the order M.dump shows
--- them in (and the numbers learnt CCs had, learn.lua).
+-- The TG parameters scripts set and get by name (M.set, M.get), by their
+-- path in a performance file (lua/perf.lua: "detune", "pitch_bend.range",
+-- "mod_wheel.pitch"), and bank, bank_msb, bank_lsb, program. C++'s names
+-- (M.params, core/tgparam.h: master_tune, pb_range, mw_pitch) are only
+-- for the native calls (M.md_<name>); M.set and M.get take them too.
+-- M.Names: the order M.dump shows them in (and the numbers learnt CCs
+-- had, learn.lua).
 M.Names = {
-	"bank", "bank_msb", "bank_lsb", "program", "volume", "pan", "master_tune",
-	"cutoff", "resonance", "channel", "reverb_send", "pb_range", "pb_step",
-	"porta_mode", "porta_gliss", "porta_time", "mono",
+	"bank", "bank_msb", "bank_lsb", "program", "volume", "pan", "detune",
+	"cutoff", "resonance", "channel", "reverb_send", "pitch_bend.range", "pitch_bend.step",
+	"portamento.mode", "portamento.glissando", "portamento.time", "mono",
 }
-M.Controllers = { "mw", "fc", "bc", "at" }	-- the modulation sources
-for _, c in ipairs(M.Controllers) do
+for _, c in ipairs(require("perf").Controllers) do	-- the modulation sources
 	for _, k in ipairs { "range", "pitch", "amplitude", "eg_bias" } do
-		M.Names[#M.Names + 1] = c .. "_" .. k
+		M.Names[#M.Names + 1] = c[1] .. "." .. k
 	end
 end
 
@@ -656,12 +657,13 @@ end
 -- "detune", "mod_wheel.pitch"; lua/perf.lua) is a name of it too. Its
 -- range and default there are C++'s (checked here, once).
 local perf = require "perf"
-local aliases = {}		-- [file path] = the parameter's name
-M.aliases = aliases
+local aliases = {}		-- [file path] = C++'s name
+local path_of = {}		-- [C++'s name] = the file path
+M.aliases, M.path_of = aliases, path_of
 for _, row in ipairs(perf.tg_schema) do
 	local name = row.param
 	if name then
-		aliases[row[1]] = name
+		aliases[row[1]], path_of[name] = name, row[1]
 		local info = M.params[name]
 		local default = perf.memory(row, row[3])
 		local c = name:match("^(%a%a)_[pae]")	-- a controller's target bit
@@ -755,7 +757,7 @@ function M.dump()
 	for tg = 0, N.md_tg_max() - 1 do
 		local s = tgs[tg]
 		local v = {}
-		for _, name in ipairs(M.Names) do v[#v + 1] = get(s, name) end
+		for _, name in ipairs(M.Names) do v[#v + 1] = get(s, aliases[name] or name) end
 		M.voice_dump(tg, dump_buf)
 		local h = 0			-- exact in a double: h * 31 < 2^37
 		for i = 0, 162 do h = (h * 31 + dump_buf[i]) % 4294967296 end

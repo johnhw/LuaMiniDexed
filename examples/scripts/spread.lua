@@ -24,7 +24,7 @@ local cfg = { ref = 0, copies = 0, detune = 10, width = 80 }
 
 -- The settings copied with the voice
 local Copied = { "volume", "cutoff", "resonance", "channel", "reverb_send",
-		 "pb_range", "porta_time", "mono", "delay_send", "compressor" }
+		 "pitch_bend.range", "portamento.time", "mono", "delay_send", "compressor" }
 
 local function tg_count() return native.md_tg_count() end
 
@@ -45,9 +45,9 @@ local function apply()
 	-- Every TG of the group, the reference too, from -1 to 1
 	for i = 0, n do
 		local x = 2 * i / n - 1
-		synth.md_master_tune(ref + i, math.floor(cfg.detune * x + 0.5))
+		synth.set(ref + i, "detune", math.floor(cfg.detune * x + 0.5))
 		local pan = 64 + math.floor(cfg.width * x / 2 + 0.5)
-		synth.md_pan(ref + i, math.max(0, math.min(127, pan)))
+		synth.set(ref + i, "pan", math.max(0, math.min(127, pan)))
 	end
 end
 

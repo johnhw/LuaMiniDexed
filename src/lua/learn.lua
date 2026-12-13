@@ -5,7 +5,8 @@
 --                          tg, op, param } (op 6: the voice's own),
 --                          { kind = "global", param } or { kind = "fx",
 --                          effect, param } (fx.lua's names); a TG's param
---                          is its name (synth.set); t.name is shown
+--                          is its path ("pitch_bend.range", synth.set);
+--                          t.name is shown
 --   learn.current()        that target, or nil
 --   learn.arm()            the next CC, on any channel, moves the target
 --   learn.disarm(), learn.armed()
@@ -128,9 +129,13 @@ function M.start()
 		if type(e) == "table" and e.kind == "global" and LegacyGlobals[e.param] then
 			e.kind, e.effect, e.param = "fx", "reverb", LegacyGlobals[e.param]
 		end
-		-- ... and a TG's parameters were numbers (synth.lua's md_tg_set)
+		-- ... and a TG's parameters were numbers (synth.lua's md_tg_set),
+		-- then C++'s names ("pb_range")
 		if type(e) == "table" and e.kind == "tg" and type(e.param) == "number" then
 			e.param = require("synth").Names[e.param + 1]
+		end
+		if type(e) == "table" and e.kind == "tg" then
+			e.param = require("synth").path_of[e.param] or e.param
 		end
 		if type(e) == "table" and type(e.channel) == "number" and type(e.cc) == "number"
 		   and ((e.kind == "tg" and type(e.param) == "string")

@@ -494,8 +494,8 @@ local function fx_menu(effect)
 end
 function H.tg2(event) return tg_parameter(event, stack_tg(2), s.parameter) end
 
-function H.modulation(event)	-- the controller ("mw") and the parameter ("range")
-	return tg_parameter(event, stack_tg(3), s.stack_parameter[s.depth - 1] .. "_" .. s.parameter)
+function H.modulation(event)	-- the controller ("mod_wheel") and the parameter ("range")
+	return tg_parameter(event, stack_tg(3), s.stack_parameter[s.depth - 1] .. "." .. s.parameter)
 end
 
 function H.voice(event)
@@ -1063,8 +1063,8 @@ local UnisonItems = { voices = { "voices", 1, 8 }, detune = { "detune", 0, 99 },
 local unison_voice = ffi.new("uint8_t[156]")
 -- What the other TGs copy of the first
 local UnisonCopy = { "volume", "cutoff", "resonance", "channel", "reverb_send",
-		     "pb_range", "pb_step", "porta_mode",
-		     "porta_gliss", "porta_time", "mono" }
+		     "pitch_bend.range", "pitch_bend.step", "portamento.mode",
+		     "portamento.glissando", "portamento.time", "mono" }
 
 local function apply_unison(tg)
 	local u = s.unison[tg]
@@ -1083,7 +1083,7 @@ local function apply_unison(tg)
 		end
 		-- -1 .. 1 across the voices
 		local x = n > 1 and 2 * i / (n - 1) - 1 or 0
-		S.set(t, "master_tune", math.floor(u.detune * x + 0.5))
+		S.set(t, "detune", math.floor(u.detune * x + 0.5))
 		local pan = 64 + math.floor(u.spread * x / 2 + 0.5)
 		S.set(t, "pan", math.max(0, math.min(127, pan)))
 	end

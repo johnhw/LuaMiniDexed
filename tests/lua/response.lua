@@ -105,8 +105,8 @@ function M.run(log)
 	end
 
 	-- the mod wheel, in the engine: to pitch, range 99
-	local range, target = synth.get(0, "mw_range"), synth.get(0, "mw_target")
-	synth.set(0, "mw_range", 99)
+	local range, target = synth.get(0, "mod_wheel.range"), synth.get(0, "mw_target")
+	synth.set(0, "mod_wheel.range", 99)
 	synth.set(0, "mw_target", 1)
 	N.md_tg_control(0, midi.Control.modwheel, 127)
 	N.md_tg_control(0, midi.Control.refresh, 0)
@@ -122,7 +122,7 @@ function M.run(log)
 	check(pitch_mod() == full, "linear again")
 	N.md_tg_control(0, midi.Control.modwheel, 0)
 	N.md_tg_control(0, midi.Control.refresh, 0)
-	synth.set(0, "mw_range", range)
+	synth.set(0, "mod_wheel.range", range)
 	synth.set(0, "mw_target", target)
 
 	N.md_tg_control(0, midi.Control.panic, 0)

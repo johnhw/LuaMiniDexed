@@ -62,7 +62,7 @@ M.Disabled = require("channels").Disabled
 --
 -- A value out of range is kept to the range, and a value of the wrong
 -- kind gives the default; both are warnings.
-local Controllers = {	-- the modulation sources, as files and synth.lua name them
+local Controllers = {	-- the modulation sources: { path, C++'s prefix }, in the engine's order
 	{ "mod_wheel", "mw" }, { "foot_control", "fc" },
 	{ "breath_control", "bc" }, { "aftertouch", "at" },
 }

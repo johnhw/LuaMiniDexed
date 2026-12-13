@@ -38,9 +38,13 @@ local curves = require "curves"
 
 local M = {}
 
--- In the order of the performance file and the menu
-M.Sources = { "velocity", "mod_wheel", "foot_control", "breath_control", "aftertouch" }
-local Engine = { mod_wheel = 0, foot_control = 1, breath_control = 2, aftertouch = 3 }
+-- In the order of the performance file and the menu: velocity, then the
+-- controllers (lua/perf.lua), [name] = the engine's number of each
+M.Sources = { "velocity" }
+local Engine = {}
+for i, c in ipairs(require("perf").Controllers) do
+	M.Sources[i + 1], Engine[c[1]] = c[1], i - 1
+end
 
 local function clamp(v)
 	v = math.floor(v + 0.5)

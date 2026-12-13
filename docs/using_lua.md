@@ -411,29 +411,25 @@ at three points: the TGs while it plays, the settings as it loads, and its files
 
 ### Change the TGs while they play
 
-The `synth` setters above change the current TGs. Saving the performance writes what
-the TGs have at that moment, so these changes are saved with it. Detune is called
-`master_tune` (-99 to 99):
+`synth.set(tg, name, value)` and `synth.get(tg, name)` change the current TGs, by the
+name the performance file gives each setting. Saving the performance writes what
+the TGs have at that moment, so these changes are saved with it:
 
 ```lua
 local synth = require "synth"
 
-synth.md_master_tune(0, -7)        -- TG 1 a little flat
-synth.md_master_tune(1, 7)         -- TG 2 a little sharp
+synth.set(0, "detune", -7)                -- TG 1 a little flat (-99 to 99 cents)
+synth.set(1, "detune", 7)                 -- TG 2 a little sharp
+synth.set(0, "pitch_bend.range", 12)
+synth.set(0, "portamento.mode", "full_time")
+synth.set(0, "mod_wheel.pitch", true)
 ```
 
-The other setters are:
-
-- `md_volume`, `md_pan`, `md_cutoff`, `md_resonance`, `md_reverb_send`, `md_delay_send`,
-  `md_compressor`
-- `md_pb_range`, `md_porta_time`, `md_mono`
-- `md_delay` (ms late, 0-200; decimals allowed)
-- `md_midi_channel`, `md_program`
-- `md_note_limits(tg, low, high, shift)`
-
-`synth.set(tg, name, value)` and `synth.get(tg, name)` reach them all by name:
-`synth.Names` lists the numbered ones (`"volume"`, `"pb_range"`, `"mw_pitch"`...),
-and `synth.params` has the rest (`"delay"`, `"delay_send"`, `"compressor"`).
+`synth.Names` lists them in order, plus `bank`, `bank_msb`, `bank_lsb` and `program`.
+Underneath are C++'s setters, `synth.md_<name>(tg, value)` with C++'s names
+(`synth.aliases` maps each path to one: `"detune"` is `master_tune`); also
+`md_delay` (ms late, 0-200; decimals allowed), `md_midi_channel`, `md_program` and
+`md_note_limits(tg, low, high, shift)`.
 
 ### Change a performance as it loads
 

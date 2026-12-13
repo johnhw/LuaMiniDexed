@@ -126,31 +126,25 @@ M.GlobalParameters = {
 	[P.PerformanceBank] = range(0, require("perf").Banks - 1),
 }
 
--- The TG parameters: those of the engine (synth.params, core/tgparam.h)
--- take its range; here only how they step and show ({ step, format })
+-- The TG parameters, by their path in a performance file: the range is
+-- the TG setting's (lua/perf.lua: a switch is 0-1, a choice 0 to the
+-- last); here only how they step and show ({ step, format }: by 1, as a
+-- number, a switch as on/off, unless TGLook says)
 M.TGParameters = {
 	["bank"] = range(0, MaxVoiceBank),
 	["program"] = range(0, VoicesPerBank - 1),
 	["channel"] = range(0, Disabled, 1, F.midi_channel),	-- then omni, off
 }
 local TGLook = {
-	volume = { 8, F.volume }, pan = { 8, F.pan }, master_tune = {},
-	cutoff = {}, resonance = {}, reverb_send = {}, delay_send = {},
-	pb_range = {}, pb_step = {}, porta_mode = { 1, F.porta_mode },
-	porta_gliss = { 1, F.porta_gliss }, porta_time = {},
-	mono = { 1, F.poly_mono }, compressor = { 1, F.on_off },
+	volume = { 8, F.volume }, pan = { 8, F.pan },
+	["portamento.mode"] = { 1, F.porta_mode }, ["portamento.glissando"] = { 1, F.porta_gliss },
+	mono = { 1, F.poly_mono },
 }
-for name, look in pairs(TGLook) do
-	local p = assert(S.params[name], name)
-	M.TGParameters[name] = range(p.min, p.max, look[1], look[2])
-end
--- Modulation: range, then pitch, amplitude and EG bias (the bits of its
--- target, synth.lua), per controller
-for _, c in ipairs(S.Controllers) do
-	local p = S.params[c .. "_range"]
-	M.TGParameters[c .. "_range"] = range(p.min, p.max)
-	for _, k in ipairs { "pitch", "amplitude", "eg_bias" } do
-		M.TGParameters[c .. "_" .. k] = range(0, 1, 1, F.on_off)
+for _, row in ipairs(require("perf").tg_schema) do
+	if row.param then
+		local look = TGLook[row[1]] or (row[2] == "bool" and { 1, F.on_off }) or {}
+		local max = row.max or (row.choices and #row.choices - 1) or 1
+		M.TGParameters[row[1]] = range(row.min or 0, max, look[1], look[2])
 	end
 end
 
@@ -215,21 +209,22 @@ function M.build(E)
 	local multi = N.md_tg_max() > 1
 
 	PitchBend = items(H.tg2, {
-		{ "Bend Range", "pb_range" }, { "Bend Step", "pb_step" },
+		{ "Bend Range", "pitch_bend.range" }, { "Bend Step", "pitch_bend.step" },
 	})
 	Portamento = items(H.tg2, {
-		{ "Mode", "porta_mode" }, { "Glissando", "porta_gliss" },
-		{ "Time", "porta_time" },
+		{ "Mode", "portamento.mode" }, { "Glissando", "portamento.glissando" },
+		{ "Time", "portamento.time" },
 	})
-	-- param: the parameter, after the controller (Modulation's param): "mw" .. "_range"
+	-- param: the parameter, after the controller (Modulation's param):
+	-- "mod_wheel" .. "." .. "range"
 	ModulationParameters = items(H.modulation, {
 		{ "Range", "range" }, { "Pitch", "pitch" }, { "Amplitude", "amplitude" }, { "EG Bias", "eg_bias" },
 	})
 	Modulation = {
-		submenu("Mod. Wheel", ModulationParameters, "mw"),
-		submenu("Foot Control", ModulationParameters, "fc"),
-		submenu("Breath Control", ModulationParameters, "bc"),
-		submenu("Aftertouch", ModulationParameters, "at"),
+		submenu("Mod. Wheel", ModulationParameters, "mod_wheel"),
+		submenu("Foot Control", ModulationParameters, "foot_control"),
+		submenu("Breath Control", ModulationParameters, "breath_control"),
+		submenu("Aftertouch", ModulationParameters, "aftertouch"),
 	}
 
 	Operator = items(H.op, {
@@ -282,7 +277,7 @@ function M.build(E)
 		{ name = "Pan", handler = H.tg, param = "pan", when = multi },
 		{ name = "Reverb-Send", handler = H.tg, param = "reverb_send", when = multi },
 		{ name = "Delay-Send", handler = H.tg, param = "delay_send", when = multi },
-		item("Detune", H.tg, "master_tune"),
+		item("Detune", H.tg, "detune"),
 		item("Cutoff", H.tg, "cutoff"),
 		item("Resonance", H.tg, "resonance"),
 		submenu("Pitch Bend", PitchBend),
@@ -329,8 +324,8 @@ function M.build(E)
 	}
 	for _, it in ipairs(items(H.all, {
 		{ "Volume", "volume" }, { "Pan", "pan" }, { "Reverb-Send", "reverb_send" },
-		{ "Detune", "master_tune" }, { "Cutoff", "cutoff" }, { "Resonance", "resonance" },
-		{ "Bend Range", "pb_range" }, { "Porta Time", "porta_time" },
+		{ "Detune", "detune" }, { "Cutoff", "cutoff" }, { "Resonance", "resonance" },
+		{ "Bend Range", "pitch_bend.range" }, { "Porta Time", "portamento.time" },
 		{ "Poly/Mono", "mono" }, { "Channel", "channel" },
 	})) do AllTGs[#AllTGs + 1] = it end
 	AllTGs[#AllTGs + 1] = item("Delay-Send", H.all, "delay_send")

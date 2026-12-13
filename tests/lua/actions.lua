@@ -87,7 +87,7 @@ function M.run(log)
 	local cut0, cut1 = S.get(0, "cutoff"), S.get(1, "cutoff")
 	local res = {}
 	for tg = 0, N.md_tg_count() - 1 do res[tg] = S.get(tg, "resonance") end
-	local mode1 = S.get(1, "porta_mode")
+	local mode1 = S.get(1, "portamento.mode")
 	actions.run("set:tg2.cutoff=50")
 	check("set one TG", S.get(1, "cutoff") .. " " .. S.get(0, "cutoff"), "50 " .. cut0)
 	actions.run("set:tg2.cutoff+5", -2)
@@ -95,7 +95,7 @@ function M.run(log)
 	actions.run("set:resonance=7")
 	check("set every TG", S.get(0, "resonance") .. " " .. S.get(1, "resonance"), "7 7")
 	actions.run("set:tg2.portamento.mode=full_time")
-	check("set a choice", S.get(1, "porta_mode"), 1)
+	check("set a choice", S.get(1, "portamento.mode"), 1)
 	actions.run("set:tg2.cutoff+500")
 	check("set kept to range", S.get(1, "cutoff"), 99)
 	local fx = require "fx"
@@ -109,7 +109,7 @@ function M.run(log)
 	S.set(0, "cutoff", cut0)
 	S.set(1, "cutoff", cut1)
 	for tg, r in pairs(res) do S.set(tg, "resonance", r) end
-	S.set(1, "porta_mode", mode1)
+	S.set(1, "portamento.mode", mode1)
 
 	-- The settings: controls.buttons
 	local function buttons(v)
