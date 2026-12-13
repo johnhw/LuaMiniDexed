@@ -85,9 +85,11 @@ private:
 	u8 m_In[InSize];
 	unsigned m_nInLength;
 
-	// The line being typed, and the telnet protocol's state
-	char m_Line[256];
+	// The line being typed, and the telnet protocol's state. A line longer
+	// than m_Line is refused whole (with a message), not run cut short.
+	char m_Line[1024];
 	unsigned m_nLine;
+	bool m_bLong;			// the line being typed went past m_Line
 	unsigned m_nIAC;		// bytes of a command still to skip
 	bool m_bCR;			// the last byte was \r (skip a \n or \0 after it)
 

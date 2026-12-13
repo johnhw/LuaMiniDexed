@@ -553,7 +553,7 @@ void md_exit (int nCode)
 	const char *pExit = CKernelOptions::Get ()->GetAppOptionString ("exit", "");
 	if (strcmp (pExit, "semihost") != 0)
 	{
-		reboot ();
+		md_reboot ();		// (after the network has sent the log)
 	}
 
 #if AARCH == 64

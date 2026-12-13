@@ -38,6 +38,8 @@
 #include <circle/startup.h>
 #include <circle/logger.h>
 #include <circle/memory.h>
+#include <circle/sched/scheduler.h>
+#include <circle/timer.h>
 #include <assert.h>
 
 static CMiniDexed *s_pSynth = 0;
@@ -397,8 +399,20 @@ void md_midi_led (unsigned nPin, unsigned nFlashMs, int bActiveLow)
 	CMIDILED::Configure (nPin, nFlashMs, !!bActiveLow);
 }
 
+// The other tasks run for a moment first, so the network sends what is
+// queued: the console's last lines over telnet (a reboot does not close the
+// connection: they would be lost). The main loop stops meanwhile.
 void md_reboot (void)
 {
+	if (CScheduler::IsActive ())
+	{
+		CTimer *pTimer = CTimer::Get ();
+		unsigned nStart = pTimer->GetTicks ();
+		while (pTimer->GetTicks () - nStart < HZ * 3 / 10)
+		{
+			CScheduler::Get ()->Yield ();
+		}
+	}
 	reboot ();
 }
 

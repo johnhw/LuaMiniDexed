@@ -54,6 +54,7 @@ CTelnetConsole::CTelnetConsole (unsigned nPort)
 	m_nOutOut (0),
 	m_nInLength (0),
 	m_nLine (0),
+	m_bLong (false),
 	m_nIAC (StateData),
 	m_bCR (false)
 {
@@ -209,13 +210,24 @@ void CTelnetConsole::Input (const u8 *pData, int nLength)
 			}
 			m_bCR = c == '\r';
 			echo ("\r\n", 2);
-			if (m_nInLength + m_nLine + 1 <= InSize)
+			static const char Long[] = "line too long: not run\r\n";
+			static const char Full[] = "busy: line not run (too many lines waiting)\r\n";
+			if (m_bLong)
+			{
+				echo (Long, sizeof Long - 1);
+			}
+			else if (m_nInLength + m_nLine + 1 <= InSize)
 			{
 				memcpy (m_In + m_nInLength, m_Line, m_nLine);
 				m_nInLength += m_nLine;
 				m_In[m_nInLength++] = '\n';
 			}
+			else
+			{
+				echo (Full, sizeof Full - 1);
+			}
 			m_nLine = 0;
+			m_bLong = false;
 		}
 		else if (c == 0)
 		{
@@ -232,6 +244,7 @@ void CTelnetConsole::Input (const u8 *pData, int nLength)
 		else if (c == 3)			// Ctrl-C: the line is dropped
 		{
 			m_nLine = 0;
+			m_bLong = false;
 			echo ("^C\r\n", 4);
 		}
 		else if (c == 4 && m_nLine == 0)	// Ctrl-D: goodbye
@@ -246,10 +259,17 @@ void CTelnetConsole::Input (const u8 *pData, int nLength)
 			delete p;
 			return;
 		}
-		else if (c >= 32 && m_nLine < sizeof m_Line)
+		else if (c >= 32)
 		{
-			m_Line[m_nLine++] = c;
-			echo ((const char *) &c, 1);
+			if (m_nLine < sizeof m_Line)
+			{
+				m_Line[m_nLine++] = c;
+				echo ((const char *) &c, 1);
+			}
+			else
+			{
+				m_bLong = true;
+			}
 		}
 	}
 	Send (Echo, nEcho);
@@ -328,6 +348,7 @@ void CTelnetConsole::Run (void)
 		m_nOutIn = m_nOutOut = 0;		// the log from here on
 		m_OutLock.Release ();
 		m_nLine = 0;
+		m_bLong = false;
 		m_nIAC = StateData;
 		m_bCR = false;
 		m_pConnection = pConnection;
