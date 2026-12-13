@@ -8,7 +8,13 @@
 --   modmatrix.route(r)        a route of a script's own; returns it, or nil
 --                             and the error (modmatrix.remove(r) takes it out)
 --   modmatrix.lfo(n, lfo)     sets LFO n (1-modmatrix.LFOs); nil removes it
---   modmatrix.value(source)   a source's value now
+--   modmatrix.source(name, fn)
+--                             a source of a script's own: fn(now) gives its
+--                             value (now: sched.now(), us); nil removes it
+--   modmatrix.sources()       the scripts' sources: { { name, owner, max_us,
+--                             off }, ... }
+--   modmatrix.value(source [, channel [, now]])
+--                             a source's value now (or at time now, us)
 --   modmatrix.clear()         every route and LFO (System Reset does this)
 --   modmatrix.targets()       the targets moved now: { { target, tg, value,
 --                             setting }, ... }
@@ -19,7 +25,9 @@
 --              "expression" (CC 11), "cc74" (any CC 0-119), "aftertouch",
 --              "pitchbend" (-1 to 1), "velocity" (of the last note on),
 --              "note" (the last note on: 0 for 0, 1 for 127),
---              "lfo1" ... (-1 to 1)
+--              "lfo1" ... (-1 to 1),
+--              a script's source by its name (modmatrix.source), or (from
+--              a script) a function: fn(now) -> value
 --   target   what it moves, a target of curves.lua: cutoff, resonance,
 --            volume, pan, reverb_send, delay_send (0 to 1), pitch_bend (-1
 --            to 1), tune (cents) per TG; master_volume, reverb_level (0 to
@@ -32,8 +40,16 @@
 --
 -- An LFO: { shape = "sine", rate = 2 } (Hz), or { shape = "triangle",
 -- beats = 4 } (one cycle every 4 beats, in time with tempo.lua); shape:
--- sine, triangle, saw, square or random (a new value each cycle); phase:
--- 0 to 1, where in the cycle it starts.
+-- sine, triangle, saw, square, random (a new value each cycle) or smooth
+-- (a new value each cycle, glided to on a curve: a drift); phase: 0 to 1,
+-- where in the cycle it starts.
+--
+-- A script's source is called at every update (every M.Interval ms): it
+-- should take microseconds, not milliseconds (the console's mod command
+-- shows each one's longest call). One that fails, or gives something other
+-- than a number, is turned off (0 from then on) and the error logged; the
+-- other sources go on. A route may name a source no script has made yet
+-- (a performance's route to a script's source): it is 0 until one does.
 --
 -- Each target's value is its setting (as the menus and the performance
 -- have it) plus what every route to it adds, kept to its range. The
@@ -58,14 +74,15 @@ M.Interval = 5			-- ms between two updates
 M.LFOs = 8
 M.Owner = "modmatrix"		-- the curves' and hooks' owner
 
-local floor, sin, pi, abs = math.floor, math.sin, math.pi, math.abs
+local floor, sin, pi, abs, huge = math.floor, math.sin, math.pi, math.abs, math.huge
 
 local function log(fmt, ...)
 	print("modmatrix: " .. fmt:format(...))
 end
 
 local Named = { mod_wheel = 1, breath = 2, foot = 4, expression = 11 }
-local Shapes = { sine = true, triangle = true, saw = true, square = true, random = true }
+local Shapes = { sine = true, triangle = true, saw = true, square = true, random = true,
+		 smooth = true }
 local Ranges = {			-- curves.lua's targets by id: { min, max }
 	[6] = { -1, 1 },		-- pitch_bend
 	[7] = { -99, 99 },		-- tune
@@ -82,6 +99,7 @@ local cc_ch = {}
 local last = { aftertouch = 0, pitchbend = 0, velocity = 0, note = 0 }
 local last_ch = {}		-- [ch] = { aftertouch, pitchbend, velocity, note }
 local next_due = 0
+local sources = {}		-- [name] = a script's source: { name, fn, owner, max_us, off }
 
 for ch = 1, 16 do
 	cc_ch[ch] = {}
@@ -119,14 +137,50 @@ local function lfo_value(l, now)
 	elseif l.shape == "saw" then return 2 * x - 1
 	elseif l.shape == "square" then return x < 0.5 and 1 or -1
 	end
+	if l.shape == "smooth" then
+		-- random points, one a cycle; a Catmull-Rom curve through them
+		local p = l.points
+		if l.cycle == cycle - 1 then		-- the next cycle: one more point
+			p[1], p[2], p[3], p[4] = p[2], p[3], p[4], math.random() * 2 - 1
+		elseif l.cycle ~= cycle then		-- the start, or a jump
+			p = {}
+			for i = 1, 4 do p[i] = math.random() * 2 - 1 end
+			l.points = p
+		end
+		l.cycle = cycle
+		local a, b, c, d = p[1], p[2], p[3], p[4]
+		local v = b + 0.5 * x * (c - a + x * (2 * a - 5 * b + 4 * c - d
+						      + x * (3 * (b - c) + d - a)))
+		if v > 1 then return 1 elseif v < -1 then return -1 end
+		return v
+	end
 	if l.cycle ~= cycle then			-- random: a value per cycle
 		l.cycle, l.value = cycle, math.random() * 2 - 1
 	end
 	return l.value
 end
 
+-- A script's source's value: 0 once it has failed
+local function call_source(src, now)
+	if src.off then return 0 end
+	local t0 = native.md_clock_us()
+	local ok, v = pcall(src.fn, now)
+	local us = tonumber(native.md_clock_us() - t0)
+	if us > src.max_us then src.max_us = us end
+	if ok and type(v) == "number" and v == v and v ~= huge and v ~= -huge then return v end
+	src.off = true
+	require("fault").report("modmatrix source " .. src.name,
+				ok and ("gave " .. tostring(v) .. ", not a number") or v)
+	log("source %s turned off: 0 from now on", src.name)
+	return 0
+end
+
 -- A source's function (now -> value), or nil and the error
-local function source_fn(name, ch)
+local function source_fn(name, ch, owner)
+	if type(name) == "function" then
+		local src = { name = "(function)", fn = name, owner = owner, max_us = 0 }
+		return function(now) return call_source(src, now) end
+	end
 	if type(name) ~= "string" then return nil, "no source" end
 	local n = Named[name] or tonumber(name:match("^cc(%d+)$"))
 	if n then
@@ -139,18 +193,50 @@ local function source_fn(name, ch)
 		return function() return t[name] end
 	end
 	local l = tonumber(name:match("^lfo(%d+)$"))
-	if l and l >= 1 and l <= M.LFOs then
+	if l then
+		if l < 1 or l > M.LFOs then return nil, ("not an LFO 1-%d: %s"):format(M.LFOs, name) end
 		return function(now)
 			local x = lfos[l]
 			return x and lfo_value(x, now) or 0
 		end
 	end
-	return nil, "unknown source: " .. name
+	if not name:match("^[%a_][%w_]*$") then return nil, "not a source name: " .. name end
+	-- a script's source, looked up each time: it may come later, or go
+	return function(now)
+		local src = sources[name]
+		return src and call_source(src, now) or 0
+	end
 end
 
-function M.value(name, ch)
+function M.value(name, ch, now)
 	local fn = source_fn(name, ch)
-	return fn and fn(now_us()) or nil
+	return fn and fn(now or now_us()) or nil
+end
+
+-- A built-in source's name: these cannot be a script's
+local function builtin(name)
+	return Named[name] or last[name] or name:match("^cc%d+$") or name:match("^lfo%d+$")
+end
+
+function M.source(name, fn)
+	if type(name) ~= "string" or not name:match("^[%a_][%w_]*$") then
+		return nil, "a name: letters, digits and _"
+	end
+	if builtin(name) then return nil, "a built-in source: " .. name end
+	if fn == nil then sources[name] = nil return true end
+	if type(fn) ~= "function" then return nil, "not a function" end
+	sources[name] = { name = name, fn = fn, owner = hooks.owner or hooks.current or "script",
+			  max_us = 0 }
+	return true
+end
+
+function M.sources()
+	local list = {}
+	for name, src in pairs(sources) do
+		list[#list + 1] = { name = name, owner = src.owner, max_us = src.max_us, off = src.off }
+	end
+	table.sort(list, function(a, b) return a.name < b.name end)
+	return list
 end
 
 -- The controllers, as they come in (not used up: the TGs get them too)
@@ -303,7 +389,7 @@ local function make_route(spec, owner)
 					 and spec.channel <= 16) then
 		return nil, "channel: 1-16 or nil"
 	end
-	local fn, err = source_fn(spec.source, spec.channel)
+	local fn, err = source_fn(spec.source, spec.channel, owner)
 	if not fn then return nil, err end
 	if spec.depth ~= nil and type(spec.depth) ~= "number" then return nil, "depth: a number" end
 	local keys
@@ -330,6 +416,9 @@ end
 function M.remove_owner(owner)
 	for i = #routes, 1, -1 do
 		if routes[i].owner == owner then table.remove(routes, i) end
+	end
+	for name, src in pairs(sources) do
+		if src.owner == owner then sources[name] = nil end
 	end
 	rebuild()
 end
@@ -366,7 +455,7 @@ function M.get()
 end
 
 function M.clear()
-	routes, perf = {}, nil
+	routes, perf, sources = {}, nil, {}
 	for n = 1, M.LFOs do lfos[n] = nil end
 	rebuild()
 end

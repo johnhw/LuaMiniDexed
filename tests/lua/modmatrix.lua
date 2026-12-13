@@ -7,6 +7,10 @@
 -- performance's matrix kept apart from the scripts', and through a
 -- performance file and back; System Reset clearing it, the curves given
 -- back. The updates are run with a time of the test's (modmatrix.run).
+-- Scripts' sources: by name and as a function, one named before it is
+-- made, one that fails or gives no number turned off while the others go
+-- on, and going with their script. The smooth LFO: in range, moving, and
+-- without jumps.
 
 local modmatrix = require "modmatrix"
 local curves = require "curves"
@@ -96,7 +100,7 @@ function M.run(log)
 	local warnings = modmatrix.set {
 		lfos = { { shape = "wobble", rate = 1 }, { rate = 0 } },
 		routes = {
-			{ source = "nothing", target = "cutoff" },
+			{ source = "no such", target = "cutoff" },
 			{ source = "lfo1", target = "nowhere" },
 			{ source = "cc130", target = "pan" },
 			{ source = "lfo1", target = "pan", tg = 99 },
@@ -130,6 +134,65 @@ function M.run(log)
 	local back = perf.parse(perf.run(text), 1)
 	check(back.mod and back.mod.routes[1].depth == 0.3 and back.mod.lfos[1].beats == 4,
 	      "the matrix through a file")
+
+	-- a script's sources: by name, as a function, named before made
+	modmatrix.clear()
+	hooks.owner = "drifter"
+	local walk = 0.25
+	check(modmatrix.source("walk", function() return walk end), "a source by name")
+	check(not modmatrix.source("mod_wheel", function() return 0 end), "not a built-in's name")
+	check(not modmatrix.source("a b", function() return 0 end), "not a bad name")
+	modmatrix.route { source = "walk", target = "pan", tg = 1, depth = 0.4 }
+	modmatrix.route { source = function(t) return 0.5 end, target = "resonance", tg = 1 }
+	modmatrix.route { source = "later", target = "cutoff", tg = 1, depth = 0.2 }
+	hooks.owner = nil
+	pan = curves.setting("pan", 1)
+	res = curves.setting("resonance", 1)
+	cutoff = curves.setting("cutoff", 1)
+	run()
+	check(near(value("pan", 1), math.min(1, math.max(0, pan + 0.1))), "walk 0.25 * 0.4")
+	check(near(value("resonance", 1), math.min(1, res + 0.5)), "a function's value")
+	check(near(value("cutoff", 1), cutoff), "a source not made yet: 0")
+	walk = -0.25
+	hooks.owner = "drifter"
+	modmatrix.source("later", function() return 1 end)
+	hooks.owner = nil
+	run()
+	check(near(value("pan", 1), math.min(1, math.max(0, pan - 0.1))), "the source moves it")
+	check(near(value("cutoff", 1), math.min(1, cutoff + 0.2)), "made later: it moves it")
+	check(#modmatrix.sources() == 2, "two sources listed")
+
+	-- a failing source is turned off, the others go on
+	hooks.owner = "drifter"
+	modmatrix.source("later", function() error("boom") end)
+	modmatrix.source("walk", function() return "a string" end)
+	hooks.owner = nil
+	run()
+	check(near(value("cutoff", 1), cutoff), "the failing source: 0")
+	check(near(value("pan", 1), pan), "no number: 0")
+	check(near(value("resonance", 1), math.min(1, res + 0.5)), "the function goes on")
+	local off = 0
+	for _, src in ipairs(modmatrix.sources()) do if src.off then off = off + 1 end end
+	check(off == 2, "both turned off")
+	modmatrix.remove_owner("drifter")
+	check(#modmatrix.sources() == 0 and #modmatrix.routes() == 0, "the sources go with the script")
+
+	-- the smooth LFO: in range, moving, no jumps
+	check(modmatrix.lfo(1, { shape = "smooth", rate = 2 }), "a smooth LFO")
+	local lo, hi, jump, prev = 1, -1, 0, nil
+	for i = 0, 2000 do				-- 10 s in 5 ms steps: 20 points
+		local v = modmatrix.value("lfo1", nil, 3e9 + i * 5000)
+		lo, hi = math.min(lo, v), math.max(hi, v)
+		if prev then jump = math.max(jump, math.abs(v - prev)) end
+		prev = v
+	end
+	log(("smooth LFO: %.3f to %.3f, largest step %.4f"):format(lo, hi, jump))	-- (random: not hashed)
+	check(lo >= -1 and hi <= 1, "in range")
+	check(hi - lo > 0.5, "it moves")
+	-- a Catmull-Rom curve through points 2 apart moves at most about 3 a
+	-- cycle (0.5 s): 0.03 in 5 ms; random's steps would be up to 2
+	check(jump < 0.05, "no jumps")
+	modmatrix.clear()
 
 	-- System Reset clears it
 	run()

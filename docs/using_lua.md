@@ -467,12 +467,12 @@ mod = {
 
 | Field | Meaning |
 |---|---|
-| `source` | `mod_wheel`, `breath`, `foot`, `expression`, `cc0`-`cc119`, `aftertouch`, `velocity`, `note` (0-1); `pitchbend`, `lfo1`-`lfo8` (-1 to 1) |
+| `source` | `mod_wheel`, `breath`, `foot`, `expression`, `cc0`-`cc119`, `aftertouch`, `velocity`, `note` (0-1); `pitchbend`, `lfo1`-`lfo8` (-1 to 1); a script's source by name (below) |
 | `target` | a curve target (above) |
 | `depth` | how far the source at 1 moves the target, in its units (negative: the other way) |
 | `tg` | a TG, a list of TGs, or left out: every TG |
 | `channel` | only the controller or notes on this channel (1-16) |
-| LFO | `shape`: `sine`, `triangle`, `saw`, `square` or `random` (a new value each cycle); `rate` in Hz, or `beats` a cycle; `phase` 0-1 |
+| LFO | `shape`: `sine`, `triangle`, `saw`, `square`, `random` (a new value each cycle) or `smooth` (a new value each cycle, glided to on a curve: a slow drift); `rate` in Hz, or `beats` a cycle; `phase` 0-1 |
 
 From a script, `modmatrix.route { ... }` adds a route of the script's own (it goes when the
 script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO. `modmatrix.set(m)` sets
@@ -481,6 +481,31 @@ save the settings. A MIDI System Reset clears the matrix until a performance set
 again. The matrix uses a curve slot per target (16 in all, shared with `curves`). The
 console's `mod` command lists the routes and what they move, and can add, set and clear
 them.
+
+A script can make a source of its own: a function the matrix calls at every update (every
+5 ms) with the time in microseconds, giving the value. A random walk, for a slow drift of
+the tuning (one walk for every TG here; a source per TG makes them drift apart):
+
+```lua
+local modmatrix = require "modmatrix"
+local x = 0
+modmatrix.source("walk", function(now)
+  x = x + (math.random() - 0.5) * 0.02          -- a small step each update
+  if x > 1 then x = 1 elseif x < -1 then x = -1 end
+  return x
+end)
+modmatrix.route { source = "walk", target = "tune", depth = 4 }   -- +-4 cents
+```
+
+A performance's route can name the source too (`source = "walk"`): it is 0 until a script
+makes it. A route of a script's own can take the function itself as its `source`. A
+source should be quick: a few microseconds (LuaJIT runs a step like the one above in well
+under one). One that fails or gives anything but a number is turned off (0 from then on)
+and the error logged; the other sources go on. Its script's unloading takes it out. The
+console's `mod` command shows each script source and its longest call.
+
+For drift without a script, an LFO of shape `smooth` at a low rate does much the same:
+`{ shape = "smooth", rate = 0.2 }`.
 
 ## Performances
 

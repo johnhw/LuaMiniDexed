@@ -249,10 +249,15 @@ commands.mod = { function(args, rest)
 	local datafile = require "datafile"
 	for i, r in ipairs(modmatrix.routes()) do
 		local s = r.spec
-		log("mod route %d: %s -> %s%s depth %g%s (%s)", i, s.source, s.target,
+		log("mod route %d: %s -> %s%s depth %g%s (%s)", i,
+		    type(s.source) == "function" and "(function)" or tostring(s.source), s.target,
 		    s.tg and (" TG " .. datafile.serialize(s.tg)) or "", s.depth or 1,
 		    s.channel and (" ch " .. s.channel) or "",
 		    r.owner == false and "performance" or tostring(r.owner))
+	end
+	for _, src in ipairs(modmatrix.sources()) do
+		log("mod source %s (%s): longest call %d us%s", src.name, tostring(src.owner),
+		    src.max_us, src.off and ", turned off after an error" or "")
 	end
 	for _, t in ipairs(modmatrix.targets()) do
 		log("mod target %s%s: %s (setting %.3f)", t[1], t[2] and (" TG" .. t[2]) or "",
