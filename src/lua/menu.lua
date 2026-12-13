@@ -387,7 +387,7 @@ function H.program(event)
 	local pad = 0
 	if columns > #left + #label then pad = columns - (#left + #label) end
 	display(left .. string.rep(" ", pad) .. label, "", voice_name(tg),
-		value > 1, value < VoicesPerBank)
+		value > 1, value <= VoicesPerBank)	-- (as before: up crosses into the next bank)
 end
 
 local function tg_parameter(event, tg, param)

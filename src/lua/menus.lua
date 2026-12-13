@@ -126,8 +126,15 @@ end
 local range = M.range
 
 -- The number a menu steps for a value, and back
-function M.to_number(p, v) return p.to_number and p.to_number(v) or v end
-function M.from_number(p, n) return p.from_number and p.from_number(n) or n end
+function M.to_number(p, v)
+	if p.to_number then return p.to_number(v) end
+	return v
+end
+
+function M.from_number(p, n)		-- (not "and/or": a switch's value can be false)
+	if p.from_number then return p.from_number(n) end
+	return n
+end
 
 local perf = require "perf"
 local function channel_range()

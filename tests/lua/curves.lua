@@ -93,7 +93,7 @@ function M.run(log)
 	      "times must ascend")
 
 	-- live
-	local setting = curves.setting("cutoff", 0)
+	local setting = curves.setting("cutoff", 1)
 	local slot = curves.play { target = "cutoff", tg = 1, interp = "linear",
 				   points = { { 0, 0.1 }, { 300, 0.9 } } }
 	check(slot ~= nil, "play")
@@ -104,14 +104,14 @@ function M.run(log)
 		local s2, v2 = curves.state(slot)
 		check(s1 == "running" and s2 == "running", "running: " .. tostring(s1) .. " " .. tostring(s2))
 		check(v1 and v2 and v2 > v1 and v1 > 0.1 and v2 < 0.9, ("rising: %s %s"):format(v1, v2))
-		check(near(curves.applied("cutoff", 0), v2, 0.05), "applied to the TG")
+		check(near(curves.applied("cutoff", 1), v2, 0.05), "applied to the TG")
 		wait_curve(slot, 1e9)		-- to its end
 		local s3, v3, t3 = curves.state(slot)
 		check(s3 == "ended" and near(v3, 0.9),
 		      ("ended at its last value: %s %s at %s ms"):format(s3, v3, t3))
-		check(near(curves.applied("cutoff", 0), 0.9), "the last value stays")
+		check(near(curves.applied("cutoff", 1), 0.9), "the last value stays")
 		check(curves.stop(slot) and curves.state(slot) == nil, "stopped")
-		check(near(curves.applied("cutoff", 0), setting), "the setting again")
+		check(near(curves.applied("cutoff", 1), setting), "the setting again")
 	end
 
 	-- System Reset (FF) stops every curve and applies the settings again
@@ -122,7 +122,7 @@ function M.run(log)
 	native.md_midi_inject("umidi1", ffi.new("uint8_t[1]", 0xFF), 1, 0)
 	require("events").drain()
 	check(loop and curves.state(loop) == nil, "System Reset stops a curve")
-	check(near(curves.applied("cutoff", 0), curves.setting("cutoff", 0)),
+	check(near(curves.applied("cutoff", 1), curves.setting("cutoff", 1)),
 	      "System Reset: the setting again")
 
 	log(("%d checks failed"):format(failed))

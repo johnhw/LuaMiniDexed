@@ -427,7 +427,11 @@ void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 
 void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 {
-	TRACE (TraceSynth, "midi_channel tg=%u ch=%u", nTG + 1, (unsigned) uchChannel);
+	char ch[8];			// the channel as Lua has it: 1-16, omni or off
+	snprintf (ch, sizeof ch, "%u", (unsigned) uchChannel + 1);
+	TRACE (TraceSynth, "midi_channel tg=%u ch=%s", nTG + 1,
+	       uchChannel == CMIDIDevice::OmniMode ? "omni"
+	       : uchChannel == CMIDIDevice::Disabled ? "off" : ch);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG

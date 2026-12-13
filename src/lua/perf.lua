@@ -128,8 +128,9 @@ for _, s in ipairs(M.tg_schema) do
 end
 for _, s in ipairs(M.extra_schema) do M.by_path[s[1]] = s end
 
+-- A whole number (any size: one out of range is kept to it); not NaN
 local function whole(v)
-	return type(v) == "number" and v == math.floor(v) and v > -2^53 and v < 2^53
+	return type(v) == "number" and v == math.floor(v)
 end
 
 -- A file value, checked: the value (kept to the range), and whether it was

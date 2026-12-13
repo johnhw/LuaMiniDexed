@@ -34,7 +34,7 @@
 --   midi.pitchbend (channel, value -8192..8191, msg)
 --   midi.sysex, midi.system (msg)
 --       after midi.in, by message type (a note on with velocity 0 is a
---       note off). Channels are 0..15. msg = { device, data, n, cable },
+--       note off). Channels are 1-16; program 0-127, as sent. msg = { device, data, n, cable },
 --       reused for each message. true: used up.
 --   midi.after (device, data, n, cable)
 --       after the built-in handling of a message that was not used up

@@ -5,7 +5,8 @@
 # matched it and the C++ originals were removed (the Step 4 cleanup). To
 # accept a deliberate change, run the test with FREEZE=1, which writes the
 # expected files instead, and check the change with git diff --text
-# (zcat).
+# (zcat). KEEP=DIR copies each output that differs to DIR/NAME, to review
+# the whole of a change (the log shows its first 30 lines).
 #
 #   expect NAME FILE LABEL   0 if FILE is as expected (or FREEZE=1)
 
@@ -32,6 +33,10 @@ expect() {
 		echo "$label: as expected ($(wc -l < "$file") lines)"
 	else
 		echo "$label: DIFFERS from $name" >&2
+		if [ -n "$KEEP" ]; then
+			mkdir -p "$(dirname "$KEEP/$name")"
+			cp "$file" "$KEEP/$name"
+		fi
 		diff <(zcat "$exp") "$file" | head -30 >&2
 		return 1
 	fi
