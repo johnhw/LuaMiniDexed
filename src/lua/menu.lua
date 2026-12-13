@@ -284,11 +284,21 @@ end
 -- An item for scripts that edits a Lua value (see the menu.build hook):
 --   menu.value_item { name = "Transpose", get = fn(), set = fn(v),
 --                     min = -24, max = 24, step = 1, format = fn(v) }
+-- set runs as the script that made the item (hooks.current), so the tasks
+-- and curves it starts are the script's, and go when it is unloaded.
 function M.value_item(spec)
 	local p = { min = spec.min or 0, max = spec.max or 127, step = spec.step or 1 }
 	local format = spec.format or tostring
+	local owner = hooks.owner or hooks.current
+	local function set(v)
+		local previous = hooks.current
+		hooks.current = owner
+		local ok, err = pcall(spec.set, v)
+		hooks.current = previous
+		if not ok then error(err, 0) end
+	end
 	return { name = spec.name, handler = function(event)
-		if not edit(event, p, spec.get(), spec.set) then return end
+		if not edit(event, p, spec.get(), set) then return end
 		local value = spec.get()
 		display(parent_name(), item_name(), format(value), value > p.min, value < p.max)
 	end }
