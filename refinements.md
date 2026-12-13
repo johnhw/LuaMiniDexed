@@ -449,14 +449,17 @@ No audio overruns and no faults in any phase. Lua memory stayed between 1.7 and 
 - The Pi had no MIDI device, so the hook robustness checks injected nothing.
   `midi.input` now feeds a message through the hooks and routing as if from a device.
 
-**Open: the Pi lost the network after full resets.** Four full resets in a row
-worked, each about 270 ms plus the script's 5 s wait. Shortly after the fourth, the
-Pi stopped answering on Wi-Fi, even to ping, and did not come back. It needs a power
-cycle. QEMU did not reproduce it: 20 resets with the network, FTP, syslog and UDP
-MIDI up showed a steady C heap (`md_heap_free`). Wi-Fi cannot be emulated. The
-runner now saves the log to the card every 5 s, so the next occurrence leaves a
-trace. To find out after the power cycle: was the synth still sounding (the network
-alone lost), or was the whole kernel stuck?
+**The Pi stopped after the fifth full reset (once).** `robust.lua` (old kernel) did four
+full resets in a row, each about 270 ms plus the script's 5 s wait; after the fifth
+request the Pi did not come back, not even to ping, until it was power-cycled. Then
+the kernel with this pass's fixes did 40 resets in a row (about 0.9 s each, the C heap
+steady at 969 MB free, Lua 1.4-1.6 MB) and the same `robust.lua` again (5 resets),
+without a fault; it has not happened since. No log survived it (no serial console).
+A hang outside Lua (C++, a driver) had no way back, so the chip's watchdog is now on:
+the main loop restarts its time once a second, and if the loop stops for
+`lua.watchdog_hardware` seconds (default 15, the chip's most; off in QEMU) the Pi
+restarts (7406f20). Tested: Lua's watchdog off and a script looping forever, the Pi
+restarted by itself and came back; never fired in 45 minutes of soaks.
 
 **Found on QEMU while the Pi was down** (probing failure cases; each fixed and tested):
 
@@ -484,6 +487,38 @@ console over QEMU's serial loses input past 2 KB at once (Circle's buffer): a
 limit of the test input, not a fault. One observation: a script
 that hangs while loading at boot holds the boot for the 10 s boot limit.
 
-**Still to run on the Pi:** the erroring and looping hook checks through
-`midi.input` (they passed on QEMU), the resets again with the log, the load test
-at 16x32 and with the CPU guard, and the soaks.
+**After the power cycle, on the Pi** (the kernel with every fix above):
+
+- The hook checks through `midi.input`: an erroring `note_on` hook is removed and the
+  note plays; a looping one is stopped after 1.1 s (the audio's longest chunk 106 us
+  meanwhile) and the next note plays; a failing task is cancelled and the others go on.
+- A note that arrives while the boot's performance is still being applied (the first
+  second or so) is lost, as in the C++ version: the load sets every TG.
+- Boot (three cold boots, from reset): the first audio buffer at 0.70 s, Lua main at
+  0.85 s, the performance applied at 0.98 s, USB at 2.2 s.
+- Load, 16 TGs x 32 voices, all notes, every effect: longest chunk 47% of the budget.
+  Soaks with a 3 MB file going to the card and back by FTP all the time: 10, 5, 5 and
+  30 minutes at 46-47%, 71 C at most, Lua 1.7-3.0 MB with no growth. One chunk in one
+  5-minute soak took 3017 us (113%); it did not happen again in the 45 minutes after.
+  With the CPU guard on: 47% (it had nothing to do at 1500 MHz). 8 TGs: 25%. Notes held
+  5 minutes: 42-46%.
+- The in-kernel tests again: all pass but reverb's "enabled" check, which reads the
+  reverb's state at boot; the card's start-up performance (`SD:/performance.lua`)
+  turns the reverb off. Like the config, patch and voices hashes, an environment
+  difference, not a fault.
+
+**FTP uploads held up the main loop** (fixed, 4a6421e). FTP's upload synced the file
+after every 1.5 KB network block: 2000 syncs for 3 MB, 100 KB/s, and during the soak
+the main loop stood still for up to 1.9 s at times (a MIDI note waiting that long is
+skipped as late). Now the file is written through and closed once: 3 MB in 9 s
+rather than 28, round trips byte-identical, the soak's longest gap 0.2-1.0 s.
+
+**The card is slow at times: a known limit.** Circle's card driver waits busily (its
+`NO_BUSY_WAIT` is off), so whatever touches the card holds core 0 until the card is
+ready. With no FTP, a script's small writes took 20-100 ms; just after a big upload
+the card paused up to 2 s for its own housekeeping, and a Lua write then waited that
+long ("Lua was busy for 2039 ms"). Nothing writes the card by itself while playing:
+only saves, checkpoints, MIDI learn and FTP, all asked for. The boot's USB start holds
+the main loop 2.3 s (by design: after the first performance sounds). Letting the card
+and USB drivers yield (`NO_BUSY_WAIT`), with saves done by a C++ task, would take these
+off the main loop; not tried (it changes the drivers' rules).
