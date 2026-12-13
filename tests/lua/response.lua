@@ -24,7 +24,7 @@ end
 local applied = ffi.new("uint32_t[64]")
 -- The velocity of TG 0's last key down applied, or nil
 local function last_velocity()
-	local total = N.md_test_tg_applied(0, applied, 64)
+	local total = N.test.md_test_tg_applied(0, applied, 64)
 	local n = math.min(total, 32)
 	for i = n - 1, 0, -1 do
 		local e = applied[2 * i]
@@ -108,7 +108,7 @@ function M.run(log)
 	N.md_tg_control(0, midi.Control.modwheel, 127)
 	N.md_tg_control(0, midi.Control.refresh, 0)
 	wait_ms(10)
-	local function pitch_mod() return bit.rshift(N.md_test_tg_modulation(0), 16) end
+	local function pitch_mod() return bit.rshift(N.test.md_test_tg_modulation(0), 16) end
 	local full = pitch_mod()
 	check(full == 125, "wheel full: 125")
 	response.set(0, "mod_wheel", "points 0 0 127 64")

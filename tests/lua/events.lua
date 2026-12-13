@@ -31,7 +31,7 @@ end
 
 -- The events applied since count "from": "down60/100@0 up60@128 ..."
 local function since(from)
-	local total = N.md_test_tg_applied(0, applied, 64)
+	local total = N.test.md_test_tg_applied(0, applied, 64)
 	local n = math.min(total, 32)
 	local first = total - n
 	local out, base = {}, nil
@@ -49,7 +49,7 @@ local function since(from)
 end
 
 local function count()
-	return N.md_test_tg_applied(0, applied, 0)
+	return N.test.md_test_tg_applied(0, applied, 0)
 end
 
 function M.run(log)

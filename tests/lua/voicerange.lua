@@ -7,7 +7,8 @@
 -- (F0 43 1n 01 06 63 F7: algorithm 100) or a single voice dump with a good
 -- checksum put such bytes in. Each byte is now held to its range: here by
 -- parameter changes, a whole voice of 127s and a voice dump, each then
--- played. Leaves TG 0's voice as it was, silent.
+-- played; and Lua's copies of the limits (voices.Max, patch tables, the
+-- menus) are the engine's. Leaves TG 0's voice as it was, silent.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -103,6 +104,24 @@ function M.run(log)
 	synth.sysex_voice_load(0, dump)
 	check(byte(134) == 31 and byte(135) == 7, "voice dump: algorithm 32, feedback 7")
 	plays("voice dump of algorithm 128")
+
+	-- Lua's limits are the engine's (voices.Max): patch tables and the menus
+	local voices = require "voices"
+	local patch = require "patch"
+	local menus = require "menus"
+	local agree = true
+	for i = 0, voices.VoiceSize - 1 do
+		if voices.Max[i] ~= N.md_voice_byte_max(i) then agree = false end
+	end
+	check(agree, "voices.Max is the engine's")
+	check(N.md_voice_byte_max(voices.VoiceSize) == 0, "no byte past the voice")
+	check(patch.from_table({ algorithm = 32 }) ~= nil, "patch: algorithm 32 accepted")
+	check(patch.from_table({ algorithm = 33 }) == nil, "patch: algorithm 33 refused")
+	check(patch.from_table({ ops = { { coarse = 32 } } }) == nil, "patch: coarse 32 refused")
+	check(menus.VoiceParameters[menus.V.Algorithm].max == 31
+	      and menus.VoiceParameters[menus.V.Feedback].max == 7
+	      and menus.OPParameters[menus.OP.OscDetune].max == 14
+	      and menus.OPParameters[menus.OP.EGR1].max == 99, "menus: the engine's ranges")
 
 	synth.md_voice_load(0, saved)
 	local same = true

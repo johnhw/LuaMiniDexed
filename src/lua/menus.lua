@@ -10,12 +10,14 @@
 
 local N = require "native"
 local S = require "synth"
+local voices = require "voices"
+local Disabled = require("channels").Disabled	-- the last channel value
 local perfs = require "performance"
 
 local M = {}
 
 local P = S.G				-- the global parameters (md_global_get/set)
-M.MaxVoiceBank, M.VoicesPerBank = 16383, 32
+M.MaxVoiceBank, M.VoicesPerBank = voices.MaxBank, voices.PerBank
 local MaxVoiceBank, VoicesPerBank = M.MaxVoiceBank, M.VoicesPerBank
 M.columns = 16				-- the display's (menu.reset sets it)
 local Handlers				-- build's
@@ -120,62 +122,61 @@ end
 local range = M.range
 
 M.GlobalParameters = {
-	[P.PerformanceSelectChannel] = range(0, 17, 1, F.midi_channel),
+	[P.PerformanceSelectChannel] = range(0, Disabled, 1, F.midi_channel),
 	[P.PerformanceBank] = range(0, require("perf").Banks - 1),
 }
 
+-- The TG parameters: those of the engine (synth.params, core/tgparam.h)
+-- take its range; here only how they step and show ({ step, format })
 M.TGParameters = {
 	["bank"] = range(0, MaxVoiceBank),
 	["program"] = range(0, VoicesPerBank - 1),
-	["volume"] = range(0, 127, 8, F.volume),
-	["pan"] = range(0, 127, 8, F.pan),
-	["master_tune"] = range(-99, 99),
-	["cutoff"] = range(0, 99), ["resonance"] = range(0, 99),
-	["channel"] = range(0, 17, 1, F.midi_channel),
-	["reverb_send"] = range(0, 99),
-	["pb_range"] = range(0, 12), ["pb_step"] = range(0, 12),
-	["porta_mode"] = range(0, 1, 1, F.porta_mode),
-	["porta_gliss"] = range(0, 1, 1, F.porta_gliss),
-	["porta_time"] = range(0, 99),
-	["mono"] = range(0, 1, 1, F.poly_mono),
-	["delay_send"] = range(0, 99),
-	["compressor"] = range(0, 1, 1, F.on_off),
+	["channel"] = range(0, Disabled, 1, F.midi_channel),	-- then omni, off
 }
--- Modulation: range, then pitch, amplitude and EG bias, per controller
-for _, c in ipairs { "mw", "fc", "bc", "at" } do
-	M.TGParameters[c .. "_range"] = range(0, 99)
+local TGLook = {
+	volume = { 8, F.volume }, pan = { 8, F.pan }, master_tune = {},
+	cutoff = {}, resonance = {}, reverb_send = {}, delay_send = {},
+	pb_range = {}, pb_step = {}, porta_mode = { 1, F.porta_mode },
+	porta_gliss = { 1, F.porta_gliss }, porta_time = {},
+	mono = { 1, F.poly_mono }, compressor = { 1, F.on_off },
+}
+for name, look in pairs(TGLook) do
+	local p = assert(S.params[name], name)
+	M.TGParameters[name] = range(p.min, p.max, look[1], look[2])
+end
+-- Modulation: range, then pitch, amplitude and EG bias (the bits of its
+-- target, synth.lua), per controller
+for _, c in ipairs(S.Controllers) do
+	local p = S.params[c .. "_range"]
+	M.TGParameters[c .. "_range"] = range(p.min, p.max)
 	for _, k in ipairs { "pitch", "amplitude", "eg_bias" } do
 		M.TGParameters[c .. "_" .. k] = range(0, 1, 1, F.on_off)
 	end
 end
 
-M.VoiceParameters = {
-	[V.Algorithm] = range(0, 31, 1, F.algorithm),
-	[V.Feedback] = range(0, 7),
-	[V.OscKeySync] = range(0, 1, 1, F.on_off),
-	[V.LFOSpeed] = range(0, 99), [V.LFODelay] = range(0, 99),
-	[V.LFOPitchModDep] = range(0, 99), [V.LFOAmpModDep] = range(0, 99),
-	[V.LFOSync] = range(0, 1, 1, F.on_off),
-	[V.LFOWave] = range(0, 5, 1, F.lfo_wave),
-	[V.LFOPitchModSens] = range(0, 7),
-	[V.Transpose] = range(0, 48, 1, F.transpose),
-}
-M.OPParameters = {
-	[OP.BreakPoint] = range(0, 99, 1, F.breakpoint),
-	[OP.LeftDepth] = range(0, 99), [OP.RightDepth] = range(0, 99),
-	[OP.LeftCurve] = range(0, 3, 1, F.curve), [OP.RightCurve] = range(0, 3, 1, F.curve),
-	[OP.RateScale] = range(0, 7), [OP.AmpModSens] = range(0, 3),
-	[OP.KeyVelSens] = range(0, 7), [OP.OutputLevel] = range(0, 99),
-	[OP.OscMode] = range(0, 1, 1, F.osc_mode),
-	[OP.FreqCoarse] = range(0, 31), [OP.FreqFine] = range(0, 99),
-	[OP.OscDetune] = range(0, 14, 1, F.detune),
-	[OP.Enable] = range(0, 1, 1, F.on_off),
-}
--- The EG rates and levels: 4 of each
-for i = 0, 7 do
-	M.VoiceParameters[V.PitchEGR1 + i] = range(0, 99)
-	M.OPParameters[OP.EGR1 + i] = range(0, 99)
+-- A voice byte's range: 0 to the engine's limit (voices.Max). The voice's
+-- parameter p is byte Common + p; an operator's is byte p of each
+-- operator's OpSize (OP6's: 0 .. OpSize - 1).
+local function voice_range(offset, format)
+	return range(0, voices.Max[offset], 1, format)
 end
+-- How the values show (a number if none)
+local VoiceFormats = {
+	[V.Algorithm] = F.algorithm, [V.OscKeySync] = F.on_off, [V.LFOSync] = F.on_off,
+	[V.LFOWave] = F.lfo_wave, [V.Transpose] = F.transpose,
+}
+local OPFormats = {
+	[OP.BreakPoint] = F.breakpoint, [OP.LeftCurve] = F.curve, [OP.RightCurve] = F.curve,
+	[OP.OscMode] = F.osc_mode, [OP.OscDetune] = F.detune,
+}
+M.VoiceParameters, M.OPParameters = {}, {}
+for p = 0, V.Transpose do
+	M.VoiceParameters[p] = voice_range(voices.Common + p, VoiceFormats[p])
+end
+for p = 0, voices.OpSize - 1 do
+	M.OPParameters[p] = voice_range(p, OPFormats[p])
+end
+M.OPParameters[OP.Enable] = range(0, 1, 1, F.on_off)	-- a bit of the operator mask
 
 ---------------------------------------------------------------------------
 -- The menus

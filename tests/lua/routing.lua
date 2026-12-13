@@ -34,10 +34,10 @@ end
 
 local applied = ffi.new("uint32_t[64]")
 -- The number of events TG 0 has applied so far
-local function count() return N.md_test_tg_applied(0, applied, 0) end
+local function count() return N.test.md_test_tg_applied(0, applied, 0) end
 -- Whether TG 0 applied a key down of note since count was "since"
 local function played(since, note)
-	local total = N.md_test_tg_applied(0, applied, 64)
+	local total = N.test.md_test_tg_applied(0, applied, 64)
 	local n = math.min(total, 32)
 	for i = 0, n - 1 do
 		if total - n + i >= since then

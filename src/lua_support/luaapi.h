@@ -207,6 +207,9 @@ extern "C"
 	X (void, md_tg_voice, (unsigned nTG, uint8_t *pVoice)) \
 	X (void, md_voice_load, (unsigned nTG, const uint8_t *pVoice)) \
 	X (void, md_voice_write, (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsigned nSize)) \
+	/* The largest value of a voice byte (0..155; 0 past them): the engine */ \
+	/* holds every byte loaded or written to it (lua/voices.lua's Max) */ \
+	X (unsigned, md_voice_byte_max, (unsigned nOffset)) \
 	/* Microtuning (lua/tuning.lua): a TG's 128 note frequencies (Hz, */ \
 	/* ascending; NULL: equal temperament); the offset of every TG (cents); */ \
 	/* a note's logfreq as played ((1 << 24) * log2 (Hz)) */ \
@@ -342,8 +345,11 @@ extern "C"
 	X (int, md_net_publish, (const char *pName, const char *pType, unsigned nPort, const char *pText)) \
 	X (void, md_net_unpublish, (const char *pName)) \
 	X (void, md_net_syslog, (uint32_t nServer, unsigned nPort)) \
-	X (void, md_net_ready, (int bInit, int bReady)) \
-	/* Tests */							\
+	X (void, md_net_ready, (int bInit, int bReady))
+
+// The functions only tests and the console's debug commands use: Lua has
+// them apart, as native.test (lua/native.lua)
+#define LUAAPI_TEST_FUNCTIONS(X)					\
 	X (void, md_net_test_link, (int nState))	/* 0 down, 1 up, -1 real */ \
 	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG < 0: effects */ \
 	/* A TG's last notes and controls applied, two words each (CDexedAdapter:: */ \
@@ -361,6 +367,7 @@ extern "C"
 {
 #define LUAAPI_PROTOTYPE(type, name, params)	type name params;
 	LUAAPI_FUNCTIONS (LUAAPI_PROTOTYPE)
+	LUAAPI_TEST_FUNCTIONS (LUAAPI_PROTOTYPE)
 #undef LUAAPI_PROTOTYPE
 }
 
@@ -368,8 +375,9 @@ extern "C"
 class CLuaAPI
 {
 public:
-	// Stores the table _NATIVE { cdef = "...", { name, pointer, "type" }, ... }
-	// in the Lua state, for lua/native.lua
+	// Stores the table _NATIVE { cdef = "...", { name, pointer, "type" },
+	// ..., test = { the test functions, the same way } } in the Lua state,
+	// for lua/native.lua
 	static void Register (lua_State *L);
 
 	// The device md_con_read() reads from (the debug UART), or 0

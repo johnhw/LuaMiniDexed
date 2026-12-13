@@ -260,7 +260,7 @@ commands.encoder = { function(args)
 	local i = tonumber(args[1]) and 2 or 1
 	local levels = Detents[args[i] or ""]
 	if not levels then return nil, "usage: encoder [SLOT] cw|ccw [COUNT]" end
-	local feed = native.md_test_control_encoder
+	local feed = native.test.md_test_control_encoder
 	if not encoder_rest[slot] then
 		feed(slot, 1, 1)	-- QEMU's pins read low: start at rest
 		encoder_rest[slot] = true
@@ -295,7 +295,7 @@ end, "[reset]", "note latency of the notes Lua played" }
 commands.gen = { function(args)
 	local device, ms, count = args[1], tonumber(args[2]), tonumber(args[3])
 	if not (device and ms and count) then return nil, "usage: gen DEVICE MS COUNT" end
-	if native.md_test_midi_gen(device, ms, count) == 0 then
+	if native.test.md_test_midi_gen(device, ms, count) == 0 then
 		return nil, "a generator is still running"
 	end
 end, "DEVICE MS COUNT", "send COUNT notes on/off from a timer IRQ, one every MS" }
@@ -338,7 +338,7 @@ commands.net = { function(args)
 	if args[1] == "link" then	-- tests: force the link state seen
 		local state = ({ down = 0, up = 1, real = -1 })[args[2]]
 		if not state then return nil, "usage: net link down|up|real" end
-		require("native").md_net_test_link(state)
+		require("native").test.md_net_test_link(state)
 		return
 	elseif args[1] then
 		return nil, "usage: net [link down|up|real]"

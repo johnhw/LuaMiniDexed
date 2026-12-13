@@ -65,6 +65,11 @@ void CLuaAPI::Register (lua_State *L)
 	lua_rawseti (L, -2, 3);						\
 	lua_rawseti (L, -2, i++);
 	LUAAPI_FUNCTIONS (LUAAPI_ENTRY)
+
+	lua_newtable (L);
+	i = 1;
+	LUAAPI_TEST_FUNCTIONS (LUAAPI_ENTRY)
+	lua_setfield (L, -2, "test");
 #undef LUAAPI_ENTRY
 
 	lua_setglobal (L, "_NATIVE");

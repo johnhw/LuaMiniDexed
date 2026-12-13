@@ -112,6 +112,9 @@ public:
 	void LoadVoice (const uint8_t *pVoice, unsigned nTG);	// all operators on
 	void GetVoice (unsigned nTG, uint8_t *pVoice);
 	void WriteVoice (unsigned nOffset, const uint8_t *pData, unsigned nSize, unsigned nTG);
+	// The largest value of each voice byte (0..155), which LoadVoice and
+	// WriteVoice hold to; Lua's voice limits are these (md_voice_byte_max)
+	static uint8_t VoiceByteMax (unsigned nOffset);
 
 	// The longest audio chunk so far, in microseconds; the time it may take
 	// is ChunkSize / 2 frames
@@ -197,6 +200,9 @@ private:
 	unsigned DelayFrames (unsigned nDelayUs) const;
 	void ProcessSound (void);
 	float32_t OutputGain (unsigned nFrames);	// for this buffer
+	// Writes nFrames frames of nChannels interleaved samples to the sound
+	// device, as 24-bit (no channel ends the chunk at 0: PCM510x auto-mute)
+	void WriteOutput (const float32_t *pSamples, unsigned nChannels, unsigned nFrames);
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	enum TCoreStatus

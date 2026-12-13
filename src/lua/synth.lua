@@ -32,16 +32,18 @@ M.Names = {
 	"cutoff", "resonance", "channel", "reverb_send", "pb_range", "pb_step",
 	"porta_mode", "porta_gliss", "porta_time", "mono",
 }
-for _, c in ipairs { "mw", "fc", "bc", "at" } do
+M.Controllers = { "mw", "fc", "bc", "at" }	-- the modulation sources
+for _, c in ipairs(M.Controllers) do
 	for _, k in ipairs { "range", "pitch", "amplitude", "eg_bias" } do
 		M.Names[#M.Names + 1] = c .. "_" .. k
 	end
 end
 
--- The global parameters (md_global_get/set). Numbered after the engine's
--- (compressor, reverb: 0-7) that were: now TG and effect parameters.
-M.G = { PerformanceSelectChannel = 8, PerformanceBank = 9 }
-M.FirstGlobal, M.GlobalCount = 8, 10
+-- The global parameters (md_global_get/set), by name: M.G gives the
+-- names, M.Globals their order (M.dump)
+M.G = { PerformanceSelectChannel = "performance_select_channel",
+	PerformanceBank = "performance_bank" }
+M.Globals = { M.G.PerformanceSelectChannel, M.G.PerformanceBank }
 local PerformanceBank = M.G.PerformanceBank
 
 -- The modulation sources: [i] = { range, target }
@@ -120,7 +122,7 @@ local function init_state()
 		for k, v in pairs(M.initial) do s[k] = v end
 		tgs[tg] = s
 	end
-	for p = M.FirstGlobal, M.GlobalCount - 1 do globals[p] = 0 end
+	for _, name in ipairs(M.Globals) do globals[name] = 0 end
 end
 
 -- The settings synth.lua reads (again when they change: config.set)
@@ -247,8 +249,9 @@ end
 -- md_voice_write changes some bytes. The voice SysEx, the voice dump and
 -- the menus' voice parameters are done here.
 
-local NameOffset, NameSize = 145, 10
-local OpSize, OpEnable, NoOP = 21, 21, 6	-- DEXED_OP_ENABLE, CMiniDexed::NoOP
+local NameOffset, NameSize = voices.NameOffset, voices.NameSize
+local OpSize, OpsOn = voices.OpSize, voices.OpsOn
+local OpEnable, NoOP = OpSize, 6	-- the menus' numbers: DEXED_OP_ENABLE, CMiniDexed::NoOP
 local read_buf = ffi.new("uint8_t[156]")
 local write_buf = ffi.new("uint8_t[156]")
 M.NoOP = NoOP
@@ -356,7 +359,7 @@ function M.sysex_check(tg, msg, n)
 	elseif n == 163 then			-- one voice
 		if band(msg[3], 0x7F) ~= 0 then return -5 end
 		if bor(lshift(msg[4], 7), msg[5]) ~= 0x9B then return -6 end
-		return checksum(msg, 6, 155) == msg[n - 2] and 100 or -7
+		return checksum(msg, 6, OpsOn) == msg[n - 2] and 100 or -7
 	elseif n == 4104 then			-- a bank
 		if band(msg[3], 0x7F) ~= 9 then return -8 end
 		if bor(lshift(msg[4], 7), msg[5]) ~= 0x1000 then return -9 end
@@ -369,8 +372,8 @@ end
 -- characters above 126 become spaces
 function M.sysex_voice_load(tg, msg)
 	if not state(tg) then return end
-	ffi.copy(write_buf, msg + 6, 155)
-	write_buf[155] = 0
+	ffi.copy(write_buf, msg + 6, OpsOn)
+	write_buf[OpsOn] = 0
 	for i = NameOffset, NameOffset + NameSize - 1 do
 		if write_buf[i] > 126 then write_buf[i] = 32 end
 	end
@@ -387,7 +390,7 @@ end
 function M.sysex_voice_data(tg, offset, value)
 	if not state(tg) then return end
 	trace.write("synth", "voice_data tg=%d n=%d v=%d", tg, u8(value), u8(offset))
-	if offset >= 0 and offset <= 155 then
+	if offset >= 0 and offset <= OpsOn then
 		write_byte(tg, offset, band(u8(value), 0x7F))
 		if M.on_voice_edit then M.on_voice_edit(tg, offset, voice_of(tg)[offset]) end
 	end
@@ -399,10 +402,10 @@ end
 function M.voice_dump(tg, out)
 	local s = tgs[tg]
 	if not s then return end
-	ffi.copy(out + 6, voice_of(tg) or voices.InitVoice, 155)
+	ffi.copy(out + 6, voice_of(tg) or voices.InitVoice, OpsOn)
 	out[0], out[1], out[2] = 0xF0, 0x43, band(s.channel, 255)
 	out[3], out[4], out[5] = 0x00, 0x01, 0x1B
-	out[161], out[162] = checksum(out, 6, 155), 0xF7
+	out[161], out[162] = checksum(out, 6, OpsOn), 0xF7
 end
 
 ---------------------------------------------------------------------------
@@ -697,8 +700,11 @@ function M.channel(tg)
 end
 
 function M.md_global_set(p, v)
-	if p < M.FirstGlobal or p >= M.GlobalCount then return end
-	trace.write("synth", "global_set p=%d v=%d", p, v)
+	if globals[p] == nil then
+		print(("synth: %s is not a global parameter"):format(tostring(p)))
+		return
+	end
+	trace.write("synth", "global_set %s v=%d", p, v)
 	globals[p] = int(v)
 	if p == PerformanceBank then
 		require("performance").bank_perf(int(v))
@@ -726,14 +732,14 @@ function M.dump()
 			s.note_shift, s.bank_msb, s.prev_channel, h)
 	end
 	local g = {}
-	for p = M.FirstGlobal, M.GlobalCount - 1 do g[#g + 1] = globals[p] end
+	for _, name in ipairs(M.Globals) do g[#g + 1] = globals[name] end
 	lines[#lines + 1] = "globals " .. table.concat(g, " ")
 	-- the engine's own state: what no parameter shows
 	for tg = 0, N.md_tg_count() - 1 do
-		N.md_test_engine(tg, engine_buf, 512)
+		N.test.md_test_engine(tg, engine_buf, 512)
 		lines[#lines + 1] = ("engine tg%d %s"):format(tg, ffi.string(engine_buf))
 	end
-	N.md_test_engine(-1, engine_buf, 512)
+	N.test.md_test_engine(-1, engine_buf, 512)
 	lines[#lines + 1] = "engine " .. ffi.string(engine_buf)
 	return lines
 end

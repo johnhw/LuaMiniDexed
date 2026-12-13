@@ -367,6 +367,8 @@ local function send_voice(tg, device, cable)
 	send(device, voice_dump, 163, cable)
 end
 
+local Algorithm = require("voices").Algorithm	-- a change stops the notes
+
 local SysExErrors = {
 	[-1] = "end status byte not detected", [-2] = "vendor not Yamaha",
 	[-3] = "unknown parameter change", [-4] = "unknown voice or function",
@@ -399,7 +401,7 @@ local function voice_sysex(tg, data, n, device, cable)
 	elseif r >= 300 and r < 500 then	-- voice parameter change
 		local offset = data[4] + band(data[3], 3) * 128
 		S.sysex_voice_data(tg, offset, data[5])
-		if offset == 134 then md_tg_control(tg, C.notes_off, 0) end	-- algorithm
+		if offset == Algorithm then md_tg_control(tg, C.notes_off, 0) end
 	elseif r >= 500 and r < 600 then	-- voice request
 		send_voice(tg, device, cable)
 	elseif SysExErrors[r] then

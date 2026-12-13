@@ -32,6 +32,16 @@ M.MaxBank = 16383		-- highest bank index (14 bits: MSB/LSB)
 M.PerBank = 32
 M.PackedSize = 128
 M.VoiceSize = 156		-- unpacked
+-- Where things are in an unpacked voice (the DX7's VCED order): 6
+-- operators of OpSize bytes, OP6 first (op k of 1..6 at (6 - k) * OpSize),
+-- then the voice's own parameters from Common (the pitch EG, the
+-- algorithm, ...), the name, and the operators on (bit 0: OP1)
+M.OpSize = 21
+M.Common = 126			-- the pitch EG rates and levels: 8 bytes
+M.Algorithm = 134
+M.Feedback = 135
+M.NameOffset, M.NameSize = 145, 10
+M.OpsOn = 155
 M.BankSize = 4096		-- voice data of a bank
 M.FileSize = 4104		-- with header and footer
 M.MaxFileSize = 65536		-- the most read of a file (to find the bank in)
@@ -54,19 +64,12 @@ M.InitVoice = string.char(
 	03, 24,					-- pitch mod sensitivity, transpose
 	73, 78, 73, 84, 32, 86, 79, 73, 67, 69)	-- "INIT VOICE"
 
--- Upper limits of the unpacked parameters
+-- The largest value of each unpacked byte (0..155): the engine's, which it
+-- holds every byte loaded or written to (CMiniDexed::VoiceByteMax)
 local maxes = {}
-for op = 0, 5 do
-	for i, m in ipairs { 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
-			     3, 3, 7, 3, 7, 99, 1, 31, 99, 14 } do
-		maxes[op * 21 + i - 1] = m
-	end
-end
-for i, m in ipairs { 99, 99, 99, 99, 99, 99, 99, 99,	-- pitch EG
-		     31, 7, 1, 99, 99, 99, 99, 1, 5, 7, 48,	-- algorithm etc.
-		     126, 126, 126, 126, 126, 126, 126, 126, 126, 126,	-- name
-		     127 } do					-- operators on
-	maxes[125 + i] = m
+do
+	local N = require "native"
+	for i = 0, M.VoiceSize - 1 do maxes[i] = N.md_voice_byte_max(i) end
 end
 M.Max = maxes			-- [i] = the largest value of unpacked byte i
 

@@ -49,32 +49,35 @@ local M = {}
 M.Curves = { [0] = "-lin", "-exp", "+exp", "+lin" }
 M.Waves = { [0] = "triangle", "saw_down", "saw_up", "square", "sine", "sample_hold" }
 
--- An operator's fields: { name, offset in its 21 bytes, lo, hi, kind }
--- (kind: nil a number; "curve"; "mode"; "detune": -7..7 kept as 0..14)
+-- The bytes are 0 up to the engine's limit for each (voices.Max).
+-- An operator's fields: { name, offset in its OpSize bytes, kind } (kind:
+-- nil a number; "curve"; "mode"; "detune": -7..7 kept as 0..14)
 local OpFields = {
-	{ "breakpoint", 8, 0, 99 }, { "left_depth", 9, 0, 99 }, { "right_depth", 10, 0, 99 },
-	{ "left_curve", 11, 0, 3, "curve" }, { "right_curve", 12, 0, 3, "curve" },
-	{ "rate_scaling", 13, 0, 7 }, { "amp_mod_sens", 14, 0, 3 }, { "velocity_sens", 15, 0, 7 },
-	{ "level", 16, 0, 99 }, { "mode", 17, 0, 1, "mode" }, { "coarse", 18, 0, 31 },
-	{ "fine", 19, 0, 99 }, { "detune", 20, 0, 14, "detune" },
+	{ "breakpoint", 8 }, { "left_depth", 9 }, { "right_depth", 10 },
+	{ "left_curve", 11, "curve" }, { "right_curve", 12, "curve" },
+	{ "rate_scaling", 13 }, { "amp_mod_sens", 14 }, { "velocity_sens", 15 },
+	{ "level", 16 }, { "mode", 17, "mode" }, { "coarse", 18 },
+	{ "fine", 19 }, { "detune", 20, "detune" },
 }
--- The voice's fields: { path, offset, lo, hi, kind } (kind: "bool";
--- "wave"; "plus1": 1-based in the table; "transpose": -24..24 kept 0..48)
+-- The voice's fields: { path, offset, kind } (kind: "bool"; "wave";
+-- "plus1": 1-based in the table; "transpose": -24..24 kept 0..48)
 local VoiceFields = {
-	{ "algorithm", 134, 0, 31, "plus1" }, { "feedback", 135, 0, 7 },
-	{ "osc_sync", 136, 0, 1, "bool" },
-	{ "lfo.speed", 137, 0, 99 }, { "lfo.delay", 138, 0, 99 },
-	{ "lfo.pitch_depth", 139, 0, 99 }, { "lfo.amp_depth", 140, 0, 99 },
-	{ "lfo.sync", 141, 0, 1, "bool" }, { "lfo.wave", 142, 0, 5, "wave" },
-	{ "pitch_mod_sens", 143, 0, 7 }, { "transpose", 144, 0, 48, "transpose" },
+	{ "algorithm", voices.Algorithm, "plus1" }, { "feedback", voices.Feedback },
+	{ "osc_sync", 136, "bool" },
+	{ "lfo.speed", 137 }, { "lfo.delay", 138 },
+	{ "lfo.pitch_depth", 139 }, { "lfo.amp_depth", 140 },
+	{ "lfo.sync", 141, "bool" }, { "lfo.wave", 142, "wave" },
+	{ "pitch_mod_sens", 143 }, { "transpose", 144, "transpose" },
 }
+local OpSize, Common, OpsOn = voices.OpSize, voices.Common, voices.OpsOn
+local NameOffset, NameSize = voices.NameOffset, voices.NameSize
 
 local function index_of(list, name)
 	for i = 0, #list do if list[i] == name then return i end end
 end
 
--- A table value to its byte, or nil
-local function to_byte(v, lo, hi, kind)
+-- A table value to its byte (0..hi), or nil
+local function to_byte(v, hi, kind)
 	if kind == "bool" then
 		if type(v) == "boolean" then return v and 1 or 0 end
 		return nil
@@ -90,7 +93,7 @@ local function to_byte(v, lo, hi, kind)
 	if kind == "plus1" then v = v - 1
 	elseif kind == "detune" then v = v + 7
 	elseif kind == "transpose" then v = v + 24 end
-	if v < lo or v > hi then return nil end
+	if v < 0 or v > hi then return nil end
 	return v
 end
 
@@ -117,27 +120,27 @@ function M.to_table(voice)
 	local v = assert(bytes_of(voice), "a voice is 156 bytes")
 	local t = { lfo = {}, pitch_eg = { rates = {}, levels = {} }, ops = {} }
 	for op = 1, 6 do
-		local base = (6 - op) * 21	-- OP6 first
+		local base = (6 - op) * OpSize	-- OP6 first
 		local o = { rates = {}, levels = {} }
 		for k = 1, 4 do
 			o.rates[k] = v[base + k - 1]
 			o.levels[k] = v[base + 3 + k]
 		end
-		for _, f in ipairs(OpFields) do o[f[1]] = from_byte(v[base + f[2]], f[5]) end
-		o.on = band(v[155], lshift(1, 6 - op)) ~= 0
+		for _, f in ipairs(OpFields) do o[f[1]] = from_byte(v[base + f[2]], f[3]) end
+		o.on = band(v[OpsOn], lshift(1, 6 - op)) ~= 0
 		t.ops[op] = o
 	end
 	for k = 1, 4 do
-		t.pitch_eg.rates[k] = v[125 + k]
-		t.pitch_eg.levels[k] = v[129 + k]
+		t.pitch_eg.rates[k] = v[Common + k - 1]
+		t.pitch_eg.levels[k] = v[Common + 3 + k]
 	end
 	for _, f in ipairs(VoiceFields) do
 		local group, key = f[1]:match("^(%w+)%.([%w_]+)$")
-		if group then t[group][key] = from_byte(v[f[2]], f[5])
-		else t[f[1]] = from_byte(v[f[2]], f[5]) end
+		if group then t[group][key] = from_byte(v[f[2]], f[3])
+		else t[f[1]] = from_byte(v[f[2]], f[3]) end
 	end
 	local name = {}
-	for k = 145, 154 do name[#name + 1] = string.char(v[k] >= 32 and v[k] < 127 and v[k] or 32) end
+	for k = NameOffset, NameOffset + NameSize - 1 do name[#name + 1] = string.char(v[k] >= 32 and v[k] < 127 and v[k] or 32) end
 	t.name = table.concat(name):match("^(.-) *$")
 	return t
 end
@@ -145,11 +148,11 @@ end
 function M.from_table(t)
 	if type(t) ~= "table" then return nil, "a voice table" end
 	local v = ffi.new("uint8_t[156]")
-	ffi.copy(v, voices.InitVoice, 155)
-	v[155] = 0x3F
-	local function set(at, value, lo, hi, kind, what)
+	ffi.copy(v, voices.InitVoice, OpsOn)
+	v[OpsOn] = 0x3F
+	local function set(at, value, kind, what)
 		if value == nil then return true end
-		local b = to_byte(value, lo, hi, kind)
+		local b = to_byte(value, voices.Max[at], kind)
 		if b == nil then return nil, ("%s: %s is not valid"):format(what, tostring(value)) end
 		v[at] = b
 		return true
@@ -158,7 +161,7 @@ function M.from_table(t)
 		if l == nil then return true end
 		if type(l) ~= "table" then return nil, what .. ": 4 numbers" end
 		for k = 1, 4 do
-			local ok, err = set(at + k - 1, l[k], 0, 99, nil, ("%s[%d]"):format(what, k))
+			local ok, err = set(at + k - 1, l[k], nil, ("%s[%d]"):format(what, k))
 			if not ok then return nil, err end
 		end
 		return true
@@ -169,24 +172,24 @@ function M.from_table(t)
 		local o = ops and ops[op]
 		if o ~= nil then
 			if type(o) ~= "table" then return nil, ("ops[%d]: a table"):format(op) end
-			local base, what = (6 - op) * 21, ("ops[%d]."):format(op)
+			local base, what = (6 - op) * OpSize, ("ops[%d]."):format(op)
 			local ok, err = list4(base, o.rates, what .. "rates")
 			if not ok then return nil, err end
 			ok, err = list4(base + 4, o.levels, what .. "levels")
 			if not ok then return nil, err end
 			for _, f in ipairs(OpFields) do
-				ok, err = set(base + f[2], o[f[1]], f[3], f[4], f[5], what .. f[1])
+				ok, err = set(base + f[2], o[f[1]], f[3], what .. f[1])
 				if not ok then return nil, err end
 			end
-			if o.on == false then v[155] = band(v[155], bit.bnot(lshift(1, 6 - op))) end
+			if o.on == false then v[OpsOn] = band(v[OpsOn], bit.bnot(lshift(1, 6 - op))) end
 		end
 	end
 	local peg = t.pitch_eg
 	if peg ~= nil then
 		if type(peg) ~= "table" then return nil, "pitch_eg: a table" end
-		local ok, err = list4(126, peg.rates, "pitch_eg.rates")
+		local ok, err = list4(Common, peg.rates, "pitch_eg.rates")
 		if not ok then return nil, err end
-		ok, err = list4(130, peg.levels, "pitch_eg.levels")
+		ok, err = list4(Common + 4, peg.levels, "pitch_eg.levels")
 		if not ok then return nil, err end
 	end
 	for _, f in ipairs(VoiceFields) do
@@ -197,15 +200,15 @@ function M.from_table(t)
 		elseif type(t[group]) == "table" then
 			value = t[group][key]
 		end
-		local ok, err = set(f[2], value, f[3], f[4], f[5], f[1])
+		local ok, err = set(f[2], value, f[3], f[1])
 		if not ok then return nil, err end
 	end
 	if t.name ~= nil then
 		if type(t.name) ~= "string" then return nil, "name: text" end
-		local name = (t.name .. ("          ")):sub(1, 10)
-		for k = 1, 10 do
+		local name = (t.name .. (" "):rep(NameSize)):sub(1, NameSize)
+		for k = 1, NameSize do
 			local c = name:byte(k)
-			v[144 + k] = (c >= 32 and c < 127) and c or 32
+			v[NameOffset + k - 1] = (c >= 32 and c < 127) and c or 32
 		end
 	end
 	return v
@@ -219,9 +222,9 @@ end
 
 function M.to_sysex(voice, ch)
 	local v = assert(bytes_of(voice), "a voice is 156 bytes")
-	local data = ffi.string(v, 155)
+	local data = ffi.string(v, OpsOn)
 	return string.char(0xF0, 0x43, band(ch or 0, 15), 0x00, 0x01, 0x1B) .. data
-	       .. string.char(checksum(data, 1, 155), 0xF7)
+	       .. string.char(checksum(data, 1, OpsOn), 0xF7)
 end
 
 function M.from_sysex(data)
@@ -230,11 +233,11 @@ function M.from_sysex(data)
 	if b1 ~= 0xF0 or b2 ~= 0x43 or b3 > 15 or b4 ~= 0 or b5 ~= 1 or b6 ~= 0x1B then
 		return nil, "not a DX7 single voice dump"
 	end
-	if data:byte(162) ~= checksum(data, 7, 155) then return nil, "checksum error" end
+	if data:byte(162) ~= checksum(data, 7, OpsOn) then return nil, "checksum error" end
 	local v = ffi.new("uint8_t[156]")
-	ffi.copy(v, data:sub(7, 161), 155)
-	v[155] = 0x3F
-	for k = 0, 154 do
+	ffi.copy(v, data:sub(7, 161), OpsOn)
+	v[OpsOn] = 0x3F
+	for k = 0, OpsOn - 1 do
 		if v[k] > voices.Max[k] then return nil, ("byte %d is out of range"):format(k) end
 	end
 	return v
@@ -296,7 +299,7 @@ function M.set(tg, t)
 		if not v then return nil, "a voice is 156 bytes" end
 	end
 	S.md_voice_load(tg, v)
-	if v[155] ~= 0x3F then S.md_op_mask(tg, v[155]) end
+	if v[OpsOn] ~= 0x3F then S.md_op_mask(tg, v[OpsOn]) end
 	return true
 end
 

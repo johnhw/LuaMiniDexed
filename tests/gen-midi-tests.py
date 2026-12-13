@@ -31,7 +31,7 @@ def midi(*parts, device=None):
 
 def perf_channel(ch):
     """Sets the performance select channel (0..15, 16 omni, 17 off)."""
-    say(f'lua require("synth").md_global_set(8, {ch})')
+    say(f'lua require("synth").md_global_set("performance_select_channel", {ch})')
 
 
 def init_voice(name=b"INIT VOICE"):

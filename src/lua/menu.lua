@@ -592,88 +592,95 @@ local function change_perf_bank(bank)
 	perfs.first()
 end
 
-function H.performance(event)
+-- The performance menu (H.performance) in three parts: browsing (and
+-- loading, or asking to delete), confirming a delete, and drawing the
+-- performance value. The first two return false when the event is not
+-- theirs or the screen is already drawn; browsing returns the value too.
+local function perf_browse(event, value)
 	local to_load = select_to_load()
-	local last = perfs.last()
-	local value = s.selected_perf
-	local start = value
-	local last_bank = perfs.last_bank()
-	local bank = perf_bank()
-	local bank_start = bank
-
-	if not perf_valid(value) then
-		-- a bank change left the selection out of step
-		value = perfs.current()
+	if event == Update then
+		-- nothing
+	elseif event == StepDown or event == StepUp then
+		value = next_valid(value, value, perfs.last(), event == StepUp, perf_valid)
 		s.selected_perf = value
+		if not to_load and s.parameter == 0 then
+			perfs.select(value)
+		end
+	elseif is_shortcut(event) then
+		local bank = perf_bank()
+		change_perf_bank(next_valid(bank, bank, perfs.last_bank(),
+					    event == PressAndStepUp, bank_valid))
+	elseif event == Select then
+		if s.parameter == 0 then
+			if to_load then perfs.select(value) end
+		elseif s.parameter == 1 and perf_valid(value) then
+			s.delete_mode = true
+			s.confirm_delete = false
+		end
+	else
+		return false
 	end
+	return true, value
+end
 
+local function perf_confirm_delete(event, value)
+	if event == Update then
+		-- nothing
+	elseif event == StepDown or event == StepUp then
+		s.confirm_delete = event == StepUp
+	elseif event == Select then
+		s.delete_mode = false
+		if s.confirm_delete then
+			s.selected_perf = 0
+			s.confirm_delete = false
+			local ok = perfs.delete(value)
+			display("", "Delete", ok and "Completed" or "Error", false, false)
+			s.splash = true
+			start_timer(function()
+				s.splash = false
+				handle(Update)
+			end)
+			return false
+		end
+	else
+		return false
+	end
+	return true
+end
+
+local function perf_show(value)
+	if s.delete_mode then
+		display("", "Delete?", s.confirm_delete and "Yes" or "No", false, false)
+		return
+	end
+	local label = pad3(perfs.bank() + 1) .. ":" .. pad3(value + 1)
+	if select_to_load() and value == perfs.current() then
+		label = label .. " [L]"
+	end
+	display(item_name(), label, perfs.name(value), true, true)
+end
+
+function H.performance(event)
+	if not perf_valid(s.selected_perf) then
+		-- a bank change left the selection out of step
+		s.selected_perf = perfs.current()
+	end
+	-- the selection as it was: a redraw shows it, then starts again from
+	-- the performance loaded
+	local value = s.selected_perf
 	if event == Update or event == UpdateParameter then
 		s.delete_mode = false
 		s.selected_perf = perfs.current()
 	end
-
 	if s.splash then return end
 
-	if not s.delete_mode then
-		if event == Update then
-			-- nothing
-		elseif event == StepDown or event == StepUp then
-			value = next_valid(value, start, last, event == StepUp, perf_valid)
-			s.selected_perf = value
-			if not to_load and s.parameter == 0 then
-				perfs.select(value)
-			end
-		elseif is_shortcut(event) then
-			bank = next_valid(bank, bank_start, last_bank, event == PressAndStepUp,
-					  bank_valid)
-			change_perf_bank(bank)
-		elseif event == Select then
-			if s.parameter == 0 then
-				if to_load then perfs.select(value) end
-			elseif s.parameter == 1 then
-				if perf_valid(s.selected_perf) then
-					s.delete_mode = true
-					s.confirm_delete = false
-				end
-			end
-		else
-			return
-		end
+	local handled
+	if s.delete_mode then
+		handled = perf_confirm_delete(event, value)
 	else
-		if event == Update then
-			-- nothing
-		elseif event == StepDown then
-			s.confirm_delete = false
-		elseif event == StepUp then
-			s.confirm_delete = true
-		elseif event == Select then
-			s.delete_mode = false
-			if s.confirm_delete then
-				s.selected_perf = 0
-				s.confirm_delete = false
-				local ok = perfs.delete(value)
-				display("", "Delete", ok and "Completed" or "Error", false, false)
-				s.splash = true
-				start_timer(function()
-					s.splash = false
-					handle(Update)
-				end)
-				return
-			end
-		else
-			return
-		end
+		handled, value = perf_browse(event, value)
 	end
-
-	if not s.delete_mode then
-		local label = pad3(perfs.bank() + 1) .. ":" .. pad3(value + 1)
-		if to_load and value == perfs.current() then
-			label = label .. " [L]"
-		end
-		display(item_name(), label, perfs.name(value), true, true)
-	else
-		display("", "Delete?", s.confirm_delete and "Yes" or "No", false, false)
-	end
+	if handled then perf_show(value) end
 end
 
 function H.perf_bank(event)
@@ -711,67 +718,67 @@ local PerfNameInvalid = { [92] = true, [47] = true, [58] = true, [42] = true,
 			  [63] = true, [34] = true, [60] = true, [62] = true, [124] = true }
 local VoiceNameInvalid = { [127] = true }
 
-function H.text(event)
-	local tg = 0
-	local invalid, max_chars, title_left, title_right, ok_left, ok_right
-	if s.parameter == 1 then		-- a new performance
-		invalid, max_chars = PerfNameInvalid, 14
-		title_left, title_right = "Performance Name", ""
-		ok_left, ok_right = "New Performance", ""
-	elseif s.parameter == 3 then		-- the voice name
-		tg = stack_tg(2)
-		invalid, max_chars = VoiceNameInvalid, 10
-		title_left, title_right = "Name", "TG" .. (tg + 1)
-		ok_left, ok_right = "", ""
-	else
-		return
+-- The two texts: for each, the characters it may not have, its length,
+-- its title (left, right), and the text to start from
+local TextKinds = {
+	[1] = {	-- a new performance's name
+		invalid = PerfNameInvalid, size = 14,
+		title = function() return "Performance Name", "" end,
+		initial = function() return perfs.new_name() end,
+	},
+	[3] = {	-- the voice name of the TG two menus up
+		invalid = VoiceNameInvalid, size = require("voices").NameSize,
+		title = function(tg) return "Name", "TG" .. (tg + 1) end,
+		initial = function(tg) return voice_name(tg) end,
+	},
+}
+
+-- The next printable character up or down that the text may have; one
+-- outside them (a voice name may have any byte) goes to the nearest end
+local function step_char(char, up, invalid)
+	if char < 32 then return 32 end
+	if char > 126 then return 126 end
+	if not up then
+		if char > 32 then
+			repeat char = char - 1 until not invalid[char] or char == 32
+		end
+	elseif char < 126 then
+		repeat char = char + 1 until not invalid[char] or char == 126
 	end
+	return char
+end
+
+function H.text(event)
+	local kind = TextKinds[s.parameter]
+	if not kind then return end
+	local tg = s.parameter == 3 and stack_tg(2) or 0
 
 	local position = s.input_position
-	local char = s.input_text:byte(position + 1) or 0
+	local function char_at(i) return s.input_text:byte(i + 1) or 0 end
+	local char = char_at(position)
 
 	if event == Update then
-		local text
-		if s.parameter == 1 then
-			text = perfs.new_name() .. string.rep(" ", 14)
-			s.input_text = text:sub(1, 14)
-		else
-			text = voice_name(tg) .. string.rep(" ", 10)
-			s.input_text = text:sub(1, 10)
-		end
-		s.input_position = 0
-		position = 0
-		char = s.input_text:byte(1) or 0
+		s.input_text = (kind.initial(tg) .. (" "):rep(kind.size)):sub(1, kind.size)
+		s.input_position, position = 0, 0
+		char = char_at(0)
 	elseif event == StepDown or event == StepUp then
-		-- printable characters only: one outside them (a voice name
-		-- may have any byte) goes to the nearest end first
-		if char < 32 then
-			char = 32
-		elseif char > 126 then
-			char = 126
-		elseif event == StepDown then
-			if char > 32 then
-				repeat char = char - 1 until not invalid[char] or char == 32
-			end
-		elseif char < 126 then
-			repeat char = char + 1 until not invalid[char] or char == 126
-		end
+		char = step_char(char, event == StepUp, kind.invalid)
 	elseif event == Select then
 		if s.parameter == 1 then
 			local ok = perfs.save_new(s.input_text)
-			display(ok_right, ok_left, ok and "Completed" or "Error", false, false)
+			display("", "New Performance", ok and "Completed" or "Error", false, false)
 			start_timer(function() handle(Back) end)
 			return
 		end
 		-- the voice name: shown again
-	elseif event == PressAndStepDown then
-		if position > 0 then position = position - 1 end
+	elseif event == PressAndStepDown or event == PressAndStepUp then
+		if event == PressAndStepDown then
+			position = math.max(position - 1, 0)
+		else
+			position = math.min(position + 1, kind.size - 1)
+		end
 		s.input_position = position
-		char = s.input_text:byte(position + 1) or 0
-	elseif event == PressAndStepUp then
-		if position < max_chars - 1 then position = position + 1 end
-		s.input_position = position
-		char = s.input_text:byte(position + 1) or 0
+		char = char_at(position)
 	else
 		return
 	end
@@ -787,7 +794,8 @@ function H.text(event)
 
 	-- cursor on and moved to the character: ESC [?25h ESC [2;<column>H
 	local cursor = "\27[?25h\27[2;" .. (position + 2) .. "H"
-	display(title_right, title_left, text .. " " .. cursor, false, false)
+	local left, right = kind.title(tg)
+	display(right, left, text .. " " .. cursor, false, false)
 end
 
 function H.master_volume(event)
@@ -817,11 +825,12 @@ end
 local op_names, voice_names = {}, {}	-- [param] = the menus' name (build)
 local function show_voice_edit(tg, offset, value)
 	local op, param, names, params
-	if offset < 126 then
-		op, param = 5 - math.floor(offset / 21), offset % 21	-- OP6 first
+	local v = require "voices"
+	if offset < v.Common then
+		op, param = 5 - math.floor(offset / v.OpSize), offset % v.OpSize	-- OP6 first
 		names, params = op_names, M.OPParameters
-	elseif offset < 145 then
-		op, param = NoOP, offset - 126
+	elseif offset < v.NameOffset then
+		op, param = NoOP, offset - v.Common
 		names, params = voice_names, M.VoiceParameters
 	else
 		return			-- the name, the operators on
@@ -1161,7 +1170,7 @@ local function randomize_voice(tg)
 	local voices = require "voices"
 	local r = math.random
 	for op = 0, 5 do
-		local o = op * 21
+		local o = op * voices.OpSize
 		for i = 0, 3 do
 			random_voice[o + i] = r(20, 99)			-- EG rates
 			random_voice[o + 4 + i] = i == 3 and 0 or r(40, 99)	-- levels (L4 0)
@@ -1177,16 +1186,18 @@ local function randomize_voice(tg)
 		random_voice[o + 19] = r(1, 4) == 1 and r(0, 99) or 0
 		random_voice[o + 20] = r(4, 10)				-- detune
 	end
-	for i = 0, 3 do random_voice[126 + i], random_voice[130 + i] = 99, 50 end	-- pitch EG flat
-	random_voice[134], random_voice[135], random_voice[136] = r(0, 31), r(0, 7), 1
+	local c = voices.Common
+	for i = 0, 3 do random_voice[c + i], random_voice[c + 4 + i] = 99, 50 end	-- pitch EG flat
+	random_voice[voices.Algorithm] = r(0, voices.Max[voices.Algorithm])
+	random_voice[voices.Feedback], random_voice[136] = r(0, voices.Max[voices.Feedback]), 1
 	random_voice[137], random_voice[138] = r(10, 50), r(0, 40)	-- LFO speed, delay
 	random_voice[139], random_voice[140] = r(0, 10), r(0, 10)	-- PMD, AMD
 	random_voice[141], random_voice[142], random_voice[143] = 0, r(0, 5), r(0, 3)
 	random_voice[144] = 24
 	local name = "RANDOM " .. ("%03d"):format(r(0, 999))
-	for i = 0, 9 do random_voice[145 + i] = name:byte(i + 1) end
-	random_voice[155] = 63
-	for k = 0, 154 do
+	for i = 0, voices.NameSize - 1 do random_voice[voices.NameOffset + i] = name:byte(i + 1) end
+	random_voice[voices.OpsOn] = 63
+	for k = 0, voices.OpsOn - 1 do
 		if random_voice[k] > voices.Max[k] then random_voice[k] = voices.Max[k] end
 	end
 	S.md_voice_load(tg, random_voice)

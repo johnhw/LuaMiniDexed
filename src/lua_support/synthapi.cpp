@@ -336,6 +336,11 @@ void md_voice_write (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsig
 	if (ValidTG (nTG)) s_pSynth->WriteVoice (nOffset, pData, nSize, nTG);
 }
 
+unsigned md_voice_byte_max (unsigned nOffset)
+{
+	return CMiniDexed::VoiceByteMax (nOffset);
+}
+
 // User interface
 
 // GPIO pins (support/gpio.h)

@@ -656,20 +656,7 @@ void CMiniDexed::ProcessSound (void)
 		ScaleRamp (SampleBuffer, nFrames, m_fMasterVolumeApplied, fMasterVolume);
 		m_fMasterVolumeApplied = fMasterVolume;
 
-		// Convert single float array (mono) to int16 array
-		int32_t tmp_int[nFrames];
-		arm_float_to_q23(SampleBuffer,tmp_int,nFrames);
-
-		// Prevent PCM510x analog mute from kicking in
-		if (tmp_int[nFrames - 1] == 0)
-		{
-			tmp_int[nFrames - 1]++;
-		}
-
-		if (m_pSoundDevice->Write (tmp_int, sizeof(tmp_int)) != (int) sizeof(tmp_int))
-		{
-			LOGERR ("Sound data dropped");
-		}
+		WriteOutput (SampleBuffer, 1, nFrames);	// mono
 
 		ChunkDone (nStartTicks);
 	}
@@ -734,7 +721,6 @@ void CMiniDexed::ProcessSound (void)
 			// Note: one TG per audio channel; output=mono; no processing.
 			const int Channels = 8;  // One TG per channel
 			float32_t tmp_float[nFrames*Channels];
-			int32_t tmp_int[nFrames*Channels];
 
 			// Convert dual float array (8 chan) to single int16 array (8 chan)
 			for(uint16_t i=0; i<nFrames;i++)
@@ -750,27 +736,7 @@ void CMiniDexed::ProcessSound (void)
 			}
 
 			m_fMasterVolumeApplied = fMasterVolume;
-			arm_float_to_q23(tmp_float,tmp_int,nFrames*Channels);
-
-			// Prevent PCM510x analog mute from kicking in
-			for (uint8_t tg = 0; tg < Channels; tg++) 
-			{
-				if (tmp_int[(nFrames - 1) * Channels + tg] == 0)
-				{
-					tmp_int[(nFrames - 1) * Channels + tg]++;
-				}
-			}
-			
-			static bool bFirst = true;
-			if (bFirst)
-			{
-				bFirst = false;
-				BootMark ("first buffer");
-			}
-			if (m_pSoundDevice->Write (tmp_int, sizeof(tmp_int)) != (int) sizeof(tmp_int))
-			{
-				LOGERR ("Sound data dropped");
-			}
+			WriteOutput (tmp_float, Channels, nFrames);
 		}
 		else
 		{
@@ -779,7 +745,6 @@ void CMiniDexed::ProcessSound (void)
 
 			// BEGIN TG mixing
 			float32_t tmp_float[nFrames*2];
-			int32_t tmp_int[nFrames*2];
 
 			// get the mix buffer of all TGs
 			float32_t *SampleBuffer[2];
@@ -816,25 +781,7 @@ void CMiniDexed::ProcessSound (void)
 				arm_scale_zip_f32(SampleBuffer[indexL], SampleBuffer[indexR], fMasterVolume, tmp_float, nFrames);
 			}
 			m_fMasterVolumeApplied = fMasterVolume;
-
-			arm_float_to_q23(tmp_float,tmp_int,nFrames*2);
-
-			// Prevent PCM510x analog mute from kicking in
-			if (tmp_int[nFrames * 2 - 1] == 0)
-			{
-				tmp_int[nFrames * 2 - 1]++;
-			}
-			
-			static bool bFirst = true;
-			if (bFirst)
-			{
-				bFirst = false;
-				BootMark ("first buffer");
-			}
-			if (m_pSoundDevice->Write (tmp_int, sizeof(tmp_int)) != (int) sizeof(tmp_int))
-			{
-				LOGERR ("Sound data dropped");
-			}
+			WriteOutput (tmp_float, 2, nFrames);
 		} // End of Stereo mixing
 
 		ChunkDone (nStartTicks);
@@ -842,6 +789,33 @@ void CMiniDexed::ProcessSound (void)
 }
 
 #endif
+
+void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, unsigned nFrames)
+{
+	unsigned nSamples = nChannels * nFrames;
+	int32_t Out[nSamples];
+	arm_float_to_q23 (pSamples, Out, nSamples);
+
+	// Prevent PCM510x analog mute from kicking in
+	for (unsigned c = 0; c < nChannels; c++)
+	{
+		if (Out[nSamples - nChannels + c] == 0)
+		{
+			Out[nSamples - nChannels + c]++;
+		}
+	}
+
+	static bool bFirst = true;
+	if (bFirst)
+	{
+		bFirst = false;
+		BootMark ("first buffer");
+	}
+	if (m_pSoundDevice->Write (Out, sizeof Out) != (int) sizeof Out)
+	{
+		LOGERR ("Sound data dropped");
+	}
+}
 
 void CMiniDexed::SetOPMask (uint8_t uchOPMask, uint8_t nTG)
 {
@@ -1118,8 +1092,9 @@ void CMiniDexed::SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsig
 // first, 21 bytes an operator). The engine checks none of them: an
 // algorithm above 31 indexes past its table of algorithms (and its signal
 // buffers), a feedback above 7 shifts by a negative count. Every voice
-// byte comes in through LoadVoice or WriteVoice, which hold to these.
-static uint8_t VoiceByteMax (unsigned nOffset)
+// byte comes in through LoadVoice or WriteVoice, which hold to these, and
+// Lua reads them (md_voice_byte_max: lua/voices.lua's Max). 0 past the voice.
+uint8_t CMiniDexed::VoiceByteMax (unsigned nOffset)
 {
 	static const uint8_t OpMax[21] =
 	{
@@ -1144,12 +1119,16 @@ static uint8_t VoiceByteMax (unsigned nOffset)
 	{
 		return VoiceMax[nOffset - 126];
 	}
-	return 127;			// the name; 155, the operators on (unused)
+	if (nOffset < NUM_VOICE_PARAMETERS)
+	{
+		return 127;		// the name; 155, the operators on (unused)
+	}
+	return 0;
 }
 
 static uint8_t VoiceByte (unsigned nOffset, uint8_t uchValue)
 {
-	uint8_t uchMax = VoiceByteMax (nOffset);
+	uint8_t uchMax = CMiniDexed::VoiceByteMax (nOffset);
 	return uchValue < uchMax ? uchValue : uchMax;
 }
 
