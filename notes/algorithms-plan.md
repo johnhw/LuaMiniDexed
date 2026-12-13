@@ -5,7 +5,13 @@ The goal is to let a Lua script define FM algorithms beyond the DX7's 32: how th
 signals than the engine has today, and feedback through more than one operator.
 Algorithms 1–32 stay exactly as they are, so every DX7 voice sounds the same.
 
-Nothing here is implemented yet.
+**Shelved.** The benefit is small for the work: the 32 algorithms already cover nearly
+every useful shape of 6 operators; the new sounds would come mostly from feedback loops
+through several operators, the costliest part, with no reference to tune them against;
+and no patch library would use them. Operator waveforms (`waveforms-plan.md`) widen the
+sound more for less. The range checks of §3 step 1 are done and stay.
+
+Nothing else here is implemented.
 
 ## 1. What the engine does today
 
