@@ -473,8 +473,10 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 			continue;
 		}
 
+		// a TG whose channel is off (scripts play it) on any channel
 		u8 ucTGChannel = m_uchMIDIChannel[nTG];
-		if (ucTGChannel != ucChannel && ucTGChannel != CMIDIDevice::OmniMode)
+		if (   ucTGChannel != ucChannel && ucTGChannel != CMIDIDevice::OmniMode
+		    && ucTGChannel != CMIDIDevice::Disabled)
 		{
 			continue;
 		}

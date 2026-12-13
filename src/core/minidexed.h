@@ -76,7 +76,8 @@ public:
 
 	// The panics: All Sound Off (CC 120), Reset All Controllers (121) and
 	// All Notes Off (123) on the TGs of the message's channel, System
-	// Reset (FF) on every TG. Taken by each MIDI device as a message
+	// Reset (FF) on every TG; a TG whose channel is off takes them on any
+	// channel. Taken by each MIDI device as a message
 	// arrives (so that they work even if Lua is stuck), and by Lua for
 	// the messages it plays (md_midi_panic). All Notes Off is ignored by a
 	// TG in omni mode (MIDI 1.0), and if SetIgnoreAllNotesOff says so.
