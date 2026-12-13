@@ -24,7 +24,7 @@
 -- overwrite the target until the next buffer. A cubic curve passes through
 -- the points and may overshoot between them: values are clamped.
 --
--- Up to 16 curves (slots 0..15) run at a time; play uses a free slot
+-- Up to 16 curves (slots 1..16) run at a time; play uses a free slot
 -- unless spec.slot is given (that one is replaced). A curve belongs to the
 -- script that started it (hooks.owner, hooks.current): unloading the
 -- script stops it. System Reset and a full reset stop every curve.
@@ -70,13 +70,13 @@ end
 
 function M.state(slot)
 	local value, time = ffi.new("float[1]"), ffi.new("float[1]")
-	local s = native.md_curve_state(slot, value, time)
+	local s = native.md_curve_state(slot - 1, value, time)	-- (C++'s from 0)
 	if s == 0 then return nil end
 	return s == 1 and "running" or "ended", value[0], time[0]
 end
 
 local function free_slot()
-	for slot = 0, M.Slots - 1 do
+	for slot = 1, M.Slots do
 		if not M.state(slot) then return slot end
 	end
 end
@@ -91,7 +91,7 @@ function M.play(spec)
 	if not n then return nil, ("1 to %d points"):format(M.MaxPoints) end
 	local slot = spec.slot or free_slot()
 	if not slot then return nil, "no free curve" end
-	if native.md_curve_start(slot, target, tg, interp, spec.loop and 1 or 0,
+	if native.md_curve_start(slot - 1, target, tg, interp, spec.loop and 1 or 0,
 				 n, times, values) == 0 then
 		return nil, "bad curve (times from 0, ascending; numbers)"
 	end
@@ -101,7 +101,7 @@ end
 
 function M.stop(slot, keep)
 	owners[slot] = nil
-	return native.md_curve_stop(slot, keep and 0 or 1) ~= 0
+	return native.md_curve_stop(slot - 1, keep and 0 or 1) ~= 0
 end
 
 function M.stop_owner(owner)
@@ -111,9 +111,9 @@ function M.stop_owner(owner)
 end
 
 function M.stop_all()
-	for slot = 0, M.Slots - 1 do
+	for slot = 1, M.Slots do
 		owners[slot] = nil
-		native.md_curve_stop(slot, 1)
+		native.md_curve_stop(slot - 1, 1)
 	end
 end
 

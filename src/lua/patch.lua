@@ -7,7 +7,7 @@
 --                                 what it leaves out is INIT VOICE's. nil,
 --                                 err if a value is not valid
 --   patch.to_sysex(voice, ch)     a single voice dump (163 bytes, a string:
---                                 F0 43 0n 00 01 1B ... F7), ch 0-15
+--                                 F0 43 0n 00 01 1B ... F7), ch 1-16
 --   patch.from_sysex(data)        the 156 bytes of a single voice dump (a
 --                                 string), or nil, err
 --   patch.bank(data)              the 32 voices of a bank (a .syx file's
@@ -223,7 +223,7 @@ end
 function M.to_sysex(voice, ch)
 	local v = assert(bytes_of(voice), "a voice is 156 bytes")
 	local data = ffi.string(v, OpsOn)
-	return string.char(0xF0, 0x43, band(ch or 0, 15), 0x00, 0x01, 0x1B) .. data
+	return string.char(0xF0, 0x43, band((ch or 1) - 1, 15), 0x00, 0x01, 0x1B) .. data
 	       .. string.char(checksum(data, 1, OpsOn), 0xF7)
 end
 
@@ -278,7 +278,7 @@ function M.to_bank(list, ch)
 		packed[i] = voices.pack(v)
 	end
 	local data = table.concat(packed)
-	return string.char(0xF0, 0x43, band(ch or 0, 15), 0x09, 0x20, 0x00) .. data
+	return string.char(0xF0, 0x43, band((ch or 1) - 1, 15), 0x09, 0x20, 0x00) .. data
 	       .. string.char(checksum(data, 1, #data), 0xF7)
 end
 
