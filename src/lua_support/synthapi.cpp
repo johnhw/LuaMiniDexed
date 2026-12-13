@@ -114,6 +114,7 @@ void md_midi_ignore_all_notes_off (int bIgnore)
 
 void md_reset_controllers (unsigned nTG)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pSynth->ResetControllers (nTG);
 }
 
@@ -128,6 +129,7 @@ int md_midi_send (const char *pDevice, const uint8_t *pMessage,
 // TG meanwhile.
 void md_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (!ValidTG (nTG)) return;
 	EnterCritical ();
 	s_pSynth->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
@@ -136,6 +138,7 @@ void md_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 
 void md_keyup (unsigned nTG, int nNote)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (!ValidTG (nTG)) return;
 	EnterCritical ();
 	s_pSynth->KeyUp ((int16_t) nNote, nTG);
@@ -144,11 +147,13 @@ void md_keyup (unsigned nTG, int nNote)
 
 void md_tg_control (unsigned nTG, unsigned nControl, unsigned nValue)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pSynth->SetTGControl (nTG, nControl, nValue);
 }
 
 void md_keydown_at (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (!ValidTG (nTG)) return;
 	EnterCritical ();
 	s_pSynth->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG, nDelayUs);
@@ -157,6 +162,7 @@ void md_keydown_at (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelay
 
 void md_keyup_at (unsigned nTG, int nNote, unsigned nDelayUs)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (!ValidTG (nTG)) return;
 	EnterCritical ();
 	s_pSynth->KeyUp ((int16_t) nNote, nTG, nDelayUs);
@@ -165,21 +171,25 @@ void md_keyup_at (unsigned nTG, int nNote, unsigned nDelayUs)
 
 void md_tg_control_at (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pSynth->SetTGControl (nTG, nControl, nValue, nDelayUs);
 }
 
 void md_note_gain (unsigned nTG, int nNote, float fGain)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pSynth->SetNoteGain ((int16_t) nNote, nTG, fGain);
 }
 
 void md_tg_response (unsigned nTG, unsigned nSource, const uint8_t *pTable)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pSynth->SetResponse (nTG, nSource, pTable);
 }
 
 void md_note_pitch (unsigned nTG, int nNote, float fSemitones)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pSynth->SetNotePitch ((int16_t) nNote, nTG, fSemitones);
 }
 
@@ -268,6 +278,7 @@ float md_fade (float fTarget, float fMs)
 
 void md_tg_param (unsigned nTG, unsigned nParam, int nValue)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators && nParam < TGParamCount)
 	{
 		s_pSynth->SetTGParam (nParam, nValue, nTG);
@@ -291,6 +302,7 @@ int md_tg_param_info (unsigned nParam, md_param_info *pInfo)
 
 void md_midi_channel (unsigned nTG, int nValue)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (   s_pSynth != 0 && nTG < CConfig::AllToneGenerators
 	    && 0 <= nValue && nValue < CMIDIDevice::ChannelUnknown)	// 0-15, omni, off
 	{
@@ -300,6 +312,7 @@ void md_midi_channel (unsigned nTG, int nValue)
 
 void md_op_mask (unsigned nTG, unsigned nMask)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pSynth->SetOPMask ((uint8_t) nMask, nTG);
 }
 
@@ -323,6 +336,7 @@ int md_mute (int nOn)
 
 void md_tuning (unsigned nTG, const double *pHz)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators) s_pSynth->SetTuning (nTG, pHz);
 }
 
@@ -333,21 +347,25 @@ void md_tune_offset (float fCents)
 
 int md_note_logfreq (unsigned nTG, unsigned nNote)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	return s_pSynth != 0 ? s_pSynth->GetNoteLogFreq (nTG, nNote) : 0;
 }
 
 void md_tg_voice (unsigned nTG, uint8_t *pVoice)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pSynth->GetVoice (nTG, pVoice);
 }
 
 void md_voice_load (unsigned nTG, const uint8_t *pVoice)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pSynth->LoadVoice (pVoice, nTG);
 }
 
 void md_voice_write (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsigned nSize)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pSynth->WriteVoice (nOffset, pData, nSize, nTG);
 }
 
@@ -577,6 +595,7 @@ unsigned md_voices (unsigned nVoices)
 
 unsigned md_voice_count (unsigned nTG, unsigned *pDown)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	unsigned nDown = 0;
 	unsigned nSounding = s_pSynth != 0 ? s_pSynth->GetVoiceCount (nTG, nDown) : 0;
 	if (pDown != 0) *pDown = nDown;
@@ -585,6 +604,7 @@ unsigned md_voice_count (unsigned nTG, unsigned *pDown)
 
 int md_voice_info (unsigned nTG, unsigned nVoice, md_voice *pInfo)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	int nNote = -1;
 	bool bDown = false, bSustained = false, bSounding = false;
 	float fLevel = 0.0f, fGain = 1.0f, fPitch = 0.0f;
@@ -606,6 +626,7 @@ int md_voice_info (unsigned nTG, unsigned nVoice, md_voice *pInfo)
 
 float md_tg_peak (unsigned nTG)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	return s_pSynth != 0 ? s_pSynth->GetTGPeak (nTG) : 0.0f;
 }
 
@@ -646,22 +667,26 @@ unsigned md_lcd_chunk (unsigned nBytes)
 void md_tg_controller (unsigned nTG, unsigned nKind, unsigned nRange, unsigned nAssign,
 		       unsigned nMode)
 {
-	if (s_pSynth != 0) s_pSynth->SetTGController (nTG, nKind, nRange, nAssign, nMode);
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
+	if (AnyTG (nTG)) s_pSynth->SetTGController (nTG, nKind, nRange, nAssign, nMode);
 }
 
-// Tests: the engine's own state of a TG, or of the effects (nTG < 0)
+// Tests: the engine's own state of a TG, or of the effects (TG 0)
 unsigned md_test_tg_modulation (unsigned nTG)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	return s_pSynth != 0 ? s_pSynth->GetTGModulation (nTG) : 0;
 }
 
 unsigned md_test_tg_applied (unsigned nTG, uint32_t *pOut, unsigned nMax)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	return s_pSynth != 0 ? s_pSynth->GetTGApplied (nTG, pOut, nMax) : 0;
 }
 
 void md_test_engine (int nTG, char *pDump, unsigned nSize)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (s_pSynth != 0) s_pSynth->DumpEngine (nTG, pDump, nSize);
 	else if (nSize > 0) pDump[0] = '\0';
 }
@@ -670,6 +695,7 @@ void md_test_engine (int nTG, char *pDump, unsigned nSize)
 
 void md_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
 {
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (AnyTG (nTG)) s_pSynth->SetNoteLimits (nLow, nHigh, nShift, nTG);
 }
 

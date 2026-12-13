@@ -171,7 +171,7 @@ extern "C"
 	X (int, md_midi_inject_packet, (const char *pDevice, const uint8_t *pData, \
 					unsigned nLength, unsigned nCable)) \
 									\
-	/* Synthesizer (synthapi.cpp). nTG < md_tg_max(); an inactive TG's calls are only traced. */ \
+	/* Synthesizer (synthapi.cpp). nTG: 1 to md_tg_max(), as Lua counts them (synthapi.cpp makes it the engine's 0-based index; the curves' nTG is the engine's); an inactive TG's calls are only traced. */ \
 	X (unsigned, md_tg_count, (void)) \
 	X (unsigned, md_tg_max, (void))		/* CConfig::AllToneGenerators */ \
 	X (void, md_keydown, (unsigned nTG, int nNote, unsigned nVelocity)) \
@@ -356,7 +356,7 @@ extern "C"
 // them apart, as native.test (lua/native.lua)
 #define LUAAPI_TEST_FUNCTIONS(X)					\
 	X (void, md_net_test_link, (int nState))	/* 0 down, 1 up, -1 real */ \
-	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG < 0: effects */ \
+	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG 0: effects */ \
 	/* A TG's last notes and controls applied, two words each (CDexedAdapter:: */ \
 	/* GetApplied): the event, and the frame it applied at. Returns how many */ \
 	/* were applied in all. */ \

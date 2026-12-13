@@ -271,12 +271,12 @@ local function any_channel_target(name)
 	local set = rest and M.cc_target(rest)
 	if set and which == "all" then
 		return function(v)
-			for tg = 0, md_tg_count() - 1 do set(tg, v, Omni, 0) end
+			for tg = 1, md_tg_count() do set(tg, v, Omni, 0) end
 		end
 	elseif set then
-		local tg = tonumber(which:sub(3)) - 1
+		local tg = tonumber(which:sub(3))
 		return function(v)
-			if tg < md_tg_count() then set(tg, v, Omni, 0) end
+			if tg <= md_tg_count() then set(tg, v, Omni, 0) end
 		end
 	end
 	local fx = require "fx"
@@ -425,7 +425,7 @@ local function voice_sysex(tg, data, n, device, cable)
 	elseif r >= 500 and r < 600 then	-- voice request
 		send_voice(tg, device, cable)
 	elseif SysExErrors[r] then
-		log("SysEx for TG%d: %s", tg + 1, SysExErrors[r])
+		log("SysEx for TG%d: %s", tg, SysExErrors[r])
 	end
 end
 
@@ -435,7 +435,7 @@ local function tg_sysex(data, n, device, cable)
 	-- a TX816 parameter: F0 43 1n 04 pp vv F7, all of it checked
 	local tx816 = n == 7 and data[1] == 0x43 and band(data[2], 0xF0) == 0x10
 		      and data[3] == 0x04 and data[6] == SysExEnd
-	for tg = 0, md_tg_count() - 1 do
+	for tg = 1, md_tg_count() do
 		local tgch = tg_channel(tg)
 		if tgch == channel or tgch == Omni then
 			if tx816 then
@@ -540,7 +540,7 @@ M.sysex = {
 	{ name = "tx816_channel", n = 7,	-- F0 43 1n 04 01 cc F7: TG n+1 to channel cc
 	  bytes = { [1] = 0x43, [3] = 0x04, [4] = 0x01, [6] = SysExEnd },
 	  fn = function(data)
-		S.md_midi_channel(band(data[2], 15), band(data[5], 15))
+		S.md_midi_channel(band(data[2], 15) + 1, band(data[5], 15))
 		return true
 	  end },
 	{ name = "master_volume", n = 8,	-- F0 7F 7F 04 01 ll hh F7 (device control)
@@ -619,7 +619,7 @@ local function base(device, data, n, cable)
 
 	local any_device = device == "script"
 	local checked = false
-	for tg = 0, md_tg_count() - 1 do
+	for tg = 1, md_tg_count() do
 		local tgch = tg_channel(tg)
 		local only = tg_devices[tg]
 		if (tgch == ch or tgch == Omni)

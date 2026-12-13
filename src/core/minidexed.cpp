@@ -362,7 +362,7 @@ void CMiniDexed::SetTGParam (unsigned nParam, int nValue, unsigned nTG)
 {
 	assert (nParam < TGParamCount);
 	const TTGParamInfo &Info = TGParamInfo[nParam];
-	TRACE (TraceSynth, "%s tg=%u v=%d", Info.pName, nTG, nValue);
+	TRACE (TraceSynth, "%s tg=%u v=%d", Info.pName, nTG + 1, nValue);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -427,7 +427,7 @@ void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 
 void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 {
-	TRACE (TraceSynth, "midi_channel tg=%u ch=%u", nTG, (unsigned) uchChannel);
+	TRACE (TraceSynth, "midi_channel tg=%u ch=%u", nTG + 1, (unsigned) uchChannel);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -510,9 +510,9 @@ unsigned CMiniDexed::DelayFrames (unsigned nDelayUs) const
 void CMiniDexed::KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs)
 {
 	if (nDelayUs != 0)
-		TRACE (TraceSynth, "keyup tg=%u note=%d at=%u", nTG, (int) pitch, nDelayUs);
+		TRACE (TraceSynth, "keyup tg=%u note=%d at=%u", nTG + 1, (int) pitch, nDelayUs);
 	else
-		TRACE (TraceSynth, "keyup tg=%u note=%d", nTG, (int) pitch);
+		TRACE (TraceSynth, "keyup tg=%u note=%d", nTG + 1, (int) pitch);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -529,10 +529,10 @@ void CMiniDexed::KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs)
 void CMiniDexed::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsigned nDelayUs)
 {
 	if (nDelayUs != 0)
-		TRACE (TraceSynth, "keydown tg=%u note=%d vel=%u at=%u", nTG, (int) pitch,
+		TRACE (TraceSynth, "keydown tg=%u note=%d vel=%u at=%u", nTG + 1, (int) pitch,
 		       (unsigned) velocity, nDelayUs);
 	else
-		TRACE (TraceSynth, "keydown tg=%u note=%d vel=%u", nTG, (int) pitch, (unsigned) velocity);
+		TRACE (TraceSynth, "keydown tg=%u note=%d vel=%u", nTG + 1, (int) pitch, (unsigned) velocity);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -642,11 +642,11 @@ void CMiniDexed::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue,
 	}
 
 	if (nControl == TGControlRefresh)
-		TRACE (TraceSynth, "%s tg=%u", TGControls[nControl].pName, nTG);
+		TRACE (TraceSynth, "%s tg=%u", TGControls[nControl].pName, nTG + 1);
 	else if (TGControls[nControl].bSwitch)
-		TRACE (TraceSynth, "%s tg=%u on=%d", TGControls[nControl].pName, nTG, nValue ? 1 : 0);
+		TRACE (TraceSynth, "%s tg=%u on=%d", TGControls[nControl].pName, nTG + 1, nValue ? 1 : 0);
 	else
-		TRACE (TraceSynth, "%s tg=%u v=%u", TGControls[nControl].pName, nTG, nValue);
+		TRACE (TraceSynth, "%s tg=%u v=%u", TGControls[nControl].pName, nTG + 1, nValue);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -840,7 +840,7 @@ void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, uns
 
 void CMiniDexed::SetOPMask (uint8_t uchOPMask, uint8_t nTG)
 {
-	TRACE (TraceSynth, "op_mask tg=%u mask=%u", (unsigned) nTG, (unsigned) uchOPMask);
+	TRACE (TraceSynth, "op_mask tg=%u mask=%u", (unsigned) nTG + 1, (unsigned) uchOPMask);
 
 	m_pTG[nTG]->setOPAll (uchOPMask);
 }
@@ -968,7 +968,7 @@ static int32_t EqualLogFreq (unsigned nNote)
 
 void CMiniDexed::SetTuning (unsigned nTG, const double *pHz)
 {
-	TRACE (TraceSynth, "tuning tg=%u %s", nTG, pHz ? "table" : "equal");
+	TRACE (TraceSynth, "tuning tg=%u %s", nTG + 1, pHz ? "table" : "equal");
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -1037,7 +1037,7 @@ void CMiniDexed::SetTGController (unsigned nTG, unsigned nKind, unsigned nRange,
 				  unsigned nAssign, unsigned nMode)
 {
 	TRACE (TraceSynth, "tg_controller tg=%u kind=%u range=%u assign=%u mode=%u",
-	       nTG, nKind, nRange, nAssign, nMode);
+	       nTG + 1, nKind, nRange, nAssign, nMode);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG

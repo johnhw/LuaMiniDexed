@@ -52,7 +52,7 @@ function M.take()
 		tune_offset = tuning.offset(),
 		settings = require("config").changes(),
 	}
-	for tg = 0, N.md_tg_count() - 1 do
+	for tg = 1, N.md_tg_count() do
 		local t = tuning.custom(tg)
 		if t then
 			cp.tunings = cp.tunings or {}
@@ -82,7 +82,7 @@ function M.restore(cp)
 	end
 	if type(cp.tune_offset) == "number" then tuning.offset(cp.tune_offset) end
 	local tunings = type(cp.tunings) == "table" and cp.tunings or {}
-	for tg = 0, N.md_tg_count() - 1 do
+	for tg = 1, N.md_tg_count() do
 		tuning.set(type(tunings[tg]) == "table" and tunings[tg] or nil, tg)
 	end
 	require("performance").apply_table(cp.performance)

@@ -36,7 +36,7 @@ end
 -- The active TGs a channel's messages play (their channel, or Omni)
 function M.tgs(ch)
 	local list = {}
-	for tg = 0, N.md_tg_count() - 1 do
+	for tg = 1, N.md_tg_count() do
 		if channels.matches(synth.channel(tg), ch) then list[#list + 1] = tg end
 	end
 	return list

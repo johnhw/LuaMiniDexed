@@ -263,21 +263,20 @@ end
 
 -- Reads the settings from a performance file's table. Returns perf,
 -- has_channels, warnings. perf has the file's form, every setting there
--- and valid: { tg = { [0] = { bank = 0, voice = 1, channel = 1, ...,
+-- and valid: { tg = { { bank = 0, voice = 1, channel = 1, ...,
 -- pitch_bend = { range = 2, step = 0 }, ... }, ... }, effects = the
 -- effects table or nil, midi_thru = { from, to }, scripts = the file's
--- scripts table or nil }. TGs 0..tg_count-1 are read (tg[0] is the file's
--- first). has_channels is true if any TG has a MIDI channel. step, if
+-- scripts table or nil }. TGs 1..tg_count are read. has_channels is true if any TG has a MIDI channel. step, if
 -- given, is called after each TG (to yield).
 function M.parse(root, tg_count, step)
 	local perf = { tg = {} }
 	local has_channels = false
 	local warnings = {}
 	local tgs = type(root.tg) == "table" and root.tg or {}
-	for t = 0, tg_count - 1 do
+	for t = 1, tg_count do
 		local tg = {}
-		local where = ("tg[%d]."):format(t + 1)
-		local file = type(tgs[t + 1]) == "table" and tgs[t + 1] or {}
+		local where = ("tg[%d]."):format(t)
+		local file = type(tgs[t]) == "table" and tgs[t] or {}
 		if type(file.voice_data) == "table" then	-- a voice table: as hex
 			local v, err = require("patch").from_table(file.voice_data)
 			local copy = {}
@@ -373,17 +372,17 @@ local function item_text(item)
 	return item[1] .. " = " .. value_text(v) .. ","
 end
 
--- The text of a performance file for TGs 0..tg_count-1 (tools/ini2lua.py
+-- The text of a performance file for TGs 1..tg_count (tools/ini2lua.py
 -- writes the same), with scripts = extra if extra has anything in it.
 -- step, if given, is called after each TG (to yield).
 function M.serialize(perf, tg_count, extra, step)
 	local out = { "-- MiniDexed performance", "return {", "\ttg = {" }
-	for t = 0, tg_count - 1 do
+	for t = 1, tg_count do
 		local list = items(M.tg_schema, perf.tg[t])
 		if #list == 0 then
-			out[#out + 1] = ("\t\t{},\t-- TG %d"):format(t + 1)
+			out[#out + 1] = ("\t\t{},\t-- TG %d"):format(t)
 		else
-			out[#out + 1] = ("\t\t{\t-- TG %d"):format(t + 1)
+			out[#out + 1] = ("\t\t{\t-- TG %d"):format(t)
 			for _, item in ipairs(list) do
 				out[#out + 1] = "\t\t\t" .. item_text(item)
 			end

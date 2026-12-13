@@ -30,7 +30,7 @@ function M.install(H, E)
 		},
 		voice_name = {		-- the voice name of the TG two menus up
 			invalid = VoiceNameInvalid, size = require("voices").NameSize,
-			title = function(tg) return "Name", "TG" .. (tg + 1) end,
+			title = function(tg) return "Name", "TG" .. tg end,
 			initial = function(tg) return voice_name(tg) end,
 		},
 	}
@@ -53,7 +53,7 @@ function M.install(H, E)
 	function H.text(event)
 		local kind = TextKinds[s.parameter]
 		if not kind then return end
-		local tg = s.parameter == "voice_name" and stack_tg(2) or 0
+		local tg = s.parameter == "voice_name" and stack_tg(2) or 1
 
 		local position = s.input_position
 		local function char_at(i) return s.input_text:byte(i + 1) or 0 end

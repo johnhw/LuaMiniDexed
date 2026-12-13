@@ -1,7 +1,7 @@
 -- curves.lua: a parameter follows a curve in the audio loop (src/audio/curves.h).
 --
 --   local slot = curves.play {
---       target = "cutoff", tg = 0,                -- tg: per-TG targets
+--       target = "cutoff", tg = 1,                -- tg: per-TG targets
 --       points = { { 0, 0.2 }, { 500, 0.9 }, { 1000, 0.2 } },  -- { ms, value }
 --       interp = "cubic",                         -- "step", "linear", "cubic"
 --       loop = true,                              -- else it holds the last value
@@ -58,11 +58,11 @@ local function arrays(points)
 	return n, times, values
 end
 
--- The target's id and the tg it is given (an effect parameter's ids),
--- or nil
+-- The target's id and the tg C++ is given (the engine's TG index; an
+-- effect parameter's ids), or nil
 local function target_id(target, tg)
-	if type(target) == "number" then return target, tg or 0 end
-	if M.Targets[target] then return M.Targets[target], tg or 0 end
+	if type(target) == "number" then return target, (tg or 1) - 1 end
+	if M.Targets[target] then return M.Targets[target], (tg or 1) - 1 end
 	local e, p = tostring(target):match("^([%w_]+)%.([%w_]+)$")
 	local effect, param = require("fx").find(e, p)
 	if param then return M.TargetFX, effect.id * 256 + param.id end

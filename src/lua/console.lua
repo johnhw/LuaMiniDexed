@@ -176,7 +176,7 @@ commands.stats = { function()
 	    g.temperature, g.clock, g.most,
 	    not g.on and "off" or g.slowed and "slowed" or "on", g.voices)
 	local synth, tgs = require "synth", {}
-	for tg = 0, native.md_tg_count() - 1 do
+	for tg = 1, native.md_tg_count() do
 		local sounding, down = synth.voice_count(tg)
 		if sounding > 0 or down > 0 then tgs[#tgs + 1] = ("%d:%d/%d"):format(tg, sounding, down) end
 	end

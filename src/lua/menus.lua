@@ -336,7 +336,7 @@ function M.build(E)
 	}
 
 	Main = {}
-	for tg = 0, N.md_tg_max() - 1 do Main[#Main + 1] = submenu("TG" .. (tg + 1), TGMenu, tg) end
+	for tg = 1, N.md_tg_max() do Main[#Main + 1] = submenu("TG" .. tg, TGMenu, tg) end
 	for _, it in ipairs(list {
 		{ name = "Effects", handler = H.menu, menu = Effects, param = 0, when = multi },
 		item("Master Volume", H.master_volume),

@@ -56,7 +56,7 @@ local Mod = {
 -- [tg] = { bank, bank_msb, program, volume, pan, master_tune, cutoff,
 -- resonance, channel, prev_channel, reverb_send, pb_range, pb_step,
 -- porta_mode, porta_gliss, porta_time, mono, mw_range, mw_target, ...,
--- note_low, note_high, note_shift }, for every TG (0 .. md_tg_max() - 1)
+-- note_low, note_high, note_shift }, for every TG (1 .. md_tg_max())
 local tgs = {}
 M.tgs = tgs
 local globals = {}			-- [parameter] = value
@@ -117,7 +117,7 @@ M.initial = {
 
 local function init_state()
 	active = N.md_tg_count()
-	for tg = 0, N.md_tg_max() - 1 do
+	for tg = 1, N.md_tg_max() do
 		local s = {}
 		for k, v in pairs(M.initial) do s[k] = v end
 		tgs[tg] = s
@@ -149,7 +149,7 @@ end
 
 -- The state of tg if it is active (C++'s setters ignore the others)
 local function state(tg)
-	if tg >= active then return nil end
+	if tg > active then return nil end
 	return tgs[tg]
 end
 
@@ -485,19 +485,19 @@ local function program_change(tg, program)
 end
 
 function M.md_bank_select(tg, bank)
-	if tg < N.md_tg_max() then bank_select(tg, bank) end
+	if tgs[tg] then bank_select(tg, bank) end
 end
 
 function M.md_bank_msb(tg, msb)
-	if tg < active then bank_msb(tg, msb) end
+	if state(tg) then bank_msb(tg, msb) end
 end
 
 function M.md_bank_lsb(tg, lsb)
-	if tg < active then bank_lsb(tg, lsb) end
+	if state(tg) then bank_lsb(tg, lsb) end
 end
 
 function M.md_program(tg, program)
-	if tg < N.md_tg_max() then program_change(tg, program) end
+	if tgs[tg] then program_change(tg, program) end
 end
 
 -- The name of the voice in slot (0-31) of a bank, as the bank has it
@@ -583,7 +583,7 @@ function M.boot(cfg)
 	fx.configure(cfg)
 	M.md_global_set(M.G.PerformanceSelectChannel,
 			channels.from_file(cfg.performance.select_channel))
-	for tg = 0, active - 1 do
+	for tg = 1, active do
 		local s = tgs[tg]
 		M.md_volume(tg, d.volume)
 		M.md_expression(tg, d.expression)
@@ -750,7 +750,7 @@ end
 -- to compare two runs
 function M.dump()
 	local lines = {}
-	for tg = 0, N.md_tg_max() - 1 do
+	for tg = 1, N.md_tg_max() do
 		local s = tgs[tg]
 		local v = {}
 		for _, name in ipairs(M.Names) do v[#v + 1] = get(s, aliases[name] or name) end
@@ -765,11 +765,11 @@ function M.dump()
 	for _, name in ipairs(M.Globals) do g[#g + 1] = globals[name] end
 	lines[#lines + 1] = "globals " .. table.concat(g, " ")
 	-- the engine's own state: what no parameter shows
-	for tg = 0, N.md_tg_count() - 1 do
+	for tg = 1, N.md_tg_count() do
 		N.test.md_test_engine(tg, engine_buf, 512)
 		lines[#lines + 1] = ("engine tg%d %s"):format(tg, ffi.string(engine_buf))
 	end
-	N.test.md_test_engine(-1, engine_buf, 512)
+	N.test.md_test_engine(0, engine_buf, 512)
 	lines[#lines + 1] = "engine " .. ffi.string(engine_buf)
 	return lines
 end
@@ -787,12 +787,12 @@ function M.voice_count(tg)
 	return sounding, voice_down[0]
 end
 
--- Voice i of a TG (0 up to md_voices(0)): { note (-1: not in use), down,
+-- Voice i of a TG (1 up to md_voices(0)): { note (-1: not in use), down,
 -- sustained, sounding, level (log2, 0 silent: 1 is 6 dB), gain and pitch
 -- (semitones): its own (expression.lua) }, or nil
 local voice_info = ffi.new("md_voice")
 function M.voice_info(tg, i)
-	if N.md_voice_info(tg, i, voice_info) == 0 then return nil end
+	if N.md_voice_info(tg, i - 1, voice_info) == 0 then return nil end
 	local v = voice_info
 	return { note = v.note, down = v.down ~= 0, sustained = v.sustained ~= 0,
 		 sounding = v.sounding ~= 0, level = v.level, gain = v.gain, pitch = v.pitch }

@@ -53,7 +53,7 @@ function M.install(H, E)
 		else
 			set_limits(tg, key, math.max(key, st.note_high))
 			local ch = S.channel(tg)
-			for t = 0, s.tgs - 1 do
+			for t = 1, s.tgs do
 				local o = S.tg_state(t)
 				local och = S.channel(t)
 				if t ~= tg and (och == ch or och == Omni or ch == Omni) and och ~= Disabled
@@ -85,7 +85,7 @@ function M.install(H, E)
 				return
 			end
 			local st = S.tg_state(tg)
-			display("TG" .. (tg + 1), item_name(),
+			display("TG" .. tg, item_name(),
 				learning and "Play a key" or F.note(st.note_low) .. ".." .. F.note(st.note_high),
 				false, false)
 			return
@@ -122,10 +122,10 @@ function M.install(H, E)
 		if not value then return end
 		value = st[n[1]]
 		if learning and learning.param == s.parameter and learning.tg == tg then
-			display("TG" .. (tg + 1), item_name(), "Play a key", false, false)
+			display("TG" .. tg, item_name(), "Play a key", false, false)
 			return
 		end
-		display("TG" .. (tg + 1), item_name(), n[3] and n[3](value) or tostring(value),
+		display("TG" .. tg, item_name(), n[3] and n[3](value) or tostring(value),
 			value > p.min, value < p.max)
 	end
 end

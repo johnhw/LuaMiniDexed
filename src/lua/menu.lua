@@ -149,7 +149,7 @@ end
 -- menus are wherever menus.lua puts them in the main menu)
 local function tg_shortcut(event)
 	local tg = s.stack_parameter[1] + (event == PressAndStepDown and -1 or 1)
-	local i = tg >= 0 and tg < s.tgs and index_of(Main, TGMenu, tg)
+	local i = tg >= 1 and tg <= s.tgs and index_of(Main, TGMenu, tg)
 	if i then
 		s.stack_selection[0] = i
 		s.stack_item[1] = i
@@ -206,7 +206,7 @@ M.handlers = H
 
 local function is_main_tg_unused(menu, i)
 	local it = at(menu, i)
-	return it.menu == TGMenu and it.param >= s.tgs and it.param < N.md_tg_max()
+	return it.menu == TGMenu and it.param > s.tgs and it.param <= N.md_tg_max()
 end
 
 function H.menu(event)
@@ -315,7 +315,7 @@ function H.voice_bank(event)
 		return
 	end
 
-	display("TG" .. (tg + 1), item_name(),
+	display("TG" .. tg, item_name(),
 		(value + 1) .. "=" .. S.bank_name(value),
 		value > 0, value < MaxVoiceBank)
 end
@@ -385,7 +385,7 @@ function H.program(event)
 
 	local bank = S.get(tg, "bank")
 	local left = pad3(bank + 1) .. ":" .. pad3(value + 1)
-	local label = "TG" .. (tg + 1)
+	local label = "TG" .. tg
 	local pad = 0
 	if columns > #left + #label then pad = columns - (#left + #label) end
 	display(left .. string.rep(" ", pad) .. label, "", voice_name(tg),
@@ -394,11 +394,11 @@ end
 
 local function tg_parameter(event, tg, param)
 	local p = M.TGParameters[param]
-	learn.target { kind = "tg", tg = tg, param = param, name = "TG" .. (tg + 1) .. " " .. item_name() }
+	learn.target { kind = "tg", tg = tg, param = param, name = "TG" .. tg .. " " .. item_name() }
 	local value = edit(event, p, S.get(tg, param),
 		function(v) tg_set(tg, param, v) end, tg_shortcut)
 	if not value then return end
-	display("TG" .. (tg + 1), item_name(),
+	display("TG" .. tg, item_name(),
 		format_value(M.TGParameters, param, S.get(tg, param)),
 		value > p.min, value < p.max)
 end
@@ -505,12 +505,12 @@ function H.voice(event)
 	local param = s.parameter
 	local p = M.VoiceParameters[param]
 	learn.target { kind = "voice", tg = tg, op = NoOP, param = param,
-		       name = "TG" .. (tg + 1) .. " " .. item_name() }
+		       name = "TG" .. tg .. " " .. item_name() }
 	local value = edit(event, p, S.md_voice_param_get(tg, NoOP, param),
 		function(v) S.md_voice_param_set(tg, NoOP, param, v) end, tg_shortcut)
 	if not value then return end
 
-	display("TG" .. (tg + 1), item_name(), format_value(M.VoiceParameters, param, value),
+	display("TG" .. tg, item_name(), format_value(M.VoiceParameters, param, value),
 		value > p.min, value < p.max)
 end
 
@@ -525,7 +525,7 @@ function H.op(event)
 	local param = s.parameter
 	local p = M.OPParameters[param]
 	learn.target { kind = "voice", tg = tg, op = op, param = param,
-		       name = ("TG%d OP%d %s"):format(tg + 1, op + 1, item_name()) }
+		       name = ("TG%d OP%d %s"):format(tg, op + 1, item_name()) }
 	local value = edit(event, p, S.md_voice_param_get(tg, op, param),
 		function(v) S.md_voice_param_set(tg, op, param, v) end, op_shortcut)
 	if not value then return end
@@ -770,7 +770,7 @@ local function show_voice_edit(tg, offset, value)
 		or (op ~= NoOP and it.handler == H.op and s.stack_parameter[s.depth - 1] == op)) then
 		return			-- on the screen: redrawn
 	end
-	M.message("TG" .. (tg + 1) .. (op ~= NoOP and " OP" .. (op + 1) or ""), names[param],
+	M.message("TG" .. tg .. (op ~= NoOP and " OP" .. (op + 1) or ""), names[param],
 		  format_value(params, param, value))
 end
 
@@ -813,7 +813,7 @@ function H.device(event)
 	for i, name in ipairs(names) do
 		if name == text then index = i end
 	end
-	display("TG" .. (tg + 1), item_name(), text == "" and "Any" or text,
+	display("TG" .. tg, item_name(), text == "" and "Any" or text,
 		index > 1, index < #names)
 end
 
@@ -840,7 +840,7 @@ function H.response(event)
 	for i, name in ipairs(response.Shapes) do
 		if name == text then index = i end
 	end
-	display("TG" .. (tg + 1), item_name(), index > 0 and (ShapeNames[text] or text) or "Custom",
+	display("TG" .. tg, item_name(), index > 0 and (ShapeNames[text] or text) or "Custom",
 		index > 1, index < #response.Shapes)
 end
 
@@ -876,20 +876,20 @@ function H.tg_delay(event)
 		return
 	end
 	h = math.floor(st.delay * 100 + 0.5)
-	display("TG" .. (tg + 1), item_name(), delay_text(h), h > 0, h < max)
+	display("TG" .. tg, item_name(), delay_text(h), h > 0, h < max)
 end
 
 -- All TGs at once: the value shown is TG1's
 function H.all(event)
 	local param = s.parameter
 	local p = M.TGParameters[param]
-	local value = edit(event, p, S.get(0, param), function(v)
-		for t = 0, s.tgs - 1 do S.set(t, param, v) end
+	local value = edit(event, p, S.get(1, param), function(v)
+		for t = 1, s.tgs do S.set(t, param, v) end
 	end)
 	flush()
 	if not value then return end
 	display("All TGs", item_name(),
-		format_value(M.TGParameters, param, S.get(0, param)),
+		format_value(M.TGParameters, param, S.get(1, param)),
 		value > p.min, value < p.max)
 end
 
@@ -901,21 +901,21 @@ function H.all_voice(event)
 	end
 	if event == StepDown or event == StepUp then
 		if s.parameter == "voice" then
-			step_program_skip(0, event == StepUp)
+			step_program_skip(1, event == StepUp)
 		else
-			tg_set(0, "bank", S.md_bank_next(S.get(0, "bank"),
+			tg_set(1, "bank", S.md_bank_next(S.get(1, "bank"),
 							       event == StepUp and 1 or 0))
-			tg_set(0, "program", S.get(0, "program"))
+			tg_set(1, "program", S.get(1, "program"))
 		end
-		for t = 1, s.tgs - 1 do
-			S.set(t, "bank", S.get(0, "bank"))
-			S.set(t, "program", S.get(0, "program"))
+		for t = 2, s.tgs do
+			S.set(t, "bank", S.get(1, "bank"))
+			S.set(t, "program", S.get(1, "program"))
 		end
 		flush()
-		require("midi").send_program(0)
+		require("midi").send_program(1)
 	end
-	local bank, program = S.get(0, "bank"), S.get(0, "program")
-	local text = s.parameter == "voice" and voice_name(0) or S.bank_name(bank)
+	local bank, program = S.get(1, "bank"), S.get(1, "program")
+	local text = s.parameter == "voice" and voice_name(1) or S.bank_name(bank)
 	display("All TGs", pad3(bank + 1) .. ":" .. pad3(program + 1), text, true, true)
 end
 
@@ -934,7 +934,7 @@ function H.store(event)
 		local ok, err = S.store_voice(tg, s.store_bank, s.store_slot)
 		if not ok then print("menu: store: " .. tostring(err)) end
 		flush()			-- the redraw it asks for, before the message
-		display("TG" .. (tg + 1), ok and "Stored" or "Error",
+		display("TG" .. tg, ok and "Stored" or "Error",
 			pad3(s.store_bank + 1) .. ":" .. pad3(s.store_slot + 1) .. " " .. voice_name(tg),
 			false, false)
 		start_timer(function() handle(Back) end)
@@ -942,7 +942,7 @@ function H.store(event)
 	elseif event ~= UpdateParameter then
 		return
 	end
-	display("TG" .. (tg + 1), item_name(),
+	display("TG" .. tg, item_name(),
 		pad3(s.store_bank + 1) .. ":" .. pad3(s.store_slot + 1) .. " "
 			.. S.bank_voice_name(s.store_bank, s.store_slot),
 		s.store_slot > 0, s.store_slot < VoicesPerBank - 1)
@@ -990,12 +990,12 @@ end
 
 function H.randomize(event)
 	local all = s.parameter == "every_tg"
-	local label = all and "Every TG" or "TG" .. (stack_tg(2) + 1)
+	local label = all and "Every TG" or "TG" .. stack_tg(2)
 	if event == Update or event == UpdateParameter then
 		s.confirm = false
 	elseif event == Select then
 		if all then
-			for t = 0, s.tgs - 1 do randomize_voice(t) end
+			for t = 1, s.tgs do randomize_voice(t) end
 		else
 			randomize_voice(stack_tg(2))
 		end
@@ -1083,7 +1083,7 @@ local function current_tg()
 		local it = at(Main, s.stack_selection[0])
 		if it and it.menu == TGMenu then return it.param end
 	end
-	return 0
+	return 1
 end
 
 local function perf_select_channel_on()
@@ -1098,7 +1098,7 @@ local function pgm_up_down(event)
 		perfs.select(value)
 	else
 		local tg = current_tg()
-		if tg < s.tgs then
+		if tg <= s.tgs then
 			step_program_skip(tg, event == PgmUp)
 			require("midi").send_program(tg)
 		end
@@ -1112,7 +1112,7 @@ local function bank_up_down(event)
 		change_perf_bank(bank)
 	else
 		local tg = current_tg()
-		if tg < s.tgs then
+		if tg <= s.tgs then
 			local bank = S.get(tg, "bank")
 			tg_set(tg, "bank", S.md_bank_next(bank, event == BankUp and 1 or 0))
 			require("midi").send_program(tg)
@@ -1125,9 +1125,9 @@ local function tg_up_down(event)
 
 	local tg = current_tg()
 	if event == TGDown then
-		if tg > 0 then tg = tg - 1 end
+		if tg > 1 then tg = tg - 1 end
 	else
-		if tg < s.tgs - 1 then tg = tg + 1 end
+		if tg < s.tgs then tg = tg + 1 end
 	end
 
 	local i = index_of(Main, TGMenu, tg)
@@ -1142,9 +1142,9 @@ end
 local function home()
 	if s.tgs == 1 then
 		-- Home is the TG1 menu if there is only one TG
-		local i = index_of(Main, TGMenu, 0) or 0
+		local i = index_of(Main, TGMenu, 1) or 0
 		s.parent, s.current = Main, TGMenu
-		s.item, s.selection, s.parameter, s.depth = i, 0, 0, 1
+		s.item, s.selection, s.parameter, s.depth = i, 0, 1, 1
 		s.stack_parent[0], s.stack_menu[0] = Root, Main
 		s.stack_item[0], s.stack_selection[0], s.stack_parameter[0] = 0, i, 0
 	else

@@ -147,10 +147,10 @@ local function set_value(_, steps, arg)
 	local n = path:match("^tg(%d+)%.")
 	if n then
 		path = path:sub(#n + 4)
-		tgs[1] = tonumber(n) - 1
+		tgs[1] = tonumber(n)
 	else
 		path = path:gsub("^all%.", "")
-		for tg = 0, N.md_tg_count() - 1 do tgs[#tgs + 1] = tg end
+		for tg = 1, N.md_tg_count() do tgs[#tgs + 1] = tg end
 	end
 	-- a performance control (as its MIDI CC sets it, 0-127): "sustain=127"
 	-- (a TG setting of the same name, "detune", is the setting)

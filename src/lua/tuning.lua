@@ -166,7 +166,7 @@ end
 
 function M.set(hz, tg)
 	if tg == nil then
-		for t = 0, N.md_tg_count() - 1 do M.set(hz, t) end
+		for t = 1, N.md_tg_count() do M.set(hz, t) end
 		return
 	end
 	if hz then
@@ -219,7 +219,7 @@ end
 
 -- Every active TG gets the changed table (nil entries: unchanged)
 local function apply_changes(changes)
-	for tg = 0, N.md_tg_count() - 1 do
+	for tg = 1, N.md_tg_count() do
 		local t = M.get(tg)
 		for n, hz in pairs(changes) do t[n] = hz end
 		for n = 1, 127 do		-- kept ascending

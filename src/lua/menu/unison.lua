@@ -31,7 +31,7 @@ function M.install(H, E)
 
 	local function apply_unison(tg)
 		local u = s.unison[tg]
-		local n = math.min(u.voices, s.tgs - tg)
+		local n = math.min(u.voices, s.tgs - tg + 1)
 		N.md_tg_voice(tg, unison_voice)
 		local st = S.tg_state(tg)
 		for i = 0, n - 1 do
@@ -58,13 +58,13 @@ function M.install(H, E)
 		local u = s.unison[tg] or { voices = 1, detune = 0, spread = 0 }
 		s.unison[tg] = u
 		local n = UnisonItems[s.parameter]
-		local p = { min = n[2], max = n[3] or math.min(M.Voices, s.tgs - tg), step = 1 }
+		local p = { min = n[2], max = n[3] or math.min(M.Voices, s.tgs - tg + 1), step = 1 }
 		local value = edit(event, p, u[n[1]], function(v)
 			u[n[1]] = v
 			apply_unison(tg)
 		end, tg_shortcut)
 		if not value then return end
-		display("TG" .. (tg + 1), item_name(), tostring(u[n[1]]), value > p.min, value < p.max)
+		display("TG" .. tg, item_name(), tostring(u[n[1]]), value > p.min, value < p.max)
 	end
 end
 

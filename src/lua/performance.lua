@@ -288,7 +288,7 @@ local function quiet()
 		midi.panic()
 		N.md_fx_clear()
 	else
-		for t = 0, N.md_tg_count() - 1 do midi.reset_controllers(t) end
+		for t = 1, N.md_tg_count() do midi.reset_controllers(t) end
 	end
 end
 
@@ -336,12 +336,12 @@ local Special = {
 	  get = function(t) return midi().tg_device_text(t) end },
 	{ "voice_data",
 	  set = function(t, text)
-		if text == "" or t >= N.md_tg_count() then return end
+		if text == "" or t > N.md_tg_count() then return end
 		local v = voice_from_text(text)
 		if v then
 			S.md_voice_load(t, v)
 		else
-			print(("performance: TG%d voice_data is not 156 hex bytes: ignored"):format(t + 1))
+			print(("performance: TG%d voice_data is not 156 hex bytes: ignored"):format(t))
 		end
 	  end,
 	  get = tg_voice_text },
@@ -354,7 +354,7 @@ do
 		for i, source in ipairs(response.Sources) do
 			local ok, err = response.set(t, source, (select(i, ...)))
 			if not ok then
-				print(("performance: TG%d %s response: %s: linear"):format(t + 1, source, err))
+				print(("performance: TG%d %s response: %s: linear"):format(t, source, err))
 				response.set(t, source, "linear")
 			end
 		end
@@ -417,7 +417,7 @@ function M.set_tg(t, path, v)
 	local value = perf.check(path, v)
 	if value == nil then return nil, ("%s: %s is not a value of it"):format(path, tostring(v)) end
 	local state = S.tg_state(t)
-	if not state then return nil, ("TG%d is not playing"):format(t + 1) end
+	if not state then return nil, ("TG%d is not playing"):format(t) end
 	local b, i = e[1], e[2]
 	local values = { b.get(t, state) }
 	values[i] = perf.memory(path, value)
@@ -463,7 +463,7 @@ end
 -- LoadPerformanceParameters, one TG per step
 local function apply(p)
 	quiet()
-	for t = 0, N.md_tg_max() - 1 do
+	for t = 1, N.md_tg_max() do
 		apply_tg(t, p.tg[t])
 		yield("apply TG")
 	end
@@ -525,10 +525,10 @@ end
 
 -- If no active TG has a MIDI channel, TG 1 goes to omni
 local function ensure_playable()
-	for t = 0, N.md_tg_count() - 1 do
+	for t = 1, N.md_tg_count() do
 		if S.channel(t) ~= Disabled then return end
 	end
-	S.md_midi_channel(0, Omni)
+	S.md_midi_channel(1, Omni)
 end
 
 -- Loads a performance file and applies it to the TGs. A file that
@@ -575,7 +575,7 @@ end
 -- called after each TG (to yield).
 local function gather(step)
 	local p = { tg = {} }
-	for t = 0, N.md_tg_count() - 1 do
+	for t = 1, N.md_tg_count() do
 		p.tg[t] = gather_tg(t)
 		if step then step() end
 	end
