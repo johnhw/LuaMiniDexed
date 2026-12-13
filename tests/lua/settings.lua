@@ -1,4 +1,4 @@
--- Test of changing settings while running (config.set, main.live_settings)
+-- Test of changing settings while running (config.set, and the modules' config.on_change)
 -- and of checkpoints keeping them. Run with the console command "test
 -- settings".
 --

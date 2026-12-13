@@ -201,9 +201,10 @@ M.boot = {
 	end },
 	{ "cpuguard", function(cfg)	-- engine.cpu_guard: fewer notes while the CPU is slowed
 		if cfg.engine.cpu_guard then require("cpuguard").start(cfg) end
-	end },
-	{ "live", function()		-- the settings config.set applies at once
-		M.live_settings()
+		config.on_change("engine.cpu_guard", function(c)	-- (applied at once)
+			local cpuguard = require "cpuguard"
+			if c.engine.cpu_guard then cpuguard.start(c) else cpuguard.stop() end
+		end)
 	end },
 	{ "profile", function(cfg)	-- debug.profile: the longest audio chunk
 		if cfg.debug.profile then
@@ -215,48 +216,6 @@ M.boot = {
 		end
 	end },
 }
-
--- The settings that apply at once when they change (config.set): the
--- modules read them again. The others (the sound device, the TG count,
--- the displays, the pins C++ reads...) apply from the next boot.
-function M.live_settings()
-	local N = require "native"
-	local fx = require "fx"
-	local on = config.on_change
-	on({ "midi.thru", "midi.program_change", "midi.program_out",
-	     "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led" },
-	   midi.configure)
-	on("midi.cc", function(cfg)	-- the TGs' CCs, and the MIDI buttons
-		midi.configure(cfg)
-		ui.configure(cfg)
-	end)
-	on({ "midi.expand_pc_across_banks", "midi.auto_voice_dump_on_pc",
-	     "midi.headerless_sysex_voices", "sound.compressor" }, synth.configure)
-	on({ "reverb", "delay", "chorus", "eq" }, function(cfg)
-		local over = fx.overrides()	-- the performance's own values stay
-		fx.configure(cfg)
-		fx.apply(over)
-	end)
-	on("sound.master_volume", function(cfg) N.md_master_volume(cfg.sound.master_volume / 127) end)
-	on("sound.effects_route", function(cfg)
-		local ok, err = fx.route(cfg.sound.effects_route or fx.DefaultRoute)
-		if not ok then print("sound.effects_route: " .. err) end
-	end)
-	on("controls", ui.configure)
-	on("performance.select_channel", function(cfg)
-		synth.md_global_set(synth.G.PerformanceSelectChannel,
-				    require("channels").from_file(cfg.performance.select_channel))
-	end)
-	on("performance.select_to_load", function() end)	-- the menus read it as they go
-	on("performance.fade_ms", function(cfg) performance.fade_ms = cfg.performance.fade_ms end)
-	on({ "display.midi_activity", "display.show_midi_edits" }, menu.configure)
-	on("tuning", function(cfg) require("tuning").start(cfg) end)
-	on("debug.log", function(cfg) require("logging").set(cfg.debug.log) end)
-	on("engine.cpu_guard", function(cfg)
-		local cpuguard = require "cpuguard"
-		if cfg.engine.cpu_guard then cpuguard.start(cfg) else cpuguard.stop() end
-	end)
-end
 
 -- SD:/lua/startup.lua, if it exists, runs before the boot steps: it may
 -- change them (M.boot). An error in it is logged and the boot goes on.

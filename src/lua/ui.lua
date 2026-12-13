@@ -210,4 +210,7 @@ function M.start(cfg)
 	events.on("raw", raw)
 end
 
+-- The settings this module applies at once when they change (config.set)
+config.on_change("controls", M.configure)
+
 return M

@@ -503,8 +503,8 @@ print(config.get("reverb.size"), config.changes())
 ```
 
 A module whose settings can change at once registers a handler,
-`config.on_change({ "mysection" }, function(cfg, path) ... end)`. `main.lua`'s
-`live_settings` lists the built-in ones.
+`config.on_change({ "mysection" }, function(cfg, path) ... end)`, next to the code
+that reads them: each built-in module does so at its end.
 
 ```lua
 local checkpoint = require "checkpoint"

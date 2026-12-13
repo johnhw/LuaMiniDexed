@@ -802,4 +802,10 @@ function M.voice_info(tg, i)
 		 sounding = v.sounding ~= 0, level = v.level, gain = v.gain, pitch = v.pitch }
 end
 
+-- The settings this module applies at once when they change (config.set)
+local on_change = require("config").on_change
+on_change({ "midi.expand_pc_across_banks", "midi.auto_voice_dump_on_pc",
+	    "midi.headerless_sysex_voices", "sound.compressor" }, M.configure)
+on_change("sound.master_volume", function(cfg) N.md_master_volume(cfg.sound.master_volume / 127) end)
+
 return M

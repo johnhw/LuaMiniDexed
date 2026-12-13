@@ -316,4 +316,16 @@ function M.route(steps)
 	return true
 end
 
+-- The settings this module applies at once when they change (config.set)
+local on_change = require("config").on_change
+on_change({ "reverb", "delay", "chorus", "eq" }, function(cfg)
+	local over = M.overrides()	-- the performance's own values stay
+	M.configure(cfg)
+	M.apply(over)
+end)
+on_change("sound.effects_route", function(cfg)
+	local ok, err = M.route(cfg.sound.effects_route or M.DefaultRoute)
+	if not ok then print("sound.effects_route: " .. err) end
+end)
+
 return M

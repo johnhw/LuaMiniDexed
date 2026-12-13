@@ -1542,4 +1542,7 @@ function M.start(cfg)
 	end)
 end
 
+-- The settings this module applies at once when they change (config.set)
+require("config").on_change({ "display.midi_activity", "display.show_midi_edits" }, M.configure)
+
 return M

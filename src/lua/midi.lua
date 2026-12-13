@@ -841,4 +841,13 @@ function M.start(cfg)
 	M.configure(cfg)
 end
 
+-- The settings this module applies at once when they change (config.set)
+local on_change = require("config").on_change
+on_change({ "midi.thru", "midi.program_change", "midi.program_out",
+	    "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led" }, M.configure)
+on_change("midi.cc", function(cfg)	-- the TGs' CCs, and the MIDI buttons
+	M.configure(cfg)
+	ui.configure(cfg)
+end)
+
 return M

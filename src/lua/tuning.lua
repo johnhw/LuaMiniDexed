@@ -280,4 +280,7 @@ function M.start(cfg)
 	if cfg.tuning.offset ~= 0 then M.offset(cfg.tuning.offset) end
 end
 
+-- The settings this module applies at once when they change (config.set)
+require("config").on_change("tuning", M.start)
+
 return M

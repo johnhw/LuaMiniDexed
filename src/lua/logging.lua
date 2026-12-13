@@ -56,4 +56,7 @@ function M.save(path)
 	return true
 end
 
+-- The settings this module applies at once when they change (config.set)
+config.on_change("debug.log", function(cfg) M.set(cfg.debug.log) end)
+
 return M

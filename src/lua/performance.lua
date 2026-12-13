@@ -775,4 +775,14 @@ function M.start(cfg)
 	M.fade_ms = cfg.performance.fade_ms
 end
 
+-- The settings this module applies at once when they change (config.set)
+local on_change = require("config").on_change
+on_change("performance.select_channel", function(cfg)
+	local synth = require "synth"
+	synth.md_global_set(synth.G.PerformanceSelectChannel,
+			    require("channels").from_file(cfg.performance.select_channel))
+end)
+on_change("performance.select_to_load", function() end)	-- the menus read it as they go
+on_change("performance.fade_ms", function(cfg) M.fade_ms = cfg.performance.fade_ms end)
+
 return M
