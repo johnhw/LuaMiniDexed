@@ -85,8 +85,8 @@ Enter selects, left arrow or Esc goes back, Home goes to the top, Page Up/Down
 change program, Tab changes TG, and keypad +/- set the master volume. The
 other keys play notes.
 
-MIDI CCs 46-56 work the menus from a controller too (see `controls.midi_buttons`
-in [configuring.md](configuring.md)).
+MIDI CCs 46-56 work the menus from a controller too (see `midi.cc` in
+[configuring.md](configuring.md)).
 
 ## 5. Getting more voices and performances
 

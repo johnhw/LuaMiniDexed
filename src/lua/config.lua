@@ -88,8 +88,7 @@ M.sections = {
 --            "pin" (a GPIO pin, 1-53); "i2c" (an I2C address, 0x03-0x77);
 --            "channel" (a MIDI channel: 1-16, "omni" or "off"; the
 --              channels choices those it may be); "ip" (a string
---              "a.b.c.d" or { a, b, c, d }); "cc_lists" (midi.system_cc);
---              "cc_map" (midi.cc);
+--              "a.b.c.d" or { a, b, c, d }); "cc_map" (midi.cc);
 --            "thru", "route", "buttons", "encoders" (the lists below);
 --            "cents" (-2400..2400)
 --   default: nil means none (no pin, no address: the hardware is not
@@ -98,30 +97,26 @@ M.sections = {
 --   comment: what it is, for src/config/minidexed.lua (which
 --            tools/ini2lua.py writes from these rows, ranges and all)
 --
--- The controls' defaults: the menu encoder (a KY-040) with its switch, and
--- the MIDI buttons that drive the menus
+-- The controls' default: the menu encoder (a KY-040) with its switch
 local MENU_ENCODERS = {
 	{ clock = 10, data = 9, turn = "menu", switch = 11, press_turn = "menu_press",
 	  click = "select", double_click = "home", long_press = "back",
 	  hold = "reboot", hold_time = 120000 },
 }
-local MENU_MIDI_BUTTONS = {
-	{ cc = 46, click = "down" }, { cc = 47, click = "up" },
-	{ cc = 48, click = "back" }, { cc = 49, click = "select" },
-	{ cc = 50, click = "home" }, { cc = 51, click = "program_up" },
-	{ cc = 52, click = "program_down" }, { cc = 53, click = "bank_up" },
-	{ cc = 54, click = "bank_down" }, { cc = 55, click = "tg_up" },
-	{ cc = 56, click = "tg_down" },
-}
--- What each CC sets, on a TG's channel (lua/midi.lua resolves the names:
--- a TG setting of the performance file, its path with _ for ., kept to
--- its range; the controllers; sustain, sostenuto, hold; expression; the
--- bank select). CCs 120-127 are the channel mode messages, always.
+-- What each CC does (lua/midi.lua resolves the names): on a TG's channel,
+-- a TG setting of the performance file (by its path, kept to its range),
+-- the controllers, sustain, sostenuto, hold, expression, the bank select;
+-- CCs 46-56 drive the menus (MIDI buttons). CCs 120-127 are the channel
+-- mode messages, always.
 local CC_MAP = {
-	bank_msb = 0, mod_wheel = 1, breath_control = 2, foot_control = 4,
-	portamento_time = 5, volume = 7, pan = 10, expression = 11, bank_lsb = 32,
-	sustain = 64, portamento_mode = 65, sostenuto = 66, hold = 69,
-	resonance = 71, cutoff = 74, reverb_send = 91, detune = 94,
+	[0] = "bank_msb", [1] = "mod_wheel", [2] = "breath_control", [4] = "foot_control",
+	[5] = "portamento.time", [7] = "volume", [10] = "pan", [11] = "expression",
+	[32] = "bank_lsb", [46] = "action:down", [47] = "action:up", [48] = "action:back",
+	[49] = "action:select", [50] = "action:home", [51] = "action:program_up",
+	[52] = "action:program_down", [53] = "action:bank_up", [54] = "action:bank_down",
+	[55] = "action:tg_up", [56] = "action:tg_down", [64] = "sustain",
+	[65] = "portamento.mode", [66] = "sostenuto", [69] = "hold", [71] = "resonance",
+	[74] = "cutoff", [91] = "reverb_send", [94] = "detune",
 }
 local NONE = {}
 local U32 = 4294967295
@@ -198,9 +193,7 @@ M.schema = {
 	{ "midi.ignore_all_notes_off",		"bool",   false },
 	{ "midi.auto_voice_dump_on_pc",		"bool",   false },
 	{ "midi.headerless_sysex_voices",	"bool",   false },
-	{ "midi.cc",				"cc_map", CC_MAP,	"what each CC (0-119) sets on a TG's channel: name = CC or { CC, ... }; the names: lua/midi.lua (CCTargets) or a TG setting, _ for ., e.g. pitch_bend_range" },
-	{ "midi.system_cc",			"cc_lists", NONE,	"CCs that set a TG's volume, pan or detune, one per TG on the channels TGs listen to, e.g. { volume = { 16, 17, 18, 19, 80, 81, 82, 83 } }" },
-	{ "midi.expression_channel",		"channel", "off",	"CC 11 (expression) on this channel sets every TG's", channels = { "off" } },
+	{ "midi.cc",				"cc_map", CC_MAP,	"what each CC (0-119) does, [CC] = what: a TG setting (\"cutoff\", \"pitch_bend.range\"; lua/midi.lua CCTargets) on the TGs of the CC's channel; \"tg3.volume\" (TG 3's) or \"all.expression\" (every TG's) or an effect's (\"reverb.size\") on any channel a TG listens to; \"action:NAME\" or a button { click = \"action\", long_press = ... } on controls.midi_channel" },
 	{ "midi.program_out",			"string", nil,		"a device (e.g. \"ttyS1\") that voice changes made in the menus go out of, as bank select and program change; nil: not sent" },
 
 	{ "performance.select_channel",		"channel", "off",	"program changes on this channel select performances (off: they select voices)" },
@@ -243,11 +236,10 @@ M.schema = {
 
 	{ "controls.double_click",		"number", 400,		"ms", min = 10, max = 5000 },
 	{ "controls.long_press",		"number", 400,		"ms", min = 10, max = 5000 },
-	{ "controls.midi_channel",		"channel", "omni",	"the MIDI buttons' channel" },
-	{ "controls.midi_notes",		"bool",   false,	"MIDI buttons are notes (note on is pressed), not CCs" },
+	{ "controls.midi_channel",		"channel", "omni",	"the channel of midi.cc's actions and buttons" },
+	{ "controls.midi_notes",		"bool",   false,	"midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs" },
 	{ "controls.encoders",			"encoders", MENU_ENCODERS, "rotary encoders (8 at most): each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter" },
 	{ "controls.buttons",			"buttons", NONE,	"GPIO buttons, e.g. { pin = 5, click = \"mute\", long_press = \"tune_reset\" }; hold (with hold_time, ms) fires once when held that long" },
-	{ "controls.midi_buttons",		"buttons", MENU_MIDI_BUTTONS, "MIDI buttons: a CC (or note) number on midi_channel each" },
 
 	{ "network.enabled",			"bool",   false },
 	{ "network.type",			"choice", "wlan",	"wlan or ethernet", choices = { "wlan", "ethernet" } },
@@ -305,10 +297,23 @@ M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }	-- (md_
 M.ReverbTypes = { plate = 0, dattorro = 1 }		-- (reverb.type, fx.lua)
 local DETENTS = { full = 4, half = 2, quarter = 1 }
 M.ThruRoutes = 8		-- (CMIDIDevice::ThruRoutes)
-M.SystemCCs = { "volume", "pan", "detune" }	-- (midi.system_cc)
 
 ---------------------------------------------------------------------------
 -- Checking values
+
+local function copy(v)
+	if type(v) ~= "table" then return v end
+	local t = {}
+	for k, x in pairs(v) do t[k] = copy(x) end
+	return t
+end
+
+local function same(a, b)
+	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+	for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+	for k in pairs(b) do if a[k] == nil then return false end end
+	return true
+end
 
 local function whole(v)
 	return type(v) == "number" and v == math.floor(v) and v >= -U32 and v <= U32
@@ -348,26 +353,23 @@ local function list_of(v, ok)
 	return v
 end
 
--- A controls button: a GPIO pin or a MIDI button CC (1-127), and at least
--- one trigger bound to an action name
+-- A button: a GPIO pin (controls.buttons) or none (a MIDI button, in
+-- midi.cc), and at least one trigger bound to an action name
 local Triggers = { click = true, double_click = true, long_press = true, hold = true }
 local function trigger_field(k, a)	-- true: a good one, false: bad, nil: not one
 	if Triggers[k] then return type(a) == "string" end
 	if k == "hold_time" then return whole(a) and a > 0 end
 	return nil		-- not a trigger field
 end
-local function button(b)
-	if type(b) ~= "table" then return false end
-	local pin, cc = b.pin, b.cc
-	if not ((is_pin(pin) and cc == nil)
-		or (whole(cc) and cc >= 1 and cc <= 127 and pin == nil)) then
+local function button(b, midi)
+	if type(b) ~= "table" or (midi and b.pin ~= nil or not midi and not is_pin(b.pin)) then
 		return false
 	end
 	local any = false
 	for k, a in pairs(b) do
 		local ok = trigger_field(k, a)
 		if ok == false then return false end
-		if ok == nil and k ~= "pin" and k ~= "cc" then return false end
+		if ok == nil and k ~= "pin" then return false end
 		any = any or Triggers[k] ~= nil
 	end
 	return any
@@ -490,8 +492,6 @@ local function controls_pins(c, warnings)
 		function (e) return { e.clock, e.data, e.switch } end)
 	controls.buttons = keep(controls.buttons, "controls.buttons",
 		function (b) return { b.pin } end)
-	controls.midi_buttons = keep(controls.midi_buttons, "controls.midi_buttons",
-		function (b) return { b.pin } end)
 end
 
 local function in_range(v, s)
@@ -534,26 +534,18 @@ local check = {
 		end
 		return out
 	end,
-	cc_lists = function (v)
-		if type(v) ~= "table" then return nil end
-		local out = {}
-		for k, list in pairs(v) do
-			local known = false
-			for _, name in ipairs(M.SystemCCs) do known = known or k == name end
-			if not known or not list_of(list, function (cc) return whole(cc) and cc >= 0 and cc <= 127 end) then
-				return nil
-			end
-			out[k] = { unpack(list) }
-		end
-		return out
-	end,
 	cc_map = function (v)		-- lua/midi.lua checks the names
 		if type(v) ~= "table" then return nil end
 		local out = {}
-		local function cc_ok(cc) return whole(cc) and cc >= 0 and cc <= 119 end
-		for name, cc in pairs(v) do
-			if type(name) ~= "string" or not (cc_ok(cc) or list_of(cc, cc_ok)) then return nil end
-			out[name] = type(cc) == "table" and { unpack(cc) } or cc
+		for cc, t in pairs(v) do
+			if not (whole(cc) and cc >= 0 and cc <= 119) then return nil end
+			if type(t) == "string" and t ~= "" then
+				out[cc] = t
+			elseif cc >= 1 and button(t, true) then	-- (CC 0: no button)
+				out[cc] = copy(t)
+			else
+				return nil
+			end
 		end
 		return out
 	end,
@@ -606,10 +598,9 @@ local function expect(s)
 		bool = "true or false", string = "a string", pin = "a GPIO pin, 1-53",
 		i2c = "an I2C address, 0x03-0x77", ip = "an IP address (\"a.b.c.d\")",
 		thru = ("a list (%d at most) of { from = , to = }"):format(M.ThruRoutes),
-		cc_lists = "{ volume = { CC, ... }, pan = { ... }, detune = { ... } }",
-		cc_map = "{ name = CC (0-119) or { CC, ... }, ... }",
+		cc_map = "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)",
 		route = "a list (8 at most) of { effect = , from = , to = }",
-		buttons = "a list of { pin = ... or cc = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }",
+		buttons = "a list of { pin = ..., click, double_click, long_press, hold = \"action\" [, hold_time = ms] }",
 		encoders = "a list (8 at most) of { clock = pin, data = pin, turn = \"action\" [, switch = pin, press_turn, click, double_click, long_press, hold = \"action\", hold_time = ms, resolution] }",
 		modules = "{ module = { Name = value, ... }, ... }",
 	})[kind]
@@ -618,7 +609,9 @@ end
 ---------------------------------------------------------------------------
 -- The file
 
--- An empty table for each section and group: the file's globals
+-- An empty table for each section and group, and a copy of each default
+-- that is a table (so that midi.cc[21] = "resonance" changes one entry):
+-- the file's globals
 local function new_env()
 	local env = {}
 	for _, s in ipairs(M.schema) do
@@ -627,6 +620,7 @@ local function new_env()
 			t[part] = t[part] or {}
 			t = t[part]
 		end
+		if type(s[3]) == "table" then t[s[1]:match("([%w_]+)$")] = copy(s[3]) end
 	end
 	return env
 end
@@ -689,13 +683,6 @@ local function run(path, platform)
 		lib = { platform = pf },
 		max_instructions = M.LuaMaxInstructions,
 	})
-end
-
-local function copy(v)
-	if type(v) ~= "table" then return v end
-	local t = {}
-	for k, x in pairs(v) do t[k] = copy(x) end
-	return t
 end
 
 -- The resolved settings from the file's table (nil: all defaults). Appends
@@ -763,6 +750,8 @@ local function resolve(root, platform, warnings)
 	for _, s in ipairs(M.schema) do
 		local path, kind, default = s[1], s[2], s[3]
 		local v = lookup(root, path)
+		-- (a table default the file left as it was: not given)
+		if type(default) == "table" and same(v, default) then v = nil end
 		if v == nil and board and path ~= "board" then v = lookup(board, path) end
 		local value, kept = nil, false
 		if v ~= nil then
@@ -936,13 +925,6 @@ end
 function M.default(path)
 	local s = schema_row(path)
 	return s and copy(s[3])
-end
-
-local function same(a, b)
-	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
-	for k, v in pairs(a) do if not same(v, b[k]) then return false end end
-	for k in pairs(b) do if a[k] == nil then return false end end
-	return true
 end
 
 function M.set(path, value)

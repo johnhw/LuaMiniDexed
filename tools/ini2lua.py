@@ -33,7 +33,11 @@
 #     minidexed.ini meant (they read it as 0: an SPI bus was opened);
 #   - the buttons, MIDI buttons and the rotary encoder (ButtonPin*,
 #     ButtonAction*, MIDIButton*, Encoder*) are controls (controls.encoders,
-#     .buttons, .midi_buttons), their triggers bound to the menu actions;
+#     .buttons, and the actions of midi.cc), their triggers bound to the
+#     menu actions;
+#   - the system CC maps (MIDISystemCC*) are midi.cc entries ("tg1.volume"),
+#     and the expression channel (MIDIGlobalExpression) is CC 11 set to
+#     "all.expression" (every TG's, from any channel a TG listens to);
 #   - names the old version did not know are listed in comments at the end.
 #
 # The layout and the comments of the settings file come from this
@@ -287,10 +291,12 @@ def lua_value(v, hexadecimal=False, indent=None):
     if isinstance(v, float):
         return repr(v)
     if isinstance(v, dict):
-        line = "{ " + ", ".join("%s = %s" % (k, lua_value(x)) for k, x in v.items()) + " }"
+        def key(k):
+            return k if isinstance(k, str) else "[%s]" % lua_value(k)
+        line = "{ " + ", ".join("%s = %s" % (key(k), lua_value(x)) for k, x in v.items()) + " }"
         if indent is None or len(line) <= 100:
             return line
-        return "{\n" + "".join("%s%s = %s,\n" % (indent, k, lua_value(x)) for k, x in v.items()) + indent[:-1] + "}"
+        return "{\n" + "".join("%s%s = %s,\n" % (indent, key(k), lua_value(x)) for k, x in v.items()) + indent[:-1] + "}"
     if isinstance(v, list):
         if not v:
             return "{}"
@@ -303,7 +309,7 @@ def lua_value(v, hexadecimal=False, indent=None):
 def parse_lua_table(text):
     """A Lua table constructor of strings, whole numbers, booleans and
     tables, as Python: a list, or a dict if it has named fields."""
-    tokens = re.findall(r'"(?:[^"\\]|\\.)*"|-?0[xX][0-9a-fA-F]+|-?\d+\.\d+|-?\d+|[A-Za-z_]\w*|[{}=,;]|--[^\n]*|\S',
+    tokens = re.findall(r'"(?:[^"\\]|\\.)*"|-?0[xX][0-9a-fA-F]+|-?\d+\.\d+|-?\d+|[A-Za-z_]\w*|[{}=,;\[\]]|--[^\n]*|\S',
                         text)
     tokens = [t for t in tokens if not t.startswith("--")]
     pos = 0
@@ -318,6 +324,11 @@ def parse_lua_table(text):
                 if re.fullmatch(r"[A-Za-z_]\w*", tokens[pos]) and tokens[pos + 1] == "=":
                     key = tokens[pos]
                     pos += 2
+                    fields[key] = value()
+                elif tokens[pos] == "[":		# [key] = value
+                    pos += 1
+                    key = value()
+                    pos += 2			# "]", "="
                     fields[key] = value()
                 else:
                     items.append(value())
@@ -497,7 +508,6 @@ INI_NAMES = {
     "IgnoreAllNotesOff": "midi.ignore_all_notes_off",
     "MIDIAutoVoiceDumpOnPC": "midi.auto_voice_dump_on_pc",
     "HeaderlessSysExVoices": "midi.headerless_sysex_voices",
-    "MIDIGlobalExpression": "midi.expression_channel",
     "PerformanceSelectChannel": "performance.select_channel",
     "PerformanceSelectToLoad": "performance.select_to_load",
     "LCDColumns": "display.columns", "LCDRows": "display.rows",
@@ -517,7 +527,7 @@ INI_NAMES = {
     "ST7789SmallFont": "st7789.small_font", "DoubleClickTimeout": "controls.double_click",
     "LongPressTimeout": "controls.long_press", "MIDIButtonCh": "controls.midi_channel",
     "MIDIButtonNotes": "controls.midi_notes", "ControlEncoders": "controls.encoders",
-    "ControlButtons": "controls.buttons", "MIDIButtons": "controls.midi_buttons",
+    "ControlButtons": "controls.buttons",
     "NetworkEnabled": "network.enabled", "NetworkType": "network.type",
     "NetworkHostname": "network.hostname", "NetworkDHCP": "network.dhcp",
     "NetworkIPAddress": "network.ip_address", "NetworkSubnetMask": "network.subnet_mask",
@@ -542,7 +552,7 @@ OLD_NAME = {path: name for name, path in INI_NAMES.items() if name in OLD_CONFIG
 
 # Old settings that are parts of a new one: MIDI thru routes 1 and 2 (now
 # the list midi.thru), and the system CC maps 1-7 (now the CC lists of
-# midi.system_cc: volume, pan, detune)
+# midi.cc entries "tgN.volume", "tgN.pan", "tgN.detune")
 THRU_NAMES = ["MIDIThru", "MIDIThru2"]
 SYSTEM_CC_NAMES = {"MIDISystemCCVol": "volume", "MIDISystemCCPan": "pan",
                    "MIDISystemCCDetune": "detune"}
@@ -714,7 +724,7 @@ def convert_config(inputs, defaults, warn):
     sections, entries = config_schema()
     paths = {e["path"] for e in entries}
     missing = {INI_NAMES.get(k, k) for k in OLD_CONFIG if k not in LEGACY_CONTROLS
-               and k not in THRU_NAMES and k not in SYSTEM_CC_NAMES
+               and k not in THRU_NAMES and k not in SYSTEM_CC_NAMES and k != "MIDIGlobalExpression"
                and k not in DISPLAY_SWITCHES} - paths
     assert not missing, "config.lua lacks %s" % sorted(missing)
     if defaults:
@@ -753,7 +763,8 @@ def convert_config(inputs, defaults, warn):
                     legacy[key] = v
                 legacy_set = True
                 continue
-            if key in THRU_NAMES or key in SYSTEM_CC_NAMES or key in DISPLAY_SWITCHES:
+            if key in THRU_NAMES or key in SYSTEM_CC_NAMES or key in DISPLAY_SWITCHES \
+               or key == "MIDIGlobalExpression":
                 parts[key] = old_config_value(key, raw)
                 continue
             path = INI_NAMES.get(key)
@@ -767,10 +778,18 @@ def convert_config(inputs, defaults, warn):
             values[path] = default(path) if v is None else v	# not valid, or empty: the default
     if any(k in parts for k in THRU_NAMES):
         values["midi.thru"] = [parts[k] for k in THRU_NAMES if parts.get(k)]
-    if any(k in parts for k in SYSTEM_CC_NAMES):
-        values["midi.system_cc"] = {name: SYSTEM_CC_MAPS[parts[k] - 1]
-                                    for k, name in SYSTEM_CC_NAMES.items()
-                                    if parts.get(k) and 1 <= parts[k] <= len(SYSTEM_CC_MAPS)}
+    # The CC map: the TGs' (the old versions' fixed map, as the default
+    # has it), then the system CCs where a CC is free, TG by TG; the MIDI
+    # buttons' actions are added below
+    cc_map = {cc: t for cc, t in values["midi.cc"].items()
+              if not (isinstance(t, str) and t.startswith("action:"))}
+    lists = [(name, SYSTEM_CC_MAPS[parts[k] - 1]) for k, name in SYSTEM_CC_NAMES.items()
+             if parts.get(k) and 1 <= parts[k] <= len(SYSTEM_CC_MAPS)]
+    for tg in range(len(SYSTEM_CC_MAPS[0])):
+        for name, ccs in lists:
+            cc_map.setdefault(ccs[tg], "tg%d.%s" % (tg + 1, name))
+    if parts.get("MIDIGlobalExpression") and 1 <= parts["MIDIGlobalExpression"] <= 16:
+        cc_map[11] = "all.expression"
     ssd1306_set = raw_keys & {"SSD1306LCDI2CAddress", "ssd1306.i2c_address"}
     display_set = any(k in parts for k in DISPLAY_SWITCHES) or ssd1306_set
     if (display_set or not defaults) and "display.type" not in raw_keys:
@@ -790,8 +809,14 @@ def convert_config(inputs, defaults, warn):
     for e in entries:
         values[e["path"]] = new_form(e, values[e["path"]])
     if legacy_set or not defaults:
-        (values["controls.encoders"], values["controls.buttons"],
-         values["controls.midi_buttons"]) = legacy_controls(legacy)
+        values["controls.encoders"], values["controls.buttons"], midi = legacy_controls(legacy)
+    else:
+        midi = [{"cc": cc, "click": t[7:]} for cc, t in values["midi.cc"].items()
+                if isinstance(t, str) and t.startswith("action:")]
+    for b in midi:
+        if b["cc"] <= 119:		# (120-127: the channel mode messages)
+            cc_map[b["cc"]] = "action:" + b["click"]
+    values["midi.cc"] = dict(sorted(cc_map.items()))
     return write_config(sections, entries, values, notes)
 
 

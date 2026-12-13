@@ -106,7 +106,7 @@ function M.run(log)
 		network.default_gateway = { 192, 168, 1, 1 }
 		engine.type = "MKI"
 		midi.thru = { { from = "umidi1", to = "ttyS1" }, { from = "ukbd1", to = "umidi2" } }
-		midi.system_cc = { volume = { 16, 17 }, detune = { 20 } }
+		midi.cc = { [16] = "tg1.volume", [17] = "tg2.pan", [74] = "cutoff", [20] = { click = "mute", long_press = "panic" } }
 		performance.select_channel = 3
 		controls.midi_channel = "off"
 		reset_button.pin = 26
@@ -132,14 +132,14 @@ function M.run(log)
 	check("thru in", c.midi.thru[1].from, "umidi1")
 	check("thru out", c.midi.thru[1].to, "ttyS1")
 	check("thru 2", c.midi.thru[2].from .. ">" .. c.midi.thru[2].to, "ukbd1>umidi2")
-	check("system cc", text(c.midi.system_cc), "{detune={20},volume={16,17}}")
+	check("cc map", text(c.midi.cc), "{16=tg1.volume,17=tg2.pan,20={click=mute,long_press=panic},74=cutoff}")
 	check("channel", c.performance.select_channel, 3)
 	check("channel off", c.controls.midi_channel, "off")
 	check("pin", c.reset_button.pin, 26)
 	check("numeric choice", c.st7789.rotation, 90)
 	check("encoder", c.controls.encoders[1].resolution, "half")
 	check("button", c.controls.buttons[1].hold_time, 5000)
-	check("list default", #c.controls.midi_buttons, 11)
+	check("list default", #c.controls.encoders, 1)
 	check("platform", c.engine.tone_generators, pf.AllToneGenerators)
 	check("string lib", c.network.hostname, "md-x")
 
@@ -175,7 +175,7 @@ function M.run(log)
 		display.columns = 99
 		reset_button.pin = 0
 		performance.select_channel = 17
-		midi.system_cc = { volume = 16 }
+		midi.cc = { [7] = "volume", [120] = "pan" }
 	]])
 	check("bad: no error", e, nil)
 	check("low number", c.midi.baud_rate, 300)
@@ -200,7 +200,7 @@ function M.run(log)
 		'engine.type: "dx7" is not one of msfa, mki, opl',
 		"midi.baud_rate: -5 is not a whole number from 300 to 4000000: 300",
 		"midi.thru: a table is not a list (8 at most) of { from = , to = }",
-		"midi.system_cc: a table is not { volume = { CC, ... }, pan = { ... }, detune = { ... } }",
+		'midi.cc: a table is not { [CC] = "setting", "tgN.setting", "action:NAME" or { click = "action", ... }, ... } (CC 0-119)',
 		'performance.select_channel: 17 is not 1-16, "omni" or "off"',
 		"display.type: true is not one of none, hd44780, ssd1306, st7789",
 		"display.columns: 99 is not a whole number from 1 to 40: 40",
@@ -238,6 +238,16 @@ function M.run(log)
 	check("sandbox: no require", e ~= nil, true)
 	c, w, e = load([[ network.hostname = io and "io" or os and "os" or "none" ]])
 	check("sandbox: no io, os", c.network.hostname, "none")
+
+	-- A table setting starts as its default: one entry changes
+	c, w, e = load([[
+		midi.cc[21] = "resonance"
+		midi.cc[46] = nil
+		table.insert(controls.encoders, { clock = 5, data = 6, turn = "volume" })
+	]])
+	check("table: changed", tostring(c.midi.cc[21]) .. " " .. tostring(c.midi.cc[46]), "resonance nil")
+	check("table: kept", c.midi.cc[74], "cutoff")
+	check("table: added", #c.controls.encoders, 2)
 
 	-- A board preset: its settings, each replaced by the file's
 	local board_dir = config.BoardDir

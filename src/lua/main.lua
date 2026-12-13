@@ -223,10 +223,13 @@ function M.live_settings()
 	local N = require "native"
 	local fx = require "fx"
 	local on = config.on_change
-	on({ "midi.thru", "midi.cc", "midi.program_change", "midi.program_out",
-	     "midi.ignore_all_notes_off", "midi.system_cc", "midi.expression_channel",
-	     "debug.midi_dump", "midi_led" },
+	on({ "midi.thru", "midi.program_change", "midi.program_out",
+	     "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led" },
 	   midi.configure)
+	on("midi.cc", function(cfg)	-- the TGs' CCs, and the MIDI buttons
+		midi.configure(cfg)
+		ui.configure(cfg)
+	end)
 	on({ "midi.expand_pc_across_banks", "midi.auto_voice_dump_on_pc",
 	     "midi.headerless_sysex_voices", "sound.compressor" }, synth.configure)
 	on({ "reverb", "delay", "chorus", "eq" }, function(cfg)

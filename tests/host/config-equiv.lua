@@ -64,13 +64,24 @@ local SystemCCMaps = {
 	{ 110, 111, 112, 113, 114, 115, 116, 117 }, { 3, 9, 14, 15, 28, 29, 30, 31 },
 	{ 35, 41, 46, 47, 60, 61, 62, 63 },
 }
-local function map_number(list)
-	if not list then return 0 end
+-- The system CC map whose CCs the CC map (midi.cc) gives this setting of
+-- TG by TG (where another entry has a CC, it took it before, too), or 0
+local function map_number(cc, name)
 	for i, m in ipairs(SystemCCMaps) do
-		if table.concat(m, ",") == table.concat(list, ",") then return i end
+		local any, all = false, true
+		for tg, n in ipairs(m) do
+			local mine = cc[n] == ("tg%d.%s"):format(tg, name)
+			any = any or mine
+			all = all and (mine or (cc[n] ~= nil and not tostring(cc[n]):match("^tg%d+%.")))
+		end
+		if any and all then return i end
 	end
-	return -1
+	return 0
 end
+local Buttons = { { "Prev", "down" }, { "Next", "up" }, { "Back", "back" },
+	{ "Select", "select" }, { "Home", "home" }, { "PgmUp", "program_up" },
+	{ "PgmDown", "program_down" }, { "BankUp", "bank_up" }, { "BankDown", "bank_down" },
+	{ "TGUp", "tg_up" }, { "TGDown", "tg_down" } }
 local row_of = {}
 for _, e in ipairs(new.schema) do row_of[name_of[e[1]] or e[1]] = e end
 -- An old value in the new form: 0 (SPIBus 255) is none, channels are
@@ -79,6 +90,9 @@ local function to_new(name, v)
 	local e = row_of[name]
 	if name:match("^MIDISystemCC") then	-- a map that is not one: none
 		return type(v) == "number" and v >= 1 and v <= #SystemCCMaps and v or 0
+	end
+	if name == "MIDIGlobalExpression" then	-- CC 11 is every TG's (any channel)
+		return type(v) == "number" and v >= 1 and v <= 16
 	end
 	if e and e[2] == "choice" and name ~= "EngineType" then	-- not one: the default
 		-- (the engine is compared as the old loader numbered it)
@@ -110,10 +124,18 @@ local function flat(c)
 	local thru = t["midi.thru"]
 	t.MIDIThruIn, t.MIDIThruOut = thru[1] and thru[1].from or "", thru[1] and thru[1].to or ""
 	t.MIDIThru2In, t.MIDIThru2Out = thru[2] and thru[2].from or "", thru[2] and thru[2].to or ""
-	local cc = t["midi.system_cc"]
-	t.MIDISystemCCVol, t.MIDISystemCCPan = map_number(cc.volume), map_number(cc.pan)
-	t.MIDISystemCCDetune = map_number(cc.detune)
-	t["midi.thru"], t["midi.system_cc"], t.modules, t.board = nil, nil, nil, nil	-- (board: what it gives is compared)
+	local cc = t["midi.cc"]
+	t.MIDISystemCCVol, t.MIDISystemCCPan = map_number(cc, "volume"), map_number(cc, "pan")
+	t.MIDISystemCCDetune = map_number(cc, "detune")
+	t.MIDIGlobalExpression = cc[11] == "all.expression"
+	-- the MIDI buttons: the actions, in the old buttons' order
+	t.MIDIButtons = {}
+	for _, b in ipairs(Buttons) do
+		for n = 0, 119 do
+			if cc[n] == "action:" .. b[2] then t.MIDIButtons[#t.MIDIButtons + 1] = { cc = n, click = b[2] } end
+		end
+	end
+	t["midi.thru"], t["midi.cc"], t.modules, t.board = nil, nil, nil, nil	-- (board: what it gives is compared)
 	t.USBGadgetMode = t.USBGadget
 	return t
 end
@@ -129,10 +151,6 @@ local new_count = 0
 
 -- The old buttons, MIDI buttons and encoder are controls now: what the old
 -- settings o give (as tools/ini2lua.py converts them, written again here)
-local Buttons = { { "Prev", "down" }, { "Next", "up" }, { "Back", "back" },
-	{ "Select", "select" }, { "Home", "home" }, { "PgmUp", "program_up" },
-	{ "PgmDown", "program_down" }, { "BankUp", "bank_up" }, { "BankDown", "bank_down" },
-	{ "TGUp", "tg_up" }, { "TGDown", "tg_down" } }
 local Triggers = { click = "click", doubleclick = "double_click", longpress = "long_press" }
 local Resolutions = { [4] = "full", [2] = "half", [1] = "quarter" }
 local legacy = { EncoderEnabled = true, EncoderPinClock = true, EncoderPinData = true,
@@ -183,7 +201,7 @@ local function controls(o)
 	local midi = {}
 	for _, b in ipairs(Buttons) do
 		local cc = o["MIDIButton" .. b[1]] or 0
-		if cc >= 1 and cc <= 127 then midi[#midi + 1] = { cc = cc, click = b[2] } end
+		if cc >= 1 and cc <= 119 then midi[#midi + 1] = { cc = cc, click = b[2] } end	-- (120-127: channel mode)
 	end
 	return { ControlEncoders = encoders, ControlButtons = buttons, MIDIButtons = midi }
 end

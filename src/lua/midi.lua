@@ -1,6 +1,6 @@
 -- midi.lua: MIDI handling: the TX816 and master volume SysEx, the
--- performance select channel, the global expression channel, the system
--- CCs, MIDI buttons and the per-TG channel messages and voice SysEx, for
+-- performance select channel, the CC map (midi.cc: a TG's settings, an
+-- effect's, MIDI buttons), the per-TG channel messages and voice SysEx, for
 -- every device. Every transport arrives as messages: C++ joins the packets
 -- of a USB SysEx and parses the byte streams of serial and UDP MIDI
 -- (CMIDIParser, as MIDI 1.0 says). The PC keyboard arrives as raw key
@@ -91,8 +91,6 @@ end
 local settings = {
 	rx_program_change = true,
 	ignore_all_notes_off = false,
-	expression_channel = nil,	-- 0..15: CC on it sets all TGs' expression
-	system_cc = {},		-- [cc] = function(value), see configure
 }
 M.settings = settings
 
@@ -114,10 +112,6 @@ function M.set_thru(route, from, to)
 	N.md_midi_thru(route - 1, from, to)
 end
 
--- The system CCs (midi.system_cc): what each sets
-local SystemCC = { volume = function(tg, v) S.md_volume(tg, v) end, pan = function(tg, v) S.md_pan(tg, v) end,
-		   detune = detune }
-
 -- Applies the MIDI settings of a configuration (config.lua) table
 function M.configure(cfg)
 	for route = 1, M.ThruRoutes do
@@ -133,23 +127,6 @@ function M.configure(cfg)
 	M.set_cc(cfg.midi.cc)
 	-- the MIDI LED: C++'s MIDI handler flashes it
 	N.md_midi_led(cfg.midi_led.pin or 0, cfg.midi_led.flash, cfg.midi_led.active_low and 1 or 0)
-	local ch = cfg.midi.expression_channel
-	settings.expression_channel = ch ~= "off" and ch - 1 or nil
-
-	-- The system CCs: [n] is TG n's CC; the first setting that has a CC
-	-- wins, TG by TG
-	local cc = {}
-	for tg = 0, md_tg_count() - 1 do
-		for _, name in ipairs(require("config").SystemCCs) do
-			local list = cfg.midi.system_cc[name]
-			local n = list and list[tg + 1]
-			if n and not cc[n] then
-				local set = SystemCC[name]
-				cc[n] = function(v) set(tg, v) end
-			end
-		end
-	end
-	settings.system_cc = cc
 end
 
 ---------------------------------------------------------------------------
@@ -238,18 +215,16 @@ function M.reset_controllers(tg)
 	md_tg_control(tg, C.refresh, 0)
 end
 
--- What a CC can set (the setting midi.cc names them): [name] =
+-- What a CC can set on a TG (midi.cc names them): [name] =
 -- function(tg, value, tg_channel, channel). A TG setting of the
--- performance file (lua/perf.lua) is one too, by its path with _ for .:
--- a number is scaled from 0-127 to its range, a true/false (or one of
--- two choices) is off below 64.
+-- performance file (lua/perf.lua) is one too, by its path ("cutoff",
+-- "pitch_bend.range"): a number is scaled from 0-127 to its range, a
+-- true/false (or one of two choices) is off below 64.
 M.CCTargets = {
 	mod_wheel = refresh(C.modwheel),
 	breath_control = refresh(C.breath),
 	foot_control = refresh(C.foot),
-	expression = function(tg, v)
-		if not settings.expression_channel then S.md_expression(tg, v) end
-	end,
+	expression = function(tg, v) S.md_expression(tg, v) end,
 	bank_msb = tgv(S.md_bank_msb),
 	bank_lsb = tgv(S.md_bank_lsb),
 	sustain = switch(control(C.sustain)),
@@ -280,11 +255,11 @@ M.ChannelMode = {
 	[127] = function(tg) S.md_mono(tg, 0) end,
 }
 
--- A name's handler, or nil
+-- A TG target's handler (function(tg, value, tg_channel, channel)), or nil
 function M.cc_target(name)
 	if M.CCTargets[name] then return M.CCTargets[name] end
 	for _, row in ipairs(require("perf").tg_schema) do
-		if row.param and row[1]:gsub("%.", "_") == name then
+		if row.param and row[1] == name then
 			local set = S["md_" .. row.param]
 			if row[2] == "bool" or (row[2] == "choice" and #row.choices == 2) then
 				return switch(set)
@@ -298,24 +273,51 @@ function M.cc_target(name)
 	end
 end
 
--- Control changes for a TG: [cc] = function(tg, value, tg_channel,
--- channel), from a midi.cc setting ({ name = CC or { CC, ... } })
-function M.set_cc(map)
-	local cc = {}
-	for n, f in pairs(M.ChannelMode) do cc[n] = f end
-	local names = {}
-	for name in pairs(map) do names[#names + 1] = name end
-	table.sort(names)
-	for _, name in ipairs(names) do
-		local set = M.cc_target(name)
-		if not set then
-			print(("midi.cc: %s is not a CC target"):format(name))
-		else
-			local list = type(map[name]) == "table" and map[name] or { map[name] }
-			for _, n in ipairs(list) do cc[n] = set end
+-- A target that is not a TG's on the CC's channel: "tgN.name" (TG N),
+-- "all.name" (every TG) or an effect's parameter ("reverb.size", scaled
+-- from 0-127 to its range). function(value), or nil.
+local function any_channel_target(name)
+	local which, rest = name:match("^(tg%d+)%.(.+)$")
+	if not which then which, rest = name:match("^(all)%.(.+)$") end
+	local set = rest and M.cc_target(rest)
+	if set and which == "all" then
+		return function(v)
+			for tg = 0, md_tg_count() - 1 do set(tg, v, Omni, 0) end
+		end
+	elseif set then
+		local tg = tonumber(which:sub(3)) - 1
+		return function(v)
+			if tg < md_tg_count() then set(tg, v, Omni, 0) end
 		end
 	end
-	M.cc = cc
+	local fx = require "fx"
+	local effect, param = name:match("^([%w_]+)%.(.+)$")
+	if effect and select(2, fx.find(effect, param)) then
+		return function(v) fx.set_unit(effect, param, v / 127) end
+	end
+end
+
+-- The CC map (midi.cc: { [cc] = target }): M.cc[cc] =
+-- function(tg, value, tg_channel, channel) for the TGs on the CC's
+-- channel, M.cc_any[cc] = function(value) on any channel a TG listens to.
+-- The actions and buttons ("action:NAME", { click = ... }) are ui.lua's.
+function M.set_cc(map)
+	local cc, any = {}, {}
+	for n, f in pairs(M.ChannelMode) do cc[n] = f end
+	for n, name in pairs(map) do
+		if type(name) == "string" and not name:match("^action:") then
+			local set = M.cc_target(name)
+			if set then
+				cc[n] = set
+			else
+				any[n] = any_channel_target(name)
+				if not any[n] then
+					print(("midi.cc: [%d] = %q is not a TG setting, an effect's or an action"):format(n, name))
+				end
+			end
+		end
+	end
+	M.cc, M.cc_any = cc, any
 end
 M.set_cc(require("config").default("midi.cc"))
 
@@ -490,10 +492,6 @@ local function global(kind, ch, data, n)
 				return true
 			end
 		end
-		if d1 == 11 and ch == settings.expression_channel then
-			for tg = 0, md_tg_count() - 1 do S.md_expression(tg, d2) end
-			return true
-		end
 		-- a MIDI button's CC presses the button, and no TG gets it
 		if ui.midi_button(ch, kind, d1, d2) then return true end
 	elseif kind == NoteOn or kind == NoteOff then
@@ -507,7 +505,7 @@ local function global(kind, ch, data, n)
 end
 
 -- A channel message for one TG. Returns "system" for a CC that is not a
--- TG's: it may be a system CC.
+-- TG's: it may be one for any channel (M.cc_any).
 local tgs = S.tgs
 local function tg_message(tg, tgch, kind, ch, data, n)
 	local d1, d2 = data[1], data[2]
@@ -638,11 +636,11 @@ local function base(device, data, n, cable)
 		   and (only == nil or any_device or only[device])
 		   and tg_message(tg, tgch, kind, ch, data, n) == "system"
 		   and not checked then
-			-- System CCs work on the channels that TGs listen to
-			-- (not on every channel, where other instruments may
-			-- be). Once handled, no TG gets it.
+			-- The CCs for any channel work on the channels that
+			-- TGs listen to (not on every channel, where other
+			-- instruments may be). Once handled, no TG gets it.
 			checked = true
-			local sys = settings.system_cc[data[1]]
+			local sys = M.cc_any[data[1]]
 			if sys then
 				sys(data[2])
 				return

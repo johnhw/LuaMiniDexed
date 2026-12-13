@@ -4,8 +4,10 @@
 --     detent runs the turn action with its steps (+1 clockwise, -1); while
 --     the switch is held, the press_turn action instead (and the switch's
 --     own triggers do not fire for that press). The switch is a button.
---   * controls.buttons and controls.midi_buttons: GPIO buttons (pin) and
---     MIDI buttons (cc: a CC, or a note, on controls.midi_channel).
+--   * controls.buttons: GPIO buttons (pin);
+--   * the actions and buttons of midi.cc ([cc] = "action:NAME", a click,
+--     or { click = , long_press = , ... }): MIDI buttons, the CC (or with
+--     controls.midi_notes, the note) on controls.midi_channel.
 -- A button's triggers (click, double_click, long_press, hold) each run an
 -- action (buttons.lua has the timing). The menus are driven by actions
 -- too (up, down, select, ...: actions.lua), through M.menu_event.
@@ -114,7 +116,19 @@ function M.configure(cfg)
 		end
 	end
 	for _, c in ipairs(controls.buttons) do add(c) end
-	for _, c in ipairs(controls.midi_buttons) do add(c) end
+	local ccs = {}
+	for cc in pairs(cfg.midi.cc) do ccs[#ccs + 1] = cc end
+	table.sort(ccs)
+	for _, cc in ipairs(ccs) do
+		local t = cfg.midi.cc[cc]
+		if type(t) == "table" then
+			local c = { cc = cc }
+			for k, v in pairs(t) do c[k] = v end
+			add(c)
+		elseif t:match("^action:") then
+			add { cc = cc, click = t:sub(8) }
+		end
+	end
 
 	midi_channel = channels.from_file(controls.midi_channel)
 	midi_notes = controls.midi_notes

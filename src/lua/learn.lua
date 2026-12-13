@@ -69,17 +69,7 @@ end
 local function apply(t, value)
 	local menu, S = require "menu", require "synth"
 	if t.kind == "fx" then
-		local fx = require "fx"
-		local _, param = fx.find(t.effect, t.param)
-		if not param then return end
-		local x = value / 127
-		local v
-		if param.log and param.min > 0 then
-			v = param.min * (param.max / param.min) ^ x
-		else
-			v = param.min + x * (param.max - param.min)
-		end
-		fx.set(t.effect, t.param, v)
+		require("fx").set_unit(t.effect, t.param, value / 127)
 		return
 	end
 	local p

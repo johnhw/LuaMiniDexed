@@ -30,7 +30,7 @@ This version (**LuaMiniDexed**) replaces most of the core C++ with LuaJIT (confi
 - **The menus, MIDI handling, controls and displays are Lua modules** that you can read and change. A copy on the SD card replaces the built-in one.
 - **Your own scripts** load from the SD card at boot, or over MIDI SysEx while it runs. They can filter or make notes, add menus and actions, and change performances. `examples/scripts/` has transposition, chords, arpeggios and TG spread.
 - **A scheduler, event hooks and audio-rate curves** let scripts build arpeggiators, LFOs and sweeps. A table interpolator in the C++ audio path gives smooth audio-rate parameter changes.
-- **MIDI mapping as data:** what each CC does is a setting (`midi.cc = { cutoff = 74, ... }`), up to 8 MIDI thru routes, and MIDI learn from the menu.
+- **MIDI mapping as data:** one map says what each CC does (`midi.cc[74] = "cutoff"`): a TG setting on its channel, one TG's or every TG's (`"tg3.volume"`), an effect's (`"reverb.size"`), or an action or MIDI button (`"action:program_up"`). Up to 8 MIDI thru routes, and MIDI learn from the menu.
 - **Controls:** several rotary encoders, GPIO buttons and MIDI buttons, each mapped to any action. Actions include menu navigation, `set:cutoff+5` or `set:tg2.volume=100` (any TG or effect setting), `perf:3`, checkpoints and script actions. A USB PC keyboard can play notes and run actions.
 - **Displays:** HD44780 (GPIO or I2C), SSD1306 and ST7789.
 - **Robustness:** a failing script falls back to the built-in handling, watchdogs stop runaway Lua code (and restart a hung Pi), and MIDI panic or System Reset restores a known good state. A reset button gives a safe mode without user scripts. LEDs can show faults and MIDI activity.

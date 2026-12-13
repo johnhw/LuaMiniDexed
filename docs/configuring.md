@@ -200,12 +200,10 @@ controls.buttons = {
   { pin = 13, click = "tune_up", long_press = "tune_reset" },
 }
 
--- Buttons sent as MIDI CCs (or notes) from a controller
-controls.midi_channel = 16
-controls.midi_buttons = {
-  { cc = 46, click = "down" }, { cc = 47, click = "up" },
-  { cc = 49, click = "select" }, { cc = 48, click = "back" },
-}
+-- Buttons sent as MIDI CCs from a controller: in the CC map (MIDI, below)
+controls.midi_channel = 16      -- the channel they come on (default: any)
+midi.cc[46] = "action:down"     -- a click
+midi.cc[20] = { click = "mute", long_press = "panic" }
 ```
 
 `name:amount` passes an amount, as in `volume_up:4` above.
@@ -234,17 +232,30 @@ midi.thru = { { from = "umidi1", to = "ttyS1" } }   -- USB in -> DIN out (up to 
 midi.program_change = true       -- false: ignore program changes
 midi.program_out = "ttyS1"       -- send menu voice changes out here
 performance.select_channel = 16  -- program changes on ch 16 pick performances ("omni", "off")
-midi.system_cc = { volume = { 16, 17, 18, 19, 80, 81, 82, 83 } }  -- CC per TG
-midi.expression_channel = 1      -- CC 11 here sets every TG's expression ("off")
 ```
 
-**What CCs do:** `midi.cc` names what each CC sets on a TG's channel, e.g.
-`midi.cc = { cutoff = { 74, 21 }, resonance = 71, pitch_bend_range = 22 }` (the
-whole table: list every CC you want). A name is a TG setting of the performance file,
-with `_` for `.` (scaled from 0-127 to its range; a true/false setting is on from 64), or
-`mod_wheel`, `breath_control`, `foot_control`, `expression`, `sustain`, `sostenuto`,
-`hold`, `bank_msb`, `bank_lsb`, `detune` (0: none). CCs 120-127 are always the
-channel mode messages.
+**What CCs do:** `midi.cc` is one map, `[CC] = what`, for CCs 0-119 (120-127
+are always the channel mode messages). The shipped file lists the default map;
+change one entry with `midi.cc[21] = "resonance"`, or give the whole table. What a
+CC can do:
+
+| Value | What the CC does |
+|---|---|
+| `"cutoff"`, `"pitch_bend.range"` | a TG setting of the performance file, on the TGs of the CC's channel (scaled from 0-127 to its range; a true/false setting is on from 64); also `mod_wheel`, `breath_control`, `foot_control`, `expression`, `sustain`, `sostenuto`, `hold`, `bank_msb`, `bank_lsb`, `detune` (0: none) |
+| `"tg3.volume"` | TG 3's setting, from any channel a TG listens to |
+| `"all.expression"` | every TG's setting, from any channel a TG listens to |
+| `"reverb.size"`, `"delay.level"` | an effect's parameter, from any channel a TG listens to |
+| `"action:program_up"` | an action (see Controls), when the CC goes to 64 or more, on `controls.midi_channel` |
+| `{ click = "select", long_press = "back" }` | a MIDI button with several triggers, on `controls.midi_channel` |
+
+```lua
+-- one volume fader per TG on CCs 16-19 and 80-83
+for tg, cc in ipairs { 16, 17, 18, 19, 80, 81, 82, 83 } do midi.cc[cc] = "tg" .. tg .. ".volume" end
+midi.cc[11] = "all.expression"   -- one expression pedal for every TG
+```
+
+With `controls.midi_notes = true` the actions and buttons are notes of those
+numbers instead of CCs.
 
 A MIDI channel is 1-16, `"omni"` or `"off"`. A pin or address that is not
 connected is left out (`nil`), never 0. A number out of its range is kept to the

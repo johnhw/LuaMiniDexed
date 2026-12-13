@@ -9,6 +9,9 @@
 --   fx.set("delay", "level", 0.3)      clamped, kept and applied; returns it.
 --                                      A choice takes its name or number, a
 --                                      switch true/false too.
+--   fx.set_unit("delay", "level", x)   set from x, 0..1 across the range
+--                                      (logarithmically for a log one):
+--                                      a CC (midi.cc) or MIDI learn
 --   fx.value("reverb", "type")         as a file has it: "plate", true, 0.3
 --   fx.effects, fx.find(e, p)          the effects: { name, section, params,
 --                                      by = { [name] = param } }; a param:
@@ -174,6 +177,15 @@ function M.set(e, p, v, force)
 		require("synth").parameter_changed()
 	end
 	return v
+end
+
+function M.set_unit(e, p, x)
+	local _, param = M.find(e, p)
+	if not param then return nil end
+	if param.log and param.min > 0 then
+		return M.set(e, p, param.min * (param.max / param.min) ^ x)
+	end
+	return M.set(e, p, param.min + x * (param.max - param.min))
 end
 
 -- The value at path ("reverb.dattorro") of t, or nil

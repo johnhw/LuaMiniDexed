@@ -103,28 +103,37 @@ midi = {
 	ignore_all_notes_off = false,
 	auto_voice_dump_on_pc = false,
 	headerless_sysex_voices = false,
-	-- what each CC (0-119) sets on a TG's channel: name = CC or { CC, ... }; the names: lua/midi.lua (CCTargets) or a TG setting, _ for ., e.g. pitch_bend_range
+	-- what each CC (0-119) does, [CC] = what: a TG setting ("cutoff", "pitch_bend.range"; lua/midi.lua CCTargets) on the TGs of the CC's channel; "tg3.volume" (TG 3's) or "all.expression" (every TG's) or an effect's ("reverb.size") on any channel a TG listens to; "action:NAME" or a button { click = "action", long_press = ... } on controls.midi_channel
 	cc = {
-		bank_msb = 0,
-		mod_wheel = 1,
-		breath_control = 2,
-		foot_control = 4,
-		portamento_time = 5,
-		volume = 7,
-		pan = 10,
-		expression = 11,
-		bank_lsb = 32,
-		sustain = 64,
-		portamento_mode = 65,
-		sostenuto = 66,
-		hold = 69,
-		resonance = 71,
-		cutoff = 74,
-		reverb_send = 91,
-		detune = 94,
+		[0] = "bank_msb",
+		[1] = "mod_wheel",
+		[2] = "breath_control",
+		[4] = "foot_control",
+		[5] = "portamento.time",
+		[7] = "volume",
+		[10] = "pan",
+		[11] = "expression",
+		[32] = "bank_lsb",
+		[46] = "action:down",
+		[47] = "action:up",
+		[48] = "action:back",
+		[49] = "action:select",
+		[50] = "action:home",
+		[51] = "action:program_up",
+		[52] = "action:program_down",
+		[53] = "action:bank_up",
+		[54] = "action:bank_down",
+		[55] = "action:tg_up",
+		[56] = "action:tg_down",
+		[64] = "sustain",
+		[65] = "portamento.mode",
+		[66] = "sostenuto",
+		[69] = "hold",
+		[71] = "resonance",
+		[74] = "cutoff",
+		[91] = "reverb_send",
+		[94] = "detune",
 	},
-	system_cc = {},                      -- CCs that set a TG's volume, pan or detune, one per TG on the channels TGs listen to, e.g. { volume = { 16, 17, 18, 19, 80, 81, 82, 83 } }
-	expression_channel = "off",          -- CC 11 (expression) on this channel sets every TG's
 	program_out = nil,                   -- a device (e.g. "ttyS1") that voice changes made in the menus go out of, as bank select and program change; nil: not sent
 }
 
@@ -188,27 +197,13 @@ st7789 = {
 controls = {
 	double_click = 400,     -- 10 to 5000; ms
 	long_press = 400,       -- 10 to 5000; ms
-	midi_channel = "omni",  -- the MIDI buttons' channel
-	midi_notes = false,     -- MIDI buttons are notes (note on is pressed), not CCs
+	midi_channel = "omni",  -- the channel of midi.cc's actions and buttons
+	midi_notes = false,     -- midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs
 	-- rotary encoders (8 at most): each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter
 	encoders = {
 		{ clock = 10, data = 9, turn = "menu", switch = 11, press_turn = "menu_press", click = "select", double_click = "home", long_press = "back", hold = "reboot", hold_time = 120000 },
 	},
 	buttons = {},           -- GPIO buttons, e.g. { pin = 5, click = "mute", long_press = "tune_reset" }; hold (with hold_time, ms) fires once when held that long
-	-- MIDI buttons: a CC (or note) number on midi_channel each
-	midi_buttons = {
-		{ cc = 46, click = "down" },
-		{ cc = 47, click = "up" },
-		{ cc = 48, click = "back" },
-		{ cc = 49, click = "select" },
-		{ cc = 50, click = "home" },
-		{ cc = 51, click = "program_up" },
-		{ cc = 52, click = "program_down" },
-		{ cc = 53, click = "bank_up" },
-		{ cc = 54, click = "bank_down" },
-		{ cc = 55, click = "tg_up" },
-		{ cc = 56, click = "tg_down" },
-	},
 }
 
 -- Network
