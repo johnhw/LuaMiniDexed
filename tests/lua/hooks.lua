@@ -238,6 +238,40 @@ function M.run(log)
 	scripts.Dir = saved
 	_G.test_log = nil
 
+	-- 6. Too slow, time after time: a script's handler and periodic task go;
+	-- a built-in one stays (fault.slow; the limit lowered for the test)
+	local fault = require("fault")
+	local sched = require("sched")
+	local slow_ms, slow_times = fault.SlowMs, fault.SlowTimes
+	fault.SlowMs, fault.SlowTimes = 2, 3
+	_G.test_spin = function()
+		local t = fault.clock()
+		while fault.clock() - t < 4000 do end
+	end
+	check("slow script", scripts.load("t_slow", [[
+		local hooks = require "hooks"
+		hooks.on("t.slow", function() test_spin() end)
+		hooks.on("t.slow", function() return "fast" end)
+	]]), true)
+	hooks.on("t.slow", function() test_spin() end, { name = "builtin", order = -1 })	-- no owner
+	check("slow 1", hooks.run("t.slow"), "fast")
+	check("slow 2", hooks.run("t.slow"), "fast")
+	check("slow 3", hooks.run("t.slow"), "fast")
+	check("the script's went, the built-in stays", #hooks.lists["t.slow"], 2)
+	check("the others still run", hooks.run("t.slow"), "fast")
+	-- a periodic task of the script's, on a scheduler of the test's own
+	local now = 0
+	local s2 = sched.new(function() return now end)
+	hooks.owner = "t_slow"
+	s2:every(1, function() test_spin() end)
+	hooks.owner = nil
+	for _ = 1, 3 do now = now + 1000; s2:run() end
+	check("slow task cancelled", #s2:list(), 0)
+	hooks.off("t.slow", "builtin")
+	scripts.unload("t_slow")
+	fault.SlowMs, fault.SlowTimes = slow_ms, slow_times
+	_G.test_spin = nil
+
 	log(("%d checks, %d failed"):format(count, failed))
 	log("hash " .. h:hex())
 	return failed == 0

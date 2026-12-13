@@ -8,6 +8,10 @@
 --   fault.signal()               lights the fault LED (fault_led) for a
 --                                while: report does, and the other places
 --                                that catch errors (hooks, sched, scripts)
+--   fault.slow(entry, us, owner) after a handler ran (a hook, a timed task, a
+--                                modulation source): true if it should go
+--                                for being too slow (see below)
+--   fault.clock()                microseconds, for timing a handler
 --
 -- A performance instrument must not stop: main.tick() runs each part of
 -- the main loop through fault.call, and events.lua each event (a MIDI
@@ -53,6 +57,35 @@ function M.report(where, err)
 	else
 		s.quiet = s.quiet + 1
 	end
+end
+
+-- A handler that is slow every time it runs holds up the main loop (MIDI,
+-- the menus) without ever running long enough for the watchdog: at 400 ms
+-- a pass no note on is in time, and the instrument goes silent. One that
+-- takes over M.SlowMs, M.SlowTimes times in a row, goes, as one that fails
+-- does: if a script's (owner: a loaded script's name, or always); a
+-- built-in one is only logged. Scripts may change the limits.
+M.SlowMs = 100
+M.SlowTimes = 3
+
+function M.clock()
+	return tonumber(native.md_clock_us())
+end
+
+function M.slow(entry, us, owner)
+	if us <= M.SlowMs * 1000 then
+		entry.slow = nil
+		return false
+	end
+	entry.slow = (entry.slow or 0) + 1
+	if entry.slow < M.SlowTimes then return false end
+	entry.slow = nil
+	if owner == true then return true end
+	local scripts = package.loaded.scripts
+	if scripts and scripts.is_loaded(owner) then return true end
+	native.md_log(2, ("fault: a built-in handler took %d ms, %d times in a row"):format(
+		us / 1000, M.SlowTimes))
+	return false
 end
 
 local function results(where, ok, ...)

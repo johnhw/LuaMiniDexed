@@ -380,15 +380,24 @@ function Tempo:run()
 		if not t.cancelled then
 			local previous = hooks.current
 			hooks.current = t.owner
+			local fault = require("fault")
+			local t0 = fault.clock()
 			local ok, result = xpcall(t.fn, debug.traceback, t.next,
 						  unpack(t.args, 1, t.args.n))
+			local us = fault.clock() - t0
 			hooks.current = previous
 			self.ran = self.ran + 1
 			if not ok then
 				self.errors = self.errors + 1
-				require("fault").signal()
+				fault.signal()
 				log("task %s#%d failed and is cancelled: %s",
 				    t.owner or "", t.seq, tostring(result))
+				self:cancel(t)
+			elseif t.period and fault.slow(t, us, t.owner) then
+				self.errors = self.errors + 1
+				fault.signal()
+				log("task %s#%d is cancelled: too slow (%d ms, %d times in a row)",
+				    t.owner or "", t.seq, us / 1000, fault.SlowTimes)
 				self:cancel(t)
 			elseif t.period and result ~= false and not t.cancelled then
 				t.next = t.next + t.period

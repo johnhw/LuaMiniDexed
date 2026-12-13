@@ -46,9 +46,9 @@
 --
 -- A script's source is called at every update (every M.Interval ms): it
 -- should take microseconds, not milliseconds (the console's mod command
--- shows each one's longest call). One that fails, or gives something other
--- than a number, is turned off (0 from then on) and the error logged; the
--- other sources go on. A route may name a source no script has made yet
+-- shows each one's longest call). One that fails, gives something other
+-- than a number, or is too slow time after time (fault.slow), is turned
+-- off (0 from then on) and the error logged; the other sources go on. A route may name a source no script has made yet
 -- (a performance's route to a script's source): it is 0 until one does.
 --
 -- Each target's value is its setting (as the menus and the performance
@@ -167,10 +167,15 @@ local function call_source(src, now)
 	local ok, v = pcall(src.fn, now)
 	local us = tonumber(native.md_clock_us() - t0)
 	if us > src.max_us then src.max_us = us end
-	if ok and type(v) == "number" and v == v and v ~= huge and v ~= -huge then return v end
+	local fault = require("fault")
+	local slow = ok and fault.slow(src, us, true)
+	if ok and not slow and type(v) == "number" and v == v and v ~= huge and v ~= -huge then
+		return v
+	end
 	src.off = true
-	require("fault").report("modmatrix source " .. src.name,
-				ok and ("gave " .. tostring(v) .. ", not a number") or v)
+	fault.report("modmatrix source " .. src.name,
+		     slow and ("too slow: %d ms, %d times in a row"):format(us / 1000, fault.SlowTimes)
+		     or ok and ("gave " .. tostring(v) .. ", not a number") or v)
 	log("source %s turned off: 0 from now on", src.name)
 	return 0
 end

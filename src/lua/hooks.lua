@@ -17,7 +17,8 @@
 -- hooks.run calls each handler with the arguments; the first that returns
 -- a true value ends the run, and run returns that value: for the input
 -- points this means "used up" (see below). A handler that raises an error
--- is logged and removed; the others, and the built-in handling, go on.
+-- is logged and removed; the others, and the built-in handling, go on. So
+-- is a script's handler that is too slow time after time (fault.slow).
 --
 -- The points that MiniDexed runs (scripts may run their own as well):
 --
@@ -170,20 +171,27 @@ local function failed(point, e, err)
 	if removed then set(point, list) end
 end
 
+local fault		-- (fault.lua, loaded on first use: it loads after this)
+
 function M.run(point, ...)
 	local list = lists[point]
 	if not list then return nil end
+	fault = fault or require("fault")
 	local previous = M.current
 	for i = 1, #list do
 		local e = list[i]
 		M.current = e.owner
+		local t0 = fault.clock()
 		local ok, r = xpcall(e.fn, traceback, ...)
+		local us = fault.clock() - t0
 		M.current = previous
 		if not ok then
 			failed(point, e, r)
-		elseif r then
-			return r
+		elseif fault.slow(e, us, e.owner) then
+			failed(point, e, ("too slow: %d ms, %d times in a row"):format(us / 1000,
+										fault.SlowTimes))
 		end
+		if ok and r then return r end
 	end
 	return nil
 end

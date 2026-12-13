@@ -19,6 +19,8 @@
 -- runs on the next pass at the earliest.
 --
 -- A task that raises an error is logged and cancelled; the others go on.
+-- So is a script's periodic task that is too slow time after time
+-- (fault.slow: over 100 ms, 3 times in a row).
 -- A task belongs to the script that was loading, or whose hook or task was
 -- running, when it was made (hooks.owner, hooks.current): unloading the
 -- script cancels it.
@@ -180,13 +182,21 @@ function Sched:run()
 		t.late = now - t.due
 		local previous = hooks.current
 		hooks.current = t.owner
+		local fault = require("fault")
+		local t0 = fault.clock()
 		local ok, result = xpcall(t.fn, debug.traceback, unpack(t.args, 1, t.args.n))
+		local us = fault.clock() - t0
 		hooks.current = previous
 		self.ran = self.ran + 1
 		if not ok then
 			self.errors = self.errors + 1
-			require("fault").signal()
+			fault.signal()
 			log("task %s failed and is cancelled: %s", describe(t), tostring(result))
+		elseif t.period and fault.slow(t, us, t.owner) then
+			self.errors = self.errors + 1
+			fault.signal()
+			log("task %s is cancelled: too slow (%d ms, %d times in a row)", describe(t),
+			    us / 1000, fault.SlowTimes)
 		elseif t.period and result ~= false and not t.cancelled then
 			local due = t.due + t.period
 			if due <= now then due = now + t.period end	-- fell behind: skip

@@ -26,6 +26,7 @@
 --   scripts.store(name, source)   write it to M.Dir; scripts.delete(name)
 --   scripts.load_all()            every script in M.Dir
 --   scripts.list()                the loaded scripts' names, in load order
+--   scripts.is_loaded(name)       true if a script of that name is loaded
 --
 -- SysEx upload (lua.script_sysex = false turns it off). The messages are
 -- F0 7D 4D 44 <command> ... F7 (7D: the non-commercial manufacturer ID,
@@ -80,6 +81,10 @@ function M.list()
 	local t = {}
 	for i, name in ipairs(order) do t[i] = name end
 	return t
+end
+
+function M.is_loaded(name)
+	return name ~= nil and loaded[name] ~= nil
 end
 
 -- Everything a script hooked in or started goes with it
