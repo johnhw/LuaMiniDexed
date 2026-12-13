@@ -765,22 +765,28 @@ bool CFTPWorker::Store(const char* pArgs)
 			break;
 		}
 
-		f_sync(&File);
+		// MiniDexed: no f_sync per block (about 1.5 KB): it made uploads
+		// slow (100 KB/s) and the card's pauses after so many small
+		// writes held up the main loop; f_close writes what is left
 		CScheduler::Get()->Yield();
 
 		nTimeout = pTimer->GetTicks();
+	}
+
+#ifdef FTPDAEMON_DEBUG
+	LOGDBG("Closing socket/file");
+#endif
+	delete pDataSocket;
+	if (f_close(&File) != FR_OK)
+	{
+		LOGERR("Close FAILED");
+		bSuccess = false;
 	}
 
 	if (bSuccess)
 		SendStatus(TFTPStatus::TransferComplete, "Transfer complete.");
 	else
 		SendStatus(TFTPStatus::ActionAborted, "File action aborted, local error.");
-
-#ifdef FTPDAEMON_DEBUG
-	LOGDBG("Closing socket/file");
-#endif
-	delete pDataSocket;
-	f_close(&File);
 
 	return true;
 }
