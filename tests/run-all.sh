@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# The regression set run before each commit (see devplan.md): the host
+# The regression set run before each commit (see notes/devplan.md): the host
 # test of the inflate decoder, then in QEMU the smoke and queue tests, the
 # in-kernel tests (tests/lua/*.lua) and the suites. Their output is
 # compared with the expected output in tests/expected/ (see

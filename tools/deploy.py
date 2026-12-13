@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #
 # Copy files to and from MiniDexed's SD card over the network (FTP, which
-# network.ftp = true starts; debug_plan.md), for the hardware working loop.
+# network.ftp = true starts; notes/debug_plan.md), for the hardware working loop.
 #
 # Usage: tools/deploy.py [--ip IP] [--port PORT] COMMAND ...
 #   lua FILE...        copy Lua modules into SD:/lua/ (where they take the
@@ -127,7 +127,7 @@ def fetch(ftp, rpath):
 def names_in(ftp, rdir):
 	"""The names in a remote folder (empty if it is not there). lua-sync
 	fetches only files that are there (servers before the fix of
-	refinements.md B5 refused data connections after a run of RETRs of
+	notes/refinements.md B5 refused data connections after a run of RETRs of
 	missing files)."""
 	lines = []
 	here = ftp.pwd()
