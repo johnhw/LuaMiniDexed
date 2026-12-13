@@ -331,7 +331,7 @@ bool CConfig::LoadBuiltIn (CLuaEngine *pLua)
 	lua_pushstring (L, "");
 	lua_setfield (L, -3, "path");
 	lua_getfield (L, -2, "loaded");			// package, path, loaded
-	static const char *Modules[] = {"config", "datafile"};
+	static const char *Modules[] = {"config", "configschema", "datafile"};
 	for (const char *pModule : Modules)
 	{
 		lua_pushnil (L);

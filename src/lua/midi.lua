@@ -61,7 +61,6 @@ local NoteOff, NoteOn, ControlChange, ProgramChange = 0x8, 0x9, 0xB, 0xC
 local ChannelAftertouch, PitchBend = 0xD, 0xE
 local SysEx, SysExEnd = 0xF0, 0xF7
 
-local ParamMIDIChannel = 9	-- CMiniDexed::TGParameterMIDIChannel
 local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
 local EvKeys = 2			-- md_event.kind: MD_EV_KEYS
