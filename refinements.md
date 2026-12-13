@@ -467,6 +467,8 @@ alone lost), or was the whole kernel stuck?
 | A script taking all memory | Lua got "not enough memory", then C++ `new` threw: the kernel stopped | `lua.memory_limit` (default: all but 64 MB), the heap's block sizes up to 16 MB (Circle lost freed blocks over 512 KB for good) |
 | `print` of a long text | one garbage byte (a stack slip in `Print`) | right, cut at 1 KB with its length |
 | `synth.set(tg, "channel", 99)` | a C++ assert: the kernel stopped | the channel is kept to 0-15/omni/off; values are kept to range; non-numbers refused |
+| A performance file that loops | Lua held for the watchdog's 1 s | stopped after 10M instructions, as the settings file |
+| "Lua was busy for N ms" | measured from the last card access (0 ms shown) | the whole tick |
 
 Probes that found nothing wrong: 18 resets with the network up (the C heap
 steady); 3 minutes of random MIDI (Lua and the heap level off); erroring,
@@ -474,7 +476,12 @@ looping and deeply recursive hooks (removed, notes still play); scripts that
 loop at load time (stopped after the boot limit of 10 s, then skipped) or in a
 task (cancelled after 1 s); errors in `__gc`, an error object whose
 `__tostring` fails; curves with NaN, infinite or badly ordered points; the
-32-bit clock's wrap (every use is a difference). One observation: a script
+32-bit clock's wrap (every use is a difference). An 8-minute soak with everything at once
+(random MIDI every 20 ms, a performance change every 3 s, a setting every 2 s,
+checkpoints, effect routes): 0 errors, 0 faults; Lua memory 1.6 to 2.0 MB and
+levelling off, the C heap 4 MB down at a falling rate (buckets filling). The
+console over QEMU's serial loses input past 2 KB at once (Circle's buffer): a
+limit of the test input, not a fault. One observation: a script
 that hangs while loading at boot holds the boot for the 10 s boot limit.
 
 **Still to run on the Pi:** the erroring and looping hook checks through
