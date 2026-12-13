@@ -20,7 +20,7 @@ local synth = require "synth"
 
 local voice = ffi.new("uint8_t[156]")
 
-local cfg = { ref = 0, copies = 0, detune = 10, width = 80 }
+local cfg = { ref = 1, copies = 0, detune = 10, width = 80 }
 
 -- The settings copied with the voice
 local Copied = { "volume", "cutoff", "resonance", "channel", "reverb_send",
@@ -29,8 +29,8 @@ local Copied = { "volume", "cutoff", "resonance", "channel", "reverb_send",
 local function tg_count() return native.md_tg_count() end
 
 local function apply()
-	local ref = cfg.ref
-	local n = math.min(cfg.copies, tg_count() - 1 - ref)	-- the copies that fit
+	local ref = math.max(1, cfg.ref)
+	local n = math.min(cfg.copies, tg_count() - ref)	-- the copies that fit
 	if n <= 0 then return end
 
 	native.md_tg_voice(ref, voice)
@@ -61,7 +61,7 @@ end
 
 hooks.on("menu.build", function(menus)
 	table.insert(menus.main, menu.submenu_item("Spread", {
-		item("Ref TG", "ref", 0, tg_count() - 1, function(v) return "TG" .. (v + 1) end),
+		item("Ref TG", "ref", 1, tg_count(), function(v) return "TG" .. v end),
 		item("Copies", "copies", 0, tg_count() - 1),
 		item("Detune", "detune", 0, 99),
 		item("Width", "width", 0, 127),

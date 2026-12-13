@@ -25,7 +25,7 @@ local Modes = { "Off", "Up", "Down", "Up/Down", "Random", "Played" }
 local cfg = { mode = 1, tempo = 120, steps = 2, octaves = 1, gate = 50 }
 
 local held = {}			-- the keys held, in the order pressed
-local channel = 0		-- the channel of the last key pressed
+local channel = 1		-- the channel of the last key pressed (1-16)
 local pos = 0			-- the step in the pattern
 local sounding = nil		-- { ch, note } playing now
 local task = nil		-- the step task
@@ -34,7 +34,7 @@ local function on() return cfg.mode > 1 end
 
 local function release()
 	if sounding then
-		midi.play(0x80 + sounding[1], sounding[2], 0)
+		midi.play(0x80 + sounding[1] - 1, sounding[2], 0)
 		sounding = nil
 	end
 end
@@ -75,7 +75,7 @@ local function step()
 		n = notes[pos % #notes + 1]
 		pos = pos + 1
 	end
-	midi.play(0x90 + channel, n[1], n[2])
+	midi.play(0x90 + channel - 1, n[1], n[2])	-- (a status byte: channels from 0)
 	local this = { channel, n[1] }
 	sounding = this
 	local gate = 60000 / cfg.tempo / cfg.steps * cfg.gate / 100

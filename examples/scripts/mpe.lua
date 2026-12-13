@@ -26,7 +26,7 @@ local function each(ch, fn)
 end
 
 hooks.on("midi.note_on", function(ch, note)
-	if ch == 0 then return end
+	if ch == 1 then return end
 	notes[ch] = notes[ch] or {}
 	notes[ch][note] = true
 end)
@@ -39,8 +39,8 @@ end)
 -- plays, it takes its channel's (an MPE controller sends them first)
 hooks.on("midi.after", function(device, data, n)
 	if n < 3 or bit.rshift(data[0], 4) ~= 0x9 or data[2] == 0 then return end
-	local ch, note = bit.band(data[0], 15), data[1]
-	if ch == 0 then return end
+	local ch, note = bit.band(data[0], 15) + 1, data[1]
+	if ch == 1 then return end
 	for _, tg in ipairs(expression.tgs(ch)) do
 		if bend[ch] then expression.note_pitch(tg, note, bend[ch]) end
 		if gain[ch] then expression.note_gain(tg, note, gain[ch]) end
@@ -48,14 +48,14 @@ hooks.on("midi.after", function(device, data, n)
 end)
 
 hooks.on("midi.pitchbend", function(ch, value)
-	if ch == 0 then return end	-- the master channel bends every note, as usual
+	if ch == 1 then return end	-- the master channel bends every note, as usual
 	bend[ch] = value * Range / 8192
 	each(ch, function(tg, note) expression.note_pitch(tg, note, bend[ch]) end)
 	return true
 end)
 
 hooks.on("midi.aftertouch", function(ch, value)
-	if ch == 0 then return end
+	if ch == 1 then return end
 	gain[ch] = expression.gain_of(Depth * value / 127)
 	each(ch, function(tg, note) expression.note_gain(tg, note, gain[ch]) end)
 	return true
