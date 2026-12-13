@@ -74,7 +74,12 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 
 Some details:
 
-- **Channels** are 0-15, so MIDI channel 1 is 0.
+- **Numbers count from 1** everywhere in Lua, as on the display: TGs, MIDI channels
+  (1-16), voices (1-32), banks, performances, operators (OP1-OP6) and curve slots. Only
+  MIDI's own data stays as sent: notes, controller numbers and values, velocities, and
+  the program number of a program change (0-127). In a message's bytes (`msg.data`,
+  `midi.play`) the status byte has the channel from 0, as MIDI has it: channel 1's
+  note on is `0x90`, so a script writes `0x90 + ch - 1`.
 - **A note on with velocity 0** arrives as a note off.
 - **`msg`** is `{ device, data, n, cable }`. Its `data` holds the message's bytes:
   `data[0]` is the status, `data[1]` and `data[2]` the data bytes. Change them to change
@@ -115,15 +120,15 @@ local Threshold = 100
 local sent = {}           -- [note] = the channel its note on went to
 
 hooks.on("midi.note_on", function(ch, note, vel, msg)
-  if ch ~= 0 then return end
-  local to = vel >= Threshold and 1 or 0       -- channel 2 or channel 1
+  if ch ~= 1 then return end
+  local to = vel >= Threshold and 2 or 1       -- channel 2 or channel 1
   sent[note] = to
-  msg.data[0] = 0x90 + to
+  msg.data[0] = 0x90 + to - 1                  -- (the status byte has channels from 0)
 end)
 
 hooks.on("midi.note_off", function(ch, note, vel, msg)
-  if ch ~= 0 then return end
-  msg.data[0] = 0x80 + (sent[note] or 0)
+  if ch ~= 1 then return end
+  msg.data[0] = 0x80 + (sent[note] or 1) - 1
   sent[note] = nil
 end)
 
@@ -143,9 +148,9 @@ more than 16 TGs it gives more layers than MIDI's 16 channels allow:
 
 ```lua
 local midi = require "midi"
-midi.tg_device(0, "umidi1")          -- TG1: the first USB keyboard only
-midi.tg_device(1, "umidi2,ttyS1")    -- TG2: the second, or the serial port
-midi.tg_device(2, "")                -- TG3: any input (the default)
+midi.tg_device(1, "umidi1")          -- TG1: the first USB keyboard only
+midi.tg_device(2, "umidi2,ttyS1")    -- TG2: the second, or the serial port
+midi.tg_device(3, "")                -- TG3: any input (the default)
 ```
 
 `events.devices()` lists the input names. Notes played by scripts (`midi.play`) and
@@ -210,27 +215,28 @@ A panic, or All Notes Off, drops the note ons still waiting.
 
 ## Changing the sound
 
-The `synth` module sets each TG's parameters. TGs are numbered from 0.
+The `synth` module sets each TG's settings, by the names and in the form a performance
+file gives them (see [Change the TGs while they play](#change-the-tgs-while-they-play)).
+TGs are numbered from 1.
 
 ```lua
 local synth = require "synth"
 
-synth.md_volume(0, 80)             -- TG 1 volume
-synth.md_pan(1, 20)                -- TG 2 pan
-synth.md_cutoff(0, 60)
-synth.md_program(0, 5)             -- TG 1: voice 6 of its bank
-synth.set(0, "volume", 80)         -- the same, by name
-print(synth.get(0, "volume"))
+synth.set(1, "volume", 80)         -- TG 1 volume
+synth.set(2, "pan", 20)            -- TG 2 pan
+synth.set(1, "cutoff", 60)
+synth.set(1, "voice", 6)           -- TG 1: voice 6 of its bank
+print(synth.get(1, "volume"))
 
-synth.md_delay_send(0, 70)         -- TG 1 into the delay
-synth.md_compressor(0, false)
+synth.set(1, "delay_send", 70)     -- TG 1 into the delay
+synth.set(1, "compressor", false)
 ```
 
 A script can also see what each TG's voices are doing:
 
 ```lua
-local sounding, down = synth.voice_count(0)   -- TG 1: voices sounding, keys down
-local v = synth.voice_info(0, 3)              -- its voice 4
+local sounding, down = synth.voice_count(1)   -- TG 1: voices sounding, keys down
+local v = synth.voice_info(1, 4)              -- its voice 4
 -- v.note (the key; -1: not in use), v.down, v.sustained, v.sounding,
 -- v.level (log2 of the loudest carrier: 0 is silent, each 1 is 6 dB)
 ```
@@ -247,8 +253,8 @@ Each note playing can have its own level and pitch, on top of the TG's. The
 ```lua
 local expression = require "expression"
 
-expression.note_gain(0, 60, 0.5)     -- TG 1's middle C at half level (ramped over 1.3 ms)
-expression.note_pitch(0, 60, 0.25)   -- and a quarter tone sharp
+expression.note_gain(1, 60, 0.5)     -- TG 1's middle C at half level (ramped over 1.3 ms)
+expression.note_pitch(1, 60, 0.25)   -- and a quarter tone sharp
 expression.poly_pressure(6)          -- poly aftertouch: each key up to +6 dB
 expression.poly_pressure(nil)        -- off again
 ```
@@ -261,12 +267,12 @@ A note starts with neither, so set them after its note on.
 
 ```lua
 local patch = require "patch"
-local t = patch.get(0)                 -- TG1's voice
+local t = patch.get(1)                 -- TG1's voice
 t.ops[1].level = 90                    -- OP1 (ops[1] to ops[6])
 t.lfo.wave = "sine"
-patch.set(0, t)
+patch.set(1, t)
 
-local syx = patch.to_sysex(t, 0)       -- a single voice dump (163 bytes), channel 1
+local syx = patch.to_sysex(t, 1)       -- a single voice dump (163 bytes), channel 1
 midi.send("umidi1", syx, #syx)
 local v = patch.from_sysex(syx)        -- the 156 bytes back (or nil, error)
 local bank = patch.bank(io.open("SD:/sysex/voice/000001_rom1a.syx", "rb"):read("*a"))
@@ -278,7 +284,7 @@ A voice can be written from scratch. Anything left out is INIT VOICE's, and a va
 out of range is an error that names it:
 
 ```lua
-patch.set(1, {
+patch.set(2, {
   name = "BELL", algorithm = 5, feedback = 6,
   ops = { { level = 99, coarse = 1, rates = { 95, 29, 20, 50 }, levels = { 99, 95, 0, 0 } },
           { level = 80, coarse = 3, fine = 50, detune = -3 } },
@@ -296,11 +302,11 @@ named ones):
 
 ```lua
 local response = require "response"
-response.set(0, "velocity", "soft")                   -- light touch plays louder
-response.set(0, "breath_control", { { 0, 0 }, { 20, 0 }, { 127, 127 } })  -- a dead zone
-response.set(0, "mod_wheel", { { 0, 0 }, { 64, 100 }, { 127, 127 }, interp = "cubic" })
-response.set(0, "aftertouch", { power = 2.5 })
-print(response.get(0, "velocity"))
+response.set(1, "velocity", "soft")                   -- light touch plays louder
+response.set(1, "breath_control", { { 0, 0 }, { 20, 0 }, { 127, 127 } })  -- a dead zone
+response.set(1, "mod_wheel", { { 0, 0 }, { 64, 100 }, { 127, 127 }, interp = "cubic" })
+response.set(1, "aftertouch", { power = 2.5 })
+print(response.get(1, "velocity"))
 ```
 
 A table's `interp` is `"linear"` (the default), `"cubic"` or `"step"`.
@@ -389,7 +395,7 @@ local curves = require "curves"
 
 -- Sweep TG 1's filter up and down every two seconds
 local slot = curves.play {
-  target = "cutoff", tg = 0,
+  target = "cutoff", tg = 1,
   points = { { 0, 0.2 }, { 1000, 0.9 }, { 2000, 0.2 } },   -- { ms, value 0..1 }
   interp = "cubic", loop = true,
 }
@@ -411,36 +417,29 @@ at three points: the TGs while it plays, the settings as it loads, and its files
 
 ### Change the TGs while they play
 
-`synth.set(tg, name, value)` and `synth.get(tg, name)` change the current TGs, by the
-name the performance file gives each setting. Saving the performance writes what
-the TGs have at that moment, so these changes are saved with it:
+`synth.set(tg, path, value)` and `synth.get(tg, path)` change and read the current TGs.
+They take every TG setting of a performance file, by its path and in the file's form:
+`volume`, `bank` (1-16384), `voice` (1-32), `channel` (1-16, `"omni"` or `"off"`),
+`mono` (true or false), `portamento.mode` (`"fingered"` or `"full_time"`), `note_low`,
+`note_filter.every`, `delay_ms`, `device`, `response.velocity`, ... (the `set:` action
+uses them too). A number out of range is kept to it; a value of the wrong kind is
+refused, and `set` returns nil and the reason. Saving the performance writes what the
+TGs have at that moment, so these changes are saved with it:
 
 ```lua
 local synth = require "synth"
 
-synth.set(0, "detune", -7)                -- TG 1 a little flat (-99 to 99 cents)
-synth.set(1, "detune", 7)                 -- TG 2 a little sharp
-synth.set(0, "pitch_bend.range", 12)
-synth.set(0, "portamento.mode", "full_time")
-synth.set(0, "mod_wheel.pitch", true)
+synth.set(1, "detune", -7)                -- TG 1 a little flat (-99 to 99 cents)
+synth.set(2, "detune", 7)                 -- TG 2 a little sharp
+synth.set(1, "pitch_bend.range", 12)
+synth.set(1, "portamento.mode", "full_time")
+synth.set(1, "mod_wheel.pitch", true)
+synth.set(2, "voice", 12)
+synth.set(2, "note_low", 60)              -- TG 2 plays from middle C up
+print(synth.set(2, "channel", 17))        -- nil   channel: 17 is not a value of it
 ```
 
-`performance.set_tg(tg, path, value)` and `performance.get_tg(tg, path)` take every
-TG setting of a performance file, in the file's form: those above, and `voice`
-(1-32), `channel` (1-16, `"omni"`, `"off"`), `note_low`, `note_filter.every`,
-`device`, `response.velocity`, ... (the `set:` action uses them):
-
-```lua
-local performance = require "performance"
-performance.set_tg(1, "voice", 12)
-performance.set_tg(1, "note_low", 60)      -- TG 2 plays from middle C up
-```
-
-`synth.Names` lists them in order, plus `bank`, `bank_msb`, `bank_lsb` and `program`.
-Underneath are C++'s setters, `synth.md_<name>(tg, value)` with C++'s names
-(`synth.aliases` maps each path to one: `"detune"` is `master_tune`); also
-`md_delay` (ms late, 0-200; decimals allowed), `md_midi_channel`, `md_program` and
-`md_note_limits(tg, low, high, shift)`.
+`synth.Names` lists every path.
 
 ### Change a performance as it loads
 
@@ -449,7 +448,7 @@ applied. Anything a handler changes is applied as if the file had said it:
 
 ```lua
 hooks.on("performance.load", function(perf)
-  for tg = 0, #perf.tg do                       -- TGs from 0
+  for tg = 1, #perf.tg do
     perf.tg[tg].detune = (tg % 2 == 0) and 5 or -5
     perf.tg[tg].pitch_bend.range = 12
   end
@@ -470,8 +469,8 @@ TGs instead.
 ```lua
 local performance = require "performance"
 
-performance.select(3)            -- load performance 4 of the bank
-performance.bank_select(1)       -- go to bank 2
+performance.select(4)            -- load performance 4 of the bank
+performance.bank_select(2)       -- go to bank 2
 performance.save_as()            -- overwrite the current performance's file
 performance.save_as(true)        -- save as the default (performance.lua)
 performance.save_new("Wide")     -- save as a new performance, "Wide"
@@ -497,7 +496,7 @@ performance.apply_table(t)
 
 performance.apply_table {        -- what is left out takes its default
   tg = { { channel = 1, voice_data = { name = "PAD", algorithm = 1 } },
-         { channel = 1, bank = 0, voice = 12, note_low = 60 } },
+         { channel = 1, bank = 1, voice = 12, note_low = 60 } },
 }
 ```
 
@@ -666,7 +665,7 @@ the log and takes commands:
 | Command | Does |
 |---|---|
 | `help` | Lists the commands |
-| `lua CODE` | Runs Lua and prints the result: `lua require("synth").get(0, "volume")` |
+| `lua CODE` | Runs Lua and prints the result: `lua require("synth").get(1, "volume")` |
 | `script` | Lists the scripts. Also `script load NAME`, `unload`, `delete`, `reload`. |
 | `hooks` | Lists the handlers on each hook point |
 | `set PATH VALUE` | Changes a setting while running; `set` alone lists those changed |

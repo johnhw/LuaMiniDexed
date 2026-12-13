@@ -351,8 +351,8 @@ The numbers in the file names set the order. Program changes on
 ```lua
 return {
   tg = {
-    { bank = 0, voice = 1, channel = 1, volume = 100, pan = 40 },    -- TG 1
-    { bank = 0, voice = 5, channel = 1, volume = 90, pan = 88,       -- TG 2
+    { bank = 1, voice = 1, channel = 1, volume = 100, pan = 40 },    -- TG 1
+    { bank = 1, voice = 5, channel = 1, volume = 90, pan = 88,       -- TG 2
       detune = 7, note_low = 60 },                                   -- upper half only
     { channel = "off" },                                             -- TG 3
   },
@@ -372,7 +372,7 @@ its range. The useful ones:
 
 | Field | Meaning |
 |---|---|
-| `bank`, `voice` | Voice bank (0-127) and voice (1-32) |
+| `bank`, `voice` | Voice bank (1-16384, as the bank's file is numbered) and voice (1-32) |
 | `channel` | 1-16, `"omni"` or `"off"` |
 | `device` | The MIDI inputs the TG plays from: `"umidi1"`, or a list such as `"umidi1,ttyS1"`. Not set: any input. TG menu: Device. |
 | `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone |
