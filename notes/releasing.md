@@ -93,7 +93,7 @@ name then gets the commit's hash, for test builds. It works in this order:
    - `MiniDexed-VERSION-files.zip`: the card files under `sdcard/`, `README.txt`,
      `lua-modules/` and `examples/`. These are for updating a card, or for formatting
      one yourself.
-   - `SHA256SUMS`.
+   - `SHA256SUMS.txt`.
 9. **Clean-up:** syncs the clone again, which takes the stamp out.
 
 ## 4. Check the package
@@ -107,5 +107,5 @@ name then gets the commit's hash, for test builds. It works in this order:
 ## 5. Publish (when wanted)
 
 1. Run `git push origin main VERSION`.
-2. Make a GitHub release from the tag, with the two zips and `SHA256SUMS` attached and
+2. Make a GitHub release from the tag, with the two zips and `SHA256SUMS.txt` attached and
    the readme's first section as its text.

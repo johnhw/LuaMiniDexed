@@ -6,7 +6,7 @@
 #                                README.txt, lua-modules/, examples/
 #   MiniDexed-VERSION-files.zip  the card's files (sdcard/), README.txt,
 #                                lua-modules/, examples/
-#   SHA256SUMS
+#   SHA256SUMS.txt
 #
 # Run from the repository (on a Windows drive, as tr -d '\r' < THIS | bash -s --
 # ARGS), with the tag VERSION checked out and a clean working tree.
@@ -152,6 +152,6 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@COMMIT@/$COMMIT/g" -e "s/@DATE@/$(date +%
 step "zips in $OUT"
 (cd "$STAGE" && zip -qr "$OUT/$NAME-image.zip" "$NAME.img" README.txt lua-modules examples)
 (cd "$STAGE" && zip -qr "$OUT/$NAME-files.zip" sdcard README.txt lua-modules examples)
-(cd "$OUT" && sha256sum "$NAME-image.zip" "$NAME-files.zip" > SHA256SUMS)
+(cd "$OUT" && sha256sum "$NAME-image.zip" "$NAME-files.zip" > SHA256SUMS.txt)
 ls -la "$OUT"
 echo "Kernels: $(echo $KERNELS)"
