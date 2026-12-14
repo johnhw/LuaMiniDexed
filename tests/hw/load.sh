@@ -7,8 +7,10 @@
 # settings are kept) and load.lua replaces SD:/lua/startup.lua; both are
 # put back at the end and the Pi reboots with them.
 #
-# Usage: tests/hw/load.sh [-g] [-w WAVE] [-s MINUTES [-q] [-H]] [TGS [POLYPHONY]]   (default: 16 32)
+# Usage: tests/hw/load.sh [-g] [-k] [-w WAVE] [-s MINUTES [-q] [-H]] [TGS [POLYPHONY]]   (default: 16 32)
 #   -g: engine.cpu_guard kept on (else off: the whole load, even slowed)
+#   -k: first, each operator kernel's time for a block (the waves'; with
+#   and without feedback)
 #   -w: every operator of every TG on wave WAVE (1-8: W1-W8, or a name
 #   in src/lua/waves.lua, a blend at amount 70; notes/waveforms-plan.md)
 #   -s: then a soak of MINUTES, every note struck again twice a second,
@@ -21,10 +23,11 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 OUT=$REPO/qemu/out/hw
 DEPLOY="python3 $REPO/tools/deploy.py"
-SOAK= QUIET= HOLD= GUARD= WAVE=
-while getopts "gw:s:qH" opt; do
+SOAK= QUIET= HOLD= GUARD= WAVE= BENCH=
+while getopts "gkw:s:qH" opt; do
 	case $opt in
 	g) GUARD=1 ;;
+	k) BENCH=1 ;;
 	w) WAVE=$OPTARG ;;
 	s) SOAK=$OPTARG ;;
 	q) QUIET=1 ;;
@@ -80,6 +83,7 @@ $DEPLOY put "$OUT/load-minidexed.lua" minidexed.lua >/dev/null || exit 1
   [ -n "$HOLD" ] && printf 'LOAD_SOAK_HOLD = true\n'
   [ -n "$GUARD" ] && printf 'LOAD_KEEP_GUARD = true\n'
   [ -n "$WAVE" ] && printf 'LOAD_WAVE = "%s"\n' "$WAVE"
+  [ -n "$BENCH" ] && printf 'LOAD_BENCH = true\n'
   cat "$HERE/load.lua"; } > "$OUT/load-startup.lua"
 $DEPLOY put "$OUT/load-startup.lua" lua/startup.lua >/dev/null || exit 1
 $DEPLOY reboot >/dev/null 2>&1

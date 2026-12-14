@@ -117,6 +117,25 @@ sched.after(Start, function()
 		end
 		rec("every operator on %s%s", w.name, #w.params > 0 and " at 70" or "")
 	end
+	if rawget(_G, "LOAD_BENCH") then	-- each kernel's time a block (load.sh -k)
+		local ffi = require "ffi"
+		local K = N.test
+		local input, out = ffi.new("int32_t[64]"), ffi.new("int32_t[64]")
+		local fb = ffi.new("int32_t[2]")
+		for i = 0, 63 do input[i] = math.floor(0.3 * 2 ^ 24 * math.sin(2 * math.pi * 3 * i / 64)) end
+		local Calls = 20000
+		for _, w in ipairs { { "W1", 0, 0 }, { "W5", 4, 0 }, { "W8", 7, 0 }, { "even", 8, 70 },
+				     { "odd", 9, 70 }, { "rich", 10, 70 } } do
+			local t0 = N.md_clock_us()
+			for _ = 1, Calls do K.md_test_op_kernel(w[2], w[3], input, 0, 2 ^ 18, 2 ^ 24, out) end
+			local t1 = N.md_clock_us()
+			for _ = 1, Calls do K.md_test_op_kernel_fb(w[2], w[3], 3, fb, out) end
+			local t2 = N.md_clock_us()
+			rec("kernel %-5s %4d ns a block, feedback %5d ns", w[1],
+			    (t1 - t0) * 1000 / Calls, (t2 - t1) * 1000 / Calls)
+			N.md_watchdog_kick()
+		end
+	end
 	rec("%d TGs, %d notes each; %d frames at %d Hz: budget %d us",
 	    tgs, c.engine.polyphony, frames, c.sound.sample_rate, budget)
 	run(1)

@@ -544,7 +544,7 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
 |---|---|---|
 | W1 | 1× | today's kernel, unchanged |
 | W2–W8 | about 1.1–1.3× | a few vector instructions |
-| blends | about 1.5–2× | a second polynomial and the harmonics |
+| blends | about 1.5–2× | measured (step 5): 1.3–1.4× the sine's kernel, feedback 1.4×; 78–87% peak with every operator on one |
 | tables | about 2–3× | lane loads with no gather, plus cache misses |
 
 - **Only operators that use a wave pay for it**, and the operator kernels are part of a
@@ -657,9 +657,16 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
 5. **Blends on msfa (done)**, as `synth-dexed-blends.diff`:
    - **One kernel for all three.** Each blend is y = s (A + B c + C s²), with s = sin p
      and c = cos p, and A, B and C worked out per block from the amount and its scale
-     (§2.2). The NEON kernel evaluates the sine polynomial a second time, a quarter
-     cycle on, for c, and only when B isn't 0 (even and rich). The C kernels and
-     feedback use `Sin::lookup` twice. Amount 0 runs the W1 kernel.
+     (§2.2). Amount 0 runs the W1 kernel.
+     - **NEON:** the sine kernel's x (the distance from the peak in a half cycle)
+       gives both: |s| = cos(πx/2), its polynomial, and c = −sign(s)·sin(πx/2), an
+       odd polynomial in the same x² (fitted, within 6e-7). So y = sign(s)·|s|(A +
+       C s²) − B·|s|·sin(πx/2): one sign to apply, and the odd term only for even
+       and rich.
+     - **Feedback and the C kernels** are integer (Q24) from `Sin::lookup`, twice for
+       even and rich. Feedback is a chain of dependent samples, so latency counts:
+       the first version's float conversions made it 3.3 µs a block, the integer one
+       2.2 µs.
    - **The scale table** (1 / the peak, 3 × 100 floats) is a constant made by
      `tools/blend-scale.py`, so nothing is computed at start-up.
    - **Velocity and the offset** were already in step 1's `initAmounts` and
@@ -680,6 +687,12 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
      `tests/host/tx81z` checks that notes whose amounts come out the same (velocity,
      sensitivity, offset, the 0–99 limit) render the same, sample for sample.
      `tests/lua/waves.lua` checks the NEON kernels and the curve target.
+   - **The load gate** (Pi 4, 16 TGs × 32 notes, every operator on the wave at
+     amount 70, effects on; peak of the budget): W1 48%, W8 64%, odd 78%, even 86%,
+     rich 87%. All pass, but the blends leave the least margin of any wave.
+     `load.sh -k` times each kernel a block (with the call from Lua): W1 1.10 µs,
+     W8 1.32, even and rich 1.52, odd 1.39; feedback W1 1.57, W8 1.40, blends
+     2.2.
    Planned:
    - The host test checks the harmonic content with an FFT: only harmonics 1–3, at the
      expected ratios.

@@ -36,7 +36,7 @@ diff -ru a/src/dexed.h b/src/dexed.h
 diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 --- a/src/fm_op_kernel.cpp
 +++ b/src/fm_op_kernel.cpp
-@@ -369,10 +369,183 @@
+@@ -369,10 +369,195 @@
  static const int32_t zeros[_N_] = {0};
  #endif
  
@@ -94,35 +94,33 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +  0.4138951f, 0.4092160f, 0.4046056f, 0.4000628f,
 +};
 +
-+struct BlendCoeffs { float a, b, c; };
++// (and in Q24 for the scalar code: feedback is a chain of dependent
++// samples, where float conversions cost more than integer multiplies)
++struct BlendCoeffs { float a, b, c; int32_t ia, ib, ic; };
 +
 +static BlendCoeffs blend_coeffs(uint8_t wave, uint8_t amount) {
 +  int k = wave - FmOpKernel::WaveEven;
 +  float x = amount / 99.0f, scale = BlendScale[k][amount];
 +  float k2 = k == 1 ? 0.0f : 2.0f * x;               // sin 2p's: 2 s c
 +  float k3 = k == 0 ? 0.0f : (k == 1 ? x : x * x);    // sin 3p's: s (3 - 4 s^2)
-+  BlendCoeffs r = { (1.0f + 3.0f * k3) * scale, k2 * scale, -4.0f * k3 * scale };
++  BlendCoeffs r = { (1.0f + 3.0f * k3) * scale, k2 * scale, -4.0f * k3 * scale, 0, 0, 0 };
++  r.ia = (int32_t) (r.a * (1 << 24) + 0.5f);
++  r.ib = (int32_t) (r.b * (1 << 24) + 0.5f);
++  r.ic = (int32_t) (r.c * (1 << 24) - 0.5f);
 +  return r;
 +}
 +
 +#ifdef __ARM_NEON
-+// |sin| of the phases p (as wave_kernel) and their sign masks
-+static inline float32x4_t neon_abs_sin(int32x4_t p, float32x4_t c0, float32x4_t c1,
-+                                       float32x4_t c2, float32x4_t c3) {
-+  const int32x4_t mask23 = vdupq_n_s32(0x7fffff);
-+  const int32x4_t quarter = vdupq_n_s32(0x400000);
-+  float32x4_t x = vcvtq_n_f32_s32(vsubq_s32(vandq_s32(p, mask23), quarter), 22);
-+  float32x4_t x2 = vmulq_f32(x, x);
-+  float32x4_t y = vmlaq_f32(c1, x2, c0);
-+  y = vmlaq_f32(c2, x2, y);
-+  return vmlaq_f32(c3, x2, y);
-+}
++// sin (pi x / 2) on -1..1, an odd polynomial (least squares; within 6e-7)
++static const float sinq_arg[4] = {
++  1.5707909877351383f, -0.6458926627133289f, 0.07943397081305151f, -0.0043328816394043535f
++};
 +
-+static inline float32x4_t neon_signed(float32x4_t y, uint32x4_t negative) {
-+  return vreinterpretq_f32_u32(veorq_u32(vreinterpretq_u32_f32(y),
-+                                         vandq_u32(negative, vdupq_n_u32(0x80000000))));
-+}
-+
++// As wave_kernel: x is the distance from the sine's peak in its half cycle
++// (-1..1), and |s| = cos (pi x / 2) its polynomial. In the same terms
++// c = cos p = -sign (s) sin (pi x / 2), so with q = sin (pi x / 2)
++//   y = s (A + B c + C s^2) = sign (s) |s| (A + C s^2) - B |s| q
++// one sign to apply, and no second phase.
 +template <bool Cos>
 +static void blend_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
 +                         int32_t phase0, int32_t freq_arg, int32_t gain1, int32_t dgain,
@@ -130,10 +128,14 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +  const int32x4_t lanes = vld1q_s32(const_0_1_2_3_arg);
 +  const int32x4_t freq = vdupq_n_s32(freq_arg);
 +  const int32x4_t freq4 = vshlq_n_s32(freq, 2);
++  const int32x4_t mask23 = vdupq_n_s32(0x7fffff);
 +  const int32x4_t half = vdupq_n_s32(0x800000);
 +  const int32x4_t quarter = vdupq_n_s32(0x400000);
++  const uint32x4_t signbit = vdupq_n_u32(0x80000000);
 +  const float32x4_t c0 = vdupq_n_f32(coeffs_arg[0]), c1 = vdupq_n_f32(coeffs_arg[1]);
 +  const float32x4_t c2 = vdupq_n_f32(coeffs_arg[2]), c3 = vdupq_n_f32(coeffs_arg[3]);
++  const float32x4_t d0 = vdupq_n_f32(sinq_arg[0]), d1 = vdupq_n_f32(sinq_arg[1]);
++  const float32x4_t d2 = vdupq_n_f32(sinq_arg[2]), d3 = vdupq_n_f32(sinq_arg[3]);
 +  const float32x4_t ka = vdupq_n_f32(k.a), kb = vdupq_n_f32(k.b), kc = vdupq_n_f32(k.c);
 +  int32x4_t phase = vmlaq_s32(vdupq_n_s32(phase0), freq, lanes);
 +  float32x4_t gainf = vcvtq_n_f32_s32(vmlaq_s32(vdupq_n_s32(gain1), vdupq_n_s32(dgain), lanes), 24);
@@ -142,14 +144,21 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +  for (int i = 0; i < _N_; i += 4) {
 +    int32x4_t p = vaddq_s32(vld1q_s32(in + i), phase);
 +    phase = vaddq_s32(phase, freq4);
-+    float32x4_t sa = neon_abs_sin(p, c0, c1, c2, c3);
-+    float32x4_t h = vmlaq_f32(ka, kc, vmulq_f32(sa, sa));      // A + C s^2
++    float32x4_t x = vcvtq_n_f32_s32(vsubq_s32(vandq_s32(p, mask23), quarter), 22);
++    float32x4_t x2 = vmulq_f32(x, x);
++    float32x4_t sa = vmlaq_f32(c1, x2, c0);                     // |s|
++    sa = vmlaq_f32(c2, x2, sa);
++    sa = vmlaq_f32(c3, x2, sa);
++    float32x4_t y = vmulq_f32(sa, vmlaq_f32(ka, kc, vmulq_f32(sa, sa)));
++    y = vreinterpretq_f32_u32(veorq_u32(vreinterpretq_u32_f32(y),
++                                        vandq_u32(vtstq_s32(p, half), signbit)));
 +    if (Cos) {
-+      int32x4_t pc = vaddq_s32(p, quarter);                     // cos p = sin (p + 1/4)
-+      float32x4_t c = neon_signed(neon_abs_sin(pc, c0, c1, c2, c3), vtstq_s32(pc, half));
-+      h = vmlaq_f32(h, kb, c);
++      float32x4_t q = vmlaq_f32(d2, x2, d3);                     // sin (pi x / 2)
++      q = vmlaq_f32(d1, x2, q);
++      q = vmlaq_f32(d0, x2, q);
++      q = vmulq_f32(q, x);
++      y = vmlsq_f32(y, vmulq_f32(kb, sa), q);
 +    }
-+    float32x4_t y = vmulq_f32(neon_signed(sa, vtstq_s32(p, half)), h);
 +    y = vmulq_f32(y, gainf);
 +    gainf = vaddq_f32(gainf, dgainf);
 +    vst1q_s32(out + i, vaddq_s32(vcvtq_n_s32_f32(y, 24), vld1q_s32(busin + i)));
@@ -157,14 +166,16 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +}
 +#endif
 +
-+// The blend at phase (1 << 24 a cycle), from the sine table, in Q24
++// The blend at phase (1 << 24 a cycle), from the sine table, in Q24:
++// s (A + B c + C s^2), c only for B (Cos)
++template <bool Cos>
 +static inline int32_t blend_lookup(int32_t phase, const BlendCoeffs &k) {
-+  const float q = 1.0f / (1 << 24);
-+  float s = Sin::lookup(phase) * q;
-+  float h = k.a + k.c * s * s;
-+  if (k.b != 0.0f)
-+    h += k.b * (Sin::lookup(phase + (1 << 22)) * q);
-+  return (int32_t) (s * h * (1 << 24));
++  int32_t s = Sin::lookup(phase);
++  int32_t s2 = (int32_t) (((int64_t) s * s) >> 24);
++  int32_t h = k.ia + (int32_t) (((int64_t) k.ic * s2) >> 24);
++  if (Cos)
++    h += (int32_t) (((int64_t) k.ib * Sin::lookup(phase + (1 << 22))) >> 24);
++  return (int32_t) (((int64_t) s * h) >> 24);
 +}
 +
 +#ifndef __ARM_NEON
@@ -174,13 +185,14 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +                         BlendCoeffs k) {
 +  for (int i = 0; i < _N_; i++) {
 +    gain += dgain;
-+    int32_t y = blend_lookup(phase + in[i], k);
++    int32_t y = blend_lookup<Cos>(phase + in[i], k);
 +    out[i] = busin[i] + (int32_t) (((int64_t) y * (int64_t) gain) >> 24);
 +    phase += freq;
 +  }
 +}
 +#endif
 +
++template <bool Cos>
 +static void blend_kernel_fb(int32_t *output, int32_t phase, int32_t freq,
 +                            int32_t gain, int32_t dgain,
 +                            int32_t *fb_buf, int32_t fb_shift, bool add, BlendCoeffs k) {
@@ -190,7 +202,7 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +    gain += dgain;
 +    int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
 +    y0 = y;
-+    y = blend_lookup(phase + scaled_fb, k);
++    y = blend_lookup<Cos>(phase + scaled_fb, k);
 +    y = ((int64_t) y * (int64_t) gain) >> 24;
 +    output[i] = add ? output[i] + y : y;
 +    phase += freq;
@@ -222,7 +234,7 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
      if (input)
        compute(output, input, phase0, freq, gain1, gain2, add);
      else
-@@ -384,9 +557,15 @@
+@@ -384,9 +569,18 @@
                       phase0, freq, gain1, dgain);
  }
  
@@ -233,8 +245,11 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
                                   int32_t *fb_buf, int32_t fb_shift, bool add) {
 +  if (is_blend(wave, amount)) {
 +    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
-+    blend_kernel_fb(output, phase0, freq, gain1, dgain, fb_buf, fb_shift, add,
-+                    blend_coeffs(wave, amount));
++    BlendCoeffs k = blend_coeffs(wave, amount);
++    if (k.ib != 0)
++      blend_kernel_fb<true>(output, phase0, freq, gain1, dgain, fb_buf, fb_shift, add, k);
++    else
++      blend_kernel_fb<false>(output, phase0, freq, gain1, dgain, fb_buf, fb_shift, add, k);
 +    return;
 +  }
    if (wave == 0 || wave > MaxWave) {

@@ -366,6 +366,15 @@ void md_test_op_kernel (unsigned nWave, unsigned nAmount, const int32_t *pIn, in
 				  nPhase, nFreq, nGain, nGain, false);
 }
 
+// One block of the feedback kernel (FmOpKernel::compute_fb_wave), at a
+// cycle a block and full gain, from feedback state pFb (2 samples)
+void md_test_op_kernel_fb (unsigned nWave, unsigned nAmount, int nShift, int32_t *pFb, int32_t *pOut)
+{
+	FmOpKernel::compute_fb_wave ((uint8_t) (nWave < 256 ? nWave : 255),
+				     (uint8_t) (nAmount < 256 ? nAmount : 255), pOut, 0, (1 << 24) / 64,
+				     1 << 24, 1 << 24, pFb, nShift, false);
+}
+
 int md_mute (int nOn)
 {
 	if (s_pSynth == 0) return 0;

@@ -395,6 +395,7 @@ extern "C"
 	/* FmOpKernel), wave nWave (0: the sine), from nPhase by nFreq (1 << 24 */ \
 	/* a cycle) at gain nGain (1 << 24: full), modulated by pIn (64 values; */ \
 	/* NULL: none), into pOut */ \
+	X (void, md_test_op_kernel_fb, (unsigned nWave, unsigned nAmount, int nShift, int32_t *pFb, int32_t *pOut)) \
 	X (void, md_test_op_kernel, (unsigned nWave, unsigned nAmount, const int32_t *pIn, int nPhase, int nFreq, int nGain, int32_t *pOut))
 
 extern "C"
