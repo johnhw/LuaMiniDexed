@@ -8,21 +8,21 @@
 -- (attrib) and the 8.3 name (altname, "" if the same as the name).
 
 local ffi = require "ffi"
--- the natives, each followed by a watchdog kick: a card can stall for a
--- second, which is not Lua stuck (main.lua does the same for io)
-local native
+local bit = require "bit"
+
+-- The natives used here, each followed by a watchdog kick: a card can
+-- stall for a second, which is not Lua stuck (main.lua does the same for io)
+local native = {}
 do
 	local N = require "native"
 	local kick = N.md_watchdog_kick
 	local function after(...) kick() return ... end
-	native = setmetatable({}, { __index = function(t, k)
-		local fn = N[k]
-		local wrapped = function(...) return after(fn(...)) end
-		rawset(t, k, wrapped)
-		return wrapped
-	end })
+	for _, name in ipairs { "md_fs_dir_open", "md_fs_dir_next", "md_fs_dir_close",
+				"md_fs_stat", "md_fs_mkdir", "md_fs_unlink" } do
+		local fn = N[name]
+		native[name] = function(...) return after(fn(...)) end
+	end
 end
-local bit = require "bit"
 
 local M = {}
 
@@ -72,30 +72,11 @@ local function attributes_of(i)
 	}
 end
 
--- lfs.dir(path): iterator over the names in a directory (without "." and "..")
-function M.dir(path)
-	local handle = native.md_fs_dir_open(path)
-	if handle < 0 then
-		error(("cannot open directory %s"):format(path), 2)
-	end
-	local entry = ffi.new("md_fileinfo")
-	local function next_name()
-		if handle >= 0 and native.md_fs_dir_next(handle, entry) ~= 0 then
-			return ffi.string(entry.name)
-		end
-		if handle >= 0 then
-			native.md_fs_dir_close(handle)
-			handle = -1
-		end
-		return nil
-	end
-	return next_name
-end
-
--- lfs.entries(path): iterator over name, attributes for each entry of a
--- directory, in directory order (no "." and ".."); error if it cannot be
--- opened
-function M.entries(path)
+-- An iterator over a directory's entries, in directory order (no "." and
+-- ".."): what(entry) for each; an error if it cannot be opened (level 2:
+-- dir and entries tail-call this). The directory is closed after the last
+-- entry.
+local function iterate(path, what)
 	local handle = native.md_fs_dir_open(path)
 	if handle < 0 then
 		error(("cannot open directory %s"):format(path), 2)
@@ -103,7 +84,7 @@ function M.entries(path)
 	local entry = ffi.new("md_fileinfo")
 	return function()
 		if handle >= 0 and native.md_fs_dir_next(handle, entry) ~= 0 then
-			return ffi.string(entry.name), attributes_of(entry)
+			return what(entry)
 		end
 		if handle >= 0 then
 			native.md_fs_dir_close(handle)
@@ -111,6 +92,16 @@ function M.entries(path)
 		end
 		return nil
 	end
+end
+
+-- lfs.dir(path): iterator over the names in a directory
+function M.dir(path)
+	return iterate(path, function(e) return ffi.string(e.name) end)
+end
+
+-- lfs.entries(path): iterator over name, attributes for each entry
+function M.entries(path)
+	return iterate(path, function(e) return ffi.string(e.name), attributes_of(e) end)
 end
 
 -- lfs.attributes(path [, name]): a table, or one field of it, or nil, error

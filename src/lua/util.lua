@@ -5,6 +5,7 @@
 --   util.lookup(t, path)      the value at "a.b.c" in t, or nil
 --   util.put(t, path, v)      sets it, making the tables on the way
 --   util.clamp(v, lo, hi)
+--   util.hex(data, n [, first])  n bytes of a uint8_t pointer as "90 3C 64"
 --   util.logger(prefix)       function(fmt, ...) printing "prefix: ..."
 --                             (print as it is when called: logging.lua
 --                             may replace it)

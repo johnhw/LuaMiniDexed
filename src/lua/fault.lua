@@ -31,9 +31,11 @@ M.last = nil
 local traceback = debug.traceback
 local seen = {}			-- [where] = { error =, logged = time, quiet = n }
 
-local function now_s()
-	return tonumber(native.md_clock_us()) / 1e6
+-- Microseconds, for timing a handler (32 bits: it wraps every 71 minutes)
+function M.clock()
+	return tonumber(native.md_clock_us())
 end
+local clock = M.clock
 
 function M.signal()
 	native.md_fault_led()
@@ -43,15 +45,15 @@ function M.report(where, err)
 	M.signal()
 	err = tostring(err)
 	M.counts[where] = (M.counts[where] or 0) + 1
-	local t = now_s()
-	M.last = { where = where, error = err, time = t }
+	local t = clock()
+	M.last = { where = where, error = err, time = t / 1e6 }
 	local s = seen[where]
 	-- the first line of the message identifies it (the traceback varies)
 	local first = err:match("^[^\n]*")
 	if not s or s.first ~= first then
 		seen[where] = { first = first, logged = t, quiet = 0 }
 		native.md_log(1, ("fault: %s: %s"):format(where, err))
-	elseif t - s.logged >= M.RepeatSeconds then
+	elseif (t - s.logged) % 4294967296 >= M.RepeatSeconds * 1e6 then
 		native.md_log(1, ("fault: %s: %d more times: %s"):format(where, s.quiet + 1, first))
 		s.logged, s.quiet = t, 0
 	else
@@ -67,10 +69,6 @@ end
 -- built-in one is only logged. Scripts may change the limits.
 M.SlowMs = 100
 M.SlowTimes = 3
-
-function M.clock()
-	return tonumber(native.md_clock_us())
-end
 
 function M.slow(entry, us, owner)
 	if us <= M.SlowMs * 1000 then

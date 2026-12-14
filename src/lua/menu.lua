@@ -22,6 +22,8 @@ local trace = require "trace"
 local perfs = require "performance"
 local hooks = require "hooks"
 local learn = require "learn"
+local sched = require "sched"		-- (its clock: md_clock_us() wraps)
+local bit = require "bit"
 
 local N = native
 local S = require "synth"
@@ -40,7 +42,7 @@ M.Events = { [Update] = Update, [UpdateParameter] = UpdateParameter }
 for _, e in ipairs(require("actions").MenuEvents) do M.Events[e] = e end
 
 local channels = require "channels"
-local Omni, Disabled = channels.Omni, channels.Disabled
+local Disabled = channels.Disabled
 local voices = require "voices"
 M.MessageTime = 1500000			-- us a "Completed" message stays
 
@@ -109,7 +111,7 @@ local function setting_set(path, v)
 end
 
 local function start_timer(fn)
-	s.timer = { time = N.md_clock_us() + M.MessageTime, fn = fn }
+	s.timer = { time = sched.now() + M.MessageTime, fn = fn }
 end
 
 ---------------------------------------------------------------------------
@@ -689,11 +691,7 @@ function H.perf_bank(event)
 			change_perf_bank(value)
 		end
 	elseif event == Select then
-		if to_load then
-			perfs.choose_bank(value)
-			flush()
-			perfs.first()
-		end
+		if to_load then change_perf_bank(value) end
 	else
 		return
 	end
@@ -1057,6 +1055,13 @@ local function bank_up_down(event)
 	end
 end
 
+-- Opens TG tg's menu, item i of the main menu (one level down)
+local function open_tg_menu(tg, i)
+	s.parent, s.current = menus.main, menus.tg
+	s.item, s.selection, s.parameter, s.depth = i, 1, tg, 1
+	s.stack[0] = { parent = menus.root, menu = menus.main, item = 1, selection = i, parameter = 0 }
+end
+
 local function tg_up_down(event)
 	if s.tgs <= 1 then return end
 
@@ -1069,19 +1074,14 @@ local function tg_up_down(event)
 
 	local i = index_of(menus.main, menus.tg, tg)
 	if not i then return end
-	s.parent, s.current = menus.main, menus.tg
-	s.item, s.selection, s.parameter, s.depth = i, 1, tg, 1
-	s.stack[0] = { parent = menus.root, menu = menus.main, item = 1, selection = i, parameter = 0 }
+	open_tg_menu(tg, i)
 	handle(Update)
 end
 
 local function home()
 	if s.tgs == 1 then
 		-- Home is the TG1 menu if there is only one TG
-		local i = index_of(menus.main, menus.tg, 1) or 1
-		s.parent, s.current = menus.main, menus.tg
-		s.item, s.selection, s.parameter, s.depth = i, 1, 1, 1
-		s.stack[0] = { parent = menus.root, menu = menus.main, item = 1, selection = i, parameter = 0 }
+		open_tg_menu(1, index_of(menus.main, menus.tg, 1) or 1)
 	else
 		s.parent, s.current = menus.root, menus.main
 		s.item, s.selection, s.parameter, s.depth = 1, 1, 0, 0
@@ -1195,9 +1195,8 @@ end
 
 -- Called from the main loop: the timers and redraws C++ asked for
 function M.tick()
-
 	local t = s.timer
-	if t and N.md_clock_us() >= t.time then
+	if t and sched.now() >= t.time then
 		s.timer = nil
 		t.fn()
 	end

@@ -20,14 +20,15 @@ local trace = require "trace"
 local buttons = require "buttons"
 local hooks = require "hooks"
 local actions = require "actions"
+local config = require "config"
+local channels = require "channels"
+local sched = require "sched"
 
 local N = native
 local M = {}
 
 local EvUI, UIControl = ffi.C.MD_EV_UI, ffi.C.MD_UI_CONTROL	-- (luaapi.h's, declared by native.lua)
-local config = require "config"
 local Triggers = buttons.Triggers
-local channels = require "channels"
 local Disabled = channels.Disabled
 local NoteOff, NoteOn, ControlChange = 0x8, 0x9, 0xB
 
@@ -40,8 +41,7 @@ local forced = {}		-- GPIO pin -> level set by M.force (tests)
 local encoders = {}		-- encoder slot -> { turn, press_turn, switch }
 local midi_channel = Disabled
 local midi_notes = false	-- MIDI buttons are notes, not CCs
-local last_step = 0
-local now_ms = 0			-- ms since the start, not wrapping
+local last_step = 0			-- us (sched.now: it does not wrap)
 
 local menus = nil			-- menu.lua (M.set_menus)
 
@@ -143,11 +143,10 @@ end
 
 -- Steps every button, at most every M.StepInterval us
 function M.tick()
-	local now = tonumber(N.md_clock_us()) % 4294967296
-	local elapsed = (now - last_step) % 4294967296
-	if elapsed < M.StepInterval then return end
+	local now = sched.now()
+	if now - last_step < M.StepInterval then return end
 	last_step = now
-	now_ms = now_ms + elapsed / 1000
+	local now_ms = now / 1000
 	for i = 1, #list do
 		local b = list[i]
 		local action, action2 = buttons.step(b, level_of(b), now_ms)

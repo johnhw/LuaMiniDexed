@@ -7,6 +7,7 @@
 --   trace.enable("synth", true)
 --   trace.write("menu", "select %s", name)    -- only if "menu" is enabled
 
+local bit = require "bit"
 local native = require "native"
 
 local M = {}
@@ -18,8 +19,6 @@ for name, bit in pairs(native.constants) do
 	local category = name:match("^Trace(%u%w*)$")
 	if category then M.categories[category:lower()] = bit end
 end
-
-local bit = require "bit"
 
 function M.enable(name, on)
 	local mask = native.md_trace_get_mask()

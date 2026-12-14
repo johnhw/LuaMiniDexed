@@ -1,10 +1,10 @@
--- net.lua: the network bring-up. start()
--- reads the settings and starts the network device, and tick() (every
--- main-loop pass) starts the services once the network is up, and
--- publishes or withdraws them as it goes down and comes back. If Lua does
--- not run, neither does the network. The protocols (UDP MIDI,
--- RTP-MIDI, FTP, mDNS, syslog, the telnet console's bytes) stay in C++: each step is a native, traced
--- as "net" by C++ whoever calls it.
+-- net.lua: the network bring-up. start() reads the settings and starts
+-- the network device, and tick() (every main-loop pass) starts the
+-- services once the network is up, and publishes or withdraws them as it
+-- goes down and comes back. If Lua does not run, neither does the network.
+-- The protocols (UDP MIDI, RTP-MIDI, FTP, mDNS, syslog, the telnet
+-- console's bytes) stay in C++: each step is a native, traced as "net" by
+-- C++ whoever calls it.
 --
 -- The services (M.Services) are a list: a script may add one before the
 -- network comes up.
@@ -109,12 +109,11 @@ function M.start(settings)
 		print("net: the network is already started")
 		return started
 	end
-	if started or not cfg.network.enabled then
-		if not cfg.network.enabled then
-			print("Network is not enabled in configuration")
-		end
+	if not cfg.network.enabled then
+		print("Network is not enabled in configuration")
 		return started
 	end
+	if started then return true end
 	local ip, mask, gw, dns = 0, 0, 0, 0		-- DHCP
 	if not cfg.network.dhcp then
 		if cfg.network.ip_address and cfg.network.subnet_mask then

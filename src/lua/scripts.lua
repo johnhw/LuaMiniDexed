@@ -56,6 +56,7 @@ local ffi = require "ffi"
 local bit = require "bit"
 local lfs = require "lfs"
 local hooks = require "hooks"
+local datafile = require "datafile"
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 
@@ -150,10 +151,8 @@ end
 
 function M.load_file(name)
 	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
-	local f, err = io.open(path_of(name), "rb")
-	if not f then return nil, err end
-	local source = f:read("*a")
-	f:close()
+	local source, err = datafile.read(path_of(name))
+	if not source then return nil, err end
 	return M.load(name, source, path_of(name))
 end
 
@@ -190,11 +189,8 @@ end
 function M.store(name, source)
 	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
 	mkdirs(M.Dir .. "/")
-	local f, err = io.open(path_of(name), "wb")
-	if not f then return nil, err end
-	local ok, werr = f:write(source)
-	f:close()
-	if not ok then return nil, werr end
+	local ok, err = datafile.write(path_of(name), source)
+	if not ok then return nil, err end
 	log("stored %s", path_of(name))
 	return true
 end

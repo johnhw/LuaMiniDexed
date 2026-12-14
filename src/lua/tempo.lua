@@ -56,6 +56,8 @@
 -- microseconds, send(status) sends a clock message.
 
 local hooks = require "hooks"
+local sched = require "sched"
+local util = require "util"
 
 local M = {}
 
@@ -68,7 +70,9 @@ M.Sources = { "auto", "internal", "midi" }
 local Clock, Start, Continue, Stop, SongPosition = 0xF8, 0xFA, 0xFB, 0xFC, 0xF2
 local floor, ceil = math.floor, math.ceil
 
-local log = require("util").logger("tempo")
+local log = util.logger("tempo")
+local run_task = sched.run_task		-- (as sched's tasks run)
+local function describe(t) return ("%s#%d"):format(t.owner or "", t.seq) end
 
 local Tempo = {}
 Tempo.__index = Tempo
@@ -81,7 +85,7 @@ function Task:cancel()
 end
 
 local function clamp_bpm(bpm)
-	return math.max(M.MinBPM, math.min(M.MaxBPM, bpm))
+	return util.clamp(bpm, M.MinBPM, M.MaxBPM)
 end
 
 function M.new(clock, send)
@@ -376,28 +380,9 @@ function Tempo:run()
 
 	for _, t in ipairs(due) do
 		if not t.cancelled then
-			local previous = hooks.current
-			hooks.current = t.owner
-			local fault = require("fault")
-			local t0 = fault.clock()
-			local ok, result = xpcall(t.fn, debug.traceback, t.next,
-						  unpack(t.args, 1, t.args.n))
-			local us = fault.clock() - t0
-			hooks.current = previous
-			self.ran = self.ran + 1
-			if not ok then
-				self.errors = self.errors + 1
-				fault.signal()
-				log("task %s#%d failed and is cancelled: %s",
-				    t.owner or "", t.seq, tostring(result))
-				self:cancel(t)
-			elseif t.period and fault.slow(t, us, t.owner) then
-				self.errors = self.errors + 1
-				fault.signal()
-				log("task %s#%d is cancelled: too slow (%d ms, %d times in a row)",
-				    t.owner or "", t.seq, us / 1000, fault.SlowTimes)
-				self:cancel(t)
-			elseif t.period and result ~= false and not t.cancelled then
+			local ok, result = run_task(self, t, log, describe, t.next,
+						    unpack(t.args, 1, t.args.n))
+			if ok and t.period and result ~= false and not t.cancelled then
 				t.next = t.next + t.period
 				-- more than a step behind: on from the grid's next
 				if t.next < pos - 1e-9 then t.next = align(pos, t.period) end
@@ -411,7 +396,6 @@ end
 ---------------------------------------------------------------------------
 -- The system's tempo, on sched's clock
 
-local sched = require "sched"
 local ffi = require "ffi"
 local native = require "native"
 

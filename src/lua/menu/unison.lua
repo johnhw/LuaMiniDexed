@@ -9,13 +9,8 @@ function M.install(H, E)
 	local ffi = require "ffi"
 	local N = require "native"
 	local TGRows = require("perf").by_path
-	local Update, UpdateParameter, Select = "update", "update_parameter", "select"
-	local Back, StepDown, StepUp = "back", "down", "up"
-	local PressAndStepDown, PressAndStepUp = "press_down", "press_up"
-	local s, S, F = E.s, E.S, E.F
+	local s, S, flush = E.s, E.S, E.flush
 	local display, item_name, this_tg, tg_shortcut, edit = E.display, E.item_name, E.tg, E.tg_shortcut, E.edit
-	local function handle(event) return E.handle(event) end
-	local function flush() return E.flush() end
 	-- Unison: the TG and the next ones (voices in all) play its voice, each
 	-- detuned and panned a step further apart. [param] = { key, min, max }:
 	-- the detune and spread go to the TG settings' most (lua/perf.lua)

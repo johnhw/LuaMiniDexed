@@ -42,7 +42,7 @@ local ffi = require "ffi"
 local bit = require "bit"
 local voices = require "voices"
 
-local band, bor, lshift = bit.band, bit.bor, bit.lshift
+local band, lshift = bit.band, bit.lshift
 
 local M = {}
 

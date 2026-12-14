@@ -13,6 +13,7 @@
 -- still evaluated: keep costly log lines behind a setting). A build made
 -- with NOLOG=1 (src/Makefile) is always off.
 
+local ffi = require "ffi"
 local native = require "native"
 local config = require "config"
 
@@ -41,7 +42,6 @@ function M.level()
 	return Names[native.md_log_level(-1)]
 end
 
-local ffi = require "ffi"
 local LogSize = native.constants.LogSize
 
 function M.recent()

@@ -37,6 +37,7 @@
 local native = require "native"
 local trace = require "trace"
 local config = require "config"
+local sched = require "sched"		-- (its clock: md_clock_us() wraps)
 
 local M = {}
 
@@ -157,7 +158,7 @@ end
 -- A MIDI message arrived ("note" or "cc"): the mark shows it
 function M.activity(kind)
 	if not M.Activity then return end
-	mark_until = tonumber(native.md_clock_us()) + M.ActivityTime
+	mark_until = sched.now() + M.ActivityTime
 	local m = kind == "note" and M.ActivityNote or M.ActivityCC
 	if m ~= mark then
 		mark = m
@@ -167,7 +168,7 @@ end
 
 -- Sends the latest write, unless the display is still behind
 function M.flush()
-	if mark ~= " " and tonumber(native.md_clock_us()) >= mark_until then
+	if mark ~= " " and sched.now() >= mark_until then
 		mark = " "
 		rewrite()
 	end

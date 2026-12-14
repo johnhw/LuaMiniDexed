@@ -44,6 +44,7 @@
 local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
+local util = require "util"
 
 local N = native
 local M = {}
@@ -154,13 +155,13 @@ local function near(a, b)		-- (floats: equal to a part in 10^9)
 end
 
 function M.get(e, p)
-	local effect, param = M.find(e, p)
+	local _, param = M.find(e, p)
 	if not param then return nil end
 	return values[e][p]
 end
 
 function M.value(e, p)
-	local effect, param = M.find(e, p)
+	local _, param = M.find(e, p)
 	if not param then return nil end
 	return M.to_file(param, values[e][p])
 end
@@ -188,13 +189,10 @@ function M.set_unit(e, p, x)
 	return M.set(e, p, param.min + x * (param.max - param.min))
 end
 
--- The value at path ("reverb.dattorro") of t, or nil
+-- The table at path ("reverb.dattorro") of t, or nil
 local function section(t, path)
-	for part in path:gmatch("[%w_]+") do
-		if type(t) ~= "table" then return nil end
-		t = t[part]
-	end
-	return type(t) == "table" and t or nil
+	local v = util.lookup(t, path)
+	return type(v) == "table" and v or nil
 end
 
 -- The settings (config.resolve's), applied. Every parameter is set, so
@@ -262,12 +260,7 @@ function M.overrides()
 			local v = values[effect.name][param.name]
 			if not near(v, settings[effect.name][param.name]) then
 				out = out or {}
-				local t = out
-				for part in effect.section:gmatch("[%w_]+") do
-					t[part] = t[part] or {}
-					t = t[part]
-				end
-				t[param.name] = M.to_file(param, v)
+				util.put(out, effect.section .. "." .. param.name, M.to_file(param, v))
 			end
 		end
 	end
@@ -276,7 +269,7 @@ end
 
 -- The settings' value of a parameter
 function M.setting(e, p)
-	local effect, param = M.find(e, p)
+	local _, param = M.find(e, p)
 	if not param then return nil end
 	return settings[e][p]
 end

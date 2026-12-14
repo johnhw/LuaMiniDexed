@@ -103,12 +103,9 @@ local function free_slot()
 end
 
 function M.claim(owner)
-	for slot = 1, M.Slots do
-		if owners[slot] == nil and not M.state(slot) then
-			owners[slot] = owner
-			return slot
-		end
-	end
+	local slot = free_slot()
+	if slot then owners[slot] = owner end
+	return slot
 end
 
 -- Returns the slot, or nil and the error
@@ -168,6 +165,8 @@ function M.eval(points, interp, loop, ms)
 				    n, times, values, ms)
 end
 
-hooks.on_release("curves", M.release, M.stop_all)	-- (the settings apply again)	-- (scripts.unload)
+-- A script's curves go when it is unloaded; System Reset stops every one
+-- (the settings apply again)
+hooks.on_release("curves", M.release, M.stop_all)
 
 return M

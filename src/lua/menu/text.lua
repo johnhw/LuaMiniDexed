@@ -7,15 +7,11 @@ local M = {}
 -- Adds the handlers to H; E: the menu engine (menu.lua)
 function M.install(H, E)
 	local perfs = require "performance"
-	local start_timer, voice_name = E.start_timer, E.voice_name
-	local Update, UpdateParameter, Select = "update", "update_parameter", "select"
-	local Back, StepDown, StepUp = "back", "down", "up"
-	local PressAndStepDown, PressAndStepUp = "press_down", "press_up"
-	local s, S, F = E.s, E.S, E.F
-	local display, item_name, this_tg, tg_shortcut, edit = E.display, E.item_name, E.tg, E.tg_shortcut, E.edit
-	local function handle(event) return E.handle(event) end
-	local function flush() return E.flush() end
-	-- Text entry: a new performance's name or the voice name
+	local s, S, display, this_tg = E.s, E.S, E.display, E.tg
+	local start_timer, voice_name, handle = E.start_timer, E.voice_name, E.handle
+	-- the menu events (menu.lua's M.Events)
+	local Update, Select, Back = "update", "select", "back"
+	local StepDown, StepUp, PressAndStepDown, PressAndStepUp = "down", "up", "press_down", "press_up"
 	local PerfNameInvalid = { [92] = true, [47] = true, [58] = true, [42] = true,
 				  [63] = true, [34] = true, [60] = true, [62] = true, [124] = true }
 	local VoiceNameInvalid = { [127] = true }

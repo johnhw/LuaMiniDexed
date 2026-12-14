@@ -28,6 +28,7 @@ local ffi = require "ffi"
 local native = require "native"
 local trace = require "trace"
 local fault = require "fault"
+local hex = require("util").hex	-- ("90 3C 64", as the C++ trace has it)
 
 local M = {}
 
@@ -83,8 +84,6 @@ end
 function M.dropped()
 	return native.md_ev_dropped()
 end
-
-local hex = require("util").hex	-- ("90 3C 64", as the C++ trace has it)
 
 local function raw(name, data, n)
 	if trace.enabled("event") then

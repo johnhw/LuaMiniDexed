@@ -138,14 +138,17 @@ M.OpField, M.VoiceField, M.FieldAt = {}, {}, {}
 for _, f in ipairs(M.OpFields) do M.OpField[f[1]] = f end
 for _, f in ipairs(M.VoiceFields) do M.VoiceField[f[1]] = f; M.FieldAt[f[2]] = f end
 
--- The DX7 checksum of n bytes of data (a uint8_t pointer, or a string)
--- from index first (from 0)
+-- The DX7 checksum of n bytes of data (a uint8_t pointer, or a string;
+-- default: all of the string) from index first (from 0, default 0): the
+-- two's complement of the sum, 7 bits
 function M.checksum(data, first, n)
+	first, n = first or 0, n or #data
 	if type(data) == "string" then data = ffi.cast("const uint8_t *", data) end
 	local sum = 0
 	for i = first, first + n - 1 do sum = sum - data[i] end
 	return band(sum, 0x7F)
 end
+local checksum = M.checksum
 
 -- A field's largest value (the operator mask's bit: 1)
 function M.field_max(f)
@@ -231,13 +234,6 @@ local function scan_number(name)
 	local n = tonumber(digits)
 	if sign == "-" then n = -n end
 	return n
-end
-
--- The DX7 checksum of voice data: the two's complement of the sum, 7 bits
-local function checksum(data)
-	local sum = 0
-	for i = 1, #data do sum = sum + data:byte(i) end
-	return band(-sum, 0x7F)
 end
 
 -- The voice data of the first bank bulk dump in data (a string): the

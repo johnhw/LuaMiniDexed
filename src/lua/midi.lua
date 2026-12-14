@@ -311,7 +311,7 @@ end
 
 local Algorithm = require("voices").Algorithm	-- a change stops the notes
 
-local OpEnable = require("voices").OpsOn	-- the byte of the operators on (OP1-OP6 bits)
+local OpsOn = require("voices").OpsOn	-- the byte of the operators on (OP1-OP6 bits)
 local VoiceRequest = 200			-- a parameter change from here up to 299: a voice request
 
 -- Dexed voice SysEx for one TG;
@@ -333,7 +333,7 @@ local function voice_sysex(tg, data, n, device, cable)
 		end
 		return "bank"
 	elseif kind == "param" then
-		if x == OpEnable then
+		if x == OpsOn then
 			S.op_mask(tg, data[5])
 		elseif x < VoiceRequest then
 			S.sysex_voice_data(tg, x, data[5])

@@ -570,11 +570,11 @@ local function resolve(root, platform, warnings)
 end
 
 -- Keeps a copy of a settings file that ran, for when a later one does not
-local function keep(path, copy)
+local function keep(path, backup)
 	local text = datafile.read(path)
-	if text and datafile.read(copy) ~= text then
-		local ok, err = datafile.write(copy, text)
-		if not ok then print(("config: cannot write %s: %s"):format(copy, tostring(err))) end
+	if text and datafile.read(backup) ~= text then
+		local ok, err = datafile.write(backup, text)
+		if not ok then print(("config: cannot write %s: %s"):format(backup, tostring(err))) end
 	end
 end
 

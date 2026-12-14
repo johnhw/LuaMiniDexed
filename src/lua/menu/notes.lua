@@ -8,13 +8,12 @@ function M.install(H, E)
 	local hooks = require "hooks"
 	local channels = require "channels"
 	local Omni, Disabled = channels.Omni, channels.Disabled
-	local Update, UpdateParameter, Select = "update", "update_parameter", "select"
-	local Back, StepDown, StepUp = "back", "down", "up"
-	local PressAndStepDown, PressAndStepUp = "press_down", "press_up"
 	local s, S, F = E.s, E.S, E.F
 	local display, item_name, this_tg, tg_shortcut, edit = E.display, E.item_name, E.tg, E.tg_shortcut, E.edit
-	local function handle(event) return E.handle(event) end
-	local function flush() return E.flush() end
+	local handle, flush = E.handle, E.flush
+	-- the menu events (menu.lua's M.Events)
+	local Update, UpdateParameter, Select = "update", "update_parameter", "select"
+	local StepDown, StepUp, PressAndStepDown, PressAndStepUp = "down", "up", "press_down", "press_up"
 	-- Note limits and the note filter:
 	-- [param] = { the TG state's key, the performance file's path (the
 	-- range: lua/perf.lua), the format }
@@ -36,11 +35,27 @@ function M.install(H, E)
 		S.note_limits(tg, low or st.note_low, high or st.note_high, st.note_shift)
 	end
 
-	local function learn_key(_, key, velocity)
-		local l = learning
-		if not l or velocity == 0 then return end
+	local learn_key
+
+	local function stop_learning()
 		learning = nil
 		hooks.off("midi.note_on", learn_key)
+	end
+
+	-- Select on a key item: waits for a key, or stops waiting
+	local function toggle_learning(tg, param)
+		if learning then
+			stop_learning()
+		else
+			learning = { tg = tg, param = param, parent = s.parent, item = s.item }
+			hooks.on("midi.note_on", learn_key, { order = -1000 })
+		end
+	end
+
+	function learn_key(_, key, velocity)
+		local l = learning
+		if not l or velocity == 0 then return end
+		stop_learning()
 		if s.parent ~= l.parent or s.item ~= l.item or this_tg() ~= l.tg then
 			return			-- the menu moved on: the note plays
 		end
@@ -71,13 +86,7 @@ function M.install(H, E)
 		local tg = this_tg()
 		if s.parameter == "split" then
 			if event == Select then
-				if learning then
-					learning = nil
-					hooks.off("midi.note_on", learn_key)
-				else
-					learning = { tg = tg, param = "split", parent = s.parent, item = s.item }
-					hooks.on("midi.note_on", learn_key, { order = -1000 })
-				end
+				toggle_learning(tg, "split")
 			elseif event == PressAndStepDown or event == PressAndStepUp then
 				tg_shortcut(event)
 				return
@@ -91,17 +100,10 @@ function M.install(H, E)
 			return
 		end
 		if event == Select and (s.parameter == "low" or s.parameter == "high") then
-			if learning then
-				learning = nil
-				hooks.off("midi.note_on", learn_key)
-			else
-				learning = { tg = tg, param = s.parameter, parent = s.parent, item = s.item }
-				hooks.on("midi.note_on", learn_key, { order = -1000 })
-			end
+			toggle_learning(tg, s.parameter)
 			event = Update
 		elseif learning and learning.param == s.parameter and (event == StepDown or event == StepUp) then
-			learning = nil
-			hooks.off("midi.note_on", learn_key)
+			stop_learning()
 		end
 		local n = NoteItems[s.parameter]
 		local st = S.tg_state(tg)

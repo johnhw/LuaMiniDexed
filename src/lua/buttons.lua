@@ -102,9 +102,10 @@ function M.trigger(b, level, now)
 	if level == 0 then
 		if b.last ~= 0 then		-- pressed
 			b.last, b.changed, b.down, b.hold_done = 0, now, now, false
-			if b.fired then return "press" end
-			if b.clicks == 0 then b.start = now end
-			if b.clicks < 2 then b.clicks = b.clicks + 1 end
+			if not b.fired then		-- (else this press counts for nothing more)
+				if b.clicks == 0 then b.start = now end
+				if b.clicks < 2 then b.clicks = b.clicks + 1 end
+			end
 			return "press"
 		end
 	elseif b.last ~= 1 then			-- released

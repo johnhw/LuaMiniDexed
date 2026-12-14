@@ -48,8 +48,9 @@
 -- should take microseconds, not milliseconds (the console's mod command
 -- shows each one's longest call). One that fails, gives something other
 -- than a number, or is too slow time after time (fault.slow), is turned
--- off (0 from then on) and the error logged; the other sources go on. A route may name a source no script has made yet
--- (a performance's route to a script's source): it is 0 until one does.
+-- off (0 from then on) and the error logged; the other sources go on. A
+-- route may name a source no script has made yet (a performance's route
+-- to a script's source): it is 0 until one does.
 --
 -- Each target's value is its setting (as the menus and the performance
 -- have it) plus what every route to it adds, kept to its range. The
@@ -317,10 +318,6 @@ local function glide(t, v)
 	t.last = v
 end
 
-local function release(t)
-	curves.stop(t.slot)			-- the setting applies again
-end
-
 -- The targets the routes name now: new ones get a curve, ones no route
 -- names any more give theirs back
 local unmoved = 0		-- targets without a curve, as last logged
@@ -332,7 +329,7 @@ local function rebuild()
 	end
 	for k, t in pairs(targets) do
 		if not want[k] then
-			release(t)
+			curves.stop(t.slot)		-- the setting applies again
 			targets[k] = nil
 		end
 	end
@@ -473,7 +470,7 @@ function M.targets()
 	return list
 end
 
-M.routes = function()
+function M.routes()
 	local list = {}
 	for i, r in ipairs(routes) do list[i] = { spec = r.spec, owner = r.owner } end
 	return list
@@ -515,6 +512,8 @@ function M.run(now)
 	end
 end
 
-hooks.on_release("modmatrix", M.release, M.clear)	-- (a performance sets it again)	-- (scripts.unload)
+-- A script's routes and sources go when it is unloaded; System Reset
+-- clears the matrix (a performance sets it again)
+hooks.on_release("modmatrix", M.release, M.clear)
 
 return M

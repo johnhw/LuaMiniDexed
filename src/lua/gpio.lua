@@ -22,14 +22,17 @@ function M.read(pin)
 	return v
 end
 
+-- A level as given (true or a number other than 0: high)
+local function is_high(level)
+	return level == true or (type(level) == "number" and level ~= 0)
+end
+
 function M.write(pin, level)
-	local high = level == true or (type(level) == "number" and level ~= 0)
-	return native.md_gpio_write(pin, high and 1 or 0) == 0
+	return native.md_gpio_write(pin, is_high(level) and 1 or 0) == 0
 end
 
 function M.pulse(pin, ms, level)
-	if level == nil then level = true end
-	local high = level == true or (type(level) == "number" and level ~= 0)
+	local high = level == nil or is_high(level)
 	if not M.write(pin, high) then return false end
 	sched.after(ms, function() M.write(pin, not high) end)
 	return true

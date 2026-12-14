@@ -64,19 +64,18 @@ do
 end
 local NoteC3 = 39
 
-local function to_detune(v)
-	v = v - 7
+local function to_signed(v)
 	return v > 0 and "+" .. v or tostring(v)
+end
+
+local function to_detune(v)		-- (the voice keeps -7..7 as 0..14)
+	return to_signed(v - 7)
 end
 
 -- A MIDI note number as the performances count (C3 is 60)
 local MIDINoteNames = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }
 local function to_note(v)
 	return MIDINoteNames[v % 12 + 1] .. (math.floor(v / 12) - 2)
-end
-
-local function to_signed(v)
-	return v > 0 and "+" .. v or tostring(v)
 end
 
 M.Format = {
@@ -277,7 +276,7 @@ function M.build(E)
 		{ "Range", "range" }, { "Pitch", "pitch" }, { "Amplitude", "amplitude" }, { "EG Bias", "eg_bias" },
 	})
 	Modulation = {}
-	for _, c in ipairs(require("perf").Controllers) do
+	for _, c in ipairs(perf.Controllers) do
 		Modulation[#Modulation + 1] = submenu(M.ControllerLabels[c] or c, ModulationParameters, c)
 	end
 

@@ -9,8 +9,8 @@
 -- scan, one piece of a file), so MIDI is handled between the steps
 -- (events.drain() comes first in main.tick()).
 --
--- Files are read and written with perf.lua. After any load, if no TG has a MIDI channel, TG 1 is set to
--- omni, so that something plays.
+-- Files are read and written with perf.lua. After any load, if no TG has
+-- a MIDI channel, TG 1 is set to omni, so that something plays.
 
 local native = require "native"
 local trace = require "trace"
@@ -117,12 +117,11 @@ function M.new_name()
 	return ("Perf%06d"):format(st.perfs.last + 1)
 end
 
--- Something is being done or waits to be (the console holds back its
--- commands meanwhile)
--- The start-up performance waits to be applied (M.apply_startup)
-local startup = false
+local startup = false		-- the start-up performance waits to be applied (M.apply_startup)
 local booted = false		-- the first performance applied (a boot mark)
 
+-- Something is being done or waits to be (the console holds back its
+-- commands meanwhile)
 function M.busy()
 	if job or startup then return true end
 	if first or #pending.write > 0 then return true end
@@ -262,8 +261,9 @@ local function quiet()
 	if ms > 0 then
 		N.md_fade(0, ms)
 		-- if the audio is not running, the fade does not move: not for ever
-		local limit = tonumber(N.md_clock_us()) + (2 * ms + 50) * 1000
-		while N.md_fade(-1, 0) > 0 and tonumber(N.md_clock_us()) < limit do
+		local now = require("sched").now
+		local limit = now() + (2 * ms + 50) * 1000
+		while N.md_fade(-1, 0) > 0 and now() < limit do
 			yield("fade out")
 		end
 		midi.panic()

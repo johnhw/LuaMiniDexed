@@ -167,6 +167,35 @@ local function describe(t)
 	return ("%s#%d"):format(t.owner and (t.owner .. ":") or "", t.seq)
 end
 
+-- Runs task t (sched's or tempo.lua's: { fn, owner, period }) as its
+-- owner's (hooks.current): fn(...), timed. An error, or a periodic task
+-- too slow time after time (fault.slow), is counted in runner.errors,
+-- signalled and logged with log as task name(t): then false. Else true
+-- and fn's result.
+function M.run_task(runner, t, log, name, ...)
+	local fault = require "fault"
+	local previous = hooks.current
+	hooks.current = t.owner
+	local t0 = fault.clock()
+	local ok, result = xpcall(t.fn, debug.traceback, ...)
+	local us = fault.clock() - t0
+	hooks.current = previous
+	runner.ran = runner.ran + 1
+	local why
+	if not ok then
+		why = "failed and is cancelled: " .. tostring(result)
+	elseif t.period and fault.slow(t, us, t.owner) then
+		why = ("is cancelled: too slow (%d ms, %d times in a row)"):format(us / 1000, fault.SlowTimes)
+	else
+		return true, result
+	end
+	runner.errors = runner.errors + 1
+	fault.signal()
+	log("task %s %s", name(t), why)
+	return false
+end
+local run_task = M.run_task
+
 -- Runs the tasks that are due (from main.tick)
 function Sched:run()
 	local heap = self.heap
@@ -178,24 +207,8 @@ function Sched:run()
 		if not t or t.due > now or t.seq > last then break end
 		remove(heap, 1)
 		t.late = now - t.due
-		local previous = hooks.current
-		hooks.current = t.owner
-		local fault = require("fault")
-		local t0 = fault.clock()
-		local ok, result = xpcall(t.fn, debug.traceback, unpack(t.args, 1, t.args.n))
-		local us = fault.clock() - t0
-		hooks.current = previous
-		self.ran = self.ran + 1
-		if not ok then
-			self.errors = self.errors + 1
-			fault.signal()
-			log("task %s failed and is cancelled: %s", describe(t), tostring(result))
-		elseif t.period and fault.slow(t, us, t.owner) then
-			self.errors = self.errors + 1
-			fault.signal()
-			log("task %s is cancelled: too slow (%d ms, %d times in a row)", describe(t),
-			    us / 1000, fault.SlowTimes)
-		elseif t.period and result ~= false and not t.cancelled then
+		local ok, result = run_task(self, t, log, describe, unpack(t.args, 1, t.args.n))
+		if ok and t.period and result ~= false and not t.cancelled then
 			local due = t.due + t.period
 			if due <= now then due = now + t.period end	-- fell behind: skip
 			t.due = due

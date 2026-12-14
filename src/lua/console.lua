@@ -25,9 +25,7 @@ local partial = ""		-- received text without a line end yet
 local pending = {}		-- lines waiting to run
 local resume_at = 0		-- clock (us) before which nothing runs ("wait")
 
-local function clock_us()
-	return tonumber(native.md_clock_us())
-end
+local clock_us = require("sched").now	-- (md_clock_us() wraps)
 
 local log = require("util").logger()
 
@@ -118,7 +116,7 @@ end, "TEXT", "write TEXT to the log" }
 commands.log = { function(args)
 	local logging = require "logging"
 	if args[1] == "save" then
-		local path = args[2] or require("logging").File
+		local path = args[2] or logging.File
 		local ok, err = logging.save(path)
 		if not ok then return nil, err end
 		return log("log: written to %s", path)
@@ -159,10 +157,8 @@ commands.sysex = { function(args)
 	local name, device = args[1], args[2] or M.DefaultMIDIDevice
 	if not name then return nil, Usage end
 	local path = script_path(name)
-	local f, err = io.open(path, "rb")
-	if not f then return nil, err end
-	local data = f:read("*a")
-	f:close()
+	local data, err = require("datafile").read(path)
+	if not data then return nil, err end
 	local count = 0
 	for msg in data:gmatch("\240[^\240\247]*\247") do
 		local buf = ffi.new("uint8_t[?]", #msg)

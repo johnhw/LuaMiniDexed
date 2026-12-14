@@ -201,7 +201,7 @@ end
 
 function M.offset(c)
 	if c ~= nil then
-		c = math.min(math.max(tonumber(c) or 0, -2400), 2400)
+		c = require("util").clamp(tonumber(c) or 0, -2400, 2400)
 		cents_offset = c
 		N.md_tune_offset(c)
 	end
