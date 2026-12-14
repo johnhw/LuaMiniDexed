@@ -18,12 +18,12 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 // The console over the network (network.telnet): one telnet client at a
-// time gets the log, as the serial console does, and its lines go to
-// lua/console.lua as the serial console's do (md_con_read). The server
-// echoes what is typed and takes Backspace, so any telnet client works
-// (it asks the client not to echo, and to send each key: IAC WILL ECHO,
-// IAC WILL SUPPRESS-GO-AHEAD). Only the bytes move here; the commands are
-// Lua's.
+// time gets the log, as the serial console does (another is told the
+// console is busy, and closed), and its lines go to lua/console.lua as the
+// serial console's do (md_con_read). The server echoes what is typed and
+// takes Backspace, so any telnet client works (it asks the client not to
+// echo, and to send each key: IAC WILL ECHO, IAC WILL SUPPRESS-GO-AHEAD).
+// Only the bytes move here; the commands are Lua's.
 //
 #ifndef _telnet_h
 #define _telnet_h
@@ -63,6 +63,7 @@ private:
 
 	void Output (const void *pBuffer, size_t nCount);	// any context
 	void Session (void);
+	void TurnAway (void);
 	bool SendPending (void);
 	void Input (const u8 *pData, int nLength);
 	bool Send (const char *pText, unsigned nLength);

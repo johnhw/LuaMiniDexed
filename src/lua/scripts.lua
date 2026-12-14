@@ -25,6 +25,9 @@
 --   scripts.unload(name)
 --   scripts.store(name, source)   write it to M.Dir; scripts.delete(name)
 --   scripts.load_all()            every script in M.Dir
+--   scripts.reset()               the scripts as at boot: every one
+--                                 unloaded, then M.Dir's loaded again if
+--                                 the boot loaded them (MIDI System Reset)
 --   scripts.list()                the loaded scripts' names, in load order
 --   scripts.is_loaded(name)       true if a script of that name is loaded
 --
@@ -353,14 +356,24 @@ end
 ---------------------------------------------------------------------------
 
 -- At boot (main.lua): the settings, then every script on the SD card
+M.boot_loads = false		-- the boot loaded M.Dir's scripts (scripts.reset)
+
 function M.start(cfg)
 	M.sysex_enabled = cfg.lua.script_sysex
 	if rawget(_G, "MINIDEXED_SAFE") then
 		log("safe mode: the scripts in %s are not loaded", M.Dir)
 	elseif cfg.lua.scripts then
+		M.boot_loads = true
 		local count = M.load_all()
 		if count > 0 then log("%d scripts loaded", count) end
 	end
+end
+
+function M.reset()
+	if #order == 0 and not M.boot_loads then return end
+	for i = #order, 1, -1 do M.unload(order[i]) end
+	local count = M.boot_loads and M.load_all() or 0
+	log("reset: the scripts as at boot (%d loaded)", count)
 end
 
 return M

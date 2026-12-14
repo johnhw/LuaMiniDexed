@@ -289,6 +289,28 @@ int CTelnetConsole::Read (u8 *pBuffer, unsigned nSize)
 	return (int) n;
 }
 
+// A second client while one has the console: told so and closed (it would
+// otherwise wait, connected, seeing nothing)
+void CTelnetConsole::TurnAway (void)
+{
+	if (!m_pListen->GetStatus ().bRxReady)
+	{
+		return;				// (Accept would wait for one)
+	}
+	CIPAddress IP;
+	u16 nPort;
+	CSocket *pOther = m_pListen->Accept (&IP, &nPort);
+	if (pOther != nullptr)
+	{
+		static const char Busy[] = "MiniDexed console: busy (another client has it)\r\n";
+		pOther->Send (Busy, sizeof Busy - 1, 0);
+		delete pOther;
+		CString Address;
+		IP.Format (&Address);
+		LOGNOTE ("Client %s turned away: the console is busy", (const char *) Address);
+	}
+}
+
 void CTelnetConsole::Session (void)
 {
 	static const u8 Hello[] = { IAC, WILL, OptEcho, IAC, WILL, OptSuppressGoAhead };
@@ -320,6 +342,7 @@ void CTelnetConsole::Session (void)
 		{
 			break;
 		}
+		TurnAway ();
 		if (n == 0)
 		{
 			CScheduler::Get ()->MsSleep (PollMs);

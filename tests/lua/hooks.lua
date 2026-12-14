@@ -154,7 +154,8 @@ function M.run(log)
 	check("bad name", scripts.load("../x", "return 1"), nil)
 	check("nothing left loaded", #scripts.list(), 0)
 
-	-- 3. MIDI hook points: midi.in, per type, after, in-place changes
+	-- 3. MIDI hook points: midi.in, per type, after, in-place changes (and
+	-- broken ones)
 	local seen = {}
 	local function note(s) seen[#seen + 1] = s end
 	hooks.on("midi.in", function(dev, data, n)
@@ -183,6 +184,29 @@ function M.run(log)
 	      "in umidi1 E2/3; pb 3 -8192; after E2 0; " ..
 	      "in umidi1 B0/3; " ..
 	      "in umidi1 C0/2; pc 1 5")
+
+	-- a hook that leaves a message that is not one (F5, a note of 200): the
+	-- message plays as it came, and the fault is reported
+	local fault_counts = require("fault").counts
+	local faults_in, faults_on = fault_counts["midi.in"] or 0, fault_counts["midi.note_on"] or 0
+	seen = {}
+	hooks.on("midi.in", function(_, data) if data[0] == 0x92 then data[0], data[1] = 0xF5, 200 end end,
+		 { owner = "t" })
+	hooks.on("midi.note_on", function(_, n, _, msg) if n == 61 then msg.data[1] = 200 end end,
+		 { owner = "t" })
+	hooks.on("midi.after", function(_, data) note(("after %02X %d"):format(data[0], data[1])) end,
+		 { owner = "t" })
+	inject(0x92, 60, 100)
+	inject(0x92, 60, 0)
+	inject(0x91, 61, 100)
+	inject(0x91, 61, 0)
+	inject(0x91, 62, 100)		-- (changed, but still a message: as changed)
+	hooks.remove_owner("t")
+	check("broken messages played as they came", table.concat(seen, "; "),
+	      "after 92 60; after 92 60; after 91 61; after 91 61; after 91 62")
+	check("broken: reported", (fault_counts["midi.in"] or 0) - faults_in, 2)
+	check("broken: reported (typed)", (fault_counts["midi.note_on"] or 0) - faults_on, 1)
+	inject(0x81, 62, 0)
 
 	-- midi.out: drop the messages sent to one device
 	local midi = require "midi"
@@ -225,7 +249,7 @@ function M.run(log)
 	-- ... through the MIDI input, which answers on the same device
 	inject(unpack(cat(Header, { 4, 0 }, bytes_of("t_none"), { 0xF7 })))
 
-	-- 5. Store, load from the SD card, delete
+	-- 5. Store, load from the SD card, delete; System Reset
 	local saved = scripts.Dir
 	scripts.Dir = "SD:/lua/testscripts/"
 	check("upload and store", upload("t_st", sx, 64, 1), oks(sx, 64))
@@ -235,7 +259,20 @@ function M.run(log)
 	check("loaded from SD", hooks.run("t.x"), "sysex t_st ü")
 	check("unload and delete", sysex(cat(Header, { 4, 1 }, bytes_of("t_st"), { 0xF7 })), St.ok)
 	check("deleted", #scripts.files(), 0)
+
+	-- System Reset (FF): the scripts as at boot. One loaded since goes; the
+	-- SD card's are loaded again (if the boot loads them)
+	check("upload and store (boot)", upload("t_boot", sx, 64, 1), oks(sx, 64))
+	check("load (since boot)", scripts.load("t_since", "require('hooks').on('t.y', function() return 1 end)"),
+	      true)
+	inject(0xFF)
+	check("System Reset: the one since boot gone", scripts.is_loaded("t_since"), false)
+	check("System Reset: its hook gone", hooks.lists["t.y"], nil)
+	check("System Reset: the card's again", scripts.is_loaded("t_boot"), scripts.boot_loads)
+	check("delete (boot)", scripts.delete("t_boot"), true)
+	scripts.unload("t_boot")
 	scripts.Dir = saved
+	scripts.reset()			-- (the card's own scripts again)
 	_G.test_log = nil
 
 	-- 6. Too slow, time after time: a script's handler and periodic task go;

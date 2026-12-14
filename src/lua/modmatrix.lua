@@ -335,6 +335,8 @@ end
 
 -- The targets the routes name now: new ones get a curve, ones no route
 -- names any more give theirs back
+local unmoved = 0		-- targets without a curve, as last logged
+local report = nil		-- { first, missed }: logged by the next M.run
 local function rebuild()
 	local want = {}
 	for _, r in ipairs(routes) do
@@ -346,11 +348,13 @@ local function rebuild()
 			targets[k] = nil
 		end
 	end
+	local missed, first = 0, nil
 	for k, w in pairs(want) do
 		if not targets[k] then
 			local slot = curves.claim(M.Owner)
 			if not slot then
-				log("no free curve for %s%s: not moved", w[4], w[5] and (" TG" .. w[5]) or "")
+				missed = missed + 1
+				first = first or (w[4] .. (w[5] and (" TG" .. w[5]) or ""))
 			else
 				targets[k] = { id = w[2], tg = w[3], name = w[4], tgn = w[5], slot = slot,
 					       sum = 0, times = ffi.new("float[2]"),
@@ -358,6 +362,10 @@ local function rebuild()
 			end
 		end
 	end
+	-- one line, not one a target, and in the next tick: a script adding
+	-- routes one by one rebuilds each time. Again when the number changes.
+	if missed ~= unmoved then report = missed > 0 and { first, missed } or nil end
+	unmoved = missed
 	hook(#routes > 0)
 	next_due = 0
 end
@@ -487,6 +495,12 @@ end
 -- Every main-loop pass (main.tick); now: microseconds (sched's)
 
 function M.run(now)
+	if report then
+		local first, missed = report[1], report[2]
+		report = nil
+		log("no free curve for %s%s: not moved", first,
+		    missed > 1 and (" and %d more targets"):format(missed - 1) or "")
+	end
 	if #routes == 0 then return end
 	now = now or now_us()
 	if now < next_due then return end

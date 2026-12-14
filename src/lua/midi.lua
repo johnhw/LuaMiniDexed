@@ -25,13 +25,15 @@
 -- Panic messages are handled before any script sees them, so that they
 -- always work: All Sound Off (CC 120), Reset All Controllers (CC 121) and
 -- All Notes Off (CC 123) on their channel, and System Reset (FF) for every
--- TG; System Reset also cancels every timed task (sched.lua, tempo.lua) and stops
--- every curve (curves.lua) and clears the modulation (modmatrix.lua). Scripts then
--- get the midi.panic hook (to clear their own state, such as held notes);
--- the other hooks do not see these messages.
+-- TG; System Reset also cancels every timed task (sched.lua, tempo.lua),
+-- stops every curve (curves.lua), clears the modulation (modmatrix.lua) and
+-- puts the scripts back as at boot (scripts.reset). Scripts then get the
+-- midi.panic hook (to clear their own state, such as held notes); the other
+-- hooks do not see these messages.
 --
 -- Scripts see and change the messages through the hooks midi.in, the
--- per-type midi.note_on, midi.cc, ... and midi.after (hooks.lua).
+-- per-type midi.note_on, midi.cc, ... and midi.after (hooks.lua). A change
+-- that leaves no message is undone and reported (repair, below).
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -388,7 +390,7 @@ end
 
 local function send_voice(tg, device, cable)
 	S.voice_dump(tg, voice_dump)
-	send(device, voice_dump, 163, cable)
+	send(device, voice_dump, 163, cable)	-- (no results: see voice_sysex)
 end
 
 local Algorithm = require("voices").Algorithm	-- a change stops the notes
@@ -402,12 +404,12 @@ local SysExErrors = {
 	[-11] = "unknown message",
 }
 
--- Dexed voice SysEx for one TG (CMIDIDevice::HandleSystemExclusive)
+-- Dexed voice SysEx for one TG (CMIDIDevice::HandleSystemExclusive);
+-- "bank" for a bank, or nil and why it was refused
 local function voice_sysex(tg, data, n, device, cable)
-	if n == 5 and data[3] == 0x00 then	-- F0 43 2n 00 F7: voice dump request
-		return send_voice(tg, device, cable)
-	elseif n == 5 and data[3] == 0x09 then	-- bank dump request: not supported
-		return
+	if n == 5 and data[1] == 0x43 then	-- F0 43 2n ff F7: a dump request
+		if data[3] == 0x00 then return send_voice(tg, device, cable) end
+		if data[3] == 0x09 then return end	-- a bank: not supported
 	end
 	local r = S.sysex_check(tg, data, n)
 	if r == 100 then			-- one voice
@@ -429,13 +431,15 @@ local function voice_sysex(tg, data, n, device, cable)
 	elseif r >= 500 and r < 600 then	-- voice request
 		send_voice(tg, device, cable)
 	elseif SysExErrors[r] then
-		log("SysEx for TG%d: %s", tg, SysExErrors[r])
+		return nil, SysExErrors[r]
 	end
 end
 
--- SysEx for the TGs on the channel of byte 2 (or omni)
+-- SysEx for the TGs on the channel of byte 2 (or omni). One that no TG
+-- takes is logged once, not once a TG.
 local function tg_sysex(data, n, device, cable)
 	local channel = band(data[2], 15) + 1
+	local refused, refusals
 	-- a TX816 parameter: F0 43 1n 04 pp vv F7, all of it checked
 	local tx816 = n == 7 and data[1] == 0x43 and band(data[2], 0xF0) == 0x10
 		      and data[3] == 0x04 and data[6] == SysExEnd
@@ -448,12 +452,16 @@ local function tg_sysex(data, n, device, cable)
 			else
 				-- a dump request is answered once, by the first TG;
 				-- a bank is saved once
-				if voice_sysex(tg, data, n, device, cable) == "bank"
-				   or n == 5 then
-					break
+				local r, err = voice_sysex(tg, data, n, device, cable)
+				if err then
+					refused, refusals = refused or err, (refusals or 0) + 1
 				end
+				if r == "bank" or n == 5 then break end
 			end
 		end
+	end
+	if refused then
+		log("SysEx refused: %s (%d TG%s)", refused, refusals, refusals > 1 and "s" or "")
 	end
 end
 
@@ -653,7 +661,8 @@ local TypePoints = {
 local hook_lists, run = hooks.lists, hooks.run
 local msg = {}
 
--- Runs the per-type hooks; true if one used the message up
+-- Runs the per-type hooks: true if one used the message up, else the
+-- point if hooks ran (nil if none)
 local function typed(device, data, n, cable)
 	local status = data[0]
 	local point
@@ -664,16 +673,22 @@ local function typed(device, data, n, cable)
 		if kind == NoteOn and n >= 3 and data[2] == 0 then kind = NoteOff end
 		point = TypePoints[kind]
 	end
-	if not hook_lists[point] then return false end
+	if not point or not hook_lists[point] then return nil end
 	msg.device, msg.data, msg.n, msg.cable = device, data, n, cable
-	if status >= 0xF0 then return run(point, msg) end
-	local ch, d1, d2 = band(status, 15) + 1, data[1], data[2]
-	if point == "midi.pitchbend" then
-		return run(point, ch, bor(d1, lshift(d2, 7)) - 0x2000, msg)
-	elseif point == "midi.program" or point == "midi.aftertouch" then
-		return run(point, ch, d1, msg)
+	local r
+	if status >= 0xF0 then
+		r = run(point, msg)
+	else
+		local ch, d1, d2 = band(status, 15) + 1, data[1], data[2]
+		if point == "midi.pitchbend" then
+			r = run(point, ch, bor(d1, lshift(d2, 7)) - 0x2000, msg)
+		elseif point == "midi.program" or point == "midi.aftertouch" then
+			r = run(point, ch, d1, msg)
+		else
+			r = run(point, ch, d1, d2, msg)
+		end
 	end
-	return run(point, ch, d1, d2, msg)
+	return r and true or point
 end
 
 -- Script upload over SysEx (scripts.lua): F0 7D 4D 44 ...
@@ -699,6 +714,8 @@ local function panic(device, data, n, input)
 		require("tempo").cancel_all()
 		require("modmatrix").clear()	-- no modulation (a performance sets it again)
 		require("curves").stop_all()	-- the settings apply again
+		require("scripts").reset()	-- the scripts as at boot (after
+						-- the above: theirs start again)
 	end
 	if hook_lists["midi.panic"] then
 		if status == SystemReset then
@@ -707,6 +724,51 @@ local function panic(device, data, n, input)
 			run("midi.panic", band(status, 15) + 1, data[1], device)
 		end
 	end
+end
+
+-- The data bytes a status byte takes: nil for SysEx (any), false for no
+-- message (a data byte, or a status the MIDI spec leaves undefined)
+local function data_bytes(status)
+	if status < 0x80 then return false end
+	if status < 0xF0 then
+		local kind = rshift(status, 4)
+		return (kind == ProgramChange or kind == ChannelAftertouch) and 1 or 2
+	end
+	if status == SysEx then return nil end
+	if status == 0xF1 or status == 0xF3 then return 1 end
+	if status == 0xF2 then return 2 end
+	if status == 0xF4 or status == 0xF5 or status == SysExEnd or status == 0xF9
+	   or status == 0xFD then
+		return false
+	end
+	return 0
+end
+
+-- After a point's hooks: a message a hook changed into one that is not
+-- (a data byte over 127, a status without its bytes) is put back as it
+-- came and reported: a filter gone wrong is no reason for silence, nor for
+-- note 200 reaching the TGs. (Changing a message into another is fine,
+-- and returning true still uses it up.)
+local fault
+local function repair(point, data, n, o0, o1, o2)
+	if data[0] == o0 and (n < 2 or data[1] == o1) and (n < 3 or data[2] == o2) then
+		return
+	end
+	local need = data_bytes(data[0])
+	if need ~= false and n >= (need or 0) + 1
+	   and (need == nil or need < 1 or data[1] < 0x80)
+	   and (need == nil or need < 2 or data[2] < 0x80) then
+		return
+	end
+	local owners = {}
+	for _, e in ipairs(hook_lists[point] or {}) do owners[#owners + 1] = hooks.describe(e) end
+	fault = fault or require("fault")
+	fault.report(point, ("a hook (%s) left %02X %02X %02X, not a message: played as it came")
+		     :format(table.concat(owners, ", "), data[0], n > 1 and data[1] or 0,
+			     n > 2 and data[2] or 0))
+	data[0] = o0
+	if n > 1 then data[1] = o1 end
+	if n > 2 then data[2] = o2 end
 end
 
 -- input: from midi.input, not a device (C++ has not seen it)
@@ -720,8 +782,19 @@ local function message(device, data, n, cable, input)
 		scripts_sysex = scripts_sysex or require("scripts").sysex
 		return scripts_sysex(device, data, n, cable)
 	end
-	if hook_lists["midi.in"] and run("midi.in", device, data, n, cable) then return end
-	if n >= 1 and typed(device, data, n, cable) then return end
+	if n >= 1 and n <= 3 then		-- (SysEx: as the hooks leave it)
+		local o0, o1, o2 = data[0], n > 1 and data[1] or 0, n > 2 and data[2] or 0
+		if hook_lists["midi.in"] then
+			if run("midi.in", device, data, n, cable) then return end
+			repair("midi.in", data, n, o0, o1, o2)
+		end
+		local point = typed(device, data, n, cable)
+		if point == true then return end
+		if point then repair(point, data, n, o0, o1, o2) end
+	else
+		if hook_lists["midi.in"] and run("midi.in", device, data, n, cable) then return end
+		if n >= 1 and typed(device, data, n, cable) == true then return end
+	end
 	base(device, data, n, cable)
 	if hook_lists["midi.after"] then run("midi.after", device, data, n, cable) end
 end

@@ -83,7 +83,10 @@ Some details:
 - **A note on with velocity 0** arrives as a note off.
 - **`msg`** is `{ device, data, n, cable }`. Its `data` holds the message's bytes:
   `data[0]` is the status, `data[1]` and `data[2]` the data bytes. Change them to change
-  the message.
+  the message. A change that leaves no MIDI message (a data byte over 127, a status
+  without its data bytes, or an undefined status such as `0xF5`) is undone: the message
+  plays as it came, and the fault is reported (`faults`). To drop a message, return
+  `true`.
 - **Order:** `hooks.on(point, fn, { order = -10 })` runs a handler before the others. The
   default order is 0.
 
@@ -187,7 +190,8 @@ end)
 ```
 
 `sched.every(ms, fn)` repeats until `fn` returns `false`. That is enough for arpeggios
-and slow LFOs. Unloading the script cancels its tasks, and so does a MIDI System Reset.
+and slow LFOs. Unloading the script cancels its tasks, and so does a MIDI System Reset
+(which also puts the scripts back as at boot: see below).
 
 `sched` runs code from the main loop, so its timing is a few ms. For finer delays,
 `midi.play` takes a fourth argument, a delay in ms: the note is queued for its tone
@@ -750,7 +754,10 @@ A broken script can't take the instrument down:
   speed, and is trusted not to hang, can set `scripts.Compile = true` in
   `SD:/lua/startup.lua` (or `modules = { scripts = { Compile = true } }` in the settings).
 - **All Notes Off and System Reset** always work, because they are handled before any
-  script sees them. System Reset also cancels all scheduled tasks and curves.
+  script sees them. System Reset also cancels all scheduled tasks and curves, and puts
+  the scripts back as they were at boot: every script is unloaded, and those in
+  `SD:/lua/scripts/` are loaded again. So a script loaded over SysEx or from the console
+  that misbehaves goes.
 - **Safe mode** gives a clean start: a full reset that loads no user scripts. Send
   `tools/lua-sysex.py reset --safe`, or hold the reset button.
 

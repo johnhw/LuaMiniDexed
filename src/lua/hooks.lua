@@ -24,9 +24,10 @@
 --
 --   midi.in (device, data, n, cable)
 --       every MIDI message but the panic ones (below), before anything
---       else. data is a uint8_t
---       pointer, valid only during the call; its bytes may be changed in
---       place. true: the message is used up.
+--       else. data is a uint8_t pointer, valid only during the call; its
+--       bytes may be changed in place (a change that leaves no message, a
+--       data byte over 127 say, is undone and reported: midi.lua's repair).
+--       true: the message is used up.
 --   midi.note_on, midi.note_off (channel, note, velocity, msg)
 --   midi.poly_aftertouch (channel, note, value, msg)
 --   midi.cc (channel, controller, value, msg)
@@ -42,7 +43,8 @@
 --   midi.panic (channel, cc, device)
 --       after a panic message was handled (always, before any hook): All
 --       Sound Off, Reset All Controllers, All Notes Off (cc 120, 121, 123)
---       or System Reset (channel and cc nil): drop held notes and such
+--       or System Reset (channel and cc nil; the scripts are as at boot by
+--       then: scripts.reset): drop held notes and such
 --   midi.out (device, data, n, cable)
 --       a message Lua sends (midi.send). true: not sent.
 --   ui.event (name)
