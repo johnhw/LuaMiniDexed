@@ -38,16 +38,32 @@ if [ ${#NAMES[@]} -eq 0 ]; then
 	done
 fi
 
-# The card's settings with 8 TGs; nothing else changed
-$DEPLOY get minidexed.lua "$OUT/card-minidexed.lua"
-sed -E 's/^(\s*tone_generators\s*=\s*)[^,]*,/\18,/' "$OUT/card-minidexed.lua" > "$OUT/test-minidexed.lua"
+# The card's settings with 8 TGs; nothing else changed. The copy is marked,
+# so that a run cut short (before it put the card's back) is not taken for
+# the card's own by the next
+Mark="-- tests/hw/run-hw.sh: the test's settings (the card's are in qemu/out/hw/card-minidexed.lua)"
+$DEPLOY get minidexed.lua "$OUT/card-minidexed.lua" || exit 1
+if grep -qF -- "$Mark" "$OUT/card-minidexed.lua"; then
+	echo "run-hw.sh: the card has the test's settings from a run cut short: put the card's own back first" >&2
+	exit 1
+fi
+{ echo "$Mark"; sed -E 's/^(\s*tone_generators\s*=\s*)[^,]*,/\18,/' "$OUT/card-minidexed.lua"; } > "$OUT/test-minidexed.lua"
 grep -Eq '^\s*tone_generators\s*=\s*8,' "$OUT/test-minidexed.lua" ||
 	{ echo "run-hw.sh: no tone_generators line in the card's minidexed.lua" >&2; exit 1; }
-$DEPLOY put "$OUT/test-minidexed.lua" minidexed.lua
+cp "$OUT/card-minidexed.lua" "$OUT/card-minidexed.lua.keep"	# (the next run's get overwrites it)
+$DEPLOY put "$OUT/test-minidexed.lua" minidexed.lua || exit 1
+# The last test's quit reboots the Pi: the card is written once it is back
 restore() {
-	$DEPLOY put "$OUT/card-minidexed.lua" minidexed.lua || true
-	python3 "$REPO/tools/hwconsole.py" send -t 1 reboot >/dev/null || true
-	echo "run-hw.sh: the card's minidexed.lua is back; the Pi reboots with it"
+	local i
+	for i in $(seq 1 20); do
+		if $DEPLOY put "$OUT/card-minidexed.lua" minidexed.lua >/dev/null 2>&1; then
+			python3 "$REPO/tools/hwconsole.py" send -t 1 reboot >/dev/null 2>&1 || true
+			echo "run-hw.sh: the card's minidexed.lua is back; the Pi reboots with it"
+			return
+		fi
+		sleep 5
+	done
+	echo "run-hw.sh: RESTORE FAILED: put $OUT/card-minidexed.lua.keep back as SD:/minidexed.lua" >&2
 }
 trap restore EXIT
 

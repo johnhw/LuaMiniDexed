@@ -48,19 +48,29 @@ if [ "$(wc -c < "$CMDFILE")" -gt 2000 ]; then
 	echo "$NAME: $CMDFILE is over 2000 bytes: the console may lose its end" >&2
 fi
 
+# Over telnet (tests/hw/run.sh with MINIDEXED_SERIAL=tcp:...) the console
+# comes up after the boot's first lines and goes before the exit line: its
+# echo of a command shows the start, its echo of quit the end
+STARTED="logger: Circle .* started"
+EXITED="luaapi: Exit \\("
+if [ -n "$RUNNER" ] && [ "${MINIDEXED_SERIAL#tcp:}" != "$MINIDEXED_SERIAL" ]; then
+	STARTED="$STARTED|lua: > "
+	EXITED="$EXITED|lua: > quit\\b"
+fi
+
 # QEMU sometimes hangs before the kernel prints anything (seen with the
 # USB network device): then the run is tried once more
 for try in 1 2; do
 	# shellcheck disable=SC2086
 	"${RUNNER:-$REPO/qemu/run.sh}" -t "$TIMEOUT" -L 3 $RUN_OPTS -i "$CMDFILE" > "$LOG" 2>&1 || true
-	grep -q "logger: Circle .* started" "$LOG" && break
+	grep -Eq "$STARTED" "$LOG" && break
 	echo "$NAME: QEMU printed nothing; trying again" >&2
 done
 
 sed -n 's/^.* trace: //p' "$LOG" | tr -d '\r' > "$TRACE"
 
 STATUS=0
-if ! grep -q "luaapi: Exit (" "$LOG"; then
+if ! grep -Eq "$EXITED" "$LOG"; then
 	echo "$NAME: did not reach 'quit' within $TIMEOUT s (see $LOG)" >&2
 	STATUS=1
 fi

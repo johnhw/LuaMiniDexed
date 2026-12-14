@@ -84,6 +84,9 @@ class SerialPort:
 Telnet = re.compile(rb"\xff[\xfb-\xfe].|\xff\xff", re.S)
 
 
+TelnetConnectWait = 60		# s to wait for the console when first connecting
+
+
 class TelnetPort:
 	def __init__(self, port, wait=0):
 		host, _, number = port[4:].partition(":")
@@ -155,7 +158,8 @@ class TelnetPort:
 class Console:
 	def __init__(self, port):
 		self.telnet = port.startswith("tcp:")
-		self.s = TelnetPort(port) if self.telnet else SerialPort(port)
+		# (the Pi may still be rebooting: a run ends with quit, which reboots it)
+		self.s = TelnetPort(port, TelnetConnectWait) if self.telnet else SerialPort(port)
 		self.partial = b""
 
 	def lines(self, until=None, timeout=None, echo=True, check=None):
@@ -209,25 +213,33 @@ def cmd_run(con, a):
 		if not a.no_reboot:
 			con.s.reset_input()
 			con.send(["", "reboot"])
+			sent = time.monotonic()
 			con.lines(None, 2)
 			con.s.close()
 			time.sleep(8)
-			if not con.s.connect(max(1, min(120, end - time.monotonic()))):
-				print("hwconsole: the Pi did not come back", file=sys.stderr)
-				return False
-			# its uptime says it did restart
-			con.send(["echo booted"])
-			up = None
+			# Its uptime says it restarted since the reboot was sent: one
+			# that started before (a reboot still to come, as after the
+			# last run's quit) is waited for
 			def seen(line):
 				nonlocal up
 				m = Uptime.match(line)
 				if m:
 					up = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])
 				return m is not None
-			con.lines(re.compile(r"lua: booted"), 5, echo=False, check=seen)
-			if up is None or up > 150:
-				print(f"hwconsole: the Pi did not reboot (uptime {up} s)", file=sys.stderr)
-				return False
+			while True:
+				if not con.s.connect(max(1, min(120, end - time.monotonic()))):
+					print("hwconsole: the Pi did not come back", file=sys.stderr)
+					return False
+				con.send(["echo booted"])
+				up = None
+				con.lines(re.compile(r"lua: booted"), 5, echo=False, check=seen)
+				if up is not None and up <= time.monotonic() - sent + 2:
+					break
+				con.s.close()
+				if time.monotonic() > min(end, sent + 150):
+					print(f"hwconsole: the Pi did not reboot (uptime {up} s)", file=sys.stderr)
+					return False
+				time.sleep(3)
 	else:
 		if not a.no_reboot:
 			con.s.reset_input()
