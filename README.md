@@ -4,7 +4,7 @@
 
 The original MiniDexed is a FM synthesizer closely modeled on the famous DX7 by a well-known Japanese manufacturer running on a bare metal Raspberry Pi (without a Linux kernel or operating system). On Raspberry Pi 2 and larger, it can run 8 tone generators, not unlike the TX816/TX802 (8 DX7 instances without the keyboard in one box). 
 
-This version supports up to **32 tone generators on a Pi 4 or 5**, with up to 32 notes each (24 above 16 TGs). *LuaMiniDexed* is a fork that makes configuration and extension easier using Lua to replace most of the configuration and performance infrastructure (and using LuaJIT for performance). All original synthesis features are exactly preserved. 
+This version supports up to **32 tone generators on a Pi 4 or 5**, with up to 32 note polyphony on each (24 above 16 TGs). *LuaMiniDexed* is a fork that makes configuration and extension easier using Lua to replace most of the configuration and performance infrastructure (and using LuaJIT for performance). All original synthesis features are exactly preserved, with some additional capabilities. 
 
 # Lua adaptation 
 
@@ -25,6 +25,13 @@ This version supports up to **32 tone generators on a Pi 4 or 5**, with up to 32
 - **Per-note gain and pitch:** scripts can give each note its own level and pitch offset (poly aftertouch, per-note bends, "analogue" drift).
 - **Response curves:** velocity and each controller (mod wheel, foot, breath, aftertouch) go through a curve per TG: soft, hard, S-curve, or your own points.
 - **Microtuning** from Scala files (`.scl`, `.kbm`), and unison (several TGs detuned and spread from one menu item).
+- **Operator waves:** each operator can play a wave other than the DX7's sine, chosen per operator in Edit Voice. They change the timbre an operator gives as a carrier (heard directly) and as a modulator (a brighter or more complex spectrum in what it modulates):
+  - `W1`-`W8`, the TX81Z's eight waves, shaped from the sine: squared off, half-silent, or at twice the rate. Hollower, buzzier and more nasal than the sine, and much brighter as modulators.
+  - **Blends** (`even`, `odd`, `rich`): the sine with some 2nd harmonic, 3rd harmonic or both. `amount` (0-99) moves smoothly from the sine, can follow velocity, and can be swept by the mod wheel or any controller, so one operator's colour changes while you play.
+  - **Harmonic waves** (`all`, `odds`, `evens`, `res`): a series of harmonics, saw-like (`all`), square-like (`odds`), or a resonant peak around one harmonic (`res`). Scripts can define their own from a list of harmonics.
+  - **TX81Z features:** its frequency ratios and fixed frequencies, and EG shift (an operator's envelope kept within its top 48, 24 or 12 dB).
+
+  A voice that uses none of these is a plain DX7 voice, and plays and costs exactly as before. The extras are kept beside the voice: a performance saves them, a bank keeps them in a `.ops.lua` file next to its `.syx` (which stays an ordinary DX7 bank), and they travel over SysEx in MiniDexed's own messages. The default msfa engine plays every wave. The mki and opl engines play W1-W8, and the others as a sine. See [Using Lua](docs/using_lua.md) (Operator waves) and [Configuring](docs/configuring.md).
 
 **Configuration and scripting**
 
@@ -37,7 +44,7 @@ This version supports up to **32 tone generators on a Pi 4 or 5**, with up to 32
 - **Controls:** several rotary encoders, GPIO buttons and MIDI buttons, each mapped to any action. Actions include menu navigation, `set:cutoff+5` or `set:tg2.volume=100` (any TG or effect setting), `perf:3`, checkpoints and script actions. A USB PC keyboard can play notes and run actions.
 - **Board presets:** `board = "pirate_audio"` sets up a known board (sound, display, buttons, encoders) from a short preset file, and anything you set yourself replaces the board's, so a preset can be updated without losing your changes.
 - **Displays:** HD44780 (GPIO or I2C), SSD1306 and ST7789, chosen with `display.type`; the size in characters follows from the display.
-- **Robustness:** a failing script falls back to the built-in handling, watchdogs stop runaway Lua code (and restart a hung Pi), and MIDI panic or System Reset restores a known good state. A reset button gives a safe mode without user scripts. LEDs can show faults and MIDI activity.
+- **Robustness:** a failing script falls back to the built-in handling, watchdogs stop runaway Lua code (and restart a hung Pi), and MIDI panic or System Reset restores a known good state. A reset button gives a safe mode without user scripts. Optional LEDs can show faults and MIDI activity.
 - **Network (optional):** Wi-Fi or Ethernet, with RTP-MIDI (AppleMIDI), MIDI over UDP, mDNS, FTP (for updates with `tools/deploy.py`; user and password are settings), a telnet console and syslog. `network.enabled = false` (the default) turns all of it off, and each service has its own switch.
 - **Changing settings while running**, from the serial or telnet console, a script, MIDI learn or an action. Settings that need a restart say so.
 - See [Quick start](docs/quickstart.md), [Configuring](docs/configuring.md) and [Using Lua](docs/using_lua.md).
