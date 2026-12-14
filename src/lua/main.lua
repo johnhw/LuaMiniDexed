@@ -271,6 +271,33 @@ end
 
 local call = fault.call
 
+-- What each main-loop pass runs, in order: { name, fn [, wait = true] }.
+-- Each runs through fault.call (its name is the fault's); a task with wait
+-- is skipped while a performance is loaded or saved (in steps): the menus
+-- do not redraw, the console and the network services wait (their IP
+-- address screen would be redrawn over), as C++ did it all in one pass. A
+-- script or SD:/lua/startup.lua may add or replace tasks.
+-- (Each calls its module's function as it is then: one a test or a
+-- script replaced is the one that runs.)
+local tick_start = 0		-- this pass's start (us), for the tick hooks
+M.tasks = {
+	{ "events", function() events.drain() end },
+	{ "sched", function() sched.run() end },	-- timed tasks (sched.lua)
+	{ "tempo", function() tempo.run() end },	-- tasks timed in beats, MIDI clock out (tempo.lua)
+	{ "modmatrix", function() modmatrix.run() end },	-- modulation (modmatrix.lua)
+	{ "performance", function() performance.tick() end },
+	{ "ui", function() ui.tick() end },
+	{ "tick", function()		-- the scripts' tick hooks
+		if hooks.lists.tick then hooks.run("tick", tick_start) end
+	end },
+	{ "menu", function() menu.tick() end, wait = true },
+	{ "net", function() net.tick() end, wait = true },
+	{ "console", function() console.poll() end, wait = true },
+	{ "display", function() display.flush() end },	-- a write that waited for the display
+}
+
+local function is_busy() return performance.busy() end
+
 function M.tick()
 	local t0 = tonumber(native.md_clock_us())
 	if last_end > 0 then
@@ -278,23 +305,15 @@ function M.tick()
 		if gap > loop.max_gap then loop.max_gap = gap end
 		if gap > M.LongGap then loop.long_gaps = loop.long_gaps + 1 end
 	end
-	call("events", events.drain)
-	call("sched", sched.run)	-- timed tasks (sched.lua)
-	call("tempo", tempo.run)	-- tasks timed in beats, MIDI clock out (tempo.lua)
-	call("modmatrix", modmatrix.run)	-- modulation (modmatrix.lua)
-	call("performance", performance.tick)
-	call("ui", ui.tick)
-	if hooks.lists.tick then hooks.run("tick", t0) end
-	-- While a performance is loaded or saved (in steps), the menus do not
-	-- redraw, the console waits and the network services wait (their IP
-	-- address screen would be redrawn over): C++ did it all in one pass
-	local ok, busy = call("performance", performance.busy)
-	if not (ok and busy) then
-		call("menu", menu.tick)
-		call("net", net.tick)
-		call("console", console.poll)
+	tick_start = t0
+	local busy = nil		-- performance.busy(), asked once a pass
+	for _, task in ipairs(M.tasks) do
+		if task.wait and busy == nil then
+			local ok, b = call("performance", is_busy)
+			busy = ok and b or false
+		end
+		if not (task.wait and busy) then call(task[1], task[2]) end
 	end
-	call("display", display.flush)	-- a write that waited for the display
 	last_end = tonumber(native.md_clock_us())
 	loop.ticks = loop.ticks + 1
 	local d = last_end - t0

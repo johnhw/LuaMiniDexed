@@ -29,8 +29,6 @@
 
 LOGMODULE("udpmidi");
 
-constexpr u16 MIDIPort = 1999;
-
 CUDPMIDIReceiver::CUDPMIDIReceiver(CUDPMIDIHandler* pHandler)
 	: CTask(TASK_STACK_SIZE, true),
 	  m_pMIDISocket(nullptr),
@@ -45,7 +43,7 @@ CUDPMIDIReceiver::~CUDPMIDIReceiver()
 		delete m_pMIDISocket;
 }
 
-bool CUDPMIDIReceiver::Initialize()
+bool CUDPMIDIReceiver::Initialize(u16 nPort)
 {
 	assert(m_pMIDISocket == nullptr);
 
@@ -54,9 +52,9 @@ bool CUDPMIDIReceiver::Initialize()
 	if ((m_pMIDISocket = new CSocket(pNet, IPPROTO_UDP)) == nullptr)
 		return false;
 
-	if (m_pMIDISocket->Bind(MIDIPort) != 0)
+	if (m_pMIDISocket->Bind(nPort) != 0)
 	{
-		LOGERR("Couldn't bind to port %d", MIDIPort);
+		LOGERR("Couldn't bind to port %u", nPort);
 		return false;
 	}
 

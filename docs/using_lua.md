@@ -12,7 +12,7 @@ This guide shows how. For the settings files, see [configuring.md](configuring.m
 |---|---|---|
 | **Scripts:** `SD:/lua/scripts/NAME.lua` | At boot, or sent over MIDI at any time | Most things: note filters, menu items, new actions |
 | **Console:** `lua CODE` on the serial port | Straight away | Trying things out |
-| **`SD:/lua/startup.lua`** | Once, before anything else starts | Changing how MiniDexed boots |
+| **`SD:/lua/startup.lua`** | Once, before anything else starts | Changing how MiniDexed boots: the boot steps (`main.boot`), what each main-loop pass runs (`main.tasks`), what System Reset puts back (`midi.ResetSteps`) |
 
 Scripts are the normal way. Each one is a separate unit that can be loaded, replaced and
 unloaded without a reboot.
@@ -757,7 +757,8 @@ A broken script can't take the instrument down:
   script sees them. System Reset also cancels all scheduled tasks and curves, and puts
   the scripts back as they were at boot: every script is unloaded, and those in
   `SD:/lua/scripts/` are loaded again. So a script loaded over SysEx or from the console
-  that misbehaves goes.
+  that misbehaves goes. The steps it takes are a list, `midi.ResetSteps`; each runs on
+  its own, so one that fails does not stop the others.
 - **Safe mode** gives a clean start: a full reset that loads no user scripts. Send
   `tools/lua-sysex.py reset --safe`, or hold the reset button.
 

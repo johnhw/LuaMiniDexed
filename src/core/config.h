@@ -156,6 +156,7 @@ public:
 	S  (NetworkHostname,              "network.hostname",                 "MiniDexed") \
 	B  (UDPMIDIEnabled,               "network.udp_midi",                 false) \
 	IP (UDPMIDIIPAddress,             "network.udp_midi_address") \
+	N  (UDPMIDIPort,                  "network.udp_midi_port",            1999) \
 	N  (LuaLateNote,                  "lua.late_note",                    100)	/* ms, 0: never */ \
 	N  (LuaWatchdogStop,              "lua.watchdog_stop",                1000)	/* ms, 0: never */ \
 	N  (LuaMemoryLimit,               "lua.memory_limit",                 0)	/* MB, 0: the heap but 64 MB */ \

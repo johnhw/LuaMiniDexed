@@ -40,11 +40,17 @@ M.G = { PerformanceSelectChannel = "performance_select_channel",
 M.Globals = { M.G.PerformanceSelectChannel, M.G.PerformanceBank }
 local PerformanceBank = M.G.PerformanceBank
 
--- The modulation sources: [i] = { range, target }
-local Mod = {
-	{ "mw_range", "mw_target" }, { "fc_range", "fc_target" },
-	{ "bc_range", "bc_target" }, { "at_range", "at_target" },
-}
+-- The TG parameters M.boot sets again from the state, in order, after the
+-- defaults below: the engine's controllers as the stored parameters say
+-- (each modulation source's range and target: perf.Controllers)
+M.BootParams = { "pb_range", "pb_step" }
+for _, c in ipairs(require("perf").Controllers) do
+	M.BootParams[#M.BootParams + 1] = c[2] .. "_range"
+	M.BootParams[#M.BootParams + 1] = c[2] .. "_target"
+end
+for _, name in ipairs { "pan", "reverb_send", "delay_send", "compressor" } do
+	M.BootParams[#M.BootParams + 1] = name
+end
 
 
 -- [tg] = { bank (1-16384), bank_msb (as MIDI bank select sets it), voice
@@ -58,6 +64,7 @@ local globals = {}			-- [parameter] = value
 local active = 0			-- md_tg_count(): the TGs that store
 local expand_pc = true			-- midi.expand_pc_across_banks
 local auto_dump = false			-- midi.auto_voice_dump_on_pc
+local dump_device = "ttyS1"		-- midi.voice_dump_device
 local headerless = false		-- midi.headerless_sysex_voices
 local banks = nil			-- voices.load()
 local compressor = nil			-- sound.compressor: nil, or forced on or off
@@ -103,6 +110,7 @@ end
 function M.configure(cfg)
 	expand_pc = cfg.midi.expand_pc_across_banks
 	auto_dump = cfg.midi.auto_voice_dump_on_pc
+	dump_device = cfg.midi.voice_dump_device
 	headerless = cfg.midi.headerless_sysex_voices
 	local forced = compressor
 	compressor = cfg.sound.compressor
@@ -440,13 +448,13 @@ local function voice_select(tg, voice, offset)
 	if not s then return end
 	s.voice = voice
 	M.md_voice_load(tg, voices.get_voice(banks, s.bank + (offset or 0), voice, voice_buf))
-	-- the voice back out over serial MIDI, if the TG has a channel
+	-- the voice back out (midi.voice_dump_device), if the TG has a channel
 	if auto_dump and type(s.channel) == "number" then
 		M.voice_dump(tg, dump_buf)
 		-- (midi.send: midi.lua requires this module)
-		local _, why = require("midi").send("ttyS1", dump_buf, 163, 0)
+		local _, why = require("midi").send(dump_device, dump_buf, 163, 0)
 		if why == "no device" then
-			print("No device found for name: ttyS1")
+			print("No device found for name: " .. dump_device)
 		end
 	end
 	changed()
@@ -580,17 +588,7 @@ function M.boot(cfg)
 		M.md_volume(tg, d.volume)
 		M.md_expression(tg, d.expression)
 		M.voice_select(tg, d.voice)
-		-- the engine's controllers as the stored parameters say
-		M.md_pb_range(tg, s.pb_range)
-		M.md_pb_step(tg, s.pb_step)
-		for _, m in ipairs(Mod) do
-			M["md_" .. m[1]](tg, s[m[1]])
-			M["md_" .. m[2]](tg, s[m[2]])
-		end
-		M.md_pan(tg, s.pan)
-		M.md_reverb_send(tg, s.reverb_send)
-		M.md_delay_send(tg, s.delay_send)
-		M.md_compressor(tg, s.compressor)
+		for _, name in ipairs(M.BootParams) do M["md_" .. name](tg, s[name]) end
 	end
 end
 
@@ -871,7 +869,7 @@ end
 
 -- The settings this module applies at once when they change (config.set)
 local on_change = require("config").on_change
-on_change({ "midi.expand_pc_across_banks", "midi.auto_voice_dump_on_pc",
+on_change({ "midi.expand_pc_across_banks", "midi.auto_voice_dump_on_pc", "midi.voice_dump_device",
 	    "midi.headerless_sysex_voices", "sound.compressor" }, M.configure)
 on_change("sound.master_volume", function(cfg) N.md_master_volume(cfg.sound.master_volume / 127) end)
 

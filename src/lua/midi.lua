@@ -27,9 +27,10 @@
 -- All Notes Off (CC 123) on their channel, and System Reset (FF) for every
 -- TG; System Reset also cancels every timed task (sched.lua, tempo.lua),
 -- stops every curve (curves.lua), clears the modulation (modmatrix.lua) and
--- puts the scripts back as at boot (scripts.reset). Scripts then get the
--- midi.panic hook (to clear their own state, such as held notes); the other
--- hooks do not see these messages.
+-- puts the scripts back as at boot (scripts.reset): M.ResetSteps, a list
+-- modules may add to. Scripts then get the midi.panic hook (to clear their
+-- own state, such as held notes); the other hooks do not see these
+-- messages.
 --
 -- Scripts see and change the messages through the hooks midi.in, the
 -- per-type midi.note_on, midi.cc, ... and midi.after (hooks.lua). A change
@@ -703,17 +704,30 @@ function M.panic() N.md_midi_panic(reset_buf, 1) end
 -- A panic message from a device: the TGs were silenced as it arrived
 -- (CMiniDexed::Panic); Lua's own state, then the midi.panic hooks
 -- (status: FF, or the CC's status byte; cc: 120, 121, 123 or nil)
+local fault			-- fault.lua, required when first needed
+
+-- What System Reset puts back, in order, after the TGs: { name, fn }. Each
+-- runs on its own (fault.call): one that fails does not stop the others.
+-- A module (or SD:/lua/startup.lua) may add its own; a script uses the
+-- midi.panic hook, which goes with the script.
+M.ResetSteps = {
+	{ "unmute", function()		-- muted (actions.lua): heard again
+		if N.md_mute(-1) == 1 then N.md_mute(0) end
+	end },
+	{ "sched", function() require("sched").cancel_all() end },	-- no delayed note plays after it
+	{ "tempo", function() require("tempo").cancel_all() end },
+	{ "modmatrix", function() require("modmatrix").clear() end },	-- a performance sets it again
+	{ "curves", function() require("curves").stop_all() end },	-- the settings apply again
+	{ "scripts", function() require("scripts").reset() end },	-- as at boot (after the
+									-- above: theirs start again)
+}
+
 local function panic(device, data, n, input)
 	local status = data[0]
 	if input then N.md_midi_panic(data, n) end	-- (midi.input: not from a device)
 	if status == SystemReset then
-		if N.md_mute(-1) == 1 then N.md_mute(0) end	-- muted (actions.lua): heard again
-		require("sched").cancel_all()	-- no delayed note plays after it
-		require("tempo").cancel_all()
-		require("modmatrix").clear()	-- no modulation (a performance sets it again)
-		require("curves").stop_all()	-- the settings apply again
-		require("scripts").reset()	-- the scripts as at boot (after
-						-- the above: theirs start again)
+		fault = fault or require("fault")
+		for _, step in ipairs(M.ResetSteps) do fault.call("reset " .. step[1], step[2]) end
 	end
 	if hook_lists["midi.panic"] then
 		if status == SystemReset then
@@ -754,7 +768,6 @@ end
 -- came and reported: a filter gone wrong is no reason for silence, nor for
 -- note 200 reaching the TGs. (Changing a message into another is fine,
 -- and returning true still uses it up.)
-local fault
 local function repair(point, data, n, o0, o1, o2)
 	if data[0] == o0 and (n < 2 or data[1] == o1) and (n < 3 or data[2] == o2) then
 		return

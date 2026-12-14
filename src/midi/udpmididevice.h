@@ -66,7 +66,7 @@ private:
 	CUDPMIDIReceiver* m_pUDPMIDIReceiver;
 	CSocket* m_pUDPSendSocket = nullptr;
 	CIPAddress m_UDPDestAddress;
-	unsigned m_UDPDestPort = 1999;
+	unsigned m_UDPDestPort = 0;	// network.udp_midi_port
 	CIPAddress m_LastUDPSenderAddress;
 	unsigned m_LastUDPSenderPort = 0;
 	CMIDIParser m_Parser;		// last: it needs only this

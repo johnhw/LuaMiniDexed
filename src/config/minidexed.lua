@@ -101,7 +101,8 @@ midi = {
 	program_change = true,               -- false: ignore program changes
 	expand_pc_across_banks = true,       -- program changes 0-127 select from four banks (else 0-31 only)
 	ignore_all_notes_off = false,
-	auto_voice_dump_on_pc = false,
+	auto_voice_dump_on_pc = false,       -- a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel
+	voice_dump_device = "ttyS1",         -- the device auto_voice_dump_on_pc sends it out of
 	headerless_sysex_voices = false,
 	program_out = nil,                   -- a device (e.g. "ttyS1") that voice changes made in the menus go out of, as bank select and program change; nil: not sent
 	-- what each CC (0-119) does, [CC] = what: a TG setting ("cutoff", "pitch_bend.range"; lua/midi.lua CCTargets) on the TGs of the CC's channel; "tg3.volume" (TG 3's) or "all.expression" (every TG's) or an effect's ("reverb.size") on any channel a TG listens to; "action:NAME" or a button { click = "action", long_press = ... } on controls.midi_channel
@@ -229,7 +230,8 @@ network = {
 	telnet_port = 23,        -- 1 to 65535; its TCP port
 	syslog = false,
 	syslog_server = nil,
-	udp_midi = false,        -- MIDI over UDP, port 1999
+	udp_midi = false,        -- MIDI over UDP
+	udp_midi_port = 1999,    -- 1 to 65535; its UDP port: received on, and sent to
 	udp_midi_address = nil,  -- where it sends; nil: broadcast, 0.0.0.0: does not send
 }
 

@@ -62,7 +62,7 @@ boolean CUDPMIDIDevice::Initialize (void)
 	if (m_pConfig->GetUDPMIDIEnabled())
 	{
 		m_pUDPMIDIReceiver = new CUDPMIDIReceiver(this);
-		if (!m_pUDPMIDIReceiver->Initialize())
+		if (!m_pUDPMIDIReceiver->Initialize(m_pConfig->GetUDPMIDIPort()))
 		{
 			LOGERR("Failed to init UDP MIDI receiver");
 			delete m_pUDPMIDIReceiver;
@@ -71,9 +71,10 @@ boolean CUDPMIDIDevice::Initialize (void)
 		else
 			LOGNOTE("UDP MIDI receiver initialized");
 
-		// UDP MIDI send socket setup (default: broadcast 255.255.255.255:1999)
+		// UDP MIDI send socket setup (default: broadcast, to the port
+		// it receives on: network.udp_midi_port)
 		m_UDPDestAddress.Set(0xFFFFFFFF); // Broadcast by default
-		m_UDPDestPort = 1999;
+		m_UDPDestPort = m_pConfig->GetUDPMIDIPort();
 		if (m_pConfig->GetUDPMIDIIPAddress().IsSet())
 		{
 			m_UDPDestAddress.Set( m_pConfig->GetUDPMIDIIPAddress() );

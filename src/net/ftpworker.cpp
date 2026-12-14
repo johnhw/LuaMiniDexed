@@ -1127,12 +1127,13 @@ bool CFTPWorker::Bye(const char* pArgs)
 	delete m_pControlSocket;
 	m_pControlSocket = nullptr;
 
-	// Unpublish the mDNS services
+	// Unpublish the mDNS services: every one under the hostname (one call
+	// removes the first; lua/net.lua's M.services says which they are)
 	if (m_pmDNSPublisher && m_pConfig)
 	{
-		m_pmDNSPublisher->UnpublishService(m_pConfig->GetNetworkHostname());
-		m_pmDNSPublisher->UnpublishService(m_pConfig->GetNetworkHostname(), CmDNSPublisher::ServiceTypeAppleMIDI, 5004);
-		m_pmDNSPublisher->UnpublishService(m_pConfig->GetNetworkHostname(), CmDNSPublisher::ServiceTypeFTP, 21);
+		while (m_pmDNSPublisher->UnpublishService(m_pConfig->GetNetworkHostname()))
+		{
+		}
 	}
 
 	// Non-blocking 2 second delay before reboot

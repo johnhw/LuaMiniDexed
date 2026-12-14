@@ -39,7 +39,7 @@ public:
 	CUDPMIDIReceiver(CUDPMIDIHandler* pHandler);
 	virtual ~CUDPMIDIReceiver() override;
 
-	bool Initialize();
+	bool Initialize(u16 nPort);	// the UDP port it receives on
 
 	virtual void Run() override;
 
