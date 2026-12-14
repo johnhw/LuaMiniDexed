@@ -17,7 +17,9 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #           released one), and the oldest-note steal fixed
 #   notes:  a gain and a pitch offset per note (setNoteGain, setNotePitch)
 #   curves: a response table per controller (setControllerCurve)
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves,$(abspath patches/synth-dexed-$(p).diff))
+#   ops:    an extension of each operator past the DX7 voice: its wave and
+#           TX81Z features (setOpExt; notes/waveforms-plan.md)
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves ops,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

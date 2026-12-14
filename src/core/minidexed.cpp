@@ -1190,7 +1190,30 @@ void CMiniDexed::LoadVoice (const uint8_t *pVoice, unsigned nTG)
 		Voice[i] = VoiceByte (i, pVoice[i]);
 	}
 	m_pTG[nTG]->loadVoiceParameters (Voice);
+	m_pTG[nTG]->resetOpExt ();		// a DX7 voice: no extension
 	SetOPMask (0b111111, nTG);
+}
+
+void CMiniDexed::SetOpExt (unsigned nTG, unsigned nOp, const uint8_t *pExt)
+{
+	if (nTG >= m_nToneGenerators || nOp >= 6) return;	// not an active TG
+	m_pTG[nTG]->setOpExt ((uint8_t) nOp, pExt);
+}
+
+// Zeros for a TG that is not active
+void CMiniDexed::GetOpExt (unsigned nTG, unsigned nOp, uint8_t *pExt)
+{
+	memset (pExt, 0, OP_EXT_SIZE);
+	if (nTG >= m_nToneGenerators || nOp >= 6) return;
+	m_pTG[nTG]->getOpExt ((uint8_t) nOp, pExt);
+}
+
+void CMiniDexed::SetOpAmountOffset (unsigned nTG, unsigned nOp, int nOffset)
+{
+	if (nTG >= m_nToneGenerators || nOp >= 6) return;
+	if (nOffset < -99) nOffset = -99;
+	if (nOffset > 99) nOffset = 99;
+	m_pTG[nTG]->setOpAmountOffset ((uint8_t) nOp, (int8_t) nOffset);
 }
 
 // A TG's voice (156 bytes), for saving a performance. Dexed loads only the

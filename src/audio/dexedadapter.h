@@ -80,6 +80,22 @@ public:
 		m_SpinLock.Release ();
 	}
 
+	// The operators' extension (Dexed::setOpExt), under the lock, so that
+	// a block sees an operator's bytes all old or all new
+	void setOpExt (uint8_t op, const uint8_t *ext)
+	{
+		m_SpinLock.Acquire ();
+		Dexed::setOpExt (op, ext);
+		m_SpinLock.Release ();
+	}
+
+	void resetOpExt (void)
+	{
+		m_SpinLock.Acquire ();
+		Dexed::resetOpExt ();
+		m_SpinLock.Release ();
+	}
+
 	// nDelay frames after the start of the next chunk (to the nearest
 	// 64-frame block); 0: at once
 	void keyup (int16_t pitch, unsigned nDelay = 0)

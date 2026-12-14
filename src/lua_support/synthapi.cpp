@@ -405,6 +405,31 @@ unsigned md_voice_byte_max (unsigned nOffset)
 	return CMiniDexed::VoiceByteMax (nOffset);
 }
 
+// nOp counts from 1 as the TGs do (OP1..OP6)
+void md_op_ext (unsigned nTG, unsigned nOp, const uint8_t *pExt)
+{
+	nTG--;
+	if (ValidTG (nTG)) s_pSynth->SetOpExt (nTG, nOp - 1, pExt);
+}
+
+void md_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt)
+{
+	nTG--;
+	if (ValidTG (nTG)) s_pSynth->GetOpExt (nTG, nOp - 1, pExt);
+	else memset (pExt, 0, OP_EXT_SIZE);
+}
+
+unsigned md_op_ext_max (unsigned nField)
+{
+	return Dexed::getOpExtMax ((uint8_t) (nField < 256 ? nField : 255));
+}
+
+void md_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)
+{
+	nTG--;
+	if (ValidTG (nTG)) s_pSynth->SetOpAmountOffset (nTG, nOp - 1, nOffset);
+}
+
 // User interface
 
 // GPIO pins (support/gpio.h)

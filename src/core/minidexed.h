@@ -128,6 +128,12 @@ public:
 	// The largest value of each voice byte (0..155), which LoadVoice and
 	// WriteVoice hold to; Lua's voice limits are these (md_voice_byte_max)
 	static uint8_t VoiceByteMax (unsigned nOffset);
+	// Each operator's extension past the DX7 voice (Dexed::setOpExt: nOp
+	// 0..5 is OP1..OP6, OP_EXT_SIZE bytes). LoadVoice resets it: a DX7
+	// voice has none.
+	void SetOpExt (unsigned nTG, unsigned nOp, const uint8_t *pExt);
+	void GetOpExt (unsigned nTG, unsigned nOp, uint8_t *pExt);
+	void SetOpAmountOffset (unsigned nTG, unsigned nOp, int nOffset);
 
 	// The longest audio chunk so far, in microseconds; the time it may take
 	// is ChunkSize / 2 frames

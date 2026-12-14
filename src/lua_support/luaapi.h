@@ -226,6 +226,15 @@ extern "C"
 	/* The largest value of a voice byte (0..155; 0 past them): the engine */ \
 	/* holds every byte loaded or written to it (lua/voices.lua's Max) */ \
 	X (unsigned, md_voice_byte_max, (unsigned nOffset)) \
+	/* An operator's extension past the DX7 voice (nOp 1..6 is OP1..OP6; */ \
+	/* 9 bytes: wave, p1, p2, amount velocity, frequency system, TX81Z */ \
+	/* coarse, fine, range, EG shift; notes/waveforms-plan.md): each byte */ \
+	/* held to md_op_ext_max (0 past them). md_voice_load sets it to 0s. */ \
+	X (void, md_op_ext, (unsigned nTG, unsigned nOp, const uint8_t *pExt)) \
+	X (void, md_op_ext_get, (unsigned nTG, unsigned nOp, uint8_t *pExt)) \
+	X (unsigned, md_op_ext_max, (unsigned nField)) \
+	/* Added to an operator's amount (-99..99) in every note, as it plays */ \
+	X (void, md_op_amount_offset, (unsigned nTG, unsigned nOp, int nOffset)) \
 	/* Microtuning (lua/tuning.lua): a TG's 128 note frequencies (Hz, */ \
 	/* ascending; NULL: equal temperament); the offset of every TG (cents); */ \
 	/* a note's logfreq as played ((1 << 24) * log2 (Hz)) */ \

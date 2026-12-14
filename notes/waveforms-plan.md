@@ -17,7 +17,8 @@ W1, with every new feature off, is today's operator. A voice with every operator
 that way renders exactly as today, sample for sample. DX7 voices, banks and SysEx are
 unchanged.
 
-Nothing here is implemented yet. (It replaces `algorithms-plan.md`, which is shelved.)
+Step 1 (§9) is done; the rest is not implemented yet. (This plan replaces
+`algorithms-plan.md`, which is shelved.)
 
 The earlier version of this plan covered W1–W8 only. Its engine work (§4.1, §4.3) stands.
 The storage and control sections (§5–§7) are new. They change three things in it:
@@ -229,7 +230,7 @@ cost nothing per sample.
   Blends and tables are msfa-only at first. On mki and opl they play as a sine, with
   one log line per voice load.
 
-## 4. The engine (C++, a new `src/patches/synth-dexed-waves.diff`)
+## 4. The engine (C++, `src/patches/synth-dexed-ops.diff`)
 
 ### 4.1 msfa, the default engine
 
@@ -295,6 +296,7 @@ Both compute in logarithms (`sinLog`, then an exp table), as the TX81Z chip did.
   |---|---|
   | `md_op_ext (tg, op, bytes)` | sets one operator's 9 extension bytes (§5); each is held to its range |
   | `md_op_ext_get (tg, op, bytes)` | reads them |
+  | `md_op_ext_max (field)` | a byte's largest value (0 past them), for Lua's schema to check against |
   | `md_op_amount_offset (tg, op, x)` | the modulation offset of §2.2 (−99 to 99) |
   | `md_wave_table (slot, amps, phases, n, size)` | builds table `slot` from n harmonics; on the main core |
   | `md_wave_table_free (slot)` | lets a slot go (§4.4) |
@@ -523,9 +525,19 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
 
 ## 9. Steps, each tested and committed
 
-1. **Engine plumbing:** the whole extension in `Dexed`, `FmOpParams`, the native API,
-   and the reset on a DX7 voice load. Nothing changes the sound yet.
+1. **Engine plumbing (done):** the whole extension in `Dexed`, `FmOpParams`, the native
+   API, and the reset on a DX7 voice load. Nothing changes the sound yet.
    - Every existing QEMU hash must be unchanged.
+   - **What was built:**
+     - `Dexed` keeps the 6 extensions, OP1 first, and the amount offsets.
+     - Each `Dx7Note` points at them. It works out its amounts from velocity at
+       note-on and at a voice edit (the formula of §2.2), and at each block it puts
+       the wave and amount into `FmOpParams`.
+     - The adapter takes its lock for `setOpExt`, so a block never sees half an
+       operator's bytes.
+     - `CMiniDexed::LoadVoice` resets the extension.
+     - `tests/lua/opext.lua` checks the ranges, the clamping, the reset and that notes
+       still play.
 2. **W1–W8 on msfa:** the template kernels and the feedback tables.
    - **Host test**, like `tests/host/reverb`: build the kernels on the PC and render one
      cycle of each wave as a carrier, as a modulator and with feedback. Compare with a
