@@ -79,7 +79,10 @@ name then gets the commit's hash, for test builds. It works in this order:
      which holds a real network's password.
    - an empty `lua/`.
 
-   Voice banks are left out, as in CI: `getsysex.sh` fetches them.
+   Voice banks are left out, as in CI: `getsysex.sh` fetches them. This is decided, for
+   licensing: they are Yamaha's factory cartridges, not licensed for redistribution. It
+   costs nothing technically: banks load when first selected, the built-in ROM1A bank is
+   bank 1 without them, and the bundled performances carry their own voices.
 5. **Lua modules:** writes the module sources as an SD card copy, with `BUILD` and
    `MANIFEST` (`src/lua/embed.py --sd`), into `lua-modules/`. They come from the stamped
    tree, so `BUILD` matches the kernels. After a kernel update, unedited copies give way
