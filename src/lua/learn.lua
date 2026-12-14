@@ -89,7 +89,7 @@ local function apply(t, value)
 	elseif t.kind == "voice" then
 		S.md_voice_param_set(t.tg, t.op, t.param, v)
 	else
-		S.md_global_set(t.param, from_number(p, v))
+		S.global_set(t.param, from_number(p, v))
 	end
 	S.parameter_changed()
 end

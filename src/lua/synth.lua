@@ -10,7 +10,8 @@
 -- Underneath, the setters M.md_<name>(tg, value) other modules call (MIDI
 -- CCs, SysEx): C++'s parameters (core/tgparam.h), with C++'s numbers. They
 -- call md_tg_param, which clamps, traces and applies the value, and keep
--- the value of a setting (clamped; an inactive TG's are not kept).
+-- the value of a setting (clamped; an inactive TG's are not kept). Scripts
+-- use M.set and M.get: the md_ names follow C++, and may change with it.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -33,12 +34,9 @@ for _, row in ipairs(require("perf").tg_schema) do
 	if row.param then M.Names[#M.Names + 1] = row[1] end
 end
 
--- The global parameters (md_global_get/set), by name: M.G gives the
--- names, M.Globals their order (M.dump)
-M.G = { PerformanceSelectChannel = "performance_select_channel",
-	PerformanceBank = "performance_bank" }
-M.Globals = { M.G.PerformanceSelectChannel, M.G.PerformanceBank }
-local PerformanceBank = M.G.PerformanceBank
+-- The synth-wide settings (M.global_get, M.global_set), by name, in the
+-- order M.dump shows them; the menus and MIDI learn set them by name
+M.Globals = { "performance_select_channel", "performance_bank" }
 
 -- The TG parameters M.boot sets again from the state, in order, after the
 -- defaults below: the engine's controllers as the stored parameters say
@@ -60,7 +58,7 @@ end
 -- note_low, note_high, note_shift }, for every TG (1 .. md_tg_max())
 local tgs = {}
 M.tgs = tgs
-local globals = {}			-- [parameter] = value
+local globals = {}			-- [name] = value (M.global_set)
 local active = 0			-- md_tg_count(): the TGs that store
 local expand_pc = true			-- midi.expand_pc_across_banks
 local auto_dump = false			-- midi.auto_voice_dump_on_pc
@@ -103,7 +101,7 @@ local function init_state()
 		for k, v in pairs(M.initial) do s[k] = v end
 		tgs[tg] = s
 	end
-	globals[M.G.PerformanceSelectChannel], globals[PerformanceBank] = Disabled, 1
+	globals.performance_select_channel, globals.performance_bank = Disabled, 1
 end
 
 -- The settings synth.lua reads (again when they change: config.set)
@@ -372,7 +370,7 @@ end
 -- value), if set, is told the value kept (the menus show it).
 function M.sysex_voice_data(tg, offset, value)
 	if not state(tg) then return end
-	trace.write("synth", "voice_data tg=%d n=%d v=%d", tg, u8(value), u8(offset))
+	trace.write("synth", "voice_data tg=%d n=%d v=%d", tg, u8(offset), u8(value))
 	if offset >= 0 and offset <= OpsOn then
 		write_byte(tg, offset, band(u8(value), 0x7F))
 		if M.on_voice_edit then M.on_voice_edit(tg, offset, voice_of(tg)[offset]) end
@@ -582,7 +580,7 @@ function M.boot(cfg)
 		fx.route(fx.DefaultRoute)
 	end
 	fx.configure(cfg)
-	M.md_global_set(M.G.PerformanceSelectChannel, cfg.performance.select_channel)
+	M.global_set("performance_select_channel", cfg.performance.select_channel)
 	for tg = 1, active do
 		local s = tgs[tg]
 		M.md_volume(tg, d.volume)
@@ -797,21 +795,28 @@ function M.channel(tg)
 	return s and s.channel or Disabled
 end
 
-function M.md_global_set(p, v)
-	if globals[p] == nil then
-		print(("synth: %s is not a global parameter"):format(tostring(p)))
+-- What a global does when set, past keeping its value: [name] =
+-- function(v) -> the value kept, before it applies (after: M.GlobalApply)
+local GlobalValue = {
+	performance_bank = int,		-- (the select channel: channels.lua's values)
+}
+local GlobalApply = {
+	performance_bank = function(v) require("performance").bank_perf(v) end,
+}
+
+function M.global_set(name, v)
+	if globals[name] == nil then
+		print(("synth: %s is not a global setting"):format(tostring(name)))
 		return
 	end
-	if p == PerformanceBank then v = int(v) end	-- (the select channel: channels.lua's)
-	trace.write("synth", "global_set %s v=%s", p, tostring(v))
-	globals[p] = v
-	if p == PerformanceBank then
-		require("performance").bank_perf(int(v))
-	end
+	if GlobalValue[name] then v = GlobalValue[name](v) end
+	trace.write("synth", "global_set %s v=%s", name, tostring(v))
+	globals[name] = v
+	if GlobalApply[name] then GlobalApply[name](v) end
 end
 
-function M.md_global_get(p)
-	return globals[p] or 0
+function M.global_get(name)
+	return globals[name] or 0
 end
 
 -- The state, one line per TG and one for the globals, with a hash of each

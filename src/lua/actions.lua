@@ -59,6 +59,10 @@ function M.parse(spec)
 	return spec:match("^%s*([%w_.]+)%s*$"), nil, nil
 end
 
+-- The menu events, each an action of its name (menu.lua's events too)
+M.MenuEvents = { "select", "back", "home", "up", "down", "press_up", "press_down",
+		 "program_up", "program_down", "bank_up", "bank_down", "tg_up", "tg_down" }
+
 local builtin			-- name -> fn (below)
 
 -- owner: default the script being loaded (hooks.owner)
@@ -196,8 +200,6 @@ local function select_bank(n)
 	end
 end
 
-local MenuEvents = { "select", "back", "home", "up", "down", "press_up", "press_down",
-		     "program_up", "program_down", "bank_up", "bank_down", "tg_up", "tg_down" }
 
 builtin = {
 	mute = function() N.md_mute(N.md_mute(-1) == 1 and 0 or 1) end,
@@ -228,7 +230,7 @@ builtin = {
 		if not ok then print("checkpoint: " .. tostring(err)) end
 	end,
 }
-for _, event in ipairs(MenuEvents) do builtin[event] = menu(event) end
+for _, event in ipairs(M.MenuEvents) do builtin[event] = menu(event) end
 for name, fn in pairs(builtin) do list[name] = { fn = fn } end
 
 return M

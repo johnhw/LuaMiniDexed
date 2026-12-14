@@ -174,6 +174,25 @@ M.HardwarePins = {
 	spi0 = { 7, 8, 10, 11 },	-- (not 9, MISO: the ST7789 is only written; Pirate Audio's takes it for D/C)
 }
 
+-- The pins each display takes, as the settings have it: [type] =
+-- function(settings) -> { { what, pins }, ... } (a display not here takes
+-- none)
+M.DisplayPins = {
+	ssd1306 = function() return { { "I2C", M.HardwarePins.i2c } } end,
+	hd44780 = function(c)
+		local h = c.hd44780
+		if h.i2c_address then return { { "I2C", M.HardwarePins.i2c } } end
+		return { { "the HD44780", { h.pin_enable, h.pin_register_select, h.pin_read_write,
+					     h.pin_data4, h.pin_data5, h.pin_data6, h.pin_data7 } } }
+	end,
+	st7789 = function(c)
+		local list = {}
+		if c.spi.bus == 0 then list[1] = { "SPI 0", M.HardwarePins.spi0 } end
+		list[#list + 1] = { "the ST7789", { c.st7789.data, c.st7789.reset, c.st7789.backlight } }
+		return list
+	end,
+}
+
 -- The controls' GPIO pins and the fault LED's must be free: not the reset
 -- button's, the MIDI LED's, the hardware's the settings use (serial MIDI,
 -- the I2S DAC, I2C, the display, the USB gadget pin) or another control's.
@@ -206,16 +225,8 @@ local function controls_pins(c, warnings)
 		fixed("the I2S DAC", hw.i2s)
 		fixed("I2C", hw.i2c)
 	end
-	local display, h = c.display.type, c.hd44780
-	if display == "ssd1306" or (display == "hd44780" and h.i2c_address) then
-		fixed("I2C", hw.i2c)
-	elseif display == "st7789" then
-		if c.spi.bus == 0 then fixed("SPI 0", hw.spi0) end
-		fixed("the ST7789", { c.st7789.data, c.st7789.reset, c.st7789.backlight })
-	elseif display == "hd44780" then
-		fixed("the HD44780", { h.pin_enable, h.pin_register_select, h.pin_read_write,
-				       h.pin_data4, h.pin_data5, h.pin_data6, h.pin_data7 })
-	end
+	local display_pins = M.DisplayPins[c.display.type]
+	for _, p in ipairs(display_pins and display_pins(c) or {}) do fixed(p[1], p[2]) end
 	if c.usb.gadget_pin then fixed("usb.gadget_pin", { c.usb.gadget_pin }) end
 	local led = c.fault_led
 	if led.pin then
@@ -444,6 +455,61 @@ local function board_settings(name, platform, warnings)
 	return root
 end
 
+-- The settings whose default (when the file leaves them nil) depends on
+-- the platform or on other settings, and their checks against the
+-- platform: { path, function(settings, platform, warnings) }, in order,
+-- after every row is read
+M.Derived = {
+	-- any number of TGs from the platform's least to its most
+	{ "engine.tone_generators", function(c, platform, warnings)
+		local engine = c.engine
+		local tgs = engine.tone_generators
+		local least, most = platform.MinToneGenerators, platform.AllToneGenerators
+		if tgs ~= nil and (tgs < least or tgs > most) then
+			warnings[#warnings + 1] = (least == most and "engine.tone_generators: %d is not %d"
+				or "engine.tone_generators: %d is not %d to %d"):format(tgs, least, most)
+			tgs = nil
+		end
+		engine.tone_generators = tgs or platform.DefToneGenerators
+	end },
+	-- polyphony: the platform's most, fewer by default above ManyTGs TGs
+	{ "engine.polyphony", function(c, platform, warnings)
+		local engine = c.engine
+		if engine.polyphony ~= nil and engine.polyphony > platform.MaxNotes then
+			warnings[#warnings + 1] = ("engine.polyphony: %d is more than %d"):format(engine.polyphony, platform.MaxNotes)
+			engine.polyphony = nil
+		end
+		local notes = platform.DefaultNotes
+		if platform.ManyTGs and engine.tone_generators > platform.ManyTGs then
+			notes = math.min(notes, platform.ManyTGsNotes)
+		end
+		engine.polyphony = engine.polyphony or notes
+	end },
+	-- the audio chunk: by the device and the core count
+	{ "sound.chunk_size", function(c, platform)
+		local sound = c.sound
+		if sound.chunk_size then return end
+		if sound.device == "hdmi" then
+			sound.chunk_size = 384 * 6
+		elseif platform.MultiCore then
+			sound.chunk_size = sound.quad_dac_8chan and 1024 or 256	-- 128 per channel
+		else
+			sound.chunk_size = 1024
+		end
+	end },
+	-- the display's size (M.DisplaySizes)
+	{ "display.columns", function(c)
+		local display = c.display
+		local size = M.DisplaySizes[display.type](c)
+		display.columns = display.columns or size[1]
+		display.rows = display.rows or size[2]
+	end },
+	-- the SPI bus an ST7789 is on
+	{ "spi.bus", function(c)
+		if c.display.type == "st7789" and c.spi.bus == nil then c.spi.bus = 0 end
+	end },
+}
+
 local function resolve(root, platform, warnings)
 	root = root or {}
 	platform = platform or Pi1
@@ -469,45 +535,7 @@ local function resolve(root, platform, warnings)
 		set(c, path, value)
 	end
 
-	-- Number of tone generators (any from the platform's least to its
-	-- most) and polyphony (fewer notes by default above platform.ManyTGs)
-	local engine, sound = c.engine, c.sound
-	local tgs = engine.tone_generators
-	local least, most = platform.MinToneGenerators, platform.AllToneGenerators
-	if tgs ~= nil and (tgs < least or tgs > most) then
-		warnings[#warnings + 1] = (least == most and "engine.tone_generators: %d is not %d"
-			or "engine.tone_generators: %d is not %d to %d"):format(tgs, least, most)
-		tgs = nil
-	end
-	engine.tone_generators = tgs or platform.DefToneGenerators
-	if engine.polyphony ~= nil and engine.polyphony > platform.MaxNotes then
-		warnings[#warnings + 1] = ("engine.polyphony: %d is more than %d"):format(engine.polyphony, platform.MaxNotes)
-		engine.polyphony = nil
-	end
-	local notes = platform.DefaultNotes
-	if platform.ManyTGs and engine.tone_generators > platform.ManyTGs then
-		notes = math.min(notes, platform.ManyTGsNotes)
-	end
-	engine.polyphony = engine.polyphony or notes
-
-	-- Audio chunk size defaults depend on the device and the core count
-	if not sound.chunk_size then
-		if sound.device == "hdmi" then
-			sound.chunk_size = 384 * 6
-		elseif platform.MultiCore then
-			sound.chunk_size = sound.quad_dac_8chan and 1024 or 256	-- 128 per channel
-		else
-			sound.chunk_size = 1024
-		end
-	end
-
-	-- The display's size, and the SPI bus an ST7789 is on
-	local display = c.display
-	local size = M.DisplaySizes[display.type](c)
-	display.columns = display.columns or size[1]
-	display.rows = display.rows or size[2]
-	if display.type == "st7789" and c.spi.bus == nil then c.spi.bus = 0 end
-
+	for _, d in ipairs(M.Derived) do d[2](c, platform, warnings) end
 	controls_pins(c, warnings)
 
 	for _, path in ipairs(unknown(root, known_paths())) do

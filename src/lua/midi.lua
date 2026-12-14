@@ -381,7 +381,7 @@ local matches = channels.matches	-- (selector, channel)
 -- used up (no TG gets it).
 local function global(kind, ch, data, n)
 	local d1, d2 = data[1], data[2]
-	local perf = S.md_global_get(S.G.PerformanceSelectChannel)
+	local perf = S.global_get("performance_select_channel")
 	if kind == ControlChange then
 		if n < 3 then return false end
 		-- a CC learnt (learn.lua) moves its parameter, and no TG gets it
@@ -441,7 +441,7 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 		md_tg_control(tg, C.refresh, 0)
 	elseif kind == ProgramChange then
 		if settings.rx_program_change
-		   and S.md_global_get(S.G.PerformanceSelectChannel) == Disabled then
+		   and S.global_get("performance_select_channel") == Disabled then
 			S.md_program(tg, d1)
 		end
 	elseif kind == PitchBend then

@@ -36,20 +36,14 @@ local Select, Back, Home = "select", "back", "home"
 local StepDown, StepUp, PressAndStepDown, PressAndStepUp = "down", "up", "press_down", "press_up"
 local PgmUp, PgmDown, BankUp, BankDown = "program_up", "program_down", "bank_up", "bank_down"
 local TGUp, TGDown = "tg_up", "tg_down"
-M.Events = {}
-for _, e in ipairs { Update, UpdateParameter, Select, Back, Home, StepDown, StepUp,
-		     PressAndStepDown, PressAndStepUp, PgmUp, PgmDown, BankUp, BankDown,
-		     TGUp, TGDown } do
-	M.Events[e] = e
-end
+M.Events = { [Update] = Update, [UpdateParameter] = UpdateParameter }
+for _, e in ipairs(require("actions").MenuEvents) do M.Events[e] = e end
 
 local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
 local NoOP = S.NoOP			-- the voice, not an operator (md_voice_param_*)
 M.MessageTime = 1500000			-- us a "Completed" message stays
 
--- The global parameters (md_global_get/set)
-local P = S.G
 
 -- The menus' data (menus.lua: a card's SD:/lua/menus.lua replaces it)
 local D = require "menus"
@@ -71,15 +65,16 @@ local function voice_name(tg) return S.md_voice_name(tg) end
 local display = require("display").write
 
 ---------------------------------------------------------------------------
--- State. Stacks are indexed from 0 and are not cleared when popped: read
--- only entries below s.depth.
+-- State. s.stack[d] (from 0) is the menu level d down: { parent, menu,
+-- item, selection, parameter } as it was when its submenu opened (the
+-- current level is s.parent, s.current, ...). Frames are not cleared when
+-- popped: read only those below s.depth.
 
 local s = {
 	tgs = 1,		-- active tone generators
 	parent = nil, current = nil, item = 0, selection = 0, parameter = 0,
 	depth = 0,
-	stack_parent = {}, stack_menu = {}, stack_item = {},
-	stack_selection = {}, stack_parameter = {},
+	stack = {},
 	input_text = "1234567890ABCD", input_position = 0,
 	delete_mode = false, confirm_delete = false,
 	selected_perf = 1, selected_perf_bank = 1,
@@ -106,7 +101,7 @@ local function tg_set(tg, name, v)
 end
 
 local function global_set(p, v)
-	S.md_global_set(p, v)
+	S.global_set(p, v)
 	flush()
 end
 
@@ -123,16 +118,21 @@ local NoteLimits, Unison, AllTGs, MIDIMenu, Response
 M.menus = {}
 
 -- The current TG for TG-level handlers: n levels up the stack
-local function stack_tg(n) return s.stack_parameter[s.depth - n] end
+local function stack_tg(n)
+	local f = s.stack[s.depth - n]
+	return f and f.parameter
+end
 
+-- p: { min, max, step }, or { min, max, next = fn(value, up) } for steps
+-- that are not even
 local function step(value, p, event)
-	if event == StepDown then
-		value = value - p.step
-		if value < p.min then value = p.min end
+	local up = event ~= StepDown
+	if p.next then
+		value = p.next(value, up)
 	else
-		value = value + p.step
-		if value > p.max then value = p.max end
+		value = up and value + p.step or value - p.step
 	end
+	if value < p.min then value = p.min elseif value > p.max then value = p.max end
 	return value
 end
 
@@ -148,12 +148,12 @@ end
 -- Press and turn: the same item of the next or previous TG (the TG
 -- menus are wherever menus.lua puts them in the main menu)
 local function tg_shortcut(event)
-	local tg = s.stack_parameter[1] + (event == PressAndStepDown and -1 or 1)
+	local tg = s.stack[1].parameter + (event == PressAndStepDown and -1 or 1)
 	local i = tg >= 1 and tg <= s.tgs and index_of(Main, TGMenu, tg)
 	if i then
-		s.stack_selection[0] = i
-		s.stack_item[1] = i
-		s.stack_parameter[1] = tg
+		s.stack[0].selection = i
+		s.stack[1].item = i
+		s.stack[1].parameter = tg
 		handle(Update)
 	end
 end
@@ -161,12 +161,12 @@ end
 -- Press and turn: the same item of the next or previous OP
 local function op_shortcut(event)
 	local d = s.depth - 1
-	local op = s.stack_parameter[d] + (event == PressAndStepDown and -1 or 1)
-	local i = op >= 1 and index_of(s.stack_parent[d], Operator, op)
+	local op = s.stack[d].parameter + (event == PressAndStepDown and -1 or 1)
+	local i = op >= 1 and index_of(s.stack[d].parent, Operator, op)
 	if i then
-		s.stack_selection[d - 1] = i
-		s.stack_item[d] = i
-		s.stack_parameter[d] = op
+		s.stack[d - 1].selection = i
+		s.stack[d].item = i
+		s.stack[d].parameter = op
 		handle(Update)
 	end
 end
@@ -178,7 +178,7 @@ end
 -- The name of the menu the current one is in
 local function parent_name()
 	local d = s.depth - 1
-	return at(s.stack_parent[d], s.stack_item[d]).name
+	return at(s.stack[d].parent, s.stack[d].item).name
 end
 
 -- What every item that edits a value does with an event: steps the value
@@ -214,11 +214,8 @@ function H.menu(event)
 		-- nothing
 	elseif event == Select then		-- push the submenu
 		local d = s.depth
-		s.stack_parent[d] = s.parent
-		s.stack_menu[d] = s.current
-		s.stack_item[d] = s.item
-		s.stack_selection[d] = s.selection
-		s.stack_parameter[d] = s.parameter
+		s.stack[d] = { parent = s.parent, menu = s.current, item = s.item,
+			       selection = s.selection, parameter = s.parameter }
 		s.depth = d + 1
 		s.parent = s.current
 		local it = at(s.current, s.selection)
@@ -273,11 +270,11 @@ function H.global(event)
 	local param = s.parameter
 	local p = M.GlobalParameters[param]
 	learn.target { kind = "global", param = param, name = item_name() }
-	local value = edit(event, p, D.to_number(p, S.md_global_get(param)),
+	local value = edit(event, p, D.to_number(p, S.global_get(param)),
 		function(v) global_set(param, D.from_number(p, v)) end)
 	if not value then return end
 	display(parent_name(), item_name(),
-		format_value(M.GlobalParameters, param, D.to_number(p, S.md_global_get(param))),
+		format_value(M.GlobalParameters, param, D.to_number(p, S.global_get(param))),
 		value > p.min, value < p.max)
 end
 
@@ -505,7 +502,7 @@ end
 function H.tg2(event) return tg_parameter(event, stack_tg(2), s.parameter) end
 
 function H.modulation(event)	-- the controller ("mod_wheel") and the parameter ("range")
-	return tg_parameter(event, stack_tg(3), s.stack_parameter[s.depth - 1] .. "." .. s.parameter)
+	return tg_parameter(event, stack_tg(3), s.stack[s.depth - 1].parameter .. "." .. s.parameter)
 end
 
 function H.voice(event)
@@ -529,7 +526,7 @@ local FixedMultiplier = { [0] = 1, 10, 100, 1000 }
 
 function H.op(event)
 	local tg = stack_tg(3)
-	local op = s.stack_parameter[s.depth - 1]
+	local op = s.stack[s.depth - 1].parameter
 	local param = s.parameter
 	local p = M.OPParameters[param]
 	learn.target { kind = "voice", tg = tg, op = op, param = param,
@@ -609,7 +606,7 @@ end
 
 local function change_perf_bank(bank)
 	s.selected_perf_bank = bank
-	global_set(P.PerformanceBank, bank)
+	global_set("performance_bank", bank)
 	perfs.first()
 end
 
@@ -720,7 +717,7 @@ function H.perf_bank(event)
 		end
 	elseif event == Select then
 		if to_load then
-			global_set(P.PerformanceBank, value)
+			global_set("performance_bank", value)
 			perfs.first()
 		end
 	else
@@ -728,26 +725,17 @@ function H.perf_bank(event)
 	end
 
 	local label = pad3(value)
-	if to_load and value == S.md_global_get(P.PerformanceBank) then
+	if to_load and value == S.global_get("performance_bank") then
 		label = label .. " [L]"
 	end
 	display(item_name(), label, perfs.bank_name(value), true, true)
 end
 
 function H.master_volume(event)
-	local step_size = S.VolumeStep
-	local value = S.master_volume_step(0)
-	if event == Update or event == UpdateParameter then
-		-- nothing
-	elseif event == StepDown then
-		value = S.master_volume_step(-step_size)
-	elseif event == StepUp then
-		value = S.master_volume_step(step_size)
-	else
-		return
-	end
-
-	display("Master Volume", "", F.volume(value), true, true)
+	local volume = S.master_volume_step
+	local p = { min = 0, max = 127, step = S.VolumeStep }
+	if not edit(event, p, volume(0), function(v) volume(v - volume(0)) end) then return end
+	display("Master Volume", "", F.volume(volume(0)), true, true)
 end
 
 -- A short message, then the screen as it was (MessageTime)
@@ -775,7 +763,7 @@ local function show_voice_edit(tg, offset, value)
 	local it = at(s.parent, s.item)
 	if not s.current and it and s.parameter == param
 	   and ((op == NoOP and it.handler == H.voice)
-		or (op ~= NoOP and it.handler == H.op and s.stack_parameter[s.depth - 1] == op)) then
+		or (op ~= NoOP and it.handler == H.op and s.stack[s.depth - 1].parameter == op)) then
 		return			-- on the screen: redrawn
 	end
 	M.message("TG" .. tg .. (op ~= NoOP and " OP" .. op or ""), names[param],
@@ -796,6 +784,27 @@ do
 	end
 end
 
+-- An item that steps through names (a TG's): get() the value now, set(name)
+-- to change it, label(i, value) what to show (i: its place in names, 0 if
+-- it is not one of them: a file's or a script's, shown until stepped off)
+local function list_edit(event, header, names, get, set, label)
+	local function find()
+		local value, index = get(), 0
+		for i, name in ipairs(names) do
+			if name == value then index = i end
+		end
+		return index, value
+	end
+	local index = find()
+	local p = { min = index == 0 and 0 or 1, max = #names, step = 1 }
+	if not edit(event, p, index, function(v) if v >= 1 then set(names[v]) end end,
+		    tg_shortcut) then
+		return
+	end
+	local i, value = find()
+	display(header, item_name(), label(i, value), i > 1, i < #names)
+end
+
 -- The MIDI inputs the TG plays from (midi.tg_device): Any, or one device;
 -- a list set otherwise (a file, a script) shows as it is until stepped off
 local events = require "events"
@@ -806,23 +815,9 @@ function H.device(event)
 	for _, name in ipairs(events.devices()) do
 		if name ~= "ui" then names[#names + 1] = name end
 	end
-	local text = midi.tg_device_text(tg)
-	local index = 0				-- 0: a list
-	for i, name in ipairs(names) do
-		if name == text then index = i end
-	end
-	local p = { min = index == 0 and 0 or 1, max = #names, step = 1 }
-	local value = edit(event, p, index, function(v)
-		if v >= 1 then midi.tg_device(tg, names[v]) end
-	end, tg_shortcut)
-	if not value then return end
-	text = midi.tg_device_text(tg)
-	index = 0
-	for i, name in ipairs(names) do
-		if name == text then index = i end
-	end
-	display("TG" .. tg, item_name(), text == "" and "Any" or text,
-		index > 1, index < #names)
+	list_edit(event, "TG" .. tg, names, function() return midi.tg_device_text(tg) end,
+		  function(name) midi.tg_device(tg, name) end,
+		  function(i, text) return text == "" and "Any" or text end)
 end
 
 -- A response (lua/response.lua): param is its source (response.Sources). Steps through response.Shapes; a table (from a file,
@@ -833,23 +828,9 @@ local ShapeNames = { linear = "Linear", soft = "Soft", hard = "Hard", ["s-curve"
 function H.response(event)
 	local tg = stack_tg(2)
 	local source = s.parameter
-	local text = response.get(tg, source)
-	local index = 0				-- 0: custom
-	for i, name in ipairs(response.Shapes) do
-		if name == text then index = i end
-	end
-	local p = { min = index == 0 and 0 or 1, max = #response.Shapes, step = 1 }
-	local value = edit(event, p, index, function(v)
-		if v >= 1 then response.set(tg, source, response.Shapes[v]) end
-	end, tg_shortcut)
-	if not value then return end
-	text = response.get(tg, source)
-	index = 0
-	for i, name in ipairs(response.Shapes) do
-		if name == text then index = i end
-	end
-	display("TG" .. tg, item_name(), index > 0 and (ShapeNames[text] or text) or "Custom",
-		index > 1, index < #response.Shapes)
+	list_edit(event, "TG" .. tg, response.Shapes, function() return response.get(tg, source) end,
+		  function(name) response.set(tg, source, name) end,
+		  function(i, text) return i > 0 and (ShapeNames[text] or text) or "Custom" end)
 end
 
 -- The TG's output delay, ms (a layered TG a little behind another). Steps
@@ -873,18 +854,13 @@ end
 
 function H.tg_delay(event)
 	local tg = stack_tg(1)
-	local st = S.tg_state(tg)
-	local max = S.DelayMax * 100
-	local h = math.floor(st.delay * 100 + 0.5)
-	if event == StepDown or event == StepUp then
-		h = math.max(0, math.min(max, delay_next(h, event == StepUp)))
-		S.md_delay(tg, h / 100)
-	elseif event ~= Update and event ~= UpdateParameter then
-		if is_shortcut(event) then tg_shortcut(event) end
+	local function now() return math.floor(S.tg_state(tg).delay * 100 + 0.5) end
+	local p = { min = 0, max = S.DelayMax * 100, next = delay_next }
+	if not edit(event, p, now(), function(h) S.md_delay(tg, h / 100) end, tg_shortcut) then
 		return
 	end
-	h = math.floor(st.delay * 100 + 0.5)
-	display("TG" .. tg, item_name(), delay_text(h), h > 0, h < max)
+	local h = now()
+	display("TG" .. tg, item_name(), delay_text(h), h > 0, h < p.max)
 end
 
 -- All TGs at once: the value shown is TG1's
@@ -1086,15 +1062,15 @@ end
 
 -- The TG whose menus are open (at any depth), else TG1
 local function current_tg()
-	if s.depth >= 1 and s.stack_menu[0] == Main then
-		local it = at(Main, s.stack_selection[0])
+	if s.depth >= 1 and s.stack[0].menu == Main then
+		local it = at(Main, s.stack[0].selection)
 		if it and it.menu == TGMenu then return it.param end
 	end
 	return 1
 end
 
 local function perf_select_channel_on()
-	return S.md_global_get(P.PerformanceSelectChannel) ~= Disabled
+	return S.global_get("performance_select_channel") ~= Disabled
 end
 
 local function pgm_up_down(event)
@@ -1141,8 +1117,7 @@ local function tg_up_down(event)
 	if not i then return end
 	s.parent, s.current = Main, TGMenu
 	s.item, s.selection, s.parameter, s.depth = i, 0, tg, 1
-	s.stack_parent[0], s.stack_menu[0] = Root, Main
-	s.stack_item[0], s.stack_selection[0], s.stack_parameter[0] = 0, i, 0
+	s.stack[0] = { parent = Root, menu = Main, item = 0, selection = i, parameter = 0 }
 	handle(Update)
 end
 
@@ -1152,8 +1127,7 @@ local function home()
 		local i = index_of(Main, TGMenu, 1) or 0
 		s.parent, s.current = Main, TGMenu
 		s.item, s.selection, s.parameter, s.depth = i, 0, 1, 1
-		s.stack_parent[0], s.stack_menu[0] = Root, Main
-		s.stack_item[0], s.stack_selection[0], s.stack_parameter[0] = 0, i, 0
+		s.stack[0] = { parent = Root, menu = Main, item = 0, selection = i, parameter = 0 }
 	else
 		s.parent, s.current = Root, Main
 		s.item, s.selection, s.parameter, s.depth = 0, 0, 0, 0
@@ -1193,11 +1167,9 @@ function handle(event)
 		if s.depth > 0 then
 			local d = s.depth - 1
 			s.depth = d
-			s.parent = s.stack_parent[d]
-			s.current = s.stack_menu[d]
-			s.item = s.stack_item[d]
-			s.selection = s.stack_selection[d]
-			s.parameter = s.stack_parameter[d]
+			local f = s.stack[d]
+			s.parent, s.current, s.item = f.parent, f.menu, f.item
+			s.selection, s.parameter = f.selection, f.parameter
 			handle(Update)
 		end
 	elseif event == Home then

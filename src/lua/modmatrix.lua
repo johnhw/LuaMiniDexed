@@ -79,7 +79,10 @@ local floor, sin, pi, abs, huge = math.floor, math.sin, math.pi, math.abs, math.
 local util = require "util"
 local log, copy = util.logger("modmatrix"), util.copy
 
-local Named = { mod_wheel = 1, breath = 2, foot = 4, expression = 11 }
+-- The sources named for their CC (as MIDI 1.0 numbers them): any other CC
+-- is "ccN"
+M.NamedCCs = { mod_wheel = 1, breath = 2, foot = 4, expression = 11 }
+local Named = M.NamedCCs
 local Shapes = { sine = true, triangle = true, saw = true, square = true, random = true,
 		 smooth = true }
 

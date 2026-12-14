@@ -32,7 +32,7 @@ def midi(*parts, device=None):
 def perf_channel(ch):
     """Sets the performance select channel (1-16, "omni" or "off")."""
     v = f'"{ch}"' if isinstance(ch, str) else ch
-    say(f'lua require("synth").md_global_set("performance_select_channel", {v})')
+    say(f'lua require("synth").global_set("performance_select_channel", {v})')
 
 
 def init_voice(name=b"INIT VOICE"):

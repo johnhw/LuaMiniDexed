@@ -23,7 +23,6 @@ local S = require "synth"
 local M = {}
 
 local Omni, Disabled = require("channels").Omni, require("channels").Disabled
-local SelectChannel = S.G.PerformanceSelectChannel
 
 -- Bytes read or written per main-loop pass (one SD card sector)
 M.ReadChunk = 512
@@ -218,7 +217,7 @@ end
 
 local function program(pgm)
 	strace("program_perf pgm=%u", pgm)
-	if S.md_global_get(SelectChannel) ~= Disabled then
+	if S.global_get("performance_select_channel") ~= Disabled then
 		if valid(pgm + 1) then request_select(pgm + 1) end
 		S.parameter_changed()
 	end
@@ -651,7 +650,7 @@ end
 local on_change = require("config").on_change
 on_change("performance.select_channel", function(cfg)
 	local synth = require "synth"
-	synth.md_global_set(synth.G.PerformanceSelectChannel, cfg.performance.select_channel)
+	synth.global_set("performance_select_channel", cfg.performance.select_channel)
 end)
 on_change("performance.select_to_load", function() end)	-- the menus read it as they go
 on_change("performance.fade_ms", function(cfg) M.fade_ms = cfg.performance.fade_ms end)

@@ -16,7 +16,6 @@ local perfs = require "performance"
 
 local M = {}
 
-local P = S.G				-- the global parameters (md_global_get/set)
 M.MaxVoiceBank, M.VoicesPerBank = voices.MaxBank, voices.PerBank
 local MaxVoiceBank, VoicesPerBank = M.MaxVoiceBank, M.VoicesPerBank
 M.columns = 16				-- the display's (menu.reset sets it)
@@ -145,8 +144,8 @@ local function channel_range()
 end
 
 M.GlobalParameters = {
-	[P.PerformanceSelectChannel] = channel_range(),
-	[P.PerformanceBank] = range(1, perf.Banks),
+	performance_select_channel = channel_range(),	-- (synth.global_get, global_set)
+	performance_bank = range(1, perf.Banks),
 }
 
 -- The TG parameters, by their path in a performance file: the range is
@@ -344,7 +343,7 @@ function M.build(E)
 		submenu("Save", Save),
 		item("Delete", H.performance, "delete"),
 		item("Bank", H.perf_bank),
-		item("PCCH", H.global, P.PerformanceSelectChannel),
+		item("PCCH", H.global, "performance_select_channel"),
 		item("Randomize", H.randomize, "every_tg"),
 	}
 	AllTGs = {
