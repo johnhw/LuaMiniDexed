@@ -1,0 +1,215 @@
+diff --git a/src/dx7note.cpp b/src/dx7note.cpp
+index 5232cb0..16f8f41 100644
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -68,6 +68,63 @@ static int32_t logfreq_round2tuning(int32_t freq, const int32_t *tuning) {
+   return tuning[lo];
+ }
+ 
++int32_t osc_freq(int midinote, int mode, int coarse, int fine, int detune, const Controllers *ctrls);
++
++// MiniDexed: the TX81Z's 64 coarse ratios, in its order (ascending): coarse
++// c is the multiple tx81z_mul[c] (0: 0.5) times the YM2151's detune 2
++// (tx81z_dt2[c]: 0, +600, +781 or +950 cents: 1, about 1.41, 1.57, 1.73),
++// 0.50 to 25.95. Fine (0..15) adds sixteenths of the multiple before the
++// detune 2 (0..7 for 0.5: up to 0.94), so up to 27.57. In fixed mode the
++// multiple and fine give 8..255 Hz (multiple 0: 8 + fine, fine 0..7), and
++// the range (0..7) octaves above it, to 32640 Hz. (As ymfm's YM2414 and
++// the TX81Z manual's ratio list; see notes/waveforms-plan.md.)
++static const uint8_t tx81z_mul[64] = {
++  0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 2, 2, 4, 3, 3, 5, 3, 4, 6, 4, 4, 7, 5, 5, 8, 6, 5, 9, 6, 7, 10,
++  6, 7, 11, 8, 12, 7, 8, 9, 13, 8, 14, 9, 10, 15, 11, 9, 10, 12, 11, 10, 13, 12, 11, 14, 13, 12, 15, 14, 13, 15, 14, 15
++};
++static const uint8_t tx81z_dt2[64] = {
++  0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 0, 2, 3, 0, 1, 2, 0, 3, 1, 0, 2, 3, 0, 1, 2, 0, 1, 3, 0, 2, 1, 0,
++  3, 2, 0, 1, 0, 3, 2, 1, 0, 3, 0, 2, 1, 0, 1, 3, 2, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 2, 3, 3
++};
++static const int32_t tx81z_dt2_logfreq[4] = { 0, 8388608, 10919171, 13281963 };  // cents << 24 / 1200
++
++static int32_t log2_q24(FRAC_NUM x) {
++  return (int32_t)floor(24204406.323123 * LOG_FUNC(x) + 0.5);  // (1 << 24) / log(2)
++}
++
++int32_t tx81z_freq(int midinote, const uint8_t *ext, int detune, const Controllers *ctrls, int *mode) {
++  int coarse = ext[OP_EXT_TX_COARSE] & 63;
++  int fine = ext[OP_EXT_TX_FINE] & 15;
++  int mul = tx81z_mul[coarse];
++  int sixteenths = mul == 0 ? 8 + std::min(fine, 7) : (mul << 4) + fine;
++  if (ext[OP_EXT_FREQ_SYSTEM] == 2) {
++    *mode = 1;
++    int hz = sixteenths << (ext[OP_EXT_TX_RANGE] & 7);  // (the same 8..255 as sixteenths)
++    return osc_freq(midinote, 1, 0, 0, detune, ctrls) + log2_q24((FRAC_NUM)hz);
++  }
++  *mode = 0;
++  return osc_freq(midinote, 0, 1, 0, detune, ctrls)  // the note, the DX7's detune, ratio 1
++         + log2_q24(sixteenths / (FRAC_NUM)16) + tx81z_dt2_logfreq[tx81z_dt2[coarse]];
++}
++
++int32_t Dx7Note::opFreq(const uint8_t patch[156], int op, int midinote, const Controllers *ctrls, int *mode) {
++  int off = op * 21;
++  if (op_ext_ != NULL && op_ext_[5 - op][OP_EXT_FREQ_SYSTEM] != 0)
++    return tx81z_freq(midinote, op_ext_[5 - op], patch[off + 20], ctrls, mode);
++  *mode = patch[off + 17];
++  return osc_freq(midinote, *mode, patch[off + 18], patch[off + 19], patch[off + 20], ctrls);
++}
++
++void Dx7Note::initEgShift(int op, int outlevel) {
++  int shift = (op_ext_ != NULL && !released_) ? op_ext_[5 - op][OP_EXT_EG_SHIFT] : 0;
++  // the envelope's peak (Env::advance at level 99)
++  int32_t top = ((Env::scaleoutlevel(99) >> 1) << 6) + outlevel - 4256;
++  eg_top_[op] = (top < 16 ? 16 : top) << 16;
++  eg_shift_[op] = shift;
++  if (shift)
++    eg_level_[op] = eg_shift_level(0, eg_top_[op], shift);
++}
++
+ int32_t osc_freq(int midinote, int mode, int coarse, int fine, int detune, const Controllers *ctrls) {
+   // TODO: pitch randomization
+   int32_t logfreq;
+@@ -177,7 +234,11 @@ Dx7Note::Dx7Note() {
+     params_[op].wave = 0;
+     params_[op].amount = 0;
+     note_amount_[op] = 0;
++    eg_shift_[op] = 0;
++    eg_top_[op] = 0;
++    eg_level_[op] = 0;
+   }
++  released_ = false;
+ }
+ 
+ // MiniDexed: each operator's amount for this note: p1, less as the
+@@ -200,6 +261,7 @@ void Dx7Note::initAmounts(int velocity) {
+ //void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity) {
+ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int srcnote, int porta, const Controllers *ctrls) {
+   note_logfreq_ = note_logfreq(midinote, ctrls);
++  released_ = false;
+   int rates[4];
+   int levels[4];
+   for (int op = 0; op < 6; op++) {
+@@ -219,12 +281,10 @@ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int src
+     outlevel = std::max(0, outlevel);
+     int rate_scaling = ScaleRate(midinote, patch[off + 13]);
+     env_[op].init((const int32_t*)rates, (const int32_t*)levels, outlevel, rate_scaling);
++    initEgShift(op, outlevel);
+ 
+-    int mode = patch[off + 17];
+-    int coarse = patch[off + 18];
+-    int fine = patch[off + 19];
+-    int detune = patch[off + 20];
+-    int32_t freq = osc_freq(midinote, mode, coarse, fine, detune, ctrls);
++    int mode;
++    int32_t freq = opFreq(patch, op, midinote, ctrls, &mode);
+     opMode[op] = mode;
+     basepitch_[op] = freq;
+     ampmodsens_[op] = ampmodsenstab[patch[off + 14] & 3];
+@@ -233,7 +293,7 @@ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int src
+     if (porta < 0 || porta >= 128 || srcnote == midinote) {
+       porta_curpitch_[op] = freq;
+     } else {
+-      porta_curpitch_[op] = osc_freq(srcnote, mode, coarse, fine, detune, ctrls);
++      porta_curpitch_[op] = opFreq(patch, op, srcnote, ctrls, &mode);
+     }
+   }
+   for (int i = 0; i < 4; i++) {
+@@ -324,6 +384,10 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
+       }
+ 
+       int32_t level = env_[op].getsample();
++      if (eg_shift_[op]) {  // MiniDexed: EG shift
++        level = eg_shift_level(level, eg_top_[op], eg_shift_[op]);
++        eg_level_[op] = level;
++      }
+       if (ampmodsens_[op] != 0) {
+         uint32_t sensamp = (uint32_t)(((uint64_t) amd_mod) * ((uint64_t) ampmodsens_[op]) >> 24);
+ 
+@@ -367,7 +431,12 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
+ }
+ 
+ void Dx7Note::keyup() {
++  released_ = true;
+   for (int op = 0; op < 6; op++) {
++    if (eg_shift_[op]) {  // MiniDexed: released from the level EG shift gave
++      env_[op].setLevel(eg_level_[op]);
++      eg_shift_[op] = 0;
++    }
+     env_[op].keydown(false);
+   }
+   pitchenv_.keydown(false);
+@@ -379,11 +448,8 @@ void Dx7Note::update(const uint8_t patch[156], int midinote, int velocity, int p
+   int levels[4];
+   for (int op = 0; op < 6; op++) {
+     int off = op * 21;
+-    int mode = patch[off + 17];
+-    int coarse = patch[off + 18];
+-    int fine = patch[off + 19];
+-    int detune = patch[off + 20];
+-    int32_t freq = osc_freq(midinote, mode, coarse, fine, detune, ctrls);
++    int mode;
++    int32_t freq = opFreq(patch, op, midinote, ctrls, &mode);
+     basepitch_[op] = freq;
+     ampmodsens_[op] = ampmodsenstab[patch[off + 14] & 3];
+     opMode[op] = mode;
+@@ -409,6 +475,7 @@ void Dx7Note::update(const uint8_t patch[156], int midinote, int velocity, int p
+     outlevel = std::max(0, outlevel);
+     int rate_scaling = ScaleRate(midinote, patch[off + 13]);
+     env_[op].update((const int32_t*)rates, (const int32_t*)levels, (int32_t)outlevel, rate_scaling);
++    initEgShift(op, outlevel);
+   }
+   algorithm_ = patch[134];
+   int feedback = patch[135];
+diff --git a/src/dx7note.h b/src/dx7note.h
+index afbea97..e19a9dc 100644
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -51,6 +51,18 @@ enum {
+ };
+ typedef uint8_t OpExt[OP_EXT_SIZE];
+ 
++// MiniDexed: the TX81Z's frequency for an operator extension (its frequency
++// system 1, ratio, or 2, fixed), as logfreq, with the DX7's detune (0..14);
++// *mode 1 if fixed
++int32_t tx81z_freq(int midinote, const uint8_t *ext, int detune, const Controllers *ctrls, int *mode);
++
++// MiniDexed: an envelope level (Env::getsample) with EG shift (1..3: the
++// top 48, 24, 12 dB), below the envelope's peak top
++static inline int32_t eg_shift_level(int32_t level, int32_t top, int shift) {
++  int32_t drop = top - level;
++  return drop > 0 ? top - (drop >> shift) : level;
++}
++
+ class Dx7Note {
+   public:
+     Dx7Note();
+@@ -113,6 +125,18 @@ class Dx7Note {
+     const int8_t *amount_offset_;
+     uint8_t note_amount_[6];
+     void initAmounts(int velocity);
++    // MiniDexed: operator op's frequency (logfreq) for midinote, and its
++    // mode (1: fixed): from the DX7's bytes, or the TX81Z's (the operator
++    // extension's frequency system)
++    int32_t opFreq(const uint8_t patch[156], int op, int midinote, const Controllers *ctrls, int *mode);
++    // MiniDexed: EG shift (the operator extension's): the envelope's level
++    // kept within the top 96 >> shift dB below its peak (eg_top_), until
++    // the key is released (then on to silence from the level it was at)
++    void initEgShift(int op, int outlevel);
++    uint8_t eg_shift_[6];
++    int32_t eg_top_[6];
++    int32_t eg_level_[6];
++    bool released_;
+ };
+ 
+ #endif
+diff --git a/src/env.h b/src/env.h
+index 02e6a40..3340745 100644
+--- a/src/env.h
++++ b/src/env.h
+@@ -50,6 +50,9 @@ class Env {
+ 
+     static void init_sr(FRAC_NUM sample_rate);
+     void transfer(Env &src);
++    // MiniDexed: the level from here on (as getsample gives it), for EG
++    // shift's release (Dx7Note::keyup)
++    void setLevel(int32_t level) { level_ = level; }
+ 
+   private:
+ 

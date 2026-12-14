@@ -17,7 +17,7 @@ W1, with every new feature off, is today's operator. A voice with every operator
 that way renders exactly as today, sample for sample. DX7 voices, banks and SysEx are
 unchanged.
 
-Steps 1 and 2 (§9) are done; the rest is not implemented yet. (This plan replaces
+Steps 1–3 (§9) are done; the rest is not implemented yet. (This plan replaces
 `algorithms-plan.md`, which is shelved.)
 
 The earlier version of this plan covered W1–W8 only. Its engine work (§4.1, §4.3) stands.
@@ -178,14 +178,41 @@ cost nothing per sample.
 
   | TX81Z mode | Fields | What they give |
   |---|---|---|
-  | ratio | coarse 0–63, FINE 0–15 | one of the TX81Z's 64 ratios, from 0.5 up, including non-integers such as about 1.41 and 3.14; FINE raises it in small steps |
-  | fixed | range 0–7, coarse 0–63, FINE 0–15 | a fixed frequency; the range picks an octave, and coarse and FINE pick the frequency within it |
+  | ratio | coarse 0–63, FINE 0–15 | one of the TX81Z's 64 ratios, 0.50 to 25.95, including non-integers such as about 1.41 and 3.14; FINE raises it in small steps, up to 27.57 |
+  | fixed | range 0–7, coarse 0–63, FINE 0–15 | a fixed frequency: 8–255 Hz from coarse and FINE, then the range's octaves above, up to 32640 Hz |
 
   - The DX7's detune (−7 to 7) still applies in both modes. The TX81Z's own detune is
     the same idea, so it isn't added twice.
-  - **The exact tables** (the 64 ratios, FINE's steps, the fixed frequencies) come from
-    ymfm (`ymfm_opz.cpp`, BSD). They're checked against the TX81Z manual's tables
-    before step 3, and a host test pins them.
+  - **How it's computed** (built in step 3, checked against the sources below):
+    - **Coarse c** is a multiple m (0.5, or 1–15) times one of four factors: 1, or the
+      YM2151's "detune 2" of +600, +781 or +950 cents (about 1.414, 1.570 and 1.731).
+      The 64 products, in ascending order, are the TX81Z's coarse 0–63.
+    - **FINE** adds sixteenths of the multiple before the factor: (m + FINE/16) ×
+      factor. For the 0.5 ratios only FINE 0–7 count (0.50 to 0.94), so they don't
+      overlap the next coarse value.
+    - **Fixed**: coarse gives its multiple m, and the frequency is m × 16 + FINE Hz
+      (m = 0.5: 8 + FINE, FINE 0–7), shifted up by the range's octaves.
+  - **The sources:**
+    - ymfm's YM2414 emulation (`ymfm_opz.cpp`, BSD) gives the multiple-and-factor
+      structure, FINE as sixteenths, and the fixed formula. Its own comments call FINE,
+      fixed mode and EG shift reverse-engineered "mystery fields".
+    - The TX81Z manual's list of the 64 coarse ratios (via
+      [mgregory22.me/tx81z/freqratios.html](https://mgregory22.me/tx81z/freqratios.html))
+      matches the model in order. Every value is within 0.031, and every displayed
+      value is at or below ours, as truncation would give.
+    - That page and [Jacob Vosmaer's notes](https://blog.jacobvosmaer.nl/0050-fm-pitch-ratios/)
+      give FINE's steps and the 0.5 ratios' FINE limit of 7.
+    - The manual gives the fixed spans (8–255 Hz up to 1024–32640 Hz) and a fine step
+      that doubles with each range.
+  - **Not verified:**
+    - The manual's largest ratio, 27.57, is 15.9375 × 1.73. Its display seems to round
+      the factors (its 25.95 is also 15 × 1.73). The chip's +950 cents gives 27.59,
+      under a cent away.
+    - What the TX81Z does with fixed-mode coarse values whose multiple is 0.5 (here:
+      8 + FINE Hz).
+    - Whether the factors are exactly √2, π/2 and √3 rather than the YM2151's cents.
+      Either way they're within 2 cents.
+  - `tests/host/tx81z` pins all of this.
   - **Why a whole frequency system, rather than FINE on top of the DX7's fine?** Two
     fine controls on one frequency would be confusing to edit, and a TX81Z voice could
     then not be imported exactly. Either system is clear by itself, and the DX7 one
@@ -199,11 +226,19 @@ cost nothing per sample.
   level by at most 12 dB below its peak.
   - **This is mostly for modulators:** the brightness breathes with the envelope rather
     than vanishing.
-  - **In the engine**, each block: level = top − (top − level) × range / 96, on the log
-    level the envelope gives.
+  - **In the engine**, each block: level = top − (top − level) >> shift, on the log level
+    the envelope gives. top is the envelope's peak for the operator's output level.
+    This is ymfm's attenuation >> shift. The host test measures ranges of 45, 22.5 and
+    11.2 dB for the 48, 24 and 12 dB settings (the DX7's whole envelope spans about
+    95 dB).
   - **At key-off** the release goes on to silence from wherever the level is. So a
-    shifted carrier still ends, and without a click. Whether the TX81Z itself does the
-    same is to be checked; this is our choice if it doesn't, so that every note ends.
+    shifted carrier still ends, and without a click (the test measures 0.09 dB across
+    the key-off).
+    - **This differs from ymfm**, which applies the shift through the release too.
+    - We haven't found what the TX81Z does. Ours is a deliberate choice, so that every
+      note ends.
+  - ymfm notes that the TX81Z manual fixes OP1's shift at off. Here every operator may
+    use it, since our operator 1 has no such special role.
 - **Left out:** the TX81Z's ACED has more per-operator settings, such as its
   "reverb" (a release setting). They aren't in this plan, but the format leaves room
   (§5).
@@ -569,7 +604,10 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
      high notes. That needs someone listening, and step 4's menus make it easy.
    - **On the Pi:** the load gate (§8), and by ear, a W3/W4 carrier's release (for the
      DC click).
-3. **The TX81Z frequency and EG shift**, in `Dx7Note` (all engines):
+3. **The TX81Z frequency and EG shift (done)**, in `Dx7Note` (all engines), as
+   `synth-dexed-tx81z.diff`. It adds `tx81z_freq` and `Dx7Note::opFreq` (at note-on and
+   at a voice edit), `eg_shift_level` per block, and `Env::setLevel` for the release.
+   The check against the sources is in §2.4. Planned:
    - First, check ymfm's tables against the TX81Z manual.
    - **Host test:** every ratio, FINE step and fixed frequency against the reference
      table; EG shift's level curve at each setting, and a shifted carrier's release
@@ -630,8 +668,9 @@ The total is roughly 7–9 days.
 
 ## 10. Still open
 
-- **The TX81Z's tables and its EG shift at release:** to check against the manual
-  before step 3 (§2.4).
+- **The TX81Z's EG shift at release, and its fixed mode for the 0.5 multiples:** we
+  haven't found sources for either (§2.4). Ours are deliberate choices, which a real
+  TX81Z could settle.
 - **Whether the amount's velocity response feels right as a straight line**, or wants
   a curve. That's a one-line change in the engine's amount table, so step 5 decides it
   by playing.
