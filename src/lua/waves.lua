@@ -34,7 +34,7 @@ local function add(w)
 	M.ById[w.id], M.ByName[w.name] = w, w
 end
 
--- The TX81Z's W1-W8: shaped sines (msfa's fm_op_kernel), W1 the sine
+-- The TX81Z's W1-W8: shaped sines (every engine), W1 the sine
 for k = 1, 8 do add { id = k - 1, name = "W" .. k, label = "W" .. k } end
 
 -- The blends (msfa only; a sine on the other engines): the sine plus
@@ -48,10 +48,11 @@ add { id = 8, name = "even", label = "Even", params = amount() }
 add { id = 9, name = "odd", label = "Odd", params = amount() }
 add { id = 10, name = "rich", label = "Rich", params = amount() }
 
--- The built-in table waves: series of harmonics up to the count (the
--- highest harmonic, 1-16), each a slope r (0-99, as 0 to 1) less than the
--- last of its series; and res, a resonance: harmonics 1-16 shaped as a
--- bell around the centre (1-16), its width in tenths of a harmonic.
+-- The built-in table waves (msfa only; a sine on the other engines):
+-- series of harmonics up to the count (the highest harmonic, 1-16), each
+-- a slope r (0-99, as 0 to 1) less than the last of its series; and res,
+-- a resonance: harmonics 1-16 shaped as a bell around the centre (1-16),
+-- its width in tenths of a harmonic.
 local function slope() return { name = "slope", slot = 1, max = 99, default = 50, label = "Slope" } end
 local function count() return { name = "count", slot = 2, min = 1, max = M.MaxHarmonics, default = 8, label = "Count" } end
 local function series(first, step, k0)	-- harmonics first, first + step, ... with r^((k - k0) / step)

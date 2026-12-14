@@ -17,7 +17,7 @@ W1, with every new feature off, is today's operator. A voice with every operator
 that way renders exactly as today, sample for sample. DX7 voices, banks and SysEx are
 unchanged.
 
-Steps 1–8 (§9) are done; the rest is not implemented yet. (This plan replaces
+Steps 1–9 (§9) are done. (This plan replaces
 `algorithms-plan.md`, which is shelved.)
 
 The earlier version of this plan covered W1–W8 only. Its engine work (§4.1, §4.3) stands.
@@ -811,11 +811,13 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
      on): mki 84% with every operator on W1 and 84% on W8; opl 91% on W1 and 89% on
      W8. The waves cost nothing: W8's silent half skips the lookup. The two engines
      were already this dear before, being scalar where msfa is NEON.
-9. **Docs:**
-   - `docs/using_lua.md`: an example script that defines a 1/k "saw" wave, and one that
-     moves an amount with the mod wheel;
-   - `docs/configuring.md`: the performance field;
-   - the SysEx format.
+9. **Docs (done):**
+   - `docs/using_lua.md`, "Operator waves": the waves and their parameters, the engines
+     that play them, `synth.set_wave`, `wave` and the extension's voice fields; an
+     example script that defines a 1/k "saw" wave, and one that moves an amount with
+     the mod wheel (both run in QEMU as written);
+   - `docs/configuring.md`: the performance's `ops` field, `engine.type`'s waves, the
+     bank sidecars, and the SysEx format (the messages, the 9 bytes, the order rule).
 
 **Estimates:**
 - Step 1: half a day.

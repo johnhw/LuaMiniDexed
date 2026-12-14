@@ -66,7 +66,7 @@ To add a board, put a file of its settings in `boards/` (and send it to
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"` |
+| `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"`. mki and opl play the operator waves W1-W8 only, and the others as a sine (see `docs/using_lua.md`, Operator waves) |
 | `engine.tone_generators` | 8 (1 on a Pi 1) | 8 to 32 on a Pi 4/5 (more than 16 is for layers: MIDI has 16 channels) |
 | `engine.polyphony` | the most; 24 above 16 TGs | Notes per TG: up to 32 on a Pi 4/5, 16 on a Pi 2/3, 8 on a Pi 1 |
 | `engine.cpu_guard` | `true` | While the CPU is slowed (see Heat), half the notes per TG, so the sound does not break up |
@@ -416,6 +416,7 @@ its range. The useful ones:
 | `mono`, `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
 | `response = { velocity = "soft", aftertouch = { { 0, 0 }, { 100, 127 } } }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch`. Each value is mapped through a curve before the controller's range: `"linear"` (the default), `"soft"` (more at the low end), `"hard"` (more at the high end), `"s-curve"`, a name a script defined, a list of `{ x, y }` points (0-127; straight lines through them, or add `interp = "cubic"` for a smooth curve or `"step"`), or `{ power = g }`. TG menu: Response (a table shows as Custom). |
 | `voice_data` | A full voice: 156 bytes in hex (as saved), or a voice table (see below). It overrides `bank`/`voice`, so edits are kept. |
+| `ops = { [2] = { wave = "odd", amount = 40 }, [4] = { eg_shift = 24 } }` | The operators' waves and TX81Z features, for the operators that have them, by operator (1-6). Applied after the voice, whether from `bank`/`voice` or `voice_data`. The fields are as a voice table's operator (see `docs/using_lua.md`, Operator waves). |
 | `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route |
 | `tempo = 96` | This performance's tempo (see [Tempo](#midi)) |
 | `mod = { lfos = { ... }, routes = { ... } }` | This performance's modulation: LFOs and controllers moving the cutoff, the volume, an effect... (see `docs/using_lua.md`, Modulation) |
@@ -439,6 +440,74 @@ Ways to get voices in:
 - **Edit Voice → Store** saves the current voice into a bank slot.
 - **A bank dump** sent over MIDI is saved as a new bank.
 - **TX802 files** load as normal banks.
+
+### Operator waves in a bank
+
+The operators' waves and TX81Z features (see `docs/using_lua.md`, Operator waves) are
+not part of a DX7 voice. A bank keeps them in a Lua file beside it, with the same name
+and `.ops.lua` in place of `.syx`:
+
+```lua
+-- SD:/sysex/voice/000005_mybank.ops.lua
+return {
+  [3] = {                                        -- voice 3
+    [1] = { wave = "W5", eg_shift = 24 },        -- its OP1
+    [2] = { wave = "odd", amount = 40 },
+  },
+  [7] = { [6] = { tx81z = { mode = "fixed", coarse = 8, fine = 2, range = 3 } } },
+}
+```
+
+Edit Voice → Store writes it: a voice with waves gets an entry, and one without loses
+it. The file is removed when no voice has one. Selecting a voice applies its entry. The
+`.syx` stays an ordinary DX7 bank, which other gear reads as before (without the waves).
+A file with no bank of that name, or an entry that is not valid, is logged and
+ignored.
+
+### Operator waves over SysEx
+
+The waves travel in MiniDexed's own SysEx messages, which other gear ignores. They follow
+the script upload's header, `F0 7D 4D 44` (7D is the non-commercial manufacturer ID, then
+"MD"). `n` is the MIDI channel (0-15), as in a DX7 dump; the message reaches every TG on
+it.
+
+| Message | Bytes |
+|---|---|
+| A voice's waves | `F0 7D 4D 44 10 0n vv <54 bytes> cs F7` (63 bytes) |
+| One operator's byte | `F0 7D 4D 44 11 0n op ff xx F7`: operator `op` (0-5: OP1-OP6), byte `ff` (0-8, below) to `xx` |
+| A request | `F0 7D 4D 44 12 0n F7`: the answer is a voice's waves (all zeros for a DX7 voice) |
+| A bank's waves | `F0 7D 4D 44 13 0n vv <32 x 54 bytes> cs F7` (1737 bytes) |
+
+`vv` is the format, 1. `cs` is a DX7-style checksum of the bytes before it, from the
+first data byte: the two's complement of their sum, 7 bits. A voice's 54 bytes are 9 for
+each operator, OP1 first (the DX7's own order is OP6 first):
+
+| Byte | Field | Values |
+|---|---|---|
+| 0 | wave | 0-7: W1-W8; 8-10: even, odd, rich; 16-19: all, odds, evens, res; 64-127: a script's (only meaningful to a unit that has defined the same wave) |
+| 1 | the wave's first parameter | 0-99 (amount, slope, centre) |
+| 2 | its second | 0-99 (count, width) |
+| 3 | amount velocity sensitivity | 0-7 |
+| 4 | frequency system | 0: the DX7's, 1: TX81Z ratio, 2: TX81Z fixed |
+| 5 | TX81Z coarse | 0-63 |
+| 6 | TX81Z fine | 0-15 |
+| 7 | TX81Z fixed range | 0-7 |
+| 8 | EG shift | 0: off; 1, 2, 3: 48, 24, 12 dB |
+
+- **Send the DX7 dump first, then the waves.** A DX7 voice dump resets a TG's waves, so a
+  recorded stream played back in order gives the whole voice, and a plain DX7 dump sent
+  later makes it a DX7 voice again.
+- **Dumps out:** a DX7 voice request is answered with the DX7 dump, followed by a `10`
+  if the voice has waves. So is the dump on a program change
+  (`midi.auto_voice_dump_on_pc`).
+- **A bank's waves (`13`)** go with the DX7 bank dump received just before it, which is
+  saved as a new bank; they are written as its `.ops.lua`. MiniDexed doesn't send
+  bank dumps, so it never sends a `13`.
+- **A later format** may have more bytes for each operator. MiniDexed reads the bytes it
+  knows and skips the rest.
+- `lua.script_sysex = false` does not turn these messages off: they change voices, not
+  code. A `midi.in` hook sees them as it sees a DX7 dump.
+- `synth.ExtSysEx` (in `lua/synth.lua`) has the command bytes, for a tool to use.
 
 ## Converting old `.ini` files
 

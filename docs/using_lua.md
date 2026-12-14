@@ -342,6 +342,89 @@ patch.set(2, {
 The same table can be a performance's `voice_data`. The comments at the top of
 `lua/patch.lua` list every field.
 
+### Operator waves
+
+Each operator can play a wave other than the DX7's sine, and can use some of the
+TX81Z's operator features. These settings are kept beside the DX7 voice, not in it, so
+a voice without them is still a plain DX7 voice. The waves:
+
+| Waves | What they are | Parameters |
+|---|---|---|
+| `W1`-`W8` | The TX81Z's eight waves: W1 is the sine, the others are shaped from it (squared, half-silent, at twice the rate) | none |
+| `even`, `odd`, `rich` | The sine plus some 2nd harmonic, 3rd harmonic, or both | `amount` 0-99 (0: the sine) |
+| `all`, `odds`, `evens` | A series of harmonics, each `slope` less than the last, up to harmonic `count` | `slope` 0-99, `count` 1-16 |
+| `res` | Harmonics in a bell around `centre`, `width` tenths of a harmonic wide | `centre` 1-16, `width` 1-99 |
+
+The msfa engine (the default) plays them all. The mki and opl engines play W1-W8; on
+those engines the other waves play as a sine.
+
+```lua
+local synth = require "synth"
+
+synth.set_wave(1, 2, "odd", { amount = 40 })   -- TG 1, OP2; a parameter left out: its default
+synth.set_wave(1, 3, "res", { centre = 5 })
+local name, params = synth.wave(1, 2)          -- "odd", { amount = 40 }
+synth.voice_set(1, "op2.amount_velocity", 5)   -- softer notes: less amount (0-7)
+synth.voice_set(1, "op4.eg_shift", 2)          -- OP4's envelope within its top 24 dB
+                                               -- (0: off; 1, 2, 3: 48, 24, 12 dB)
+synth.voice_set(1, "op1.tx81z.mode", 1)        -- 1: the TX81Z's 64 ratios, 2: its fixed
+synth.voice_set(1, "op1.tx81z.coarse", 9)      -- frequencies (0: the DX7's own)
+```
+
+In a voice table, an operator has the same fields: `ops[2] = { wave = "odd", amount =
+40, ... }`. The comments at the top of `lua/patch.lua` list them. The Edit Voice menu has
+them on each operator's page: Wave, then the wave's parameters, then the TX81Z items and
+EG Shift.
+
+A performance saves them with the TG (its `ops` field). A bank keeps them in a file of
+its own beside the `.syx`: Edit Voice → Store writes it. See `docs/configuring.md`,
+Voices.
+
+**A wave of your own.** `waves.define(name, harmonics, params, label)` adds a wave
+made from harmonics. `harmonics(p1, p2)` gets the values of the wave's two parameters
+and returns the amplitudes of harmonics 1, 2, ... (at most 16). It may also return their
+phases, in radians. The engine scales the wave to the sine's peak. A saw, with the
+number of harmonics as its parameter:
+
+```lua
+local waves = require "waves"
+
+waves.define("saw", function(count)
+  local amps = {}
+  for k = 1, count do amps[k] = 1 / k end
+  return amps
+end, { { name = "count", slot = 1, min = 1, max = 16, default = 16, label = "Harmonics" } }, "Saw")
+
+require("synth").set_wave(1, 1, "saw", { count = 8 })
+```
+
+A parameter is `{ name, slot = 1 or 2, min, max (99 at most), default, label }`. The
+wave appears in the menus, and voices and performances store it by name. Defining it
+again (say, after editing the script) changes every operator playing it. When the
+script is unloaded, those operators play the sine. A performance or voice that names a
+wave nobody has defined also plays the sine.
+
+Each table wave (`all`, `odds`, `evens`, `res` and your own) at each setting of its
+parameters takes one of the engine's 32 table slots; operators with the same wave and
+settings share one. When every slot is playing, a new one plays the sine, and the log
+says so.
+
+**Moving a blend's amount.** The modulation targets `op1.amount` to `op6.amount` move a
+blend's amount up or down from the voice's own (-99 to 99), without editing the voice.
+The mod wheel, opening up OP2's odd harmonics:
+
+```lua
+local synth = require "synth"
+local modmatrix = require "modmatrix"
+
+synth.set_wave(1, 2, "odd", { amount = 20 })
+modmatrix.route { source = "mod_wheel", target = "op2.amount", depth = 79, tg = 1 }  -- 20 to 99
+```
+
+An LFO or a curve can be the source in the same way (see [Modulation](#modulation)).
+`synth.amount_offset(tg, op, x)` sets the offset directly. Loading a voice puts it back
+to 0.
+
 ### Response curves
 
 Velocity and each controller can go through a curve per TG before the TG uses it (the
