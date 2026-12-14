@@ -187,7 +187,7 @@ M.VoiceItems = { "algorithm", "feedback", "pitch_eg.rate1", "pitch_eg.rate2",
 	"pitch_eg.rate3", "pitch_eg.rate4", "pitch_eg.level1", "pitch_eg.level2",
 	"pitch_eg.level3", "pitch_eg.level4", "osc_sync", "lfo.speed", "lfo.delay",
 	"lfo.pitch_depth", "lfo.amp_depth", "lfo.sync", "lfo.wave", "pitch_mod_sens", "transpose" }
-M.OpItems = { "level", "wave", "amount", "amount_velocity", "coarse", "fine", "detune", "mode", "tx81z.mode",
+M.OpItems = { "level", "wave", "p1", "p2", "amount_velocity", "coarse", "fine", "detune", "mode", "tx81z.mode",
 	"tx81z.coarse", "tx81z.fine", "tx81z.range", "eg_shift", "rate1", "rate2", "rate3",
 	"rate4", "level1", "level2", "level3", "level4", "breakpoint", "left_depth",
 	"right_depth", "left_curve", "right_curve", "rate_scaling", "amp_mod_sens",

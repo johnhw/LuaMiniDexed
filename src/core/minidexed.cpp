@@ -1208,6 +1208,30 @@ void CMiniDexed::GetOpExt (unsigned nTG, unsigned nOp, uint8_t *pExt)
 	m_pTG[nTG]->getOpExt ((uint8_t) nOp, pExt);
 }
 
+void CMiniDexed::SetOpTable (unsigned nTG, unsigned nOp, int nSlot)
+{
+	if (nTG >= m_nToneGenerators || nOp >= 6) return;
+	m_pTG[nTG]->setOpTable ((uint8_t) nOp, (int8_t) (nSlot >= 0 && nSlot < FmOpKernel::TableSlots ? nSlot : -1));
+}
+
+int CMiniDexed::GetOpTable (unsigned nTG, unsigned nOp)
+{
+	if (nTG >= m_nToneGenerators || nOp >= 6) return -1;
+	return m_pTG[nTG]->getOpTable ((uint8_t) nOp);
+}
+
+bool CMiniDexed::BuildWaveTable (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)
+{
+	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
+	{
+		for (unsigned nOp = 0; m_pTG[nTG] && nOp < 6; nOp++)
+		{
+			if (m_pTG[nTG]->getOpTable ((uint8_t) nOp) == nSlot) return false;
+		}
+	}
+	return FmOpKernel::build_table (nSlot, pAmps, pPhases, nCount > 1000 ? 1000 : (int) nCount);
+}
+
 void CMiniDexed::SetOpAmountOffset (unsigned nTG, unsigned nOp, int nOffset)
 {
 	if (nTG >= m_nToneGenerators || nOp >= 6) return;

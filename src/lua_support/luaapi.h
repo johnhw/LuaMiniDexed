@@ -235,6 +235,16 @@ extern "C"
 	X (unsigned, md_op_ext_max, (unsigned nField)) \
 	/* Added to an operator's amount (-99..99) in every note, as it plays */ \
 	X (void, md_op_amount_offset, (unsigned nTG, unsigned nOp, int nOffset)) \
+	/* The harmonic tables (lua/waves.lua keeps the cache): md_wave_table */ \
+	/* builds slot nSlot (0..md_wave_table_slots () - 1) from nCount */ \
+	/* harmonics (pAmps, pPhases in radians; NULL: 0), peak 1; 0 if it */ \
+	/* cannot, or an operator plays that slot. md_op_table sets which an */ \
+	/* operator plays when its wave is a table wave (16 and up); -1: none, */ \
+	/* the sine; md_voice_load sets -1. */ \
+	X (int, md_wave_table, (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)) \
+	X (unsigned, md_wave_table_slots, (void)) \
+	X (void, md_op_table, (unsigned nTG, unsigned nOp, int nSlot)) \
+	X (int, md_op_table_get, (unsigned nTG, unsigned nOp)) \
 	/* Microtuning (lua/tuning.lua): a TG's 128 note frequencies (Hz, */ \
 	/* ascending; NULL: equal temperament); the offset of every TG (cents); */ \
 	/* a note's logfreq as played ((1 << 24) * log2 (Hz)) */ \
@@ -392,11 +402,11 @@ extern "C"
 	/* Clock and data levels to a controls encoder, as its pins would */ \
 	X (void, md_test_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData)) \
 	/* For the tests: one block (64 samples) of an operator's kernel (msfa: */ \
-	/* FmOpKernel), wave nWave (0: the sine), from nPhase by nFreq (1 << 24 */ \
-	/* a cycle) at gain nGain (1 << 24: full), modulated by pIn (64 values; */ \
-	/* NULL: none), into pOut */ \
-	X (void, md_test_op_kernel_fb, (unsigned nWave, unsigned nAmount, int nShift, int32_t *pFb, int32_t *pOut)) \
-	X (void, md_test_op_kernel, (unsigned nWave, unsigned nAmount, const int32_t *pIn, int nPhase, int nFreq, int nGain, int32_t *pOut))
+	/* FmOpKernel), wave nWave (0: the sine) at nAmount, with table nSlot */ \
+	/* (-1: none), from nPhase by nFreq (1 << 24 a cycle) at gain nGain */ \
+	/* (1 << 24: full), modulated by pIn (64 values; NULL: none), into pOut */ \
+	X (void, md_test_op_kernel_fb, (unsigned nWave, unsigned nAmount, int nSlot, int nShift, int32_t *pFb, int32_t *pOut)) \
+	X (void, md_test_op_kernel, (unsigned nWave, unsigned nAmount, int nSlot, const int32_t *pIn, int nPhase, int nFreq, int nGain, int32_t *pOut))
 
 extern "C"
 {

@@ -1,0 +1,300 @@
+diff -ru a/src/EngineMsfa.cpp b/src/EngineMsfa.cpp
+--- a/src/EngineMsfa.cpp
++++ b/src/EngineMsfa.cpp
+@@ -44,17 +44,17 @@
+         // todo: more than one op in a feedback loop
+         if ((flags & 0xc0) == 0xc0 && feedback_shift < 16) {
+           // cout << op << " fb " << inbus << outbus << add << endl;
+-          FmOpKernel::compute_fb_wave(param.wave, param.amount, outptr, param.phase, param.freq,
++          FmOpKernel::compute_fb_wave(param.wave, param.amount, param.table, outptr, param.phase, param.freq,
+                                       gain1, gain2,
+                                       fb_buf, feedback_shift, add);
+         } else {
+           // cout << op << " pure " << inbus << outbus << add << endl;
+-          FmOpKernel::compute_wave(param.wave, param.amount, outptr, NULL, param.phase, param.freq,
++          FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, NULL, param.phase, param.freq,
+                                    gain1, gain2, add);
+         }
+       } else {
+         // cout << op << " normal " << inbus << outbus << " " << param.freq << add << endl;
+-        FmOpKernel::compute_wave(param.wave, param.amount, outptr, buf_[inbus - 1].get(),
++        FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, buf_[inbus - 1].get(),
+                                  param.phase, param.freq, gain1, gain2, add);
+       }
+       has_contents[outbus] = true;
+diff -ru a/src/dexed.cpp b/src/dexed.cpp
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -81,7 +81,7 @@
+     for (uint8_t i = 0; i < max_notes; i++)
+     {
+       voices[i].dx7_note = new Dx7Note; // sizeof(Dx7Note) = 692
+-      voices[i].dx7_note->setOpExt(op_ext, op_amount_offset);
++      voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table);
+       voices[i].keydown = false;
+       voices[i].sustained = false;
+       voices[i].sostenuted = false;
+@@ -304,6 +304,13 @@
+ {
+   memset(op_ext, 0, sizeof(op_ext));
+   memset(op_amount_offset, 0, sizeof(op_amount_offset));
++  memset(op_table, -1, sizeof(op_table));
++}
++
++void Dexed::setOpTable(uint8_t op, int8_t slot)
++{
++  if (op < 6)
++    op_table[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
+ }
+ 
+ void Dexed::setOpAmountOffset(uint8_t op, int8_t offset)
+diff -ru a/src/dexed.h b/src/dexed.h
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -235,8 +235,13 @@
+     void setOpExt(uint8_t op, const uint8_t *ext);
+     void getOpExt(uint8_t op, uint8_t *ext);
+     static uint8_t getOpExtMax(uint8_t field);
+-    // every operator's extension and amount offset to 0 (a DX7 voice)
++    // every operator's extension and amount offset to 0, and its table to
++    // none (a DX7 voice)
+     void resetOpExt(void);
++    // MiniDexed: the table (FmOpKernel::build_table's slot; -1: none) an
++    // operator plays, if its wave is a table wave (op 0..5 is OP1..OP6)
++    void setOpTable(uint8_t op, int8_t slot);
++    int8_t getOpTable(uint8_t op) { return op < 6 ? op_table[op] : -1; }
+     // MiniDexed: added to every note's amount of an operator (op 0..5 is
+     // OP1..OP6; -99..99), at each block
+     void setOpAmountOffset(uint8_t op, int8_t offset);
+@@ -392,6 +397,7 @@
+     uint8_t data[NUM_VOICE_PARAMETERS];
+     OpExt op_ext[6];                // MiniDexed: setOpExt, OP1 first
+     int8_t op_amount_offset[6];     // MiniDexed: setOpAmountOffset
++    int8_t op_table[6];             // MiniDexed: setOpTable
+     uint8_t max_notes;
+     uint8_t used_notes;
+     PluginFx fx;
+diff -ru a/src/dx7note.cpp b/src/dx7note.cpp
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -228,11 +228,13 @@
+   pitch_offset_ = 0;
+   op_ext_ = NULL;
+   amount_offset_ = NULL;
++  op_table_ = NULL;
+   for (int op = 0; op < 6; op++) {
+     params_[op].phase = 0;
+     params_[op].gain_out = 0;
+     params_[op].wave = 0;
+     params_[op].amount = 0;
++    params_[op].table = NULL;
+     note_amount_[op] = 0;
+     eg_shift_[op] = 0;
+     eg_top_[op] = 0;
+@@ -405,6 +407,8 @@
+       int amount = note_amount_[op] + amount_offset_[5 - op];
+       params_[op].wave = op_ext_[5 - op][OP_EXT_WAVE];
+       params_[op].amount = (uint8_t) (amount < 0 ? 0 : (amount > 99 ? 99 : amount));
++      params_[op].table = params_[op].wave >= FmOpKernel::FirstTableWave
++                          ? FmOpKernel::table(op_table_[5 - op]) : NULL;
+     }
+   }
+ 
+diff -ru a/src/dx7note.h b/src/dx7note.h
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -88,10 +88,12 @@
+     // MiniDexed: added to the pitch modulation (logfreq), 0: none
+     void setPitchOffset(int32_t offset) { pitch_offset_ = offset; }
+     // MiniDexed: the TG's operator extensions (6, OP1 first) and amount
+-    // offsets (-99..99, OP1 first), kept by Dexed; NULL: none
+-    void setOpExt(const OpExt *ext, const int8_t *amount_offset) {
++    // offsets (-99..99, OP1 first), and table slots (FmOpKernel::table;
++    // -1: none; OP1 first), kept by Dexed; NULL: none
++    void setOpExt(const OpExt *ext, const int8_t *amount_offset, const int8_t *table) {
+       op_ext_ = ext;
+       amount_offset_ = amount_offset;
++      op_table_ = table;
+     }
+     int32_t getPitchOffset(void) const { return pitch_offset_; }
+     void transferState(Dx7Note& src);
+@@ -123,6 +125,7 @@
+     // note's velocity sets it (op 0 is OP6, as params_)
+     const OpExt *op_ext_;
+     const int8_t *amount_offset_;
++    const int8_t *op_table_;
+     uint8_t note_amount_[6];
+     void initAmounts(int velocity);
+     // MiniDexed: operator op's frequency (logfreq) for midinote, and its
+diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
+--- a/src/fm_op_kernel.cpp
++++ b/src/fm_op_kernel.cpp
+@@ -539,13 +539,101 @@
+   fb_buf[1] = y;
+ }
+ 
++// MiniDexed: the harmonic tables (build_table), and their kernels: as
++// Sin::lookup, from the table. NEON cannot gather, so the kernel is
++// scalar everywhere.
++static int32_t __attribute__ ((aligned(64)))
++  wave_tables[FmOpKernel::TableSlots][FmOpKernel::TableSize << 1];
++
++const int32_t *FmOpKernel::table(int slot) {
++  return slot >= 0 && slot < TableSlots ? wave_tables[slot] : NULL;
++}
++
++bool FmOpKernel::build_table(int slot, const float *amps, const float *phases, int n) {
++  if (slot < 0 || slot >= TableSlots || n < 1 || n > MaxHarmonics || amps == NULL)
++    return false;
++  static double s[TableSize], c[TableSize], y[TableSize];
++  for (int i = 0; i < TableSize; i++) {
++    s[i] = sin(2 * M_PI * i / TableSize);
++    c[i] = cos(2 * M_PI * i / TableSize);
++    y[i] = 0;
++  }
++  for (int k = 0; k < n; k++) {         // harmonic k + 1
++    if (amps[k] == 0.0f)
++      continue;
++    double ph = phases ? phases[k] : 0.0;
++    double a = amps[k] * cos(ph), b = amps[k] * sin(ph);  // sin (x + ph)
++    for (int i = 0; i < TableSize; i++) {
++      int m = (i * (k + 1)) & (TableSize - 1);
++      y[i] += a * s[m] + b * c[m];
++    }
++  }
++  double peak = 0;
++  for (int i = 0; i < TableSize; i++)
++    peak = fabs(y[i]) > peak ? fabs(y[i]) : peak;
++  if (peak < 1e-9)
++    return false;
++  int32_t *tab = wave_tables[slot];
++  int32_t first = (int32_t) floor(y[0] / peak * (1 << 24) + 0.5), v = first;
++  for (int i = 0; i < TableSize; i++) {
++    int32_t next = i + 1 < TableSize ? (int32_t) floor(y[i + 1] / peak * (1 << 24) + 0.5) : first;
++    tab[(i << 1) + 1] = v;
++    tab[i << 1] = next - v;
++    v = next;
++  }
++  return true;
++}
++
++static inline int32_t table_lookup(const int32_t *tab, int32_t phase) {
++  const int32_t SHIFT = 24 - 10;        // (TableSize: 1 << 10)
++  int32_t lowbits = phase & ((1 << SHIFT) - 1);
++  int32_t phase_int = (phase >> (SHIFT - 1)) & ((FmOpKernel::TableSize - 1) << 1);
++  return tab[phase_int + 1] + (int32_t) (((int64_t) tab[phase_int] * lowbits) >> SHIFT);
++}
++
++static void table_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
++                         int32_t phase, int32_t freq, int32_t gain, int32_t dgain,
++                         const int32_t *tab) {
++  for (int i = 0; i < _N_; i++) {
++    gain += dgain;
++    int32_t y = table_lookup(tab, phase + in[i]);
++    out[i] = busin[i] + (int32_t) (((int64_t) y * (int64_t) gain) >> 24);
++    phase += freq;
++  }
++}
++
++static void table_kernel_fb(int32_t *output, int32_t phase, int32_t freq,
++                            int32_t gain, int32_t dgain,
++                            int32_t *fb_buf, int32_t fb_shift, bool add, const int32_t *tab) {
++  int32_t y0 = fb_buf[0];
++  int32_t y = fb_buf[1];
++  for (int i = 0; i < _N_; i++) {
++    gain += dgain;
++    int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
++    y0 = y;
++    y = table_lookup(tab, phase + scaled_fb);
++    y = ((int64_t) y * (int64_t) gain) >> 24;
++    output[i] = add ? output[i] + y : y;
++    phase += freq;
++  }
++  fb_buf[0] = y0;
++  fb_buf[1] = y;
++}
++
+ static inline bool is_blend(uint8_t wave, uint8_t amount) {
+   return wave >= FmOpKernel::WaveEven && wave <= FmOpKernel::WaveRich && amount > 0 && amount <= 99;
+ }
+ 
+-void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, int32_t *output, const int32_t *input,
++void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, const int32_t *table,
++                              int32_t *output, const int32_t *input,
+                               int32_t phase0, int32_t freq,
+                               int32_t gain1, int32_t gain2, bool add) {
++  if (wave >= FirstTableWave && table != NULL) {
++    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
++    table_kernel(input ? input : zeros, add ? output : zeros, output,
++                 phase0, freq, gain1, dgain, table);
++    return;
++  }
+   if (is_blend(wave, amount)) {
+     int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+     BlendCoeffs k = blend_coeffs(wave, amount);
+@@ -569,9 +657,15 @@
+                      phase0, freq, gain1, dgain);
+ }
+ 
+-void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, int32_t *output, int32_t phase0,
++void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *table,
++                                 int32_t *output, int32_t phase0,
+                                  int32_t freq, int32_t gain1, int32_t gain2,
+                                  int32_t *fb_buf, int32_t fb_shift, bool add) {
++  if (wave >= FirstTableWave && table != NULL) {
++    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
++    table_kernel_fb(output, phase0, freq, gain1, dgain, fb_buf, fb_shift, add, table);
++    return;
++  }
+   if (is_blend(wave, amount)) {
+     int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+     BlendCoeffs k = blend_coeffs(wave, amount);
+diff -ru a/src/fm_op_kernel.h b/src/fm_op_kernel.h
+--- a/src/fm_op_kernel.h
++++ b/src/fm_op_kernel.h
+@@ -26,6 +26,9 @@
+   // amount this block (0..99: the note's, plus the TG's offset)
+   uint8_t wave;
+   uint8_t amount;
++  // MiniDexed: for a table wave (16 and up), its table this block
++  // (FmOpKernel::table), else NULL
++  const int32_t *table;
+ };
+ 
+ class FmOpKernel {
+@@ -49,16 +52,31 @@
+ 
+     // MiniDexed: the operators' waves (notes/waveforms-plan.md): the
+     // TX81Z's W2..W8 (wave 1..7), and the blends even, odd and rich (8..10)
+-    // at amount 1..99 (0: the sine); any other a sine. As compute (input
+-    // NULL: as compute_pure) and compute_fb.
++    // at amount 1..99 (0: the sine), and from FirstTableWave on, the
++    // harmonic tables (table: build_table's; NULL: the sine); any other a
++    // sine. As compute (input NULL: as compute_pure) and compute_fb.
+     static const uint8_t MaxWave = 7;
+     static const uint8_t WaveEven = 8, WaveOdd = 9, WaveRich = 10;
+-    static void compute_wave(uint8_t wave, uint8_t amount, int32_t *output, const int32_t *input,
++    static const uint8_t FirstTableWave = 16;
++    static void compute_wave(uint8_t wave, uint8_t amount, const int32_t *table,
++                             int32_t *output, const int32_t *input,
+                              int32_t phase0, int32_t freq,
+                              int32_t gain1, int32_t gain2, bool add);
+-    static void compute_fb_wave(uint8_t wave, uint8_t amount, int32_t *output, int32_t phase0,
++    static void compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *table,
++                                int32_t *output, int32_t phase0,
+                                 int32_t freq, int32_t gain1, int32_t gain2,
+                                 int32_t *fb_buf, int32_t fb_shift, bool add);
++
++    // MiniDexed: the harmonic tables, TableSlots of them, each one cycle
++    // of TableSize points in the sine table's form (a delta, then the
++    // value; Q24). build_table makes slot's from n harmonics (amps[k] and
++    // phases[k], in radians, of harmonic k + 1; phases NULL: all 0),
++    // scaled to a peak of 1. It is for one core (the main one), and only
++    // for a slot no operator uses: an operator takes a table at its next
++    // block. false: no such slot, n not 1..MaxHarmonics, or all silent.
++    static const int TableSlots = 32, TableSize = 1024, MaxHarmonics = 64;
++    static bool build_table(int slot, const float *amps, const float *phases, int n);
++    static const int32_t *table(int slot);   // NULL: no such slot
+ };
+ 
+ #endif

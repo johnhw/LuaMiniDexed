@@ -8,7 +8,9 @@
 // carrier modulated, and with feedback (as the DX7's feedback 1..7); W1,
 // and a blend at amount 0, must be exactly the sine's kernels. A blend's
 // harmonics (a DFT of a cycle) are only the 1st to 3rd, at the amount's
-// ratios. Exit status 0 if all hold.
+// ratios. A harmonic table (build_table; waves 16 and up) is checked the
+// same way against the sum of its harmonics, and its DFT against them;
+// a table wave without a table is the sine. Exit status 0 if all hold.
 
 #include "synth.h"
 #include "sin.h"
@@ -16,6 +18,8 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <algorithm>
+#include <cstdlib>
 
 static const double One = 1 << 24;	// a cycle of phase; full gain
 static int s_nFailed = 0;
@@ -62,11 +66,31 @@ static double BlendPeak (int w, double x)
 	return peak;
 }
 
-// A wave: w (0-7 W1-W8, 8-10 a blend) and its amount (0-99)
-struct TWave { int w, amount; double scale; };
+// A harmonic table: n harmonics' amplitudes and phases (radians)
+struct THarmonics { const char *name; int n; float amps[16], phases[16]; };
+
+static double Harmonics (const THarmonics &H, double t)
+{
+	double y = 0;
+	for (int k = 0; k < H.n; k++) y += H.amps[k] * sin (2 * M_PI * (k + 1) * t + H.phases[k]);
+	return y;
+}
+
+static double HarmonicsPeak (const THarmonics &H)
+{
+	double peak = 0;			// (as build_table: at the table's points)
+	for (int i = 0; i < FmOpKernel::TableSize; i++)
+		peak = fmax (peak, fabs (Harmonics (H, i / (double) FmOpKernel::TableSize)));
+	return peak;
+}
+
+// A wave: w (0-7 W1-W8, 8-10 a blend, 16 a table) and its amount (0-99),
+// or its harmonics and table
+struct TWave { int w, amount; double scale; const int32_t *table; const THarmonics *h; };
 
 static double ShapeOf (const TWave &W, double t)
 {
+	if (W.h) return Harmonics (*W.h, t) * W.scale;
 	if (W.w < 8) return Shape (W.w, t);
 	return Blend (W.w, W.amount / 99.0, t) * W.scale;
 }
@@ -85,26 +109,52 @@ int main (void)
 	// kernels
 	bool bSame = true;
 	static const TWave Sines[] = { { 0, 0 }, { 0, 50 }, { 8, 0 }, { 9, 0 }, { 10, 0 },
-				       { 11, 50 }, { 127, 0 } };
+				       { 11, 50 }, { 16, 0 }, { 127, 0 } };
 	for (const TWave &W : Sines)
 	{
 		FmOpKernel::compute_pure (ref, 123, Freq, 1 << 23, 1 << 24, false);
-		FmOpKernel::compute_wave (W.w, W.amount, out, NULL, 123, Freq, 1 << 23, 1 << 24, false);
+		FmOpKernel::compute_wave (W.w, W.amount, W.table, out, NULL, 123, Freq, 1 << 23, 1 << 24, false);
 		bSame = bSame && memcmp (out, ref, sizeof out) == 0;
 		FmOpKernel::compute (ref, in, 123, Freq, 1 << 23, 1 << 24, false);
-		FmOpKernel::compute_wave (W.w, W.amount, out, in, 123, Freq, 1 << 23, 1 << 24, false);
+		FmOpKernel::compute_wave (W.w, W.amount, W.table, out, in, 123, Freq, 1 << 23, 1 << 24, false);
 		bSame = bSame && memcmp (out, ref, sizeof out) == 0;
 		int32_t fb1[2] = { 1000, -2000 }, fb2[2] = { 1000, -2000 };
 		FmOpKernel::compute_fb (ref, 123, Freq, 1 << 23, 1 << 24, fb1, 3, false);
-		FmOpKernel::compute_fb_wave (W.w, W.amount, out, 123, Freq, 1 << 23, 1 << 24, fb2, 3, false);
+		FmOpKernel::compute_fb_wave (W.w, W.amount, W.table, out, 123, Freq, 1 << 23, 1 << 24, fb2, 3, false);
 		bSame = bSame && memcmp (out, ref, sizeof out) == 0 && fb1[0] == fb2[0] && fb1[1] == fb2[1];
 	}
-	Check (bSame, "W1, blends at 0 and unknown waves: the sine's kernels, sample for sample");
+	Check (bSame, "W1, blends at 0, unknown waves and tables without one: the sine's kernels, sample for sample");
 
-	const double Tolerance = 1e-4;		// the sine table (1024 points, interpolated)
+	// build_table refuses what it cannot make
+	{
+		float one[1] = { 1 }, none[2] = { 0, 0 }, many[65] = { 1 };
+		Check (!FmOpKernel::build_table (-1, one, NULL, 1) && !FmOpKernel::build_table (FmOpKernel::TableSlots, one, NULL, 1)
+		       && !FmOpKernel::build_table (0, one, NULL, 0) && !FmOpKernel::build_table (0, many, NULL, 65)
+		       && !FmOpKernel::build_table (0, none, NULL, 2) && !FmOpKernel::build_table (0, NULL, NULL, 1)
+		       && FmOpKernel::table (-1) == NULL && FmOpKernel::table (FmOpKernel::TableSlots) == NULL,
+		       "build_table: no such slot, 0 or 65 harmonics, all silent: refused");
+		Check (FmOpKernel::build_table (0, one, NULL, 1) && FmOpKernel::build_table (FmOpKernel::TableSlots - 1, many, NULL, 64),
+		       "build_table: slots 0 and the last, 1 and 64 harmonics");
+	}
+
+	// The tables: a slope over 8 harmonics; the odd ones, with phases; the
+	// 3rd alone; 16 equal (the most the catalogue makes: the most
+	// interpolation error)
+	static const THarmonics Tables[] = {
+		{ "slope", 8, { 1, 0.5f, 0.25f, 0.125f, 0.0625f, 0.03125f, 0.015625f, 0.0078125f } },
+		{ "odd, phases", 7, { 1, 0, 0.5f, 0, 0.25f, 0, 0.125f }, { 0, 0, 1, 0, 2, 0, 3 } },
+		{ "3rd", 3, { 0, 0, 1 } },
+		{ "16 equal", 16, { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },
+	};
+	const int nTables = sizeof Tables / sizeof Tables[0];
 	char what[100];
-	TWave Waves[8 + 3 * 4];
+	TWave Waves[8 + 3 * 4 + nTables];
 	int nWaves = 0;
+	for (int n = 0; n < nTables; n++)
+	{
+		FmOpKernel::build_table (n + 1, Tables[n].amps, Tables[n].phases, Tables[n].n);
+		Waves[nWaves++] = { 16 + n, 0, 1 / HarmonicsPeak (Tables[n]), FmOpKernel::table (n + 1), &Tables[n] };
+	}
 	for (int w = 0; w < 8; w++) Waves[nWaves++] = { w, 0, 1 };
 	for (int w = 8; w <= 10; w++)
 	{
@@ -115,11 +165,15 @@ int main (void)
 	for (int n = 0; n < nWaves; n++)
 	{
 		const TWave &W = Waves[n];
+		// (the sine table, or the wave's: 1024 points, interpolated; a
+		// table of 16 harmonics: the 16th has 64 points a cycle)
+		const double Tolerance = W.h && W.h->n > 8 ? 2e-3 : 1e-4;
 		char name[30];
-		if (W.w < 8) snprintf (name, sizeof name, "W%d", W.w + 1);
+		if (W.h) snprintf (name, sizeof name, "table %s", W.h->name);
+		else if (W.w < 8) snprintf (name, sizeof name, "W%d", W.w + 1);
 		else snprintf (name, sizeof name, "%s %d", BlendNames[W.w - 8], W.amount);
 		// as a carrier (the gain ramps as the kernel's: gain1 + (i + 1) dgain)
-		FmOpKernel::compute_wave (W.w, W.amount, out, NULL, 0, Freq, 1 << 24, 1 << 24, false);
+		FmOpKernel::compute_wave (W.w, W.amount, W.table, out, NULL, 0, Freq, 1 << 24, 1 << 24, false);
 		double err = 0, peak = 0, want = 0;	// (the samples' peak: a blend's
 		for (int i = 0; i < _N_; i++)		// may fall between them)
 		{
@@ -130,11 +184,18 @@ int main (void)
 		snprintf (what, sizeof what, "%s: a cycle, as a carrier", name);
 		Check (err < Tolerance, what, err);
 		snprintf (what, sizeof what, "%s: peaks at the sine's level", name);
-		Check (fabs (peak - want) < Tolerance && want > 0.99, what);
+		Check (fabs (peak - want) < Tolerance && (W.h || want > 0.99), what);
+		if (W.h)			// (a sharp one peaks between the block's samples)
+		{
+			int32_t top = 0;
+			for (int i = 0; i < FmOpKernel::TableSize; i++) top = std::max (top, std::abs (W.table[2 * i + 1]));
+			snprintf (what, sizeof what, "%s: its table peaks at 1", name);
+			Check (top == 1 << 24, what);
+		}
 
 		// modulated, at half gain, added to what is there
 		for (int i = 0; i < _N_; i++) out[i] = 1000;
-		FmOpKernel::compute_wave (W.w, W.amount, out, in, 0, Freq, 1 << 23, 1 << 23, true);
+		FmOpKernel::compute_wave (W.w, W.amount, W.table, out, in, 0, Freq, 1 << 23, 1 << 23, true);
 		err = 0;
 		for (int i = 0; i < _N_; i++)
 		{
@@ -155,7 +216,7 @@ int main (void)
 			int32_t phase = 0;
 			for (int b = 0; b < 4; b++)
 			{
-				FmOpKernel::compute_fb_wave (W.w, W.amount, out, phase, Freq, 1 << 24, 1 << 24, fb, shift, false);
+				FmOpKernel::compute_fb_wave (W.w, W.amount, W.table, out, phase, Freq, 1 << 24, 1 << 24, fb, shift, false);
 				for (int i = 0; i < _N_; i++)
 				{
 					double t = (phase + (double) i * Freq) / One
@@ -174,8 +235,9 @@ int main (void)
 		Check (worst < Tolerance, what, worst);
 
 		if (W.w < 8) continue;
-		// a blend's harmonics: a DFT of a cycle (a block, at full gain)
-		FmOpKernel::compute_wave (W.w, W.amount, out, NULL, 0, Freq, 1 << 24, 1 << 24, false);
+		// a blend's or a table's harmonics: a DFT of a cycle (a block, at
+		// full gain)
+		FmOpKernel::compute_wave (W.w, W.amount, W.table, out, NULL, 0, Freq, 1 << 24, 1 << 24, false);
 		double h[_N_ / 2];
 		for (int k = 1; k < _N_ / 2; k++)
 		{
@@ -186,6 +248,21 @@ int main (void)
 				im += out[i] / One * sin (2 * M_PI * k * i / _N_);
 			}
 			h[k] = 2 * sqrt (re * re + im * im) / _N_;
+		}
+		if (W.h)
+		{
+			double worst = 0, others = 0;
+			for (int k = 1; k < _N_ / 2; k++)
+			{
+				double want = k <= W.h->n ? W.h->amps[k - 1] * W.scale : 0;
+				if (k <= W.h->n) worst = fmax (worst, fabs (h[k] - want));
+				else others = fmax (others, h[k]);
+			}
+			snprintf (what, sizeof what, "%s: its harmonics, at their amplitudes", name);
+			Check (worst < 10 * Tolerance, what, worst);
+			snprintf (what, sizeof what, "%s: no others", name);
+			Check (others < 10 * Tolerance, what, others);
+			continue;
 		}
 		double x = W.amount / 99.0;
 		double want2 = W.w == 9 ? 0 : x, want3 = W.w == 8 ? 0 : (W.w == 9 ? x : x * x);

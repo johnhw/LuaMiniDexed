@@ -358,20 +358,22 @@ void md_test_control_encoder (unsigned nIndex, unsigned nClock, unsigned nData)
 	CControlEncoder::Feed (nIndex, nClock, nData);
 }
 
-void md_test_op_kernel (unsigned nWave, unsigned nAmount, const int32_t *pIn, int nPhase, int nFreq,
-			int nGain, int32_t *pOut)
+void md_test_op_kernel (unsigned nWave, unsigned nAmount, int nSlot, const int32_t *pIn, int nPhase,
+			int nFreq, int nGain, int32_t *pOut)
 {
 	FmOpKernel::compute_wave ((uint8_t) (nWave < 256 ? nWave : 255),
-				  (uint8_t) (nAmount < 256 ? nAmount : 255), pOut, pIn,
+				  (uint8_t) (nAmount < 256 ? nAmount : 255), FmOpKernel::table (nSlot), pOut, pIn,
 				  nPhase, nFreq, nGain, nGain, false);
 }
 
 // One block of the feedback kernel (FmOpKernel::compute_fb_wave), at a
 // cycle a block and full gain, from feedback state pFb (2 samples)
-void md_test_op_kernel_fb (unsigned nWave, unsigned nAmount, int nShift, int32_t *pFb, int32_t *pOut)
+void md_test_op_kernel_fb (unsigned nWave, unsigned nAmount, int nSlot, int nShift, int32_t *pFb,
+			   int32_t *pOut)
 {
 	FmOpKernel::compute_fb_wave ((uint8_t) (nWave < 256 ? nWave : 255),
-				     (uint8_t) (nAmount < 256 ? nAmount : 255), pOut, 0, (1 << 24) / 64,
+				     (uint8_t) (nAmount < 256 ? nAmount : 255), FmOpKernel::table (nSlot),
+				     pOut, 0, (1 << 24) / 64,
 				     1 << 24, 1 << 24, pFb, nShift, false);
 }
 
@@ -440,6 +442,28 @@ void md_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt)
 unsigned md_op_ext_max (unsigned nField)
 {
 	return Dexed::getOpExtMax ((uint8_t) (nField < 256 ? nField : 255));
+}
+
+int md_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)
+{
+	return s_pSynth != 0 && s_pSynth->BuildWaveTable (nSlot, pAmps, pPhases, nCount) ? 1 : 0;
+}
+
+unsigned md_wave_table_slots (void)
+{
+	return FmOpKernel::TableSlots;
+}
+
+void md_op_table (unsigned nTG, unsigned nOp, int nSlot)
+{
+	nTG--;
+	if (ValidTG (nTG)) s_pSynth->SetOpTable (nTG, nOp - 1, nSlot);
+}
+
+int md_op_table_get (unsigned nTG, unsigned nOp)
+{
+	nTG--;
+	return ValidTG (nTG) ? s_pSynth->GetOpTable (nTG, nOp - 1) : -1;
 }
 
 void md_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)

@@ -58,6 +58,7 @@ local headerless = false		-- midi.headerless_sysex_voices
 local banks = nil			-- voices.load()
 local compressor = nil			-- sound.compressor: nil, or forced on or off
 local voice_buf = ffi.new("uint8_t[156]")
+local voice_ext_buf = ffi.new("uint8_t[?]", 6 * voices.ExtSize)	-- (a sidecar's)
 local engine_buf = ffi.new("char[512]")
 local dump_buf = ffi.new("uint8_t[163]")
 
@@ -258,7 +259,8 @@ function M.op_mask(tg, mask)
 end
 
 -- An operator's extension (voices.ExtFields: ExtSize bytes) set in the
--- engine. On the TX81Z's frequencies, the voice's own mode, coarse and
+-- engine, and its table if its wave is a table wave (waves.assign). On
+-- the TX81Z's frequencies, the voice's own mode, coarse and
 -- fine are set to the DX7's nearest (waves.nearest_dx7), so the voice
 -- plays near its pitch without its extension (a .syx, a DX7 dump).
 local ExtSize = voices.ExtSize
@@ -266,9 +268,10 @@ local ext_buf = ffi.new("uint8_t[?]", ExtSize)
 local function op_ext_set(tg, op, bytes)
 	N.md_op_ext(tg, op, bytes)
 	N.md_op_ext_get(tg, op, ext_buf)		-- (as the engine keeps it)
+	local waves = require "waves"
+	waves.assign(tg, op, ext_buf)			-- (a table wave's table)
 	local system = ext_buf[voices.ExtFreqSystem]
 	if system == 0 then return end
-	local waves = require "waves"
 	local coarse, fine = ext_buf[voices.ExtCoarse], ext_buf[voices.ExtFine]
 	local mode, c, f
 	if system == 1 then
@@ -320,6 +323,40 @@ end
 function M.op_ext(tg, op, bytes)
 	if not state(tg) or op < 1 or op > 6 then return end
 	op_ext_set(tg, op, bytes)
+end
+
+-- An operator's wave (waves.lua: a name or an id) and its parameters by
+-- name ({ amount = 40 }; a missing one: its default; each held to its
+-- range). true, or nil and an error.
+local wave_buf = ffi.new("uint8_t[?]", ExtSize)
+function M.set_wave(tg, op, wave, params)
+	local waves = require "waves"
+	local w = waves.find(wave)
+	if not w then return nil, "no wave " .. tostring(wave) end
+	if not state(tg) or op < 1 or op > 6 then return nil, "no such TG or operator" end
+	params = params or {}
+	N.md_op_ext_get(tg, op, wave_buf)
+	wave_buf[voices.ExtWave] = w.id
+	for _, p in ipairs(w.params) do
+		local v = tonumber(params[p.name]) or p.default
+		wave_buf[p.slot == 1 and voices.ExtP1 or voices.ExtP2] = clamp(int(v), p.min or 0, p.max)
+	end
+	op_ext_set(tg, op, wave_buf)
+	return true
+end
+
+-- An operator's wave (its name; its id if no wave has it) and its
+-- parameters by name, or nil
+function M.wave(tg, op)
+	if not state(tg) or op < 1 or op > 6 then return nil end
+	N.md_op_ext_get(tg, op, wave_buf)
+	local w = require("waves").find(wave_buf[voices.ExtWave])
+	if not w then return wave_buf[voices.ExtWave], {} end
+	local params = {}
+	for _, p in ipairs(w.params) do
+		params[p.name] = wave_buf[p.slot == 1 and voices.ExtP1 or voices.ExtP2]
+	end
+	return w.name, params
 end
 
 -- A voice parameter by its path (voices.lua's fields): the voice's own
@@ -527,7 +564,9 @@ local function voice_select(tg, voice, offset)
 	local s = state(tg)
 	if not s then return end
 	s.voice = voice
-	M.voice_load(tg, voices.get_voice(banks, s.bank + (offset or 0), voice, voice_buf))
+	local bank = s.bank + (offset or 0)
+	M.voice_load(tg, voices.get_voice(banks, bank, voice, voice_buf),
+		     voices.get_ext(banks, bank, voice, voice_ext_buf))	-- (its sidecar's)
 	-- the voice back out (midi.voice_dump_device), if the TG has a channel
 	if auto_dump and type(s.channel) == "number" then
 		M.voice_dump(tg, dump_buf)
@@ -572,12 +611,14 @@ function M.bank_voice_name(bank, n)
 end
 
 -- Stores a TG's voice as it is now (edits and all) as voice n (1-32) of a
--- bank, and writes the bank's file (voices.store); the TG then has that
--- bank and voice. Returns true, or nil and an error.
+-- bank, and writes the bank's file, and its operators' extension into the
+-- bank's sidecar (voices.store); the TG then has that bank and voice.
+-- Returns true, or nil and an error.
 function M.store_voice(tg, bank, n)
 	local v = voice_of(tg)
 	if not v then return nil, "no such TG" end
-	local ok, err = voices.store(banks, bank, n, v)
+	local ext, any = M.voice_ext(tg)
+	local ok, err = voices.store(banks, bank, n, v, any and require("patch").ops_from_ext(ext) or nil)
 	trace.write("synth", "store_voice tg=%d bank=%d voice=%d ok=%d", tg, bank, n, ok and 1 or 0)
 	if not ok then return nil, err end
 	local s = state(tg)

@@ -51,9 +51,11 @@
 -- those that are not):
 --
 --   wave = "W5" (waves.lua: W1, the sine, to W8; the blends "even",
---   "odd" and "rich"), and the wave's own parameters by name (a blend's
---   amount = 99, 0-99: 0 is the sine); amount_velocity = 0 (0-7: how much
---   less the amount is for softer notes);
+--   "odd" and "rich"; the tables "all", "odds", "evens" and "res"; a
+--   script's), and the wave's own parameters by name (a blend's
+--   amount = 99, 0-99: 0 is the sine; a series' slope = 50, count = 8;
+--   res's centre = 4, width = 20); amount_velocity = 0 (0-7: how much
+--   less a blend's amount is for softer notes);
 --   tx81z = { mode = "ratio" or "fixed", coarse = 0 (0-63), fine = 0
 --             (0-15), range = 0 (0-7: fixed) }: the TX81Z's frequencies
 --             in place of the DX7's (whose mode, coarse and fine are then
@@ -173,7 +175,7 @@ function M.op_ext_from_table(o, p, what, strict)
 	for _, prm in ipairs(w.params) do
 		local v = o[prm.name]
 		if v == nil then v = prm.default end
-		if not whole(v, 0, prm.max) then
+		if not whole(v, prm.min or 0, prm.max) then
 			return nil, ("%s%s: %s is not valid"):format(what, prm.name, tostring(v))
 		end
 		p[prm.slot == 1 and voices.ExtP1 or voices.ExtP2] = v

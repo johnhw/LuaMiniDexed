@@ -111,11 +111,27 @@ sched.after(Start, function()
 		assert(w, "LOAD_WAVE: no wave " .. tostring(wave))
 		local ext = require("ffi").new("uint8_t[9]")
 		ext[0] = w.id
-		if #w.params > 0 then ext[1] = 70 end
+		for _, p in ipairs(w.params) do ext[p.slot] = w.harmonics and p.default or 70 end
 		for t = 1, tgs do
-			for op = 1, 6 do N.md_op_ext(t, op, ext) end
+			for op = 1, 6 do synth.op_ext(t, op, ext) end	-- (and a table wave's table)
 		end
-		rec("every operator on %s%s", w.name, #w.params > 0 and " at 70" or "")
+		rec("every operator on %s%s", w.name, #w.params > 0 and (w.harmonics and " (defaults)" or " at 70") or "")
+	end
+	if rawget(_G, "LOAD_TABLES") then	-- every slot's table in play (load.sh -T)
+		local slots, k = N.md_wave_table_slots(), 0
+		for t = 1, tgs do
+			for op = 1, 6 do
+				synth.set_wave(t, op, "res", { centre = 1 + k % 16, width = 10 + math.floor(k / 16) % slots })
+				k = (k + 1) % slots
+			end
+		end
+		local used = {}
+		for t = 1, tgs do
+			for op = 1, 6 do used[N.md_op_table_get(t, op)] = true end
+		end
+		local n = 0
+		for s in pairs(used) do if s >= 0 then n = n + 1 end end
+		rec("every operator on res: %d different tables%s", n, used[-1] and " (some a sine: failed)" or "")
 	end
 	if rawget(_G, "LOAD_BENCH") then	-- each kernel's time a block (load.sh -k)
 		local ffi = require "ffi"
@@ -124,12 +140,15 @@ sched.after(Start, function()
 		local fb = ffi.new("int32_t[2]")
 		for i = 0, 63 do input[i] = math.floor(0.3 * 2 ^ 24 * math.sin(2 * math.pi * 3 * i / 64)) end
 		local Calls = 20000
+		local amps = ffi.new("float[16]", 1, 0.5, 0.25, 0.125)
+		N.md_wave_table(N.md_wave_table_slots() - 1, amps, nil, 16)	-- (a slot no operator plays yet)
 		for _, w in ipairs { { "W1", 0, 0 }, { "W5", 4, 0 }, { "W8", 7, 0 }, { "even", 8, 70 },
-				     { "odd", 9, 70 }, { "rich", 10, 70 } } do
+				     { "odd", 9, 70 }, { "rich", 10, 70 }, { "table", 16, 0, N.md_wave_table_slots() - 1 } } do
+			local slot = w[4] or -1
 			local t0 = N.md_clock_us()
-			for _ = 1, Calls do K.md_test_op_kernel(w[2], w[3], input, 0, 2 ^ 18, 2 ^ 24, out) end
+			for _ = 1, Calls do K.md_test_op_kernel(w[2], w[3], slot, input, 0, 2 ^ 18, 2 ^ 24, out) end
 			local t1 = N.md_clock_us()
-			for _ = 1, Calls do K.md_test_op_kernel_fb(w[2], w[3], 3, fb, out) end
+			for _ = 1, Calls do K.md_test_op_kernel_fb(w[2], w[3], slot, 3, fb, out) end
 			local t2 = N.md_clock_us()
 			rec("kernel %-5s %4d ns a block, feedback %5d ns", w[1],
 			    (t1 - t0) * 1000 / Calls, (t2 - t1) * 1000 / Calls)

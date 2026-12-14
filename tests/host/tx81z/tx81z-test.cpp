@@ -14,6 +14,8 @@
 // - a blend's amount: from velocity by the sensitivity, plus the TG's
 //   offset, held to 0..99 (notes whose amounts come out the same render
 //   the same); amount 0 renders as the sine.
+// - a table wave plays its table (FmOpKernel::build_table), and the sine
+//   without one.
 
 #include "synth.h"
 #include "sin.h"
@@ -162,11 +164,11 @@ int main (void)
 	// EG shift: OP1 alone; key down for Held blocks, then released
 	const unsigned Held = 1500, Blocks = 3000;	// 64 samples each: 2 s, then 2 s
 	OpExt ext[6];
-	int8_t offsets[6] = { 0 };
+	int8_t offsets[6] = { 0 }, tables[6] = { -1, -1, -1, -1, -1, -1 };
 	static int32_t plain[Blocks], shifted[Blocks];
 	memset (ext, 0, sizeof ext);
 	Dx7Note ref;
-	ref.setOpExt (ext, offsets);
+	ref.setOpExt (ext, offsets, tables);
 	uint8_t voice[156];
 	memcpy (voice, InitVoice, sizeof voice);
 	voice[5 * 21 + 4 + 1] = 0;		// OP1: levels 99, 0, 0, 0: it falls to silence
@@ -185,7 +187,7 @@ int main (void)
 	{
 		Dx7Note note;
 		ext[0][OP_EXT_EG_SHIFT] = s;
-		note.setOpExt (ext, offsets);
+		note.setOpExt (ext, offsets, tables);
 		note.init (voice, 60, 100, 60, -1, &s_Ctrls);
 		Render (note, Held, shifted);
 		int32_t peak = shifted[0], low = shifted[0];
@@ -212,7 +214,7 @@ int main (void)
 	{
 		Dx7Note a, b;
 		memset (ext, 0, sizeof ext);
-		b.setOpExt (ext, offsets);
+		b.setOpExt (ext, offsets, tables);
 		uint8_t v[156];
 		memcpy (v, InitVoice, sizeof v);
 		v[0 * 21 + 16] = 80;			// OP6 modulates OP5... (algorithm 2: OP2 into OP1)
@@ -238,10 +240,11 @@ int main (void)
 	// same, sample for sample.
 	{
 		struct TBlend { uint8_t wave, p1, sens; int8_t offset; int velocity; };
-		auto render = [] (const TBlend &B, int32_t *pOut)
+		int8_t slot = -1;			// the operators' table
+		auto render = [&slot] (const TBlend &B, int32_t *pOut)
 		{
 			uint8_t ext[6][OP_EXT_SIZE] = { { 0 } };
-			int8_t offsets[6] = { 0 };
+			int8_t offsets[6] = { 0 }, tables[6] = { slot, slot, -1, -1, -1, -1 };
 			for (int op = 0; op < 2; op++)	// OP1, OP2
 			{
 				ext[op][OP_EXT_WAVE] = B.wave;
@@ -254,7 +257,7 @@ int main (void)
 			v[4 * 21 + 16] = 90;		// OP2 at 90, into OP1 (algorithm 2)
 			v[135] = 5;			// OP2's feedback
 			Dx7Note note;
-			note.setOpExt (ext, offsets);
+			note.setOpExt (ext, offsets, tables);
 			note.init (v, 64, B.velocity, 64, -1, &s_Ctrls);
 			for (unsigned n = 0; n < 20; n++)
 			{
@@ -283,6 +286,15 @@ int main (void)
 		Check (same ({ Even, 30, 0, 20, 64 }, { Even, 50, 0, 0, 64 }), "an offset adds to the amount");
 		Check (same ({ Even, 90, 0, 50, 64 }, { Even, 99, 0, 0, 64 }) &&
 		       same ({ Even, 20, 0, -50, 64 }, { 0, 0, 0, 0, 64 }), "the sum held to 0..99");
+
+		// a table wave (16): the sine without a table, its table with one
+		const uint8_t Table = 16;
+		Check (same ({ Table, 0, 0, 0, 64 }, { 0, 0, 0, 0, 64 }), "a table wave without a table: the sine");
+		float amps[3] = { 1, 0, 0.5f };
+		FmOpKernel::build_table (5, amps, NULL, 3);
+		slot = 5;
+		Check (!same ({ Table, 0, 0, 0, 64 }, { 0, 0, 0, 0, 64 }), "a table wave with its table: unlike the sine");
+		Check (same ({ 9, 0, 0, 0, 64 }, { 0, 0, 0, 0, 64 }), "a table set, but a wave that is not one: unaffected");
 	}
 
 	return s_nFailed == 0 ? 0 : 1;

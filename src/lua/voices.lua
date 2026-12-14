@@ -17,6 +17,19 @@
 -- A voice can be stored into a bank (M.store), and a bank received over
 -- MIDI saved as a new file (M.add); either is written as a plain bulk dump.
 --
+-- A bank may have a sidecar, a Lua file of the same name but ".ops.lua"
+-- in the same directory, with the operators' extensions (waves, the
+-- TX81Z's frequencies; notes/waveforms-plan.md §6.3) of its voices that
+-- have one, which a .syx cannot hold:
+--
+--   SD:/sysex/voice/000005_mybank.ops.lua
+--   return { [3] = { [1] = { wave = "W5" }, [2] = { wave = "odd", amount = 40 } } }
+--
+-- by voice, then operator, each as a voice table's operator has them
+-- (patch.lua). M.get_ext gives a voice's; M.store writes it. A bank
+-- copied without its sidecar plays as a DX7 bank; a sidecar without its
+-- bank is logged and ignored.
+--
 -- Banks are numbered from 1 (1 to M.MaxBank) and the voices of a bank
 -- from 1 (1 to M.PerBank), as the files and the user number them.
 
@@ -47,6 +60,7 @@ M.FileSize = 4104		-- with header and footer
 M.MaxFileSize = 65536		-- the most read of a file (to find the bank in)
 M.MaxSubDirs = 3
 M.Dir = "SD:/sysex/voice"
+M.SidecarSuffix = ".ops.lua"
 M.DefaultName = "NO NAME"
 M.DefaultVoiceName = "INIT VOICE"
 
@@ -339,8 +353,14 @@ function M.load(dir, headerless)
 		return size >= M.FileSize or (headerless and size == M.BankSize)
 	end
 
+	local sidecars = {}		-- { path, name, bank }
 	local function load_entry(path, name, attrs, depth)
 		if band(attrs.attrib, 6) ~= 0 then return end	-- hidden, system
+		local suffix = #M.SidecarSuffix
+		if attrs.mode == "file" and #name > suffix and name:sub(-suffix):lower() == M.SidecarSuffix then
+			sidecars[#sidecars + 1] = { path, name, scan_number(name) }
+			return
+		end
 		local bank = #name >= 5 and name:sub(-4):lower() == ".syx" and scan_number(name)
 		if not bank then
 			if attrs.mode == "directory" then
@@ -406,8 +426,91 @@ function M.load(dir, headerless)
 	for name, attrs in lfs.entries(dir) do
 		load_entry(dir, name, attrs, 0)
 	end
+	-- each sidecar beside its bank, by the same name
+	banks.sidecar, banks.ops = {}, {}
+	for _, s in ipairs(sidecars) do
+		local path, name, bank = s[1], s[2], s[3]
+		local file = bank and banks.file[bank]
+		if file and banks.dir[bank] == path
+		   and file:sub(1, -5):lower() == name:sub(1, -#M.SidecarSuffix - 1):lower() then
+			banks.sidecar[bank] = name
+		else
+			warn("%s/%s: no bank of that name beside it (ignored)", path, name)
+		end
+	end
 	listed = true
 	return banks
+end
+
+-- The sidecar's path of a bank's file
+local function sidecar_path(dir, file)
+	return dir .. "/" .. file:sub(1, -5) .. M.SidecarSuffix
+end
+
+-- A bank's sidecar, read when first asked for: { [voice] = ops }, {} if
+-- it has none. A voice's entry that is not valid is logged and left out.
+local function bank_ops(banks, bank)
+	banks.ops = banks.ops or {}
+	local ops = banks.ops[bank]
+	if ops then return ops end
+	ops = {}
+	banks.ops[bank] = ops
+	local name = banks.sidecar and banks.sidecar[bank]
+	if not name then return ops end
+	local path = banks.dir[bank] .. "/" .. name
+	local function warn(fmt, ...)
+		local line = fmt:format(...)
+		banks.log[#banks.log + 1] = line
+		print(line)
+	end
+	local f = io.open(path, "rb")
+	if not f then warn("%s: cannot be read", path) return ops end
+	local source = f:read(M.MaxFileSize) or ""
+	f:close()
+	local t, err = require("datafile").run(source, path, {})
+	if not t then warn("%s: %s", path, err) return ops end
+	local patch = require "patch"
+	for v, o in pairs(t) do
+		if type(v) ~= "number" or v < 1 or v > M.PerBank or v ~= math.floor(v) then
+			warn("%s: [%s]: not a voice (1-%d)", path, tostring(v), M.PerBank)
+		else
+			local ext, why = patch.ops_to_ext(o)
+			if ext then ops[v] = o else warn("%s: voice %d: %s", path, v, why) end
+		end
+	end
+	return ops
+end
+
+-- A voice's operators' extension from its bank's sidecar (6 * M.ExtSize
+-- bytes, OP1 first, into out or a new buffer), or nil if it has none
+function M.get_ext(banks, bank, voice, out)
+	if not banks.file[bank] then return nil end
+	local o = bank_ops(banks, bank)[voice]
+	if not o then return nil end
+	local ext = require("patch").ops_to_ext(o)
+	if out and ext then ffi.copy(out, ext, 6 * M.ExtSize) return out end
+	return ext
+end
+
+-- A sidecar's text: { [voice] = ops }, in order
+local function sidecar_text(ops)
+	local datafile = require "datafile"
+	local voices = {}
+	for v in pairs(ops) do voices[#voices + 1] = v end
+	table.sort(voices)
+	local out = { "-- The operators' extensions of this bank's voices (MiniDexed: the",
+		      "-- waves, the TX81Z's frequencies): [voice] = { [operator] = ... }", "return {" }
+	for _, v in ipairs(voices) do
+		out[#out + 1] = ("\t[%d] = {"):format(v)
+		for op = 1, 6 do
+			if ops[v][op] then
+				out[#out + 1] = ("\t\t[%d] = %s,"):format(op, datafile.serialize(ops[v][op], "\t\t"))
+			end
+		end
+		out[#out + 1] = "\t},"
+	end
+	out[#out + 1] = "}\n"
+	return table.concat(out, "\n")
 end
 
 -- Reads every bank not read yet (as the boot did before banks were read
@@ -496,8 +599,11 @@ end
 
 -- Stores an unpacked voice (uint8_t[156]) as voice n (1-32) of a bank,
 -- and writes the bank's file (a bank without a file gets a new one in
--- M.Dir, "NNNNNN_user.syx"). Returns true, or nil and an error.
-function M.store(banks, bank, n, voice)
+-- M.Dir, "NNNNNN_user.syx"), and its sidecar with the voice's operators'
+-- extension, ops (as patch.ops_from_ext: nil or {} if none). Returns
+-- true, or nil and an error (the .syx may be written even so: the error
+-- says).
+function M.store(banks, bank, n, voice, ops)
 	if bank < 1 or bank > M.MaxBank or n < 1 or n > M.PerBank then
 		return nil, "no such bank or voice"
 	end
@@ -508,10 +614,35 @@ function M.store(banks, bank, n, voice)
 	if not file then
 		dir, file = M.Dir, ("%06d_user.syx"):format(bank)
 	end
+	local old = banks.file[bank] and bank_ops(banks, bank) or {}
 	local ok, err = write_bank(dir .. "/" .. file, data)
 	if not ok then return nil, err end
 	banks.data[bank], banks.file[bank], banks.dir[bank] = data, file, dir
 	if bank > banks.highest then banks.highest = bank end
+
+	-- the sidecar: written if any voice has an extension, removed if none
+	if ops and next(ops) == nil then ops = nil end
+	if old[n] == nil and ops == nil then return true end
+	banks.ops = banks.ops or {}
+	old[n] = ops
+	banks.ops[bank] = old
+	local path = sidecar_path(dir, file)
+	banks.sidecar = banks.sidecar or {}
+	if next(old) == nil then
+		os.remove(path)
+		banks.sidecar[bank] = nil
+		return true
+	end
+	local f
+	f, err = io.open(path, "wb")
+	if f then
+		ok, err = f:write(sidecar_text(old))
+		f:close()
+	end
+	if not f or not ok then
+		return nil, ("the voice is stored, but not its operators' extension (%s): %s"):format(path, tostring(err))
+	end
+	banks.sidecar[bank] = path:match("[^/]*$")
 	return true
 end
 

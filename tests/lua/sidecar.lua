@@ -1,0 +1,148 @@
+-- Test of the banks' sidecars (lua/voices.lua; notes/waveforms-plan.md
+-- §6.3): the operators' extensions of a bank's voices, in a Lua file
+-- beside its .syx. Run with the console command "test sidecar".
+--
+-- - voices.store writes a voice's extension into the sidecar (a new one
+--   with a new bank), and a reload finds it again, byte for byte; a voice
+--   stored without one is taken out of it, and the last one out removes
+--   the file; the .syx stays a plain DX7 bank;
+-- - a sidecar without its bank (another name, or no bank), and a voice's
+--   entry that is not valid, are logged and ignored, and the rest read;
+-- - through synth.lua: storing a TG's voice (synth.store_voice) and
+--   selecting it again (a program change) gives back its extension; a
+--   voice of a bank without a sidecar plays as a DX7 voice.
+-- Cleans up its files, and leaves TG 1's voice as it was.
+
+local ffi = require "ffi"
+local lfs = require "lfs"
+local N = require "native"
+local voices = require "voices"
+local synth = require "synth"
+local patch = require "patch"
+local hash = require "tests.hash"
+
+local M = {}
+
+local Dir = "SD:/test/sidecar"
+
+local function write(path, text)
+	local f = assert(io.open(path, "wb"))
+	f:write(text)
+	f:close()
+end
+
+local function read(path)
+	local f = io.open(path, "rb")
+	if not f then return nil end
+	local text = f:read("*a")
+	f:close()
+	return text
+end
+
+local function exists(path) return lfs.attributes(path, "mode") == "file" end
+
+local function clean()
+	for name in lfs.entries(Dir) do os.remove(Dir .. "/" .. name) end
+end
+
+function M.run(log)
+	local h = hash.new()
+	local failed = 0
+	local function check(cond, what)
+		h:add(what .. (cond and " ok" or " FAILED"))
+		if not cond then
+			failed = failed + 1
+			log("FAILED " .. what)
+		end
+	end
+	local function same(a, b) return a and b and ffi.string(a, 54) == ffi.string(b, 54) end
+
+	lfs.mkdir(Dir)
+	clean()
+	local saved_dir = voices.Dir
+	voices.Dir = Dir			-- (a new bank's file goes there)
+
+	local voice = ffi.new("uint8_t[156]")
+	ffi.copy(voice, voices.InitVoice, 156)
+	local ops3 = { [1] = { wave = "W5", eg_shift = 24 }, [4] = { wave = "res", centre = 3, width = 15 } }
+	local ops7 = { [2] = { wave = "odd", amount = 40, amount_velocity = 5 },
+		       [6] = { tx81z = { mode = "fixed", coarse = 8, fine = 2, range = 3 } } }
+	local banks = voices.load(Dir)
+	check(voices.store(banks, 5, 3, voice, ops3) and voices.store(banks, 5, 7, voice, ops7)
+	      and voices.store(banks, 5, 9, voice, nil), "voices.store: three voices, two with an extension")
+	check(exists(Dir .. "/000005_user.syx") and exists(Dir .. "/000005_user.ops.lua"), "the bank and its sidecar written")
+	local syx = read(Dir .. "/000005_user.syx")
+	check(syx and #syx == voices.FileSize, "the .syx: a plain DX7 bank")
+
+	banks = voices.load(Dir)
+	check(same(voices.get_ext(banks, 5, 3), patch.ops_to_ext(ops3))
+	      and same(voices.get_ext(banks, 5, 7), patch.ops_to_ext(ops7)), "reloaded: each voice's extension, byte for byte")
+	check(voices.get_ext(banks, 5, 9) == nil and voices.get_ext(banks, 5, 1) == nil
+	      and voices.get_ext(banks, 6, 3) == nil, "voices without one: none")
+	local t = loadstring(read(Dir .. "/000005_user.ops.lua"))()
+	check(t[3][1].wave == "W5" and t[3][4].centre == 3 and t[7][6].tx81z.range == 3 and t[9] == nil,
+	      "the sidecar: Lua, by voice and operator")
+
+	check(voices.store(banks, 5, 3, voice, {}), "voice 3 stored again without")
+	banks = voices.load(Dir)
+	check(voices.get_ext(banks, 5, 3) == nil and voices.get_ext(banks, 5, 7) ~= nil, "taken out of the sidecar; the rest kept")
+	check(voices.store(banks, 5, 7, voice, nil) and not exists(Dir .. "/000005_user.ops.lua"),
+	      "the last one out: the sidecar removed")
+	banks = voices.load(Dir)
+	check(voices.get_ext(banks, 5, 7) == nil and #banks.log == 0, "no sidecar, nothing logged")
+
+	-- sidecars without their bank, and entries that are not valid
+	write(Dir .. "/000005_user.ops.lua", 'return { [2] = { [1] = { wave = "nope" } }, [40] = {},'
+	      .. ' [3] = { [2] = { wave = "W8" } } }')
+	write(Dir .. "/000005_other.ops.lua", "return { [1] = { [1] = { wave = \"W2\" } } }")
+	write(Dir .. "/000009_lonely.ops.lua", "return {}")
+	write(Dir .. "/000005_user.ops.lua.bak", "")
+	banks = voices.load(Dir)
+	local logged = table.concat(banks.log, "\n")
+	check(logged:match("000005_other%.ops%.lua: no bank") and logged:match("000009_lonely%.ops%.lua: no bank"),
+	      "a sidecar without its bank: logged, ignored")
+	check(voices.get_ext(banks, 5, 1) == nil, "another name's sidecar: not read")
+	check(same(voices.get_ext(banks, 5, 3), patch.ops_to_ext { [2] = { wave = "W8" } }), "the valid entries read")
+	logged = table.concat(banks.log, "\n")
+	check(voices.get_ext(banks, 5, 2) == nil and logged:match("voice 2: .*nope") and logged:match("%[40%]: not a voice"),
+	      "entries not valid: logged, left out")
+	write(Dir .. "/000005_user.ops.lua", "return {")
+	banks = voices.load(Dir)
+	check(voices.get_ext(banks, 5, 3) == nil and table.concat(banks.log, "\n"):match("000005_user%.ops%.lua"),
+	      "a sidecar that does not load: logged, a DX7 bank")
+	clean()
+	voices.Dir = saved_dir
+
+	-- through synth.lua, in a bank of the real directory
+	local Bank = voices.MaxBank - 1
+	local saved = ffi.new("uint8_t[156]")
+	N.md_tg_voice(1, saved)
+	synth.voice_load(1, saved)
+	synth.set_wave(1, 2, "odd", { amount = 40 })
+	synth.voice_set(1, "op5.eg_shift", 2)
+	local ext = synth.voice_ext(1)
+	local stored = ffi.new("uint8_t[54]")
+	ffi.copy(stored, ext, 54)
+	check(synth.store_voice(1, Bank, 7), "synth.store_voice: a voice with an extension")
+	local files = {}
+	for name in lfs.entries(voices.Dir) do
+		if name:match(("^%06d_"):format(Bank)) then files[#files + 1] = name end
+	end
+	table.sort(files)
+	check(#files == 2 and files[1]:match("%.ops%.lua$") and files[2]:match("%.syx$"), "its bank and sidecar")
+	synth.voice_load(1, saved)
+	check(not select(2, synth.voice_ext(1)), "a voice load: no extension")
+	synth.bank_select(1, Bank)
+	synth.program_change(1, 6)
+	check(same(synth.voice_ext(1), stored), "a program change: the voice's extension again")
+	check(synth.wave(1, 2) == "odd" and synth.voice_get(1, "op5.eg_shift") == 2, "its wave and EG shift")
+	synth.program_change(1, 5)
+	check(not select(2, synth.voice_ext(1)), "another voice of the bank: none")
+	for _, name in ipairs(files) do os.remove(voices.Dir .. "/" .. name) end
+	synth.voice_load(1, saved)
+
+	log("hash " .. h:hex())
+	return failed == 0
+end
+
+return M

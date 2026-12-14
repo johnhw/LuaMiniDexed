@@ -498,15 +498,40 @@ local f32buf = ffi.new("float[1]")
 local function f32(x) f32buf[0] = x; return f32buf[0] end
 local FixedMultiplier = { [0] = 1, 10, 100, 1000 }
 
+-- The wave (stepping through waves.List), and its parameters p1 and p2
+-- (named, and held to the range, as the operator's wave has them)
+local function op_wave_param(tg, op, param)
+	local waves = require "waves"
+	local p = M.OPParameters[param]
+	if param == "wave" then
+		local w = waves.find(S.voice_get(tg, ("op%d.wave"):format(op)))
+		return { min = 1, max = #waves.List, step = 1 }, waves.index_of(w and w.id or -1) or 1,
+		       function(i) return waves.List[i] and waves.List[i].id or 0 end
+	end
+	local w = waves.find(S.voice_get(tg, ("op%d.wave"):format(op)))
+	local prm = waves.param(w, param == "p1" and 1 or 2)
+	if not prm then return p end
+	return { min = prm.min or 0, max = prm.max, step = 1, label = prm.label }
+end
+
 function H.op(event)
 	local tg = this_tg()
 	local op = s.stack[s.depth - 1].parameter
 	local param = s.parameter
 	local p = M.OPParameters[param]
 	local path = ("op%d.%s"):format(op, param)
-	learn.target { path = ("tg%d.%s"):format(tg, path), name = ("TG%d OP%d %s"):format(tg, op, item_name()) }
-	local value = edit(event, p, S.voice_get(tg, path),
-		function(v) S.voice_set(tg, path, v) end, op_shortcut)
+	local index, to_id
+	if param == "wave" or param == "p1" or param == "p2" then p, index, to_id = op_wave_param(tg, op, param) end
+	local name = p.label or item_name()
+	learn.target { path = ("tg%d.%s"):format(tg, path), name = ("TG%d OP%d %s"):format(tg, op, name) }
+	local value, step_at		-- (the wave: its id, and its place in the list)
+	if to_id then
+		step_at = edit(event, p, index, function(v) S.voice_set(tg, path, to_id(v)) end, op_shortcut)
+		value = step_at and to_id(step_at)
+	else
+		value = edit(event, p, S.voice_get(tg, path),
+			function(v) S.voice_set(tg, path, v) end, op_shortcut)
+	end
 	if not value then return end
 
 	local text
@@ -543,8 +568,9 @@ function H.op(event)
 	else
 		text = format_value(M.OPParameters, param, value)
 	end
+	value = step_at or value
 
-	display("OP" .. op, item_name(), text, value > p.min, value < p.max)
+	display("OP" .. op, name, text, value > p.min, value < p.max)
 end
 
 -- Overwrite ("overwrite") or save as the default ("default"): at once, showing the

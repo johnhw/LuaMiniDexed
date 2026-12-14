@@ -96,6 +96,15 @@ public:
 		m_SpinLock.Release ();
 	}
 
+	// An operator's table (Dexed::setOpTable), under the lock: the chunk
+	// rendering holds it, so once this returns no block reads the old one
+	void setOpTable (uint8_t op, int8_t slot)
+	{
+		m_SpinLock.Acquire ();
+		Dexed::setOpTable (op, slot);
+		m_SpinLock.Release ();
+	}
+
 	// nDelay frames after the start of the next chunk (to the nearest
 	// 64-frame block); 0: at once
 	void keyup (int16_t pitch, unsigned nDelay = 0)

@@ -37,7 +37,7 @@ for t in "$TESTS"/lua/*.lua; do
 	[ "$name" == hash ] && continue		# a helper
 	printf "test %s\nquit 0\n" "$name" > "$OUT/test-$name.cmd"
 	# these tests make scripts, handlers, settings files, sources and tasks fail on purpose
-	errors_ok=; case $name in hooks|configlua|modmatrix|tempo) errors_ok=1 ;; esac
+	errors_ok=; case $name in hooks|configlua|modmatrix|tempo|sidecar) errors_ok=1 ;; esac
 	run "test $name" env LUA_ERRORS_OK=$errors_ok "$TESTS/run-qemu.sh" -t 120 "$OUT/test-$name.cmd"
 	sed -n "s/^.*lua: \(test $name: hash .*\)$/\1/p" "$OUT/test-$name.log" | tr -d '\r' > "$OUT/test-$name.hash"
 	run "test $name" expect "test-$name" "$OUT/test-$name.hash" "test $name"

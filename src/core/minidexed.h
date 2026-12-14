@@ -134,6 +134,13 @@ public:
 	void SetOpExt (unsigned nTG, unsigned nOp, const uint8_t *pExt);
 	void GetOpExt (unsigned nTG, unsigned nOp, uint8_t *pExt);
 	void SetOpAmountOffset (unsigned nTG, unsigned nOp, int nOffset);
+	// The harmonic tables (FmOpKernel::build_table; notes/waveforms-plan.md
+	// §4.4): which an operator plays (-1: none; LoadVoice resets it), and
+	// one built: true, or false if the kernel refuses, or an operator of
+	// any TG plays the slot (it would hear it rewritten)
+	void SetOpTable (unsigned nTG, unsigned nOp, int nSlot);
+	int GetOpTable (unsigned nTG, unsigned nOp);
+	bool BuildWaveTable (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount);
 
 	// The longest audio chunk so far, in microseconds; the time it may take
 	// is ChunkSize / 2 frames

@@ -17,7 +17,7 @@ W1, with every new feature off, is today's operator. A voice with every operator
 that way renders exactly as today, sample for sample. DX7 voices, banks and SysEx are
 unchanged.
 
-Steps 1–5 (§9) are done; the rest is not implemented yet. (This plan replaces
+Steps 1–6 (§9) are done; the rest is not implemented yet. (This plan replaces
 `algorithms-plan.md`, which is shelved.)
 
 The earlier version of this plan covered W1–W8 only. Its engine work (§4.1, §4.3) stands.
@@ -699,12 +699,55 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
    - In-kernel: velocity moves a note's amount as §2.2 says; modulation leaves the
      stored voice unchanged.
    - The load gate.
-6. **Harmonic tables on msfa:**
-   - `md_wave_table`, the slot cache (§4.4), and the built-in tables in `waves.lua`;
-   - `waves.define` and the bank sidecars (§6.3).
-   - **Tests:** a table's harmonics with an FFT; a slot reused only after its block; a
-     script's wave released with its script; a sidecar round trip.
-   - The load gate, with many different tables at once (the cache).
+6. **Harmonic tables on msfa (done)**, as `synth-dexed-tables.diff`, and the bank
+   sidecars:
+   - **The engine:** `FmOpKernel::build_table(slot, amps, phases, n)` makes one cycle of
+     1024 points in the sine table's form (a delta, then the value; Q24), scaled to a
+     peak of 1, into one of 32 static slots (256 KB). `Dexed` keeps a slot per operator
+     (`setOpTable`; -1 none, and a voice load sets -1), each note puts the slot's table
+     into `FmOpParams` when the wave is 16 or more, and `compute_wave`/`compute_fb_wave`
+     run the table kernel, a scalar loop as `Sin::lookup` (NEON can't gather). A table
+     wave without a table plays the sine, sample for sample.
+   - **Freeing needs no wait:** the chunk's rendering holds the TG's lock, and
+     `setOpTable` takes it, so once an operator has let a slot go no block reads it.
+     `md_wave_table` refuses a slot any operator of any TG plays, so a played table is
+     never rewritten.
+   - **The natives:** `md_wave_table`, `md_wave_table_slots`, `md_op_table`,
+     `md_op_table_get`; the test kernels take a slot.
+   - **`waves.lua`:** the table waves `all`, `odds`, `evens` (16–18: slope 0–99,
+     default 50; count 1–16, the highest harmonic, default 8) and `res` (19: centre
+     1–16, default 4; width 1–99 in tenths of a harmonic, default 20). Parameters may
+     have a `min`. `waves.assign(tg, op, ext)`, which `synth.lua` calls whenever it
+     sets an extension, gives the operator the slot of its wave and parameters: one
+     already built (shared), else a slot never used, else the one unused longest that
+     no operator plays. With every slot played the operator plays a sine, logged once.
+   - **`waves.define(name, harmonics, params, label)`** (ids 64–127): defining again
+     keeps the id and rebuilds for the operators on it; the wave goes with its script
+     (`hooks.on_release`), its operators then playing a sine.
+   - **`synth.set_wave(tg, op, wave, params)` and `synth.wave(tg, op)`.**
+   - **The menus:** the operator page's Amount item became the wave's P1 and P2 items,
+     named and ranged as the wave's parameters ("Slope", "Count"; "Amount" for a
+     blend), and Wave steps through the catalogue's waves rather than every id.
+   - **Sidecars (§6.3):** `voices.load` finds `NNN_name.ops.lua` beside its bank (a
+     sidecar of another name, or without a bank, is logged and ignored); it is read when
+     first asked for (`voices.get_ext`), and an entry that is not valid is logged and
+     left out. A program change loads a voice's entry; `synth.store_voice` writes the
+     voice's extension into its bank's sidecar (and takes it out for a voice without
+     one, removing the file with the last), saying so if it can't.
+   - **Tests:** the host test builds four tables (a slope, odd harmonics with phases,
+     the 3rd alone, 16 equal) and checks each as a carrier, modulated, with feedback,
+     and by DFT (its harmonics at their amplitudes, no others), and the builder's
+     refusals; `tests/host/tx81z` checks a note on a table wave. `tests/lua/wavetables.lua`
+     checks the same on the NEON build, the catalogue's harmonics, the cache (sharing,
+     a played slot never rebuilt, a voice load, every slot played, least recently used),
+     `waves.define` and its release, voice tables and a note on each wave.
+     `tests/lua/sidecar.lua`: a round trip through `voices.store` and a reload, entries
+     taken out, sidecars without their bank, entries not valid, and through
+     `synth.store_voice` and a program change.
+   - **Different from the plan:** no "wait a block" before a slot is reused (the lock
+     does it); the series' count is the highest harmonic, not the number of terms, so
+     that no table goes past the 16th; the scripts' waves are table waves only.
+   - **The load gate:** LOADFIGURES (to be measured on the Pi)
 7. **SysEx** (§7): the four messages and dumps out.
    - **Tests:** a DX7 dump followed by an extension, the reverse order (the extension
      is reset, as the rule says), the parameter change, and the request and reply.
@@ -744,7 +787,8 @@ The total is roughly 7–9 days.
 - **Whether the amount's velocity response feels right as a straight line**, or wants
   a curve. That's a one-line change in the engine's amount table, so step 5 decides it
   by playing.
-- **Is 32 slots the right table cache on a Pi 3 at 8 TGs?** Step 6 measures it.
+- **Is 32 slots the right table cache on a Pi 3 at 8 TGs?** Step 6 measured a Pi 4
+  only.
 
 ## 11. Later, not in this plan
 

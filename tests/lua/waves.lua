@@ -68,7 +68,7 @@ function M.run(log)
 	local Tolerance = 2e-4		-- the NEON kernel's polynomial sine (about 4e-5)
 	for w = 0, 7 do
 		local name = "W" .. (w + 1)
-		kernel(w, 0, nil, 0, One / Block, One, out)
+		kernel(w, 0, -1, nil, 0, One / Block, One, out)
 		check(error_of(w, false, 1) < Tolerance, name .. ": a cycle, as a carrier")
 		local peak = 0
 		for i = 0, Block - 1 do peak = math.max(peak, math.abs(out[i])) end
@@ -80,7 +80,7 @@ function M.run(log)
 			end
 			check(silent, name .. ": the second half silent")
 		end
-		kernel(w, 0, input, 0, One / Block, One / 2, out)
+		kernel(w, 0, -1, input, 0, One / Block, One / 2, out)
 		check(error_of(w, true, 0.5) < Tolerance, name .. ": modulated, at half gain")
 	end
 
@@ -98,7 +98,7 @@ function M.run(log)
 			for i = 0, 8191 do peak = math.max(peak, math.abs(blend(w, x, i / 8192))) end
 			local name = ("%s %d"):format(({ "even", "odd", "rich" })[w - 7], amount)
 			for _, modulated in ipairs { false, true } do
-				kernel(w, amount, modulated and input or nil, 0, One / Block, One, out)
+				kernel(w, amount, -1, modulated and input or nil, 0, One / Block, One, out)
 				local worst = 0
 				for i = 0, Block - 1 do
 					local t = i / Block + (modulated and input[i] / One or 0)
@@ -111,9 +111,9 @@ function M.run(log)
 
 	-- a blend at amount 0, and waves no one has: the sine, the same samples
 	local sine = ffi.new("int32_t[?]", Block)
-	kernel(0, 0, input, 12345, One / Block, One, sine)
+	kernel(0, 0, -1, input, 12345, One / Block, One, sine)
 	for _, w in ipairs { { 8, 0 }, { 10, 0 }, { 11, 50 }, { 16, 0 }, { 64, 0 }, { 127, 0 }, { 300, 0 } } do
-		kernel(w[1], w[2], input, 12345, One / Block, One, out)
+		kernel(w[1], w[2], -1, input, 12345, One / Block, One, out)
 		local same = true
 		for i = 0, Block - 1 do
 			if out[i] ~= sine[i] then same = false end
