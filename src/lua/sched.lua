@@ -32,9 +32,7 @@ local hooks = require "hooks"
 
 local M = {}
 
-local function log(fmt, ...)
-	print("sched: " .. fmt:format(...))
-end
+local log = require("util").logger("sched")
 
 local Sched = {}
 Sched.__index = Sched

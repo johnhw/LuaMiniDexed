@@ -59,8 +59,6 @@ local schema = require "configschema"
 M.sections, M.schema = schema.sections, schema.schema
 local U32 = 4294967295
 
-M.LuaMaxInstructions = 10000000	-- then the file is stopped
-
 M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }	-- (md_log_level)
 M.ReverbTypes = { plate = 0, dattorro = 1 }		-- (reverb.type, fx.lua)
 -- An encoder's resolution: the transitions of its two pins in a detent
@@ -76,19 +74,8 @@ local Limits = { "ThruRoutes", "MaxEncoders", "MaxRouteSteps" }
 ---------------------------------------------------------------------------
 -- Checking values
 
-local function copy(v)
-	if type(v) ~= "table" then return v end
-	local t = {}
-	for k, x in pairs(v) do t[k] = copy(x) end
-	return t
-end
-
-local function same(a, b)
-	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
-	for k, v in pairs(a) do if not same(v, b[k]) then return false end end
-	for k in pairs(b) do if a[k] == nil then return false end end
-	return true
-end
+local util = require "util"
+local copy, same, lookup, set = util.copy, util.same, util.lookup, util.put
 
 local function whole(v)
 	return type(v) == "number" and v == math.floor(v) and v >= -U32 and v <= U32
@@ -400,15 +387,6 @@ local function new_env()
 	return env
 end
 
-local function lookup(root, path)
-	local v = root
-	for part in path:gmatch("[%w_]+") do
-		if type(v) ~= "table" then return nil end
-		v = v[part]
-	end
-	return v
-end
-
 -- The paths of the file's values that are not settings
 local function unknown(root, known)
 	local found = {}
@@ -456,19 +434,7 @@ local function run(path, platform)
 	for k, v in pairs(platform or {}) do pf[k] = v end
 	return datafile.run(text, path, new_env(), {
 		lib = { platform = pf },
-		max_instructions = M.LuaMaxInstructions,
 	})
-end
-
--- The resolved settings from the file's table (nil: all defaults). Appends
--- a line to warnings for each value that was not used.
-local function set(root, path, value)
-	local t = root
-	for part in path:gmatch("([%w_]+)%.") do
-		t[part] = t[part] or {}
-		t = t[part]
-	end
-	t[path:match("([%w_]+)$")] = value
 end
 
 -- Each display's size in characters when display.columns or .rows is nil:

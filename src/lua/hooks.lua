@@ -81,9 +81,7 @@ M.lists = lists
 local watchers = {}
 local seq = 0
 
-local function log(fmt, ...)
-	print("hooks: " .. fmt:format(...))
-end
+local log = require("util").logger("hooks")
 
 local function changed(point)
 	local w = watchers[point]

@@ -13,7 +13,7 @@
 -- Built in (amount: its default):
 --   mute, mute_on, mute_off      the output (a full reset or System Reset
 --                                unmutes)
---   volume_up, volume_down (8)   master volume, of 127
+--   volume_up, volume_down (synth.VolumeStep, 8)   master volume, of 127
 --   volume (1)                   encoder: steps x amount
 --   tune_up, tune_down (1)       tune offset (every TG), cents
 --   tune (1)                     encoder: steps x amount cents
@@ -50,9 +50,7 @@ local M = {}
 local N = native
 local list = {}			-- name -> { fn, owner }
 
-local function clamp(v, lo, hi)
-	return v < lo and lo or v > hi and hi or v
-end
+local clamp = require("util").clamp
 
 function M.parse(spec)
 	if type(spec) ~= "string" then return nil end
@@ -204,8 +202,8 @@ builtin = {
 	mute = function() N.md_mute(N.md_mute(-1) == 1 and 0 or 1) end,
 	mute_on = function() N.md_mute(1) end,
 	mute_off = function() N.md_mute(0) end,
-	volume_up = function(a) volume(a or 8) end,
-	volume_down = function(a) volume(-(a or 8)) end,
+	volume_up = function(a) volume(a or require("synth").VolumeStep) end,
+	volume_down = function(a) volume(-(a or require("synth").VolumeStep)) end,
 	volume = function(a, steps) volume((steps or 1) * (a or 1)) end,
 	tune_up = function(a) tune(a or 1) end,
 	tune_down = function(a) tune(-(a or 1)) end,

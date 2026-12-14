@@ -33,7 +33,6 @@ local M = {}
 
 M.Banks = 128			-- performance banks
 M.PerBank = 128			-- performances in a bank
-M.MaxInstructions = 10000000	-- a file that runs longer is stopped (as the settings)
 M.Dir = "SD:/performance"
 M.DefaultFile = "SD:/performance.lua"
 M.DefaultName = "Default"
@@ -203,28 +202,11 @@ function M.from_number(s, n)
 	return n
 end
 
--- The value at path ("pitch_bend.range") in t, or nil
-function M.lookup(t, path)
-	local v = t
-	for part in path:gmatch("[%w_]+") do
-		if type(v) ~= "table" then return nil end
-		v = v[part]
-	end
-	return v
-end
-local lookup = M.lookup
-
--- Sets the value at path in t, making the groups it needs
-function M.put(t, path, v)
-	local group, key = path:match("^([%w_]+)%.([%w_]+)$")
-	if group then
-		t[group] = t[group] or {}
-		t[group][key] = v
-	else
-		t[path] = v
-	end
-end
-local put = M.put
+-- The value at path ("pitch_bend.range") in t, or nil; and setting it,
+-- making the groups it needs (util.lua)
+local util = require "util"
+M.lookup, M.put = util.lookup, util.put
+local lookup, put, same = util.lookup, util.put, util.same
 
 -- One setting from a file's table, checked, or the default; a warning
 -- ("tg[2].pan") for one that was not used as given
@@ -307,8 +289,7 @@ end
 
 -- Runs a performance file's text. Returns its table, or nil and an error.
 function M.run(text, name)
-	-- a file that loops is stopped in tens of ms, not by the watchdog (1 s)
-	return datafile.run(text, name or "performance", {}, { max_instructions = M.MaxInstructions })
+	return datafile.run(text, name or "performance", {})	-- (stopped if it loops)
 end
 
 -- Loads a performance file: perf, has_channels; or nil and an error (the
@@ -321,13 +302,6 @@ function M.load(path, tg_count)
 	if not root then return nil, err end
 	local p, has_channels = M.parse(root, tg_count)
 	return p, has_channels
-end
-
-local function same(a, b)
-	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
-	for k, v in pairs(a) do if not same(v, b[k]) then return false end end
-	for k in pairs(b) do if a[k] == nil then return false end end
-	return true
 end
 
 -- [(key, value or { (key, value) })] in schema order, a group's settings

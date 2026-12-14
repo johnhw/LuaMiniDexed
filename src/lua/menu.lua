@@ -735,7 +735,7 @@ function H.perf_bank(event)
 end
 
 function H.master_volume(event)
-	local step_size = 8
+	local step_size = S.VolumeStep
 	local value = S.master_volume_step(0)
 	if event == Update or event == UpdateParameter then
 		-- nothing

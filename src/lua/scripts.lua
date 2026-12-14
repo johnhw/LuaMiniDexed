@@ -70,9 +70,7 @@ local loaded = {}		-- name -> { name, source, exports }
 local order = {}		-- names, in load order
 M.loaded = loaded
 
-local function log(fmt, ...)
-	print("scripts: " .. fmt:format(...))
-end
+local log = require("util").logger("scripts")
 
 local function valid_name(name)
 	return type(name) == "string" and #name > 0 and #name <= 32

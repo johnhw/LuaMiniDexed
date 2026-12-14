@@ -78,9 +78,7 @@ M.Control = {
 local C = M.Control
 local md_tg_control = N.md_tg_control
 
-local function log(fmt, ...)
-	print("midi: " .. fmt:format(...))
-end
+local log = require("util").logger("midi")
 
 -- C's maplong (integer division truncates toward zero)
 local function maplong(x, in_min, in_max, out_min, out_max)
@@ -744,6 +742,13 @@ local function data_bytes(status)
 	return 0
 end
 
+-- The length of a message of status given as numbers (midi.play,
+-- midi.input): its data bytes and the status; 3 if it has no fixed length
+local function length(status)
+	local d = data_bytes(status)
+	return d and d + 1 or 3
+end
+
 -- After a point's hooks: a message a hook changed into one that is not
 -- (a data byte over 127, a status without its bytes) is put back as it
 -- came and reported: a filter gone wrong is no reason for silence, nor for
@@ -806,9 +811,7 @@ end
 local play_buf = ffi.new("uint8_t[3]")
 function M.play(status, d1, d2, delay_ms)
 	play_buf[0], play_buf[1], play_buf[2] = status, d1 or 0, d2 or 0
-	local n = 3
-	local kind = rshift(status, 4)
-	if kind == ProgramChange or kind == ChannelAftertouch then n = 2 end
+	local n = length(status)
 	if delay_ms and delay_ms > 0 then
 		play_delay = floor(delay_ms * 1000 + 0.5)
 		local ok, err = pcall(base, "script", play_buf, n, 0)
@@ -872,9 +875,7 @@ function M.input(device, status, d1, d2)
 		ffi.copy(data, status, n)
 		return message(device or "virtual", data, n, 0, true)
 	end
-	local kind = rshift(status, 4)
-	local n = (kind == ProgramChange or kind == ChannelAftertouch) and 2
-		  or (status == SystemReset and 1) or 3
+	local n = length(status)
 	input_depth = input_depth + 1
 	local data = input_bufs[input_depth]
 	if not data then

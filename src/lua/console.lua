@@ -17,7 +17,7 @@ local midi = require "midi"
 
 local M = {}
 
-local ScriptDir = "SD:/test/"
+M.ScriptDir = "SD:/test/"	-- where command files and .syx files are, unless a path is given
 M.DefaultMIDIDevice = "umidi1"	-- inject's device when none is named
 
 local readbuf = ffi.new("uint8_t[256]")
@@ -29,9 +29,7 @@ local function clock_us()
 	return tonumber(native.md_clock_us())
 end
 
-local function log(fmt, ...)
-	print(fmt:format(...))
-end
+local log = require("util").logger()
 
 -- Queues lines to run; at the front (before the lines already waiting)
 -- for scripts started with "run", so they run before what follows them
@@ -44,7 +42,7 @@ local function queue(lines, at_front)
 end
 
 local function read_script(name)
-	local path = name:find(":") and name or ScriptDir .. name
+	local path = name:find(":") and name or M.ScriptDir .. name
 	local f, err = io.open(path, "r")
 	if not f then return nil, err end
 	local lines = {}
@@ -129,7 +127,7 @@ end, "[DEVICE] HEX...", "inject a MIDI message (default device: console.DefaultM
 commands.sysex = { function(args)
 	local name, device = args[1], args[2] or M.DefaultMIDIDevice
 	if not name then return nil, "usage: sysex FILE [DEVICE]" end
-	local path = name:find(":") and name or ScriptDir .. name
+	local path = name:find(":") and name or M.ScriptDir .. name
 	local f, err = io.open(path, "rb")
 	if not f then return nil, err end
 	local data = f:read("*a")
@@ -145,7 +143,7 @@ commands.sysex = { function(args)
 		count = count + 1
 	end
 	log("sysex: %d messages from %s", count, path)
-end, "FILE [DEVICE]", "inject the SysEx messages of a .syx file (relative to " .. ScriptDir .. ")" }
+end, "FILE [DEVICE]", "inject the SysEx messages of a .syx file (relative to console.ScriptDir, SD:/test/)" }
 
 commands.wait = { function(args)
 	local ms = tonumber(args[1])
@@ -352,8 +350,8 @@ commands.latency = { function(args)
 	end
 	log("latency: %s", midi.latency_report())
 	local l = main.loop
-	log("main loop: %d ticks, longest gap %d us (%d over 5 ms), longest tick %d us",
-	    l.ticks, l.max_gap, l.gaps_over_5ms, l.max_tick)
+	log("main loop: %d ticks, longest gap %d us (%d over %d us), longest tick %d us",
+	    l.ticks, l.max_gap, l.long_gaps, main.LongGap, l.max_tick)
 end, "[reset]", "note latency of the notes Lua played" }
 
 commands.gen = { function(args)
@@ -507,7 +505,7 @@ commands.run = { function(args)
 	local lines, err = read_script(args[1])
 	if not lines then return nil, err end
 	queue(lines, true)
-end, "FILE", "run a command file (relative to " .. ScriptDir .. ")" }
+end, "FILE", "run a command file (relative to console.ScriptDir, SD:/test/)" }
 
 commands.test = { function(args)
 	local name = args[1]

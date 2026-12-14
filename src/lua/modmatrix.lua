@@ -76,9 +76,8 @@ M.Owner = "modmatrix"		-- the curves' and hooks' owner
 
 local floor, sin, pi, abs, huge = math.floor, math.sin, math.pi, math.abs, math.huge
 
-local function log(fmt, ...)
-	print("modmatrix: " .. fmt:format(...))
-end
+local util = require "util"
+local log, copy = util.logger("modmatrix"), util.copy
 
 local Named = { mod_wheel = 1, breath = 2, foot = 4, expression = 11 }
 local Shapes = { sine = true, triangle = true, saw = true, square = true, random = true,
@@ -104,13 +103,6 @@ local sources = {}		-- [name] = a script's source: { name, fn, owner, max_us, of
 for ch = 1, 16 do
 	cc_ch[ch] = {}
 	last_ch[ch] = { aftertouch = 0, pitchbend = 0, velocity = 0, note = 0 }
-end
-
-local function copy(v)
-	if type(v) ~= "table" then return v end
-	local t = {}
-	for k, x in pairs(v) do t[k] = copy(x) end
-	return t
 end
 
 ---------------------------------------------------------------------------

@@ -49,7 +49,7 @@ M.sections = {
 --              channels choices those it may be); "ip" (a string
 --              "a.b.c.d" or { a, b, c, d }); "cc_map" (midi.cc);
 --            "thru", "route", "buttons", "encoders" (the lists below);
---            "cents" (-2400..2400)
+--            "modules" (module constants)
 --   default: nil means none (no pin, no address: the hardware is not
 --            there) or, where the comment says, one the platform decides;
 --            a table is copied for each load
@@ -151,12 +151,12 @@ M.schema = {
 	{ "midi.ignore_all_notes_off",		"bool",   false },
 	{ "midi.auto_voice_dump_on_pc",		"bool",   false },
 	{ "midi.headerless_sysex_voices",	"bool",   false },
+	{ "midi.program_out",			"string", nil,		"a device (e.g. \"ttyS1\") that voice changes made in the menus go out of, as bank select and program change; nil: not sent" },
 	{ "midi.cc",				"cc_map", CC_MAP,	"what each CC (0-119) does, [CC] = what: a TG setting (\"cutoff\", \"pitch_bend.range\"; lua/midi.lua CCTargets) on the TGs of the CC's channel; \"tg3.volume\" (TG 3's) or \"all.expression\" (every TG's) or an effect's (\"reverb.size\") on any channel a TG listens to; \"action:NAME\" or a button { click = \"action\", long_press = ... } on controls.midi_channel" },
 	{ "tempo.bpm",				"real",   120,		"beats a minute of the internal clock", min = 20, max = 300 },
 	{ "tempo.source",			"choice", "auto",	"what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)", choices = { "auto", "internal", "midi" } },
 	{ "tempo.swing",			"number", 50,		"% of each pair of 1/8, 1/16 or 1/32 steps the first takes: 50 is straight, 67 a triplet feel", min = 50, max = 75 },
 	{ "tempo.clock_out",			"string", nil,		"a device (e.g. \"ttyS1\") the internal clock goes out of: 24 clocks a beat, start, stop and continue; nil: not sent" },
-	{ "midi.program_out",			"string", nil,		"a device (e.g. \"ttyS1\") that voice changes made in the menus go out of, as bank select and program change; nil: not sent" },
 
 	{ "performance.select_channel",		"channel", "off",	"program changes on this channel select performances (off: they select voices)" },
 	{ "performance.select_to_load",		"bool",   false,	"the menu loads a performance only when it is selected" },

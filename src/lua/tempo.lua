@@ -68,9 +68,7 @@ M.Sources = { "auto", "internal", "midi" }
 local Clock, Start, Continue, Stop, SongPosition = 0xF8, 0xFA, 0xFB, 0xFC, 0xF2
 local floor, ceil = math.floor, math.ceil
 
-local function log(fmt, ...)
-	print("tempo: " .. fmt:format(...))
-end
+local log = require("util").logger("tempo")
 
 local Tempo = {}
 Tempo.__index = Tempo

@@ -65,9 +65,7 @@ local voice_buf = ffi.new("uint8_t[156]")
 local engine_buf = ffi.new("char[512]")
 local dump_buf = ffi.new("uint8_t[163]")
 
-local function clamp(v, lo, hi)
-	return v < lo and lo or v > hi and hi or v
-end
+local clamp = require("util").clamp
 
 local function int(v)			-- as passed to an int parameter
 	v = tonumber(v) or 0
@@ -529,7 +527,9 @@ M.defaults = {
 }
 
 -- The master volume in steps of 1/127 (0..127): moved by delta (0: only
--- read) and returned. The engine squares it for loudness.
+-- read) and returned. The engine squares it for loudness. M.VolumeStep:
+-- the menu's step, and volume_up's and volume_down's (actions.lua).
+M.VolumeStep = 8
 function M.master_volume_step(delta)
 	local v = require("curves").setting("master_volume") or 0
 	v = math.floor(v * 127 + 0.5)

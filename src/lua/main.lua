@@ -178,7 +178,8 @@ M.boot = {
 	end },
 	{ "network", function(cfg)	-- once the start-up performance plays: USB
 		-- and Wi-Fi take a second each to start, which would hold up the
-		-- first notes. USB first (the Pi 3's Ethernet is on USB).
+		-- first notes. USB first (the Pi 3's Ethernet is on USB). Without
+		-- a performance applied, after M.NetworkDelay ms.
 		local native = require "native"
 		local started = false
 		local function start()
@@ -192,7 +193,7 @@ M.boot = {
 			net.start(cfg)
 		end
 		hooks.on("performance.applied", start)
-		sched.after(3000, start)	-- if no performance is applied
+		sched.after(M.NetworkDelay, start)
 	end },
 	{ "console", function()
 		console.start()
@@ -219,6 +220,8 @@ M.boot = {
 		end
 	end },
 }
+
+M.NetworkDelay = 3000
 
 -- SD:/lua/startup.lua, if it exists, runs before the boot steps: it may
 -- change them (M.boot). An error in it is logged and the boot goes on.
@@ -254,14 +257,16 @@ function M.start()
 end
 
 -- Main loop timing, in microseconds: the longest gap between two ticks
--- (time spent outside Lua) and the longest tick
+-- (time spent outside Lua), how many gaps were over M.LongGap, and the
+-- longest tick
 local native = require "native"
-M.loop = { ticks = 0, max_gap = 0, max_tick = 0, gaps_over_5ms = 0 }
+M.LongGap = 5000
+M.loop = { ticks = 0, max_gap = 0, max_tick = 0, long_gaps = 0 }
 local loop = M.loop
 local last_end = 0
 
 function M.reset_loop()
-	loop.ticks, loop.max_gap, loop.max_tick, loop.gaps_over_5ms = 0, 0, 0, 0
+	loop.ticks, loop.max_gap, loop.max_tick, loop.long_gaps = 0, 0, 0, 0
 end
 
 local call = fault.call
@@ -271,7 +276,7 @@ function M.tick()
 	if last_end > 0 then
 		local gap = t0 - last_end
 		if gap > loop.max_gap then loop.max_gap = gap end
-		if gap > 5000 then loop.gaps_over_5ms = loop.gaps_over_5ms + 1 end
+		if gap > M.LongGap then loop.long_gaps = loop.long_gaps + 1 end
 	end
 	call("events", events.drain)
 	call("sched", sched.run)	-- timed tasks (sched.lua)

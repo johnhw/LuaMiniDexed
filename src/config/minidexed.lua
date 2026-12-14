@@ -103,6 +103,7 @@ midi = {
 	ignore_all_notes_off = false,
 	auto_voice_dump_on_pc = false,
 	headerless_sysex_voices = false,
+	program_out = nil,                   -- a device (e.g. "ttyS1") that voice changes made in the menus go out of, as bank select and program change; nil: not sent
 	-- what each CC (0-119) does, [CC] = what: a TG setting ("cutoff", "pitch_bend.range"; lua/midi.lua CCTargets) on the TGs of the CC's channel; "tg3.volume" (TG 3's) or "all.expression" (every TG's) or an effect's ("reverb.size") on any channel a TG listens to; "action:NAME" or a button { click = "action", long_press = ... } on controls.midi_channel
 	cc = {
 		[0] = "bank_msb",
@@ -134,7 +135,6 @@ midi = {
 		[91] = "reverb_send",
 		[94] = "detune",
 	},
-	program_out = nil,                   -- a device (e.g. "ttyS1") that voice changes made in the menus go out of, as bank select and program change; nil: not sent
 }
 
 -- Tempo (lua/tempo.lua): the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm

@@ -11,15 +11,16 @@
 --   sound.sample_rate = 44100              sound = { device = "i2s" },
 --                                         }
 --
--- opts.max_instructions stops a file that runs too long (it runs in the
--- interpreter, where the count holds). Without it the Lua watchdog
--- (Step 8) is the limit.
+-- A file that runs more than opts.max_instructions (default
+-- M.MaxInstructions; false: no limit but the Lua watchdog) is stopped: it
+-- runs in the interpreter, where the count holds, and a file that loops is
+-- stopped in tens of ms.
 --
 -- datafile.serialize(value, indent) writes a value back as Lua source.
 
 local M = {}
 
-M.MaxInstructions = 10000000
+M.MaxInstructions = 10000000	-- the settings, performances, checkpoints...
 
 local Safe = {
 	math = math, string = string, table = table,
@@ -42,8 +43,10 @@ function M.run(source, name, env, opts)
 	jit.off(chunk, true)
 
 	local ok, result
-	if opts.max_instructions then
-		debug.sethook(function() error("runs too long", 2) end, "", opts.max_instructions)
+	local limit = opts.max_instructions
+	if limit == nil then limit = M.MaxInstructions end
+	if limit then
+		debug.sethook(function() error("runs too long", 2) end, "", limit)
 		ok, result = pcall(chunk)
 		debug.sethook()
 	else

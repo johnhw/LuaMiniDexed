@@ -149,7 +149,7 @@ function M.to_file(param, v)
 	return v
 end
 
-local function same(a, b)
+local function near(a, b)		-- (floats: equal to a part in 10^9)
 	return math.abs(a - b) <= 1e-9 * math.max(1, math.abs(b))
 end
 
@@ -171,7 +171,7 @@ function M.set(e, p, v, force)
 	if not param then return nil end
 	v = M.to_number(param, v)
 	if v == nil then return values[e][p] end
-	if force or not same(v, values[e][p]) then
+	if force or not near(v, values[e][p]) then
 		values[e][p] = v
 		N.md_fx_set(effect.id, param.id, v)
 		require("synth").parameter_changed()
@@ -260,7 +260,7 @@ function M.overrides()
 	for _, effect in ipairs(M.effects) do
 		for _, param in ipairs(effect.params) do
 			local v = values[effect.name][param.name]
-			if not same(v, settings[effect.name][param.name]) then
+			if not near(v, settings[effect.name][param.name]) then
 				out = out or {}
 				local t = out
 				for part in effect.section:gmatch("[%w_]+") do
