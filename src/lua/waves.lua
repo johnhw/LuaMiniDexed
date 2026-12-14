@@ -131,7 +131,10 @@ end
 
 local amps_buf, phases_buf
 local warned = {}
-local function build(slot, w, p1, p2)
+
+-- Wave w's harmonics at p1, p2 into amps_buf and phases_buf: their
+-- count, or nil and why
+local function harmonics(w, p1, p2)
 	local ffi = require "ffi"
 	amps_buf = amps_buf or ffi.new("float[?]", M.MaxHarmonics)
 	phases_buf = phases_buf or ffi.new("float[?]", M.MaxHarmonics)
@@ -149,18 +152,20 @@ local function build(slot, w, p1, p2)
 		any = any or a ~= 0
 	end
 	if not any then return nil, ("%s: harmonics: none, or all silent"):format(w.name) end
-	-- (refused: an operator plays the slot, that Lua did not know of)
-	return natives().md_wave_table(slot, amps_buf, phases_buf, n) ~= 0, nil
+	return n
 end
 
 -- The slot with the table of wave w at p1, p2 (built if need be), for
--- (tg, op); or nil and why
+-- (tg, op); or nil and why. The harmonics are worked out before a slot
+-- is chosen, so a wave that has none takes no slot's table away.
 function M.table_slot(w, p1, p2, tg, op)
 	local key = key_of(w, p1, p2)
 	clock = clock + 1
 	for slot, k in pairs(keys) do
 		if k == key then stamps[slot] = clock return slot end
 	end
+	local n, err = harmonics(w, p1, p2)
+	if not n then return nil, err end
 	local N = natives()
 	local busy, own = played(tg, op), tg and N.md_op_table_get(tg, op) or -1
 	local candidates = {}
@@ -171,10 +176,9 @@ function M.table_slot(w, p1, p2, tg, op)
 	table.sort(candidates, function(a, b) return (stamps[a] or -1) < (stamps[b] or -1) end)
 	for _, slot in ipairs(candidates) do
 		if slot == own then N.md_op_table(tg, op, -1) end	-- (its own, to be rewritten)
-		keys[slot] = nil
-		local ok, err = build(slot, w, p1, p2)
-		if err then return nil, err end
-		if ok then
+		-- (refused, its table untouched: an operator plays the slot, that
+		-- Lua did not know of)
+		if N.md_wave_table(slot, amps_buf, phases_buf, n) ~= 0 then
 			keys[slot], stamps[slot] = key, clock
 			return slot
 		end

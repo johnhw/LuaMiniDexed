@@ -131,7 +131,9 @@ local SystemName = { [1] = "ratio", [2] = "fixed" }
 local ExtKeys = { wave = true, amount_velocity = true, tx81z = true, eg_shift = true }
 
 -- One operator's extension (ExtSize bytes at p) as a table of the fields
--- that are not the default, or nil if none is
+-- that are not the default, or nil if none is. The wave's parameters are
+-- held to its ranges (bytes from another wave, or SysEx, may be past
+-- them), so that op_ext_from_table takes the table back.
 function M.op_ext_to_table(p)
 	local waves = require "waves"
 	local o, any = {}, false
@@ -141,7 +143,8 @@ function M.op_ext_to_table(p)
 		any = true
 	end
 	for _, prm in ipairs(w and w.params or {}) do
-		o[prm.name] = p[prm.slot == 1 and voices.ExtP1 or voices.ExtP2]
+		local v = p[prm.slot == 1 and voices.ExtP1 or voices.ExtP2]
+		o[prm.name] = math.max(prm.min or 0, math.min(prm.max, v))
 	end
 	if p[voices.ExtAmountVelocity] ~= 0 then o.amount_velocity = p[voices.ExtAmountVelocity]; any = true end
 	local system = p[voices.ExtFreqSystem]
@@ -161,18 +164,29 @@ end
 -- An operator's table's extension fields into ExtSize bytes at p (all 0
 -- first). what: the operator, for errors ("ops[3]."). strict: a field
 -- that is not one of the extension's is an error. true, or nil, err.
+-- A wave no wave has (a script's not loaded, or gone) is logged, once a
+-- wave, and plays the sine; the rest of the operator is kept, and any
+-- field may be that wave's parameter.
+local unknown_waves = {}
 function M.op_ext_from_table(o, p, what, strict)
 	local waves = require "waves"
 	ffi.fill(p, ExtSize)
 	what = what or ""
 	local w = waves.Default
 	if o.wave ~= nil then
+		if type(o.wave) ~= "string" and type(o.wave) ~= "number" then
+			return nil, ("%swave: %s is not a wave"):format(what, tostring(o.wave))
+		end
 		w = waves.find(o.wave)
-		if not w then return nil, ("%swave: %s is not a wave"):format(what, tostring(o.wave)) end
-		p[voices.ExtWave] = w.id
+		if w then
+			p[voices.ExtWave] = w.id
+		elseif not unknown_waves[o.wave] then
+			unknown_waves[o.wave] = true
+			print(("patch: %swave: no wave %s: the sine"):format(what, tostring(o.wave)))
+		end
 	end
 	local params = {}
-	for _, prm in ipairs(w.params) do
+	for _, prm in ipairs(w and w.params or {}) do
 		local v = o[prm.name]
 		if v == nil then v = prm.default end
 		if not whole(v, prm.min or 0, prm.max) then
@@ -183,7 +197,8 @@ function M.op_ext_from_table(o, p, what, strict)
 	end
 	local names = waves.param_names()
 	for k in pairs(o) do
-		if names[k] and not params[k] then
+		if not w then	-- (its parameters unknown)
+		elseif names[k] and not params[k] then
 			return nil, ("%s%s: not a parameter of %s"):format(what, k, w.name)
 		elseif strict and not ExtKeys[k] and not names[k] then
 			return nil, ("%s%s: not an operator's extension field"):format(what, tostring(k))

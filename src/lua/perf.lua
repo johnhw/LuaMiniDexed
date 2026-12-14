@@ -89,7 +89,7 @@ M.tg_schema = {
 	{ "portamento.glissando", "bool", false },
 	{ "portamento.time", "number", 0, min = 0, max = 99 },
 	{ "voice_data", "string", "", doc = "the voice itself: 156 hex bytes (\"5F 1D 14 ...\") or a voice table (lua/patch.lua); empty: the bank's voice" },
-	{ "ops", "ops", {}, doc = "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (lua/patch.lua: wave, tx81z, eg_shift, ...)" },
+	{ "ops", "ops", {}, doc = "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (lua/patch.lua: wave, tx81z, eg_shift, ...); empty: the voice's own (its bank's sidecar's)" },
 }
 
 -- Each controller's rows, before voice_data: its range and what it moves

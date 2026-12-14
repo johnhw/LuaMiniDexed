@@ -403,10 +403,15 @@ function M.voice_set(tg, path, value)
 	value = u8(value)
 	if f.ext then
 		trace.write("synth", "voice_set tg=%d op=%d ext=%d v=%d", tg, op, f[2], value)
-		local bytes = ffi.new("uint8_t[?]", ExtSize)
-		N.md_op_ext_get(tg, op, bytes)
-		bytes[f[2]] = value
-		op_ext_set(tg, op, bytes)
+		N.md_op_ext_get(tg, op, wave_buf)
+		if f[2] == voices.ExtWave and value ~= wave_buf[voices.ExtWave] then
+			-- a new wave: its parameters' defaults (the old wave's may be
+			-- past their ranges)
+			local w = require("waves").find(value)
+			if w then M.set_wave(tg, op, w.id) return end
+		end
+		wave_buf[f[2]] = value
+		op_ext_set(tg, op, wave_buf)
 		return
 	end
 	trace.write("synth", "voice_set tg=%d op=%d offset=%d v=%d", tg, op, f[2] - (op == 0 and voices.Common or 0), value)
@@ -887,10 +892,11 @@ local Special = {
 	  end,
 	  get = voice_text },
 	-- the operators' extension (after voice_data: a voice load resets
-	-- it), as patch.ops_from_ext has it: { [op] = { wave = , ... } }
+	-- it), as patch.ops_from_ext has it: { [op] = { wave = , ... } }; none
+	-- (empty): the voice's own (its bank's sidecar's, if any)
 	{ "ops",
 	  set = function(tg, ops)
-		if not state(tg) then return end
+		if not state(tg) or ops == nil or next(ops) == nil then return end
 		local patch = require "patch"
 		local ext, err = patch.ops_to_ext(ops or {})
 		if not ext then

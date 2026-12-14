@@ -246,8 +246,13 @@ function M.run(log)
 	check(waves.define("W5", function() return { 1 } end) == nil and waves.define("a b", function() end) == nil
 	      and waves.define("x", 3) == nil, "waves.define: refuses a built-in, a bad name, no function")
 	check(waves.define("bad", function() return { 0, 0 } end) == waves.FirstScript + 1, "a silent wave: defined")
+	local cached = {}
+	for slot, k in pairs(waves.table_keys()) do cached[slot] = k end
 	synth.set_wave(1, 5, "bad")
 	check(table_of(1, 5) == -1, "a silent wave: a sine")
+	local kept = true
+	for slot, k in pairs(cached) do if waves.table_keys()[slot] ~= k then kept = false end end
+	check(kept, "a silent wave: no cached table let go")
 	hooks.release("test.wavetables")
 	check(waves.find("saw") == nil and table_of(1, 1) == -1, "released with its script: gone, a sine")
 	waves.release(nil)

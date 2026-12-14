@@ -84,7 +84,7 @@ function M.run(log)
 	check(plain and none == nil, "without its extension: a DX7 voice")
 
 	for _, case in ipairs {
-		{ { ops = { { wave = "W9" } } }, "ops[1].wave" },
+		{ { ops = { { wave = true } } }, "ops[1].wave" },
 		{ { ops = { nil, { eg_shift = 30 } } }, "ops[2].eg_shift" },
 		{ { ops = { { tx81z = { coarse = 64 } } } }, "ops[1].tx81z.coarse" },
 		{ { ops = { { tx81z = { mode = "both" } } } }, "ops[1].tx81z.mode" },
@@ -94,6 +94,10 @@ function M.run(log)
 		local r, e = patch.from_table(case[1])
 		check(r == nil and e and e:find(case[2], 1, true) == 1, "error: " .. case[2])
 	end
+	-- a wave no wave has (a script's not loaded): the sine, the rest kept
+	local _, uext = patch.from_table { ops = { { wave = "nosuch", teeth = 3, eg_shift = 24 }, { wave = 120 } } }
+	check(uext and uext[voices.ExtWave] == 0 and uext[voices.ExtEgShift] == 2
+	      and uext[ExtSize + voices.ExtWave] == 0, "a wave no wave has: the sine, the rest kept")
 
 	-- Into a TG, and back
 	check(patch.set(1, t), "set")
@@ -116,6 +120,17 @@ function M.run(log)
 	synth.voice_set(1, "op5.eg_shift", 9)
 	check(synth.voice_get(1, "op5.eg_shift") == 3, "voice_set: held to the range")
 	check(voices.field_max(voices.OpField["wave"]) == waves.max_id(), "the waves' range")
+	-- a new wave: its parameters' defaults; bytes past a wave's ranges
+	-- are held to them in a table
+	synth.set_wave(1, 6, "even", { amount = 99 })
+	synth.voice_set(1, "op6.wave", waves.find("res").id)
+	local _, prm = synth.wave(1, 6)
+	check(prm.centre == 4 and prm.width == 20, "voice_set: a new wave's defaults")
+	synth.voice_set(1, "op6.p1", 99)
+	local o6 = patch.op_ext_to_table(synth.voice_ext(1) + 5 * ExtSize)
+	check(o6.centre == waves.MaxHarmonics and patch.ops_to_ext { [6] = o6 } ~= nil,
+	      "a table: held to the wave's ranges")
+	synth.voice_set(1, "op6.wave", 0)
 
 	-- Every TX81Z ratio and fixed frequency has a DX7 one near it
 	local worst_ratio, worst_hz = 0, 0

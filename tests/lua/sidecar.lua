@@ -92,8 +92,8 @@ function M.run(log)
 	check(voices.get_ext(banks, 5, 7) == nil and #banks.log == 0, "no sidecar, nothing logged")
 
 	-- sidecars without their bank, and entries that are not valid
-	write(Dir .. "/000005_user.ops.lua", 'return { [2] = { [1] = { wave = "nope" } }, [40] = {},'
-	      .. ' [3] = { [2] = { wave = "W8" } } }')
+	write(Dir .. "/000005_user.ops.lua", 'return { [2] = { [1] = { eg_shift = 30 } }, [40] = {},'
+	      .. ' [3] = { [2] = { wave = "W8" } }, [4] = { [1] = { wave = "nope", eg_shift = 24 } } }')
 	write(Dir .. "/000005_other.ops.lua", "return { [1] = { [1] = { wave = \"W2\" } } }")
 	write(Dir .. "/000009_lonely.ops.lua", "return {}")
 	write(Dir .. "/000005_user.ops.lua.bak", "")
@@ -104,8 +104,10 @@ function M.run(log)
 	check(voices.get_ext(banks, 5, 1) == nil, "another name's sidecar: not read")
 	check(same(voices.get_ext(banks, 5, 3), patch.ops_to_ext { [2] = { wave = "W8" } }), "the valid entries read")
 	logged = table.concat(banks.log, "\n")
-	check(voices.get_ext(banks, 5, 2) == nil and logged:match("voice 2: .*nope") and logged:match("%[40%]: not a voice"),
+	check(voices.get_ext(banks, 5, 2) == nil and logged:match("voice 2: .*eg_shift") and logged:match("%[40%]: not a voice"),
 	      "entries not valid: logged, left out")
+	check(same(voices.get_ext(banks, 5, 4), patch.ops_to_ext { [1] = { eg_shift = 24 } }),
+	      "a wave no wave has: the sine, the rest kept")
 	write(Dir .. "/000005_user.ops.lua", "return {")
 	banks = voices.load(Dir)
 	check(voices.get_ext(banks, 5, 3) == nil and table.concat(banks.log, "\n"):match("000005_user%.ops%.lua"),
@@ -136,6 +138,8 @@ function M.run(log)
 	synth.program_change(1, 6)
 	check(same(synth.voice_ext(1), stored), "a program change: the voice's extension again")
 	check(synth.wave(1, 2) == "odd" and synth.voice_get(1, "op5.eg_shift") == 2, "its wave and EG shift")
+	synth.set(1, "ops", {})		-- (a performance's that has none)
+	check(same(synth.voice_ext(1), stored), "a performance without ops: the voice's own kept")
 	synth.program_change(1, 5)
 	check(not select(2, synth.voice_ext(1)), "another voice of the bank: none")
 	for _, name in ipairs(files) do os.remove(voices.Dir .. "/" .. name) end
