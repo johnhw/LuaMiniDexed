@@ -1,0 +1,20 @@
+diff --git a/lib/net/tcpconnection.cpp b/lib/net/tcpconnection.cpp
+index 539530e1..bff54a31 100644
+--- a/lib/net/tcpconnection.cpp
++++ b/lib/net/tcpconnection.cpp
+@@ -1127,6 +1127,7 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 				m_RTOCalculator.SegmentAcknowledged (nSEG_ACK);
+ 
+ 				unsigned nBytesAck = nSEG_ACK-m_nSND_UNA;
++				boolean bAckOfSYN = m_nSND_UNA == m_nISS;
+ 				m_nSND_UNA = nSEG_ACK;
+ 
+ 				if (nSEG_ACK == m_nSND_NXT)	// all segments are acknowledged
+@@ -1145,6 +1146,7 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 				}
+ 
+ 				if (   m_State == TCPStateEstablished
++				    && bAckOfSYN
+ 				    && nBytesAck == 1)
+ 				{
+ 					nBytesAck--;

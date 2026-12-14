@@ -17,6 +17,11 @@ fi
 # Define system options. NO_CALIBRATE_DELAY: Circle's delay loop calibration
 # (a quarter of a second at boot) only logs a "SpeedFactor"
 OPTIONS="-o USE_PWM_AUDIO_ON_ZERO -o SAVE_VFP_REGS_ON_IRQ -o REALTIME -o SCREEN_DMA_BURST_LENGTH=1 -o NO_CALIBRATE_DELAY"
+# NO_BUSY_WAIT: the SD card and USB drivers yield to other tasks while they
+# wait, so the main loop keeps playing during an FTP upload or a file save
+# (all of MiniDexed's file and USB work is in tasks on core 0). Must match
+# qemu/build.sh.
+OPTIONS="${OPTIONS} -o NO_BUSY_WAIT"
 if [ "${RPI}" -gt "1" ]; then
     OPTIONS="${OPTIONS} -o ARM_ALLOW_MULTI_CORE"
 fi
@@ -40,11 +45,13 @@ if [ "${USB_DID}" ] ; then
 	OPTIONS="${OPTIONS} -o USB_GADGET_DEVICE_ID_BASE=${USB_DID}"
 fi
 
-# MiniDexed's change to Circle (src/patches/circle-emmc-poll.diff): the SD
-# card's start is polled every 10 ms, not 500 ms (boot time). Applied once.
-(cd circle-stdlib/libs/circle && \
-	(git apply -R --check ../../../src/patches/circle-emmc-poll.diff 2>/dev/null || \
-	 git apply ../../../src/patches/circle-emmc-poll.diff))
+# MiniDexed's changes to Circle (src/patches/circle-*.diff), each applied once:
+# emmc-poll: the SD card's start is polled every 10 ms, not 500 ms (boot time);
+# tcp-ack: an ACK of one byte of data is counted (a 1-byte last segment hung)
+for P in src/patches/circle-*.diff; do
+	(cd circle-stdlib/libs/circle && \
+		(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))
+done
 
 # Build circle-stdlib library
 cd circle-stdlib/

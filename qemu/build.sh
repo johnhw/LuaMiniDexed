@@ -44,19 +44,22 @@ if [ "$1" == "--full" ] \
    || ! grep -q '^RASPPI = 3' "$CONFIG" \
    || ! grep -q -- "-DKERNEL_MAX_SIZE=$KERNEL_MAX_SIZE" "$CONFIG" \
    || ! grep -q -- '-DNO_CALIBRATE_DELAY' "$CONFIG" \
+   || ! grep -q -- '-DNO_BUSY_WAIT' "$CONFIG" \
    || ! grep -q -- "-DHEAP_BLOCK_BUCKET_SIZES=$HEAP_BUCKETS" "$CONFIG"
 then
 	echo "*** Configuring and building circle-stdlib for QEMU (raspi3b)"
-	# build.sh's change to Circle (src/patches/circle-emmc-poll.diff)
-	(cd circle-stdlib/libs/circle && \
-		(git apply -R --check ../../../src/patches/circle-emmc-poll.diff 2>/dev/null || \
-		 git apply ../../../src/patches/circle-emmc-poll.diff))
+	# build.sh's changes to Circle (src/patches/circle-*.diff). A changed
+	# patch needs --full
+	for P in src/patches/circle-*.diff; do
+		(cd circle-stdlib/libs/circle && \
+			(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))
+	done
 	cd circle-stdlib
 	make mrproper || true
 	./configure -r 3 --qemu --prefix aarch64-none-elf- \
 		-o USE_PWM_AUDIO_ON_ZERO -o SAVE_VFP_REGS_ON_IRQ -o REALTIME \
 		-o SCREEN_DMA_BURST_LENGTH=1 -o ARM_ALLOW_MULTI_CORE \
-		-o NO_CALIBRATE_DELAY -o KERNEL_MAX_SIZE=$KERNEL_MAX_SIZE \
+		-o NO_CALIBRATE_DELAY -o NO_BUSY_WAIT -o KERNEL_MAX_SIZE=$KERNEL_MAX_SIZE \
 		-o HEAP_BLOCK_BUCKET_SIZES=$HEAP_BUCKETS
 	make -j
 	for addon in display wlan sensor Properties; do
