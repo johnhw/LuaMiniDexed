@@ -74,7 +74,7 @@ diff -ru a/src/dx7note.h b/src/dx7note.h
 diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 --- a/src/fm_op_kernel.cpp
 +++ b/src/fm_op_kernel.cpp
-@@ -601,16 +601,272 @@
+@@ -601,16 +601,311 @@
    }
  };
  
@@ -188,39 +188,78 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +  n->b[1] = a1 + d1;
 +}
 +
++#ifdef __ARM_NEON
++// a + b * c, fused where the FPU can (vmlaq_f32 is a multiply, then an add)
++static inline float32x4_t madd4(float32x4_t a, float32x4_t b, float32x4_t c) {
++#ifdef __ARM_FEATURE_FMA
++  return vfmaq_f32(a, b, c);
++#else
++  return vmlaq_f32(a, b, c);
++#endif
++}
++
++// p[idx]: four floats from p's first four (idx: their bytes' places)
++static inline float32x4_t pick4(const float *p, uint8x16_t idx) {
++#ifdef __aarch64__
++  return vreinterpretq_f32_u8(vqtbl1q_u8(vld1q_u8((const uint8_t *) p), idx));
++#else
++  uint8x8x2_t t = { { vld1_u8((const uint8_t *) p), vld1_u8((const uint8_t *) (p + 2)) } };
++  return vreinterpretq_f32_u8(vcombine_u8(vtbl2_u8(t, vget_low_u8(idx)), vtbl2_u8(t, vget_high_u8(idx))));
++#endif
++}
++#endif
++
 +// At a high rate (short lines): the values the block needs first, then each
 +// line's start and slope (the mix and the gain in them), then each sample
-+// from its place (1 << 32 a line): a lookup and a multiply-add a noise
++// from its place (8.24 fixed point: a block spans at most 33 lines): a
++// lookup and a multiply-add a noise. With NEON, four samples at once: they
++// are on the first's line and at most the two after (the rate is at most
++// 0.5), so each table's four from the first's line, shuffled (tbl)
 +static void noise_samples(FmNoise *n, float rate, float dry, float g, float *sn, float *cs) {
-+  uint32_t step = (uint32_t) (rate * 4294967296.0f);
++  const float Q = 1.0f / (1 << 24);
++  uint32_t step = (uint32_t) (rate * (1 << 24));
 +  // (t below 0 from noise_lines: the last sample on the line before, by
 +  // less than a sample; taken as at this line's start)
-+  uint32_t place = n->t > 0 ? (uint32_t) (n->t * 4294967296.0f) : 0;
-+  int draws = (int) (((uint64_t) place + (uint64_t) step * _N_) >> 32);  // (rate at most 0.5)
++  uint32_t place = n->t > 0 ? (uint32_t) (n->t * (1 << 24)) : 0;
++  int draws = (int) ((place + step * _N_) >> 24);
 +  float e0[MaxValues + 2], e1[MaxValues + 2];
 +  e0[0] = n->a[0];
 +  e0[1] = n->b[0];
 +  e1[0] = n->a[1];
 +  e1[1] = n->b[1];
 +  noise_values(n, draws, e0 + 2, e1 + 2);
-+  const float Q = 1.0f / (1 << 24);     // (a place's top 24 bits: 0..1)
-+  float c0[MaxValues], s0[MaxValues], c1[MaxValues], s1[MaxValues];
++  // (+ 4: the NEON loop reads four from a block's last line)
++  float c0[MaxValues + 4], s0[MaxValues + 4], c1[MaxValues + 4], s1[MaxValues + 4];
 +  for (int k = 0; k <= draws; k++) {
 +    c0[k] = dry + g * e0[k];
 +    s0[k] = g * (e0[k + 1] - e0[k]) * Q;
 +    c1[k] = g * e1[k];
 +    s1[k] = g * (e1[k + 1] - e1[k]) * Q;
 +  }
-+  int line = 0;
++#ifdef __ARM_NEON
++  static const uint32_t Lanes[4] = { 1, 2, 3, 4 };
++  uint32x4_t pos = vmlaq_n_u32(vdupq_n_u32(place), vld1q_u32(Lanes), step);
++  const uint32x4_t step4 = vdupq_n_u32(4 * step), bytes = vdupq_n_u32(0x03020100);
++  const uint32x4_t frac = vdupq_n_u32(0xffffff);
++  for (int i = 0; i < _N_; i += 4) {
++    uint32x4_t line = vshrq_n_u32(pos, 24);
++    uint32_t first = vgetq_lane_u32(line, 0);
++    // each lane's line from the first's (0 to 2), as its float's bytes
++    uint8x16_t idx = vreinterpretq_u8_u32(vmlaq_n_u32(bytes, vsubq_u32(line, vdupq_n_u32(first)), 0x04040404));
++    float32x4_t f = vcvtq_f32_u32(vandq_u32(pos, frac));
++    vst1q_f32(sn + i, madd4(pick4(c0 + first, idx), pick4(s0 + first, idx), f));
++    vst1q_f32(cs + i, madd4(pick4(c1 + first, idx), pick4(s1 + first, idx), f));
++    pos = vaddq_u32(pos, step4);
++  }
++#else
 +  for (int i = 0; i < _N_; i++) {
-+    uint32_t next = place + step;
-+    line += next < place;
-+    place = next;
-+    float f = (float) (place >> 8);
++    uint32_t p = place + step * (i + 1), line = p >> 24;
++    float f = (float) (p & 0xffffff);
 +    sn[i] = c0[line] + s0[line] * f;
 +    cs[i] = c1[line] + s1[line] * f;
 +  }
-+  n->t = (float) (place >> 8) * Q;
++#endif
++  n->t = (float) ((place + step * _N_) & 0xffffff) * Q;
 +  n->a[0] = e0[draws];
 +  n->b[0] = e0[draws + 1];
 +  n->a[1] = e1[draws];
@@ -289,9 +328,9 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +  uint32x4_t neg = vandq_u32(vtstq_s32(p, half), vdupq_n_u32(0x80000000));
 +  float32x4_t x = vcvtq_n_f32_s32(vsubq_s32(vandq_s32(p, mask23), quarter), 22);
 +  float32x4_t x2 = vmulq_f32(x, x);
-+  float32x4_t y = vmlaq_f32(c1, x2, c0);
-+  y = vmlaq_f32(c2, x2, y);
-+  y = vmlaq_f32(c3, x2, y);
++  float32x4_t y = madd4(c1, x2, c0);
++  y = madd4(c2, x2, y);
++  y = madd4(c3, x2, y);
 +  return vreinterpretq_f32_u32(veorq_u32(vreinterpretq_u32_f32(y), neg));
 +}
 +
@@ -312,7 +351,7 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +    int32x4_t p = vaddq_s32(vld1q_s32(in + i), phase);
 +    phase = vaddq_s32(phase, freq4);
 +    float32x4_t y = vmulq_f32(sine4(p), vld1q_f32(sn + i));
-+    y = vmlaq_f32(y, sine4(vaddq_s32(p, quarter)), vld1q_f32(cs + i));
++    y = madd4(y, sine4(vaddq_s32(p, quarter)), vld1q_f32(cs + i));
 +    y = vmulq_f32(y, gainf);
 +    gainf = vaddq_f32(gainf, dgainf);
 +    vst1q_s32(out + i, vaddq_s32(vcvtq_n_s32_f32(y, 24), vld1q_s32(busin + i)));
@@ -348,7 +387,7 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
    else if (is_blend(wave, amount)) {
      BlendCoeffs k = blend_coeffs(wave, amount);
      if (wave != WaveOdd)
-@@ -627,9 +883,15 @@
+@@ -627,9 +922,15 @@
  
  void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *table, int32_t *output,
                                   int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,

@@ -270,20 +270,23 @@ spectrum falls 12 dB an octave above about the rate).
   The streams are seeded through splitmix64 from a per-voice counter (deterministic: the
   tests repeat; no state shared between cores). Values are drawn only as the lines need them.
 - **The cost:** below a value every 10 samples, each block fills the two noises a line at
-  a time (`c + s * k`, four at a time); above it, sample by sample from a table of each
-  line's start and slope. The sine, the cosine and the products run in NEON
-  (`noise_kernel`). With feedback, the C kernel's `Quadrature` works in integers (Q24):
-  each sample waits on the last, and float conversions lengthened that wait.
+  a time (`c + s * k`, four at a time); above it, from a table of each line's start and
+  slope, four samples at once. Their places are 8.24 fixed point, and the four are on
+  the first's line or the two after, so NEON's `tbl` picks each table's values from
+  four consecutive entries, with no gather. The sine, the cosine and the products run in
+  NEON (`noise_kernel`), with fused multiply-adds (`vmlaq_f32` is a separate multiply and
+  add). With feedback, the C kernel's `Quadrature` works in integers (Q24): each sample
+  waits on the last, and float conversions lengthened that wait.
   Pi 4, `load.sh -w noise` (16 TGs × 32 notes, every operator on noise at amount and
-  width 70, effects on): 101% peak, 86% held. `rich`, the same run: 90% and 77%. So
-  noise costs about 11 points more than `rich`, and the full 16 × 32 load with every
-  operator on noise just misses the budget (accepted). `-k`: 2.03 µs a block (rich
-  1.79), feedback 2.50 µs (rich 2.50); width 0: 1.81 µs, width 99: 2.33 µs.
+  width 70, effects on): 96% peak, 83% held, within the budget. `rich` in an earlier run:
+  90% and 77%. `-k`: 1.96 µs a block (rich 1.79), feedback 2.49 µs (rich 2.50); width 0:
+  1.72 µs, width 99: 2.15 µs.
 - **Tried, and dearer:** white noise through two one-pole low-passes (135%); the first
   quadrature version, floats with feedback and one PCG32 (XSH-RR) value per noise value
   (117%); each high-rate sample from its own position, with no chain between samples
   (slower on the Pi: 2.43 µs against 2.18 at width 80). The one-noise version cost 94%
-  but buzzed.
+  but buzzed. The fused multiply-adds took the peak from 101% to 97%, and `tbl` from 97%
+  to 96% (about 60 ns a block at widths 80 to 99).
 - **Feedback** goes through as for any wave (the C kernel); the noise doesn't use it.
 
 ## 3. Sound, levels and compatibility
