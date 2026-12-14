@@ -96,6 +96,12 @@ M.Format = {
 	note = to_note,
 	signed = to_signed,
 	every = function(v) return v == 1 and "All" or "1 in " .. v end,
+	op_wave = function(v)
+		local w = require("waves").find(v)
+		return w and w.label or tostring(v)
+	end,
+	freq_system = names { "DX7", "TX81Z Ratio", "TX81Z Fixed" },
+	eg_shift = names { "Off", "48dB", "24dB", "12dB" },
 }
 local F = M.Format
 
@@ -171,6 +177,9 @@ end
 for _, f in ipairs(voices.OpFields) do
 	M.OPParameters[f[1]] = range(0, voices.field_max(f), 1, F[f.format])
 end
+for _, f in ipairs(voices.ExtFields) do
+	M.OPParameters[f[1]] = range(0, voices.field_max(f), 1, F[f.format])
+end
 
 -- The voice editor's items, in order: voices.lua's field names (their
 -- labels are the fields')
@@ -178,7 +187,8 @@ M.VoiceItems = { "algorithm", "feedback", "pitch_eg.rate1", "pitch_eg.rate2",
 	"pitch_eg.rate3", "pitch_eg.rate4", "pitch_eg.level1", "pitch_eg.level2",
 	"pitch_eg.level3", "pitch_eg.level4", "osc_sync", "lfo.speed", "lfo.delay",
 	"lfo.pitch_depth", "lfo.amp_depth", "lfo.sync", "lfo.wave", "pitch_mod_sens", "transpose" }
-M.OpItems = { "level", "coarse", "fine", "detune", "mode", "rate1", "rate2", "rate3",
+M.OpItems = { "level", "wave", "coarse", "fine", "detune", "mode", "tx81z.mode",
+	"tx81z.coarse", "tx81z.fine", "tx81z.range", "eg_shift", "rate1", "rate2", "rate3",
 	"rate4", "level1", "level2", "level3", "level4", "breakpoint", "left_depth",
 	"right_depth", "left_curve", "right_curve", "rate_scaling", "amp_mod_sens",
 	"velocity_sens", "on" }

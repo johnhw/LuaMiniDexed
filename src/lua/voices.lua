@@ -133,9 +133,42 @@ M.VoiceFields = {
 	{ "pitch_mod_sens", 143, "P Mod Sens.", random = { 0, 3 } },
 	{ "transpose", 144, "Transpose", kind = "transpose", format = "transpose", random = 24 },
 }
--- The rows by name, and the voice's by offset: M.OpField[name], M.VoiceField[name], M.FieldAt[offset]
+-- An operator's extension (notes/waveforms-plan.md §5): ExtSize bytes per
+-- operator past the DX7's voice, kept by the engine (md_op_ext), OP1
+-- first, every byte 0 for a DX7 operator. A DX7 voice load sets them all
+-- to 0. The rows are as OpFields', the offset in the operator's
+-- ExtSize bytes, and ext = true; patch.lua's tables name them as name
+-- says ("tx81z.coarse": the operator's tx81z = { coarse = }).
+M.ExtSize = 9
+M.ExtVersion = 1		-- the format (SysEx and files say which)
+M.ExtFields = {
+	{ "wave", 0, "Wave", format = "op_wave" },
+	{ "p1", 1, "Wave P1" },			-- the wave's parameters (waves.lua)
+	{ "p2", 2, "Wave P2" },
+	{ "amount_velocity", 3, "Amt Vel Sens" },
+	{ "tx81z.mode", 4, "Freq System", format = "freq_system" },
+	{ "tx81z.coarse", 5, "TX Coarse" },
+	{ "tx81z.fine", 6, "TX Fine" },
+	{ "tx81z.range", 7, "TX Range" },
+	{ "eg_shift", 8, "EG Shift", format = "eg_shift" },
+}
+-- The extension's fields by offset
+M.ExtWave, M.ExtP1, M.ExtP2, M.ExtAmountVelocity = 0, 1, 2, 3
+M.ExtFreqSystem, M.ExtCoarse, M.ExtFine, M.ExtRange, M.ExtEgShift = 4, 5, 6, 7, 8
+local ext_maxes = {}
+do
+	local N = require "native"
+	for _, f in ipairs(M.ExtFields) do
+		f.ext = true
+		ext_maxes[f[2]] = N.md_op_ext_max(f[2])
+	end
+end
+
+-- The rows by name, and the voice's by offset: M.OpField[name] (an
+-- operator's extension's too), M.VoiceField[name], M.FieldAt[offset]
 M.OpField, M.VoiceField, M.FieldAt = {}, {}, {}
 for _, f in ipairs(M.OpFields) do M.OpField[f[1]] = f end
+for _, f in ipairs(M.ExtFields) do M.OpField[f[1]] = f end
 for _, f in ipairs(M.VoiceFields) do M.VoiceField[f[1]] = f; M.FieldAt[f[2]] = f end
 
 -- The DX7 checksum of n bytes of data (a uint8_t pointer, or a string;
@@ -153,6 +186,10 @@ local checksum = M.checksum
 -- A field's largest value (the operator mask's bit: 1)
 function M.field_max(f)
 	if f.kind == "on" then return 1 end
+	if f.ext then
+		if f[2] == M.ExtWave then return require("waves").max_id() end
+		return ext_maxes[f[2]]
+	end
 	return maxes[f[2]]		-- (an operator's: OP6's byte, as every operator's)
 end
 

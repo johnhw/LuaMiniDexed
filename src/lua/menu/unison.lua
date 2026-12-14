@@ -19,6 +19,7 @@ function M.install(H, E)
 		spread = { "spread", 0, TGRows.pan.max },
 	}
 	local unison_voice = ffi.new("uint8_t[156]")
+	local unison_ext = ffi.new("uint8_t[?]", 6 * require("voices").ExtSize)
 	-- What the other TGs copy of the first
 	local UnisonCopy = { "volume", "cutoff", "resonance", "channel", "reverb_send",
 			     "pitch_bend.range", "pitch_bend.step", "portamento.mode",
@@ -28,13 +29,14 @@ function M.install(H, E)
 		local u = s.unison[tg]
 		local n = math.min(u.voices, s.tgs - tg + 1)
 		N.md_tg_voice(tg, unison_voice)
+		S.voice_ext(tg, unison_ext)
 		local st = S.tg_state(tg)
 		for i = 0, n - 1 do
 			local t = tg + i
 			if i > 0 then
 				S.set(t, "bank", st.bank)
 				S.set(t, "voice", st.voice)
-				S.voice_load(t, unison_voice)
+				S.voice_load(t, unison_voice, unison_ext)
 				for _, param in ipairs(UnisonCopy) do
 					S.set(t, param, S.get(tg, param))
 				end

@@ -17,7 +17,7 @@ W1, with every new feature off, is today's operator. A voice with every operator
 that way renders exactly as today, sample for sample. DX7 voices, banks and SysEx are
 unchanged.
 
-Steps 1–3 (§9) are done; the rest is not implemented yet. (This plan replaces
+Steps 1–4 (§9) are done; the rest is not implemented yet. (This plan replaces
 `algorithms-plan.md`, which is shelved.)
 
 The earlier version of this plan covered W1–W8 only. Its engine work (§4.1, §4.3) stands.
@@ -613,7 +613,39 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
      table; EG shift's level curve at each setting, and a shifted carrier's release
      reaching silence.
    - In-kernel: a voice with each feature renders, and its default is bit-identical.
-4. **Lua storage and control:**
+4. **Lua storage and control (done).** What was built:
+   - `waves.lua`: the catalogue (W1–W8 so far), and the TX81Z's ratios and fixed
+     frequencies in Lua, with the nearest-DX7 search.
+   - `voices.ExtFields`: the extension's schema. Its rows join `voices.OpField`, so
+     `"op3.wave"`, `"op3.tx81z.coarse"`, `"op3.eg_shift"` and so on are voice paths
+     (`synth.voice_get/set`, targets, MIDI learn). They hold the stored byte (EG shift
+     0–3).
+   - `patch.lua`: an operator's `wave`, `amount_velocity`, `tx81z = { mode, coarse,
+     fine, range }` and `eg_shift` (dB); `from_table` returns the voice and its
+     extension, `to_table(voice, ext)` and `patch.get/set` carry it, and
+     `ops_from_ext`/`ops_to_ext` give a performance's form.
+   - `synth.voice_load(tg, voice, ext)`, `synth.voice_ext(tg)` and `synth.op_ext`.
+     Setting a TX81Z frequency writes the nearest DX7 mode, coarse and fine into the
+     voice (measured: every ratio within 0.44%, every fixed frequency the DX7 can
+     reach within 1.15%, half a DX7 step).
+   - Performances: the TG's `ops` setting, applied after `voice_data`; a voice table's
+     extension moves to `ops` (with a warning if `ops` has one too). `perf.serialize`
+     wrote any table value as a group of settings; it now marks groups.
+   - Checkpoints keep it (through the performance), and unison copies it.
+   - The operator menu: Wave after Output Level; Freq System, TX Coarse, TX Fine (both
+     showing the ratio or Hz), TX Range and EG Shift after Osc Mode.
+   - `tests/lua/opstore.lua` covers the rest of this list.
+   - **Different from the plan:**
+     - The TX81Z items are always on the operator page, after the DX7's, rather than
+       replacing them in a TX81Z mode. The menus have no items that come and go.
+     - The wave's parameters are the paths `op3.p1` and `op3.p2`; the named paths
+       (`op3.amount`) come with the blends in step 5, as do `synth.set_wave` and the
+       amount's modulation target.
+     - The extension's fields are voice targets like the DX7's (a CC edits them, as it
+       edits a coarse). Only modulation (step 5's offset) is limited to the amount.
+     - Storing a voice into a bank keeps only its DX7 bytes until the sidecars (step
+       6).
+   Planned:
    - `waves.lua`, the extension schema in `voices.lua`, `patch.lua`, the voice paths,
      `synth.voice_load`'s extension, and the nearest-DX7 write-back (§2.4);
    - performances and the `voice_data` fix (§6.2);

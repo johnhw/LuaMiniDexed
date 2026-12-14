@@ -511,7 +511,19 @@ function H.op(event)
 
 	local text
 	local fixed = S.voice_get(tg, ("op%d.mode"):format(op)) ~= 0
-	if param == "coarse" then
+	local function get(name) return S.voice_get(tg, ("op%d.%s"):format(op, name)) end
+	if param == "tx81z.coarse" or param == "tx81z.fine" or param == "tx81z.range" then
+		-- the TX81Z's frequency these give (as the operator's system is
+		-- set: a ratio unless it is fixed)
+		local waves = require "waves"
+		local c, f = get("tx81z.coarse"), get("tx81z.fine")
+		if get("tx81z.mode") == 2 then
+			text = ("%dHz"):format(waves.tx81z_hz(c, f, get("tx81z.range")))
+		else
+			text = ("%.2f"):format(waves.tx81z_ratio(c, f))
+		end
+		if param == "tx81z.range" then text = value .. " " .. text end
+	elseif param == "coarse" then
 		if not fixed then
 			text = value == 0 and "0.50" or value .. ".00"
 		else

@@ -1,11 +1,19 @@
 -- patch.lua: DX7 voices as Lua tables, and back to the DX7's own formats.
 --
---   patch.to_table(voice)         a voice (156 bytes: uint8_t[156] or a
+--   patch.to_table(voice, ext)    a voice (156 bytes: uint8_t[156] or a
 --                                 string, as the engine and voices.lua
---                                 have it) as a table (below)
---   patch.from_table(t)           the 156 bytes (uint8_t[156]) of a table;
---                                 what it leaves out is INIT VOICE's. nil,
---                                 err if a value is not valid
+--                                 have it) as a table (below), with its
+--                                 operators' extension (ext: 6 *
+--                                 voices.ExtSize bytes, OP1 first; nil:
+--                                 none)
+--   patch.from_table(t)           the 156 bytes (uint8_t[156]) of a table,
+--                                 and its extension (nil if none); what it
+--                                 leaves out is INIT VOICE's. nil, err if a
+--                                 value is not valid
+--   patch.ops_from_ext(ext)       an extension as a performance's ops:
+--                                 { [op] = { wave = "W5", ... } }, only
+--                                 the operators that have one
+--   patch.ops_to_ext(ops)         and back (nil, err if not valid)
 --   patch.to_sysex(voice, ch)     a single voice dump (163 bytes, a string:
 --                                 F0 43 0n 00 01 1B ... F7), ch 1-16
 --   patch.from_sysex(data)        the 156 bytes of a single voice dump (a
@@ -37,6 +45,18 @@
 --               "-lin" (-lin, -exp, +exp, +lin), rate_scaling = 0 (0-7),
 --               amp_mod_sens = 0 (0-3), velocity_sens = 0 (0-7), on = true },
 --             ... } }
+--
+-- An operator may also have its extension's fields (notes/waveforms-
+-- plan.md; each left out is the DX7's own, and to_table writes only
+-- those that are not):
+--
+--   wave = "W5" (waves.lua: W1, the sine, to W8), and the wave's own
+--   parameters by name; amount_velocity = 0 (0-7);
+--   tx81z = { mode = "ratio" or "fixed", coarse = 0 (0-63), fine = 0
+--             (0-15), range = 0 (0-7: fixed) }: the TX81Z's frequencies
+--             in place of the DX7's (whose mode, coarse and fine are then
+--             set to the nearest, for playing without the extension);
+--   eg_shift = 96 (or 48, 24, 12 dB: the envelope's range)
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -98,6 +118,143 @@ local function from_byte(b, kind)
 	return b
 end
 
+---------------------------------------------------------------------------
+-- The operators' extension
+
+local ExtSize = voices.ExtSize
+local EgShiftDB = { [0] = 96, 48, 24, 12 }
+local SystemName = { [1] = "ratio", [2] = "fixed" }
+local ExtKeys = { wave = true, amount_velocity = true, tx81z = true, eg_shift = true }
+
+-- One operator's extension (ExtSize bytes at p) as a table of the fields
+-- that are not the default, or nil if none is
+function M.op_ext_to_table(p)
+	local waves = require "waves"
+	local o, any = {}, false
+	local w = waves.find(p[voices.ExtWave])
+	if p[voices.ExtWave] ~= 0 then
+		o.wave = w and w.name or p[voices.ExtWave]	-- (an id no wave has: kept)
+		any = true
+	end
+	for _, prm in ipairs(w and w.params or {}) do
+		o[prm.name] = p[prm.slot == 1 and voices.ExtP1 or voices.ExtP2]
+	end
+	if p[voices.ExtAmountVelocity] ~= 0 then o.amount_velocity = p[voices.ExtAmountVelocity]; any = true end
+	local system = p[voices.ExtFreqSystem]
+	if system ~= 0 then
+		o.tx81z = { mode = SystemName[system], coarse = p[voices.ExtCoarse], fine = p[voices.ExtFine] }
+		if system == 2 then o.tx81z.range = p[voices.ExtRange] end
+		any = true
+	end
+	if p[voices.ExtEgShift] ~= 0 then o.eg_shift = EgShiftDB[p[voices.ExtEgShift]]; any = true end
+	return any and o or nil
+end
+
+local function whole(v, lo, hi)
+	return type(v) == "number" and v == math.floor(v) and v >= lo and v <= hi
+end
+
+-- An operator's table's extension fields into ExtSize bytes at p (all 0
+-- first). what: the operator, for errors ("ops[3]."). strict: a field
+-- that is not one of the extension's is an error. true, or nil, err.
+function M.op_ext_from_table(o, p, what, strict)
+	local waves = require "waves"
+	ffi.fill(p, ExtSize)
+	what = what or ""
+	local w = waves.Default
+	if o.wave ~= nil then
+		w = waves.find(o.wave)
+		if not w then return nil, ("%swave: %s is not a wave"):format(what, tostring(o.wave)) end
+		p[voices.ExtWave] = w.id
+	end
+	local params = {}
+	for _, prm in ipairs(w.params) do
+		local v = o[prm.name]
+		if v == nil then v = prm.default end
+		if not whole(v, 0, prm.max) then
+			return nil, ("%s%s: %s is not valid"):format(what, prm.name, tostring(v))
+		end
+		p[prm.slot == 1 and voices.ExtP1 or voices.ExtP2] = v
+		params[prm.name] = true
+	end
+	local names = waves.param_names()
+	for k in pairs(o) do
+		if names[k] and not params[k] then
+			return nil, ("%s%s: not a parameter of %s"):format(what, k, w.name)
+		elseif strict and not ExtKeys[k] and not names[k] then
+			return nil, ("%s%s: not an operator's extension field"):format(what, tostring(k))
+		end
+	end
+	if o.amount_velocity ~= nil then
+		if not whole(o.amount_velocity, 0, 7) then
+			return nil, ("%samount_velocity: %s is not valid"):format(what, tostring(o.amount_velocity))
+		end
+		p[voices.ExtAmountVelocity] = o.amount_velocity
+	end
+	local tx = o.tx81z
+	if tx ~= nil then
+		if type(tx) ~= "table" then return nil, what .. "tx81z: a table" end
+		local mode = tx.mode or "ratio"
+		local system = mode == "ratio" and 1 or mode == "fixed" and 2 or nil
+		if not system then return nil, ("%stx81z.mode: %s is not ratio or fixed"):format(what, tostring(mode)) end
+		p[voices.ExtFreqSystem] = system
+		for _, f in ipairs { { "coarse", voices.ExtCoarse, 63 }, { "fine", voices.ExtFine, 15 },
+				     { "range", voices.ExtRange, 7 } } do
+			local v = tx[f[1]]
+			if v ~= nil then
+				if not whole(v, 0, f[3]) then
+					return nil, ("%stx81z.%s: %s is not valid"):format(what, f[1], tostring(v))
+				end
+				p[f[2]] = v
+			end
+		end
+		for k in pairs(tx) do
+			if k ~= "mode" and k ~= "coarse" and k ~= "fine" and k ~= "range" then
+				return nil, ("%stx81z.%s: not a field"):format(what, tostring(k))
+			end
+		end
+	end
+	if o.eg_shift ~= nil then
+		local shift
+		for k, db in pairs(EgShiftDB) do if o.eg_shift == db then shift = k end end
+		if not shift then return nil, ("%seg_shift: %s is not 96, 48, 24 or 12"):format(what, tostring(o.eg_shift)) end
+		p[voices.ExtEgShift] = shift
+	end
+	return true
+end
+
+-- The DX7 mode, coarse and fine nearest an extension's TX81Z frequency
+-- (ExtSize bytes at p), or nil if it has none
+function M.nearest_dx7(p)
+	local waves = require "waves"
+	local system = p[voices.ExtFreqSystem]
+	local coarse, fine = p[voices.ExtCoarse], p[voices.ExtFine]
+	if system == 1 then
+		return waves.nearest_dx7(0, waves.tx81z_ratio(coarse, fine))
+	elseif system == 2 then
+		return waves.nearest_dx7(1, waves.tx81z_hz(coarse, fine, p[voices.ExtRange]))
+	end
+end
+
+function M.ops_from_ext(ext)
+	local ops = {}
+	if not ext then return ops end
+	for op = 1, 6 do ops[op] = M.op_ext_to_table(ext + (op - 1) * ExtSize) end
+	return ops
+end
+
+function M.ops_to_ext(ops)
+	if type(ops) ~= "table" then return nil, "a table of operators" end
+	local ext = ffi.new("uint8_t[?]", 6 * ExtSize)
+	for k, o in pairs(ops) do
+		if not whole(k, 1, 6) then return nil, ("[%s]: not an operator (1-6)"):format(tostring(k)) end
+		if type(o) ~= "table" then return nil, ("[%d]: a table"):format(k) end
+		local ok, err = M.op_ext_from_table(o, ext + (k - 1) * ExtSize, ("[%d]."):format(k), true)
+		if not ok then return nil, err end
+	end
+	return ext
+end
+
 local function bytes_of(voice)
 	if type(voice) == "string" then
 		if #voice ~= voices.VoiceSize then return nil end
@@ -106,7 +263,7 @@ local function bytes_of(voice)
 	return voice
 end
 
-function M.to_table(voice)
+function M.to_table(voice, ext)
 	local v = assert(bytes_of(voice), "a voice is 156 bytes")
 	local t = { lfo = {}, pitch_eg = { rates = {}, levels = {} }, ops = {} }
 	for op = 1, 6 do
@@ -118,6 +275,8 @@ function M.to_table(voice)
 		end
 		for _, f in ipairs(OpFields) do o[f[1]] = from_byte(v[base + f[2]], f[3]) end
 		o.on = band(v[OpsOn], lshift(1, 6 - op)) ~= 0
+		local x = ext and M.op_ext_to_table(ext + (op - 1) * ExtSize)
+		if x then for k, value in pairs(x) do o[k] = value end end
 		t.ops[op] = o
 	end
 	for k = 1, 4 do
@@ -138,6 +297,7 @@ end
 function M.from_table(t)
 	if type(t) ~= "table" then return nil, "a voice table" end
 	local v = ffi.new("uint8_t[156]")
+	local ext, has_ext = ffi.new("uint8_t[?]", 6 * ExtSize), false
 	ffi.copy(v, voices.InitVoice, OpsOn)
 	v[OpsOn] = 0x3F
 	local function set(at, value, kind, what)
@@ -172,6 +332,12 @@ function M.from_table(t)
 				if not ok then return nil, err end
 			end
 			if o.on == false then v[OpsOn] = band(v[OpsOn], bit.bnot(lshift(1, 6 - op))) end
+			local p = ext + (op - 1) * ExtSize
+			ok, err = M.op_ext_from_table(o, p, what)
+			if not ok then return nil, err end
+			for i = 0, ExtSize - 1 do if p[i] ~= 0 then has_ext = true end end
+			local mode, c, f = M.nearest_dx7(p)
+			if mode then v[base + 17], v[base + 18], v[base + 19] = mode, c, f end
 		end
 	end
 	local peg = t.pitch_eg
@@ -201,7 +367,7 @@ function M.from_table(t)
 			v[NameOffset + k - 1] = (c >= 32 and c < 127) and c or 32
 		end
 	end
-	return v
+	return v, has_ext and ext or nil
 end
 
 local checksum = voices.checksum
@@ -271,20 +437,21 @@ end
 local buf = ffi.new("uint8_t[156]")
 function M.get(tg)
 	require("native").md_tg_voice(tg, buf)
-	return M.to_table(buf)
+	local ext, any = require("synth").voice_ext(tg)
+	return M.to_table(buf, any and ext or nil)
 end
 
 function M.set(tg, t)
 	local S = require "synth"
-	local v, err = t, nil
+	local v, ext = t, nil
 	if type(t) == "table" then
-		v, err = M.from_table(t)
-		if not v then return nil, err end
+		v, ext = M.from_table(t)
+		if not v then return nil, ext end
 	else
 		v = bytes_of(t)
 		if not v then return nil, "a voice is 156 bytes" end
 	end
-	S.voice_load(tg, v)
+	S.voice_load(tg, v, ext)
 	if v[OpsOn] ~= 0x3F then S.op_mask(tg, v[OpsOn]) end
 	return true
 end

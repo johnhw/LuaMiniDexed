@@ -257,11 +257,61 @@ function M.op_mask(tg, mask)
 	if s then s.op_mask = u8(mask) end
 end
 
--- A whole voice (156 bytes, the engine uses 155), all operators on
-function M.voice_load(tg, voice)
-	N.md_voice_load(tg, voice)
+-- An operator's extension (voices.ExtFields: ExtSize bytes) set in the
+-- engine. On the TX81Z's frequencies, the voice's own mode, coarse and
+-- fine are set to the DX7's nearest (waves.nearest_dx7), so the voice
+-- plays near its pitch without its extension (a .syx, a DX7 dump).
+local ExtSize = voices.ExtSize
+local ext_buf = ffi.new("uint8_t[?]", ExtSize)
+local function op_ext_set(tg, op, bytes)
+	N.md_op_ext(tg, op, bytes)
+	N.md_op_ext_get(tg, op, ext_buf)		-- (as the engine keeps it)
+	local system = ext_buf[voices.ExtFreqSystem]
+	if system == 0 then return end
+	local waves = require "waves"
+	local coarse, fine = ext_buf[voices.ExtCoarse], ext_buf[voices.ExtFine]
+	local mode, c, f
+	if system == 1 then
+		mode, c, f = waves.nearest_dx7(0, waves.tx81z_ratio(coarse, fine))
+	else
+		mode, c, f = waves.nearest_dx7(1, waves.tx81z_hz(coarse, fine, ext_buf[voices.ExtRange]))
+	end
+	local base = (6 - op) * OpSize
+	write_buf[0], write_buf[1], write_buf[2] = mode, c, f
+	N.md_voice_write(tg, base + 17, write_buf, 3)	-- (mode, coarse, fine)
+end
+
+-- A whole voice (156 bytes, the engine uses 155), all operators on, and
+-- its operators' extension (6 * voices.ExtSize bytes, OP1 first; nil: a
+-- DX7 voice, none). Everything that puts a voice into a TG comes here, so
+-- that none gets half a voice.
+function M.voice_load(tg, voice, ext)
+	N.md_voice_load(tg, voice)		-- (the extension reset)
+	if ext then
+		for op = 1, 6 do op_ext_set(tg, op, ext + (op - 1) * ExtSize) end
+	end
 	local s = state(tg)
 	if s then s.op_mask = 63 end
+end
+
+-- A TG's operators' extension into out (6 * voices.ExtSize bytes, OP1
+-- first; new if nil), and whether any operator has one (all 0 for an
+-- inactive TG)
+function M.voice_ext(tg, out)
+	out = out or ffi.new("uint8_t[?]", 6 * ExtSize)
+	local any = false
+	for op = 1, 6 do
+		local p = out + (op - 1) * ExtSize
+		N.md_op_ext_get(tg, op, p)
+		for i = 0, ExtSize - 1 do if p[i] ~= 0 then any = true end end
+	end
+	return out, any
+end
+
+-- One operator's extension (ExtSize bytes; all 0: none)
+function M.op_ext(tg, op, bytes)
+	if not state(tg) or op < 1 or op > 6 then return end
+	op_ext_set(tg, op, bytes)
 end
 
 -- A voice parameter by its path (voices.lua's fields): the voice's own
@@ -294,6 +344,10 @@ end
 function M.voice_get(tg, path)
 	local s, op, f = state(tg), M.voice_field(path)
 	if not s or not op then return 0 end
+	if f.ext then
+		N.md_op_ext_get(tg, op, ext_buf)
+		return ext_buf[f[2]]
+	end
 	if f[2] == OpEnable then return band(rshift(s.op_mask, 6 - op), 1) end
 	return voice_of(tg)[offset_of(op, f)]
 end
@@ -302,6 +356,14 @@ function M.voice_set(tg, path, value)
 	local s, op, f = state(tg), M.voice_field(path)
 	if not s or not op then return end
 	value = u8(value)
+	if f.ext then
+		trace.write("synth", "voice_set tg=%d op=%d ext=%d v=%d", tg, op, f[2], value)
+		local bytes = ffi.new("uint8_t[?]", ExtSize)
+		N.md_op_ext_get(tg, op, bytes)
+		bytes[f[2]] = value
+		op_ext_set(tg, op, bytes)
+		return
+	end
 	trace.write("synth", "voice_set tg=%d op=%d offset=%d v=%d", tg, op, f[2] - (op == 0 and voices.Common or 0), value)
 	if f[2] == OpEnable then
 		local mask = lshift(1, 6 - op)
@@ -679,6 +741,23 @@ local Special = {
 		end
 	  end,
 	  get = voice_text },
+	-- the operators' extension (after voice_data: a voice load resets
+	-- it), as patch.ops_from_ext has it: { [op] = { wave = , ... } }
+	{ "ops",
+	  set = function(tg, ops)
+		if not state(tg) then return end
+		local patch = require "patch"
+		local ext, err = patch.ops_to_ext(ops or {})
+		if not ext then
+			print(("synth: TG%d ops: %s: ignored"):format(tg, err))
+			return
+		end
+		for op = 1, 6 do op_ext_set(tg, op, ext + (op - 1) * ExtSize) end
+	  end,
+	  get = function(tg)
+		if not state(tg) then return {} end
+		return require("patch").ops_from_ext((M.voice_ext(tg)))
+	  end },
 }
 -- The responses (response.lua): one binding
 do

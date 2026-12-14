@@ -230,6 +230,7 @@
 	{"path": "response.foot_control", "kind": "response", "default": "linear"},
 	{"path": "response.breath_control", "kind": "response", "default": "linear"},
 	{"path": "response.aftertouch", "kind": "response", "default": "linear"},
-	{"path": "voice_data", "kind": "string", "default": "", "doc": "the voice itself: 156 hex bytes (\"5F 1D 14 ...\") or a voice table (lua/patch.lua); empty: the bank's voice"}
+	{"path": "voice_data", "kind": "string", "default": "", "doc": "the voice itself: 156 hex bytes (\"5F 1D 14 ...\") or a voice table (lua/patch.lua); empty: the bank's voice"},
+	{"path": "ops", "kind": "ops", "default": [], "doc": "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (lua/patch.lua: wave, tx81z, eg_shift, ...)"}
 ]
 }

@@ -47,7 +47,8 @@ M.Extension = ".lua"
 --   kind     "number" (whole, min to max), "real" (min to max), "bool",
 --            "string", "channel" (1-16, "omni" or "off"), "choice" (one of
 --            choices), "voice" (1-32), "response" (a name or a table, as
---            lua/response.lua takes it)
+--            lua/response.lua takes it), "ops" (the operators' extension:
+--            lua/patch.lua's ops_to_ext)
 --   default  as the file has it
 --   doc      what it is, for the documentation
 --
@@ -88,6 +89,7 @@ M.tg_schema = {
 	{ "portamento.glissando", "bool", false },
 	{ "portamento.time", "number", 0, min = 0, max = 99 },
 	{ "voice_data", "string", "", doc = "the voice itself: 156 hex bytes (\"5F 1D 14 ...\") or a voice table (lua/patch.lua); empty: the bank's voice" },
+	{ "ops", "ops", {}, doc = "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (lua/patch.lua: wave, tx81z, eg_shift, ...)" },
 }
 
 -- Each controller's rows, before voice_data: its range and what it moves
@@ -106,9 +108,11 @@ do
 	for _, c in ipairs(Controllers) do
 		rows[#rows + 1] = { "response." .. c, "response", "linear" }
 	end
-	local last = table.remove(M.tg_schema)		-- voice_data
+	local ops = table.remove(M.tg_schema)		-- voice_data and ops, last
+	local last = table.remove(M.tg_schema)
 	for _, row in ipairs(rows) do M.tg_schema[#M.tg_schema + 1] = row end
 	M.tg_schema[#M.tg_schema + 1] = last
+	M.tg_schema[#M.tg_schema + 1] = ops
 end
 
 -- The performance's sections that are tables kept as the file has them,
@@ -133,6 +137,10 @@ for _, s in ipairs(M.extra_schema) do M.by_path[s[1]] = s end
 -- kinds.lua's.
 local check = setmetatable({
 	response = function(v) if type(v) == "string" or type(v) == "table" then return v end end,
+	ops = function(v)		-- (checked as the engine would take it)
+		if type(v) ~= "table" or not require("patch").ops_to_ext(v) then return nil end
+		return v
+	end,
 }, { __index = require("kinds").check })
 check.voice = check.number
 
@@ -200,7 +208,7 @@ end
 -- The settings a TG's table has that are not settings
 local function unknown(file, warnings, where)
 	for k, v in pairs(file) do
-		if type(v) == "table" and k ~= "voice_data" then
+		if type(v) == "table" and k ~= "voice_data" and k ~= "ops" then
 			for k2 in pairs(v) do
 				if not M.by_path[k .. "." .. tostring(k2)] then
 					warnings[#warnings + 1] = ("%s%s.%s (not a setting)"):format(where, tostring(k), tostring(k2))
@@ -229,15 +237,23 @@ function M.parse(root, tg_count, step)
 		local tg = {}
 		local where = ("tg[%d]."):format(t)
 		local file = type(tgs[t]) == "table" and tgs[t] or {}
-		if type(file.voice_data) == "table" then	-- a voice table: as hex
-			local v, err = require("patch").from_table(file.voice_data)
+		if type(file.voice_data) == "table" then	-- a voice table: as hex,
+			local patch = require "patch"		-- its extension as ops
+			local v, ext = patch.from_table(file.voice_data)
 			local copy = {}
 			for k, x in pairs(file) do copy[k] = x end
 			copy.voice_data = nil
 			if v then
 				copy.voice_data = require("util").hex(v, 156)
+				if ext then
+					if type(file.ops) == "table" and next(file.ops) ~= nil then
+						warnings[#warnings + 1] = ("%svoice_data: its operators' extension is ignored (ops has one)"):format(where)
+					else
+						copy.ops = patch.ops_from_ext(ext)
+					end
+				end
 			else
-				warnings[#warnings + 1] = ("%svoice_data: %s"):format(where, err)
+				warnings[#warnings + 1] = ("%svoice_data: %s"):format(where, ext)
 			end
 			file = copy
 		end
@@ -292,7 +308,7 @@ local function items(schema, values)
 		else
 			if not groups[group] then
 				groups[group] = {}
-				out[#out + 1] = { group, groups[group] }
+				out[#out + 1] = { group, groups[group], group = true }
 			end
 			local g = groups[group]
 			g[#g + 1] = { key, v }
@@ -308,7 +324,7 @@ end
 
 local function item_text(item)
 	local v = item[2]
-	if type(v) == "table" then
+	if item.group then
 		local fields = {}
 		for i, f in ipairs(v) do fields[i] = f[1] .. " = " .. value_text(f[2]) end
 		return item[1] .. " = { " .. table.concat(fields, ", ") .. " },"
