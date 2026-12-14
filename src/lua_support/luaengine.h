@@ -65,12 +65,20 @@ public:
 	// past it, Lua gets "not enough memory" instead of C++ running out.
 	// One block may be up to 16 MB (a table of 1M values, a 16 MB string).
 	static void SetMemoryLimit (unsigned nMB);
+	// Lua was refused memory (its limit or the heap's reserve) since it
+	// started: the heap's lists keep what it freed, for those sizes only,
+	// so a new Lua may find little (CKernel::Reset reboots instead)
+	static bool MemoryRanOut (void);
 
 	void StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRebootS,
 			    unsigned nResetPin, unsigned nResetHoldMs);
 	void EnableWatchdog (bool bEnable);	// on: its time starts again
 	bool IsWatchdogEnabled (void) const	{ return m_bWatchdogEnabled; }
 	void KickWatchdog (void);
+	// Called by KickWatchdog too: the kernel's hardware watchdog kick, so
+	// that long card work that Lua kicks for (with the Lua watchdog off: a
+	// test) does not restart the Pi. A Lua stuck elsewhere still does.
+	static void SetHardwareKick (void (*pKick) (void));
 
 	// A full reset (a new Lua state, the default performance), done by the
 	// main loop after the tick (TakeResetRequest). If Lua is stuck, the
@@ -141,6 +149,7 @@ private:
 	volatile unsigned m_nStops;		// interruptions during this tick
 	unsigned m_nStoppedTicks;		// ticks in a row the watchdog stopped
 	volatile unsigned m_nResetRequest;
+	static void (*s_pHardwareKick) (void);
 	volatile unsigned m_nWatchScale;
 
 	static CLuaEngine *s_pThis;

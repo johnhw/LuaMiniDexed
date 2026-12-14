@@ -209,6 +209,16 @@ void CKernel::Reset (bool bSafe)
 	LOGNOTE ("Full reset%s", bSafe ? " in safe mode" : "");
 	KickHardwareWatchdog ();	// the Lua start may take the boot's 10 s
 
+#ifndef LEAVE_QEMU_ON_HALT
+	// Only a restart gives the heap back (CLuaEngine::MemoryRanOut)
+	if (CLuaEngine::MemoryRanOut ())
+	{
+		LOGWARN ("Lua ran out of memory: the Pi restarts instead");
+		m_pDexed->Silence ();
+		md_reboot ();
+	}
+#endif
+
 	CLuaAPI::ClearQueue ();
 	CLuaAPI::CallHook ("console", "before_reset");	// also if the tick failed
 	m_pDexed->Silence ();
@@ -272,6 +282,16 @@ void CKernel::KickHardwareWatchdog (void)
 	}
 }
 
+// Lua kicked its own watchdog (CLuaEngine::SetHardwareKick)
+void CKernel::KickHardwareWatchdogFromLua (void)
+{
+	if (   s_pThis != 0
+	    && CTimer::GetClockTicks () - s_pThis->m_nHardwareKickTicks >= 1000000)
+	{
+		s_pThis->KickHardwareWatchdog ();
+	}
+}
+
 CStdlibApp::TShutdownMode CKernel::Run (void)
 {
 	assert (m_pDexed);
@@ -290,6 +310,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		LOGNOTE ("Hardware watchdog: the Pi restarts if the main loop stops for %u s",
 			 m_nHardwareWatchdogS);
 		KickHardwareWatchdog ();
+		CLuaEngine::SetHardwareKick (KickHardwareWatchdogFromLua);
 	}
 
 	while (42 == 42)

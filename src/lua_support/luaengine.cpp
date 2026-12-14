@@ -106,6 +106,7 @@ static lua_Alloc s_pBaseAlloc = 0;
 static long long s_nLuaBytes = 0;	// (the new state's first blocks, not counted
 					//  in sizes, can take it a little below 0)
 static size_t s_nMemoryLimit = 0;
+static unsigned s_nRefused = 0;	// refused at the limit or the reserve
 
 // The heap's block size for nSize, or 0 if it is too big
 static size_t BlockSize (size_t nSize)
@@ -125,26 +126,72 @@ static size_t BlockSize (size_t nSize)
 	return 0;
 }
 
+static size_t HeapFree (void)
+{
+	return CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_ANY);
+}
+
 static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t nNewSize)
 {
 	size_t nOld = pBlock != 0 ? BlockSize (nOldSize) : 0;
 	size_t nNew = BlockSize (nNewSize);
-	if (nNewSize > nOldSize || pBlock == 0)
+	if (nNewSize == 0 || (pBlock != 0 && (nNewSize <= nOldSize || nNew == nOld)))
 	{
-		if (   nNew == 0
-		    || s_nLuaBytes + (long long) nNew - (long long) nOld > (long long) s_nMemoryLimit)
+		// freeing, shrinking or growing within the block: as the heap does it
+		void *pResult = (*s_pBaseAlloc) (pParam, pBlock, nOldSize, nNewSize);
+		if (pResult != 0 || nNewSize == 0)
 		{
-			return 0;	// LuaJIT: "not enough memory"
+			s_nLuaBytes += (long long) nNew - (long long) nOld;
 		}
+
+		return pResult;
 	}
 
-	void *pResult = (*s_pBaseAlloc) (pParam, pBlock, nOldSize, nNewSize);
-	if (pResult != 0 || nNewSize == 0)
+	if (nNew == 0)
 	{
-		s_nLuaBytes += (long long) nNew - (long long) nOld;
+		return 0;	// LuaJIT: "not enough memory" (too big a block)
 	}
+	if (s_nLuaBytes + (long long) nNew - (long long) nOld > (long long) s_nMemoryLimit)
+	{
+		s_nRefused++;
+		return 0;
+	}
+
+	// The limit counts Lua's blocks; the heap is checked too. A block the
+	// heap frees waits in a list for its own size only (string building
+	// leaves bigger and bigger ones), so a Lua within its limit could still
+	// leave C++ nothing (found on the Pi: 852 MB of Lua, 2.6 MB of heap
+	// left, the kernel stopped). A new block that took the heap's untouched
+	// space below the reserve is given back; one from the lists is not
+	// (a Lua just reset reuses the old one's). Growing is a new block and a
+	// copy, so the old one is still there if the new is refused.
+	size_t nFreeBefore = HeapFree ();
+	void *pResult = (*s_pBaseAlloc) (pParam, 0, 0, nNewSize);
+	if (pResult == 0)
+	{
+		return 0;
+	}
+	size_t nFree = HeapFree ();
+	if (nFree < nFreeBefore && nFree < MemoryReserve / 2)
+	{
+		(*s_pBaseAlloc) (pParam, pResult, nNewSize, 0);
+		s_nRefused++;
+
+		return 0;
+	}
+	if (pBlock != 0)
+	{
+		memcpy (pResult, pBlock, nOldSize);
+		(*s_pBaseAlloc) (pParam, pBlock, nOldSize, 0);
+	}
+	s_nLuaBytes += (long long) nNew - (long long) nOld;
 
 	return pResult;
+}
+
+bool CLuaEngine::MemoryRanOut (void)
+{
+	return s_nRefused != 0;
 }
 
 void CLuaEngine::SetMemoryLimit (unsigned nMB)
@@ -222,6 +269,7 @@ bool CLuaEngine::Initialize (void)
 		SetMemoryLimit (0);
 	}
 	lua_setallocf (m_pState, LimitedAlloc, pParam);
+	s_nRefused = 0;
 
 	lua_atpanic (m_pState, Panic);
 
@@ -574,6 +622,17 @@ void CLuaEngine::KickWatchdog (void)
 	{
 		lua_sethook (m_pState, 0, 0, 0);
 	}
+	if (s_pHardwareKick != 0)
+	{
+		(*s_pHardwareKick) ();
+	}
+}
+
+void (*CLuaEngine::s_pHardwareKick) (void) = 0;
+
+void CLuaEngine::SetHardwareKick (void (*pKick) (void))
+{
+	s_pHardwareKick = pKick;
 }
 
 void CLuaEngine::RequestReset (bool bSafe)

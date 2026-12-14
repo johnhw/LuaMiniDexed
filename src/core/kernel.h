@@ -55,6 +55,7 @@ private:
 	void LuaFailed (const char *pWhy);	// Lua stays stopped, until a reset by hand
 	void LuaStopped (void);		// main.tick() failed: an automatic reset
 	void KickHardwareWatchdog (void);
+	static void KickHardwareWatchdogFromLua (void);	// (at most once a second)
 
 private:
 	// do not change this order
