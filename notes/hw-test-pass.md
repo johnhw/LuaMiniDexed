@@ -228,3 +228,24 @@ The real voice banks and `test/` files are back where they were. The files the t
 in `sysex/voice/` and `test/` (and bank 9 saved by B3) are in `/SD/test-files/`. The
 suite's `lua/tests/`, `test/` data and the extra `performance/` files are left as they
 are (a later hardware run needs them).
+
+## Release check (2026-12-14, dc93a3a, before lua-1.0)
+
+A short pass, not a soak (G1 had just run). Kernel 80FD5C56 on the Pi 4.
+
+- **A1** Boot: Lua main at 0.33 s, the network up at 9.5 s; no warnings beyond the card's
+  own test files (`sysex/voice/a`, `40_dir.syx`, duplicate bank numbers).
+- **A2/A3** 29 of 35 match QEMU. The six that differ depend on the card: `config`,
+  `configlua`, `voices`, `voiceguard`, `perf` (as before) and `patch`, whose hash holds
+  bank 1's voice names (the card's real `rom3a`, QEMU's `0001_Normal.syx`). Each passes
+  its own checks. (The card's `lua/tests/` had the last pass's copies, calling names
+  since renamed: copy `tests/lua/` there first, now in `notes/releasing.md`.)
+- **B1/B7** Serial MIDI: notes, CC, pitch bend and PC traced as sent; note latency mean
+  62 µs, max 87 µs. System Reset (FF) with 12 voices down: none afterwards.
+- **B5** A script over SysEx that adds a console command, a hook and a timed task: all
+  three gone when it is unloaded over SysEx.
+- New API: `synth.voice_set`/`voice_get` (`op3.level`), `targets.find` (`tg2.detune`,
+  `tg1.op3.level`, `sound.master_volume`; an unknown path explained), a modulation route,
+  performance loads, the menus by events and encoder (LCD trace as QEMU's).
+- **F1** `tests/hw/load.sh`: 16 TGs × 32 notes, every effect: longest chunk 1247 µs of
+  2666 (47%); LOAD TEST PASSED. Faults empty throughout.
