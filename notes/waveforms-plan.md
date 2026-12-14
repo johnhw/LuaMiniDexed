@@ -17,7 +17,7 @@ W1, with every new feature off, is today's operator. A voice with every operator
 that way renders exactly as today, sample for sample. DX7 voices, banks and SysEx are
 unchanged.
 
-Steps 1–7 (§9) are done; the rest is not implemented yet. (This plan replaces
+Steps 1–8 (§9) are done; the rest is not implemented yet. (This plan replaces
 `algorithms-plan.md`, which is shelved.)
 
 The earlier version of this plan covered W1–W8 only. Its engine work (§4.1, §4.3) stands.
@@ -783,9 +783,34 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
      (reset), the channel, 11 and its refusals, 12 and its reply, the DX7 dump
      request with and without an extension, the bad 10s, a newer format, script
      SysEx off, and a DX7 bank then a 13 (and a 13 before any bank).
-8. **mki and opl:** W1–W8 in the log domain, including mki's 2- and 3-operator loops,
-   and the sine fallback for the other waves. (The TX81Z frequency and EG shift already
-   work there, from step 3.)
+8. **mki and opl (done):** W1–W8 in the log domain, including mki's 2- and 3-operator
+   loops, and the sine fallback for the other waves. (The TX81Z frequency and EG shift
+   already work there, from step 3.) As `synth-dexed-logwaves.diff`.
+   - **Built:**
+     - Each engine has a template `mkiWave<W>`/`oplWave<W>` doing the four steps on
+       its own log sine (§4.2), and kernels for each wave (plain, modulated, feedback),
+       picked once per operator per block.
+     - mki's loops for algorithms 4 and 6 take each operator's wave through one
+       function pointer per operator (`compute_fbn_wave`). When every operator in the
+       loop plays the sine, the original `compute_fb2`/`compute_fb3` run unchanged.
+     - W1 runs the engines' code unchanged, and so do the blends and tables, which
+       play the sine there.
+     - Squaring doubles the log, which can pass the exp table's range. It is clamped
+       to silence (13 octaves down on mki, 12 on opl) instead of wrapping round.
+     - `EngineMkI::wave` and `EngineOpl::wave` give one sample, for the test.
+   - **Tests:** `tests/host/logwaves`:
+     - each wave's shape against the ideal one: within 0.13% of the peak on mki
+       (4096 points a cycle) and 0.5% on opl (1024);
+     - halving at 6 dB down, and silence near the bottom (no wrap);
+     - the sine for the other waves;
+     - each kernel matches `wave` sample for sample: plain, modulated, added to a bus,
+       and with feedback 1–7;
+     - mki's 2- and 3-operator loops through `render`, against the loop computed in
+       the test.
+   - **Pi 4 load** (`tests/hw/load.sh -e ENGINE [-w W8]`, 16 TGs × 32 notes, effects
+     on): mki 84% with every operator on W1 and 84% on W8; opl 91% on W1 and 89% on
+     W8. The waves cost nothing: W8's silent half skips the lookup. The two engines
+     were already this dear before, being scalar where msfa is NEON.
 9. **Docs:**
    - `docs/using_lua.md`: an example script that defines a 1/k "saw" wave, and one that
      moves an amount with the mod wheel;

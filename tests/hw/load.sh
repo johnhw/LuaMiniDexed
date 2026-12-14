@@ -7,8 +7,9 @@
 # settings are kept) and load.lua replaces SD:/lua/startup.lua; both are
 # put back at the end and the Pi reboots with them.
 #
-# Usage: tests/hw/load.sh [-g] [-k] [-w WAVE | -T] [-s MINUTES [-q] [-H]] [TGS [POLYPHONY]]   (default: 16 32)
+# Usage: tests/hw/load.sh [-g] [-k] [-e ENGINE] [-w WAVE | -T] [-s MINUTES [-q] [-H]] [TGS [POLYPHONY]]   (default: 16 32)
 #   -g: engine.cpu_guard kept on (else off: the whole load, even slowed)
+#   -e: engine.type ENGINE (msfa, mki or opl; default: the card's)
 #   -k: first, each operator kernel's time for a block (the waves'; with
 #   and without feedback)
 #   -w: every operator of every TG on wave WAVE (1-8: W1-W8, or a name
@@ -26,11 +27,12 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 OUT=$REPO/qemu/out/hw
 DEPLOY="python3 $REPO/tools/deploy.py"
-SOAK= QUIET= HOLD= GUARD= WAVE= BENCH= TABLES=
-while getopts "gkw:Ts:qH" opt; do
+SOAK= QUIET= HOLD= GUARD= WAVE= BENCH= TABLES= ENGINE=
+while getopts "gke:w:Ts:qH" opt; do
 	case $opt in
 	g) GUARD=1 ;;
 	k) BENCH=1 ;;
+	e) ENGINE=$OPTARG ;;
 	w) WAVE=$OPTARG ;;
 	T) TABLES=1 ;;
 	s) SOAK=$OPTARG ;;
@@ -80,6 +82,7 @@ trap restore EXIT
 
 { cat "$OUT/card-minidexed.lua"
   printf '\n-- tests/hw/load.sh\nengine.tone_generators = %s\nengine.polyphony = %s\n' "$TGS" "$POLYPHONY"
+  [ -n "$ENGINE" ] && printf 'engine.type = "%s"\n' "$ENGINE"
 } > "$OUT/load-minidexed.lua"
 $DEPLOY rm loadtest.txt >/dev/null 2>&1
 $DEPLOY put "$OUT/load-minidexed.lua" minidexed.lua >/dev/null || exit 1

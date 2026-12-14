@@ -1,0 +1,397 @@
+diff -ru a/src/EngineMkI.cpp b/src/EngineMkI.cpp
+--- a/src/EngineMkI.cpp
++++ b/src/EngineMkI.cpp
+@@ -144,6 +144,119 @@
+         return result << 13;
+ }
+ 
++// MiniDexed: the TX81Z's waves, W2..W8 (W: 1..7), as the chip made them
++// (ymfm's construction; notes/waveforms-plan.md §4.2), from the same log
++// sine: the second half of the cycle silent (W3..W8), the phase at twice
++// the rate (W5..W8), the absolute value (W7, W8: the sign dropped), and
++// squared with the sign kept (W2, W4, W6, W8: the log doubled). W 0 is
++// mkiSin.
++template <int W> static inline int32_t mkiWave(int32_t phase, uint16_t env) {
++    if (W == 0)
++        return mkiSin(phase, env);
++    const bool Half = W >= 2, Double = W >= 4, Abs = W >= 6, Square = (W & 1) != 0;
++    if (Half && (phase & (1 << 23)))
++        return 0;
++    if (Double)
++        phase = (int32_t) ((uint32_t) phase << 1);
++    const uint16_t lg = sinLog(phase >> (22 - SINLOG_BITDEPTH));
++    const bool isSigned = !Abs && (lg & NEGATIVE_BIT);
++    uint32_t expVal = lg & ~NEGATIVE_BIT;
++    if (Square)
++        expVal <<= 1;
++    expVal += env;
++    if (expVal > 0x7FFF)        // (silent from 13 octaves down)
++        expVal = 0x7FFF;
++    const uint32_t SINEXP_FILTER = 0x3FF;
++    uint32_t result = 4096 + sinExpTable[( expVal & SINEXP_FILTER ) ^ SINEXP_FILTER];
++    result >>= ( expVal >> 10 );
++    if( isSigned )
++        return (-(int32_t) result - 1) * 8192;
++    else
++        return (int32_t) result << 13;
++}
++
++typedef int32_t (*MkiWaveFn)(int32_t phase, uint16_t env);
++static const MkiWaveFn mkiWaves[FmOpKernel::MaxWave + 1] = {
++    mkiWave<0>, mkiWave<1>, mkiWave<2>, mkiWave<3>, mkiWave<4>, mkiWave<5>, mkiWave<6>, mkiWave<7>
++};
++
++// The wave of id w that this engine plays: 0 (the sine) for any it has not
++static inline uint8_t mkiWaveOf(uint8_t w) {
++    return w <= FmOpKernel::MaxWave ? w : 0;
++}
++
++int32_t EngineMkI::wave(uint8_t w, int32_t phase, uint16_t env) {
++    return mkiWaves[mkiWaveOf(w)](phase, env);
++}
++
++// As compute (input zeros: compute_pure) and compute_fb, with wave W
++template <int W>
++static void mki_wave_kernel(int32_t *output, const int32_t *input, int32_t phase0, int32_t freq,
++                            int32_t gain1, int32_t gain2, const int32_t *adder) {
++    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
++    int32_t gain = gain1;
++    int32_t phase = phase0;
++    for (uint8_t i = 0; i < _N_; i++) {
++        gain += dgain;
++        output[i] = mkiWave<W>(phase + input[i], gain) + adder[i];
++        phase += freq;
++    }
++}
++
++template <int W>
++static void mki_wave_kernel_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
++                               int32_t *fb_buf, int32_t fb_shift, const int32_t *adder) {
++    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
++    int32_t gain = gain1;
++    int32_t phase = phase0;
++    int32_t y0 = fb_buf[0];
++    int32_t y = fb_buf[1];
++    for (uint8_t i = 0; i < _N_; i++) {
++        gain += dgain;
++        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
++        y0 = y;
++        y = mkiWave<W>(phase + scaled_fb, gain);
++        output[i] = y + adder[i];
++        phase += freq;
++    }
++    fb_buf[0] = y0;
++    fb_buf[1] = y;
++}
++
++typedef void (*MkiKernel)(int32_t *, const int32_t *, int32_t, int32_t, int32_t, int32_t, const int32_t *);
++typedef void (*MkiKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t, int32_t *, int32_t, const int32_t *);
++static const MkiKernel mkiKernels[FmOpKernel::MaxWave + 1] = {
++    mki_wave_kernel<0>, mki_wave_kernel<1>, mki_wave_kernel<2>, mki_wave_kernel<3>,
++    mki_wave_kernel<4>, mki_wave_kernel<5>, mki_wave_kernel<6>, mki_wave_kernel<7>
++};
++static const MkiKernelFb mkiKernelsFb[FmOpKernel::MaxWave + 1] = {
++    mki_wave_kernel_fb<0>, mki_wave_kernel_fb<1>, mki_wave_kernel_fb<2>, mki_wave_kernel_fb<3>,
++    mki_wave_kernel_fb<4>, mki_wave_kernel_fb<5>, mki_wave_kernel_fb<6>, mki_wave_kernel_fb<7>
++};
++
++void EngineMkI::compute_wave(uint8_t w, int32_t *output, const int32_t *input, int32_t phase0, int32_t freq,
++                             int32_t gain1, int32_t gain2, bool add) {
++    w = mkiWaveOf(w);
++    if (w == 0) {
++        if (input)
++            compute(output, input, phase0, freq, gain1, gain2, add);
++        else
++            compute_pure(output, phase0, freq, gain1, gain2, add);
++        return;
++    }
++    mkiKernels[w](output, input ? input : zeros, phase0, freq, gain1, gain2, add ? output : zeros);
++}
++
++void EngineMkI::compute_fb_wave(uint8_t w, int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
++                                int32_t *fb_buf, int32_t fb_shift, bool add) {
++    w = mkiWaveOf(w);
++    if (w == 0) {
++        compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++        return;
++    }
++    mkiKernelsFb[w](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros);
++}
++
+ void EngineMkI::compute(int32_t *output, const int32_t *input,
+                         int32_t phase0, int32_t freq,
+                         int32_t gain1, int32_t gain2, bool add) {
+@@ -283,6 +396,47 @@
+     fb_buf[1] = y;
+ }
+ 
++// As compute_fb2 (nOps 2) and compute_fb3 (3), with each operator's wave
++void EngineMkI::compute_fbn_wave(int nOps, int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
++    int32_t dgain[3];
++    int32_t gain[3];
++    int32_t phase[3];
++    MkiWaveFn fn[3];
++    int32_t y0 = fb_buf[0];
++    int32_t y = fb_buf[1];
++
++    for (int k = 0; k < nOps; k++) {
++        phase[k] = parms[k].phase;
++        fn[k] = mkiWaves[mkiWaveOf(parms[k].wave)];
++    }
++    gain[0] = gain01;
++    dgain[0] = (gain02 - gain01 + (_N_ >> 1)) >> LG_N;
++    for (int k = 1; k < nOps; k++) {
++        parms[k].gain_out = (ENV_MAX-(parms[k].level_in >> (28-ENV_BITDEPTH)));
++        gain[k] = parms[k].gain_out == 0 ? (ENV_MAX-1) : parms[k].gain_out;
++        dgain[k] = (parms[k].gain_out - (parms[k].gain_out == 0 ? (ENV_MAX-1) : parms[k].gain_out));
++    }
++
++    for (uint8_t i = 0; i < _N_; i++) {
++        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
++
++        gain[0] += dgain[0];
++        y0 = y;
++        y = fn[0](phase[0]+scaled_fb, gain[0]);
++        phase[0] += parms[0].freq;
++
++        for (int k = 1; k < nOps; k++) {
++            gain[k] += dgain[k];
++            y = fn[k](phase[k]+y, gain[k]);
++            phase[k] += parms[k].freq;
++        }
++
++        output[i] = y;
++    }
++    fb_buf[0] = y0;
++    fb_buf[1] = y;
++}
++
+ void EngineMkI::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
+     const int32_t kLevelThresh = ENV_MAX-100;
+     FmAlgorithm alg = algorithms[algorithm];
+@@ -318,31 +472,37 @@
+                     switch ( algorithm ) {
+                         // three operator feedback, process exception for ALGO 4
+                         case 3 :
+-                            compute_fb3(outptr, params, gain1, gain2, fb_buf, std::min((feedback_shift+2), (int32_t)16));
++                            if (mkiWaveOf(params[0].wave) || mkiWaveOf(params[1].wave) || mkiWaveOf(params[2].wave))
++                                compute_fbn_wave(3, outptr, params, gain1, gain2, fb_buf, std::min((feedback_shift+2), (int32_t)16));
++                            else
++                                compute_fb3(outptr, params, gain1, gain2, fb_buf, std::min((feedback_shift+2), (int32_t)16));
+                             params[1].phase += params[1].freq << LG_N; // hack, we already processed op-5 - op-4
+                             params[2].phase += params[2].freq << LG_N; // yuk yuk
+                             op += 2; // ignore the 2 other operators
+                             break;
+                         // two operator feedback, process exception for ALGO 6
+                         case 5 :
+-                            compute_fb2(outptr, params, gain1, gain2, fb_buf, std::min((feedback_shift+2), (int32_t)16));
++                            if (mkiWaveOf(params[0].wave) || mkiWaveOf(params[1].wave))
++                                compute_fbn_wave(2, outptr, params, gain1, gain2, fb_buf, std::min((feedback_shift+2), (int32_t)16));
++                            else
++                                compute_fb2(outptr, params, gain1, gain2, fb_buf, std::min((feedback_shift+2), (int32_t)16));
+                             params[1].phase += params[1].freq << LG_N;  // yuk, hack, we already processed op-5
+                             op++; // ignore next operator;
+                             break;
+                         case 31 :
+                             // one operator feedback, process exception for ALGO 32
+-                            compute_fb(outptr, param.phase, param.freq, gain1, gain2, fb_buf, std::min((feedback_shift+2), (int32_t)16), add);
++                            compute_fb_wave(param.wave, outptr, param.phase, param.freq, gain1, gain2, fb_buf, std::min((feedback_shift+2), (int32_t)16), add);
+                             break;
+                         default:
+                             // one operator feedback, normal process
+-                            compute_fb(outptr, param.phase, param.freq, gain1, gain2, fb_buf, feedback_shift, add);
++                            compute_fb_wave(param.wave, outptr, param.phase, param.freq, gain1, gain2, fb_buf, feedback_shift, add);
+                             break;
+                     }
+                 } else {
+-                    compute_pure(outptr, param.phase, param.freq, gain1, gain2, add);
++                    compute_wave(param.wave, outptr, NULL, param.phase, param.freq, gain1, gain2, add);
+                 }
+             } else {
+-                compute(outptr, buf_[inbus - 1].get(), param.phase, param.freq, gain1, gain2, add);
++                compute_wave(param.wave, outptr, buf_[inbus - 1].get(), param.phase, param.freq, gain1, gain2, add);
+             }
+             
+             has_contents[outbus] = true;
+diff -ru a/src/EngineMkI.h b/src/EngineMkI.h
+--- a/src/EngineMkI.h
++++ b/src/EngineMkI.h
+@@ -40,6 +40,17 @@
+     void compute_fb2(int32_t *output, FmOpParams *params, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift);
+     
+     void compute_fb3(int32_t *output, FmOpParams *params, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift);
++
++    // MiniDexed: the TX81Z's waves W2..W8 (wave 1..FmOpKernel::MaxWave) in
++    // the log domain (notes/waveforms-plan.md §4.2); any other wave (the
++    // blends, the tables) is the sine. wave: one sample at phase (1 << 24
++    // a cycle) and attenuation env; compute_wave as compute (input NULL:
++    // as compute_pure), compute_fb_wave as compute_fb.
++    static int32_t wave(uint8_t w, int32_t phase, uint16_t env);
++    void compute_wave(uint8_t w, int32_t *output, const int32_t *input, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, bool add);
++    void compute_fb_wave(uint8_t w, int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_shift, bool add);
++    // compute_fb2 and compute_fb3 with each operator's wave
++    void compute_fbn_wave(int nOps, int32_t *output, FmOpParams *params, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift);
+ };
+ 
+ 
+diff -ru a/src/EngineOpl.cpp b/src/EngineOpl.cpp
+--- a/src/EngineOpl.cpp
++++ b/src/EngineOpl.cpp
+@@ -112,6 +112,117 @@
+     }    
+ }
+ 
++// MiniDexed: the TX81Z's waves, W2..W8 (W: 1..7), as EngineMkI's
++// (notes/waveforms-plan.md §4.2): the second half silent, the phase at
++// twice the rate, the sign dropped, the log doubled. W 0 is oplSin.
++template <int W> static inline int16_t oplWave(uint16_t phase, uint16_t env) {
++    if (W == 0)
++        return oplSin(phase, env);
++    const bool Half = W >= 2, Double = W >= 4, Abs = W >= 6, Square = (W & 1) != 0;
++    if (Half && (phase & 0x200))
++        return 0;
++    if (Double)
++        phase <<= 1;
++    const uint16_t lg = sinLog(phase);
++    const bool isSigned = !Abs && (lg & SignBit);
++    uint32_t expVal = lg & ~SignBit;
++    if (Square)
++        expVal <<= 1;
++    expVal += env << 3;
++    if (expVal > 0xFFF)         // (silent from 12 octaves down)
++        expVal = 0xFFF;
++    uint32_t result = 0x0400 + sinExpTable[( expVal & 0xff ) ^ 0xFF];
++    result <<= 1;
++    result >>= ( expVal >> 8 );
++    if( isSigned )
++        return -(int32_t) result - 1;
++    else
++        return result;
++}
++
++typedef int16_t (*OplWaveFn)(uint16_t phase, uint16_t env);
++static const OplWaveFn oplWaves[FmOpKernel::MaxWave + 1] = {
++    oplWave<0>, oplWave<1>, oplWave<2>, oplWave<3>, oplWave<4>, oplWave<5>, oplWave<6>, oplWave<7>
++};
++
++// The wave of id w that this engine plays: 0 (the sine) for any it has not
++static inline uint8_t oplWaveOf(uint8_t w) {
++    return w <= FmOpKernel::MaxWave ? w : 0;
++}
++
++int32_t EngineOpl::wave(uint8_t w, uint16_t phase, uint16_t env) {
++    return oplWaves[oplWaveOf(w)](phase, env);
++}
++
++// As compute (input zeros: compute_pure) and compute_fb, with wave W
++template <int W>
++static void opl_wave_kernel(int32_t *output, const int32_t *input, int32_t phase0, int32_t freq,
++                            int32_t gain1, int32_t gain2, const int32_t *adder) {
++    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
++    int32_t gain = gain1;
++    int32_t phase = phase0;
++    for (uint8_t i = 0; i < _N_; i++) {
++        gain += dgain;
++        int32_t y = oplWave<W>((phase + input[i]) >> 14, gain);
++        output[i] = (y << 14) + adder[i];
++        phase += freq;
++    }
++}
++
++template <int W>
++static void opl_wave_kernel_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
++                               int32_t *fb_buf, int32_t fb_shift, const int32_t *adder) {
++    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
++    int32_t gain = gain1;
++    int32_t phase = phase0;
++    int32_t y0 = fb_buf[0];
++    int32_t y = fb_buf[1];
++    for (uint8_t i = 0; i < _N_; i++) {
++        gain += dgain;
++        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
++        y0 = y;
++        y = oplWave<W>((phase + scaled_fb) >> 14, gain) << 14;
++        output[i] = y + adder[i];
++        phase += freq;
++    }
++    fb_buf[0] = y0;
++    fb_buf[1] = y;
++}
++
++typedef void (*OplKernel)(int32_t *, const int32_t *, int32_t, int32_t, int32_t, int32_t, const int32_t *);
++typedef void (*OplKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t, int32_t *, int32_t, const int32_t *);
++static const OplKernel oplKernels[FmOpKernel::MaxWave + 1] = {
++    opl_wave_kernel<0>, opl_wave_kernel<1>, opl_wave_kernel<2>, opl_wave_kernel<3>,
++    opl_wave_kernel<4>, opl_wave_kernel<5>, opl_wave_kernel<6>, opl_wave_kernel<7>
++};
++static const OplKernelFb oplKernelsFb[FmOpKernel::MaxWave + 1] = {
++    opl_wave_kernel_fb<0>, opl_wave_kernel_fb<1>, opl_wave_kernel_fb<2>, opl_wave_kernel_fb<3>,
++    opl_wave_kernel_fb<4>, opl_wave_kernel_fb<5>, opl_wave_kernel_fb<6>, opl_wave_kernel_fb<7>
++};
++
++void EngineOpl::compute_wave(uint8_t w, int32_t *output, const int32_t *input, int32_t phase0, int32_t freq,
++                             int32_t gain1, int32_t gain2, bool add) {
++    w = oplWaveOf(w);
++    if (w == 0) {
++        if (input)
++            compute(output, input, phase0, freq, gain1, gain2, add);
++        else
++            compute_pure(output, phase0, freq, gain1, gain2, add);
++        return;
++    }
++    oplKernels[w](output, input ? input : zeros, phase0, freq, gain1, gain2, add ? output : zeros);
++}
++
++void EngineOpl::compute_fb_wave(uint8_t w, int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
++                                int32_t *fb_buf, int32_t fb_shift, bool add) {
++    w = oplWaveOf(w);
++    if (w == 0) {
++        compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++        return;
++    }
++    oplKernelsFb[w](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros);
++}
++
+ void EngineOpl::compute(int32_t *output, const int32_t *input, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, bool add) {
+     int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+     int32_t gain = gain1;
+@@ -187,17 +298,17 @@
+                 // todo: more than one op in a feedback loop
+                 if ((flags & 0xc0) == 0xc0 && feedback_shift < 16) {
+                     // cout << op << " fb " << inbus << outbus << add << endl;
+-                    compute_fb(outptr, param.phase, param.freq,
++                    compute_fb_wave(param.wave, outptr, param.phase, param.freq,
+                                            gain1, gain2,
+                                            fb_buf, feedback_shift, add);
+                 } else {
+                     // cout << op << " pure " << inbus << outbus << add << endl;
+-                    compute_pure(outptr, param.phase, param.freq,
++                    compute_wave(param.wave, outptr, NULL, param.phase, param.freq,
+                                              gain1, gain2, add);
+                 }
+             } else {
+                 // cout << op << " normal " << inbus << outbus << " " << param.freq << add << endl;
+-                compute(outptr, buf_[inbus - 1].get(),
++                compute_wave(param.wave, outptr, buf_[inbus - 1].get(),
+                                     param.phase, param.freq, gain1, gain2, add);
+             }
+             has_contents[outbus] = true;
+diff -ru a/src/EngineOpl.h b/src/EngineOpl.h
+--- a/src/EngineOpl.h
++++ b/src/EngineOpl.h
+@@ -34,6 +34,15 @@
+     void compute(int32_t *output, const int32_t *input, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, bool add);
+     void compute_pure(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, bool add);
+     void compute_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_gain, bool add);
++
++    // MiniDexed: the TX81Z's waves W2..W8 (wave 1..FmOpKernel::MaxWave) in
++    // the log domain (notes/waveforms-plan.md §4.2); any other wave (the
++    // blends, the tables) is the sine. wave: one sample at phase (1024 a
++    // cycle) and attenuation env (0..511); compute_wave as compute (input
++    // NULL: as compute_pure), compute_fb_wave as compute_fb.
++    static int32_t wave(uint8_t w, uint16_t phase, uint16_t env);
++    void compute_wave(uint8_t w, int32_t *output, const int32_t *input, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, bool add);
++    void compute_fb_wave(uint8_t w, int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_shift, bool add);
+ };
+ 
+ #endif  // ENGINEOPL_H_INCLUDED
