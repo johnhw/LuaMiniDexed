@@ -202,6 +202,26 @@ seen before the Pi goes; FTP answers a lone LF and a command sent without CR LF.
 - **H3** (QEMU): a `minidexed.lua` with a syntax error: logged, the last good copy used
   (its own values, not defaults).
 
+### The open findings, afterwards
+
+Fixed after the pass and checked on the Pi (QEMU suite first):
+
+- **B3** A SysEx no TG takes is logged once: `F0 F7` gives "SysEx refused: vendor not
+  Yamaha (4 TGs)". Another vendor's 5-byte message (`F0 41 10 00 F7`) was answered with
+  a DX7 voice dump, taken for a dump request: now only `F0 43 ...` is one.
+- **C3** More modulation targets than curve slots: one line ("no free curve for X and N
+  more targets").
+- **D1** A second telnet client is told "MiniDexed console: busy (another client has it)"
+  and closed; the log says so; the first goes on.
+- **C1** A hook (`midi.in` or a per-type one) that leaves bytes that are not a message
+  (a data byte over 127, a status without its bytes) is undone and reported as a fault
+  (rate limited): the mangling script's notes all play.
+- **B7** System Reset (FF) also puts the scripts back as at boot (`scripts.reset`): one
+  loaded over SysEx since is unloaded, the card's are loaded again.
+- **B9** Not reproduced on f555d26 (three runs: notes at most 163, 133, 505 µs late). The
+  24 ms was the first read of each voice bank from the card (banks load when first
+  asked for, to keep boot fast); no change.
+
 ### The card afterwards
 
 The real voice banks and `test/` files are back where they were. The files the tests put
