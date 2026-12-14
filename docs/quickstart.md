@@ -16,10 +16,16 @@ For scripts, see [using_lua.md](using_lua.md).
 
 ## 1. Make the SD card
 
-1. Download the release zip and unzip it.
-2. Copy everything in it to the root of the SD card.
-3. Optional, for more voices: run `getsysex.sh`, then copy the `sysex/voice`
-   folder it makes onto the card.
+A release has two zips; the `README.txt` in each says more.
+
+- **The image** (`MiniDexed-VERSION-image.zip`): unzip it, then write the `.img`
+  file to the card with Raspberry Pi Imager ("Use custom"), balenaEtcher or
+  `dd`. This erases the card.
+- **The files** (`MiniDexed-VERSION-files.zip`): unzip it, then copy
+  everything in its `sdcard/` folder to the root of a FAT32 card.
+
+For more voices: run `getsysex.sh`, then copy the `sysex/voice` folder it makes
+onto the card.
 
 The card then holds:
 

@@ -1,0 +1,108 @@
+# Making a release
+
+A release is a tag on `main` and two zip files made from it by
+`tools/package-release.sh`. The script runs in WSL or Linux with the toolchains
+`notes/build.md` sets up. The kernels are built in a separate clone on the Linux
+filesystem (default `~/build/MiniDexed`), as for hardware testing.
+
+## 1. Before tagging
+
+All of these must pass on the commit to be released (the `features` branch's head):
+
+1. **The QEMU suite:**
+   ```
+   tr -d '\r' < notes/sync-to-build-clone.sh | bash -s -- ~/build/MiniDexed-qemu
+   cd ~/build/MiniDexed-qemu && qemu/build.sh && qemu/make-sd.sh && tests/run-all.sh
+   ```
+   It must end with `ALL PASSED`.
+2. **The host tests:** `for t in tests/host/*.sh; do bash $t; done`. The schema must be
+   current (`tools/schema.json`, which `ini2lua.py` reads).
+3. **The real hardware** (`notes/hw-test-pass.md` for the rules):
+   1. Put the kernel on the Pi with `tools/deploy.py kernel`.
+   2. Run `tests/hw/run-hw.sh`. Every test must match QEMU's, except the ones the
+      card's own files explain (listed in `hw-test-pass.md`).
+   3. Spot checks:
+      - serial MIDI in;
+      - a script loaded over SysEx;
+      - panic and reset;
+      - every performance loaded;
+      - the CPU load test (`tests/hw/load.sh`);
+      - FTP and telnet.
+4. **The docs:** `README.md` and `docs/` must describe what the release does.
+
+## 2. Merge and tag
+
+```
+git checkout main
+git merge --ff-only features      # main has nothing of its own; else a merge commit
+git tag -a VERSION -m "MiniDexed VERSION"
+git checkout features
+```
+
+**Version names:** `lua-MAJOR.MINOR`, e.g. `lua-1.0`. The prefix keeps them apart from the
+original project's tags. The name is shown on the display at boot, so it must fit in 16
+characters.
+
+**Pushing:** push `main` and the tag (`git push origin main VERSION`) only when the release
+is to be published.
+
+## 3. Package
+
+```
+tr -d '\r' < tools/package-release.sh | bash -s -- VERSION
+```
+
+The script must be run from the repository, with `main` checked out at the tag and a
+clean working tree. With `-f` it packages whatever is checked out instead; the version
+name then gets the commit's hash, for test builds. It works in this order:
+
+1. **Sync:** copies the working tree into the build clone (`sync-to-build-clone.sh`).
+2. **Version stamp:** in the clone only, the boot text shows `MiniDexed` and the version
+   instead of `Loading...`. This edits `src/lua/display.lua` and `src/core/userinterface.cpp`,
+   as CI does.
+3. **Kernels:** builds them for every Pi model (`RPI=5 4 3 2 1`) in the clone, as
+   `.github/workflows/build.yml` does. This takes about 20 minutes. With `-k` the
+   kernels already in `CLONE/sdcard/` are kept; they must have been built from the same
+   tree and stamp.
+4. **Card files:** stages the SD card's files as CI does:
+   - Circle's boot files;
+   - `config.txt`, and `cmdline.txt` (`usbspeed=full fast=true socmaxtemp=78`);
+   - the default `minidexed.lua` (network off) and `performance.lua`;
+   - the board presets in `boards/`;
+   - `tools/ini2lua.py` and `schema.json`, and `getsysex.sh`;
+   - the Soundplantage performances, converted to Lua, and their PDFs;
+   - the Wi-Fi firmware;
+   - Circle's **template** `wpa_supplicant.conf`. Never use the one in `~/build/hw-cache`,
+     which holds a real network's password.
+   - an empty `lua/`.
+
+   Voice banks are left out, as in CI: `getsysex.sh` fetches them.
+5. **Lua modules:** writes the module sources as an SD card copy, with `BUILD` and
+   `MANIFEST` (`src/lua/embed.py --sd`), into `lua-modules/`. They come from the stamped
+   tree, so `BUILD` matches the kernels. After a kernel update, unedited copies give way
+   to the new built-in modules.
+6. **SD card image:** makes a 256 MB image with one bootable FAT32 partition at 1 MiB,
+   labelled `MINIDEXED`, holding the card files. It boots every Pi model.
+7. **Readme:** fills in `tools/release-readme.txt` with the version.
+8. **Zips:** writes these to `OUT` (default `~/build/release/VERSION/`):
+   - `MiniDexed-VERSION-image.zip`: the image, `README.txt`, `lua-modules/` and
+     `examples/`.
+   - `MiniDexed-VERSION-files.zip`: the card files under `sdcard/`, `README.txt`,
+     `lua-modules/` and `examples/`. These are for updating a card, or for formatting
+     one yourself.
+   - `SHA256SUMS`.
+9. **Clean-up:** syncs the clone again, which takes the stamp out.
+
+## 4. Check the package
+
+1. **Contents:** unzip both zips in a new directory. The image's partition must hold
+   every `kernel*.img` (`mdir -i IMG@@1M ::/`). `minidexed.lua` must have
+   `enabled = false` for the network. `wpa_supplicant.conf` must be the template.
+2. **Boot:** write the image to a card (or copy the files over FTP) and boot a Pi from it.
+   It must show the version, play, and take a module copied from `lua-modules/`.
+
+## 5. Publish (when wanted)
+
+1. Run `git push origin main VERSION`.
+2. Make a GitHub release from the tag, with the two zips and `SHA256SUMS` attached and
+   the readme's first section as its text.

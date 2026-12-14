@@ -1,0 +1,125 @@
+MiniDexed @VERSION@ (Lua edition)
+=================================
+
+MiniDexed turns a Raspberry Pi into a FM synthesizer with 8 or 16 DX7-like tone
+generators. In this edition, everything apart from the sound engine (the menus,
+MIDI handling, settings, performances) is written in Lua. You can change it, or
+add to it, by putting Lua files on the SD card. No rebuilding is needed.
+
+Built from commit @COMMIT@ on @DATE@.
+
+There are two zips:
+
+  MiniDexed-@VERSION@-image.zip   an SD card image, ready to write to a card
+  MiniDexed-@VERSION@-files.zip   the same card's files, to copy onto a card
+
+Both also hold this README, the Lua modules (lua-modules/) and example scripts
+(examples/scripts/).
+
+
+1. Make the SD card
+-------------------
+
+A. From the image (the easiest way; this erases the card)
+
+   1. Unzip MiniDexed-@VERSION@-image.zip.
+   2. Write MiniDexed-@VERSION@.img to a microSD card (any size from 256 MB up)
+      with one of these:
+      - Raspberry Pi Imager (https://www.raspberrypi.com/software/): choose
+        "Choose OS" > "Use custom", pick the .img file, then pick the card and
+        "Write". If it offers OS customisation, say "No": it does not apply.
+      - balenaEtcher (https://etcher.balena.io/): "Flash from file", pick the
+        card, then "Flash".
+      - On Linux or macOS, with dd. Make sure /dev/sdX is the card: dd will
+        overwrite whatever disk it is given.
+          sudo dd if=MiniDexed-@VERSION@.img of=/dev/sdX bs=4M conv=fsync
+   3. The card has one FAT32 partition of 256 MB named MINIDEXED. The rest of
+      a bigger card is left unused, which is fine. To use the whole card, copy
+      the files instead (B).
+
+B. From the files (to update a card, or to use the whole card)
+
+   1. Format the card as FAT32. Cards of 64 GB or more come formatted as exFAT,
+      which the Pi cannot boot from; Raspberry Pi Imager's "Erase" option
+      formats one as FAT32.
+   2. Unzip MiniDexed-@VERSION@-files.zip, and copy everything inside its
+      sdcard/ folder to the root of the card.
+   3. When updating a card, your own minidexed.lua, performance.lua,
+      performance/ and sysex/ are overwritten if you copy over them: copy only
+      the kernel*.img files (and anything new) to keep them.
+
+Then, on the card:
+
+   - Choose your hardware in minidexed.lua, a text file: the sound output
+     (sound.device = "pwm" for the headphone jack, "i2s" for a DAC, "hdmi"),
+     the display, the buttons and encoder. If your board has a preset in
+     boards/, the line board = "NAME" sets all of that.
+   - For more voices, run getsysex.sh on a computer, and copy the sysex/voice
+     folder it makes onto the card.
+   - For Wi-Fi, put your network's name and password in wpa_supplicant.conf,
+     and set network.enabled = true in minidexed.lua. The network is off by
+     default. Each service (FTP, telnet, RTP-MIDI, ...) has its own switch.
+
+Put the card in the Pi, plug in a USB MIDI keyboard and the audio, and power on.
+
+Older versions' minidexed.ini and performance .ini files are not read. Convert
+them with tools/ini2lua.py (Python 3), for example:
+    python3 tools/ini2lua.py sd /path/to/the/card
+
+
+2. Changing the Lua code
+------------------------
+
+The Lua modules are built into the kernel, and the card's lua/ folder starts
+out empty. Anything you put in it takes over from what is built in.
+
+   SD:/lua/scripts/NAME.lua   your own scripts, loaded at boot (note filters,
+                              new menu items, actions, ...). They can also be
+                              sent over MIDI SysEx while playing. This is the
+                              usual way to add things.
+   SD:/lua/startup.lua        run once, before anything else starts
+   SD:/lua/NAME.lua           a copy of a built-in module, edited: it replaces
+                              that module (e.g. menus.lua for the menu layout)
+
+To change a built-in module:
+
+   1. Find it in lua-modules/ in the zip. Keep its folder: lua-modules/menu.lua
+      goes to SD:/lua/menu.lua, and lua-modules/menu/notes.lua goes to
+      SD:/lua/menu/notes.lua.
+   2. Copy it to the card's lua/ folder, together with the BUILD and MANIFEST
+      files from lua-modules/.
+   3. Edit the copy on the card with a text editor.
+   4. Restart the Pi.
+
+Copy only the modules you change: each one read from the card adds a little to
+the boot time.
+
+The BUILD and MANIFEST files let a later kernel tell your edited modules from
+copies you never changed. After an update, an unchanged copy gives way to the
+new kernel's own module. An edited one is still used, with a warning in the log.
+
+If a module or script on the card fails, MiniDexed uses the built-in one and
+logs the error, so a mistake cannot stop it from playing. A reset in safe mode
+(the reset button held for 3 seconds, if you have one, or the safe reset over
+MIDI SysEx) ignores the card's Lua files altogether.
+
+Small changes need no copied module: many modules' constants can be set from
+minidexed.lua, for example
+    modules = { pckeyboard = { Velocity = 90 } }
+
+examples/scripts/ has complete scripts to start from: transpose, spread,
+autochord, arpeggio, MPE. Copy one to SD:/lua/scripts/ to try it.
+
+Documentation (in the source, https://github.com/johnhw/MiniDexed):
+   docs/quickstart.md    getting started, the menus
+   docs/configuring.md   every setting in minidexed.lua
+   docs/using_lua.md     scripts, hooks, the module API
+
+
+3. Licences
+-----------
+
+MiniDexed is GPL-3.0. It uses Circle, circle-stdlib, Synth_Dexed and LuaJIT,
+which are under their own licences. The Raspberry Pi firmware files are covered
+by LICENCE.broadcom. The performances in performance/ are from Soundplantage
+(https://github.com/Banana71/Soundplantage).
