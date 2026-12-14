@@ -41,13 +41,13 @@ diff -ru a/src/dexed.cpp b/src/dexed.cpp
 +  memset(op_table, -1, sizeof(op_table));
 +}
 +
-+void Dexed::setOpTable(uint8_t op, int8_t slot)
++void Dexed::setOpTable(uint8_t op, int slot)
 +{
 +  if (op < 6)
 +    op_table[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
  }
  
- void Dexed::setOpAmountOffset(uint8_t op, int8_t offset)
+ void Dexed::setOpAmountOffset(uint8_t op, int offset)
 diff -ru a/src/dexed.h b/src/dexed.h
 --- a/src/dexed.h
 +++ b/src/dexed.h
@@ -61,11 +61,11 @@ diff -ru a/src/dexed.h b/src/dexed.h
      void resetOpExt(void);
 +    // MiniDexed: the table (FmOpKernel::build_table's slot; -1: none) an
 +    // operator plays, if its wave is a table wave (op 0..5 is OP1..OP6)
-+    void setOpTable(uint8_t op, int8_t slot);
++    void setOpTable(uint8_t op, int slot);
 +    int8_t getOpTable(uint8_t op) { return op < 6 ? op_table[op] : -1; }
      // MiniDexed: added to every note's amount of an operator (op 0..5 is
      // OP1..OP6; -99..99), at each block
-     void setOpAmountOffset(uint8_t op, int8_t offset);
+     void setOpAmountOffset(uint8_t op, int offset);
 @@ -392,6 +397,7 @@
      uint8_t data[NUM_VOICE_PARAMETERS];
      OpExt op_ext[6];                // MiniDexed: setOpExt, OP1 first
@@ -129,13 +129,12 @@ diff -ru a/src/dx7note.h b/src/dx7note.h
 diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 --- a/src/fm_op_kernel.cpp
 +++ b/src/fm_op_kernel.cpp
-@@ -539,13 +539,101 @@
-   fb_buf[1] = y;
+@@ -545,15 +545,73 @@
  }
+ #endif
  
-+// MiniDexed: the harmonic tables (build_table), and their kernels: as
-+// Sin::lookup, from the table. NEON cannot gather, so the kernel is
-+// scalar everywhere.
++// MiniDexed: the harmonic tables (build_table). Their kernels are the
++// scalar loops everywhere: NEON cannot gather.
 +static int32_t __attribute__ ((aligned(64)))
 +  wave_tables[FmOpKernel::TableSlots][FmOpKernel::TableSize << 1];
 +
@@ -178,77 +177,49 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +  return true;
 +}
 +
-+static inline int32_t table_lookup(const int32_t *tab, int32_t phase) {
-+  const int32_t SHIFT = 24 - 10;        // (TableSize: 1 << 10)
-+  int32_t lowbits = phase & ((1 << SHIFT) - 1);
-+  int32_t phase_int = (phase >> (SHIFT - 1)) & ((FmOpKernel::TableSize - 1) << 1);
-+  return tab[phase_int + 1] + (int32_t) (((int64_t) tab[phase_int] * lowbits) >> SHIFT);
-+}
-+
-+static void table_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
-+                         int32_t phase, int32_t freq, int32_t gain, int32_t dgain,
-+                         const int32_t *tab) {
-+  for (int i = 0; i < _N_; i++) {
-+    gain += dgain;
-+    int32_t y = table_lookup(tab, phase + in[i]);
-+    out[i] = busin[i] + (int32_t) (((int64_t) y * (int64_t) gain) >> 24);
-+    phase += freq;
++// A table, as Sin::lookup
++struct Table {
++  const int32_t *tab;
++  explicit Table(const int32_t *t) : tab(t) {}
++  int32_t operator()(int32_t phase) const {
++    const int32_t SHIFT = 24 - 10;      // (TableSize: 1 << 10)
++    int32_t lowbits = phase & ((1 << SHIFT) - 1);
++    int32_t phase_int = (phase >> (SHIFT - 1)) & ((FmOpKernel::TableSize - 1) << 1);
++    return tab[phase_int + 1] + (int32_t) (((int64_t) tab[phase_int] * lowbits) >> SHIFT);
 +  }
-+}
-+
-+static void table_kernel_fb(int32_t *output, int32_t phase, int32_t freq,
-+                            int32_t gain, int32_t dgain,
-+                            int32_t *fb_buf, int32_t fb_shift, bool add, const int32_t *tab) {
-+  int32_t y0 = fb_buf[0];
-+  int32_t y = fb_buf[1];
-+  for (int i = 0; i < _N_; i++) {
-+    gain += dgain;
-+    int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
-+    y0 = y;
-+    y = table_lookup(tab, phase + scaled_fb);
-+    y = ((int64_t) y * (int64_t) gain) >> 24;
-+    output[i] = add ? output[i] + y : y;
-+    phase += freq;
-+  }
-+  fb_buf[0] = y0;
-+  fb_buf[1] = y;
-+}
++};
 +
  static inline bool is_blend(uint8_t wave, uint8_t amount) {
    return wave >= FmOpKernel::WaveEven && wave <= FmOpKernel::WaveRich && amount > 0 && amount <= 99;
  }
  
--void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, int32_t *output, const int32_t *input,
-+void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, const int32_t *table,
-+                              int32_t *output, const int32_t *input,
-                               int32_t phase0, int32_t freq,
+-void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, int32_t *output,
++void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, const int32_t *table, int32_t *output,
+                               const int32_t *input, int32_t phase0, int32_t freq,
                                int32_t gain1, int32_t gain2, bool add) {
-+  if (wave >= FirstTableWave && table != NULL) {
-+    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
-+    table_kernel(input ? input : zeros, add ? output : zeros, output,
-+                 phase0, freq, gain1, dgain, table);
-+    return;
-+  }
-   if (is_blend(wave, amount)) {
-     int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+   const int32_t *in = input ? input : zeros, *busin = add ? output : zeros;
+-  if (is_blend(wave, amount)) {
++  if (wave >= FirstTableWave && table != NULL)
++    kernel(Table(table), in, busin, output, phase0, freq, gain1, gain2);
++  else if (is_blend(wave, amount)) {
      BlendCoeffs k = blend_coeffs(wave, amount);
-@@ -569,9 +657,15 @@
-                      phase0, freq, gain1, dgain);
+     if (wave != WaveOdd)
+       blend_kernel<true>(in, busin, output, phase0, freq, gain1, gain2, k);
+@@ -567,10 +625,12 @@
+     compute_pure(output, phase0, freq, gain1, gain2, add);
  }
  
--void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, int32_t *output, int32_t phase0,
-+void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *table,
-+                                 int32_t *output, int32_t phase0,
-                                  int32_t freq, int32_t gain1, int32_t gain2,
+-void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, int32_t *output,
++void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *table, int32_t *output,
+                                  int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
                                   int32_t *fb_buf, int32_t fb_shift, bool add) {
-+  if (wave >= FirstTableWave && table != NULL) {
-+    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
-+    table_kernel_fb(output, phase0, freq, gain1, dgain, fb_buf, fb_shift, add, table);
-+    return;
-+  }
-   if (is_blend(wave, amount)) {
-     int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+-  if (is_blend(wave, amount)) {
++  if (wave >= FirstTableWave && table != NULL)
++    kernel_fb(Table(table), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++  else if (is_blend(wave, amount)) {
      BlendCoeffs k = blend_coeffs(wave, amount);
+     if (wave != WaveOdd)
+       kernel_fb(Blend<true>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
 diff -ru a/src/fm_op_kernel.h b/src/fm_op_kernel.h
 --- a/src/fm_op_kernel.h
 +++ b/src/fm_op_kernel.h

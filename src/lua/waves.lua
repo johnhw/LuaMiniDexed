@@ -208,7 +208,7 @@ end
 -- wave is defined again or released
 local function reassign(ids)
 	local ffi, N = require "ffi", natives()
-	local ext = ffi.new("uint8_t[9]")
+	local ext = ffi.new("uint8_t[?]", require("voices").ExtSize)
 	for t = 1, N.md_tg_count() do
 		for o = 1, 6 do
 			N.md_op_ext_get(t, o, ext)
@@ -307,7 +307,8 @@ local function sixteenths(coarse, fine)
 	return m * 16 + fine
 end
 
--- The ratio of coarse and FINE (0.50 to about 27.59)
+-- The ratio of coarse and FINE (0.50 to about 27.59; coarse alone to
+-- about 25.97, the TX81Z's 25.95)
 function M.tx81z_ratio(coarse, fine)
 	return sixteenths(coarse, fine) / 16 * 2 ^ (DT2Cents[M.DT2[coarse] or 0] / 1200)
 end
@@ -321,25 +322,22 @@ end
 -- frequency in Hz (mode 1): what a voice keeps in its 156 bytes for an
 -- operator on the TX81Z's frequencies, so that it plays near its pitch
 -- without its extension
-local ratio_logs			-- [c * 100 + f]: log of the DX7's ratios
 function M.nearest_dx7(mode, x)
-	local target = math.log(x)
-	local best, bc, bf = math.huge, 0, 0
-	if mode == 0 then			-- (coarse 0: 0.5) x (1 + fine / 100)
-		if not ratio_logs then
-			ratio_logs = {}
-			for c = 0, 31 do
-				for f = 0, 99 do ratio_logs[c * 100 + f] = math.log((c == 0 and 0.5 or c) * (1 + f / 100)) end
-			end
-		end
-		for i = 0, 3199 do
-			local d = math.abs(ratio_logs[i] - target)
-			if d < best then best, bc, bf = d, math.floor(i / 100), i % 100 end
-		end
-	else					-- 10 ^ (coarse % 4 + fine / 100) Hz
-		local k = math.floor(target / math.log(10) * 100 + 0.5)
+	if mode ~= 0 then			-- 10 ^ (coarse % 4 + fine / 100) Hz
+		local k = math.floor(math.log10(x) * 100 + 0.5)
 		k = math.max(0, math.min(399, k))
-		bc, bf = math.floor(k / 100), k % 100
+		return mode, math.floor(k / 100), k % 100
+	end
+	-- (coarse 0: 0.5) x (1 + fine / 100): for each coarse, the fine
+	-- nearest in log, either side of x / coarse
+	local target, best, bc, bf = math.log(x), math.huge, 0, 0
+	for c = 0, 31 do
+		local base = c == 0 and 0.5 or c
+		local f0 = math.max(0, math.min(99, math.floor((x / base - 1) * 100)))
+		for f = f0, math.min(99, f0 + 1) do
+			local d = math.abs(math.log(base * (1 + f / 100)) - target)
+			if d < best then best, bc, bf = d, c, f end
+		end
 	end
 	return mode, bc, bf
 end

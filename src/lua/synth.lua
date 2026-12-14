@@ -58,7 +58,8 @@ local headerless = false		-- midi.headerless_sysex_voices
 local banks = nil			-- voices.load()
 local compressor = nil			-- sound.compressor: nil, or forced on or off
 local voice_buf = ffi.new("uint8_t[156]")
-local voice_ext_buf = ffi.new("uint8_t[?]", 6 * voices.ExtSize)	-- (a sidecar's)
+local op_buf = ffi.new("uint8_t[?]", voices.ExtSize)		-- an operator's extension
+local ext_buf = ffi.new("uint8_t[?]", 6 * voices.ExtSize)	-- a voice's (a sidecar's, SysEx's)
 local engine_buf = ffi.new("char[512]")
 local dump_buf = ffi.new("uint8_t[163]")
 
@@ -264,21 +265,12 @@ end
 -- fine are set to the DX7's nearest (waves.nearest_dx7), so the voice
 -- plays near its pitch without its extension (a .syx, a DX7 dump).
 local ExtSize = voices.ExtSize
-local ext_buf = ffi.new("uint8_t[?]", ExtSize)
 local function op_ext_set(tg, op, bytes)
 	N.md_op_ext(tg, op, bytes)
-	N.md_op_ext_get(tg, op, ext_buf)		-- (as the engine keeps it)
-	local waves = require "waves"
-	waves.assign(tg, op, ext_buf)			-- (a table wave's table)
-	local system = ext_buf[voices.ExtFreqSystem]
-	if system == 0 then return end
-	local coarse, fine = ext_buf[voices.ExtCoarse], ext_buf[voices.ExtFine]
-	local mode, c, f
-	if system == 1 then
-		mode, c, f = waves.nearest_dx7(0, waves.tx81z_ratio(coarse, fine))
-	else
-		mode, c, f = waves.nearest_dx7(1, waves.tx81z_hz(coarse, fine, ext_buf[voices.ExtRange]))
-	end
+	N.md_op_ext_get(tg, op, op_buf)			-- (as the engine keeps it)
+	require("waves").assign(tg, op, op_buf)		-- (a table wave's table)
+	local mode, c, f = require("patch").nearest_dx7(op_buf)
+	if not mode then return end
 	local base = (6 - op) * OpSize
 	write_buf[0], write_buf[1], write_buf[2] = mode, c, f
 	N.md_voice_write(tg, base + 17, write_buf, 3)	-- (mode, coarse, fine)
@@ -328,20 +320,19 @@ end
 -- An operator's wave (waves.lua: a name or an id) and its parameters by
 -- name ({ amount = 40 }; a missing one: its default; each held to its
 -- range). true, or nil and an error.
-local wave_buf = ffi.new("uint8_t[?]", ExtSize)
 function M.set_wave(tg, op, wave, params)
 	local waves = require "waves"
 	local w = waves.find(wave)
 	if not w then return nil, "no wave " .. tostring(wave) end
 	if not state(tg) or op < 1 or op > 6 then return nil, "no such TG or operator" end
 	params = params or {}
-	N.md_op_ext_get(tg, op, wave_buf)
-	wave_buf[voices.ExtWave] = w.id
+	N.md_op_ext_get(tg, op, op_buf)
+	op_buf[voices.ExtWave] = w.id
 	for _, p in ipairs(w.params) do
 		local v = tonumber(params[p.name]) or p.default
-		wave_buf[p.slot == 1 and voices.ExtP1 or voices.ExtP2] = clamp(int(v), p.min or 0, p.max)
+		op_buf[p.slot == 1 and voices.ExtP1 or voices.ExtP2] = clamp(int(v), p.min or 0, p.max)
 	end
-	op_ext_set(tg, op, wave_buf)
+	op_ext_set(tg, op, op_buf)
 	return true
 end
 
@@ -349,12 +340,12 @@ end
 -- parameters by name, or nil
 function M.wave(tg, op)
 	if not state(tg) or op < 1 or op > 6 then return nil end
-	N.md_op_ext_get(tg, op, wave_buf)
-	local w = require("waves").find(wave_buf[voices.ExtWave])
-	if not w then return wave_buf[voices.ExtWave], {} end
+	N.md_op_ext_get(tg, op, op_buf)
+	local w = require("waves").find(op_buf[voices.ExtWave])
+	if not w then return op_buf[voices.ExtWave], {} end
 	local params = {}
 	for _, p in ipairs(w.params) do
-		params[p.name] = wave_buf[p.slot == 1 and voices.ExtP1 or voices.ExtP2]
+		params[p.name] = op_buf[p.slot == 1 and voices.ExtP1 or voices.ExtP2]
 	end
 	return w.name, params
 end
@@ -390,8 +381,8 @@ function M.voice_get(tg, path)
 	local s, op, f = state(tg), M.voice_field(path)
 	if not s or not op then return 0 end
 	if f.ext then
-		N.md_op_ext_get(tg, op, ext_buf)
-		return ext_buf[f[2]]
+		N.md_op_ext_get(tg, op, op_buf)
+		return op_buf[f[2]]
 	end
 	if f[2] == OpEnable then return band(rshift(s.op_mask, 6 - op), 1) end
 	return voice_of(tg)[offset_of(op, f)]
@@ -403,15 +394,15 @@ function M.voice_set(tg, path, value)
 	value = u8(value)
 	if f.ext then
 		trace.write("synth", "voice_set tg=%d op=%d ext=%d v=%d", tg, op, f[2], value)
-		N.md_op_ext_get(tg, op, wave_buf)
-		if f[2] == voices.ExtWave and value ~= wave_buf[voices.ExtWave] then
+		N.md_op_ext_get(tg, op, op_buf)
+		if f[2] == voices.ExtWave and value ~= op_buf[voices.ExtWave] then
 			-- a new wave: its parameters' defaults (the old wave's may be
 			-- past their ranges)
 			local w = require("waves").find(value)
 			if w then M.set_wave(tg, op, w.id) return end
 		end
-		wave_buf[f[2]] = value
-		op_ext_set(tg, op, wave_buf)
+		op_buf[f[2]] = value
+		op_ext_set(tg, op, op_buf)
 		return
 	end
 	trace.write("synth", "voice_set tg=%d op=%d offset=%d v=%d", tg, op, f[2] - (op == 0 and voices.Common or 0), value)
@@ -559,12 +550,10 @@ function M.ext_stride(msg, n, count)
 	return stride
 end
 
-local ext_in = ffi.new("uint8_t[?]", ExtVoiceSize)
-
--- A voice's extension from p (6 operators of stride bytes) into ext_in
+-- A voice's extension from p (6 operators of stride bytes) into ext_buf
 local function ext_read(p, stride)
-	for op = 0, 5 do ffi.copy(ext_in + op * ExtSize, p + op * stride, ExtSize) end
-	return ext_in
+	for op = 0, 5 do ffi.copy(ext_buf + op * ExtSize, p + op * stride, ExtSize) end
+	return ext_buf
 end
 
 -- An extension message (checked: M.ext_stride) given to a TG's voice
@@ -572,7 +561,7 @@ function M.sysex_ext_load(tg, msg, stride)
 	if not state(tg) then return end
 	ext_read(msg + 7, stride)
 	trace.write("synth", "ext_load tg=%d", tg)
-	for op = 1, 6 do op_ext_set(tg, op, ext_in + (op - 1) * ExtSize) end
+	for op = 1, 6 do op_ext_set(tg, op, ext_buf + (op - 1) * ExtSize) end
 	changed()
 end
 
@@ -580,9 +569,9 @@ end
 function M.sysex_ext_param(tg, op, offset, value)
 	if not state(tg) or op < 1 or op > 6 or offset < 0 or offset >= ExtSize then return end
 	trace.write("synth", "ext_param tg=%d op=%d n=%d v=%d", tg, op, offset, value)
-	N.md_op_ext_get(tg, op, ext_in)
-	ext_in[offset] = band(value, 0x7F)
-	op_ext_set(tg, op, ext_in)
+	N.md_op_ext_get(tg, op, op_buf)
+	op_buf[offset] = band(value, 0x7F)
+	op_ext_set(tg, op, op_buf)
 	changed()
 end
 
@@ -664,7 +653,7 @@ local function voice_select(tg, voice, offset)
 	s.voice = voice
 	local bank = s.bank + (offset or 0)
 	M.voice_load(tg, voices.get_voice(banks, bank, voice, voice_buf),
-		     voices.get_ext(banks, bank, voice, voice_ext_buf))	-- (its sidecar's)
+		     voices.get_ext(banks, bank, voice, ext_buf))	-- (its sidecar's)
 	-- the voice back out (midi.voice_dump_device), if the TG has a channel
 	if auto_dump and type(s.channel) == "number" then
 		M.voice_dump(tg, dump_buf)

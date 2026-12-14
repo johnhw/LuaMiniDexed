@@ -28,7 +28,7 @@ diff -ru a/src/dexed.h b/src/dexed.h
 @@ -240,6 +240,7 @@
      // MiniDexed: added to every note's amount of an operator (op 0..5 is
      // OP1..OP6; -99..99), at each block
-     void setOpAmountOffset(uint8_t op, int8_t offset);
+     void setOpAmountOffset(uint8_t op, int offset);
 +    int8_t getOpAmountOffset(uint8_t op) { return op < 6 ? op_amount_offset[op] : 0; }
      void setSustain(bool sustain);
      bool getSustain(void);
@@ -36,11 +36,11 @@ diff -ru a/src/dexed.h b/src/dexed.h
 diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 --- a/src/fm_op_kernel.cpp
 +++ b/src/fm_op_kernel.cpp
-@@ -369,10 +369,195 @@
- static const int32_t zeros[_N_] = {0};
- #endif
+@@ -395,11 +395,171 @@
+   wave_kernel_fb<4>, wave_kernel_fb<5>, wave_kernel_fb<6>, wave_kernel_fb<7>
+ };
  
--void FmOpKernel::compute_wave(uint8_t wave, int32_t *output, const int32_t *input,
+-void FmOpKernel::compute_wave(uint8_t wave, int32_t *output,
 +// MiniDexed: the blends (notes/waveforms-plan.md): the sine s plus
 +// harmonics 2 and 3 by the amount a (1..99, as a / 99), scaled to the
 +// sine's peak (BlendScale: 1 / the peak, from tools/blend-scale.py):
@@ -48,7 +48,7 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +//   odd   sin p + a sin 3p             = s (1 + a (3 - 4 s^2))
 +//   rich  sin p + a sin 2p + a^2 sin 3p
 +// where c = cos p. Each is y = s (A + B c + C s^2), A, B and C per block
-+// (with the scale); the kernels need c only when B is not 0.
++// (with the scale); the kernels need c only when B is not 0 (but odd).
 +static const float BlendScale[3][100] = {
 +  // even
 +  1.0000000f, 0.9997961f, 0.9991861f, 0.9981751f, 0.9967716f, 0.9949869f, 0.9928350f, 0.9903319f,
@@ -123,8 +123,9 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +// one sign to apply, and no second phase.
 +template <bool Cos>
 +static void blend_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
-+                         int32_t phase0, int32_t freq_arg, int32_t gain1, int32_t dgain,
++                         int32_t phase0, int32_t freq_arg, int32_t gain1, int32_t gain2,
 +                         BlendCoeffs k) {
++  const int32_t dgain = gain_step(gain1, gain2);
 +  const int32x4_t lanes = vld1q_s32(const_0_1_2_3_arg);
 +  const int32x4_t freq = vdupq_n_s32(freq_arg);
 +  const int32x4_t freq4 = vshlq_n_s32(freq, 2);
@@ -166,95 +167,68 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +}
 +#endif
 +
-+// The blend at phase (1 << 24 a cycle), from the sine table, in Q24:
-+// s (A + B c + C s^2), c only for B (Cos)
-+template <bool Cos>
-+static inline int32_t blend_lookup(int32_t phase, const BlendCoeffs &k) {
-+  int32_t s = Sin::lookup(phase);
-+  int32_t s2 = (int32_t) (((int64_t) s * s) >> 24);
-+  int32_t h = k.ia + (int32_t) (((int64_t) k.ic * s2) >> 24);
-+  if (Cos)
-+    h += (int32_t) (((int64_t) k.ib * Sin::lookup(phase + (1 << 22))) >> 24);
-+  return (int32_t) (((int64_t) s * h) >> 24);
-+}
++// The blend from the sine table, in Q24: s (A + B c + C s^2), c only for
++// B (Cos)
++template <bool Cos> struct Blend {
++  BlendCoeffs k;
++  explicit Blend(const BlendCoeffs &coeffs) : k(coeffs) {}
++  int32_t operator()(int32_t phase) const {
++    int32_t s = Sin::lookup(phase);
++    int32_t s2 = (int32_t) (((int64_t) s * s) >> 24);
++    int32_t h = k.ia + (int32_t) (((int64_t) k.ic * s2) >> 24);
++    if (Cos)
++      h += (int32_t) (((int64_t) k.ib * Sin::lookup(phase + (1 << 22))) >> 24);
++    return (int32_t) (((int64_t) s * h) >> 24);
++  }
++};
 +
 +#ifndef __ARM_NEON
 +template <bool Cos>
 +static void blend_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
-+                         int32_t phase, int32_t freq, int32_t gain, int32_t dgain,
++                         int32_t phase, int32_t freq, int32_t gain1, int32_t gain2,
 +                         BlendCoeffs k) {
-+  for (int i = 0; i < _N_; i++) {
-+    gain += dgain;
-+    int32_t y = blend_lookup<Cos>(phase + in[i], k);
-+    out[i] = busin[i] + (int32_t) (((int64_t) y * (int64_t) gain) >> 24);
-+    phase += freq;
-+  }
++  kernel(Blend<Cos>(k), in, busin, out, phase, freq, gain1, gain2);
 +}
 +#endif
-+
-+template <bool Cos>
-+static void blend_kernel_fb(int32_t *output, int32_t phase, int32_t freq,
-+                            int32_t gain, int32_t dgain,
-+                            int32_t *fb_buf, int32_t fb_shift, bool add, BlendCoeffs k) {
-+  int32_t y0 = fb_buf[0];
-+  int32_t y = fb_buf[1];
-+  for (int i = 0; i < _N_; i++) {
-+    gain += dgain;
-+    int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
-+    y0 = y;
-+    y = blend_lookup<Cos>(phase + scaled_fb, k);
-+    y = ((int64_t) y * (int64_t) gain) >> 24;
-+    output[i] = add ? output[i] + y : y;
-+    phase += freq;
-+  }
-+  fb_buf[0] = y0;
-+  fb_buf[1] = y;
-+}
 +
 +static inline bool is_blend(uint8_t wave, uint8_t amount) {
 +  return wave >= FmOpKernel::WaveEven && wave <= FmOpKernel::WaveRich && amount > 0 && amount <= 99;
 +}
 +
-+void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, int32_t *output, const int32_t *input,
-                               int32_t phase0, int32_t freq,
++void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, int32_t *output,
+                               const int32_t *input, int32_t phase0, int32_t freq,
                                int32_t gain1, int32_t gain2, bool add) {
--  if (wave == 0 || wave > MaxWave) {
+   const int32_t *in = input ? input : zeros, *busin = add ? output : zeros;
+-  if (wave >= 1 && wave <= MaxWave)
 +  if (is_blend(wave, amount)) {
-+    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
 +    BlendCoeffs k = blend_coeffs(wave, amount);
-+    if (k.b != 0.0f)
-+      blend_kernel<true>(input ? input : zeros, add ? output : zeros, output,
-+                         phase0, freq, gain1, dgain, k);
++    if (wave != WaveOdd)
++      blend_kernel<true>(in, busin, output, phase0, freq, gain1, gain2, k);
 +    else
-+      blend_kernel<false>(input ? input : zeros, add ? output : zeros, output,
-+                          phase0, freq, gain1, dgain, k);
-+    return;
-+  }
-+  if (wave == 0 || wave > MaxWave) {   // (a blend at amount 0: the sine)
-     if (input)
-       compute(output, input, phase0, freq, gain1, gain2, add);
-     else
-@@ -384,9 +569,18 @@
-                      phase0, freq, gain1, dgain);
++      blend_kernel<false>(in, busin, output, phase0, freq, gain1, gain2, k);
++  } else if (wave >= 1 && wave <= MaxWave)
+     wave_kernels[wave](in, busin, output, phase0, freq, gain1, gain2);
+   else if (input)       // (the sine; a blend at amount 0 too)
+     compute(output, input, phase0, freq, gain1, gain2, add);
+@@ -407,10 +567,16 @@
+     compute_pure(output, phase0, freq, gain1, gain2, add);
  }
  
--void FmOpKernel::compute_fb_wave(uint8_t wave, int32_t *output, int32_t phase0, int32_t freq,
--                                 int32_t gain1, int32_t gain2,
-+void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, int32_t *output, int32_t phase0,
-+                                 int32_t freq, int32_t gain1, int32_t gain2,
+-void FmOpKernel::compute_fb_wave(uint8_t wave, int32_t *output,
++void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, int32_t *output,
+                                  int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
                                   int32_t *fb_buf, int32_t fb_shift, bool add) {
+-  if (wave >= 1 && wave <= MaxWave)
 +  if (is_blend(wave, amount)) {
-+    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
 +    BlendCoeffs k = blend_coeffs(wave, amount);
-+    if (k.ib != 0)
-+      blend_kernel_fb<true>(output, phase0, freq, gain1, dgain, fb_buf, fb_shift, add, k);
++    if (wave != WaveOdd)
++      kernel_fb(Blend<true>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
 +    else
-+      blend_kernel_fb<false>(output, phase0, freq, gain1, dgain, fb_buf, fb_shift, add, k);
-+    return;
-+  }
-   if (wave == 0 || wave > MaxWave) {
++      kernel_fb(Blend<false>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++  } else if (wave >= 1 && wave <= MaxWave)
+     wave_kernels_fb[wave](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+   else
      compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
-     return;
 diff -ru a/src/fm_op_kernel.h b/src/fm_op_kernel.h
 --- a/src/fm_op_kernel.h
 +++ b/src/fm_op_kernel.h

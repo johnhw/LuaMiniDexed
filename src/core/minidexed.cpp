@@ -1211,7 +1211,7 @@ void CMiniDexed::GetOpExt (unsigned nTG, unsigned nOp, uint8_t *pExt)
 void CMiniDexed::SetOpTable (unsigned nTG, unsigned nOp, int nSlot)
 {
 	if (nTG >= m_nToneGenerators || nOp >= 6) return;
-	m_pTG[nTG]->setOpTable ((uint8_t) nOp, (int8_t) (nSlot >= 0 && nSlot < FmOpKernel::TableSlots ? nSlot : -1));
+	m_pTG[nTG]->setOpTable ((uint8_t) nOp, nSlot);	// (-1 past the slots)
 }
 
 int CMiniDexed::GetOpTable (unsigned nTG, unsigned nOp)
@@ -1230,15 +1230,14 @@ bool CMiniDexed::BuildWaveTable (int nSlot, const float *pAmps, const float *pPh
 			if (m_pTG[nTG]->getOpTable ((uint8_t) nOp) == nSlot) return false;
 		}
 	}
-	return FmOpKernel::build_table (nSlot, pAmps, pPhases, nCount > 1000 ? 1000 : (int) nCount);
+	return nCount <= (unsigned) FmOpKernel::MaxHarmonics
+	       && FmOpKernel::build_table (nSlot, pAmps, pPhases, (int) nCount);
 }
 
 void CMiniDexed::SetOpAmountOffset (unsigned nTG, unsigned nOp, int nOffset)
 {
 	if (nTG >= m_nToneGenerators || nOp >= 6) return;
-	if (nOffset < -99) nOffset = -99;
-	if (nOffset > 99) nOffset = 99;
-	m_pTG[nTG]->setOpAmountOffset ((uint8_t) nOp, (int8_t) nOffset);
+	m_pTG[nTG]->setOpAmountOffset ((uint8_t) nOp, nOffset);	// (held to -99..99)
 }
 
 // A TG's voice (156 bytes), for saving a performance. Dexed loads only the

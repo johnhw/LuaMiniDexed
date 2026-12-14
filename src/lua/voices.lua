@@ -349,6 +349,7 @@ function M.load(dir, headerless)
 		banks.log[#banks.log + 1] = line
 		if listed then print(line) end	-- a bank read after the boot's log
 	end
+	banks.warn = warn			-- (a sidecar's, read later)
 	local function holds_bank(size)
 		return size >= M.FileSize or (headerless and size == M.BankSize)
 	end
@@ -458,11 +459,7 @@ local function bank_ops(banks, bank)
 	local name = banks.sidecar and banks.sidecar[bank]
 	if not name then return ops end
 	local path = banks.dir[bank] .. "/" .. name
-	local function warn(fmt, ...)
-		local line = fmt:format(...)
-		banks.log[#banks.log + 1] = line
-		print(line)
-	end
+	local warn = banks.warn
 	local f = io.open(path, "rb")
 	if not f then warn("%s: cannot be read", path) return ops end
 	local source = f:read(M.MaxFileSize) or ""

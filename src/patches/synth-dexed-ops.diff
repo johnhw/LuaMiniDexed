@@ -52,7 +52,7 @@ index 2a91d54..a015277 100644
 +  memset(op_amount_offset, 0, sizeof(op_amount_offset));
 +}
 +
-+void Dexed::setOpAmountOffset(uint8_t op, int8_t offset)
++void Dexed::setOpAmountOffset(uint8_t op, int offset)
 +{
 +  if (op < 6)
 +    op_amount_offset[op] = offset < -99 ? -99 : (offset > 99 ? 99 : offset);
@@ -80,7 +80,7 @@ index 6aed910..f1670e3 100644
 +    void resetOpExt(void);
 +    // MiniDexed: added to every note's amount of an operator (op 0..5 is
 +    // OP1..OP6; -99..99), at each block
-+    void setOpAmountOffset(uint8_t op, int8_t offset);
++    void setOpAmountOffset(uint8_t op, int offset);
      void setSustain(bool sustain);
      bool getSustain(void);
      void setSostenuto(bool sostenuto);

@@ -311,11 +311,13 @@ local function is_ours(data, n)
 	return n >= 6 and data[0] == SysEx and data[1] == 0x7D and data[2] == 0x4D
 	       and data[3] == 0x44
 end
+local ExtCommand = {}			-- [cmd] = true
+for k, cmd in pairs(S.ExtSysEx) do if k ~= "header" then ExtCommand[cmd] = true end end
 local function is_ext_sysex(data, n)
-	return is_ours(data, n) and data[4] >= 0x10 and data[4] <= 0x13
+	return is_ours(data, n) and ExtCommand[data[4]] == true
 end
 local function is_script_sysex(data, n)
-	return is_ours(data, n) and not (data[4] >= 0x10 and data[4] <= 0x13)
+	return is_ours(data, n) and not ExtCommand[data[4]]
 end
 
 -- A TG's voice out: its DX7 dump, then its extension's (synth.ext_dump)
