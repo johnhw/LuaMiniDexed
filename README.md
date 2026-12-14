@@ -31,7 +31,7 @@ This version supports up to **32 tone generators on a Pi 4 or 5**, with up to 32
   - **Harmonic waves** (`all`, `odds`, `evens`, `res`): a series of harmonics, saw-like (`all`), square-like (`odds`), or a resonant peak around one harmonic (`res`). Scripts can define their own from a list of harmonics.
   - **TX81Z features:** its frequency ratios and fixed frequencies, and EG shift (an operator's envelope kept within its top 48, 24 or 12 dB).
 
-  A voice that uses none of these is a plain DX7 voice, and plays and costs exactly as before. The extras are kept beside the voice: a performance saves them, a bank keeps them in a `.ops.lua` file next to its `.syx` (which stays an ordinary DX7 bank), and they travel over SysEx in MiniDexed's own messages. The default msfa engine plays every wave. The mki and opl engines play W1-W8, and the others as a sine. See [Using Lua](docs/using_lua.md) (Operator waves) and [Configuring](docs/configuring.md).
+  A voice that uses none of these is a plain DX7 voice: it sounds exactly as before, at essentially the same CPU cost. The extras are kept beside the voice: a performance saves them, a bank keeps them in a `.ops.lua` file next to its `.syx` (which stays an ordinary DX7 bank), and they travel over SysEx in MiniDexed's own messages. The default msfa engine plays every wave. The mki and opl engines play W1-W8, and the others as a sine. See [Using Lua](docs/using_lua.md) (Operator waves) and [Configuring](docs/configuring.md).
 
 **Configuration and scripting**
 
