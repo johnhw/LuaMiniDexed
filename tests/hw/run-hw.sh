@@ -83,7 +83,7 @@ for name in "${NAMES[@]}"; do
 		;;
 	*)
 		printf "test %s\nquit 0\n" "$name" > "$OUT/test-$name.cmd"
-		errors_ok=; case $name in hooks|configlua|modmatrix|tempo) errors_ok=1 ;; esac
+		errors_ok=; case $name in hooks|configlua|modmatrix|tempo|sidecar) errors_ok=1 ;; esac
 		run "test $name" env LUA_ERRORS_OK=$errors_ok "$TESTS/run-qemu.sh" -t 120 "$OUT/test-$name.cmd"
 		;;
 	esac

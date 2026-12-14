@@ -162,7 +162,11 @@ Each tool has its usage at the top of the file.
   - Run `test NAME` for each file in `tests/lua/`.
   - For the hashes to match `tests/expected/test-*.gz`, set `engine.tone_generators = 8`;
     the Pi 4's default is 16.
-  - **Pass:** every hash matches.
+  - **Pass:** every hash matches, except where the Pi 4 differs from QEMU's Pi 3 by
+    design. Its maximum of 32 TGs and 32 voices changes the hashes of `config`,
+    `configlua`, `patch`, `perf` (it saves each performance at both TG counts) and
+    `voiceguard`. With the card's own voice banks (not `-t`'s), `voices` differs too.
+    These tests should still report no failed checks.
 - **The trace tests:** run the `tests/cmd/*.cmd` files with `run FILE` (smoke, queue, midi,
   parse, ui, menu, perf) and compare their traces with the expected outputs.
   - Any difference is real-hardware behaviour, such as timing or the SD card, and needs a
