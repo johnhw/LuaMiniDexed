@@ -8,13 +8,15 @@
 --
 -- WAVEDEMO_SET = "noise" (wavedemo.sh noise) plays only the noise wave,
 -- alone (amount 99), its width from 0 to 99 in steps of 9 (each step
--- doubles the band), then back down.
+-- doubles the band), then back down. WAVEDEMO_NOTE (wavedemo.sh's NOTE):
+-- the MIDI note played (default 57, A3; 84 is C6, about 1 kHz).
 
 local sched, synth, patch, fx = require "sched", require "synth", require "patch", require "fx"
 local N = require "native"
 
 local Start = 8000		-- ms after boot
-local Note, Velocity = 57, 100	-- A3, 220 Hz
+local Note = rawget(_G, "WAVEDEMO_NOTE") or 57	-- A3, 220 Hz (wavedemo.sh's NOTE)
+local Velocity = 100
 local Hold, Gap = 2000, 1000	-- ms: the note held, then silence
 local Repeats = 2		-- notes on each wave
 
