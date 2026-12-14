@@ -545,7 +545,7 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
 | W1 | 1× | today's kernel, unchanged |
 | W2–W8 | about 1.1–1.3× | a few vector instructions |
 | blends | about 1.5–2× | measured (step 5): 1.3–1.4× the sine's kernel, feedback 1.4×; 78–87% peak with every operator on one |
-| tables | about 2–3× | lane loads with no gather, plus cache misses |
+| tables | about 2–3× | measured (step 6): 1.15× the sine's kernel, feedback 1×; 62% peak with every operator on one table, 74% with 32 different tables |
 
 - **Only operators that use a wave pay for it**, and the operator kernels are part of a
   voice's cost, not all of it (the envelopes, LFO and mixing aren't affected).
@@ -747,7 +747,15 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
    - **Different from the plan:** no "wait a block" before a slot is reused (the lock
      does it); the series' count is the highest harmonic, not the number of terms, so
      that no table goes past the 16th; the scripts' waves are table waves only.
-   - **The load gate:** LOADFIGURES (to be measured on the Pi)
+   - **The load gate** (Pi 4, 16 TGs × 32 notes, effects on; peak of the budget): every
+     operator on `all` (one table) 62%; every operator on `res` with 32 different
+     tables, every slot in play (`load.sh -T`), 74%. Both pass; the cache's misses cost
+     about 12 points, and the blends (87%) stay the dearest case. `load.sh -k`: the
+     table kernel 1.41 µs a block (as W5), with feedback 1.68 µs (as the sine's).
+   - **A bug the Pi found:** `md_wave_table` first checked every TG up to
+     `CConfig::AllToneGenerators`, but only the active ones are ever made: with 16 of
+     32 active it read pointers never set. QEMU had them zeroed. It checks the active
+     TGs only.
 7. **SysEx** (§7): the four messages and dumps out.
    - **Tests:** a DX7 dump followed by an extension, the reverse order (the extension
      is reset, as the rule says), the parameter change, and the request and reply.

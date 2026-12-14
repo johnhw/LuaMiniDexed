@@ -1222,9 +1222,10 @@ int CMiniDexed::GetOpTable (unsigned nTG, unsigned nOp)
 
 bool CMiniDexed::BuildWaveTable (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)
 {
-	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
+	// (the active TGs: the others are never made, and never render)
+	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
 	{
-		for (unsigned nOp = 0; m_pTG[nTG] && nOp < 6; nOp++)
+		for (unsigned nOp = 0; nOp < 6; nOp++)
 		{
 			if (m_pTG[nTG]->getOpTable ((uint8_t) nOp) == nSlot) return false;
 		}

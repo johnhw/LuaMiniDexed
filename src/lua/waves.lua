@@ -148,7 +148,7 @@ local function build(slot, w, p1, p2)
 		any = any or a ~= 0
 	end
 	if not any then return nil, ("%s: harmonics: none, or all silent"):format(w.name) end
-	-- (refused: an operator of a TG not active plays the slot)
+	-- (refused: an operator plays the slot, that Lua did not know of)
 	return natives().md_wave_table(slot, amps_buf, phases_buf, n) ~= 0, nil
 end
 
