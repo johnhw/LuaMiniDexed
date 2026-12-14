@@ -3,10 +3,11 @@
 # The operator waves by ear on a real Pi: puts tests/hw/wavedemo.lua on the
 # card as SD:/lua/startup.lua and reboots, so TG 1 plays one plain note
 # over and over, cycling through the waves (the display and the log name
-# each). "remove" puts back the card's own startup.lua (or removes the
-# demo's) and reboots.
+# each). "noise": the noise wave alone, its width swept (wavedemo.lua).
+# "remove" puts back the card's own startup.lua (or removes the demo's)
+# and reboots.
 #
-# Usage: MINIDEXED_IP=... tests/hw/wavedemo.sh [remove]
+# Usage: MINIDEXED_IP=... tests/hw/wavedemo.sh [noise | remove]
 #
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -37,7 +38,9 @@ if [ ! -f "$SAVED" ] && [ ! -f "$NONE" ]; then	# (not already on: keep the card'
 	if $DEPLOY get lua/startup.lua "$SAVED" >/dev/null 2>&1; then :
 	else rm -f "$SAVED"; touch "$NONE"; fi
 fi
-$DEPLOY put "$HERE/wavedemo.lua" lua/startup.lua >/dev/null || exit 1
+{ [ "$1" = noise ] && printf 'WAVEDEMO_SET = "noise"\n'
+  cat "$HERE/wavedemo.lua"; } > "$OUT/wavedemo-startup.lua"
+$DEPLOY put "$OUT/wavedemo-startup.lua" lua/startup.lua >/dev/null || exit 1
 $DEPLOY reboot >/dev/null 2>&1
 echo "wavedemo.sh: on; the Pi reboots and starts in about 10 s (TG 1, A3)"
 echo "wavedemo.sh: to stop: MINIDEXED_IP=$MINIDEXED_IP tests/hw/wavedemo.sh remove"

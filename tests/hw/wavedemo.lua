@@ -5,6 +5,10 @@
 -- effect off and no sends, so what you hear is the wave itself. The
 -- voice's name is the wave's, so the display shows which is playing, and
 -- the log (serial, telnet, syslog) has a line for each.
+--
+-- WAVEDEMO_SET = "noise" (wavedemo.sh noise) plays only the noise wave,
+-- alone (amount 99), its width from 0 to 99 in steps of 9 (each step
+-- doubles the band), then back down.
 
 local sched, synth, patch, fx = require "sched", require "synth", require "patch", require "fx"
 local N = require "native"
@@ -32,6 +36,16 @@ local Waves = {
 	{ "res", { wave = "res" } },
 	{ "res c8", { wave = "res", centre = 8 } },
 }
+
+if rawget(_G, "WAVEDEMO_SET") == "noise" then
+	Waves = {}
+	local widths = {}
+	for w = 0, 99, 9 do widths[#widths + 1] = w end	-- 0, 9, ... 99
+	for i = #widths - 1, 2, -1 do widths[#widths + 1] = widths[i] end
+	for _, w in ipairs(widths) do
+		Waves[#Waves + 1] = { ("noise w%d"):format(w), { wave = "noise", amount = 99, width = w } }
+	end
+end
 
 -- A plain voice: OP1 alone, on the wave; a quick but click-free attack,
 -- full sustain, a short release
