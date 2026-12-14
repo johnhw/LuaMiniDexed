@@ -402,13 +402,15 @@ extern "C"
 	/* Clock and data levels to a controls encoder, as its pins would */ \
 	X (void, md_test_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData)) \
 	/* For the tests: one block (64 samples) of an operator's kernel (msfa: */ \
-	/* FmOpKernel), wave nWave (0: the sine) at nAmount, with table nSlot */ \
-	/* (-1: none), from nPhase by nFreq (1 << 24 a cycle) at gain nGain */ \
-	/* (1 << 24: full), modulated by pIn (64 values; NULL: none), into pOut */ \
-	X (void, md_test_op_kernel, (unsigned nWave, unsigned nAmount, int nSlot, const int32_t *pIn, int nPhase, int nFreq, int nGain, int32_t *pOut)) \
+	/* FmOpKernel), wave nWave (0: the sine) at nAmount and nWidth (the */ \
+	/* noise wave's), with table nSlot (-1: none), from nPhase by nFreq */ \
+	/* (1 << 24 a cycle) at gain nGain (1 << 24: full), modulated by pIn */ \
+	/* (64 values; NULL: none), into pOut. The noise goes on from call to */ \
+	/* call (one state, seeded at boot). */ \
+	X (void, md_test_op_kernel, (unsigned nWave, unsigned nAmount, unsigned nWidth, int nSlot, const int32_t *pIn, int nPhase, int nFreq, int nGain, int32_t *pOut)) \
 	/* ... and of its feedback kernel, at a cycle a block and full gain, from */ \
 	/* feedback state pFb (2 samples) with shift nShift */ \
-	X (void, md_test_op_kernel_fb, (unsigned nWave, unsigned nAmount, int nSlot, int nShift, int32_t *pFb, int32_t *pOut))
+	X (void, md_test_op_kernel_fb, (unsigned nWave, unsigned nAmount, unsigned nWidth, int nSlot, int nShift, int32_t *pFb, int32_t *pOut))
 
 extern "C"
 {

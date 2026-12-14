@@ -1,0 +1,324 @@
+diff -ru a/src/EngineMsfa.cpp b/src/EngineMsfa.cpp
+--- a/src/EngineMsfa.cpp
++++ b/src/EngineMsfa.cpp
+@@ -46,16 +46,16 @@
+           // cout << op << " fb " << inbus << outbus << add << endl;
+           FmOpKernel::compute_fb_wave(param.wave, param.amount, param.table, outptr, param.phase, param.freq,
+                                       gain1, gain2,
+-                                      fb_buf, feedback_shift, add);
++                                      fb_buf, feedback_shift, add, &param.noise, param.width);
+         } else {
+           // cout << op << " pure " << inbus << outbus << add << endl;
+           FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, NULL, param.phase, param.freq,
+-                                   gain1, gain2, add);
++                                   gain1, gain2, add, &param.noise, param.width);
+         }
+       } else {
+         // cout << op << " normal " << inbus << outbus << " " << param.freq << add << endl;
+         FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, buf_[inbus - 1].get(),
+-                                 param.phase, param.freq, gain1, gain2, add);
++                                 param.phase, param.freq, gain1, gain2, add, &param.noise, param.width);
+       }
+       has_contents[outbus] = true;
+     } else if (!add) {
+diff -ru a/src/dx7note.cpp b/src/dx7note.cpp
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -226,6 +226,7 @@
+ 
+ Dx7Note::Dx7Note() {
+   pitch_offset_ = 0;
++  noise_seed_ = (uint64_t) (uintptr_t) this << 8;
+   op_ext_ = NULL;
+   amount_offset_ = NULL;
+   op_table_ = NULL;
+@@ -235,6 +236,8 @@
+     params_[op].wave = 0;
+     params_[op].amount = 0;
+     params_[op].table = NULL;
++    params_[op].width = 0;
++    FmOpKernel::seed_noise(&params_[op].noise, 0);
+     note_amount_[op] = 0;
+     eg_shift_[op] = 0;
+     eg_top_[op] = 0;
+@@ -312,6 +315,8 @@
+   porta_rateindex_ = (porta < 128) ? porta : 127;
+   porta_gliss_ = ctrls->values_[kControllerPortamentoGlissando];
+   initAmounts(velocity);
++  for (int op = 0; op < 6; op++)  // MiniDexed: each note's own noise
++    FmOpKernel::seed_noise(&params_[op].noise, noise_seed_++);
+ }
+ 
+ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
+@@ -407,6 +412,7 @@
+       int amount = note_amount_[op] + amount_offset_[5 - op];
+       params_[op].wave = op_ext_[5 - op][OP_EXT_WAVE];
+       params_[op].amount = (uint8_t) (amount < 0 ? 0 : (amount > 99 ? 99 : amount));
++      params_[op].width = op_ext_[5 - op][OP_EXT_P2];
+       params_[op].table = params_[op].wave >= FmOpKernel::FirstTableWave
+                           ? FmOpKernel::table(op_table_[5 - op]) : NULL;
+     }
+diff -ru a/src/dx7note.h b/src/dx7note.h
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -128,6 +128,9 @@
+     const int8_t *op_table_;
+     uint8_t note_amount_[6];
+     void initAmounts(int velocity);
++    // MiniDexed: the next operator's noise seed (FmOpKernel::seed_noise):
++    // each note of this voice, and each of its operators, a new one
++    uint64_t noise_seed_;
+     // MiniDexed: operator op's frequency (logfreq) for midinote, and its
+     // mode (1: fixed): from the DX7's bytes, or the TX81Z's (the operator
+     // extension's frequency system)
+diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
+--- a/src/fm_op_kernel.cpp
++++ b/src/fm_op_kernel.cpp
+@@ -323,10 +323,12 @@
+ 
+ #ifdef __ARM_NEON
+ // As neon_fm_kernel (the same polynomial for the sine, the same gain
+-// ramp), four samples at a time, with the wave's steps
+-template <int W>
+-static void wave_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
+-                        int32_t phase0, int32_t freq_arg, int32_t gain1, int32_t gain2) {
++// ramp), four samples at a time, with the wave's steps (Scaled: each
++// sample times scale's, the noise's)
++template <int W, bool Scaled>
++static void wave_kernel_scaled(const int32_t *in, const int32_t *busin, int32_t *out,
++                               int32_t phase0, int32_t freq_arg, int32_t gain1, int32_t gain2,
++                               const float *scale) {
+   typedef Wave<W> T;
+   const int32_t dgain = gain_step(gain1, gain2);
+   const int32x4_t lanes = vld1q_s32(const_0_1_2_3_arg);
+@@ -358,6 +360,8 @@
+     y = vmlaq_f32(c3, x2, y);
+     if (T::Square)
+       y = vmulq_f32(y, y);
++    if (Scaled)
++      y = vmulq_f32(y, vld1q_f32(scale + i));
+     y = vmulq_f32(y, gainf);
+     gainf = vaddq_f32(gainf, dgainf);
+     int32x4_t yi = vcvtq_n_s32_f32(y, 24);
+@@ -368,6 +372,12 @@
+     vst1q_s32(out + i, vaddq_s32(yi, vld1q_s32(busin + i)));
+   }
+ }
++
++template <int W>
++static void wave_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
++                        int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2) {
++  wave_kernel_scaled<W, false>(in, busin, out, phase0, freq, gain1, gain2, NULL);
++}
+ #else
+ template <int W>
+ static void wave_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
+@@ -601,16 +611,129 @@
+   }
+ };
+ 
++// MiniDexed: the noise wave: the sine times a band of noise, as Csound's
++// randi makes one. PCG32 (O'Neill, pcg-random.org: XSH-RR, the 64-bit
++// LCG's default stream) draws a value rate times a sample, and the noise
++// moves in a straight line from each to the next: its spectrum falls 12 dB
++// an octave above about the rate, and the sine times it is a band of noise
++// around the operator's frequency, about twice the rate wide. The rate is
++// the operator's frequency times 0.02 * 2^(width / 9) (width 0: 2%, 99: 40
++// times), at most a value every 2 samples (a hiss: down 3 dB at about a
++// fifth of the sample rate, 10 kHz at 48 kHz). The band is scaled to a
++// steady level (Rms against the sine's peak, whatever its width). The
++// lines need no filter state, and PCG32 runs only for a value, so it costs
++// little; the sine and the product are NEON's.
++static inline uint32_t pcg32(uint64_t &state) {
++  uint64_t old = state;
++  state = old * 6364136223846793005ULL + 1442695040888963407ULL;
++  uint32_t xorshifted = (uint32_t) (((old >> 18) ^ old) >> 27);
++  uint32_t rot = (uint32_t) (old >> 59);
++  return (xorshifted >> rot) | (xorshifted << ((32 - rot) & 31));
++}
++
++// A uniform value in [-1, 1)
++static inline float pcg32_signed(uint64_t &state) {
++  return (float) (int32_t) pcg32(state) * (1.0f / 2147483648.0f);
++}
++
++void FmOpKernel::seed_noise(FmNoise *noise, uint64_t seed) {
++  // (splitmix64's mix, so that neighbouring seeds give unrelated states)
++  uint64_t z = seed + 0x9E3779B97F4A7C15ULL;
++  z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
++  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
++  noise->rng = z ^ (z >> 31);
++  noise->t = noise->a = noise->b = 0;
++  noise->primed = false;
++}
++
++// A block's noise times the amount, and the sine's share: scale[i] =
++// (1 - m) + m * g * noise, which the sine is multiplied by
++static void noise_scale(FmNoise *n, int32_t freq, uint8_t amount, uint8_t width, float *scale) {
++  // the lines' level: uniform values (variance 1/3), and between them 2/9
++  // on average
++  const float Rms = 0.7f;               // the band's level (the sine's: 0.707)
++  const float Gain = Rms * 2.1213203f;  // (1 / sqrt(2/9))
++  static const float Ninth[9] = {       // 2^(k / 9)
++    1.0f, 1.0800597f, 1.1665290f, 1.2599210f, 1.3607900f,
++    1.4697344f, 1.5874011f, 1.7144747f, 1.8517092f
++  };
++  if (width > 99)
++    width = 99;
++  float wet = (float) (amount > 99 ? 99 : amount) * (1.0f / 99), dry = 1 - wet;
++  if (!n->primed) {
++    n->a = pcg32_signed(n->rng);
++    n->b = pcg32_signed(n->rng);
++    n->primed = true;
++  }
++  // the rate, in values a sample: freq (1 << 24 a cycle a sample) * 0.02
++  // * 2^(width / 9)
++  float rate = (float) (freq < 0 ? -freq : freq) * (0.02f / (1 << 24))
++               * (float) (1 << (width / 9)) * Ninth[width % 9];
++  rate = rate > 0.5f ? 0.5f : (rate < 1e-6f ? 1e-6f : rate);
++  // A line at a time: on each, the samples are c + s * k (k = 1, 2, ...)
++  float g = wet * Gain, step = 1 / rate;
++  float t = n->t, a = n->a, d = n->b - n->a;
++  for (int i = 0; i < _N_;) {
++    // the samples before the line's end: t + rate * k < 1 (t: -rate..1)
++    float before = (1 - t) * step;
++    int m = before > _N_ ? _N_ + 1 : (int) before;
++    if (m > 0 && t + rate * m >= 1)
++      m--;                              // (rounding)
++    else if (t + rate * (m + 1) < 1)
++      m++;
++    if (m > _N_ - i)
++      m = _N_ - i;
++    float c = dry + g * (a + d * t), s = g * d * rate;
++    for (int k = 1; k <= m; k++)
++      scale[i + k - 1] = c + s * (float) k;
++    i += m;
++    t += rate * m;
++    if (i < _N_) {                      // the next sample is on the next line
++      t -= 1;
++      a += d;
++      d = pcg32_signed(n->rng) - a;
++    }
++  }
++  n->t = t;
++  n->a = a;
++  n->b = a + d;
++}
++
++// The sine at phase, times the next of scale's (for the C kernels, which
++// call it once a sample, in order)
++struct Scaled {
++  const float *scale;
++  mutable int i;
++  explicit Scaled(const float *s) : scale(s), i(0) {}
++  int32_t operator()(int32_t phase) const {
++    return (int32_t) ((float) Sin::lookup(phase) * scale[i++]);
++  }
++};
++
++static inline bool is_noise(uint8_t wave, uint8_t amount, const FmNoise *noise) {
++  return wave == FmOpKernel::WaveNoise && amount > 0 && noise != NULL;
++}
++
+ static inline bool is_blend(uint8_t wave, uint8_t amount) {
+   return wave >= FmOpKernel::WaveEven && wave <= FmOpKernel::WaveRich && amount > 0 && amount <= 99;
+ }
+ 
+ void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, const int32_t *table, int32_t *output,
+                               const int32_t *input, int32_t phase0, int32_t freq,
+-                              int32_t gain1, int32_t gain2, bool add) {
++                              int32_t gain1, int32_t gain2, bool add,
++                              FmNoise *noise, uint8_t width) {
+   const int32_t *in = input ? input : zeros, *busin = add ? output : zeros;
+   if (wave >= FirstTableWave && table != NULL)
+     kernel(Table(table), in, busin, output, phase0, freq, gain1, gain2);
++  else if (is_noise(wave, amount, noise)) {
++    float scale[_N_] __attribute__ ((aligned(16)));
++    noise_scale(noise, freq, amount, width, scale);
++#ifdef __ARM_NEON
++    wave_kernel_scaled<0, true>(in, busin, output, phase0, freq, gain1, gain2, scale);
++#else
++    kernel(Scaled(scale), in, busin, output, phase0, freq, gain1, gain2);
++#endif
++  }
+   else if (is_blend(wave, amount)) {
+     BlendCoeffs k = blend_coeffs(wave, amount);
+     if (wave != WaveOdd)
+@@ -627,9 +750,15 @@
+ 
+ void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *table, int32_t *output,
+                                  int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+-                                 int32_t *fb_buf, int32_t fb_shift, bool add) {
++                                 int32_t *fb_buf, int32_t fb_shift, bool add,
++                                 FmNoise *noise, uint8_t width) {
+   if (wave >= FirstTableWave && table != NULL)
+     kernel_fb(Table(table), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++  else if (is_noise(wave, amount, noise)) {
++    float scale[_N_];
++    noise_scale(noise, freq, amount, width, scale);
++    kernel_fb(Scaled(scale), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++  }
+   else if (is_blend(wave, amount)) {
+     BlendCoeffs k = blend_coeffs(wave, amount);
+     if (wave != WaveOdd)
+diff -ru a/src/fm_op_kernel.h b/src/fm_op_kernel.h
+--- a/src/fm_op_kernel.h
++++ b/src/fm_op_kernel.h
+@@ -17,6 +17,18 @@
+ #ifndef __FM_OP_KERNEL_H
+ #define __FM_OP_KERNEL_H
+ 
++#include <stddef.h>  // MiniDexed: NULL, and the types below
++#include <stdint.h>
++
++// MiniDexed: the noise wave's state, each note's own (FmOpKernel::seed_noise):
++// a PCG32 generator, and the noise between its last two values, a and b
++// (t: how far, 0..1; primed: a and b drawn yet)
++struct FmNoise {
++  uint64_t rng;
++  float t, a, b;
++  bool primed;
++};
++
+ struct FmOpParams {
+   int32_t level_in;      // value to be computed (from level to gain[0])
+   int32_t gain_out;      // computed value (gain[1] to gain[0])
+@@ -29,6 +41,9 @@
+   // MiniDexed: for a table wave (16 and up), its table this block
+   // (FmOpKernel::table), else NULL
+   const int32_t *table;
++  // MiniDexed: the noise wave's width this block (0..99), and its state
++  uint8_t width;
++  FmNoise noise;
+ };
+ 
+ class FmOpKernel {
+@@ -55,17 +70,25 @@
+     // at amount 1..99 (0: the sine), and from FirstTableWave on, the
+     // harmonic tables (table: build_table's; NULL: the sine); any other a
+     // sine. As compute (input NULL: as compute_pure) and compute_fb.
++    // WaveNoise: the sine times a band of noise around it, by the amount
++    // (0: the sine, 99: the band alone), as wide as width (0..99) says,
++    // from noise (NULL: the sine).
+     static const uint8_t MaxWave = 7;
+-    static const uint8_t WaveEven = 8, WaveOdd = 9, WaveRich = 10;
++    static const uint8_t WaveEven = 8, WaveOdd = 9, WaveRich = 10, WaveNoise = 11;
+     static const uint8_t FirstTableWave = 16;
+     static void compute_wave(uint8_t wave, uint8_t amount, const int32_t *table,
+                              int32_t *output, const int32_t *input,
+                              int32_t phase0, int32_t freq,
+-                             int32_t gain1, int32_t gain2, bool add);
++                             int32_t gain1, int32_t gain2, bool add,
++                             FmNoise *noise = NULL, uint8_t width = 0);
+     static void compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *table,
+                                 int32_t *output, int32_t phase0,
+                                 int32_t freq, int32_t gain1, int32_t gain2,
+-                                int32_t *fb_buf, int32_t fb_shift, bool add);
++                                int32_t *fb_buf, int32_t fb_shift, bool add,
++                                FmNoise *noise = NULL, uint8_t width = 0);
++    // A note's noise state from seed (any value: a different one for each
++    // note and operator gives a different noise)
++    static void seed_noise(FmNoise *noise, uint64_t seed);
+ 
+     // MiniDexed: the harmonic tables, TableSlots of them, each one cycle
+     // of TableSize points in the sine table's form (a delta, then the

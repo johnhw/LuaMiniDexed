@@ -110,11 +110,11 @@ function M.run(log)
 		for k = 1, #amps do amps_c[k - 1], phases_c[k - 1] = amps[k], phases and phases[k] or 0 end
 		check(N.md_wave_table(free, amps_c, phases_c, #amps) == 1, T[1] .. ": built")
 		local p = peak(amps, phases)
-		kernel(16, 0, free, nil, 0, One / Block, One, out)
+		kernel(16, 0, 0, free, nil, 0, One / Block, One, out)
 		local worst = 0
 		for i = 0, Block - 1 do worst = math.max(worst, math.abs(out[i] / One - sum(amps, phases, i / Block) / p)) end
 		check(worst < tol, T[1] .. ": a cycle, as a carrier")
-		kernel(16, 0, free, input, 0, One / Block, One, out)
+		kernel(16, 0, 0, free, input, 0, One / Block, One, out)
 		worst = 0
 		for i = 0, Block - 1 do
 			local t = i / Block + input[i] / One
@@ -122,7 +122,7 @@ function M.run(log)
 		end
 		check(worst < tol, T[1] .. ": modulated")
 		-- its harmonics (a DFT of a cycle)
-		kernel(16, 0, free, nil, 0, One / Block, One, out)
+		kernel(16, 0, 0, free, nil, 0, One / Block, One, out)
 		worst = 0
 		for k = 1, 20 do
 			local re, im = 0, 0
@@ -138,7 +138,7 @@ function M.run(log)
 		local y0, y1, phase = 0, 0, 0
 		worst = 0
 		for _ = 1, 3 do
-			kernel_fb(16, 0, free, 3, fb, out)
+			kernel_fb(16, 0, 0, free, 3, fb, out)
 			for i = 0, Block - 1 do
 				local t = phase / One + (y0 + y1) / 2 ^ 4
 				worst = math.max(worst, math.abs(out[i] / One - sum(amps, phases, t) / p))
@@ -148,9 +148,9 @@ function M.run(log)
 		end
 		check(worst < 5 * tol, T[1] .. ": with feedback")
 	end
-	kernel(16, 0, -1, input, 0, One / Block, One, out)
+	kernel(16, 0, 0, -1, input, 0, One / Block, One, out)
 	local sine = ffi.new("int32_t[?]", Block)
-	kernel(0, 0, -1, input, 0, One / Block, One, sine)
+	kernel(0, 0, 0, -1, input, 0, One / Block, One, sine)
 	check(ffi.string(out, 4 * Block) == ffi.string(sine, 4 * Block), "a table wave without a table: the sine")
 	check(N.md_wave_table(-1, amps_c, nil, 1) == 0 and N.md_wave_table(slots, amps_c, nil, 1) == 0
 	      and N.md_wave_table(0, amps_c, nil, 0) == 0, "md_wave_table: no such slot, no harmonics: refused")
@@ -229,7 +229,7 @@ function M.run(log)
 	check(id == waves.FirstScript and waves.find("saw").label == "Saw", "waves.define: the first script id")
 	check(synth.set_wave(1, 1, "saw") and table_of(1, 1) >= 0, "a script's wave: a table")
 	local s = table_of(1, 1)
-	kernel(16, 0, s, nil, 0, One / Block, One, out)
+	kernel(16, 0, 0, s, nil, 0, One / Block, One, out)
 	local saw = {}
 	for k = 1, 8 do saw[k] = 1 / k end
 	local p, worst = peak(saw), 0
@@ -239,7 +239,7 @@ function M.run(log)
 	check(v.ops[1].wave == "saw" and v.ops[1].count == 8, "a voice table names a script's wave")
 	waves.define("saw", function() return { 1, 0, 1 } end, { { name = "count", slot = 2, max = 16 } })
 	check(waves.find("saw").id == id and table_of(1, 1) >= 0, "defined again: the same id, a table")
-	kernel(16, 0, table_of(1, 1), nil, 0, One / Block, One, out)
+	kernel(16, 0, 0, table_of(1, 1), nil, 0, One / Block, One, out)
 	p, worst = peak { 1, 0, 1 }, 0
 	for i = 0, Block - 1 do worst = math.max(worst, math.abs(out[i] / One - sum({ 1, 0, 1 }, nil, i / Block) / p)) end
 	check(worst < 1e-4, "defined again: the operator plays the new table")

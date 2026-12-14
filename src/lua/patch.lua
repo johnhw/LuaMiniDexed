@@ -51,7 +51,7 @@
 -- those that are not):
 --
 --   wave = "W5" (waves.lua: W1, the sine, to W8; the blends "even",
---   "odd" and "rich"; the tables "all", "odds", "evens" and "res"; a
+--   "odd" and "rich"; "noise" (amount, width); the tables "all", "odds", "evens" and "res"; a
 --   script's), and the wave's own parameters by name (a blend's
 --   amount = 99, 0-99: 0 is the sine; a series' slope = 50, count = 8;
 --   res's centre = 4, width = 20); amount_velocity = 0 (0-7: how much

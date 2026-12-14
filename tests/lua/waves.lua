@@ -1,12 +1,13 @@
 -- Test of the operators' waves in the msfa engine's operator kernel
 -- (FmOpKernel::compute_wave; notes/waveforms-plan.md): the TX81Z's W1-W8
--- and the blends. Run with the console command "test waves".
+-- the blends and the noise. Run with the console command "test waves".
 --
 -- In QEMU, as on the Pi, this is the NEON kernel (the host tests,
 -- tests/host/waves and tx81z, check the C code, feedback, and the amount's
 -- velocity and offset). One block of each wave, as a carrier and
 -- modulated, against the shapes computed here; the silent halves exactly
--- silent; a blend at amount 0, and an unknown wave, play the sine; a
+-- silent; a blend at amount 0, and an unknown wave, play the sine; the
+-- noise at its level, held, not the sine but the sine at amount 0; a
 -- voice with every operator on each wave plays; the "opN.amount" curve
 -- target moves the offset, not the voice. Leaves TG 1 as it was.
 
@@ -68,7 +69,7 @@ function M.run(log)
 	local Tolerance = 2e-4		-- the NEON kernel's polynomial sine (about 4e-5)
 	for w = 0, 7 do
 		local name = "W" .. (w + 1)
-		kernel(w, 0, -1, nil, 0, One / Block, One, out)
+		kernel(w, 0, 0, -1, nil, 0, One / Block, One, out)
 		check(error_of(w, false, 1) < Tolerance, name .. ": a cycle, as a carrier")
 		local peak = 0
 		for i = 0, Block - 1 do peak = math.max(peak, math.abs(out[i])) end
@@ -80,7 +81,7 @@ function M.run(log)
 			end
 			check(silent, name .. ": the second half silent")
 		end
-		kernel(w, 0, -1, input, 0, One / Block, One / 2, out)
+		kernel(w, 0, 0, -1, input, 0, One / Block, One / 2, out)
 		check(error_of(w, true, 0.5) < Tolerance, name .. ": modulated, at half gain")
 	end
 
@@ -98,7 +99,7 @@ function M.run(log)
 			for i = 0, 8191 do peak = math.max(peak, math.abs(blend(w, x, i / 8192))) end
 			local name = ("%s %d"):format(({ "even", "odd", "rich" })[w - 7], amount)
 			for _, modulated in ipairs { false, true } do
-				kernel(w, amount, -1, modulated and input or nil, 0, One / Block, One, out)
+				kernel(w, amount, 0, -1, modulated and input or nil, 0, One / Block, One, out)
 				local worst = 0
 				for i = 0, Block - 1 do
 					local t = i / Block + (modulated and input[i] / One or 0)
@@ -109,11 +110,12 @@ function M.run(log)
 		end
 	end
 
-	-- a blend at amount 0, and waves no one has: the sine, the same samples
+	-- a blend or the noise at amount 0, and waves no one has: the sine, the
+	-- same samples
 	local sine = ffi.new("int32_t[?]", Block)
-	kernel(0, 0, -1, input, 12345, One / Block, One, sine)
-	for _, w in ipairs { { 8, 0 }, { 10, 0 }, { 11, 50 }, { 16, 0 }, { 64, 0 }, { 127, 0 }, { 300, 0 } } do
-		kernel(w[1], w[2], -1, input, 12345, One / Block, One, out)
+	kernel(0, 0, 0, -1, input, 12345, One / Block, One, sine)
+	for _, w in ipairs { { 8, 0 }, { 10, 0 }, { 11, 0 }, { 12, 50 }, { 16, 0 }, { 64, 0 }, { 127, 0 }, { 300, 0 } } do
+		kernel(w[1], w[2], 0, -1, input, 12345, One / Block, One, out)
 		local same = true
 		for i = 0, Block - 1 do
 			if out[i] ~= sine[i] then same = false end
@@ -121,12 +123,39 @@ function M.run(log)
 		check(same, ("wave %d at %d: the sine"):format(w[1], w[2]))
 	end
 
+	-- the noise (11): a band around the sine, at a steady level (RMS 0.7
+	-- of the sine's peak, times the sine's 0.707), its peaks held to twice
+	-- the sine's, whatever the width
+	for _, width in ipairs { 0, 50, 99 } do
+		local sum, peak, n, differs = 0, 0, 0, false
+		local freq = One / 16		-- (a narrow band changes slowly: 400 blocks
+		for b = 0, 399 do		-- are about 100 of its turns at width 0)
+			kernel(11, 99, width, -1, nil, 0, freq, One, out)
+			for i = 0, Block - 1 do
+				local y = out[i] / One
+				sum, n, peak = sum + y * y, n + 1, math.max(peak, math.abs(y))
+			end
+			if b == 0 then
+				kernel(0, 0, 0, -1, nil, 0, freq, One, sine)
+				for i = 0, Block - 1 do
+					if out[i] ~= sine[i] then differs = true end
+				end
+			end
+		end
+		local rms = math.sqrt(sum / n)
+		local ok = math.abs(rms / (0.7 * math.sqrt(0.5)) - 1) < 0.2
+		if not ok then log(("noise width %d: RMS %.3f"):format(width, rms)) end
+		check(ok, ("noise width %d: its level"):format(width))
+		check(peak <= 2 + 1e-6, ("noise width %d: its peaks held"):format(width))
+		check(differs, ("noise width %d: not the sine"):format(width))
+	end
+
 	-- a voice with every operator on each wave plays
 	local saved = ffi.new("uint8_t[156]")
 	N.md_tg_voice(1, saved)
 	local ext = ffi.new("uint8_t[9]")
-	for w = 0, 10 do
-		ext[0], ext[1] = w, w >= 8 and 70 or 0
+	for w = 0, 11 do
+		ext[0], ext[1], ext[2] = w, w >= 8 and 70 or 0, w == 11 and 50 or 0
 		for op = 1, 6 do N.md_op_ext(1, op, ext) end
 		N.md_tg_control(1, 3, 0)	-- panic
 		N.md_keydown(1, 60, 100)
@@ -146,7 +175,7 @@ function M.run(log)
 	-- modmatrix routes to), and back to 0 when it stops; the voice's own
 	-- amount unchanged
 	local curves = require "curves"
-	ext[0], ext[1] = 8, 40
+	ext[0], ext[1], ext[2] = 8, 40, 0
 	N.md_op_ext(1, 3, ext)
 	local id = curves.Targets["op3.amount"]
 	check(id ~= nil and curves.TargetInfo[id].per_tg and curves.TargetInfo[id].min == -99

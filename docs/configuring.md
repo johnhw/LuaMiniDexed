@@ -484,7 +484,7 @@ each operator, OP1 first (the DX7's own order is OP6 first):
 
 | Byte | Field | Values |
 |---|---|---|
-| 0 | wave | 0-7: W1-W8; 8-10: even, odd, rich; 16-19: all, odds, evens, res; 64-127: a script's (only meaningful to a unit that has defined the same wave) |
+| 0 | wave | 0-7: W1-W8; 8-10: even, odd, rich; 11: noise; 16-19: all, odds, evens, res; 64-127: a script's (only meaningful to a unit that has defined the same wave) |
 | 1 | the wave's first parameter | 0-99 (amount, slope, centre) |
 | 2 | its second | 0-99 (count, width) |
 | 3 | amount velocity sensitivity | 0-7 |

@@ -352,6 +352,7 @@ a voice without them is still a plain DX7 voice. The waves:
 |---|---|---|
 | `W1`-`W8` | The TX81Z's eight waves: W1 is the sine, the others are shaped from it (squared, half-silent, at twice the rate) | none |
 | `even`, `odd`, `rich` | The sine plus some 2nd harmonic, 3rd harmonic, or both | `amount` 0-99 (0: the sine) |
+| `noise` | The sine turned into a band of noise around the operator's frequency: a breathy whistle when narrow, a hiss when wide. Each note's noise is its own | `amount` 0-99 (0: the sine, 99: the noise band alone), `width` 0-99 (a band about 4% of the frequency wide at 0, doubling every 9) |
 | `all`, `odds`, `evens` | A series of harmonics, each `slope` less than the last, up to harmonic `count` | `slope` 0-99, `count` 1-16 |
 | `res` | Harmonics in a bell around `centre`, `width` tenths of a harmonic wide | `centre` 1-16, `width` 1-99 |
 
@@ -409,8 +410,14 @@ parameters takes one of the engine's 32 table slots; operators with the same wav
 settings share one. When every slot is playing, a new one plays the sine, and the log
 says so.
 
+**Noise.** On a carrier, `noise` gives a pitched noise band (breath, wind, a bowed or
+blown edge) or, wide, a plain hiss. At a smaller amount the sine stays under it, as
+breath under a flute. On a modulator it roughens what it modulates. With a TX81Z fixed
+frequency (`tx81z.mode` 2) the band stays where it is whatever the key, for cymbals,
+hats and surf. Its amount follows velocity and modulation as a blend's does (below).
+
 **Moving a blend's amount.** The modulation targets `op1.amount` to `op6.amount` move a
-blend's amount up or down from the voice's own (-99 to 99), without editing the voice.
+blend's (or the noise's) amount up or down from the voice's own (-99 to 99), without editing the voice.
 The mod wheel, opening up OP2's odd harmonics:
 
 ```lua

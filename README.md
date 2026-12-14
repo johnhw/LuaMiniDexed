@@ -28,6 +28,7 @@ This version supports up to **32 tone generators on a Pi 4 or 5**, with up to 32
 - **Operator waves:** each operator can play a wave other than the DX7's sine, chosen per operator in Edit Voice. They change the timbre an operator gives as a carrier (heard directly) and as a modulator (a brighter or more complex spectrum in what it modulates):
   - `W1`-`W8`, the TX81Z's eight waves, shaped from the sine: squared off, half-silent, or at twice the rate. Hollower, buzzier and more nasal than the sine, and much brighter as modulators.
   - **Blends** (`even`, `odd`, `rich`): the sine with some 2nd harmonic, 3rd harmonic or both. `amount` (0-99) moves smoothly from the sine, can follow velocity, and can be swept by the mod wheel or any controller, so one operator's colour changes while you play.
+  - **Noise** (`noise`): the sine becomes a band of noise around the operator's frequency, from a breathy, pitched whistle (narrow) to a hiss (wide). `amount` mixes it with the sine, and follows velocity and controllers like a blend's; `width` sets the band. With a TX81Z fixed frequency it makes cymbals, hats and wind.
   - **Harmonic waves** (`all`, `odds`, `evens`, `res`): a series of harmonics, saw-like (`all`), square-like (`odds`), or a resonant peak around one harmonic (`res`). Scripts can define their own from a list of harmonics.
   - **TX81Z features:** its frequency ratios and fixed frequencies, and EG shift (an operator's envelope kept within its top 48, 24 or 12 dB).
 

@@ -10,7 +10,11 @@
 // harmonics (a DFT of a cycle) are only the 1st to 3rd, at the amount's
 // ratios. A harmonic table (build_table; waves 16 and up) is checked the
 // same way against the sum of its harmonics, and its DFT against them;
-// a table wave without a table is the sine. Exit status 0 if all hold.
+// a table wave without a table is the sine. The noise wave: the sine at
+// amount 0 or without its state, the same noise for the same seed, its
+// level steady whatever the width, its peaks held, and its band around
+// the operator's frequency, wider as the width is. Exit status 0 if all
+// hold.
 
 #include "synth.h"
 #include "sin.h"
@@ -95,6 +99,153 @@ static double ShapeOf (const TWave &W, double t)
 	return Blend (W.w, W.amount / 99.0, t) * W.scale;
 }
 
+// The noise wave (FmOpKernel::WaveNoise) as a carrier at full gain, n
+// samples at f cycles a sample, from seed, into out (scaled to 1)
+static void Noise (double *out, int n, double f, int amount, int width, uint64_t seed)
+{
+	FmNoise state;
+	FmOpKernel::seed_noise (&state, seed);
+	int32_t block[_N_];
+	int32_t freq = (int32_t) (f * One), phase = 0;
+	for (int i = 0; i < n; i += _N_)
+	{
+		FmOpKernel::compute_wave (FmOpKernel::WaveNoise, amount, NULL, block, NULL, phase, freq,
+					  1 << 24, 1 << 24, false, &state, width);
+		for (int j = 0; j < _N_ && i + j < n; j++) out[i + j] = block[j] / One;
+		phase = (int32_t) ((uint32_t) phase + ((uint32_t) freq << LG_N));
+	}
+}
+
+// The spread of x's power about f (cycles a sample): the root of the
+// mean square distance, by a DFT of each 2048 samples, and the share of
+// the power within f +- within
+static void Spread (const double *x, int n, double f, double within, double *pSpread, double *pShare)
+{
+	const int M = 2048;
+	static double c[M], s[M], power[M / 2];
+	for (int k = 0; k < M; k++) { c[k] = cos (2 * M_PI * k / M); s[k] = sin (2 * M_PI * k / M); }
+	memset (power, 0, sizeof power);
+	for (int seg = 0; seg + M <= n; seg += M)
+	{
+		for (int k = 0; k < M / 2; k++)
+		{
+			double re = 0, im = 0;
+			for (int t = 0; t < M; t++)
+			{
+				int m = (k * t) & (M - 1);
+				re += x[seg + t] * c[m];
+				im -= x[seg + t] * s[m];
+			}
+			power[k] += re * re + im * im;
+		}
+	}
+	double total = 0, moment = 0, in = 0;
+	for (int k = 0; k < M / 2; k++)
+	{
+		double d = (double) k / M - f;
+		total += power[k];
+		moment += power[k] * d * d;
+		if (fabs (d) <= within) in += power[k];
+	}
+	*pSpread = sqrt (moment / total);
+	*pShare = in / total;
+}
+
+static void TestNoise (void)
+{
+	const int32_t Freq = 1 << 18;
+	int32_t in[_N_], out[_N_], ref[_N_];
+	for (int i = 0; i < _N_; i++) in[i] = (int32_t) floor (0.3 * One * sin (2 * M_PI * 3 * i / _N_));
+
+	// amount 0, or no state: the sine's kernels
+	{
+		FmNoise state;
+		FmOpKernel::seed_noise (&state, 1);
+		FmOpKernel::compute (ref, in, 123, Freq, 1 << 23, 1 << 24, false);
+		FmOpKernel::compute_wave (FmOpKernel::WaveNoise, 0, NULL, out, in, 123, Freq, 1 << 23, 1 << 24, false, &state, 50);
+		bool bSame = memcmp (out, ref, sizeof out) == 0;
+		FmOpKernel::compute_wave (FmOpKernel::WaveNoise, 50, NULL, out, in, 123, Freq, 1 << 23, 1 << 24, false, NULL, 50);
+		bSame = bSame && memcmp (out, ref, sizeof out) == 0;
+		int32_t fb1[2] = { 1000, -2000 }, fb2[2] = { 1000, -2000 };
+		FmOpKernel::compute_fb (ref, 123, Freq, 1 << 23, 1 << 24, fb1, 3, false);
+		FmOpKernel::compute_fb_wave (FmOpKernel::WaveNoise, 0, NULL, out, 123, Freq, 1 << 23, 1 << 24, fb2, 3, false, &state, 50);
+		bSame = bSame && memcmp (out, ref, sizeof out) == 0;
+		Check (bSame, "noise at amount 0, or without its state: the sine's kernels, sample for sample");
+	}
+
+	// the same seed, the same noise; another seed, another
+	{
+		const int N = 4096;
+		static double a[N], b[N], c[N];
+		Noise (a, N, 0.01, 99, 50, 7);
+		Noise (b, N, 0.01, 99, 50, 7);
+		Noise (c, N, 0.01, 99, 50, 8);
+		Check (memcmp (a, b, sizeof a) == 0 && memcmp (a, c, sizeof a) != 0,
+		       "noise: the same for the same seed, not for the next");
+	}
+
+	// with a modulator and with feedback: the same noise, bounded
+	{
+		FmNoise s1, s2;
+		FmOpKernel::seed_noise (&s1, 3);
+		FmOpKernel::seed_noise (&s2, 3);
+		static const int32_t zero[_N_] = { 0 };
+		FmOpKernel::compute_wave (FmOpKernel::WaveNoise, 99, NULL, ref, NULL, 0, Freq, 1 << 24, 1 << 24, false, &s1, 40);
+		FmOpKernel::compute_wave (FmOpKernel::WaveNoise, 99, NULL, out, zero, 0, Freq, 1 << 24, 1 << 24, false, &s2, 40);
+		bool bOK = memcmp (out, ref, sizeof out) == 0;
+		int32_t fb[2] = { 0, 0 };
+		for (int k = 0; k < 100 && bOK; k++)
+		{
+			FmOpKernel::compute_fb_wave (FmOpKernel::WaveNoise, 99, NULL, out, k * (Freq << LG_N), Freq,
+						     1 << 24, 1 << 24, fb, 2, false, &s1, 99);
+			for (int i = 0; i < _N_; i++) bOK = bOK && abs (out[i]) <= 3 * (1 << 23);
+		}
+		Check (bOK, "noise: a zero modulator is none; with feedback, held to 1.5 times the sine's peak");
+	}
+
+	// the level, the peaks and the band, at widths 0 to 99
+	const int N = 1 << 17;
+	static double x[N];
+	const double F = 0.02;			// 960 Hz at 48 kHz
+	static const int Widths[] = { 0, 30, 60, 99 };
+	double last = 0;
+	bool bWider = true;
+	for (int width : Widths)
+	{
+		char what[160];
+		Noise (x, N, F, 99, width, 100 + width);
+		double sum = 0, peak = 0;
+		for (int i = 0; i < N; i++) { sum += x[i] * x[i]; peak = fmax (peak, fabs (x[i])); }
+		double rms = sqrt (sum / N), want = 0.7 * sqrt (0.5);
+		snprintf (what, sizeof what, "noise, width %d: its level (RMS %.3f; %.3f wanted)", width, rms, want);
+		Check (fabs (rms / want - 1) < (width == 0 ? 0.25 : 0.1), what);
+		snprintf (what, sizeof what, "noise, width %d: its peaks held (%.2f)", width, peak);
+		Check (peak <= 1.5, what);
+		double rate = F * 0.02 * exp2 (width / 9.0), spread, share;	// (the band: about +- rate)
+		Spread (x, N, F, 2 * rate + 2.0 / 2048, &spread, &share);
+		snprintf (what, sizeof what, "noise, width %d: spread %.4f cycles a sample about its frequency", width, spread);
+		Check (spread > last, what);
+		bWider = bWider && spread > last;
+		last = spread;
+		if (width <= 30)
+		{
+			snprintf (what, sizeof what, "noise, width %d: %.0f%% of its power within twice its rate of its frequency", width, 100 * share);
+			Check (share > 0.9, what);
+		}
+	}
+	Check (bWider, "noise: the band wider as the width is");
+
+	// amount 50: the sine's line stays, the band around it
+	{
+		Noise (x, N, F, 50, 60, 9);
+		double spread, share;
+		Spread (x, N, F, 1.0 / 2048, &spread, &share);
+		char what[160];
+		snprintf (what, sizeof what, "noise at amount 50: %.0f%% of the power in the sine's line", 100 * share);
+		Check (share > 0.3 && share < 0.9, what);
+	}
+}
+
 int main (void)
 {
 	Sin::init ();
@@ -109,7 +260,7 @@ int main (void)
 	// kernels
 	bool bSame = true;
 	static const TWave Sines[] = { { 0, 0 }, { 0, 50 }, { 8, 0 }, { 9, 0 }, { 10, 0 },
-				       { 11, 50 }, { 16, 0 }, { 127, 0 } };
+				       { 12, 50 }, { 16, 0 }, { 127, 0 } };
 	for (const TWave &W : Sines)
 	{
 		FmOpKernel::compute_pure (ref, 123, Freq, 1 << 23, 1 << 24, false);
@@ -275,5 +426,6 @@ int main (void)
 		Check (others / h[1] < 1e-4, what, others / h[1]);
 	}
 
+	TestNoise ();
 	return s_nFailed == 0 ? 0 : 1;
 }

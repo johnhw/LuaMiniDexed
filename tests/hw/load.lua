@@ -143,12 +143,13 @@ sched.after(Start, function()
 		local amps = ffi.new("float[16]", 1, 0.5, 0.25, 0.125)
 		N.md_wave_table(N.md_wave_table_slots() - 1, amps, nil, 16)	-- (a slot no operator plays yet)
 		for _, w in ipairs { { "W1", 0, 0 }, { "W5", 4, 0 }, { "W8", 7, 0 }, { "even", 8, 70 },
-				     { "odd", 9, 70 }, { "rich", 10, 70 }, { "table", 16, 0, N.md_wave_table_slots() - 1 } } do
+				     { "odd", 9, 70 }, { "rich", 10, 70 }, { "noise", 11, 70, nil, 70 },
+				     { "table", 16, 0, N.md_wave_table_slots() - 1 } } do
 			local slot = w[4] or -1
 			local t0 = N.md_clock_us()
-			for _ = 1, Calls do K.md_test_op_kernel(w[2], w[3], slot, input, 0, 2 ^ 18, 2 ^ 24, out) end
+			for _ = 1, Calls do K.md_test_op_kernel(w[2], w[3], w[5] or 0, slot, input, 0, 2 ^ 18, 2 ^ 24, out) end
 			local t1 = N.md_clock_us()
-			for _ = 1, Calls do K.md_test_op_kernel_fb(w[2], w[3], slot, 3, fb, out) end
+			for _ = 1, Calls do K.md_test_op_kernel_fb(w[2], w[3], w[5] or 0, slot, 3, fb, out) end
 			local t2 = N.md_clock_us()
 			rec("kernel %-5s %4d ns a block, feedback %5d ns", w[1],
 			    (t1 - t0) * 1000 / Calls, (t2 - t1) * 1000 / Calls)

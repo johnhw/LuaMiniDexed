@@ -26,7 +26,9 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #   tables: the harmonic tables (waves 16 and up; FmOpKernel::build_table)
 #   logwaves: W2..W8 in the mki and opl engines, in the log domain (the
 #           others play the sine there)
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves ops waves tx81z blends tables logwaves,$(abspath patches/synth-dexed-$(p).diff))
+#   noise:  the noise wave (11) in the msfa engine: a band of noise around
+#           the operator's frequency (PCG32, each note's own)
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves ops waves tx81z blends tables logwaves noise,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

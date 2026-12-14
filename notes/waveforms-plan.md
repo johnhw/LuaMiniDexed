@@ -243,6 +243,39 @@ cost nothing per sample.
   "reverb" (a release setting). They aren't in this plan, but the format leaves room
   (§5).
 
+### 2.5 Noise (p1: the amount, p2: the width; added after step 9)
+
+Wave 11, msfa only (a sine on mki and opl, as the blends): the sine times
+`(1 - m) + m * g * noise`, where m is the amount (0–99 as 0 to 1, and like a blend's it
+follows velocity and the `opN.amount` modulation). The noise is Csound's `randi`: random
+values drawn at a rate, joined by straight lines. Its spectrum falls 12 dB an octave
+above about the rate, so the sine times it is a band of noise around the operator's
+frequency, about twice the rate wide.
+
+- **The rate** is the operator's frequency times `0.02 * 2^(width / 9)`: width 0 is 2%
+  (a breathy whistle), 99 about 40 times, and at most a value every 2 samples (a hiss,
+  down 3 dB at about 10 kHz). Relative to the frequency, so a voice keeps its colour
+  across the keyboard; a TX81Z fixed frequency makes a fixed band.
+- **The level:** g scales the noise to an RMS of 0.7 of the sine's peak, whatever the
+  width (the lines' variance, 2/9 of a value's on average), so the width doesn't change
+  the loudness (6% more at the top rate). Its peaks are at most 1.49 times the sine's.
+- **The generator** is PCG32 (XSH-RR), each note's operator its own, seeded through
+  splitmix64 from a per-voice counter (deterministic: the tests repeat; no state shared
+  between cores). It runs only when a value is due.
+- **The cost** (Pi 4, `tests/hw/load.sh -w noise`: 16 TGs × 32 notes, every operator
+  on noise at amount and width 70, effects on): 94% peak, against 89% for rich on the
+  same kernel; `-k`: 1.79 µs a block (rich 1.80), feedback 2.98 µs (rich 2.50). Each
+  block fills the noise a line at a time (`c + s * k`), and the sine and the product run
+  in the NEON kernel (`wave_kernel_scaled`).
+- **Tried first, and too dear:** white noise through two one-pole low-passes (a serial
+  chain of float multiply-adds a sample: 135%); the lines computed sample by sample (a
+  64-bit place, a lookup and a conversion a sample: 103%; drawing without branches, or
+  fewer draws, made no difference: the per-sample work was the cost).
+- **Feedback** goes through as for any wave (the C kernel); the noise doesn't use it.
+- **Tests:** `tests/host/waves` (the sine at amount 0 and without state, determinism, the
+  level and the peaks at widths 0–99, the band's spread growing with the width and 99% of
+  its power within twice the rate when narrow); `tests/lua/waves.lua` (QEMU: NEON).
+
 ## 3. Sound, levels and compatibility
 
 - **Output level keeps its meaning.** Every wave peaks at the same amplitude as the
@@ -395,6 +428,7 @@ A voice is now **the DX7's 156 bytes plus an extension of 55 bytes**: a format v
 |---|---|
 | 0–7 | W1–W8 (0 is the sine) |
 | 8–10 | even, odd, rich |
+| 11 | noise (§2.5) |
 | 16–19 | all, odd series, even series, res |
 | 64–127 | scripts' waves |
 

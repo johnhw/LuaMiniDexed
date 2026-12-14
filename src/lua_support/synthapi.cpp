@@ -358,23 +358,36 @@ void md_test_control_encoder (unsigned nIndex, unsigned nClock, unsigned nData)
 	CControlEncoder::Feed (nIndex, nClock, nData);
 }
 
-void md_test_op_kernel (unsigned nWave, unsigned nAmount, int nSlot, const int32_t *pIn, int nPhase,
-			int nFreq, int nGain, int32_t *pOut)
+// The test kernels' noise state (one, as one note's operator)
+static FmNoise *TestNoise (void)
 {
-	FmOpKernel::compute_wave ((uint8_t) (nWave < 256 ? nWave : 255),
-				  (uint8_t) (nAmount < 256 ? nAmount : 255), FmOpKernel::table (nSlot), pOut, pIn,
-				  nPhase, nFreq, nGain, nGain, false);
+	static FmNoise Noise;
+	static bool bSeeded = false;
+	if (!bSeeded)
+	{
+		FmOpKernel::seed_noise (&Noise, 1);
+		bSeeded = true;
+	}
+	return &Noise;
+}
+
+static uint8_t Byte (unsigned n) { return (uint8_t) (n < 256 ? n : 255); }
+
+void md_test_op_kernel (unsigned nWave, unsigned nAmount, unsigned nWidth, int nSlot, const int32_t *pIn,
+			int nPhase, int nFreq, int nGain, int32_t *pOut)
+{
+	FmOpKernel::compute_wave (Byte (nWave), Byte (nAmount), FmOpKernel::table (nSlot), pOut, pIn,
+				  nPhase, nFreq, nGain, nGain, false, TestNoise (), Byte (nWidth));
 }
 
 // One block of the feedback kernel (FmOpKernel::compute_fb_wave), at a
 // cycle a block and full gain, from feedback state pFb (2 samples)
-void md_test_op_kernel_fb (unsigned nWave, unsigned nAmount, int nSlot, int nShift, int32_t *pFb,
-			   int32_t *pOut)
+void md_test_op_kernel_fb (unsigned nWave, unsigned nAmount, unsigned nWidth, int nSlot, int nShift,
+			   int32_t *pFb, int32_t *pOut)
 {
-	FmOpKernel::compute_fb_wave ((uint8_t) (nWave < 256 ? nWave : 255),
-				     (uint8_t) (nAmount < 256 ? nAmount : 255), FmOpKernel::table (nSlot),
+	FmOpKernel::compute_fb_wave (Byte (nWave), Byte (nAmount), FmOpKernel::table (nSlot),
 				     pOut, 0, (1 << 24) / 64,
-				     1 << 24, 1 << 24, pFb, nShift, false);
+				     1 << 24, 1 << 24, pFb, nShift, false, TestNoise (), Byte (nWidth));
 }
 
 int md_mute (int nOn)
