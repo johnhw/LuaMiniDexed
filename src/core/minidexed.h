@@ -115,6 +115,7 @@ public:
 		TGControlUnknown	= CDexedAdapter::ControlUnknown
 	};
 	void SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs = 0);
+	static const char *GetTGControlName (unsigned nControl);	// 0 past the last
 
 	void SetOPMask (uint8_t uchOPMask, uint8_t nTG);
 
@@ -193,6 +194,10 @@ public:
 	void ApplyCurve (unsigned nTarget, unsigned nTG, float fValue);
 	void RestoreCurveTarget (unsigned nTarget, unsigned nTG);
 	float GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied);
+	// A target's name, its range in the curve's units (an effect
+	// parameter's: its own) and whether it is a TG's; false if no target
+	static bool GetCurveTargetInfo (unsigned nTarget, const char **ppName,
+					float *pMin, float *pMax, bool *pPerTG);
 
 	// The master volume: 0..1, squared for loudness
 	void SetMasterVolume (float32_t fVolume);

@@ -57,10 +57,8 @@ M.current = nil			-- set when M.File is loaded
 -- The sections and settings (lua/configschema.lua)
 local schema = require "configschema"
 M.sections, M.schema = schema.sections, schema.schema
-local U32 = 4294967295
 
 M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }	-- (md_log_level)
-M.ReverbTypes = { plate = 0, dattorro = 1 }		-- (reverb.type, fx.lua)
 -- An encoder's resolution: the transitions of its two pins in a detent
 -- (CControlEncoder)
 M.EncoderResolutions = { full = 4, half = 2, quarter = 1 }
@@ -77,9 +75,10 @@ local Limits = { "ThruRoutes", "MaxEncoders", "MaxRouteSteps" }
 local util = require "util"
 local copy, same, lookup, set = util.copy, util.same, util.lookup, util.put
 
-local function whole(v)
-	return type(v) == "number" and v == math.floor(v) and v >= -U32 and v <= U32
-end
+-- The kinds shared with the performance files (kinds.lua): checks and
+-- descriptions; the settings' own kinds are added below
+local kinds = require "kinds"
+local whole = kinds.whole
 
 local function ip(v)
 	local parts
@@ -256,33 +255,11 @@ local function controls_pins(c, warnings)
 		function (b) return { b.pin } end)
 end
 
-local function in_range(v, s)
-	if s.min and v < s.min then return s.min, true end
-	if s.max and v > s.max then return s.max, true end
-	return v
-end
-
 -- Each kind: function(value, row) -> resolved value (and true if it was
 -- kept to the range), or nil if it is not one
-local check = {
-	number = function (v, s) if whole(v) then return in_range(v, s) end end,
-	real = function (v, s)
-		if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then
-			return in_range(v, s)
-		end
-	end,
-	bool = function (v) if type(v) == "boolean" then return v end end,
-	string = function (v) if type(v) == "string" then return v end end,
-	choice = function (v, s)
-		if type(v) == "string" then v = v:lower() end
-		for _, c in ipairs(s.choices) do if v == c then return v end end
-	end,
+local check = setmetatable({
 	pin = function (v) if is_pin(v) then return v end end,
 	i2c = function (v) if whole(v) and v >= 0x03 and v <= 0x77 then return v end end,
-	channel = function (v, s)
-		if whole(v) and v >= 1 and v <= 16 then return v end
-		for _, c in ipairs(s.channels or { "omni", "off" }) do if v == c then return v end end
-	end,
 	ip = ip,
 	thru = function (v)
 		if type(v) ~= "table" or #v > M.ThruRoutes or next(v) ~= nil and #v == 0 then return nil end
@@ -334,7 +311,7 @@ local check = {
 		end
 		return v
 	end,
-}
+}, { __index = kinds.check })
 
 -- A value for a message (a table's address would change every run)
 local function describe(v)
@@ -346,18 +323,8 @@ end
 -- What a row's values may be, for a warning
 local function expect(s)
 	local kind = s[2]
-	if kind == "number" or kind == "real" then
-		return ("a %s from %s%s"):format(kind == "number" and "whole number" or "number",
-			tostring(s.min), s.max and " to " .. tostring(s.max) or "")
-	elseif kind == "choice" then
-		local names = {}
-		for i, c in ipairs(s.choices) do names[i] = tostring(c) end
-		return "one of " .. table.concat(names, ", ")
-	elseif kind == "channel" then
-		return "1-16, " .. table.concat(s.channels or { "\"omni\"", "\"off\"" }, " or ")
-	end
-	return ({
-		bool = "true or false", string = "a string", pin = "a GPIO pin, 1-53",
+	return kinds.expect(s) or ({
+		pin = "a GPIO pin, 1-53",
 		i2c = "an I2C address, 0x03-0x77", ip = "an IP address (\"a.b.c.d\")",
 		thru = ("a list (%d at most) of { from = , to = }"):format(M.ThruRoutes),
 		cc_map = "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)",

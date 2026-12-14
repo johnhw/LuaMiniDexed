@@ -54,9 +54,11 @@ function M.run(log)
 	check("enabled is a switch", enabled.switch, true)
 	check("dattorro has no enabled", fx.find("dattorro", "enabled") and select(2, fx.find("dattorro", "enabled")), nil)
 
-	-- The settings rows (lua/config.lua) mirror the tables: each
-	-- parameter has one, of its kind, with its default and its range or
-	-- choices
+	-- The settings rows (lua/configschema.lua, made from fxparams.lua,
+	-- which tools/gen-fxparams.py generates from these tables) match
+	-- them: each parameter has one, of its kind, with its default and its
+	-- range or choices (fxparams.lua not regenerated after a change fails
+	-- here)
 	local rows = {}
 	for _, r in ipairs(config.schema) do rows[r[1]] = r end
 	local bad = {}

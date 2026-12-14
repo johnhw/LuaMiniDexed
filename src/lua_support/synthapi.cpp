@@ -147,6 +147,11 @@ void md_keyup (unsigned nTG, int nNote)
 	LeaveCritical ();
 }
 
+const char *md_tg_control_name (unsigned nControl)
+{
+	return CMiniDexed::GetTGControlName (nControl);
+}
+
 void md_tg_control (unsigned nTG, unsigned nControl, unsigned nValue)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
@@ -589,6 +594,18 @@ float md_curve_eval (unsigned nInterp, int bLoop, unsigned nPoints,
 float md_curve_target (unsigned nTarget, unsigned nTG, int bApplied)
 {
 	return s_pSynth != 0 ? s_pSynth->GetCurveTarget (nTarget, nTG, bApplied != 0) : NAN;
+}
+
+int md_curve_target_info (unsigned nTarget, md_target_info *pInfo)
+{
+	bool bPerTG = false;
+	if (pInfo == 0 || !CMiniDexed::GetCurveTargetInfo (nTarget, &pInfo->name, &pInfo->min,
+							   &pInfo->max, &bPerTG))
+	{
+		return 0;
+	}
+	pInfo->per_tg = bPerTG ? 1 : 0;
+	return 1;
 }
 
 static CUserInterface *s_pUI = 0;

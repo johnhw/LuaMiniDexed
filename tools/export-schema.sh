@@ -8,6 +8,7 @@
 TOOLS=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$TOOLS/.." && pwd)
 LUAJIT=${LUAJIT:-$HOME/build/luajit-host/src/luajit}
+python3 "$TOOLS/gen-fxparams.py" "$REPO" || exit 1	# the effects' rows (C++'s tables)
 "$LUAJIT" "$TOOLS/export-schema.lua" "$REPO" > "$TOOLS/schema.json.new" || exit 1
 mv "$TOOLS/schema.json.new" "$TOOLS/schema.json"
 python3 "$TOOLS/ini2lua.py" config --defaults -o "$REPO/src/config/minidexed.lua"

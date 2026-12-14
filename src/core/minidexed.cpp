@@ -637,6 +637,11 @@ TGControls[CMiniDexed::TGControlUnknown] =
 	{"controllers_refresh", false},
 };
 
+const char *CMiniDexed::GetTGControlName (unsigned nControl)
+{
+	return nControl < TGControlUnknown ? TGControls[nControl].pName : 0;
+}
+
 void CMiniDexed::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue,
 				unsigned nDelayUs)
 {
@@ -1257,6 +1262,41 @@ static unsigned CurveParam (unsigned nTarget)
 		}
 	}
 	return TGParamCount;
+}
+
+// The curve targets' names (lua/curves.lua), as CCurves::TTarget
+static const char *CurveTargetNames[CCurves::TargetUnknown] =
+{
+	"", "cutoff", "resonance", "volume", "pan", "reverb_send", "pitch_bend",
+	"tune", "master_volume", "reverb_level", "delay_send", "fx",
+};
+
+bool CMiniDexed::GetCurveTargetInfo (unsigned nTarget, const char **ppName,
+				     float *pMin, float *pMax, bool *pPerTG)
+{
+	if (nTarget == CCurves::TargetNone || nTarget >= CCurves::TargetUnknown)
+	{
+		return false;
+	}
+	*ppName = CurveTargetNames[nTarget];
+	unsigned nParam = CurveParam (nTarget);
+	if (nParam < TGParamCount)
+	{
+		// the parameter's ends, scaled (symmetric: pitch bend's -8192,
+		// one past -8191, is not a curve's)
+		const TTGParamInfo &Info = TGParamInfo[nParam];
+		*pMax = Info.nMax / Info.fCurveScale;
+		*pMin = Info.nMin / Info.fCurveScale;
+		if (*pMin < -*pMax) *pMin = -*pMax;
+		*pPerTG = true;
+	}
+	else		// master volume, reverb level 0..1; an effect parameter's own
+	{
+		*pMin = 0.0f;
+		*pMax = nTarget == CCurves::TargetFX ? NAN : 1.0f;
+		*pPerTG = false;
+	}
+	return true;
 }
 
 // From the audio loop: the target only, not the setting (no trace, no

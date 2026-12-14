@@ -82,12 +82,6 @@ local log, copy = util.logger("modmatrix"), util.copy
 local Named = { mod_wheel = 1, breath = 2, foot = 4, expression = 11 }
 local Shapes = { sine = true, triangle = true, saw = true, square = true, random = true,
 		 smooth = true }
-local Ranges = {			-- curves.lua's targets by id: { min, max }
-	[6] = { -1, 1 },		-- pitch_bend
-	[7] = { -99, 99 },		-- tune
-}
-local PerTG = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true,
-		[6] = true, [7] = true, [10] = true }
 
 local perf = nil		-- the performance's matrix, as set (a copy)
 local lfos = {}			-- [n] = { shape, rate or beats, phase, cycle, value }
@@ -275,10 +269,9 @@ end
 
 local function key(id, tg) return id * 65536 + tg end
 
-local function range(id)
-	local r = Ranges[id]
-	if r then return r[1], r[2] end
-	if id <= 10 then return 0, 1 end
+local function range(id)		-- (an effect parameter's: none here)
+	local t = curves.TargetInfo[id]
+	if t then return t.min, t.max end
 end
 
 -- A route's target keys: { key, id, tg (C++'s), name, tg (1-) }, or nil
@@ -289,7 +282,7 @@ local function route_keys(r)
 	local id = curves.target_id(name, 1)
 	if not id then return nil, "unknown target: " .. name end
 	local list = {}
-	if not PerTG[id] then
+	if not curves.TargetInfo[id].per_tg then
 		local i, t = curves.target_id(name, 1)
 		list[1] = { key(i, t), i, t, name }
 		return list

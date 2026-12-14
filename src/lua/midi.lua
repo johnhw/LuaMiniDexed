@@ -68,24 +68,18 @@ local SystemReset = 0xFF
 
 local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
-local EvKeys = 2			-- md_event.kind: MD_EV_KEYS
+local EvKeys = ffi.C.MD_EV_KEYS		-- md_event.kind (luaapi.h)
 local MaxSysEx = 4104		-- CMIDIParser::MaxSysEx (a DX7 bank dump)
 
--- A TG's performance controls (md_tg_control, CMiniDexed::TTGControl)
-M.Control = {
-	sustain = 0, sostenuto = 1, hold = 2, panic = 3, notes_off = 4,
-	modwheel = 5, breath = 6, foot = 7, aftertouch = 8, refresh = 9,
-}
+-- What a CC or an action moves, by name (targets.lua); the performance
+-- controls' ids (md_tg_control) and the controls a CC moves (0-127)
+local targets = require "targets"
+M.Control, M.CCTargets = targets.Control, targets.Controls
 local C = M.Control
 local md_tg_control = N.md_tg_control
+local maplong = targets.maplong
 
 local log = require("util").logger("midi")
-
--- C's maplong (integer division truncates toward zero)
-local function maplong(x, in_min, in_max, out_min, out_max)
-	local q = (x - in_min) * (out_max - out_min) / (in_max - in_min)
-	return (q < 0 and -floor(-q) or floor(q)) + out_min
-end
 
 ---------------------------------------------------------------------------
 -- Settings
@@ -94,11 +88,6 @@ local settings = {
 	rx_program_change = true,
 }
 M.settings = settings
-
-local function detune(tg, v)
-	-- 0 is no detune; 1..127 is -99..99 cents
-	S.md_master_tune(tg, v == 0 and 0 or maplong(v, 1, 127, -99, 99))
-end
 
 -- MIDI thru: { from, to } device names per route ("": off); what the
 -- routes do not pass on (1: the clock, 2: active sensing; md_midi_thru)
@@ -191,45 +180,9 @@ end
 ---------------------------------------------------------------------------
 -- Per-TG channel messages
 
--- The handlers get more arguments than the C functions take (an error for
--- the FFI): these take just (tg, value)
-local function tgv(set)
-	return function(tg, v) set(tg, v) end
-end
-local function control(kind)
-	return function(tg, v) md_tg_control(tg, kind, v) end
-end
-local function refresh(kind)		-- a controller the voice follows
-	return function(tg, v)
-		md_tg_control(tg, kind, v)
-		md_tg_control(tg, C.refresh, 0)
-	end
-end
-local function switch(set)
-	return function(tg, v) set(tg, v >= 64 and 1 or 0) end
-end
-
 -- Reset All Controllers (RP-015): the wheels, pedals and pressure to rest
 -- (CMiniDexed::ResetControllers, as CC 121 and System Reset do)
 function M.reset_controllers(tg) N.md_reset_controllers(tg) end
-
--- What a CC can set on a TG (midi.cc names them): [name] =
--- function(tg, value, tg_channel, channel). A TG setting of the
--- performance file (lua/perf.lua) is one too, by its path ("cutoff",
--- "pitch_bend.range"): a number is scaled from 0-127 to its range, a
--- true/false (or one of two choices) is off below 64.
-M.CCTargets = {
-	mod_wheel = refresh(C.modwheel),
-	breath_control = refresh(C.breath),
-	foot_control = refresh(C.foot),
-	expression = function(tg, v) S.md_expression(tg, v) end,
-	bank_msb = tgv(S.md_bank_msb),
-	bank_lsb = tgv(S.md_bank_lsb),
-	sustain = switch(control(C.sustain)),
-	sostenuto = switch(control(C.sostenuto)),
-	hold = switch(control(C.hold)),
-	detune = detune,		-- 0 is none
-}
 
 -- The channel mode messages (CCs 124-127), always. The panics (120, 121,
 -- 123) are C++'s (CMiniDexed::Panic): each device takes them as they
@@ -246,51 +199,6 @@ M.ChannelMode = {
 	[127] = function(tg) S.md_mono(tg, 0) end,
 }
 
--- A TG target's handler (function(tg, value, tg_channel, channel)), or nil
-function M.cc_target(name)
-	if M.CCTargets[name] then return M.CCTargets[name] end
-	for _, row in ipairs(require("perf").tg_schema) do
-		if row.param and row[1] == name then
-			local set = S["md_" .. row.param]
-			if not set then		-- a controller's pitch, amplitude, EG bias
-				local path = row[1]
-				return function(tg, v) S.set(tg, path, v >= 64) end
-			elseif row[2] == "bool" or (row[2] == "choice" and #row.choices == 2) then
-				return switch(set)
-			elseif row[2] == "number" and row.min == 0 and row.max == 127 then
-				return tgv(set)
-			elseif row[2] == "number" then
-				local lo, hi = row.min, row.max
-				return function(tg, v) set(tg, maplong(v, 0, 127, lo, hi)) end
-			end
-		end
-	end
-end
-
--- A target that is not a TG's on the CC's channel: "tgN.name" (TG N),
--- "all.name" (every TG) or an effect's parameter ("reverb.size", scaled
--- from 0-127 to its range). function(value), or nil.
-local function any_channel_target(name)
-	local which, rest = name:match("^(tg%d+)%.(.+)$")
-	if not which then which, rest = name:match("^(all)%.(.+)$") end
-	local set = rest and M.cc_target(rest)
-	if set and which == "all" then
-		return function(v)
-			for tg = 1, md_tg_count() do set(tg, v, Omni, 0) end
-		end
-	elseif set then
-		local tg = tonumber(which:sub(3))
-		return function(v)
-			if tg <= md_tg_count() then set(tg, v, Omni, 0) end
-		end
-	end
-	local fx = require "fx"
-	local effect, param = name:match("^([%w_]+)%.(.+)$")
-	if effect and select(2, fx.find(effect, param)) then
-		return function(v) fx.set_unit(effect, param, v / 127) end
-	end
-end
-
 -- The CC map (midi.cc: { [cc] = target }): M.cc[cc] =
 -- function(tg, value, tg_channel, channel) for the TGs on the CC's
 -- channel, M.cc_any[cc] = function(value) on any channel a TG listens to.
@@ -300,14 +208,14 @@ function M.set_cc(map)
 	for n, f in pairs(M.ChannelMode) do cc[n] = f end
 	for n, name in pairs(map) do
 		if type(name) == "string" and not name:match("^action:") then
-			local set = M.cc_target(name)
-			if set then
-				cc[n] = set
+			local t = targets.find(name)
+			local set = t and targets.cc(t)
+			if not set then
+				print(("midi.cc: [%d] = %q is not a TG setting, an effect's or an action"):format(n, name))
+			elseif t.tg or t.effect then	-- (TG N's, every TG's, an effect's)
+				any[n] = set
 			else
-				any[n] = any_channel_target(name)
-				if not any[n] then
-					print(("midi.cc: [%d] = %q is not a TG setting, an effect's or an action"):format(n, name))
-				end
+				cc[n] = set
 			end
 		end
 	end

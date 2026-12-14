@@ -13,6 +13,7 @@
 -- too (up, down, select, ...: actions.lua), through M.menu_event.
 -- Button timeouts are in real time.
 
+local ffi = require "ffi"
 local native = require "native"
 local events = require "events"
 local trace = require "trace"
@@ -23,7 +24,7 @@ local actions = require "actions"
 local N = native
 local M = {}
 
-local EvUI, UIControl = 3, 2		-- MD_EV_UI, MD_UI_CONTROL
+local EvUI, UIControl = ffi.C.MD_EV_UI, ffi.C.MD_UI_CONTROL	-- (luaapi.h's, declared by native.lua)
 local config = require "config"
 local Triggers = buttons.Triggers
 local channels = require "channels"

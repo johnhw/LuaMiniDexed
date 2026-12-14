@@ -92,6 +92,15 @@ class CUserInterface;
 		int setting;		/* 0: a controller, not kept */	\
 	} md_param_info;						\
 									\
+	/* A curve target (audio/curves.h, md_curve_target_info): its */ \
+	/* range in the curve's units, and whether it is a TG's */ \
+	typedef struct md_target_info				\
+	{								\
+		const char *name;	/* lua/curves.lua's */		\
+		float min, max;						\
+		int per_tg;						\
+	} md_target_info;						\
+									\
 	/* An effect parameter (audio/effect_param.h, md_fx_param_info) */ \
 	typedef struct md_fx_param					\
 	{								\
@@ -180,6 +189,8 @@ extern "C"
 	/* sustain, sostenuto, hold (0/1), panic, notes off (on 0), mod wheel, */ \
 	/* breath, foot, aftertouch (0..127), refresh) */ \
 	X (void, md_tg_control, (unsigned nTG, unsigned nControl, unsigned nValue)) \
+	/* Control n's name ("sustain"), NULL past the last (lua/midi.lua) */ \
+	X (const char *, md_tg_control_name, (unsigned nControl)) \
 	/* The same, nDelayUs later: after the start of the TG's next chunk, to the */ \
 	/* nearest 64-frame block (1.3 ms at 48 kHz). A panic or notes off drops */ \
 	/* the note ons still waiting. */ \
@@ -259,6 +270,8 @@ extern "C"
 	X (int, md_curve_state, (unsigned nSlot, float *pValue, float *pTime)) \
 	X (float, md_curve_eval, (unsigned nInterp, int bLoop, unsigned nPoints, const float *pTimes, const float *pValues, float fTime)) \
 	X (float, md_curve_target, (unsigned nTarget, unsigned nTG, int bApplied)) \
+	/* Target n (from 1): 1, or 0 past the last (lua/curves.lua) */ \
+	X (int, md_curve_target_info, (unsigned nTarget, md_target_info *pInfo)) \
 	/* The longest audio chunk so far (us); bReset: start again */ \
 	X (unsigned, md_audio_chunk_max, (int bReset)) \
 	/* The SoC's temperature (degrees C) and the CPU clock as measured, */ \

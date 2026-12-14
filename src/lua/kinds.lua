@@ -1,0 +1,65 @@
+-- kinds.lua: the kinds of value the settings (configschema.lua) and the
+-- performance files (perf.lua) share, checked the same way. A row is
+-- { path, kind, default, min = , max = , choices = , channels = }.
+--
+--   kinds.check[kind](v, row)  the value (a number kept to min..max; a
+--                              choice in lower case), and true if it was
+--                              kept to the range; nil if v is not one
+--   kinds.expect(row)          what the values may be, for a warning
+--                              (nil for a kind not here)
+--
+-- config.lua and perf.lua add their own kinds to these.
+
+local M = {}
+
+-- A whole number, of any size (one out of range is kept to it); not NaN,
+-- not infinite
+function M.whole(v)
+	return type(v) == "number" and v == math.floor(v) and v ~= math.huge and v ~= -math.huge
+end
+local whole = M.whole
+
+local function in_range(v, s)
+	if s.min and v < s.min then return s.min, true end
+	if s.max and v > s.max then return s.max, true end
+	return v
+end
+
+M.check = {
+	number = function(v, s) if whole(v) then return in_range(v, s) end end,
+	real = function(v, s)
+		if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then
+			return in_range(v, s)
+		end
+	end,
+	bool = function(v) if type(v) == "boolean" then return v end end,
+	string = function(v) if type(v) == "string" then return v end end,
+	choice = function(v, s)
+		if type(v) == "string" then v = v:lower() end
+		for _, c in ipairs(s.choices) do if v == c then return v end end
+	end,
+	channel = function(v, s)	-- 1-16, or one of s.channels ("omni", "off")
+		if whole(v) and v >= 1 and v <= 16 then return v end
+		for _, c in ipairs(s.channels or { "omni", "off" }) do if v == c then return v end end
+	end,
+}
+
+function M.expect(s)
+	local kind = s[2]
+	if kind == "number" or kind == "real" then
+		return ("a %s from %s%s"):format(kind == "number" and "whole number" or "number",
+			tostring(s.min), s.max and " to " .. tostring(s.max) or "")
+	elseif kind == "choice" then
+		local names = {}
+		for i, c in ipairs(s.choices) do names[i] = tostring(c) end
+		return "one of " .. table.concat(names, ", ")
+	elseif kind == "channel" then
+		return "1-16, " .. table.concat(s.channels or { "\"omni\"", "\"off\"" }, " or ")
+	elseif kind == "bool" then
+		return "true or false"
+	elseif kind == "string" then
+		return "a string"
+	end
+end
+
+return M

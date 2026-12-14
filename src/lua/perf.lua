@@ -128,37 +128,12 @@ for _, s in ipairs(M.tg_schema) do
 end
 for _, s in ipairs(M.extra_schema) do M.by_path[s[1]] = s end
 
--- A whole number (any size: one out of range is kept to it); not NaN
-local function whole(v)
-	return type(v) == "number" and v == math.floor(v)
-end
-
 -- A file value, checked: the value (kept to the range), and whether it was
--- changed; nil if it is not one
-local check = {
-	number = function(v, s)
-		if not whole(v) then return nil end
-		if v < s.min then return s.min, true end
-		if v > s.max then return s.max, true end
-		return v
-	end,
-	real = function(v, s)
-		if type(v) ~= "number" or v ~= v then return nil end
-		if v < s.min then return s.min, true end
-		if v > s.max then return s.max, true end
-		return v
-	end,
-	bool = function(v) if type(v) == "boolean" then return v end end,
-	string = function(v) if type(v) == "string" then return v end end,
-	channel = function(v)
-		if v == "off" or v == "omni" then return v end
-		if whole(v) and v >= 1 and v <= 16 then return v end
-	end,
-	choice = function(v, s)
-		for _, c in ipairs(s.choices) do if v == c then return v end end
-	end,
+-- changed; nil if it is not one. The kinds the settings have too are
+-- kinds.lua's.
+local check = setmetatable({
 	response = function(v) if type(v) == "string" or type(v) == "table" then return v end end,
-}
+}, { __index = require("kinds").check })
 check.voice = check.number
 
 -- A file value of a setting (its row or path), checked: the value (kept to

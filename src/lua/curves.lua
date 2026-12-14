@@ -41,12 +41,27 @@ local M = {}
 M.Slots = 16
 M.MaxPoints = 64
 
-M.Targets = {
-	cutoff = 1, resonance = 2, volume = 3, pan = 4, reverb_send = 5,
-	pitch_bend = 6, tune = 7, master_volume = 8, reverb_level = 9,
-	delay_send = 10,
-}
-M.TargetFX = 11			-- CCurves::TargetFX: tg is effect * 256 + parameter
+-- The targets, from C++ (CCurves::TTarget): M.Targets[name] = id, and
+-- M.TargetInfo[id] = { name, min, max, per_tg } (the range in the curve's
+-- units; an effect parameter's is its own: nil). M.TargetFX: an effect
+-- parameter, tg effect * 256 + parameter.
+M.Targets, M.TargetInfo = {}, {}
+do
+	local info = ffi.new("md_target_info")
+	local id = 1
+	while native.md_curve_target_info(id, info) ~= 0 do
+		local name = ffi.string(info.name)
+		local lo, hi = tonumber(info.min), tonumber(info.max)
+		if name == "fx" then
+			M.TargetFX = id
+		else
+			M.Targets[name] = id
+		end
+		M.TargetInfo[id] = { name = name, min = hi == hi and lo or nil,
+				     max = hi == hi and hi or nil, per_tg = info.per_tg ~= 0 }
+		id = id + 1
+	end
+end
 M.Interp = { step = 0, linear = 1, cubic = 2 }
 
 local owners = {}		-- [slot] = owner, for the slots Lua started

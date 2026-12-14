@@ -45,11 +45,11 @@ reverb = {
 	enabled = true,             -- false: out of the route (the TGs' reverb sends go nowhere)
 	dattorro = {
 		predelay = 0,               -- 0 to 500; ms before the tail starts
-		size = 1,                   -- 0.25 to 2; scales every delay (1: the paper's)
-		modulation = 1,             -- 0 to 4; the depth of the tail's chorus (1: the paper's)
-		modulation_rate = 1,        -- 0 to 10; Hz
 		input_diffusion_1 = 0.75,   -- 0 to 0.9
 		input_diffusion_2 = 0.625,  -- 0 to 0.9
+		modulation = 1,             -- 0 to 4; the depth of the tail's chorus (1: the paper's)
+		modulation_rate = 1,        -- 0 to 10; Hz
+		size = 1,                   -- 0.25 to 2; scales every delay (1: the paper's)
 	},
 }
 
@@ -105,7 +105,7 @@ midi = {
 	voice_dump_device = "ttyS1",         -- the device auto_voice_dump_on_pc sends it out of
 	headerless_sysex_voices = false,
 	program_out = nil,                   -- a device (e.g. "ttyS1") that voice changes made in the menus go out of, as bank select and program change; nil: not sent
-	-- what each CC (0-119) does, [CC] = what: a TG setting ("cutoff", "pitch_bend.range"; lua/midi.lua CCTargets) on the TGs of the CC's channel; "tg3.volume" (TG 3's) or "all.expression" (every TG's) or an effect's ("reverb.size") on any channel a TG listens to; "action:NAME" or a button { click = "action", long_press = ... } on controls.midi_channel
+	-- what each CC (0-119) does, [CC] = what: a TG setting ("cutoff", "pitch_bend.range"; lua/targets.lua) on the TGs of the CC's channel; "tg3.volume" (TG 3's) or "all.expression" (every TG's) or an effect's ("reverb.size") on any channel a TG listens to; "action:NAME" or a button { click = "action", long_press = ... } on controls.midi_channel
 	cc = {
 		[0] = "bank_msb",
 		[1] = "mod_wheel",

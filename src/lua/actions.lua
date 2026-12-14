@@ -133,32 +133,33 @@ local function set_value(_, steps, arg)
 		print(("set: %s: %s is not a number"):format(path, text))
 		return
 	end
-	local fx = require "fx"
-	local first, rest = path:match("^([%w_]+)%.(.+)$")
-	if first and fx.find(first, rest) then
-		local v = step and fx.get(first, rest) + step or value
-		if not fx.set(first, rest, v) then print(("set: %s: %s is not a value"):format(path, tostring(v))) end
+	local t, why = require("targets").find(path)	-- (targets.lua: the names)
+	if not t then
+		print("set: " .. why)
+		return
+	end
+	if t.effect then
+		local fx = require "fx"
+		local v = step and fx.get(t.effect, t.param) + step or value
+		if not fx.set(t.effect, t.param, v) then print(("set: %s: %s is not a value"):format(path, tostring(v))) end
 		return
 	end
 	-- the TGs: "tgN.path" one, "all.path" or "path" every one
 	local tgs = {}
-	local n = path:match("^tg(%d+)%.")
-	if n then
-		path = path:sub(#n + 4)
-		tgs[1] = tonumber(n)
+	if type(t.tg) == "number" then
+		tgs[1] = t.tg
 	else
-		path = path:gsub("^all%.", "")
 		for tg = 1, N.md_tg_count() do tgs[#tgs + 1] = tg end
 	end
+	path = t.name
 	-- a performance control (as its MIDI CC sets it, 0-127): "sustain=127"
 	-- (a TG setting of the same name, "detune", is the setting)
-	local control = not require("perf").by_path[path] and require("midi").CCTargets[path]
-	if control then
+	if not t.row then
 		if step or type(value) ~= "number" then
 			print(("set: %s: a control takes =0..127"):format(path))
 			return
 		end
-		for _, tg in ipairs(tgs) do control(tg, clamp(value, 0, 127), 0, 0) end
+		for _, tg in ipairs(tgs) do t.control(tg, clamp(value, 0, 127), 0, 0) end
 		return
 	end
 	-- a TG setting of the performance file, in its form ("voice=5",
