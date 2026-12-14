@@ -143,7 +143,9 @@ mkfs.vfat -F 32 -n MINIDEXED --offset 2048 "$IMG" $((SECTORS / 2)) >/dev/null
 mcopy -s -i "$IMG@@1M" "$CARD"/* ::/
 
 # 7. The readme
+TITLE="MiniDexed $VERSION (Lua edition)"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@COMMIT@/$COMMIT/g" -e "s/@DATE@/$(date +%F)/g" \
+	-e "s/@UNDERLINE@/$(printf '%*s' ${#TITLE} '' | tr ' ' =)/" \
 	"$CLONE/tools/release-readme.txt" > "$STAGE/README.txt"
 
 # 8. The zips
