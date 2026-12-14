@@ -123,17 +123,20 @@ function M.run(log)
 		check(same, ("wave %d at %d: the sine"):format(w[1], w[2]))
 	end
 
-	-- the noise (11): a band around the sine, at a steady level (RMS 0.7
-	-- of the sine's peak, times the sine's 0.707), its peaks held to twice
-	-- the sine's, whatever the width
+	-- the noise (11): a band around the sine, at the sine's level (RMS
+	-- 0.707) whatever the width, its peaks held to 2.2 times the sine's,
+	-- and steady: x^2 without a line at twice the frequency (one noise
+	-- times the sine would be gated by it: 1)
 	for _, width in ipairs { 0, 50, 99 } do
-		local sum, peak, n, differs = 0, 0, 0, false
+		local sum, peak, n, differs, re, im = 0, 0, 0, false, 0, 0
 		local freq = One / 16		-- (a narrow band changes slowly: 400 blocks
 		for b = 0, 399 do		-- are about 100 of its turns at width 0)
 			kernel(11, 99, width, -1, nil, 0, freq, One, out)
 			for i = 0, Block - 1 do
 				local y = out[i] / One
 				sum, n, peak = sum + y * y, n + 1, math.max(peak, math.abs(y))
+				local a = 2 * math.pi * i / 8	-- (twice the frequency, 1/16)
+				re, im = re + y * y * math.cos(a), im + y * y * math.sin(a)
 			end
 			if b == 0 then
 				kernel(0, 0, 0, -1, nil, 0, freq, One, sine)
@@ -143,10 +146,17 @@ function M.run(log)
 			end
 		end
 		local rms = math.sqrt(sum / n)
-		local ok = math.abs(rms / (0.7 * math.sqrt(0.5)) - 1) < 0.2
+		local ok = math.abs(rms / math.sqrt(0.5) - 1) < 0.2
 		if not ok then log(("noise width %d: RMS %.3f"):format(width, rms)) end
 		check(ok, ("noise width %d: its level"):format(width))
-		check(peak <= 2 + 1e-6, ("noise width %d: its peaks held"):format(width))
+		check(peak <= 2.2, ("noise width %d: its peaks held"):format(width))
+		local buzz = 2 * math.sqrt(re * re + im * im) / sum
+		if width > 0 then
+			-- (gated, it would be about 1; steady, chance alone gives a
+			-- few hundredths from these ~1500 values at width 50)
+			if buzz >= 0.15 then log(("noise width %d: buzz %.3f"):format(width, buzz)) end
+			check(buzz < 0.15, ("noise width %d: steady, no buzz"):format(width))
+		end
 		check(differs, ("noise width %d: not the sine"):format(width))
 	end
 

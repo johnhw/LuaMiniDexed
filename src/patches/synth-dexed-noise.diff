@@ -74,91 +74,164 @@ diff -ru a/src/dx7note.h b/src/dx7note.h
 diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 --- a/src/fm_op_kernel.cpp
 +++ b/src/fm_op_kernel.cpp
-@@ -323,10 +323,12 @@
- 
- #ifdef __ARM_NEON
- // As neon_fm_kernel (the same polynomial for the sine, the same gain
--// ramp), four samples at a time, with the wave's steps
--template <int W>
--static void wave_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
--                        int32_t phase0, int32_t freq_arg, int32_t gain1, int32_t gain2) {
-+// ramp), four samples at a time, with the wave's steps (Scaled: each
-+// sample times scale's, the noise's)
-+template <int W, bool Scaled>
-+static void wave_kernel_scaled(const int32_t *in, const int32_t *busin, int32_t *out,
-+                               int32_t phase0, int32_t freq_arg, int32_t gain1, int32_t gain2,
-+                               const float *scale) {
-   typedef Wave<W> T;
-   const int32_t dgain = gain_step(gain1, gain2);
-   const int32x4_t lanes = vld1q_s32(const_0_1_2_3_arg);
-@@ -358,6 +360,8 @@
-     y = vmlaq_f32(c3, x2, y);
-     if (T::Square)
-       y = vmulq_f32(y, y);
-+    if (Scaled)
-+      y = vmulq_f32(y, vld1q_f32(scale + i));
-     y = vmulq_f32(y, gainf);
-     gainf = vaddq_f32(gainf, dgainf);
-     int32x4_t yi = vcvtq_n_s32_f32(y, 24);
-@@ -368,6 +372,12 @@
-     vst1q_s32(out + i, vaddq_s32(yi, vld1q_s32(busin + i)));
-   }
- }
-+
-+template <int W>
-+static void wave_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
-+                        int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2) {
-+  wave_kernel_scaled<W, false>(in, busin, out, phase0, freq, gain1, gain2, NULL);
-+}
- #else
- template <int W>
- static void wave_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
-@@ -601,16 +611,129 @@
+@@ -601,16 +601,272 @@
    }
  };
  
-+// MiniDexed: the noise wave: the sine times a band of noise, as Csound's
-+// randi makes one. PCG32 (O'Neill, pcg-random.org: XSH-RR, the 64-bit
-+// LCG's default stream) draws a value rate times a sample, and the noise
-+// moves in a straight line from each to the next: its spectrum falls 12 dB
-+// an octave above about the rate, and the sine times it is a band of noise
-+// around the operator's frequency, about twice the rate wide. The rate is
-+// the operator's frequency times 0.02 * 2^(width / 9) (width 0: 2%, 99: 40
-+// times), at most a value every 2 samples (a hiss: down 3 dB at about a
-+// fifth of the sample rate, 10 kHz at 48 kHz). The band is scaled to a
-+// steady level (Rms against the sine's peak, whatever its width). The
-+// lines need no filter state, and PCG32 runs only for a value, so it costs
-+// little; the sine and the product are NEON's.
-+static inline uint32_t pcg32(uint64_t &state) {
-+  uint64_t old = state;
-+  state = old * 6364136223846793005ULL + 1442695040888963407ULL;
-+  uint32_t xorshifted = (uint32_t) (((old >> 18) ^ old) >> 27);
-+  uint32_t rot = (uint32_t) (old >> 59);
-+  return (xorshifted >> rot) | (xorshifted << ((32 - rot) & 31));
-+}
++// MiniDexed: the noise wave: a band of noise around the operator's
++// frequency, i sin p + q cos p, where i and q are two noises, independent,
++// as Csound's randi makes them: PCG (noise_values) draws a value rate
++// times a sample, and each noise moves in a straight line from one to the next (its spectrum
++// falls 12 dB an octave above about the rate). In quadrature the band is
++// steady: a single noise times the sine would be noise gated by the sine,
++// silent at each of its zeros, a buzz at twice the frequency. Narrow, it is
++// the sine wavering; wide, a plain noise. The amount m mixes it with the
++// sine: (1 - m + m i) sin p + m q cos p.
++//
++// The rate is the operator's frequency times 0.02 * 2^(width / 9) (width
++// 0: 2%, 99: 40 times), at most a value every 2 samples (a hiss: down 3 dB
++// at about a fifth of the sample rate, 10 kHz at 48 kHz). The band is
++// scaled to the sine's level (its RMS, whatever the width). The values are
++// drawn four at a time, the noises filled four at a time where their lines
++// are long, and the sines and the products are NEON's.
++// GCC's vectors (NEON on the Pi; plain code where there is none)
++typedef float Float4 __attribute__ ((vector_size (16)));
++typedef uint32_t Uint4 __attribute__ ((vector_size (16)));
++typedef int32_t Int4 __attribute__ ((vector_size (16)));
++static inline Float4 load4(const float *p) { Float4 v; __builtin_memcpy(&v, p, 16); return v; }
++static inline void store4(float *p, Float4 v) { __builtin_memcpy(p, &v, 16); }
++static inline Float4 splat4(float x) { Float4 v = { x, x, x, x }; return v; }
 +
-+// A uniform value in [-1, 1)
-+static inline float pcg32_signed(uint64_t &state) {
-+  return (float) (int32_t) pcg32(state) * (1.0f / 2147483648.0f);
++// PCG's 32-bit member (O'Neill, pcg-random.org: RXS M XS, 32 bits of
++// state and of output), four streams at once
++static inline Uint4 pcg32x4(Uint4 &state) {
++  Uint4 old = state;
++  state = old * 747796405u + 2891336453u;
++  Uint4 word = ((old >> ((old >> 28u) + 4u)) ^ old) * 277803737u;
++  return (word >> 22u) ^ word;
 +}
 +
 +void FmOpKernel::seed_noise(FmNoise *noise, uint64_t seed) {
-+  // (splitmix64's mix, so that neighbouring seeds give unrelated states)
-+  uint64_t z = seed + 0x9E3779B97F4A7C15ULL;
-+  z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
-+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
-+  noise->rng = z ^ (z >> 31);
-+  noise->t = noise->a = noise->b = 0;
++  // (splitmix64, so that neighbouring seeds give unrelated streams)
++  for (int k = 0; k < 4; k += 2) {
++    uint64_t z = (seed += 0x9E3779B97F4A7C15ULL);
++    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
++    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
++    z ^= z >> 31;
++    noise->rng[k] = (uint32_t) z;
++    noise->rng[k + 1] = (uint32_t) (z >> 32);
++  }
++  noise->t = 0;
++  for (int k = 0; k < 2; k++)
++    noise->a[k] = noise->b[k] = 0;
 +  noise->primed = false;
 +}
 +
-+// A block's noise times the amount, and the sine's share: scale[i] =
-+// (1 - m) + m * g * noise, which the sine is multiplied by
-+static void noise_scale(FmNoise *n, int32_t freq, uint8_t amount, uint8_t width, float *scale) {
-+  // the lines' level: uniform values (variance 1/3), and between them 2/9
-+  // on average
-+  const float Rms = 0.7f;               // the band's level (the sine's: 0.707)
-+  const float Gain = Rms * 2.1213203f;  // (1 / sqrt(2/9))
++// The noises' next count values (rounded up to four; none for 0), i into
++// e0 and q into e1: the halves of each PCG value (16 bits are plenty)
++static int noise_values(FmNoise *n, int count, float *e0, float *e1) {
++  Uint4 state;
++  __builtin_memcpy(&state, n->rng, 16);
++  for (int k = 0; k < count; k += 4) {
++    Uint4 r = pcg32x4(state);
++    Int4 i = (Int4) r >> 16, q = (Int4) (r << 16) >> 16;
++    store4(e0 + k, __builtin_convertvector(i, Float4) * (1.0f / 32768));
++    store4(e1 + k, __builtin_convertvector(q, Float4) * (1.0f / 32768));
++  }
++  __builtin_memcpy(n->rng, &state, 16);
++  return count > 0 ? (count + 3) & ~3 : 0;
++}
++
++static const float Ks[_N_ + 8] = { 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72 };
++static const int MaxValues = _N_ / 2 + 8;  // a block's (at most _N_ / 2 + 1)
++
++// At a low rate (long lines): a line at a time, its samples c + s * k (k =
++// 1, 2, ...) four at a time; the last four of a line may run on past it,
++// and the next line, or the padding (sn and cs have _N_ + 4), takes them
++static void noise_lines(FmNoise *n, float rate, float dry, float g, float *sn, float *cs) {
++  float step = 1 / rate;
++  float t = n->t, a0 = n->a[0], d0 = n->b[0] - a0, a1 = n->a[1], d1 = n->b[1] - a1;
++  float e0[MaxValues], e1[MaxValues];
++  int made = noise_values(n, (int) (t + rate * _N_), e0, e1), used = 0;
++  for (int i = 0; i < _N_;) {
++    // the samples before the line's end: t + rate * k < 1 (t: -rate..1)
++    float before = (1 - t) * step;
++    int m = before > _N_ ? _N_ : (before > 0 ? (int) before : 0);
++    if (t + rate * (m + 1) < 1)
++      m++;                              // (rounding)
++    if (m > _N_ - i)
++      m = _N_ - i;
++    Float4 c0 = splat4(dry + g * (a0 + d0 * t)), s0 = splat4(g * d0 * rate);
++    Float4 c1 = splat4(g * (a1 + d1 * t)), s1 = splat4(g * d1 * rate);
++    for (int k = 0; k < m; k += 4) {
++      Float4 kk = load4(Ks + k);
++      store4(sn + i + k, c0 + s0 * kk);
++      store4(cs + i + k, c1 + s1 * kk);
++    }
++    i += m;
++    t += rate * m;
++    if (i < _N_) {                      // the next sample is on the next lines
++      if (used == made)                 // (more than the rounded count foresaw)
++        made += noise_values(n, 1, e0 + made, e1 + made);
++      t -= 1;
++      a0 += d0;
++      d0 = e0[used] - a0;
++      a1 += d1;
++      d1 = e1[used] - a1;
++      used++;
++    }
++  }
++  n->t = t;
++  n->a[0] = a0;
++  n->b[0] = a0 + d0;
++  n->a[1] = a1;
++  n->b[1] = a1 + d1;
++}
++
++// At a high rate (short lines): the values the block needs first, then each
++// line's start and slope (the mix and the gain in them), then each sample
++// from its place (1 << 32 a line): a lookup and a multiply-add a noise
++static void noise_samples(FmNoise *n, float rate, float dry, float g, float *sn, float *cs) {
++  uint32_t step = (uint32_t) (rate * 4294967296.0f);
++  // (t below 0 from noise_lines: the last sample on the line before, by
++  // less than a sample; taken as at this line's start)
++  uint32_t place = n->t > 0 ? (uint32_t) (n->t * 4294967296.0f) : 0;
++  int draws = (int) (((uint64_t) place + (uint64_t) step * _N_) >> 32);  // (rate at most 0.5)
++  float e0[MaxValues + 2], e1[MaxValues + 2];
++  e0[0] = n->a[0];
++  e0[1] = n->b[0];
++  e1[0] = n->a[1];
++  e1[1] = n->b[1];
++  noise_values(n, draws, e0 + 2, e1 + 2);
++  const float Q = 1.0f / (1 << 24);     // (a place's top 24 bits: 0..1)
++  float c0[MaxValues], s0[MaxValues], c1[MaxValues], s1[MaxValues];
++  for (int k = 0; k <= draws; k++) {
++    c0[k] = dry + g * e0[k];
++    s0[k] = g * (e0[k + 1] - e0[k]) * Q;
++    c1[k] = g * e1[k];
++    s1[k] = g * (e1[k + 1] - e1[k]) * Q;
++  }
++  int line = 0;
++  for (int i = 0; i < _N_; i++) {
++    uint32_t next = place + step;
++    line += next < place;
++    place = next;
++    float f = (float) (place >> 8);
++    sn[i] = c0[line] + s0[line] * f;
++    cs[i] = c1[line] + s1[line] * f;
++  }
++  n->t = (float) (place >> 8) * Q;
++  n->a[0] = e0[draws];
++  n->b[0] = e0[draws + 1];
++  n->a[1] = e1[draws];
++  n->b[1] = e1[draws + 1];
++}
++
++// A block's multipliers of the sine (sn) and the cosine (cs)
++static void noise_scale(FmNoise *n, int32_t freq, uint8_t amount, uint8_t width, float *sn, float *cs) {
++  // the band's RMS: the sine's (1 / sqrt(2)); each noise's is 1 / sqrt(2)
++  // times uniform values' (variance 1/3) between them, 2/9 on average
++  const float Gain = 0.70710678f * 2.1213203f;  // (1 / sqrt(2/9))
 +  static const float Ninth[9] = {       // 2^(k / 9)
 +    1.0f, 1.0800597f, 1.1665290f, 1.2599210f, 1.3607900f,
 +    1.4697344f, 1.5874011f, 1.7144747f, 1.8517092f
@@ -167,8 +240,12 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +    width = 99;
 +  float wet = (float) (amount > 99 ? 99 : amount) * (1.0f / 99), dry = 1 - wet;
 +  if (!n->primed) {
-+    n->a = pcg32_signed(n->rng);
-+    n->b = pcg32_signed(n->rng);
++    float i[4], q[4];
++    noise_values(n, 2, i, q);
++    n->a[0] = i[0];
++    n->b[0] = i[1];
++    n->a[1] = q[0];
++    n->b[1] = q[1];
 +    n->primed = true;
 +  }
 +  // the rate, in values a sample: freq (1 << 24 a cycle a sample) * 0.02
@@ -176,45 +253,72 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +  float rate = (float) (freq < 0 ? -freq : freq) * (0.02f / (1 << 24))
 +               * (float) (1 << (width / 9)) * Ninth[width % 9];
 +  rate = rate > 0.5f ? 0.5f : (rate < 1e-6f ? 1e-6f : rate);
-+  // A line at a time: on each, the samples are c + s * k (k = 1, 2, ...)
-+  float g = wet * Gain, step = 1 / rate;
-+  float t = n->t, a = n->a, d = n->b - n->a;
-+  for (int i = 0; i < _N_;) {
-+    // the samples before the line's end: t + rate * k < 1 (t: -rate..1)
-+    float before = (1 - t) * step;
-+    int m = before > _N_ ? _N_ + 1 : (int) before;
-+    if (m > 0 && t + rate * m >= 1)
-+      m--;                              // (rounding)
-+    else if (t + rate * (m + 1) < 1)
-+      m++;
-+    if (m > _N_ - i)
-+      m = _N_ - i;
-+    float c = dry + g * (a + d * t), s = g * d * rate;
-+    for (int k = 1; k <= m; k++)
-+      scale[i + k - 1] = c + s * (float) k;
-+    i += m;
-+    t += rate * m;
-+    if (i < _N_) {                      // the next sample is on the next line
-+      t -= 1;
-+      a += d;
-+      d = pcg32_signed(n->rng) - a;
-+    }
-+  }
-+  n->t = t;
-+  n->a = a;
-+  n->b = a + d;
++  if (rate < 0.1f)
++    noise_lines(n, rate, dry, wet * Gain, sn, cs);
++  else
++    noise_samples(n, rate, dry, wet * Gain, sn, cs);
 +}
 +
-+// The sine at phase, times the next of scale's (for the C kernels, which
-+// call it once a sample, in order)
-+struct Scaled {
-+  const float *scale;
++// sin p * sn + cos p * cs, the next of each (for the C kernels, which call
++// it once a sample, in order), in integers: with feedback each sample waits
++// for the last, and conversions to float and back would add to the wait
++struct Quadrature {
++  int32_t sn[_N_], cs[_N_];             // (Q24)
 +  mutable int i;
-+  explicit Scaled(const float *s) : scale(s), i(0) {}
++  Quadrature(const float *s, const float *c) : i(0) {
++    for (int k = 0; k < _N_; k++) {
++      sn[k] = (int32_t) (s[k] * (1 << 24));
++      cs[k] = (int32_t) (c[k] * (1 << 24));
++    }
++  }
 +  int32_t operator()(int32_t phase) const {
-+    return (int32_t) ((float) Sin::lookup(phase) * scale[i++]);
++    int64_t y = (int64_t) Sin::lookup(phase) * sn[i] + (int64_t) Sin::lookup(phase + (1 << 22)) * cs[i];
++    i++;
++    return (int32_t) (y >> 24);
 +  }
 +};
++
++#ifdef __ARM_NEON
++// The sine at four phases (1 << 24 a cycle), as wave_kernel's: its
++// polynomial of the distance from the peak, the sign from the half cycle
++static inline float32x4_t sine4(int32x4_t p) {
++  const int32x4_t mask23 = vdupq_n_s32(0x7fffff), half = vdupq_n_s32(0x800000);
++  const int32x4_t quarter = vdupq_n_s32(0x400000);
++  const float32x4_t c0 = vdupq_n_f32(coeffs_arg[0]), c1 = vdupq_n_f32(coeffs_arg[1]);
++  const float32x4_t c2 = vdupq_n_f32(coeffs_arg[2]), c3 = vdupq_n_f32(coeffs_arg[3]);
++  uint32x4_t neg = vandq_u32(vtstq_s32(p, half), vdupq_n_u32(0x80000000));
++  float32x4_t x = vcvtq_n_f32_s32(vsubq_s32(vandq_s32(p, mask23), quarter), 22);
++  float32x4_t x2 = vmulq_f32(x, x);
++  float32x4_t y = vmlaq_f32(c1, x2, c0);
++  y = vmlaq_f32(c2, x2, y);
++  y = vmlaq_f32(c3, x2, y);
++  return vreinterpretq_f32_u32(veorq_u32(vreinterpretq_u32_f32(y), neg));
++}
++
++// As wave_kernel, the wave sin p * sn + cos p * cs
++static void noise_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
++                         int32_t phase0, int32_t freq_arg, int32_t gain1, int32_t gain2,
++                         const float *sn, const float *cs) {
++  const int32_t dgain = gain_step(gain1, gain2);
++  const int32x4_t lanes = vld1q_s32(const_0_1_2_3_arg);
++  const int32x4_t freq = vdupq_n_s32(freq_arg);
++  const int32x4_t freq4 = vshlq_n_s32(freq, 2);
++  const int32x4_t quarter = vdupq_n_s32(0x400000);
++  int32x4_t phase = vmlaq_s32(vdupq_n_s32(phase0), freq, lanes);
++  float32x4_t gainf = vcvtq_n_f32_s32(vmlaq_s32(vdupq_n_s32(gain1), vdupq_n_s32(dgain), lanes), 24);
++  const float32x4_t dgainf = vcvtq_n_f32_s32(vdupq_n_s32(dgain), 22);  // four samples' worth
++
++  for (int i = 0; i < _N_; i += 4) {
++    int32x4_t p = vaddq_s32(vld1q_s32(in + i), phase);
++    phase = vaddq_s32(phase, freq4);
++    float32x4_t y = vmulq_f32(sine4(p), vld1q_f32(sn + i));
++    y = vmlaq_f32(y, sine4(vaddq_s32(p, quarter)), vld1q_f32(cs + i));
++    y = vmulq_f32(y, gainf);
++    gainf = vaddq_f32(gainf, dgainf);
++    vst1q_s32(out + i, vaddq_s32(vcvtq_n_s32_f32(y, 24), vld1q_s32(busin + i)));
++  }
++}
++#endif
 +
 +static inline bool is_noise(uint8_t wave, uint8_t amount, const FmNoise *noise) {
 +  return wave == FmOpKernel::WaveNoise && amount > 0 && noise != NULL;
@@ -233,18 +337,18 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
    if (wave >= FirstTableWave && table != NULL)
      kernel(Table(table), in, busin, output, phase0, freq, gain1, gain2);
 +  else if (is_noise(wave, amount, noise)) {
-+    float scale[_N_] __attribute__ ((aligned(16)));
-+    noise_scale(noise, freq, amount, width, scale);
++    float sn[_N_ + 4] __attribute__ ((aligned(16))), cs[_N_ + 4] __attribute__ ((aligned(16)));
++    noise_scale(noise, freq, amount, width, sn, cs);
 +#ifdef __ARM_NEON
-+    wave_kernel_scaled<0, true>(in, busin, output, phase0, freq, gain1, gain2, scale);
++    noise_kernel(in, busin, output, phase0, freq, gain1, gain2, sn, cs);
 +#else
-+    kernel(Scaled(scale), in, busin, output, phase0, freq, gain1, gain2);
++    kernel(Quadrature(sn, cs), in, busin, output, phase0, freq, gain1, gain2);
 +#endif
 +  }
    else if (is_blend(wave, amount)) {
      BlendCoeffs k = blend_coeffs(wave, amount);
      if (wave != WaveOdd)
-@@ -627,9 +750,15 @@
+@@ -627,9 +883,15 @@
  
  void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *table, int32_t *output,
                                   int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
@@ -254,9 +358,9 @@ diff -ru a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
    if (wave >= FirstTableWave && table != NULL)
      kernel_fb(Table(table), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
 +  else if (is_noise(wave, amount, noise)) {
-+    float scale[_N_];
-+    noise_scale(noise, freq, amount, width, scale);
-+    kernel_fb(Scaled(scale), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++    float sn[_N_ + 4], cs[_N_ + 4];
++    noise_scale(noise, freq, amount, width, sn, cs);
++    kernel_fb(Quadrature(sn, cs), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
 +  }
    else if (is_blend(wave, amount)) {
      BlendCoeffs k = blend_coeffs(wave, amount);
@@ -272,11 +376,11 @@ diff -ru a/src/fm_op_kernel.h b/src/fm_op_kernel.h
 +#include <stdint.h>
 +
 +// MiniDexed: the noise wave's state, each note's own (FmOpKernel::seed_noise):
-+// a PCG32 generator, and the noise between its last two values, a and b
-+// (t: how far, 0..1; primed: a and b drawn yet)
++// four PCG generators (32 bits each), and its two noises, each between its
++// last two values, a and b (t: how far, 0..1; primed: drawn yet)
 +struct FmNoise {
-+  uint64_t rng;
-+  float t, a, b;
++  uint32_t rng[4];
++  float t, a[2], b[2];
 +  bool primed;
 +};
 +
@@ -297,9 +401,9 @@ diff -ru a/src/fm_op_kernel.h b/src/fm_op_kernel.h
      // at amount 1..99 (0: the sine), and from FirstTableWave on, the
      // harmonic tables (table: build_table's; NULL: the sine); any other a
      // sine. As compute (input NULL: as compute_pure) and compute_fb.
-+    // WaveNoise: the sine times a band of noise around it, by the amount
-+    // (0: the sine, 99: the band alone), as wide as width (0..99) says,
-+    // from noise (NULL: the sine).
++    // WaveNoise: a band of noise around the operator's frequency, mixed
++    // with the sine by the amount (0: the sine, 99: the band alone), as
++    // wide as width (0..99) says, from noise (NULL: the sine).
      static const uint8_t MaxWave = 7;
 -    static const uint8_t WaveEven = 8, WaveOdd = 9, WaveRich = 10;
 +    static const uint8_t WaveEven = 8, WaveOdd = 9, WaveRich = 10, WaveNoise = 11;

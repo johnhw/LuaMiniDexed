@@ -245,36 +245,46 @@ cost nothing per sample.
 
 ### 2.5 Noise (p1: the amount, p2: the width; added after step 9)
 
-Wave 11, msfa only (a sine on mki and opl, as the blends): the sine times
-`(1 - m) + m * g * noise`, where m is the amount (0–99 as 0 to 1, and like a blend's it
-follows velocity and the `opN.amount` modulation). The noise is Csound's `randi`: random
-values drawn at a rate, joined by straight lines. Its spectrum falls 12 dB an octave
-above about the rate, so the sine times it is a band of noise around the operator's
-frequency, about twice the rate wide.
+Wave 11, msfa only (a sine on mki and opl, as the blends): a band of noise around the
+operator's frequency, `i sin p + q cos p`, where i and q are two independent noises,
+mixed with the sine by the amount m: `(1 - m + m i) sin p + m q cos p` (m: 0–99 as 0 to
+1; like a blend's amount it follows velocity and the `opN.amount` modulation). Each
+noise is Csound's `randi`: random values drawn at a rate, joined by straight lines (its
+spectrum falls 12 dB an octave above about the rate).
 
+- **Quadrature, not the sine times one noise.** The first version was `sin p * (1 - m +
+  m n)`. Narrow, that is right (the sine wavering), but wider it is noise gated by the
+  sine, silent at each of its zeros: a buzz at twice the frequency, harsh and never a
+  hiss (heard on the Pi). With i and q in quadrature the band's loudness is steady:
+  narrow, the sine wavering; wide, a plain noise. `tests/host/waves` and
+  `tests/lua/waves.lua` check it (x² has no line at twice the frequency).
 - **The rate** is the operator's frequency times `0.02 * 2^(width / 9)`: width 0 is 2%
-  (a breathy whistle), 99 about 40 times, and at most a value every 2 samples (a hiss,
-  down 3 dB at about 10 kHz). Relative to the frequency, so a voice keeps its colour
-  across the keyboard; a TX81Z fixed frequency makes a fixed band.
-- **The level:** g scales the noise to an RMS of 0.7 of the sine's peak, whatever the
-  width (the lines' variance, 2/9 of a value's on average), so the width doesn't change
-  the loudness (6% more at the top rate). Its peaks are at most 1.49 times the sine's.
-- **The generator** is PCG32 (XSH-RR), each note's operator its own, seeded through
-  splitmix64 from a per-voice counter (deterministic: the tests repeat; no state shared
-  between cores). It runs only when a value is due.
-- **The cost** (Pi 4, `tests/hw/load.sh -w noise`: 16 TGs × 32 notes, every operator
-  on noise at amount and width 70, effects on): 94% peak, against 89% for rich on the
-  same kernel; `-k`: 1.79 µs a block (rich 1.80), feedback 2.98 µs (rich 2.50). Each
-  block fills the noise a line at a time (`c + s * k`), and the sine and the product run
-  in the NEON kernel (`wave_kernel_scaled`).
-- **Tried first, and too dear:** white noise through two one-pole low-passes (a serial
-  chain of float multiply-adds a sample: 135%); the lines computed sample by sample (a
-  64-bit place, a lookup and a conversion a sample: 103%; drawing without branches, or
-  fewer draws, made no difference: the per-sample work was the cost).
+  (the sine wavering slowly), 99 about 40 times, and at most a value every 2 samples (a
+  hiss, down 3 dB at about 10 kHz). Relative to the frequency, so a voice keeps its
+  colour across the keyboard; a TX81Z fixed frequency makes a fixed band.
+- **The level:** the band's RMS is the sine's, whatever the width (each noise's
+  variance between values is 2/9 of the values' on average); 6% more at the top rate.
+  Its peaks are at most about 2.1 times the sine's.
+- **The generator** is PCG's 32-bit member (RXS M XS), four streams per note's
+  operator, run four at a time in NEON, each value split into two 16-bit halves (i and q).
+  The streams are seeded through splitmix64 from a per-voice counter (deterministic: the
+  tests repeat; no state shared between cores). Values are drawn only as the lines need them.
+- **The cost:** below a value every 10 samples, each block fills the two noises a line at
+  a time (`c + s * k`, four at a time); above it, sample by sample from a table of each
+  line's start and slope. The sine, the cosine and the products run in NEON
+  (`noise_kernel`). With feedback, the C kernel's `Quadrature` works in integers (Q24):
+  each sample waits on the last, and float conversions lengthened that wait.
+  Pi 4, `load.sh -w noise` (16 TGs × 32 notes, every operator on noise at amount and
+  width 70, effects on): 101% peak, 86% held. `rich`, the same run: 90% and 77%. So
+  noise costs about 11 points more than `rich`, and the full 16 × 32 load with every
+  operator on noise just misses the budget (accepted). `-k`: 2.03 µs a block (rich
+  1.79), feedback 2.50 µs (rich 2.50); width 0: 1.81 µs, width 99: 2.33 µs.
+- **Tried, and dearer:** white noise through two one-pole low-passes (135%); the first
+  quadrature version, floats with feedback and one PCG32 (XSH-RR) value per noise value
+  (117%); each high-rate sample from its own position, with no chain between samples
+  (slower on the Pi: 2.43 µs against 2.18 at width 80). The one-noise version cost 94%
+  but buzzed.
 - **Feedback** goes through as for any wave (the C kernel); the noise doesn't use it.
-- **Tests:** `tests/host/waves` (the sine at amount 0 and without state, determinism, the
-  level and the peaks at widths 0–99, the band's spread growing with the width and 99% of
-  its power within twice the rate when narrow); `tests/lua/waves.lua` (QEMU: NEON).
 
 ## 3. Sound, levels and compatibility
 

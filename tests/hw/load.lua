@@ -144,6 +144,7 @@ sched.after(Start, function()
 		N.md_wave_table(N.md_wave_table_slots() - 1, amps, nil, 16)	-- (a slot no operator plays yet)
 		for _, w in ipairs { { "W1", 0, 0 }, { "W5", 4, 0 }, { "W8", 7, 0 }, { "even", 8, 70 },
 				     { "odd", 9, 70 }, { "rich", 10, 70 }, { "noise", 11, 70, nil, 70 },
+				     { "nz w0", 11, 70, nil, 0 }, { "nz w40", 11, 70, nil, 40 }, { "nz w80", 11, 70, nil, 80 }, { "nz w90", 11, 70, nil, 90 }, { "nz w99", 11, 70, nil, 99 },
 				     { "table", 16, 0, N.md_wave_table_slots() - 1 } } do
 			local slot = w[4] or -1
 			local t0 = N.md_clock_us()

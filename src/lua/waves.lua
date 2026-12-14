@@ -48,9 +48,9 @@ add { id = 8, name = "even", label = "Even", params = amount() }
 add { id = 9, name = "odd", label = "Odd", params = amount() }
 add { id = 10, name = "rich", label = "Rich", params = amount() }
 
--- The noise (msfa only; a sine on the other engines): the sine times a
--- band of noise around the operator's frequency, by the amount (0: the
--- sine, 99: the band alone; as a blend's, it follows velocity and
+-- The noise (msfa only; a sine on the other engines): a band of noise
+-- around the operator's frequency, mixed with the sine by the amount (0:
+-- the sine, 99: the band alone; as a blend's, it follows velocity and
 -- modulation). The width (0-99) sets the band's: about 4% of the
 -- frequency at 0 (a breathy whistle), doubling every 9, to a hiss at 99.
 -- Each note's noise is its own.

@@ -12,9 +12,9 @@
 // same way against the sum of its harmonics, and its DFT against them;
 // a table wave without a table is the sine. The noise wave: the sine at
 // amount 0 or without its state, the same noise for the same seed, its
-// level steady whatever the width, its peaks held, and its band around
-// the operator's frequency, wider as the width is. Exit status 0 if all
-// hold.
+// level steady whatever the width, its peaks held, its band around the
+// operator's frequency, wider as the width is, and steady (no buzz at
+// twice the frequency). Exit status 0 if all hold.
 
 #include "synth.h"
 #include "sin.h"
@@ -198,9 +198,9 @@ static void TestNoise (void)
 		{
 			FmOpKernel::compute_fb_wave (FmOpKernel::WaveNoise, 99, NULL, out, k * (Freq << LG_N), Freq,
 						     1 << 24, 1 << 24, fb, 2, false, &s1, 99);
-			for (int i = 0; i < _N_; i++) bOK = bOK && abs (out[i]) <= 3 * (1 << 23);
+			for (int i = 0; i < _N_; i++) bOK = bOK && abs (out[i]) <= 2.2 * (1 << 24);
 		}
-		Check (bOK, "noise: a zero modulator is none; with feedback, held to 1.5 times the sine's peak");
+		Check (bOK, "noise: a zero modulator is none; with feedback, held to 2.2 times the sine's peak");
 	}
 
 	// the level, the peaks and the band, at widths 0 to 99
@@ -216,11 +216,22 @@ static void TestNoise (void)
 		Noise (x, N, F, 99, width, 100 + width);
 		double sum = 0, peak = 0;
 		for (int i = 0; i < N; i++) { sum += x[i] * x[i]; peak = fmax (peak, fabs (x[i])); }
-		double rms = sqrt (sum / N), want = 0.7 * sqrt (0.5);
+		double rms = sqrt (sum / N), want = sqrt (0.5);	// (the sine's)
 		snprintf (what, sizeof what, "noise, width %d: its level (RMS %.3f; %.3f wanted)", width, rms, want);
 		Check (fabs (rms / want - 1) < (width == 0 ? 0.25 : 0.1), what);
 		snprintf (what, sizeof what, "noise, width %d: its peaks held (%.2f)", width, peak);
-		Check (peak <= 1.5, what);
+		Check (peak <= 2.2, what);
+		// steady: x^2's line at twice the frequency (a single noise times
+		// the sine would be gated by it: 1 here), against its mean
+		double re = 0, im = 0;
+		for (int i = 0; i < N; i++)
+		{
+			re += x[i] * x[i] * cos (4 * M_PI * F * i);
+			im += x[i] * x[i] * sin (4 * M_PI * F * i);
+		}
+		double buzz = 2 * sqrt (re * re + im * im) / sum;
+		snprintf (what, sizeof what, "noise, width %d: steady, no buzz at twice the frequency (%.3f)", width, buzz);
+		Check (width == 0 || buzz < 0.05, what);
 		double rate = F * 0.02 * exp2 (width / 9.0), spread, share;	// (the band: about +- rate)
 		Spread (x, N, F, 2 * rate + 2.0 / 2048, &spread, &share);
 		snprintf (what, sizeof what, "noise, width %d: spread %.4f cycles a sample about its frequency", width, spread);
