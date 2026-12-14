@@ -136,6 +136,11 @@ private:
 	// Command/data buffers
 	char m_CommandBuffer[FRAME_BUFFER_SIZE];
 	u8 m_DataBuffer[FRAME_BUFFER_SIZE];
+	// An upload is written to the card in blocks this size: written as it
+	// came (about 1.5 KB a packet), each write was a slow partial-sector
+	// one, and the card is written on the main loop's core
+	static constexpr size_t WriteBufferSize = 32 * 1024;
+	u8 m_WriteBuffer[WriteBufferSize];
 
 	// Session state
 	CString m_User;

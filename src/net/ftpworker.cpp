@@ -31,6 +31,7 @@
 #include <fatfs/ff.h>
 
 #include <cstdio>
+#include <cstring>
 
 #include "ftpworker.h"
 #include "utility.h"
@@ -729,6 +730,21 @@ bool CFTPWorker::Store(const char* pArgs)
 		return false;
 
 	bool bSuccess = true;
+	size_t nBuffered = 0;		// in m_WriteBuffer, not yet written
+
+	auto WriteBuffered = [&]() -> bool
+	{
+		UINT nWritten;
+		FRESULT nResult = f_write(&File, m_WriteBuffer, nBuffered, &nWritten);
+		if (nResult != FR_OK || nWritten != nBuffered)
+		{
+			LOGERR("Write FAILED, return code %d (%u of %u bytes)", nResult,
+			       (unsigned) nWritten, (unsigned) nBuffered);
+			return false;
+		}
+		nBuffered = 0;
+		return true;
+	};
 
 	CTimer* const pTimer = CTimer::Get();
 	unsigned int nTimeout = pTimer->GetTicks();
@@ -739,8 +755,6 @@ bool CFTPWorker::Store(const char* pArgs)
 		LOGDBG("Waiting to receive");
 #endif
 		int nReceiveResult = pDataSocket->Receive(m_DataBuffer, sizeof(m_DataBuffer), MSG_DONTWAIT);
-		FRESULT nWriteResult;
-		UINT nWritten;
 
 		if (nReceiveResult == 0)
 		{
@@ -758,23 +772,30 @@ bool CFTPWorker::Store(const char* pArgs)
 		if (nReceiveResult < 0)
 		{
 			LOGNOTE("Receive done, no more data");
+			if (nBuffered > 0 && !WriteBuffered())
+				bSuccess = false;
 			break;
 		}
 
-#ifdef FTPDAEMON_DEBUG
-		//LOGDBG("Received %d bytes", nReceiveResult);
-#endif
-
-		if ((nWriteResult = f_write(&File, m_DataBuffer, nReceiveResult, &nWritten)) != FR_OK)
+		// MiniDexed: no f_sync per block: it made uploads slow and the
+		// card's pauses held up the main loop; f_close writes what is left
+		// Whole blocks only, but the last: they stay sector-aligned
+		const u8* pReceived = m_DataBuffer;
+		size_t nReceived = static_cast<size_t>(nReceiveResult);
+		while (nReceived > 0 && bSuccess)
 		{
-			LOGERR("Write FAILED, return code %d", nWriteResult);
-			bSuccess = false;
-			break;
+			size_t nCopy = WriteBufferSize - nBuffered;
+			if (nCopy > nReceived)
+				nCopy = nReceived;
+			memcpy(m_WriteBuffer + nBuffered, pReceived, nCopy);
+			nBuffered += nCopy;
+			pReceived += nCopy;
+			nReceived -= nCopy;
+			if (nBuffered == WriteBufferSize && !WriteBuffered())
+				bSuccess = false;
 		}
-
-		// MiniDexed: no f_sync per block (about 1.5 KB): it made uploads
-		// slow (100 KB/s) and the card's pauses after so many small
-		// writes held up the main loop; f_close writes what is left
+		if (!bSuccess)
+			break;
 		CScheduler::Get()->Yield();
 
 		nTimeout = pTimer->GetTicks();
