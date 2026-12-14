@@ -154,6 +154,7 @@ public:
 	N  (LCDColumns,                   "display.columns",                  16) \
 	N  (LCDRows,                      "display.rows",                     2) \
 	S  (NetworkHostname,              "network.hostname",                 "MiniDexed") \
+	B  (RTPMIDIEnabled,               "network.rtp_midi",                 true) \
 	B  (UDPMIDIEnabled,               "network.udp_midi",                 false) \
 	IP (UDPMIDIIPAddress,             "network.udp_midi_address") \
 	N  (UDPMIDIPort,                  "network.udp_midi_port",            1999) \

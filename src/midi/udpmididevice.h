@@ -61,7 +61,7 @@ private:
 	CMiniDexed *m_pSynthesizer;
 	CConfig *m_pConfig;
 	CBcmRandomNumberGenerator m_Random;
-	CAppleMIDIParticipant* m_pAppleMIDIParticipant; // AppleMIDI participant instance
+	CAppleMIDIParticipant* m_pAppleMIDIParticipant = nullptr; // AppleMIDI participant (network.rtp_midi)
 	bool m_bIsAppleMIDIConnected = false;
 	CUDPMIDIReceiver* m_pUDPMIDIReceiver;
 	CSocket* m_pUDPSendSocket = nullptr;

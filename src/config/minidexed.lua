@@ -217,7 +217,7 @@ controls = {
 
 -- Network
 network = {
-	enabled = false,
+	enabled = false,         -- the master switch: false, no network at all (the device is not started, nor any service below)
 	type = "wlan",           -- wlan or ethernet
 	hostname = "MiniDexed",
 	dhcp = true,             -- false: the addresses below
@@ -225,11 +225,13 @@ network = {
 	subnet_mask = nil,
 	default_gateway = nil,
 	dns_server = nil,
-	ftp = false,
+	ftp = false,             -- the FTP server (port 21): the SD card's files, for anyone on the network
+	mdns = true,             -- announce the services on (mDNS, as HOSTNAME.local)
 	telnet = false,          -- the console over the network (telnet HOST): every command of the serial console, Lua included, for anyone on the network; and the log
 	telnet_port = 23,        -- 1 to 65535; its TCP port
 	syslog = false,
 	syslog_server = nil,
+	rtp_midi = true,         -- RTP-MIDI (AppleMIDI, UDP ports 5004-5005): MIDI from a Mac, iOS or rtpMIDI
 	udp_midi = false,        -- MIDI over UDP
 	udp_midi_port = 1999,    -- 1 to 65535; its UDP port: received on, and sent to
 	udp_midi_address = nil,  -- where it sends; nil: broadcast, 0.0.0.0: does not send

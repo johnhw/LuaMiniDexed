@@ -49,15 +49,20 @@ CUDPMIDIDevice::~CUDPMIDIDevice (void)
 
 boolean CUDPMIDIDevice::Initialize (void)
 {
-	m_pAppleMIDIParticipant = new CAppleMIDIParticipant(&m_Random, this, m_pConfig->GetNetworkHostname());
-	if (!m_pAppleMIDIParticipant->Initialize())
+	if (m_pConfig->GetRTPMIDIEnabled())
 	{
-		LOGERR("Failed to init RTP listener");
-		delete m_pAppleMIDIParticipant;
-		m_pAppleMIDIParticipant = nullptr;
+		m_pAppleMIDIParticipant = new CAppleMIDIParticipant(&m_Random, this, m_pConfig->GetNetworkHostname());
+		if (!m_pAppleMIDIParticipant->Initialize())
+		{
+			LOGERR("Failed to init RTP listener");
+			delete m_pAppleMIDIParticipant;
+			m_pAppleMIDIParticipant = nullptr;
+		}
+		else
+			LOGNOTE("RTP Listener initialized");
 	}
 	else
-		LOGNOTE("RTP Listener initialized");
+		LOGNOTE("RTP-MIDI not started (network.rtp_midi = false)");
 
 	if (m_pConfig->GetUDPMIDIEnabled())
 	{

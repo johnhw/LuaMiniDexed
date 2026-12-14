@@ -20,10 +20,10 @@ M.wpa_config = "SD:wpa_supplicant.conf"	-- WLAN networks
 M.ftp_user = "admin"
 M.ftp_password = "admin"
 M.syslog_port = 8514
--- The mDNS services published while the network is up, under the hostname
--- The mDNS services; one with a setting is published only if that is on
+-- The mDNS services published while the network is up (network.mdns),
+-- under the hostname; one with a setting is published only if that is on
 M.services = {
-	{ type = "_apple-midi._udp", port = 5004 },
+	{ type = "_apple-midi._udp", port = 5004, setting = "rtp_midi" },	-- network.rtp_midi
 	{ type = "_ftp._tcp", port = 21, text = "app=MiniDexed", setting = "ftp" },	-- network.ftp
 	{ type = "_telnet._tcp", port_setting = "telnet_port", text = "app=MiniDexed", setting = "telnet" },
 }
@@ -46,6 +46,7 @@ function M.format_ip(n)
 end
 
 local function publish_all()
+	if not cfg.network.mdns then return end
 	for _, s in ipairs(M.services) do
 		if s.setting and not cfg.network[s.setting] then
 			-- not running: not published

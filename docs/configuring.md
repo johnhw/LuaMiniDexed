@@ -302,6 +302,19 @@ Wi-Fi also needs `wpa_supplicant.conf` (your network name and password) and the
 `firmware/` folder on the card. With FTP on, you can copy files to the card without
 taking it out.
 
+`network.enabled` is the master switch: off (the default), the network device is not
+started and nothing listens, whatever the other settings say. With it on, each service has
+its own switch, so you can run only what you need:
+
+| Setting | Default | What it opens |
+|---|---|---|
+| `network.ftp` | off | the FTP server, port 21 (the whole card) |
+| `network.telnet` | off | the console, port `network.telnet_port` (23) |
+| `network.rtp_midi` | on | RTP-MIDI (AppleMIDI), UDP 5004-5005 |
+| `network.udp_midi` | off | MIDI over UDP, port `network.udp_midi_port` (1999) |
+| `network.syslog` | off | sends the log to `network.syslog_server` |
+| `network.mdns` | on | announces the services as `HOSTNAME.local` |
+
 With `network.telnet` on, `telnet HOST` (or PuTTY, in telnet mode) gives the console of
 `docs/using_lua.md` over the network: the log, and every command, `lua` included. There is
 no password, so turn it on only on a network you trust. One client at a time; Ctrl-D
