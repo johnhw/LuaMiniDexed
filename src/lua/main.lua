@@ -56,22 +56,6 @@ local modmatrix = require "modmatrix"
 
 local M = {}
 
--- How program change is set up (C++ logged this at start-up)
-local function log_program_change(cfg)
-	if cfg.midi.program_change == false then
-		print("Program Change: Disabled")
-		return
-	end
-	local ch = cfg.performance.select_channel
-	if ch == "off" then
-		print("Program Change: Enabled for Voices")
-	elseif ch == "omni" then
-		print("Program Change: Enabled for Performances (Omni)")
-	else
-		print(("Program Change: Enabled for Performances (CH %d)"):format(ch))
-	end
-end
-
 -- lua.restore_modules: each built-in module whose file is not in SD:/lua/
 -- at all is written there, as the release has it (lua/embed.py --sd), to
 -- be edited; files that are there, changed or not, are left alone. If none
@@ -167,7 +151,6 @@ M.boot = {
 		require("tuning").start(cfg)
 	end },
 	{ "synth", function(cfg)	-- the defaults and program 0
-		log_program_change(cfg)
 		synth.boot(cfg)
 	end },
 	{ "scripts", function(cfg)	-- SD:/lua/scripts/*.lua (scripts.lua)

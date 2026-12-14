@@ -84,13 +84,7 @@ function M.dropped()
 	return native.md_ev_dropped()
 end
 
--- Formats n bytes as hex ("90 3C 64") the way the C++ trace does
-local function hex(data, n)
-	local t = {}
-	for i = 0, n - 1 do t[#t + 1] = ("%02X"):format(data[i]) end
-	return table.concat(t, " ")
-end
-M.hex = hex
+local hex = require("util").hex	-- ("90 3C 64", as the C++ trace has it)
 
 local function raw(name, data, n)
 	if trace.enabled("event") then

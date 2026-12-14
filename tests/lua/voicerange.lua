@@ -14,6 +14,7 @@ local ffi = require "ffi"
 local bit = require "bit"
 local N = require "native"
 local synth = require "synth"
+local voices = require "voices"
 local hash = require "tests.hash"
 
 local M = {}
@@ -84,29 +85,26 @@ function M.run(log)
 	-- a whole voice of 127s
 	local wild = ffi.new("uint8_t[156]")
 	ffi.fill(wild, 156, 127)
-	synth.md_voice_load(1, wild)
+	synth.voice_load(1, wild)
 	check(byte(134) == 31 and byte(135) == 7, "voice of 127s: algorithm 32, feedback 7")
 	check(byte(0) == 99 and byte(18) == 31 and byte(20) == 14 and byte(144) == 48,
 		"voice of 127s: rates, coarse, detune, transpose in range")
 	check(byte(145) == 127, "voice of 127s: name kept")
 	plays("voice of 127s")
 
-	-- a single voice dump with a good checksum (midi.lua: sysex_check, then
+	-- a single voice dump with a good checksum (midi.lua: sysex_kind, then
 	-- sysex_voice_load)
 	local dump = ffi.new("uint8_t[163]")
 	dump[0], dump[1], dump[2], dump[3], dump[4], dump[5] = 0xF0, 0x43, 0x00, 0x00, 0x01, 0x1B
 	ffi.copy(dump + 6, saved, 155)
 	dump[6 + 134], dump[6 + 135] = 0x7F, 0x7F
-	local sum = 0
-	for i = 6, 160 do sum = sum + dump[i] end
-	dump[161], dump[162] = bit.band(-sum, 0x7F), 0xF7
-	check(synth.sysex_check(1, dump, 163) == 100, "voice dump: checksum good")
+	dump[161], dump[162] = voices.checksum(dump, 6, 155), 0xF7
+	check(synth.sysex_kind(1, dump, 163) == "voice", "voice dump: checksum good")
 	synth.sysex_voice_load(1, dump)
 	check(byte(134) == 31 and byte(135) == 7, "voice dump: algorithm 32, feedback 7")
 	plays("voice dump of algorithm 128")
 
 	-- Lua's limits are the engine's (voices.Max): patch tables and the menus
-	local voices = require "voices"
 	local patch = require "patch"
 	local menus = require "menus"
 	local agree = true
@@ -118,10 +116,10 @@ function M.run(log)
 	check(patch.from_table({ algorithm = 32 }) ~= nil, "patch: algorithm 32 accepted")
 	check(patch.from_table({ algorithm = 33 }) == nil, "patch: algorithm 33 refused")
 	check(patch.from_table({ ops = { { coarse = 32 } } }) == nil, "patch: coarse 32 refused")
-	check(menus.VoiceParameters[menus.V.Algorithm].max == 31
-	      and menus.VoiceParameters[menus.V.Feedback].max == 7
-	      and menus.OPParameters[menus.OP.OscDetune].max == 14
-	      and menus.OPParameters[menus.OP.EGR1].max == 99, "menus: the engine's ranges")
+	check(menus.VoiceParameters.algorithm.max == 31
+	      and menus.VoiceParameters.feedback.max == 7
+	      and menus.OPParameters.detune.max == 14
+	      and menus.OPParameters.rate1.max == 99, "menus: the engine's ranges")
 
 	-- a packed voice (a bank's) with junk in the spare bits: each field is
 	-- masked to its width, as a DX7 and Dexed read it, not clamped
@@ -135,7 +133,7 @@ function M.run(log)
 		"bank voice: algorithm 6, feedback 3, osc sync despite the spare bits")
 	check(v[15] == 2 and v[18] == 4, "bank voice: OP6 KVS 2, coarse 4 despite the spare bits")
 
-	synth.md_voice_load(1, saved)
+	synth.voice_load(1, saved)
 	local same = true
 	N.md_tg_voice(1, buf)
 	for i = 0, 154 do if buf[i] ~= saved[i] then same = false end end

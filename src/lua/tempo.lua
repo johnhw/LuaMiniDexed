@@ -20,7 +20,7 @@
 --   tempo.after(beats, fn, ...)  fn(beat, ...) once, beats from now
 --   tempo.cancel(task)           or task:cancel(); true if it was pending
 --   tempo.ms(beats)              how long beats last at the tempo now, in ms
---   tempo.cancel_owner(name), tempo.cancel_all(), tempo.list()
+--   tempo.release(name), tempo.cancel_all(), tempo.list()
 --
 -- The settings (minidexed.lua, section tempo; a performance may set its own
 -- tempo): bpm, source, swing, clock_out.
@@ -179,7 +179,7 @@ function Tempo:add(next, period, fn, ...)
 	local t = setmetatable({
 		tempo = self, next = next, period = period, fn = fn,
 		args = { n = select("#", ...), ... }, seq = self.seq,
-		owner = hooks.owner or hooks.current,
+		owner = hooks.owner_now(),
 	}, Task)
 	self.tasks[#self.tasks + 1] = t
 	return t
@@ -210,7 +210,7 @@ function Tempo:cancel(t)
 	return false
 end
 
-function Tempo:cancel_owner(owner)
+function Tempo:release(owner)
 	local mine = {}
 	for _, t in ipairs(self.tasks) do
 		if t.owner == owner then mine[#mine + 1] = t end
@@ -427,7 +427,7 @@ local default = M.new(sched.now, send_out)
 M.default = default
 
 for _, name in ipairs { "bpm", "set_bpm", "source", "beat", "running", "ms",
-			"every", "at", "after", "cancel", "cancel_owner",
+			"every", "at", "after", "cancel", "release",
 			"cancel_all", "list", "run" } do
 	M[name] = function(...) return default[name](default, ...) end
 end
@@ -498,5 +498,7 @@ end
 
 require("config").on_change({ "tempo.bpm", "tempo.source", "tempo.swing",
 			      "tempo.clock_out" }, M.configure)
+
+hooks.on_release("tempo", M.release, M.cancel_all)	-- (scripts.unload)
 
 return M

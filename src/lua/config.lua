@@ -26,7 +26,7 @@
 -- (CONFIG_FIELDS in config.h; nil there: its own default, which is none).
 --
 -- board names a preset for the hardware, a file of settings like this one
--- (M.BoardDir .. NAME .. ".lua": SD:/boards/, from hwconfig/ in the
+-- (M.BoardDir .. "/" .. NAME .. ".lua": SD:/boards, from hwconfig/ in the
 -- source) for what the board fixes: the sound device, the display, the
 -- controls. Each setting this file gives replaces the board's.
 --
@@ -114,57 +114,80 @@ local function list_of(v, ok)
 	return v
 end
 
--- A button: a GPIO pin (controls.buttons) or none (a MIDI button, in
--- midi.cc), and at least one trigger bound to an action name
-local Triggers = {}
-for _, t in ipairs(require("buttons").Triggers) do Triggers[t] = true end
-local function trigger_field(k, a)	-- true: a good one, false: bad, nil: not one
-	if Triggers[k] then return type(a) == "string" end
-	if k == "hold_time" then return whole(a) and a > 0 end
-	return nil		-- not a trigger field
-end
-local function button(b, midi)
-	if type(b) ~= "table" or (midi and b.pin ~= nil or not midi and not is_pin(b.pin)) then
-		return false
-	end
-	local any = false
-	for k, a in pairs(b) do
-		local ok = trigger_field(k, a)
-		if ok == false then return false end
-		if ok == nil and k ~= "pin" then return false end
-		any = any or Triggers[k] ~= nil
-	end
-	return any
+-- The fields of a button and of an encoder (controls.buttons,
+-- controls.encoders), in order: { name, kind, need = "always" | "switch"
+-- (only with a switch pin) }; a button's triggers (buttons.Triggers) are
+-- actions after these, and an encoder's switch has them too. Kinds: pin
+-- (each of an item's pins different), action (a name), ms (above 0),
+-- resolution (M.EncoderResolutions). A button needs a trigger; a MIDI
+-- button (midi.cc) has no pin.
+local FieldKinds = {
+	pin = { is_pin, "pin" },
+	action = { function(a) return type(a) == "string" end, "\"action\"" },
+	ms = { function(a) return whole(a) and a > 0 end, "ms" },
+	resolution = { function(a) return type(a) == "string" and M.EncoderResolutions[a:lower()] ~= nil end,
+		       "resolution" },
+}
+local Triggers = require("buttons").Triggers
+M.ButtonFields = { { "pin", "pin", need = "always" } }
+M.EncoderFields = {
+	{ "clock", "pin", need = "always" }, { "data", "pin", need = "always" },
+	{ "turn", "action", need = "always" }, { "switch", "pin" }, { "resolution", "resolution" },
+	{ "press_turn", "action", need = "switch" },
+}
+for _, list in ipairs { M.ButtonFields, M.EncoderFields } do
+	local need = list == M.EncoderFields and "switch" or nil
+	for _, t in ipairs(Triggers) do list[#list + 1] = { t, "action", need = need, trigger = true } end
+	list[#list + 1] = { "hold_time", "ms", need = need }
 end
 
--- A controls encoder: clock and data pins, a turn action; a press_turn
--- action, a switch pin with its triggers, a resolution, optional
-local EncoderFields = { clock = true, data = true, switch = true, resolution = true }
-local Turns = { turn = true, press_turn = true }
-local function encoder(e)
-	if type(e) ~= "table" then return false end
-	if not (is_pin(e.clock) and is_pin(e.data) and e.clock ~= e.data and type(e.turn) == "string") then
-		return false
-	end
-	if e.switch ~= nil and not (is_pin(e.switch) and e.switch ~= e.clock and e.switch ~= e.data) then
-		return false
-	end
-	if e.resolution ~= nil and not (type(e.resolution) == "string" and M.EncoderResolutions[e.resolution:lower()]) then
-		return false
-	end
-	for k, a in pairs(e) do
-		local ok = trigger_field(k, a)
-		if ok == false or (ok and e.switch == nil) then return false end
-		if ok == nil then
-			if Turns[k] then
-				if type(a) ~= "string" or (k == "press_turn" and e.switch == nil) then return false end
-			elseif not EncoderFields[k] then
-				return false
+-- An item checked by its fields; midi: a MIDI button (no pin)
+local function by_fields(fields, v, midi)
+	if type(v) ~= "table" then return false end
+	local known, pins, any_trigger = {}, {}, false
+	for _, f in ipairs(fields) do
+		local name, a = f[1], v[f[1]]
+		known[name] = true
+		if midi and f[2] == "pin" then
+			if a ~= nil then return false end
+		elseif a == nil then
+			if f.need == "always" then return false end
+		else
+			if not FieldKinds[f[2]][1](a) then return false end
+			if f.need == "switch" and v.switch == nil then return false end
+			if f[2] == "pin" then
+				if pins[a] then return false end
+				pins[a] = true
 			end
+			any_trigger = any_trigger or f.trigger
 		end
 	end
-	return true
+	for k in pairs(v) do
+		if not known[k] then return false end
+	end
+	return fields ~= M.ButtonFields or any_trigger
 end
+
+-- What the fields may be, for a warning
+local function describe_fields(fields)
+	local out, i = {}, 1
+	while fields[i] do		-- (fields of one kind and need together)
+		local f, names = fields[i], { fields[i][1] }
+		i = i + 1
+		while fields[i] and fields[i][2] == f[2] and fields[i].need == f.need do
+			names[#names + 1] = fields[i][1]
+			i = i + 1
+		end
+		local text = table.concat(names, ", ") .. " = " .. FieldKinds[f[2]][2]
+		if f.need == "switch" then text = text .. " (with a switch)" end
+		if f.need ~= "always" then text = "[" .. text .. "]" end
+		out[#out + 1] = text
+	end
+	return "{ " .. table.concat(out, ", ") .. " }"
+end
+
+local function button(b, midi) return by_fields(M.ButtonFields, b, midi) end
+local function encoder(e) return by_fields(M.EncoderFields, e) end
 
 -- The GPIO pins the hardware the settings use takes: [kind] = pins
 M.HardwarePins = {
@@ -239,31 +262,33 @@ local function controls_pins(c, warnings)
 		end
 	end
 
-	local function keep(list, setting, pins_of)
+	local function keep(list, setting, fields)	-- (their pins: M.ButtonFields, ...)
 		if not list then return nil end
 		local kept = {}
 		for i, item in ipairs(list) do
 			local free = true
-			for _, pin in pairs(pins_of(item)) do
-				if used[pin] then
-					warnings[#warnings + 1] = ("%s[%d]: pin %d is used by %s (left out)")
-						:format(setting, i, pin, used[pin])
+			for _, f in ipairs(fields) do
+				local pin = f[2] == "pin" and item[f[1]]
+				if pin and used[pin] then
+					warnings[#warnings + 1] = ("%s[%d].%s: pin %d is used by %s (left out)")
+						:format(setting, i, f[1], pin, used[pin])
 					free = false
 					break
 				end
 			end
 			if free then
-				for _, pin in pairs(pins_of(item)) do take(pin, ("%s[%d]"):format(setting, i)) end
+				for _, f in ipairs(fields) do
+					local pin = f[2] == "pin" and item[f[1]]
+					if pin then take(pin, ("%s[%d].%s"):format(setting, i, f[1])) end
+				end
 				kept[#kept + 1] = item
 			end
 		end
 		return kept
 	end
 	local controls = c.controls
-	controls.encoders = keep(controls.encoders, "controls.encoders",
-		function (e) return { e.clock, e.data, e.switch } end)
-	controls.buttons = keep(controls.buttons, "controls.buttons",
-		function (b) return { b.pin } end)
+	controls.encoders = keep(controls.encoders, "controls.encoders", M.EncoderFields)
+	controls.buttons = keep(controls.buttons, "controls.buttons", M.ButtonFields)
 end
 
 -- Each kind: function(value, row) -> resolved value (and true if it was
@@ -340,8 +365,8 @@ local function expect(s)
 		thru = ("a list (%d at most) of { from = , to = }"):format(M.ThruRoutes),
 		cc_map = "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)",
 		route = ("a list (%d at most) of { effect = , from = , to = }"):format(M.MaxRouteSteps),
-		buttons = "a list of { pin = ..., click, double_click, long_press, hold, press, release = \"action\" [, hold_time = ms] }",
-		encoders = ("a list (%d at most) of { clock = pin, data = pin, turn = \"action\" [, switch = pin, press_turn, click, double_click, long_press, hold, press, release = \"action\", hold_time = ms, resolution] }"):format(M.MaxEncoders),
+		buttons = "a list of " .. describe_fields(M.ButtonFields) .. " (a trigger at least)",
+		encoders = ("a list (%d at most) of "):format(M.MaxEncoders) .. describe_fields(M.EncoderFields),
 		modules = "{ module = { Name = value, ... }, ... }",
 	})[kind]
 end
@@ -434,7 +459,7 @@ M.DisplaySizes = {
 local Pi1 = { MinToneGenerators = 1, AllToneGenerators = 1, DefToneGenerators = 1,
 	      MaxNotes = 8, DefaultNotes = 8, MultiCore = false }
 
-M.BoardDir = "SD:/boards/"
+M.BoardDir = "SD:/boards"
 
 -- The settings of board preset name (a settings file), or nil
 local function board_settings(name, platform, warnings)
@@ -443,7 +468,7 @@ local function board_settings(name, platform, warnings)
 		warnings[#warnings + 1] = ("board: %q is not a board's name"):format(name)
 		return nil
 	end
-	local path = M.BoardDir .. name .. ".lua"
+	local path = M.BoardDir .. "/" .. name .. ".lua"
 	local root, err = run(path, platform)
 	if not root then
 		warnings[#warnings + 1] = ("board: %s %s"):format(path, err and "cannot be used: " .. err or "is not there")
@@ -622,7 +647,8 @@ end
 --   config.on_change(paths, fn)   fn(cfg, path) applies the settings that
 --                             start with one of paths ("midi.thru",
 --                             "reverb"): the modules register what they can
---                             apply live
+--                             apply live (a row live = true needs none:
+--                             it is read as it is used)
 --
 -- A change is not written to the settings file.
 
@@ -634,6 +660,7 @@ local function schema_row(path)
 	end
 	return by_path[path]
 end
+M.row = schema_row		-- a setting's schema row, by path (nil: none)
 
 local handlers = {}		-- { paths, fn }
 
@@ -680,8 +707,7 @@ function M.set(path, value)
 		for _, w in ipairs(warnings) do print("config: " .. w) end
 	end
 	local fn = handler_of(path)
-	if not fn then return "reboot" end
-	fn(M.current, path)
+	if fn then fn(M.current, path) elseif not s.live then return "reboot" end
 	return "live"
 end
 

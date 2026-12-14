@@ -46,7 +46,7 @@ function M.run(log)
 	local cp = checkpoint.take()
 	check(type(cp.performance) == "table" and type(cp.performance.tg) == "table"
 	      and #cp.performance.tg == N.md_tg_count(), "take: every TG")
-	check(cp.master_volume == synth.master_volume_step(0) and cp.tune_offset == tuning.offset(),
+	check(cp.master_volume == synth.master_volume() and cp.tune_offset == tuning.offset(),
 	      "take: volume and tune")
 	local text = checkpoint.text(cp)
 	local back = datafile.run(text, "checkpoint", {})
@@ -54,15 +54,15 @@ function M.run(log)
 
 	local st0, st1 = synth.tg_state(1), synth.tg_state(2)
 	local volume, cutoff, name = st0.volume, st1.cutoff, patch.get(1).name
-	local mv, offset = synth.master_volume_step(0), tuning.offset()
-	synth.md_volume(1, volume == 50 and 60 or 50)
-	synth.md_cutoff(2, cutoff == 20 and 30 or 20)
+	local mv, offset = synth.master_volume(), tuning.offset()
+	synth.param(1, "volume", volume == 50 and 60 or 50)
+	synth.param(2, "cutoff", cutoff == 20 and 30 or 20)
 	response.set(1, "velocity", "hard")
 	midi.tg_device(2, "ttyS1")
 	local v = patch.get(1)
 	v.name = "CHANGED"
 	patch.set(1, v)
-	synth.master_volume_step(mv > 64 and -20 or 20)
+	synth.set_master_volume(mv + (mv > 64 and -20 or 20))
 	tuning.offset(offset + 7)
 	local stretched = tuning.equal()
 	for n = 0, 127 do stretched[n] = stretched[n] * 1.01 end
@@ -77,7 +77,7 @@ function M.run(log)
 	check(response.get(1, "velocity") == "linear" and midi.tg_device_text(2) == "",
 	      "response and device back")
 	check(patch.get(1).name == name, "voice back")
-	check(synth.master_volume_step(0) == mv and tuning.offset() == offset, "volume and tune back")
+	check(synth.master_volume() == mv and tuning.offset() == offset, "volume and tune back")
 	check(tuning.custom(3) == nil, "tuning back")
 	check(checkpoint.text(checkpoint.take()) == text, "the same checkpoint again")
 	check(not checkpoint.restore({}), "not a checkpoint")

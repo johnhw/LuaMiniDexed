@@ -12,7 +12,7 @@ function M.install(H, E)
 	local Back, StepDown, StepUp = "back", "down", "up"
 	local PressAndStepDown, PressAndStepUp = "press_down", "press_up"
 	local s, S, F = E.s, E.S, E.F
-	local display, item_name, stack_tg, tg_shortcut, edit = E.display, E.item_name, E.stack_tg, E.tg_shortcut, E.edit
+	local display, item_name, this_tg, tg_shortcut, edit = E.display, E.item_name, E.tg, E.tg_shortcut, E.edit
 	local function handle(event) return E.handle(event) end
 	local function flush() return E.flush() end
 	-- Note limits and the note filter:
@@ -33,7 +33,7 @@ function M.install(H, E)
 	local learning		-- { tg, param, parent, item }, while waiting
 	local function set_limits(tg, low, high)
 		local st = S.tg_state(tg)
-		S.md_note_limits(tg, low or st.note_low, high or st.note_high, st.note_shift)
+		S.note_limits(tg, low or st.note_low, high or st.note_high, st.note_shift)
 	end
 
 	local function learn_key(_, key, velocity)
@@ -41,7 +41,7 @@ function M.install(H, E)
 		if not l or velocity == 0 then return end
 		learning = nil
 		hooks.off("midi.note_on", learn_key)
-		if s.parent ~= l.parent or s.item ~= l.item or stack_tg(2) ~= l.tg then
+		if s.parent ~= l.parent or s.item ~= l.item or this_tg() ~= l.tg then
 			return			-- the menu moved on: the note plays
 		end
 		local tg = l.tg
@@ -68,7 +68,7 @@ function M.install(H, E)
 	end
 
 	function H.notes(event)
-		local tg = stack_tg(2)
+		local tg = this_tg()
 		if s.parameter == "split" then
 			if event == Select then
 				if learning then
@@ -114,7 +114,7 @@ function M.install(H, E)
 				    note_offset = st.note_offset }
 			t[n[1]] = v
 			if n[1]:match("^note_[lhs]") then
-				S.md_note_limits(tg, t.note_low, t.note_high, t.note_shift)
+				S.note_limits(tg, t.note_low, t.note_high, t.note_shift)
 			else
 				S.note_filter(tg, t.note_every, t.note_offset)
 			end

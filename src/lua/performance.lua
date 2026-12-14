@@ -42,23 +42,20 @@ local st = {
 	actual_bank = 1,	-- the bank of the current performance
 	perfs = { names = {}, files = {}, last = 0 },	-- the bank's performances
 	actual = 1,		-- the current performance (from 1)
-	path = nil,		-- its file (m_Properties), set when selected
+	path = nil,		-- its file, set when selected
 	new_name = "",		-- name for the next "save as new"
-	bank_msb = 0,		-- performance select channel: bank MSB
-	voice_bank = 1,		-- and the bank selected with it
+	select_channel = Disabled,	-- program changes on it select performances
+	bank_msb = 0,		-- its bank MSB
+	chosen_bank = 1,	-- the bank chosen with it, or in the menus
 }
 M.state = st
 
--- Requests waiting for M.tick()
-local req = {
-	save = false, save_default = false, save_new = false,
-	bank = false, bank_id = 0, first = false,
-	select = false, select_id = 0,
-	delete = false, delete_id = 0,
-	apply = nil,		-- a table to apply (M.apply_table)
-	writes = {},		-- { path, text, done }: files to write (M.write_file)
-}
-M.requests = req
+-- Requests waiting for M.tick(): [kind] = the latest one's argument (a
+-- second request of a kind replaces the first), but writes, a list of
+-- { path, text, done } done in turn (M.write_file). M.Requests: the
+-- kinds, in the order they are done.
+local pending = { write = {} }
+local first = false		-- the bank's first performance after a bank select (M.first)
 
 local job = nil			-- the coroutine of the request being done
 
@@ -128,22 +125,24 @@ local booted = false		-- the first performance applied (a boot mark)
 
 function M.busy()
 	if job or startup then return true end
-	return req.save or req.save_new or req.bank or req.first
-	       or req.select or req.delete or req.apply ~= nil or #req.writes > 0
+	if first or #pending.write > 0 then return true end
+	for kind in pairs(pending) do
+		if kind ~= "write" then return true end
+	end
+	return false
 end
 
 ---------------------------------------------------------------------------
 -- Requests
 
--- SetNewPerformance
 local function request_select(id)
 	strace("perf_set id=%u", id)
-	req.select, req.select_id = true, id
+	pending.select = id
 end
 
 local function request_bank(id)
 	strace("perf_bank_set id=%u", id)
-	req.bank, req.bank_id = true, id
+	pending.bank = id
 end
 
 function M.select(id)
@@ -156,75 +155,76 @@ end
 
 -- Load the bank's first performance after the next bank select
 function M.first()
-	req.first = true
+	first = true
 end
 
--- SavePerformance: to the current file, or as the default performance
+-- Saves the performance: to its file, or as the default performance
 function M.save_as(default)
 	if not st.banks then return false end
-	req.save, req.save_default = true, default and true or false
+	pending.save = default and true or false
 	return true
 end
 
--- SetNewPerformanceName then SavePerformanceNewFile
+-- Saves the performance as a new file of the bank, named name
 function M.save_new(name)
 	strace("perf_name name=%s", name)
 	-- trailing spaces off (all spaces: "")
 	st.new_name = name:match("^(.-) *$")
 	-- a failed request cancels a waiting one
-	req.save_new = st.banks ~= nil and st.perfs.last < perf.PerBank
-	return req.save_new
+	pending.save_new = (st.banks ~= nil and st.perfs.last < perf.PerBank) or nil
+	return pending.save_new ~= nil
 end
 
 function M.delete(id)
 	strace("perf_delete id=%u", id)
 	if valid(id) and st.banks then
-		req.delete, req.delete_id = true, id
+		pending.delete = id
 		return true
 	end
 	return false
 end
 
--- Performance select channel (midi.lua): bank MSB and LSB, program change
--- (MIDI data, from 0: bank MSB * 128 + LSB + 1, program + 1).
-local function constrain(v, lo, hi)
-	return v < lo and lo or (v > hi and hi or v)
+-- The performance select channel (performance.select_channel): MIDI's
+-- program changes on it select performances, and its bank select chooses
+-- the bank (MIDI data, from 0: bank MSB * 128 + LSB + 1, program + 1)
+function M.select_channel()
+	return st.select_channel
 end
 
--- A performance bank (from 1); also the performance bank global parameter
--- (synth.lua)
-local function bank_perf(b)
+local clamp = require("util").clamp
+
+-- Chooses a performance bank (from 1), as MIDI or the menus do: the
+-- bank is listed (and its first performance loaded, after M.first())
+function M.choose_bank(b)
 	strace("bank_perf bank=%u", b)
-	b = constrain(b, 1, 16384)
 	if bank_valid(b) then
-		st.voice_bank = b
+		st.chosen_bank = b
 		request_bank(b)
 		S.parameter_changed()
 	end
 end
 
-M.bank_perf = bank_perf
+-- The bank last chosen
+function M.chosen_bank()
+	return st.chosen_bank
+end
 
 function M.bank_msb(v)
 	strace("bank_msb_perf msb=%u", v)
-	st.bank_msb = constrain(v, 0, 127)
+	st.bank_msb = clamp(v, 0, 127)
 end
 
 function M.bank_lsb(v)
 	strace("bank_lsb_perf lsb=%u", v)
-	bank_perf(st.bank_msb * 128 + constrain(v, 0, 127) + 1)
-end
-
-local function program(pgm)
-	strace("program_perf pgm=%u", pgm)
-	if S.global_get("performance_select_channel") ~= Disabled then
-		if valid(pgm + 1) then request_select(pgm + 1) end
-		S.parameter_changed()
-	end
+	M.choose_bank(st.bank_msb * 128 + clamp(v, 0, 127) + 1)
 end
 
 function M.program(pgm)
-	program(pgm)
+	strace("program_perf pgm=%u", pgm)
+	if st.select_channel ~= Disabled then
+		if valid(pgm + 1) then request_select(pgm + 1) end
+		S.parameter_changed()
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -273,6 +273,42 @@ local function quiet()
 	end
 end
 
+-- The performance's own sections, past its TGs, in the order they are
+-- applied: { name, apply = fn(value in perf.parse's form), gather = fn()
+-- -> that value for saving }. A module or a script may add one (its file
+-- form: perf.Tables or perf.extra_schema, or the performance.load and
+-- performance.save hooks).
+M.Sections = {
+	{ "effects",		-- the settings', with the performance's own values
+	  apply = function(v)
+		for _, name in ipairs(require("fx").apply(v)) do
+			print(("performance: effects.%s: not an effect parameter, or not a value of it: ignored"):format(name))
+		end
+	  end,
+	  gather = function() return require("fx").overrides() end },
+	{ "midi_thru",		-- MIDI thru route 1: the performance's, else the settings'
+	  apply = function(thru)
+		local midi = require "midi"
+		if thru.from ~= "" and thru.to ~= "" then
+			midi.set_thru(1, thru.from, thru.to)
+		else
+			midi.set_thru(1, midi.thru_settings[1][1], midi.thru_settings[1][2])
+		end
+	  end,
+	  gather = function()		-- (if not as the settings have it)
+		local midi = require "midi"
+		local thru, set = midi.thru[1], midi.thru_settings[1]
+		if thru[1] ~= set[1] or thru[2] ~= set[2] then return { from = thru[1], to = thru[2] } end
+		return { from = "", to = "" }
+	  end },
+	{ "tempo",		-- the performance's tempo, else the settings'
+	  apply = function(v) require("tempo").apply(v) end,
+	  gather = function() return require("tempo").saved() end },
+	{ "mod",		-- its modulation (none if it has none)
+	  apply = function(v) require("modmatrix").set(v) end,
+	  gather = function() return require("modmatrix").get() end },
+}
+
 -- A TG's settings (perf.parse's form) into the synthesizer
 local function apply_tg(t, tg)
 	for _, b in ipairs(S.Bindings) do
@@ -298,7 +334,7 @@ local function gather_tg(t)
 	return tg
 end
 
--- LoadPerformanceParameters, one TG per step
+-- Applies a performance (perf.parse's form), one TG per step
 local function apply(p)
 	quiet()
 	for t = 1, N.md_tg_max() do
@@ -306,20 +342,7 @@ local function apply(p)
 		yield("apply TG")
 	end
 
-	-- the effects: the settings', with the performance's own values
-	for _, name in ipairs(require("fx").apply(p.effects)) do
-		print(("performance: effects.%s: not an effect parameter, or not a value of it: ignored"):format(name))
-	end
-	-- MIDI thru route 1: the performance's, else the settings'
-	local midi = require "midi"
-	local thru = p.midi_thru
-	if thru.from ~= "" and thru.to ~= "" then
-		midi.set_thru(1, thru.from, thru.to)
-	else
-		midi.set_thru(1, midi.thru_settings[1][1], midi.thru_settings[1][2])
-	end
-	require("tempo").apply(p.tempo)	-- the performance's tempo, else the settings'
-	require("modmatrix").set(p.mod)	-- its modulation (none if it has none)
+	for _, section in ipairs(M.Sections) do section.apply(p[section[1]]) end
 	if M.fade_ms > 0 then N.md_fade(1, M.fade_ms) end
 	S.display_changed()
 	if not booted then
@@ -368,7 +391,7 @@ local function ensure_playable()
 	for t = 1, N.md_tg_count() do
 		if S.channel(t) ~= Disabled then return end
 	end
-	S.md_midi_channel(1, Omni)
+	S.set(1, "channel", Omni)
 end
 
 -- Loads a performance file and applies it to the TGs. A file that
@@ -419,16 +442,7 @@ local function gather(step)
 		p.tg[t] = gather_tg(t)
 		if step then step() end
 	end
-	p.effects = require("fx").overrides()
-	-- MIDI thru route 1, if not as the settings have it
-	local midi = require "midi"
-	local thru, set = midi.thru[1], midi.thru_settings[1]
-	p.midi_thru = { from = "", to = "" }
-	if thru[1] ~= set[1] or thru[2] ~= set[2] then
-		p.midi_thru.from, p.midi_thru.to = thru[1], thru[2]
-	end
-	p.tempo = require("tempo").saved()
-	p.mod = require("modmatrix").get()
+	for _, section in ipairs(M.Sections) do p[section[1]] = section.gather() end
 	local extra = {}
 	hooks.run("performance.save", p, extra)
 	return p, extra
@@ -446,7 +460,8 @@ end
 -- performance does (a card write can take a long time: one at once could
 -- hold up MIDI, or the watchdog). done(ok), if given, is called after.
 function M.write_file(path, text, done)
-	req.writes[#req.writes + 1] = { path, text, done }
+	local w = pending.write
+	w[#w + 1] = { path, text, done }
 end
 
 -- Applies a performance file's table (M.capture's, or one a script made),
@@ -454,11 +469,11 @@ end
 -- the current performance's file. Returns false if it is not a table.
 function M.apply_table(root)
 	if type(root) ~= "table" then return false end
-	req.apply = root
+	pending.apply = root
 	return true
 end
 
--- DoSavePerformance: the synthesizer's settings into the file
+-- The synthesizer's settings into the performance's file
 local function do_save(default)
 	local tg_count = N.md_tg_count()
 	local p, extra = gather(function() yield("gather TG") end)
@@ -473,8 +488,8 @@ local function do_save(default)
 	return write_file(st.path, text)
 end
 
--- CreateNewPerformanceFile, then SavePerformance (which only asks for the
--- save: it is done after the requests already passed)
+-- A new file for the performance, then a save to it (asked for: done after
+-- the requests already waiting)
 local function do_save_new()
 	if not st.banks then return false end
 	local last = st.perfs.last
@@ -500,11 +515,11 @@ local function do_save_new()
 	st.perfs.last = id
 	st.actual = id
 	st.path = path
-	req.save, req.save_default = true, false
+	pending.save = false		-- (to its file)
 	return true
 end
 
--- DeletePerformance, then load the bank's first performance
+-- Deletes a performance's file, then loads the bank's first performance
 local function do_delete(id)
 	if not st.banks then return false end
 	if st.bank == 1 and id == 1 then return false end	-- the default
@@ -526,77 +541,73 @@ local function do_delete(id)
 	return load_current()
 end
 
-local function do_bank()
-	req.bank = false
-	if not bank_valid(req.bank_id) then
-		print(("performance: no bank %d"):format(req.bank_id))
-		req.first = false
+local function do_bank(id)
+	if not bank_valid(id) then
+		print(("performance: no bank %d"):format(id))
+		first = false
 		return
 	end
-	set_bank(req.bank_id)
-	if not req.select and req.first then
-		-- DoSetFirstPerformance
-		local id = 1
+	set_bank(id)
+	if pending.select == nil and first then
+		local p = 1
 		for i = 1, perf.PerBank do
-			if valid(i) then id = i break end
+			if valid(i) then p = i break end
 		end
-		request_select(id)
-		req.first = false
+		request_select(p)
+		first = false
 	end
 end
 
-local function do_select()
-	-- done (or failed) once; a new select meanwhile sets req.select again
-	local id = req.select_id
-	req.select = false
+local function do_select(id)	-- (a select asked meanwhile is done after)
 	set_performance(id)
 	load_current()
 end
 
--- The next request, in the order above
+local function do_write(w)
+	local ok = write_file(w[1], w[2])
+	if not ok then print(("performance: %s: cannot be written"):format(w[1])) end
+	if w[3] then w[3](ok) end
+end
+
+local function do_apply(root)
+	local p, _, warnings = perf.parse(root, N.md_tg_max(), function() yield("parse TG") end)
+	if #warnings > 0 then
+		print(("performance: a table: not valid, the default used: %s")
+			:format(table.concat(warnings, ", ")))
+	end
+	hooks.run("performance.load", p, root)
+	apply(p)
+	ensure_playable()
+end
+
+-- The kinds of request, in the order they are done: { kind, fn(argument) }
+-- (a bank select before a performance select: the performance is then
+-- the new bank's)
+M.Requests = {
+	{ "write", do_write },
+	{ "apply", do_apply },
+	{ "save", do_save },		-- (true: as the default performance)
+	{ "save_new", do_save_new },
+	{ "bank", do_bank },
+	{ "select", do_select },
+	{ "delete", do_delete },
+}
+
+-- The next request: the start-up performance, then by M.Requests
 local function next_job()
 	if startup then
 		startup = false
 		return load_current
 	end
-	if #req.writes > 0 then
-		local w = table.remove(req.writes, 1)
-		return function()
-			local ok = write_file(w[1], w[2])
-			if not ok then print(("performance: %s: cannot be written"):format(w[1])) end
-			if w[3] then w[3](ok) end
+	for _, r in ipairs(M.Requests) do
+		local kind, fn = r[1], r[2]
+		local arg = pending[kind]
+		if kind == "write" then
+			arg = #arg > 0 and table.remove(arg, 1) or nil
+		else
+			pending[kind] = nil
 		end
-	end
-	if req.apply then
-		local root = req.apply
-		req.apply = nil
-		return function()
-			local p, _, warnings = perf.parse(root, N.md_tg_max(),
-							  function() yield("parse TG") end)
-			if #warnings > 0 then
-				print(("performance: a table: not valid, the default used: %s")
-					:format(table.concat(warnings, ", ")))
-			end
-			hooks.run("performance.load", p, root)
-			apply(p)
-			ensure_playable()
-		end
-	end
-	if req.save then
-		req.save = false
-		local default = req.save_default
-		return function() do_save(default) end
-	elseif req.save_new then
-		req.save_new = false
-		return do_save_new
-	elseif req.bank then
-		return do_bank
-	elseif req.select and not req.bank then
-		return do_select
-	elseif req.delete then
-		req.delete = false
-		local id = req.delete_id
-		return function() do_delete(id) end
+		if arg ~= nil then return function() return fn(arg) end end
 	end
 end
 
@@ -644,15 +655,14 @@ function M.start(cfg)
 	end
 	set_performance(1)
 	M.fade_ms = cfg.performance.fade_ms
+	st.select_channel = cfg.performance.select_channel
 end
 
 -- The settings this module applies at once when they change (config.set)
 local on_change = require("config").on_change
 on_change("performance.select_channel", function(cfg)
-	local synth = require "synth"
-	synth.global_set("performance_select_channel", cfg.performance.select_channel)
+	st.select_channel = cfg.performance.select_channel
 end)
-on_change("performance.select_to_load", function() end)	-- the menus read it as they go
 on_change("performance.fade_ms", function(cfg) M.fade_ms = cfg.performance.fade_ms end)
 
 return M

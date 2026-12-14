@@ -8,8 +8,10 @@
 --
 -- On bare metal ffi.C cannot find symbols (there is no dlopen), so the
 -- kernel hands over a table _NATIVE { cdef = "...", { name, pointer, type },
--- test = { ... } }. native.test holds the functions only tests and the
--- console's debug commands use (md_test_*, md_net_test_link).
+-- test = { ... }, constants = { ... } }. native.test holds the functions
+-- only tests and the console's debug commands use (md_test_*,
+-- md_net_test_link); native.constants the numbers Lua must agree with C++
+-- on, by C++'s names (TraceSynth, MaxSysEx, ChannelOmni, ...).
 
 local ffi = require "ffi"
 
@@ -17,7 +19,7 @@ local api = assert(rawget(_G, "_NATIVE"), "no native API (not running on MiniDex
 
 ffi.cdef(api.cdef)
 
-local M = { test = {} }		-- test: the functions only tests use
+local M = { test = {}, constants = api.constants or {} }
 for _, f in ipairs(api) do
 	M[f[1]] = ffi.cast(f[3], f[2])
 end

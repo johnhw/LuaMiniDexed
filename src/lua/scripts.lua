@@ -21,7 +21,7 @@
 -- skipped. The console command "script" lists, loads and unloads them.
 --
 --   scripts.load(name, source)    load (or replace) a script from a string
---   scripts.load_file(name)       ... from M.Dir .. name .. ".lua"
+--   scripts.load_file(name)       ... from M.Dir .. "/" .. name .. ".lua"
 --   scripts.unload(name)
 --   scripts.store(name, source)   write it to M.Dir; scripts.delete(name)
 --   scripts.load_all()            every script in M.Dir
@@ -61,7 +61,7 @@ local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 
 local M = {}
 
-M.Dir = "SD:/lua/scripts/"
+M.Dir = "SD:/lua/scripts"		-- (a directory: no "/" at the end, as every Dir)
 M.MaxSize = 65536		-- the largest script accepted over SysEx
 M.Compile = false		-- true: the JIT may compile scripts (then the
 				-- watchdog cannot stop one that hangs)
@@ -88,15 +88,9 @@ function M.is_loaded(name)
 	return name ~= nil and loaded[name] ~= nil
 end
 
--- Everything a script hooked in or started goes with it
-local function release(name)
-	hooks.remove_owner(name)
-	require("sched").cancel_owner(name)
-	require("tempo").cancel_owner(name)
-	require("modmatrix").remove_owner(name)
-	require("curves").stop_owner(name)
-	require("actions").remove_owner(name)
-end
+-- Everything a script hooked in or started goes with it (each module's
+-- release: hooks.on_release)
+local release = hooks.release
 
 function M.unload(name)
 	local s = loaded[name]
@@ -151,7 +145,7 @@ function M.load(name, source, from)
 end
 
 local function path_of(name)
-	return M.Dir .. name .. ".lua"
+	return M.Dir .. "/" .. name .. ".lua"
 end
 
 function M.load_file(name)
@@ -166,8 +160,8 @@ end
 -- The names of the scripts in M.Dir, sorted
 function M.files()
 	local names = {}
-	if not lfs.attributes(M.Dir:sub(1, -2)) then return names end
-	for file in lfs.dir(M.Dir:sub(1, -2)) do
+	if not lfs.attributes(M.Dir) then return names end
+	for file in lfs.dir(M.Dir) do
 		local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
 		if name and valid_name(name) then names[#names + 1] = name end
 	end
@@ -195,7 +189,7 @@ end
 
 function M.store(name, source)
 	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
-	mkdirs(M.Dir)
+	mkdirs(M.Dir .. "/")
 	local f, err = io.open(path_of(name), "wb")
 	if not f then return nil, err end
 	local ok, werr = f:write(source)

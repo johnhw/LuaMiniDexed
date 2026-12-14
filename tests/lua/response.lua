@@ -111,7 +111,7 @@ function M.run(log)
 	for i, path in ipairs(Switches) do switches[i] = synth.get(1, path) end
 	synth.set(1, "mod_wheel.range", 99)
 	for i, path in ipairs(Switches) do synth.set(1, path, i == 1) end	-- to pitch only
-	N.md_tg_control(1, midi.Control.modwheel, 127)
+	N.md_tg_control(1, midi.Control.mod_wheel, 127)
 	N.md_tg_control(1, midi.Control.refresh, 0)
 	wait_ms(10)
 	local function pitch_mod() return bit.rshift(N.test.md_test_tg_modulation(1), 16) end
@@ -123,7 +123,7 @@ function M.run(log)
 	response.set(1, "mod_wheel", "linear")
 	wait_ms(10)
 	check(pitch_mod() == full, "linear again")
-	N.md_tg_control(1, midi.Control.modwheel, 0)
+	N.md_tg_control(1, midi.Control.mod_wheel, 0)
 	N.md_tg_control(1, midi.Control.refresh, 0)
 	synth.set(1, "mod_wheel.range", range)
 	for i, path in ipairs(Switches) do synth.set(1, path, switches[i]) end

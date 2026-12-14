@@ -41,8 +41,8 @@ function M.run(log)
 	local buf = ffi.new("uint8_t[156]")
 	local round, dumps = 0, 0
 	for i = 0, 31 do
-		synth.md_bank_select(1, 1)
-		synth.md_program(1, i)
+		synth.bank_select(1, 1)
+		synth.program_change(1, i)
 		N.md_tg_voice(1, buf)
 		local v = ffi.new("uint8_t[156]")
 		ffi.copy(v, buf, 156)
@@ -118,9 +118,9 @@ function M.run(log)
 	check(p.tg[1].voice_data == table.concat(hex, " "), "performance: a voice table as hex")
 	check(p.tg[2].voice_data == "" and #warnings == 1, "performance: a bad one warned")
 
-	synth.md_bank_select(1, bank1)
+	synth.bank_select(1, bank1)
 	synth.voice_select(1, voice1)
-	synth.md_voice_load(1, saved)
+	synth.voice_load(1, saved)
 	log(("%d failed checks"):format(failed))
 	log("hash " .. h:hex())
 	return failed == 0

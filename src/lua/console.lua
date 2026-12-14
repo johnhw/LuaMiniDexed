@@ -17,7 +17,7 @@ local midi = require "midi"
 
 local M = {}
 
-M.ScriptDir = "SD:/test/"	-- where command files and .syx files are, unless a path is given
+M.ScriptDir = "SD:/test"	-- where command files and .syx files are, unless a path is given
 M.DefaultMIDIDevice = "umidi1"	-- inject's device when none is named
 
 local readbuf = ffi.new("uint8_t[256]")
@@ -41,8 +41,13 @@ local function queue(lines, at_front)
 	end
 end
 
+-- A file's path: NAME relative to M.ScriptDir, unless it names a device
+local function script_path(name)
+	return name:find(":") and name or M.ScriptDir .. "/" .. name
+end
+
 local function read_script(name)
-	local path = name:find(":") and name or M.ScriptDir .. name
+	local path = script_path(name)
 	local f, err = io.open(path, "r")
 	if not f then return nil, err end
 	local lines = {}
@@ -51,8 +56,45 @@ local function read_script(name)
 	return lines, path
 end
 
--- Commands: name -> { function(args, line), "usage", "description" }
+-- Commands: name -> { function(args, line), "usage", "description" }. A
+-- command returns nothing, or nil and an error; nil and Usage: its usage.
 local commands = {}
+local Usage = {}
+
+-- args[first..] as hex bytes: a uint8_t array and its length, or nil and
+-- an error
+local function hex_bytes(args, first)
+	local n = #args - first + 1
+	if n < 1 then return nil, "no bytes" end
+	local bytes = ffi.new("uint8_t[?]", n)
+	for i = first, #args do
+		local b = tonumber(args[i], 16)
+		if not b or b > 255 then return nil, "not a hex byte: " .. args[i] end
+		bytes[i - first] = b
+	end
+	return bytes, n
+end
+
+-- Bytes into an input (inject: a native, 0 if there is no such input;
+-- extra: its last argument, if it takes one), then handled at once, as the
+-- device's IRQ would have been followed by the next tick: the next
+-- command finds it done
+local function inject(fn, device, bytes, n, extra, what)
+	local r = extra == nil and fn(device, bytes, n) or fn(device, bytes, n, extra)
+	if r == 0 then return nil, ("no %s %s"):format(what, device) end
+	events.drain()
+	return true
+end
+
+-- A Lua value from text (false, 12, "i2s", { ... }), with no globals
+local function lua_value(text, name)
+	local chunk, err = loadstring("return " .. text, "=" .. name)
+	if not chunk then return nil, err end
+	setfenv(chunk, {})
+	local ok, v = pcall(chunk)
+	if not ok then return nil, v end
+	return v
+end
 
 local function words(s)
 	local t = {}
@@ -76,7 +118,7 @@ end, "TEXT", "write TEXT to the log" }
 commands.log = { function(args)
 	local logging = require "logging"
 	if args[1] == "save" then
-		local path = args[2] or "SD:/minidexed.log"
+		local path = args[2] or require("logging").File
 		local ok, err = logging.save(path)
 		if not ok then return nil, err end
 		return log("log: written to %s", path)
@@ -97,7 +139,7 @@ commands.demo = { function(args)
 		local ok, err = demo.start(tonumber(args[2]), tonumber(args[3]))
 		if not ok then return log("%s", err) end
 	else
-		return log("demo: on [CHANNEL [MS]] or off")
+		return nil, Usage
 	end
 	log("demo: %s", demo.running() and "on" or "off")
 end, "[on [CHANNEL [MS]]|off]", "the demo: a C major scale until a note on arrives" }
@@ -108,26 +150,15 @@ commands.midi = { function(args)
 	if args[1] and not args[1]:match("^%x%x?$") then
 		device, first = args[1], 2
 	end
-	local n = #args - first + 1
-	if n < 1 then return nil, "no bytes" end
-	local bytes = ffi.new("uint8_t[?]", n)
-	for i = first, #args do
-		local b = tonumber(args[i], 16)
-		if not b or b > 255 then return nil, "not a hex byte: " .. args[i] end
-		bytes[i - first] = b
-	end
-	if native.md_midi_inject(device, bytes, n, 0) == 0 then
-		return nil, "no MIDI device " .. device
-	end
-	-- Handle it now, as the device's IRQ would have been followed by the
-	-- next tick: the next command must find it done
-	events.drain()
+	local bytes, n = hex_bytes(args, first)
+	if not bytes then return nil, n end
+	return inject(native.md_midi_inject, device, bytes, n, 0, "MIDI device")
 end, "[DEVICE] HEX...", "inject a MIDI message (default device: console.DefaultMIDIDevice)" }
 
 commands.sysex = { function(args)
 	local name, device = args[1], args[2] or M.DefaultMIDIDevice
-	if not name then return nil, "usage: sysex FILE [DEVICE]" end
-	local path = name:find(":") and name or M.ScriptDir .. name
+	if not name then return nil, Usage end
+	local path = script_path(name)
 	local f, err = io.open(path, "rb")
 	if not f then return nil, err end
 	local data = f:read("*a")
@@ -136,18 +167,16 @@ commands.sysex = { function(args)
 	for msg in data:gmatch("\240[^\240\247]*\247") do
 		local buf = ffi.new("uint8_t[?]", #msg)
 		ffi.copy(buf, msg, #msg)
-		if native.md_midi_inject(device, buf, #msg, 0) == 0 then
-			return nil, "no MIDI device " .. device
-		end
-		events.drain()
+		local ok, err = inject(native.md_midi_inject, device, buf, #msg, 0, "MIDI device")
+		if not ok then return nil, err end
 		count = count + 1
 	end
 	log("sysex: %d messages from %s", count, path)
-end, "FILE [DEVICE]", "inject the SysEx messages of a .syx file (relative to console.ScriptDir, SD:/test/)" }
+end, "FILE [DEVICE]", "inject the SysEx messages of a .syx file (relative to console.ScriptDir, SD:/test)" }
 
 commands.wait = { function(args)
 	local ms = tonumber(args[1])
-	if not ms then return nil, "usage: wait MS" end
+	if not ms then return nil, Usage end
 	resume_at = clock_us() + ms * 1000
 end, "MS", "wait before running the next command" }
 
@@ -158,7 +187,7 @@ commands.trace = { function(args)
 	end
 	local on = args[2] ~= "off"
 	return trace.enable(args[1], on)
-end, "[CATEGORY|all [on|off]]", "switch trace lines on or off (synth midi lcd menu event)" }
+end, "[CATEGORY|all [on|off]]", "switch trace lines on or off (CATEGORY: trace.categories)" }
 
 commands.stats = { function()
 	local devices = {}
@@ -208,7 +237,7 @@ commands.tempo = { function(args)
 	elseif what == "start" or what == "stop" or what == "continue" then
 		if not tempo[what]() then return nil, "the MIDI clock drives the beat" end
 	elseif what then
-		return nil, "usage: tempo [BPM|start|stop|continue]"
+		return nil, Usage
 	end
 	log("tempo: %.1f bpm, %s, beat %.2f, %s, %d tasks", tempo.bpm(), tempo.source(),
 	    tempo.beat(), tempo.running() and "running" or "stopped", #tempo.list())
@@ -235,14 +264,11 @@ commands.mod = { function(args, rest)
 		if not ok then return nil, err end
 	elseif what == "set" then
 		-- mod set { routes = { ... } }: a Lua table, as a performance has it
-		local chunk, err = loadstring("return " .. rest:gsub("^%s*set%s*", ""), "=mod")
-		if not chunk then return nil, err end
-		setfenv(chunk, {})
-		local ok, m = pcall(chunk)
-		if not ok then return nil, m end
+		local m, err = lua_value((rest:gsub("^%s*set%s*", "")), "mod")
+		if type(m) ~= "table" then return nil, err or "not a table" end
 		for _, w in ipairs(modmatrix.set(m)) do log("mod: %s: ignored", w) end
 	elseif what then
-		return nil, "usage: mod [clear | add SOURCE TARGET [DEPTH [TG]] | lfo N SHAPE HZ|BEATSb | lfo N off | set TABLE]"
+		return nil, Usage
 	end
 	local datafile = require "datafile"
 	for i, r in ipairs(modmatrix.routes()) do
@@ -261,39 +287,23 @@ commands.mod = { function(args, rest)
 		log("mod target %s%s: %s (setting %.3f)", t[1], t[2] and (" TG" .. t[2]) or "",
 		    t[3] and ("%.3f"):format(t[3]) or "-", t[4] or 0)
 	end
-end, "[clear|add SOURCE TARGET [DEPTH [TG]]|lfo N SHAPE HZ|BEATSb|set TABLE]",
+end, "[clear|add SOURCE TARGET [DEPTH [TG]]|lfo N SHAPE HZ|BEATSb|lfo N off|set TABLE]",
    "the modulation matrix (modmatrix.lua): its routes and what they move" }
 
 commands.raw = { function(args)
 	local device = args[1]
-	if not device or not args[2] then return nil, "usage: raw DEVICE HEX..." end
-	local n = #args - 1
-	local bytes = ffi.new("uint8_t[?]", n)
-	for i = 2, #args do
-		local b = tonumber(args[i], 16)
-		if not b or b > 255 then return nil, "not a hex byte: " .. args[i] end
-		bytes[i - 2] = b
-	end
-	if native.md_midi_inject_raw(device, bytes, n) == 0 then
-		return nil, "no raw input on device " .. device
-	end
-	events.drain()
+	if not device or not args[2] then return nil, Usage end
+	local bytes, n = hex_bytes(args, 2)
+	if not bytes then return nil, n end
+	return inject(native.md_midi_inject_raw, device, bytes, n, nil, "raw input on device")
 end, "DEVICE HEX...", "inject raw input: serial MIDI bytes (ttyS1), a key report (ukbd1)" }
 
 commands.packet = { function(args)
 	local device, cable = args[1], tonumber(args[2] or "")
-	if not cable or not args[3] then return nil, "usage: packet DEVICE CABLE HEX..." end
-	local n = #args - 2
-	local bytes = ffi.new("uint8_t[?]", n)
-	for i = 3, #args do
-		local b = tonumber(args[i], 16)
-		if not b or b > 255 then return nil, "not a hex byte: " .. args[i] end
-		bytes[i - 3] = b
-	end
-	if native.md_midi_inject_packet(device, bytes, n, cable) == 0 then
-		return nil, "no packet input on device " .. device
-	end
-	events.drain()
+	if not cable or not args[3] then return nil, Usage end
+	local bytes, n = hex_bytes(args, 3)
+	if not bytes then return nil, n end
+	return inject(native.md_midi_inject_packet, device, bytes, n, cable, "packet input on device")
 end, "DEVICE CABLE HEX...", "inject a USB MIDI packet's bytes (umidi1)" }
 
 commands.menu = { function(args, rest)
@@ -321,7 +331,7 @@ commands.encoder = { function(args)
 	local slot = tonumber(args[1]) or 0
 	local i = tonumber(args[1]) and 2 or 1
 	local levels = Detents[args[i] or ""]
-	if not levels then return nil, "usage: encoder [SLOT] cw|ccw [COUNT]" end
+	if not levels then return nil, Usage end
 	local feed = native.test.md_test_control_encoder
 	if not encoder_rest[slot] then
 		feed(slot, 1, 1)	-- QEMU's pins read low: start at rest
@@ -336,7 +346,7 @@ end, "[SLOT] cw|ccw [COUNT]", "turn a controls encoder (default slot 0, the menu
 commands.pin = { function(args)
 	local pin, level = tonumber(args[1]), args[2]
 	if not pin or not (level == "0" or level == "1" or level == "off") then
-		return nil, "usage: pin PIN 0|1|off"
+		return nil, Usage
 	end
 	require("ui").force(pin, tonumber(level))
 end, "PIN 0|1|off", "a GPIO input's level as the buttons see it (0: pressed; off: the pin's own)" }
@@ -356,7 +366,7 @@ end, "[reset]", "note latency of the notes Lua played" }
 
 commands.gen = { function(args)
 	local device, ms, count = args[1], tonumber(args[2]), tonumber(args[3])
-	if not (device and ms and count) then return nil, "usage: gen DEVICE MS COUNT" end
+	if not (device and ms and count) then return nil, Usage end
 	if native.test.md_test_midi_gen(device, ms, count) == 0 then
 		return nil, "a generator is still running"
 	end
@@ -381,7 +391,7 @@ commands.perf = { function(args)
 		if args[2] == "reset" then performance.step_us = {} end
 		return
 	elseif what then
-		return nil, "usage: perf [load N|bank N|save|stats [reset]]"
+		return nil, Usage
 	end
 	if not what then
 		log("performances: bank %d, performance %d%s", performance.bank(),
@@ -392,18 +402,18 @@ end, "[load N|bank N|save|stats [reset]]",
 
 commands.synth = { function(args)
 	local synth = require "synth"
-	if args[1] ~= "dump" then return nil, "usage: synth dump" end
+	if args[1] ~= "dump" then return nil, Usage end
 	for _, line in ipairs(synth.dump()) do log("dump %s", line) end
 end, "dump", "the TG and global state, and the engine's" }
 
 commands.net = { function(args)
 	if args[1] == "link" then	-- tests: force the link state seen
 		local state = ({ down = 0, up = 1, real = -1 })[args[2]]
-		if not state then return nil, "usage: net link down|up|real" end
+		if not state then return nil, Usage end
 		require("native").test.md_net_test_link(state)
 		return
 	elseif args[1] then
-		return nil, "usage: net [link down|up|real]"
+		return nil, Usage
 	end
 	local started, init, ready, ip = require("net").status()
 	log("net: %s, services %s, %s%s", started and "started" or "not started",
@@ -431,13 +441,9 @@ commands.set = { function(args, rest)
 		return
 	end
 	local value
-	if text ~= "default" then		-- a Lua value: false, 12, "i2s", { ... }
-		local chunk, err = loadstring("return " .. text, "=value")
-		if not chunk then return nil, err end
-		setfenv(chunk, {})
-		local ok, v = pcall(chunk)
-		if not ok then return nil, v end
-		if v == nil then return nil, text .. " is not a value (a string needs quotes; default: the file's)" end
+	if text ~= "default" then
+		local v, err = lua_value(text, "value")
+		if v == nil then return nil, err or text .. " is not a value (a string needs quotes; default: the file's)" end
 		value = v
 	end
 	local how, err = config.set(path, value)
@@ -484,10 +490,10 @@ commands.script = { function(args)
 		for _, n in ipairs(scripts.list()) do scripts.unload(n) end
 		scripts.load_all()
 	else
-		return nil, "usage: script [list|load NAME|unload NAME|delete NAME|reload]"
+		return nil, Usage
 	end
 end, "[list|load NAME|unload NAME|delete NAME|reload]",
-   "user scripts (" .. "SD:/lua/scripts/)" }
+   "user scripts (scripts.Dir)" }
 
 commands.hooks = { function()
 	local list = require("hooks").list()
@@ -501,15 +507,15 @@ commands.hooks = { function()
 end, "", "the hook points in use and their handlers" }
 
 commands.run = { function(args)
-	if not args[1] then return nil, "usage: run FILE" end
+	if not args[1] then return nil, Usage end
 	local lines, err = read_script(args[1])
 	if not lines then return nil, err end
 	queue(lines, true)
-end, "FILE", "run a command file (relative to console.ScriptDir, SD:/test/)" }
+end, "FILE", "run a command file (relative to console.ScriptDir, SD:/test)" }
 
 commands.test = { function(args)
 	local name = args[1]
-	if not name then return nil, "usage: test NAME" end
+	if not name then return nil, Usage end
 	local ok, test = pcall(require, "tests." .. name)
 	if not ok then return nil, test end
 	local start = clock_us()
@@ -523,13 +529,13 @@ commands.test = { function(args)
 end, "NAME", "run the test SD:/lua/tests/NAME.lua" }
 
 commands.reset = { function(args)
-	if args[1] and args[1] ~= "safe" then return nil, "usage: reset [safe]" end
+	if args[1] and args[1] ~= "safe" then return nil, Usage end
 	native.md_system_reset(args[1] == "safe" and 1 or 0)
 end, "[safe]", "full reset: Lua starts again (safe: without the SD card's Lua files)" }
 
 commands.watchdog = { function(args)
 	local on = ({ on = 1, off = 0 })[args[1] or ""]
-	if not on then return nil, "usage: watchdog on|off" end
+	if not on then return nil, Usage end
 	native.md_watchdog_enable(on)
 end, "on|off", "the Lua watchdog (see lua.watchdog_stop)" }
 
@@ -558,15 +564,27 @@ function M.execute(line)
 	native.md_trace_flush()		-- the trace lines of this command, before the next
 	if not ok then
 		log("%s: %s", name, tostring(result))
+	elseif result == nil and err == Usage then
+		log("usage: %s %s", name, command[2])
 	elseif result == nil and err then
 		log("%s: %s", name, err)
 	end
 end
 
--- Adds a command: fn(args, rest) returns nothing, or nil and an error message
+-- Adds a command: fn(args, rest) returns nothing, or nil and an error
+-- message (console.Usage: "usage: NAME USAGE"). A script's goes when it
+-- is unloaded (the command it replaced is back).
+M.Usage = Usage
 function M.add(name, fn, usage, description)
-	commands[name] = { fn, usage or "", description or "" }
+	commands[name] = { fn, usage or "", description or "", owner = require("hooks").owner_now(),
+			   replaced = commands[name] }
 end
+require("hooks").on_release("console", function(owner)
+	for name, c in pairs(commands) do
+		while c and c.owner ~= nil and c.owner == owner do c = c.replaced end
+		commands[name] = c
+	end
+end)
 
 function M.start()
 	local lines, path = read_script("boot.cmd")

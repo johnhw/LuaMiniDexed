@@ -48,7 +48,7 @@ local native = require "native"
 local N = native
 local M = {}
 
-M.FlagLog = 2
+local FlagLog = N.constants.FXFlagLog		-- (audio/effect_param.h)
 
 M.DefaultRoute = {
 	{ effect = "chorus", from = "main", to = "main" },
@@ -91,7 +91,7 @@ do
 				id = p, name = ffi.string(info.name),
 				min = tidy(info.min), max = tidy(info.max), default = tidy(info.def),
 				step = tidy(info.step), unit = ffi.string(info.unit),
-				log = bit.band(info.flags, M.FlagLog) ~= 0,
+				log = bit.band(info.flags, FlagLog) ~= 0,
 			}
 			if info.choices ~= nil then
 				param.choices = split(ffi.string(info.choices))

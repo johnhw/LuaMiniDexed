@@ -12,7 +12,7 @@ function M.install(H, E)
 	local Back, StepDown, StepUp = "back", "down", "up"
 	local PressAndStepDown, PressAndStepUp = "press_down", "press_up"
 	local s, S, F = E.s, E.S, E.F
-	local display, item_name, stack_tg, tg_shortcut, edit = E.display, E.item_name, E.stack_tg, E.tg_shortcut, E.edit
+	local display, item_name, this_tg, tg_shortcut, edit = E.display, E.item_name, E.tg, E.tg_shortcut, E.edit
 	local function handle(event) return E.handle(event) end
 	local function flush() return E.flush() end
 	-- Text entry: a new performance's name or the voice name
@@ -53,7 +53,7 @@ function M.install(H, E)
 	function H.text(event)
 		local kind = TextKinds[s.parameter]
 		if not kind then return end
-		local tg = s.parameter == "voice_name" and stack_tg(2) or 1
+		local tg = s.parameter == "voice_name" and this_tg() or 1
 
 		local position = s.input_position
 		local function char_at(i) return s.input_text:byte(i + 1) or 0 end
@@ -91,7 +91,7 @@ function M.install(H, E)
 
 		-- the voice name is written when a character changes, not when viewed
 		if s.parameter == "voice_name" and (event == StepDown or event == StepUp) then
-			S.md_voice_name_set(tg, text)
+			S.set_voice_name(tg, text)
 		end
 
 		-- cursor on and moved to the character: ESC [?25h ESC [2;<column>H

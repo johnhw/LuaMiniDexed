@@ -4,7 +4,16 @@
 --   hooks.off(point, fn_or_name)   remove a handler
 --   hooks.run(point, ...)          call the handlers in order (see below)
 --   hooks.remove_owner(owner)      remove every handler of a script
+--   hooks.on_release(name, fn, reset)  a module's release, fn(owner):
+--                                  what it keeps of a script's goes (its
+--                                  tasks, curves, routes, actions,
+--                                  commands, ...); reset(), if given: all
+--                                  of it (a MIDI reset: midi.ResetSteps)
+--   hooks.resets()                 the modules' resets, { name, fn }
+--   hooks.release(owner)           everything of a script's: its handlers,
+--                                  then each module's release
 --   hooks.watch(point, fn)         fn(point) after the point's list changes
+--   hooks.owner_now()              the script that owns what is made now
 --
 -- opts (or a string, the name):
 --   name   a name, unique for its owner in this point: adding a handler
@@ -33,7 +42,7 @@
 --   midi.cc (channel, controller, value, msg)
 --   midi.program (channel, program, msg)
 --   midi.aftertouch (channel, value, msg)
---   midi.pitchbend (channel, value -8192..8191, msg)
+--   midi.pitch_bend (channel, value -8192..8191, msg)
 --   midi.sysex, midi.system (msg)
 --       after midi.in, by message type (a note on with velocity 0 is a
 --       note off). Channels are 1-16; program 0-127, as sent. msg = { device, data, n, cable },
@@ -68,8 +77,14 @@
 
 local M = {}
 
-M.owner = nil
+M.owner = nil		-- the script being loaded (scripts.lua sets it)
 M.current = nil		-- the owner of the handler running (sched.lua uses it)
+
+-- Whose is what is made now: the script loading, else the one whose
+-- handler, task or menu item is running (nil: MiniDexed's own)
+function M.owner_now()
+	return M.owner or M.current
+end
 
 -- point -> array of { fn, name, owner, order, seq }. An array is never
 -- changed: a change makes a new one, so a run in progress is not upset.
@@ -145,6 +160,32 @@ function M.remove_owner(owner)
 	for _, point in ipairs(points) do
 		local list, removed = filtered(point, function(o) return o.owner == owner end)
 		if removed then set(point, list) end
+	end
+end
+
+-- The modules' releases, { name, fn(owner) }, each added when its module
+-- loads (a module not loaded keeps nothing of a script's)
+local releases = {}
+function M.on_release(name, fn, reset)
+	for _, r in ipairs(releases) do
+		if r[1] == name then r[2], r.reset = fn, reset return end
+	end
+	releases[#releases + 1] = { name, fn, reset = reset }
+end
+
+function M.resets()
+	local list = {}
+	for _, r in ipairs(releases) do
+		if r.reset then list[#list + 1] = { r[1], r.reset } end
+	end
+	return list
+end
+
+function M.release(owner)
+	M.remove_owner(owner)
+	for _, r in ipairs(releases) do
+		local ok, err = pcall(r[2], owner)
+		if not ok then print(("hooks: %s: releasing %s: %s"):format(r[1], tostring(owner), tostring(err))) end
 	end
 end
 

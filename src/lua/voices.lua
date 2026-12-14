@@ -73,6 +73,86 @@ do
 end
 M.Max = maxes			-- [i] = the largest value of unpacked byte i
 
+-- The voice's parameters, one row each, for patch.lua's tables, the menus,
+-- the targets ("tg1.voice.algorithm", "tg1.op3.level": targets.lua) and
+-- MIDI learn: { name, offset, label, kind = , format = , random = }
+--   offset  the byte: an operator's within its OpSize bytes (M.OpEnable:
+--           its bit of the operators on), the voice's own in the voice
+--   label   the menus' name
+--   kind    how patch.lua's tables have it: nil a number (0 to M.Max);
+--           "bool"; "wave", "curve", "mode": a name; "detune": -7..7
+--           (kept 0..14); "plus1": from 1; "transpose": -24..24 (kept
+--           0..48); "eg": one of the rates or levels lists; "on": the
+--           operator's bit
+--   format  how the menus show it (menus.Format); nil: a number
+--   random  the menus' Randomize: { lo, hi }, a value, or fn(random)
+M.OpEnable = M.OpSize		-- (past an operator's bytes)
+M.OpFields = {
+	{ "rate1", 0, "EG Rate 1", kind = "eg", random = { 20, 99 } },
+	{ "rate2", 1, "EG Rate 2", kind = "eg", random = { 20, 99 } },
+	{ "rate3", 2, "EG Rate 3", kind = "eg", random = { 20, 99 } },
+	{ "rate4", 3, "EG Rate 4", kind = "eg", random = { 20, 99 } },
+	{ "level1", 4, "EG Level 1", kind = "eg", random = { 40, 99 } },
+	{ "level2", 5, "EG Level 2", kind = "eg", random = { 40, 99 } },
+	{ "level3", 6, "EG Level 3", kind = "eg", random = { 40, 99 } },
+	{ "level4", 7, "EG Level 4", kind = "eg", random = 0 },
+	{ "breakpoint", 8, "Break Point", format = "breakpoint", random = { 0, 99 } },
+	{ "left_depth", 9, "L Key Depth", random = { 0, 40 } },
+	{ "right_depth", 10, "R Key Depth", random = { 0, 40 } },
+	{ "left_curve", 11, "L Key Scale", kind = "curve", format = "curve", random = { 0, 3 } },
+	{ "right_curve", 12, "R Key Scale", kind = "curve", format = "curve", random = { 0, 3 } },
+	{ "rate_scaling", 13, "Rate Scaling", random = { 0, 4 } },
+	{ "amp_mod_sens", 14, "A Mod Sens.", random = { 0, 1 } },
+	{ "velocity_sens", 15, "K Vel. Sens.", random = { 0, 5 } },
+	{ "level", 16, "Output Level", random = { 60, 99 } },
+	{ "mode", 17, "Osc Mode", kind = "mode", format = "osc_mode",
+	  random = function(r) return r(1, 10) == 1 and 1 or 0 end },		-- mostly ratio
+	{ "coarse", 18, "Freq Coarse", random = { 0, 8 } },
+	{ "fine", 19, "Freq Fine", random = function(r) return r(1, 4) == 1 and r(0, 99) or 0 end },
+	{ "detune", 20, "Osc Detune", kind = "detune", format = "detune", random = { 4, 10 } },
+	{ "on", M.OpEnable, "Enable", kind = "on", format = "on_off", random = 1 },
+}
+M.VoiceFields = {
+	{ "pitch_eg.rate1", 126, "P EG Rate 1", kind = "eg", random = 99 },	-- (the pitch EG flat)
+	{ "pitch_eg.rate2", 127, "P EG Rate 2", kind = "eg", random = 99 },
+	{ "pitch_eg.rate3", 128, "P EG Rate 3", kind = "eg", random = 99 },
+	{ "pitch_eg.rate4", 129, "P EG Rate 4", kind = "eg", random = 99 },
+	{ "pitch_eg.level1", 130, "P EG Level 1", kind = "eg", random = 50 },
+	{ "pitch_eg.level2", 131, "P EG Level 2", kind = "eg", random = 50 },
+	{ "pitch_eg.level3", 132, "P EG Level 3", kind = "eg", random = 50 },
+	{ "pitch_eg.level4", 133, "P EG Level 4", kind = "eg", random = 50 },
+	{ "algorithm", M.Algorithm, "Algorithm", kind = "plus1", format = "algorithm" },
+	{ "feedback", M.Feedback, "Feedback" },
+	{ "osc_sync", 136, "Osc Key Sync", kind = "bool", format = "on_off", random = 1 },
+	{ "lfo.speed", 137, "LFO Speed", random = { 10, 50 } },
+	{ "lfo.delay", 138, "LFO Delay", random = { 0, 40 } },
+	{ "lfo.pitch_depth", 139, "LFO PMD", random = { 0, 10 } },
+	{ "lfo.amp_depth", 140, "LFO AMD", random = { 0, 10 } },
+	{ "lfo.sync", 141, "LFO Sync", kind = "bool", format = "on_off", random = 0 },
+	{ "lfo.wave", 142, "LFO Wave", kind = "wave", format = "lfo_wave", random = { 0, 5 } },
+	{ "pitch_mod_sens", 143, "P Mod Sens.", random = { 0, 3 } },
+	{ "transpose", 144, "Transpose", kind = "transpose", format = "transpose", random = 24 },
+}
+-- The rows by name, and the voice's by offset: M.OpField[name], M.VoiceField[name], M.FieldAt[offset]
+M.OpField, M.VoiceField, M.FieldAt = {}, {}, {}
+for _, f in ipairs(M.OpFields) do M.OpField[f[1]] = f end
+for _, f in ipairs(M.VoiceFields) do M.VoiceField[f[1]] = f; M.FieldAt[f[2]] = f end
+
+-- The DX7 checksum of n bytes of data (a uint8_t pointer, or a string)
+-- from index first (from 0)
+function M.checksum(data, first, n)
+	if type(data) == "string" then data = ffi.cast("const uint8_t *", data) end
+	local sum = 0
+	for i = first, first + n - 1 do sum = sum - data[i] end
+	return band(sum, 0x7F)
+end
+
+-- A field's largest value (the operator mask's bit: 1)
+function M.field_max(f)
+	if f.kind == "on" then return 1 end
+	return maxes[f[2]]		-- (an operator's: OP6's byte, as every operator's)
+end
+
 local voice_buffer = ffi.new("uint8_t[156]")
 
 -- Unpacks the 128-byte voice at offset (0-based) of the string packed into

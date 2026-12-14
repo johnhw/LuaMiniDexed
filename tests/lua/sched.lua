@@ -108,7 +108,7 @@ function M.run(log)
 	step(32000)
 	check(take() == "y@32000", "y ran")
 	check(#s.heap == 1 and s.heap[1].owner == "x", "x's task made by its task is x's")
-	check(s:cancel_owner("x") == 1 and #s.heap == 0, "cancel_owner")
+	check(s:release("x") == 1 and #s.heap == 0, "release")
 
 	s:after(1, note("z")); s:every(1, note("w"))
 	s:cancel_all()

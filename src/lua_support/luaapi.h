@@ -396,9 +396,13 @@ class CLuaAPI
 {
 public:
 	// Stores the table _NATIVE { cdef = "...", { name, pointer, "type" },
-	// ..., test = { the test functions, the same way } } in the Lua state,
-	// for lua/native.lua
+	// ..., test = { the test functions, the same way }, constants = {
+	// name = number, ... } } in the Lua state, for lua/native.lua
 	static void Register (lua_State *L);
+
+	// Sets the synthesizer's constants (synthapi.cpp) in the table on top
+	// of the stack
+	static void SetConstants (lua_State *L);
 
 	// The device md_con_read() reads from (the debug UART), or 0
 	static void SetConsole (CDevice *pDevice);

@@ -48,7 +48,7 @@ function M.take()
 	local tuning = require "tuning"
 	local cp = {
 		performance = require("performance").capture(),
-		master_volume = require("synth").master_volume_step(0),
+		master_volume = require("synth").master_volume(),
 		tune_offset = tuning.offset(),
 		settings = require("config").changes(),
 	}
@@ -78,7 +78,7 @@ function M.restore(cp)
 		if not ok then print("checkpoint: " .. err) end
 	end
 	if type(cp.master_volume) == "number" then
-		synth.master_volume_step(math.floor(cp.master_volume) - synth.master_volume_step(0))
+		synth.set_master_volume(math.floor(cp.master_volume))
 	end
 	if type(cp.tune_offset) == "number" then tuning.offset(cp.tune_offset) end
 	local tunings = type(cp.tunings) == "table" and cp.tunings or {}

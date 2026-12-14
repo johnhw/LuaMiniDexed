@@ -6,7 +6,7 @@
 --   sched.at(us, fn, ...)      run fn(...) once at time us (sched.now())
 --   sched.cancel(task)         or task:cancel(); true if it was pending
 --   sched.now()                microseconds since boot (does not wrap)
---   sched.cancel_owner(name)   every task of a script (scripts.unload)
+--   sched.release(name)   every task of a script (scripts.unload)
 --   sched.cancel_all()         every task (System Reset does this)
 --   sched.list()               the pending tasks, soonest first
 --
@@ -110,7 +110,7 @@ function Sched:add(due, period, fn, ...)
 	local t = setmetatable({
 		sched = self, due = due, period = period, fn = fn,
 		args = { n = select("#", ...), ... }, seq = self.seq,
-		owner = hooks.owner or hooks.current, late = 0,
+		owner = hooks.owner_now(), late = 0,
 	}, Task)
 	local heap = self.heap
 	heap[#heap + 1] = t
@@ -142,7 +142,7 @@ function Sched:cancel(t)
 	return false
 end
 
-function Sched:cancel_owner(owner)
+function Sched:release(owner)
 	local mine = {}
 	for _, t in ipairs(self.heap) do
 		if t.owner == owner then mine[#mine + 1] = t end
@@ -220,10 +220,12 @@ end
 local default = M.new(clock)
 M.default = default
 
-for _, name in ipairs { "now", "after", "every", "at", "cancel", "cancel_owner",
+for _, name in ipairs { "now", "after", "every", "at", "cancel", "release",
 			"cancel_all", "list", "run" } do
 	M[name] = function(...) return default[name](default, ...) end
 end
 M.describe = describe
+
+hooks.on_release("sched", M.release, M.cancel_all)	-- (no delayed note plays after a reset)
 
 return M

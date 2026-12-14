@@ -59,7 +59,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.note_on`, `midi.note_off` | `channel, note, velocity, msg` | Used up |
 | `midi.cc` | `channel, controller, value, msg` | Used up |
 | `midi.program` | `channel, program, msg` | Used up |
-| `midi.pitchbend` | `channel, value (-8192..8191), msg` | Used up |
+| `midi.pitch_bend` | `channel, value (-8192..8191), msg` | Used up |
 | `midi.aftertouch`, `midi.poly_aftertouch` | `channel, [note,] value, msg` | Used up |
 | `midi.sysex`, `midi.system` | `msg` | Used up |
 | `midi.after` | `device, data, n, cable`, after the built-in handling | |
@@ -267,7 +267,18 @@ print(synth.get(1, "volume"))
 
 synth.set(1, "delay_send", 70)     -- TG 1 into the delay
 synth.set(1, "compressor", false)
+
+synth.voice_set(1, "algorithm", 4)       -- TG 1's voice: its fields (voices.lua)
+synth.voice_set(1, "op3.level", 90)      -- operator 3's output level
+print(synth.voice_get(1, "lfo.speed"))
 ```
+
+Everything that can be moved has one name, as `targets.find` resolves it, for a CC
+(`midi.cc`), MIDI learn and the `set:` action: a TG setting (`"cutoff"`), a control
+(`"sustain"`), a voice field (`"voice.algorithm"`, `"op3.level"`), each of these for
+one TG or all (`"tg3.cutoff"`, `"all.cutoff"`), an effect parameter (`"reverb.size"`),
+or a setting (`"performance.select_channel"`). `t.get(tg)` and `t.set(tg, v)` read and
+change it; `targets.cc(t)` gives the function a CC's 0-127 moves it with.
 
 A script can also see what each TG's voices are doing:
 
@@ -388,8 +399,7 @@ for _, e in ipairs(fx.effects) do  -- every effect and parameter
 end
 ```
 
-`synth.chorus(name, value)`, `synth.delay`, `synth.eq`, `synth.reverb` and
-`synth.dattorro` are shorthands for these. The settings file holds every effect's
+The settings file holds every effect's
 default. A performance overrides some of them: `fx.apply(perf.effects)` sets the
 settings' values plus the performance's, and `fx.overrides()` lists what differs.
 
@@ -442,10 +452,9 @@ local slot = curves.play {
 The targets are:
 
 - per TG: `cutoff`, `resonance`, `volume`, `pan`, `reverb_send`, `delay_send`,
-  `pitch_bend` and `tune`;
+  `pitch_bend` and `detune` (the TG settings of the same names);
 - global: `master_volume`, and any effect parameter by its path, in its own units:
-  `"delay.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
-  `reverb_level` is `"reverb.level"`.
+  `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
 
 ### Modulation
 
@@ -462,7 +471,7 @@ mod = {
   },
   routes = {
     { source = "lfo1", target = "cutoff", depth = 0.3, tg = 1 },
-    { source = "mod_wheel", target = "tune", depth = 20 },          -- cents, every TG
+    { source = "mod_wheel", target = "detune", depth = 20 },        -- cents, every TG
     { source = "aftertouch", target = "volume", depth = -0.4, tg = { 2, 3 } },
     { source = "cc74", target = "delay.level", depth = 0.5, channel = 2 },
   },
@@ -471,7 +480,7 @@ mod = {
 
 | Field | Meaning |
 |---|---|
-| `source` | `mod_wheel`, `breath`, `foot`, `expression`, `cc0`-`cc119`, `aftertouch`, `velocity`, `note` (0-1); `pitchbend`, `lfo1`-`lfo8` (-1 to 1); a script's source by name (below) |
+| `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `velocity`, `note` (0-1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); a script's source by name (below) |
 | `target` | a curve target (above) |
 | `depth` | how far the source at 1 moves the target, in its units (negative: the other way) |
 | `tg` | a TG, a list of TGs, or left out: every TG |
@@ -498,7 +507,7 @@ modmatrix.source("walk", function(now)
   if x > 1 then x = 1 elseif x < -1 then x = -1 end
   return x
 end)
-modmatrix.route { source = "walk", target = "tune", depth = 4 }   -- +-4 cents
+modmatrix.route { source = "walk", target = "detune", depth = 4 } -- +-4 cents
 ```
 
 A performance's route can name the source too (`source = "walk"`): it is 0 until a script
@@ -727,10 +736,17 @@ hooks.on("performance.load", function(perf, data)
 end)
 ```
 
+A module can add a section of its own to the performance file, applied as it loads
+and gathered as it saves: `table.insert(performance.Sections, { "name", apply =
+fn(value), gather = fn() })`, with the name in `perf.Tables` so the file keeps it.
+
 ## Unloading cleanly
 
-When a script is unloaded or replaced, its hooks, scheduled tasks, curves and actions go
-with it. For anything else, such as notes it is still holding, return a table with an
+When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
+routes, actions, console commands, named responses and SysEx handlers
+(`midi.add_sysex`) go with it. A module that keeps things for scripts registers its own
+clean-up with `hooks.on_release(name, fn(owner), reset)` (`reset`, if given, clears
+everything of its kind on a MIDI System Reset). For anything else, such as notes it is still holding, return a table with an
 `unload` function:
 
 ```lua

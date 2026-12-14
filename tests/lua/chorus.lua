@@ -1,4 +1,4 @@
--- Test of the chorus's controls (synth.chorus, fx.configure, the chorus
+-- Test of the chorus's controls (fx.get, fx.set, fx.configure, the chorus
 -- settings) and of the output's fade (md_fade, which performance loads use).
 -- Run with the console command "test chorus". The sound itself is tested on
 -- the host (tests/host/chorus/). Each check logs a line only if it fails;
@@ -7,6 +7,14 @@
 
 local S = require "synth"
 local fx = require "fx"
+-- an effect's parameter: set (if v is given, clamped) and read
+local function fx_param(e)
+	return function(name, v)
+		if v ~= nil then return fx.set(e, name, v) end
+		return fx.get(e, name)
+	end
+end
+local chorus_param = fx_param "chorus"
 local N = require "native"
 local config = require "config"
 local hash = require "tests.hash"
@@ -41,30 +49,30 @@ function M.run(log)
 	local saved = {}
 	local names = {}
 	for _, p in ipairs(fx.by_name.chorus.params) do names[#names + 1] = p.name end
-	for _, name in ipairs(names) do saved[name] = S.chorus(name) end
+	for _, name in ipairs(names) do saved[name] = chorus_param(name) end
 
 	-- The defaults (the settings' are the class's): off
-	check("rate", f3(S.chorus("rate")), "0.600")
-	check("depth", f3(S.chorus("depth")), "2.000")
-	check("delay", f3(S.chorus("delay")), "12.000")
-	check("off", f3(S.chorus("level")), "0.000")
-	check("unknown", S.chorus("speed"), nil)
+	check("rate", f3(chorus_param("rate")), "0.600")
+	check("depth", f3(chorus_param("depth")), "2.000")
+	check("delay", f3(chorus_param("delay")), "12.000")
+	check("off", f3(chorus_param("level")), "0.000")
+	check("unknown", chorus_param("speed"), nil)
 
 	-- Clamped; NAN ignored
-	check("rate high", f3(S.chorus("rate", 50)), "5.000")
-	check("rate low", f3(S.chorus("rate", 0)), "0.050")
-	check("nan", f3(S.chorus("rate", 0 / 0)), "0.050")
-	check("depth high", f3(S.chorus("depth", 9)), "5.000")
-	check("delay low", f3(S.chorus("delay", 1)), "5.000")
-	check("level high", f3(S.chorus("level", 2)), "1.000")
+	check("rate high", f3(chorus_param("rate", 50)), "5.000")
+	check("rate low", f3(chorus_param("rate", 0)), "0.050")
+	check("nan", f3(chorus_param("rate", 0 / 0)), "0.050")
+	check("depth high", f3(chorus_param("depth", 9)), "5.000")
+	check("delay low", f3(chorus_param("delay", 1)), "5.000")
+	check("level high", f3(chorus_param("level", 2)), "1.000")
 
 	-- The settings
 	local c, w = config.resolve({ chorus = { level = 0.5, rate = 1.5 } })
 	check("settings warnings", #w, 0)
 	fx.configure(c)
-	check("settings level", f3(S.chorus("level")), "0.500")
-	check("settings rate", f3(S.chorus("rate")), "1.500")
-	check("settings delay", f3(S.chorus("delay")), "12.000")
+	check("settings level", f3(chorus_param("level")), "0.500")
+	check("settings rate", f3(chorus_param("rate")), "1.500")
+	check("settings delay", f3(chorus_param("delay")), "12.000")
 	local _, w2 = config.resolve({ chorus = { level = "loud", width = 1 } })
 	table.sort(w2)
 	check("bad settings", table.concat(w2, "; "),
@@ -72,8 +80,8 @@ function M.run(log)
 
 	-- Put back
 	fx.configure(config.current or config.resolve({}))
-	for _, name in ipairs(names) do S.chorus(name, saved[name]) end
-	check("restored", f3(S.chorus("level")), f3(saved.level))
+	for _, name in ipairs(names) do chorus_param(name, saved[name]) end
+	check("restored", f3(chorus_param("level")), f3(saved.level))
 
 	-- The fade: at rest 1; out and in again as the audio runs
 	check("fade at rest", f3(N.md_fade(-1, 0)), "1.000")

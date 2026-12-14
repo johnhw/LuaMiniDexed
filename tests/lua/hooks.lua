@@ -167,7 +167,7 @@ function M.run(log)
 		msg.data[1] = n + 12
 	end, { owner = "t" })
 	hooks.on("midi.note_off", function(ch, n, v) note(("off %d %d %d"):format(ch, n, v)) end, { owner = "t" })
-	hooks.on("midi.pitchbend", function(ch, v) note(("pb %d %d"):format(ch, v)) end, { owner = "t" })
+	hooks.on("midi.pitch_bend", function(ch, v) note(("pb %d %d"):format(ch, v)) end, { owner = "t" })
 	hooks.on("midi.program", function(ch, p) note(("pc %d %d"):format(ch, p)); return true end, { owner = "t" })
 	hooks.on("midi.after", function(_, data) note(("after %02X %d"):format(data[0], data[1])) end, { owner = "t" })
 	inject(0x91, 60, 100)
@@ -251,7 +251,7 @@ function M.run(log)
 
 	-- 5. Store, load from the SD card, delete; System Reset
 	local saved = scripts.Dir
-	scripts.Dir = "SD:/lua/testscripts/"
+	scripts.Dir = "SD:/lua/testscripts"
 	check("upload and store", upload("t_st", sx, 64, 1), oks(sx, 64))
 	check("stored", #scripts.files(), 1)
 	scripts.unload("t_st")

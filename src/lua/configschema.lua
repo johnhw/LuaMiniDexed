@@ -43,7 +43,8 @@ M.sections = {
 	{ "modules", "Module constants (the M.Name fields of src/lua/*.lua), set before the start" },
 }
 
--- The settings: { path, kind, default, comment, min = , max = , choices = }
+-- The settings: { path, kind, default, comment, min = , max = , choices =,
+-- live = }
 --   path:    where it is in the file and the resolved table (section.name)
 --   kind:    "number" (whole), "real" (decimals allowed): from min to max
 --              (a value out of range is kept to it, with a warning);
@@ -59,6 +60,8 @@ M.sections = {
 --            a table is copied for each load
 --   comment: what it is, for src/config/minidexed.lua (which
 --            tools/ini2lua.py writes from these rows, ranges and all)
+--   live:    true for a setting read each time it is used, so config.set
+--            changes it at once with no module's on_change to apply it
 --
 -- The controls' default: the menu encoder (a KY-040) with its switch
 local MENU_ENCODERS = {
@@ -159,7 +162,7 @@ M.schema = {
 	{ "tempo.clock_out",			"string", nil,		"a device (e.g. \"ttyS1\") the internal clock goes out of: 24 clocks a beat, start, stop and continue; nil: not sent" },
 
 	{ "performance.select_channel",		"channel", "off",	"program changes on this channel select performances (off: they select voices)" },
-	{ "performance.select_to_load",		"bool",   false,	"the menu loads a performance only when it is selected" },
+	{ "performance.select_to_load",		"bool",   false,	"the menu loads a performance only when it is selected", live = true },
 	{ "performance.fade_ms",		"real",   20,		"ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on", min = 0, max = 1000 },
 
 	{ "display.type",			"choice", "none",	"none, hd44780, ssd1306 or st7789", choices = { "none", "hd44780", "ssd1306", "st7789" } },
@@ -212,11 +215,14 @@ M.schema = {
 	{ "network.default_gateway",		"ip",     nil },
 	{ "network.dns_server",			"ip",     nil },
 	{ "network.ftp",			"bool",   false,	"the FTP server (port 21): the SD card's files, for anyone on the network" },
+	{ "network.ftp_user",			"string", "admin",	"its user name" },
+	{ "network.ftp_password",		"string", "admin",	"and password (sent in plain text: FTP has no encryption)" },
 	{ "network.mdns",			"bool",   true,		"announce the services on (mDNS, as HOSTNAME.local)" },
 	{ "network.telnet",			"bool",   false,	"the console over the network (telnet HOST): every command of the serial console, Lua included, for anyone on the network; and the log" },
 	{ "network.telnet_port",		"number", 23,		"its TCP port", min = 1, max = 65535 },
-	{ "network.syslog",			"bool",   false },
+	{ "network.syslog",			"bool",   false,	"the log, sent to a syslog server" },
 	{ "network.syslog_server",		"ip",     nil },
+	{ "network.syslog_port",		"number", 8514,		"its UDP port", min = 1, max = 65535 },
 	{ "network.rtp_midi",			"bool",   true,		"RTP-MIDI (AppleMIDI, UDP ports 5004-5005): MIDI from a Mac, iOS or rtpMIDI" },
 	{ "network.udp_midi",			"bool",   false,	"MIDI over UDP" },
 	{ "network.udp_midi_port",		"number", 1999,		"its UDP port: received on, and sent to", min = 1, max = 65535 },

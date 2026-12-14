@@ -204,7 +204,7 @@ function M.run(log)
 		'performance.select_channel: 17 is not 1-16, "omni" or "off"',
 		"display.type: true is not one of none, hd44780, ssd1306, st7789",
 		"display.columns: 99 is not a whole number from 1 to 40: 40",
-		'controls.encoders: a table is not a list (8 at most) of { clock = pin, data = pin, turn = "action" [, switch = pin, press_turn, click, double_click, long_press, hold, press, release = "action", hold_time = ms, resolution] }',
+		'controls.encoders: a table is not a list (8 at most) of { clock, data = pin, turn = "action", [switch = pin], [resolution = resolution], [press_turn, click, double_click, long_press, hold, press, release = "action" (with a switch)], [hold_time = ms (with a switch)] }',
 		'network.ip_address: "300.1.1.1" is not an IP address ("a.b.c.d")',
 		'network.subnet_mask: a table is not an IP address ("a.b.c.d")',
 		"reset_button.pin: 0 is not a GPIO pin, 1-53",
@@ -251,7 +251,7 @@ function M.run(log)
 
 	-- A board preset: its settings, each replaced by the file's
 	local board_dir = config.BoardDir
-	config.BoardDir = Dir .. "/"
+	config.BoardDir = Dir
 	write(Dir .. "/testboard.lua", [[
 		sound.device = "i2s"
 		display = { type = "ssd1306" }

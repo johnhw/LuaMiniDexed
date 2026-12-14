@@ -11,17 +11,13 @@ local native = require "native"
 
 local M = {}
 
--- Must match TTraceCategory in src/support/trace.h
-M.categories = {
-	synth = 1,	-- calls into the synthesizer
-	midi = 2,	-- MIDI messages received
-	lcd = 4,	-- display output
-	menu = 8,	-- menu events
-	event = 16,	-- events drained by Lua
-	display = 32,	-- bytes written to the display device
-	net = 64,	-- network bring-up
-	gpio = 128,	-- GPIO writes, the MIDI LED
-}
+-- The categories, from C++ (TTraceCategory in src/support/trace.h:
+-- TraceSynth is "synth"): [name] = bit
+M.categories = {}
+for name, bit in pairs(native.constants) do
+	local category = name:match("^Trace(%u%w*)$")
+	if category then M.categories[category:lower()] = bit end
+end
 
 local bit = require "bit"
 

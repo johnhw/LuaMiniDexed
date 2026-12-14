@@ -6,8 +6,8 @@
 -- RTP-MIDI, FTP, mDNS, syslog, the telnet console's bytes) stay in C++: each step is a native, traced
 -- as "net" by C++ whoever calls it.
 --
--- The fixed values of the C++ code are fields here, to change before
--- start() (or before the network comes up, for the services).
+-- The services (M.Services) are a list: a script may add one before the
+-- network comes up.
 
 local N = require "native"
 local bit = require "bit"
@@ -15,23 +15,8 @@ local display = require "display"
 
 local M = {}
 
-M.firmware_path = "SD:firmware/"		-- WLAN firmware
-M.wpa_config = "SD:wpa_supplicant.conf"	-- WLAN networks
-M.ftp_user = "admin"
-M.ftp_password = "admin"
-M.syslog_port = 8514
--- The mDNS services published while the network is up (network.mdns),
--- under the hostname; one with a setting is published only if that is on
-M.services = {
-	{ type = "_apple-midi._udp", port = 5004, setting = "rtp_midi" },	-- network.rtp_midi
-	{ type = "_ftp._tcp", port = 21, text = "app=MiniDexed", setting = "ftp" },	-- network.ftp
-	{ type = "_telnet._tcp", port_setting = "telnet_port", text = "app=MiniDexed", setting = "telnet" },
-}
-
-local cfg			-- settings (config.lua), nil until start()
-local started = false		-- the network device is started
-local init = false		-- the services have been started
-local ready = false		-- the network is up
+M.FirmwarePath = "SD:firmware/"		-- WLAN firmware
+M.WPAConfig = "SD:wpa_supplicant.conf"	-- WLAN networks
 
 -- { a, b, c, d } (config.lua's "ip") as the natives' uint32_t, 0 if absent
 local function ip_u32(ip)
@@ -39,52 +24,74 @@ local function ip_u32(ip)
 	return ip[1] + ip[2] * 0x100 + ip[3] * 0x10000 + ip[4] * 0x1000000
 end
 
+-- The services, started in order once the network is up. Each:
+--   name      for the log
+--   setting   network.<setting> switches it on (none: always on)
+--   start     fn(network settings): starts it; may return nil, why not
+--   mdns      { type, port or port_setting, text }: published while the
+--             network is up (network.mdns), under the hostname
+M.Services = {
+	-- UDP MIDI and RTP-MIDI (C++ reads network.udp_midi and rtp_midi)
+	{ name = "MIDI", start = function() N.md_net_udpmidi() end },
+	{ name = "RTP-MIDI", setting = "rtp_midi", mdns = { type = "_apple-midi._udp", port = 5004 } },
+	{ name = "FTP", setting = "ftp",
+	  start = function(n) N.md_net_ftp(n.ftp_user, n.ftp_password) end,
+	  mdns = { type = "_ftp._tcp", port = 21, text = "app=MiniDexed" } },
+	{ name = "telnet", setting = "telnet",
+	  start = function(n) N.md_net_telnet(n.telnet_port) end,	-- the console (console.lua)
+	  mdns = { type = "_telnet._tcp", port_setting = "telnet_port", text = "app=MiniDexed" } },
+	{ name = "syslog", setting = "syslog", start = function(n)
+		local server = ip_u32(n.syslog_server)
+		if server == 0 then return nil, "network.syslog_server not set" end
+		N.md_net_syslog(server, n.syslog_port)
+	end },
+}
+
+local cfg			-- settings (config.lua), nil until start()
+local started = false		-- the network device is started
+local init = false		-- the services have been started
+local ready = false		-- the network is up
+
 function M.format_ip(n)
 	n = tonumber(n)
 	return ("%d.%d.%d.%d"):format(n % 256, math.floor(n / 0x100) % 256,
 		math.floor(n / 0x10000) % 256, math.floor(n / 0x1000000) % 256)
 end
 
+local function on(s)
+	return not s.setting or cfg.network[s.setting]
+end
+
 local function publish_all()
-	if not cfg.network.mdns then return end
-	for _, s in ipairs(M.services) do
-		if s.setting and not cfg.network[s.setting] then
-			-- not running: not published
-		elseif N.md_net_publish(cfg.network.hostname, s.type,
-					s.port or cfg.network[s.port_setting], s.text) == 0 then
+	local n = cfg.network
+	if not n.mdns then return end
+	for _, s in ipairs(M.Services) do
+		local m = s.mdns
+		if m and on(s) and N.md_net_publish(n.hostname, m.type,
+					m.port or n[m.port_setting], m.text) == 0 then
 			-- C++ stopped here (LOGPANIC); a performance instrument goes on
-			print(("net: cannot publish the mDNS service %s"):format(s.type))
+			print(("net: cannot publish the mDNS service %s"):format(m.type))
 		end
 	end
 end
 
 -- The network has come up for the first time: start the services
 local function start_services()
-	print("Network became ready, initializing network services")
+	print("net: the network is up: starting the services")
 	init = true
 	N.md_net_ready(1, 0)
-	local ip = M.format_ip(N.md_net_ip())
-	N.md_net_udpmidi()
-	if cfg.network.ftp then
-		N.md_net_ftp(M.ftp_user, M.ftp_password)
-	else
-		print("FTP daemon not started (network.ftp = false)")
-	end
-	if cfg.network.telnet then
-		N.md_net_telnet(cfg.network.telnet_port)	-- the console (console.lua)
-	end
-	display.write(ip, "", "TG1", false, true)
-	publish_all()
-	if cfg.network.syslog then
-		local server = ip_u32(cfg.network.syslog_server)
-		if server ~= 0 then
-			N.md_net_syslog(server, M.syslog_port)
-		else
-			print("Syslog server IP not set")
+	for _, s in ipairs(M.Services) do
+		if not on(s) then
+			print(("net: %s off (network.%s = false)"):format(s.name, s.setting))
+		elseif s.start then
+			local ok, r, why = pcall(s.start, cfg.network)
+			if not ok or (r == nil and why) then
+				print(("net: %s not started: %s"):format(s.name, tostring(ok and why or r)))
+			end
 		end
-	else
-		print("Syslog server is not enabled in configuration")
 	end
+	display.write(cfg.network.hostname, M.format_ip(N.md_net_ip()), "", false, false)
+	publish_all()
 	ready = true
 	N.md_net_ready(1, 1)
 end
@@ -120,7 +127,7 @@ function M.start(settings)
 	-- Wi-Fi takes a second or so to start: the watchdog waits
 	local was = N.md_watchdog_enable(0)
 	local result = N.md_net_start(cfg.network.type, cfg.network.hostname,
-				      ip, mask, gw, dns, M.firmware_path, M.wpa_config)
+				      ip, mask, gw, dns, M.FirmwarePath, M.WPAConfig)
 	N.md_watchdog_enable(was)
 	started = result == 1
 	return started

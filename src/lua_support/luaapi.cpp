@@ -73,6 +73,23 @@ void CLuaAPI::Register (lua_State *L)
 	lua_setfield (L, -2, "test");
 #undef LUAAPI_ENTRY
 
+	// The numbers Lua must agree with C++ on, by name
+	lua_newtable (L);
+	static const struct { const char *pName; unsigned nValue; } Constants[] =
+	{
+		{"TraceSynth", TraceSynth}, {"TraceMIDI", TraceMIDI}, {"TraceLCD", TraceLCD},
+		{"TraceMenu", TraceMenu}, {"TraceEvent", TraceEvent},
+		{"TraceDisplay", TraceDisplay}, {"TraceNet", TraceNet}, {"TraceGPIO", TraceGPIO},
+		{"LogSize", LOGGER_BUFSIZE},		// md_log_read's most
+	};
+	for (const auto &C : Constants)
+	{
+		lua_pushnumber (L, C.nValue);
+		lua_setfield (L, -2, C.pName);
+	}
+	SetConstants (L);
+	lua_setfield (L, -2, "constants");
+
 	lua_setglobal (L, "_NATIVE");
 }
 

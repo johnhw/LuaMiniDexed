@@ -105,7 +105,7 @@ function M.run(log)
 			{ source = "cc130", target = "pan" },
 			{ source = "lfo1", target = "pan", tg = 99 },
 			{ source = "lfo1", target = "pan", channel = 0 },
-			{ source = "breath", target = "delay.level", depth = 0.2 },
+			{ source = "breath_control", target = "delay.level", depth = 0.2 },
 		},
 	}
 	check(#warnings == 7, ("7 warnings (%d)"):format(#warnings))
@@ -120,7 +120,7 @@ function M.run(log)
 	modmatrix.set(nil)
 	check(#modmatrix.routes() == 1, "set(nil) leaves the script's")
 	check(#modmatrix.targets() == require("native").md_tg_count(), "a target per TG")
-	modmatrix.remove_owner("myscript")
+	modmatrix.release("myscript")
 	check(#modmatrix.routes() == 0 and #modmatrix.targets() == 0, "unloading takes it out")
 	check(free_curves() == free, "the curves given back")
 
@@ -174,7 +174,7 @@ function M.run(log)
 	local off = 0
 	for _, src in ipairs(modmatrix.sources()) do if src.off then off = off + 1 end end
 	check(off == 2, "both turned off")
-	modmatrix.remove_owner("drifter")
+	modmatrix.release("drifter")
 	check(#modmatrix.sources() == 0 and #modmatrix.routes() == 0, "the sources go with the script")
 
 	-- the smooth LFO: in range, moving, no jumps

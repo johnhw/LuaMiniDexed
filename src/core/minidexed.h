@@ -253,6 +253,7 @@ private:
 	int32_t m_nTuneOffset;		// logfreq
 	void ApplyTuning (unsigned nTG);
 	void ApplyTGParam (unsigned nParam, unsigned nTG, float fValue);
+	unsigned TargetBits (unsigned nTG, unsigned nPitch) const;
 
 	unsigned m_nNoteLimitLow[CConfig::AllToneGenerators];
 	unsigned m_nNoteLimitHigh[CConfig::AllToneGenerators];

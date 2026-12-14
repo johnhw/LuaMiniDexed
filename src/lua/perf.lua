@@ -41,7 +41,7 @@ M.Extension = ".lua"
 -- A TG's settings, one row each, in the order of the file (and the order
 -- performance.lua applies them in):
 --
---   { path, kind, default, min = , max = , choices = , param = , doc = }
+--   { path, kind, default, min = , max = , choices = , doc = }
 --
 --   path     where it is in a TG's table ("pitch_bend.range")
 --   kind     "number" (whole, min to max), "real" (min to max), "bool",
@@ -49,18 +49,17 @@ M.Extension = ".lua"
 --            choices), "voice" (1-32), "response" (a name or a table, as
 --            lua/response.lua takes it)
 --   default  as the file has it
---   param    the C++ parameter (core/tgparam.h) it is: lua/synth.lua sets
---            and reads it so. Rows without one are bound there by hand. A
---            param row's range is the setting's, within C++'s (what the
---            engine takes).
 --   doc      what it is, for the documentation
+--
+-- A setting that is one of the engine's TG parameters has its name there
+-- (core/tgparam.h): lua/synth.lua binds it so, and binds the others by
+-- hand. Its range here is within the engine's.
 --
 -- A value out of range is kept to the range, and a value of the wrong
 -- kind gives the default; both are warnings.
-local Controllers = {	-- the modulation sources: { path, C++'s prefix }, in the engine's order
-	{ "mod_wheel", "mw" }, { "foot_control", "fc" },
-	{ "breath_control", "bc" }, { "aftertouch", "at" },
-}
+-- The modulation sources, in the engine's order: each has a range and
+-- what it moves (pitch, amplitude, EG bias), and a response
+local Controllers = { "mod_wheel", "foot_control", "breath_control", "aftertouch" }
 M.Controllers = Controllers
 
 M.tg_schema = {
@@ -68,50 +67,54 @@ M.tg_schema = {
 	{ "voice", "voice", 1, min = 1, max = 32 },
 	{ "channel", "channel", "off", doc = "1-16, \"omni\" or \"off\"" },
 	{ "device", "string", "", doc = "the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any" },
-	{ "volume", "number", 100, min = 0, max = 127, param = "volume" },
-	{ "pan", "number", 64, min = 0, max = 127, param = "pan", doc = "0 left, 64 centre, 127 right" },
-	{ "detune", "number", 0, min = -99, max = 99, param = "master_tune", doc = "cents" },
-	{ "cutoff", "number", 99, min = 0, max = 99, param = "cutoff" },
-	{ "resonance", "number", 0, min = 0, max = 99, param = "resonance" },
+	{ "volume", "number", 100, min = 0, max = 127 },
+	{ "pan", "number", 64, min = 0, max = 127, doc = "0 left, 64 centre, 127 right" },
+	{ "detune", "number", 0, min = -99, max = 99, doc = "cents" },
+	{ "cutoff", "number", 99, min = 0, max = 99 },
+	{ "resonance", "number", 0, min = 0, max = 99 },
 	{ "note_low", "number", 0, min = 0, max = 127, doc = "the lowest note played (0: C-2)" },
 	{ "note_high", "number", 127, min = 0, max = 127, doc = "the highest (127: G8)" },
 	{ "note_shift", "number", 0, min = -24, max = 24, doc = "semitones" },
 	{ "note_filter.every", "number", 1, min = 1, max = 12, doc = "the TG plays every Nth note number (1: all)" },
 	{ "note_filter.offset", "number", 0, min = 0, max = 11, doc = "those whose number mod every is this" },
-	{ "reverb_send", "number", 50, min = 0, max = 99, param = "reverb_send" },
-	{ "delay_send", "number", 50, min = 0, max = 99, param = "delay_send", doc = "the TG's level into the delay" },
+	{ "reverb_send", "number", 50, min = 0, max = 99 },
+	{ "delay_send", "number", 50, min = 0, max = 99, doc = "the TG's level into the delay" },
 	{ "delay_ms", "real", 0, min = 0, max = 200, doc = "the TG sounds this many ms late (to layer it behind another, or as a slapback)" },
-	{ "compressor", "bool", true, param = "compressor" },
-	{ "mono", "bool", false, param = "mono" },
-	{ "pitch_bend.range", "number", 2, min = 0, max = 12, param = "pb_range", doc = "semitones" },
-	{ "pitch_bend.step", "number", 0, min = 0, max = 12, param = "pb_step", doc = "0: smooth" },
-	{ "portamento.mode", "choice", "fingered", choices = { "fingered", "full_time" }, param = "porta_mode" },
-	{ "portamento.glissando", "bool", false, param = "porta_gliss" },
-	{ "portamento.time", "number", 0, min = 0, max = 99, param = "porta_time" },
-	-- each controller: its range, and what it moves (pitch, amplitude, EG bias)
-	{ "mod_wheel.range", "number", 99, min = 0, max = 99, param = "mw_range" },
-	{ "mod_wheel.pitch", "bool", true, param = "mw_pitch" },
-	{ "mod_wheel.amplitude", "bool", false, param = "mw_amplitude" },
-	{ "mod_wheel.eg_bias", "bool", false, param = "mw_eg_bias" },
-	{ "foot_control.range", "number", 99, min = 0, max = 99, param = "fc_range" },
-	{ "foot_control.pitch", "bool", false, param = "fc_pitch" },
-	{ "foot_control.amplitude", "bool", false, param = "fc_amplitude" },
-	{ "foot_control.eg_bias", "bool", false, param = "fc_eg_bias" },
-	{ "breath_control.range", "number", 99, min = 0, max = 99, param = "bc_range" },
-	{ "breath_control.pitch", "bool", false, param = "bc_pitch" },
-	{ "breath_control.amplitude", "bool", false, param = "bc_amplitude" },
-	{ "breath_control.eg_bias", "bool", false, param = "bc_eg_bias" },
-	{ "aftertouch.range", "number", 99, min = 0, max = 99, param = "at_range" },
-	{ "aftertouch.pitch", "bool", false, param = "at_pitch" },
-	{ "aftertouch.amplitude", "bool", false, param = "at_amplitude" },
-	{ "aftertouch.eg_bias", "bool", false, param = "at_eg_bias" },
-	{ "response.velocity", "response", "linear", doc = "linear, soft, hard, s-curve, a name a script defined, or a table (lua/response.lua)" },
-	{ "response.mod_wheel", "response", "linear" },
-	{ "response.foot_control", "response", "linear" },
-	{ "response.breath_control", "response", "linear" },
-	{ "response.aftertouch", "response", "linear" },
+	{ "compressor", "bool", true },
+	{ "mono", "bool", false },
+	{ "pitch_bend.range", "number", 2, min = 0, max = 12, doc = "semitones" },
+	{ "pitch_bend.step", "number", 0, min = 0, max = 12, doc = "0: smooth" },
+	{ "portamento.mode", "choice", "fingered", choices = { "fingered", "full_time" } },
+	{ "portamento.glissando", "bool", false },
+	{ "portamento.time", "number", 0, min = 0, max = 99 },
 	{ "voice_data", "string", "", doc = "the voice itself: 156 hex bytes (\"5F 1D 14 ...\") or a voice table (lua/patch.lua); empty: the bank's voice" },
 }
+
+-- Each controller's rows, before voice_data: its range and what it moves
+-- (the mod wheel moves the pitch, the others nothing), then the responses
+do
+	local rows = {}
+	for _, c in ipairs(Controllers) do
+		local moves = c == "mod_wheel"
+		rows[#rows + 1] = { c .. ".range", "number", 99, min = 0, max = 99 }
+		rows[#rows + 1] = { c .. ".pitch", "bool", moves }
+		rows[#rows + 1] = { c .. ".amplitude", "bool", false }
+		rows[#rows + 1] = { c .. ".eg_bias", "bool", false }
+	end
+	rows[1].doc = "each controller: its range, and what it moves (pitch, amplitude, EG bias)"
+	rows[#rows + 1] = { "response.velocity", "response", "linear", doc = "linear, soft, hard, s-curve, a name a script defined, or a table (lua/response.lua)" }
+	for _, c in ipairs(Controllers) do
+		rows[#rows + 1] = { "response." .. c, "response", "linear" }
+	end
+	local last = table.remove(M.tg_schema)		-- voice_data
+	for _, row in ipairs(rows) do M.tg_schema[#M.tg_schema + 1] = row end
+	M.tg_schema[#M.tg_schema + 1] = last
+end
+
+-- The performance's sections that are tables kept as the file has them,
+-- for the modules that read them (performance.Sections): effects
+-- (fx.lua), mod (modmatrix.lua)
+M.Tables = { "effects", "mod" }
 
 -- The performance's own settings, apart from its TGs
 M.extra_schema = {
@@ -120,12 +123,9 @@ M.extra_schema = {
 	{ "tempo", "real", 0, min = 0, max = 300, doc = "beats a minute for this performance (tempo.lua); 0: as the settings have it" },
 }
 
--- The settings by path, and by synth parameter
-M.by_path, M.by_param = {}, {}
-for _, s in ipairs(M.tg_schema) do
-	M.by_path[s[1]] = s
-	if s.param then M.by_param[s.param] = s end
-end
+-- The settings by path
+M.by_path = {}
+for _, s in ipairs(M.tg_schema) do M.by_path[s[1]] = s end
 for _, s in ipairs(M.extra_schema) do M.by_path[s[1]] = s end
 
 -- A file value, checked: the value (kept to the range), and whether it was
@@ -235,9 +235,7 @@ function M.parse(root, tg_count, step)
 			for k, x in pairs(file) do copy[k] = x end
 			copy.voice_data = nil
 			if v then
-				local hex = {}
-				for i = 0, 155 do hex[#hex + 1] = ("%02X"):format(v[i]) end
-				copy.voice_data = table.concat(hex, " ")
+				copy.voice_data = require("util").hex(v, 156)
 			else
 				warnings[#warnings + 1] = ("%svoice_data: %s"):format(where, err)
 			end
@@ -253,8 +251,9 @@ function M.parse(root, tg_count, step)
 		perf.tg[t] = tg
 		if step then step() end
 	end
-	perf.effects = type(root.effects) == "table" and root.effects or nil
-	perf.mod = type(root.mod) == "table" and root.mod or nil
+	for _, name in ipairs(M.Tables) do
+		perf[name] = type(root[name]) == "table" and root[name] or nil
+	end
 	for _, s in ipairs(M.extra_schema) do
 		put(perf, s[1], get(root, s, warnings, ""))
 	end
@@ -336,11 +335,11 @@ function M.serialize(perf, tg_count, extra, step)
 		if step then step() end
 	end
 	out[#out + 1] = "\t},"
-	if perf.effects and next(perf.effects) ~= nil then
-		out[#out + 1] = "\teffects = " .. datafile.serialize(perf.effects, "\t") .. ","
-	end
-	if perf.mod and next(perf.mod) ~= nil then
-		out[#out + 1] = "\tmod = " .. datafile.serialize(perf.mod, "\t") .. ","
+	for _, name in ipairs(M.Tables) do
+		local t = perf[name]
+		if t and next(t) ~= nil then
+			out[#out + 1] = "\t" .. name .. " = " .. datafile.serialize(t, "\t") .. ","
+		end
 	end
 	for _, item in ipairs(items(M.extra_schema, perf)) do
 		out[#out + 1] = "\t" .. item_text(item)

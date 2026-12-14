@@ -1,6 +1,6 @@
--- menus.lua: the menus' data, apart from menu.lua's engine: the voice
--- parameter numbers, how values show, the range of each editable value,
--- and the menus themselves (M.build). A card's SD:/lua/menus.lua replaces
+-- menus.lua: the menus' data, apart from menu.lua's engine: how values
+-- show, the range of each editable value, and the menus themselves
+-- (M.build). The voice parameters are voices.lua's fields. A card's SD:/lua/menus.lua replaces
 -- this file: change it there to reorder, rename or leave out items without
 -- copying the engine (scripts can also add items: the menu.build hook).
 --
@@ -20,21 +20,6 @@ M.MaxVoiceBank, M.VoicesPerBank = voices.MaxBank, voices.PerBank
 local MaxVoiceBank, VoicesPerBank = M.MaxVoiceBank, M.VoicesPerBank
 M.columns = 16				-- the display's (menu.reset sets it)
 local Handlers				-- build's
-
--- DexedVoiceParameters and DexedVoiceOPParameters
-local V = {
-	PitchEGR1 = 0, PitchEGL1 = 4, Algorithm = 8, Feedback = 9, OscKeySync = 10,
-	LFOSpeed = 11, LFODelay = 12, LFOPitchModDep = 13, LFOAmpModDep = 14,
-	LFOSync = 15, LFOWave = 16, LFOPitchModSens = 17, Transpose = 18,
-}
-local OP = {
-	EGR1 = 0, EGL1 = 4, BreakPoint = 8, LeftDepth = 9, RightDepth = 10,
-	LeftCurve = 11, RightCurve = 12, RateScale = 13, AmpModSens = 14,
-	KeyVelSens = 15, OutputLevel = 16, OscMode = 17, FreqCoarse = 18,
-	FreqFine = 19, OscDetune = 20, Enable = 21,
-}
-
-M.V, M.OP = V, OP
 
 ---------------------------------------------------------------------------
 -- Value formatting
@@ -143,9 +128,10 @@ local function channel_range()
 	return p
 end
 
-M.GlobalParameters = {
-	performance_select_channel = channel_range(),	-- (synth.global_get, global_set)
-	performance_bank = range(1, perf.Banks),
+-- The settings (configschema.lua's paths) the menus change while running
+-- (config.set: from the next boot as the file has them)
+M.SettingParameters = {
+	["performance.select_channel"] = channel_range(),
 }
 
 -- The TG parameters, by their path in a performance file: the range is
@@ -162,8 +148,10 @@ local TGLook = {
 	["portamento.mode"] = { 1, F.porta_mode }, ["portamento.glissando"] = { 1, F.porta_gliss },
 	mono = { 1, F.poly_mono },
 }
+-- (each setting that is a number, a switch or a choice)
+local Editable = { number = true, bool = true, choice = true }
 for _, row in ipairs(perf.tg_schema) do
-	if row.param then
+	if Editable[row[2]] and not M.TGParameters[row[1]] then
 		local look = TGLook[row[1]] or (row[2] == "bool" and { 1, F.on_off }) or {}
 		local max = row.max or (row.choices and #row.choices - 1) or 1
 		local p = range(row.min or 0, max, look[1], look[2])
@@ -175,29 +163,61 @@ for _, row in ipairs(perf.tg_schema) do
 	end
 end
 
--- A voice byte's range: 0 to the engine's limit (voices.Max). The voice's
--- parameter p is byte Common + p; an operator's is byte p of each
--- operator's OpSize (OP6's: 0 .. OpSize - 1).
-local function voice_range(offset, format)
-	return range(0, voices.Max[offset], 1, format)
-end
--- How the values show (a number if none)
-local VoiceFormats = {
-	[V.Algorithm] = F.algorithm, [V.OscKeySync] = F.on_off, [V.LFOSync] = F.on_off,
-	[V.LFOWave] = F.lfo_wave, [V.Transpose] = F.transpose,
-}
-local OPFormats = {
-	[OP.BreakPoint] = F.breakpoint, [OP.LeftCurve] = F.curve, [OP.RightCurve] = F.curve,
-	[OP.OscMode] = F.osc_mode, [OP.OscDetune] = F.detune,
-}
+-- The voice's parameters by name (voices.lua's fields): 0 to the engine's
+-- limit, shown as the field's format says
 M.VoiceParameters, M.OPParameters = {}, {}
-for p = 0, V.Transpose do
-	M.VoiceParameters[p] = voice_range(voices.Common + p, VoiceFormats[p])
+for _, f in ipairs(voices.VoiceFields) do
+	M.VoiceParameters[f[1]] = range(0, voices.field_max(f), 1, F[f.format])
 end
-for p = 0, voices.OpSize - 1 do
-	M.OPParameters[p] = voice_range(p, OPFormats[p])
+for _, f in ipairs(voices.OpFields) do
+	M.OPParameters[f[1]] = range(0, voices.field_max(f), 1, F[f.format])
 end
-M.OPParameters[OP.Enable] = range(0, 1, 1, F.on_off)	-- a bit of the operator mask
+
+-- The voice editor's items, in order: voices.lua's field names (their
+-- labels are the fields')
+M.VoiceItems = { "algorithm", "feedback", "pitch_eg.rate1", "pitch_eg.rate2",
+	"pitch_eg.rate3", "pitch_eg.rate4", "pitch_eg.level1", "pitch_eg.level2",
+	"pitch_eg.level3", "pitch_eg.level4", "osc_sync", "lfo.speed", "lfo.delay",
+	"lfo.pitch_depth", "lfo.amp_depth", "lfo.sync", "lfo.wave", "pitch_mod_sens", "transpose" }
+M.OpItems = { "level", "coarse", "fine", "detune", "mode", "rate1", "rate2", "rate3",
+	"rate4", "level1", "level2", "level3", "level4", "breakpoint", "left_depth",
+	"right_depth", "left_curve", "right_curve", "rate_scaling", "amp_mod_sens",
+	"velocity_sens", "on" }
+
+---------------------------------------------------------------------------
+-- Names the menus show
+
+-- The controllers (perf.Controllers) and response sources
+-- (response.Sources), and the response shapes (response.Shapes; another
+-- shows its own name)
+M.ControllerLabels = { mod_wheel = "Mod. Wheel", foot_control = "Foot Control",
+		       breath_control = "Breath Control", aftertouch = "Aftertouch" }
+M.SourceLabels = { velocity = "Velocity", mod_wheel = "Mod Wheel", foot_control = "Foot",
+		   breath_control = "Breath", aftertouch = "Aftertouch" }
+M.ShapeNames = { linear = "Linear", soft = "Soft", hard = "Hard", ["s-curve"] = "S-Curve" }
+
+-- Effect labels that would not fit a menu line (14 characters on a
+-- 16-column display): [parameter name] = label; others are the name in
+-- words ("high_damp" -> "High damp"; "eq" and "q" in capitals: menu.lua)
+M.FXLabels = {
+	input_diffusion_1 = "In diffusion 1", input_diffusion_2 = "In diffusion 2",
+	modulation_rate = "Mod rate", modulation = "Mod depth",
+}
+
+-- Voice names that mean an empty slot (the program steps pass over them)
+M.EmptyVoices = {
+	["EMPTY     "] = true, ["          "] = true,
+	["----------"] = true, ["~~~~~~~~~~"] = true,
+}
+
+-- The TG settings of All TGs, set on every TG at once: a path, or
+-- { path, label } (else the label is the TG menu's)
+M.AllTGItems = { "volume", "pan", "reverb_send", "detune", "cutoff", "resonance",
+	"pitch_bend.range", { "portamento.time", "Porta Time" }, "mono", "channel",
+	"delay_send", "compressor" }
+
+-- How many MIDI thru routes the MIDI menu sets (midi.ThruRoutes at most)
+M.ThruRoutes = 1
 
 ---------------------------------------------------------------------------
 -- The menus
@@ -206,6 +226,15 @@ M.OPParameters[OP.Enable] = range(0, 1, 1, F.on_off)	-- a bit of the operator ma
 local function items(handler, list)
 	local menu = {}
 	for i, it in ipairs(list) do menu[i] = { name = it[1], handler = handler, param = it[2] } end
+	return menu
+end
+
+-- An item for each voice field named in names (fields: by name)
+local function field_items(handler, names, fields)
+	local menu = {}
+	for i, name in ipairs(names) do
+		menu[i] = { name = fields[name][3], handler = handler, param = name }
+	end
 	return menu
 end
 
@@ -235,10 +264,10 @@ function M.build(E)
 	local NoteLimits, Unison, AllTGs, MIDIMenu, Response
 	local multi = N.md_tg_max() > 1
 
-	PitchBend = items(H.tg2, {
+	PitchBend = items(H.tg, {
 		{ "Bend Range", "pitch_bend.range" }, { "Bend Step", "pitch_bend.step" },
 	})
-	Portamento = items(H.tg2, {
+	Portamento = items(H.tg, {
 		{ "Mode", "portamento.mode" }, { "Glissando", "portamento.glissando" },
 		{ "Time", "portamento.time" },
 	})
@@ -247,42 +276,18 @@ function M.build(E)
 	ModulationParameters = items(H.modulation, {
 		{ "Range", "range" }, { "Pitch", "pitch" }, { "Amplitude", "amplitude" }, { "EG Bias", "eg_bias" },
 	})
-	Modulation = {
-		submenu("Mod. Wheel", ModulationParameters, "mod_wheel"),
-		submenu("Foot Control", ModulationParameters, "foot_control"),
-		submenu("Breath Control", ModulationParameters, "breath_control"),
-		submenu("Aftertouch", ModulationParameters, "aftertouch"),
-	}
+	Modulation = {}
+	for _, c in ipairs(require("perf").Controllers) do
+		Modulation[#Modulation + 1] = submenu(M.ControllerLabels[c] or c, ModulationParameters, c)
+	end
 
-	Operator = items(H.op, {
-		{ "Output Level", OP.OutputLevel }, { "Freq Coarse", OP.FreqCoarse },
-		{ "Freq Fine", OP.FreqFine }, { "Osc Detune", OP.OscDetune },
-		{ "Osc Mode", OP.OscMode },
-		{ "EG Rate 1", OP.EGR1 }, { "EG Rate 2", OP.EGR1 + 1 },
-		{ "EG Rate 3", OP.EGR1 + 2 }, { "EG Rate 4", OP.EGR1 + 3 },
-		{ "EG Level 1", OP.EGL1 }, { "EG Level 2", OP.EGL1 + 1 },
-		{ "EG Level 3", OP.EGL1 + 2 }, { "EG Level 4", OP.EGL1 + 3 },
-		{ "Break Point", OP.BreakPoint }, { "L Key Depth", OP.LeftDepth },
-		{ "R Key Depth", OP.RightDepth }, { "L Key Scale", OP.LeftCurve },
-		{ "R Key Scale", OP.RightCurve }, { "Rate Scaling", OP.RateScale },
-		{ "A Mod Sens.", OP.AmpModSens }, { "K Vel. Sens.", OP.KeyVelSens },
-		{ "Enable", OP.Enable },
-	})
+	Operator = field_items(H.op, M.OpItems, voices.OpField)
 
 	EditVoice = {}
 	for op = 1, 6 do EditVoice[#EditVoice + 1] = submenu("OP" .. op, Operator, op) end
-	for _, it in ipairs(items(H.voice, {
-		{ "Algorithm", V.Algorithm }, { "Feedback", V.Feedback },
-		{ "P EG Rate 1", V.PitchEGR1 }, { "P EG Rate 2", V.PitchEGR1 + 1 },
-		{ "P EG Rate 3", V.PitchEGR1 + 2 }, { "P EG Rate 4", V.PitchEGR1 + 3 },
-		{ "P EG Level 1", V.PitchEGL1 }, { "P EG Level 2", V.PitchEGL1 + 1 },
-		{ "P EG Level 3", V.PitchEGL1 + 2 }, { "P EG Level 4", V.PitchEGL1 + 3 },
-		{ "Osc Key Sync", V.OscKeySync }, { "LFO Speed", V.LFOSpeed },
-		{ "LFO Delay", V.LFODelay }, { "LFO PMD", V.LFOPitchModDep },
-		{ "LFO AMD", V.LFOAmpModDep }, { "LFO Sync", V.LFOSync },
-		{ "LFO Wave", V.LFOWave }, { "P Mod Sens.", V.LFOPitchModSens },
-		{ "Transpose", V.Transpose },
-	})) do EditVoice[#EditVoice + 1] = it end
+	for _, it in ipairs(field_items(H.voice, M.VoiceItems, voices.VoiceField)) do
+		EditVoice[#EditVoice + 1] = it
+	end
 	EditVoice[#EditVoice + 1] = item("Name", H.text, "voice_name")
 	EditVoice[#EditVoice + 1] = item("Store", H.store)
 	EditVoice[#EditVoice + 1] = item("Randomize", H.randomize, "voice")
@@ -292,10 +297,10 @@ function M.build(E)
 		{ "Filter Pos", "filter_pos" }, { "Split", "split" },
 	})
 	Unison = items(H.unison, { { "Voices", "voices" }, { "Detune", "detune" }, { "Spread", "spread" } })
-	Response = items(H.response, {
-		{ "Velocity", "velocity" }, { "Mod Wheel", "mod_wheel" }, { "Foot", "foot_control" },
-		{ "Breath", "breath_control" }, { "Aftertouch", "aftertouch" },
-	})
+	Response = {}
+	for _, source in ipairs(require("response").Sources) do
+		Response[#Response + 1] = item(M.SourceLabels[source] or source, H.response, source)
+	end
 
 	TGMenu = list {
 		item("Voice", H.program),
@@ -343,24 +348,35 @@ function M.build(E)
 		submenu("Save", Save),
 		item("Delete", H.performance, "delete"),
 		item("Bank", H.perf_bank),
-		item("PCCH", H.global, "performance_select_channel"),
+		item("PCCH", H.setting, "performance.select_channel"),
 		item("Randomize", H.randomize, "every_tg"),
 	}
+	-- All TGs: the TG menu's settings (their labels there, at any depth)
+	local labels = {}
+	local function label_items(menu)
+		for _, it in ipairs(menu) do
+			if it.menu then label_items(it.menu)
+			elseif type(it.param) == "string" then labels[it.param] = labels[it.param] or it.name end
+		end
+	end
+	label_items(TGMenu)
 	AllTGs = {
 		item("Voice", H.all_voice, "voice"), item("Bank", H.all_voice, "bank"),
 	}
-	for _, it in ipairs(items(H.all, {
-		{ "Volume", "volume" }, { "Pan", "pan" }, { "Reverb-Send", "reverb_send" },
-		{ "Detune", "detune" }, { "Cutoff", "cutoff" }, { "Resonance", "resonance" },
-		{ "Bend Range", "pitch_bend.range" }, { "Porta Time", "portamento.time" },
-		{ "Poly/Mono", "mono" }, { "Channel", "channel" },
-	})) do AllTGs[#AllTGs + 1] = it end
-	AllTGs[#AllTGs + 1] = item("Delay-Send", H.all, "delay_send")
-	AllTGs[#AllTGs + 1] = item("Compressor", H.all, "compressor")
-	MIDIMenu = {
-		item("Thru In", H.thru, "from"), item("Thru Out", H.thru, "to"),
-		item("Learn CC", H.learn, "learn"), item("Forget CCs", H.learn, "forget"),
-	}
+	for _, x in ipairs(M.AllTGItems) do
+		local path, label = x, nil
+		if type(x) == "table" then path, label = x[1], x[2] end
+		AllTGs[#AllTGs + 1] = item(label or labels[path] or path, H.all, path)
+	end
+	-- the thru routes: param "N.from", "N.to"
+	MIDIMenu = {}
+	for route = 1, M.ThruRoutes do
+		local n = route > 1 and tostring(route) or ""
+		MIDIMenu[#MIDIMenu + 1] = item("Thru" .. n .. " In", H.thru, route .. ".from")
+		MIDIMenu[#MIDIMenu + 1] = item("Thru" .. n .. " Out", H.thru, route .. ".to")
+	end
+	MIDIMenu[#MIDIMenu + 1] = item("Learn CC", H.learn, "learn")
+	MIDIMenu[#MIDIMenu + 1] = item("Forget CCs", H.learn, "forget")
 
 	Main = {}
 	for tg = 1, N.md_tg_max() do Main[#Main + 1] = submenu("TG" .. tg, TGMenu, tg) end
@@ -371,6 +387,7 @@ function M.build(E)
 		{ name = "All TGs", handler = H.menu, menu = AllTGs, param = 0, when = multi },
 		submenu("MIDI", MIDIMenu),
 	}) do Main[#Main + 1] = it end
+	Main.wrap = true	-- Down from the first item goes to the last, and back
 	Root = { submenu("MiniDexed", Main) }
 
 	local m = {}

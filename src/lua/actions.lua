@@ -50,7 +50,7 @@ local M = {}
 local N = native
 local list = {}			-- name -> { fn, owner }
 
-local clamp = require("util").clamp
+local function S() return require "synth" end	-- (synth.lua requires this module, via midi.lua)
 
 function M.parse(spec)
 	if type(spec) ~= "string" then return nil end
@@ -65,14 +65,14 @@ M.MenuEvents = { "select", "back", "home", "up", "down", "press_up", "press_down
 
 local builtin			-- name -> fn (below)
 
--- owner: default the script being loaded (hooks.owner)
+-- owner: default the script that makes it (hooks.owner_now)
 function M.register(name, fn, owner)
-	owner = owner or require("hooks").owner
+	owner = owner or require("hooks").owner_now()
 	list[name] = fn and { fn = fn, owner = owner } or nil
 end
 
 -- A script's actions (scripts.unload): a built-in one it replaced is back
-function M.remove_owner(owner)
+function M.release(owner)
 	for name, a in pairs(list) do
 		if a.owner == owner then
 			list[name] = builtin[name] and { fn = builtin[name] } or nil
@@ -100,7 +100,7 @@ end
 
 local function volume(delta)
 	local synth = require "synth"
-	synth.master_volume_step(clamp(delta, -127, 127))
+	synth.set_master_volume(synth.master_volume() + delta)
 	synth.display_changed()
 end
 
@@ -142,46 +142,31 @@ local function set_value(_, steps, arg)
 		print("set: " .. why)
 		return
 	end
-	if t.effect then
-		local fx = require "fx"
-		local v = step and fx.get(t.effect, t.param) + step or value
-		if not fx.set(t.effect, t.param, v) then print(("set: %s: %s is not a value"):format(path, tostring(v))) end
-		return
-	end
-	-- the TGs: "tgN.path" one, "all.path" or "path" every one
-	local tgs = {}
+	-- the TGs: "tgN.path" one, "all.path" or "path" every one; one call
+	-- for a target that is not a TG's. A TG setting in the performance
+	-- file's form ("voice=5", "channel=omni"); a control as its CC sets
+	-- it, 0-127 ("sustain=127"; a TG setting of the same name, "detune",
+	-- is the setting)
+	local tgs = { false }
 	if type(t.tg) == "number" then
 		tgs[1] = t.tg
-	else
+	elseif t.per_tg then
+		tgs = {}
 		for tg = 1, N.md_tg_count() do tgs[#tgs + 1] = tg end
 	end
-	path = t.name
-	-- a performance control (as its MIDI CC sets it, 0-127): "sustain=127"
-	-- (a TG setting of the same name, "detune", is the setting)
-	if not t.row then
-		if step or type(value) ~= "number" then
-			print(("set: %s: a control takes =0..127"):format(path))
-			return
-		end
-		for _, tg in ipairs(tgs) do t.control(tg, clamp(value, 0, 127), 0, 0) end
-		return
-	end
-	-- a TG setting of the performance file, in its form ("voice=5",
-	-- "channel=omni", "portamento.mode=full_time")
-	local synth = require "synth"
 	for _, tg in ipairs(tgs) do
 		local v, ok, err = value, nil, nil
 		if step then
-			local now = synth.get(tg, path)
+			local now = t.get and t.get(tg)
 			v = type(now) == "number" and now + step or nil
 		end
-		if v ~= nil then ok, err = synth.set(tg, path, v) end
+		if v ~= nil then ok, err = t.set(tg or nil, v) end
 		if not ok then
-			print(("set: %s"):format(err or path .. " is not a number"))
+			print(("set: %s"):format(err or t.name .. ": a number, set with ="))
 			return
 		end
 	end
-	synth.parameter_changed()
+	require("synth").parameter_changed()
 end
 
 local function select_performance(n)
@@ -202,9 +187,9 @@ end
 
 
 builtin = {
-	mute = function() N.md_mute(N.md_mute(-1) == 1 and 0 or 1) end,
-	mute_on = function() N.md_mute(1) end,
-	mute_off = function() N.md_mute(0) end,
+	mute = function() S().mute(not S().muted()) end,
+	mute_on = function() S().mute(true) end,
+	mute_off = function() S().mute(false) end,
 	volume_up = function(a) volume(a or require("synth").VolumeStep) end,
 	volume_down = function(a) volume(-(a or require("synth").VolumeStep)) end,
 	volume = function(a, steps) volume((steps or 1) * (a or 1)) end,
@@ -232,5 +217,7 @@ builtin = {
 }
 for _, event in ipairs(M.MenuEvents) do builtin[event] = menu(event) end
 for name, fn in pairs(builtin) do list[name] = { fn = fn } end
+
+require("hooks").on_release("actions", M.release)	-- (scripts.unload)
 
 return M

@@ -21,18 +21,18 @@
 --
 -- A route: { source = "mod_wheel", target = "cutoff", depth = 0.4, tg = 1 }
 --   source   what moves it, 0 to 1 unless said:
---              "mod_wheel" (CC 1), "breath" (CC 2), "foot" (CC 4),
+--              "mod_wheel" (CC 1), "breath_control" (CC 2), "foot_control" (CC 4),
 --              "expression" (CC 11), "cc74" (any CC 0-119), "aftertouch",
---              "pitchbend" (-1 to 1), "velocity" (of the last note on),
+--              "pitch_bend" (-1 to 1), "velocity" (of the last note on),
 --              "note" (the last note on: 0 for 0, 1 for 127),
 --              "lfo1" ... (-1 to 1),
 --              a script's source by its name (modmatrix.source), or (from
 --              a script) a function: fn(now) -> value
 --   target   what it moves, a target of curves.lua: cutoff, resonance,
 --            volume, pan, reverb_send, delay_send (0 to 1), pitch_bend (-1
---            to 1), tune (cents) per TG; master_volume, reverb_level (0 to
---            1), or an effect parameter ("delay.level", "chorus.rate") in
---            its own units
+--            to 1), detune (cents) per TG; master_volume (0 to 1), or an
+--            effect parameter ("reverb.level", "chorus.rate") in its own
+--            units
 --   depth    how far the source at 1 moves the target, in its units
 --            (negative: the other way); default 1
 --   tg       the TG (1-8), a list { 1, 2 }, or nil: every TG (per-TG targets)
@@ -81,7 +81,7 @@ local log, copy = util.logger("modmatrix"), util.copy
 
 -- The sources named for their CC (as MIDI 1.0 numbers them): any other CC
 -- is "ccN"
-M.NamedCCs = { mod_wheel = 1, breath = 2, foot = 4, expression = 11 }
+M.NamedCCs = { mod_wheel = 1, breath_control = 2, foot_control = 4, expression = 11 }
 local Named = M.NamedCCs
 local Shapes = { sine = true, triangle = true, saw = true, square = true, random = true,
 		 smooth = true }
@@ -92,14 +92,14 @@ local routes = {}		-- every route: { spec, source fn, keys, owner }
 local targets = {}		-- key -> { id, tg, name, tgn, slot, last, sum, times, values }
 local cc = {}			-- [cc] = value 0..1, any channel; cc_ch[ch][cc]
 local cc_ch = {}
-local last = { aftertouch = 0, pitchbend = 0, velocity = 0, note = 0 }
-local last_ch = {}		-- [ch] = { aftertouch, pitchbend, velocity, note }
+local last = { aftertouch = 0, pitch_bend = 0, velocity = 0, note = 0 }
+local last_ch = {}		-- [ch] = { aftertouch, pitch_bend, velocity, note }
 local next_due = 0
 local sources = {}		-- [name] = a script's source: { name, fn, owner, max_us, off }
 
 for ch = 1, 16 do
 	cc_ch[ch] = {}
-	last_ch[ch] = { aftertouch = 0, pitchbend = 0, velocity = 0, note = 0 }
+	last_ch[ch] = { aftertouch = 0, pitch_bend = 0, velocity = 0, note = 0 }
 end
 
 ---------------------------------------------------------------------------
@@ -219,7 +219,7 @@ function M.source(name, fn)
 	if builtin(name) then return nil, "a built-in source: " .. name end
 	if fn == nil then sources[name] = nil return true end
 	if type(fn) ~= "function" then return nil, "not a function" end
-	sources[name] = { name = name, fn = fn, owner = hooks.owner or hooks.current or "script",
+	sources[name] = { name = name, fn = fn, owner = hooks.owner_now() or "script",
 			  max_us = 0 }
 	return true
 end
@@ -240,10 +240,10 @@ end
 local function on_aftertouch(ch, v)
 	last.aftertouch, last_ch[ch].aftertouch = v / 127, v / 127
 end
-local function on_pitchbend(ch, v)
+local function on_pitch_bend(ch, v)
 	local x = v / 8192
 	if x > 1 then x = 1 end
-	last.pitchbend, last_ch[ch].pitchbend = x, x
+	last.pitch_bend, last_ch[ch].pitch_bend = x, x
 end
 local function on_note(ch, note, vel)
 	last.note, last_ch[ch].note = note / 127, note / 127
@@ -251,7 +251,7 @@ local function on_note(ch, note, vel)
 end
 local Hooks = {
 	{ "midi.cc", on_cc }, { "midi.aftertouch", on_aftertouch },
-	{ "midi.pitchbend", on_pitchbend }, { "midi.note_on", on_note },
+	{ "midi.pitch_bend", on_pitch_bend }, { "midi.note_on", on_note },
 }
 local hooked = false
 
@@ -400,7 +400,7 @@ local function make_route(spec, owner)
 end
 
 function M.route(spec)
-	local r, err = make_route(spec, hooks.owner or hooks.current or "script")
+	local r, err = make_route(spec, hooks.owner_now() or "script")
 	if not r then return nil, err end
 	routes[#routes + 1] = r
 	rebuild()
@@ -414,7 +414,7 @@ function M.remove(spec)
 	rebuild()
 end
 
-function M.remove_owner(owner)
+function M.release(owner)
 	for i = #routes, 1, -1 do
 		if routes[i].owner == owner then table.remove(routes, i) end
 	end
@@ -514,5 +514,7 @@ function M.run(now)
 		end
 	end
 end
+
+hooks.on_release("modmatrix", M.release, M.clear)	-- (a performance sets it again)	-- (scripts.unload)
 
 return M

@@ -5,7 +5,7 @@
 --   logging.level()     the level's name
 --   logging.recent()    the log's recent text (the last 16 KB or so, kept
 --                       across a full reset)
---   logging.save(path)  writes it to a file (default SD:/minidexed.log):
+--   logging.save(path)  writes it to a file (default M.File, SD:/minidexed.log):
 --                       the log without a serial console, over FTP
 --
 -- Lua's print writes a notice; fault.lua writes errors. At off nothing is
@@ -17,6 +17,8 @@ local native = require "native"
 local config = require "config"
 
 local M = {}
+
+M.File = "SD:/minidexed.log"	-- logging.save's file, unless given one
 
 local Levels = config.LogLevels
 local Names = {}
@@ -31,7 +33,7 @@ function M.set(name)
 		return nil, ("%s is not off, error, warning, notice or debug"):format(tostring(name))
 	end
 	native.md_log_level(n)
-	_G.print = native.md_log_level(-1) == 0 and nop or print_
+	_G.print = n == 0 and nop or print_
 	return true
 end
 
@@ -40,7 +42,7 @@ function M.level()
 end
 
 local ffi = require "ffi"
-local LogSize = 16384
+local LogSize = native.constants.LogSize
 
 function M.recent()
 	local buf = ffi.new("char[?]", LogSize)
@@ -48,7 +50,7 @@ function M.recent()
 end
 
 function M.save(path)
-	path = path or "SD:/minidexed.log"
+	path = path or M.File
 	local f, err = io.open(path, "wb")
 	if not f then return nil, err end
 	f:write(M.recent())

@@ -48,9 +48,8 @@ public:
 		TargetPan,
 		TargetReverbSend,
 		TargetPitchBend,
-		TargetTune,
+		TargetDetune,
 		TargetMasterVolume,	// global
-		TargetReverbLevel,	// the effect parameter reverb.level
 		TargetDelaySend,	// per TG
 		TargetFX,		// an effect parameter: nTG is effect * 256 + parameter
 		TargetUnknown

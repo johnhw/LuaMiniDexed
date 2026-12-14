@@ -12,24 +12,24 @@
 --   curves.setting(target, tg)   the setting, in the curve's range
 --   curves.applied(target, tg)   the value applied now (nil if unknown)
 --   curves.eval(points, interp, loop, ms)   a curve's value at a time
---   curves.stop_owner(name), curves.stop_all()
+--   curves.release(name), curves.stop_all()
 --   curves.target_id(target, tg)  C++'s ids of a target (for modmatrix.lua)
 --   curves.claim(owner)           a free slot, marked as the owner's until
 --                                 stopped (nil if none)
 --
 -- Targets and their ranges: cutoff, resonance, volume, pan, reverb_send,
--- delay_send (per TG), master_volume, reverb_level: 0..1; pitch_bend (per
--- TG): -1..1; tune (per TG): cents, -99..99; any effect parameter by its
--- path, "delay.level", "eq.low_gain", "dattorro.predelay" (fx.lua): in its
--- own units ("reverb.level" is reverb_level). The curve runs once per audio buffer (a
--- few ms); levels are smoothed within the buffer. It sets the target, not
+-- delay_send (per TG), master_volume: 0..1; pitch_bend (per TG): -1..1;
+-- detune (per TG): cents, -99..99; any effect parameter by its path,
+-- "reverb.level", "eq.low_gain", "dattorro.predelay" (fx.lua): in its own
+-- units. The curve runs once per audio buffer (a few ms); levels are
+-- smoothed within the buffer. It sets the target, not
 -- the setting: the menus show the setting, and MIDI or the menus may
 -- overwrite the target until the next buffer. A cubic curve passes through
 -- the points and may overshoot between them: values are clamped.
 --
 -- Up to 16 curves (slots 1..16) run at a time; play uses a free slot
 -- unless spec.slot is given (that one is replaced). A curve belongs to the
--- script that started it (hooks.owner, hooks.current): unloading the
+-- script that started it (hooks.owner_now): unloading the
 -- script stops it. System Reset and a full reset stop every curve.
 
 local ffi = require "ffi"
@@ -62,7 +62,8 @@ do
 		id = id + 1
 	end
 end
-M.Interp = { step = 0, linear = 1, cubic = 2 }
+M.Interp = { step = native.constants.CurveStep, linear = native.constants.CurveLinear,
+	     cubic = native.constants.CurveCubic }
 
 local owners = {}		-- [slot] = owner, for the slots Lua started
 
@@ -124,7 +125,7 @@ function M.play(spec)
 				 n, times, values) == 0 then
 		return nil, "bad curve (times from 0, ascending; numbers)"
 	end
-	owners[slot] = hooks.owner or hooks.current or false
+	owners[slot] = hooks.owner_now() or false
 	return slot
 end
 
@@ -133,7 +134,7 @@ function M.stop(slot, keep)
 	return native.md_curve_stop(slot - 1, keep and 0 or 1) ~= 0
 end
 
-function M.stop_owner(owner)
+function M.release(owner)
 	for slot, o in pairs(owners) do
 		if o == owner then M.stop(slot) end
 	end
@@ -166,5 +167,7 @@ function M.eval(points, interp, loop, ms)
 	return native.md_curve_eval(M.Interp[interp or "linear"] or 1, loop and 1 or 0,
 				    n, times, values, ms)
 end
+
+hooks.on_release("curves", M.release, M.stop_all)	-- (the settings apply again)	-- (scripts.unload)
 
 return M

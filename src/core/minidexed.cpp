@@ -372,6 +372,15 @@ void CMiniDexed::SetTGParam (unsigned nParam, int nValue, unsigned nTG)
 	ApplyTGParam (nParam, nTG, (float) nValue);
 }
 
+// A modulation source's target as the engine has it (bit 0 pitch, 1
+// amplitude, 2 EG bias), from its three switches (from nPitch on)
+unsigned CMiniDexed::TargetBits (unsigned nTG, unsigned nPitch) const
+{
+	return   (m_nTGParam[nTG][nPitch] ? 1 : 0)
+	       | (m_nTGParam[nTG][nPitch + 1] ? 2 : 0)
+	       | (m_nTGParam[nTG][nPitch + 2] ? 4 : 0);
+}
+
 // A value to the engine, in the parameter's range (from a curve: between
 // its steps)
 void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
@@ -398,7 +407,7 @@ void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 		m_nTGDelay[nTG] = (unsigned) lrintf (nValue * (float) m_pConfig->GetSampleRate ()
 						     / 100000.0f);
 		return;
-	case TGParamMasterTune:	pTG->setMasterTune ((int8_t) nValue);		return;
+	case TGParamDetune:	pTG->setMasterTune ((int8_t) nValue);		return;
 	case TGParamCutoff:	pTG->setFilterCutoff (fValue / 99.0f);		return;
 	case TGParamResonance:	pTG->setFilterResonance (fValue / 99.0f);	return;
 	case TGParamPitchBend:	pTG->setPitchbend ((int16_t) nValue);		return;
@@ -415,10 +424,15 @@ void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 	case TGParamFCRange:	pTG->setFCController (nValue, pTG->getFootControllerTarget (), 0); break;
 	case TGParamBCRange:	pTG->setBCController (nValue, pTG->getBreathControllerTarget (), 0); break;
 	case TGParamATRange:	pTG->setATController (nValue, pTG->getAftertouchTarget (), 0);	 break;
-	case TGParamMWTarget:	pTG->setModWheelTarget (nValue);		break;
-	case TGParamFCTarget:	pTG->setFootControllerTarget (nValue);		break;
-	case TGParamBCTarget:	pTG->setBreathControllerTarget (nValue);	break;
-	case TGParamATTarget:	pTG->setAftertouchTarget (nValue);		break;
+	// a target's switches (pitch, amplitude, EG bias) as the engine's bits
+	case TGParamMWPitch: case TGParamMWAmplitude: case TGParamMWEGBias:
+		pTG->setModWheelTarget (TargetBits (nTG, TGParamMWPitch));		break;
+	case TGParamFCPitch: case TGParamFCAmplitude: case TGParamFCEGBias:
+		pTG->setFootControllerTarget (TargetBits (nTG, TGParamFCPitch));	break;
+	case TGParamBCPitch: case TGParamBCAmplitude: case TGParamBCEGBias:
+		pTG->setBreathControllerTarget (TargetBits (nTG, TGParamBCPitch));	break;
+	case TGParamATPitch: case TGParamATAmplitude: case TGParamATEGBias:
+		pTG->setAftertouchTarget (TargetBits (nTG, TGParamATPitch));		break;
 	default:
 		return;
 	}
@@ -632,9 +646,9 @@ static const struct
 TGControls[CMiniDexed::TGControlUnknown] =
 {
 	{"sustain", true}, {"sostenuto", true}, {"hold", true},
-	{"panic", false}, {"notes_off", false}, {"modwheel", false},
-	{"breath", false}, {"foot", false}, {"aftertouch", false},
-	{"controllers_refresh", false},
+	{"panic", false}, {"notes_off", false}, {"mod_wheel", false},
+	{"breath_control", false}, {"foot_control", false}, {"aftertouch", false},
+	{"refresh", false},
 };
 
 const char *CMiniDexed::GetTGControlName (unsigned nControl)
@@ -1268,7 +1282,7 @@ static unsigned CurveParam (unsigned nTarget)
 static const char *CurveTargetNames[CCurves::TargetUnknown] =
 {
 	"", "cutoff", "resonance", "volume", "pan", "reverb_send", "pitch_bend",
-	"tune", "master_volume", "reverb_level", "delay_send", "fx",
+	"detune", "master_volume", "delay_send", "fx",
 };
 
 bool CMiniDexed::GetCurveTargetInfo (unsigned nTarget, const char **ppName,
@@ -1290,7 +1304,7 @@ bool CMiniDexed::GetCurveTargetInfo (unsigned nTarget, const char **ppName,
 		if (*pMin < -*pMax) *pMin = -*pMax;
 		*pPerTG = true;
 	}
-	else		// master volume, reverb level 0..1; an effect parameter's own
+	else		// master volume 0..1; an effect parameter's own
 	{
 		*pMin = 0.0f;
 		*pMax = nTarget == CCurves::TargetFX ? NAN : 1.0f;
@@ -1309,9 +1323,6 @@ void CMiniDexed::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
 		float f01 = Clamp (fValue, 0.0f, 1.0f);
 		nMasterVolume.store (f01 * f01, std::memory_order_relaxed);	// as SetMasterVolume
 		} return;
-	case CCurves::TargetReverbLevel:
-		m_Effects.ApplyParameter (CEffects::EffectReverb, CEffects::ReverbLevel, fValue);
-		return;
 	case CCurves::TargetFX:
 		m_Effects.ApplyParameter (nTG >> 8, nTG & 0xFF, fValue);
 		return;
@@ -1333,9 +1344,6 @@ void CMiniDexed::RestoreCurveTarget (unsigned nTarget, unsigned nTG)
 	case CCurves::TargetMasterVolume:
 		nMasterVolume.store (m_fMasterVolumeSetting, std::memory_order_relaxed);
 		return;
-	case CCurves::TargetReverbLevel:
-		m_Effects.RestoreParameter (CEffects::EffectReverb, CEffects::ReverbLevel);
-		return;
 	case CCurves::TargetFX:
 		m_Effects.RestoreParameter (nTG >> 8, nTG & 0xFF);
 		return;
@@ -1355,9 +1363,6 @@ float CMiniDexed::GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied)
 	case CCurves::TargetMasterVolume:
 		return sqrtf (bApplied ? nMasterVolume.load (std::memory_order_relaxed)
 				       : m_fMasterVolumeSetting);
-	case CCurves::TargetReverbLevel:
-		nTG = CEffects::EffectReverb * 256 + CEffects::ReverbLevel;
-		// fall through
 	case CCurves::TargetFX:
 		return bApplied ? m_Effects.GetApplied (nTG >> 8, nTG & 0xFF)
 				: m_Effects.GetParameter (nTG >> 8, nTG & 0xFF);

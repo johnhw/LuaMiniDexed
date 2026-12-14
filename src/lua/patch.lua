@@ -49,26 +49,16 @@ local M = {}
 M.Curves = { [0] = "-lin", "-exp", "+exp", "+lin" }
 M.Waves = { [0] = "triangle", "saw_down", "saw_up", "square", "sine", "sample_hold" }
 
--- The bytes are 0 up to the engine's limit for each (voices.Max).
--- An operator's fields: { name, offset in its OpSize bytes, kind } (kind:
--- nil a number; "curve"; "mode"; "detune": -7..7 kept as 0..14)
-local OpFields = {
-	{ "breakpoint", 8 }, { "left_depth", 9 }, { "right_depth", 10 },
-	{ "left_curve", 11, "curve" }, { "right_curve", 12, "curve" },
-	{ "rate_scaling", 13 }, { "amp_mod_sens", 14 }, { "velocity_sens", 15 },
-	{ "level", 16 }, { "mode", 17, "mode" }, { "coarse", 18 },
-	{ "fine", 19 }, { "detune", 20, "detune" },
-}
--- The voice's fields: { path, offset, kind } (kind: "bool"; "wave";
--- "plus1": 1-based in the table; "transpose": -24..24 kept 0..48)
-local VoiceFields = {
-	{ "algorithm", voices.Algorithm, "plus1" }, { "feedback", voices.Feedback },
-	{ "osc_sync", 136, "bool" },
-	{ "lfo.speed", 137 }, { "lfo.delay", 138 },
-	{ "lfo.pitch_depth", 139 }, { "lfo.amp_depth", 140 },
-	{ "lfo.sync", 141, "bool" }, { "lfo.wave", 142, "wave" },
-	{ "pitch_mod_sens", 143 }, { "transpose", 144, "transpose" },
-}
+-- The bytes are 0 up to the engine's limit for each (voices.Max). The
+-- fields are voices.lua's: { name, offset, kind }, but for the EGs' (the
+-- rates and levels lists, below) and an operator's on (the mask)
+local OpFields, VoiceFields = {}, {}
+for _, f in ipairs(voices.OpFields) do
+	if f.kind ~= "eg" and f.kind ~= "on" then OpFields[#OpFields + 1] = { f[1], f[2], f.kind } end
+end
+for _, f in ipairs(voices.VoiceFields) do
+	if f.kind ~= "eg" then VoiceFields[#VoiceFields + 1] = { f[1], f[2], f.kind } end
+end
 local OpSize, Common, OpsOn = voices.OpSize, voices.Common, voices.OpsOn
 local NameOffset, NameSize = voices.NameOffset, voices.NameSize
 
@@ -214,17 +204,13 @@ function M.from_table(t)
 	return v
 end
 
-local function checksum(s, from, n)
-	local sum = 0
-	for i = from, from + n - 1 do sum = sum + s:byte(i) end
-	return band(-sum, 0x7F)
-end
+local checksum = voices.checksum
 
 function M.to_sysex(voice, ch)
 	local v = assert(bytes_of(voice), "a voice is 156 bytes")
 	local data = ffi.string(v, OpsOn)
 	return string.char(0xF0, 0x43, band((ch or 1) - 1, 15), 0x00, 0x01, 0x1B) .. data
-	       .. string.char(checksum(data, 1, OpsOn), 0xF7)
+	       .. string.char(checksum(data, 0, OpsOn), 0xF7)
 end
 
 function M.from_sysex(data)
@@ -233,7 +219,7 @@ function M.from_sysex(data)
 	if b1 ~= 0xF0 or b2 ~= 0x43 or b3 > 15 or b4 ~= 0 or b5 ~= 1 or b6 ~= 0x1B then
 		return nil, "not a DX7 single voice dump"
 	end
-	if data:byte(162) ~= checksum(data, 7, OpsOn) then return nil, "checksum error" end
+	if data:byte(162) ~= checksum(data, 6, OpsOn) then return nil, "checksum error" end
 	local v = ffi.new("uint8_t[156]")
 	ffi.copy(v, data:sub(7, 161), OpsOn)
 	v[OpsOn] = 0x3F
@@ -279,7 +265,7 @@ function M.to_bank(list, ch)
 	end
 	local data = table.concat(packed)
 	return string.char(0xF0, 0x43, band((ch or 1) - 1, 15), 0x09, 0x20, 0x00) .. data
-	       .. string.char(checksum(data, 1, #data), 0xF7)
+	       .. string.char(checksum(data, 0, #data), 0xF7)
 end
 
 local buf = ffi.new("uint8_t[156]")
@@ -298,8 +284,8 @@ function M.set(tg, t)
 		v = bytes_of(t)
 		if not v then return nil, "a voice is 156 bytes" end
 	end
-	S.md_voice_load(tg, v)
-	if v[OpsOn] ~= 0x3F then S.md_op_mask(tg, v[OpsOn]) end
+	S.voice_load(tg, v)
+	if v[OpsOn] ~= 0x3F then S.op_mask(tg, v[OpsOn]) end
 	return true
 end
 

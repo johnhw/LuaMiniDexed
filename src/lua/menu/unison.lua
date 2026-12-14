@@ -13,7 +13,7 @@ function M.install(H, E)
 	local Back, StepDown, StepUp = "back", "down", "up"
 	local PressAndStepDown, PressAndStepUp = "press_down", "press_up"
 	local s, S, F = E.s, E.S, E.F
-	local display, item_name, stack_tg, tg_shortcut, edit = E.display, E.item_name, E.stack_tg, E.tg_shortcut, E.edit
+	local display, item_name, this_tg, tg_shortcut, edit = E.display, E.item_name, E.tg, E.tg_shortcut, E.edit
 	local function handle(event) return E.handle(event) end
 	local function flush() return E.flush() end
 	-- Unison: the TG and the next ones (voices in all) play its voice, each
@@ -39,7 +39,7 @@ function M.install(H, E)
 			if i > 0 then
 				S.set(t, "bank", st.bank)
 				S.set(t, "voice", st.voice)
-				S.md_voice_load(t, unison_voice)
+				S.voice_load(t, unison_voice)
 				for _, param in ipairs(UnisonCopy) do
 					S.set(t, param, S.get(tg, param))
 				end
@@ -54,7 +54,7 @@ function M.install(H, E)
 	end
 
 	function H.unison(event)
-		local tg = stack_tg(2)
+		local tg = this_tg()
 		local u = s.unison[tg] or { voices = 1, detune = 0, spread = 0 }
 		s.unison[tg] = u
 		local n = UnisonItems[s.parameter]

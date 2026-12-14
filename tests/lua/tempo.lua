@@ -104,7 +104,7 @@ function M.run(log)
 	check(#t:list() == 2, "and cancelled")
 	step(500000)
 	check(n == 2 and #t:list() == 1, "false stops it")
-	check(t:cancel_owner("someone") == 1 and #t:list() == 0, "a script's tasks")
+	check(t:release("someone") == 1 and #t:list() == 0, "a script's tasks")
 	take()
 
 	-- MIDI clock: 120 bpm is a clock every 20833 us

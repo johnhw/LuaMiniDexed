@@ -43,7 +43,7 @@ local M = {}
 M.Sources = { "velocity" }
 local Engine = {}
 for i, c in ipairs(require("perf").Controllers) do
-	M.Sources[i + 1], Engine[c[1]] = c[1], i - 1
+	M.Sources[i + 1], Engine[c] = c, i - 1
 end
 
 local function clamp(v)
@@ -91,7 +91,9 @@ M.Named = {
 }
 M.Shapes = { "linear", "soft", "hard", "s-curve" }
 
--- Adds or replaces a named response (and the menu's list)
+-- Adds or replaces a named response (and the menu's list); a script's
+-- goes when it is unloaded
+local owners = {}		-- [name] = the script that defined it
 function M.define(name, points, interp)
 	assert(type(name) == "string" and name:match("^[%w_%-]+$") and name ~= "linear", "response name")
 	local _, err = M.interpolate(points, interp or points.interp)
@@ -100,8 +102,20 @@ function M.define(name, points, interp)
 	for i, p in ipairs(points) do copy[i] = { p[1], p[2] } end
 	if not M.Named[name] then M.Shapes[#M.Shapes + 1] = name end
 	M.Named[name] = copy
+	owners[name] = require("hooks").owner_now()
 	return true
 end
+
+require("hooks").on_release("response", function(owner)
+	for name, o in pairs(owners) do
+		if o == owner then
+			M.Named[name], owners[name] = nil, nil
+			for i = #M.Shapes, 1, -1 do
+				if M.Shapes[i] == name then table.remove(M.Shapes, i) end
+			end
+		end
+	end
+end)
 
 local NotOne = "not a response (linear, a name, { { x, y }, ..., interp = }, { power = g })"
 

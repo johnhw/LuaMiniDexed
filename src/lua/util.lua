@@ -46,6 +46,15 @@ function M.clamp(v, lo, hi)
 	return v < lo and lo or v > hi and hi or v
 end
 
+-- n bytes from data (a uint8_t pointer or array) as hex, "90 3C 64", from
+-- index first (default 0)
+function M.hex(data, n, first)
+	first = first or 0
+	local t = {}
+	for i = first, first + n - 1 do t[#t + 1] = ("%02X"):format(data[i]) end
+	return table.concat(t, " ")
+end
+
 function M.logger(prefix)
 	prefix = prefix and prefix .. ": " or ""
 	return function(fmt, ...) print(prefix .. fmt:format(...)) end

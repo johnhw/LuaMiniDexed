@@ -1,6 +1,8 @@
 -- See perf-equiv.sh. Arguments: the repository, the work directory
 local repo, work = arg[1], arg[2]
 package.preload.lfs = function() return {} end
+-- the C++ channel codes the old files held (CMIDIDevice::OmniMode, Disabled)
+package.preload.native = function() return { constants = { ChannelOmni = 16, ChannelDisabled = 17 } } end
 
 -- The old loader and its parser
 package.path = work .. "/old/?.lua"

@@ -25,6 +25,8 @@
 #include "bootmark.h"
 #include "minidexed.h"
 #include "mididevice.h"
+#include "midiparser.h"
+#include "effect_param.h"
 #include "userinterface.h"
 #include "luaengine.h"
 #include "gpio.h"
@@ -41,6 +43,11 @@
 #include <circle/sched/scheduler.h>
 #include <circle/timer.h>
 #include <assert.h>
+
+extern "C"
+{
+#include <lua.h>
+}
 
 static CMiniDexed *s_pSynth = 0;
 
@@ -145,6 +152,23 @@ void md_keyup (unsigned nTG, int nNote)
 	EnterCritical ();
 	s_pSynth->KeyUp ((int16_t) nNote, nTG);
 	LeaveCritical ();
+}
+
+void CLuaAPI::SetConstants (lua_State *L)
+{
+	static const struct { const char *pName; unsigned nValue; } Constants[] =
+	{
+		{"MaxSysEx", CMIDIParser::MaxSysEx},
+		{"ChannelOmni", CMIDIDevice::OmniMode}, {"ChannelDisabled", CMIDIDevice::Disabled},
+		{"CurveStep", CCurves::InterpStep}, {"CurveLinear", CCurves::InterpLinear},
+		{"CurveCubic", CCurves::InterpCubic},
+		{"FXFlagHidden", TEffectParameter::FlagHidden}, {"FXFlagLog", TEffectParameter::FlagLog},
+	};
+	for (const auto &C : Constants)
+	{
+		lua_pushnumber (L, C.nValue);
+		lua_setfield (L, -2, C.pName);
+	}
 }
 
 const char *md_tg_control_name (unsigned nControl)

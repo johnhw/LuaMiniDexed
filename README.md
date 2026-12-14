@@ -2,11 +2,13 @@
 
 ![minidexed](https://user-images.githubusercontent.com/2480569/161813414-bb156a1c-efec-44c0-802a-8926412a08e0.jpg)
 
-The original MiniDexed is a FM synthesizer closely modeled on the famous DX7 by a well-known Japanese manufacturer running on a bare metal Raspberry Pi (without a Linux kernel or operating system). On Raspberry Pi 2 and larger, it can run 8 tone generators, not unlike the TX816/TX802 (8 DX7 instances without the keyboard in one box). [Featured by HACKADAY](https://hackaday.com/2022/04/19/bare-metal-gives-this-pi-some-classic-synths/), [Adafruit](https://blog.adafruit.com/2022/04/25/free-yamaha-dx7-synth-emulator-on-a-raspberry-pi/), [The MagPi magazine](https://magpi.raspberrypi.com/articles/mini-dexed) (Issue 142 June 2024, [PDF](https://magpi.raspberrypi.com/issues/142)) and [Synth Geekery](https://www.youtube.com/watch?v=TDSy5nnm0jA).
+The original MiniDexed is a FM synthesizer closely modeled on the famous DX7 by a well-known Japanese manufacturer running on a bare metal Raspberry Pi (without a Linux kernel or operating system). On Raspberry Pi 2 and larger, it can run 8 tone generators, not unlike the TX816/TX802 (8 DX7 instances without the keyboard in one box). 
+
+This version supports up to **32 tone generators on a Pi 4 or 5**, with up to 32 notes each (24 above 16 TGs). *LuaMiniDexed* is a fork that makes configuration and extension easier using Lua to replace most of the configuration and performance infrastructure (and using LuaJIT for performance). All original synthesis features are exactly preserved. 
 
 # Lua adaptation 
 
-This version (**LuaMiniDexed**) replaces most of the core C++ with LuaJIT (configuration, UI, MIDI, voice management, etc.) while keeping the audio processing stream in C++. This makes it easy to configure and extend the system, including at runtime, and allows for more complex MIDI processing, note filtering, and other features to be implemented in simple Lua scripts. This version is *experimental* and while it implements all of the original features *in theory*, it may well have introduced new bugs or deviations in behaviour. Basic DX7 synthesis should not have changed, however. 
+**LuaMiniDexed** replaces most of the core C++ with LuaJIT (configuration, UI, MIDI, voice management, etc.) while keeping the audio processing stream in C++. This makes it easy to configure and extend the system, including at runtime, and allows for more complex MIDI processing, note filtering, dynamic modulation, custom UI menus, and other features to be implemented in simple Lua scripts. This version is *experimental* and while it implements all of the original features *in theory*, it may well have introduced new bugs or deviations in behaviour. Basic DX7 synthesis should not have changed, however. 
 
 ## What's new in this version
 
@@ -28,14 +30,16 @@ This version (**LuaMiniDexed**) replaces most of the core C++ with LuaJIT (confi
 
 - **Everything is Lua:** settings (`minidexed.lua`) and performances (`performance.lua`) are plain Lua tables, and `tools/ini2lua.py` converts old `.ini` files. Each setting states its range or choices; a value out of range is kept to it, with a warning in the log. Performance files save only what differs from the defaults.
 - **The menus, MIDI handling, controls and displays are Lua modules** that you can read and change. A copy on the SD card replaces the built-in one.
-- **Your own scripts** load from the SD card at boot, or over MIDI SysEx while it runs. They can filter or make notes, add menus and actions, and change performances. `examples/scripts/` has transposition, chords, arpeggios and TG spread.
+- **Your own scripts** load from the SD card at boot, or over MIDI SysEx while it runs. They can filter or make notes, add menus, actions, console commands, SysEx handlers and response curves, and change performances. Unloading a script removes everything it added. `examples/scripts/` has transposition, chords, arpeggios and TG spread.
 - **A scheduler, event hooks and audio-rate curves** let scripts build arpeggiators, LFOs and sweeps. A table interpolator in the C++ audio path gives smooth audio-rate parameter changes.
-- **MIDI mapping as data:** one map says what each CC does (`midi.cc[74] = "cutoff"`): a TG setting on its channel, one TG's or every TG's (`"tg3.volume"`), an effect's (`"reverb.size"`), or an action or MIDI button (`"action:program_up"`). Up to 8 MIDI thru routes, and MIDI learn from the menu.
+- **One name for everything that can move:** a TG setting (`"cutoff"`, `"pitch_bend.range"`), a voice parameter (`"voice.algorithm"`, `"op3.level"`), one TG's or every TG's (`"tg3.volume"`, `"all.cutoff"`), an effect parameter (`"reverb.size"`) or a setting (`"performance.select_channel"`). The same names are used by the performance files, the CC map, MIDI learn, the `set:` action and scripts.
+- **MIDI mapping as data:** one map says what each CC does (`midi.cc[74] = "cutoff"`): any of the names above, or an action or MIDI button (`"action:program_up"`). Up to 8 MIDI thru routes. MIDI learn from the menu works on any value the menus edit, including voice and operator parameters, and is kept on the SD card.
 - **Controls:** several rotary encoders, GPIO buttons and MIDI buttons, each mapped to any action. Actions include menu navigation, `set:cutoff+5` or `set:tg2.volume=100` (any TG or effect setting), `perf:3`, checkpoints and script actions. A USB PC keyboard can play notes and run actions.
 - **Board presets:** `board = "pirate_audio"` sets up a known board (sound, display, buttons, encoders) from a short preset file, and anything you set yourself replaces the board's, so a preset can be updated without losing your changes.
 - **Displays:** HD44780 (GPIO or I2C), SSD1306 and ST7789, chosen with `display.type`; the size in characters follows from the display.
 - **Robustness:** a failing script falls back to the built-in handling, watchdogs stop runaway Lua code (and restart a hung Pi), and MIDI panic or System Reset restores a known good state. A reset button gives a safe mode without user scripts. LEDs can show faults and MIDI activity.
-- **Updates over Wi-Fi** by FTP (`tools/deploy.py`), and settings can be changed while it runs, from the serial console or a script.
+- **Network (optional):** Wi-Fi or Ethernet, with RTP-MIDI (AppleMIDI), MIDI over UDP, mDNS, FTP (for updates with `tools/deploy.py`; user and password are settings), a telnet console and syslog. `network.enabled = false` (the default) turns all of it off, and each service has its own switch.
+- **Changing settings while running**, from the serial or telnet console, a script, MIDI learn or an action. Settings that need a restart say so.
 - See [Quick start](docs/quickstart.md), [Configuring](docs/configuring.md) and [Using Lua](docs/using_lua.md).
 
 ## Demo songs
@@ -123,9 +127,7 @@ This project lives from the contributions of skilled C++ developers, testers, wr
 
 We are happy to hear from you. Please join the discussions on <https://github.com/probonopd/MiniDexed/discussions>.
 
-## Documentation
-
-Project documentation is at <https://github.com/probonopd/MiniDexed/wiki>.
+For the original MiniDexed, the project wiki is at <https://github.com/probonopd/MiniDexed/wiki>.
 
 ## Acknowledgements
 

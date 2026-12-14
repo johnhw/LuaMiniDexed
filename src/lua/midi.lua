@@ -53,6 +53,7 @@ local N = native
 local tuning = require "tuning"
 local S = require "synth"
 local md_keydown, md_keyup, tg_channel = N.md_keydown, N.md_keyup, S.channel
+local set_pitch_bend = S.setter("pitch_bend")
 local md_keydown_at, md_keyup_at = N.md_keydown_at, N.md_keyup_at
 local play_delay = 0	-- us: midi.play's delay, while it plays
 local velocity_curves = require("response").velocity	-- [tg]: 128 velocities, or nil
@@ -69,7 +70,7 @@ local SystemReset = 0xFF
 local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
 local EvKeys = ffi.C.MD_EV_KEYS		-- md_event.kind (luaapi.h)
-local MaxSysEx = 4104		-- CMIDIParser::MaxSysEx (a DX7 bank dump)
+local MaxSysEx = N.constants.MaxSysEx	-- (a DX7 bank dump)
 
 -- What a CC or an action moves, by name (targets.lua); the performance
 -- controls' ids (md_tg_control) and the controls a CC moves (0-127)
@@ -126,16 +127,16 @@ end
 ---------------------------------------------------------------------------
 -- Latency statistics of note on/off, in microseconds: from when the
 -- message arrived (the IRQ, as stamped in the event queue) to the keydown
--- or keyup call. bins[i] counts latencies below M.bin_limits[i]; the last
+-- or keyup call. bins[i] counts latencies below M.BinLimits[i]; the last
 -- bin is everything above.
 
-M.bin_limits = { 100, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000 }
+M.BinLimits = { 100, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000 }
 local latency = { count = 0, sum = 0, max = 0, bins = {} }
 M.latency = latency
 
 function M.reset_latency()
 	latency.count, latency.sum, latency.max = 0, 0, 0
-	for i = 1, #M.bin_limits + 1 do latency.bins[i] = 0 end
+	for i = 1, #M.BinLimits + 1 do latency.bins[i] = 0 end
 end
 M.reset_latency()
 
@@ -145,7 +146,7 @@ local function record(time)
 	latency.count = latency.count + 1
 	latency.sum = latency.sum + us
 	if us > latency.max then latency.max = us end
-	local limits, i = M.bin_limits, 1
+	local limits, i = M.BinLimits, 1
 	while i <= #limits and us >= limits[i] do i = i + 1 end
 	latency.bins[i] = latency.bins[i] + 1
 end
@@ -157,7 +158,7 @@ function M.percentile(p)
 	for i, n in ipairs(latency.bins) do
 		seen = seen + n
 		if seen >= want and n > 0 then
-			return M.bin_limits[i] or latency.max
+			return M.BinLimits[i] or latency.max
 		end
 	end
 	return 0
@@ -169,7 +170,7 @@ function M.latency_report()
 	local parts = {}
 	for i, n in ipairs(l.bins) do
 		if n > 0 then
-			local limit = M.bin_limits[i]
+			local limit = M.BinLimits[i]
 			parts[#parts + 1] = (limit and ("<%d"):format(limit) or ">") .. ":" .. n
 		end
 	end
@@ -190,13 +191,13 @@ function M.reset_controllers(tg) N.md_reset_controllers(tg) end
 M.ChannelMode = {
 	[124] = function(tg, v, tgch, ch)	-- omni off: back to the previous channel
 		if tgch == Omni then
-			local prev = S.md_midi_prev_channel(tg)
-			S.md_midi_channel(tg, prev ~= Disabled and prev or ch)
+			local prev = S.prev_channel(tg)
+			S.set(tg, "channel", prev ~= Disabled and prev or ch)
 		end
 	end,
-	[125] = function(tg) S.md_midi_channel(tg, Omni) end,
-	[126] = function(tg) S.md_mono(tg, 1) end,
-	[127] = function(tg) S.md_mono(tg, 0) end,
+	[125] = function(tg) S.set(tg, "channel", Omni) end,
+	[126] = function(tg) S.set(tg, "mono", true) end,
+	[127] = function(tg) S.set(tg, "mono", false) end,
 }
 
 -- The CC map (midi.cc: { [cc] = target }): M.cc[cc] =
@@ -212,7 +213,7 @@ function M.set_cc(map)
 			local set = t and targets.cc(t)
 			if not set then
 				print(("midi.cc: [%d] = %q is not a TG setting, an effect's or an action"):format(n, name))
-			elseif t.tg or t.effect then	-- (TG N's, every TG's, an effect's)
+			elseif t.tg or not t.per_tg then	-- (TG N's, every TG's, an effect's, a setting's)
 				any[n] = set
 			else
 				cc[n] = set
@@ -227,33 +228,41 @@ M.set_cc(require("config").default("midi.cc"))
 -- SysEx
 
 -- TX816/TX216 performance parameters: F0 43 1n 04 pp vv F7, n = the TG's
--- channel. [pp] = function(tg, value)
-local function sens(set)		-- 0..15 to 0..99
-	return function(tg, v) set(tg, floor(v * 99 / 15)) end
+-- channel. [pp] = an engine parameter's name (synth.param: the value as
+-- the engine takes it), or function(tg, value)
+local function sens(name)		-- 0..15 to 0..99
+	return function(tg, v) S.param(tg, name, floor(v * 99 / 15)) end
+end
+local function moves(controller)	-- bits: 1 pitch, 2 amplitude, 4 EG bias
+	return function(tg, v)
+		S.param(tg, controller .. ".pitch", band(v, 1))
+		S.param(tg, controller .. ".amplitude", band(rshift(v, 1), 1))
+		S.param(tg, controller .. ".eg_bias", band(rshift(v, 2), 1))
+	end
 end
 M.tx816 = {
-	[2] = function(tg, v) S.md_mono(tg, v ~= 0 and 1 or 0) end,
-	[3] = S.md_pb_range,
-	[4] = S.md_pb_step,
-	[5] = S.md_porta_time,
-	[6] = S.md_porta_gliss,
-	[7] = S.md_porta_mode,
-	[9] = sens(S.md_mw_range),
-	[10] = S.md_mw_target,
-	[11] = sens(S.md_fc_range),
-	[12] = S.md_fc_target,
-	[13] = sens(S.md_at_range),
-	[14] = S.md_at_target,
-	[15] = sens(S.md_bc_range),
-	[16] = S.md_bc_target,
+	[2] = "mono",
+	[3] = "pitch_bend.range",
+	[4] = "pitch_bend.step",
+	[5] = "portamento.time",
+	[6] = "portamento.glissando",
+	[7] = "portamento.mode",
+	[9] = sens "mod_wheel.range",
+	[10] = moves "mod_wheel",
+	[11] = sens "foot_control.range",
+	[12] = moves "foot_control",
+	[13] = sens "aftertouch.range",
+	[14] = moves "aftertouch",
+	[15] = sens "breath_control.range",
+	[16] = moves "breath_control",
 	[26] = function(tg, v)
 		-- Output level attenuator 0..7, exponential as on the TX816:
 		-- 7=127, 6=63, ... 1=1, and 0 is like 1 (never silent)
 		local a = band(v, 7)
-		S.md_volume(tg, a == 0 and 1 or rshift(127, 7 - a))
+		S.param(tg, "volume", a == 0 and 1 or rshift(127, 7 - a))
 	end,
 	[64] = function(tg, v)	-- master tuning (the TX816 has -75..75 cents)
-		S.md_master_tune(tg, maplong(v, 1, 127, -37, 37))
+		S.param(tg, "detune", maplong(v, 1, 127, -37, 37))
 	end,
 }
 
@@ -302,26 +311,20 @@ end
 
 local Algorithm = require("voices").Algorithm	-- a change stops the notes
 
-local SysExErrors = {
-	[-1] = "end status byte not detected", [-2] = "vendor not Yamaha",
-	[-3] = "unknown parameter change", [-4] = "unknown voice or function",
-	[-5] = "not a voice bulk upload", [-6] = "wrong voice bulk upload length",
-	[-7] = "voice checksum error", [-8] = "not a bank bulk upload",
-	[-9] = "wrong bank bulk upload length", [-10] = "bank checksum error",
-	[-11] = "unknown message",
-}
+local OpEnable = require("voices").OpsOn	-- the byte of the operators on (OP1-OP6 bits)
+local VoiceRequest = 200			-- a parameter change from here up to 299: a voice request
 
--- Dexed voice SysEx for one TG (CMIDIDevice::HandleSystemExclusive);
+-- Dexed voice SysEx for one TG;
 -- "bank" for a bank, or nil and why it was refused
 local function voice_sysex(tg, data, n, device, cable)
 	if n == 5 and data[1] == 0x43 then	-- F0 43 2n ff F7: a dump request
 		if data[3] == 0x00 then return send_voice(tg, device, cable) end
 		if data[3] == 0x09 then return end	-- a bank: not supported
 	end
-	local r = S.sysex_check(tg, data, n)
-	if r == 100 then			-- one voice
+	local kind, x = S.sysex_kind(tg, data, n)
+	if kind == "voice" then
 		S.sysex_voice_load(tg, data)
-	elseif r == 200 then			-- a bank: saved as a new one
+	elseif kind == "bank" then		-- saved as a new one
 		local index, err = S.sysex_bank_add(data)
 		if index then
 			log("bank received: saved as bank %d", index)
@@ -329,16 +332,17 @@ local function voice_sysex(tg, data, n, device, cable)
 			log("bank received, not saved: %s", tostring(err))
 		end
 		return "bank"
-	elseif r == 455 then			-- operators enabled
-		S.md_op_mask(tg, data[5])
-	elseif r >= 300 and r < 500 then	-- voice parameter change
-		local offset = data[4] + band(data[3], 3) * 128
-		S.sysex_voice_data(tg, offset, data[5])
-		if offset == Algorithm then md_tg_control(tg, C.notes_off, 0) end
-	elseif r >= 500 and r < 600 then	-- voice request
-		send_voice(tg, device, cable)
-	elseif SysExErrors[r] then
-		return nil, SysExErrors[r]
+	elseif kind == "param" then
+		if x == OpEnable then
+			S.op_mask(tg, data[5])
+		elseif x < VoiceRequest then
+			S.sysex_voice_data(tg, x, data[5])
+			if x == Algorithm then md_tg_control(tg, C.notes_off, 0) end
+		elseif x < VoiceRequest + 100 then
+			send_voice(tg, device, cable)
+		end
+	elseif not kind and x then
+		return nil, x
 	end
 end
 
@@ -355,7 +359,8 @@ local function tg_sysex(data, n, device, cable)
 		if tgch == channel or tgch == Omni then
 			if tx816 then
 				local set = M.tx816[data[4]]
-				if set then set(tg, data[5]) end
+				if type(set) == "string" then S.param(tg, set, data[5])
+				elseif set then set(tg, data[5]) end
 			else
 				-- a dump request is answered once, by the first TG;
 				-- a bank is saved once
@@ -377,28 +382,28 @@ end
 
 local matches = channels.matches	-- (selector, channel)
 
+-- The CCs that the performance select channel (performance.select_channel)
+-- takes for the synth, not the TGs: [cc] = fn(value). The performance
+-- bank and the master volume, not also the TGs' voice bank and volume.
+M.SelectChannelCCs = {
+	[0] = function(v) performance.bank_msb(v) end,
+	[32] = function(v) performance.bank_lsb(v) end,
+	[7] = function(v) S.set_master_volume(v) end,
+}
+
 -- Synth-wide handling, before the TGs. Returns true if the message was
 -- used up (no TG gets it).
 local function global(kind, ch, data, n)
 	local d1, d2 = data[1], data[2]
-	local perf = S.global_get("performance_select_channel")
+	local perf = performance.select_channel()
 	if kind == ControlChange then
 		if n < 3 then return false end
 		-- a CC learnt (learn.lua) moves its parameter, and no TG gets it
 		if learn.cc(ch, d1, d2) then return true end
-		if matches(perf, ch) then
-			-- the performance bank and the master volume, not also the
-			-- TGs' voice bank and volume
-			if d1 == 0 then
-				performance.bank_msb(d2)
-				return true
-			elseif d1 == 32 then
-				performance.bank_lsb(d2)
-				return true
-			elseif d1 == 7 then
-				N.md_master_volume(d2 / 127)
-				return true
-			end
+		local fn = M.SelectChannelCCs[d1]
+		if fn and matches(perf, ch) then
+			fn(d2)
+			return true
 		end
 		-- a MIDI button's CC presses the button, and no TG gets it
 		if ui.midi_button(ch, kind, d1, d2) then return true end
@@ -440,13 +445,12 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 		md_tg_control(tg, C.aftertouch, d1)
 		md_tg_control(tg, C.refresh, 0)
 	elseif kind == ProgramChange then
-		if settings.rx_program_change
-		   and S.global_get("performance_select_channel") == Disabled then
-			S.md_program(tg, d1)
+		if settings.rx_program_change and performance.select_channel() == Disabled then
+			S.program_change(tg, d1)
 		end
 	elseif kind == PitchBend then
 		if n < 3 then return end
-		S.md_pitchbend(tg, bor(d1, lshift(d2, 7)) - 0x2000)
+		set_pitch_bend(tg, bor(d1, lshift(d2, 7)) - 0x2000)
 	end
 end
 
@@ -454,25 +458,36 @@ end
 -- parameter) SysEx. A message matches an entry if it has the length (n, or
 -- at least min) and each byte given in bytes (index from 0: a value, or a
 -- list of values); fn(data, n) then returns true if it used the message up
--- (no other entry and no TG gets it). Scripts may add entries.
+-- (no other entry and no TG gets it). Scripts may add entries (M.add_sysex:
+-- they go when the script is unloaded).
 M.sysex = {
 	{ name = "tx816_channel", n = 7,	-- F0 43 1n 04 01 cc F7: TG n+1 to channel cc
 	  bytes = { [1] = 0x43, [3] = 0x04, [4] = 0x01, [6] = SysExEnd },
 	  fn = function(data)
-		S.md_midi_channel(band(data[2], 15) + 1, band(data[5], 15) + 1)
+		S.set(band(data[2], 15) + 1, "channel", band(data[5], 15) + 1)
 		return true
 	  end },
 	{ name = "master_volume", n = 8,	-- F0 7F 7F 04 01 ll hh F7 (device control)
 	  bytes = { [1] = 0x7F, [2] = 0x7F, [3] = 0x04, [4] = 0x01, [7] = SysExEnd },
 	  fn = function(data)
 		local v = bor(band(data[5], 0x7F), lshift(band(data[6], 0x7F), 7))
-		N.md_master_volume(v / 16384)
+		S.set_master_volume(v * 127 / 16384)
 		return true
 	  end },
 	{ name = "tuning", min = 8,		-- MIDI Tuning Standard: every TG (tuning.lua)
 	  bytes = { [1] = { 0x7E, 0x7F }, [3] = 0x08 },
 	  fn = tuning.mts },
 }
+
+function M.add_sysex(entry, at)
+	entry.owner = hooks.owner_now()
+	table.insert(M.sysex, at or #M.sysex + 1, entry)
+end
+hooks.on_release("midi.sysex", function(owner)
+	for i = #M.sysex, 1, -1 do
+		if M.sysex[i].owner ~= nil and M.sysex[i].owner == owner then table.remove(M.sysex, i) end
+	end
+end)
 
 local function sysex_matches(e, data, n)
 	if n ~= (e.n or n) or n < (e.min or 0) then return false end
@@ -563,7 +578,7 @@ local TypePoints = {
 	[NoteOff] = "midi.note_off", [NoteOn] = "midi.note_on",
 	[0xA] = "midi.poly_aftertouch", [ControlChange] = "midi.cc",
 	[ProgramChange] = "midi.program", [ChannelAftertouch] = "midi.aftertouch",
-	[PitchBend] = "midi.pitchbend",
+	[PitchBend] = "midi.pitch_bend",
 }
 local hook_lists, run = hooks.lists, hooks.run
 local msg = {}
@@ -587,7 +602,7 @@ local function typed(device, data, n, cable)
 		r = run(point, msg)
 	else
 		local ch, d1, d2 = band(status, 15) + 1, data[1], data[2]
-		if point == "midi.pitchbend" then
+		if point == "midi.pitch_bend" then
 			r = run(point, ch, bor(d1, lshift(d2, 7)) - 0x2000, msg)
 		elseif point == "midi.program" or point == "midi.aftertouch" then
 			r = run(point, ch, d1, msg)
@@ -614,18 +629,17 @@ function M.panic() N.md_midi_panic(reset_buf, 1) end
 -- (status: FF, or the CC's status byte; cc: 120, 121, 123 or nil)
 local fault			-- fault.lua, required when first needed
 
--- What System Reset puts back, in order, after the TGs: { name, fn }. Each
+-- What System Reset puts back, in order, after the TGs: { name, fn }, and
+-- "modules": each module's reset (hooks.on_release). Each
 -- runs on its own (fault.call): one that fails does not stop the others.
 -- A module (or SD:/lua/startup.lua) may add its own; a script uses the
 -- midi.panic hook, which goes with the script.
 M.ResetSteps = {
 	{ "unmute", function()		-- muted (actions.lua): heard again
-		if N.md_mute(-1) == 1 then N.md_mute(0) end
+		if S.muted() then S.mute(false) end
 	end },
-	{ "sched", function() require("sched").cancel_all() end },	-- no delayed note plays after it
-	{ "tempo", function() require("tempo").cancel_all() end },
-	{ "modmatrix", function() require("modmatrix").clear() end },	-- a performance sets it again
-	{ "curves", function() require("curves").stop_all() end },	-- the settings apply again
+	"modules",		-- each module's reset (hooks.on_release): the
+				-- scheduler's tasks, curves, routes, ...
 	{ "scripts", function() require("scripts").reset() end },	-- as at boot (after the
 									-- above: theirs start again)
 }
@@ -635,7 +649,13 @@ local function panic(device, data, n, input)
 	if input then N.md_midi_panic(data, n) end	-- (midi.input: not from a device)
 	if status == SystemReset then
 		fault = fault or require("fault")
-		for _, step in ipairs(M.ResetSteps) do fault.call("reset " .. step[1], step[2]) end
+		for _, step in ipairs(M.ResetSteps) do
+			if step == "modules" then
+				for _, r in ipairs(hooks.resets()) do fault.call("reset " .. r[1], r[2]) end
+			else
+				fault.call("reset " .. step[1], step[2])
+			end
+		end
 	end
 	if hook_lists["midi.panic"] then
 		if status == SystemReset then
@@ -747,15 +767,14 @@ end
 -- sensing), SysEx 16 bytes a line
 local function dump(data, n, cable)
 	if n == 1 and (data[0] == 0xF8 or data[0] == 0xFE) then return end
-	local hex = {}
-	for i = 0, n - 1 do hex[#hex + 1] = ("%02X"):format(data[i]) end
+	local hex = require("util").hex
 	if n <= 3 then
-		log("MIDI%d: %s", cable, table.concat(hex, " "))
+		log("MIDI%d: %s", cable, hex(data, n))
 		return
 	end
 	log("MIDI%d: %d bytes", cable, n)
-	for i = 1, n, 16 do
-		log("%04d: %s", i - 1, table.concat(hex, " ", i, math.min(i + 15, n)))
+	for i = 0, n - 1, 16 do
+		log("%04d: %s", i, hex(data, math.min(16, n - i), i))
 	end
 end
 

@@ -157,10 +157,10 @@ function M.run(log)
 	-- Notes in the tuning, with portamento and glissando (the engine's
 	-- tuned paths: no check but that it does not fail)
 	local S = require "synth"
-	S.md_porta_mode(1, 1); S.md_porta_gliss(1, 1); S.md_porta_time(1, 50)
+	S.param(1, "portamento.mode", 1); S.param(1, "portamento.glissando", 1); S.param(1, "portamento.time", 50)
 	native.md_keydown(1, 60, 100); native.md_keydown(1, 67, 100)
 	native.md_keyup(1, 60); native.md_keyup(1, 67)
-	S.md_porta_mode(1, 0); S.md_porta_gliss(1, 0); S.md_porta_time(1, 0)
+	S.param(1, "portamento.mode", 0); S.param(1, "portamento.glissando", 0); S.param(1, "portamento.time", 0)
 	tuning.set(nil)
 
 	-- MIDI Tuning Standard: single note change, A4 (69) to 69.5 semitones

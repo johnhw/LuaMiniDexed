@@ -140,10 +140,10 @@ function M.run(log)
 	-- controls queue too, with a delay
 	case("controls", ("ctl0/1@0 ctl5/64@%d ctl0/0@%d"):format(at(3000), at(8000)), function()
 		N.md_tg_control(1, C.sustain, 1)
-		N.md_tg_control_at(1, C.modwheel, 64, 3000)
+		N.md_tg_control_at(1, C.mod_wheel, 64, 3000)
 		N.md_tg_control_at(1, C.sustain, 0, 8000)
 	end)
-	N.md_tg_control(1, C.modwheel, 0)
+	N.md_tg_control(1, C.mod_wheel, 0)
 	wait_ms(10)
 
 	-- midi.play's delay, on TG 1's channel (the notes of every TG on it

@@ -146,9 +146,9 @@ function M.run(log)
 	fx.set("eq", "low_gain", 4.5)
 	check("curve setting", f3(curves.setting("eq.low_gain")), "4.500")
 	check("curve applied", f3(curves.applied("eq.low_gain")), "4.500")
-	check("curve: reverb level", f3(curves.setting("reverb.level")), f3(curves.setting("reverb_level")))
+	check("curve: reverb level", f3(curves.setting("reverb.level")), f3(require("fx").get("reverb", "level")))
 	check("curve: unknown", curves.play { target = "eq.mid9_gain", points = { { 0, 1 } } }, nil)
-	check("delay send target", curves.Targets.delay_send, 10)
+	check("delay send target", curves.Targets.delay_send, 9)
 	fx.set("eq", "low_gain", fx.setting("eq", "low_gain"))
 
 	-- TG parameters: the delay send and the compressor
@@ -187,14 +187,14 @@ function M.run(log)
 	local saved_file = learn.File
 	learn.File = "SD:/test/fx-learn.lua"
 	learn.forget()
-	learn.target { kind = "fx", effect = "delay", param = "level", name = "Delay Level" }
+	learn.target { path = "delay.level", name = "Delay Level" }
 	learn.arm()
 	check("learn: learns", learn.cc(2, 30, 0), true)
 	learn.cc(2, 30, 127)
 	check("learn: top", f3(fx.get("delay", "level")), "1.000")
 	learn.cc(2, 30, 64)
 	check("learn: middle", f3(fx.get("delay", "level")), "0.504")
-	learn.target { kind = "fx", effect = "eq", param = "low_freq", name = "EQ Low freq" }
+	learn.target { path = "eq.low_freq", name = "EQ Low freq" }
 	learn.arm()
 	learn.cc(2, 31, 0)
 	learn.cc(2, 31, 0)
