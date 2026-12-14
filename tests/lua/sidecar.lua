@@ -91,6 +91,15 @@ function M.run(log)
 	banks = voices.load(Dir)
 	check(voices.get_ext(banks, 5, 7) == nil and #banks.log == 0, "no sidecar, nothing logged")
 
+	-- a sidecar that cannot be written (a directory in its place): an
+	-- error, and the bank keeps what the card has
+	lfs.mkdir(Dir .. "/000005_user.ops.lua")
+	local ok, err = voices.store(banks, 5, 7, voice, ops7)
+	check(not ok and err and err:find("not its operators' extension", 1, true) ~= nil
+	      and voices.get_ext(banks, 5, 7) == nil, "a sidecar not written: an error, and the voice has none")
+	lfs.rmdir(Dir .. "/000005_user.ops.lua")
+	check(not lfs.attributes(Dir .. "/000005_user.ops.lua"), "(the directory removed)")
+
 	-- sidecars without their bank, and entries that are not valid
 	write(Dir .. "/000005_user.ops.lua", 'return { [2] = { [1] = { eg_shift = 30 } }, [40] = {},'
 	      .. ' [3] = { [2] = { wave = "W8" } }, [4] = { [1] = { wave = "nope", eg_shift = 24 } } }')

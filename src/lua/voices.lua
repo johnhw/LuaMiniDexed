@@ -595,25 +595,28 @@ local function bank_data(banks, bank)
 end
 
 -- Writes a bank's sidecar with ops ({ [voice] = ops }), or removes it if
--- ops is empty. true, or nil and an error ("(path): why").
+-- ops is empty. true, or nil and an error ("(path): why"). What the bank
+-- keeps (banks.ops, banks.sidecar) changes only when the card does, so
+-- it is never ahead of the file.
 local function write_sidecar(banks, bank, ops)
 	local path = sidecar_path(banks.dir[bank], banks.file[bank])
+	local name
+	if next(ops) ~= nil then
+		local f, err = io.open(path, "wb")
+		local ok
+		if f then
+			ok, err = f:write(sidecar_text(ops))
+			f:close()
+		end
+		if not f or not ok then return nil, ("(%s): %s"):format(path, tostring(err)) end
+		name = path:match("[^/]*$")
+	else
+		local _, err = os.remove(path)
+		if lfs.attributes(path, "mode") then return nil, ("(%s): %s"):format(path, tostring(err)) end
+	end
 	banks.ops = banks.ops or {}
-	banks.ops[bank] = ops
 	banks.sidecar = banks.sidecar or {}
-	if next(ops) == nil then
-		os.remove(path)
-		banks.sidecar[bank] = nil
-		return true
-	end
-	local f, err = io.open(path, "wb")
-	local ok
-	if f then
-		ok, err = f:write(sidecar_text(ops))
-		f:close()
-	end
-	if not f or not ok then return nil, ("(%s): %s"):format(path, tostring(err)) end
-	banks.sidecar[bank] = path:match("[^/]*$")
+	banks.ops[bank], banks.sidecar[bank] = ops, name
 	return true
 end
 
@@ -643,8 +646,10 @@ function M.store(banks, bank, n, voice, ops)
 	-- the sidecar: written if any voice has an extension, removed if none
 	if ops and next(ops) == nil then ops = nil end
 	if old[n] == nil and ops == nil then return true end
-	old[n] = ops
-	ok, err = write_sidecar(banks, bank, old)
+	local new = {}				-- (old as it was, if the write fails)
+	for v, o in pairs(old) do new[v] = o end
+	new[n] = ops
+	ok, err = write_sidecar(banks, bank, new)
 	if not ok then return nil, "the voice is stored, but not its operators' extension " .. err end
 	return true
 end
