@@ -537,13 +537,14 @@ Its commands are 1–6 and 7F; these take 10–13:
 
 ## 8. Performance: budgets and measurements
 
-There are no measurements yet. These are estimates for planning, which the Pi will
-replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4).
+The estimates made for planning, with what the Pi 4 measured (`tests/hw/load.sh`,
+16 TGs × 32 voices, effects on; the peak chunk against its budget, 47% before this
+work). Step 8 has the mki and opl engines' figures.
 
 | Operator kernel | Estimated cost against the sine's | Notes |
 |---|---|---|
-| W1 | 1× | today's kernel, unchanged |
-| W2–W8 | about 1.1–1.3× | a few vector instructions |
+| W1 | 1× | today's kernel, unchanged; measured: 48% peak |
+| W2–W8 | about 1.1–1.3× | a few vector instructions; measured (step 2): 60% peak on W5, 64% on W8 |
 | blends | about 1.5–2× | measured (step 5): 1.3–1.4× the sine's kernel, feedback 1.4×; 78–87% peak with every operator on one |
 | tables | about 2–3× | measured (step 6): 1.15× the sine's kernel, feedback 1×; 62% peak with every operator on one table, 74% with 32 different tables |
 

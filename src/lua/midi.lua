@@ -305,7 +305,7 @@ function M.send_program(tg)
 end
 
 -- Script upload over SysEx (scripts.lua): F0 7D 4D 44 ..., all but the
--- operators' extension's commands (10-13: synth.ExtSysEx), which go to the
+-- operators' extension's commands (0x10-0x13: synth.ExtSysEx), which go to the
 -- TGs as a DX7 voice dump does (tg_sysex), even with lua.script_sysex off
 local function is_ours(data, n)
 	return n >= 6 and data[0] == SysEx and data[1] == 0x7D and data[2] == 0x4D
