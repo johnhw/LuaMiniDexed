@@ -17,7 +17,7 @@ W1, with every new feature off, is today's operator. A voice with every operator
 that way renders exactly as today, sample for sample. DX7 voices, banks and SysEx are
 unchanged.
 
-Steps 1–6 (§9) are done; the rest is not implemented yet. (This plan replaces
+Steps 1–7 (§9) are done; the rest is not implemented yet. (This plan replaces
 `algorithms-plan.md`, which is shelved.)
 
 The earlier version of this plan covered W1–W8 only. Its engine work (§4.1, §4.3) stands.
@@ -533,7 +533,7 @@ Its commands are 1–6 and 7F; these take 10–13:
   to the waves code instead, even when `lua.script_sysex` is off. They change a voice,
   not the code that runs.
 - **For editors**, `docs/` describes the format. Since it's our own, it's also offered
-  as a small Lua table (`waves.sysex_spec`) that a host tool can read.
+  as a small Lua table (`synth.ExtSysEx`) that a host tool can read.
 
 ## 8. Performance: budgets and measurements
 
@@ -756,9 +756,33 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
      `CConfig::AllToneGenerators`, but only the active ones are ever made: with 16 of
      32 active it read pointers never set. QEMU had them zeroed. It checks the active
      TGs only.
-7. **SysEx** (§7): the four messages and dumps out.
-   - **Tests:** a DX7 dump followed by an extension, the reverse order (the extension
-     is reset, as the rule says), the parameter change, and the request and reply.
+7. **SysEx (done)** (§7): the four messages and dumps out.
+   - **Built:**
+     - `synth.lua` builds and applies the messages: `ext_dump`, `ext_stride` (the
+       checks), `sysex_ext_load`, `sysex_ext_param` and `sysex_bank_ext`.
+     - `midi.lua` gives 10–13 to the TGs on the channel in byte 5, as it does a DX7
+       dump, and the rest of F0 7D 4D 44 to `scripts.lua` as before. They pass the
+       `midi.in` hooks first, as a DX7 dump does, and `lua.script_sysex` off doesn't
+       stop them.
+     - A DX7 voice request, a voice parameter request and the dump on a program
+       change (`midi.auto_voice_dump_on_pc`) send a 10 after the DX7 dump when the
+       voice has an extension. A 12 is always answered, with zeros for a DX7 voice.
+     - A refused message (checksum, length, format 0, an operator or byte out of
+       range) changes nothing and is logged, as the DX7's are.
+   - **Changed from the plan:**
+     - **A 13 goes with the bank last received over SysEx** in this boot: a DX7
+       bank dump is saved as a new bank, so that's the one it follows. With none, it
+       is logged and dropped. It writes the bank's sidecar (`voices.set_ops`).
+     - **No 13 goes out:** MiniDexed doesn't answer DX7 bank requests, so there's no
+       bank dump for it to follow.
+     - **A newer format is read by its length:** the bytes an operator takes are
+       (length − 9) / 6 (or / 192 for a bank). The format number must be at least
+       1, and format 1 must have exactly 9.
+     - The table for host tools is `synth.ExtSysEx`, beside the code that uses it.
+   - **Tests:** `tests/lua/extsysex.lua`: the DX7 dump then a 10, the reverse order
+     (reset), the channel, 11 and its refusals, 12 and its reply, the DX7 dump
+     request with and without an extension, the bad 10s, a newer format, script
+     SysEx off, and a DX7 bank then a 13 (and a 13 before any bank).
 8. **mki and opl:** W1–W8 in the log domain, including mki's 2- and 3-operator loops,
    and the sine fallback for the other waves. (The TX81Z frequency and EG shift already
    work there, from step 3.)

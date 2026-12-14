@@ -508,6 +508,99 @@ function M.voice_dump(tg, out)
 	out[161], out[162] = checksum(out, 6, OpsOn), 0xF7
 end
 
+-- The operators' extension over SysEx (notes/waveforms-plan.md §7): our
+-- own messages, F0 7D 4D 44 cmd 0n ... F7, after the script upload's
+-- header (scripts.lua). n is the channel, as in a DX7 voice dump; vv the
+-- format (voices.ExtVersion); cs a DX7 checksum of the data before it.
+--   10 0n vv <6 x ExtSize bytes, OP1 first> cs   a voice's (63 bytes)
+--   11 0n op ff xx                               an operator's byte: op
+--                                                0-5 (OP1-OP6), ff the
+--                                                byte (0-8), xx its value
+--   12 0n                                        a request: answered with a 10
+--   13 0n vv <32 x 6 x ExtSize bytes> cs         a bank's (1737 bytes)
+-- A DX7 voice dump resets a TG's extension, so the DX7 dump goes first,
+-- then the extension. A newer format's message (more bytes an operator)
+-- is read for the bytes this one knows.
+M.ExtSysEx = { header = { 0xF0, 0x7D, 0x4D, 0x44 },
+	       dump = 0x10, param = 0x11, request = 0x12, bank = 0x13 }
+M.ExtDumpSize = 9 + 6 * ExtSize
+local ExtVoiceSize = 6 * ExtSize
+
+-- A TG's extension message (M.ExtDumpSize bytes into out); and whether
+-- the voice has an extension
+function M.ext_dump(tg, out)
+	local s = tgs[tg]
+	if not s then return end
+	out[0], out[1], out[2], out[3] = 0xF0, 0x7D, 0x4D, 0x44
+	out[4], out[5], out[6] = M.ExtSysEx.dump, channels.engine(s.channel), voices.ExtVersion
+	local _, any = M.voice_ext(tg, out + 7)
+	out[7 + ExtVoiceSize], out[8 + ExtVoiceSize] = checksum(out, 7, ExtVoiceSize), 0xF7
+	return any
+end
+
+-- The bytes an operator takes in an extension message (a dump of count
+-- voices, n bytes): ExtSize, more in a newer format; or nil and why
+function M.ext_stride(msg, n, count)
+	local size = n - 9
+	if n < 10 or msg[n - 1] ~= 0xF7 then return nil, "end status byte not detected" end
+	local version = msg[6]
+	if version < 1 then return nil, "extension format 0" end
+	if size % (6 * count) ~= 0 then return nil, "wrong extension length" end
+	local stride = size / (6 * count)
+	if stride < ExtSize or (version == voices.ExtVersion and stride ~= ExtSize) then
+		return nil, "wrong extension length"
+	end
+	if checksum(msg, 7, size) ~= msg[n - 2] then return nil, "extension checksum error" end
+	return stride
+end
+
+local ext_in = ffi.new("uint8_t[?]", ExtVoiceSize)
+
+-- A voice's extension from p (6 operators of stride bytes) into ext_in
+local function ext_read(p, stride)
+	for op = 0, 5 do ffi.copy(ext_in + op * ExtSize, p + op * stride, ExtSize) end
+	return ext_in
+end
+
+-- An extension message (checked: M.ext_stride) given to a TG's voice
+function M.sysex_ext_load(tg, msg, stride)
+	if not state(tg) then return end
+	ext_read(msg + 7, stride)
+	trace.write("synth", "ext_load tg=%d", tg)
+	for op = 1, 6 do op_ext_set(tg, op, ext_in + (op - 1) * ExtSize) end
+	changed()
+end
+
+-- An operator's byte (11): op 1-6, the byte's offset (voices.ExtFields)
+function M.sysex_ext_param(tg, op, offset, value)
+	if not state(tg) or op < 1 or op > 6 or offset < 0 or offset >= ExtSize then return end
+	trace.write("synth", "ext_param tg=%d op=%d n=%d v=%d", tg, op, offset, value)
+	N.md_op_ext_get(tg, op, ext_in)
+	ext_in[offset] = band(value, 0x7F)
+	op_ext_set(tg, op, ext_in)
+	changed()
+end
+
+-- The bank last received over SysEx (M.sysex_bank_add), which a bank's
+-- extension message (13) goes with
+local received_bank
+
+-- A bank's extension message (checked: M.ext_stride) written as the
+-- sidecar of the bank last received (voices.set_ops). Returns that bank,
+-- or nil and an error.
+function M.sysex_bank_ext(msg, stride)
+	if not received_bank then return nil, "no bank received for it" end
+	local all, patch = {}, require "patch"
+	for v = 1, voices.PerBank do
+		local ops = patch.ops_from_ext(ext_read(msg + 7 + (v - 1) * 6 * stride, stride))
+		if next(ops) then all[v] = ops end
+	end
+	local ok, err = voices.set_ops(banks, received_bank, all)
+	trace.write("synth", "bank_ext bank=%d ok=%d", received_bank, ok and 1 or 0)
+	if not ok then return nil, err end
+	return received_bank
+end
+
 ---------------------------------------------------------------------------
 -- Voice banks (voices.lua, loaded by M.start), bank select and program
 -- change, with the trace lines C++ wrote: the engine only gets the voice
@@ -574,6 +667,8 @@ local function voice_select(tg, voice, offset)
 		local _, why = require("midi").send(dump_device, dump_buf, 163, 0)
 		if why == "no device" then
 			print("No device found for name: " .. dump_device)
+		elseif M.ext_dump(tg, dump_buf) then	-- (its extension after it)
+			require("midi").send(dump_device, dump_buf, M.ExtDumpSize, 0)
 		end
 	end
 	changed()
@@ -632,6 +727,7 @@ end
 function M.sysex_bank_add(msg)
 	local bank, err = voices.add(banks, ffi.string(msg + 6, voices.BankSize), "received")
 	trace.write("synth", "bank_add bank=%d", bank or 0)
+	received_bank = bank
 	return bank, err
 end
 

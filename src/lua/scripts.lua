@@ -51,6 +51,8 @@
 -- Each message is answered on the device it came from with
 -- F0 7D 4D 44 7F <command> <status> seq(2) F7 (status: M.Status).
 -- tools/lua-sysex.py makes the messages from a file.
+-- Commands 10-13 are the operators' extension's (synth.ExtSysEx), not
+-- this module's: midi.lua gives them to the TGs, as a DX7 voice dump.
 
 local ffi = require "ffi"
 local bit = require "bit"

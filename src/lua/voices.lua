@@ -597,6 +597,29 @@ local function bank_data(banks, bank)
 	return table.concat(parts)
 end
 
+-- Writes a bank's sidecar with ops ({ [voice] = ops }), or removes it if
+-- ops is empty. true, or nil and an error ("(path): why").
+local function write_sidecar(banks, bank, ops)
+	local path = sidecar_path(banks.dir[bank], banks.file[bank])
+	banks.ops = banks.ops or {}
+	banks.ops[bank] = ops
+	banks.sidecar = banks.sidecar or {}
+	if next(ops) == nil then
+		os.remove(path)
+		banks.sidecar[bank] = nil
+		return true
+	end
+	local f, err = io.open(path, "wb")
+	local ok
+	if f then
+		ok, err = f:write(sidecar_text(ops))
+		f:close()
+	end
+	if not f or not ok then return nil, ("(%s): %s"):format(path, tostring(err)) end
+	banks.sidecar[bank] = path:match("[^/]*$")
+	return true
+end
+
 -- Stores an unpacked voice (uint8_t[156]) as voice n (1-32) of a bank,
 -- and writes the bank's file (a bank without a file gets a new one in
 -- M.Dir, "NNNNNN_user.syx"), and its sidecar with the voice's operators'
@@ -623,27 +646,18 @@ function M.store(banks, bank, n, voice, ops)
 	-- the sidecar: written if any voice has an extension, removed if none
 	if ops and next(ops) == nil then ops = nil end
 	if old[n] == nil and ops == nil then return true end
-	banks.ops = banks.ops or {}
 	old[n] = ops
-	banks.ops[bank] = old
-	local path = sidecar_path(dir, file)
-	banks.sidecar = banks.sidecar or {}
-	if next(old) == nil then
-		os.remove(path)
-		banks.sidecar[bank] = nil
-		return true
-	end
-	local f
-	f, err = io.open(path, "wb")
-	if f then
-		ok, err = f:write(sidecar_text(old))
-		f:close()
-	end
-	if not f or not ok then
-		return nil, ("the voice is stored, but not its operators' extension (%s): %s"):format(path, tostring(err))
-	end
-	banks.sidecar[bank] = path:match("[^/]*$")
+	ok, err = write_sidecar(banks, bank, old)
+	if not ok then return nil, "the voice is stored, but not its operators' extension " .. err end
 	return true
+end
+
+-- Sets the operators' extensions of a bank with a file, every voice's at
+-- once: ops = { [voice] = ops (as patch.ops_from_ext) }; its sidecar is
+-- written, or removed if ops is empty. true, or nil and an error.
+function M.set_ops(banks, bank, ops)
+	if not banks.file[bank] then return nil, "no such bank" end
+	return write_sidecar(banks, bank, ops)
 end
 
 -- Adds a bank (4096 bytes of voice data) as a new file in M.Dir, at the

@@ -304,9 +304,26 @@ function M.send_program(tg)
 	send(device, program_msg, 2)
 end
 
+-- Script upload over SysEx (scripts.lua): F0 7D 4D 44 ..., all but the
+-- operators' extension's commands (10-13: synth.ExtSysEx), which go to the
+-- TGs as a DX7 voice dump does (tg_sysex), even with lua.script_sysex off
+local function is_ours(data, n)
+	return n >= 6 and data[0] == SysEx and data[1] == 0x7D and data[2] == 0x4D
+	       and data[3] == 0x44
+end
+local function is_ext_sysex(data, n)
+	return is_ours(data, n) and data[4] >= 0x10 and data[4] <= 0x13
+end
+local function is_script_sysex(data, n)
+	return is_ours(data, n) and not (data[4] >= 0x10 and data[4] <= 0x13)
+end
+
+-- A TG's voice out: its DX7 dump, then its extension's (synth.ext_dump)
+-- if it has one (other gear ignores ours)
 local function send_voice(tg, device, cable)
 	S.voice_dump(tg, voice_dump)
 	send(device, voice_dump, 163, cable)	-- (no results: see voice_sysex)
+	if S.ext_dump(tg, voice_dump) then send(device, voice_dump, S.ExtDumpSize, cable) end
 end
 
 local Algorithm = require("voices").Algorithm	-- a change stops the notes
@@ -346,10 +363,43 @@ local function voice_sysex(tg, data, n, device, cable)
 	end
 end
 
--- SysEx for the TGs on the channel of byte 2 (or omni). One that no TG
--- takes is logged once, not once a TG.
+-- The operators' extension's messages (synth.ExtSysEx) for one TG:
+-- "once" if no other TG is to have it, or nil and why it was refused
+local Ext = S.ExtSysEx
+local function ext_sysex(tg, data, n, device, cable)
+	local cmd = data[4]
+	if cmd == Ext.request then
+		if n ~= 7 or data[6] ~= SysExEnd then return nil, "unknown message" end
+		S.ext_dump(tg, voice_dump)
+		send(device, voice_dump, S.ExtDumpSize, cable)
+		return "once"
+	elseif cmd == Ext.param then
+		if n ~= 10 or data[9] ~= SysExEnd then return nil, "unknown message" end
+		if data[6] > 5 then return nil, "no such operator" end
+		if data[7] >= require("voices").ExtSize then return nil, "unknown operator parameter" end
+		S.sysex_ext_param(tg, data[6] + 1, data[7], data[8])
+	else
+		local stride, why = S.ext_stride(data, n, cmd == Ext.bank and 32 or 1)
+		if not stride then return nil, why end
+		if cmd == Ext.dump then
+			S.sysex_ext_load(tg, data, stride)
+		else				-- a bank's: the bank received last
+			local bank, err = S.sysex_bank_ext(data, stride)
+			if bank then
+				log("bank extension received: saved with bank %d", bank)
+			else
+				log("bank extension received, not saved: %s", tostring(err))
+			end
+			return "once"
+		end
+	end
+end
+
+-- SysEx for the TGs on the channel of byte 2 (or omni; byte 5 in our
+-- own: ext_sysex). One that no TG takes is logged once, not once a TG.
 local function tg_sysex(data, n, device, cable)
-	local channel = band(data[2], 15) + 1
+	local ext = is_ext_sysex(data, n)
+	local channel = band(data[ext and 5 or 2], 15) + 1
 	local refused, refusals
 	-- a TX816 parameter: F0 43 1n 04 pp vv F7, all of it checked
 	local tx816 = n == 7 and data[1] == 0x43 and band(data[2], 0xF0) == 0x10
@@ -357,7 +407,13 @@ local function tg_sysex(data, n, device, cable)
 	for tg = 1, md_tg_count() do
 		local tgch = tg_channel(tg)
 		if tgch == channel or tgch == Omni then
-			if tx816 then
+			if ext then
+				local r, err = ext_sysex(tg, data, n, device, cable)
+				if err then
+					refused, refusals = refused or err, (refusals or 0) + 1
+				end
+				if r == "once" then break end
+			elseif tx816 then
 				local set = M.tx816[data[4]]
 				if type(set) == "string" then S.param(tg, set, data[5])
 				elseif set then set(tg, data[5]) end
@@ -613,12 +669,7 @@ local function typed(device, data, n, cable)
 	return r and true or point
 end
 
--- Script upload over SysEx (scripts.lua): F0 7D 4D 44 ...
 local scripts_sysex
-local function is_script_sysex(data, n)
-	return n >= 6 and data[0] == SysEx and data[1] == 0x7D and data[2] == 0x4D
-	       and data[3] == 0x44
-end
 
 -- Every TG silent and its controllers at rest (System Reset)
 local reset_buf = ffi.new("uint8_t[1]", 0xFF)
