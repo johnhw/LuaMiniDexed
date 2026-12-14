@@ -1,4 +1,4 @@
-# Operator waveforms: a plan
+# Operator waveforms and TX81Z operator features: a plan
 
 The goal is to give each of a voice's 6 operators a waveform other than the sine:
 
@@ -7,8 +7,15 @@ The goal is to give each of a voice's 6 operators a waveform other than the sine
 - **harmonic tables** built from a list of harmonics: all-harmonic and odd-harmonic
   series, an even series, an FS1R-style resonance, and any a script defines.
 
-W1 is the sine. A voice with every operator on W1 renders exactly as today, sample for
-sample. DX7 voices, banks and SysEx are unchanged.
+The same change adds the TX81Z's other per-operator features (§2.4), so that the voice
+format is extended once:
+
+- its frequency system: the ratio table, FINE, and the fixed-frequency ranges;
+- EG shift.
+
+W1, with every new feature off, is today's operator. A voice with every operator set
+that way renders exactly as today, sample for sample. DX7 voices, banks and SysEx are
+unchanged.
 
 Nothing here is implemented yet. (It replaces `algorithms-plan.md`, which is shelved.)
 
@@ -16,9 +23,22 @@ The earlier version of this plan covered W1–W8 only. Its engine work (§4.1, �
 The storage and control sections (§5–§7) are new. They change three things in it:
 
 - the 3-bit packed native API becomes one call per operator, with parameters;
-- performances carry a `waves` table per operator, not a list of numbers;
+- performances carry an `ops` table, with the voice table's field names, not a list of
+  numbers;
 - the claim that "a bank of Lua voice tables carries the waves" was wrong. No such bank
   exists: banks are .syx only. Sidecar files (§6.3) take its place.
+
+**Decided** (after the first draft):
+
+- **A blend's amount responds to velocity**, with a sensitivity per operator.
+  Scripts modulate it further, on top of that.
+- **Harmonic tables stop at 16 harmonics**, for scripts' waves too. The built-in
+  waves default to 8.
+- **The even series includes the fundamental.**
+- **"all" uses a geometric slope**, r^(k−1), like the other series. A sawtooth-like
+  1/k wave is a two-line `waves.define`, given as the docs' example.
+- **The TX81Z's frequency system and EG shift are part of this extension (version 1)**,
+  not a later version 2.
 
 ## 1. Recommendations in short
 
@@ -35,15 +55,19 @@ The storage and control sections (§5–§7) are new. They change three things i
    each wave's id, name, parameters and ranges, and for tables, the function that gives
    its harmonics. Menus, validation, SysEx, performances, docs and tests all read it, as
    they read `voices.lua`'s field lists today.
-3. **Every voice's waves live in a small "operator extension" block next to the DX7's
-   156 bytes.** It's never inside them. Everywhere a voice goes, the block goes with it
+3. **Every voice's waves and TX81Z features live in a small "operator extension"
+   block next to the DX7's 156 bytes** (§5). It's never inside them. Everywhere a voice goes, the block goes with it
    or is explicitly reset.
 4. **Names in text and numbers on the wire.** Lua files and performances store wave
    names (`"odd"`), which survive renumbering and read well. SysEx and the native API use
    ids. Ids are never reused or renumbered.
-5. **The order is: engine plumbing, then W1–W8, then storage, then blends, then tables,
-   then SysEx.** Settle the storage format (§5) before W1–W8 ship, so that saved files
-   never need converting. Measure the Pi load after each engine step.
+5. **Modulation never edits the voice.** Velocity and scripts move a blend's amount
+   through an offset that's applied as it plays. The stored amount stays as saved, so
+   modulating doesn't mark the voice as edited.
+6. **The order is:** engine plumbing, then W1–W8, then the TX81Z frequency and EG
+   shift, then storage, then blends, then tables, then SysEx. The whole storage format
+   (§5) is settled before anything ships, so saved files never need converting.
+   Measure the Pi load after each engine step.
 
 ## 2. The waves
 
@@ -93,9 +117,23 @@ With phase p and a = p1 / 99:
 - **Each is scaled to a peak of 1** (§3), like every other wave. The scale depends on a,
   so it comes from a 100-entry table computed at start-up.
 - **None of them has a DC offset.** sin 2p and sin 3p average to zero.
-- **The amount can be a modulation target** (velocity, the mod wheel, an LFO or a curve,
-  through `modmatrix.lua`). The engine applies it per block, like an output level.
-  That's this tier's reason to exist: a timbre you can move while a note plays.
+- **The amount follows velocity, then any modulation.** That's this tier's reason to
+  exist: a timbre that moves with playing.
+  - **Velocity:** each operator has an amount velocity sensitivity s, 0–7, like the
+    DX7's for output level. At a note-on with velocity v (1–127), the note's own
+    amount is p1 × (1 − (s/7)·(1 − v/127)).
+    - At s = 0 it's p1 whatever the velocity.
+    - At s = 7, playing harder moves the amount from 0 up to p1.
+    - This is linear in the amount, not in dB as the DX7's level scaling is. The
+      amount isn't a level.
+  - **Modulation:** each TG has an offset per operator, −99 to 99, added to every
+    note's amount at each block. The sum is clamped to 0–99.
+    - It's the target `"op3.amount"` for `modmatrix.lua`, so the mod wheel,
+      aftertouch, an LFO, a curve or a script can move it.
+    - A script can also set it directly: `synth.amount_offset(tg, op, x)`.
+    - It's never saved: a reset, or loading a voice, sets it back to 0.
+  - **Cost:** the note holds its amount, and the block adds the offset and looks up
+    the scale (§2.2). Nothing is computed per sample.
 
 ### 2.3 Harmonic tables (p1, p2: depending on the wave)
 
@@ -117,14 +155,57 @@ Two design choices:
 
 - **The even series keeps the fundamental.** Even harmonics without it are just an
   all-harmonic wave an octave up, which the frequency ratio already gives.
-- **N is capped at 16 for the built-in waves**, and at 32 for scripts'. A higher count
-  only adds aliasing on all but the lowest notes: the 16th harmonic of C6 (1047 Hz) is
-  already at 16.7 kHz.
+- **N is at most 16** (`waves.MaxHarmonics`), for scripts' waves too, and the built-in
+  waves default to 8. A higher count only adds aliasing on all but the lowest notes:
+  the 16th harmonic of C6 (1047 Hz) is already at 16.7 kHz.
+  - It's one constant, so it can come down to 12 or 8 if 16 proves too much, by ear or
+    on the CPU.
 
 **The amplitude formulas live in Lua**, in `waves.lua`. The engine only turns a list of
 amplitudes (and optional phases) into a table. So a script can add a wave with
 `waves.define("organ", function(p1, p2) return { 1, 0.5, 0, 0.25 } end)` and nothing in
 C++ changes. This fits the project's rule of Lua-first, with generic C++ primitives.
+
+### 2.4 The TX81Z's other operator features
+
+These change an operator's frequency and envelope, not its wave. They're in
+`Dx7Note`, which all three engines share, so they work on msfa, mki and opl alike, and
+cost nothing per sample.
+
+- **The frequency system.** An operator's frequency comes either from the DX7's bytes
+  (mode, coarse, fine; the default) or from the TX81Z's:
+
+  | TX81Z mode | Fields | What they give |
+  |---|---|---|
+  | ratio | coarse 0–63, FINE 0–15 | one of the TX81Z's 64 ratios, from 0.5 up, including non-integers such as about 1.41 and 3.14; FINE raises it in small steps |
+  | fixed | range 0–7, coarse 0–63, FINE 0–15 | a fixed frequency; the range picks an octave, and coarse and FINE pick the frequency within it |
+
+  - The DX7's detune (−7 to 7) still applies in both modes. The TX81Z's own detune is
+    the same idea, so it isn't added twice.
+  - **The exact tables** (the 64 ratios, FINE's steps, the fixed frequencies) come from
+    ymfm (`ymfm_opz.cpp`, BSD). They're checked against the TX81Z manual's tables
+    before step 3, and a host test pins them.
+  - **Why a whole frequency system, rather than FINE on top of the DX7's fine?** Two
+    fine controls on one frequency would be confusing to edit, and a TX81Z voice could
+    then not be imported exactly. Either system is clear by itself, and the DX7 one
+    stays the default.
+  - **The DX7 bytes stay close.** When an operator uses the TX81Z frequency, Lua also
+    writes the nearest DX7 mode, coarse and fine into the 156 bytes. So a voice saved
+    or sent without its extension (a .syx, a DX7 dump) still plays at about the right
+    pitches. On the engine, the TX81Z values win.
+- **EG shift** (0–3: off, which is 96 dB, then 48, 24 and 12 dB). It compresses an
+  operator's envelope into the top part of its range: at 12 dB, the envelope moves the
+  level by at most 12 dB below its peak.
+  - **This is mostly for modulators:** the brightness breathes with the envelope rather
+    than vanishing.
+  - **In the engine**, each block: level = top − (top − level) × range / 96, on the log
+    level the envelope gives.
+  - **At key-off** the release goes on to silence from wherever the level is. So a
+    shifted carrier still ends, and without a click. Whether the TX81Z itself does the
+    same is to be checked; this is our choice if it doesn't, so that every note ends.
+- **Left out:** the TX81Z's ACED has more per-operator settings, such as its
+  "reverb" (a release setting). They aren't in this plan, but the format leaves room
+  (§5).
 
 ## 3. Sound, levels and compatibility
 
@@ -168,14 +249,15 @@ sine with an even polynomial of the distance from the peak, then flips the sign.
 - **Tables:** a third kernel that reads a table in the same format as `sintab`.
   - NEON can't gather, so each sample is two lane loads (the value and its delta).
   - This is the dearest kernel. §8 sets a budget for it.
-  - 1024 points is about −58 dB of interpolation error at the 16th harmonic. Scripts'
-    32-harmonic waves get 2048 points.
+  - 1024 points is about −58 dB of interpolation error at the 16th harmonic, the most
+    any wave has.
 - **The feedback path** (`compute_fb`, one sample at a time):
   - shaped sines use one table each (8 KB × 7, built at start-up);
   - blends compute from two `Sin::lookup` calls;
   - tables use their own table.
 - **The engine's interface:**
-  - `FmOpParams` gains `wave`, `p1`, `p2`, and for tables a table pointer;
+  - `FmOpParams` gains `wave` and the block's amount (or `p1`, `p2`), and for tables a
+    table pointer;
   - the render loop picks the kernel once per operator per block.
 
 ### 4.2 mki and opl
@@ -205,18 +287,22 @@ Both compute in logarithms (`sinLog`, then an exp table), as the TX81Z chip did.
   `data[]` is unchanged.
 - `Dx7Note` reads it at each render, as it does the levels. A change reaches notes
   already playing at their next block.
+  - The exceptions are the frequency fields and a note's velocity-scaled amount.
+    These are taken at note-on, as the DX7's frequency is today.
 - **The native API:**
 
   | Function | What it does |
   |---|---|
-  | `md_op_wave (tg, op, wave, p1, p2)` | sets one operator's wave; out-of-range ids become W1 |
-  | `md_op_wave_get (tg, op)` | returns it, packed |
+  | `md_op_ext (tg, op, bytes)` | sets one operator's 9 extension bytes (§5); each is held to its range |
+  | `md_op_ext_get (tg, op, bytes)` | reads them |
+  | `md_op_amount_offset (tg, op, x)` | the modulation offset of §2.2 (−99 to 99) |
   | `md_wave_table (slot, amps, phases, n, size)` | builds table `slot` from n harmonics; on the main core |
   | `md_wave_table_free (slot)` | lets a slot go (§4.4) |
 
-- **A DX7 voice loaded into a TG resets its waves to W1.** That's `CMiniDexed::LoadVoice`,
+- **A DX7 voice loaded into a TG resets its whole extension:** W1, the DX7
+  frequency, no EG shift and a zero offset. That's `CMiniDexed::LoadVoice`,
   under every path: program changes, voice dumps and a performance's voice data. Lua then
-  applies the waves if the source carries them (§6). This is the rule that keeps every
+  applies the extension if the source carries it (§6). This is the rule that keeps every
   existing path compatible.
 
 ### 4.4 The table cache
@@ -237,22 +323,33 @@ Both compute in logarithms (`sinLog`, then an exp table), as the TX81Z chip did.
 
 ## 5. The operator extension: one format, everywhere
 
-A voice is now **the DX7's 156 bytes plus an extension**:
+A voice is now **the DX7's 156 bytes plus an extension of 55 bytes**: a format version
+(1), then 9 bytes per operator, OP1 first.
 
-| Bytes | What they hold |
-|---|---|
-| 0 | the format version (1) |
-| 1–18 | per operator, OP1 first: wave, p1, p2 (each 0–127) |
+| Byte | Field | Range | Default |
+|---|---|---|---|
+| 0 | wave | 0–127 (§5.1) | 0 (W1) |
+| 1 | p1: a blend's amount, a series' slope, res's centre | 0–99 | 0 |
+| 2 | p2: a series' count, res's width | 0–99 | 0 |
+| 3 | amount velocity sensitivity | 0–7 | 0 |
+| 4 | frequency system | 0: DX7's bytes, 1: TX81Z ratio, 2: TX81Z fixed | 0 |
+| 5 | TX81Z coarse | 0–63 | 0 |
+| 6 | TX81Z FINE | 0–15 | 0 |
+| 7 | TX81Z fixed range | 0–7 | 0 |
+| 8 | EG shift | 0–3: off, 48, 24, 12 dB | 0 |
 
 - **Every byte is 7-bit**, so the block goes into SysEx unchanged.
 - **It's in operator order, OP1 first**, unlike the DX7's OP6-first bytes, because
-  that's how people number them. The code that converts between the two is in one place
-  (`voices.lua`).
-- **Room for later:** future TX81Z-style features (FINE, fixed ranges, EG shift; §9)
-  become version 2, with more bytes after these. A reader that's given a newer version
-  reads the bytes it knows.
-- **All W1 with zero parameters is "no extension"**, and every format writes nothing
-  for it. Unedited voices stay pure DX7 everywhere.
+  that's how people number them.
+- **One schema, in `voices.lua`.** The fields are a list in `voices.lua`, like its
+  `OpFields`, with name, offset, range, default and the Lua field name. Packing, voice
+  tables, performances, sidecars, SysEx, the menus and validation all read that list.
+  The conversion from OP1-first to OP6-first is also done there, in one place.
+- **Room for later:** a later version adds bytes after each operator's 9, and says so
+  in byte 0. A reader given a newer version reads the bytes it knows. A writer always
+  writes its own version.
+- **An operator with every byte at its default has no extension**, and every format
+  writes nothing for it. Unedited voices stay pure DX7 everywhere.
 
 ### 5.1 Wave ids
 
@@ -276,62 +373,76 @@ A voice is now **the DX7's 156 bytes plus an extension**:
   ranges and defaults, and for tables, the harmonics function.
   - It also has `waves.define` for scripts.
   - Its entries go with their script (`hooks.on_release`), as other registrations do.
-- **Voice tables** (`patch.lua`): an operator gains optional `wave` and parameter fields.
-  Missing means W1:
+- **Voice tables** (`patch.lua`): an operator gains optional fields. A missing field
+  takes its default:
 
   ```lua
-  ops = { { ..., wave = "W5" },
-          { ..., wave = "odd", amount = 40 },
-          { ..., wave = "res", centre = 5, width = 3 }, ... }
+  ops = { { ..., wave = "W5", eg_shift = 24 },
+          { ..., wave = "odd", amount = 40, amount_velocity = 5 },
+          { ..., wave = "res", centre = 5, width = 3 },
+          { ..., tx81z = { mode = "ratio", coarse = 12, fine = 3 } },
+          { ..., tx81z = { mode = "fixed", range = 2, coarse = 8, fine = 0 } }, ... }
   ```
+
+  - The wave's parameters are named for the wave (`amount`, `slope`, `count`, `centre`,
+    `width`), from the catalogue, and they're stored as p1 and p2.
+  - `eg_shift` is in dB (96, 48, 24 or 12), as the TX81Z shows it.
 
   - `to_table` writes them only when they aren't the default.
   - `from_table` checks them against the catalogue, so an unknown wave or an
     out-of-range parameter is an error, as other fields are.
-- **Voice paths** (`synth.voice_field`): `"op3.wave"` and `"op3.amount"` join
-  `"op3.level"`. They're stored in the extension rather than in a byte of the 156.
+- **Voice paths** (`synth.voice_field`): `"op3.wave"`, `"op3.amount"`,
+  `"op3.eg_shift"`, `"op3.tx81z.fine"` and so on join `"op3.level"`. They're stored in the extension rather than in a byte of the 156.
   - Because they're on the same path system, the menus, MIDI learn, `show_midi_edits`
     and `modmatrix` targets reach them with little new code.
-  - Only blends' amounts are good modulation targets. A table parameter rebuilds a
-    table, so it's refused as a modulation target.
+  - **The only modulation target among them is a blend's amount**, and modulation
+    moves its offset (§2.2), not the stored amount. Each of the others is refused as a
+    target, for its own reason:
+    - a table's parameter rebuilds a table;
+    - the frequency fields are taken at note-on;
+    - EG shift isn't meant to move while a note plays.
 - **`synth.voice_load(tg, voice, ext)`** is the one place a voice gets into a TG. With no
-  `ext` it resets to W1 (§4.3). `synth.voice(tg)` returns both parts. Everything that
+  `ext` it resets the extension (§4.3). `synth.voice(tg)` returns both parts. Everything that
   copies a voice from one TG to another goes through these, so nothing copies half a
   voice. That includes unison, performance copy and checkpoints.
 
 ### 6.2 Performances
 
-- A TG's entry gains `waves`. It's written only when some operator isn't W1, and only
-  the operators that aren't are listed:
+- A TG's entry gains `ops`. It's written only when some operator has an extension,
+  and lists only those operators. It uses the same field names as a voice table's
+  operators:
 
   ```lua
-  waves = { [3] = { "odd", amount = 40 }, [5] = "W5" },
+  ops = { [3] = { wave = "odd", amount = 40, amount_velocity = 5 },
+          [5] = { wave = "W5", eg_shift = 24 } },
   ```
 
 - **Old performances load unchanged.**
-- **New performances in old firmware** load with a warning ("waves (not a setting)")
-  and play sines. That's a graceful degradation, since `perf.lua` already treats an
+- **New performances in old firmware** load with a warning ("ops (not a setting)")
+  and play as DX7 voices. That's a graceful degradation, since `perf.lua` already treats an
   unknown field as a warning.
 - **A bug to fix along the way:** `voice_data` given as a voice table is turned into hex
-  (`perf.lua`), which would drop its waves. Their waves must move to the TG's `waves`
-  when that happens. Waves in both places is an error, reported like any other.
+  (`perf.lua`), which would drop its extension. Its extension fields must move to the
+  TG's `ops` when that happens. Extension fields in both places is an error, reported
+  like any other.
 
 ### 6.3 Voice banks: sidecar files
 
 .syx banks can't carry the extension, and they should stay plain DX7, readable by every
 other tool. So:
 
-- **A bank `000005_mybank.syx` may have a sidecar, `000005_mybank.waves.lua`.** It
+- **A bank `000005_mybank.syx` may have a sidecar, `000005_mybank.ops.lua`.** It
   returns the extensions of the voices that have one, by voice number:
 
   ```lua
-  return { [3] = { [1] = "W5", [2] = { "odd", amount = 40 } }, [17] = { ... } }
+  return { [3] = { [1] = { wave = "W5" }, [2] = { wave = "odd", amount = 40 } },
+           [17] = { ... } }
   ```
 
-- **A program change** loads the DX7 voice, which resets the waves, and then applies
+- **A program change** loads the DX7 voice, which resets the extension, and then applies
   the sidecar's entry, if there is one.
 - **Saving a voice into a user bank** writes both files. If it can't write the sidecar,
-  it says so, and doesn't drop the waves silently.
+  it says so, and doesn't drop the extension silently.
 - **A .syx copied on its own** (FTP, or a bank sent as SysEx) plays as plain DX7. That's
   the expected result, not a fault.
 - The sidecar is Lua, so it's readable and editable by hand. `voices.lua` scans for it
@@ -340,16 +451,20 @@ other tool. So:
 ### 6.4 Menus, scripts, checkpoints
 
 - **The operator page** gets "Wave" after "Level". When the wave has parameters, their
-  items follow it ("Amount", "Centre", "Width"). The catalogue gives the names and
-  ranges, so a script's wave gets its items too.
+  items follow it ("Amount", "Amt Vel", "Centre", "Width"). The catalogue gives the
+  names and ranges, so a script's wave gets its items too.
+  - Then "Freq Sys" (DX7, TX81Z ratio, TX81Z fixed). In a TX81Z mode, its coarse, FINE
+    and range replace the DX7's frequency items.
+  - Then "EG Shift".
 - **Scripts:**
   - `synth.set_wave(tg, op, "odd", { amount = 40 })` and `synth.wave(tg, op)`;
+  - `synth.amount_offset(tg, op, x)`, for modulation (§2.2);
   - `waves.define(name, fn, params)`;
   - an action for bindings, so a button or CC can step an operator's wave.
 - **Checkpoints and the full reset** keep or restore the extension with the voice.
-  `reset` returns to W1.
+  `reset` returns every operator to its defaults.
 - **A voice "changed" check, or a compare, must include the extension.** Two voices
-  with the same 156 bytes but different waves are different voices.
+  with the same 156 bytes but different extensions are different voices.
 
 ## 7. SysEx
 
@@ -361,14 +476,14 @@ Its commands are 1–6 and 7F; these take 10–13:
 
 | Message | Bytes |
 |---|---|
-| Voice extension (a dump) | `F0 7D 4D 44 10 0n vv <18 bytes> cs F7` |
-| Operator parameter change | `F0 7D 4D 44 11 0n op ff vv F7` (op 0–5 is OP1–OP6; ff 0–2: wave, p1, p2) |
+| Voice extension (a dump) | `F0 7D 4D 44 10 0n vv <54 bytes> cs F7` (63 bytes) |
+| Operator parameter change | `F0 7D 4D 44 11 0n op ff xx F7` (op 0–5 is OP1–OP6; ff 0–8 is §5's byte; xx the value) |
 | Extension request | `F0 7D 4D 44 12 0n F7` (the reply is a 10) |
-| Bank extension (32 voices) | `F0 7D 4D 44 13 0n vv <32 × 18 bytes> cs F7` (585 bytes) |
+| Bank extension (32 voices) | `F0 7D 4D 44 13 0n vv <32 × 54 bytes> cs F7` (1737 bytes, within the DX7 bank dump's 4104) |
 
 - **The channel:** n is the MIDI channel, and the message reaches every TG on it, as a
   DX7 voice dump does. vv is the format version and cs a DX7-style checksum.
-- **The order rule.** A DX7 voice dump resets the waves, and an extension message
+- **The order rule.** A DX7 voice dump resets the extension, and an extension message
   applies to the voice the TG has. So the rule is: **the DX7 dump first, then the
   extension.**
   - A librarian that records the stream and plays it back in order gets the full voice.
@@ -408,8 +523,8 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
 
 ## 9. Steps, each tested and committed
 
-1. **Engine plumbing, msfa:** the extension in `Dexed`, `FmOpParams`, the native API,
-   and the reset to W1 on a DX7 voice load. Every wave still plays the sine.
+1. **Engine plumbing:** the whole extension in `Dexed`, `FmOpParams`, the native API,
+   and the reset on a DX7 voice load. Nothing changes the sound yet.
    - Every existing QEMU hash must be unchanged.
 2. **W1–W8 on msfa:** the template kernels and the feedback tables.
    - **Host test**, like `tests/host/reverb`: build the kernels on the PC and render one
@@ -418,69 +533,78 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
    - W1 must match today's kernel bit for bit, on both the NEON and C paths.
    - **On the Pi:** the load gate (§8), and by ear, a W3/W4 carrier's release (for the
      DC click).
-3. **Lua storage and control:**
-   - `waves.lua`, `patch.lua`, the voice paths, `synth.voice_load`'s extension;
+3. **The TX81Z frequency and EG shift**, in `Dx7Note` (all engines):
+   - First, check ymfm's tables against the TX81Z manual.
+   - **Host test:** every ratio, FINE step and fixed frequency against the reference
+     table; EG shift's level curve at each setting, and a shifted carrier's release
+     reaching silence.
+   - In-kernel: a voice with each feature renders, and its default is bit-identical.
+4. **Lua storage and control:**
+   - `waves.lua`, the extension schema in `voices.lua`, `patch.lua`, the voice paths,
+     `synth.voice_load`'s extension, and the nearest-DX7 write-back (§2.4);
    - performances and the `voice_data` fix (§6.2);
    - checkpoints and the menus.
-   - **In-kernel tests:** round trips of a voice table, a performance and a checkpoint; a
-     .syx program change returns to W1; out-of-range values are refused; old
-     performances still match their expected output.
-4. **Blends on msfa:** even, odd and rich, their scale table, and the amount as a
-   modulation target.
+   - **In-kernel tests:** round trips of a voice table, a performance and a checkpoint;
+     a .syx program change resets the extension; out-of-range values are refused; old
+     performances still match their expected output; a TX81Z-frequency voice saved
+     without its extension plays near its pitch.
+5. **Blends on msfa:** even, odd and rich, their scale table, velocity, and the
+   modulation offset as a `modmatrix` target.
    - The host test checks the harmonic content with an FFT: only harmonics 1–3, at the
      expected ratios.
+   - In-kernel: velocity moves a note's amount as §2.2 says; modulation leaves the
+     stored voice unchanged.
    - The load gate.
-5. **Harmonic tables on msfa:**
+6. **Harmonic tables on msfa:**
    - `md_wave_table`, the slot cache (§4.4), and the built-in tables in `waves.lua`;
    - `waves.define` and the bank sidecars (§6.3).
    - **Tests:** a table's harmonics with an FFT; a slot reused only after its block; a
      script's wave released with its script; a sidecar round trip.
    - The load gate, with many different tables at once (the cache).
-6. **SysEx** (§7): the four messages and dumps out.
-   - **Tests:** a DX7 dump followed by an extension, the reverse order (the waves are
-     reset, as the rule says), the parameter change, and the request and reply.
-7. **mki and opl:** W1–W8 in the log domain, including mki's 2- and 3-operator loops,
-   and the sine fallback for the other waves.
-8. **Docs:**
-   - `docs/using_lua.md`: an example script that defines a wave and moves an amount
-     with the mod wheel;
+7. **SysEx** (§7): the four messages and dumps out.
+   - **Tests:** a DX7 dump followed by an extension, the reverse order (the extension
+     is reset, as the rule says), the parameter change, and the request and reply.
+8. **mki and opl:** W1–W8 in the log domain, including mki's 2- and 3-operator loops,
+   and the sine fallback for the other waves. (The TX81Z frequency and EG shift already
+   work there, from step 3.)
+9. **Docs:**
+   - `docs/using_lua.md`: an example script that defines a 1/k "saw" wave, and one that
+     moves an amount with the mod wheel;
    - `docs/configuring.md`: the performance field;
    - the SysEx format.
 
 **Estimates:**
 - Step 1: half a day.
 - Step 2: a day.
-- Step 3: a day.
-- Step 4: a day.
-- Step 5: one to two days.
-- Step 6: half a day.
-- Step 7: half a day to a day.
-- Step 8: half a day.
+- Step 3: a day, including the check against the manual.
+- Step 4: one to one and a half days.
+- Step 5: a day.
+- Step 6: one to two days.
+- Step 7: half a day.
+- Step 8: half a day to a day.
+- Step 9: half a day.
+
+The total is roughly 7–9 days.
 
 **Order and dependencies.**
-- Steps 1–3 deliver the TX81Z waves end to end, and they're a natural point to stop and
-  report.
-- Steps 4 and 5 are independent of each other.
-- Step 6 needs step 3's format, but not steps 4 and 5.
+- Steps 1–4 deliver the TX81Z operator (waves, frequency, EG shift) end to end, with
+  the final storage format. That's the natural point to stop and report.
+- Steps 5 and 6 are independent of each other.
+- Step 7 needs step 4's format, but not steps 5 and 6.
 
-## 10. Questions to settle before step 3
+## 10. Still open
 
-- **Should a blend's amount also follow velocity or the key, like output level?** That
-  could be done in Lua with `modmatrix`, so the plan leaves it to scripts, but a
-  per-operator "amount velocity sensitivity" byte would be cheap to add to the format
-  now.
-- **Is 16 the right harmonic cap**, and 32 slots the right cache, on a Pi 3 at 8 TGs?
-- **Should the even series include the fundamental** (proposed: yes), and should "all"
-  use r^(k−1) or 1/k^r (a sawtooth-like slope)? Both are a line in `waves.lua`, so this
-  only matters for the defaults.
+- **The TX81Z's tables and its EG shift at release:** to check against the manual
+  before step 3 (§2.4).
+- **Whether the amount's velocity response feels right as a straight line**, or wants
+  a curve. That's a one-line change in the engine's amount table, so step 5 decides it
+  by playing.
+- **Is 32 slots the right table cache on a Pi 3 at 8 TGs?** Step 6 measures it.
 
 ## 11. Later, not in this plan
 
-- **The TX81Z's other operator features**, each with its own value per operator, as
-  format version 2 of the extension:
-  - the fine frequency ratios (FINE, 0–15);
-  - the fixed-frequency ranges;
-  - EG shift.
+- **More of the TX81Z's ACED**, such as its "reverb" release setting, as format
+  version 2, if wanted.
 - **Tables chosen per octave** (mipmaps), if aliasing turns out to matter.
 - **Importing TX81Z voices** (VCED + ACED, 4 operators) into 6: possible for a few
   algorithms, as a converter in `tools/`.
