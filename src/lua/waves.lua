@@ -3,8 +3,8 @@
 --
 -- An operator's wave is kept in its extension (voices.ExtFields) as an id;
 -- Lua files name it ("W5"). Each wave has an id that is never reused,
--- a name, a label for the menus, and its parameters (none yet: the
--- blends and tables add them), kept in the extension's p1 and p2:
+-- a name, a label for the menus, and its parameters, kept in the
+-- extension's p1 and p2:
 --
 --   { id = 4, name = "W5", label = "W5", params = { { name = , slot = 1|2,
 --     max = , default = , label = }, ... } }
@@ -24,6 +24,17 @@ end
 
 -- The TX81Z's W1-W8: shaped sines (msfa's fm_op_kernel), W1 the sine
 for k = 1, 8 do add { id = k - 1, name = "W" .. k, label = "W" .. k } end
+
+-- The blends (msfa only; a sine on the other engines): the sine plus
+-- harmonics 2 and 3 by the amount a (0-99, as 0 to 1), scaled to the
+-- sine's peak. The amount follows velocity (amount_velocity), then any
+-- modulation (the "opN.amount" curve targets; synth.amount_offset).
+--   even  sin p + a sin 2p          odd  sin p + a sin 3p
+--   rich  sin p + a sin 2p + a^2 sin 3p
+local function amount() return { { name = "amount", slot = 1, max = 99, default = 99, label = "Amount" } } end
+add { id = 8, name = "even", label = "Even", params = amount() }
+add { id = 9, name = "odd", label = "Odd", params = amount() }
+add { id = 10, name = "rich", label = "Rich", params = amount() }
 
 M.Default = M.ById[0]
 

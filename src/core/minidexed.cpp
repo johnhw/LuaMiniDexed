@@ -1306,7 +1306,15 @@ static const char *CurveTargetNames[CCurves::TargetUnknown] =
 {
 	"", "cutoff", "resonance", "volume", "pan", "reverb_send", "pitch_bend",
 	"detune", "master_volume", "delay_send", "fx",
+	"op1.amount", "op2.amount", "op3.amount", "op4.amount", "op5.amount", "op6.amount",
 };
+
+// An operator's amount offset target: its operator (0..5), else 6
+static unsigned CurveOp (unsigned nTarget)
+{
+	return nTarget >= CCurves::TargetOp1Amount && nTarget <= CCurves::TargetOp6Amount
+		? nTarget - CCurves::TargetOp1Amount : 6;
+}
 
 bool CMiniDexed::GetCurveTargetInfo (unsigned nTarget, const char **ppName,
 				     float *pMin, float *pMax, bool *pPerTG)
@@ -1317,7 +1325,13 @@ bool CMiniDexed::GetCurveTargetInfo (unsigned nTarget, const char **ppName,
 	}
 	*ppName = CurveTargetNames[nTarget];
 	unsigned nParam = CurveParam (nTarget);
-	if (nParam < TGParamCount)
+	if (CurveOp (nTarget) < 6)
+	{
+		*pMin = -99.0f;
+		*pMax = 99.0f;
+		*pPerTG = true;
+	}
+	else if (nParam < TGParamCount)
 	{
 		// the parameter's ends, scaled (symmetric: pitch bend's -8192,
 		// one past -8191, is not a curve's)
@@ -1350,6 +1364,11 @@ void CMiniDexed::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
 		m_Effects.ApplyParameter (nTG >> 8, nTG & 0xFF, fValue);
 		return;
 	}
+	if (CurveOp (nTarget) < 6)
+	{
+		SetOpAmountOffset (nTG, CurveOp (nTarget), (int) lrintf (Clamp (fValue, -99.0f, 99.0f)));
+		return;
+	}
 
 	unsigned nParam = CurveParam (nTarget);
 	if (nParam < TGParamCount && nTG < m_nToneGenerators)
@@ -1371,6 +1390,11 @@ void CMiniDexed::RestoreCurveTarget (unsigned nTarget, unsigned nTG)
 		m_Effects.RestoreParameter (nTG >> 8, nTG & 0xFF);
 		return;
 	}
+	if (CurveOp (nTarget) < 6)
+	{
+		SetOpAmountOffset (nTG, CurveOp (nTarget), 0);
+		return;
+	}
 
 	unsigned nParam = CurveParam (nTarget);
 	if (nParam < TGParamCount && nTG < m_nToneGenerators)
@@ -1389,6 +1413,11 @@ float CMiniDexed::GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied)
 	case CCurves::TargetFX:
 		return bApplied ? m_Effects.GetApplied (nTG >> 8, nTG & 0xFF)
 				: m_Effects.GetParameter (nTG >> 8, nTG & 0xFF);
+	}
+	if (CurveOp (nTarget) < 6)	// (the setting: none, 0)
+	{
+		if (nTG >= m_nToneGenerators) return NAN;
+		return bApplied ? m_pTG[nTG]->getOpAmountOffset ((uint8_t) CurveOp (nTarget)) : 0.0f;
 	}
 
 	unsigned nParam = CurveParam (nTarget);

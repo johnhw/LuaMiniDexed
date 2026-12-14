@@ -32,7 +32,7 @@
 // target's own range (CMiniDexed::ApplyCurve):
 //   cutoff, resonance, volume, pan, reverb send, delay send, master volume,
 //   reverb level: 0..1; pitch bend: -1..1; tune: cents, -99..99; an effect
-//   parameter: its own (CEffects).
+//   parameter: its own (CEffects); an operator's amount offset: -99..99.
 class CCurves
 {
 public:
@@ -52,6 +52,12 @@ public:
 		TargetMasterVolume,	// global
 		TargetDelaySend,	// per TG
 		TargetFX,		// an effect parameter: nTG is effect * 256 + parameter
+		TargetOp1Amount,	// per TG: the modulation of OP1's amount (a
+		TargetOp2Amount,	// blend's), -99..99: CMiniDexed::SetOpAmountOffset
+		TargetOp3Amount,
+		TargetOp4Amount,
+		TargetOp5Amount,
+		TargetOp6Amount,
 		TargetUnknown
 	};
 

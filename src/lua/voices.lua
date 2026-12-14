@@ -145,6 +145,7 @@ M.ExtFields = {
 	{ "wave", 0, "Wave", format = "op_wave" },
 	{ "p1", 1, "Wave P1" },			-- the wave's parameters (waves.lua)
 	{ "p2", 2, "Wave P2" },
+	{ "amount", 1, "Amount" },		-- (p1, the blends' name for it)
 	{ "amount_velocity", 3, "Amt Vel Sens" },
 	{ "tx81z.mode", 4, "Freq System", format = "freq_system" },
 	{ "tx81z.coarse", 5, "TX Coarse" },

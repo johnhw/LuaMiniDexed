@@ -9,8 +9,8 @@
 #
 # Usage: tests/hw/load.sh [-g] [-w WAVE] [-s MINUTES [-q] [-H]] [TGS [POLYPHONY]]   (default: 16 32)
 #   -g: engine.cpu_guard kept on (else off: the whole load, even slowed)
-#   -w: every operator of every TG on wave WAVE (1-8: W1-W8; the
-#   operator extension's wave byte, notes/waveforms-plan.md)
+#   -w: every operator of every TG on wave WAVE (1-8: W1-W8, or a name
+#   in src/lua/waves.lua, a blend at amount 70; notes/waveforms-plan.md)
 #   -s: then a soak of MINUTES, every note struck again twice a second,
 #   while a 3 MB file goes to the card and back over FTP all the time;
 #   -q: without the FTP traffic, -H: the notes held (not struck again)
@@ -79,7 +79,7 @@ $DEPLOY put "$OUT/load-minidexed.lua" minidexed.lua >/dev/null || exit 1
 { [ -n "$SOAK" ] && printf 'LOAD_SOAK_MINUTES = %d\n' "$SOAK"
   [ -n "$HOLD" ] && printf 'LOAD_SOAK_HOLD = true\n'
   [ -n "$GUARD" ] && printf 'LOAD_KEEP_GUARD = true\n'
-  [ -n "$WAVE" ] && printf 'LOAD_WAVE = %d\n' "$WAVE"
+  [ -n "$WAVE" ] && printf 'LOAD_WAVE = "%s"\n' "$WAVE"
   cat "$HERE/load.lua"; } > "$OUT/load-startup.lua"
 $DEPLOY put "$OUT/load-startup.lua" lua/startup.lua >/dev/null || exit 1
 $DEPLOY reboot >/dev/null 2>&1

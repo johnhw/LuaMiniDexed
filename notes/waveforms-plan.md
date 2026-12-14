@@ -17,7 +17,7 @@ W1, with every new feature off, is today's operator. A voice with every operator
 that way renders exactly as today, sample for sample. DX7 voices, banks and SysEx are
 unchanged.
 
-Steps 1–4 (§9) are done; the rest is not implemented yet. (This plan replaces
+Steps 1–5 (§9) are done; the rest is not implemented yet. (This plan replaces
 `algorithms-plan.md`, which is shelved.)
 
 The earlier version of this plan covered W1–W8 only. Its engine work (§4.1, §4.3) stands.
@@ -654,8 +654,33 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
      a .syx program change resets the extension; out-of-range values are refused; old
      performances still match their expected output; a TX81Z-frequency voice saved
      without its extension plays near its pitch.
-5. **Blends on msfa:** even, odd and rich, their scale table, velocity, and the
-   modulation offset as a `modmatrix` target.
+5. **Blends on msfa (done)**, as `synth-dexed-blends.diff`:
+   - **One kernel for all three.** Each blend is y = s (A + B c + C s²), with s = sin p
+     and c = cos p, and A, B and C worked out per block from the amount and its scale
+     (§2.2). The NEON kernel evaluates the sine polynomial a second time, a quarter
+     cycle on, for c, and only when B isn't 0 (even and rich). The C kernels and
+     feedback use `Sin::lookup` twice. Amount 0 runs the W1 kernel.
+   - **The scale table** (1 / the peak, 3 × 100 floats) is a constant made by
+     `tools/blend-scale.py`, so nothing is computed at start-up.
+   - **Velocity and the offset** were already in step 1's `initAmounts` and
+     `compute`; the host test now checks them.
+   - **Modulation:** six curve targets, `op1.amount` to `op6.amount` (per TG, −99 to
+     99), set the TG's offset, so `modmatrix` routes, LFOs and scripts' curves move it.
+     Their setting is 0, and a stopped curve puts the offset back to 0. Scripts can
+     also call `synth.amount_offset(tg, op, x)`.
+   - **Lua:** `waves.lua` has even, odd and rich, each with `amount` (default 99 in a
+     voice table, so `wave = "odd"` alone sounds odd). `"op3.amount"` is a voice path
+     (it edits the stored amount; the curve target of the same name moves the
+     offset). The operator menu has Amount and Amt Vel Sens after Wave.
+   - **Tests:** `tests/host/waves` checks each blend at four amounts against its shape
+     (within 2e-5), as a carrier, modulated and with feedback, and its DFT: harmonics 2
+     and 3 at the amount's ratios (within 2e-5), nothing above the 3rd (below 1e-6).
+     Its feedback check now takes each step from the kernel's own last samples: with
+     a strong feedback the loop is chaotic, and two runs drift apart.
+     `tests/host/tx81z` checks that notes whose amounts come out the same (velocity,
+     sensitivity, offset, the 0–99 limit) render the same, sample for sample.
+     `tests/lua/waves.lua` checks the NEON kernels and the curve target.
+   Planned:
    - The host test checks the harmonic content with an FFT: only harmonics 1–3, at the
      expected ratios.
    - In-kernel: velocity moves a note's amount as §2.2 says; modulation leaves the

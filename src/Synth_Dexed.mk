@@ -22,7 +22,7 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #   waves:  the TX81Z's waves W2..W8 in the msfa engine
 #   tx81z:  the TX81Z's frequency system (ratios, fine, fixed ranges) and
 #           EG shift, in every engine (Dx7Note)
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves ops waves tx81z,$(abspath patches/synth-dexed-$(p).diff))
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves ops waves tx81z blends,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

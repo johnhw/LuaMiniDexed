@@ -308,6 +308,14 @@ function M.voice_ext(tg, out)
 	return out, any
 end
 
+-- The modulation of an operator's amount (a blend's: waves.lua), -99 to
+-- 99, added to every note's; never saved, and 0 again at a voice load.
+-- The "opN.amount" curve targets (modmatrix) set it too.
+function M.amount_offset(tg, op, x)
+	if not state(tg) or op < 1 or op > 6 then return end
+	N.md_op_amount_offset(tg, op, math.floor(x))
+end
+
 -- One operator's extension (ExtSize bytes; all 0: none)
 function M.op_ext(tg, op, bytes)
 	if not state(tg) or op < 1 or op > 6 then return end

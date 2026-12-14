@@ -11,6 +11,9 @@
 //   while the key is down; at key-up the release goes on, without a jump,
 //   to silence; an operator without EG shift (or the extension at 0)
 //   renders sample for sample as before.
+// - a blend's amount: from velocity by the sensitivity, plus the TG's
+//   offset, held to 0..99 (notes whose amounts come out the same render
+//   the same); amount 0 renders as the sine.
 
 #include "synth.h"
 #include "sin.h"
@@ -227,6 +230,59 @@ int main (void)
 			if (n == 30) { a.keyup (); b.keyup (); }
 		}
 		Check (bSame, "the extension at 0: sample for sample as none");
+	}
+
+	// a blend's amount (OP1 and OP2, OP2 with feedback, into OP1): the
+	// note's from velocity (p1 less by the sensitivity), plus the offset,
+	// held to 0..99. Two notes whose amounts come out the same render the
+	// same, sample for sample.
+	{
+		struct TBlend { uint8_t wave, p1, sens; int8_t offset; int velocity; };
+		auto render = [] (const TBlend &B, int32_t *pOut)
+		{
+			uint8_t ext[6][OP_EXT_SIZE] = { { 0 } };
+			int8_t offsets[6] = { 0 };
+			for (int op = 0; op < 2; op++)	// OP1, OP2
+			{
+				ext[op][OP_EXT_WAVE] = B.wave;
+				ext[op][OP_EXT_P1] = B.p1;
+				ext[op][OP_EXT_AMOUNT_VEL] = B.sens;
+				offsets[op] = B.offset;
+			}
+			uint8_t v[156];
+			memcpy (v, InitVoice, sizeof v);
+			v[4 * 21 + 16] = 90;		// OP2 at 90, into OP1 (algorithm 2)
+			v[135] = 5;			// OP2's feedback
+			Dx7Note note;
+			note.setOpExt (ext, offsets);
+			note.init (v, 64, B.velocity, 64, -1, &s_Ctrls);
+			for (unsigned n = 0; n < 20; n++)
+			{
+				memset (pOut + n * _N_, 0, _N_ * sizeof (int32_t));
+				note.compute (pOut + n * _N_, 1 << 23, 0, &s_Ctrls);
+			}
+		};
+		auto same = [&] (const TBlend &A, const TBlend &B)
+		{
+			static int32_t x[20 * _N_], y[20 * _N_];
+			render (A, x);
+			render (B, y);
+			return memcmp (x, y, sizeof x) == 0;
+		};
+		const uint8_t Even = 8, Rich = 10;
+		Check (!same ({ Even, 50, 0, 0, 64 }, { 0, 0, 0, 0, 64 }), "a blend sounds unlike the sine");
+		Check (same ({ Even, 0, 0, 0, 64 }, { 0, 0, 0, 0, 64 }), "a blend at amount 0: the sine");
+		Check (same ({ Even, 99, 7, 0, 64 }, { Even, 50, 0, 0, 64 }),
+		       "sensitivity 7, velocity 64: amount 99 plays as 50");
+		Check (same ({ Rich, 99, 7, 0, 127 }, { Rich, 99, 0, 0, 127 }),
+		       "velocity 127: the whole amount");
+		Check (same ({ Rich, 60, 3, 0, 1 }, { Rich, 34, 0, 0, 1 }),
+		       "sensitivity 3, velocity 1: amount 60 plays as 34");
+		Check (!same ({ Even, 99, 7, 0, 30 }, { Even, 99, 7, 0, 120 }),
+		       "with sensitivity, velocity changes the sound");
+		Check (same ({ Even, 30, 0, 20, 64 }, { Even, 50, 0, 0, 64 }), "an offset adds to the amount");
+		Check (same ({ Even, 90, 0, 50, 64 }, { Even, 99, 0, 0, 64 }) &&
+		       same ({ Even, 20, 0, -50, 64 }, { 0, 0, 0, 0, 64 }), "the sum held to 0..99");
 	}
 
 	return s_nFailed == 0 ? 0 : 1;

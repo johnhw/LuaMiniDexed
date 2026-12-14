@@ -7,7 +7,7 @@
 -- set (load.sh -s), a soak follows: every note struck again twice a
 -- second (held with LOAD_SOAK_HOLD), the longest chunk of each minute.
 -- With LOAD_WAVE set (load.sh -w), every operator of every TG plays that
--- wave (1-8: W1-W8).
+-- wave (1-8: W1-W8, or a name of waves.lua's: a blend at amount 70).
 
 local sched, N = require "sched", require "native"
 local fx, synth, config = require "fx", require "synth", require "config"
@@ -106,12 +106,16 @@ sched.after(Start, function()
 	budget = math.floor(us)
 	local wave = rawget(_G, "LOAD_WAVE")
 	if wave then
+		local waves = require "waves"
+		local w = waves.find(wave) or waves.find("W" .. wave)
+		assert(w, "LOAD_WAVE: no wave " .. tostring(wave))
 		local ext = require("ffi").new("uint8_t[9]")
-		ext[0] = wave - 1
+		ext[0] = w.id
+		if #w.params > 0 then ext[1] = 70 end
 		for t = 1, tgs do
 			for op = 1, 6 do N.md_op_ext(t, op, ext) end
 		end
-		rec("every operator on W%d", wave)
+		rec("every operator on %s%s", w.name, #w.params > 0 and " at 70" or "")
 	end
 	rec("%d TGs, %d notes each; %d frames at %d Hz: budget %d us",
 	    tgs, c.engine.polyphony, frames, c.sound.sample_rate, budget)

@@ -50,8 +50,10 @@
 -- plan.md; each left out is the DX7's own, and to_table writes only
 -- those that are not):
 --
---   wave = "W5" (waves.lua: W1, the sine, to W8), and the wave's own
---   parameters by name; amount_velocity = 0 (0-7);
+--   wave = "W5" (waves.lua: W1, the sine, to W8; the blends "even",
+--   "odd" and "rich"), and the wave's own parameters by name (a blend's
+--   amount = 99, 0-99: 0 is the sine); amount_velocity = 0 (0-7: how much
+--   less the amount is for softer notes);
 --   tx81z = { mode = "ratio" or "fixed", coarse = 0 (0-63), fine = 0
 --             (0-15), range = 0 (0-7: fixed) }: the TX81Z's frequencies
 --             in place of the DX7's (whose mode, coarse and fine are then
