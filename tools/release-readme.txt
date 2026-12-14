@@ -1,8 +1,8 @@
 MiniDexed @VERSION@ (Lua edition)
 @UNDERLINE@
 
-MiniDexed turns a Raspberry Pi into an FM synthesizer with 8 or 16 DX7-like tone
-generators. In this edition, everything apart from the sound engine (the menus,
+MiniDexed turns a Raspberry Pi into an FM synthesizer of DX7-like tone
+generators: 8 on a Pi 2 or 3, up to 32 on a Pi 4 or 5. In this edition, everything apart from the sound engine (the menus,
 MIDI handling, settings, performances) is written in Lua. You can change it, or
 add to it, by putting Lua files on the SD card. No rebuilding is needed.
 
