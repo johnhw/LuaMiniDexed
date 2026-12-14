@@ -17,7 +17,7 @@ W1, with every new feature off, is today's operator. A voice with every operator
 that way renders exactly as today, sample for sample. DX7 voices, banks and SysEx are
 unchanged.
 
-Step 1 (§9) is done; the rest is not implemented yet. (This plan replaces
+Steps 1 and 2 (§9) are done; the rest is not implemented yet. (This plan replaces
 `algorithms-plan.md`, which is shelved.)
 
 The earlier version of this plan covered W1–W8 only. Its engine work (§4.1, §4.3) stands.
@@ -253,7 +253,8 @@ sine with an even polynomial of the distance from the peak, then flips the sign.
   - 1024 points is about −58 dB of interpolation error at the 16th harmonic, the most
     any wave has.
 - **The feedback path** (`compute_fb`, one sample at a time):
-  - shaped sines use one table each (8 KB × 7, built at start-up);
+  - shaped sines apply their steps to the sine table's lookup (`Wave<W>::lookup`), so
+    they need no tables of their own (as built in step 2);
   - blends compute from two `Sin::lookup` calls;
   - tables use their own table.
 - **The engine's interface:**
@@ -538,11 +539,34 @@ replace (`tests/hw/load.sh`, 16 TGs × 32 voices; today's peak is 47% on a Pi 4)
      - `CMiniDexed::LoadVoice` resets the extension.
      - `tests/lua/opext.lua` checks the ranges, the clamping, the reset and that notes
        still play.
-2. **W1–W8 on msfa:** the template kernels and the feedback tables.
-   - **Host test**, like `tests/host/reverb`: build the kernels on the PC and render one
-     cycle of each wave as a carrier, as a modulator and with feedback. Compare with a
-     Python reference.
-   - W1 must match today's kernel bit for bit, on both the NEON and C paths.
+2. **W1–W8 on msfa (done):** the template kernels. The feedback path needed no tables:
+   it applies the steps to the sine table's lookup.
+   - **What was built:**
+     - `synth-dexed-waves.diff` adds `FmOpKernel::compute_wave` and
+       `compute_fb_wave`, which `EngineMsfa` calls with each operator's wave.
+     - W1, and waves this step doesn't cover, go to the unchanged sine kernels. That
+       makes W1 identical by construction.
+     - W2–W8 are a template per wave: a 4-wide NEON kernel on the Pi and in QEMU, a
+       C kernel elsewhere, and a C feedback kernel everywhere.
+   - **Host test** (`tests/host/waves`): the C kernels against the shapes computed
+     there, as a carrier, modulated, and with feedback 1–7.
+     - W1 and the waves not covered are the sine's kernels, sample for sample.
+     - The kernels are within 1e-5 of the shapes, and within 1e-2 with feedback.
+   - **In QEMU** (`tests/lua/waves.lua`, through the test native
+     `md_test_op_kernel`): the NEON kernels are within 4.2e-5 of the shapes, the
+     silent halves are exactly 0, waves past W8 play the sine, and a voice on each
+     wave plays.
+   - The reference is written in C++ (host) and in Lua (QEMU) rather than Python.
+   - **The Pi 4 load gate** (`tests/hw/load.sh -w WAVE`, 16 TGs × 32 notes, every
+     effect on, every operator of every voice on the wave): the peak chunk is 48% of
+     its budget on W1, 60% on W5 and 64% on W8 (the dearest: twice the rate, absolute
+     value and squared). All are within budget.
+     - That's 1.25–1.34 times the whole chunk, more than §8's estimate for the kernel
+       alone.
+     - The new kernel is a plain 4-wide loop. Unrolling it as `neon_fm_kernel` is (12
+       at a time) is the first thing to try if the margin is ever needed.
+   - **Still to do by ear:** a W3/W4 carrier's release (the DC click) and aliasing on
+     high notes. That needs someone listening, and step 4's menus make it easy.
    - **On the Pi:** the load gate (§8), and by ear, a W3/W4 carrier's release (for the
      DC click).
 3. **The TX81Z frequency and EG shift**, in `Dx7Note` (all engines):

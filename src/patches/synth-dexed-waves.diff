@@ -1,0 +1,211 @@
+diff --git a/src/EngineMsfa.cpp b/src/EngineMsfa.cpp
+index e947b48..a616ffb 100644
+--- a/src/EngineMsfa.cpp
++++ b/src/EngineMsfa.cpp
+@@ -44,18 +44,18 @@ void EngineMsfa::render(int32_t *output, FmOpParams *params, int32_t algorithm,
+         // todo: more than one op in a feedback loop
+         if ((flags & 0xc0) == 0xc0 && feedback_shift < 16) {
+           // cout << op << " fb " << inbus << outbus << add << endl;
+-          FmOpKernel::compute_fb(outptr, param.phase, param.freq,
+-                                 gain1, gain2,
+-                                 fb_buf, feedback_shift, add);
++          FmOpKernel::compute_fb_wave(param.wave, outptr, param.phase, param.freq,
++                                      gain1, gain2,
++                                      fb_buf, feedback_shift, add);
+         } else {
+           // cout << op << " pure " << inbus << outbus << add << endl;
+-          FmOpKernel::compute_pure(outptr, param.phase, param.freq,
++          FmOpKernel::compute_wave(param.wave, outptr, NULL, param.phase, param.freq,
+                                    gain1, gain2, add);
+         }
+       } else {
+         // cout << op << " normal " << inbus << outbus << " " << param.freq << add << endl;
+-        FmOpKernel::compute(outptr, buf_[inbus - 1].get(),
+-                            param.phase, param.freq, gain1, gain2, add);
++        FmOpKernel::compute_wave(param.wave, outptr, buf_[inbus - 1].get(),
++                                 param.phase, param.freq, gain1, gain2, add);
+       }
+       has_contents[outbus] = true;
+     } else if (!add) {
+diff --git a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
+index bfaa702..d04aa2b 100644
+--- a/src/fm_op_kernel.cpp
++++ b/src/fm_op_kernel.cpp
+@@ -245,6 +245,156 @@ void FmOpKernel::compute_fb(int32_t *output, int32_t phase0, int32_t freq,
+   fb_buf[1] = y;
+ }
+ 
++// MiniDexed: the TX81Z's waves, W2..W8 (notes/waveforms-plan.md). Each is
++// the sine with up to four steps, which wave W (1..7: W2..W8) has as its
++// bits: the second half of the cycle silent (W3..W8), the phase at twice
++// the rate (W5..W8), the absolute value (W7, W8), and squared with the
++// sign kept (W2, W4, W6, W8). Every wave peaks at the sine's level.
++template <int W> struct Wave {
++  static const bool Half = W >= 2;
++  static const bool Double = W >= 4;
++  static const bool Abs = W >= 6;
++  static const bool Square = (W & 1) != 0;
++
++  // The wave at phase (1 << 24 a cycle), from the sine table
++  static inline int32_t lookup(int32_t phase) {
++    if (Half && (phase & (1 << 23)))
++      return 0;
++    if (Double)
++      phase = (int32_t) ((uint32_t) phase << 1);
++    int32_t y = Sin::lookup(phase);
++    if (Abs && y < 0)
++      y = -y;
++    if (Square) {
++      int32_t y2 = (int32_t) (((int64_t) y * (int64_t) y) >> 24);
++      y = y < 0 ? -y2 : y2;
++    }
++    return y;
++  }
++};
++
++#ifdef __ARM_NEON
++// As neon_fm_kernel (the same polynomial for the sine, the same gain
++// ramp), four samples at a time, with the wave's steps
++template <int W>
++static void wave_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
++                        int32_t phase0, int32_t freq_arg, int32_t gain1, int32_t dgain) {
++  typedef Wave<W> T;
++  const int32x4_t lanes = vld1q_s32(const_0_1_2_3_arg);
++  const int32x4_t freq = vdupq_n_s32(freq_arg);
++  const int32x4_t freq4 = vshlq_n_s32(freq, 2);
++  const int32x4_t mask23 = vdupq_n_s32(0x7fffff);
++  const int32x4_t half = vdupq_n_s32(0x800000);
++  const int32x4_t quarter = vdupq_n_s32(0x400000);
++  const float32x4_t c0 = vdupq_n_f32(coeffs_arg[0]), c1 = vdupq_n_f32(coeffs_arg[1]);
++  const float32x4_t c2 = vdupq_n_f32(coeffs_arg[2]), c3 = vdupq_n_f32(coeffs_arg[3]);
++  int32x4_t phase = vmlaq_s32(vdupq_n_s32(phase0), freq, lanes);
++  float32x4_t gainf = vcvtq_n_f32_s32(vmlaq_s32(vdupq_n_s32(gain1), vdupq_n_s32(dgain), lanes), 24);
++  const float32x4_t dgainf = vcvtq_n_f32_s32(vdupq_n_s32(dgain), 22);  // four samples' worth
++
++  for (int i = 0; i < _N_; i += 4) {
++    int32x4_t p = vaddq_s32(vld1q_s32(in + i), phase);
++    phase = vaddq_s32(phase, freq4);
++    int32x4_t silent = vdupq_n_s32(0);
++    if (T::Half)
++      silent = (int32x4_t) vtstq_s32(p, half);
++    if (T::Double)
++      p = vshlq_n_s32(p, 1);
++    int32x4_t sign = (int32x4_t) vtstq_s32(p, half);
++    // |sine| over each half cycle: a polynomial of the distance from its peak
++    float32x4_t x = vcvtq_n_f32_s32(vsubq_s32(vandq_s32(p, mask23), quarter), 22);
++    float32x4_t x2 = vmulq_f32(x, x);
++    float32x4_t y = vmlaq_f32(c1, x2, c0);
++    y = vmlaq_f32(c2, x2, y);
++    y = vmlaq_f32(c3, x2, y);
++    if (T::Square)
++      y = vmulq_f32(y, y);
++    y = vmulq_f32(y, gainf);
++    gainf = vaddq_f32(gainf, dgainf);
++    int32x4_t yi = vcvtq_n_s32_f32(y, 24);
++    if (!T::Abs)
++      yi = veorq_s32(yi, sign);
++    if (T::Half)
++      yi = vbicq_s32(yi, silent);
++    vst1q_s32(out + i, vaddq_s32(yi, vld1q_s32(busin + i)));
++  }
++}
++#else
++// As compute and compute_pure's C code
++template <int W>
++static void wave_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
++                        int32_t phase, int32_t freq, int32_t gain, int32_t dgain) {
++  for (int i = 0; i < _N_; i++) {
++    gain += dgain;
++    int32_t y = Wave<W>::lookup(phase + in[i]);
++    out[i] = busin[i] + (int32_t) (((int64_t) y * (int64_t) gain) >> 24);
++    phase += freq;
++  }
++}
++#endif
++
++// As compute_fb
++template <int W>
++static void wave_kernel_fb(int32_t *output, int32_t phase, int32_t freq,
++                           int32_t gain, int32_t dgain,
++                           int32_t *fb_buf, int32_t fb_shift, bool add) {
++  int32_t y0 = fb_buf[0];
++  int32_t y = fb_buf[1];
++  for (int i = 0; i < _N_; i++) {
++    gain += dgain;
++    int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
++    y0 = y;
++    y = Wave<W>::lookup(phase + scaled_fb);
++    y = ((int64_t) y * (int64_t) gain) >> 24;
++    output[i] = add ? output[i] + y : y;
++    phase += freq;
++  }
++  fb_buf[0] = y0;
++  fb_buf[1] = y;
++}
++
++typedef void (*WaveKernel)(const int32_t *, const int32_t *, int32_t *,
++                           int32_t, int32_t, int32_t, int32_t);
++typedef void (*WaveKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t,
++                             int32_t *, int32_t, bool);
++static const WaveKernel wave_kernels[] = {
++  0, wave_kernel<1>, wave_kernel<2>, wave_kernel<3>,
++  wave_kernel<4>, wave_kernel<5>, wave_kernel<6>, wave_kernel<7>
++};
++static const WaveKernelFb wave_kernels_fb[] = {
++  0, wave_kernel_fb<1>, wave_kernel_fb<2>, wave_kernel_fb<3>,
++  wave_kernel_fb<4>, wave_kernel_fb<5>, wave_kernel_fb<6>, wave_kernel_fb<7>
++};
++#ifndef __ARM_NEON
++static const int32_t zeros[_N_] = {0};
++#endif
++
++void FmOpKernel::compute_wave(uint8_t wave, int32_t *output, const int32_t *input,
++                              int32_t phase0, int32_t freq,
++                              int32_t gain1, int32_t gain2, bool add) {
++  if (wave == 0 || wave > MaxWave) {
++    if (input)
++      compute(output, input, phase0, freq, gain1, gain2, add);
++    else
++      compute_pure(output, phase0, freq, gain1, gain2, add);
++    return;
++  }
++  int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
++  wave_kernels[wave](input ? input : zeros, add ? output : zeros, output,
++                     phase0, freq, gain1, dgain);
++}
++
++void FmOpKernel::compute_fb_wave(uint8_t wave, int32_t *output, int32_t phase0, int32_t freq,
++                                 int32_t gain1, int32_t gain2,
++                                 int32_t *fb_buf, int32_t fb_shift, bool add) {
++  if (wave == 0 || wave > MaxWave) {
++    compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++    return;
++  }
++  int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
++  wave_kernels_fb[wave](output, phase0, freq, gain1, dgain, fb_buf, fb_shift, add);
++}
++
+ ////////////////////////////////////////////////////////////////////////////////////
+ ////////////////////////////////////////////////////////////////////////////////////
+ ////////////////////////////////////////////////////////////////////////////////////
+diff --git a/src/fm_op_kernel.h b/src/fm_op_kernel.h
+index 0fa7567..f419050 100644
+--- a/src/fm_op_kernel.h
++++ b/src/fm_op_kernel.h
+@@ -46,6 +46,16 @@ class FmOpKernel {
+     static void compute_fb(int32_t *output, int32_t phase0, int32_t freq,
+                            int32_t gain1, int32_t gain2,
+                            int32_t *fb_buf, int32_t fb_gain, bool add);
++
++    // MiniDexed: the TX81Z's waves W2..W8 (wave 1..7; notes/waveforms-
++    // plan.md): as compute (input NULL: as compute_pure) and compute_fb
++    static const uint8_t MaxWave = 7;
++    static void compute_wave(uint8_t wave, int32_t *output, const int32_t *input,
++                             int32_t phase0, int32_t freq,
++                             int32_t gain1, int32_t gain2, bool add);
++    static void compute_fb_wave(uint8_t wave, int32_t *output, int32_t phase0, int32_t freq,
++                                int32_t gain1, int32_t gain2,
++                                int32_t *fb_buf, int32_t fb_shift, bool add);
+ };
+ 
+ #endif

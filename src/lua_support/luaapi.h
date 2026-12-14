@@ -390,7 +390,12 @@ extern "C"
 	X (unsigned, md_test_tg_modulation, (unsigned nTG)) \
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
 	/* Clock and data levels to a controls encoder, as its pins would */ \
-	X (void, md_test_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData))
+	X (void, md_test_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData)) \
+	/* For the tests: one block (64 samples) of an operator's kernel (msfa: */ \
+	/* FmOpKernel), wave nWave (0: the sine), from nPhase by nFreq (1 << 24 */ \
+	/* a cycle) at gain nGain (1 << 24: full), modulated by pIn (64 values; */ \
+	/* NULL: none), into pOut */ \
+	X (void, md_test_op_kernel, (unsigned nWave, const int32_t *pIn, int nPhase, int nFreq, int nGain, int32_t *pOut))
 
 extern "C"
 {

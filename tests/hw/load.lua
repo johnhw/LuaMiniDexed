@@ -6,6 +6,8 @@
 -- longer than its budget means the sound breaks up. With LOAD_SOAK_MINUTES
 -- set (load.sh -s), a soak follows: every note struck again twice a
 -- second (held with LOAD_SOAK_HOLD), the longest chunk of each minute.
+-- With LOAD_WAVE set (load.sh -w), every operator of every TG plays that
+-- wave (1-8: W1-W8).
 
 local sched, N = require "sched", require "native"
 local fx, synth, config = require "fx", require "synth", require "config"
@@ -102,6 +104,15 @@ sched.after(Start, function()
 	local frames, us = config.audio_chunk(c)
 	tgs = N.md_tg_count()
 	budget = math.floor(us)
+	local wave = rawget(_G, "LOAD_WAVE")
+	if wave then
+		local ext = require("ffi").new("uint8_t[9]")
+		ext[0] = wave - 1
+		for t = 1, tgs do
+			for op = 1, 6 do N.md_op_ext(t, op, ext) end
+		end
+		rec("every operator on W%d", wave)
+	end
 	rec("%d TGs, %d notes each; %d frames at %d Hz: budget %d us",
 	    tgs, c.engine.polyphony, frames, c.sound.sample_rate, budget)
 	run(1)

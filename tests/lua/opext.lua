@@ -2,10 +2,10 @@
 -- wave and the TX81Z features of notes/waveforms-plan.md). Run with the
 -- console command "test opext".
 --
--- Step 1 of the plan: the engine keeps 9 bytes per operator, each held to
--- its range; a DX7 voice load sets them to 0; nothing reads them yet, so
--- a note with any of them set still plays (as a sine). Leaves TG 1 as it
--- was, silent.
+-- The engine keeps 9 bytes per operator, each held to its range; a DX7
+-- voice load sets them to 0; a note plays whatever they hold (tests/lua/
+-- waves.lua tests what the waves sound like). Leaves TG 1 as it was,
+-- silent.
 
 local ffi = require "ffi"
 local N = require "native"

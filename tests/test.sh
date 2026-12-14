@@ -88,9 +88,9 @@ fi
 FAILED=()
 
 if [ $HOST = 1 ]; then
-	echo "*** Host tests: the effects, the settings defaults"
+	echo "*** Host tests: the effects, the operator waves, the settings defaults"
 	log=$(mktemp)
-	for t in reverb delay chorus eq; do
+	for t in reverb delay chorus eq waves; do
 		if bash "tests/host/$t/$t-test.sh" > "$log" 2>&1; then
 			echo "host $t: passed"
 		else

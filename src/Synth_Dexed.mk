@@ -19,7 +19,8 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #   curves: a response table per controller (setControllerCurve)
 #   ops:    an extension of each operator past the DX7 voice: its wave and
 #           TX81Z features (setOpExt; notes/waveforms-plan.md)
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves ops,$(abspath patches/synth-dexed-$(p).diff))
+#   waves:  the TX81Z's waves W2..W8 in the msfa engine
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves ops waves,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

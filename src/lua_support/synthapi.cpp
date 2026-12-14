@@ -24,6 +24,7 @@
 #include "luaapi.h"
 #include "bootmark.h"
 #include "minidexed.h"
+#include "fm_op_kernel.h"
 #include "mididevice.h"
 #include "midiparser.h"
 #include "effect_param.h"
@@ -355,6 +356,12 @@ int md_control_encoder (unsigned nIndex, unsigned nClock, unsigned nData, unsign
 void md_test_control_encoder (unsigned nIndex, unsigned nClock, unsigned nData)
 {
 	CControlEncoder::Feed (nIndex, nClock, nData);
+}
+
+void md_test_op_kernel (unsigned nWave, const int32_t *pIn, int nPhase, int nFreq, int nGain, int32_t *pOut)
+{
+	FmOpKernel::compute_wave ((uint8_t) (nWave < 256 ? nWave : 255), pOut, pIn,
+				  nPhase, nFreq, nGain, nGain, false);
 }
 
 int md_mute (int nOn)
