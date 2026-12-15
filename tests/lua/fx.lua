@@ -150,7 +150,7 @@ function M.run(log)
 	check("curve applied", f3(curves.applied("eq.low_gain")), "4.500")
 	check("curve: reverb level", f3(curves.setting("reverb.level")), f3(require("fx").get("reverb", "level")))
 	check("curve: unknown", curves.play { target = "eq.mid9_gain", points = { { 0, 1 } } }, nil)
-	check("delay send target", curves.Targets.delay_send, 9)
+	check("delay send target", curves.setting("delay_send", 1), S.get(1, "delay_send"))
 	fx.set("eq", "low_gain", fx.setting("eq", "low_gain"))
 
 	-- TG parameters: the delay send and the compressor

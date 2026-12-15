@@ -577,11 +577,13 @@ Targets have the same names and units everywhere: in a performance file, a CC ma
 MIDI learn, a curve and a modulation route. A curve can move the targets that have an
 audio-rate form:
 
-- per TG: `cutoff`, `resonance`, `reverb_send`, `delay_send` (0-99), `volume`, `pan`
-  (0-127) and `detune` (cents), the TG settings of the same names; `pitch_bend` (the
-  wheel, -1 to 1) and `op1.amount` to `op6.amount` (a wave's amount moved from the
-  voice's own, -99 to 99). `tg = 2`, or a name such as `"tg2.cutoff"`, picks the TG:
-  a curve moves one, so it must say which;
+- per TG: every numeric TG setting the engine takes, in the units a performance file
+  has: `cutoff`, `resonance`, `reverb_send`, `delay_send` (0-99), `volume`, `pan`
+  (0-127), `detune` (cents), `portamento.time`, `pitch_bend.range`,
+  `mod_wheel.range`, `polyphony` and the rest. Whole-number settings move in whole
+  steps. Also `pitch_bend` (the wheel, -1 to 1) and `op1.amount` to `op6.amount` (a
+  wave's amount moved from the voice's own, -99 to 99). `tg = 2`, or a name such as
+  `"tg2.cutoff"`, picks the TG: a curve moves one, so it must say which;
 - global: `master_volume` (0-127), and any effect parameter by its path, in its own
   units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
 
@@ -589,9 +591,9 @@ audio-rate form:
 
 `modmatrix` connects sources to targets. Each target's value is its setting plus what
 every route to it adds, worked out every 5 ms. The curve targets above glide there in
-the audio loop. A route can also move any other numeric target: a voice parameter
-(`"op3.level"`, `"voice.feedback"`) or a TG setting (`"portamento.time"`). These are set
-every 5 ms in their own steps, so use them for slow movement. A performance keeps its
+the audio loop. A route can also move any other numeric target, such as a voice parameter
+(`"op3.level"`, `"voice.feedback"`) or `delay_ms`. These are set every 5 ms in their own
+steps, so use them for slow movement. A performance keeps its
 matrix as `mod`, so a sound can carry its own LFOs and wheel routings:
 
 ```lua

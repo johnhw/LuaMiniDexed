@@ -91,6 +91,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		for (unsigned p = 0; p < TGParamCount; p++)
 		{
 			m_nTGParam[i][p] = TGParamInfo[p].nDefault;
+			m_fTGApplied[i][p] = TGParamInfo[p].nDefault;
 		}
 		m_bTuned[i] = false;
 		m_nTuneOffset = 0;
@@ -362,8 +363,7 @@ void CMiniDexed::Run (unsigned nCore)
 // The TG parameters (tgparam.h)
 const TTGParamInfo TGParamInfo[TGParamCount] =
 {
-#define TG_PARAM_INFO(id, name, min, max, def, setting, curve, scale)	\
-	{name, min, max, def, setting, CCurves::curve, scale},
+#define TG_PARAM_INFO(id, name, min, max, def, setting)	{name, min, max, def, setting},
 	TG_PARAMETERS (TG_PARAM_INFO)
 #undef TG_PARAM_INFO
 };
@@ -397,6 +397,7 @@ void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 {
 	CDexedAdapter *pTG = m_pTG[nTG];
 	assert (pTG);
+	m_fTGApplied[nTG][nParam] = fValue;
 	int nValue = (int) lrintf (fValue);
 	switch (nParam)
 	{
@@ -413,7 +414,7 @@ void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 	case TGParamReverbSend:	m_Effects.SetSend (CEffects::BusReverb, nTG, fValue / 99.0f);	return;
 	case TGParamDelaySend:	m_Effects.SetSend (CEffects::BusDelay, nTG, fValue / 99.0f);	return;
 	case TGParamCompressor:	pTG->setCompressor (nValue != 0);				return;
-	case TGParamPolyphony:	pTG->SetVoices ((uint8_t) TGVoices (nTG));			return;
+	case TGParamPolyphony:	pTG->SetVoices ((uint8_t) Voices ((unsigned) nValue));		return;
 	case TGParamDelay:		// hundredths of a ms, to the nearest sample
 		m_nTGDelay[nTG] = (unsigned) lrintf (nValue * (float) m_pConfig->GetSampleRate ()
 						     / 100000.0f);
@@ -1268,7 +1269,12 @@ void CMiniDexed::ChunkDone (unsigned nStartTicks)
 // than the cap (SetVoices)
 unsigned CMiniDexed::TGVoices (unsigned nTG) const
 {
-	unsigned nVoices = m_nTGParam[nTG][TGParamPolyphony];
+	return Voices (m_nTGParam[nTG][TGParamPolyphony]);
+}
+
+// A polyphony's voices (engine.polyphony if 0), no more than the cap
+unsigned CMiniDexed::Voices (unsigned nVoices) const
+{
 	if (nVoices == 0)
 	{
 		nVoices = m_nPolyphony;
@@ -1320,24 +1326,10 @@ static float Clamp (float fValue, float fMin, float fMax)
 	return fValue < fMin ? fMin : (fValue > fMax ? fMax : fValue);
 }
 
-// The TG parameter a curve target drives (TGParamCount: none)
-static unsigned CurveParam (unsigned nTarget)
-{
-	for (unsigned p = 0; p < TGParamCount; p++)
-	{
-		if (TGParamInfo[p].nCurve == nTarget)
-		{
-			return p;
-		}
-	}
-	return TGParamCount;
-}
-
 // The curve targets' names (lua/curves.lua), as CCurves::TTarget
 static const char *CurveTargetNames[CCurves::TargetUnknown] =
 {
-	"", "cutoff", "resonance", "volume", "pan", "reverb_send", "pitch_bend",
-	"detune", "master_volume", "delay_send", "fx",
+	"", "tg_param", "master_volume", "fx",
 	"op1.amount", "op2.amount", "op3.amount", "op4.amount", "op5.amount", "op6.amount",
 };
 
@@ -1348,6 +1340,10 @@ static unsigned CurveOp (unsigned nTarget)
 		? nTarget - CCurves::TargetOp1Amount : 6;
 }
 
+// A TG parameter target's argument: the parameter and the TG
+static unsigned ArgParam (unsigned nArg)	{ return nArg >> 8; }
+static unsigned ArgTG (unsigned nArg)		{ return nArg & 0xFF; }
+
 bool CMiniDexed::GetCurveTargetInfo (unsigned nTarget, const char **ppName,
 				     float *pMin, float *pMax, bool *pPerTG)
 {
@@ -1356,29 +1352,10 @@ bool CMiniDexed::GetCurveTargetInfo (unsigned nTarget, const char **ppName,
 		return false;
 	}
 	*ppName = CurveTargetNames[nTarget];
-	unsigned nParam = CurveParam (nTarget);
-	if (CurveOp (nTarget) < 6)
-	{
-		*pMin = -99.0f;
-		*pMax = 99.0f;
-		*pPerTG = true;
-	}
-	else if (nParam < TGParamCount)
-	{
-		// the parameter's ends, scaled (symmetric: pitch bend's -8192,
-		// one past -8191, is not a curve's)
-		const TTGParamInfo &Info = TGParamInfo[nParam];
-		*pMax = Info.nMax / Info.fCurveScale;
-		*pMin = Info.nMin / Info.fCurveScale;
-		if (*pMin < -*pMax) *pMin = -*pMax;
-		*pPerTG = true;
-	}
-	else		// master volume 0..1; an effect parameter's own
-	{
-		*pMin = 0.0f;
-		*pMax = nTarget == CCurves::TargetFX ? NAN : 1.0f;
-		*pPerTG = false;
-	}
+	*pPerTG = CurveOp (nTarget) < 6;
+	*pMin = *pPerTG ? -99.0f : 0.0f;
+	*pMax = *pPerTG ? 99.0f : nTarget == CCurves::TargetMasterVolume ? 1.0f
+		: NAN;		// a TG parameter's, an effect parameter's own
 	return true;
 }
 
@@ -1388,6 +1365,15 @@ void CMiniDexed::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
 {
 	switch (nTarget)
 	{
+	case CCurves::TargetTGParam: {
+		unsigned nParam = ArgParam (nTG);
+		nTG = ArgTG (nTG);
+		if (nParam < TGParamCount && nTG < m_nToneGenerators)
+		{
+			const TTGParamInfo &Info = TGParamInfo[nParam];
+			ApplyTGParam (nParam, nTG, Clamp (fValue, (float) Info.nMin, (float) Info.nMax));
+		}
+		} return;
 	case CCurves::TargetMasterVolume: {
 		float f01 = Clamp (fValue, 0.0f, 1.0f);
 		nMasterVolume.store (f01 * f01, std::memory_order_relaxed);	// as SetMasterVolume
@@ -1399,15 +1385,6 @@ void CMiniDexed::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
 	if (CurveOp (nTarget) < 6)
 	{
 		SetOpAmountOffset (nTG, CurveOp (nTarget), (int) lrintf (Clamp (fValue, -99.0f, 99.0f)));
-		return;
-	}
-
-	unsigned nParam = CurveParam (nTarget);
-	if (nParam < TGParamCount && nTG < m_nToneGenerators)
-	{
-		const TTGParamInfo &Info = TGParamInfo[nParam];
-		ApplyTGParam (nParam, nTG, Clamp (fValue * Info.fCurveScale,
-						  (float) Info.nMin, (float) Info.nMax));
 	}
 }
 
@@ -1415,6 +1392,14 @@ void CMiniDexed::RestoreCurveTarget (unsigned nTarget, unsigned nTG)
 {
 	switch (nTarget)
 	{
+	case CCurves::TargetTGParam: {
+		unsigned nParam = ArgParam (nTG);
+		nTG = ArgTG (nTG);
+		if (nParam < TGParamCount && nTG < m_nToneGenerators)
+		{
+			SetTGParam (nParam, m_nTGParam[nTG][nParam], nTG);
+		}
+		} return;
 	case CCurves::TargetMasterVolume:
 		nMasterVolume.store (m_fMasterVolumeSetting, std::memory_order_relaxed);
 		return;
@@ -1425,13 +1410,6 @@ void CMiniDexed::RestoreCurveTarget (unsigned nTarget, unsigned nTG)
 	if (CurveOp (nTarget) < 6)
 	{
 		SetOpAmountOffset (nTG, CurveOp (nTarget), 0);
-		return;
-	}
-
-	unsigned nParam = CurveParam (nTarget);
-	if (nParam < TGParamCount && nTG < m_nToneGenerators)
-	{
-		SetTGParam (nParam, m_nTGParam[nTG][nParam], nTG);
 	}
 }
 
@@ -1439,6 +1417,15 @@ float CMiniDexed::GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied)
 {
 	switch (nTarget)
 	{
+	case CCurves::TargetTGParam: {	// the setting, or the value given the engine last
+		unsigned nParam = ArgParam (nTG);
+		nTG = ArgTG (nTG);
+		if (nParam >= TGParamCount || nTG >= m_nToneGenerators)
+		{
+			return NAN;
+		}
+		return bApplied ? m_fTGApplied[nTG][nParam] : (float) m_nTGParam[nTG][nParam];
+		}
 	case CCurves::TargetMasterVolume:
 		return sqrtf (bApplied ? nMasterVolume.load (std::memory_order_relaxed)
 				       : m_fMasterVolumeSetting);
@@ -1451,31 +1438,5 @@ float CMiniDexed::GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplied)
 		if (nTG >= m_nToneGenerators) return NAN;
 		return bApplied ? m_pTG[nTG]->getOpAmountOffset ((uint8_t) CurveOp (nTarget)) : 0.0f;
 	}
-
-	unsigned nParam = CurveParam (nTarget);
-	if (nParam >= TGParamCount || nTG >= m_nToneGenerators)
-	{
-		return NAN;
-	}
-	if (!bApplied)
-	{
-		return m_nTGParam[nTG][nParam] / TGParamInfo[nParam].fCurveScale;
-	}
-
-	unsigned nExpression = m_nTGParam[nTG][TGParamExpression];
-	switch (nParam)
-	{
-	case TGParamCutoff:	return m_pTG[nTG]->getFilterCutoff ();
-	case TGParamResonance:	return m_pTG[nTG]->getFilterResonance ();
-	case TGParamVolume:
-		return nExpression > 0 ? m_pTG[nTG]->getGain () * 127.0f / nExpression : NAN;
-	case TGParamPan:	// left = sin (pan * pi/2)
-		return asinf (Clamp (tg_mixer->getPanorama (nTG, 0), 0.0f, 1.0f)) * 2.0f / (float) M_PI;
-	case TGParamReverbSend:	// the multiplier is gain^4
-		return powf (m_Effects.GetSendMultiplier (CEffects::BusReverb, nTG), 0.25f);
-	case TGParamDelaySend:
-		return powf (m_Effects.GetSendMultiplier (CEffects::BusDelay, nTG), 0.25f);
-	default:		// not read back
-		return NAN;
-	}
+	return NAN;
 }

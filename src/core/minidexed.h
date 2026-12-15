@@ -249,10 +249,12 @@ private:
 	unsigned m_nPolyphony;
 	unsigned m_nVoices;		// the cap (SetVoices), up to CConfig::MaxNotes
 	unsigned TGVoices (unsigned nTG) const;
+	unsigned Voices (unsigned nPolyphony) const;
 
 	CDexedAdapter *m_pTG[CConfig::AllToneGenerators];
 
 	int m_nTGParam[CConfig::AllToneGenerators][TGParamCount];
+	float m_fTGApplied[CConfig::AllToneGenerators][TGParamCount];	// by ApplyTGParam
 	u8 m_uchMIDIChannel[CConfig::AllToneGenerators];	// for the panics
 	bool m_bIgnoreAllNotesOff;
 

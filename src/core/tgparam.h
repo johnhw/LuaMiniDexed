@@ -27,38 +27,37 @@
 // a setting's own range and default are perffile.lua's, which synth.lua checks
 // are in this range.
 //
-// X (Id, name, min, max, default, setting, curve target, curve scale)
+// X (Id, name, min, max, default, setting)
 //   setting	1: a setting (synth.lua keeps it, the menus show it);
 //		0: a controller that MIDI moves (not kept)
-//   curve	the CCurves target that drives it (TargetNone: none); the
-//		curve's value times the scale is the parameter's value
+//
+// A curve moves any of them (CCurves::TargetTGParam), in the row's units:
+// ApplyTGParam takes a value between the steps.
 //
 #ifndef _tgparam_h
 #define _tgparam_h
 
-#include "curves.h"
-
 #define TG_CONTROLLER(X, id, name, pitch)						\
-	X (id##Range,	name ".range",	   0, 99, 99,	 1, TargetNone, 0.0f)	\
-	X (id##Pitch,	name ".pitch",	   0, 1,  pitch, 1, TargetNone, 0.0f)	\
-	X (id##Amplitude, name ".amplitude", 0, 1,  0,	 1, TargetNone, 0.0f)	\
-	X (id##EGBias,	name ".eg_bias",   0, 1,  0,	 1, TargetNone, 0.0f)
+	X (id##Range,	name ".range",	   0, 99, 99,	 1)	\
+	X (id##Pitch,	name ".pitch",	   0, 1,  pitch, 1)	\
+	X (id##Amplitude, name ".amplitude", 0, 1,  0,	 1)	\
+	X (id##EGBias,	name ".eg_bias",   0, 1,  0,	 1)
 
 #define TG_PARAMETERS(X)							\
-	X (Volume,	"volume",	0,	127,	100,	1, TargetVolume,	127.0f)	\
-	X (Expression,	"expression",	0,	127,	127,	0, TargetNone,		0.0f)	\
-	X (Pan,		"pan",		0,	127,	64,	1, TargetPan,		127.0f)	\
-	X (ReverbSend,	"reverb_send",	0,	99,	50,	1, TargetReverbSend,	99.0f)	\
-	X (Detune,	"detune",	-99,	99,	0,	1, TargetDetune,	1.0f)	\
-	X (Cutoff,	"cutoff",	0,	99,	99,	1, TargetCutoff,	99.0f)	\
-	X (Resonance,	"resonance",	0,	99,	0,	1, TargetResonance,	99.0f)	\
-	X (PitchBend,	"pitch_bend",	-8192,	8191,	0,	0, TargetPitchBend,	8191.0f) \
-	X (Mono,	"mono",		0,	1,	0,	1, TargetNone,		0.0f)	\
-	X (PitchBendRange, "pitch_bend.range",	0,	12,	2,	1, TargetNone,		0.0f)	\
-	X (PitchBendStep, "pitch_bend.step",	0,	12,	0,	1, TargetNone,		0.0f)	\
-	X (PortaMode,	"portamento.mode",	0,	1,	0,	1, TargetNone,		0.0f)	\
-	X (PortaGliss,	"portamento.glissando",	0,	1,	0,	1, TargetNone,		0.0f)	\
-	X (PortaTime,	"portamento.time",	0,	99,	0,	1, TargetNone,		0.0f)	\
+	X (Volume,	"volume",	0,	127,	100,	1)	\
+	X (Expression,	"expression",	0,	127,	127,	0)	\
+	X (Pan,		"pan",		0,	127,	64,	1)	\
+	X (ReverbSend,	"reverb_send",	0,	99,	50,	1)	\
+	X (Detune,	"detune",	-99,	99,	0,	1)	\
+	X (Cutoff,	"cutoff",	0,	99,	99,	1)	\
+	X (Resonance,	"resonance",	0,	99,	0,	1)	\
+	X (PitchBend,	"pitch_bend",	-8192,	8191,	0,	0) \
+	X (Mono,	"mono",		0,	1,	0,	1)	\
+	X (PitchBendRange, "pitch_bend.range",	0,	12,	2,	1)	\
+	X (PitchBendStep, "pitch_bend.step",	0,	12,	0,	1)	\
+	X (PortaMode,	"portamento.mode",	0,	1,	0,	1)	\
+	X (PortaGliss,	"portamento.glissando",	0,	1,	0,	1)	\
+	X (PortaTime,	"portamento.time",	0,	99,	0,	1)	\
 	/* the modulation sources: a range 0..99, and what it moves: */	\
 	/* pitch, amplitude, EG bias (each 0 or 1; in this order) */	\
 	TG_CONTROLLER (X, MW, "mod_wheel",		1)				\
@@ -68,15 +67,15 @@
 	/* hundredths of a ms the TG's sound is late, to the nearest sample (a */ \
 	/* delay line on its output: a layered TG behind another, or a */	\
 	/* slapback); the setting delay_ms (lua/synth.lua) is in ms */	\
-	X (Delay,	"delay",	0,	20000,	0,	1, TargetNone,		0.0f)	\
-	X (DelaySend,	"delay_send",	0,	99,	50,	1, TargetDelaySend,	99.0f)	\
-	X (Compressor,	"compressor",	0,	1,	1,	1, TargetNone,		0.0f)	\
+	X (Delay,	"delay",	0,	20000,	0,	1)	\
+	X (DelaySend,	"delay_send",	0,	99,	50,	1)	\
+	X (Compressor,	"compressor",	0,	1,	1,	1)	\
 	/* the most notes the TG plays at once; 0: engine.polyphony */	\
-	X (Polyphony,	"polyphony",	0,	64,	0,	1, TargetNone,		0.0f)
+	X (Polyphony,	"polyphony",	0,	64,	0,	1)
 
 enum TTGParam
 {
-#define TG_PARAM_ID(id, name, min, max, def, setting, curve, scale)	TGParam##id,
+#define TG_PARAM_ID(id, name, min, max, def, setting)	TGParam##id,
 	TG_PARAMETERS (TG_PARAM_ID)
 #undef TG_PARAM_ID
 	TGParamCount
@@ -89,8 +88,6 @@ struct TTGParamInfo
 	int nMax;
 	int nDefault;
 	int bSetting;
-	unsigned nCurve;	// CCurves::TTarget
-	float fCurveScale;
 };
 
 extern const TTGParamInfo TGParamInfo[TGParamCount];

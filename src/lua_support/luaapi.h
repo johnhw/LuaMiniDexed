@@ -276,7 +276,7 @@ extern "C"
 	/* Mute (nOn 1) or unmute (0) the output; -1: only ask. Returns the */ \
 	/* state before. A full reset unmutes. */ \
 	X (int, md_mute, (int nOn)) \
-	/* Curves (src/curves.h, lua/curves.lua): slots 0..15; nTarget, nInterp */ \
+	/* Curves (audio/curves.h, lua/curves.lua): slots from 0; nTarget, nInterp */ \
 	/* as CCurves::TTarget, TInterp. md_curve_start: 1 if started; */ \
 	/* md_curve_stop: 1 if it ran (bRestore: apply the setting again); */ \
 	/* md_curve_state: 0 none, 1 running, 2 ended; md_curve_target: the */ \

@@ -18,14 +18,18 @@
 --                                 stopped (nil if none)
 --
 -- A target is named as everywhere else (targets.lua), and its values are
--- in its own units, as a performance file has them: the TG settings
--- cutoff, resonance, reverb_send, delay_send (0-99), volume, pan (0-127)
--- and detune (cents, -99 to 99); pitch_bend (-1 to 1) and op1.amount to
--- op6.amount (-99 to 99) per TG; master_volume (0-127); any effect
--- parameter, "reverb.level", "eq.low_gain" (dB), "dattorro.predelay"
--- (ms). A per-TG target needs its TG: tg = 2, or in the name ("tg2.pan");
--- a curve moves one TG (a modulation route can move several). Other targets have no audio-rate form: a curve cannot
--- move them (a modulation route can: modmatrix.lua).
+-- in its own units, as a performance file has them: any numeric TG
+-- setting the engine takes (core/tgparam.h: cutoff, resonance,
+-- reverb_send, delay_send 0-99; volume, pan 0-127; detune in cents, -99
+-- to 99; portamento.time, pitch_bend.range, mod_wheel.range, polyphony
+-- ...), pitch_bend (-1 to 1) and op1.amount to op6.amount (-99 to 99) per
+-- TG; master_volume (0-127); any effect parameter, "reverb.level",
+-- "eq.low_gain" (dB), "dattorro.predelay" (ms). A per-TG target needs its
+-- TG: tg = 2, or in the name ("tg2.pan"); a curve moves one TG (a
+-- modulation route can move several). A setting whose steps are whole
+-- (portamento.time) moves in them. Other targets (a voice parameter, a
+-- switch, a choice, delay_ms) have no audio-rate form: a curve cannot move
+-- them (a modulation route can: modmatrix.lua).
 --
 -- The curve runs once per audio buffer (a few ms); levels are smoothed
 -- within the buffer. It sets the target, not the setting: the menus show
@@ -33,7 +37,7 @@
 -- next buffer. A cubic curve passes through the points and may overshoot
 -- between them: values are clamped.
 --
--- Up to 16 curves (slots 1..16) run at a time; play uses a free slot
+-- Up to curves.Slots curves (64) run at a time; play uses a free slot
 -- unless spec.slot is given (that one is replaced). A curve belongs to the
 -- script that started it (hooks.owner_now): unloading the
 -- script stops it. System Reset and a full reset stop every curve.
@@ -48,9 +52,10 @@ M.Slots = native.md_curve_slots()	-- (CCurves::MaxCurves)
 M.MaxPoints = 64
 
 -- The engine's targets (CCurves::TTarget), in the engine's units (0 to
--- 1 for the levels): M.Targets[name] = id, and M.TargetInfo[id] = { name,
--- min, max, per_tg } (an effect parameter's range is its own: nil).
--- M.TargetFX: an effect parameter (targets.lua names them).
+-- 1 for master_volume): M.Targets[name] = id, and M.TargetInfo[id] = {
+-- name, min, max, per_tg } (a TG or effect parameter's range is its own:
+-- nil). M.TargetTGParam: a TG parameter, M.TargetFX: an effect parameter
+-- (targets.lua names them).
 M.Targets, M.TargetInfo = {}, {}
 do
 	local info = ffi.new("md_target_info")
@@ -60,6 +65,8 @@ do
 		local lo, hi = tonumber(info.min), tonumber(info.max)
 		if name == "fx" then
 			M.TargetFX = id
+		elseif name == "tg_param" then
+			M.TargetTGParam = id
 		else
 			M.Targets[name] = id
 		end

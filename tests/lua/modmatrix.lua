@@ -202,25 +202,41 @@ function M.run(log)
 	check(jump < 0.05, "no jumps")
 	modmatrix.clear()
 
-	-- targets without an audio-rate form, at control rate: a voice
-	-- parameter and a TG setting, in their own steps, around their
-	-- settings; a change meanwhile is the new setting; a capture saves
-	-- the settings; removing the route puts them back
+	-- any numeric TG setting the engine takes has an audio-rate form
+	-- (CCurves::TargetTGParam): portamento.time glides on a curve, in its
+	-- own units, and the setting stays
 	local synth = require "synth"
-	local performance = require "performance"
-	local level0, time0 = synth.voice_get(1, "op3.level"), synth.get(1, "portamento.time")
-	synth.voice_set(1, "op3.level", 60)
+	local time0 = synth.get(1, "portamento.time")
 	synth.set(1, "portamento.time", 30)
+	local rp = modmatrix.route { source = function() return 0.5 end, target = "portamento.time", tg = 1, depth = -21 }
+	run()
+	check(free_curves() == free - 1, "portamento.time: a curve taken")
+	check(near(value("portamento.time", 1), 19.5), "portamento.time: 30 - 10.5")
+	check(synth.get(1, "portamento.time") == 30, "portamento.time: the setting kept")
+	modmatrix.remove(rp)
+	check(free_curves() == free and curves.applied("portamento.time", 1) == 30,
+	      "portamento.time: the route removed, the curve given back, the setting again")
+	synth.set(1, "portamento.time", time0)
+
+	-- targets without an audio-rate form, at control rate: a voice
+	-- parameter and a TG setting the engine does not take as it is
+	-- (delay_ms), in their own steps, around their settings; a change
+	-- meanwhile is the new setting; a capture saves the settings;
+	-- removing the route puts them back
+	local performance = require "performance"
+	local level0, delay0 = synth.voice_get(1, "op3.level"), synth.get(1, "delay_ms")
+	synth.voice_set(1, "op3.level", 60)
+	synth.set(1, "delay_ms", 30)
 	local x = 0.5
 	local r1 = modmatrix.route { source = function() return x end, target = "tg1.op3.level", depth = 20 }
-	local r2 = modmatrix.route { source = function() return x end, target = "portamento.time", tg = 1, depth = -21 }
+	local r2 = modmatrix.route { source = function() return x end, target = "delay_ms", tg = 1, depth = -21 }
 	run()
-	check(synth.voice_get(1, "op3.level") == 70 and synth.get(1, "portamento.time") == 20,
+	check(synth.voice_get(1, "op3.level") == 70 and synth.get(1, "delay_ms") == 19.5,
 	      ("control rate: 60 + 10, 30 - 10.5 (%s, %s)"):format(synth.voice_get(1, "op3.level"),
-								 synth.get(1, "portamento.time")))
+								 synth.get(1, "delay_ms")))
 	check(free_curves() == free, "control rate: no curve taken")
 	local cap = performance.capture()
-	check(cap.tg[1].portamento.time == 30, "a capture saves the setting, not the modulated value")
+	check(cap.tg[1].delay_ms == 30, "a capture saves the setting, not the modulated value")
 	check(synth.voice_get(1, "op3.level") == 60, "settled: the setting")
 	run()
 	check(synth.voice_get(1, "op3.level") == 70, "moved again after the capture")
@@ -232,10 +248,10 @@ function M.run(log)
 	check(synth.voice_get(1, "op3.level") == 99, "kept to the range")
 	modmatrix.remove(r1)
 	modmatrix.remove(r2)
-	check(synth.voice_get(1, "op3.level") == 40 and synth.get(1, "portamento.time") == 30,
+	check(synth.voice_get(1, "op3.level") == 40 and synth.get(1, "delay_ms") == 30,
 	      "the route removed: the settings again")
 	synth.voice_set(1, "op3.level", level0)
-	synth.set(1, "portamento.time", time0)
+	synth.set(1, "delay_ms", delay0)
 
 	-- System Reset clears it
 	run()

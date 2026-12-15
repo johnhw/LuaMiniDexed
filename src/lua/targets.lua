@@ -21,8 +21,9 @@
 --
 -- Every name means the same, in the same units, wherever it is used: a
 -- CC, MIDI learn, an action, a curve (curves.lua: the targets with an
--- audio-rate form) and a modulation route (modmatrix.lua: any numeric
--- target).
+-- audio-rate form: every numeric TG setting the engine takes, pitch_bend,
+-- the amounts, master_volume, the effects' parameters) and a modulation
+-- route (modmatrix.lua: any numeric target).
 --
 --   targets.find(path)    a target, or nil and why: { path, name, kind =
 --                         "setting", "control", "engine", "voice",
@@ -143,17 +144,15 @@ local function from_cc(row)
 end
 
 -- The audio-rate form of an engine target (curves.lua, src/audio/curves.h):
--- { id = , scale = } (the target's own units are the curve's times
--- scale), or nil
+-- { id = , param = , scale = } (the target's own units are the curve's
+-- times scale), or nil. Every engine parameter of a TG (synth.params,
+-- core/tgparam.h) has one, in its own units; param is its id.
 local function curve_of(name, scale)
 	local curves = require "curves"
+	local p = S().params[name]
+	if p then return { id = curves.TargetTGParam, param = p.id, scale = scale or 1 } end
 	local id = curves.Targets[name]
-	if not id then return nil end
-	if not scale then		-- a TG parameter's: its range over the curve's
-		local p, info = S().params[name], curves.TargetInfo[id]
-		scale = p.max / info.max
-	end
-	return { id = id, scale = scale }
+	return id and { id = id, scale = scale or 1 }
 end
 
 -- The kinds of target, each from the name (after any tgN. or all.):
@@ -168,7 +167,7 @@ function Kinds.setting(name)		-- a TG setting of the performance file
 			return { kind = "setting", row = row, per_tg = true, from_cc = from_cc(row),
 				 min = numeric and row.min or nil, max = numeric and row.max or nil,
 				 whole = row[2] == "number",
-				 curve = S().params[name] and curve_of(name) or nil,
+				 curve = numeric and curve_of(name) or nil,
 				 get = function(tg) return S().get(tg, name) end,
 				 set = function(tg, v) return S().set(tg, name, v) end }
 		end
@@ -179,17 +178,18 @@ end
 -- wheel, -1 to 1, as the modulation source), opN.amount (a wave's amount
 -- moved from the voice's own, -99 to 99: synth.amount_offset) and
 -- master_volume (0-127, as synth.master_volume)
-local function curve_value(id, tg, applied)
-	local v = tonumber(N.md_curve_target(id, tg - 1, applied and 1 or 0))
-	return v == v and v or nil
+local function curve_value(c, tg, applied)
+	local v = tonumber(N.md_curve_target(c.id, c.param and c.param * 256 + tg - 1 or tg - 1,
+					     applied and 1 or 0))
+	return v == v and v * c.scale or nil
 end
 function Kinds.engine(name)
 	local clamp = require("util").clamp
 	if name == "pitch_bend" then
-		local c = curve_of(name, 1)
+		local c = curve_of(name, 1 / 8191)		-- (the engine's -8192..8191)
 		return { kind = "engine", per_tg = true, min = -1, max = 1, curve = c,
 			 from_cc = function(v) return (v - 64) / (v >= 64 and 63 or 64) end,
-			 get = function(tg) return curve_value(c.id, tg) end,
+			 get = function(tg) return curve_value(c, tg) end,
 			 set = function(tg, v)
 				if type(v) ~= "number" then return nil, name .. ": a number" end
 				S().param(tg, "pitch_bend", floor(clamp(v, -1, 1) * 8192 + 0.5))
@@ -202,7 +202,7 @@ function Kinds.engine(name)
 		local c = curve_of(name, 1)
 		return { kind = "engine", per_tg = true, min = -99, max = 99, whole = true, curve = c,
 			 from_cc = function(v) return spread(v, 0, 127, -99, 99) end,
-			 get = function(tg) return curve_value(c.id, tg, true) end,
+			 get = function(tg) return curve_value(c, tg, true) end,
 			 set = function(tg, v)
 				if type(v) ~= "number" then return nil, name .. ": a number" end
 				S().amount_offset(tg, op, clamp(floor(v + 0.5), -99, 99))
@@ -327,6 +327,7 @@ end
 function M.curve(t, tg)
 	local c = t.curve
 	if not c then return nil end
+	if c.param then return c.id, c.param * 256 + tg - 1, c.scale end
 	return c.id, c.arg or (t.per_tg and tg - 1 or 0), c.scale
 end
 

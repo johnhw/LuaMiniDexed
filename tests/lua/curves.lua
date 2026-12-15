@@ -9,7 +9,8 @@
 -- Then live, on the audio core: a linear cutoff curve over 300 ms (of audio
 -- time) rises
 -- while it runs, ends at its last value (applied to the TG), and stopping
--- it applies the setting again; bad curves are refused.
+-- it applies the setting again; bad curves are refused. A curve on another
+-- TG parameter (pitch_bend.range); none on a switch (mono).
 
 local curves = require "curves"
 local native = require "native"
@@ -114,6 +115,20 @@ function M.run(log)
 		check(curves.stop(slot) and curves.state(slot) == nil, "stopped")
 		check(near(curves.applied("cutoff", 1), setting, 1e-3), "the setting again")
 	end
+
+	-- any TG parameter the engine takes (CCurves::TargetTGParam), in its
+	-- own units: pitch_bend.range, whole steps
+	local range = curves.setting("pitch_bend.range", 1)
+	local pb = curves.play { target = "tg1.pitch_bend.range", points = { { 0, 7 } } }
+	check(pb ~= nil, "a curve on pitch_bend.range")
+	if pb then
+		wait_curve(pb, 1e9)
+		check(curves.applied("pitch_bend.range", 1) == 7, "pitch_bend.range applied: 7")
+		check(curves.setting("pitch_bend.range", 1) == range, "pitch_bend.range: the setting kept")
+		curves.stop(pb)
+		check(curves.applied("pitch_bend.range", 1) == range, "pitch_bend.range: the setting again")
+	end
+	check(curves.play { target = "tg1.mono", points = { { 0, 1 } } } == nil, "a switch: no curve")
 
 	-- System Reset (FF) stops every curve and applies the settings again
 	local ffi = require "ffi"

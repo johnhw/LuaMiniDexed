@@ -60,12 +60,11 @@
 -- Each target's value is its setting (as the menus and the performance
 -- have it) plus what every route to it adds, kept to its range. The
 -- values are worked out every modmatrix.Interval ms. A target with an
--- audio-rate form (curves.lua: the levels, pan, detune, pitch_bend, the
--- amounts, the effects' parameters) glides there in the audio loop, on a
--- curve, so it does not step; at most 64 of those at a time (curves.Slots,
--- shared with scripts' curves). Any other (a voice parameter, a TG
--- setting such as portamento.time) is set at each update, in its own
--- steps. Saving a performance saves the settings, not the modulated
+-- audio-rate form (curves.lua: the numeric TG settings the engine takes,
+-- pitch_bend, the amounts, the effects' parameters) glides there in the
+-- audio loop, on a curve, so it does not step; at most 64 of those at a
+-- time (curves.Slots, shared with scripts' curves). Any other (a voice
+-- parameter, delay_ms) is set at each update, in its own steps. Saving a performance saves the settings, not the modulated
 -- values, and the matrix as set. When no route moves a target any more,
 -- its setting applies again.
 --
