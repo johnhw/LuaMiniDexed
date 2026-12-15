@@ -54,6 +54,15 @@ const CDattorroReverb::TTap CDattorroReverb::s_OutputTap[OutputTaps] =
 
 static const float TapGain = 0.6f;	// table 2
 static const float PaperExcursion = 16.0f;	// samples at 29761 Hz, modulation 1
+static const float TankRate = 0.618f;		// the long delays' LFO, of the rate
+static const float FreezeDecay = 0.9998f;	// frozen: a loop (0.73 s at size 1)
+						// loses 0.007 dB: the tail holds for
+						// minutes
+static const float FreezeTrim = 0.99f;		// frozen, while the tail is louder than
+						// as it froze: a fast modulation adds a
+						// little energy each loop, and this takes
+						// more away (0.35 dB a loop)
+static const float EnergyTime = 0.5f;		// s, the tank's level's smoothing
 
 const TEffectParameter CDattorroReverb::Parameters[CDattorroReverb::ParameterUnknown] =
 {	// the defaults are the paper's (table 1)
@@ -68,6 +77,9 @@ const TEffectParameter CDattorroReverb::Parameters[CDattorroReverb::ParameterUnk
 	{ "modulation", 0.0f, 4.0f, 1.0f, 0.05f, "", 0, 0 },
 	{ "modulation_rate", 0.0f, 10.0f, 1.0f, 0.05f, "Hz", 0, 0 },
 	{ "size", 0.25f, 2.0f, 1.0f, 0.05f, "", 0, 0 },
+	{ "tank_modulation", 0.0f, 8.0f, 0.0f, 0.1f, "", 0, 0 },
+	{ "low_cut", 0.0f, 1000.0f, 0.0f, 10.0f, "Hz", 0, 0 },
+	{ "freeze", 0.0f, 1.0f, 0.0f, 1.0f, "", "off,on", 0 },
 };
 
 static float Clamp (float fValue, float fMin, float fMax)
@@ -84,11 +96,11 @@ static float LowPassCoefficient (float fHz, float fSampleRate)
 CDattorroReverb::CDattorroReverb (float32_t fSampleRate)
 :	m_fSampleRate (fSampleRate)
 {
-	// Each line holds its delay at the largest size, with the modulation's
+	// Each line holds its delay at the largest size, with the modulations'
 	// largest excursion (and one more sample to interpolate)
 	float fMost = Parameters[ParameterSize].fMax * fSampleRate / PaperRate;
-	unsigned nExcursion = (unsigned) (Parameters[ParameterModulation].fMax * PaperExcursion
-					  * fSampleRate / PaperRate) + 2;
+	float fDepth = fmaxf (Parameters[ParameterModulation].fMax, Parameters[ParameterTankModulation].fMax);
+	unsigned nExcursion = (unsigned) (fDepth * PaperExcursion * fSampleRate / PaperRate) + 2;
 	for (unsigned i = 0; i < DelayLines; i++)
 	{
 		m_Line[i].Allocate (i == PreDelay
@@ -155,12 +167,22 @@ void CDattorroReverb::SetParameter (TParameter Parameter, float fValue)
 		break;
 
 	case ParameterModulation:
+	case ParameterTankModulation:
 	case ParameterSize:
 		ApplySize ();
 		break;
 
 	case ParameterModulationRate:
 		m_fLFOStep = 2.0f * sinf (Pi * fValue / m_fSampleRate);
+		m_fTankLFOStep = 2.0f * sinf (Pi * TankRate * fValue / m_fSampleRate);
+		break;
+
+	case ParameterLowCut:
+		m_fLowCut = LowPassCoefficient (fValue, m_fSampleRate);
+		break;
+
+	case ParameterFreeze:		// a switch
+		m_fParameter[Parameter] = fValue >= 0.5f ? 1.0f : 0.0f;
 		break;
 
 	default:
@@ -215,6 +237,16 @@ void CDattorroReverb::Clear (void)
 	m_fRightAllpass = 0.0f;
 	m_fSin = 0.0f;
 	m_fCos = 1.0f;
+	m_fTankSin = 0.0f;
+	m_fTankCos = 1.0f;
+	m_fLeftTank = 0.0f;
+	m_fRightTank = 0.0f;
+	m_fLeftHighPass = 0.0f;
+	m_fRightHighPass = 0.0f;
+	m_fTankDecay = m_fDecay;
+	m_fTankInput = 1.0f;
+	m_fTankEnergy = 0.0f;
+	m_fFrozenEnergy = 0.0f;
 }
 
 unsigned CDattorroReverb::Scaled (unsigned nSamples) const
@@ -238,6 +270,9 @@ void CDattorroReverb::ApplySize (void)
 	float fExcursion = m_fParameter[ParameterModulation] * PaperExcursion * m_fSampleRate / PaperRate;
 	float fMost = 0.5f * m_nLength[Left672];
 	m_fExcursion = fExcursion < fMost ? fExcursion : fMost;
+
+	// The long delays' (each much longer than its excursion)
+	m_fTankExcursion = m_fParameter[ParameterTankModulation] * PaperExcursion * m_fSampleRate / PaperRate;
 }
 
 // Decay diffusion 2 follows the decay unless it is set (table 1: decay +
@@ -249,18 +284,26 @@ void CDattorroReverb::ApplyDecay (void)
 	m_fDecayDiffusion2 = fDiffusion2 >= 0.0f ? fDiffusion2 : Clamp (m_fDecay + 0.15f, 0.25f, 0.5f);
 }
 
-// An allpass whose delay is modulated (fDelay, in samples, not whole). The
-// delayed value is read with allpass interpolation, which does not low-pass
-// the tank as linear interpolation would; its fraction is kept in 0.5..1.5,
-// away from the interpolator's pole at 0.
-float32_t CDattorroReverb::ModulatedAllpass (CDelayLine &rLine, float32_t x, float32_t g,
-					     float32_t fDelay, float32_t &rState)
+// The value fDelay samples back (not whole, at least 1.5), read with allpass
+// interpolation, which does not low-pass the tank as linear interpolation
+// would; its fraction is kept in 0.5..1.5, away from the interpolator's pole
+// at 0. rState is the interpolator's last output. A whole fDelay reads the
+// sample exactly.
+float32_t CDattorroReverb::Interpolated (const CDelayLine &rLine, float32_t fDelay,
+					 float32_t &rState)
 {
 	unsigned nWhole = (unsigned) (fDelay - 0.5f);
 	float32_t fFraction = fDelay - nWhole;
 	float32_t eta = (1.0f - fFraction) / (1.0f + fFraction);
-	float32_t fDelayed = eta * (rLine.Tap (nWhole) - rState) + rLine.Tap (nWhole + 1);
-	rState = fDelayed;
+	rState = eta * (rLine.Tap (nWhole) - rState) + rLine.Tap (nWhole + 1);
+	return rState;
+}
+
+// An allpass whose delay is modulated (fDelay, in samples, not whole)
+float32_t CDattorroReverb::ModulatedAllpass (CDelayLine &rLine, float32_t x, float32_t g,
+					     float32_t fDelay, float32_t &rState)
+{
+	float32_t fDelayed = Interpolated (rLine, fDelay, rState);
 
 	float32_t v = x - g * fDelayed;
 	rLine.Write (v);
@@ -275,11 +318,39 @@ void CDattorroReverb::Process (const float32_t *pInL, const float32_t *pInR,
 	float32_t fNorm = 1.0f / sqrtf (m_fSin * m_fSin + m_fCos * m_fCos);
 	m_fSin *= fNorm;
 	m_fCos *= fNorm;
+	fNorm = 1.0f / sqrtf (m_fTankSin * m_fTankSin + m_fTankCos * m_fTankCos);
+	m_fTankSin *= fNorm;
+	m_fTankCos *= fNorm;
 
 	const float32_t fLeftDelay = (float32_t) m_nLength[Left672];
 	const float32_t fRightDelay = (float32_t) m_nLength[Right908];
+	const float32_t fLeftTankDelay = (float32_t) m_nLength[Left4453];
+	const float32_t fRightTankDelay = (float32_t) m_nLength[Right4217];
+	const bool bTankModulated = m_fTankExcursion > 0.0f;
 	CDelayLine *L = m_Line;
 	const unsigned *n = m_nLength;
+
+	// Frozen, the tank keeps what it has: its input is shut, its gain all
+	// but 1, and its filters stand aside (the low cut's follows on, to be
+	// ready). The gains move to their new values across the block, so
+	// freezing does not click.
+	const bool bFrozen = m_fParameter[ParameterFreeze] != 0.0f;
+	const float32_t fDamping = bFrozen ? 1.0f : m_fDamping;
+	if (!bFrozen)
+	{
+		m_fFrozenEnergy = 0.0f;
+	}
+	else if (m_fFrozenEnergy == 0.0f)
+	{
+		m_fFrozenEnergy = m_fTankEnergy > 1e-20f ? m_fTankEnergy : 1e-20f;
+	}
+	const float32_t fTankDecay = !bFrozen ? m_fDecay
+				   : m_fTankEnergy > m_fFrozenEnergy ? FreezeTrim : FreezeDecay;
+	float32_t fEnergy = 0.0f;
+	const float32_t fTankInput = bFrozen ? 0.0f : 1.0f;
+	const float32_t fStep = nFrames ? 1.0f / nFrames : 0.0f;
+	const float32_t fDecayStep = (fTankDecay - m_fTankDecay) * fStep;
+	const float32_t fInputStep = (fTankInput - m_fTankInput) * fStep;
 
 	for (unsigned i = 0; i < nFrames; i++)
 	{
@@ -295,29 +366,44 @@ void CDattorroReverb::Process (const float32_t *pInL, const float32_t *pInR,
 		x = L[Input277].Allpass (x, m_fInputDiffusion2, n[Input277]);
 
 		// The tank: each half is fed by the end of the other
-		float32_t fLeft = x + m_fDecay * L[Right3163].Tap (n[Right3163]);
-		float32_t fRight = x + m_fDecay * L[Left3720].Tap (n[Left3720]);
+		m_fTankDecay += fDecayStep;
+		m_fTankInput += fInputStep;
+		const float32_t fDecay = m_fTankDecay;
+		x *= m_fTankInput;
+		float32_t fLeft = x + fDecay * L[Right3163].Tap (n[Right3163]);
+		float32_t fRight = x + fDecay * L[Left3720].Tap (n[Left3720]);
 
 		m_fSin += m_fLFOStep * m_fCos;
 		m_fCos -= m_fLFOStep * m_fSin;
+		m_fTankSin += m_fTankLFOStep * m_fTankCos;
+		m_fTankCos -= m_fTankLFOStep * m_fTankSin;
 
 		// The modulated allpasses have the sign of their coefficient
 		// reversed (figure 1)
 		fLeft = ModulatedAllpass (L[Left672], fLeft, -m_fDecayDiffusion1,
 					  fLeftDelay + m_fExcursion * m_fSin, m_fLeftAllpass);
 		L[Left4453].Write (fLeft);
-		fLeft = L[Left4453].Tap (n[Left4453]);
-		m_fLeftLowPass += m_fDamping * (fLeft - m_fLeftLowPass);
-		fLeft = L[Left1800].Allpass (m_fDecay * m_fLeftLowPass, m_fDecayDiffusion2, n[Left1800]);
+		fLeft = bTankModulated
+			? Interpolated (L[Left4453], fLeftTankDelay + m_fTankExcursion * m_fTankSin, m_fLeftTank)
+			: L[Left4453].Tap (n[Left4453]);
+		m_fLeftLowPass += fDamping * (fLeft - m_fLeftLowPass);
+		m_fLeftHighPass += m_fLowCut * (m_fLeftLowPass - m_fLeftHighPass);
+		fLeft = m_fLeftLowPass - (bFrozen ? 0.0f : m_fLeftHighPass);
+		fLeft = L[Left1800].Allpass (fDecay * fLeft, m_fDecayDiffusion2, n[Left1800]);
 		L[Left3720].Write (fLeft);
 
 		fRight = ModulatedAllpass (L[Right908], fRight, -m_fDecayDiffusion1,
 					   fRightDelay + m_fExcursion * m_fCos, m_fRightAllpass);
 		L[Right4217].Write (fRight);
-		fRight = L[Right4217].Tap (n[Right4217]);
-		m_fRightLowPass += m_fDamping * (fRight - m_fRightLowPass);
-		fRight = L[Right2656].Allpass (m_fDecay * m_fRightLowPass, m_fDecayDiffusion2, n[Right2656]);
+		fRight = bTankModulated
+			? Interpolated (L[Right4217], fRightTankDelay + m_fTankExcursion * m_fTankCos, m_fRightTank)
+			: L[Right4217].Tap (n[Right4217]);
+		m_fRightLowPass += fDamping * (fRight - m_fRightLowPass);
+		m_fRightHighPass += m_fLowCut * (m_fRightLowPass - m_fRightHighPass);
+		fRight = m_fRightLowPass - (bFrozen ? 0.0f : m_fRightHighPass);
+		fRight = L[Right2656].Allpass (fDecay * fRight, m_fDecayDiffusion2, n[Right2656]);
 		L[Right3163].Write (fRight);
+		fEnergy += fLeft * fLeft + fRight * fRight;
 
 		float32_t fOutL = 0.0f;
 		float32_t fOutR = 0.0f;
@@ -336,5 +422,14 @@ void CDattorroReverb::Process (const float32_t *pInL, const float32_t *pInR,
 		{
 			L[j].Advance ();
 		}
+	}
+
+	m_fTankDecay = fTankDecay;	// exactly, as the ramps end
+	m_fTankInput = fTankInput;
+
+	if (nFrames)
+	{
+		float32_t k = nFrames / (EnergyTime * m_fSampleRate);
+		m_fTankEnergy += (k < 1.0f ? k : 1.0f) * (fEnergy / nFrames - m_fTankEnergy);
 	}
 }

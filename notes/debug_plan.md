@@ -207,6 +207,12 @@ Each tool has its usage at the top of the file.
      coming back.
    - Try `size` (0.5, 2), `modulation` (0, 3) and `predelay` (100) with
      `lua require("synth").dattorro("NAME", VALUE)`.
+   - The ambient settings, with `size` 0.95 on the reverb and a slow pad:
+     `tank_modulation` 2 (less ringing than at 0, and no audible pitch wobble; try 8),
+     `low_cut` 120 (a lighter low end in the tail), and `freeze` 1 then 0 (the tail
+     holds without a click, new notes stay dry, and it dies away once let go). Leave
+     it frozen for a few minutes at `modulation` 4 and `modulation_rate` 10: it must
+     not grow. Note the longest audio chunk with `tank_modulation` and `low_cut` on.
    - Note the longest audio chunk with each reverb under the load test below.
    - The delay: `lua require("synth").delay("level", 0.5)` while the demo plays. Listen
      for each echo darker than the last; try `time_left` (100, 1000) while it plays (a

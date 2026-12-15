@@ -987,7 +987,13 @@ setting `reverb.type` (`plate`, `dattorro`) or `synth.reverb_type(name)` at runt
 performance's reverb parameters drive both (size → decay, high damp → damping, low pass →
 bandwidth with the plate's curve, diffusion → decay diffusion 1). Dattorro's own parameters
 (`reverb.dattorro.*`: predelay, size, modulation, its rate, input diffusions) come from the
-settings, and every parameter can be set with `synth.dattorro(name, value)`. Fixed while
+settings, and every parameter can be set with `synth.dattorro(name, value)`. For long,
+ambient tails it has three more, each off by default so that the tail stays the paper's:
+`tank_modulation` (a second LFO, at 0.618 of the rate, on the tank's two long delays,
+read with allpass interpolation), `low_cut` (a one-pole high pass in each half of the tank)
+and `freeze` (the tank's input shut, its gain 0.9998, its filters aside; a guard drops
+the gain to 0.99 while the tank is louder than as it froze, because fast modulation adds
+energy). Fixed while
 porting: the left half of the tank was never written, the halves were not cross-coupled,
 modulation never switched on, the output taps were not scaled with the rate and size,
 bandwidth in Hz was mapped linearly, short delays read outside their buffer. The tank's

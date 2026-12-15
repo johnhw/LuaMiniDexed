@@ -112,6 +112,22 @@ chorus.rate = 0.6               -- Hz
 chorus.depth = 2                -- ms
 ```
 
+For long, ambient tails, Dattorro's reverb has three settings of its own, each off by
+default:
+
+```lua
+reverb.type = "dattorro"
+reverb.size = 0.95                   -- a long decay
+reverb.dattorro.size = 1.5           -- a bigger space
+reverb.dattorro.tank_modulation = 2  -- a slow chorus in the tail: it rings less as it grows
+reverb.dattorro.low_cut = 120        -- Hz: the lows die sooner, so a long tail does not boom
+reverb.dattorro.freeze = false       -- true holds the tail; what comes in is not added
+```
+
+Freeze is best switched as you play: see [Effects](using_lua.md#effects) in
+using_lua.md, which holds it on a pedal. A frozen tail fades very slowly (a few dB in
+ten minutes) and is never louder than when it froze.
+
 Each effect also has `enabled` (`true` by default). `false` takes it out of the signal
 path without losing its other settings.
 

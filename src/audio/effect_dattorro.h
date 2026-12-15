@@ -55,6 +55,19 @@ public:
 						// excursion (16 samples at 29761 Hz)
 		ParameterModulationRate,	// Hz, 0..10
 		ParameterSize,			// 0.25..2, scales every delay
+		// Added for long, ambient tails; each off at its default, so the
+		// tail is the paper's unless they are set
+		ParameterTankModulation,	// 0..8, the depth of a second LFO (at
+						// 0.618 of the rate) on the tank's two
+						// long delays, in the same units: it
+						// keeps a long tail from ringing
+		ParameterLowCut,		// Hz, 0..1000, a high pass in the tank
+						// (0: none): a long tail stays clear of
+						// boom
+		ParameterFreeze,		// 0 or 1: holds the tail (the input
+						// is shut out of the tank, the decay
+						// is all but 1 and the filters stand
+						// aside)
 		ParameterUnknown
 	};
 
@@ -107,6 +120,8 @@ private:
 	static const unsigned OutputTaps = 14;
 	static const TTap s_OutputTap[OutputTaps];
 
+	static float32_t Interpolated (const CDelayLine &rLine, float32_t fDelay,
+				       float32_t &rState);
 	float32_t ModulatedAllpass (CDelayLine &rLine, float32_t x, float32_t g,
 				    float32_t fDelay, float32_t &rState);
 	unsigned Scaled (unsigned nSamples) const;	// at 29761 Hz, to this size
@@ -130,7 +145,10 @@ private:
 	float32_t m_fInputDiffusion1;
 	float32_t m_fInputDiffusion2;
 	float32_t m_fExcursion;		// samples
+	float32_t m_fTankExcursion;	// samples, on the long delays
 	float32_t m_fLFOStep;		// 2 sin (pi f / fs)
+	float32_t m_fTankLFOStep;	// the same, at 0.618 of the rate
+	float32_t m_fLowCut;		// one-pole coefficient (0: none)
 	unsigned m_nTap[OutputTaps];	// the output taps, scaled
 
 	// The state
@@ -141,6 +159,16 @@ private:
 	float32_t m_fRightAllpass;
 	float32_t m_fSin;		// the LFO, in quadrature
 	float32_t m_fCos;
+	float32_t m_fTankSin;		// the long delays' LFO
+	float32_t m_fTankCos;
+	float32_t m_fLeftTank;		// the long delays' interpolation
+	float32_t m_fRightTank;
+	float32_t m_fLeftHighPass;	// the low cut's low passes
+	float32_t m_fRightHighPass;
+	float32_t m_fTankDecay;		// the tank's gain and its input's, as
+	float32_t m_fTankInput;		// the last block left them (ramped)
+	float32_t m_fTankEnergy;	// the tank's mean square, smoothed
+	float32_t m_fFrozenEnergy;	// the same as it froze (0: not frozen)
 };
 
 #endif

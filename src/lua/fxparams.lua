@@ -22,6 +22,9 @@ return {
 		{ name = "modulation", min = 0, max = 4, default = 1 },
 		{ name = "modulation_rate", min = 0, max = 10, default = 1 },
 		{ name = "size", min = 0.25, max = 2, default = 1 },
+		{ name = "tank_modulation", min = 0, max = 8, default = 0 },
+		{ name = "low_cut", min = 0, max = 1000, default = 0 },
+		{ name = "freeze", min = 0, max = 1, default = 0, choices = "off,on" },
 	} },
 	{ name = "delay", section = "delay", params = {
 		{ name = "time_left", min = 1, max = 2000, default = 375 },

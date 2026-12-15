@@ -50,6 +50,9 @@ reverb = {
 		modulation = 1,             -- 0 to 4; the depth of the tail's chorus (1: the paper's)
 		modulation_rate = 1,        -- 0 to 10; Hz
 		size = 1,                   -- 0.25 to 2; scales every delay (1: the paper's)
+		tank_modulation = 0,        -- 0 to 8; the depth of a slower chorus on the tank's long delays (0: none): a long tail rings less
+		low_cut = 0,                -- 0 to 1000; Hz, a high pass in the tank (0: none): a long tail does not boom
+		freeze = false,             -- holds the tail (what comes in is not added) until it is false again
 	},
 }
 

@@ -509,6 +509,20 @@ for _, e in ipairs(fx.effects) do  -- every effect and parameter
 end
 ```
 
+Dattorro's `freeze` holds the reverb's tail, for a pad to play over. This holds it
+while the sostenuto pedal (CC 66) is down:
+
+```lua
+local fx, hooks = require "fx", require "hooks"
+
+hooks.on("midi.cc", function(channel, controller, value)
+  if controller == 66 then
+    fx.set("dattorro", "freeze", value >= 64)
+    return true                    -- the pedal is used up here
+  end
+end)
+```
+
 The settings file holds every effect's
 default. A performance overrides some of them: `fx.apply(perf.effects)` sets the
 settings' values plus the performance's, and `fx.overrides()` lists what differs.

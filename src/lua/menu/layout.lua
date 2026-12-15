@@ -239,6 +239,7 @@ M.ShapeNames = { linear = "Linear", soft = "Soft", hard = "Hard", ["s-curve"] = 
 M.FXLabels = {
 	input_diffusion_1 = "In diffusion 1", input_diffusion_2 = "In diffusion 2",
 	modulation_rate = "Mod rate", modulation = "Mod depth",
+	tank_modulation = "Tank mod",
 }
 
 -- Voice names that mean an empty slot (the program steps pass over them)

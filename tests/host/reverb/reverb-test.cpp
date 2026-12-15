@@ -5,7 +5,8 @@
 //       per sample (compared with reverb-ref.py)
 //   reverb-test props
 //       properties: finite and bounded at the extremes, the tail dies away,
-//       a longer decay rings longer, Clear silences, the channels differ
+//       a longer decay rings longer, Clear silences, the channels differ;
+//       the tank's modulation, the low cut and freeze
 //   reverb-test level
 //       the wet level of each reverb for the same input and settings
 //   reverb-test bench
@@ -228,6 +229,71 @@ static int Props (void)
 		Check (nFirst >= 0.1f * fRate, "the predelay delays the onset");
 	}
 
+	// The tank's modulation keeps the tail's length (allpass interpolation
+	// neither loses nor adds energy to speak of)
+	{
+		R a (fRate), b (fRate);
+		a.SetParameter (R::ParameterDecay, 0.8f);
+		b.SetParameter (R::ParameterDecay, 0.8f);
+		b.SetParameter (R::ParameterTankModulation, 4.0f);
+		double ta = DecayTime (a, fRate), tb = DecayTime (b, fRate);
+		printf ("RT60 at decay 0.8: %.2f s, with tank modulation 4 %.2f s\n", ta, tb);
+		Check (fabs (tb / ta - 1.0) < 0.1, "the tank's modulation keeps the tail's length");
+	}
+
+	// The low cut takes the lows out of the tail: a 60 Hz tone, then silence
+	{
+		double fTail[2];
+		for (int k = 0; k < 2; k++)
+		{
+			R r (fRate);
+			r.SetParameter (R::ParameterDecay, 0.8f);
+			r.SetParameter (R::ParameterLowCut, k ? 300.0f : 0.0f);
+			float in[Block], l[Block], rr[Block];
+			unsigned t = 0;
+			for (unsigned n = 0; n < 2 * fRate; n += Block)
+			{
+				for (unsigned i = 0; i < Block; i++, t++) in[i] = 0.5f * sinf (2 * 3.14159265f * 60 * t / fRate);
+				r.Process (in, in, l, rr, Block);
+			}
+			Run (r, (unsigned) fRate / 2, false);	// the first pass, as it came
+			fTail[k] = Run (r, (unsigned) fRate, false);
+		}
+		printf ("a 60 Hz tail: %.4f, with a low cut at 300 Hz %.4f\n", fTail[0], fTail[1]);
+		Check (fTail[1] < 0.25 * fTail[0], "the low cut takes the lows out of the tail");
+	}
+
+	// Frozen, the tail holds for minutes, whatever comes in, and is never
+	// louder than as it froze, even at the most modulation (which adds a
+	// little energy each loop); let go, it dies away again
+	{
+		R r (fRate);
+		r.SetParameter (R::ParameterDecay, 0.7f);
+		r.SetParameter (R::ParameterModulation, 4.0f);
+		r.SetParameter (R::ParameterModulationRate, 10.0f);
+		r.SetParameter (R::ParameterTankModulation, 8.0f);
+		r.SetParameter (R::ParameterLowCut, 200.0f);
+		double fPlaying = Run (r, (unsigned) fRate, true);
+		r.SetParameter (R::ParameterFreeze, 1.0f);
+		Run (r, (unsigned) fRate, true);
+		double fStart = Run (r, (unsigned) fRate, true);
+		float fPeak;
+		bool bFinite;
+		double fMost = 0;
+		for (int s = 0; s < 180; s += 10)
+		{
+			fMost = fmax (fMost, Run (r, 10 * (unsigned) fRate, true, &fPeak, &bFinite));
+		}
+		double fEnd = Run (r, (unsigned) fRate, true);
+		printf ("playing: RMS %.4f; frozen %.4f, after 3 minutes %.4f (at most %.4f)\n",
+			fPlaying, fStart, fEnd, fMost);
+		Check (bFinite && fEnd > 0.5 * fStart && fMost < 1.2 * fPlaying, "frozen, the tail holds and does not grow");
+		r.SetParameter (R::ParameterFreeze, 0.0f);
+		Run (r, 30 * (unsigned) fRate, false);
+		double fAfter = Run (r, Block, false);
+		Check (fAfter < fEnd * 1e-3, "let go, the frozen tail dies away");
+	}
+
 	printf (s_nFailed ? "PROPERTIES FAILED: %d\n" : "properties hold\n", s_nFailed);
 	return s_nFailed ? 1 : 0;
 }
@@ -300,6 +366,14 @@ static int Bench (void)
 	for (unsigned n = 0; n < nFrames; n += Block) r.Process (inL, inR, outL, outR, Block);
 	double fDattorro = (Seconds () - t0) / nFrames * 1e9;
 
+	R a (fRate);			// with the tank's modulation and the low cut
+	Defaults (a);
+	a.SetParameter (R::ParameterTankModulation, 2.0f);
+	a.SetParameter (R::ParameterLowCut, 100.0f);
+	t0 = Seconds ();
+	for (unsigned n = 0; n < nFrames; n += Block) a.Process (inL, inR, outL, outR, Block);
+	double fAmbient = (Seconds () - t0) / nFrames * 1e9;
+
 	AudioEffectPlateReverb *p = new AudioEffectPlateReverb (fRate);
 	Defaults (*p);
 	t0 = Seconds ();
@@ -307,7 +381,8 @@ static int Bench (void)
 	double fPlate = (Seconds () - t0) / nFrames * 1e9;
 	delete p;
 
-	printf ("ns per frame: dattorro %.1f, plate %.1f\n", fDattorro, fPlate);
+	printf ("ns per frame: dattorro %.1f (tank modulation and low cut on: %.1f), plate %.1f\n",
+		fDattorro, fAmbient, fPlate);
 	return 0;
 }
 
