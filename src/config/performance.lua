@@ -10,9 +10,10 @@
 --
 -- Play with:
 --   mod wheel     harmonics into the pad and the hollow tone; a swell
---   CC 74         the pads' brightness (their filters)
+--   CC 74         brightness (every TG's filter; the settings' CC map)
 --   aftertouch    more breath
---   CC 91, 93     more reverb, more chorus
+--   CC 91         reverb send (every TG's; the settings' CC map)
+--   CC 93         more chorus
 --   CC 85         freezes the reverb's tail (hold a chord, freeze, play over it)
 --   sustain       as usual
 --
@@ -257,16 +258,15 @@ return {
 			{ source = "lfo4", target = "cutoff", tg = { 2, 3 }, depth = 8 },
 			-- the wind moves across
 			{ source = "lfo3", target = "pan", tg = 16, depth = 50 },
-			-- CC 74 (brightness): the pads' filters
-			{ source = "cc74", target = "cutoff", tg = { 2, 3, 9, 10, 13 }, depth = 37 },
 			-- the mod wheel: harmonics into the pad and the hollow tone, and the swell
 			{ source = "mod_wheel", target = "op5.amount", tg = { 2, 3 }, depth = 90 },
 			{ source = "mod_wheel", target = "op1.amount", tg = 7, depth = 50 },
 			{ source = "mod_wheel", target = "volume", tg = 15, depth = 105 },
 			-- aftertouch: more breath
 			{ source = "aftertouch", target = "volume", tg = 5, depth = 40 },
-			-- CC 91 reverb, CC 93 chorus (the General MIDI numbers), CC 85 freezes the reverb
-			{ source = "cc91", target = "reverb.level", depth = 0.4 },
+			-- CC 93 chorus (the General MIDI number), CC 85 freezes the reverb. (CC 74
+			-- and 91 need no route: the settings' CC map, midi.cc, sends them to every
+			-- TG's cutoff and reverb send)
 			{ source = "cc93", target = "chorus.level", depth = 0.5 },
 			{ source = "cc85", target = "dattorro.freeze", depth = 1 },
 		},

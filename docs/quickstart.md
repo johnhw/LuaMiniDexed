@@ -65,7 +65,7 @@ The default control is a KY-040 encoder on GPIO 10, 9 and 11 (switch).
 1. Put the card in the Pi, plug in the keyboard and the audio, and power on.
 2. Play. The start-up performance, *First Light*, layers 16 TGs (8 on a
    Pi 2 or 3) on every MIDI channel. Try the mod wheel, aftertouch, CC 74
-   (brightness), CC 91 and 93 (reverb and chorus), and CC 85, which freezes
+   (brightness), CC 91 and 93 (reverb send and chorus), and CC 85, which freezes
    the reverb tail. The comments at the top of `performance.lua` list what
    each TG plays. To start from something plainer, load another performance
    from the menu, or replace the file.

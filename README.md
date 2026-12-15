@@ -21,9 +21,9 @@ It also moves on its own: the pad's halves drift in tune, its filter breathes ev
 | Control | What it does |
 |---|---|
 | Mod wheel | sweeps harmonics into the pad and the hollow tone, and swells the strings |
-| CC 74 | the pads' brightness |
+| CC 74 | brightness (every TG's filter) |
 | Aftertouch | more breath |
-| CC 91 / CC 93 | more reverb / more chorus |
+| CC 91 / CC 93 | reverb send / more chorus |
 | CC 85 | freezes the reverb tail: hold a chord, freeze it, then play over it |
 
 It is all one readable file, [`performance.lua`](src/config/performance.lua), so you can also use it as a worked example. A Pi 2 or 3 plays its first 8 TGs, which make a complete sound on their own.
