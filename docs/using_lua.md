@@ -10,7 +10,7 @@ This guide shows how. For the settings files, see [configuring.md](configuring.m
 
 | Where | When it runs | Use it for |
 |---|---|---|
-| **Scripts:** `SD:/lua/scripts/NAME.lua` | At boot, or sent over MIDI at any time | Most things: note filters, menu items, new actions |
+| **Scripts:** `SD:/lua/scripts/NAME.lua` | At boot, or sent over MIDI or FTP at any time | Most things: note filters, menu items, new actions |
 | **Console:** `lua CODE` on the serial port | Straight away | Trying things out |
 | **`SD:/lua/startup.lua`** | Once, before anything else starts | Changing how MiniDexed boots: the boot steps (`main.boot`), what each main-loop pass runs (`main.tasks`), what System Reset puts back (`midi.ResetSteps`) |
 
@@ -39,6 +39,37 @@ python3 tools/lua-sysex.py load quiet.lua --port "MiniDexed" --store
 `--store` also saves it to the card. `tools/lua-sysex.py unload quiet --delete` removes
 it again. Without `--port`, `-o quiet.syx` writes a SysEx file to send with any MIDI
 tool.
+
+### Live coding over the network
+
+With the network on (`network.ftp = true`, and `network.telnet = true` to see the
+outcome), a script copied to `SD:/lua/scripts/` over FTP runs at once, replacing the one
+of its name. Deleting the file unloads it. Any FTP client will do; `tools/live.py` sends a
+file and shows how the reload went, and with `--watch` sends it again each time you save:
+
+```
+python3 tools/live.py --ip 192.168.1.50 --watch quiet.lua
+```
+
+```
+lua/scripts/quiet.lua (243 bytes)
+00:41:07.12 lua: scripts: unloaded quiet
+00:41:07.13 lua: scripts: loaded quiet from SD:/lua/scripts/quiet.lua
+script quiet: loaded
+```
+
+A mistake leaves the version that was running in place:
+
+- **It doesn't compile:** it is refused, and the old version doesn't stop.
+- **It fails while loading:** the old version is loaded again, from its start.
+- **A handler or task of it fails in its first 5 seconds** (`scripts.Probation`): the
+  old version is loaded again.
+
+The error goes to the log (the console, over telnet too), and the display shows
+`ERROR: kept` for a moment and the fault LED lights. `script status NAME` on the
+console shows the last error until the script loads. `lua.live_reload = false` turns
+the reloading off. Other files written over FTP run the hook point
+`file.changed (path, op)`, so a script can react to an upload of its own data.
 
 ### How it works
 
@@ -74,6 +105,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `performance.save` | `perf, extra`: put your own data in `extra` | |
 | `tick` | `now_us`: every pass of the main loop. Keep it short. | |
 | `tempo.start`, `tempo.stop`, `tempo.continue` | none: the transport (MIDI or `tempo.start()`) | |
+| `file.changed` | `path, op`: a file written (`"write"`) or deleted (`"delete"`) over FTP | |
 
 A script may run hook points of its own (`hooks.run("myscript.step", n)`), for other
 scripts to hook. `hooks.on` warns of a point that nothing has run or declared, as a
@@ -994,6 +1026,7 @@ A broken script can't take the instrument down:
 - **An error in a handler** is logged, and that handler is removed. The other handlers
   and the built-in MIDI handling carry on.
 - **An error while loading** means the script is skipped, and nothing it hooked in stays.
+  If it was replacing a script, the old version is loaded again (see *Live coding*).
 - **Code that runs too long** (`lua.watchdog_stop`, 1 s by default) is stopped. For this,
   scripts run in LuaJIT's interpreter, not compiled (`scripts.Compile = false`): compiled
   code is faster but the watchdog cannot stop a compiled loop. A script that needs the

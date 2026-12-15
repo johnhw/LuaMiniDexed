@@ -35,6 +35,7 @@
 
 #include "ftpworker.h"
 #include "utility.h"
+#include "luaapi.h"
 
 // Use a per-instance name for the log macros
 #define From m_LogName
@@ -811,6 +812,7 @@ bool CFTPWorker::Store(const char* pArgs)
 		bSuccess = false;
 	}
 
+	md_fs_note('w', Path);		// (Lua: lua/live.lua)
 	if (bSuccess)
 		SendStatus(TFTPStatus::TransferComplete, "Transfer complete.");
 	else
@@ -829,7 +831,10 @@ bool CFTPWorker::Delete(const char* pArgs)
 	if (f_unlink(Path) != FR_OK)
 		SendStatus(TFTPStatus::FileActionNotTaken, "File was not deleted.");
 	else
+	{
+		md_fs_note('d', Path);
 		SendStatus(TFTPStatus::FileActionOk, "File deleted.");
+	}
 
 	return true;
 }
@@ -1106,7 +1111,11 @@ bool CFTPWorker::RenameTo(const char* pArgs)
 	if (f_rename(SourcePath, DestPath) != FR_OK)
 		SendStatus(TFTPStatus::FileNameNotAllowed, "File name not allowed.");
 	else
+	{
+		md_fs_note('d', SourcePath);
+		md_fs_note('w', DestPath);
 		SendStatus(TFTPStatus::FileActionOk, "File renamed.");
+	}
 
 	m_RenameFrom = "";
 

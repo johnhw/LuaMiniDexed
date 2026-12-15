@@ -160,6 +160,12 @@ extern "C"
 	X (int, md_fs_stat, (const char *pPath, md_fileinfo *pInfo))	\
 	X (int, md_fs_mkdir, (const char *pPath))			\
 	X (int, md_fs_unlink, (const char *pPath))			\
+	/* Files written ('w') or deleted ('d') by another part of the */ \
+	/* system (the FTP server; a rename is both): md_fs_note queues */ \
+	/* one, md_fs_changed takes the oldest (0: none), its path in */ \
+	/* pPath (as FatFs has it, "SD:lua/x.lua" say) */		\
+	X (void, md_fs_note, (int nOp, const char *pPath))		\
+	X (int, md_fs_changed, (char *pPath, unsigned nSize))		\
 									\
 	/* MIDI (synthapi.cpp) */					\
 	X (int, md_midi_inject, (const char *pDevice, const uint8_t *pMessage, \

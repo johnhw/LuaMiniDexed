@@ -403,6 +403,7 @@ These settings set how the system recovers when something goes wrong:
 | `lua.scripts` | `false`: don't load user scripts at boot |
 | `lua.script_sysex` | `false`: refuse scripts sent over MIDI |
 | `lua.script_sysex_network` | `true`: accept them from network MIDI too (off: only USB and serial) |
+| `lua.live_reload` | `false`: a script copied to `SD:/lua/scripts/` over FTP is not loaded until the next boot (on: at once; `tools/live.py`) |
 
 ### Changing settings while running
 

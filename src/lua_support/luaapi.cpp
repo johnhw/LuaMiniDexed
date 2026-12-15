@@ -685,3 +685,41 @@ int md_fs_unlink (const char *pPath)
 	return f_unlink (pPath);
 }
 
+// The files others wrote or deleted, for Lua (lua/live.lua): a queue the
+// FTP server fills. It and the main loop run on core 0, as tasks of
+// Circle's scheduler, which switches only where a task yields: neither
+// does here, so no lock. When it is full, the oldest change goes.
+static const unsigned FileChanges = 16;
+static const unsigned FileChangePath = 128;
+static struct { char nOp; char Path[FileChangePath]; } s_FileChange[FileChanges];
+static unsigned s_nFileChangeIn = 0, s_nFileChangeOut = 0;
+
+void md_fs_note (int nOp, const char *pPath)
+{
+	if (pPath == 0 || strlen (pPath) >= FileChangePath)
+	{
+		return;			// (cut short it would name another file)
+	}
+	if (s_nFileChangeIn - s_nFileChangeOut >= FileChanges)
+	{
+		s_nFileChangeOut++;
+	}
+	auto &Change = s_FileChange[s_nFileChangeIn++ % FileChanges];
+	Change.nOp = (char) nOp;
+	strcpy (Change.Path, pPath);
+}
+
+int md_fs_changed (char *pPath, unsigned nSize)
+{
+	while (s_nFileChangeOut != s_nFileChangeIn)
+	{
+		auto &Change = s_FileChange[s_nFileChangeOut++ % FileChanges];
+		if (strlen (Change.Path) < nSize)
+		{
+			strcpy (pPath, Change.Path);
+			return Change.nOp;
+		}
+	}
+	return 0;
+}
+

@@ -54,6 +54,7 @@ local fault = require "fault"
 local sched = require "sched"
 local tempo = require "tempo"
 local modmatrix = require "modmatrix"
+local live = require "live"
 
 local M = {}
 
@@ -169,6 +170,7 @@ M.boot = {
 	end },
 	{ "scripts", function(cfg)	-- SD:/lua/scripts/*.lua (scripts.lua)
 		scripts.start(cfg)
+		live.configure(cfg)
 	end },
 	{ "performance", function()	-- the start-up performance (in steps)
 		performance.apply_startup()
@@ -287,6 +289,7 @@ M.tasks = {
 	{ "learn", function() learn.tick() end },	-- a learning that is due
 	{ "menu", function() menu.tick() end, wait = true },
 	{ "net", function() net.tick() end, wait = true },
+	{ "live", function() live.poll() end, wait = true },	-- scripts sent over FTP (live.lua)
 	{ "console", function() console.poll() end, wait = true },
 	{ "display", function() display.flush() end },	-- a write that waited for the display
 }

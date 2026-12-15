@@ -480,6 +480,12 @@ commands.script = { function(args)
 	if what == nil or what == "list" then
 		log("scripts loaded: %s", table.concat(scripts.list(), " "))
 		log("scripts on SD: %s", table.concat(scripts.files(), " "))
+		for n, err in pairs(scripts.errors) do log("%s: %s", n, err) end
+		return
+	elseif what == "status" and name then
+		-- one line, for tools/live.py
+		log("script %s: %s%s", name, scripts.is_loaded(name) and "loaded" or "not loaded",
+		    scripts.errors[name] and ("; error: " .. scripts.errors[name]) or "")
 		return
 	elseif what == "load" and name then
 		local ok, err = scripts.load_file(name)
@@ -497,7 +503,7 @@ commands.script = { function(args)
 	else
 		return nil, Usage
 	end
-end, "[list|load NAME|unload NAME|delete NAME|reload]",
+end, "[list|status NAME|load NAME|unload NAME|delete NAME|reload]",
    "user scripts (scripts.Dir)" }
 
 commands.hooks = { function()

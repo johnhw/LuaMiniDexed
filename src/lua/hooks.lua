@@ -16,6 +16,9 @@
 --   hooks.owner_now()              the script that owns what is made now
 --   hooks.point(name)              declares a point of a script's own, so
 --                                  that hooks.on takes it without a warning
+--   hooks.failed(owner, err)       a script's handler or task failed (the
+--                                  hooks here, sched's tasks): scripts.lua
+--                                  sets it, to undo a reload that fails
 --
 -- opts (or a string, the name):
 --   name   a name, unique for its owner in this point: adding a handler
@@ -92,6 +95,9 @@
 --       or from tempo.start() and the like
 --   tick (now_us)
 --       every pass of the main loop: return quickly
+--   file.changed (path, op)
+--       a file was written (op "write") or deleted ("delete") from
+--       outside: over FTP (live.lua). path: "SD:/lua/x.lua", say
 --
 -- hooks.on warns of a point that is none of these and was not declared
 -- (hooks.point) or run before: a misspelt name would otherwise do nothing.
@@ -126,7 +132,7 @@ for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_afte
 		    "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
 		    "ui.event", "keys", "display.draw", "menu.build", "performance.load",
 		    "performance.applied", "performance.save", "tempo.start", "tempo.stop",
-		    "tempo.continue", "tick" } do
+		    "tempo.continue", "tick", "file.changed" } do
 	M.Points[p] = true
 end
 
@@ -248,12 +254,15 @@ M.describe = describe
 M.errors = 0
 local traceback = debug.traceback
 
+M.failed = function() end
+
 local function failed(point, e, err)
 	M.errors = M.errors + 1
 	require("fault").signal()
 	log("%s handler %s failed, removed: %s", point, describe(e), tostring(err))
 	local list, removed = filtered(point, function(o) return o == e end)
 	if removed then set(point, list) end
+	if e.owner then M.failed(e.owner, err) end
 end
 
 local fault		-- (fault.lua, loaded on first use: it loads after this)

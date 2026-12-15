@@ -7,6 +7,14 @@
 -- Loading a script with the name of a loaded one replaces it: the old one
 -- is unloaded first (its unload() is called and its hooks removed).
 --
+-- A replacement that fails leaves the old one running, for live coding
+-- (live.lua): one that does not compile is refused before the old one is
+-- unloaded; one that fails as it runs is unloaded again and the old one
+-- loaded back (it runs again from its start). For M.Probation seconds
+-- after, if a handler or task of the new one fails (hooks.failed), the old
+-- one comes back the same way. Each error lights the fault LED, is logged
+-- and is kept in M.errors[name] until the script loads.
+--
 --   -- SD:/lua/scripts/transpose.lua
 --   local hooks = require "hooks"
 --   hooks.on("midi.note_on", function(ch, note, vel, msg)
@@ -30,6 +38,8 @@
 --                                 the boot loaded them (MIDI System Reset)
 --   scripts.list()                the loaded scripts' names, in load order
 --   scripts.is_loaded(name)       true if a script of that name is loaded
+--   scripts.poll()                undoes the replacements that failed (the
+--                                 main loop: live.lua)
 --
 -- SysEx upload (lua.script_sysex = false turns it off; from network MIDI,
 -- M.NetworkDevices, only with lua.script_sysex_network on). The messages are
@@ -71,9 +81,16 @@ M.MaxSize = 65536		-- the largest script accepted over SysEx
 M.Compile = false		-- true: the JIT may compile scripts (then the
 				-- watchdog cannot stop one that hangs)
 
-local loaded = {}		-- name -> { name, source, exports }
+M.Probation = 5			-- s a replacement may fail in and be undone
+
+local loaded = {}		-- name -> { name, from, source, exports, since,
+				--   previous = { name, from, source } (replaced) }
 local order = {}		-- names, in load order
 M.loaded = loaded
+M.errors = {}			-- name -> the last error loading it or since
+
+local native = require "native"
+local function clock() return tonumber(native.md_clock_us()) end
 
 local log = require("util").logger("scripts")
 
@@ -133,37 +150,107 @@ function M.unload(name)
 	return true
 end
 
--- Loads (or replaces) a script. from: where it came from, for the log.
--- Returns true, or nil and the error.
-function M.load(name, source, from)
-	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
-	if loaded[name] then M.unload(name) end
-
+local function compile(name, source)
 	local chunk, err = loadstring(source, "@" .. name)
-	if not chunk then
-		log("%s: %s", name, err)
-		return nil, err
-	end
 	-- the interpreter runs it, so that the watchdog can stop it if it
 	-- hangs (compiled code cannot be stopped)
-	if not M.Compile then jit.off(chunk, true) end
+	if chunk and not M.Compile then jit.off(chunk, true) end
+	return chunk, err
+end
 
+-- Runs a compiled script as its owner: true, or nil and the error (what it
+-- hooked in is released)
+local function run(name, chunk, source, from)
 	local previous = hooks.owner
 	hooks.owner = name
 	local ok, result = xpcall(chunk, debug.traceback, name)
 	hooks.owner = previous
 	if not ok then
 		release(name)
-		require("fault").signal()
-		log("%s failed: %s", name, tostring(result))
 		return nil, result
 	end
-
-	loaded[name] = { name = name, from = from,
+	loaded[name] = { name = name, from = from, source = source, since = clock(),
 			 exports = type(result) == "table" and result or nil }
 	order[#order + 1] = name
+	return true
+end
+
+local function failure(name, err)
+	M.errors[name] = tostring(err)
+	require("fault").signal()
+end
+
+-- Loads a replaced script (s: { name, source, from }) back
+local function restore(s)
+	local chunk, err = compile(s.name, s.source)
+	local ok
+	if chunk then ok, err = run(s.name, chunk, s.source, s.from) end
+	if ok then
+		log("%s: the previous version is loaded again", s.name)
+	else
+		log("%s: the previous version failed too: %s", s.name, tostring(err))
+	end
+	return ok
+end
+
+-- Loads (or replaces) a script. from: where it came from, for the log.
+-- Returns true, or nil and the error (a script it was to replace is then
+-- still loaded, or loaded again: see the top).
+function M.load(name, source, from)
+	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+
+	local chunk, err = compile(name, source)
+	if not chunk then
+		failure(name, err)
+		log("%s: %s%s", name, err, loaded[name] and " (the loaded version stays)" or "")
+		return nil, err
+	end
+
+	local old = loaded[name]
+	if old then M.unload(name) end
+	local ok
+	ok, err = run(name, chunk, source, from)
+	if not ok then
+		failure(name, err)
+		log("%s failed: %s", name, tostring(err))
+		if old and old.source then restore(old) end
+		return nil, err
+	end
+
+	M.errors[name] = nil
+	if old and old.source then
+		loaded[name].previous = { name = name, source = old.source, from = old.from }
+	end
 	log("loaded %s%s", name, from and (" from " .. from) or "")
 	return true
+end
+
+-- A handler or task of a script failed (hooks.failed): a replacement
+-- loaded less than M.Probation s ago is undone at the next M.poll
+local undo = {}
+hooks.failed = function(owner, err)
+	local s = loaded[owner]
+	if s and s.previous and clock() - s.since < M.Probation * 1e6 then
+		undo[owner] = err
+	end
+end
+
+function M.poll()
+	if next(undo) == nil then return end
+	local names = {}
+	for name in pairs(undo) do names[#names + 1] = name end
+	for _, name in ipairs(names) do
+		local err = undo[name]
+		undo[name] = nil
+		local s = loaded[name]
+		if s and s.previous then
+			failure(name, err)
+			log("%s failed within %d s of loading: undone", name, M.Probation)
+			local previous = s.previous
+			M.unload(name)
+			restore(previous)
+		end
+	end
 end
 
 local function path_of(name)
@@ -390,6 +477,7 @@ function M.start(cfg)
 end
 
 function M.reset()
+	undo = {}
 	if #order == 0 and not M.boot_loads then return end
 	for i = #order, 1, -1 do M.unload(order[i]) end
 	local count = M.boot_loads and M.load_all() or 0
