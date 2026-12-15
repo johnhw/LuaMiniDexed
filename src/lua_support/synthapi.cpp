@@ -768,7 +768,15 @@ int md_i2c_write_read (unsigned nAddress, const uint8_t *pWrite, unsigned nWrite
 	{
 		return -I2C_MASTER_INALID_PARM;
 	}
+#if RASPPI >= 5
+	// The Pi 5's I2C (RP1) has no repeated start: a write, a stop, then a read
+	int nResult = pI2C->Write ((u8) nAddress, pWrite, nWrite);
+	if (nResult < 0) return nResult;
+	if ((unsigned) nResult != nWrite) return -I2C_MASTER_DATA_LEFT;
+	return pI2C->Read ((u8) nAddress, pRead, nRead);
+#else
 	return pI2C->WriteReadRepeatedStart ((u8) nAddress, (void *) pWrite, nWrite, pRead, nRead);
+#endif
 }
 
 int md_spi_transfer (unsigned nChipSelect, unsigned nClockHz, unsigned nMode,

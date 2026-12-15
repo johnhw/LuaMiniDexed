@@ -5,7 +5,10 @@
 --   i2c.read(address, n)               n bytes (a table), or nil and an error
 --   i2c.write_read(address, bytes, n)  writes (a register number, say),
 --                                      then reads n bytes after a repeated
---                                      start: a table, or nil and an error
+--                                      start: a table, or nil and an error.
+--                                      (On a Pi 5 a stop, not a repeated
+--                                      start, comes between: most devices
+--                                      take either)
 --   i2c.scan()                         the addresses that answer (a table)
 --
 -- bytes: a table of numbers 0-255 or a string. Addresses are 7-bit

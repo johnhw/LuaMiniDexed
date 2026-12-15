@@ -335,7 +335,7 @@ extern "C"
 	/* timeout (the bus is stuck: for a second after, every transfer fails */ \
 	/* at once), -6 bus busy, -7 no I2C; SPI: -7 no SPI bus (QEMU too), */ \
 	/* else < 0). */ \
-	/* md_i2c_write_read: writes, then reads after a repeated start. */ \
+	/* md_i2c_write_read: writes, then reads after a repeated start (a stop on a Pi 5). */ \
 	/* md_spi_transfer: nCount bytes out of pWrite and into pRead at */ \
 	/* once, at nClockHz in mode nMode (0-3: CPOL * 2 + CPHA), chip */ \
 	/* select nChipSelect (0, 1; 2: none). Both run from the main loop, */ \

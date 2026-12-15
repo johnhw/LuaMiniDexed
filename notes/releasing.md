@@ -33,7 +33,10 @@ All of these must pass on the commit to be released (the head of the branch bein
       - every performance loaded;
       - the CPU load test (`tests/hw/load.sh`);
       - FTP and telnet.
-4. **The docs:** `README.md` and `docs/` must describe what the release does.
+4. **Every Pi model builds:** `notes/build-hw-all.sh ~/build/MiniDexed` (after syncing the
+   clone). The QEMU suite builds only the Pi 3's kernel and the hardware pass the Pi 4's;
+   the Pi 5's has its own drivers (lua-1.1's I2C did not compile there until fixed).
+5. **The docs:** `README.md` and `docs/` must describe what the release does.
 
 ## 2. Merge and tag
 
