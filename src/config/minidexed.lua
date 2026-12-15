@@ -139,6 +139,7 @@ midi = {
 		[91] = "reverb_send",
 		[94] = "detune",
 	},
+	learn_pickup = false,                -- a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump
 }
 
 -- Tempo (lua/tempo.lua): the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm

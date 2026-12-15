@@ -28,6 +28,10 @@
 --   checkpoint_save (1)          the configuration into checkpoint slot N
 --   checkpoint_restore (1)       and back (checkpoint.lua)
 --   reboot                       restart the Pi
+--   learn                        MIDI learn: the next control moved moves
+--                                the parameter last shown (learn.lua)
+--   learn_mode                   learn mode on or off: each parameter the
+--                                menus show learns the control moved
 --   goto:PATH                    show a menu item: PATH by its names, as
 --                                menu.go takes it ("goto:/TG1/Voice";
 --                                spaces are fine: "/TG1/Note Limits")
@@ -220,6 +224,18 @@ builtin = {
 	checkpoint_restore = function(a)
 		local ok, err = require("checkpoint").load(a or 1)
 		if not ok then print("checkpoint: " .. tostring(err)) end
+	end,
+	learn = function()
+		local learn = require "learn"
+		local t = learn.current()
+		if not t then return end
+		learn.arm()
+		require("menu").message("", "Move a control", t.name)
+	end,
+	learn_mode = function()
+		local learn = require "learn"
+		learn.set_mode(not learn.mode())
+		require("menu").message("MIDI", "Learn Mode", learn.mode() and "On" or "Off")
 	end,
 }
 for _, event in ipairs(M.MenuEvents) do builtin[event] = menu(event) end

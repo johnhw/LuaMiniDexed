@@ -40,6 +40,10 @@
 --   targets.cc(t)         t moved by a CC's value (0-127): fn(tg, v,
 --                         tg_channel, channel) for a TG target of the CC's
 --                         channel, else fn(v); nil if a CC cannot move it
+--   targets.position(t)   t's value now as a CC's 0-127 (the value a CC
+--                         would set it to), or nil if it is not known
+--                         (a control: the engine keeps it); TG 1's for
+--                         "all."
 --   targets.Control       the engine's performance control ids
 --                         (md_tg_control), by name: sustain, sostenuto,
 --                         hold, panic, notes_off, mod_wheel,
@@ -345,6 +349,30 @@ local function setting_cc(t)
 		local lo, hi = row.min, row.max
 		return function(tg, v) set(tg, spread(v, 0, 127, lo, hi)) end
 	end
+end
+
+function M.position(t)
+	if not t.get then return nil end
+	if t.kind == "effect" then
+		local u = require("fx").get_unit(t.effect, t.param)
+		return u and floor(u * 127 + 0.5)
+	end
+	local tg = t.tg == "all" and 1 or t.tg or 1
+	local ok, v = pcall(t.get, tg)
+	if not ok or v == nil then return nil end
+	if type(v) == "boolean" then return v and 127 or 0 end
+	local row = t.row
+	if type(v) == "string" and row and row.choices then	-- a choice: its slice's middle
+		for i, c in ipairs(row.choices) do
+			if c == v then return floor((i - 0.5) * 128 / #row.choices) end
+		end
+		return nil
+	end
+	if type(v) ~= "number" then return nil end
+	local lo, hi = t.min or (row and row.min), t.max or (row and row.max)
+	if not lo or not hi or hi <= lo then return nil end
+	local x = spread(v, lo, hi, 0, 127)
+	return x < 0 and 0 or x > 127 and 127 or x
 end
 
 function M.cc(t)

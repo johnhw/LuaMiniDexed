@@ -94,7 +94,25 @@ other keys play notes.
 MIDI CCs 46-56 work the menus from a controller too (see `midi.cc` in
 [configuring.md](configuring.md)).
 
-## 5. Getting more voices and performances
+## 5. Map your controller
+
+Many controls already do something: the mod wheel, volume (CC 7), pan (10),
+expression (11), sustain (64), resonance (71), cutoff (74), the reverb send (91)
+and detune (94). To give your knobs and faders other jobs, with MIDI learn:
+
+1. Open MIDI → Learn Mode and turn it On.
+2. Open any parameter in the menus (TG1 → Cutoff, an operator's level in Edit
+   Voice, Effects → Reverb → Size...). Line 1 says *Learn*.
+3. Move a knob. The screen shows the CC and what it moves now (and what it did
+   before, if anything).
+4. Open the next parameter and move the next knob, and so on.
+5. Turn Learn Mode Off.
+
+MIDI → Learnt CCs lists them; Select on one forgets it. They are kept on the
+card and come back at every boot. See [MIDI learn](configuring.md#midi) for
+encoders and for knobs that jump.
+
+## 6. Getting more voices and performances
 
 - **Voices:** put `.syx` banks in `sysex/voice/`. Name them
   `000001_name.syx`, `000002_other.syx`... to set the bank numbers.

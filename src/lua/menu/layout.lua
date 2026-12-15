@@ -414,6 +414,8 @@ function M.build(E)
 		MIDIMenu[#MIDIMenu + 1] = item("Thru" .. n .. " Out", H.thru, route .. ".to")
 	end
 	MIDIMenu[#MIDIMenu + 1] = item("Learn CC", H.learn, "learn")
+	MIDIMenu[#MIDIMenu + 1] = item("Learn Mode", H.learn, "mode")
+	MIDIMenu[#MIDIMenu + 1] = item("Learnt CCs", H.learn, "list")
 	MIDIMenu[#MIDIMenu + 1] = item("Forget CCs", H.learn, "forget")
 
 	Main = {}

@@ -68,7 +68,13 @@ end
 
 local function voice_name(tg) return S.voice_name(tg) end
 
-local display = require("display").write
+-- Writes the screen; in learn mode a parameter's screen says "Learn" on
+-- line 1, where its menu's name goes (learn.lua: moving a control learns it)
+local write = require("display").write
+local function display(menu, ...)
+	if learn.mode() and learn.listening() then menu = "Learn" end
+	return write(menu, ...)
+end
 
 ---------------------------------------------------------------------------
 -- State. s.stack[d] (from 0) is the menu level d down: { parent, menu,
@@ -260,6 +266,8 @@ function H.menu(event)
 	end
 
 	if s.current then
+		learn.hidden()			-- a list: nothing to learn
+		learn.disarm()
 		local wrap = s.current.wrap
 		local it = at(s.current, s.selection)
 		-- an item may show more on line 1 while it is chosen (detail())
@@ -267,6 +275,7 @@ function H.menu(event)
 			s.selection > 1 or wrap,
 			at(s.current, s.selection + 1) ~= nil or wrap)
 	else
+		learn.hidden()			-- (a parameter's handler says it is shown)
 		handle(Update)		-- a parameter: show it
 	end
 end
@@ -986,23 +995,63 @@ function H.thru(event)
 	display(parent_name(), item_name(), shown == "" and "Off" or shown, true, true)
 end
 
--- MIDI learn: Select waits for a CC ("learn": for the parameter last shown
--- in the menus); "forget": Select forgets every CC learnt
+-- MIDI learn (learn.lua), by s.parameter:
+--   "learn"   Select waits for a control to move, for the parameter last
+--             shown in the menus
+--   "mode"    learn mode, On or Off: then each parameter shown learns the
+--             control moved
+--   "list"    each CC learnt in turn; Select forgets the one shown
+--   "forget"  Select forgets every CC learnt
+local learn_index = 1
 function H.learn(event)
-	if event == Update or event == UpdateParameter then
-		learn.disarm()
-	elseif event == Select then
-		if s.parameter == "forget" then
+	local what = s.parameter
+	if what == "mode" then
+		if event == Select then
+			learn.set_mode(not learn.mode())
+		elseif event == StepUp or event == StepDown then
+			learn.set_mode(event == StepUp)
+		elseif event ~= Update and event ~= UpdateParameter then
+			return
+		end
+		display(parent_name(), item_name(), learn.mode() and "On" or "Off", learn.mode(), not learn.mode())
+		return
+	end
+	if what == "list" then
+		local list = learn.list()
+		if event == StepUp then
+			learn_index = learn_index + 1
+		elseif event == StepDown then
+			learn_index = learn_index - 1
+		elseif event == Select and list[learn_index] then
+			local e = list[learn_index]
+			learn.forget(e.channel, e.cc)
+			M.message("CC" .. e.cc, "Forgotten", e.name)
+			return
+		elseif event ~= Update and event ~= UpdateParameter then
+			return
+		end
+		if #list == 0 then
+			display(parent_name(), item_name(), "None", false, false)
+			return
+		end
+		learn_index = math.max(1, math.min(#list, learn_index))
+		local e = list[learn_index]
+		local cc = ("CC%d ch%d"):format(e.cc, e.channel)
+		display(cc, e.mode and "rel" or "", e.name, learn_index > 1, learn_index < #list)
+		return
+	end
+	if event == Select then
+		if what == "forget" then
 			learn.forget()
 			display(parent_name(), item_name(), "Done", false, false)
 			start_timer(function() handle(Back) end)
 			return
 		end
 		if learn.current() then learn.arm() end
-	else
+	elseif event ~= Update and event ~= UpdateParameter then
 		return
 	end
-	if s.parameter == "forget" then
+	if what == "forget" then
 		display(parent_name(), item_name(), learn.count() .. " learnt", false, false)
 		return
 	end
@@ -1010,7 +1059,7 @@ function H.learn(event)
 	if not t then
 		display(parent_name(), item_name(), "Edit one first", false, false)
 	elseif learn.armed() then
-		display(t.name, "Move a control", "", false, false)
+		display("", "Move a control", t.name, false, false)
 	else
 		display(item_name(), "Select:", t.name, false, false)
 	end
@@ -1243,8 +1292,19 @@ end
 function M.start(cfg)
 	M.config = cfg
 	M.configure(cfg)
-	learn.on_learnt = function(ch, cc, t)
-		M.message(("CC%d ch%d"):format(cc, ch), "Learnt", t.name)
+	-- what was learnt, and what the CC did before (if anything)
+	-- line 1: the CC and "Learnt" (or what it did before), line 2: what
+	-- it moves now
+	learn.on_learnt = function(ch, cc, t, previous, mode)
+		local rel = (mode == "relative" or mode == "offset") and " rel" or ""
+		if previous and previous ~= t.name then
+			M.message("CC" .. cc, "was " .. previous, t.name .. rel)
+		else
+			M.message(("CC%d ch%d"):format(cc, ch), "Learnt", t.name .. rel)
+		end
+	end
+	learn.on_several = function()
+		M.message("", "Several moved", "Move just one")
 	end
 	M.reset(cfg)
 	require("ui").set_menus(M)

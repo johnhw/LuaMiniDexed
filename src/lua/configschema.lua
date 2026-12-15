@@ -159,6 +159,7 @@ M.schema = {
 	{ "midi.headerless_sysex_voices",	"bool",   false },
 	{ "midi.program_out",			"string", nil,		"a device (e.g. \"ttyS1\") that voice changes made in the menus go out of, as bank select and program change; nil: not sent" },
 	{ "midi.cc",				"cc_map", CC_MAP,	"what each CC (0-119) does, [CC] = what: a TG setting (\"cutoff\", \"pitch_bend.range\"; lua/targets.lua) on the TGs of the CC's channel; \"tg3.volume\" (TG 3's) or \"all.expression\" (every TG's) or an effect's (\"reverb.size\") on any channel a TG listens to; \"action:NAME\" or a button { click = \"action\", long_press = ... } on controls.midi_channel" },
+	{ "midi.learn_pickup",			"bool",   false,	"a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump" },
 	{ "tempo.bpm",				"real",   120,		"beats a minute of the internal clock", min = 20, max = 300 },
 	{ "tempo.source",			"choice", "auto",	"what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)", choices = { "auto", "internal", "midi" } },
 	{ "tempo.swing",			"number", 50,		"% of each pair of 1/8, 1/16 or 1/32 steps the first takes: 50 is straight, 67 a triplet feel", min = 50, max = 75 },

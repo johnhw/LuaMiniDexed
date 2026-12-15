@@ -233,6 +233,7 @@ The actions:
 | Menu screens | `goto:PATH`: show a menu item by its names, from Home if PATH starts with `/` (`goto:/TG1/Voice`, `goto:/TG1/Note Limits/Low`, `goto:/Effects`) |
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` |
 | System | `reset` `safe_reset` `reboot` |
+| MIDI learn | `learn` (the next control moved moves the parameter shown) `learn_mode` (on or off) |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
 | Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:tg1.voice=5`, `set:tg3.channel=omni`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set any TG setting of the performance file, in its form (every TG, `all.` too, or `tgN.` for one), or an effect's parameter, or step it (on an encoder, each detent steps it) |
 | Controls | `set:sustain=127`, `set:tg2.mod_wheel=64`, `set:expression=100`: a performance control, as its MIDI CC sets it (0-127) |
@@ -302,8 +303,34 @@ The device names are:
 
 The MIDI menu can also set the thru route, and so can each performance.
 
-**MIDI learn:** in the MIDI menu, show a parameter, choose *Learn CC* and move a control.
-The mapping is kept in `midi-learn.lua`, and *Forget CCs* clears it.
+**MIDI learn** maps a knob, fader or encoder to anything the menus edit: a TG setting, a
+voice or operator parameter, an effect's parameter. The MIDI menu has:
+
+| Item | What it does |
+|---|---|
+| *Learn Mode* | On: every parameter you open in the menus listens (line 1 says *Learn*). Move a control and it is learnt; go on to the next parameter and move the next control. Turn it Off when done. Buttons mapped to menu actions (`action:...`) still work the menus meanwhile. |
+| *Learn CC* | Learns one control for the parameter you showed last: Select, then move it. |
+| *Learnt CCs* | Each CC learnt and what it moves (turn to go through them). Select forgets the one shown. |
+| *Forget CCs* | Select forgets them all. |
+
+Learning watches for 0.4 s after the first CC comes in. If one control moved, it is
+learnt, even if it already did something (the screen says what it was: `was cutoff`). If
+several moved (a controller that sends two CCs, or a hand that brushed another), the one
+that does nothing yet is learnt; if each already does something, nothing is, and it
+listens again. A learnt CC replaces what the CC map did with it, on its channel, and no
+TG gets it.
+
+Endless encoders that send relative values are found as they are learnt (the screen
+says `rel`): those that send 1 up and 127 down, and those that send 65 up and 63 down.
+A knob that jumps the value when you first touch it can wait instead:
+
+```lua
+midi.learn_pickup = true   -- a learnt knob moves its parameter only once it reaches its value
+```
+
+What is learnt is kept in `midi-learn.lua` on the card, one line a CC; it can be edited
+(`mode = "relative"` or `"offset"` for an encoder). The actions `learn` and `learn_mode`
+do the same as the menu items, from a button.
 
 ### Network
 

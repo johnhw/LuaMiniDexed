@@ -42,6 +42,7 @@ local console = require "console"
 local midi = require "midi"
 local ui = require "ui"
 local menu = require "menu"
+local learn = require "learn"
 local display = require "display"
 local performance = require "performance"
 local synth = require "synth"
@@ -151,8 +152,8 @@ M.boot = {
 	{ "menu", function(cfg)
 		menu.start(cfg)
 	end },
-	{ "learn", function()		-- the CCs learnt before
-		require("learn").start()
+	{ "learn", function(cfg)	-- the CCs learnt before
+		require("learn").start(cfg)
 	end },
 	{ "tempo", function(cfg)	-- tempo, MIDI clock
 		tempo.configure(cfg)
@@ -283,6 +284,7 @@ M.tasks = {
 	{ "tick", function()		-- the scripts' tick hooks
 		if hooks.lists.tick then hooks.run("tick", tick_start) end
 	end },
+	{ "learn", function() learn.tick() end },	-- a learning that is due
 	{ "menu", function() menu.tick() end, wait = true },
 	{ "net", function() net.tick() end, wait = true },
 	{ "console", function() console.poll() end, wait = true },

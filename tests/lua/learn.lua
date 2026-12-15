@@ -1,0 +1,238 @@
+-- Test of MIDI learn (lua/learn.lua) beyond its basics (tests/lua/issues.lua
+-- and fx.lua): which CC is learnt when several move, re-learning one,
+-- relative encoders, pickup, forgetting one CC, learn mode in the menus and
+-- the learn actions. Run with the console command "test learn".
+--
+-- Each check logs a line only if it fails; the hash covers every check's
+-- name and result. Leaves the synthesizer's state as it was; its file goes
+-- in SD:/test.
+
+local learn = require "learn"
+local S = require "synth"
+local menu = require "menu"
+local hooks = require "hooks"
+local actions = require "actions"
+local targets = require "targets"
+local fx = require "fx"
+local native = require "native"
+local hash = require "tests.hash"
+
+local M = {}
+
+function M.run(log)
+	local h = hash.new()
+	local count, failed = 0, 0
+	local function check(name, got, want)
+		count = count + 1
+		if got ~= want then
+			failed = failed + 1
+			log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
+		end
+		h:add(name):add(tostring(got))
+	end
+
+	local saved = { file = learn.File, pickup = learn.pickup, on_learnt = learn.on_learnt,
+			on_several = learn.on_several, volume = S.get(1, "volume"), pan = S.get(1, "pan"),
+			cutoff = S.get(1, "cutoff"), level = fx.get("delay", "level") }
+	learn.File = "SD:/test/learn.lua"
+	learn.pickup = false
+	learn.set_mode(false)
+	learn.forget()
+	local learnt, several = nil, 0
+	learn.on_learnt = function(ch, cc, t, previous, mode)
+		learnt = ("%d/%d %s %s %s"):format(ch, cc, t.name, tostring(previous), mode)
+	end
+	learn.on_several = function() several = several + 1 end
+	local function arm(path, name)
+		learn.target { path = path, name = name }
+		learn.arm()
+	end
+	local function cc(c, ...)
+		for _, v in ipairs { ... } do learn.cc(3, c, v) end
+	end
+
+	-- One CC: learnt once the window ends
+	arm("tg1.volume", "TG1 Volume")
+	check("listening", learn.listening(), true)
+	check("used up", learn.cc(3, 21, 64), true)
+	check("not yet", learn.count(), 0)
+	learn.settle()
+	check("learnt", learnt, "3/21 TG1 Volume nil absolute")
+	check("disarmed", learn.armed(), false)
+	cc(21, 127)
+	check("moves", S.get(1, "volume"), 127)
+	check("mapped", learn.mapped(3, 21), "TG1 Volume")
+	check("mapped: the CC map", learn.mapped(3, 74), "cutoff")
+	check("mapped: nothing", learn.mapped(3, 85), nil)
+	check("channel mode", learn.cc(3, 123, 0), false)
+
+	-- Several: the one that does nothing yet
+	learnt = nil
+	arm("tg1.pan", "TG1 Pan")
+	cc(21, 10, 11)
+	cc(22, 5)
+	learn.settle()
+	check("several: the free one", learnt, "3/22 TG1 Pan nil absolute")
+	check("several: the mapped one kept", learn.mapped(3, 21), "TG1 Volume")
+
+	-- Several free: the one that moved most
+	learnt = nil
+	arm("tg1.pan", "TG1 Pan")
+	cc(30, 1)
+	cc(31, 1, 2, 3)
+	learn.settle()
+	check("several: the most moved", learnt, "3/31 TG1 Pan nil absolute")
+
+	-- Several, each doing something: nothing learnt, still listening
+	learnt = nil
+	arm("tg1.cutoff", "TG1 Cutoff")
+	cc(21, 50)
+	cc(74, 60)
+	learn.settle()
+	check("several mapped: none", learnt, nil)
+	check("several mapped: told", several, 1)
+	check("several mapped: still armed", learn.armed(), true)
+
+	-- One CC that does something: re-learnt, and what it did is told
+	cc(74, 61)
+	learn.settle()
+	check("one mapped: re-learnt", learnt, "3/74 TG1 Cutoff cutoff absolute")
+	arm("tg1.pan", "TG1 Pan")
+	cc(21, 70)
+	learn.settle()
+	check("one learnt: re-learnt", learnt, "3/21 TG1 Pan TG1 Volume absolute")
+	cc(21, 30)
+	check("re-learnt moves", S.get(1, "pan"), 30)
+
+	-- Relative encoders: two's complement and offset
+	arm("tg1.volume", "TG1 Volume")
+	cc(40, 1, 1, 1, 1)
+	learn.settle()
+	check("relative: found", learnt, "3/40 TG1 Volume nil relative")
+	S.set(1, "volume", 50)
+	cc(40, 1)
+	check("relative: up", S.get(1, "volume"), 51)
+	cc(40, 127, 127)
+	check("relative: down", S.get(1, "volume"), 49)
+	cc(40, 3)
+	check("relative: faster", S.get(1, "volume"), 52)
+	arm("tg1.cutoff", "TG1 Cutoff")
+	cc(41, 65, 65, 65)
+	learn.settle()
+	check("offset: found", learnt, "3/41 TG1 Cutoff nil offset")
+	S.set(1, "cutoff", 40)
+	local before = S.get(1, "cutoff")
+	cc(41, 65)
+	check("offset: up", S.get(1, "cutoff") > before, true)
+	cc(41, 63, 63)
+	check("offset: down", S.get(1, "cutoff") < before, true)
+	arm("tg1.cutoff", "TG1 Cutoff")
+	cc(42, 10, 11, 12, 14)
+	learn.settle()
+	check("a knob: absolute", learnt, "3/42 TG1 Cutoff nil absolute")
+
+	-- Pickup: a knob moves the value only once it reaches it
+	learn.pickup = true
+	arm("tg1.volume", "TG1 Volume")
+	cc(43, 0)
+	learn.settle()
+	S.set(1, "volume", 100)
+	cc(43, 20, 90)
+	check("pickup: waits", S.get(1, "volume"), 100)
+	cc(43, 99)
+	check("pickup: reached", S.get(1, "volume"), 99)
+	cc(43, 40)
+	check("pickup: then follows", S.get(1, "volume"), 40)
+	S.set(1, "volume", 60)
+	cc(43, 50)
+	check("pickup: moved elsewhere, waits", S.get(1, "volume"), 60)
+	cc(43, 70)
+	check("pickup: passed over", S.get(1, "volume"), 70)
+	learn.pickup = false
+	S.set(1, "volume", 100)
+	cc(43, 20)
+	check("no pickup: jumps", S.get(1, "volume"), 20)
+
+	-- Kept with their modes; one forgotten
+	local n = learn.count()
+	learn.start()
+	check("kept", learn.count(), n)
+	local modes = {}
+	for _, e in ipairs(learn.list()) do modes[#modes + 1] = e.cc .. (e.mode and ("=" .. e.mode) or "") end
+	check("kept: modes", table.concat(modes, " "), "21 22 31 40=relative 41=offset 42 43 74")
+	learn.forget(3, 22)
+	check("forget one", learn.count(), n - 1)
+	check("forget one: gone", learn.mapped(3, 22), nil)
+	check("forget one: others", learn.mapped(3, 21), "TG1 Pan")
+
+	-- Where a parameter is, as a CC's value
+	S.set(1, "volume", 127)
+	check("position: number", targets.position(targets.find("tg1.volume")), 127)
+	fx.set("delay", "level", 0.5)
+	check("position: effect", targets.position(targets.find("delay.level")), 64)
+	check("position: control", targets.position(targets.find("tg1.sustain")), nil)
+
+	-- Learn mode in the menus: each parameter shown is listening, and says so
+	local row1
+	local function draw(rows) row1 = rows[1] end
+	hooks.on("display.draw", draw)
+	local multi = native.md_tg_count() > 1
+	menu.event("home")
+	learn.set_mode(true)
+	menu.go("/TG1/Resonance")
+	check("mode: listening", learn.listening(), true)
+	check("mode: shown", row1:find("Learn", 1, true) ~= nil, true)
+	check("mode: a menu control passes", learn.cc(16, 46, 127), false)
+	learnt = nil
+	cc(44, 10)
+	learn.settle()
+	check("mode: learnt", learnt, "3/44 TG1 Resonance nil absolute")
+	check("mode: still on", learn.mode(), true)
+	menu.event("back")
+	check("mode: a list is not", learn.listening(), false)
+	check("mode: a list passes", learn.cc(3, 45, 10), false)
+	learn.set_mode(false)
+	menu.go("/TG1/Resonance")
+	check("mode off: not listening", learn.listening(), false)
+
+	-- The actions
+	check("learn action", actions.run("learn"), true)
+	check("learn action: armed", learn.armed(), true)
+	learn.disarm()
+	actions.run("learn_mode")
+	check("learn_mode action", learn.mode(), true)
+	actions.run("learn_mode")
+	check("learn_mode action off", learn.mode(), false)
+
+	-- The Learnt CCs list: shown in turn; Select forgets the one shown
+	if multi then
+		menu.event("home")
+		menu.go("/MIDI/Learnt CCs")
+		check("list: first", row1:match("CC%d+ ch%d+"), "CC21 ch3")
+		menu.event("up")
+		check("list: next", row1:match("CC%d+ ch%d+"), "CC31 ch3")
+		n = learn.count()
+		menu.event("select")
+		check("list: forgets", learn.count(), n - 1)
+		check("list: that one", learn.mapped(3, 31), nil)
+	end
+	hooks.off("display.draw", draw)
+	menu.event("home")
+
+	-- As it was
+	learn.forget()
+	learn.target(nil)
+	learn.File, learn.pickup = saved.file, saved.pickup
+	learn.on_learnt, learn.on_several = saved.on_learnt, saved.on_several
+	learn.start()
+	S.set(1, "volume", saved.volume)
+	S.set(1, "pan", saved.pan)
+	S.set(1, "cutoff", saved.cutoff)
+	fx.set("delay", "level", saved.level)
+
+	log(("%d checks, %d failed"):format(count, failed))
+	log("hash " .. h:hex())
+	return failed == 0
+end
+
+return M

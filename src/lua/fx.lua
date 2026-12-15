@@ -192,6 +192,18 @@ function M.set_unit(e, p, x)
 	return M.set(e, p, param.min + x * (param.max - param.min))
 end
 
+-- A parameter's value as set_unit takes it (0..1), or nil
+function M.get_unit(e, p)
+	local _, param = M.find(e, p)
+	if not param then return nil end
+	local v = values[e][p]
+	if param.max <= param.min then return 0 end
+	if param.log and param.min > 0 then
+		return math.log(v / param.min) / math.log(param.max / param.min)
+	end
+	return (v - param.min) / (param.max - param.min)
+end
+
 -- The table at path ("reverb.dattorro") of t, or nil
 local function section(t, path)
 	local v = util.lookup(t, path)
