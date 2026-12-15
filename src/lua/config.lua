@@ -102,16 +102,23 @@ end
 local function is_pin(p) return whole(p) and p >= 1 and p <= 53 end
 
 -- A list (1..n, nothing else) whose every item passes ok(item)
+-- A list whose items pass ok(item); an item that does not is left out,
+-- the rest kept (and the second result names those left out: "[2], [5]").
+-- None passes: not valid (the default used: the board's encoder, say,
+-- rather than none)
 local function list_of(v, ok)
 	if type(v) ~= "table" then return nil end
 	local n = #v
 	for k in pairs(v) do
 		if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then return nil end
 	end
+	local out, bad = {}, {}
 	for i = 1, n do
-		if not ok(v[i]) then return nil end
+		if ok(v[i]) then out[#out + 1] = v[i] else bad[#bad + 1] = ("[%d]"):format(i) end
 	end
-	return v
+	if #bad == 0 then return v end
+	if #out == 0 then return nil end
+	return out, table.concat(bad, ", ")
 end
 
 -- The fields of a button and of an encoder (controls.buttons,
@@ -128,7 +135,7 @@ local FieldKinds = {
 			if type(a) == "string" then return true end
 			if type(a) ~= "table" or #a == 0 then return false end
 			for k, x in pairs(a) do
-				if type(k) ~= "number" or type(x) ~= "string" then return false end
+				if not whole(k) or k < 1 or k > #a or type(x) ~= "string" then return false end
 			end
 			return true
 		end, "\"action\" or { \"action\", ... }" },
@@ -319,18 +326,22 @@ local check = setmetatable({
 	end,
 	cc_map = function (v)		-- lua/midi.lua checks the names
 		if type(v) ~= "table" then return nil end
-		local out = {}
+		local out, bad = {}, {}
 		for cc, t in pairs(v) do
-			if not (whole(cc) and cc >= 0 and cc <= 119) then return nil end
-			if type(t) == "string" and t ~= "" then
+			if not (whole(cc) and cc >= 0 and cc <= 119) then
+				bad[#bad + 1] = ("[%s]"):format(type(cc) == "string" and ("%q"):format(cc) or tostring(cc))
+			elseif type(t) == "string" and t ~= "" then
 				out[cc] = t
 			elseif cc >= 1 and button(t, true) then	-- (CC 0: no button)
 				out[cc] = copy(t)
 			else
-				return nil
+				bad[#bad + 1] = ("[%d]"):format(cc)
 			end
 		end
-		return out
+		if #bad == 0 then return out end
+		if next(out) == nil then return nil end
+		table.sort(bad)
+		return out, table.concat(bad, ", ")	-- (the rest kept)
 	end,
 	route = function (v)		-- fx.route checks the names
 		if type(v) ~= "table" or #v > M.MaxRouteSteps then return nil end
@@ -346,7 +357,8 @@ local check = setmetatable({
 	end,
 	buttons = function (v) return list_of(v, button) end,
 	encoders = function (v)
-		return type(v) == "table" and #v <= M.MaxEncoders and list_of(v, encoder) or nil
+		if type(v) ~= "table" or #v > M.MaxEncoders then return nil end
+		return list_of(v, encoder)
 	end,
 	modules = function (v)
 		if type(v) ~= "table" then return nil end
@@ -583,6 +595,9 @@ local function resolve(root, platform, warnings)
 			value, kept = check[kind](v, s)
 			if value == nil then
 				warnings[#warnings + 1] = ("%s: %s is not %s"):format(path, describe(v), expect(s))
+			elseif type(kept) == "string" then	-- (items left out: list_of, cc_map)
+				warnings[#warnings + 1] = ("%s: %s left out, not valid (the rest is used); the form: %s")
+					:format(path, kept, expect(s))
 			elseif kept then
 				warnings[#warnings + 1] = ("%s: %s is not %s: %s"):format(path, describe(v), expect(s), describe(value))
 			end

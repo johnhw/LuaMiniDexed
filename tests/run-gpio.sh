@@ -49,7 +49,7 @@ LUA
 mcopy -o -i "$OUT/sd.img" "$OUT/controls-minidexed.lua" ::/minidexed.lua
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/controls.cmd" >/dev/null || STATUS=1
 mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
-grep -a "trace: synth \(mute\|tune_offset\|master_volume_change\)\|trace: gpio encoder\|lua: ui: \|lua: -- " "$OUT/controls.log" |
+grep -a "trace: synth \(mute\|tune_offset\|master_volume_change\)\|trace: gpio encoder\|lua: ui: \|lua: controls: \|lua: -- " "$OUT/controls.log" |
 	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' > "$OUT/controls.lines"
 expect controls "$OUT/controls.lines" "controls: buttons bound to actions" || STATUS=1
 # The two-knob example (examples/scripts/twoknobs.lua, tests/cmd/knobs.cmd):
@@ -74,7 +74,7 @@ mcopy -o -i "$OUT/sd.img" "$REPO/examples/scripts/twoknobs.lua" ::/lua/scripts/t
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/knobs.cmd" >/dev/null || STATUS=1
 mdel -i "$OUT/sd.img" ::/lua/scripts/twoknobs.lua
 mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
-grep -a "trace: synth \|lua: -- \|lua: goto\|lua: ui: \|lua: scripts" "$OUT/knobs.log" |
+grep -a "trace: synth \|lua: -- \|lua: goto\|lua: ui: \|lua: controls: \|lua: scripts" "$OUT/knobs.log" |
 	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' > "$OUT/knobs.lines"
 expect knobs "$OUT/knobs.lines" "knobs: two encoders and goto" || STATUS=1
 cat "$OUT/minidexed.lua" - > "$OUT/faultled-minidexed.lua" <<'LUA'

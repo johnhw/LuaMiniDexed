@@ -42,6 +42,7 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 | Host: inflate | `tests/test-inflate.sh` | the decoder for compressed Lua modules (run by the suite) |
 | In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... Each prints a hash of its results |
 | Suites | `tests/run-*.sh` | MIDI, parsing, UI, menus, boot, network bring-up, scripts, faults, watchdog, SD Lua files, GPIO, debug |
+| Fuzz (not in the suite) | `tests/run-fuzz.sh [SECONDS [SEED]]` | random menu keys, MIDI and actions (`tests/fuzz.lua`), then: no errors, no note left down, the console still answers. Random and slow: run it after a change to the menus, MIDI or actions, then `qemu/make-sd.sh` |
 
 `tests/run-all.sh` runs the QEMU part: it makes the test SD card
 (`qemu/make-sd.sh`), then each test in turn. Each QEMU run is killed if it

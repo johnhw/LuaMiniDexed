@@ -55,10 +55,14 @@ function M.install(H, E)
 		local function char_at(i) return s.input_text:byte(i + 1) or 0 end
 		local char = char_at(position)
 
-		if event == Update then
+		if event == Update and s.input_active == "performance_name" and s.parameter == "performance_name" then
+			-- a redraw while a name is typed (a performance loaded): the
+			-- text kept (menu.lua clears input_active on Back and Home)
+		elseif event == Update then
 			s.input_text = (kind.initial(tg) .. (" "):rep(kind.size)):sub(1, kind.size)
 			s.input_position, position = 0, 0
 			char = char_at(0)
+			s.input_active = s.parameter
 		elseif event == StepDown or event == StepUp then
 			char = step_char(char, event == StepUp, kind.invalid)
 		elseif event == Select then

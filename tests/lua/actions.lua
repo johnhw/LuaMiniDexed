@@ -165,7 +165,16 @@ function M.run(log)
 	check("buttons bad hold time", buttons { { pin = 5, hold = "reboot", hold_time = 0 } }, false)
 	check("buttons hold time only", buttons { { pin = 5, hold_time = 3000 } }, false)
 	check("buttons warning", select(2, buttons { { pin = 5 } }),
-	      "controls.buttons: a table is not a list of { pin = pin, [click, double_click, long_press, hold, press, release = \"action\"], [hold_time = ms] } (a trigger at least)")
+	      "controls.buttons: a table is not a list of { pin = pin, [click, double_click, long_press, hold, press, release = \"action\" or { \"action\", ... }], [hold_time = ms] } (a trigger at least)")
+
+	-- One bad entry: the others kept
+	local c, wl = config.resolve({ controls = { buttons = { { pin = 5, click = "mute" }, { pin = 6 } } },
+				       midi = { cc = { [20] = "cutoff", [21] = { click = {} }, [200] = "pan" } } })
+	check("one bad button: the other kept", #c.controls.buttons == 1 and c.controls.buttons[1].pin, 5)
+	check("one bad CC: the other kept", c.midi.cc[20], "cutoff")
+	check("one bad CC: left out", c.midi.cc[21], nil)
+	check("bad entries named", table.concat(wl, "; "):match("midi.cc: (%[200%], %[21%]) left out") or table.concat(wl, "; "),
+	      "[200], [21]")
 
 	-- The settings: controls.encoders, and pins in use (no display, the
 	-- default: an HD44780 on GPIO pins would take 4, 17 and 22-25)

@@ -594,6 +594,7 @@ end
 
 local function change_perf_bank(bank)
 	s.selected_perf_bank = bank
+	s.selected_perf = 1		-- (what the bank change loads; not the old bank's place)
 	perfs.choose_bank(bank)
 	flush()
 	perfs.first()
@@ -605,7 +606,7 @@ end
 -- theirs or the screen is already drawn; browsing returns the value too.
 local function perf_browse(event, value)
 	local to_load = select_to_load()
-	if event == Update then
+	if event == Update or event == UpdateParameter then
 		-- nothing
 	elseif event == StepDown or event == StepUp then
 		value = next_valid(value, value, perfs.last(), event == StepUp, perf_valid)
@@ -631,7 +632,7 @@ local function perf_browse(event, value)
 end
 
 local function perf_confirm_delete(event, value)
-	if event == Update then
+	if event == Update or event == UpdateParameter then
 		-- nothing
 	elseif event == StepDown or event == StepUp then
 		s.confirm_delete = event == StepUp
@@ -673,9 +674,10 @@ function H.performance(event)
 		s.selected_perf = perfs.current()
 	end
 	-- the selection as it was: a redraw shows it, then starts again from
-	-- the performance loaded
+	-- the performance loaded (not a parameter's redraw: a knob turned
+	-- while browsing, or asked to delete)
 	local value = s.selected_perf
-	if event == Update or event == UpdateParameter then
+	if event == Update then
 		s.delete_mode = false
 		s.selected_perf = perfs.current()
 	end
@@ -1080,14 +1082,33 @@ end
 
 -- The problems (fault.problems: a setting, a performance or a script not
 -- valid, an error), oldest first, to see without a serial console: turn
--- through them; Select writes the whole log to the card (logging.File)
-local problem_index = 1
+-- through them, a problem's text a screen at a time; Select writes the
+-- whole log to the card (logging.File)
+
+-- text in pieces of at most width characters, broken at spaces where it can
+local function pages(text, width)
+	local out, line = {}, ""
+	for word in text:gmatch("%S+") do
+		while #word > width do			-- (a word wider than the screen)
+			if #line > 0 then out[#out + 1] = line; line = "" end
+			out[#out + 1] = word:sub(1, width)
+			word = word:sub(width + 1)
+		end
+		if #line == 0 then line = word
+		elseif #line + 1 + #word <= width then line = line .. " " .. word
+		else out[#out + 1] = line; line = word end
+	end
+	if #line > 0 or #out == 0 then out[#out + 1] = line end
+	return out
+end
+
+local problem_page = 1		-- of every problem's pages, in order
 function H.problems(event)
 	local list = fault.problems
 	if event == StepUp then
-		problem_index = problem_index + 1
+		problem_page = problem_page + 1
 	elseif event == StepDown then
-		problem_index = problem_index - 1
+		problem_page = problem_page - 1
 	elseif event == Select then
 		require("actions").run("save_log")
 		return
@@ -1098,10 +1119,14 @@ function H.problems(event)
 		display(parent_name(), item_name(), "None", false, false)
 		return
 	end
-	problem_index = math.max(1, math.min(#list, problem_index))
-	local p = list[problem_index]
-	display(("%d/%d"):format(problem_index, #list), p.where, p.text,
-		problem_index > 1, problem_index < #list)
+	local width = math.max(require("display").get_columns() - 2, 1)	-- (the arrows)
+	local all = {}
+	for i, p in ipairs(list) do
+		for _, text in ipairs(pages(p.text, width)) do all[#all + 1] = { i, p.where, text } end
+	end
+	problem_page = math.max(1, math.min(#all, problem_page))
+	local page = all[problem_page]
+	display(("%d/%d"):format(page[1], #list), page[2], page[3], problem_page > 1, problem_page < #all)
 end
 
 ---------------------------------------------------------------------------
@@ -1197,6 +1222,7 @@ function handle(event)
 		trace.write("menu", "event %s", event)
 	end
 
+	if event == Back or event == Home then s.input_active = nil end	-- (menu/text.lua)
 	if event == Back then
 		if s.depth > 0 then
 			local d = s.depth - 1
@@ -1221,6 +1247,7 @@ function handle(event)
 end
 
 function flush()
+	if s.timer then return end	-- (a message shows: redrawn when it goes)
 	local pending = S.take_pending()
 	if pending ~= 0 then
 		if bit.band(pending, PendingParameter) ~= 0 then handle(UpdateParameter) end
@@ -1229,8 +1256,24 @@ function flush()
 end
 
 -- Handles a menu event, then any redraws still asked for (tg_set and
--- setting_set do theirs at once).
+-- setting_set do theirs at once). While a message shows (a timer, as
+-- after Save or Store), a key first ends it, as its time would (back to
+-- the menu, or the screen redrawn): a menu key does no more, so that it
+-- does not act on a screen not yet seen (nor go back twice); the program,
+-- bank, TG and Home keys then act as ever. A redraw keeps the message.
+local Dismiss = { [Select] = true, [Back] = true, [StepDown] = true, [StepUp] = true,
+		  [PressAndStepDown] = true, [PressAndStepUp] = true }
 function M.event(event)
+	local t = s.timer
+	if t then
+		if event == Update or event == UpdateParameter then return end
+		s.timer = nil
+		t.fn()
+		if Dismiss[event] then
+			flush()
+			return
+		end
+	end
 	handle(event)
 	flush()
 end
@@ -1305,7 +1348,7 @@ function M.reset(cfg)
 	build()
 	s.parent, s.current = menus.root, menus.main
 	s.item, s.selection, s.parameter, s.depth = 1, 1, 0, 0
-	s.timer = nil
+	s.timer, s.input_active = nil, nil
 	if s.tgs == 1 then
 		home()
 	end

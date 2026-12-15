@@ -130,7 +130,7 @@ end
 local function volume(delta)
 	local synth = require "synth"
 	synth.set_master_volume(synth.master_volume() + delta)
-	synth.display_changed()
+	synth.parameter_changed()	-- (the Master Volume screen's value)
 end
 
 local function tune(cents)

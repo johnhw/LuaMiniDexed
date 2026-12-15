@@ -28,7 +28,9 @@ Rules:
 - **Text** goes in quotes, and `true`/`false` are bare words. `--` starts a comment.
 - **A whole section** can be set as one table:
   `sound = { device = "i2s", sample_rate = 48000 }`.
-- **A wrong value** is logged and its default used. A few seconds after boot the
+- **A wrong value** is logged and its default used. In `midi.cc`, `controls.buttons`
+  and `controls.encoders`, only the entry that is wrong is left out: the others
+  still work. A few seconds after boot the
   display says how many problems there were and shows the first, the log is written
   to `minidexed.log` on the card, and the Problems menu shows each one (see
   [Safety](#safety)).

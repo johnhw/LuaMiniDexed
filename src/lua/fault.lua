@@ -18,8 +18,10 @@
 --                                valid: its default is used)
 --   fault.problems               the problems, errors and warnings, to show
 --                                without a serial console (the menu's
---                                Problems, the boot's message): the last
---                                M.KeepProblems, oldest first, each
+--                                Problems, the boot's message): the
+--                                first (often the cause of the rest) and
+--                                the latest, M.KeepProblems in all, oldest
+--                                first, each
 --                                { where =, text = } (text: the first
 --                                line); fault.problem_count: all since
 --                                Lua started
@@ -54,9 +56,10 @@ local clock = M.clock
 -- A problem kept for fault.problems (its first line)
 local function problem(where, text)
 	local list = M.problems
-	if #list >= M.KeepProblems then table.remove(list, 1) end
-	list[#list + 1] = { where = tostring(where), text = tostring(text):match("^[^\n]*") }
 	M.problem_count = M.problem_count + 1
+	while #list > 0 and #list >= M.KeepProblems do table.remove(list, math.min(2, #list)) end
+	if M.KeepProblems < 1 then return end
+	list[#list + 1] = { where = tostring(where), text = tostring(text):match("^[^\n]*") }
 end
 
 function M.signal(where, what)
