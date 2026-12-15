@@ -68,7 +68,20 @@ A mistake leaves the version that was running in place:
 The error goes to the log (the console, over telnet too), and the display shows
 `ERROR: kept` for a moment and the fault LED lights. `script status NAME` on the
 console shows the last error until the script loads. `lua.live_reload = false` turns
-the reloading off. Other files written over FTP run the hook point
+the reloading off.
+
+The last version that loaded is kept beside each script, as `NAME.lua.bak`. If
+`NAME.lua` is broken when nothing of that name is running (at the next boot, say), the
+`.bak` loads instead, and the error is still reported.
+
+**In time with the music.** `live.sync(4, 120)` (or `tools/live.py --sync 4 --bpm 120`)
+sets a master timer: 120 bpm on the internal clock, transport started. From then on each
+new version waits for the next bar line, every 4 beats, and takes over on the downbeat.
+It is compiled when it arrives, so a mistake shows at once and nothing waits. It loads a
+moment before the bar line, so the tasks it times in beats (`tempo.every`) start on the
+downbeat, and the old version's stop there. With the MIDI clock driving, it follows
+the incoming beat, and loads at once while the clock is stopped. `live.sync(0)`, or
+`lua.live_sync = 0`, goes back to loading at once. Other files written over FTP run the hook point
 `file.changed (path, op)`, so a script can react to an upload of its own data.
 
 ### How it works

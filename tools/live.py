@@ -15,6 +15,10 @@
 #
 #   --watch      keep going: send a file again whenever it is saved, and
 #                show the scripts' log lines as they come (Ctrl-C ends)
+#   --sync BEATS each reload waits for the next bar line, BEATS a bar
+#                (live.sync: 0 at once again); needs the console
+#   --bpm BPM    with --sync: the internal tempo, and the transport starts
+#                (beat 0, the first bar line: now)
 #   --telnet-port PORT   (default 23)
 #
 # IP: --ip, else $MINIDEXED_IP. The telnet console takes one client at a
@@ -101,6 +105,8 @@ def main():
 	ap.add_argument("--port", type=int, default=21)
 	ap.add_argument("--telnet-port", type=int, default=23)
 	ap.add_argument("--watch", action="store_true")
+	ap.add_argument("--sync", type=float, metavar="BEATS")
+	ap.add_argument("--bpm", type=float)
 	a = ap.parse_args()
 	if not a.ip:
 		ap.error("--ip or $MINIDEXED_IP")
@@ -109,6 +115,12 @@ def main():
 			ap.error(f"not a .lua file: {f}")
 
 	log = Log(a.ip, a.telnet_port)
+	if a.sync is not None:
+		if log.t is None:
+			sys.exit("live: --sync needs the console (network.telnet = true)")
+		bpm = f", {a.bpm:g}" if a.bpm else ""
+		log.command(f"lua require('live').sync({a.sync:g}{bpm})")
+		show(log, Settle / 2, [])
 	names = [name_of(f) for f in a.files]
 	ftp = deploy.connect(a.ip, a.port)
 	try:

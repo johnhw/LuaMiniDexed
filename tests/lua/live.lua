@@ -12,6 +12,9 @@ local native = require "native"
 local hooks = require "hooks"
 local scripts = require "scripts"
 local live = require "live"
+local tempo = require "tempo"
+local datafile = require "datafile"
+local lfs = require "lfs"
 local hash = require "tests.hash"
 
 local M = {}
@@ -137,9 +140,62 @@ function M.run(log)
 	live.enabled = true
 	hooks.remove_owner("t")
 
+	-- 8. In time: a reload waits for the bar line, on a tempo of the
+	-- test's own (120 bpm: a beat is 0.5 s of its clock)
+	local now = 0
+	local t = tempo.new(function() return now end)
+	local saved_tempo = {}
+	for _, k in ipairs { "beat", "at", "cancel", "source", "running" } do
+		saved_tempo[k] = tempo[k]
+		tempo[k] = function(...) return t[k](t, ...) end
+	end
+	local function at_beat(b) now = b * 0.5e6; t:run() end
+	check("sync", live.sync(4), 4)
+	at_beat(1)
+	send(version("v8"))
+	check("sync: waits", hooks.run("t.live"), "v7")
+	check("sync: for the bar", live.pending.t_live and live.pending.t_live.beat, 4)
+	at_beat(2)
+	send(version("v9"))			-- a newer one takes its place
+	at_beat(3.9)
+	check("sync: not yet", hooks.run("t.live"), "v7")
+	at_beat(3.97)				-- (it loads M.Lead before the bar line)
+	check("sync: at the bar", hooks.run("t.live"), "v9")
+	check("sync: one waiting at a time", table.concat(test_log, " "):find("load v8", 1, true), nil)
+	check("sync: none waiting", next(live.pending), nil)
+	at_beat(4.5)
+	send("this is not Lua")			-- an error: at once, nothing waits
+	check("sync: error at once", live.last and live.last.ok, false)
+	check("sync: error keeps the one running", hooks.run("t.live"), "v9")
+	check("sync: error does not wait", next(live.pending), nil)
+	at_beat(5)
+	send(version("v10"))
+	native.md_fs_note(D, "SD:lua/testlive/t_live.lua")	-- deleted: no wait
+	live.poll()
+	at_beat(8)
+	check("sync: delete cancels", scripts.is_loaded("t_live"), false)
+	check("sync: v10 never ran", table.concat(test_log, " "):find("load v10", 1, true), nil)
+	tempo.source = function() return "midi" end	-- the MIDI clock, stopped:
+	send(version("v11"))				-- the beat stands still
+	check("sync: no beat, at once", hooks.run("t.live"), "v11")
+	for k, f in pairs(saved_tempo) do tempo[k] = f end
+	check("sync off", live.sync(0), 0)
+
+	-- 9. The last good version, kept as NAME.lua.bak
+	local bak = scripts.Dir .. "/t_live.lua.bak"
+	check(".bak: the last good one", datafile.read(bak), version("v11"))
+	send("this is not Lua")
+	check(".bak: not a broken one", datafile.read(bak), version("v11"))
+	scripts.unload("t_live")			-- as at boot: none running
+	check(".bak: broken file", scripts.load_file("t_live"), nil)
+	check(".bak: loaded instead", hooks.run("t.live"), "v11")
+	check(".bak: the error kept", scripts.errors.t_live ~= nil, true)
+	check(".bak: not a script", table.concat(scripts.files(), " "), "t_live")
+
 	-- Clean up
 	scripts.unload("t_live")
 	scripts.delete("t_live")
+	check("delete: .bak too", lfs.attributes(bak), nil)
 	scripts.errors.t_live = nil
 	scripts.Dir, live.Show, live.enabled = saved_dir, saved_show, saved_enabled
 	_G.test_log = nil

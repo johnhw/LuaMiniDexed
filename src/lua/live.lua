@@ -17,6 +17,23 @@
 -- scripts.lua). Each outcome is logged (the console: serial, telnet) and
 -- shown on the display for a moment; an error lights the fault LED.
 --
+-- In time with the music: live.sync(beats, bpm) (or lua.live_sync) holds
+-- each reload until the next bar line, a whole multiple of beats from
+-- tempo.lua's beat 0. The script is read and compiled when it comes (an
+-- error shows at once, and the one running stays); it loads M.Lead beats
+-- before the bar line, so that the tasks it times in beats (tempo.every)
+-- start on the downbeat, and the old one's, due on it, never run. A newer
+-- version sent before then takes its place. It waits only while the beat
+-- moves: the internal clock always (its beat goes on with the transport
+-- stopped), the MIDI clock from Start to Stop; else it loads at once.
+--
+--   live.sync(beats, bpm)  the master timer: reloads wait for the next
+--                    multiple of beats (default 4: a bar of 4/4); bpm, if
+--                    given, sets the internal tempo, and the internal
+--                    transport starts (beat 0: now). live.sync(0): at once
+--   live.Sync        beats a reload waits for (0: at once)
+--   live.Lead        beats before the bar line it loads (1/32)
+--   live.pending     name -> { beat = the bar line, task } waiting
 --   live.enabled     lua.live_reload
 --   live.Show        false: not on the display
 --   live.last        the last reload: { name =, ok =, error = }
@@ -26,12 +43,17 @@ local ffi = require "ffi"
 local native = require "native"
 local hooks = require "hooks"
 local scripts = require "scripts"
+local tempo = require "tempo"
+local datafile = require "datafile"
 
 local M = {}
 
 M.enabled = true
 M.Show = true
 M.last = nil
+M.Sync = 0
+M.Lead = 1 / 32
+M.pending = {}
 
 local log = require("util").logger("live")
 
@@ -57,19 +79,8 @@ local function script_of(p)
 	return name and scripts.valid_name(name) and name or nil
 end
 
-local function changed(p, op)
-	if not M.enabled then return end
-	local name = script_of(p)
-	if not name then return end
-	if op == "delete" then
-		scripts.errors[name] = nil		-- (gone with its file)
-		if scripts.is_loaded(name) then
-			scripts.unload(name)
-			show(name, "unloaded")
-		end
-		return
-	end
-	local ok, err = scripts.load_file(name)
+local function reload(name, source)
+	local ok, err = scripts.load_file(name, source)
 	M.last = { name = name, ok = ok == true, error = not ok and tostring(err) or nil }
 	if ok then
 		show(name, "loaded")
@@ -78,7 +89,73 @@ local function changed(p, op)
 		show(name, scripts.is_loaded(name) and "ERROR: kept" or "ERROR")
 	end
 end
+
+local function cancel(name)
+	local w = M.pending[name]
+	if w then
+		tempo.cancel(w.task)
+		M.pending[name] = nil
+	end
+end
+
+-- Whether the beat moves on by itself (else a wait might never end)
+local function beat_moves()
+	return tempo.source() == "internal" or tempo.running()
+end
+
+-- Holds a reload until just before the next bar line
+local function wait(name, path)
+	local source, err = datafile.read(path)
+	if source then
+		local chunk
+		chunk, err = loadstring(source, "@" .. name)
+		if chunk then
+			cancel(name)
+			local beat = tempo.beat()
+			local bar = math.ceil((beat + M.Lead) / M.Sync + 1e-9) * M.Sync
+			M.pending[name] = { beat = bar, task = tempo.at(bar - M.Lead, function()
+				M.pending[name] = nil
+				reload(name, source)
+			end) }
+			log("%s: loads at beat %g", name, bar)
+			show(name, "next bar")
+			return
+		end
+	end
+	-- an error now: as at once (scripts.load reports it, the old one stays)
+	reload(name, source)
+end
+
+local function changed(p, op)
+	if not M.enabled then return end
+	local name = script_of(p)
+	if not name then return end
+	if op == "delete" then
+		cancel(name)
+		scripts.errors[name] = nil		-- (gone with its file)
+		if scripts.is_loaded(name) then
+			scripts.unload(name)
+			show(name, "unloaded")
+		end
+		return
+	end
+	if M.Sync > 0 and beat_moves() then
+		wait(name, p)
+	else
+		cancel(name)
+		reload(name)
+	end
+end
 M.changed = changed
+
+function M.sync(beats, bpm)
+	M.Sync = beats or 4
+	if bpm then
+		tempo.set_bpm(bpm)
+		tempo.start()
+	end
+	return M.Sync
+end
 
 function M.poll()
 	local op = native.md_fs_changed(path, 256)
@@ -95,7 +172,8 @@ end
 
 function M.configure(cfg)
 	M.enabled = cfg.lua.live_reload
+	M.Sync = cfg.lua.live_sync
 end
-require("config").on_change("lua.live_reload", M.configure)
+require("config").on_change({ "lua.live_reload", "lua.live_sync" }, M.configure)
 
 return M

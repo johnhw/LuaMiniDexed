@@ -255,6 +255,7 @@ lua = {
 	scripts = true,                -- load SD:/lua/scripts/*.lua at boot
 	script_sysex = true,           -- accept scripts over MIDI SysEx (tools/lua-sysex.py)
 	live_reload = true,            -- load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)
+	live_sync = 0,                 -- 0 to 64; beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once
 	script_sysex_network = false,  -- also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card
 	restore_modules = false,       -- at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)
 	late_note = 100,               -- 0 to 10000; ms a note on may wait while Lua is busy; later, it is skipped; 0: never

@@ -15,6 +15,13 @@
 -- one comes back the same way. Each error lights the fault LED, is logged
 -- and is kept in M.errors[name] until the script loads.
 --
+-- The last good version of each script on the card is kept beside it, as
+-- NAME.lua.bak: load_file writes it after the script loads (if it is not
+-- the same already), and a store over SysEx too. When NAME.lua fails and
+-- leaves nothing of that name running (at boot, say, after a broken
+-- version was sent), load_file loads the .bak instead: the fault LED and
+-- M.errors still tell of the failure. delete removes both.
+--
 --   -- SD:/lua/scripts/transpose.lua
 --   local hooks = require "hooks"
 --   hooks.on("midi.note_on", function(ch, note, vel, msg)
@@ -29,7 +36,8 @@
 -- skipped. The console command "script" lists, loads and unloads them.
 --
 --   scripts.load(name, source)    load (or replace) a script from a string
---   scripts.load_file(name)       ... from M.Dir .. "/" .. name .. ".lua"
+--   scripts.load_file(name [, source])  ... from M.Dir .. "/" .. name .. ".lua"
+--                                 (source: as read from it already)
 --   scripts.unload(name)
 --   scripts.store(name, source)   write it to M.Dir; scripts.delete(name)
 --   scripts.load_all()            every script in M.Dir
@@ -257,11 +265,38 @@ local function path_of(name)
 	return M.Dir .. "/" .. name .. ".lua"
 end
 
-function M.load_file(name)
+local function bak_of(name)
+	return path_of(name) .. ".bak"
+end
+
+-- NAME.lua.bak := source, unless it is that already
+local function keep_good(name, source)
+	if datafile.read(bak_of(name)) == source then return end
+	local ok, err = datafile.write(bak_of(name), source)
+	if not ok then log("%s: %s not written: %s", name, bak_of(name), tostring(err)) end
+end
+
+function M.load_file(name, source)
 	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
-	local source, err = datafile.read(path_of(name))
-	if not source then return nil, err end
-	return M.load(name, source, path_of(name))
+	local err
+	if not source then
+		source, err = datafile.read(path_of(name))
+		if not source then return nil, err end
+	end
+	local ok
+	ok, err = M.load(name, source, path_of(name))
+	if ok then
+		keep_good(name, source)
+		return true
+	end
+	if not loaded[name] then
+		local good = datafile.read(bak_of(name))
+		if good and good ~= source and M.load(name, good, bak_of(name)) then
+			log("%s: the last good version (%s) is loaded instead", name, bak_of(name))
+			M.errors[name] = tostring(err)	-- (still: the file is broken)
+		end
+	end
+	return nil, err
 end
 
 -- The names of the scripts in M.Dir, sorted
@@ -306,6 +341,7 @@ end
 function M.delete(name)
 	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
 	M.errors[name] = nil
+	os.remove(bak_of(name))
 	return os.remove(path_of(name))
 end
 
@@ -403,7 +439,10 @@ local function finish(data, n)
 	end
 	local source = ffi.string(t.buf, t.size)
 	if not M.load(t.name, source, "SysEx") then return St.lua_error end
-	if t.store and not M.store(t.name, source) then return St.store_failed end
+	if t.store then
+		if not M.store(t.name, source) then return St.store_failed end
+		keep_good(t.name, source)
+	end
 	return St.ok
 end
 
