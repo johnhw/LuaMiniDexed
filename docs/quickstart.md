@@ -141,7 +141,8 @@ performance `.ini`. Then copy them to the new card.
 - **A setting has a mistake:** MiniDexed logs it and uses the default. If
   `minidexed.lua` has a syntax error, it uses the last copy that worked
   (`minidexed.last-good.lua`).
-- **A script misbehaves:** send MIDI System Reset to silence everything and
+- **A script misbehaves, or there is no sound:** send MIDI System Reset to
+  silence the notes, unmute, put the master volume back to its setting and
   put the scripts back as at boot (one loaded over SysEx goes), or All Notes
   Off just to silence it. A full reset in safe mode (no user scripts) is
   `tools/lua-sysex.py reset --safe`, or holding the reset button, if one is

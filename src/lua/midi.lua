@@ -31,7 +31,8 @@
 -- Panic messages are handled before any script sees them, so that they
 -- always work: All Sound Off (CC 120), Reset All Controllers (CC 121) and
 -- All Notes Off (CC 123) on their channel, and System Reset (FF) for every
--- TG; System Reset also cancels every timed task (sched.lua, tempo.lua),
+-- TG; System Reset also unmutes, puts the master volume back to its
+-- setting (sound.master_volume), cancels every timed task (sched.lua, tempo.lua),
 -- stops every curve (curves.lua), clears the modulation (modmatrix.lua) and
 -- puts the scripts back as at boot (scripts.reset): M.ResetSteps, a list
 -- modules may add to. Scripts then get the midi.panic hook (to clear their
@@ -696,6 +697,9 @@ local fault			-- fault.lua, required when first needed
 M.ResetSteps = {
 	{ "unmute", function()		-- muted (actions.lua): heard again
 		if S.muted() then S.mute(false) end
+	end },
+	{ "master volume", function()	-- moved (a CC 7, OSC, a script): the
+		S.set_master_volume(require("config").get("sound.master_volume"))	-- setting
 	end },
 	"modules",		-- each module's reset (hooks.on_release): the
 				-- scheduler's tasks, curves, routes, ...

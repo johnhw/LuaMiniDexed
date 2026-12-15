@@ -1053,7 +1053,8 @@ A broken script can't take the instrument down:
   speed, and is trusted not to hang, can set `scripts.Compile = true` in
   `SD:/lua/startup.lua` (or `modules = { scripts = { Compile = true } }` in the settings).
 - **All Notes Off and System Reset** always work, because they are handled before any
-  script sees them. System Reset also cancels all scheduled tasks and curves, and puts
+  script sees them. System Reset also unmutes, puts the master volume back to its
+  setting (`sound.master_volume`), cancels all scheduled tasks and curves, and puts
   the scripts back as they were at boot: every script is unloaded, and those in
   `SD:/lua/scripts/` are loaded again. So a script loaded over SysEx or from the console
   that misbehaves goes. The steps it takes are a list, `midi.ResetSteps`; each runs on

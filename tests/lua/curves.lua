@@ -135,9 +135,13 @@ function M.run(log)
 	local loop = curves.play { target = "cutoff", tg = 1, loop = true,
 				   points = { { 0, 0 }, { 100, 99 }, { 200, 0 } } }
 	wait_curve(loop, 50)
+	local synth = require "synth"
+	synth.set_master_volume(0)		-- silent (a CC 7, OSC): a trap
 	native.md_midi_inject("umidi1", ffi.new("uint8_t[1]", 0xFF), 1, 0)
 	require("events").drain()
 	check(loop and curves.state(loop) == nil, "System Reset stops a curve")
+	check(synth.master_volume() == require("config").get("sound.master_volume"),
+	      "System Reset: the master volume's setting again")
 	check(near(curves.applied("cutoff", 1), curves.setting("cutoff", 1), 1e-3),
 	      "System Reset: the setting again")
 
