@@ -38,8 +38,9 @@
 --   depth    how far the source at 1 moves the target, in the target's
 --            own units, as a performance file has them (cutoff 0-99:
 --            depth 40 opens it by 40); negative: the other way; default 1
---   tg       the TG (1-8), a list { 1, 2 }, or nil: every TG (per-TG
---            targets, unless the target's name says)
+--   tg       the TG, a list { 1, 2 }, or nil: every TG (per-TG
+--            targets, unless the target's name says). TGs past the TG
+--            count are left out (a performance for 16 TGs on a Pi 3)
 --   channel  the channel (1-16) the controller or note comes from; nil: any
 --
 -- An LFO: { shape = "sine", rate = 2 } (Hz), or { shape = "triangle",
@@ -310,12 +311,14 @@ local function route_keys(r)
 	elseif type(tgs) ~= "table" then
 		return nil, "tg: a number, a list or nil"
 	end
+	-- a TG past the TG count is left out: a performance made for more TGs
+	-- plays on a Pi with fewer, as its own TGs past the count are
 	local list = {}
 	for _, n in ipairs(tgs) do
-		if type(n) ~= "number" or n < 1 or n > native.md_tg_count() then
+		if type(n) ~= "number" or n < 1 or n ~= math.floor(n) then
 			return nil, "no TG " .. tostring(n)
 		end
-		list[#list + 1] = { t.name .. "@" .. n, t, n }
+		if n <= native.md_tg_count() then list[#list + 1] = { t.name .. "@" .. n, t, n } end
 	end
 	return list
 end

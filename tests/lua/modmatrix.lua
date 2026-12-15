@@ -103,7 +103,7 @@ function M.run(log)
 			{ source = "no such", target = "cutoff" },
 			{ source = "lfo1", target = "nowhere" },
 			{ source = "cc130", target = "pan" },
-			{ source = "lfo1", target = "pan", tg = 99 },
+			{ source = "lfo1", target = "pan", tg = 0 },
 			{ source = "lfo1", target = "pan", channel = 0 },
 			{ source = "lfo1", target = "mono", tg = 1 },
 			{ source = "lfo1", target = "tg1.pan", tg = 1 },
@@ -113,6 +113,12 @@ function M.run(log)
 	check(#warnings == 9, ("9 warnings (%d)"):format(#warnings))
 	for _, w in ipairs(warnings) do h:add(w) end
 	check(#modmatrix.routes() == 1, "the good route stays")
+
+	-- a TG past the TG count is left out, not an error (a performance made
+	-- for more TGs than this Pi has)
+	warnings = modmatrix.set { routes = { { source = "lfo1", target = "pan", tg = { 1, 99 } } } }
+	check(#warnings == 0 and #modmatrix.routes() == 1 and #modmatrix.targets() == 1,
+	      "past the TG count: left out")
 
 	-- a script's route, apart from the performance's
 	hooks.owner = "myscript"
