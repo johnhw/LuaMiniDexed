@@ -167,6 +167,10 @@ Each tool has its usage at the top of the file.
     `configlua`, `patch`, `perf` (it saves each performance at both TG counts) and
     `voiceguard`. With the card's own voice banks (not `-t`'s), `voices` differs too.
     These tests should still report no failed checks.
+- **MIDI fuzz:** `tests/hw/midifuzz.py -t SECONDS` sends random and malformed MIDI to
+  the serial MIDI parser through the telnet console. The mix leans on the operator
+  waves' SysEx. It passes if nothing is dropped or caught as a fault, the console
+  stays up, and channel 1 sounds after a full reset over MIDI.
 - **The trace tests:** run the `tests/cmd/*.cmd` files with `run FILE` (smoke, queue, midi,
   parse, ui, menu, perf) and compare their traces with the expected outputs.
   - Any difference is real-hardware behaviour, such as timing or the SD card, and needs a
