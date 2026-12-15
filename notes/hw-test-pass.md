@@ -249,3 +249,36 @@ A short pass, not a soak (G1 had just run). Kernel 80FD5C56 on the Pi 4.
   performance loads, the menus by events and encoder (LCD trace as QEMU's).
 - **F1** `tests/hw/load.sh`: 16 TGs × 32 notes, every effect: longest chunk 1247 µs of
   2666 (47%); LOAD TEST PASSED. Faults empty throughout.
+
+## Release check (2026-12-15, c8bab37 on main, after merging waveforms)
+
+QEMU suite: ALL PASSED (6 min 43 s). `test config`'s hash changed only by the five
+settings added since it was set (checked: without them, the old hash). Host tests: all hold,
+the waves, tx81z and logwaves ones run in the build clone (they need Synth_Dexed). Kernel
+build 6CC24B65 on the Pi 4.
+
+- **A1** Boot: Lua main at 0.73 s, the performance applied at 0.97 s, the network at 10.0 s.
+  The one warning is FTP's default password (intended). JIT on, faults empty.
+- **A2/A3** 32 of 38 match QEMU (smoke, queue, learn, waves, wavetables, opstore, opext
+  ... included). The six that differ depend on the card, as before (`config`,
+  `configlua`, `voices`, `voiceguard`, `patch`, `perffile`, the renamed `perf`); each
+  passes its own checks. `settings` matched but was counted as failed: it raises an
+  error on purpose, and run-hw.sh's list of such tests lacked it (fixed).
+- **F1** `tests/hw/load.sh`, 16 TGs x 32 notes, every effect: longest chunk 1382 us of
+  2666 (52%, plate); Dattorro 1234 us, and with its tank modulation at 8 and low cut on
+  1232 us: the ambient extras cost nothing measurable. LOAD TEST PASSED. (The new step
+  sets them on the `dattorro` effect.)
+- **MIDI learn over serial MIDI (COM3):** learn mode on TG1 Cutoff, CC21 learnt; on
+  Resonance, CC21 (mapped) and CC22 (free) moved together: CC22 learnt, CC21 left as
+  it was; with learn mode off CC21 = 64 set the cutoff to 50, CC22 = 127 the resonance
+  to 99. Mappings forgotten and `midi-learn.lua` removed afterwards.
+- **B5** A script (transpose.lua) loaded and unloaded by its SysEx messages, given as
+  from ttyS1 by the console's `sysex` (COM3 had stopped answering, below): its three
+  hooks and menu item there, then gone; faults empty.
+- **B7/C5** 12 voices down with sustain: System Reset (FF) leaves none; CC 120 none; a
+  full reset is done in 0.34 s and notes play after it.
+- **E1** Every performance on the card (376 in 8 banks, the card's broken test files
+  skipped) loaded in 30 s, no faults; longest load 120 ms.
+- **Host side:** the Debug Probe's COM3 stopped opening (Windows' driver hung in a
+  serial bridge's write; the process could not be killed). It needs unplugging; serial
+  MIDI had worked before (notes, CCs and learn above).

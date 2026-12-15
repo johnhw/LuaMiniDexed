@@ -60,6 +60,11 @@ local steps = {
 	end },
 	{ "all notes on, plate reverb", 6000, function() keys(true) end },
 	{ "all notes held, dattorro reverb", 6000, function() fx.set("reverb", "type", "dattorro") end },
+	{ "dattorro tank mod and low cut", 6000, function()	-- its ambient extras: the most it costs
+		for p, v in pairs { tank_modulation = 8, low_cut = 200 } do
+			if fx.set("dattorro", p, v) == nil then rec("fx.set dattorro.%s failed", p) end
+		end
+	end },
 	{ "all notes struck again", 4000, function() keys(false); keys(true) end },
 	{ "all released (tails)", 4000, function() keys(false) end },
 }
