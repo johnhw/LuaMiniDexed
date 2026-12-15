@@ -82,10 +82,12 @@ def main():
 	ap.add_argument("--port", type=int, default=8000)
 	ap.add_argument("--wait", type=float, default=0.5, help="s to wait for answers")
 	ap.add_argument("--delay", type=float, default=0.1, help="s between messages")
-	ap.add_argument("words", nargs="+")
+	ap.add_argument("words", nargs=argparse.REMAINDER, help="ADDRESS [ARG...] [, ADDRESS ...] (after the options)")
 	a = ap.parse_args()
 	if not a.ip:
 		ap.error("--ip or $MINIDEXED_IP")
+	if not a.words:
+		ap.error("no message")
 
 	msgs, cur = [], []
 	for w in a.words + [","]:
