@@ -62,6 +62,7 @@ local function changed(p, op)
 	local name = script_of(p)
 	if not name then return end
 	if op == "delete" then
+		scripts.errors[name] = nil		-- (gone with its file)
 		if scripts.is_loaded(name) then
 			scripts.unload(name)
 			show(name, "unloaded")

@@ -480,7 +480,7 @@ commands.script = { function(args)
 	if what == nil or what == "list" then
 		log("scripts loaded: %s", table.concat(scripts.list(), " "))
 		log("scripts on SD: %s", table.concat(scripts.files(), " "))
-		for n, err in pairs(scripts.errors) do log("%s: %s", n, err) end
+		for n, err in pairs(scripts.errors) do log("%s: %s", n, err:match("^[^\n]*")) end
 		return
 	elseif what == "status" and name then
 		-- one line, for tools/live.py

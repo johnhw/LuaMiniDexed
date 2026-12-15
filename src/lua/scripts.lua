@@ -305,6 +305,7 @@ end
 
 function M.delete(name)
 	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+	M.errors[name] = nil
 	return os.remove(path_of(name))
 end
 
