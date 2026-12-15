@@ -678,7 +678,7 @@ script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO. `modmatrix.set(
 the performance's matrix. Saving a performance saves the settings, not the modulated
 values. A change made while a route moves a target (from the menu or a CC) becomes its
 new setting. A MIDI System Reset clears the matrix until a performance sets it again.
-Each curve target in use takes a curve slot (16 in all, shared with `curves`). The
+Each curve target in use takes a curve slot (64 in all, shared with `curves`). The
 console's `mod` command lists the routes and what they move, and can add, set and clear
 them.
 
