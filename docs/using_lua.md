@@ -118,6 +118,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `performance.save` | `perf, extra`: put your own data in `extra` | |
 | `tick` | `now_us`: every pass of the main loop. Keep it short. | |
 | `tempo.start`, `tempo.stop`, `tempo.continue` | none: the transport (MIDI or `tempo.start()`) | |
+| `osc.message` | `address, args, msg`: an OSC message, before `osc.map` and the built-in addresses | Used up |
 | `file.changed` | `path, op`: a file written (`"write"`) or deleted (`"delete"`) over FTP | |
 
 A script may run hook points of its own (`hooks.run("myscript.step", n)`), for other

@@ -409,7 +409,20 @@ extern "C"
 	X (void, md_net_syslog, (uint32_t nServer, unsigned nPort)) \
 	/* The console over telnet (net/telnet.h) on nPort; 1 if it listens */ \
 	X (int, md_net_telnet, (unsigned nPort)) \
-	X (void, md_net_ready, (int bInit, int bReady))
+	X (void, md_net_ready, (int bInit, int bReady)) \
+	/* UDP for Lua (lua/osc.lua, any protocol a script speaks): a socket */ \
+	/* bound to nPort, read without waiting (from the main loop). It */ \
+	/* outlives a Lua restart: opening a port open already gives its */ \
+	/* handle again. -1: no network yet, the port taken, no socket free */ \
+	X (int, md_udp_open, (unsigned nPort)) \
+	/* The next datagram: its length (0: none waiting; < 0: an error), */ \
+	/* its sender's address (as md_net_ip) and port */ \
+	X (int, md_udp_recv, (int nHandle, uint8_t *pBuffer, unsigned nSize, \
+			      uint32_t *pIP, uint16_t *pPort)) \
+	/* Sends a datagram from the socket's port: its length, < 0: an error */ \
+	X (int, md_udp_send, (int nHandle, uint32_t nIP, unsigned nPort, \
+			      const uint8_t *pData, unsigned nLength)) \
+	X (void, md_udp_close, (int nHandle))
 
 // The functions only tests and the console's debug commands use: Lua has
 // them apart, as native.test (lua/native.lua)

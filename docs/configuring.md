@@ -363,6 +363,7 @@ its own switch, so you can run only what you need:
 | `network.telnet` | off | the console, port `network.telnet_port` (23) |
 | `network.rtp_midi` | on | RTP-MIDI (AppleMIDI), UDP 5004-5005 |
 | `network.udp_midi` | off | MIDI over UDP, port `network.udp_midi_port` (1999) |
+| `network.osc` | off | Open Sound Control, UDP port `network.osc_port` (8000) |
 | `network.syslog` | off | sends the log to `network.syslog_server` |
 | `network.mdns` | on | announces the services as `HOSTNAME.local` |
 
@@ -374,6 +375,49 @@ closes. `network.telnet_port` changes the port (23).
 FTP's user and password are `admin` and `admin` until you set `network.ftp_user` and
 `network.ftp_password`; the log warns while the password is the default. FTP sends them
 unencrypted, so it too is for a network you trust.
+
+### OSC
+
+With `network.osc = true`, MiniDexed takes Open Sound Control on UDP port 8000, from a
+control surface (TouchOSC, Open Stage Control), a live-coding system or any program. The
+addresses follow the names used everywhere else:
+
+| Address | Arguments | Does |
+|---|---|---|
+| `/midi/note` | `ch note [vel]` | a note on (velocity 100 if left out; 0: note off) |
+| `/midi/note_off` | `ch note` | a note off |
+| `/midi/cc` | `ch cc value` | a control change |
+| `/midi/program` | `ch program` | a program change (0-127) |
+| `/midi/bend` | `ch value` | pitch bend: a float -1 to 1, or an int -8192 to 8191 |
+| `/midi/aftertouch`, `/midi/poly_aftertouch` | `ch [note] value` | pressure |
+| `/midi/raw` | bytes, or an OSC MIDI argument | any MIDI message |
+| `/tg/1/cutoff` | `value` | a TG's setting or voice parameter, in its own units (`/tg/2/op3/level`, `/tg/all/...`) |
+| `/param/reverb/size` | `value` | any other parameter (effects, `master_volume`) |
+| `.../norm` | `0-1` | either, as 0-1 over the parameter's range (`/tg/1/cutoff/norm`) |
+| `/action/panic`, `/action/perf/3` | `[press]` | an action, as a button runs it (a 0 does nothing) |
+| `/tempo/bpm`, `/tempo/start`, `/tempo/stop` | `[bpm]` | the tempo and transport |
+| `/get/tg/1/cutoff`, `/get/param/...` | | answered with the value |
+| `/ping` | | answered with `/pong` |
+
+Channels are 1-16. A MIDI value sent as a float is 0-1, as a fader sends it, and as an int
+MIDI's own 0-127, so either kind of controller works. Notes and controllers arrive as MIDI
+from the device `osc`, so MIDI learn, the CC map, the modulation matrix and scripts' hooks
+see them like any other MIDI. Answers go back to the sender's address and port, or to
+`network.osc_reply_port` if set (TouchOSC listens on 9000). A bundle's messages run as
+they arrive, and its time tag is ignored.
+
+To give a control surface's own addresses a meaning, map them in a script:
+
+```lua
+local osc = require "osc"
+osc.map["/1/fader1"] = { target = "tg1.cutoff", norm = true }  -- 0-1 over the range
+osc.map["/1/rotary1"] = { cc = 74 }                              -- CC 74, channel 1
+osc.map["/1/push1"] = { note = 60 }                              -- held: on; let go: off
+osc.map["/1/push2"] = { action = "perf:2" }
+```
+
+`tools/osc.py --ip HOST /tg/1/cutoff 70` sends a message from a computer. OSC can change
+anything, so like the console it is for a network you trust.
 
 Network MIDI (RTP-MIDI, UDP) plays and sets anything a MIDI cable can, but scripts sent
 over SysEx (`tools/lua-sysex.py`) and its reboot command are refused from it: a script is

@@ -9,6 +9,10 @@
 --   actions.register(name, fn)   adds or replaces one: fn(amount, steps, arg)
 --                                (scripts.lua removes a script's own)
 --   actions.list()               the names, sorted
+--   actions.set(path, value [, step])
+--                                what set:PATH does (below), for scripts
+--                                (osc.lua): value, or the value now plus
+--                                step; true, or nil and why
 --
 -- Built in (amount: its default):
 --   mute, mute_on, mute_off      the output (a full reset or System Reset
@@ -144,11 +148,13 @@ local function set_value(_, steps, arg)
 		print(("set: %s: %s is not a number"):format(path, text))
 		return
 	end
+	local ok, why = M.set(path, value, step or nil)
+	if not ok then print("set: " .. why) end
+end
+
+function M.set(path, value, step)
 	local t, why = require("targets").find(path)	-- (targets.lua: the names)
-	if not t then
-		print("set: " .. why)
-		return
-	end
+	if not t then return nil, why end
 	-- the TGs: "tgN.path" one, "all.path" or "path" every one; one call
 	-- for a target that is not a TG's. A TG setting in the performance
 	-- file's form ("voice=5", "channel=omni"); a control as its CC sets
@@ -169,11 +175,11 @@ local function set_value(_, steps, arg)
 		end
 		if v ~= nil then ok, err = t.set(tg or nil, v) end
 		if not ok then
-			print(("set: %s"):format(err or t.name .. ": a number, set with ="))
-			return
+			return nil, err or t.name .. ": a number, set with ="
 		end
 	end
 	require("synth").parameter_changed()
+	return true
 end
 
 local function select_performance(n)

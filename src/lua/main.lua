@@ -55,6 +55,7 @@ local sched = require "sched"
 local tempo = require "tempo"
 local modmatrix = require "modmatrix"
 local live = require "live"
+local osc = require "osc"
 
 local M = {}
 
@@ -181,6 +182,7 @@ M.boot = {
 		-- a performance applied, after M.NetworkDelay ms.
 		local native = require "native"
 		local started = false
+		osc.configure(cfg)		-- (it opens its port once the network is up)
 		local function start()
 			if started then return end
 			if native.md_usb_started() == 0 then
@@ -290,6 +292,7 @@ M.tasks = {
 	{ "menu", function() menu.tick() end, wait = true },
 	{ "net", function() net.tick() end, wait = true },
 	{ "live", function() live.poll() end, wait = true },	-- scripts sent over FTP (live.lua)
+	{ "osc", function() osc.poll() end, wait = true },	-- OSC over UDP (osc.lua)
 	{ "console", function() console.poll() end, wait = true },
 	{ "display", function() display.flush() end },	-- a write that waited for the display
 }

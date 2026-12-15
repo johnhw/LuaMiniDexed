@@ -932,6 +932,11 @@ void md_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
 
 #ifdef ARM_ALLOW_MULTI_CORE
 
+#include <circle/net/socket.h>
+#include <circle/net/in.h>
+#include <circle/net/ipaddress.h>
+#include <circle/net/netsubsystem.h>
+
 int md_net_start (const char *pType, const char *pHostname, uint32_t nIP, uint32_t nMask,
 		  uint32_t nGateway, uint32_t nDNS, const char *pFirmwarePath,
 		  const char *pWPAConfig)
@@ -995,6 +1000,99 @@ void md_net_test_link (int nState)
 	if (s_pSynth != 0) s_pSynth->GetNetwork ()->TestLink (nState);
 }
 
+// UDP for Lua: a few sockets, each bound to a port. ReceiveFrom and SendTo
+// with MSG_DONTWAIT neither wait nor yield, so the main loop calls them.
+static const unsigned UDPSockets = 4;
+static struct { CSocket *pSocket; unsigned nPort; } s_UDP[UDPSockets];
+
+static CSocket *UDPSocket (int nHandle)
+{
+	return nHandle >= 0 && nHandle < (int) UDPSockets ? s_UDP[nHandle].pSocket : 0;
+}
+
+int md_udp_open (unsigned nPort)
+{
+	CNetSubSystem *pNet = CNetSubSystem::Get ();
+	if (pNet == 0 || nPort == 0 || nPort > 65535)
+	{
+		return -1;
+	}
+	int nFree = -1;
+	for (unsigned i = 0; i < UDPSockets; i++)
+	{
+		if (s_UDP[i].pSocket != 0 && s_UDP[i].nPort == nPort)
+		{
+			return i;
+		}
+		if (s_UDP[i].pSocket == 0 && nFree < 0)
+		{
+			nFree = i;
+		}
+	}
+	if (nFree < 0)
+	{
+		return -1;
+	}
+	CSocket *pSocket = new CSocket (pNet, IPPROTO_UDP);
+	if (pSocket == 0)
+	{
+		return -1;
+	}
+	if (pSocket->Bind ((u16) nPort) != 0)
+	{
+		delete pSocket;
+		return -1;
+	}
+	s_UDP[nFree].pSocket = pSocket;
+	s_UDP[nFree].nPort = nPort;
+	return nFree;
+}
+
+int md_udp_recv (int nHandle, uint8_t *pBuffer, unsigned nSize, uint32_t *pIP, uint16_t *pPort)
+{
+	CSocket *pSocket = UDPSocket (nHandle);
+	if (pSocket == 0 || pBuffer == 0)
+	{
+		return -1;
+	}
+	CIPAddress Sender;
+	u16 nPort = 0;
+	int nResult = pSocket->ReceiveFrom (pBuffer, nSize, MSG_DONTWAIT, &Sender, &nPort);
+	if (nResult > 0)
+	{
+		if (pIP != 0)
+		{
+			memcpy (pIP, Sender.Get (), 4);
+		}
+		if (pPort != 0)
+		{
+			*pPort = nPort;
+		}
+	}
+	return nResult;
+}
+
+int md_udp_send (int nHandle, uint32_t nIP, unsigned nPort, const uint8_t *pData, unsigned nLength)
+{
+	CSocket *pSocket = UDPSocket (nHandle);
+	if (pSocket == 0 || pData == 0 || nPort == 0 || nPort > 65535)
+	{
+		return -1;
+	}
+	CIPAddress To (nIP);
+	return pSocket->SendTo (pData, nLength, MSG_DONTWAIT, To, (u16) nPort);
+}
+
+void md_udp_close (int nHandle)
+{
+	CSocket *pSocket = UDPSocket (nHandle);
+	if (pSocket != 0)
+	{
+		delete pSocket;
+		s_UDP[nHandle].pSocket = 0;
+	}
+}
+
 #else
 
 int md_net_start (const char *, const char *, uint32_t, uint32_t, uint32_t, uint32_t,
@@ -1010,6 +1108,10 @@ void md_net_syslog (uint32_t, unsigned)			{ }
 int md_net_telnet (unsigned)				{ return 0; }
 void md_net_ready (int, int)				{ }
 void md_net_test_link (int)				{ }
+int md_udp_open (unsigned)				{ return -1; }
+int md_udp_recv (int, uint8_t *, unsigned, uint32_t *, uint16_t *) { return -1; }
+int md_udp_send (int, uint32_t, unsigned, const uint8_t *, unsigned) { return -1; }
+void md_udp_close (int)					{ }
 
 #endif
 

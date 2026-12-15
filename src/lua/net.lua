@@ -45,6 +45,8 @@ M.Services = {
 	{ name = "telnet", setting = "telnet",
 	  start = function(n) N.md_net_telnet(n.telnet_port) end,	-- the console (console.lua)
 	  mdns = { type = "_telnet._tcp", port_setting = "telnet_port", text = "app=MiniDexed" } },
+	-- OSC: osc.lua opens its port itself (again after a Lua restart)
+	{ name = "OSC", setting = "osc", mdns = { type = "_osc._udp", port_setting = "osc_port" } },
 	{ name = "syslog", setting = "syslog", start = function(n)
 		local server = ip_u32(n.syslog_server)
 		if server == 0 then return nil, "network.syslog_server not set" end
