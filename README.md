@@ -20,7 +20,7 @@ This version supports up to **32 tone generators on a Pi 4 or 5**, with up to 32
 
 **Sound**
 
-- **Effects:** an alternative Dattorro reverb, a feedback delay, chorus and a five-band EQ, alongside the original plate reverb and compressor. Every effect parameter is in real units (ms, Hz, dB). The settings hold the defaults, each performance can override them, and the effects can be reordered and rerouted.
+- **Effects:** an alternative Dattorro reverb (with tank modulation, a low cut and freeze, for long ambient tails), a feedback delay, chorus and a five-band EQ, alongside the original plate reverb and compressor. Every effect parameter is in real units (ms, Hz, dB). The settings hold the defaults, each performance can override them, and the effects can be reordered and rerouted.
 - **Delays per TG and per note:** each TG can be delayed by 0-200 ms (to the nearest sample), to layer it just behind another. Scripts can also play single notes late, at sample accuracy (echoes, strums, flams).
 - **Per-note gain and pitch:** scripts can give each note its own level and pitch offset (poly aftertouch, per-note bends, "analogue" drift).
 - **Response curves:** velocity and each controller (mod wheel, foot, breath, aftertouch) go through a curve per TG: soft, hard, S-curve, or your own points.

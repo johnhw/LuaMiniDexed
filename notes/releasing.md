@@ -7,7 +7,7 @@ filesystem (default `~/build/MiniDexed`), as for hardware testing.
 
 ## 1. Before tagging
 
-All of these must pass on the commit to be released (the head of the branch being released, BRANCH below: now `waveforms`):
+All of these must pass on the commit to be released (the head of the branch being released, BRANCH below: now `main`):
 
 1. **The QEMU suite:**
    ```
@@ -15,8 +15,10 @@ All of these must pass on the commit to be released (the head of the branch bein
    cd ~/build/MiniDexed-qemu && qemu/build.sh && qemu/make-sd.sh && tests/run-all.sh
    ```
    It must end with `ALL PASSED`.
-2. **The host tests:** `for t in tests/host/*.sh; do bash $t; done`. The schema must be
-   current (`tools/schema.json`, which `ini2lua.py` reads).
+2. **The host tests:** `for t in tests/host/*.sh tests/host/*/*.sh; do bash $t; done`,
+   run in the QEMU build clone: the waves, tx81z and logwaves tests need the Synth_Dexed
+   submodule, which is checked out only there (elsewhere they print "skipped"). The schema
+   must be current (`tools/schema.json`, which `ini2lua.py` reads).
 3. **The real hardware** (`notes/hw-test-pass.md` for the rules):
    1. Put the kernel on the Pi with `tools/deploy.py kernel`.
    2. Put the current in-kernel tests on the card:
