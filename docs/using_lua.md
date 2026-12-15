@@ -532,26 +532,33 @@ local curves = require "curves"
 
 -- Sweep TG 1's filter up and down every two seconds
 local slot = curves.play {
-  target = "cutoff", tg = 1,
-  points = { { 0, 0.2 }, { 1000, 0.9 }, { 2000, 0.2 } },   -- { ms, value 0..1 }
+  target = "tg1.cutoff",
+  points = { { 0, 20 }, { 1000, 90 }, { 2000, 20 } },     -- { ms, value }
   interp = "cubic", loop = true,
 }
 -- curves.stop(slot) puts the setting back
 ```
 
-The targets are:
+Targets have the same names and units everywhere: in a performance file, a CC map,
+MIDI learn, a curve and a modulation route. A curve can move the targets that have an
+audio-rate form:
 
-- per TG: `cutoff`, `resonance`, `volume`, `pan`, `reverb_send`, `delay_send`,
-  `pitch_bend` and `detune` (the TG settings of the same names);
-- global: `master_volume`, and any effect parameter by its path, in its own units:
-  `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
+- per TG: `cutoff`, `resonance`, `reverb_send`, `delay_send` (0-99), `volume`, `pan`
+  (0-127) and `detune` (cents), the TG settings of the same names; `pitch_bend` (the
+  wheel, -1 to 1) and `op1.amount` to `op6.amount` (a wave's amount moved from the
+  voice's own, -99 to 99). `tg = 2`, or a name such as `"tg2.cutoff"`, picks the TG
+  (default 1);
+- global: `master_volume` (0-127), and any effect parameter by its path, in its own
+  units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
 
 ### Modulation
 
-`modmatrix` connects sources to the same targets. Each target's value is its setting
-plus what every route to it adds, worked out every 5 ms and glided to in the audio
-loop. A performance keeps its matrix as `mod`, so a sound can carry its own LFOs and
-wheel routings:
+`modmatrix` connects sources to targets. Each target's value is its setting plus what
+every route to it adds, worked out every 5 ms. The curve targets above glide there in
+the audio loop. A route can also move any other numeric target: a voice parameter
+(`"op3.level"`, `"voice.feedback"`) or a TG setting (`"portamento.time"`). These are set
+every 5 ms in their own steps, so use them for slow movement. A performance keeps its
+matrix as `mod`, so a sound can carry its own LFOs and wheel routings:
 
 ```lua
 mod = {
@@ -560,10 +567,11 @@ mod = {
     { shape = "sine", rate = 5 },               -- lfo2: 5 Hz
   },
   routes = {
-    { source = "lfo1", target = "cutoff", depth = 0.3, tg = 1 },
+    { source = "lfo1", target = "cutoff", depth = 30, tg = 1 },     -- +-30 of 0-99
     { source = "mod_wheel", target = "detune", depth = 20 },        -- cents, every TG
-    { source = "aftertouch", target = "volume", depth = -0.4, tg = { 2, 3 } },
+    { source = "aftertouch", target = "volume", depth = -50, tg = { 2, 3 } },
     { source = "cc74", target = "delay.level", depth = 0.5, channel = 2 },
+    { source = "lfo2", target = "tg1.op2.level", depth = 10 },      -- a voice parameter
   },
 },
 ```
@@ -571,17 +579,18 @@ mod = {
 | Field | Meaning |
 |---|---|
 | `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `velocity`, `note` (0-1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); a script's source by name (below) |
-| `target` | a curve target (above) |
-| `depth` | how far the source at 1 moves the target, in its units (negative: the other way) |
-| `tg` | a TG, a list of TGs, or left out: every TG |
+| `target` | any numeric target: a curve target (above), a voice parameter, a TG setting; `"tg2.cutoff"` names the TG |
+| `depth` | how far the source at 1 moves the target, in the target's own units (negative: the other way) |
+| `tg` | a TG, a list of TGs, or left out: every TG (unless the target's name gives one) |
 | `channel` | only the controller or notes on this channel (1-16) |
 | LFO | `shape`: `sine`, `triangle`, `saw`, `square`, `random` (a new value each cycle) or `smooth` (a new value each cycle, glided to on a curve: a slow drift); `rate` in Hz, or `beats` a cycle; `phase` 0-1 |
 
 From a script, `modmatrix.route { ... }` adds a route of the script's own (it goes when the
 script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO. `modmatrix.set(m)` sets
-the performance's matrix. Nothing is written to the settings: the menus still show and
-save the settings. A MIDI System Reset clears the matrix until a performance sets it
-again. The matrix uses a curve slot per target (16 in all, shared with `curves`). The
+the performance's matrix. Saving a performance saves the settings, not the modulated
+values. A change made while a route moves a target (from the menu or a CC) becomes its
+new setting. A MIDI System Reset clears the matrix until a performance sets it again.
+Each curve target in use takes a curve slot (16 in all, shared with `curves`). The
 console's `mod` command lists the routes and what they move, and can add, set and clear
 them.
 

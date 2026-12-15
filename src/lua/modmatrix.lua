@@ -17,7 +17,9 @@
 --                             a source's value now (or at time now, us)
 --   modmatrix.clear()         every route and LFO (System Reset does this)
 --   modmatrix.targets()       the targets moved now: { { target, tg, value,
---                             setting }, ... }
+--                             setting }, ... } (in the targets' units)
+--   modmatrix.settle()        the targets moved at control rate back at
+--                             their settings until the next update
 --
 -- A route: { source = "mod_wheel", target = "cutoff", depth = 0.4, tg = 1 }
 --   source   what moves it, 0 to 1 unless said:
@@ -28,14 +30,16 @@
 --              "lfo1" ... (-1 to 1),
 --              a script's source by its name (modmatrix.source), or (from
 --              a script) a function: fn(now) -> value
---   target   what it moves, a target of curves.lua: cutoff, resonance,
---            volume, pan, reverb_send, delay_send (0 to 1), pitch_bend (-1
---            to 1), detune (cents) per TG; master_volume (0 to 1), or an
---            effect parameter ("reverb.level", "chorus.rate") in its own
---            units
---   depth    how far the source at 1 moves the target, in its units
---            (negative: the other way); default 1
---   tg       the TG (1-8), a list { 1, 2 }, or nil: every TG (per-TG targets)
+--   target   what it moves: any numeric target of targets.lua, named as
+--            everywhere else: a TG setting ("cutoff", "portamento.time"),
+--            a voice parameter ("op3.level", "voice.feedback"),
+--            "pitch_bend", "op2.amount", "master_volume", an effect
+--            parameter ("reverb.level"); "tg3.cutoff" names the TG
+--   depth    how far the source at 1 moves the target, in the target's
+--            own units, as a performance file has them (cutoff 0-99:
+--            depth 40 opens it by 40); negative: the other way; default 1
+--   tg       the TG (1-8), a list { 1, 2 }, or nil: every TG (per-TG
+--            targets, unless the target's name says)
 --   channel  the channel (1-16) the controller or note comes from; nil: any
 --
 -- An LFO: { shape = "sine", rate = 2 } (Hz), or { shape = "triangle",
@@ -54,15 +58,18 @@
 --
 -- Each target's value is its setting (as the menus and the performance
 -- have it) plus what every route to it adds, kept to its range. The
--- values are worked out every modmatrix.Interval ms, and each target
--- glides there in the audio loop (a curve of curves.lua for each target),
--- so it does not step. Nothing is written to the settings: saving a
--- performance saves the settings, and the matrix as set. When no route
--- moves a target any more, its setting applies again.
+-- values are worked out every modmatrix.Interval ms. A target with an
+-- audio-rate form (curves.lua: the levels, pan, detune, pitch_bend, the
+-- amounts, the effects' parameters) glides there in the audio loop, on a
+-- curve, so it does not step; at most 16 of those at a time (curves.Slots,
+-- shared with scripts' curves). Any other (a voice parameter, a TG
+-- setting such as portamento.time) is set at each update, in its own
+-- steps. Saving a performance saves the settings, not the modulated
+-- values, and the matrix as set. When no route moves a target any more,
+-- its setting applies again.
 --
 -- A performance keeps its matrix as mod = { lfos = { ... }, routes = {
--- ... } }. Up to 16 targets at a time (curves.Slots, shared with scripts'
--- curves). A route a script made goes when the script is unloaded.
+-- ... } }. A route a script made goes when the script is unloaded.
 
 local hooks = require "hooks"
 local curves = require "curves"
@@ -90,7 +97,9 @@ local Shapes = { sine = true, triangle = true, saw = true, square = true, random
 local perf = nil		-- the performance's matrix, as set (a copy)
 local lfos = {}			-- [n] = { shape, rate or beats, phase, cycle, value }
 local routes = {}		-- every route: { spec, source fn, keys, owner }
-local targets = {}		-- key -> { id, tg, name, tgn, slot, last, sum, times, values }
+local targets = {}		-- key -> { t (targets.find's), tg, name, lo, hi, sum; at audio
+				-- rate: id, arg, scale, slot, last, times, values; else
+				-- base, written }
 local cc = {}			-- [cc] = value 0..1, any channel; cc_ch[ch][cc]
 local cc_ch = {}
 local last = { aftertouch = 0, pitch_bend = 0, velocity = 0, note = 0 }
@@ -270,56 +279,67 @@ end
 
 ---------------------------------------------------------------------------
 -- Targets
+--
+-- A target with an audio-rate form (targets.curve) takes a curve slot
+-- and glides; any other numeric one is set every update (rounded, for
+-- whole numbers), around its setting kept here (base): a change made
+-- meanwhile (a menu, a CC, a performance loaded) is the new setting.
+-- While a performance is saved or loaded, and before one is captured
+-- (M.settle), those targets are back at their settings, so what is saved
+-- is the setting, not the modulated value.
 
-local function key(id, tg) return id * 65536 + tg end
+local targets_mod = require "targets"
 
-local function range(id)		-- (an effect parameter's: none here)
-	local t = curves.TargetInfo[id]
-	if t then return t.min, t.max end
-end
-
--- A route's target keys: { key, id, tg (C++'s), name, tg (1-) }, or nil
--- and the error
+-- A route's targets: { { key, t (targets.find's), tg (1- or nil) }, ... },
+-- or nil and the error
 local function route_keys(r)
-	local name = r.target
-	if type(name) ~= "string" then return nil, "no target" end
-	local id = curves.target_id(name, 1)
-	if not id then return nil, "unknown target: " .. name end
-	local list = {}
-	if not curves.TargetInfo[id].per_tg then
-		local i, t = curves.target_id(name, 1)
-		list[1] = { key(i, t), i, t, name }
-		return list
+	local t, err = targets_mod.find(r.target)
+	if not t then return nil, err end
+	if not t.curve and not (t.min and t.get and t.set) then
+		return nil, r.target .. ": not a number a route can move"
 	end
-	local tgs = r.tg
+	if not t.per_tg then return { { t.path, t } } end
+	local tgs = t.tg
+	if tgs ~= nil and r.tg ~= nil then return nil, r.target .. ": the TG given twice" end
+	if tgs == nil then tgs = r.tg end
 	if tgs == nil or tgs == "all" then
 		tgs = {}
-		for t = 1, native.md_tg_count() do tgs[t] = t end
+		for n = 1, native.md_tg_count() do tgs[n] = n end
 	elseif type(tgs) == "number" then
 		tgs = { tgs }
 	elseif type(tgs) ~= "table" then
 		return nil, "tg: a number, a list or nil"
 	end
-	for _, t in ipairs(tgs) do
-		if type(t) ~= "number" or t < 1 or t > native.md_tg_count() then
-			return nil, "no TG " .. tostring(t)
+	local list = {}
+	for _, n in ipairs(tgs) do
+		if type(n) ~= "number" or n < 1 or n > native.md_tg_count() then
+			return nil, "no TG " .. tostring(n)
 		end
-		local i, e = curves.target_id(name, t)
-		list[#list + 1] = { key(i, e), i, e, name, t }
+		list[#list + 1] = { t.name .. "@" .. n, t, n }
 	end
 	return list
 end
 
--- Starts a glide from the target's last value to v over an interval
-local function glide(t, v)
-	t.times[0], t.times[1] = 0, M.Interval
-	t.values[0], t.values[1] = t.last or v, v
-	native.md_curve_start(t.slot - 1, t.id, t.tg, 1, 0, 2, t.times, t.values)
-	t.last = v
+-- Starts a glide from the target's last value to v (the curve's units)
+-- over an interval
+local function glide(x, v)
+	x.times[0], x.times[1] = 0, M.Interval
+	x.values[0], x.values[1] = x.last or v, v
+	native.md_curve_start(x.slot - 1, x.id, x.arg, 1, 0, 2, x.times, x.values)
+	x.last = v
 end
 
--- The targets the routes name now: new ones get a curve, ones no route
--- names any more give theirs back
+-- A control-rate target back at its setting, unless it was changed
+-- meanwhile (then that is its setting); the next update reads it again
+local function settle(x)
+	if x.written ~= nil and x.base ~= nil and x.t.get(x.tg) == x.written then
+		x.t.set(x.tg, x.base)
+	end
+	x.written, x.base = nil, nil
+end
+
+-- The targets the routes name now: new ones get a curve (if they move at
+-- audio rate), ones no route names any more give theirs back
 local unmoved = 0		-- targets without a curve, as last logged
 local report = nil		-- { first, missed }: logged by the next M.run
 local function rebuild()
@@ -327,23 +347,28 @@ local function rebuild()
 	for _, r in ipairs(routes) do
 		for _, k in ipairs(r.keys) do want[k[1]] = k end
 	end
-	for k, t in pairs(targets) do
+	for k, x in pairs(targets) do
 		if not want[k] then
-			curves.stop(t.slot)		-- the setting applies again
+			if x.slot then curves.stop(x.slot) else settle(x) end	-- the setting applies again
 			targets[k] = nil
 		end
 	end
 	local missed, first = 0, nil
 	for k, w in pairs(want) do
 		if not targets[k] then
-			local slot = curves.claim(M.Owner)
-			if not slot then
+			local t, tg = w[2], w[3]
+			local x = { t = t, tg = tg, name = t.name, sum = 0,
+				    lo = t.min, hi = t.max }
+			if t.curve then
+				x.id, x.arg, x.scale = targets_mod.curve(t, tg)
+				x.slot = curves.claim(M.Owner)
+				x.times, x.values = ffi.new("float[2]"), ffi.new("float[2]")
+			end
+			if t.curve and not x.slot then
 				missed = missed + 1
-				first = first or (w[4] .. (w[5] and (" TG" .. w[5]) or ""))
+				first = first or (t.name .. (tg and (" TG" .. tg) or ""))
 			else
-				targets[k] = { id = w[2], tg = w[3], name = w[4], tgn = w[5], slot = slot,
-					       sum = 0, times = ffi.new("float[2]"),
-					       values = ffi.new("float[2]") }
+				targets[k] = x
 			end
 		end
 	end
@@ -353,6 +378,14 @@ local function rebuild()
 	unmoved = missed
 	hook(#routes > 0)
 	next_due = 0
+end
+
+-- Every control-rate target back at its setting (performance.lua calls
+-- this before it gathers the settings); the next update moves them again
+function M.settle()
+	for _, x in pairs(targets) do
+		if not x.slot then settle(x) end
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -460,9 +493,15 @@ end
 
 function M.targets()
 	local list = {}
-	for _, t in pairs(targets) do
-		list[#list + 1] = { t.name, t.tgn, t.last,
-				    tonumber(native.md_curve_target(t.id, t.tg, 0)) }
+	for _, x in pairs(targets) do
+		local value, setting
+		if x.slot then
+			value = x.last and x.last * x.scale
+			setting = tonumber(native.md_curve_target(x.id, x.arg, 0)) * x.scale
+		else
+			value, setting = x.written, x.base
+		end
+		list[#list + 1] = { x.name, x.tg, value, setting }
 	end
 	table.sort(list, function(a, b)
 		return a[1] < b[1] or (a[1] == b[1] and (a[2] or 0) < (b[2] or 0))
@@ -491,23 +530,38 @@ function M.run(now)
 	if now < next_due then return end
 	next_due = now + M.Interval * 1000
 
-	for _, t in pairs(targets) do t.sum = 0 end
+	for _, x in pairs(targets) do x.sum = 0 end
 	for _, r in ipairs(routes) do
 		local v = r.fn(now) * r.depth
 		for _, k in ipairs(r.keys) do
-			local t = targets[k[1]]
-			if t then t.sum = t.sum + v end
+			local x = targets[k[1]]
+			if x then x.sum = x.sum + v end
 		end
 	end
-	for _, t in pairs(targets) do
-		local setting = tonumber(native.md_curve_target(t.id, t.tg, 0))
-		if setting == setting then		-- (not NaN: a target there is)
-			local v = setting + t.sum
-			local lo, hi = range(t.id)
-			if lo then
-				if v < lo then v = lo elseif v > hi then v = hi end
+	local busy = require("performance").busy()
+	for _, x in pairs(targets) do
+		if x.slot then
+			local setting = tonumber(native.md_curve_target(x.id, x.arg, 0))
+			if setting == setting then		-- (not NaN: a target there is)
+				local v = setting * x.scale + x.sum
+				if x.lo then
+					if v < x.lo then v = x.lo elseif v > x.hi then v = x.hi end
+				end
+				v = v / x.scale
+				if not x.last or abs(v - x.last) > 1e-5 then glide(x, v) end
 			end
-			if not t.last or abs(v - t.last) > 1e-5 then glide(t, v) end
+		elseif busy then
+			settle(x)
+		else
+			local now_v = x.t.get(x.tg)
+			if type(now_v) == "number" then
+				if x.written == nil or now_v ~= x.written then x.base = now_v end
+				local v = x.base + x.sum
+				if x.t.whole then v = floor(v + 0.5) end
+				if v < x.lo then v = x.lo elseif v > x.hi then v = x.hi end
+				if v ~= now_v then x.t.set(x.tg, v) end
+				x.written = x.t.get(x.tg)
+			end
 		end
 	end
 end

@@ -437,6 +437,7 @@ end
 -- the scripts' additions (hooks: performance.save). step, if given, is
 -- called after each TG (to yield).
 local function gather(step)
+	require("modmatrix").settle()	-- (the settings, not the modulated values)
 	local p = { tg = {} }
 	for t = 1, N.md_tg_count() do
 		p.tg[t] = gather_tg(t)

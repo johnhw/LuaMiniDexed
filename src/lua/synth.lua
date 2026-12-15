@@ -742,7 +742,7 @@ function M.set_master_volume(v)
 	N.md_master_volume(clamp(v, 0, 127) / 127)
 end
 function M.master_volume()
-	return math.floor((require("curves").setting("master_volume") or 0) * 127 + 0.5)
+	return math.floor((require("curves").setting("master_volume") or 0) + 0.5)
 end
 
 -- The output muted (actions.lua's mute), or not

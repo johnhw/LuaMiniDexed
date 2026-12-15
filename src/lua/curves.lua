@@ -1,31 +1,37 @@
 -- curves.lua: a parameter follows a curve in the audio loop (src/audio/curves.h).
 --
 --   local slot = curves.play {
---       target = "cutoff", tg = 1,                -- tg: per-TG targets
---       points = { { 0, 0.2 }, { 500, 0.9 }, { 1000, 0.2 } },  -- { ms, value }
+--       target = "cutoff", tg = 1,                -- or target = "tg1.cutoff"
+--       points = { { 0, 20 }, { 500, 90 }, { 1000, 20 } },  -- { ms, value }
 --       interp = "cubic",                         -- "step", "linear", "cubic"
 --       loop = true,                              -- else it holds the last value
 --   }
 --   curves.stop(slot [, keep])   stop it; the setting is applied again
 --                                unless keep
---   curves.state(slot)           "running", "ended" or nil; value; time (ms)
---   curves.setting(target, tg)   the setting, in the curve's range
+--   curves.state(slot)           "running", "ended" or nil; value (a
+--                                claimed slot's: the engine's units); time (ms)
+--   curves.setting(target, tg)   the target's setting
 --   curves.applied(target, tg)   the value applied now (nil if unknown)
 --   curves.eval(points, interp, loop, ms)   a curve's value at a time
 --   curves.release(name), curves.stop_all()
---   curves.target_id(target, tg)  C++'s ids of a target (for modmatrix.lua)
 --   curves.claim(owner)           a free slot, marked as the owner's until
 --                                 stopped (nil if none)
 --
--- Targets and their ranges: cutoff, resonance, volume, pan, reverb_send,
--- delay_send (per TG), master_volume: 0..1; pitch_bend (per TG): -1..1;
--- detune (per TG): cents, -99..99; any effect parameter by its path,
--- "reverb.level", "eq.low_gain", "dattorro.predelay" (fx.lua): in its own
--- units. The curve runs once per audio buffer (a few ms); levels are
--- smoothed within the buffer. It sets the target, not
--- the setting: the menus show the setting, and MIDI or the menus may
--- overwrite the target until the next buffer. A cubic curve passes through
--- the points and may overshoot between them: values are clamped.
+-- A target is named as everywhere else (targets.lua), and its values are
+-- in its own units, as a performance file has them: the TG settings
+-- cutoff, resonance, reverb_send, delay_send (0-99), volume, pan (0-127)
+-- and detune (cents, -99 to 99); pitch_bend (-1 to 1) and op1.amount to
+-- op6.amount (-99 to 99) per TG; master_volume (0-127); any effect
+-- parameter, "reverb.level", "eq.low_gain" (dB), "dattorro.predelay"
+-- (ms). tg (default 1) is the TG of a per-TG target, unless its name
+-- says ("tg2.pan"). Other targets have no audio-rate form: a curve cannot
+-- move them (a modulation route can: modmatrix.lua).
+--
+-- The curve runs once per audio buffer (a few ms); levels are smoothed
+-- within the buffer. It sets the target, not the setting: the menus show
+-- the setting, and MIDI or the menus may overwrite the target until the
+-- next buffer. A cubic curve passes through the points and may overshoot
+-- between them: values are clamped.
 --
 -- Up to 16 curves (slots 1..16) run at a time; play uses a free slot
 -- unless spec.slot is given (that one is replaced). A curve belongs to the
@@ -41,10 +47,10 @@ local M = {}
 M.Slots = 16
 M.MaxPoints = 64
 
--- The targets, from C++ (CCurves::TTarget): M.Targets[name] = id, and
--- M.TargetInfo[id] = { name, min, max, per_tg } (the range in the curve's
--- units; an effect parameter's is its own: nil). M.TargetFX: an effect
--- parameter, tg effect * 256 + parameter.
+-- The engine's targets (CCurves::TTarget), in the engine's units (0 to
+-- 1 for the levels): M.Targets[name] = id, and M.TargetInfo[id] = { name,
+-- min, max, per_tg } (an effect parameter's range is its own: nil).
+-- M.TargetFX: an effect parameter (targets.lua names them).
 M.Targets, M.TargetInfo = {}, {}
 do
 	local info = ffi.new("md_target_info")
@@ -66,34 +72,40 @@ M.Interp = { step = native.constants.CurveStep, linear = native.constants.CurveL
 	     cubic = native.constants.CurveCubic }
 
 local owners = {}		-- [slot] = owner, for the slots Lua started
+local scales = {}		-- [slot] = its target's scale (M.state's values)
 
-local function arrays(points)
+local function arrays(points, scale)
 	local n = #points
 	if n < 1 or n > M.MaxPoints then return nil end
+	scale = scale or 1
 	local times, values = ffi.new("float[?]", n), ffi.new("float[?]", n)
 	for i, p in ipairs(points) do
-		times[i - 1], values[i - 1] = p[1], p[2]
+		times[i - 1], values[i - 1] = p[1], p[2] / scale
 	end
 	return n, times, values
 end
 
--- The target's id and the tg C++ is given (the engine's TG index; an
--- effect parameter's ids), or nil
-local function target_id(target, tg)
-	if type(target) == "number" then return target, (tg or 1) - 1 end
-	if M.Targets[target] then return M.Targets[target], (tg or 1) - 1 end
-	local e, p = tostring(target):match("^([%w_]+)%.([%w_]+)$")
-	local effect, param = require("fx").find(e, p)
-	if param then return M.TargetFX, effect.id * 256 + param.id end
+-- A target (targets.lua's name, and tg for a per-TG one): its curve's
+-- id, the engine's argument and the scale (own units = the curve's *
+-- scale); or nil and why
+local function resolve(target, tg)
+	local t, err = require("targets").find(target)
+	if not t then return nil, err end
+	if not t.curve then
+		return nil, tostring(target) .. ": not moved at audio rate (a modulation route can move it)"
+	end
+	if t.per_tg then
+		tg = t.tg or tg or 1
+		if type(tg) ~= "number" then return nil, "a curve moves one TG" end
+	end
+	return require("targets").curve(t, tg)
 end
-
-M.target_id = target_id
 
 function M.state(slot)
 	local value, time = ffi.new("float[1]"), ffi.new("float[1]")
 	local s = native.md_curve_state(slot - 1, value, time)	-- (C++'s from 0)
 	if s == 0 then return nil end
-	return s == 1 and "running" or "ended", value[0], time[0]
+	return s == 1 and "running" or "ended", value[0] * (scales[slot] or 1), time[0]
 end
 
 local function free_slot()
@@ -104,17 +116,17 @@ end
 
 function M.claim(owner)
 	local slot = free_slot()
-	if slot then owners[slot] = owner end
+	if slot then owners[slot], scales[slot] = owner, nil end
 	return slot
 end
 
 -- Returns the slot, or nil and the error
 function M.play(spec)
-	local target, tg = target_id(spec.target, spec.tg)
-	if not target then return nil, "unknown target: " .. tostring(spec.target) end
+	local target, tg, scale = resolve(spec.target, spec.tg)
+	if not target then return nil, tg end
 	local interp = M.Interp[spec.interp or "linear"]
 	if not interp then return nil, "unknown interpolation: " .. tostring(spec.interp) end
-	local n, times, values = arrays(spec.points or {})
+	local n, times, values = arrays(spec.points or {}, scale)
 	if not n then return nil, ("1 to %d points"):format(M.MaxPoints) end
 	local slot = spec.slot or free_slot()
 	if not slot then return nil, "no free curve" end
@@ -122,7 +134,7 @@ function M.play(spec)
 				 n, times, values) == 0 then
 		return nil, "bad curve (times from 0, ascending; numbers)"
 	end
-	owners[slot] = hooks.owner_now() or false
+	owners[slot], scales[slot] = hooks.owner_now() or false, scale
 	return slot
 end
 
@@ -148,15 +160,15 @@ local function number(v)
 	return v == v and v or nil		-- NAN: nil
 end
 
-function M.setting(target, tg)
-	local id, t = target_id(target, tg)
-	return number(native.md_curve_target(id or 0, t or 0, 0))
+local function read(target, tg, applied)
+	local id, arg, scale = resolve(target, tg)
+	if not id then return nil end
+	local v = number(native.md_curve_target(id, arg, applied))
+	return v and v * scale
 end
 
-function M.applied(target, tg)
-	local id, t = target_id(target, tg)
-	return number(native.md_curve_target(id or 0, t or 0, 1))
-end
+function M.setting(target, tg) return read(target, tg, 0) end
+function M.applied(target, tg) return read(target, tg, 1) end
 
 function M.eval(points, interp, loop, ms)
 	local n, times, values = arrays(points)

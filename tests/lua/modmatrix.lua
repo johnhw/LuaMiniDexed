@@ -31,7 +31,7 @@ function M.run(log)
 			log("FAILED " .. what)
 		end
 	end
-	local function near(a, b) return a and b and math.abs(a - b) < 1e-4 end
+	local function near(a, b) return a and b and math.abs(a - b) < 1e-3 end
 	local now = 1e9
 	local function run(ms)
 		now = now + (ms or 10) * 1000
@@ -52,15 +52,15 @@ function M.run(log)
 
 	-- the mod wheel closes TG 1's filter
 	local cutoff = curves.setting("cutoff", 1)
-	modmatrix.set { routes = { { source = "mod_wheel", target = "cutoff", tg = 1, depth = -0.5 } } }
+	modmatrix.set { routes = { { source = "mod_wheel", target = "cutoff", tg = 1, depth = -50 } } }
 	midi.input("virtual", 0xB0, 1, 0)
 	run()
 	check(near(value("cutoff", 1), cutoff), "wheel down: the setting")
 	midi.input("virtual", 0xB0, 1, 127)
 	run()
 	local v, s = value("cutoff", 1)
-	check(near(v, math.max(0, cutoff - 0.5)) and near(s, cutoff),
-	      ("wheel up: setting - 0.5 (%s, %s)"):format(tostring(v), tostring(cutoff)))
+	check(near(v, math.max(0, cutoff - 50)) and near(s, cutoff),
+	      ("wheel up: setting - 50 (%s, %s)"):format(tostring(v), tostring(cutoff)))
 	h:add(("%.4f"):format(v))
 	check(free_curves() == free - 1, "one curve taken")
 
@@ -68,33 +68,33 @@ function M.run(log)
 	modmatrix.set {
 		lfos = { { shape = "square", rate = 1 } },
 		routes = {
-			{ source = "lfo1", target = "pan", tg = 2, depth = 0.25 },
-			{ source = "lfo1", target = "pan", tg = 2, depth = 0.1 },
-			{ source = "velocity", target = "master_volume", depth = -2 },
+			{ source = "lfo1", target = "pan", tg = 2, depth = 32 },
+			{ source = "lfo1", target = "tg2.pan", depth = 13 },
+			{ source = "velocity", target = "master_volume", depth = -254 },
 		},
 	}
 	check(value("cutoff", 1) == nil, "the old routes went with set")
 	local pan = curves.setting("pan", 2)
 	now = 2e9			-- a whole second: the square's first half
 	run()
-	check(near(value("pan", 2), math.min(1, pan + 0.35)), "square high: + 0.35")
+	check(near(value("pan", 2), math.min(127, pan + 45)), "square high: + 45")
 	run(500)
-	check(near(value("pan", 2), math.max(0, pan - 0.35)), "square low: - 0.35")
+	check(near(value("pan", 2), math.max(0, pan - 45)), "square low: - 45")
 	midi.input("virtual", 0x90, 60, 127)
 	midi.input("virtual", 0x80, 60, 0)
 	run()
-	check(near(value("master_volume"), 0), "velocity 127 * -2: kept to 0")
+	check(near(value("master_volume"), 0), "velocity 127 * -254: kept to 0")
 	check(near(modmatrix.value("note"), 60 / 127), "the last note")
 
 	-- a channel filter
-	modmatrix.set { routes = { { source = "cc74", target = "resonance", tg = 1, channel = 2 } } }
+	modmatrix.set { routes = { { source = "cc74", target = "resonance", tg = 1, channel = 2, depth = 99 } } }
 	local res = curves.setting("resonance", 1)
 	midi.input("virtual", 0xB0, 74, 127)		-- channel 1
 	run()
 	check(near(value("resonance", 1), res), "channel 1 does not move it")
 	midi.input("virtual", 0xB1, 74, 64)		-- channel 2
 	run()
-	check(near(value("resonance", 1), math.min(1, res + 64 / 127)), "channel 2 does")
+	check(near(value("resonance", 1), math.min(99, res + 64 / 127 * 99)), "channel 2 does")
 
 	-- bad ones are left out, with warnings
 	local warnings = modmatrix.set {
@@ -105,10 +105,12 @@ function M.run(log)
 			{ source = "cc130", target = "pan" },
 			{ source = "lfo1", target = "pan", tg = 99 },
 			{ source = "lfo1", target = "pan", channel = 0 },
+			{ source = "lfo1", target = "mono", tg = 1 },
+			{ source = "lfo1", target = "tg1.pan", tg = 1 },
 			{ source = "breath_control", target = "delay.level", depth = 0.2 },
 		},
 	}
-	check(#warnings == 7, ("7 warnings (%d)"):format(#warnings))
+	check(#warnings == 9, ("9 warnings (%d)"):format(#warnings))
 	for _, w in ipairs(warnings) do h:add(w) end
 	check(#modmatrix.routes() == 1, "the good route stays")
 
@@ -126,13 +128,13 @@ function M.run(log)
 
 	-- through a performance file and back
 	local m = { lfos = { { shape = "sine", beats = 4 } },
-		    routes = { { source = "lfo1", target = "cutoff", depth = 0.3 } } }
+		    routes = { { source = "lfo1", target = "cutoff", depth = 30 } } }
 	modmatrix.set(m)
 	local p = { tg = {}, midi_thru = { from = "", to = "" }, mod = modmatrix.get() }
 	local text = perf.serialize(p, 1)
 	h:add(text)
 	local back = perf.parse(perf.run(text), 1)
-	check(back.mod and back.mod.routes[1].depth == 0.3 and back.mod.lfos[1].beats == 4,
+	check(back.mod and back.mod.routes[1].depth == 30 and back.mod.lfos[1].beats == 4,
 	      "the matrix through a file")
 
 	-- a script's sources: by name, as a function, named before made
@@ -142,24 +144,24 @@ function M.run(log)
 	check(modmatrix.source("walk", function() return walk end), "a source by name")
 	check(not modmatrix.source("mod_wheel", function() return 0 end), "not a built-in's name")
 	check(not modmatrix.source("a b", function() return 0 end), "not a bad name")
-	modmatrix.route { source = "walk", target = "pan", tg = 1, depth = 0.4 }
-	modmatrix.route { source = function(t) return 0.5 end, target = "resonance", tg = 1 }
-	modmatrix.route { source = "later", target = "cutoff", tg = 1, depth = 0.2 }
+	modmatrix.route { source = "walk", target = "pan", tg = 1, depth = 50 }
+	modmatrix.route { source = function(t) return 0.5 end, target = "resonance", tg = 1, depth = 40 }
+	modmatrix.route { source = "later", target = "cutoff", tg = 1, depth = 20 }
 	hooks.owner = nil
 	pan = curves.setting("pan", 1)
 	res = curves.setting("resonance", 1)
 	cutoff = curves.setting("cutoff", 1)
 	run()
-	check(near(value("pan", 1), math.min(1, math.max(0, pan + 0.1))), "walk 0.25 * 0.4")
-	check(near(value("resonance", 1), math.min(1, res + 0.5)), "a function's value")
+	check(near(value("pan", 1), math.min(127, math.max(0, pan + 12.5))), "walk 0.25 * 50")
+	check(near(value("resonance", 1), math.min(99, res + 20)), "a function's value")
 	check(near(value("cutoff", 1), cutoff), "a source not made yet: 0")
 	walk = -0.25
 	hooks.owner = "drifter"
 	modmatrix.source("later", function() return 1 end)
 	hooks.owner = nil
 	run()
-	check(near(value("pan", 1), math.min(1, math.max(0, pan - 0.1))), "the source moves it")
-	check(near(value("cutoff", 1), math.min(1, cutoff + 0.2)), "made later: it moves it")
+	check(near(value("pan", 1), math.min(127, math.max(0, pan - 12.5))), "the source moves it")
+	check(near(value("cutoff", 1), math.min(99, cutoff + 20)), "made later: it moves it")
 	check(#modmatrix.sources() == 2, "two sources listed")
 
 	-- a failing source is turned off, the others go on
@@ -170,7 +172,7 @@ function M.run(log)
 	run()
 	check(near(value("cutoff", 1), cutoff), "the failing source: 0")
 	check(near(value("pan", 1), pan), "no number: 0")
-	check(near(value("resonance", 1), math.min(1, res + 0.5)), "the function goes on")
+	check(near(value("resonance", 1), math.min(99, res + 20)), "the function goes on")
 	local off = 0
 	for _, src in ipairs(modmatrix.sources()) do if src.off then off = off + 1 end end
 	check(off == 2, "both turned off")
@@ -193,6 +195,41 @@ function M.run(log)
 	-- cycle (0.5 s): 0.03 in 5 ms; random's steps would be up to 2
 	check(jump < 0.05, "no jumps")
 	modmatrix.clear()
+
+	-- targets without an audio-rate form, at control rate: a voice
+	-- parameter and a TG setting, in their own steps, around their
+	-- settings; a change meanwhile is the new setting; a capture saves
+	-- the settings; removing the route puts them back
+	local synth = require "synth"
+	local performance = require "performance"
+	local level0, time0 = synth.voice_get(1, "op3.level"), synth.get(1, "portamento.time")
+	synth.voice_set(1, "op3.level", 60)
+	synth.set(1, "portamento.time", 30)
+	local x = 0.5
+	local r1 = modmatrix.route { source = function() return x end, target = "tg1.op3.level", depth = 20 }
+	local r2 = modmatrix.route { source = function() return x end, target = "portamento.time", tg = 1, depth = -21 }
+	run()
+	check(synth.voice_get(1, "op3.level") == 70 and synth.get(1, "portamento.time") == 20,
+	      ("control rate: 60 + 10, 30 - 10.5 (%s, %s)"):format(synth.voice_get(1, "op3.level"),
+								 synth.get(1, "portamento.time")))
+	check(free_curves() == free, "control rate: no curve taken")
+	local cap = performance.capture()
+	check(cap.tg[1].portamento.time == 30, "a capture saves the setting, not the modulated value")
+	check(synth.voice_get(1, "op3.level") == 60, "settled: the setting")
+	run()
+	check(synth.voice_get(1, "op3.level") == 70, "moved again after the capture")
+	synth.voice_set(1, "op3.level", 40)		-- (a menu, a CC)
+	run()
+	check(synth.voice_get(1, "op3.level") == 50, "a change meanwhile: the new setting")
+	x = 10
+	run()
+	check(synth.voice_get(1, "op3.level") == 99, "kept to the range")
+	modmatrix.remove(r1)
+	modmatrix.remove(r2)
+	check(synth.voice_get(1, "op3.level") == 40 and synth.get(1, "portamento.time") == 30,
+	      "the route removed: the settings again")
+	synth.voice_set(1, "op3.level", level0)
+	synth.set(1, "portamento.time", time0)
 
 	-- System Reset clears it
 	run()
