@@ -38,7 +38,9 @@ for t in "$TESTS"/lua/*.lua; do
 	printf "test %s\nquit 0\n" "$name" > "$OUT/test-$name.cmd"
 	# these tests make scripts, handlers, settings files, sources and tasks fail on purpose
 	errors_ok=; case $name in hooks|live|configlua|modmatrix|tempo|sidecar|settings) errors_ok=1 ;; esac
-	run "test $name" env LUA_ERRORS_OK=$errors_ok "$TESTS/run-qemu.sh" -t 120 "$OUT/test-$name.cmd"
+	# perffile saves 816 performances, their voices as voice tables: about 90 s here
+	limit=120; [ "$name" == perffile ] && limit=300
+	run "test $name" env LUA_ERRORS_OK=$errors_ok "$TESTS/run-qemu.sh" -t $limit "$OUT/test-$name.cmd"
 	sed -n "s/^.*lua: \(test $name: hash .*\)$/\1/p" "$OUT/test-$name.log" | tr -d '\r' > "$OUT/test-$name.hash"
 	run "test $name" expect "test-$name" "$OUT/test-$name.hash" "test $name"
 done

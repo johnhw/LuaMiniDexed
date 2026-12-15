@@ -71,6 +71,7 @@
 --   response.breath_control    default "linear"
 --   response.aftertouch        default "linear"
 --   voice_data                 default ""; the voice itself: a voice table (docs/configuring.md; a save writes one) or 156 hex bytes ("5F 1D 14 ..."); empty: the bank's voice
+--   ops_on                     default 63; 0 to 63; the operators that play, a bit each as the DX7 has them: 32 OP1, 16 OP2, 8 OP3, 4 OP4, 2 OP5, 1 OP6 (63: all); a voice table's on fields set it (a save writes them there)
 -- effects = { reverb = { size = 0.8, ... }, delay = { ... }, ... }: what
 -- differs from the settings (their reverb, delay, chorus and eq sections).
 -- tempo = 96: this performance's tempo (beats a minute); left out: the settings'.

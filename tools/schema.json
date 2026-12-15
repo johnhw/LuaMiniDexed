@@ -244,6 +244,7 @@
 	{"path": "response.breath_control", "kind": "response", "default": "linear"},
 	{"path": "response.aftertouch", "kind": "response", "default": "linear"},
 	{"path": "voice_data", "kind": "string", "default": "", "doc": "the voice itself: a voice table (docs/configuring.md; a save writes one) or 156 hex bytes (\"5F 1D 14 ...\"); empty: the bank's voice"},
-	{"path": "ops", "kind": "ops", "default": [], "doc": "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (docs/configuring.md, Operator waves: wave, tx81z, eg_shift, ...); empty: the voice's own (its bank's sidecar's)"}
+	{"path": "ops", "kind": "ops", "default": [], "doc": "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (docs/configuring.md, Operator waves: wave, tx81z, eg_shift, ...); empty: the voice's own (its bank's sidecar's)"},
+	{"path": "ops_on", "kind": "number", "default": 63, "min": 0, "max": 63, "doc": "the operators that play, a bit each as the DX7 has them: 32 OP1, 16 OP2, 8 OP3, 4 OP4, 2 OP5, 1 OP6 (63: all); a voice table's on fields set it (a save writes them there)"}
 ]
 }

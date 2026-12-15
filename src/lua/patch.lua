@@ -172,7 +172,7 @@ function M.op_ext_to_table(p)
 	local system = p[voices.ExtFreqSystem]
 	if system ~= tx81z.System.dx7 then
 		o.tx81z = { mode = tx81z.SystemName[system], coarse = p[voices.ExtCoarse], fine = p[voices.ExtFine] }
-		if system == tx81z.System.fixed then o.tx81z.range = p[voices.ExtRange] end
+		if system == tx81z.System.fixed or p[voices.ExtRange] ~= 0 then o.tx81z.range = p[voices.ExtRange] end
 		any = true
 	end
 	if p[voices.ExtEgShift] ~= 0 then o.eg_shift = EgShiftDB[p[voices.ExtEgShift]]; any = true end
@@ -494,6 +494,12 @@ local function ordered_keys(t, order)
 	return keys
 end
 
+local key_text = setmetatable({}, { __index = function(t, k)
+	local text = datafile.key_text(k)
+	t[k] = text
+	return text
+end })
+
 -- A value on one line: a list's items, a table's fields in order
 local function inline(v, order)
 	if type(v) ~= "table" then return datafile.value_text(v) end
@@ -502,7 +508,7 @@ local function inline(v, order)
 		for i = 1, #v do parts[i] = inline(v[i]) end
 	else
 		for _, k in ipairs(ordered_keys(v, order)) do
-			parts[#parts + 1] = datafile.key_text(k) .. " = " .. inline(v[k], Order[k])
+			parts[#parts + 1] = key_text[k] .. " = " .. inline(v[k], Order[k])
 		end
 	end
 	if #parts == 0 then return "{}" end
@@ -537,6 +543,12 @@ end
 
 local Init			-- INIT VOICE as a table
 
+-- The texts made lately, by voice, extension and indent: a save writes
+-- the voices it wrote before, mostly (M.TextCache of them, then cleared)
+M.TextCache = 64
+local cache, cached = {}, 0
+
+local text_of
 function M.text(voice, ext, indent)
 	indent = indent or ""
 	if type(voice) == "string" and #voice ~= voices.VoiceSize then
@@ -545,6 +557,18 @@ function M.text(voice, ext, indent)
 	end
 	local v = bytes_of(voice)
 	if not v then return nil end
+	local key = ffi.string(v, voices.VoiceSize) .. (ext and ffi.string(ext, 6 * ExtSize) or "")
+		    .. indent .. require("waves").generation		-- (a wave's name may change)
+	local text = cache[key]
+	if text == nil then
+		text = text_of(v, ext, indent) or false
+		if cached >= M.TextCache then cache, cached = {}, 0 end
+		cache[key], cached = text, cached + 1
+	end
+	return text or nil
+end
+
+function text_of(v, ext, indent)
 	Init = Init or M.to_table((M.from_table {}))
 	local t = M.to_table(v, ext)
 
@@ -578,25 +602,28 @@ function M.text(voice, ext, indent)
 		end
 		lines[#lines + 1] = indent .. "\t},"
 	end
-	local source = "{ " .. table.concat(scalars, ", ") .. ","
-	if #lines > 0 then source = source .. "\n" .. table.concat(lines, "\n") .. "\n" .. indent end
-	source = source .. "}"
+	local source = "{ " .. table.concat(scalars, ", ")
+	if #lines > 0 then
+		source = source .. ",\n" .. table.concat(lines, "\n") .. "\n" .. indent .. "}"
+	else
+		source = source .. " }"
+	end
 
 	-- it must read back as the same voice
 	local chunk = loadstring("return " .. source)
 	if not chunk then return nil end
 	local back, back_ext = M.from_table(chunk())
-	if not back then return nil end
-	for i = 0, voices.VoiceSize - 1 do if back[i] ~= v[i] then return nil end end
-	for i = 0, 6 * ExtSize - 1 do
-		if (back_ext and back_ext[i] or 0) ~= (ext and ext[i] or 0) then return nil end
-	end
+	if not back or ffi.string(back, voices.VoiceSize) ~= ffi.string(v, voices.VoiceSize) then return nil end
+	local n = 6 * ExtSize
+	local none = ("\0"):rep(n)
+	if (back_ext and ffi.string(back_ext, n) or none) ~= (ext and ffi.string(ext, n) or none) then return nil end
 	return source
 end
 
 local buf = ffi.new("uint8_t[156]")
 function M.get(tg)
 	require("native").md_tg_voice(tg, buf)
+	buf[OpsOn] = require("synth").get(tg, "ops_on") or 63	-- (the engine's byte is 0)
 	local ext, any = require("synth").voice_ext(tg)
 	return M.to_table(buf, any and ext or nil)
 end

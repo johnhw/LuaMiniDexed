@@ -93,6 +93,7 @@ M.tg_schema = {
 	{ "portamento.time", "number", 0, min = 0, max = 99 },
 	{ "voice_data", "string", "", doc = "the voice itself: a voice table (docs/configuring.md; a save writes one) or 156 hex bytes (\"5F 1D 14 ...\"); empty: the bank's voice" },
 	{ "ops", "ops", {}, doc = "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (docs/configuring.md, Operator waves: wave, tx81z, eg_shift, ...); empty: the voice's own (its bank's sidecar's)" },
+	{ "ops_on", "number", 63, min = 0, max = 63, doc = "the operators that play, a bit each as the DX7 has them: 32 OP1, 16 OP2, 8 OP3, 4 OP4, 2 OP5, 1 OP6 (63: all); a voice table's on fields set it (a save writes them there)" },
 }
 
 -- Each controller's rows, before voice_data: its range and what it moves
@@ -111,11 +112,10 @@ do
 	for _, c in ipairs(Controllers) do
 		rows[#rows + 1] = { "response." .. c, "response", "linear" }
 	end
-	local ops = table.remove(M.tg_schema)		-- voice_data and ops, last
-	local last = table.remove(M.tg_schema)
+	local last = {}				-- voice_data, ops and ops_on, last
+	for i = 3, 1, -1 do last[i] = table.remove(M.tg_schema) end
 	for _, row in ipairs(rows) do M.tg_schema[#M.tg_schema + 1] = row end
-	M.tg_schema[#M.tg_schema + 1] = last
-	M.tg_schema[#M.tg_schema + 1] = ops
+	for _, row in ipairs(last) do M.tg_schema[#M.tg_schema + 1] = row end
 end
 
 -- The performance's sections that are tables kept as the file has them,
@@ -213,7 +213,7 @@ local function unknown(file, warnings, where)
 	for k, v in pairs(file) do
 		if type(v) == "table" and k ~= "voice_data" and k ~= "ops" then
 			for k2 in pairs(v) do
-				if not M.by_path[k .. "." .. tostring(k2)] then
+				if not M.by_path[tostring(k) .. "." .. tostring(k2)] then
 					warnings[#warnings + 1] = ("%s%s.%s (not a setting)"):format(where, tostring(k), tostring(k2))
 				end
 			end
@@ -241,13 +241,15 @@ function M.parse(root, tg_count, step)
 		local where = ("tg[%d]."):format(t)
 		local file = type(tgs[t]) == "table" and tgs[t] or {}
 		if type(file.voice_data) == "table" then	-- a voice table: as hex,
-			local patch = require "patch"		-- its extension as ops
+			local patch = require "patch"		-- its extension as ops, its
+								-- operators on as ops_on
 			local v, ext = patch.from_table(file.voice_data)
 			local copy = {}
 			for k, x in pairs(file) do copy[k] = x end
 			copy.voice_data = nil
 			if v then
 				copy.voice_data = require("util").hex(v, 156)
+				if v[155] ~= 63 and file.ops_on == nil then copy.ops_on = v[155] end
 				if ext then
 					if type(file.ops) == "table" and next(file.ops) ~= nil then
 						warnings[#warnings + 1] = ("%svoice_data: its operators' extension is ignored (ops has one)"):format(where)
@@ -336,36 +338,44 @@ local function item_text(item)
 	return item[1] .. " = " .. value_text(v) .. ","
 end
 
--- A TG's voice_data (156 hex bytes) as a voice table, its ops folded in
--- (patch.text: only what differs from INIT VOICE), so a saved voice can
--- be read and edited by hand; as hex if it would not read back the same
+-- A TG's voice_data (156 hex bytes) as a voice table, its ops and ops_on
+-- folded in (patch.text: only what differs from INIT VOICE), so a saved
+-- voice can be read and edited by hand; as hex if it would not read back
+-- the same
 local function voice_table(list, indent)
-	local voice, ops_at
-	for i, item in ipairs(list) do
+	local voice, ops, on
+	for _, item in ipairs(list) do
 		if item[1] == "voice_data" then voice = item
-		elseif item[1] == "ops" then ops_at = i end
+		elseif item[1] == "ops" then ops = item
+		elseif item[1] == "ops_on" then on = item end
 	end
 	if not voice or type(voice[2]) ~= "string" then return end
 	local patch = require "patch"
 	local ext = nil
-	if ops_at then
-		ext = patch.ops_to_ext(list[ops_at][2])
+	if ops then
+		ext = patch.ops_to_ext(ops[2])
 		if not ext then return end
 	end
-	local source = patch.text(voice[2], ext, indent)
+	-- (byte 155, the operators on: ops_on's, not the hex's)
+	local hex = voice[2]:gsub("%s*%x%x%s*$", "") .. (" %02X"):format(on and on[2] or 63)
+	local source = patch.text(hex, ext, indent)
 	if not source then return end
 	voice.source = source
-	if ops_at then table.remove(list, ops_at) end
+	for i = #list, 1, -1 do
+		if list[i] == ops or list[i] == on then table.remove(list, i) end
+	end
 end
 
 -- The text of a performance file for TGs 1..tg_count (tools/ini2lua.py
 -- writes the same, its voices as hex), with scripts = extra if extra has
 -- anything in it. step, if given, is called after each TG (to yield).
-function M.serialize(perf, tg_count, extra, step)
+-- hex: the voices as hex, not voice tables (quicker: a voice table takes
+-- a few ms on a Pi)
+function M.serialize(perf, tg_count, extra, step, hex)
 	local out = { "-- MiniDexed performance", "return {", "\ttg = {" }
 	for t = 1, tg_count do
 		local list = items(M.tg_schema, perf.tg[t])
-		voice_table(list, "\t\t\t")
+		if not hex then voice_table(list, "\t\t\t") end
 		if #list == 0 then
 			out[#out + 1] = ("\t\t{},\t-- TG %d"):format(t)
 		else

@@ -250,7 +250,7 @@ local function write_byte(tg, offset, value)
 	N.md_voice_write(tg, offset, write_buf, 1)
 end
 
--- The operator mask (bit 0: OP1)
+-- The operator mask (bit 5: OP1 ... bit 0: OP6, as the DX7's)
 function M.op_mask(tg, mask)
 	mask = clamp(whole(mask), 0, 63)
 	N.md_op_mask(tg, mask)
@@ -884,7 +884,7 @@ local Special = {
 	  get = function(_, s) return s.compressor ~= 0 end },
 	{ "device", set = function(tg, v) midi().tg_device(tg, v) end,
 	  get = function(tg) return midi().tg_device_text(tg) end },
-	{ "voice_data",
+	{ "voice_data",		-- (its byte 155 not used: ops_on is the operators on)
 	  set = function(tg, text)
 		if text == "" or not state(tg) then return end
 		local v = voice_from_text(text)
@@ -913,6 +913,11 @@ local Special = {
 		if not state(tg) then return {} end
 		return require("patch").ops_from_ext((M.voice_ext(tg)))
 	  end },
+	-- (after voice_data and ops: a voice load turns them all on)
+	{ "ops_on", set = function(tg, mask)
+		local s = state(tg)
+		if s and s.op_mask ~= mask then M.op_mask(tg, mask) end
+	  end, get = kept "op_mask" },
 }
 -- The responses (response.lua): one binding
 do

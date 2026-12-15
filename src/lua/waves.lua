@@ -27,8 +27,12 @@ M.FirstScript, M.LastScript = 64, 127
 
 M.List = {}			-- the waves, in id order
 M.ById, M.ByName = {}, {}
+local names			-- M.param_names(), until the list changes
+M.generation = 0		-- one more each time the list changes (for caches)
+local function changed() names = nil; M.generation = M.generation + 1 end
 
 local function add(w)
+	changed()
 	w.params = w.params or {}
 	M.List[#M.List + 1] = w
 	M.ById[w.id], M.ByName[w.name] = w, w
@@ -267,6 +271,7 @@ function M.define(name, harmonics, params, label)
 	local w = { id = id, name = name, label = label or name, params = params, harmonics = harmonics,
 		    gen = (old and old.gen or 0) + 1,
 		    owner = require("hooks").owner_now() or (old and old.owner) }
+	changed()
 	if old then
 		for i, x in ipairs(M.List) do if x == old then M.List[i] = w end end
 	else
@@ -285,6 +290,7 @@ function M.release(owner)
 		local w = M.List[i]
 		if w.owner ~= nil and w.owner == owner then
 			table.remove(M.List, i)
+			changed()
 			M.ById[w.id], M.ByName[w.name] = nil, nil
 			ids[w.id] = true
 		end
@@ -294,12 +300,13 @@ end
 
 -- Every parameter name of every wave (a voice table's operator may have
 -- them): [name] = true
-function M.param_names()
-	local out = {}
+function M.param_names()			-- (the caller must not change it)
+	if names then return names end
+	names = {}
 	for _, w in ipairs(M.List) do
-		for _, p in ipairs(w.params) do out[p.name] = true end
+		for _, p in ipairs(w.params) do names[p.name] = true end
 	end
-	return out
+	return names
 end
 
 local ok, hooks = pcall(require, "hooks")	-- (not on the host's tools)

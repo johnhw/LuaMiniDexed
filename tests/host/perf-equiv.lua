@@ -2,7 +2,8 @@
 local repo, work = arg[1], arg[2]
 package.preload.lfs = function() return {} end
 -- the C++ channel codes the old files held (CMIDIDevice::OmniMode, Disabled)
-package.preload.native = function() return { constants = { ChannelOmni = 16, ChannelDisabled = 17 } } end
+package.preload.native = function() return { constants = { ChannelOmni = 16, ChannelDisabled = 17 },
+	md_voice_byte_max = function() return 127 end, md_op_ext_max = function() return 255 end } end
 
 -- The old loader and its parser
 package.path = work .. "/old/?.lua"
@@ -14,6 +15,8 @@ package.loaded.perf, package.loaded.properties = nil, nil
 package.path = repo .. "/src/lua/?.lua"
 local new = require "perffile"
 local datafile = require "datafile"
+-- ini2lua.py writes a voice as hex, where MiniDexed writes a voice table
+require("patch").text = function() return nil end
 
 local TGs = 16
 local bit = require "bit"

@@ -452,10 +452,12 @@ local function gather(step)
 end
 
 -- The synthesizer's settings now, as a performance file's table (what
--- saving would write, as data): to keep, change, serialize or apply
+-- saving would write, as data, but each voice_data as hex: a voice
+-- table for each TG would hold up the main loop): to keep, change,
+-- serialize or apply
 function M.capture()
 	local p, extra = gather()
-	local root = assert(perf.run(perf.serialize(p, N.md_tg_count(), extra)))
+	local root = assert(perf.run(perf.serialize(p, N.md_tg_count(), extra, nil, true)))
 	return root
 end
 
