@@ -125,7 +125,7 @@ local booted = false		-- the first performance applied (a boot mark)
 -- commands meanwhile)
 function M.busy()
 	if job or startup then return true end
-	if first or #pending.write > 0 then return true end
+	if #pending.write > 0 then return true end
 	for kind in pairs(pending) do
 		if kind ~= "write" then return true end
 	end
@@ -153,9 +153,10 @@ function M.bank_select(b)
 	request_bank(b)
 end
 
--- Load the bank's first performance after the next bank select
+-- Load the bank's first performance after the next bank select (if one
+-- is asked for: else nothing)
 function M.first()
-	first = true
+	first = pending.bank ~= nil
 end
 
 -- Saves the performance: to its file, or as the default performance
@@ -543,20 +544,23 @@ local function do_delete(id)
 	return load_current()
 end
 
+-- (first is used up either way: a performance asked for meanwhile is
+-- loaded instead of the first; left set, it was a request that never
+-- ended, and held the menus and the console)
 local function do_bank(id)
+	local wanted = first
+	first = false
 	if not bank_valid(id) then
 		print(("performance: no bank %d"):format(id))
-		first = false
 		return
 	end
 	set_bank(id)
-	if pending.select == nil and first then
+	if pending.select == nil and wanted then
 		local p = 1
 		for i = 1, perf.PerBank do
 			if valid(i) then p = i break end
 		end
 		request_select(p)
-		first = false
 	end
 end
 
