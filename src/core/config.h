@@ -48,11 +48,11 @@ public:
 #else
 // Cores 1 to 3 play the TGs (GetTGsCore1, GetTGsCore23 split them).
 #if (RASPPI==4 || RASPPI==5)
-	// Pi 4 and 5: 8 by default, up to 32 (tests/hw/load.sh: a Pi 4 plays
+	// Pi 4 and 5: 8 to 32 (tests/hw/load.sh: a Pi 4 plays
 	// 32 TGs of 24 notes in 73% of the time a chunk lasts)
 	static const unsigned MinToneGenerators = 8;
 	static const unsigned AllToneGenerators = 32;
-	static const unsigned DefToneGenerators = MinToneGenerators;
+	static const unsigned DefToneGenerators = 16;	// only if Lua cannot run: lua/config.lua decides
 #else
 	// Pi 2 or 3
 	static const unsigned MinToneGenerators = 8;

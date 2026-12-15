@@ -14,7 +14,7 @@ This version supports up to **32 tone generators on a Pi 4 or 5**, with up to 32
 
 **Performance**
 
-- **Up to 32 tone generators on a Pi 4 or 5** (`engine.tone_generators`), with up to 32 notes each (24 above 16 TGs). More than 16 TGs is for layering, since MIDI has 16 channels. On a Pi 2 or 3 it stays at 8 TGs of 16 notes.
+- **Up to 32 tone generators on a Pi 4 or 5** (`engine.tone_generators`), with up to 32 notes each (24 above 16 TGs). More than 16 TGs is for layering, since MIDI has 16 channels. A Pi 4 or 5 starts with 16; a Pi 2 or 3 stays at 8 TGs of 16 notes.
 - **Sub-second boot:** on a Pi 4 the start-up performance is ready about 0.87 s after power-on. 0.57 s of that is the Pi's own firmware.
 - **The CPU guard** (`engine.cpu_guard`): if the Pi slows down (too hot, or its supply too low), it halves the notes per TG rather than letting the sound break up.
 

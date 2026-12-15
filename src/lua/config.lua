@@ -36,7 +36,7 @@
 -- default.
 --
 -- platform holds build constants from C++ (CConfig):
---   MinToneGenerators, AllToneGenerators, DefToneGenerators,
+--   MinToneGenerators, AllToneGenerators (the TGs it can have),
 --   MaxNotes, DefaultNotes, ManyTGs and ManyTGsNotes (above ManyTGs TGs,
 --   the default polyphony is at most ManyTGsNotes), MultiCore (boolean),
 --   and the limits of the
@@ -456,7 +456,7 @@ M.DisplaySizes = {
 }
 
 -- The platform when none was given (tests on the host): a Pi 1's
-local Pi1 = { MinToneGenerators = 1, AllToneGenerators = 1, DefToneGenerators = 1,
+local Pi1 = { MinToneGenerators = 1, AllToneGenerators = 1,
 	      MaxNotes = 8, DefaultNotes = 8, MultiCore = false }
 
 M.BoardDir = "SD:/boards"
@@ -484,6 +484,11 @@ end
 -- the platform or on other settings, and their checks against the
 -- platform: { path, function(settings, platform, warnings) }, in order,
 -- after every row is read
+-- The TGs when the settings leave engine.tone_generators out: this many,
+-- held to what the Pi can have (16 on a Pi 4 or 5, 8 on a Pi 2 or 3, 1 on
+-- a Pi 1)
+M.DefaultToneGenerators = 16
+
 M.Derived = {
 	-- any number of TGs from the platform's least to its most
 	{ "engine.tone_generators", function(c, platform, warnings)
@@ -495,7 +500,7 @@ M.Derived = {
 				or "engine.tone_generators: %d is not %d to %d"):format(tgs, least, most)
 			tgs = nil
 		end
-		engine.tone_generators = tgs or platform.DefToneGenerators
+		engine.tone_generators = tgs or math.max (least, math.min (M.DefaultToneGenerators, most))
 	end },
 	-- polyphony: the platform's most, fewer by default above ManyTGs TGs
 	{ "engine.polyphony", function(c, platform, warnings)

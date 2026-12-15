@@ -16,7 +16,7 @@ Both are plain Lua, but you don't need to know Lua to edit them.
 ```lua
 sound.device = "i2s"
 sound.master_volume = 100
-engine.tone_generators = 8
+engine.tone_generators = 24
 network.enabled = true
 network.ip_address = "192.168.1.20"
 ```
@@ -67,7 +67,7 @@ To add a board, put a file of its settings in `boards/` (and send it to
 | Setting | Default | Meaning |
 |---|---|---|
 | `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"`. mki and opl play the operator waves W1-W8 only, and the others as a sine (see `docs/using_lua.md`, Operator waves) |
-| `engine.tone_generators` | 8 (1 on a Pi 1) | 8 to 32 on a Pi 4/5 (more than 16 is for layers: MIDI has 16 channels) |
+| `engine.tone_generators` | 16 on a Pi 4/5, 8 on a Pi 2/3, 1 on a Pi 1 | 8 to 32 on a Pi 4/5 (more than 16 is for layers: MIDI has 16 channels) |
 | `engine.polyphony` | the most; 24 above 16 TGs | Notes per TG: up to 32 on a Pi 4/5, 16 on a Pi 2/3, 8 on a Pi 1 |
 | `engine.cpu_guard` | `true` | While the CPU is slowed (see Heat), half the notes per TG, so the sound does not break up |
 

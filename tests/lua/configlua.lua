@@ -76,7 +76,7 @@ function M.run(log)
 	check("none: spi", c.spi.bus, nil)
 	check("none: no reset button", c.reset_button.pin, nil)
 	check("none: channels", c.performance.select_channel .. " " .. c.controls.midi_channel, "off omni")
-	check("none: tgs", c.engine.tone_generators, pf.DefToneGenerators)
+	check("none: tgs", c.engine.tone_generators, math.min (config.DefaultToneGenerators, pf.AllToneGenerators))
 	check("none: no warnings", w, "")
 	check("none: no error", e, nil)
 	check("none: as resolve({})", dump(c), dump((config.resolve({}))))
@@ -144,18 +144,18 @@ function M.run(log)
 	check("string lib", c.network.hostname, "md-x")
 
 	-- TGs on a Pi 4 (8 to 32): the default polyphony is 24 above 16 TGs
-	local pi4 = { MinToneGenerators = 8, AllToneGenerators = 32, DefToneGenerators = 8,
+	local pi4 = { MinToneGenerators = 8, AllToneGenerators = 32,
 		      MaxNotes = 32, DefaultNotes = 32, ManyTGs = 16, ManyTGsNotes = 24, MultiCore = true }
 	local function tgs(n, notes)
 		local r, warn = config.resolve({ engine = { tone_generators = n, polyphony = notes } }, pi4)
 		return ("%s %s %s"):format(r.engine.tone_generators, r.engine.polyphony, table.concat(warn, "; "))
 	end
-	check("pi4: default", tgs(nil), "8 32 ")
+	check("pi4: default", tgs(nil), "16 32 ")
 	check("pi4: 16", tgs(16), "16 32 ")
 	check("pi4: 17", tgs(17), "17 24 ")
 	check("pi4: 32", tgs(32), "32 24 ")
 	check("pi4: 32 of 32", tgs(32, 32), "32 32 ")
-	check("pi4: 33", tgs(33), "8 32 engine.tone_generators: 33 is not 8 to 32")
+	check("pi4: 33", tgs(33), "16 32 engine.tone_generators: 33 is not 8 to 32")
 
 	-- A value of the wrong kind: its default, and a warning; a number out
 	-- of range: kept to the range, and a warning
@@ -186,7 +186,7 @@ function M.run(log)
 	check("bad engine", c.engine.type, "msfa")
 	check("bad encoder", c.controls.encoders[1].turn, "menu")
 	check("bad thru", #c.midi.thru, 0)
-	check("bad tgs", c.engine.tone_generators, pf.DefToneGenerators)
+	check("bad tgs", c.engine.tone_generators, math.min (config.DefaultToneGenerators, pf.AllToneGenerators))
 	check("bad polyphony", c.engine.polyphony, pf.DefaultNotes)
 	check("low chunk", c.sound.chunk_size, 64)
 	check("bad choice", c.sound.device, "pwm")

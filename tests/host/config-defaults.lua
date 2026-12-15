@@ -5,7 +5,7 @@ package.path = repo .. "/src/lua/?.lua"
 local config = require "config"
 
 -- A Pi 4 (config.h: the platform C++ gives config.load)
-local Pi4 = { MinToneGenerators = 8, AllToneGenerators = 32, DefToneGenerators = 8,
+local Pi4 = { MinToneGenerators = 8, AllToneGenerators = 32,
 	      MaxNotes = 32, DefaultNotes = 32, MultiCore = true }
 local resolved = config.resolve({}, Pi4)
 

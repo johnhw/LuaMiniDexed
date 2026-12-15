@@ -5,8 +5,8 @@ For scripts, see [using_lua.md](using_lua.md).
 
 ## What you need
 
-- A Raspberry Pi: 1, 2, 3, 4, 400, 5 or a Zero. A Pi 2 or later plays 8 tone
-  generators (TGs); a Pi 4 or 5 can play 16.
+- A Raspberry Pi: 1, 2, 3, 4, 400, 5 or a Zero. A Pi 4 or 5 plays 16 tone
+  generators (TGs), and up to 32 if you set it; a Pi 2 or 3 plays 8.
 - A microSD card, formatted FAT32.
 - Sound out: the headphone jack (works, but noisy except on a Pi 4), an I2S
   DAC such as a PCM5102A or PCM5122 (best), or HDMI.

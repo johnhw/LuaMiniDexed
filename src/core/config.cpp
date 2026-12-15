@@ -257,7 +257,6 @@ bool CConfig::CallLoad (CLuaEngine *pLua)
 	lua_createtable (L, 0, 11);
 	lua_pushnumber (L, MinToneGenerators);	lua_setfield (L, -2, "MinToneGenerators");
 	lua_pushnumber (L, AllToneGenerators);	lua_setfield (L, -2, "AllToneGenerators");
-	lua_pushnumber (L, DefToneGenerators);	lua_setfield (L, -2, "DefToneGenerators");
 	lua_pushnumber (L, MaxNotes);		lua_setfield (L, -2, "MaxNotes");
 	lua_pushnumber (L, DefaultNotes);	lua_setfield (L, -2, "DefaultNotes");
 	lua_pushnumber (L, ManyTGs);		lua_setfield (L, -2, "ManyTGs");

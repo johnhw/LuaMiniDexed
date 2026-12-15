@@ -18,7 +18,7 @@ text = open(sys.argv[1]).read()
 # The Pi 4's values of the constants the defaults name (config.h: the
 # RASPPI == 4 and multi-core branches); config-defaults.lua gives the
 # platform the same
-consts = {"DefToneGenerators": 8, "DefaultNotes": 32, "CONFIG_DEF_CHUNKSIZE": 256}
+consts = {"DefToneGenerators": 16, "DefaultNotes": 32, "CONFIG_DEF_CHUNKSIZE": 256}
 for name, value in re.findall(r"#define\s+(SPI_\w+)\s+(\d+)", text):
     consts[name] = int(value)
 rows = re.findall(r'^\s*(N|B|S|IP)\s*\(\s*(\w+),\s*"([^"]+)"(?:,\s*([^)]*?))?\s*\)', text, re.M)

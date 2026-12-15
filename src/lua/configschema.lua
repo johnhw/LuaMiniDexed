@@ -141,7 +141,7 @@ M.schema = {
 	{ "sound.effects_route",		"route",  nil,		"the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, then eq" },
 
 	{ "engine.type",			"choice", "msfa",	"msfa (modern), mki (Mark I) or opl", choices = { "msfa", "mki", "opl" } },
-	{ "engine.tone_generators",		"number", nil,		"8 to 32 on a Pi 4 or 5 (8 on a Pi 2 or 3, 1 on a Pi 1); nil: 8", min = 1 },
+	{ "engine.tone_generators",		"number", nil,		"8 to 32 on a Pi 4 or 5 (8 on a Pi 2 or 3, 1 on a Pi 1); nil: 16 on a Pi 4 or 5", min = 1 },
 	{ "engine.polyphony",			"number", nil,		"notes per TG, up to 32 (16 on a Pi 2 or 3, 8 on a Pi 1); nil: the most, but 24 above 16 TGs", min = 1 },
 	{ "engine.cpu_guard",			"bool",   true,		"while the CPU is slowed (too hot, supply too low), half the notes per TG (fewer still if that is not enough), so the sound does not break up" },
 

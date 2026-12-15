@@ -38,7 +38,7 @@
 	{"path": "sound.master_volume", "kind": "number", "default": 27, "comment": "the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", "min": 0, "max": 127},
 	{"path": "sound.effects_route", "kind": "route", "comment": "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, then eq"},
 	{"path": "engine.type", "kind": "choice", "default": "msfa", "comment": "msfa (modern), mki (Mark I) or opl", "choices": ["msfa", "mki", "opl"]},
-	{"path": "engine.tone_generators", "kind": "number", "comment": "8 to 32 on a Pi 4 or 5 (8 on a Pi 2 or 3, 1 on a Pi 1); nil: 8", "min": 1},
+	{"path": "engine.tone_generators", "kind": "number", "comment": "8 to 32 on a Pi 4 or 5 (8 on a Pi 2 or 3, 1 on a Pi 1); nil: 16 on a Pi 4 or 5", "min": 1},
 	{"path": "engine.polyphony", "kind": "number", "comment": "notes per TG, up to 32 (16 on a Pi 2 or 3, 8 on a Pi 1); nil: the most, but 24 above 16 TGs", "min": 1},
 	{"path": "engine.cpu_guard", "kind": "bool", "default": true, "comment": "while the CPU is slowed (too hot, supply too low), half the notes per TG (fewer still if that is not enough), so the sound does not break up"},
 	{"path": "reverb.type", "kind": "choice", "default": "plate", "comment": "plate, or dattorro (Jon Dattorro's, from his 1997 paper)", "choices": ["plate", "dattorro"]},
