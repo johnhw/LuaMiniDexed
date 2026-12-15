@@ -129,7 +129,7 @@ end
 -- SD:/lua/startup.lua may add, remove or replace steps before they run.
 M.boot = {
 	{ "log", function(cfg)		-- debug.log
-		require("logging").set(cfg.debug.log)
+		require("logging").set_level(cfg.debug.log)
 	end },
 	{ "constants", function(cfg)	-- modules: module constants
 		M.set_constants(cfg.modules)
@@ -200,11 +200,7 @@ M.boot = {
 		end
 	end },
 	{ "cpuguard", function(cfg)	-- engine.cpu_guard: fewer notes while the CPU is slowed
-		if cfg.engine.cpu_guard then require("cpuguard").start(cfg) end
-		config.on_change("engine.cpu_guard", function(c)	-- (applied at once)
-			local cpuguard = require "cpuguard"
-			if c.engine.cpu_guard then cpuguard.start(c) else cpuguard.stop() end
-		end)
+		require("cpuguard").configure(cfg)
 	end },
 	{ "profile", function(cfg)	-- debug.profile: the longest audio chunk
 		if cfg.debug.profile then
@@ -217,7 +213,7 @@ M.boot = {
 	end },
 }
 
-M.NetworkDelay = 3000
+M.NetworkDelay = 3000		-- ms
 
 -- SD:/lua/startup.lua, if it exists, runs before the boot steps: it may
 -- change them (M.boot). An error in it is logged and the boot goes on.
@@ -253,10 +249,10 @@ function M.start()
 end
 
 -- Main loop timing, in microseconds: the longest gap between two ticks
--- (time spent outside Lua), how many gaps were over M.LongGap, and the
--- longest tick
+-- (time spent outside Lua), how many gaps were over M.LongGap (ms), and
+-- the longest tick
 local native = require "native"
-M.LongGap = 5000
+M.LongGap = 5		-- ms
 M.loop = { ticks = 0, max_gap = 0, max_tick = 0, long_gaps = 0 }
 local loop = M.loop
 local last_end = 0
@@ -300,7 +296,7 @@ function M.tick()
 	if last_end > 0 then
 		local gap = t0 - last_end
 		if gap > loop.max_gap then loop.max_gap = gap end
-		if gap > M.LongGap then loop.long_gaps = loop.long_gaps + 1 end
+		if gap > M.LongGap * 1000 then loop.long_gaps = loop.long_gaps + 1 end
 	end
 	tick_start = t0
 	local busy = nil		-- performance.busy(), asked once a pass

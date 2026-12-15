@@ -75,6 +75,23 @@ M.loaded = loaded
 
 local log = require("util").logger("scripts")
 
+-- A module that a script (or its handler) loads first is MiniDexed's, not
+-- the script's: what the module registers as it loads (config.on_change,
+-- hooks, ...) stays when the script goes. So require loads a module with
+-- no owner.
+do
+	local require_ = require
+	_G.require = function(name)
+		if package.loaded[name] ~= nil then return require_(name) end
+		local owner, current = hooks.owner, hooks.current
+		hooks.owner, hooks.current = nil, nil
+		local ok, m = pcall(require_, name)
+		hooks.owner, hooks.current = owner, current
+		if not ok then error(m, 0) end
+		return m
+	end
+end
+
 local function valid_name(name)
 	return type(name) == "string" and #name > 0 and #name <= 32
 	       and name:match("^[%w_%-]+$") ~= nil

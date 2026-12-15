@@ -34,7 +34,7 @@ hooks.on("midi.note_on", function(ch, note, vel)
 	for _, step in ipairs(Chords[chord][2]) do
 		local n = note + step
 		if n <= 127 then
-			midi.play(0x90 + ch - 1, n, vel)	-- (a status byte: channels from 0)
+			midi.note_on(ch, n, vel)
 			notes[#notes + 1] = n
 		end
 	end
@@ -43,7 +43,7 @@ end)
 
 hooks.on("midi.note_off", function(ch, note)
 	local key = ch * 128 + note
-	for _, n in ipairs(added[key] or {}) do midi.play(0x80 + ch - 1, n, 0) end
+	for _, n in ipairs(added[key] or {}) do midi.note_off(ch, n) end
 	added[key] = nil
 end)
 
@@ -74,7 +74,7 @@ return {
 	unload = function()
 		for key, notes in pairs(added) do
 			local ch = math.floor(key / 128)
-			for _, n in ipairs(notes) do midi.play(0x80 + ch - 1, n, 0) end
+			for _, n in ipairs(notes) do midi.note_off(ch, n) end
 		end
 	end,
 }

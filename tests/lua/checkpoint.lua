@@ -63,10 +63,10 @@ function M.run(log)
 	v.name = "CHANGED"
 	patch.set(1, v)
 	synth.set_master_volume(mv + (mv > 64 and -20 or 20))
-	tuning.offset(offset + 7)
+	tuning.set_offset(offset + 7)
 	local stretched = tuning.equal()
 	for n = 0, 127 do stretched[n] = stretched[n] * 1.01 end
-	tuning.set(stretched, 3)
+	tuning.set(3, stretched)
 	check(synth.tg_state(1).volume ~= volume and patch.get(1).name == "CHANGED"
 	      and tuning.custom(3) ~= nil, "changed")
 

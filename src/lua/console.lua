@@ -122,7 +122,7 @@ commands.log = { function(args)
 		return log("log: written to %s", path)
 	end
 	if args[1] then
-		local ok, err = logging.set(args[1])
+		local ok, err = logging.set_level(args[1])
 		if not ok then return log("%s", err) end
 	end
 	log("log: %s", logging.level())
@@ -365,7 +365,7 @@ commands.latency = { function(args)
 	end
 	log("latency: %s", midi.latency_report())
 	local l = main.loop
-	log("main loop: %d ticks, longest gap %d us (%d over %d us), longest tick %d us",
+	log("main loop: %d ticks, longest gap %d us (%d over %g ms), longest tick %d us",
 	    l.ticks, l.max_gap, l.long_gaps, main.LongGap, l.max_tick)
 end, "[reset]", "note latency of the notes Lua played" }
 

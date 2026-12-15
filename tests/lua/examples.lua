@@ -5,7 +5,7 @@
 -- items through menu.go and menu events, notes through MIDI), checked by
 -- the notes TG 1 plays (synth.voice_info), and unloaded: nothing of it may
 -- stay, and no handler of it may fail. The hash covers each check's name
--- and result.
+-- and whether it passed, so it is the same on any card.
 
 local ffi = require "ffi"
 local native = require "native"
@@ -95,7 +95,8 @@ function M.run(log)
 			failed = failed + 1
 			log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
 		end
-		h:add(name):add(tostring(got))
+		h:add(name):add(tostring(got == want))	-- (not the values: TG 1's voice
+							-- is the card's performance's)
 	end
 
 	-- TG 1 on channel 1, the rest off
@@ -182,6 +183,17 @@ function M.run(log)
 		end
 		check("twoknobs: actions", table.concat(names, " "), "knob_move knob_value")
 	end)
+
+	-- midi.note_on and the like take the channel 1-16
+	local midi = require "midi"
+	midi.note_on(1, 60, 100)
+	wait_ms(30)
+	check("note_on", down(), "60")
+	midi.note_off(1, 60)
+	wait_ms(30)
+	check("note_off", down(), "")
+	local ok, err = pcall(midi.note_on, 0, 60, 100)
+	check("note_on: channel 0", tostring(err):match("channel 0 is not 1%-16") ~= nil, true)
 
 	log(("%d checks, %d failed"):format(count, failed))
 	log("hash " .. h:hex())

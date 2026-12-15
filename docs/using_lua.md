@@ -84,9 +84,10 @@ Some details:
 - **Numbers count from 1** everywhere in Lua, as on the display: TGs, MIDI channels
   (1-16), voices (1-32), banks, performances, operators (OP1-OP6) and curve slots. Only
   MIDI's own data stays as sent: notes, controller numbers and values, velocities, and
-  the program number of a program change (0-127). In a message's bytes (`msg.data`,
-  `midi.play`) the status byte has the channel from 0, as MIDI has it: channel 1's
-  note on is `0x90`, so a script writes `0x90 + ch - 1`.
+  the program number of a program change (0-127). Only in a message's raw bytes
+  (`msg.data`, `midi.play`) does the status byte hold the channel from 0, as MIDI has
+  it: channel 1's note on is `0x90`. To make notes, `midi.note_on(ch, note, vel)`,
+  `midi.note_off(ch, note)` and `midi.control(ch, cc, value)` take the channel 1-16.
 - **A note on with velocity 0** arrives as a note off.
 - **`msg`** is `{ device, data, n, cable }`. Its `data` holds the message's bytes:
   `data[0]` is the status, `data[1]` and `data[2]` the data bytes. Change them to change
@@ -175,8 +176,9 @@ stuck.
 
 ### Delays and echoes
 
-`sched` runs code later. `midi.play` plays a message as if it had come in, but without
-the hooks, so a script's own notes don't loop back into it. `midi.input(device, status,
+`sched` runs code later. `midi.note_on`, `midi.note_off` and `midi.control` play a
+message as if it had come in, but without the hooks, so a script's own notes don't loop
+back into it (`midi.play(status, d1, d2)` does the same from the message's bytes). `midi.input(device, status,
 d1, d2)` (or `midi.input(device, bytes)` for SysEx) is the other way: the message goes
 through the hooks and the device routing as if it had come in from `device`
 (`"virtual"` if nil), for bridges from other protocols and for tests.
@@ -190,8 +192,8 @@ local midi = require "midi"
 hooks.on("midi.note_on", function(ch, note, vel)
   for i = 1, 3 do
     local v = math.floor(vel * 0.6 ^ i)
-    sched.after(200 * i, midi.play, 0x90 + ch - 1, note, v)
-    sched.after(200 * i + 150, midi.play, 0x80 + ch - 1, note, 0)
+    sched.after(200 * i, midi.note_on, ch, note, v)
+    sched.after(200 * i + 150, midi.note_off, ch, note)
   end
 end)
 ```
@@ -201,7 +203,8 @@ and slow LFOs. Unloading the script cancels its tasks, and so does a MIDI System
 (which also puts the scripts back as at boot: see below).
 
 `sched` runs code from the main loop, so its timing is a few ms. For finer delays,
-`midi.play` takes a fourth argument, a delay in ms: the note is queued for its tone
+`midi.note_on` and `midi.note_off` take a last argument, a delay in ms (as does
+`midi.play`, a fourth): the note is queued for its tone
 generator and starts that much later, to the nearest 1.3 ms (64 samples at 48 kHz).
 That suits strums, flams and humanising:
 
@@ -212,12 +215,12 @@ local function chord(note) return { note, note + 4, note + 7 } end
 hooks.on("midi.note_on", function(ch, note, vel)
   for i, n in ipairs(chord(note)) do
     local late = 15 * (i - 1) + math.random() * 3
-    midi.play(0x90 + ch - 1, n, math.max(1, vel - 10 * (i - 1)), late)
+    midi.note_on(ch, n, math.max(1, vel - 10 * (i - 1)), late)
   end
   return true    -- the key's own note is not played
 end)
 hooks.on("midi.note_off", function(ch, note)
-  for _, n in ipairs(chord(note)) do midi.play(0x80 + ch - 1, n, 0) end
+  for _, n in ipairs(chord(note)) do midi.note_off(ch, n) end
   return true
 end)
 ```
@@ -236,8 +239,8 @@ local tempo = require "tempo"
 -- A hi-hat on every sixteenth, accented on the beat
 tempo.every(1/4, function(beat)
   local accent = beat % 1 == 0
-  midi.play(0x99, 42, accent and 110 or 60)        -- channel 10
-  sched.after(tempo.ms(1/8), midi.play, 0x89, 42, 0)
+  midi.note_on(10, 42, accent and 110 or 60)
+  sched.after(tempo.ms(1/8), midi.note_off, 10, 42)
 end)
 ```
 
@@ -261,7 +264,8 @@ Reset, cancels them. `examples/scripts/arpeggio.lua` steps on the beat.
 
 The `synth` module sets each TG's settings, by the names and in the form a performance
 file gives them (see [Change the TGs while they play](#change-the-tgs-while-they-play)).
-TGs are numbered from 1.
+TGs are numbered from 1 to `synth.tg_count()`. Each setter returns `true`, or `nil` and
+the reason (not a setting, not a value of it), as do `fx.set`, `tuning.set` and the rest.
 
 ```lua
 local synth = require "synth"
@@ -275,7 +279,7 @@ print(synth.get(1, "volume"))
 synth.set(1, "delay_send", 70)     -- TG 1 into the delay
 synth.set(1, "compressor", false)
 
-synth.voice_set(1, "algorithm", 4)       -- TG 1's voice: its fields (voices.lua)
+synth.voice_set(1, "algorithm", 4)       -- TG 1's voice: its bytes (voices.lua): algorithm 5
 synth.voice_set(1, "op3.level", 90)      -- operator 3's output level
 print(synth.voice_get(1, "lfo.speed"))
 ```
@@ -285,7 +289,11 @@ Everything that can be moved has one name, as `targets.find` resolves it, for a 
 (`"sustain"`), a voice field (`"voice.algorithm"`, `"op3.level"`), each of these for
 one TG or all (`"tg3.cutoff"`, `"all.cutoff"`), an effect parameter (`"reverb.size"`),
 or a setting (`"performance.select_channel"`). `t.get(tg)` and `t.set(tg, v)` read and
-change it; `targets.cc(t)` gives the function a CC's 0-127 moves it with.
+change it; `targets.cc(t)` gives the function a CC's 0-127 moves it with. A voice field
+has the numbers of a voice table (`patch.lua`): `"voice.algorithm"` is 1-32 and
+`"op1.detune"` -7 to 7. A switch is 0 or 1 and a choice its place in the list from 0;
+`set:` also takes their names (`"set:op1.mode=fixed"`). `synth.voice_get` and
+`voice_set` are the layer below: the bytes as the voice keeps them (algorithm 0-31).
 
 A script can also see what each TG's voices are doing:
 
@@ -558,8 +566,8 @@ audio-rate form:
 - per TG: `cutoff`, `resonance`, `reverb_send`, `delay_send` (0-99), `volume`, `pan`
   (0-127) and `detune` (cents), the TG settings of the same names; `pitch_bend` (the
   wheel, -1 to 1) and `op1.amount` to `op6.amount` (a wave's amount moved from the
-  voice's own, -99 to 99). `tg = 2`, or a name such as `"tg2.cutoff"`, picks the TG
-  (default 1);
+  voice's own, -99 to 99). `tg = 2`, or a name such as `"tg2.cutoff"`, picks the TG:
+  a curve moves one, so it must say which;
 - global: `master_volume` (0-127), and any effect parameter by its path, in its own
   units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
 
@@ -735,7 +743,9 @@ print(config.get("reverb.size"), config.changes())
 
 A module whose settings can change at once registers a handler,
 `config.on_change({ "mysection" }, function(cfg, path) ... end)`, next to the code
-that reads them: each built-in module does so at its end.
+that reads them: each built-in module does so at its end. A script can follow any
+setting the same way (`config.on_change("reverb", ...)`): every handler that matches
+runs, the built-in ones too, and a script's handlers go when it is unloaded.
 
 ```lua
 local checkpoint = require "checkpoint"
@@ -956,7 +966,7 @@ everything of its kind on a MIDI System Reset). For anything else, such as notes
 ```lua
 return {
   unload = function()
-    for note in pairs(held) do midi.play(0x80, note, 0) end
+    for note in pairs(held) do midi.note_off(1, note) end
   end,
 }
 ```
@@ -1040,8 +1050,8 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
 - **Module constants:** a module's constants (an upper-case name, such as
   `pckeyboard.Velocity` or `cpuguard.Slow`) can be set without changing the module, from
   the `modules` setting in `minidexed.lua`:
-  `modules = { pckeyboard = { Velocity = 90 }, menu = { MessageTime = 2000000 } }`.
-  A value must have the type of the one it replaces.
+  `modules = { pckeyboard = { Velocity = 90 }, menu = { MessageTime = 2000 } }`.
+  A value must have the type of the one it replaces. Times are in milliseconds.
 - **Replacing a module:** the modules are built into the kernel, and the card has no
   copies of them. To change one without rebuilding, copy its source file from `src/lua/`
   into `SD:/lua/`, keeping its folder (`src/lua/menu.lua` goes to `SD:/lua/menu.lua`),

@@ -385,10 +385,12 @@ function M.voice_get(tg, path)
 	return voice_of(tg)[offset_of(op, f)]
 end
 
--- Sets the parameter (as voice_get has it), held to 0 to voices.field_max
+-- Sets the parameter (as voice_get has it), held to 0 to voices.field_max.
+-- true, or nil and why (not a voice parameter, or the TG is not playing)
 function M.voice_set(tg, path, value)
 	local s, op, f = state(tg), M.voice_field(path)
-	if not s or not op then return end
+	if not op then return nil, tostring(path) .. " is not a voice parameter" end
+	if not s then return nil, ("TG%s is not playing"):format(tostring(tg)) end
 	value = clamp(whole(value), 0, voices.field_max(f))	-- (held to its range)
 	if f.ext then
 		trace.write("synth", "voice_set tg=%d op=%d ext=%d v=%d", tg, op, f[2], value)
@@ -397,11 +399,11 @@ function M.voice_set(tg, path, value)
 			-- a new wave: its parameters' defaults (the old wave's may be
 			-- past their ranges)
 			local w = require("waves").find(value)
-			if w then M.set_wave(tg, op, w.id) return end
+			if w then M.set_wave(tg, op, w.id) return true end
 		end
 		op_buf[f[2]] = value
 		op_ext_set(tg, op, op_buf)
-		return
+		return true
 	end
 	trace.write("synth", "voice_set tg=%d op=%d offset=%d v=%d", tg, op, f[2] - (op == 0 and voices.Common or 0), value)
 	if f[2] == OpEnable then
@@ -411,6 +413,7 @@ function M.voice_set(tg, path, value)
 	else
 		write_byte(tg, offset_of(op, f), value)
 	end
+	return true
 end
 
 -- The voice name, up to 10 characters ("" for an inactive TG)

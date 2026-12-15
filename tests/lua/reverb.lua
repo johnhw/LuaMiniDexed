@@ -74,7 +74,8 @@ function M.run(log)
 	-- Clamped; NAN ignored
 	check("size high", f3(dattorro_param("size", 5)), "2.000")
 	check("size low", f3(dattorro_param("size", 0)), "0.250")
-	check("nan", f3(dattorro_param("size", 0 / 0)), "0.250")
+	check("nan", dattorro_param("size", 0 / 0), nil)
+	check("nan: kept", f3(dattorro_param("size")), "0.250")
 	check("predelay high", f3(dattorro_param("predelay", 1e6)), "500.000")
 
 	-- The reverb's settings (0..1) set Dattorro's hidden ones: from the

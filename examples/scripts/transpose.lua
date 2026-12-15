@@ -43,7 +43,7 @@ return {
 	unload = function()
 		local midi = require "midi"
 		for key, played in pairs(playing) do
-			midi.play(0x80 + math.floor(key / 128) - 1, played, 0)
+			midi.note_off(math.floor(key / 128), played)
 		end
 	end,
 }

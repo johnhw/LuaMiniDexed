@@ -6,9 +6,11 @@
 -- are in the parameter's own units (ms, Hz, dB, 0..1).
 --
 --   fx.get("delay", "level")           the value (nil: no such parameter)
---   fx.set("delay", "level", 0.3)      clamped, kept and applied; returns it.
---                                      A choice takes its name or number, a
---                                      switch true/false too.
+--   fx.set("delay", "level", 0.3)      clamped, kept and applied; returns it
+--                                      (nil and why: no such parameter, or
+--                                      not a value of it). A choice takes
+--                                      its name or number, a switch
+--                                      true/false too.
 --   fx.set_unit("delay", "level", x)   set from x, 0..1 across the range
 --                                      (logarithmically for a log one):
 --                                      a CC (midi.cc) or MIDI learn
@@ -169,9 +171,10 @@ end
 -- Set and applied, unless it is the value already (force: applied anyway)
 function M.set(e, p, v, force)
 	local effect, param = M.find(e, p)
-	if not param then return nil end
-	v = M.to_number(param, v)
-	if v == nil then return values[e][p] end
+	if not param then return nil, ("%s.%s: not an effect's parameter"):format(tostring(e), tostring(p)) end
+	local x = M.to_number(param, v)
+	if x == nil then return nil, ("%s.%s: %s is not a value of it"):format(e, p, tostring(v)) end
+	v = x
 	if force or not near(v, values[e][p]) then
 		values[e][p] = v
 		N.md_fx_set(effect.id, param.id, v)
@@ -182,7 +185,7 @@ end
 
 function M.set_unit(e, p, x)
 	local _, param = M.find(e, p)
-	if not param then return nil end
+	if not param then return nil, ("%s.%s: not an effect's parameter"):format(tostring(e), tostring(p)) end
 	if param.log and param.min > 0 then
 		return M.set(e, p, param.min * (param.max / param.min) ^ x)
 	end

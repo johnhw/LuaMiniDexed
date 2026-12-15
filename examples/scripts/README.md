@@ -61,8 +61,9 @@ short:
 Some tips:
 - **Changing a message:** a MIDI handler may change the message's bytes in place
   (`msg.data[1] = note + 12`).
-- **Making notes:** `require("midi").play(status, d1, d2)` plays a message as if it were
-  received, without the hooks.
+- **Making notes:** `require("midi").note_on(ch, note, vel)`, `note_off(ch, note)` and
+  `control(ch, cc, value)` play a message as if it were received, without the hooks
+  (channels 1-16; `midi.play(status, d1, d2)` takes the message's bytes).
 - **Order:** `hooks.on(point, fn, { order = -10 })` runs a handler before the others
   (default 0).
 

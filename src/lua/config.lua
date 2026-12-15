@@ -644,11 +644,15 @@ end
 --   config.default(path)      the default the schema gives (a copy)
 --   config.changes()          { [path] = value } of the settings set since
 --                             the file was read (checkpoint.lua keeps them)
---   config.on_change(paths, fn)   fn(cfg, path) applies the settings that
---                             start with one of paths ("midi.thru",
---                             "reverb"): the modules register what they can
---                             apply live (a row live = true needs none:
---                             it is read as it is used)
+--   config.on_change(paths, fn)   fn(cfg, path) after a setting that
+--                             starts with one of paths ("midi.thru",
+--                             "reverb") changes: the modules register what
+--                             they can apply live (a row live = true needs
+--                             none: it is read as it is used), and scripts
+--                             what they follow. Every handler that matches
+--                             runs, in the order they were added; one that
+--                             fails is reported (a script's is removed).
+--                             A script's go when it is unloaded.
 --
 -- A change is not written to the settings file.
 
@@ -662,19 +666,49 @@ local function schema_row(path)
 end
 M.row = schema_row		-- a setting's schema row, by path (nil: none)
 
-local handlers = {}		-- { paths, fn }
+local hooks = require "hooks"
+local handlers = {}		-- { paths, fn, owner }
 
 function M.on_change(paths, fn)
 	if type(paths) == "string" then paths = { paths } end
-	handlers[#handlers + 1] = { paths, fn }
+	handlers[#handlers + 1] = { paths, fn, owner = hooks.owner_now() }
 end
 
-local function handler_of(path)
-	for _, h in ipairs(handlers) do
-		for _, p in ipairs(h[1]) do
-			if path == p or path:sub(1, #p + 1) == p .. "." then return h[2] end
+hooks.on_release("config", function(owner)
+	for i = #handlers, 1, -1 do
+		if handlers[i].owner == owner then table.remove(handlers, i) end
+	end
+end)
+
+local function matches(h, path)
+	for _, p in ipairs(h[1]) do
+		if path == p or path:sub(1, #p + 1) == p .. "." then return true end
+	end
+	return false
+end
+
+-- Runs every handler of path; true if one of MiniDexed's own applied it
+local function changed(path)
+	local applied = false
+	local list = { unpack(handlers) }	-- (a handler may add or remove some)
+	for _, h in ipairs(list) do
+		if matches(h, path) then
+			applied = applied or h.owner == nil
+			local previous = hooks.current
+			hooks.current = h.owner
+			local ok, err = xpcall(h[2], debug.traceback, M.current, path)
+			hooks.current = previous
+			if not ok then
+				require("fault").report("config " .. path, err)
+				if h.owner then
+					for i = #handlers, 1, -1 do
+						if handlers[i] == h then table.remove(handlers, i) end
+					end
+				end
+			end
 		end
 	end
+	return applied
 end
 
 function M.get(path)
@@ -706,8 +740,7 @@ function M.set(path, value)
 		controls_pins(M.current, warnings)
 		for _, w in ipairs(warnings) do print("config: " .. w) end
 	end
-	local fn = handler_of(path)
-	if fn then fn(M.current, path) elseif not s.live then return "reboot" end
+	if not changed(path) and not s.live then return "reboot" end
 	return "live"
 end
 

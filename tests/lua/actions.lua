@@ -57,7 +57,7 @@ function M.run(log)
 
 	-- Tune offset (every TG)
 	local t0 = tuning.offset()
-	tuning.offset(0)
+	tuning.set_offset(0)
 	actions.run("tune_up")
 	check("tune_up", tuning.offset(), 1)
 	actions.run("tune_down:10")
@@ -66,7 +66,7 @@ function M.run(log)
 	check("tune turned", tuning.offset(), 6)
 	actions.run("tune_reset")
 	check("tune_reset", tuning.offset(), tuning.base_offset())
-	tuning.offset(t0)
+	tuning.set_offset(t0)
 
 	-- A script's own action, and a built-in one it replaces
 	local ran = 0
@@ -118,6 +118,25 @@ function M.run(log)
 	check("set all.", S.get(1, "resonance") .. " " .. S.get(2, "resonance"), "9 9")
 	check("set a control", actions.run("set:tg2.sustain=127"), true)
 	actions.run("set:tg2.sustain=0")
+	-- a voice parameter, in a voice table's numbers (patch.lua), or by name
+	local alg, det, mode = S.voice_get(2, "algorithm"), S.voice_get(2, "op1.detune"), S.voice_get(2, "op1.mode")
+	local targets = require "targets"
+	actions.run("set:tg2.voice.algorithm=5")
+	check("set voice.algorithm: 1-32", S.voice_get(2, "algorithm"), 4)
+	check("get voice.algorithm", targets.find("tg2.voice.algorithm").get(2), 5)
+	actions.run("set:tg2.op1.detune=-7")
+	check("set op1.detune: -7..7", S.voice_get(2, "op1.detune"), 0)
+	actions.run("set:tg2.op1.detune+20")
+	check("set op1.detune kept to range", S.voice_get(2, "op1.detune"), 14)
+	actions.run("set:tg2.op1.mode=fixed")
+	check("set op1.mode by name", S.voice_get(2, "op1.mode"), 1)
+	check("set op1.mode: not a name of it", select(2, targets.find("tg2.op1.mode").set(2, "loud")),
+	      "op1.mode: loud is not a value of it")
+	check("voice.transpose range", targets.find("voice.transpose").min .. " " .. targets.find("voice.transpose").max,
+	      "-24 24")
+	S.voice_set(2, "algorithm", alg)
+	S.voice_set(2, "op1.detune", det)
+	S.voice_set(2, "op1.mode", mode)
 	check("get unknown", S.get(2, "no_such"), nil)
 	check("set bad value", select(2, S.set(2, "channel", 17)), "channel: 17 is not a value of it")
 	S.set(2, "note_low", low2)

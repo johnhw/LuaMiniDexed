@@ -32,7 +32,7 @@ local Triggers = buttons.Triggers
 local Disabled = channels.Disabled
 local NoteOff, NoteOn, ControlChange = 0x8, 0x9, 0xB
 
-M.StepInterval = 100			-- us between button steps at least
+M.StepInterval = 0.1			-- ms between button steps at least
 
 local list = {}			-- the buttons, in step order
 local by_pin = {}		-- GPIO pin -> button
@@ -141,10 +141,10 @@ function M.force(pin, level)
 	forced[pin] = level
 end
 
--- Steps every button, at most every M.StepInterval us
+-- Steps every button, at most every M.StepInterval ms
 function M.tick()
 	local now = sched.now()
-	if now - last_step < M.StepInterval then return end
+	if now - last_step < M.StepInterval * 1000 then return end
 	last_step = now
 	local now_ms = now / 1000
 	for i = 1, #list do
@@ -212,6 +212,6 @@ function M.start(cfg)
 end
 
 -- The settings this module applies at once when they change (config.set)
-config.on_change("controls", M.configure)
+config.on_change({ "controls", "midi.cc" }, M.configure)	-- (midi.cc: the MIDI buttons)
 
 return M

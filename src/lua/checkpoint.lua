@@ -80,10 +80,10 @@ function M.restore(cp)
 	if type(cp.master_volume) == "number" then
 		synth.set_master_volume(math.floor(cp.master_volume))
 	end
-	if type(cp.tune_offset) == "number" then tuning.offset(cp.tune_offset) end
+	if type(cp.tune_offset) == "number" then tuning.set_offset(cp.tune_offset) end
 	local tunings = type(cp.tunings) == "table" and cp.tunings or {}
 	for tg = 1, N.md_tg_count() do
-		tuning.set(type(tunings[tg]) == "table" and tunings[tg] or nil, tg)
+		tuning.set(tg, type(tunings[tg]) == "table" and tunings[tg] or nil)
 	end
 	require("performance").apply_table(cp.performance)
 	synth.display_changed()

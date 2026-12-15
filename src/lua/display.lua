@@ -41,7 +41,7 @@
 --
 -- The MIDI activity mark (display.midi_activity, M.Activity): the last
 -- column of line 1 shows M.ActivityNote after a note and M.ActivityCC
--- after a CC (midi.lua calls M.activity), for M.ActivityTime us.
+-- after a CC (midi.lua calls M.activity), for M.ActivityTime ms.
 
 local native = require "native"
 local trace = require "trace"
@@ -77,7 +77,7 @@ M.Coalesce = true
 
 M.Activity = false
 M.ActivityNote, M.ActivityCC = "*", "~"
-M.ActivityTime = 150000
+M.ActivityTime = 150		-- ms
 local mark, mark_until = " ", 0
 local last = nil		-- the last write's arguments
 local fit			-- (below)
@@ -188,7 +188,7 @@ end
 -- A MIDI message arrived ("note" or "cc"): the mark shows it
 function M.activity(kind)
 	if not M.Activity then return end
-	mark_until = sched.now() + M.ActivityTime
+	mark_until = sched.now() + M.ActivityTime * 1000
 	local m = kind == "note" and M.ActivityNote or M.ActivityCC
 	if m ~= mark then
 		mark = m

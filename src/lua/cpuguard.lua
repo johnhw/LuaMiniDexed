@@ -10,7 +10,9 @@
 -- block (no click): those released and quietest first, keys held last
 -- (md_voices, the adapter's SetVoices).
 --
---   cpuguard.start(cfg)   (main.lua's boot)   cpuguard.stop()
+--   cpuguard.configure(cfg)   starts or stops it, as engine.cpu_guard
+--                             says (main.lua's boot; again when it changes)
+--   cpuguard.start(cfg), cpuguard.stop()
 --   cpuguard.state()  -> { on, slowed, voices, clock, most, temperature }
 
 local N = require "native"
@@ -78,5 +80,12 @@ function M.stop()
 		N.md_voices(full)
 	end
 end
+
+function M.configure(cfg)
+	if cfg.engine.cpu_guard then M.start(cfg) else M.stop() end
+end
+
+-- The settings this module applies at once when they change (config.set)
+require("config").on_change("engine.cpu_guard", M.configure)
 
 return M

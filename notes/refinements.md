@@ -554,3 +554,42 @@ fixed (2026-12-15):
 Kept on purpose: the settings defaults in both `config.h` and `configschema.lua`
 (C++'s are the fallback when Lua fails; `tests/host/config-defaults.sh` checks that
 they agree).
+
+## 11. Fourth review (before the release)
+
+The question: simplicity, uniformity and extensibility, for the scripts' side above all.
+The model held (hooks with owners, a release per module, actions, targets, the boot
+and tick lists); the warts were two broken examples, and places where one thing was
+done two ways. All fixed (2026-12-15), but the per-pass names (`tick`, `run`,
+`poll`, `drain`, `flush`): renaming them was judged churn for nothing.
+
+1. `examples/scripts/mpe.lua` hooked `midi.pitchbend`, a point nothing runs: its
+   per-note bend did nothing. `spread.lua` called `synth.md_voice_load`, which does
+   not exist. Both fixed; `tests/lua/examples.lua` loads and plays every example
+   (failing both before), and `hooks.on` warns of a point nothing runs or declares
+   (`hooks.point`).
+2. `config.on_change` ran only the first handler of a setting: `midi.lua` configured
+   the UI for it, and a script's handler never ran nor went with the script. Every
+   handler runs now, a script's is its own (released, removed if it fails); each
+   module registers its own (cpuguard's was in `main.lua`). A module a script is the
+   first to `require` loads with no owner, so what it registers at load stays when
+   the script goes (before, it went with the script).
+3. A curve on a per-TG target without a TG moved TG 1; `set:` and a route move every
+   TG. A curve moves one, so it now asks which.
+4. Voice parameters as targets were the voice's bytes (algorithm 0-31, detune 0-14),
+   unlike a voice table, the menus and the files (1-32, -7..7). Now in the table's
+   numbers, and switches and choices by name too (`set:op1.mode=fixed`).
+   `synth.voice_get`/`voice_set` stay the byte layer.
+5. Setters: `true`, or `nil` and why. `fx.set` had kept a bad value silently,
+   `gpio.write` returned `false`, `midi.send` `false, "dropped"`, `synth.voice_set`
+   nothing. `tuning.set(tg, hz)` takes the TG first (`"all"`: every TG), and
+   `tuning.offset(c)` (get and set in one) and `logging.set` are
+   `tuning.set_offset` and `logging.set_level`.
+6. Module constants are in ms (the `modules` setting changes them): `menu.MessageTime`,
+   `display.ActivityTime`, `ui.StepInterval` and `main.LongGap` were in us.
+7. `events.lua` had a registry of its own beside the hooks, with a kind nobody used;
+   it is two lists now, for `midi.lua` and `ui.lua`.
+8. Scripts made notes with status bytes (`0x90 + ch - 1`), the one place they saw
+   channels from 0: `midi.note_on(ch, note, vel [, delay_ms])`, `midi.note_off` and
+   `midi.control` take 1-16. `synth.tg_count()` for the TG count (spread.lua read it
+   from the native API).

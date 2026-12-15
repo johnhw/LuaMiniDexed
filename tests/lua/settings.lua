@@ -5,8 +5,9 @@
 -- Errors; a live setting (midi.program_change: a program change is then
 -- ignored); an effect setting, with the performance's own effect values
 -- kept; one that applies from the next boot; back to the file's;
--- config.changes; a checkpoint restoring the settings. Leaves the settings
--- as the file has them.
+-- config.changes; a checkpoint restoring the settings; scripts' handlers
+-- (config.on_change: run, removed when one fails, gone with the script).
+-- Leaves the settings as the file has them.
 
 local N = require "native"
 local config = require "config"
@@ -93,6 +94,35 @@ function M.run(log)
 	changes = config.changes()
 	check(count(changes) == 2 and changes["reverb.size"] == 0.25
 	      and config.get("midi.ignore_all_notes_off") == false, "checkpoint: the settings back")
+
+	-- scripts follow settings too: every handler runs, a script's goes
+	-- with it, and one that fails is reported and removed
+	local scripts = require "scripts"
+	local fault = require "fault"
+	_G.test_seen = {}
+	check(scripts.load("t_watch", [[
+		local config = require "config"
+		config.on_change("reverb", function(cfg, path)
+			test_seen[#test_seen + 1] = path .. "=" .. tostring(cfg.reverb.size)
+		end)
+		config.on_change("engine.polyphony", function() test_seen[#test_seen + 1] = "poly" end)
+	]]) == true, "a script that follows settings")
+	check(scripts.load("t_bad", [[
+		require("config").on_change("reverb.size", function() error("boom") end)
+	]]) == true, "a script whose handler fails")
+	local faults = fault.counts["config reverb.size"] or 0
+	check(config.set("reverb.size", 0.5) == "live", "reverb.size: still live")
+	check(math.abs(fx.value("reverb", "size") - 0.5) < 1e-6, "applied, with a script's handler too")
+	check(table.concat(test_seen, " ") == "reverb.size=0.5", "the script's handler ran")
+	check((fault.counts["config reverb.size"] or 0) == faults + 1, "the failing handler reported")
+	config.set("reverb.size", 0.25)
+	check((fault.counts["config reverb.size"] or 0) == faults + 1, "and removed")
+	check(config.set("engine.polyphony", 5) == "reboot", "a script's handler makes nothing live")
+	scripts.unload("t_watch")
+	scripts.unload("t_bad")
+	config.set("reverb.size", 0.3)
+	check(#test_seen == 3, "an unloaded script's handlers gone")
+	_G.test_seen = nil
 
 	config.set("reverb.size", nil)
 	config.set("engine.polyphony", nil)

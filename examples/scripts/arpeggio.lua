@@ -36,7 +36,7 @@ local function on() return cfg.mode > 1 end
 
 local function release()
 	if sounding then
-		midi.play(0x80 + sounding[1] - 1, sounding[2], 0)
+		midi.note_off(sounding[1], sounding[2])
 		sounding = nil
 	end
 end
@@ -85,7 +85,7 @@ local function step(beat)
 		n = notes[pos % #notes + 1]
 		pos = pos + 1
 	end
-	midi.play(0x90 + channel - 1, n[1], n[2])	-- (a status byte: channels from 0)
+	midi.note_on(channel, n[1], n[2])
 	local this = { channel, n[1] }
 	sounding = this
 	local gate = tempo.ms(1 / cfg.steps) * cfg.gate / 100

@@ -1,10 +1,13 @@
 -- gpio.lua: GPIO pins for scripts (LEDs, relays, buttons of one's own).
 --
 --   gpio.read(pin)                 0 or 1 (an input with pull-up; an output
---                                  reads back its level); nil: no such pin
---   gpio.write(pin, level)         makes it an output: level true/1 high
+--                                  reads back its level)
+--   gpio.write(pin, level)         makes it an output: level true/1 high;
+--                                  true
 --   gpio.pulse(pin, ms [, level])  level (default high) for ms, then the
---                                  other
+--                                  other; true
+--
+-- Each returns nil and why for a pin that is not one (0..53).
 --
 -- Pins are Broadcom (BCM) numbers, 0..53. Pins the hardware uses (the
 -- sound device, the display, the buttons) are not checked: choose free
@@ -16,9 +19,13 @@ local sched = require "sched"
 
 local M = {}
 
+local function no_pin(pin)
+	return nil, ("GPIO %s: not a pin (0..53)"):format(tostring(pin))
+end
+
 function M.read(pin)
-	local v = native.md_gpio_read(pin)
-	if v < 0 then return nil end
+	local v = type(pin) == "number" and native.md_gpio_read(pin) or -1
+	if v < 0 then return no_pin(pin) end
 	return v
 end
 
@@ -28,12 +35,16 @@ local function is_high(level)
 end
 
 function M.write(pin, level)
-	return native.md_gpio_write(pin, is_high(level) and 1 or 0) == 0
+	if type(pin) ~= "number" or native.md_gpio_write(pin, is_high(level) and 1 or 0) ~= 0 then
+		return no_pin(pin)
+	end
+	return true
 end
 
 function M.pulse(pin, ms, level)
 	local high = level == nil or is_high(level)
-	if not M.write(pin, high) then return false end
+	local ok, err = M.write(pin, high)
+	if not ok then return nil, err end
 	sched.after(ms, function() M.write(pin, not high) end)
 	return true
 end

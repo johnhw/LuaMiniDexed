@@ -88,6 +88,7 @@ function M.run(log)
 
 	-- refused
 	check(curves.play { target = "nothing", points = { { 0, 1 } } } == nil, "unknown target")
+	check(curves.play { target = "cutoff", points = { { 0, 1 } } } == nil, "a per-TG target needs its TG")
 	check(curves.play { target = "cutoff", points = {} } == nil, "no points")
 	check(curves.play { target = "cutoff", points = { { 10, 1 }, { 5, 1 } } } == nil,
 	      "times must ascend")

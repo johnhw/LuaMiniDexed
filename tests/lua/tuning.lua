@@ -141,17 +141,21 @@ function M.run(log)
 	      "mapping: line 3 of the mapping is not a number")
 
 	-- Played: TG 1 just, TG 2 still equal
-	tuning.set(tuning.scala(Just), 1)
+	tuning.set(1, tuning.scala(Just))
 	check("tg1 C4", native.md_note_logfreq(1, 60), logfreq(264))
 	check("tg2 C4", native.md_note_logfreq(2, 60), 50857777 + 1398101 * 60)
 	check("get", near(tuning.get(1)[67], 396, 1e-3), true)
 
 	-- The offset moves every TG: +100 cents is a semitone
-	tuning.offset(100)
+	tuning.set_offset(100)
 	check("offset tg2", native.md_note_logfreq(2, 60), 50857777 + 1398101 * 60 + 1398101)
 	check("offset tg1", native.md_note_logfreq(1, 60), logfreq(264) + 1398101)
-	check("offset clamped", tuning.offset(5000), 2400)
-	tuning.offset(0)
+	tuning.set_offset(5000)
+	check("offset clamped", tuning.offset(), 2400)
+	check("offset not a number", select(2, tuning.set_offset("up")), "the tune offset is a number of cents")
+	check("set: not a tuning", select(2, tuning.set(1, { 1, 2 })), "tuning: [0] is not a frequency")
+	check("set: not a TG", select(2, tuning.set(99, nil)), "TG99: not a TG")
+	tuning.set_offset(0)
 	check("no offset", native.md_note_logfreq(2, 60), 50857777 + 1398101 * 60)
 
 	-- Notes in the tuning, with portamento and glissando (the engine's
@@ -161,7 +165,7 @@ function M.run(log)
 	native.md_keydown(1, 60, 100); native.md_keydown(1, 67, 100)
 	native.md_keyup(1, 60); native.md_keyup(1, 67)
 	S.param(1, "portamento.mode", 0); S.param(1, "portamento.glissando", 0); S.param(1, "portamento.time", 0)
-	tuning.set(nil)
+	tuning.set("all", nil)
 
 	-- MIDI Tuning Standard: single note change, A4 (69) to 69.5 semitones
 	local msg = ffi.new("uint8_t[12]", { 0xF0, 0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01,
@@ -184,7 +188,7 @@ function M.run(log)
 	check("mts bulk C4", native.md_note_logfreq(3, 60), logfreq(440 * 2 ^ ((61 - 69) / 12)))
 	check("mts bulk 0", near(tuning.get(3)[0], eq[0], 1e-3), true)
 	check("not mts", tuning.mts(ffi.new("uint8_t[8]", { 0xF0, 0x7F, 0x7F, 0x04, 0x01, 0, 0, 0xF7 }), 8), false)
-	tuning.set(nil)
+	tuning.set("all", nil)
 	check("equal again", native.md_note_logfreq(3, 60), 50857777 + 1398101 * 60)
 
 	log(("%d checks, %d failed"):format(count, failed))

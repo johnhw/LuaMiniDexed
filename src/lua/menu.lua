@@ -44,7 +44,7 @@ for _, e in ipairs(require("actions").MenuEvents) do M.Events[e] = e end
 local channels = require "channels"
 local Disabled = channels.Disabled
 local voices = require "voices"
-M.MessageTime = 1500000			-- us a "Completed" message stays
+M.MessageTime = 1500			-- ms a "Completed" message stays
 
 
 -- The menus' data (menu/layout.lua: a card's SD:/lua/menu/layout.lua replaces it)
@@ -115,7 +115,7 @@ local function setting_set(path, v)
 end
 
 local function start_timer(fn)
-	s.timer = { time = sched.now() + M.MessageTime, fn = fn }
+	s.timer = { time = sched.now() + M.MessageTime * 1000, fn = fn }
 end
 
 ---------------------------------------------------------------------------

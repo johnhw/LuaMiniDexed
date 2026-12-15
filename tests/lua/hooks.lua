@@ -148,6 +148,18 @@ function M.run(log)
 	check("watch", watched, 2)
 
 	-- 2. Scripts: load, replace, unload, errors
+	-- a module a script loads first is not the script's
+	package.preload["t_module"] = function()
+		hooks.on("t.x", function() end, "t_module")
+		return {}
+	end
+	check("load a module", scripts.load("t_req", [[ require "t_module" ]]), true)
+	scripts.unload("t_req")
+	check("a script's module keeps what it made", hooks.lists["t.x"] and #hooks.lists["t.x"], 1)
+	check("and it has no owner", hooks.lists["t.x"] and hooks.lists["t.x"][1].owner, nil)
+	hooks.off("t.x", "t_module")
+	package.loaded["t_module"], package.preload["t_module"] = nil, nil
+
 	_G.test_log = {}
 	local src = [[
 		local hooks = require "hooks"

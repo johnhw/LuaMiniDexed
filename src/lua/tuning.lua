@@ -6,11 +6,13 @@
 --   tuning.scala(scl [, kbm])        a scale (and mapping) as text -> a
 --                                    table of Hz, or nil, error
 --   tuning.load(scl_path [, kbm_path])   the same, from files
---   tuning.set(hz [, tg])            plays it on a TG (every active TG if tg
---                                    is nil); hz nil: equal temperament
+--   tuning.set(tg, hz)               plays it on a TG ("all": every active
+--                                    TG); hz nil: equal temperament. true,
+--                                    or nil and why
 --   tuning.get(tg)                   a TG's table (Hz)
---   tuning.offset([cents])           moves every TG, -2400..2400 (a master
---                                    tune); returns the offset
+--   tuning.set_offset(cents)         moves every TG, -2400..2400 (a master
+--                                    tune)
+--   tuning.offset()                  the offset now
 --   tuning.base_offset()             the offset of the settings
 --   tuning.mts(data, n)              a MIDI Tuning Standard SysEx (bulk
 --                                    dump, single note change): every TG;
@@ -164,10 +166,21 @@ end
 ---------------------------------------------------------------------------
 -- Applying
 
-function M.set(hz, tg)
-	if tg == nil then
-		for t = 1, N.md_tg_count() do M.set(hz, t) end
-		return
+function M.set(tg, hz)
+	if hz ~= nil then
+		if type(hz) ~= "table" then return nil, "a tuning is a table of 128 frequencies (Hz), [0] to [127]" end
+		for n = 0, 127 do
+			if type(hz[n]) ~= "number" or not (hz[n] > 0) then
+				return nil, ("tuning: [%d] is not a frequency"):format(n)
+			end
+		end
+	end
+	if tg == "all" then
+		for t = 1, N.md_tg_count() do M.set(t, hz) end
+		return true
+	end
+	if type(tg) ~= "number" or tg < 1 or tg > N.md_tg_max() then
+		return nil, ("TG%s: not a TG"):format(tostring(tg))
 	end
 	if hz then
 		for n = 0, 127 do hz_buf[n] = hz[n] end
@@ -179,6 +192,7 @@ function M.set(hz, tg)
 		N.md_tuning(tg, nil)
 		tables[tg] = nil
 	end
+	return true
 end
 
 function M.get(tg)
@@ -199,13 +213,16 @@ function M.base_offset()
 	return base_offset
 end
 
-function M.offset(c)
-	if c ~= nil then
-		c = require("util").clamp(tonumber(c) or 0, -2400, 2400)
-		cents_offset = c
-		N.md_tune_offset(c)
-	end
+function M.offset()
 	return cents_offset
+end
+
+function M.set_offset(c)
+	if type(c) ~= "number" or c ~= c then return nil, "the tune offset is a number of cents" end
+	c = require("util").clamp(c, -2400, 2400)
+	cents_offset = c
+	N.md_tune_offset(c)
+	return true
 end
 
 ---------------------------------------------------------------------------
@@ -225,7 +242,7 @@ local function apply_changes(changes)
 		for n = 1, 127 do		-- kept ascending
 			if t[n] < t[n - 1] then t[n] = t[n - 1] end
 		end
-		M.set(t, tg)
+		M.set(tg, t)
 	end
 end
 
@@ -271,13 +288,13 @@ function M.start(cfg)
 		local keymap = cfg.tuning.keymap ~= "" and cfg.tuning.keymap or nil
 		local hz, err = M.load(cfg.tuning.scale, keymap)
 		if hz then
-			M.set(hz)
+			M.set("all", hz)
 			print("tuning: " .. cfg.tuning.scale .. (keymap and ", " .. keymap or ""))
 		else
 			print("tuning: " .. tostring(err) .. ": equal temperament")
 		end
 	end
-	if cfg.tuning.offset ~= 0 then M.offset(cfg.tuning.offset) end
+	if cfg.tuning.offset ~= 0 then M.set_offset(cfg.tuning.offset) end
 end
 
 -- The settings this module applies at once when they change (config.set)

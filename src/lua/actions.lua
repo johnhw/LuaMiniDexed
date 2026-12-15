@@ -109,7 +109,7 @@ end
 
 local function tune(cents)
 	local tuning = require "tuning"
-	tuning.offset(tuning.offset() + cents)
+	tuning.set_offset(tuning.offset() + cents)
 end
 
 local function menu(event)
@@ -201,7 +201,7 @@ builtin = {
 	tune = function(a, steps) tune((steps or 1) * (a or 1)) end,
 	tune_reset = function()
 		local tuning = require "tuning"
-		tuning.offset(tuning.base_offset())
+		tuning.set_offset(tuning.base_offset())
 	end,
 	panic = function() require("midi").panic() end,
 	menu = menu_steps("up", "down"),

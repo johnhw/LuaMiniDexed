@@ -1,20 +1,16 @@
--- events.lua: drains the input event queue (src/lua_support/luaapi.cpp) and passes the
--- events to the registered handlers.
+-- events.lua: drains the input event queue (src/lua_support/luaapi.cpp)
+-- and passes each event to the modules that take it: MIDI messages to
+-- midi.lua, raw input to midi.lua and ui.lua. Scripts see the input through
+-- the hooks (hooks.lua: midi.in, keys, ...), not here.
 --
---   events.on("midi", function(device, data, length, cable, time) ... end)
---
--- device is the device's name ("umidi1", "ttyS1", "udp", ...); data is a
--- uint8_t pointer, valid only during the call; time is in microseconds.
---
---   events.on_event(function(event, data, length) ... end)
---
--- gets the md_event itself first (fields late, time, ...), for midi.lua.
---
---   events.on("raw", function(event, data, length) ... end)
---
--- gets the raw input that Lua parses (event.kind: 2 a USB keyboard report,
--- 3 UI input; see luaapi.h). MIDI byte streams (serial,
--- UDP) are parsed in C++. The "event" and "midi" handlers do not see these.
+--   events.on("midi", function(event, data, n) ... end)
+--       every MIDI message: event is the md_event (device, cable, time,
+--       late, ...), data a uint8_t pointer valid only during the call
+--   events.on("raw", function(event, data, n) ... end)
+--       the raw input that Lua parses (event.kind: 2 a USB keyboard
+--       report, 3 UI input; see luaapi.h). MIDI byte streams (serial,
+--       UDP) are parsed in C++.
+--   events.device_name(id), events.devices()   the devices' names
 --
 -- Every MIDI message comes here. C++ plays nothing itself: only the panics
 -- (All Sound Off, Reset All Controllers, All Notes Off, System Reset) are
@@ -36,7 +32,7 @@ local event = ffi.new("md_event")
 local LongSize = 65536
 local long = ffi.new("uint8_t[?]", LongSize)
 
-local handlers = { midi = {}, event = {}, raw = {} }
+local handlers = { midi = {}, raw = {} }
 
 -- Device names by device id (0-based), looked up once
 local names = {}
@@ -65,57 +61,32 @@ end
 M.count = 0			-- events drained since boot
 M.count_by_device = {}		-- by device name
 
-function M.on_event(fn)
-	M.on("event", fn)
-end
-
 function M.on(kind, fn)
 	local list = assert(handlers[kind], "unknown event kind")
 	list[#list + 1] = fn
-end
-
-function M.off(kind, fn)
-	local list = assert(handlers[kind], "unknown event kind")
-	for i = #list, 1, -1 do
-		if list[i] == fn then table.remove(list, i) end
-	end
 end
 
 function M.dropped()
 	return native.md_ev_dropped()
 end
 
-local function raw(name, data, n)
-	if trace.enabled("event") then
-		trace.write("event", "%s raw%u %s", name, event.kind, hex(data, n))
-	end
-	local list = handlers.raw
-	for i = 1, #list do
-		list[i](event, data, n)
-	end
-end
-
-local function midi(name, data, n)
-	if trace.enabled("event") then
-		trace.write("event", "%s %u %s", name, event.cable, hex(data, n))
-	end
-	local list = handlers.event
-	for i = 1, #list do
-		list[i](event, data, n)
-	end
-	list = handlers.midi
-	for i = 1, #list do
-		list[i](name, data, n, event.cable, event.time)
-	end
-end
-
 M.failed = 0			-- events whose handling failed
 
 local function dispatch(name, data, n)
+	local list
 	if event.kind ~= 0 then
-		raw(name, data, n)
+		if trace.enabled("event") then
+			trace.write("event", "%s raw%u %s", name, event.kind, hex(data, n))
+		end
+		list = handlers.raw
 	else
-		midi(name, data, n)
+		if trace.enabled("event") then
+			trace.write("event", "%s %u %s", name, event.cable, hex(data, n))
+		end
+		list = handlers.midi
+	end
+	for i = 1, #list do
+		list[i](event, data, n)
 	end
 end
 

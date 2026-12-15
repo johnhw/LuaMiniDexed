@@ -23,8 +23,8 @@
 -- and detune (cents, -99 to 99); pitch_bend (-1 to 1) and op1.amount to
 -- op6.amount (-99 to 99) per TG; master_volume (0-127); any effect
 -- parameter, "reverb.level", "eq.low_gain" (dB), "dattorro.predelay"
--- (ms). tg (default 1) is the TG of a per-TG target, unless its name
--- says ("tg2.pan"). Other targets have no audio-rate form: a curve cannot
+-- (ms). A per-TG target needs its TG: tg = 2, or in the name ("tg2.pan");
+-- a curve moves one TG (a modulation route can move several). Other targets have no audio-rate form: a curve cannot
 -- move them (a modulation route can: modmatrix.lua).
 --
 -- The curve runs once per audio buffer (a few ms); levels are smoothed
@@ -100,8 +100,11 @@ local function resolve(target, tg)
 		return nil, tostring(target) .. ": not moved at audio rate (a modulation route can move it)"
 	end
 	if t.per_tg then
-		tg = t.tg or tg or 1
-		if type(tg) ~= "number" then return nil, "a curve moves one TG" end
+		tg = t.tg or tg
+		if type(tg) ~= "number" then
+			return nil, ("%s: a curve moves one TG: say which (tg = 2, or \"tg2.%s\")")
+				:format(tostring(target), t.name)
+		end
 	end
 	return require("targets").curve(t, tg)
 end

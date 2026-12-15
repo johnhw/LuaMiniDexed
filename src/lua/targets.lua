@@ -5,8 +5,11 @@
 --                                  (perf.tg_schema), on the TGs in question
 --   "sustain", "mod_wheel", ...    a performance control (M.Controls), 0-127
 --   "voice.algorithm", "op3.level" a parameter of the TG's voice
---                                  (voices.lua's fields), as the voice
---                                  keeps it (0 to the engine's limit)
+--                                  (voices.lua's fields), in a voice
+--                                  table's numbers (patch.lua: algorithm
+--                                  1-32, op1.detune -7..7); a switch 0 or
+--                                  1, a choice its place from 0, or by
+--                                  name with set ("op1.mode=fixed")
 --   "pitch_bend", "op2.amount",    the engine's own (no setting): the wheel
 --   "master_volume"                (-1 to 1), a wave's amount moved from the
 --                                  voice's (-99 to 99), the master volume
@@ -231,14 +234,26 @@ function Kinds.voice(name)		-- a parameter of the TG's voice
 	if not path then return nil end
 	local op, f = S().voice_field(path)
 	if not op then return nil end
-	local hi = require("voices").field_max(f)
-	return { kind = "voice", per_tg = true, min = 0, max = hi, whole = true,
-		 from_cc = function(v) return spread(v, 0, 127, 0, hi) end,
-		 get = function(tg) return S().voice_get(tg, path) end,
+	-- in a voice table's numbers (patch.lua: patch.Shift); a switch or a
+	-- choice may be set by its name too ("op1.mode=fixed", "op2.wave=W5")
+	local patch = require "patch"
+	local shift = patch.Shift[f.kind] or 0
+	local lo, hi = shift, require("voices").field_max(f) + shift
+	local function byte_of(v)
+		if type(v) == "number" then return require("util").clamp(floor(v + 0.5), lo, hi) - shift end
+		if f.ext and f[1] == "wave" then
+			local w = require("waves").find(v)
+			return w and w.id
+		end
+		return patch.choice_byte(v, f.kind)
+	end
+	return { kind = "voice", per_tg = true, min = lo, max = hi, whole = true,
+		 from_cc = function(v) return spread(v, 0, 127, lo, hi) end,
+		 get = function(tg) return S().voice_get(tg, path) + shift end,
 		 set = function(tg, v)
-			if type(v) ~= "number" then return nil, name .. ": a number" end
-			S().voice_set(tg, path, require("util").clamp(floor(v), 0, hi))
-			return true
+			local b = byte_of(v)
+			if not b then return nil, ("%s: %s is not a value of it"):format(name, tostring(v)) end
+			return S().voice_set(tg, path, b)
 		 end }
 end
 
@@ -253,7 +268,8 @@ function Kinds.effect(name)		-- an effect's parameter
 		 curve = { id = curves.TargetFX, arg = effect.id * 256 + param.id, scale = 1 },
 		 get = function() return fx.get(e, p) end,
 		 set = function(_, v)
-			if fx.set(e, p, v) == nil then return nil, ("%s: %s is not a value"):format(name, tostring(v)) end
+			local ok, err = fx.set(e, p, v)
+			if ok == nil then return nil, err end
 			return true
 		 end,
 		 cc = function(v) fx.set_unit(e, p, v / 127) end }	-- (its steps: log ones scale so)

@@ -1,6 +1,6 @@
 -- logging.lua: the log level (setting debug.log; the console's "log").
 --
---   logging.set(name)   off, error, warning, notice or debug; nil, message
+--   logging.set_level(name)   off, error, warning, notice or debug; nil, message
 --                       if it is not one of them
 --   logging.level()     the level's name
 --   logging.recent()    the log's recent text (the last 16 KB or so, kept
@@ -28,7 +28,7 @@ for name, n in pairs(Levels) do Names[n] = name end
 local print_ = print
 local function nop() end
 
-function M.set(name)
+function M.set_level(name)
 	local n = type(name) == "string" and Levels[name:lower()]
 	if not n then
 		return nil, ("%s is not off, error, warning, notice or debug"):format(tostring(name))
@@ -59,6 +59,6 @@ function M.save(path)
 end
 
 -- The settings this module applies at once when they change (config.set)
-config.on_change("debug.log", function(cfg) M.set(cfg.debug.log) end)
+config.on_change("debug.log", function(cfg) M.set_level(cfg.debug.log) end)
 
 return M

@@ -13,9 +13,15 @@
 -- (md_midi_inject), for its trace and thru, and so come back here.
 --   midi.configure(cfg)            settings from minidexed.lua (config.lua)
 --   midi.latency                   note latency statistics, see below
---   midi.send(device, data, n [, cable])   send a message (hook midi.out)
---   midi.play(status, d1, d2)      handle a message as if received, without
---                                  the hooks (for scripts that make notes)
+--   midi.send(device, data, n [, cable])   send a message (hook midi.out):
+--                                  true, or nil and why ("dropped", "no device")
+--   midi.play(status, d1, d2 [, delay_ms])   handle a message as if
+--                                  received, without the hooks (for scripts
+--                                  that make notes): its bytes, as MIDI has
+--                                  them (channel 1's note on is 0x90)
+--   midi.note_on(ch, note, velocity [, delay_ms]), midi.note_off(ch, note
+--                                  [, delay_ms]), midi.control(ch, cc,
+--                                  value)   the same, the channel 1-16
 --   midi.panic()                   silence every TG and reset its controllers
 --   midi.send_program(tg)          a TG's bank and program out (midi.program_out)
 --   midi.set_thru(route, from, to) MIDI thru route 1 or 2 ("" or nil: off)
@@ -281,9 +287,9 @@ function M.send(device, data, n, cable)
 	end
 	cable = cable or 0
 	if hooks.lists["midi.out"] and hooks.run("midi.out", device, data, n, cable) then
-		return false, "dropped"
+		return nil, "dropped"
 	end
-	if N.md_midi_send(device, data, n, cable) == 0 then return false, "no device" end
+	if N.md_midi_send(device, data, n, cable) == 0 then return nil, "no device" end
 	return true
 end
 local send = M.send
@@ -816,6 +822,23 @@ function M.play(status, d1, d2, delay_ms)
 	end
 end
 
+-- midi.play's messages by channel (1-16), as everywhere in Lua
+local function status(kind, ch, what)
+	if type(ch) ~= "number" or ch < 1 or ch > 16 or ch ~= math.floor(ch) then
+		error(("midi.%s: channel %s is not 1-16"):format(what, tostring(ch)), 3)
+	end
+	return kind + ch - 1
+end
+function M.note_on(ch, note, velocity, delay_ms)
+	M.play(status(0x90, ch, "note_on"), note, velocity, delay_ms)
+end
+function M.note_off(ch, note, delay_ms)
+	M.play(status(0x80, ch, "note_off"), note, 0, delay_ms)
+end
+function M.control(ch, cc, value)
+	M.play(status(0xB0, ch, "control"), cc, value)
+end
+
 -- debug.midi_dump: each message in the log (not the clock or active
 -- sensing), SysEx 16 bytes a line
 local function dump(data, n, cable)
@@ -908,7 +931,7 @@ end
 
 -- Every device's messages and raw input come here
 function M.start(cfg)
-	events.on_event(handle)
+	events.on("midi", handle)
 	events.on("raw", raw)
 	M.configure(cfg)
 end
@@ -917,9 +940,6 @@ end
 local on_change = require("config").on_change
 on_change({ "midi.thru", "midi.thru_ignore_clock", "midi.thru_ignore_active_sensing",
 	    "midi.program_change", "midi.program_out", "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led" }, M.configure)
-on_change("midi.cc", function(cfg)	-- the TGs' CCs, and the MIDI buttons
-	M.configure(cfg)
-	ui.configure(cfg)
-end)
+on_change("midi.cc", M.configure)	-- the TGs' CCs (ui.lua: the MIDI buttons)
 
 return M

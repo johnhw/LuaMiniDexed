@@ -122,6 +122,20 @@ local function from_byte(b, kind)
 	return b
 end
 
+-- A voice field as a target has it (targets.lua: a CC, the set: action, a
+-- modulation route): a number, as a voice table has it where that is one
+-- (algorithm 1-32, detune -7..7, transpose -24..24: the byte plus
+-- M.Shift[kind]); a switch 0 or 1, a choice its place in the list from 0
+-- ("-lin" 0). M.choice_byte(v, kind) takes a switch's or a choice's
+-- table value (true, "fixed", "-exp", "sine") to its byte, or nil.
+M.Shift = { plus1 = 1, detune = -7, transpose = -24 }
+function M.choice_byte(v, kind)
+	if kind == "on" then kind = "bool" end
+	if kind == "bool" or kind == "curve" or kind == "wave" or kind == "mode" then
+		return to_byte(v, 255, kind)
+	end
+end
+
 ---------------------------------------------------------------------------
 -- The operators' extension
 
