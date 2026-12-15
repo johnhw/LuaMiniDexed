@@ -522,3 +522,35 @@ only saves, checkpoints, MIDI learn and FTP, all asked for. The boot's USB start
 the main loop 2.3 s (by design: after the first performance sounds). Letting the card
 and USB drivers yield (`NO_BUSY_WAIT`), with saves done by a C++ task, would take these
 off the main loop; not tried (it changes the drivers' rules).
+
+## 10. Third review (after the operator waves)
+
+The question: is the code simple and Lua-first, with no habits left from the C++ port?
+The C++ side was already thin: the engine, the drivers, and the panics (in C++ on
+purpose, step 9). The warts were in naming and in arithmetic copied from C++. All are
+fixed (2026-12-15):
+
+1. `synth.voice_set` wrapped a value past its range (300 set 44, a C byte cast); it
+   now holds it to the range (3ed7a08).
+2. Unused natives went (`md_fs_rename`, `md_fx_get`, `md_tg_controller` with
+   `CMiniDexed::SetTGController`). The boot marks and the free heap had no reader: the
+   console's `boot` and `stats` show them (c99256d).
+3. The operator extension was seven stacked Synth_Dexed patches, each a diff on the
+   ones before; now one, `synth-dexed-waves.diff` (6b6015d).
+4. Targets had two vocabularies: `targets.lua` for CCs, learn and actions (setting
+   units, `"tg3.cutoff"`), and the curves' own list for curves and modulation (0..1,
+   the TG apart). Now one list, one unit: curves and routes take any `targets.lua`
+   name in its own units. A route also moves voice parameters and other numeric TG
+   settings at control rate, without saving the modulated value (47980e4).
+5. The menu's frequency text was code in `menu.lua`, with a magic `== 2`; it is the
+   layout's formats now. The TX81Z tables were copied into Lua; `tx81z.lua` asks the
+   engine (`md_tx81z_freq`).
+6. C arithmetic: CC scaling truncated toward zero (`maplong`); `synth.lua` cast as C
+   (`int`, `u8`); the menu imitated single precision. All round now.
+7. Names: `perf.lua` is `perffile.lua`, `menus.lua` is `menu/layout.lua`, `amount`
+   (an alias of p1) is only the modulation target. The boot's one `modules` step is
+   a step per module (bcc46c8).
+
+Kept on purpose: the settings defaults in both `config.h` and `configschema.lua`
+(C++'s are the fallback when Lua fails; `tests/host/config-defaults.sh` checks that
+they agree).
