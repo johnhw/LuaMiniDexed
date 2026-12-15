@@ -332,7 +332,9 @@ extern "C"
 	/* settings' bus; none if not set): lua/i2c.lua, lua/spi.lua. Each */ \
 	/* returns the bytes moved, or < 0: an error (I2C: -1 bad parameter, */ \
 	/* -2 no answer (NACK), -3 clock stretch timeout, -4 data left, -5 */ \
-	/* timeout, -6 bus busy, -7 no I2C (QEMU); SPI: -7 no SPI bus, else < 0). */ \
+	/* timeout (the bus is stuck: for a second after, every transfer fails */ \
+	/* at once), -6 bus busy, -7 no I2C; SPI: -7 no SPI bus (QEMU too), */ \
+	/* else < 0). */ \
 	/* md_i2c_write_read: writes, then reads after a repeated start. */ \
 	/* md_spi_transfer: nCount bytes out of pWrite and into pRead at */ \
 	/* once, at nClockHz in mode nMode (0-3: CPOL * 2 + CPHA), chip */ \

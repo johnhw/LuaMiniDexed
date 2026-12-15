@@ -154,12 +154,23 @@ function M.run(log)
 	check("i2c write_read count", select(2, i2c.write_read(0x50, { 0 }, 0)), "bad parameter")
 	check("spi nothing", select(2, spi.transfer({})), "nothing to send")
 	check("spi cs", select(2, spi.transfer({ 1 }, { cs = 5 })), "cs: 0, 1 or \"none\"")
+	-- A transfer ends in time, whatever the bus does (QEMU has no I2C
+	-- controller: there it times out, as on a stuck bus)
+	local sched = require "sched"
+	local t0 = sched.now()
+	local ok, err = i2c.read(0x08, 1)
+	local us = sched.now() - t0
+	check("i2c read ends in time", us < 500000, true)
+	log(("i2c read 0x08: %s (%d us)"):format(ok and "answered" or err, us))
+	t0 = sched.now()
+	local list, why = i2c.scan()
+	us = sched.now() - t0
+	check("i2c scan ends in time", us < 2000000, true)
 	-- and what they find (logged only)
 	local found = {}
-	for i, a in ipairs(i2c.scan()) do found[i] = ("0x%02X"):format(a) end
-	log("i2c scan: " .. (#found > 0 and table.concat(found, " ") or "nothing"))
-	local ok, err = i2c.read(0x08, 1)
-	log("i2c read 0x08: " .. (ok and "answered" or err))
+	for i, a in ipairs(list) do found[i] = ("0x%02X"):format(a) end
+	log(("i2c scan: %s%s (%d us)"):format(#found > 0 and table.concat(found, " ") or "nothing",
+					       why and ", " .. why or "", us))
 	ok, err = spi.transfer({ 0 })
 	log("spi transfer: " .. (ok and "done" or err))
 

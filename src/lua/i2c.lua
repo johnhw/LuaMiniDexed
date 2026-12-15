@@ -13,8 +13,12 @@
 -- shared with an I2C display and the DAC: choose other addresses. Each call
 -- waits for its transfer, in the main loop (about 25 us a byte): keep them
 -- short, a few bytes every few ms (sched.every), not hundreds at once.
--- Errors: "no answer" (no device there, or it refused), "timeout",
--- "bad parameter", ...
+-- Errors: "no answer" (no device there, or it refused), "bad parameter",
+-- "timeout": the transfer took too long (a device holding the clock low, a
+-- short: the bus is stuck). A transfer gives up after 20 ms or so, and for
+-- a second after that every one fails at once, so the main loop (the
+-- menus, MIDI) slows down but goes on; the sound is made on other cores
+-- and does not wait.
 
 local ffi = require "ffi"
 local native = require "native"
@@ -22,7 +26,7 @@ local native = require "native"
 local M = {}
 
 M.Errors = { [-1] = "bad parameter", [-2] = "no answer", [-3] = "clock stretch timeout",
-	     [-4] = "data left", [-5] = "timeout", [-6] = "bus busy", [-7] = "no I2C bus" }
+	     [-4] = "data left", [-5] = "timeout (bus stuck)", [-6] = "bus busy", [-7] = "no I2C bus" }
 
 local function err(code)
 	return nil, M.Errors[code] or ("error %d"):format(code)
@@ -76,14 +80,15 @@ function M.write_read(address, bytes, n)
 	return bytes_of(buf, n)
 end
 
--- A one-byte read of each address: what answers. (Reading may start a
--- conversion in a device, or the like; as i2cdetect -r does.)
+-- A one-byte read of each address: what answers, and an error if the scan
+-- stopped (a stuck bus). (Reading may start a conversion in a device, or
+-- the like; as i2cdetect -r does.)
 function M.scan()
 	local found = {}
 	local buf = ffi.new("uint8_t[1]")
 	for address = 0x03, 0x77 do
 		local r = native.md_i2c_read(address, buf, 1)
-		if r == -7 then break end
+		if r == -7 or r == -5 then return found, M.Errors[r] end
 		if r == 1 then found[#found + 1] = address end
 		native.md_watchdog_kick()
 	end

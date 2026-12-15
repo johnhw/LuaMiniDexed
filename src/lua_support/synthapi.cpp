@@ -728,15 +728,18 @@ void md_lcd_write (const char *pData, size_t nLength)
 	}
 }
 
-// I2C and SPI (luaapi.h). QEMU does not emulate the controllers: Circle
-// would wait for ever for a transfer to end, so there is no bus there.
+// I2C and SPI (luaapi.h). An I2C transfer gives up after a time limit
+// (src/patches/circle-i2c-timeout.diff): a device can stretch the clock, or
+// hold it low for ever. SPI's clock is the Pi's own, so a transfer always
+// ends, but QEMU does not emulate the SPI controller (Circle would wait for
+// ever): there is no SPI bus there. (Nor an I2C controller: there every
+// transfer times out, as on a stuck bus.)
 static const int NoBus = -7;
 
+static CI2CMaster *I2CBus (void)	{ return s_pUI != 0 ? s_pUI->GetI2CMaster () : 0; }
 #ifdef LEAVE_QEMU_ON_HALT
-static CI2CMaster *I2CBus (void)	{ return 0; }
 static CSPIMaster *SPIBus (void)	{ return 0; }
 #else
-static CI2CMaster *I2CBus (void)	{ return s_pUI != 0 ? s_pUI->GetI2CMaster () : 0; }
 static CSPIMaster *SPIBus (void)	{ return s_pUI != 0 ? s_pUI->GetSPIMaster () : 0; }
 #endif
 

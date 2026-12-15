@@ -47,7 +47,8 @@ fi
 
 # MiniDexed's changes to Circle (src/patches/circle-*.diff), each applied once:
 # emmc-poll: the SD card's start is polled every 10 ms, not 500 ms (boot time);
-# tcp-ack: an ACK of one byte of data is counted (a 1-byte last segment hung)
+# tcp-ack: an ACK of one byte of data is counted (a 1-byte last segment hung);
+# i2c-timeout: an I2C transfer gives up in time (a stuck bus hung the main loop)
 for P in src/patches/circle-*.diff; do
 	(cd circle-stdlib/libs/circle && \
 		(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))

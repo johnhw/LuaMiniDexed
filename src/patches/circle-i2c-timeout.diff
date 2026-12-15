@@ -1,0 +1,228 @@
+diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
+--- a/lib/i2cmaster.cpp
++++ b/lib/i2cmaster.cpp
+@@ -29,6 +29,43 @@
+ #include <circle/timer.h>
+ #include <assert.h>
+ 
++// MiniDexed: a time limit on every wait for the controller. A device that
++// holds SCL low, a short, or no controller at all (QEMU) would otherwise
++// keep a transfer waiting for ever, and the main loop with it. The limit
++// covers the transfer at the clock set (20 bit times a byte) plus 20 ms of
++// clock stretching. After a transfer runs out of time, each transfer of the
++// next second fails at once, so a stuck bus costs about 20 ms a second.
++static const unsigned BaseTimeoutUs = 20000;
++static const unsigned StuckHoldUs = 1000000;
++static unsigned s_nStuckSince = 0;
++static boolean s_bStuck = FALSE;
++
++static unsigned TransferLimitUs (unsigned nCount, unsigned nClockSpeed)
++{
++	return BaseTimeoutUs + nCount * (20000000 / (nClockSpeed > 0 ? nClockSpeed : 100000));
++}
++
++static boolean OutOfTime (unsigned nStart, unsigned nLimitUs)
++{
++	return CTimer::GetClockTicks () - nStart > nLimitUs;
++}
++
++static boolean BusStuck (void)
++{
++	if (s_bStuck && CTimer::GetClockTicks () - s_nStuckSince < StuckHoldUs)
++	{
++		return TRUE;
++	}
++	s_bStuck = FALSE;
++	return FALSE;
++}
++
++static void SetStuck (void)
++{
++	s_bStuck = TRUE;
++	s_nStuckSince = CTimer::GetClockTicks ();
++}
++
+ #if RASPPI < 4
+ 	#define DEVICES		2
+ #else
+@@ -189,12 +226,20 @@
+ 		return -I2C_MASTER_INALID_PARM;
+ 	}
+ 
++	if (BusStuck ())
++	{
++		return -I2C_MASTER_TIMEOUT;
++	}
++
+ 	m_SpinLock.Acquire ();
+ 
+ 	u8 *pData = (u8 *) pBuffer;
+ 	assert (pData != 0);
+ 
+ 	int nResult = 0;
++	boolean bTimeout = FALSE;
++	unsigned nStart = CTimer::GetClockTicks ();
++	unsigned nLimit = TransferLimitUs (nCount, m_nClockSpeed);
+ 
+ 	PeripheralEntry ();
+ 
+@@ -211,13 +256,20 @@
+ 	// transfer active
+ 	while (!(read32 (m_nBaseAddress + ARM_BSC_S__OFFSET) & S_DONE))
+ 	{
+-		while (read32 (m_nBaseAddress + ARM_BSC_S__OFFSET) & S_RXD)
++		while (   nCount > 0
++		       && (read32 (m_nBaseAddress + ARM_BSC_S__OFFSET) & S_RXD))
+ 		{
+ 			*pData++ = read32 (m_nBaseAddress + ARM_BSC_FIFO__OFFSET) & FIFO__MASK;
+ 
+ 			nCount--;
+ 			nResult++;
+ 		}
++
++		if (OutOfTime (nStart, nLimit))
++		{
++			bTimeout = TRUE;
++			break;
++		}
+ 	}
+ 
+ 	// transfer has finished, grab any remaining stuff from FIFO
+@@ -231,7 +283,15 @@
+ 	}
+ 
+ 	u32 nStatus = read32 (m_nBaseAddress + ARM_BSC_S__OFFSET);
+-	if (nStatus & S_ERR)
++	if (bTimeout)
++	{
++		write32 (m_nBaseAddress + ARM_BSC_C__OFFSET, C_CLEAR);	// abort: disabled, FIFO cleared
++		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_CLKT | S_ERR);
++		SetStuck ();
++
++		nResult = -I2C_MASTER_TIMEOUT;
++	}
++	else if (nStatus & S_ERR)
+ 	{
+ 		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_ERR);
+ 
+@@ -269,11 +329,19 @@
+ 		return -I2C_MASTER_INALID_PARM;
+ 	}
+ 
++	if (BusStuck ())
++	{
++		return -I2C_MASTER_TIMEOUT;
++	}
++
+ 	m_SpinLock.Acquire ();
+ 
+ 	u8 *pData = (u8 *) pBuffer;
+ 
+ 	int nResult = 0;
++	boolean bTimeout = FALSE;
++	unsigned nStart = CTimer::GetClockTicks ();
++	unsigned nLimit = TransferLimitUs (nCount, m_nClockSpeed);
+ 
+ 	PeripheralEntry ();
+ 
+@@ -308,11 +376,25 @@
+ 			nCount--;
+ 			nResult++;
+ 		}
++
++		if (OutOfTime (nStart, nLimit))
++		{
++			bTimeout = TRUE;
++			break;
++		}
+ 	}
+ 
+ 	// check status
+ 	u32 nStatus = read32 (m_nBaseAddress + ARM_BSC_S__OFFSET);
+-	if (nStatus & S_ERR)
++	if (bTimeout)
++	{
++		write32 (m_nBaseAddress + ARM_BSC_C__OFFSET, C_CLEAR);	// abort: disabled, FIFO cleared
++		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_CLKT | S_ERR);
++		SetStuck ();
++
++		nResult = -I2C_MASTER_TIMEOUT;
++	}
++	else if (nStatus & S_ERR)
+ 	{
+ 		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_ERR);
+ 
+@@ -354,8 +436,17 @@
+ 		return -I2C_MASTER_INALID_PARM;
+ 	}
+ 
++	if (BusStuck ())
++	{
++		return -I2C_MASTER_TIMEOUT;
++	}
++
+ 	m_SpinLock.Acquire ();
+ 
++	boolean bTimeout = FALSE;
++	unsigned nStart = CTimer::GetClockTicks ();
++	unsigned nLimit = TransferLimitUs (nWriteCount + nReadCount, m_nClockSpeed);
++
+ 	u8 *pWriteData = (u8 *) pWriteBuffer;
+ 
+ 	PeripheralEntry ();
+@@ -384,6 +475,12 @@
+ 		{
+ 			break;
+ 		}
++
++		if (OutOfTime (nStart, nLimit))
++		{
++			bTimeout = TRUE;
++			break;
++		}
+ 	}
+ 
+ 	u8 *pReadData = (u8 *) pReadBuffer;
+@@ -399,15 +496,23 @@
+ 	CTimer::SimpleusDelay ((nWriteCount + 1) * 9 * 1000000 / m_nClockSpeed);
+ 
+ 	// transfer active
+-	while (!(read32 (m_nBaseAddress + ARM_BSC_S__OFFSET) & S_DONE))
++	while (   !bTimeout
++	       && !(read32 (m_nBaseAddress + ARM_BSC_S__OFFSET) & S_DONE))
+ 	{
+-		while (read32 (m_nBaseAddress + ARM_BSC_S__OFFSET) & S_RXD)
++		while (   nReadCount > 0
++		       && (read32 (m_nBaseAddress + ARM_BSC_S__OFFSET) & S_RXD))
+ 		{
+ 			*pReadData++ = read32 (m_nBaseAddress + ARM_BSC_FIFO__OFFSET) & FIFO__MASK;
+ 
+ 			nReadCount--;
+ 			nResult++;
+ 		}
++
++		if (OutOfTime (nStart, nLimit))
++		{
++			bTimeout = TRUE;
++			break;
++		}
+ 	}
+ 
+ 	// transfer has finished, grab any remaining stuff from FIFO
+@@ -421,7 +526,15 @@
+ 	}
+ 
+ 	u32 nStatus = read32 (m_nBaseAddress + ARM_BSC_S__OFFSET);
+-	if (nStatus & S_ERR)
++	if (bTimeout)
++	{
++		write32 (m_nBaseAddress + ARM_BSC_C__OFFSET, C_CLEAR);	// abort: disabled, FIFO cleared
++		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_CLKT | S_ERR);
++		SetStuck ();
++
++		nResult = -I2C_MASTER_TIMEOUT;
++	}
++	else if (nStatus & S_ERR)
+ 	{
+ 		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_ERR);
+ 

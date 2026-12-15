@@ -888,7 +888,10 @@ what came back at the same time (an MCP3008 ADC: `spi.transfer({ 1, 0x80, 0 })`)
 needs `spi.bus = 0` in `minidexed.lua`.
 
 Each transfer waits in the main loop, as the display does: a few bytes every few ms are
-fine, hundreds at once hold up the notes.
+fine, hundreds at once hold up the notes. The sound is made on other cores and never
+waits. A faulty I2C device cannot hang the Pi: a transfer gives up after about 20 ms
+("timeout (bus stuck)"), and for a second after that every transfer fails at once, so
+the menus and MIDI go on.
 
 ### Catching menu events
 
