@@ -17,18 +17,11 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #           released one), and the oldest-note steal fixed
 #   notes:  a gain and a pitch offset per note (setNoteGain, setNotePitch)
 #   curves: a response table per controller (setControllerCurve)
-#   ops:    an extension of each operator past the DX7 voice: its wave and
-#           TX81Z features (setOpExt; notes/waveforms-plan.md)
-#   waves:  the TX81Z's waves W2..W8 in the msfa engine
-#   tx81z:  the TX81Z's frequency system (ratios, fine, fixed ranges) and
-#           EG shift, in every engine (Dx7Note)
-#   blends: the blends even, odd and rich (an amount of harmonics 2, 3)
-#   tables: the harmonic tables (waves 16 and up; FmOpKernel::build_table)
-#   logwaves: W2..W8 in the mki and opl engines, in the log domain (the
-#           others play the sine there)
-#   noise:  the noise wave (11) in the msfa engine: a band of noise around
-#           the operator's frequency (PCG32, each note's own)
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves ops waves tx81z blends tables logwaves noise,$(abspath patches/synth-dexed-$(p).diff))
+#   waves:  an extension of each operator past the DX7 voice (setOpExt;
+#           notes/waveforms-plan.md): its wave (the TX81Z's W1-W8 in every
+#           engine; on msfa the blends, the harmonic tables and the noise),
+#           the TX81Z's frequency system and EG shift
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

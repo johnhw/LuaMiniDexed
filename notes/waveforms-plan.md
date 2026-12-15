@@ -311,7 +311,11 @@ spectrum falls 12 dB an octave above about the rate).
   Blends and tables are msfa-only at first. On mki and opl they play as a sine, with
   one log line per voice load.
 
-## 4. The engine (C++, `src/patches/synth-dexed-ops.diff`)
+## 4. The engine (C++, `src/patches/synth-dexed-waves.diff`)
+
+The steps below were first separate patches (`synth-dexed-ops`, `-waves`, `-tx81z`,
+`-blends`, `-tables`, `-logwaves`, `-noise`). They are now one, `synth-dexed-waves.diff`,
+so a fix to an early step doesn't mean regenerating every later patch.
 
 ### 4.1 msfa, the default engine
 
