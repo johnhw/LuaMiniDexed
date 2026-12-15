@@ -15,7 +15,7 @@
 	["ssd1306", "SSD1306 OLED on I2C (display.type = \"ssd1306\")"],
 	["spi", "SPI bus (for the ST7789)"],
 	["st7789", "ST7789 colour display on SPI (display.type = \"st7789\")"],
-	["controls", "Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (lua/actions.lua: select, menu, mute, volume_up, tune_down:5, ...)"],
+	["controls", "Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (lua/actions.lua: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ \"perf:2\", \"set:reverb.level=0.6\" })"],
 	["network", "Network"],
 	["usb", "USB"],
 	["lua", "Lua scripts and the watchdog"],

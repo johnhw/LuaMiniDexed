@@ -235,6 +235,15 @@ midi.cc[20] = { click = "mute", long_press = "panic" }
 
 `name:amount` passes an amount, as in `volume_up:4` above.
 
+A trigger can also run a list of actions, in order: one button for a scene,
+
+```lua
+controls.buttons = {
+  { pin = 5, click = { "perf:2", "set:reverb.level=0.6", "set:tg3.volume=0" } },
+}
+midi.cc[20] = { click = { "mute_off", "perf:1" } }
+```
+
 The actions:
 
 | Group | Actions |

@@ -123,7 +123,15 @@ end
 -- button (midi.cc) has no pin.
 local FieldKinds = {
 	pin = { is_pin, "pin" },
-	action = { function(a) return type(a) == "string" end, "\"action\"" },
+	-- an action, or a list of them run in order
+	action = { function(a)
+			if type(a) == "string" then return true end
+			if type(a) ~= "table" or #a == 0 then return false end
+			for k, x in pairs(a) do
+				if type(k) ~= "number" or type(x) ~= "string" then return false end
+			end
+			return true
+		end, "\"action\" or { \"action\", ... }" },
 	ms = { function(a) return whole(a) and a > 0 end, "ms" },
 	resolution = { function(a) return type(a) == "string" and M.EncoderResolutions[a:lower()] ~= nil end,
 		       "resolution" },

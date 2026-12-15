@@ -500,7 +500,8 @@ local Spaces = {
 			if not pressed(msg) then return end
 			spec = segs[2] .. (segs[3] and (":" .. table.concat(segs, "/", 3)) or "")
 		end
-		if not require("actions").run(spec) then complain("no action %s", spec) end
+		local ok, missing = require("actions").run(spec)
+		if not ok then complain("no action %s", tostring(missing)) end
 	end,
 	tempo = function(msg, segs)
 		local tempo, what = require "tempo", segs[2]

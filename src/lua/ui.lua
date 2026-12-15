@@ -53,8 +53,9 @@ function M.menu_event(name)
 end
 
 local function run(action, steps)
-	if not actions.run(action, steps) then
-		require("fault").warn("controls", "no action " .. tostring(action))
+	local ok, missing = actions.run(action, steps)
+	if not ok then
+		require("fault").warn("controls", "no action " .. tostring(missing))
 	end
 end
 

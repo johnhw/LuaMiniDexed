@@ -206,7 +206,7 @@ st7789 = {
 	small_font = false,
 }
 
--- Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (lua/actions.lua: select, menu, mute, volume_up, tune_down:5, ...)
+-- Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (lua/actions.lua: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ "perf:2", "set:reverb.level=0.6" })
 controls = {
 	double_click = 400,     -- 10 to 5000; ms
 	long_press = 400,       -- 10 to 5000; ms
