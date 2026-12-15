@@ -85,6 +85,7 @@ M.enabled = false
 M.Port = 8000
 M.ReplyPort = 0			-- 0: the sender's port
 M.MaxPackets = 32		-- a main-loop pass reads at most these
+M.MaxUnknown = 64		-- the unknown addresses logged (each once)
 M.MaxDepth = 8			-- bundles in bundles
 M.NoteMs = 200			-- a note button without a value
 M.map = {}
@@ -92,6 +93,7 @@ M.handle_ = nil			-- the socket (md_udp_open), once open
 M.counts = { packets = 0, messages = 0, errors = 0, unknown = 0 }
 
 local log = util.logger("osc")
+local MaxSize = 2048		-- the longest datagram read or sent (the buffers')
 local floor, byte, char, sub = math.floor, string.byte, string.char, string.sub
 
 hooks.point("osc.message")
@@ -277,12 +279,12 @@ function M.message(address, ...)
 	return padded(address) .. padded(table.concat(types)) .. table.concat(data)
 end
 
-local send_buf = ffi.new("uint8_t[?]", 2048)
+local send_buf = ffi.new("uint8_t[?]", MaxSize)
 
 function M.send(ip, port, address, ...)
 	if not M.handle_ then return nil, "OSC is not open" end
 	local m = M.message(address, ...)
-	if #m > 2048 then return nil, "too long" end
+	if #m > MaxSize then return nil, "too long" end
 	ffi.copy(send_buf, m, #m)
 	return native.md_udp_send(M.handle_, ip, port, send_buf, #m) >= 0
 end
@@ -436,22 +438,21 @@ local function get(msg, segs, address)
 	reply(msg, address, v)
 end
 
+-- /tg/... and /param/...: a setting
+local function setting(msg, segs)
+	local path, norm = target_path(segs)
+	if not path then return false end
+	return set(path, norm, msg.args[1])
+end
+
 local Spaces = {
 	midi = function(msg, segs)
 		local fn = Midi[segs[2] or ""]
 		if not fn or segs[3] then return false end
 		return fn(msg)
 	end,
-	tg = function(msg, segs)
-		local path, norm = target_path(segs)
-		if not path then return false end
-		return set(path, norm, msg.args[1])
-	end,
-	param = function(msg, segs)
-		local path, norm = target_path(segs)
-		if not path then return false end
-		return set(path, norm, msg.args[1])
-	end,
+	tg = setting,
+	param = setting,
 	action = function(msg, segs)
 		local spec
 		if #segs == 1 then
@@ -517,7 +518,7 @@ local function control(spec, msg)
 	end
 end
 
-local unknown = {}		-- the addresses logged as unknown (at most 64)
+local unknown = {}		-- the addresses logged as unknown (M.MaxUnknown)
 local unknown_n = 0
 
 function M.dispatch(msg)
@@ -534,7 +535,7 @@ function M.dispatch(msg)
 		if space and space(msg, segs, address) ~= false then return true end
 	end
 	M.counts.unknown = M.counts.unknown + 1
-	if not unknown[address] and unknown_n < 64 then
+	if not unknown[address] and unknown_n < M.MaxUnknown then
 		unknown[address], unknown_n = true, unknown_n + 1
 		log("%s (%s): no such address, or not those arguments", address, msg.types)
 	end
@@ -562,7 +563,7 @@ end
 ---------------------------------------------------------------------------
 -- The socket
 
-local buf = ffi.new("uint8_t[?]", 2048)
+local buf = ffi.new("uint8_t[?]", MaxSize)
 local from_ip = ffi.new("uint32_t[1]")
 local from_port = ffi.new("uint16_t[1]")
 local next_try = 0
@@ -589,20 +590,22 @@ function M.poll()
 		if not M.handle_ then return end
 	end
 	for _ = 1, M.MaxPackets do
-		local n = native.md_udp_recv(M.handle_, buf, 2048, from_ip, from_port)
+		local n = native.md_udp_recv(M.handle_, buf, MaxSize, from_ip, from_port)
 		if n <= 0 then break end
 		M.handle(ffi.string(buf, n), from_ip[0], from_port[0])
 	end
 end
 
+-- Off, or on another port: the socket is closed (so that what comes while
+-- it is off is not played when it is on again)
 function M.configure(cfg)
 	local n = cfg.network
-	local port = n.osc_port or M.Port
-	if M.handle_ and port ~= M.Port then
+	local enabled, port = n.osc == true, n.osc_port or M.Port
+	if M.handle_ and (not enabled or port ~= M.Port) then
 		native.md_udp_close(M.handle_)
 		M.handle_ = nil
 	end
-	M.enabled, M.Port, M.ReplyPort = n.osc == true, port, n.osc_reply_port or 0
+	M.enabled, M.Port, M.ReplyPort = enabled, port, n.osc_reply_port or 0
 	next_try = 0
 end
 require("config").on_change({ "network.osc", "network.osc_port", "network.osc_reply_port" },

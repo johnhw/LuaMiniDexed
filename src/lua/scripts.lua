@@ -39,6 +39,8 @@
 --   scripts.load_file(name [, source])  ... from M.Dir .. "/" .. name .. ".lua"
 --                                 (source: as read from it already)
 --   scripts.unload(name)
+--   scripts.compile(name, source) the chunk it would run, or nil and the
+--                                 error (nothing is loaded)
 --   scripts.store(name, source)   write it to M.Dir; scripts.delete(name)
 --   scripts.load_all()            every script in M.Dir
 --   scripts.reset()               the scripts as at boot: every one
@@ -165,6 +167,7 @@ local function compile(name, source)
 	if chunk and not M.Compile then jit.off(chunk, true) end
 	return chunk, err
 end
+M.compile = compile
 
 -- Runs a compiled script as its owner: true, or nil and the error (what it
 -- hooked in is released)

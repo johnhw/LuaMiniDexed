@@ -1263,8 +1263,6 @@ void CMiniDexed::ChunkDone (unsigned nStartTicks)
 	}
 }
 
-// The voices each TG may use (lua/cpuguard.lua lowers it while the CPU is
-// slowed): 1 to the polyphony; notes on voices given up stop. 0: no change.
 // The voices TG nTG plays: its polyphony (engine.polyphony if 0), no more
 // than the cap (SetVoices)
 unsigned CMiniDexed::TGVoices (unsigned nTG) const
@@ -1283,6 +1281,9 @@ unsigned CMiniDexed::Voices (unsigned nVoices) const
 	return nVoices < m_nVoices ? nVoices : m_nVoices;
 }
 
+// The cap on every TG's voices (lua/cpuguard.lua lowers it while the CPU
+// is slowed), 1 to CConfig::MaxNotes; notes on voices given up stop. 0: no
+// change.
 unsigned CMiniDexed::SetVoices (unsigned nVoices)
 {
 	if (nVoices != 0)
@@ -1352,9 +1353,10 @@ bool CMiniDexed::GetCurveTargetInfo (unsigned nTarget, const char **ppName,
 		return false;
 	}
 	*ppName = CurveTargetNames[nTarget];
-	*pPerTG = CurveOp (nTarget) < 6;
-	*pMin = *pPerTG ? -99.0f : 0.0f;
-	*pMax = *pPerTG ? 99.0f : nTarget == CCurves::TargetMasterVolume ? 1.0f
+	bool bOp = CurveOp (nTarget) < 6;
+	*pPerTG = bOp || nTarget == CCurves::TargetTGParam;
+	*pMin = bOp ? -99.0f : 0.0f;
+	*pMax = bOp ? 99.0f : nTarget == CCurves::TargetMasterVolume ? 1.0f
 		: NAN;		// a TG parameter's, an effect parameter's own
 	return true;
 }

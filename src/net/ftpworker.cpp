@@ -812,9 +812,11 @@ bool CFTPWorker::Store(const char* pArgs)
 		bSuccess = false;
 	}
 
-	md_fs_note('w', Path);		// (Lua: lua/live.lua)
 	if (bSuccess)
+	{
+		md_fs_note('w', Path);		// (Lua: lua/live.lua)
 		SendStatus(TFTPStatus::TransferComplete, "Transfer complete.");
+	}
 	else
 		SendStatus(TFTPStatus::ActionAborted, "File action aborted, local error.");
 

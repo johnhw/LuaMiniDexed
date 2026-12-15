@@ -58,7 +58,8 @@ M.pending = {}
 local log = require("util").logger("live")
 
 local Ops = { [string.byte("w")] = "write", [string.byte("d")] = "delete" }
-local path = ffi.new("char[256]")
+local PathSize = 256
+local path = ffi.new("char[?]", PathSize)
 
 -- FatFs's "SD:lua/x.lua" as Lua writes paths: "SD:/lua/x.lua"
 local function normal(p)
@@ -108,7 +109,7 @@ local function wait(name, path)
 	local source, err = datafile.read(path)
 	if source then
 		local chunk
-		chunk, err = loadstring(source, "@" .. name)
+		chunk, err = scripts.compile(name, source)
 		if chunk then
 			cancel(name)
 			local beat = tempo.beat()
@@ -158,14 +159,14 @@ function M.sync(beats, bpm)
 end
 
 function M.poll()
-	local op = native.md_fs_changed(path, 256)
+	local op = native.md_fs_changed(path, PathSize)
 	while op ~= 0 do
 		local p, kind = normal(ffi.string(path)), Ops[op]
 		if kind then
 			changed(p, kind)
 			if hooks.lists["file.changed"] then hooks.run("file.changed", p, kind) end
 		end
-		op = native.md_fs_changed(path, 256)
+		op = native.md_fs_changed(path, PathSize)
 	end
 	scripts.poll()
 end

@@ -25,11 +25,15 @@ M.Period = 1000		-- ms between checks
 M.Slow = 0.8		-- slowed: below this part of the most the clock can be
 M.Busy = 0.9		-- not enough: the longest chunk over this part of its time
 M.Least = 2		-- the fewest voices per TG it goes down to
-M.NoCap = 64		-- md_voices: no cap (as many as a TG can have: CConfig::MaxNotes)
 
 local task
 local most, budget = 0, 0
 local slowed = false
+
+-- No cap: as many voices as a TG can have (CConfig::MaxNotes)
+local function uncap()
+	N.md_voices(require("config").platform.MaxNotes)
+end
 
 -- The most voices a TG plays (its polyphony, capped)
 local function largest()
@@ -70,7 +74,7 @@ local function check()
 		end
 	elseif slowed then
 		slowed = false
-		N.md_voices(M.NoCap)
+		uncap()
 		print(("cpuguard: the CPU is back at %d MHz (%d C): %d notes per TG")
 			:format(clock, N.md_cpu_temperature(), largest()))
 	end
@@ -90,7 +94,7 @@ function M.stop()
 	task = nil
 	if slowed then
 		slowed = false
-		N.md_voices(M.NoCap)
+		uncap()
 	end
 end
 
