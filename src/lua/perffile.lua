@@ -91,8 +91,8 @@ M.tg_schema = {
 	{ "portamento.mode", "choice", "fingered", choices = { "fingered", "full_time" } },
 	{ "portamento.glissando", "bool", false },
 	{ "portamento.time", "number", 0, min = 0, max = 99 },
-	{ "voice_data", "string", "", doc = "the voice itself: a voice table (lua/patch.lua; a save writes one) or 156 hex bytes (\"5F 1D 14 ...\"); empty: the bank's voice" },
-	{ "ops", "ops", {}, doc = "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (lua/patch.lua: wave, tx81z, eg_shift, ...); empty: the voice's own (its bank's sidecar's)" },
+	{ "voice_data", "string", "", doc = "the voice itself: a voice table (docs/configuring.md; a save writes one) or 156 hex bytes (\"5F 1D 14 ...\"); empty: the bank's voice" },
+	{ "ops", "ops", {}, doc = "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (docs/configuring.md, Operator waves: wave, tx81z, eg_shift, ...); empty: the voice's own (its bank's sidecar's)" },
 }
 
 -- Each controller's rows, before voice_data: its range and what it moves
@@ -107,7 +107,7 @@ do
 		rows[#rows + 1] = { c .. ".eg_bias", "bool", false }
 	end
 	rows[1].doc = "each controller: its range, and what it moves (pitch, amplitude, EG bias)"
-	rows[#rows + 1] = { "response.velocity", "response", "linear", doc = "linear, soft, hard, s-curve, a name a script defined, or a table (lua/response.lua)" }
+	rows[#rows + 1] = { "response.velocity", "response", "linear", doc = "linear, soft, hard, s-curve, a name a script defined, or a table (docs/configuring.md, Response curves)" }
 	for _, c in ipairs(Controllers) do
 		rows[#rows + 1] = { "response." .. c, "response", "linear" }
 	end

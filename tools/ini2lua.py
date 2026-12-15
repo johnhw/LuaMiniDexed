@@ -821,7 +821,8 @@ def write_config(sections, entries, values, notes):
         "-- minidexed.lua: MiniDexed's settings",
         "--",
         "-- Lua: each section below is a table, and a setting left out has its",
-        "-- default (see src/lua/config.lua). A file may set only what it changes:",
+        "-- default (docs/configuring.md, in the release's docs/, has them all). A",
+        "-- file may set only what it changes:",
         "--   sound = { device = \"i2s\" }",
         "--   display.type = \"hd44780\"",
         "-- and may use platform (MultiCore, AllToneGenerators, ...):",
@@ -1055,7 +1056,7 @@ def performance_doc(tg_schema):
     return out + ["-- effects = { reverb = { size = 0.8, ... }, delay = { ... }, ... }: what",
                   "-- differs from the settings (their reverb, delay, chorus and eq sections).",
                   "-- tempo = 96: this performance's tempo (beats a minute); left out: the settings'.",
-                  "-- mod = { lfos = { ... }, routes = { ... } }: its modulation (lua/modmatrix.lua).",
+                  "-- mod = { lfos = { ... }, routes = { ... } }: its modulation (docs/configuring.md, Modulation).",
                   "-- tools/ini2lua.py converts the performance.ini files of older versions."]
 
 

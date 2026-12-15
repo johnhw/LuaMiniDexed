@@ -3,9 +3,9 @@
 # Package a release (notes/releasing.md): build every Pi model's kernel from
 # the checked-out tag, and write to OUT:
 #   MiniDexed-VERSION-image.zip  an SD card image (MiniDexed-VERSION.img),
-#                                README.txt, lua-modules/, examples/
+#                                README.txt, docs/, lua-modules/, examples/
 #   MiniDexed-VERSION-files.zip  the card's files (sdcard/), README.txt,
-#                                lua-modules/, examples/
+#                                docs/, lua-modules/, examples/
 #   SHA256SUMS.txt
 #
 # Run from the repository (on a Windows drive, as tr -d '\r' < THIS | bash -s --
@@ -132,6 +132,8 @@ step "lua-modules"
 (cd "$CLONE/src" && python3 lua/embed.py --sd "$STAGE/lua-modules" lua/*.lua lua/*/*.lua)
 mkdir -p "$STAGE/examples"
 cp -r "$CLONE/examples/scripts" "$STAGE/examples/"
+mkdir -p "$STAGE/docs"			# the user documentation, to read offline
+cp "$CLONE"/docs/*.md "$STAGE/docs/"
 
 # 6. The SD card image: one bootable FAT32 partition at 1 MiB
 step "image"
@@ -150,8 +152,8 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@COMMIT@/$COMMIT/g" -e "s/@DATE@/$(date +%
 
 # 8. The zips
 step "zips in $OUT"
-(cd "$STAGE" && zip -qr "$OUT/$NAME-image.zip" "$NAME.img" README.txt lua-modules examples)
-(cd "$STAGE" && zip -qr "$OUT/$NAME-files.zip" sdcard README.txt lua-modules examples)
+(cd "$STAGE" && zip -qr "$OUT/$NAME-image.zip" "$NAME.img" README.txt docs lua-modules examples)
+(cd "$STAGE" && zip -qr "$OUT/$NAME-files.zip" sdcard README.txt docs lua-modules examples)
 (cd "$OUT" && sha256sum "$NAME-image.zip" "$NAME-files.zip" > SHA256SUMS.txt)
 ls -la "$OUT"
 echo "Kernels: $(echo $KERNELS)"

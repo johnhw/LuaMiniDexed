@@ -65,22 +65,23 @@
 --   aftertouch.pitch           default false
 --   aftertouch.amplitude       default false
 --   aftertouch.eg_bias         default false
---   response.velocity          default "linear"; linear, soft, hard, s-curve, a name a script defined, or a table (lua/response.lua)
+--   response.velocity          default "linear"; linear, soft, hard, s-curve, a name a script defined, or a table (docs/configuring.md, Response curves)
 --   response.mod_wheel         default "linear"
 --   response.foot_control      default "linear"
 --   response.breath_control    default "linear"
 --   response.aftertouch        default "linear"
---   voice_data                 default ""; the voice itself: a voice table (lua/patch.lua; a save writes one) or 156 hex bytes ("5F 1D 14 ..."); empty: the bank's voice
+--   voice_data                 default ""; the voice itself: a voice table (docs/configuring.md; a save writes one) or 156 hex bytes ("5F 1D 14 ..."); empty: the bank's voice
 -- effects = { reverb = { size = 0.8, ... }, delay = { ... }, ... }: what
 -- differs from the settings (their reverb, delay, chorus and eq sections).
 -- tempo = 96: this performance's tempo (beats a minute); left out: the settings'.
--- mod = { lfos = { ... }, routes = { ... } }: its modulation (lua/modmatrix.lua).
+-- mod = { lfos = { ... }, routes = { ... } }: its modulation (docs/configuring.md, Modulation).
 -- tools/ini2lua.py converts the performance.ini files of older versions.
 
--- The voices, as voice tables (lua/patch.lua), with the operators' waves
--- (notes/waves.md: "all", "odds", "evens" and "res" are harmonic series,
--- "even", "odd" and "rich" blends, "noise" a band of noise, tx81z the
--- TX81Z's ratios). A local is shared by the TGs that use it.
+-- The voices, as voice tables (docs/configuring.md, Sound in a
+-- performance), with the operators' waves ("all", "odds", "evens" and
+-- "res" are harmonic series, "even", "odd" and "rich" blends, "noise" a
+-- band of noise, tx81z the TX81Z's ratios). A local is shared by the TGs
+-- that use it.
 
 local function eg(r1, r2, r3, r4, l1, l2, l3, l4)
 	return { rates = { r1, r2, r3, r4 }, levels = { l1, l2, l3, l4 } }

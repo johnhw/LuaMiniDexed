@@ -8,23 +8,23 @@
 	["chorus", "Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off"],
 	["eq", "Equalizer on the whole mix, after the effects: a low shelf, three peaks, a high shelf; a band at 0 dB is off, and all at 0 dB take the EQ out of the path"],
 	["midi", "MIDI"],
-	["tempo", "Tempo (lua/tempo.lua): the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm"],
+	["tempo", "Tempo: the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm"],
 	["performance", "Performances"],
 	["display", "Display: which one, its size in characters, what it shows; its own settings are in the section of its type"],
 	["hd44780", "HD44780 character LCD (display.type = \"hd44780\"): on GPIO pins, or on an I2C backpack"],
 	["ssd1306", "SSD1306 OLED on I2C (display.type = \"ssd1306\")"],
 	["spi", "SPI bus (for the ST7789)"],
 	["st7789", "ST7789 colour display on SPI (display.type = \"st7789\")"],
-	["controls", "Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (lua/actions.lua: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ \"perf:2\", \"set:reverb.level=0.6\" })"],
+	["controls", "Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (docs/configuring.md, Controls: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ \"perf:2\", \"set:reverb.level=0.6\" })"],
 	["network", "Network"],
 	["usb", "USB"],
 	["lua", "Lua scripts and the watchdog"],
 	["reset_button", "Reset button: held, it resets the system in safe mode"],
 	["midi_led", "MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)"],
 	["fault_led", "Fault LED: lit a while after a Lua error, blinking in safe mode, lit while Lua is stopped"],
-	["tuning", "Microtuning (lua/tuning.lua): a Scala scale and keyboard mapping, every TG"],
+	["tuning", "Microtuning: a Scala scale and keyboard mapping, every TG"],
 	["debug", "Debugging"],
-	["modules", "Module constants (the M.Name fields of src/lua/*.lua), set before the start"]
+	["modules", "Module constants (the M.Name fields at the top of each module: lua-modules/ in the release), set before the start"]
 ],
 "settings": [
 	{"path": "board", "kind": "string", "comment": "e.g. \"pirate_audio\"; nil: none"},
@@ -38,7 +38,7 @@
 	{"path": "sound.master_volume", "kind": "number", "default": 27, "comment": "the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", "min": 0, "max": 127},
 	{"path": "sound.effects_route", "kind": "route", "comment": "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, then eq"},
 	{"path": "engine.type", "kind": "choice", "default": "msfa", "comment": "msfa (modern), mki (Mark I) or opl", "choices": ["msfa", "mki", "opl"]},
-	{"path": "engine.tone_generators", "kind": "number", "comment": "1 to 32 (1 on a Pi 1); nil: 16 on a Pi 4 or 5, 8 on a Pi 2 or 3 (config.ModelDefaults)", "min": 1},
+	{"path": "engine.tone_generators", "kind": "number", "comment": "1 to 32 (1 on a Pi 1); nil: 16 on a Pi 4 or 5, 8 on a Pi 2 or 3", "min": 1},
 	{"path": "engine.polyphony", "kind": "number", "comment": "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (24 above 16 TGs), 16 on a Pi 2 or 3, 8 on a Pi 1", "min": 1},
 	{"path": "engine.cpu_guard", "kind": "bool", "default": true, "comment": "while the CPU is slowed (too hot, supply too low), half the notes per TG (fewer still if that is not enough), so the sound does not break up"},
 	{"path": "reverb.type", "kind": "choice", "default": "plate", "comment": "plate, or dattorro (Jon Dattorro's, from his 1997 paper)", "choices": ["plate", "dattorro"]},
@@ -96,7 +96,7 @@
 	{"path": "midi.voice_dump_device", "kind": "string", "default": "ttyS1", "comment": "the device auto_voice_dump_on_pc sends it out of"},
 	{"path": "midi.headerless_sysex_voices", "kind": "bool", "default": false},
 	{"path": "midi.program_out", "kind": "string", "comment": "a device (e.g. \"ttyS1\") that voice changes made in the menus go out of, as bank select and program change; nil: not sent"},
-	{"path": "midi.cc", "kind": "cc_map", "default": {"0": "bank_msb", "1": "mod_wheel", "2": "breath_control", "4": "foot_control", "5": "portamento.time", "7": "volume", "10": "pan", "11": "expression", "32": "bank_lsb", "46": "action:down", "47": "action:up", "48": "action:back", "49": "action:select", "50": "action:home", "51": "action:program_up", "52": "action:program_down", "53": "action:bank_up", "54": "action:bank_down", "55": "action:tg_up", "56": "action:tg_down", "64": "sustain", "65": "portamento.mode", "66": "sostenuto", "69": "hold", "71": "resonance", "74": "cutoff", "91": "reverb_send", "94": "detune"}, "comment": "what each CC (0-119) does, [CC] = what: a TG setting (\"cutoff\", \"pitch_bend.range\"; lua/targets.lua) on the TGs of the CC's channel; \"tg3.volume\" (TG 3's) or \"all.expression\" (every TG's) or an effect's (\"reverb.size\") on any channel a TG listens to; \"action:NAME\" or a button { click = \"action\", long_press = ... } on controls.midi_channel"},
+	{"path": "midi.cc", "kind": "cc_map", "default": {"0": "bank_msb", "1": "mod_wheel", "2": "breath_control", "4": "foot_control", "5": "portamento.time", "7": "volume", "10": "pan", "11": "expression", "32": "bank_lsb", "46": "action:down", "47": "action:up", "48": "action:back", "49": "action:select", "50": "action:home", "51": "action:program_up", "52": "action:program_down", "53": "action:bank_up", "54": "action:bank_down", "55": "action:tg_up", "56": "action:tg_down", "64": "sustain", "65": "portamento.mode", "66": "sostenuto", "69": "hold", "71": "resonance", "74": "cutoff", "91": "reverb_send", "94": "detune"}, "comment": "what each CC (0-119) does, [CC] = what: a TG setting (\"cutoff\", \"pitch_bend.range\"; docs/configuring.md, MIDI) on the TGs of the CC's channel; \"tg3.volume\" (TG 3's) or \"all.expression\" (every TG's) or an effect's (\"reverb.size\") on any channel a TG listens to; \"action:NAME\" or a button { click = \"action\", long_press = ... } on controls.midi_channel"},
 	{"path": "midi.learn_pickup", "kind": "bool", "default": false, "comment": "a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump"},
 	{"path": "tempo.bpm", "kind": "real", "default": 120, "comment": "beats a minute of the internal clock", "min": 20, "max": 300},
 	{"path": "tempo.source", "kind": "choice", "default": "auto", "comment": "what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)", "choices": ["auto", "internal", "midi"]},
@@ -191,7 +191,7 @@
 	{"path": "debug.log", "kind": "choice", "default": "notice", "comment": "the log lines written: off (none, C++'s neither), error, warning, notice or debug", "choices": ["off", "error", "warning", "notice", "debug"]},
 	{"path": "debug.midi_dump", "kind": "bool", "default": false},
 	{"path": "debug.profile", "kind": "bool", "default": false},
-	{"path": "debug.demo", "kind": "bool", "default": false, "comment": "at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo, lua/demo.lua)"},
+	{"path": "debug.demo", "kind": "bool", "default": false, "comment": "at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo)"},
 	{"path": "modules", "kind": "modules", "default": [], "comment": "e.g. { pckeyboard = { Velocity = 90 }, cpuguard = { Slow = 0.7 } }"}
 ],
 "tg": [
@@ -238,12 +238,12 @@
 	{"path": "aftertouch.pitch", "kind": "bool", "default": false},
 	{"path": "aftertouch.amplitude", "kind": "bool", "default": false},
 	{"path": "aftertouch.eg_bias", "kind": "bool", "default": false},
-	{"path": "response.velocity", "kind": "response", "default": "linear", "doc": "linear, soft, hard, s-curve, a name a script defined, or a table (lua/response.lua)"},
+	{"path": "response.velocity", "kind": "response", "default": "linear", "doc": "linear, soft, hard, s-curve, a name a script defined, or a table (docs/configuring.md, Response curves)"},
 	{"path": "response.mod_wheel", "kind": "response", "default": "linear"},
 	{"path": "response.foot_control", "kind": "response", "default": "linear"},
 	{"path": "response.breath_control", "kind": "response", "default": "linear"},
 	{"path": "response.aftertouch", "kind": "response", "default": "linear"},
-	{"path": "voice_data", "kind": "string", "default": "", "doc": "the voice itself: a voice table (lua/patch.lua; a save writes one) or 156 hex bytes (\"5F 1D 14 ...\"); empty: the bank's voice"},
-	{"path": "ops", "kind": "ops", "default": [], "doc": "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (lua/patch.lua: wave, tx81z, eg_shift, ...); empty: the voice's own (its bank's sidecar's)"}
+	{"path": "voice_data", "kind": "string", "default": "", "doc": "the voice itself: a voice table (docs/configuring.md; a save writes one) or 156 hex bytes (\"5F 1D 14 ...\"); empty: the bank's voice"},
+	{"path": "ops", "kind": "ops", "default": [], "doc": "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (docs/configuring.md, Operator waves: wave, tx81z, eg_shift, ...); empty: the voice's own (its bank's sidecar's)"}
 ]
 }

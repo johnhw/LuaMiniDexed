@@ -13,8 +13,8 @@ There are two zips:
   MiniDexed-@VERSION@-image.zip   an SD card image, ready to write to a card
   MiniDexed-@VERSION@-files.zip   the same card's files, to copy onto a card
 
-Both also hold this README, the Lua modules (lua-modules/) and example scripts
-(examples/scripts/).
+Both also hold this README, the documentation (docs/), the Lua modules
+(lua-modules/) and example scripts (examples/scripts/).
 
 
 1. Make the SD card
@@ -99,7 +99,10 @@ copies you never changed. After an update, an unchanged copy gives way to the
 new kernel's own module. An edited one is still used, with a warning in the log.
 
 If a module or script on the card fails, MiniDexed uses the built-in one and
-logs the error, so a mistake cannot stop it from playing. A reset in safe mode
+logs the error, so a mistake cannot stop it from playing. A mistake in a
+setting, a performance or a script is shown on the display a few seconds after
+boot, the menu's Problems item lists them, and the log is written to
+minidexed.log on the card. A reset in safe mode
 (the reset button held for 3 seconds, if you have one, or the safe reset over
 MIDI SysEx) ignores the card's Lua files altogether.
 
@@ -110,9 +113,10 @@ minidexed.lua, for example
 examples/scripts/ has complete scripts to start from: transpose, spread,
 autochord, arpeggio, MPE. Copy one to SD:/lua/scripts/ to try it.
 
-Documentation (in the source, https://github.com/johnhw/MiniDexed):
-   docs/quickstart.md    getting started, the menus
-   docs/configuring.md   every setting in minidexed.lua
+Documentation (docs/ in the zip; plain text, any text editor reads it):
+   docs/quickstart.md    getting started, the menus, when something goes wrong
+   docs/configuring.md   every setting in minidexed.lua, performances, voices,
+                         operator waves, response curves and modulation
    docs/using_lua.md     scripts, hooks, the module API
 
 

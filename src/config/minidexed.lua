@@ -1,7 +1,8 @@
 -- minidexed.lua: MiniDexed's settings
 --
 -- Lua: each section below is a table, and a setting left out has its
--- default (see src/lua/config.lua). A file may set only what it changes:
+-- default (docs/configuring.md, in the release's docs/, has them all). A
+-- file may set only what it changes:
 --   sound = { device = "i2s" }
 --   display.type = "hd44780"
 -- and may use platform (MultiCore, AllToneGenerators, ...):
@@ -28,7 +29,7 @@ sound = {
 -- Synthesizer
 engine = {
 	type = "msfa",          -- msfa (modern), mki (Mark I) or opl
-	tone_generators = nil,  -- 1 to 32 (1 on a Pi 1); nil: 16 on a Pi 4 or 5, 8 on a Pi 2 or 3 (config.ModelDefaults)
+	tone_generators = nil,  -- 1 to 32 (1 on a Pi 1); nil: 16 on a Pi 4 or 5, 8 on a Pi 2 or 3
 	polyphony = nil,        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (24 above 16 TGs), 16 on a Pi 2 or 3, 8 on a Pi 1
 	cpu_guard = true,       -- while the CPU is slowed (too hot, supply too low), half the notes per TG (fewer still if that is not enough), so the sound does not break up
 }
@@ -108,7 +109,7 @@ midi = {
 	voice_dump_device = "ttyS1",         -- the device auto_voice_dump_on_pc sends it out of
 	headerless_sysex_voices = false,
 	program_out = nil,                   -- a device (e.g. "ttyS1") that voice changes made in the menus go out of, as bank select and program change; nil: not sent
-	-- what each CC (0-119) does, [CC] = what: a TG setting ("cutoff", "pitch_bend.range"; lua/targets.lua) on the TGs of the CC's channel; "tg3.volume" (TG 3's) or "all.expression" (every TG's) or an effect's ("reverb.size") on any channel a TG listens to; "action:NAME" or a button { click = "action", long_press = ... } on controls.midi_channel
+	-- what each CC (0-119) does, [CC] = what: a TG setting ("cutoff", "pitch_bend.range"; docs/configuring.md, MIDI) on the TGs of the CC's channel; "tg3.volume" (TG 3's) or "all.expression" (every TG's) or an effect's ("reverb.size") on any channel a TG listens to; "action:NAME" or a button { click = "action", long_press = ... } on controls.midi_channel
 	cc = {
 		[0] = "bank_msb",
 		[1] = "mod_wheel",
@@ -142,7 +143,7 @@ midi = {
 	learn_pickup = false,                -- a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump
 }
 
--- Tempo (lua/tempo.lua): the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm
+-- Tempo: the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm
 tempo = {
 	bpm = 120,        -- 20 to 300; beats a minute of the internal clock
 	source = "auto",  -- what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)
@@ -206,7 +207,7 @@ st7789 = {
 	small_font = false,
 }
 
--- Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (lua/actions.lua: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ "perf:2", "set:reverb.level=0.6" })
+-- Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (docs/configuring.md, Controls: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ "perf:2", "set:reverb.level=0.6" })
 controls = {
 	double_click = 400,     -- 10 to 5000; ms
 	long_press = 400,       -- 10 to 5000; ms
@@ -288,7 +289,7 @@ fault_led = {
 	active_low = false,  -- lit when the pin is low
 }
 
--- Microtuning (lua/tuning.lua): a Scala scale and keyboard mapping, every TG
+-- Microtuning: a Scala scale and keyboard mapping, every TG
 tuning = {
 	scale = nil,   -- a Scala scale, e.g. "SD:/tuning/werckmeister3.scl"; nil: equal temperament
 	keymap = nil,  -- its Scala keyboard mapping (.kbm); nil: note 60 is the first degree, A4 (69) 440 Hz
@@ -300,9 +301,9 @@ debug = {
 	log = "notice",     -- the log lines written: off (none, C++'s neither), error, warning, notice or debug
 	midi_dump = false,
 	profile = false,
-	demo = false,       -- at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo, lua/demo.lua)
+	demo = false,       -- at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo)
 }
 
--- Module constants (the M.Name fields of src/lua/*.lua), set before the start
+-- Module constants (the M.Name fields at the top of each module: lua-modules/ in the release), set before the start
 -- e.g. { pckeyboard = { Velocity = 90 }, cpuguard = { Slow = 0.7 } }
 modules = {}

@@ -99,10 +99,10 @@ name then gets the commit's hash, for test builds. It works in this order:
    labelled `MINIDEXED`, holding the card files. It boots every Pi model.
 7. **Readme:** fills in `tools/release-readme.txt` with the version.
 8. **Zips:** writes these to `OUT` (default `~/build/release/VERSION/`):
-   - `MiniDexed-VERSION-image.zip`: the image, `README.txt`, `lua-modules/` and
-     `examples/`.
+   - `MiniDexed-VERSION-image.zip`: the image, `README.txt`, `docs/` (the user
+     documentation, `docs/*.md`), `lua-modules/` and `examples/`.
    - `MiniDexed-VERSION-files.zip`: the card files under `sdcard/`, `README.txt`,
-     `lua-modules/` and `examples/`. These are for updating a card, or for formatting
+     `docs/`, `lua-modules/` and `examples/`. These are for updating a card, or for formatting
      one yourself.
    - `SHA256SUMS.txt`.
 9. **Clean-up:** syncs the clone again, which takes the stamp out.

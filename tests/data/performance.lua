@@ -44,16 +44,16 @@
 --   aftertouch.pitch           default false
 --   aftertouch.amplitude       default false
 --   aftertouch.eg_bias         default false
---   response.velocity          default "linear"; linear, soft, hard, s-curve, a name a script defined, or a table (lua/response.lua)
+--   response.velocity          default "linear"; linear, soft, hard, s-curve, a name a script defined, or a table (docs/configuring.md, Response curves)
 --   response.mod_wheel         default "linear"
 --   response.foot_control      default "linear"
 --   response.breath_control    default "linear"
 --   response.aftertouch        default "linear"
---   voice_data                 default ""; the voice itself: a voice table (lua/patch.lua; a save writes one) or 156 hex bytes ("5F 1D 14 ..."); empty: the bank's voice
+--   voice_data                 default ""; the voice itself: a voice table (docs/configuring.md; a save writes one) or 156 hex bytes ("5F 1D 14 ..."); empty: the bank's voice
 -- effects = { reverb = { size = 0.8, ... }, delay = { ... }, ... }: what
 -- differs from the settings (their reverb, delay, chorus and eq sections).
 -- tempo = 96: this performance's tempo (beats a minute); left out: the settings'.
--- mod = { lfos = { ... }, routes = { ... } }: its modulation (lua/modmatrix.lua).
+-- mod = { lfos = { ... }, routes = { ... } }: its modulation (docs/configuring.md, Modulation).
 -- tools/ini2lua.py converts the performance.ini files of older versions.
 return {
 	tg = {
