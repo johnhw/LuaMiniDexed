@@ -261,11 +261,11 @@ builtin = {
 		learn.set_mode(not learn.mode())
 		require("menu").message("MIDI", "Learn Mode", learn.mode() and "On" or "Off")
 	end,
-	save_log = function()
+	save_log = function()		-- (a sector a main-loop pass: a card write can be slow)
 		local logging = require "logging"
-		local ok, err = logging.save()
-		require("menu").message("Log", ok and "Saved" or "Not saved",
-					ok and logging.File:match("[^/]*$") or tostring(err))
+		require("performance").write_file(logging.File, logging.recent(), function(ok)
+			require("menu").message("Log", ok and "Saved" or "Not saved", logging.File:match("[^/]*$"))
+		end)
 	end,
 }
 for _, event in ipairs(M.MenuEvents) do builtin[event] = menu(event) end

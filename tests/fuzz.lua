@@ -59,7 +59,14 @@ local function one()
 			midi.input(nil, 0xB0 + ch, cc, r(0, 127))
 		elseif y == 8 then midi.input(nil, 0xE0 + ch, r(0, 127), r(0, 127))
 		elseif y == 9 then midi.input(nil, 0xC0 + ch, r(0, 127))
-		else midi.input(nil, 0xD0 + ch, r(0, 127)) end
+		elseif r(1, 4) > 1 then midi.input(nil, 0xD0 + ch, r(0, 127))
+		else				-- SysEx: a voice parameter, or bytes
+			local bytes = { 0xF0, 0x43, 0x10 + r(0, 15), r(0, 3) == 0 and r(0, 127) or 0, r(0, 127), r(0, 127) }
+			for _ = 1, r(0, 8) do bytes[#bytes + 1] = r(0, 127) end
+			if bytes[4] == 0x09 then bytes[4] = 0 end	-- (a bank dump is saved to the card)
+			if r(1, 5) > 1 then bytes[#bytes + 1] = 0xF7 end
+			timed("sysex", midi.input, nil, string.char(unpack(bytes)))
+		end
 		stats.midi = stats.midi + 1
 	else
 		local a = pick(Actions)
@@ -76,6 +83,7 @@ function M.start(seconds, seed, per_tick)
 	faults0 = 0
 	for _, n in pairs(fault.counts) do faults0 = faults0 + n end
 	stop_at = sched.now() + (seconds or 60) * 1e6
+	require("config").set("performance.select_to_load", r(0, 1) == 1)
 	task = sched.every(5, function()
 		if sched.now() >= stop_at then return false end
 		local t0 = fault.clock()
