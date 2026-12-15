@@ -16,7 +16,7 @@
 #   in src/lua/waves.lua, a blend at amount 70, a table wave at its
 #   parameters' defaults; notes/waves.md)
 #   -T: every operator on a table wave, as many different tables as the
-#   engine has slots (32), spread over the TGs and operators: the cache
+#   engine has slots (64), spread over the TGs and operators: the cache
 #   -s: then a soak of MINUTES, every note struck again twice a second,
 #   while a 3 MB file goes to the card and back over FTP all the time;
 #   -q: without the FTP traffic, -H: the notes held (not struck again)

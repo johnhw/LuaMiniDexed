@@ -248,7 +248,7 @@ pins (`display.type = "hd44780"`) uses pins 4, 17 and 22-25.
 ### MIDI
 
 ```lua
-midi.thru = { { from = "umidi1", to = "ttyS1" } }   -- USB in -> DIN out (up to 8 routes)
+midi.thru = { { from = "umidi1", to = "ttyS1" } }   -- USB in -> DIN out (up to 32 routes)
 midi.program_change = true       -- false: ignore program changes
 midi.program_out = "ttyS1"       -- send menu voice changes out here
 performance.select_channel = 16  -- program changes on ch 16 pick performances ("omni", "off")

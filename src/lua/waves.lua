@@ -119,8 +119,11 @@ end
 -- wave gets the slot with its key, else one built: a slot never used, else
 -- the one unused longest that no operator plays (the engine refuses to
 -- rewrite one that is played: md_wave_table). With every slot played, the
--- operator plays a sine, and that is logged.
+-- operator plays a sine, and that is logged. M.MaxSlots, if set, uses
+-- fewer of the engine's slots (the tests: to fill them all with the
+-- operators of 8 TGs).
 
+M.MaxSlots = nil
 local keys, stamps, clock = {}, {}, 0	-- [slot] = its key, when last wanted
 local N_ = nil
 local function natives() N_ = N_ or require "native"; return N_ end
@@ -179,7 +182,7 @@ function M.table_slot(w, p1, p2, tg, op)
 	local N = natives()
 	local busy, own = played(tg, op), tg and N.md_op_table_get(tg, op) or -1
 	local candidates = {}
-	for slot = 0, N.md_wave_table_slots() - 1 do
+	for slot = 0, math.min(N.md_wave_table_slots(), M.MaxSlots or math.huge) - 1 do
 		if not busy[slot] then candidates[#candidates + 1] = slot end
 	end
 	-- never used first, then the longest unused

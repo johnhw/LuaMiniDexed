@@ -64,8 +64,8 @@ M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }	-- (md_
 M.EncoderResolutions = { full = 4, half = 2, quarter = 1 }
 -- The limits of the C++ code (the platform gives them; these when it does
 -- not, as in tests on the host)
-M.ThruRoutes = 8		-- CMIDIDevice::ThruRoutes (midi.thru)
-M.MaxEncoders = 8		-- CControlEncoder::MaxEncoders (controls.encoders)
+M.ThruRoutes = 32		-- CMIDIDevice::ThruRoutes (midi.thru)
+M.MaxEncoders = 16		-- CControlEncoder::MaxEncoders (controls.encoders)
 M.MaxRouteSteps = 8		-- CEffects::MaxSteps (sound.effects_route)
 local Limits = { "ThruRoutes", "MaxEncoders", "MaxRouteSteps" }
 

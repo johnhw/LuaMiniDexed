@@ -284,6 +284,8 @@ extern "C"
 	X (int, md_curve_start, (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nInterp, int bLoop, unsigned nPoints, const float *pTimes, const float *pValues)) \
 	X (int, md_curve_stop, (unsigned nSlot, int bRestore)) \
 	X (int, md_curve_state, (unsigned nSlot, float *pValue, float *pTime)) \
+	/* The curve slots (CCurves::MaxCurves) */ \
+	X (unsigned, md_curve_slots, (void)) \
 	X (float, md_curve_eval, (unsigned nInterp, int bLoop, unsigned nPoints, const float *pTimes, const float *pValues, float fTime)) \
 	X (float, md_curve_target, (unsigned nTarget, unsigned nTG, int bApplied)) \
 	/* Target n (from 1): 1, or 0 past the last (lua/curves.lua) */ \

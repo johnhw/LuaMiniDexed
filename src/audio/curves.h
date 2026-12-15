@@ -36,7 +36,7 @@
 class CCurves
 {
 public:
-	static const unsigned MaxCurves = 16;
+	static const unsigned MaxCurves = 64;	// (an idle one costs a test a buffer)
 	static const unsigned MaxPoints = 64;
 
 	enum TTarget

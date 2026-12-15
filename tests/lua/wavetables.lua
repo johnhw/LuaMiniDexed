@@ -73,8 +73,9 @@ function M.run(log)
 	restore()			-- (no operator plays a table)
 
 	-- the catalogue's harmonics
-	local slots = N.md_wave_table_slots()
-	check(slots == 32, "32 table slots")
+	check(N.md_wave_table_slots() == 64, "64 table slots")
+	local slots = 32		-- (used: fewer than 8 TGs' 48 operators, to fill them)
+	waves.MaxSlots = slots
 	local a = waves.find("all").harmonics(50, 3)
 	check(#a == 3 and a[1] == 1 and near(a[2], 50 / 99) and near(a[3], (50 / 99) ^ 2), "all: r^(k-1) to the count")
 	a = waves.find("odds").harmonics(99, 6)
@@ -152,7 +153,7 @@ function M.run(log)
 	local sine = ffi.new("int32_t[?]", Block)
 	kernel(0, 0, 0, -1, input, 0, One / Block, One, sine)
 	check(ffi.string(out, 4 * Block) == ffi.string(sine, 4 * Block), "a table wave without a table: the sine")
-	check(N.md_wave_table(-1, amps_c, nil, 1) == 0 and N.md_wave_table(slots, amps_c, nil, 1) == 0
+	check(N.md_wave_table(-1, amps_c, nil, 1) == 0 and N.md_wave_table(N.md_wave_table_slots(), amps_c, nil, 1) == 0
 	      and N.md_wave_table(0, amps_c, nil, 0) == 0, "md_wave_table: no such slot, no harmonics: refused")
 
 	-- the cache
@@ -291,6 +292,7 @@ function M.run(log)
 		check(sounding, w .. ": a note plays")
 	end
 	restore()
+	waves.MaxSlots = nil
 
 	log("hash " .. h:hex())
 	return failed == 0

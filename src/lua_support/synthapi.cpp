@@ -685,6 +685,11 @@ int md_curve_state (unsigned nSlot, float *pValue, float *pTime)
 	return s_pSynth != 0 ? s_pSynth->GetCurves ()->GetState (nSlot, pValue, pTime) : 0;
 }
 
+unsigned md_curve_slots (void)
+{
+	return CCurves::MaxCurves;
+}
+
 float md_curve_eval (unsigned nInterp, int bLoop, unsigned nPoints,
 		     const float *pTimes, const float *pValues, float fTime)
 {

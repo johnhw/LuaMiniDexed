@@ -44,7 +44,7 @@ local native = require "native"
 
 local M = {}
 
-M.Slots = 16
+M.Slots = native.md_curve_slots()	-- (CCurves::MaxCurves)
 M.MaxPoints = 64
 
 -- The engine's targets (CCurves::TTarget), in the engine's units (0 to

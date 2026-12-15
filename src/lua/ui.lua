@@ -95,7 +95,7 @@ function M.configure(cfg)
 		return b
 	end
 
-	-- The encoders, in slots 0..7 (the rest are freed)
+	-- The encoders, in slots 0 to config.MaxEncoders - 1 (the rest are freed)
 	for i = 1, config.MaxEncoders do
 		local e = controls.encoders[i]
 		if e then

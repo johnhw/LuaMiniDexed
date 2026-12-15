@@ -33,7 +33,7 @@
 class CControlEncoder
 {
 public:
-	static const unsigned MaxEncoders = 8;
+	static const unsigned MaxEncoders = 16;
 
 	// The GPIO manager and the event device (CUserInterface::Initialize)
 	static void Initialize (CGPIOManager *pManager, unsigned nEventDevice);

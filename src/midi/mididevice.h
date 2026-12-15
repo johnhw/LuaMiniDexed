@@ -68,7 +68,7 @@ public:
 	// ThruRoutes - 1; an empty name turns the route off. Set by
 	// lua/midi.lua (at boot and at run time; CConfig gives it to
 	// lua/config.lua, as platform.ThruRoutes).
-	static const unsigned ThruRoutes = 8;
+	static const unsigned ThruRoutes = 32;
 	static const unsigned ThruIgnoreClock = 1, ThruIgnoreActiveSensing = 2;
 	static void SetThru (unsigned nRoute, const char *pFrom, const char *pTo, unsigned nIgnore);
 

@@ -1649,7 +1649,7 @@ diff -ruN a/src/fm_op_kernel.h b/src/fm_op_kernel.h
 +    // scaled to a peak of 1. It is for one core (the main one), and only
 +    // for a slot no operator uses: an operator takes a table at its next
 +    // block. false: no such slot, n not 1..MaxHarmonics, or all silent.
-+    static const int TableSlots = 32, TableSize = 1024, MaxHarmonics = 64;
++    static const int TableSlots = 64, TableSize = 1024, MaxHarmonics = 64;
 +    static bool build_table(int slot, const float *amps, const float *phases, int n);
 +    static const int32_t *table(int slot);   // NULL: no such slot
  };
