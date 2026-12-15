@@ -1056,27 +1056,6 @@ int32_t CMiniDexed::GetNoteLogFreq (unsigned nTG, unsigned nNote) const
 	return m_Tuning[nTG][nNote];
 }
 
-void CMiniDexed::SetTGController (unsigned nTG, unsigned nKind, unsigned nRange,
-				  unsigned nAssign, unsigned nMode)
-{
-	TRACE (TraceSynth, "tg_controller tg=%u kind=%u range=%u assign=%u mode=%u",
-	       nTG + 1, nKind, nRange, nAssign, nMode);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-	assert (m_pTG[nTG]);
-
-	switch (nKind)
-	{
-	case 0:	m_pTG[nTG]->setPBController (nRange, nAssign);		break;
-	case 1:	m_pTG[nTG]->setMWController (nRange, nAssign, nMode);	break;
-	case 2:	m_pTG[nTG]->setFCController (nRange, nAssign, nMode);	break;
-	case 3:	m_pTG[nTG]->setBCController (nRange, nAssign, nMode);	break;
-	case 4:	m_pTG[nTG]->setATController (nRange, nAssign, nMode);	break;
-	default:							break;
-	}
-}
-
 static int Micro (float32_t fValue)
 {
 	return (int) (fValue * 1000000.0f + (fValue < 0 ? -0.5f : 0.5f));

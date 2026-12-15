@@ -191,9 +191,9 @@ commands.stats = { function()
 		devices[#devices + 1] = ("%s=%d"):format(name, count)
 	end
 	table.sort(devices)
-	log("events: %d (%s), dropped %d; Lua memory %d KB; longest audio chunk %d us",
+	log("events: %d (%s), dropped %d; Lua memory %d KB, heap free %d KB; longest audio chunk %d us",
 	    events.count, table.concat(devices, " "), events.dropped(),
-	    collectgarbage("count"), native.md_audio_chunk_max(0))
+	    collectgarbage("count"), native.md_heap_free(), native.md_audio_chunk_max(0))
 	local g = require("cpuguard").state()
 	log("cpu: %d C, %d of %d MHz; cpuguard %s; %d voices per TG",
 	    g.temperature, g.clock, g.most,
@@ -205,6 +205,15 @@ commands.stats = { function()
 	end
 	log("voices sounding/down by TG: %s", #tgs > 0 and table.concat(tgs, " ") or "none")
 end, "", "event counts, memory use, the CPU and the voices" }
+
+commands.boot = { function()
+	local buf = ffi.new("char[?]", 4096)
+	local text = ffi.string(buf, native.md_boot_marks(buf, 4096))
+	for name, us in text:gmatch("(.-) (%d+)\n") do
+		log("boot: %-24s %8.3f s", name, tonumber(us) / 1e6)
+	end
+	if text == "" then log("boot: no marks") end
+end, "", "the time of each step of the boot, from reset" }
 
 commands.faults = { function()
 	local fault = require "fault"

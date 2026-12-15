@@ -922,9 +922,9 @@ See `notes/lua-plan.md` for the plan.
   which counts from reset, so the firmware's time is included. The kernel
   marks its steps, `main.start` marks each boot step, and `performance.lua`
   marks the first performance applied. In Lua, `md_boot_mark(name)` adds a
-  mark (16 names at most) and `md_boot_marks(buf, size)` returns them all as
-  "name microseconds" lines. To see them on the Pi, have a `startup.lua` write
-  them to the card a few seconds after boot with `sched.after`.
+  mark (64 at most) and `md_boot_marks(buf, size)` returns them all as
+  "name microseconds" lines. The console's `boot` command lists them (on the
+  Pi: `tools/hwconsole.py send boot`).
 * On a Pi 4 at 1.5 GHz, the start-up performance is ready about 0.87 s after
   reset (measured 2026-12-13 on three boots: 0.867-0.874 s). It was 4.37 s
   before these changes:

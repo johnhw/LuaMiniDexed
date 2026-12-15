@@ -174,12 +174,6 @@ public:
 	void SetTuneOffset (float fCents);
 	int32_t GetNoteLogFreq (unsigned nTG, unsigned nNote) const;	// as applied
 
-	// For synth.boot(): a TG's controller as the engine has it
-	// (kind 0 pitch bend: range and step; 1 modulation wheel, 2 foot,
-	// 3 breath, 4 aftertouch: range, assignment and mode), without the
-	// stored parameters, as Initialize() set it
-	void SetTGController (unsigned nTG, unsigned nKind, unsigned nRange,
-			      unsigned nAssign, unsigned nMode);
 	// Tests: the engine's own state of a TG, or (nTG < 0) of the effects
 	// and the master volume, as text
 	void DumpEngine (int nTG, char *pBuffer, unsigned nSize);

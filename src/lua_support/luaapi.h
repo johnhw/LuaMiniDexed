@@ -160,7 +160,6 @@ extern "C"
 	X (int, md_fs_stat, (const char *pPath, md_fileinfo *pInfo))	\
 	X (int, md_fs_mkdir, (const char *pPath))			\
 	X (int, md_fs_unlink, (const char *pPath))			\
-	X (int, md_fs_rename, (const char *pOld, const char *pNew))	\
 									\
 	/* MIDI (synthapi.cpp) */					\
 	X (int, md_midi_inject, (const char *pDevice, const uint8_t *pMessage, \
@@ -213,10 +212,6 @@ extern "C"
 	X (void, md_op_mask, (unsigned nTG, unsigned nMask)) \
 	/* Notes outside nLow..nHigh are not played; nShift moves the rest */ \
 	X (void, md_note_limits, (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)) \
-	/* A TG's controller in the engine only (synth.boot): kind 0 pitch bend */ \
-	/* (range, step), 1 mod wheel, 2 foot, 3 breath, 4 aftertouch (range, */ \
-	/* assignment, mode) */ \
-	X (void, md_tg_controller, (unsigned nTG, unsigned nKind, unsigned nRange, unsigned nAssign, unsigned nMode)) \
 	/* The voice (156 bytes; lua/synth.lua does the voice SysEx and the */ \
 	/* parameters): md_tg_voice reads it, md_voice_load loads a whole one */ \
 	/* (all operators on), md_voice_write changes nSize bytes from nOffset */ \
@@ -262,7 +257,6 @@ extern "C"
 	X (const char *, md_fx_section, (unsigned nEffect)) \
 	X (int, md_fx_param_info, (unsigned nEffect, unsigned nParam, md_fx_param *pInfo)) \
 	X (void, md_fx_set, (unsigned nEffect, unsigned nParam, float fValue)) \
-	X (float, md_fx_get, (unsigned nEffect, unsigned nParam)) \
 	X (const char *, md_fx_bus_name, (unsigned nBus)) \
 	X (int, md_fx_route_set, (const uint8_t *pSteps, unsigned nSteps)) \
 	X (unsigned, md_fx_route_get, (uint8_t *pSteps, unsigned nMax)) \

@@ -261,10 +261,6 @@ void md_fx_set (unsigned nEffect, unsigned nParam, float fValue)
 	if (s_pSynth != 0) s_pSynth->GetEffects ()->SetParameter (nEffect, nParam, fValue);
 }
 
-float md_fx_get (unsigned nEffect, unsigned nParam)
-{
-	return s_pSynth != 0 ? s_pSynth->GetEffects ()->GetParameter (nEffect, nParam) : NAN;
-}
 
 const char *md_fx_bus_name (unsigned nBus)
 {
@@ -818,12 +814,6 @@ unsigned md_lcd_chunk (unsigned nBytes)
 }
 
 
-void md_tg_controller (unsigned nTG, unsigned nKind, unsigned nRange, unsigned nAssign,
-		       unsigned nMode)
-{
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (AnyTG (nTG)) s_pSynth->SetTGController (nTG, nKind, nRange, nAssign, nMode);
-}
 
 // Tests: the engine's own state of a TG, or of the effects (TG 0)
 unsigned md_test_tg_modulation (unsigned nTG)

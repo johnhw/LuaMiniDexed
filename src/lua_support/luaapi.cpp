@@ -685,7 +685,3 @@ int md_fs_unlink (const char *pPath)
 	return f_unlink (pPath);
 }
 
-int md_fs_rename (const char *pOld, const char *pNew)
-{
-	return f_rename (pOld, pNew);
-}
