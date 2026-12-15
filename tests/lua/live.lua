@@ -175,6 +175,14 @@ function M.run(log)
 	at_beat(8)
 	check("sync: delete cancels", scripts.is_loaded("t_live"), false)
 	check("sync: v10 never ran", table.concat(test_log, " "):find("load v10", 1, true), nil)
+	send(version("v12"))
+	check("sync: v12 waits", live.pending.t_live ~= nil, true)
+	for _, r in ipairs(hooks.resets()) do		-- a System Reset's, live's only
+		if r[1] == "live" then r[2]() end
+	end
+	check("sync: System Reset cancels", next(live.pending), nil)
+	at_beat(12)
+	check("sync: v12 never ran", table.concat(test_log, " "):find("load v12", 1, true), nil)
 	tempo.source = function() return "midi" end	-- the MIDI clock, stopped:
 	send(version("v11"))				-- the beat stands still
 	check("sync: no beat, at once", hooks.run("t.live"), "v11")

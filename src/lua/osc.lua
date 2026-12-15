@@ -7,12 +7,17 @@
 --   1. the hook point osc.message (address, args, msg): true, used up
 --   2. osc.map[address]: a control of the user's (below)
 --   3. the built-in address space (below)
--- An address that none of these takes is logged, once.
+-- An address that none of these takes is logged, once. What a sender can
+-- make it log (bad packets, values, actions) is at most M.LogRate lines a
+-- second; the rest are counted, and the count logged.
 --
 -- The built-in addresses. Channels are 1-16, as everywhere in Lua. For
 -- MIDI values a float is 0-1 (a fader's) and an int is MIDI's own 0-127,
 -- so both kinds of controller work. A setting takes its own units (as a
 -- performance file has them); with /norm at the end, 0-1 over its range.
+-- A switch (mono) is on for a number not 0 (a float: from 0.5), or true;
+-- a choice takes its name, a float 0-1 over the choices or an int, its
+-- place from 0.
 --
 --   /midi/note ch note [vel]      note on (vel: default 100; 0: off)
 --   /midi/note_off ch note
@@ -86,6 +91,7 @@ M.Port = 8000
 M.ReplyPort = 0			-- 0: the sender's port
 M.MaxPackets = 32		-- a main-loop pass reads at most these
 M.MaxUnknown = 64		-- the unknown addresses logged (each once)
+M.LogRate = 5			-- lines a second, at most, of the sender's errors
 M.MaxDepth = 8			-- bundles in bundles
 M.NoteMs = 200			-- a note button without a value
 M.map = {}
@@ -95,6 +101,20 @@ M.counts = { packets = 0, messages = 0, errors = 0, unknown = 0 }
 local log = util.logger("osc")
 local MaxSize = 2048		-- the longest datagram read or sent (the buffers')
 local floor, byte, char, sub = math.floor, string.byte, string.char, string.sub
+
+-- The sender's errors: at most M.LogRate lines a second (a flood of bad
+-- packets must not flood the log), bytes that are not text shown as "?"
+local second, in_second, dropped = -1, 0, 0
+local function complain(fmt, ...)
+	local now = floor(require("sched").now() / 1e6)
+	if now ~= second then
+		if dropped > 0 then log("(%d more not shown)", dropped) end
+		second, in_second, dropped = now, 0, 0
+	end
+	if in_second >= M.LogRate then dropped = dropped + 1; return end
+	in_second = in_second + 1
+	log("%s", (fmt:format(...):gsub("[%z\1-\31\127-\255]", "?")))
+end
 
 hooks.point("osc.message")
 
@@ -414,15 +434,33 @@ local function denorm(t, v)
 	return v
 end
 
-local function set(path, norm, v)
-	if v == nil then return false end
-	if norm then
-		local t = require("targets").find(path)
-		if not t then return false end
-		v = denorm(t, v)
+-- A number for a switch or a choice (a setting's row: perffile.lua,
+-- configschema.lua): float says whether it came as a float
+local function coerce(t, v, float)
+	local kind = type(v) == "number" and t.row and t.row[2]
+	if kind == "bool" then
+		if float then return v >= 0.5 end
+		return v ~= 0
+	elseif kind == "choice" then
+		local list = t.row.choices
+		local i = float and floor((v < 0 and 0 or v > 1 and 1 or v) * (#list - 1) + 0.5) or v
+		return list[i + 1] or v
 	end
-	local ok, why = require("actions").set(path, v)
-	if not ok then log("%s: %s", path, tostring(why)) end
+	return v
+end
+
+-- Sets path to the message's first argument (ty: its type tag)
+local function set(path, norm, v, ty)
+	if v == nil then return false end
+	local t, why = require("targets").find(path)
+	if t then
+		local float = ty == "f" or ty == "d"
+		if norm then v = denorm(t, v) end
+		v = coerce(t, v, float or norm)
+	end
+	local ok
+	if t then ok, why = require("actions").set(path, v) end
+	if not ok then complain("%s: %s", path, tostring(why)) end
 	return true
 end
 
@@ -442,7 +480,7 @@ end
 local function setting(msg, segs)
 	local path, norm = target_path(segs)
 	if not path then return false end
-	return set(path, norm, msg.args[1])
+	return set(path, norm, msg.args[1], sub(msg.types, 1, 1))
 end
 
 local Spaces = {
@@ -462,13 +500,14 @@ local Spaces = {
 			if not pressed(msg) then return end
 			spec = segs[2] .. (segs[3] and (":" .. table.concat(segs, "/", 3)) or "")
 		end
-		if not require("actions").run(spec) then log("no action %s", spec) end
+		if not require("actions").run(spec) then complain("no action %s", spec) end
 	end,
 	tempo = function(msg, segs)
 		local tempo, what = require "tempo", segs[2]
 		if what == "bpm" then
-			if type(msg.args[1]) ~= "number" then return false end
-			tempo.set_bpm(msg.args[1])
+			local bpm = msg.args[1]
+			if type(bpm) ~= "number" or bpm ~= bpm then return false end
+			tempo.set_bpm(bpm)
 		elseif what == "start" or what == "stop" or what == "continue" then
 			if pressed(msg) then tempo[what]() end
 		else
@@ -490,7 +529,7 @@ local Spaces = {
 local function control(spec, msg)
 	if type(spec) == "function" then return spec(msg.args, msg) end
 	if spec.target then
-		return set(spec.target, spec.norm, msg.args[1])
+		return set(spec.target, spec.norm, msg.args[1], sub(msg.types, 1, 1))
 	end
 	local c = (spec.channel or 1) - 1
 	if spec.cc then
@@ -537,7 +576,7 @@ function M.dispatch(msg)
 	M.counts.unknown = M.counts.unknown + 1
 	if not unknown[address] and unknown_n < M.MaxUnknown then
 		unknown[address], unknown_n = true, unknown_n + 1
-		log("%s (%s): no such address, or not those arguments", address, msg.types)
+		complain("%s (%s): no such address, or not those arguments", address, msg.types)
 	end
 	return false
 end
@@ -547,7 +586,7 @@ function M.handle(packet, ip, port)
 	local msgs, why = M.parse(packet)
 	if not msgs then
 		M.counts.errors = M.counts.errors + 1
-		log("a packet from %s: %s", ip and require("net").format_ip(ip) or "?", why)
+		complain("a packet from %s: %s", ip and require("net").format_ip(ip) or "?", why)
 		return
 	end
 	for _, msg in ipairs(msgs) do

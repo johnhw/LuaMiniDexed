@@ -25,7 +25,8 @@
 -- start on the downbeat, and the old one's, due on it, never run. A newer
 -- version sent before then takes its place. It waits only while the beat
 -- moves: the internal clock always (its beat goes on with the transport
--- stopped), the MIDI clock from Start to Stop; else it loads at once.
+-- stopped), the MIDI clock from Start to Stop; else it loads at once. A
+-- MIDI System Reset cancels the waits (the scripts load from the card).
 --
 --   live.sync(beats, bpm)  the master timer: reloads wait for the next
 --                    multiple of beats (default 4: a bar of 4/4); bpm, if
@@ -170,6 +171,13 @@ function M.poll()
 	end
 	scripts.poll()
 end
+
+-- A MIDI System Reset: the reloads waiting go (the scripts are loaded
+-- again from the card, as they are now)
+local function reset()
+	for name in pairs(M.pending) do cancel(name) end
+end
+hooks.on_release("live", function() end, reset)
 
 function M.configure(cfg)
 	M.enabled = cfg.lua.live_reload
