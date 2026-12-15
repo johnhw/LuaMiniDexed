@@ -335,6 +335,8 @@ function M.build(E)
 		{ "Low", "low" }, { "High", "high" }, { "Shift", "shift" }, { "Filter", "filter" },
 		{ "Filter Pos", "filter_pos" }, { "Split", "split" },
 	})
+	NoteLimits[#NoteLimits + 1] = item("Vel Low", H.tg, "velocity_low")
+	NoteLimits[#NoteLimits + 1] = item("Vel High", H.tg, "velocity_high")
 	Unison = items(H.unison, { { "Voices", "voices" }, { "Detune", "detune" }, { "Spread", "spread" } })
 	Response = {}
 	for _, source in ipairs(require("response").Sources) do

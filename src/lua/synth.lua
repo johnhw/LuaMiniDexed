@@ -45,7 +45,8 @@ end
 
 -- [tg] = { bank (1-16384), bank_msb (as MIDI bank select sets it), voice
 -- (1-32), channel, prev_channel, note_low, note_high, note_shift,
--- note_every, note_offset, op_mask, delay (ms), and each engine parameter
+-- note_every, note_offset, velocity_low, velocity_high, op_mask, delay
+-- (ms), and each engine parameter
 -- that is a setting by its name ("pitch_bend.range"), in the engine's
 -- numbers }, for every TG (1 .. md_tg_max())
 local tgs = {}
@@ -79,6 +80,7 @@ M.Initial = {
 	bank = 1, bank_msb = 0, voice = 1, channel = Disabled, prev_channel = Disabled,
 	note_low = 0, note_high = 127, note_shift = 0,
 	note_every = 1, note_offset = 0,
+	velocity_low = 1, velocity_high = 127,
 	op_mask = 63,
 	-- and the default of each TG parameter that is a setting (below)
 }
@@ -796,6 +798,15 @@ function M.note_filter(tg, every, offset)
 	s.note_every, s.note_offset = every, offset
 end
 
+-- The velocity range: the TG plays only the note ons whose velocity (as
+-- played, before the response curve) is from low to high, for velocity
+-- layers and splits; every note off. Kept for inactive TGs too.
+function M.velocity_range(tg, low, high)
+	local s = tgs[tg]
+	if not s then return end
+	s.velocity_low, s.velocity_high = clamp(whole(low), 1, 127), clamp(whole(high), 1, 127)
+end
+
 ---------------------------------------------------------------------------
 -- The TG settings by their path in a performance file (perf.tg_schema), in
 -- the file's form: M.set, M.get, and performance.lua's load and save.
@@ -866,6 +877,8 @@ local Special = {
 	  get = kept("note_low", "note_high", "note_shift") },
 	{ "note_filter.every", "note_filter.offset", set = call "note_filter",
 	  get = kept("note_every", "note_offset") },
+	{ "velocity_low", "velocity_high", set = call "velocity_range",
+	  get = kept("velocity_low", "velocity_high") },
 	{ "delay_ms", set = set_delay, get = kept "delay" },
 	{ "compressor", set = function(tg, on) set_compressor(tg, on) end,
 	  get = function(_, s) return s.compressor ~= 0 end },

@@ -78,6 +78,8 @@ M.tg_schema = {
 	{ "note_shift", "number", 0, min = -24, max = 24, doc = "semitones" },
 	{ "note_filter.every", "number", 1, min = 1, max = 12, doc = "the TG plays every Nth note number (1: all)" },
 	{ "note_filter.offset", "number", 0, min = 0, max = 11, doc = "those whose number mod every is this" },
+	{ "velocity_low", "number", 1, min = 1, max = 127, doc = "the softest note played (its velocity as played): a TG per layer, soft and hard" },
+	{ "velocity_high", "number", 127, min = 1, max = 127, doc = "the hardest" },
 	{ "reverb_send", "number", 50, min = 0, max = 99 },
 	{ "delay_send", "number", 50, min = 0, max = 99, doc = "the TG's level into the delay" },
 	{ "delay_ms", "real", 0, min = 0, max = 200, doc = "the TG sounds this many ms late (to layer it behind another, or as a slapback)" },

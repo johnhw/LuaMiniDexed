@@ -37,6 +37,8 @@
 --   note_shift                 default 0; -24 to 24; semitones
 --   note_filter.every          default 1; 1 to 12; the TG plays every Nth note number (1: all)
 --   note_filter.offset         default 0; 0 to 11; those whose number mod every is this
+--   velocity_low               default 1; 1 to 127; the softest note played (its velocity as played): a TG per layer, soft and hard
+--   velocity_high              default 127; 1 to 127; the hardest
 --   reverb_send                default 50; 0 to 99
 --   delay_send                 default 50; 0 to 99; the TG's level into the delay
 --   delay_ms                   default 0; 0 to 200; the TG sounds this many ms late (to layer it behind another, or as a slapback)

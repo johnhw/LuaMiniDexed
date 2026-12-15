@@ -496,6 +496,7 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 			if play_delay > 0 then md_keyup_at(tg, d1, play_delay)
 			else md_keyup(tg, d1) end
 		elseif d2 <= 127 then
+			if d2 < s.velocity_low or d2 > s.velocity_high then return end	-- (synth.velocity_range)
 			local curve = velocity_curves[tg]
 			if curve then d2 = curve[d2] end
 			if play_delay > 0 then md_keydown_at(tg, d1, d2, play_delay)

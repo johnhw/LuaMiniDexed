@@ -209,6 +209,8 @@
 	{"path": "note_shift", "kind": "number", "default": 0, "min": -24, "max": 24, "doc": "semitones"},
 	{"path": "note_filter.every", "kind": "number", "default": 1, "min": 1, "max": 12, "doc": "the TG plays every Nth note number (1: all)"},
 	{"path": "note_filter.offset", "kind": "number", "default": 0, "min": 0, "max": 11, "doc": "those whose number mod every is this"},
+	{"path": "velocity_low", "kind": "number", "default": 1, "min": 1, "max": 127, "doc": "the softest note played (its velocity as played): a TG per layer, soft and hard"},
+	{"path": "velocity_high", "kind": "number", "default": 127, "min": 1, "max": 127, "doc": "the hardest"},
 	{"path": "reverb_send", "kind": "number", "default": 50, "min": 0, "max": 99},
 	{"path": "delay_send", "kind": "number", "default": 50, "min": 0, "max": 99, "doc": "the TG's level into the delay"},
 	{"path": "delay_ms", "kind": "real", "default": 0, "min": 0, "max": 200, "doc": "the TG sounds this many ms late (to layer it behind another, or as a slapback)"},

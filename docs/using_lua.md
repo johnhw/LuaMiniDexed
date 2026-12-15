@@ -167,8 +167,9 @@ Otherwise the note off goes to the wrong note and the first one hangs.
 
 ### Velocity split
 
-This one sends hard notes to a different channel. Then a TG listening on channel 2
-plays them, layered on (or instead of) the TG on channel 1.
+Velocity layers on one channel need no script: each TG's `velocity_low` and
+`velocity_high` settings choose the notes it plays. This one sends hard notes to a
+different channel instead, for a TG on channel 2, or another synth, to play them:
 
 ```lua
 local hooks = require "hooks"
@@ -192,8 +193,9 @@ end)
 hooks.on("midi.panic", function() sent = {} end)
 ```
 
-The settings `note_low`, `note_high`, `note_shift` and `note_filter` already split,
-transpose and thin out notes per TG without a script. In the TG menu's Note Limits,
+The settings `note_low`, `note_high`, `note_shift`, `note_filter`, `velocity_low` and
+`velocity_high` already split, transpose, layer and thin out notes per TG without a
+script. In the TG menu's Note Limits,
 Select on Low, High or Split and then play a key to set it. Split makes the TG play
 from that key up, and the other TGs on its channel play up to the key below it.
 
