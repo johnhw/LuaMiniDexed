@@ -7,10 +7,13 @@
 # (tests/expected/boot-*.gz, frozen from the C++ start-up; see
 # tests/expected.sh).
 #
-#   default   src/config/performance.lua
+#   default   tests/data/performance.lua (the start-up performance the tests know)
 #   varied    each TG on its own bank (some not loaded) and program, one
 #             with voice data, note limits, mono, other channels
 #   nochannel no TG has a MIDI channel: not applied, TG 1 goes to omni
+#
+# Then the release's start-up performance (src/config/performance.lua)
+# must start with nothing logged that the default case does not log.
 #
 # Usage: tests/run-boot.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
@@ -24,7 +27,7 @@ export MTOOLS_SKIP_CHECK=1
 # ini files: converted by tools/ini2lua.py)
 make_perf() {
 	case $1 in
-	default) cp "$REPO/src/config/performance.lua" "$2" ;;
+	default) cp "$REPO/tests/data/performance.lua" "$2" ;;
 	varied|nochannel) python3 - "$1" "$2.ini" <<'EOF'
 import random, sys
 case, path = sys.argv[1], sys.argv[2]
@@ -68,6 +71,24 @@ for perf in default varied nochannel; do
 	"$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/boot-dump.cmd" >/dev/null || STATUS=1
 	sed -n 's/^.*lua: dump //p' "$OUT/boot-dump.log" | tr -d '\r' > "$OUT/boot-$perf.dump"
 	expect "boot-$perf" "$OUT/boot-$perf.dump" "boot $perf: state" || STATUS=1
+	cp "$OUT/boot-dump.log" "$OUT/boot-$perf.log"
 done
+
+# The release's start-up performance (src/config/performance.lua, 16 TGs)
+# on the test card's 8: it must log nothing the tests' own does not (no
+# warning, no voice, wave, route or effect left out, no fault)
+"$REPO/qemu/make-sd.sh" >/dev/null
+mcopy -o -i "$OUT/sd.img" "$REPO/src/config/performance.lua" ::/performance.lua
+"$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/boot-dump.cmd" >/dev/null || STATUS=1
+cp "$OUT/boot-dump.log" "$OUT/boot-release.log"
+lines() { tr -d '\r' < "$1" | sed 's/^[0-9:.]* //' | grep -v ' dump ' | sort -u; }
+NEW=$(comm -13 <(lines "$OUT/boot-default.log") <(lines "$OUT/boot-release.log"))
+if [ -n "$NEW" ] || ! grep -q 'lua: dump' "$OUT/boot-release.log"; then
+	echo "boot release: FAILED: the release's performance logs what the tests' does not:"
+	echo "$NEW" | head -20
+	STATUS=1
+else
+	echo "boot release: passed"
+fi
 "$REPO/qemu/make-sd.sh" >/dev/null	# back to the default settings
 exit $STATUS

@@ -3,7 +3,8 @@
 # Create a FAT32 SD card image for running MiniDexed in QEMU: qemu/out/sd.img
 #
 # Contents: src/config/minidexed.lua (with sound.device = "null", as QEMU has no
-# audio hardware), src/config/performance.lua, the voice bank test cases as
+# audio hardware), tests/data/performance.lua (the tests' start-up
+# performance; the release's is src/config/performance.lua), the voice bank test cases as
 # sysex/voice and a performance folder.
 # Everything in qemu/extra/ (if it exists) is copied to the root of the image
 # on top, e.g. qemu/extra/sysex/voice/*.syx or a custom minidexed.lua.
@@ -66,7 +67,7 @@ sets=(--set "SoundDevice=${SD_SOUND:-null}" --set 'debug.log="debug"' --set 'dis
 for kv in "$@"; do sets+=(--set "$kv"); done
 python3 "$REPO/tools/ini2lua.py" config --defaults "${sets[@]}" -o "$OUT/minidexed.lua"
 
-mcopy -i "$MT" "$OUT/minidexed.lua" "$REPO/src/config/performance.lua" ::/
+mcopy -i "$MT" "$OUT/minidexed.lua" "$REPO/tests/data/performance.lua" ::/
 mmd -i "$MT" ::/sysex ::/sysex/voice ::/performance
 # The settings test cases: minidexed.ini cases converted to Lua (the
 # "config" test reads the .lua files)
