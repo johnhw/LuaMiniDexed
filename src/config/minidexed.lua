@@ -248,14 +248,15 @@ usb = {
 
 -- Lua scripts and the watchdog
 lua = {
-	scripts = true,           -- load SD:/lua/scripts/*.lua at boot
-	script_sysex = true,      -- accept scripts over MIDI SysEx (tools/lua-sysex.py)
-	restore_modules = false,  -- at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)
-	late_note = 100,          -- 0 to 10000; ms a note on may wait while Lua is busy; later, it is skipped; 0: never
-	watchdog_stop = 1000,     -- 0 to 600000; ms before the Lua code is stopped; 0: never
-	watchdog_reboot = 0,      -- 0 to 3600; s before the system reboots; 0: never
-	watchdog_hardware = 15,   -- 0 to 15; s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off
-	memory_limit = 0,         -- 0 to 4096; MB Lua may use (past it, a script gets "not enough memory"); 0: all but 64 MB of the heap
+	scripts = true,                -- load SD:/lua/scripts/*.lua at boot
+	script_sysex = true,           -- accept scripts over MIDI SysEx (tools/lua-sysex.py)
+	script_sysex_network = false,  -- also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card
+	restore_modules = false,       -- at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)
+	late_note = 100,               -- 0 to 10000; ms a note on may wait while Lua is busy; later, it is skipped; 0: never
+	watchdog_stop = 1000,          -- 0 to 600000; ms before the Lua code is stopped; 0: never
+	watchdog_reboot = 0,           -- 0 to 3600; s before the system reboots; 0: never
+	watchdog_hardware = 15,        -- 0 to 15; s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off
+	memory_limit = 0,              -- 0 to 4096; MB Lua may use (past it, a script gets "not enough memory"); 0: all but 64 MB of the heap
 }
 
 -- Reset button: held, it resets the system in safe mode

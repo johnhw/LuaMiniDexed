@@ -65,9 +65,9 @@ local function fnv(s)
 	end
 	return h
 end
-local function sysex(t)
+local function sysex(t, device)
 	local buf = ffi.new("uint8_t[?]", #t, t)
-	return scripts.sysex("test", buf, #t, 0)
+	return scripts.sysex(device or "test", buf, #t, 0)
 end
 local function upload(name, source, chunk, flags, wrong_hash)
 	local st = { sysex(cat(Header, { 1, flags or 0 }, num(#source, 3), bytes_of(name), { 0xF7 })) }
@@ -275,6 +275,13 @@ function M.run(log)
 	scripts.sysex_enabled = false
 	check("disabled", sysex(cat(Header, { 4, 0 }, bytes_of("t_sx"), { 0xF7 })), St.disabled)
 	scripts.sysex_enabled = true
+	local unload_none = cat(Header, { 4, 0 }, bytes_of("t_none"), { 0xF7 })
+	local function from_net(t) return sysex(t, "udp") end
+	check("network: refused", from_net(unload_none), St.disabled)
+	check("network: reboot refused", from_net(cat(Header, { 6, 0xF7 })), St.disabled)
+	scripts.sysex_network = true
+	check("network: allowed", from_net(unload_none), St.not_loaded)
+	scripts.sysex_network = false
 
 	-- ... through the MIDI input, which answers on the same device
 	inject(unpack(cat(Header, { 4, 0 }, bytes_of("t_none"), { 0xF7 })))

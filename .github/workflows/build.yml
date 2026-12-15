@@ -1,7 +1,10 @@
 name: Build
 
-env:
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+# Builds the kernels and keeps them as the run's artifacts. Releases are not
+# made here: notes/releasing.md (tools/package-release.sh) makes them.
+
+permissions:
+  contents: read
 
 on:
   push:
@@ -16,7 +19,7 @@ jobs:
       artifact-path: ${{ steps.upload64.outputs.artifact-path }}
       git_info: ${{ steps.gitinfo.outputs.git_info }}
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
 
       - name: Compute Git Info for Artifact Name
         id: gitinfo
@@ -113,7 +116,7 @@ jobs:
     outputs:
       artifact-path: ${{ steps.upload32.outputs.artifact-path }}
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
 
       - name: Compute Git Info for Artifact Name
         run: echo "GIT_INFO=$(date +%Y-%m-%d)-$(git rev-parse --short HEAD)" >> $GITHUB_ENV
@@ -177,12 +180,8 @@ jobs:
           zip -r ../MiniDexed_${{ github.run_number }}_${{ needs.build64.outputs.git_info }}.zip .
           cd ..
 
-      - name: Upload to GitHub Releases (only when building from main branch)
-        if: ${{ github.ref == 'refs/heads/main' }}
-        run: |
-          set -ex
-          export UPLOADTOOL_ISPRERELEASE=true
-          export UPLOADTOOL_PR_BODY="This is a continuous build. Feedback is appreciated."
-          export UPLOADTOOL_BODY="This is a continuous build. Feedback is appreciated."
-          wget -c https://github.com/probonopd/uploadtool/raw/master/upload.sh
-          bash ./upload.sh ./MiniDexed*.zip
+      - name: Keep the combined ZIP file
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniDexed_${{ github.run_number }}_${{ needs.build64.outputs.git_info }}
+          path: MiniDexed_*.zip

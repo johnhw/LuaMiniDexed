@@ -321,6 +321,14 @@ With `network.telnet` on, `telnet HOST` (or PuTTY, in telnet mode) gives the con
 no password, so turn it on only on a network you trust. One client at a time; Ctrl-D
 closes. `network.telnet_port` changes the port (23).
 
+FTP's user and password are `admin` and `admin` until you set `network.ftp_user` and
+`network.ftp_password`; the log warns while the password is the default. FTP sends them
+unencrypted, so it too is for a network you trust.
+
+Network MIDI (RTP-MIDI, UDP) plays and sets anything a MIDI cable can, but scripts sent
+over SysEx (`tools/lua-sysex.py`) and its reboot command are refused from it: a script is
+code, and may be stored on the card. `lua.script_sysex_network = true` accepts them.
+
 ### Microtuning
 
 ```lua
@@ -344,6 +352,7 @@ These settings set how the system recovers when something goes wrong:
 | `lua.memory_limit` | The most memory Lua may use (MB); 0: all but 64 MB of the heap. Past it a script gets "not enough memory" and, if Lua stops, it is reset; one block (a table's values, a string) may be up to 16 MB |
 | `lua.scripts` | `false`: don't load user scripts at boot |
 | `lua.script_sysex` | `false`: refuse scripts sent over MIDI |
+| `lua.script_sysex_network` | `true`: accept them from network MIDI too (off: only USB and serial) |
 
 ### Changing settings while running
 

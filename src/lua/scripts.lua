@@ -31,7 +31,8 @@
 --   scripts.list()                the loaded scripts' names, in load order
 --   scripts.is_loaded(name)       true if a script of that name is loaded
 --
--- SysEx upload (lua.script_sysex = false turns it off). The messages are
+-- SysEx upload (lua.script_sysex = false turns it off; from network MIDI,
+-- M.NetworkDevices, only with lua.script_sysex_network on). The messages are
 -- F0 7D 4D 44 <command> ... F7 (7D: the non-commercial manufacturer ID,
 -- 4D 44: "MD"); numbers are 7 bits a byte, least significant first:
 --
@@ -46,7 +47,8 @@
 --                                         answered: see luaengine.h)
 --   06 REBOOT                             restart the Pi (not answered;
 --                                         works with lua.script_sysex off
---                                         too, as RESET)
+--                                         too, but not from the network
+--                                         unless allowed, as the others)
 --
 -- Each message is answered on the device it came from with
 -- F0 7D 4D 44 7F <command> <status> seq(2) F7 (status: M.Status).
@@ -230,6 +232,8 @@ local St = M.Status
 local Begin, Data, End, Unload, Reboot, Reply = 1, 2, 3, 4, 6, 0x7F
 
 M.sysex_enabled = true
+M.sysex_network = false		-- from M.NetworkDevices too
+M.NetworkDevices = { udp = true }	-- (RTP-MIDI and UDP MIDI: anyone on the network)
 local transfer = nil	-- { name, size, store, buf, got, seq }
 
 -- FNV-1a, as tools/lua-sysex.py computes it (signed 32 bits)
@@ -331,9 +335,17 @@ end
 
 -- A script SysEx message (midi.lua passes F0 7D 4D 44 ... here, before
 -- the hooks see it). Returns the status sent back.
+local network_warned = false
 function M.sysex(device, data, n, cable)
 	local command = data[4]
 	if command == Reply then return end		-- our own answer, echoed
+	if M.NetworkDevices[device] and not M.sysex_network then
+		if not network_warned then
+			network_warned = true
+			log("script SysEx from %s refused (lua.script_sysex_network)", device)
+		end
+		return answer(device, cable, command, St.disabled)
+	end
 	if command == Reboot and n == 6 and data[5] == 0xF7 then
 		log("reboot (SysEx)")
 		require("native").md_reboot()
@@ -367,6 +379,7 @@ M.boot_loads = false		-- the boot loaded M.Dir's scripts (scripts.reset)
 
 function M.start(cfg)
 	M.sysex_enabled = cfg.lua.script_sysex
+	M.sysex_network = cfg.lua.script_sysex_network
 	if rawget(_G, "MINIDEXED_SAFE") then
 		log("safe mode: the scripts in %s are not loaded", M.Dir)
 	elseif cfg.lua.scripts then

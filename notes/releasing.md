@@ -7,7 +7,7 @@ filesystem (default `~/build/MiniDexed`), as for hardware testing.
 
 ## 1. Before tagging
 
-All of these must pass on the commit to be released (the `features` branch's head):
+All of these must pass on the commit to be released (the head of the branch being released, BRANCH below: now `waveforms`):
 
 1. **The QEMU suite:**
    ```
@@ -37,14 +37,17 @@ All of these must pass on the commit to be released (the `features` branch's hea
 
 ```
 git checkout main
-git merge --ff-only features      # main has nothing of its own; else a merge commit
+git merge --ff-only BRANCH        # main has nothing of its own; else a merge commit
 git tag -a VERSION -m "MiniDexed VERSION"
-git checkout features
+git checkout BRANCH
 ```
 
 **Version names:** `lua-MAJOR.MINOR`, e.g. `lua-1.0`. The prefix keeps them apart from the
 original project's tags. The name is shown on the display at boot, so it must fit in 16
 characters.
+
+**CI:** a push to `main` (or a pull request) only builds the kernels, as the run's
+artifacts (`.github/workflows/build.yml`); it makes no GitHub release.
 
 **Pushing:** push `main` and the tag (`git push origin main VERSION`) only when the release
 is to be published.

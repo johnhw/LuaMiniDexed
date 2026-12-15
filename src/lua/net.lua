@@ -35,7 +35,12 @@ M.Services = {
 	{ name = "MIDI", start = function() N.md_net_udpmidi() end },
 	{ name = "RTP-MIDI", setting = "rtp_midi", mdns = { type = "_apple-midi._udp", port = 5004 } },
 	{ name = "FTP", setting = "ftp",
-	  start = function(n) N.md_net_ftp(n.ftp_user, n.ftp_password) end,
+	  start = function(n)
+		if n.ftp_password == "admin" then
+			print("net: FTP's password is the default (network.ftp_password): anyone on the network can change the card")
+		end
+		N.md_net_ftp(n.ftp_user, n.ftp_password)
+	  end,
 	  mdns = { type = "_ftp._tcp", port = 21, text = "app=MiniDexed" } },
 	{ name = "telnet", setting = "telnet",
 	  start = function(n) N.md_net_telnet(n.telnet_port) end,	-- the console (console.lua)

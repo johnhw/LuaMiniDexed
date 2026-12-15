@@ -15,7 +15,8 @@ events, or run code on every main-loop pass.
 
   `--store` also writes the script to `SD:/lua/scripts/`, so it loads at every boot.
   `tools/lua-sysex.py unload NAME [--delete]` removes it again. Set `lua.script_sysex = false`
-  to refuse scripts over MIDI.
+  to refuse scripts over MIDI. Network MIDI (RTP-MIDI, UDP) is refused unless
+  `lua.script_sysex_network = true`.
 - **From the serial console:** `script` lists the scripts. `script load NAME`,
   `script unload NAME`, `script delete NAME` and `script reload` manage them. `hooks`
   lists the handlers in use.

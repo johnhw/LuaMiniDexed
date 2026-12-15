@@ -161,6 +161,7 @@
 	{"path": "usb.gadget_pin", "kind": "pin", "comment": "held low, it chooses gadget mode; nil: none"},
 	{"path": "lua.scripts", "kind": "bool", "default": true, "comment": "load SD:/lua/scripts/*.lua at boot"},
 	{"path": "lua.script_sysex", "kind": "bool", "default": true, "comment": "accept scripts over MIDI SysEx (tools/lua-sysex.py)"},
+	{"path": "lua.script_sysex_network", "kind": "bool", "default": false, "comment": "also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card"},
 	{"path": "lua.restore_modules", "kind": "bool", "default": false, "comment": "at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)"},
 	{"path": "lua.late_note", "kind": "number", "default": 100, "comment": "ms a note on may wait while Lua is busy; later, it is skipped; 0: never", "min": 0, "max": 10000},
 	{"path": "lua.watchdog_stop", "kind": "number", "default": 1000, "comment": "ms before the Lua code is stopped; 0: never", "min": 0, "max": 600000},
