@@ -8,7 +8,7 @@ LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). T
 
 ## Switch it on and play
 
-The card boots in under a second into **First Light**, a performance that shows what the fork can do. Sixteen tone generators answer one keyboard on any channel:
+The card boots in about a second into **First Light**, a performance that shows what the fork can do. Sixteen tone generators answer one keyboard on any channel:
 
 - an electric piano and pad in one, and a stereo pad built from harmonic-series waves;
 - a sub bass below E2, plus breath and wind layers;
@@ -33,7 +33,7 @@ It is all one readable file, [`performance.lua`](src/config/performance.lua), so
 **Performance**
 
 - **Up to 32 tone generators on a Pi 4 or 5** (`engine.tone_generators`), with up to 32 notes each (24 above 16 TGs). More than 16 TGs is for layering, since MIDI has 16 channels. A Pi 4 or 5 starts with 16; a Pi 2 or 3 stays at 8 TGs of 16 notes.
-- **Sub-second boot:** on a Pi 4 the start-up performance is ready about 0.87 s after power-on. 0.57 s of that is the Pi's own firmware.
+- **Fast boot:** on a Pi 4 the start-up performance (all 16 TGs of First Light) is ready about 1.0 s after power-on. 0.57 s of that is the Pi's own firmware.
 - **The CPU guard** (`engine.cpu_guard`): if the Pi slows down (too hot, or its supply too low), it halves the notes per TG rather than letting the sound break up.
 
 **Sound**
