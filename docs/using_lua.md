@@ -651,6 +651,7 @@ mod = {
     { source = "lfo1", target = "cutoff", depth = 30, tg = 1 },     -- +-30 of 0-99
     { source = "mod_wheel", target = "detune", depth = 20 },        -- cents, every TG
     { source = "aftertouch", target = "volume", depth = -50, tg = { 2, 3 } },
+    { source = "poly_aftertouch", target = "cutoff", depth = 40, tg = 1 },  -- the hardest-pressed key
     { source = "cc74", target = "delay.level", depth = 0.5, channel = 2 },
     { source = "lfo2", target = "tg1.op2.level", depth = 10 },      -- a voice parameter
   },
@@ -659,12 +660,17 @@ mod = {
 
 | Field | Meaning |
 |---|---|
-| `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `velocity`, `note` (0-1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); a script's source by name (below) |
+| `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `poly_aftertouch`, `velocity`, `note` (0-1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); a script's source by name (below) |
 | `target` | any numeric target: a curve target (above), a voice parameter, a TG setting; `"tg2.cutoff"` names the TG |
 | `depth` | how far the source at 1 moves the target, in the target's own units (negative: the other way) |
 | `tg` | a TG, a list of TGs, or left out: every TG (unless the target's name gives one) |
 | `channel` | only the controller or notes on this channel (1-16) |
 | LFO | `shape`: `sine`, `triangle`, `saw`, `square`, `random` (a new value each cycle) or `smooth` (a new value each cycle, glided to on a curve: a slow drift); `rate` in Hz, or `beats` a cycle; `phase` 0-1 |
+
+`poly_aftertouch` is the pressure of the hardest-pressed key held: one value for the
+channel, or for every channel without `channel`. A key's pressure counts until its note
+off; All Notes Off clears them all. For each note to follow its own key instead, use
+`expression.poly_pressure` (Per-note expression, above).
 
 From a script, `modmatrix.route { ... }` adds a route of the script's own (it goes when the
 script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO. `modmatrix.set(m)` sets

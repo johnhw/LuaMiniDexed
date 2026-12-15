@@ -25,6 +25,8 @@
 --   source   what moves it, 0 to 1 unless said:
 --              "mod_wheel" (CC 1), "breath_control" (CC 2), "foot_control" (CC 4),
 --              "expression" (CC 11), "cc74" (any CC 0-119), "aftertouch",
+--              "poly_aftertouch" (the most any key held is pressed:
+--              each key's poly aftertouch, until its note off),
 --              "pitch_bend" (-1 to 1), "velocity" (of the last note on),
 --              "note" (the last note on: 0 for 0, 1 for 127),
 --              "lfo1" ... (-1 to 1),
@@ -102,14 +104,16 @@ local targets = {}		-- key -> { t (targets.find's), tg, name, lo, hi, sum; at au
 				-- base, written }
 local cc = {}			-- [cc] = value 0..1, any channel; cc_ch[ch][cc]
 local cc_ch = {}
-local last = { aftertouch = 0, pitch_bend = 0, velocity = 0, note = 0 }
-local last_ch = {}		-- [ch] = { aftertouch, pitch_bend, velocity, note }
+local last = { aftertouch = 0, poly_aftertouch = 0, pitch_bend = 0, velocity = 0, note = 0 }
+local last_ch = {}		-- [ch] = { aftertouch, poly_aftertouch, pitch_bend, velocity, note }
+local pressed = {}		-- [ch][note] = the key's poly aftertouch 0..1, until its note off
 local next_due = 0
 local sources = {}		-- [name] = a script's source: { name, fn, owner, max_us, off }
 
 for ch = 1, 16 do
 	cc_ch[ch] = {}
-	last_ch[ch] = { aftertouch = 0, pitch_bend = 0, velocity = 0, note = 0 }
+	last_ch[ch] = { aftertouch = 0, poly_aftertouch = 0, pitch_bend = 0, velocity = 0, note = 0 }
+	pressed[ch] = {}
 end
 
 ---------------------------------------------------------------------------
@@ -255,19 +259,59 @@ local function on_pitch_bend(ch, v)
 	if x > 1 then x = 1 end
 	last.pitch_bend, last_ch[ch].pitch_bend = x, x
 end
+-- poly_aftertouch: the most of the keys' pressures, on a channel and on
+-- any, worked out again when one changes
+local function pressure(ch)
+	local most = 0
+	for _, p in pairs(pressed[ch]) do
+		if p > most then most = p end
+	end
+	last_ch[ch].poly_aftertouch = most
+	for c = 1, 16 do
+		local p = last_ch[c].poly_aftertouch
+		if p > most then most = p end
+	end
+	last.poly_aftertouch = most
+end
+local function release(ch, note)
+	local p = pressed[ch][note]
+	pressed[ch][note] = nil
+	if p and p > 0 then pressure(ch) end
+end
+local function on_poly_aftertouch(ch, note, v)
+	pressed[ch][note] = v / 127
+	pressure(ch)
+end
 local function on_note(ch, note, vel)
 	last.note, last_ch[ch].note = note / 127, note / 127
 	last.velocity, last_ch[ch].velocity = vel / 127, vel / 127
+	release(ch, note)		-- (struck again: no pressure yet)
+end
+local function on_note_off(ch, note)
+	release(ch, note)
+end
+-- All Notes Off, All Sound Off, System Reset: no key is held
+local function on_panic(ch, n)
+	if n == 121 then return end		-- (Reset All Controllers: the keys stay)
+	for c = ch or 1, ch or 16 do
+		pressed[c] = {}
+		pressure(c)
+	end
 end
 local Hooks = {
 	{ "midi.cc", on_cc }, { "midi.aftertouch", on_aftertouch },
 	{ "midi.pitch_bend", on_pitch_bend }, { "midi.note_on", on_note },
+	{ "midi.note_off", on_note_off }, { "midi.poly_aftertouch", on_poly_aftertouch },
+	{ "midi.panic", on_panic },
 }
 local hooked = false
 
 local function hook(on)
 	if on == hooked then return end
 	hooked = on
+	-- the keys held are known only while hooked: none, to begin with (one
+	-- held already counts once its pressure comes)
+	if on then on_panic() end
 	for _, h in ipairs(Hooks) do
 		if on then
 			hooks.on(h[1], h[2], { name = M.Owner, owner = M.Owner, order = -100 })
