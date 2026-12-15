@@ -119,6 +119,12 @@ function M.run(log)
 	      and synth.voice_get(1, "op5.fine") == 18, "voice_set: the DX7's nearest frequency (25.96 for 25.97)")
 	synth.voice_set(1, "op5.eg_shift", 9)
 	check(synth.voice_get(1, "op5.eg_shift") == 3, "voice_set: held to the range")
+	local level = synth.voice_get(1, "op1.level")
+	synth.voice_set(1, "op1.level", 300)		-- (not 300 % 256 = 44)
+	local high = synth.voice_get(1, "op1.level")
+	synth.voice_set(1, "op1.level", -1)
+	check(high == 99 and synth.voice_get(1, "op1.level") == 0, "voice_set: held to the range, not wrapped")
+	synth.voice_set(1, "op1.level", level)
 	check(voices.field_max(voices.OpField["wave"]) == waves.max_id(), "the waves' range")
 	-- a new wave: its parameters' defaults; bytes past a wave's ranges
 	-- are held to them in a table

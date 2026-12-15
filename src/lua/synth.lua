@@ -388,10 +388,11 @@ function M.voice_get(tg, path)
 	return voice_of(tg)[offset_of(op, f)]
 end
 
+-- Sets the parameter (as voice_get has it), held to 0 to voices.field_max
 function M.voice_set(tg, path, value)
 	local s, op, f = state(tg), M.voice_field(path)
 	if not s or not op then return end
-	value = u8(value)
+	value = clamp(int(value), 0, voices.field_max(f))	-- (held to its range)
 	if f.ext then
 		trace.write("synth", "voice_set tg=%d op=%d ext=%d v=%d", tg, op, f[2], value)
 		N.md_op_ext_get(tg, op, op_buf)
