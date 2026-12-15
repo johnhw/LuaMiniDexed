@@ -28,6 +28,9 @@
 --   checkpoint_save (1)          the configuration into checkpoint slot N
 --   checkpoint_restore (1)       and back (checkpoint.lua)
 --   reboot                       restart the Pi
+--   goto:PATH                    show a menu item: PATH by its names, as
+--                                menu.go takes it ("goto:/TG1/Voice";
+--                                spaces are fine: "/TG1/Note Limits")
 --   perf:N                       select performance N of the bank
 --   perf_bank:N                  select performance bank N, and its first
 --                                performance
@@ -54,7 +57,7 @@ local function S() return require "synth" end	-- (synth.lua requires this module
 
 function M.parse(spec)
 	if type(spec) ~= "string" then return nil end
-	local name, arg = spec:match("^%s*([%w_.]+)%s*:%s*(%S+)%s*$")
+	local name, arg = spec:match("^%s*([%w_.]+)%s*:%s*(%S.-)%s*$")
 	if name then return name, tonumber(arg), arg end
 	return spec:match("^%s*([%w_.]+)%s*$"), nil, nil
 end
@@ -207,6 +210,10 @@ builtin = {
 	safe_reset = function() N.md_system_reset(1) end,
 	reboot = function() N.md_reboot() end,
 	set = set_value,
+	["goto"] = function(_, _, path)
+		local ok, err = require("menu").go(path or "")
+		if not ok then print("goto: " .. tostring(err)) end
+	end,
 	perf = select_performance,
 	perf_bank = select_bank,
 	checkpoint_save = function(a) require("checkpoint").save(a or 1) end,

@@ -14,6 +14,8 @@
 # the actions' log lines
 # are compared with tests/expected/controls.gz.
 #
+# The two-knob example script (tests/cmd/knobs.cmd): see below.
+#
 # The fault LED (tests/cmd/faultled.cmd, fault_led.pin 13, hold 500 ms):
 # lit after an error and a failing hook, off after the hold, blinking in
 # safe mode (the blinks are summed up as "blinks" if there are 4 or more),
@@ -50,6 +52,31 @@ mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
 grep -a "trace: synth \(mute\|tune_offset\|master_volume_change\)\|trace: gpio encoder\|lua: ui: \|lua: -- " "$OUT/controls.log" |
 	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' > "$OUT/controls.lines"
 expect controls "$OUT/controls.lines" "controls: buttons bound to actions" || STATUS=1
+# The two-knob example (examples/scripts/twoknobs.lua, tests/cmd/knobs.cmd):
+# one encoder moves through the menu items, the other changes the value
+# shown; goto:PATH actions on MIDI buttons. menu.current() and the TG 1
+# cutoff are printed after each step, and compared with
+# tests/expected/knobs.gz.
+cat "$OUT/minidexed.lua" - > "$OUT/knobs-minidexed.lua" <<'LUA'
+controls.midi_channel = 16
+display.type = "none"
+midi.cc[23] = { click = "goto:/TG1/Detune" }
+midi.cc[24] = { click = "goto:/TG1/Note Limits" }
+midi.cc[25] = { click = "goto:/TG1/No Such Item" }
+controls.encoders = {
+	{ clock = 17, data = 27, switch = 22, turn = "knob_move", click = "select", long_press = "back" },
+	{ clock = 5, data = 6, turn = "knob_value" },
+}
+LUA
+mcopy -o -i "$OUT/sd.img" "$OUT/knobs-minidexed.lua" ::/minidexed.lua
+mmd -i "$OUT/sd.img" ::/lua/scripts 2>/dev/null
+mcopy -o -i "$OUT/sd.img" "$REPO/examples/scripts/twoknobs.lua" ::/lua/scripts/twoknobs.lua
+"$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/knobs.cmd" >/dev/null || STATUS=1
+mdel -i "$OUT/sd.img" ::/lua/scripts/twoknobs.lua
+mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
+grep -a "trace: synth \|lua: -- \|lua: goto\|lua: ui: \|lua: scripts" "$OUT/knobs.log" |
+	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' > "$OUT/knobs.lines"
+expect knobs "$OUT/knobs.lines" "knobs: two encoders and goto" || STATUS=1
 cat "$OUT/minidexed.lua" - > "$OUT/faultled-minidexed.lua" <<'LUA'
 fault_led.pin = 13
 fault_led.hold = 500

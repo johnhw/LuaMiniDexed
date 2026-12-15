@@ -1182,6 +1182,18 @@ function M.go(path)
 	return true
 end
 
+-- What the menus show: the item whose screen is shown (a value, a name,
+-- ...) and true, or the item highlighted in the list shown and false.
+-- An item is { name, menu = submenu (if it opens one), ... }; up and
+-- down step its value in the first case, move the highlight in the
+-- second. Scripts that drive the menus their own way read this (as
+-- examples/scripts/twoknobs.lua).
+function M.current()
+	local shown = at(s.parent, s.item)
+	if shown and shown.handler ~= H.menu then return shown, true end
+	return at(s.current, s.selection), false
+end
+
 -- Sets up the menus at the start
 function M.reset(cfg)
 	M.config = cfg
