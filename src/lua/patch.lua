@@ -26,6 +26,14 @@
 --                                 the rest)
 --   patch.get(tg), patch.set(tg, t)   a TG's voice as a table; load one
 --                                 (a table, or 156 bytes)
+--   patch.text(voice, ext, indent)  a voice (as to_table takes it; or 156
+--                                 hex bytes, "5F 1D 14 ...") as the Lua
+--                                 source of a voice table: only what
+--                                 differs from INIT VOICE (the name
+--                                 always), an operator a line, the lines
+--                                 after the first at indent. nil if it
+--                                 would not read back the same (what a
+--                                 saved performance writes: hex then)
 --
 -- A voice as a table. Operators are ops[1] (OP1) to ops[6]; every field is
 -- optional for from_table:
@@ -453,6 +461,137 @@ function M.to_bank(list, ch)
 	local data = table.concat(packed)
 	return string.char(0xF0, 0x43, band((ch or 1) - 1, 15), 0x09, 0x20, 0x00) .. data
 	       .. string.char(checksum(data, 0, #data), 0xF7)
+end
+
+---------------------------------------------------------------------------
+-- A voice as compact source (patch.text)
+
+local datafile = require "datafile"
+
+-- The order fields are written in; those not listed come after the head,
+-- sorted (a wave's own parameters), then the tail
+local Order = {
+	voice = { head = { "name", "algorithm", "feedback", "osc_sync", "transpose", "pitch_mod_sens" } },
+	lfo = { head = { "speed", "delay", "pitch_depth", "amp_depth", "sync", "wave" } },
+	pitch_eg = { head = { "rates", "levels" } },
+	op = { head = { "on", "level", "rates", "levels", "mode", "coarse", "fine", "detune",
+			"velocity_sens", "rate_scaling", "amp_mod_sens", "breakpoint",
+			"left_depth", "right_depth", "left_curve", "right_curve", "wave" },
+	       tail = { "amount_velocity", "tx81z", "eg_shift" } },
+	tx81z = { head = { "mode", "coarse", "fine", "range" } },
+}
+
+local function ordered_keys(t, order)
+	local keys, listed = {}, {}
+	local function add(k) if t[k] ~= nil and not listed[k] then keys[#keys + 1] = k; listed[k] = true end end
+	for _, k in ipairs(order and order.head or {}) do add(k) end
+	for _, k in ipairs(order and order.tail or {}) do listed[k] = true end
+	local rest = {}
+	for k in pairs(t) do if not listed[k] then rest[#rest + 1] = k end end
+	table.sort(rest, function(a, b) return tostring(a) < tostring(b) end)
+	for _, k in ipairs(rest) do keys[#keys + 1] = k end
+	for _, k in ipairs(order and order.tail or {}) do if t[k] ~= nil then keys[#keys + 1] = k end end
+	return keys
+end
+
+-- A value on one line: a list's items, a table's fields in order
+local function inline(v, order)
+	if type(v) ~= "table" then return datafile.value_text(v) end
+	local parts = {}
+	if #v > 0 then
+		for i = 1, #v do parts[i] = inline(v[i]) end
+	else
+		for _, k in ipairs(ordered_keys(v, order)) do
+			parts[#parts + 1] = datafile.key_text(k) .. " = " .. inline(v[k], Order[k])
+		end
+	end
+	if #parts == 0 then return "{}" end
+	return "{ " .. table.concat(parts, ", ") .. " }"
+end
+
+local function same(a, b)
+	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+	for k, x in pairs(a) do if not same(x, b[k]) then return false end end
+	for k in pairs(b) do if a[k] == nil then return false end end
+	return true
+end
+
+-- The fields of t that differ from init's
+local function changed(t, init)
+	local out = {}
+	for k, v in pairs(t) do
+		if not same(v, init and init[k]) then out[k] = v end
+	end
+	return out
+end
+
+local function from_hex(text)
+	local v, i = ffi.new("uint8_t[156]"), 0
+	for byte in text:gmatch("%S+") do
+		if i >= 156 or not byte:match("^%x%x$") then return nil end
+		v[i] = tonumber(byte, 16)
+		i = i + 1
+	end
+	return i == 156 and v or nil
+end
+
+local Init			-- INIT VOICE as a table
+
+function M.text(voice, ext, indent)
+	indent = indent or ""
+	if type(voice) == "string" and #voice ~= voices.VoiceSize then
+		voice = from_hex(voice)
+		if not voice then return nil end
+	end
+	local v = bytes_of(voice)
+	if not v then return nil end
+	Init = Init or M.to_table((M.from_table {}))
+	local t = M.to_table(v, ext)
+
+	local top = changed(t, Init)
+	top.name = t.name
+	for _, group in ipairs { "lfo", "pitch_eg" } do
+		top[group] = top[group] and changed(t[group], Init[group])
+	end
+	local ops = top.ops and {}
+	if ops then
+		for op = 1, 6 do
+			local o = changed(t.ops[op], Init.ops[op])
+			if o.tx81z then o.mode, o.coarse, o.fine = nil, nil, nil end	-- (from tx81z)
+			ops[op] = o
+		end
+	end
+	top.ops = nil
+
+	local scalars, lines = {}, {}
+	for _, k in ipairs(ordered_keys(top, Order.voice)) do
+		if type(top[k]) == "table" then
+			lines[#lines + 1] = ("%s\t%s = %s,"):format(indent, k, inline(top[k], Order[k]))
+		else
+			scalars[#scalars + 1] = k .. " = " .. inline(top[k])
+		end
+	end
+	if ops then
+		lines[#lines + 1] = indent .. "\tops = {"
+		for op = 1, 6 do
+			lines[#lines + 1] = ("%s\t\t%s,\t-- OP%d"):format(indent, inline(ops[op], Order.op), op)
+		end
+		lines[#lines + 1] = indent .. "\t},"
+	end
+	local source = "{ " .. table.concat(scalars, ", ") .. ","
+	if #lines > 0 then source = source .. "\n" .. table.concat(lines, "\n") .. "\n" .. indent end
+	source = source .. "}"
+
+	-- it must read back as the same voice
+	local chunk = loadstring("return " .. source)
+	if not chunk then return nil end
+	local back, back_ext = M.from_table(chunk())
+	if not back then return nil end
+	for i = 0, voices.VoiceSize - 1 do if back[i] ~= v[i] then return nil end end
+	for i = 0, 6 * ExtSize - 1 do
+		if (back_ext and back_ext[i] or 0) ~= (ext and ext[i] or 0) then return nil end
+	end
+	return source
 end
 
 local buf = ffi.new("uint8_t[156]")

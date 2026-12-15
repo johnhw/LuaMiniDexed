@@ -89,7 +89,7 @@ M.tg_schema = {
 	{ "portamento.mode", "choice", "fingered", choices = { "fingered", "full_time" } },
 	{ "portamento.glissando", "bool", false },
 	{ "portamento.time", "number", 0, min = 0, max = 99 },
-	{ "voice_data", "string", "", doc = "the voice itself: 156 hex bytes (\"5F 1D 14 ...\") or a voice table (lua/patch.lua); empty: the bank's voice" },
+	{ "voice_data", "string", "", doc = "the voice itself: a voice table (lua/patch.lua; a save writes one) or 156 hex bytes (\"5F 1D 14 ...\"); empty: the bank's voice" },
 	{ "ops", "ops", {}, doc = "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (lua/patch.lua: wave, tx81z, eg_shift, ...); empty: the voice's own (its bank's sidecar's)" },
 }
 
@@ -325,6 +325,7 @@ end
 
 local function item_text(item)
 	local v = item[2]
+	if item.source then return item[1] .. " = " .. item.source .. "," end
 	if item.group then
 		local fields = {}
 		for i, f in ipairs(v) do fields[i] = f[1] .. " = " .. value_text(f[2]) end
@@ -333,13 +334,36 @@ local function item_text(item)
 	return item[1] .. " = " .. value_text(v) .. ","
 end
 
+-- A TG's voice_data (156 hex bytes) as a voice table, its ops folded in
+-- (patch.text: only what differs from INIT VOICE), so a saved voice can
+-- be read and edited by hand; as hex if it would not read back the same
+local function voice_table(list, indent)
+	local voice, ops_at
+	for i, item in ipairs(list) do
+		if item[1] == "voice_data" then voice = item
+		elseif item[1] == "ops" then ops_at = i end
+	end
+	if not voice or type(voice[2]) ~= "string" then return end
+	local patch = require "patch"
+	local ext = nil
+	if ops_at then
+		ext = patch.ops_to_ext(list[ops_at][2])
+		if not ext then return end
+	end
+	local source = patch.text(voice[2], ext, indent)
+	if not source then return end
+	voice.source = source
+	if ops_at then table.remove(list, ops_at) end
+end
+
 -- The text of a performance file for TGs 1..tg_count (tools/ini2lua.py
--- writes the same), with scripts = extra if extra has anything in it.
--- step, if given, is called after each TG (to yield).
+-- writes the same, its voices as hex), with scripts = extra if extra has
+-- anything in it. step, if given, is called after each TG (to yield).
 function M.serialize(perf, tg_count, extra, step)
 	local out = { "-- MiniDexed performance", "return {", "\ttg = {" }
 	for t = 1, tg_count do
 		local list = items(M.tg_schema, perf.tg[t])
+		voice_table(list, "\t\t\t")
 		if #list == 0 then
 			out[#out + 1] = ("\t\t{},\t-- TG %d"):format(t)
 		else

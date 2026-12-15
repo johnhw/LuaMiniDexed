@@ -400,8 +400,10 @@ patch.set(2, {
 })
 ```
 
-The same table can be a performance's `voice_data`. The comments at the top of
-`lua/patch.lua` list every field.
+The same table can be a performance's `voice_data`, and saving a performance writes
+each TG's voice that way: only what differs from INIT VOICE, the operators' waves
+included, one line per operator. `patch.text(voice, ext)` gives that text. The comments
+at the top of `lua/patch.lua` list every field.
 
 ### Operator waves
 
