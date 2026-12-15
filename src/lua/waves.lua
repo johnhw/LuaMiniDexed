@@ -1,4 +1,4 @@
--- waves.lua: the operators' waves (notes/waveforms-plan.md). The TX81Z's
+-- waves.lua: the operators' waves (notes/waves.md). The TX81Z's
 -- frequencies are tx81z.lua's.
 --
 -- An operator's wave is kept in its extension (voices.ExtFields) as an id;

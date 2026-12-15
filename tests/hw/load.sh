@@ -14,7 +14,7 @@
 #   and without feedback)
 #   -w: every operator of every TG on wave WAVE (1-8: W1-W8, or a name
 #   in src/lua/waves.lua, a blend at amount 70, a table wave at its
-#   parameters' defaults; notes/waveforms-plan.md)
+#   parameters' defaults; notes/waves.md)
 #   -T: every operator on a table wave, as many different tables as the
 #   engine has slots (32), spread over the TGs and operators: the cache
 #   -s: then a soak of MINUTES, every note struck again twice a second,

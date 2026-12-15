@@ -1,5 +1,5 @@
 -- Test of the operators' extension over SysEx (lua/synth.lua, lua/midi.lua;
--- notes/waveforms-plan.md §7): F0 7D 4D 44 10-13, through the MIDI input.
+-- notes/waves.md §7): F0 7D 4D 44 10-13, through the MIDI input.
 -- Run with the console command "test extsysex".
 --
 -- - a DX7 voice dump, then the extension (10): the TG has the whole voice;

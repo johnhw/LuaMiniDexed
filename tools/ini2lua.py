@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #
 # ini2lua.py: converts the ini files of older MiniDexed versions to the Lua
-# files this version reads (Step 11, notes/devplan.md).
+# files this version reads (notes/design.md).
 #
 #   minidexed.ini               -> minidexed.lua         (settings)
 #   performance.ini             -> performance.lua       (default performance)

@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Build an SD card image for the Raspberry Pi 4 debug setup (debug_plan.md):
+# Build an SD card image for the Raspberry Pi 4 debug setup (notes/testing.md):
 # CLONE/sdcard-rpi4.img, to write with Raspberry Pi Imager ("Use custom") or
 # dd. One FAT32 partition holds:
 #   - the Pi 4 boot files (Circle's boot/: firmware, armstub8-rpi4.bin),

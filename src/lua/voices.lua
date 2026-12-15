@@ -19,7 +19,7 @@
 --
 -- A bank may have a sidecar, a Lua file of the same name but ".ops.lua"
 -- in the same directory, with the operators' extensions (waves, the
--- TX81Z's frequencies; notes/waveforms-plan.md §6.3) of its voices that
+-- TX81Z's frequencies; notes/waves.md §6.3) of its voices that
 -- have one, which a .syx cannot hold:
 --
 --   SD:/sysex/voice/000005_mybank.ops.lua
@@ -148,7 +148,7 @@ M.VoiceFields = {
 	{ "pitch_mod_sens", 143, "P Mod Sens.", random = { 0, 3 } },
 	{ "transpose", 144, "Transpose", kind = "transpose", format = "transpose", random = 24 },
 }
--- An operator's extension (notes/waveforms-plan.md §5): ExtSize bytes per
+-- An operator's extension (notes/waves.md §5): ExtSize bytes per
 -- operator past the DX7's voice, kept by the engine (md_op_ext), OP1
 -- first, every byte 0 for a DX7 operator. A DX7 voice load sets them all
 -- to 0. The rows are as OpFields', the offset in the operator's

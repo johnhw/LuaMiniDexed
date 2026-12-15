@@ -506,7 +506,7 @@ function M.voice_dump(tg, out)
 	out[161], out[162] = checksum(out, 6, OpsOn), 0xF7
 end
 
--- The operators' extension over SysEx (notes/waveforms-plan.md §7): our
+-- The operators' extension over SysEx (notes/waves.md §7): our
 -- own messages, F0 7D 4D 44 cmd 0n ... F7, after the script upload's
 -- header (scripts.lua). n is the channel, as in a DX7 voice dump; vv the
 -- format (voices.ExtVersion); cs a DX7 checksum of the data before it.

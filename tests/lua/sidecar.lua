@@ -1,4 +1,4 @@
--- Test of the banks' sidecars (lua/voices.lua; notes/waveforms-plan.md
+-- Test of the banks' sidecars (lua/voices.lua; notes/waves.md
 -- §6.3): the operators' extensions of a bank's voices, in a Lua file
 -- beside its .syx. Run with the console command "test sidecar".
 --

@@ -1,12 +1,12 @@
 #!/bin/bash
 #
-# The regression set run before each commit (see notes/devplan.md): the host
+# The regression set run before each commit (see notes/testing.md): the host
 # test of the inflate decoder, then in QEMU the smoke and queue tests, the
 # in-kernel tests (tests/lua/*.lua) and the suites. Their output is
 # compared with the expected output in tests/expected/ (see
 # tests/expected.sh; FREEZE=1 accepts the current output instead). Each
 # run stops at its "quit" or, if it hangs, at its time limit (QEMU is
-# killed). Exit status 0 if all pass. About 20 minutes.
+# killed). Exit status 0 if all pass. About 7 minutes.
 #
 # Usage: tests/run-all.sh   (after qemu/build.sh)
 #

@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# qemu/run.sh's stand-in for real hardware (notes/debug_plan.md): runs a console
+# qemu/run.sh's stand-in for real hardware (notes/testing.md): runs a console
 # command file on the Pi over the serial console (tools/hwconsole.py run:
 # reboot, wait for Lua, send the file, log until "quit"), so that
 # tests/run-qemu.sh runs a test on the Pi with

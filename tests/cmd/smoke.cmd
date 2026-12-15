@@ -1,4 +1,4 @@
-# Smoke test for the serial console (phase A of notes/lua-plan.md):
+# Smoke test for the serial console (notes/design.md):
 # MIDI injected here goes through the Lua event queue to midi.lua, which
 # makes the synthesizer calls (traced).
 echo smoke test start

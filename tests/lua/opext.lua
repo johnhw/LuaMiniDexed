@@ -1,5 +1,5 @@
 -- Test of the operators' extension past the DX7 voice (md_op_ext: the
--- wave and the TX81Z features of notes/waveforms-plan.md). Run with the
+-- wave and the TX81Z features of notes/waves.md). Run with the
 -- console command "test opext".
 --
 -- The engine keeps 9 bytes per operator, each held to its range; a DX7

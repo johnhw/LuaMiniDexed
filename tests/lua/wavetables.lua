@@ -1,4 +1,4 @@
--- Test of the harmonic tables (notes/waveforms-plan.md §2.3, §4.4): the
+-- Test of the harmonic tables (notes/waves.md §2.3, §4.4): the
 -- table waves of waves.lua, their tables in the engine's slots
 -- (md_wave_table), the cache that shares and reuses the slots, and the
 -- waves scripts define. Run with the console command "test wavetables".

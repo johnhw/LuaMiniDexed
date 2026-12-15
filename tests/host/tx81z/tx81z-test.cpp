@@ -1,6 +1,6 @@
 // Host test of the TX81Z's operator features in Synth_Dexed's Dx7Note
 // (the operator extension's frequency system and EG shift; see
-// notes/waveforms-plan.md). Run by tx81z-test.sh. Exit status 0 if all hold.
+// notes/waves.md). Run by tx81z-test.sh. Exit status 0 if all hold.
 //
 // - the 64 coarse ratios against the TX81Z manual's list (which shows them
 //   truncated to two places), FINE's steps (0.5's only 0..7), the largest

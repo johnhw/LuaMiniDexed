@@ -1,6 +1,6 @@
 // Host test of the TX81Z's waves in Synth_Dexed's log-domain engines,
 // mki and opl (EngineMkI, EngineOpl: wave, compute_wave, compute_fb_wave;
-// notes/waveforms-plan.md §4.2). Run by logwaves-test.sh.
+// notes/waves.md §4.2). Run by logwaves-test.sh.
 //
 // - each wave W2..W8, one sample at a time (wave), against its shape
 //   computed here, at full level, 6 dB down (the level is still the

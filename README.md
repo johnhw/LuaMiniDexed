@@ -88,7 +88,7 @@ Video about this project by [Floyd Steinberg](https://www.youtube.com/watch?v=Z3
 - [Quick start](docs/quickstart.md): set up the SD card and play
 - [Configuring](docs/configuring.md): the settings, controls, performances and voices
 - [Using Lua](docs/using_lua.md): scripts for note filters, menus, actions and more
-- [Development notes](notes/): the plans and records of the move to Lua, the build and test notes, and plans not yet carried out
+- [Development notes](notes/): how this version is built, tested and released
 
 ## Usage
 

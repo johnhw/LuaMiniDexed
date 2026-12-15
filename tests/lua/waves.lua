@@ -1,5 +1,5 @@
 -- Test of the operators' waves in the msfa engine's operator kernel
--- (FmOpKernel::compute_wave; notes/waveforms-plan.md): the TX81Z's W1-W8
+-- (FmOpKernel::compute_wave; notes/waves.md): the TX81Z's W1-W8
 -- the blends and the noise. Run with the console command "test waves".
 --
 -- In QEMU, as on the Pi, this is the NEON kernel (the host tests,

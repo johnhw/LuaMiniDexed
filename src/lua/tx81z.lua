@@ -1,5 +1,5 @@
 -- tx81z.lua: an operator's TX81Z frequency system (its extension's
--- "tx81z.*" fields, voices.lua; notes/waveforms-plan.md): the frequency
+-- "tx81z.*" fields, voices.lua; notes/waves.md): the frequency
 -- it gives, as the engine plays it, and the DX7 frequency nearest it.
 --
 --   tx81z.System                 { dx7 = 0, ratio = 1, fixed = 2 }: the

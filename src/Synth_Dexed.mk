@@ -18,7 +18,7 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #   notes:  a gain and a pitch offset per note (setNoteGain, setNotePitch)
 #   curves: a response table per controller (setControllerCurve)
 #   waves:  an extension of each operator past the DX7 voice (setOpExt;
-#           notes/waveforms-plan.md): its wave (the TX81Z's W1-W8 in every
+#           notes/waves.md): its wave (the TX81Z's W1-W8 in every
 #           engine; on msfa the blends, the harmonic tables and the noise),
 #           the TX81Z's frequency system and EG shift
 SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves,$(abspath patches/synth-dexed-$(p).diff))

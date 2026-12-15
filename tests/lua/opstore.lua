@@ -1,4 +1,4 @@
--- Test of the operators' extension in Lua (notes/waveforms-plan.md, step
+-- Test of the operators' extension in Lua (notes/waves.md, step
 -- 4): voice tables (patch.lua), the voice paths (synth.voice_get/set),
 -- performances (the ops setting, a voice table's extension), checkpoints,
 -- and the nearest DX7 frequency kept in the voice. Run with the console

@@ -3,7 +3,7 @@
 # MIDI fuzz on the Pi: random MIDI, malformed input mixed in, fed to the
 # serial MIDI parser through the console over telnet ("raw ttyS1 HEX...",
 # network.telnet = true), so no MIDI interface is needed. Weighted toward the
-# operator waves (notes/waveforms-plan.md): the extension's SysEx (wave,
+# operator waves (notes/waves.md): the extension's SysEx (wave,
 # amount, width, whole dumps; noise most of all), with DX7 voice dumps and
 # parameter changes, notes, CCs, pitch bend, pressure, program changes, real-
 # time bytes inside messages, messages cut short and random bytes.

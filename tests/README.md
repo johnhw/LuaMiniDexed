@@ -12,7 +12,7 @@ On Linux or WSL2 (x86_64, Debian or Ubuntu), in a clone on a Linux filesystem:
 ```
 sudo apt-get install -y make gcc g++ git wget xz-utils python3 texinfo \
 	qemu-system-arm dosfstools mtools
-git clone -b lua <this repository> MiniDexed
+git clone <this repository> MiniDexed
 cd MiniDexed
 tests/test.sh --fetch-toolchain
 ```
@@ -23,7 +23,7 @@ runs everything. It ends with `ALL PASSED` or a list of what failed.
 
 - The first build takes several minutes (it builds circle-stdlib); later ones
   about a minute.
-- The QEMU suite takes 10 to 20 minutes, depending on the machine.
+- The QEMU suite takes about 7 to 20 minutes, depending on the machine.
 - The host tests take a few seconds: `tests/test.sh --host` runs only those.
 
 Options: `--host`, `--no-host`, `--no-build` (use the kernel already built),

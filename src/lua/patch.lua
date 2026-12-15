@@ -46,8 +46,8 @@
 --               amp_mod_sens = 0 (0-3), velocity_sens = 0 (0-7), on = true },
 --             ... } }
 --
--- An operator may also have its extension's fields (notes/waveforms-
--- plan.md; each left out is the DX7's own, and to_table writes only
+-- An operator may also have its extension's fields (notes/waves.md;
+-- each left out is the DX7's own, and to_table writes only
 -- those that are not):
 --
 --   wave = "W5" (waves.lua: W1, the sine, to W8; the blends "even",

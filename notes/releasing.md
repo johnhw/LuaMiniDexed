@@ -19,13 +19,13 @@ All of these must pass on the commit to be released (the head of the branch bein
    run in the QEMU build clone: the waves, tx81z and logwaves tests need the Synth_Dexed
    submodule, which is checked out only there (elsewhere they print "skipped"). The schema
    must be current (`tools/schema.json`, which `ini2lua.py` reads).
-3. **The real hardware** (`notes/hw-test-pass.md` for the rules):
+3. **The real hardware** (`notes/testing.md` for the tools and the rules):
    1. Put the kernel on the Pi with `tools/deploy.py kernel`.
    2. Put the current in-kernel tests on the card:
       `tools/deploy.py put-dir tests/lua lua/tests`. The card keeps the last run's copies,
       which may call names that have since changed.
    3. Run `tests/hw/run-hw.sh`. Every test must match QEMU's, except the ones the
-      card's own files explain (listed in `hw-test-pass.md`).
+      card's own files explain (listed in `testing.md`).
    4. Spot checks:
       - serial MIDI in;
       - a script loaded over SysEx;

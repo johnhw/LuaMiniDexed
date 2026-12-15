@@ -6,7 +6,7 @@ diff -ruN a/src/EngineMkI.cpp b/src/EngineMkI.cpp
  }
  
 +// MiniDexed: the TX81Z's waves, W2..W8 (W: 1..7), as the chip made them
-+// (ymfm's construction; notes/waveforms-plan.md §4.2), from the same log
++// (ymfm's construction; notes/waves.md §4.2), from the same log
 +// sine: the second half of the cycle silent (W3..W8), the phase at twice
 +// the rate (W5..W8), the absolute value (W7, W8: the sign dropped), and
 +// squared with the sign kept (W2, W4, W6, W8: the log doubled). W 0 is
@@ -223,7 +223,7 @@ diff -ruN a/src/EngineMkI.h b/src/EngineMkI.h
      void compute_fb3(int32_t *output, FmOpParams *params, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift);
 +
 +    // MiniDexed: the TX81Z's waves W2..W8 (wave 1..FmOpKernel::MaxWave) in
-+    // the log domain (notes/waveforms-plan.md §4.2); any other wave (the
++    // the log domain (notes/waves.md §4.2); any other wave (the
 +    // blends, the tables) is the sine. wave: one sample at phase (1 << 24
 +    // a cycle) and attenuation env; compute_wave as compute (input NULL:
 +    // as compute_pure), compute_fb_wave as compute_fb.
@@ -272,7 +272,7 @@ diff -ruN a/src/EngineOpl.cpp b/src/EngineOpl.cpp
  }
  
 +// MiniDexed: the TX81Z's waves, W2..W8 (W: 1..7), as EngineMkI's
-+// (notes/waveforms-plan.md §4.2): the second half silent, the phase at
++// (notes/waves.md §4.2): the second half silent, the phase at
 +// twice the rate, the sign dropped, the log doubled. W 0 is oplSin.
 +template <int W> static inline int16_t oplWave(uint16_t phase, uint16_t env) {
 +    if (W == 0)
@@ -416,7 +416,7 @@ diff -ruN a/src/EngineOpl.h b/src/EngineOpl.h
      void compute_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_gain, bool add);
 +
 +    // MiniDexed: the TX81Z's waves W2..W8 (wave 1..FmOpKernel::MaxWave) in
-+    // the log domain (notes/waveforms-plan.md §4.2); any other wave (the
++    // the log domain (notes/waves.md §4.2); any other wave (the
 +    // blends, the tables) is the sine. wave: one sample at phase (1024 a
 +    // cycle) and attenuation env (0..511); compute_wave as compute (input
 +    // NULL: as compute_pure), compute_fb_wave as compute_fb.
@@ -549,7 +549,7 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
 +// detune 2 (0..7 for 0.5: up to 0.94), so up to 27.57. In fixed mode the
 +// multiple and fine give 8..255 Hz (multiple 0: 8 + fine, fine 0..7), and
 +// the range (0..7) octaves above it, to 32640 Hz. (As ymfm's YM2414 and
-+// the TX81Z manual's ratio list; see notes/waveforms-plan.md.)
++// the TX81Z manual's ratio list; see notes/waves.md.)
 +static const uint8_t tx81z_mul[64] = {
 +  0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 2, 2, 4, 3, 3, 5, 3, 4, 6, 4, 4, 7, 5, 5, 8, 6, 5, 9, 6, 7, 10,
 +  6, 7, 11, 8, 12, 7, 8, 9, 13, 8, 14, 9, 10, 15, 11, 9, 10, 12, 11, 10, 13, 12, 11, 14, 13, 12, 15, 14, 13, 15, 14, 15
@@ -776,7 +776,7 @@ diff -ruN a/src/dx7note.h b/src/dx7note.h
  };
  
 +// MiniDexed: an operator's extension of the DX7 voice (the bytes below; see
-+// notes/waveforms-plan.md). Dexed keeps one per operator, OP1 first.
++// notes/waves.md). Dexed keeps one per operator, OP1 first.
 +enum {
 +  OP_EXT_WAVE,          // 0..127, 0: the sine
 +  OP_EXT_P1,            // 0..99: a blend's amount, a series' slope, res's centre
@@ -874,7 +874,7 @@ diff -ruN a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
    fb_buf[1] = y;
  }
  
-+// MiniDexed: the operators' waves (notes/waveforms-plan.md). Each kernel
++// MiniDexed: the operators' waves (notes/waves.md). Each kernel
 +// below is one of these loops, with a lookup in place of Sin::lookup (a
 +// functor: phase, 1 << 24 a cycle, to the wave in Q24), but for the NEON
 +// ones, which compute four samples at a time.
@@ -1024,7 +1024,7 @@ diff -ruN a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 +  wave_kernel_fb<4>, wave_kernel_fb<5>, wave_kernel_fb<6>, wave_kernel_fb<7>
 +};
 +
-+// MiniDexed: the blends (notes/waveforms-plan.md): the sine s plus
++// MiniDexed: the blends (notes/waves.md): the sine s plus
 +// harmonics 2 and 3 by the amount a (1..99, as a / 99), scaled to the
 +// sine's peak (BlendScale: 1 / the peak, from tools/blend-scale.py):
 +//   even  sin p + a sin 2p             = s (1 + 2a c)
@@ -1617,7 +1617,7 @@ diff -ruN a/src/fm_op_kernel.h b/src/fm_op_kernel.h
                             int32_t gain1, int32_t gain2,
                             int32_t *fb_buf, int32_t fb_gain, bool add);
 +
-+    // MiniDexed: the operators' waves (notes/waveforms-plan.md): the
++    // MiniDexed: the operators' waves (notes/waves.md): the
 +    // TX81Z's W2..W8 (wave 1..7), and the blends even, odd and rich (8..10)
 +    // at amount 1..99 (0: the sine), and from FirstTableWave on, the
 +    // harmonic tables (table: build_table's; NULL: the sine); any other a
