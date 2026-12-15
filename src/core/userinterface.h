@@ -56,6 +56,11 @@ public:
 	unsigned SetLCDChunk (unsigned nBytes);
 	static const unsigned MaxLCDChunk = 256;
 
+	// The buses, for Lua (md_i2c_*, md_spi_transfer); the SPI one is 0 if
+	// the spi settings name none
+	CI2CMaster *GetI2CMaster (void) const	{ return m_pI2CMaster; }
+	CSPIMaster *GetSPIMaster (void) const	{ return m_pSPIMaster; }
+
 private:
 	void LCDWrite (const char *pString);
 	void LCDFlush (unsigned nMaxBytes);

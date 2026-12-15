@@ -885,17 +885,25 @@ end
 -- its first input
 local parsers = {}
 
-local function raw(event, data, n)
-	if event.kind ~= EvKeys then return end
-	local p = parsers[event.device]
+-- A key report (report[0] the modifiers, report[1..6] the keys down: the
+-- "keys" hook, hooks.lua) from a device, as a USB PC keyboard sends it:
+-- the keys hook first, then pckeyboard.lua plays it (unless
+-- pckeyboard.Enabled is false). Tests and scripts may call it too.
+function M.keys(report, n, device)
+	if hook_lists.keys and run("keys", report, n, device) then return end
+	if not pckeyboard.Enabled then return end
+	local p = parsers[device]
 	if not p then
-		local name = events.device_name(event.device)
 		p = pckeyboard.new(function(msg, len)
-			N.md_midi_inject(name, msg, len, 0)
+			N.md_midi_inject(device, msg, len, 0)
 		end)
-		parsers[event.device] = p
+		parsers[device] = p
 	end
-	p(data, n)
+	p(report, n)
+end
+
+local function raw(event, data, n)
+	if event.kind == EvKeys then M.keys(data, n, events.device_name(event.device)) end
 end
 
 -- Every device's messages and raw input come here

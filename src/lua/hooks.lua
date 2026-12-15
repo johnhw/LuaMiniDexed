@@ -59,6 +59,19 @@
 --   ui.event (name)
 --       a menu event (menu.lua's M.Events: "select", "up", "press_up",
 --       ...), before the menus. true: used up.
+--   keys (report, n, device)
+--       a USB PC keyboard's key report (pckeyboard.lua plays it, unless
+--       used up): report[0] the modifier bits (0x01 left Ctrl, 0x02 left
+--       Shift, 0x04 left Alt, 0x08 left GUI, 0x10-0x80 the right ones),
+--       report[1..6] the USB HID codes of the keys down (0: none); a
+--       uint8_t pointer, valid only during the call. Each report is the
+--       whole state: a key is pressed when its code first appears.
+--       true: used up.
+--   display.draw (rows, columns)
+--       a screen is about to be shown (display.lua): rows[1] and rows[2]
+--       are the menu's two lines, rows[3..#rows] blank (#rows: the
+--       display.rows setting). Set any of them to a string: each is cut
+--       or padded to columns. display.redraw() draws again.
 --   menu.build (menus)
 --       the menus were built (menu.lua, M.menus): add or change items.
 --       Adding a handler here rebuilds the menus.

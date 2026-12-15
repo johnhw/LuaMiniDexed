@@ -52,6 +52,8 @@ short:
 | `midi.out` | a message Lua sends | drops it |
 | `ui.event` | a menu event name (`select`, `up`, `press_up`, ...) from the controls | uses it up |
 | `menu.build` | the menus, to add items (`menu.value_item`) | – |
+| `display.draw` | the rows about to be shown and the width: change any, fill rows 3 on | – |
+| `keys` | a USB PC keyboard's key report: modifiers, then the keys down | uses it up |
 | `performance.load`, `performance.applied`, `performance.save` | the performance's settings; scripts save their own data in `extra` (`performance.save`) and read it back from `perf.scripts` | – |
 | `tick` | every main-loop pass | – |
 

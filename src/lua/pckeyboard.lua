@@ -9,6 +9,10 @@
 -- C4, Q 2 W 3 E ... is C2 to B3 (the C++ note names). Change M.Keys to
 -- remap them: [USB HID key code] = note.
 --
+-- A script sees each report first with hooks.on("keys", fn(report, n,
+-- device)), and uses it up by returning true; M.Enabled = false turns
+-- this module off.
+--
 -- Other keys work the menus (M.Actions, M.ShiftActions: [code] = action):
 -- the arrows turn (up, down), select (right) and go back (left); Enter,
 -- Esc, Backspace, Home, Page Up/Down (program), Tab (TG) and keypad +/-
@@ -19,6 +23,9 @@ local bit = require "bit"
 
 local M = {}
 
+-- false: the keyboard does nothing here (a script's "keys" hook, hooks.lua,
+-- may still use the reports)
+M.Enabled = true
 M.Velocity = 100
 M.Channel = 1			-- 1-16, as every other channel
 

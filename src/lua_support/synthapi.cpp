@@ -728,6 +728,60 @@ void md_lcd_write (const char *pData, size_t nLength)
 	}
 }
 
+// I2C and SPI (luaapi.h). QEMU does not emulate the controllers: Circle
+// would wait for ever for a transfer to end, so there is no bus there.
+static const int NoBus = -7;
+
+#ifdef LEAVE_QEMU_ON_HALT
+static CI2CMaster *I2CBus (void)	{ return 0; }
+static CSPIMaster *SPIBus (void)	{ return 0; }
+#else
+static CI2CMaster *I2CBus (void)	{ return s_pUI != 0 ? s_pUI->GetI2CMaster () : 0; }
+static CSPIMaster *SPIBus (void)	{ return s_pUI != 0 ? s_pUI->GetSPIMaster () : 0; }
+#endif
+
+int md_i2c_write (unsigned nAddress, const uint8_t *pData, unsigned nCount)
+{
+	CI2CMaster *pI2C = I2CBus ();
+	if (pI2C == 0) return NoBus;
+	if (nAddress > 0x7F || pData == 0 || nCount == 0) return -I2C_MASTER_INALID_PARM;
+	return pI2C->Write ((u8) nAddress, pData, nCount);
+}
+
+int md_i2c_read (unsigned nAddress, uint8_t *pData, unsigned nCount)
+{
+	CI2CMaster *pI2C = I2CBus ();
+	if (pI2C == 0) return NoBus;
+	if (nAddress > 0x7F || pData == 0 || nCount == 0) return -I2C_MASTER_INALID_PARM;
+	return pI2C->Read ((u8) nAddress, pData, nCount);
+}
+
+int md_i2c_write_read (unsigned nAddress, const uint8_t *pWrite, unsigned nWrite,
+		       uint8_t *pRead, unsigned nRead)
+{
+	CI2CMaster *pI2C = I2CBus ();
+	if (pI2C == 0) return NoBus;
+	if (nAddress > 0x7F || pWrite == 0 || nWrite == 0 || pRead == 0 || nRead == 0)
+	{
+		return -I2C_MASTER_INALID_PARM;
+	}
+	return pI2C->WriteReadRepeatedStart ((u8) nAddress, (void *) pWrite, nWrite, pRead, nRead);
+}
+
+int md_spi_transfer (unsigned nChipSelect, unsigned nClockHz, unsigned nMode,
+		     const uint8_t *pWrite, uint8_t *pRead, unsigned nCount)
+{
+	CSPIMaster *pSPI = SPIBus ();
+	if (pSPI == 0) return NoBus;
+	if (nChipSelect > 2 || nMode > 3 || nClockHz == 0 || pWrite == 0 || pRead == 0 || nCount == 0)
+	{
+		return -1;
+	}
+	pSPI->SetClock (nClockHz);		// (the ST7789 driver sets its own before each write)
+	pSPI->SetMode (nMode >> 1, nMode & 1);
+	return pSPI->WriteRead (nChipSelect == 2 ? pSPI->ChipSelectNone : nChipSelect, pWrite, pRead, nCount);
+}
+
 unsigned md_lcd_writes (void)
 {
 	return s_pUI != 0 ? s_pUI->GetLCDWrites () : 0;

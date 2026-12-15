@@ -16,6 +16,15 @@
 --
 -- M.columns, if set, overrides the display.columns setting.
 --
+-- More rows (the display.rows setting: a 4-line HD44780, an SSD1306 of 64
+-- pixels): the menus use the first two; scripts fill the rest, or change
+-- any, with the display.draw hook (hooks.lua):
+--
+--   hooks.on("display.draw", function(rows, columns)
+--     rows[3] = ("Voices %d"):format(...)    -- cut or padded to columns
+--   end)
+--   display.redraw()           draws the screen again (the hook runs)
+--
 -- A character display is slow (an HD44780 on I2C takes about 2 ms a
 -- character, and the notes wait while the main loop writes it), so
 -- M.write sends only the characters that changed since the last write,
@@ -38,6 +47,7 @@ local native = require "native"
 local trace = require "trace"
 local config = require "config"
 local sched = require "sched"		-- (its clock: md_clock_us() wraps)
+local hooks = require "hooks"
 
 local M = {}
 
@@ -49,6 +59,12 @@ local ESC = "\27"
 function M.get_columns()
 	local cfg = config.current
 	return M.columns or (cfg and cfg.display.columns) or 16
+end
+
+-- The rows of the display (the display.rows setting; 2 if not set)
+function M.get_rows()
+	local cfg = config.current
+	return (cfg and cfg.display.rows) or 2
 end
 
 -- Bytes straight to the display
@@ -64,6 +80,7 @@ M.ActivityNote, M.ActivityCC = "*", "~"
 M.ActivityTime = 150000
 local mark, mark_until = " ", 0
 local last = nil		-- the last write's arguments
+local fit			-- (below)
 
 function M.chunk(n)
 	return native.md_lcd_chunk(n or 0)
@@ -96,18 +113,31 @@ end
 -- The bytes for the whole two-line write; the second line is placed with a
 -- cursor move
 function M.format(columns, menu, param, value, down, up)
-	local line1, line, tail = M.lines(columns, menu, param, value, down, up)
+	return M.format_rows(columns, M.lines(columns, menu, param, value, down, up))
+end
+
+-- The bytes for a whole write of lines (M.lines' results), then rows 3 on
+-- (extra: their texts, as wide as the display), each placed with a cursor
+-- move; line 2 last, so that the tail follows it
+function M.format_rows(columns, line1, line, tail, extra)
 	local clear = #line < columns and ESC .. "[K" or ""
-	return ESC .. "[H" .. ESC .. "[?25l" .. line1 .. ESC .. "[2;1H" .. line .. clear .. tail
+	local more = {}
+	for i, text in ipairs(extra or {}) do
+		more[i] = ("%s[%d;1H%s"):format(ESC, i + 2, text)
+	end
+	return ESC .. "[H" .. ESC .. "[?25l" .. line1 .. table.concat(more) ..
+	       ESC .. "[2;1H" .. line .. clear .. tail
 end
 
 -- What the display shows after a write (for M.update): the lines as wide
 -- as the display, the tail, and the cursor's place after line 2 as a whole
 -- write leaves it (the tail may move the cursor from there)
-function M.screen(columns, line1, line2, tail)
+function M.screen(columns, line1, line2, tail, extra)
 	local row, col = 2, #line2 + 1
 	if col > columns then row, col = 1, 1 end	-- wrapped (autopage)
-	return { columns = columns, rows = { line1, line2 .. (" "):rep(columns - #line2) },
+	local rows = { line1, line2 .. (" "):rep(columns - #line2) }
+	for i, text in ipairs(extra or {}) do rows[i + 2] = text end
+	return { columns = columns, rows = rows,
 		 tail = tail, after = ("%s[%d;%dH"):format(ESC, row, col) }
 end
 
@@ -119,9 +149,9 @@ end
 -- the cursor (the tail may move it, or turn it on: then it is turned off
 -- first).
 function M.update(old, new)
-	if not old or old.columns ~= new.columns then return nil end
+	if not old or old.columns ~= new.columns or #old.rows ~= #new.rows then return nil end
 	local out = {}
-	for row = 1, 2 do
+	for row = 1, #new.rows do
 		local a, b = old.rows[row], new.rows[row]
 		if b:find("[%z\1-\31]") then return nil end
 		if a ~= b then
@@ -181,8 +211,15 @@ function M.flush()
 	end
 	if bytes ~= "" then M.raw(bytes) end
 	writes = native.md_lcd_writes()
-	local controls = (new.rows[1] .. new.rows[2]):find("[%z\1-\31]")
+	local controls = table.concat(new.rows):find("[%z\1-\31]")
 	shown = not controls and new or nil
+end
+
+-- A row's text as a string cut to the display's width, and padded to it if
+-- pad (line 2 is not: a whole write clears the rest of it)
+function fit(text, columns, pad)
+	text = tostring(text or ""):sub(1, columns)
+	return pad and text .. (" "):rep(columns - #text) or text
 end
 
 -- For the trace: control characters, bytes above 126, \ and | as \xNN
@@ -200,9 +237,29 @@ function M.write(menu, param, value, down, up)
 	end
 	local columns = M.get_columns()
 	local line1, line2, tail = M.lines(columns, menu, param, value, down, up)
-	pending = M.screen(columns, line1, line2, tail)
-	pending.full = M.format(columns, menu, param, value, down, up)
+	local extra = nil
+	local nrows = M.get_rows()
+	local hooked = hooks.lists["display.draw"]
+	if hooked or nrows > 2 then		-- (rows 3 on: blank if no hook fills them)
+		local rows = { line1, line2 }
+		for r = 3, nrows do rows[r] = "" end
+		if hooked then hooks.run("display.draw", rows, columns) end
+		line1 = fit(rows[1], columns, true)
+		line2 = fit(rows[2], columns, false)
+		extra = {}
+		for r = 3, nrows do extra[r - 2] = fit(rows[r], columns, true) end
+		if hooked and trace.enabled("lcd") then
+			for r = 1, nrows do trace.write("lcd", "row %d|%s", r, escape(r <= 2 and (r == 1 and line1 or line2) or extra[r - 2])) end
+		end
+	end
+	pending = M.screen(columns, line1, line2, tail, extra)
+	pending.full = M.format_rows(columns, line1, line2, tail, extra)
 	M.flush()
+end
+
+-- Draws the screen again: the last write, the display.draw hook run anew
+function M.redraw()
+	rewrite()
 end
 
 -- The boot screen, drawn from C++ (CUserInterface::Initialize) as soon as

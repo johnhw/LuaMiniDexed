@@ -328,6 +328,22 @@ extern "C"
 	X (unsigned, md_lcd_writes, (void)) \
 	X (unsigned, md_lcd_queued, (void)) \
 	X (unsigned, md_lcd_chunk, (unsigned nBytes)) \
+	/* I2C (the bus the displays and DAC use, 400 kHz) and SPI (the spi */ \
+	/* settings' bus; none if not set): lua/i2c.lua, lua/spi.lua. Each */ \
+	/* returns the bytes moved, or < 0: an error (I2C: -1 bad parameter, */ \
+	/* -2 no answer (NACK), -3 clock stretch timeout, -4 data left, -5 */ \
+	/* timeout, -6 bus busy, -7 no I2C (QEMU); SPI: -7 no SPI bus, else < 0). */ \
+	/* md_i2c_write_read: writes, then reads after a repeated start. */ \
+	/* md_spi_transfer: nCount bytes out of pWrite and into pRead at */ \
+	/* once, at nClockHz in mode nMode (0-3: CPOL * 2 + CPHA), chip */ \
+	/* select nChipSelect (0, 1; 2: none). Both run from the main loop, */ \
+	/* as the display does: nothing else uses the bus meanwhile. */ \
+	X (int, md_i2c_write, (unsigned nAddress, const uint8_t *pData, unsigned nCount)) \
+	X (int, md_i2c_read, (unsigned nAddress, uint8_t *pData, unsigned nCount)) \
+	X (int, md_i2c_write_read, (unsigned nAddress, const uint8_t *pWrite, unsigned nWrite, \
+				    uint8_t *pRead, unsigned nRead)) \
+	X (int, md_spi_transfer, (unsigned nChipSelect, unsigned nClockHz, unsigned nMode, \
+				  const uint8_t *pWrite, uint8_t *pRead, unsigned nCount)) \
 	\
 	/* System (synthapi.cpp) */ \
 	X (void, md_reboot, (void)) \

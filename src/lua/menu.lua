@@ -1194,6 +1194,20 @@ function M.current()
 	return at(s.current, s.selection), false
 end
 
+-- Where the menus are: the names of the items opened to get to the screen
+-- shown, from Home ("/TG1/Cutoff" while Cutoff is edited, "/TG1" in TG1's
+-- list, "/" at Home). M.go(M.path()) comes back to the same screen (the
+-- highlight in a list aside: menu.current() has it).
+function M.path()
+	local names = {}
+	for d = 0, s.depth - 1 do
+		local f = s.stack[d]
+		local it = f and at(f.menu, f.selection)
+		names[#names + 1] = it and it.name or "?"
+	end
+	return "/" .. table.concat(names, "/")
+end
+
 -- Sets up the menus at the start
 function M.reset(cfg)
 	M.config = cfg

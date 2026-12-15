@@ -800,6 +800,96 @@ controls.buttons = {
 
 `actions.run("volume_up:4")` runs any action from a script.
 
+### Driving the menus your own way
+
+`menu.event(name)` sends a menu event (`up`, `select`, `back`, ...) and `menu.go(path)`
+goes to an item by name (`menu.go("/TG1/Voice")`; the action `goto:PATH` does the same
+from a button). `menu.current()` tells what is shown:
+
+```lua
+local item, editing = menu.current()
+-- editing true:  item's own screen is shown (a value): up and down change it
+-- editing false: a list is shown and item is highlighted; item.menu if it opens one
+```
+
+`examples/scripts/twoknobs.lua` uses these for two encoders: one moves through the
+items, the other changes the value of the item shown.
+
+`menu.path()` gives the screen shown as a path (`"/TG1/Cutoff"`), so
+`menu.go(menu.path())` comes back to it later.
+
+### More display rows
+
+On a display with more than two rows (`display.rows = 4` for a 20x4 HD44780 or a
+128x64 SSD1306), the menus use rows 1 and 2. A script fills the rest, or changes any of them:
+
+```lua
+local hooks = require "hooks"
+local display = require "display"
+local synth = require "synth"
+local sched = require "sched"
+
+hooks.on("display.draw", function(rows, columns)
+  rows[3] = synth.voice_name(1)
+  rows[4] = ("Voices %d"):format(synth.voice_count(1))
+end)
+sched.every(200, display.redraw)   -- the voice count changes as notes play
+```
+
+Each row is cut or padded to the width. The hook runs whenever the menus draw. Call
+`display.redraw()` when the script's own data changes, from a `sched.every` task say;
+only the characters that changed are sent.
+
+### A USB keyboard your own way
+
+Every key report from a USB PC keyboard goes to the `keys` hook first:
+
+```lua
+hooks.on("keys", function(report, n, device)
+  local modifiers, first = report[0], report[1]   -- report[1..6]: the keys down
+  if first == 0x3A then require("actions").run("goto:/TG1/Voice") return true end  -- F1
+end)
+```
+
+Return true to use the report up. `pckeyboard.Enabled = false` stops the built-in
+handling (notes on two letter rows, the menus on the arrows) altogether, and
+`pckeyboard.Actions[code] = "action"` changes single keys. A report holds the whole
+state: a key is pressed when its code first appears.
+
+### Hardware of your own: GPIO, I2C and SPI
+
+`gpio.read(pin)` and `gpio.write(pin, level)` work single pins: extra buttons, LEDs, a
+button matrix scanned from a `tick` hook. The Pi has no analog inputs, so knobs, faders
+and more inputs come through I2C or SPI chips:
+
+```lua
+local i2c = require "i2c"
+local sched = require "sched"
+local actions = require "actions"
+
+-- An ADS1115 ADC at 0x48: channel 0, a knob, read 50 times a second
+local last = nil
+sched.every(20, function()
+  i2c.write(0x48, { 0x01, 0xC3, 0x83 })           -- start a conversion of AIN0
+  local b = i2c.write_read(0x48, { 0x00 }, 2)     -- the last result
+  if not b then return end
+  local v = math.floor(((b[1] * 256 + b[2]) % 32768) / 256)   -- 0-127
+  if v ~= last then last = v; actions.run("set:tg1.cutoff=" .. math.floor(v * 99 / 127)) end
+end)
+```
+
+`i2c.write`, `i2c.read(address, n)` and `i2c.write_read(address, bytes, n)` return nil
+and a reason on failure ("no answer" if nothing is at the address); `i2c.scan()`
+lists the addresses that answer. The bus (GPIO 2 and 3, 400 kHz) is shared with an
+I2C display and the DAC.
+
+`spi.transfer(bytes, { cs = 0, clock = 1000000, mode = 0 })` sends bytes and returns
+what came back at the same time (an MCP3008 ADC: `spi.transfer({ 1, 0x80, 0 })`). SPI
+needs `spi.bus = 0` in `minidexed.lua`.
+
+Each transfer waits in the main loop, as the display does: a few bytes every few ms are
+fine, hundreds at once hold up the notes.
+
 ### Catching menu events
 
 `ui.event` sees each control event before the menus do:
