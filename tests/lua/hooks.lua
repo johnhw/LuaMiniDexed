@@ -96,6 +96,24 @@ function M.run(log)
 	end
 
 	-- 1. The registry: order, replacing by name, owners, errors
+	for _, p in ipairs { "t.a", "t.b", "t.c", "t.s", "t.x", "t.slow" } do hooks.point(p) end
+	do	-- a point nothing runs is warned of (a typo), and taken all the same
+		local printed, print_ = {}, print
+		_G.print = function(s) printed[#printed + 1] = s end
+		local fn = function() end
+		hooks.on("t.typo", fn, { owner = "t" })
+		hooks.on("t.typo", function() end, { owner = "t" })	-- once only
+		hooks.on("midi.pitch_bend", fn, { owner = "t" })	-- a built-in point
+		hooks.point("t.mine")
+		hooks.on("t.mine", fn, { owner = "t" })			-- declared
+		hooks.run("t.ran")
+		hooks.on("t.ran", fn, { owner = "t" })			-- run before
+		_G.print = print_
+		check("unknown point warned", #printed, 1)
+		check("warning names it", printed[1] and printed[1]:find("t: t.typo: no such hook point", 1, true) ~= nil, true)
+		check("unknown point taken", #hooks.lists["t.typo"], 2)
+		hooks.remove_owner("t")
+	end
 	local out = {}
 	local function rec(s) return function() out[#out + 1] = s end end
 	hooks.on("t.a", rec("b"), { name = "b", order = 5, owner = "o1" })

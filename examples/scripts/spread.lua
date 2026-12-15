@@ -12,13 +12,10 @@
 -- loads. Change the reference TG's voice, then touch any Spread item to
 -- copy it again.
 
-local ffi = require "ffi"
 local hooks = require "hooks"
 local menu = require "menu"
-local native = require "native"
+local patch = require "patch"
 local synth = require "synth"
-
-local voice = ffi.new("uint8_t[156]")
 
 local cfg = { ref = 1, copies = 0, detune = 10, width = 80 }
 
@@ -26,17 +23,15 @@ local cfg = { ref = 1, copies = 0, detune = 10, width = 80 }
 local Copied = { "volume", "cutoff", "resonance", "channel", "reverb_send",
 		 "pitch_bend.range", "portamento.time", "mono", "delay_send", "compressor" }
 
-local function tg_count() return native.md_tg_count() end
-
 local function apply()
 	local ref = math.max(1, cfg.ref)
-	local n = math.min(cfg.copies, tg_count() - ref)	-- the copies that fit
+	local n = math.min(cfg.copies, synth.tg_count() - ref)	-- the copies that fit
 	if n <= 0 then return end
 
-	native.md_tg_voice(ref, voice)
+	local voice = patch.get(ref)		-- (with its operators' waves)
 	for i = 1, n do
 		local tg = ref + i
-		synth.md_voice_load(tg, voice)
+		patch.set(tg, voice)
 		for _, p in ipairs(Copied) do
 			synth.set(tg, p, synth.get(ref, p))
 		end
@@ -61,8 +56,8 @@ end
 
 hooks.on("menu.build", function(menus)
 	table.insert(menus.main, menu.submenu_item("Spread", {
-		item("Ref TG", "ref", 1, tg_count(), function(v) return "TG" .. v end),
-		item("Copies", "copies", 0, tg_count() - 1),
+		item("Ref TG", "ref", 1, synth.tg_count(), function(v) return "TG" .. v end),
+		item("Copies", "copies", 0, synth.tg_count() - 1),
 		item("Detune", "detune", 0, 99),
 		item("Width", "width", 0, 127),
 	}))

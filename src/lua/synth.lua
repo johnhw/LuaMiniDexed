@@ -973,6 +973,9 @@ function M.prev_channel(tg)
 	return s and s.prev_channel or Disabled
 end
 
+-- How many TGs play (the TG count setting: TGs 1 to this)
+function M.tg_count() return N.md_tg_count() end
+
 -- The MIDI channel of a TG (as M.get(tg, "channel"), but quicker)
 function M.channel(tg)
 	local s = tgs[tg]

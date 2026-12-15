@@ -47,7 +47,7 @@ short:
 | Point | Called with | A true result |
 |---|---|---|
 | `midi.in` | every message: device, data, length, cable | uses it up |
-| `midi.note_on`, `midi.note_off`, `midi.cc`, `midi.program`, `midi.pitchbend`, `midi.aftertouch`, `midi.poly_aftertouch`, `midi.sysex`, `midi.system` | by message type | uses it up |
+| `midi.note_on`, `midi.note_off`, `midi.cc`, `midi.program`, `midi.pitch_bend`, `midi.aftertouch`, `midi.poly_aftertouch`, `midi.sysex`, `midi.system` | by message type | uses it up |
 | `midi.after` | a message after the built-in handling | – |
 | `midi.out` | a message Lua sends | drops it |
 | `ui.event` | a menu event name (`select`, `up`, `press_up`, ...) from the controls | uses it up |
@@ -56,6 +56,7 @@ short:
 | `keys` | a USB PC keyboard's key report: modifiers, then the keys down | uses it up |
 | `performance.load`, `performance.applied`, `performance.save` | the performance's settings; scripts save their own data in `extra` (`performance.save`) and read it back from `perf.scripts` | – |
 | `tick` | every main-loop pass | – |
+| `tempo.start`, `tempo.stop`, `tempo.continue` | the transport | – |
 
 Some tips:
 - **Changing a message:** a MIDI handler may change the message's bytes in place

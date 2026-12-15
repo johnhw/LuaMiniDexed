@@ -14,6 +14,8 @@
 --                                  then each module's release
 --   hooks.watch(point, fn)         fn(point) after the point's list changes
 --   hooks.owner_now()              the script that owns what is made now
+--   hooks.point(name)              declares a point of a script's own, so
+--                                  that hooks.on takes it without a warning
 --
 -- opts (or a string, the name):
 --   name   a name, unique for its owner in this point: adding a handler
@@ -85,8 +87,16 @@
 --       before a performance is written: what a script puts in the table
 --       extra (extra.myscript = { rate = 4 }, say: values, strings,
 --       booleans and tables of them) is saved as the file's scripts
+--   tempo.start, tempo.stop, tempo.continue ()
+--       the transport started, stopped or continued (tempo.lua), from MIDI
+--       or from tempo.start() and the like
 --   tick (now_us)
 --       every pass of the main loop: return quickly
+--
+-- hooks.on warns of a point that is none of these and was not declared
+-- (hooks.point) or run before: a misspelt name would otherwise do nothing.
+-- It adds the handler all the same (the script that runs the point may
+-- load later).
 
 local M = {}
 
@@ -108,6 +118,22 @@ M.lists = lists
 
 local watchers = {}
 local seq = 0
+
+-- The points MiniDexed runs (above), and those declared or run since
+M.Points = {}
+for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_aftertouch",
+		    "midi.cc", "midi.program", "midi.aftertouch", "midi.pitch_bend",
+		    "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
+		    "ui.event", "keys", "display.draw", "menu.build", "performance.load",
+		    "performance.applied", "performance.save", "tempo.start", "tempo.stop",
+		    "tempo.continue", "tick" } do
+	M.Points[p] = true
+end
+
+function M.point(name)
+	assert(type(name) == "string", "hook point must be a string")
+	M.Points[name] = true
+end
 
 local log = require("util").logger("hooks")
 
@@ -142,6 +168,11 @@ function M.on(point, fn, opts)
 	if type(opts) == "string" then opts = { name = opts } end
 	opts = opts or {}
 	local owner = opts.owner or M.owner
+	if not M.Points[point] then
+		M.Points[point] = true		-- (warned of once)
+		log("%s%s: no such hook point (hooks.point declares a script's own)",
+		    owner and (owner .. ": ") or "", point)
+	end
 	local name = opts.name
 	local order = opts.order or 0
 	seq = seq + 1
@@ -229,7 +260,10 @@ local fault		-- (fault.lua, loaded on first use: it loads after this)
 
 function M.run(point, ...)
 	local list = lists[point]
-	if not list then return nil end
+	if not list then
+		M.Points[point] = true
+		return nil
+	end
 	fault = fault or require("fault")
 	local previous = M.current
 	for i = 1, #list do

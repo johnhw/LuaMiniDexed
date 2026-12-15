@@ -47,7 +47,7 @@ hooks.on("midi.after", function(device, data, n)
 	end
 end)
 
-hooks.on("midi.pitchbend", function(ch, value)
+hooks.on("midi.pitch_bend", function(ch, value)
 	if ch == 1 then return end	-- the master channel bends every note, as usual
 	bend[ch] = value * Range / 8192
 	each(ch, function(tg, note) expression.note_pitch(tg, note, bend[ch]) end)

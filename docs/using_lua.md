@@ -67,10 +67,17 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.panic` | `channel, cc, device`: after All Notes Off or System Reset | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
 | `menu.build` | `menus`: add items to the menus | |
+| `display.draw` | `rows, columns`: the screen about to be shown; change any row | |
+| `keys` | `report, n, device`: a USB PC keyboard's key report | Used up |
 | `performance.load` | `perf, data`: before a performance is applied | |
 | `performance.applied` | `perf` | |
 | `performance.save` | `perf, extra`: put your own data in `extra` | |
 | `tick` | `now_us`: every pass of the main loop. Keep it short. | |
+| `tempo.start`, `tempo.stop`, `tempo.continue` | none: the transport (MIDI or `tempo.start()`) | |
+
+A script may run hook points of its own (`hooks.run("myscript.step", n)`), for other
+scripts to hook. `hooks.on` warns of a point that nothing has run or declared, as a
+misspelt name would otherwise do nothing: declare yours with `hooks.point("myscript.step")`.
 
 Some details:
 
