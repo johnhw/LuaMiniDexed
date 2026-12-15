@@ -171,7 +171,7 @@ function M.run(log)
 		N.md_keydown(1, 60, 100)
 		wait_ms(30)
 		local sounding = false
-		for i = 1, N.md_voices(0) do
+		for i = 1, N.md_tg_voices(1) do
 			local v = synth.voice_info(1, i)
 			if v and v.note == 60 and v.sounding then sounding = true end
 		end

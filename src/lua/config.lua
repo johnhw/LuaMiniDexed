@@ -35,12 +35,12 @@
 -- sound device or the display. Without either, every setting has its
 -- default.
 --
--- platform holds build constants from C++ (CConfig):
---   MinToneGenerators, AllToneGenerators (the TGs it can have),
---   MaxNotes, DefaultNotes, ManyTGs and ManyTGsNotes (above ManyTGs TGs,
---   the default polyphony is at most ManyTGsNotes), MultiCore (boolean),
---   and the limits of the
---   C++ code: ThruRoutes, MaxEncoders, MaxRouteSteps (M.ThruRoutes, ...)
+-- platform holds what C++ (CConfig) says of the hardware and its own
+-- limits: Model (the Pi: 1 to 5), MultiCore (boolean), AllToneGenerators
+-- (the most TGs: 32, or 1 on a single core), MaxNotes (the most notes a TG
+-- can play: 64), ThruRoutes, MaxEncoders, MaxRouteSteps (M.ThruRoutes, ...).
+-- How many TGs and notes to use by default, for each model, is decided
+-- here (M.ModelDefaults).
 --
 -- The settings themselves are data, in lua/configschema.lua (which says
 -- how to add one). tools/ini2lua.py converts the minidexed.ini of older
@@ -456,8 +456,7 @@ M.DisplaySizes = {
 }
 
 -- The platform when none was given (tests on the host): a Pi 1's
-local Pi1 = { MinToneGenerators = 1, AllToneGenerators = 1,
-	      MaxNotes = 8, DefaultNotes = 8, MultiCore = false }
+local Pi1 = { Model = 1, AllToneGenerators = 1, MaxNotes = 64, MultiCore = false }
 
 M.BoardDir = "SD:/boards"
 
@@ -484,36 +483,55 @@ end
 -- the platform or on other settings, and their checks against the
 -- platform: { path, function(settings, platform, warnings) }, in order,
 -- after every row is read
--- The TGs when the settings leave engine.tone_generators out: this many,
--- held to what the Pi can have (16 on a Pi 4 or 5, 8 on a Pi 2 or 3, 1 on
--- a Pi 1)
-M.DefaultToneGenerators = 16
+-- The TGs and the notes per TG when the settings leave them out, for each
+-- Pi model (platform.Model), as measured: a Pi 4 plays 32 TGs of 24 notes
+-- in 73% of the time an audio chunk lasts, 32 of 32 in 94% (too close:
+-- tests/hw/load.sh). Above many_tgs TGs, polyphony is at most many_notes.
+-- A Pi 5 is not measured yet: as a Pi 4. Any TG count up to
+-- platform.AllToneGenerators and any polyphony up to platform.MaxNotes can
+-- be set: these are only the defaults (engine.cpu_guard sheds notes if the
+-- CPU slows).
+M.ModelDefaults = {
+	[1] = { tone_generators = 1, polyphony = 8 },
+	[2] = { tone_generators = 8, polyphony = 16 },
+	[3] = { tone_generators = 8, polyphony = 16 },
+	[4] = { tone_generators = 16, polyphony = 32, many_tgs = 16, many_notes = 24 },
+	[5] = { tone_generators = 16, polyphony = 32, many_tgs = 16, many_notes = 24 },
+}
+
+-- The defaults for platform (a model with none: the nearest older one)
+function M.model_defaults(platform)
+	local model = platform.Model or 1
+	while model > 1 and not M.ModelDefaults[model] do model = model - 1 end
+	return M.ModelDefaults[model] or M.ModelDefaults[1]
+end
 
 M.Derived = {
-	-- any number of TGs from the platform's least to its most
+	-- any number of TGs from 1 to the platform's most
 	{ "engine.tone_generators", function(c, platform, warnings)
 		local engine = c.engine
 		local tgs = engine.tone_generators
-		local least, most = platform.MinToneGenerators, platform.AllToneGenerators
-		if tgs ~= nil and (tgs < least or tgs > most) then
-			warnings[#warnings + 1] = (least == most and "engine.tone_generators: %d is not %d"
-				or "engine.tone_generators: %d is not %d to %d"):format(tgs, least, most)
+		local most = platform.AllToneGenerators
+		if tgs ~= nil and (tgs < 1 or tgs > most) then
+			warnings[#warnings + 1] = (most == 1 and "engine.tone_generators: %d is not 1"
+				or "engine.tone_generators: %d is not 1 to %d"):format(tgs, most)
 			tgs = nil
 		end
-		engine.tone_generators = tgs or math.max (least, math.min (M.DefaultToneGenerators, most))
+		engine.tone_generators = tgs or math.min(M.model_defaults(platform).tone_generators, most)
 	end },
-	-- polyphony: the platform's most, fewer by default above ManyTGs TGs
+	-- polyphony: the notes per TG (a performance can set a TG's own)
 	{ "engine.polyphony", function(c, platform, warnings)
 		local engine = c.engine
 		if engine.polyphony ~= nil and engine.polyphony > platform.MaxNotes then
 			warnings[#warnings + 1] = ("engine.polyphony: %d is more than %d"):format(engine.polyphony, platform.MaxNotes)
 			engine.polyphony = nil
 		end
-		local notes = platform.DefaultNotes
-		if platform.ManyTGs and engine.tone_generators > platform.ManyTGs then
-			notes = math.min(notes, platform.ManyTGsNotes)
+		local d = M.model_defaults(platform)
+		local notes = d.polyphony
+		if d.many_tgs and engine.tone_generators > d.many_tgs then
+			notes = math.min(notes, d.many_notes)
 		end
-		engine.polyphony = engine.polyphony or notes
+		engine.polyphony = engine.polyphony or math.min(notes, platform.MaxNotes)
 	end },
 	-- the audio chunk: by the device and the core count
 	{ "sound.chunk_size", function(c, platform)

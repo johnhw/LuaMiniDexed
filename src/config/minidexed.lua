@@ -28,8 +28,8 @@ sound = {
 -- Synthesizer
 engine = {
 	type = "msfa",          -- msfa (modern), mki (Mark I) or opl
-	tone_generators = nil,  -- 8 to 32 on a Pi 4 or 5 (8 on a Pi 2 or 3, 1 on a Pi 1); nil: 16 on a Pi 4 or 5
-	polyphony = nil,        -- notes per TG, up to 32 (16 on a Pi 2 or 3, 8 on a Pi 1); nil: the most, but 24 above 16 TGs
+	tone_generators = nil,  -- 1 to 32 (1 on a Pi 1); nil: 16 on a Pi 4 or 5, 8 on a Pi 2 or 3 (config.ModelDefaults)
+	polyphony = nil,        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (24 above 16 TGs), 16 on a Pi 2 or 3, 8 on a Pi 1
 	cpu_guard = true,       -- while the CPU is slowed (too hot, supply too low), half the notes per TG (fewer still if that is not enough), so the sound does not break up
 }
 

@@ -76,7 +76,7 @@ function M.run(log)
 	check("none: spi", c.spi.bus, nil)
 	check("none: no reset button", c.reset_button.pin, nil)
 	check("none: channels", c.performance.select_channel .. " " .. c.controls.midi_channel, "off omni")
-	check("none: tgs", c.engine.tone_generators, math.min (config.DefaultToneGenerators, pf.AllToneGenerators))
+	check("none: tgs", c.engine.tone_generators, math.min (config.model_defaults(pf).tone_generators, pf.AllToneGenerators))
 	check("none: no warnings", w, "")
 	check("none: no error", e, nil)
 	check("none: as resolve({})", dump(c), dump((config.resolve({}))))
@@ -143,11 +143,10 @@ function M.run(log)
 	check("platform", c.engine.tone_generators, pf.AllToneGenerators)
 	check("string lib", c.network.hostname, "md-x")
 
-	-- TGs on a Pi 4 (8 to 32): the default polyphony is 24 above 16 TGs
-	local pi4 = { MinToneGenerators = 8, AllToneGenerators = 32,
-		      MaxNotes = 32, DefaultNotes = 32, ManyTGs = 16, ManyTGsNotes = 24, MultiCore = true }
-	local function tgs(n, notes)
-		local r, warn = config.resolve({ engine = { tone_generators = n, polyphony = notes } }, pi4)
+	-- TGs on a Pi 4 (1 to 32): the default polyphony is 24 above 16 TGs
+	local pi4 = { Model = 4, AllToneGenerators = 32, MaxNotes = 64, MultiCore = true }
+	local function tgs(n, notes, platform)
+		local r, warn = config.resolve({ engine = { tone_generators = n, polyphony = notes } }, platform or pi4)
 		return ("%s %s %s"):format(r.engine.tone_generators, r.engine.polyphony, table.concat(warn, "; "))
 	end
 	check("pi4: default", tgs(nil), "16 32 ")
@@ -155,7 +154,15 @@ function M.run(log)
 	check("pi4: 17", tgs(17), "17 24 ")
 	check("pi4: 32", tgs(32), "32 24 ")
 	check("pi4: 32 of 32", tgs(32, 32), "32 32 ")
-	check("pi4: 33", tgs(33), "16 32 engine.tone_generators: 33 is not 8 to 32")
+	check("pi4: 33", tgs(33), "16 32 engine.tone_generators: 33 is not 1 to 32")
+	check("pi4: 1", tgs(1), "1 32 ")
+	check("pi4: 2 of 64", tgs(2, 64), "2 64 ")
+	check("pi4: 65 notes", tgs(2, 65), "2 32 engine.polyphony: 65 is more than 64")
+	-- a Pi 3: the same range, its own defaults; a later Pi: as the newest
+	local pi3 = { Model = 3, AllToneGenerators = 32, MaxNotes = 64, MultiCore = true }
+	check("pi3: default", tgs(nil, nil, pi3), "8 16 ")
+	check("pi3: 16 of 8", tgs(16, 8, pi3), "16 8 ")
+	check("pi9: default", tgs(nil, nil, { Model = 9, AllToneGenerators = 32, MaxNotes = 64, MultiCore = true }), "16 32 ")
 
 	-- A value of the wrong kind: its default, and a warning; a number out
 	-- of range: kept to the range, and a warning
@@ -168,7 +175,7 @@ function M.run(log)
 		engine.type = "dx7"
 		controls.encoders = { { clock = 5, data = 6, turn = "volume", resolution = "fine" } }
 		midi.thru = { from = "umidi1", to = "ttyS1" }
-		engine.tone_generators = 7
+		engine.tone_generators = 99
 		engine.polyphony = 1000
 		sound.chunk_size = 0
 		sound.device = 3
@@ -186,8 +193,8 @@ function M.run(log)
 	check("bad engine", c.engine.type, "msfa")
 	check("bad encoder", c.controls.encoders[1].turn, "menu")
 	check("bad thru", #c.midi.thru, 0)
-	check("bad tgs", c.engine.tone_generators, math.min (config.DefaultToneGenerators, pf.AllToneGenerators))
-	check("bad polyphony", c.engine.polyphony, pf.DefaultNotes)
+	check("bad tgs", c.engine.tone_generators, math.min (config.model_defaults(pf).tone_generators, pf.AllToneGenerators))
+	check("bad polyphony", c.engine.polyphony, config.model_defaults(pf).polyphony)
 	check("low chunk", c.sound.chunk_size, 64)
 	check("bad choice", c.sound.device, "pwm")
 	check("high number", c.display.columns, 40)
@@ -208,8 +215,8 @@ function M.run(log)
 		'network.ip_address: "300.1.1.1" is not an IP address ("a.b.c.d")',
 		'network.subnet_mask: a table is not an IP address ("a.b.c.d")',
 		"reset_button.pin: 0 is not a GPIO pin, 1-53",
-		(pf.MinToneGenerators == pf.AllToneGenerators and ("engine.tone_generators: 7 is not %d"):format(pf.MinToneGenerators)
-		 or ("engine.tone_generators: 7 is not %d to %d"):format(pf.MinToneGenerators, pf.AllToneGenerators)),
+		(pf.AllToneGenerators == 1 and "engine.tone_generators: 99 is not 1"
+		 or ("engine.tone_generators: 99 is not 1 to %d"):format(pf.AllToneGenerators)),
 		("engine.polyphony: 1000 is more than %d"):format(pf.MaxNotes),
 	}, "; "))
 

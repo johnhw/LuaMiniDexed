@@ -75,9 +75,8 @@ local function say(...) if not quiet then print(string.format(...)) end end
 local function warn(...) io.stderr:write("render: ", string.format(...), "\n") end
 
 -- The settings: a file's, or the defaults, on a Pi 4
-local Platform = { MinToneGenerators = 8, AllToneGenerators = 32, MaxNotes = 32,
-		   DefaultNotes = 32, ManyTGs = 16, ManyTGsNotes = 24, MultiCore = true,
-		   ThruRoutes = 8, MaxEncoders = 8, MaxRouteSteps = 8 }
+local Platform = { Model = 4, AllToneGenerators = 32, MaxNotes = 64, MultiCore = true,
+		   ThruRoutes = 32, MaxEncoders = 16, MaxRouteSteps = 8 }
 local config = require "config"
 for k, v in pairs(Platform) do if config[k] == nil and k:match("^Max") then config[k] = v end end
 local cfg
@@ -115,7 +114,7 @@ local function hex_voice(text)
 end
 
 local Settings = { "volume", "pan", "detune", "cutoff", "resonance", "reverb_send",
-		   "delay_send", "delay_ms", "compressor", "mono", "pitch_bend.range",
+		   "delay_send", "delay_ms", "compressor", "mono", "polyphony", "pitch_bend.range",
 		   "portamento.time", "mod_wheel.range", "aftertouch.range" }
 local function get(t, path)
 	for part in path:gmatch("[^.]+") do

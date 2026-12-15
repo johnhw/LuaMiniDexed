@@ -17,9 +17,9 @@ local new_print = print
 print = function() end		-- the loaders' log lines
 
 local platforms = {
-	{ MinToneGenerators = 8, AllToneGenerators = 16, DefToneGenerators = 16,
-	  MaxNotes = 32, DefaultNotes = 24, MultiCore = true },
-	{ MinToneGenerators = 8, AllToneGenerators = 8, DefToneGenerators = 8,
+	{ Model = 4, MinToneGenerators = 8, AllToneGenerators = 16, DefToneGenerators = 16,
+	  MaxNotes = 32, DefaultNotes = 32, MultiCore = true },
+	{ Model = 3, MinToneGenerators = 8, AllToneGenerators = 8, DefToneGenerators = 8,
 	  MaxNotes = 16, DefaultNotes = 16, MultiCore = false },
 }
 

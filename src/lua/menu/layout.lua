@@ -96,6 +96,7 @@ M.Format = {
 	porta_mode = names { "Fingered", "Full time" },
 	porta_gliss = names { "Off", "On" },
 	poly_mono = names { "Poly", "Mono" },
+	polyphony = function(v) return v == 0 and "Default" or tostring(v) end,	-- 0: engine.polyphony
 	note = to_note,
 	signed = to_signed,
 	every = function(v) return v == 1 and "All" or "1 in " .. v end,
@@ -179,7 +180,7 @@ M.TGParameters = {
 local TGLook = {
 	volume = { 8, F.volume }, pan = { 8, F.pan },
 	["portamento.mode"] = { 1, F.porta_mode }, ["portamento.glissando"] = { 1, F.porta_gliss },
-	mono = { 1, F.poly_mono },
+	mono = { 1, F.poly_mono }, polyphony = { 1, F.polyphony },
 }
 -- (each setting that is a number, a switch or a choice)
 local Editable = { number = true, bool = true, choice = true }
@@ -252,7 +253,7 @@ M.EmptyVoices = {
 -- { path, label } (else the label is the TG menu's)
 M.AllTGItems = { "volume", "pan", "reverb_send", "detune", "cutoff", "resonance",
 	"pitch_bend.range", { "portamento.time", "Porta Time" }, "mono", "channel",
-	"delay_send", "compressor" }
+	"delay_send", "compressor", "polyphony" }
 
 -- How many MIDI thru routes the MIDI menu sets (midi.ThruRoutes at most)
 M.ThruRoutes = 1
@@ -353,6 +354,7 @@ function M.build(E)
 		submenu("Pitch Bend", PitchBend),
 		submenu("Portamento", Portamento),
 		item("Poly/Mono", H.tg, "mono"),
+		item("Polyphony", H.tg, "polyphony"),
 		submenu("Modulation", Modulation),
 		item("Channel", H.tg, "channel"),
 		{ name = "Device", handler = H.device, param = 0 },

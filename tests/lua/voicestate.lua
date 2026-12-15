@@ -61,7 +61,7 @@ function M.run(log)
 	N.md_tg_control(1, midi.Control.panic, 0)
 	wait_ms(20)
 	local _, n = voices()
-	check(n == N.md_voices(0), "a voice for each of md_voices(0)")
+	check(n == N.md_tg_voices(1), "a voice for each of md_tg_voices(1)")
 	check(synth.voice_info(1, n + 1) == nil and synth.voice_info(1, 0) == nil
 	      and synth.voice_info(100, 1) == nil, "no voice beyond")
 

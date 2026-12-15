@@ -52,22 +52,27 @@ static float s_MixPeak;
 static unsigned long s_nClipped, s_nFrames;
 static float s_Buffer[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
 
+static unsigned s_nNotes;		// engine.polyphony
 static bool Valid (unsigned nTG) { return nTG >= 1 && nTG <= s_nTGs; }	// from 1, as Lua
 
 extern "C" {
 
-// Makes the engine: nTGs TGs of nNotes notes at nRate Hz; engine: 0 msfa,
+// Makes the engine: nTGs TGs of nNotes notes (engine.polyphony; a TG's
+// polyphony can be up to CConfig::MaxNotes) at nRate Hz; engine: 0 msfa,
 // 1 mki, 2 opl (as engine.type). Returns 0 if it cannot.
 int r_init (unsigned nTGs, unsigned nNotes, unsigned nRate, unsigned nEngine)
 {
 	if (nTGs < 1 || nTGs > CConfig::AllToneGenerators) return 0;
+	if (nNotes < 1 || nNotes > CConfig::MaxNotes) return 0;
 	s_nTGs = nTGs;
+	s_nNotes = nNotes;
 	s_nRate = nRate;
 	s_pMixer = new AudioStereoMixer<CConfig::AllToneGenerators> (Chunk);
 	s_pEffects = new CEffects ((float32_t) nRate, Chunk);
 	for (unsigned i = 0; i < nTGs; i++)
 	{
-		CTG *pTG = new CTG ((uint8_t) nNotes, nRate);
+		CTG *pTG = new CTG ((uint8_t) CConfig::MaxNotes, nRate);
+		pTG->setMaxNotes ((uint8_t) nNotes);
 		pTG->setEngineType ((uint8_t) nEngine);
 		pTG->activate ();
 		s_TG.push_back (pTG);
@@ -180,6 +185,7 @@ int r_tg (unsigned nTG, const char *pName, float fValue)
 	else if (!strcmp (pName, "resonance"))		pTG->setFilterResonance (fValue / 99.0f);
 	else if (!strcmp (pName, "compressor"))		pTG->setCompressor (n != 0);
 	else if (!strcmp (pName, "mono"))		{ pTG->setMonoMode (n != 0); pTG->doRefreshVoice (); }
+	else if (!strcmp (pName, "polyphony"))		pTG->setMaxNotes ((uint8_t) (n > 0 ? n : s_nNotes));	// 0: engine.polyphony
 	else if (!strcmp (pName, "pitch_bend.range"))	pTG->setPitchbendRange ((uint8_t) n);
 	else if (!strcmp (pName, "portamento.time"))	pTG->setPortamentoTime ((uint8_t) n);
 	else if (!strcmp (pName, "mod_wheel.range"))	pTG->setModWheelRange ((uint8_t) n);

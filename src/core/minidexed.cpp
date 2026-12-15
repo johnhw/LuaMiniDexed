@@ -68,8 +68,17 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	assert (m_pConfig);
 
 	m_nToneGenerators = m_pConfig->GetToneGenerators();
+	// Each TG has voices for the most notes (CConfig::MaxNotes; a voice
+	// that does not play costs no time) and plays engine.polyphony of them,
+	// or its own polyphony setting (TGParamPolyphony)
+	static_assert (CConfig::MaxNotes == CDexedAdapter::MaxVoices, "a TG's voices");
+	static_assert (CConfig::MaxNotes == 64, "tgparam.h's polyphony range");
 	m_nPolyphony = m_pConfig->GetPolyphony();
-	m_nVoices = m_nPolyphony;
+	if (m_nPolyphony < 1 || m_nPolyphony > CConfig::MaxNotes)
+	{
+		m_nPolyphony = CConfig::DefaultNotes;
+	}
+	m_nVoices = CConfig::MaxNotes;
 	LOGNOTE("Tone Generators=%d, Polyphony=%d", m_nToneGenerators, m_nPolyphony);
 
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
@@ -93,8 +102,9 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		if (i<m_nToneGenerators)
 		{
 
-			m_pTG[i] = new CDexedAdapter (m_nPolyphony, pConfig->GetSampleRate ());
+			m_pTG[i] = new CDexedAdapter (CConfig::MaxNotes, pConfig->GetSampleRate ());
 			assert (m_pTG[i]);
+			m_pTG[i]->SetVoices ((uint8_t) m_nPolyphony);
 
 			m_pTG[i]->setEngineType(pConfig->GetEngineTypeId ());
 			m_pTG[i]->activate ();
@@ -403,6 +413,7 @@ void CMiniDexed::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 	case TGParamReverbSend:	m_Effects.SetSend (CEffects::BusReverb, nTG, fValue / 99.0f);	return;
 	case TGParamDelaySend:	m_Effects.SetSend (CEffects::BusDelay, nTG, fValue / 99.0f);	return;
 	case TGParamCompressor:	pTG->setCompressor (nValue != 0);				return;
+	case TGParamPolyphony:	pTG->SetVoices ((uint8_t) TGVoices (nTG));			return;
 	case TGParamDelay:		// hundredths of a ms, to the nearest sample
 		m_nTGDelay[nTG] = (unsigned) lrintf (nValue * (float) m_pConfig->GetSampleRate ()
 						     / 100000.0f);
@@ -1253,19 +1264,37 @@ void CMiniDexed::ChunkDone (unsigned nStartTicks)
 
 // The voices each TG may use (lua/cpuguard.lua lowers it while the CPU is
 // slowed): 1 to the polyphony; notes on voices given up stop. 0: no change.
+// The voices TG nTG plays: its polyphony (engine.polyphony if 0), no more
+// than the cap (SetVoices)
+unsigned CMiniDexed::TGVoices (unsigned nTG) const
+{
+	unsigned nVoices = m_nTGParam[nTG][TGParamPolyphony];
+	if (nVoices == 0)
+	{
+		nVoices = m_nPolyphony;
+	}
+
+	return nVoices < m_nVoices ? nVoices : m_nVoices;
+}
+
 unsigned CMiniDexed::SetVoices (unsigned nVoices)
 {
 	if (nVoices != 0)
 	{
-		m_nVoices = nVoices < m_nPolyphony ? nVoices : m_nPolyphony;
+		m_nVoices = nVoices < CConfig::MaxNotes ? nVoices : CConfig::MaxNotes;
 		for (unsigned i = 0; i < m_nToneGenerators; i++)
 		{
 			assert (m_pTG[i]);
-			m_pTG[i]->SetVoices ((uint8_t) m_nVoices);
+			m_pTG[i]->SetVoices ((uint8_t) TGVoices (i));
 		}
 	}
 
 	return m_nVoices;
+}
+
+unsigned CMiniDexed::GetVoices (unsigned nTG) const
+{
+	return nTG < m_nToneGenerators ? TGVoices (nTG) : 0;
 }
 
 unsigned CMiniDexed::GetChunkMax (bool bReset)

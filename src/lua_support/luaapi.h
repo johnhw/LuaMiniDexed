@@ -297,11 +297,13 @@ extern "C"
 	/* clock to its least above socmaxtemp (cmdline.txt) */ \
 	X (unsigned, md_cpu_temperature, (void)) \
 	X (unsigned, md_cpu_clock, (int bMax)) \
-	/* The voices each TG may use, 1 to the polyphony (notes on voices */ \
-	/* given up stop): returns the number in use. 0: only reads it */ \
+	/* The cap on the voices of every TG (the CPU guard), 1 to 64 (notes */ \
+	/* on voices given up stop): returns the cap. 0: only reads it. */ \
+	/* md_tg_voices: the voices a TG plays (its polyphony, capped) */ \
 	X (unsigned, md_voices, (unsigned nVoices)) \
+	X (unsigned, md_tg_voices, (unsigned nTG)) \
 	/* A TG's voices: how many sound (not yet silent), and in *pDown how many */ \
-	/* have their key down; md_voice_info: voice i (0 <= i < md_voices(0)); */ \
+	/* have their key down; md_voice_info: voice i (0 <= i < md_tg_voices(nTG)); */ \
 	/* 0 if there is no such voice */ \
 	X (unsigned, md_voice_count, (unsigned nTG, unsigned *pDown)) \
 	X (int, md_voice_info, (unsigned nTG, unsigned nVoice, md_voice *pInfo)) \

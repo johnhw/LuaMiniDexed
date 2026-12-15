@@ -67,9 +67,16 @@ To add a board, put a file of its settings in `boards/` (and send it to
 | Setting | Default | Meaning |
 |---|---|---|
 | `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"`. mki and opl play the operator waves W1-W8 only, and the others as a sine (see `docs/using_lua.md`, Operator waves) |
-| `engine.tone_generators` | 16 on a Pi 4/5, 8 on a Pi 2/3, 1 on a Pi 1 | 8 to 32 on a Pi 4/5 (more than 16 is for layers: MIDI has 16 channels) |
-| `engine.polyphony` | the most; 24 above 16 TGs | Notes per TG: up to 32 on a Pi 4/5, 16 on a Pi 2/3, 8 on a Pi 1 |
+| `engine.tone_generators` | 16 on a Pi 4/5, 8 on a Pi 2/3, 1 on a Pi 1 | 1 to 32 on any Pi but a Pi 1 (more than 16 is for layers: MIDI has 16 channels) |
+| `engine.polyphony` | 32 on a Pi 4/5 (24 above 16 TGs), 16 on a Pi 2/3, 8 on a Pi 1 | Notes per TG, up to 64. A performance can give a TG its own (`polyphony`) |
 | `engine.cpu_guard` | `true` | While the CPU is slowed (see Heat), half the notes per TG, so the sound does not break up |
+
+The defaults are what each Pi plays comfortably (a Pi 4 was measured; the table is
+`config.ModelDefaults` in `lua/config.lua`). They are not limits: what the CPU can
+do depends on the notes actually sounding, so a Pi 3 can have 16 TGs of 8 notes, or a
+Pi 4 two TGs of 64. The CPU cost is the notes that play, not the TGs or the polyphony
+set, so too many shows only when that many play (`stats` on the console shows
+the longest audio chunk; `tests/hw/load.sh` measures a Pi).
 
 **Heat and the CPU clock.** Many TGs playing many notes keep three of the Pi's
 cores busy. Above `socmaxtemp` in `cmdline.txt` the Pi drops to its lowest clock,
@@ -466,6 +473,7 @@ its range. The useful ones:
 | `note_low`, `note_high`, `note_shift` | Keyboard split and transpose |
 | `note_filter = { every = 2, offset = 1 }` | Play only every Nth note (here the odd ones) |
 | `delay_ms` | 0-200: the TG sounds this many ms late, to layer it behind another or as a slapback. Decimals are allowed (`0.5`), to the nearest sample. TG menu: Delay, in steps of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms. |
+| `polyphony` | 1-64: the most notes the TG plays at once (a pad 32, a bass 4); 0 (the default): `engine.polyphony` |
 | `mono`, `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
 | `response = { velocity = "soft", aftertouch = { { 0, 0 }, { 100, 127 } } }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch`. Each value is mapped through a curve before the controller's range: `"linear"` (the default), `"soft"` (more at the low end), `"hard"` (more at the high end), `"s-curve"`, a name a script defined, a list of `{ x, y }` points (0-127; straight lines through them, or add `interp = "cubic"` for a smooth curve or `"step"`), or `{ power = g }`. TG menu: Response (a table shows as Custom). |
 | `voice_data` | A full voice: 156 bytes in hex (as saved), or a voice table (see below). It overrides `bank`/`voice`, so edits are kept. |

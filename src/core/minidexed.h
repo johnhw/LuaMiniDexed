@@ -145,7 +145,10 @@ public:
 	// The longest audio chunk so far, in microseconds; the time it may take
 	// is ChunkSize / 2 frames
 	unsigned GetChunkMax (bool bReset);
-	unsigned SetVoices (unsigned nVoices);	// per TG, 1 to the polyphony; 0: reads
+	// The cap on every TG's voices (the CPU guard), 1 to CConfig::MaxNotes;
+	// 0: reads it. GetVoices: the voices a TG plays (its polyphony, capped)
+	unsigned SetVoices (unsigned nVoices);
+	unsigned GetVoices (unsigned nTG) const;
 	// A TG's voices (CDexedAdapter::GetVoiceCount, GetVoiceInfo); 0, false:
 	// not an active TG
 	unsigned GetVoiceCount (unsigned nTG, unsigned &rDown)
@@ -244,7 +247,8 @@ private:
 
 	unsigned m_nToneGenerators;
 	unsigned m_nPolyphony;
-	unsigned m_nVoices;		// in use (SetVoices), up to m_nPolyphony
+	unsigned m_nVoices;		// the cap (SetVoices), up to CConfig::MaxNotes
+	unsigned TGVoices (unsigned nTG) const;
 
 	CDexedAdapter *m_pTG[CConfig::AllToneGenerators];
 

@@ -83,6 +83,7 @@ M.tg_schema = {
 	{ "delay_ms", "real", 0, min = 0, max = 200, doc = "the TG sounds this many ms late (to layer it behind another, or as a slapback)" },
 	{ "compressor", "bool", true },
 	{ "mono", "bool", false },
+	{ "polyphony", "number", 0, min = 0, max = 64, doc = "the most notes the TG plays at once; 0: engine.polyphony" },
 	{ "pitch_bend.range", "number", 2, min = 0, max = 12, doc = "semitones" },
 	{ "pitch_bend.step", "number", 0, min = 0, max = 12, doc = "0: smooth" },
 	{ "portamento.mode", "choice", "fingered", choices = { "fingered", "full_time" } },

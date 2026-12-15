@@ -346,7 +346,9 @@ private:
 		m_nVoicesTo = 0;
 	}
 
-	static const unsigned MaxVoices = 64;
+public:
+	static const unsigned MaxVoices = 64;	// (CConfig::MaxNotes)
+private:
 	uint8_t m_nVoicesTo = 0;	// SetVoices: fewer from the next render; 0: none
 	uint8_t m_nShrinkFrom = 0;
 

@@ -70,7 +70,9 @@
 	/* slapback); the setting delay_ms (lua/synth.lua) is in ms */	\
 	X (Delay,	"delay",	0,	20000,	0,	1, TargetNone,		0.0f)	\
 	X (DelaySend,	"delay_send",	0,	99,	50,	1, TargetDelaySend,	99.0f)	\
-	X (Compressor,	"compressor",	0,	1,	1,	1, TargetNone,		0.0f)
+	X (Compressor,	"compressor",	0,	1,	1,	1, TargetNone,		0.0f)	\
+	/* the most notes the TG plays at once; 0: engine.polyphony */	\
+	X (Polyphony,	"polyphony",	0,	64,	0,	1, TargetNone,		0.0f)
 
 enum TTGParam
 {

@@ -1031,7 +1031,7 @@ function M.voice_count(tg)
 	return sounding, voice_down[0]
 end
 
--- Voice i of a TG (1 up to md_voices(0)): { note (-1: not in use), down,
+-- Voice i of a TG (1 up to md_tg_voices(tg)): { note (-1: not in use), down,
 -- sustained, sounding, level (log2, 0 silent: 1 is 6 dB), gain and pitch
 -- (semitones): its own (expression.lua) }, or nil
 local voice_info = ffi.new("md_voice")

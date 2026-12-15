@@ -818,6 +818,12 @@ unsigned md_voices (unsigned nVoices)
 	return s_pSynth != 0 ? s_pSynth->SetVoices (nVoices) : 0;
 }
 
+unsigned md_tg_voices (unsigned nTG)
+{
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
+	return s_pSynth != 0 ? s_pSynth->GetVoices (nTG) : 0;
+}
+
 unsigned md_voice_count (unsigned nTG, unsigned *pDown)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)

@@ -38,58 +38,29 @@ struct lua_State;
 class CConfig		// Configuration for MiniDexed
 {
 public:
-// Set maximum, minimum and default numbers of tone generators, depending on Pi version.
-// Actual number in can be changed via config settings for some Pis.
+// The most TGs and the most notes a TG can have: the sizes of the arrays,
+// not limits of the CPU. lua/config.lua decides how many of them to use
+// (its defaults for each Pi model: config.ModelDefaults).
 #ifndef ARM_ALLOW_MULTI_CORE
-	// Pi V1 or Zero (single core)
-	static const unsigned MinToneGenerators = 1;
+	// Pi 1 or Zero (single core): ProcessSound plays TG 1 only
 	static const unsigned AllToneGenerators = 1;
-	static const unsigned DefToneGenerators = AllToneGenerators;
 #else
-// Cores 1 to 3 play the TGs (GetTGsCore1, GetTGsCore23 split them).
-#if (RASPPI==4 || RASPPI==5)
-	// Pi 4 and 5: 8 to 32 (tests/hw/load.sh: a Pi 4 plays
-	// 32 TGs of 24 notes in 73% of the time a chunk lasts)
-	static const unsigned MinToneGenerators = 8;
+	// Cores 1 to 3 play the TGs (GetTGsCore1, GetTGsCore23 split them)
 	static const unsigned AllToneGenerators = 32;
-	static const unsigned DefToneGenerators = 16;	// only if Lua cannot run: lua/config.lua decides
-#else
-	// Pi 2 or 3
-	static const unsigned MinToneGenerators = 8;
-	static const unsigned AllToneGenerators = MinToneGenerators;
-	static const unsigned DefToneGenerators = AllToneGenerators;
 #endif
-#endif
-	
-// Set maximum polyphony, depending on PI version.  This can be changed via config settings
-#if RASPPI == 1
-	static const unsigned MaxNotes = 8;
-	static const unsigned DefaultNotes = 8;
-#elif RASPPI == 4
-	static const unsigned MaxNotes = 32;
-	static const unsigned DefaultNotes = 32;
-#elif RASPPI == 5
-	static const unsigned MaxNotes = 32;
-	static const unsigned DefaultNotes = 32;
-#else
-	static const unsigned MaxNotes = 16;
-	static const unsigned DefaultNotes = 16;
-#endif
+	static const unsigned MaxNotes = 64;	// CDexedAdapter::MaxVoices
 
-// Above ManyTGs TGs the default polyphony is at most ManyTGsNotes
-// (lua/config.lua)
-#if RASPPI == 4
-	// a Pi 4 plays 32 TGs of 24 notes in 73% of the time an audio chunk
-	// lasts (32 of 32: 94%, too close; tests/hw/load.sh)
-	static const unsigned ManyTGs = 16;
-	static const unsigned ManyTGsNotes = 24;
-#elif RASPPI == 5
-	// not measured on a Pi 5 yet: as the Pi 4
-	static const unsigned ManyTGs = 16;
-	static const unsigned ManyTGsNotes = 24;
+// The defaults used only if Lua cannot run (lua/config.lua decides; these
+// are its defaults: tests/host/config-defaults.sh)
+#if RASPPI == 1
+	static const unsigned DefToneGenerators = 1;
+	static const unsigned DefaultNotes = 8;
+#elif RASPPI <= 3
+	static const unsigned DefToneGenerators = 8;
+	static const unsigned DefaultNotes = 16;
 #else
-	static const unsigned ManyTGs = AllToneGenerators;	// (never more)
-	static const unsigned ManyTGsNotes = MaxNotes;
+	static const unsigned DefToneGenerators = 16;
+	static const unsigned DefaultNotes = 32;
 #endif
 
 	static const unsigned MaxChunkSize = 4096;

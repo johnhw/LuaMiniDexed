@@ -63,7 +63,7 @@ unsigned CConfig::GetTGsCore1 (void) const
 	return 0;
 #else
 	// Core 1 also mixes and runs the effects, after the others are done:
-	// it plays about a quarter (8: 2, 16: 4, 32: 8; at least 0 from 8 up)
+	// it plays about a quarter (8: 2, 16: 4, 32: 8; 1: 1, 3: 1)
 	return m_nToneGenerators - 2 * GetTGsCore23 ();
 #endif
 }
@@ -87,7 +87,9 @@ unsigned CConfig::GetTGsCore23 (void) const
 #ifndef ARM_ALLOW_MULTI_CORE
 	return 0;
 #else
-	return (3 * m_nToneGenerators + 7) / 8;		// 8: 3, 16: 6, 32: 12
+	// 8: 3, 16: 6, 32: 12; never more than half (1: 0, 3: 1)
+	unsigned nTGs = (3 * m_nToneGenerators + 7) / 8;
+	return nTGs <= m_nToneGenerators / 2 ? nTGs : m_nToneGenerators / 2;
 #endif
 }
 
@@ -254,13 +256,10 @@ bool CConfig::CallLoad (CLuaEngine *pLua)
 	std::string Path = "SD:/" + m_FileName;
 	lua_pushstring (L, Path.c_str ());
 
-	lua_createtable (L, 0, 11);
-	lua_pushnumber (L, MinToneGenerators);	lua_setfield (L, -2, "MinToneGenerators");
+	lua_createtable (L, 0, 7);
+	lua_pushnumber (L, RASPPI);		lua_setfield (L, -2, "Model");
 	lua_pushnumber (L, AllToneGenerators);	lua_setfield (L, -2, "AllToneGenerators");
 	lua_pushnumber (L, MaxNotes);		lua_setfield (L, -2, "MaxNotes");
-	lua_pushnumber (L, DefaultNotes);	lua_setfield (L, -2, "DefaultNotes");
-	lua_pushnumber (L, ManyTGs);		lua_setfield (L, -2, "ManyTGs");
-	lua_pushnumber (L, ManyTGsNotes);	lua_setfield (L, -2, "ManyTGsNotes");
 #ifdef ARM_ALLOW_MULTI_CORE
 	lua_pushboolean (L, 1);
 #else
