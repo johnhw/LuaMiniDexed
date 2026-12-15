@@ -263,7 +263,7 @@ function M.start(cfg)
 	if not text then return end
 	local list, err = datafile.run(text, M.File, {})
 	if type(list) ~= "table" then
-		print("learn: " .. M.File .. ": " .. tostring(err))
+		require("fault").warn(M.File:match("[^/]*$"), err)
 		return
 	end
 	local Modes = { absolute = true, relative = true, offset = true }
@@ -272,12 +272,12 @@ function M.start(cfg)
 		   and type(x.path) == "string" then
 			local mode = x.mode or "absolute"
 			if not Modes[mode] then
-				print(("learn: %s: CC %d: mode %q is not absolute, relative or offset"):format(M.File, x.cc, tostring(mode)))
+				require("fault").warn(M.File:match("[^/]*$"), ("CC %d: mode %q is not absolute, relative or offset"):format(x.cc, tostring(mode)))
 				mode = "absolute"
 			end
 			local e, why = bind(x.path, tostring(x.name or x.path), mode)
 			if e then map[x.channel * 128 + x.cc] = e
-			else print("learn: " .. M.File .. ": " .. why) end
+			else require("fault").warn(M.File:match("[^/]*$"), why) end
 		end
 	end
 end

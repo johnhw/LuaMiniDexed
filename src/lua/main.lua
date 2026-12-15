@@ -111,14 +111,14 @@ function M.set_constants(modules)
 	for name, fields in pairs(modules or {}) do
 		local ok, mod = pcall(require, name)
 		if not ok or type(mod) ~= "table" then
-			print(("modules.%s: no such module"):format(tostring(name)))
+			fault.warn("minidexed.lua", ("modules.%s: no such module"):format(tostring(name)))
 		else
 			for k, v in pairs(fields) do
 				if type(k) == "string" and k:match("^%u") and type(mod[k]) == type(v)
 				   and type(v) ~= "function" then
 					mod[k] = v
 				else
-					print(("modules.%s.%s: not a constant of that module, or not its type"):format(name, tostring(k)))
+					fault.warn("minidexed.lua", ("modules.%s.%s: not a constant of that module, or not its type"):format(name, tostring(k)))
 				end
 			end
 		end
@@ -207,6 +207,22 @@ M.boot = {
 	{ "cpuguard", function(cfg)	-- engine.cpu_guard: fewer notes while the CPU is slowed
 		require("cpuguard").configure(cfg)
 	end },
+	{ "problems", function()	-- what went wrong, without a serial console
+		-- (fault.problems: a setting, a performance or a script not
+		-- valid): once the start-up performance plays (or after
+		-- M.ProblemDelay ms), the log is written to the card
+		-- (logging.File) and the display says how many, and the first
+		local shown = false
+		local function show()
+			if shown then return end
+			shown = true
+			if fault.problem_count == 0 then return end
+			require("logging").save()
+			menu.show_problems()
+		end
+		hooks.on("performance.applied", function() sched.after(M.ProblemWait, show) end)
+		sched.after(M.ProblemDelay, show)
+	end },
 	{ "profile", function(cfg)	-- debug.profile: the longest audio chunk
 		if cfg.debug.profile then
 			local native = require "native"
@@ -219,6 +235,8 @@ M.boot = {
 }
 
 M.NetworkDelay = 3000		-- ms
+M.ProblemDelay = 5000		-- ms: the boot's problems shown, at the latest
+M.ProblemWait = 500		-- ms after the start-up performance plays (its redraw first)
 
 -- SD:/lua/startup.lua, if it exists, runs before the boot steps: it may
 -- change them (M.boot). An error in it is logged and the boot goes on.

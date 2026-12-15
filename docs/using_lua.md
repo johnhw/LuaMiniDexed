@@ -1061,6 +1061,11 @@ A broken script can't take the instrument down:
   its own, so one that fails does not stop the others.
 - **Safe mode** gives a clean start: a full reset that loads no user scripts. Send
   `tools/lua-sysex.py reset --safe`, or hold the reset button.
+- **Problems are shown without a console:** each of these errors is kept, with the
+  settings and performance values that were not valid, for the display's message
+  after boot and the menu's Problems (see [Safety](configuring.md#safety)). A script
+  can report a mistake in its own data the same way:
+  `require("fault").warn("chords.lua", "chord 3: no notes")`.
 
 ## The serial console
 

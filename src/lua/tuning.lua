@@ -291,7 +291,7 @@ function M.start(cfg)
 			M.set("all", hz)
 			print("tuning: " .. cfg.tuning.scale .. (keymap and ", " .. keymap or ""))
 		else
-			print("tuning: " .. tostring(err) .. ": equal temperament")
+			require("fault").warn("tuning", tostring(err) .. ": equal temperament")
 		end
 	end
 	if cfg.tuning.offset ~= 0 then M.set_offset(cfg.tuning.offset) end

@@ -45,6 +45,7 @@ local channels = require "channels"
 local Disabled = channels.Disabled
 local voices = require "voices"
 M.MessageTime = 1500			-- ms a "Completed" message stays
+M.ProblemTime = 6000			-- ms the boot's problems message stays (M.show_problems)
 
 
 -- The menus' data (menu/layout.lua: a card's SD:/lua/menu/layout.lua replaces it)
@@ -120,8 +121,8 @@ local function setting_set(path, v)
 	flush()
 end
 
-local function start_timer(fn)
-	s.timer = { time = sched.now() + M.MessageTime * 1000, fn = fn }
+local function start_timer(fn, ms)
+	s.timer = { time = sched.now() + (ms or M.MessageTime) * 1000, fn = fn }
 end
 
 ---------------------------------------------------------------------------
@@ -722,10 +723,22 @@ function H.master_volume(event)
 	display("Master Volume", "", F.volume(S.master_volume()), true, true)
 end
 
--- A short message, then the screen as it was (MessageTime)
-function M.message(menu, param, value)
+-- A short message, then the screen as it was (after ms, default
+-- M.MessageTime)
+function M.message(menu, param, value, ms)
 	display(menu, param, value, false, false)
-	start_timer(function() handle(Update) end)
+	start_timer(function() handle(Update) end, ms)
+end
+
+-- If there were problems (fault.problems): how many, and the first (often
+-- the cause of the rest), for M.ProblemTime. main.lua's boot shows them
+-- once the start-up performance plays; the menu's Problems lists them.
+local fault = require "fault"
+function M.show_problems()
+	local first = fault.problems[1]
+	if not first then return end
+	local n = fault.problem_count
+	M.message(n == 1 and "1 problem" or n .. " problems", first.where, first.text, M.ProblemTime)
 end
 
 -- A voice parameter that SysEx (an editor) changed, shown for a moment
@@ -1063,6 +1076,32 @@ function H.learn(event)
 	else
 		display(item_name(), "Select:", t.name, false, false)
 	end
+end
+
+-- The problems (fault.problems: a setting, a performance or a script not
+-- valid, an error), oldest first, to see without a serial console: turn
+-- through them; Select writes the whole log to the card (logging.File)
+local problem_index = 1
+function H.problems(event)
+	local list = fault.problems
+	if event == StepUp then
+		problem_index = problem_index + 1
+	elseif event == StepDown then
+		problem_index = problem_index - 1
+	elseif event == Select then
+		require("actions").run("save_log")
+		return
+	elseif event ~= Update and event ~= UpdateParameter then
+		return
+	end
+	if #list == 0 then
+		display(parent_name(), item_name(), "None", false, false)
+		return
+	end
+	problem_index = math.max(1, math.min(#list, problem_index))
+	local p = list[problem_index]
+	display(("%d/%d"):format(problem_index, #list), p.where, p.text,
+		problem_index > 1, problem_index < #list)
 end
 
 ---------------------------------------------------------------------------

@@ -88,7 +88,7 @@ With the encoder:
 
 The top menu has one entry per TG (voice, bank, volume, pan, channel, edit
 voice, note limits...), then Effects, Master Volume, Performance (load,
-save, delete), All TGs and MIDI.
+save, delete), All TGs, MIDI and Problems (below).
 
 A USB PC keyboard works the menus too: up/down arrows move, right arrow or
 Enter selects, left arrow or Esc goes back, Home goes to the top, Page Up/Down
@@ -137,6 +137,13 @@ performance `.ini`. Then copy them to the new card.
 
 ## If something goes wrong
 
+- **A mistake in a file:** a setting, a performance value or a script that
+  is not valid is left out (a setting gets its default), and MiniDexed goes
+  on. A few seconds after boot the display then says how many problems there
+  were, and shows the first, for example `sound.device: "i2c" is not ...`. The
+  whole log is written to `minidexed.log` on the card, to read on a
+  computer. The **Problems** menu (at the end of the top menu) shows each one:
+  turn to go through them, Select writes the log to the card again.
 - **No sound:** check `sound.device`. On HDMI the TV must take audio.
 - **A setting has a mistake:** MiniDexed logs it and uses the default. If
   `minidexed.lua` has a syntax error, it uses the last copy that worked

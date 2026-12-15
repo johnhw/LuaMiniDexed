@@ -190,7 +190,7 @@ function M.run_task(runner, t, log, name, ...)
 		return true, result
 	end
 	runner.errors = runner.errors + 1
-	fault.signal()
+	fault.signal("task " .. name(t), why)
 	log("task %s %s", name(t), why)
 	if t.owner then hooks.failed(t.owner, why) end
 	return false

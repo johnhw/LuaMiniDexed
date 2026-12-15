@@ -19,6 +19,7 @@ local lfs = require "lfs"
 local hooks = require "hooks"
 
 local N = native
+local fault = require "fault"
 local S = require "synth"
 local M = {}
 
@@ -282,7 +283,7 @@ M.Sections = {
 	{ "effects",		-- the settings', with the performance's own values
 	  apply = function(v)
 		for _, name in ipairs(require("fx").apply(v)) do
-			print(("performance: effects.%s: not an effect parameter, or not a value of it: ignored"):format(name))
+			fault.warn("performance", ("effects.%s: not an effect parameter, or not a value of it: ignored"):format(name))
 		end
 	  end,
 	  gather = function() return require("fx").overrides() end },
@@ -378,8 +379,8 @@ local function load_file(path)
 	local p, has_channels, warnings = perf.parse(root, N.md_tg_max(),
 						     function() yield("parse TG") end)
 	if #warnings > 0 then
-		print(("performance: %s: not valid, the default used: %s")
-			:format(path, table.concat(warnings, ", ")))
+		fault.warn(path:match("[^/]*$"), ("%s: not valid, the default used")
+			:format(table.concat(warnings, ", ")))
 	end
 	hooks.run("performance.load", p, root)
 	yield("settings")
@@ -402,7 +403,7 @@ local function load_current()
 	if p then
 		apply(p)
 	else
-		print(("performance: %s: %s"):format(tostring(st.path), err))
+		fault.warn(tostring(st.path):match("[^/]*$"), err)
 	end
 	ensure_playable()
 	return p ~= nil
@@ -566,14 +567,14 @@ end
 
 local function do_write(w)
 	local ok = write_file(w[1], w[2])
-	if not ok then print(("performance: %s: cannot be written"):format(w[1])) end
+	if not ok then fault.warn(w[1]:match("[^/]*$"), "cannot be written") end
 	if w[3] then w[3](ok) end
 end
 
 local function do_apply(root)
 	local p, _, warnings = perf.parse(root, N.md_tg_max(), function() yield("parse TG") end)
 	if #warnings > 0 then
-		print(("performance: a table: not valid, the default used: %s")
+		fault.warn("performance", ("%s: not valid, the default used")
 			:format(table.concat(warnings, ", ")))
 	end
 	hooks.run("performance.load", p, root)
@@ -647,7 +648,7 @@ end
 -- performance 1: performance.lua)
 function M.start(cfg)
 	if not lfs.attributes(perf.DefaultFile) and lfs.attributes("SD:/performance.ini") then
-		print("performance: SD:/performance.ini is not read any more: convert it with tools/ini2lua.py")
+		fault.warn("performance.ini", "is not read any more: convert it with tools/ini2lua.py")
 	end
 	st.banks = perf.list_banks()
 	st.bank, st.actual_bank = 1, 1

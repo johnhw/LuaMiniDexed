@@ -258,7 +258,7 @@ M.failed = function() end
 
 local function failed(point, e, err)
 	M.errors = M.errors + 1
-	require("fault").signal()
+	require("fault").signal(point .. " handler", err)
 	log("%s handler %s failed, removed: %s", point, describe(e), tostring(err))
 	local list, removed = filtered(point, function(o) return o == e end)
 	if removed then set(point, list) end

@@ -54,7 +54,7 @@ end
 
 local function run(action, steps)
 	if not actions.run(action, steps) then
-		print("ui: no action " .. tostring(action))
+		require("fault").warn("controls", "no action " .. tostring(action))
 	end
 end
 
@@ -69,7 +69,7 @@ function M.configure(cfg)
 	list, by_pin, by_cc, encoders = {}, {}, {}, {}
 	local timeouts = { double = controls.double_click, long = controls.long_press }
 	if timeouts.long < timeouts.double then
-		print(("ui: controls.long_press (%d) should not be shorter than controls.double_click (%d)")
+		require("fault").warn("minidexed.lua", ("controls.long_press (%d) should not be shorter than controls.double_click (%d)")
 			:format(timeouts.long, timeouts.double))
 		timeouts.long = timeouts.double
 	end
@@ -109,7 +109,7 @@ function M.configure(cfg)
 						press = e.press, release = e.release },
 				}
 			else
-				print(("ui: controls.encoders[%d] cannot be used"):format(i))
+				require("fault").warn("minidexed.lua", ("controls.encoders[%d] cannot be used"):format(i))
 			end
 		else
 			N.md_control_encoder(i - 1, 0, 0, 4)

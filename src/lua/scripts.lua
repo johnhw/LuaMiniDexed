@@ -147,7 +147,7 @@ function M.unload(name)
 	if s.exports and type(s.exports.unload) == "function" then
 		local ok, err = xpcall(s.exports.unload, debug.traceback)
 		if not ok then
-			require("fault").signal()
+			require("fault").signal("script " .. name, "unload failed: " .. tostring(err))
 			log("%s: unload failed: %s", name, tostring(err))
 		end
 	end
@@ -188,7 +188,7 @@ end
 
 local function failure(name, err)
 	M.errors[name] = tostring(err)
-	require("fault").signal()
+	require("fault").signal("script " .. name, err)
 end
 
 -- Loads a replaced script (s: { name, source, from }) back

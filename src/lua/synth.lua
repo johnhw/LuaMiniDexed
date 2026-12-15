@@ -759,7 +759,7 @@ function M.boot(cfg)
 	M.set_master_volume(cfg.sound.master_volume)
 	local ok, err = fx.route(cfg.sound.effects_route or fx.DefaultRoute)
 	if not ok then
-		print("sound.effects_route: " .. err .. ": the default route is used")
+		require("fault").warn("minidexed.lua", "sound.effects_route: " .. err .. ": the default route is used")
 		fx.route(fx.DefaultRoute)
 	end
 	fx.configure(cfg)
@@ -878,7 +878,7 @@ local Special = {
 		if v then
 			M.voice_load(tg, v)
 		else
-			print(("synth: TG%d voice_data is not 156 hex bytes: ignored"):format(tg))
+			require("fault").warn("performance", ("TG%d voice_data is not 156 hex bytes: ignored"):format(tg))
 		end
 	  end,
 	  get = voice_text },
@@ -891,7 +891,7 @@ local Special = {
 		local patch = require "patch"
 		local ext, err = patch.ops_to_ext(ops or {})
 		if not ext then
-			print(("synth: TG%d ops: %s: ignored"):format(tg, err))
+			require("fault").warn("performance", ("TG%d ops: %s: ignored"):format(tg, err))
 			return
 		end
 		for op = 1, 6 do op_ext_set(tg, op, ext + (op - 1) * ExtSize) end
@@ -911,7 +911,7 @@ do
 		for i, source in ipairs(Sources) do
 			local ok, err = response.set(tg, source, (select(i, ...)))
 			if not ok then
-				print(("synth: TG%d %s response: %s: linear"):format(tg, source, err))
+				require("fault").warn("performance", ("TG%d response.%s: %s: linear"):format(tg, source, err))
 				response.set(tg, source, "linear")
 			end
 		end

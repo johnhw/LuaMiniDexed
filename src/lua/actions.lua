@@ -36,6 +36,9 @@
 --                                the parameter last shown (learn.lua)
 --   learn_mode                   learn mode on or off: each parameter the
 --                                menus show learns the control moved
+--   save_log                     the recent log to the card
+--                                (logging.File, SD:/minidexed.log), to
+--                                read on a computer
 --   goto:PATH                    show a menu item: PATH by its names, as
 --                                menu.go takes it ("goto:/TG1/Voice";
 --                                spaces are fine: "/TG1/Note Limits")
@@ -62,6 +65,10 @@ local N = native
 local list = {}			-- name -> { fn, owner }
 
 local function S() return require "synth" end	-- (synth.lua requires this module, via midi.lua)
+
+-- A control that names something that is not there (a problem: the menu's
+-- Problems, fault.lua)
+local function warn(text) require("fault").warn("controls", text) end
 
 function M.parse(spec)
 	if type(spec) ~= "string" then return nil end
@@ -137,7 +144,7 @@ end
 local function set_value(_, steps, arg)
 	local path, op, text = (arg or ""):match("^([%w_.]+)([=+%-])(.+)$")
 	if not path then
-		print(("set: %q is not PATH=V, PATH+N or PATH-N"):format(tostring(arg)))
+		warn(("set: %q is not PATH=V, PATH+N or PATH-N"):format(tostring(arg)))
 		return
 	end
 	local value = tonumber(text)
@@ -145,11 +152,11 @@ local function set_value(_, steps, arg)
 	if value == nil then value = text end
 	local step = op ~= "=" and type(value) == "number" and value * (steps or 1) * (op == "-" and -1 or 1)
 	if op ~= "=" and not step then
-		print(("set: %s: %s is not a number"):format(path, text))
+		warn(("set: %s: %s is not a number"):format(path, text))
 		return
 	end
 	local ok, why = M.set(path, value, step or nil)
-	if not ok then print("set: " .. why) end
+	if not ok then warn("set: " .. why) end
 end
 
 function M.set(path, value, step)
@@ -185,7 +192,7 @@ end
 local function select_performance(n)
 	local performance = require "performance"
 	if n and performance.valid(n) then performance.select(n)
-	else print(("perf: %s is not a performance of the bank"):format(tostring(n))) end
+	else warn(("perf: %s is not a performance of the bank"):format(tostring(n))) end
 end
 
 local function select_bank(n)
@@ -194,7 +201,7 @@ local function select_bank(n)
 		performance.bank_select(n)
 		performance.first()
 	else
-		print(("perf_bank: %s is not a performance bank"):format(tostring(n)))
+		warn(("perf_bank: %s is not a performance bank"):format(tostring(n)))
 	end
 end
 
@@ -222,14 +229,14 @@ builtin = {
 	set = set_value,
 	["goto"] = function(_, _, path)
 		local ok, err = require("menu").go(path or "")
-		if not ok then print("goto: " .. tostring(err)) end
+		if not ok then warn("goto: " .. tostring(err)) end
 	end,
 	perf = select_performance,
 	perf_bank = select_bank,
 	checkpoint_save = function(a) require("checkpoint").save(a or 1) end,
 	checkpoint_restore = function(a)
 		local ok, err = require("checkpoint").load(a or 1)
-		if not ok then print("checkpoint: " .. tostring(err)) end
+		if not ok then warn("checkpoint: " .. tostring(err)) end
 	end,
 	learn = function()
 		local learn = require "learn"
@@ -242,6 +249,12 @@ builtin = {
 		local learn = require "learn"
 		learn.set_mode(not learn.mode())
 		require("menu").message("MIDI", "Learn Mode", learn.mode() and "On" or "Off")
+	end,
+	save_log = function()
+		local logging = require "logging"
+		local ok, err = logging.save()
+		require("menu").message("Log", ok and "Saved" or "Not saved",
+					ok and logging.File:match("[^/]*$") or tostring(err))
 	end,
 }
 for _, event in ipairs(M.MenuEvents) do builtin[event] = menu(event) end

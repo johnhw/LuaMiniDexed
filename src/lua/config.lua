@@ -610,24 +610,33 @@ function M.audio_chunk(cfg)
 end
 
 -- Loads a settings file. Returns the resolved settings, and an error
--- message or nil. Warnings are logged, and kept in M.warnings.
+-- message or nil. Warnings are logged, and kept in M.warnings; the
+-- settings file's (M.File) are problems too (fault.warn: the menu's
+-- Problems, without a serial console).
 function M.load(path, platform)
 	platform = platform or M.platform
 	M.platform = platform		-- for later loads (tests)
 	local system = path == M.File
+	local function warn(file, text)
+		if system then
+			require("fault").warn(file:match("[^/]*$"), text)
+		else
+			print(("config: %s: %s"):format(file, text))
+		end
+	end
 
 	local root, err = run(path, platform)
 	local used = path
 	if not root then
 		if err then
-			print(("config: %s cannot be used: %s"):format(path, err))
+			warn(path, "cannot be used: " .. err)
 		else
 			print(("config: no %s, using the defaults"):format(path))
 			local ini = path:gsub("%.lua$", ".ini")
 			local f = ini ~= path and io.open(ini, "rb")
 			if f then
 				f:close()
-				print(("config: %s is not read any more: convert it with tools/ini2lua.py"):format(ini))
+				warn(ini, "is not read any more: convert it with tools/ini2lua.py")
 			end
 		end
 		if system then
@@ -643,7 +652,7 @@ function M.load(path, platform)
 
 	local warnings = {}
 	local c = resolve(root, platform, warnings)
-	for _, w in ipairs(warnings) do print(("config: %s: %s"):format(used, w)) end
+	for _, w in ipairs(warnings) do warn(used, w) end
 	M.warnings, M.error = warnings, err
 
 	if system then

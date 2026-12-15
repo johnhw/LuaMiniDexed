@@ -428,6 +428,7 @@ function M.build(E)
 		submenu("Performance", Performance),
 		{ name = "All TGs", handler = H.menu, menu = AllTGs, param = 0, when = multi },
 		submenu("MIDI", MIDIMenu),
+		item("Problems", H.problems),
 	}) do Main[#Main + 1] = it end
 	Main.wrap = true	-- Down from the first item goes to the last, and back
 	Root = { submenu("MiniDexed", Main) }

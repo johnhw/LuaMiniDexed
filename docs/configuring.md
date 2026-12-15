@@ -28,7 +28,10 @@ Rules:
 - **Text** goes in quotes, and `true`/`false` are bare words. `--` starts a comment.
 - **A whole section** can be set as one table:
   `sound = { device = "i2s", sample_rate = 48000 }`.
-- **A wrong value** is logged and its default used.
+- **A wrong value** is logged and its default used. A few seconds after boot the
+  display says how many problems there were and shows the first, the log is written
+  to `minidexed.log` on the card, and the Problems menu shows each one (see
+  [Safety](#safety)).
 - **A syntax error** makes MiniDexed use the last file that worked
   (`minidexed.last-good.lua`), so a typo doesn't cost you the sound or the display.
 - **Conditions work** because the file is Lua:
@@ -239,7 +242,7 @@ The actions:
 | Menu | `select` `back` `home` `up` `down` `press_up` `press_down` `program_up` `program_down` `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` |
 | Menu screens | `goto:PATH`: show a menu item by its names, from Home if PATH starts with `/` (`goto:/TG1/Voice`, `goto:/TG1/Note Limits/Low`, `goto:/Effects`) |
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` |
-| System | `reset` `safe_reset` `reboot` |
+| System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card) |
 | MIDI learn | `learn` (the next control moved moves the parameter shown) `learn_mode` (on or off) |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
 | Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:tg1.voice=5`, `set:tg3.channel=omni`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set any TG setting of the performance file, in its form (every TG, `all.` too, or `tgN.` for one), or an effect's parameter, or step it (on an encoder, each detent steps it) |
@@ -432,6 +435,18 @@ tuning.offset = 0                                -- cents, every TG
 ```
 
 ### Safety
+
+**Problems** are what MiniDexed left out or could not do: a setting, a performance
+value, a CC map or control naming something that is not there, a MIDI learn entry,
+a Scala file, or a script that failed. Each is logged. They are kept to be seen
+without a serial console:
+
+- once the start-up performance plays, the display shows how many there were and the
+  first (often the cause of the rest), and the log is written to `minidexed.log` on the
+  card;
+- the **Problems** item at the end of the top menu shows each of the last 32, oldest
+  first: turn to go through them, Select writes the log to the card again (as the
+  `save_log` action does).
 
 These settings set how the system recovers when something goes wrong:
 

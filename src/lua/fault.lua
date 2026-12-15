@@ -5,13 +5,24 @@
 --   fault.report(where, err)     logs an error caught elsewhere
 --   fault.counts                 { [where] = errors so far }
 --   fault.last                   { where =, error =, time = } or nil
---   fault.signal()               lights the fault LED (fault_led) for a
---                                while: report does, and the other places
+--   fault.signal([where, what])  lights the fault LED (fault_led) for a
+--                                while, and keeps a problem if where is
+--                                given: report does, and the other places
 --                                that catch errors (hooks, sched, scripts)
 --   fault.slow(entry, us, owner) after a handler ran (a hook, a timed task, a
 --                                modulation source): true if it should go
 --                                for being too slow (see below)
 --   fault.clock()                microseconds, for timing a handler
+--   fault.warn(where, text)      logs a problem that is not an error (a
+--                                setting or a performance's value not
+--                                valid: its default is used)
+--   fault.problems               the problems, errors and warnings, to show
+--                                without a serial console (the menu's
+--                                Problems, the boot's message): the last
+--                                M.KeepProblems, oldest first, each
+--                                { where =, text = } (text: the first
+--                                line); fault.problem_count: all since
+--                                Lua started
 --
 -- A performance instrument must not stop: main.tick() runs each part of
 -- the main loop through fault.call, and events.lua each event (a MIDI
@@ -25,8 +36,11 @@ local native = require "native"
 local M = {}
 
 M.RepeatSeconds = 5
+M.KeepProblems = 32
 M.counts = {}
 M.last = nil
+M.problems = {}
+M.problem_count = 0
 
 local traceback = debug.traceback
 local seen = {}			-- [where] = { error =, logged = time, quiet = n }
@@ -37,8 +51,22 @@ function M.clock()
 end
 local clock = M.clock
 
-function M.signal()
+-- A problem kept for fault.problems (its first line)
+local function problem(where, text)
+	local list = M.problems
+	if #list >= M.KeepProblems then table.remove(list, 1) end
+	list[#list + 1] = { where = tostring(where), text = tostring(text):match("^[^\n]*") }
+	M.problem_count = M.problem_count + 1
+end
+
+function M.signal(where, what)
 	native.md_fault_led()
+	if where then problem(where, what) end
+end
+
+function M.warn(where, text)
+	native.md_log(2, ("%s: %s"):format(where, text))
+	problem(where, text)
 end
 
 function M.report(where, err)
@@ -53,6 +81,7 @@ function M.report(where, err)
 	if not s or s.first ~= first then
 		seen[where] = { first = first, logged = t, quiet = 0 }
 		native.md_log(1, ("fault: %s: %s"):format(where, err))
+		problem(where, first)
 	elseif (t - s.logged) % 4294967296 >= M.RepeatSeconds * 1e6 then
 		native.md_log(1, ("fault: %s: %d more times: %s"):format(where, s.quiet + 1, first))
 		s.logged, s.quiet = t, 0
