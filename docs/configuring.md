@@ -69,7 +69,7 @@ To add a board, put a file of its settings in `boards/` (and send it to
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"`. mki and opl play the operator waves W1-W8 only, and the others as a sine (see `docs/using_lua.md`, Operator waves) |
+| `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"`. mki and opl play the operator waves W1-W8 only, and the others as a sine (see [Operator waves](#operator-waves)) |
 | `engine.tone_generators` | 16 on a Pi 4/5, 8 on a Pi 2/3, 1 on a Pi 1 | 1 to 32 on any Pi but a Pi 1 (more than 16 is for layers: MIDI has 16 channels) |
 | `engine.polyphony` | 32 on a Pi 4/5 (24 above 16 TGs), 16 on a Pi 2/3, 8 on a Pi 1 | Notes per TG, up to 64. A performance can give a TG its own (`polyphony`) |
 | `engine.cpu_guard` | `true` | While the CPU is slowed (see Heat), half the notes per TG, so the sound does not break up |
@@ -134,8 +134,9 @@ reverb.dattorro.low_cut = 120        -- Hz: the lows die sooner, so a long tail 
 reverb.dattorro.freeze = false       -- true holds the tail; what comes in is not added
 ```
 
-Freeze is best switched as you play: see [Effects](using_lua.md#effects) in
-using_lua.md, which holds it on a pedal. A frozen tail fades very slowly (a few dB in
+Freeze is best switched as you play: a performance's modulation route
+`{ source = "cc85", target = "dattorro.freeze", depth = 1 }` holds it while a pedal on
+CC 85 is down (see [Modulation](#modulation)). A frozen tail fades very slowly (a few dB in
 ten minutes) and is never louder than when it froze.
 
 Each effect also has `enabled` (`true` by default). `false` takes it out of the signal
@@ -546,15 +547,193 @@ its range. The useful ones:
 | `delay_ms` | 0-200: the TG sounds this many ms late, to layer it behind another or as a slapback. Decimals are allowed (`0.5`), to the nearest sample. TG menu: Delay, in steps of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms. |
 | `polyphony` | 1-64: the most notes the TG plays at once (a pad 32, a bass 4); 0 (the default): `engine.polyphony` |
 | `mono`, `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
-| `response = { velocity = "soft", aftertouch = { { 0, 0 }, { 100, 127 } } }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch`. Each value is mapped through a curve before the controller's range: `"linear"` (the default), `"soft"` (more at the low end), `"hard"` (more at the high end), `"s-curve"`, a name a script defined, a list of `{ x, y }` points (0-127; straight lines through them, or add `interp = "cubic"` for a smooth curve or `"step"`), or `{ power = g }`. TG menu: Response (a table shows as Custom). |
-| `voice_data` | A full voice: a voice table (see below), or 156 bytes in hex (as older versions and `ini2lua.py` write). It overrides `bank`/`voice`, so edits are kept. A save writes each TG's voice as a voice table, with only what differs from INIT VOICE and one line per operator, so it can be read and changed in a text editor. |
-| `ops = { [2] = { wave = "odd", amount = 40 }, [4] = { eg_shift = 24 } }` | The operators' waves and TX81Z features, for the operators that have them, by operator (1-6). Applied after the voice, whether from `bank`/`voice` or `voice_data`. Left out (or empty), the voice keeps its own: a bank voice its sidecar's, a `voice_data` voice none. The fields are as a voice table's operator (see `docs/using_lua.md`, Operator waves). |
+| `response = { velocity = "soft", aftertouch = { { 0, 0 }, { 100, 127 } } }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch` (see [Response curves](#response-curves)). TG menu: Response. |
+| `voice_data` | A full voice: a voice table (see [Voices as tables](#voices-as-tables)), or 156 bytes in hex (as older versions and `ini2lua.py` write). It overrides `bank`/`voice`, so edits are kept. A save writes each TG's voice as a voice table, with only what differs from INIT VOICE and one line per operator, so it can be read and changed in a text editor. |
+| `ops = { [2] = { wave = "odd", amount = 40 }, [4] = { eg_shift = 24 } }` | The operators' waves and TX81Z features, for the operators that have them, by operator (1-6). Applied after the voice, whether from `bank`/`voice` or `voice_data`. Left out (or empty), the voice keeps its own: a bank voice its sidecar's, a `voice_data` voice none. The fields are as a voice table's operator (see [Operator waves](#operator-waves)). |
 | `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route |
 | `tempo = 96` | This performance's tempo (see [Tempo](#midi)) |
-| `mod = { lfos = { ... }, routes = { ... } }` | This performance's modulation: LFOs and controllers moving the cutoff, the volume, an effect... (see `docs/using_lua.md`, Modulation) |
+| `mod = { lfos = { ... }, routes = { ... } }` | This performance's modulation: LFOs and controllers moving the cutoff, the volume, an effect... (see [Modulation](#modulation)) |
 
 When a performance loads, the sound fades out for 20 ms (`performance.fade_ms`) and back
 in, so there is no click.
+
+## Sound in a performance
+
+A performance can carry its whole sound as data: its voices, the operators' waves, how
+each TG responds to touch, and what moves while it plays. None of this needs a script.
+The start-up performance, `performance.lua` on the card, uses all of it as a worked
+example.
+
+### Voices as tables
+
+A TG's `voice_data` can be the voice itself, as a table. Anything left out is INIT
+VOICE's. A value out of range is a problem (see [Safety](#safety)), and the TG plays its
+bank's voice instead. Saving a
+performance writes each voice this way: only what differs from INIT VOICE, one line per
+operator.
+
+```lua
+voice_data = { name = "BELL", algorithm = 5, feedback = 6,
+  lfo = { speed = 30, delay = 40, pitch_depth = 3, wave = "sine" },
+  ops = {
+    { level = 99, rates = { 95, 29, 20, 50 }, levels = { 99, 95, 0, 0 } },   -- OP1
+    { level = 80, coarse = 3, fine = 50, detune = -3 },                       -- OP2
+    { on = false },                                                           -- OP3
+  } },
+```
+
+| Field | Values |
+|---|---|
+| `name` | up to 10 characters |
+| `algorithm` | 1-32 |
+| `feedback` | 0-7 |
+| `osc_sync` | `true` or `false` |
+| `transpose` | -24 to 24 semitones (0: C3) |
+| `pitch_mod_sens` | 0-7 |
+| `lfo` | `speed`, `delay`, `pitch_depth`, `amp_depth` (0-99), `sync` (`true`/`false`), `wave` (`triangle`, `saw_down`, `saw_up`, `square`, `sine`, `sample_hold`) |
+| `pitch_eg` | `rates` and `levels`, four of each (0-99) |
+| `ops` | OP1 to OP6, in that order (the DX7's screens count from OP6) |
+
+Each operator:
+
+| Field | Values |
+|---|---|
+| `rates`, `levels` | the envelope: four of each, 0-99 |
+| `level` | output level, 0-99 |
+| `mode` | `"ratio"` or `"fixed"` |
+| `coarse`, `fine` | 0-31, 0-99 |
+| `detune` | -7 to 7 |
+| `breakpoint` | 0-99 (39 is C3) |
+| `left_depth`, `right_depth` | 0-99 |
+| `left_curve`, `right_curve` | `"-lin"`, `"-exp"`, `"+exp"`, `"+lin"` |
+| `rate_scaling` | 0-7 |
+| `amp_mod_sens` | 0-3 |
+| `velocity_sens` | 0-7 |
+| `on` | `false` silences the operator |
+| `wave` and its parameters, `amount_velocity`, `tx81z`, `eg_shift` | see Operator waves, below |
+
+Being Lua, a file may also name a voice once and use it on several TGs (`local bell =
+{ ... }` before `return`, then `voice_data = bell`), as the start-up performance does.
+
+### Operator waves
+
+Each operator can play a wave other than the DX7's sine, and can use some of the
+TX81Z's operator features. These are kept beside the DX7 voice, not in it, so a voice
+without them is still a plain DX7 voice. In a voice table they are fields of the
+operator (`{ level = 90, wave = "odd", amount = 40 }`); with a bank voice, a TG's `ops`
+gives them (see [The format](#the-format)). The Edit Voice menu has them on each
+operator's page.
+
+| Waves | What they are | Parameters |
+|---|---|---|
+| `W1`-`W8` | The TX81Z's eight waves: W1 is the sine, the others are shaped from it (squared, half-silent, at twice the rate) | none |
+| `even`, `odd`, `rich` | The sine plus some 2nd harmonic, 3rd harmonic, or both | `amount` 0-99 (0: the sine) |
+| `noise` | The sine turned into a band of noise around the operator's frequency: a breathy whistle when narrow, a hiss when wide. Each note's noise is its own | `amount` 0-99 (0: the sine, 99: the noise band alone), `width` 0-99 (a band about 4% of the frequency wide at 0, doubling every 9) |
+| `all`, `odds`, `evens` | A series of harmonics, each `slope` less than the last, up to harmonic `count` | `slope` 0-99, `count` 1-16 |
+| `res` | Harmonics in a bell around `centre`, `width` tenths of a harmonic wide | `centre` 1-16, `width` 1-99 |
+
+The other fields of an operator:
+
+| Field | Values |
+|---|---|
+| `amount_velocity` | 0-7: how much less a blend's or the noise's amount is for softer notes |
+| `tx81z` | `{ mode = "ratio", coarse = 9 }` (0-63: the TX81Z's ratios), or `{ mode = "fixed", coarse = 8, fine = 2, range = 3 }` (`fine` 0-15, `range` 0-7): the TX81Z's frequencies in place of the DX7's |
+| `eg_shift` | 48, 24 or 12: the envelope kept within its top 48, 24 or 12 dB |
+
+The msfa engine (the default) plays every wave. The mki and opl engines play W1-W8, and
+the others as a sine.
+
+On a carrier, `noise` gives a pitched noise band (breath, wind, a bowed or blown edge)
+or, wide, a plain hiss. At a smaller amount the sine stays under it, as breath under a
+flute. On a modulator it roughens what it modulates. With a TX81Z fixed frequency the
+band stays where it is whatever the key, for cymbals, hats and surf.
+
+Each table wave (`all`, `odds`, `evens`, `res`) at each setting of its parameters takes
+one of the engine's 32 table slots; operators with the same wave and settings share
+one. When every slot is playing, a new one plays the sine, and the log says so.
+
+A blend's or the noise's amount can move while you play: the modulation targets
+`op1.amount` to `op6.amount` (below) move it up or down from the voice's own.
+
+### Response curves
+
+A TG's `response` table sets how it responds to velocity and to each controller
+(`mod_wheel`, `foot_control`, `breath_control`, `aftertouch`). Each value (0-127) goes
+through the curve before the TG uses it:
+
+```lua
+response = {
+  velocity = "soft",                                          -- light touch plays louder
+  breath_control = { { 0, 0 }, { 20, 0 }, { 127, 127 } },     -- a dead zone
+  mod_wheel = { { 0, 0 }, { 64, 100 }, { 127, 127 }, interp = "cubic" },
+  aftertouch = { power = 2.5 },
+},
+```
+
+| Value | The curve |
+|---|---|
+| `"linear"` | none (the default) |
+| `"soft"`, `"hard"`, `"s-curve"` | more at the low end, more at the high end, or both ends flattened |
+| `{ { x, y }, ... }` | points from 0-127 to 0-127, joined by straight lines; `interp = "cubic"` for a smooth curve, `"step"` for steps |
+| `{ power = g }` | the value to the power g (above 1: more at the high end) |
+
+The TG menu's Response steps through the named curves; a table shows as Custom.
+
+### Modulation
+
+A performance's `mod` table holds its LFOs and its routes. A route moves a target by
+what a source gives: an LFO, a controller, the velocity. Each target's value is its
+setting plus what every route to it adds, worked out every 5 ms; most glide there at
+audio rate, so they do not step.
+
+```lua
+mod = {
+  lfos = {
+    { shape = "triangle", beats = 2 },          -- lfo1: a cycle every 2 beats (tempo)
+    { shape = "sine", rate = 5 },               -- lfo2: 5 Hz
+  },
+  routes = {
+    { source = "lfo1", target = "cutoff", depth = 30, tg = 1 },     -- +-30 of 0-99
+    { source = "mod_wheel", target = "detune", depth = 20 },        -- cents, every TG
+    { source = "aftertouch", target = "volume", depth = -50, tg = { 2, 3 } },
+    { source = "poly_aftertouch", target = "cutoff", depth = 40, tg = 1 },  -- the hardest-pressed key
+    { source = "cc74", target = "delay.level", depth = 0.5, channel = 2 },
+    { source = "cc85", target = "dattorro.freeze", depth = 1 },     -- a pedal holds the reverb's tail
+    { source = "lfo2", target = "tg1.op2.level", depth = 10 },      -- a voice parameter
+  },
+},
+```
+
+| Field | Meaning |
+|---|---|
+| `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `poly_aftertouch`, `velocity`, `note` (0 to 1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); a script's source by name |
+| `target` | what moves (below); `"tg2.cutoff"` names the TG |
+| `depth` | how far the source at 1 moves the target, in the target's own units (negative: the other way) |
+| `tg` | a TG, a list of TGs, or left out: every TG (unless the target's name gives one) |
+| `channel` | only the controller or notes on this channel (1-16) |
+| LFO | `shape`: `sine`, `triangle`, `saw`, `square`, `random` (a new value each cycle) or `smooth` (a new value each cycle, glided to: a slow drift); `rate` in Hz, or `beats` a cycle; `phase` 0-1 |
+
+Targets have the same names everywhere: in a performance file, the CC map, MIDI learn
+and a route.
+
+- **Per TG**, in the units a performance file has: `cutoff`, `resonance`,
+  `reverb_send`, `delay_send` (0-99), `volume`, `pan` (0-127), `detune` (cents),
+  `portamento.time`, `pitch_bend.range`, `mod_wheel.range`, `polyphony` and the other
+  numeric TG settings; `pitch_bend` (the wheel, -1 to 1); `op1.amount` to `op6.amount`
+  (a wave's amount moved from the voice's own, -99 to 99). These move at audio rate.
+- **A voice parameter** (`"op3.level"`, `"voice.feedback"`) or `delay_ms`: set every
+  5 ms in their own steps, so use them for slow movement.
+- **Global:** `master_volume` (0-127), and any effect parameter by its path, in its own
+  units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
+
+`poly_aftertouch` is the pressure of the hardest-pressed key held: one value for the
+channel, or for every channel without `channel`. A change made while a route moves a
+target (from the menu or a CC) becomes its new setting, and saving the performance
+saves the settings, not the modulated values. A MIDI System Reset clears the matrix
+until a performance sets it again. At most 64 targets move at audio rate at once.
+
+For a slow drift, an LFO of shape `smooth` at a low rate: `{ shape = "smooth", rate =
+0.2 }`.
 
 ## Voices
 
@@ -575,7 +754,7 @@ Ways to get voices in:
 
 ### Operator waves in a bank
 
-The operators' waves and TX81Z features (see `docs/using_lua.md`, Operator waves) are
+The operators' waves and TX81Z features (see [Operator waves](#operator-waves)) are
 not part of a DX7 voice. A bank keeps them in a Lua file beside it, with the same name
 and `.ops.lua` in place of `.syx`:
 

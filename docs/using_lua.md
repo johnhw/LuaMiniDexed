@@ -410,19 +410,9 @@ at the top of `lua/patch.lua` list every field.
 ### Operator waves
 
 Each operator can play a wave other than the DX7's sine, and can use some of the
-TX81Z's operator features. These settings are kept beside the DX7 voice, not in it, so
-a voice without them is still a plain DX7 voice. The waves:
-
-| Waves | What they are | Parameters |
-|---|---|---|
-| `W1`-`W8` | The TX81Z's eight waves: W1 is the sine, the others are shaped from it (squared, half-silent, at twice the rate) | none |
-| `even`, `odd`, `rich` | The sine plus some 2nd harmonic, 3rd harmonic, or both | `amount` 0-99 (0: the sine) |
-| `noise` | The sine turned into a band of noise around the operator's frequency: a breathy whistle when narrow, a hiss when wide. Each note's noise is its own | `amount` 0-99 (0: the sine, 99: the noise band alone), `width` 0-99 (a band about 4% of the frequency wide at 0, doubling every 9) |
-| `all`, `odds`, `evens` | A series of harmonics, each `slope` less than the last, up to harmonic `count` | `slope` 0-99, `count` 1-16 |
-| `res` | Harmonics in a bell around `centre`, `width` tenths of a harmonic wide | `centre` 1-16, `width` 1-99 |
-
-The msfa engine (the default) plays them all. The mki and opl engines play W1-W8; on
-those engines the other waves play as a sine.
+TX81Z's operator features. The waves, their parameters and the other fields, as a voice
+table or a performance has them, are in [Operator waves](configuring.md#operator-waves)
+in configuring.md. A script sets them like this:
 
 ```lua
 local synth = require "synth"
@@ -443,13 +433,9 @@ print(require("tx81z").frequency(1, 9, 0))     -- the ratio that gives (2.83)
 the modulation target below, not the stored amount.
 
 In a voice table, an operator has the same fields: `ops[2] = { wave = "odd", amount =
-40, ... }`. The comments at the top of `lua/patch.lua` list them. The Edit Voice menu has
-them on each operator's page: Wave, then the wave's parameters, then the TX81Z items and
-EG Shift.
-
-A performance saves them with the TG (its `ops` field). A bank keeps them in a file of
-its own beside the `.syx`: Edit Voice → Store writes it. See `docs/configuring.md`,
-Voices.
+40, ... }`. A performance saves them with the TG's voice. A bank keeps them in a file of
+its own beside the `.syx`: Edit Voice → Store writes it. See
+[Voices](configuring.md#voices) in configuring.md.
 
 **A wave of your own.** `waves.define(name, harmonics, params, label)` adds a wave
 made from harmonics. `harmonics(p1, p2)` gets the values of the wave's two parameters
@@ -475,16 +461,8 @@ again (say, after editing the script) changes every operator playing it. When th
 script is unloaded, those operators play the sine. A performance or voice that names a
 wave nobody has defined also plays the sine.
 
-Each table wave (`all`, `odds`, `evens`, `res` and your own) at each setting of its
-parameters takes one of the engine's 32 table slots; operators with the same wave and
-settings share one. When every slot is playing, a new one plays the sine, and the log
-says so.
-
-**Noise.** On a carrier, `noise` gives a pitched noise band (breath, wind, a bowed or
-blown edge) or, wide, a plain hiss. At a smaller amount the sine stays under it, as
-breath under a flute. On a modulator it roughens what it modulates. With a TX81Z fixed
-frequency (`tx81z.mode` 2) the band stays where it is whatever the key, for cymbals,
-hats and surf. Its amount follows velocity and modulation as a blend's does (below).
+A wave of your own, like the table waves, takes one of the engine's 32 table slots at
+each setting of its parameters.
 
 **Moving a blend's amount.** The modulation targets `op1.amount` to `op6.amount` move a
 blend's (or the noise's) amount up or down from the voice's own (-99 to 99), without editing the voice.
@@ -506,7 +484,8 @@ to 0.
 
 Velocity and each controller can go through a curve per TG before the TG uses it (the
 performance's `response` table keeps them, and the TG menu's Response steps through the
-named ones):
+named ones; the forms a curve can take are in
+[Response curves](configuring.md#response-curves) in configuring.md):
 
 ```lua
 local response = require "response"
@@ -639,52 +618,15 @@ audio-rate form:
 
 ### Modulation
 
-`modmatrix` connects sources to targets. Each target's value is its setting plus what
-every route to it adds, worked out every 5 ms. The curve targets above glide there in
-the audio loop. A route can also move any other numeric target, such as a voice parameter
-(`"op3.level"`, `"voice.feedback"`) or `delay_ms`. These are set every 5 ms in their own
-steps, so use them for slow movement. A performance keeps its
-matrix as `mod`, so a sound can carry its own LFOs and wheel routings:
-
-```lua
-mod = {
-  lfos = {
-    { shape = "triangle", beats = 2 },          -- lfo1: a cycle every 2 beats (tempo)
-    { shape = "sine", rate = 5 },               -- lfo2: 5 Hz
-  },
-  routes = {
-    { source = "lfo1", target = "cutoff", depth = 30, tg = 1 },     -- +-30 of 0-99
-    { source = "mod_wheel", target = "detune", depth = 20 },        -- cents, every TG
-    { source = "aftertouch", target = "volume", depth = -50, tg = { 2, 3 } },
-    { source = "poly_aftertouch", target = "cutoff", depth = 40, tg = 1 },  -- the hardest-pressed key
-    { source = "cc74", target = "delay.level", depth = 0.5, channel = 2 },
-    { source = "lfo2", target = "tg1.op2.level", depth = 10 },      -- a voice parameter
-  },
-},
-```
-
-| Field | Meaning |
-|---|---|
-| `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `poly_aftertouch`, `velocity`, `note` (0-1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); a script's source by name (below) |
-| `target` | any numeric target: a curve target (above), a voice parameter, a TG setting; `"tg2.cutoff"` names the TG |
-| `depth` | how far the source at 1 moves the target, in the target's own units (negative: the other way) |
-| `tg` | a TG, a list of TGs, or left out: every TG (unless the target's name gives one) |
-| `channel` | only the controller or notes on this channel (1-16) |
-| LFO | `shape`: `sine`, `triangle`, `saw`, `square`, `random` (a new value each cycle) or `smooth` (a new value each cycle, glided to on a curve: a slow drift); `rate` in Hz, or `beats` a cycle; `phase` 0-1 |
-
-`poly_aftertouch` is the pressure of the hardest-pressed key held: one value for the
-channel, or for every channel without `channel`. A key's pressure counts until its note
-off; All Notes Off clears them all. For each note to follow its own key instead, use
-`expression.poly_pressure` (Per-note expression, above).
+`modmatrix` connects sources to targets: a performance keeps its LFOs and routes as
+`mod`, so a sound carries its own. The format, the sources and the targets are in
+[Modulation](configuring.md#modulation) in configuring.md.
 
 From a script, `modmatrix.route { ... }` adds a route of the script's own (it goes when the
 script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO. `modmatrix.set(m)` sets
-the performance's matrix. Saving a performance saves the settings, not the modulated
-values. A change made while a route moves a target (from the menu or a CC) becomes its
-new setting. A MIDI System Reset clears the matrix until a performance sets it again.
-Each curve target in use takes a curve slot (64 in all, shared with `curves`). The
-console's `mod` command lists the routes and what they move, and can add, set and clear
-them.
+the performance's matrix. Each curve target in use takes a curve slot (64 in all,
+shared with `curves`). The console's `mod` command lists the routes and what they move,
+and can add, set and clear them.
 
 A script can make a source of its own: a function the matrix calls at every update (every
 5 ms) with the time in microseconds, giving the value. A random walk, for a slow drift of
