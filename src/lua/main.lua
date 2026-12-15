@@ -124,8 +124,9 @@ end
 
 -- The start-up sequence. C++ has read the settings (config.lua) and made
 -- the hardware objects: the sound device, the display, the MIDI devices;
--- it set none of the state. Each step is { name, function(cfg) }; a script
--- may add or replace steps before main.start() runs.
+-- it set none of the state. Each step is { name, function(cfg) }, run in
+-- order (each a boot mark: the console's boot command lists them);
+-- SD:/lua/startup.lua may add, remove or replace steps before they run.
 M.boot = {
 	{ "log", function(cfg)		-- debug.log
 		require("logging").set(cfg.debug.log)
@@ -138,13 +139,25 @@ M.boot = {
 			M.restore_modules()
 		end
 	end },
-	{ "modules", function(cfg)
-		synth.start(cfg)	-- the state; loads the voice banks
-		midi.start(cfg)		-- all MIDI, from every device
+	{ "state", function(cfg)	-- the TGs' state; loads the voice banks
+		synth.start(cfg)
+	end },
+	{ "midi", function(cfg)		-- all MIDI, from every device
+		midi.start(cfg)
+	end },
+	{ "controls", function(cfg)	-- the buttons and encoders (controls)
 		ui.start(cfg)
+	end },
+	{ "menu", function(cfg)
 		menu.start(cfg)
-		require("learn").start()	-- the CCs learnt before
+	end },
+	{ "learn", function()		-- the CCs learnt before
+		require("learn").start()
+	end },
+	{ "tempo", function(cfg)	-- tempo, MIDI clock
 		tempo.configure(cfg)
+	end },
+	{ "performances", function(cfg)	-- the banks and the start-up performance's file
 		performance.start(cfg)
 	end },
 	{ "tuning", function(cfg)	-- tuning.scale, .keymap, .offset
@@ -257,9 +270,10 @@ local call = fault.call
 -- What each main-loop pass runs, in order: { name, fn [, wait = true] }.
 -- Each runs through fault.call (its name is the fault's); a task with wait
 -- is skipped while a performance is loaded or saved (in steps): the menus
--- do not redraw, the console and the network services wait (their IP
--- address screen would be redrawn over), as C++ did it all in one pass. A
--- script or SD:/lua/startup.lua may add or replace tasks.
+-- do not redraw, and the console and the network services wait (their IP
+-- address screen would be redrawn over), so the load or save looks like
+-- one step from outside. A script or SD:/lua/startup.lua may add or
+-- replace tasks.
 -- (Each calls its module's function as it is then: one a test or a
 -- script replaced is the one that runs.)
 local tick_start = 0		-- this pass's start (us), for the tick hooks

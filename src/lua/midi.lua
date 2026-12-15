@@ -78,7 +78,7 @@ local targets = require "targets"
 M.Control, M.CCTargets = targets.Control, targets.Controls
 local C = M.Control
 local md_tg_control = N.md_tg_control
-local maplong = targets.maplong
+local spread = targets.spread
 
 local log = require("util").logger("midi")
 
@@ -231,7 +231,7 @@ M.set_cc(require("config").default("midi.cc"))
 -- channel. [pp] = an engine parameter's name (synth.param: the value as
 -- the engine takes it), or function(tg, value)
 local function sens(name)		-- 0..15 to 0..99
-	return function(tg, v) S.param(tg, name, floor(v * 99 / 15)) end
+	return function(tg, v) S.param(tg, name, spread(v, 0, 15, 0, 99)) end
 end
 local function moves(controller)	-- bits: 1 pitch, 2 amplitude, 4 EG bias
 	return function(tg, v)
@@ -262,7 +262,7 @@ M.tx816 = {
 		S.param(tg, "volume", a == 0 and 1 or rshift(127, 7 - a))
 	end,
 	[64] = function(tg, v)	-- master tuning (the TX816 has -75..75 cents)
-		S.param(tg, "detune", maplong(v, 1, 127, -37, 37))
+		S.param(tg, "detune", spread(v, 1, 127, -37, 37))
 	end,
 }
 

@@ -66,12 +66,12 @@ local md_tg_control = N.md_tg_control
 
 local function S() return require "synth" end	-- (synth.lua requires midi.lua, which requires this)
 
--- C's maplong (integer division truncates toward zero)
-local function maplong(x, in_min, in_max, out_min, out_max)
-	local q = (x - in_min) * (out_max - out_min) / (in_max - in_min)
-	return (q < 0 and -floor(-q) or floor(q)) + out_min
+-- x from in_lo..in_hi spread over lo..hi, to the nearest whole number
+-- (a CC's 0-127 to a parameter's range: the ends meet the ends)
+local function spread(x, in_lo, in_hi, lo, hi)
+	return floor(lo + (x - in_lo) * (hi - lo) / (in_hi - in_lo) + 0.5)
 end
-M.maplong = maplong
+M.spread = spread
 
 -- The handlers get more arguments than the C functions take (an error for
 -- the FFI): these take just (tg, value)
@@ -107,13 +107,13 @@ M.Controls = {
 	sostenuto = switch(control(C.sostenuto)),
 	hold = switch(control(C.hold)),
 	detune = function(tg, v)	-- 0 is none; 1..127 is -99..99 cents
-		local detune = require("perf").by_path.detune	-- (its range)
-		S().param(tg, "detune", v == 0 and 0 or maplong(v, 1, 127, detune.min, detune.max))
+		local detune = require("perffile").by_path.detune	-- (its range)
+		S().param(tg, "detune", v == 0 and 0 or spread(v, 1, 127, detune.min, detune.max))
 	end,
 }
 
 -- A value from a CC's 0-127, for a row of a schema ({ path, kind, default,
--- min, max, choices }: perf.lua's, configschema.lua's): a number scaled to
+-- min, max, choices }: perffile.lua's, configschema.lua's): a number scaled to
 -- its range, a switch on from 64, a choice or a channel spread over the
 -- values; nil if a CC cannot give it one
 local function from_cc(row)
@@ -128,7 +128,7 @@ local function from_cc(row)
 		return function(v) return list[floor(v * #list / 128) + 1] end
 	elseif (kind == "number" or kind == "voice") and row.min and row.max then
 		local lo, hi = row.min, row.max
-		return function(v) return maplong(v, 0, 127, lo, hi) end
+		return function(v) return spread(v, 0, 127, lo, hi) end
 	elseif kind == "real" and row.min and row.max then
 		local lo, hi = row.min, row.max
 		return function(v) return lo + v * (hi - lo) / 127 end
@@ -154,8 +154,8 @@ end
 local Kinds = {}
 
 function Kinds.setting(name)		-- a TG setting of the performance file
-	local row = require("perf").by_path[name]
-	for _, r in ipairs(require("perf").tg_schema) do
+	local row = require("perffile").by_path[name]
+	for _, r in ipairs(require("perffile").tg_schema) do
 		if r == row then
 			local numeric = row[2] == "number" or row[2] == "real"
 			return { kind = "setting", row = row, per_tg = true, from_cc = from_cc(row),
@@ -194,7 +194,7 @@ function Kinds.engine(name)
 		op = tonumber(op)
 		local c = curve_of(name, 1)
 		return { kind = "engine", per_tg = true, min = -99, max = 99, whole = true, curve = c,
-			 from_cc = function(v) return floor(-99 + v * 198 / 127 + 0.5) end,
+			 from_cc = function(v) return spread(v, 0, 127, -99, 99) end,
 			 get = function(tg) return curve_value(c.id, tg, true) end,
 			 set = function(tg, v)
 				if type(v) ~= "number" then return nil, name .. ": a number" end
@@ -233,7 +233,7 @@ function Kinds.voice(name)		-- a parameter of the TG's voice
 	if not op then return nil end
 	local hi = require("voices").field_max(f)
 	return { kind = "voice", per_tg = true, min = 0, max = hi, whole = true,
-		 from_cc = function(v) return maplong(v, 0, 127, 0, hi) end,
+		 from_cc = function(v) return spread(v, 0, 127, 0, hi) end,
 		 get = function(tg) return S().voice_get(tg, path) end,
 		 set = function(tg, v)
 			if type(v) ~= "number" then return nil, name .. ": a number" end
@@ -327,7 +327,7 @@ local function setting_cc(t)
 		return function(tg, v) set(tg, v) end
 	elseif row[2] == "number" then
 		local lo, hi = row.min, row.max
-		return function(tg, v) set(tg, maplong(v, 0, 127, lo, hi)) end
+		return function(tg, v) set(tg, spread(v, 0, 127, lo, hi)) end
 	end
 end
 

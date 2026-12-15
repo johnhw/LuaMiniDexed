@@ -1,6 +1,6 @@
 -- export-schema.lua: writes MiniDexed's settings schema
 -- (src/lua/configschema.lua) and the performance file's TG settings
--- (src/lua/perf.lua, tg_schema) as JSON, for tools/ini2lua.py, which
+-- (src/lua/perffile.lua, tg_schema) as JSON, for tools/ini2lua.py, which
 -- reads tools/schema.json rather than the Lua source.
 --
 -- Usage: luajit tools/export-schema.lua [REPO] > tools/schema.json
@@ -8,9 +8,9 @@
 
 local repo = arg[1] or "."
 package.path = repo .. "/src/lua/?.lua"
-package.preload.lfs = function() return {} end		-- (perf.lua's, unused here)
+package.preload.lfs = function() return {} end		-- (perffile.lua's, unused here)
 local settings = require "configschema"
-local perf = require "perf"
+local perf = require "perffile"
 
 local function is_list(t)
 	local n = #t

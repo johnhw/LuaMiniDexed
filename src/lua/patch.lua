@@ -127,7 +127,6 @@ end
 
 local ExtSize = voices.ExtSize
 local EgShiftDB = { [0] = 96, 48, 24, 12 }
-local SystemName = { [1] = "ratio", [2] = "fixed" }
 local ExtKeys = { wave = true, amount_velocity = true, tx81z = true, eg_shift = true }
 
 -- One operator's extension (ExtSize bytes at p) as a table of the fields
@@ -147,10 +146,11 @@ function M.op_ext_to_table(p)
 		o[prm.name] = math.max(prm.min or 0, math.min(prm.max, v))
 	end
 	if p[voices.ExtAmountVelocity] ~= 0 then o.amount_velocity = p[voices.ExtAmountVelocity]; any = true end
+	local tx81z = require "tx81z"
 	local system = p[voices.ExtFreqSystem]
-	if system ~= 0 then
-		o.tx81z = { mode = SystemName[system], coarse = p[voices.ExtCoarse], fine = p[voices.ExtFine] }
-		if system == 2 then o.tx81z.range = p[voices.ExtRange] end
+	if system ~= tx81z.System.dx7 then
+		o.tx81z = { mode = tx81z.SystemName[system], coarse = p[voices.ExtCoarse], fine = p[voices.ExtFine] }
+		if system == tx81z.System.fixed then o.tx81z.range = p[voices.ExtRange] end
 		any = true
 	end
 	if p[voices.ExtEgShift] ~= 0 then o.eg_shift = EgShiftDB[p[voices.ExtEgShift]]; any = true end
@@ -214,7 +214,7 @@ function M.op_ext_from_table(o, p, what, strict)
 	if tx ~= nil then
 		if type(tx) ~= "table" then return nil, what .. "tx81z: a table" end
 		local mode = tx.mode or "ratio"
-		local system = mode == "ratio" and 1 or mode == "fixed" and 2 or nil
+		local system = mode ~= "dx7" and require("tx81z").System[mode] or nil
 		if not system then return nil, ("%stx81z.mode: %s is not ratio or fixed"):format(what, tostring(mode)) end
 		p[voices.ExtFreqSystem] = system
 		for _, f in ipairs { { "coarse", voices.ExtCoarse, 63 }, { "fine", voices.ExtFine, 15 },
@@ -242,18 +242,6 @@ function M.op_ext_from_table(o, p, what, strict)
 	return true
 end
 
--- The DX7 mode, coarse and fine nearest an extension's TX81Z frequency
--- (ExtSize bytes at p), or nil if it has none
-function M.nearest_dx7(p)
-	local waves = require "waves"
-	local system = p[voices.ExtFreqSystem]
-	local coarse, fine = p[voices.ExtCoarse], p[voices.ExtFine]
-	if system == 1 then
-		return waves.nearest_dx7(0, waves.tx81z_ratio(coarse, fine))
-	elseif system == 2 then
-		return waves.nearest_dx7(1, waves.tx81z_hz(coarse, fine, p[voices.ExtRange]))
-	end
-end
 
 function M.ops_from_ext(ext)
 	local ops = {}
@@ -355,7 +343,7 @@ function M.from_table(t)
 			ok, err = M.op_ext_from_table(o, p, what)
 			if not ok then return nil, err end
 			for i = 0, ExtSize - 1 do if p[i] ~= 0 then has_ext = true end end
-			local mode, c, f = M.nearest_dx7(p)
+			local mode, c, f = require("tx81z").dx7_of(p)
 			if mode then v[base + 17], v[base + 18], v[base + 19] = mode, c, f end
 		end
 	end

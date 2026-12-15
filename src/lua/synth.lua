@@ -33,7 +33,7 @@ local Omni, Disabled = channels.Omni, channels.Disabled
 -- defaults below: the engine's controllers as the stored parameters say
 -- (each modulation source's range and what it moves: perf.Controllers)
 M.BootParams = { "pitch_bend.range", "pitch_bend.step" }
-for _, c in ipairs(require("perf").Controllers) do
+for _, c in ipairs(require("perffile").Controllers) do
 	for _, part in ipairs { "range", "pitch", "amplitude", "eg_bias" } do
 		M.BootParams[#M.BootParams + 1] = c .. "." .. part
 	end
@@ -66,13 +66,8 @@ local dump_buf = ffi.new("uint8_t[163]")
 local clamp = require("util").clamp
 local set_compressor		-- (below)
 
-local function int(v)			-- as passed to an int parameter
-	v = tonumber(v) or 0
-	return v >= 0 and math.floor(v) or -math.floor(-v)
-end
-
-local function u8(v)			-- cast to uint8_t
-	return band(int(v), 255)
+local function whole(v)			-- the nearest whole number (0 if not a number)
+	return math.floor((tonumber(v) or 0) + 0.5)
 end
 
 ---------------------------------------------------------------------------
@@ -156,15 +151,16 @@ do
 		if def.setting then
 			M.Initial[name] = def.default
 			setters[name] = function(tg, v)
+				v = whole(v)
 				set(tg, p, v)
 				local s = state(tg)
 				if s then
-					s[name] = clamp(int(v), lo, hi)
+					s[name] = clamp(v, lo, hi)
 					changed()
 				end
 			end
 		else
-			setters[name] = function(tg, v) set(tg, p, v) end
+			setters[name] = function(tg, v) set(tg, p, whole(v)) end
 		end
 		id = id + 1
 	end
@@ -254,22 +250,23 @@ end
 
 -- The operator mask (bit 0: OP1)
 function M.op_mask(tg, mask)
+	mask = clamp(whole(mask), 0, 63)
 	N.md_op_mask(tg, mask)
 	local s = state(tg)
-	if s then s.op_mask = u8(mask) end
+	if s then s.op_mask = mask end
 end
 
 -- An operator's extension (voices.ExtFields: ExtSize bytes) set in the
 -- engine, and its table if its wave is a table wave (waves.assign). On
 -- the TX81Z's frequencies, the voice's own mode, coarse and
--- fine are set to the DX7's nearest (waves.nearest_dx7), so the voice
+-- fine are set to the DX7's nearest (tx81z.dx7_of), so the voice
 -- plays near its pitch without its extension (a .syx, a DX7 dump).
 local ExtSize = voices.ExtSize
 local function op_ext_set(tg, op, bytes)
 	N.md_op_ext(tg, op, bytes)
 	N.md_op_ext_get(tg, op, op_buf)			-- (as the engine keeps it)
 	require("waves").assign(tg, op, op_buf)		-- (a table wave's table)
-	local mode, c, f = require("patch").nearest_dx7(op_buf)
+	local mode, c, f = require("tx81z").dx7_of(op_buf)
 	if not mode then return end
 	local base = (6 - op) * OpSize
 	write_buf[0], write_buf[1], write_buf[2] = mode, c, f
@@ -330,7 +327,7 @@ function M.set_wave(tg, op, wave, params)
 	op_buf[voices.ExtWave] = w.id
 	for _, p in ipairs(w.params) do
 		local v = tonumber(params[p.name]) or p.default
-		op_buf[p.slot == 1 and voices.ExtP1 or voices.ExtP2] = clamp(int(v), p.min or 0, p.max)
+		op_buf[p.slot == 1 and voices.ExtP1 or voices.ExtP2] = clamp(whole(v), p.min or 0, p.max)
 	end
 	op_ext_set(tg, op, op_buf)
 	return true
@@ -392,7 +389,7 @@ end
 function M.voice_set(tg, path, value)
 	local s, op, f = state(tg), M.voice_field(path)
 	if not s or not op then return end
-	value = clamp(int(value), 0, voices.field_max(f))	-- (held to its range)
+	value = clamp(whole(value), 0, voices.field_max(f))	-- (held to its range)
 	if f.ext then
 		trace.write("synth", "voice_set tg=%d op=%d ext=%d v=%d", tg, op, f[2], value)
 		N.md_op_ext_get(tg, op, op_buf)
@@ -486,9 +483,10 @@ end
 -- value), if set, is told the value kept (the menus show it).
 function M.sysex_voice_data(tg, offset, value)
 	if not state(tg) then return end
-	trace.write("synth", "voice_data tg=%d n=%d v=%d", tg, u8(offset), u8(value))
+	offset, value = whole(offset), band(whole(value), 0x7F)	-- (a SysEx byte)
+	trace.write("synth", "voice_data tg=%d n=%d v=%d", tg, offset, value)
 	if offset >= 0 and offset <= OpsOn then
-		write_byte(tg, offset, band(u8(value), 0x7F))
+		write_byte(tg, offset, value)
 		if M.on_voice_edit then M.on_voice_edit(tg, offset, voice_of(tg)[offset]) end
 	end
 	changed()
@@ -621,8 +619,8 @@ end
 
 -- A TG's voice bank: only a bank that is loaded
 local function bank_select(tg, bank)
-	trace.write("synth", "bank tg=%d bank=%d", tg, int(bank))
-	bank = clamp(int(bank), 1, voices.MaxBank)
+	trace.write("synth", "bank tg=%d bank=%d", tg, whole(bank))
+	bank = clamp(whole(bank), 1, voices.MaxBank)
 	local s = state(tg)
 	if not s then return end
 	if voices.is_valid(banks, bank) then
@@ -636,15 +634,15 @@ end
 local function bank_msb(tg, msb)
 	local s = state(tg)
 	if not s then return end
-	trace.write("synth", "bank_msb tg=%d msb=%d", tg, int(msb))
-	s.bank_msb = clamp(int(msb), 0, 127)
+	trace.write("synth", "bank_msb tg=%d msb=%d", tg, whole(msb))
+	s.bank_msb = clamp(whole(msb), 0, 127)
 end
 
 local function bank_lsb(tg, lsb)
 	local s = state(tg)
 	if not s then return end
-	trace.write("synth", "bank_lsb tg=%d lsb=%d", tg, int(lsb))
-	bank_select(tg, lshift(s.bank_msb, 7) + clamp(int(lsb), 0, 127) + 1)
+	trace.write("synth", "bank_lsb tg=%d lsb=%d", tg, whole(lsb))
+	bank_select(tg, lshift(s.bank_msb, 7) + clamp(whole(lsb), 0, 127) + 1)
 end
 
 -- A voice (1-32) of the TG's bank, or of a bank after it
@@ -672,8 +670,8 @@ end
 -- MIDI program change (0-127): with midi.expand_pc_across_banks, programs
 -- 32..127 are the voices of the next three banks (the TG's bank stays)
 local function program_change(tg, program)
-	trace.write("synth", "program tg=%d pgm=%d", tg, int(program))
-	program = int(program)
+	trace.write("synth", "program tg=%d pgm=%d", tg, whole(program))
+	program = whole(program)
 	local offset = 0
 	if expand_pc then
 		program = clamp(program, 0, 127)
@@ -691,8 +689,8 @@ M.program_change = program_change
 -- A TG's voice: n (1-32) of its bank (a performance file's voice)
 function M.voice_select(tg, n)
 	if not tgs[tg] then return end
-	trace.write("synth", "voice tg=%d voice=%d", tg, int(n))
-	voice_select(tg, clamp(int(n), 1, voices.PerBank))
+	trace.write("synth", "voice tg=%d voice=%d", tg, whole(n))
+	voice_select(tg, clamp(whole(n), 1, voices.PerBank))
 end
 
 -- The name of voice n (1-32) of a bank, as the bank has it
@@ -776,7 +774,7 @@ function M.note_limits(tg, low, high, shift)
 	-- SetNoteLimits stores for inactive TGs too
 	local s = tgs[tg]
 	if s then
-		s.note_low, s.note_high, s.note_shift = int(low), int(high), int(shift)
+		s.note_low, s.note_high, s.note_shift = whole(low), whole(high), whole(shift)
 	end
 end
 
@@ -787,8 +785,8 @@ end
 function M.note_filter(tg, every, offset)
 	local s = tgs[tg]
 	if not s then return end
-	every = clamp(int(every), 1, 12)
-	offset = clamp(int(offset), 0, every - 1)
+	every = clamp(whole(every), 1, 12)
+	offset = clamp(whole(offset), 0, every - 1)
 	if s.note_every ~= every or s.note_offset ~= offset then
 		trace.write("synth", "note_filter tg=%d every=%d offset=%d", tg, every, offset)
 	end
@@ -803,17 +801,17 @@ end
 -- ...), get = fn(tg, state) -> value, ... }. A setting with an engine
 -- parameter of its name (core/tgparam.h) is bound to it; the others are
 -- bound here (Special), and a binding of several settings sets them
--- together. A setting's range is perf.lua's; the engine parameter's is
+-- together. A setting's range is perffile.lua's; the engine parameter's is
 -- what the engine takes, and the setting's must be in it (checked here,
 -- once).
 
-local perf = require "perf"
+local perf = require "perffile"
 for _, row in ipairs(perf.tg_schema) do
 	local info = M.params[row[1]]
 	if info then
 		local lo, hi = row.min or 0, row.max or (row.choices and #row.choices - 1) or 1
 		assert(info.min <= lo and hi <= info.max,
-			("perf.lua: %s: range %s..%s, outside the engine's %d..%d"):format(row[1],
+			("perffile.lua: %s: range %s..%s, outside the engine's %d..%d"):format(row[1],
 			tostring(lo), tostring(hi), info.min, info.max))
 	end
 end

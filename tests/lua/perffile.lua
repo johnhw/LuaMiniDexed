@@ -1,4 +1,4 @@
--- Test of lua/perf.lua. Run with the console command "test perf".
+-- Test of lua/perffile.lua. Run with the console command "test perffile".
 --
 -- 1. Loading: every performance file on the SD card (SD:/performance.lua,
 --    SD:/performance/*/*.lua, SD:/test/perf/*.lua) is loaded, and the
@@ -11,7 +11,7 @@
 -- by tools/ini2lua.py; tests/host/perf-equiv.sh checks that the
 -- conversions give the settings the old loader gave the ini files.
 local native = require "native"
-local perf = require "perf"
+local perf = require "perffile"
 local lfs = require "lfs"
 local hash = require "tests.hash"
 

@@ -164,7 +164,7 @@ Each tool has its usage at the top of the file.
     the Pi 4's default is 16.
   - **Pass:** every hash matches, except where the Pi 4 differs from QEMU's Pi 3 by
     design. Its maximum of 32 TGs and 32 voices changes the hashes of `config`,
-    `configlua`, `patch`, `perf` (it saves each performance at both TG counts) and
+    `configlua`, `patch`, `perffile` (it saves each performance at both TG counts) and
     `voiceguard`. With the card's own voice banks (not `-t`'s), `voices` differs too.
     These tests should still report no failed checks.
 - **MIDI fuzz:** `tests/hw/midifuzz.py -t SECONDS` sends random and malformed MIDI to

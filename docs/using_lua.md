@@ -370,7 +370,12 @@ synth.voice_set(1, "op4.eg_shift", 2)          -- OP4's envelope within its top 
                                                -- (0: off; 1, 2, 3: 48, 24, 12 dB)
 synth.voice_set(1, "op1.tx81z.mode", 1)        -- 1: the TX81Z's 64 ratios, 2: its fixed
 synth.voice_set(1, "op1.tx81z.coarse", 9)      -- frequencies (0: the DX7's own)
+print(require("tx81z").frequency(1, 9, 0))     -- the ratio that gives (2.83)
 ```
+
+`synth.voice_get` and `voice_set` reach a wave's parameters as `"op2.p1"` and `"op2.p2"`
+(the raw values; `synth.wave` and `synth.set_wave` use their names). `"op2.amount"` is
+the modulation target below, not the stored amount.
 
 In a voice table, an operator has the same fields: `ops[2] = { wave = "odd", amount =
 40, ... }`. The comments at the top of `lua/patch.lua` list them. The Edit Voice menu has
@@ -667,7 +672,7 @@ end)
 `perf` has the file's own form, with every setting present and valid. Each `perf.tg[tg]`
 has the fields of a TG in the file (`volume`, `channel` as 1-16, `"omni"` or `"off"`,
 `pitch_bend = { range, step }`...), and `perf.effects` and `perf.midi_thru` are as in
-the file. The full list is `M.tg_schema` in `src/lua/perf.lua`, also shown in
+the file. The full list is `M.tg_schema` in `src/lua/perffile.lua`, also shown in
 [configuring.md](configuring.md).
 
 `performance.applied` runs once the performance is in place. Use it to adjust the live
@@ -762,7 +767,7 @@ Pass `format = function(v) return v .. " ms" end` to change how the value is sho
 `menu.message("Echo", "Repeats", "4")` shows a short message, then puts the screen back.
 
 To rework the menus as a whole (reorder, rename, drop items, change a value's range or
-how it shows), copy `src/lua/menus.lua` to `SD:/lua/menus.lua` and edit it there. It
+how it shows), copy `src/lua/menu/layout.lua` to `SD:/lua/menu/layout.lua` and edit it there. It
 holds only the menus' data: the layout (`build`), the ranges (`TGParameters` and the
 rest) and the formats. The handlers and navigation stay in `menu.lua`.
 

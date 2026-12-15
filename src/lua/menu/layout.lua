@@ -1,8 +1,11 @@
--- menus.lua: the menus' data, apart from menu.lua's engine: how values
+-- menu/layout.lua: the menus' data, apart from menu.lua's engine: how values
 -- show, the range of each editable value, and the menus themselves
--- (M.build). The voice parameters are voices.lua's fields. A card's SD:/lua/menus.lua replaces
+-- (M.build). The voice parameters are voices.lua's fields. A card's SD:/lua/menu/layout.lua replaces
 -- this file: change it there to reorder, rename or leave out items without
 -- copying the engine (scripts can also add items: the menu.build hook).
+--
+-- A format is fn(value [, get]) -> the text shown: get(name), for an
+-- operator's, gives its other parameters (the frequency's formats).
 --
 -- An item is { name = "Volume", handler = H.tg, param = "volume" }: the
 -- handlers are menu.lua's (menu.handlers); a submenu's handler is H.menu,
@@ -105,6 +108,31 @@ M.Format = {
 }
 local F = M.Format
 
+-- An operator's frequency (a format of coarse and fine: get(name) gives
+-- the operator's other parameters): its ratio, or its fixed frequency
+local FixedMultiplier = { [0] = 1, 10, 100, 1000 }
+function F.op_coarse(v, get)
+	if get("mode") == 0 then return v == 0 and "0.50" or v .. ".00" end
+	return tostring(FixedMultiplier[v % 4])
+end
+function F.op_fine(v, get)			-- (a half rounds up: 0.605 is 0.61)
+	local coarse = get("coarse")
+	if get("mode") == 0 then
+		return ("%.2f"):format((coarse == 0 and 0.5 or coarse) * (1 + v / 100) + 1e-9)
+	end
+	return ("%.3fHz"):format(FixedMultiplier[coarse % 4] * 1.023293 ^ v + 1e-9)
+end
+-- The TX81Z's (tx81z.lua), as its system is set: a ratio unless fixed
+local function tx81z_text(get)
+	local tx81z = require "tx81z"
+	local fixed = get("tx81z.mode") == tx81z.System.fixed
+	local x = tx81z.frequency(fixed and tx81z.System.fixed or tx81z.System.ratio,
+				  get("tx81z.coarse"), get("tx81z.fine"), get("tx81z.range"))
+	return fixed and ("%dHz"):format(x) or ("%.2f"):format(x)
+end
+function F.tx81z_freq(_, get) return tx81z_text(get) end
+function F.tx81z_range(v, get) return v .. " " .. tx81z_text(get) end
+
 -- { min, max, step, format, to_number, from_number }: an editable value.
 -- The menus step a number from min to max; a value that is not a number
 -- (a channel's "omni", a switch's true) has to_number(value) and
@@ -125,7 +153,7 @@ function M.from_number(p, n)		-- (not "and/or": a switch's value can be false)
 	return n
 end
 
-local perf = require "perf"
+local perf = require "perffile"
 local function channel_range()
 	local p = range(1, #channels.All, 1, F.midi_channel)
 	p.to_number = function(v) return perf.to_number("channel", v) end
@@ -140,7 +168,7 @@ M.SettingParameters = {
 }
 
 -- The TG parameters, by their path in a performance file: the range is
--- the TG setting's (lua/perf.lua: a switch is 0-1, a choice 0 to the
+-- the TG setting's (lua/perffile.lua: a switch is 0-1, a choice 0 to the
 -- last); here only how they step and show ({ step, format }: by 1, as a
 -- number, a switch as on/off, unless TGLook says)
 M.TGParameters = {

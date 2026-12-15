@@ -1,4 +1,4 @@
--- perf.lua: performance files and performance banks.
+-- perffile.lua: performance files and performance banks.
 --
 -- A performance is a Lua file (datafile.lua) with settings for each tone
 -- generator (TG) and the effects:

@@ -9,12 +9,12 @@
 -- scan, one piece of a file), so MIDI is handled between the steps
 -- (events.drain() comes first in main.tick()).
 --
--- Files are read and written with perf.lua. After any load, if no TG has
+-- Files are read and written with perffile.lua. After any load, if no TG has
 -- a MIDI channel, TG 1 is set to omni, so that something plays.
 
 local native = require "native"
 local trace = require "trace"
-local perf = require "perf"
+local perf = require "perffile"
 local lfs = require "lfs"
 local hooks = require "hooks"
 

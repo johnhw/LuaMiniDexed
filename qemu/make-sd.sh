@@ -80,11 +80,11 @@ cp -r "$OUT/perftests/test/perf" "$OUT/test/"
 mcopy -s -i "$MT" "$OUT/test" ::/	# config and performance test cases
 SOUNDPLANTAGE=${SOUNDPLANTAGE:-$HOME/build/Soundplantage}
 if [ -d "$SOUNDPLANTAGE/performance" ]; then
-	# converted to Lua once (again when the porting script or perf.lua
+	# converted to Lua once (again when the porting script or perffile.lua
 	# changes)
 	SP=$OUT/soundplantage
 	if [ ! -f "$SP/.stamp" ] || [ "$REPO/tools/ini2lua.py" -nt "$SP/.stamp" ] \
-	   || [ "$REPO/src/lua/perf.lua" -nt "$SP/.stamp" ]; then
+	   || [ "$REPO/src/lua/perffile.lua" -nt "$SP/.stamp" ]; then
 		rm -rf "$SP" && cp -r "$SOUNDPLANTAGE/performance" "$SP"
 		python3 "$REPO/tools/ini2lua.py" performance "$SP" >/dev/null
 		find "$SP" -type f ! -name '*.lua' -delete

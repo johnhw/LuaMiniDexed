@@ -121,8 +121,9 @@ M.OpFields = {
 	{ "level", 16, "Output Level", random = { 60, 99 } },
 	{ "mode", 17, "Osc Mode", kind = "mode", format = "osc_mode",
 	  random = function(r) return r(1, 10) == 1 and 1 or 0 end },		-- mostly ratio
-	{ "coarse", 18, "Freq Coarse", random = { 0, 8 } },
-	{ "fine", 19, "Freq Fine", random = function(r) return r(1, 4) == 1 and r(0, 99) or 0 end },
+	{ "coarse", 18, "Freq Coarse", format = "op_coarse", random = { 0, 8 } },
+	{ "fine", 19, "Freq Fine", format = "op_fine",
+	  random = function(r) return r(1, 4) == 1 and r(0, 99) or 0 end },
 	{ "detune", 20, "Osc Detune", kind = "detune", format = "detune", random = { 4, 10 } },
 	{ "on", M.OpEnable, "Enable", kind = "on", format = "on_off", random = 1 },
 }
@@ -157,14 +158,13 @@ M.ExtSize = 9
 M.ExtVersion = 1		-- the format (SysEx and files say which)
 M.ExtFields = {
 	{ "wave", 0, "Wave", format = "op_wave" },
-	{ "p1", 1, "Wave P1" },			-- the wave's parameters (waves.lua)
-	{ "p2", 2, "Wave P2" },
-	{ "amount", 1, "Amount" },		-- (p1, the blends' name for it)
+	{ "p1", 1, "Wave P1" },			-- the wave's parameters (waves.lua: they
+	{ "p2", 2, "Wave P2" },			-- have names, as voice tables give them)
 	{ "amount_velocity", 3, "Amt Vel Sens" },
 	{ "tx81z.mode", 4, "Freq System", format = "freq_system" },
-	{ "tx81z.coarse", 5, "TX Coarse" },
-	{ "tx81z.fine", 6, "TX Fine" },
-	{ "tx81z.range", 7, "TX Range" },
+	{ "tx81z.coarse", 5, "TX Coarse", format = "tx81z_freq" },
+	{ "tx81z.fine", 6, "TX Fine", format = "tx81z_freq" },
+	{ "tx81z.range", 7, "TX Range", format = "tx81z_range" },
 	{ "eg_shift", 8, "EG Shift", format = "eg_shift" },
 }
 -- The extension's fields by offset

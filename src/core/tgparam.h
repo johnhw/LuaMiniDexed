@@ -20,11 +20,11 @@
 // The parameters of a tone generator (TG): one row each. CMiniDexed::
 // SetTGParam clamps a value to the row's range, traces it ("<name> tg=N
 // v=V"), stores it and applies it to the engine (CMiniDexed::ApplyTGParam).
-// A name is the setting's path in a performance file (lua/perf.lua), so
+// A name is the setting's path in a performance file (lua/perffile.lua), so
 // Lua (md_tg_param_info) binds each setting to its row by name: a setting
 // with no row of its name is bound by hand in lua/synth.lua. The range is
 // what the engine takes and the default the TG's state until Lua sets it:
-// a setting's own range and default are perf.lua's, which synth.lua checks
+// a setting's own range and default are perffile.lua's, which synth.lua checks
 // are in this range.
 //
 // X (Id, name, min, max, default, setting, curve target, curve scale)

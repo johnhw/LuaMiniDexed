@@ -10,7 +10,7 @@ local ffi = require "ffi"
 local N = require "native"
 local patch = require "patch"
 local synth = require "synth"
-local perf = require "perf"
+local perf = require "perffile"
 local hash = require "tests.hash"
 
 local M = {}

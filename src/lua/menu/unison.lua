@@ -8,12 +8,12 @@ M.Voices = 8		-- the most TGs one unison takes
 function M.install(H, E)
 	local ffi = require "ffi"
 	local N = require "native"
-	local TGRows = require("perf").by_path
+	local TGRows = require("perffile").by_path
 	local s, S, flush = E.s, E.S, E.flush
 	local display, item_name, this_tg, tg_shortcut, edit = E.display, E.item_name, E.tg, E.tg_shortcut, E.edit
 	-- Unison: the TG and the next ones (voices in all) play its voice, each
 	-- detuned and panned a step further apart. [param] = { key, min, max }:
-	-- the detune and spread go to the TG settings' most (lua/perf.lua)
+	-- the detune and spread go to the TG settings' most (lua/perffile.lua)
 	local UnisonItems = {
 		voices = { "voices", 1 }, detune = { "detune", 0, TGRows.detune.max },
 		spread = { "spread", 0, TGRows.pan.max },

@@ -1,4 +1,4 @@
--- Test of the performance file format (lua/perf.lua). Run with the
+-- Test of the performance file format (lua/perffile.lua). Run with the
 -- console command "test perflua".
 --
 -- Parses hand-written performance files and checks the settings, the
@@ -6,7 +6,7 @@
 -- the same, scripts' data included. Each check logs a line only if it
 -- fails; the hash covers every check's name and result.
 
-local perf = require "perf"
+local perf = require "perffile"
 local hash = require "tests.hash"
 
 local M = {}

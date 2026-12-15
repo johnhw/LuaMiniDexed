@@ -79,7 +79,7 @@ out empty. Anything you put in it takes over from what is built in.
                               usual way to add things.
    SD:/lua/startup.lua        run once, before anything else starts
    SD:/lua/NAME.lua           a copy of a built-in module, edited: it replaces
-                              that module (e.g. menus.lua for the menu layout)
+                              that module (e.g. menu/layout.lua for the menu layout)
 
 To change a built-in module:
 

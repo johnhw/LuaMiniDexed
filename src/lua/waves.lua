@@ -1,5 +1,5 @@
--- waves.lua: the operators' waves, and the TX81Z's frequencies
--- (notes/waveforms-plan.md).
+-- waves.lua: the operators' waves (notes/waveforms-plan.md). The TX81Z's
+-- frequencies are tx81z.lua's.
 --
 -- An operator's wave is kept in its extension (voices.ExtFields) as an id;
 -- Lua files name it ("W5"). Each wave has an id that is never reused,
@@ -297,59 +297,6 @@ function M.param_names()
 		for _, p in ipairs(w.params) do out[p.name] = true end
 	end
 	return out
-end
-
----------------------------------------------------------------------------
--- The TX81Z's frequencies (as Synth_Dexed's tx81z_freq computes them:
--- src/patches/synth-dexed-tx81z.diff). Coarse c (0-63) is a multiple
--- (Mul[c], 0 meaning 0.5) times the YM2151's detune 2 (DT2[c]: 0, +600,
--- +781, +950 cents); FINE (0-15) adds sixteenths, 0-7 for the 0.5s.
-
-M.Mul = { [0] = 0,0,0,0,1,1,1,1,2,2,3,2,2,4,3,3,5,3,4,6,4,4,7,5,5,8,6,5,9,6,7,10,6,7,
-	11,8,12,7,8,9,13,8,14,9,10,15,11,9,10,12,11,10,13,12,11,14,13,12,15,14,13,15,14,15 }
-M.DT2 = { [0] = 0,1,2,3,0,1,2,3,0,1,0,2,3,0,1,2,0,3,1,0,2,3,0,1,2,0,1,3,0,2,1,0,3,2,0,1,
-	0,3,2,1,0,3,0,2,1,0,1,3,2,1,2,3,1,2,3,1,2,3,1,2,3,2,3,3 }
-local DT2Cents = { [0] = 0, 600, 781, 950 }
-
-local function sixteenths(coarse, fine)
-	local m = M.Mul[coarse] or 0
-	if m == 0 then return 8 + math.min(fine, 7) end
-	return m * 16 + fine
-end
-
--- The ratio of coarse and FINE (0.50 to about 27.59; coarse alone to
--- about 25.97, the TX81Z's 25.95)
-function M.tx81z_ratio(coarse, fine)
-	return sixteenths(coarse, fine) / 16 * 2 ^ (DT2Cents[M.DT2[coarse] or 0] / 1200)
-end
-
--- The fixed frequency (Hz) of coarse, FINE and range (8 to 32640)
-function M.tx81z_hz(coarse, fine, range)
-	return sixteenths(coarse, fine) * 2 ^ range
-end
-
--- The DX7's mode, coarse and fine nearest a ratio (mode 0) or a fixed
--- frequency in Hz (mode 1): what a voice keeps in its 156 bytes for an
--- operator on the TX81Z's frequencies, so that it plays near its pitch
--- without its extension
-function M.nearest_dx7(mode, x)
-	if mode ~= 0 then			-- 10 ^ (coarse % 4 + fine / 100) Hz
-		local k = math.floor(math.log10(x) * 100 + 0.5)
-		k = math.max(0, math.min(399, k))
-		return mode, math.floor(k / 100), k % 100
-	end
-	-- (coarse 0: 0.5) x (1 + fine / 100): for each coarse, the fine
-	-- nearest in log, either side of x / coarse
-	local target, best, bc, bf = math.log(x), math.huge, 0, 0
-	for c = 0, 31 do
-		local base = c == 0 and 0.5 or c
-		local f0 = math.max(0, math.min(99, math.floor((x / base - 1) * 100)))
-		for f = f0, math.min(99, f0 + 1) do
-			local d = math.abs(math.log(base * (1 + f / 100)) - target)
-			if d < best then best, bc, bf = d, c, f end
-		end
-	end
-	return mode, bc, bf
 end
 
 local ok, hooks = pcall(require, "hooks")	-- (not on the host's tools)

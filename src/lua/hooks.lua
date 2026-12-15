@@ -64,7 +64,7 @@
 --       Adding a handler here rebuilds the menus.
 --   performance.load (perf, data)
 --       a performance file was read, before it is applied; perf may be
---       changed. data: the file's table (perf.lua), with what scripts
+--       changed. data: the file's table (perffile.lua), with what scripts
 --       saved in data.scripts (also perf.scripts).
 --   performance.applied (perf)
 --       a performance was applied

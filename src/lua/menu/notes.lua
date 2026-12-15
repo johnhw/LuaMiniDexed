@@ -16,8 +16,8 @@ function M.install(H, E)
 	local StepDown, StepUp, PressAndStepDown, PressAndStepUp = "down", "up", "press_down", "press_up"
 	-- Note limits and the note filter:
 	-- [param] = { the TG state's key, the performance file's path (the
-	-- range: lua/perf.lua), the format }
-	local TGRows = require("perf").by_path
+	-- range: lua/perffile.lua), the format }
+	local TGRows = require("perffile").by_path
 	local NoteItems = {
 		low = { "note_low", "note_low", F.note }, high = { "note_high", "note_high", F.note },
 		shift = { "note_shift", "note_shift", F.signed },

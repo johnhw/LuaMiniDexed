@@ -196,7 +196,7 @@ function M.run(log)
 	wait_ms(30)
 	check(N.md_curve_target(id, 0, 1) == 30 and N.md_curve_target(id, 0, 0) == 0,
 	      "the curve sets the offset (its setting: 0)")
-	check(synth.voice_get(1, "op3.amount") == 40, "the voice's amount unchanged")
+	check(synth.voice_get(1, "op3.p1") == 40, "the voice's amount unchanged")
 	curves.stop(slot)
 	check(N.md_curve_target(id, 0, 1) == 0, "stopped: the offset 0 again")
 	curves.release("test")

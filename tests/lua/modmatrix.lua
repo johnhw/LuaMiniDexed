@@ -16,7 +16,7 @@ local modmatrix = require "modmatrix"
 local curves = require "curves"
 local midi = require "midi"
 local hooks = require "hooks"
-local perf = require "perf"
+local perf = require "perffile"
 local hash = require "tests.hash"
 
 local M = {}

@@ -1,5 +1,5 @@
 -- kinds.lua: the kinds of value the settings (configschema.lua) and the
--- performance files (perf.lua) share, checked the same way. A row is
+-- performance files (perffile.lua) share, checked the same way. A row is
 -- { path, kind, default, min = , max = , choices = , channels = }.
 --
 --   kinds.check[kind](v, row)  the value (a number kept to min..max; a
@@ -8,7 +8,7 @@
 --   kinds.expect(row)          what the values may be, for a warning
 --                              (nil for a kind not here)
 --
--- config.lua and perf.lua add their own kinds to these.
+-- config.lua and perffile.lua add their own kinds to these.
 
 local M = {}
 

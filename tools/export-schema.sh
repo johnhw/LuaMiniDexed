@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Remakes tools/schema.json (the settings and TG schemas, for
-# tools/ini2lua.py) from src/lua/configschema.lua and src/lua/perf.lua, and
+# tools/ini2lua.py) from src/lua/configschema.lua and src/lua/perffile.lua, and
 # from it src/config/minidexed.lua (every setting with its default). Run
 # after changing a setting. Needs a host LuaJIT ($LUAJIT).
 #

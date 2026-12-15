@@ -453,6 +453,11 @@ unsigned md_op_ext_max (unsigned nField)
 	return Dexed::getOpExtMax ((uint8_t) (nField < 256 ? nField : 255));
 }
 
+double md_tx81z_freq (const uint8_t *pExt)
+{
+	return pExt != 0 ? tx81z_freq_value (pExt) : 0.0;
+}
+
 int md_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)
 {
 	return s_pSynth != 0 && s_pSynth->BuildWaveTable (nSlot, pAmps, pPhases, nCount) ? 1 : 0;

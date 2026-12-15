@@ -2,7 +2,7 @@
 #
 # Checks that tools/schema.json (what tools/ini2lua.py reads) and
 # src/config/minidexed.lua are what tools/export-schema.sh makes from
-# src/lua/configschema.lua and src/lua/perf.lua now. On the host, with the
+# src/lua/configschema.lua and src/lua/perffile.lua now. On the host, with the
 # host LuaJIT ($LUAJIT). Exit status 0 if they are.
 #
 # Usage: tests/host/schema.sh

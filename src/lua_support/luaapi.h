@@ -228,6 +228,9 @@ extern "C"
 	X (void, md_op_ext, (unsigned nTG, unsigned nOp, const uint8_t *pExt)) \
 	X (void, md_op_ext_get, (unsigned nTG, unsigned nOp, uint8_t *pExt)) \
 	X (unsigned, md_op_ext_max, (unsigned nField)) \
+	/* The frequency an extension's TX81Z system gives (the engine's tables): */ \
+	/* the ratio (system 1), Hz (2), 0 for the DX7's own (lua/tx81z.lua) */ \
+	X (double, md_tx81z_freq, (const uint8_t *pExt)) \
 	/* Added to an operator's amount (-99..99) in every note, as it plays */ \
 	X (void, md_op_amount_offset, (unsigned nTG, unsigned nOp, int nOffset)) \
 	/* The harmonic tables (lua/waves.lua keeps the cache): md_wave_table */ \

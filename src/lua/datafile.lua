@@ -1,5 +1,5 @@
 -- datafile.lua: Lua files that hold data, such as the settings
--- (minidexed.lua, config.lua) and the performances (perf.lua).
+-- (minidexed.lua, config.lua) and the performances (perffile.lua).
 --
 -- datafile.run(source, name, env, opts) runs the text of such a file in a
 -- sandbox: what the file assigns goes into env (its global table), and it

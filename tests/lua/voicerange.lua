@@ -106,7 +106,7 @@ function M.run(log)
 
 	-- Lua's limits are the engine's (voices.Max): patch tables and the menus
 	local patch = require "patch"
-	local menus = require "menus"
+	local menus = require "menu.layout"
 	local agree = true
 	for i = 0, voices.VoiceSize - 1 do
 		if voices.Max[i] ~= N.md_voice_byte_max(i) then agree = false end

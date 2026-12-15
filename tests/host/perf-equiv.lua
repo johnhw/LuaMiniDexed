@@ -12,7 +12,7 @@ package.loaded.perf, package.loaded.properties = nil, nil
 
 -- The new one
 package.path = repo .. "/src/lua/?.lua"
-local new = require "perf"
+local new = require "perffile"
 local datafile = require "datafile"
 
 local TGs = 16

@@ -42,7 +42,7 @@
 #
 # The layout and the comments of the settings file come from this
 # version's settings schema (src/lua/configschema.lua), those of a
-# performance from its TG settings (src/lua/perf.lua): both as
+# performance from its TG settings (src/lua/perffile.lua): both as
 # tools/export-schema.lua writes them to schema.json, next to this script.
 # A performance is written exactly as MiniDexed itself saves one.
 
@@ -368,7 +368,7 @@ def parse_lua_table(text):
 
 
 def parse_lua_value(text):
-    """A default in config.lua or perf.lua: a number, string, boolean or nil."""
+    """A default in config.lua or perffile.lua: a number, string, boolean or nil."""
     text = text.strip()
     if text == "nil":
         return None
@@ -884,14 +884,14 @@ def write_config(sections, entries, values, notes):
 
 
 # ---------------------------------------------------------------------------
-# Performances (performance.ini -> performance.lua): see perf.lua
+# Performances (performance.ini -> performance.lua): see perffile.lua
 
 MAX_TGS = 16
 
 
 @functools.lru_cache(maxsize=None)
 def perf_schema():
-    """perf.lua's TG settings, in its order: [{path, kind, default, min,
+    """perffile.lua's TG settings, in its order: [{path, kind, default, min,
     max, choices, doc}]."""
     out = []
     for row in schema()["tg"]:

@@ -10,9 +10,10 @@ local ffi = require "ffi"
 local N = require "native"
 local synth = require "synth"
 local patch = require "patch"
-local perf = require "perf"
+local perf = require "perffile"
 local performance = require "performance"
 local checkpoint = require "checkpoint"
+local tx81z = require "tx81z"
 local voices = require "voices"
 local waves = require "waves"
 local hash = require "tests.hash"
@@ -142,14 +143,14 @@ function M.run(log)
 	local worst_ratio, worst_hz = 0, 0
 	for c = 0, 63 do
 		for f = 0, 15 do
-			local r = waves.tx81z_ratio(c, f)
-			local _, dc, df = waves.nearest_dx7(0, r)
+			local r = tx81z.frequency(tx81z.System.ratio, c, f)
+			local _, dc, df = tx81z.nearest_dx7(0, r)
 			local dx = (dc == 0 and 0.5 or dc) * (1 + df / 100)
 			worst_ratio = math.max(worst_ratio, math.abs(math.log(dx / r)))
 			for range = 0, 7 do
-				local hz = waves.tx81z_hz(c, f, range)
+				local hz = tx81z.frequency(tx81z.System.fixed, c, f, range)
 				if hz <= 9772 then		-- (the DX7's highest)
-					local _, fc, ff = waves.nearest_dx7(1, hz)
+					local _, fc, ff = tx81z.nearest_dx7(1, hz)
 					worst_hz = math.max(worst_hz, math.abs(math.log(10 ^ (fc + ff / 100) / hz)))
 				end
 			end

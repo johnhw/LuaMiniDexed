@@ -39,10 +39,10 @@ local curves = require "curves"
 local M = {}
 
 -- In the order of the performance file and the menu: velocity, then the
--- controllers (lua/perf.lua), [name] = the engine's number of each
+-- controllers (lua/perffile.lua), [name] = the engine's number of each
 M.Sources = { "velocity" }
 local Engine = {}
-for i, c in ipairs(require("perf").Controllers) do
+for i, c in ipairs(require("perffile").Controllers) do
 	M.Sources[i + 1], Engine[c] = c, i - 1
 end
 

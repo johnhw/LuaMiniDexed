@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #
-# Generates performance test cases for tests/lua/perf.lua (the equivalence
-# test of lua/perf.lua against CPerformanceConfig):
+# Generates performance test cases for tests/lua/perffile.lua (the equivalence
+# test of lua/perffile.lua against CPerformanceConfig):
 #
 #   OUTDIR/test/perf/*.ini      single files: number formats, channels,
 #                               syntax errors, line ends, ...

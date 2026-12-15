@@ -536,7 +536,7 @@ diff -ruN a/src/dexed.h b/src/dexed.h
 diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
 --- a/src/dx7note.cpp
 +++ b/src/dx7note.cpp
-@@ -68,6 +68,63 @@
+@@ -68,6 +68,76 @@
    return tuning[lo];
  }
  
@@ -564,11 +564,24 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
 +  return (int32_t)floor(24204406.323123 * LOG_FUNC(x) + 0.5);  // (1 << 24) / log(2)
 +}
 +
++static int tx81z_sixteenths(const uint8_t *ext) {
++  int fine = ext[OP_EXT_TX_FINE] & 15;
++  int mul = tx81z_mul[ext[OP_EXT_TX_COARSE] & 63];
++  return mul == 0 ? 8 + std::min(fine, 7) : (mul << 4) + fine;
++}
++
++double tx81z_freq_value(const uint8_t *ext) {
++  int sixteenths = tx81z_sixteenths(ext);
++  switch (ext[OP_EXT_FREQ_SYSTEM]) {
++  case 1: return sixteenths / 16.0 * pow(2.0, tx81z_dt2_logfreq[tx81z_dt2[ext[OP_EXT_TX_COARSE] & 63]] / 16777216.0);
++  case 2: return (double)(sixteenths << (ext[OP_EXT_TX_RANGE] & 7));
++  default: return 0.0;
++  }
++}
++
 +int32_t tx81z_freq(int midinote, const uint8_t *ext, int detune, const Controllers *ctrls, int *mode) {
 +  int coarse = ext[OP_EXT_TX_COARSE] & 63;
-+  int fine = ext[OP_EXT_TX_FINE] & 15;
-+  int mul = tx81z_mul[coarse];
-+  int sixteenths = mul == 0 ? 8 + std::min(fine, 7) : (mul << 4) + fine;
++  int sixteenths = tx81z_sixteenths(ext);
 +  if (ext[OP_EXT_FREQ_SYSTEM] == 2) {
 +    *mode = 1;
 +    int hz = sixteenths << (ext[OP_EXT_TX_RANGE] & 7);  // (the same 8..255 as sixteenths)
@@ -600,7 +613,7 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
  int32_t osc_freq(int midinote, int mode, int coarse, int fine, int detune, const Controllers *ctrls) {
    // TODO: pitch randomization
    int32_t logfreq;
-@@ -169,15 +226,47 @@
+@@ -169,15 +239,47 @@
  
  Dx7Note::Dx7Note() {
    pitch_offset_ = 0;
@@ -648,7 +661,7 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
    int rates[4];
    int levels[4];
    for (int op = 0; op < 6; op++) {
-@@ -197,12 +286,10 @@
+@@ -197,12 +299,10 @@
      outlevel = std::max(0, outlevel);
      int rate_scaling = ScaleRate(midinote, patch[off + 13]);
      env_[op].init((const int32_t*)rates, (const int32_t*)levels, outlevel, rate_scaling);
@@ -664,7 +677,7 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
      opMode[op] = mode;
      basepitch_[op] = freq;
      ampmodsens_[op] = ampmodsenstab[patch[off + 14] & 3];
-@@ -211,7 +298,7 @@
+@@ -211,7 +311,7 @@
      if (porta < 0 || porta >= 128 || srcnote == midinote) {
        porta_curpitch_[op] = freq;
      } else {
@@ -673,7 +686,7 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
      }
    }
    for (int i = 0; i < 4; i++) {
-@@ -227,6 +314,9 @@
+@@ -227,6 +327,9 @@
    ampmoddepth_ = (patch[140] * 165) >> 6;
    porta_rateindex_ = (porta < 128) ? porta : 127;
    porta_gliss_ = ctrls->values_[kControllerPortamentoGlissando];
@@ -683,7 +696,7 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
  }
  
  void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
-@@ -301,6 +391,10 @@
+@@ -301,6 +404,10 @@
        }
  
        int32_t level = env_[op].getsample();
@@ -694,7 +707,7 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
        if (ampmodsens_[op] != 0) {
          uint32_t sensamp = (uint32_t)(((uint64_t) amd_mod) * ((uint64_t) ampmodsens_[op]) >> 24);
  
-@@ -312,6 +406,16 @@
+@@ -312,6 +419,16 @@
        }
        params_[op].level_in = level;
      }
@@ -711,7 +724,7 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
    }
  
    // ==== PORTAMENTO ====
-@@ -337,7 +441,12 @@
+@@ -337,7 +454,12 @@
  }
  
  void Dx7Note::keyup() {
@@ -724,7 +737,7 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
      env_[op].keydown(false);
    }
    pitchenv_.keydown(false);
-@@ -349,11 +458,8 @@
+@@ -349,11 +471,8 @@
    int levels[4];
    for (int op = 0; op < 6; op++) {
      int off = op * 21;
@@ -738,7 +751,7 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
      basepitch_[op] = freq;
      ampmodsens_[op] = ampmodsenstab[patch[off + 14] & 3];
      opMode[op] = mode;
-@@ -379,6 +485,7 @@
+@@ -379,6 +498,7 @@
      outlevel = std::max(0, outlevel);
      int rate_scaling = ScaleRate(midinote, patch[off + 13]);
      env_[op].update((const int32_t*)rates, (const int32_t*)levels, (int32_t)outlevel, rate_scaling);
@@ -746,7 +759,7 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
    }
    algorithm_ = patch[134];
    int feedback = patch[135];
-@@ -388,7 +495,7 @@
+@@ -388,7 +508,7 @@
    ampmoddepth_ = (patch[140] * 165) >> 6;
    porta_rateindex_ = (porta < 128) ? porta : 127;
    porta_gliss_ = ctrls->values_[kControllerPortamentoGlissando];
@@ -758,7 +771,7 @@ diff -ruN a/src/dx7note.cpp b/src/dx7note.cpp
 diff -ruN a/src/dx7note.h b/src/dx7note.h
 --- a/src/dx7note.h
 +++ b/src/dx7note.h
-@@ -35,6 +35,34 @@
+@@ -35,6 +35,38 @@
    char pitchStep;
  };
  
@@ -783,6 +796,10 @@ diff -ruN a/src/dx7note.h b/src/dx7note.h
 +// *mode 1 if fixed
 +int32_t tx81z_freq(int midinote, const uint8_t *ext, int detune, const Controllers *ctrls, int *mode);
 +
++// MiniDexed: the frequency an extension's TX81Z system gives (no note, no
++// detune): the ratio for system 1, the Hz for 2; 0 for the DX7's own (0)
++double tx81z_freq_value(const uint8_t *ext);
++
 +// MiniDexed: an envelope level (Env::getsample) with EG shift (1..3: the
 +// top 48, 24, 12 dB), below the envelope's peak top
 +static inline int32_t eg_shift_level(int32_t level, int32_t top, int shift) {
@@ -793,7 +810,7 @@ diff -ruN a/src/dx7note.h b/src/dx7note.h
  class Dx7Note {
    public:
      Dx7Note();
-@@ -59,6 +87,14 @@
+@@ -59,6 +91,14 @@
      int32_t loudness(uint8_t mask) const;
      // MiniDexed: added to the pitch modulation (logfreq), 0: none
      void setPitchOffset(int32_t offset) { pitch_offset_ = offset; }
@@ -808,7 +825,7 @@ diff -ruN a/src/dx7note.h b/src/dx7note.h
      int32_t getPitchOffset(void) const { return pitch_offset_; }
      void transferState(Dx7Note& src);
      void transferSignal(Dx7Note &src);
-@@ -85,6 +121,28 @@
+@@ -85,6 +125,28 @@
      int32_t porta_curpitch_[6];
      int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
      int32_t pitch_offset_;  // MiniDexed: setPitchOffset

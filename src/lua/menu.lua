@@ -2,11 +2,11 @@
 -- and the display is written with display.write (lua/display.lua). The
 -- state is read and changed through synth.lua.
 --
--- The menus are data (menus.lua): each menu is a list of items
+-- The menus are data (menu/layout.lua): each menu is a list of items
 --   { name, handler, menu = submenu, param = n or name }
 -- and each editable parameter has a { min, max, step, format } entry
 -- (M.SettingParameters, M.TGParameters, M.VoiceParameters, M.OPParameters:
--- menus.lua's). This is the engine: the handlers, navigation, display.
+-- menu/layout.lua's). This is the engine: the handlers, navigation, display.
 -- The text entry, note limits and unison handlers are modules of their
 -- own (lua/menu/text.lua, notes.lua, unison.lua: menu.text, ...).
 -- Scripts add items with the menu.build hook (hooks.lua): a handler gets
@@ -47,8 +47,8 @@ local voices = require "voices"
 M.MessageTime = 1500000			-- us a "Completed" message stays
 
 
--- The menus' data (menus.lua: a card's SD:/lua/menus.lua replaces it)
-local D = require "menus"
+-- The menus' data (menu/layout.lua: a card's SD:/lua/menu/layout.lua replaces it)
+local D = require "menu.layout"
 local F = D.Format
 local MaxVoiceBank, VoicesPerBank = D.MaxVoiceBank, D.VoicesPerBank
 M.Format = D.Format
@@ -57,9 +57,13 @@ M.VoiceParameters, M.OPParameters = D.VoiceParameters, D.OPParameters
 local columns = 16			-- display.columns (M.reset)
 
 
-local function format_value(params, n, value)
+-- get(name), for an operator's: its other parameters (menu/layout.lua's formats)
+local function format_value(params, n, value, get)
 	local p = params[n]
-	return p and p.format and p.format(value) or tostring(value)
+	return p and p.format and p.format(value, get) or tostring(value)
+end
+local function op_getter(tg, op)
+	return function(name) return S.voice_get(tg, ("op%d.%s"):format(op, name)) end
 end
 
 local function voice_name(tg) return S.voice_name(tg) end
@@ -115,7 +119,7 @@ local function start_timer(fn)
 end
 
 ---------------------------------------------------------------------------
--- The menus (menus.lua's, built by M.reset): menus.main, menus.tg, ...
+-- The menus (menu/layout.lua's, built by M.reset): menus.main, menus.tg, ...
 local menus = {}
 M.menus = menus
 
@@ -152,7 +156,7 @@ local function index_of(menu, submenu, param)
 end
 
 -- Press and turn: the same item of the next or previous TG (the TG
--- menus are wherever menus.lua puts them)
+-- menus are wherever menu/layout.lua puts them)
 local function tg_shortcut(event)
 	local tg, d = tg_frame()
 	if not tg then return end
@@ -493,11 +497,6 @@ function H.voice(event)
 		value > p.min, value < p.max)
 end
 
--- Single-precision arithmetic, as C++ computed the frequencies
-local f32buf = ffi.new("float[1]")
-local function f32(x) f32buf[0] = x; return f32buf[0] end
-local FixedMultiplier = { [0] = 1, 10, 100, 1000 }
-
 -- The wave (stepping through waves.List), and its parameters p1 and p2
 -- (named, and held to the range, as the operator's wave has them)
 local function op_wave_param(tg, op, param)
@@ -534,40 +533,7 @@ function H.op(event)
 	end
 	if not value then return end
 
-	local text
-	local fixed = S.voice_get(tg, ("op%d.mode"):format(op)) ~= 0
-	local function get(name) return S.voice_get(tg, ("op%d.%s"):format(op, name)) end
-	if param == "tx81z.coarse" or param == "tx81z.fine" or param == "tx81z.range" then
-		-- the TX81Z's frequency these give (as the operator's system is
-		-- set: a ratio unless it is fixed)
-		local waves = require "waves"
-		local c, f = get("tx81z.coarse"), get("tx81z.fine")
-		if get("tx81z.mode") == 2 then
-			text = ("%dHz"):format(waves.tx81z_hz(c, f, get("tx81z.range")))
-		else
-			text = ("%.2f"):format(waves.tx81z_ratio(c, f))
-		end
-		if param == "tx81z.range" then text = value .. " " .. text end
-	elseif param == "coarse" then
-		if not fixed then
-			text = value == 0 and "0.50" or value .. ".00"
-		else
-			text = tostring(FixedMultiplier[value % 4])
-		end
-	elseif param == "fine" then
-		local coarse = S.voice_get(tg, ("op%d.coarse"):format(op))
-		if not fixed then
-			local f = f32(1 + f32(value / 100))
-			f = f32(f * (coarse == 0 and 0.5 or coarse))
-			text = string.format("%.2f", f)
-		else
-			local f = f32(f32(1.023293) ^ value)
-			f = f32(f * FixedMultiplier[coarse % 4])
-			text = string.format("%.3fHz", f)
-		end
-	else
-		text = format_value(M.OPParameters, param, value)
-	end
+	local text = format_value(M.OPParameters, param, value, op_getter(tg, op))
 	value = step_at or value
 
 	display("OP" .. op, name, text, value > p.min, value < p.max)
@@ -775,7 +741,7 @@ local function show_voice_edit(tg, offset, value)
 		return			-- on the screen: redrawn
 	end
 	M.message("TG" .. tg .. (op ~= 0 and " OP" .. op or ""), f[3],
-		  format_value(params, param, value))
+		  format_value(params, param, value, op ~= 0 and op_getter(tg, op) or nil))
 end
 
 -- Text entry, note limits, unison: modules of their own (lua/menu/)

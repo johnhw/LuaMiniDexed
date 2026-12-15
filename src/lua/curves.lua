@@ -88,9 +88,14 @@ end
 -- A target (targets.lua's name, and tg for a per-TG one): its curve's
 -- id, the engine's argument and the scale (own units = the curve's *
 -- scale); or nil and why
+local found = {}			-- [name] = targets.find's (they do not change)
 local function resolve(target, tg)
-	local t, err = require("targets").find(target)
-	if not t then return nil, err end
+	local t, err = found[target], nil
+	if not t then
+		t, err = require("targets").find(target)
+		if not t then return nil, err end
+		found[target] = t
+	end
 	if not t.curve then
 		return nil, tostring(target) .. ": not moved at audio rate (a modulation route can move it)"
 	end

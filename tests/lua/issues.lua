@@ -10,7 +10,7 @@
 local ffi = require "ffi"
 local lfs = require "lfs"
 local S = require "synth"
-local perf = require "perf"
+local perf = require "perffile"
 local voices = require "voices"
 local learn = require "learn"
 local midi = require "midi"

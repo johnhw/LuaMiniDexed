@@ -5,7 +5,7 @@
 # (tests/gen-perf-tests.py), the last shipped performance.ini and, if
 # found in $SOUNDPLANTAGE (default ~/build/Soundplantage), its performances
 # are read by the old lua/perf.lua (from git, commit $OLD), converted by
-# tools/ini2lua.py and read by the new lua/perf.lua; every setting of all
+# tools/ini2lua.py and read by the new lua/perffile.lua; every setting of all
 # 16 TGs must be the same, except for the intended change (an empty number
 # is not set). Each converted file must also be what perf.serialize writes
 # for its settings. On the host, with the host LuaJIT ($LUAJIT). Exit
