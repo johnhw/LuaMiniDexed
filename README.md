@@ -1,14 +1,32 @@
-# LuaMiniDexed 
+# LuaMiniDexed
 
 ![minidexed](https://user-images.githubusercontent.com/2480569/161813414-bb156a1c-efec-44c0-802a-8926412a08e0.jpg)
 
-The original MiniDexed is a FM synthesizer closely modeled on the famous DX7 by a well-known Japanese manufacturer running on a bare metal Raspberry Pi (without a Linux kernel or operating system). On Raspberry Pi 2 and larger, it can run 8 tone generators, not unlike the TX816/TX802 (8 DX7 instances without the keyboard in one box). 
+**A DX7-style FM synthesizer for a bare-metal Raspberry Pi, with up to 32 tone generators, new operator waves, modern effects and a modulation matrix. Every part of it you would want to change is a Lua script.**
 
-This version supports up to **32 tone generators on a Pi 4 or 5**, with up to 32 note polyphony on each (24 above 16 TGs). *LuaMiniDexed* is a fork that makes configuration and extension easier using Lua to replace most of the configuration and performance infrastructure (and using LuaJIT for performance). All original synthesis features are exactly preserved, with some additional capabilities. 
+LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). The sound engine (Synth_Dexed) and everything that runs at audio rate stay in C++. The configuration, performances, menus, MIDI handling and controls moved to LuaJIT. You can read and change all of these on the SD card, or send new scripts over MIDI while it plays, with no compiler. A plain DX7 voice still sounds exactly as it did.
 
-# Lua adaptation 
+## Switch it on and play
 
-**LuaMiniDexed** replaces most of the core C++ with LuaJIT (configuration, UI, MIDI, voice management, etc.) while keeping the audio processing stream in C++. This makes it easy to configure and extend the system, including at runtime, and allows for more complex MIDI processing, note filtering, dynamic modulation, custom UI menus, and other features to be implemented in simple Lua scripts. This version is *experimental* and while it implements all of the original features *in theory*, it may well have introduced new bugs or deviations in behaviour. Basic DX7 synthesis should not have changed, however. 
+The card boots in under a second into **First Light**, a performance that shows what the fork can do. Sixteen tone generators answer one keyboard on any channel:
+
+- an electric piano and pad in one, and a stereo pad built from harmonic-series waves;
+- a sub bass below E2, plus breath and wind layers;
+- TX81Z-ratio bells and chimes that wake when you play hard;
+- a pluck with its own echo, and alternate notes thrown left and right;
+- all of it through a Dattorro reverb, a ping-pong delay and a chorus.
+
+It also moves on its own: the pad's halves drift in tune, its filter breathes every two bars, and the wind crosses the stereo field. A few controls do a lot:
+
+| Control | What it does |
+|---|---|
+| Mod wheel | sweeps harmonics into the pad and the hollow tone, and swells the strings |
+| CC 74 | the pads' brightness |
+| Aftertouch | more breath |
+| CC 91 / CC 93 | more reverb / more chorus |
+| CC 85 | freezes the reverb tail: hold a chord, freeze it, then play over it |
+
+It is all one readable file, [`performance.lua`](src/config/performance.lua), so you can also use it as a worked example. A Pi 2 or 3 plays its first 8 TGs, which make a complete sound on their own.
 
 ## What's new in this version
 
@@ -39,6 +57,7 @@ This version supports up to **32 tone generators on a Pi 4 or 5**, with up to 32
 - **Everything is Lua:** settings (`minidexed.lua`) and performances (`performance.lua`) are plain Lua tables, and `tools/ini2lua.py` converts old `.ini` files. Each setting states its range or choices; a value out of range is kept to it, with a warning in the log. Performance files save only what differs from the defaults.
 - **The menus, MIDI handling, controls and displays are Lua modules** that you can read and change. A copy on the SD card replaces the built-in one.
 - **Your own scripts** load from the SD card at boot, or over MIDI SysEx while it runs. They can filter or make notes, add menus, actions, console commands, SysEx handlers and response curves, and change performances. Unloading a script removes everything it added. `examples/scripts/` has transposition, chords, arpeggios and TG spread.
+- **A modulation matrix in every performance:** LFOs (sine, triangle, saw, square, random, smooth; in Hz or in beats of the tempo) and controllers (mod wheel, aftertouch, any CC) routed to any TG setting, an operator wave's amount or an effect parameter, at audio rate. A performance can also set its own tempo and effects, and hold its voices as tables, with no bank needed.
 - **A scheduler, event hooks and audio-rate curves** let scripts build arpeggiators, LFOs and sweeps. A table interpolator in the C++ audio path gives smooth audio-rate parameter changes.
 - **One name for everything that can move:** a TG setting (`"cutoff"`, `"pitch_bend.range"`), a voice parameter (`"voice.algorithm"`, `"op3.level"`), one TG's or every TG's (`"tg3.volume"`, `"all.cutoff"`), an effect parameter (`"reverb.size"`) or a setting (`"performance.select_channel"`). The same names are used by the performance files, the CC map, MIDI learn, the `set:` action and scripts.
 - **MIDI mapping as data:** one map says what each CC does (`midi.cc[74] = "cutoff"`): any of the names above, or an action or MIDI button (`"action:program_up"`). Up to 8 MIDI thru routes. MIDI learn from the menu works on any value the menus edit, including voice and operator parameters, and is kept on the SD card: a learn mode maps one knob after another, each mapping can be listed and forgotten, endless encoders are recognised, and knobs can pick up the value instead of jumping.
@@ -50,11 +69,7 @@ This version supports up to **32 tone generators on a Pi 4 or 5**, with up to 32
 - **Changing settings while running**, from the serial or telnet console, a script, MIDI learn or an action. Settings that need a restart say so.
 - See [Quick start](docs/quickstart.md), [Configuring](docs/configuring.md) and [Using Lua](docs/using_lua.md).
 
-## Demo songs
-
-Listen to some examples made with MiniDexed by Banana71 [here](https://soundcloud.com/soundplantage/sets/minidexed2).
-
-## Features
+## Features carried over from MiniDexed
 
 - [x] Uses [Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed) with [circle-stdlib](https://github.com/smuehlst/circle-stdlib)
 - [x] SD card contents can be downloaded from [GitHub Releases](../../releases)
@@ -69,12 +84,6 @@ Listen to some examples made with MiniDexed by Banana71 [here](https://soundclou
 - [x] Compressor effect
 - [x] Reverb (plate or Dattorro), delay, chorus and EQ effects
 - [x] Voices can be edited over MIDI, e.g., using the [synthmata](https://synthmata.github.io/volca-fm/) online editor (requires [additional hardware](https://github.com/probonopd/MiniDexed/wiki/Hardware#usb-midi-devices))
-
-## Introduction
-
-Video about this project by [Floyd Steinberg](https://www.youtube.com/watch?v=Z3t94ceMHJo):
-
-[![YouTube Video about MiniDexed (Floyd Steinberg)](https://i.ytimg.com/vi/Z3t94ceMHJo/sddefault.jpg)](https://www.youtube.com/watch?v=Z3t94ceMHJo)
 
 ## System Requirements
 
@@ -106,10 +115,9 @@ Video about this project by [Floyd Steinberg](https://www.youtube.com/watch?v=Z3
 - Start playing
 - If the system seems to become unresponsive after a few seconds, remove `usbspeed=full` from `cmdline.txt` and repeat ([details](https://github.com/probonopd/MiniDexed/issues/39))
 - Optionally, put voices in `.syx` files onto the SD card (e.g., using `getsysex.sh`)
-- See the Wiki for [Menu](https://github.com/probonopd/MiniDexed/wiki/Menu) operation
+- See the [Quick start](docs/quickstart.md) for the menus
 - For voice programming, use any DX series editor (using MIDI sysex), including Dexed
 - For library management, use the dedicated [MiniDexedLibrarian](https://github.com/BobanSpasic/MiniDexedLibrarian) software
-- If something is unclear or does not work, don't hesitate to [ask](https://github.com/probonopd/MiniDexed/discussions/)!
 
 ## Pinout
 
@@ -117,29 +125,19 @@ All devices on Raspberry Pi GPIOs are **optional**.
 
 ![Raspberry Pi Pinout/GPIO Diagram](https://user-images.githubusercontent.com/2480569/166105580-da11481c-8fc7-4375-8ab1-3031ab5c6ad0.png)
 
-Please see the [wiki](https://github.com/probonopd/MiniDexed/wiki) for more information.
+The original MiniDexed [wiki](https://github.com/probonopd/MiniDexed/wiki) has wiring details. [Configuring](docs/configuring.md) says how to set the pins this version uses.
 
 ## Downloading
 
 Compiled versions are available on [GitHub Releases](../../releases). Just download and put on a FAT32 formatted SD card.
 
-## Building
+## Building and testing
 
-Please see the [wiki](https://github.com/probonopd/MiniDexed/wiki/Development#building-locally) on how to compile the code yourself.
-
-## Contributing
-
-This project lives from the contributions of skilled C++ developers, testers, writers, etc. Please see <https://github.com/probonopd/MiniDexed/issues>.
-
-## Discussions
-
-We are happy to hear from you. Please join the discussions on <https://github.com/probonopd/MiniDexed/discussions>.
-
-For the original MiniDexed, the project wiki is at <https://github.com/probonopd/MiniDexed/wiki>.
+See [notes/build.md](notes/build.md) to build it, and [tests/README.md](tests/README.md) for the tests (in QEMU, on the host, and on a real Pi).
 
 ## Acknowledgements
 
-This project stands on the shoulders of giants. Special thanks to:
+This project stands on the shoulders of giants: [MiniDexed](https://github.com/probonopd/MiniDexed) by [probonopd](https://github.com/probonopd) and its contributors, and the projects it builds on. Special thanks to:
 
 - [raphlinus](https://github.com/raphlinus) for the [MSFA](https://github.com/google/music-synthesizer-for-android) sound engine
 - [asb2m10](https://github.com/asb2m10/dexed) for the [Dexed](https://github.com/asb2m10/dexed) software
@@ -152,6 +150,3 @@ This project stands on the shoulders of giants. Special thanks to:
 - [dwhinham/mt32-pi](https://github.com/dwhinham/mt32-pi) for creating networking support for Circle
 - [omersiar](https://github.com/omersiar) for porting networking support to MiniDexed
 - [soyersoyer](https://github.com/soyersoyer) for sound and other improvements, and for debugging
-
-## Stargazers over time
-[![Stargazers over time](https://starchart.cc/probonopd/MiniDexed.svg?variant=adaptive)](https://starchart.cc/probonopd/MiniDexed)
