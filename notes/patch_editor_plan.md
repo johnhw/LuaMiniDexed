@@ -391,6 +391,38 @@ site. Emscripten is the only build tool, and only for the engine.
    - the editor's side and `perfjson.lua`;
    - round trips;
    - a performance and a TG loaded in QEMU and on the Pi (autonomous).
+
+   *Done:* `docs/editor_format.md` is the format. On the Pi:
+   `src/lua/json.lua` (JSON in and out; `tools/jsonout.lua` now uses it,
+   and the schemas it writes are unchanged); `src/lua/perfjson.lua` (the
+   file's checks, a TG or performance as a file has it, each voice a
+   table); `perffile.run` reads `.json`, and banks list `.json`
+   performances, which save as JSON again; `performance.export`,
+   `export_text`, `load_tg`, `export_current` (Save → Export JSON, to
+   `SD:/export`); console `perf export PATH [TG]` and `perf import PATH
+   [TG]`; `patch.lua` takes `tx81z.mode = "dx7"` (the DX7's frequency).
+   In the editor: `site/js/perffile.js` reads files as the Pi does (each
+   value checked as `perffile.lua` checks it, warnings worded the same,
+   shown on import) and writes them (no `bank`/`voice`/`ops`/`ops_on`:
+   the voice table holds them; no stale wave parameters; no `tx81z` of
+   the DX7's); `dx7.js` `normalize` is a voice as the Pi keeps it. Tests:
+   the golden vectors gained voice tables after a Pi round trip, TG tables
+   as the Pi reads them (settings and warnings), and the demo as the Pi
+   exports it; the editor reads each the same (`perffile.test.mjs`);
+   export, import, export gives the same text; in QEMU, `tests/lua/perfjson.lua`
+   (JSON, a voice with an extension exported, applied and exported again
+   unchanged, a TG file into another TG, a bank's `.json` listed and
+   loaded). The vector tool now gets the engine's TX81Z frequencies from
+   `make-vectors.sh` (it had none, and its nearest DX7 frequencies were
+   wrong). Found on the way: a mode-less `tx81z` is ratio to the Pi but
+   "dx7" to the editor (its schema default); the editor keeps its meaning
+   inside, and reads files with the Pi's. On the real Pi, a performance
+   from the editor loaded from a bank, a TG file imported into TG 3 and
+   Save → Export JSON all read back as sent (only `scripts`, which a
+   script keeps only when it is loaded, was not). Also found there: the
+   console ran every queued line in one pass, so a `perf export` sent
+   after a `perf import` exported before the import was applied; it now
+   stops after a line that leaves the performance busy.
 7. **Audio with the PC keyboard.** *Your feedback.*
 8. **The rest,** each reviewed:
    - Web MIDI;

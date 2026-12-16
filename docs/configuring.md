@@ -518,6 +518,13 @@ SD:/performance/002_Live/000001_Lead.lua    bank 2, performance 1
 The numbers in the file names set the order. Program changes on
 `performance.select_channel` pick performances.
 
+A performance may also be a `.json` file (`000003_Pad.json`): the patch editor's
+format, [docs/editor_format.md](editor_format.md). It loads like any other, and
+saving it writes JSON again. Performance → Save → Export JSON writes the current
+performance to `SD:/export/NAME.json` for the editor; on the console,
+`perf export PATH [TG]` writes it (or one TG), and `perf import PATH [TG]` applies
+a file (into one TG, for a TG file) without changing the current performance's file.
+
 ### The format
 
 ```lua
@@ -647,7 +654,7 @@ The other fields of an operator:
 | Field | Values |
 |---|---|
 | `amount_velocity` | 0-7: how much less a blend's or the noise's amount is for softer notes |
-| `tx81z` | `{ mode = "ratio", coarse = 9 }` (0-63: the TX81Z's ratios), or `{ mode = "fixed", coarse = 8, fine = 2, range = 3 }` (`fine` 0-15, `range` 0-7): the TX81Z's frequencies in place of the DX7's |
+| `tx81z` | `{ mode = "ratio", coarse = 9 }` (0-63: the TX81Z's ratios), or `{ mode = "fixed", coarse = 8, fine = 2, range = 3 }` (`fine` 0-15, `range` 0-7): the TX81Z's frequencies in place of the DX7's; `{ mode = "dx7" }`: the DX7's, as with no `tx81z` |
 | `eg_shift` | 48, 24 or 12: the envelope kept within its top 48, 24 or 12 dB |
 
 The msfa engine (the default) plays every wave. The mki and opl engines play W1-W8, and

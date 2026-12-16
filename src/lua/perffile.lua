@@ -283,7 +283,12 @@ function M.parse(root, tg_count, step)
 end
 
 -- Runs a performance file's text. Returns its table, or nil and an error.
+-- A file whose name ends in .json is read as the patch editor's JSON
+-- (perfjson.lua).
 function M.run(text, name)
+	if type(name) == "string" and name:lower():match("%.json$") then
+		return require("perfjson").read(text, "performance")
+	end
 	return datafile.run(text, name or "performance", {})	-- (stopped if it loops)
 end
 
@@ -462,7 +467,8 @@ end
 M.tell_ini = tell_ini
 
 -- Lists the performances of a bank: files "000002_Name.lua", the number
--- (1 to M.PerBank), "_", the name. Returns { names = { [n] = name },
+-- (1 to M.PerBank), "_", the name; or .json, the patch editor's
+-- (perfjson.lua). Returns { names = { [n] = name },
 -- files = { [n] = file name }, last = the highest n (0: none) }; a name may
 -- be "" ("000003_.lua"). Bank 1 always has "Default" (SD:/performance.lua)
 -- as performance 1.
@@ -488,6 +494,7 @@ function M.list_performances(banks, bank, log)
 			ini = ini + 1
 		end
 		local number, title = name:match("^(%d+)_(.*)%.[lL][uU][aA]$")
+		if not number then number, title = name:match("^(%d+)_(.*)%.[jJ][sS][oO][nN]$") end
 		if not hidden and attrs.mode ~= "directory" and number then
 			local n = tonumber(number)
 			if n < 1 or n > M.PerBank then

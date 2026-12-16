@@ -19,6 +19,20 @@ import createEngine from '../site/engine.mjs';
 const M = await createEngine();
 console.log(Array.from({ length: 156 }, (_, i) => M._ed_voice_byte_max(i)).join());")
 
+# the engine's TX81Z frequencies (md_tx81z_freq): "system coarse fine range
+# frequency" a line, for tx81z.lua's dx7_of
+(cd "$HERE" && node --input-type=module -e "
+import createEngine from '../site/engine.mjs';
+const M = await createEngine();
+const p = M._malloc(16), lines = [];
+for (const system of [1, 2]) for (let c = 0; c < 64; c++) for (let f = 0; f < 16; f++) for (let r = 0; r < 8; r++) {
+	M.HEAPU8.fill(0, p, p + 16);
+	M.HEAPU8[p + 4] = system; M.HEAPU8[p + 5] = c; M.HEAPU8[p + 6] = f; M.HEAPU8[p + 7] = r;
+	lines.push(system + ' ' + c + ' ' + f + ' ' + r + ' ' + M._ed_tx81z_freq(p));
+}
+console.log(lines.join('\\n'));") > "$TMP/tx81z-freqs.txt"
+export TX81Z_FREQS=$TMP/tx81z-freqs.txt
+
 python3 "$REPO/tests/gen-voice-tests.py" "$TMP" >/dev/null
 V=$TMP/test/sysex/voice
 "$LUAJIT" "$REPO/tools/editor-vectors.lua" "$REPO" "$MAXES" \

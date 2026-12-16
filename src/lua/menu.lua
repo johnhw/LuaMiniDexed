@@ -573,9 +573,16 @@ function H.op(event)
 end
 
 -- Overwrite ("overwrite") or save as the default ("default"): at once, showing the
--- performance's name (the Save menu shows it on Overwrite too)
+-- performance's name (the Save menu shows it on Overwrite too). "export":
+-- the patch editor's JSON, in SD:/export (performance.export_current)
 function H.save(event)
 	if event ~= Update then return end
+	if s.parameter == "export" then
+		local path = perfs.export_current()	-- (a failed write is logged)
+		display(item_name(), "Exported", path:match("[^/]*$"), false, false)
+		start_timer(function() handle(Back) end)
+		return
+	end
 
 	local default = s.parameter == "default"
 	local name = default and perfs.name(1) or perfs.name(perfs.current())

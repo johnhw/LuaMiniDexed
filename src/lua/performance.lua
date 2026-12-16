@@ -469,6 +469,48 @@ function M.write_file(path, text, done)
 	w[#w + 1] = { path, text, done }
 end
 
+-- The performance, or TG tg, as the patch editor's JSON (perfjson.lua),
+-- each voice a voice table: the text
+function M.export_text(tg)
+	local perfjson = require "perfjson"
+	local p, extra = gather()
+	if tg then return perfjson.text("tg", perfjson.tg(p.tg[tg])) end
+	return perfjson.text("performance", perfjson.performance(p, extra, N.md_tg_count(), M.name(st.actual)))
+end
+
+-- Writes M.export_text(tg) to path (as M.write_file)
+function M.export(path, tg, done)
+	M.write_file(path, M.export_text(tg), done)
+end
+
+-- The folder the Save menu's Export writes to
+M.ExportDir = "SD:/export"
+
+-- Exports the performance to M.ExportDir, as its name .json (the menu's
+-- Export). Returns the file's path; done(ok) is called once written.
+function M.export_current(done)
+	if not lfs.attributes(M.ExportDir) then lfs.mkdir(M.ExportDir) end
+	local name = M.name(st.actual):gsub('[%c\\/:*?"<>|]', "_")
+	local path = ("%s/%s.json"):format(M.ExportDir, name ~= "" and name or "performance")
+	M.export(path, nil, done)
+	return path
+end
+
+-- Puts a TG file (the editor's JSON: perfjson.lua) into TG t, as loading
+-- a performance would (M.apply_table, with the rest as it is). Returns
+-- true, or nil and why it was not.
+function M.load_tg(t, path)
+	if not (t >= 1 and t <= N.md_tg_count()) then return nil, "no TG " .. tostring(t) end
+	local text, err = require("datafile").read(path)
+	if not text then return nil, err end
+	local tg
+	tg, err = require("perfjson").read(text, "tg")
+	if not tg then return nil, err end
+	local root = M.capture()
+	root.tg[t] = tg
+	return M.apply_table(root)
+end
+
 -- Applies a performance file's table (M.capture's, or one a script made),
 -- as loading a file does (the next main-loop passes), without changing
 -- the current performance's file. Returns false if it is not a table.
@@ -487,8 +529,13 @@ local function do_save(default)
 		set_performance(1)
 	end
 	if not st.path then return false end
-	local text = perf.serialize(p, tg_count, extra,
-				    function() yield("serialize TG") end)
+	local text
+	if st.path:lower():match("%.json$") then	-- (a file of the editor's: kept so)
+		local perfjson = require "perfjson"
+		text = perfjson.text("performance", perfjson.performance(p, extra, tg_count, M.name(st.actual)))
+	else
+		text = perf.serialize(p, tg_count, extra, function() yield("serialize TG") end)
+	end
 	yield("serialize")
 	return write_file(st.path, text)
 end

@@ -390,6 +390,22 @@ commands.perf = { function(args)
 		performance.bank_select(n)
 	elseif what == "save" then
 		if not performance.save_as(false) then return nil, "no performance folder" end
+	elseif what == "export" and args[2] then	-- the editor's JSON
+		local tg = tonumber(args[3])
+		if args[3] and not (tg and tg >= 1 and tg <= native.md_tg_count()) then return nil, Usage end
+		local path = args[2]
+		performance.export(path, tg, function(ok) log("%s %s", path, ok and "written" or "not written") end)
+	elseif what == "import" and args[2] then	-- a file applied, a TG's or all
+		local tg = tonumber(args[3])
+		if args[3] then
+			if not tg then return nil, Usage end
+			return performance.load_tg(tg, args[2])
+		end
+		local text, err = require("datafile").read(args[2])
+		local root = text
+		if text then root, err = require("perffile").run(text, args[2]) end
+		if not root then return nil, err end
+		performance.apply_table(root)
 	elseif what == "stats" then
 		local names = {}
 		for k in pairs(performance.step_us) do names[#names + 1] = k end
@@ -406,8 +422,8 @@ commands.perf = { function(args)
 		log("performances: bank %d, performance %d%s", performance.bank(),
 		    performance.current(), performance.busy() and " (busy)" or "")
 	end
-end, "[load N|bank N|save|stats [reset]]",
-   "the current performance; load or save one" }
+end, "[load N|bank N|save|export PATH [TG]|import PATH [TG]|stats [reset]]",
+   "the current performance; load or save one; export it (or a TG) as the editor's JSON, or import one" }
 
 commands.synth = { function(args)
 	local synth = require "synth"
@@ -634,6 +650,10 @@ function M.poll()
 	while pending[1] and clock_us() >= resume_at do
 		native.md_watchdog_kick()	-- each command is timed on its own
 		M.execute(table.remove(pending, 1))
+		-- a load or import is applied over the next passes: the rest waits
+		-- for it (main.lua holds back the console while it is busy)
+		local performance = package.loaded.performance
+		if performance and performance.busy() then break end
 	end
 end
 

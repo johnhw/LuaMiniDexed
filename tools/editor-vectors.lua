@@ -15,6 +15,14 @@
 --             { name, data (hex), tables (its first two) and rebank
 --             (hex), or error = true }
 --   nearest   tx81z.nearest_dx7: { mode, x, coarse, fine }
+--   normal    a voice table as the Pi keeps it: to_table of from_table
+--             (the tables above, and extensions): { table, normal } or
+--             { table, error = true }
+--   tgs       a JSON file's TG as the Pi reads it (perffile.parse) and
+--             exports it again (perfjson.tg): { tg, out, warnings (sorted;
+--             a voice_data warning cut to "tg[1].voice_data") }
+--   demo      the editor's demo performance (site/demo/performance.json)
+--             read and exported by the Pi: the file's text
 --
 -- Usage: luajit tools/editor-vectors.lua REPO MAXES [FILE.syx ...]
 --   MAXES  the 156 bytes' largest values, by commas (the editor's tests
@@ -27,8 +35,23 @@ local maxes = {}
 for n in maxes_arg:gmatch("%d+") do maxes[#maxes + 1] = tonumber(n) end
 assert(#maxes == 156, "MAXES: 156 numbers")
 package.preload.lfs = function() return {} end		-- (unused here)
+-- (wave names the Pi does not know: said once, on stdout, not in the JSON)
+_G.print = function(...) io.stderr:write(table.concat({ ... }, "\t"), "\n") end
+-- the engine's TX81Z frequencies, if given ($TX81Z_FREQS: "system coarse
+-- fine range frequency" a line, from the editor's engine)
+local freqs = {}
+if os.getenv("TX81Z_FREQS") then
+	for line in io.lines(os.getenv("TX81Z_FREQS")) do
+		local s, c, f, r, x = line:match("^(%d+) (%d+) (%d+) (%d+) (%S+)$")
+		if s then freqs[s .. " " .. c .. " " .. f .. " " .. r] = tonumber(x) end
+	end
+end
 package.preload.native = function()
-	return setmetatable({ md_voice_byte_max = function(i) return maxes[i + 1] end },
+	return setmetatable({ md_voice_byte_max = function(i) return maxes[i + 1] end,
+			      md_tx81z_freq = function(p)	-- (voices.lua's Ext offsets)
+				local key = ("%d %d %d %d"):format(p[4], p[5], p[6], p[7])
+				return assert(freqs[key], "no TX81Z frequency for " .. key .. " ($TX81Z_FREQS)")
+			      end },
 		{ __index = function() return function() return 0 end end })
 end
 local json = require "jsonout"
@@ -116,6 +139,95 @@ end
 for _, x in ipairs({ 1, 8, 10, 99, 100, 255, 1000, 2048, 9772, 32640 }) do
 	local _, c, f = tx81z.nearest_dx7(1, x)
 	out.nearest[#out.nearest + 1] = { mode = 1, x = x, coarse = c, fine = f }
+end
+
+-- voice tables as the Pi keeps them
+out.normal = {}
+local normal_cases = {}
+for _, t in ipairs(cases) do normal_cases[#normal_cases + 1] = t end
+local function op(o) return { o, E, E, E, E, E } end
+for _, o in ipairs({
+	{ wave = "W5" }, { wave = 4 }, { wave = "W1" }, { wave = "noise" }, { wave = "noise", amount = 10 },
+	{ wave = "noise", amount = 100 }, { wave = "noise", slope = 3 }, { wave = "all", count = 0 },
+	{ wave = "res", centre = 16, width = 99, level = 80 }, { wave = "nothing" }, { wave = "nothing", amount = 5 },
+	{ wave = true }, { wave = 99 }, { amount = 5 },
+	{ amount_velocity = 7 }, { amount_velocity = 8 }, { amount_velocity = 0 },
+	{ tx81z = { mode = "ratio", coarse = 9 } }, { tx81z = { coarse = 4 } }, { tx81z = { mode = "ratio", coarse = 4, range = 2 } },
+	{ tx81z = { mode = "fixed", coarse = 8, fine = 2, range = 3 } }, { tx81z = { mode = "fixed" } },
+	{ tx81z = { mode = "dx7", coarse = 9 } }, { tx81z = { mode = "dx7" } }, { tx81z = { mode = "sine" } },
+	{ tx81z = { mode = "ratio", coarse = 64 } }, { tx81z = { mode = "ratio", fine = 16 } },
+	{ tx81z = { mode = "ratio", fudge = 1 } }, { tx81z = 3 },
+	{ eg_shift = 96 }, { eg_shift = 48 }, { eg_shift = 12 }, { eg_shift = 30 },
+	{ wave = "W2", eg_shift = 24, amount_velocity = 2, tx81z = { mode = "fixed", coarse = 1 }, on = false },
+}) do normal_cases[#normal_cases + 1] = { ops = op(o) } end
+for _, t in ipairs(normal_cases) do
+	local v, ext = patch.from_table(t)
+	out.normal[#out.normal + 1] = v and { table = t, normal = patch.to_table(v, ext) } or { table = t, error = true }
+end
+
+-- a JSON file's TGs, as the Pi reads them
+local perf = require "perffile"
+local perfjson = require "perfjson"
+local epiano = patch.to_table(unhex(out.rom[11].bytes))
+local function voice(changes)
+	local t = patch.to_table(unhex(out.rom[11].bytes))
+	for k, v in pairs(changes or {}) do t[k] = v end
+	return t
+end
+local onoff = voice()
+onoff.ops[2].on = false
+out.tgs = {}
+for _, tg in ipairs({
+	{ voice_data = epiano },
+	{ voice_data = epiano, channel = 3, pan = 20, detune = -7, note_filter = { every = 2, offset = 1 },
+	  portamento = { mode = "full_time", time = 50 }, response = { velocity = "soft" }, mono = true, delay_ms = 12.5 },
+	{ voice_data = epiano, pan = 200, detune = -100, volume = 1.5, channel = 17, mono = 1, delay_ms = 300,
+	  portamento = { mode = "Full_Time" }, compressor = "yes", device = 3 },
+	{ voice_data = epiano, channel = "omni", velocity_low = 0, response = { velocity = { 0, 64, 127 } } },
+	{ voice_data = epiano, bogus = 1, note_filter = { every = 2, bogus = 3 } },
+	{ voice_data = epiano, bank = 3, voice = 7, ops_on = 63 },
+	{ voice_data = onoff },
+	{ voice_data = onoff, ops_on = 63 },
+	{ voice_data = epiano, ops_on = 21 },
+	{ voice_data = voice({ algorithm = 40 }), pan = 10 },
+	{ voice_data = voice({ ops = op({ wave = "W5", tx81z = { mode = "fixed", coarse = 3 } }) }) },
+	{ voice_data = voice({ ops = op({ wave = "W5" }) }), ops = { [2] = { eg_shift = 24 } } },
+	{ voice_data = out.rom[11].bytes:gsub("..", "%0 "):sub(1, -2), ops = { [3] = { wave = "W6" } }, ops_on = 62 },
+	{ voice_data = out.rom[11].bytes:gsub("..", "%0 "):sub(1, -2) },
+	{ voice_data = 12 },
+	{ channel = 2 },
+}) do
+	local p, _, warnings = perf.parse({ tg = { tg } }, 1)
+	for i, w in ipairs(warnings) do warnings[i] = w:match("^(tg%[1%]%.voice_data):") or w end
+	table.sort(warnings)
+	out.tgs[#out.tgs + 1] = { tg = tg, out = perfjson.tg(p.tg[1]), warnings = warnings }
+end
+
+-- the demo performance, read and exported by the Pi
+do
+	local f = assert(io.open(repo .. "/patch_editor/site/demo/performance.json", "rb"))
+	local root = assert(perf.run(f:read("*a"), "performance.json"))
+	f:close()
+	local p = perf.parse(root, 8)
+	out.demo = perfjson.text("performance", perfjson.performance(p, nil, 8, root.name))
+end
+
+-- the table waves' harmonics (waves.lua), as the editor builds their
+-- tables: { wave, p1, p2, amps } at a few values of each parameter
+out.harmonics = {}
+do
+	local waves = require "waves"
+	for _, w in ipairs(waves.List) do
+		if w.harmonics then
+			local a, b = waves.param(w, 1), waves.param(w, 2)
+			local function values(q) return { q.min or 0, q.default, q.max, math.floor(((q.min or 0) + q.max) / 3) } end
+			for _, p1 in ipairs(values(a)) do
+				for _, p2 in ipairs(values(b)) do
+					out.harmonics[#out.harmonics + 1] = { wave = w.name, p1 = p1, p2 = p2, amps = w.harmonics(p1, p2) }
+				end
+			end
+		end
+	end
 end
 
 io.write(json(out), "\n")

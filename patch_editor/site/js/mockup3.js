@@ -30,6 +30,7 @@ import { algorithmWidget } from './ui/algorithm.js';
 import { patchSelector, pickVoice } from './ui/patch.js';
 import { createBanks, createList, setTree } from './library.js';
 import { dx7 } from './dx7.js';
+import { perfFiles } from './perffile.js';
 
 const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs, banks }
 const StoreVersion = 1;
@@ -43,42 +44,8 @@ const scratch = engine._malloc(16);
 const DX7 = dx7(schema, { tx81zFreq: ext => { engine.HEAPU8.set(ext, scratch); return engine._ed_tx81z_freq(scratch); } });
 const rom = await (await fetch('demo/rom.json')).json();
 
-// A TG: each setting at its default, then the file's (its voice included)
-function fullTG(file = {}) {
-	const tg = {};
-	for (const f of schema.sections.tg.values()) {
-		if (f.path === 'voice_data') continue;
-		const keys = f.path.split('.');
-		let o = tg;
-		for (const k of keys.slice(0, -1)) o = o[k] ??= {};
-		o[keys.at(-1)] = structuredClone(f.default);
-	}
-	const merge = (to, from) => {
-		for (const [k, v] of Object.entries(from))
-			if (v && typeof v === 'object' && !Array.isArray(v) && to[k] && typeof to[k] === 'object') merge(to[k], v);
-			else to[k] = structuredClone(v);
-	};
-	merge(tg, file);
-	return tg;
-}
-// The edit, from a performance file's table (effects and the performance's
-// own settings as the file has them: what it leaves out has its default).
-// The sections the editor does not edit (mod, scripts) are carried as
-// they are.
-const FileKeys = new Set(['format', 'kind', 'version']);
-function editOf(perf) {
-	const edit = { name: String(perf.name ?? 'Untitled'), effects: structuredClone(perf.effects ?? {}), tg: [] };
-	for (const f of schema.sections.performance.values()) {
-		const keys = f.path.split('.');
-		let from = perf, to = edit;
-		for (const k of keys.slice(0, -1)) { from = from?.[k]; to = to[k] ??= {}; }
-		to[keys.at(-1)] = structuredClone(from?.[keys.at(-1)] ?? f.default);
-	}
-	for (let t = 0; t < TGs; t++) edit.tg.push(fullTG(perf.tg?.[t]));
-	for (const [k, v] of Object.entries(perf))
-		if (!(k in edit) && !FileKeys.has(k)) edit[k] = structuredClone(v);
-	return edit;
-}
+// the editor's files (perffile.js): read as the Pi reads them
+const files = perfFiles(schema, DX7, { tgs: TGs });
 function stored() {
 	try {
 		const s = JSON.parse(localStorage.getItem(Store));
@@ -87,7 +54,7 @@ function stored() {
 }
 
 const saved = stored();
-const demo = editOf(await (await fetch('demo/performance.json')).json());
+const demo = files.read(await (await fetch('demo/performance.json')).text(), 'performance').value;
 // the kept voices, and the performances to pick from
 // the banks to pick voices from: the ROM, and those loaded
 const banks = createBanks([rom], saved?.banks ?? []);
@@ -109,27 +76,7 @@ perfs.watch(save);
 
 // ---- files: a JSON file of the editor's format, or a DX7 file; in and out
 
-const Format = 'minidexed', FormatVersion = 1;
-const Kinds = { performance: 'a performance', tg: 'a TG' };
 const plain = v => JSON.parse(JSON.stringify(v));	// (undefined left out)
-
-// The edit (or a TG of it) as a file has it: no empty tables (what the
-// edit makes as it is edited), and an operator's tx81z only on the
-// TX81Z's frequencies (patch.lua takes one with no mode as ratio, and
-// refuses mode "dx7", the editor's "off")
-function forFile(v) {
-	v = plain(v);
-	const tidy = o => {
-		if (o === null || typeof o !== 'object') return o;
-		for (const [k, x] of Object.entries(o)) {
-			if (k === 'tx81z' && !['ratio', 'fixed'].includes(x?.mode)) { delete o[k]; continue; }
-			tidy(x);
-			if (!Array.isArray(o) && x && typeof x === 'object' && !Array.isArray(x) && !Object.keys(x).length) delete o[k];
-		}
-		return o;
-	};
-	return tidy(v);
-}
 
 // a file the person picks: { name, bytes }, or null
 function pickFile(accept) {
@@ -144,18 +91,19 @@ function pickFile(accept) {
 	});
 }
 const isJSON = bytes => /^\s*\{/.test(new TextDecoder().decode(bytes.subarray(0, 64)));
-// a JSON file's table, if it is one of kind; else it says why, and null
+// a JSON file of kind, read: its value (the edit, or a TG of it); null if
+// it is not one (said). What was not valid is said, and its default used.
 function fromJSON(file, kind) {
-	const fail = text => { alert(text); return null; };
-	let data;
-	try { data = JSON.parse(new TextDecoder().decode(file.bytes)); } catch { return fail(`${file.name} is not JSON.`); }
-	if (data?.format !== Format) return fail(`${file.name} is not a MiniDexed file.`);
-	if (data.kind !== kind)
-		return fail(`${file.name} is ${Kinds[data.kind] ?? `a ${data.kind}`} file, not ${Kinds[kind]}'s` +
-			(data.kind === 'tg' ? ': import it on a TG\'s tab.' : data.kind === 'performance' ? ': import it with the performance\'s Import.' : '.'));
-	if (!(data.version <= FormatVersion)) return fail(`${file.name} is of a newer version (${data.version}) than this editor knows.`);
-	const { format, kind: k, version, ...body } = data;
-	return body;
+	let got;
+	try {
+		got = files.read(new TextDecoder().decode(file.bytes), kind);
+	} catch (e) {
+		alert(`${file.name} is ${e.message}.`);
+		return null;
+	}
+	if (got.warnings.length)
+		alert(`${file.name}: not valid, the default used:\n\n  ${got.warnings.join('\n  ')}`);
+	return got.value;
 }
 function download(blob, name, ext) {
 	const a = Object.assign(document.createElement('a'), {
@@ -166,8 +114,7 @@ function download(blob, name, ext) {
 	setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 function saveFile(kind, body, name) {
-	const text = JSON.stringify({ format: Format, kind, version: FormatVersion, ...forFile(body) }, null, '\t');
-	download(new Blob([text + '\n'], { type: 'application/json' }), name, 'json');
+	download(new Blob([files.text(kind, body)], { type: 'application/json' }), name, 'json');
 }
 // A DX7 file of voices (one: a single voice dump; more: a bank), if what
 // it leaves out (the operators' extension) is all right with the person
@@ -222,9 +169,9 @@ function pickPerf(value, label) {
 	});
 	document.getElementById('perfimport').addEventListener('click', async () => {
 		const picked = await pickFile('.json,application/json');
-		const file = picked && fromJSON(picked, 'performance');
-		if (!file) return;
-		const e = perfs.add(editOf(file), file.name ?? 'Untitled');
+		const edit = picked && fromJSON(picked, 'performance');
+		if (!edit) return;
+		const e = perfs.add(edit, edit.name);
 		pickPerf(e.value, e.label);
 	});
 	document.getElementById('perfexport').addEventListener('click', () =>
@@ -261,10 +208,9 @@ async function importTG(t) {
 		tabs.get(`tg${t}`).element?.querySelector('.patch')?.dispatchEvent(new CustomEvent('bank', { detail: b }));
 		return;
 	}
-	const file = fromJSON(picked, 'tg');
-	if (!file) return;
-	const tg = fullTG(file);
-	if (!file.voice_data) tg.voice_data = structuredClone(state.get(`${root}.voice_data`));
+	const tg = fromJSON(picked, 'tg');
+	if (!tg) return;
+	if (!tg.voice_data) tg.voice_data = structuredClone(state.get(`${root}.voice_data`));	// (none: this TG's kept)
 	kept.keep(state.get(`${root}.voice_data`), state.get(`${root}.voice_data.name`), banks.voices());
 	state.begin(`import: TG ${t + 1}, ${tg.voice_data?.name ?? ''}`);
 	setTree(state, root, tg);

@@ -383,6 +383,7 @@ function M.build(E)
 		item("Overwrite", H.save, "overwrite"),
 		item("New", H.text, "performance_name"),
 		item("Save as default", H.save, "default"),
+		item("Export JSON", H.save, "export"),
 	}
 	Save[1].detail = function() return perfs.name(perfs.current()) end
 	Performance = {

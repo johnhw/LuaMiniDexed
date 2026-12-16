@@ -1,0 +1,115 @@
+-- perfjson.lua: performances and TGs as JSON files, the patch editor's
+-- exchange format (docs/editor_format.md). The Pi's own format stays the
+-- Lua performance file: JSON is read and written, not kept.
+--
+-- A file is the performance file's table, as JSON, with three fields
+-- first:
+--
+--   { "format": "minidexed", "kind": "performance", "version": 1,
+--     "name": "Layered Pad", "tg": [ { "channel": 1, "voice_data": { ... } } ],
+--     "effects": { ... } }
+--
+-- kind "tg" is one TG: its settings and voice_data at the top. A file's
+-- voice_data is always a voice table (patch.lua's, the operators'
+-- extension and on flags in it), so a file carries its voices.
+--
+--   perfjson.read(text, kind)        the file's table (a performance
+--                                    file's, or a TG's), or nil and why
+--   perfjson.text(kind, t)           a file's text, of a table
+--   perfjson.tg(tg)                  a TG (perffile.parse's form) as a
+--                                    file has it: its settings that are
+--                                    not the default, the voice a table
+--   perfjson.performance(p, extra, tg_count, name)    the same for a
+--                                    performance (extra: the scripts')
+--
+-- perffile.lua reads a performance's .json file through read, and
+-- performance.lua exports and loads TGs with these.
+
+local json = require "json"
+local util = require "util"
+
+local M = {}
+
+M.Format, M.Version = "minidexed", 1
+M.Kinds = { performance = "a performance", tg = "a TG" }
+
+-- A TG's settings that a file's voice_data replaces
+local VoiceKeys = { bank = true, voice = true, voice_data = true, ops = true, ops_on = true }
+
+-- A TG of a file, as perffile reads it: ops with JSON's keys ("3") as
+-- numbers, for a file written by hand in the Lua file's form
+local function tg_in(tg)
+	if type(tg) == "table" and type(tg.ops) == "table" then
+		local ops = {}
+		for k, v in pairs(tg.ops) do ops[tonumber(k) or k] = v end
+		tg.ops = ops
+	end
+	return tg
+end
+
+function M.read(text, kind)
+	local t, err = json.decode(text)
+	if t == nil then return nil, "not JSON: " .. tostring(err) end
+	if type(t) ~= "table" or t.format ~= M.Format then return nil, "not a MiniDexed file" end
+	if t.kind ~= kind then
+		return nil, ("%s file, not %s"):format(M.Kinds[t.kind] or ("a " .. tostring(t.kind)), M.Kinds[kind])
+	end
+	if type(t.version) ~= "number" or t.version > M.Version then
+		return nil, ("version %s, which this MiniDexed does not read"):format(tostring(t.version))
+	end
+	t.format, t.kind, t.version = nil, nil, nil
+	if kind == "tg" then return tg_in(t) end
+	if type(t.tg) == "table" then
+		for i, tg in pairs(t.tg) do t.tg[i] = tg_in(tg) end
+	end
+	return t
+end
+
+function M.text(kind, t)
+	local body = json.encode(t, "\t")
+	local head = ('{\n\t"format": "%s",\n\t"kind": "%s",\n\t"version": %d'):format(M.Format, kind, M.Version)
+	if body:sub(1, 1) ~= "{" then return head .. "\n}\n" end	-- (empty)
+	return head .. ",\n" .. body:sub(3) .. "\n"
+end
+
+-- A TG's voice (voice_data, its ops and ops_on) as a voice table; nil if
+-- it has none (the bank's voice)
+local function voice_table(tg)
+	local patch = require "patch"
+	local v = type(tg.voice_data) == "string" and patch.from_hex(tg.voice_data)
+	if not v then return nil end
+	v[155] = tg.ops_on or 63
+	local ext = type(tg.ops) == "table" and next(tg.ops) ~= nil and patch.ops_to_ext(tg.ops) or nil
+	return patch.to_table(v, ext)
+end
+
+function M.tg(tg)
+	local perf = require "perffile"
+	local out = json.object({})
+	local voice = voice_table(tg)
+	for _, s in ipairs(perf.tg_schema) do
+		local v = perf.lookup(tg, s[1])
+		if v ~= nil and not util.same(v, s[3]) and not (voice and VoiceKeys[s[1]]) then
+			perf.put(out, s[1], v)
+		end
+	end
+	out.voice_data = voice
+	return out
+end
+
+function M.performance(p, extra, tg_count, name)
+	local perf = require "perffile"
+	local out = { name = name, tg = {} }
+	for t = 1, tg_count do out.tg[t] = M.tg(p.tg[t] or {}) end
+	for _, section in ipairs(perf.Tables) do
+		if type(p[section]) == "table" and next(p[section]) ~= nil then out[section] = p[section] end
+	end
+	for _, s in ipairs(perf.extra_schema) do
+		local v = perf.lookup(p, s[1])
+		if v ~= nil and not util.same(v, s[3]) then perf.put(out, s[1], v) end
+	end
+	if extra and next(extra) ~= nil then out.scripts = extra end
+	return out
+end
+
+return M

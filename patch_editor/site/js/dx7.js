@@ -17,11 +17,18 @@
 //                       leaves out is INIT VOICE's. Throws if a value is
 //                       not valid
 //   d.lost(t)           what a DX7 file of t leaves out: ["OP2: wave W5", ...]
+//   d.normalize(t, warn)  t as the Pi keeps it (patch.lua's to_table of its
+//                       from_table): every byte's field, and each
+//                       operator's extension checked and as to_table has
+//                       it (only what is not the default; a wave's
+//                       parameters all). Throws as from_table refuses;
+//                       warn(text), if given, hears of a wave not known
+//                       (which plays the sine)
 //
-// tx81z is the TX81Z's frequencies if its mode is ratio or fixed; left out,
-// or "dx7", it is the DX7's, as the editor's schema has it. (patch.lua
-// takes a tx81z with no mode as ratio, and refuses "dx7": the editor's
-// files leave such a tx81z out, mockup3.js forFile.)
+// tx81z is the TX81Z's frequencies if its mode is ratio or fixed; "dx7",
+// or no mode, the DX7's, as the editor's schema has it. In a file, no
+// mode is ratio, as patch.lua has it: normalize reads it so, and a file
+// leaves out a tx81z of the DX7's (perffile.js).
 //   d.toSysex(bytes, ch)   a single voice dump (163 bytes), channel 1-16
 //   d.fromSysex(data)   the 156 bytes of a single voice dump; throws if it
 //                       is not one, or a byte is past its range
@@ -38,6 +45,7 @@ export const OpSize = 21, Common = 126, NameOffset = 145, NameSize = 10, OpsOn =
 export const VoiceSize = 156, PackedSize = 128, BankSize = 4096, PerBank = 32;
 const Ext = { size: 9, wave: 0, system: 4, coarse: 5, fine: 6, range: 7 };	// (voices.lua's)
 const Systems = { ratio: 1, fixed: 2 };
+const SystemOf = mode => (mode === undefined || mode === null || mode === 'dx7' ? 0 : Systems[mode]);
 
 // voices.lua's InitVoice, with its operators on
 export const InitVoice = Uint8Array.from([
@@ -194,7 +202,7 @@ export function dx7(schema, { tx81zFreq } = {}) {
 		const out = [];
 		if (o.wave !== undefined && waveId.get(o.wave) !== 0) out.push(`wave ${o.wave}`);	// (W1: none)
 		if (o.amount_velocity) out.push(`amount velocity ${o.amount_velocity}`);
-		if (Systems[o.tx81z?.mode]) out.push(`TX81Z frequency (${o.tx81z.mode})`);
+		if (isTable(o.tx81z) && SystemOf(o.tx81z.mode)) out.push(`TX81Z frequency (${o.tx81z.mode})`);
 		if (o.eg_shift !== undefined && o.eg_shift !== 96) out.push(`EG shift ${o.eg_shift} dB`);
 		return out;
 	}
@@ -233,7 +241,7 @@ export function dx7(schema, { tx81zFreq } = {}) {
 			if (o.on === false) v[OpsOn] &= ~(1 << (6 - op));
 			if (opExt(o).length) ext = true;
 			// the DX7 frequency nearest a TX81Z's (tx81z.lua's dx7_of)
-			const tx = o.tx81z, system = Systems[tx?.mode];
+			const tx = o.tx81z, system = isTable(tx) ? SystemOf(tx.mode) : 0;
 			if (system && tx81zFreq) {
 				const p = new Uint8Array(Ext.size);
 				p[Ext.system] = system;
@@ -323,5 +331,80 @@ export function dx7(schema, { tx81zFreq } = {}) {
 		}
 	}
 
-	return { maxes, toTable, fromTable, lost, toSysex, fromSysex, bank, toBank, read };
+	// patch.lua's op_ext_from_table (not strict: a field that is no one's
+	// is let be), then op_ext_to_table: an operator's extension as the Pi
+	// keeps it, or null if it has none
+	const waves = [...schema.waves.values()];
+	const waveById = new Map(waves.map(w => [w.id, w]));
+	const paramNames = new Set(waves.flatMap(w => w.params.map(p => p.path)));
+	const defaultWave = schema.waves.get(S.op.get('wave').default);
+	const opMax = path => S.op.get(path).max;
+	const egShifts = S.op.get('eg_shift').values;
+	const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+	const given = v => v !== undefined && v !== null;
+	function extTable(o, what, warn) {
+		let w = defaultWave, id = 0;
+		if (given(o.wave)) {
+			if (typeof o.wave !== 'string' && typeof o.wave !== 'number') throw new Error(`${what}wave: ${o.wave} is not a wave`);
+			w = typeof o.wave === 'number' ? waveById.get(o.wave) : schema.waves.get(o.wave);
+			if (w) id = w.id;
+			else warn?.(`${what}wave: no wave ${o.wave}: the sine`);
+		}
+		const params = {};
+		for (const p of w?.params ?? []) {
+			const v = given(o[p.path]) ? o[p.path] : p.default;
+			if (!whole(v, p.min ?? 0, p.max)) throw new Error(`${what}${p.path}: ${v} is not valid`);
+			params[p.path] = v;
+		}
+		if (w) for (const k of Object.keys(o))
+			if (paramNames.has(k) && !(k in params) && given(o[k])) throw new Error(`${what}${k}: not a parameter of ${w.name}`);
+		const out = {};
+		let any = false;
+		if (id !== 0) { out.wave = w.name; any = true; }
+		for (const p of waveById.get(id)?.params ?? []) out[p.path] = Math.max(p.min ?? 0, Math.min(p.max, params[p.path] ?? 0));
+		if (given(o.amount_velocity)) {
+			if (!whole(o.amount_velocity, 0, opMax('amount_velocity'))) throw new Error(`${what}amount_velocity: ${o.amount_velocity} is not valid`);
+			if (o.amount_velocity) { out.amount_velocity = o.amount_velocity; any = true; }
+		}
+		const tx = o.tx81z;
+		if (given(tx)) {
+			if (!isTable(tx)) throw new Error(`${what}tx81z: a table`);
+			const system = SystemOf(tx.mode);
+			if (system === undefined) throw new Error(`${what}tx81z.mode: ${tx.mode} is not ratio, fixed or dx7`);
+			const f = {};
+			for (const k of ['coarse', 'fine', 'range']) {
+				if (given(tx[k]) && !whole(tx[k], 0, opMax(`tx81z.${k}`))) throw new Error(`${what}tx81z.${k}: ${tx[k]} is not valid`);
+				f[k] = system && given(tx[k]) ? tx[k] : 0;
+			}
+			for (const k of Object.keys(tx))
+				if (!['mode', 'coarse', 'fine', 'range'].includes(k)) throw new Error(`${what}tx81z.${k}: not a field`);
+			if (system) {
+				const mode = system === Systems.fixed ? 'fixed' : 'ratio';
+				out.tx81z = { mode, coarse: f.coarse, fine: f.fine };
+				if (mode === 'fixed' || f.range) out.tx81z.range = f.range;
+				any = true;
+			}
+		}
+		if (given(o.eg_shift)) {
+			if (!egShifts.includes(o.eg_shift)) throw new Error(`${what}eg_shift: ${o.eg_shift} is not 96, 48, 24 or 12`);
+			if (o.eg_shift !== egShifts[0]) { out.eg_shift = o.eg_shift; any = true; }
+		}
+		return any ? out : null;
+	}
+	function normalize(t, warn) {
+		if (isTable(t) && Array.isArray(t.ops))		// (no mode: ratio, as in a file)
+			t = { ...t, ops: t.ops.map(o => (isTable(o) && isTable(o.tx81z) && !given(o.tx81z.mode)
+				? { ...o, tx81z: { ...o.tx81z, mode: 'ratio' } } : o)) };
+		const { bytes } = fromTable(t);
+		const n = toTable(bytes);
+		for (let op = 1; op <= 6; op++) {
+			const o = t.ops?.[op - 1];
+			if (!given(o)) continue;
+			const x = extTable(o, `ops[${op}].`, warn);
+			if (x) Object.assign(n.ops[op - 1], x);
+		}
+		return n;
+	}
+
+	return { maxes, toTable, fromTable, lost, normalize, toSysex, fromSysex, bank, toBank, read };
 }

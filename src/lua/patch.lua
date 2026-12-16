@@ -241,9 +241,9 @@ function M.op_ext_from_table(o, p, what, strict)
 	local tx = o.tx81z
 	if tx ~= nil then
 		if type(tx) ~= "table" then return nil, what .. "tx81z: a table" end
-		local mode = tx.mode or "ratio"
-		local system = mode ~= "dx7" and require("tx81z").System[mode] or nil
-		if not system then return nil, ("%stx81z.mode: %s is not ratio or fixed"):format(what, tostring(mode)) end
+		local mode = tx.mode or "ratio"		-- (dx7: the DX7's own frequency)
+		local system = require("tx81z").System[mode]
+		if not system then return nil, ("%stx81z.mode: %s is not ratio, fixed or dx7"):format(what, tostring(mode)) end
 		p[voices.ExtFreqSystem] = system
 		for _, f in ipairs(M.Tx81zFields) do
 			local v = tx[f[1]]
@@ -251,7 +251,7 @@ function M.op_ext_from_table(o, p, what, strict)
 				if not whole(v, 0, f[3]) then
 					return nil, ("%stx81z.%s: %s is not valid"):format(what, f[1], tostring(v))
 				end
-				p[f[2]] = v
+				if system ~= 0 then p[f[2]] = v end	-- (dx7: checked, not kept)
 			end
 		end
 		for k in pairs(tx) do
@@ -545,6 +545,7 @@ local function from_hex(text)
 	end
 	return i == 156 and v or nil
 end
+M.from_hex = from_hex		-- (156 hex bytes, as a performance has them)
 
 local Init			-- INIT VOICE as a table
 

@@ -1,0 +1,134 @@
+// The editor's JSON files (site/js/perffile.js) and voices as the Pi keeps
+// them (dx7.js normalize), against the golden vectors: what the Pi's own
+// patch.lua, perffile.lua and perfjson.lua give (vectors/dx7.json, from
+// tests/make-vectors.sh). Then round trips: export, import, export again
+// gives the same text.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import createEngine from '../site/engine.mjs';
+import { completeSchema } from '../site/js/schema.js';
+import { dx7 } from '../site/js/dx7.js';
+import { perfFiles } from '../site/js/perffile.js';
+
+const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
+const M = await createEngine();
+M._ed_init(48000, 8, 16, 0);
+const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
+const scratch = M._malloc(16);
+const D = dx7(schema, { tx81zFreq: ext => { M.HEAPU8.set(ext, scratch); return M._ed_tx81z_freq(scratch); } });
+const F = perfFiles(schema, D, { tgs: 8 });
+const demoText = readFileSync(new URL('../site/demo/performance.json', import.meta.url), 'utf8');
+
+test('voices as the Pi keeps them', () => {
+	for (const [i, c] of V.normal.entries()) {
+		const what = `case ${i + 1} (${JSON.stringify(c.table)})`;
+		if (c.error) assert.throws(() => D.normalize(c.table), what);
+		else assert.deepEqual(D.normalize(c.table), c.normal, what);
+	}
+});
+
+test('a wave not known is warned of, and plays the sine', () => {
+	const said = [];
+	const t = D.normalize({ ops: [{ wave: 'nothing' }] }, w => said.push(w));
+	assert.deepEqual(said, ['ops[1].wave: no wave nothing: the sine']);
+	assert.equal(t.ops[0].wave, undefined);
+});
+
+test('a file\'s TGs, read as the Pi reads them', () => {
+	for (const [i, c] of V.tgs.entries()) {
+		const what = `case ${i + 1} (${JSON.stringify(c.tg).slice(0, 120)})`;
+		const { tg, warnings } = F.checkTG(c.tg, 'tg[1].');
+		const cut = warnings.map(w => (w.match(/^(tg\[1\]\.voice_data):/)?.[1] ?? w)).sort();
+		assert.deepEqual(tg, Array.isArray(c.out) ? {} : c.out, what);
+		assert.deepEqual(cut, c.warnings, what);
+	}
+});
+
+test('the Pi\'s export of the demo reads as the demo does', () => {
+	const pi = F.read(V.demo, 'performance');
+	const ours = F.read(demoText, 'performance');
+	assert.deepEqual(pi.warnings, []);
+	assert.deepEqual(ours.warnings, []);
+	assert.deepEqual(pi.value, ours.value);
+});
+
+// an edit with a bit of everything: the extension, effects, the
+// performance's own settings, what the editor carries but does not edit
+function busyEdit() {
+	const edit = F.read(demoText, 'performance').value;
+	const op = edit.tg[1].voice_data.ops[2];
+	Object.assign(op, { wave: 'noise', amount: 40, eg_shift: 24, amount_velocity: 3, tx81z: { mode: 'fixed', coarse: 8, fine: 2, range: 3 } });
+	edit.tg[1].voice_data.ops[4].width = 9;		// (a parameter of no wave chosen: left out)
+	edit.tg[2].voice_data.ops[0].tx81z = { mode: 'dx7', coarse: 4 };	// (the DX7's: left out)
+	edit.tg[2].voice_data.ops[1].on = false;
+	Object.assign(edit.tg[3], { channel: 'omni', pan: 10, mono: true, delay_ms: 12.5 });
+	edit.tg[3].portamento.mode = 'full_time';
+	edit.tempo = 96.5;
+	edit.midi_thru.from = 'umidi1';
+	edit.effects.reverb.size = 0.5;
+	edit.effects.delay.time_left = 300;
+	edit.mod = { routes: [{ from: 'mod_wheel', to: 'tg1.cutoff', amount: 0.5 }] };
+	edit.scripts = { arp: { rate: 4 } };
+	edit.name = 'Busy';
+	return edit;
+}
+
+test('export, import, export: the same text', () => {
+	for (const edit of [F.read(demoText, 'performance').value, busyEdit()]) {
+		const first = F.text('performance', edit);
+		const back = F.read(first, 'performance');
+		assert.deepEqual(back.warnings, []);
+		assert.equal(F.text('performance', back.value), first);
+	}
+	const edit = busyEdit();
+	for (let t = 0; t < 8; t++) {
+		const first = F.text('tg', edit.tg[t]);
+		const back = F.read(first, 'tg');
+		assert.deepEqual(back.warnings, []);
+		assert.equal(F.text('tg', back.value), first);
+	}
+});
+
+test('what a file holds, and leaves out', () => {
+	const file = JSON.parse(F.text('performance', busyEdit()));
+	assert.deepEqual(Object.keys(file).slice(0, 3), ['format', 'kind', 'version']);
+	assert.equal(file.tg.length, 8);
+	for (const tg of file.tg) {
+		for (const k of ['bank', 'voice', 'ops', 'ops_on']) assert.equal(tg[k], undefined, k);
+		assert.equal(typeof tg.voice_data, 'object');
+	}
+	const op = file.tg[1].voice_data.ops[2];
+	assert.deepEqual([op.wave, op.amount, op.width, op.eg_shift, op.amount_velocity], ['noise', 40, 30, 24, 3]);
+	assert.deepEqual(op.tx81z, { mode: 'fixed', coarse: 8, fine: 2, range: 3 });
+	assert.equal(file.tg[1].voice_data.ops[4].width, undefined);
+	assert.equal(file.tg[2].voice_data.ops[0].tx81z, undefined);
+	assert.equal(file.tg[2].voice_data.ops[1].on, false);
+	assert.deepEqual(file.mod, busyEdit().mod);
+	assert.deepEqual(file.scripts, { arp: { rate: 4 } });
+	assert.equal(file.tempo, 96.5);
+});
+
+test('files that are not, and values that are not valid', () => {
+	assert.throws(() => F.read('{', 'performance'), /not JSON/);
+	assert.throws(() => F.read('{"format": "other"}', 'performance'), /not a MiniDexed file/);
+	assert.throws(() => F.read('{"format": "minidexed", "kind": "tg", "version": 1}', 'performance'), /a TG file, not a performance/);
+	assert.throws(() => F.read('{"format": "minidexed", "kind": "performance", "version": 2}', 'performance'), /version 2/);
+	const { value, warnings } = F.read(JSON.stringify({ format: 'minidexed', kind: 'performance', version: 1,
+		tempo: 400, midi_thru: { from: 3, to: 'ttyS1' }, effects: { reverb: { size: 2, bogus: 1 }, nothing: { level: 1 } },
+		tg: [{ pan: 'left' }, { voice_data: { algorithm: 40 } }] }), 'performance');
+	assert.deepEqual(warnings, [
+		'tg[1].pan', 'tg[1].voice_data: none: INIT VOICE',
+		'tg[2].voice_data: algorithm: 40 is not valid', 'tg[2].voice_data: none: INIT VOICE',
+		'midi_thru.from', 'tempo (kept to its range)',
+		'effects.reverb.size (kept to its range)',
+		'effects.reverb.bogus: not an effect parameter, or not a value of it: ignored',
+		'effects.nothing.level: not an effect parameter, or not a value of it: ignored',
+	]);
+	assert.equal(value.tempo, 300);
+	assert.deepEqual(value.midi_thru, { from: '', to: 'ttyS1' });
+	assert.equal(value.tg[0].pan, 64);
+	assert.equal(value.tg[1].voice_data.name, 'INIT VOICE');
+	assert.equal(value.effects.reverb.size, schema.sections.effects.get('reverb.size').max);
+	assert.equal(value.effects.nothing, undefined);
+});

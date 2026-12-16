@@ -1,0 +1,294 @@
+// The editor's files: a performance or a TG as JSON, the Pi's performance
+// file's table (perffile.lua) with three fields first (format, kind,
+// version), as docs/editor_format.md describes and the Pi's perfjson.lua
+// reads and writes. Read as the Pi reads them: each value checked as
+// perffile.lua checks it (a bad one warned of, and its default used; a
+// number past its range kept to it), each voice as the Pi keeps it
+// (dx7.js normalize). The warnings are worded as the Pi's ("tg[2].pan
+// (kept to its range)"). The golden vectors (tests/vectors/dx7.json)
+// check that the two read TGs the same.
+//
+//   const f = perfFiles(schema, DX7, { tgs: 8 })
+//   f.fullTG(file)          a TG of the edit: every setting, the file's
+//                           over the defaults
+//   f.editOf(perf)          the edit, from a performance file's table
+//   f.text(kind, body)      a file's text: kind "performance" (body: the
+//                           edit) or "tg" (body: a TG of it)
+//   f.read(text, kind)      { value: the edit (or a TG of it), warnings };
+//                           throws if the text is not a file of kind
+//   f.checkTG(tg, where)    { tg: a file's TG, checked, as the Pi exports
+//                           it (perfjson.tg: what is not the default, the
+//                           voice a table), warnings }
+
+import { InitVoice } from './dx7.js';
+
+export const Format = 'minidexed', FormatVersion = 1;
+const Kinds = { performance: 'a performance', tg: 'a TG' };
+// a TG's settings that a voice table in voice_data replaces
+const VoiceKeys = new Set(['bank', 'voice', 'voice_data', 'ops', 'ops_on']);
+
+const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isTable = v => v !== null && typeof v === 'object';
+const given = v => v !== undefined && v !== null;
+const plain = v => JSON.parse(JSON.stringify(v));	// (undefined left out)
+const at = (o, path) => path.split('.').reduce((v, k) => (isTable(v) ? v[k] : undefined), o);
+function put(o, path, value) {
+	const keys = path.split('.');
+	for (const k of keys.slice(0, -1)) o = isObject(o[k]) ? o[k] : (o[k] = {});
+	o[keys.at(-1)] = value;
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// leaves of a table: [[path, value]]
+function leaves(o, prefix = '') {
+	return Object.entries(o).flatMap(([k, v]) =>
+		isObject(v) ? leaves(v, `${prefix}${k}.`) : [[`${prefix}${k}`, v]]);
+}
+
+export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
+	const S = schema.sections;
+	const known = new Set([...S.tg.keys(), ...S.performance.keys()]);	// (perffile's by_path)
+	const waveNames = new Set([...schema.waves.values()].flatMap(w => w.params.map(p => p.path)));
+	const ExtKeys = new Set(['wave', 'amount_velocity', 'tx81z', 'eg_shift', ...waveNames]);
+
+	// perffile.lua's check (kinds.lua's): [value, kept to its range], or
+	// null if it is not one
+	function check(f, v) {
+		const range = x => (f.min !== undefined && x < f.min ? [f.min, true]
+			: f.max !== undefined && x > f.max ? [f.max, true] : [x, false]);
+		switch (f.type) {
+		case 'number': case 'voice':
+			if (f.step !== undefined) return typeof v === 'number' && Number.isFinite(v) ? range(v) : null;	// (real)
+			return Number.isInteger(v) ? range(v) : null;
+		case 'bool': return typeof v === 'boolean' ? [v, false] : null;
+		case 'string': return typeof v === 'string' ? [v, false] : null;
+		case 'choice': {
+			const x = typeof v === 'string' ? v.toLowerCase() : v;
+			return f.choices.includes(x) ? [x, false] : null;
+		}
+		case 'channel':
+			return (Number.isInteger(v) && v >= 1 && v <= 16) || v === 'omni' || v === 'off' ? [v, false] : null;
+		case 'response': return typeof v === 'string' || isTable(v) ? [v, false] : null;
+		case 'ops': {
+			if (!isObject(v) && !Array.isArray(v)) return null;
+			const ok = Array.isArray(v) ? v.length <= 6 : Object.keys(v).every(k => /^[1-6]$/.test(k));
+			try { DX7.normalize({ ops: opsList(v) }); } catch { return null; }
+			return ok ? [v, false] : null;
+		}
+		}
+		return null;
+	}
+	// a TG's ops ({ "3": { wave: "W5" } }, as patch.ops_from_ext has it; or
+	// a list, from OP1) as a voice table's list of six
+	const opsList = ops => Array.from({ length: 6 }, (_, i) => (Array.isArray(ops) ? ops[i] : ops[i + 1]) ?? null);
+
+	// One setting of a file: its value, checked, or undefined (the default);
+	// warnings as perffile.lua's get
+	function setting(file, f, warnings, where) {
+		const v = at(file, f.path);
+		if (!given(v)) return undefined;
+		const c = check(f, v);
+		if (!c) { warnings.push(where + f.path); return undefined; }
+		if (c[1]) warnings.push(`${where}${f.path} (kept to its range)`);
+		return c[0];
+	}
+
+	// A file's voice_data as the Pi keeps it (a voice table), or null
+	function voiceOf(file, warnings, where) {
+		const v = file.voice_data;
+		const warn = text => warnings.push(`${where}voice_data: ${text}`);
+		const ops = isTable(file.ops) && Object.keys(file.ops).length ? file.ops : null;
+		const on = Number.isInteger(file.ops_on) && file.ops_on >= 0 && file.ops_on <= 63 ? file.ops_on : null;
+		let t;
+		if (isObject(v)) {
+			t = structuredClone(v);
+			if (Array.isArray(t.ops))	// (an operator left as it is: [] from Lua's {})
+				t.ops = t.ops.map(o => (Array.isArray(o) && !o.length ? {} : o));
+			if (ops) {	// (perffile.parse: ops's extension, not the voice's)
+				warn('its operators\' extension is ignored (ops has one)');
+				t.ops = Array.isArray(t.ops) ? t.ops.map(o => (isObject(o)
+					? Object.fromEntries(Object.entries(o).filter(([k]) => !ExtKeys.has(k))) : o)) : t.ops;
+			}
+		} else if (typeof v === 'string' && v !== '') {
+			const bytes = v.trim().split(/\s+/);
+			if (bytes.length !== 156 || !bytes.every(b => /^[0-9a-fA-F]{2}$/.test(b))) {
+				warnings.push(`${where}voice_data`);	// (the Pi says so as it plays it)
+				return null;
+			}
+			t = DX7.toTable(Uint8Array.from(bytes, b => parseInt(b, 16)));
+			for (const o of t.ops) o.on = true;
+		} else {
+			if (given(v) && v !== '') warnings.push(`${where}voice_data`);
+			return null;
+		}
+		if (ops && Array.isArray(t.ops))
+			opsList(ops).forEach((x, i) => { if (isObject(x) && isObject(t.ops[i])) Object.assign(t.ops[i], x); });
+		if (on !== null && Array.isArray(t.ops))
+			t.ops.forEach((o, i) => { if (isObject(o)) o.on = (on & (1 << (5 - i))) !== 0; });
+		try {
+			return DX7.normalize(t, warn);
+		} catch (e) {
+			warn(e.message);
+			return null;
+		}
+	}
+
+	// perffile.lua's unknown: the settings a TG's table has that are not
+	// settings
+	function unknown(file, warnings, where) {
+		for (const [k, v] of Object.entries(file)) {
+			if (isObject(v) && k !== 'voice_data' && k !== 'ops') {
+				for (const k2 of Object.keys(v))
+					if (!known.has(`${k}.${k2}`)) warnings.push(`${where}${k}.${k2} (not a setting)`);
+			} else if (!known.has(k)) warnings.push(`${where}${k} (not a setting)`);
+		}
+	}
+
+	function checkTG(file, where = '') {
+		const warnings = [];
+		file = isObject(file) ? file : {};
+		const voice = voiceOf(file, warnings, where);
+		const tg = {};
+		for (const f of S.tg.values()) {
+			if (f.path === 'voice_data') continue;
+			const v = setting(file, f, warnings, where);
+			if (v !== undefined && !same(v, f.default) && !(voice && VoiceKeys.has(f.path))) put(tg, f.path, v);
+		}
+		unknown(file, warnings, where);
+		if (voice) tg.voice_data = voice;
+		return { tg, warnings };
+	}
+
+	// the effects: each a parameter of the engine's, checked
+	function checkEffects(effects, warnings) {
+		const out = {};
+		if (!isObject(effects)) return out;
+		for (const [path, v] of leaves(effects)) {
+			const f = S.effects.get(path);
+			const c = f && (f.type === 'number' ? (typeof v === 'number' && Number.isFinite(v)
+				? [Math.min(f.max, Math.max(f.min, v)), v < f.min || v > f.max] : null) : check(f, v));
+			if (!c) { warnings.push(`effects.${path}: not an effect parameter, or not a value of it: ignored`); continue; }
+			if (c[1]) warnings.push(`effects.${path} (kept to its range)`);
+			put(out, path, c[0]);
+		}
+		return out;
+	}
+
+	// ---- the edit
+
+	function fullTG(file = {}) {
+		const tg = {};
+		for (const f of S.tg.values()) {
+			if (f.path === 'voice_data') continue;
+			put(tg, f.path, structuredClone(f.default));
+		}
+		const merge = (to, from) => {
+			for (const [k, v] of Object.entries(from))
+				if (isObject(v) && isObject(to[k])) merge(to[k], v);
+				else to[k] = structuredClone(v);
+		};
+		merge(tg, file);
+		return tg;
+	}
+	// The edit, from a performance file's table (effects and the
+	// performance's own settings as the file has them: what it leaves out
+	// has its default). The sections the editor does not edit (mod,
+	// scripts) are carried as they are.
+	const FileKeys = new Set(['format', 'kind', 'version']);
+	function editOf(perf) {
+		const edit = { name: String(perf.name ?? 'Untitled'), effects: structuredClone(perf.effects ?? {}), tg: [] };
+		for (const f of S.performance.values()) {
+			const v = at(perf, f.path);
+			put(edit, f.path, structuredClone(given(v) ? v : f.default));
+		}
+		for (let t = 0; t < tgs; t++) edit.tg.push(fullTG(perf.tg?.[t]));
+		for (const [k, v] of Object.entries(perf))
+			if (!(k in edit) && !FileKeys.has(k)) edit[k] = structuredClone(v);
+		return edit;
+	}
+
+	// ---- writing
+
+	// A voice of the edit as a file has it: no tx81z of the DX7's (patch.lua
+	// takes one with no mode as ratio), no parameter of a wave not chosen,
+	// then as the Pi keeps it
+	function fileVoice(v) {
+		if (!isObject(v)) return v;
+		v = plain(v);
+		for (const o of Array.isArray(v.ops) ? v.ops : []) {
+			if (!isObject(o)) continue;
+			if (isTable(o.tx81z) && !['ratio', 'fixed'].includes(o.tx81z.mode)) delete o.tx81z;
+			const w = schema.waves.get(o.wave) ?? schema.waves.get(S.op.get('wave').default);
+			const mine = new Set(w?.params.map(p => p.path) ?? []);
+			for (const k of Object.keys(o)) if (waveNames.has(k) && !mine.has(k)) delete o[k];
+		}
+		try { return DX7.normalize(v); } catch { return v; }
+	}
+	// A TG of the edit as a file has it: every setting but those its voice
+	// table replaces, and no empty tables
+	function fileTG(tg) {
+		const out = {};
+		for (const [k, v] of Object.entries(plain(tg ?? {}))) {
+			if (VoiceKeys.has(k) && isObject(tg.voice_data)) continue;
+			if (isObject(v) && !Object.keys(v).length) continue;
+			out[k] = v;
+		}
+		if (isObject(tg?.voice_data)) out.voice_data = fileVoice(tg.voice_data);
+		return out;
+	}
+	// drops the empty tables (what the edit makes as it is edited)
+	function tidy(o) {
+		if (!isTable(o)) return o;
+		for (const [k, x] of Object.entries(o)) {
+			tidy(x);
+			if (isObject(x) && !Object.keys(x).length && !Array.isArray(o)) delete o[k];
+		}
+		return o;
+	}
+	function text(kind, body) {
+		body = plain(body ?? {});
+		const out = kind === 'tg' ? fileTG(body) : { ...tidy({ ...body, tg: undefined }), tg: (body.tg ?? []).map(fileTG) };
+		return JSON.stringify({ format: Format, kind, version: FormatVersion, ...out }, null, '\t') + '\n';
+	}
+
+	// ---- reading
+
+	function read(textIn, kind) {
+		let data;
+		try { data = JSON.parse(textIn); } catch { throw new Error('not JSON'); }
+		if (!isObject(data) || data.format !== Format) throw new Error('not a MiniDexed file');
+		if (data.kind !== kind) {
+			throw new Error(`${Kinds[data.kind] ?? `a ${data.kind}`} file, not ${Kinds[kind]}` +
+				(data.kind === 'tg' ? ': import it on a TG\'s tab' : data.kind === 'performance' ? ': import it with the performance\'s Import' : ''));
+		}
+		if (typeof data.version !== 'number' || data.version > FormatVersion)
+			throw new Error(`of version ${data.version}, newer than this editor reads`);
+		const { format, kind: k, version, ...body } = data;
+		if (kind === 'tg') {
+			const { tg, warnings } = checkTG(body);
+			return { value: fullTG(tg), warnings };
+		}
+		const warnings = [];
+		const list = Array.isArray(body.tg) ? body.tg : [];
+		const tg = [];
+		for (let t = 0; t < tgs; t++) {
+			const c = checkTG(list[t], `tg[${t + 1}].`);
+			warnings.push(...c.warnings);
+			if (!c.tg.voice_data) {		// (the Pi would play the bank's)
+				if (isObject(list[t])) warnings.push(`tg[${t + 1}].voice_data: none: INIT VOICE`);
+				c.tg.voice_data = DX7.toTable(InitVoice);
+			}
+			tg.push(c.tg);
+		}
+		const own = {};
+		for (const f of S.performance.values()) {
+			const v = setting(body, f, warnings, '');
+			if (v !== undefined) put(own, f.path, v);
+		}
+		for (const f of S.performance.values()) delete body[f.path.split('.')[0]];
+		Object.assign(body, own);
+		body.effects = checkEffects(body.effects, warnings);
+		return { value: editOf({ ...body, tg }), warnings };
+	}
+
+	return { fullTG, editOf, text, read, checkTG };
+}
