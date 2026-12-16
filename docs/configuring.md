@@ -74,7 +74,7 @@ To add a board, put a file of its settings in `boards/` (and send it to
 | `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"`. mki and opl play the operator waves W1-W8 only, and the others as a sine (see [Operator waves](#operator-waves)) |
 | `engine.tone_generators` | 16 on a Pi 4/5, 8 on a Pi 2/3, 1 on a Pi 1 | 1 to 32 on any Pi but a Pi 1 (more than 16 is for layers: MIDI has 16 channels) |
 | `engine.polyphony` | 32 on a Pi 4/5 (24 above 16 TGs), 16 on a Pi 2/3, 8 on a Pi 1 | Notes per TG, up to 64. A performance can give a TG its own (`polyphony`) |
-| `engine.cpu_guard` | `true` | While the CPU is slowed (see Heat), half the notes per TG, so the sound does not break up |
+| `engine.cpu_guard` | `true` | Fewer notes per TG before the sound can break up: as the Pi nears its heat limit, when the audio is near its time, and half while the CPU is slowed (see Heat) |
 
 The defaults are what each Pi plays comfortably (a Pi 4 was measured; the table is
 `config.ModelDefaults` in `lua/config.lua`). They are not limits: what the CPU can
@@ -94,9 +94,16 @@ card's `cmdline.txt` has `fast=true socmaxtemp=78`. Keep both if you edit it:
   a minute of hard playing. 78 is the most it can be (the Pi's own limit is 85).
 
 A Pi 4 with no heatsink, playing every note of 32 TGs of 24 notes for 10 minutes,
-stayed below 70 °C with these settings. If the Pi slows all the same (or its supply
-is too low, which slows it too), `engine.cpu_guard` halves the notes per TG until it
-is back at full speed, and logs both: dropped notes rather than broken-up sound. A heatsink is still worth fitting for a
+stayed below 70 °C with these settings. `engine.cpu_guard` keeps it from slowing in
+the first place: from 6 °C below `socmaxtemp` it plays fewer notes per TG (three
+quarters there, a quarter at `socmaxtemp`), so the Pi cools, and gives them back
+once it is 3 °C cooler. It also takes a quarter of the notes away whenever an audio
+chunk takes over 90% of its time at full speed, and gives them back step by step
+after 30 s of easy chunks. If the Pi slows all the same (its supply too low slows it
+too, with no warning), it halves the notes per TG until the CPU is back at full
+speed. Each change is logged, with its reason: dropped notes rather than broken-up
+sound. The thresholds are the module's (`cpuguard.Warm`, `cpuguard.Busy` and the
+others in `lua/cpuguard.lua`), set in `modules`. A heatsink is still worth fitting for a
 warm room or a case, or a fan (`gpiofanpin=` in `cmdline.txt` switches one).
 `tests/hw/load.sh -s MINUTES TGS NOTES` checks a Pi: it plays every note for that
 long and logs the temperature and clock each minute.

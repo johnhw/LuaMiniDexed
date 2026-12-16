@@ -98,7 +98,7 @@ local function run(i)
 		local loop = main.loop		-- core 0: the longest main-loop tick and gap
 		rec("%-32s %5d us  %3d%%  %-4s  %2d C %4d MHz %2d voices  Lua %5d KB, tick %5d us, gap %5d us",
 		    s[1], us, math.floor(100 * us / budget + 0.5),
-		    us < budget and "ok" or "OVER", N.md_cpu_temperature(), N.md_cpu_clock(0), N.md_tg_voices(1),
+		    us < budget and "ok" or "OVER", N.md_cpu_temperature(0), N.md_cpu_clock(0), N.md_tg_voices(1),
 		    collectgarbage("count"), loop.max_tick, loop.max_gap)
 		run(i + 1)
 	end)

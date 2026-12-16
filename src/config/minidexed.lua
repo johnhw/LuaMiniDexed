@@ -31,7 +31,7 @@ engine = {
 	type = "msfa",          -- msfa (modern), mki (Mark I) or opl
 	tone_generators = nil,  -- 1 to 32 (1 on a Pi 1); nil: 16 on a Pi 4 or 5, 8 on a Pi 2 or 3
 	polyphony = nil,        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (24 above 16 TGs), 16 on a Pi 2 or 3, 8 on a Pi 1
-	cpu_guard = true,       -- while the CPU is slowed (too hot, supply too low), half the notes per TG (fewer still if that is not enough), so the sound does not break up
+	cpu_guard = true,       -- fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed
 }
 
 -- Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting

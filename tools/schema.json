@@ -40,7 +40,7 @@
 	{"path": "engine.type", "kind": "choice", "default": "msfa", "comment": "msfa (modern), mki (Mark I) or opl", "choices": ["msfa", "mki", "opl"]},
 	{"path": "engine.tone_generators", "kind": "number", "comment": "1 to 32 (1 on a Pi 1); nil: 16 on a Pi 4 or 5, 8 on a Pi 2 or 3", "min": 1},
 	{"path": "engine.polyphony", "kind": "number", "comment": "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (24 above 16 TGs), 16 on a Pi 2 or 3, 8 on a Pi 1", "min": 1},
-	{"path": "engine.cpu_guard", "kind": "bool", "default": true, "comment": "while the CPU is slowed (too hot, supply too low), half the notes per TG (fewer still if that is not enough), so the sound does not break up"},
+	{"path": "engine.cpu_guard", "kind": "bool", "default": true, "comment": "fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed"},
 	{"path": "reverb.type", "kind": "choice", "default": "plate", "comment": "plate, or dattorro (Jon Dattorro's, from his 1997 paper)", "choices": ["plate", "dattorro"]},
 	{"path": "reverb.size", "kind": "real", "default": 0.7, "comment": "each of the reverb's settings (both types take them)", "min": 0, "max": 1},
 	{"path": "reverb.high_damp", "kind": "real", "default": 0.5, "min": 0, "max": 1},

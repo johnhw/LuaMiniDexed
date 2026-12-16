@@ -808,9 +808,9 @@ unsigned md_lcd_queued (void)
 	return s_pUI != 0 ? s_pUI->GetLCDQueued () : 0;
 }
 
-unsigned md_audio_chunk_max (int bReset)
+unsigned md_audio_chunk_max (int nMode)
 {
-	return s_pSynth != 0 ? s_pSynth->GetChunkMax (bReset != 0) : 0;
+	return s_pSynth != 0 ? s_pSynth->GetChunkMax (nMode > 0 ? (unsigned) nMode : 0) : 0;
 }
 
 unsigned md_voices (unsigned nVoices)
@@ -861,10 +861,15 @@ float md_tg_peak (unsigned nTG)
 	return s_pSynth != 0 ? s_pSynth->GetTGPeak (nTG) : 0.0f;
 }
 
-unsigned md_cpu_temperature (void)
+unsigned md_cpu_temperature (int bMax)
 {
 	CCPUThrottle *pThrottle = CCPUThrottle::Get ();
-	return pThrottle != 0 ? pThrottle->GetTemperature () : 0;
+	if (pThrottle == 0)
+	{
+		return 0;
+	}
+
+	return bMax ? pThrottle->GetMaxTemperature () : pThrottle->GetTemperature ();
 }
 
 // As measured: the rate asked for (CCPUThrottle::GetClockRate) may not be

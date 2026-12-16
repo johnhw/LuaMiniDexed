@@ -143,8 +143,9 @@ public:
 	bool BuildWaveTable (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount);
 
 	// The longest audio chunk so far, in microseconds; the time it may take
-	// is ChunkSize / 2 frames
-	unsigned GetChunkMax (bool bReset);
+	// is ChunkSize / 2 frames. nMode 1: start again; 2: instead the longest
+	// since the last such call, started again (the CPU guard's own)
+	unsigned GetChunkMax (unsigned nMode);
 	// The cap on every TG's voices (the CPU guard), 1 to CConfig::MaxNotes;
 	// 0: reads it. GetVoices: the voices a TG plays (its polyphony, capped)
 	unsigned SetVoices (unsigned nVoices);
@@ -304,6 +305,7 @@ private:
 
 	void ChunkDone (unsigned nStartTicks);
 	volatile unsigned m_nChunkMaxMicros;
+	volatile unsigned m_nChunkWindowMicros;
 
 	AudioStereoMixer<CConfig::AllToneGenerators>* tg_mixer;
 	CEffects m_Effects;

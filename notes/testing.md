@@ -97,3 +97,9 @@ QEMU suite passed with it. Anything that could stop the boot is tried in QEMU fi
   SPI displays, the SSD1306's timing, the reset button.
 - Audio quality is by ear only: the effects' responses are measured on the host, the
   chain on the Pi is heard.
+- The CPU guard's heat and load caps (December 2026) on a hot or overloaded Pi:
+  `test cpuguard` gives them made-up readings, and on the Pi they were only seen to
+  start. Still to do, with `tests/hw/load.sh`: a load heavy enough that a chunk passes
+  90% of its time (the load cap: notes taken away, no chunk over its time, notes back
+  after 30 s easy, no flapping), and a Pi in a warm case or without a heatsink taken
+  past 72 °C (the heat cap: it cools before 78 °C and the clock never drops).

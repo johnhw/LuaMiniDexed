@@ -296,12 +296,13 @@ extern "C"
 	X (float, md_curve_target, (unsigned nTarget, unsigned nTG, int bApplied)) \
 	/* Target n (from 1): 1, or 0 past the last (lua/curves.lua) */ \
 	X (int, md_curve_target_info, (unsigned nTarget, md_target_info *pInfo)) \
-	/* The longest audio chunk so far (us); bReset: start again */ \
-	X (unsigned, md_audio_chunk_max, (int bReset)) \
+	/* The longest audio chunk so far (us); nMode 1: start again; 2: */ \
+	/* instead the longest since the last such call (the CPU guard's) */ \
+	X (unsigned, md_audio_chunk_max, (int nMode)) \
 	/* The SoC's temperature (degrees C) and the CPU clock as measured, */ \
-	/* or (bMax) the most it can be (MHz): 0 if unknown. Circle drops the */ \
-	/* clock to its least above socmaxtemp (cmdline.txt) */ \
-	X (unsigned, md_cpu_temperature, (void)) \
+	/* or (bMax) the most each can be: socmaxtemp (cmdline.txt), above */ \
+	/* which Circle drops the clock to its least, and MHz. 0 if unknown */ \
+	X (unsigned, md_cpu_temperature, (int bMax)) \
 	X (unsigned, md_cpu_clock, (int bMax)) \
 	/* The cap on the voices of every TG (the CPU guard), 1 to 64 (notes */ \
 	/* on voices given up stop): returns the cap. 0: only reads it. */ \

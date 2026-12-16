@@ -1,38 +1,65 @@
--- cpuguard.lua: fewer voices while the CPU is slowed (setting
--- engine.cpu_guard). The Pi drops to its lowest clock when it is too hot
--- (above socmaxtemp in cmdline.txt) or its supply too low. At 600 MHz a
--- Pi 4 takes 2.5 times as long over an audio chunk, many TGs at full
--- polyphony no longer fit, and the sound breaks up; fewer notes is better.
--- Once a second this compares the clock with the most it can be. Slowed,
--- every TG's voices are capped at half the most any TG plays, then half
--- again while the chunks still take longer than M.Busy of their time (down
--- to M.Least). At full speed again, the cap goes and each TG has its
--- polyphony. Each change is logged. The notes given up fade out over a
--- block (no click): those released and quietest first, keys held last
--- (md_voices, the adapter's SetVoices).
+-- cpuguard.lua: fewer voices before the sound can break up (setting
+-- engine.cpu_guard). A chunk of audio that takes longer than its time is
+-- heard as a click or a gap; giving up notes is better.
+--
+-- Once a second (M.Period) it looks at three things, and caps every TG's
+-- voices at the least any of them asks for:
+--
+--   Heat, before the Pi slows: the Pi drops to its lowest clock above
+--   socmaxtemp (cmdline.txt), where a Pi 4 takes 2.5 times as long over a
+--   chunk. From M.Warm degrees below that, the cap is M.WarmPart of the
+--   most any TG plays, falling to M.HotPart at socmaxtemp, so the Pi plays
+--   less and cools. It rises again as the Pi cools, M.Hysteresis degrees
+--   behind (the reading moves by a degree either way).
+--
+--   Load, at full speed: when the longest chunk since the last look took
+--   over M.Busy of its time, a quarter of the voices go. After M.Hold ms
+--   with every chunk under M.Easy of its time, a step comes back.
+--
+--   Slowed anyway (too hot, or the supply too low, which no temperature
+--   warns of): below M.Slow of the most the clock can be, half the voices
+--   go, and half again while the chunks still take over M.Busy of their
+--   time. All come back at full speed.
+--
+-- Never fewer than M.Least. Each change is logged, with its reason. The
+-- notes given up fade out over a block (no click): those released and
+-- quietest first, keys held last (md_voices, the adapter's SetVoices).
 --
 --   cpuguard.configure(cfg)   starts or stops it, as engine.cpu_guard
 --                             says (main.lua's boot; again when it changes)
 --   cpuguard.start(cfg), cpuguard.stop()
---   cpuguard.state()  -> { on, slowed, voices, clock, most, temperature }
+--   cpuguard.state()  -> { on, slowed, hot, busy, voices, clock, most,
+--                          temperature, limit }
+--   cpuguard.step(s)  one look, at s = { clock, most, temperature, limit,
+--                     longest } (cpuguard.sense()); tests give their own
 
 local N = require "native"
 local sched = require "sched"
 
 local M = {}
 
-M.Period = 1000		-- ms between checks
+M.Period = 1000		-- ms between looks
+M.Warm = 6		-- degrees below socmaxtemp where the heat cap starts
+M.WarmPart = 0.75	-- the part of the voices kept there,
+M.HotPart = 0.25	-- and at socmaxtemp
+M.Hysteresis = 3	-- degrees the Pi cools before the heat cap rises
+M.Busy = 0.9		-- a chunk over this part of its time: fewer voices
+M.Easy = 0.7		-- every chunk under this part for M.Hold: more again
+M.Hold = 30000		-- ms
 M.Slow = 0.8		-- slowed: below this part of the most the clock can be
-M.Busy = 0.9		-- not enough: the longest chunk over this part of its time
 M.Least = 2		-- the fewest voices per TG it goes down to
 
 local task
-local most, budget = 0, 0
-local slowed = false
+local budget = 0	-- us a chunk may take
+local full = 0		-- the most voices a TG plays, uncapped
+local heat = 0		-- the temperature the heat cap goes by (0: none)
+local heatcap, loadcap, slowcap	-- nil: no cap of that kind
+local easy = 0		-- ms that every chunk has been easy
+local cap		-- the cap applied (nil: none)
+local last = {}		-- the last look's readings
 
--- No cap: as many voices as a TG can have (CConfig::MaxNotes)
-local function uncap()
-	N.md_voices(require("config").platform.MaxNotes)
+local function maxnotes()
+	return require("config").platform.MaxNotes
 end
 
 -- The most voices a TG plays (its polyphony, capped)
@@ -42,59 +69,142 @@ local function largest()
 	return n
 end
 
+local function least(...)
+	local n
+	for i = 1, select("#", ...) do
+		local v = select(i, ...)
+		if v and (not n or v < n) then n = v end
+	end
+	return n
+end
+
+local function floor(n)
+	return math.max(M.Least, math.floor(n))
+end
+
+function M.sense()
+	return { clock = N.md_cpu_clock(0), most = N.md_cpu_clock(1),
+		 temperature = N.md_cpu_temperature(0),
+		 limit = N.md_cpu_temperature(1),
+		 longest = N.md_audio_chunk_max(2) }
+end
+
 function M.state()
-	return { on = task ~= nil, slowed = slowed, voices = largest(),
+	return { on = task ~= nil, slowed = slowcap ~= nil, hot = heatcap ~= nil,
+		 busy = loadcap ~= nil, voices = largest(),
 		 clock = N.md_cpu_clock(0), most = N.md_cpu_clock(1),
-		 temperature = N.md_cpu_temperature() }
+		 temperature = N.md_cpu_temperature(0),
+		 limit = N.md_cpu_temperature(1) }
 end
 
--- Caps every TG's voices at half of the most a TG plays now
-local function halve()
-	local full = largest()
-	return N.md_voices(math.max(M.Least, math.floor(full / 2))), full
+-- The heat cap at temperature t (nil: none), with socmaxtemp limit
+local function heat_voices(t, limit)
+	local from = limit - M.Warm
+	if t < from then return nil end
+	local x = math.min(1, (t - from) / M.Warm)
+	return floor(full * (M.WarmPart + (M.HotPart - M.WarmPart) * x))
 end
 
-local function check()
-	local clock = N.md_cpu_clock(0)
-	if clock == 0 then return end
-	if clock < most * M.Slow then
-		if not slowed then
-			slowed = true
-			N.md_audio_chunk_max(1)
-			local v, full = halve()
-			print(("cpuguard: the CPU is at %d MHz (%d C): at most %d notes per TG, not %d, until it is back")
-				:format(clock, N.md_cpu_temperature(), v, full))
-		else
-			local longest = N.md_audio_chunk_max(1)
-			if longest > budget * M.Busy and largest() > M.Least then
-				local v = halve()
-				print(("cpuguard: still too slow (a chunk took %d of %d us): at most %d notes per TG")
-					:format(longest, budget, v))
-			end
+-- Applies the least of the caps, and logs why it changed
+local function apply(why)
+	local want = least(heatcap, loadcap, slowcap)
+	if want == cap then return end
+	local s = last
+	if want then
+		N.md_voices(want)
+		print(("cpuguard: %s (%d C, %d MHz): at most %d notes per TG, not %d")
+			:format(why, s.temperature or 0, s.clock or 0, want, full))
+	else
+		N.md_voices(maxnotes())
+		print(("cpuguard: %s (%d C, %d MHz): %d notes per TG again")
+			:format(why, s.temperature or 0, s.clock or 0, largest()))
+	end
+	cap = want
+end
+
+function M.step(s)
+	last = s
+	if not cap then full = largest() end	-- uncapped: what it plays now
+	local over = budget > 0 and s.longest > budget * M.Busy
+
+	-- Heat: the cap goes by the hottest reading, falling M.Hysteresis
+	-- behind as it cools
+	if s.limit > 0 and s.temperature > 0 then
+		if s.temperature > heat then
+			heat = s.temperature
+		elseif s.temperature <= heat - M.Hysteresis then
+			heat = s.temperature + M.Hysteresis - 1
 		end
-	elseif slowed then
-		slowed = false
-		uncap()
-		print(("cpuguard: the CPU is back at %d MHz (%d C): %d notes per TG")
-			:format(clock, N.md_cpu_temperature(), largest()))
+		local want = heat_voices(heat, s.limit)
+		if want ~= heatcap then
+			local rising = not heatcap or (want and want < heatcap)
+			heatcap = want
+			apply(("%s (it slows at %d C)"):format(rising and "warm" or "cooler", s.limit))
+		end
+	end
+
+	-- Slowed: half, and half again while still too slow
+	if s.most > 0 and s.clock > 0 and s.clock < s.most * M.Slow then
+		if not slowcap then
+			slowcap = floor((cap or full) / 2)
+			apply("the CPU is slowed")
+		elseif over and slowcap > M.Least then
+			slowcap = floor(math.min(slowcap, cap or full) / 2)
+			apply(("still too slow (a chunk took %d of %d us)"):format(s.longest, budget))
+		end
+		return
+	elseif slowcap then
+		slowcap = nil
+		apply("the CPU is back at full speed")
+	end
+
+	-- Load at full speed: a quarter less when a chunk was near its time;
+	-- a step back after M.Hold of easy chunks
+	if over then
+		easy = 0
+		local now = cap or full
+		if now > M.Least then
+			loadcap = floor(now * 3 / 4)
+			apply(("busy (a chunk took %d of %d us)"):format(s.longest, budget))
+		end
+	elseif loadcap then
+		if budget > 0 and s.longest < budget * M.Easy then
+			easy = easy + M.Period
+		else
+			easy = 0
+		end
+		if easy >= M.Hold then
+			easy = 0
+			local more = math.ceil(loadcap * 4 / 3)
+			loadcap = more < full and more or nil
+			apply("less busy")
+		end
 	end
 end
 
-function M.start(cfg)
+-- Sets it going without the timer (start; tests then call step)
+function M.begin(cfg)
 	M.stop()
-	most = N.md_cpu_clock(1)
 	local _, us = require("config").audio_chunk(cfg)
 	budget = us
-	if most == 0 then return end	-- no clock to watch (QEMU)
-	task = sched.every(M.Period, check)
+	full, heat, easy = largest(), 0, 0
+	N.md_audio_chunk_max(2)		-- the window starts now
+end
+
+function M.start(cfg)
+	M.begin(cfg)
+	-- No clock to watch (QEMU): its chunk times say nothing of a Pi's
+	if N.md_cpu_clock(1) == 0 then return end
+	task = sched.every(M.Period, function() M.step(M.sense()) end)
 end
 
 function M.stop()
 	if task then task:cancel() end
 	task = nil
-	if slowed then
-		slowed = false
-		uncap()
+	heatcap, loadcap, slowcap = nil, nil, nil
+	if cap then
+		cap = nil
+		N.md_voices(maxnotes())
 	end
 end
 

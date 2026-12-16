@@ -55,6 +55,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_pSoundDevice (0),
 	m_bChannelsSwapped (pConfig->GetChannelsSwapped ()),
 	m_nChunkMaxMicros (0),
+	m_nChunkWindowMicros (0),
 	m_Effects (pConfig->GetSampleRate (), pConfig->GetChunkSize () / 2),
 	m_Network (this, pConfig),
 	m_fMasterVolumeSetting (1.0f),
@@ -1253,13 +1254,18 @@ void CMiniDexed::WriteVoice (unsigned nOffset, const uint8_t *pData, unsigned nS
 	}
 }
 
-// The longest audio chunk (debug.profile, the console's stats)
+// The longest audio chunk (debug.profile, the console's stats), and the
+// longest since the CPU guard last looked
 void CMiniDexed::ChunkDone (unsigned nStartTicks)
 {
 	unsigned nMicros = (CTimer::GetClockTicks () - nStartTicks) / (CLOCKHZ / 1000000);
 	if (nMicros > m_nChunkMaxMicros)
 	{
 		m_nChunkMaxMicros = nMicros;
+	}
+	if (nMicros > m_nChunkWindowMicros)
+	{
+		m_nChunkWindowMicros = nMicros;
 	}
 }
 
@@ -1304,10 +1310,18 @@ unsigned CMiniDexed::GetVoices (unsigned nTG) const
 	return nTG < m_nToneGenerators ? TGVoices (nTG) : 0;
 }
 
-unsigned CMiniDexed::GetChunkMax (bool bReset)
+unsigned CMiniDexed::GetChunkMax (unsigned nMode)
 {
+	if (nMode == 2)
+	{
+		unsigned nMicros = m_nChunkWindowMicros;
+		m_nChunkWindowMicros = 0;
+
+		return nMicros;
+	}
+
 	unsigned nMicros = m_nChunkMaxMicros;
-	if (bReset)
+	if (nMode == 1)
 	{
 		m_nChunkMaxMicros = 0;
 	}

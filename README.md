@@ -34,7 +34,7 @@ It is all one readable file, [`performance.lua`](src/config/performance.lua), so
 
 - **Up to 32 tone generators** (`engine.tone_generators`), with up to 64 notes each, and each TG its own polyphony (a pad 32, a bass 4). More than 16 TGs is for layering, since MIDI has 16 channels. A Pi 4 or 5 starts with 16 TGs of 32 notes, a Pi 2 or 3 with 8 of 16; these are defaults set in Lua, not limits.
 - **Fast boot:** on a Pi 4 the start-up performance (all 16 TGs of First Light) is ready about 1.0 s after power-on. 0.57 s of that is the Pi's own firmware.
-- **The CPU guard** (`engine.cpu_guard`): if the Pi slows down (too hot, or its supply too low), it halves the notes per TG rather than letting the sound break up.
+- **The CPU guard** (`engine.cpu_guard`): it plays fewer notes per TG before the sound can break up. It starts as the Pi nears its heat limit, so the Pi cools before it slows, and when an audio chunk comes near its time. If the Pi slows all the same (too hot, or its supply too low), it halves the notes per TG.
 
 **Sound**
 

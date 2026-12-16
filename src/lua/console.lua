@@ -195,9 +195,13 @@ commands.stats = { function()
 	    events.count, table.concat(devices, " "), events.dropped(),
 	    collectgarbage("count"), native.md_heap_free(), native.md_audio_chunk_max(0))
 	local g = require("cpuguard").state()
-	log("cpu: %d C, %d of %d MHz; cpuguard %s; %d voices per TG",
-	    g.temperature, g.clock, g.most,
-	    not g.on and "off" or g.slowed and "slowed" or "on", g.voices)
+	local why = {}
+	if g.hot then why[#why + 1] = "warm" end
+	if g.busy then why[#why + 1] = "busy" end
+	if g.slowed then why[#why + 1] = "slowed" end
+	log("cpu: %d C (slows at %d), %d of %d MHz; cpuguard %s; %d voices per TG",
+	    g.temperature, g.limit, g.clock, g.most,
+	    not g.on and "off" or #why > 0 and table.concat(why, ", ") or "on", g.voices)
 	local synth, tgs = require "synth", {}
 	for tg = 1, native.md_tg_count() do
 		local sounding, down = synth.voice_count(tg)
