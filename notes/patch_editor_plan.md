@@ -440,9 +440,11 @@ site. Emscripten is the only build tool, and only for the engine.
 
    The engine runs in an AudioWorklet (`worklet.js`, started by
    `audio.js`; the page passes the wasm bytes, so no cross-origin
-   isolation is needed). The PC keyboard (`keys.js`) plays the A row and
-   the row above as a piano; Z and X change the octave, C and V the
-   velocity, Esc is all notes off. It plays on the channel of the TG
+   isolation is needed). The PC keyboard (`keys.js`) plays two octaves
+   and more, as trackers do: the Z row and the row above it are the lower
+   octave, the Q row and the digits the upper. Left and Right change the
+   octave, Down and Up the velocity (not while a slider has the focus),
+   and Esc is all notes off. It plays on the channel of the TG
    shown, and a TG whose channel is off plays alone. The header has
    Sound on/off and Notes off.
 

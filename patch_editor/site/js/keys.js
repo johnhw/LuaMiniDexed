@@ -1,41 +1,49 @@
-// keys.js: the PC keyboard as a piano. The A row is the white keys and the
-// row above it the black ones (by the keys' places, whatever the layout):
+// keys.js: the PC keyboard as a piano of two octaves and more, as trackers
+// have it (by the keys' places, whatever the layout): the Z row is the
+// lower octave's white keys and the A row its black ones; the Q row the
+// upper octave's white keys and the digits its black ones.
 //
-//    W E   T Y U   O P          C# D#   F# G# A#   C# D#
-//   A S D F G H J K L ; '      C  D  E  F  G  A  B  C  D  E  F
+//    2 3   5 6 7   9 0   =          C# D#   F# G# A#   C# D#   F#
+//   Q W E R T Y U I O P [ ]        C  D  E  F  G  A  B  C  D  E  F  G
+//    S D   G H J   L ;              C# D#   F# G# A#   C# D#
+//   Z X C V B N M , . /            C  D  E  F  G  A  B  C  D  E
 //
-// Z and X: an octave down and up; C and V: the velocity down and up. Keys
-// typed into a text box, or with Ctrl, Alt or Meta, are not notes.
+// Left and Right: an octave down and up; Down and Up: the velocity (not
+// while a slider or a menu has the focus: they are its). Keys typed into a
+// text box, with Ctrl, Alt or Meta, or that a focused slider takes (its
+// digits), are not notes.
 //
 //   const k = pcKeyboard({ down(note, velocity), up(note), changed() })
-//   k.octave, k.velocity       (C4, middle C, is MIDI note 60)
+//   k.octave, k.velocity       the Z key's octave (C4, middle C, is MIDI 60)
 //   k.releaseAll()
-//   k.label()                  "C4–F5, velocity 100"
+//   k.label()                  "C3–G5, velocity 100"
 
-const White = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon', 'Quote'];
-const WhiteSteps = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17];
-const Black = { KeyW: 1, KeyE: 3, KeyT: 6, KeyY: 8, KeyU: 10, KeyO: 13, KeyP: 15 };
-const Offsets = new Map([...White.map((k, i) => [k, WhiteSteps[i]]), ...Object.entries(Black)]);
+const Lower = { KeyZ: 0, KeyS: 1, KeyX: 2, KeyD: 3, KeyC: 4, KeyV: 5, KeyG: 6, KeyB: 7, KeyH: 8, KeyN: 9,
+	KeyJ: 10, KeyM: 11, Comma: 12, KeyL: 13, Period: 14, Semicolon: 15, Slash: 16 };
+const Upper = { KeyQ: 12, Digit2: 13, KeyW: 14, Digit3: 15, KeyE: 16, KeyR: 17, Digit5: 18, KeyT: 19, Digit6: 20,
+	KeyY: 21, Digit7: 22, KeyU: 23, KeyI: 24, Digit9: 25, KeyO: 26, Digit0: 27, KeyP: 28, BracketLeft: 29,
+	Equal: 30, BracketRight: 31 };
+const Offsets = new Map(Object.entries({ ...Lower, ...Upper }));
+const Top = 31;				// (the highest offset)
 const Velocities = [1, 20, 40, 60, 80, 100, 127];
 const Names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const noteName = n => `${Names[n % 12]}${Math.floor(n / 12) - 1}`;
 
 export function pcKeyboard({ down, up, changed = () => {} }) {
-	const k = { octave: 4, velocity: 100 };
+	const k = { octave: 3, velocity: 100 };
 	const held = new Map();		// code -> the note it plays
 
-	const typing = e => {
-		const t = e.target;
-		return t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-	};
+	const typing = t => t instanceof Element && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+	const control = t => t instanceof Element && !!t.closest('[role="slider"], [role="menu"], [role="listbox"]');
 	function releaseAll() {
 		for (const note of held.values()) up(note);
 		held.clear();
 	}
 	document.addEventListener('keydown', e => {
-		if (e.ctrlKey || e.altKey || e.metaKey || typing(e)) return;
+		if (e.ctrlKey || e.altKey || e.metaKey || typing(e.target)) return;
 		const offset = Offsets.get(e.code);
 		if (offset !== undefined) {
+			if (control(e.target) && /^[-+*/.\d]$/.test(e.key)) return;	// (a slider's)
 			e.preventDefault();
 			if (e.repeat || held.has(e.code)) return;
 			const note = 12 * (k.octave + 1) + offset;
@@ -44,10 +52,10 @@ export function pcKeyboard({ down, up, changed = () => {} }) {
 			down(note, k.velocity);
 			return;
 		}
-		const step = { KeyZ: ['octave', -1], KeyX: ['octave', 1], KeyC: ['velocity', -1], KeyV: ['velocity', 1] }[e.code];
-		if (!step) return;
+		const step = { ArrowLeft: ['octave', -1], ArrowRight: ['octave', 1], ArrowDown: ['velocity', -1], ArrowUp: ['velocity', 1] }[e.key];
+		if (!step || control(e.target) || e.shiftKey) return;
 		e.preventDefault();
-		if (step[0] === 'octave') k.octave = Math.max(0, Math.min(8, k.octave + step[1]));
+		if (step[0] === 'octave') k.octave = Math.max(0, Math.min(7, k.octave + step[1]));
 		else {
 			const i = Velocities.findIndex(v => v >= k.velocity);
 			k.velocity = Velocities[Math.max(0, Math.min(Velocities.length - 1, i + step[1]))];
@@ -62,6 +70,9 @@ export function pcKeyboard({ down, up, changed = () => {} }) {
 	});
 	window.addEventListener('blur', releaseAll);
 	k.releaseAll = releaseAll;
-	k.label = () => `${noteName(12 * (k.octave + 1))}–${noteName(12 * (k.octave + 1) + 17)}, velocity ${k.velocity}`;
+	k.label = () => {
+		const low = 12 * (k.octave + 1);
+		return `${noteName(low)}–${noteName(Math.min(127, low + Top))}, velocity ${k.velocity}`;
+	};
 	return k;
 }
