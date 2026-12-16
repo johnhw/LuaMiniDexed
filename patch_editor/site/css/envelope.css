@@ -41,6 +41,8 @@
 .eg-curve { fill: none; stroke: var(--eg-curve); stroke-width: 1.75; stroke-linejoin: round; }
 .eg-held { fill: none; stroke: var(--eg-held); stroke-width: 1; stroke-dasharray: 3 3; }
 .eg-start { fill: var(--eg-curve); }
+.eg-pitch .eg-start { fill: var(--eg-handle); stroke: var(--eg-curve); stroke-width: 1.5; stroke-dasharray: 2 2; }
+.eg-pitch .eg-start.linked { fill: var(--eg-handle-on); stroke-dasharray: none; }
 .eg-times text { fill: var(--ink-dim); font-size: 10px; }
 
 .eg-handle { cursor: grab; outline: none; }

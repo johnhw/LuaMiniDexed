@@ -2,8 +2,8 @@
 // runs it (egmodel.js), with a handle at the end of each segment, and the
 // eight values as sliders under it.
 //
-//   drag a handle      up and down: its level; along: its rate (further
-//                      right is slower). Shift: finer.
+//   drag a handle      up and down: its level (its rate kept); along:
+//                      its rate (further right is slower). Shift: finer.
 //   double-click       the handle's rate and level to their defaults
 //   arrows             (a handle focused) up, down: the level; left,
 //                      right: the rate (right: slower). Shift: 10.
@@ -76,7 +76,11 @@ export function envelope(spec, state, root) {
 	const held = make('path', { class: 'eg-held' }, svg);
 	const curve = make('path', { class: 'eg-curve' }, svg);
 	const times = make('g', { class: 'eg-times' }, svg);
-	const startDot = make('circle', { class: 'eg-start', r: 2.5 }, svg);
+	// where a note starts: silence (amp), or level 4 (pitch: the engine's
+	// pitch EG starts where it ends, as the DX7's does)
+	const startDot = make('circle', { class: 'eg-start', r: kind.signed ? 4 : 2.5 }, svg);
+	make('title', {}, startDot).textContent = kind.signed
+		? 'A note starts at level 4: the pitch EG starts where it ends' : 'A note starts from silence';
 	const handles = [0, 1, 2, 3].map(i => {
 		const g = make('g', { class: 'eg-handle', tabindex: 0, role: 'slider' }, svg);
 		make('circle', { r: 8 }, g);
@@ -90,6 +94,7 @@ export function envelope(spec, state, root) {
 
 	function mark(i, on) {
 		handles[i].classList.toggle('linked', on);
+		if (i === 3 && kind.signed) startDot.classList.toggle('linked', on);
 		for (const row of sliders) row[i].classList.toggle('linked', on);
 	}
 
@@ -183,17 +188,29 @@ export function envelope(spec, state, root) {
 		draw();
 	}).observe(svg);
 
-	// a handle moved to (px, py): its level, then its rate
-	function moveTo(i, px, py) {
-		const { x, plotH } = at;
+	// A drag moves a handle by steps: up and down its level (the rate
+	// kept), along its rate, from the time drawn now. (Not to where the
+	// pointer is: a pitch segment's time is its step over its rate, so
+	// near a flat segment every rate is about as quick, and the rate the
+	// pointer's x gives would leap about.)
+	const timeAt = (i, r) => {
+		const rs = rates();
+		rs[i] = r;
+		return segments(kind, rs, levels())[i].seconds;
+	};
+	function dragLevel(i, drag, dy) {
+		drag.vy += dy;
+		const plotH = at.plotH, py = drag.vy;
 		const v = kind.signed ? 1 - 2 * (py - Pad.top) / plotH : 1 - (py - Pad.top) / plotH;
-		const l = levelAt(kind, Math.max(-1, Math.min(1, v)));
-		state.set(lp(i), l);
-		// from where the segment starts, after the level's change
-		const now = layout();
-		const from = now.segs[i].from;
-		const want = secondsOf((px - x[i] - MinW) / k);
-		state.set(rp(i), rateFor(kind, i, from, l, Math.max(want, 1e-4)));
+		state.set(lp(i), levelAt(kind, Math.max(-1, Math.min(1, v))));
+		drag.u = units(timeAt(i, rates()[i]));
+	}
+	function dragRate(i, drag, dx) {
+		const slow = timeAt(i, 0), quick = timeAt(i, 99);
+		if (slow === quick) return;		// no rate changes its time
+		drag.u = Math.max(units(quick), Math.min(units(slow), drag.u + dx / k));
+		const from = segments(kind, rates(), levels())[i].from;
+		state.set(rp(i), rateFor(kind, i, from, levels()[i], Math.max(secondsOf(drag.u), 1e-4)));
 	}
 
 	handles.forEach((h, i) => {
@@ -206,9 +223,7 @@ export function envelope(spec, state, root) {
 			h.focus();
 			endRun();
 			h.setPointerCapture(e.pointerId);
-			const box = svg.getBoundingClientRect();
-			const hx = at.x[i] + at.w[i], hy = at.yOf(at.segs[i].to);
-			drag = { box, hx, hy, cx: e.clientX, cy: e.clientY };
+			drag = { vy: at.yOf(at.segs[i].to), u: units(at.segs[i].seconds), cx: e.clientX, cy: e.clientY };
 			frozen = k;
 			state.begin(`${spec.label ?? 'EG'} point ${i + 1}`);
 			el.classList.add('dragging');
@@ -216,9 +231,11 @@ export function envelope(spec, state, root) {
 		h.addEventListener('pointermove', e => {
 			if (!drag) return;
 			const f = e.shiftKey ? 0.25 : 1;
-			moveTo(i, drag.hx + (e.clientX - drag.cx) * f, drag.hy + (e.clientY - drag.cy) * f);
-			if (e.shiftKey) { drag.hx += (e.clientX - drag.cx) * f; drag.hy += (e.clientY - drag.cy) * f;
-				drag.cx = e.clientX; drag.cy = e.clientY; }
+			const dx = (e.clientX - drag.cx) * f, dy = (e.clientY - drag.cy) * f;
+			drag.cx = e.clientX;
+			drag.cy = e.clientY;
+			if (dy) dragLevel(i, drag, dy);
+			if (dx) dragRate(i, drag, dx);
 		});
 		const stop = () => {
 			if (!drag) return;
