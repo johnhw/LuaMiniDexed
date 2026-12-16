@@ -11,6 +11,7 @@
 #include "synthengine.h"
 #include "fm_op_kernel.h"
 #include "fm_core.h"
+#include "dx7note.h"
 #include <emscripten/emscripten.h>
 #include <string.h>
 
@@ -157,6 +158,16 @@ EMSCRIPTEN_KEEPALIVE
 unsigned ed_voice_byte_max (unsigned nOffset)
 {
 	return CSynthEngine::VoiceByteMax (nOffset);
+}
+
+// The frequency an operator's extension (ed_ext_size bytes) gives on the
+// TX81Z's frequencies (its ratio, or Hz if fixed), as md_tx81z_freq; 0
+// if it has none: what a DX7 voice keeps of it is the nearest DX7
+// frequency (tx81z.lua's dx7_of)
+EMSCRIPTEN_KEEPALIVE
+double ed_tx81z_freq (const uint8_t *pExt)
+{
+	return tx81z_freq_value (pExt);
 }
 
 // The algorithms, as the engine plays them (FmCore's table, fm_core.h):

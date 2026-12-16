@@ -8,9 +8,13 @@
 // replaces is kept, and listed with the banks' voices; the performance
 // another replaces is kept, and listed with the demo and those imported.
 // The header picks and names the performance, and imports and exports it
-// (a JSON performance file, notes/patch_editor_plan.md section 5); each
-// TG's tab imports and exports the TG (a JSON TG file: its settings and
-// its voice). The kept lists are kept in the browser with the edit.
+// (a JSON performance file, notes/patch_editor_plan.md section 5), and
+// exports the TGs' voices as a DX7 bank. Each TG's tab imports a JSON TG
+// file (its settings and voice) or a DX7 file (a voice, into the TG; a
+// bank, into the bank list), and exports the TG (JSON) or its voice (a
+// DX7 single voice dump). A DX7 file has no operator extension: an export
+// that leaves one out says what, and asks first. The kept lists and the
+// banks loaded are kept in the browser with the edit.
 //
 // Each TG tab's label has mute (M) and solo (S): the session's, not the
 // edit's, so they are not undone and not kept. (Nothing plays yet: step 7.)
@@ -23,10 +27,11 @@ import { loadSchema } from './schema.js';
 import { createState } from './state.js';
 import { renderTab } from './ui/render.js';
 import { algorithmWidget } from './ui/algorithm.js';
-import { patchSelector } from './ui/patch.js';
-import { createList, setTree } from './library.js';
+import { patchSelector, pickVoice } from './ui/patch.js';
+import { createBanks, createList, setTree } from './library.js';
+import { dx7 } from './dx7.js';
 
-const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs }
+const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs, banks }
 const StoreVersion = 1;
 const TGs = 8;
 
@@ -34,9 +39,9 @@ const engine = await createEngine();
 if (!engine._ed_init(48000, TGs, 16, 0)) throw new Error('the engine did not start');
 const schema = await loadSchema('schema.json', engine);
 const layout = await (await fetch('layout.json')).json();
-// the banks to pick voices from: the ROM (DX7 banks loaded: step 5)
-const banks = [await (await fetch('demo/rom.json')).json()];
-const bankVoices = banks.flatMap(b => b.voices);
+const scratch = engine._malloc(16);
+const DX7 = dx7(schema, { tx81zFreq: ext => { engine.HEAPU8.set(ext, scratch); return engine._ed_tx81z_freq(scratch); } });
+const rom = await (await fetch('demo/rom.json')).json();
 
 // A TG: each setting at its default, then the file's (its voice included)
 function fullTG(file = {}) {
@@ -84,7 +89,9 @@ function stored() {
 const saved = stored();
 const demo = editOf(await (await fetch('demo/performance.json')).json());
 // the kept voices, and the performances to pick from
-const kept = createList(saved?.kept ?? [], { names: () => bankVoices.map(v => v.name.trimEnd()) });
+// the banks to pick voices from: the ROM, and those loaded
+const banks = createBanks([rom], saved?.banks ?? []);
+const kept = createList(saved?.kept ?? [], { names: () => banks.voices().map(v => v.name.trimEnd()) });
 const perfs = createList(saved?.perfs ?? [{ label: demo.name, value: demo }]);
 const state = createState(saved?.edit ?? structuredClone(demo));
 
@@ -93,47 +100,87 @@ let saving = null;
 const save = () => {
 	clearTimeout(saving);
 	saving = setTimeout(() => localStorage.setItem(Store,
-		JSON.stringify({ version: StoreVersion, edit: state.root, kept, perfs })), 300);
+		JSON.stringify({ version: StoreVersion, edit: state.root, kept, perfs, banks })), 300);
 };
 state.watch('*', save);
+banks.watch(save);
 kept.watch(save);
 perfs.watch(save);
 
-// ---- files: a JSON file of the editor's format, in and out
+// ---- files: a JSON file of the editor's format, or a DX7 file; in and out
 
 const Format = 'minidexed', FormatVersion = 1;
 const Kinds = { performance: 'a performance', tg: 'a TG' };
 const plain = v => JSON.parse(JSON.stringify(v));	// (undefined left out)
 
-// a file the person picks, as its table, if it is one of kind; else an error
-function openFile(kind) {
+// The edit (or a TG of it) as a file has it: no empty tables (what the
+// edit makes as it is edited), and an operator's tx81z only on the
+// TX81Z's frequencies (patch.lua takes one with no mode as ratio, and
+// refuses mode "dx7", the editor's "off")
+function forFile(v) {
+	v = plain(v);
+	const tidy = o => {
+		if (o === null || typeof o !== 'object') return o;
+		for (const [k, x] of Object.entries(o)) {
+			if (k === 'tx81z' && !['ratio', 'fixed'].includes(x?.mode)) { delete o[k]; continue; }
+			tidy(x);
+			if (!Array.isArray(o) && x && typeof x === 'object' && !Array.isArray(x) && !Object.keys(x).length) delete o[k];
+		}
+		return o;
+	};
+	return tidy(v);
+}
+
+// a file the person picks: { name, bytes }, or null
+function pickFile(accept) {
 	return new Promise(resolve => {
-		const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
+		const input = Object.assign(document.createElement('input'), { type: 'file', accept });
 		input.addEventListener('change', async () => {
 			const file = input.files[0];
-			if (!file) return resolve(null);
-			let data;
-			try { data = JSON.parse(await file.text()); } catch { return fail(`${file.name} is not JSON.`); }
-			if (data?.format !== Format) return fail(`${file.name} is not a MiniDexed file.`);
-			if (data.kind !== kind)
-				return fail(`${file.name} is ${Kinds[data.kind] ?? `a ${data.kind}`} file, not ${Kinds[kind]}'s` +
-					(data.kind === 'tg' ? ': import it on a TG\'s tab.' : data.kind === 'performance' ? ': import it with the performance\'s Import.' : '.'));
-			if (!(data.version <= FormatVersion)) return fail(`${file.name} is of a newer version (${data.version}) than this editor knows.`);
-			const { format, kind: k, version, ...body } = data;
-			resolve(body);
+			resolve(file ? { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } : null);
 		});
-		const fail = text => { alert(text); resolve(null); };
+		input.addEventListener('cancel', () => resolve(null));
 		input.click();
 	});
 }
-function saveFile(kind, body, name) {
-	const text = JSON.stringify({ format: Format, kind, version: FormatVersion, ...plain(body) }, null, '\t');
+const isJSON = bytes => /^\s*\{/.test(new TextDecoder().decode(bytes.subarray(0, 64)));
+// a JSON file's table, if it is one of kind; else it says why, and null
+function fromJSON(file, kind) {
+	const fail = text => { alert(text); return null; };
+	let data;
+	try { data = JSON.parse(new TextDecoder().decode(file.bytes)); } catch { return fail(`${file.name} is not JSON.`); }
+	if (data?.format !== Format) return fail(`${file.name} is not a MiniDexed file.`);
+	if (data.kind !== kind)
+		return fail(`${file.name} is ${Kinds[data.kind] ?? `a ${data.kind}`} file, not ${Kinds[kind]}'s` +
+			(data.kind === 'tg' ? ': import it on a TG\'s tab.' : data.kind === 'performance' ? ': import it with the performance\'s Import.' : '.'));
+	if (!(data.version <= FormatVersion)) return fail(`${file.name} is of a newer version (${data.version}) than this editor knows.`);
+	const { format, kind: k, version, ...body } = data;
+	return body;
+}
+function download(blob, name, ext) {
 	const a = Object.assign(document.createElement('a'), {
-		href: URL.createObjectURL(new Blob([text + '\n'], { type: 'application/json' })),
-		download: `${String(name).trim().replace(/[\\/:*?"<>|]+/g, '_') || 'untitled'}.json`,
+		href: URL.createObjectURL(blob),
+		download: `${String(name).trim().replace(/[\\/:*?"<>|]+/g, '_') || 'untitled'}.${ext}`,
 	});
 	a.click();
 	setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function saveFile(kind, body, name) {
+	const text = JSON.stringify({ format: Format, kind, version: FormatVersion, ...forFile(body) }, null, '\t');
+	download(new Blob([text + '\n'], { type: 'application/json' }), name, 'json');
+}
+// A DX7 file of voices (one: a single voice dump; more: a bank), if what
+// it leaves out (the operators' extension) is all right with the person
+function saveDX7(voices, name) {
+	const lost = voices.flatMap(({ voice, what }) => DX7.lost(voice).map(l => `${what}${l}`));
+	if (lost.length && !confirm(`A DX7 file has no operator extension. This one leaves out:\n\n  ${lost.join('\n  ')}\n\nExport it all the same?`)) return;
+	try {
+		const bytes = voices.length === 1 ? DX7.toSysex(DX7.fromTable(voices[0].voice).bytes, 1)
+			: DX7.toBank(voices.map(v => v.voice), 1);
+		download(new Blob([bytes], { type: 'application/octet-stream' }), name, 'syx');
+	} catch (e) {
+		alert(`Not exported: ${e.message}`);
+	}
 }
 
 // ---- the performance: pick one, name it, import, export
@@ -174,13 +221,16 @@ function pickPerf(value, label) {
 		if (i >= 0) perfs.remove(i);
 	});
 	document.getElementById('perfimport').addEventListener('click', async () => {
-		const file = await openFile('performance');
+		const picked = await pickFile('.json,application/json');
+		const file = picked && fromJSON(picked, 'performance');
 		if (!file) return;
 		const e = perfs.add(editOf(file), file.name ?? 'Untitled');
 		pickPerf(e.value, e.label);
 	});
 	document.getElementById('perfexport').addEventListener('click', () =>
 		saveFile('performance', { name: state.root.name, ...state.root }, state.root.name));
+	document.getElementById('bankexport').addEventListener('click', () =>
+		saveDX7(state.root.tg.map((tg, t) => ({ voice: tg.voice_data, what: `TG ${t + 1} (${tg.voice_data?.name ?? ''}) ` })), state.root.name));
 
 	let queued = false;
 	state.watch('*', () => {
@@ -195,13 +245,27 @@ function pickPerf(value, label) {
 
 // ---- a TG: import, export (on its tab)
 
+// a bank's name from its file's: "000005_mybank.syx" is mybank
+const bankName = file => file.replace(/\.[^.]*$/, '').replace(/^\d+_/, '') || file;
+
 async function importTG(t) {
-	const file = await openFile('tg');
-	if (!file) return;
+	const picked = await pickFile('.json,.syx,application/json');
+	if (!picked) return;
 	const root = `tg.${t}`;
+	if (!isJSON(picked.bytes)) {
+		let got;
+		try { got = DX7.read(picked.bytes); } catch (e) { return alert(`${picked.name}: ${e.message}.`); }
+		if (got.voice) return pickVoice(banks, kept, state, `${root}.voice_data`, got.voice, `import: ${got.voice.name}`);
+		// a bank: listed, and shown in this TG's selector to pick from
+		const b = banks.add(bankName(picked.name), got.bank);
+		tabs.get(`tg${t}`).element?.querySelector('.patch')?.dispatchEvent(new CustomEvent('bank', { detail: b }));
+		return;
+	}
+	const file = fromJSON(picked, 'tg');
+	if (!file) return;
 	const tg = fullTG(file);
 	if (!file.voice_data) tg.voice_data = structuredClone(state.get(`${root}.voice_data`));
-	kept.keep(state.get(`${root}.voice_data`), state.get(`${root}.voice_data.name`), bankVoices);
+	kept.keep(state.get(`${root}.voice_data`), state.get(`${root}.voice_data.name`), banks.voices());
 	state.begin(`import: TG ${t + 1}, ${tg.voice_data?.name ?? ''}`);
 	setTree(state, root, tg);
 	state.end();
@@ -217,10 +281,13 @@ function tgBar(t) {
 		b.addEventListener('click', fn);
 		return b;
 	};
+	const name = () => state.get(`tg.${t}.voice_data.name`) ?? 'voice';
 	bar.append(title,
-		button('Import TG…', 'A TG file (JSON): its settings and voice, in place of this TG\'s', () => importTG(t)),
+		button('Import…', 'A TG file (JSON): its settings and voice, in place of this TG\'s; or a DX7 file (.syx): a voice, into this TG, or a bank, into the bank list', () => importTG(t)),
 		button('Export TG…', 'This TG\'s settings and voice, as a TG file (JSON)', () =>
-			saveFile('tg', state.get(`tg.${t}`), `${state.get(`tg.${t}.voice_data.name`) ?? 'voice'} (TG ${t + 1})`)));
+			saveFile('tg', state.get(`tg.${t}`), `${name()} (TG ${t + 1})`)),
+		button('Export voice…', 'This TG\'s voice, as a DX7 single voice dump (.syx)', () =>
+			saveDX7([{ voice: state.get(`tg.${t}.voice_data`), what: '' }], name())));
 	return bar;
 }
 
@@ -379,4 +446,4 @@ theme.addEventListener('click', () => {
 	theme.textContent = dark ? 'Light' : 'Dark';
 });
 refresh();
-window.editor = { state, schema, show, session, kept, perfs };
+window.editor = { state, schema, show, session, kept, perfs, banks };

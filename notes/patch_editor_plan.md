@@ -370,7 +370,23 @@ site. Emscripten is the only build tool, and only for the engine.
    those imported. The header picks, names, imports and exports the
    performance; each TG's tab imports and exports the TG (JSON files of
    section 5; DX7 files at step 5).
-5. **DX7 import and export,** with the golden vectors (autonomous).
+5. **DX7 import and export,** with the golden vectors (autonomous). *Done:*
+   `site/js/dx7.js` (patch.lua's and voices.lua's packing again, its
+   fields and bytes from the schema), checked against golden vectors that
+   `tools/editor-vectors.lua` writes from patch.lua itself
+   (`tests/make-vectors.sh`, `tests/vectors/dx7.json`): the ROM to tables
+   and back, single voice dumps, banks (the ROM's byte for byte; the
+   voice tests' banks with junk in spare bits, bare data, wrong headers),
+   tables that leave fields out or are not valid, broken dumps, and
+   tx81z.lua's nearest DX7 frequency (the frequency itself the engine's:
+   `ed_tx81z_freq`). In the editor: a TG imports a voice (into the TG) or
+   a bank (into the bank list, kept in the browser, removable); it exports
+   its voice as a single voice dump, and the header the TGs' voices as a
+   bank, saying first what of the operator extension a DX7 file leaves
+   out. Found on the way, and fixed: reading the state made empty tables
+   (`tx81z: {}`, which patch.lua takes as the TX81Z's ratios); a file
+   leaves out empty tables, and a tx81z that is not ratio or fixed
+   (patch.lua refuses mode "dx7", the editor's "off").
 6. **The JSON format:**
    - the editor's side and `perfjson.lua`;
    - round trips;

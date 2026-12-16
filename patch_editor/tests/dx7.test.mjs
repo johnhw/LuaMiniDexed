@@ -1,0 +1,79 @@
+// DX7 files (site/js/dx7.js) against the golden vectors: what the Pi's own
+// patch.lua gives (vectors/dx7.json, from tests/make-vectors.sh).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import createEngine from '../site/engine.mjs';
+import { completeSchema } from '../site/js/schema.js';
+import { dx7, nearestDX7 } from '../site/js/dx7.js';
+
+const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
+const M = await createEngine();
+M._ed_init(48000, 8, 16, 0);
+const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
+const scratch = M._malloc(16);
+const D = dx7(schema, { tx81zFreq: ext => { M.HEAPU8.set(ext, scratch); return M._ed_tx81z_freq(scratch); } });
+
+const bytes = h => Uint8Array.from(h.match(/../g) ?? [], x => parseInt(x, 16));
+const hex = b => [...b].map(x => x.toString(16).toUpperCase().padStart(2, '0')).join('');
+
+test('the bytes\' ranges are the engine\'s', () => {
+	assert.deepEqual([...D.maxes], V.maxes);
+});
+
+test('the ROM: to a table, back, and a single voice dump', () => {
+	for (const [i, r] of V.rom.entries()) {
+		const t = D.toTable(bytes(r.bytes));
+		assert.deepEqual(t, r.table, `voice ${i + 1}`);
+		assert.equal(hex(D.fromTable(t).bytes), r.bytes, `voice ${i + 1} back`);
+		assert.equal(hex(D.toSysex(bytes(r.bytes), 1)), r.sysex, `voice ${i + 1} dump`);
+		assert.equal(hex(D.fromSysex(bytes(r.sysex))), r.bytes);
+	}
+	assert.equal(hex(D.toBank(V.rom.map(r => r.table), 1)), V.rom_bank);
+	assert.equal(hex(D.toBank(V.rom.map(r => bytes(r.bytes)), 1)), V.rom_bank);
+	assert.deepEqual(D.bank(bytes(V.rom_bank)), V.rom.map(r => r.table));
+});
+
+test('tables that leave fields out, or are not valid', () => {
+	for (const [i, c] of V.tables.entries()) {
+		if (c.error) {
+			assert.throws(() => D.fromTable(c.table), `case ${i + 1} (${JSON.stringify(c.table)})`);
+			continue;
+		}
+		const r = D.fromTable(c.table);
+		assert.equal(hex(r.bytes), c.bytes, `case ${i + 1}`);
+		assert.equal(r.ext, c.ext, `case ${i + 1}: extension`);
+	}
+	assert.deepEqual(D.lost(V.tables.find(c => c.ext).table), ['OP2: wave W5', 'OP6: amount velocity 3', 'OP6: EG shift 48 dB']);
+	assert.deepEqual(D.lost(V.rom[0].table), []);
+});
+
+test('single voice dumps, and broken ones', () => {
+	for (const [i, c] of V.sysex.entries()) {
+		if (c.error) assert.throws(() => D.fromSysex(bytes(c.data)), `case ${i + 1}`);
+		else assert.equal(hex(D.fromSysex(bytes(c.data))), c.bytes);
+	}
+	assert.deepEqual(D.read(bytes(V.sysex[0].data)).voice, V.rom[10].table);
+});
+
+test('banks: junk in spare bits, bare data, wrong headers; import then export', () => {
+	for (const b of V.banks) {
+		const data = bytes(b.data);
+		if (b.error) { assert.throws(() => D.bank(data), b.name); continue; }
+		const list = D.bank(data);
+		assert.deepEqual(list.slice(0, 2), b.tables, b.name);
+		assert.equal(hex(D.toBank(list, 1)), b.rebank, `${b.name} again`);
+		assert.equal(D.read(data).bank.length, 32);
+	}
+	// the ROM's bank, in and out, byte for byte
+	assert.equal(hex(D.toBank(D.bank(bytes(V.rom_bank)), 1)), V.rom_bank);
+	assert.throws(() => D.read(new Uint8Array(10)), /not a DX7 voice or bank/);
+});
+
+test('the DX7 frequency nearest a TX81Z\'s', () => {
+	for (const n of V.nearest) assert.deepEqual(nearestDX7(n.mode, n.x), [n.coarse, n.fine], `${n.mode} ${n.x}`);
+	// a voice on the TX81Z's ratios keeps the DX7's nearest (here 1.00: coarse 4 is the ratio 1)
+	const r = D.fromTable({ ops: [{ tx81z: { mode: 'ratio', coarse: 4 }, coarse: 9, fine: 9 }] });
+	assert.deepEqual([...r.bytes.subarray(5 * 21 + 17, 5 * 21 + 20)], [0, 1, 0]);
+	assert.equal(r.ext, true);
+});

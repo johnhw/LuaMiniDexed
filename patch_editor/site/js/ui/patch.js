@@ -1,6 +1,7 @@
 // The patch selector: a bank, and a voice of it, to put in a TG. Picking
-// one sets the TG's voice to it (one undo step). The banks are the
-// session's (the ROM now; DX7 banks loaded later), not the edit's.
+// one sets the TG's voice to it (one undo step). The banks are the ROM's
+// and those loaded (DX7 files), not the edit's; a loaded one has "Remove
+// NAME" at the end of the bank list.
 //
 // The voice a pick replaces is kept first (library.js), unless a bank or
 // the kept list has it already: the kept voices are listed after the
@@ -8,24 +9,24 @@
 // voice picked.
 //
 //   patchSelector(banks, kept, state, root) -> element
-//     banks   [{ name, voices: [voice table, ...] }, ...]
+//     banks   the banks (library.js's createBanks)
 //     kept    the kept voices (a library.js list, shared by the TGs)
 //     root    the TG's voice (tg.N.voice_data)
 //   pickVoice(banks, kept, state, root, voice, label)   the same pick,
 //     for others (an import)
 //
 // The selector shows the voice the TG has: the bank's or the kept voice
-// it equals, or, if none, the label it would be kept with.
+// it equals, or, if none, the label it would be kept with. A 'bank' event
+// (detail: the bank's index) on the element shows that bank's voices
+// (a bank just loaded).
 
 import { equal, setTree } from '../library.js';
 
 export { setTree };
 
-const voicesOf = banks => banks.flatMap(b => b.voices);
-
 export function pickVoice(banks, kept, state, root, voice, label) {
 	const now = state.get(root);
-	kept.keep(now, now?.name, voicesOf(banks));
+	kept.keep(now, now?.name, banks.voices());
 	state.begin(label);
 	setTree(state, root, structuredClone(voice));
 	state.end();
@@ -42,11 +43,22 @@ export function patchSelector(banks, kept, state, root) {
 	forget.className = 'forget';
 	forget.textContent = '×';
 	el.append(bank, voice, forget);
-	bank.append(...banks.map((b, i) => new Option(b.name, i)));
+	const remove = new Option('', 'remove');
+	function fillBanks(b) {
+		bank.replaceChildren(...banks.list.map((x, i) => new Option(x.name, i)));
+		if (banks.removable(b)) {
+			remove.textContent = `Remove ${banks.list[b].name}`;
+			bank.append(remove);
+		}
+		bank.value = b;
+	}
 
 	const current = new Option('', 'current');
+	let shown = 0;			// the bank shown
 	function fill(b) {
-		voice.replaceChildren(current, ...banks[b].voices.map((v, i) =>
+		shown = b;
+		fillBanks(b);
+		voice.replaceChildren(current, ...banks.list[b].voices.map((v, i) =>
 			new Option(`${String(i + 1).padStart(2)}  ${v.name}`, i)));
 		if (!kept.entries.length) return;
 		const group = document.createElement('optgroup');
@@ -54,27 +66,36 @@ export function patchSelector(banks, kept, state, root) {
 		group.append(...kept.entries.map((e, i) => new Option(e.label, `k${i}`)));
 		voice.append(group);
 	}
-	function sync() {
+	// follow: show the bank of the voice (it changed), not the one shown
+	function sync(follow = true) {
 		const now = state.get(root);
 		let at = null;
-		for (const [b, { voices }] of banks.entries()) {
-			const i = voices.findIndex(v => equal(v, now));
+		for (const b of [shown, ...banks.list.keys()]) {
+			const i = banks.list[b].voices.findIndex(v => equal(v, now));
 			if (i >= 0) { at = [b, i]; break; }
 		}
-		if (at && +bank.value !== at[0]) { bank.value = at[0]; fill(at[0]); }
+		if (at && follow && shown !== at[0]) fill(at[0]);
+		const here = at && at[0] === shown;
 		const k = at ? -1 : kept.find(now);
-		current.hidden = at !== null || k >= 0;
-		current.textContent = kept.label(now, now?.name);
-		voice.value = at ? at[1] : k >= 0 ? `k${k}` : 'current';
+		current.hidden = here || k >= 0;
+		current.textContent = at ? `${banks.list[at[0]].name}: ${at[1] + 1}  ${now.name}` : kept.label(now, now?.name);
+		voice.value = here ? at[1] : k >= 0 ? `k${k}` : 'current';
 		forget.disabled = k < 0;
 		forget.title = k < 0 ? 'Forgets a kept voice, once picked' : `Forget the kept voice ${kept.entries[k].label}`;
 	}
-	bank.addEventListener('change', () => { fill(+bank.value); sync(); });
+	const show = b => { fill(b); sync(false); };
+	bank.addEventListener('change', () => {
+		if (bank.value !== 'remove') return show(+bank.value);
+		const name = banks.list[shown].name;
+		bank.value = shown;
+		if (confirm(`Remove the bank ${name} from the list? (Its voices in the TGs stay.)`)) banks.remove(shown);
+	});
+	el.addEventListener('bank', e => { show(e.detail); voice.focus(); });
 	voice.addEventListener('change', () => {
 		const v = voice.value;
 		if (v === 'current') return;
 		const e = v.startsWith('k') ? kept.entries[+v.slice(1)] : null;
-		const picked = e ? e.value : banks[+bank.value].voices[+v];
+		const picked = e ? e.value : banks.list[shown].voices[+v];
 		pickVoice(banks, kept, state, root, picked, `voice: ${e ? e.label : picked.name}`);
 	});
 	forget.addEventListener('click', () => {
@@ -92,7 +113,8 @@ export function patchSelector(banks, kept, state, root) {
 	state.watch('*', (v, path) => {
 		if (path === root || path.startsWith(`${root}.`)) later();
 	});
-	kept.watch(() => { fill(+bank.value); later(); });
+	kept.watch(() => { fill(shown); sync(false); });
+	banks.watch(() => { fill(shown < banks.list.length ? shown : 0); sync(false); });
 	sync();
 	return el;
 }

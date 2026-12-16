@@ -98,3 +98,10 @@ test('a thing kept is labelled once, and kept once', () => {
 	assert.equal(changes, 4);
 	assert.deepEqual(createList(JSON.parse(JSON.stringify(l))).entries, l.entries);
 });
+
+test('reading a path makes nothing on the way', () => {
+	const s = createState({ ops: [{}] });
+	assert.equal(s.get('ops.0.tx81z.mode'), undefined);
+	assert.equal(s.get('ops.0.level.x'), undefined);
+	assert.deepEqual(s.root, { ops: [{}] });
+});

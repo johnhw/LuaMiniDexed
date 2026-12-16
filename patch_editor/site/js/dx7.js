@@ -1,0 +1,327 @@
+// DX7 files: a voice table (patch.lua's, as the editor's state has it) to
+// the DX7's 156 bytes and back, single voice dumps and 32-voice banks.
+// The Pi's patch.lua and voices.lua written again (notes/patch_editor_plan.md,
+// section 5), the fields and their bytes from the schema; the golden
+// vectors (tests/vectors/dx7.json, from patch.lua itself) check that the
+// two give the same.
+//
+//   const d = dx7(schema, { tx81zFreq })
+//     tx81zFreq(ext)    the engine's frequency of an operator's extension
+//                       (ed_tx81z_freq: ed_ext_size bytes): for the DX7
+//                       frequency kept of a TX81Z's; without it, the
+//                       voice's own is written
+//   d.toTable(bytes)    156 bytes as a voice table (no extension: a DX7
+//                       file has none)
+//   d.fromTable(t)      { bytes (156), ext: true if t has an operator
+//                       extension, which a DX7 file leaves out }; what t
+//                       leaves out is INIT VOICE's. Throws if a value is
+//                       not valid
+//   d.lost(t)           what a DX7 file of t leaves out: ["OP2: wave W5", ...]
+//
+// tx81z is the TX81Z's frequencies if its mode is ratio or fixed; left out,
+// or "dx7", it is the DX7's, as the editor's schema has it. (patch.lua
+// takes a tx81z with no mode as ratio, and refuses "dx7": the editor's
+// files leave such a tx81z out, mockup3.js forFile.)
+//   d.toSysex(bytes, ch)   a single voice dump (163 bytes), channel 1-16
+//   d.fromSysex(data)   the 156 bytes of a single voice dump; throws if it
+//                       is not one, or a byte is past its range
+//   d.bank(data)        the 32 voices of a bank (a 32-voice dump anywhere
+//                       in data, or 4096 bare bytes) as tables; throws
+//   d.toBank(list, ch)  a 32-voice dump (4104 bytes) of up to 32 tables or
+//                       156-byte voices (INIT VOICE for the rest)
+//   d.read(data)        a .syx file: { voice: table } or { bank: [tables] }
+//   (data and bytes: Uint8Array)
+//
+//   nearestDX7(mode, x)  tx81z.lua's nearest_dx7: [coarse, fine]
+
+export const OpSize = 21, Common = 126, NameOffset = 145, NameSize = 10, OpsOn = 155;
+export const VoiceSize = 156, PackedSize = 128, BankSize = 4096, PerBank = 32;
+const Ext = { size: 9, wave: 0, system: 4, coarse: 5, fine: 6, range: 7 };	// (voices.lua's)
+const Systems = { ratio: 1, fixed: 2 };
+
+// voices.lua's InitVoice, with its operators on
+export const InitVoice = Uint8Array.from([
+	99, 99, 99, 99, 99, 99, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 7,	// OP6
+	99, 99, 99, 99, 99, 99, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 7,	// OP5
+	99, 99, 99, 99, 99, 99, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 7,	// OP4
+	99, 99, 99, 99, 99, 99, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 7,	// OP3
+	99, 99, 99, 99, 99, 99, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 7,	// OP2
+	99, 99, 99, 99, 99, 99, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 99, 0, 1, 0, 7,	// OP1
+	99, 99, 99, 99, 50, 50, 50, 50,		// pitch EG rates and levels
+	0, 0, 1,				// algorithm, feedback, osc sync
+	35, 0, 0, 0, 1, 0,			// LFO speed, delay, PMD, AMD, sync, wave
+	3, 24,					// pitch mod sensitivity, transpose
+	73, 78, 73, 84, 32, 86, 79, 73, 67, 69,	// "INIT VOICE"
+	0x3F]);
+
+export function checksum(data, first = 0, n = data.length - first) {
+	let sum = 0;
+	for (let i = first; i < first + n; i++) sum -= data[i];
+	return sum & 0x7F;
+}
+
+// voices.lua's unpack (a field masked to its width, then held to its
+// largest) and pack
+export function unpack(packed, offset, maxes) {
+	const p = packed.subarray(offset, offset + PackedSize), o = new Uint8Array(VoiceSize);
+	for (let op = 0; op < 6; op++) {
+		const i = op * 21, j = op * 17;
+		for (let k = 0; k <= 10; k++) o[i + k] = p[j + k];
+		o[i + 11] = p[j + 11] & 3;
+		o[i + 12] = (p[j + 11] >> 2) & 3;
+		o[i + 13] = p[j + 12] & 7;
+		o[i + 20] = p[j + 12] >> 3;
+		o[i + 14] = p[j + 13] & 3;
+		o[i + 15] = (p[j + 13] >> 2) & 7;
+		o[i + 16] = p[j + 14];
+		o[i + 17] = p[j + 15] & 1;
+		o[i + 18] = (p[j + 15] >> 1) & 31;
+		o[i + 19] = p[j + 16];
+	}
+	for (let k = 0; k < 8; k++) o[126 + k] = p[102 + k];
+	o[134] = p[110] & 31;
+	o[135] = p[111] & 7;
+	o[136] = (p[111] >> 3) & 1;
+	for (let k = 0; k < 4; k++) o[137 + k] = p[112 + k];
+	o[141] = p[116] & 1;
+	o[142] = (p[116] >> 1) & 7;
+	o[143] = p[116] >> 4;
+	for (let k = 0; k <= 10; k++) o[144 + k] = p[117 + k];
+	o[155] = 0x3F;
+	for (let k = 0; k < VoiceSize; k++) if (o[k] > maxes[k]) o[k] = maxes[k];
+	return o;
+}
+
+export function pack(v) {
+	const p = new Uint8Array(PackedSize);
+	for (let op = 0; op < 6; op++) {
+		const i = op * 21, j = op * 17;
+		for (let k = 0; k <= 10; k++) p[j + k] = v[i + k];
+		p[j + 11] = (v[i + 11] & 3) | ((v[i + 12] & 3) << 2);
+		p[j + 12] = (v[i + 13] & 7) | ((v[i + 20] & 15) << 3);
+		p[j + 13] = (v[i + 14] & 3) | ((v[i + 15] & 7) << 2);
+		p[j + 14] = v[i + 16];
+		p[j + 15] = (v[i + 17] & 1) | ((v[i + 18] & 31) << 1);
+		p[j + 16] = v[i + 19];
+	}
+	for (let k = 0; k <= 8; k++) p[102 + k] = v[126 + k];
+	p[111] = (v[135] & 7) | ((v[136] & 1) << 3);
+	for (let k = 0; k < 4; k++) p[112 + k] = v[137 + k];
+	p[116] = (v[141] & 1) | ((v[142] & 7) << 1) | ((v[143] & 7) << 4);
+	for (let k = 0; k <= 10; k++) p[117 + k] = v[144 + k];
+	for (let k = 0; k < PackedSize; k++) p[k] &= 0x7F;
+	return p;
+}
+
+export function nearestDX7(mode, x) {
+	if (mode !== 0) {			// 10 ^ (coarse % 4 + fine / 100) Hz
+		const k = Math.max(0, Math.min(399, Math.floor(Math.log10(x) * 100 + 0.5)));
+		return [Math.floor(k / 100), k % 100];
+	}
+	// (coarse 0: 0.5) x (1 + fine / 100): for each coarse, the fine
+	// nearest in log, either side of x / coarse
+	const target = Math.log(x);
+	let best = Infinity, bc = 0, bf = 0;
+	for (let c = 0; c <= 31; c++) {
+		const base = c === 0 ? 0.5 : c;
+		const f0 = Math.max(0, Math.min(99, Math.floor((x / base - 1) * 100)));
+		for (let f = f0; f <= Math.min(99, f0 + 1); f++) {
+			const d = Math.abs(Math.log(base * (1 + f / 100)) - target);
+			if (d < best) { best = d; bc = c; bf = f; }
+		}
+	}
+	return [bc, bf];
+}
+
+const at = (o, path) => path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), o);
+function put(o, path, value) {
+	const keys = path.split('.');
+	for (const k of keys.slice(0, -1)) o = o[k] ??= {};
+	o[keys.at(-1)] = value;
+}
+const isTable = v => v !== null && typeof v === 'object';
+const hex = n => n.toString(16).toUpperCase().padStart(2, '0');
+
+export function dx7(schema, { tx81zFreq } = {}) {
+	const S = schema.sections;
+	const byteFields = section => [...S[section].values()].filter(f => f.byte !== undefined);
+	const opFields = byteFields('op'), voiceFields = byteFields('voice');
+	const waveId = new Map([...schema.waves.values()].map(w => [w.name, w.id]));
+
+	// a field's largest byte, and each byte's
+	const hi = f => f.type === 'bool' ? 1 : f.type === 'choice' ? f.choices.length - 1 : f.max - f.shift;
+	const maxes = new Uint8Array(VoiceSize).fill(127);
+	for (let op = 0; op < 6; op++) for (const f of opFields) maxes[op * OpSize + f.byte] = hi(f);
+	for (const f of voiceFields) maxes[f.byte] = hi(f);
+
+	// patch.lua's to_byte and from_byte, by the field's type. (A choice
+	// but the mode may be its byte, as patch.lua takes it.)
+	function toByte(v, f) {
+		if (f.type === 'bool') return typeof v === 'boolean' ? +v : null;
+		if (f.type === 'choice' && (typeof v === 'string' || f.path === 'mode')) {
+			const i = typeof v === 'string' ? f.choices.indexOf(v) : -1;
+			return i >= 0 ? i : null;
+		}
+		if (!Number.isInteger(v)) return null;
+		const b = v - f.shift;
+		return b >= 0 && b <= hi(f) ? b : null;
+	}
+	function fromByte(b, f) {
+		if (f.type === 'bool') return b !== 0;
+		if (f.type === 'choice') return f.choices[b];
+		return b + f.shift;
+	}
+
+	function toTable(v) {
+		const t = { lfo: {}, pitch_eg: { rates: [], levels: [] }, ops: [] };
+		for (let op = 1; op <= 6; op++) {
+			const base = (6 - op) * OpSize, o = { rates: [], levels: [] };
+			for (const f of opFields) put(o, f.path, fromByte(v[base + f.byte], f));
+			o.on = (v[OpsOn] & (1 << (6 - op))) !== 0;
+			t.ops.push(o);
+		}
+		for (const f of voiceFields) put(t, f.path, fromByte(v[f.byte], f));
+		let name = '';
+		for (let k = NameOffset; k < NameOffset + NameSize; k++)
+			name += String.fromCharCode(v[k] >= 32 && v[k] < 127 ? v[k] : 32);
+		t.name = name.replace(/ +$/, '');
+		return t;
+	}
+
+	// an operator's extension as patch.lua's op_ext_from_table has it: its
+	// fields that make a byte other than 0 (what a DX7 file loses)
+	function opExt(o) {
+		const out = [];
+		if (o.wave !== undefined && waveId.get(o.wave) !== 0) out.push(`wave ${o.wave}`);	// (W1: none)
+		if (o.amount_velocity) out.push(`amount velocity ${o.amount_velocity}`);
+		if (Systems[o.tx81z?.mode]) out.push(`TX81Z frequency (${o.tx81z.mode})`);
+		if (o.eg_shift !== undefined && o.eg_shift !== 96) out.push(`EG shift ${o.eg_shift} dB`);
+		return out;
+	}
+	function lost(t) {
+		const out = [];
+		(Array.isArray(t?.ops) ? t.ops : []).forEach((o, i) => {
+			if (isTable(o)) for (const x of opExt(o)) out.push(`OP${i + 1}: ${x}`);
+		});
+		return out;
+	}
+
+	function fromTable(t) {
+		if (!isTable(t)) throw new Error('a voice table');
+		const v = InitVoice.slice();
+		let ext = false;
+		const set = (at, value, f, what) => {
+			if (value === undefined || value === null) return;
+			const b = toByte(value, f);
+			if (b === null) throw new Error(`${what}: ${value} is not valid`);
+			v[at] = b;
+		};
+		const lists = (o, what) => {
+			for (const l of ['rates', 'levels'])
+				if (o[l] !== undefined && o[l] !== null && !isTable(o[l])) throw new Error(`${what}${l}: 4 numbers`);
+		};
+		const ops = t.ops;
+		if (ops !== undefined && ops !== null && !isTable(ops)) throw new Error('ops: a table of operators');
+		for (let op = 1; op <= 6; op++) {
+			const o = ops?.[op - 1];
+			if (o === undefined || o === null) continue;
+			const what = `ops[${op}].`;
+			if (!isTable(o)) throw new Error(`${what}: a table`);
+			const base = (6 - op) * OpSize;
+			lists(o, what);
+			for (const f of opFields) set(base + f.byte, at(o, f.path), f, what + f.path);
+			if (o.on === false) v[OpsOn] &= ~(1 << (6 - op));
+			if (opExt(o).length) ext = true;
+			// the DX7 frequency nearest a TX81Z's (tx81z.lua's dx7_of)
+			const tx = o.tx81z, system = Systems[tx?.mode];
+			if (system && tx81zFreq) {
+				const p = new Uint8Array(Ext.size);
+				p[Ext.system] = system;
+				p[Ext.coarse] = tx.coarse ?? 0;
+				p[Ext.fine] = tx.fine ?? 0;
+				p[Ext.range] = tx.range ?? 0;
+				const mode = system === Systems.fixed ? 1 : 0;
+				const [c, f] = nearestDX7(mode, tx81zFreq(p));
+				v[base + 17] = mode; v[base + 18] = c; v[base + 19] = f;
+			}
+		}
+		if (t.pitch_eg !== undefined && t.pitch_eg !== null) {
+			if (!isTable(t.pitch_eg)) throw new Error('pitch_eg: a table');
+			lists(t.pitch_eg, 'pitch_eg.');
+		}
+		for (const f of voiceFields) {
+			const group = f.path.split('.')[0];
+			if (f.path.includes('.') && t[group] !== undefined && !isTable(t[group])) continue;	// (as patch.lua: ignored)
+			set(f.byte, at(t, f.path), f, f.path);
+		}
+		if (t.name !== undefined && t.name !== null) {
+			if (typeof t.name !== 'string') throw new Error('name: text');
+			const name = new TextEncoder().encode(t.name);
+			for (let k = 0; k < NameSize; k++) {
+				const c = k < name.length ? name[k] : 32;
+				v[NameOffset + k] = c >= 32 && c < 127 ? c : 32;
+			}
+		}
+		return { bytes: v, ext };
+	}
+
+	function toSysex(v, ch = 1) {
+		const out = new Uint8Array(163);
+		out.set([0xF0, 0x43, (ch - 1) & 15, 0x00, 0x01, 0x1B]);
+		out.set(v.subarray(0, OpsOn), 6);
+		out[161] = checksum(v, 0, OpsOn);
+		out[162] = 0xF7;
+		return out;
+	}
+	function fromSysex(d) {
+		if (d.length !== 163) throw new Error('not 163 bytes');
+		if (d[0] !== 0xF0 || d[1] !== 0x43 || d[2] > 15 || d[3] !== 0 || d[4] !== 1 || d[5] !== 0x1B)
+			throw new Error('not a DX7 single voice dump');
+		if (d[161] !== checksum(d, 6, OpsOn)) throw new Error('checksum error');
+		const v = new Uint8Array(VoiceSize);
+		v.set(d.subarray(6, 6 + OpsOn));
+		v[OpsOn] = 0x3F;
+		for (let k = 0; k < OpsOn; k++)
+			if (v[k] > maxes[k]) throw new Error(`byte ${k} is out of range`);
+		return v;
+	}
+	function bank(d) {
+		let offset = -1;
+		if (d.length === BankSize) offset = 0;
+		else {
+			for (let i = 0; i + 5 < d.length; i++)
+				if (d[i] === 0xF0 && d[i + 1] === 0x43 && d[i + 2] <= 15 && d[i + 3] === 0x09 && d[i + 4] === 0x20 && d[i + 5] === 0x00) {
+					if (d.length >= i + 7 + BankSize) offset = i + 6;
+					break;
+				}
+			if (offset < 0) throw new Error('not a 32-voice dump');
+		}
+		return Array.from({ length: PerBank }, (_, i) => toTable(unpack(d, offset + i * PackedSize, maxes)));
+	}
+	function toBank(list, ch = 1) {
+		const data = new Uint8Array(BankSize);
+		for (let i = 0; i < PerBank; i++) {
+			const item = list[i];
+			const v = item === undefined || item === null ? InitVoice
+				: item instanceof Uint8Array ? item : fromTable(item).bytes;
+			data.set(pack(v), i * PackedSize);
+		}
+		const out = new Uint8Array(BankSize + 8);
+		out.set([0xF0, 0x43, (ch - 1) & 15, 0x09, 0x20, 0x00]);
+		out.set(data, 6);
+		out[BankSize + 6] = checksum(data);
+		out[BankSize + 7] = 0xF7;
+		return out;
+	}
+	function read(d) {
+		if (d.length === 163 && d[0] === 0xF0) return { voice: toTable(fromSysex(d)) };
+		try {
+			return { bank: bank(d) };
+		} catch {
+			throw new Error(d.length === 163 ? 'not a DX7 single voice dump' :
+				`not a DX7 voice or bank (${d.length} bytes${d.length ? `, starting ${[...d.subarray(0, 6)].map(hex).join(' ')}` : ''})`);
+		}
+	}
+
+	return { maxes, toTable, fromTable, lost, toSysex, fromSysex, bank, toBank, read };
+}

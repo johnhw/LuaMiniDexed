@@ -29,9 +29,13 @@ export function createState(root, { limit = Limit } = {}) {
 		}
 		return [o, keys[keys.length - 1]];
 	}
-	function get(path) {
-		const [o, k] = locate(path);
-		return o[k];
+	function get(path) {		// (making nothing on the way)
+		let o = root;
+		for (const k of path.split('.')) {
+			if (o === null || typeof o !== 'object') return undefined;
+			o = o[k];
+		}
+		return o;
 	}
 	function tell(path, value) {
 		for (const fn of watchers.get(path) ?? []) fn(value, path);

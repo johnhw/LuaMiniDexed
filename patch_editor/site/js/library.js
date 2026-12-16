@@ -32,6 +32,14 @@
 //     list.remove(i)
 //     list.watch(fn)           fn() after each change of the list
 //     list.toJSON()            the entries, to store
+//   createBanks(fixed, loaded)  the banks to pick voices from: fixed (the
+//                              ROM's) and those loaded ({ name, voices })
+//     banks.list               all of them, the fixed first
+//     banks.voices()           every bank's voices
+//     banks.add(name, voices)  the index of the bank loaded (labelled as
+//                              a kept thing is), or of the equal one
+//     banks.removable(i)       banks.remove(i)    (a loaded one)
+//     banks.watch(fn)          banks.toJSON()     (the loaded ones)
 
 export function leaves(o, prefix = '', out = new Map()) {
 	if (o !== null && typeof o === 'object')
@@ -113,4 +121,31 @@ export function createList(entries = [], { names = () => [] } = {}) {
 		toJSON: () => list.entries.map(({ label, value }) => ({ label, value })),
 	};
 	return list;
+}
+
+export function createBanks(fixed, loaded = []) {
+	const watchers = new Set();
+	const banks = {
+		list: [...fixed, ...loaded],
+		voices: () => banks.list.flatMap(b => b.voices),
+		add(name, voices) {
+			const i = banks.list.findIndex(b => b.voices.length === voices.length && b.voices.every((v, k) => equal(v, voices[k])));
+			if (i >= 0) return i;
+			banks.list.push({ name: labelFor(name, new Set(banks.list.map(b => b.name))), voices });
+			for (const fn of watchers) fn();
+			return banks.list.length - 1;
+		},
+		removable: i => i >= fixed.length && i < banks.list.length,
+		remove(i) {
+			if (!banks.removable(i)) return;
+			banks.list.splice(i, 1);
+			for (const fn of watchers) fn();
+		},
+		watch(fn) {
+			watchers.add(fn);
+			return () => watchers.delete(fn);
+		},
+		toJSON: () => banks.list.slice(fixed.length),
+	};
+	return banks;
 }
