@@ -316,11 +316,10 @@ site. Emscripten is the only build tool, and only for the engine.
      render skipped its attack, so a program change and a note together
      could be silent. The fix is in `dexedadapter.h`; the Pi's test is
      `tests/lua/voiceload.lua`.
-   - **Reported, not changed:** the Pi pans backwards. The mixer gives the
-     left channel sin(pan) and the right cos(pan), so pan 0 sounds right
-     and 127 left, whereas the performance file's documentation says 0 is
-     left. The editor's tests pin the Pi's behaviour until this is
-     decided.
+   - **Fixed** (a Pi bug): the Pi panned backwards (pan 0 sounded right),
+     against the performance file's "0 left". `effect_mixer.hpp` now
+     gives the left channel cos and the right sin. The QEMU suite has not
+     been rerun on it yet (some expected outputs may change).
 2. **UI mock-up 1:** the slider, with every kind of value, on a test page.
    *Your feedback.*
 3. **UI mock-up 2:** one TG tab, built from `schema.json` and `layout.json`.

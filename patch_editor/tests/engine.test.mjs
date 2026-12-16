@@ -58,11 +58,9 @@ test('a note sounds and stops', () => {
 	assert.ok(off.l < 1e-4, `silent after panic: ${off.l}`);
 });
 
-// The Pi's mixer (effect_mixer.hpp) gives the left channel sin and the
-// right cos of pan * pi/2: pan 0 sounds on the right, 127 on the left,
-// whereas perffile.lua says 0 is left. Pinned here as the Pi has it
-// (notes/patch_editor.md: reported, not changed).
-test('pan moves the sound (as the Pi pans)', () => {
+// Pan 0 is left, 127 right (effect_mixer.hpp; it was the other way round
+// before 16 December 2026)
+test('pan 0 is left, 127 right', () => {
 	const side = pan => {
 		quiet();
 		E.loadVoice(0, ROM[0]);
@@ -75,8 +73,8 @@ test('pan moves the sound (as the Pi pans)', () => {
 	};
 	const zero = side(0), full = side(127);
 	E.M._ed_tg_param(0, P.pan.id, 64);
-	assert.ok(zero.r > 0.01 && zero.l < zero.r * 0.01, `pan 0: left ${zero.l} right ${zero.r}`);
-	assert.ok(full.l > 0.01 && full.r < full.l * 0.01, `pan 127: left ${full.l} right ${full.r}`);
+	assert.ok(zero.l > 0.01 && zero.r < zero.l * 0.01, `pan 0: left ${zero.l} right ${zero.r}`);
+	assert.ok(full.r > 0.01 && full.l < full.r * 0.01, `pan 127: left ${full.l} right ${full.r}`);
 });
 
 test('note limits keep a note out', () => {
