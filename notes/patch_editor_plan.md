@@ -116,13 +116,21 @@ local storage, so a reload loses nothing.
   - the sends.
 - **Mixing:** master volume.
 
-**Shared C++, not copied.** On the Pi, the TG settings reach the engine
-through `CMiniDexed::SetTGParam` and `ApplyTGParam` (about 70 lines in
-`minidexed.cpp`, which also holds Circle code). Move them, with the
-chunk's mixing (`ProcessSound`'s middle: TGs, delays, mixer, effects), into
-a Circle-free class, `CTGMixer` in `src/core/tgmixer.cpp`. The Pi and the
-browser both compile it. This is the one change to the Pi's code. It must
-change no sound: the QEMU suite checks that it does not.
+**Shared C++, not copied.** `CSynthEngine` (`src/core/synthengine.cpp`)
+is the synthesizer without the hardware, moved unchanged out of
+`CMiniDexed`:
+
+- the TGs and their parameters (`SetTGParam`, `ApplyTGParam`);
+- voices, operator extensions and wave tables;
+- tunings, note limits and responses;
+- curves and effects;
+- the TGs' delays, the mixing and the master gain.
+
+The Pi and the browser both compile it. `CMiniDexed` keeps the sound
+device, the cores, the MIDI devices, the UI and the network. (The plan
+first moved only the TG settings and the mixing, as `CTGMixer`. The
+browser needs the rest too, and it was all as free of Circle.) The QEMU
+suite's outputs were unchanged by the move.
 
 **What stays in JavaScript.** Four things the Pi does in Lua become small
 JavaScript functions:
@@ -236,7 +244,7 @@ again only if the export proves a nuisance.
 | A setting added on the Pi, missing in the editor | `schema.json` generated; host test fails until it is remade |
 | An effect parameter added | read from the engine at start-up: nothing to do |
 | The engine's code drifts | the same sources compiled; `build.sh` applies `src/patches/synth-dexed-*.diff` itself |
-| The TG settings applied differently | `CTGMixer` shared (section 4) |
+| The TG settings applied differently | `CSynthEngine` shared (section 4) |
 | The JSON read differently | both readers tested against the same files (section 7); the Pi parses through `perffile.parse` |
 | JavaScript copies of Lua logic (packing, responses, waves, velocity) | golden vectors from the Pi's Lua; tests fail on a difference |
 | The sound differs | render test: the same notes through the browser build and QEMU, compared (section 7) |
@@ -279,14 +287,14 @@ no browser needed:
 
 ```
 patch_editor/
-  wasm/        the engine: shims, engine.cpp (the C API), build.sh, bench.mjs
+  wasm/        the engine: shims, engine.cpp (the C API), build.sh
   site/        what is served: index.html, css/theme.css, css/layout.css,
                js/ (ES modules, no build step), layout.json, schema.json
                (generated), fonts/, engine.wasm and engine.mjs (built, and
                committed: the site runs from a checkout or the release zip)
-  tests/       Node tests and their vectors
+  tests/       Node tests (run.sh), their vectors, bench.mjs
 tools/export-editor-schema.lua, tools/editor-vectors.lua
-src/core/tgmixer.cpp, src/lua/perfjson.lua    the Pi's part
+src/core/synthengine.cpp, src/lua/perfjson.lua    the Pi's part
 ```
 
 Plain JavaScript modules, with no framework and no npm dependencies for the
@@ -294,11 +302,25 @@ site. Emscripten is the only build tool, and only for the engine.
 
 ## 9. Stage 3, in order (from the brief, with what this plan adds)
 
-1. **Engine API** (autonomous):
-   - the C API of section 4;
-   - `build.sh` applies the Synth_Dexed patches itself;
-   - `CTGMixer` moved out of `minidexed.cpp`, with the QEMU suite passing
-     on the Pi build.
+1. **Engine API** (autonomous). *Done, 16 December 2026:*
+   - the C API of section 4 (`ed_*` in `wasm/engine.cpp`);
+   - `build.sh` applies the Synth_Dexed patches itself (to a clone at the
+     submodule's commit);
+   - `CSynthEngine` moved out of `minidexed.cpp`, with the QEMU suite
+     passing;
+   - `tests/run.sh`: 10 tests of the API and the sound. 16 TGs of 16
+     voices with every effect run at 3.7x real time.
+
+   Found on the way:
+   - **Fixed** (a Pi bug): a note struck between a voice load and the next
+     render skipped its attack, so a program change and a note together
+     could be silent. The fix is in `dexedadapter.h`; the Pi's test is
+     `tests/lua/voiceload.lua`.
+   - **Reported, not changed:** the Pi pans backwards. The mixer gives the
+     left channel sin(pan) and the right cos(pan), so pan 0 sounds right
+     and 127 left, whereas the performance file's documentation says 0 is
+     left. The editor's tests pin the Pi's behaviour until this is
+     decided.
 2. **UI mock-up 1:** the slider, with every kind of value, on a test page.
    *Your feedback.*
 3. **UI mock-up 2:** one TG tab, built from `schema.json` and `layout.json`.

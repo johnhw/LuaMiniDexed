@@ -1,129 +1,263 @@
-// engine.cpp: MiniDexed's sound for the browser (the patch editor). The
-// Pi's own code: Synth_Dexed with MiniDexed's patches, the TG adapter
-// (src/audio/dexedadapter.h) and the effects (src/core/effects.cpp); this
-// file is only the chunk's mixing, as CMiniDexed::ProcessSound does it, and a
-// C API for JavaScript.
+// engine.cpp: MiniDexed's sound for the browser (the patch editor): a C API
+// for JavaScript over CSynthEngine (src/core/synthengine.h), the code the
+// Pi runs. Everything here only passes values through; what they mean is
+// the engine's (and the Lua API's, src/lua_support/luaapi.h, which these
+// follow).
 //
-// Feasibility stage: enough to play TGs through the effects and time it.
+// TGs, operators and effects count from 0 here (JavaScript's arrays), not
+// from 1 as in Lua. One thread: the AudioWorklet calls ed_render and takes
+// the page's messages between chunks.
 
-#include "dexedadapter.h"
-#include "effects.h"
-#include "delayline.h"
+#include "synthengine.h"
+#include "fm_op_kernel.h"
 #include <emscripten/emscripten.h>
-#include <stdlib.h>
+#include <string.h>
 
 static const unsigned Chunk = 128;	// frames (an AudioWorklet's quantum)
 
-static unsigned s_nRate;
-static unsigned s_nTGs;
-static CDexedAdapter *s_pTG[CConfig::AllToneGenerators];
-static float32_t s_TGOut[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
-static AudioStereoMixer<CConfig::AllToneGenerators> *s_pMixer;
-static CEffects *s_pEffects;
+static CSynthEngine *s_pEngine;
 static float32_t s_Out[2 * Chunk];	// interleaved L R
 
 extern "C" {
 
+// The engine: nTGs TGs of nPolyphony notes each (0: the default) at
+// nRate; nEngine 0 msfa, 1 mki, 2 opl. Once only: 1 if made.
 EMSCRIPTEN_KEEPALIVE
-int md_init (unsigned nRate, unsigned nTGs, unsigned nEngine)
+int ed_init (unsigned nRate, unsigned nTGs, unsigned nPolyphony, unsigned nEngine)
 {
-	if (nTGs == 0 || nTGs > CConfig::AllToneGenerators) return 0;
-	s_nRate = nRate;
-	s_nTGs = nTGs;
-	for (unsigned i = 0; i < nTGs; i++)
+	if (s_pEngine != 0 || nTGs == 0 || nTGs > CConfig::AllToneGenerators) return 0;
+	s_pEngine = new CSynthEngine (nTGs, nPolyphony, nRate, Chunk, nEngine);
+
+	// The defaults, as synth.boot applies them on the Pi
+	for (unsigned nTG = 0; nTG < nTGs; nTG++)
 	{
-		s_pTG[i] = new CDexedAdapter (CConfig::MaxNotes, nRate);
-		s_pTG[i]->SetVoices (16);
-		s_pTG[i]->setEngineType (nEngine);
-		s_pTG[i]->activate ();
-		s_pTG[i]->loadInitVoice ();
+		for (unsigned p = 0; p < TGParamCount; p++)
+		{
+			s_pEngine->SetTGParam (p, TGParamInfo[p].nDefault, nTG);
+		}
 	}
-	s_pMixer = new AudioStereoMixer<CConfig::AllToneGenerators> (Chunk);
-	s_pEffects = new CEffects ((float32_t) nRate, Chunk);
-	s_pEffects->SetDefaultRoute ();
-	for (unsigned i = 0; i < nTGs; i++)
-	{
-		s_pMixer->gain (i, 1.0f);
-		s_pMixer->pan (i, 0.5f);
-	}
+	s_pEngine->GetEffects ()->SetDefaultRoute ();
 	return 1;
 }
 
-EMSCRIPTEN_KEEPALIVE
-void md_voices (unsigned nTG, unsigned nVoices)
-{
-	if (nTG < s_nTGs) s_pTG[nTG]->SetVoices ((uint8_t) nVoices);
-}
+EMSCRIPTEN_KEEPALIVE unsigned ed_chunk_frames (void) { return Chunk; }
+EMSCRIPTEN_KEEPALIVE unsigned ed_tg_count (void) { return s_pEngine->GetToneGenerators (); }
 
-// 156 bytes: a DX7 voice unpacked, and the operators' enable
+// One chunk (ed_chunk_frames), interleaved L R: returns where it is
 EMSCRIPTEN_KEEPALIVE
-void md_load_voice (unsigned nTG, uint8_t *pData)
+float32_t *ed_render (void)
 {
-	if (nTG < s_nTGs) s_pTG[nTG]->loadVoiceParameters (pData);
-}
-
-EMSCRIPTEN_KEEPALIVE
-void md_keydown (unsigned nTG, unsigned nNote, unsigned nVelocity)
-{
-	if (nTG < s_nTGs) s_pTG[nTG]->keydown ((int16_t) nNote, (uint8_t) nVelocity);
-}
-
-EMSCRIPTEN_KEEPALIVE
-void md_keyup (unsigned nTG, unsigned nNote)
-{
-	if (nTG < s_nTGs) s_pTG[nTG]->keyup ((int16_t) nNote);
-}
-
-// An effect's parameter by name ("enabled", "size", ...): 1 if found
-EMSCRIPTEN_KEEPALIVE
-int md_fx_set (unsigned nEffect, const char *pName, float fValue)
-{
-	for (unsigned p = 0; p < s_pEffects->GetParameterCount (nEffect); p++)
+	s_pEngine->BeginChunk (Chunk);
+	for (unsigned nTG = 0; nTG < s_pEngine->GetToneGenerators (); nTG++)
 	{
-		const TEffectParameter *pInfo = s_pEffects->GetParameterInfo (nEffect, p);
-		if (pInfo != 0 && strcmp (pInfo->pName, pName) == 0)
-		{
-			s_pEffects->SetParameter (nEffect, p, fValue);
-			return 1;
-		}
+		s_pEngine->RenderTG (nTG, Chunk);
 	}
-	return 0;
-}
-
-EMSCRIPTEN_KEEPALIVE
-void md_send (unsigned nBus, unsigned nTG, float fGain)
-{
-	s_pEffects->SetSend (nBus, nTG, fGain);
-}
-
-// One chunk (Chunk frames), interleaved: returns where it is
-EMSCRIPTEN_KEEPALIVE
-float32_t *md_render (void)
-{
-	for (unsigned i = 0; i < s_nTGs; i++)
-	{
-		s_pTG[i]->getSamples (s_TGOut[i], Chunk);
-	}
-
-	float32_t *pBuffer[2];
-	s_pMixer->getBuffers (pBuffer);
-	s_pMixer->zeroFill ();
-	for (unsigned i = 0; i < s_nTGs; i++)
-	{
-		s_pMixer->doAddMix (i, s_TGOut[i]);
-	}
-	s_pEffects->Process (pBuffer[0], pBuffer[1], s_TGOut, s_nTGs, Chunk);
-
-	for (unsigned i = 0; i < Chunk; i++)
-	{
-		s_Out[2 * i] = pBuffer[0][i];
-		s_Out[2 * i + 1] = pBuffer[1][i];
-	}
+	s_pEngine->MixStereo (s_Out, Chunk, false);
 	return s_Out;
 }
 
+// Notes and controls
+
 EMSCRIPTEN_KEEPALIVE
-unsigned md_chunk_frames (void) { return Chunk; }
+void ed_keydown (unsigned nTG, unsigned nNote, unsigned nVelocity)
+{
+	s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
+}
+
+EMSCRIPTEN_KEEPALIVE
+void ed_keyup (unsigned nTG, unsigned nNote)
+{
+	s_pEngine->KeyUp ((int16_t) nNote, nTG);
+}
+
+// A performance control (CSynthEngine::TTGControl: sustain, mod wheel, ...)
+EMSCRIPTEN_KEEPALIVE
+void ed_control (unsigned nTG, unsigned nControl, unsigned nValue)
+{
+	s_pEngine->SetTGControl (nTG, nControl, nValue);
+}
+
+EMSCRIPTEN_KEEPALIVE
+const char *ed_control_name (unsigned nControl)
+{
+	return CSynthEngine::GetTGControlName (nControl);
+}
+
+// Every TG silent, its controllers at rest
+EMSCRIPTEN_KEEPALIVE
+void ed_panic (void)
+{
+	for (unsigned nTG = 0; nTG < s_pEngine->GetToneGenerators (); nTG++)
+	{
+		s_pEngine->ResetControllers (nTG);
+		s_pEngine->SetTGControl (nTG, CSynthEngine::TGControlPanic, 0);
+	}
+}
+
+// The notes a TG has sounding
+EMSCRIPTEN_KEEPALIVE
+unsigned ed_voice_count (unsigned nTG)
+{
+	unsigned nDown;
+	return s_pEngine->GetVoiceCount (nTG, nDown);
+}
+
+// TG parameters (core/tgparam.h): their table, and setting one
+
+EMSCRIPTEN_KEEPALIVE unsigned ed_tg_param_count (void) { return TGParamCount; }
+
+EMSCRIPTEN_KEEPALIVE
+const char *ed_tg_param_name (unsigned nParam)
+{
+	return nParam < TGParamCount ? TGParamInfo[nParam].pName : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int ed_tg_param_min (unsigned nParam) { return TGParamInfo[nParam].nMin; }
+EMSCRIPTEN_KEEPALIVE int ed_tg_param_max (unsigned nParam) { return TGParamInfo[nParam].nMax; }
+EMSCRIPTEN_KEEPALIVE int ed_tg_param_default (unsigned nParam) { return TGParamInfo[nParam].nDefault; }
+
+EMSCRIPTEN_KEEPALIVE
+void ed_tg_param (unsigned nTG, unsigned nParam, int nValue)
+{
+	if (nParam < TGParamCount) s_pEngine->SetTGParam (nParam, nValue, nTG);
+}
+
+EMSCRIPTEN_KEEPALIVE
+void ed_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
+{
+	if (nTG < s_pEngine->GetToneGenerators ()) s_pEngine->SetNoteLimits (nLow, nHigh, nShift, nTG);
+}
+
+// A controller's response: 128 values, or 0 for none
+EMSCRIPTEN_KEEPALIVE
+void ed_response (unsigned nTG, unsigned nSource, const uint8_t *pTable)
+{
+	s_pEngine->SetResponse (nTG, nSource, pTable);
+}
+
+// The voice
+
+// 156 bytes, the DX7's unpacked order; every operator on, no extension
+EMSCRIPTEN_KEEPALIVE
+void ed_load_voice (unsigned nTG, const uint8_t *pVoice)
+{
+	s_pEngine->LoadVoice (pVoice, nTG);
+}
+
+// One byte while notes may play (as a SysEx parameter change)
+EMSCRIPTEN_KEEPALIVE
+void ed_write_voice (unsigned nTG, unsigned nOffset, unsigned nValue)
+{
+	uint8_t uchValue = (uint8_t) (nValue > 255 ? 255 : nValue);
+	s_pEngine->WriteVoice (nOffset, &uchValue, 1, nTG);
+}
+
+EMSCRIPTEN_KEEPALIVE
+unsigned ed_voice_byte_max (unsigned nOffset)
+{
+	return CSynthEngine::VoiceByteMax (nOffset);
+}
+
+// The operators that play: a bit each, 32 OP1 .. 1 OP6
+EMSCRIPTEN_KEEPALIVE
+void ed_op_mask (unsigned nTG, unsigned nMask)
+{
+	s_pEngine->SetOPMask ((uint8_t) (nMask & 0x3F), (uint8_t) nTG);
+}
+
+// An operator's extension (nOp 0..5 is OP1..OP6), ed_ext_size bytes
+EMSCRIPTEN_KEEPALIVE unsigned ed_ext_size (void) { return OP_EXT_SIZE; }
+
+EMSCRIPTEN_KEEPALIVE
+void ed_op_ext (unsigned nTG, unsigned nOp, const uint8_t *pExt)
+{
+	s_pEngine->SetOpExt (nTG, nOp, pExt);
+}
+
+// Harmonic tables: the slot an operator plays (-1 none), and one built
+EMSCRIPTEN_KEEPALIVE
+void ed_op_table (unsigned nTG, unsigned nOp, int nSlot)
+{
+	s_pEngine->SetOpTable (nTG, nOp, nSlot);
+}
+
+EMSCRIPTEN_KEEPALIVE unsigned ed_table_slots (void) { return FmOpKernel::TableSlots; }
+EMSCRIPTEN_KEEPALIVE unsigned ed_max_harmonics (void) { return FmOpKernel::MaxHarmonics; }
+
+EMSCRIPTEN_KEEPALIVE
+int ed_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)
+{
+	return s_pEngine->BuildWaveTable (nSlot, pAmps, pPhases, nCount);
+}
+
+// The master volume, 0..1 (squared for loudness, as on the Pi)
+EMSCRIPTEN_KEEPALIVE
+void ed_master_volume (float fVolume)
+{
+	s_pEngine->SetMasterVolume (fVolume);
+}
+
+// The effects (src/core/effects.h): their table, their values, the route
+
+EMSCRIPTEN_KEEPALIVE unsigned ed_fx_count (void) { return CEffects::EffectUnknown; }
+EMSCRIPTEN_KEEPALIVE const char *ed_fx_name (unsigned nEffect) { return CEffects::GetName (nEffect); }
+EMSCRIPTEN_KEEPALIVE const char *ed_fx_section (unsigned nEffect) { return CEffects::GetSection (nEffect); }
+EMSCRIPTEN_KEEPALIVE unsigned ed_bus_count (void) { return CEffects::BusUnknown; }
+EMSCRIPTEN_KEEPALIVE const char *ed_bus_name (unsigned nBus) { return CEffects::GetBusName (nBus); }
+
+EMSCRIPTEN_KEEPALIVE
+unsigned ed_fx_param_count (unsigned nEffect)
+{
+	return s_pEngine->GetEffects ()->GetParameterCount (nEffect);
+}
+
+static const TEffectParameter *Info (unsigned nEffect, unsigned nParam)
+{
+	return s_pEngine->GetEffects ()->GetParameterInfo (nEffect, nParam);
+}
+
+EMSCRIPTEN_KEEPALIVE const char *ed_fx_param_name (unsigned e, unsigned p) { return Info (e, p) ? Info (e, p)->pName : 0; }
+EMSCRIPTEN_KEEPALIVE float ed_fx_param_min (unsigned e, unsigned p) { return Info (e, p)->fMin; }
+EMSCRIPTEN_KEEPALIVE float ed_fx_param_max (unsigned e, unsigned p) { return Info (e, p)->fMax; }
+EMSCRIPTEN_KEEPALIVE float ed_fx_param_default (unsigned e, unsigned p) { return Info (e, p)->fDefault; }
+EMSCRIPTEN_KEEPALIVE float ed_fx_param_step (unsigned e, unsigned p) { return Info (e, p)->fStep; }
+EMSCRIPTEN_KEEPALIVE const char *ed_fx_param_unit (unsigned e, unsigned p) { return Info (e, p)->pUnit; }
+EMSCRIPTEN_KEEPALIVE const char *ed_fx_param_choices (unsigned e, unsigned p) { return Info (e, p)->pChoices; }
+EMSCRIPTEN_KEEPALIVE unsigned ed_fx_param_flags (unsigned e, unsigned p) { return Info (e, p)->nFlags; }
+
+EMSCRIPTEN_KEEPALIVE
+void ed_fx_set (unsigned nEffect, unsigned nParam, float fValue)
+{
+	s_pEngine->GetEffects ()->SetParameter (nEffect, nParam, fValue);
+}
+
+EMSCRIPTEN_KEEPALIVE
+float ed_fx_get (unsigned nEffect, unsigned nParam)
+{
+	return s_pEngine->GetEffects ()->GetParameter (nEffect, nParam);
+}
+
+// The route: nSteps of 3 bytes (effect, from bus, to bus); 1 if taken
+EMSCRIPTEN_KEEPALIVE
+int ed_fx_route (const uint8_t *pSteps, unsigned nSteps)
+{
+	if (nSteps > CEffects::MaxSteps) return 0;
+	CEffects::TStep Steps[CEffects::MaxSteps];
+	for (unsigned i = 0; i < nSteps; i++)
+	{
+		Steps[i].nEffect = pSteps[3 * i];
+		Steps[i].nFrom = pSteps[3 * i + 1];
+		Steps[i].nTo = pSteps[3 * i + 2];
+	}
+	return s_pEngine->GetEffects ()->SetRoute (Steps, nSteps);
+}
+
+// Silences the effects' tails and the TGs' delays
+EMSCRIPTEN_KEEPALIVE
+void ed_fx_clear (void)
+{
+	s_pEngine->ClearEffects ();
+}
 
 }
 

@@ -2,6 +2,10 @@
 // and takes events (the AudioWorklet), so there is nothing to lock
 #ifndef _circle_spinlock_h
 #define _circle_spinlock_h
+#define TASK_LEVEL 0
+#define IRQ_LEVEL 1
+#define FIQ_LEVEL 2
+
 class CSpinLock
 {
 public:

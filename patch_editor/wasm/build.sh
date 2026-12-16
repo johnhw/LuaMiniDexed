@@ -1,37 +1,70 @@
 #!/bin/bash
 #
-# Builds MiniDexed's sound for the browser: out/engine.mjs and engine.wasm,
-# from Synth_Dexed (with MiniDexed's patches applied, as the Pi build does),
-# src/audio and src/core/effects.cpp. Needs Emscripten (emcc on PATH, or
-# EMSDK=~/build/emsdk).
+# Builds MiniDexed's sound for the browser, into ../site: engine.mjs and
+# engine.wasm. The Pi's own code: Synth_Dexed with MiniDexed's patches
+# (src/patches/synth-dexed-*.diff, applied here as the Pi build applies
+# them), src/core/synthengine.cpp, src/core/effects.cpp and src/audio; only
+# engine.cpp (the C API) and shim/ are the browser's. Needs Emscripten (emcc
+# on PATH, or EMSDK, default ~/build/emsdk) and git.
 #
-# Usage: patch_editor/wasm/build.sh [SYNTH_DEXED_SRC]
-#   SYNTH_DEXED_SRC  default: the QEMU build clone's (patched) Synth_Dexed/src
+# Usage: patch_editor/wasm/build.sh
+#   SYNTH_DEXED  a Synth_Dexed checkout to use (default: the repository's
+#                submodule if it is checked out, else a clone made at the
+#                submodule's commit in ~/build/Synth_Dexed-editor)
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=$(cd "$HERE/../../src" && pwd)
-DEXED=${1:-$HOME/build/MiniDexed-qemu/Synth_Dexed/src}
+REPO=$(cd "$HERE/../.." && pwd)
+SRC=$REPO/src
 EMSDK=${EMSDK:-$HOME/build/emsdk}
 command -v emcc >/dev/null || source "$EMSDK/emsdk_env.sh" >/dev/null 2>&1
-OUT=$HERE/out
-mkdir -p "$OUT"
+OUT=$HERE/out			# objects (not committed)
+SITE=$HERE/../site		# what is served (committed)
+mkdir -p "$OUT/obj" "$SITE"
+
+# Synth_Dexed at the submodule's commit, with the patches
+DEXED_ROOT=${SYNTH_DEXED:-}
+if [ -z "$DEXED_ROOT" ]; then
+	if [ -f "$REPO/Synth_Dexed/src/dexed.cpp" ]; then
+		DEXED_ROOT=$REPO/Synth_Dexed
+	else
+		DEXED_ROOT=$HOME/build/Synth_Dexed-editor
+		COMMIT=$(git -C "$REPO" ls-tree HEAD Synth_Dexed | awk '{print $3}')
+		URL=$(git -C "$REPO" config -f .gitmodules submodule.Synth_Dexed.url)
+		if [ ! -d "$DEXED_ROOT/.git" ]; then
+			git clone -q "$URL" "$DEXED_ROOT"
+		fi
+		if [ "$(git -C "$DEXED_ROOT" rev-parse HEAD)" != "$COMMIT" ]; then
+			git -C "$DEXED_ROOT" fetch -q origin
+			git -C "$DEXED_ROOT" checkout -q -f "$COMMIT"
+			rm -f "$(git -C "$DEXED_ROOT" rev-parse --git-path minidexed-patches)"
+		fi
+	fi
+fi
+PATCHES=()
+for p in $(sed -n 's/^SYNTH_DEXED_PATCHES := $(foreach p,\([^,]*\),.*/\1/p' "$SRC/Synth_Dexed.mk"); do
+	PATCHES+=("$SRC/patches/synth-dexed-$p.diff")
+done
+[ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED_ROOT" "${PATCHES[@]}")" = yes ] || {
+	echo "the Synth_Dexed patches do not apply to $DEXED_ROOT" >&2
+	exit 1
+}
+DEXED=$DEXED_ROOT/src
 
 FLAGS="-O3 -D__circle__ -I$HERE/shim -include $HERE/shim/config_wasm.h
 	-I$DEXED -I$SRC/audio -I$SRC/core -I$SRC/support
 	-Wno-unused-command-line-argument ${EXTRA_FLAGS}"
-SOURCES="$HERE/engine.cpp $SRC/core/effects.cpp
+SOURCES="$HERE/engine.cpp $SRC/core/synthengine.cpp $SRC/core/effects.cpp $SRC/audio/curves.cpp
 	$SRC/audio/effect_platervbstereo.cpp $SRC/audio/effect_dattorro.cpp
 	$SRC/audio/effect_delay.cpp $SRC/audio/effect_chorus.cpp $SRC/audio/effect_eq.cpp"
 for f in PluginFx dexed dx7note env exp2 fm_core fm_op_kernel freqlut lfo pitchenv porta sin \
 	 EngineMkI EngineOpl EngineMsfa; do
 	SOURCES="$SOURCES $DEXED/$f.cpp"
 done
-CSOURCES=	# (src/audio/arm_*.c: the Pi's output to its DAC, not used here)
+CSOURCES="$SRC/audio/arm_scale_zip_f32.c"
 
 OBJS=
 for f in $SOURCES $CSOURCES; do
 	o=$OUT/obj/$(basename "${f%.*}").o
-	mkdir -p "$OUT/obj"
 	case $f in
 	*.cpp) std="-std=gnu++17 -fno-exceptions -fno-rtti" ;;
 	*) std= ;;
@@ -41,8 +74,8 @@ for f in $SOURCES $CSOURCES; do
 	OBJS="$OBJS $o"
 done
 # shellcheck disable=SC2086
-em++ -O3 -o "$OUT/engine.mjs" $OBJS \
+em++ -O3 -o "$SITE/engine.mjs" $OBJS \
 	-sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,worker,node \
-	-sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,stringToNewUTF8 \
+	-sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,UTF8ToString,stringToNewUTF8 \
 	-sEXPORTED_FUNCTIONS=_malloc,_free
-ls -la "$OUT"/engine.*
+ls -la "$SITE"/engine.*

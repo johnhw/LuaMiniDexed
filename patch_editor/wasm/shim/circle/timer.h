@@ -3,7 +3,7 @@
 #ifndef _circle_timer_h
 #define _circle_timer_h
 #include <stdint.h>
-typedef bool boolean;
+#include <circle/types.h>
 #define CLOCKHZ 1000000
 class CTimer
 {

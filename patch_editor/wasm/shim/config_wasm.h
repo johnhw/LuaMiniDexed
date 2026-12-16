@@ -9,5 +9,6 @@ public:
 	static const unsigned AllToneGenerators = 32;
 	static const unsigned MaxNotes = 64;		// CDexedAdapter::MaxVoices
 	static const unsigned MaxChunkSize = 4096;
+	static const unsigned DefaultNotes = 16;
 };
 #endif
