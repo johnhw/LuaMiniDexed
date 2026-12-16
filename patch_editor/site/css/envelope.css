@@ -12,6 +12,8 @@
 	--eg-handle-ink: #161616;
 	--eg-handle-on: #161616;
 	--eg-handle-on-ink: #ffffff;
+	--eg-ruler: rgba(0, 0, 0, 0.16);
+	--eg-ruler-minor: rgba(0, 0, 0, 0.07);
 }
 [data-theme="dark"] {
 	--eg-ground: #181818;
@@ -24,6 +26,8 @@
 	--eg-handle-ink: #ececec;
 	--eg-handle-on: #ececec;
 	--eg-handle-on-ink: #141414;
+	--eg-ruler: rgba(255, 255, 255, 0.16);
+	--eg-ruler-minor: rgba(255, 255, 255, 0.07);
 }
 
 .eg { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
@@ -43,6 +47,10 @@
 .eg-start { fill: var(--eg-curve); }
 .eg-pitch .eg-start { fill: var(--eg-handle); stroke: var(--eg-curve); stroke-width: 1.5; stroke-dasharray: 2 2; }
 .eg-pitch .eg-start.linked { fill: var(--eg-handle-on); stroke-dasharray: none; }
+.eg-ruler line { stroke: var(--eg-ruler); stroke-width: 1; }
+.eg-ruler line.minor { stroke: var(--eg-ruler-minor); }
+.eg-ruler line.origin { stroke: var(--eg-ruler); stroke-dasharray: 2 2; }
+.eg-ruler text { fill: var(--ink-dim); font-size: 9.5px; }
 .eg-times text { fill: var(--ink-dim); font-size: 10px; }
 
 .eg-handle { cursor: grab; outline: none; }

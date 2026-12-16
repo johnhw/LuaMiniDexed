@@ -11,7 +11,8 @@
 //
 // Time runs left to right in log time within limits: each segment is as
 // wide as the log of its time (a 1 ms attack is a sliver, 20 s a long
-// slope), and its true shape is drawn within that. The key is held for a
+// slope), and its true shape is drawn within that. A handle hovered or
+// dragged shows its ruler: where it would sit for 1 ms, 10 ms, 100 ms ... The key is held for a
 // fixed width after segment 3; segment 4 is the release.
 //
 // envelope(spec, state, root) makes one, bound to root.rates.0..3 and
@@ -29,7 +30,8 @@ const MaxUnits = Math.log2(1 + 360 / Tau);	// the longest a segment takes
 const Fill = 2.5;			// longest segments the width fits at once
 const MinW = 20;			// px: the narrowest a segment is drawn (a handle wide)
 const Held = 34;			// px: the key held, after segment 3
-const Pad = { left: 10, right: 12, top: 12, bottom: 16 };
+const Pad = { left: 10, right: 12, top: 22, bottom: 16 };
+const Decades = ['1 ms', '10 ms', '100 ms', '1 s', '10 s', '100 s'];
 
 const units = s => Math.log2(1 + s / Tau);
 const secondsOf = u => Tau * (2 ** Math.max(0, u) - 1);
@@ -72,6 +74,7 @@ export function envelope(spec, state, root) {
 
 	// the drawing's parts, made once
 	const lines = make('g', { class: 'eg-lines' }, svg);
+	const ruler = make('g', { class: 'eg-ruler' }, svg);
 	const area = make('path', { class: 'eg-area' }, svg);
 	const held = make('path', { class: 'eg-held' }, svg);
 	const curve = make('path', { class: 'eg-curve' }, svg);
@@ -92,7 +95,12 @@ export function envelope(spec, state, root) {
 
 	let width = 0, height = 0, k = 1, frozen = null, at = null;
 
+	let active = null;		// the handle whose ruler is shown
 	function mark(i, on) {
+		if (on) active = i;
+		else if (active === i && !el.classList.contains('dragging')
+			&& !handles[i].dataset.keyed) active = null;
+		redraw();
 		handles[i].classList.toggle('linked', on);
 		if (i === 3 && kind.signed) startDot.classList.toggle('linked', on);
 		for (const row of sliders) row[i].classList.toggle('linked', on);
@@ -141,6 +149,28 @@ export function envelope(spec, state, root) {
 		for (const v of levelsAt)
 			make('line', { x1: Pad.left, x2: width - Pad.right, y1: yOf(v), y2: yOf(v),
 				class: v === 0 && kind.signed ? 'zero' : '' }, lines);
+
+		// the active handle's ruler: where it would sit for 1 ms, 10 ms ...
+		// from its segment's start (each segment has its own log scale)
+		ruler.replaceChildren();
+		if (active !== null) {
+			let lastLabel = -Infinity;
+			Decades.forEach((name, d) => {
+				const t = 10 ** (d - 3);
+				for (const m of k * Math.log2(10) >= 40 ? [1, 2, 5] : [1]) {	// (2 and 5: if there is room)
+					const rx = x[active] + MinW + k * units(t * m);
+					if (rx > width - Pad.right) break;
+					make('line', { x1: rx, x2: rx, y1: Pad.top - 6, y2: height - Pad.bottom,
+						class: m === 1 ? 'major' : 'minor' }, ruler);
+					if (m === 1 && rx - lastLabel >= 30) {
+						make('text', { x: rx, y: Pad.top - 11, 'text-anchor': 'middle' }, ruler).textContent = name;
+						lastLabel = rx;
+					}
+				}
+			});
+			make('line', { x1: x[active], x2: x[active], y1: Pad.top - 6, y2: height - Pad.bottom,
+				class: 'origin' }, ruler);
+		}
 
 		// each segment's time, under it if there is room
 		times.replaceChildren();
@@ -217,6 +247,8 @@ export function envelope(spec, state, root) {
 		let drag = null;
 		h.addEventListener('pointerenter', () => mark(i, true));
 		h.addEventListener('pointerleave', () => { if (!drag) mark(i, false); });
+		// (moved by keys, it shows its ruler until it loses the focus)
+		h.addEventListener('blur', () => { delete h.dataset.keyed; mark(i, false); });
 		h.addEventListener('pointerdown', e => {
 			if (e.button !== 0) return;
 			e.preventDefault();
@@ -268,6 +300,7 @@ export function envelope(spec, state, root) {
 			e.preventDefault();
 			endRun();
 			state.set(path, v);
+			if (!h.dataset.keyed) { h.dataset.keyed = 1; mark(i, true); }
 		});
 	});
 
