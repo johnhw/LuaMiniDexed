@@ -1,0 +1,199 @@
+// The renderer: builds a tab from the layout (layout.json, written by
+// hand) and the schema (schema.js), with one control for each value: the
+// slider (slider.js) or, for text, the field (field.js). No parameter is
+// known here: what a value is comes from the schema, where it goes from
+// the layout.
+//
+// renderTab(tab, schema, state, vars) -> element
+//   tab      one of the layout's tabs: { groups: [...], omit: { section: [paths] } }
+//   vars     what names in braces stand for in the tab's roots and titles
+//            (a TG tab: { tg: 0 }); a repeated group adds {i} (from 0) and
+//            {n} (from 1)
+//
+// A group: { title, schema (the section its paths are in: voice, op, tg),
+//   root (the state's path its paths are under), area (where it goes:
+//   the CSS places areas), repeat (that many, {i} 0.. and {n} 1.. in its
+//   title and root), header (an item shown in its title: a toggle),
+//   rest (true: it takes its section's fields the layout leaves out),
+//   items }
+// An item: a path; or { path, label, format, expand, toggle, weight (its
+//   share of a row), when: { path, is | not } (shown only then) }; or
+//   { row: [items] } (side by side); or
+//   { heading } (a line of text).
+// A field with params (the operator's wave) is followed by the chosen
+// wave's parameters, made again when the wave changes.
+// A section's fields the layout neither places nor omits are not lost:
+// they go to its rest group, or to one made for them ("Other").
+
+import { slider } from './slider.js';
+import { field } from './field.js';
+import { Depends } from './formats.js';
+
+const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? `{${k}}`);
+const join = (root, path) => root ? `${root}.${path}` : path;
+// a path as words, for a field with no label: "note_filter.every" -> "Note filter every"
+const words = path => {
+	const s = path.replace(/[._]/g, ' ');
+	return s[0].toUpperCase() + s.slice(1);
+};
+const Channels = ['off', 'omni', ...Array.from({ length: 16 }, (_, i) => i + 1)];
+
+// A field and the layout's item as the slider's spec
+function specOf(f, item) {
+	const spec = {
+		label: item.label ?? f.label ?? words(f.path), default: f.default,
+		min: f.min, max: f.max, step: f.step, unit: f.unit,
+		format: item.format ?? f.format, expand: item.expand, toggle: item.toggle, hint: f.doc,
+	};
+	switch (f.type) {
+	case 'bool':
+		spec.choices = ['off', 'on'];
+		spec.store = 'bool';
+		break;
+	case 'choice': case 'response':
+		spec.choices = f.choices;
+		if (f.values) spec.values = f.values;
+		else spec.store = 'name';
+		break;
+	case 'channel':
+		spec.choices = Channels.map(String);
+		spec.values = Channels;
+		break;
+	}
+	return spec;
+}
+
+export function renderTab(tab, schema, state, vars = {}) {
+	const el = document.createElement('div');
+	el.className = 'tab';
+	const areas = new Map();
+	const area = name => {
+		if (!areas.has(name)) {
+			const a = document.createElement('div');
+			a.className = `area area-${name}`;
+			el.append(a);
+			areas.set(name, a);
+		}
+		return areas.get(name);
+	};
+
+	// what the layout places, a set of paths for each section
+	const used = new Map();
+	const use = (section, path) => {
+		if (!used.has(section)) used.set(section, new Set());
+		used.get(section).add(path);
+	};
+	for (const [section, paths] of Object.entries(tab.omit ?? {})) for (const p of paths) use(section, p);
+	const walk = (section, items) => {
+		for (const it of items) {
+			if (typeof it === 'string') use(section, it);
+			else if (it.row) walk(section, it.row);
+			else if (it.path) use(section, it.path);
+		}
+	};
+	for (const g of tab.groups) walk(g.schema, [...(g.items ?? []), ...(g.header ? [g.header] : [])]);
+	// the fields left out, by section
+	const rest = new Map();
+	for (const g of tab.groups) {
+		if (rest.has(g.schema)) continue;
+		const fields = [...schema.sections[g.schema].values()].filter(f => !used.get(g.schema)?.has(f.path));
+		rest.set(g.schema, fields.map(f => f.path));
+	}
+
+	// one item: its control, under the group's root
+	function control(item, s, root) {
+		if (typeof item === 'string') item = { path: item };
+		if (item.heading) {
+			const h = document.createElement('div');
+			h.className = 'heading';
+			h.textContent = item.heading;
+			return h;
+		}
+		if (item.row) {
+			const row = document.createElement('div');
+			row.className = 'row';
+			// each item's share of the width: its weight (default 1)
+			row.style.gridTemplateColumns = item.row.map(it => `minmax(0, ${it.weight ?? 1}fr)`).join(' ');
+			for (const it of item.row) row.append(control(it, s, root));
+			return row;
+		}
+		const f = schema.sections[s].get(item.path);
+		if (!f) {
+			const bad = document.createElement('div');
+			bad.className = 'unknown';
+			bad.textContent = `not in the schema: ${s}.${item.path}`;
+			return bad;
+		}
+		const spec = specOf(f, item);
+		const get = p => {
+			const v = state.get(join(root, p));
+			return v === undefined ? schema.sections[s].get(p)?.default : v;
+		};
+		spec.get = get;
+		spec.depends = (Depends[spec.format] ?? []).map(p => join(root, p));
+		const path = join(root, f.path);
+		let c = f.type === 'text' || f.type === 'string'
+			? field({ ...spec, size: f.size ?? 64 }, state, path)
+			: slider(spec, state, path);
+		if (f.params) c = withParams(c, root, get);
+		if (item.when) {
+			const w = item.when;
+			const show = () => {
+				const v = get(w.path);
+				c.hidden = 'is' in w ? v !== w.is : v === w.not;
+			};
+			state.watch(join(root, w.path), show);
+			show();
+		}
+		return c;
+	}
+
+	// the wave and the chosen one's parameters, under it
+	function withParams(c, root, get) {
+		const box = document.createElement('div');
+		box.className = 'params';
+		const params = document.createElement('div');
+		params.className = 'items';
+		const make = () => {
+			const w = schema.waves.get(get('wave'));
+			params.replaceChildren(...(w?.params ?? []).map(p =>
+				slider({ label: p.label, min: p.min, max: p.max, default: p.default }, state, join(root, p.path))));
+		};
+		state.watch(join(root, 'wave'), make);
+		make();
+		box.append(c, params);
+		return box;
+	}
+
+	function group(g, i) {
+		const v = { ...vars, i, n: i + 1 };
+		const root = fill(g.root ?? '', v);
+		const sec = document.createElement('section');
+		sec.className = 'group';
+		const head = document.createElement('div');
+		head.className = 'title';
+		const h = document.createElement('h2');
+		h.textContent = fill(g.title ?? '', v);
+		head.append(h);
+		if (g.header) head.append(control(g.header, g.schema, root));
+		const items = document.createElement('div');
+		items.className = 'items';
+		const list = [...(g.items ?? []), ...(g.rest ? rest.get(g.schema) : [])];
+		for (const it of list) items.append(control(it, g.schema, root));
+		sec.append(head, items);
+		return sec;
+	}
+
+	for (const g of tab.groups) {
+		const n = g.repeat ?? 1;
+		for (let i = 0; i < n; i++) area(g.area ?? 'main').append(group(g, i));
+	}
+	// a section's fields left out, with no rest group: "Other"
+	for (const [s, paths] of rest) {
+		if (!paths.length || tab.groups.some(g => g.rest && g.schema === s)) continue;
+		const g = tab.groups.find(g => g.schema === s && !g.repeat);
+		if (!g) continue;
+		area('other').append(group({ title: `Other (${s})`, schema: s, root: g.root, items: paths }, 0));
+	}
+	return el;
+}

@@ -100,6 +100,12 @@
 	white-space: nowrap;
 }
 .slider.expand .cell.on { background: var(--slider-fill); }
+.slider.expand:not(.squeezed) .value { display: none; }
+.slider.expand.squeezed .cells { visibility: hidden; }
+
+/* A toggle: one button, filled when on */
+.slider.toggle { cursor: pointer; }
+.slider.toggle .label { left: 2px; right: 2px; text-align: center; text-overflow: clip; }
 
 /* Typing a value */
 .slider.editing { background: var(--slider-edit); cursor: text; }

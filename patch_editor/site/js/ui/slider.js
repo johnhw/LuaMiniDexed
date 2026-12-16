@@ -21,13 +21,22 @@
 //   unit             shown after the value: "ms", "Hz", "dB"
 //   log              steps multiply (frequencies, times)
 //   choices          names of the values 0, 1, ...; then store says what
-//                    the state holds: "index" (default), "name" or "bool"
-//   format           a named way to show it: "pan" (L 20, C, R 20)
+//                    the state holds: "index" (default), "name" or "bool",
+//                    or values gives it, a value for each choice
+//   format           how to show it: a name in formats.js ("pan": L 20,
+//                    C, R 20), or a function (value, get)
+//   get              get(path) for the format: another value it reads
+//   depends          the state's paths of those, to show it again when
+//                    they change
+//   toggle           two choices: one button, filled when on
 //   expand           choices: each shown, as a button (true), or a menu
-//                    (false); unset, each is shown if they fit (Shown)
+//                    (false); unset, each is shown if they fit (Shown).
+//                    Buttons too narrow for their names, at the width the
+//                    slider has now, are a menu until it is wider.
 //   hint             more, for its tooltip
 
 import { parse } from './expr.js';
+import { Formats } from './formats.js';
 
 const Continuous = 64;		// steps from which a range slides freely
 const Coarse = 10;		// steps a Ctrl step takes
@@ -35,10 +44,6 @@ const Coarse = 10;		// steps a Ctrl step takes
 // choices shown as buttons, not a menu, if there are no more than Count
 // and their names, together, have no more than Letters letters
 const Shown = { Count: 8, Letters: 24 };
-
-const Formats = {
-	pan: v => v === 64 ? 'C' : v < 64 ? `L ${64 - v}` : `R ${v - 64}`,
-};
 
 // how many decimals a step has (0.01: 2)
 const decimals = x => {
@@ -65,14 +70,17 @@ export function slider(spec, state, path) {
 	const continuous = !choices && steps >= Continuous;
 	const signed = !choices && min < 0 && max > 0;
 	const def = spec.default ?? min;
-	const expand = !!choices && (spec.expand ?? (choices.length <= Shown.Count
+	const expand = !!choices && !spec.toggle && (spec.expand ?? (choices.length <= Shown.Count
 		&& choices.reduce((n, c) => n + String(c).length, 0) <= Shown.Letters));
 
 	// the state's value to and from a number in min..max
-	const toNumber = v => !choices || store === 'index' ? v
+	const values = spec.values;
+	const toNumber = v => values ? Math.max(0, values.indexOf(v)) : !choices || store === 'index' ? v
 		: store === 'bool' ? (v ? 1 : 0) : Math.max(0, choices.indexOf(v));
-	const fromNumber = n => !choices || store === 'index' ? n
+	const fromNumber = n => values ? values[n] : !choices || store === 'index' ? n
 		: store === 'bool' ? n !== 0 : choices[n];
+	const toggle = !!spec.toggle && !!choices && choices.length === 2;
+	const shownAs = typeof spec.format === 'function' ? spec.format : Formats[spec.format];
 
 	// a number's position along the bar, 0..1, and back
 	const toT = n => max === min ? 0 : log ? Math.log(n / min) / Math.log(max / min) : (n - min) / (max - min);
@@ -91,7 +99,7 @@ export function slider(spec, state, path) {
 
 	function format(n) {
 		if (choices) return pretty(choices[n]);
-		if (spec.format && Formats[spec.format]) return Formats[spec.format](n);
+		if (shownAs) return shownAs(n, spec.get);
 		let text, unit = spec.unit ?? '';
 		if (log) {
 			let x = n;
@@ -108,7 +116,7 @@ export function slider(spec, state, path) {
 	// ---- the element ----
 	const el = document.createElement('div');
 	el.className = 'slider' + (choices ? ' choice' : '') + (continuous ? '' : ' detents')
-		+ (expand ? ' expand' : '');
+		+ (expand ? ' expand' : '') + (toggle ? ' toggle' : '');
 	el.tabIndex = 0;
 	el.setAttribute('role', 'slider');
 	el.setAttribute('aria-label', spec.label);
@@ -141,8 +149,17 @@ export function slider(spec, state, path) {
 			row.append(b);
 			return b;
 		});
-		el.append(label, row);
+		el.append(label, row, value);
 		el.title = spec.label + (spec.hint ? '\n' + spec.hint : '');
+		// a menu while the buttons do not fit
+		const fit = () => {
+			el.classList.remove('squeezed');
+			if (cells.some(c => c.scrollWidth > c.clientWidth + 1)) el.classList.add('squeezed');
+			show();
+		};
+		new ResizeObserver(fit).observe(el);
+	} else if (toggle) {
+		el.append(label);
 	} else {
 		if (!continuous && steps <= 48) {
 			// the detents
@@ -166,14 +183,18 @@ export function slider(spec, state, path) {
 		el.append(zero);
 	}
 
-	const number = () => toNumber(state.get(path));
+	// (a value not set is its default)
+	const number = () => { const v = state.get(path); return toNumber(v === undefined ? def : v); };
 	const set = n => state.set(path, fromNumber(quantise(n)));
 
 	function show() {
 		const n = number();
 		const t = toT(n);
-		if (expand) {
+		if (expand && !el.classList.contains('squeezed')) {
 			fill.style.width = '0';
+		} else if (toggle) {
+			fill.style.left = '0';
+			fill.style.width = n ? '100%' : '0';
 		} else if (choices) {
 			// the chosen choice's cell
 			const w = 100 / (max + 1);
@@ -191,6 +212,7 @@ export function slider(spec, state, path) {
 		el.setAttribute('aria-valuetext', format(n));
 	}
 	state.watch(path, show);
+	for (const p of spec.depends ?? []) state.watch(p, show);
 
 	// ---- a step, as wheel and keys take it ----
 	let burst = null;
@@ -274,7 +296,7 @@ export function slider(spec, state, path) {
 	function click(d) {
 		if (choices && d.cell !== undefined) return to(d.cell);
 		if (choices && max === 1) return to(1 - number());
-		if (expand) return;
+		if (expand && !el.classList.contains('squeezed')) return;
 		if (choices) return menu();
 		// typing waits for a double-click's second click
 		clearTimeout(clickTimer);

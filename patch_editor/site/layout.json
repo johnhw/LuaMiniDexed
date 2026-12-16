@@ -1,0 +1,131 @@
+{
+  "about": "The editor's layout: which values each tab shows, in which groups, in what order (js/ui/render.js). What each value is comes from schema.json; where each area goes, from css/layout.css. A field this file neither places nor omits shows in an 'Other' group.",
+  "tg": {
+    "title": "TG {tgn}",
+    "omit": {
+      "tg": ["bank", "voice", "voice_data", "ops", "ops_on"]
+    },
+    "groups": [
+      {
+        "title": "Voice", "schema": "voice", "root": "tgs.{tg}.voice_data", "area": "voice",
+        "items": [
+          "name",
+          "algorithm",
+          "feedback",
+          { "path": "transpose", "label": "Transpose" },
+          { "path": "osc_sync", "label": "Osc sync" },
+          { "path": "pitch_mod_sens", "label": "Pitch mod sens." }
+        ]
+      },
+      {
+        "title": "LFO", "schema": "voice", "root": "tgs.{tg}.voice_data", "area": "voice",
+        "items": [
+          { "path": "lfo.wave", "label": "Wave" },
+          { "path": "lfo.speed", "label": "Speed" },
+          { "path": "lfo.delay", "label": "Delay" },
+          { "path": "lfo.pitch_depth", "label": "Pitch depth" },
+          { "path": "lfo.amp_depth", "label": "Amp depth" },
+          { "path": "lfo.sync", "label": "Key sync" }
+        ]
+      },
+      {
+        "title": "Pitch EG", "schema": "voice", "root": "tgs.{tg}.voice_data", "area": "voice",
+        "items": [
+          { "row": [
+            { "path": "pitch_eg.rates.0", "label": "R1" }, { "path": "pitch_eg.rates.1", "label": "R2" },
+            { "path": "pitch_eg.rates.2", "label": "R3" }, { "path": "pitch_eg.rates.3", "label": "R4" } ] },
+          { "row": [
+            { "path": "pitch_eg.levels.0", "label": "L1" }, { "path": "pitch_eg.levels.1", "label": "L2" },
+            { "path": "pitch_eg.levels.2", "label": "L3" }, { "path": "pitch_eg.levels.3", "label": "L4" } ] }
+        ]
+      },
+      {
+        "title": "OP{n}", "schema": "op", "root": "tgs.{tg}.voice_data.ops.{i}", "area": "ops", "repeat": 6,
+        "header": { "path": "on", "label": "On", "toggle": true },
+        "rest": true,
+        "items": [
+          { "path": "level", "label": "Level" },
+          { "path": "mode", "label": "Mode" },
+          { "row": [ { "path": "coarse", "label": "Coarse" }, { "path": "fine", "label": "Fine" } ] },
+          { "path": "detune", "label": "Detune" },
+          { "row": [
+            { "path": "rates.0", "label": "R1" }, { "path": "rates.1", "label": "R2" },
+            { "path": "rates.2", "label": "R3" }, { "path": "rates.3", "label": "R4" } ] },
+          { "row": [
+            { "path": "levels.0", "label": "L1" }, { "path": "levels.1", "label": "L2" },
+            { "path": "levels.2", "label": "L3" }, { "path": "levels.3", "label": "L4" } ] },
+          { "path": "breakpoint", "label": "Break point" },
+          { "row": [ { "path": "left_depth", "label": "L depth" }, { "path": "right_depth", "label": "R depth" } ] },
+          { "row": [ { "path": "left_curve", "label": "L", "expand": false }, { "path": "right_curve", "label": "R", "expand": false } ] },
+          { "path": "rate_scaling", "label": "Rate scaling" },
+          { "row": [ { "path": "amp_mod_sens", "label": "AMS" }, { "path": "velocity_sens", "label": "Vel." } ] },
+          { "heading": "Extension" },
+          { "path": "wave", "label": "Wave" },
+          { "path": "amount_velocity", "label": "Amount vel." },
+          { "path": "tx81z.mode", "label": "Freq." },
+          { "row": [
+            { "path": "tx81z.coarse", "label": "C", "when": { "path": "tx81z.mode", "not": "dx7" } },
+            { "path": "tx81z.fine", "label": "F", "when": { "path": "tx81z.mode", "not": "dx7" } },
+            { "path": "tx81z.range", "label": "R", "when": { "path": "tx81z.mode", "not": "dx7" } } ] },
+          { "path": "eg_shift", "label": "EG shift" }
+        ]
+      },
+      {
+        "title": "Output", "schema": "tg", "root": "tgs.{tg}", "area": "tg",
+        "items": [
+          "volume",
+          { "path": "pan", "format": "pan" },
+          "detune",
+          { "row": [ "cutoff", { "path": "resonance", "label": "Res." } ] },
+          { "row": [ { "path": "reverb_send", "label": "Reverb" }, { "path": "delay_send", "label": "Delay" } ] },
+          { "path": "delay_ms", "label": "Delay (ms)" },
+          "compressor"
+        ]
+      },
+      {
+        "title": "Keys", "schema": "tg", "root": "tgs.{tg}", "area": "tg",
+        "items": [
+          "channel",
+          "device",
+          { "row": [ { "path": "note_low", "label": "Low", "format": "note" }, { "path": "note_high", "label": "High", "format": "note" } ] },
+          { "path": "note_shift", "label": "Note shift" },
+          { "row": [ { "path": "note_filter.every", "label": "Every", "format": "every" }, { "path": "note_filter.offset", "label": "Offset" } ] },
+          { "row": [ { "path": "velocity_low", "label": "Vel. low" }, { "path": "velocity_high", "label": "Vel. high" } ] }
+        ]
+      },
+      {
+        "title": "Playing", "schema": "tg", "root": "tgs.{tg}", "area": "tg",
+        "items": [
+          "mono",
+          { "path": "polyphony", "format": "polyphony" },
+          { "row": [ { "path": "pitch_bend.range", "label": "Bend" }, { "path": "pitch_bend.step", "label": "Step" } ] },
+          { "path": "portamento.mode", "label": "Portamento" },
+          { "row": [ { "path": "portamento.time", "label": "Time" }, { "path": "portamento.glissando", "label": "Gliss.", "toggle": true } ] }
+        ]
+      },
+      {
+        "title": "Controllers", "schema": "tg", "root": "tgs.{tg}", "area": "tg",
+        "items": [
+          { "row": [ { "path": "mod_wheel.range", "label": "Wheel", "weight": 2.2 },
+            { "path": "mod_wheel.pitch", "label": "Pitch", "toggle": true }, { "path": "mod_wheel.amplitude", "label": "Amp", "toggle": true }, { "path": "mod_wheel.eg_bias", "label": "EG", "toggle": true } ] },
+          { "row": [ { "path": "foot_control.range", "label": "Foot", "weight": 2.2 },
+            { "path": "foot_control.pitch", "label": "Pitch", "toggle": true }, { "path": "foot_control.amplitude", "label": "Amp", "toggle": true }, { "path": "foot_control.eg_bias", "label": "EG", "toggle": true } ] },
+          { "row": [ { "path": "breath_control.range", "label": "Breath", "weight": 2.2 },
+            { "path": "breath_control.pitch", "label": "Pitch", "toggle": true }, { "path": "breath_control.amplitude", "label": "Amp", "toggle": true }, { "path": "breath_control.eg_bias", "label": "EG", "toggle": true } ] },
+          { "row": [ { "path": "aftertouch.range", "label": "Touch", "weight": 2.2 },
+            { "path": "aftertouch.pitch", "label": "Pitch", "toggle": true }, { "path": "aftertouch.amplitude", "label": "Amp", "toggle": true }, { "path": "aftertouch.eg_bias", "label": "EG", "toggle": true } ] }
+        ]
+      },
+      {
+        "title": "Responses", "schema": "tg", "root": "tgs.{tg}", "area": "tg",
+        "items": [
+          { "path": "response.velocity", "label": "Velocity" },
+          { "path": "response.mod_wheel", "label": "Mod wheel" },
+          { "path": "response.foot_control", "label": "Foot" },
+          { "path": "response.breath_control", "label": "Breath" },
+          { "path": "response.aftertouch", "label": "Aftertouch" }
+        ]
+      }
+    ]
+  }
+}

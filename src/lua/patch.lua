@@ -148,7 +148,13 @@ end
 -- The operators' extension
 
 local ExtSize = voices.ExtSize
+-- eg_shift's values (dB), by the extension's byte; and tx81z's fields,
+-- with the extension's byte and the largest value of each
 local EgShiftDB = { [0] = 96, 48, 24, 12 }
+M.EgShift = EgShiftDB
+M.Tx81zFields = { { "coarse", voices.ExtCoarse, 63 }, { "fine", voices.ExtFine, 15 },
+		  { "range", voices.ExtRange, 7 } }
+M.AmountVelocityMax = 7		-- (amount_velocity: 0 to this)
 local ExtKeys = { wave = true, amount_velocity = true, tx81z = true, eg_shift = true }
 
 -- One operator's extension (ExtSize bytes at p) as a table of the fields
@@ -227,7 +233,7 @@ function M.op_ext_from_table(o, p, what, strict)
 		end
 	end
 	if o.amount_velocity ~= nil then
-		if not whole(o.amount_velocity, 0, 7) then
+		if not whole(o.amount_velocity, 0, M.AmountVelocityMax) then
 			return nil, ("%samount_velocity: %s is not valid"):format(what, tostring(o.amount_velocity))
 		end
 		p[voices.ExtAmountVelocity] = o.amount_velocity
@@ -239,8 +245,7 @@ function M.op_ext_from_table(o, p, what, strict)
 		local system = mode ~= "dx7" and require("tx81z").System[mode] or nil
 		if not system then return nil, ("%stx81z.mode: %s is not ratio or fixed"):format(what, tostring(mode)) end
 		p[voices.ExtFreqSystem] = system
-		for _, f in ipairs { { "coarse", voices.ExtCoarse, 63 }, { "fine", voices.ExtFine, 15 },
-				     { "range", voices.ExtRange, 7 } } do
+		for _, f in ipairs(M.Tx81zFields) do
 			local v = tx[f[1]]
 			if v ~= nil then
 				if not whole(v, 0, f[3]) then

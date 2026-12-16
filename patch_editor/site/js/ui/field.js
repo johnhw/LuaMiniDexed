@@ -15,7 +15,7 @@ export function field(spec, state, path) {
 	input.spellcheck = false;
 	el.append(label, input);
 
-	const show = () => { input.value = state.get(path) ?? ''; };
+	const show = () => { input.value = state.get(path) ?? spec.default ?? ''; };
 	const clean = s => s.replace(/[^\x20-\x7e]/g, '').slice(0, input.maxLength);
 	input.addEventListener('input', () => {
 		const c = clean(input.value);

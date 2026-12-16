@@ -1,0 +1,39 @@
+// How values are shown, by the format names the schema and the layout
+// give (the Pi's menus' formats: src/lua/menu/layout.lua, M.Format).
+// format(value, get) is the text; get(path) is another value of the same
+// group (an operator's mode, for its frequency), whose changes the slider
+// is told of through the layout's depends.
+
+// The DX7's note names from A-1 (the break point's 0); C3 is 39
+const DX7Notes = [];
+{
+	const n = ['A', 'A#', 'B', 'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#'];
+	for (let i = 0; i <= 99; i++) DX7Notes[i] = n[i % 12] + Math.floor((i + 9) / 12 - 1);
+}
+const DX7C3 = 39;
+// A MIDI note as the performances count it (C3 is 60)
+const MIDINotes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const FixedMultiplier = [1, 10, 100, 1000];
+
+export const Formats = {
+	pan: v => v === 64 ? 'C' : v < 64 ? `L ${64 - v}` : `R ${v - 64}`,
+	breakpoint: v => DX7Notes[v] ?? String(v),
+	transpose: v => DX7Notes[v + DX7C3] ?? String(v),		// (-24..24: 0 is C3)
+	note: v => MIDINotes[v % 12] + (Math.floor(v / 12) - 2),
+	polyphony: v => v === 0 ? 'default' : String(v),
+	every: v => v === 1 ? 'all' : `1 in ${v}`,
+	// an operator's frequency: its ratio, or its fixed frequency
+	op_coarse: (v, get) => get('mode') === 'fixed' ? `×${FixedMultiplier[v % 4]}`
+		: v === 0 ? '0.50' : `${v}.00`,
+	op_fine: (v, get) => {
+		const coarse = get('coarse');
+		if (get('mode') === 'fixed') return `${(FixedMultiplier[coarse % 4] * 1.023293 ** v + 1e-9).toFixed(3)} Hz`;
+		return ((coarse === 0 ? 0.5 : coarse) * (1 + v / 100) + 1e-9).toFixed(2);
+	},
+};
+
+// The other values each format reads (get), for the layout's depends
+export const Depends = {
+	op_coarse: ['mode'],
+	op_fine: ['mode', 'coarse'],
+};
