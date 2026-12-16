@@ -16,6 +16,10 @@ local synth = require "synth"
 local menu = require "menu"
 local actions = require "actions"
 local patch = require "patch"
+local sched = require "sched"
+local tempo = require "tempo"
+local fx = require "fx"
+local performance = require "performance"
 local hash = require "tests.hash"
 
 local M = {}
@@ -34,6 +38,24 @@ local function inject(...)
 	assert(native.md_midi_inject("umidi1", buf, #bytes, 0) ~= 0)
 	events.drain()
 	wait_ms(30)			-- (the engine takes the keys in its next chunk)
+end
+
+-- Runs what the main loop would for ms (the test holds it up): the timed
+-- tasks, the tasks in beats, a performance request, the tick hooks; each(),
+-- if given, after every pass. until(), if given, ends it early when true.
+local function pump(ms, each, until_)
+	local t0 = native.md_clock_us()
+	while native.md_clock_us() - t0 < ms * 1000 do
+		events.drain()
+		sched.run()
+		tempo.run()
+		performance.tick()
+		hooks.run("tick", native.md_clock_us())
+		if each then each() end
+		if until_ and until_() then return true end
+		wait_ms(2)
+	end
+	return until_ == nil
 end
 
 -- The notes TG 1 has down, in order, as "60 64 67"
@@ -76,7 +98,8 @@ local function left(name)
 		end
 	end
 	for _, a in ipairs(actions.list()) do
-		if a:match("^knob_") then n = n + 1 end
+		if a:match("^knob_") or a:match("^morph") or a == "vary" or a:match("^scene")
+		   or a:match("^song") or a:match("^loop") then n = n + 1 end
 	end
 	return n
 end
@@ -183,6 +206,218 @@ function M.run(log)
 		end
 		check("twoknobs: actions", table.concat(names, " "), "knob_move knob_value")
 	end)
+
+	-- Hold (latch): the arpeggio goes on after the keys are let go
+	local old_bpm = tempo.bpm()
+	tempo.set_bpm(300)			-- (a step every 0.1 s: steps 2)
+	each("arpeggio", function()
+		go("/Arpeggio/Mode") menu.event("up")	-- Up
+		check("arpeggio hold: menu", go("/Arpeggio/Hold"), true)
+		menu.event("up")			-- On
+		inject(0x90, 60, 100)
+		inject(0x90, 64, 100)
+		inject(0x80, 60, 0)
+		inject(0x80, 64, 0)
+		local seen = {}
+		local function look()
+			for n in down():gmatch("%d+") do seen[n] = true end
+		end
+		pump(600, look)
+		check("arpeggio hold: plays on, keys up", seen["60"] and seen["64"] and true, true)
+		inject(0x90, 67, 100)			-- none held: a new set
+		inject(0x80, 67, 0)
+		pump(50)
+		seen = {}
+		pump(600, look)
+		check("arpeggio hold: a new key alone", seen["67"] and not seen["60"] and not seen["64"], true)
+		menu.event("down")			-- Hold off: the keys up go
+		pump(300)
+		check("arpeggio hold: off", down(), "")
+		go("/Arpeggio/Mode") menu.event("down")
+	end)
+
+	-- Chord Hold: the chord goes on until the next key
+	each("autochord", function()
+		go("/Chord") menu.event("up")		-- Major
+		check("chord hold: menu", go("/Chord Hold"), true)
+		menu.event("up")
+		inject(0x90, 60, 100)
+		inject(0x80, 60, 0)
+		check("chord hold: kept", down(), "60 64 67")
+		inject(0x90, 65, 100)
+		inject(0x80, 65, 0)
+		check("chord hold: the next chord", down(), "65 69 72")
+		inject(0x90, 60, 100)
+		inject(0x90, 62, 100)
+		inject(0x80, 60, 0)
+		inject(0x80, 62, 0)
+		check("chord hold: two keys", down(), "60 62 64 66 67 69")
+		inject(0x90, 60, 100)			-- kept, played again
+		inject(0x80, 60, 0)
+		check("chord hold: a kept key again", down(), "60 64 67")
+		menu.event("down")			-- Hold off
+		check("chord hold: off", down(), "")
+		go("/Chord") menu.event("down")
+	end)
+
+	-- morph: TG 1's voice from A to B, in place
+	each("morph", function()
+		local function level() return patch.get(1).ops[1].level end
+		local function sig()			-- the levels and rates
+			local t, out = patch.get(1), {}
+			for _, op in ipairs(t.ops) do
+				out[#out + 1] = op.level .. ":" .. table.concat(op.rates, ",")
+			end
+			return table.concat(out, " ") .. " fb" .. t.feedback
+		end
+		patch.set(1, { name = "MORPH A", algorithm = 1,
+			ops = { { level = 0, wave = "odd", amount = 10 } } })
+		actions.run("morph_a")
+		patch.set(1, { name = "MORPH B", algorithm = 5,
+			ops = { { level = 98, wave = "odd", amount = 90 } } })
+		actions.run("morph_b")
+		inject(0x90, 60, 100)
+		actions.run("morph:50") pump(10)
+		local t = patch.get(1)
+		check("morph 50: blended", t.ops[1].level, 49)
+		check("morph 50: B's algorithm", t.algorithm, 5)
+		check("morph 50: B's name", t.name:match("^MORPH B") ~= nil, true)
+		check("morph 50: the wave's amount", t.ops[1].amount, 50)
+		check("morph: the note plays on", down(), "60")
+		inject(0x80, 60, 0)
+		actions.run("morph:49") pump(10)
+		t = patch.get(1)
+		check("morph 49: A's algorithm and name", t.algorithm == 1 and t.name:match("^MORPH A") ~= nil, true)
+		actions.run("morph:0") pump(10)
+		check("morph 0: A", level(), 0)
+		actions.run("morph:100") pump(10)
+		check("morph 100: B", level(), 98)
+		actions.run("morph:0") pump(10)
+		local base = sig()
+		check("morph: Vary menu", go("/Morph/Vary"), true)
+		for _ = 1, 25 do menu.event("up") end
+		pump(10)
+		local v1 = sig()
+		check("morph: varied", v1 ~= base, true)
+		actions.run("vary") pump(10)		-- seed 2
+		check("morph: another seed, another variation", sig() ~= v1, true)
+		go("/Morph/Seed") menu.event("down") pump(10)
+		check("morph: the same seed, the same variation", sig(), v1)
+		go("/Morph/Vary")
+		for _ = 1, 25 do menu.event("down") end
+		pump(10)
+		check("morph: Vary 0 is A again", sig(), base)
+		check("morph: CC menu", go("/Morph/CC"), true)
+		for _ = 1, 20 do menu.event("up") end	-- CC 20
+		inject(0xB0, 20, 127) pump(10)
+		check("morph: CC 127 is B", level(), 98)
+		inject(0xB0, 20, 0) pump(10)
+		check("morph: CC 0 is A", level(), 0)
+		check("morph: saved", type(performance.capture().scripts.morph), "table")
+	end)
+
+	-- scenes: the mix kept and glided to
+	each("scenes", function()
+		local size = fx.get("reverb", "size")
+		synth.set(1, "cutoff", 20) fx.set("reverb", "size", 0.2)
+		actions.run("scene_store:1")
+		synth.set(1, "cutoff", 90) fx.set("reverb", "size", 0.9)
+		actions.run("scene_store:2")
+		check("scenes: Glide menu", go("/Scenes/Glide"), true)
+		for _ = 1, 18 do menu.event("down") end	-- 2000 ms to 200
+		actions.run("scene:1")
+		local mid
+		pump(100, nil, function() mid = synth.get(1, "cutoff") return mid < 90 end)
+		pump(40)
+		mid = synth.get(1, "cutoff")
+		check("scenes: glides", mid > 20 and mid < 90, true)
+		pump(400)
+		check("scenes: at scene 1", synth.get(1, "cutoff"), 20)
+		check("scenes: the effects too", math.abs(fx.get("reverb", "size") - 0.2) < 1e-6, true)
+		go("/Scenes/Glide")
+		for _ = 1, 2 do menu.event("down") end	-- 0: at once
+		actions.run("scene:2")
+		check("scenes: at once", synth.get(1, "cutoff"), 90)
+		actions.run("scene:3")			-- none kept: nothing moves
+		check("scenes: an empty scene", synth.get(1, "cutoff"), 90)
+		check("scenes: CC menu", go("/Scenes/CC"), true)
+		for _ = 1, 21 do menu.event("up") end	-- CC 21
+		inject(0xB0, 21, 0)
+		check("scenes: CC 0 is scene 1", synth.get(1, "cutoff"), 20)
+		inject(0xB0, 21, 64)
+		check("scenes: CC 64 half-way", synth.get(1, "cutoff"), 55)
+		check("scenes: saved", type(performance.capture().scripts.scenes), "table")
+		synth.set(1, "cutoff", 99) fx.set("reverb", "size", size)
+	end)
+
+	-- looper: one bar at 300 bpm (0.8 s), recorded and played round
+	each("looper", function()
+		local heard = {}
+		local function hear(_, note, _, m)
+			if m and m.device == "looper" then heard[#heard + 1] = note end
+		end
+		hooks.on("midi.note_on", hear, { order = -200 })
+		check("looper: Bars menu", go("/Looper/Bars"), true)
+		menu.event("down")			-- 1 bar
+		actions.run("loop")
+		local start = math.ceil(tempo.beat() / 4) * 4
+		pump(2000, nil, function() return tempo.beat() >= start + 0.25 end)
+		inject(0x90, 60, 100)
+		pump(100)
+		inject(0x80, 60, 0)
+		pump(3000, nil, function() return tempo.beat() >= start + 4 + 0.05 end)
+		pump(3000, nil, function() return tempo.beat() >= start + 8 + 0.05 end)
+		check("looper: plays it back", table.concat(heard, " "), "60")
+		heard = {}
+		actions.run("loop")			-- overdub
+		inject(0x90, 64, 100)
+		pump(100)
+		inject(0x80, 64, 0)
+		actions.run("loop")			-- playing
+		local now = tempo.beat()
+		pump(3000, nil, function() return tempo.beat() >= now + 4.1 end)
+		table.sort(heard)
+		check("looper: overdubbed", table.concat(heard, " "):match("60") ~= nil
+			and table.concat(heard, " "):match("64") ~= nil, true)
+		actions.run("loop_stop")
+		check("looper: stopped, silent", down(), "")
+		heard = {}
+		pump(1000)
+		check("looper: stopped, nothing plays", #heard, 0)
+		actions.run("loop_stop")			-- plays again
+		pump(1000)
+		check("looper: plays again", #heard > 0, true)
+		inject(0xB0, 123, 0)			-- All Notes Off: it stops
+		heard = {}
+		pump(1000)
+		check("looper: a panic stops it", #heard .. " " .. down(), "0 ")
+		actions.run("loop_clear")
+		hooks.off("midi.note_on", hear)
+	end)
+	tempo.set_bpm(old_bpm)
+
+	-- setlist: SD:/setlist.lua, here the performance now and one not valid
+	local SetList = "SD:/setlist.lua"
+	local bank, current = performance.bank(), performance.current()
+	local f = io.open(SetList, "wb")
+	f:write(("return { { bank = %d, perf = %d, name = \"Here\" }, { perf = \"x\" } }\n")
+		:format(bank, current))
+	f:close()
+	local problems = require("fault").problem_count
+	each("setlist", function()
+		check("setlist: the bad song warned", require("fault").problem_count - problems, 1)
+		check("setlist: menu", go("/Set List"), true)
+		actions.run("song_next")
+		check("setlist: loads", performance.busy(), true)
+		pump(5000, nil, function() return not performance.busy() end)
+		check("setlist: the song's performance", performance.bank() .. " " .. performance.current(),
+			bank .. " " .. current)
+		actions.run("song_next")		-- past the end: stays, not loaded again
+		check("setlist: past the end", performance.busy(), false)
+	end)
+	os.remove(SetList)
+	-- (the performance loaded again: TG 1 on channel 1, the rest off)
+	for tg = 1, synth.tg_count() do synth.set(tg, "channel", tg == 1 and 1 or "off") end
 
 	-- midi.note_on and the like take the channel 1-16
 	local midi = require "midi"
