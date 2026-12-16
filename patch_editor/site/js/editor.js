@@ -1,4 +1,4 @@
-// Mock-up 3: the whole editor. A tab for each TG and one for the
+// The editor: the whole of it. A tab for each TG and one for the
 // performance (its settings and the effects), on one state: undo and redo
 // cover every tab, and go to the tab of what they change. The edit is kept
 // in the browser (local storage), so a reload loses nothing; Reset goes
@@ -8,7 +8,7 @@
 // replaces is kept, and listed with the banks' voices; the performance
 // another replaces is kept, and listed with the demo and those imported.
 // The header picks and names the performance, and imports and exports it
-// (a JSON performance file, notes/patch_editor_plan.md section 5), and
+// (a JSON performance file, notes/patch_editor_plan.md section 5; files.js), and
 // exports the TGs' voices as a DX7 bank. Each TG's tab imports a JSON TG
 // file (its settings and voice) or a DX7 file (a voice, into the TG; a
 // bank, into the bank list), and exports the TG (JSON) or its voice (a
@@ -40,6 +40,7 @@ import { patchSelector, pickVoice } from './ui/patch.js';
 import { createBanks, createList, setTree, unison } from './library.js';
 import { dx7 } from './dx7.js';
 import { perfFiles } from './perffile.js';
+import { pickFile, isJSON, bankName, fileIO } from './files.js';
 import { startAudio } from './audio.js';
 import { createSound } from './sound.js';
 import { pcKeyboard } from './keys.js';
@@ -131,60 +132,7 @@ sound.sync(state.root);
 	document.getElementById('panic').addEventListener('click', () => panic());
 }
 
-// ---- files: a JSON file of the editor's format, or a DX7 file; in and out
-
-
-// a file the person picks: { name, bytes }, or null
-function pickFile(accept) {
-	return new Promise(resolve => {
-		const input = Object.assign(document.createElement('input'), { type: 'file', accept });
-		input.addEventListener('change', async () => {
-			const file = input.files[0];
-			resolve(file ? { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } : null);
-		});
-		input.addEventListener('cancel', () => resolve(null));
-		input.click();
-	});
-}
-const isJSON = bytes => /^\s*\{/.test(new TextDecoder().decode(bytes.subarray(0, 64)));
-// a JSON file of kind, read: its value (the edit, or a TG of it); null if
-// it is not one (said). What was not valid is said, and its default used.
-function fromJSON(file, kind) {
-	let got;
-	try {
-		got = files.read(new TextDecoder().decode(file.bytes), kind);
-	} catch (e) {
-		alert(`${file.name} is ${e.message}.`);
-		return null;
-	}
-	if (got.warnings.length)
-		alert(`${file.name}: not valid, the default used:\n\n  ${got.warnings.join('\n  ')}`);
-	return got.value;
-}
-function download(blob, name, ext) {
-	const a = Object.assign(document.createElement('a'), {
-		href: URL.createObjectURL(blob),
-		download: `${String(name).trim().replace(/[\\/:*?"<>|]+/g, '_') || 'untitled'}.${ext}`,
-	});
-	a.click();
-	setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-function saveFile(kind, body, name) {
-	download(new Blob([files.text(kind, body)], { type: 'application/json' }), name, 'json');
-}
-// A DX7 file of voices (one: a single voice dump; more: a bank), if what
-// it leaves out (the operators' extension) is all right with the person
-function saveDX7(voices, name) {
-	const lost = voices.flatMap(({ voice, what }) => DX7.lost(voice).map(l => `${what}${l}`));
-	if (lost.length && !confirm(`A DX7 file has no operator extension. This one leaves out:\n\n  ${lost.join('\n  ')}\n\nExport it all the same?`)) return;
-	try {
-		const bytes = voices.length === 1 ? DX7.toSysex(DX7.fromTable(voices[0].voice).bytes, 1)
-			: DX7.toBank(voices.map(v => v.voice), 1);
-		download(new Blob([bytes], { type: 'application/octet-stream' }), name, 'syx');
-	} catch (e) {
-		alert(`Not exported: ${e.message}`);
-	}
-}
+const { fromJSON, saveFile, saveDX7 } = fileIO(files, DX7);
 
 // ---- the performance: pick one, name it, import, export
 
@@ -247,9 +195,6 @@ function pickPerf(value, label) {
 }
 
 // ---- a TG: import, export (on its tab)
-
-// a bank's name from its file's: "000005_mybank.syx" is mybank
-const bankName = file => file.replace(/\.[^.]*$/, '').replace(/^\d+_/, '') || file;
 
 async function importTG(t) {
 	const picked = await pickFile('.json,.syx,application/json');

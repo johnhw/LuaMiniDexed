@@ -351,7 +351,9 @@ site. Emscripten is the only build tool, and only for the engine.
      and a group can span its area (`"wide"`).
 4. **UI mock-up 3:** the whole UI: every TG tab, the effects tab, the
    performance settings, undo and redo. *Your feedback.* Done
-   (`site/mockup3.html`): eight TG tabs, labelled with their voices, with
+   (`site/mockup3.html`, now the editor itself: `site/index.html`,
+   `js/editor.js`; mock-ups 1 and 2 and the envelope's page are gone, in
+   git's history): eight TG tabs, labelled with their voices, with
    mute and solo; a Performance tab (its settings and the effects, whose
    fields `schema.js` takes from the engine); undo and redo across the
    tabs, going to the tab of the change; the edit kept in local storage.
