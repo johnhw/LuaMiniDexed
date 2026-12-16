@@ -294,12 +294,8 @@ function H.setting(event)
 		value > p.min, value < p.max)
 end
 
--- An item for scripts that edits a Lua value (see the menu.build hook):
---   menu.value_item { name = "Transpose", get = fn(), set = fn(v),
---                     min = -24, max = 24, step = 1, format = fn(v) }
--- set runs as the script that made the item (hooks.current), so the tasks
--- and curves it starts are the script's, and go when it is unloaded.
--- Runs fn(...) as the script owner (see value_item)
+-- Runs fn(...) as owner, a script (menu items run as the script that
+-- made them)
 local function as_owner(owner, fn, ...)
 	local previous = hooks.current
 	hooks.current = owner
@@ -308,6 +304,11 @@ local function as_owner(owner, fn, ...)
 	if not ok then error(err, 0) end
 end
 
+-- An item for scripts that edits a Lua value (see the menu.build hook):
+--   menu.value_item { name = "Transpose", get = fn(), set = fn(v),
+--                     min = -24, max = 24, step = 1, format = fn(v) }
+-- set runs as the script that made the item (hooks.current), so the tasks
+-- and curves it starts are the script's, and go when it is unloaded.
 function M.value_item(spec)
 	local p = { min = spec.min or 0, max = spec.max or 127, step = spec.step or 1 }
 	local format = spec.format or tostring
@@ -322,14 +323,16 @@ end
 
 -- An item for scripts that does something on Select:
 --   menu.command_item { name = "Store", run = fn(), format = fn() }
--- The line shows format() (again after run). run runs as the script that
--- made the item, as value_item's set does.
+-- The line shows format() (again after run, unless run showed a message:
+-- then when the message goes). run runs as the script that made the
+-- item, as value_item's set does.
 function M.command_item(spec)
 	local format = spec.format or function() return "" end
 	local owner = hooks.owner_now()
 	return { name = spec.name, handler = function(event)
 		if event == Select then
 			as_owner(owner, spec.run)
+			if s.timer then return end
 		elseif event ~= Update and event ~= UpdateParameter then
 			return
 		end

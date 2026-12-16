@@ -212,15 +212,17 @@ M.boot = {
 		-- valid): once the start-up performance plays (or after
 		-- M.ProblemDelay ms), the log is written to the card
 		-- (logging.File) and the display says how many, and the first
-		local shown = false
-		local function show()
+		local shown, show = false, nil
+		local function applied() sched.after(M.ProblemWait, show) end
+		show = function()
 			if shown then return end
 			shown = true
+			hooks.off("performance.applied", applied)
 			if fault.problem_count == 0 then return end
 			require("logging").save()
 			menu.show_problems()
 		end
-		hooks.on("performance.applied", function() sched.after(M.ProblemWait, show) end)
+		hooks.on("performance.applied", applied)
 		sched.after(M.ProblemDelay, show)
 	end },
 	{ "profile", function(cfg)	-- debug.profile: the longest audio chunk

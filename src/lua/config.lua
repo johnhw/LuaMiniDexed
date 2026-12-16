@@ -101,8 +101,7 @@ end
 -- (GPIO 0 and 1 are the HAT EEPROM's: C++ takes 0 as "none")
 local function is_pin(p) return whole(p) and p >= 1 and p <= 53 end
 
--- A list (1..n, nothing else) whose every item passes ok(item)
--- A list whose items pass ok(item); an item that does not is left out,
+-- A list (1..n, nothing else) whose items pass ok(item); an item that does not is left out,
 -- the rest kept (and the second result names those left out: "[2], [5]").
 -- None passes: not valid (the default used: the board's encoder, say,
 -- rather than none)
