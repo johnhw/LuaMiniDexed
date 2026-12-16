@@ -4,7 +4,8 @@
 -- Menu (at the end of the main menu):
 --   Chord        Off, Major, Minor, 7th, Maj7, Min7, Sus4, Power or Octave
 --   Chord Hold   On: the chords go on sounding after the keys are let go,
---                until a key goes down with none held (the next chord)
+--                until a key goes down with none held (the next chord);
+--                with Chord Off, keys are not held
 --
 -- Both are saved with the performance (a performance saved with them off
 -- turns them off). The added notes are released with the key that played
@@ -73,7 +74,7 @@ hooks.on("midi.note_off", function(ch, note)
 	local key = ch * 128 + note
 	if not down[key] then return end	-- (not a key played since this loaded)
 	down[key] = nil
-	if hold then
+	if hold and chord > 1 then
 		kept[key] = true
 		return true			-- (the root sounds on too)
 	end

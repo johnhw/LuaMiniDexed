@@ -197,7 +197,8 @@ end
 
 local function set(key, v)
 	cfg[key] = v
-	if key ~= "cc" and key ~= "tg" then changed() end
+	if key == "cc" or key == "tg" or (key == "morph" and not B) then return end
+	changed()
 end
 
 ---------------------------------------------------------------------------
@@ -235,24 +236,13 @@ local function item(name, key, min, max, format)
 	}
 end
 
--- An item whose Select does something; the line shows show()
-local function command(name, show, run)
-	local it = menu.value_item { name = name, min = 0, max = 0,
-		get = function() return 0 end, set = function() end,
-		format = function() return show() end }
-	local handler = it.handler
-	it.handler = function(event)
-		if event == "select" then run() return handler("update") end
-		return handler(event)
-	end
-	return it
-end
-
 hooks.on("menu.build", function(menus)
 	table.insert(menus.main, menu.submenu_item("Morph", {
 		item("TG", "tg", 1, synth.tg_count()),
-		command("Keep A", function() return "A: " .. name_of(A) end, function() keep("a") end),
-		command("Keep B", function() return "B: " .. name_of(B) end, function() keep("b") end),
+		menu.command_item { name = "Keep A", run = function() keep("a") end,
+			format = function() return "A: " .. name_of(A) end },
+		menu.command_item { name = "Keep B", run = function() keep("b") end,
+			format = function() return "B: " .. name_of(B) end },
 		item("Morph", "morph", 0, 100),
 		item("Vary", "vary", 0, 100, function(v) return v .. "%" end),
 		item("Seed", "seed", 1, 999),
@@ -288,8 +278,10 @@ hooks.on("performance.applied", function(perf)
 	cfg = { tg = 1, morph = 0, vary = 0, seed = 1, cc = cfg.cc }
 	if type(saved) ~= "table" then return end
 	A, B = unsnap(saved.a), unsnap(saved.b)
-	for k in pairs(cfg) do
-		if type(saved[k]) == "number" then cfg[k] = math.floor(saved[k]) end
+	local Range = { tg = { 1, synth.tg_count() }, morph = { 0, 100 }, vary = { 0, 100 },
+			seed = { 1, 999 }, cc = { 0, 119 } }
+	for k, r in pairs(Range) do
+		if type(saved[k]) == "number" then cfg[k] = clamp(math.floor(saved[k]), r[1], r[2]) end
 	end
 	-- (the voice saved is already the one A, B and these make)
 end)

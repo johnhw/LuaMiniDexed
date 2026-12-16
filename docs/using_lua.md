@@ -793,6 +793,9 @@ end)
 `edit_voice` and the rest. Add items to any of them, or change or remove existing ones.
 Pass `format = function(v) return v .. " ms" end` to change how the value is shown.
 
+`menu.command_item { name = "Store", run = fn, format = fn }` makes an item that runs
+`run()` on Select; `format()` gives the line it shows.
+
 `menu.submenu_item("Echo", { item, ... })` makes a submenu of items.
 
 `menu.message("Echo", "Repeats", "4")` shows a short message, then puts the screen back.

@@ -43,8 +43,9 @@ local function read()
 	if not text then return end		-- (no list: nothing to step)
 	local t, err = datafile.run(text, Path, {})
 	if not t then fault.warn("setlist", err) return end
+	if type(t) ~= "table" then fault.warn("setlist", "the file must return a list of songs") return end
 	for i, s in ipairs(t) do
-		local bank, perf = s.bank or 1, s.perf
+		local bank, perf = type(s) == "table" and (s.bank or 1), type(s) == "table" and s.perf
 		if type(bank) ~= "number" or type(perf) ~= "number" then
 			fault.warn("setlist", ("song %d: bank and perf must be numbers"):format(i))
 		else
@@ -58,7 +59,9 @@ end
 local function label(n)
 	local s = songs[n]
 	if not s then return "-" end
-	return s.name or performance.name(s.perf)
+	if s.name then return s.name end
+	if s.bank == performance.bank() then return performance.name(s.perf) end
+	return ("Bank %d Perf %d"):format(s.bank, s.perf)	-- (its name: once loaded)
 end
 
 local function show()
@@ -80,6 +83,9 @@ local function choose(n)
 			return
 		end
 		performance.bank_select(s.bank)
+	elseif not performance.valid(s.perf) then
+		menu.message("Set List", "No performance", tostring(s.perf))
+		return
 	end
 	performance.select(s.perf)
 	announce = true

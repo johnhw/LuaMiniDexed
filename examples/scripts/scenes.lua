@@ -120,8 +120,8 @@ local function go(n)
 	end
 	stop()
 	local d = diff(take(), target)
-	local steps = math.max(1, math.floor(cfg.glide / Step))
 	if cfg.glide <= 0 then put(d, 1) return end
+	local steps = math.max(1, math.floor(cfg.glide / Step))
 	local i = 0
 	task = sched.every(Step, function()
 		i = i + 1
@@ -149,8 +149,21 @@ hooks.on("midi.cc", function(_, cc, value)
 	end
 end)
 
-actions.register("scene", function(n) go(math.floor(n or cfg.scene)) end)
-actions.register("scene_store", function(n) store(math.floor(n or cfg.scene)) end)
+-- scene:N's N, or the menu's Scene; nil if not 1-Count
+local function scene_number(n)
+	n = math.floor(n or cfg.scene)
+	if n >= 1 and n <= Count then return n end
+	menu.message("Scenes", "Scene " .. n, "No such scene")
+end
+
+actions.register("scene", function(n)
+	n = scene_number(n)
+	if n then go(n) end
+end)
+actions.register("scene_store", function(n)
+	n = scene_number(n)
+	if n then store(n) end
+end)
 
 -- System Reset: the glide stops (sched's tasks are cancelled)
 hooks.on("midi.panic", function(ch) if ch == nil then task = nil end end)
@@ -166,27 +179,15 @@ local function item(name, key, min, max, step, format)
 	}
 end
 
-local function command(name, show, run)
-	local it = menu.value_item { name = name, min = 0, max = 0,
-		get = function() return 0 end, set = function() end,
-		format = function() return show() end }
-	local handler = it.handler
-	it.handler = function(event)
-		if event == "select" then run() return handler("update") end
-		return handler(event)
-	end
-	return it
-end
-
 hooks.on("menu.build", function(menus)
 	table.insert(menus.main, menu.submenu_item("Scenes", {
 		item("Scene", "scene", 1, Count, 1, function(v)
 			return v .. (scenes[v] and "" or " (empty)")
 		end),
-		command("Store", function() return "Select: to " .. cfg.scene end,
-			function() store(cfg.scene) end),
-		command("Go", function() return "Select: to " .. cfg.scene end,
-			function() go(cfg.scene) end),
+		menu.command_item { name = "Store", run = function() store(cfg.scene) end,
+			format = function() return "Select: to " .. cfg.scene end },
+		menu.command_item { name = "Go", run = function() go(cfg.scene) end,
+			format = function() return "Select: to " .. cfg.scene end },
 		item("Glide", "glide", 0, 10000, 100, function(v) return v .. " ms" end),
 		item("CC", "cc", 0, 119, 1, function(v) return v == 0 and "Off" or tostring(v) end),
 	}))

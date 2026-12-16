@@ -185,7 +185,7 @@ end)
 
 hooks.on("performance.applied", function(perf)
 	local saved = perf.scripts and perf.scripts.arpeggio
-	cfg.mode = 1
+	cfg.mode, cfg.hold = 1, 0
 	if type(saved) == "table" then
 		for k in pairs(cfg) do
 			if type(saved[k]) == "number" then cfg[k] = saved[k] end

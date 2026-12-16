@@ -299,21 +299,41 @@ end
 --                     min = -24, max = 24, step = 1, format = fn(v) }
 -- set runs as the script that made the item (hooks.current), so the tasks
 -- and curves it starts are the script's, and go when it is unloaded.
+-- Runs fn(...) as the script owner (see value_item)
+local function as_owner(owner, fn, ...)
+	local previous = hooks.current
+	hooks.current = owner
+	local ok, err = pcall(fn, ...)
+	hooks.current = previous
+	if not ok then error(err, 0) end
+end
+
 function M.value_item(spec)
 	local p = { min = spec.min or 0, max = spec.max or 127, step = spec.step or 1 }
 	local format = spec.format or tostring
 	local owner = hooks.owner_now()
-	local function set(v)
-		local previous = hooks.current
-		hooks.current = owner
-		local ok, err = pcall(spec.set, v)
-		hooks.current = previous
-		if not ok then error(err, 0) end
-	end
+	local function set(v) as_owner(owner, spec.set, v) end
 	return { name = spec.name, handler = function(event)
 		if not edit(event, p, spec.get(), set) then return end
 		local value = spec.get()
 		display(parent_name(), item_name(), format(value), value > p.min, value < p.max)
+	end }
+end
+
+-- An item for scripts that does something on Select:
+--   menu.command_item { name = "Store", run = fn(), format = fn() }
+-- The line shows format() (again after run). run runs as the script that
+-- made the item, as value_item's set does.
+function M.command_item(spec)
+	local format = spec.format or function() return "" end
+	local owner = hooks.owner_now()
+	return { name = spec.name, handler = function(event)
+		if event == Select then
+			as_owner(owner, spec.run)
+		elseif event ~= Update and event ~= UpdateParameter then
+			return
+		end
+		display(parent_name(), item_name(), format(), false, false)
 	end }
 end
 

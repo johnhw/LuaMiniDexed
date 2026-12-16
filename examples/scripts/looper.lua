@@ -42,7 +42,7 @@ local cfg = { bars = 2 }	-- index into BarsChoices
 local state = "empty"		-- empty, armed, recording, playing, overdub, stopped
 local start = 0			-- the beat the loop started on
 local length = 8		-- in beats
-local events = {}		-- { t (beats into the loop), on, ch, note, vel }, by t
+local events = {}		-- { t (beats into the loop), on, ch, note, vel, skip }, by t
 local nexti = 1			-- the next event to play
 local last = nil		-- the loop position at the last pass
 local held = {}			-- [ch * 128 + note] = true: keys down while recording
@@ -88,15 +88,17 @@ local function position()
 	return (tempo.beat() - start) % length
 end
 
--- Adds an event at the position now, after those there already, so it is
--- not played again this time round
+-- Adds an event at the position now, after those there already. It was
+-- just played by hand: overdubbing, it is skipped this time round
 local function add(on, ch, note, vel)
 	local t = position()
 	if state == "recording" and tempo.beat() < start then t = 0 end	-- (early)
 	local i = #events + 1
 	while i > 1 and events[i - 1].t > t do i = i - 1 end
-	table.insert(events, i, { t = t, on = on, ch = ch, note = note, vel = vel })
-	if i < nexti then nexti = nexti + 1 end
+	local e = { t = t, on = on, ch = ch, note = note, vel = vel }
+	table.insert(events, i, e)
+	if i < nexti then nexti = nexti + 1
+	elseif state == "overdub" then e.skip = true end
 end
 
 local function recording()
@@ -140,7 +142,8 @@ local function fire(from, to)		-- (from, to]
 	while nexti <= #events and events[nexti].t <= to do
 		local e = events[nexti]
 		nexti = nexti + 1
-		if e.t > from or from < 0 then play(e.on, e.ch, e.note, e.vel) end
+		if e.skip then e.skip = nil
+		elseif e.t > from or from < 0 then play(e.on, e.ch, e.note, e.vel) end
 	end
 end
 
@@ -162,6 +165,7 @@ hooks.on("tick", function()
 	local pos = (beat - start) % length
 	if last == nil or (pos - last) % length > 1 then	-- (the beat jumped: on from here)
 		last, nexti = pos, 1
+		for _, e in ipairs(events) do e.skip = nil end
 		while nexti <= #events and events[nexti].t <= pos do nexti = nexti + 1 end
 		return
 	end
@@ -224,36 +228,27 @@ actions.register("loop_stop", stop)
 actions.register("loop_clear", function() clear() show() end)
 
 hooks.on("midi.panic", function()
-	held, sounding = {}, {}		-- (the TGs are silent already)
+	sounding = {}			-- (the TGs are silent already)
 	if state == "armed" or state == "recording" then
 		clear()
 	elseif state ~= "empty" then
-		close()
+		close()			-- (keys down overdubbing: let go at the loop's end)
 		state = "stopped"
 	end
+	held = {}
 end)
-
-local function command(name, show_fn, run)
-	local it = menu.value_item { name = name, min = 0, max = 0,
-		get = function() return 0 end, set = function() end,
-		format = function() return show_fn() end }
-	local handler = it.handler
-	it.handler = function(event)
-		if event == "select" then run() return handler("update") end
-		return handler(event)
-	end
-	return it
-end
 
 hooks.on("menu.build", function(menus)
 	table.insert(menus.main, menu.submenu_item("Looper", {
-		command("Loop", function() return Names[state] end, loop),
+		menu.command_item { name = "Loop", run = loop, format = function() return Names[state] end },
 		menu.value_item { name = "Bars", min = 1, max = #BarsChoices,
 			get = function() return cfg.bars end,
 			set = function(v) cfg.bars = v end,
 			format = function(v) return tostring(BarsChoices[v]) end },
-		command("Stop", function() return state == "stopped" and "Select: play" or "Select: stop" end, stop),
-		command("Clear", function() return #events .. " events" end, clear),
+		menu.command_item { name = "Stop", run = stop,
+			format = function() return state == "stopped" and "Select: play" or "Select: stop" end },
+		menu.command_item { name = "Clear", run = clear,
+			format = function() return #events .. " events" end },
 	}))
 end)
 

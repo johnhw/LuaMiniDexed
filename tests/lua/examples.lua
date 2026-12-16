@@ -376,9 +376,12 @@ function M.run(log)
 		actions.run("loop")			-- playing
 		local now = tempo.beat()
 		pump(3000, nil, function() return tempo.beat() >= now + 4.1 end)
+		local n64 = 0
+		for _, note in ipairs(heard) do if note == 64 then n64 = n64 + 1 end end
 		table.sort(heard)
 		check("looper: overdubbed", table.concat(heard, " "):match("60") ~= nil
 			and table.concat(heard, " "):match("64") ~= nil, true)
+		check("looper: an overdubbed note, once a round", n64, 1)
 		actions.run("loop_stop")
 		check("looper: stopped, silent", down(), "")
 		heard = {}
