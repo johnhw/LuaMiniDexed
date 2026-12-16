@@ -73,10 +73,17 @@ public:
 	{
 	}
 
+	// Dexed's load silences every note and leaves the voice's refresh to
+	// the next render, which puts each live note's envelopes at their
+	// sustain (Env::update, for editing a held note): a note struck between
+	// the load and that render would skip its attack (silent if level 3 is
+	// 0). No note lives at the load, so the refresh is done here: the LFO's.
 	void loadVoiceParameters (uint8_t* data)
 	{
 		m_SpinLock.Acquire ();
 		Dexed::loadVoiceParameters (data);
+		lfo.reset (this->data + 137);
+		refreshVoice = false;
 		m_SpinLock.Release ();
 	}
 
