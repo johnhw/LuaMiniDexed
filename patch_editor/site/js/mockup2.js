@@ -23,7 +23,7 @@ for (const f of schema.sections.tg.values()) {
 	o[keys.at(-1)] = structuredClone(f.default);
 }
 tg.voice_data = voice;
-const state = createState({ tgs: [tg] });
+const state = createState({ tg: [tg] });
 
 const vars = { tg: 0, tgn: 1 };
 document.getElementById('page').append(renderTab(layout.tg, schema, state, vars));

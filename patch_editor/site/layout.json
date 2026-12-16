@@ -1,13 +1,14 @@
 {
   "about": "The editor's layout: which values each tab shows, in which groups, in what order (js/ui/render.js). What each value is comes from schema.json; where each area goes, from css/layout.css. A field this file neither places nor omits shows in an 'Other' group.",
   "tg": {
+    "name": "tg",
     "title": "TG {tgn}",
     "omit": {
       "tg": ["bank", "voice", "voice_data", "ops", "ops_on"]
     },
     "groups": [
       {
-        "title": "Voice", "schema": "voice", "root": "tgs.{tg}.voice_data", "area": "voice",
+        "title": "Voice", "schema": "voice", "root": "tg.{tg}.voice_data", "area": "voice",
         "items": [
           "name",
           "algorithm",
@@ -18,7 +19,7 @@
         ]
       },
       {
-        "title": "LFO", "schema": "voice", "root": "tgs.{tg}.voice_data", "area": "voice",
+        "title": "LFO", "schema": "voice", "root": "tg.{tg}.voice_data", "area": "voice",
         "items": [
           { "path": "lfo.wave", "label": "Wave" },
           { "path": "lfo.speed", "label": "Speed" },
@@ -29,13 +30,13 @@
         ]
       },
       {
-        "title": "Pitch EG", "schema": "voice", "root": "tgs.{tg}.voice_data", "area": "voice",
+        "title": "Pitch EG", "schema": "voice", "root": "tg.{tg}.voice_data", "area": "voice",
         "items": [
           { "envelope": "pitch", "path": "pitch_eg", "label": "Pitch EG" }
         ]
       },
       {
-        "title": "OP{n}", "schema": "op", "root": "tgs.{tg}.voice_data.ops.{i}", "area": "ops", "repeat": 6,
+        "title": "OP{n}", "schema": "op", "root": "tg.{tg}.voice_data.ops.{i}", "area": "ops", "repeat": 6,
         "header": { "path": "on", "label": "On", "toggle": true },
         "rest": true,
         "items": [
@@ -61,7 +62,7 @@
         ]
       },
       {
-        "title": "Output", "schema": "tg", "root": "tgs.{tg}", "area": "tg",
+        "title": "Output", "schema": "tg", "root": "tg.{tg}", "area": "tg",
         "items": [
           "volume",
           { "path": "pan", "format": "pan" },
@@ -73,7 +74,7 @@
         ]
       },
       {
-        "title": "Keys", "schema": "tg", "root": "tgs.{tg}", "area": "tg",
+        "title": "Keys", "schema": "tg", "root": "tg.{tg}", "area": "tg",
         "items": [
           "channel",
           "device",
@@ -84,7 +85,7 @@
         ]
       },
       {
-        "title": "Playing", "schema": "tg", "root": "tgs.{tg}", "area": "tg",
+        "title": "Playing", "schema": "tg", "root": "tg.{tg}", "area": "tg",
         "items": [
           "mono",
           { "path": "polyphony", "format": "polyphony" },
@@ -94,7 +95,7 @@
         ]
       },
       {
-        "title": "Controllers", "schema": "tg", "root": "tgs.{tg}", "area": "tg",
+        "title": "Controllers", "schema": "tg", "root": "tg.{tg}", "area": "tg",
         "items": [
           { "row": [ { "path": "mod_wheel.range", "label": "Wheel", "weight": 2.2 },
             { "path": "mod_wheel.pitch", "label": "Pitch", "toggle": true }, { "path": "mod_wheel.amplitude", "label": "Amp", "toggle": true }, { "path": "mod_wheel.eg_bias", "label": "EG", "toggle": true } ] },
@@ -107,13 +108,88 @@
         ]
       },
       {
-        "title": "Responses", "schema": "tg", "root": "tgs.{tg}", "area": "tg", "wide": true,
+        "title": "Responses", "schema": "tg", "root": "tg.{tg}", "area": "tg", "wide": true,
         "items": [
           { "path": "response.velocity", "label": "Velocity", "names": ["lin", "soft", "hard", "S"] },
           { "path": "response.mod_wheel", "label": "Wheel", "names": ["lin", "soft", "hard", "S"] },
           { "path": "response.foot_control", "label": "Foot", "names": ["lin", "soft", "hard", "S"] },
           { "path": "response.breath_control", "label": "Breath", "names": ["lin", "soft", "hard", "S"] },
           { "path": "response.aftertouch", "label": "Touch", "names": ["lin", "soft", "hard", "S"] }
+        ]
+      }
+    ]
+  },
+  "performance": {
+    "name": "performance",
+    "title": "Performance",
+    "groups": [
+      {
+        "title": "Performance", "schema": "performance", "root": "", "area": "perf",
+        "items": [
+          { "path": "tempo", "label": "Tempo", "format": "tempo" },
+          { "heading": "MIDI thru" },
+          { "path": "midi_thru.from", "label": "From" },
+          { "path": "midi_thru.to", "label": "To" }
+        ]
+      },
+      {
+        "title": "Reverb", "schema": "effects", "root": "effects", "area": "fx",
+        "header": { "path": "reverb.enabled", "label": "On", "toggle": true },
+        "items": [
+          { "path": "reverb.type", "label": "Type" },
+          { "path": "reverb.size", "label": "Size" },
+          { "row": [ { "path": "reverb.high_damp", "label": "High damp" }, { "path": "reverb.low_damp", "label": "Low damp" } ] },
+          { "path": "reverb.low_pass", "label": "Low pass" },
+          { "path": "reverb.diffusion", "label": "Diffusion" },
+          { "path": "reverb.level", "label": "Level" }
+        ]
+      },
+      {
+        "title": "Dattorro", "schema": "effects", "root": "effects", "area": "fx",
+        "when": { "path": "reverb.type", "is": "dattorro" },
+        "items": [
+          { "path": "reverb.dattorro.predelay", "label": "Predelay" },
+          { "row": [ { "path": "reverb.dattorro.input_diffusion_1", "label": "Diffusion 1" },
+            { "path": "reverb.dattorro.input_diffusion_2", "label": "Diffusion 2" } ] },
+          { "path": "reverb.dattorro.size", "label": "Size" },
+          { "row": [ { "path": "reverb.dattorro.modulation", "label": "Mod." },
+            { "path": "reverb.dattorro.modulation_rate", "label": "Rate" } ] },
+          { "path": "reverb.dattorro.tank_modulation", "label": "Tank mod." },
+          { "path": "reverb.dattorro.low_cut", "label": "Low cut" },
+          { "path": "reverb.dattorro.freeze", "label": "Freeze" }
+        ]
+      },
+      {
+        "title": "Delay", "schema": "effects", "root": "effects", "area": "fx",
+        "header": { "path": "delay.enabled", "label": "On", "toggle": true },
+        "items": [
+          { "row": [ { "path": "delay.time_left", "label": "Left" }, { "path": "delay.time_right", "label": "Right" } ] },
+          { "path": "delay.feedback", "label": "Feedback" },
+          { "path": "delay.tone", "label": "Tone" },
+          { "path": "delay.ping_pong", "label": "Ping-pong" },
+          { "path": "delay.level", "label": "Level" },
+          { "path": "delay.reverb_send", "label": "To reverb" }
+        ]
+      },
+      {
+        "title": "Chorus", "schema": "effects", "root": "effects", "area": "fx",
+        "header": { "path": "chorus.enabled", "label": "On", "toggle": true },
+        "items": [
+          { "path": "chorus.rate", "label": "Rate" },
+          { "path": "chorus.depth", "label": "Depth" },
+          { "path": "chorus.delay", "label": "Delay" },
+          { "path": "chorus.level", "label": "Level" }
+        ]
+      },
+      {
+        "title": "EQ", "schema": "effects", "root": "effects", "area": "fx", "wide": true,
+        "header": { "path": "eq.enabled", "label": "On", "toggle": true },
+        "items": [
+          { "row": [ { "path": "eq.low_freq", "label": "Low" }, { "path": "eq.low_gain", "label": "Gain" }, { "space": true } ] },
+          { "row": [ { "path": "eq.mid1_freq", "label": "Mid 1" }, { "path": "eq.mid1_gain", "label": "Gain" }, { "path": "eq.mid1_q", "label": "Q" } ] },
+          { "row": [ { "path": "eq.mid2_freq", "label": "Mid 2" }, { "path": "eq.mid2_gain", "label": "Gain" }, { "path": "eq.mid2_q", "label": "Q" } ] },
+          { "row": [ { "path": "eq.mid3_freq", "label": "Mid 3" }, { "path": "eq.mid3_gain", "label": "Gain" }, { "path": "eq.mid3_q", "label": "Q" } ] },
+          { "row": [ { "path": "eq.high_freq", "label": "High" }, { "path": "eq.high_gain", "label": "Gain" }, { "space": true } ] }
         ]
       }
     ]

@@ -8,7 +8,22 @@ import { completeSchema } from '../site/js/schema.js';
 const read = f => JSON.parse(readFileSync(new URL(`../site/${f}`, import.meta.url), 'utf8'));
 const raw = read('schema.json'), layout = read('layout.json');
 const engine = await createEngine();
+engine._ed_init(48000, 8, 16, 0);		// (the effects' tables are the started engine's)
 const schema = completeSchema(raw, engine);
+
+test('the effects are the engine\'s, valued as a performance file has them', () => {
+	const fx = schema.sections.effects;
+	assert.equal(fx.get('reverb.type').default, 'plate');
+	assert.deepEqual(fx.get('reverb.type').choices, ['plate', 'dattorro']);
+	assert.equal(fx.get('delay.enabled').type, 'bool');
+	assert.equal(fx.get('delay.enabled').default, true);
+	assert.equal(fx.get('delay.feedback').max, 0.95);		// (tidied: 0.949999988 in C++)
+	assert.equal(fx.get('delay.time_left').log, true);
+	assert.equal(fx.get('delay.time_left').unit, 'ms');
+	assert.equal(fx.get('reverb.dattorro.freeze').type, 'bool');
+	for (const f of fx.values())
+		if (f.type === 'number') assert.ok(f.default >= f.min && f.default <= f.max, f.path);
+});
 
 test('a voice byte has the engine\'s range: as many choices as values', () => {
 	for (const s of ['voice', 'op'])

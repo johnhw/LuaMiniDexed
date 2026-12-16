@@ -1,0 +1,1643 @@
+{
+ "format": "minidexed",
+ "kind": "performance",
+ "version": 1,
+ "name": "Demo",
+ "effects": {
+  "reverb": {
+   "size": 0.8
+  },
+  "delay": {
+   "level": 0.3
+  }
+ },
+ "tg": [
+  {
+   "channel": 1,
+   "voice_data": {
+    "algorithm": 5,
+    "feedback": 6,
+    "lfo": {
+     "amp_depth": 0,
+     "delay": 33,
+     "pitch_depth": 0,
+     "speed": 34,
+     "sync": false,
+     "wave": "sine"
+    },
+    "name": "E.PIANO 1",
+    "ops": [
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": 3,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       99,
+       75,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 3,
+      "rates": [
+       96,
+       25,
+       25,
+       67
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 14,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 58,
+      "levels": [
+       99,
+       75,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 3,
+      "rates": [
+       95,
+       50,
+       35,
+       78
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 7
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       99,
+       95,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 3,
+      "rates": [
+       95,
+       20,
+       20,
+       50
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 89,
+      "levels": [
+       99,
+       95,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 3,
+      "rates": [
+       95,
+       29,
+       20,
+       50
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 6
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": -7,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       99,
+       95,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 3,
+      "rates": [
+       95,
+       20,
+       20,
+       50
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 0
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 41,
+      "coarse": 1,
+      "detune": 7,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 79,
+      "levels": [
+       99,
+       95,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 3,
+      "rates": [
+       95,
+       29,
+       20,
+       50
+      ],
+      "right_curve": "-lin",
+      "right_depth": 19,
+      "velocity_sens": 6
+     }
+    ],
+    "osc_sync": false,
+    "pitch_eg": {
+     "levels": [
+      50,
+      50,
+      50,
+      50
+     ],
+     "rates": [
+      94,
+      67,
+      95,
+      60
+     ]
+    },
+    "pitch_mod_sens": 3,
+    "transpose": 0
+   }
+  },
+  {
+   "channel": 2,
+   "voice_data": {
+    "algorithm": 2,
+    "feedback": 7,
+    "lfo": {
+     "amp_depth": 0,
+     "delay": 0,
+     "pitch_depth": 8,
+     "speed": 30,
+     "sync": false,
+     "wave": "triangle"
+    },
+    "name": "STRINGS 1",
+    "ops": [
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       99,
+       85,
+       70,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 2,
+      "rates": [
+       45,
+       24,
+       20,
+       41
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 3
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 54,
+      "coarse": 1,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 83,
+      "levels": [
+       82,
+       92,
+       62,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 1,
+      "rates": [
+       75,
+       71,
+       17,
+       49
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 0
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 56,
+      "coarse": 1,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 86,
+      "levels": [
+       99,
+       85,
+       82,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       44,
+       45,
+       20,
+       54
+      ],
+      "right_curve": "-lin",
+      "right_depth": 97,
+      "velocity_sens": 7
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 77,
+      "levels": [
+       99,
+       92,
+       86,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 2,
+      "rates": [
+       96,
+       19,
+       20,
+       54
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 3,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 84,
+      "levels": [
+       86,
+       92,
+       86,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 2,
+      "rates": [
+       53,
+       19,
+       20,
+       54
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 14,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 53,
+      "levels": [
+       99,
+       92,
+       86,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 2,
+      "rates": [
+       53,
+       19,
+       20,
+       54
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     }
+    ],
+    "osc_sync": true,
+    "pitch_eg": {
+     "levels": [
+      50,
+      50,
+      50,
+      50
+     ],
+     "rates": [
+      94,
+      67,
+      95,
+      60
+     ]
+    },
+    "pitch_mod_sens": 2,
+    "transpose": 0
+   },
+   "pan": 40,
+   "reverb_send": 80
+  },
+  {
+   "channel": 3,
+   "voice_data": {
+    "algorithm": 22,
+    "feedback": 7,
+    "lfo": {
+     "amp_depth": 0,
+     "delay": 0,
+     "pitch_depth": 5,
+     "speed": 37,
+     "sync": false,
+     "wave": "sine"
+    },
+    "name": "BRASS   1",
+    "ops": [
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 39,
+      "coarse": 0,
+      "detune": 7,
+      "fine": 0,
+      "left_curve": "+lin",
+      "left_depth": 0,
+      "level": 98,
+      "levels": [
+       99,
+       88,
+       96,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       72,
+       76,
+       99,
+       71
+      ],
+      "right_curve": "+lin",
+      "right_depth": 14,
+      "velocity_sens": 0
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 27,
+      "coarse": 0,
+      "detune": 7,
+      "fine": 0,
+      "left_curve": "+lin",
+      "left_depth": 0,
+      "level": 86,
+      "levels": [
+       82,
+       95,
+       96,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       62,
+       51,
+       29,
+       71
+      ],
+      "right_curve": "-exp",
+      "right_depth": 7,
+      "velocity_sens": 0
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 39,
+      "coarse": 1,
+      "detune": -2,
+      "fine": 0,
+      "left_curve": "+lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       99,
+       98,
+       98,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       77,
+       76,
+       82,
+       71
+      ],
+      "right_curve": "+lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 39,
+      "coarse": 1,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "+lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       99,
+       98,
+       98,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       77,
+       36,
+       41,
+       71
+      ],
+      "right_curve": "+lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 39,
+      "coarse": 1,
+      "detune": 1,
+      "fine": 0,
+      "left_curve": "+lin",
+      "left_depth": 0,
+      "level": 98,
+      "levels": [
+       99,
+       98,
+       98,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       77,
+       36,
+       41,
+       71
+      ],
+      "right_curve": "+lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 39,
+      "coarse": 1,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-exp",
+      "left_depth": 54,
+      "level": 82,
+      "levels": [
+       98,
+       98,
+       91,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 4,
+      "rates": [
+       49,
+       99,
+       28,
+       68
+      ],
+      "right_curve": "-exp",
+      "right_depth": 50,
+      "velocity_sens": 2
+     }
+    ],
+    "osc_sync": true,
+    "pitch_eg": {
+     "levels": [
+      50,
+      50,
+      50,
+      50
+     ],
+     "rates": [
+      84,
+      95,
+      95,
+      60
+     ]
+    },
+    "pitch_mod_sens": 3,
+    "transpose": 0
+   },
+   "pan": 88
+  },
+  {
+   "channel": 4,
+   "voice_data": {
+    "algorithm": 19,
+    "feedback": 6,
+    "lfo": {
+     "amp_depth": 0,
+     "delay": 0,
+     "pitch_depth": 0,
+     "speed": 35,
+     "sync": false,
+     "wave": "triangle"
+    },
+    "name": "PIANO   1",
+    "ops": [
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": -2,
+      "fine": 0,
+      "left_curve": "+lin",
+      "left_depth": 85,
+      "level": 99,
+      "levels": [
+       99,
+       82,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 4,
+      "rates": [
+       81,
+       25,
+       20,
+       48
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": 2,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 87,
+      "levels": [
+       99,
+       75,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 5,
+      "rates": [
+       99,
+       0,
+       25,
+       0
+      ],
+      "right_curve": "-lin",
+      "right_depth": 13,
+      "velocity_sens": 0
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 47,
+      "coarse": 3,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "+lin",
+      "left_depth": 32,
+      "level": 57,
+      "levels": [
+       99,
+       99,
+       99,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 5,
+      "rates": [
+       81,
+       25,
+       25,
+       14
+      ],
+      "right_curve": "-lin",
+      "right_depth": 74,
+      "velocity_sens": 0
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": 1,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       99,
+       78,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 5,
+      "rates": [
+       81,
+       23,
+       22,
+       45
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 48,
+      "coarse": 1,
+      "detune": -1,
+      "fine": 58,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 93,
+      "levels": [
+       99,
+       14,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 5,
+      "rates": [
+       81,
+       58,
+       36,
+       39
+      ],
+      "right_curve": "-lin",
+      "right_depth": 66,
+      "velocity_sens": 1
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": -1,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 82,
+      "levels": [
+       99,
+       75,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 5,
+      "rates": [
+       99,
+       0,
+       25,
+       0
+      ],
+      "right_curve": "-lin",
+      "right_depth": 10,
+      "velocity_sens": 0
+     }
+    ],
+    "osc_sync": true,
+    "pitch_eg": {
+     "levels": [
+      50,
+      50,
+      50,
+      50
+     ],
+     "rates": [
+      94,
+      67,
+      95,
+      60
+     ]
+    },
+    "pitch_mod_sens": 4,
+    "transpose": 0
+   }
+  },
+  {
+   "channel": 5,
+   "voice_data": {
+    "algorithm": 16,
+    "feedback": 7,
+    "lfo": {
+     "amp_depth": 0,
+     "delay": 0,
+     "pitch_depth": 0,
+     "speed": 35,
+     "sync": false,
+     "wave": "triangle"
+    },
+    "name": "GUITAR  2",
+    "ops": [
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 3,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "+lin",
+      "left_depth": 82,
+      "level": 86,
+      "levels": [
+       99,
+       99,
+       99,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       95,
+       67,
+       99,
+       71
+      ],
+      "right_curve": "+lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 48,
+      "coarse": 1,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "+lin",
+      "left_depth": 0,
+      "level": 87,
+      "levels": [
+       99,
+       99,
+       99,
+       99
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 1,
+      "rates": [
+       99,
+       99,
+       99,
+       42
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 7
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 39,
+      "coarse": 1,
+      "detune": 0,
+      "fine": 50,
+      "left_curve": "+lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       99,
+       99,
+       99,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       99,
+       99,
+       99,
+       71
+      ],
+      "right_curve": "-lin",
+      "right_depth": 40,
+      "velocity_sens": 7
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 60,
+      "coarse": 0,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "+lin",
+      "left_depth": 0,
+      "level": 70,
+      "levels": [
+       99,
+       96,
+       75,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       92,
+       99,
+       15,
+       71
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 0
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 60,
+      "coarse": 0,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "+lin",
+      "left_depth": 0,
+      "level": 85,
+      "levels": [
+       99,
+       99,
+       76,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       99,
+       99,
+       12,
+       0
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 7
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 60,
+      "coarse": 3,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "+lin",
+      "left_depth": 0,
+      "level": 73,
+      "levels": [
+       99,
+       96,
+       75,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       99,
+       44,
+       1,
+       71
+      ],
+      "right_curve": "-lin",
+      "right_depth": 46,
+      "velocity_sens": 2
+     }
+    ],
+    "osc_sync": false,
+    "pitch_eg": {
+     "levels": [
+      50,
+      50,
+      50,
+      50
+     ],
+     "rates": [
+      84,
+      95,
+      95,
+      60
+     ]
+    },
+    "pitch_mod_sens": 4,
+    "transpose": 0
+   }
+  },
+  {
+   "channel": 6,
+   "voice_data": {
+    "algorithm": 5,
+    "feedback": 1,
+    "lfo": {
+     "amp_depth": 0,
+     "delay": 0,
+     "pitch_depth": 0,
+     "speed": 35,
+     "sync": false,
+     "wave": "triangle"
+    },
+    "name": "HARPSICH 1",
+    "ops": [
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 49,
+      "coarse": 4,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 89,
+      "levels": [
+       99,
+       90,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 3,
+      "rates": [
+       95,
+       28,
+       27,
+       47
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 49,
+      "coarse": 0,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       99,
+       97,
+       91,
+       98
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 1,
+      "rates": [
+       95,
+       72,
+       71,
+       99
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 0
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 49,
+      "coarse": 1,
+      "detune": -1,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 85,
+      "levels": [
+       99,
+       90,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 3,
+      "rates": [
+       95,
+       28,
+       27,
+       47
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 64,
+      "coarse": 3,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       99,
+       97,
+       91,
+       98
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 1,
+      "rates": [
+       95,
+       72,
+       71,
+       99
+      ],
+      "right_curve": "-lin",
+      "right_depth": 46,
+      "velocity_sens": 0
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 49,
+      "coarse": 4,
+      "detune": -1,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 83,
+      "levels": [
+       99,
+       90,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 3,
+      "rates": [
+       95,
+       28,
+       27,
+       47
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 3
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 64,
+      "coarse": 6,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 87,
+      "levels": [
+       99,
+       97,
+       91,
+       98
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 1,
+      "rates": [
+       95,
+       72,
+       71,
+       99
+      ],
+      "right_curve": "-lin",
+      "right_depth": 55,
+      "velocity_sens": 0
+     }
+    ],
+    "osc_sync": true,
+    "pitch_eg": {
+     "levels": [
+      50,
+      50,
+      50,
+      50
+     ],
+     "rates": [
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "pitch_mod_sens": 2,
+    "transpose": 0
+   }
+  },
+  {
+   "channel": 7,
+   "voice_data": {
+    "algorithm": 7,
+    "feedback": 0,
+    "lfo": {
+     "amp_depth": 0,
+     "delay": 0,
+     "pitch_depth": 0,
+     "speed": 35,
+     "sync": true,
+     "wave": "triangle"
+    },
+    "name": "MARIMBA",
+    "ops": [
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 0,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 95,
+      "levels": [
+       99,
+       92,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 3,
+      "rates": [
+       95,
+       40,
+       49,
+       55
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 0
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 54,
+      "coarse": 3,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 96,
+      "levels": [
+       82,
+       48,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       99,
+       72,
+       0,
+       0
+      ],
+      "right_curve": "-lin",
+      "right_depth": 46,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 0,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       99,
+       92,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 3,
+      "rates": [
+       95,
+       33,
+       49,
+       41
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 1
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 54,
+      "coarse": 5,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 85,
+      "levels": [
+       82,
+       48,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       99,
+       75,
+       0,
+       82
+      ],
+      "right_curve": "-lin",
+      "right_depth": 46,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 54,
+      "coarse": 0,
+      "detune": 0,
+      "fine": 50,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 93,
+      "levels": [
+       82,
+       48,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       99,
+       75,
+       0,
+       8
+      ],
+      "right_curve": "-lin",
+      "right_depth": 46,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 41,
+      "coarse": 4,
+      "detune": 0,
+      "fine": 13,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       78,
+       78,
+       0,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       0,
+       63,
+       55,
+       0
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     }
+    ],
+    "osc_sync": true,
+    "pitch_eg": {
+     "levels": [
+      50,
+      50,
+      50,
+      50
+     ],
+     "rates": [
+      94,
+      67,
+      95,
+      60
+     ]
+    },
+    "pitch_mod_sens": 3,
+    "transpose": 0
+   }
+  },
+  {
+   "channel": 8,
+   "voice_data": {
+    "algorithm": 7,
+    "feedback": 7,
+    "lfo": {
+     "amp_depth": 2,
+     "delay": 35,
+     "pitch_depth": 11,
+     "speed": 35,
+     "sync": false,
+     "wave": "triangle"
+    },
+    "name": "VOICE   1",
+    "ops": [
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": -7,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 87,
+      "levels": [
+       99,
+       94,
+       97,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       34,
+       20,
+       53,
+       57
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 0
+     },
+     {
+      "amp_mod_sens": 2,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": 0,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       51,
+       61,
+       76,
+       51
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       19,
+       26,
+       53,
+       25
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 2
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": 7,
+      "fine": 0,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       99,
+       94,
+       97,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       33,
+       20,
+       53,
+       39
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 3
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": 3,
+      "fine": 2,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 99,
+      "levels": [
+       48,
+       58,
+       20,
+       9
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       72,
+       19,
+       41,
+       12
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 1
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 1,
+      "detune": -1,
+      "fine": 1,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 53,
+      "levels": [
+       99,
+       90,
+       85,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       35,
+       21,
+       36,
+       63
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 1
+     },
+     {
+      "amp_mod_sens": 0,
+      "breakpoint": 0,
+      "coarse": 5,
+      "detune": 1,
+      "fine": 2,
+      "left_curve": "-lin",
+      "left_depth": 0,
+      "level": 55,
+      "levels": [
+       99,
+       99,
+       99,
+       0
+      ],
+      "mode": "ratio",
+      "on": true,
+      "rate_scaling": 0,
+      "rates": [
+       99,
+       72,
+       48,
+       17
+      ],
+      "right_curve": "-lin",
+      "right_depth": 0,
+      "velocity_sens": 0
+     }
+    ],
+    "osc_sync": true,
+    "pitch_eg": {
+     "levels": [
+      48,
+      51,
+      50,
+      50
+     ],
+     "rates": [
+      18,
+      60,
+      95,
+      60
+     ]
+    },
+    "pitch_mod_sens": 4,
+    "transpose": 0
+   }
+  }
+ ]
+}

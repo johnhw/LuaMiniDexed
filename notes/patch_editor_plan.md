@@ -88,7 +88,7 @@ worst it lands in an "Other" group until the layout places it.
 The whole edit is one state object:
 
 ```
-{ performance settings, effects, tgs: [ { settings, voice (a voice table, with each operator's extension) }, ... ] }
+{ performance settings, effects, tg: [ { settings, voice_data (a voice table, with each operator's extension) }, ... ] }
 ```
 
 It has the same shape as the file format (section 5). Every change goes
@@ -350,7 +350,13 @@ site. Emscripten is the only build tool, and only for the engine.
      show short names (`"names"`: the state keeps the schema's values),
      and a group can span its area (`"wide"`).
 4. **UI mock-up 3:** the whole UI: every TG tab, the effects tab, the
-   performance settings, undo and redo. *Your feedback.*
+   performance settings, undo and redo. *Your feedback.* Done
+   (`site/mockup3.html`): eight TG tabs, labelled with their voices, with
+   mute and solo; a Performance tab (its settings and the effects, whose
+   fields `schema.js` takes from the engine); undo and redo across the
+   tabs, going to the tab of the change; the edit kept in local storage.
+   The state's TGs are `tg`, as the file has them. Not yet: the effects
+   route (a setting, `sound.effects_route`, not the performance's).
 5. **DX7 import and export,** with the golden vectors (autonomous).
 6. **The JSON format:**
    - the editor's side and `perfjson.lua`;

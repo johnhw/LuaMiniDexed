@@ -4,15 +4,23 @@
 
 .tab {
 	display: grid;
-	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-	grid-template-areas: "voice tg" "ops tg" "other other";
 	gap: var(--pad);
 	align-items: start;
+}
+.tab-tg {
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	grid-template-areas: "voice tg" "ops tg" "other other";
+}
+.tab-performance {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+	grid-template-areas: "perf fx" "other other";
 }
 .area { display: grid; gap: var(--pad); align-content: start; }
 .area-voice { grid-area: voice; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .area-ops { grid-area: ops; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .area-tg { grid-area: tg; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.area-perf { grid-area: perf; }
+.area-fx { grid-area: fx; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .area-other { grid-area: other; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 .group {
@@ -37,7 +45,7 @@
 	display: grid;
 	gap: 3px;
 }
-.row > [hidden] { display: none; }
+.row > [hidden], .group[hidden], .tab[hidden] { display: none; }
 .heading {
 	margin-top: 4px;
 	padding-top: 6px;
@@ -49,8 +57,9 @@
 .unknown { color: var(--bad); font-size: 11.5px; }
 
 @media (max-width: 1100px) {
-	.tab { grid-template-columns: 1fr; grid-template-areas: "voice" "ops" "tg" "other"; }
+	.tab-tg { grid-template-columns: 1fr; grid-template-areas: "voice" "ops" "tg" "other"; }
+	.tab-performance { grid-template-columns: 1fr; grid-template-areas: "perf" "fx" "other"; }
 }
 @media (max-width: 760px) {
-	.area-voice, .area-ops, .area-tg { grid-template-columns: 1fr; }
+	.area-voice, .area-ops, .area-tg, .area-fx { grid-template-columns: 1fr; }
 }

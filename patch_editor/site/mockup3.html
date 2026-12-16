@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>MiniDexed editor: mock-up 3</title>
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/controls.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/envelope.css">
+<style>
+	body { margin: 0; padding: 14px 24px 24px; }
+	header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; }
+	h1 { font-size: 16px; font-weight: 700; margin: 0; }
+	#status { color: var(--ink-dim); }
+	.tools { margin-left: auto; display: flex; gap: var(--gap); }
+	button {
+		height: var(--slider-height);
+		padding: 0 14px;
+		border: none;
+		border-radius: var(--radius);
+		background: var(--slider-ground);
+		color: var(--ink);
+		font: inherit;
+		cursor: pointer;
+	}
+	button:hover { background: var(--slider-hover); }
+	button:disabled { color: var(--ink-dim); cursor: default; }
+
+	nav { display: flex; gap: 3px; flex-wrap: wrap; align-items: flex-end; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+	.tablabel {
+		padding: 5px 8px 6px 10px;
+		min-width: 92px;
+		border-radius: var(--radius) var(--radius) 0 0;
+		background: var(--slider-ground);
+		color: var(--ink-dim);
+		cursor: pointer;
+		user-select: none;
+		margin-bottom: -1px;
+		border: 1px solid transparent;
+	}
+	.tablabel:hover { background: var(--slider-hover); }
+	.tablabel.on { background: var(--panel); color: var(--ink); border-color: var(--line); border-bottom-color: var(--panel); }
+	.tablabel:focus-visible { outline: 1.5px solid var(--focus); outline-offset: -1.5px; }
+	.tablabel .top { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+	.tablabel .voice { font-size: 11px; white-space: pre; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+	.tablabel.perf { align-self: stretch; display: flex; align-items: center; font-weight: 700; }
+	.tablabel.silent .top span:first-child, .tablabel.silent .voice { text-decoration: line-through; opacity: 0.55; }
+	.ms { margin-left: auto; display: flex; gap: 2px; }
+	.ms button { height: 17px; width: 18px; padding: 0; font-size: 10px; font-weight: 700; background: transparent; color: var(--ink-dim); border: 1px solid var(--line); }
+	.ms button.lit { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+</style>
+</head>
+<body>
+<header>
+	<h1>Mock-up 3</h1>
+	<span id="status"></span>
+	<div class="tools">
+		<button id="undo" title="Ctrl+Z">Undo</button>
+		<button id="redo" title="Ctrl+Shift+Z or Ctrl+Y">Redo</button>
+		<button id="reset" title="Back to the demo performance">Reset</button>
+		<button id="theme">Dark</button>
+	</div>
+</header>
+<nav id="tabs" role="tablist"></nav>
+<main id="page"></main>
+<script type="module" src="js/mockup3.js"></script>
+</body>
+</html>

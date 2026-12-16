@@ -3,8 +3,15 @@
 // byte's range is the engine's (ed_voice_byte_max), so a field with byte
 // gets min = shift and max = the byte's largest + shift.
 //
+// The effects are the engine's too (effects.cpp's tables, as fx.lua reads
+// them on the Pi): a section, effects, of fields at the effect's section
+// and the parameter's name ("reverb.size", "reverb.dattorro.predelay"),
+// valued as a performance file has them (a switch true or false, a choice
+// its name). The engine must be started (ed_init) for these.
+//
 //   const schema = await loadSchema(url, engine)   engine: the wasm module
 //   schema.sections.op.get('rates.0')             a field, by its path
+//   schema.sections.effects.get('delay.level')    an effect's parameter
 //   schema.waves.get('W5')                        a wave and its params
 
 export async function loadSchema(url, engine) {
@@ -25,6 +32,39 @@ export function completeSchema(raw, engine) {
 		}
 		sections[name] = map;
 	}
+	sections.effects = new Map(effectFields(engine).map(f => [f.path, f]));
 	const waves = new Map(raw.waves.map(w => [w.name, w]));
 	return { sections, waves, raw };
+}
+
+const FlagLog = 2;			// (audio/effect_param.h: steps multiply)
+// floats from C++, as its tables wrote them (0.95f is 0.949999988)
+const tidy = x => +x.toPrecision(7);
+
+function effectFields(M) {
+	const str = p => (p ? M.UTF8ToString(p) : null);
+	const fields = [];
+	for (let e = 0; e < M._ed_fx_count(); e++) {
+		const section = str(M._ed_fx_section(e));
+		for (let p = 0; p < M._ed_fx_param_count(e); p++) {
+			const name = str(M._ed_fx_param_name(e, p));
+			const choices = str(M._ed_fx_param_choices(e, p));
+			const def = tidy(M._ed_fx_param_default(e, p));
+			const f = { path: `${section}.${name}`,
+				label: name[0].toUpperCase() + name.slice(1).replace(/_/g, ' ') };
+			if (choices === 'off,on') Object.assign(f, { type: 'bool', default: def !== 0 });
+			else if (choices) {
+				const names = choices.split(',');
+				Object.assign(f, { type: 'choice', choices: names, default: names[def] });
+			} else {
+				Object.assign(f, { type: 'number', default: def, min: tidy(M._ed_fx_param_min(e, p)),
+					max: tidy(M._ed_fx_param_max(e, p)), step: tidy(M._ed_fx_param_step(e, p)) });
+				const unit = str(M._ed_fx_param_unit(e, p));
+				if (unit) f.unit = unit;
+				if (M._ed_fx_param_flags(e, p) & FlagLog) f.log = true;
+			}
+			fields.push(f);
+		}
+	}
+	return fields;
 }

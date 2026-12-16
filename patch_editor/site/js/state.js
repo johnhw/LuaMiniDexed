@@ -3,7 +3,7 @@
 // and end() (a drag, an import) are one step. Undo and redo put the values
 // back through the same path, so whatever shows a value hears of it.
 //
-// A path is the keys from the root, joined by dots: "tgs.0.voice.ops.3.level".
+// A path is the keys from the root, joined by dots: "tg.0.voice_data.ops.3.level".
 //
 //   const s = createState(root)
 //   s.get(path)            s.set(path, value)

@@ -180,3 +180,10 @@
 	outline: none;
 }
 .field input:focus { border-color: var(--focus); }
+
+/* a control an undo or a redo changed (mockup3.js) */
+@keyframes flash {
+	from { box-shadow: 0 0 0 3px var(--focus); }
+	to { box-shadow: 0 0 0 3px transparent; }
+}
+.slider.flash, .field.flash { animation: flash 0.9s ease-out; }

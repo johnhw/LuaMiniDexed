@@ -7,6 +7,7 @@
 export function field(spec, state, path) {
 	const el = document.createElement('label');
 	el.className = 'field';
+	el.dataset.path = path;
 	const label = document.createElement('span');
 	label.className = 'label';
 	label.textContent = spec.label;

@@ -120,6 +120,7 @@ export function slider(spec, state, path) {
 	el.tabIndex = 0;
 	el.setAttribute('role', 'slider');
 	el.setAttribute('aria-label', spec.label);
+	el.dataset.path = path;
 	el.setAttribute('aria-valuemin', min);
 	el.setAttribute('aria-valuemax', max);
 	el.title = [

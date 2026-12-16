@@ -15,7 +15,8 @@
 //   the CSS places areas), repeat (that many, {i} 0.. and {n} 1.. in its
 //   title and root), header (an item shown in its title: a toggle),
 //   rest (true: it takes its section's fields the layout leaves out),
-//   wide (true: it spans its area's columns),
+//   wide (true: it spans its area's columns), when: { path, is | not }
+//   (the group shown only then, as an item's when),
 //   items }
 // An item: a path; or { path, label, format, expand, toggle, names (the
 //   choices' names to show, short: the state keeps the schema's values),
@@ -24,7 +25,10 @@
 //   { row: [items] } (side by side); or
 //   { envelope: 'amp' | 'pitch', path } (the envelope, envelope.js, of
 //   the fields path.rates.0 .. path.levels.3; path '' for none); or
-//   { heading } (a line of text).
+//   { heading } (a line of text); or { space: true } (an empty cell of a
+//   row).
+// A tab: { name (its element is .tab.tab-NAME, for the CSS), title, omit,
+//   groups }.
 // A field with params (the operator's wave) is followed by the chosen
 // wave's parameters, made again when the wave changes.
 // A section's fields the layout neither places nor omits are not lost:
@@ -50,7 +54,7 @@ const Channels = ['off', 'omni', ...Array.from({ length: 16 }, (_, i) => i + 1)]
 function specOf(f, item) {
 	const spec = {
 		label: item.label ?? f.label ?? words(f.path), default: f.default,
-		min: f.min, max: f.max, step: f.step, unit: f.unit,
+		min: f.min, max: f.max, step: f.step, unit: f.unit, log: f.log,
 		format: item.format ?? f.format, expand: item.expand, toggle: item.toggle, hint: f.doc,
 	};
 	switch (f.type) {
@@ -78,7 +82,7 @@ function specOf(f, item) {
 
 export function renderTab(tab, schema, state, vars = {}) {
 	const el = document.createElement('div');
-	el.className = 'tab';
+	el.className = `tab tab-${tab.name ?? 'main'}`;
 	const areas = new Map();
 	const area = name => {
 		if (!areas.has(name)) {
@@ -118,6 +122,7 @@ export function renderTab(tab, schema, state, vars = {}) {
 	// one item: its control, under the group's root
 	function control(item, s, root) {
 		if (typeof item === 'string') item = { path: item };
+		if (item.space) return document.createElement('div');
 		if (item.heading) {
 			const h = document.createElement('div');
 			h.className = 'heading';
@@ -203,6 +208,15 @@ export function renderTab(tab, schema, state, vars = {}) {
 		const list = [...(g.items ?? []), ...(g.rest ? rest.get(g.schema) : [])];
 		for (const it of list) items.append(control(it, g.schema, root));
 		sec.append(head, items);
+		if (g.when) {
+			const w = g.when, at = join(root, w.path);
+			const show = () => {
+				const v = state.get(at) ?? schema.sections[g.schema].get(w.path)?.default;
+				sec.hidden = 'is' in w ? v !== w.is : v === w.not;
+			};
+			state.watch(at, show);
+			show();
+		}
 		return sec;
 	}
 
