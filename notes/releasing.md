@@ -23,7 +23,13 @@ All of these must pass on the commit to be released (the head of the branch bein
    1. Put the kernel on the Pi with `tools/deploy.py kernel`.
    2. Put the current in-kernel tests on the card:
       `tools/deploy.py put-dir tests/lua lua/tests`. The card keeps the last run's copies,
-      which may call names that have since changed.
+      which may call names that have since changed. Put the example scripts there too
+      (`tools/deploy.py put-dir examples/scripts examples`: `test examples` loads them
+      from `SD:/examples`), and, for the run only, the tests' start-up performance
+      (`tools/deploy.py put tests/data/performance.lua performance.lua`, the card's own
+      kept first and put back after). A performance such as First Light sets its own
+      effects, curves and voice tables, and `chorus`, `delay`, `reverb`, `fx`,
+      `modmatrix`, `opstore`, `extsysex` and `smoke` then differ from QEMU.
    3. Run `tests/hw/run-hw.sh`. Every test must match QEMU's, except the ones the
       card's own files explain (listed in `testing.md`).
    4. Spot checks:
