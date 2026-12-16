@@ -10,6 +10,7 @@
 
 #include "synthengine.h"
 #include "fm_op_kernel.h"
+#include "fm_core.h"
 #include <emscripten/emscripten.h>
 #include <string.h>
 
@@ -156,6 +157,21 @@ EMSCRIPTEN_KEEPALIVE
 unsigned ed_voice_byte_max (unsigned nOffset)
 {
 	return CSynthEngine::VoiceByteMax (nOffset);
+}
+
+// The algorithms, as the engine plays them (FmCore's table, fm_core.h):
+// the flags of operator nOp (0: OP6 .. 5: OP1, the order they are worked
+// out in) of algorithm nAlgorithm (0..31): the bus each reads and writes
+// (IN_BUS_ONE, OUT_BUS_ADD ...), and FB_IN, FB_OUT. 0 for none.
+struct TAlgorithmTable : FmCore
+{
+	static unsigned Flags (unsigned a, unsigned o) { return a < 32 && o < 6 ? algorithms[a].ops[o] : 0; }
+};
+
+EMSCRIPTEN_KEEPALIVE
+unsigned ed_algorithm_flags (unsigned nAlgorithm, unsigned nOp)
+{
+	return TAlgorithmTable::Flags (nAlgorithm, nOp);
 }
 
 // The operators that play: a bit each, 32 OP1 .. 1 OP6

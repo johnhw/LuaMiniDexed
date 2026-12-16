@@ -14,6 +14,8 @@ import createEngine from '../engine.mjs';
 import { loadSchema } from './schema.js';
 import { createState } from './state.js';
 import { renderTab } from './ui/render.js';
+import { algorithmWidget } from './ui/algorithm.js';
+import { patchSelector } from './ui/patch.js';
 
 const Store = 'minidexed-editor';	// local storage: { version, edit }
 const StoreVersion = 1;
@@ -23,6 +25,8 @@ const engine = await createEngine();
 if (!engine._ed_init(48000, TGs, 16, 0)) throw new Error('the engine did not start');
 const schema = await loadSchema('schema.json', engine);
 const layout = await (await fetch('layout.json')).json();
+// the banks to pick voices from: the ROM (DX7 banks loaded: step 5)
+const banks = [await (await fetch('demo/rom.json')).json()];
 
 // A TG: each setting at its default, then the file's (its voice included)
 function fullTG(file = {}) {
@@ -75,6 +79,12 @@ state.watch('*', () => {
 });
 
 // ---- the tabs
+
+// the layout's widgets: the patch selector, and the algorithm's diagram
+const widgets = {
+	patch: (item, root) => patchSelector(banks, state, root),
+	algorithm: (item, root, control) => algorithmWidget(engine, control, state, root),
+};
 
 const page = document.getElementById('page');
 const nav = document.getElementById('tabs');
@@ -143,7 +153,7 @@ for (let t = 0; t < TGs; t++) {
 	showName();
 	label.append(top, name);
 	label.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(`tg${t}`); } });
-	addTab(`tg${t}`, () => renderTab(layout.tg, schema, state, { tg: t, tgn: t + 1 }), label);
+	addTab(`tg${t}`, () => renderTab(layout.tg, schema, state, { tg: t, tgn: t + 1 }, widgets), label);
 }
 {
 	const label = document.createElement('div');

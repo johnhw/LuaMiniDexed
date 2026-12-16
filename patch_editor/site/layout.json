@@ -10,8 +10,9 @@
       {
         "title": "Voice", "schema": "voice", "root": "tg.{tg}.voice_data", "area": "voice",
         "items": [
+          { "widget": "patch" },
           "name",
-          "algorithm",
+          { "path": "algorithm", "widget": "algorithm" },
           "feedback",
           { "path": "transpose", "label": "Transpose" },
           { "path": "osc_sync", "label": "Osc sync" },
@@ -81,7 +82,7 @@
           { "row": [ { "path": "note_low", "label": "Low", "format": "note" }, { "path": "note_high", "label": "High", "format": "note" } ] },
           { "path": "note_shift", "label": "Note shift" },
           { "row": [ { "path": "note_filter.every", "label": "Every", "format": "every" }, { "path": "note_filter.offset", "label": "Offset" } ] },
-          { "row": [ { "path": "velocity_low", "label": "Vel. low" }, { "path": "velocity_high", "label": "Vel. high" } ] }
+          { "row": [ { "path": "velocity_low", "label": "Vel. lo" }, { "path": "velocity_high", "label": "Vel. hi" } ] }
         ]
       },
       {
@@ -97,18 +98,18 @@
       {
         "title": "Controllers", "schema": "tg", "root": "tg.{tg}", "area": "tg",
         "items": [
-          { "row": [ { "path": "mod_wheel.range", "label": "Wheel", "weight": 2.2 },
+          { "row": [ { "path": "mod_wheel.range", "label": "Wheel", "weight": 2.7 },
             { "path": "mod_wheel.pitch", "label": "Pitch", "toggle": true }, { "path": "mod_wheel.amplitude", "label": "Amp", "toggle": true }, { "path": "mod_wheel.eg_bias", "label": "EG", "toggle": true } ] },
-          { "row": [ { "path": "foot_control.range", "label": "Foot", "weight": 2.2 },
+          { "row": [ { "path": "foot_control.range", "label": "Foot", "weight": 2.7 },
             { "path": "foot_control.pitch", "label": "Pitch", "toggle": true }, { "path": "foot_control.amplitude", "label": "Amp", "toggle": true }, { "path": "foot_control.eg_bias", "label": "EG", "toggle": true } ] },
-          { "row": [ { "path": "breath_control.range", "label": "Breath", "weight": 2.2 },
+          { "row": [ { "path": "breath_control.range", "label": "Breath", "weight": 2.7 },
             { "path": "breath_control.pitch", "label": "Pitch", "toggle": true }, { "path": "breath_control.amplitude", "label": "Amp", "toggle": true }, { "path": "breath_control.eg_bias", "label": "EG", "toggle": true } ] },
-          { "row": [ { "path": "aftertouch.range", "label": "Touch", "weight": 2.2 },
+          { "row": [ { "path": "aftertouch.range", "label": "Touch", "weight": 2.7 },
             { "path": "aftertouch.pitch", "label": "Pitch", "toggle": true }, { "path": "aftertouch.amplitude", "label": "Amp", "toggle": true }, { "path": "aftertouch.eg_bias", "label": "EG", "toggle": true } ] }
         ]
       },
       {
-        "title": "Responses", "schema": "tg", "root": "tg.{tg}", "area": "tg", "wide": true,
+        "title": "Responses", "schema": "tg", "root": "tg.{tg}", "area": "tg",
         "items": [
           { "path": "response.velocity", "label": "Velocity", "names": ["lin", "soft", "hard", "S"] },
           { "path": "response.mod_wheel", "label": "Wheel", "names": ["lin", "soft", "hard", "S"] },
@@ -122,14 +123,14 @@
   "performance": {
     "name": "performance",
     "title": "Performance",
+    "omit": {
+      "performance": ["midi_thru.from", "midi_thru.to"]
+    },
     "groups": [
       {
         "title": "Performance", "schema": "performance", "root": "", "area": "perf",
         "items": [
-          { "path": "tempo", "label": "Tempo", "format": "tempo" },
-          { "heading": "MIDI thru" },
-          { "path": "midi_thru.from", "label": "From" },
-          { "path": "midi_thru.to", "label": "To" }
+          { "path": "tempo", "label": "Tempo", "format": "tempo" }
         ]
       },
       {
@@ -138,7 +139,8 @@
         "items": [
           { "path": "reverb.type", "label": "Type" },
           { "path": "reverb.size", "label": "Size" },
-          { "row": [ { "path": "reverb.high_damp", "label": "High damp" }, { "path": "reverb.low_damp", "label": "Low damp" } ] },
+          { "path": "reverb.high_damp", "label": "High damp" },
+          { "path": "reverb.low_damp", "label": "Low damp" },
           { "path": "reverb.low_pass", "label": "Low pass" },
           { "path": "reverb.diffusion", "label": "Diffusion" },
           { "path": "reverb.level", "label": "Level" }
@@ -182,14 +184,22 @@
         ]
       },
       {
-        "title": "EQ", "schema": "effects", "root": "effects", "area": "fx", "wide": true,
+        "title": "EQ", "schema": "effects", "root": "effects", "area": "fx",
         "header": { "path": "eq.enabled", "label": "On", "toggle": true },
         "items": [
-          { "row": [ { "path": "eq.low_freq", "label": "Low" }, { "path": "eq.low_gain", "label": "Gain" }, { "space": true } ] },
-          { "row": [ { "path": "eq.mid1_freq", "label": "Mid 1" }, { "path": "eq.mid1_gain", "label": "Gain" }, { "path": "eq.mid1_q", "label": "Q" } ] },
-          { "row": [ { "path": "eq.mid2_freq", "label": "Mid 2" }, { "path": "eq.mid2_gain", "label": "Gain" }, { "path": "eq.mid2_q", "label": "Q" } ] },
-          { "row": [ { "path": "eq.mid3_freq", "label": "Mid 3" }, { "path": "eq.mid3_gain", "label": "Gain" }, { "path": "eq.mid3_q", "label": "Q" } ] },
-          { "row": [ { "path": "eq.high_freq", "label": "High" }, { "path": "eq.high_gain", "label": "Gain" }, { "space": true } ] }
+          { "heading": "Low" },
+          { "row": [ { "path": "eq.low_freq", "label": "Freq" }, { "path": "eq.low_gain", "label": "Gain" } ] },
+          { "heading": "Mid 1" },
+          { "row": [ { "path": "eq.mid1_freq", "label": "Freq" }, { "path": "eq.mid1_gain", "label": "Gain" } ] },
+          { "path": "eq.mid1_q", "label": "Q" },
+          { "heading": "Mid 2" },
+          { "row": [ { "path": "eq.mid2_freq", "label": "Freq" }, { "path": "eq.mid2_gain", "label": "Gain" } ] },
+          { "path": "eq.mid2_q", "label": "Q" },
+          { "heading": "Mid 3" },
+          { "row": [ { "path": "eq.mid3_freq", "label": "Freq" }, { "path": "eq.mid3_gain", "label": "Gain" } ] },
+          { "path": "eq.mid3_q", "label": "Q" },
+          { "heading": "High" },
+          { "row": [ { "path": "eq.high_freq", "label": "Freq" }, { "path": "eq.high_gain", "label": "Gain" } ] }
         ]
       }
     ]

@@ -21,7 +21,7 @@ export const Formats = {
 	transpose: v => DX7Notes[v + DX7C3] ?? String(v),		// (-24..24: 0 is C3)
 	note: v => MIDINotes[v % 12] + (Math.floor(v / 12) - 2),
 	polyphony: v => v === 0 ? 'default' : String(v),
-	tempo: v => v === 0 ? 'settings' : `${(+v).toFixed(1)} bpm`,	// (0: as the settings have it)
+	tempo: v => v === 0 ? 'not set' : `${(+v).toFixed(1)} bpm`,	// (0: the Pi's own tempo is kept)
 	every: v => v === 1 ? 'all' : `1 in ${v}`,
 	// an operator's frequency: its ratio, or its fixed frequency
 	op_coarse: (v, get) => get('mode') === 'fixed' ? `×${FixedMultiplier[v % 4]}`

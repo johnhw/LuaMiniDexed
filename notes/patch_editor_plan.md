@@ -357,6 +357,12 @@ site. Emscripten is the only build tool, and only for the engine.
    tabs, going to the tab of the change; the edit kept in local storage.
    The state's TGs are `tg`, as the file has them. Not yet: the effects
    route (a setting, `sound.effects_route`, not the performance's).
+   Review: every group an operator's width, in fixed columns (ragged,
+   not stretched), each block of groups outlined; a patch selector (a
+   bank and its voice; the ROM now, DX7 banks at step 5); the algorithm's
+   diagram over its slider, from the engine's own table
+   (`ed_algorithm_flags`); MIDI thru left out of the editor (kept in
+   files); a tempo of 0 shown as "not set".
 5. **DX7 import and export,** with the golden vectors (autonomous).
 6. **The JSON format:**
    - the editor's side and `perfjson.lua`;

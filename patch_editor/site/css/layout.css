@@ -6,22 +6,37 @@
 	display: grid;
 	gap: var(--pad);
 	align-items: start;
+	justify-content: start;
 }
+/* each group is an operator's width, in fixed columns: blocks are ragged,
+   not stretched to fill */
 .tab-tg {
-	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	grid-template-columns: max-content max-content;
 	grid-template-areas: "voice tg" "ops tg" "other other";
 }
 .tab-performance {
-	grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+	grid-template-columns: max-content max-content;
 	grid-template-areas: "perf fx" "other other";
 }
-.area { display: grid; gap: var(--pad); align-content: start; }
-.area-voice { grid-area: voice; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.area-ops { grid-area: ops; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.area-tg { grid-area: tg; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.area-perf { grid-area: perf; }
-.area-fx { grid-area: fx; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.area-other { grid-area: other; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* an area: a block of groups, outlined */
+.area {
+	display: grid;
+	gap: var(--pad);
+	align-content: start;
+	align-items: start;
+	padding: 10px;
+	border: 1px solid var(--area-line);
+	border-radius: calc(var(--radius) * 3);
+	background: var(--area-ground);
+	--cols: 3;
+	grid-template-columns: repeat(var(--cols), var(--group-width));
+}
+.area-voice { grid-area: voice; }
+.area-ops { grid-area: ops; }
+.area-tg { grid-area: tg; --cols: 2; }
+.area-perf { grid-area: perf; --cols: 1; }
+.area-fx { grid-area: fx; }
+.area-other { grid-area: other; }
 
 .group {
 	background: var(--panel);
@@ -37,7 +52,6 @@
 	gap: 8px;
 	margin-bottom: 8px;
 }
-.group.wide { grid-column: 1 / -1; }
 .group h2 { font-size: 13px; font-weight: 700; margin: 0; }
 .group .title .slider { width: 56px; flex: none; }
 .items { display: flex; flex-direction: column; gap: var(--gap); }
@@ -56,10 +70,15 @@
 .params { display: flex; flex-direction: column; gap: var(--gap); }
 .unknown { color: var(--bad); font-size: 11.5px; }
 
-@media (max-width: 1100px) {
-	.tab-tg { grid-template-columns: 1fr; grid-template-areas: "voice" "ops" "tg" "other"; }
-	.tab-performance { grid-template-columns: 1fr; grid-template-areas: "perf" "fx" "other"; }
+/* narrower: the blocks one under another, then fewer columns */
+@media (max-width: 1380px) {
+	.tab-tg { grid-template-columns: max-content; grid-template-areas: "voice" "ops" "tg" "other"; }
+	.tab-performance { grid-template-columns: max-content; grid-template-areas: "perf" "fx" "other"; }
 }
-@media (max-width: 760px) {
-	.area-voice, .area-ops, .area-tg, .area-fx { grid-template-columns: 1fr; }
+@media (max-width: 860px) {
+	.area { --cols: 2; }
+	.area-perf { --cols: 1; }
+}
+@media (max-width: 600px) {
+	.area { --cols: 1; }
 }

@@ -4,18 +4,21 @@
 // known here: what a value is comes from the schema, where it goes from
 // the layout.
 //
-// renderTab(tab, schema, state, vars) -> element
+// renderTab(tab, schema, state, vars, widgets) -> element
 //   tab      one of the layout's tabs: { groups: [...], omit: { section: [paths] } }
 //   vars     what names in braces stand for in the tab's roots and titles
 //            (a TG tab: { tg: 0 }); a repeated group adds {i} (from 0) and
 //            {n} (from 1)
+//   widgets  what the page makes for an item's widget: { name: (item,
+//            root, control) => element }; control is the item's slider,
+//            if it has a path (the widget shows it, and more)
 //
 // A group: { title, schema (the section its paths are in: voice, op, tg),
 //   root (the state's path its paths are under), area (where it goes:
 //   the CSS places areas), repeat (that many, {i} 0.. and {n} 1.. in its
 //   title and root), header (an item shown in its title: a toggle),
 //   rest (true: it takes its section's fields the layout leaves out),
-//   wide (true: it spans its area's columns), when: { path, is | not }
+//   when: { path, is | not }
 //   (the group shown only then, as an item's when),
 //   items }
 // An item: a path; or { path, label, format, expand, toggle, names (the
@@ -25,8 +28,9 @@
 //   { row: [items] } (side by side); or
 //   { envelope: 'amp' | 'pitch', path } (the envelope, envelope.js, of
 //   the fields path.rates.0 .. path.levels.3; path '' for none); or
-//   { heading } (a line of text); or { space: true } (an empty cell of a
-//   row).
+//   { widget: name, path } (the page's widget; with a path, it wraps
+//   that value's slider); or
+//   { heading } (a line of text).
 // A tab: { name (its element is .tab.tab-NAME, for the CSS), title, omit,
 //   groups }.
 // A field with params (the operator's wave) is followed by the chosen
@@ -80,7 +84,7 @@ function specOf(f, item) {
 	return spec;
 }
 
-export function renderTab(tab, schema, state, vars = {}) {
+export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 	const el = document.createElement('div');
 	el.className = `tab tab-${tab.name ?? 'main'}`;
 	const areas = new Map();
@@ -119,10 +123,17 @@ export function renderTab(tab, schema, state, vars = {}) {
 		rest.set(g.schema, fields.map(f => f.path));
 	}
 
+	const unknown = text => {
+		const bad = document.createElement('div');
+		bad.className = 'unknown';
+		bad.textContent = text;
+		return bad;
+	};
+
 	// one item: its control, under the group's root
 	function control(item, s, root) {
 		if (typeof item === 'string') item = { path: item };
-		if (item.space) return document.createElement('div');
+		if (item.widget && !item.path) return widgets[item.widget]?.(item, root) ?? unknown(`no widget ${item.widget}`);
 		if (item.heading) {
 			const h = document.createElement('div');
 			h.className = 'heading';
@@ -145,12 +156,7 @@ export function renderTab(tab, schema, state, vars = {}) {
 			return row;
 		}
 		const f = schema.sections[s].get(item.path);
-		if (!f) {
-			const bad = document.createElement('div');
-			bad.className = 'unknown';
-			bad.textContent = `not in the schema: ${s}.${item.path}`;
-			return bad;
-		}
+		if (!f) return unknown(`not in the schema: ${s}.${item.path}`);
 		const spec = specOf(f, item);
 		const get = p => {
 			const v = state.get(join(root, p));
@@ -163,6 +169,7 @@ export function renderTab(tab, schema, state, vars = {}) {
 			? field({ ...spec, size: f.size ?? 64 }, state, path)
 			: slider(spec, state, path);
 		if (f.params) c = withParams(c, root, get);
+		if (item.widget) c = widgets[item.widget]?.(item, root, c) ?? c;
 		if (item.when) {
 			const w = item.when;
 			const show = () => {
@@ -196,7 +203,7 @@ export function renderTab(tab, schema, state, vars = {}) {
 		const v = { ...vars, i, n: i + 1 };
 		const root = fill(g.root ?? '', v);
 		const sec = document.createElement('section');
-		sec.className = g.wide ? 'group wide' : 'group';
+		sec.className = 'group';
 		const head = document.createElement('div');
 		head.className = 'title';
 		const h = document.createElement('h2');
