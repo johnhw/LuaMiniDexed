@@ -76,12 +76,28 @@ const kept = createList(saved?.kept ?? [], { names: () => banks.voices().map(v =
 const perfs = createList(saved?.perfs ?? [{ label: demo.name, value: demo }]);
 const state = createState(saved?.edit ?? structuredClone(demo));
 
-// kept, a moment after each change
-let saving = null;
+// kept, a moment after each change. If the browser will not keep it (its
+// storage full), the header says so until it does: a reload would lose
+// what was not kept.
+let saving = null, failed = false;
+const unsaved = document.getElementById('unsaved');
+function store() {
+	try {
+		localStorage.setItem(Store, JSON.stringify({ version: StoreVersion, edit: state.root, kept, perfs, banks }));
+	} catch (e) {
+		unsaved.textContent = 'Not saved';
+		unsaved.title = `The browser did not keep the edit (${e.name}: its storage is likely full), so a reload would lose the changes since. Remove a loaded bank, or forget kept voices and performances, then change something; or export the performance.`;
+		unsaved.hidden = false;
+		if (!failed) alert(`The browser did not keep the edit: ${e.message}\n\nA reload would lose the changes from now on. Remove a loaded bank, or forget kept voices and performances; or export the performance.`);
+		failed = true;
+		return;
+	}
+	failed = false;
+	unsaved.hidden = true;
+}
 const save = () => {
 	clearTimeout(saving);
-	saving = setTimeout(() => localStorage.setItem(Store,
-		JSON.stringify({ version: StoreVersion, edit: state.root, kept, perfs, banks })), 300);
+	saving = setTimeout(store, 300);
 };
 state.watch('*', save);
 banks.watch(save);
@@ -256,12 +272,13 @@ async function importTG(t) {
 	setTree(state, root, tg);
 	state.end();
 }
-// unison: every TG a copy of this one, each detuned at random (the
+// unison: every TG a copy of this one, detuned evenly across the range,
+// at random (the
 // performance before is kept, and it is one undo step)
-const UnisonCents = 7;
+const UnisonCents = 12;
 function unisonFrom(t) {
 	const name = state.get(`tg.${t}.voice_data.name`) ?? 'its voice';
-	if (!confirm(`Unison: every TG (1 to ${TGs}) becomes a copy of TG ${t + 1} (${name}), each detuned at random by -${UnisonCents} to +${UnisonCents} cents.\n\nThe other TGs' settings and voices are replaced. The performance as it is now is kept in the performance list, and Undo puts it back.`)) return;
+	if (!confirm(`Unison: every TG (1 to ${TGs}) becomes a copy of TG ${t + 1} (${name}), detuned evenly across -${UnisonCents} to +${UnisonCents} cents, in a random order.\n\nThe other TGs' settings and voices are replaced. The performance as it is now is kept in the performance list, and Undo puts it back.`)) return;
 	perfs.keep(plain(state.root), state.root.name);
 	const copies = unison(plain(state.get(`tg.${t}`)), TGs, UnisonCents);
 	state.begin(`unison: TG ${t + 1}, ${name}`);
@@ -286,7 +303,7 @@ function tgBar(t) {
 			saveFile('tg', state.get(`tg.${t}`), `${name()} (TG ${t + 1})`)),
 		button('Export voice…', 'This TG\'s voice, as a DX7 single voice dump (.syx)', () =>
 			saveDX7([{ voice: state.get(`tg.${t}.voice_data`), what: '' }], name())),
-		button('Unison…', `Every TG a copy of this one, each detuned at random by -${UnisonCents} to +${UnisonCents} cents (asks first)`, () => unisonFrom(t)));
+		button('Unison…', `Every TG a copy of this one, detuned evenly across -${UnisonCents} to +${UnisonCents} cents, in a random order (asks first)`, () => unisonFrom(t)));
 	return bar;
 }
 
@@ -322,7 +339,7 @@ const keptVolume = Number(localStorage.getItem(VolumeStore) ?? 127);
 const play = createState({ volume: Number.isFinite(keptVolume) ? Math.max(0, Math.min(127, keptVolume)) : 127, mod_wheel: 0, bend: 0 }, { limit: 0 });
 const Bend = 8192;			// (a bend of 100%: midi.lua's 14 bits less 0x2000)
 const toBend = v => Math.round(v < 0 ? v * Bend / 100 : v * (Bend - 1) / 100);
-play.watch('volume', v => { sound.volume(v); localStorage.setItem(VolumeStore, String(v)); });
+play.watch('volume', v => { sound.volume(v); try { localStorage.setItem(VolumeStore, String(v)); } catch { /* (the edit's save says so) */ } });
 play.watch('mod_wheel', v => sound.control(target(), 'mod_wheel', v));
 play.watch('bend', v => sound.control(target(), 'pitch_bend', toBend(v)));
 sound.volume(play.get('volume'));

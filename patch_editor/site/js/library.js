@@ -18,8 +18,11 @@
 //                              not is set to undefined (its default); a
 //                              list the edit has not is made a list
 //   unison(tg, count, cents, random)   count copies of a TG's settings,
-//                              each detuned at random (detune: whole
-//                              cents, -cents..cents; random() 0..1, as
+//                              detuned across -cents..cents (whole
+//                              cents) by systematic sampling: evenly
+//                              spaced from a random start, so no two the
+//                              same (while count <= 2 * cents), in a
+//                              random order (random() 0..1, as
 //                              Math.random)
 //   labelFor(name, taken)      the label of a thing of that name, taken a
 //                              Set of the labels in use
@@ -76,12 +79,17 @@ export function setTree(state, path, value) {
 	for (const p of old.keys()) if (!now.has(p)) state.set(p, undefined);
 }
 
-export function unison(tg, count, cents = 7, random = Math.random) {
-	return Array.from({ length: count }, () => {
-		const copy = structuredClone(tg);
-		copy.detune = Math.min(cents, Math.floor(random() * (2 * cents + 1)) - cents);
-		return copy;
-	});
+export function unison(tg, count, cents = 12, random = Math.random) {
+	// systematic sampling: count even steps across the range, from a
+	// random start within the first, then dealt out in a random order
+	const step = 2 * cents / count, start = random();
+	const detunes = Array.from({ length: count }, (_, i) =>
+		Math.max(-cents, Math.min(cents, Math.round(-cents + (i + start) * step))) + 0);	// (+ 0: no -0)
+	for (let i = count - 1; i > 0; i--) {
+		const j = Math.floor(random() * (i + 1));
+		[detunes[i], detunes[j]] = [detunes[j], detunes[i]];
+	}
+	return detunes.map(detune => ({ ...structuredClone(tg), detune }));
 }
 
 export function labelFor(name, taken) {

@@ -106,17 +106,20 @@ test('reading a path makes nothing on the way', () => {
 	assert.deepEqual(s.root, { ops: [{}] });
 });
 
-test('unison: copies, each detuned within the range', () => {
+test('unison: copies, detuned evenly across the range, no two the same', () => {
 	const tg = { channel: 2, detune: 30, voice_data: { name: 'BRASS 1', ops: [{ level: 99 }] } };
-	let i = 0;
-	const ends = [0, 0.999999, 0.5];
-	const copies = unison(tg, 8, 7, () => ends[i++ % 3]);
-	assert.equal(copies.length, 8);
-	assert.deepEqual(copies.slice(0, 3).map(c => c.detune), [-7, 7, 0]);
-	for (const c of unison(tg, 50)) {
-		assert.ok(Number.isInteger(c.detune) && c.detune >= -7 && c.detune <= 7);
-		assert.deepEqual({ ...c, detune: 30 }, tg);
+	// a start at the top of the first step, no shuffle (each swap with
+	// itself): from -9 in steps of 3
+	const copies = unison(tg, 8, 12, () => 0.999999);
+	assert.deepEqual(copies.map(c => c.detune), [-9, -6, -3, 0, 3, 6, 9, 12]);
+	assert.deepEqual(unison(tg, 8, 12, () => 0).map(c => c.detune).sort((a, b) => a - b), [-12, -9, -6, -3, 0, 3, 6, 9]);
+	for (let k = 0; k < 50; k++) {
+		const d = unison(tg, 8).map(c => c.detune);
+		assert.equal(new Set(d).size, 8, `distinct: ${d}`);
+		assert.ok(d.every(x => Number.isInteger(x) && x >= -12 && x <= 12), `in range: ${d}`);
+		assert.ok(Math.max(...d) - Math.min(...d) >= 21, `spread: ${d}`);
 	}
+	for (const c of unison(tg, 3)) assert.deepEqual({ ...c, detune: 30 }, tg);
 	copies[0].voice_data.ops[0].level = 1;
 	assert.equal(tg.voice_data.ops[0].level, 99, 'copies, not the same objects');
 });

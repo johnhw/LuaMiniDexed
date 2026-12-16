@@ -15,6 +15,7 @@
 	header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; }
 	h1 { font-size: 16px; font-weight: 700; margin: 0; }
 	#status { color: var(--ink-dim); }
+	#unsaved { color: var(--bad); font-weight: 700; }
 	#keys { color: var(--ink-dim); align-self: center; white-space: nowrap; }
 	#sound.on { background: var(--slider-fill); }
 	.tools { margin-left: auto; display: flex; gap: var(--gap); }
@@ -87,6 +88,7 @@
 		<button id="bankexport" title="The TGs' voices, as a DX7 bank (.syx; INIT VOICE for the rest)">Export bank…</button>
 	</div>
 	<span id="status"></span>
+	<span id="unsaved" role="alert" hidden></span>
 	<div class="tools">
 		<span id="keys" title="The PC keyboard plays two octaves: Z to / and Q to ] the white keys, the rows above them the black; Left, Right octave; Down, Up velocity; Space sustain; Shift+Left, Shift+Right pitch bend; Shift+Down, Shift+Up mod wheel; Esc all notes off"></span>
 		<div id="play"></div>
