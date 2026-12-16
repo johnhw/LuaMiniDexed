@@ -17,7 +17,13 @@
 // banks loaded are kept in the browser with the edit.
 //
 // Each TG tab's label has mute (M) and solo (S): the session's, not the
-// edit's, so they are not undone and not kept. (Nothing plays yet: step 7.)
+// edit's, so they are not undone and not kept.
+//
+// It plays (sound.js, in an AudioWorklet: audio.js): the engine follows
+// the edit as it changes, and the PC keyboard plays (keys.js) on the MIDI
+// channel of the TG shown (of the last one shown, on the performance's
+// tab), so every TG on that channel plays, as on the Pi; a TG whose
+// channel is off plays alone. Esc: every note off.
 //
 //   Alt+1 .. Alt+8   a TG's tab; Alt+0: the performance's
 //   Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y   undo, redo
@@ -31,6 +37,9 @@ import { patchSelector, pickVoice } from './ui/patch.js';
 import { createBanks, createList, setTree } from './library.js';
 import { dx7 } from './dx7.js';
 import { perfFiles } from './perffile.js';
+import { startAudio } from './audio.js';
+import { createSound } from './sound.js';
+import { pcKeyboard } from './keys.js';
 
 const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs, banks }
 const StoreVersion = 1;
@@ -73,6 +82,32 @@ state.watch('*', save);
 banks.watch(save);
 kept.watch(save);
 perfs.watch(save);
+
+// ---- the sound: the engine follows the edit (a change at a time, or many
+// at once: one sync for them all)
+
+const audio = startAudio({ tgs: TGs });
+const sound = createSound({ schema, DX7, engine, call: audio.call, tgs: TGs });
+sound.sync(state.root);
+{
+	let queued = false;
+	state.watch('*', () => {
+		if (queued) return;
+		queued = true;
+		queueMicrotask(() => { queued = false; sound.sync(state.root); });
+	});
+	const button = document.getElementById('sound');
+	const shown = () => {
+		const on = audio.context.state === 'running';
+		button.textContent = on ? 'Sound on' : 'Sound off';
+		button.classList.toggle('on', on);
+	};
+	audio.context.addEventListener('statechange', shown);
+	button.addEventListener('click', () => (audio.context.state === 'running' ? audio.context.suspend() : audio.context.resume()));
+	audio.started.catch(e => { button.textContent = 'No sound'; button.disabled = true; button.title = e.message; });
+	shown();
+	document.getElementById('panic').addEventListener('click', () => sound.panic());
+}
 
 // ---- files: a JSON file of the editor's format, or a DX7 file; in and out
 
@@ -250,6 +285,24 @@ const nav = document.getElementById('tabs');
 const tabs = new Map();		// id -> { label, element (made when first shown), make }
 const session = { mute: new Set(), solo: new Set() };
 let shown = null;
+let played = 0;			// the TG whose channel the keyboard plays
+
+// the PC keyboard: on the channel of the TG shown (alone if it has none)
+const keysLabel = document.getElementById('keys');
+const target = () => {
+	const ch = state.get(`tg.${played}.channel`);
+	return typeof ch === 'number' ? { channel: ch } : ch === 'omni' ? { channel: 1 } : { tg: played };
+};
+function showKeys() {
+	const to = target();
+	keysLabel.textContent = `${keys.label()} · ${to.tg !== undefined ? `TG ${played + 1} alone` : `channel ${to.channel}`}`;
+}
+const keys = pcKeyboard({
+	down: (note, velocity) => { audio.resume(); sound.noteOn(target(), note, velocity); },
+	up: note => sound.noteOff({}, note),
+	changed: showKeys,
+});
+state.watch('*', (v, path) => { if (/^tg\.\d+\.channel$/.test(path)) showKeys(); });
 
 function addTab(id, make, label) {
 	tabs.set(id, { label, element: null, make });
@@ -269,6 +322,8 @@ function show(id) {
 		if (o.element) o.element.hidden = k !== id;
 	}
 	shown = id;
+	if (id.startsWith('tg')) played = +id.slice(2);
+	showKeys();
 }
 
 function mutesolo() {
@@ -279,6 +334,7 @@ function mutesolo() {
 		label.querySelector('.m').classList.toggle('lit', session.mute.has(t));
 		label.querySelector('.s').classList.toggle('lit', session.solo.has(t));
 	}
+	sound.silence([...Array(TGs).keys()].filter(t => session.mute.has(t) || (session.solo.size > 0 && !session.solo.has(t))));
 }
 
 for (let t = 0; t < TGs; t++) {
@@ -369,6 +425,7 @@ redo.addEventListener('click', () => reveal(state.redo()));
 document.addEventListener('keydown', e => {
 	if (e.target.tagName === 'INPUT') return;
 	const k = e.key.toLowerCase();
+	if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey) { keys.releaseAll(); sound.panic(); return; }
 	if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); reveal(e.shiftKey ? state.redo() : state.undo()); }
 	else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); reveal(state.redo()); }
 	else if (e.altKey && /^Digit[0-9]$/.test(e.code)) {
@@ -392,4 +449,4 @@ theme.addEventListener('click', () => {
 	theme.textContent = dark ? 'Light' : 'Dark';
 });
 refresh();
-window.editor = { state, schema, show, session, kept, perfs, banks };
+window.editor = { state, schema, show, session, kept, perfs, banks, sound, audio, keys };

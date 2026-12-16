@@ -12,6 +12,7 @@
 #include "fm_op_kernel.h"
 #include "fm_core.h"
 #include "dx7note.h"
+#include "curves.h"
 #include <emscripten/emscripten.h>
 #include <string.h>
 
@@ -222,6 +223,17 @@ EMSCRIPTEN_KEEPALIVE
 void ed_master_volume (float fVolume)
 {
 	s_pEngine->SetMasterVolume (fVolume);
+}
+
+// A curve's value at fTime (curves.cpp, as md_curve_eval: what
+// curves.eval and response.lua's tables use on the Pi): nPoints (1 to
+// CCurves::MaxPoints) times and values, nInterp 0 step, 1 linear, 2 cubic
+EMSCRIPTEN_KEEPALIVE
+float ed_curve_eval (unsigned nInterp, unsigned nPoints, const float *pTimes,
+		     const float *pValues, float fTime)
+{
+	if (nPoints < 1 || nPoints > CCurves::MaxPoints || nInterp >= CCurves::InterpUnknown) return 0.0f;
+	return CCurves::Evaluate (nInterp, false, nPoints, pTimes, pValues, fTime);
 }
 
 // The effects (src/core/effects.h): their table, their values, the route

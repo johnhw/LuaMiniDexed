@@ -423,7 +423,43 @@ site. Emscripten is the only build tool, and only for the engine.
    console ran every queued line in one pass, so a `perf export` sent
    after a `perf import` exported before the import was applied; it now
    stops after a line that leaves the performance busy.
-7. **Audio with the PC keyboard.** *Your feedback.*
+7. **Audio with the PC keyboard.** *Your feedback.* *Round 1 done:*
+   `site/js/sound.js` keeps the engine in step with the edit: after each
+   change (or many: one sync) it works out each part as the Pi does and
+   sends only what differs from what the engine was last sent:
+   - TG settings by `synth.lua`'s bindings: engine parameters by name,
+     delay in hundredths of a ms, note limits, controller responses;
+   - the voice: a few bytes written while notes play, more loaded;
+   - the operators' extension, and a table wave's table, from
+     `site/js/waves.js` (waves.lua's four formulas and its slot cache);
+   - the effects, by `fx.lua`'s `to_number`.
+
+   Notes go as `midi.lua` routes them: by channel, omni, the note
+   filter, the velocity range, the velocity response. Mute and solo
+   silence TGs.
+
+   The engine runs in an AudioWorklet (`worklet.js`, started by
+   `audio.js`; the page passes the wasm bytes, so no cross-origin
+   isolation is needed). The PC keyboard (`keys.js`) plays the A row and
+   the row above as a piano; Z and X change the octave, C and V the
+   velocity, Esc is all notes off. It plays on the channel of the TG
+   shown, and a TG whose channel is off plays alone. The header has
+   Sound on/off and Notes off.
+
+   Response curves use the engine's own curves (`ed_curve_eval`, new;
+   the named shapes' points are now in `schema.json`, and the wave
+   parameters' slots too).
+
+   Tests: `sound.test.mjs`. It checks what each change sends, the shared
+   tables, the routing, mute, and that the demo sounds. The harmonics
+   are checked against waves.lua's (the vectors) and the responses
+   against the real Pi's (`vectors/responses.json`). In headless
+   Chromium, the worklet starts, a key sounds, mute silences it, a live
+   edit reaches the engine, and typing in a text box plays nothing.
+
+   Not yet: sustain and the other controllers from the keyboard, the
+   modulation matrix, the performance's own settings (tempo, MIDI thru:
+   nothing to hear), a master volume.
 8. **The rest,** each reviewed:
    - Web MIDI;
    - the MIDI file player;

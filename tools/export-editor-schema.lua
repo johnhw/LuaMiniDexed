@@ -5,7 +5,11 @@
 --
 --   voice, op     a voice's fields and an operator's (voices.lua's rows,
 --                 as patch.lua's tables have them), the extension's too
---   waves         the operators' waves and their parameters (waves.lua)
+--   waves         the operators' waves and their parameters (waves.lua;
+--                 slot: the extension byte, p1 or p2, a parameter is kept in)
+--   responses     the named responses (response.lua): their points and
+--                 interpolation, which the editor makes into 128 values
+--                 with the engine's curves (as response.lua does)
 --   tg            a TG's settings (perffile.lua's tg_schema)
 --   performance   the performance's own (perffile.lua's extra_schema)
 --
@@ -30,8 +34,8 @@ package.preload.lfs = function() return {} end		-- (unused here)
 package.preload.native = function()
 	return setmetatable({}, { __index = function() return function() return 0 end end })
 end
--- response.lua is read for its shapes' names only: what it builds as it
--- loads (point tables, through curves.lua and hooks.lua, which need the
+-- response.lua is read for its shapes (names and points) only: what it
+-- builds from them (through curves.lua and hooks.lua, which need the
 -- engine) is not used
 package.preload.curves = function()
 	return { Interp = { step = true, linear = true, cubic = true }, MaxPoints = 64,
@@ -124,10 +128,20 @@ local wave_list = {}
 for _, w in ipairs(waves.List) do
 	local params = {}
 	for i, p in ipairs(w.params) do
-		params[i] = { path = p.name, label = p.label, type = "number", min = p.min or 0, max = p.max,
+		params[i] = { path = p.name, label = p.label, type = "number", min = p.min or 0, max = p.max, slot = p.slot,
 			      default = p.default }
 	end
 	wave_list[#wave_list + 1] = { name = w.name, label = w.label, id = w.id, params = params }
+end
+
+local responses = {}
+for _, name in ipairs(response.Shapes) do
+	local n = response.Named[name]
+	if n then
+		local points = {}
+		for i, p in ipairs(n) do points[i] = { p[1], p[2] } end
+		responses[#responses + 1] = { name = name, interp = n.interp, points = points }
+	end
 end
 
 -- perffile's rows: { path, kind, default, min = , max = , choices = , doc = }
@@ -162,6 +176,7 @@ io.write('  "generated": "tools/export-editor-schema.lua: do not edit",\n')
 section("voice", voice)
 section("op", op)
 section("waves", wave_list)
+section("responses", responses)
 section("tg", tg)
 section("performance", performance, true)
 io.write("}\n")

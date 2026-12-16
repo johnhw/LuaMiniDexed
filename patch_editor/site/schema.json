@@ -62,14 +62,19 @@
     {"id": 5, "label": "W6", "name": "W6", "params": []},
     {"id": 6, "label": "W7", "name": "W7", "params": []},
     {"id": 7, "label": "W8", "name": "W8", "params": []},
-    {"id": 8, "label": "Even", "name": "even", "params": [{"default": 99, "label": "Amount", "max": 99, "min": 0, "path": "amount", "type": "number"}]},
-    {"id": 9, "label": "Odd", "name": "odd", "params": [{"default": 99, "label": "Amount", "max": 99, "min": 0, "path": "amount", "type": "number"}]},
-    {"id": 10, "label": "Rich", "name": "rich", "params": [{"default": 99, "label": "Amount", "max": 99, "min": 0, "path": "amount", "type": "number"}]},
-    {"id": 11, "label": "Noise", "name": "noise", "params": [{"default": 99, "label": "Amount", "max": 99, "min": 0, "path": "amount", "type": "number"}, {"default": 30, "label": "Width", "max": 99, "min": 0, "path": "width", "type": "number"}]},
-    {"id": 16, "label": "All", "name": "all", "params": [{"default": 50, "label": "Slope", "max": 99, "min": 0, "path": "slope", "type": "number"}, {"default": 8, "label": "Count", "max": 16, "min": 1, "path": "count", "type": "number"}]},
-    {"id": 17, "label": "Odd Ser", "name": "odds", "params": [{"default": 50, "label": "Slope", "max": 99, "min": 0, "path": "slope", "type": "number"}, {"default": 8, "label": "Count", "max": 16, "min": 1, "path": "count", "type": "number"}]},
-    {"id": 18, "label": "Even Ser", "name": "evens", "params": [{"default": 50, "label": "Slope", "max": 99, "min": 0, "path": "slope", "type": "number"}, {"default": 8, "label": "Count", "max": 16, "min": 1, "path": "count", "type": "number"}]},
-    {"id": 19, "label": "Res", "name": "res", "params": [{"default": 4, "label": "Centre", "max": 16, "min": 1, "path": "centre", "type": "number"}, {"default": 20, "label": "Width", "max": 99, "min": 1, "path": "width", "type": "number"}]}
+    {"id": 8, "label": "Even", "name": "even", "params": [{"default": 99, "label": "Amount", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}]},
+    {"id": 9, "label": "Odd", "name": "odd", "params": [{"default": 99, "label": "Amount", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}]},
+    {"id": 10, "label": "Rich", "name": "rich", "params": [{"default": 99, "label": "Amount", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}]},
+    {"id": 11, "label": "Noise", "name": "noise", "params": [{"default": 99, "label": "Amount", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}, {"default": 30, "label": "Width", "max": 99, "min": 0, "path": "width", "slot": 2, "type": "number"}]},
+    {"id": 16, "label": "All", "name": "all", "params": [{"default": 50, "label": "Slope", "max": 99, "min": 0, "path": "slope", "slot": 1, "type": "number"}, {"default": 8, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
+    {"id": 17, "label": "Odd Ser", "name": "odds", "params": [{"default": 50, "label": "Slope", "max": 99, "min": 0, "path": "slope", "slot": 1, "type": "number"}, {"default": 8, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
+    {"id": 18, "label": "Even Ser", "name": "evens", "params": [{"default": 50, "label": "Slope", "max": 99, "min": 0, "path": "slope", "slot": 1, "type": "number"}, {"default": 8, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
+    {"id": 19, "label": "Res", "name": "res", "params": [{"default": 4, "label": "Centre", "max": 16, "min": 1, "path": "centre", "slot": 1, "type": "number"}, {"default": 20, "label": "Width", "max": 99, "min": 1, "path": "width", "slot": 2, "type": "number"}]}
+  ],
+  "responses": [
+    {"interp": "cubic", "name": "soft", "points": [[0, 0], [16, 36], [32, 55], [64, 83], [96, 107], [127, 127]]},
+    {"interp": "cubic", "name": "hard", "points": [[0, 0], [16, 4], [32, 12], [64, 39], [96, 79], [127, 127]]},
+    {"interp": "cubic", "name": "s-curve", "points": [[0, 0], [16, 6], [32, 20], [64, 64], [95, 107], [111, 121], [127, 127]]}
   ],
   "tg": [
     {"default": 1, "doc": "voice bank (the number its file name starts with)", "max": 16384, "min": 1, "path": "bank", "type": "number"},
