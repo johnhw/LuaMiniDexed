@@ -2,9 +2,10 @@
 //
 //   drag            change it (Shift: finer, Ctrl: in coarse steps)
 //   click           type a value (expr.js: "64", "+5", "*2", "2.5k")
-//                   a choice: a menu; two choices: the other one
+//                   a choice: that one, or a menu if they are not shown
 //   double-click    the default
-//   wheel, arrows   a step (Ctrl: 10); Home, End: the ends
+//   Ctrl+wheel      a step (Ctrl+Shift: 10)
+//   arrows          a step (Ctrl: 10); Home, End: the ends
 //   Backspace       the default
 //   a digit         start typing; Tab, when typing, goes on to the next
 //
@@ -22,13 +23,18 @@
 //   choices          names of the values 0, 1, ...; then store says what
 //                    the state holds: "index" (default), "name" or "bool"
 //   format           a named way to show it: "pan" (L 20, C, R 20)
-//   expand           choices: each is shown, as a button
+//   expand           choices: each shown, as a button (true), or a menu
+//                    (false); unset, each is shown if they fit (Shown)
 //   hint             more, for its tooltip
 
 import { parse } from './expr.js';
 
 const Continuous = 64;		// steps from which a range slides freely
 const Coarse = 10;		// steps a Ctrl step takes
+
+// choices shown as buttons, not a menu, if there are no more than Count
+// and their names, together, have no more than Letters letters
+const Shown = { Count: 8, Letters: 24 };
 
 const Formats = {
 	pan: v => v === 64 ? 'C' : v < 64 ? `L ${64 - v}` : `R ${v - 64}`,
@@ -59,6 +65,8 @@ export function slider(spec, state, path) {
 	const continuous = !choices && steps >= Continuous;
 	const signed = !choices && min < 0 && max > 0;
 	const def = spec.default ?? min;
+	const expand = !!choices && (spec.expand ?? (choices.length <= Shown.Count
+		&& choices.reduce((n, c) => n + String(c).length, 0) <= Shown.Letters));
 
 	// the state's value to and from a number in min..max
 	const toNumber = v => !choices || store === 'index' ? v
@@ -100,7 +108,7 @@ export function slider(spec, state, path) {
 	// ---- the element ----
 	const el = document.createElement('div');
 	el.className = 'slider' + (choices ? ' choice' : '') + (continuous ? '' : ' detents')
-		+ (spec.expand && choices ? ' expand' : '');
+		+ (expand ? ' expand' : '');
 	el.tabIndex = 0;
 	el.setAttribute('role', 'slider');
 	el.setAttribute('aria-label', spec.label);
@@ -121,7 +129,7 @@ export function slider(spec, state, path) {
 	el.append(fill);
 
 	let cells = [];
-	if (spec.expand && choices) {
+	if (expand) {
 		// each choice a button, the chosen one filled
 		const row = document.createElement('div');
 		row.className = 'cells';
@@ -150,6 +158,13 @@ export function slider(spec, state, path) {
 		}
 		el.append(label, value);
 	}
+	if (signed) {
+		// where 0 is
+		const zero = document.createElement('div');
+		zero.className = 'zero';
+		zero.style.left = `${100 * toT(0)}%`;
+		el.append(zero);
+	}
 
 	const number = () => toNumber(state.get(path));
 	const set = n => state.set(path, fromNumber(quantise(n)));
@@ -157,7 +172,7 @@ export function slider(spec, state, path) {
 	function show() {
 		const n = number();
 		const t = toT(n);
-		if (spec.expand && choices) {
+		if (expand) {
 			fill.style.width = '0';
 		} else if (choices) {
 			// the chosen choice's cell
@@ -206,7 +221,7 @@ export function slider(spec, state, path) {
 		el.focus();
 		el.setPointerCapture(e.pointerId);
 		drag = { x0: e.clientX, x: e.clientX, moved: false, t: toT(number()), acc: 0, i: index(number()) };
-		if (spec.expand && choices) {
+		if (expand) {
 			const c = e.target.closest('.cell');
 			if (c) drag.cell = +c.dataset.i;
 		}
@@ -259,6 +274,7 @@ export function slider(spec, state, path) {
 	function click(d) {
 		if (choices && d.cell !== undefined) return to(d.cell);
 		if (choices && max === 1) return to(1 - number());
+		if (expand) return;
 		if (choices) return menu();
 		// typing waits for a double-click's second click
 		clearTimeout(clickTimer);
@@ -274,12 +290,13 @@ export function slider(spec, state, path) {
 	// ---- the wheel: a step a notch (a touchpad's small moves add up) ----
 	let wheel = 0;
 	el.addEventListener('wheel', e => {
-		if (el.classList.contains('editing')) return;
+		// (without Ctrl, the wheel scrolls the page)
+		if (!e.ctrlKey || el.classList.contains('editing')) return;
 		e.preventDefault();
 		const d = e.deltaY || e.deltaX;
 		wheel -= e.deltaMode === 0 ? d : d * 50;
 		if (Math.abs(wheel) >= 50) {
-			stepBy(Math.sign(wheel) * (e.ctrlKey ? Coarse : 1));
+			stepBy(Math.sign(wheel) * (e.shiftKey ? Coarse : 1));
 			wheel = 0;
 		}
 	}, { passive: false });

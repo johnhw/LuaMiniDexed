@@ -56,6 +56,17 @@ worst it lands in an "Other" group until the layout places it.
   - double-click restores the default;
   - a range of 64 or more steps slides as if continuous; a smaller one
     steps by detents.
+
+  Decided at mock-up 1 (16 December 2026):
+  - choices are shown, each as a button, when there are up to 8 and
+    their names are short; otherwise a menu. Off and on are choices like
+    any other ("Freeze | off | on");
+  - the wheel needs Ctrl, so that it alone scrolls the page;
+  - the pointer stays visible while dragging;
+  - a mark at the left edge shows a value off its default;
+  - a signed value has a mark at 0;
+  - the drag's sensitivity (the whole range over the slider's width) and
+    the 22 px rows stay.
 - **Custom widgets**, the only UI logic written by hand, each a small module
   that the layout names:
   - the algorithm diagram (the 32 algorithms as data: a table of

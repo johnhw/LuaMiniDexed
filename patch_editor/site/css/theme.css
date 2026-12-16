@@ -24,6 +24,7 @@
 	--slider-fill: #bcbcbc;
 	--slider-fill-drag: #8f8f8f;
 	--slider-tick: rgba(0, 0, 0, 0.13);
+	--slider-zero: rgba(0, 0, 0, 0.45);	/* 0, on a signed value */
 	--slider-changed: #161616;	/* the mark on a value off its default */
 	--slider-edit: #ffffff;
 	--focus: #161616;
@@ -47,6 +48,7 @@
 	--slider-fill: #505050;
 	--slider-fill-drag: #6e6e6e;
 	--slider-tick: rgba(255, 255, 255, 0.10);
+	--slider-zero: rgba(255, 255, 255, 0.45);
 	--slider-changed: #ececec;
 	--slider-edit: #0c0c0c;
 	--focus: #ececec;

@@ -52,6 +52,17 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* 0, on a signed value */
+.slider .zero {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 2px;
+	margin-left: -1px;
+	background: var(--slider-zero);
+	pointer-events: none;
+}
+
 /* A value off its default: a mark at the left edge */
 .slider.changed::before {
 	content: "";

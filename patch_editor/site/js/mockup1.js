@@ -44,24 +44,24 @@ const Groups = [
 	},
 	{
 		title: 'Choices',
-		note: 'A menu, or every choice shown.',
+		note: 'Each shown, if up to 8 fit; else a menu.',
 		items: [
 			{ path: 'voice.lfo.wave', label: 'LFO wave', choices: ['triangle', 'saw_down', 'saw_up', 'square', 'sine', 'sample_hold'],
 			  store: 'name', default: 'triangle' },
-			{ path: 'op.left_curve', label: 'Left curve', choices: ['-lin', '-exp', '+exp', '+lin'], store: 'name', default: '-lin' },
-			{ path: 'op.right_curve', label: 'Right curve', choices: ['-lin', '-exp', '+exp', '+lin'], store: 'name', default: '-lin',
-			  expand: true, hint: 'The same kind of value, each choice shown' },
+			{ path: 'op.left_curve', label: 'Left curve', choices: ['-lin', '-exp', '+exp', '+lin'], store: 'name', default: '-lin',
+			  expand: false, hint: 'The same kind of value, as a menu (expand: false)' },
+			{ path: 'op.right_curve', label: 'Right curve', choices: ['-lin', '-exp', '+exp', '+lin'], store: 'name', default: '-lin' },
 			{ path: 'reverb.type', label: 'Reverb', choices: ['plate', 'dattorro'], default: 0 },
-			{ path: 'op.mode', label: 'Oscillator', choices: ['ratio', 'fixed'], store: 'name', default: 'ratio', expand: true },
+			{ path: 'op.mode', label: 'Oscillator', choices: ['ratio', 'fixed'], store: 'name', default: 'ratio' },
 		],
 	},
 	{
 		title: 'Switches',
-		note: 'Two choices, off and on: a click swaps them.',
+		note: 'Off and on: choices like any other.',
 		items: [
 			{ path: 'voice.lfo.sync', label: 'LFO key sync', choices: ['off', 'on'], store: 'bool', default: true },
 			{ path: 'dattorro.freeze', label: 'Freeze', choices: ['off', 'on'], default: 0 },
-			{ path: 'op.on', label: 'Operator on', choices: ['off', 'on'], store: 'bool', default: true, expand: true },
+			{ path: 'op.on', label: 'Operator on', choices: ['off', 'on'], store: 'bool', default: true },
 		],
 	},
 	{
