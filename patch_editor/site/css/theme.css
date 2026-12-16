@@ -1,0 +1,60 @@
+/* The editor's look: every colour, font and size, in one place. A theme
+   is these properties set again: see [data-theme="dark"] below. */
+
+@font-face {
+	font-family: "Comfortaa";
+	src: url("../fonts/Comfortaa.ttf") format("truetype");
+	font-weight: 300 700;
+	font-display: swap;
+}
+
+:root {
+	--font: "Comfortaa", system-ui, sans-serif;
+	--font-size: 13px;
+	--font-weight: 500;
+
+	--page: #f2f2f2;		/* behind everything */
+	--panel: #ffffff;		/* a group's ground */
+	--ink: #161616;			/* text */
+	--ink-dim: #6e6e6e;		/* labels, notes */
+	--line: #d6d6d6;		/* borders */
+
+	--slider-ground: #e6e6e6;
+	--slider-hover: #dddddd;
+	--slider-fill: #bcbcbc;
+	--slider-fill-drag: #8f8f8f;
+	--slider-tick: rgba(0, 0, 0, 0.13);
+	--slider-changed: #161616;	/* the mark on a value off its default */
+	--slider-edit: #ffffff;
+	--focus: #161616;
+	--bad: #b00020;
+
+	--slider-height: 22px;
+	--radius: 4px;
+	--gap: 6px;
+	--pad: 14px;
+}
+
+[data-theme="dark"] {
+	--page: #141414;
+	--panel: #1d1d1d;
+	--ink: #ececec;
+	--ink-dim: #8c8c8c;
+	--line: #2e2e2e;
+
+	--slider-ground: #2c2c2c;
+	--slider-hover: #343434;
+	--slider-fill: #505050;
+	--slider-fill-drag: #6e6e6e;
+	--slider-tick: rgba(255, 255, 255, 0.10);
+	--slider-changed: #ececec;
+	--slider-edit: #0c0c0c;
+	--focus: #ececec;
+	--bad: #ff6b81;
+}
+
+html {
+	background: var(--page);
+	color: var(--ink);
+	font: var(--font-weight) var(--font-size) / 1.4 var(--font);
+}

@@ -1,0 +1,165 @@
+/* The slider (js/ui/slider.js), the text field and the choices' menu.
+   Colours and sizes are theme.css's. */
+
+.slider {
+	position: relative;
+	height: var(--slider-height);
+	border-radius: var(--radius);
+	background: var(--slider-ground);
+	overflow: hidden;
+	cursor: ew-resize;
+	user-select: none;
+	touch-action: none;
+	outline: none;
+}
+.slider:hover { background: var(--slider-hover); }
+.slider:focus-visible, .slider.editing, .slider.menuopen {
+	box-shadow: 0 0 0 1.5px var(--focus);
+}
+
+.slider .fill {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	background: var(--slider-fill);
+	pointer-events: none;
+}
+.slider.dragging .fill { background: var(--slider-fill-drag); }
+
+.slider .ticks i {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 1px;
+	background: var(--slider-tick);
+}
+
+.slider .label, .slider .value {
+	position: absolute;
+	top: 0;
+	line-height: var(--slider-height);
+	white-space: nowrap;
+	pointer-events: none;
+}
+.slider .label {
+	left: 8px;
+	right: 40%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.slider .value {
+	right: 8px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* A value off its default: a mark at the left edge */
+.slider.changed::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 3px;
+	background: var(--slider-changed);
+	z-index: 1;
+}
+
+.slider.choice { cursor: pointer; }
+.slider.choice .value::after {
+	content: " \25BE";		/* ▾: a menu */
+	color: var(--ink-dim);
+}
+
+/* Choices shown as buttons */
+.slider.expand { cursor: pointer; }
+.slider.expand .cells {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 40%;
+	right: 0;
+	display: flex;
+}
+.slider.expand .cell {
+	flex: 1;
+	text-align: center;
+	line-height: var(--slider-height);
+	border-left: 1px solid var(--slider-tick);
+	overflow: hidden;
+	white-space: nowrap;
+}
+.slider.expand .cell.on { background: var(--slider-fill); }
+
+/* Typing a value */
+.slider.editing { background: var(--slider-edit); cursor: text; }
+.slider.editing .fill, .slider.editing .ticks,
+.slider.editing .label, .slider.editing .value { visibility: hidden; }
+.slider .edit {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	padding: 0 8px;
+	border: none;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	text-align: center;
+	outline: none;
+}
+.slider .edit.bad { color: var(--bad); animation: shake 0.25s; }
+@keyframes shake {
+	25% { transform: translateX(-4px); }
+	75% { transform: translateX(4px); }
+}
+
+/* The choices' menu */
+.menu {
+	position: absolute;
+	z-index: 10;
+	margin: 0;
+	padding: 3px;
+	list-style: none;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+	outline: none;
+	max-height: 60vh;
+	overflow-y: auto;
+}
+.menu li {
+	padding: 3px 10px;
+	border-radius: calc(var(--radius) - 1px);
+	cursor: pointer;
+	white-space: nowrap;
+}
+.menu li.on { font-weight: 700; }
+.menu li.hi { background: var(--slider-ground); }
+
+/* A text field */
+.field {
+	position: relative;
+	display: block;
+	height: var(--slider-height);
+}
+.field .label {
+	position: absolute;
+	left: 8px;
+	line-height: var(--slider-height);
+	color: var(--ink-dim);
+	pointer-events: none;
+}
+.field input {
+	width: 100%;
+	height: 100%;
+	box-sizing: border-box;
+	padding: 0 8px 0 40%;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--slider-edit);
+	color: var(--ink);
+	font: inherit;
+	letter-spacing: 0.08em;
+	outline: none;
+}
+.field input:focus { border-color: var(--focus); }
