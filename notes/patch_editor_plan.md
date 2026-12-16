@@ -459,9 +459,22 @@ site. Emscripten is the only build tool, and only for the engine.
    Chromium, the worklet starts, a key sounds, mute silences it, a live
    edit reaches the engine, and typing in a text box plays nothing.
 
-   Not yet: sustain and the other controllers from the keyboard, the
-   modulation matrix, the performance's own settings (tempo, MIDI thru:
-   nothing to hear), a master volume.
+   *Round 2 done:* the controllers and the master volume. Space is the
+   sustain pedal; the header has Volume (the Pi's master volume, 0-127,
+   the gain its square, kept by the browser), Mod (the mod wheel) and Bend
+   (springs back when let go); Shift+Left and Shift+Right bend while held,
+   Shift+Down and Shift+Up step the mod wheel. A controller goes where a
+   note goes (muted TGs too, as on the Pi), to a TG a note goes to later,
+   and back at rest to every TG that had it (a pedal let go after another
+   TG was shown); `ed_panic` (Esc, Notes off) puts them at rest, in the
+   header too. Tests: what each control sends, a sustained note still
+   sounding after its key is let go, the volume's square law; in headless
+   Chromium, the pedal, the volume (64: 0.25 of 127), the keys, the bend
+   slider springing back, the volume after a reload.
+
+   Not done, by decision or with nothing to hear: the modulation matrix,
+   the performance's own settings (tempo, MIDI thru), foot, breath and
+   aftertouch from the PC (Web MIDI, step 8, brings them).
 8. **The rest,** each reviewed:
    - Web MIDI;
    - the MIDI file player;

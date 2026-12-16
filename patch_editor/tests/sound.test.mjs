@@ -205,3 +205,66 @@ test('routing: channel, omni, off, note filter, velocity range', async () => {
 	r.sound.noteOff({}, 61);
 	assert.deepEqual(r.calls('ed_keyup').map(c => c[1]), [0, 1, 2, 3], 'off to where the note on went');
 });
+
+test('controllers: sustain, mod wheel, pitch bend; the master volume', async () => {
+	const r = await rig();
+	const edit = demo();
+	for (const tg of edit.tg) tg.channel = 'off';
+	Object.assign(edit.tg[0], { channel: 3 });
+	Object.assign(edit.tg[1], { channel: 'omni' });
+	r.sound.sync(edit);
+	r.sound.silence([1]);
+	const control = name => { for (let i = 0; ; i++) if (M.UTF8ToString(M._ed_control_name(i)) === name) return i; };
+	const sustain = control('sustain'), wheel = control('mod_wheel'), refresh = control('refresh');
+	r.log.length = 0;
+	r.sound.control({ channel: 3 }, 'sustain', 1);
+	assert.deepEqual(r.log, [['ed_control', 0, sustain, 1], ['ed_control', 1, sustain, 1]], 'muted TGs too');
+	r.log.length = 0;
+	r.sound.noteOn({ tg: 6 }, 60, 100);
+	assert.deepEqual(r.log, [['ed_control', 6, sustain, 1], ['ed_keydown', 6, 60, 100]], 'a TG played later has it');
+	r.log.length = 0;
+	r.sound.control({ channel: 3 }, 'sustain', 0);
+	assert.deepEqual(r.calls('ed_control').map(c => c[1]), [0, 1, 6], 'let go everywhere it was held');
+	r.log.length = 0;
+	r.sound.control({ channel: 3 }, 'mod_wheel', 200);
+	assert.deepEqual(r.log, [['ed_control', 0, wheel, 127], ['ed_control', 0, refresh, 0],
+		['ed_control', 1, wheel, 127], ['ed_control', 1, refresh, 0]]);
+	r.log.length = 0;
+	r.sound.control({ channel: 3 }, 'pitch_bend', -8192);
+	assert.deepEqual(r.log, [['ed_tg_param', 0, param('pitch_bend'), -8192], ['ed_tg_param', 1, param('pitch_bend'), -8192]]);
+	r.sound.panic();
+	r.log.length = 0;
+	r.sound.control({ channel: 3 }, 'pitch_bend', 0);
+	r.sound.control({ channel: 3 }, 'mod_wheel', 0);
+	assert.deepEqual(r.log, [], 'panic put them at rest');
+
+	// sustained, a note let go still sounds
+	const after = async held => {
+		const s = await rig();
+		s.sound.sync(edit);
+		s.sound.control({ channel: 3 }, 'sustain', held);
+		s.sound.noteOn({ channel: 3 }, 60, 100);
+		s.render(40);
+		s.sound.noteOff({}, 60);
+		s.render(400);
+		return s.render(20);
+	};
+	const held = await after(1), free = await after(0);
+	assert.ok(held > 0.01 && held > 4 * free, `sustained ${held}, let go ${free}`);
+
+	// the master volume: the Pi's 0-127, its gain the square
+	const loud = async v => {
+		const s = await rig();
+		s.sound.sync(edit);
+		s.sound.volume(v);
+		s.render(2);			// (a chunk ramps to it)
+		s.sound.noteOn({ channel: 3 }, 60, 100);
+		return s.render(40);
+	};
+	r.log.length = 0;
+	r.sound.volume(64);
+	assert.deepEqual(r.log, [['ed_master_volume', 64 / 127]]);
+	const full = await loud(127), half = await loud(64);
+	assert.ok(Math.abs(half / full - (64 / 127) ** 2) < 0.02, `${half} / ${full}`);
+	assert.equal(await loud(0), 0);
+});

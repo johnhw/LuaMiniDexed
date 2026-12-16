@@ -23,7 +23,10 @@
 // the edit as it changes, and the PC keyboard plays (keys.js) on the MIDI
 // channel of the TG shown (of the last one shown, on the performance's
 // tab), so every TG on that channel plays, as on the Pi; a TG whose
-// channel is off plays alone. Esc: every note off.
+// channel is off plays alone. Space is the sustain pedal; the header has
+// the master volume (as the Pi's, kept by the browser), the mod wheel and
+// the pitch bend (it springs back), from the keyboard too. Esc: every note
+// off, the controllers at rest.
 //
 //   Alt+1 .. Alt+8   a TG's tab; Alt+0: the performance's
 //   Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y   undo, redo
@@ -40,8 +43,10 @@ import { perfFiles } from './perffile.js';
 import { startAudio } from './audio.js';
 import { createSound } from './sound.js';
 import { pcKeyboard } from './keys.js';
+import { slider } from './ui/slider.js';
 
 const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs, banks }
+const VolumeStore = 'minidexed-editor-volume';	// the master volume (the page's, not the edit's)
 const StoreVersion = 1;
 const TGs = 8;
 
@@ -106,7 +111,7 @@ sound.sync(state.root);
 	button.addEventListener('click', () => (audio.context.state === 'running' ? audio.context.suspend() : audio.context.resume()));
 	audio.started.catch(e => { button.textContent = 'No sound'; button.disabled = true; button.title = e.message; });
 	shown();
-	document.getElementById('panic').addEventListener('click', () => sound.panic());
+	document.getElementById('panic').addEventListener('click', () => panic());
 }
 
 // ---- files: a JSON file of the editor's format, or a DX7 file; in and out
@@ -297,11 +302,46 @@ function showKeys() {
 	const to = target();
 	keysLabel.textContent = `${keys.label()} · ${to.tg !== undefined ? `TG ${played + 1} alone` : `channel ${to.channel}`}`;
 }
+// what is played with the notes: the master volume, the mod wheel and the
+// pitch bend (a state of their own, not the edit's: no undo, not saved but
+// the volume); the bend springs back when let go
+const keptVolume = Number(localStorage.getItem(VolumeStore) ?? 127);
+const play = createState({ volume: Number.isFinite(keptVolume) ? Math.max(0, Math.min(127, keptVolume)) : 127, mod_wheel: 0, bend: 0 }, { limit: 0 });
+const Bend = 8192;			// (a bend of 100%: midi.lua's 14 bits less 0x2000)
+const toBend = v => Math.round(v < 0 ? v * Bend / 100 : v * (Bend - 1) / 100);
+play.watch('volume', v => { sound.volume(v); localStorage.setItem(VolumeStore, String(v)); });
+play.watch('mod_wheel', v => sound.control(target(), 'mod_wheel', v));
+play.watch('bend', v => sound.control(target(), 'pitch_bend', toBend(v)));
+sound.volume(play.get('volume'));
+{
+	const box = document.getElementById('play');
+	const percent = v => (v > 0 ? '+' : '') + v + '%';
+	const bend = slider({ label: 'Bend', min: -100, max: 100, default: 0, format: percent,
+		hint: 'The pitch bend, back to the middle when let go (Shift+Left, Shift+Right, held); its range is the TG\'s pitch bend range' }, play, 'bend');
+	const back = () => { if (play.get('bend') !== 0) play.set('bend', 0); };
+	bend.addEventListener('pointerup', back);
+	bend.addEventListener('lostpointercapture', back);
+	box.append(
+		slider({ label: 'Volume', min: 0, max: 127, default: 127,
+			hint: 'The master volume, as the Pi\'s (the gain is its square: 64 is -12 dB); this browser keeps it' }, play, 'volume'),
+		slider({ label: 'Mod', min: 0, max: 127, default: 0, hint: 'The mod wheel (Shift+Down, Shift+Up)' }, play, 'mod_wheel'),
+		bend);
+}
 const keys = pcKeyboard({
 	down: (note, velocity) => { audio.resume(); sound.noteOn(target(), note, velocity); },
 	up: note => sound.noteOff({}, note),
 	changed: showKeys,
+	sustain: on => sound.control(target(), 'sustain', on ? 1 : 0),
+	bend: d => play.set('bend', 100 * d),
+	mod: d => play.set('mod_wheel', Math.max(0, Math.min(127, play.get('mod_wheel') + 16 * d))),
 });
+// panic: the controllers at rest, as the engine has them
+function panic() {
+	keys.releaseAll();
+	sound.panic();
+	play.set('mod_wheel', 0);
+	play.set('bend', 0);
+}
 state.watch('*', (v, path) => { if (/^tg\.\d+\.channel$/.test(path)) showKeys(); });
 
 function addTab(id, make, label) {
@@ -425,7 +465,7 @@ redo.addEventListener('click', () => reveal(state.redo()));
 document.addEventListener('keydown', e => {
 	if (e.target.tagName === 'INPUT') return;
 	const k = e.key.toLowerCase();
-	if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey) { keys.releaseAll(); sound.panic(); return; }
+	if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey) { panic(); return; }
 	if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); reveal(e.shiftKey ? state.redo() : state.undo()); }
 	else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); reveal(state.redo()); }
 	else if (e.altKey && /^Digit[0-9]$/.test(e.code)) {
@@ -449,4 +489,4 @@ theme.addEventListener('click', () => {
 	theme.textContent = dark ? 'Light' : 'Dark';
 });
 refresh();
-window.editor = { state, schema, show, session, kept, perfs, banks, sound, audio, keys };
+window.editor = { state, schema, show, session, kept, perfs, banks, sound, audio, keys, play };

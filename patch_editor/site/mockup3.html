@@ -18,6 +18,8 @@
 	#keys { color: var(--ink-dim); align-self: center; white-space: nowrap; }
 	#sound.on { background: var(--slider-fill); }
 	.tools { margin-left: auto; display: flex; gap: var(--gap); }
+	#play { display: flex; gap: var(--gap); }
+	#play .slider { width: 104px; }
 	button {
 		height: var(--slider-height);
 		padding: 0 14px;
@@ -86,9 +88,10 @@
 	</div>
 	<span id="status"></span>
 	<div class="tools">
-		<span id="keys" title="The PC keyboard plays two octaves: Z to / and Q to ] the white keys, the rows above them the black; Left, Right octave; Down, Up velocity; Esc all notes off"></span>
+		<span id="keys" title="The PC keyboard plays two octaves: Z to / and Q to ] the white keys, the rows above them the black; Left, Right octave; Down, Up velocity; Space sustain; Shift+Left, Shift+Right pitch bend; Shift+Down, Shift+Up mod wheel; Esc all notes off"></span>
+		<div id="play"></div>
 		<button id="sound" title="Start the sound (a browser starts it after a click or a key)">Sound off</button>
-		<button id="panic" title="Every note off, the controllers at rest (Esc)">Notes off</button>
+		<button id="panic" title="Every note off, the sustain, mod wheel and bend at rest (Esc)">Notes off</button>
 		<button id="undo" title="Ctrl+Z">Undo</button>
 		<button id="redo" title="Ctrl+Shift+Z or Ctrl+Y">Redo</button>
 		<button id="reset" title="Back to the demo performance">Reset</button>

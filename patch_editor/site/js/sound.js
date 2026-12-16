@@ -28,6 +28,16 @@
 //   s.noteOff(to, note)              TG alone, whatever its channel
 //   s.silence(set)                   the TGs that play nothing (mute, solo)
 //   s.panic()                        every note off, the controllers at rest
+//   s.control(to, name, value)       a controller, as midi.lua moves it:
+//                                    sustain (0 or 1), mod_wheel (0-127),
+//                                    pitch_bend (-8192..8191)
+//   s.volume(v)                      the master volume, 0-127 (the Pi's
+//                                    sound.master_volume: the gain its square)
+//
+// A controller goes to the TGs a note to the same place goes to (muted or
+// not), and to a TG a note on goes to later, so a TG played after the TG
+// shown changed has it too; back at rest it goes to every TG that has it
+// otherwise (a sustain let go after another TG was picked).
 
 import { tableSlots } from './waves.js';
 
@@ -39,6 +49,7 @@ const OpsOn = 155;
 const LoadOver = 8;			// more bytes changed than this: the voice is loaded
 const NotesOff = 4;			// (CSynthEngine::TGControlNotesOff)
 const Interp = { step: 0, linear: 1, cubic: 2 };	// (curves.h)
+const Rest = { sustain: 0, mod_wheel: 0, pitch_bend: 0 };	// (the controllers ed_panic resets)
 
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 function at(o, path) {
@@ -225,10 +236,10 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 	// ---- notes
 
 	const held = new Map();		// note -> the TGs its note on went to
-	function targets(to) {
+	function targets(to, all = false) {
 		const out = [];
 		for (let t = 0; t < tgs; t++) {
-			if (silent.has(t)) continue;
+			if (silent.has(t) && !all) continue;
 			const r = routes[t];
 			if (to.tg !== undefined ? to.tg === t : r.channel === 'omni' || r.channel === to.channel) out.push(t);
 		}
@@ -239,6 +250,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 		const went = [];
 		for (const t of targets(to)) {
 			const r = routes[t];
+			controlsTo(t);
 			if (r.every > 1 && note % r.every !== r.offset) continue;
 			if (velocity < r.low || velocity > r.high) continue;
 			call('ed_keydown', t, note, r.velocity ? r.velocity[velocity] : velocity);
@@ -257,7 +269,40 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 	function panic() {
 		held.clear();
 		call('ed_panic');
+		Object.assign(controls, Rest);
+		for (const c of controlsSent) Object.assign(c, Rest);
 	}
 
-	return { sync, noteOn, noteOff, silence, panic, response, routes };
+	// ---- controllers (targets.lua's Controls, midi.lua's pitch bend)
+
+	const controlId = new Map();
+	for (let i = 0, p; (p = M._ed_control_name(i)); i++) controlId.set(str(p), i);
+	const controls = { ...Rest };
+	const controlsSent = Array.from({ length: tgs }, () => ({ ...Rest }));
+	function controlTo(t, name) {
+		const v = controls[name];
+		if (controlsSent[t][name] === v) return;
+		if (name === 'pitch_bend') call('ed_tg_param', t, params.get('pitch_bend').id, v);
+		else {
+			call('ed_control', t, controlId.get(name), v);
+			if (name === 'mod_wheel') call('ed_control', t, controlId.get('refresh'), 0);	// (the voice follows it)
+		}
+		controlsSent[t][name] = v;
+	}
+	function controlsTo(t) {
+		for (const name in controls) controlTo(t, name);
+	}
+	function control(to, name, value) {
+		if (!(name in Rest)) return;
+		const v = name === 'sustain' ? (value ? 1 : 0)
+			: name === 'pitch_bend' ? clamp(whole(value), -8192, 8191) : clamp(whole(value), 0, 127);
+		controls[name] = v;
+		const now = new Set(targets(to, true));
+		for (let t = 0; t < tgs; t++) if (now.has(t) || v === Rest[name]) controlTo(t, name);
+	}
+	function volume(v) {
+		call('ed_master_volume', clamp(Number(v) || 0, 0, 127) / 127);
+	}
+
+	return { sync, noteOn, noteOff, silence, panic, control, volume, response, routes };
 }

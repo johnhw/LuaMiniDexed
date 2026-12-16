@@ -9,13 +9,17 @@
 //   Z X C V B N M , . /            C  D  E  F  G  A  B  C  D  E
 //
 // Left and Right: an octave down and up; Down and Up: the velocity (not
-// while a slider or a menu has the focus: they are its). Keys typed into a
-// text box, with Ctrl, Alt or Meta, or that a focused slider takes (its
-// digits), are not notes.
+// while a slider or a menu has the focus: they are its). Space, held: the
+// sustain pedal. Shift+Left and Shift+Right, held: the pitch bend, all the
+// way down or up; Shift+Down and Shift+Up: the mod wheel a step. Keys typed
+// into a text box, with Ctrl, Alt or Meta, or that a focused slider takes
+// (its digits), are not notes.
 //
-//   const k = pcKeyboard({ down(note, velocity), up(note), changed() })
+//   const k = pcKeyboard({ down(note, velocity), up(note), changed(),
+//                          sustain(on), bend(-1, 0 or 1), mod(-1 or 1) })
 //   k.octave, k.velocity       the Z key's octave (C4, middle C, is MIDI 60)
-//   k.releaseAll()
+//   k.sustain                  the pedal held
+//   k.releaseAll()             the notes, the pedal and the bend let go
 //   k.label()                  "C3–G5, velocity 100"
 
 const Lower = { KeyZ: 0, KeyS: 1, KeyX: 2, KeyD: 3, KeyC: 4, KeyV: 5, KeyG: 6, KeyB: 7, KeyH: 8, KeyN: 9,
@@ -29,15 +33,24 @@ const Velocities = [1, 20, 40, 60, 80, 100, 127];
 const Names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const noteName = n => `${Names[n % 12]}${Math.floor(n / 12) - 1}`;
 
-export function pcKeyboard({ down, up, changed = () => {} }) {
-	const k = { octave: 3, velocity: 100 };
+export function pcKeyboard({ down, up, changed = () => {}, sustain = () => {}, bend = () => {}, mod = () => {} }) {
+	const k = { octave: 3, velocity: 100, sustain: false };
 	const held = new Map();		// code -> the note it plays
+	let bent = null;		// the arrow holding the bend
 
 	const typing = t => t instanceof Element && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 	const control = t => t instanceof Element && !!t.closest('[role="slider"], [role="menu"], [role="listbox"]');
+	function pedal(on) {
+		if (k.sustain === on) return;
+		k.sustain = on;
+		sustain(on);
+		changed();
+	}
 	function releaseAll() {
 		for (const note of held.values()) up(note);
 		held.clear();
+		pedal(false);
+		if (bent) { bent = null; bend(0); }
 	}
 	document.addEventListener('keydown', e => {
 		if (e.ctrlKey || e.altKey || e.metaKey || typing(e.target)) return;
@@ -52,6 +65,21 @@ export function pcKeyboard({ down, up, changed = () => {} }) {
 			down(note, k.velocity);
 			return;
 		}
+		if (e.code === 'Space') {
+			if (control(e.target)) return;
+			e.preventDefault();		// (not a focused button's click)
+			pedal(true);
+			return;
+		}
+		if (e.shiftKey && !control(e.target)) {
+			const shifted = { ArrowLeft: () => { bent = e.code; bend(-1); }, ArrowRight: () => { bent = e.code; bend(1); },
+				ArrowDown: () => mod(-1), ArrowUp: () => mod(1) }[e.code];
+			if (shifted) {
+				e.preventDefault();
+				if (!e.repeat || e.code === 'ArrowDown' || e.code === 'ArrowUp') shifted();
+				return;
+			}
+		}
 		const step = { ArrowLeft: ['octave', -1], ArrowRight: ['octave', 1], ArrowDown: ['velocity', -1], ArrowUp: ['velocity', 1] }[e.key];
 		if (!step || control(e.target) || e.shiftKey) return;
 		e.preventDefault();
@@ -63,6 +91,8 @@ export function pcKeyboard({ down, up, changed = () => {} }) {
 		changed();
 	});
 	document.addEventListener('keyup', e => {
+		if (e.code === 'Space' && k.sustain) { e.preventDefault(); pedal(false); return; }
+		if (e.code === bent) { bent = null; bend(0); return; }
 		const note = held.get(e.code);
 		if (note === undefined) return;
 		held.delete(e.code);
@@ -72,7 +102,7 @@ export function pcKeyboard({ down, up, changed = () => {} }) {
 	k.releaseAll = releaseAll;
 	k.label = () => {
 		const low = 12 * (k.octave + 1);
-		return `${noteName(low)}–${noteName(Math.min(127, low + Top))}, velocity ${k.velocity}`;
+		return `${noteName(low)}–${noteName(Math.min(127, low + Top))}, velocity ${k.velocity}${k.sustain ? ', sustain' : ''}`;
 	};
 	return k;
 }
