@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import createEngine from '../site/engine.mjs';
 import { graph, place } from '../site/js/ui/algorithm.js';
 import { setTree } from '../site/js/ui/patch.js';
-import { createList, equal, labelFor } from '../site/js/library.js';
+import { createList, equal, labelFor, unison } from '../site/js/library.js';
 import { createState } from '../site/js/state.js';
 
 const M = await createEngine();
@@ -104,4 +104,19 @@ test('reading a path makes nothing on the way', () => {
 	assert.equal(s.get('ops.0.tx81z.mode'), undefined);
 	assert.equal(s.get('ops.0.level.x'), undefined);
 	assert.deepEqual(s.root, { ops: [{}] });
+});
+
+test('unison: copies, each detuned within the range', () => {
+	const tg = { channel: 2, detune: 30, voice_data: { name: 'BRASS 1', ops: [{ level: 99 }] } };
+	let i = 0;
+	const ends = [0, 0.999999, 0.5];
+	const copies = unison(tg, 8, 7, () => ends[i++ % 3]);
+	assert.equal(copies.length, 8);
+	assert.deepEqual(copies.slice(0, 3).map(c => c.detune), [-7, 7, 0]);
+	for (const c of unison(tg, 50)) {
+		assert.ok(Number.isInteger(c.detune) && c.detune >= -7 && c.detune <= 7);
+		assert.deepEqual({ ...c, detune: 30 }, tg);
+	}
+	copies[0].voice_data.ops[0].level = 1;
+	assert.equal(tg.voice_data.ops[0].level, 99, 'copies, not the same objects');
 });

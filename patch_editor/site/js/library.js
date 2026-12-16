@@ -17,6 +17,10 @@
 //                              shows each hears of it); a leaf value has
 //                              not is set to undefined (its default); a
 //                              list the edit has not is made a list
+//   unison(tg, count, cents, random)   count copies of a TG's settings,
+//                              each detuned at random (detune: whole
+//                              cents, -cents..cents; random() 0..1, as
+//                              Math.random)
 //   labelFor(name, taken)      the label of a thing of that name, taken a
 //                              Set of the labels in use
 //   createList(entries, { names })   entries [{ label, value }]; names()
@@ -70,6 +74,14 @@ export function setTree(state, path, value) {
 	shape(state, path, value);
 	for (const [p, v] of now) state.set(p, v);
 	for (const p of old.keys()) if (!now.has(p)) state.set(p, undefined);
+}
+
+export function unison(tg, count, cents = 7, random = Math.random) {
+	return Array.from({ length: count }, () => {
+		const copy = structuredClone(tg);
+		copy.detune = Math.min(cents, Math.floor(random() * (2 * cents + 1)) - cents);
+		return copy;
+	});
 }
 
 export function labelFor(name, taken) {

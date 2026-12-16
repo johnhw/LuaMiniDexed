@@ -37,7 +37,7 @@ import { createState } from './state.js';
 import { renderTab } from './ui/render.js';
 import { algorithmWidget } from './ui/algorithm.js';
 import { patchSelector, pickVoice } from './ui/patch.js';
-import { createBanks, createList, setTree } from './library.js';
+import { createBanks, createList, setTree, unison } from './library.js';
 import { dx7 } from './dx7.js';
 import { perfFiles } from './perffile.js';
 import { startAudio } from './audio.js';
@@ -256,6 +256,18 @@ async function importTG(t) {
 	setTree(state, root, tg);
 	state.end();
 }
+// unison: every TG a copy of this one, each detuned at random (the
+// performance before is kept, and it is one undo step)
+const UnisonCents = 7;
+function unisonFrom(t) {
+	const name = state.get(`tg.${t}.voice_data.name`) ?? 'its voice';
+	if (!confirm(`Unison: every TG (1 to ${TGs}) becomes a copy of TG ${t + 1} (${name}), each detuned at random by -${UnisonCents} to +${UnisonCents} cents.\n\nThe other TGs' settings and voices are replaced. The performance as it is now is kept in the performance list, and Undo puts it back.`)) return;
+	perfs.keep(plain(state.root), state.root.name);
+	const copies = unison(plain(state.get(`tg.${t}`)), TGs, UnisonCents);
+	state.begin(`unison: TG ${t + 1}, ${name}`);
+	copies.forEach((tg, u) => setTree(state, `tg.${u}`, tg));
+	state.end();
+}
 function tgBar(t) {
 	const bar = document.createElement('div');
 	bar.className = 'tgbar';
@@ -273,7 +285,8 @@ function tgBar(t) {
 		button('Export TG…', 'This TG\'s settings and voice, as a TG file (JSON)', () =>
 			saveFile('tg', state.get(`tg.${t}`), `${name()} (TG ${t + 1})`)),
 		button('Export voice…', 'This TG\'s voice, as a DX7 single voice dump (.syx)', () =>
-			saveDX7([{ voice: state.get(`tg.${t}.voice_data`), what: '' }], name())));
+			saveDX7([{ voice: state.get(`tg.${t}.voice_data`), what: '' }], name())),
+		button('Unison…', `Every TG a copy of this one, each detuned at random by -${UnisonCents} to +${UnisonCents} cents (asks first)`, () => unisonFrom(t)));
 	return bar;
 }
 
