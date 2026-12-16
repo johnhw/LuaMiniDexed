@@ -1,0 +1,322 @@
+# Patch editor: the plan (Stage 2)
+
+The patch editor is a static web page. It edits MiniDexed's TGs, voices and
+effects, plays them with the Pi's own engine compiled to WebAssembly, and
+imports and exports files. `notes/patch_editor.md` holds the brief, the
+decisions and the Stage 1 results; this file is the plan.
+
+## 1. The principle: the Pi's tables drive the editor
+
+The editor holds as little knowledge of its own as it can. What a
+parameter is (its name, range, step, default, choices, units, meaning)
+comes from the tables the Pi already uses, never from code written again
+for the editor:
+
+| What | The Pi's table | How the editor gets it |
+|---|---|---|
+| DX7 voice fields | `patch.lua` (the voice table), `voices.lua` | generated `schema.json` |
+| Operator extension (waves, TX81Z frequencies, EG shift) | `voices.ExtFields`, `waves.lua`, `tx81z.lua` | generated `schema.json` |
+| TG settings | `perffile.lua`'s `tg_schema` (30 rows plus the controllers') | generated `schema.json` |
+| Performance settings | `perffile.lua`'s `extra_schema` | generated `schema.json` |
+| Response curves (names) | `response.lua` | generated `schema.json` |
+| Effects: parameters, ranges, units, choices; buses | `effects.cpp` (C++) | asked of the engine at start-up (the wasm API) |
+| TG parameters in the engine (ids, ranges) | `core/tgparam.h` | asked of the engine at start-up |
+
+`tools/export-editor-schema.lua` writes `patch_editor/site/schema.json`
+with the host LuaJIT, as `tools/export-schema.lua` writes
+`tools/schema.json` now (the two share their JSON writer). A host test,
+`tests/host/editor-schema.sh`, fails when the file is not what the Lua
+makes now, as `tests/host/schema.sh` does for the settings. A setting
+added on the Pi then appears in the editor with no JavaScript written: at
+worst it lands in an "Other" group until the layout places it.
+
+## 2. The UI: schema, layout, one renderer
+
+- **`schema.json`** (generated, never edited): the parameters above.
+- **`layout.json`** (hand-written, small): tabs, groups and their order. It
+  names parameters by path, and says which control each takes if not the
+  default for its kind. A group can repeat: the operator group once for
+  each of OP1-OP6, in a 3 x 2 grid. A tab can repeat: the TG tab for each TG.
+- **The renderer** (`js/ui/render.js`): reads both and builds the page. Each
+  control's look and behaviour come from its kind:
+  - a number: the slider (below);
+  - a choice or a switch: the same slider with detents and the choices' labels;
+  - text: a field (the voice name: 10 characters, the DX7's set).
+- **The slider** (`js/ui/slider.js`), one control for every value, after
+  Blender's:
+  - drag to change it (Shift: finer, Ctrl: coarser);
+  - click to type a number;
+  - simple expressions: `+5`, `*2`, `64-12`. These are parsed with a small
+    arithmetic parser, never `eval`;
+  - the wheel steps it;
+  - double-click restores the default;
+  - a range of 64 or more steps slides as if continuous; a smaller one
+    steps by detents.
+- **Custom widgets**, the only UI logic written by hand, each a small module
+  that the layout names:
+  - the algorithm diagram (the 32 algorithms as data: a table of
+    operators, links and feedback);
+  - the envelope graphs: the operator EG and the pitch EG, which can be
+    dragged and edit the same parameters;
+  - the wave picker: a drawing of each wave from its formula;
+  - the keyboard scaling curve;
+  - the effects route;
+  - the response curves.
+- **Look:** gray, black and white; Comfortaa, served with the site so a
+  local copy works offline (its licence, the OFL, allows this). All
+  colours, fonts and spacing are CSS custom properties in one theme file;
+  the layout is CSS grid, so groups can be rearranged in CSS without
+  touching the layout file.
+
+## 3. State, undo and redo
+
+The whole edit is one state object:
+
+```
+{ performance settings, effects, tgs: [ { settings, voice (a voice table, with each operator's extension) }, ... ] }
+```
+
+It has the same shape as the file format (section 5). Every change goes
+through one function, `set(path, value)`. That function:
+
+1. clamps the value with the schema;
+2. writes it;
+3. records `{ path, old, new }` on the undo stack;
+4. tells the engine (section 4) and the controls showing that path.
+
+A gesture (a drag, a drag on an envelope graph, an import) is one undo
+step: changes between `begin()` and `end()` are grouped. Redo is the same
+records applied forward. Nothing else changes the state, so undo covers
+everything by construction, imports included. The history lives in memory,
+with a limit of 1000 steps. The current state is also kept in the browser's
+local storage, so a reload loses nothing.
+
+## 4. The engine in the browser
+
+`patch_editor/wasm/` (Stage 1), grown into a small C API:
+
+- **TGs:**
+  - load a voice (156 bytes) and each operator's extension;
+  - set one voice byte while notes play (`setVoiceDataElement`, as a SysEx
+    parameter change does);
+  - set a TG parameter by its `tgparam.h` id;
+  - responses (128 values);
+  - note limits;
+  - wave tables;
+  - key down and up, pitch bend, controllers, panic.
+- **Effects:**
+  - the parameters' table (name, range, default, step, unit, choices,
+    flags), read by the editor at start-up;
+  - set a parameter;
+  - the route;
+  - the sends.
+- **Mixing:** master volume.
+
+**Shared C++, not copied.** On the Pi, the TG settings reach the engine
+through `CMiniDexed::SetTGParam` and `ApplyTGParam` (about 70 lines in
+`minidexed.cpp`, which also holds Circle code). Move them, with the
+chunk's mixing (`ProcessSound`'s middle: TGs, delays, mixer, effects), into
+a Circle-free class, `CTGMixer` in `src/core/tgmixer.cpp`. The Pi and the
+browser both compile it. This is the one change to the Pi's code. It must
+change no sound: the QEMU suite checks that it does not.
+
+**What stays in JavaScript.** Four things the Pi does in Lua become small
+JavaScript functions:
+
+- the velocity response and velocity range (`midi.lua`);
+- the note filter (`synth.lua`);
+- the response curves' 128 values (`response.lua`);
+- the table waves' harmonics (`waves.lua`'s four formulas).
+
+Each is checked against vectors the Pi's own Lua writes on the host
+(section 7).
+
+**Audio.** The engine runs inside an AudioWorklet: the wasm bytes are
+fetched by the page and passed to the worklet, which instantiates them, so
+no cross-origin isolation is needed. The page sends events (notes,
+parameter changes) by message; the worklet applies them at the next
+128-frame quantum.
+
+**Playing.** All are routed by MIDI channel to the TGs, as the Pi routes
+them, so a layered performance plays as it does on the Pi:
+
+- the PC keyboard: two rows as a piano, Z and X for octaves, velocity
+  fixed or by row;
+- Web MIDI input where the browser has it (Chrome, Edge);
+- a MIDI file (.mid, types 0 and 1), played through a small SMF parser
+  with play, stop and loop.
+
+A switch makes everything play the TG on screen alone.
+
+## 5. The file format: one reference format, JSON
+
+**No new structure.** The JSON is the performance file's own table, written
+as JSON. Its fields, names, units and nesting are those of
+`performance.lua` (`perffile.lua`, `fx.lua`, `patch.lua`'s voice table).
+So the format is already documented (`docs/configuring.md`), and the Pi
+reads it with the code it has.
+
+```json
+{
+  "format": "minidexed", "kind": "performance", "version": 1,
+  "name": "Layered Pad",
+  "tempo": 120,
+  "effects": { "reverb": { "size": 0.8 }, "delay": { "level": 0.3 } },
+  "tg": [
+    { "channel": 1, "pan": 40, "volume": 100,
+      "voice_data": { "name": "E.PIANO 1", "algorithm": 5, "ops": [ { "rates": [96, 25, 25, 67], "wave": "W5" }, {}, {}, {}, {}, {} ] } }
+  ],
+  "mod": { },
+  "scripts": { }
+}
+```
+
+- **Kinds:** `"performance"` (all the TGs and the effects) or `"tg"` (one
+  TG: its settings and voice, and no effects).
+- **The voice is always carried.** `voice_data` is always the voice table,
+  never a bank and number, which the editor cannot resolve: the Pi's
+  export writes the voice that the bank and number give.
+- **Operators.** Each operator's extension is in its voice table (`wave`,
+  `tx81z`, `eg_shift`, ...), and `ops_on` is in each operator's `on` flag,
+  as `patch.lua` takes them. Operators are a list of six, never a table
+  with gaps.
+- **Kept, not edited.** The sections the editor does not edit (`mod`, the
+  modulation matrix; `scripts`, what scripts save) are read and written
+  back unchanged, so a round trip through the editor loses nothing.
+- **What a file may leave out.** As in `performance.lua`, a field left out
+  has its default. The editor writes every field of a TG, so files are
+  plain to read and to compare.
+- **Versions.** `version` starts at 1. A field added later is optional, so
+  version 1 readers keep working. A change that breaks readers raises the
+  version, and both readers refuse a version newer than they know.
+
+**On the Pi** (`src/lua/perfjson.lua`, small):
+
+- **JSON in and out:** a JSON reader and writer in Lua, about 150 lines,
+  sharing `export-schema.lua`'s writer.
+- **Loading:** `perffile.load` reads `.json` as well as `.lua`, wherever
+  performances are read (banks, the default, a SysEx-loaded file). The
+  table then goes through the existing `perffile.parse`, so the checks,
+  warnings and defaults are the same.
+- **TG files:** `performance.load_tg(tg, path)` puts one TG file into a TG
+  of the current performance.
+- **Exporting:** `perfjson.export(path)` writes the current performance
+  (or a TG) as JSON, voices included. A console command and a menu item
+  call it.
+
+**DX7 files in the editor.** Single voice dumps (163 bytes) and 32-voice
+banks (4104 bytes, or 4096 bare) load into a TG; a bank opens a list to
+pick from. A TG's voice exports as a single voice dump, and the TGs' voices
+as a bank. The operator extension is not in a DX7 file, so the editor says
+when an export leaves it out. The packing (`patch.lua`'s `to_sysex`,
+`from_sysex`, `bank`, `to_bank`) is written again in JavaScript, about 200
+lines, and tested against `patch.lua`'s own output (section 7).
+
+**Opening `performance.lua` directly** is not in this plan: it needs a Lua
+reader in the browser. The Pi's export to JSON covers it. To be looked at
+again only if the export proves a nuisance.
+
+## 6. Keeping the editor and the Pi in step
+
+| Risk | Guard |
+|---|---|
+| A setting added on the Pi, missing in the editor | `schema.json` generated; host test fails until it is remade |
+| An effect parameter added | read from the engine at start-up: nothing to do |
+| The engine's code drifts | the same sources compiled; `build.sh` applies `src/patches/synth-dexed-*.diff` itself |
+| The TG settings applied differently | `CTGMixer` shared (section 4) |
+| The JSON read differently | both readers tested against the same files (section 7); the Pi parses through `perffile.parse` |
+| JavaScript copies of Lua logic (packing, responses, waves, velocity) | golden vectors from the Pi's Lua; tests fail on a difference |
+| The sound differs | render test: the same notes through the browser build and QEMU, compared (section 7) |
+
+The interfaces are documented in the main notes, where Pi-side work sees them:
+
+- `notes/patch_editor_plan.md` (this file);
+- `docs/editor_format.md`: the JSON, written up from section 5 when it is
+  built. It is user-facing, since people will write these files.
+
+## 7. Tests
+
+All run from `tests/run-editor.sh`, on the host (Node and the host LuaJIT),
+no browser needed:
+
+- **Schema:** `schema.json` is current.
+- **Golden vectors:** `tools/editor-vectors.lua` runs `patch.lua`,
+  `response.lua`, `waves.lua` and the velocity code on the host and writes:
+  - voices to and from tables and SysEx;
+  - the four responses and some point tables;
+  - each table wave's harmonics at several settings.
+
+  Node tests check that the JavaScript gives the same.
+- **Formats:**
+  - DX7 import then export is byte-for-byte for the ROM bank and the test
+    banks that `tests/gen-voice-tests.py` makes;
+  - JSON export, import, export again gives the same text;
+  - a JSON file loads on the Pi (QEMU, then the real Pi), and the Pi's
+    export loads in the editor with the same state.
+- **Undo:** random edits, then undo all, gives the first state; redo all
+  gives the last.
+- **Engine:** the bench (speed), and a render test: a fixed performance
+  and notes through the browser build and through QEMU, compared. If the
+  results are the same, record bit-exactness. If not, measure the
+  difference and report it.
+- **UI:** checked by hand at each mock-up review. A headless browser test
+  (Playwright) only if the UI tests by hand prove too slow.
+
+## 8. Layout of the code
+
+```
+patch_editor/
+  wasm/        the engine: shims, engine.cpp (the C API), build.sh, bench.mjs
+  site/        what is served: index.html, css/theme.css, css/layout.css,
+               js/ (ES modules, no build step), layout.json, schema.json
+               (generated), fonts/, engine.wasm and engine.mjs (built)
+  tests/       Node tests and their vectors
+tools/export-editor-schema.lua, tools/editor-vectors.lua
+src/core/tgmixer.cpp, src/lua/perfjson.lua    the Pi's part
+```
+
+Plain JavaScript modules, with no framework and no npm dependencies for the
+site. Emscripten is the only build tool, and only for the engine.
+
+## 9. Stage 3, in order (from the brief, with what this plan adds)
+
+1. **Engine API** (autonomous):
+   - the C API of section 4;
+   - `build.sh` applies the Synth_Dexed patches itself;
+   - `CTGMixer` moved out of `minidexed.cpp`, with the QEMU suite passing
+     on the Pi build.
+2. **UI mock-up 1:** the slider, with every kind of value, on a test page.
+   *Your feedback.*
+3. **UI mock-up 2:** one TG tab, built from `schema.json` and `layout.json`.
+   *Your feedback.*
+4. **UI mock-up 3:** the whole UI: every TG tab, the effects tab, the
+   performance settings, undo and redo. *Your feedback.*
+5. **DX7 import and export,** with the golden vectors (autonomous).
+6. **The JSON format:**
+   - the editor's side and `perfjson.lua`;
+   - round trips;
+   - a performance and a TG loaded in QEMU and on the Pi (autonomous).
+7. **Audio with the PC keyboard.** *Your feedback.*
+8. **The rest,** each reviewed:
+   - Web MIDI;
+   - the MIDI file player;
+   - the custom widgets not yet done;
+   - the render comparison;
+   - the hosting.
+
+## 10. Open questions for you
+
+1. **Hosting.** Should the built `engine.wasm` (about 120 KB) be committed,
+   so the site works straight from a checkout or a zip? Or built by CI and
+   published, e.g. on GitHub Pages? I suggest committing it, and the
+   release zip then carries the site too.
+2. **JSON on the Pi.** Should the Pi only import and export JSON, or also
+   save its performances as JSON? I suggest import and export only:
+   `performance.lua` stays the Pi's own format, and JSON is the exchange
+   format.
+3. **What the editor does not edit.** The modulation matrix (`mod`) is
+   data, not a script: should it be editable in a later stage, or only kept
+   through round trips as planned?
+4. **Playing.** The plan routes the keyboard by MIDI channel, as the Pi
+   does, with a switch to play only the TG on screen. Should that switch be
+   on by default?
