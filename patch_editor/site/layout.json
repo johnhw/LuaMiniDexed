@@ -31,12 +31,7 @@
       {
         "title": "Pitch EG", "schema": "voice", "root": "tgs.{tg}.voice_data", "area": "voice",
         "items": [
-          { "row": [
-            { "path": "pitch_eg.rates.0", "label": "R1" }, { "path": "pitch_eg.rates.1", "label": "R2" },
-            { "path": "pitch_eg.rates.2", "label": "R3" }, { "path": "pitch_eg.rates.3", "label": "R4" } ] },
-          { "row": [
-            { "path": "pitch_eg.levels.0", "label": "L1" }, { "path": "pitch_eg.levels.1", "label": "L2" },
-            { "path": "pitch_eg.levels.2", "label": "L3" }, { "path": "pitch_eg.levels.3", "label": "L4" } ] }
+          { "envelope": "pitch", "path": "pitch_eg", "label": "Pitch EG" }
         ]
       },
       {
@@ -48,12 +43,7 @@
           { "path": "mode", "label": "Mode" },
           { "row": [ { "path": "coarse", "label": "Coarse" }, { "path": "fine", "label": "Fine" } ] },
           { "path": "detune", "label": "Detune" },
-          { "row": [
-            { "path": "rates.0", "label": "R1" }, { "path": "rates.1", "label": "R2" },
-            { "path": "rates.2", "label": "R3" }, { "path": "rates.3", "label": "R4" } ] },
-          { "row": [
-            { "path": "levels.0", "label": "L1" }, { "path": "levels.1", "label": "L2" },
-            { "path": "levels.2", "label": "L3" }, { "path": "levels.3", "label": "L4" } ] },
+          { "envelope": "amp", "label": "EG" },
           { "path": "breakpoint", "label": "Break point" },
           { "row": [ { "path": "left_depth", "label": "L depth" }, { "path": "right_depth", "label": "R depth" } ] },
           { "row": [ { "path": "left_curve", "label": "L", "expand": false }, { "path": "right_curve", "label": "R", "expand": false } ] },
@@ -67,7 +57,7 @@
             { "path": "tx81z.coarse", "label": "C", "when": { "path": "tx81z.mode", "not": "dx7" } },
             { "path": "tx81z.fine", "label": "F", "when": { "path": "tx81z.mode", "not": "dx7" } },
             { "path": "tx81z.range", "label": "R", "when": { "path": "tx81z.mode", "not": "dx7" } } ] },
-          { "path": "eg_shift", "label": "EG shift" }
+          { "path": "eg_shift", "label": "EG shift dB", "names": ["off", "48", "24", "12"] }
         ]
       },
       {
@@ -117,13 +107,13 @@
         ]
       },
       {
-        "title": "Responses", "schema": "tg", "root": "tgs.{tg}", "area": "tg",
+        "title": "Responses", "schema": "tg", "root": "tgs.{tg}", "area": "tg", "wide": true,
         "items": [
-          { "path": "response.velocity", "label": "Velocity" },
-          { "path": "response.mod_wheel", "label": "Mod wheel" },
-          { "path": "response.foot_control", "label": "Foot" },
-          { "path": "response.breath_control", "label": "Breath" },
-          { "path": "response.aftertouch", "label": "Aftertouch" }
+          { "path": "response.velocity", "label": "Velocity", "names": ["lin", "soft", "hard", "S"] },
+          { "path": "response.mod_wheel", "label": "Wheel", "names": ["lin", "soft", "hard", "S"] },
+          { "path": "response.foot_control", "label": "Foot", "names": ["lin", "soft", "hard", "S"] },
+          { "path": "response.breath_control", "label": "Breath", "names": ["lin", "soft", "hard", "S"] },
+          { "path": "response.aftertouch", "label": "Touch", "names": ["lin", "soft", "hard", "S"] }
         ]
       }
     ]

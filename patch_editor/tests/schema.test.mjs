@@ -43,8 +43,18 @@ test('the layout places every field, and only the schema\'s', () => {
 		const used = new Map();
 		const use = (s, p) => { assert.ok(schema.sections[s].has(p), `${s}.${p} not in the schema`); (used.get(s) ?? used.set(s, new Set()).get(s)).add(p); };
 		for (const [s, paths] of Object.entries(tab.omit ?? {})) paths.forEach(p => use(s, p));
-		const walk = (s, items) => items.forEach(it =>
-			typeof it === 'string' ? use(s, it) : it.row ? walk(s, it.row) : it.path && use(s, it.path));
+		const walk = (s, items) => items.forEach(it => {
+			if (typeof it === 'string') use(s, it);
+			else if (it.row) walk(s, it.row);
+			else if (it.envelope) {		// its eight fields
+				const pre = it.path ? `${it.path}.` : '';
+				for (const w of ['rates', 'levels']) for (let i = 0; i < 4; i++) use(s, `${pre}${w}.${i}`);
+			} else if (it.path) {
+				use(s, it.path);
+				if (it.names) assert.equal(it.names.length, schema.sections[s].get(it.path).choices.length,
+					`${s}.${it.path}: a name for each choice`);
+			}
+		});
 		for (const g of tab.groups) walk(g.schema, [...(g.items ?? []), ...(g.header ? [g.header] : [])]);
 		for (const s of used.keys())
 			for (const p of schema.sections[s].keys()) assert.ok(used.get(s).has(p), `${s}.${p} not placed: it would show under Other`);

@@ -342,7 +342,13 @@ site. Emscripten is the only build tool, and only for the engine.
      eight sliders under it. It draws the engine's envelopes, from a port
      of Synth_Dexed's `env.cpp` and `pitchenv.cpp` (`js/ui/egmodel.js`),
      each segment as wide as the log of its time. `tests/eg.test.mjs`
-     holds the port to the engine's sound. *Your feedback.*
+     holds the port to the engine's sound. Review: a drag locks to one
+     axis and steps as a slider does (the free drag was jittery); a
+     handle shows its log ruler.
+   - **Into the TG tab:** the envelopes take the place of the EG sliders
+     (a layout item, `{ "envelope": "amp" }`); Responses and EG shift
+     show short names (`"names"`: the state keeps the schema's values),
+     and a group can span its area (`"wide"`).
 4. **UI mock-up 3:** the whole UI: every TG tab, the effects tab, the
    performance settings, undo and redo. *Your feedback.*
 5. **DX7 import and export,** with the golden vectors (autonomous).

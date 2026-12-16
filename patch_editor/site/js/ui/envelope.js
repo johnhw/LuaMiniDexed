@@ -48,6 +48,16 @@ const make = (tag, attrs = {}, parent) => {
 	return e;
 };
 
+// The eight sliders' specs, from the schema's fields at prefix rates.0 ..
+// levels.3 (field(path) gives one): [rates, levels]
+export function sliderSpecs(field, prefix = '', hint = '') {
+	return ['rates', 'levels'].map(what => [0, 1, 2, 3].map(i => {
+		const f = field(`${prefix}${what}.${i}`);
+		return { label: `${what[0].toUpperCase()}${i + 1}`, min: f.min, max: f.max, default: f.default,
+			hint: `${f.label}${what === 'rates' ? ': higher is faster' : ''}${hint}` };
+	}));
+}
+
 export function envelope(spec, state, root) {
 	const kind = spec.kind === 'pitch' ? Pitch : Amp;
 	const rp = i => `${root}.rates.${i}`, lp = i => `${root}.levels.${i}`;

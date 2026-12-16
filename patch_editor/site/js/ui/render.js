@@ -15,10 +15,15 @@
 //   the CSS places areas), repeat (that many, {i} 0.. and {n} 1.. in its
 //   title and root), header (an item shown in its title: a toggle),
 //   rest (true: it takes its section's fields the layout leaves out),
+//   wide (true: it spans its area's columns),
 //   items }
-// An item: a path; or { path, label, format, expand, toggle, weight (its
-//   share of a row), when: { path, is | not } (shown only then) }; or
+// An item: a path; or { path, label, format, expand, toggle, names (the
+//   choices' names to show, short: the state keeps the schema's values),
+//   weight (its share of a row), when: { path, is | not } (shown only
+//   then) }; or
 //   { row: [items] } (side by side); or
+//   { envelope: 'amp' | 'pitch', path } (the envelope, envelope.js, of
+//   the fields path.rates.0 .. path.levels.3; path '' for none); or
 //   { heading } (a line of text).
 // A field with params (the operator's wave) is followed by the chosen
 // wave's parameters, made again when the wave changes.
@@ -26,6 +31,7 @@
 // they go to its rest group, or to one made for them ("Other").
 
 import { slider } from './slider.js';
+import { envelope, sliderSpecs } from './envelope.js';
 import { field } from './field.js';
 import { Depends } from './formats.js';
 
@@ -36,6 +42,8 @@ const words = path => {
 	const s = path.replace(/[._]/g, ' ');
 	return s[0].toUpperCase() + s.slice(1);
 };
+// an envelope item's prefix: "pitch_eg." (or "" for none)
+const eg = item => item.path ? `${item.path}.` : '';
 const Channels = ['off', 'omni', ...Array.from({ length: 16 }, (_, i) => i + 1)];
 
 // A field and the layout's item as the slider's spec
@@ -54,6 +62,11 @@ function specOf(f, item) {
 		spec.choices = f.choices;
 		if (f.values) spec.values = f.values;
 		else spec.store = 'name';
+		if (item.names) {
+			spec.values = f.values ?? f.choices;
+			spec.choices = item.names;
+			spec.hint = [f.choices.join(', '), spec.hint].filter(Boolean).join('\n');
+		}
 		break;
 	case 'channel':
 		spec.choices = Channels.map(String);
@@ -88,6 +101,8 @@ export function renderTab(tab, schema, state, vars = {}) {
 		for (const it of items) {
 			if (typeof it === 'string') use(section, it);
 			else if (it.row) walk(section, it.row);
+			else if (it.envelope) for (const w of ['rates', 'levels'])
+				for (let i = 0; i < 4; i++) use(section, `${eg(it)}${w}.${i}`);
 			else if (it.path) use(section, it.path);
 		}
 	};
@@ -108,6 +123,13 @@ export function renderTab(tab, schema, state, vars = {}) {
 			h.className = 'heading';
 			h.textContent = item.heading;
 			return h;
+		}
+		if (item.envelope) {
+			const kind = item.envelope;
+			const [rates, levels] = sliderSpecs(p => schema.sections[s].get(p), eg(item),
+				kind === 'pitch' ? ' (50: no change)' : '');
+			const at = eg(item) ? join(root, item.path) : root;
+			return envelope({ kind, label: item.label, rates, levels }, state, at);
 		}
 		if (item.row) {
 			const row = document.createElement('div');
@@ -169,7 +191,7 @@ export function renderTab(tab, schema, state, vars = {}) {
 		const v = { ...vars, i, n: i + 1 };
 		const root = fill(g.root ?? '', v);
 		const sec = document.createElement('section');
-		sec.className = 'group';
+		sec.className = g.wide ? 'group wide' : 'group';
 		const head = document.createElement('div');
 		head.className = 'title';
 		const h = document.createElement('h2');

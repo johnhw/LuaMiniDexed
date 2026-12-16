@@ -4,25 +4,19 @@
 import createEngine from '../engine.mjs';
 import { loadSchema } from './schema.js';
 import { createState } from './state.js';
-import { envelope } from './ui/envelope.js';
+import { envelope, sliderSpecs } from './ui/envelope.js';
 
 const engine = await createEngine();
 const schema = await loadSchema('schema.json', engine);
 const voice = await (await fetch('demo/epiano1.json')).json();
 const state = createState({ voice });
 
-// the eight sliders' specs, from the schema's fields
-const specs = (section, prefix, hint) => ['rates', 'levels'].map(what =>
-	[0, 1, 2, 3].map(i => {
-		const f = schema.sections[section].get(`${prefix}${what}.${i}`);
-		return { label: `${what[0].toUpperCase()}${i + 1}`, min: f.min, max: f.max, default: f.default,
-			hint: `${f.label}${what === 'rates' ? ': higher is faster' : ''}${hint}` };
-	}));
+const specs = (section, prefix, hint) => sliderSpecs(p => schema.sections[section].get(p), prefix, hint);
 
 const page = document.getElementById('page');
 const note = document.createElement('p');
 note.className = 'note';
-note.textContent = 'Drag a point: up and down, its level; along, its rate (Shift: finer). '
+note.textContent = 'Drag a point: up and down, its level; along, its rate (the first few pixels choose which; Shift: finer). '
 	+ 'Double-click: its default. Focused, the arrows move it. Times are the engine\'s, at 44.1 kHz, '
 	+ 'with no key scaling; each segment is as wide as the log of its time.';
 page.append(note);
