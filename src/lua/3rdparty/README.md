@@ -1,7 +1,7 @@
 # Third-party Lua libraries
 
 Built into the kernel under their usual module names (`require "inspect"`),
-see `../embed.sh`. Kept unmodified, with their licences.
+see `../embed.py`. Kept unmodified, with their licences.
 
 | File | Library | Version | Licence |
 |---|---|---|---|
