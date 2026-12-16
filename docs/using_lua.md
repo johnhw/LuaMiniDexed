@@ -1088,4 +1088,5 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
     skipped, and the new kernel's own are used. Modules you edited are still used, with
     a warning in the log.
 - **Examples:** `examples/scripts/` has complete scripts: transpose, spread, autochord
-  and arpeggio.
+  and arpeggio (each with a hold), MPE, two encoders, a voice morph, mix scenes, a set
+  list and a phrase looper.

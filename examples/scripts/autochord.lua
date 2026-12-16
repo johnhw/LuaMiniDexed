@@ -1,12 +1,14 @@
 -- autochord.lua: one key plays a whole chord. Each note played adds the
 -- other notes of the chosen chord above it, on the same channel.
 --
--- Menu: Chord (at the end of the main menu): Off, Major, Minor, 7th,
--- Maj7, Min7, Sus4, Power or Octave.
+-- Menu (at the end of the main menu):
+--   Chord        Off, Major, Minor, 7th, Maj7, Min7, Sus4, Power or Octave
+--   Chord Hold   On: the chords go on sounding after the keys are let go,
+--                until a key goes down with none held (the next chord)
 --
--- The chord type is saved with the performance (a performance saved with
--- it off turns it off). The added notes are
--- released with the key that played them, so none hang, even if the
+-- Both are saved with the performance (a performance saved with them off
+-- turns them off). The added notes are released with the key that played
+-- them (with Chord Hold, with the next chord), so none hang, even if the
 -- chord type changes while keys are held.
 
 local hooks = require "hooks"
@@ -28,8 +30,34 @@ local Chords = {
 
 local chord = 1			-- index into Chords
 local added = {}		-- [ch * 128 + root] = { the notes added }
+local hold = false		-- Chord Hold
+local down = {}			-- [ch * 128 + root] = true: the keys down
+local kept = {}			-- [ch * 128 + root] = true: let go, kept sounding by Hold
+
+local function let_go(key)
+	local ch = math.floor(key / 128)
+	for _, n in ipairs(added[key] or {}) do midi.note_off(ch, n) end
+	added[key] = nil
+end
+
+-- The chords Hold kept: their roots and added notes off
+local function release_kept()
+	for key in pairs(kept) do
+		midi.note_off(math.floor(key / 128), key % 128)
+		let_go(key)
+	end
+	kept = {}
+end
 
 hooks.on("midi.note_on", function(ch, note, vel)
+	local key = ch * 128 + note
+	if hold and next(down) == nil then release_kept() end	-- the next chord
+	if kept[key] then			-- (kept, and played again: its root ends first)
+		kept[key] = nil
+		midi.note_off(ch, note)
+	end
+	let_go(key)				-- (the key played again)
+	down[key] = true
 	local notes = {}
 	for _, step in ipairs(Chords[chord][2]) do
 		local n = note + step
@@ -38,16 +66,21 @@ hooks.on("midi.note_on", function(ch, note, vel)
 			notes[#notes + 1] = n
 		end
 	end
-	added[ch * 128 + note] = notes
+	added[key] = notes
 end)
 
 hooks.on("midi.note_off", function(ch, note)
 	local key = ch * 128 + note
-	for _, n in ipairs(added[key] or {}) do midi.note_off(ch, n) end
-	added[key] = nil
+	if not down[key] then return end	-- (not a key played since this loaded)
+	down[key] = nil
+	if hold then
+		kept[key] = true
+		return true			-- (the root sounds on too)
+	end
+	let_go(key)
 end)
 
-hooks.on("midi.panic", function() added = {} end)
+hooks.on("midi.panic", function() added, down, kept = {}, {}, {} end)
 
 hooks.on("menu.build", function(menus)
 	table.insert(menus.main, menu.value_item {
@@ -56,15 +89,27 @@ hooks.on("menu.build", function(menus)
 		set = function(v) chord = v end,
 		format = function(v) return Chords[v][1] end,
 	})
+	table.insert(menus.main, menu.value_item {
+		name = "Chord Hold", min = 0, max = 1,
+		get = function() return hold and 1 or 0 end,
+		set = function(v)
+			hold = v == 1
+			if not hold then release_kept() end
+		end,
+		format = function(v) return v == 1 and "On" or "Off" end,
+	})
 end)
 
 hooks.on("performance.save", function(_, extra)
 	if chord > 1 then extra.autochord = Chords[chord][1] end
+	if hold then extra.autochord_hold = true end
 end)
 
 hooks.on("performance.applied", function(perf)
 	local saved = perf.scripts and perf.scripts.autochord
 	chord = 1
+	if hold and not (perf.scripts and perf.scripts.autochord_hold) then release_kept() end
+	hold = perf.scripts ~= nil and perf.scripts.autochord_hold == true
 	for i, c in ipairs(Chords) do
 		if c[1] == saved then chord = i end
 	end
@@ -72,9 +117,7 @@ end)
 
 return {
 	unload = function()
-		for key, notes in pairs(added) do
-			local ch = math.floor(key / 128)
-			for _, n in ipairs(notes) do midi.note_off(ch, n) end
-		end
+		release_kept()
+		for key in pairs(added) do let_go(key) end
 	end,
 }

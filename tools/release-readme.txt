@@ -111,7 +111,7 @@ minidexed.lua, for example
     modules = { pckeyboard = { Velocity = 90 } }
 
 examples/scripts/ has complete scripts to start from: transpose, spread,
-autochord, arpeggio, MPE. Copy one to SD:/lua/scripts/ to try it.
+autochord, arpeggio, MPE, morph (voice A to B), scenes, setlist, looper. Copy one to SD:/lua/scripts/ to try it.
 
 Documentation (docs/ in the zip; plain text, any text editor reads it):
    docs/quickstart.md    getting started, the menus, when something goes wrong

@@ -9,6 +9,8 @@
 --             or 4 (sixteenths)
 --   Octaves   the pattern repeats this many octaves up, 1-4
 --   Gate      how long each note sounds, as a % of a step
+--   Hold      On: the notes go on after the keys are let go, until the
+--             next key goes down with none held (a new chord)
 --
 -- The steps follow the tempo (tempo.lua: MIDI menu > Tempo, or the MIDI
 -- clock that comes in), on its grid, swung by tempo.swing. The settings
@@ -24,9 +26,10 @@ local tempo = require "tempo"
 
 local Modes = { "Off", "Up", "Down", "Up/Down", "Random", "Played" }
 
-local cfg = { mode = 1, steps = 2, octaves = 1, gate = 50 }
+local cfg = { mode = 1, steps = 2, octaves = 1, gate = 50, hold = 0 }
 
-local held = {}			-- the keys held, in the order pressed
+local held = {}			-- the keys held (or kept by Hold), in the order pressed:
+				-- { note, vel, down = the key is down }
 local channel = 1		-- the channel of the last key pressed (1-16)
 local pos = 0			-- the step in the pattern
 local sounding = nil		-- { ch, note } playing now
@@ -101,10 +104,30 @@ local function restart()
 	if on() then task = tempo.every(1 / cfg.steps, step) end
 end
 
+local function any_down()
+	for _, k in ipairs(held) do if k.down then return true end end
+	return false
+end
+
+-- Hold off: the keys let go are dropped
+local function unhold()
+	for i = #held, 1, -1 do
+		if not held[i].down then table.remove(held, i) end
+	end
+	if #held == 0 then release() end
+end
+
 hooks.on("midi.note_on", function(ch, note, vel)
 	if not on() then return end
+	if cfg.hold == 1 and not any_down() then held = {} end	-- a new chord
+	for _, k in ipairs(held) do
+		if k.note == note then		-- (kept by Hold, played again)
+			k.down, k.vel, channel = true, vel, ch
+			return true
+		end
+	end
 	if #held == 0 then pos = 0 end
-	held[#held + 1] = { note = note, vel = vel }
+	held[#held + 1] = { note = note, vel = vel, down = true }
 	channel = ch
 	if #held == 1 then		-- the first note at once, then on the beat
 		step()
@@ -115,8 +138,8 @@ end)
 
 hooks.on("midi.note_off", function(ch, note)
 	for i, k in ipairs(held) do
-		if k.note == note then
-			table.remove(held, i)
+		if k.note == note and k.down then
+			if cfg.hold == 1 then k.down = false else table.remove(held, i) end
 			return true
 		end
 	end
@@ -137,6 +160,10 @@ local function item(name, key, min, max, format)
 		set = function(v)
 			cfg[key] = v
 			if key == "mode" and not on() then held = {} end
+			if key == "hold" then
+				if v == 0 then unhold() end
+				return
+			end
 			restart()
 		end,
 	}
@@ -148,6 +175,7 @@ hooks.on("menu.build", function(menus)
 		item("Steps", "steps", 1, 4),
 		item("Octaves", "octaves", 1, 4),
 		item("Gate", "gate", 5, 100, function(v) return v .. "%" end),
+		item("Hold", "hold", 0, 1, function(v) return v == 1 and "On" or "Off" end),
 	}))
 end)
 

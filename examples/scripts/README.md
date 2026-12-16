@@ -80,9 +80,13 @@ The other examples:
 |---|---|
 | `transpose.lua` | Transposes every note (menu: Transpose) |
 | `spread.lua` | Copies a reference TG to the TGs after it, detuned and panned either side (menu: Spread) |
-| `autochord.lua` | Each key plays a chord: major, minor, 7th... (menu: Chord) |
-| `arpeggio.lua` | A basic arpeggiator: up, down, up/down, random, played; tempo, steps, octaves, gate (menu: Arpeggio) |
+| `autochord.lua` | Each key plays a chord: major, minor, 7th...; Chord Hold keeps it after the key is let go (menu: Chord, Chord Hold) |
+| `arpeggio.lua` | A basic arpeggiator: up, down, up/down, random, played; tempo, steps, octaves, gate, hold (menu: Arpeggio) |
+| `morph.lua` | Blends a TG's voice from voice A to voice B while it plays, by menu, CC or encoder; Vary makes repeatable variations (menu: Morph) |
+| `scenes.lua` | Four scenes of the mix (TG levels, pans, filters, sends, the effects); going to one glides there; a CC crossfades scenes 1 and 2 (menu: Scenes) |
+| `setlist.lua` | A gig's performances in order (`SD:/setlist.lua`), stepped with a footswitch: `song_next`, `song_prev` (menu: Set List) |
+| `looper.lua` | A phrase looper in time with the tempo: record, play, overdub, stop, clear, from one button (menu: Looper) |
 | `twoknobs.lua` | Two encoders: one moves through the menu items, the other changes the value shown |
 | `mpe.lua` | MPE-style expression: each channel's pitch bend and pressure bend and swell only its own notes (TGs on Omni) |
 
-Each saves its settings with the performance.
+Most save their settings with the performance (the looper's loop and the set list's place are not saved).
