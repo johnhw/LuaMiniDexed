@@ -10,10 +10,7 @@
 //   the levels 0 to 99 are) or Pitch (y: -1 to 1, about four octaves).
 //   Segment 4 starts at the key's release, from segment 3's level.
 //
-//   level(kind, y) -> the level 0..99 nearest y
-//   rateFor(kind, rate, from, level, seconds) -> the rate 0..99 whose
-//     segment, from y `from` to `level`, takes nearest to seconds
-//     (nearest as the graph counts it: in log time)
+//   time(seconds) -> it, short: "4 ms", "0.35 s"
 
 const Block = 64 / 44100;		// seconds a step takes
 
@@ -98,7 +95,6 @@ function pitchSegment(start, r, l) {
 export const Amp = {
 	name: 'amp',
 	y: level_ => Math.min(1, level_ / 65536 / AmpTop),
-	levelY: l => ampTarget(l) / AmpTop,
 	start: () => 0,
 	segment: (start, r, l, i) => ampSegment(start, r, l, i === 0),
 	signed: false,
@@ -106,7 +102,6 @@ export const Amp = {
 export const Pitch = {
 	name: 'pitch',
 	y: level_ => level_ / 2 ** 19 / 128,
-	levelY: l => pitchenvTab[l] / 128,
 	start: levels => pitchenvTab[levels[3]] * 2 ** 19,
 	segment: (start, r, l) => pitchSegment(start, r, l),
 	signed: true,
@@ -125,36 +120,6 @@ export function segments(kind, rates, levels) {
 		level = end;
 	}
 	return out;
-}
-
-// the level whose y is nearest
-export function level(kind, y) {
-	let best = 0;
-	for (let l = 1; l < 100; l++)
-		if (Math.abs(kind.levelY(l) - y) < Math.abs(kind.levelY(best) - y)) best = l;
-	return best;
-}
-
-// a segment's time from y `from` to level l at rate r
-function seconds(kind, from, r, l, i) {
-	const start = kind === Amp ? from * AmpTop * 65536 : from * 128 * 2 ** 19;
-	return kind.segment(Math.round(start), r, l, i)[0] * Block;
-}
-
-// the rate (0..99) whose time is nearest to want, in log time
-// (a higher rate is never slower: the first rate at or under want, or the
-// one before it)
-export function rateFor(kind, i, from, l, want) {
-	let lo = 0, hi = 99;
-	while (lo < hi) {
-		const mid = (lo + hi) >> 1;
-		if (seconds(kind, from, mid, l, i) <= want) hi = mid;
-		else lo = mid + 1;
-	}
-	if (lo === 0) return 0;
-	const a = Math.log(seconds(kind, from, lo - 1, l, i) / want);
-	const b = Math.log(want / seconds(kind, from, lo, l, i));
-	return a < b ? lo - 1 : lo;
 }
 
 // a time, short: "4 ms", "0.35 s", "12 s"

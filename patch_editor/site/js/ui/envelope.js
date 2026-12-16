@@ -2,8 +2,9 @@
 // runs it (egmodel.js), with a handle at the end of each segment, and the
 // eight values as sliders under it.
 //
-//   drag a handle      up and down: its level (its rate kept); along:
-//                      its rate (further right is slower). Shift: finer.
+//   drag a handle      up and down: its level; along: its rate (right:
+//                      slower). The first few px choose which, for the
+//                      drag; then it steps as a slider does. Shift: finer.
 //   double-click       the handle's rate and level to their defaults
 //   arrows             (a handle focused) up, down: the level; left,
 //                      right: the rate (right: slower). Shift: 10.
@@ -22,7 +23,7 @@
 //   rates, levels   the eight sliders' specs (label, min, max, default ...)
 
 import { slider, endRun } from './slider.js';
-import { Amp, Pitch, segments, level as levelAt, rateFor, time } from './egmodel.js';
+import { Amp, Pitch, segments, time } from './egmodel.js';
 
 const Svg = 'http://www.w3.org/2000/svg';
 const Tau = 0.005;			// seconds: below this, times look alike
@@ -31,10 +32,14 @@ const Fill = 2.5;			// longest segments the width fits at once
 const MinW = 20;			// px: the narrowest a segment is drawn (a handle wide)
 const Held = 34;			// px: the key held, after segment 3
 const Pad = { left: 10, right: 12, top: 22, bottom: 16 };
+// a drag: the first Lock px choose up and down (the level) or along (the
+// rate); then each px is PerPx of a step (Shift: Fine of that)
+const Lock = 5;
+const PerPx = { level: 0.5, rate: 0.35 };
+const Fine = 0.25;
 const Decades = ['1 ms', '10 ms', '100 ms', '1 s', '10 s', '100 s'];
 
 const units = s => Math.log2(1 + s / Tau);
-const secondsOf = u => Tau * (2 ** Math.max(0, u) - 1);
 
 const make = (tag, attrs = {}, parent) => {
 	const e = document.createElementNS(Svg, tag);
@@ -218,31 +223,6 @@ export function envelope(spec, state, root) {
 		draw();
 	}).observe(svg);
 
-	// A drag moves a handle by steps: up and down its level (the rate
-	// kept), along its rate, from the time drawn now. (Not to where the
-	// pointer is: a pitch segment's time is its step over its rate, so
-	// near a flat segment every rate is about as quick, and the rate the
-	// pointer's x gives would leap about.)
-	const timeAt = (i, r) => {
-		const rs = rates();
-		rs[i] = r;
-		return segments(kind, rs, levels())[i].seconds;
-	};
-	function dragLevel(i, drag, dy) {
-		drag.vy += dy;
-		const plotH = at.plotH, py = drag.vy;
-		const v = kind.signed ? 1 - 2 * (py - Pad.top) / plotH : 1 - (py - Pad.top) / plotH;
-		state.set(lp(i), levelAt(kind, Math.max(-1, Math.min(1, v))));
-		drag.u = units(timeAt(i, rates()[i]));
-	}
-	function dragRate(i, drag, dx) {
-		const slow = timeAt(i, 0), quick = timeAt(i, 99);
-		if (slow === quick) return;		// no rate changes its time
-		drag.u = Math.max(units(quick), Math.min(units(slow), drag.u + dx / k));
-		const from = segments(kind, rates(), levels())[i].from;
-		state.set(rp(i), rateFor(kind, i, from, levels()[i], Math.max(secondsOf(drag.u), 1e-4)));
-	}
-
 	handles.forEach((h, i) => {
 		let drag = null;
 		h.addEventListener('pointerenter', () => mark(i, true));
@@ -255,26 +235,40 @@ export function envelope(spec, state, root) {
 			h.focus();
 			endRun();
 			h.setPointerCapture(e.pointerId);
-			drag = { vy: at.yOf(at.segs[i].to), u: units(at.segs[i].seconds), cx: e.clientX, cy: e.clientY };
+			drag = { l: levels()[i], r: rates()[i], axis: null, tx: 0, ty: 0, cx: e.clientX, cy: e.clientY };
 			frozen = k;
 			state.begin(`${spec.label ?? 'EG'} point ${i + 1}`);
 			el.classList.add('dragging');
 		});
 		h.addEventListener('pointermove', e => {
 			if (!drag) return;
-			const f = e.shiftKey ? 0.25 : 1;
-			const dx = (e.clientX - drag.cx) * f, dy = (e.clientY - drag.cy) * f;
+			const f = e.shiftKey ? Fine : 1;
+			let dx = e.clientX - drag.cx, dy = e.clientY - drag.cy;
 			drag.cx = e.clientX;
 			drag.cy = e.clientY;
-			if (dy) dragLevel(i, drag, dy);
-			if (dx) dragRate(i, drag, dx);
+			if (!drag.axis) {
+				drag.tx += dx;
+				drag.ty += dy;
+				if (Math.hypot(drag.tx, drag.ty) < Lock) return;
+				drag.axis = Math.abs(drag.ty) >= Math.abs(drag.tx) ? 'level' : 'rate';
+				el.classList.add(`dragging-${drag.axis}`);
+				[dx, dy] = [drag.tx, drag.ty];
+			}
+			const clamp = v => Math.max(0, Math.min(99, v));
+			if (drag.axis === 'level') {
+				drag.l = clamp(drag.l - dy * PerPx.level * f);
+				state.set(lp(i), Math.round(drag.l));
+			} else {
+				drag.r = clamp(drag.r - dx * PerPx.rate * f);
+				state.set(rp(i), Math.round(drag.r));
+			}
 		});
 		const stop = () => {
 			if (!drag) return;
 			drag = null;
 			frozen = null;
 			state.end();
-			el.classList.remove('dragging');
+			el.classList.remove('dragging', 'dragging-level', 'dragging-rate');
 			mark(i, false);
 		};
 		h.addEventListener('pointerup', stop);

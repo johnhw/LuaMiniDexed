@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engine, peaks } from './engine-api.mjs';
-import { segments, Amp, Pitch, level, rateFor } from '../site/js/ui/egmodel.js';
+import { segments, Amp } from '../site/js/ui/egmodel.js';
 
 const rate = 48000;
 
@@ -67,18 +67,5 @@ test('an attack takes the time the model gives', async () => {
 		const near = seg.points.find(([, y]) => y >= 1 - Db / Span)[0];
 		assert.ok(Math.abs(got - near) < 0.1 * near + 2 * dt,
 			`rate ${r1}: engine ${got.toFixed(3)} s, model ${near.toFixed(3)} s`);
-	}
-});
-
-test('a level and a rate come back from where they are drawn', () => {
-	for (let l = 0; l < 100; l += 7) {
-		assert.equal(level(Pitch, Pitch.levelY(l)), l);
-		// (an operator's levels come in pairs the engine plays alike: 20 and 21)
-		assert.equal(Amp.levelY(level(Amp, Amp.levelY(l))), Amp.levelY(l));
-	}
-	for (let r = 0; r < 100; r += 11) {
-		const s = segments(Amp, [99, r, 99, 99], [99, 20, 0, 0])[1].seconds;
-		const back = rateFor(Amp, 1, 1, 20, s);
-		assert.equal(segments(Amp, [99, back, 99, 99], [99, 20, 0, 0])[1].seconds, s);
 	}
 });

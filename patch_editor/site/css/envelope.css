@@ -67,6 +67,8 @@
 }
 .eg-handle:hover text, .eg-handle.linked text, .eg-handle:focus-visible text { fill: var(--eg-handle-on-ink); }
 .eg.dragging, .eg.dragging .eg-handle { cursor: grabbing; }
+.eg.dragging-level, .eg.dragging-level .eg-handle { cursor: ns-resize; }
+.eg.dragging-rate, .eg.dragging-rate .eg-handle { cursor: ew-resize; }
 
 .eg-caption { color: var(--ink-dim); font-size: 11px; }
 
