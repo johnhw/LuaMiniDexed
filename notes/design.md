@@ -1,6 +1,6 @@
 # How this MiniDexed is built
 
-This is the design as it stands (lua-1.1, December 2026): what runs in C++, what runs in
+This is the design as it stands (lua-1.2, December 2026): what runs in C++, what runs in
 Lua, and why. The user's side is in `docs/`; how to build, test and release is in
 `build.md`, `testing.md` and `releasing.md`; the operator waves have their own design,
 `waves.md`.
