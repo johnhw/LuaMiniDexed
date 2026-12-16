@@ -7,6 +7,10 @@ decisions and the Stage 1 results; this file is the plan.
 
 ## 1. The principle: the Pi's tables drive the editor
 
+The Pi's Lua may change a little where that helps the editor (a name in
+place of a number, say), but never where it would make the Lua more complex
+or less friendly to its users: the Pi comes first.
+
 The editor holds as little knowledge of its own as it can. What a
 parameter is (its name, range, step, default, choices, units, meaning)
 comes from the tables the Pi already uses, never from code written again
@@ -146,9 +150,16 @@ them, so a layered performance plays as it does on the Pi:
 - a MIDI file (.mid, types 0 and 1), played through a small SMF parser
   with play, stop and loop.
 
-A switch makes everything play the TG on screen alone.
+Each TG's tab label has mute and solo toggles (solo on several TGs plays
+those alone), to hear a TG of a layer by itself. They belong to the
+session, not the edit: they are not in the files and not in the undo
+history.
 
-## 5. The file format: one reference format, JSON
+## 5. The file format: JSON, an exchange format
+
+JSON is an interface between the editor and the Pi, not a second
+reference format: the Pi's own format stays `performance.lua`, and the Pi
+only imports and exports JSON.
 
 **No new structure.** The JSON is the performance file's own table, written
 as JSON. Its fields, names, units and nesting are those of
@@ -182,7 +193,9 @@ reads it with the code it has.
   with gaps.
 - **Kept, not edited.** The sections the editor does not edit (`mod`, the
   modulation matrix; `scripts`, what scripts save) are read and written
-  back unchanged, so a round trip through the editor loses nothing.
+  back unchanged, so a round trip through the editor loses nothing. The
+  modulation matrix is really a Lua matter; the editor *might* edit it one
+  day, and nothing here is to be built for it now.
 - **What a file may leave out.** As in `performance.lua`, a field left out
   has its default. The editor writes every field of a TG, so files are
   plain to read and to compare.
@@ -269,7 +282,8 @@ patch_editor/
   wasm/        the engine: shims, engine.cpp (the C API), build.sh, bench.mjs
   site/        what is served: index.html, css/theme.css, css/layout.css,
                js/ (ES modules, no build step), layout.json, schema.json
-               (generated), fonts/, engine.wasm and engine.mjs (built)
+               (generated), fonts/, engine.wasm and engine.mjs (built, and
+               committed: the site runs from a checkout or the release zip)
   tests/       Node tests and their vectors
 tools/export-editor-schema.lua, tools/editor-vectors.lua
 src/core/tgmixer.cpp, src/lua/perfjson.lua    the Pi's part
@@ -304,19 +318,13 @@ site. Emscripten is the only build tool, and only for the engine.
    - the render comparison;
    - the hosting.
 
-## 10. Open questions for you
+## 10. Decided (16 December 2026)
 
-1. **Hosting.** Should the built `engine.wasm` (about 120 KB) be committed,
-   so the site works straight from a checkout or a zip? Or built by CI and
-   published, e.g. on GitHub Pages? I suggest committing it, and the
-   release zip then carries the site too.
-2. **JSON on the Pi.** Should the Pi only import and export JSON, or also
-   save its performances as JSON? I suggest import and export only:
-   `performance.lua` stays the Pi's own format, and JSON is the exchange
-   format.
-3. **What the editor does not edit.** The modulation matrix (`mod`) is
-   data, not a script: should it be editable in a later stage, or only kept
-   through round trips as planned?
-4. **Playing.** The plan routes the keyboard by MIDI channel, as the Pi
-   does, with a switch to play only the TG on screen. Should that switch be
-   on by default?
+1. **Hosting:** the built `engine.wasm` and `engine.mjs` are committed. The
+   site runs from a checkout, a local copy or a host, and the release zip
+   carries it.
+2. **JSON on the Pi:** import and export only (section 5).
+3. **The modulation matrix:** ignored for now; it is kept through round
+   trips.
+4. **Playing:** by MIDI channel, as the Pi does, with mute and solo on the
+   TG tabs (section 4).
