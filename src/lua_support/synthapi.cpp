@@ -33,6 +33,7 @@
 #include "gpio.h"
 #include "encoder.h"
 #include <circle/cputhrottle.h>
+#include <circle/koptions.h>
 #include <circle/bcmpropertytags.h>
 #include <string.h>
 #include <math.h>
@@ -861,6 +862,8 @@ float md_tg_peak (unsigned nTG)
 	return s_pSynth != 0 ? s_pSynth->GetTGPeak (nTG) : 0.0f;
 }
 
+// The most: where Circle slows the clock, socmaxtemp (cmdline.txt), unless
+// the firmware's own limit is lower
 unsigned md_cpu_temperature (int bMax)
 {
 	CCPUThrottle *pThrottle = CCPUThrottle::Get ();
@@ -868,8 +871,19 @@ unsigned md_cpu_temperature (int bMax)
 	{
 		return 0;
 	}
+	if (!bMax)
+	{
+		return pThrottle->GetTemperature ();
+	}
 
-	return bMax ? pThrottle->GetMaxTemperature () : pThrottle->GetTemperature ();
+	unsigned nMax = pThrottle->GetMaxTemperature ();
+	CKernelOptions *pOptions = CKernelOptions::Get ();
+	if (pOptions != 0 && pOptions->GetSoCMaxTemp () < nMax)
+	{
+		nMax = pOptions->GetSoCMaxTemp ();
+	}
+
+	return nMax;
 }
 
 // As measured: the rate asked for (CCPUThrottle::GetClockRate) may not be
