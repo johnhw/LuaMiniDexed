@@ -214,14 +214,14 @@ void CKernel::Reset (bool bSafe)
 	if (CLuaEngine::MemoryRanOut ())
 	{
 		LOGWARN ("Lua ran out of memory: the Pi restarts instead");
-		m_pDexed->Silence ();
+		m_pDexed->GetEngine ()->Silence ();
 		md_reboot ();
 	}
 #endif
 
 	CLuaAPI::ClearQueue ();
 	CLuaAPI::CallHook ("console", "before_reset");	// also if the tick failed
-	m_pDexed->Silence ();
+	m_pDexed->GetEngine ()->Silence ();
 
 	if (   !m_Lua.Restart (bSafe)
 	    || (m_Config.Reload (&m_Lua), !m_Lua.Start ()))
