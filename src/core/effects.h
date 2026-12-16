@@ -122,8 +122,8 @@ public:
 	unsigned GetRoute (TStep *pSteps, unsigned nMax) const;
 	void SetDefaultRoute (void);
 
-	// Each TG's sends (BusReverb, BusDelay: 0..1, as the mixer takes them)
-	// and pan (0..1, the sends follow the TG's pan)
+	// Each TG's sends (BusReverb, BusDelay: 0..1, the gain its square: 0.5
+	// is -12 dB) and pan (0..1, the sends follow the TG's pan)
 	void SetSend (unsigned nBus, unsigned nTG, float fGain);
 	void SetPan (unsigned nTG, float fPan);
 	float GetSendMultiplier (unsigned nBus, unsigned nTG) const;	// tests, curves

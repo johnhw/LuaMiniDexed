@@ -42,7 +42,7 @@ reverb = {
 	low_damp = 0.5,             -- 0 to 1; the plate only
 	low_pass = 0.3,             -- 0 to 1
 	diffusion = 0.65,           -- 0 to 1
-	level = 1,                  -- 0 to 1; the tail's level (0: off)
+	level = 1,                  -- 0 to 4; the tail's level (0: off)
 	enabled = true,             -- false: out of the route (the TGs' reverb sends go nowhere)
 	dattorro = {
 		predelay = 0,               -- 0 to 500; ms before the tail starts
@@ -64,7 +64,7 @@ delay = {
 	feedback = 0.5,    -- 0 to 0.95; each echo's gain from the last
 	tone = 10000,      -- 100 to 20000; Hz, the low pass on each echo (20000: none)
 	ping_pong = 0,     -- 0 to 1; 1 bounces the echoes between left and right
-	level = 0,         -- 0 to 1; the echoes' level (0: off)
+	level = 0,         -- 0 to 4; the echoes' level (0: off)
 	reverb_send = 0,   -- 0 to 1; how much of the echoes go on into the reverb
 	enabled = true,
 }
@@ -72,9 +72,9 @@ delay = {
 -- Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off
 chorus = {
 	rate = 0.6,      -- 0.05 to 5; Hz, the sweep
-	depth = 2,       -- 0 to 5; ms, each voice's sweep either side of the delay
+	depth = 2,       -- 0 to 10; ms, each voice's sweep either side of the delay
 	delay = 12,      -- 5 to 30; ms, the voices' centre
-	level = 0,       -- 0 to 1; the voices' level (0: off; 1: as loud as the dry)
+	level = 0,       -- 0 to 2; the voices' level (0: off; 1: as loud as the dry)
 	enabled = true,
 }
 

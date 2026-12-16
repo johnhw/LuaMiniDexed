@@ -152,8 +152,10 @@ Each effect also has `enabled` (`true` by default). `false` takes it out of the 
 path without losing its other settings.
 
 The delay is fed from each TG's delay send (`delay_send` in a performance, 50 by default;
-TG menu: Delay-Send). The reverb is fed from each TG's reverb send. `delay.reverb_send`
-sends the echoes on into the reverb.
+TG menu: Delay-Send). The reverb is fed from each TG's reverb send. A send's gain is
+the square of its share of 99, as the master volume's is: 50 is -12 dB, 99 is full.
+`delay.reverb_send` sends the echoes on into the reverb. The levels go above 1: the
+reverb's and the delay's to 4 (+12 dB), the chorus's to 2.
 
 Effects → Reverb, Delay, Chorus and EQ in the menus edit every parameter.
 

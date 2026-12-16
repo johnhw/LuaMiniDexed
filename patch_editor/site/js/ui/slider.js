@@ -29,6 +29,8 @@
 //   depends          the state's paths of those, to show it again when
 //                    they change
 //   toggle           two choices: one button, filled when on
+//   labels           a toggle's text when off and when on (["Off", "On"]);
+//                    else it shows label
 //   expand           choices: each shown, as a button (true), or a menu
 //                    (false); unset, each is shown if they fit (Shown).
 //                    Buttons too narrow for their names, at the width the
@@ -196,6 +198,7 @@ export function slider(spec, state, path) {
 		} else if (toggle) {
 			fill.style.left = '0';
 			fill.style.width = n ? '100%' : '0';
+			if (spec.labels) label.textContent = spec.labels[n ? 1 : 0];
 		} else if (choices) {
 			// the chosen choice's cell
 			const w = 100 / (max + 1);

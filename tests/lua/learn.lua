@@ -168,7 +168,7 @@ function M.run(log)
 	-- Where a parameter is, as a CC's value
 	S.set(1, "volume", 127)
 	check("position: number", targets.position(targets.find("tg1.volume")), 127)
-	fx.set("delay", "level", 0.5)
+	fx.set("delay", "level", 2)
 	check("position: effect", targets.position(targets.find("delay.level")), 64)
 	check("position: control", targets.position(targets.find("tg1.sustain")), nil)
 

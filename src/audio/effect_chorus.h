@@ -41,9 +41,9 @@ public:
 	{
 		ParameterRate,		// Hz, the sweep, 0.05..5
 		ParameterDepth,		// ms, each tap's sweep either side of the
-					// delay, 0..5 (at most the delay less 1 ms)
+					// delay, 0..10 (at most the delay less 1 ms)
 		ParameterDelay,		// ms, the taps' centre, 5..30
-		ParameterLevel,		// 0..1, the wet signal added (0: off; 1:
+		ParameterLevel,		// 0..2, the wet signal added (0: off; 1:
 					// as loud as the dry)
 		ParameterUnknown
 	};

@@ -101,7 +101,7 @@ public:
 
     void level(float n)
     {
-        reverb_level = constrain(n, 0.0f, 1.0f);
+        reverb_level = constrain(n, 0.0f, 4.0f);	// (MiniDexed: up to +12 dB)
     }
 
     float32_t get_size(void) {return rv_time_k;}

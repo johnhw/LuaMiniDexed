@@ -30,7 +30,7 @@ const TEffectParameter CFeedbackDelay::Parameters[CFeedbackDelay::ParameterUnkno
 	{ "feedback", 0.0f, 0.95f, 0.5f, 0.01f, "", 0, 0 },
 	{ "tone", 100.0f, 20000.0f, 10000.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },	// 20000: none
 	{ "ping_pong", 0.0f, 1.0f, 0.0f, 0.05f, "", 0, 0 },
-	{ "level", 0.0f, 1.0f, 0.0f, 0.01f, "", 0, 0 },		// off
+	{ "level", 0.0f, 4.0f, 0.0f, 0.01f, "", 0, 0 },		// off
 	{ "reverb_send", 0.0f, 1.0f, 0.0f, 0.01f, "", 0, 0 },
 };
 

@@ -63,9 +63,9 @@ function M.run(log)
 	check("rate low", f3(chorus_param("rate", 0)), "0.050")
 	check("nan", chorus_param("rate", 0 / 0), nil)
 	check("nan: kept", f3(chorus_param("rate")), "0.050")
-	check("depth high", f3(chorus_param("depth", 9)), "5.000")
+	check("depth high", f3(chorus_param("depth", 12)), "10.000")
 	check("delay low", f3(chorus_param("delay", 1)), "5.000")
-	check("level high", f3(chorus_param("level", 2)), "1.000")
+	check("level high", f3(chorus_param("level", 3)), "2.000")
 
 	-- The settings
 	local c, w = config.resolve({ chorus = { level = 0.5, rate = 1.5 } })
@@ -77,7 +77,7 @@ function M.run(log)
 	local _, w2 = config.resolve({ chorus = { level = "loud", width = 1 } })
 	table.sort(w2)
 	check("bad settings", table.concat(w2, "; "),
-	      "chorus.level: \"loud\" is not a number from 0 to 1; chorus.width: not a setting")
+	      "chorus.level: \"loud\" is not a number from 0 to 2; chorus.width: not a setting")
 
 	-- Put back
 	fx.configure(config.current or config.resolve({}))

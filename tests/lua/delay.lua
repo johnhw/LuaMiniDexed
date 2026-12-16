@@ -58,7 +58,7 @@ function M.run(log)
 	check("nan: kept", f3(delay_param("time_left")), "1.000")
 	check("feedback high", f3(delay_param("feedback", 1)), "0.950")
 	check("tone low", f3(delay_param("tone", 10)), "100.000")
-	check("level high", f3(delay_param("level", 2)), "1.000")
+	check("level high", f3(delay_param("level", 5)), "4.000")
 
 	-- The settings
 	local c, w = config.resolve({ delay = { level = 0.5, time_left = 250, ping_pong = 1 } })
@@ -71,7 +71,7 @@ function M.run(log)
 	local _, w2 = config.resolve({ delay = { level = "loud", echo = 1 } })
 	table.sort(w2)
 	check("bad settings", table.concat(w2, "; "),
-	      "delay.echo: not a setting; delay.level: \"loud\" is not a number from 0 to 1")
+	      "delay.echo: not a setting; delay.level: \"loud\" is not a number from 0 to 4")
 
 	-- Put back
 	fx.configure(config.current or config.resolve({}))

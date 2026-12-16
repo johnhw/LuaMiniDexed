@@ -45,7 +45,7 @@ public:
 					// (20000: none)
 		ParameterPingPong,	// 0..1: 1 crosses the feedback, so the
 					// echoes alternate left and right
-		ParameterLevel,		// 0..1, the wet output (0: off)
+		ParameterLevel,		// 0..4, the wet output (0: off)
 		ParameterReverbSend,	// 0..1, how much of the output goes on into
 					// the reverb (CMiniDexed mixes it in)
 		ParameterUnknown

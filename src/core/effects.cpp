@@ -33,7 +33,7 @@ const TEffectParameter CEffects::ReverbParameters[ReverbParameterUnknown] =
 	{ "low_damp", 0.0f, 1.0f, 0.5f, 0.01f, "", 0, 0 },
 	{ "low_pass", 0.0f, 1.0f, 0.3f, 0.01f, "", 0, 0 },
 	{ "diffusion", 0.0f, 1.0f, 0.65f, 0.01f, "", 0, 0 },
-	{ "level", 0.0f, 1.0f, 1.0f, 0.01f, "", 0, 0 },
+	{ "level", 0.0f, 4.0f, 1.0f, 0.01f, "", 0, 0 },	// up to +12 dB
 };
 
 static const TEffectParameter EnabledInfo = { "enabled", 0.0f, 1.0f, 1.0f, 1.0f, "", "off,on", 0 };
@@ -387,7 +387,8 @@ void CEffects::SetSend (unsigned nBus, unsigned nTG, float fGain)
 {
 	if (nBus < BusUnknown && m_pSend[nBus] && nTG < CConfig::AllToneGenerators)
 	{
-		m_pSend[nBus]->gain (nTG, fGain);
+		// (the mixer's gain is its 4th power: a send's, the square)
+		m_pSend[nBus]->gain (nTG, sqrtf (fGain < 0.0f ? 0.0f : fGain));
 	}
 }
 

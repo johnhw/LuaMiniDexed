@@ -28,9 +28,9 @@ static const float WetGain = 1.0f / (1.0f + Centre);	// a steady input: unity
 const TEffectParameter CChorus::Parameters[CChorus::ParameterUnknown] =
 {
 	{ "rate", 0.05f, 5.0f, 0.6f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
-	{ "depth", 0.0f, 5.0f, 2.0f, 0.1f, "ms", 0, 0 },
+	{ "depth", 0.0f, 10.0f, 2.0f, 0.1f, "ms", 0, 0 },
 	{ "delay", 5.0f, 30.0f, 12.0f, 0.5f, "ms", 0, 0 },
-	{ "level", 0.0f, 1.0f, 0.0f, 0.01f, "", 0, 0 },	// off
+	{ "level", 0.0f, 2.0f, 0.0f, 0.01f, "", 0, 0 },	// off
 };
 
 static float Clamp (float fValue, float fMin, float fMax)

@@ -12,7 +12,7 @@ return {
 		{ name = "low_damp", min = 0, max = 1, default = 0.5 },
 		{ name = "low_pass", min = 0, max = 1, default = 0.3 },
 		{ name = "diffusion", min = 0, max = 1, default = 0.65 },
-		{ name = "level", min = 0, max = 1, default = 1 },
+		{ name = "level", min = 0, max = 4, default = 1 },
 		{ name = "enabled", min = 0, max = 1, default = 1, choices = "off,on" },
 	} },
 	{ name = "dattorro", section = "reverb.dattorro", params = {
@@ -32,15 +32,15 @@ return {
 		{ name = "feedback", min = 0, max = 0.95, default = 0.5 },
 		{ name = "tone", min = 100, max = 20000, default = 10000 },
 		{ name = "ping_pong", min = 0, max = 1, default = 0 },
-		{ name = "level", min = 0, max = 1, default = 0 },
+		{ name = "level", min = 0, max = 4, default = 0 },
 		{ name = "reverb_send", min = 0, max = 1, default = 0 },
 		{ name = "enabled", min = 0, max = 1, default = 1, choices = "off,on" },
 	} },
 	{ name = "chorus", section = "chorus", params = {
 		{ name = "rate", min = 0.05, max = 5, default = 0.6 },
-		{ name = "depth", min = 0, max = 5, default = 2 },
+		{ name = "depth", min = 0, max = 10, default = 2 },
 		{ name = "delay", min = 5, max = 30, default = 12 },
-		{ name = "level", min = 0, max = 1, default = 0 },
+		{ name = "level", min = 0, max = 2, default = 0 },
 		{ name = "enabled", min = 0, max = 1, default = 1, choices = "off,on" },
 	} },
 	{ name = "eq", section = "eq", params = {
