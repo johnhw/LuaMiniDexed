@@ -44,6 +44,7 @@ import { startAudio } from './audio.js';
 import { createSound } from './sound.js';
 import { pcKeyboard } from './keys.js';
 import { slider } from './ui/slider.js';
+import { clamp, plain } from './util.js';
 
 const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs, banks }
 const VolumeStore = 'minidexed-editor-volume';	// the master volume (the page's, not the edit's)
@@ -132,7 +133,6 @@ sound.sync(state.root);
 
 // ---- files: a JSON file of the editor's format, or a DX7 file; in and out
 
-const plain = v => JSON.parse(JSON.stringify(v));	// (undefined left out)
 
 // a file the person picks: { name, bytes }, or null
 function pickFile(accept) {
@@ -336,7 +336,7 @@ function showKeys() {
 // pitch bend (a state of their own, not the edit's: no undo, not saved but
 // the volume); the bend springs back when let go
 const keptVolume = Number(localStorage.getItem(VolumeStore) ?? 127);
-const play = createState({ volume: Number.isFinite(keptVolume) ? Math.max(0, Math.min(127, keptVolume)) : 127, mod_wheel: 0, bend: 0 }, { limit: 0 });
+const play = createState({ volume: Number.isFinite(keptVolume) ? clamp(keptVolume, 0, 127) : 127, mod_wheel: 0, bend: 0 }, { limit: 0 });
 const Bend = 8192;			// (a bend of 100%: midi.lua's 14 bits less 0x2000)
 const toBend = v => Math.round(v < 0 ? v * Bend / 100 : v * (Bend - 1) / 100);
 play.watch('volume', v => { sound.volume(v); try { localStorage.setItem(VolumeStore, String(v)); } catch { /* (the edit's save says so) */ } });
@@ -363,7 +363,8 @@ const keys = pcKeyboard({
 	changed: showKeys,
 	sustain: on => sound.control(target(), 'sustain', on ? 1 : 0),
 	bend: d => play.set('bend', 100 * d),
-	mod: d => play.set('mod_wheel', Math.max(0, Math.min(127, play.get('mod_wheel') + 16 * d))),
+	mod: d => play.set('mod_wheel', clamp(play.get('mod_wheel') + 16 * d, 0, 127)),
+	panic: () => panic(),
 });
 // panic: the controllers at rest, as the engine has them
 function panic() {
@@ -495,7 +496,6 @@ redo.addEventListener('click', () => reveal(state.redo()));
 document.addEventListener('keydown', e => {
 	if (e.target.tagName === 'INPUT') return;
 	const k = e.key.toLowerCase();
-	if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey) { panic(); return; }
 	if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); reveal(e.shiftKey ? state.redo() : state.undo()); }
 	else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); reveal(state.redo()); }
 	else if (e.altKey && /^Digit[0-9]$/.test(e.code)) {

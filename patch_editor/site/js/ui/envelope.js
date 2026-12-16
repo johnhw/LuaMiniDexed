@@ -24,6 +24,10 @@
 
 import { slider, endRun } from './slider.js';
 import { Amp, Pitch, segments, time } from './egmodel.js';
+import { clamp } from '../util.js';
+
+// a value kept to its field's range (the schema's: 0..99)
+const within = (f, v) => clamp(v, f.min ?? 0, f.max ?? 99);
 
 const Svg = 'http://www.w3.org/2000/svg';
 const Tau = 0.005;			// seconds: below this, times look alike
@@ -264,12 +268,11 @@ export function envelope(spec, state, root) {
 				el.classList.add(`dragging-${drag.axis}`);
 				[dx, dy] = [drag.tx, drag.ty];
 			}
-			const clamp = v => Math.max(0, Math.min(99, v));
 			if (drag.axis === 'level') {
-				drag.l = clamp(drag.l - dy * PerPx.level * f);
+				drag.l = within(spec.levels[i], drag.l - dy * PerPx.level * f);
 				state.set(lp(i), Math.round(drag.l));
 			} else {
-				drag.r = clamp(drag.r - dx * PerPx.rate * f);
+				drag.r = within(spec.rates[i], drag.r - dx * PerPx.rate * f);
 				state.set(rp(i), Math.round(drag.r));
 			}
 		});
@@ -292,14 +295,13 @@ export function envelope(spec, state, root) {
 		});
 		h.addEventListener('keydown', e => {
 			const n = e.shiftKey ? 10 : 1;
-			const clamp = v => Math.max(0, Math.min(99, v));
 			let path, v;
 			if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
 				path = lp(i);
-				v = clamp(levels()[i] + (e.key === 'ArrowUp' ? n : -n));
+				v = within(spec.levels[i], levels()[i] + (e.key === 'ArrowUp' ? n : -n));
 			} else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
 				path = rp(i);
-				v = clamp(rates()[i] + (e.key === 'ArrowLeft' ? n : -n));
+				v = within(spec.rates[i], rates()[i] + (e.key === 'ArrowLeft' ? n : -n));
 			} else return;
 			e.preventDefault();
 			endRun();

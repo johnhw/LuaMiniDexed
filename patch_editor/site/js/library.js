@@ -48,6 +48,8 @@
 //     banks.removable(i)       banks.remove(i)    (a loaded one)
 //     banks.watch(fn)          banks.toJSON()     (the loaded ones)
 
+import { plain } from './util.js';
+
 export function leaves(o, prefix = '', out = new Map()) {
 	if (o !== null && typeof o === 'object')
 		for (const [k, v] of Object.entries(o)) leaves(v, prefix ? `${prefix}.${k}` : k, out);
@@ -110,7 +112,6 @@ export function createList(entries = [], { names = () => [] } = {}) {
 	};
 	const changed = () => { for (const fn of watchers) fn(); };
 	const taken = () => new Set([...names(), ...list.entries.map(e => e.label)]);
-	const copy = v => JSON.parse(JSON.stringify(v));	// (undefined left out)
 
 	const list = {
 		entries: entries.map(({ label, value }) => ({ label, value })),
@@ -121,7 +122,7 @@ export function createList(entries = [], { names = () => [] } = {}) {
 		label: (value, name) => labelFor(name, taken()),
 		keep(value, name, others = []) {
 			if (list.find(value) >= 0 || others.some(o => equal(o, value))) return null;
-			const e = { label: labelFor(name, taken()), value: copy(value) };
+			const e = { label: labelFor(name, taken()), value: plain(value) };
 			list.entries.push(e);
 			changed();
 			return e;

@@ -39,6 +39,7 @@
 
 import { parse } from './expr.js';
 import { Formats } from './formats.js';
+import { clamp } from '../util.js';
 
 const Continuous = 64;		// steps from which a range slides freely
 const Coarse = 10;		// steps a Ctrl step takes
@@ -57,7 +58,6 @@ const decimals = x => {
 let ending = null;
 export const endRun = () => { if (ending) ending(); };
 
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const pretty = name => String(name).replace(/_/g, ' ');
 
 export function slider(spec, state, path) {

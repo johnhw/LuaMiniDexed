@@ -11,12 +11,14 @@
 // Left and Right: an octave down and up; Down and Up: the velocity (not
 // while a slider or a menu has the focus: they are its). Space, held: the
 // sustain pedal. Shift+Left and Shift+Right, held: the pitch bend, all the
-// way down or up; Shift+Down and Shift+Up: the mod wheel a step. Keys typed
+// way down or up; Shift+Down and Shift+Up: the mod wheel a step. Esc: the
+// panic (every note off, the controllers at rest). Keys typed
 // into a text box, with Ctrl, Alt or Meta, or that a focused slider takes
 // (its digits), are not notes.
 //
 //   const k = pcKeyboard({ down(note, velocity), up(note), changed(),
-//                          sustain(on), bend(-1, 0 or 1), mod(-1 or 1) })
+//                          sustain(on), bend(-1, 0 or 1), mod(-1 or 1),
+//                          panic() })
 //   k.octave, k.velocity       the Z key's octave (C4, middle C, is MIDI 60)
 //   k.sustain                  the pedal held
 //   k.releaseAll()             the notes, the pedal and the bend let go
@@ -33,7 +35,7 @@ const Velocities = [1, 20, 40, 60, 80, 100, 127];
 const Names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const noteName = n => `${Names[n % 12]}${Math.floor(n / 12) - 1}`;
 
-export function pcKeyboard({ down, up, changed = () => {}, sustain = () => {}, bend = () => {}, mod = () => {} }) {
+export function pcKeyboard({ down, up, changed = () => {}, sustain = () => {}, bend = () => {}, mod = () => {}, panic = () => {} }) {
 	const k = { octave: 3, velocity: 100, sustain: false };
 	const held = new Map();		// code -> the note it plays
 	let bent = null;		// the arrow holding the bend
@@ -54,6 +56,7 @@ export function pcKeyboard({ down, up, changed = () => {}, sustain = () => {}, b
 	}
 	document.addEventListener('keydown', e => {
 		if (e.ctrlKey || e.altKey || e.metaKey || typing(e.target)) return;
+		if (e.key === 'Escape') { panic(); return; }
 		const offset = Offsets.get(e.code);
 		if (offset !== undefined) {
 			if (control(e.target) && /^[-+*/.\d]$/.test(e.key)) return;	// (a slider's)

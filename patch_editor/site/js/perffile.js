@@ -21,27 +21,19 @@
 //                           voice a table), warnings }
 
 import { InitVoice } from './dx7.js';
+import { at, given, isObject, isTable, plain, put } from './util.js';
 
 export const Format = 'minidexed', FormatVersion = 1;
 const Kinds = { performance: 'a performance', tg: 'a TG' };
 // a TG's settings that a voice table in voice_data replaces
 const VoiceKeys = new Set(['bank', 'voice', 'voice_data', 'ops', 'ops_on']);
 
-const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isTable = v => v !== null && typeof v === 'object';
-const given = v => v !== undefined && v !== null;
-const plain = v => JSON.parse(JSON.stringify(v));	// (undefined left out)
-const at = (o, path) => path.split('.').reduce((v, k) => (isTable(v) ? v[k] : undefined), o);
-function put(o, path, value) {
-	const keys = path.split('.');
-	for (const k of keys.slice(0, -1)) o = isObject(o[k]) ? o[k] : (o[k] = {});
-	o[keys.at(-1)] = value;
-}
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-// leaves of a table: [[path, value]]
-function leaves(o, prefix = '') {
+// an object's leaves, into its objects only (a list is a value):
+// [[path, value]]
+function objectLeaves(o, prefix = '') {
 	return Object.entries(o).flatMap(([k, v]) =>
-		isObject(v) ? leaves(v, `${prefix}${k}.`) : [[`${prefix}${k}`, v]]);
+		isObject(v) ? objectLeaves(v, `${prefix}${k}.`) : [[`${prefix}${k}`, v]]);
 }
 
 export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
@@ -162,7 +154,7 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 	function checkEffects(effects, warnings) {
 		const out = {};
 		if (!isObject(effects)) return out;
-		for (const [path, v] of leaves(effects)) {
+		for (const [path, v] of objectLeaves(effects)) {
 			const f = S.effects.get(path);
 			const c = f && (f.type === 'number' ? (typeof v === 'number' && Number.isFinite(v)
 				? [Math.min(f.max, Math.max(f.min, v)), v < f.min || v > f.max] : null) : check(f, v));
