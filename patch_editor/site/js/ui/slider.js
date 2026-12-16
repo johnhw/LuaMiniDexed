@@ -53,7 +53,7 @@ const decimals = x => {
 // A run of wheel or key steps, as one undo step, ended by a pause or by
 // any other gesture on any slider
 let ending = null;
-const endRun = () => { if (ending) ending(); };
+export const endRun = () => { if (ending) ending(); };
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const pretty = name => String(name).replace(/_/g, ' ');

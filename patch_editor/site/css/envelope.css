@@ -1,0 +1,64 @@
+/* The envelope (js/ui/envelope.js): its graph, and its sliders under it. */
+
+:root {
+	--eg-height: 120px;
+	--eg-ground: #f7f7f7;
+	--eg-line: rgba(0, 0, 0, 0.08);
+	--eg-zero: rgba(0, 0, 0, 0.30);
+	--eg-curve: #161616;
+	--eg-area: rgba(0, 0, 0, 0.07);
+	--eg-held: rgba(0, 0, 0, 0.35);
+	--eg-handle: #ffffff;
+	--eg-handle-ink: #161616;
+	--eg-handle-on: #161616;
+	--eg-handle-on-ink: #ffffff;
+}
+[data-theme="dark"] {
+	--eg-ground: #181818;
+	--eg-line: rgba(255, 255, 255, 0.07);
+	--eg-zero: rgba(255, 255, 255, 0.30);
+	--eg-curve: #ececec;
+	--eg-area: rgba(255, 255, 255, 0.07);
+	--eg-held: rgba(255, 255, 255, 0.35);
+	--eg-handle: #2c2c2c;
+	--eg-handle-ink: #ececec;
+	--eg-handle-on: #ececec;
+	--eg-handle-on-ink: #141414;
+}
+
+.eg { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+.eg-graph {
+	background: var(--eg-ground);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	overflow: hidden;
+}
+.eg-graph svg { display: block; width: 100%; height: var(--eg-height); overflow: visible; }
+
+.eg-lines line { stroke: var(--eg-line); stroke-width: 1; }
+.eg-lines line.zero { stroke: var(--eg-zero); stroke-width: 1.5; }
+.eg-area { fill: var(--eg-area); stroke: none; }
+.eg-curve { fill: none; stroke: var(--eg-curve); stroke-width: 1.75; stroke-linejoin: round; }
+.eg-held { fill: none; stroke: var(--eg-held); stroke-width: 1; stroke-dasharray: 3 3; }
+.eg-start { fill: var(--eg-curve); }
+.eg-times text { fill: var(--ink-dim); font-size: 10px; }
+
+.eg-handle { cursor: grab; outline: none; }
+.eg-handle circle {
+	fill: var(--eg-handle);
+	stroke: var(--eg-curve);
+	stroke-width: 1.5;
+	transition: r 0.08s;
+}
+.eg-handle text { fill: var(--eg-handle-ink); font-size: 10px; font-weight: 700; pointer-events: none; }
+.eg-handle:hover circle, .eg-handle.linked circle, .eg-handle:focus-visible circle {
+	fill: var(--eg-handle-on);
+	r: 9.5;
+}
+.eg-handle:hover text, .eg-handle.linked text, .eg-handle:focus-visible text { fill: var(--eg-handle-on-ink); }
+.eg.dragging, .eg.dragging .eg-handle { cursor: grabbing; }
+
+.eg-caption { color: var(--ink-dim); font-size: 11px; }
+
+.eg-sliders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+.eg-sliders .slider.linked { box-shadow: 0 0 0 1.5px var(--focus); }

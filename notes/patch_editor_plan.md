@@ -334,7 +334,15 @@ site. Emscripten is the only build tool, and only for the engine.
 2. **UI mock-up 1:** the slider, with every kind of value, on a test page.
    *Your feedback.*
 3. **UI mock-up 2:** one TG tab, built from `schema.json` and `layout.json`.
-   *Your feedback.*
+   *Your feedback.* Done (`site/mockup2.html`). Review: the envelopes,
+   as sliders, are too much: they need a widget of their own. Responses
+   and EG shift fit one slider with short names, not a menu.
+   - **The envelope** (`site/envelope.html`, `js/ui/envelope.js`), alone
+     first: a graph with a handle at the end of each segment, and the
+     eight sliders under it. It draws the engine's envelopes, from a port
+     of Synth_Dexed's `env.cpp` and `pitchenv.cpp` (`js/ui/egmodel.js`),
+     each segment as wide as the log of its time. `tests/eg.test.mjs`
+     holds the port to the engine's sound. *Your feedback.*
 4. **UI mock-up 3:** the whole UI: every TG tab, the effects tab, the
    performance settings, undo and redo. *Your feedback.*
 5. **DX7 import and export,** with the golden vectors (autonomous).
