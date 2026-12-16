@@ -1,5 +1,6 @@
-/* The small widgets: the algorithm's diagram (js/ui/algorithm.js) and the
-   patch selector (js/ui/patch.js). */
+/* The small widgets: the algorithm's diagram (js/ui/algorithm.js), the
+   patch selector (js/ui/patch.js) and the performance's (the header's
+   select.pick). */
 
 .algorithm { display: flex; flex-direction: column; gap: 4px; }
 .algorithm svg { display: block; margin: 2px auto 0; overflow: visible; }
@@ -13,8 +14,8 @@
 .algorithm .op.carrier text { fill: var(--panel); }
 .algorithm .op.off { opacity: 0.35; }
 
-.patch { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 3px; }
-.patch select {
+.patch { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 3px; }
+.patch select, select.pick {
 	height: var(--slider-height);
 	min-width: 0;
 	padding: 0 6px;
@@ -25,5 +26,18 @@
 	font: inherit;
 	cursor: pointer;
 }
-.patch select:hover { background: var(--slider-hover); }
-.patch select:focus-visible { outline: 1.5px solid var(--focus); }
+.patch select:hover, select.pick:hover { background: var(--slider-hover); }
+.patch select:focus-visible, select.pick:focus-visible { outline: 1.5px solid var(--focus); }
+.patch .forget, button.forget {
+	width: var(--slider-height);
+	height: var(--slider-height);
+	padding: 0;
+	border: none;
+	border-radius: var(--radius);
+	background: var(--slider-ground);
+	color: var(--ink);
+	font: inherit;
+	cursor: pointer;
+}
+.patch .forget:hover:not(:disabled), button.forget:hover:not(:disabled) { background: var(--slider-hover); }
+.patch .forget:disabled, button.forget:disabled { color: var(--ink-dim); opacity: 0.5; cursor: default; }

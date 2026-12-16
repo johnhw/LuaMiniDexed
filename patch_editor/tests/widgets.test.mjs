@@ -1,10 +1,12 @@
 // The widgets' logic, without a browser: the algorithms' graphs (from the
-// engine's table) and the patch selector's setTree.
+// engine's table), the patch selector's setTree, and the library (what is
+// kept when a pick replaces it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import createEngine from '../site/engine.mjs';
 import { graph, place } from '../site/js/ui/algorithm.js';
 import { setTree } from '../site/js/ui/patch.js';
+import { createList, equal, labelFor } from '../site/js/library.js';
 import { createState } from '../site/js/state.js';
 
 const M = await createEngine();
@@ -50,4 +52,49 @@ test('a voice put in place is one undo step, and what it lacks goes', () => {
 	s.undo();
 	assert.equal(s.get('tg.0.voice_data.ops.0.wave'), 'W5');
 	assert.equal(s.get('tg.0.voice_data.ops.0.level'), 99);
+});
+
+test('the whole edit is put in place as one step', () => {
+	const s = createState({ name: 'A', tempo: 0, tg: [{ volume: 100 }] });
+	s.begin('performance');
+	setTree(s, '', { name: 'B', tg: [{ volume: 80, pan: 10 }] });
+	s.end();
+	assert.deepEqual(JSON.parse(JSON.stringify(s.root)), { name: 'B', tg: [{ volume: 80, pan: 10 }] });
+	assert.equal(s.history().length, 1);
+	s.undo();
+	assert.ok(equal(s.root, { name: 'A', tempo: 0, tg: [{ volume: 100 }] }));
+	s.begin('performance');
+	setTree(s, '', { name: 'C', mod: { routes: [{ to: 'x' }] } });	// (lists stay lists)
+	s.end();
+	assert.deepEqual(JSON.parse(JSON.stringify(s.root.mod)), { routes: [{ to: 'x' }] });
+	s.undo();
+	assert.equal(s.root.mod, undefined);
+});
+
+test('a thing kept is labelled once, and kept once', () => {
+	assert.equal(labelFor('BRASS   1 ', new Set(['E.PIANO 1'])), 'BRASS   1');
+	assert.equal(labelFor('BRASS   1', new Set(['BRASS   1'])), 'BRASS   1 (edited)');
+	assert.equal(labelFor('X', new Set(['X', 'X (edited)'])), 'X (edited 2)');
+	assert.equal(labelFor('  ', new Set()), 'Untitled');
+
+	const bank = [{ name: 'BRASS   1', algorithm: 22 }, { name: 'E.PIANO 1', algorithm: 5 }];
+	const l = createList([], { names: () => bank.map(v => v.name) });
+	let changes = 0;
+	l.watch(() => changes++);
+	assert.equal(l.keep(bank[0], bank[0].name, bank), null);	// (a bank has it)
+	const edited = { name: 'BRASS   1', algorithm: 21, ops: [{ wave: undefined }] };
+	assert.equal(l.label(edited, edited.name), 'BRASS   1 (edited)');
+	const e = l.keep(edited, edited.name, bank);
+	assert.equal(e.label, 'BRASS   1 (edited)');
+	edited.algorithm = 1;				// (a copy kept)
+	assert.equal(e.value.algorithm, 21);
+	assert.equal(l.keep({ name: 'BRASS   1', algorithm: 21 }, 'BRASS   1', bank), null);	// (kept already)
+	assert.equal(l.keep(edited, edited.name, bank).label, 'BRASS   1 (edited 2)');
+	assert.equal(l.keep({ name: 'MINE' }, 'MINE', bank).label, 'MINE');
+	assert.equal(l.find({ name: 'MINE' }), 2);
+	assert.equal(l.add({ name: 'MINE' }, 'MINE'), l.entries[2]);	// (the equal one)
+	l.remove(0);
+	assert.deepEqual(l.entries.map(e => e.label), ['BRASS   1 (edited 2)', 'MINE']);
+	assert.equal(changes, 4);
+	assert.deepEqual(createList(JSON.parse(JSON.stringify(l))).entries, l.entries);
 });

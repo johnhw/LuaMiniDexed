@@ -363,6 +363,13 @@ site. Emscripten is the only build tool, and only for the engine.
    diagram over its slider, from the engine's own table
    (`ed_algorithm_flags`); MIDI thru left out of the editor (kept in
    files); a tempo of 0 shown as "not set".
+   Then: nothing picked over is lost (`site/js/library.js`): a voice a
+   pick or an import replaces is kept, and listed under the bank's voices
+   as its name, or "NAME (edited)" if one listed has it; the performance
+   another replaces is kept the same way, and listed with the demo and
+   those imported. The header picks, names, imports and exports the
+   performance; each TG's tab imports and exports the TG (JSON files of
+   section 5; DX7 files at step 5).
 5. **DX7 import and export,** with the golden vectors (autonomous).
 6. **The JSON format:**
    - the editor's side and `perfjson.lua`;
