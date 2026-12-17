@@ -1,11 +1,12 @@
 #!/bin/bash
 #
 # Builds MiniDexed's sound for the browser, into ../site: engine.mjs and
-# engine.wasm. The Pi's own code: Synth_Dexed with MiniDexed's patches
-# (src/patches/synth-dexed-*.diff, applied here as the Pi build applies
-# them), src/core/synthengine.cpp, src/core/effects.cpp and src/audio; only
-# engine.cpp (the C API) and shim/ are the browser's. Needs Emscripten (emcc
-# on PATH, or EMSDK, default ~/build/emsdk) and git.
+# engine.wasm; and the Help tab, help.html (tools/md2html.py). The Pi's own
+# code: Synth_Dexed with MiniDexed's patches (src/patches/synth-dexed-*.diff,
+# applied here as the Pi build applies them), src/core/synthengine.cpp,
+# src/core/effects.cpp and src/audio; only engine.cpp (the C API) and shim/
+# are the browser's. Needs Emscripten (emcc on PATH, or EMSDK, default
+# ~/build/emsdk) and git.
 #
 # Usage: patch_editor/wasm/build.sh
 #   SYNTH_DEXED  a Synth_Dexed checkout to use (default: the repository's
@@ -79,3 +80,6 @@ em++ -O3 -o "$SITE/engine.mjs" $OBJS \
 	-sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,UTF8ToString,stringToNewUTF8 \
 	-sEXPORTED_FUNCTIONS=_malloc,_free
 ls -la "$SITE"/engine.*
+
+# the Help tab: docs/patch_editor.md as HTML
+python3 "$REPO/tools/md2html.py"

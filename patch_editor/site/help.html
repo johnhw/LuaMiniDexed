@@ -1,0 +1,105 @@
+<!-- Made by tools/md2html.py from patch_editor.md: do not edit. -->
+<h1 id="the-patch-editor">The patch editor</h1>
+<p>The patch editor edits a whole MiniDexed performance in a web browser: every TG's voice and settings, and the effects. It runs the Pi's own sound engine (compiled to WebAssembly), so what you hear while you edit is what the Pi plays. When you are done, you export the performance as a file and copy it to the Pi.</p>
+<p>The editor has no live link to the Pi. Files go across on the SD card or over FTP.</p>
+<h2 id="starting">Starting</h2>
+<p>The editor is a folder of web pages, <code>patch_editor/site</code>. A browser can't open it straight from the disk, so serve it with any web server. With Python:</p>
+<pre><code>python3 -m http.server -d patch_editor/site 8000</code></pre>
+<p>Then open http://localhost:8000 in Chrome, Edge or Firefox.</p>
+<p>The first time, it opens a demo performance of eight ROM voices. After that it opens where you left off: the browser keeps your edit, the undo history aside, between visits.</p>
+<p><strong>Sound:</strong> a browser only starts sound after a click or a key. Click <strong>Sound off</strong> (it then reads <strong>Sound on</strong>), or just play a note.</p>
+<h2 id="the-page">The page</h2>
+<ul><li>
+<strong>The header:</strong> the performance (pick, name, import, export), then the keyboard's range, the master volume, the mod wheel and the pitch bend, and the buttons <strong>Sound</strong>, <strong>Notes off</strong>, <strong>Undo</strong>, <strong>Redo</strong>, <strong>Reset</strong> and <strong>Dark</strong>/<strong>Light</strong> (the colours).
+</li><li>
+<strong>The tabs:</strong> one for each TG (TG 1 to TG 8), then <strong>Performance</strong>, then <strong>Help</strong> (this page). A TG's tab shows the name of its voice. Alt+1 to Alt+8 open a TG's tab, Alt+0 the Performance tab.
+</li><li>
+<strong>M</strong> and <strong>S</strong> on a TG's tab mute it, or solo it (several can be soloed). They only affect what you hear here: they are not saved and not undone.
+</li></ul>
+<h3 id="a-tgs-tab">A TG's tab</h3>
+<ul><li>
+<strong>Import…</strong>, <strong>Export TG…</strong>, <strong>Export voice…</strong>, <strong>Unison…</strong> (see <a href="#files">Files</a> and <a href="#unison">Unison</a>).
+</li><li>
+<strong>Voice:</strong> the bank and voice picker, the name, the algorithm (with its diagram), feedback, transpose, oscillator sync and pitch modulation sensitivity.
+</li><li>
+<strong>LFO</strong> and <strong>Pitch EG</strong>.
+</li><li>
+<strong>OP1 to OP6:</strong> each operator's level, frequency, detune, keyboard scaling, rate scaling, sensitivities and envelope. <strong>Extension</strong> holds what a DX7 doesn't have: the operator's wave (and its parameters), the TX81Z's frequencies, and EG shift. The <strong>On</strong> switch in an operator's title turns it off and on.
+</li><li>
+<strong>Output:</strong> volume, pan (0 is left, 127 right), detune, filter cutoff and resonance, the reverb and delay sends, a delay of the whole TG, and the compressor.
+</li><li>
+<strong>Keys:</strong> the MIDI channel and input, the key range, note shift, every Nth note, and the velocity range (for velocity layers).
+</li><li>
+<strong>Playing:</strong> mono or poly, the polyphony, the pitch bend range, and portamento.
+</li><li>
+<strong>Controllers:</strong> what the mod wheel, foot, breath and aftertouch move.
+</li><li>
+<strong>Responses:</strong> the velocity and controller curves.
+</li></ul>
+<h3 id="the-performance-tab">The Performance tab</h3>
+<p>The performance's tempo, and the effects: <strong>Reverb</strong> (plate or Dattorro; Dattorro's own settings appear when it is chosen), <strong>Delay</strong>, <strong>Chorus</strong> and <strong>EQ</strong>, each with an <strong>On</strong> switch in its title.</p>
+<p>Each value means exactly what it means in a performance file on the Pi: the names, ranges and units are the same. Hover over a control to see what it does and its range.</p>
+<h2 id="changing-values">Changing values</h2>
+<p>Every value is a slider:</p>
+<table><thead><tr><th>Do</th><th>To</th></tr></thead><tbody>
+<tr><td>Drag</td><td>Change it. Shift: finer. Ctrl: in coarse steps.</td></tr>
+<tr><td>Click</td><td>Type a value. A choice: picks that one, or opens a menu.</td></tr>
+<tr><td>Double-click, or Backspace</td><td>Back to the default</td></tr>
+<tr><td>Arrow keys</td><td>A step (Ctrl: 10). Home and End: the ends.</td></tr>
+<tr><td>Ctrl + mouse wheel</td><td>A step (Ctrl+Shift: 10)</td></tr>
+<tr><td>A digit</td><td>Starts typing. Tab goes on to the next value.</td></tr>
+</tbody></table>
+<p>When typing you can write sums: <code>64-12</code>, <code>(1+2)*3</code>. Starting with <code>+</code>, <code>*</code> or <code>/</code> changes the current value: <code>+5</code>, <code>*2</code>, <code>/2</code> (<code>-5</code> is just -5). <code>k</code> means thousands (<code>2.5k</code>), and the unit may follow (<code>375 ms</code>). Enter sets it, Escape cancels.</p>
+<h3 id="envelopes">Envelopes</h3>
+<p>Each operator's envelope and the pitch envelope are drawn as the engine plays them, with a handle at the end of each of the four segments:</p>
+<ul><li>
+<strong>Drag a handle</strong> up or down to change its level, or sideways to change its rate (right is slower). The first few pixels of the drag decide which. Shift: finer.
+</li><li>
+<strong>Double-click a handle:</strong> its rate and level back to the defaults.
+</li><li>
+<strong>Arrow keys,</strong> with a handle selected: up and down its level, left and right its rate. Shift: steps of 10.
+</li></ul>
+<p>Time runs left to right on a log scale: a 1 ms attack is a sliver and a 20 s decay a long slope. Hover over a handle to see a ruler of times. The gap after segment 3 is the key held; segment 4 is the release.</p>
+<h2 id="playing">Playing</h2>
+<p>The PC keyboard plays two octaves, by the keys' places (whatever your keyboard's layout):</p>
+<pre><code> 2 3   5 6 7   9 0   =         the upper octave's black keys
+Q W E R T Y U I O P [ ]        its white keys, from C
+ S D   G H J   L ;             the lower octave's black keys
+Z X C V B N M , . /            its white keys, from C</code></pre>
+<table><thead><tr><th>Key</th><th>Does</th></tr></thead><tbody>
+<tr><td>Left, Right</td><td>An octave down or up</td></tr>
+<tr><td>Down, Up</td><td>Velocity down or up</td></tr>
+<tr><td>Space (held)</td><td>The sustain pedal</td></tr>
+<tr><td>Shift+Left, Shift+Right (held)</td><td>Pitch bend down or up</td></tr>
+<tr><td>Shift+Down, Shift+Up</td><td>Mod wheel down or up</td></tr>
+<tr><td>Esc</td><td>Every note off, and the wheels at rest (as <strong>Notes off</strong>)</td></tr>
+</tbody></table>
+<p>The header shows the range and the velocity. The notes play on the MIDI channel of the TG whose tab is open, so every TG on that channel plays, as on the Pi. A TG whose channel is off plays alone.</p>
+<p>The header's <strong>Volume</strong> is the master volume (as the Pi's, 64 is -12 dB); <strong>Mod</strong> is the mod wheel, and <strong>Bend</strong> the pitch bend, which springs back when you let go.</p>
+<h2 id="voices">Voices</h2>
+<p>The picker at the top of a TG's Voice group chooses a bank, then a voice in it. The banks are the DX7's ROM and any you load (import a bank <code>.syx</code> on a TG's tab: it joins the list).</p>
+<p>Nothing is lost when you pick over it. The voice you replace is kept, listed after the bank's voices with the other kept voices, so you can pick it back. A kept voice that has the name of another shows as <code>NAME (edited)</code>. <strong>×</strong> next to the picker forgets the kept voice shown. A loaded bank has <strong>Remove</strong> at the end of the bank list.</p>
+<p>Performances work the same way. Picking another performance in the header, or importing one, keeps the one you had in the list. <strong>×</strong> forgets the one shown.</p>
+<h2 id="unison">Unison</h2>
+<p><strong>Unison…</strong> on a TG's tab makes every TG a copy of that one, detuned evenly between -12 and +12 cents in a random order: a thick, chorused layer from one voice. It asks first. The performance as it was is kept in the list, and Undo puts it back.</p>
+<h2 id="undo">Undo</h2>
+<p><strong>Undo</strong> (Ctrl+Z) and <strong>Redo</strong> (Ctrl+Shift+Z or Ctrl+Y) cover every change on every tab. Each goes to the tab of the change, and the values it changed flash. A drag counts as one change.</p>
+<p><strong>Reset</strong> goes back to the demo performance. It clears the edit, the undo history and the kept voices and performances, so export anything you want first.</p>
+<p>If the browser's storage fills up (with many loaded banks), the header shows <strong>Not saved</strong>: a reload would lose the changes since. Remove a loaded bank or forget kept things, or export the performance.</p>
+<h2 id="files">Files</h2>
+<table><thead><tr><th>Button</th><th>Where</th><th>Does</th></tr></thead><tbody>
+<tr><td><strong>Import…</strong></td><td>Header</td><td>Opens a performance file (<code>.json</code>)</td></tr>
+<tr><td><strong>Export…</strong></td><td>Header</td><td>Saves the performance as a performance file (<code>.json</code>)</td></tr>
+<tr><td><strong>Export bank…</strong></td><td>Header</td><td>Saves the eight TGs' voices as a DX7 bank (<code>.syx</code>)</td></tr>
+<tr><td><strong>Import…</strong></td><td>A TG's tab</td><td>Opens a TG file (<code>.json</code>: the TG's settings and voice), a DX7 voice (<code>.syx</code>, into this TG), or a DX7 bank (<code>.syx</code>, into the bank list)</td></tr>
+<tr><td><strong>Export TG…</strong></td><td>A TG's tab</td><td>Saves this TG as a TG file (<code>.json</code>)</td></tr>
+<tr><td><strong>Export voice…</strong></td><td>A TG's tab</td><td>Saves this TG's voice as a DX7 single voice (<code>.syx</code>)</td></tr>
+</tbody></table>
+<p>A DX7 file can't hold the extension (the operators' waves, the TX81Z frequencies, EG shift). An export that would leave any out says what and asks first. A performance or TG file keeps everything.</p>
+<p>A file is read as the Pi reads it: a value that isn't valid is reported and replaced by its default, and a number out of range is kept to its range.</p>
+<p>The editor has eight TGs. A performance with more keeps its first eight; on the Pi, TGs that a file leaves out are off. The parts of a performance the editor doesn't edit (the modulation matrix, what scripts saved) are kept and written back unchanged.</p>
+<h2 id="to-and-from-the-pi">To and from the Pi</h2>
+<p><strong>To the Pi:</strong> export the performance, and copy the <code>.json</code> file into a performance bank on the card, for example <code>performance/001_Bank/000010_My Pad.json</code> (the number sets its place in the bank). It is listed and loads like any other performance. You can copy it with the card in a computer, or over FTP while the Pi runs (with <code>network.ftp = true</code>).</p>
+<p><strong>From the Pi:</strong> on the Pi, Performance → Save → Export JSON writes the current performance to <code>export/NAME.json</code> on the card. Import that file here. A Pi performance that names its voices by bank and number, rather than holding them, has nothing for the editor to play: export it from the Pi this way, which writes each voice into the file.</p>
+<p>The console (serial or telnet) can do the same: <code>perf export PATH</code> and <code>perf import PATH</code>, and with a TG number after the path, one TG.</p>
+<p>The file format is described in <code>docs/editor_format.md</code>.</p>

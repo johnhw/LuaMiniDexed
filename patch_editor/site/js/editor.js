@@ -1,5 +1,6 @@
-// The editor: the whole of it. A tab for each TG and one for the
-// performance (its settings and the effects), on one state: undo and redo
+// The editor: the whole of it. A tab for each TG, one for the
+// performance (its settings and the effects), on one state, and Help
+// (help.html, made from docs/patch_editor.md by tools/md2html.py): undo and redo
 // cover every tab, and go to the tab of what they change. The edit is kept
 // in the browser (local storage), so a reload loses nothing; Reset goes
 // back to the demo performance (demo/performance.json, eight ROM voices).
@@ -399,6 +400,31 @@ for (let t = 0; t < TGs; t++) {
 	label.textContent = layout.performance.title;
 	label.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show('perf'); } });
 	addTab('perf', () => renderTab(layout.performance, schema, state, {}), label);
+}
+// Help: help.html, made from docs/patch_editor.md (tools/md2html.py)
+{
+	const label = document.createElement('div');
+	label.className = 'tablabel perf help';
+	label.setAttribute('role', 'tab');
+	label.tabIndex = 0;
+	label.textContent = 'Help';
+	label.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show('help'); } });
+	addTab('help', () => {
+		const article = document.createElement('article');
+		article.className = 'help';
+		fetch('help.html')
+			.then(r => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.text(); })
+			.then(text => { article.innerHTML = text; })
+			.catch(e => { article.textContent = `The help could not be loaded (help.html: ${e.message}).`; });
+		// a link within the help scrolls to its heading, leaving the page's address alone
+		article.addEventListener('click', e => {
+			const a = e.target.closest('a[href^="#"]');
+			if (!a) return;
+			e.preventDefault();
+			article.querySelector(`[id="${CSS.escape(a.getAttribute('href').slice(1))}"]`)?.scrollIntoView({ block: 'start' });
+		});
+		return article;
+	}, label);
 }
 mutesolo();
 show('tg0');

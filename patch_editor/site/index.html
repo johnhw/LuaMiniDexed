@@ -69,7 +69,22 @@
 	#perfname:focus-visible { outline: 1.5px solid var(--focus); }
 	.tgbar { display: flex; gap: var(--gap); align-items: center; margin: 0 0 10px; }
 	.tgbar .title { font-weight: 700; margin-right: 6px; }
-	.tabwrap[hidden] { display: none; }
+	.tabwrap[hidden], .help[hidden] { display: none; }
+	.tablabel.help { margin-left: auto; min-width: 0; padding-right: 12px; }
+	.help { max-width: 760px; line-height: 1.5; }
+	.help h1 { font-size: 20px; margin: 4px 0 10px; }
+	.help h2 { font-size: 16px; margin: 26px 0 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+	.help h3 { font-size: 14px; margin: 18px 0 6px; }
+	.help p, .help ul, .help ol { margin: 0 0 10px; }
+	.help li { margin-bottom: 4px; }
+	.help code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; background: var(--slider-ground); padding: 0 3px; border-radius: 3px; }
+	.help pre { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; overflow-x: auto; }
+	.help pre code { background: none; padding: 0; }
+	.help table { border-collapse: collapse; margin: 0 0 12px; }
+	.help th, .help td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+	.help th { background: var(--panel); }
+	.help td:first-child { white-space: nowrap; }
+	.help a { color: inherit; }
 	.ms { margin-left: auto; display: flex; gap: 2px; }
 	button.forget { padding: 0; width: var(--slider-height); }
 	.ms button { height: 17px; width: 18px; padding: 0; font-size: 10px; font-weight: 700; background: transparent; color: var(--ink-dim); border: 1px solid var(--line); }
