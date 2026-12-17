@@ -607,11 +607,16 @@ document.getElementById('reset').addEventListener('click', async () => {
 	localStorage.removeItem(Store);
 	location.reload();
 });
+// the look: Plain (theme.css), or a theme in css/themes.css, kept
+const ThemeStore = 'minidexed-editor-theme';
 const theme = document.getElementById('theme');
-theme.addEventListener('click', () => {
-	const dark = document.documentElement.dataset.theme !== 'dark';
-	document.documentElement.dataset.theme = dark ? 'dark' : '';
-	theme.textContent = dark ? 'Light' : 'Dark';
-});
+const setTheme = name => {
+	if (![...theme.options].some(o => o.value === name)) name = '';
+	theme.value = name;
+	document.documentElement.dataset.theme = name;
+	if (name) localStorage.setItem(ThemeStore, name); else localStorage.removeItem(ThemeStore);
+};
+setTheme(localStorage.getItem(ThemeStore) ?? '');
+theme.addEventListener('change', () => setTheme(theme.value));
 refresh();
 window.editor = { state, schema, show, session, kept, perfs, banks, sound, audio, keys, play, player, midiIn };

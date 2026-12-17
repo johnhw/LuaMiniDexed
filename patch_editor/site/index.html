@@ -36,6 +36,7 @@
 <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/envelope.css">
 <link rel="stylesheet" href="css/widgets.css">
+<link rel="stylesheet" href="css/themes.css">
 <style>
 	body { margin: 0; padding: 14px 24px 24px; }
 	header { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -49,6 +50,7 @@
 	.hrow .right { margin-left: auto; }
 	.hrow select#perf { width: 200px; }
 	.hrow select#midiroute { width: 150px; }
+	.hrow select#theme { width: 110px; }
 	#panic { flex: none; font-weight: 700; border: 2px solid var(--ink); background: var(--panel); }
 	#panic:hover { background: var(--slider-hover); }
 	#panic:focus-visible { outline: 1.5px solid var(--focus); outline-offset: 2px; }
@@ -148,7 +150,12 @@
 		<span id="status"></span>
 		<span id="unsaved" role="alert" hidden></span>
 		<span class="grp right">
-		<button id="theme">Dark</button>
+		<select id="theme" class="pick" aria-label="Theme" title="The editor's look (kept by the browser)">
+			<option value="">Plain</option>
+			<option value="dark">Plain dark</option>
+			<option value="dos">DOS</option>
+			<option value="synth">Synth</option>
+		</select>
 		<button id="panic" title="Every note off, the pedals, wheels and bend at rest, and the MIDI file stopped (Esc)">All notes off</button>
 		</span>
 	</div>

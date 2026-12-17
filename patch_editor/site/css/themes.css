@@ -1,0 +1,250 @@
+/* Themes besides Plain (theme.css). A theme is <html data-theme="NAME">:
+   its properties set again, and whatever rules it needs beyond them.
+   Plain dark is in theme.css and envelope.css. Pick one in the header
+   (index.html's select#theme lists them). */
+
+/* ---------------------------------------------------------------------
+   DOS: a text-mode screen. Fixed-width type, the 16-colour palette,
+   square blocks, shadows cast down and right. */
+[data-theme="dos"] {
+	--font: "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Lucida Console", ui-monospace, monospace;
+	--font-size: 12px;
+	--slider-font-size: 11px;
+	--font-weight: 400;
+
+	--page: #0000aa;
+	--panel: #0000aa;
+	--ink: #ffffff;
+	--ink-dim: #aaaaaa;
+	--line: #aaaaaa;
+	--area-ground: #0000aa;
+	--area-line: #55ffff;
+
+	--slider-ground: #000080;
+	--slider-hover: #0000c8;
+	--slider-fill: #00aaaa;
+	--slider-fill-drag: #55ffff;
+	--slider-tick: rgba(85, 255, 255, 0.35);
+	--slider-zero: #ffff55;
+	--slider-changed: #ffff55;
+	--slider-edit: #000000;
+	--focus: #ffff55;
+	--bad: #ff5555;
+
+	--radius: 0px;
+
+	--eg-ground: #000000;
+	--eg-line: rgba(0, 170, 170, 0.35);
+	--eg-zero: #00aaaa;
+	--eg-curve: #ffff55;
+	--eg-area: rgba(255, 255, 85, 0.14);
+	--eg-held: #aaaaaa;
+	--eg-handle: #000000;
+	--eg-handle-ink: #ffff55;
+	--eg-handle-on: #ffff55;
+	--eg-handle-on-ink: #000000;
+	--eg-ruler: rgba(170, 170, 170, 0.5);
+	--eg-ruler-minor: rgba(170, 170, 170, 0.2);
+}
+[data-theme="dos"] body { -webkit-font-smoothing: none; }
+[data-theme="dos"] h1 { background: #aaaaaa; color: #000000; padding: 1px 24px; margin: -14px -24px 0; flex-basis: calc(100% + 48px); font-weight: 400; }
+[data-theme="dos"] h1::before { content: "≡ "; }
+[data-theme="dos"] .area { border: 3px double var(--area-line); border-radius: 0; }
+[data-theme="dos"] .group { border: 1px solid var(--line); border-radius: 0; box-shadow: 6px 6px 0 #000000; }
+[data-theme="dos"] .group h2 { font-weight: 400; color: #ffff55; }
+[data-theme="dos"] .group h2::before { content: "[ "; color: var(--ink); }
+[data-theme="dos"] .group h2::after { content: " ]"; color: var(--ink); }
+/* the slider: a track of ░, filled in solid ▓ */
+[data-theme="dos"] .slider {
+	background: repeating-conic-gradient(#000080 0 25%, #0000d0 0 50%) 0 0 / 2px 2px;
+	border-radius: 0;
+}
+[data-theme="dos"] .slider:hover { background: repeating-conic-gradient(#0000a0 0 25%, #2a2aff 0 50%) 0 0 / 2px 2px; }
+[data-theme="dos"] .slider .fill { background: var(--slider-fill); }
+[data-theme="dos"] .slider .label, [data-theme="dos"] .slider .value { text-shadow: 1px 1px 0 #000000; }
+[data-theme="dos"] .slider .ticks { display: none; }
+[data-theme="dos"] .slider.expand .cell { border-left-color: #000000; }
+[data-theme="dos"] .slider.expand .cell.on { background: #00aaaa; color: #000000; text-shadow: none; }
+[data-theme="dos"] .slider.editing { background: #000000; }
+/* buttons: green, with a shadow, as on a dialog */
+[data-theme="dos"] button, [data-theme="dos"] button.forget {
+	background: #00aa00;
+	color: #000000;
+	border-radius: 0;
+	box-shadow: 3px 3px 0 #000000;
+}
+[data-theme="dos"] button:hover:not(:disabled) { background: #55ff55; }
+[data-theme="dos"] button:active:not(:disabled) { box-shadow: none; transform: translate(3px, 3px); }
+[data-theme="dos"] button:disabled { background: #555555; color: #aaaaaa; }
+[data-theme="dos"] #sound.on, [data-theme="dos"] #midiin.on, [data-theme="dos"] #midiloop.on, [data-theme="dos"] #midiplay.on { background: #ffff55; }
+[data-theme="dos"] #panic { background: #aa0000; color: #ffffff; border: 0; font-weight: 400; }
+[data-theme="dos"] #panic:hover { background: #ff5555; }
+[data-theme="dos"] select.pick, [data-theme="dos"] .patch select, [data-theme="dos"] #perfname, [data-theme="dos"] .field input {
+	background: #00aaaa; color: #000000; border: 0; border-radius: 0;
+}
+[data-theme="dos"] .menu { background: #aaaaaa; color: #000000; border: 1px solid #000000; border-radius: 0; box-shadow: 4px 4px 0 #000000; }
+[data-theme="dos"] .menu li.hi { background: #00aa00; color: #000000; }
+[data-theme="dos"] .menu li.on { font-weight: 400; color: #aa0000; }
+[data-theme="dos"] nav { border-bottom: 1px solid var(--line); }
+[data-theme="dos"] .tablabel { background: #000080; border-radius: 0; }
+[data-theme="dos"] .tablabel.on { background: #00aaaa; color: #000000; border-color: #00aaaa; }
+[data-theme="dos"] .tablabel.on .top, [data-theme="dos"] .tablabel.on .voice { color: #000000; }
+[data-theme="dos"] .tablabel .voice { color: #ffff55; font-weight: 400; }
+[data-theme="dos"] .tablabel.perf { font-weight: 400; }
+[data-theme="dos"] .ms button { box-shadow: none; background: transparent; color: var(--ink-dim); border-color: var(--ink-dim); }
+[data-theme="dos"] .ms button.lit { background: #ffff55; color: #000000; border-color: #ffff55; }
+[data-theme="dos"] .eg-graph { border-radius: 0; border-color: #00aaaa; }
+[data-theme="dos"] .eg-curve { stroke-width: 2; stroke-linejoin: miter; }
+[data-theme="dos"] .eg-handle text { font-weight: 400; }
+[data-theme="dos"] .algorithm .op rect { rx: 0; fill: #000080; stroke: #ffffff; }
+[data-theme="dos"] .algorithm .op.carrier rect { fill: #00aaaa; stroke: #00aaaa; }
+[data-theme="dos"] .algorithm .op.carrier text { fill: #000000; }
+[data-theme="dos"] .algorithm .op text { font-weight: 400; }
+[data-theme="dos"] .help code, [data-theme="dos"] .help pre { background: #000000; border-radius: 0; }
+[data-theme="dos"] ::selection { background: #aaaaaa; color: #000000; }
+
+/* ---------------------------------------------------------------------
+   Synth: a black instrument with gold trim. Spaced capitals for the
+   legends, recessed controls, gold for what is set and what sounds. */
+[data-theme="synth"] {
+	--font: "Helvetica Neue", "Segoe UI", Inter, Arial, system-ui, sans-serif;
+	--font-weight: 400;
+
+	--gold: #d4af5f;
+	--gold-hi: #f2d690;
+	--gold-lo: #8a6a2c;
+
+	--page: #070707;
+	--panel: #111111;
+	--ink: #efe6d2;
+	--ink-dim: #8f8574;
+	--line: #2a251b;
+	--area-ground: #0b0b0b;
+	--area-line: #3a3122;
+
+	--slider-ground: #191919;
+	--slider-hover: #1f1f1f;
+	--slider-fill: #4a3c1e;
+	--slider-fill-drag: #6b5628;
+	--slider-tick: rgba(212, 175, 95, 0.10);
+	--slider-zero: rgba(242, 214, 144, 0.7);
+	--slider-changed: var(--gold);
+	--slider-edit: #000000;
+	--focus: var(--gold);
+	--bad: #ff6b6b;
+
+	--radius: 2px;
+
+	--eg-ground: #050505;
+	--eg-line: rgba(212, 175, 95, 0.07);
+	--eg-zero: rgba(212, 175, 95, 0.35);
+	--eg-curve: var(--gold-hi);
+	--eg-area: rgba(212, 175, 95, 0.10);
+	--eg-held: rgba(212, 175, 95, 0.45);
+	--eg-handle: #0b0b0b;
+	--eg-handle-ink: var(--gold-hi);
+	--eg-handle-on: var(--gold);
+	--eg-handle-on-ink: #0b0b0b;
+	--eg-ruler: rgba(212, 175, 95, 0.22);
+	--eg-ruler-minor: rgba(212, 175, 95, 0.08);
+}
+[data-theme="synth"] { background: radial-gradient(ellipse at 50% -20%, #1a1712 0%, #070707 60%) fixed; }
+[data-theme="synth"] h1 {
+	font-weight: 300; letter-spacing: 0.32em; text-transform: uppercase; font-size: 13px;
+	color: var(--gold-hi); padding-bottom: 8px; border-bottom: 1px solid var(--gold-lo);
+}
+/* the panels: brushed black, a hairline of gold */
+[data-theme="synth"] .area {
+	background: linear-gradient(180deg, #0e0e0e, #080808);
+	border: 1px solid var(--area-line);
+	box-shadow: inset 0 1px 0 rgba(242, 214, 144, 0.06);
+}
+[data-theme="synth"] .group {
+	background:
+		repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 3px),
+		linear-gradient(180deg, #161616, #0d0d0d);
+	border: 1px solid #2b2519;
+	border-top-color: var(--gold-lo);
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(242, 214, 144, 0.10);
+}
+[data-theme="synth"] .group h2 {
+	font-weight: 500; font-size: 9.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold);
+}
+/* the slider: a recessed slot, filled with a gold sheen */
+[data-theme="synth"] .slider {
+	background: linear-gradient(180deg, #0c0c0c, #1a1a1a);
+	box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+[data-theme="synth"] .slider:hover { background: linear-gradient(180deg, #111111, #202020); }
+[data-theme="synth"] .slider .fill {
+	background: linear-gradient(180deg, rgba(242, 214, 144, 0.30), rgba(138, 106, 44, 0.30));
+	border-right: 1px solid var(--gold);
+}
+[data-theme="synth"] .slider.dragging .fill { background: linear-gradient(180deg, rgba(242, 214, 144, 0.45), rgba(138, 106, 44, 0.45)); }
+[data-theme="synth"] .slider .value { color: var(--gold-hi); }
+[data-theme="synth"] .slider.expand .cell.on {
+	background: linear-gradient(180deg, var(--gold-hi), var(--gold) 55%, var(--gold-lo));
+	color: #0b0b0b; font-weight: 600;
+}
+[data-theme="synth"] .slider:focus-visible, [data-theme="synth"] .slider.editing, [data-theme="synth"] .slider.menuopen {
+	box-shadow: 0 0 0 1px var(--gold), 0 0 8px rgba(212, 175, 95, 0.35);
+}
+/* buttons: black keys, gold legends when lit */
+[data-theme="synth"] button, [data-theme="synth"] button.forget {
+	background: linear-gradient(180deg, #222222, #141414);
+	color: var(--ink);
+	border: 1px solid #2f2a1f;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.6);
+	letter-spacing: 0.04em;
+}
+[data-theme="synth"] button:hover:not(:disabled) { border-color: var(--gold-lo); color: var(--gold-hi); }
+[data-theme="synth"] button:disabled { color: #4d473d; }
+[data-theme="synth"] #sound.on, [data-theme="synth"] #midiin.on, [data-theme="synth"] #midiloop.on, [data-theme="synth"] #midiplay.on {
+	background: linear-gradient(180deg, var(--gold-hi), var(--gold) 55%, var(--gold-lo));
+	color: #0b0b0b; border-color: var(--gold);
+}
+[data-theme="synth"] #panic {
+	background: #0b0b0b; color: var(--gold-hi); border: 1px solid var(--gold);
+	letter-spacing: 0.14em; text-transform: uppercase; font-size: 9px; font-weight: 600;
+	box-shadow: 0 0 0 1px #000, 0 0 10px rgba(212, 175, 95, 0.25);
+}
+[data-theme="synth"] #panic:hover { background: var(--gold); color: #0b0b0b; }
+[data-theme="synth"] select.pick, [data-theme="synth"] .patch select, [data-theme="synth"] #perfname, [data-theme="synth"] .field input {
+	background: #0c0c0c; color: var(--ink); border: 1px solid #2f2a1f;
+}
+[data-theme="synth"] .menu { background: #111111; border: 1px solid var(--gold-lo); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.7); }
+[data-theme="synth"] .menu li.hi { background: #241e12; }
+[data-theme="synth"] .menu li.on { color: var(--gold-hi); }
+[data-theme="synth"] nav { border-bottom-color: var(--gold-lo); }
+[data-theme="synth"] .tablabel { background: linear-gradient(180deg, #1a1a1a, #101010); }
+[data-theme="synth"] .tablabel.on {
+	background: #111111; border-color: var(--gold-lo); border-bottom-color: #111111;
+	box-shadow: inset 0 2px 0 var(--gold);
+}
+[data-theme="synth"] .tablabel .voice { color: var(--ink); letter-spacing: 0.06em; font-weight: 600; }
+[data-theme="synth"] .tablabel.on .voice { color: var(--gold-hi); }
+[data-theme="synth"] .tablabel.perf { font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; font-size: 9px; }
+[data-theme="synth"] .ms button { background: transparent; box-shadow: none; border-color: #3a3426; color: var(--ink-dim); }
+[data-theme="synth"] .ms button.lit { background: var(--gold); color: #0b0b0b; border-color: var(--gold); }
+[data-theme="synth"] .tgbar .title { color: var(--gold); letter-spacing: 0.12em; }
+/* the envelopes: a lit display behind glass, the curve glowing */
+[data-theme="synth"] .eg-graph {
+	background: radial-gradient(ellipse at 50% 120%, rgba(212, 175, 95, 0.10), transparent 60%), var(--eg-ground);
+	border: 1px solid #3a3122;
+	box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(242, 214, 144, 0.10);
+}
+[data-theme="synth"] .eg-curve { stroke-width: 1.5; filter: drop-shadow(0 0 2.5px rgba(242, 214, 144, 0.75)); }
+[data-theme="synth"] .eg-handle circle { stroke: var(--gold); stroke-width: 1.25; }
+[data-theme="synth"] .eg-handle:hover circle, [data-theme="synth"] .eg-handle.linked circle { filter: drop-shadow(0 0 4px rgba(242, 214, 144, 0.8)); }
+[data-theme="synth"] .eg-handle text { font-weight: 600; }
+[data-theme="synth"] .eg-sliders .slider.linked { box-shadow: 0 0 0 1px var(--gold), 0 0 6px rgba(212, 175, 95, 0.4); }
+[data-theme="synth"] .algorithm .links path { stroke: var(--gold-lo); }
+[data-theme="synth"] .algorithm .links path.out { stroke: var(--gold); }
+[data-theme="synth"] .algorithm .op rect { fill: #0b0b0b; stroke: var(--gold-lo); }
+[data-theme="synth"] .algorithm .op.carrier rect { fill: var(--gold); stroke: var(--gold-hi); filter: drop-shadow(0 0 3px rgba(212, 175, 95, 0.5)); }
+[data-theme="synth"] .algorithm .op text { fill: var(--ink); }
+[data-theme="synth"] .algorithm .op.carrier text { fill: #0b0b0b; }
+[data-theme="synth"] .help h1, [data-theme="synth"] .help h2 { color: var(--gold-hi); font-weight: 400; letter-spacing: 0.06em; }
+[data-theme="synth"] .help h2 { border-top-color: var(--gold-lo); }
+[data-theme="synth"] .help a { color: var(--gold-hi); }
+[data-theme="synth"] ::selection { background: var(--gold); color: #0b0b0b; }

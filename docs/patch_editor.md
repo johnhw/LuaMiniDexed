@@ -36,7 +36,8 @@ history aside, between visits.
 
 - **The header,** in two rows:
   - **Editing:** the performance (pick, name, import, export), **Undo**,
-    **Redo** and **Reset**; at the right, **Dark**/**Light** (the colours)
+    **Redo** and **Reset**; at the right, the theme (Plain, Plain dark,
+    DOS or Synth; the browser keeps it)
     and **All notes off**, which silences everything (also Esc).
   - **Playing:** **Sound**, **MIDI in** and where MIDI goes, the MIDI file
     player (see [MIDI in and MIDI files](#midi-in-and-midi-files)); at the
