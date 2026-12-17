@@ -557,9 +557,12 @@ void md_trace_write (const char *pText)
 // ---------------------------------------------------------------------------
 // Time and system
 
-uint64_t md_clock_us (void)
+// A double, not uint64_t: LuaJIT boxes a 64-bit integer it is given (a
+// garbage cdata a call: the main loop made 1 MB/s of them); a double holds
+// the microseconds exactly for 285 years
+double md_clock_us (void)
 {
-	return CTimer::GetClockTicks64 ();
+	return (double) CTimer::GetClockTicks64 ();
 }
 
 // Ends QEMU through semihosting, when the kernel command line has

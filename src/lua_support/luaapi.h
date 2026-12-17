@@ -150,7 +150,7 @@ extern "C"
 	X (void, md_trace_flush, (void))				\
 									\
 	/* Time and system (luaapi.cpp) */				\
-	X (uint64_t, md_clock_us, (void))				\
+	X (double, md_clock_us, (void))					\
 	X (void, md_exit, (int nCode))					\
 									\
 	/* Files and directories (luaapi.cpp), paths like "SD:/dir" */	\

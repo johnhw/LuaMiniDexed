@@ -344,7 +344,7 @@ commands.menu = { function(args, rest)
 	end
 	local count = tonumber(args[2]) or 1
 	if count ~= count or count < 0 or count > M.MaxCount then
-		return nil, ("menu: COUNT is 0 to %d"):format(M.MaxCount)
+		return nil, ("COUNT is 0 to %d"):format(M.MaxCount)
 	end
 	for _ = 1, count do
 		native.md_watchdog_kick()	-- each event timed on its own (a bank
