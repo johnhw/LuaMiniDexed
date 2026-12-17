@@ -10,6 +10,10 @@
 --   voices     patch.from_sysex, patch.bank, patch.set on damaged data
 --   json       perfjson.read on damaged files, and the TGs it gives
 --              loaded (performance.apply_table)
+--   sysex      the script SysEx protocol (scripts.lua), through midi.input:
+--              uploads of scripts and performances with a step damaged,
+--              GET and READ (what comes back must be the performance's
+--              text), UNLOAD, and random bytes after the header
 --
 -- A function documented to return nil and why must not throw: each throw
 -- is counted, by where and message. Then the checks fuzz.lua makes: no
@@ -19,6 +23,7 @@
 --   fuzzapi.report()
 
 local N = require "native"
+local ffi = require "ffi"
 local S = require "synth"
 local fault = require "fault"
 local sched = require "sched"
@@ -62,7 +67,7 @@ local Addresses = { "/midi/note", "/midi/note_off", "/midi/cc", "/midi/program",
 	"/action/perf/3", "/action", "/tempo/bpm", "/tempo/start", "/tempo/stop", "/get/tg/1/volume",
 	"/get/param/reverb/size", "/ping", "/", "/tg", "/tg/1", "/get", "/action/no_such" }
 
-local stats = { console = 0, config = 0, targets = 0, osc = 0, voices = 0, json = 0, ticks = 0 }
+local stats = { console = 0, config = 0, targets = 0, osc = 0, voices = 0, json = 0, sysex = 0, ticks = 0 }
 local throws = {}		-- ["where: message"] = count
 local task, memory0, faults0, stop_at, paths, perf_text
 
@@ -206,8 +211,140 @@ function Do.json()
 	if t and r(1, 4) == 1 then require("performance").apply_table(t) end
 end
 
+-- The script SysEx protocol (scripts.lua), as tools/lua-sysex.py sends it
+local Head = "\xF0\x7D\x4D\x44"
+local function num(v, k)
+	local t = {}
+	for i = 1, k do t[i] = string.char(v % 128) v = math.floor(v / 128) end
+	return table.concat(t)
+end
+local function pack(s)
+	local out = {}
+	for g = 1, #s, 7 do
+		local high, body = 0, {}
+		for k = 0, math.min(6, #s - g) do
+			local b = s:byte(g + k)
+			if b >= 128 then high = high + 2 ^ k end
+			body[#body + 1] = string.char(b % 128)
+		end
+		out[#out + 1] = string.char(high) .. table.concat(body)
+	end
+	return table.concat(out)
+end
+local function unpack7(s)
+	local out, i = {}, 1
+	while i <= #s do
+		local high = s:byte(i)
+		i = i + 1
+		for k = 0, 6 do
+			if i > #s then break end
+			local b = s:byte(i)
+			if bit.band(bit.rshift(high, k), 1) ~= 0 then b = b + 128 end
+			out[#out + 1] = string.char(b)
+			i = i + 1
+		end
+	end
+	return table.concat(out)
+end
+local function fnv(s)
+	local h = 2166136261
+	for i = 1, #s do
+		h = bit.bxor(h, s:byte(i)) % 4294967296
+		h = (h * 403 + bit.lshift(h, 24) % 4294967296) % 4294967296
+		h = h < 0 and h + 4294967296 or h
+	end
+	return h
+end
+local function sx(...) require("midi").input("virtual", Head .. table.concat({ ... }) .. "\xF7") end
+
+local Sources = { "local n = 0\n", "error('fuzz')\n", "local = 1\n", "return 1\n",
+	"local hooks = require 'hooks'\nhooks.on('midi.note_on', function() end)\n" }
+local FuzzNames = { "fzs1", "fzs2", "fzs3" }
+
+local sent = nil		-- what midi.out saw on "virtual", while capturing
+local function capture(device, data, n)
+	if sent and device == "virtual" then sent[#sent + 1] = ffi.string(data, n) end
+end
+
+local function upload(command, flags, name, source)
+	local steps = { "begin", "data", "end" }
+	local spoil = r(1, 3) == 1 and pick({ "seq", "drop", "dup", "hash", "size", "cut", "noend",
+		"twice", "nobegin" }) or nil
+	local size = #source + (spoil == "size" and r(-3, 3) or 0)
+	if spoil ~= "nobegin" then sx(string.char(command, flags), num(math.max(0, size), 3), name) end
+	if spoil == "twice" then sx(string.char(command, flags), num(#source, 3), name) end
+	local chunk = command == 7 and r(200, 256) or r(1, 120)
+	local seq, i = 0, 1
+	while i <= #source do
+		local piece = source:sub(i, i + chunk - 1)
+		local s = seq
+		if spoil == "seq" and r(1, 3) == 1 then s = r(0, 16383) end
+		local msg = string.char(2) .. num(s, 2) .. pack(piece)
+		if spoil == "cut" and r(1, 3) == 1 then msg = msg:sub(1, r(1, #msg)) end
+		if not (spoil == "drop" and r(1, 3) == 1) then sx(msg) end
+		if spoil == "dup" and r(1, 3) == 1 then sx(msg) end
+		seq, i = seq + 1, i + chunk
+	end
+	local h = fnv(source)
+	if spoil == "hash" then h = (h + 1) % 4294967296 end
+	if spoil ~= "noend" then sx(string.char(3), num(h, 5)) end
+	return spoil
+end
+
+function Do.sysex()
+	-- (a performance's upload or GET takes a while in QEMU: less often)
+	local x = pick({ 1, 1, 1, 1, 2, 3, 4, 4, 5, 5, 6, 6, 6, 6 })
+	say("sysex", x)
+	if x == 1 then			-- a script
+		local src = pick(Sources)
+		if r(1, 4) == 1 then src = random_bytes(r(0, 300)) end
+		upload(1, pick({ 0, 0, 1, 3 }), pick(FuzzNames), src)
+	elseif x == 2 then		-- a performance, damaged or not (never stored)
+		local text = r(1, 2) == 1 and perf_text or damage(perf_text)
+		upload(7, 0, "fuzz", text)
+	elseif x == 3 then		-- GET, then every READ: the text must come back
+		local hooks = require "hooks"
+		sent = {}
+		local owner = hooks.on("midi.out", capture)
+		sx("\x08\x00")
+		local head = sent[1]
+		local text = require("performance").export_text()
+		if head and #head == 15 and head:byte(5) == 0x7E then
+			local size = 0
+			for k = 3, 1, -1 do size = size * 128 + head:byte(6 + k) end
+			local pieces = {}
+			local seq = 0
+			while #table.concat(pieces) < size and seq < 4000 do
+				sent = {}
+				sx("\x09", num(seq, 2))
+				local m = sent[1]
+				if not m or m:byte(5) ~= 0x7E then break end
+				pieces[#pieces + 1] = unpack7(m:sub(9, -2))
+				seq = seq + 1
+			end
+			local got = table.concat(pieces)
+			if got ~= text then error(("GET gave %d bytes, not the %d of the performance"):format(#got, #text)) end
+			sent = {}
+			sx("\x09", num(seq + r(0, 3), 2))	-- past the end: refused
+			if sent[1] and sent[1]:byte(5) == 0x7E then error("READ past the end answered") end
+		elseif not require("performance").busy() then
+			error("GET not answered")
+		end
+		sent = nil
+		hooks.off("midi.out", owner)
+	elseif x == 4 then		-- UNLOAD, maybe deleting
+		sx(string.char(4, r(0, 1)), pick(FuzzNames))
+	elseif x == 5 then		-- READ, at random
+		sx("\x09", num(r(0, 16383), 2))
+	else				-- anything after the header
+		require("midi").input("virtual", Head .. random_bytes(r(0, 40), r(1, 2) == 1 and 127 or 255)
+			.. (r(1, 2) == 1 and "\xF7" or ""))
+	end
+	return nil, x
+end
+
 local Kinds = { "console", "config", "config", "targets", "targets", "osc", "osc", "voices",
-	"voices", "json" }
+	"voices", "json", "sysex", "sysex" }
 
 local function one()
 	local kind = pick(Kinds)
@@ -249,9 +386,13 @@ end
 
 function M.report(log)
 	log = log or print
-	log(("fuzzapi: %d ticks; console %d, config %d, targets %d, osc %d, voices %d, json %d; task %s")
+	log(("fuzzapi: %d ticks; console %d, config %d, targets %d, osc %d, voices %d, json %d, sysex %d; task %s")
 		:format(stats.ticks, stats.console, stats.config, stats.targets, stats.osc, stats.voices,
-			stats.json, sched.now() >= stop_at and "done" or "still running"))
+			stats.json, stats.sysex, sched.now() >= stop_at and "done" or "still running"))
+	for _, name in ipairs(FuzzNames) do	-- the scripts the SysEx fuzz loaded or stored
+		require("scripts").unload(name)
+		require("scripts").delete(name)
+	end
 	local n = 0
 	for key, count in pairs(throws) do
 		n = n + count
