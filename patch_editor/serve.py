@@ -25,6 +25,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 			  ".mjs": "text/javascript", ".js": "text/javascript",
 			  ".wasm": "application/wasm", ".json": "application/json"}
 
+	# the browser asks again for every file each time (unchanged ones come
+	# back "not modified"), so after an update it never runs new modules
+	# with old ones it kept
+	def end_headers(self):
+		self.send_header("Cache-Control", "no-cache")
+		super().end_headers()
+
 	def log_message(self, *args):
 		pass
 
