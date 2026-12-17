@@ -92,8 +92,8 @@ The letter keys play notes.
 - **Your own performances:** set up the TGs and effects in the menus, then
   Performance → Save.
 - **The patch editor:** edit sounds and whole performances on a computer, in
-  a web browser, and copy them to the card: see
-  [The patch editor](patch_editor.md).
+  a web browser, and copy them to the card. It is in
+  `MiniDexed-VERSION-editor.zip`: see [The patch editor](patch_editor.md).
 
 ## 5. Use your knobs (MIDI learn)
 
@@ -178,8 +178,10 @@ when you want it:
   partition);
 - set up a card your own way.
 
-Both zips also hold the documentation (`docs/`), example scripts
-(`examples/`) and the source of every built-in Lua module (`lua-modules/`).
+It also holds the patch editor (`patch_editor/`, as does the
+`-editor.zip`). It and the image zip both hold the documentation (`docs/`),
+example scripts (`examples/`) and the source of every built-in Lua module
+(`lua-modules/`).
 
 ### What's on the card
 

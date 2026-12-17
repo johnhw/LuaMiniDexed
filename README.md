@@ -21,7 +21,7 @@ A browser-based editor for whole performances, not just single voices. It runs t
 - Unison: fill every TG with copies of one, detuned.
 - It reads and writes performances and single TGs as JSON, which the Pi loads like its own performance files, and DX7 voice and bank SysEx (`.syx`).
 
-It is a static web page in [`patch_editor/site`](patch_editor/site), with no live link to the Pi: files go across over FTP or on the card. To open it, serve that folder with any web server, for example `python3 -m http.server -d patch_editor/site 8000`, then go to http://localhost:8000. Its [help](docs/patch_editor.md) is also its Help tab. The file format is in [docs/editor_format.md](docs/editor_format.md).
+It is a static web page in [`patch_editor/site`](patch_editor/site), with no live link to the Pi: files go across over FTP or on the card. Each release has it as `MiniDexed-VERSION-editor.zip` (and in the files zip). To open it, run `python3 patch_editor/serve.py`, which serves it on this computer and opens the browser; any web server serving `patch_editor/site` works too. Its [help](docs/patch_editor.md) is also its Help tab. The file format is in [docs/editor_format.md](docs/editor_format.md).
 
 ## What's new in this version
 
@@ -126,7 +126,7 @@ It is a static web page in [`patch_editor/site`](patch_editor/site), with no liv
 ## Usage
 
 - In the case of Raspberry Pi 4, Update the firmware and bootloader to the latest version (not doing this may cause USB reliability issues)
-- Download `MiniDexed-VERSION-image.zip` from [GitHub Releases](../../releases), unzip it, and write the `.img` file to an SD/microSD card with Raspberry Pi Imager ("Use custom") or balenaEtcher. That card is complete. (The `-files.zip` holds the same card's files, for updating a card without erasing it or for tinkering; see the [Quick start](docs/quickstart.md).)
+- Download `MiniDexed-VERSION-image.zip` from [GitHub Releases](../../releases), unzip it, and write the `.img` file to an SD/microSD card with Raspberry Pi Imager ("Use custom") or balenaEtcher. That card is complete. (The `-files.zip` holds the same card's files, for updating a card without erasing it or for tinkering, and the `-editor.zip` the patch editor; see the [Quick start](docs/quickstart.md).)
 - Put SD/microSD card into Raspberry Pi 1, 2, 3 or 4, or 400 (Zero and Zero 2 can be used but need HDMI or a supported i2c DAC for audio out)
 - Attach headphones to the headphone jack using `sound.device = "pwm"` in `minidexed.lua` (default) (poor audio quality)
 - Alternatively, attach a  PCM5102A or PCM5122 based DAC and select I2S sound output using `sound.device = "i2s"` in `minidexed.lua` (best audio quality)

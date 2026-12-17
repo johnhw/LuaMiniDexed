@@ -11,16 +11,19 @@ over FTP.
 
 ## Starting
 
-The editor is a folder of web pages, `patch_editor/site` in MiniDexed's
-source (download the source from GitHub; the release zips don't hold it).
-A browser can't open it straight from the disk, so serve it with any web
-server. From the source's top folder, with Python:
+The editor is in each release's `MiniDexed-VERSION-editor.zip` (and in the
+files zip), as the folder `patch_editor`. A browser can't open it straight
+from the disk, so it comes with a small launcher. With Python 3 installed,
+run:
 
 ```
-python3 -m http.server -d patch_editor/site 8000
+python3 patch_editor/serve.py
 ```
 
-Then open http://localhost:8000 in Chrome, Edge or Firefox.
+It opens the editor in your browser (Chrome, Edge or Firefox); Ctrl-C stops
+it. On Windows, double-clicking `serve.py` works too. Any other web server
+will do: serve the folder `patch_editor/site`. The same works in
+MiniDexed's source.
 
 The first time, it opens a demo performance of eight ROM voices. After
 that it opens where you left off: the browser keeps your edit, the undo

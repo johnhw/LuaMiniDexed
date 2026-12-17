@@ -8,19 +8,25 @@ add to it, by putting Lua files on the SD card. No rebuilding is needed.
 
 Built from commit @COMMIT@ on @DATE@.
 
-There are two zips:
+There are three zips:
 
   MiniDexed-@VERSION@-image.zip   an SD card image: all you need to play
-  MiniDexed-@VERSION@-files.zip   the same card's files, for tinkering
+  MiniDexed-@VERSION@-files.zip   the same card's files, for tinkering, and
+                                  the patch editor
+  MiniDexed-@VERSION@-editor.zip  the patch editor alone
 
 The image is complete. Write it to a card, put the card in the Pi and play:
 the program, settings and performances are on it, and the Lua code is built
 into the program. The files zip is for updating a card without erasing it,
 using all of a big card, or choosing what goes on the card yourself.
 
-Both also hold this README, the documentation (docs/), the source of every
-built-in Lua module (lua-modules/, to change the code) and example scripts
-(examples/scripts/).
+The image and files zips also hold this README, the documentation (docs/),
+the source of every built-in Lua module (lua-modules/, to change the code)
+and example scripts (examples/scripts/).
+
+The patch editor (patch_editor/, in the files zip and the editor zip) edits
+whole performances in a web browser, with the Pi's own sound engine. Run
+"python3 patch_editor/serve.py" to open it; its Help tab explains the rest.
 
 
 1. Make the SD card
@@ -126,8 +132,8 @@ Documentation (docs/ in the zip; plain text, any text editor reads it):
    docs/using_lua.md     scripts, hooks, the module API
    docs/lua_api.md       the Lua functions at a glance
    docs/live_coding.md   changing scripts while you play
-   docs/patch_editor.md  the browser patch editor (in the source:
-                         patch_editor/site)
+   docs/patch_editor.md  the browser patch editor (patch_editor/ in the
+                         files and editor zips)
 
 
 3. Licences

@@ -5,7 +5,10 @@
 #   MiniDexed-VERSION-image.zip  an SD card image (MiniDexed-VERSION.img),
 #                                README.txt, docs/, lua-modules/, examples/
 #   MiniDexed-VERSION-files.zip  the card's files (sdcard/), README.txt,
-#                                docs/, lua-modules/, examples/
+#                                docs/, lua-modules/, examples/,
+#                                patch_editor/
+#   MiniDexed-VERSION-editor.zip the patch editor alone (patch_editor/:
+#                                site/, serve.py, README.txt)
 #   SHA256SUMS.txt
 #
 # Run from the repository (on a Windows drive, as tr -d '\r' < THIS | bash -s --
@@ -36,7 +39,7 @@ while getopts "c:o:kf" opt; do
 	o) OUT=$OPTARG ;;
 	k) KEEP=1 ;;
 	f) FORCE=1 ;;
-	*) sed -n '2,26p' "${BASH_SOURCE[0]}" >&2; exit 1 ;;
+	*) sed -n '2,29p' "${BASH_SOURCE[0]}" >&2; exit 1 ;;
 	esac
 done
 shift $((OPTIND-1))
@@ -135,6 +138,22 @@ cp -r "$CLONE/examples/scripts" "$STAGE/examples/"
 mkdir -p "$STAGE/docs"			# the user documentation, to read offline
 cp "$CLONE"/docs/*.md "$STAGE/docs/"
 
+# 5b. The patch editor: the committed site (its engine built by
+# patch_editor/wasm/build.sh), with its help up to date, and its launcher
+step "patch editor"
+python3 "$CLONE/tools/md2html.py" --check \
+	"$CLONE/docs/patch_editor.md" "$CLONE/patch_editor/site/help.html" ||
+	{ echo "package-release.sh: run tools/md2html.py and commit help.html" >&2; exit 1; }
+for f in index.html engine.mjs engine.wasm schema.json layout.json help.html; do
+	[ -s "$CLONE/patch_editor/site/$f" ] || { echo "package-release.sh: patch_editor/site/$f missing" >&2; exit 1; }
+done
+mkdir -p "$STAGE/patch_editor"
+cp -r "$CLONE/patch_editor/site" "$STAGE/patch_editor/"
+cp "$CLONE/patch_editor/serve.py" "$STAGE/patch_editor/"
+ETITLE="MiniDexed $VERSION patch editor"
+sed -e "s/@VERSION@/$VERSION/g" -e "s/@UNDERLINE@/$(printf '%*s' ${#ETITLE} '' | tr ' ' =)/" \
+	"$CLONE/tools/editor-readme.txt" > "$STAGE/patch_editor/README.txt"
+
 # 6. The SD card image: one bootable FAT32 partition at 1 MiB
 step "image"
 IMG=$STAGE/$NAME.img
@@ -153,7 +172,8 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@COMMIT@/$COMMIT/g" -e "s/@DATE@/$(date +%
 # 8. The zips
 step "zips in $OUT"
 (cd "$STAGE" && zip -qr "$OUT/$NAME-image.zip" "$NAME.img" README.txt docs lua-modules examples)
-(cd "$STAGE" && zip -qr "$OUT/$NAME-files.zip" sdcard README.txt docs lua-modules examples)
-(cd "$OUT" && sha256sum "$NAME-image.zip" "$NAME-files.zip" > SHA256SUMS.txt)
+(cd "$STAGE" && zip -qr "$OUT/$NAME-files.zip" sdcard README.txt docs lua-modules examples patch_editor)
+(cd "$STAGE" && zip -qr "$OUT/$NAME-editor.zip" patch_editor)
+(cd "$OUT" && sha256sum "$NAME-image.zip" "$NAME-files.zip" "$NAME-editor.zip" > SHA256SUMS.txt)
 ls -la "$OUT"
 echo "Kernels: $(echo $KERNELS)"

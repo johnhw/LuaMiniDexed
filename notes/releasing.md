@@ -1,6 +1,6 @@
 # Making a release
 
-A release is a tag on `main` and two zip files made from it by
+A release is a tag on `main` and three zip files made from it by
 `tools/package-release.sh`. The script runs in WSL or Linux with the toolchains
 `notes/build.md` sets up. The kernels are built in a separate clone on the Linux
 filesystem (default `~/build/MiniDexed`), as for hardware testing.
@@ -42,7 +42,13 @@ All of these must pass on the commit to be released (the head of the branch bein
 4. **Every Pi model builds:** `notes/build-hw-all.sh ~/build/MiniDexed` (after syncing the
    clone). The QEMU suite builds only the Pi 3's kernel and the hardware pass the Pi 4's;
    the Pi 5's has its own drivers (lua-1.1's I2C did not compile there until fixed).
-5. **The docs:** `README.md` and `docs/` must describe what the release does.
+5. **The patch editor:** `patch_editor/tests/run.sh` must pass. The release ships the
+   committed `patch_editor/site`, so if the sound code (`src/audio`, `src/core`, the
+   Synth_Dexed patches) or the settings' schema changed since its engine was built,
+   rebuild it first (`patch_editor/wasm/build.sh`; `tests/host/editor-schema.sh` checks
+   the schema) and commit the result. The tests also fail if `help.html` is older than
+   `docs/patch_editor.md`.
+6. **The docs:** `README.md` and `docs/` must describe what the release does.
 
 ## 2. Merge and tag
 
@@ -108,21 +114,26 @@ name then gets the commit's hash, for test builds. It works in this order:
    - `MiniDexed-VERSION-image.zip`: the image, `README.txt`, `docs/` (the user
      documentation, `docs/*.md`), `lua-modules/` and `examples/`.
    - `MiniDexed-VERSION-files.zip`: the card files under `sdcard/`, `README.txt`,
-     `docs/`, `lua-modules/` and `examples/`. These are for updating a card, or for formatting
-     one yourself.
+     `docs/`, `lua-modules/`, `examples/` and `patch_editor/`. These are for updating a
+     card, or for formatting one yourself.
+   - `MiniDexed-VERSION-editor.zip`: the patch editor alone, `patch_editor/`: the
+     committed `patch_editor/site` (as `site/`), `serve.py` (opens it in the browser) and a
+     `README.txt` (`tools/editor-readme.txt`). Before the zips, the script checks that
+     `help.html` is up to date and the site's files are all there.
    - `SHA256SUMS.txt`.
 9. **Clean-up:** syncs the clone again, which takes the stamp out.
 
 ## 4. Check the package
 
-1. **Contents:** unzip both zips in a new directory. The image's partition must hold
+1. **Contents:** unzip the zips in a new directory. The image's partition must hold
    every `kernel*.img` (`mdir -i IMG@@1M ::/`). `minidexed.lua` must have
-   `enabled = false` for the network. `wpa_supplicant.conf` must be the template.
+   `enabled = false` for the network. `wpa_supplicant.conf` must be the template. In the
+   editor zip, `python3 patch_editor/serve.py` must open the editor and play.
 2. **Boot:** write the image to a card (or copy the files over FTP) and boot a Pi from it.
    It must show the version, play, and take a module copied from `lua-modules/`.
 
 ## 5. Publish (when wanted)
 
 1. Run `git push origin main VERSION`.
-2. Make a GitHub release from the tag, with the two zips and `SHA256SUMS.txt` attached and
+2. Make a GitHub release from the tag, with the three zips and `SHA256SUMS.txt` attached and
    the readme's first section as its text.
