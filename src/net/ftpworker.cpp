@@ -45,6 +45,9 @@ constexpr u8 PassivePorts = 16;		// PASV uses 9000 to 9015 in turn
 constexpr size_t TextBufferSize = 512;
 constexpr unsigned int SocketTimeout = 60;
 constexpr unsigned int NumRetries = 3;
+// A passive data connection the client does not open in this time is given
+// up (each of the NumRetries tries): else the worker waited for ever
+constexpr unsigned int AcceptTimeout = 10;
 
 #ifndef MT32_PI_VERSION
 #define MT32_PI_VERSION "(version unknown)"
@@ -244,7 +247,10 @@ void CFTPWorker::Run()
 
 		if (pHandler)
 		{
-			(this->*pHandler)(pSavePtr);
+			// (strtok_r leaves no rest after a command at the very end:
+			// its argument is then empty, not a null pointer)
+			static char Empty[1] = "";
+			(this->*pHandler)(pSavePtr ? pSavePtr : Empty);
 
 			// A passive listener serves one transfer, whether it was used
 			// or not: a client connects to it before it sends the command,
@@ -307,7 +313,7 @@ CSocket* CFTPWorker::OpenDataConnection()
 		{
 			CIPAddress ClientIPAddress;
 			u16 nClientPort;
-			pDataSocket = m_pDataSocket->Accept(&ClientIPAddress, &nClientPort);
+			pDataSocket = m_pDataSocket->AcceptWithTimeout(&ClientIPAddress, &nClientPort, AcceptTimeout * 1000000);
 		}
 
 		--nRetries;
@@ -496,6 +502,7 @@ bool CFTPWorker::Port(const char* pArgs)
 
 	char Buffer[TextBufferSize];
 	strncpy(Buffer, pArgs, sizeof(Buffer) - 1);
+	Buffer[sizeof(Buffer) - 1] = '\0';
 
 	if (m_pDataSocket != nullptr)
 	{
@@ -652,15 +659,7 @@ bool CFTPWorker::Retrieve(const char* pArgs)
 	FIL File;
 	CString Path = RealPath(pArgs);
 
-	// Disallow any file named wpa_supplicant.conf (case-insensitive) in any directory
-	const char* pathStr = Path;
-	const char* lastSep = nullptr;
-	for (const char* p = pathStr; *p; ++p) {
-		if (*p == '/' || *p == ':') lastSep = p;
-	}
-	const char* filename = lastSep ? lastSep + 1 : pathStr;
-	// Case-insensitive compare using strcasecmp if available
-	if (strcasecmp(filename, "wpa_supplicant.conf") == 0)
+	if (IsProtected(Path))
 	{
 		SendStatus(TFTPStatus::FileNameNotAllowed, "Reading this file is not allowed");
 		return false;
@@ -673,11 +672,17 @@ bool CFTPWorker::Retrieve(const char* pArgs)
 	}
 
 	if (!SendStatus(TFTPStatus::FileStatusOk, "Command OK."))
+	{
+		f_close(&File);
 		return false;
+	}
 
 	CSocket* pDataSocket = OpenDataConnection();
 	if (pDataSocket == nullptr)
+	{
+		f_close(&File);
 		return false;
+	}
 
 	size_t nSize = f_size(&File);
 	size_t nSent = 0;
@@ -724,11 +729,18 @@ bool CFTPWorker::Store(const char* pArgs)
 	f_sync(&File);
 
 	if (!SendStatus(TFTPStatus::FileStatusOk, "Command OK."))
+	{
+		f_close(&File);
 		return false;
+	}
 
 	CSocket* pDataSocket = OpenDataConnection();
 	if (pDataSocket == nullptr)
+	{
+		f_close(&File);
+		md_fs_note('w', Path);		// (it was emptied)
 		return false;
+	}
 
 	bool bSuccess = true;
 	size_t nBuffered = 0;		// in m_WriteBuffer, not yet written
@@ -854,8 +866,9 @@ bool CFTPWorker::MakeDirectory(const char* pArgs)
 	{
 		char Buffer[TextBufferSize];
 		FatFsPathToFTPPath(Path, Buffer, sizeof(Buffer));
-		strcat(Buffer, " directory created.");
-		SendStatus(TFTPStatus::PathCreated, Buffer);
+		CString Message;
+		Message.Format("%s directory created.", Buffer);
+		SendStatus(TFTPStatus::PathCreated, Message);
 	}
 
 	return true;
@@ -1090,6 +1103,12 @@ bool CFTPWorker::RenameFrom(const char* pArgs)
 	if (!CheckLoggedIn())
 		return false;
 
+	if (IsProtected(RealPath(pArgs)))
+	{
+		SendStatus(TFTPStatus::FileNameNotAllowed, "Renaming this file is not allowed");
+		return false;
+	}
+
 	m_RenameFrom = pArgs;
 	SendStatus(TFTPStatus::PendingFurtherInfo, "Requested file action pending further information.");
 
@@ -1165,6 +1184,44 @@ bool CFTPWorker::NoOp(const char* pArgs)
 	return true;
 }
 
+// wpa_supplicant.conf (the Wi-Fi password), in any directory, is never
+// read nor renamed, by any name FatFs takes for it: its short name
+// (WPA_SU~1.CON), or with dots or spaces after it. So the file a path names
+// is compared with that directory's wpa_supplicant.conf by their short
+// names (unique in a directory).
+bool CFTPWorker::IsProtected(const char* pPath)
+{
+	static const char Protected[] = "wpa_supplicant.conf";
+
+	const char* pName = pPath;
+	for (const char* p = pPath; *p; ++p)
+		if (*p == '/' || *p == ':')
+			pName = p + 1;
+
+	char Sibling[FF_LFN_BUF + 1];		// (Circle's Format has no %.*s)
+	size_t nDir = pName - pPath;
+	if (nDir + sizeof Protected > sizeof Sibling)
+		return true;			// (no such path)
+	memcpy(Sibling, pPath, nDir);
+	memcpy(Sibling + nDir, Protected, sizeof Protected);
+
+	FILINFO Info, ProtectedInfo;
+	if (   f_stat(pPath, &Info) == FR_OK
+	    && f_stat(Sibling, &ProtectedInfo) == FR_OK
+	    && Info.fsize == ProtectedInfo.fsize && Info.fdate == ProtectedInfo.fdate
+	    && Info.ftime == ProtectedInfo.ftime
+	    && (   strcasecmp(Info.altname, ProtectedInfo.altname) == 0
+		|| strcasecmp(Info.fname, ProtectedInfo.altname) == 0))
+		return true;		// (looked up by its short name, FatFs may give that as fname)
+
+	// (not there: by the name given, without the dots and spaces at its end)
+	size_t nLength = strlen(pName);
+	while (nLength > 0 && (pName[nLength - 1] == '.' || pName[nLength - 1] == ' '))
+		--nLength;
+
+	return nLength == sizeof Protected - 1 && strncasecmp(pName, Protected, nLength) == 0;
+}
+
 void CFTPWorker::FatFsPathToFTPPath(const char* pInBuffer, char* pOutBuffer, size_t nSize)
 {
 	assert(pOutBuffer && nSize > 2);
@@ -1175,7 +1232,8 @@ void CFTPWorker::FatFsPathToFTPPath(const char* pInBuffer, char* pOutBuffer, siz
 	*pOutChar++ = '"';
 	*pOutChar++ = '/';
 
-	while (*pInChar != '\0' && pOutChar < pEnd)
+	// (room left for the closing quote and the NUL: a longer path is cut)
+	while (*pInChar != '\0' && pOutChar < pEnd - 2)
 	{
 		// Kill the volume colon
 		if (*pInChar == ':')
@@ -1203,7 +1261,6 @@ void CFTPWorker::FatFsPathToFTPPath(const char* pInBuffer, char* pOutBuffer, siz
 	if (*(pOutChar - 1) == '/')
 		--pOutChar;
 
-	assert(pOutChar < pEnd - 2);
 	*pOutChar++ = '"';
 	*pOutChar++ = '\0';
 }
@@ -1218,8 +1275,10 @@ void CFTPWorker::FTPPathToFatFsPath(const char* pInBuffer, char* pOutBuffer, siz
 	// Kill leading slashes
 	while (*pInChar == '/') ++pInChar;
 
+	// (room left for the volume colon and the NUL: a longer path is cut,
+	// and then names no file)
 	bool bGotVolume = false;
-	while (*pInChar != '\0' && pOutChar < pEnd)
+	while (*pInChar != '\0' && pOutChar < pEnd - 2)
 	{
 		// Kill the volume colon
 		if (!bGotVolume && *pInChar == '/')
@@ -1244,10 +1303,8 @@ void CFTPWorker::FTPPathToFatFsPath(const char* pInBuffer, char* pOutBuffer, siz
 		*pOutChar++ = *pInChar++;
 	}
 
-	assert(pOutChar < pEnd - 2);
-
 	// Kill trailing slash
-	if (*(pOutChar - 1) == '/')
+	if (pOutChar > pOutBuffer && *(pOutChar - 1) == '/')
 		--pOutChar;
 
 	// Add volume colon

@@ -551,7 +551,7 @@ unsigned md_trace_get_mask (void)
 // Adds a line from Lua, which has already added the category name
 void md_trace_write (const char *pText)
 {
-	TracePush (pText);
+	if (pText != 0) TracePush (pText);
 }
 
 // ---------------------------------------------------------------------------
@@ -725,6 +725,7 @@ void md_fs_note (int nOp, const char *pPath)
 
 int md_fs_changed (char *pPath, unsigned nSize)
 {
+	if (pPath == 0) return 0;
 	while (s_nFileChangeOut != s_nFileChangeIn)
 	{
 		auto &Change = s_FileChange[s_nFileChangeOut++ % FileChanges];

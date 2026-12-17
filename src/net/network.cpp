@@ -303,9 +303,11 @@ void CNetwork::StartSyslog (u32 nServer, unsigned nPort)
 void CNetwork::SetReady (bool bInit, bool bReady)
 {
 	TRACE (TraceNet, "ready init=%d ready=%d", bInit, bReady);
-	if (bReady && !m_bNetworkReady)
+	static bool s_bMarked = false;	// (the boot's: not a reconnection's)
+	if (bReady && !m_bNetworkReady && !s_bMarked)
 	{
 		BootMark ("network ready");
+		s_bMarked = true;
 	}
 	m_bNetworkInit = bInit;
 	m_bNetworkReady = bReady;

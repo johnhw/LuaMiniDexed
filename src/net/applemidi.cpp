@@ -148,10 +148,14 @@ bool ParseInvitationPacket(const u8* pBuffer, size_t nSize, TAppleMIDISession* p
 	pOutPacket->nInitiatorToken = ntohl(pInPacket->nInitiatorToken);
 	pOutPacket->nSSRC = ntohl(pInPacket->nSSRC);
 
-	if (nSize > NamelessSessionPacketSize)
-		strncpy(pOutPacket->Name, pInPacket->Name, sizeof(pOutPacket->Name));
-	else
-		strncpy(pOutPacket->Name, "<unknown>", sizeof(pOutPacket->Name));
+	// (the name as sent, but never past the packet, and always ended)
+	size_t nName = nSize > NamelessSessionPacketSize ? nSize - NamelessSessionPacketSize : 0;
+	if (nName > sizeof(pOutPacket->Name) - 1)
+		nName = sizeof(pOutPacket->Name) - 1;
+	memcpy(pOutPacket->Name, pInPacket->Name, nName);
+	pOutPacket->Name[nName] = '\0';
+	if (nName == 0 || pOutPacket->Name[0] == '\0')
+		strcpy(pOutPacket->Name, "<unknown>");
 
 	return true;
 }
@@ -210,190 +214,44 @@ bool ParseSyncPacket(const u8* pBuffer, size_t nSize, TAppleMIDISync* pOutPacket
 	return true;
 }
 
-u8 ParseMIDIDeltaTime(const u8* pBuffer)
+// The data bytes a status byte takes (channel and system common messages)
+static size_t DataBytes(u8 nStatus)
 {
-	u8 nLength = 0;
-	u32 nDeltaTime = 0;
-
-	while (nLength < 4)
+	switch (nStatus & 0xF0)
 	{
-		nDeltaTime <<= 7;
-		nDeltaTime |= pBuffer[nLength] & 0x7F;
-
-		// Upper bit not set; end of timestamp
-		if ((pBuffer[nLength++] & (1 << 7)) == 0)
-			break;
-	}
-
-	return nLength;
-}
-
-size_t ParseSysExCommand(const u8* pBuffer, size_t nSize, CAppleMIDIHandler* pHandler)
-{
-	size_t nBytesParsed = 1;
-	const u8 nHead = pBuffer[0];
-	u8 nTail = 0;
-
-	while (nBytesParsed < nSize && !(nTail == 0xF0 || nTail == 0xF7 || nTail == 0xF4))
-		nTail = pBuffer[nBytesParsed++];
-
-	size_t nReceiveLength = nBytesParsed;
-
-	// First segmented SysEx packet
-	if (nHead == 0xF0 && nTail == 0xF0)
-	{
-#ifdef APPLEMIDI_DEBUG
-		LOGNOTE("Received segmented SysEx (first)");
-#endif
-		--nReceiveLength;
-	}
-
-	// Middle segmented SysEx packet
-	else if (nHead == 0xF7 && nTail == 0xF0)
-	{
-#ifdef APPLEMIDI_DEBUG
-		LOGNOTE("Received segmented SysEx (middle)");
-#endif
-		++pBuffer;
-		nBytesParsed -= 2;
-	}
-
-	// Last segmented SysEx packet
-	else if (nHead == 0xF7 && nTail == 0xF7)
-	{
-#ifdef APPLEMIDI_DEBUG
-		LOGNOTE("Received segmented SysEx (last)");
-#endif
-		++pBuffer;
-		--nReceiveLength;
-	}
-
-	// Cancelled segmented SysEx packet
-	else if (nHead == 0xF7 && nTail == 0xF4)
-	{
-#ifdef APPLEMIDI_DEBUG
-		LOGNOTE("Received cancelled SysEx");
-#endif
-		nReceiveLength = 1;
-	}
-
-#ifdef APPLEMIDI_DEBUG
-	else
-	{
-		LOGNOTE("Received complete SysEx");
-	}
-#endif
-
-	pHandler->OnAppleMIDIDataReceived(pBuffer, nReceiveLength);
-
-	return nBytesParsed;
-}
-
-size_t ParseMIDICommand(const u8* pBuffer, size_t nSize, u8& nRunningStatus, CAppleMIDIHandler* pHandler)
-{
-	size_t nBytesParsed = 0;
-	u8 nByte = pBuffer[0];
-
-	// System Real-Time message - single byte, handle immediately
-	// Can appear anywhere in the stream, even in between status/data bytes
-	if (nByte >= 0xF8)
-	{
-		// Ignore undefined System Real-Time
-		if (nByte != 0xF9 && nByte != 0xFD)
-			pHandler->OnAppleMIDIDataReceived(&nByte, 1);
-
+	case 0xC0:				// Program change
+	case 0xD0:				// Channel pressure
 		return 1;
+
+	case 0xF0:
+		return nStatus == 0xF2 ? 2 : (nStatus == 0xF1 || nStatus == 0xF3) ? 1 : 0;
+
+	default:				// Note off/on, key pressure, CC, pitch bend
+		return 2;
 	}
-
-	// Is it a status byte?
-	if (nByte & 0x80)
-	{
-		// Update running status if non Real-Time System status
-		if (nByte < 0xF0)
-			nRunningStatus = nByte;
-		else
-			nRunningStatus = 0;
-
-		++nBytesParsed;
-	}
-	else
-	{
-		// First byte not a status byte and no running status - invalid
-		if (!nRunningStatus)
-			return 0;
-
-		// Use running status
-		nByte = nRunningStatus;
-	}
-
-	// Channel messages
-	if (nByte < 0xF0)
-	{
-		// How many data bytes?
-		switch (nByte & 0xF0)
-		{
-			case 0x80:				// Note off
-			case 0x90:				// Note on
-			case 0xA0:				// Polyphonic key pressure/aftertouch
-			case 0xB0:				// Control change
-			case 0xE0:				// Pitch bend
-				nBytesParsed += 2;
-				break;
-
-			case 0xC0:				// Program change
-			case 0xD0:				// Channel pressure/aftertouch
-				nBytesParsed += 1;
-				break;
-		}
-
-		// Handle command
-		pHandler->OnAppleMIDIDataReceived(pBuffer, nBytesParsed);
-		return nBytesParsed;
-	}
-
-	// System common commands
-	switch (nByte)
-	{
-		case 0xF0:					// Start of System Exclusive
-		case 0xF7:					// End of Exclusive
-			return ParseSysExCommand(pBuffer, nSize, pHandler);
-
-		case 0xF1:					// MIDI Time Code Quarter Frame
-		case 0xF3:					// Song Select
-			++nBytesParsed;
-			break;
-
-		case 0xF2:					// Song Position Pointer
-			nBytesParsed += 2;
-			break;
-	}
-
-	pHandler->OnAppleMIDIDataReceived(pBuffer, nBytesParsed);
-	return nBytesParsed;
 }
 
+// The MIDI command list of an RTP-MIDI packet (RFC 6295), given on as the
+// MIDI byte stream it stands for: the handler's parser (CMIDIParser) joins
+// it into messages, a SysEx sent in segments too. Every length is checked
+// against the section: a damaged or hostile packet ends the parse, it
+// never reads past the packet nor loops.
 bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler* pHandler)
 {
 	// Must have at least a header byte and a single status byte
 	if (nSize < 2)
 		return false;
 
-	size_t nMIDICommandsProcessed = 0;
-	size_t nBytesRemaining = nSize - 1;
-	u8 nRunningStatus = 0;
-
 	const u8 nMIDIHeader = pBuffer[0];
-	const u8* pMIDICommands = pBuffer + 1;
+	const u8* p = pBuffer + 1;
+	size_t nBytesRemaining = nSize - 1;
 
-	// Lower 4 bits of the header is length
-	u16 nMIDICommandLength = nMIDIHeader & 0x0F;
-
-	// If B flag is set, length value is 12 bits
+	// Lower 4 bits of the header is length; if the B flag is set, 12 bits
+	size_t nMIDICommandLength = nMIDIHeader & 0x0F;
 	if (nMIDIHeader & (1 << 7))
 	{
-		nMIDICommandLength <<= 8;
-		nMIDICommandLength |= pMIDICommands[0];
-		++pMIDICommands;
+		nMIDICommandLength = (nMIDICommandLength << 8) | p[0];
+		++p;
 		--nBytesRemaining;
 	}
 
@@ -403,24 +261,94 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 		return false;
 	}
 
-	// Begin decoding the command list
-	while (nMIDICommandLength)
+	const u8* const pEnd = p + nMIDICommandLength;
+	u8 nRunningStatus = 0;
+	bool bFirst = true;
+	while (p < pEnd)
 	{
-		// If Z flag is set, first list entry is a delta time
-		if (nMIDICommandsProcessed || nMIDIHeader & (1 << 5))
+		// A delta time before each command, but the first unless the Z
+		// flag is set: 1 to 4 bytes, the last without its top bit
+		if (!bFirst || (nMIDIHeader & (1 << 5)))
 		{
-			const u8 nBytesParsed = ParseMIDIDeltaTime(pMIDICommands);
-			nMIDICommandLength -= nBytesParsed;
-			pMIDICommands += nBytesParsed;
+			for (unsigned i = 0; i < 4 && p < pEnd; i++)
+			{
+				if ((*p++ & 0x80) == 0)
+					break;
+			}
+
+			if (p >= pEnd)
+				break;
+		}
+		bFirst = false;
+
+		u8 nByte = *p;
+
+		// System Real-Time: one byte
+		if (nByte >= 0xF8)
+		{
+			++p;
+			if (nByte != 0xF9 && nByte != 0xFD)
+				pHandler->OnAppleMIDIDataReceived(&nByte, 1);
+			continue;
 		}
 
-		if (nMIDICommandLength)
+		// SysEx, or a segment of one: F0 ... F7 (whole), F0 ... F0 (the
+		// first), F7 ... F0 (a middle one), F7 ... F7 (the last), F7 ... F4
+		// (cancelled)
+		if (nByte == 0xF0 || nByte == 0xF7)
 		{
-			const size_t nBytesParsed = ParseMIDICommand(pMIDICommands, nMIDICommandLength, nRunningStatus, pHandler);
-			nMIDICommandLength -= nBytesParsed;
-			pMIDICommands += nBytesParsed;
-			++nMIDICommandsProcessed;
+			const u8* q = p + 1;
+			while (q < pEnd && *q != 0xF0 && *q != 0xF7 && *q != 0xF4)
+				++q;
+			const u8 nTail = q < pEnd ? *q : 0;
+			if (nByte == 0xF0)
+				pHandler->OnAppleMIDIDataReceived(p, 1);
+			if (nTail != 0xF4 && q > p + 1)
+				pHandler->OnAppleMIDIDataReceived(p + 1, q - (p + 1));
+			if (nTail == 0xF7)
+				pHandler->OnAppleMIDIDataReceived(q, 1);
+			nRunningStatus = 0;
+			p = q < pEnd ? q + 1 : pEnd;
+			continue;
 		}
+
+		u8 nStatus;
+		if (nByte & 0x80)
+		{
+			nStatus = nByte;
+			nRunningStatus = nByte < 0xF0 ? nByte : 0;
+			++p;
+		}
+		else if (nRunningStatus)
+		{
+			nStatus = nRunningStatus;
+		}
+		else
+		{
+			// a data byte without a status: not a command
+			LOGERR("MIDI command without a status");
+			return false;
+		}
+
+		const size_t nData = DataBytes(nStatus);
+		if ((size_t) (pEnd - p) < nData)
+		{
+			LOGERR("MIDI command cut short");
+			return false;
+		}
+
+		u8 Message[3] = { nStatus, 0, 0 };
+		for (size_t i = 0; i < nData; i++)
+		{
+			if (p[i] & 0x80)
+			{
+				LOGERR("MIDI command with a status byte for data");
+				return false;
+			}
+			Message[1 + i] = p[i];
+		}
+		p += nData;
+		pHandler->OnAppleMIDIDataReceived(Message, 1 + nData);
 	}
 
 	return true;

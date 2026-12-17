@@ -22,13 +22,20 @@
 //
 #include "midikeyboard.h"
 #include <circle/devicenameservice.h>
+#include <circle/logger.h>
 #include <cstring>
 #include <assert.h>
+
+LOGMODULE ("midikeyboard");
 
 CMIDIKeyboard::CMIDIKeyboard (CMiniDexed *pSynthesizer, CConfig *pConfig, unsigned nInstance)
 :	CMIDIDevice (pSynthesizer, pConfig),
 	m_nInstance (nInstance),
-	m_pMIDIDevice (0)
+	m_pMIDIDevice (0),
+	m_nSendIn (0),
+	m_nSendOut (0),
+	m_nSendDropped (0),
+	m_SendLock (IRQ_LEVEL)
 {
 	for (unsigned i = 0; i < MaxCables; i++)
 	{
@@ -47,17 +54,36 @@ CMIDIKeyboard::~CMIDIKeyboard (void)
 
 void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 {
-	while (!m_SendQueue.empty ())
+	while (true)
 	{
-		TSendQueueEntry Entry = m_SendQueue.front ();
-		m_SendQueue.pop ();
+		m_SendLock.Acquire ();
+		if (m_nSendOut == m_nSendIn)
+		{
+			m_SendLock.Release ();
+			break;
+		}
+		unsigned nCable = m_SendRing[m_nSendOut];
+		unsigned nLength =   m_SendRing[(m_nSendOut + 1) % SendRingSize]
+				   | m_SendRing[(m_nSendOut + 2) % SendRingSize] << 8;
+		for (unsigned i = 0; i < nLength; i++)
+		{
+			m_SendBuffer[i] = m_SendRing[(m_nSendOut + 3 + i) % SendRingSize];
+		}
+		m_nSendOut = (m_nSendOut + 3 + nLength) % SendRingSize;
+		unsigned nDropped = m_nSendDropped;
+		m_nSendDropped = 0;
+		m_SendLock.Release ();
+
+		if (nDropped != 0)
+		{
+			LOGWARN ("%s: %u messages not sent (sent faster than the device takes them)",
+				 (const char *) m_DeviceName, nDropped);
+		}
 
 		if (m_pMIDIDevice)
 		{
-			m_pMIDIDevice->SendPlainMIDI (Entry.nCable, Entry.pMessage, Entry.nLength);
+			m_pMIDIDevice->SendPlainMIDI (nCable, m_SendBuffer, nLength);
 		}
-
-		delete [] Entry.pMessage;
 	}
 
 	if (!bPlugAndPlayUpdated)
@@ -80,14 +106,28 @@ void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 
 void CMIDIKeyboard::Send (const u8 *pMessage, size_t nLength, unsigned nCable)
 {
-	TSendQueueEntry Entry;
-	Entry.pMessage = new u8[nLength];
-	Entry.nLength = nLength;
-	Entry.nCable = nCable;
+	if (nLength == 0 || nLength > MaxMessage)
+	{
+		return;
+	}
 
-	memcpy (Entry.pMessage, pMessage, nLength);
-
-	m_SendQueue.push (Entry);
+	m_SendLock.Acquire ();
+	unsigned nUsed = (m_nSendIn + SendRingSize - m_nSendOut) % SendRingSize;
+	if (nUsed + 3 + nLength >= SendRingSize)	// (full: one byte stays free)
+	{
+		m_nSendDropped++;
+		m_SendLock.Release ();
+		return;
+	}
+	m_SendRing[m_nSendIn] = (u8) nCable;
+	m_SendRing[(m_nSendIn + 1) % SendRingSize] = nLength & 0xFF;
+	m_SendRing[(m_nSendIn + 2) % SendRingSize] = nLength >> 8;
+	for (unsigned i = 0; i < nLength; i++)
+	{
+		m_SendRing[(m_nSendIn + 3 + i) % SendRingSize] = pMessage[i];
+	}
+	m_nSendIn = (m_nSendIn + 3 + nLength) % SendRingSize;
+	m_SendLock.Release ();
 }
 
 // Most packets are passed straight on to the MIDI message handler, but a

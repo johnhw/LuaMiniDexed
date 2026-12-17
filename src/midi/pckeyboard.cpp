@@ -70,8 +70,13 @@ void CPCKeyboard::KeyStatusHandlerRaw (unsigned char ucModifiers, const unsigned
 	s_pThis->HandleRaw (MD_EV_KEYS, Report, sizeof Report);
 }
 
+// Unplugged: a report with no key down, so that the keys held then are
+// let go (lua/pckeyboard.lua plays their note offs)
 void CPCKeyboard::DeviceRemovedHandler (CDevice *pDevice, void *pContext)
 {
 	assert (s_pThis != 0);
 	s_pThis->m_pKeyboard = 0;
+
+	u8 Report[7] = { 0 };
+	s_pThis->HandleRaw (MD_EV_KEYS, Report, sizeof Report);
 }

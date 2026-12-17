@@ -157,6 +157,7 @@ private:
 	static void FTPPathToFatFsPath(const char* pInBuffer, char* pOutBuffer, size_t nSize);
 
 	static void FatFsParentPath(const char* pInBuffer, char* pOutBuffer, size_t nSize);
+	static bool IsProtected(const char* pPath);
 
 	static void FormatLastModifiedDate(u16 nDate, char* pOutBuffer, size_t nSize);
 	static void FormatLastModifiedTime(u16 nDate, char* pOutBuffer, size_t nSize);

@@ -111,9 +111,11 @@ boolean CUDPMIDIDevice::Initialize (void)
 
 // Methods to handle MIDI events
 
+// RTP-MIDI gives the MIDI byte stream (applemidi.cpp): parsed as UDP
+// MIDI's is, which joins a SysEx sent in segments
 void CUDPMIDIDevice::OnAppleMIDIDataReceived(const u8* pData, size_t nSize)
 {
-	MIDIMessageHandler(pData, nSize, VIRTUALCABLE);
+	HandleRaw (MD_EV_BYTES, pData, nSize);
 }
 
 void CUDPMIDIDevice::OnAppleMIDIConnect(const CIPAddress* pIPAddress, const char* pName)

@@ -29,7 +29,7 @@
 #include <circle/device.h>
 #include <circle/string.h>
 #include <circle/types.h>
-#include <queue>
+#include <circle/spinlock.h>
 
 #define USB_SYSEX_BUFFER_SIZE (MAX_DX7_SYSEX_LENGTH+128) // Allow a bit spare to handle unexpected SysEx messages
 
@@ -54,12 +54,6 @@ private:
 	bool HandlePacket (const u8 *pData, size_t nLength, unsigned nCable) override;
 
 private:
-	struct TSendQueueEntry
-	{
-		u8	*pMessage;
-		size_t	 nLength;
-		unsigned nCable;
-	};
 	// A SysEx being built up from its packets, one for each cable
 	static const unsigned MaxCables = 16;
 	struct TSysEx
@@ -76,7 +70,18 @@ private:
 
 	CUSBMIDIDevice * volatile m_pMIDIDevice;
 
-	std::queue<TSendQueueEntry> m_SendQueue;
+	// Messages waiting to be sent (Process): a ring of [cable, length low,
+	// length high, bytes...]. Send may be called from the USB interrupt (a
+	// MIDI thru route from another USB device) as well as from the main
+	// loop: hence a ring of fixed size, and the lock at IRQ level.
+	static const unsigned SendRingSize = 32768;
+	static const unsigned MaxMessage = 8192;
+	u8 m_SendRing[SendRingSize];
+	unsigned m_nSendIn;		// where Send writes next
+	unsigned m_nSendOut;		// where Process reads next
+	unsigned m_nSendDropped;	// messages that did not fit
+	u8 m_SendBuffer[MaxMessage];	// the message being sent (Process)
+	CSpinLock m_SendLock;
 };
 
 #endif

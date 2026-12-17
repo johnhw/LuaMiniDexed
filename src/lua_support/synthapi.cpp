@@ -417,19 +417,19 @@ int md_note_logfreq (unsigned nTG, unsigned nNote)
 void md_tg_voice (unsigned nTG, uint8_t *pVoice)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->GetVoice (nTG, pVoice);
+	if (ValidTG (nTG) && pVoice != 0) s_pEngine->GetVoice (nTG, pVoice);
 }
 
 void md_voice_load (unsigned nTG, const uint8_t *pVoice)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->LoadVoice (pVoice, nTG);
+	if (ValidTG (nTG) && pVoice != 0) s_pEngine->LoadVoice (pVoice, nTG);
 }
 
 void md_voice_write (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsigned nSize)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->WriteVoice (nOffset, pData, nSize, nTG);
+	if (ValidTG (nTG) && pData != 0) s_pEngine->WriteVoice (nOffset, pData, nSize, nTG);
 }
 
 unsigned md_voice_byte_max (unsigned nOffset)
@@ -441,12 +441,13 @@ unsigned md_voice_byte_max (unsigned nOffset)
 void md_op_ext (unsigned nTG, unsigned nOp, const uint8_t *pExt)
 {
 	nTG--;
-	if (ValidTG (nTG)) s_pEngine->SetOpExt (nTG, nOp - 1, pExt);
+	if (ValidTG (nTG) && pExt != 0) s_pEngine->SetOpExt (nTG, nOp - 1, pExt);
 }
 
 void md_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt)
 {
 	nTG--;
+	if (pExt == 0) return;
 	if (ValidTG (nTG)) s_pEngine->GetOpExt (nTG, nOp - 1, pExt);
 	else memset (pExt, 0, OP_EXT_SIZE);
 }
@@ -553,7 +554,7 @@ void md_log (unsigned nSeverity, const char *pText)
 #ifdef MINIDEXED_NOLOG
 	return;
 #endif
-	if (nSeverity == 0 || (int) nSeverity > s_nLogLevel)
+	if (nSeverity == 0 || (int) nSeverity > s_nLogLevel || pText == 0)
 	{
 		return;
 	}
@@ -933,8 +934,9 @@ unsigned md_test_tg_applied (unsigned nTG, uint32_t *pOut, unsigned nMax)
 void md_test_engine (int nTG, char *pDump, unsigned nSize)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
+	if (pDump == 0 || nSize == 0) return;
 	if (s_pSynth != 0) s_pEngine->DumpEngine (nTG, pDump, nSize);
-	else if (nSize > 0) pDump[0] = '\0';
+	else pDump[0] = '\0';
 }
 
 // Performances in Lua (lua/performance.lua)

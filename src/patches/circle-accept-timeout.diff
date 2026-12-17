@@ -1,0 +1,156 @@
+--- a/include/circle/net/netconnection.h
++++ b/include/circle/net/netconnection.h
+@@ -51,7 +51,7 @@
+ 	virtual const char *GetStateName (void) const;
+ 
+ 	virtual int Connect (void) = 0;
+-	virtual int Accept (CIPAddress *pForeignIP, u16 *pForeignPort) = 0;
++	virtual int Accept (CIPAddress *pForeignIP, u16 *pForeignPort, unsigned nTimeoutMicros = 0) = 0;
+ 	virtual int Close (void) = 0;
+ 	
+ 	virtual int Send (const void *pData, unsigned nLength, int nFlags) = 0;
+--- a/include/circle/net/socket.h
++++ b/include/circle/net/socket.h
+@@ -63,6 +63,11 @@
+ 	/// \return Newly created socket to be used to communicate with the remote host (0 on error)
+ 	CSocket *Accept (CIPAddress *pForeignIP, u16 *pForeignPort);
+ 
++	/// \brief Accept as above, but give up after a time
++	/// \param nTimeoutMicros	How long to wait for a connection (0: for ever)
++	/// \return As Accept() (0 also when no connection came in time)
++	CSocket *AcceptWithTimeout (CIPAddress *pForeignIP, u16 *pForeignPort, unsigned nTimeoutMicros);
++
+ 	/// \brief Send a message to a remote host
+ 	/// \param pBuffer Pointer to the message
+ 	/// \param nLength Length of the message
+--- a/include/circle/net/tcpconnection.h
++++ b/include/circle/net/tcpconnection.h
+@@ -73,7 +73,7 @@
+ 	const char *GetStateName (void) const;
+ 
+ 	int Connect (void);
+-	int Accept (CIPAddress *pForeignIP, u16 *pForeignPort);
++	int Accept (CIPAddress *pForeignIP, u16 *pForeignPort, unsigned nTimeoutMicros = 0);
+ 	int Close (void);
+ 	
+ 	int Send (const void *pData, unsigned nLength, int nFlags);
+--- a/include/circle/net/tcprejector.h
++++ b/include/circle/net/tcprejector.h
+@@ -39,7 +39,7 @@
+ 
+ 	// unused
+ 	int Connect (void)						{ return -1; }
+-	int Accept (CIPAddress *pForeignIP, u16 *pForeignPort)		{ return -1; }
++	int Accept (CIPAddress *pForeignIP, u16 *pForeignPort, unsigned nTimeoutMicros = 0) { return -1; }
+ 	int Close (void)						{ return -1; }
+ 	int Send (const void *pData, unsigned nLength, int nFlags)	{ return -1; }
+ 	int Receive (void *pBuffer, int nFlags)				{ return -1; }
+--- a/include/circle/net/transportlayer.h
++++ b/include/circle/net/transportlayer.h
+@@ -48,7 +48,7 @@
+ 	int Connect (const CIPAddress &rIPAddress, u16 nPort, u16 nOwnPort, int nProtocol);
+ 
+ 	int Listen (u16 nOwnPort, int nProtocol);
+-	int Accept (CIPAddress *pForeignIP, u16 *pForeignPort, int hConnection);
++	int Accept (CIPAddress *pForeignIP, u16 *pForeignPort, int hConnection, unsigned nTimeoutMicros = 0);
+ 
+ 	int Disconnect (int hConnection);
+ 
+--- a/include/circle/net/udpconnection.h
++++ b/include/circle/net/udpconnection.h
+@@ -43,7 +43,7 @@
+ 	~CUDPConnection (void);
+ 
+ 	int Connect (void);
+-	int Accept (CIPAddress *pForeignIP, u16 *pForeignPort);
++	int Accept (CIPAddress *pForeignIP, u16 *pForeignPort, unsigned nTimeoutMicros = 0);
+ 	int Close (void);
+ 	
+ 	int Send (const void *pData, unsigned nLength, int nFlags);
+--- a/lib/net/socket.cpp
++++ b/lib/net/socket.cpp
+@@ -174,6 +174,11 @@
+ 
+ CSocket *CSocket::Accept (CIPAddress *pForeignIP, u16 *pForeignPort)
+ {
++	return AcceptWithTimeout (pForeignIP, pForeignPort, 0);
++}
++
++CSocket *CSocket::AcceptWithTimeout (CIPAddress *pForeignIP, u16 *pForeignPort, unsigned nTimeoutMicros)
++{
+ 	if (   m_nBackLog == 0
+ 	    || m_nOwnPort == 0)
+ 	{
+@@ -213,7 +218,7 @@
+ 	assert (pForeignPort != 0);
+ 
+ 	// blocks until connection is active
+-	if (m_pTransportLayer->Accept (pForeignIP, pForeignPort, hConnection) >= 0)
++	if (m_pTransportLayer->Accept (pForeignIP, pForeignPort, hConnection, nTimeoutMicros) >= 0)
+ 	{
+ 		pNewSocket = new CSocket (*this, hConnection);
+ 		assert (pNewSocket != 0);
+--- a/lib/net/tcpconnection.cpp
++++ b/lib/net/tcpconnection.cpp
+@@ -281,7 +281,7 @@
+ 	return m_nErrno;
+ }
+ 
+-int CTCPConnection::Accept (CIPAddress *pForeignIP, u16 *pForeignPort)
++int CTCPConnection::Accept (CIPAddress *pForeignIP, u16 *pForeignPort, unsigned nTimeoutMicros)
+ {
+ 	if (m_nErrno < 0)
+ 	{
+@@ -305,7 +305,19 @@
+ 
+ 	case TCPStateListen:
+ 		m_Event.Clear ();
+-		m_Event.Wait ();
++		if (nTimeoutMicros == 0)
++		{
++			m_Event.Wait ();
++		}
++		else if (   m_Event.WaitWithTimeout (nTimeoutMicros)
++			 && m_State == TCPStateListen)
++		{
++			// no one came: this connection is closed (and freed)
++			StopTimer (TCPTimerRetransmission);
++			NEW_STATE (TCPStateClosed);
++
++			return -NET_ERROR_CONNECTION_TIMED_OUT;
++		}
+ 		break;
+ 
+ 	case TCPStateSynReceived:
+--- a/lib/net/transportlayer.cpp
++++ b/lib/net/transportlayer.cpp
+@@ -288,7 +288,8 @@
+ 	return i;
+ }
+ 
+-int CTransportLayer::Accept (CIPAddress *pForeignIP, u16 *pForeignPort, int hConnection)
++int CTransportLayer::Accept (CIPAddress *pForeignIP, u16 *pForeignPort, int hConnection,
++			     unsigned nTimeoutMicros)
+ {
+ 	assert (hConnection >= 0);
+ 	if (   hConnection >= (int) m_pConnection.GetCount ()
+@@ -299,7 +300,7 @@
+ 
+ 	assert (pForeignIP != 0);
+ 	assert (pForeignPort != 0);
+-	return ((CNetConnection *) m_pConnection[hConnection])->Accept (pForeignIP, pForeignPort);
++	return ((CNetConnection *) m_pConnection[hConnection])->Accept (pForeignIP, pForeignPort, nTimeoutMicros);
+ }
+ 
+ int CTransportLayer::Disconnect (int hConnection)
+--- a/lib/net/udpconnection.cpp
++++ b/lib/net/udpconnection.cpp
+@@ -81,7 +81,7 @@
+ 	return 0;
+ }
+ 
+-int CUDPConnection::Accept (CIPAddress *pForeignIP, u16 *pForeignPort)
++int CUDPConnection::Accept (CIPAddress *pForeignIP, u16 *pForeignPort, unsigned nTimeoutMicros)
+ {
+ 	return -NET_ERROR_OPERATION_NOT_SUPPORTED;
+ }
