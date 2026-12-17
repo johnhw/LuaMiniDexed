@@ -3,6 +3,7 @@
 
 .slider {
 	position: relative;
+	font-size: var(--slider-font-size);
 	height: var(--slider-height);
 	border-radius: var(--radius);
 	background: var(--slider-ground);
@@ -131,6 +132,7 @@
 
 /* The choices' menu */
 .menu {
+	font-size: var(--slider-font-size);
 	position: absolute;
 	z-index: 10;
 	margin: 0;
@@ -156,6 +158,7 @@
 /* A text field */
 .field {
 	position: relative;
+	font-size: var(--slider-font-size);
 	display: block;
 	height: var(--slider-height);
 }
