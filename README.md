@@ -8,28 +8,6 @@
 
 LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). The sound engine (Synth_Dexed) and everything that runs at audio rate stay in C++. The configuration, performances, menus, MIDI handling and controls moved to LuaJIT. You can read and change all of these on the SD card, or send new scripts over MIDI while it plays, with no compiler. A plain DX7 voice still sounds exactly as it did.
 
-## Switch it on and play
-
-The card boots in about a second into **First Light**, a performance that shows what the fork can do. Sixteen tone generators answer one keyboard on any channel:
-
-- an electric piano and pad in one, and a stereo pad built from harmonic-series waves;
-- a sub bass below E2, plus breath and wind layers;
-- TX81Z-ratio bells and chimes that wake when you play hard;
-- a pluck with its own echo, and alternate notes thrown left and right;
-- all of it through a Dattorro reverb, a ping-pong delay and a chorus.
-
-It also moves on its own: the pad's halves drift in tune, its filter breathes every two bars, and the wind crosses the stereo field. A few controls do a lot:
-
-| Control | What it does |
-|---|---|
-| Mod wheel | sweeps harmonics into the pad and the hollow tone, and swells the strings |
-| CC 74 | brightness (every TG's filter) |
-| Aftertouch | more breath |
-| CC 91 / CC 93 | reverb send / more chorus |
-| CC 85 | freezes the reverb tail: hold a chord, freeze it, then play over it |
-
-It is all one readable file, [`performance.lua`](src/config/performance.lua), so you can also use it as a worked example. A Pi 2 or 3 plays its first 8 TGs, which make a complete sound on their own.
-
 ## The patch editor
 
 ![The patch editor: TG 1 of a performance, with its voice, operators and envelopes](docs/images/patch_editor.png)
@@ -68,7 +46,7 @@ It is a static web page in [`patch_editor/site`](patch_editor/site), with no liv
 **Performance**
 
 - **Up to 32 tone generators** (`engine.tone_generators`), with up to 64 notes each, and each TG its own polyphony (a pad 32, a bass 4). More than 16 TGs is for layering, since MIDI has 16 channels. A Pi 4 or 5 starts with 16 TGs of 32 notes, a Pi 2 or 3 with 8 of 16; these are defaults set in Lua, not limits.
-- **Fast boot:** on a Pi 4 the start-up performance (all 16 TGs of First Light) is ready about 1.0 s after power-on. 0.57 s of that is the Pi's own firmware.
+- **Fast boot:** on a Pi 4 the start-up performance (16 TGs) is ready about 1.0 s after power-on. 0.57 s of that is the Pi's own firmware.
 - **The CPU guard** (`engine.cpu_guard`): it plays fewer notes per TG before the sound can break up. It starts as the Pi nears its heat limit, so the Pi cools before it slows, and when an audio chunk comes near its time. If the Pi slows all the same (too hot, or its supply too low), it halves the notes per TG.
 
 **Sound**
