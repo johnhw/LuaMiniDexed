@@ -52,7 +52,7 @@
 	gap: 8px;
 	margin-bottom: 8px;
 }
-.group h2 { font-size: 13px; font-weight: 700; margin: 0; }
+.group h2 { font-size: 11.5px; font-weight: 700; margin: 0; }
 .group .title .slider { width: 56px; flex: none; }
 .items { display: flex; flex-direction: column; gap: var(--gap); }
 .row {
@@ -65,10 +65,10 @@
 	padding-top: 6px;
 	border-top: 1px solid var(--line);
 	color: var(--ink-dim);
-	font-size: 11.5px;
+	font-size: 10px;
 }
 .params { display: flex; flex-direction: column; gap: var(--gap); }
-.unknown { color: var(--bad); font-size: 11.5px; }
+.unknown { color: var(--bad); font-size: 10px; }
 
 /* narrower: the blocks one under another, then fewer columns */
 @media (max-width: 1380px) {

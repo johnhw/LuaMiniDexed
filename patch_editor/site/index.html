@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>MiniDexed editor</title>
+<title>LuaMiniDexed Patch Editor</title>
 <!-- every module at once, not an import level at a time (tests/help.test.mjs checks the list) -->
 <link rel="modulepreload" href="engine.mjs">
 <link rel="modulepreload" href="js/audio.js">
@@ -38,8 +38,8 @@
 <link rel="stylesheet" href="css/widgets.css">
 <style>
 	body { margin: 0; padding: 14px 24px 24px; }
-	header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; }
-	h1 { font-size: 16px; font-weight: 700; margin: 0; }
+	header { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 10px; }
+	h1 { font-size: 15px; font-weight: 700; margin: 0; flex-basis: 100%; }
 	#status { color: var(--ink-dim); }
 	#unsaved { color: var(--bad); font-weight: 700; }
 	#keys { color: var(--ink-dim); align-self: center; white-space: nowrap; }
@@ -88,7 +88,7 @@
 	.tablabel.on { background: var(--panel); color: var(--ink); border-color: var(--line); border-bottom-color: var(--panel); }
 	.tablabel:focus-visible { outline: 1.5px solid var(--focus); outline-offset: -1.5px; }
 	.tablabel .top { display: flex; align-items: center; gap: 8px; font-weight: 700; }
-	.tablabel .voice { font-size: 11px; white-space: pre; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+	.tablabel .voice { font-size: 10px; font-weight: 700; white-space: pre; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
 	.tablabel.perf { align-self: stretch; display: flex; align-items: center; font-weight: 700; }
 	.tablabel.silent .top span:first-child, .tablabel.silent .voice { text-decoration: line-through; opacity: 0.55; }
 	.perfbar { display: flex; gap: var(--gap); align-items: center; flex-wrap: wrap; flex: 1 1 0; min-width: 0; }
@@ -110,9 +110,9 @@
 	.tabwrap[hidden], .help[hidden] { display: none; }
 	.tablabel.help { min-width: 0; padding-right: 12px; }
 	.help { max-width: 760px; line-height: 1.5; }
-	.help h1 { font-size: 20px; margin: 4px 0 10px; }
-	.help h2 { font-size: 16px; margin: 26px 0 8px; padding-top: 10px; border-top: 1px solid var(--line); }
-	.help h3 { font-size: 14px; margin: 18px 0 6px; }
+	.help h1 { font-size: 18px; margin: 4px 0 10px; }
+	.help h2 { font-size: 14px; margin: 26px 0 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+	.help h3 { font-size: 12px; margin: 18px 0 6px; }
 	.help p, .help ul, .help ol { margin: 0 0 10px; }
 	.help li { margin-bottom: 4px; }
 	.help code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; background: var(--slider-ground); padding: 0 3px; border-radius: 3px; }
@@ -131,7 +131,7 @@
 </head>
 <body>
 <header>
-	<h1>MiniDexed</h1>
+	<h1>LuaMiniDexed Patch Editor</h1>
 	<div class="perfbar">
 		<select id="perf" class="pick" aria-label="Performance" title="The performance: pick another (this one is kept)"></select>
 		<input id="perfname" aria-label="Performance name" title="The performance's name" spellcheck="false" maxlength="40">

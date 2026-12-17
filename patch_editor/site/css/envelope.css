@@ -70,7 +70,7 @@
 .eg.dragging-level, .eg.dragging-level .eg-handle { cursor: ns-resize; }
 .eg.dragging-rate, .eg.dragging-rate .eg-handle { cursor: ew-resize; }
 
-.eg-caption { color: var(--ink-dim); font-size: 11px; }
+.eg-caption { color: var(--ink-dim); font-size: 10px; }
 
 .eg-sliders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
 .eg-sliders .slider.linked { box-shadow: 0 0 0 1.5px var(--focus); }
