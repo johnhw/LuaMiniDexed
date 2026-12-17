@@ -115,6 +115,8 @@ mkdir -p "$CARD/tools" "$CARD/lua" "$CARD/boards"
 cp "$CLONE/tools/ini2lua.py" "$CLONE/tools/schema.json" "$CARD/tools/"
 cp "$CLONE/getsysex.sh" "$CARD/"
 cp "$CLONE"/hwconfig/*.lua "$CARD/boards/"
+mkdir -p "$CARD/lua/library"		# for performances' load_scripts
+cp "$CLONE"/examples/scripts/*.lua "$CARD/lua/library/"
 [ -d "$SOUNDPLANTAGE/performance" ] ||
 	git clone --depth 1 https://github.com/Banana71/Soundplantage "$SOUNDPLANTAGE"
 cp -r "$SOUNDPLANTAGE/performance" "$SOUNDPLANTAGE"/*.pdf "$CARD/"

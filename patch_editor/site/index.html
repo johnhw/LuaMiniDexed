@@ -78,6 +78,7 @@
 	#topidialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; width: 440px; }
 	#topidialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 	#topidialog h2 { margin: 0 0 10px; font-size: 1.15em; }
+	#topidialog h3 { margin: 14px 0 8px; font-size: 1em; }
 	#topidialog p { margin: 0 0 12px; line-height: 1.4; }
 	#topidialog .row { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; }
 	#topidialog select { flex: 1; min-width: 0; }
@@ -152,7 +153,7 @@
 		<button id="perfimport" title="A performance file (JSON), in place of this one (kept)">Import…</button>
 		<button id="perfexport" title="This performance, as a performance file (JSON)">Export…</button>
 		<button id="bankexport" title="The TGs' voices, as a DX7 bank (.syx; INIT VOICE for the rest)">Export bank…</button>
-		<button id="topi" title="This performance, sent over MIDI to a Pi connected to this computer: it plays there at once">Send to Pi…</button>
+		<button id="topi" title="A Pi connected to this computer over MIDI: send it this performance (it plays there at once) or a script, or get its performance">Pi over MIDI…</button>
 		</span>
 		<span class="grp">
 		<button id="undo" title="Ctrl+Z">Undo</button>
@@ -200,12 +201,21 @@
 <nav id="tabs" role="tablist"></nav>
 <main id="page"></main>
 <dialog id="topidialog" aria-labelledby="topititle">
-	<h2 id="topititle">Send to Pi</h2>
-	<p>Sends this performance over MIDI to a Pi running LuaMiniDexed, where it plays at once. The Pi must be connected both ways (USB, or a MIDI interface with both cables): it answers each message. The browser asks for MIDI with SysEx first.</p>
+	<h2 id="topititle">The Pi, over MIDI</h2>
+	<p>For a Pi running LuaMiniDexed, connected both ways (USB, or a MIDI interface with both cables): it answers each message. The browser asks for MIDI with SysEx first.</p>
 	<div class="row"><label for="topiout">MIDI out</label><select id="topiout" class="pick"></select></div>
-	<div class="row"><label><input type="checkbox" id="topistore"> Also save it on the Pi's card, as a new performance in the bank it shows</label></div>
+	<h3>The performance</h3>
+	<div class="row"><label><input type="checkbox" id="topistore"> When sent, also save it on the Pi's card, as a new performance in the bank it shows</label></div>
+	<div class="row"><button id="topisend" title="This performance, to the Pi: it plays there at once">Send this one</button><button id="topiget" title="The performance playing on the Pi, here, as a new one in the list">Get the Pi's</button></div>
+	<h3>A script</h3>
+	<div class="row"><label for="topikeep">Keep it</label><select id="topikeep" class="pick">
+		<option value="">no: loaded until the Pi restarts</option>
+		<option value="scripts">in lua/scripts: loaded at every start</option>
+		<option value="library">in lua/library: for the performances that name it</option>
+	</select></div>
+	<div class="row"><button id="topiscript" title="A Lua script (.lua), loaded on the Pi at once">Send a script…</button></div>
 	<p id="topistatus" role="status"></p>
-	<div class="row buttons"><button id="topisend">Send</button><button id="topiclose">Close</button></div>
+	<div class="row buttons"><button id="topiclose">Close</button></div>
 </dialog>
 <script type="module" src="js/editor.js"></script>
 </body>

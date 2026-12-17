@@ -46,7 +46,7 @@ write.
 - `tg` is a list of TGs, TG 1 first. Each TG holds its settings
   (`channel`, `volume`, `pan`, `pitch_bend`, `portamento`, `response`, ...)
   and its voice in `voice_data`.
-- `effects`, `tempo`, `midi_thru`: as in a performance file.
+- `effects`, `tempo`, `midi_thru`, `load_scripts`: as in a performance file.
 - `mod` (the modulation matrix) and `scripts` (what scripts save) are kept
   as they are. The editor doesn't edit them but writes them back unchanged.
 

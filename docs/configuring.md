@@ -481,7 +481,7 @@ These settings set how the system recovers when something goes wrong:
 | `lua.watchdog_hardware` | The chip's watchdog restarts the Pi if the main loop stops this long (s), for a hang outside Lua (in C++, a driver); 0: off; at most 15. Read at boot; off in QEMU |
 | `lua.memory_limit` | The most memory Lua may use (MB); 0: all but 64 MB of the heap. Past it a script gets "not enough memory" and, if Lua stops, it is reset; one block (a table's values, a string) may be up to 16 MB |
 | `lua.scripts` | `false`: don't load user scripts at boot |
-| `lua.script_sysex` | `false`: refuse scripts and performances sent over MIDI (`tools/lua-sysex.py`, the patch editor's Send to Pi) |
+| `lua.script_sysex` | `false`: refuse scripts and performances sent over MIDI, and the performance asked for (`tools/lua-sysex.py`, the patch editor's Pi over MIDI) |
 | `lua.script_sysex_network` | `true`: accept them from network MIDI and OSC's `/midi/raw` too (off: only USB and serial) |
 | `lua.live_sync` | Beats a script sent over FTP waits for: it loads at the next bar line (4: a 4/4 bar on `tempo`'s beat); 0: at once |
 | `lua.live_reload` | `false`: a script copied to `SD:/lua/scripts/` over FTP is not loaded until the next boot (on: at once; `tools/live.py`) |
@@ -571,6 +571,7 @@ its range. The useful ones:
 | `ops_on` | The operators that play: 63 (the default) all, else a bit each as the DX7 has them (32 OP1, 16 OP2, 8 OP3, 4 OP4, 2 OP5, 1 OP6). Applied after the voice. A voice table's `on = false` fields set it, and a save writes it there: an operator turned off in the menu stays off. |
 | `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route |
 | `tempo = 96` | This performance's tempo (see [Tempo](#midi)) |
+| `load_scripts = "arpeggio autochord"` | The scripts this performance needs, by name, apart by spaces. Each is loaded with the performance, from `SD:/lua/library/` (else `SD:/lua/scripts/`), and unloaded when the next performance doesn't name it; a script that was loaded already (at boot, say) is left alone. A script that is missing or fails is reported, and the performance plays without it. The console's `perf scripts NAME...` sets it for the current performance (`perf scripts -` clears it), and a save keeps it. See [Using Lua](using_lua.md#scripts-a-performance-needs). |
 | `mod = { lfos = { ... }, routes = { ... } }` | This performance's modulation: LFOs and controllers moving the cutoff, the volume, an effect... (see [Modulation](#modulation)) |
 
 When a performance loads, the sound fades out for 20 ms (`performance.fade_ms`) and back

@@ -82,6 +82,10 @@ jobs:
           # The Lua modules are built into the kernel: none on the card (a
           # copy of one in SD:/lua/ replaces it; docs/using_lua.md)
           mkdir -p sdcard/lua
+          # The example scripts, loaded only by a performance that names
+          # them (its load_scripts; docs/using_lua.md)
+          mkdir -p sdcard/lua/library
+          cp ./examples/scripts/*.lua sdcard/lua/library/
           # fast=true: the CPU at full speed (without it, Circle's speed is
           # the lowest once the Pi has been above socmaxtemp, for good);
           # socmaxtemp: above it, 600 MHz until 3 C cooler (default 60, most

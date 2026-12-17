@@ -130,7 +130,8 @@
       {
         "title": "Performance", "schema": "performance", "root": "", "area": "perf",
         "items": [
-          { "path": "tempo", "label": "Tempo", "format": "tempo" }
+          { "path": "tempo", "label": "Tempo", "format": "tempo" },
+          { "path": "load_scripts", "label": "Scripts" }
         ]
       },
       {

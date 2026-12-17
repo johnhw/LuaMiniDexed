@@ -38,10 +38,14 @@ It loads at the next boot. To load it straight away, send it over MIDI from a co
 python3 tools/lua-sysex.py load quiet.lua --port "MiniDexed" --store
 ```
 
-`--store` also saves it to the card. `tools/lua-sysex.py unload quiet --delete` removes
-it again. `tools/lua-sysex.py perf FILE.json` sends a performance (the patch editor's
-JSON) the same way: it plays at once, and `--store` saves it as a new performance. Without `--port`, `-o quiet.syx` writes a SysEx file to send with any MIDI
-tool.
+`--store` also saves it to the card (`--library` saves it to `SD:/lua/library/`
+instead: see [Scripts a performance needs](#scripts-a-performance-needs)).
+`tools/lua-sysex.py unload quiet --delete` removes it again. `tools/lua-sysex.py perf
+FILE.json` sends a performance (the patch editor's JSON) the same way: it plays at once,
+and `--store` saves it as a new performance. `tools/lua-sysex.py get --port "MiniDexed"`
+fetches the current performance as the same JSON. Without `--port`, `-o quiet.syx`
+writes a SysEx file to send with any MIDI tool. The patch editor's **Pi over MIDI…**
+sends performances and scripts, and gets the performance, the same way.
 
 ### Live coding over the network
 
@@ -947,6 +951,33 @@ end)
 A module can add a section of its own to the performance file, applied as it loads
 and gathered as it saves: `table.insert(performance.Sections, { "name", apply =
 fn(value), gather = fn() })`, with the name in `perf.Tables` so the file keeps it.
+
+## Scripts a performance needs
+
+A performance can name the scripts it needs, so that a sound that is "this voice with
+this arpeggio" is one performance:
+
+```lua
+load_scripts = "arpeggio autochord",
+```
+
+When the performance loads, each script named that isn't loaded is loaded, from
+`SD:/lua/library/` (or else `SD:/lua/scripts/`). This happens before the
+`performance.load` hook runs, so the script sees its own saved settings. When the next
+performance doesn't name a script, it is unloaded again.
+
+The boot doesn't load `SD:/lua/library/`, so keep scripts there that only some
+performances use. A release's card has the example scripts there. Some scripts stay
+loaded whatever the performance says: one loaded at boot, from the console or over
+SysEx, and one replaced since. A script that is missing or fails is reported (on the
+display and in the Problems menu), and the performance still plays. In safe mode
+nothing is loaded.
+
+The console's `perf scripts arpeggio` sets the current performance's list and loads it,
+and a save keeps it; `perf scripts -` empties it. In the patch editor it is the
+Performance tab's **Scripts**. A script can do the same with
+`performance.set_load_scripts("arpeggio")`, and `scripts.need(names)` loads and unloads
+by such a list without changing the performance.
 
 ## Unloading cleanly
 

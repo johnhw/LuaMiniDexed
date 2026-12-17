@@ -246,7 +246,7 @@ loaded bank or forget kept things, or export the performance.
 | **Import…** | Header | Opens a performance file (`.json`) |
 | **Export…** | Header | Saves the performance as a performance file (`.json`) |
 | **Export bank…** | Header | Saves the eight TGs' voices as a DX7 bank (`.syx`) |
-| **Send to Pi…** | Header | Sends the performance to the Pi over MIDI ([below](#to-and-from-the-pi)) |
+| **Pi over MIDI…** | Header | Sends the performance to the Pi over MIDI, gets the Pi's, or sends it a script ([below](#to-and-from-the-pi)) |
 | **Import…** | A TG's tab | Opens a TG file (`.json`: the TG's settings and voice), a DX7 voice (`.syx`, into this TG), or a DX7 bank (`.syx`, into the bank list) |
 | **Export TG…** | A TG's tab | Saves this TG as a TG file (`.json`) |
 | **Export voice…** | A TG's tab | Saves this TG's voice as a DX7 single voice (`.syx`) |
@@ -265,18 +265,37 @@ kept and written back unchanged.
 
 ## To and from the Pi
 
-**To the Pi, over MIDI:** **Send to Pi…** sends the performance to a Pi
-connected to this computer, and it plays there at once. Pick the Pi's MIDI
-output; tick **Also save it on the Pi's card** to keep it too, as a new
-performance in the bank the Pi shows, with the performance's name. The Pi
-must be connected both ways (USB, or a MIDI interface with both cables),
-since it answers each message; the browser asks first for MIDI with SysEx
-(Chrome, Edge and Firefox have it). A demo-sized performance is about 140
-messages: a moment over USB, about 10 s over a MIDI cable. The Pi takes it
-as it takes scripts over SysEx: `lua.script_sysex = false` refuses it, and
-from network MIDI only `lua.script_sysex_network = true` accepts it. From a
-command line, `tools/lua-sysex.py perf FILE.json --port NAME [--store]`
-sends the same.
+**Over MIDI:** **Pi over MIDI…** talks to a Pi connected to this computer.
+Pick the Pi's MIDI output. The Pi must be connected both ways (USB, or a
+MIDI interface with both cables), since it answers each message; the
+browser asks first for MIDI with SysEx (Chrome, Edge and Firefox have it).
+
+- **Send this one** sends the performance, and it plays there at once. Tick
+  **When sent, also save it on the Pi's card** to keep it too, as a new
+  performance in the bank the Pi shows, with the performance's name. A
+  demo-sized performance is about 140 messages: a moment over USB, about
+  10 s over a MIDI cable.
+- **Get the Pi's** brings the performance playing on the Pi here, as a new
+  performance in the list, with every voice in it, including changes made on
+  the Pi (its knobs, menus or MIDI learn) that it has not saved.
+- **Send a script…** sends a Lua script (`.lua`), and it loads at once. **Keep
+  it** says where it stays on the card: nowhere (it lasts until the Pi
+  restarts), in `lua/scripts` (loaded at every start), or in `lua/library`
+  (loaded only by the performances that name it in **Scripts**, below). The
+  file's name is the script's: letters, digits, `_` and `-`.
+
+The Pi takes all of this as it takes scripts over SysEx: `lua.script_sysex =
+false` refuses it, and from network MIDI only `lua.script_sysex_network =
+true` accepts it. From a command line, `tools/lua-sysex.py` does the same:
+`perf FILE.json --port NAME [--store]`, `get --port NAME [-o FILE.json]` and
+`load FILE.lua --port NAME [--store | --library]`.
+
+**Scripts** (the Performance tab) names the scripts the performance needs,
+apart by spaces: `arpeggio autochord`. The Pi loads them with the performance
+and unloads them when the next performance doesn't name them, so a sound
+that is "this voice with this arpeggio" is one performance. A release's card
+has the example scripts in `lua/library`. The editor itself doesn't run
+scripts: here the field is only kept with the performance.
 
 **To the Pi, as a file:** export the performance, and copy the `.json` file into a
 performance bank on the card, for example

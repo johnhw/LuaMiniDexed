@@ -51,17 +51,26 @@
 --   scripts.poll()                undoes the replacements that failed (the
 --                                 main loop: live.lua)
 --
+-- Scripts a performance needs (its load_scripts, performance.lua) are
+-- kept in M.LibraryDir, which the boot does not load: M.need loads each
+-- when a performance names it (from there, else M.Dir), and unloads it
+-- when the next performance does not. A script loaded another way stays.
+--
+--   scripts.need(names)           "arpeggio autochord": see M.need
+--
 -- SysEx upload (lua.script_sysex = false turns it off; from network MIDI,
 -- M.NetworkDevices, only with lua.script_sysex_network on). The messages are
 -- F0 7D 4D 44 <command> ... F7 (7D: the non-commercial manufacturer ID,
 -- 4D 44: "MD"); numbers are 7 bits a byte, least significant first:
 --
 --   01 BEGIN   flags(1) size(3) name...   flags: 1 store on the SD card
+--                                         (in M.Dir; with 2, in M.LibraryDir)
 --   02 DATA    seq(2) data...             data packed 7 in 8: a byte with
 --                                         the top bits of the next (up to)
 --                                         7 bytes, bit 0 for the first
 --   03 END     hash(5)                    FNV-1a of the source: load it
 --   04 UNLOAD  flags(1) name...           flags: 1 also delete the file
+--                                         (from M.Dir and M.LibraryDir)
 --   05 RESET   flags(1)                   a full reset; flags: 1 in safe
 --                                         mode (C++ takes it, not
 --                                         answered: see luaengine.h)
@@ -72,10 +81,19 @@
 --   07 PERF    flags(1) size(3) name...   BEGIN of a performance, not a
 --                                         script (then DATA and END); flags:
 --                                         1 save it on the SD card
+--   08 GET     what(1)                    the current performance as the
+--                                         patch editor's JSON (what: 0),
+--                                         answered with
+--                                         7E 08 size(3) hash(5)
+--   09 READ    seq(2)                     its seq'th M.SendChunk bytes,
+--                                         answered with 7E 09 seq(2)
+--                                         data... (packed 7 in 8, as DATA)
 --
 -- Each message is answered on the device it came from with
--- F0 7D 4D 44 7F <command> <status> seq(2) F7 (status: M.Status).
--- tools/lua-sysex.py makes the messages from a file.
+-- F0 7D 4D 44 7F <command> <status> seq(2) F7 (status: M.Status), but a
+-- GET or READ that is done with its 7E answer instead. The reader asks for
+-- each piece in turn, so a slow link is not overrun; GET keeps the text
+-- until the next GET. tools/lua-sysex.py makes the messages from a file.
 --
 -- A performance (PERF) is the patch editor's JSON file (perfjson.lua), up
 -- to M.MaxPerfSize bytes; its name (up to 40 printable characters) is the
@@ -99,6 +117,8 @@ local M = {}
 M.Dir = "SD:/lua/scripts"		-- (a directory: no "/" at the end, as every Dir)
 M.MaxSize = 65536		-- the largest script accepted over SysEx
 M.MaxPerfSize = 262144		-- the largest performance file
+M.LibraryDir = "SD:/lua/library"	-- scripts loaded only when a performance needs them
+M.SendChunk = 256		-- bytes of a READ's answer
 M.Compile = false		-- true: the JIT may compile scripts (then the
 				-- watchdog cannot stop one that hangs)
 
@@ -348,20 +368,89 @@ local function mkdirs(path)
 	end
 end
 
-function M.store(name, source)
+-- Writes a script to M.Dir (library: to M.LibraryDir)
+function M.store(name, source, library)
 	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
-	mkdirs(M.Dir .. "/")
-	local ok, err = datafile.write(path_of(name), source)
+	local dir = library and M.LibraryDir or M.Dir
+	local path = dir .. "/" .. name .. ".lua"
+	mkdirs(dir .. "/")
+	local ok, err = datafile.write(path, source)
 	if not ok then return nil, err end
-	log("stored %s", path_of(name))
+	log("stored %s", path)
 	return true
 end
 
+-- Removes a script from M.Dir (its .bak too) and M.LibraryDir: true if
+-- there was one
 function M.delete(name)
 	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
 	M.errors[name] = nil
 	os.remove(bak_of(name))
-	return os.remove(path_of(name))
+	local a = os.remove(path_of(name))
+	local b = os.remove(M.LibraryDir .. "/" .. name .. ".lua")
+	return (a or b) and true or nil
+end
+
+---------------------------------------------------------------------------
+-- Scripts that performances need
+
+local needed = {}		-- name -> the file it was loaded from, for a performance
+M.needed = needed
+
+local function safe_mode() return rawget(_G, "MINIDEXED_SAFE") ~= nil end
+
+-- The scripts a performance needs, by name, apart by spaces ("arpeggio
+-- autochord"). Each one not loaded is loaded, from M.LibraryDir, else
+-- M.Dir; each that an earlier call loaded and names is not here now is
+-- unloaded (unless it has been loaded another way since: then it stays,
+-- as does a script that was loaded before it was needed). Returns what
+-- went wrong: a list of text (empty if nothing).
+function M.need(names)
+	local want, list, problems = {}, {}, {}
+	for name in tostring(names or ""):gmatch("%S+") do
+		if not valid_name(name) then
+			problems[#problems + 1] = name .. ": not a script name"
+		elseif not want[name] then
+			want[name] = true
+			list[#list + 1] = name
+		end
+	end
+	local gone = {}
+	for name, from in pairs(needed) do
+		local s = loaded[name]
+		if not s or s.from ~= from then
+			gone[#gone + 1] = name		-- (unloaded or replaced: not ours now)
+		elseif not want[name] then
+			gone[#gone + 1] = name
+			M.unload(name)
+		end
+	end
+	for _, name in ipairs(gone) do needed[name] = nil end
+	for _, name in ipairs(list) do
+		if not loaded[name] then
+			if safe_mode() then
+				problems[#problems + 1] = name .. ": not loaded (safe mode)"
+			else
+				local path, source
+				for _, dir in ipairs({ M.LibraryDir, M.Dir }) do
+					path = dir .. "/" .. name .. ".lua"
+					source = datafile.read(path)
+					if source then break end
+				end
+				if not source then
+					problems[#problems + 1] = ("%s: not on the card (%s, %s)"):format(name, M.LibraryDir, M.Dir)
+				else
+					local ok, err = M.load(name, source, path)
+					if ok then
+						needed[name] = path
+					else
+						problems[#problems + 1] = ("%s: %s"):format(name, tostring(err):match("^[^\n]*"))
+					end
+				end
+			end
+		end
+	end
+	return problems
 end
 
 ---------------------------------------------------------------------------
@@ -370,10 +459,11 @@ end
 M.Status = {
 	ok = 0, bad_message = 1, no_transfer = 2, too_big = 3, bad_data = 4,
 	lua_error = 5, store_failed = 6, disabled = 7, bad_name = 8, not_loaded = 9,
-	bad_file = 10,
+	bad_file = 10, busy = 11,
 }
 local St = M.Status
-local Begin, Data, End, Unload, Reboot, Perf, Reply = 1, 2, 3, 4, 6, 7, 0x7F
+local Begin, Data, End, Unload, Reboot, Perf, Get, Read = 1, 2, 3, 4, 6, 7, 8, 9
+local Send, Reply = 0x7E, 0x7F
 
 M.sysex_enabled = true
 M.sysex_network = false		-- from M.NetworkDevices too
@@ -424,7 +514,8 @@ local function begin(data, n, performance)
 		if not valid_name(name) then return St.bad_name end
 		if size > M.MaxSize then return St.too_big end
 	end
-	transfer = { name = name, size = size, store = band(flags, 1) ~= 0, performance = performance,
+	transfer = { name = name, size = size, store = band(flags, 1) ~= 0, library = band(flags, 2) ~= 0,
+		     performance = performance,
 		     buf = ffi.new("uint8_t[?]", size + 1), got = 0, seq = 0 }
 	return St.ok
 end
@@ -483,8 +574,8 @@ local function finish(data, n)
 	if t.performance then return performance_received(t, source) end
 	if not M.load(t.name, source, "SysEx") then return St.lua_error end
 	if t.store then
-		if not M.store(t.name, source) then return St.store_failed end
-		keep_good(t.name, source)
+		if not M.store(t.name, source, t.library) then return St.store_failed end
+		if not t.library then keep_good(t.name, source) end
 	end
 	return St.ok
 end
@@ -496,11 +587,73 @@ local function unload(data, n)
 	local was_loaded = M.unload(name)
 	if band(data[5], 1) ~= 0 then
 		if M.delete(name) then
-			log("deleted %s", path_of(name))
+			log("deleted %s from the card", name)
 			return St.ok
 		end
 	end
 	return was_loaded and St.ok or St.not_loaded
+end
+
+-- Sending the performance (GET, then READ for each piece)
+local outgoing = nil		-- the text GET made
+local send_buf = ffi.new("uint8_t[?]", 12 + math.ceil(M.SendChunk * 8 / 7))
+
+local function put_number(buf, i, v, k)
+	for j = 0, k - 1 do
+		buf[i + j] = v % 128
+		v = math.floor(v / 128)
+	end
+	return i + k
+end
+
+local function send_head(command)
+	send_buf[0], send_buf[1], send_buf[2], send_buf[3] = 0xF0, 0x7D, 0x4D, 0x44
+	send_buf[4], send_buf[5] = Send, command
+	return 6
+end
+
+local function get(device, cable, data, n)
+	if n ~= 7 or data[5] ~= 0 then return St.bad_message end
+	local performance = require "performance"
+	if performance.busy() then return St.busy end
+	local text = performance.export_text()
+	outgoing = text
+	local hash = fnv1a(ffi.cast("const uint8_t *", text), #text)
+	if hash < 0 then hash = hash + 4294967296 end
+	local i = send_head(Get)
+	i = put_number(send_buf, i, #text, 3)
+	i = put_number(send_buf, i, hash, 5)
+	send_buf[i] = 0xF7
+	require("midi").send(device, send_buf, i + 1, cable)
+	log("performance sent (%d bytes)", #text)
+	return St.ok
+end
+
+local function read(device, cable, data, n)
+	if n ~= 8 then return St.bad_message end
+	local seq = number(data, 5, 2)
+	local text = outgoing
+	local from = seq * M.SendChunk
+	if not text or from >= #text then return St.no_transfer, seq end
+	local size = 12 + math.ceil(M.SendChunk * 8 / 7)
+	if ffi.sizeof(send_buf) < size then send_buf = ffi.new("uint8_t[?]", size) end
+	local i = send_head(Read)
+	i = put_number(send_buf, i, seq, 2)
+	local last = math.min(from + M.SendChunk, #text)
+	for g = from + 1, last, 7 do
+		local high, at = 0, i
+		i = i + 1
+		for k = 0, math.min(6, last - g) do
+			local b = text:byte(g + k)
+			high = bor(high, lshift(rshift(b, 7), k))
+			send_buf[i] = band(b, 0x7F)
+			i = i + 1
+		end
+		send_buf[at] = high
+	end
+	send_buf[i] = 0xF7
+	require("midi").send(device, send_buf, i + 1, cable)
+	return St.ok, seq
 end
 
 -- A script SysEx message (midi.lua passes F0 7D 4D 44 ... here, before
@@ -508,7 +661,7 @@ end
 local network_warned = false
 function M.sysex(device, data, n, cable)
 	local command = data[4]
-	if command == Reply then return end		-- our own answer, echoed
+	if command == Reply or command == Send then return end	-- our own answer, echoed
 	if M.NetworkDevices[device] and not M.sysex_network then
 		if not network_warned then
 			network_warned = true
@@ -536,6 +689,9 @@ function M.sysex(device, data, n, cable)
 		status = finish(data, n)
 	elseif command == Unload then
 		status = unload(data, n)
+	elseif command == Get or command == Read then
+		status, seq = (command == Get and get or read)(device, cable, data, n)
+		if status == St.ok then return status end	-- (answered with the data)
 	else
 		status = St.bad_message
 	end
@@ -561,6 +717,8 @@ end
 
 function M.reset()
 	undo = {}
+	for name in pairs(needed) do needed[name] = nil end
+	outgoing = nil
 	if #order == 0 and not M.boot_loads then return end
 	for i = #order, 1, -1 do M.unload(order[i]) end
 	local count = M.boot_loads and M.load_all() or 0

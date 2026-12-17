@@ -167,6 +167,8 @@ Points: `midi.in`, `midi.note_on`, `midi.note_off`, `midi.cc`,
 | Function | Does |
 |---|---|
 | `scripts.load(name, source)`, `scripts.unload(name)`, `scripts.list()` | Scripts from code |
+| `scripts.need("arpeggio autochord")` | Loads the scripts named (from `SD:/lua/library/`, else `SD:/lua/scripts/`), and unloads those it loaded before that are not named now; returns what went wrong |
+| `performance.set_load_scripts(names)`, `performance.load_scripts` | The scripts the current performance needs (saved with it) |
 | `require("live").sync(beats, bpm)` | Live-coding reloads wait for the bar line |
 | `fault.warn(where, text)` | Reports a problem: logged, and listed in the Problems menu |
 | `logging.save()` | The recent log to `SD:/minidexed.log` |

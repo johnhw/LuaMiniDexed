@@ -50,13 +50,14 @@ import { pcKeyboard } from './keys.js';
 import { slider } from './ui/slider.js';
 import { play as playMidi, readMidiFile } from './midi.js';
 import { createMidiIn } from './midiin.js';
-import { createSender, perfMessages, piName } from './topi.js';
+import { Busy, createSender, perfMessages, piName, scriptMessages, scriptName } from './topi.js';
 import { createPlayer } from './player.js';
 import { clamp, plain } from './util.js';
 
 const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs, banks }
 const VolumeStore = 'minidexed-editor-volume';	// the master volume (the page's, not the edit's)
-const ToPiStore = 'minidexed-editor-topi';	// Send to Pi: the MIDI out, saved or not
+const ToPiStore = 'minidexed-editor-topi';	// The Pi over MIDI: the MIDI out, saved or not, where a script is kept
+const MaxScript = 65536;		// (scripts.lua's MaxSize)
 const MidiStore = 'minidexed-editor-midi';	// MIDI in on, where MIDI goes, the loop (the page's)
 const StoreVersion = 1;
 const TGs = 8;
@@ -480,17 +481,21 @@ showMidiIn();
 showPlayer();
 if (midiPrefs.on) midiIn.enable();
 
-// ---- Send to Pi: the performance over MIDI (topi.js), from a dialog
+// ---- The Pi over MIDI (topi.js), from a dialog: the performance sent
+// or got, a script sent
 
 {
 	const dialog = document.getElementById('topidialog');
 	const out = document.getElementById('topiout'), store = document.getElementById('topistore');
-	const send = document.getElementById('topisend'), close = document.getElementById('topiclose');
+	const send = document.getElementById('topisend'), get = document.getElementById('topiget');
+	const script = document.getElementById('topiscript'), keepIn = document.getElementById('topikeep');
+	const close = document.getElementById('topiclose');
 	const status = document.getElementById('topistatus');
 	const sender = createSender();
+	const Prefs = { output: '', store: false, keep: '' };
 	const prefs = (() => {
-		try { return { output: '', store: false, ...JSON.parse(localStorage.getItem(ToPiStore)) }; }
-		catch { return { output: '', store: false }; }
+		try { return { ...Prefs, ...JSON.parse(localStorage.getItem(ToPiStore)) }; }
+		catch { return { ...Prefs }; }
 	})();
 	const keep = () => { try { localStorage.setItem(ToPiStore, JSON.stringify(prefs)); } catch { /* (not kept) */ } };
 	let opened = false, sending = false;
@@ -500,14 +505,16 @@ if (midiPrefs.on) midiIn.enable();
 		out.replaceChildren(...names.map(n => new Option(n, n)));
 		if (names.includes(prefs.output)) out.value = prefs.output;
 		else if (names.length) out.value = names.find(n => /minidexed|pi\b/i.test(n)) ?? names[0];
-		send.disabled = sending || !opened || !names.length;
-		out.disabled = store.disabled = sending;
+		send.disabled = get.disabled = script.disabled = sending || !opened || !names.length;
+		out.disabled = store.disabled = keepIn.disabled = sending;
 		close.disabled = sending;
 		if (opened && !names.length && !sending) say('No MIDI outputs: connect the Pi (or its MIDI interface), and it is listed here.', true);
 	}
 	sender.onChange = fill;
 	store.checked = prefs.store;
+	keepIn.value = prefs.keep;
 	store.addEventListener('change', () => { prefs.store = store.checked; keep(); });
+	keepIn.addEventListener('change', () => { prefs.keep = keepIn.value; keep(); });
 	out.addEventListener('change', () => { prefs.output = out.value; keep(); });
 	document.getElementById('topi').addEventListener('click', async () => {
 		dialog.showModal();
@@ -526,14 +533,23 @@ if (midiPrefs.on) midiIn.enable();
 	});
 	close.addEventListener('click', () => dialog.close());
 	dialog.addEventListener('cancel', e => { if (sending) e.preventDefault(); });
-	send.addEventListener('click', async () => {
-		const name = piName(state.root.name);
-		const text = files.text('performance', { name: state.root.name, ...state.root });
-		const msgs = perfMessages(text, name, store.checked);
+	// does work(), the dialog held meanwhile
+	async function busy(work) {
 		prefs.output = out.value;
 		keep();
 		sending = true;
 		fill();
+		try {
+			await work();
+		} finally {
+			sending = false;
+			fill();
+		}
+	}
+	send.addEventListener('click', () => busy(async () => {
+		const name = piName(state.root.name);
+		const text = files.text('performance', { name: state.root.name, ...state.root });
+		const msgs = perfMessages(text, name, store.checked);
 		say('Sending…');
 		try {
 			await sender.send(out.value, msgs, (done, total) => say(`Sending… ${Math.round(100 * done / total)}%`));
@@ -541,10 +557,53 @@ if (midiPrefs.on) midiIn.enable();
 		} catch (e) {
 			if (e.status === 6) say(`“${name}” is playing on the Pi, but is not saved: ${e.message}.`, true);
 			else say(`Not sent: ${e.message}.`, true);
-		} finally {
-			sending = false;
-			fill();
 		}
+	}));
+	get.addEventListener('click', () => busy(async () => {
+		say('Getting…');
+		let text;
+		try {
+			for (let tries = 0; ; tries++) {
+				try {
+					text = await sender.fetch(out.value, (done, total) => say(`Getting… ${Math.round(100 * done / total)}%`));
+					break;
+				} catch (e) {
+					if (e.status !== Busy || tries >= 10) throw e;
+					await new Promise(r => setTimeout(r, 500));	// (loading one: it is soon done)
+				}
+			}
+		} catch (e) {
+			return say(`Not got: ${e.message}.`, true);
+		}
+		let got;
+		try {
+			got = files.read(text, 'performance');
+		} catch (e) {
+			return say(`Not got: the Pi's performance is ${e.message}.`, true);
+		}
+		const e = perfs.add(got.value, got.value.name);
+		pickPerf(e.value, e.label);
+		say(`Got “${got.value.name}” from the Pi${got.warnings.length ? ` (not valid here, the default used: ${got.warnings.join(', ')})` : ''}.`, got.warnings.length > 0);
+	}));
+	script.addEventListener('click', async () => {
+		const picked = await pickFile('.lua');
+		if (!picked) return;
+		const name = scriptName(picked.name);
+		if (!name) return say(`Not sent: ${picked.name} is not a name the Pi takes for a script (letters, digits, _ and -, up to 32, then .lua).`, true);
+		if (picked.bytes.length > MaxScript) return say(`Not sent: ${picked.name} is too big (the Pi takes up to ${MaxScript / 1024} KB).`, true);
+		const where = keepIn.value;
+		await busy(async () => {
+			say('Sending…');
+			try {
+				await sender.send(out.value, scriptMessages(picked.bytes, name, where),
+					(done, total) => say(`Sending… ${Math.round(100 * done / total)}%`));
+				say(`Sent: the script “${name}” is loaded on the Pi${where === 'scripts' ? ', and kept in lua/scripts (loaded at every start)'
+					: where === 'library' ? ', and kept in lua/library (for the performances whose Scripts name it)' : ''}.`);
+			} catch (e) {
+				if (e.status === 6) say(`The script “${name}” is loaded on the Pi, but is not kept: the Pi could not write it on its card.`, true);
+				else say(`Not sent: ${e.message}.`, true);
+			}
+		});
 	});
 }
 

@@ -316,7 +316,32 @@ M.Sections = {
 	{ "mod",		-- its modulation (none if it has none)
 	  apply = function(v) require("modmatrix").set(v) end,
 	  gather = function() return require("modmatrix").get() end },
+	{ "load_scripts",	-- the scripts it needs: loaded before it is
+	  apply = function() end,	-- applied (need_scripts), so they see it
+	  gather = function() return M.load_scripts end },
 }
+
+-- The scripts the current performance needs (its load_scripts)
+M.load_scripts = ""
+
+-- Loads the scripts a performance needs (scripts.need), before the
+-- performance.load hook, so that they see its data (its scripts table),
+-- and unloads those the one before needed and this one does not
+local function need_scripts(p)
+	M.load_scripts = p.load_scripts or ""
+	for _, problem in ipairs(require("scripts").need(M.load_scripts)) do
+		fault.warn("performance", "load_scripts: " .. problem)
+	end
+end
+
+-- Sets the scripts the current performance needs (saved with it), and
+-- loads them as a performance's would be; returns what went wrong
+function M.set_load_scripts(names)
+	local t = {}
+	for name in tostring(names or ""):gmatch("%S+") do t[#t + 1] = name end
+	M.load_scripts = table.concat(t, " ")
+	return require("scripts").need(M.load_scripts)
+end
 
 -- A TG's settings (perf.parse's form) into the synthesizer
 local function apply_tg(t, tg)
@@ -390,6 +415,8 @@ local function load_file(path)
 		fault.warn(path:match("[^/]*$"), ("%s: not valid, the default used")
 			:format(table.concat(warnings, ", ")))
 	end
+	need_scripts(p)
+	yield("scripts")
 	hooks.run("performance.load", p, root)
 	yield("settings")
 	return p, has_channels
@@ -642,6 +669,8 @@ local function do_apply(root)
 		fault.warn("performance", ("%s: not valid, the default used")
 			:format(table.concat(warnings, ", ")))
 	end
+	need_scripts(p)
+	yield("scripts")
 	hooks.run("performance.load", p, root)
 	apply(p)
 	ensure_playable()

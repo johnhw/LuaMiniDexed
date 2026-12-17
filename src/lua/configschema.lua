@@ -239,7 +239,7 @@ M.schema = {
 	{ "usb.gadget_pin",			"pin",    nil,		"held low, it chooses gadget mode; nil: none" },
 
 	{ "lua.scripts",			"bool",   true,		"load SD:/lua/scripts/*.lua at boot" },
-	{ "lua.script_sysex",			"bool",   true,		"accept scripts and performances over MIDI SysEx (tools/lua-sysex.py, the patch editor's Send to Pi)" },
+	{ "lua.script_sysex",			"bool",   true,		"accept scripts and performances over MIDI SysEx (tools/lua-sysex.py, the patch editor's Pi over MIDI)" },
 	{ "lua.live_reload",			"bool",   true,		"load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)" },
 	{ "lua.live_sync",			"number", 0,		"beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once", min = 0, max = 64 },
 	{ "lua.script_sysex_network",		"bool",   false,	"also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card" },

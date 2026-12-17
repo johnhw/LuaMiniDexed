@@ -95,7 +95,7 @@
     64-73  Export...            | Play
     74-    Export bank...       | Loop, the file's name, the time
    and from the right: All notes off over Bend, the theme over Mod */
-[data-theme="dos"] header button, [data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #perfname { box-sizing: border-box; flex: none; }
+[data-theme="dos"] header button, [data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #topikeep, [data-theme="dos"] #perfname { box-sizing: border-box; flex: none; }
 [data-theme="dos"] .hrow select#perf { width: 30ch; }
 [data-theme="dos"] #perfname, [data-theme="dos"] .hrow select#midiroute { width: 18ch; }
 [data-theme="dos"] button.forget { width: 3ch; padding: 0; }
@@ -110,7 +110,7 @@
 [data-theme="dos"] #panic { width: 15ch; }
 [data-theme="dos"] #play .slider { flex: none; box-sizing: border-box; width: 15ch; font-size: var(--font-size); }	/* (1ch: the header's) */
 [data-theme="dos"] #play .slider:nth-child(2) { width: 12ch; }
-[data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #perfname { padding: 0 1ch; }
+[data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #topikeep, [data-theme="dos"] #perfname { padding: 0 1ch; }
 [data-theme="dos"] nav { gap: 1ch; }
 [data-theme="dos"] .hrow { flex-basis: round(down, 100%, 1ch); }	/* so the right-hand groups end on a column too */
 [data-theme="dos"] nav { width: round(down, 100%, 1ch); }
@@ -120,8 +120,8 @@
 [data-theme="dos"] .ms button { width: 3ch; box-sizing: border-box; }
 [data-theme="dos"] .tablabel .top { gap: 1ch; }
 [data-theme="dos"] .tgbar .title { margin-right: 1ch; }
-[data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #perfname { box-shadow: 3px 3px 0 #000000; }
-[data-theme="dos"] header button, [data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #perfname {
+[data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #topikeep, [data-theme="dos"] #perfname { box-shadow: 3px 3px 0 #000000; }
+[data-theme="dos"] header button, [data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #topikeep, [data-theme="dos"] #perfname {
 	line-height: var(--slider-height); padding-top: 0; padding-bottom: 0; vertical-align: top;
 }
 [data-theme="dos"] #play .slider { box-shadow: 3px 3px 0 #000000; }
@@ -518,7 +518,7 @@
 	background: var(--dx-red); box-shadow: 0 0 5px var(--dx-red);
 }
 /* the performance and its name: the LCD, in its window */
-[data-theme="dx7"] header select.pick, [data-theme="dx7"] #topiout, [data-theme="dx7"] #perfname {
+[data-theme="dx7"] header select.pick, [data-theme="dx7"] #topiout, [data-theme="dx7"] #topikeep, [data-theme="dx7"] #perfname {
 	background-color: var(--dx-lcd); color: var(--dx-lcd-ink);
 	border: 2px solid #0a0808; outline: 1px solid #3b3532; border-radius: 0;
 	font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Lucida Console", ui-monospace, monospace; font-size: 13px;
@@ -723,7 +723,7 @@
 	box-shadow: 0 0 6px rgba(255, 59, 36, 0.7);
 }
 /* the performance, its name, and the theme: amber in a black window */
-[data-theme="console"] header select.pick, [data-theme="console"] #topiout, [data-theme="console"] #perfname {
+[data-theme="console"] header select.pick, [data-theme="console"] #topiout, [data-theme="console"] #topikeep, [data-theme="console"] #perfname {
 	background: var(--c-window); color: var(--c-lamp); border: 1px solid var(--c-rule); border-radius: 2px; font-family: var(--mono);
 }
 [data-theme="console"] .patch select, [data-theme="console"] .field input { background: var(--c-window); color: var(--c-light); border: 1px solid var(--c-rule); font-family: var(--mono); }

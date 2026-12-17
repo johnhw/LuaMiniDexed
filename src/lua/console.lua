@@ -406,6 +406,15 @@ commands.perf = { function(args)
 		if text then root, err = require("perffile").run(text, args[2]) end
 		if not root then return nil, err end
 		performance.apply_table(root)
+	elseif what == "scripts" then	-- the scripts it needs (load_scripts)
+		if args[2] then
+			local line = table.concat(args, " ", 2)
+			for _, problem in ipairs(performance.set_load_scripts(line == "-" and "" or line)) do
+				log("load_scripts: %s", problem)
+			end
+		end
+		log("load_scripts: %s", performance.load_scripts ~= "" and performance.load_scripts or "(none)")
+		return
 	elseif what == "stats" then
 		local names = {}
 		for k in pairs(performance.step_us) do names[#names + 1] = k end
@@ -422,8 +431,8 @@ commands.perf = { function(args)
 		log("performances: bank %d, performance %d%s", performance.bank(),
 		    performance.current(), performance.busy() and " (busy)" or "")
 	end
-end, "[load N|bank N|save|export PATH [TG]|import PATH [TG]|stats [reset]]",
-   "the current performance; load or save one; export it (or a TG) as the editor's JSON, or import one" }
+end, "[load N|bank N|save|export PATH [TG]|import PATH [TG]|scripts [NAME...|-]|stats [reset]]",
+   "the current performance; load or save one; export it (or a TG) as the editor's JSON, or import one; the scripts it needs" }
 
 commands.synth = { function(args)
 	local synth = require "synth"

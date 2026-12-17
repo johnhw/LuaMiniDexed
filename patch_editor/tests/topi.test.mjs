@@ -1,12 +1,13 @@
-// Send to Pi (topi.js): the messages, as tools/lua-sysex.py perf makes
+// The Pi over MIDI (topi.js): the messages, as tools/lua-sysex.py makes
 // them and scripts.lua reads them, and the sender, with Web MIDI faked:
 // each message waits for the Pi's answer; an error answer, no answer and
-// a refused browser are said.
+// a refused browser are said. Fetching: the Pi's performance, piece by
+// piece, checked.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { perfMessages, readReply, fnv1a, pack, piName, createSender, Status } from '../site/js/topi.js';
+import { perfMessages, scriptMessages, scriptName, readReply, readAnswer, fnv1a, pack, unpack, piName, createSender, Status, Busy } from '../site/js/topi.js';
 
 const hex = m => [...m].map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
 
@@ -19,6 +20,15 @@ test('the hash, the packing and the name', () => {
 	assert.equal(piName('Padé \t'), 'Pad_ _');
 	assert.equal(piName(''), 'Performance');
 	assert.equal(piName('x'.repeat(50)).length, 40);
+	for (const n of [0, 1, 6, 7, 8, 13, 14, 15, 256]) {
+		const b = Uint8Array.from({ length: n }, (_, i) => (i * 37 + 200) & 0xFF);
+		assert.deepEqual(unpack(new Uint8Array(pack(b))), b, `${n} bytes`);
+	}
+	assert.equal(scriptName('arpeggio.lua'), 'arpeggio');
+	assert.equal(scriptName('C:\\x\\my-arp_2.LUA'), 'my-arp_2');
+	assert.equal(scriptName('/a/b/two words.lua'), null);
+	assert.equal(scriptName(`${'x'.repeat(33)}.lua`), null);
+	assert.equal(scriptName('.lua'), null);
 });
 
 test('the messages are tools/lua-sysex.py\'s', (t) => {
@@ -39,10 +49,29 @@ test('the messages are tools/lua-sysex.py\'s', (t) => {
 	assert.equal(perfMessages(text, name, false)[0][5], 0);
 });
 
+test('a script\'s messages are tools/lua-sysex.py\'s', (t) => {
+	const file = new URL('../../examples/scripts/arpeggio.lua', import.meta.url);
+	const bytes = new Uint8Array(readFileSync(file));
+	const py = args => execFileSync('python3', [new URL('../../tools/lua-sysex.py', import.meta.url).pathname,
+		'load', file.pathname, ...args, '--hex'], { encoding: 'utf8' }).trim().split('\n');
+	let python;
+	try { python = { '': py([]), scripts: py(['--store']), library: py(['--library']) }; } catch { return t.skip('no python3'); }
+	for (const [keep, want] of Object.entries(python)) {
+		const msgs = scriptMessages(bytes, 'arpeggio', keep);
+		assert.deepEqual(msgs.map(hex), want, keep);
+		assert.equal(msgs[0][4], 1, 'BEGIN');
+	}
+	assert.deepEqual([0, 1, 3], ['', 'scripts', 'library'].map(k => scriptMessages(bytes, 'a', k)[0][5]));
+});
+
 test('answers', () => {
 	assert.deepEqual(readReply([0xF0, 0x7D, 0x4D, 0x44, 0x7F, 2, 0, 5, 1, 0xF7]), { command: 2, status: 0, seq: 133 });
 	assert.equal(readReply([0xF0, 0x7D, 0x4D, 0x44, 0x02, 2, 0, 5, 1, 0xF7]), null);
 	assert.equal(readReply([0xF0, 0x43, 0x10]), null);
+	const a = readAnswer(new Uint8Array([0xF0, 0x7D, 0x4D, 0x44, 0x7E, 9, 1, 0, 5, 0xF7]));
+	assert.equal(a.command, 9);
+	assert.deepEqual([...a.body], [1, 0, 5]);
+	assert.equal(readAnswer(new Uint8Array([0xF0, 0x7D, 0x4D, 0x44, 0x7F, 9, 1, 0, 0, 0xF7])), null);
 });
 
 // A faked Pi: answers each message on its input, with answer(message)'s status
@@ -85,7 +114,7 @@ test('sending: every message answered, progress, errors said', async () => {
 	const old = fakeAccess(m => (m[4] === 7 ? 1 : 0));
 	const o = createSender({ request: async () => old.access });
 	await o.open();
-	await assert.rejects(o.send('Pi', msgs), /1\.3 or older/);
+	await assert.rejects(o.send('Pi', msgs), /1\.3 and older/);
 	assert.equal(old.sent.length, 1, 'stops at the first refusal');
 
 	const silent = fakeAccess(() => null);
@@ -98,4 +127,74 @@ test('sending: every message answered, progress, errors said', async () => {
 	await assert.rejects(refused.open(), /refused MIDI with SysEx \(denied\)/);
 	const none = createSender({ request: null });
 	none.open = none.open;
+});
+
+// A faked Pi that has a performance: GET and READ answered as scripts.lua
+// answers them (busy times first, a piece spoiled if asked)
+function fakePi(text, { busy = 0, spoil = -1, chunk = 256 } = {}) {
+	const bytes = new TextEncoder().encode(text);
+	const input = new EventTarget();
+	input.open = async () => {};
+	const sent = [];
+	const num = (v, k) => Array.from({ length: k }, (_, i) => Math.floor(v / 128 ** i) % 128);
+	const answer = m => {
+		const e = new Event('midimessage');
+		e.data = new Uint8Array(m);
+		queueMicrotask(() => input.dispatchEvent(e));
+	};
+	const output = {
+		name: 'Pi',
+		send(m) {
+			sent.push(m);
+			const reply = status => answer([0xF0, 0x7D, 0x4D, 0x44, 0x7F, m[4], status, 0, 0, 0xF7]);
+			if (m[4] === 8) {
+				if (busy-- > 0) return reply(Busy);
+				return answer([0xF0, 0x7D, 0x4D, 0x44, 0x7E, 8, ...num(bytes.length, 3), ...num(fnv1a(bytes), 5), 0xF7]);
+			}
+			if (m[4] === 9) {
+				const seq = m[5] | (m[6] << 7);
+				const piece = bytes.slice(seq * chunk, (seq + 1) * chunk);
+				if (!piece.length) return reply(2);
+				if (seq === spoil) piece[0] ^= 1;
+				return answer([0xF0, 0x7D, 0x4D, 0x44, 0x7E, 9, ...num(seq, 2), ...pack(piece), 0xF7]);
+			}
+			reply(1);
+		},
+	};
+	return { access: { inputs: new Map([['i', input]]), outputs: new Map([['o', output]]), addEventListener() {} }, sent };
+}
+
+test('fetching the Pi\'s performance: piece by piece, checked', async () => {
+	const text = readFileSync(new URL('../site/demo/performance.json', import.meta.url), 'utf8') + 'é ü\n';
+	const pi = fakePi(text);
+	const s = createSender({ request: async () => pi.access });
+	await s.open();
+	const seen = [];
+	assert.equal(await s.fetch('Pi', (d, n) => seen.push([d, n])), text);
+	const size = new TextEncoder().encode(text).length;
+	assert.equal(pi.sent.length, 1 + Math.ceil(size / 256), 'a GET, then a READ a piece');
+	assert.deepEqual(seen.at(-1), [size, size]);
+	assert.deepEqual([...pi.sent[0]], [0xF0, 0x7D, 0x4D, 0x44, 8, 0, 0xF7]);
+	assert.deepEqual([...pi.sent[2]], [0xF0, 0x7D, 0x4D, 0x44, 9, 1, 0, 0xF7]);
+
+	const empty = fakePi('');
+	const e = createSender({ request: async () => empty.access });
+	await e.open();
+	assert.equal(await e.fetch('Pi'), '');
+
+	const busy = fakePi(text, { busy: 1 });
+	const b = createSender({ request: async () => busy.access });
+	await b.open();
+	await assert.rejects(b.fetch('Pi'), { status: Busy });
+	assert.equal(await b.fetch('Pi'), text, 'then it is done');
+
+	const spoilt = fakePi(text, { spoil: 2 });
+	const d = createSender({ request: async () => spoilt.access });
+	await d.open();
+	await assert.rejects(d.fetch('Pi'), /damaged/);
+
+	const old = fakeAccess(m => (m[4] === 8 ? 1 : 0));
+	const o = createSender({ request: async () => old.access });
+	await o.open();
+	await assert.rejects(o.fetch('Pi'), /1\.3 and older/);
 });
