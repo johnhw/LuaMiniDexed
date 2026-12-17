@@ -22,6 +22,7 @@
 
 struct lua_State;
 struct lua_Debug;
+struct TLuaModule;
 class CGPIOPin;
 
 // Owns the LuaJIT state that runs MiniDexed's non-audio logic.
@@ -118,6 +119,7 @@ private:
 
 	static int SDSearcher (lua_State *L);
 	static int EmbeddedSearcher (lua_State *L);
+	static bool LoadBytecode (lua_State *L, const TLuaModule *pModule);
 	static void CheckBuild (void);
 	static void IndexCard (void);
 	static bool OnCard (lua_State *L, const char *pName);

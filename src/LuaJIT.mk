@@ -68,23 +68,47 @@ EXTRACLEAN += $(addprefix $(LUAJIT_SRC)/, \
 	host/buildvm_arch.h luajit.h luajit_relver.txt jit/vmdef.lua \
 	*.o host/*.o)
 
+# A host build of the same LuaJIT, to compile the built-in modules to
+# bytecode (lua/embed.py --bytecode): from LuaJIT's own commit (git
+# archive: not the target's objects, nor the bare-metal patch), in
+# luajit-host/. Bytecode is GC64 on 64-bit targets (X), not on 32-bit (W).
+# It is built again when LuaJIT's bytecode format or version may change.
+LUAJIT_HOST_DIR = luajit-host
+LUAJIT_HOST = $(LUAJIT_HOST_DIR)/src/luajit
+LUAJIT_BC_MODE = $(if $(filter 64,$(strip $(AARCH))),X,W)
+
+$(LUAJIT_HOST): $(LUAJIT_SRC)/lj_bcdump.h $(LUAJIT_SRC)/luajit_rolling.h
+	@echo "  MAKE  LuaJIT for the host (the modules' bytecode)"
+	@rm -rf $(LUAJIT_HOST_DIR) && mkdir -p $(LUAJIT_HOST_DIR)
+	@cd $(LUAJIT_DIR) && git archive HEAD src dynasm | tar -x -C $(abspath $(LUAJIT_HOST_DIR))
+	@env -u MAKEFLAGS -u MAKELEVEL $(MAKE) -s -C $(LUAJIT_HOST_DIR)/src luajit \
+		CC=gcc BUILDMODE=static E=@:
+
 # Lua modules built into the kernel: every lua/*.lua (and lua/*/*.lua),
 # compressed (raw deflate, in luaz/) and inflated when required
-# (support/inflate.c).
+# (support/inflate.c), with each one's bytecode (above), which the kernel
+# loads instead of parsing the source.
 # lua/embed.py runs on every build, but only rewrites the files whose
 # content changes; .incbin is not seen by -M, so luamodules.o depends on the
 # Lua files explicitly.
 LUA_MODULES = $(sort $(wildcard lua/*.lua lua/*/*.lua))
 
+# LUA_BYTECODE=0: the sources only (each parsed when required)
+LUA_BYTECODE ?= 1
+ifeq ($(strip $(LUA_BYTECODE)),1)
+luamodules.S: FORCE $(LUAJIT_HOST)
+	@python3 lua/embed.py $@ luaz --bytecode $(LUAJIT_HOST) $(LUAJIT_BC_MODE) $(LUA_MODULES)
+else
 luamodules.S: FORCE
 	@python3 lua/embed.py $@ luaz $(LUA_MODULES)
+endif
 
 luamodules.o: luamodules.S $(LUA_MODULES)
 
 FORCE:
 
 OBJS += luamodules.o support/inflate.o
-EXTRACLEAN += luamodules.S luamodules.o luamodules.d luaz/*.z
+EXTRACLEAN += luamodules.S luamodules.o luamodules.d luaz/*.z luaz/*.bcz luaz/*.bc luaz/*.bckey
 
 # The rules in this file must not become make's default goal: clearing it
 # makes the next target read ("all" in Circle's Rules.mk) the default

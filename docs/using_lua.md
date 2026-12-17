@@ -1014,10 +1014,12 @@ A broken script can't take the instrument down:
 - **All Notes Off and System Reset** always work, because they are handled before any
   script sees them. System Reset also unmutes, ends a performance load's fade out (one
   that failed part way left the output silent), puts the master volume back to its
-  setting (`sound.master_volume`), cancels all scheduled tasks and curves, and puts
-  the scripts back as they were at boot: every script is unloaded, and those in
-  `SD:/lua/scripts/` are loaded again. So a script loaded over SysEx or from the console
-  that misbehaves goes. The steps it takes are a list, `midi.ResetSteps`; each runs on
+  setting (`sound.master_volume`), cancels the scheduled tasks and curves (not
+  MiniDexed's own tasks, such as the CPU guard's: a task with `task.keep = true` stays),
+  and puts the scripts back as they were at boot: every script is unloaded, those in
+  `SD:/lua/scripts/` are loaded again, then those the performance needs
+  (`load_scripts`), which get its data again (`performance.load`). So a script loaded
+  over SysEx or from the console that misbehaves goes. The steps it takes are a list, `midi.ResetSteps`; each runs on
   its own, so one that fails does not stop the others.
 - **Safe mode** gives a clean start: a full reset that loads no user scripts. Send
   `tools/lua-sysex.py reset --safe`, or hold the reset button.
@@ -1088,7 +1090,9 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
   the `modules` setting in `minidexed.lua`:
   `modules = { pckeyboard = { Velocity = 90 }, menu = { MessageTime = 2000 } }`.
   A value must have the type of the one it replaces. Times are in milliseconds.
-- **Replacing a module:** the modules are built into the kernel, and the card has no
+- **Replacing a module:** the modules are built into the kernel (as source, and as
+  LuaJIT bytecode, which loads faster: build with `LUA_BYTECODE=0` for the source only),
+  and the card has no
   copies of them. To change one without rebuilding, copy its source file from `src/lua/`
   into `SD:/lua/`, keeping its folder (`src/lua/menu.lua` goes to `SD:/lua/menu.lua`),
   then edit it. A file there replaces the built-in module of the same name. The card's

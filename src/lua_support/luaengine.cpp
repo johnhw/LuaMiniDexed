@@ -48,10 +48,14 @@ LOGMODULE ("lua");
 struct TLuaModule
 {
 	const char *pName;
-	const char *pStart;
+	const char *pStart;		// the source, deflated
 	const char *pEnd;
 	uintptr_t nSize;
 	uintptr_t nHash;
+	const char *pBytecode;		// its bytecode, deflated (0: none)
+	const char *pBytecodeEnd;
+	uintptr_t nBytecodeSize;
+	uintptr_t nBytecodeHash;
 };
 
 extern "C" const TLuaModule LuaEmbeddedModules[];
@@ -1011,6 +1015,41 @@ const char *md_lua_build (void)
 }
 
 // package.loaders entry: finds a module among the built-in ones
+// A built-in module's bytecode (lua/embed.py --bytecode), loaded: the
+// chunk pushed, true. False (nothing pushed) if it has none, or it does not
+// load (a LuaJIT that is not the one that made it): its source is then
+// parsed, as without bytecode, and that logged once.
+bool CLuaEngine::LoadBytecode (lua_State *L, const TLuaModule *pModule)
+{
+	static bool s_bWarned = false;
+
+	if (pModule->pBytecode == 0)
+	{
+		return false;
+	}
+
+	char *pCode = (char *) lua_newuserdata (L, pModule->nBytecodeSize + 1);
+	long nSize = Inflate (pCode, pModule->nBytecodeSize, pModule->pBytecode,
+			      pModule->pBytecodeEnd - pModule->pBytecode);
+	if (   nSize == (long) pModule->nBytecodeSize
+	    && Hash (pCode, pModule->nBytecodeSize) == (uint32_t) pModule->nBytecodeHash
+	    && luaL_loadbuffer (L, pCode, pModule->nBytecodeSize, pModule->pName) == 0)
+	{
+		lua_remove (L, -2);	// (the userdata: collected later)
+		return true;
+	}
+
+	if (!s_bWarned)
+	{
+		s_bWarned = true;
+		LOGWARN ("Built-in module %s: its bytecode does not load (%s): the sources are parsed",
+			 pModule->pName, lua_isstring (L, -1) ? lua_tostring (L, -1) : "damaged");
+	}
+	lua_settop (L, lua_gettop (L) - (lua_isuserdata (L, -1) ? 1 : 2));
+
+	return false;
+}
+
 int CLuaEngine::EmbeddedSearcher (lua_State *L)
 {
 	const char *pName = luaL_checkstring (L, 1);
@@ -1019,6 +1058,11 @@ int CLuaEngine::EmbeddedSearcher (lua_State *L)
 	{
 		if (strcmp (pModule->pName, pName) == 0)
 		{
+			if (LoadBytecode (L, pModule))
+			{
+				return 1;
+			}
+
 			// The source lives only as long as it is being loaded
 			char *pSource = (char *) lua_newuserdata (L, pModule->nSize + 1);
 			long nSize = Inflate (pSource, pModule->nSize, pModule->pStart,
