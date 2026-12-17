@@ -10,7 +10,7 @@
 <p><strong>Sound:</strong> a browser only starts sound after a click or a key. Click <strong>Sound off</strong> (it then reads <strong>Sound on</strong>), or just play a note.</p>
 <h2 id="the-page">The page</h2>
 <ul><li>
-<strong>The header:</strong> the performance (pick, name, import, export), then the keyboard's range, the master volume, the mod wheel and the pitch bend, and the buttons <strong>Sound</strong>, <strong>Notes off</strong>, <strong>Undo</strong>, <strong>Redo</strong>, <strong>Reset</strong> and <strong>Dark</strong>/<strong>Light</strong> (the colours). Under them, <strong>MIDI in</strong> and the MIDI file player (see <a href="#midi-in-and-midi-files">MIDI in and MIDI files</a>).
+<strong>The header:</strong> the performance (pick, name, import, export) and, at the right, <strong>All notes off</strong>, which silences everything (also Esc). Under them the keyboard's range, the master volume, the mod wheel and the pitch bend, and the buttons <strong>Sound</strong>, <strong>Undo</strong>, <strong>Redo</strong>, <strong>Reset</strong> and <strong>Dark</strong>/<strong>Light</strong> (the colours). Under them, <strong>MIDI in</strong> and the MIDI file player (see <a href="#midi-in-and-midi-files">MIDI in and MIDI files</a>).
 </li><li>
 <strong>The tabs:</strong> one for each TG (TG 1 to TG 8), then <strong>Performance</strong>, then <strong>Help</strong> (this page). A TG's tab shows the name of its voice. Alt+1 to Alt+8 open a TG's tab, Alt+0 the Performance tab.
 </li><li>
@@ -72,13 +72,13 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 <tr><td>Space (held)</td><td>The sustain pedal</td></tr>
 <tr><td>Shift+Left, Shift+Right (held)</td><td>Pitch bend down or up</td></tr>
 <tr><td>Shift+Down, Shift+Up</td><td>Mod wheel down or up</td></tr>
-<tr><td>Esc</td><td>Every note off, and the wheels at rest (as <strong>Notes off</strong>)</td></tr>
+<tr><td>Esc</td><td>Every note off, and the wheels at rest (as <strong>All notes off</strong>)</td></tr>
 </tbody></table>
 <p>The header shows the range and the velocity. The notes play on the MIDI channel of the TG whose tab is open, so every TG on that channel plays, as on the Pi. A TG whose channel is off plays alone.</p>
 <p>The header's <strong>Volume</strong> is the master volume (as the Pi's, 64 is -12 dB); <strong>Mod</strong> is the mod wheel, and <strong>Bend</strong> the pitch bend, which springs back when you let go.</p>
 <h2 id="midi-in-and-midi-files">MIDI in and MIDI files</h2>
 <p><strong>MIDI in</strong> plays the editor from a MIDI keyboard or controller connected to the computer. Click it; the browser asks whether the page may use MIDI devices. It then listens to every MIDI input, including ones plugged in later, and shows how many there are. Click it again to stop. Chrome, Edge and Firefox have MIDI; Safari doesn't. The editor remembers whether it was on.</p>
-<p><strong>MIDI file…</strong> opens a MIDI file (<code>.mid</code>, type 0 or 1). <strong>Play</strong> plays it from the start and <strong>Stop</strong> stops it, letting go of its notes and pedals. <strong>Loop</strong> plays it round and round. The time played shows beside it. Notes off (Esc) stops it too.</p>
+<p><strong>MIDI file…</strong> opens a MIDI file (<code>.mid</code>, type 0 or 1). <strong>Play</strong> plays it from the start and <strong>Stop</strong> stops it, letting go of its notes and pedals. <strong>Loop</strong> plays it round and round. The time played shows beside it. <strong>All notes off</strong> (Esc) stops it too.</p>
 <p>Both play as the Pi does:</p>
 <ul><li>
 <strong>By channel</strong> (the default): each message goes to the TGs on its MIDI channel, and to those set to omni. A file with several channels plays several TGs, each its own part.

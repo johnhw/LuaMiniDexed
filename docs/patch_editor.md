@@ -34,10 +34,11 @@ history aside, between visits.
 
 ## The page
 
-- **The header:** the performance (pick, name, import, export), then the
-  keyboard's range, the master volume, the mod wheel and the pitch bend,
-  and the buttons **Sound**, **Notes off**, **Undo**, **Redo**, **Reset**
-  and **Dark**/**Light** (the colours). Under them, **MIDI in** and the
+- **The header:** the performance (pick, name, import, export) and, at
+  the right, **All notes off**, which silences everything (also Esc). Under
+  them the keyboard's range, the master volume, the mod wheel and the pitch
+  bend, and the buttons **Sound**, **Undo**, **Redo**, **Reset** and
+  **Dark**/**Light** (the colours). Under them, **MIDI in** and the
   MIDI file player (see [MIDI in and MIDI files](#midi-in-and-midi-files)).
 - **The tabs:** one for each TG (TG 1 to TG 8), then **Performance**, then
   **Help** (this page). A TG's tab shows the name of its voice. Alt+1 to
@@ -132,7 +133,7 @@ Z X C V B N M , . /            its white keys, from C
 | Space (held) | The sustain pedal |
 | Shift+Left, Shift+Right (held) | Pitch bend down or up |
 | Shift+Down, Shift+Up | Mod wheel down or up |
-| Esc | Every note off, and the wheels at rest (as **Notes off**) |
+| Esc | Every note off, and the wheels at rest (as **All notes off**) |
 
 The header shows the range and the velocity. The notes play on the MIDI
 channel of the TG whose tab is open, so every TG on that channel plays, as
@@ -153,8 +154,8 @@ on.
 
 **MIDI file…** opens a MIDI file (`.mid`, type 0 or 1). **Play** plays it
 from the start and **Stop** stops it, letting go of its notes and pedals.
-**Loop** plays it round and round. The time played shows beside it. Notes
-off (Esc) stops it too.
+**Loop** plays it round and round. The time played shows beside it.
+**All notes off** (Esc) stops it too.
 
 Both play as the Pi does:
 
