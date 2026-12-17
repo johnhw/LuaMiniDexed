@@ -85,16 +85,31 @@
 /* the header on character columns: every width and gap a whole number
    of characters (1ch), so edges line up from row to row, as on a text
    screen; every control a block with its shadow */
-[data-theme="dos"] header { gap: 8px 2ch; }
-[data-theme="dos"] .hrow { gap: 8px 2ch; }
-[data-theme="dos"] .hrow .grp, [data-theme="dos"] #play, [data-theme="dos"] .tgbar { gap: 1ch; }
+[data-theme="dos"] header { gap: 8px 1ch; }
+[data-theme="dos"] .hrow, [data-theme="dos"] .hrow .grp, [data-theme="dos"] #play, [data-theme="dos"] .tgbar { gap: 1ch; }
 [data-theme="dos"] header button, [data-theme="dos"] .tgbar button { padding: 0 1ch; }
+/* the two rows share columns: what is over what has the same edges
+     0-30  performance          | Sound off (0-11), MIDI in (12-30)
+    31-49  name                 | where MIDI goes
+    50-63  x (50-53), Import... | MIDI file...
+    64-73  Export...            | Play
+    74-    Export bank...       | Loop, the file's name, the time
+   and from the right: All notes off over Bend, the theme over Mod */
+[data-theme="dos"] header button, [data-theme="dos"] header select.pick, [data-theme="dos"] #perfname { box-sizing: border-box; flex: none; }
+[data-theme="dos"] .hrow select#perf { width: 30ch; }
+[data-theme="dos"] #perfname, [data-theme="dos"] .hrow select#midiroute { width: 18ch; }
 [data-theme="dos"] button.forget { width: 3ch; padding: 0; }
-[data-theme="dos"] .hrow select#perf { width: 24ch; }
-[data-theme="dos"] #perfname { width: 20ch; }
-[data-theme="dos"] .hrow select#midiroute { width: 18ch; }
+[data-theme="dos"] #perfimport, [data-theme="dos"] #perfexport, [data-theme="dos"] #midiplay { width: 10ch; }
+[data-theme="dos"] #sound { width: 11ch; }
+[data-theme="dos"] #midiin { width: 18ch; overflow: hidden; text-overflow: ellipsis; }
+[data-theme="dos"] #midifile { width: 14ch; }
+[data-theme="dos"] #undo { margin-left: 1ch; }
+[data-theme="dos"] #midiname { order: 1; }	/* after Loop, so Play and Loop keep their columns */
+[data-theme="dos"] #miditime { order: 2; }
 [data-theme="dos"] .hrow select#theme { width: 12ch; }
-[data-theme="dos"] #play .slider { width: 14ch; }
+[data-theme="dos"] #panic { width: 15ch; }
+[data-theme="dos"] #play .slider { flex: none; box-sizing: border-box; width: 15ch; font-size: var(--font-size); }	/* (1ch: the header's) */
+[data-theme="dos"] #play .slider:nth-child(2) { width: 12ch; }
 [data-theme="dos"] header select.pick, [data-theme="dos"] #perfname { padding: 0 1ch; }
 [data-theme="dos"] nav { gap: 1ch; }
 [data-theme="dos"] .hrow { flex-basis: round(down, 100%, 1ch); }	/* so the right-hand groups end on a column too */
