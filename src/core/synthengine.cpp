@@ -94,10 +94,15 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 	{
 		m_TGDelay[nTG].Allocate (nMaxDelay);
 		m_nTGDelay[nTG] = 0;
+		m_nTGDelayFrom[nTG] = m_nTGDelayTo[nTG] = 0;
+		m_nTGDelayFade[nTG] = 0;
 	}
 
 	// Lua sets the defaults (main.lua: synth.boot)
 }
+
+// A change of a TG's output delay crossfades over this many samples
+static const unsigned TGDelayFade = 512;
 
 // The chunk
 
@@ -497,21 +502,45 @@ void CSynthEngine::ClearEffects (void)
 	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
 	{
 		m_TGDelay[nTG].Clear ();
+		m_nTGDelayFrom[nTG] = m_nTGDelayTo[nTG] = m_nTGDelay[nTG];
+		m_nTGDelayFade[nTG] = 0;
 	}
 }
 
 // A TG's samples, nFrames, m_nTGDelay[nTG] samples late. The line is written
 // even at 0, so that a delay set later starts from the TG's recent sound. A
-// change of delay while the TG sounds jumps (a click): it is a setting, not
-// a control.
+// change of delay crossfades from the old tap to the new over TGDelayFade
+// samples (about 10 ms), so moving it while the TG sounds does not click; a
+// change during a crossfade waits for it to end. Steady, it is one tap.
 void CSynthEngine::DelayTG (unsigned nTG, float32_t *pSamples, unsigned nFrames)
 {
 	CDelayLine &Line = m_TGDelay[nTG];
-	unsigned nDelay = m_nTGDelay[nTG];
-	for (unsigned i = 0; i < nFrames; i++)
+	unsigned nTarget = m_nTGDelay[nTG];
+	unsigned &rFade = m_nTGDelayFade[nTG];
+	if (rFade == 0 && nTarget != m_nTGDelayTo[nTG])
+	{
+		m_nTGDelayFrom[nTG] = m_nTGDelayTo[nTG];
+		m_nTGDelayTo[nTG] = nTarget;
+		rFade = TGDelayFade;
+	}
+	unsigned nTo = m_nTGDelayTo[nTG];
+	unsigned i = 0;
+	if (rFade > 0)
+	{
+		unsigned nFrom = m_nTGDelayFrom[nTG];
+		const float32_t fStep = 1.0f / TGDelayFade;
+		for (; i < nFrames && rFade > 0; i++, rFade--)
+		{
+			Line.Write (pSamples[i]);
+			float32_t fOld = Line.Tap (nFrom);
+			pSamples[i] = fOld + (1.0f - rFade * fStep) * (Line.Tap (nTo) - fOld);
+			Line.Advance ();
+		}
+	}
+	for (; i < nFrames; i++)
 	{
 		Line.Write (pSamples[i]);
-		pSamples[i] = Line.Tap (nDelay);
+		pSamples[i] = Line.Tap (nTo);
 		Line.Advance ();
 	}
 }

@@ -230,6 +230,11 @@ private:
 	uint8_t m_Response[CConfig::AllToneGenerators][4][128];	// SetResponse
 	CDelayLine m_TGDelay[CConfig::AllToneGenerators];
 	unsigned m_nTGDelay[CConfig::AllToneGenerators];	// samples
+	// What the audio plays: a change crossfades from the old tap to the new
+	// over TGDelayFade samples (m_nTGDelayFade left; 0: steady at To)
+	unsigned m_nTGDelayFrom[CConfig::AllToneGenerators];
+	unsigned m_nTGDelayTo[CConfig::AllToneGenerators];
+	unsigned m_nTGDelayFade[CConfig::AllToneGenerators];
 	AudioStereoMixer<CConfig::AllToneGenerators>* tg_mixer;
 	CEffects m_Effects;
 	float32_t m_fMasterVolumeSetting;	// nMasterVolume without a curve
