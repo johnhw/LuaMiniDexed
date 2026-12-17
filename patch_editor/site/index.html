@@ -34,6 +34,14 @@
 	button:hover { background: var(--slider-hover); }
 	button:disabled { color: var(--ink-dim); cursor: default; }
 
+	.midibar { flex-basis: 100%; display: flex; gap: var(--gap); align-items: center; flex-wrap: wrap; }
+	.midibar select { width: 150px; }
+	.midibar .sep { width: 10px; }
+	#midiname, #miditime { color: var(--ink-dim); white-space: nowrap; }
+	#midiname { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+	#midiin.on, #midiloop.on, #midiplay.on { background: var(--slider-fill); }
+	#midiin.seen { outline: 1.5px solid var(--focus); outline-offset: -1.5px; }
+
 	nav { display: flex; gap: 3px; flex-wrap: wrap; align-items: flex-end; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
 	.tablabel {
 		padding: 5px 8px 6px 10px;
@@ -113,6 +121,19 @@
 		<button id="redo" title="Ctrl+Shift+Z or Ctrl+Y">Redo</button>
 		<button id="reset" title="Back to the demo performance">Reset</button>
 		<button id="theme">Dark</button>
+	</div>
+	<div class="midibar">
+		<button id="midiin" title="Play from the computer's MIDI devices (every input; the browser asks first)">MIDI in: off</button>
+		<select id="midiroute" class="pick" aria-label="Where MIDI goes" title="Where MIDI in and the MIDI file play: by their MIDI channel, as on the Pi; or every channel to the TG shown, as the PC keyboard">
+			<option value="channel">By channel</option>
+			<option value="shown">To the TG shown</option>
+		</select>
+		<span class="sep"></span>
+		<button id="midifile" title="A MIDI file (.mid, type 0 or 1) to play">MIDI file…</button>
+		<span id="midiname"></span>
+		<button id="midiplay" disabled title="Play the MIDI file from the start, or stop it">Play</button>
+		<button id="midiloop" title="Play the file round and round">Loop</button>
+		<span id="miditime"></span>
 	</div>
 </header>
 <nav id="tabs" role="tablist"></nav>

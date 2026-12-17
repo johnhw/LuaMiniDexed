@@ -37,7 +37,8 @@ history aside, between visits.
 - **The header:** the performance (pick, name, import, export), then the
   keyboard's range, the master volume, the mod wheel and the pitch bend,
   and the buttons **Sound**, **Notes off**, **Undo**, **Redo**, **Reset**
-  and **Dark**/**Light** (the colours).
+  and **Dark**/**Light** (the colours). Under them, **MIDI in** and the
+  MIDI file player (see [MIDI in and MIDI files](#midi-in-and-midi-files)).
 - **The tabs:** one for each TG (TG 1 to TG 8), then **Performance**, then
   **Help** (this page). A TG's tab shows the name of its voice. Alt+1 to
   Alt+8 open a TG's tab, Alt+0 the Performance tab.
@@ -114,11 +115,6 @@ gap after segment 3 is the key held; segment 4 is the release.
 
 ## Playing
 
-**Not yet supported:** a MIDI keyboard or controller (live MIDI input), and
-playing MIDI files. For now the PC keyboard and the header's sliders are the
-only way to play, so the foot controller, breath and aftertouch settings
-can be edited but not heard here.
-
 The PC keyboard plays two octaves, by the keys' places (whatever your
 keyboard's layout):
 
@@ -145,6 +141,48 @@ on the Pi. A TG whose channel is off plays alone.
 The header's **Volume** is the master volume (as the Pi's, 64 is -12 dB);
 **Mod** is the mod wheel, and **Bend** the pitch bend, which springs back
 when you let go.
+
+## MIDI in and MIDI files
+
+**MIDI in** plays the editor from a MIDI keyboard or controller connected
+to the computer. Click it; the browser asks whether the page may use MIDI
+devices. It then listens to every MIDI input, including ones plugged in
+later, and shows how many there are. Click it again to stop. Chrome, Edge
+and Firefox have MIDI; Safari doesn't. The editor remembers whether it was
+on.
+
+**MIDI file…** opens a MIDI file (`.mid`, type 0 or 1). **Play** plays it
+from the start and **Stop** stops it, letting go of its notes and pedals.
+**Loop** plays it round and round. The time played shows beside it. Notes
+off (Esc) stops it too.
+
+Both play as the Pi does:
+
+- **By channel** (the default): each message goes to the TGs on its MIDI
+  channel, and to those set to omni. A file with several channels plays
+  several TGs, each its own part.
+- **To the TG shown:** every channel goes where the PC keyboard plays: the
+  channel of the TG whose tab is open. Use it to hear a file's tune, or a
+  keyboard set to another channel, on the TG you are editing.
+
+What plays:
+
+| Message | Does |
+|---|---|
+| Note on and off | The notes |
+| Mod wheel (CC 1), breath (2), foot (4) | What the TG's Controllers settings say |
+| Aftertouch (channel pressure) | The same |
+| Expression (CC 11) | The TG's level |
+| Sustain (64), sostenuto (66), hold (69) | The pedals |
+| Pitch bend | By the TG's bend range |
+| All Sound Off (120), Reset All Controllers (121), All Notes Off (123), System Reset | As on the Pi |
+
+Left out: program changes, bank select, and the CCs that on the Pi change a
+TG's settings (volume, pan, cutoff, ...): here they would change your edit.
+Also SysEx, and poly aftertouch (which the Pi leaves to scripts).
+
+A MIDI file's tempo changes are followed. It plays as it is timed, to within
+3 ms, even when the page is briefly busy.
 
 ## Voices
 

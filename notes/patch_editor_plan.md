@@ -478,8 +478,17 @@ site. Emscripten is the only build tool, and only for the engine.
    the performance's own settings (tempo, MIDI thru), foot, breath and
    aftertouch from the PC (Web MIDI, step 8, brings them).
 8. **The rest,** each reviewed:
-   - Web MIDI;
-   - the MIDI file player;
+   - Web MIDI: done (17 December 2026). `midiin.js` listens to every input;
+     `midi.js` plays the messages as `midi.lua` does (notes, the
+     performance controls by CC, aftertouch, bend, the channel modes);
+     what would change the edit (program change, the CCs mapped to TG
+     settings) is left out. By channel, or to the TG shown;
+   - the MIDI file player: done (17 December 2026). `midi.js` reads types
+     0 and 1 (tempo map, SMPTE time, running status); `player.js` hands
+     messages over 0.25 s ahead, stamped, and the worklet runs each at its
+     128-frame quantum (`timeline.js`). Each channel of MIDI in and of the
+     file is a source of its own in `sound.js`, with its own notes and
+     controllers;
    - the custom widgets not yet done;
    - the render comparison;
    - the hosting.

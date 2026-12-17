@@ -25,19 +25,37 @@
 //                passed) or null (a null pointer)
 //   s.sync(root)                     the engine as the edit says
 //   s.noteOn(to, note, velocity)     to: { channel } (1-16), or { tg }: that
-//   s.noteOff(to, note)              TG alone, whatever its channel
+//   s.noteOff(to, note)              TG alone, whatever its channel; and
+//                                    source, what plays (below)
 //   s.silence(set)                   the TGs that play nothing (mute, solo)
 //   s.panic()                        every note off, the controllers at rest
 //   s.control(to, name, value)       a controller, as midi.lua moves it:
-//                                    sustain (0 or 1), mod_wheel (0-127),
-//                                    pitch_bend (-8192..8191)
+//                                    sustain, sostenuto, hold (switches:
+//                                    0 or 1), mod_wheel, breath_control,
+//                                    foot_control, aftertouch, expression
+//                                    (0-127), pitch_bend (-8192..8191)
+//   s.notesOff(to, sound)            a source's notes let go (All Notes
+//                                    Off); sound: cut off too (All Sound Off)
+//   s.resetControllers(to)           a source's controllers at rest (Reset
+//                                    All Controllers)
+//   s.release(prefix)                every source whose name starts with
+//                                    prefix: its notes let go, its
+//                                    controllers at rest (a player stopped)
 //   s.volume(v)                      the master volume, 0-127 (the Pi's
 //                                    sound.master_volume: the gain its square)
 //
+// A source is what plays: to.source, a name ("midi:3", MIDI in on channel
+// 3; "file:1", a MIDI file's channel 1), or none: the PC keyboard and the
+// header's controllers. Each source has its own notes and controllers, so
+// two channels can hold the same key. A note off goes to where its
+// source's note on went.
+//
 // A controller goes to the TGs a note to the same place goes to (muted or
-// not), and to a TG a note on goes to later, so a TG played after the TG
-// shown changed has it too; back at rest it goes to every TG that has it
-// otherwise (a sustain let go after another TG was picked).
+// not). The PC keyboard's (no source) also go to a TG a note on goes to
+// later, so a TG played after the TG shown changed has them too. Back at
+// rest, a controller also goes to every TG that has it from the same
+// source (a sustain let go after another TG was picked, or after a TG's
+// channel changed).
 
 import { tableSlots, MaxHarmonics } from './waves.js';
 import { Ext } from './dx7.js';
@@ -47,7 +65,11 @@ const NameBytes = [145, 155];		// (the name: no reload for it)
 const OpsOn = 155;
 const LoadOver = 8;			// more bytes changed than this: the voice is loaded
 const Interp = { step: 0, linear: 1, cubic: 2 };	// (curves.h)
-const Rest = { sustain: 0, mod_wheel: 0, pitch_bend: 0 };	// (the controllers ed_panic resets)
+// the controllers, at rest (those ed_panic resets: CSynthEngine::ResetControllers)
+const Rest = { sustain: 0, sostenuto: 0, hold: 0, mod_wheel: 0, breath_control: 0, foot_control: 0,
+	aftertouch: 0, expression: 127, pitch_bend: 0 };
+const Switches = new Set(['sustain', 'sostenuto', 'hold']);
+const Params = new Set(['pitch_bend', 'expression']);		// (engine parameters, not controls)
 
 export function createSound({ schema, DX7, engine: M, call, tgs }) {
 	const S = schema.sections;
@@ -197,9 +219,20 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 		}
 	}
 
+	// ---- the sources: each one's notes and controllers
+
+	const players = new Map();	// source name ('' the PC keyboard) -> { name, follow, controls }
+	function player(to) {
+		const name = to.source ?? '';
+		let p = players.get(name);
+		if (!p) players.set(name, p = { name, follow: to.source === undefined, controls: { ...Rest } });
+		return p;
+	}
+
 	// ---- notes
 
-	const held = new Map();		// note -> the TGs its note on went to
+	const held = new Map();		// source and note -> the TGs its note on went to
+	const key = (p, note) => `${p.name}\n${note}`;
 	function targets(to, all = false) {
 		const out = [];
 		for (let t = 0; t < tgs; t++) {
@@ -210,21 +243,37 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 		return out;
 	}
 	function noteOn(to, note, velocity) {
+		const p = player(to);
 		noteOff(to, note);
 		const went = [];
 		for (const t of targets(to)) {
 			const r = routes[t];
-			controlsTo(t);
+			if (p.follow) controlsTo(t, p);
 			if (r.every > 1 && note % r.every !== r.offset) continue;
 			if (velocity < r.low || velocity > r.high) continue;
 			call('ed_keydown', t, note, r.velocity ? r.velocity[velocity] : velocity);
 			went.push(t);
 		}
-		held.set(note, went);
+		held.set(key(p, note), went);
 	}
 	function noteOff(to, note) {
-		for (const t of held.get(note) ?? []) call('ed_keyup', t, note);
-		held.delete(note);
+		const k = key(player(to), note);
+		for (const t of held.get(k) ?? []) call('ed_keyup', t, note);
+		held.delete(k);
+	}
+	function heldBy(p) {
+		const prefix = `${p.name}\n`;
+		return [...held.keys()].filter(k => k.startsWith(prefix));
+	}
+	function notesOff(to, sound = false) {
+		const p = player(to);
+		const tgsHeld = new Set();
+		for (const k of heldBy(p)) {
+			const note = +k.slice(p.name.length + 1);
+			for (const t of held.get(k)) { call('ed_keyup', t, note); tgsHeld.add(t); }
+			held.delete(k);
+		}
+		if (sound) for (const t of new Set([...tgsHeld, ...targets(to, true)])) call('ed_control', t, controlId.get('notes_off'), 0);
 	}
 	function silence(set) {
 		for (const t of set) if (!silent.has(t)) call('ed_control', t, controlId.get('notes_off'), 0);
@@ -233,38 +282,56 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 	function panic() {
 		held.clear();
 		call('ed_panic');
-		Object.assign(controls, Rest);
-		for (const c of controlsSent) Object.assign(c, Rest);
+		for (const p of players.values()) p.controls = { ...Rest };
+		for (const c of controlsSent) for (const name in Rest) c[name] = { v: Rest[name], from: '' };
 	}
 
-	// ---- controllers (targets.lua's Controls, midi.lua's pitch bend)
+	// ---- controllers (targets.lua's Controls, midi.lua's pitch bend and
+	// aftertouch)
 
-	const controls = { ...Rest };
-	const controlsSent = Array.from({ length: tgs }, () => ({ ...Rest }));
-	function controlTo(t, name) {
-		const v = controls[name];
-		if (controlsSent[t][name] === v) return;
-		if (name === 'pitch_bend') call('ed_tg_param', t, params.get('pitch_bend').id, v);
+	// what each TG was last sent: [name] = { v, from: the source's name }
+	const controlsSent = Array.from({ length: tgs }, () =>
+		Object.fromEntries(Object.entries(Rest).map(([n, v]) => [n, { v, from: '' }])));
+	function controlTo(t, name, p) {
+		const v = p.controls[name];
+		const sent = controlsSent[t][name];
+		if (sent.v === v) { sent.from = p.name; return; }
+		if (Params.has(name)) call('ed_tg_param', t, params.get(name).id, v);
 		else {
 			call('ed_control', t, controlId.get(name), v);
-			if (name === 'mod_wheel') call('ed_control', t, controlId.get('refresh'), 0);	// (the voice follows it)
+			if (!Switches.has(name)) call('ed_control', t, controlId.get('refresh'), 0);	// (the voice follows it)
 		}
-		controlsSent[t][name] = v;
+		controlsSent[t][name] = { v, from: p.name };
 	}
-	function controlsTo(t) {
-		for (const name in controls) controlTo(t, name);
+	function controlsTo(t, p) {
+		for (const name in p.controls) controlTo(t, name, p);
 	}
 	function control(to, name, value) {
 		if (!(name in Rest)) return;
-		const v = name === 'sustain' ? (value ? 1 : 0)
+		const p = player(to);
+		const v = Switches.has(name) ? (value ? 1 : 0)
 			: name === 'pitch_bend' ? clamp(whole(value), -8192, 8191) : clamp(whole(value), 0, 127);
-		controls[name] = v;
+		p.controls[name] = v;
 		const now = new Set(targets(to, true));
-		for (let t = 0; t < tgs; t++) if (now.has(t) || v === Rest[name]) controlTo(t, name);
+		for (let t = 0; t < tgs; t++)
+			if (now.has(t) || (v === Rest[name] && controlsSent[t][name].from === p.name)) controlTo(t, name, p);
+	}
+	function resetControllers(to) {
+		for (const name in Rest) control(to, name, Rest[name]);
+	}
+	function release(prefix) {
+		for (const p of [...players.values()]) {
+			if (!p.name.startsWith(prefix)) continue;
+			notesOff({ source: p.name });
+			for (const name in Rest) {
+				p.controls[name] = Rest[name];
+				for (let t = 0; t < tgs; t++) if (controlsSent[t][name].from === p.name) controlTo(t, name, p);
+			}
+		}
 	}
 	function volume(v) {
 		call('ed_master_volume', clamp(Number(v) || 0, 0, 127) / 127);
 	}
 
-	return { sync, noteOn, noteOff, silence, panic, control, volume, response, routes };
+	return { sync, noteOn, noteOff, notesOff, silence, panic, control, resetControllers, release, volume, response, routes };
 }
