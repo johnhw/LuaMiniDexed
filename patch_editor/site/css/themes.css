@@ -431,6 +431,9 @@
 }
 [data-theme="dx7"] {
 	--font: "Helvetica Neue", Helvetica, Arial, "Segoe UI", system-ui, sans-serif;
+	--font-size: 12px;
+	--slider-font-size: 11px;
+	--slider-height: 24px;
 	--font-weight: 400;
 	--led: "DSEG7", "DSEG14", "Cascadia Mono", Consolas, monospace;
 
@@ -498,13 +501,13 @@
    capitals over a blue rule, as over the switches it names */
 [data-theme="dx7"] .group { background: var(--dx-strip); border: 0; border-top: 1px solid #3b3532; border-bottom: 1px solid #0a0808; }
 [data-theme="dx7"] .group .title { border-bottom: 1px solid var(--dx-blue); padding-bottom: 3px; }
-[data-theme="dx7"] .group h2 { color: var(--dx-legend); font-weight: 700; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; }
-[data-theme="dx7"] .heading { color: var(--dx-tan); text-transform: uppercase; letter-spacing: 0.1em; font-size: 8.5px; border-top-color: var(--dx-tan); }
+[data-theme="dx7"] .group h2 { color: var(--dx-legend); font-weight: 700; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
+[data-theme="dx7"] .heading { color: var(--dx-tan); text-transform: uppercase; letter-spacing: 0.1em; font-size: 10.5px; border-top-color: var(--dx-tan); }
 /* the slider: a dark slot, filled flat; the value on the LED */
 [data-theme="dx7"] .slider .fill { border-right: 2px solid var(--dx-turq); }
 [data-theme="dx7"] .slider .label { color: var(--dx-legend); }
 [data-theme="dx7"] .slider .value {
-	font-family: var(--led); font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dx-red);
+	font-family: var(--led); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dx-red);
 	text-shadow: 0 0 4px var(--dx-red-glow);
 }
 [data-theme="dx7"] .slider.choice .value::after { font-family: var(--font); color: rgba(255, 59, 36, 0.5); text-shadow: none; }
@@ -516,7 +519,7 @@
    COMPARE), Reset peach (FUNCTION), All notes off salmon (STORE) */
 [data-theme="dx7"] button, [data-theme="dx7"] button.forget {
 	background: var(--dx-turq); color: #ffffff; border: 0; border-radius: 0;
-	font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+	font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
 }
 [data-theme="dx7"] button:hover:not(:disabled) { filter: brightness(1.1); }
 [data-theme="dx7"] button:active:not(:disabled) { filter: brightness(0.85); }
@@ -537,7 +540,7 @@
 [data-theme="dx7"] header select.pick, [data-theme="dx7"] #perfname {
 	background-color: var(--dx-lcd); color: var(--dx-lcd-ink);
 	border: 2px solid #0a0808; outline: 1px solid #3b3532; border-radius: 0;
-	font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Lucida Console", ui-monospace, monospace; font-size: 11px;
+	font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Lucida Console", ui-monospace, monospace; font-size: 13px;
 }
 [data-theme="dx7"] .patch select, [data-theme="dx7"] .field input { background: var(--dx-strip-lo); color: var(--dx-legend); border: 1px solid #3b3532; border-radius: 0; }
 [data-theme="dx7"] #status { color: var(--dx-tan); }
@@ -551,7 +554,7 @@
 [data-theme="dx7"] .tablabel .voice { color: var(--dx-legend); font-weight: 700; letter-spacing: 0.04em; }
 [data-theme="dx7"] .tablabel.on { background: var(--dx-turq); }
 [data-theme="dx7"] .tablabel.on .top, [data-theme="dx7"] .tablabel.on .voice { color: #ffffff; }
-[data-theme="dx7"] .tablabel.perf { font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; font-size: 9px; }
+[data-theme="dx7"] .tablabel.perf { font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; font-size: 11px; }
 [data-theme="dx7"] .ms button { background: var(--dx-strip-lo); color: var(--ink-dim); }
 [data-theme="dx7"] .tablabel.on .ms button { background: var(--dx-turq-lo); color: #ffffff; }
 [data-theme="dx7"] .ms button.lit, [data-theme="dx7"] .tablabel.on .ms button.lit { background: var(--dx-red); color: #ffffff; }
@@ -568,8 +571,8 @@
 [data-theme="dx7"] .algorithm .op.carrier rect { fill: var(--dx-turq); stroke: var(--dx-turq); }
 [data-theme="dx7"] .algorithm .op text { fill: var(--dx-legend); font-weight: 700; }
 [data-theme="dx7"] .algorithm .op.carrier text { fill: #ffffff; }
-[data-theme="dx7"] .help h1, [data-theme="dx7"] .help h2 { color: var(--dx-legend); text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; }
-[data-theme="dx7"] .help h1 { font-size: 15px; }
+[data-theme="dx7"] .help h1, [data-theme="dx7"] .help h2 { color: var(--dx-legend); text-transform: uppercase; letter-spacing: 0.08em; font-size: 14px; }
+[data-theme="dx7"] .help h1 { font-size: 17px; }
 [data-theme="dx7"] .help h2 { border-top-color: var(--dx-blue); }
 [data-theme="dx7"] .help a { color: var(--dx-turq); }
 [data-theme="dx7"] .help code, [data-theme="dx7"] .help pre { background: var(--dx-strip); border-radius: 0; }
