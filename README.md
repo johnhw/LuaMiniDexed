@@ -19,6 +19,7 @@ A browser-based editor for whole performances, not just single voices. It runs t
 - Undo and redo of every change.
 - Values can be dragged, or typed as numbers or simple sums.
 - Unison: fill every TG with copies of one, detuned.
+- Themes: Plain (light or dark), DOS, Synth and Soft.
 - It reads and writes performances and single TGs as JSON, which the Pi loads like its own performance files, and DX7 voice and bank SysEx (`.syx`).
 
 It is a static web page in [`patch_editor/site`](patch_editor/site), with no live link to the Pi: files go across over FTP or on the card. Each release has it as `MiniDexed-VERSION-editor.zip` (and in the files zip). To open it, run `python3 patch_editor/serve.py`, which serves it on this computer and opens the browser; any web server serving `patch_editor/site` works too. Its [help](docs/patch_editor.md) is also its Help tab. The file format is in [docs/editor_format.md](docs/editor_format.md).
@@ -33,13 +34,13 @@ It is a static web page in [`patch_editor/site`](patch_editor/site), with no liv
 - **The CPU guard** now acts before the sound can break up, as the Pi nears its heat limit or an audio chunk nears its time, not only once the Pi has slowed.
 - **JSON performances:** a `.json` file in a performance bank loads like a `.lua` one, and the Performance menu can export the current performance for the editor.
 - **Reliability:** about 30 faults found in review and by fuzzing are fixed. Among them:
-  - notes left hanging when the transpose, note limits or a script's MIDI handler changed while keys were down;
+  - notes left hanging when the transpose, note limits or a script's MIDI handler changed while keys were down, and when a voice's own transpose changed (as the editor's slider does);
   - silence after a NaN value (from OSC or a setting);
   - hangs from an empty performance bank or a damaged `.kbm` tuning file;
   - "Save as default" overwriting another bank's first performance;
   - OSC's `/midi/raw` letting the network load scripts even with that turned off.
 
-  Voice banks are now saved safely: a reset during a save no longer leaves a bank cut short.
+  Voice banks are now saved safely: a reset during a save no longer leaves a bank cut short. Changing a TG's `delay_ms` while it plays crossfades (about 10 ms) instead of clicking.
 
 **Since MiniDexed**
 

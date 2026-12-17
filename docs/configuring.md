@@ -562,7 +562,7 @@ its range. The useful ones:
 | `note_low`, `note_high`, `note_shift` | Keyboard split and transpose |
 | `note_filter = { every = 2, offset = 1 }` | Play only every Nth note (here the odd ones) |
 | `velocity_low`, `velocity_high` | 1-127: the TG plays only notes struck within this range (the velocity as played, before the response curve). Velocity layers: two TGs on one channel, one `velocity_high = 99` and the other `velocity_low = 100`. TG menu: Note Limits → Vel Low, Vel High. |
-| `delay_ms` | 0-200: the TG sounds this many ms late, to layer it behind another or as a slapback. Decimals are allowed (`0.5`), to the nearest sample. TG menu: Delay, in steps of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms. |
+| `delay_ms` | 0-200: the TG sounds this many ms late, to layer it behind another or as a slapback. Decimals are allowed (`0.5`), to the nearest sample. TG menu: Delay, in steps of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms. A change while the TG plays crossfades over about 10 ms. |
 | `polyphony` | 1-64: the most notes the TG plays at once (a pad 32, a bass 4); 0 (the default): `engine.polyphony` |
 | `mono`, `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
 | `response = { velocity = "soft", aftertouch = { { 0, 0 }, { 100, 127 } } }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch` (see [Response curves](#response-curves)). TG menu: Response. |
