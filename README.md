@@ -8,41 +8,7 @@
 
 LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). The sound engine (Synth_Dexed) and everything that runs at audio rate stay in C++. The configuration, performances, menus, MIDI handling and controls moved to LuaJIT. You can read and change all of these on the SD card, or send new scripts over MIDI while it plays, with no compiler. A plain DX7 voice still sounds exactly as it did.
 
-## The patch editor
-
-![The patch editor: TG 1 of a performance, with its voice, operators and envelopes](docs/images/patch_editor.png)
-
-A browser-based editor for whole performances, not just single voices. It runs the same sound engine as the Pi, compiled to WebAssembly, so what you hear while editing is what the Pi plays. Every engine and every effect is included.
-
-- Each TG has its own tab: the voice, its six operators (including the new waves and TX81Z features), envelopes you drag, and the TG's settings (output, keys, controllers, response curves). The Performance tab holds the effects.
-- Play from the PC keyboard (two octaves, laid out as in a tracker), a MIDI keyboard (Web MIDI), or a MIDI file, by MIDI channel as the Pi plays them.
-- Undo and redo of every change.
-- Values can be dragged, or typed as numbers or simple sums.
-- Unison: fill every TG with copies of one, detuned.
-- Themes: Plain (light or dark), DOS, Synth and Soft.
-- It reads and writes performances and single TGs as JSON, which the Pi loads like its own performance files, and DX7 voice and bank SysEx (`.syx`).
-
-It is a static web page in [`patch_editor/site`](patch_editor/site), with no live link to the Pi: files go across over FTP or on the card. Each release has it as `MiniDexed-VERSION-editor.zip` (and in the files zip). To open it, run `python3 patch_editor/serve.py`, which serves it on this computer and opens the browser; any web server serving `patch_editor/site` works too. Its [help](docs/patch_editor.md) is also its Help tab. The file format is in [docs/editor_format.md](docs/editor_format.md).
-
-## What's new in this version
-
-**Since lua-1.2**
-
-- **The patch editor** (above).
-- **Pan is the right way round:** pan 0 is now left and 127 right, as the performance file says. All earlier versions, including upstream MiniDexed, had the sides swapped, so a performance balanced by ear comes out mirrored.
-- **Effects:** a send's gain is now the square of its value, so the default send of 50 is -12 dB, not -24. The reverb's and delay's levels go up to 4 (+12 dB), and the chorus's to 2. **Existing performances sound wetter**: turn their sends down if they are too wet.
-- **The CPU guard** now acts before the sound can break up, as the Pi nears its heat limit or an audio chunk nears its time, not only once the Pi has slowed.
-- **JSON performances:** a `.json` file in a performance bank loads like a `.lua` one, and the Performance menu can export the current performance for the editor.
-- **Reliability:** about 30 faults found in review and by fuzzing are fixed. Among them:
-  - notes left hanging when the transpose, note limits or a script's MIDI handler changed while keys were down, and when a voice's own transpose changed (as the editor's slider does);
-  - silence after a NaN value (from OSC or a setting);
-  - hangs from an empty performance bank or a damaged `.kbm` tuning file;
-  - "Save as default" overwriting another bank's first performance;
-  - OSC's `/midi/raw` letting the network load scripts even with that turned off.
-
-  Voice banks are now saved safely: a reset during a save no longer leaves a bank cut short. Changing a TG's `delay_ms` while it plays crossfades (about 10 ms) instead of clicking.
-
-**Since MiniDexed**
+## What's new since MiniDexed
 
 **Performance**
 
@@ -88,8 +54,43 @@ It is a static web page in [`patch_editor/site`](patch_editor/site), with no liv
 - **Your own hardware:** scripts can read and drive GPIO pins, I2C and SPI devices (extra buttons, LEDs, sensors, displays), and add display rows of their own.
 - **Network (optional):** Wi-Fi or Ethernet, with RTP-MIDI (AppleMIDI), MIDI over UDP, OSC, mDNS, FTP (for updates with `tools/deploy.py`; user and password are settings), a telnet console and syslog. `network.enabled = false` (the default) turns all of it off, and each service has its own switch.
 - **OSC (Open Sound Control):** a control surface (TouchOSC, Open Stage Control) or a live-coding system can play notes, move any TG setting, voice or effect parameter by name (`/tg/1/cutoff`, `/tg/2/op3/level`, `/param/reverb/size`, in its own units or 0-1), run actions, set the tempo and read values back. Notes and controllers arrive as MIDI, so MIDI learn, the CC map and scripts see them too, and a script can give a surface's own addresses a meaning.
+- **A patch editor** in the browser, for whole performances, on the same sound engine as the Pi ([below](#the-patch-editor)).
 - **Changing settings while running**, from the serial or telnet console, a script, MIDI learn or an action. Settings that need a restart say so.
 - See [Quick start](docs/quickstart.md), [Configuring](docs/configuring.md), [Using Lua](docs/using_lua.md), [Live coding](docs/live_coding.md) and the [Lua API](docs/lua_api.md).
+
+## The patch editor
+
+![The patch editor: TG 1 of a performance, with its voice, operators and envelopes](docs/images/patch_editor.png)
+
+A browser-based editor for whole performances, not just single voices. It runs the same sound engine as the Pi, compiled to WebAssembly, so what you hear while editing is what the Pi plays. Every engine and every effect is included.
+
+- Each TG has its own tab: the voice, its six operators (including the new waves and TX81Z features), envelopes you drag, and the TG's settings (output, keys, controllers, response curves). The Performance tab holds the effects.
+- Play from the PC keyboard (two octaves, laid out as in a tracker), a MIDI keyboard (Web MIDI), or a MIDI file, by MIDI channel as the Pi plays them.
+- Undo and redo of every change.
+- Values can be dragged, or typed as numbers or simple sums.
+- Unison: fill every TG with copies of one, detuned.
+- Themes: Plain (light or dark), DOS, Synth and Soft.
+- It reads and writes performances and single TGs as JSON, which the Pi loads like its own performance files, and DX7 voice and bank SysEx (`.syx`).
+
+It is a static web page in [`patch_editor/site`](patch_editor/site), with no live link to the Pi: files go across over FTP or on the card. Each release has it as `MiniDexed-VERSION-editor.zip` (and in the files zip). To open it, run `python3 patch_editor/serve.py`, which serves it on this computer and opens the browser; any web server serving `patch_editor/site` works too. Its [help](docs/patch_editor.md) is also its Help tab. The file format is in [docs/editor_format.md](docs/editor_format.md).
+
+## What's new in this version
+
+**Since lua-1.2**
+
+- **The patch editor** (above).
+- **Pan is the right way round:** pan 0 is now left and 127 right, as the performance file says. All earlier versions, including upstream MiniDexed, had the sides swapped, so a performance balanced by ear comes out mirrored.
+- **Effects:** a send's gain is now the square of its value, so the default send of 50 is -12 dB, not -24. The reverb's and delay's levels go up to 4 (+12 dB), and the chorus's to 2. **Existing performances sound wetter**: turn their sends down if they are too wet.
+- **The CPU guard** now acts before the sound can break up, as the Pi nears its heat limit or an audio chunk nears its time, not only once the Pi has slowed.
+- **JSON performances:** a `.json` file in a performance bank loads like a `.lua` one, and the Performance menu can export the current performance for the editor.
+- **Reliability:** about 30 faults found in review and by fuzzing are fixed. Among them:
+  - notes left hanging when the transpose, note limits or a script's MIDI handler changed while keys were down, and when a voice's own transpose changed (as the editor's slider does);
+  - silence after a NaN value (from OSC or a setting);
+  - hangs from an empty performance bank or a damaged `.kbm` tuning file;
+  - "Save as default" overwriting another bank's first performance;
+  - OSC's `/midi/raw` letting the network load scripts even with that turned off.
+
+  Voice banks are now saved safely: a reset during a save no longer leaves a bank cut short. Changing a TG's `delay_ms` while it plays crossfades (about 10 ms) instead of clicking.
 
 ## Features carried over from MiniDexed
 
