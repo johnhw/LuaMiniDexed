@@ -1,7 +1,8 @@
 -- hooks.lua: named hook points, each with an ordered list of handlers.
 --
 --   hooks.on(point, fn [, opts])   add fn to a point; returns fn
---   hooks.off(point, fn_or_name)   remove a handler
+--   hooks.off(point, fn_or_name)   remove a handler (by name: from a
+--                                  script, only one of its own)
 --   hooks.run(point, ...)          call the handlers in order (see below)
 --   hooks.remove_owner(owner)      remove every handler of a script
 --   hooks.on_release(name, fn, reset)  a module's release, fn(owner):
@@ -201,8 +202,10 @@ function M.on(point, fn, opts)
 end
 
 function M.off(point, what)
+	if what == nil then return false end	-- (not every handler without a name)
+	local owner = M.owner_now()
 	local list, removed = filtered(point, function(o)
-		return o.fn == what or o.name == what
+		return o.fn == what or (o.name == what and (owner == nil or o.owner == owner))
 	end)
 	if removed then set(point, list) end
 	return removed

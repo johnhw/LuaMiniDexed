@@ -218,10 +218,33 @@ end
 local ValidChannel = {}
 for _, ch in ipairs(channels.All) do ValidChannel[ch] = true end
 
+-- A TG that changes channel with notes sounding: they are released, with
+-- its pedals, for their note offs and pedal ups would come on the old
+-- channel, which no longer reaches it (they would hang)
+local held_voice = ffi.new("unsigned[1]")
+local voice_held = ffi.new("md_voice")
+local function holding(tg)
+	if N.md_voice_count(tg, held_voice) == 0 then return false end
+	if held_voice[0] > 0 then return true end		-- a key down
+	for i = 0, N.md_tg_voices(tg) - 1 do			-- a note a pedal holds
+		if N.md_voice_info(tg, i, voice_held) ~= 0 and voice_held.sustained ~= 0 then return true end
+	end
+	return false
+end
+local function release_notes(tg)
+	if not holding(tg) then return end
+	local C = require("targets").Control
+	for _, name in ipairs { "sustain", "sostenuto", "hold" } do
+		if C[name] then N.md_tg_control(tg, C[name], 0) end
+	end
+	N.md_tg_control(tg, C.notes_off, 0)
+end
+
 local function set_channel(tg, ch)
 	if not ValidChannel[ch] then return end
-	N.md_midi_channel(tg, channels.engine(ch))
 	local s = state(tg)
+	if s and s.channel ~= nil and s.channel ~= ch then release_notes(tg) end
+	N.md_midi_channel(tg, channels.engine(ch))
 	if s then
 		if ch == Omni and s.channel ~= Omni then s.prev_channel = s.channel end
 		s.channel = ch

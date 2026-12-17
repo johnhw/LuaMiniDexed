@@ -487,7 +487,8 @@ function M.list_performances(banks, bank, log)
 		return perfs
 	end
 	local ini = 0
-	for name, attrs in lfs.entries(dir) do
+	local olds, seen = {}, {}	-- files a reset left as their .old only (datafile.recover)
+	local function entry(name, attrs)
 		-- hidden (0x02) and system (0x04) entries and directories are
 		-- skipped
 		local hidden = bit.band(attrs.attrib, 6) ~= 0
@@ -508,6 +509,22 @@ function M.list_performances(banks, bank, log)
 					log("Duplicate performance " .. name)
 				end
 			end
+		end
+	end
+	for name, attrs in lfs.entries(dir) do
+		if attrs.mode ~= "directory" and name:sub(-#datafile.Old) == datafile.Old then
+			olds[#olds + 1] = { name:sub(1, -#datafile.Old - 1), attrs }
+		else
+			seen[name:lower()] = true
+			entry(name, attrs)
+		end
+	end
+	for _, o in ipairs(olds) do		-- put back, and listed; or left over: removed
+		if seen[o[1]:lower()] then
+			os.remove(dir .. "/" .. o[1] .. datafile.Old)
+		elseif datafile.recover(dir .. "/" .. o[1], true) then
+			log("Put back " .. o[1] .. " (a save was cut short)")
+			entry(o[1], o[2])
 		end
 	end
 	tell_ini(dir, ini)

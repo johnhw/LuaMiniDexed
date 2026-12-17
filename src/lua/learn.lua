@@ -163,6 +163,9 @@ local function detect(values)
 	return twos and "relative" or offset and "offset" or "absolute"
 end
 
+-- The pedals that hold notes, by CC: their control (md_tg_control)
+local PedalControl = { [64] = "sustain", [66] = "sostenuto", [69] = "hold" }
+
 -- Ends a learning: learns the CC (above), or goes on waiting
 function M.settle()
 	local c = capture
@@ -194,6 +197,13 @@ function M.settle()
 	local previous = M.mapped(ch, cc)
 	map[chosen] = e
 	save()
+	if PedalControl[cc] then
+		-- a pedal learnt: from now on it moves the parameter, so the TGs
+		-- would never see it let go (their notes would hang): let go now
+		local N = require "native"
+		local C = targets.Control
+		for tg = 1, N.md_tg_count() do N.md_tg_control(tg, C[PedalControl[cc]], 0) end
+	end
 	if M.on_learnt then M.on_learnt(ch, cc, c.target, previous, mode) end
 end
 

@@ -67,9 +67,54 @@ function M.run(source, name, env, opts)
 	return env
 end
 
+-- A file written is put in place of the old one (M.replace) in steps:
+-- the old renamed PATH.old, the new (PATH.tmp, whole) renamed PATH, the
+-- old removed. A reset between the two renames leaves no PATH but its
+-- .old: M.recover(path) puts that back (the readers here, and a bank's
+-- listing, call it).
+M.Old = ".old"
+
+local function exists(path)
+	local f = io.open(path, "rb")
+	if f then f:close() return true end
+	return false
+end
+
+-- The old file back, if only it is left (see above): true if it was.
+-- missing: path is known not to be there (it did not open), which saves
+-- looking (a file that is not there can take ms to look for)
+function M.recover(path, missing)
+	local old = path .. M.Old
+	if (not missing and exists(path)) or not exists(old) then return false end
+	return os.rename(old, path) and true or false
+end
+
+-- tmp (written whole) in place of path; true, or nil and an error (path
+-- is then as it was, and tmp removed)
+function M.replace(tmp, path)
+	local old = path .. M.Old
+	-- (FAT's rename does not replace: the old file goes aside first; not
+	-- a directory in its place, which the rename then fails on)
+	local had = exists(path)
+	if had then
+		os.remove(old)
+		local ok, err = os.rename(path, old)
+		if not ok then os.remove(tmp) return nil, err end
+	end
+	local ok, err = os.rename(tmp, path)
+	if not ok then
+		if had then os.rename(old, path) end
+		os.remove(tmp)
+		return nil, err
+	end
+	if had then os.remove(old) end
+	return true
+end
+
 -- Reads a whole file; nil, error if it cannot be read
 function M.read(path)
 	local f, err = io.open(path, "rb")
+	if not f and M.recover(path, true) then f, err = io.open(path, "rb") end
 	if not f then return nil, err end
 	local text = f:read("*a")
 	f:close()
@@ -77,8 +122,8 @@ function M.read(path)
 end
 
 -- Writes a whole file; true, or nil and an error. Written to path ..
--- ".tmp", then put in place of the old file: a reset part way through
--- leaves the old file whole, not cut short
+-- ".tmp", then put in place of the old file (M.replace): a reset part way
+-- through leaves the old file whole, not cut short
 function M.write(path, text)
 	local tmp = path .. ".tmp"
 	local f, err = io.open(tmp, "wb")
@@ -87,21 +132,11 @@ function M.write(path, text)
 	ok, err = f:write(text)
 	local closed, cerr = f:close()
 	if ok and not closed then ok, err = nil, cerr end
-	if ok then
-		-- (FAT's rename does not replace: the old file goes first; not a
-		-- directory in its place, which the rename then fails on)
-		local old = io.open(path, "rb")
-		if old then
-			old:close()
-			os.remove(path)
-		end
-		ok, err = os.rename(tmp, path)
-	end
 	if not ok then
 		os.remove(tmp)
 		return nil, err
 	end
-	return true
+	return M.replace(tmp, path)
 end
 
 ---------------------------------------------------------------------------
@@ -109,7 +144,7 @@ end
 
 local Keywords = {}
 for w in ([[and break do else elseif end false for function if in local
-	    nil not or repeat return then true until while]]):gmatch("%a+") do
+	    nil not or repeat return then true until while goto]]):gmatch("%a+") do
 	Keywords[w] = true
 end
 

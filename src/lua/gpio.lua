@@ -45,7 +45,7 @@ function M.pulse(pin, ms, level)
 	local high = level == nil or is_high(level)
 	local ok, err = M.write(pin, high)
 	if not ok then return nil, err end
-	sched.after(ms, function() M.write(pin, not high) end)
+	sched.after(ms, function() M.write(pin, not high) end).keep = true	-- (a reset does not leave it set)
 	return true
 end
 

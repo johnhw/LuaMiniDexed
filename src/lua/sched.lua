@@ -7,10 +7,14 @@
 --   sched.cancel(task)         or task:cancel(); true if it was pending
 --   sched.now()                microseconds since boot (does not wrap)
 --   sched.release(name)   every task of a script (scripts.unload)
---   sched.cancel_all()         every task (System Reset does this)
+--   sched.cancel_all()         every task
+--   sched.reset()              every task but those marked task.keep
+--                              (System Reset does this: MiniDexed's own,
+--                              the CPU guard's or the network's start, go on)
 --   sched.list()               the pending tasks, soonest first
 --
 -- Each returns a task: { due = us, period = us or nil, owner, name }.
+-- Setting task.keep = true keeps it through a System Reset.
 -- Times are fractional milliseconds; the tasks run from the main loop
 -- (main.tick, after the input events), so a task runs up to one main-loop
 -- pass late (task.late: by how much, in us). A periodic task keeps to its
@@ -142,8 +146,12 @@ function Sched:cancel(t)
 	return false
 end
 
+-- (self.running: the task running now, out of the heap: a task that
+-- unloads its own script, or a reset from a task, cancels it too)
 function Sched:release(owner)
 	local mine = {}
+	local r = self.running
+	if r and r.owner == owner then r.cancelled = true end
 	for _, t in ipairs(self.heap) do
 		if t.owner == owner then mine[#mine + 1] = t end
 	end
@@ -152,8 +160,20 @@ function Sched:release(owner)
 end
 
 function Sched:cancel_all()
+	if self.running then self.running.cancelled = true end
 	for _, t in ipairs(self.heap) do t.index, t.cancelled = nil, true end
 	self.heap = {}
+end
+
+function Sched:reset()
+	local mine = {}
+	local r = self.running
+	if r and not r.keep then r.cancelled = true end
+	for _, t in ipairs(self.heap) do
+		if not t.keep then mine[#mine + 1] = t end
+	end
+	for _, t in ipairs(mine) do self:cancel(t) end
+	return #mine
 end
 
 function Sched:list()
@@ -208,7 +228,9 @@ function Sched:run()
 		if not t or t.due > now or t.seq > last then break end
 		remove(heap, 1)
 		t.late = now - t.due
+		self.running = t
 		local ok, result = run_task(self, t, log, describe, unpack(t.args, 1, t.args.n))
+		self.running = nil
 		if ok and t.period and result ~= false and not t.cancelled then
 			local due = t.due + t.period
 			if due <= now then due = now + t.period end	-- fell behind: skip
@@ -236,11 +258,11 @@ local default = M.new(clock)
 M.default = default
 
 for _, name in ipairs { "now", "after", "every", "at", "cancel", "release",
-			"cancel_all", "list", "run" } do
+			"cancel_all", "reset", "list", "run" } do
 	M[name] = function(...) return default[name](default, ...) end
 end
 M.describe = describe
 
-hooks.on_release("sched", M.release, M.cancel_all)	-- (no delayed note plays after a reset)
+hooks.on_release("sched", M.release, M.reset)	-- (no script's delayed note plays after a reset)
 
 return M

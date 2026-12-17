@@ -17,6 +17,7 @@ local trace = require "trace"
 local perf = require "perffile"
 local lfs = require "lfs"
 local hooks = require "hooks"
+local datafile = require "datafile"
 
 local N = native
 local fault = require "fault"
@@ -324,10 +325,15 @@ M.Sections = {
 -- The scripts the current performance needs (its load_scripts)
 M.load_scripts = ""
 
+-- The performance loaded last, as the performance.load hook had it
+-- ({ p, root }), for M.scripts_again
+local last_load = nil
+
 -- Loads the scripts a performance needs (scripts.need), before the
 -- performance.load hook, so that they see its data (its scripts table),
 -- and unloads those the one before needed and this one does not
-local function need_scripts(p)
+local function need_scripts(p, root)
+	last_load = { p, root }
 	M.load_scripts = p.load_scripts or ""
 	for _, problem in ipairs(require("scripts").need(M.load_scripts)) do
 		fault.warn("performance", "load_scripts: " .. problem)
@@ -341,6 +347,16 @@ function M.set_load_scripts(names)
 	for name in tostring(names or ""):gmatch("%S+") do t[#t + 1] = name end
 	M.load_scripts = table.concat(t, " ")
 	return require("scripts").need(M.load_scripts)
+end
+
+-- After a System Reset (scripts.reset): the scripts the performance needs
+-- loaded again, then the performance.load hook run as when it was loaded,
+-- so the scripts are as they were then (as at boot)
+function M.scripts_again()
+	for _, problem in ipairs(require("scripts").need(M.load_scripts)) do
+		fault.warn("performance", "load_scripts: " .. problem)
+	end
+	if last_load then hooks.run("performance.load", last_load[1], last_load[2]) end
 end
 
 -- A TG's settings (perf.parse's form) into the synthesizer
@@ -389,6 +405,7 @@ end
 -- A file's contents, M.ReadChunk bytes per step; nil if it cannot be read
 local function read_file(path)
 	local f = io.open(path, "rb")
+	if not f and datafile.recover(path, true) then f = io.open(path, "rb") end
 	if not f then return nil end
 	local parts = {}
 	while true do
@@ -415,7 +432,7 @@ local function load_file(path)
 		fault.warn(path:match("[^/]*$"), ("%s: not valid, the default used")
 			:format(table.concat(warnings, ", ")))
 	end
-	need_scripts(p)
+	need_scripts(p, root)
 	yield("scripts")
 	hooks.run("performance.load", p, root)
 	yield("settings")
@@ -461,8 +478,7 @@ local function write_file(path, text)
 	end
 	ok = f:close() and ok
 	if ok then
-		os.remove(path)			-- FAT's rename does not replace
-		ok = os.rename(tmp, path) and true or false
+		ok = datafile.replace(tmp, path) and true or false	-- (removes tmp if it fails)
 	end
 	if not ok then os.remove(tmp) end
 	yield("close")
@@ -615,6 +631,7 @@ local function do_delete(id)
 	local path = perf.performance_path(st.banks, st.perfs, st.bank, id)
 	if not lfs.attributes(path) then return false end
 	if not os.remove(path) then return false end
+	os.remove(path .. datafile.Old)		-- (never put back: datafile.recover)
 	yield("remove file")
 
 	set_performance(1)
@@ -652,9 +669,18 @@ local function do_bank(id)
 	end
 end
 
+-- A file that does not load leaves the one loaded before as the current
+-- one (Save writes there, not over the file that failed)
 local function do_select(id)	-- (a select asked meanwhile is done after)
+	if type(id) ~= "number" or not valid(id) then
+		fault.warn("performance", ("no performance %s in this bank"):format(tostring(id)))
+		return
+	end
+	local actual, path, loaded_bank = st.actual, st.path, st.loaded_bank
 	set_performance(id)
-	load_current()
+	if not load_current() then
+		st.actual, st.path, st.loaded_bank = actual, path, loaded_bank
+	end
 end
 
 local function do_write(w)
@@ -669,7 +695,7 @@ local function do_apply(root)
 		fault.warn("performance", ("%s: not valid, the default used")
 			:format(table.concat(warnings, ", ")))
 	end
-	need_scripts(p)
+	need_scripts(p, root)
 	yield("scripts")
 	hooks.run("performance.load", p, root)
 	apply(p)

@@ -105,8 +105,8 @@ that worked is kept on the card as `NAME.lua.bak`, and is loaded at boot if
 `NAME.lua` is broken.
 
 If things get out of hand, All Notes Off silences the notes that are
-sounding. MIDI System Reset goes further: it also stops every task and
-loads the scripts on the card again from their start. A script sent with
+sounding. MIDI System Reset goes further: it also stops the scripts' tasks and
+loads the scripts on the card (and the performance's) again from their start. A script sent with
 `live.py` is on the card, so it starts again too. To stop one, delete it
 from `lua/scripts/` over FTP, or type `script unload pattern` on the
 console.

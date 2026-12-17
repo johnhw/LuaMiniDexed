@@ -438,15 +438,18 @@ end
 ---------------------------------------------------------------------------
 -- Routes and LFOs
 
+-- A number, not NaN nor infinite
+local function finite(v) return type(v) == "number" and v == v and v ~= 1/0 and v ~= -1/0 end
+
 local function check_lfo(l)
 	if type(l) ~= "table" then return nil, "not a table" end
 	if not Shapes[l.shape or "sine"] then return nil, "unknown shape: " .. tostring(l.shape) end
 	if l.beats then
-		if type(l.beats) ~= "number" or l.beats <= 0 then return nil, "beats: above 0" end
+		if not finite(l.beats) or l.beats <= 0 then return nil, "beats: above 0" end
 	elseif type(l.rate) ~= "number" or l.rate <= 0 or l.rate > 50 then
 		return nil, "rate: Hz, above 0 to 50 (or beats)"
 	end
-	if l.phase ~= nil and type(l.phase) ~= "number" then return nil, "phase: 0 to 1" end
+	if l.phase ~= nil and not finite(l.phase) then return nil, "phase: 0 to 1" end
 	return { shape = l.shape or "sine", rate = l.rate, beats = l.beats, phase = l.phase }
 end
 
@@ -469,7 +472,7 @@ local function make_route(spec, owner)
 	end
 	local fn, err = source_fn(spec.source, spec.channel, owner)
 	if not fn then return nil, err end
-	if spec.depth ~= nil and type(spec.depth) ~= "number" then return nil, "depth: a number" end
+	if spec.depth ~= nil and not finite(spec.depth) then return nil, "depth: a number" end
 	local keys
 	keys, err = route_keys(spec)
 	if not keys then return nil, err end
@@ -580,6 +583,7 @@ function M.run(now)
 	for _, x in pairs(targets) do x.sum = 0 end
 	for _, r in ipairs(routes) do
 		local v = r.fn(now) * r.depth
+		if v ~= v or v == 1/0 or v == -1/0 then v = 0 end	-- (a source gone wrong: no NaN reaches a target)
 		for _, k in ipairs(r.keys) do
 			local x = targets[k[1]]
 			if x then x.sum = x.sum + v end

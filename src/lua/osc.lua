@@ -542,18 +542,23 @@ local function control(spec, msg)
 	end
 	local c = (spec.channel or 1) - 1
 	if spec.cc then
-		local v = msg.args.n > 0 and mval(msg, 1, 127) or 127
+		local v = 127
+		if msg.args.n > 0 then
+			v = mval(msg, 1, 127)
+			if not v then return end	-- (NaN, a string: not a value)
+		end
 		midi_in(0xB0 + c, spec.cc, v)
 	elseif spec.note then
 		if msg.args.n == 0 then
 			midi_in(0x90 + c, spec.note, spec.velocity or 100)
-			require("sched").after(M.NoteMs, function() midi_in(0x80 + c, spec.note, 0) end)
+			require("sched").after(M.NoteMs, function() midi_in(0x80 + c, spec.note, 0) end).keep = true
 		elseif pressed(msg) then
 			-- the velocity: a float's (0-1), an int's above 1 (an int 1
 			-- or true: a button's press, the spec's velocity)
 			local t, v = sub(msg.types, 1, 1), msg.args[1]
 			local vel = spec.velocity or 100
 			if t == "f" or t == "d" or (t == "i" and v > 1) then vel = mval(msg, 1, 127) end
+			if not vel then return end	-- (NaN: not a velocity)
 			if vel < 1 then vel = 1 end
 			midi_in(0x90 + c, spec.note, vel)
 		else

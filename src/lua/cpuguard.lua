@@ -196,6 +196,7 @@ function M.start(cfg)
 	-- No clock to watch (QEMU): its chunk times say nothing of a Pi's
 	if N.md_cpu_clock(1) == 0 then return end
 	task = sched.every(M.Period, function() M.step(M.sense()) end)
+	task.keep = true		-- (through a System Reset)
 end
 
 function M.stop()

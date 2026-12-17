@@ -177,9 +177,12 @@ end
 -- release: hooks.on_release)
 local release = hooks.release
 
+local undo = {}		-- name -> the error that undoes it at M.poll (see M.load)
+
 function M.unload(name)
 	local s = loaded[name]
 	if not s then return nil, "not loaded: " .. tostring(name) end
+	undo[name] = nil		-- (a failure of this version: not of the next)
 	if s.exports and type(s.exports.unload) == "function" then
 		local ok, err = xpcall(s.exports.unload, debug.traceback)
 		if not ok then
@@ -274,7 +277,6 @@ end
 
 -- A handler or task of a script failed (hooks.failed): a replacement
 -- loaded less than M.Probation s ago is undone at the next M.poll
-local undo = {}
 hooks.failed = function(owner, err)
 	local s = loaded[owner]
 	if s and s.previous and clock() - s.since < M.Probation * 1e6 then
@@ -388,6 +390,8 @@ function M.delete(name)
 	os.remove(bak_of(name))
 	local a = os.remove(path_of(name))
 	local b = os.remove(M.LibraryDir .. "/" .. name .. ".lua")
+	os.remove(path_of(name) .. datafile.Old)	-- (never put back: datafile.recover)
+	os.remove(M.LibraryDir .. "/" .. name .. ".lua" .. datafile.Old)
 	return (a or b) and true or nil
 end
 
@@ -718,11 +722,13 @@ end
 function M.reset()
 	undo = {}
 	for name in pairs(needed) do needed[name] = nil end
-	outgoing = nil
+	outgoing, transfer = nil, nil
 	if #order == 0 and not M.boot_loads then return end
 	for i = #order, 1, -1 do M.unload(order[i]) end
 	local count = M.boot_loads and M.load_all() or 0
 	log("reset: the scripts as at boot (%d loaded)", count)
+	-- the performance's own (its load_scripts), and its data for them
+	require("fault").call("performance scripts", require("performance").scripts_again)
 end
 
 return M

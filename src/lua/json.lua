@@ -39,7 +39,9 @@ local function scalar(v)
 	if t == "number" then
 		if v ~= v or v == math.huge or v == -math.huge then return "null" end
 		if v % 1 == 0 and math.abs(v) < 2^53 then return ("%d"):format(v) end
-		return ("%.14g"):format(v)
+		local text = ("%.14g"):format(v)	-- (short, if it reads back the same)
+		if tonumber(text) ~= v then text = ("%.17g"):format(v) end
+		return text
 	end
 	if t == "string" then
 		return '"' .. v:gsub('[%c"\\]', function(c)

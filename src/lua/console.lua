@@ -23,6 +23,12 @@ M.DefaultMIDIDevice = "umidi1"	-- inject's device when none is named
 local readbuf = ffi.new("uint8_t[256]")
 local partial = ""		-- received text without a line end yet
 local pending = {}		-- lines waiting to run
+local depths = {}		-- [line] = how deep in run files it is (nil: typed)
+local depth = 0			-- the running command's
+M.MaxDepth = 16			-- run files in run files (one that runs itself stops)
+M.MaxCount = 1000		-- menu EVENT COUNT's largest count
+M.MaxLine = 4096		-- the longest line kept
+M.MaxWait = 86400000	-- wait's longest, ms (a day)
 local resume_at = 0		-- clock (us) before which nothing runs ("wait")
 
 local clock_us = require("sched").now	-- (md_clock_us() wraps)
@@ -33,9 +39,15 @@ local log = require("util").logger()
 -- for scripts started with "run", so they run before what follows them
 local function queue(lines, at_front)
 	if at_front then
-		for i = #lines, 1, -1 do table.insert(pending, 1, lines[i]) end
+		for i = #lines, 1, -1 do
+			table.insert(pending, 1, lines[i])
+			table.insert(depths, 1, depth + 1)
+		end
 	else
-		for i = 1, #lines do pending[#pending + 1] = lines[i] end
+		for i = 1, #lines do
+			pending[#pending + 1] = lines[i]
+			depths[#pending] = false
+		end
 	end
 end
 
@@ -89,6 +101,7 @@ local function lua_value(text, name)
 	local chunk, err = loadstring("return " .. text, "=" .. name)
 	if not chunk then return nil, err end
 	setfenv(chunk, {})
+	jit.off(chunk, true)		-- (interpreted: the watchdog can stop a loop)
 	local ok, v = pcall(chunk)
 	if not ok then return nil, v end
 	return v
@@ -172,7 +185,9 @@ end, "FILE [DEVICE]", "inject the SysEx messages of a .syx file (relative to con
 
 commands.wait = { function(args)
 	local ms = tonumber(args[1])
-	if not ms then return nil, Usage end
+	if not ms or ms ~= ms or ms < 0 or ms > M.MaxWait then
+		return nil, ("usage: wait MS (0 to %d)"):format(M.MaxWait)
+	end
 	resume_at = clock_us() + ms * 1000
 end, "MS", "wait before running the next command" }
 
@@ -327,7 +342,11 @@ commands.menu = { function(args, rest)
 		table.sort(names)
 		return nil, "usage: menu EVENT [COUNT] | goto [/]NAME/NAME...; events: " .. table.concat(names, " ")
 	end
-	for _ = 1, tonumber(args[2]) or 1 do
+	local count = tonumber(args[2]) or 1
+	if count ~= count or count < 0 or count > M.MaxCount then
+		return nil, ("menu: COUNT is 0 to %d"):format(M.MaxCount)
+	end
+	for _ = 1, count do
 		native.md_watchdog_kick()	-- each event timed on its own (a bank
 		menu.event(e)			-- is read when first shown)
 	end
@@ -548,6 +567,9 @@ end, "", "the hook points in use and their handlers" }
 
 commands.run = { function(args)
 	if not args[1] then return nil, Usage end
+	if depth >= M.MaxDepth then
+		return nil, ("run: %d files deep (one runs itself?): %s not run"):format(depth, args[1])
+	end
 	local lines, err = read_script(args[1])
 	if not lines then return nil, err end
 	queue(lines, true)
@@ -638,7 +660,7 @@ end
 -- C++, for the new Lua state's console
 function M.before_reset()
 	local text = table.concat(pending, "\n") .. (pending[1] and "\n" or "") .. partial
-	pending, partial = {}, ""
+	pending, depths, partial = {}, {}, ""
 	native.md_con_unread(text, #text)
 end
 
@@ -653,12 +675,18 @@ function M.poll()
 			done = after
 		end
 		partial = text:sub(done)
+		if #partial > M.MaxLine then		-- (bytes with no end of line: noise on the port)
+			log("console: a line of over %d characters dropped", M.MaxLine)
+			partial = ""
+		end
 		queue(lines)
 	end
 
 	while pending[1] and clock_us() >= resume_at do
 		native.md_watchdog_kick()	-- each command is timed on its own
+		depth = table.remove(depths, 1) or 0
 		M.execute(table.remove(pending, 1))
+		depth = 0
 		-- a load or import is applied over the next passes: the rest waits
 		-- for it (main.lua holds back the console while it is busy)
 		local performance = package.loaded.performance

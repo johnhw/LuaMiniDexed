@@ -44,7 +44,7 @@ every module. Load one with `local synth = require "synth"`.
 | Function | Does |
 |---|---|
 | `hooks.on(point, fn [, { order, name }])` | Adds a handler; lower `order` runs first (default 0) |
-| `hooks.off(point, fn_or_name)` | Removes one |
+| `hooks.off(point, fn_or_name)` | Removes one (by name: from a script, only its own) |
 | `hooks.run(point, ...)`, `hooks.point(name)` | Runs, or declares, a point of your own |
 
 Points: `midi.in`, `midi.note_on`, `midi.note_off`, `midi.cc`,
@@ -63,7 +63,7 @@ Points: `midi.in`, `midi.note_on`, `midi.note_off`, `midi.cc`,
 | `sched.after(ms, fn, ...)` | Runs `fn(...)` once, later |
 | `sched.every(ms, fn, ...)` | Runs it every `ms` until it returns `false` |
 | `sched.at(us, fn, ...)`, `sched.now()` | At a time; the time in µs since boot |
-| `sched.cancel(task)` | Cancels one (or `task:cancel()`) |
+| `sched.cancel(task)` | Cancels one (or `task:cancel()`); `task.keep = true`: a System Reset leaves it |
 | `tempo.every(beats, fn, ...)` | `fn(beat, ...)` on every multiple of `beats` (1/4: sixteenths) |
 | `tempo.at(beat, fn, ...)`, `tempo.after(beats, fn, ...)` | Once |
 | `tempo.beat()`, `tempo.bpm()`, `tempo.set_bpm(bpm)` | Where the beat is; the tempo |

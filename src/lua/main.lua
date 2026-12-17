@@ -187,14 +187,14 @@ M.boot = {
 			if started then return end
 			if native.md_usb_started() == 0 then
 				native.md_usb_start()		-- after this tick
-				sched.after(1, start)
-				return
+				sched.after(1, start).keep = true	-- (each of MiniDexed's own tasks
+				return					-- is kept through a System Reset)
 			end
 			started = true
 			net.start(cfg)
 		end
 		hooks.on("performance.applied", start)
-		sched.after(M.NetworkDelay, start)
+		sched.after(M.NetworkDelay, start).keep = true
 	end },
 	{ "console", function()
 		console.start()
@@ -213,7 +213,7 @@ M.boot = {
 		-- M.ProblemDelay ms), the log is written to the card
 		-- (logging.File) and the display says how many, and the first
 		local shown, show = false, nil
-		local function applied() sched.after(M.ProblemWait, show) end
+		local function applied() sched.after(M.ProblemWait, show).keep = true end
 		show = function()
 			if shown then return end
 			shown = true
@@ -223,7 +223,7 @@ M.boot = {
 			menu.show_problems()
 		end
 		hooks.on("performance.applied", applied)
-		sched.after(M.ProblemDelay, show)
+		sched.after(M.ProblemDelay, show).keep = true
 	end },
 	{ "profile", function(cfg)	-- debug.profile: the longest audio chunk
 		if cfg.debug.profile then
@@ -231,7 +231,7 @@ M.boot = {
 			sched.every(1000, function()
 				print(("GetChunk: Maximum duration was %dus"):format(
 					native.md_audio_chunk_max(0)))
-			end)
+			end).keep = true
 		end
 	end },
 }

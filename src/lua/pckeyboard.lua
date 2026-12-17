@@ -71,12 +71,22 @@ function M.new(emit)
 		return false
 	end
 
+	-- [code] = { channel, note } of a key's note on: its note off goes
+	-- there, even if M.Keys or M.Channel changed while it was held
+	local playing = {}
 	local function note(status, code, velocity)
-		local n = M.Keys[code]
-		if n then
-			msg[0], msg[1], msg[2] = status + M.Channel - 1, n, velocity
-			emit(msg, 3)
+		local p = playing[code]
+		if status == 0x80 then
+			playing[code] = nil
+			if not p then return end
+		else
+			local n = M.Keys[code]
+			if not n then return end
+			p = { M.Channel, n }
+			playing[code] = p
 		end
+		msg[0], msg[1], msg[2] = status + p[1] - 1, p[2], velocity
+		emit(msg, 3)
 	end
 
 	return function(report, n)
