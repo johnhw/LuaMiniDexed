@@ -44,11 +44,14 @@
 	#unsaved { color: var(--bad); font-weight: 700; }
 	#keys { color: var(--ink-dim); align-self: center; white-space: nowrap; }
 	#sound.on { background: var(--slider-fill); }
-	.tools { margin-left: auto; display: flex; gap: var(--gap); }
-	#panic { margin-left: auto; flex: none; font-weight: 700; border: 2px solid var(--ink); background: var(--panel); }
+	.hrow { flex-basis: 100%; display: flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; }
+	.hrow .grp { display: flex; gap: var(--gap); align-items: center; }
+	.hrow .right { margin-left: auto; }
+	.hrow select#perf { width: 200px; }
+	.hrow select#midiroute { width: 150px; }
+	#panic { flex: none; font-weight: 700; border: 2px solid var(--ink); background: var(--panel); }
 	#panic:hover { background: var(--slider-hover); }
 	#panic:focus-visible { outline: 1.5px solid var(--focus); outline-offset: 2px; }
-	#panic + .tools { margin-left: 0; flex-basis: 100%; justify-content: flex-end; }
 	#play { display: flex; gap: var(--gap); }
 	#play .slider { width: 104px; }
 	button {
@@ -64,9 +67,6 @@
 	button:hover { background: var(--slider-hover); }
 	button:disabled { color: var(--ink-dim); cursor: default; }
 
-	.midibar { flex-basis: 100%; display: flex; gap: var(--gap); align-items: center; flex-wrap: wrap; }
-	.midibar select { width: 150px; }
-	.midibar .sep { width: 10px; }
 	#midiname, #miditime { color: var(--ink-dim); white-space: nowrap; }
 	#midiname { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 	#midiin.on, #midiloop.on, #midiplay.on { background: var(--slider-fill); }
@@ -91,8 +91,6 @@
 	.tablabel .voice { font-size: 10px; font-weight: 700; color: var(--ink); white-space: pre; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
 	.tablabel.perf { align-self: stretch; display: flex; align-items: center; font-weight: 700; }
 	.tablabel.silent .top span:first-child, .tablabel.silent .voice { text-decoration: line-through; opacity: 0.55; }
-	.perfbar { display: flex; gap: var(--gap); align-items: center; flex-wrap: wrap; flex: 1 1 0; min-width: 0; }
-	.perfbar select { width: 200px; }
 	#perfname {
 		width: 170px;
 		height: var(--slider-height);
@@ -132,38 +130,49 @@
 <body>
 <header>
 	<h1>LuaMiniDexed Patch Editor</h1>
-	<div class="perfbar">
+	<!-- the performance and its edits; All notes off at the right -->
+	<div class="hrow">
+		<span class="grp">
 		<select id="perf" class="pick" aria-label="Performance" title="The performance: pick another (this one is kept)"></select>
 		<input id="perfname" aria-label="Performance name" title="The performance's name" spellcheck="false" maxlength="40">
 		<button id="perfforget" class="forget">×</button>
 		<button id="perfimport" title="A performance file (JSON), in place of this one (kept)">Import…</button>
 		<button id="perfexport" title="This performance, as a performance file (JSON)">Export…</button>
 		<button id="bankexport" title="The TGs' voices, as a DX7 bank (.syx; INIT VOICE for the rest)">Export bank…</button>
-	</div>
-	<span id="status"></span>
-	<span id="unsaved" role="alert" hidden></span>
-	<button id="panic" title="Every note off, the pedals, wheels and bend at rest, and the MIDI file stopped (Esc)">All notes off</button>
-	<div class="tools">
-		<span id="keys" title="The PC keyboard plays two octaves: Z to / and Q to ] the white keys, the rows above them the black; Left, Right octave; Down, Up velocity; Space sustain; Shift+Left, Shift+Right pitch bend; Shift+Down, Shift+Up mod wheel; Esc all notes off"></span>
-		<div id="play"></div>
-		<button id="sound" title="Start the sound (a browser starts it after a click or a key)">Sound off</button>
+		</span>
+		<span class="grp">
 		<button id="undo" title="Ctrl+Z">Undo</button>
 		<button id="redo" title="Ctrl+Shift+Z or Ctrl+Y">Redo</button>
 		<button id="reset" title="Back to the demo performance">Reset</button>
+		</span>
+		<span id="status"></span>
+		<span id="unsaved" role="alert" hidden></span>
+		<span class="grp right">
 		<button id="theme">Dark</button>
+		<button id="panic" title="Every note off, the pedals, wheels and bend at rest, and the MIDI file stopped (Esc)">All notes off</button>
+		</span>
 	</div>
-	<div class="midibar">
+	<!-- playing: the sound, MIDI in, the MIDI file, the PC keyboard and its controls -->
+	<div class="hrow">
+		<button id="sound" title="Start the sound (a browser starts it after a click or a key)">Sound off</button>
+		<span class="grp">
 		<button id="midiin" title="Play from the computer's MIDI devices (every input; the browser asks first)">MIDI in: off</button>
 		<select id="midiroute" class="pick" aria-label="Where MIDI goes" title="Where MIDI in and the MIDI file play: by their MIDI channel, as on the Pi; or every channel to the TG shown, as the PC keyboard">
 			<option value="channel">By channel</option>
 			<option value="shown">To the TG shown</option>
 		</select>
-		<span class="sep"></span>
+		</span>
+		<span class="grp">
 		<button id="midifile" title="A MIDI file (.mid, type 0 or 1) to play">MIDI file…</button>
 		<span id="midiname"></span>
 		<button id="midiplay" disabled title="Play the MIDI file from the start, or stop it">Play</button>
 		<button id="midiloop" title="Play the file round and round">Loop</button>
 		<span id="miditime"></span>
+		</span>
+		<span class="grp right">
+		<span id="keys" title="The PC keyboard plays two octaves: Z to / and Q to ] the white keys, the rows above them the black; Left, Right octave; Down, Up velocity; Space sustain; Shift+Left, Shift+Right pitch bend; Shift+Down, Shift+Up mod wheel; Esc all notes off"></span>
+		<div id="play"></div>
+		</span>
 	</div>
 </header>
 <nav id="tabs" role="tablist"></nav>

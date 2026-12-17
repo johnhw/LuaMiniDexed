@@ -34,12 +34,14 @@ history aside, between visits.
 
 ## The page
 
-- **The header:** the performance (pick, name, import, export) and, at
-  the right, **All notes off**, which silences everything (also Esc). Under
-  them the keyboard's range, the master volume, the mod wheel and the pitch
-  bend, and the buttons **Sound**, **Undo**, **Redo**, **Reset** and
-  **Dark**/**Light** (the colours). Under them, **MIDI in** and the
-  MIDI file player (see [MIDI in and MIDI files](#midi-in-and-midi-files)).
+- **The header,** in two rows:
+  - **Editing:** the performance (pick, name, import, export), **Undo**,
+    **Redo** and **Reset**; at the right, **Dark**/**Light** (the colours)
+    and **All notes off**, which silences everything (also Esc).
+  - **Playing:** **Sound**, **MIDI in** and where MIDI goes, the MIDI file
+    player (see [MIDI in and MIDI files](#midi-in-and-midi-files)); at the
+    right, the PC keyboard's range, the master volume, the mod wheel and
+    the pitch bend.
 - **The tabs:** one for each TG (TG 1 to TG 8), then **Performance**, then
   **Help** (this page). A TG's tab shows the name of its voice. Alt+1 to
   Alt+8 open a TG's tab, Alt+0 the Performance tab.
