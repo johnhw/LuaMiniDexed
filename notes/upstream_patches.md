@@ -1,0 +1,298 @@
+# Changes to upstream sources
+
+MiniDexed builds three projects it does not own: Circle (bare-metal Raspberry Pi
+support, through circle-stdlib), Synth_Dexed (the DX7 sound engine) and LuaJIT. Their
+code is never edited in place. Each change is a diff in `src/patches/`, applied at build
+time to the submodule's checkout. This note lists every diff: what it changes, why it was
+needed, and what it was checked with.
+
+The submodules are pinned:
+
+- circle-stdlib: v17.2, with Circle at b42d060 (`submod.sh`);
+- Synth_Dexed: a02b5c0;
+- LuaJIT: b82d612 (2.1).
+
+A diff is written against that tree. Moving a pin means checking that every diff still
+applies and still does what it says.
+
+## Summary
+
+| Diff | Project | Lines | What it gives | Why |
+|---|---|---|---|---|
+| `luajit-baremetal.diff` | LuaJIT | 82 | executable memory supplied by the kernel | the JIT and FFI callbacks need memory they can run code from, and there is no OS to ask |
+| `circle-emmc-poll.diff` | Circle | 13 | the SD card polled every 10 ms while it starts | boot time: Circle waited 500 ms a poll |
+| `circle-tcp-ack.diff` | Circle | 20 | a 1-byte ACK counted as data | FTP downloads whose last segment was 1 byte never finished |
+| `circle-i2c-timeout.diff` | Circle | 228 | a time limit on every I2C wait | a stuck bus hung the main loop until the hardware watchdog reset the Pi |
+| `synth-dexed-tuning.diff` | Synth_Dexed | 150 | a tuning table per instance | microtuning (Scala, MIDI Tuning Standard) |
+| `synth-dexed-voices.diff` | Synth_Dexed | 125 | a better choice of voice for a new note; a fixed steal | a new note cut off a release still sounding while a silent voice was free; the steal's clock wrapped every 72 minutes |
+| `synth-dexed-notes.diff` | Synth_Dexed | 165 | a gain and a pitch offset per note | per-note expression (MPE, poly aftertouch, drift) |
+| `synth-dexed-curves.diff` | Synth_Dexed | 67 | a response table per controller | response curves for the mod wheel, foot, breath and aftertouch |
+| `synth-dexed-waves.diff` | Synth_Dexed | 1657 | an extension of each operator | operator waves and the TX81Z's operator features |
+| `WM8960.diff` | Circle | 182 | (not applied) | upstream MiniDexed's, left over: see the last section |
+
+## How they are applied
+
+- **Circle:** `build.sh` and `qemu/build.sh` apply every `src/patches/circle-*.diff` to
+  `circle-stdlib/libs/circle` before circle-stdlib is built. Each is applied once: a diff
+  that already reverses cleanly (`git apply -R --check`) is skipped. In `qemu/build.sh`,
+  a changed Circle diff needs `--full` to take effect.
+- **Synth_Dexed:** `src/Synth_Dexed.mk` runs `src/patches/apply-synth-dexed.sh` when make
+  starts, before anything that includes `dexed.h` is compiled. The order is tuning,
+  voices, notes, curves, waves.
+  - The diffs stack: each is against the tree with the ones before it applied, so they
+    are applied as a set.
+  - A stamp in the submodule's git directory records the set applied. When any diff
+    changes, the submodule's tracked files are reset and all of them are applied again.
+  - **Local edits to Synth_Dexed are lost then.** Make a change in the submodule, then
+    regenerate the diff it belongs to (`git diff` in the submodule, less the diffs
+    before it).
+  - The patch editor's WebAssembly build (`patch_editor/wasm/build.sh`) applies the
+    same diffs the same way, so the browser plays the same engine.
+- **LuaJIT:** `src/LuaJIT.mk` applies the diff before building the static library, and
+  rebuilds when the diff changes.
+
+## LuaJIT
+
+### `luajit-baremetal.diff`: executable memory from the kernel
+
+**What:** a new build option, `LUAJIT_MCODE_EXTERNAL`. With it, the JIT's machine code
+and the FFI's callback trampolines come from `lj_mcode_ext_alloc` and
+`lj_mcode_ext_free`, which the embedding program supplies. Memory protection is never
+changed, which is why the option requires `LUAJIT_SECURITY_MCODE=0`.
+
+**Why:** LuaJIT asks the OS for memory it can write code into and then run (`mmap` and
+`mprotect`). Bare metal has no OS. Without this, there would be no JIT, and no FFI
+callbacks, which Lua needs to receive calls from C. MiniDexed's `execmem.cpp` supplies a
+2 MB pool, and clears the never-execute bit (PXN) on its pages in the AArch64 page
+tables.
+
+**Limits:**
+
+- 32-bit builds (Pi 1 and 2) run the interpreter only (`LUAJIT_DISABLE_JIT`).
+  `execmem.cpp` handles AArch64 page tables only, and `__clear_cache()` does nothing on
+  bare-metal `arm-none-eabi`.
+- The pool is readable, writable and executable at once. There is no W^X protection.
+
+`src/LuaJIT.mk` lists the other bare-metal settings: `USE_SYSMALLOC`, `NO_UNWIND` and
+`SECURITY_PRNG=0`. Those are build options, not changes to the code.
+
+**Checked by:** the boot self test, which makes an FFI call and a callback and runs a JIT
+trace; and `test jit`.
+
+## Circle
+
+Two build options also change how Circle behaves, without a diff (`build.sh`; they must
+match `qemu/build.sh`):
+
+- **`NO_CALIBRATE_DELAY`:** Circle's delay-loop calibration took 0.27 s at every boot. It
+  only logs a "SpeedFactor", and its loop is used only by `nsDelay`, which nothing here
+  calls.
+- **`NO_BUSY_WAIT`:** the SD card and USB drivers yield while a transfer completes,
+  instead of spinning. An FTP upload or a card save used to stall the main loop. During
+  a 5 MB upload on a Pi 4, with notes playing:
+
+  | Measure | Before | After |
+  |---|---|---|
+  | Longest gap in the main loop | 1.56 s | 286 µs |
+  | Gaps over 5 ms | 162 | none |
+  | Latest note | 6 ms late | 163 µs late |
+
+  FatFs's lock becomes a scheduler mutex. All of MiniDexed's file and USB work runs in
+  tasks on core 0 for this reason.
+
+### `circle-emmc-poll.diff`: the SD card polled every 10 ms
+
+**What:** while the card is still busy starting (ACMD41), Circle's SD driver waits
+10 ms between polls instead of 500 ms. This matches what Linux does.
+
+**Why:** boot time. Together with `NO_CALIBRATE_DELAY`, the kernel's own start-up before
+Lua went from 0.81 s to 0.05 s on a Pi 4. The start-up performance became ready at
+1.23 s after reset instead of 1.96 s.
+
+**Checked by:** boot marks (`SD:/bootmarks.txt`) on the Pi 4.
+
+### `circle-tcp-ack.diff`: a 1-byte ACK counted
+
+**What:** in the Established state, Circle took any ACK of exactly one byte to be the
+ACK of its SYN, and did not count it as data. Now it does so only for an ACK that really
+covers the SYN (`m_nSND_UNA == m_nISS`).
+
+**Why:** a download whose last segment was 1 byte never finished: over FTP, files of 1
+or 1461 bytes. This is a plain bug in Circle, and a candidate to report upstream.
+
+**Checked by:** FTP round trips of 0 to 1,000,003 bytes on a Pi 4, including 1459–1462,
+2920 and 2921, all identical.
+
+### `circle-i2c-timeout.diff`: I2C waits with a limit
+
+**What:** Circle's I2C master (Pi 1–4) waited for the controller's DONE flag with no
+limit. Every wait now has one: 20 ms, plus 20 bit times a byte at the clock set. A
+transfer that runs out of time is aborted and returns `I2C_MASTER_TIMEOUT`. For the next
+second, every transfer fails at once, so a stuck bus costs about 20 ms a second. Reads
+no longer write past the count asked for.
+
+**Why:** a device holding SCL low, or a short, stopped the main loop (menus, MIDI and
+Lua) until the hardware watchdog reset the Pi.
+
+- The Lua watchdog cannot stop C code, so it could not help.
+- A script that touched the bus at boot turned this into a reset loop.
+- I2C displays had always been exposed to it; scripts with I2C access made it easy to
+  reach.
+
+The sound, on cores 1–3, never waited.
+
+**Checked by:**
+
+- On a Pi 4, with SCL held low from Lua: the first read timed out after 20 ms, and the
+  next in 21 µs. A task reading the stuck bus every 5 ms left MIDI notes playing, with
+  the longest audio chunk at 180 µs.
+- QEMU has no I2C controller, so every transfer there times out, as on a stuck bus.
+  `test uiapi` checks that a read and a scan end in time.
+
+SPI needs no such limit, because its clock is the Pi's own: a device cannot stall it.
+This is a candidate to report upstream, reworded.
+
+## Synth_Dexed
+
+Every Synth_Dexed change follows the same rule: **with the feature unused, the original
+code runs, sample for sample.**
+
+- A DX7 voice renders exactly as before.
+- The cost of an unused feature is a pointer test or a branch per block, not per sample.
+- Every addition is marked `// MiniDexed:` in the code.
+
+### `synth-dexed-tuning.diff`: a tuning table per instance
+
+**What:**
+
+- `Controllers::tuning` points to 128 logfreqs, one per MIDI note, or is NULL for equal
+  temperament (the original `midinote_to_logfreq`). `Dexed::setTuning` sets it, and new
+  notes use it.
+- Each note keeps its own logfreq (`note_logfreq_`).
+- Glissando snaps to the table's notes, as the operator plays them, not to equal
+  temperament's.
+
+**Why:** Synth_Dexed computed pitch from a fixed equal temperament. Microtuning (Scala
+`.scl` and `.kbm` files, MIDI Tuning Standard dumps and single-note changes, a tune
+offset in cents) needs any pitch per key. The table belongs to the caller
+(`CMiniDexed` keeps one per TG) and must stay valid while it is set.
+
+**Checked by:** `test tuning` (33 checks), and `test hunt`'s tuning section for damaged
+`.kbm` files.
+
+### `synth-dexed-voices.diff`: which voice a new note takes
+
+**What:** in polyphonic mode, a new note now takes, among the voices whose key is up
+(and not held by sostenuto):
+
+1. a voice that has never played;
+2. otherwise, a released one (not sustained or held);
+3. otherwise, any.
+
+Within each group it takes the quietest, judged by the loudest of its carriers as last
+computed (`Dx7Note`). Ties go round robin from `currentNote`. When every key is down,
+the oldest note is stolen, as before.
+
+The steal itself is fixed. It recorded the key-press time on the wrong voice, and its
+clock was `millis()`, which wrapped every 72 minutes; it is now a key-press counter
+(`keyOrder`).
+
+**Why:** the original took the first voice from `currentNote` on whose key was up, even
+one still sounding its release while a silent voice was free, and cut that release
+short. When every voice was down, the steal judged age by `millis()`, so after 72
+minutes the oldest note could look the newest.
+
+**Checked by:** the QEMU suite's voice tests. The Pi 4 load test (32 TGs × 24 notes) was
+unchanged: 1986 µs against 1962 µs.
+
+### `synth-dexed-notes.diff`: a gain and a pitch offset per note
+
+**What:** `setNoteGain` and `setNotePitch` give the voices playing a key their own gain
+and pitch offset. The pitch offset is a logfreq; 1 << 24 is an octave. Both stay until
+the voice takes a new note.
+
+- The gain ramps over a 64-frame block, so a change does not click.
+- At a gain of 1 the original mix loop runs.
+- The pitch offset is added to the pitch modulation.
+
+**Why:** per-note expression, which the DX7 model has no place for:
+
+- MPE (each channel's bend and pressure on its own notes);
+- poly aftertouch swelling its own note (`expression.poly_pressure`);
+- scripted per-note bends and "analogue" drift.
+
+Lua reaches these through `md_note_gain` and `md_note_pitch`, which honour the TG's note
+limits and shift.
+
+**Checked by:** `test expression`. On the Pi 4 the load changed by at most 1–2%, within
+the noise.
+
+### `synth-dexed-curves.diff`: a response table per controller
+
+**What:** `setControllerCurve` gives the mod wheel, foot, breath or aftertouch a
+128-entry table. The table is applied to the controller's value before its range and
+mode, at controller refresh only, so it costs nothing per sample. NULL means the value
+is used as it comes. The caller keeps the table.
+
+**Why:** response curves per TG (soft, hard, S-curve, power, or the user's own points),
+so a controller can be made to suit a player or a pedal. Velocity curves need no patch:
+Lua applies them as each note starts.
+
+**Checked by:** `test response`, and the menu walk, which covers the Response submenu.
+
+### `synth-dexed-waves.diff`: the operator extension
+
+**What:** the largest change. Each operator gains an extension beyond the DX7 voice
+(`setOpExt`, `getOpExt`, `resetOpExt`; tables with `setOpTable`, modulation with
+`setOpAmountOffset`). It covers:
+
+- its **wave**: the TX81Z's W1–W8 in every engine (msfa, mki, opl). On msfa there are
+  also the harmonic blends (even, odd, rich), harmonic tables (series, resonance, or a
+  script's own) and band noise.
+- the **TX81Z's frequency system**: its ratio table, FINE and the fixed-frequency
+  ranges.
+- **EG shift**: an operator's envelope kept within its top 48, 24 or 12 dB.
+
+The render loop picks each operator's kernel once per block, so an operator on the
+sine runs the original kernel.
+
+**Why:** new timbres from the same FM engine, at little cost. `notes/waves.md` is the
+full design; the code cites its section numbers.
+
+The extension is kept beside the voice, not in it. DX7 voices, banks and SysEx are
+unchanged, and a voice using none of the extension renders exactly as the DX7 engine
+does, sample for sample.
+
+**History:** this was seven stacked diffs (ops, waves, tx81z, blends, tables, logwaves,
+noise). A fix to an early one meant regenerating every later one. They were merged into
+one diff made from the same trees, and the test hashes were unchanged by the merge.
+
+**Checked by:**
+
+- the in-kernel wave tests (`test waves`, `test wavetables`, `test opext`, `test
+  opstore`);
+- the host tests `waves`, `tx81z` and `logwaves` in `tests/host/`, which need the
+  Synth_Dexed submodule.
+
+## `WM8960.diff`: not applied
+
+This came from upstream MiniDexed in April 2022 (addbd45, "Add WM8960 support"), when
+Circle's WM8960 DAC support was only on its develop branch. Upstream stopped applying it
+in January 2023 (fcea41e), once Circle had that support itself; Circle at our pin has
+`wm8960soundcontroller.h`. No build script here applies it.
+
+`notes/design.md` still lists "WM8960 changes" among Circle's patches. Both that line
+and the file are candidates for removal.
+
+## Reporting upstream
+
+None of these has been offered upstream. Two are plain bug fixes that would apply to
+anyone's Circle:
+
+- the TCP ACK;
+- the I2C time limit. Its one-second hold-off may be a policy that suits MiniDexed only.
+
+The SD poll interval may be taken as a fix too, since Linux polls at 10 ms.
+
+The Synth_Dexed diffs are features built for this fork's design. The voice choice and
+the steal fix would be useful to Synth_Dexed on their own.
