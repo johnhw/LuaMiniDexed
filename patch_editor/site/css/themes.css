@@ -410,9 +410,12 @@
 [data-theme="soft"] .help th, [data-theme="soft"] .help td { border-color: rgba(61, 71, 87, 0.12); }
 
 /* ---------------------------------------------------------------------
-   DX7: the front panel of an 80s FM synth. Brown-black case, a band of
-   maroon, membrane switches in Yamaha green with white legends, values
-   on a red LED, names on a green LCD. The LED faces are DSEG (SIL OFL:
+   DX7: the front panel of the 1983 FM synth, flat as it was printed.
+   A black case; each group a strip of the dark brown-grey control
+   panel; membrane switches in flat turquoise, a few in the panel's
+   other colours (salmon, lavender, peach); legends in small white
+   capitals, notes in tan, groups ruled in blue; values on the red LED,
+   names on the grey-green LCD. The LED faces are DSEG (SIL OFL:
    fonts/DSEG-LICENSE.txt): digits and signs in 7 segments, letters,
    which 7 segments show badly, in 14. */
 @font-face {
@@ -431,173 +434,146 @@
 	--font-weight: 400;
 	--led: "DSEG7", "DSEG14", "Cascadia Mono", Consolas, monospace;
 
-	--dx-green: #3e9a80;
-	--dx-green-hi: #5cc0a2;
-	--dx-green-lo: #24604f;
-	--dx-maroon: #6e2433;
-	--dx-maroon-hi: #93354a;
+	--dx-case: #121010;		/* the case, above the controls */
+	--dx-strip: #2a2523;		/* the control panel */
+	--dx-strip-lo: #1d1917;		/* a slot in it */
+	--dx-turq: #2fbdb3;		/* the membrane switches */
+	--dx-turq-lo: #1f6e69;
+	--dx-salmon: #e0908c;		/* STORE */
+	--dx-lavender: #9a9ce6;		/* OPERATOR SELECT, EDIT/COMPARE */
+	--dx-peach: #d6a074;		/* FUNCTION */
+	--dx-tan: #c4a66a;		/* the legends under the switches */
+	--dx-blue: #7c8fe0;		/* the rules over a group of switches */
 	--dx-red: #ff3b24;
-	--dx-red-glow: rgba(255, 59, 36, 0.55);
-	--dx-lcd: #a8b87a;
-	--dx-lcd-ink: #1d2414;
-	--dx-legend: #e9e3d3;
+	--dx-red-glow: rgba(255, 59, 36, 0.5);
+	--dx-lcd: #a3ab95;
+	--dx-lcd-ink: #22261c;
+	--dx-legend: #f0ede6;
 
-	--page: #120f0d;
-	--panel: #1a1614;
+	--page: var(--dx-case);
+	--panel: var(--dx-strip);
 	--ink: var(--dx-legend);
-	--ink-dim: #8f877a;
-	--line: #3a332d;
-	--area-ground: #0f0c0b;
-	--area-line: #2c2622;
+	--ink-dim: #8e8781;
+	--line: #3b3532;
+	--area-ground: var(--dx-case);
+	--area-line: #2a2523;
 
-	--slider-ground: #0a0505;
-	--slider-hover: #120808;
-	--slider-fill: rgba(62, 154, 128, 0.42);
-	--slider-fill-drag: rgba(92, 192, 162, 0.45);
-	--slider-tick: rgba(233, 227, 211, 0.06);
-	--slider-zero: rgba(255, 59, 36, 0.6);
+	--slider-ground: var(--dx-strip-lo);
+	--slider-hover: #221d1b;
+	--slider-fill: #1f4542;
+	--slider-fill-drag: #275853;
+	--slider-tick: transparent;
+	--slider-zero: var(--dx-tan);
 	--slider-changed: var(--dx-red);
-	--slider-edit: #0a0505;
-	--focus: var(--dx-green-hi);
+	--slider-edit: #0e0b0a;
+	--focus: var(--dx-turq);
 	--bad: #ff5a4a;
 
-	--radius: 1px;
+	--radius: 0px;
 
-	--eg-ground: #070605;
-	--eg-line: rgba(233, 227, 211, 0.06);
-	--eg-zero: rgba(233, 227, 211, 0.3);
-	--eg-curve: var(--dx-green-hi);
-	--eg-area-top: rgba(92, 192, 162, 0.28);
-	--eg-area-bottom: rgba(62, 154, 128, 0.02);
-	--eg-held: rgba(92, 192, 162, 0.45);
-	--eg-handle: #070605;
+	--eg-ground: #0e0c0b;
+	--eg-line: rgba(240, 237, 230, 0.06);
+	--eg-zero: rgba(240, 237, 230, 0.3);
+	--eg-curve: var(--dx-legend);
+	--eg-area-top: rgba(47, 189, 179, 0.22);
+	--eg-area-bottom: rgba(47, 189, 179, 0.04);
+	--eg-held: rgba(196, 166, 106, 0.6);
+	--eg-handle: #0e0c0b;
 	--eg-handle-ink: var(--dx-legend);
-	--eg-handle-on: var(--dx-green);
-	--eg-handle-on-ink: #ffffff;
-	--eg-ruler: rgba(233, 227, 211, 0.22);
-	--eg-ruler-minor: rgba(233, 227, 211, 0.08);
+	--eg-handle-on: var(--dx-turq);
+	--eg-handle-on-ink: #0e0c0b;
+	--eg-ruler: rgba(196, 166, 106, 0.4);
+	--eg-ruler-minor: rgba(196, 166, 106, 0.14);
 }
-/* the case: a fine grain, the maroon band under the name */
-[data-theme="dx7"] {
-	background:
-		repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 3px),
-		linear-gradient(180deg, #1b1613, #0e0b0a) fixed;
-}
+/* the name: in the DX7 logo's striped outline letters */
 [data-theme="dx7"] header h1 {
-	font-weight: 700; font-style: italic; letter-spacing: 0.18em; text-transform: uppercase; font-size: 15px;
-	color: #ffffff; padding: 6px 24px 7px; margin: -14px -24px 2px; flex-basis: calc(100% + 48px);
-	background: linear-gradient(180deg, var(--dx-maroon-hi), var(--dx-maroon) 45%, #4f1824);
-	border-bottom: 3px solid #0a0807;
-	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+	font-size: 20px; font-weight: 800; font-style: italic; letter-spacing: 0.04em; text-transform: uppercase;
+	color: transparent; -webkit-text-stroke: 0.6px #d8d6d2;
+	background: repeating-linear-gradient(180deg, #d8d6d2 0 1px, transparent 1px 3px);
+	-webkit-background-clip: text; background-clip: text;
+	padding-bottom: 6px; border-bottom: 1px solid var(--line);
 }
-[data-theme="dx7"] .area { border: 1px solid var(--area-line); box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7); }
-/* each group a printed panel section: its legend white on a green bar */
-[data-theme="dx7"] .group {
-	background: linear-gradient(180deg, #1d1916, #161210);
-	border: 1px solid #3a332d; border-top: 0;
-	padding-top: 0;
-	box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
-}
-[data-theme="dx7"] .group .title {
-	margin: 0 -12px 9px; padding: 3px 8px 3px 10px; min-height: 18px;
-	background: linear-gradient(180deg, var(--dx-green-hi), var(--dx-green) 40%, var(--dx-green-lo));
-	box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
-}
-[data-theme="dx7"] .group h2 {
-	color: #ffffff; font-weight: 700; font-size: 9.5px; letter-spacing: 0.16em; text-transform: uppercase;
-	text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
-}
-[data-theme="dx7"] .group .title .slider { height: 18px; --slider-height: 18px; }
-[data-theme="dx7"] .heading { color: var(--dx-green-hi); text-transform: uppercase; letter-spacing: 0.12em; font-size: 8.5px; border-top-color: #3a332d; }
-/* the slider: a slot of smoked red perspex, the value lit in it */
-[data-theme="dx7"] .slider {
-	background: linear-gradient(180deg, #050202, #140707);
-	box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-[data-theme="dx7"] .slider:hover { background: linear-gradient(180deg, #0a0404, #1c0a0a); }
-[data-theme="dx7"] .slider .fill { border-right: 2px solid var(--dx-green-hi); }
-[data-theme="dx7"] .slider .label { color: var(--dx-legend); letter-spacing: 0.04em; }
+[data-theme="dx7"] .area { border: 0; padding: 0; background: transparent; }
+/* each group a strip of the control panel; its legend in white
+   capitals over a blue rule, as over the switches it names */
+[data-theme="dx7"] .group { background: var(--dx-strip); border: 0; border-top: 1px solid #3b3532; border-bottom: 1px solid #0a0808; }
+[data-theme="dx7"] .group .title { border-bottom: 1px solid var(--dx-blue); padding-bottom: 3px; }
+[data-theme="dx7"] .group h2 { color: var(--dx-legend); font-weight: 700; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; }
+[data-theme="dx7"] .heading { color: var(--dx-tan); text-transform: uppercase; letter-spacing: 0.1em; font-size: 8.5px; border-top-color: var(--dx-tan); }
+/* the slider: a dark slot, filled flat; the value on the LED */
+[data-theme="dx7"] .slider .fill { border-right: 2px solid var(--dx-turq); }
+[data-theme="dx7"] .slider .label { color: var(--dx-legend); }
 [data-theme="dx7"] .slider .value {
 	font-family: var(--led); font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dx-red);
-	text-shadow: 0 0 4px var(--dx-red-glow), 0 0 1px var(--dx-red);
+	text-shadow: 0 0 4px var(--dx-red-glow);
 }
 [data-theme="dx7"] .slider.choice .value::after { font-family: var(--font); color: rgba(255, 59, 36, 0.5); text-shadow: none; }
-[data-theme="dx7"] .slider .ticks { display: none; }
-[data-theme="dx7"] .slider.expand .cell { border-left-color: #2a1414; color: var(--ink-dim); }
-[data-theme="dx7"] .slider.expand .cell.on {
-	background: linear-gradient(180deg, var(--dx-green-hi), var(--dx-green)); color: #ffffff; font-weight: 700;
-	box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
-}
-[data-theme="dx7"] .slider.toggle .label { color: var(--dx-legend); }
-[data-theme="dx7"] .slider:focus-visible, [data-theme="dx7"] .slider.editing, [data-theme="dx7"] .slider.menuopen {
-	box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 0 1px var(--dx-green-hi);
-}
+[data-theme="dx7"] .slider.expand .cell { border-left-color: var(--dx-strip); color: var(--ink-dim); }
+[data-theme="dx7"] .slider.expand .cell.on { background: var(--dx-turq); color: #ffffff; font-weight: 700; }
 [data-theme="dx7"] .slider .edit { color: var(--dx-red); font-family: var(--led); }
-[data-theme="dx7"] .eg-sliders .slider.linked { box-shadow: 0 0 0 1px var(--dx-green-hi); }
-/* buttons: membrane switches, green, the legend printed on */
+[data-theme="dx7"] .eg-sliders .slider.linked { box-shadow: 0 0 0 1px var(--dx-turq); }
+/* buttons: flat membrane switches; Undo and Redo lavender (EDIT/
+   COMPARE), Reset peach (FUNCTION), All notes off salmon (STORE) */
 [data-theme="dx7"] button, [data-theme="dx7"] button.forget {
-	background: linear-gradient(180deg, var(--dx-green-hi), var(--dx-green) 35%, var(--dx-green-lo));
-	color: #ffffff; border: 1px solid #0b0807; border-radius: 2px;
-	font-size: 9px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
-	text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
-	box-shadow: 0 2px 0 #050403, inset 0 1px 0 rgba(255, 255, 255, 0.25);
+	background: var(--dx-turq); color: #ffffff; border: 0; border-radius: 0;
+	font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
 }
-[data-theme="dx7"] button:hover:not(:disabled) { filter: brightness(1.12); }
-[data-theme="dx7"] button:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #050403, inset 0 1px 2px rgba(0, 0, 0, 0.4); }
-[data-theme="dx7"] button:disabled { background: #2a2622; color: #615a50; text-shadow: none; }
-/* on: a red LED lit above the legend */
+[data-theme="dx7"] button:hover:not(:disabled) { filter: brightness(1.1); }
+[data-theme="dx7"] button:active:not(:disabled) { filter: brightness(0.85); }
+[data-theme="dx7"] button:disabled { background: #3b3532; color: #6e6660; }
+[data-theme="dx7"] #undo:not(:disabled), [data-theme="dx7"] #redo:not(:disabled) { background: var(--dx-lavender); }
+[data-theme="dx7"] #reset { background: var(--dx-peach); }
+[data-theme="dx7"] #panic { background: var(--dx-salmon); color: #ffffff; }
+/* on: a red LED by the legend */
 [data-theme="dx7"] #sound, [data-theme="dx7"] #midiin, [data-theme="dx7"] #midiloop, [data-theme="dx7"] #midiplay { position: relative; padding-left: 16px; }
 [data-theme="dx7"] #sound::before, [data-theme="dx7"] #midiin::before, [data-theme="dx7"] #midiloop::before, [data-theme="dx7"] #midiplay::before {
-	content: ""; position: absolute; left: 6px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
-	background: #3a0f0a; box-shadow: inset 0 0 1px #000;
+	content: ""; position: absolute; left: 6px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px;
+	background: #5a1a12;
 }
 [data-theme="dx7"] #sound.on::before, [data-theme="dx7"] #midiin.on::before, [data-theme="dx7"] #midiloop.on::before, [data-theme="dx7"] #midiplay.on::before {
-	background: var(--dx-red); box-shadow: 0 0 5px var(--dx-red), 0 0 2px #ffd0c0;
+	background: var(--dx-red); box-shadow: 0 0 5px var(--dx-red);
 }
-[data-theme="dx7"] #panic { background: linear-gradient(180deg, var(--dx-maroon-hi), var(--dx-maroon) 40%, #4f1824); }
-/* the performance and its name: the LCD */
+/* the performance and its name: the LCD, in its window */
 [data-theme="dx7"] header select.pick, [data-theme="dx7"] #perfname {
-	background: linear-gradient(180deg, #b6c688, var(--dx-lcd)); color: var(--dx-lcd-ink);
-	border: 2px solid #0b0807; border-radius: 1px;
+	background-color: var(--dx-lcd); color: var(--dx-lcd-ink);
+	border: 2px solid #0a0808; outline: 1px solid #3b3532; border-radius: 0;
 	font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Lucida Console", ui-monospace, monospace; font-size: 11px;
-	box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
 }
-[data-theme="dx7"] .patch select, [data-theme="dx7"] .field input {
-	background: #0a0505; color: var(--dx-legend); border: 1px solid #3a332d; border-radius: 1px;
-}
-[data-theme="dx7"] #status { color: var(--dx-green-hi); }
-[data-theme="dx7"] .menu { background: #15110f; border: 1px solid var(--dx-green-lo); border-radius: 1px; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.7); }
-[data-theme="dx7"] .menu li.hi { background: var(--dx-green-lo); color: #ffffff; }
+[data-theme="dx7"] .patch select, [data-theme="dx7"] .field input { background: var(--dx-strip-lo); color: var(--dx-legend); border: 1px solid #3b3532; border-radius: 0; }
+[data-theme="dx7"] #status { color: var(--dx-tan); }
+[data-theme="dx7"] .menu { background: var(--dx-strip); border: 1px solid #0a0808; border-radius: 0; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.7); }
+[data-theme="dx7"] .menu li.hi { background: var(--dx-turq); color: #ffffff; }
 [data-theme="dx7"] .menu li.on { color: var(--dx-red); }
-/* the tabs: the row of numbered switches; the open one lit */
-[data-theme="dx7"] nav { border-bottom: 2px solid var(--dx-green-lo); }
-[data-theme="dx7"] .tablabel {
-	background: linear-gradient(180deg, #2a2420, #1a1614); border-color: #3a332d; border-radius: 2px 2px 0 0;
-}
-[data-theme="dx7"] .tablabel .top { color: var(--ink-dim); }
-[data-theme="dx7"] .tablabel .voice { color: var(--dx-legend); font-weight: 700; letter-spacing: 0.06em; }
-[data-theme="dx7"] .tablabel.on { background: linear-gradient(180deg, var(--dx-green-hi), var(--dx-green) 45%, var(--dx-green-lo)); border-color: var(--dx-green-lo); }
-[data-theme="dx7"] .tablabel.on .top, [data-theme="dx7"] .tablabel.on .voice { color: #ffffff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
-[data-theme="dx7"] .tablabel.perf { font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; font-size: 9px; }
-[data-theme="dx7"] .ms button { background: #0a0505; color: var(--ink-dim); border-color: #3a332d; box-shadow: none; text-shadow: none; }
-[data-theme="dx7"] .ms button.lit { background: var(--dx-red); color: #ffffff; border-color: var(--dx-red); box-shadow: 0 0 6px var(--dx-red-glow); }
-[data-theme="dx7"] .tgbar .title { color: var(--dx-green-hi); letter-spacing: 0.12em; text-transform: uppercase; font-weight: 700; }
-/* the envelopes and the algorithm: as printed on the panel, white on black */
-[data-theme="dx7"] .eg-graph { border: 1px solid #3a332d; border-radius: 1px; box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.9); }
+/* the tabs: a row of switches; the open one lit */
+[data-theme="dx7"] nav { border-bottom: 1px solid var(--dx-blue); }
+[data-theme="dx7"] .tablabel { background: var(--dx-strip); border: 0; border-radius: 0; margin-right: 2px; }
+[data-theme="dx7"] .tablabel .top { color: var(--dx-tan); }
+[data-theme="dx7"] .tablabel .voice { color: var(--dx-legend); font-weight: 700; letter-spacing: 0.04em; }
+[data-theme="dx7"] .tablabel.on { background: var(--dx-turq); }
+[data-theme="dx7"] .tablabel.on .top, [data-theme="dx7"] .tablabel.on .voice { color: #ffffff; }
+[data-theme="dx7"] .tablabel.perf { font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; font-size: 9px; }
+[data-theme="dx7"] .ms button { background: var(--dx-strip-lo); color: var(--ink-dim); }
+[data-theme="dx7"] .tablabel.on .ms button { background: var(--dx-turq-lo); color: #ffffff; }
+[data-theme="dx7"] .ms button.lit, [data-theme="dx7"] .tablabel.on .ms button.lit { background: var(--dx-red); color: #ffffff; }
+[data-theme="dx7"] .tgbar .title { color: var(--dx-legend); letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; }
+/* the envelopes and the algorithm: printed in white on the black case */
+[data-theme="dx7"] .eg-graph { border: 1px solid #3b3532; border-radius: 0; }
 [data-theme="dx7"] .eg-area { fill: var(--eg-shade); }
-[data-theme="dx7"] .eg-curve { stroke-width: 1.75; }
-[data-theme="dx7"] .eg-handle circle { stroke: var(--dx-green-hi); stroke-width: 1.25; }
+[data-theme="dx7"] .eg-curve { stroke-width: 1.25; stroke-linejoin: miter; }
+[data-theme="dx7"] .eg-handle circle { stroke: var(--dx-legend); stroke-width: 1; }
 [data-theme="dx7"] .eg-handle text { font-weight: 700; }
-[data-theme="dx7"] .algorithm .links path { stroke: #cfc8b6; }
-[data-theme="dx7"] .algorithm .links path.out { stroke: var(--dx-green-hi); }
-[data-theme="dx7"] .algorithm .op rect { rx: 0; fill: #0f0c0b; stroke: #e9e3d3; }
-[data-theme="dx7"] .algorithm .op.carrier rect { fill: var(--dx-green); stroke: var(--dx-green-hi); }
+[data-theme="dx7"] .algorithm .links path { stroke: var(--dx-legend); }
+[data-theme="dx7"] .algorithm .links path.out { stroke: var(--dx-legend); }
+[data-theme="dx7"] .algorithm .op rect { rx: 0; fill: #0e0c0b; stroke: var(--dx-legend); }
+[data-theme="dx7"] .algorithm .op.carrier rect { fill: var(--dx-turq); stroke: var(--dx-turq); }
 [data-theme="dx7"] .algorithm .op text { fill: var(--dx-legend); font-weight: 700; }
 [data-theme="dx7"] .algorithm .op.carrier text { fill: #ffffff; }
-[data-theme="dx7"] .help h1, [data-theme="dx7"] .help h2 { color: var(--dx-green-hi); letter-spacing: 0.06em; }
-[data-theme="dx7"] .help a { color: var(--dx-green-hi); }
-[data-theme="dx7"] .help code, [data-theme="dx7"] .help pre { background: #0a0505; }
-[data-theme="dx7"] ::selection { background: var(--dx-green); color: #ffffff; }
+[data-theme="dx7"] .help h1, [data-theme="dx7"] .help h2 { color: var(--dx-legend); text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; }
+[data-theme="dx7"] .help h1 { font-size: 15px; }
+[data-theme="dx7"] .help h2 { border-top-color: var(--dx-blue); }
+[data-theme="dx7"] .help a { color: var(--dx-turq); }
+[data-theme="dx7"] .help code, [data-theme="dx7"] .help pre { background: var(--dx-strip); border-radius: 0; }
+[data-theme="dx7"] ::selection { background: var(--dx-turq); color: #ffffff; }
 
 /* ---------------------------------------------------------------------
    Console: a 1970s minicomputer's front panel. A smooth enamel case in
