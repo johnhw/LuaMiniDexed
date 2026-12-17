@@ -58,6 +58,43 @@ test('a note sounds and stops', () => {
 	assert.ok(off.l < 1e-4, `silent after panic: ${off.l}`);
 });
 
+// A TG's output delay, changed while it sounds, crossfades (synthengine.cpp
+// DelayTG): no step bigger than the note's own. Before, it jumped: the step
+// was 6 times the note's.
+test('changing a TG\'s delay does not click', () => {
+	quiet();
+	E.M._ed_tg_param(0, P.delay.id, 0);
+	E.loadVoice(0, ROM[10]);				// 11: E.PIANO 1
+	E.M._ed_keydown(0, 60, 100);
+	const left = [];
+	const grab = n => { for (let c = 0; c < n; c++) { const b = E.render(); for (let i = 0; i < b.length; i += 2) left.push(b[i]); } };
+	const step = (a, b) => { let m = 0; for (let i = a + 1; i < b; i++) m = Math.max(m, Math.abs(left[i] - left[i - 1])); return m; };
+	grab(30);
+	const at = left.length;
+	E.M._ed_tg_param(0, P.delay.id, 137);		// 1.37 ms
+	grab(30);
+	E.M._ed_keyup(0, 60);
+	E.M._ed_tg_param(0, P.delay.id, 0);
+	const steady = step(at - 600, at);
+	assert.ok(steady > 0.005, `sounds: ${steady}`);
+	assert.ok(step(at - 1, at + 600) < 1.5 * steady, `${step(at - 1, at + 600)} against ${steady}`);
+});
+
+// The voice's transpose changed while a key is down: its key up still
+// finds the note (patches/synth-dexed-keys.diff). Before, the note stuck.
+test('a key up after a change of transpose releases the note', () => {
+	quiet();
+	E.loadVoice(0, ROM[0]);				// 1: BRASS 1, which sustains
+	E.M._ed_keydown(0, 60, 100);
+	peaks(E, 20);
+	E.M._ed_write_voice(0, 144, 36);		// transpose: up an octave
+	E.M._ed_keyup(0, 60);
+	E.M._ed_write_voice(0, 144, 24);
+	peaks(E, 1000);
+	const off = peaks(E, 10);
+	assert.ok(off.l < 1e-4, `released: ${off.l}`);
+});
+
 // Pan 0 is left, 127 right (effect_mixer.hpp; it was the other way round
 // before 16 December 2026)
 test('pan 0 is left, 127 right', () => {
