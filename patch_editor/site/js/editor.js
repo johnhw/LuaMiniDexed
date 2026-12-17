@@ -40,7 +40,7 @@ import { createState } from './state.js';
 import { renderTab } from './ui/render.js';
 import { algorithmWidget } from './ui/algorithm.js';
 import { patchSelector, pickVoice } from './ui/patch.js';
-import { createBanks, createList, setTree, unison } from './library.js';
+import { createBanks, createList, pasteInto, setTree, unison } from './library.js';
 import { dx7 } from './dx7.js';
 import { perfFiles } from './perffile.js';
 import { pickFile, isJSON, bankName, fileIO } from './files.js';
@@ -248,6 +248,41 @@ function unisonFrom(t) {
 	copies.forEach((tg, u) => setTree(state, `tg.${u}`, tg));
 	state.end();
 }
+// copy and paste: a TG, settings and voice, kept here and put on the
+// clipboard as a TG file's JSON (so it pastes into another tab, or as
+// text); a paste replaces a TG with it, keeping that TG's MIDI channel,
+// as one undo step (the voice it replaces is kept, as an import's)
+let copied = null;
+const say = text => { status.textContent = text; };
+function copyTG(t) {
+	copied = plain(state.get(`tg.${t}`));
+	say(`TG ${t + 1} copied (${copied.voice_data?.name ?? 'its voice'})`);
+	return files.text('tg', copied);
+}
+// a TG file's JSON, read: its value, or null (not one)
+function tgFromText(text) {
+	if (!text || !/^\s*\{/.test(text)) return null;
+	try {
+		const got = files.read(text, 'tg');
+		return got.warnings.length ? null : got.value;
+	} catch { return null; }
+}
+function pasteTG(t, tg = copied) {
+	if (!tg) { say('Nothing copied: Copy a TG first'); return; }
+	const root = `tg.${t}`;
+	const into = plain(state.get(root));
+	const now = pasteInto(tg, into);
+	kept.keep(state.get(`${root}.voice_data`), state.get(`${root}.voice_data.name`), banks.voices());
+	state.begin(`paste: TG ${t + 1}, ${now.voice_data?.name ?? ''}`);
+	setTree(state, root, now);
+	state.end();
+}
+async function pasteButton(t) {
+	if (copied) { pasteTG(t); return; }
+	let text = null;		// copied in another tab: the clipboard (the browser may ask)
+	try { text = await navigator.clipboard.readText(); } catch { /* not allowed */ }
+	pasteTG(t, tgFromText(text));
+}
 function tgBar(t) {
 	const bar = document.createElement('div');
 	bar.className = 'tgbar';
@@ -266,7 +301,12 @@ function tgBar(t) {
 			saveFile('tg', state.get(`tg.${t}`), `${name()} (TG ${t + 1})`)),
 		button('Export voice…', 'This TG\'s voice, as a DX7 single voice dump (.syx)', () =>
 			saveDX7([{ voice: state.get(`tg.${t}.voice_data`), what: '' }], name())),
-		button('Unison…', `Every TG a copy of this one, detuned evenly across -${UnisonCents} to +${UnisonCents} cents, in a random order (asks first)`, () => unisonFrom(t)));
+		button('Unison…', `Every TG a copy of this one, detuned evenly across -${UnisonCents} to +${UnisonCents} cents, in a random order (asks first)`, () => unisonFrom(t)),
+		button('Copy', 'This TG, its settings and voice, to paste into another (Ctrl+C)', () => {
+			const text = copyTG(t);
+			navigator.clipboard?.writeText(text).catch(() => {});
+		}),
+		button('Paste', 'The TG copied, in place of this one\'s settings and voice; this TG keeps its MIDI channel (Ctrl+V; Undo puts it back)', () => pasteButton(t)));
 	return bar;
 }
 
@@ -599,6 +639,23 @@ document.addEventListener('keydown', e => {
 		else if (n <= TGs) show(`tg${n - 1}`);
 		e.preventDefault();
 	}
+});
+
+// Ctrl+C and Ctrl+V on a TG's tab copy and paste the TG, unless text is
+// selected or a text box has the focus (then they are the text's)
+const tgShown = () => (/^tg(\d+)$/.exec(shown ?? '') ?? [])[1];
+const textFocus = e => e.target instanceof Element && !!e.target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+document.addEventListener('copy', e => {
+	const t = tgShown();
+	if (t === undefined || textFocus(e) || String(document.getSelection() ?? '') !== '') return;
+	e.clipboardData.setData('text/plain', copyTG(+t));
+	e.preventDefault();
+});
+document.addEventListener('paste', e => {
+	const t = tgShown();
+	if (t === undefined || textFocus(e)) return;
+	e.preventDefault();
+	pasteTG(+t, tgFromText(e.clipboardData.getData('text/plain')) ?? copied);
 });
 
 document.getElementById('reset').addEventListener('click', async () => {

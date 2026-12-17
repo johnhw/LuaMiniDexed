@@ -23,7 +23,7 @@
 </li></ul>
 <h3 id="a-tgs-tab">A TG's tab</h3>
 <ul><li>
-<strong>Import…</strong>, <strong>Export TG…</strong>, <strong>Export voice…</strong>, <strong>Unison…</strong> (see <a href="#files">Files</a> and <a href="#unison">Unison</a>).
+<strong>Import…</strong>, <strong>Export TG…</strong>, <strong>Export voice…</strong>, <strong>Unison…</strong>, <strong>Copy</strong> and <strong>Paste</strong> (see <a href="#files">Files</a>, <a href="#unison">Unison</a> and <a href="#copy-and-paste">Copy and paste</a>).
 </li><li>
 <strong>Voice:</strong> the bank and voice picker, the name, the algorithm (with its diagram), feedback, transpose, oscillator sync and pitch modulation sensitivity.
 </li><li>
@@ -108,6 +108,9 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 <p>Performances work the same way. Picking another performance in the header, or importing one, keeps the one you had in the list. <strong>×</strong> forgets the one shown.</p>
 <h2 id="unison">Unison</h2>
 <p><strong>Unison…</strong> on a TG's tab makes every TG a copy of that one, detuned evenly between -12 and +12 cents in a random order: a thick, chorused layer from one voice. It asks first. The performance as it was is kept in the list, and Undo puts it back.</p>
+<h2 id="copy-and-paste">Copy and paste</h2>
+<p><strong>Copy</strong> on a TG's tab (or Ctrl+C) copies the TG, its settings and voice. <strong>Paste</strong> on another TG's tab (or Ctrl+V) puts the copy in place of that TG's settings and voice, as one change that Undo puts back. The TG pasted into keeps its own MIDI channel, so it doesn't start sounding with the one copied. The voice it had is kept in the voice list, as an import's is.</p>
+<p>The copy also goes on the clipboard as a TG file, so it can be pasted into the editor in another browser tab, or into a text file (it is a TG file's text). Ctrl+C and Ctrl+V are the text's own when text is selected or a text box has the focus.</p>
 <h2 id="undo">Undo</h2>
 <p><strong>Undo</strong> (Ctrl+Z) and <strong>Redo</strong> (Ctrl+Shift+Z or Ctrl+Y) cover every change on every tab. Each goes to the tab of the change, and the values it changed flash. A drag counts as one change.</p>
 <p><strong>Reset</strong> goes back to the demo performance. It clears the edit, the undo history and the kept voices and performances, so export anything you want first.</p>

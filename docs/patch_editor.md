@@ -52,8 +52,9 @@ history aside, between visits.
 
 ### A TG's tab
 
-- **Import…**, **Export TG…**, **Export voice…**, **Unison…** (see
-  [Files](#files) and [Unison](#unison)).
+- **Import…**, **Export TG…**, **Export voice…**, **Unison…**, **Copy**
+  and **Paste** (see [Files](#files), [Unison](#unison) and
+  [Copy and paste](#copy-and-paste)).
 - **Voice:** the bank and voice picker, the name, the algorithm (with its
   diagram), feedback, transpose, oscillator sync and pitch modulation
   sensitivity.
@@ -210,6 +211,19 @@ shown.
 between -12 and +12 cents in a random order: a thick, chorused layer from
 one voice. It asks first. The performance as it was is kept in the list,
 and Undo puts it back.
+
+## Copy and paste
+
+**Copy** on a TG's tab (or Ctrl+C) copies the TG, its settings and voice.
+**Paste** on another TG's tab (or Ctrl+V) puts the copy in place of that
+TG's settings and voice, as one change that Undo puts back. The TG pasted
+into keeps its own MIDI channel, so it doesn't start sounding with the one
+copied. The voice it had is kept in the voice list, as an import's is.
+
+The copy also goes on the clipboard as a TG file, so it can be pasted into
+the editor in another browser tab, or into a text file (it is a TG file's
+text). Ctrl+C and Ctrl+V are the text's own when text is selected or a text
+box has the focus.
 
 ## Undo
 

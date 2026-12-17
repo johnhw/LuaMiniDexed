@@ -24,6 +24,9 @@
 //                              same (while count <= 2 * cents), in a
 //                              random order (random() 0..1, as
 //                              Math.random)
+//   pasteInto(copied, into)    a copied TG as pasted over the TG into: the
+//                              copy's settings and voice (into's voice if
+//                              it has none), with into's MIDI channel
 //   labelFor(name, taken)      the label of a thing of that name, taken a
 //                              Set of the labels in use
 //   createList(entries, { names })   entries [{ label, value }]; names()
@@ -92,6 +95,14 @@ export function unison(tg, count, cents = 12, random = Math.random) {
 		[detunes[i], detunes[j]] = [detunes[j], detunes[i]];
 	}
 	return detunes.map(detune => ({ ...structuredClone(tg), detune }));
+}
+
+export function pasteInto(copied, into) {
+	const tg = structuredClone(copied);
+	if (!tg.voice_data && into.voice_data) tg.voice_data = structuredClone(into.voice_data);
+	if (into.channel === undefined) delete tg.channel;
+	else tg.channel = into.channel;
+	return tg;
 }
 
 export function labelFor(name, taken) {

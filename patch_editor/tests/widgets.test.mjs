@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import createEngine from '../site/engine.mjs';
 import { graph, place } from '../site/js/ui/algorithm.js';
 import { setTree } from '../site/js/ui/patch.js';
-import { createList, equal, labelFor, unison } from '../site/js/library.js';
+import { createList, equal, labelFor, pasteInto, unison } from '../site/js/library.js';
 import { createState } from '../site/js/state.js';
 
 const M = await createEngine();
@@ -104,6 +104,17 @@ test('reading a path makes nothing on the way', () => {
 	assert.equal(s.get('ops.0.tx81z.mode'), undefined);
 	assert.equal(s.get('ops.0.level.x'), undefined);
 	assert.deepEqual(s.root, { ops: [{}] });
+});
+
+test('pasteInto: the copy, with the MIDI channel of the TG pasted over', () => {
+	const copied = { channel: 1, volume: 90, voice_data: { name: 'BRASS 1' } };
+	const into = { channel: 2, volume: 100, voice_data: { name: 'E.PIANO 1' } };
+	assert.deepEqual(pasteInto(copied, into), { channel: 2, volume: 90, voice_data: { name: 'BRASS 1' } });
+	assert.deepEqual(pasteInto(copied, { voice_data: {} }), { volume: 90, voice_data: { name: 'BRASS 1' } });
+	assert.deepEqual(pasteInto({ volume: 80 }, into).voice_data, { name: 'E.PIANO 1' });	// no voice: into's kept
+	const got = pasteInto(copied, into);
+	got.voice_data.name = 'X';
+	assert.equal(copied.voice_data.name, 'BRASS 1');	// a copy, not shared
 });
 
 test('unison: copies, detuned evenly across the range, no two the same', () => {
