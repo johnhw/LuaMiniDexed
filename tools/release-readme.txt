@@ -10,11 +10,17 @@ Built from commit @COMMIT@ on @DATE@.
 
 There are two zips:
 
-  MiniDexed-@VERSION@-image.zip   an SD card image, ready to write to a card
-  MiniDexed-@VERSION@-files.zip   the same card's files, to copy onto a card
+  MiniDexed-@VERSION@-image.zip   an SD card image: all you need to play
+  MiniDexed-@VERSION@-files.zip   the same card's files, for tinkering
 
-Both also hold this README, the documentation (docs/), the Lua modules
-(lua-modules/) and example scripts (examples/scripts/).
+The image is complete. Write it to a card, put the card in the Pi and play:
+the program, settings and performances are on it, and the Lua code is built
+into the program. The files zip is for updating a card without erasing it,
+using all of a big card, or choosing what goes on the card yourself.
+
+Both also hold this README, the documentation (docs/), the source of every
+built-in Lua module (lua-modules/, to change the code) and example scripts
+(examples/scripts/).
 
 
 1. Make the SD card
@@ -37,7 +43,7 @@ A. From the image (the easiest way; this erases the card)
       a bigger card is left unused, which is fine. To use the whole card, copy
       the files instead (B).
 
-B. From the files (to update a card, or to use the whole card)
+B. From the files (for tinkering: to update a card, or to use the whole card)
 
    1. Format the card as FAT32. Cards of 64 GB or more come formatted as exFAT,
       which the Pi cannot boot from; Raspberry Pi Imager's "Erase" option

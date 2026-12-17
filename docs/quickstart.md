@@ -16,16 +16,30 @@ For scripts, see [using_lua.md](using_lua.md).
 
 ## 1. Make the SD card
 
-A release has two zips; the `README.txt` in each says more.
+**The image is all you need.** Download `MiniDexed-VERSION-image.zip`, unzip
+it, and write the `.img` file to the card with Raspberry Pi Imager ("Use
+custom"), balenaEtcher or `dd`. This erases the card. The card is then
+complete: put it in the Pi and play. The program, the settings, the start-up
+performance and the bundled performances are all on it, and the Lua code is
+built into the program.
 
-- **The image** (`MiniDexed-VERSION-image.zip`): unzip it, then write the `.img`
-  file to the card with Raspberry Pi Imager ("Use custom"), balenaEtcher or
-  `dd`. This erases the card.
-- **The files** (`MiniDexed-VERSION-files.zip`): unzip it, then copy
-  everything in its `sdcard/` folder to the root of a FAT32 card.
+The other zip, `MiniDexed-VERSION-files.zip`, is for tinkering. It holds the
+same card's files unpacked (in `sdcard/`), for when you want to:
+
+- update a card without erasing it (copy only the `kernel*.img` files to keep
+  your own settings and performances);
+- use all of a card bigger than 256 MB (the image's partition is 256 MB);
+- format the card yourself and choose what goes on it.
+
+Both zips also hold the documentation (`docs/`), example scripts (`examples/`)
+and the source of every built-in Lua module (`lua-modules/`), for when you want
+to change the code ([using_lua.md](using_lua.md)). The `README.txt` in each
+says more.
 
 For more voices: run `getsysex.sh`, then copy the `sysex/voice` folder it makes
-onto the card.
+onto the card. (Yamaha's voice banks can't be shipped. Without them the card
+plays the built-in ROM1A bank, and the bundled performances carry their own
+voices.)
 
 The card then holds:
 

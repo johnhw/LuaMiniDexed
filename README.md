@@ -4,6 +4,8 @@
 
 **A DX7-style FM synthesizer for a bare-metal Raspberry Pi, with up to 32 tone generators, new operator waves, modern effects and a modulation matrix. Every part of it you would want to change is a Lua script.**
 
+**AI disclosure:** this Lua fork was primarily authored by Claude Opus 5.5.
+
 LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). The sound engine (Synth_Dexed) and everything that runs at audio rate stay in C++. The configuration, performances, menus, MIDI handling and controls moved to LuaJIT. You can read and change all of these on the SD card, or send new scripts over MIDI while it plays, with no compiler. A plain DX7 voice still sounds exactly as it did.
 
 ## Switch it on and play
@@ -28,7 +30,40 @@ It also moves on its own: the pad's halves drift in tune, its filter breathes ev
 
 It is all one readable file, [`performance.lua`](src/config/performance.lua), so you can also use it as a worked example. A Pi 2 or 3 plays its first 8 TGs, which make a complete sound on their own.
 
+## The patch editor
+
+![The patch editor: TG 1 of a performance, with its voice, operators and envelopes](docs/images/patch_editor.png)
+
+A browser-based editor for whole performances, not just single voices. It runs the same sound engine as the Pi, compiled to WebAssembly, so what you hear while editing is what the Pi plays. Every engine and every effect is included.
+
+- Each TG has its own tab: the voice, its six operators (including the new waves and TX81Z features), envelopes you drag, and the TG's settings (output, keys, controllers, response curves). The Performance tab holds the effects.
+- Play from the PC keyboard (two octaves, laid out as in a tracker).
+- Undo and redo of every change.
+- Values can be dragged, or typed as numbers or simple sums.
+- Unison: fill every TG with copies of one, detuned.
+- It reads and writes performances and single TGs as JSON, which the Pi loads like its own performance files, and DX7 voice and bank SysEx (`.syx`).
+
+It is a static web page in [`patch_editor/site`](patch_editor/site), with no live link to the Pi: files go across over FTP or on the card. To open it, serve that folder with any web server, for example `python3 -m http.server -d patch_editor/site 8000`, then go to http://localhost:8000. The file format is in [docs/editor_format.md](docs/editor_format.md).
+
 ## What's new in this version
+
+**Since lua-1.2**
+
+- **The patch editor** (above).
+- **Pan is the right way round:** pan 0 is now left and 127 right, as the performance file says. All earlier versions, including upstream MiniDexed, had the sides swapped, so a performance balanced by ear comes out mirrored.
+- **Effects:** a send's gain is now the square of its value, so the default send of 50 is -12 dB, not -24. The reverb's and delay's levels go up to 4 (+12 dB), and the chorus's to 2. **Existing performances sound wetter**: turn their sends down if they are too wet.
+- **The CPU guard** now acts before the sound can break up, as the Pi nears its heat limit or an audio chunk nears its time, not only once the Pi has slowed.
+- **JSON performances:** a `.json` file in a performance bank loads like a `.lua` one, and the Performance menu can export the current performance for the editor.
+- **Reliability:** about 30 faults found in review and by fuzzing are fixed. Among them:
+  - notes left hanging when the transpose, note limits or a script's MIDI handler changed while keys were down;
+  - silence after a NaN value (from OSC or a setting);
+  - hangs from an empty performance bank or a damaged `.kbm` tuning file;
+  - "Save as default" overwriting another bank's first performance;
+  - OSC's `/midi/raw` letting the network load scripts even with that turned off.
+
+  Voice banks are now saved safely: a reset during a save no longer leaves a bank cut short.
+
+**Since MiniDexed**
 
 **Performance**
 
@@ -110,9 +145,7 @@ It is all one readable file, [`performance.lua`](src/config/performance.lua), so
 ## Usage
 
 - In the case of Raspberry Pi 4, Update the firmware and bootloader to the latest version (not doing this may cause USB reliability issues)
-- Download from [GitHub Releases](../../releases)
-- Unzip
-- Put the files into the root directory of a FAT32 formatted partition on SD/microSD card (Note for small SD cards which are no longer sold: If less than 65525 clusters, you may need to format as FAT16.)
+- Download `MiniDexed-VERSION-image.zip` from [GitHub Releases](../../releases), unzip it, and write the `.img` file to an SD/microSD card with Raspberry Pi Imager ("Use custom") or balenaEtcher. That card is complete. (The `-files.zip` holds the same card's files, for updating a card without erasing it or for tinkering; see the [Quick start](docs/quickstart.md).)
 - Put SD/microSD card into Raspberry Pi 1, 2, 3 or 4, or 400 (Zero and Zero 2 can be used but need HDMI or a supported i2c DAC for audio out)
 - Attach headphones to the headphone jack using `sound.device = "pwm"` in `minidexed.lua` (default) (poor audio quality)
 - Alternatively, attach a  PCM5102A or PCM5122 based DAC and select I2S sound output using `sound.device = "i2s"` in `minidexed.lua` (best audio quality)
@@ -137,7 +170,7 @@ The original MiniDexed [wiki](https://github.com/probonopd/MiniDexed/wiki) has w
 
 ## Downloading
 
-Compiled versions are available on [GitHub Releases](../../releases). Just download and put on a FAT32 formatted SD card.
+Compiled versions are available on [GitHub Releases](../../releases). Write the image to an SD card and it is ready to play; see the [Quick start](docs/quickstart.md).
 
 ## Building and testing
 
