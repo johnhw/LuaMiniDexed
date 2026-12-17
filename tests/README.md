@@ -43,6 +43,7 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 | In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... Each prints a hash of its results |
 | Suites | `tests/run-*.sh` | MIDI, parsing, UI, menus, boot, network bring-up, scripts, faults, watchdog, SD Lua files, GPIO, debug |
 | Fuzz (not in the suite) | `tests/run-fuzz.sh [SECONDS [SEED]]` | random menu keys, MIDI and actions (`tests/fuzz.lua`), then: no errors, no note left down, the console still answers. Random and slow: run it after a change to the menus, MIDI or actions, then `qemu/make-sd.sh` |
+| API fuzz (not in the suite) | `tests/run-fuzzapi.sh [SECONDS [SEED]]` | hostile input where text and values come from outside (`tests/fuzzapi.lua`): console commands with odd arguments, every setting given every kind of value, target names, OSC packets random and damaged, damaged voices, SysEx and JSON files; then: nothing threw, no error caught or logged, no note left down. Run after a change to the console, settings, OSC or file formats, then `qemu/make-sd.sh` |
 
 `tests/run-all.sh` runs the QEMU part: it makes the test SD card
 (`qemu/make-sd.sh`), then each test in turn. Each QEMU run is killed if it

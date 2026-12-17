@@ -1,0 +1,280 @@
+-- Fuzz the interfaces in QEMU (tests/run-fuzz.sh api puts this on the card
+-- as SD:/lua/tests/fuzzapi.lua): hostile input where text and values come
+-- in from outside, a few every main-loop pass from a timed task:
+--
+--   console    commands with odd arguments (an error is logged, not
+--              thrown: the log is searched for Lua's own errors after)
+--   config     every setting given values of every kind, then put back
+--   targets    actions.set on names a script or OSC could give
+--   osc        packets: random, made and then damaged
+--   voices     patch.from_sysex, patch.bank, patch.set on damaged data
+--   json       perfjson.read on damaged files, and the TGs it gives
+--              loaded (performance.apply_table)
+--
+-- A function documented to return nil and why must not throw: each throw
+-- is counted, by where and message. Then the checks fuzz.lua makes: no
+-- errors caught, no note held after a panic, the memory as it was.
+--
+--   fuzzapi.start(seconds, seed, per_tick)
+--   fuzzapi.report()
+
+local N = require "native"
+local S = require "synth"
+local fault = require "fault"
+local sched = require "sched"
+local config = require "config"
+
+local M = {}
+
+local r
+local function pick(list) return list[r(1, #list)] end
+
+local Words = { "", "0", "1", "-1", "2", "8", "16", "17", "127", "128", "255", "256", "65536",
+	"999999999", "-999999999", "1e309", "-1e309", "nan", "inf", "1.5", "-0.5", "0x10", "x",
+	"on", "off", "all", "default", "F0", "F7", "90", "7F", "FF", "100", "tg1", "tg0", "tg99",
+	"tg1.volume", "reverb.level", "/TG1", "/", "select", "back", "..", "SD:/nope",
+	"SD:/nope/x.json", "clear", "add", "lfo", "set", "load", "bank", "save", "export", "import",
+	"stats", "reset", "dump", "list", "status", "cw", "ccw", "ttyS1", "umidi1", "ukbd1",
+	"down", "up", "start", "stop", "continue", "120", "0b", "4b", "sine", "{", "}", "\"",
+	"%s", "%d", "nil", "true", "false", ("x"):rep(300) }
+
+-- Not sent: those that restart or stop (reset, reboot, quit, watchdog,
+-- test, run), wait (the task would stall), lua (any code), net (the link),
+-- trace (floods the log), log (its level would hide the errors), demo
+local Commands = { "help", "echo", "midi", "sysex", "stats", "boot", "faults", "sched", "tempo",
+	"mod", "raw", "packet", "menu", "encoder", "pin", "latency", "perf", "synth",
+	"set", "script", "hooks", "gen" }
+
+local Values = { 0, 1, -1, 0.5, 127, 128, -128, 1e9, -1e9, 1/0, -1/0, 0/0, 2^53, "", "x", "on",
+	"off", "1", "omni", true, false, {}, { 1, 2, 3 }, { x = 1 }, ("x"):rep(300) }
+
+local Names = { "volume", "pan", "cutoff", "resonance", "detune", "channel", "voice", "bank",
+	"transpose", "note_low", "note_high", "velocity_low", "velocity_high", "polyphony",
+	"mono", "portamento_time", "pitch_bend_range", "master_volume", "reverb.level",
+	"reverb.size", "delay.time", "delay.feedback", "chorus.depth", "sustain", "algorithm",
+	"feedback", "op1.level", "op6.ratio", "op3.wave", "op2.detune", "op7.level", "op0.level",
+	"lfo.speed", "lfo.wave", "transpose_voice", "name", "ops_on", "no.such", "", "." }
+
+local Addresses = { "/midi/note", "/midi/note_off", "/midi/cc", "/midi/program", "/midi/bend",
+	"/midi/aftertouch", "/midi/poly_aftertouch", "/midi/raw", "/tg/1/cutoff", "/tg/all/volume",
+	"/tg/*/pan", "/tg/99/volume", "/tg/0/volume", "/tg/1/op3/level", "/tg/1/op3.level",
+	"/param/reverb/size", "/param/master_volume", "/param/cutoff/norm", "/action/mute",
+	"/action/perf/3", "/action", "/tempo/bpm", "/tempo/start", "/tempo/stop", "/get/tg/1/volume",
+	"/get/param/reverb/size", "/ping", "/", "/tg", "/tg/1", "/get", "/action/no_such" }
+
+local stats = { console = 0, config = 0, targets = 0, osc = 0, voices = 0, json = 0, ticks = 0 }
+local throws = {}		-- ["where: message"] = count
+local task, memory0, faults0, stop_at, paths, perf_text
+
+local slow = {}			-- [what] = the longest it took, us
+
+local function try(where, fn, ...)
+	local t0 = fault.clock()
+	local ok, err, what = pcall(fn, ...)
+	local us = fault.clock() - t0
+	what = where .. " " .. tostring(what or "")
+	if us > (slow[what] or 0) then slow[what] = us end
+	if not ok then
+		local key = where .. ": " .. tostring(err):gsub("\n.*", "")
+		throws[key] = (throws[key] or 0) + 1
+	end
+end
+
+-- A string's bytes damaged: flipped, cut short, grown or a run repeated
+local function damage(s)
+	for _ = 1, r(1, 4) do
+		local x = r(1, 4)
+		local i = r(1, math.max(1, #s))
+		if x == 1 and #s > 0 then
+			s = s:sub(1, i - 1) .. string.char(r(0, 255)) .. s:sub(i + 1)
+		elseif x == 2 then
+			s = s:sub(1, i)
+		elseif x == 3 then
+			s = s:sub(1, i) .. string.char(r(0, 255)):rep(r(1, 8)) .. s:sub(i + 1)
+		else
+			s = s:sub(1, i) .. s:sub(i, math.min(#s, i + r(1, 16))) .. s:sub(i + 1)
+		end
+	end
+	return s
+end
+
+local function random_bytes(n, max)
+	local t = {}
+	for i = 1, n do t[i] = string.char(r(0, max or 255)) end
+	return table.concat(t)
+end
+
+local Do = {}
+M.verbose = false		-- each call logged before it is made (to find a hang)
+local function say(...)
+	if M.verbose then print("fuzzapi: do " .. table.concat({ ... }, " ")) end
+end
+
+function Do.console()
+	local line = { pick(Commands) }
+	for _ = 1, r(0, 4) do line[#line + 1] = pick(Words) end
+	say("console", table.concat(line, " "))
+	require("console").execute(table.concat(line, " "))
+	return nil, line[1]
+end
+
+function Do.config()
+	local p = pick(paths)
+	local v = pick(Values)
+	say("config", p, type(v) == "table" and "{table}" or tostring(v))
+	config.set(p, v)
+	if r(1, 3) == 1 then config.set(p, nil) end	-- (back to as loaded)
+	return nil, p
+end
+
+function Do.targets()
+	local name = pick(Names)
+	local x = r(1, 4)
+	if x == 1 then name = "tg" .. pick({ 0, 1, 2, 8, 9, 99, -1 }) .. "." .. name
+	elseif x == 2 then name = "all." .. name end
+	local step = r(1, 3) == 1 and pick(Values) or nil
+	local v = pick(Values)
+	say("targets", name, type(v) == "table" and "{table}" or tostring(v), tostring(step))
+	require("actions").set(name, v, type(step) == "number" and step or nil)
+	return nil, name
+end
+
+function Do.osc()
+	local osc = require "osc"
+	local x = r(1, 3)
+	local packet
+	if x == 1 then
+		packet = random_bytes(4 * r(0, 16))
+	else
+		local args = {}
+		for i = 1, r(0, 4) do
+			local y = r(1, 4)
+			args[i] = y == 1 and r(-200, 200) or y == 2 and osc.float(r() * 4 - 2)
+				or y == 3 and pick({ "x", "", "on" }) or pick({ true, false })
+		end
+		local ok, msg = pcall(osc.message, pick(Addresses), unpack(args))
+		packet = ok and msg or random_bytes(8)
+		if x == 3 then packet = damage(packet) end
+		if r(1, 6) == 1 then		-- in a bundle
+			packet = "#bundle\0" .. ("\0"):rep(8) .. string.char(0, 0, 0, #packet % 256) .. packet
+		end
+	end
+	say("osc", (packet:gsub("[^%w/]", ".")))
+	osc.handle(packet, 0x7F000001, 9000)
+	return nil, x
+end
+
+function Do.voices()
+	local patch = require "patch"
+	local x = r(1, 3)
+	say("voices", x)
+	if x == 1 then
+		local sysex = random_bytes(r(0, 170), 127)
+		if r(1, 2) == 1 then sysex = "\xF0\x43\x00\x00\x01\x1B" .. sysex .. "\xF7" end
+		local v = patch.from_sysex(sysex)
+		if v and r(1, 2) == 1 then patch.set(r(1, N.md_tg_count()), v) end
+	elseif x == 2 then
+		local size = pick({ 0, 4096, 4104, 4103, 4105, r(0, 5000) })
+		local data = random_bytes(size, 127)
+		if size >= 6 and r(1, 2) == 1 then data = "\xF0\x43\x00\x09\x20\x00" .. data:sub(7) end
+		patch.bank(data)
+	else
+		local t = patch.get(r(1, N.md_tg_count()))
+		-- a field or two of the table given a value of the wrong kind or range
+		local keys = {}
+		for k in pairs(t) do keys[#keys + 1] = k end
+		for _ = 1, r(1, 3) do
+			local k = pick(keys)
+			if type(t[k]) == "table" and r(1, 2) == 1 then
+				local sub = {}
+				for k2 in pairs(t[k]) do sub[#sub + 1] = k2 end
+				if #sub > 0 then t[k][pick(sub)] = pick(Values) end
+			else
+				t[k] = pick(Values)
+			end
+		end
+		patch.set(r(1, N.md_tg_count()), t)
+	end
+	return nil, x
+end
+
+function Do.json()
+	local perfjson = require "perfjson"
+	local text = damage(perf_text)
+	say("json")
+	local t = perfjson.read(text, "performance")
+	if t and r(1, 4) == 1 then require("performance").apply_table(t) end
+end
+
+local Kinds = { "console", "config", "config", "targets", "targets", "osc", "osc", "voices",
+	"voices", "json" }
+
+local function one()
+	local kind = pick(Kinds)
+	try(kind, Do[kind])
+	stats[kind] = stats[kind] + 1
+end
+
+function M.start(seconds, seed, per_tick, verbose)
+	M.verbose = verbose
+	r = math.random
+	math.randomseed(seed or 1)
+	paths = {}
+	for _, s in ipairs(config.schema) do
+		-- not the Lua watchdog's, the network's or the log's (the run needs
+		-- them: with the log off, the test runner sends no more commands)
+		local top = s[1]:match("^[^.]+")
+		if top ~= "lua" and top ~= "network" and top ~= "debug" then paths[#paths + 1] = s[1] end
+	end
+	local perf = require("performance")
+	perf_text = require("perfjson").text("performance",
+		require("perfjson").performance(perf.capture(), nil, N.md_tg_count(), "fuzz"))
+	collectgarbage()
+	memory0 = collectgarbage("count")
+	faults0 = 0
+	for _, n in pairs(fault.counts) do faults0 = faults0 + n end
+	stop_at = sched.now() + (seconds or 60) * 1e6
+	task = sched.every(5, function()
+		if sched.now() >= stop_at then return false end
+		for _ = 1, per_tick or 2 do one() end
+		stats.ticks = stats.ticks + 1
+	end)
+end
+
+local function down_notes()
+	local n = 0
+	for tg = 1, N.md_tg_count() do n = n + select(2, S.voice_count(tg)) end
+	return n
+end
+
+function M.report(log)
+	log = log or print
+	log(("fuzzapi: %d ticks; console %d, config %d, targets %d, osc %d, voices %d, json %d; task %s")
+		:format(stats.ticks, stats.console, stats.config, stats.targets, stats.osc, stats.voices,
+			stats.json, sched.now() >= stop_at and "done" or "still running"))
+	local n = 0
+	for key, count in pairs(throws) do
+		n = n + count
+		log(("fuzzapi: throw x%d %s"):format(count, key))
+	end
+	log(("fuzzapi: throws: %d"):format(n))
+	local kinds = {}
+	for what in pairs(slow) do kinds[#kinds + 1] = what end
+	table.sort(kinds, function(a, b) return slow[a] > slow[b] end)
+	for i = 1, math.min(10, #kinds) do log(("fuzzapi: slowest %s: %d us"):format(kinds[i], slow[kinds[i]])) end
+	local faults = 0
+	for where, count in pairs(fault.counts) do
+		faults = faults + count
+		log(("fuzzapi: errors at %s: %d"):format(where, count))
+	end
+	log(("fuzzapi: errors caught: %d (before: %d)"):format(faults, faults0))
+	for _, s in ipairs(config.schema) do config.set(s[1], nil) end
+	N.md_mute(0)
+	require("actions").run("panic")
+	require("menu").event("home")
+	log(("fuzzapi: notes down after panic: %d"):format(down_notes()))
+	collectgarbage()
+	log(("fuzzapi: Lua memory %d KB, was %d KB"):format(collectgarbage("count"), memory0))
+end
+
+return M
