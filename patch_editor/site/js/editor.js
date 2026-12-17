@@ -35,7 +35,7 @@
 //   Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y   undo, redo
 
 import createEngine from '../engine.mjs';
-import { loadSchema } from './schema.js';
+import { completeSchema } from './schema.js';
 import { createState } from './state.js';
 import { renderTab } from './ui/render.js';
 import { algorithmWidget } from './ui/algorithm.js';
@@ -59,13 +59,22 @@ const MidiStore = 'minidexed-editor-midi';	// MIDI in on, where MIDI goes, the l
 const StoreVersion = 1;
 const TGs = 8;
 
-const engine = await createEngine();
+// start-up: the engine and the files fetched at once; how long each part
+// took goes to the console (console.info if the start was slow)
+const startup = { begun: Math.round(performance.now()) };
+const mark = name => { startup[name] = Math.round(performance.now()); };
+const fetched = (url, as) => fetch(url).then(r => {
+	if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`);
+	return r[as]();
+});
+const [engine, rawSchema, layout, rom, demoText] = await Promise.all([
+	createEngine(), fetched('schema.json', 'json'), fetched('layout.json', 'json'),
+	fetched('demo/rom.json', 'json'), fetched('demo/performance.json', 'text')]);
+mark('loaded');
 if (!engine._ed_init(48000, TGs, 16, 0)) throw new Error('the engine did not start');
-const schema = await loadSchema('schema.json', engine);
-const layout = await (await fetch('layout.json')).json();
+const schema = completeSchema(rawSchema, engine);
 const scratch = engine._malloc(16);
 const DX7 = dx7(schema, { tx81zFreq: ext => { engine.HEAPU8.set(ext, scratch); return engine._ed_tx81z_freq(scratch); } });
-const rom = await (await fetch('demo/rom.json')).json();
 
 // the editor's files (perffile.js): read as the Pi reads them
 const files = perfFiles(schema, DX7, { tgs: TGs });
@@ -77,7 +86,7 @@ function stored() {
 }
 
 const saved = stored();
-const demo = files.read(await (await fetch('demo/performance.json')).text(), 'performance').value;
+const demo = files.read(demoText, 'performance').value;
 // the kept voices, and the performances to pick from
 // the banks to pick voices from: the ROM, and those loaded
 const banks = createBanks([rom], saved?.banks ?? []);
@@ -116,7 +125,9 @@ perfs.watch(save);
 // ---- the sound: the engine follows the edit (a change at a time, or many
 // at once: one sync for them all)
 
+mark('ready');
 const audio = startAudio({ tgs: TGs });
+mark('audio');
 const sound = createSound({ schema, DX7, engine, call: audio.call, tgs: TGs });
 sound.sync(state.root);
 {
@@ -534,6 +545,13 @@ for (let t = 0; t < TGs; t++) {
 }
 mutesolo();
 show('tg0');
+mark('shown');
+requestAnimationFrame(() => setTimeout(() => {
+	mark('painted');
+	const took = startup.painted - startup.begun;
+	const parts = `module and imports ${startup.begun} ms, engine and files ${startup.loaded - startup.begun} ms, set up ${startup.ready - startup.loaded} ms, AudioContext ${startup.audio - startup.ready} ms, the page and its first tab ${startup.shown - startup.audio} ms, to paint ${startup.painted - startup.shown} ms`;
+	(startup.painted > 800 ? console.info : console.debug)(`editor: shown ${startup.painted} ms after the page started: ${parts}`);
+}));
 
 // ---- undo and redo: to the tab of the change, and what it changed flashes
 

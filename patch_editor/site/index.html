@@ -5,6 +5,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>MiniDexed editor</title>
+<!-- every module at once, not an import level at a time (tests/help.test.mjs checks the list) -->
+<link rel="modulepreload" href="engine.mjs">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/dx7.js">
+<link rel="modulepreload" href="js/editor.js">
+<link rel="modulepreload" href="js/files.js">
+<link rel="modulepreload" href="js/keys.js">
+<link rel="modulepreload" href="js/library.js">
+<link rel="modulepreload" href="js/midi.js">
+<link rel="modulepreload" href="js/midiin.js">
+<link rel="modulepreload" href="js/perffile.js">
+<link rel="modulepreload" href="js/player.js">
+<link rel="modulepreload" href="js/schema.js">
+<link rel="modulepreload" href="js/sound.js">
+<link rel="modulepreload" href="js/state.js">
+<link rel="modulepreload" href="js/ui/algorithm.js">
+<link rel="modulepreload" href="js/ui/egmodel.js">
+<link rel="modulepreload" href="js/ui/envelope.js">
+<link rel="modulepreload" href="js/ui/expr.js">
+<link rel="modulepreload" href="js/ui/field.js">
+<link rel="modulepreload" href="js/ui/formats.js">
+<link rel="modulepreload" href="js/ui/patch.js">
+<link rel="modulepreload" href="js/ui/render.js">
+<link rel="modulepreload" href="js/ui/slider.js">
+<link rel="modulepreload" href="js/util.js">
+<link rel="modulepreload" href="js/waves.js">
 <link rel="stylesheet" href="css/theme.css">
 <link rel="stylesheet" href="css/controls.css">
 <link rel="stylesheet" href="css/layout.css">
@@ -82,7 +108,7 @@
 	.tgbar { display: flex; gap: var(--gap); align-items: center; margin: 0 0 10px; }
 	.tgbar .title { font-weight: 700; margin-right: 6px; }
 	.tabwrap[hidden], .help[hidden] { display: none; }
-	.tablabel.help { margin-left: auto; min-width: 0; padding-right: 12px; }
+	.tablabel.help { min-width: 0; padding-right: 12px; }
 	.help { max-width: 760px; line-height: 1.5; }
 	.help h1 { font-size: 20px; margin: 4px 0 10px; }
 	.help h2 { font-size: 16px; margin: 26px 0 8px; padding-top: 10px; border-top: 1px solid var(--line); }
