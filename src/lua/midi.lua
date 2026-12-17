@@ -489,13 +489,13 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 	local d1, d2 = data[1], data[2]
 	if kind == NoteOn or kind == NoteOff then
 		if n < 3 then return end
-		-- the note filter: every Nth note number only (synth.note_filter)
 		local s = tgs[tg]
-		if s.note_every > 1 and d1 % s.note_every ~= s.note_offset then return end
-		if kind == NoteOff or d2 == 0 then
-			if play_delay > 0 then md_keyup_at(tg, d1, play_delay)
+		if kind == NoteOff or d2 == 0 then	-- (every key up: the engine knows
+			if play_delay > 0 then md_keyup_at(tg, d1, play_delay)	-- if it is down)
 			else md_keyup(tg, d1) end
 		elseif d2 <= 127 then
+			-- the note filter: every Nth note number only (synth.note_filter)
+			if s.note_every > 1 and d1 % s.note_every ~= s.note_offset then return end
 			if d2 < s.velocity_low or d2 > s.velocity_high then return end	-- (synth.velocity_range)
 			local curve = velocity_curves[tg]
 			if curve then d2 = curve[d2] end
@@ -549,6 +549,17 @@ function M.add_sysex(entry, at)
 	entry.owner = hooks.owner_now()
 	table.insert(M.sysex, at or #M.sysex + 1, entry)
 end
+-- A script's handler on a MIDI point gone (failed, or unloaded): every
+-- TG's notes end, so that none it changed on the way in stays held
+hooks.removed = function(points)
+	for point in pairs(points) do
+		if point:sub(1, 5) == "midi." and point ~= "midi.panic" then
+			for tg = 1, N.md_tg_count() do md_tg_control(tg, C.notes_off, 0) end
+			return
+		end
+	end
+end
+
 hooks.on_release("midi.sysex", function(owner)
 	for i = #M.sysex, 1, -1 do
 		if M.sysex[i].owner ~= nil and M.sysex[i].owner == owner then table.remove(M.sysex, i) end
@@ -647,7 +658,9 @@ local TypePoints = {
 	[PitchBend] = "midi.pitch_bend",
 }
 local hook_lists, run = hooks.lists, hooks.run
-local msg = {}
+-- The message the hooks get, a table per depth: a hook that inputs a
+-- message (midi.input) does not change the one the later hooks see
+local msgs, msg_depth = {}, 0
 
 -- Runs the per-type hooks: true if one used the message up, else the
 -- point if hooks ran (nil if none)
@@ -662,6 +675,12 @@ local function typed(device, data, n, cable)
 		point = TypePoints[kind]
 	end
 	if not point or not hook_lists[point] then return nil end
+	msg_depth = msg_depth + 1
+	local msg = msgs[msg_depth]
+	if not msg then
+		msg = {}
+		msgs[msg_depth] = msg
+	end
 	msg.device, msg.data, msg.n, msg.cable = device, data, n, cable
 	local r
 	if status >= 0xF0 then
@@ -676,6 +695,7 @@ local function typed(device, data, n, cable)
 			r = run(point, ch, d1, d2, msg)
 		end
 	end
+	msg_depth = msg_depth - 1		-- (run does not throw: hooks.lua catches)
 	return r and true or point
 end
 
@@ -698,6 +718,9 @@ local fault			-- fault.lua, required when first needed
 M.ResetSteps = {
 	{ "unmute", function()		-- muted (actions.lua): heard again
 		if S.muted() then S.mute(false) end
+	end },
+	{ "fade", function()		-- a performance load's fade out, left by
+		if N.md_fade(-1, 0) < 1 then N.md_fade(1, 0) end	-- one that failed: heard again
 	end },
 	{ "master volume", function()	-- moved (a CC 7, OSC, a script): the
 		S.set_master_volume(require("config").get("sound.master_volume"))	-- setting

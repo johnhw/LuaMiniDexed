@@ -542,7 +542,7 @@ function M.voice_name(banks, bank, voice)
 		return M.DefaultVoiceName
 	end
 	local at = voice * M.PackedSize - 10
-	return (data:sub(at + 1, at + 10):match("^[^%z]*"))
+	return (data:sub(at + 1, at + 10):match("^[^%z]*"):gsub("[\1-\31\127-\255]", " "))	-- (as synth.voice_name)
 end
 
 local rom
@@ -574,13 +574,8 @@ end
 
 -- Writes a bank's voice data as a bulk dump file; true, or nil and an error
 local function write_bank(path, data)
-	local f, err = io.open(path, "wb")
-	if not f then return nil, err end
-	local ok
-	ok, err = f:write("\240\67\0\9\32\0", data, string.char(checksum(data)), "\247")
-	f:close()
-	if not ok then return nil, err end
-	return true
+	return require("datafile").write(path,
+		"\240\67\0\9\32\0" .. data .. string.char(checksum(data)) .. "\247")
 end
 
 -- The voice data of a bank as it is now: its file's, the built-in bank's
@@ -602,13 +597,8 @@ local function write_sidecar(banks, bank, ops)
 	local path = sidecar_path(banks.dir[bank], banks.file[bank])
 	local name
 	if next(ops) ~= nil then
-		local f, err = io.open(path, "wb")
-		local ok
-		if f then
-			ok, err = f:write(sidecar_text(ops))
-			f:close()
-		end
-		if not f or not ok then return nil, ("(%s): %s"):format(path, tostring(err)) end
+		local ok, err = require("datafile").write(path, sidecar_text(ops))
+		if not ok then return nil, ("(%s): %s"):format(path, tostring(err)) end
 		name = path:match("[^/]*$")
 	else
 		local _, err = os.remove(path)

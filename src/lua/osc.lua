@@ -326,13 +326,21 @@ local function midi_in(...) return require("midi").input("osc", ...) end
 local function mval(msg, k, max)
 	local v = msg.args[k]
 	if type(v) == "boolean" then return v and max or 0 end
-	if type(v) ~= "number" then return nil end
+	if type(v) ~= "number" or v ~= v then return nil end
 	if sub(msg.types, k, k) == "f" or sub(msg.types, k, k) == "d" then v = v * max end
 	v = floor(v + 0.5)
 	return v < 0 and 0 or v > max and max or v
 end
 
-local function int(v) return type(v) == "number" and floor(v + 0.5) or nil end
+-- A whole number (nil: not a number, NaN or infinite), and one 0-127
+local function int(v)
+	if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return nil end
+	return floor(v + 0.5)
+end
+local function data(v)
+	v = int(v)
+	return v and v >= 0 and v <= 127 and v or nil
+end
 
 -- A channel 1-16 as MIDI's status nibble
 local function chan(v)
@@ -348,29 +356,29 @@ end
 
 local Midi = {
 	note = function(msg)
-		local c, note = chan(msg.args[1]), int(msg.args[2])
+		local c, note = chan(msg.args[1]), data(msg.args[2])
 		if not c or not note then return false end
 		local vel = msg.args.n >= 3 and mval(msg, 3, 127) or 100
 		if vel > 0 then midi_in(0x90 + c, note, vel) else midi_in(0x80 + c, note, 0) end
 	end,
 	note_off = function(msg)
-		local c, note = chan(msg.args[1]), int(msg.args[2])
+		local c, note = chan(msg.args[1]), data(msg.args[2])
 		if not c or not note then return false end
 		midi_in(0x80 + c, note, 0)
 	end,
 	cc = function(msg)
-		local c, n, v = chan(msg.args[1]), int(msg.args[2]), mval(msg, 3, 127)
+		local c, n, v = chan(msg.args[1]), data(msg.args[2]), mval(msg, 3, 127)
 		if not c or not n or not v then return false end
 		midi_in(0xB0 + c, n, v)
 	end,
 	program = function(msg)
-		local c, p = chan(msg.args[1]), int(msg.args[2])
+		local c, p = chan(msg.args[1]), data(msg.args[2])
 		if not c or not p then return false end
 		midi_in(0xC0 + c, p)
 	end,
 	bend = function(msg)
 		local c, v = chan(msg.args[1]), msg.args[2]
-		if not c or type(v) ~= "number" then return false end
+		if not c or type(v) ~= "number" or v ~= v then return false end
 		local t = sub(msg.types, 2, 2)
 		if t == "f" or t == "d" then v = v * 8192 end
 		v = floor(v + 8192.5)
@@ -383,7 +391,7 @@ local Midi = {
 		midi_in(0xD0 + c, v)
 	end,
 	poly_aftertouch = function(msg)
-		local c, note, v = chan(msg.args[1]), int(msg.args[2]), mval(msg, 3, 127)
+		local c, note, v = chan(msg.args[1]), data(msg.args[2]), mval(msg, 3, 127)
 		if not c or not note or not v then return false end
 		midi_in(0xA0 + c, note, v)
 	end,
@@ -393,7 +401,7 @@ local Midi = {
 			local v = msg.args[k]
 			if type(v) == "table" then		-- m: port, status, data 1, data 2
 				for j = 2, 4 do bytes[#bytes + 1] = v[j] end
-			elseif type(v) == "number" then
+			elseif int(v) then
 				bytes[#bytes + 1] = int(v) % 256
 			end
 		end

@@ -993,7 +993,9 @@ return {
 A broken script can't take the instrument down:
 
 - **An error in a handler** is logged, and that handler is removed. The other handlers
-  and the built-in MIDI handling carry on.
+  and the built-in MIDI handling carry on. When a script's MIDI handler goes (it failed,
+  or the script was unloaded or reloaded), every TG's notes end: a handler that changed
+  notes on the way in (a transpose) would otherwise leave them held.
 - **An error while loading** means the script is skipped, and nothing it hooked in stays.
   If it was replacing a script, the old version is loaded again (see *Live coding*).
 - **Code that runs too long** (`lua.watchdog_stop`, 1 s by default) is stopped. For this,
@@ -1002,7 +1004,8 @@ A broken script can't take the instrument down:
   speed, and is trusted not to hang, can set `scripts.Compile = true` in
   `SD:/lua/startup.lua` (or `modules = { scripts = { Compile = true } }` in the settings).
 - **All Notes Off and System Reset** always work, because they are handled before any
-  script sees them. System Reset also unmutes, puts the master volume back to its
+  script sees them. System Reset also unmutes, ends a performance load's fade out (one
+  that failed part way left the output silent), puts the master volume back to its
   setting (`sound.master_volume`), cancels all scheduled tasks and curves, and puts
   the scripts back as they were at boot: every script is unloaded, and those in
   `SD:/lua/scripts/` are loaded again. So a script loaded over SysEx or from the console

@@ -116,7 +116,12 @@ do
 		hooks.owner, hooks.current = nil, nil
 		local ok, m = pcall(require_, name)
 		hooks.owner, hooks.current = owner, current
-		if not ok then error(m, 0) end
+		if not ok then
+			-- (LuaJIT leaves a marker that fails every later require: a
+			-- module that failed once, out of memory say, may load later)
+			package.loaded[name] = nil
+			error(m, 0)
+		end
 		return m
 	end
 end
@@ -172,10 +177,10 @@ M.compile = compile
 -- Runs a compiled script as its owner: true, or nil and the error (what it
 -- hooked in is released)
 local function run(name, chunk, source, from)
-	local previous = hooks.owner
-	hooks.owner = name
+	local previous, current = hooks.owner, hooks.current
+	hooks.owner, hooks.current = name, nil	-- (loaded from a handler or task: still its own)
 	local ok, result = xpcall(chunk, debug.traceback, name)
-	hooks.owner = previous
+	hooks.owner, hooks.current = previous, current
 	if not ok then
 		release(name)
 		return nil, result
@@ -360,7 +365,7 @@ local Begin, Data, End, Unload, Reboot, Reply = 1, 2, 3, 4, 6, 0x7F
 
 M.sysex_enabled = true
 M.sysex_network = false		-- from M.NetworkDevices too
-M.NetworkDevices = { udp = true }	-- (RTP-MIDI and UDP MIDI: anyone on the network)
+M.NetworkDevices = { udp = true, osc = true }	-- (RTP-MIDI, UDP MIDI and OSC's /midi/raw: anyone on the network)
 local transfer = nil	-- { name, size, store, buf, got, seq }
 
 -- FNV-1a, as tools/lua-sysex.py computes it (signed 32 bits)

@@ -219,6 +219,9 @@ private:
 	unsigned m_nNoteLimitLow[CConfig::AllToneGenerators];
 	unsigned m_nNoteLimitHigh[CConfig::AllToneGenerators];
 	int m_nNoteShift[CConfig::AllToneGenerators];
+	// The pitch each key went down as (-1: up): its key up goes there, if
+	// the limits or the shift have changed since
+	int8_t m_nKeyPitch[CConfig::AllToneGenerators][128];
 	std::atomic<float32_t> nMasterVolume;
 	float32_t m_fMasterVolumeApplied;	// the gain of the last audio buffer: a
 						// change ramps over the next one

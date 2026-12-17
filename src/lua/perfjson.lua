@@ -36,15 +36,17 @@ M.Kinds = { performance = "a performance", tg = "a TG" }
 -- A TG's settings that a file's voice_data replaces
 local VoiceKeys = { bank = true, voice = true, voice_data = true, ops = true, ops_on = true }
 
--- A TG of a file, as perffile reads it: ops with JSON's keys ("3") as
--- numbers, for a file written by hand in the Lua file's form
-local function tg_in(tg)
-	if type(tg) == "table" and type(tg.ops) == "table" then
-		local ops = {}
-		for k, v in pairs(tg.ops) do ops[tonumber(k) or k] = v end
-		tg.ops = ops
+-- A file's table as the Lua file would have it: JSON's keys are strings,
+-- so a whole-number key ("3") is a number again, at any depth (ops by
+-- operator, a response's points beside its interp, LFOs by number)
+local function numbered(t)
+	if type(t) ~= "table" then return t end
+	local out = {}
+	for k, v in pairs(t) do
+		local n = type(k) == "string" and k:match("^[1-9]%d*$") and tonumber(k)
+		out[n or k] = numbered(v)
 	end
-	return tg
+	return out
 end
 
 function M.read(text, kind)
@@ -58,17 +60,13 @@ function M.read(text, kind)
 		return nil, ("version %s, which this MiniDexed does not read"):format(tostring(t.version))
 	end
 	t.format, t.kind, t.version = nil, nil, nil
-	if kind == "tg" then return tg_in(t) end
-	if type(t.tg) == "table" then
-		for i, tg in pairs(t.tg) do t.tg[i] = tg_in(tg) end
-	end
-	return t
+	return numbered(t)
 end
 
 function M.text(kind, t)
 	local body = json.encode(t, "\t")
 	local head = ('{\n\t"format": "%s",\n\t"kind": "%s",\n\t"version": %d'):format(M.Format, kind, M.Version)
-	if body:sub(1, 1) ~= "{" then return head .. "\n}\n" end	-- (empty)
+	if body:sub(1, 1) ~= "{" or body == "{}" then return head .. "\n}\n" end	-- (empty)
 	return head .. ",\n" .. body:sub(3) .. "\n"
 end
 

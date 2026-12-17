@@ -47,7 +47,7 @@ M.problem_count = 0
 local traceback = debug.traceback
 local seen = {}			-- [where] = { error =, logged = time, quiet = n }
 
--- Microseconds, for timing a handler (32 bits: it wraps every 71 minutes)
+-- Microseconds, for timing a handler (64 bits: it does not wrap)
 function M.clock()
 	return tonumber(native.md_clock_us())
 end

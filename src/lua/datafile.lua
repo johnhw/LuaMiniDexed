@@ -36,7 +36,16 @@ function M.run(source, name, env, opts)
 	if not chunk then return nil, err end
 
 	local lib = {}
-	for k, v in pairs(Safe) do lib[k] = v end
+	for k, v in pairs(Safe) do
+		-- (the libraries copied: a file that changes string.format changes
+		-- its own, not every module's)
+		if type(v) == "table" then
+			local t = {}
+			for name, fn in pairs(v) do t[name] = fn end
+			v = t
+		end
+		lib[k] = v
+	end
 	for k, v in pairs(opts.lib or {}) do lib[k] = v end
 	setmetatable(env, { __index = lib })
 	setfenv(chunk, env)
@@ -67,12 +76,31 @@ function M.read(path)
 	return text
 end
 
+-- Writes a whole file; true, or nil and an error. Written to path ..
+-- ".tmp", then put in place of the old file: a reset part way through
+-- leaves the old file whole, not cut short
 function M.write(path, text)
-	local f, err = io.open(path, "wb")
+	local tmp = path .. ".tmp"
+	local f, err = io.open(tmp, "wb")
 	if not f then return nil, err end
-	local ok, werr = f:write(text)
-	f:close()
-	if not ok then return nil, werr end
+	local ok
+	ok, err = f:write(text)
+	local closed, cerr = f:close()
+	if ok and not closed then ok, err = nil, cerr end
+	if ok then
+		-- (FAT's rename does not replace: the old file goes first; not a
+		-- directory in its place, which the rename then fails on)
+		local old = io.open(path, "rb")
+		if old then
+			old:close()
+			os.remove(path)
+		end
+		ok, err = os.rename(tmp, path)
+	end
+	if not ok then
+		os.remove(tmp)
+		return nil, err
+	end
 	return true
 end
 

@@ -233,6 +233,10 @@ function H.menu(event)
 	if event == Update then
 		-- nothing
 	elseif event == Select then		-- push the submenu
+		local chosen = at(s.current, s.selection)
+		if chosen and chosen.handler == H.menu and not at(chosen.menu or {}, 1) then
+			return			-- (a script's submenu with no items)
+		end
 		local d = s.depth
 		s.stack[d] = { parent = s.parent, menu = s.current, item = s.item,
 			       selection = s.selection, parameter = s.parameter }
@@ -298,7 +302,7 @@ end
 -- made them)
 local function as_owner(owner, fn, ...)
 	local previous = hooks.current
-	hooks.current = owner
+	hooks.current = owner or false
 	local ok, err = pcall(fn, ...)
 	hooks.current = previous
 	if not ok then error(err, 0) end
@@ -585,7 +589,7 @@ function H.save(event)
 	end
 
 	local default = s.parameter == "default"
-	local name = default and perfs.name(1) or perfs.name(perfs.current())
+	local name = default and require("perffile").DefaultName or perfs.name(perfs.current())
 	local ok = perfs.save_as(default)
 	display(item_name(), ok and "Saved" or "Error", name, false, false)
 	start_timer(function() handle(Back) end)
@@ -596,16 +600,18 @@ local function select_to_load()
 end
 
 -- The next valid performance (or bank) up or down, wrapping around (both
--- count from 1); stops where it started if there is none
+-- count from 1); where it started if there is none (an empty bank: last
+-- 0; a start outside 1..last)
 local function next_valid(value, start, last, up, valid)
-	repeat
+	for _ = 1, last do
 		if not up then
 			if value <= 1 then value = last else value = value - 1 end
 		else
 			if value >= last then value = 1 else value = value + 1 end
 		end
-	until valid(value) or value == start
-	return value
+		if valid(value) or value == start then return value end
+	end
+	return start
 end
 
 local function perf_valid(id) return perfs.valid(id) end
@@ -622,12 +628,14 @@ local function perf_bank()
 	return s.selected_perf_bank
 end
 
-local function change_perf_bank(bank)
+-- The bank listed, and its first performance loaded (not if list_only:
+-- select_to_load, the performance chosen from the list loads)
+local function change_perf_bank(bank, list_only)
 	s.selected_perf_bank = bank
 	s.selected_perf = 1		-- (what the bank change loads; not the old bank's place)
 	perfs.choose_bank(bank)
 	flush()
-	perfs.first()
+	if not list_only then perfs.first() end
 end
 
 -- The performance menu (H.performance) in three parts: browsing (and
@@ -647,7 +655,7 @@ local function perf_browse(event, value)
 	elseif is_shortcut(event) then
 		local bank = perf_bank()
 		change_perf_bank(next_valid(bank, bank, perfs.last_bank(),
-					    event == PressAndStepUp, bank_valid))
+					    event == PressAndStepUp, bank_valid), to_load)
 	elseif event == Select then
 		if s.parameter == "load" then
 			if to_load then perfs.select(value) end
@@ -692,7 +700,7 @@ local function perf_show(value)
 		return
 	end
 	local label = pad3(perfs.bank()) .. ":" .. pad3(value)
-	if select_to_load() and value == perfs.current() then
+	if select_to_load() and value == perfs.current() and perfs.bank() == perfs.loaded_bank() then
 		label = label .. " [L]"
 	end
 	display(item_name(), label, perfs.name(value), true, true)
@@ -756,10 +764,12 @@ function H.master_volume(event)
 end
 
 -- A short message, then the screen as it was (after ms, default
--- M.MessageTime)
+-- M.MessageTime). A timed screen's follow-up waiting (a splash's end, the
+-- Back after a save) runs after it, not instead.
 function M.message(menu, param, value, ms)
 	display(menu, param, value, false, false)
-	start_timer(function() handle(Update) end, ms)
+	local after = s.timer and s.timer.fn
+	start_timer(after or function() handle(Update) end, ms)
 end
 
 -- If there were problems (fault.problems): how many, and the first (often
@@ -1378,7 +1388,7 @@ function M.reset(cfg)
 	build()
 	s.parent, s.current = menus.root, menus.main
 	s.item, s.selection, s.parameter, s.depth = 1, 1, 0, 0
-	s.timer, s.input_active = nil, nil
+	s.timer, s.input_active, s.splash = nil, nil, false
 	if s.tgs == 1 then
 		home()
 	end

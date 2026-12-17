@@ -86,6 +86,14 @@ local function parse_kbm(text)
 		v[i] = tonumber((l[i] or ""):match("^%s*(%S+)"))
 		if not v[i] then return nil, ("line %d of the mapping is not a number"):format(i) end
 	end
+	local whole = require("kinds").whole
+	for i, what in ipairs { "map size", "first note", "last note", "middle note", "reference note" } do
+		if not whole(v[i]) or v[i] < 0 or v[i] > (i == 1 and 128 or 127) then
+			return nil, ("the %s (line %d) is not 0-%d"):format(what, i, i == 1 and 128 or 127)
+		end
+	end
+	if not (v[6] > 0 and v[6] < math.huge) then return nil, "the reference frequency (line 6) is not above 0" end
+	if not whole(v[7]) then return nil, "the octave degree (line 7) is not a whole number" end
 	local k = { size = v[1], first = v[2], last = v[3], middle = v[4],
 		    ref_note = v[5], ref_hz = v[6], octave = v[7], map = {} }
 	for i = 1, k.size do
@@ -135,6 +143,7 @@ function M.scala(scl, kbm)
 		local d = degree(k, n)
 		if d then
 			local hz = k.ref_hz * 2 ^ ((cents(s, d) - ref_cents) / 1200)
+			if hz ~= hz then return nil, ("note %d's pitch is not a number"):format(n) end
 			t[n] = math.min(math.max(hz, 1), 30000)
 			last = t[n]
 		else

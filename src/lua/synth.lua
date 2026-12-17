@@ -67,8 +67,10 @@ local dump_buf = ffi.new("uint8_t[163]")
 local clamp = require("util").clamp
 local set_compressor		-- (below)
 
-local function whole(v)			-- the nearest whole number (0 if not a number)
-	return math.floor((tonumber(v) or 0) + 0.5)
+local function whole(v)			-- the nearest whole number (0 if not a number, or NaN)
+	v = tonumber(v)
+	if v ~= v or v == nil then return 0 end
+	return math.floor(v + 0.5)
 end
 
 ---------------------------------------------------------------------------
@@ -418,13 +420,15 @@ function M.voice_set(tg, path, value)
 	return true
 end
 
--- The voice name, up to 10 characters ("" for an inactive TG)
+-- The voice name, up to 10 characters ("" for an inactive TG); a control
+-- character or a byte above 126 shown as a space (an ESC would reach the
+-- display as a command)
 function M.voice_name(tg)
 	local v = voice_of(tg)
 	if not v then return "" end
 	local n = 0
 	while n < NameSize and v[NameOffset + n] ~= 0 do n = n + 1 end
-	return ffi.string(v + NameOffset, n)
+	return (ffi.string(v + NameOffset, n):gsub("[\1-\31\127-\255]", " "))
 end
 
 function M.set_voice_name(tg, name)

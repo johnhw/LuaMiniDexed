@@ -231,6 +231,10 @@ local function move(e, v)
 	require("synth").parameter_changed()
 end
 
+-- The pedals that hold notes (sustain, sostenuto, hold): seen while
+-- listening, and the TGs get them too
+local Pedals = { [64] = true, [66] = true, [69] = true }
+
 function M.cc(ch, cc, value)
 	if cc >= 120 then return false end	-- (the channel mode messages)
 	local key = ch * 128 + cc
@@ -247,7 +251,7 @@ function M.cc(ch, cc, value)
 		end
 		s.n = s.n + 1
 		if #s.values < 16 then s.values[#s.values + 1] = value end
-		return true
+		return not Pedals[cc]	-- (a pedal let go while listening: its notes end)
 	end
 	local e = map[key]
 	if not e then return false end

@@ -74,23 +74,28 @@ end
 
 -- An iterator over a directory's entries, in directory order (no "." and
 -- ".."): what(entry) for each; an error if it cannot be opened (level 2:
--- dir and entries tail-call this). The directory is closed after the last
--- entry.
+-- dir and entries tail-call this). The entries are read at once and the
+-- directory closed: a loop left part way (break, an error) keeps no handle
+-- (C++ has only a few).
 local function iterate(path, what)
 	local handle = native.md_fs_dir_open(path)
 	if handle < 0 then
 		error(("cannot open directory %s"):format(path), 2)
 	end
 	local entry = ffi.new("md_fileinfo")
+	local list = {}
+	local ok, err = pcall(function()
+		while native.md_fs_dir_next(handle, entry) ~= 0 do
+			list[#list + 1] = { what(entry) }
+		end
+	end)
+	native.md_fs_dir_close(handle)
+	if not ok then error(err, 0) end
+	local i = 0
 	return function()
-		if handle >= 0 and native.md_fs_dir_next(handle, entry) ~= 0 then
-			return what(entry)
-		end
-		if handle >= 0 then
-			native.md_fs_dir_close(handle)
-			handle = -1
-		end
-		return nil
+		i = i + 1
+		local e = list[i]
+		if e then return e[1], e[2] end
 	end
 end
 

@@ -424,8 +424,12 @@ private:
 		unsigned nHead = m_nHead;
 		unsigned nTail = m_nTail;
 		DataMemBarrier ();			// the index before the events
-		while (nHead != nTail && m_nPending < MaxPending)
+		while (nHead != nTail)
 		{
+			if (m_nPending == MaxPending)
+			{
+				MakeRoom ();
+			}
 			TEvent Event = m_Queue[nHead & (QueueSize-1)];
 			nHead++;
 			Event.nTime += m_nFrame;
@@ -471,6 +475,39 @@ private:
 		}
 		DataMemBarrier ();			// the events read before the slots are freed
 		m_nHead = nHead;
+	}
+
+	// The pending list is full: an event leaves it, so that the queue
+	// behind it moves (a panic in it must not wait for far-off events).
+	// The key down due last is dropped (a note not yet begun: nothing
+	// hangs); if there is none, the event due first is applied now.
+	void MakeRoom (void)
+	{
+		int nLast = -1, nFirst = 0;
+		for (unsigned i = 0; i < m_nPending; i++)
+		{
+			if (   m_Pending[i].Type == EventKeyDown
+			    && (nLast < 0 || Earlier (m_Pending[nLast], m_Pending[i])))
+			{
+				nLast = (int) i;
+			}
+			if (Earlier (m_Pending[i], m_Pending[nFirst]))
+			{
+				nFirst = (int) i;
+			}
+		}
+		unsigned nOut = nLast >= 0 ? (unsigned) nLast : (unsigned) nFirst;
+		TEvent Event = m_Pending[nOut];
+		for (unsigned i = nOut; i + 1 < m_nPending; i++)
+		{
+			m_Pending[i] = m_Pending[i+1];
+		}
+		m_nPending--;
+		if (nLast < 0)
+		{
+			Apply (Event, m_nFrame);
+		}
+		Done (1);
 	}
 
 	// The offset from the chunk's start of the block an event applies at:

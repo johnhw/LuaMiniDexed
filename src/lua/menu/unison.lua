@@ -28,6 +28,13 @@ function M.install(H, E)
 	local function apply_unison(tg)
 		local u = s.unison[tg]
 		local n = math.min(u.voices, s.tgs - tg + 1)
+		-- the TGs fewer voices leave out: silent, not detuned or panned
+		for t = tg + n, tg + (u.applied or n) - 1 do
+			S.set(t, "channel", "off")
+			S.set(t, "detune", 0)
+			S.set(t, "pan", 64)
+		end
+		u.applied = n
 		N.md_tg_voice(tg, unison_voice)
 		S.voice_ext(tg, unison_ext)
 		local st = S.tg_state(tg)
@@ -49,6 +56,9 @@ function M.install(H, E)
 		end
 		flush()			-- one redraw, not one a parameter
 	end
+
+	-- a performance loaded: its TGs are not a unison any more
+	require("hooks").on("performance.applied", function() s.unison = {} end, "menu unison")
 
 	function H.unison(event)
 		local tg = this_tg()

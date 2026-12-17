@@ -749,7 +749,7 @@ local function changed(path)
 		if matches(h, path) then
 			applied = applied or h.owner == nil
 			local previous = hooks.current
-			hooks.current = h.owner
+			hooks.current = h.owner or false
 			local ok, err = xpcall(h[2], debug.traceback, M.current, path)
 			hooks.current = previous
 			if not ok then

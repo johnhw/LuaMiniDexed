@@ -329,6 +329,8 @@ void CLuaAPI::MarkLateNoteOns (unsigned nMaxAgeUs)
 	LeaveCritical ();
 }
 
+static void CloseDirs (void);
+
 void CLuaAPI::ClearQueue (void)
 {
 	EnterCritical ();
@@ -338,6 +340,8 @@ void CLuaAPI::ClearQueue (void)
 	s_nLongPending = 0;
 
 	LeaveCritical ();
+
+	CloseDirs ();		// (the Lua that listed them is gone)
 }
 
 // ---------------------------------------------------------------------------
@@ -649,6 +653,16 @@ int md_fs_dir_next (int nHandle, md_fileinfo *pInfo)
 	CopyFileInfo (&FileInfo, pInfo);
 
 	return 1;
+}
+
+// Every directory still open: those of a listing left part way (a
+// break, an error, the watchdog), at a reset
+static void CloseDirs (void)
+{
+	for (unsigned i = 0; i < MaxOpenDirs; i++)
+	{
+		md_fs_dir_close ((int) i);
+	}
 }
 
 void md_fs_dir_close (int nHandle)

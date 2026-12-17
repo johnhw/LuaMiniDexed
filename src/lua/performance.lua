@@ -101,6 +101,13 @@ function M.bank()
 	return st.bank
 end
 
+-- The bank of the performance loaded last (M.bank: the one listed, which
+-- may be another: the menus list a bank before one of its performances is
+-- chosen, with performance.select_to_load)
+function M.loaded_bank()
+	return st.loaded_bank or 1
+end
+
 function M.last_bank()
 	return st.banks and st.banks.last or 0
 end
@@ -400,6 +407,7 @@ end
 -- cannot be read or parsed is not applied (the settings stay as they
 -- were) and is logged.
 local function load_current()
+	st.loaded_bank = st.bank
 	local p, err = load_file(st.path)
 	if p then
 		apply(p)
@@ -524,20 +532,22 @@ end
 local function do_save(default)
 	local tg_count = N.md_tg_count()
 	local p, extra = gather(function() yield("gather TG") end)
-	if default then
+	local path = st.path
+	if default then			-- SD:/performance.lua, selected if bank 1 is listed
 		set_bank(1)
-		set_performance(1)
+		if st.bank == 1 then set_performance(1) end
+		path = perf.DefaultFile
 	end
-	if not st.path then return false end
+	if not path then return false end
 	local text
-	if st.path:lower():match("%.json$") then	-- (a file of the editor's: kept so)
+	if path:lower():match("%.json$") then	-- (a file of the editor's: kept so)
 		local perfjson = require "perfjson"
 		text = perfjson.text("performance", perfjson.performance(p, extra, tg_count, M.name(st.actual)))
 	else
 		text = perf.serialize(p, tg_count, extra, function() yield("serialize TG") end)
 	end
 	yield("serialize")
-	return write_file(st.path, text)
+	return write_file(path, text)
 end
 
 -- A new file for the performance, then a save to it (asked for: done after
@@ -610,6 +620,8 @@ local function do_bank(id)
 			if valid(i) then p = i break end
 		end
 		request_select(p)
+	elseif not wanted then
+		S.parameter_changed()		-- (listed, not loaded: the menus show it)
 	end
 end
 
@@ -681,6 +693,7 @@ function M.tick()
 	local ok, step = coroutine.resume(job)
 	if not ok then
 		job = nil
+		N.md_fade(1, M.fade_ms)		-- (a load that failed part way: heard again)
 		error(step, 0)
 	end
 	if type(step) ~= "string" then step = "last" end	-- the job's result

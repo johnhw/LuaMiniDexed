@@ -91,9 +91,9 @@ function M.trigger(b, level, now)
 		       and b.long_press and not b.fired then
 			b.fired = true		-- the release does nothing more
 			return "long_press"
-		elseif b.clicks == 2 and held >= b.long then
-			reset(b)		-- the second press is held too long
-			b.fired = b.last == 0
+		elseif b.clicks == 2 and b.last == 0 and now - b.down >= b.long then
+			reset(b)		-- the second press is held too long (timed
+			b.fired = true		-- from it, not from the first)
 		end
 	end
 

@@ -109,7 +109,10 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	else if (strcmp (pDeviceName, "hdmi") == 0)
 	{
 #if RASPPI==5
-		LOGNOTE ("HDMI mode NOT supported on RPI 5.");
+		LOGWARN ("HDMI mode NOT supported on RPI 5: no audio output");
+
+		m_pSoundDevice = new CNullSoundBaseDevice (pConfig->GetSampleRate (),
+							   pConfig->GetChunkSize ());
 #else
 		LOGNOTE ("HDMI mode");
 
@@ -373,6 +376,11 @@ void CMiniDexed::ProcessSound (void)
 	unsigned nFrames = m_nQueueSizeFrames - m_pSoundDevice->GetQueueFramesAvail ();
 	if (nFrames >= m_nQueueSizeFrames/2)
 	{
+		// a chunk, as with more cores: the buffers (CConfig::MaxChunkSize)
+		// hold no more
+		nFrames = m_nQueueSizeFrames / 2;
+		assert (nFrames <= CConfig::MaxChunkSize);
+
 		unsigned nStartTicks = CTimer::GetClockTicks ();
 
 		m_Engine.BeginChunk (nFrames);

@@ -175,7 +175,7 @@ end
 function M.run_task(runner, t, log, name, ...)
 	local fault = require "fault"
 	local previous = hooks.current
-	hooks.current = t.owner
+	hooks.current = t.owner or false
 	local t0 = fault.clock()
 	local ok, result = xpcall(t.fn, debug.traceback, ...)
 	local us = fault.clock() - t0
@@ -220,8 +220,9 @@ function Sched:run()
 	end
 end
 
--- The scheduler of the system, on the microsecond clock. md_clock_us() is
--- 32 bits (it wraps every 71 minutes): the time here goes on.
+-- The scheduler of the system, on the microsecond clock, from its first
+-- reading (md_clock_us is 64 bits; the difference is taken as 32, which
+-- holds while the main loop runs more often than every 71 minutes)
 local native = require "native"
 local last_raw, base = nil, 0
 local function clock()

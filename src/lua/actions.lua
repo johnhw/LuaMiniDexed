@@ -173,6 +173,7 @@ end
 function M.set(path, value, step)
 	local t, why = require("targets").find(path)	-- (targets.lua: the names)
 	if not t then return nil, why end
+	if value ~= value or (step and step ~= step) then return nil, path .. ": NaN is not a value" end
 	-- the TGs: "tgN.path" one, "all.path" or "path" every one; one call
 	-- for a target that is not a TG's. A TG setting in the performance
 	-- file's form ("voice=5", "channel=omni"); a control as its CC sets

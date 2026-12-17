@@ -66,6 +66,23 @@ bool CControlEncoder::Set (unsigned nIndex, unsigned nClock, unsigned nData, uns
 		return false;
 	}
 
+	// Another slot's pins are freed first (a GPIO pin takes one interrupt
+	// handler): the settings swapped two encoders' pins, say, and the
+	// other slot is set next
+	for (unsigned i = 0; i < MaxEncoders; i++)
+	{
+		CControlEncoder *pOther = s_pEncoders[i];
+		if (   pOther != 0
+		    && (   pOther->m_nClockPin == nClock || pOther->m_nClockPin == nData
+			|| pOther->m_nDataPin == nClock || pOther->m_nDataPin == nData))
+		{
+			EnterCritical ();
+			s_pEncoders[i] = 0;
+			LeaveCritical ();
+			delete pOther;
+		}
+	}
+
 	CControlEncoder *pNew = new CControlEncoder (nIndex, nClock, nData, nTransitions);
 	EnterCritical ();
 	s_pEncoders[nIndex] = pNew;

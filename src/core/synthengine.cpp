@@ -71,6 +71,7 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 		m_nNoteLimitLow[i] = 0;
 		m_nNoteLimitHigh[i] = 127;
 		m_nNoteShift[i] = 0;
+		memset (m_nKeyPitch[i], -1, sizeof m_nKeyPitch[i]);
 
 		m_pTG[i] = 0;
 		if (i < m_nToneGenerators)
@@ -317,7 +318,16 @@ void CSynthEngine::KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs)
 
 	assert (m_pTG[nTG]);
 
-	pitch = ApplyNoteLimits (pitch, nTG);
+	if (pitch >= 0 && pitch <= 127)
+	{
+		int nKey = pitch;
+		pitch = m_nKeyPitch[nTG][nKey];		// as it went down (-1: it did not)
+		m_nKeyPitch[nTG][nKey] = -1;
+	}
+	else
+	{
+		pitch = ApplyNoteLimits (pitch, nTG);
+	}
 	if (pitch >= 0)
 	{
 		m_pTG[nTG]->keyup (pitch, DelayFrames (nDelayUs));
@@ -337,7 +347,17 @@ void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsig
 
 	assert (m_pTG[nTG]);
 
+	int nKey = pitch;
 	pitch = ApplyNoteLimits (pitch, nTG);
+	if (nKey >= 0 && nKey <= 127)
+	{
+		int nOld = m_nKeyPitch[nTG][nKey];
+		if (nOld >= 0 && nOld != pitch)		// down again, the shift changed
+		{
+			m_pTG[nTG]->keyup (nOld, DelayFrames (nDelayUs));
+		}
+		m_nKeyPitch[nTG][nKey] = pitch;
+	}
 	if (pitch >= 0)
 	{
 		m_pTG[nTG]->keydown (pitch, velocity, DelayFrames (nDelayUs));
@@ -537,6 +557,10 @@ float32_t CSynthEngine::OutputGain (unsigned nFrames)
 
 void CSynthEngine::SetMasterVolume (float32_t fVolume)
 {
+	if (isnan (fVolume))
+	{
+		return;			// (it would silence the output)
+	}
 	TRACE (TraceSynth, "master_volume v=%d", (int) (fVolume * 1000000.0f + 0.5f));
 
 	fVolume = constrain (fVolume, 0.0f, 1.0f);
@@ -887,9 +911,10 @@ void CSynthEngine::ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue,
 	static_cast<CSynthEngine *> (pParam)->ApplyCurve (nTarget, nTG, fValue);
 }
 
+// (NaN, as a cubic curve between huge values may give: fMin)
 static float Clamp (float fValue, float fMin, float fMax)
 {
-	return fValue < fMin ? fMin : (fValue > fMax ? fMax : fValue);
+	return !(fValue >= fMin) ? fMin : (fValue > fMax ? fMax : fValue);
 }
 
 // The curve targets' names (lua/curves.lua), as CCurves::TTarget

@@ -107,12 +107,16 @@
 local M = {}
 
 M.owner = nil		-- the script being loaded (scripts.lua sets it)
-M.current = nil		-- the owner of the handler running (sched.lua uses it)
+M.current = nil		-- the owner of the handler running (sched.lua uses it);
+			-- false: MiniDexed's own handler is running
 
--- Whose is what is made now: the script loading, else the one whose
--- handler, task or menu item is running (nil: MiniDexed's own)
+-- Whose is what is made now: the one whose handler, task or menu item is
+-- running, else the script loading (nil: MiniDexed's own). A handler of
+-- MiniDexed's that runs while a script loads (a config.on_change, say)
+-- makes MiniDexed's, which stay when the script goes.
 function M.owner_now()
-	return M.owner or M.current
+	if M.current ~= nil then return M.current or nil end
+	return M.owner
 end
 
 -- point -> array of { fn, name, owner, order, seq }. An array is never
@@ -173,7 +177,7 @@ function M.on(point, fn, opts)
 	assert(type(fn) == "function", "hook handler must be a function")
 	if type(opts) == "string" then opts = { name = opts } end
 	opts = opts or {}
-	local owner = opts.owner or M.owner
+	local owner = opts.owner or M.owner_now()
 	if not M.Points[point] then
 		M.Points[point] = true		-- (warned of once)
 		log("%s%s: no such hook point (hooks.point declares a script's own)",
@@ -204,13 +208,23 @@ function M.off(point, what)
 	return removed
 end
 
+-- A script's handlers gone (one failed, or its script went):
+-- M.removed(points) after, { [point] = true }. midi.lua's ends the notes,
+-- for a handler that changed notes on the way in (a transpose) would leave
+-- its note offs unchanged, and its notes held.
+M.removed = function() end
+
 function M.remove_owner(owner)
-	local points = {}
+	local points, gone = {}, {}
 	for point in pairs(lists) do points[#points + 1] = point end
 	for _, point in ipairs(points) do
 		local list, removed = filtered(point, function(o) return o.owner == owner end)
-		if removed then set(point, list) end
+		if removed then
+			set(point, list)
+			gone[point] = true
+		end
 	end
+	if next(gone) ~= nil then M.removed(gone) end
 end
 
 -- The modules' releases, { name, fn(owner) }, each added when its module
@@ -261,7 +275,10 @@ local function failed(point, e, err)
 	require("fault").signal(point .. " handler", err)
 	log("%s handler %s failed, removed: %s", point, describe(e), tostring(err))
 	local list, removed = filtered(point, function(o) return o == e end)
-	if removed then set(point, list) end
+	if removed then
+		set(point, list)
+		if e.owner then M.removed({ [point] = true }) end
+	end
 	if e.owner then M.failed(e.owner, err) end
 end
 
@@ -277,7 +294,7 @@ function M.run(point, ...)
 	local previous = M.current
 	for i = 1, #list do
 		local e = list[i]
-		M.current = e.owner
+		M.current = e.owner or false
 		local t0 = fault.clock()
 		local ok, r = xpcall(e.fn, traceback, ...)
 		local us = fault.clock() - t0

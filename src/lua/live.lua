@@ -115,7 +115,7 @@ local function wait(name, path)
 			cancel(name)
 			local beat = tempo.beat()
 			local bar = math.ceil((beat + M.Lead) / M.Sync + 1e-9) * M.Sync
-			M.pending[name] = { beat = bar, task = tempo.at(bar - M.Lead, function()
+			M.pending[name] = { beat = bar, source = source, task = tempo.at(bar - M.Lead, function()
 				M.pending[name] = nil
 				reload(name, source)
 			end) }
@@ -168,6 +168,14 @@ function M.poll()
 			if hooks.lists["file.changed"] then hooks.run("file.changed", p, kind) end
 		end
 		op = native.md_fs_changed(path, PathSize)
+	end
+	-- the beat stopped (a MIDI clock that stopped) before a bar line a
+	-- reload waits for: at once, not never
+	if next(M.pending) ~= nil and not beat_moves() then
+		for name, w in pairs(M.pending) do
+			cancel(name)
+			reload(name, w.source)
+		end
 	end
 	scripts.poll()
 end
