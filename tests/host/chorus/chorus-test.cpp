@@ -96,7 +96,7 @@ int main ()
 	// Extremes: the fastest, deepest, shortest sweep stays in the line
 	{
 		CChorus c (Rate);
-		Set (c, 100.0f, 100.0f, 0.0f, 100.0f);	// clamped: 5 Hz, 4 ms, 5 ms, 1
+		Set (c, 100.0f, 100.0f, 0.0f, 100.0f);	// clamped: the fastest, deepest, shortest; level 2
 		in.resize (Rate);
 		for (size_t i = 0; i < in.size (); i++)
 			in[i] = (i * 7919 % 1000) / 1000.0f - 0.5f;
@@ -109,7 +109,8 @@ int main ()
 			peak = fmaxf (peak, fmaxf (fabsf (l[i]), fabsf (r[i])));
 		}
 		printf ("extremes: largest output %.3f (input peak 0.5)\n", peak);
-		check (finite && peak <= 1.0f + 1e-4f, "finite and bounded at the extremes");
+		// the dry signal and the wet at level 2: three times the input at most
+		check (finite && peak <= 1.5f + 1e-4f, "finite and bounded at the extremes");
 	}
 
 	// A change of level ramps; at 0 it is off, and on again starts silent
