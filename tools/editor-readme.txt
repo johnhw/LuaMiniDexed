@@ -21,7 +21,5 @@ release's other zips). The Pi loads the .json performance files it
 exports from a performance bank, for example
 SD:/performance/001_Bank/000010_My Pad.json.
 
-The fonts are under the SIL Open Font Licence: Comfortaa
-(site/fonts/Comfortaa.ttf, licence site/fonts/OFL.txt) and DSEG
-(site/fonts/DSEG*.woff2, licence site/fonts/DSEG-LICENSE.txt).
-MiniDexed is GPL-3.0.
+The font (site/fonts/Comfortaa.ttf) is under the SIL Open Font Licence
+(site/fonts/OFL.txt). MiniDexed is GPL-3.0.

@@ -69,7 +69,7 @@ A browser-based editor for whole performances, not just single voices. It runs t
 - Undo and redo of every change.
 - Values can be dragged, or typed as numbers or simple sums.
 - Unison: fill every TG with copies of one, detuned.
-- Themes: Plain (light or dark), DOS, Synth, Soft, DX7 (an 80s synth panel with LED values) and Console (a 1970s minicomputer front panel).
+- Themes: Plain (light or dark), DOS, Synth, Soft, DX7 (an 80s synth panel) and Console (a 1970s minicomputer front panel).
 - It reads and writes performances and single TGs as JSON, which the Pi loads like its own performance files, and DX7 voice and bank SysEx (`.syx`).
 
 It is a static web page in [`patch_editor/site`](patch_editor/site), with no live link to the Pi: files go across over FTP or on the card. Each release has it as `MiniDexed-VERSION-editor.zip` (and in the files zip). To open it, run `python3 patch_editor/serve.py`, which serves it on this computer and opens the browser; any web server serving `patch_editor/site` works too. Its [help](docs/patch_editor.md) is also its Help tab. The file format is in [docs/editor_format.md](docs/editor_format.md).

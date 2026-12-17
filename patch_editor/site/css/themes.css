@@ -414,28 +414,14 @@
    A black case; each group a strip of the dark brown-grey control
    panel; membrane switches in flat turquoise, a few in the panel's
    other colours (salmon, lavender, peach); legends in small white
-   capitals, notes in tan, groups ruled in blue; values on the red LED,
-   names on the grey-green LCD. The LED faces are DSEG (SIL OFL:
-   fonts/DSEG-LICENSE.txt): digits and signs in 7 segments, letters,
-   which 7 segments show badly, in 14. */
-@font-face {
-	font-family: "DSEG7";
-	src: url("../fonts/DSEG7Classic-Bold.woff2") format("woff2");
-	unicode-range: U+0020, U+002B-002E, U+0030-0039;
-	font-display: swap;
-}
-@font-face {
-	font-family: "DSEG14";
-	src: url("../fonts/DSEG14Classic-Bold.woff2") format("woff2");
-	font-display: swap;
-}
+   capitals, notes in tan, groups ruled in blue; red LEDs for what is
+   on, names on the grey-green LCD. */
 [data-theme="dx7"] {
 	--font: "Helvetica Neue", Helvetica, Arial, "Segoe UI", system-ui, sans-serif;
 	--font-size: 12px;
 	--slider-font-size: 11px;
 	--slider-height: 24px;
 	--font-weight: 400;
-	--led: "DSEG7", "DSEG14", "Cascadia Mono", Consolas, monospace;
 
 	--dx-case: #121010;		/* the case, above the controls */
 	--dx-strip: #2a2523;		/* the control panel */
@@ -448,7 +434,6 @@
 	--dx-tan: #c4a66a;		/* the legends under the switches */
 	--dx-blue: #7c8fe0;		/* the rules over a group of switches */
 	--dx-red: #ff3b24;
-	--dx-red-glow: rgba(255, 59, 36, 0.5);
 	--dx-lcd: #a3ab95;
 	--dx-lcd-ink: #22261c;
 	--dx-legend: #f0ede6;
@@ -503,17 +488,13 @@
 [data-theme="dx7"] .group .title { border-bottom: 1px solid var(--dx-blue); padding-bottom: 3px; }
 [data-theme="dx7"] .group h2 { color: var(--dx-legend); font-weight: 700; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
 [data-theme="dx7"] .heading { color: var(--dx-tan); text-transform: uppercase; letter-spacing: 0.1em; font-size: 10.5px; border-top-color: var(--dx-tan); }
-/* the slider: a dark slot, filled flat; the value on the LED */
+/* the slider: a dark slot, filled flat */
 [data-theme="dx7"] .slider .fill { border-right: 2px solid var(--dx-turq); }
 [data-theme="dx7"] .slider .label { color: var(--dx-legend); }
-[data-theme="dx7"] .slider .value {
-	font-family: var(--led); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dx-red);
-	text-shadow: 0 0 4px var(--dx-red-glow);
-}
-[data-theme="dx7"] .slider.choice .value::after { font-family: var(--font); color: rgba(255, 59, 36, 0.5); text-shadow: none; }
+[data-theme="dx7"] .slider .value { color: #ffffff; font-weight: 700; }
 [data-theme="dx7"] .slider.expand .cell { border-left-color: var(--dx-strip); color: var(--ink-dim); }
 [data-theme="dx7"] .slider.expand .cell.on { background: var(--dx-turq); color: #ffffff; font-weight: 700; }
-[data-theme="dx7"] .slider .edit { color: var(--dx-red); font-family: var(--led); }
+[data-theme="dx7"] .slider .edit { color: #ffffff; }
 [data-theme="dx7"] .eg-sliders .slider.linked { box-shadow: 0 0 0 1px var(--dx-turq); }
 /* buttons: flat membrane switches; Undo and Redo lavender (EDIT/
    COMPARE), Reset peach (FUNCTION), All notes off salmon (STORE) */
