@@ -98,7 +98,8 @@ private:
 
 	// Directory navigation
 	CString RealPath(const char* pInBuffer) const;
-	const TDirectoryListEntry* BuildDirectoryList(size_t& nOutEntries) const;
+	const TDirectoryListEntry* BuildDirectoryList(const char* pPath, size_t& nOutEntries) const;
+	CString ListPath(const char* pArgs) const;
 
 	// FTP command handlers
 	bool System(const char* pArgs);

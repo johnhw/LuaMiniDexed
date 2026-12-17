@@ -382,7 +382,36 @@ CString CFTPWorker::RealPath(const char* pInBuffer) const
 	return Path;
 }
 
-const TDirectoryListEntry* CFTPWorker::BuildDirectoryList(size_t& nOutEntries) const
+// The FatFs path LIST or NLST lists: their argument (a folder), after any
+// options ("-la"), or the current folder; "" for the volumes
+CString CFTPWorker::ListPath(const char* pArgs) const
+{
+	while (*pArgs == '-')			// options: skipped
+	{
+		while (*pArgs && *pArgs != ' ')
+			++pArgs;
+		while (*pArgs == ' ')
+			++pArgs;
+	}
+
+	if (*pArgs == '\0')
+		return m_CurrentPath;
+
+	if (strcmp(pArgs, "/") == 0)
+		return CString("");
+
+	if (pArgs[0] != '/' && m_CurrentPath.GetLength() == 0)
+	{
+		CString Absolute;		// (in the volume list: a volume)
+		Absolute.Format("/%s", pArgs);
+		return RealPath(Absolute);
+	}
+
+	return RealPath(pArgs);
+}
+
+// pPath: a FatFs path, or "" for the volumes
+const TDirectoryListEntry* CFTPWorker::BuildDirectoryList(const char* pPath, size_t& nOutEntries) const
 {
 	DIR Dir;
 	FILINFO FileInfo;
@@ -392,7 +421,7 @@ const TDirectoryListEntry* CFTPWorker::BuildDirectoryList(size_t& nOutEntries) c
 	nOutEntries = 0;
 
 	// Volume list
-	if (m_CurrentPath.GetLength() == 0)
+	if (*pPath == '\0')
 	{
 		constexpr size_t nVolumes = Utility::ArraySize(VolumeNames);
 		bool VolumesAvailable[nVolumes] = { false };
@@ -432,7 +461,7 @@ const TDirectoryListEntry* CFTPWorker::BuildDirectoryList(size_t& nOutEntries) c
 	}
 
 	// Directory list
-	Result = f_findfirst(&Dir, &FileInfo, m_CurrentPath, "*");
+	Result = f_findfirst(&Dir, &FileInfo, pPath, "*");
 	if (Result == FR_OK && *FileInfo.fname)
 	{
 		// Count how many entries we need
@@ -447,8 +476,10 @@ const TDirectoryListEntry* CFTPWorker::BuildDirectoryList(size_t& nOutEntries) c
 		if (nOutEntries && (pEntries = new TDirectoryListEntry[nOutEntries]))
 		{
 			size_t nCurrentEntry = 0;
-			Result = f_findfirst(&Dir, &FileInfo, m_CurrentPath, "*");
-			while (Result == FR_OK && *FileInfo.fname)
+			// (the folder may have changed since it was counted: Lua
+			// writes to the card while FTP runs)
+			Result = f_findfirst(&Dir, &FileInfo, pPath, "*");
+			while (Result == FR_OK && *FileInfo.fname && nCurrentEntry < nOutEntries)
 			{
 				TDirectoryListEntry& Entry = pEntries[nCurrentEntry++];
 				strncpy(Entry.Name, FileInfo.fname, sizeof(Entry.Name));
@@ -472,7 +503,9 @@ const TDirectoryListEntry* CFTPWorker::BuildDirectoryList(size_t& nOutEntries) c
 
 			f_closedir(&Dir);
 
-			Utility::QSort(pEntries, DirectoryCaseInsensitiveAscending, 0, nOutEntries - 1);
+			nOutEntries = nCurrentEntry;
+			if (nOutEntries > 1)
+				Utility::QSort(pEntries, DirectoryCaseInsensitiveAscending, 0, nOutEntries - 1);
 		}
 	}
 
@@ -717,20 +750,26 @@ bool CFTPWorker::Store(const char* pArgs)
 	if (!CheckLoggedIn())
 		return false;
 
+	// The upload goes to NAME.part, which takes the file's place only when
+	// all of it has come (as NAME.old meanwhile, which lua/datafile.lua
+	// puts back if a power cut leaves only it): a transfer that fails or is
+	// never opened leaves the file as it was
 	FIL File;
 	CString Path = RealPath(pArgs);
+	CString PartPath, OldPath;
+	PartPath.Format("%s.part", static_cast<const char*>(Path));
+	OldPath.Format("%s.old", static_cast<const char*>(Path));
 
-	if (f_open(&File, Path, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK)
+	if (f_open(&File, PartPath, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK)
 	{
 		SendStatus(TFTPStatus::FileActionNotTaken, "Could not open file for writing.");
 		return false;
 	}
 
-	f_sync(&File);
-
 	if (!SendStatus(TFTPStatus::FileStatusOk, "Command OK."))
 	{
 		f_close(&File);
+		f_unlink(PartPath);
 		return false;
 	}
 
@@ -738,7 +777,7 @@ bool CFTPWorker::Store(const char* pArgs)
 	if (pDataSocket == nullptr)
 	{
 		f_close(&File);
-		md_fs_note('w', Path);		// (it was emptied)
+		f_unlink(PartPath);
 		return false;
 	}
 
@@ -823,6 +862,25 @@ bool CFTPWorker::Store(const char* pArgs)
 		LOGERR("Close FAILED");
 		bSuccess = false;
 	}
+
+	if (bSuccess)
+	{
+		FILINFO Info;
+		const bool bExists = f_stat(Path, &Info) == FR_OK;
+		f_unlink(OldPath);
+		if (   (bExists && f_rename(Path, OldPath) != FR_OK)
+		    || f_rename(PartPath, Path) != FR_OK)
+		{
+			LOGERR("Could not replace %s", static_cast<const char*>(Path));
+			if (bExists && f_stat(Path, &Info) != FR_OK)
+				f_rename(OldPath, Path);
+			bSuccess = false;
+		}
+		else if (bExists)
+			f_unlink(OldPath);
+	}
+	if (!bSuccess)
+		f_unlink(PartPath);
 
 	if (bSuccess)
 	{
@@ -1010,6 +1068,9 @@ bool CFTPWorker::List(const char* pArgs)
 	if (!CheckLoggedIn())
 		return false;
 
+	// (before any reply: pArgs is in m_CommandBuffer, which SendStatus reuses)
+	const CString Path = ListPath(pArgs);
+
 	if (!SendStatus(TFTPStatus::FileStatusOk, "Command OK."))
 		return false;
 
@@ -1022,7 +1083,7 @@ bool CFTPWorker::List(const char* pArgs)
 	char Time[8];
 
 	size_t nEntries;
-	const TDirectoryListEntry* pDirEntries = BuildDirectoryList(nEntries);
+	const TDirectoryListEntry* pDirEntries = BuildDirectoryList(Path, nEntries);
 
 	if (pDirEntries)
 	{
@@ -1062,6 +1123,9 @@ bool CFTPWorker::ListFileNames(const char* pArgs)
 	if (!CheckLoggedIn())
 		return false;
 
+	// (before any reply: pArgs is in m_CommandBuffer, which SendStatus reuses)
+	const CString Path = ListPath(pArgs);
+
 	if (!SendStatus(TFTPStatus::FileStatusOk, "Command OK."))
 		return false;
 
@@ -1071,7 +1135,7 @@ bool CFTPWorker::ListFileNames(const char* pArgs)
 
 	char Buffer[TextBufferSize];
 	size_t nEntries;
-	const TDirectoryListEntry* pDirEntries = BuildDirectoryList(nEntries);
+	const TDirectoryListEntry* pDirEntries = BuildDirectoryList(Path, nEntries);
 
 	if (pDirEntries)
 	{
