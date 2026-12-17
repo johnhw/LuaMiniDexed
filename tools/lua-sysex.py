@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
 #
 # Makes the MIDI SysEx messages that load a Lua script into MiniDexed at
-# run time, or unload one (see src/lua/scripts.lua for the protocol).
+# run time, or unload one, or send a performance (see src/lua/scripts.lua
+# for the protocol).
 #
 #   lua-sysex.py load FILE [--name NAME] [--store] [-o OUT.syx | --hex]
+#   lua-sysex.py perf FILE.json [--name NAME] [--store] [-o OUT.syx | --hex]
+#                                     a performance (the patch editor's
+#                                     JSON): played at once; --store also
+#                                     saves it as a new performance of the
+#                                     current bank. NAME: the file's "name",
+#                                     else the file's name
 #   lua-sysex.py unload NAME [--delete] [-o OUT.syx | --hex]
 #   lua-sysex.py reset [--safe] [-o OUT.syx | --hex]   a full reset
 #   lua-sysex.py reboot [-o OUT.syx | --hex]           restart the Pi
@@ -22,12 +29,13 @@ import sys
 import time
 
 HEADER = [0xF0, 0x7D, 0x4D, 0x44]
-BEGIN, DATA, END, UNLOAD, RESET, REBOOT, REPLY = 1, 2, 3, 4, 5, 6, 0x7F
+BEGIN, DATA, END, UNLOAD, RESET, REBOOT, PERF, REPLY = 1, 2, 3, 4, 5, 6, 7, 0x7F
 CHUNK = 256		# source bytes per DATA message
 
 STATUS = ["ok", "bad message", "no transfer or out of sequence", "too big",
           "wrong size or checksum", "Lua error (see the log)", "cannot store",
-          "disabled (lua.script_sysex = false)", "bad name", "not loaded"]
+          "disabled (lua.script_sysex = false)", "bad name", "not loaded",
+          "not a performance file (see the log)"]
 
 
 def num(value, count):
@@ -56,8 +64,16 @@ def name_bytes(name):
     return list(name.encode("ascii"))
 
 
-def load_messages(source, name, store):
-    msgs = [HEADER + [BEGIN, 1 if store else 0] + num(len(source), 3) + name_bytes(name) + [0xF7]]
+def perf_name_bytes(name):
+    name = name[:40]
+    if not name or not all(" " <= c <= "~" for c in name):
+        sys.exit("bad performance name %r: printable ASCII, up to 40" % name)
+    return list(name.encode("ascii"))
+
+
+def load_messages(source, name, store, perf=False):
+    nb = perf_name_bytes(name) if perf else name_bytes(name)
+    msgs = [HEADER + [PERF if perf else BEGIN, 1 if store else 0] + num(len(source), 3) + nb + [0xF7]]
     for seq, i in enumerate(range(0, len(source), CHUNK)):
         msgs.append(HEADER + [DATA] + num(seq & 0x3FFF, 2) + pack(source[i:i + CHUNK]) + [0xF7])
     msgs.append(HEADER + [END] + num(fnv1a(source), 5) + [0xF7])
@@ -97,13 +113,17 @@ def main():
     lp.add_argument("file")
     lp.add_argument("--name")
     lp.add_argument("--store", action="store_true")
+    pp = sub.add_parser("perf")
+    pp.add_argument("file")
+    pp.add_argument("--name")
+    pp.add_argument("--store", action="store_true")
     up = sub.add_parser("unload")
     up.add_argument("name")
     up.add_argument("--delete", action="store_true")
     rp = sub.add_parser("reset")
     rp.add_argument("--safe", action="store_true")
     bp = sub.add_parser("reboot")
-    for p in (lp, up, rp, bp):
+    for p in (lp, pp, up, rp, bp):
         p.add_argument("-o", "--output")
         p.add_argument("--hex", action="store_true")
         p.add_argument("--port")
@@ -115,6 +135,18 @@ def main():
             source = f.read()
         name = a.name or a.file.replace("\\", "/").split("/")[-1].rsplit(".", 1)[0]
         msgs = load_messages(source, name, a.store)
+    elif a.cmd == "perf":
+        import json
+        with open(a.file, "rb") as f:
+            source = f.read()
+        name = a.name
+        if not name:
+            try:
+                name = json.loads(source).get("name")
+            except (ValueError, AttributeError):
+                name = None
+        name = name or a.file.replace("\\", "/").split("/")[-1].rsplit(".", 1)[0]
+        msgs = load_messages(source, name, a.store, perf=True)
     elif a.cmd == "unload":
         msgs = unload_messages(a.name, a.delete)
     elif a.cmd == "reset":

@@ -1,7 +1,7 @@
 <!-- Made by tools/md2html.py from patch_editor.md: do not edit. -->
 <h1 id="the-patch-editor">The patch editor</h1>
-<p>The patch editor edits a whole MiniDexed performance in a web browser: every TG's voice and settings, and the effects. It runs the Pi's own sound engine (compiled to WebAssembly), so what you hear while you edit is what the Pi plays. When you are done, you export the performance as a file and copy it to the Pi.</p>
-<p>The editor has no live link to the Pi. Files go across on the SD card or over FTP.</p>
+<p>The patch editor edits a whole MiniDexed performance in a web browser: every TG's voice and settings, and the effects. It runs the Pi's own sound engine (compiled to WebAssembly), so what you hear while you edit is what the Pi plays. When you are done, you send the performance to the Pi over MIDI, or export it as a file and copy it there.</p>
+<p>The editor does not follow the Pi as you edit: a performance goes across when you send it (<strong>Send to Pi…</strong>), or as a file on the SD card or over FTP.</p>
 <h2 id="starting">Starting</h2>
 <p>The editor is in each release's <code>MiniDexed-VERSION-editor.zip</code> (and in the files zip), as the folder <code>patch_editor</code>. A browser can't open it straight from the disk, so it comes with a small launcher. With Python 3 installed, run:</p>
 <pre><code>python3 patch_editor/serve.py</code></pre>
@@ -120,6 +120,7 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 <tr><td><strong>Import…</strong></td><td>Header</td><td>Opens a performance file (<code>.json</code>)</td></tr>
 <tr><td><strong>Export…</strong></td><td>Header</td><td>Saves the performance as a performance file (<code>.json</code>)</td></tr>
 <tr><td><strong>Export bank…</strong></td><td>Header</td><td>Saves the eight TGs' voices as a DX7 bank (<code>.syx</code>)</td></tr>
+<tr><td><strong>Send to Pi…</strong></td><td>Header</td><td>Sends the performance to the Pi over MIDI (<a href="#to-and-from-the-pi">below</a>)</td></tr>
 <tr><td><strong>Import…</strong></td><td>A TG's tab</td><td>Opens a TG file (<code>.json</code>: the TG's settings and voice), a DX7 voice (<code>.syx</code>, into this TG), or a DX7 bank (<code>.syx</code>, into the bank list)</td></tr>
 <tr><td><strong>Export TG…</strong></td><td>A TG's tab</td><td>Saves this TG as a TG file (<code>.json</code>)</td></tr>
 <tr><td><strong>Export voice…</strong></td><td>A TG's tab</td><td>Saves this TG's voice as a DX7 single voice (<code>.syx</code>)</td></tr>
@@ -128,7 +129,8 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 <p>A file is read as the Pi reads it: a value that isn't valid is reported and replaced by its default, and a number out of range is kept to its range.</p>
 <p>The editor has eight TGs. A performance with more keeps its first eight; on the Pi, TGs that a file leaves out are off. The parts of a performance the editor doesn't edit (the modulation matrix, what scripts saved) are kept and written back unchanged.</p>
 <h2 id="to-and-from-the-pi">To and from the Pi</h2>
-<p><strong>To the Pi:</strong> export the performance, and copy the <code>.json</code> file into a performance bank on the card, for example <code>performance/001_Bank/000010_My Pad.json</code> (the number sets its place in the bank). It is listed and loads like any other performance. You can copy it with the card in a computer, or over FTP while the Pi runs (with <code>network.ftp = true</code>).</p>
+<p><strong>To the Pi, over MIDI:</strong> <strong>Send to Pi…</strong> sends the performance to a Pi connected to this computer, and it plays there at once. Pick the Pi's MIDI output; tick <strong>Also save it on the Pi's card</strong> to keep it too, as a new performance in the bank the Pi shows, with the performance's name. The Pi must be connected both ways (USB, or a MIDI interface with both cables), since it answers each message; the browser asks first for MIDI with SysEx (Chrome, Edge and Firefox have it). A demo-sized performance is about 140 messages: a moment over USB, about 10 s over a MIDI cable. The Pi takes it as it takes scripts over SysEx: <code>lua.script_sysex = false</code> refuses it, and from network MIDI only <code>lua.script_sysex_network = true</code> accepts it. From a command line, <code>tools/lua-sysex.py perf FILE.json --port NAME [--store]</code> sends the same.</p>
+<p><strong>To the Pi, as a file:</strong> export the performance, and copy the <code>.json</code> file into a performance bank on the card, for example <code>performance/001_Bank/000010_My Pad.json</code> (the number sets its place in the bank). It is listed and loads like any other performance. You can copy it with the card in a computer, or over FTP while the Pi runs (with <code>network.ftp = true</code>).</p>
 <p><strong>From the Pi:</strong> on the Pi, Performance → Save → Export JSON writes the current performance to <code>export/NAME.json</code> on the card. Import that file here. A Pi performance that names its voices by bank and number, rather than holding them, has nothing for the editor to play: export it from the Pi this way, which writes each voice into the file.</p>
 <p>The console (serial or telnet) can do the same: <code>perf export PATH</code> and <code>perf import PATH</code>, and with a TG number after the path, one TG.</p>
 <p>The file format is described in <code>docs/editor_format.md</code>.</p>

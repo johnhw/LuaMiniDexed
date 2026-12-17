@@ -167,7 +167,7 @@
 	{"path": "usb.gadget", "kind": "bool", "default": false, "comment": "the Pi is a USB MIDI device"},
 	{"path": "usb.gadget_pin", "kind": "pin", "comment": "held low, it chooses gadget mode; nil: none"},
 	{"path": "lua.scripts", "kind": "bool", "default": true, "comment": "load SD:/lua/scripts/*.lua at boot"},
-	{"path": "lua.script_sysex", "kind": "bool", "default": true, "comment": "accept scripts over MIDI SysEx (tools/lua-sysex.py)"},
+	{"path": "lua.script_sysex", "kind": "bool", "default": true, "comment": "accept scripts and performances over MIDI SysEx (tools/lua-sysex.py, the patch editor's Send to Pi)"},
 	{"path": "lua.live_reload", "kind": "bool", "default": true, "comment": "load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)"},
 	{"path": "lua.live_sync", "kind": "number", "default": 0, "comment": "beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once", "min": 0, "max": 64},
 	{"path": "lua.script_sysex_network", "kind": "bool", "default": false, "comment": "also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card"},

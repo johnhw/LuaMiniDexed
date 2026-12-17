@@ -50,11 +50,13 @@ import { pcKeyboard } from './keys.js';
 import { slider } from './ui/slider.js';
 import { play as playMidi, readMidiFile } from './midi.js';
 import { createMidiIn } from './midiin.js';
+import { createSender, perfMessages, piName } from './topi.js';
 import { createPlayer } from './player.js';
 import { clamp, plain } from './util.js';
 
 const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs, banks }
 const VolumeStore = 'minidexed-editor-volume';	// the master volume (the page's, not the edit's)
+const ToPiStore = 'minidexed-editor-topi';	// Send to Pi: the MIDI out, saved or not
 const MidiStore = 'minidexed-editor-midi';	// MIDI in on, where MIDI goes, the loop (the page's)
 const StoreVersion = 1;
 const TGs = 8;
@@ -477,6 +479,74 @@ loopButton.addEventListener('click', () => {
 showMidiIn();
 showPlayer();
 if (midiPrefs.on) midiIn.enable();
+
+// ---- Send to Pi: the performance over MIDI (topi.js), from a dialog
+
+{
+	const dialog = document.getElementById('topidialog');
+	const out = document.getElementById('topiout'), store = document.getElementById('topistore');
+	const send = document.getElementById('topisend'), close = document.getElementById('topiclose');
+	const status = document.getElementById('topistatus');
+	const sender = createSender();
+	const prefs = (() => {
+		try { return { output: '', store: false, ...JSON.parse(localStorage.getItem(ToPiStore)) }; }
+		catch { return { output: '', store: false }; }
+	})();
+	const keep = () => { try { localStorage.setItem(ToPiStore, JSON.stringify(prefs)); } catch { /* (not kept) */ } };
+	let opened = false, sending = false;
+	const say = (text, bad = false) => { status.textContent = text; status.classList.toggle('bad', bad); };
+	function fill() {
+		const names = sender.outputs;
+		out.replaceChildren(...names.map(n => new Option(n, n)));
+		if (names.includes(prefs.output)) out.value = prefs.output;
+		else if (names.length) out.value = names.find(n => /minidexed|pi\b/i.test(n)) ?? names[0];
+		send.disabled = sending || !opened || !names.length;
+		out.disabled = store.disabled = sending;
+		close.disabled = sending;
+		if (opened && !names.length && !sending) say('No MIDI outputs: connect the Pi (or its MIDI interface), and it is listed here.', true);
+	}
+	sender.onChange = fill;
+	store.checked = prefs.store;
+	store.addEventListener('change', () => { prefs.store = store.checked; keep(); });
+	out.addEventListener('change', () => { prefs.output = out.value; keep(); });
+	document.getElementById('topi').addEventListener('click', async () => {
+		dialog.showModal();
+		say('');
+		fill();
+		if (opened) return;
+		say('Asking the browser for MIDI…');
+		try {
+			await sender.open();
+			opened = true;
+			say('');
+		} catch (e) {
+			say(`No MIDI: ${e.message}.`, true);
+		}
+		fill();
+	});
+	close.addEventListener('click', () => dialog.close());
+	dialog.addEventListener('cancel', e => { if (sending) e.preventDefault(); });
+	send.addEventListener('click', async () => {
+		const name = piName(state.root.name);
+		const text = files.text('performance', { name: state.root.name, ...state.root });
+		const msgs = perfMessages(text, name, store.checked);
+		prefs.output = out.value;
+		keep();
+		sending = true;
+		fill();
+		say('Sending…');
+		try {
+			await sender.send(out.value, msgs, (done, total) => say(`Sending… ${Math.round(100 * done / total)}%`));
+			say(`Sent: “${name}” is playing on the Pi${store.checked ? ', and is saved there as a new performance' : ''}.`);
+		} catch (e) {
+			if (e.status === 6) say(`“${name}” is playing on the Pi, but is not saved: ${e.message}.`, true);
+			else say(`Not sent: ${e.message}.`, true);
+		} finally {
+			sending = false;
+			fill();
+		}
+	});
+}
 
 function addTab(id, make, label) {
 	tabs.set(id, { label, element: null, make });

@@ -69,10 +69,20 @@
 --                                         works with lua.script_sysex off
 --                                         too, but not from the network
 --                                         unless allowed, as the others)
+--   07 PERF    flags(1) size(3) name...   BEGIN of a performance, not a
+--                                         script (then DATA and END); flags:
+--                                         1 save it on the SD card
 --
 -- Each message is answered on the device it came from with
 -- F0 7D 4D 44 7F <command> <status> seq(2) F7 (status: M.Status).
 -- tools/lua-sysex.py makes the messages from a file.
+--
+-- A performance (PERF) is the patch editor's JSON file (perfjson.lua), up
+-- to M.MaxPerfSize bytes; its name (up to 40 printable characters) is the
+-- performance's. At END it is played at once, as the console's "perf
+-- import" does; with flag 1 it is also saved as a new performance of the
+-- current bank, with that name. Not a performance file: status bad_file.
+-- (The patch editor's "Send to Pi" and tools/lua-sysex.py perf send it.)
 -- Commands 0x10-0x13 are the operators' extension's (synth.ExtSysEx), not
 -- this module's: midi.lua gives them to the TGs, as a DX7 voice dump.
 
@@ -88,6 +98,7 @@ local M = {}
 
 M.Dir = "SD:/lua/scripts"		-- (a directory: no "/" at the end, as every Dir)
 M.MaxSize = 65536		-- the largest script accepted over SysEx
+M.MaxPerfSize = 262144		-- the largest performance file
 M.Compile = false		-- true: the JIT may compile scripts (then the
 				-- watchdog cannot stop one that hangs)
 
@@ -359,14 +370,15 @@ end
 M.Status = {
 	ok = 0, bad_message = 1, no_transfer = 2, too_big = 3, bad_data = 4,
 	lua_error = 5, store_failed = 6, disabled = 7, bad_name = 8, not_loaded = 9,
+	bad_file = 10,
 }
 local St = M.Status
-local Begin, Data, End, Unload, Reboot, Reply = 1, 2, 3, 4, 6, 0x7F
+local Begin, Data, End, Unload, Reboot, Perf, Reply = 1, 2, 3, 4, 6, 7, 0x7F
 
 M.sysex_enabled = true
 M.sysex_network = false		-- from M.NetworkDevices too
 M.NetworkDevices = { udp = true, osc = true }	-- (RTP-MIDI, UDP MIDI and OSC's /midi/raw: anyone on the network)
-local transfer = nil	-- { name, size, store, buf, got, seq }
+local transfer = nil	-- { name, size, store, performance, buf, got, seq }
 
 -- FNV-1a, as tools/lua-sysex.py computes it (signed 32 bits)
 local function fnv1a(p, n)
@@ -401,13 +413,18 @@ local function answer(device, cable, command, status, seq)
 	return status
 end
 
-local function begin(data, n)
+local function begin(data, n, performance)
 	if n < 11 then return St.bad_message end
 	local flags, size = data[5], number(data, 6, 3)
 	local name = text(data, 9, n - 2)
-	if not valid_name(name) then return St.bad_name end
-	if size > M.MaxSize then return St.too_big end
-	transfer = { name = name, size = size, store = band(flags, 1) ~= 0,
+	if performance then
+		if #name > 40 or name:find("[^\32-\126]") then return St.bad_name end
+		if size > M.MaxPerfSize then return St.too_big end
+	else
+		if not valid_name(name) then return St.bad_name end
+		if size > M.MaxSize then return St.too_big end
+	end
+	transfer = { name = name, size = size, store = band(flags, 1) ~= 0, performance = performance,
 		     buf = ffi.new("uint8_t[?]", size + 1), got = 0, seq = 0 }
 	return St.ok
 end
@@ -435,6 +452,23 @@ local function data_message(data, n)
 	return St.ok, seq
 end
 
+-- A performance file received: played, and saved as a new performance
+-- if asked
+local function performance_received(t, text)
+	local root, err = require("perfjson").read(text, "performance")
+	if not root then
+		log("performance %s: %s", t.name, err)
+		return St.bad_file
+	end
+	local performance = require "performance"
+	performance.apply_table(root)
+	log("performance %s received (%d bytes)%s", t.name, t.size, t.store and ", saved" or "")
+	if t.store and not performance.save_new((t.name:gsub('[%c\\/:*?"<>|]', "_"))) then
+		return St.store_failed
+	end
+	return St.ok
+end
+
 local function finish(data, n)
 	local t = transfer
 	transfer = nil
@@ -446,6 +480,7 @@ local function finish(data, n)
 		return St.bad_data
 	end
 	local source = ffi.string(t.buf, t.size)
+	if t.performance then return performance_received(t, source) end
 	if not M.load(t.name, source, "SysEx") then return St.lua_error end
 	if t.store then
 		if not M.store(t.name, source) then return St.store_failed end
@@ -493,8 +528,8 @@ function M.sysex(device, data, n, cable)
 		return answer(device, cable, command, St.disabled)
 	end
 	local status, seq
-	if command == Begin then
-		status = begin(data, n)
+	if command == Begin or command == Perf then
+		status = begin(data, n, command == Perf)
 	elseif command == Data then
 		status, seq = data_message(data, n)
 	elseif command == End then

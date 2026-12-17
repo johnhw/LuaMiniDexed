@@ -39,7 +39,8 @@ python3 tools/lua-sysex.py load quiet.lua --port "MiniDexed" --store
 ```
 
 `--store` also saves it to the card. `tools/lua-sysex.py unload quiet --delete` removes
-it again. Without `--port`, `-o quiet.syx` writes a SysEx file to send with any MIDI
+it again. `tools/lua-sysex.py perf FILE.json` sends a performance (the patch editor's
+JSON) the same way: it plays at once, and `--store` saves it as a new performance. Without `--port`, `-o quiet.syx` writes a SysEx file to send with any MIDI
 tool.
 
 ### Live coding over the network

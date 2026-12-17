@@ -1,0 +1,153 @@
+-- Test of performances sent over SysEx (scripts.lua: PERF, then DATA and
+-- END, as the patch editor's "Send to Pi" and tools/lua-sysex.py perf
+-- send them).
+-- Run with the console command "test perfsysex".
+--
+-- A changed performance, exported as the editor's JSON, is sent back after
+-- the synthesizer is put back as it was: it plays again. Files that are
+-- not a performance, names and sizes out of range and a transfer with the
+-- upload off are refused. With the store flag it is also saved as a new
+-- performance of the bank (then deleted). Leaves the synthesizer as it
+-- found it (a checkpoint), and the card.
+
+local ffi = require "ffi"
+local bit = require "bit"
+local N = require "native"
+local synth = require "synth"
+local scripts = require "scripts"
+local performance = require "performance"
+local checkpoint = require "checkpoint"
+local hash = require "tests.hash"
+
+local M = {}
+
+local Header = { 0xF0, 0x7D, 0x4D, 0x44 }
+local St = scripts.Status
+
+local function settle()
+	local limit = N.md_clock_us() + 5000000
+	while performance.busy() and N.md_clock_us() < limit do
+		N.md_watchdog_kick()
+		performance.tick()
+	end
+	return not performance.busy()
+end
+
+local function cat(...)
+	local t = {}
+	for _, part in ipairs({ ... }) do
+		for _, b in ipairs(part) do t[#t + 1] = b end
+	end
+	return t
+end
+local function num(v, k)
+	local t = {}
+	for i = 1, k do t[i] = v % 128; v = math.floor(v / 128) end
+	return t
+end
+local function bytes_of(s)
+	local t = {}
+	for i = 1, #s do t[i] = s:byte(i) end
+	return t
+end
+local function pack(s)
+	local t = {}
+	for i = 1, #s, 7 do
+		local high, group = 0, {}
+		for k = 0, 6 do
+			local b = s:byte(i + k)
+			if not b then break end
+			high = bit.bor(high, bit.lshift(bit.rshift(b, 7), k))
+			group[#group + 1] = bit.band(b, 0x7F)
+		end
+		t[#t + 1] = high
+		for _, b in ipairs(group) do t[#t + 1] = b end
+	end
+	return t
+end
+local function fnv(s)
+	local h = 2166136261
+	for i = 1, #s do
+		h = bit.bxor(h, s:byte(i)) % 4294967296
+		h = (h * 403 + (h % 256) * 16777216) % 4294967296
+	end
+	return h
+end
+local function sysex(t)
+	local buf = ffi.new("uint8_t[?]", #t, t)
+	return scripts.sysex("test", buf, #t, 0)
+end
+-- Sends a performance file (store: flag 1); the status of END, or the
+-- first that was not ok
+local function send(name, text, store)
+	local st = sysex(cat(Header, { 7, store and 1 or 0 }, num(#text, 3), bytes_of(name), { 0xF7 }))
+	if st ~= St.ok then return st end
+	local seq = 0
+	for i = 1, #text, 256 do
+		st = sysex(cat(Header, { 2 }, num(seq, 2), pack(text:sub(i, i + 255)), { 0xF7 }))
+		if st ~= St.ok then return st end
+		seq = seq + 1
+	end
+	return sysex(cat(Header, { 3 }, num(fnv(text), 5), { 0xF7 }))
+end
+
+function M.run(log)
+	local h = hash.new()
+	local failed = 0
+	local function check(cond, what)
+		h:add(what .. (cond and " ok" or " FAILED"))
+		if not cond then
+			failed = failed + 1
+			log("FAILED " .. what)
+		end
+	end
+
+	settle()
+	local cp = checkpoint.take()
+	local pan = synth.tg_state(2).pan
+
+	-- a changed performance, exported, then sent back to the one before
+	synth.param(2, "pan", pan == 20 and 30 or 20)
+	local want = synth.tg_state(2).pan
+	local text = performance.export_text()
+	checkpoint.restore(cp)
+	check(settle() and synth.tg_state(2).pan == pan, "put back")
+	check(send("Sent Pad", text) == St.ok and settle(), "sent")
+	check(synth.tg_state(2).pan == want, "it plays")
+	check(performance.export_text() == text, "exports as it was sent")
+
+	-- refused
+	check(send("x", "not json") == St.bad_file, "not JSON")
+	check(send("x", '{"format": "minidexed", "kind": "tg", "version": 1}') == St.bad_file, "a TG file")
+	check(send(("n"):rep(41), text) == St.bad_name, "a name too long")
+	check(send("a\tb", text) == St.bad_name, "a name not printable")
+	check(sysex(cat(Header, { 7, 0 }, num(scripts.MaxPerfSize + 1, 3), bytes_of("big"), { 0xF7 })) == St.too_big,
+	      "too big")
+	scripts.sysex_enabled = false
+	check(send("Sent Pad", text) == St.disabled, "upload off")
+	scripts.sysex_enabled = true
+	check(settle() and synth.tg_state(2).pan == want, "still playing")
+
+	-- stored: a new performance of the bank, with the name sent
+	local before = performance.last()
+	local stored = send("Sent: Pad", text, true)
+	if stored == St.ok then
+		check(settle() and performance.last() == before + 1, "stored: a new performance")
+		local id = performance.current()
+		check(id == before + 1 and performance.name(id) == "Sent_ Pad", "stored: its name")
+		check(performance.delete(id) and settle() and performance.last() == before, "stored: deleted again")
+	else
+		check(stored == St.store_failed, "stored: no banks")	-- (a card without performance banks)
+		check(true, "stored: its name")
+		check(true, "stored: deleted again")
+	end
+
+	checkpoint.restore(cp)
+	check(settle() and synth.tg_state(2).pan == pan, "as it was")
+
+	log(("%d failed checks"):format(failed))
+	log("hash " .. h:hex())
+	return failed == 0
+end
+
+return M

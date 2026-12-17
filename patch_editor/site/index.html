@@ -20,6 +20,7 @@
 <link rel="modulepreload" href="js/schema.js">
 <link rel="modulepreload" href="js/sound.js">
 <link rel="modulepreload" href="js/state.js">
+<link rel="modulepreload" href="js/topi.js">
 <link rel="modulepreload" href="js/ui/algorithm.js">
 <link rel="modulepreload" href="js/ui/egmodel.js">
 <link rel="modulepreload" href="js/ui/envelope.js">
@@ -73,6 +74,16 @@
 	#midiname { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 	#midiin.on, #midiloop.on, #midiplay.on { background: var(--slider-fill); }
 	#midiin.seen { outline: 1.5px solid var(--focus); outline-offset: -1.5px; }
+
+	#topidialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; width: 440px; }
+	#topidialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+	#topidialog h2 { margin: 0 0 10px; font-size: 1.15em; }
+	#topidialog p { margin: 0 0 12px; line-height: 1.4; }
+	#topidialog .row { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; }
+	#topidialog select { flex: 1; min-width: 0; }
+	#topistatus { min-height: 2.8em; color: var(--ink-dim); }
+	#topistatus.bad { color: var(--bad); }
+	#topidialog .buttons { display: flex; gap: var(--gap); justify-content: flex-end; margin: 0; }
 
 	nav { display: flex; gap: 3px; flex-wrap: wrap; align-items: flex-end; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
 	.tablabel {
@@ -141,6 +152,7 @@
 		<button id="perfimport" title="A performance file (JSON), in place of this one (kept)">Import…</button>
 		<button id="perfexport" title="This performance, as a performance file (JSON)">Export…</button>
 		<button id="bankexport" title="The TGs' voices, as a DX7 bank (.syx; INIT VOICE for the rest)">Export bank…</button>
+		<button id="topi" title="This performance, sent over MIDI to a Pi connected to this computer: it plays there at once">Send to Pi…</button>
 		</span>
 		<span class="grp">
 		<button id="undo" title="Ctrl+Z">Undo</button>
@@ -187,6 +199,14 @@
 </header>
 <nav id="tabs" role="tablist"></nav>
 <main id="page"></main>
+<dialog id="topidialog" aria-labelledby="topititle">
+	<h2 id="topititle">Send to Pi</h2>
+	<p>Sends this performance over MIDI to a Pi running LuaMiniDexed, where it plays at once. The Pi must be connected both ways (USB, or a MIDI interface with both cables): it answers each message. The browser asks for MIDI with SysEx first.</p>
+	<div class="row"><label for="topiout">MIDI out</label><select id="topiout" class="pick"></select></div>
+	<div class="row"><label><input type="checkbox" id="topistore"> Also save it on the Pi's card, as a new performance in the bank it shows</label></div>
+	<p id="topistatus" role="status"></p>
+	<div class="row buttons"><button id="topisend">Send</button><button id="topiclose">Close</button></div>
+</dialog>
 <script type="module" src="js/editor.js"></script>
 </body>
 </html>

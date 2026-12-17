@@ -3,11 +3,11 @@
 The patch editor edits a whole MiniDexed performance in a web browser: every
 TG's voice and settings, and the effects. It runs the Pi's own sound engine
 (compiled to WebAssembly), so what you hear while you edit is what the Pi
-plays. When you are done, you export the performance as a file and copy it
-to the Pi.
+plays. When you are done, you send the performance to the Pi over MIDI, or
+export it as a file and copy it there.
 
-The editor has no live link to the Pi. Files go across on the SD card or
-over FTP.
+The editor does not follow the Pi as you edit: a performance goes across
+when you send it (**Send to Pi…**), or as a file on the SD card or over FTP.
 
 ## Starting
 
@@ -246,6 +246,7 @@ loaded bank or forget kept things, or export the performance.
 | **Import…** | Header | Opens a performance file (`.json`) |
 | **Export…** | Header | Saves the performance as a performance file (`.json`) |
 | **Export bank…** | Header | Saves the eight TGs' voices as a DX7 bank (`.syx`) |
+| **Send to Pi…** | Header | Sends the performance to the Pi over MIDI ([below](#to-and-from-the-pi)) |
 | **Import…** | A TG's tab | Opens a TG file (`.json`: the TG's settings and voice), a DX7 voice (`.syx`, into this TG), or a DX7 bank (`.syx`, into the bank list) |
 | **Export TG…** | A TG's tab | Saves this TG as a TG file (`.json`) |
 | **Export voice…** | A TG's tab | Saves this TG's voice as a DX7 single voice (`.syx`) |
@@ -264,7 +265,20 @@ kept and written back unchanged.
 
 ## To and from the Pi
 
-**To the Pi:** export the performance, and copy the `.json` file into a
+**To the Pi, over MIDI:** **Send to Pi…** sends the performance to a Pi
+connected to this computer, and it plays there at once. Pick the Pi's MIDI
+output; tick **Also save it on the Pi's card** to keep it too, as a new
+performance in the bank the Pi shows, with the performance's name. The Pi
+must be connected both ways (USB, or a MIDI interface with both cables),
+since it answers each message; the browser asks first for MIDI with SysEx
+(Chrome, Edge and Firefox have it). A demo-sized performance is about 140
+messages: a moment over USB, about 10 s over a MIDI cable. The Pi takes it
+as it takes scripts over SysEx: `lua.script_sysex = false` refuses it, and
+from network MIDI only `lua.script_sysex_network = true` accepts it. From a
+command line, `tools/lua-sysex.py perf FILE.json --port NAME [--store]`
+sends the same.
+
+**To the Pi, as a file:** export the performance, and copy the `.json` file into a
 performance bank on the card, for example
 `performance/001_Bank/000010_My Pad.json` (the number sets its place in the
 bank). It is listed and loads like any other performance. You can copy it

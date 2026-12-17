@@ -257,7 +257,7 @@ usb = {
 -- Lua scripts and the watchdog
 lua = {
 	scripts = true,                -- load SD:/lua/scripts/*.lua at boot
-	script_sysex = true,           -- accept scripts over MIDI SysEx (tools/lua-sysex.py)
+	script_sysex = true,           -- accept scripts and performances over MIDI SysEx (tools/lua-sysex.py, the patch editor's Send to Pi)
 	live_reload = true,            -- load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)
 	live_sync = 0,                 -- 0 to 64; beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once
 	script_sysex_network = false,  -- also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card
