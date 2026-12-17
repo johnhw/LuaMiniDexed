@@ -15,7 +15,7 @@ LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). T
 A browser-based editor for whole performances, not just single voices. It runs the same sound engine as the Pi, compiled to WebAssembly, so what you hear while editing is what the Pi plays. Every engine and every effect is included.
 
 - Each TG has its own tab: the voice, its six operators (including the new waves and TX81Z features), envelopes you drag, and the TG's settings (output, keys, controllers, response curves). The Performance tab holds the effects.
-- Play from the PC keyboard (two octaves, laid out as in a tracker).
+- Play from the PC keyboard (two octaves, laid out as in a tracker). Live MIDI input and MIDI file playback are not supported yet.
 - Undo and redo of every change.
 - Values can be dragged, or typed as numbers or simple sums.
 - Unison: fill every TG with copies of one, detuned.

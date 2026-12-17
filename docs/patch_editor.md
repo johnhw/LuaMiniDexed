@@ -114,6 +114,11 @@ gap after segment 3 is the key held; segment 4 is the release.
 
 ## Playing
 
+**Not yet supported:** a MIDI keyboard or controller (live MIDI input), and
+playing MIDI files. For now the PC keyboard and the header's sliders are the
+only way to play, so the foot controller, breath and aftertouch settings
+can be edited but not heard here.
+
 The PC keyboard plays two octaves, by the keys' places (whatever your
 keyboard's layout):
 

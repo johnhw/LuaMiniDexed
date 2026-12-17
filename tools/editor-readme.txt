@@ -13,6 +13,9 @@ works if Python is installed):
 It opens the editor in the browser. Ctrl-C (or closing its window) stops
 it. Any other web server works too: serve the site/ folder.
 
+It plays from the computer keyboard. A MIDI keyboard (live MIDI input) and
+MIDI files are not supported yet.
+
 The editor's Help tab is its guide (also docs/patch_editor.md in the
 release's other zips). The Pi loads the .json performance files it
 exports from a performance bank, for example
