@@ -82,9 +82,29 @@
 [data-theme="dos"] select.pick, [data-theme="dos"] .patch select, [data-theme="dos"] #perfname, [data-theme="dos"] .field input {
 	background: #00aaaa; color: #000000; border: 0; border-radius: 0;
 }
-/* the header: every control a block with its shadow, spaced for it */
-[data-theme="dos"] .hrow { gap: 8px 18px; }
-[data-theme="dos"] .hrow .grp { gap: 9px; }
+/* the header on character columns: every width and gap a whole number
+   of characters (1ch), so edges line up from row to row, as on a text
+   screen; every control a block with its shadow */
+[data-theme="dos"] header { gap: 8px 2ch; }
+[data-theme="dos"] .hrow { gap: 8px 2ch; }
+[data-theme="dos"] .hrow .grp, [data-theme="dos"] #play, [data-theme="dos"] .tgbar { gap: 1ch; }
+[data-theme="dos"] header button, [data-theme="dos"] .tgbar button { padding: 0 1ch; }
+[data-theme="dos"] button.forget { width: 3ch; padding: 0; }
+[data-theme="dos"] .hrow select#perf { width: 24ch; }
+[data-theme="dos"] #perfname { width: 20ch; }
+[data-theme="dos"] .hrow select#midiroute { width: 18ch; }
+[data-theme="dos"] .hrow select#theme { width: 12ch; }
+[data-theme="dos"] #play .slider { width: 14ch; }
+[data-theme="dos"] header select.pick, [data-theme="dos"] #perfname { padding: 0 1ch; }
+[data-theme="dos"] nav { gap: 1ch; }
+[data-theme="dos"] .hrow { flex-basis: round(down, 100%, 1ch); }	/* so the right-hand groups end on a column too */
+[data-theme="dos"] nav { width: round(down, 100%, 1ch); }
+[data-theme="dos"] .tablabel { box-sizing: border-box; min-width: 0; width: 16ch; padding: 5px 1ch 6px; border: 0; margin-bottom: 0; }
+[data-theme="dos"] .tablabel.perf { width: auto; padding: 5px 1ch 6px; }
+[data-theme="dos"] .ms { gap: 0; }
+[data-theme="dos"] .ms button { width: 3ch; box-sizing: border-box; }
+[data-theme="dos"] .tablabel .top { gap: 1ch; }
+[data-theme="dos"] .tgbar .title { margin-right: 1ch; }
 [data-theme="dos"] header select.pick, [data-theme="dos"] #perfname { box-shadow: 3px 3px 0 #000000; }
 [data-theme="dos"] header button, [data-theme="dos"] header select.pick, [data-theme="dos"] #perfname {
 	line-height: var(--slider-height); padding-top: 0; padding-bottom: 0; vertical-align: top;
@@ -267,14 +287,14 @@
    pressed: the same, inset. A single cool accent for what is filled. */
 [data-theme="soft"] {
 	--neu: #e4e9f0;
-	--neu-light: rgba(255, 255, 255, 0.95);
-	--neu-dark: rgba(163, 177, 198, 0.75);
+	--neu-light: rgba(255, 255, 255, 0.75);
+	--neu-dark: rgba(163, 177, 198, 0.42);
 	--accent: #6f86d6;
 	--accent-2: #8fa2e6;
 
 	--page: var(--neu);
 	--panel: var(--neu);
-	--ink: #3d4757;
+	--ink: #4a5466;
 	--ink-dim: #8791a3;
 	--line: transparent;
 	--area-ground: var(--neu);
@@ -282,8 +302,8 @@
 
 	--slider-ground: var(--neu);
 	--slider-hover: #e9eef5;
-	--slider-fill: rgba(111, 134, 214, 0.30);
-	--slider-fill-drag: rgba(111, 134, 214, 0.45);
+	--slider-fill: rgba(111, 134, 214, 0.18);
+	--slider-fill-drag: rgba(111, 134, 214, 0.30);
 	--slider-tick: rgba(61, 71, 87, 0.07);
 	--slider-zero: rgba(61, 71, 87, 0.35);
 	--slider-changed: var(--accent);
@@ -298,8 +318,8 @@
 	--eg-ground: var(--neu);
 	--eg-line: rgba(61, 71, 87, 0.06);
 	--eg-zero: rgba(61, 71, 87, 0.25);
-	--eg-curve: var(--accent);
-	--eg-area-top: rgba(111, 134, 214, 0.30);
+	--eg-curve: #8297dc;
+	--eg-area-top: rgba(111, 134, 214, 0.20);
 	--eg-area-bottom: rgba(111, 134, 214, 0.02);
 	--eg-held: rgba(111, 134, 214, 0.5);
 	--eg-handle: var(--neu);
@@ -309,10 +329,10 @@
 	--eg-ruler: rgba(61, 71, 87, 0.12);
 	--eg-ruler-minor: rgba(61, 71, 87, 0.05);
 
-	--raised: 5px 5px 10px var(--neu-dark), -5px -5px 10px var(--neu-light);
-	--raised-sm: 3px 3px 6px var(--neu-dark), -3px -3px 6px var(--neu-light);
-	--inset: inset 3px 3px 6px var(--neu-dark), inset -3px -3px 6px var(--neu-light);
-	--inset-sm: inset 2px 2px 4px var(--neu-dark), inset -2px -2px 4px var(--neu-light);
+	--raised: 8px 8px 22px var(--neu-dark), -8px -8px 22px var(--neu-light);
+	--raised-sm: 3px 3px 9px var(--neu-dark), -3px -3px 9px var(--neu-light);
+	--inset: inset 4px 4px 12px var(--neu-dark), inset -4px -4px 12px var(--neu-light);
+	--inset-sm: inset 1.5px 1.5px 5px var(--neu-dark), inset -1.5px -1.5px 5px var(--neu-light);
 }
 [data-theme="soft"] body { padding: 18px 28px 28px; }
 [data-theme="soft"] h1 { font-weight: 700; color: var(--ink); letter-spacing: 0.02em; }
@@ -322,7 +342,7 @@
 /* sliders: a groove moulded in, filled with the accent */
 [data-theme="soft"] .slider { background: var(--neu); box-shadow: var(--inset-sm); }
 [data-theme="soft"] .slider:hover { background: var(--slider-hover); }
-[data-theme="soft"] .slider .fill { background: linear-gradient(90deg, rgba(111, 134, 214, 0.18), rgba(111, 134, 214, 0.38)); border-radius: var(--radius) 0 0 var(--radius); }
+[data-theme="soft"] .slider .fill { background: linear-gradient(90deg, rgba(111, 134, 214, 0.08), rgba(111, 134, 214, 0.24)); border-radius: var(--radius) 0 0 var(--radius); }
 [data-theme="soft"] .slider.changed::before { border-radius: 2px; left: 2px; top: 5px; bottom: 5px; width: 3px; }
 [data-theme="soft"] .slider:focus-visible, [data-theme="soft"] .slider.editing, [data-theme="soft"] .slider.menuopen {
 	box-shadow: var(--inset-sm), 0 0 0 1.5px var(--accent);
@@ -345,7 +365,7 @@
 [data-theme="soft"] #sound.on, [data-theme="soft"] #midiin.on, [data-theme="soft"] #midiloop.on, [data-theme="soft"] #midiplay.on {
 	background: var(--neu); color: var(--accent); box-shadow: var(--inset-sm); font-weight: 700;
 }
-[data-theme="soft"] #panic { background: var(--neu); color: var(--bad); border: 0; box-shadow: var(--raised-sm), 0 0 0 1.5px rgba(214, 69, 93, 0.55); }
+[data-theme="soft"] #panic { background: var(--neu); color: var(--bad); border: 0; box-shadow: var(--raised-sm), 0 0 0 1px rgba(214, 69, 93, 0.35); }
 [data-theme="soft"] #panic:active { box-shadow: var(--inset-sm), 0 0 0 1.5px rgba(214, 69, 93, 0.55); }
 [data-theme="soft"] select.pick, [data-theme="soft"] .patch select, [data-theme="soft"] #perfname, [data-theme="soft"] .field input {
 	background: var(--neu); border: 0; box-shadow: var(--inset-sm); color: var(--ink);
@@ -360,14 +380,14 @@
 [data-theme="soft"] .tablabel.on { background: var(--neu); box-shadow: var(--inset-sm); }
 [data-theme="soft"] .tablabel.on .voice { color: var(--accent); }
 [data-theme="soft"] .ms button { box-shadow: none; background: transparent; border: 1px solid rgba(61, 71, 87, 0.15); border-radius: 5px; }
-[data-theme="soft"] .ms button.lit { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+[data-theme="soft"] .ms button.lit { background: #8fa2e6; color: #ffffff; border-color: var(--accent); }
 /* the envelopes: a display moulded into the panel */
 [data-theme="soft"] .eg-graph { border: 0; border-radius: 12px; box-shadow: var(--inset); }
 [data-theme="soft"] .eg-area { fill: var(--eg-shade); }
-[data-theme="soft"] .eg-curve { stroke-width: 2; stroke-linecap: round; }
-[data-theme="soft"] .eg-handle circle { fill: #f6f8fb; stroke: rgba(111, 134, 214, 0.55); stroke-width: 1; filter: drop-shadow(1.5px 1.5px 1.5px rgba(163, 177, 198, 0.9)) drop-shadow(-1px -1px 1px rgba(255, 255, 255, 0.9)); }
-[data-theme="soft"] .algorithm .op rect { rx: 5; fill: var(--neu); stroke: none; filter: drop-shadow(2px 2px 2px rgba(163, 177, 198, 0.9)) drop-shadow(-1.5px -1.5px 1.5px rgba(255, 255, 255, 0.95)); }
-[data-theme="soft"] .algorithm .op.carrier rect { fill: var(--accent); }
+[data-theme="soft"] .eg-curve { stroke-width: 1.75; stroke-linecap: round; }
+[data-theme="soft"] .eg-handle circle { fill: #f6f8fb; stroke: rgba(111, 134, 214, 0.55); stroke-width: 1; filter: drop-shadow(1.5px 1.5px 2px rgba(163, 177, 198, 0.55)) drop-shadow(-1px -1px 2px rgba(255, 255, 255, 0.8)); }
+[data-theme="soft"] .algorithm .op rect { rx: 5; fill: var(--neu); stroke: none; filter: drop-shadow(2px 2px 3px rgba(163, 177, 198, 0.55)) drop-shadow(-1.5px -1.5px 2px rgba(255, 255, 255, 0.8)); }
+[data-theme="soft"] .algorithm .op.carrier rect { fill: #8fa2e6; }
 [data-theme="soft"] .algorithm .op.carrier text { fill: #ffffff; }
 [data-theme="soft"] .algorithm .links path { stroke: #a9b3c4; }
 [data-theme="soft"] .algorithm .links path.out { stroke: var(--accent); }
