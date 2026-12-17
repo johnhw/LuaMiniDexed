@@ -53,10 +53,10 @@ function M.run(log)
 	check("unknown", eq_param("mid4_gain"), nil)
 
 	-- Clamped; NAN ignored
-	check("gain high", f3(eq_param("low_gain", 40)), "18.000")
-	check("gain low", f3(eq_param("low_gain", -40)), "-18.000")
+	check("gain high", f3(eq_param("low_gain", 40)), "24.000")
+	check("gain low", f3(eq_param("low_gain", -40)), "-24.000")
 	check("nan", eq_param("low_gain", 0 / 0), nil)
-	check("nan: kept", f3(eq_param("low_gain")), "-18.000")
+	check("nan: kept", f3(eq_param("low_gain")), "-24.000")
 	check("freq low", f3(eq_param("high_freq", 1)), "20.000")
 	check("freq high", f3(eq_param("high_freq", 30000)), "20000.000")
 	check("q high", f3(eq_param("mid1_q", 50)), "10.000")
@@ -73,7 +73,7 @@ function M.run(log)
 	local _, w2 = config.resolve({ eq = { low_gain = "loud", mid4_gain = 1 } })
 	table.sort(w2)
 	check("bad settings", table.concat(w2, "; "),
-	      "eq.low_gain: \"loud\" is not a number from -18 to 18; eq.mid4_gain: not a setting")
+	      "eq.low_gain: \"loud\" is not a number from -24 to 24; eq.mid4_gain: not a setting")
 
 	-- Put back
 	fx.configure(config.current or config.resolve({}))

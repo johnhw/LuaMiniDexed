@@ -25,18 +25,18 @@ static const double Pi = 3.14159265358979323846;
 const TEffectParameter CEqualizer::Parameters[CEqualizer::ParameterUnknown] =
 {
 	{ "low_freq", 20.0f, 20000.0f, 100.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
-	{ "low_gain", -18.0f, 18.0f, 0.0f, 0.5f, "dB", 0, 0 },		// off
+	{ "low_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, 0 },		// off
 	{ "mid1_freq", 20.0f, 20000.0f, 400.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
-	{ "mid1_gain", -18.0f, 18.0f, 0.0f, 0.5f, "dB", 0, 0 },
+	{ "mid1_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, 0 },
 	{ "mid1_q", 0.1f, 10.0f, 1.0f, 1.12f, "", 0, TEffectParameter::FlagLog },
 	{ "mid2_freq", 20.0f, 20000.0f, 1500.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
-	{ "mid2_gain", -18.0f, 18.0f, 0.0f, 0.5f, "dB", 0, 0 },
+	{ "mid2_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, 0 },
 	{ "mid2_q", 0.1f, 10.0f, 1.0f, 1.12f, "", 0, TEffectParameter::FlagLog },
 	{ "mid3_freq", 20.0f, 20000.0f, 5000.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
-	{ "mid3_gain", -18.0f, 18.0f, 0.0f, 0.5f, "dB", 0, 0 },
+	{ "mid3_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, 0 },
 	{ "mid3_q", 0.1f, 10.0f, 1.0f, 1.12f, "", 0, TEffectParameter::FlagLog },
 	{ "high_freq", 20.0f, 20000.0f, 8000.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
-	{ "high_gain", -18.0f, 18.0f, 0.0f, 0.5f, "dB", 0, 0 },
+	{ "high_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, 0 },
 };
 
 // Each band's parameters: its frequency, its gain and its Q (-1: a shelf)

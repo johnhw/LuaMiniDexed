@@ -89,7 +89,7 @@ int main ()
 		eq.SetParameter (E::ParameterLowFreq, 5.0f);
 		eq.SetParameter (E::ParameterMid3Q, 100.0f);
 		eq.SetParameter (E::ParameterMid2Gain, NAN);
-		check (eq.GetParameter (E::ParameterHighGain) == 18.0f
+		check (eq.GetParameter (E::ParameterHighGain) == 24.0f
 		       && eq.GetParameter (E::ParameterLowFreq) == 20.0f
 		       && eq.GetParameter (E::ParameterMid3Q) == 10.0f
 		       && eq.GetParameter (E::ParameterMid2Gain) == 0.0f, "clamped; NaN ignored");
@@ -146,8 +146,9 @@ int main ()
 		check (ok, "the high shelf");
 	}
 
-	// The extremes are stable: 20 Hz, Q 10, +18 dB, every band; an impulse
-	// dies away. A frequency past 0.45 of the rate is held there.
+	// The extremes are stable: 20 Hz, Q 10, +24 dB, every band; an impulse
+	// dies away (within 8 s: +24 dB at 20 Hz rings a while). A frequency
+	// past 0.45 of the rate is held there.
 	{
 		E eq (Rate);
 		eq.SetParameter (E::ParameterLowFreq, 20.0f);
@@ -158,8 +159,8 @@ int main ()
 		eq.SetParameter (E::ParameterHighFreq, 20000.0f);
 		const E::TParameter g[] = { E::ParameterLowGain, E::ParameterMid1Gain,
 			E::ParameterMid2Gain, E::ParameterMid3Gain, E::ParameterHighGain };
-		for (unsigned i = 0; i < 5; i++) eq.SetParameter (g[i], 18.0f);
-		std::vector<float> l (Rate * 4, 0.0f), r (Rate * 4, 0.0f);
+		for (unsigned i = 0; i < 5; i++) eq.SetParameter (g[i], 24.0f);
+		std::vector<float> l (Rate * 8, 0.0f), r (Rate * 8, 0.0f);
 		l[0] = r[0] = 1.0f;
 		Run (eq, l, r);
 		float peak = 0, tail = 0;

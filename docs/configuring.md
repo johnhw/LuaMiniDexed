@@ -189,7 +189,7 @@ eq.mid2_q = 2
 eq.high_gain = -2               -- dB: a little darker above 8 kHz
 ```
 
-Gains go from -18 to 18 dB.
+Gains go from -24 to 24 dB.
 
 ### Displays
 

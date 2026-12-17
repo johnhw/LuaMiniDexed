@@ -37,9 +37,9 @@ public:
 	enum TParameter
 	{
 		ParameterLowFreq,	// Hz, the low shelf's midpoint, 20..20000
-		ParameterLowGain,	// dB, -18..18
+		ParameterLowGain,	// dB, -24..24
 		ParameterMid1Freq,	// Hz, the first peak's centre, 20..20000
-		ParameterMid1Gain,	// dB, -18..18
+		ParameterMid1Gain,	// dB, -24..24
 		ParameterMid1Q,		// its Q, 0.1..10 (1: about 1.4 octaves wide)
 		ParameterMid2Freq,
 		ParameterMid2Gain,
@@ -48,7 +48,7 @@ public:
 		ParameterMid3Gain,
 		ParameterMid3Q,
 		ParameterHighFreq,	// Hz, the high shelf's midpoint, 20..20000
-		ParameterHighGain,	// dB, -18..18
+		ParameterHighGain,	// dB, -24..24
 		ParameterUnknown
 	};
 
