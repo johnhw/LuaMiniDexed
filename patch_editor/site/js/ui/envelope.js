@@ -44,6 +44,7 @@ const Fine = 0.25;
 const Decades = ['1 ms', '10 ms', '100 ms', '1 s', '10 s', '100 s'];
 
 const units = s => Math.log2(1 + s / Tau);
+let shades = 0;	// each graph's shade gradient has an id of its own
 
 const make = (tag, attrs = {}, parent) => {
 	const e = document.createElementNS(Svg, tag);
@@ -94,6 +95,13 @@ export function envelope(spec, state, root) {
 	// the drawing's parts, made once
 	const lines = make('g', { class: 'eg-lines' }, svg);
 	const ruler = make('g', { class: 'eg-ruler' }, svg);
+	// the area's shade: a gradient whose colours are the theme's
+	// (--eg-area-top, --eg-area-bottom); a theme uses it as fill: var(--eg-shade)
+	const shadeId = `eg-shade-${++shades}`;
+	const shade = make('linearGradient', { id: shadeId, x1: 0, y1: 0, x2: 0, y2: 1 }, make('defs', {}, svg));
+	make('stop', { class: 'eg-shade-top', offset: 0 }, shade);
+	make('stop', { class: 'eg-shade-bottom', offset: 1 }, shade);
+	svg.style.setProperty('--eg-shade', `url(#${shadeId})`);
 	const area = make('path', { class: 'eg-area' }, svg);
 	const held = make('path', { class: 'eg-held' }, svg);
 	const curve = make('path', { class: 'eg-curve' }, svg);

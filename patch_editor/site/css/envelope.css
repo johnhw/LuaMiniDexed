@@ -7,6 +7,8 @@
 	--eg-zero: rgba(0, 0, 0, 0.30);
 	--eg-curve: #161616;
 	--eg-area: rgba(0, 0, 0, 0.07);
+	--eg-area-top: var(--eg-area);		/* the shade, for a theme's fill: var(--eg-shade) */
+	--eg-area-bottom: var(--eg-area);
 	--eg-held: rgba(0, 0, 0, 0.35);
 	--eg-handle: #ffffff;
 	--eg-handle-ink: #161616;
@@ -42,6 +44,8 @@
 .eg-lines line { stroke: var(--eg-line); stroke-width: 1; }
 .eg-lines line.zero { stroke: var(--eg-zero); stroke-width: 1.5; }
 .eg-area { fill: var(--eg-area); stroke: none; }
+.eg-shade-top { stop-color: var(--eg-area-top); }
+.eg-shade-bottom { stop-color: var(--eg-area-bottom); }
 .eg-curve { fill: none; stroke: var(--eg-curve); stroke-width: 1.75; stroke-linejoin: round; }
 .eg-held { fill: none; stroke: var(--eg-held); stroke-width: 1; stroke-dasharray: 3 3; }
 .eg-start { fill: var(--eg-curve); }
