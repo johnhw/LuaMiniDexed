@@ -53,9 +53,12 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   USB serial adapter.
 - `tests/hw/run-hw.sh`: smoke, queue and every in-kernel test on the Pi, with 8 TGs as
   in QEMU, compared with QEMU's expected outputs. Copy the tests first:
-  `tools/deploy.py put-dir tests/lua lua/tests`. Six depend on the card's contents
-  (`config`, `configlua`, `voices`, `voiceguard`, `patch`, `perffile`) and differ from
-  QEMU; each passes its own checks.
+  `tools/deploy.py put-dir tests/lua lua/tests`. On a card refreshed from
+  `notes/make-hw-sd.sh -t`'s image (its files over FTP, not its firmware, `config.txt`,
+  `cmdline.txt`, `wpa_supplicant.conf` or `minidexed.lua`), six differ from QEMU and each
+  passes its own checks: five depend on the card's contents (`config`, `configlua`,
+  `voices`, `patch`, `perffile`), and `cpuguard` on the model (a Pi 4's 32 notes per TG,
+  QEMU's Pi 3's 16). A card left from an older version fails many more: refresh it first.
 - `tests/hw/load.sh`: the audio load, 16 TGs × 32 notes with every effect, against the
   2666 µs a chunk plays for; options for each engine, wave and a soak with FTP traffic.
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
