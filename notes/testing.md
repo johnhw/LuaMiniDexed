@@ -56,9 +56,23 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   `tools/deploy.py put-dir tests/lua lua/tests`. On a card refreshed from
   `notes/make-hw-sd.sh -t`'s image (its files over FTP, not its firmware, `config.txt`,
   `cmdline.txt`, `wpa_supplicant.conf` or `minidexed.lua`), six differ from QEMU and each
-  passes its own checks: five depend on the card's contents (`config`, `configlua`,
-  `voices`, `patch`, `perffile`), and `cpuguard` on the model (a Pi 4's 32 notes per TG,
-  QEMU's Pi 3's 16). A card left from an older version fails many more: refresh it first.
+  passes its own checks. Every value each one hashes was compared with QEMU's (December
+  2026), and each difference has one of these causes:
+  - **the model:** a Pi 4's defaults are 16 TGs of 32 notes, QEMU's Pi 3's 8 of 16
+    (`config`, `configlua`, `cpuguard`);
+  - **the card's `minidexed.lua`:** the network, FTP and telnet on, the sound device,
+    the display, the log level (`config`);
+  - **hidden files:** `qemu/make-sd.sh` hides `test/sysex/voice/23_hidden.syx`,
+    `performance/013_Hidden` and `005_Edge/000006_Hidden.lua` (`mattrib +h`); FTP
+    cannot, so the Pi loads them (`voices`, `perffile`);
+  - **directory order:** the test data has banks with the same number (`0001_Normal.syx`
+    and `0001_dup.syx`, `005_Edge` and `005_Edge2`), and the first found wins; FTP writes
+    the files in another order (`patch`, `voices`, `perffile`; the file order also changes
+    `perffile`'s hash, though every file's values match);
+  - **empty folders:** an upload of files only leaves out `performance/006_Empty`
+    (`perffile`).
+
+  A card left from an older version fails many more: refresh it first.
 - `tests/hw/load.sh`: the audio load, 16 TGs × 32 notes with every effect, against the
   2666 µs a chunk plays for; options for each engine, wave and a soak with FTP traffic.
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
