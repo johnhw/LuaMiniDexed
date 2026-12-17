@@ -563,7 +563,7 @@
    Console: a 1970s minicomputer's front panel (after a PDP-11/70, in
    the decade's browns and creams). Cream enamel, ruled in dark brown;
    each group a cream panel under a chocolate bar, its name in capitals
-   at the bar's right end; the values in black windows, a row of square
+   at the bar's right end; the values in smoked-brown windows, a row of square
    lamps along each one's foot, lit amber up to the value; buttons and
    choices as plastic paddle switches (a light face over a darker lip,
    a V bevel between), the one set in mustard; mute and solo as red
@@ -577,13 +577,13 @@
 	--c-enamel: #f5eedf;		/* a group's panel */
 	--c-rule: #4a3629;		/* the lines */
 	--c-chocolate: #3d2720;
-	--c-window: #160e0c;		/* the lamps' windows */
+	--c-window: #54443a;		/* the lamps' windows: smoked brown */
 	--c-rust: #b4462d;
 	--c-rust-lo: #7e2e1b;
 	--c-mustard: #dba54a;
 	--c-mustard-lo: #a6741f;
 	--c-lamp: #ff9a3c;
-	--c-lamp-off: #4a1d16;
+	--c-lamp-off: #6c4434;
 	--c-red: #ff3b24;
 	--c-light: #f1e5cc;		/* text on the dark */
 
@@ -596,7 +596,7 @@
 	--area-line: var(--c-rule);
 
 	--slider-ground: var(--c-window);
-	--slider-hover: #1f1411;
+	--slider-hover: #5c4b40;
 	--slider-fill: transparent;
 	--slider-fill-drag: transparent;
 	--slider-tick: transparent;
@@ -754,3 +754,6 @@
 [data-theme="console"] .help a { color: var(--c-rust); }
 [data-theme="console"] .help code, [data-theme="console"] .help pre { background: var(--c-enamel); border: 1px solid var(--line); }
 [data-theme="console"] ::selection { background: var(--c-chocolate); color: var(--c-light); }
+/* dim text in the windows: the cream, dimmed */
+[data-theme="console"] .field .label, [data-theme="console"] .slider.choice .value::after { color: #c2ae94; }
+[data-theme="console"] .eg-ruler text, [data-theme="console"] .eg-times text { fill: #c2ae94; }
