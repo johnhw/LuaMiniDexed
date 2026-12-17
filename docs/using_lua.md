@@ -5,6 +5,8 @@ handling, the menus, the controls, the performances and the settings. You can ho
 own code into any of these, while the instrument is playing.
 
 This guide shows how. For the settings files, see [configuring.md](configuring.md).
+[Lua API at a glance](lua_api.md) lists the functions, and
+[Live coding](live_coding.md) shows how to change scripts while you play.
 
 ## Three ways to run code
 
@@ -44,45 +46,17 @@ tool.
 
 With the network on (`network.ftp = true`, and `network.telnet = true` to see the
 outcome), a script copied to `SD:/lua/scripts/` over FTP runs at once, replacing the one
-of its name. Deleting the file unloads it. Any FTP client will do; `tools/live.py` sends a
-file and shows how the reload went, and with `--watch` sends it again each time you save:
+of its name, and deleting the file unloads it. `tools/live.py --watch quiet.lua` sends the
+file each time you save it, and shows how the reload went. A version that doesn't compile,
+fails as it loads, or fails in its first 5 seconds (`scripts.Probation`) leaves the old
+version running. Reloads can wait for the next bar line. [Live coding](live_coding.md)
+covers all of this.
 
-```
-python3 tools/live.py --ip 192.168.1.50 --watch quiet.lua
-```
-
-```
-lua/scripts/quiet.lua (243 bytes)
-00:41:07.12 lua: scripts: unloaded quiet
-00:41:07.13 lua: scripts: loaded quiet from SD:/lua/scripts/quiet.lua
-script quiet: loaded
-```
-
-A mistake leaves the version that was running in place:
-
-- **It doesn't compile:** it is refused, and the old version doesn't stop.
-- **It fails while loading:** the old version is loaded again, from its start.
-- **A handler or task of it fails in its first 5 seconds** (`scripts.Probation`): the
-  old version is loaded again.
-
-The error goes to the log (the console, over telnet too), and the display shows
-`ERROR: kept` for a moment and the fault LED lights. `script status NAME` on the
-console shows the last error until the script loads. `lua.live_reload = false` turns
-the reloading off.
-
-The last version that loaded is kept beside each script, as `NAME.lua.bak`. If
-`NAME.lua` is broken when nothing of that name is running (at the next boot, say), the
-`.bak` loads instead, and the error is still reported.
-
-**In time with the music.** `live.sync(4, 120)` (or `tools/live.py --sync 4 --bpm 120`)
-sets a master timer: 120 bpm on the internal clock, transport started. From then on each
-new version waits for the next bar line, every 4 beats, and takes over on the downbeat.
-It is compiled when it arrives, so a mistake shows at once and nothing waits. It loads a
-moment before the bar line, so the tasks it times in beats (`tempo.every`) start on the
-downbeat, and the old version's stop there. With the MIDI clock driving, it follows
-the incoming beat, and loads at once while the clock is stopped. `live.sync(0)`, or
-`lua.live_sync = 0`, goes back to loading at once. Other files written over FTP run the hook point
-`file.changed (path, op)`, so a script can react to an upload of its own data.
+`script status NAME` on the console shows a script's last error. The last version that
+loaded is kept beside each script, as `NAME.lua.bak`, and loads at boot if `NAME.lua` is
+broken. `lua.live_reload = false` turns the reloading off. Other files written over FTP
+run the hook point `file.changed (path, op)`, so a script can react to an upload of its
+own data.
 
 ### How it works
 
@@ -283,6 +257,8 @@ a beat, with Start, Stop, Continue and Song Position). Its tasks are timed in be
 
 ```lua
 local tempo = require "tempo"
+local midi = require "midi"
+local sched = require "sched"
 
 -- A hi-hat on every sixteenth, accented on the beat
 tempo.every(1/4, function(beat)
@@ -1051,15 +1027,15 @@ or to run a test on a Pi with no serial adapter:
 ```
 # Effects tour over the demo scale (debug.demo = true)
 wait 3000
-lua require("synth").reverb_type("dattorro")
+lua require("fx").set("reverb", "type", "dattorro")
 wait 10000
-lua require("synth").reverb_type("plate")
-lua require("synth").delay("level", 0.5)
+lua require("fx").set("reverb", "type", "plate")
+lua require("fx").set("delay", "level", 0.5)
 wait 10000
-lua require("synth").delay("level", 0)
-lua require("synth").chorus("level", 1)
+lua require("fx").set("delay", "level", 0)
+lua require("fx").set("chorus", "level", 1)
 wait 10000
-lua require("synth").chorus("level", 0)
+lua require("fx").set("chorus", "level", 0)
 echo effects tour done
 ```
 
@@ -1069,8 +1045,9 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
 
 ## Going further
 
-- **Built-in modules:** every module is a file in `src/lua/`, and each file begins with
-  a summary of what it offers. The useful ones for scripts are:
+- **Built-in modules:** [Lua API at a glance](lua_api.md) lists their main functions.
+  Every module is a file in `src/lua/`, and each file begins with a summary of what it
+  offers. The useful ones for scripts are:
   - `hooks`, `sched`, `curves` and `actions`;
   - `synth`, `midi`, `menu`, `performance` and `display`;
   - `config.current`: the settings (`config.set` changes one while running).

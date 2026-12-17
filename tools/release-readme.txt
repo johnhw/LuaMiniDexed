@@ -124,6 +124,10 @@ Documentation (docs/ in the zip; plain text, any text editor reads it):
    docs/configuring.md   every setting in minidexed.lua, performances, voices,
                          operator waves, response curves and modulation
    docs/using_lua.md     scripts, hooks, the module API
+   docs/lua_api.md       the Lua functions at a glance
+   docs/live_coding.md   changing scripts while you play
+   docs/patch_editor.md  the browser patch editor (in the source:
+                         patch_editor/site)
 
 
 3. Licences

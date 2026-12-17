@@ -1,0 +1,173 @@
+# Lua API at a glance
+
+A map of what Lua code can reach in MiniDexed: the ways code gets in, and the
+functions of the modules scripts use most. [Using Lua](using_lua.md) explains
+them with examples; this page is for finding things.
+
+Each module is a file in `src/lua/` (in a release, `lua-modules/`), and each
+file begins with a full summary of what it offers. `src/lua/README.md` lists
+every module. Load one with `local synth = require "synth"`.
+
+## Ways in
+
+| Where | What runs | See |
+|---|---|---|
+| `SD:/lua/scripts/NAME.lua` | A script, loaded at boot in name order. The usual place for your code. | [Using Lua](using_lua.md#a-first-script) |
+| FTP to `lua/scripts/` | The script, loaded at once, replacing its old version (`tools/live.py`) | [Live coding](live_coding.md) |
+| MIDI SysEx | A script, loaded at once, and stored with `--store` (`tools/lua-sysex.py load`) | [Using Lua](using_lua.md#a-first-script) |
+| Console: `lua CODE` | One line, straight away, on the serial port or telnet | [The serial console](using_lua.md#the-serial-console) |
+| `SD:/test/boot.cmd` | Console commands, at every boot | [Commands at boot](using_lua.md#commands-at-boot-testbootcmd) |
+| `SD:/lua/startup.lua` | Once, before anything else: the boot steps, the main loop's tasks | [Using Lua](using_lua.md#three-ways-to-run-code) |
+| `modules = { ... }` in `minidexed.lua` | A module's constants (upper-case names) changed | [Going further](using_lua.md#going-further) |
+| `SD:/lua/NAME.lua` | A built-in module replaced by your copy (`menu/layout.lua` rearranges the menus) | [Going further](using_lua.md#going-further) |
+| OSC | Notes, any parameter by name, actions; `osc.map` gives a surface's addresses a meaning | [OSC](configuring.md#osc) |
+
+## The rules
+
+- **Numbers count from 1:** TGs, MIDI channels (1-16), voices (1-32), banks,
+  performances, operators. MIDI data stays as sent (notes, CC numbers and
+  values, velocities 0-127).
+- **A handler that returns `true`** uses the event up: nothing after it,
+  built in or not, sees it.
+- **Setters return `true`, or `nil` and the reason.** They don't raise
+  errors for a bad value.
+- **Everything a script makes belongs to it:** hooks, tasks, curves,
+  modulation routes and sources, actions, console commands, named curves,
+  waves and SysEx handlers all go when the script is unloaded or replaced.
+- **Names are shared:** a parameter has one name everywhere: in a
+  performance file, a CC map, MIDI learn, `set:` actions, curves,
+  modulation and OSC (`"cutoff"`, `"tg2.volume"`, `"op3.level"`,
+  `"reverb.size"`).
+
+## Hooks: `hooks`
+
+| Function | Does |
+|---|---|
+| `hooks.on(point, fn [, { order, name }])` | Adds a handler; lower `order` runs first (default 0) |
+| `hooks.off(point, fn_or_name)` | Removes one |
+| `hooks.run(point, ...)`, `hooks.point(name)` | Runs, or declares, a point of your own |
+
+Points: `midi.in`, `midi.note_on`, `midi.note_off`, `midi.cc`,
+`midi.program`, `midi.pitch_bend`, `midi.aftertouch`,
+`midi.poly_aftertouch`, `midi.sysex`, `midi.system`, `midi.after`,
+`midi.out`, `midi.panic`, `ui.event`, `menu.build`, `display.draw`, `keys`,
+`performance.load`, `performance.applied`, `performance.save`, `tick`,
+`tempo.start`, `tempo.stop`, `tempo.continue`, `osc.message`,
+`file.changed`. Their arguments are in
+[Hook points](using_lua.md#hook-points).
+
+## Time: `sched` and `tempo`
+
+| Function | Does |
+|---|---|
+| `sched.after(ms, fn, ...)` | Runs `fn(...)` once, later |
+| `sched.every(ms, fn, ...)` | Runs it every `ms` until it returns `false` |
+| `sched.at(us, fn, ...)`, `sched.now()` | At a time; the time in µs since boot |
+| `sched.cancel(task)` | Cancels one (or `task:cancel()`) |
+| `tempo.every(beats, fn, ...)` | `fn(beat, ...)` on every multiple of `beats` (1/4: sixteenths) |
+| `tempo.at(beat, fn, ...)`, `tempo.after(beats, fn, ...)` | Once |
+| `tempo.beat()`, `tempo.bpm()`, `tempo.set_bpm(bpm)` | Where the beat is; the tempo |
+| `tempo.ms(beats)` | How long that is now, in ms |
+| `tempo.start()`, `stop()`, `continue()`, `running()`, `source()` | The transport; `"internal"` or `"midi"` |
+
+## MIDI: `midi`
+
+| Function | Does |
+|---|---|
+| `midi.note_on(ch, note, vel [, delay_ms])`, `midi.note_off(ch, note [, delay_ms])` | Plays a note as if it came in, without the hooks; the delay is sample-accurate |
+| `midi.control(ch, cc, value)` | A control change, the same way |
+| `midi.play(status, d1, d2 [, delay_ms])` | Any message, from its bytes |
+| `midi.input(device, status, d1, d2)`, `midi.input(device, bytes)` | A message through the hooks, as if from `device` |
+| `midi.send(device, data, n)` | Sends a message out (`"umidi1"`, `"ttyS1"`, ...) |
+| `midi.panic()` | Every TG silent |
+| `midi.tg_device(tg, "umidi1,ttyS1")` | The inputs a TG listens to (`""`: any) |
+| `midi.add_sysex(entry)` | A SysEx handler of your own |
+| `require("events").devices()` | The input devices' names |
+
+## The TGs: `synth`, `expression`, `response`, `tuning`
+
+| Function | Does |
+|---|---|
+| `synth.set(tg, path, value)`, `synth.get(tg, path)` | Any TG setting, as a performance file has it: `"volume"`, `"pan"`, `"voice"`, `"channel"`, `"pitch_bend.range"`, ... (`synth.Names` lists them) |
+| `synth.voice_set(tg, field, v)`, `synth.voice_get(tg, field)` | A voice parameter, as the voice keeps it: `"algorithm"`, `"op3.level"`, `"lfo.speed"` |
+| `synth.set_wave(tg, op, name, params)`, `synth.wave(tg, op)` | An operator's wave |
+| `synth.voice_name(tg)`, `synth.tg_count()` | The voice's name; how many TGs |
+| `synth.voice_count(tg)`, `synth.voice_info(tg, n)` | Voices sounding and keys down; one voice's note and level |
+| `synth.set_master_volume(v)`, `synth.master_volume()`, `synth.mute(on)` | The output |
+| `expression.note_gain(tg, note, gain)`, `expression.note_pitch(tg, note, semitones)` | One playing note's level and pitch |
+| `expression.poly_pressure(db)` | Poly aftertouch swells each note (`nil`: off) |
+| `response.set(tg, source, curve)`, `response.get(tg, source)` | Velocity and controller curves: `"soft"`, a point table, `{ power = 2 }` |
+| `response.define(name, points, interp)` | A named curve of your own |
+| `tuning.load(scl [, kbm])`, `tuning.set(tg, hz)` | A Scala scale; play it on a TG (`"all"`) |
+| `tuning.set_offset(cents)` | Master tune |
+
+## Voices: `patch` and `waves`
+
+| Function | Does |
+|---|---|
+| `patch.get(tg)`, `patch.set(tg, t)` | A TG's voice as a readable table, and back |
+| `patch.to_sysex(t, ch)`, `patch.from_sysex(data)` | A DX7 single voice dump |
+| `patch.bank(data)`, `patch.to_bank(list)` | A 32-voice bank, as 32 tables |
+| `patch.text(voice)` | A voice as Lua text, as a performance saves it |
+| `waves.define(name, harmonics, params, label)` | An operator wave of your own, from harmonics |
+
+## Effects and moving things: `fx`, `curves`, `modmatrix`, `targets`
+
+| Function | Does |
+|---|---|
+| `fx.set(effect, param, v)`, `fx.get(effect, param)` | Any effect parameter, in its units: `fx.set("delay", "time_left", 300)` |
+| `fx.effects` | Every effect and parameter, with ranges and units |
+| `fx.route { ... }`, `fx.route()` | The effects' order and buses |
+| `curves.play { target, points, interp, loop }` | A parameter follows a curve at audio rate; returns a slot |
+| `curves.stop(slot)` | Stops it; the setting comes back |
+| `modmatrix.route { source, target, depth, tg }` | A modulation route of your own |
+| `modmatrix.lfo(n, { shape, rate })` | Sets an LFO |
+| `modmatrix.source(name, fn)` | A source of your own: `fn(now_us)` returns its value |
+| `modmatrix.set(m)`, `modmatrix.get()` | The performance's whole matrix |
+| `targets.find(name)` | Anything by name: `t.get(tg)`, `t.set(tg, v)` |
+
+## Performances and settings: `performance`, `checkpoint`, `config`
+
+| Function | Does |
+|---|---|
+| `performance.select(n)`, `performance.bank_select(n)` | Loads a performance, a bank (in the background) |
+| `performance.save_as([default])`, `performance.save_new(name)`, `performance.delete(n)` | Saves, saves as new, deletes |
+| `performance.current()`, `performance.name(n)` | Which one; its name |
+| `performance.capture()`, `performance.apply_table(t)` | The current performance as a table; apply one |
+| `performance.export(path [, tg])` | Writes it, or one TG, as JSON for the patch editor |
+| `checkpoint.save(slot)`, `checkpoint.load(slot)` | Keeps and restores the whole configuration |
+| `checkpoint.take()`, `checkpoint.restore(cp)` | The same, as a table |
+| `config.get(path)`, `config.set(path, v)` | A setting while running: `"midi.program_change"` |
+| `config.changes()`, `config.on_change(paths, fn)` | What changed; follow a setting |
+| `config.current` | Every setting, as a table |
+
+## The interface: `actions`, `menu`, `display`, `console`
+
+| Function | Does |
+|---|---|
+| `actions.register(name, fn)` | A new action for buttons, encoders, MIDI buttons and OSC |
+| `actions.run("set:tg2.volume=100")` | Runs any action: `"perf:3"`, `"goto:/TG1/Voice"`, `"panic"` |
+| `menu.value_item { name, min, max, get, set }` | A menu item that edits a value (add it in `menu.build`) |
+| `menu.command_item { name, run }`, `menu.submenu_item(name, items)` | A command; a submenu |
+| `menu.message("Echo", "Repeats", "4")` | A short message on the display, then the screen as it was |
+| `menu.event(name)`, `menu.go(path)`, `menu.current()`, `menu.path()` | Drive the menus from code |
+| `display.redraw()` | Draw again (the `display.draw` hook fills extra rows) |
+| `console.add(name, fn, usage, description)` | A console command |
+
+## Hardware: `gpio`, `i2c`, `spi`
+
+| Function | Does |
+|---|---|
+| `gpio.read(pin)`, `gpio.write(pin, level)`, `gpio.pulse(pin, ms)` | Single pins (BCM numbers) |
+| `i2c.write(addr, bytes)`, `i2c.read(addr, n)`, `i2c.write_read(addr, bytes, n)`, `i2c.scan()` | I2C devices on GPIO 2 and 3 |
+| `spi.transfer(bytes, { cs, clock, mode })` | SPI (with `spi.bus = 0` set) |
+
+## The system: `scripts`, `live`, `fault`, `logging`, `osc`
+
+| Function | Does |
+|---|---|
+| `scripts.load(name, source)`, `scripts.unload(name)`, `scripts.list()` | Scripts from code |
+| `require("live").sync(beats, bpm)` | Live-coding reloads wait for the bar line |
+| `fault.warn(where, text)` | Reports a problem: logged, and listed in the Problems menu |
+| `logging.save()` | The recent log to `SD:/minidexed.log` |
+| `osc.map[address] = { target, norm }`, `osc.send(ip, port, address, ...)` | OSC in and out |

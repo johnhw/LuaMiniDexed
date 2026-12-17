@@ -556,7 +556,7 @@ its range. The useful ones:
 | `bank`, `voice` | Voice bank (1-16384, as the bank's file is numbered) and voice (1-32) |
 | `channel` | 1-16, `"omni"` or `"off"` |
 | `device` | The MIDI inputs the TG plays from: `"umidi1"`, or a list such as `"umidi1,ttyS1"`. Not set: any input. TG menu: Device. |
-| `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone |
+| `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone. `pan` is 0 (left) to 127 (right), 64 the centre. |
 | `delay_send` | 0-99: how much of the TG goes to the delay (default 50) |
 | `compressor` | `true` (the default) or `false`: the TG's compressor |
 | `note_low`, `note_high`, `note_shift` | Keyboard split and transpose |

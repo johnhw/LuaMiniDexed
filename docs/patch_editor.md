@@ -11,9 +11,10 @@ over FTP.
 
 ## Starting
 
-The editor is a folder of web pages, `patch_editor/site`. A browser can't
-open it straight from the disk, so serve it with any web server. With
-Python:
+The editor is a folder of web pages, `patch_editor/site` in MiniDexed's
+source (download the source from GitHub; the release zips don't hold it).
+A browser can't open it straight from the disk, so serve it with any web
+server. From the source's top folder, with Python:
 
 ```
 python3 -m http.server -d patch_editor/site 8000

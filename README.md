@@ -21,7 +21,7 @@ A browser-based editor for whole performances, not just single voices. It runs t
 - Unison: fill every TG with copies of one, detuned.
 - It reads and writes performances and single TGs as JSON, which the Pi loads like its own performance files, and DX7 voice and bank SysEx (`.syx`).
 
-It is a static web page in [`patch_editor/site`](patch_editor/site), with no live link to the Pi: files go across over FTP or on the card. To open it, serve that folder with any web server, for example `python3 -m http.server -d patch_editor/site 8000`, then go to http://localhost:8000. The file format is in [docs/editor_format.md](docs/editor_format.md).
+It is a static web page in [`patch_editor/site`](patch_editor/site), with no live link to the Pi: files go across over FTP or on the card. To open it, serve that folder with any web server, for example `python3 -m http.server -d patch_editor/site 8000`, then go to http://localhost:8000. Its [help](docs/patch_editor.md) is also its Help tab. The file format is in [docs/editor_format.md](docs/editor_format.md).
 
 ## What's new in this version
 
@@ -75,7 +75,7 @@ It is a static web page in [`patch_editor/site`](patch_editor/site), with no liv
 - **A modulation matrix in every performance:** LFOs (sine, triangle, saw, square, random, smooth; in Hz or in beats of the tempo) and controllers (mod wheel, aftertouch, any CC) routed to any TG setting, an operator wave's amount or an effect parameter, at audio rate. A performance can also set its own tempo and effects, and hold its voices as tables, with no bank needed.
 - **A scheduler, event hooks and audio-rate curves** let scripts build arpeggiators, LFOs and sweeps. A table interpolator in the C++ audio path gives smooth audio-rate parameter changes.
 - **Tempo and MIDI clock:** one beat for everything timed in music: the internal tempo or the MIDI clock that comes in (with Start, Stop and Song Position), with swing. The internal clock can be sent out, and a performance can keep its own tempo. Script tasks, LFOs and live-coding reloads can follow it.
-- **Live coding:** a script copied to the card over FTP runs at once, replacing the old version. If the new one fails to compile or errors in its first seconds, the old one comes back, and the error shows on the display and in the log. `tools/live.py --watch` sends a file every time you save it. Reloads can wait for the next bar line so they land on the beat.
+- **Live coding:** a script copied to the card over FTP runs at once, replacing the old version. If the new one fails to compile or errors in its first seconds, the old one comes back, and the error shows on the display and in the log. `tools/live.py --watch` sends a file every time you save it. Reloads can wait for the next bar line so they land on the beat. See [Live coding](docs/live_coding.md).
 - **Checkpoints:** the whole configuration (the performance, the master volume and tuning, the settings changed since boot) can be kept in a slot and gone back to, from a button, a script or the console. Scripts can also read the current performance as a table, change it and apply it.
 - **One name for everything that can move:** a TG setting (`"cutoff"`, `"pitch_bend.range"`), a voice parameter (`"voice.algorithm"`, `"op3.level"`), one TG's or every TG's (`"tg3.volume"`, `"all.cutoff"`), an effect parameter (`"reverb.size"`) or a setting (`"performance.select_channel"`). The same names are used by the performance files, the CC map, MIDI learn, the `set:` action and scripts.
 - **MIDI mapping as data:** one map says what each CC does (`midi.cc[74] = "cutoff"`): any of the names above, or an action or MIDI button (`"action:program_up"`). Up to 32 MIDI thru routes. MIDI learn from the menu works on any value the menus edit, including voice and operator parameters, and is kept on the SD card: a learn mode maps one knob after another, each mapping can be listed and forgotten, endless encoders are recognised, and knobs can pick up the value instead of jumping.
@@ -88,7 +88,7 @@ It is a static web page in [`patch_editor/site`](patch_editor/site), with no liv
 - **Network (optional):** Wi-Fi or Ethernet, with RTP-MIDI (AppleMIDI), MIDI over UDP, OSC, mDNS, FTP (for updates with `tools/deploy.py`; user and password are settings), a telnet console and syslog. `network.enabled = false` (the default) turns all of it off, and each service has its own switch.
 - **OSC (Open Sound Control):** a control surface (TouchOSC, Open Stage Control) or a live-coding system can play notes, move any TG setting, voice or effect parameter by name (`/tg/1/cutoff`, `/tg/2/op3/level`, `/param/reverb/size`, in its own units or 0-1), run actions, set the tempo and read values back. Notes and controllers arrive as MIDI, so MIDI learn, the CC map and scripts see them too, and a script can give a surface's own addresses a meaning.
 - **Changing settings while running**, from the serial or telnet console, a script, MIDI learn or an action. Settings that need a restart say so.
-- See [Quick start](docs/quickstart.md), [Configuring](docs/configuring.md) and [Using Lua](docs/using_lua.md).
+- See [Quick start](docs/quickstart.md), [Configuring](docs/configuring.md), [Using Lua](docs/using_lua.md), [Live coding](docs/live_coding.md) and the [Lua API](docs/lua_api.md).
 
 ## Features carried over from MiniDexed
 
@@ -117,7 +117,10 @@ It is a static web page in [`patch_editor/site`](patch_editor/site), with no liv
 
 - [Quick start](docs/quickstart.md): set up the SD card and play
 - [Configuring](docs/configuring.md): the settings, controls, performances and voices
+- [The patch editor](docs/patch_editor.md): editing performances in a browser
 - [Using Lua](docs/using_lua.md): scripts for note filters, menus, actions and more
+- [Live coding](docs/live_coding.md): changing scripts while you play
+- [Lua API at a glance](docs/lua_api.md): the functions scripts use
 - [Development notes](notes/): how this version is built, tested and released
 
 ## Usage
@@ -135,7 +138,7 @@ It is a static web page in [`patch_editor/site`](patch_editor/site), with no liv
 - If the system seems to become unresponsive after a few seconds, remove `usbspeed=full` from `cmdline.txt` and repeat ([details](https://github.com/probonopd/MiniDexed/issues/39))
 - Optionally, put voices in `.syx` files onto the SD card (e.g., using `getsysex.sh`)
 - See the [Quick start](docs/quickstart.md) for the menus
-- For voice programming, use any DX series editor (using MIDI sysex), including Dexed
+- For voice programming, use the [patch editor](docs/patch_editor.md) in this repository, or any DX series editor (using MIDI sysex), including Dexed
 - For library management, use the dedicated [MiniDexedLibrarian](https://github.com/BobanSpasic/MiniDexedLibrarian) software
 
 ## Pinout
