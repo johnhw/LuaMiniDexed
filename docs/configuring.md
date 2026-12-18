@@ -272,9 +272,9 @@ controls.encoders = {
 }
 
 controls.buttons = {
-  { pin = 5,  click = "mute" },
-  { pin = 6,  click = "volume_up:4", long_press = "volume_down:4" },
-  { pin = 13, click = "tune_up", long_press = "tune_reset" },
+  { pin = 23, click = "mute" },
+  { pin = 24, click = "volume_up:4", long_press = "volume_down:4" },
+  { pin = 27, click = "tune_up", long_press = "tune_reset" },
 }
 
 -- Buttons sent as MIDI CCs from a controller: in the CC map (MIDI, below)
@@ -289,7 +289,7 @@ A trigger can also run a list of actions, in order: one button for a scene,
 
 ```lua
 controls.buttons = {
-  { pin = 5, click = { "perf:2", "set:reverb.level=0.6", "set:tg3.volume=0" } },
+  { pin = 23, click = { "perf:2", "set:reverb.level=0.6", "set:tg3.volume=0" } },
 }
 midi.cc[20] = { click = { "mute_off", "perf:1" } }
 ```
@@ -312,7 +312,8 @@ Scripts can add more actions (see [using_lua.md](using_lua.md)).
 
 **Pin clashes:** if a control uses a pin that the LCD, I2S, I2C, SPI or serial MIDI
 already uses, a warning is logged and the control is left out. An HD44780 on GPIO
-pins (`display.type = "hd44780"`) uses pins 4, 17 and 22-25.
+pins (`display.type = "hd44780"`) uses pins 4, 17 and 22-25. The README's pin map
+(`docs/images/gpio-pinmap.svg`) shows a setup where everything fits.
 
 ### MIDI
 

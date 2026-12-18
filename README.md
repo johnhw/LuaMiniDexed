@@ -146,11 +146,30 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 
 ## Pinout
 
-All devices on Raspberry Pi GPIOs are **optional**.
+All devices on Raspberry Pi GPIOs are **optional**. This map shows one full setup: an I2S DAC, serial MIDI in and out, two rotary encoders, and a display on I2C or SPI. The encoders' pins are clear of every display's, so the same wiring takes any of them. The pins marked free are for LEDs and buttons.
 
-![Raspberry Pi Pinout/GPIO Diagram](https://user-images.githubusercontent.com/2480569/166105580-da11481c-8fc7-4375-8ab1-3031ab5c6ad0.png)
+![The GPIO header: a DAC on I2S, MIDI on the UART, two encoders, I2C, SPI, and the free pins](docs/images/gpio-pinmap.svg)
 
-The original MiniDexed [wiki](https://github.com/probonopd/MiniDexed/wiki) has wiring details. [Configuring](docs/configuring.md) says how to set the pins this version uses.
+The settings for this wiring are below. The menu encoder's default pins are GPIO 10, 9 and 11, as upstream MiniDexed has them. Those are SPI's pins, so they can stay there only without an SPI display.
+
+```lua
+sound.device = "i2s"
+controls.encoders = {
+  { clock = 5, data = 6, switch = 13, turn = "menu", press_turn = "menu_press",
+    click = "select", double_click = "home", long_press = "back" },
+  { clock = 12, data = 16, switch = 26, turn = "volume:4", click = "mute" },
+}
+-- the display: an LCD on an I2C backpack, or one of the others
+display.type = "hd44780"; hd44780.i2c_address = 0x27
+-- display.type = "ssd1306"                                    -- an OLED on I2C
+-- display.type = "st7789"; st7789.data = 9; st7789.reset = 25 -- on SPI 0
+-- the free pins, for example
+fault_led.pin = 23
+midi_led.pin = 24
+controls.buttons = { { pin = 27, click = "panic" } }
+```
+
+An I2C backpack made for 5 V pulls SDA and SCL up to 5 V. Power it from 3.3 V, or remove its pull-ups, so the Pi's pins only ever see 3.3 V. [Configuring](docs/configuring.md) has every pin setting, the actions, and the board presets for ready-made boards. The original MiniDexed [wiki](https://github.com/probonopd/MiniDexed/wiki) has more wiring details.
 
 ## Downloading
 

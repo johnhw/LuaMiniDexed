@@ -1,0 +1,275 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="936" viewBox="0 0 860 936" font-family="'DejaVu Sans', 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>MiniDexed: the Raspberry Pi GPIO header, with a DAC, MIDI, encoders, I2C and SPI</title>
+<rect width="860" height="936" rx="10" fill="#fafaf7"/>
+<text x="430.0" y="36" text-anchor="middle" font-size="21" font-weight="700" fill="#222">MiniDexed on the 40-pin GPIO header</text>
+<text x="430.0" y="60" text-anchor="middle" font-size="13" fill="#555">Seen from above, the USB ports at the bottom: pin 1 (square) is at the top. GPIO numbers are BCM’s,</text>
+<text x="430.0" y="77" text-anchor="middle" font-size="13" fill="#555">as the settings use them. An I2S DAC is fitted; the encoders’ pins avoid every display’s.</text>
+<rect x="391.0" y="88" width="78.0" height="556" rx="6" fill="#1f1f1f"/>
+<rect x="56.0" y="98.5" width="330" height="22" rx="4" fill="#f4a259"/>
+<line x1="386.0" y1="109.5" x2="400.0" y2="109.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="114.0" font-size="13" fill="#222">3.3 V: encoders’ +</text>
+<text x="376.0" y="114.0" text-anchor="end" font-size="13" font-weight="700" fill="#222" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">3V3</text>
+<rect x="401.0" y="100.5" width="18" height="18" fill="#f4a259" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="113.0" text-anchor="middle" font-size="10" font-weight="700" fill="#222">1</text>
+<rect x="474.0" y="98.5" width="330" height="22" rx="4" fill="#d64545"/>
+<line x1="460.0" y1="109.5" x2="474.0" y2="109.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="114.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">5V</text>
+<text x="794.0" y="114.0" text-anchor="end" font-size="13" fill="#fff">5 V</text>
+<circle cx="450.0" cy="109.5" r="9.5" fill="#d64545" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="113.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">2</text>
+<rect x="56.0" y="125.5" width="330" height="22" rx="4" fill="#4a86d0"/>
+<line x1="386.0" y1="136.5" x2="400.0" y2="136.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="141.0" font-size="13" fill="#fff">I2C SDA</text>
+<text x="376.0" y="141.0" text-anchor="end" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO2</text>
+<circle cx="410.0" cy="136.5" r="9.5" fill="#4a86d0" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="140.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">3</text>
+<rect x="474.0" y="125.5" width="330" height="22" rx="4" fill="#d64545"/>
+<line x1="460.0" y1="136.5" x2="474.0" y2="136.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="141.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">5V</text>
+<text x="794.0" y="141.0" text-anchor="end" font-size="13" fill="#fff">5 V</text>
+<circle cx="450.0" cy="136.5" r="9.5" fill="#d64545" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="140.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">4</text>
+<rect x="56.0" y="152.5" width="330" height="22" rx="4" fill="#4a86d0"/>
+<line x1="386.0" y1="163.5" x2="400.0" y2="163.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="168.0" font-size="13" fill="#fff">I2C SCL</text>
+<text x="376.0" y="168.0" text-anchor="end" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO3</text>
+<circle cx="410.0" cy="163.5" r="9.5" fill="#4a86d0" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="167.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">5</text>
+<rect x="474.0" y="152.5" width="330" height="22" rx="4" fill="#3a3a3a"/>
+<line x1="460.0" y1="163.5" x2="474.0" y2="163.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="168.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GND</text>
+<text x="794.0" y="168.0" text-anchor="end" font-size="13" fill="#fff">Ground</text>
+<circle cx="450.0" cy="163.5" r="9.5" fill="#3a3a3a" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="167.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">6</text>
+<rect x="56.0" y="179.5" width="330" height="22" rx="4" fill="#ffffff" stroke="#3a9a5c" stroke-width="1.5" stroke-dasharray="4 3"/>
+<line x1="386.0" y1="190.5" x2="400.0" y2="190.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="195.0" font-size="13" fill="#1d6b3a">free: LED or button</text>
+<text x="376.0" y="195.0" text-anchor="end" font-size="13" font-weight="700" fill="#1d6b3a" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO4</text>
+<circle cx="410.0" cy="190.5" r="9.5" fill="#ffffff" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="194.0" text-anchor="middle" font-size="10" font-weight="700" fill="#1d6b3a">7</text>
+<rect x="474.0" y="179.5" width="330" height="22" rx="4" fill="#8a5cc0"/>
+<line x1="460.0" y1="190.5" x2="474.0" y2="190.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="195.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO14</text>
+<text x="794.0" y="195.0" text-anchor="end" font-size="13" fill="#fff">MIDI OUT (TXD)</text>
+<circle cx="450.0" cy="190.5" r="9.5" fill="#8a5cc0" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="194.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">8</text>
+<rect x="56.0" y="206.5" width="330" height="22" rx="4" fill="#3a3a3a"/>
+<line x1="386.0" y1="217.5" x2="400.0" y2="217.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="222.0" font-size="13" fill="#fff">Ground</text>
+<text x="376.0" y="222.0" text-anchor="end" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GND</text>
+<circle cx="410.0" cy="217.5" r="9.5" fill="#3a3a3a" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="221.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">9</text>
+<rect x="474.0" y="206.5" width="330" height="22" rx="4" fill="#8a5cc0"/>
+<line x1="460.0" y1="217.5" x2="474.0" y2="217.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="222.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO15</text>
+<text x="794.0" y="222.0" text-anchor="end" font-size="13" fill="#fff">MIDI IN (RXD)</text>
+<circle cx="450.0" cy="217.5" r="9.5" fill="#8a5cc0" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="221.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">10</text>
+<rect x="56.0" y="233.5" width="330" height="22" rx="4" fill="#ffffff" stroke="#3a9a5c" stroke-width="1.5" stroke-dasharray="4 3"/>
+<line x1="386.0" y1="244.5" x2="400.0" y2="244.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="249.0" font-size="13" fill="#1d6b3a">free: LED or button</text>
+<text x="376.0" y="249.0" text-anchor="end" font-size="13" font-weight="700" fill="#1d6b3a" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO17</text>
+<circle cx="410.0" cy="244.5" r="9.5" fill="#ffffff" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="248.0" text-anchor="middle" font-size="10" font-weight="700" fill="#1d6b3a">11</text>
+<rect x="474.0" y="233.5" width="330" height="22" rx="4" fill="#3a9a5c"/>
+<line x1="460.0" y1="244.5" x2="474.0" y2="244.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="249.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO18</text>
+<text x="794.0" y="249.0" text-anchor="end" font-size="13" fill="#fff">DAC BCK</text>
+<circle cx="450.0" cy="244.5" r="9.5" fill="#3a9a5c" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="248.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">12</text>
+<rect x="56.0" y="260.5" width="330" height="22" rx="4" fill="#ffffff" stroke="#3a9a5c" stroke-width="1.5" stroke-dasharray="4 3"/>
+<line x1="386.0" y1="271.5" x2="400.0" y2="271.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="276.0" font-size="13" fill="#1d6b3a">free: LED or button</text>
+<text x="376.0" y="276.0" text-anchor="end" font-size="13" font-weight="700" fill="#1d6b3a" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO27</text>
+<circle cx="410.0" cy="271.5" r="9.5" fill="#ffffff" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="275.0" text-anchor="middle" font-size="10" font-weight="700" fill="#1d6b3a">13</text>
+<rect x="474.0" y="260.5" width="330" height="22" rx="4" fill="#3a3a3a"/>
+<line x1="460.0" y1="271.5" x2="474.0" y2="271.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="276.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GND</text>
+<text x="794.0" y="276.0" text-anchor="end" font-size="13" fill="#fff">Ground</text>
+<circle cx="450.0" cy="271.5" r="9.5" fill="#3a3a3a" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="275.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">14</text>
+<rect x="56.0" y="287.5" width="330" height="22" rx="4" fill="#ffffff" stroke="#3a9a5c" stroke-width="1.5" stroke-dasharray="4 3"/>
+<line x1="386.0" y1="298.5" x2="400.0" y2="298.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="303.0" font-size="13" fill="#1d6b3a">free: LED or button</text>
+<text x="376.0" y="303.0" text-anchor="end" font-size="13" font-weight="700" fill="#1d6b3a" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO22</text>
+<circle cx="410.0" cy="298.5" r="9.5" fill="#ffffff" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="302.0" text-anchor="middle" font-size="10" font-weight="700" fill="#1d6b3a">15</text>
+<rect x="474.0" y="287.5" width="330" height="22" rx="4" fill="#ffffff" stroke="#3a9a5c" stroke-width="1.5" stroke-dasharray="4 3"/>
+<line x1="460.0" y1="298.5" x2="474.0" y2="298.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="303.0" font-size="13" font-weight="700" fill="#1d6b3a" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO23</text>
+<text x="794.0" y="303.0" text-anchor="end" font-size="13" fill="#1d6b3a">free: LED or button</text>
+<circle cx="450.0" cy="298.5" r="9.5" fill="#ffffff" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="302.0" text-anchor="middle" font-size="10" font-weight="700" fill="#1d6b3a">16</text>
+<rect x="56.0" y="314.5" width="330" height="22" rx="4" fill="#f4a259"/>
+<line x1="386.0" y1="325.5" x2="400.0" y2="325.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="330.0" font-size="13" fill="#222">3.3 V</text>
+<text x="376.0" y="330.0" text-anchor="end" font-size="13" font-weight="700" fill="#222" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">3V3</text>
+<circle cx="410.0" cy="325.5" r="9.5" fill="#f4a259" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="329.0" text-anchor="middle" font-size="10" font-weight="700" fill="#222">17</text>
+<rect x="474.0" y="314.5" width="330" height="22" rx="4" fill="#ffffff" stroke="#3a9a5c" stroke-width="1.5" stroke-dasharray="4 3"/>
+<line x1="460.0" y1="325.5" x2="474.0" y2="325.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="330.0" font-size="13" font-weight="700" fill="#1d6b3a" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO24</text>
+<text x="794.0" y="330.0" text-anchor="end" font-size="13" fill="#1d6b3a">free: LED or button</text>
+<circle cx="450.0" cy="325.5" r="9.5" fill="#ffffff" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="329.0" text-anchor="middle" font-size="10" font-weight="700" fill="#1d6b3a">18</text>
+<rect x="56.0" y="341.5" width="330" height="22" rx="4" fill="#d9679f"/>
+<line x1="386.0" y1="352.5" x2="400.0" y2="352.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="357.0" font-size="13" fill="#fff">SPI MOSI: display SDA</text>
+<text x="376.0" y="357.0" text-anchor="end" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO10</text>
+<circle cx="410.0" cy="352.5" r="9.5" fill="#d9679f" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="356.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">19</text>
+<rect x="474.0" y="341.5" width="330" height="22" rx="4" fill="#3a3a3a"/>
+<line x1="460.0" y1="352.5" x2="474.0" y2="352.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="357.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GND</text>
+<text x="794.0" y="357.0" text-anchor="end" font-size="13" fill="#fff">Ground</text>
+<circle cx="450.0" cy="352.5" r="9.5" fill="#3a3a3a" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="356.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">20</text>
+<rect x="56.0" y="368.5" width="330" height="22" rx="4" fill="#d9679f"/>
+<line x1="386.0" y1="379.5" x2="400.0" y2="379.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="384.0" font-size="13" fill="#fff">display D/C</text>
+<text x="376.0" y="384.0" text-anchor="end" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO9</text>
+<circle cx="410.0" cy="379.5" r="9.5" fill="#d9679f" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="383.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">21</text>
+<rect x="474.0" y="368.5" width="330" height="22" rx="4" fill="#d9679f"/>
+<line x1="460.0" y1="379.5" x2="474.0" y2="379.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="384.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO25</text>
+<text x="794.0" y="384.0" text-anchor="end" font-size="13" fill="#fff">display RESET</text>
+<circle cx="450.0" cy="379.5" r="9.5" fill="#d9679f" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="383.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">22</text>
+<rect x="56.0" y="395.5" width="330" height="22" rx="4" fill="#d9679f"/>
+<line x1="386.0" y1="406.5" x2="400.0" y2="406.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="411.0" font-size="13" fill="#fff">SPI SCLK: display SCL</text>
+<text x="376.0" y="411.0" text-anchor="end" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO11</text>
+<circle cx="410.0" cy="406.5" r="9.5" fill="#d9679f" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="410.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">23</text>
+<rect x="474.0" y="395.5" width="330" height="22" rx="4" fill="#d9679f"/>
+<line x1="460.0" y1="406.5" x2="474.0" y2="406.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="411.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO8</text>
+<text x="794.0" y="411.0" text-anchor="end" font-size="13" fill="#fff">SPI CE0: display CS</text>
+<circle cx="450.0" cy="406.5" r="9.5" fill="#d9679f" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="410.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">24</text>
+<rect x="56.0" y="422.5" width="330" height="22" rx="4" fill="#3a3a3a"/>
+<line x1="386.0" y1="433.5" x2="400.0" y2="433.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="438.0" font-size="13" fill="#fff">Ground</text>
+<text x="376.0" y="438.0" text-anchor="end" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GND</text>
+<circle cx="410.0" cy="433.5" r="9.5" fill="#3a3a3a" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="437.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">25</text>
+<rect x="474.0" y="422.5" width="330" height="22" rx="4" fill="#d9679f"/>
+<line x1="460.0" y1="433.5" x2="474.0" y2="433.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="438.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO7</text>
+<text x="794.0" y="438.0" text-anchor="end" font-size="13" fill="#fff">SPI CE1</text>
+<circle cx="450.0" cy="433.5" r="9.5" fill="#d9679f" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="437.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">26</text>
+<rect x="56.0" y="449.5" width="330" height="22" rx="4" fill="#d6d6d6"/>
+<line x1="386.0" y1="460.5" x2="400.0" y2="460.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="465.0" font-size="13" fill="#555">HAT ID: do not use</text>
+<text x="376.0" y="465.0" text-anchor="end" font-size="13" font-weight="700" fill="#555" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO0</text>
+<circle cx="410.0" cy="460.5" r="9.5" fill="#d6d6d6" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="464.0" text-anchor="middle" font-size="10" font-weight="700" fill="#555">27</text>
+<rect x="474.0" y="449.5" width="330" height="22" rx="4" fill="#d6d6d6"/>
+<line x1="460.0" y1="460.5" x2="474.0" y2="460.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="465.0" font-size="13" font-weight="700" fill="#555" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO1</text>
+<text x="794.0" y="465.0" text-anchor="end" font-size="13" fill="#555">HAT ID: do not use</text>
+<circle cx="450.0" cy="460.5" r="9.5" fill="#d6d6d6" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="464.0" text-anchor="middle" font-size="10" font-weight="700" fill="#555">28</text>
+<rect x="56.0" y="476.5" width="330" height="22" rx="4" fill="#f0c43c"/>
+<line x1="386.0" y1="487.5" x2="400.0" y2="487.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="492.0" font-size="13" fill="#222">Encoder 1 (menu) CLK</text>
+<text x="376.0" y="492.0" text-anchor="end" font-size="13" font-weight="700" fill="#222" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO5</text>
+<circle cx="410.0" cy="487.5" r="9.5" fill="#f0c43c" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="491.0" text-anchor="middle" font-size="10" font-weight="700" fill="#222">29</text>
+<rect x="474.0" y="476.5" width="330" height="22" rx="4" fill="#3a3a3a"/>
+<line x1="460.0" y1="487.5" x2="474.0" y2="487.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="492.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GND</text>
+<text x="794.0" y="492.0" text-anchor="end" font-size="13" fill="#fff">Ground</text>
+<circle cx="450.0" cy="487.5" r="9.5" fill="#3a3a3a" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="491.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">30</text>
+<rect x="56.0" y="503.5" width="330" height="22" rx="4" fill="#f0c43c"/>
+<line x1="386.0" y1="514.5" x2="400.0" y2="514.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="519.0" font-size="13" fill="#222">Encoder 1 (menu) DT</text>
+<text x="376.0" y="519.0" text-anchor="end" font-size="13" font-weight="700" fill="#222" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO6</text>
+<circle cx="410.0" cy="514.5" r="9.5" fill="#f0c43c" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="518.0" text-anchor="middle" font-size="10" font-weight="700" fill="#222">31</text>
+<rect x="474.0" y="503.5" width="330" height="22" rx="4" fill="#f0c43c"/>
+<line x1="460.0" y1="514.5" x2="474.0" y2="514.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="519.0" font-size="13" font-weight="700" fill="#222" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO12</text>
+<text x="794.0" y="519.0" text-anchor="end" font-size="13" fill="#222">Encoder 2 (volume) CLK</text>
+<circle cx="450.0" cy="514.5" r="9.5" fill="#f0c43c" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="518.0" text-anchor="middle" font-size="10" font-weight="700" fill="#222">32</text>
+<rect x="56.0" y="530.5" width="330" height="22" rx="4" fill="#f0c43c"/>
+<line x1="386.0" y1="541.5" x2="400.0" y2="541.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="546.0" font-size="13" fill="#222">Encoder 1 (menu) SW</text>
+<text x="376.0" y="546.0" text-anchor="end" font-size="13" font-weight="700" fill="#222" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO13</text>
+<circle cx="410.0" cy="541.5" r="9.5" fill="#f0c43c" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="545.0" text-anchor="middle" font-size="10" font-weight="700" fill="#222">33</text>
+<rect x="474.0" y="530.5" width="330" height="22" rx="4" fill="#3a3a3a"/>
+<line x1="460.0" y1="541.5" x2="474.0" y2="541.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="546.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GND</text>
+<text x="794.0" y="546.0" text-anchor="end" font-size="13" fill="#fff">Ground</text>
+<circle cx="450.0" cy="541.5" r="9.5" fill="#3a3a3a" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="545.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">34</text>
+<rect x="56.0" y="557.5" width="330" height="22" rx="4" fill="#3a9a5c"/>
+<line x1="386.0" y1="568.5" x2="400.0" y2="568.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="573.0" font-size="13" fill="#fff">DAC LRCK</text>
+<text x="376.0" y="573.0" text-anchor="end" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO19</text>
+<circle cx="410.0" cy="568.5" r="9.5" fill="#3a9a5c" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="572.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">35</text>
+<rect x="474.0" y="557.5" width="330" height="22" rx="4" fill="#f0c43c"/>
+<line x1="460.0" y1="568.5" x2="474.0" y2="568.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="573.0" font-size="13" font-weight="700" fill="#222" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO16</text>
+<text x="794.0" y="573.0" text-anchor="end" font-size="13" fill="#222">Encoder 2 (volume) DT</text>
+<circle cx="450.0" cy="568.5" r="9.5" fill="#f0c43c" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="572.0" text-anchor="middle" font-size="10" font-weight="700" fill="#222">36</text>
+<rect x="56.0" y="584.5" width="330" height="22" rx="4" fill="#f0c43c"/>
+<line x1="386.0" y1="595.5" x2="400.0" y2="595.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="600.0" font-size="13" fill="#222">Encoder 2 (volume) SW</text>
+<text x="376.0" y="600.0" text-anchor="end" font-size="13" font-weight="700" fill="#222" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO26</text>
+<circle cx="410.0" cy="595.5" r="9.5" fill="#f0c43c" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="599.0" text-anchor="middle" font-size="10" font-weight="700" fill="#222">37</text>
+<rect x="474.0" y="584.5" width="330" height="22" rx="4" fill="#3a9a5c"/>
+<line x1="460.0" y1="595.5" x2="474.0" y2="595.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="600.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO20</text>
+<text x="794.0" y="600.0" text-anchor="end" font-size="13" fill="#fff">I2S in (kept for the DAC)</text>
+<circle cx="450.0" cy="595.5" r="9.5" fill="#3a9a5c" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="599.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">38</text>
+<rect x="56.0" y="611.5" width="330" height="22" rx="4" fill="#3a3a3a"/>
+<line x1="386.0" y1="622.5" x2="400.0" y2="622.5" stroke="#999" stroke-width="1.5"/>
+<text x="66.0" y="627.0" font-size="13" fill="#fff">Ground</text>
+<text x="376.0" y="627.0" text-anchor="end" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GND</text>
+<circle cx="410.0" cy="622.5" r="9.5" fill="#3a3a3a" stroke="#fff" stroke-width="1"/>
+<text x="410.0" y="626.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">39</text>
+<rect x="474.0" y="611.5" width="330" height="22" rx="4" fill="#3a9a5c"/>
+<line x1="460.0" y1="622.5" x2="474.0" y2="622.5" stroke="#999" stroke-width="1.5"/>
+<text x="484.0" y="627.0" font-size="13" font-weight="700" fill="#fff" font-family="'DejaVu Sans Mono', Consolas, Menlo, monospace">GPIO21</text>
+<text x="794.0" y="627.0" text-anchor="end" font-size="13" fill="#fff">DAC DATA (DIN)</text>
+<circle cx="450.0" cy="622.5" r="9.5" fill="#3a9a5c" stroke="#fff" stroke-width="1"/>
+<text x="450.0" y="626.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">40</text>
+<text x="40" y="670" font-size="14" font-weight="700" fill="#222">Key</text>
+<rect x="40" y="684" width="26" height="16" rx="3" fill="#f4a259"/>
+<text x="76" y="696.5" font-size="13" fill="#333">3.3 V</text>
+<rect x="450" y="684" width="26" height="16" rx="3" fill="#d64545"/>
+<text x="486" y="696.5" font-size="13" fill="#333">5 V</text>
+<rect x="40" y="708" width="26" height="16" rx="3" fill="#3a3a3a"/>
+<text x="76" y="720.5" font-size="13" fill="#333">Ground</text>
+<rect x="450" y="708" width="26" height="16" rx="3" fill="#4a86d0"/>
+<text x="486" y="720.5" font-size="13" fill="#333">I2C: the DAC’s control, an I2C LCD or OLED</text>
+<rect x="40" y="732" width="26" height="16" rx="3" fill="#8a5cc0"/>
+<text x="76" y="744.5" font-size="13" fill="#333">Serial MIDI (UART)</text>
+<rect x="450" y="732" width="26" height="16" rx="3" fill="#3a9a5c"/>
+<text x="486" y="744.5" font-size="13" fill="#333">I2S: the DAC’s audio</text>
+<rect x="40" y="756" width="26" height="16" rx="3" fill="#d9679f"/>
+<text x="76" y="768.5" font-size="13" fill="#333">SPI 0: an ST7789 display</text>
+<rect x="450" y="756" width="26" height="16" rx="3" fill="#f0c43c"/>
+<text x="486" y="768.5" font-size="13" fill="#333">Rotary encoders (KY-040)</text>
+<rect x="40" y="780" width="26" height="16" rx="3" fill="#ffffff" stroke="#3a9a5c" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="76" y="792.5" font-size="13" fill="#333">Free: an LED or a button</text>
+<rect x="450" y="780" width="26" height="16" rx="3" fill="#d6d6d6"/>
+<text x="486" y="792.5" font-size="13" fill="#333">Reserved (the HAT ID EEPROM)</text>
+<text x="40" y="826" font-size="14" font-weight="700" fill="#222">Wiring</text>
+<text x="40" y="848" font-size="13" fill="#333">• Encoders: + to 3.3 V (never 5 V), GND to ground. The Pi pulls CLK, DT and SW up itself.</text>
+<text x="40" y="868" font-size="13" fill="#333">• Buttons: from the pin to ground. LEDs: pin → 330 Ω → LED → ground.</text>
+<text x="40" y="888" font-size="13" fill="#333">• MIDI IN: through an optocoupler (6N138, H11L1) to RXD. MIDI OUT: TXD, with 3.3 V MIDI’s resistors.</text>
+<text x="40" y="908" font-size="13" fill="#333">• One display at a time: on I2C (an HD44780 backpack, an SSD1306) or on SPI (an ST7789).</text>
+<text x="40" y="928" font-size="13" fill="#333">• An HD44780 wired straight to the pins takes GPIO 4, 17 and 22-25 instead of I2C.</text>
+</svg>
