@@ -149,7 +149,7 @@ midi = {
     [55] = "action:tg_up",
     [56] = "action:tg_down",
     [64] = "sustain",
-    [65] = "portamento.mode",
+    [65] = "portamento.switch",
     [66] = "sostenuto",
     [69] = "hold",
     [71] = "resonance",
@@ -182,6 +182,7 @@ display = {
   rows = nil,              -- 1 to 8; nil: 2 (an SSD1306: a row per 16 pixels)
   midi_activity = false,   -- the last column of line 1 flashes * for a note, ~ for a CC
   show_midi_edits = true,  -- a voice parameter changed by SysEx (an editor) is shown for a moment
+  show_cc_edits = true,    -- a value a CC moves (the CC map, MIDI learn) is shown for a moment
 }
 
 -- HD44780 character LCD (display.type = "hd44780"): on GPIO pins, or on an I2C backpack

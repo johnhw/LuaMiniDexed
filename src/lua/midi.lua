@@ -226,9 +226,15 @@ function M.set_cc(map)
         fault.warn("midi.cc", ("[%d] = %q is not a TG setting, an effect's or an action")
           :format(n, name))
       elseif t.tg or not t.per_tg then  -- (TG N's, every TG's, an effect's, a setting's)
-        any[n] = set
+        any[n] = function(v)
+          set(v)
+          targets.moved(t, t.tg)
+        end
       else
-        cc[n] = set
+        cc[n] = function(tg, v, tgch, ch)
+          set(tg, v, tgch, ch)
+          targets.moved(t, tg)
+        end
       end
     end
   end

@@ -283,6 +283,7 @@ void CSynthEngine::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 	case TGParamPortaMode:		pTG->setPortamentoMode (nValue);	break;
 	case TGParamPortaGliss:		pTG->setPortamentoGlissando (nValue);	break;
 	case TGParamPortaTime:		pTG->setPortamentoTime (nValue);	break;
+	case TGParamPortaSwitch:	pTG->setPortamentoSwitch (nValue != 0);	break;
 	case TGParamMWRange:	pTG->setMWController (nValue, pTG->getModWheelTarget (), 0);	 break;
 	case TGParamFCRange:	pTG->setFCController (nValue, pTG->getFootControllerTarget (), 0); break;
 	case TGParamBCRange:	pTG->setBCController (nValue, pTG->getBreathControllerTarget (), 0); break;
@@ -315,6 +316,7 @@ void CSynthEngine::ResetControllers (unsigned nTG)
 		SetTGControl (nTG, nControl, 0);
 	}
 	SetTGParam (TGParamExpression, 127, nTG);
+	SetTGParam (TGParamPortaSwitch, 1, nTG);
 	SetTGControl (nTG, TGControlRefresh, 0);
 }
 

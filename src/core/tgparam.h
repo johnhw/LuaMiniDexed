@@ -83,7 +83,10 @@
 	X (CompressorThreshold,	"compressor.threshold",	-60,	0,	-20,	1) \
 	X (CompressorRatio,	"compressor.ratio",	1,	20,	5,	1)	\
 	X (CompressorAttack,	"compressor.attack",	1,	1000,	5,	1)	\
-	X (CompressorRelease,	"compressor.release",	10,	5000,	200,	1)
+	X (CompressorRelease,	"compressor.release",	10,	5000,	200,	1) \
+	/* the portamento switch (CC 65): off, no glide whatever the time; */ \
+	/* on again at Reset All Controllers */				\
+	X (PortaSwitch,	"portamento.switch",	0,	1,	1,	0)
 
 enum TTGParam
 {

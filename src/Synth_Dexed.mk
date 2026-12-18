@@ -27,7 +27,10 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #           or zero in every TG alike (a unison in phase)
 #   compressor: the compressor's DC blocker for any sample rate (its table
 #           had 96 kHz's mistyped: unstable)
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor,$(abspath patches/synth-dexed-$(p).diff))
+#   controls: the pitch bend's steps up to its range, in the step's
+#           semitones; portamento's mode (fingered or full time, which
+#           turned it off and on) and its switch (CC 65)
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

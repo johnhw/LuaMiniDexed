@@ -2,12 +2,14 @@
 -- notes played) move sound parameters around their settings.
 --
 --   modmatrix.set(m)          the performance's matrix: m = { lfos = { lfo,
---                             ... }, routes = { route, ... } } or nil (none);
+--                             ... }, egs = { eg, ... }, routes = { route,
+--                             ... } } or nil (none);
 --                             the scripts' routes stay. Returns the warnings.
 --   modmatrix.get()           the performance's matrix (a copy), or nil
 --   modmatrix.route(r)        a route of a script's own; returns it, or nil
 --                             and the error (modmatrix.remove(r) takes it out)
 --   modmatrix.lfo(n, lfo)     sets LFO n (1-modmatrix.LFOs); nil removes it
+--   modmatrix.eg(n, eg)       sets envelope n (1-modmatrix.EGs); nil removes it
 --   modmatrix.source(name, fn)
 --                             a source of a script's own: fn(now) gives its
 --                             value (now: sched.now(), us); nil removes it
@@ -29,7 +31,7 @@
 --              each key's poly aftertouch, until its note off),
 --              "pitch_bend" (-1 to 1), "velocity" (of the last note on),
 --              "note" (the last note on: 0 for 0, 1 for 127),
---              "lfo1" ... (-1 to 1),
+--              "lfo1" ... (-1 to 1), "eg1" ... (an envelope: 0 to 1),
 --              a script's source by its name (modmatrix.source), or (from
 --              a script) a function: fn(now) -> value
 --   target   what it moves: any numeric target of targets.lua, named as
@@ -51,6 +53,19 @@
 -- (a new value each cycle, glided to on a curve: a drift); phase: 0 to 1,
 -- where in the cycle it starts.
 --
+-- An envelope (an EG, as a DX7II's pan EG): { rates = { 60, 40, 30, 50 },
+-- levels = { 99, 20, 50, 50 } }: four rates and four levels, 0-99, as a
+-- voice's EGs have them. It rests at level 4; a note on starts it towards
+-- level 1, then 2, then 3, where it stays while keys are held; when the
+-- last key is let go it goes back to level 4. Each stage starts from where
+-- the last left off (no jump). A rate is the time a whole sweep (0 to 99)
+-- takes: 40 s at rate 0, halved every 9 (about 0.9 s at 50, 20 ms at 99),
+-- a part of a sweep in proportion. trigger: "single" (the default: a note
+-- starts it only when no key was held, so legato notes go on through it)
+-- or "multi" (every note on starts it again); channel: the notes of that
+-- channel only (else any). Its value is the level / 99. It is one value
+-- for every TG it moves: all of a TG's notes together, not one a note.
+--
 -- A script's source is called at every update (every M.Interval ms): it
 -- should take microseconds, not milliseconds (the console's mod command
 -- shows each one's longest call). One that fails, gives something other
@@ -71,8 +86,8 @@
 -- values, and the matrix as set. When no route moves a target any more,
 -- its setting applies again.
 --
--- A performance keeps its matrix as mod = { lfos = { ... }, routes = {
--- ... } }. A route a script made goes when the script is unloaded.
+-- A performance keeps its matrix as mod = { lfos = { ... }, egs = { ... },
+-- routes = { ... } }. A route a script made goes when the script is unloaded.
 
 local hooks = require "hooks"
 local curves = require "curves"
@@ -87,6 +102,7 @@ local M = {}
 
 M.Interval = 5                  -- ms between two updates
 M.LFOs = 8
+M.EGs = 4
 M.Owner = "modmatrix"           -- the curves' and hooks' owner
 
 local floor, sin, pi, abs, huge = math.floor, math.sin, math.pi, math.abs, math.huge
@@ -104,6 +120,8 @@ local Shapes = { sine = true, triangle = true, saw = true, square = true, random
 
 local perf = nil                -- the performance's matrix, as set (a copy)
 local lfos = {}                 -- [n] = { shape, rate or beats, phase, cycle, value }
+local egs = {}                  -- [n] = { rates, levels, trigger, channel, stage, from, t0,
+        -- keys = { [ch * 128 + note] = true }, held }
 local routes = {}               -- every route: { spec, source fn, keys, owner }
 local targets = {}              -- key -> { t (targets.find's), tg, name, lo, hi, sum; at audio
         -- rate: id, arg, scale, slot, last, times, values; else
@@ -169,6 +187,39 @@ local function lfo_value(l, now)
   return l.value
 end
 
+-- An envelope's time for a whole sweep at rate r (s)
+local function eg_sweep(r) return 40 * 2 ^ (-r / 9) end
+
+-- An envelope's level at now (us): stage 0 at rest (level 4), 1-3 towards
+-- levels 1-3 (3 held), 4 back to level 4; each from e.from at e.t0
+local function eg_level(e, now)
+  while e.stage ~= 0 do
+    local s = e.stage
+    local target = e.levels[s] / 99
+    local span = target - e.from
+    local dur = abs(span) * eg_sweep(e.rates[s]) * 1e6
+    local elapsed = now - e.t0
+    if elapsed < 0 then elapsed = 0 end
+    if elapsed < dur then return e.from + span * elapsed / dur end
+    if s == 3 then return target end            -- held until the keys are let go
+    e.from, e.t0 = target, e.t0 + dur
+    e.stage = s == 4 and 0 or s + 1
+  end
+  return e.levels[4] / 99
+end
+
+-- Its value at now: a stage the notes asked for (e.go: 1 started, 4
+-- released) starts now, from where it was, on the updates' clock
+local function eg_value(e, now)
+  local go = e.go
+  if go then
+    e.go = nil
+    e.from = eg_level(e, now)
+    e.t0, e.stage = now, go
+  end
+  return eg_level(e, now)
+end
+
 -- A script's source's value: 0 once it has failed
 local function call_source(src, now)
   if src.off then return 0 end
@@ -205,6 +256,14 @@ local function source_fn(name, ch, owner)
     local t = ch and last_ch[ch] or last
     return function() return t[name] end
   end
+  local g = tonumber(name:match("^eg(%d+)$"))
+  if g then
+    if g < 1 or g > M.EGs then return nil, ("not an envelope 1-%d: %s"):format(M.EGs, name) end
+    return function(now)
+      local e = egs[g]
+      return e and eg_value(e, now) or 0
+    end
+  end
   local l = tonumber(name:match("^lfo(%d+)$"))
   if l then
     if l < 1 or l > M.LFOs then return nil, ("not an LFO 1-%d: %s"):format(M.LFOs, name) end
@@ -229,6 +288,7 @@ end
 -- A built-in source's name: these cannot be a script's
 local function builtin(name)
   return Named[name] or last[name] or name:match("^cc%d+$") or name:match("^lfo%d+$")
+    or name:match("^eg%d+$")
 end
 
 function M.source(name, fn)
@@ -287,13 +347,52 @@ local function on_poly_aftertouch(ch, note, v)
   pressed[ch][note] = v / 127
   pressure(ch)
 end
+-- The envelopes: a note on starts each of its channel's (single: only
+-- from no key held); the last key let go releases it
+local function eg_note_on(ch, note)
+  for _, e in pairs(egs) do
+    if not e.channel or e.channel == ch then
+      local k = ch * 128 + note
+      if e.held == 0 or e.trigger == "multi" then e.go = 1 end
+      if not e.keys[k] then
+        e.keys[k] = true
+        e.held = e.held + 1
+      end
+    end
+  end
+end
+local function eg_note_off(ch, note)
+  for _, e in pairs(egs) do
+    local k = ch * 128 + note
+    if e.keys[k] then
+      e.keys[k] = nil
+      e.held = e.held - 1
+      if e.held == 0 then e.go = 4 end
+    end
+  end
+end
+local function eg_let_go(ch)
+  for _, e in pairs(egs) do
+    local was = e.held
+    for k in pairs(e.keys) do
+      if not ch or floor(k / 128) == ch then
+        e.keys[k] = nil
+        e.held = e.held - 1
+      end
+    end
+    if was > 0 and e.held == 0 then e.go = 4 end
+  end
+end
+
 local function on_note(ch, note, vel)
   last.note, last_ch[ch].note = note / 127, note / 127
   last.velocity, last_ch[ch].velocity = vel / 127, vel / 127
   release(ch, note)             -- (struck again: no pressure yet)
+  eg_note_on(ch, note)
 end
 local function on_note_off(ch, note)
   release(ch, note)
+  eg_note_off(ch, note)
 end
 -- All Notes Off, All Sound Off, System Reset: no key is held
 local function on_panic(ch, n)
@@ -302,6 +401,7 @@ local function on_panic(ch, n)
     pressed[c] = {}
     pressure(c)
   end
+  eg_let_go(ch)
 end
 local Hooks = {
   { "midi.cc", on_cc }, { "midi.aftertouch", on_aftertouch },
@@ -467,6 +567,39 @@ function M.lfo(n, l)
   return true
 end
 
+local function check_eg(e)
+  if type(e) ~= "table" then return nil, "not a table" end
+  for _, k in ipairs { "rates", "levels" } do
+    local t = e[k]
+    if type(t) ~= "table" then return nil, k .. ": four numbers 0-99" end
+    for i = 1, 4 do
+      local v = t[i]
+      if not finite(v) or v < 0 or v > 99 then return nil, ("%s[%d]: 0-99"):format(k, i) end
+    end
+  end
+  if e.trigger ~= nil and e.trigger ~= "single" and e.trigger ~= "multi" then
+    return nil, "trigger: \"single\" or \"multi\""
+  end
+  if e.channel ~= nil and not (type(e.channel) == "number" and e.channel >= 1 and e.channel <= 16) then
+    return nil, "channel: 1-16 or nil"
+  end
+  local r, l = e.rates, e.levels
+  return { rates = { r[1], r[2], r[3], r[4] }, levels = { l[1], l[2], l[3], l[4] },
+       trigger = e.trigger or "single", channel = e.channel, stage = 0, from = 0, t0 = 0,
+       keys = {}, held = 0 }
+end
+
+function M.eg(n, e)
+  if type(n) ~= "number" or n < 1 or n > M.EGs or n ~= floor(n) then
+    return nil, ("envelope 1-%d"):format(M.EGs)
+  end
+  if e == nil then egs[n] = nil return true end
+  local x, err = check_eg(e)
+  if not x then return nil, err end
+  egs[n] = x
+  return true
+end
+
 local function make_route(spec, owner)
   if type(spec) ~= "table" then return nil, "not a table" end
   if spec.channel ~= nil and not (type(spec.channel) == "number" and spec.channel >= 1
@@ -513,12 +646,17 @@ function M.set(m)
     if routes[i].owner == false then table.remove(routes, i) end
   end
   for n = 1, M.LFOs do lfos[n] = nil end
+  for n = 1, M.EGs do egs[n] = nil end
   perf = nil
   if type(m) == "table" then
     perf = copy(m)
     for n, l in pairs(type(m.lfos) == "table" and m.lfos or {}) do
       local ok, err = M.lfo(n, l)
       if not ok then warnings[#warnings + 1] = ("lfos[%s]: %s"):format(tostring(n), err) end
+    end
+    for n, e in pairs(type(m.egs) == "table" and m.egs or {}) do
+      local ok, err = M.eg(n, e)
+      if not ok then warnings[#warnings + 1] = ("egs[%s]: %s"):format(tostring(n), err) end
     end
     for i, spec in ipairs(type(m.routes) == "table" and m.routes or {}) do
       local r, err = make_route(copy(spec), false)
@@ -541,6 +679,7 @@ end
 function M.clear()
   routes, perf, sources = {}, nil, {}
   for n = 1, M.LFOs do lfos[n] = nil end
+  for n = 1, M.EGs do egs[n] = nil end
   rebuild()
 end
 

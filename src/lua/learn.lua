@@ -6,7 +6,8 @@
 --                          "performance.select_channel"), name = shown };
 --                          it is then on the screen (learn.hidden(): it
 --                          is not)
---   learn.current()        that target, or nil
+--   learn.current()        that target, or nil (learn.shown(): only if it is
+--                          on the screen)
 --   learn.arm()            the next control moved, on any channel, moves
 --                          the target (once)
 --   learn.disarm(), learn.armed()
@@ -87,6 +88,7 @@ function M.target(t)
 end
 function M.hidden() shown = false end
 function M.current() return target end
+function M.shown() return shown and target or nil end
 function M.arm() armed = target ~= nil end
 function M.disarm()
   armed = false
@@ -246,6 +248,7 @@ local function move(e, v)
   end
   e.last = v
   e.move(v)
+  targets.moved(e.t, e.t.tg)
   e.left = position(e)
   synth.parameter_changed()   -- (synth requires this module)
 end

@@ -10,7 +10,8 @@
 -- Scripts' sources: by name and as a function, one named before it is
 -- made, one that fails or gives no number turned off while the others go
 -- on, and going with their script. The smooth LFO: in range, moving, and
--- without jumps.
+-- without jumps. Envelopes: started by the notes (single, multi), held,
+-- released, on a channel; bad ones refused.
 
 local modmatrix = require "modmatrix"
 local curves = require "curves"
@@ -286,6 +287,73 @@ function M.run(log)
   check(pa() == 0 and pa(false) == 0, "poly at: none held")
   run()
   check(near(value("cutoff", 2), cut2), "poly at: the setting again")
+  modmatrix.clear()
+
+  -- envelopes: started by a note (single: not again by a legato one),
+  -- held at level 3, released by the last key; multi; a channel; bad ones
+  modmatrix.clear()
+  local function eg(n, ch) return modmatrix.value("eg" .. (n or 1), ch, now) end
+  local sweep50 = 40 * 2 ^ (-50 / 9)            -- s, a whole sweep at rate 50
+  local warns = modmatrix.set {
+    egs = { { rates = { 50, 50, 99, 50 }, levels = { 99, 0, 50, 0 } } },
+    routes = { { source = "eg1", target = "cutoff", tg = 3, depth = -60 } },
+  }
+  check(#warns == 0, "eg: set")
+  run()
+  check(eg() == 0, "eg: at rest, level 4")
+  midi.input("virtual", 0x92, 60, 100)
+  run()                         -- (it starts at an update)
+  run(sweep50 * 500)
+  check(math.abs(eg() - 0.5) < 0.02, "eg: half way to level 1 in half a sweep")
+  run(3000)
+  check(near(eg(), 50 / 99), "eg: held at level 3")
+  check(near(value("cutoff", 3), math.max(0, curves.setting("cutoff", 3) - 60 * 50 / 99)),
+        "eg: moves its route")
+  midi.input("virtual", 0x92, 64, 100)
+  run()
+  check(near(eg(), 50 / 99), "eg: single, a legato note does not start it")
+  midi.input("virtual", 0x82, 60, 0)
+  run()
+  check(near(eg(), 50 / 99), "eg: a key still held")
+  midi.input("virtual", 0x82, 64, 0)
+  run()
+  run(sweep50 * 1000 * 50 / 99 / 2)
+  local half = eg()
+  check(half > 0.2 and half < 0.3, "eg: released, half way back")
+  run(2000)
+  check(eg() == 0, "eg: back at level 4")
+  modmatrix.eg(1, { rates = { 50, 50, 99, 50 }, levels = { 99, 0, 50, 0 }, trigger = "multi" })
+  midi.input("virtual", 0x92, 60, 100)
+  run()
+  run(3000)
+  midi.input("virtual", 0x92, 64, 100)
+  run()
+  run(100)
+  check(eg() > 50 / 99 + 0.05, "eg: multi, a legato note starts it again")
+  midi.input("virtual", 0xB2, 123, 0)
+  run()
+  run(3000)
+  check(eg() == 0, "eg: All Notes Off releases it")
+  modmatrix.eg(1, { rates = { 99, 99, 99, 99 }, levels = { 99, 99, 99, 0 }, channel = 5 })
+  midi.input("virtual", 0x92, 60, 100)
+  run()
+  run(100)
+  check(eg() == 0, "eg: another channel's note does not start it")
+  midi.input("virtual", 0x94, 60, 100)
+  run()
+  run(100)
+  check(near(eg(), 1), "eg: its channel's does")
+  midi.input("virtual", 0x94, 60, 0)    -- (a note on at velocity 0 lets go)
+  run()
+  run(100)
+  check(eg() == 0, "eg: a note on at velocity 0 releases it")
+  midi.input("virtual", 0x82, 60, 0)
+  warns = modmatrix.set { egs = { { rates = { 1, 2, 3 }, levels = { 0, 0, 0, 0 } },
+                [2] = { rates = { 0, 0, 0, 0 }, levels = { 0, 0, 100, 0 } },
+                [3] = { rates = { 0, 0, 0, 0 }, levels = { 0, 0, 0, 0 }, trigger = "every" } },
+          routes = { { source = "eg5", target = "cutoff" } } }
+  check(#warns == 4, "eg: bad ones refused: " .. table.concat(warns, "; "))
+  check(modmatrix.source("eg2", function() return 0 end) == nil, "eg: a built-in name")
   modmatrix.clear()
 
   -- System Reset clears it

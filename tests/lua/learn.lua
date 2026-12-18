@@ -1,7 +1,7 @@
 -- Test of MIDI learn (lua/learn.lua) beyond its basics (tests/lua/issues.lua
 -- and fx.lua): which CC is learnt when several move, re-learning one,
 -- relative encoders, pickup, forgetting one CC, learn mode in the menus and
--- the learn actions. Run with the console command "test learn".
+-- the learn actions; a value a CC moves shown for a moment. Run with the console command "test learn".
 --
 -- Each check logs a line only if it fails; the hash covers every check's
 -- name and result. Leaves the synthesizer's state as it was; its file goes
@@ -33,7 +33,8 @@ function M.run(log)
 
   local saved = { file = learn.File, pickup = learn.pickup, on_learnt = learn.on_learnt,
       on_several = learn.on_several, volume = S.get(1, "volume"), pan = S.get(1, "pan"),
-      cutoff = S.get(1, "cutoff"), level = fx.get("delay", "level") }
+      cutoff = S.get(1, "cutoff"), level = fx.get("delay", "level"),
+      resonance = S.get(1, "resonance"), size = fx.get("reverb", "size") }
   learn.File = "SD:/test/learn.lua"
   learn.pickup = false
   learn.set_mode(false)
@@ -216,7 +217,50 @@ function M.run(log)
     check("list: forgets", learn.count(), n - 1)
     check("list: that one", learn.mapped(3, 31), nil)
   end
+
+  -- A value a CC moves is shown for a moment (display.show_cc_edits): a
+  -- learnt CC's, the CC map's (a TG setting, an effect's); not a playing
+  -- control's, nor with the setting off
+  local config = require "config"
+  local midi = require "midi"
+  local row2
+  local function draw2(rows) row1, row2 = rows[1], rows[2] end
   hooks.off("display.draw", draw)
+  hooks.on("display.draw", draw2)
+  local function shown(what)
+    menu.event("home")
+    row1, row2 = nil, nil
+    what()
+    menu.tick()
+    return (row1 or "") .. "|" .. (row2 or "")
+  end
+  local was_shown = config.get("display.show_cc_edits")
+  config.set("display.show_cc_edits", true)
+  learn.forget()
+  arm("tg1.resonance", "TG1 Resonance")
+  cc(47, 10)
+  learn.settle()
+  local text = shown(function() learn.cc(3, 47, 127) end)
+  check("shown: learnt", text:find("Resonance", 1, true) ~= nil and text:find("TG1", 1, true) ~= nil
+      and text:find("99", 1, true) ~= nil, true)
+  local map = config.get("midi.cc")
+  midi.set_cc { [20] = "tg1.cutoff", [21] = "reverb.size", [22] = "tg1.mod_wheel" }
+  text = shown(function() midi.input("virtual", 0xB0, 20, 0) end)
+  check("shown: the CC map's TG setting", text:find("Cutoff", 1, true) ~= nil
+      and text:find("TG1", 1, true) ~= nil, true)
+  text = shown(function() midi.input("virtual", 0xB0, 21, 127) end)
+  check("shown: an effect's", text:find("Reverb", 1, true) ~= nil
+      and text:find("Size", 1, true) ~= nil, true)
+  text = shown(function() midi.input("virtual", 0xB0, 22, 100) end)
+  check("not shown: a playing control", text:find("Mod", 1, true), nil)
+  config.set("display.show_cc_edits", false)
+  text = shown(function() midi.input("virtual", 0xB0, 20, 30) end)
+  check("not shown: the setting off", text:find("Cutoff", 1, true), nil)
+  config.set("display.show_cc_edits", was_shown)
+  midi.input("virtual", 0xB0, 22, 0)
+  midi.set_cc(map)
+  learn.forget()
+  hooks.off("display.draw", draw2)
   menu.event("home")
 
   -- As it was
@@ -228,7 +272,9 @@ function M.run(log)
   S.set(1, "volume", saved.volume)
   S.set(1, "pan", saved.pan)
   S.set(1, "cutoff", saved.cutoff)
+  S.set(1, "resonance", saved.resonance)
   fx.set("delay", "level", saved.level)
+  fx.set("reverb", "size", saved.size)
 
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())

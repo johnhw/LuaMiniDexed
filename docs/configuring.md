@@ -257,6 +257,13 @@ The size in characters follows from the display: 16x2 for an HD44780, 20x2
 
 `display.midi_activity = true` flashes a mark in the corner when MIDI comes in.
 
+A value changed from outside is shown for a moment, then the screen goes back to what
+it was: a voice parameter an editor changes over SysEx (`display.show_midi_edits`), and
+a value a CC moves through the CC map or MIDI learn, such as `TG1 Cutoff 64` or
+`Reverb Size 0.70` (`display.show_cc_edits`). Both are on by default; neither shows a
+value already on the screen, or the playing controls (the mod wheel, the pedals,
+expression, pitch bend).
+
 ### Controls
 
 Buttons and encoders run **actions**. Each control has triggers: `click`,
@@ -331,7 +338,7 @@ CC can do:
 
 | Value | What the CC does |
 |---|---|
-| `"cutoff"`, `"pitch_bend.range"` | a TG setting of the performance file, on the TGs of the CC's channel (scaled from 0-127 to its range; a true/false setting is on from 64); also `mod_wheel`, `breath_control`, `foot_control`, `expression`, `sustain`, `sostenuto`, `hold`, `bank_msb`, `bank_lsb`, `detune` (0: none) |
+| `"cutoff"`, `"pitch_bend.range"` | a TG setting of the performance file, on the TGs of the CC's channel (scaled from 0-127 to its range; a true/false setting is on from 64); also `mod_wheel`, `breath_control`, `foot_control`, `expression`, `sustain`, `sostenuto`, `hold`, `portamento.switch` (CC 65: off, no glide), `bank_msb`, `bank_lsb`, `detune` (0: none) |
 | `"tg3.volume"` | TG 3's setting, from any channel a TG listens to |
 | `"all.expression"` | every TG's setting, from any channel a TG listens to |
 | `"reverb.size"`, `"delay.level"` | an effect's parameter, from any channel a TG listens to |
@@ -534,7 +541,7 @@ These apply at once:
 - the effects, `sound.master_volume`, `sound.effects_route` and `sound.compressor`;
 - the controls;
 - `performance.select_channel`, `select_to_load` and `fade_ms`;
-- `display.midi_activity` and `show_midi_edits`;
+- `display.midi_activity`, `show_midi_edits` and `show_cc_edits`;
 - tuning, `debug.log`, `debug.midi_dump` and `engine.cpu_guard`.
 
 The others (the sound device, the TG count, the displays, network, USB) apply from the
@@ -606,6 +613,8 @@ its range. The useful ones:
 | `polyphony` | 1-64: the most notes the TG plays at once (a pad 32, a bass 4); 0 (the default): `engine.polyphony` |
 | `phase` | Where each note's oscillators start. `"random"` (the default): at a random phase, so that every note sounds alike however many came before; a voice with oscillator key sync on starts at zero, as its own setting says. `"sync"`: at zero, as with key sync, whatever the voice has. Give `"sync"` to the TGs of a unison (several TGs playing one voice, detuned) to have them start each note in phase: a fat attack, then the detune's beating. TG menu: Phase. |
 | `mono`, `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
+| `pitch_bend = { range = 12, step = 1 }` | The bend's range in semitones (0-12). `step` 0 bends smoothly; 1-12 bends in steps of that many semitones, up to the range (range 12, step 1: a chromatic run to the octave). The wheel's travel is shared out evenly between the steps, so a wheel that sends only 7 bits reaches the top one too. |
+| `portamento = { time = 40, mode = "fingered", glissando = false }` | A glide from the last note, when `time` (0-99) is above 0. In mono, `"fingered"` glides only when a key is still held (legato) and `"full_time"` always; not in mono, it always glides. `glissando`: in semitone steps. CC 65 (`portamento.switch`) turns it off and on while playing; Reset All Controllers turns it on again. |
 | `response = { velocity = "soft", aftertouch = { { 0, 0 }, { 100, 127 } } }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch` (see [Response curves](#response-curves)). TG menu: Response. |
 | `voice_data` | A full voice: a voice table (see [Voices as tables](#voices-as-tables)), or 156 bytes in hex (as older versions and `ini2lua.py` write). It overrides `bank`/`voice`, so edits are kept. A save writes each TG's voice as a voice table, with only what differs from INIT VOICE and one line per operator, so it can be read and changed in a text editor. |
 | `ops = { [2] = { wave = "odd", amount = 40 }, [4] = { eg_shift = 24 } }` | The operators' waves and TX81Z features, for the operators that have them, by operator (1-6). Applied after the voice, whether from `bank`/`voice` or `voice_data`. Left out (or empty), the voice keeps its own: a bank voice its sidecar's, a `voice_data` voice none. The fields are as a voice table's operator (see [Operator waves](#operator-waves)). |
@@ -613,7 +622,7 @@ its range. The useful ones:
 | `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route |
 | `tempo = 96` | This performance's tempo (see [Tempo](#midi)) |
 | `load_scripts = "arpeggio autochord"` | The scripts this performance needs, by name, apart by spaces. Each is loaded with the performance, from `SD:/lua/library/` (else `SD:/lua/scripts/`), and unloaded when the next performance doesn't name it; a script that was loaded already (at boot, say) is left alone. A script that is missing or fails is reported, and the performance plays without it. The console's `perf scripts NAME...` sets it for the current performance (`perf scripts -` clears it), and a save keeps it. See [Using Lua](using_lua.md#scripts-a-performance-needs). |
-| `mod = { lfos = { ... }, routes = { ... } }` | This performance's modulation: LFOs and controllers moving the cutoff, the volume, an effect... (see [Modulation](#modulation)) |
+| `mod = { lfos = { ... }, egs = { ... }, routes = { ... } }` | This performance's modulation: LFOs, envelopes and controllers moving the cutoff, the volume, an effect... (see [Modulation](#modulation)) |
 
 When a performance loads, the sound fades out for 20 ms (`performance.fade_ms`) and back
 in, so there is no click.
@@ -742,8 +751,8 @@ The TG menu's Response steps through the named curves; a table shows as Custom.
 
 ### Modulation
 
-A performance's `mod` table holds its LFOs and its routes. A route moves a target by
-what a source gives: an LFO, a controller, the velocity. Each target's value is its
+A performance's `mod` table holds its LFOs, envelopes and routes. A route moves a
+target by what a source gives: an LFO, an envelope, a controller, the velocity. Each target's value is its
 setting plus what every route to it adds, worked out every 5 ms; most glide there at
 audio rate, so they do not step.
 
@@ -767,12 +776,37 @@ mod = {
 
 | Field | Meaning |
 |---|---|
-| `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `poly_aftertouch`, `velocity`, `note` (0 to 1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); a script's source by name |
+| `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `poly_aftertouch`, `velocity`, `note`, `eg1`-`eg4` (0 to 1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); a script's source by name |
 | `target` | what moves (below); `"tg2.cutoff"` names the TG |
 | `depth` | how far the source at 1 moves the target, in the target's own units (negative: the other way) |
 | `tg` | a TG, a list of TGs, or left out: every TG (unless the target's name gives one) |
 | `channel` | only the controller or notes on this channel (1-16) |
 | LFO | `shape`: `sine`, `triangle`, `saw`, `square`, `random` (a new value each cycle) or `smooth` (a new value each cycle, glided to: a slow drift); `rate` in Hz, or `beats` a cycle; `phase` 0-1 |
+| Envelope | `rates` and `levels`: four each, 0-99, as a voice's EGs have them; `trigger`: `"single"` (the default) or `"multi"`; `channel`: only that channel's notes |
+
+**Envelopes** (`egs`, the sources `eg1`-`eg4`) are four-stage envelopes started by the
+notes, like a DX7II's pan EG. An envelope rests at its level 4. A note starts it
+towards level 1, then level 2, then level 3, where it stays while keys are held; when
+the last key is let go it goes back to level 4. Each stage starts from where the last
+one left off. A rate gives the time a whole sweep (0 to 99) takes: 40 s at rate 0,
+halved every 9, so about 0.9 s at 50 and 20 ms at 99; a shorter step takes its share
+of that. With `trigger = "single"` a note starts the envelope only when no key was
+held, so legato notes play on through it; `"multi"` starts it again at every note.
+Its value is the level divided by 99. An envelope moves the whole TG: all its notes
+together, not each note its own way.
+
+The DX7II's pan modulation, for TG 1, with the TG's `pan = 0` so that 0 is left and 1
+right:
+
+```lua
+mod = {
+  egs = { { rates = { 60, 40, 30, 50 }, levels = { 99, 20, 50, 50 } } },  -- right, swing left, centre
+  routes = { { source = "eg1", target = "pan", depth = 127, tg = 1 } },
+},
+```
+
+The DX7II's other pan sources are already sources here: route `lfo1`, `velocity` or
+`note` (the key) to `pan` instead, with the depth as the pan range.
 
 Targets have the same names everywhere: in a performance file, the CC map, MIDI learn
 and a route.

@@ -30,6 +30,7 @@ applies and still does what it says.
 | `synth-dexed-waves.diff` | Synth_Dexed | 1657 | an extension of each operator | operator waves and the TX81Z's operator features |
 | `synth-dexed-phase.diff` | Synth_Dexed | 92 | the phase a note's oscillators start at: random, or zero | a unison's sound changed after its voices were first used, and all notes off changed it back |
 | `synth-dexed-compressor.diff` | Synth_Dexed | 67 | the compressor's DC blocker computed for any sample rate | its table had 96 kHz's a2 mistyped (a TG's compressor gave NaN) and nothing for rates it did not list |
+| `synth-dexed-controls.diff` | Synth_Dexed | 137 | the pitch bend's steps up to its range; portamento's fingered and full-time modes, and its switch | with a step set, the bend ignored its range (always an octave, in 12 / step pieces, the top one only at the wheel's very end); "fingered" turned portamento off (upstream #916, #917) |
 | `WM8960.diff` | Circle | 182 | (not applied) | upstream MiniDexed's, left over: see the last section |
 
 ## How they are applied
@@ -324,6 +325,30 @@ and stays finite (without the diff: NaN, and DC through); and the master compres
 with the same settings, within 0.01 dB. At 44100 and 48000 the formula gives the table's
 coefficients to double precision (checked once, by hand), so the usual rates sound as
 before.
+
+### `synth-dexed-controls.diff`: the pitch bend's steps and portamento's modes
+
+**What:** with a pitch bend step (1-12), `Dx7Note::compute` bends in steps of exactly
+that many semitones, up to the bend range. The wheel's travel each way is cut into
+equal parts, one per step and one for none, so a wheel that sends only 7 bits (8064 at
+most) reaches the top step. Portamento has a mode, `portamento_full_time` (fingered:
+in mono, a glide only from a key still held; full time: always; in poly, always), and
+a switch, `portamento_switch` (`setPortamentoSwitch`: CC 65); it glides when its time
+is above 0 and the switch is on. `setPortamentoMode` sets the mode only.
+
+**Why:** upstream MiniDexed #917 and #916, reported against a TX816. The stepped bend
+was `pb * (12 / step) / 8191` steps of `8191 / (12 / step)`: the range was ignored (an
+octave whatever it said), steps that do not divide 12 came out wrong (step 7 gave 12
+semitones), each step was 0.1% short of a semitone, and the top step came only at
+16383 exactly, so a 7-bit wheel stopped at the 11th semitone. `setPortamentoMode`
+turned portamento off for fingered (0) and on for full time, and setting the time
+turned it on again: there was no fingered mode, and which won depended on the order.
+CC 65, the portamento switch in MIDI, was mapped to the mode.
+
+**Checked by:** the host test `tests/host/controls/` (the bend's pitch measured for
+ranges and steps, a 7-bit wheel's ends, the dead zone; glides measured 10-30 ms into a
+note for each mode, legato and not, mono and poly, time 0 and the switch off). Not
+checked against a TX816: the zones a real one gives each step are not known here.
 
 ## `WM8960.diff`: not applied
 

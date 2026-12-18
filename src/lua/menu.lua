@@ -22,6 +22,7 @@ local trace = require "trace"
 local perfs = require "performance"
 local hooks = require "hooks"
 local learn = require "learn"
+local targets = require "targets"
 local sched = require "sched"           -- (its clock)
 local bit = require "bit"
 
@@ -814,6 +815,60 @@ local function show_voice_edit(tg, offset, value)
       format_value(params, param, value, op ~= 0 and op_getter(tg, op) or nil))
 end
 
+-- A value a CC moved (targets.moved: the CC map, MIDI learn), shown for a
+-- moment (display.show_cc_edits) unless it is on the screen: kept here,
+-- and shown by M.tick (a knob sends many a second: one screen a pass)
+local cc_edit = nil             -- { t, tg }
+local tg_labels = nil           -- [TG setting path] = its item's name (the menus')
+local function tg_label(name)
+  if not tg_labels then
+    tg_labels = {}
+    local function walk(menu, depth)
+      for _, it in ipairs(menu) do
+        if it.handler == H.tg and type(it.param) == "string" and not tg_labels[it.param] then
+          tg_labels[it.param] = it.name
+        end
+        if type(it.menu) == "table" and depth < 8 then walk(it.menu, depth + 1) end
+      end
+    end
+    walk(menus.tg or {}, 1)
+  end
+  return tg_labels[name]
+end
+
+local function show_cc_edit()
+  local t, tg = cc_edit[1], cc_edit[2]
+  cc_edit = nil
+  if tg == "all" then tg = 1 end
+  local path = type(tg) == "number" and ("tg%d.%s"):format(tg, t.name) or t.path
+  local on = learn.shown()
+  if on and on.path == path then return end     -- (on the screen: redrawn)
+  local where = type(tg) == "number" and ("TG" .. tg) or ""
+  if t.kind == "setting" then
+    local p = M.TGParameters[t.name]
+    local v = S.get(tg, t.name)
+    M.message(where, tg_label(t.name) or t.name,
+        p and format_value(M.TGParameters, t.name, D.to_number(p, v)) or tostring(v))
+  elseif t.kind == "voice" then
+    local op, f = S.voice_field(t.name:match("^voice%.(.+)$") or t.name)
+    if not op then return end
+    local params = op ~= 0 and M.OPParameters or M.VoiceParameters
+    M.message(where .. (op ~= 0 and " OP" .. op or ""), f[3],
+        format_value(params, f[1], S.voice_get(tg, t.name:match("^voice%.(.+)$") or t.name),
+          op ~= 0 and op_getter(tg, op) or nil))
+  elseif t.kind == "effect" then
+    local _, param = fx.find(t.effect, t.param)
+    local v = t.get()
+    M.message(fx_label(t.effect), fx_label(t.param),
+        param and type(v) == "number" and M.fx_text(param, v) or tostring(v))
+  elseif t.name == "master_volume" then
+    M.message("Master Volume", "", F.volume(S.master_volume()))
+  else
+    local ok, v = pcall(t.get, tg)
+    M.message(where, t.name, ok and tostring(v) or "?")
+  end
+end
+
 -- Text entry, note limits, unison: modules of their own (lua/menu/)
 do
   local E = {
@@ -1391,6 +1446,7 @@ function M.reset(cfg)
   s.parent, s.current = menus.root, menus.main
   s.item, s.selection, s.parameter, s.depth = 1, 1, 0, 0
   s.timer, s.input_active, s.splash = nil, nil, false
+  cc_edit, tg_labels = nil, nil
   if s.tgs == 1 then
     home()
   end
@@ -1403,6 +1459,7 @@ function M.tick()
     s.timer = nil
     t.fn()
   end
+  if cc_edit then show_cc_edit() end
 
   flush()
 end
@@ -1411,6 +1468,9 @@ end
 function M.configure(cfg)
   display.Activity = cfg.display.midi_activity
   S.on_voice_edit = cfg.display.show_midi_edits and show_voice_edit or nil
+  targets.on_moved = cfg.display.show_cc_edits and function(t, tg)
+    if not cc_edit or cc_edit[1] ~= t then cc_edit = { t, tg } end
+  end or nil
 end
 
 function M.start(cfg)
@@ -1442,6 +1502,7 @@ function M.start(cfg)
 end
 
 -- The settings this module applies at once when they change (config.set)
-config.on_change({ "display.midi_activity", "display.show_midi_edits" }, M.configure)
+config.on_change({ "display.midi_activity", "display.show_midi_edits", "display.show_cc_edits" },
+  M.configure)
 
 return M

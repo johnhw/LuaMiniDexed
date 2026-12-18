@@ -45,6 +45,11 @@
 --                         would set it to), or nil if it is not known
 --                         (a control: the engine keeps it); TG 1's for
 --                         "all."
+--   targets.moved(t, tg)  a CC (the CC map, MIDI learn) moved t, on TG tg
+--                         (nil: not a TG's; "all"): targets.on_moved(t,
+--                         tg), if set, is told (the menus show it), unless
+--                         t is a playing control (the mod wheel, a pedal:
+--                         t.control) or the pitch bend
 --   targets.Control       the engine's performance control ids
 --                         (md_tg_control), by name: sustain, sostenuto,
 --                         hold, panic, notes_off, mod_wheel,
@@ -122,6 +127,7 @@ M.Controls = {
   sustain = switch(control(C.sustain)),
   sostenuto = switch(control(C.sostenuto)),
   hold = switch(control(C.hold)),
+  ["portamento.switch"] = switch(param "portamento.switch"),
   detune = function(tg, v)      -- 0 is none; 1..127 is -99..99 cents
     local detune = perffile.by_path.detune   -- (its range)
     S().param(tg, "detune", v == 0 and 0 or spread(v, 1, 127, detune.min, detune.max))
@@ -381,6 +387,11 @@ function M.position(t)
   if not lo or not hi or hi <= lo then return nil end
   local x = spread(v, lo, hi, 0, 127)
   return x < 0 and 0 or x > 127 and 127 or x
+end
+
+function M.moved(t, tg)
+  local f = M.on_moved
+  if f and not t.control and t.name ~= "pitch_bend" then f(t, tg) end
 end
 
 function M.cc(t)

@@ -7,6 +7,9 @@ trace midi on
 trace event on
 midi 90 3c 64
 midi 80 3c 00
+# (the key up applied before the channel change below: else the TG still holds
+# the note as far as it knows, and the change releases it: a race)
+wait 50
 midi b0 07 50
 midi e0 00 50
 midi f0 43 10 04 01 05 f7

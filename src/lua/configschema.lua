@@ -85,7 +85,7 @@ local CC_MAP = {
   [49] = "action:select", [50] = "action:home", [51] = "action:program_up",
   [52] = "action:program_down", [53] = "action:bank_up", [54] = "action:bank_down",
   [55] = "action:tg_up", [56] = "action:tg_down", [64] = "sustain",
-  [65] = "portamento.mode", [66] = "sostenuto", [69] = "hold", [71] = "resonance",
+  [65] = "portamento.switch", [66] = "sostenuto", [69] = "hold", [71] = "resonance",
   [74] = "cutoff", [91] = "reverb_send", [94] = "detune",
 }
 local NONE = {}
@@ -185,6 +185,7 @@ M.schema = {
   { "display.rows",                     "number", nil,          "nil: 2 (an SSD1306: a row per 16 pixels)", min = 1, max = 8 },
   { "display.midi_activity",            "bool",   false,        "the last column of line 1 flashes * for a note, ~ for a CC" },
   { "display.show_midi_edits",          "bool",   true,         "a voice parameter changed by SysEx (an editor) is shown for a moment" },
+  { "display.show_cc_edits",            "bool",   true,         "a value a CC moves (the CC map, MIDI learn) is shown for a moment" },
 
   { "hd44780.i2c_address",              "i2c",    nil,          "nil: on GPIO pins; an I2C backpack is often 0x27" },
   { "hd44780.pin_enable",                       "pin",    17 },
