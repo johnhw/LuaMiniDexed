@@ -70,8 +70,16 @@
           "detune",
           { "row": [ "cutoff", { "path": "resonance", "label": "Res." } ] },
           { "row": [ { "path": "reverb_send", "label": "Reverb" }, { "path": "delay_send", "label": "Delay" } ] },
-          { "path": "delay_ms", "label": "Delay (ms)" },
-          "compressor"
+          { "path": "delay_ms", "label": "Delay (ms)" }
+        ]
+      },
+      {
+        "title": "Compressor", "schema": "tg", "root": "tg.{tg}", "area": "tg",
+        "header": { "path": "compressor.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
+        "items": [
+          { "row": [ { "path": "compressor.threshold", "label": "Threshold" }, { "path": "compressor.ratio", "label": "Ratio" } ] },
+          { "row": [ { "path": "compressor.attack", "label": "Attack" }, { "path": "compressor.release", "label": "Release" } ] },
+          { "path": "compressor.pre_gain", "label": "Pre-gain" }
         ]
       },
       {
@@ -202,6 +210,15 @@
           { "path": "eq.mid3_q", "label": "Q" },
           { "heading": "High" },
           { "row": [ { "path": "eq.high_freq", "label": "Freq" }, { "path": "eq.high_gain", "label": "Gain" } ] }
+        ]
+      },
+      {
+        "title": "Compressor", "schema": "effects", "root": "effects", "area": "fx",
+        "header": { "path": "compressor.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
+        "items": [
+          { "row": [ { "path": "compressor.threshold", "label": "Threshold" }, { "path": "compressor.ratio", "label": "Ratio" } ] },
+          { "row": [ { "path": "compressor.attack", "label": "Attack" }, { "path": "compressor.release", "label": "Release" } ] },
+          { "path": "compressor.pre_gain", "label": "Pre-gain" }
         ]
       }
     ]

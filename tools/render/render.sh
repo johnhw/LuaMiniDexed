@@ -43,7 +43,7 @@ done
 
 SOURCES=("$HERE/render.cpp" "$SRC/core/effects.cpp" "$SRC/audio/effect_platervbstereo.cpp"
 	 "$SRC/audio/effect_dattorro.cpp" "$SRC/audio/effect_delay.cpp" "$SRC/audio/effect_chorus.cpp"
-	 "$SRC/audio/effect_eq.cpp")
+	 "$SRC/audio/effect_eq.cpp" "$SRC/audio/effect_compressor.cpp")
 for f in "$DEXED"/src/*.cpp; do SOURCES+=("$f"); done
 STAMP=$(cat "${SOURCES[@]}" "$HERE"/hostinc/*.h "$HERE"/hostinc/circle/*.h "$DEXED"/src/*.h | md5sum | cut -c1-16)
 if [ ! -f "$LIB" ] || [ "$(cat "$OUT/stamp" 2>/dev/null)" != "$STAMP" ]; then

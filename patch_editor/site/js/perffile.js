@@ -138,6 +138,8 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 	function checkTG(file, where = '') {
 		const warnings = [];
 		file = isObject(file) ? file : {};
+		if (typeof file.compressor === 'boolean')	// an older file's: on or off
+			file = { ...file, compressor: { enabled: file.compressor } };
 		const voice = voiceOf(file, warnings, where);
 		const tg = {};
 		for (const f of S.tg.values()) {

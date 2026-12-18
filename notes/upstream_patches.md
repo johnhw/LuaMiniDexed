@@ -29,6 +29,7 @@ applies and still does what it says.
 | `synth-dexed-curves.diff` | Synth_Dexed | 67 | a response table per controller | response curves for the mod wheel, foot, breath and aftertouch |
 | `synth-dexed-waves.diff` | Synth_Dexed | 1657 | an extension of each operator | operator waves and the TX81Z's operator features |
 | `synth-dexed-phase.diff` | Synth_Dexed | 92 | the phase a note's oscillators start at: random, or zero | a unison's sound changed after its voices were first used, and all notes off changed it back |
+| `synth-dexed-compressor.diff` | Synth_Dexed | 67 | the compressor's DC blocker computed for any sample rate | its table had 96 kHz's a2 mistyped (a TG's compressor gave NaN) and nothing for rates it did not list |
 | `WM8960.diff` | Circle | 182 | (not applied) | upstream MiniDexed's, left over: see the last section |
 
 ## How they are applied
@@ -39,7 +40,7 @@ applies and still does what it says.
   a changed Circle diff needs `--full` to take effect.
 - **Synth_Dexed:** `src/Synth_Dexed.mk` runs `src/patches/apply-synth-dexed.sh` when make
   starts, before anything that includes `dexed.h` is compiled. The order is tuning,
-  voices, notes, curves, waves, keys, phase.
+  voices, notes, curves, waves, keys, phase, compressor.
   - The diffs stack: each is against the tree with the ones before it applied, so they
     are applied as a set.
   - A stamp in the submodule's git directory records the set applied. When any diff
@@ -305,6 +306,24 @@ a note's keys for all its TGs one start frame, under a lock that `BeginChunk` ta
 alike in sync to 4e-9, the DC blocker's remainder; 0.3 apart at random; without the
 feedback cleared, 3e-5 apart), and `test phase` in QEMU (the setting; four TGs take each
 key at the same frame).
+
+### `synth-dexed-compressor.diff`: the compressor's DC blocker at any rate
+
+**What:** `Compressor::setHPFilterCoeff` computes its 20 Hz high pass (a second-order
+Butterworth, as Matlab's `butter(2, 20/(fs/2), 'high')`, by the RBJ cookbook's formula)
+for the rate it is given, in place of a table of rates.
+
+**Why:** the table's 96000 entry had a2 written `9.981505111919150e-0` (9.98, for
+0.998): the filter was unstable, and a TG with its compressor on (the default) gave
+NaN at `sound.sample_rate = 96000`. A rate not in the table (32000, say) left the filter
+out, with a message on the console. The master compressor
+(`src/audio/effect_compressor.cpp`) has the same filter.
+
+**Checked:** `tests/host/compressor`: a TG's compressor at 96000 and 32000 Hz blocks DC
+and stays finite (without the diff: NaN, and DC through); and the master compressor compresses as a TG's does
+with the same settings, within 0.01 dB. At 44100 and 48000 the formula gives the table's
+coefficients to double precision (checked once, by hand), so the usual rates sound as
+before.
 
 ## `WM8960.diff`: not applied
 

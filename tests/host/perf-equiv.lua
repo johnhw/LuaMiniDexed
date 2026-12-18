@@ -75,7 +75,7 @@ local Reverb = {
 }
 local function legacy(p, name)
   local r = p.effects and p.effects.reverb or {}
-  if name == "CompressorEnable" then return p.tg[1].compressor end
+  if name == "CompressorEnable" then return p.tg[1].compressor.enabled end
   if name == "ReverbEnable" then return r.enabled ~= false end
   local g = Reverb[name]
   local v = r[g[1]]

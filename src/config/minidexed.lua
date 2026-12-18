@@ -23,7 +23,7 @@ sound = {
   channels_swapped = false,
   quad_dac_8chan = false,    -- eight channels, one per TG
   master_volume = 27,        -- 0 to 127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
-  effects_route = nil,       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, then eq
+  effects_route = nil,       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, eq, then compressor
 }
 
 -- Synthesizer
@@ -94,6 +94,16 @@ eq = {
   high_freq = 8000,  -- 20 to 20000; Hz, the high shelf's midpoint (half its gain)
   high_gain = 0,     -- -24 to 24; dB (0: off)
   enabled = true,
+}
+
+-- Compressor on the whole mix, last (before sound.master_volume): the TGs' compressor's settings (each TG has its own, compressor in its performance settings), the channels linked; off until enabled
+compressor = {
+  pre_gain = 0,     -- -24 to 24; dB before it
+  threshold = -20,  -- -60 to 0; dBFS: compression starts above it (the mix's level, before the master volume)
+  ratio = 5,        -- 1 to 20; dB in for each dB out above the threshold (1: none)
+  attack = 5,       -- 1 to 1000; ms, the gain's time constant down
+  release = 200,    -- 10 to 5000; ms, and up
+  enabled = false,
 }
 
 -- MIDI

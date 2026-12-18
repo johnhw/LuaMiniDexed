@@ -1011,7 +1011,7 @@ def convert_performance(text, label, warn, doc=False):
             notes.append("%s=%s" % (key, raw))
     if not compressor:
         for tg in tgs:
-            tg["compressor"] = False
+            tg["compressor.enabled"] = False
     return write_performance(perf_schema(), tgs, reverb, notes, doc)
 
 

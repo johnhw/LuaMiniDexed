@@ -182,7 +182,7 @@ for _, tg in ipairs({
   { voice_data = epiano, channel = 3, pan = 20, detune = -7, note_filter = { every = 2, offset = 1 },
     portamento = { mode = "full_time", time = 50 }, response = { velocity = "soft" }, mono = true, delay_ms = 12.5 },
   { voice_data = epiano, pan = 200, detune = -100, volume = 1.5, channel = 17, mono = 1, delay_ms = 300,
-    portamento = { mode = "Full_Time" }, compressor = "yes", device = 3 },
+    portamento = { mode = "Full_Time" }, compressor = { enabled = "yes" }, device = 3 },
   { voice_data = epiano, channel = "omni", velocity_low = 0, response = { velocity = { 0, 64, 127 } } },
   { voice_data = epiano, bogus = 1, note_filter = { every = 2, bogus = 3 } },
   { voice_data = epiano, bank = 3, voice = 7, ops_on = 63 },

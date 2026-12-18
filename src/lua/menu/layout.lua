@@ -107,6 +107,9 @@ M.Format = {
   end,
   freq_system = names { "DX7", "TX81Z Ratio", "TX81Z Fixed" },
   eg_shift = names { "Off", "48dB", "24dB", "12dB" },
+  db = function(v) return to_signed(v) .. " dB" end,
+  ms = function(v) return v .. " ms" end,
+  ratio = function(v) return v .. ":1" end,
 }
 local F = M.Format
 
@@ -182,6 +185,9 @@ local TGLook = {
   volume = { 8, F.volume }, pan = { 8, F.pan },
   ["portamento.mode"] = { 1, F.porta_mode }, ["portamento.glissando"] = { 1, F.porta_gliss },
   mono = { 1, F.poly_mono }, polyphony = { 1, F.polyphony }, phase = { 1, F.phase },
+  ["compressor.pre_gain"] = { 1, F.db }, ["compressor.threshold"] = { 1, F.db },
+  ["compressor.ratio"] = { 1, F.ratio }, ["compressor.attack"] = { 1, F.ms },
+  ["compressor.release"] = { 10, F.ms },
 }
 -- (each setting that is a number, a switch or a choice)
 local Editable = { number = true, bool = true, choice = true }
@@ -254,7 +260,7 @@ M.EmptyVoices = {
 -- { path, label } (else the label is the TG menu's)
 M.AllTGItems = { "volume", "pan", "reverb_send", "detune", "cutoff", "resonance",
   "pitch_bend.range", { "portamento.time", "Porta Time" }, "mono", "channel",
-  "delay_send", "compressor", "polyphony", "phase" }
+  "delay_send", { "compressor.enabled", "Compressor" }, "polyphony", "phase" }
 
 -- How many MIDI thru routes the MIDI menu sets (midi.ThruRoutes at most)
 M.ThruRoutes = 1
@@ -300,7 +306,7 @@ function M.build(E)
   local H, fx_label, fx_menu = E.H, E.fx_label, E.fx_menu
   Handlers = H
   local Root, Main, TGMenu, Effects, Reverb, EditVoice, Operator, Save
-  local PitchBend, Portamento, Performance, Modulation, ModulationParameters
+  local PitchBend, Portamento, Compressor, Performance, Modulation, ModulationParameters
   local NoteLimits, Unison, AllTGs, MIDIMenu, Response
   local multi = N.md_tg_max() > 1
 
@@ -310,6 +316,11 @@ function M.build(E)
   Portamento = items(H.tg, {
     { "Mode", "portamento.mode" }, { "Glissando", "portamento.glissando" },
     { "Time", "portamento.time" },
+  })
+  Compressor = items(H.tg, {
+    { "On", "compressor.enabled" }, { "Pre-gain", "compressor.pre_gain" },
+    { "Threshold", "compressor.threshold" }, { "Ratio", "compressor.ratio" },
+    { "Attack", "compressor.attack" }, { "Release", "compressor.release" },
   })
   -- param: the parameter, after the controller (Modulation's param):
   -- "mod_wheel" .. "." .. "range"
@@ -366,7 +377,7 @@ function M.build(E)
     submenu("Note Limits", NoteLimits),
     { name = "Unison", handler = H.menu, menu = Unison, param = 0, when = multi },
     item("Delay", H.tg_delay),
-    item("Compressor", H.tg, "compressor"),
+    submenu("Compressor", Compressor),
     submenu("Response", Response),
   }
 

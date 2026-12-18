@@ -61,7 +61,7 @@ end
 local function quiet()
   require("demo").stop()
   for _, e in ipairs { "reverb", "delay", "chorus", "eq" } do fx.set(e, "enabled", false) end
-  for k, v in pairs { reverb_send = 0, delay_send = 0, delay_ms = 0, compressor = false,
+  for k, v in pairs { reverb_send = 0, delay_send = 0, delay_ms = 0, ["compressor.enabled"] = false,
           cutoff = 99, resonance = 0, pan = 64, detune = 0, mono = false } do
     synth.set(1, k, v)
   end

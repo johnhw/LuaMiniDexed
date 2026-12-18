@@ -21,7 +21,9 @@ local cfg = { ref = 1, copies = 0, detune = 10, width = 80 }
 
 -- The settings copied with the voice
 local Copied = { "volume", "cutoff", "resonance", "channel", "reverb_send",
-     "pitch_bend.range", "portamento.time", "mono", "delay_send", "compressor" }
+     "pitch_bend.range", "portamento.time", "mono", "delay_send", "compressor.enabled",
+     "compressor.pre_gain", "compressor.threshold", "compressor.ratio",
+     "compressor.attack", "compressor.release" }
 
 local function apply()
   local ref = math.max(1, cfg.ref)

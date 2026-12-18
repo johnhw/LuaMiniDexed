@@ -69,12 +69,21 @@
 	/* slapback); the setting delay_ms (lua/synth.lua) is in ms */	\
 	X (Delay,	"delay",	0,	20000,	0,	1)	\
 	X (DelaySend,	"delay_send",	0,	99,	50,	1)	\
-	X (Compressor,	"compressor",	0,	1,	1,	1)	\
+	X (Compressor,	"compressor.enabled", 0,	1,	1,	1)	\
 	/* the most notes the TG plays at once; 0: engine.polyphony */	\
 	X (Polyphony,	"polyphony",	0,	64,	0,	1)	\
 	/* the phase a note's oscillators start at: 0 random (zero if the */ \
 	/* voice has key sync on), 1 zero (Dexed::setPhaseMode) */		\
-	X (Phase,	"phase",	0,	1,	0,	1)
+	X (Phase,	"phase",	0,	1,	0,	1)	\
+	/* the compressor's settings (Synth_Dexed's Compressor; the master */ \
+	/* compressor, audio/effect_compressor.h, has the same in finer */	\
+	/* steps): dB before it, the threshold in dBFS, the ratio (1: none), */ \
+	/* the attack and release in ms */					\
+	X (CompressorPreGain,	"compressor.pre_gain",	-24,	24,	0,	1) \
+	X (CompressorThreshold,	"compressor.threshold",	-60,	0,	-20,	1) \
+	X (CompressorRatio,	"compressor.ratio",	1,	20,	5,	1)	\
+	X (CompressorAttack,	"compressor.attack",	1,	1000,	5,	1)	\
+	X (CompressorRelease,	"compressor.release",	10,	5000,	200,	1)
 
 enum TTGParam
 {

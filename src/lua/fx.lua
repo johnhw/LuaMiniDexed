@@ -20,7 +20,8 @@
 --                                      { name, min, max, default, step, unit,
 --                                      choices, log, switch }
 --
--- The settings (config's reverb, reverb.dattorro, delay, chorus and eq
+-- The settings (config's reverb, reverb.dattorro, delay, chorus, eq and
+-- compressor
 -- sections) are the defaults; a performance overrides what it lists:
 --
 --   effects = { reverb = { size = 0.8, dattorro = { predelay = 20 } },
@@ -39,6 +40,7 @@
 --       { effect = "delay", from = "delay", to = "main" },
 --       { effect = "reverb", from = "reverb", to = "main" },
 --       { effect = "eq", from = "main", to = "main" },
+--       { effect = "compressor", from = "main", to = "main" },
 --   }
 --   fx.route()              the route now, in that form
 --   fx.DefaultRoute         the route without sound.effects_route
@@ -60,6 +62,7 @@ M.DefaultRoute = {
   { effect = "delay", from = "delay", to = "main" },
   { effect = "reverb", from = "reverb", to = "main" },
   { effect = "eq", from = "main", to = "main" },
+  { effect = "compressor", from = "main", to = "main" },
 }
 M.MaxRouteSteps = require("config").MaxRouteSteps       -- (CEffects::MaxSteps)
 
@@ -321,14 +324,14 @@ function M.route(steps)
       effect.id, from, to
   end
   if native.md_fx_route_set(route_buf, #steps) == 0 then
-    return nil, "not a route: each effect once (not dattorro), and the chorus and the eq from a bus to the same bus"
+    return nil, "not a route: each effect once (not dattorro), and the chorus, the eq and the compressor from a bus to the same bus"
   end
   return true
 end
 
 -- The settings this module applies at once when they change (config.set)
 local on_change = config.on_change
-on_change({ "reverb", "delay", "chorus", "eq" }, function(cfg)
+on_change({ "reverb", "delay", "chorus", "eq", "compressor" }, function(cfg)
   local over = M.overrides()    -- the performance's own values stay
   M.configure(cfg)
   M.apply(over)

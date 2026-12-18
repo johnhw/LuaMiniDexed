@@ -112,6 +112,20 @@ public:
 		m_SpinLock.Release ();
 	}
 
+	// The compressor's settings (dB, dBFS, the ratio, seconds), under the
+	// lock: the render reads them sample by sample
+	void setCompressorParameters (float fPreGain, float fThreshold, float fRatio,
+				      float fAttack, float fRelease)
+	{
+		m_SpinLock.Acquire ();
+		Dexed::setCompressorPreGain_dB (fPreGain);
+		Dexed::setCompressorThresh_dBFS (fThreshold);
+		Dexed::setCompressionRatio (fRatio);
+		Dexed::setCompressorAttack_sec (fAttack);
+		Dexed::setCompressorRelease_sec (fRelease);
+		m_SpinLock.Release ();
+	}
+
 	// nDelay frames after the start of the next chunk (to the nearest
 	// 64-frame block); 0: at once
 	void keyup (int16_t pitch, unsigned nDelay = 0)

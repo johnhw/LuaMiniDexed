@@ -306,7 +306,8 @@ synth.set(1, "voice", 6)           -- TG 1: voice 6 of its bank
 print(synth.get(1, "volume"))
 
 synth.set(1, "delay_send", 70)     -- TG 1 into the delay
-synth.set(1, "compressor", false)
+synth.set(1, "compressor.enabled", false)
+synth.set(2, "compressor.threshold", -30)   -- dBFS
 
 synth.voice_set(1, "algorithm", 4)       -- TG 1's voice: its bytes (voices.lua): algorithm 5
 synth.voice_set(1, "op3.level", 90)      -- operator 3's output level
@@ -510,6 +511,8 @@ fx.set("reverb", "type", "dattorro")
 fx.set("reverb", "size", 0.8)      -- 0..1
 fx.set("dattorro", "predelay", 20) -- Dattorro's own (settings: reverb.dattorro)
 fx.set("delay", "enabled", false)  -- out of the path, settings kept
+fx.set("compressor", "enabled", true)  -- the master compressor (off by default)
+fx.set("compressor", "ratio", 4)
 print(fx.get("delay", "level"))
 
 for _, e in ipairs(fx.effects) do  -- every effect and parameter
@@ -539,8 +542,8 @@ settings' values plus the performance's, and `fx.overrides()` lists what differs
 
 The *route* says which effects run, in what order, and what feeds each one. Each step
 takes an effect from one bus to another. The buses are `main` (the TG mix), `reverb`
-(each TG's reverb send) and `delay` (each TG's delay send). The chorus and the EQ change
-their input in place, so their two buses must be the same. The delay and the reverb add
+(each TG's reverb send) and `delay` (each TG's delay send). The chorus, the EQ and the
+compressor change their input in place, so their two buses must be the same. The delay and the reverb add
 their output to their "to" bus at their level. The default:
 
 ```lua
@@ -549,6 +552,7 @@ fx.route {
   { "delay", "delay", "main" },
   { "reverb", "reverb", "main" },
   { "eq", "main", "main" },
+  { "compressor", "main", "main" },
 }
 ```
 

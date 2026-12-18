@@ -41,7 +41,8 @@ function M.run(log)
   check("empty: voice", p.tg[1].voice, 1)
   check("empty: channel", p.tg[1].channel, "off")
   check("empty: last TG", p.tg[TGs].cutoff, 99)
-  check("empty: compressor", p.tg[1].compressor, true)
+  check("empty: compressor", p.tg[1].compressor.enabled, true)
+  check("empty: compressor threshold", p.tg[1].compressor.threshold, -20)
   check("empty: delay send", p.tg[1].delay_send, 50)
   check("empty: effects as the settings", p.effects, nil)
   check("empty: no warnings", w, "")
@@ -81,10 +82,13 @@ function M.run(log)
 
   -- The effects: kept as they are (fx.apply checks them)
   p, hc, w = parse([[ return { effects = { delay = { level = 0.3 }, reverb = { type = "dattorro" } },
-				     tg = { { compressor = false } } } ]])
+				     tg = { { compressor = false }, {}, { compressor = { ratio = 8 } } } } ]])
   check("effects", p.effects.delay.level, 0.3)
   check("effects: reverb", p.effects.reverb.type, "dattorro")
-  check("effects: TG's own compressor", tostring(p.tg[1].compressor) .. " " .. tostring(p.tg[2].compressor), "false true")
+  check("effects: TG's own compressor (an older file's)",
+        tostring(p.tg[1].compressor.enabled) .. " " .. tostring(p.tg[2].compressor.enabled), "false true")
+  check("compressor: an older file's, no warning", w, "")
+  check("compressor: ratio", p.tg[3].compressor.ratio .. " " .. tostring(p.tg[3].compressor.enabled), "8 true")
 
   -- Values that are not valid: the default, and a warning; numbers out
   -- of range are kept to it; names that are not settings are warned of
@@ -132,7 +136,7 @@ function M.run(log)
 			effects = { reverb = { enabled = false, diffusion = 0.5, dattorro = { predelay = 12.5 } } },
 		}
 	]])
-  p.tg[2].compressor, p.tg[2].delay_send = false, 20
+  p.tg[2].compressor.enabled, p.tg[2].compressor.threshold, p.tg[2].delay_send = false, -30, 20
   local extra = { arp = { rate = 4, pattern = { 1, 3, 5 }, on = true }, ["odd key"] = "a \"b\"\n" }
   local text = perf.serialize(p, TGs, extra)
   local root = perf.run(text, "saved")
@@ -146,7 +150,8 @@ function M.run(log)
   check("saved: data", q.tg[1].voice_data, "00 01 02")
   check("saved: reverb", q.effects.reverb.enabled, false)
   check("saved: dattorro", q.effects.reverb.dattorro.predelay, 12.5)
-  check("saved: compressor", tostring(q.tg[1].compressor) .. " " .. tostring(q.tg[2].compressor), "true false")
+  check("saved: compressor", tostring(q.tg[1].compressor.enabled) .. " " .. tostring(q.tg[2].compressor.enabled)
+        .. " " .. q.tg[2].compressor.threshold, "true false -30")
   check("saved: delay send", q.tg[2].delay_send, 20)
   check("saved: response table", q.tg[1].response.velocity.power, 1.5)
   check("saved: only what differs", text:find("cutoff") == nil and text:find("{},  %-%- TG 3") ~= nil, true)

@@ -187,7 +187,12 @@ int r_tg (unsigned nTG, const char *pName, float fValue)
 	else if (!strcmp (pName, "detune"))		pTG->setMasterTune ((int8_t) n);
 	else if (!strcmp (pName, "cutoff"))		pTG->setFilterCutoff (fValue / 99.0f);
 	else if (!strcmp (pName, "resonance"))		pTG->setFilterResonance (fValue / 99.0f);
-	else if (!strcmp (pName, "compressor"))		pTG->setCompressor (n != 0);
+	else if (!strcmp (pName, "compressor.enabled"))	pTG->setCompressor (n != 0);
+	else if (!strcmp (pName, "compressor.pre_gain"))	pTG->setCompressorPreGain_dB (fValue);
+	else if (!strcmp (pName, "compressor.threshold"))	pTG->setCompressorThresh_dBFS (fValue);
+	else if (!strcmp (pName, "compressor.ratio"))	pTG->setCompressionRatio (fValue);
+	else if (!strcmp (pName, "compressor.attack"))	pTG->setCompressorAttack_sec (fValue / 1000.0f);
+	else if (!strcmp (pName, "compressor.release"))	pTG->setCompressorRelease_sec (fValue / 1000.0f);
 	else if (!strcmp (pName, "mono"))		{ pTG->setMonoMode (n != 0); pTG->doRefreshVoice (); }
 	else if (!strcmp (pName, "phase"))		pTG->setPhaseMode ((uint8_t) (n != 0 ? CTG::PhaseSync : CTG::PhaseRandom));
 	else if (!strcmp (pName, "polyphony"))		pTG->setMaxNotes ((uint8_t) (n > 0 ? n : s_nNotes));	// 0: engine.polyphony

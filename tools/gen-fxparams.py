@@ -42,7 +42,9 @@ def number(s):
 effects_cpp = text[os.path.join(src, "core", "effects.cpp")]
 enabled = re.search(r"EnabledInfo = (\{[^;]*\});", effects_cpp).group(1)
 enabled_row = ROW.findall(enabled)[0]
-effects = re.findall(r'\{\s*"(\w+)",\s*"([\w.]+)",\s*(true|false),\s*([\w:]+),\s*[\w:]+\s*\}', effects_cpp)
+disabled = re.search(r"DisabledInfo = (\{[^;]*\});", effects_cpp).group(1)
+disabled_row = ROW.findall(disabled)[0]         # (an effect off until enabled)
+effects = re.findall(r'\{\s*"(\w+)",\s*"([\w.]+)",\s*(true|false),\s*(true|false),\s*([\w:]+),\s*[\w:]+\s*\}', effects_cpp)
 if not effects:
     sys.exit("gen-fxparams: no Effects table in effects.cpp")
 
@@ -55,10 +57,10 @@ out = [
     "-- effect has \"enabled\" (off,on) last, as CEffects has them.",
     "return {",
 ]
-for name, section, routed, symbol in effects:
+for name, section, routed, off, symbol in effects:
     rows = [r for r in table(symbol) if "FlagHidden" not in r[7]]
     if routed == "true":
-        rows.append(enabled_row)
+        rows.append(disabled_row if off == "true" else enabled_row)
     out.append('  { name = "%s", section = "%s", params = {' % (name, section))
     for pname, lo, hi, default, _step, _unit, choices, _flags in rows:
         c = "" if choices == "0" else ", choices = %s" % choices

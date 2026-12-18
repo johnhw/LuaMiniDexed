@@ -157,11 +157,11 @@ the square of its share of 99, as the master volume's is: 50 is -12 dB, 99 is fu
 `delay.reverb_send` sends the echoes on into the reverb. The levels go above 1: the
 reverb's and the delay's to 4 (+12 dB), the chorus's to 2.
 
-Effects → Reverb, Delay, Chorus and EQ in the menus edit every parameter.
+Effects → Reverb, Delay, Chorus, EQ and Compressor in the menus edit every parameter.
 
 The order of the effects, and which bus feeds each one, is the *route*. The default
 route is: chorus on the TG mix, the delay from the delay sends, the reverb from the
-reverb sends, then the EQ on the whole mix. `sound.effects_route` sets another, as a list
+reverb sends, then the EQ and the compressor on the whole mix. `sound.effects_route` sets another, as a list
 of `{ effect, from bus, to bus }`; the buses are `main`, `reverb` and `delay` (see
 [using_lua.md](using_lua.md#effects)). For example, to EQ only what goes into the reverb (the dry mix is left as it is):
 
@@ -190,6 +190,27 @@ eq.high_gain = -2               -- dB: a little darker above 8 kHz
 ```
 
 Gains go from -24 to 24 dB.
+
+The compressor on the whole mix comes last, before `sound.master_volume`. It is
+off until `compressor.enabled = true`. It has the settings each TG's own
+compressor has (`compressor` in a performance's TG, below), with the same
+defaults:
+
+```lua
+compressor.enabled = true
+compressor.threshold = -12      -- dBFS: compression starts above it
+compressor.ratio = 4            -- above it, 4 dB in gives 1 dB out (1: none)
+compressor.attack = 10          -- ms: how fast the gain comes down
+compressor.release = 300        -- ms: how fast it goes back up
+compressor.pre_gain = 0         -- dB before it: drives it harder
+```
+
+It never makes the sound louder: there is no make-up gain (turn
+`sound.master_volume` up). The two channels share one gain, from their mean
+level, so the stereo image does not move. The level is the mix's before
+`sound.master_volume`, so a threshold means the same at any volume. Each
+compressor (the master's and every TG's) has a high pass at 20 Hz before it,
+so a DC offset does not count as level. It is always on.
 
 ### Displays
 
@@ -548,7 +569,8 @@ Anything left out has its default. An effect setting left out is as the settings
 has it (see [Effects](#effects)). Saving writes only the effect settings that differ.
 Performances from earlier versions had `reverb = { size = 70, ... }` in 0-99, and a
 global `compressor`. These still load: the reverb values become 0-1 and the compressor
-applies to every TG. `src/config/performance.lua` lists every field with
+applies to every TG. A TG's `compressor = true` or `false`, as earlier versions wrote it,
+loads as `compressor = { enabled = ... }`. `src/config/performance.lua` lists every field with
 its range. The useful ones:
 
 | Field | Meaning |
@@ -558,7 +580,7 @@ its range. The useful ones:
 | `device` | The MIDI inputs the TG plays from: `"umidi1"`, or a list such as `"umidi1,ttyS1"`. Not set: any input. TG menu: Device. |
 | `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone. `pan` is 0 (left) to 127 (right), 64 the centre. |
 | `delay_send` | 0-99: how much of the TG goes to the delay (default 50) |
-| `compressor` | `true` (the default) or `false`: the TG's compressor |
+| `compressor = { enabled = true, threshold = -20, ratio = 5, attack = 5, release = 200, pre_gain = 0 }` | The TG's compressor (these are the defaults): on or off; the threshold in dBFS (-60 to 0); the ratio (1-20, 1 is none); the attack (1-1000 ms) and release (10-5000 ms); a gain before it in dB (-24 to 24). The master compressor (see [Effects](#effects)) has the same settings. TG menu: Compressor. |
 | `note_low`, `note_high`, `note_shift` | Keyboard split and transpose |
 | `note_filter = { every = 2, offset = 1 }` | Play only every Nth note (here the odd ones) |
 | `velocity_low`, `velocity_high` | 1-127: the TG plays only notes struck within this range (the velocity as played, before the response curve). Velocity layers: two TGs on one channel, one `velocity_high = 99` and the other `velocity_low = 100`. TG menu: Note Limits → Vel Low, Vel High. |

@@ -37,22 +37,25 @@ const TEffectParameter CEffects::ReverbParameters[ReverbParameterUnknown] =
 };
 
 static const TEffectParameter EnabledInfo = { "enabled", 0.0f, 1.0f, 1.0f, 1.0f, "", "off,on", 0 };
+static const TEffectParameter DisabledInfo = { "enabled", 0.0f, 1.0f, 0.0f, 1.0f, "", "off,on", 0 };
 
 static const struct
 {
 	const char *pName;
 	const char *pSection;
 	bool bRouted;
+	bool bOff;		// routed, and off until enabled
 	const TEffectParameter *pParams;
 	unsigned nParams;
 }
 Effects[CEffects::EffectUnknown] =
 {
-	{ "reverb", "reverb", true, CEffects::ReverbParameters, CEffects::ReverbParameterUnknown },
-	{ "dattorro", "reverb.dattorro", false, CDattorroReverb::Parameters, CDattorroReverb::ParameterUnknown },
-	{ "delay", "delay", true, CFeedbackDelay::Parameters, CFeedbackDelay::ParameterUnknown },
-	{ "chorus", "chorus", true, CChorus::Parameters, CChorus::ParameterUnknown },
-	{ "eq", "eq", true, CEqualizer::Parameters, CEqualizer::ParameterUnknown },
+	{ "reverb", "reverb", true, false, CEffects::ReverbParameters, CEffects::ReverbParameterUnknown },
+	{ "dattorro", "reverb.dattorro", false, false, CDattorroReverb::Parameters, CDattorroReverb::ParameterUnknown },
+	{ "delay", "delay", true, false, CFeedbackDelay::Parameters, CFeedbackDelay::ParameterUnknown },
+	{ "chorus", "chorus", true, false, CChorus::Parameters, CChorus::ParameterUnknown },
+	{ "eq", "eq", true, false, CEqualizer::Parameters, CEqualizer::ParameterUnknown },
+	{ "compressor", "compressor", true, true, CCompressor::Parameters, CCompressor::ParameterUnknown },
 };
 
 static const char *BusNames[CEffects::BusUnknown] = { "main", "reverb", "delay" };
@@ -60,7 +63,8 @@ static const char *BusNames[CEffects::BusUnknown] = { "main", "reverb", "delay" 
 // Inserts change their input in place
 static bool IsInsert (unsigned nEffect)
 {
-	return nEffect == CEffects::EffectChorus || nEffect == CEffects::EffectEQ;
+	return    nEffect == CEffects::EffectChorus || nEffect == CEffects::EffectEQ
+	       || nEffect == CEffects::EffectCompressor;
 }
 
 CEffects::CEffects (float32_t fSampleRate, unsigned nChunkFrames)
@@ -80,6 +84,7 @@ CEffects::CEffects (float32_t fSampleRate, unsigned nChunkFrames)
 	m_pDelay = new CFeedbackDelay (fSampleRate);
 	m_pChorus = new CChorus (fSampleRate);
 	m_pEQ = new CEqualizer (fSampleRate);
+	m_pCompressor = new CCompressor (fSampleRate);
 	m_pSend[BusMain] = 0;
 	m_pSend[BusReverb] = new AudioStereoMixer<CConfig::AllToneGenerators> (nChunkFrames);
 	m_pSend[BusDelay] = new AudioStereoMixer<CConfig::AllToneGenerators> (nChunkFrames);
@@ -99,7 +104,7 @@ CEffects::CEffects (float32_t fSampleRate, unsigned nChunkFrames)
 		if (Effects[e].bRouted)
 		{
 			assert (n < MaxParameters);
-			m_Param[e][n++] = { &EnabledInfo, Enabled };
+			m_Param[e][n++] = { Effects[e].bOff ? &DisabledInfo : &EnabledInfo, Enabled };
 		}
 		m_nParams[e] = n;
 		m_bEnabled[e] = true;
@@ -120,6 +125,7 @@ CEffects::~CEffects (void)
 {
 	delete m_pSend[BusDelay];
 	delete m_pSend[BusReverb];
+	delete m_pCompressor;
 	delete m_pEQ;
 	delete m_pChorus;
 	delete m_pDelay;
@@ -247,6 +253,7 @@ float CEffects::GetApplied (unsigned nEffect, unsigned nParam) const
 	case EffectDelay:	return m_pDelay->GetParameter ((CFeedbackDelay::TParameter) i);
 	case EffectChorus:	return m_pChorus->GetParameter ((CChorus::TParameter) i);
 	case EffectEQ:		return m_pEQ->GetParameter ((CEqualizer::TParameter) i);
+	case EffectCompressor:	return m_pCompressor->GetParameter ((CCompressor::TParameter) i);
 	}
 	return NAN;
 }
@@ -321,6 +328,9 @@ void CEffects::Apply (unsigned nEffect, const TParam &Param, float fValue)
 	case EffectEQ:
 		m_pEQ->SetParameter ((CEqualizer::TParameter) i, fValue);
 		break;
+	case EffectCompressor:
+		m_pCompressor->SetParameter ((CCompressor::TParameter) i, fValue);
+		break;
 	}
 }
 
@@ -336,6 +346,7 @@ void CEffects::ClearEffect (unsigned nEffect)
 	case EffectDelay:	m_pDelay->Clear ();	break;
 	case EffectChorus:	m_pChorus->Clear ();	break;
 	case EffectEQ:		m_pEQ->Clear ();	break;
+	case EffectCompressor:	m_pCompressor->Clear ();	break;
 	}
 }
 
@@ -468,6 +479,7 @@ void CEffects::SetDefaultRoute (void)
 		{ EffectDelay, BusDelay, BusMain },
 		{ EffectReverb, BusReverb, BusMain },
 		{ EffectEQ, BusMain, BusMain },
+		{ EffectCompressor, BusMain, BusMain },
 	};
 	SetRoute (Default, sizeof Default / sizeof Default[0]);
 }
@@ -522,6 +534,7 @@ bool CEffects::IsActive (unsigned nEffect)
 	case EffectDelay:	return !m_pDelay->IsOff ();
 	case EffectChorus:	return !m_pChorus->IsOff ();
 	case EffectEQ:		return !m_pEQ->IsOff ();
+	case EffectCompressor:	return true;
 	}
 	return false;
 }
@@ -576,6 +589,10 @@ void CEffects::Process (float32_t *pMainL, float32_t *pMainR,
 
 		case EffectEQ:
 			m_pEQ->Process (pIn[0], pIn[1], nFrames);
+			break;
+
+		case EffectCompressor:
+			m_pCompressor->Process (pIn[0], pIn[1], nFrames);
 			break;
 
 		case EffectDelay: {
@@ -670,6 +687,15 @@ unsigned CEffects::Dump (char *pBuffer, unsigned nSize)
 		{
 			n += snprintf (pBuffer + n, nSize - n, " %d",
 				       Milli (m_pEQ->GetParameter ((CEqualizer::TParameter) i)));
+		}
+	}
+	if (m_bEnabled[EffectCompressor] && n < nSize)
+	{
+		n += snprintf (pBuffer + n, nSize - n, " compressor");
+		for (unsigned i = 0; i < CCompressor::ParameterUnknown && n < nSize; i++)
+		{
+			n += snprintf (pBuffer + n, nSize - n, " %d",
+				       Milli (m_pCompressor->GetParameter ((CCompressor::TParameter) i)));
 		}
 	}
 	return n < nSize ? n : nSize - 1;

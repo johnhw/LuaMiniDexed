@@ -87,7 +87,12 @@ M.tg_schema = {
   { "reverb_send", "number", 50, min = 0, max = 99 },
   { "delay_send", "number", 50, min = 0, max = 99, doc = "the TG's level into the delay" },
   { "delay_ms", "real", 0, min = 0, max = 200, doc = "the TG sounds this many ms late (to layer it behind another, or as a slapback)" },
-  { "compressor", "bool", true },
+  { "compressor.enabled", "bool", true, doc = "the TG's compressor (Synth_Dexed's): on or off (an older file's compressor = true or false is read as this)" },
+  { "compressor.pre_gain", "number", 0, min = -24, max = 24, doc = "dB before it" },
+  { "compressor.threshold", "number", -20, min = -60, max = 0, doc = "dBFS: compression starts above it" },
+  { "compressor.ratio", "number", 5, min = 1, max = 20, doc = "dB in for each dB out above the threshold (1: none)" },
+  { "compressor.attack", "number", 5, min = 1, max = 1000, doc = "ms, its time constant down" },
+  { "compressor.release", "number", 200, min = 10, max = 5000, doc = "ms, and up" },
   { "mono", "bool", false },
   { "polyphony", "number", 0, min = 0, max = 64, doc = "the most notes the TG plays at once; 0: engine.polyphony" },
   { "phase", "choice", "random", choices = { "random", "sync" }, doc = "where each note's oscillators start: \"random\", a random phase (at zero if the voice has oscillator key sync on); \"sync\", at zero, as with key sync, so TGs playing one note together (a unison) start in phase" },
@@ -265,6 +270,11 @@ function M.parse(root, tg_count, step)
       else
         warnings[#warnings + 1] = ("%svoice_data: %s"):format(where, ext)
       end
+      file = copy
+    end
+    if type(file.compressor) == "boolean" then  -- an older file's: on or off
+      local copy = { compressor = { enabled = file.compressor } }
+      for k, x in pairs(file) do if k ~= "compressor" then copy[k] = x end end
       file = copy
     end
     for _, s in ipairs(M.tg_schema) do

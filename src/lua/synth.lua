@@ -49,7 +49,9 @@ for _, c in ipairs(perf.Controllers) do
     M.BootParams[#M.BootParams + 1] = c .. "." .. part
   end
 end
-for _, name in ipairs { "pan", "reverb_send", "delay_send", "compressor" } do
+for _, name in ipairs { "pan", "reverb_send", "delay_send", "compressor.enabled",
+    "compressor.pre_gain", "compressor.threshold", "compressor.ratio",
+    "compressor.attack", "compressor.release" } do
   M.BootParams[#M.BootParams + 1] = name
 end
 
@@ -116,7 +118,7 @@ function M.configure(cfg)
   local forced = compressor
   compressor = cfg.sound.compressor
   if forced ~= compressor and tgs then          -- each TG's again, or forced
-    for tg, s in pairs(tgs) do set_compressor(tg, s.compressor) end
+    for tg, s in pairs(tgs) do set_compressor(tg, s["compressor.enabled"]) end
   end
 end
 
@@ -211,14 +213,14 @@ end
 -- The compressor: as the settings force it (sound.compressor), if they
 -- do; the state keeps the TG's own (a performance's, saved with it)
 do
-  local c = M.params.compressor
+  local c = M.params["compressor.enabled"]
   function set_compressor(tg, on)
     local v = (on == true or (type(on) == "number" and on ~= 0)) and 1 or 0
     local forced = compressor == nil and v or (compressor and 1 or 0)
     native.md_tg_param(tg, c.id, forced)
     local s = state(tg)
     if s then
-      s.compressor = v
+      s["compressor.enabled"] = v
       changed()
     end
   end
@@ -938,8 +940,8 @@ local Special = {
   { "velocity_low", "velocity_high", set = call "velocity_range",
     get = kept("velocity_low", "velocity_high") },
   { "delay_ms", set = set_delay, get = kept "delay" },
-  { "compressor", set = function(tg, on) set_compressor(tg, on) end,
-    get = function(_, s) return s.compressor ~= 0 end },
+  { "compressor.enabled", set = function(tg, on) set_compressor(tg, on) end,
+    get = function(_, s) return s["compressor.enabled"] ~= 0 end },
   { "device", set = function(tg, v) midi().tg_device(tg, v) end,
     get = function(tg) return midi().tg_device_text(tg) end },
   { "voice_data",               -- (its byte 155 not used: ops_on is the operators on)

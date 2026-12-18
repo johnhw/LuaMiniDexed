@@ -11,7 +11,7 @@ const rate = 48000;
 // the level up), no effects (a reverb's tail would fill the quiet)
 async function bare() {
 	const E = await engine(rate);
-	E.M._ed_tg_param(0, E.tgParams().compressor.id, 0);
+	E.M._ed_tg_param(0, E.tgParams()['compressor.enabled'].id, 0);
 	E.M._ed_tg_param(0, E.tgParams().reverb_send.id, 0);
 	for (const e of E.effects()) {
 		const p = e.params.findIndex(p => p.name === 'enabled');

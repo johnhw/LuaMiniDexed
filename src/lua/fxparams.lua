@@ -59,4 +59,12 @@ return {
     { name = "high_gain", min = -24, max = 24, default = 0 },
     { name = "enabled", min = 0, max = 1, default = 1, choices = "off,on" },
   } },
+  { name = "compressor", section = "compressor", params = {
+    { name = "pre_gain", min = -24, max = 24, default = 0 },
+    { name = "threshold", min = -60, max = 0, default = -20 },
+    { name = "ratio", min = 1, max = 20, default = 5 },
+    { name = "attack", min = 1, max = 1000, default = 5 },
+    { name = "release", min = 10, max = 5000, default = 200 },
+    { name = "enabled", min = 0, max = 1, default = 0, choices = "off,on" },
+  } },
 }

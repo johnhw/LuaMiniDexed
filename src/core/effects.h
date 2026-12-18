@@ -51,6 +51,7 @@
 #include "effect_delay.h"
 #include "effect_chorus.h"
 #include "effect_eq.h"
+#include "effect_compressor.h"
 
 class CEffects
 {
@@ -62,6 +63,7 @@ public:
 		EffectDelay,
 		EffectChorus,
 		EffectEQ,
+		EffectCompressor,
 		EffectUnknown
 	};
 
@@ -172,6 +174,7 @@ private:
 	CFeedbackDelay *m_pDelay;
 	CChorus *m_pChorus;
 	CEqualizer *m_pEQ;
+	CCompressor *m_pCompressor;
 	AudioStereoMixer<CConfig::AllToneGenerators> *m_pSend[BusUnknown];	// [BusMain]: 0
 
 	TParam m_Param[EffectUnknown][MaxParameters];	// (constant after the constructor)

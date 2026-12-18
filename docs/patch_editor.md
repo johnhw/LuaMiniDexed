@@ -65,8 +65,9 @@ history aside, between visits.
   TX81Z's frequencies, and EG shift. The **On** switch in an operator's
   title turns it off and on.
 - **Output:** volume, pan (0 is left, 127 right), detune, filter cutoff and
-  resonance, the reverb and delay sends, a delay of the whole TG, and the
-  compressor.
+  resonance, the reverb and delay sends, and a delay of the whole TG.
+- **Compressor:** the TG's compressor: its threshold, ratio, attack,
+  release and pre-gain, with an **On** switch in its title.
 - **Keys:** the MIDI channel and input, the key range, note shift, every
   Nth note, and the velocity range (for velocity layers).
 - **Playing:** mono or poly, the polyphony, the oscillators' phase
@@ -79,7 +80,9 @@ history aside, between visits.
 
 The performance's tempo, and the effects: **Reverb** (plate or
 Dattorro; Dattorro's own settings appear when it is chosen), **Delay**,
-**Chorus** and **EQ**, each with an **On** switch in its title.
+**Chorus**, **EQ** and **Compressor** (on the whole mix, last; off until
+switched on; the same settings as each TG's), each with an **On** switch in
+its title.
 
 Each value means exactly what it means in a performance file on the Pi:
 the names, ranges and units are the same. Hover over a control to see what

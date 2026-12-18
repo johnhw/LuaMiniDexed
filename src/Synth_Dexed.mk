@@ -25,7 +25,9 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #           voice's transpose while it is down does not leave it stuck
 #   phase:  the phase a note's oscillators start at (setPhaseMode): random,
 #           or zero in every TG alike (a unison in phase)
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase,$(abspath patches/synth-dexed-$(p).diff))
+#   compressor: the compressor's DC blocker for any sample rate (its table
+#           had 96 kHz's mistyped: unstable)
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

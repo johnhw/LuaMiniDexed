@@ -256,6 +256,14 @@ void CSynthEngine::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 	case TGParamReverbSend:	m_Effects.SetSend (CEffects::BusReverb, nTG, fValue / 99.0f);	return;
 	case TGParamDelaySend:	m_Effects.SetSend (CEffects::BusDelay, nTG, fValue / 99.0f);	return;
 	case TGParamCompressor:	pTG->setCompressor (nValue != 0);				return;
+	case TGParamCompressorPreGain: case TGParamCompressorThreshold:
+	case TGParamCompressorRatio: case TGParamCompressorAttack: case TGParamCompressorRelease:
+		pTG->setCompressorParameters (m_fTGApplied[nTG][TGParamCompressorPreGain],
+					      m_fTGApplied[nTG][TGParamCompressorThreshold],
+					      m_fTGApplied[nTG][TGParamCompressorRatio],
+					      m_fTGApplied[nTG][TGParamCompressorAttack] / 1000.0f,
+					      m_fTGApplied[nTG][TGParamCompressorRelease] / 1000.0f);
+		return;
 	case TGParamPolyphony:	pTG->SetVoices ((uint8_t) Voices ((unsigned) nValue));		return;
 	case TGParamDelay:		// hundredths of a ms, to the nearest sample
 		m_nTGDelay[nTG] = (unsigned) lrintf (nValue * (float) m_nSampleRate

@@ -42,7 +42,7 @@ function M.run(log)
   local names = {}
   for _, e in ipairs(fx.effects) do names[#names + 1] = e.name .. "(" .. e.section .. ")" end
   check("effects", table.concat(names, " "),
-        "reverb(reverb) dattorro(reverb.dattorro) delay(delay) chorus(chorus) eq(eq)")
+        "reverb(reverb) dattorro(reverb.dattorro) delay(delay) chorus(chorus) eq(eq) compressor(compressor)")
   check("buses", table.concat({ fx.bus_names[0], fx.bus_names[1], fx.bus_names[2] }, " "),
         "main reverb delay")
   local _, rate = fx.find("chorus", "rate")
@@ -155,7 +155,8 @@ function M.run(log)
 
   -- TG parameters: the delay send and the compressor
   check("delay send param", S.params.delay_send and S.params.delay_send.max, 99)
-  check("compressor param", S.params.compressor and S.params.compressor.default, 1)
+  check("compressor param", S.params["compressor.enabled"] and S.params["compressor.enabled"].default, 1)
+  check("compressor threshold param", S.params["compressor.threshold"] and S.params["compressor.threshold"].default, -20)
 
   -- The menus' steps and text
   local _, gain = fx.find("eq", "low_gain")

@@ -31,11 +31,21 @@ test('the TG parameters are tgparam.h\'s', () => {
 });
 
 test('the effects are effects.cpp\'s', () => {
-	assert.deepEqual(FX.map(e => e.name), ['reverb', 'dattorro', 'delay', 'chorus', 'eq']);
+	assert.deepEqual(FX.map(e => e.name), ['reverb', 'dattorro', 'delay', 'chorus', 'eq', 'compressor']);
 	assert.deepEqual(E.buses(), ['main', 'reverb', 'delay']);
 	const type = fx('reverb').params.find(p => p.name === 'type');
 	assert.equal(type.choices, 'plate,dattorro');
 	assert.ok(fx('delay').params.some(p => p.name === 'enabled' && p.choices === 'off,on'));
+	// the master compressor: off until enabled, the TGs' compressor's settings
+	const on = fx('compressor').params.find(p => p.name === 'enabled');
+	assert.equal(on.default, 0);
+	assert.deepEqual(fx('compressor').params.map(p => p.name),
+		['pre_gain', 'threshold', 'ratio', 'attack', 'release', 'enabled']);
+	for (const name of ['pre_gain', 'threshold', 'ratio', 'attack', 'release']) {
+		const p = fx('compressor').params.find(p => p.name === name);
+		const t = P[`compressor.${name}`];
+		assert.deepEqual([t.min, t.max], [p.min, p.max], name);
+	}
 });
 
 test('the voice bytes are held to the DX7\'s ranges', () => {
