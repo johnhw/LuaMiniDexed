@@ -86,11 +86,11 @@ settings as each TG's), each with an **On** switch in its title.
 
 Each value means exactly what it means in a performance file on the Pi:
 the names, ranges and units are the same. Hover over a control to see what
-it does and its range. At the top of that are its names on the Pi: the
+it does and its range. In bold at the top is its name on the Pi: the
 name a script, a CC, MIDI learn or a curve moves it by (`tg1.op3.level`,
-`reverb.size`; see [Using Lua](using_lua.md)), and its OSC address
-(`/tg/1/op3/level`, `/param/reverb/size`). A few have none, such as a
-voice's name and the performance's own settings.
+`reverb.size`; see [Using Lua](using_lua.md)); at the foot, its OSC
+address (`/tg/1/op3/level`, `/param/reverb/size`). A few have none, such
+as a voice's name and the performance's own settings.
 
 ## Changing values
 

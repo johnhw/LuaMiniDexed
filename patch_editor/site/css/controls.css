@@ -190,3 +190,24 @@
 	to { box-shadow: 0 0 0 3px transparent; }
 }
 .slider.flash, .field.flash { animation: flash 0.9s ease-out; }
+
+/* the sliders' tooltip (js/ui/tip.js): the Pi's name for the value in
+   bold, what it is, then its OSC address after a gap */
+.tip {
+	position: fixed;
+	z-index: 20;
+	max-width: 340px;
+	padding: 6px 9px;
+	font-size: var(--slider-font-size);
+	line-height: 1.45;
+	white-space: pre-line;
+	background: var(--panel);
+	color: var(--ink);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+	pointer-events: none;
+}
+.tip[hidden] { display: none; }
+.tip .name { display: block; font-weight: 700; }
+.tip .foot { margin-top: 0.9em; color: var(--ink-dim); }

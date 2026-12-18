@@ -899,3 +899,6 @@
 [data-theme="amber"] .help code, [data-theme="amber"] .help pre { background: transparent; color: var(--h-bright); border: 0; border-radius: 0; }
 [data-theme="amber"] .help th, [data-theme="amber"] .help td { border-color: var(--h-dim); }
 [data-theme="amber"] ::selection { background: var(--h-amber); color: var(--h-black); }
+/* the tooltip: framed in amber, no shadow; one weight, so the name bright */
+[data-theme="amber"] .tip { border-color: var(--h-amber); box-shadow: none; }
+[data-theme="amber"] .tip .name { color: var(--h-bright); }

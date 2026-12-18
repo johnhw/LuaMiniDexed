@@ -36,14 +36,15 @@
 //                    Buttons too narrow for their names, at the width the
 //                    slider has now, are a menu until it is wider.
 //   hint             more, for its tooltip
-//   target           its name on the Pi, at the top of its tooltip (with
-//                    its OSC address); default names.js's for path (null:
-//                    none)
+//   target           its name on the Pi, at the top of its tooltip (tip.js),
+//                    in bold (its OSC address at the foot); default
+//                    names.js's for path (null: none)
 
 import { parse } from './expr.js';
 import { Formats } from './formats.js';
 import { clamp } from '../util.js';
 import { luaName, oscAddress } from '../names.js';
+import { tip } from './tip.js';
 
 const Continuous = 64;		// steps from which a range slides freely
 const Coarse = 10;		// steps a Ctrl step takes
@@ -129,14 +130,15 @@ export function slider(spec, state, path) {
 	el.dataset.path = path;
 	el.setAttribute('aria-valuemin', min);
 	el.setAttribute('aria-valuemax', max);
-	// the tooltip: its names on the Pi (a script's, OSC's), then what it is
+	// the tooltip: its name on the Pi (a script's), what it is, and its OSC
+	// address
 	const target = spec.target === undefined ? luaName(path) : spec.target;
-	const names = target ? [target, `OSC ${oscAddress(target)}`] : [];
-	el.title = [
-		...names,
+	const tipOf = text => ({ name: target, text: text.filter(Boolean).join('\n'),
+		foot: target && `OSC ${oscAddress(target)}` });
+	tip(el, tipOf([
 		spec.label + (choices ? '' : `: ${format(min)} to ${format(max)}`) + `, default ${format(toNumber(def))}`,
-		spec.hint ?? '',
-	].filter(Boolean).join('\n');
+		spec.hint,
+	]));
 
 	const fill = document.createElement('div');
 	fill.className = 'fill';
@@ -161,7 +163,7 @@ export function slider(spec, state, path) {
 			return b;
 		});
 		el.append(label, row, value);
-		el.title = [...names, spec.label, spec.hint ?? ''].filter(Boolean).join('\n');
+		tip(el, tipOf([spec.label, spec.hint]));
 		// a menu while the buttons do not fit
 		const fit = () => {
 			el.classList.remove('squeezed');
