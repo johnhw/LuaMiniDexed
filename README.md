@@ -96,7 +96,8 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
   - after about 95 hours on a Pi 4 the microsecond clock jumped back to 0, and timed tasks (note offs a script scheduled too) stopped for as long again;
   - a note off a script timed with `tempo.after` never came while a DAW looped back before it;
   - a long curve (hours) ran slow and, after about 9 hours, stopped;
-  - a timed task at a time of NaN held back every task after it.
+  - a timed task at a time of NaN held back every task after it;
+  - a script on the card that could not be read was left out, not replaced by its last good copy as an empty one is.
 
 **Since lua-1.3**
 

@@ -64,7 +64,8 @@ git tag -a VERSION -m "MiniDexed VERSION"
 git checkout BRANCH
 ```
 
-**Version names:** `lua-MAJOR.MINOR`, e.g. `lua-1.0`. The prefix keeps them apart from the
+**Version names:** `lua-MAJOR.MINOR`, e.g. `lua-1.0`; a release of fixes only adds
+`.PATCH`, e.g. `lua-1.4.1`. The prefix keeps them apart from the
 original project's tags. The name is shown on the display at boot, so it must fit in 16
 characters.
 
