@@ -10,7 +10,8 @@
 # make-vectors.sh writes them), and the Help tab up to date with
 # docs/patch_editor.md (help.test.mjs), and MIDI in and the MIDI file
 # player (midi.test.mjs: files read, messages played, the sources, the
-# timeline, the lookahead and loop, Web MIDI faked). The engine
+# timeline, the lookahead and loop, Web MIDI faked), and the Pi's names
+# for the values in the tooltips (names.test.mjs). The engine
 # must be built first (patch_editor/wasm/build.sh). Exit status 0 if all
 # pass.
 #

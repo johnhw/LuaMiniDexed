@@ -352,15 +352,15 @@ sound.volume(play.get('volume'));
 {
 	const box = document.getElementById('play');
 	const percent = v => (v > 0 ? '+' : '') + v + '%';
-	const bend = slider({ label: 'Bend', min: -100, max: 100, default: 0, format: percent,
+	const bend = slider({ label: 'Bend', min: -100, max: 100, default: 0, format: percent, target: 'pitch_bend',
 		hint: 'The pitch bend, back to the middle when let go (Shift+Left, Shift+Right, held); its range is the TG\'s pitch bend range' }, play, 'bend');
 	const back = () => { if (play.get('bend') !== 0) play.set('bend', 0); };
 	bend.addEventListener('pointerup', back);
 	bend.addEventListener('lostpointercapture', back);
 	box.append(
-		slider({ label: 'Volume', min: 0, max: 127, default: 127,
+		slider({ label: 'Volume', min: 0, max: 127, default: 127, target: 'master_volume',
 			hint: 'The master volume, as the Pi\'s (the gain is its square: 64 is -12 dB); this browser keeps it' }, play, 'volume'),
-		slider({ label: 'Mod', min: 0, max: 127, default: 0, hint: 'The mod wheel (Shift+Down, Shift+Up)' }, play, 'mod_wheel'),
+		slider({ label: 'Mod', min: 0, max: 127, default: 0, target: 'mod_wheel', hint: 'The mod wheel (Shift+Down, Shift+Up)' }, play, 'mod_wheel'),
 		bend);
 }
 const keys = pcKeyboard({

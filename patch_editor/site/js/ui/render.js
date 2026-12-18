@@ -45,6 +45,7 @@ import { slider } from './slider.js';
 import { envelope, sliderSpecs } from './envelope.js';
 import { field } from './field.js';
 import { Depends } from './formats.js';
+import { luaName } from '../names.js';
 
 const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? `{${k}}`);
 const join = (root, path) => root ? `${root}.${path}` : path;
@@ -194,7 +195,8 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		const make = () => {
 			const w = schema.waves.get(get('wave'));
 			params.replaceChildren(...(w?.params ?? []).map(p =>
-				slider({ label: p.label, min: p.min, max: p.max, default: p.default }, state, join(root, p.path))));
+				slider({ label: p.label, min: p.min, max: p.max, default: p.default,
+					target: luaName(join(root, p.path), p.slot) }, state, join(root, p.path))));
 		};
 		state.watch(join(root, 'wave'), make);
 		make();
