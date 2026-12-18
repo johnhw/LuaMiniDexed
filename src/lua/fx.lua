@@ -47,6 +47,9 @@ local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
 local util = require "util"
+local synth = require "synth"
+local config = require "config"
+local fault = require "fault"
 
 local M = {}
 
@@ -177,7 +180,7 @@ function M.set(e, p, v, force)
   if force or not near(v, values[e][p]) then
     values[e][p] = v
     native.md_fx_set(effect.id, param.id, v)
-    require("synth").parameter_changed()
+    synth.parameter_changed()
   end
   return v
 end
@@ -324,7 +327,7 @@ function M.route(steps)
 end
 
 -- The settings this module applies at once when they change (config.set)
-local on_change = require("config").on_change
+local on_change = config.on_change
 on_change({ "reverb", "delay", "chorus", "eq" }, function(cfg)
   local over = M.overrides()    -- the performance's own values stay
   M.configure(cfg)
@@ -332,7 +335,7 @@ on_change({ "reverb", "delay", "chorus", "eq" }, function(cfg)
 end)
 on_change("sound.effects_route", function(cfg)
   local ok, err = M.route(cfg.sound.effects_route or M.DefaultRoute)
-  if not ok then print("sound.effects_route: " .. err) end
+  if not ok then fault.warn("sound.effects_route", err) end
 end)
 
 return M

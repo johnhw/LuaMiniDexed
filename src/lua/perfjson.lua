@@ -27,6 +27,9 @@
 
 local json = require "json"
 local util = require "util"
+local perf = require "perffile"
+-- Patch is required where used: the host tools load this module, and the
+-- boot does not load patch.
 
 local M = {}
 
@@ -82,7 +85,6 @@ local function voice_table(tg)
 end
 
 function M.tg(tg)
-  local perf = require "perffile"
   local out = json.object({})
   local voice = voice_table(tg)
   for _, s in ipairs(perf.tg_schema) do
@@ -96,7 +98,6 @@ function M.tg(tg)
 end
 
 function M.performance(p, extra, tg_count, name)
-  local perf = require "perffile"
   local out = { name = name, tg = {} }
   for t = 1, tg_count do out.tg[t] = M.tg(p.tg[t] or {}) end
   for _, section in ipairs(perf.Tables) do

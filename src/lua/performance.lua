@@ -20,7 +20,16 @@ local hooks = require "hooks"
 local datafile = require "datafile"
 
 local fault = require "fault"
+local log = require("util").logger("performance")
 local S = require "synth"
+local sched = require "sched"
+local scripts = require "scripts"
+local tempo = require "tempo"
+local util = require "util"
+local config = require "config"
+local fx = require "fx"
+-- Midi and modmatrix are required where used, as they require this module;
+-- perfjson too, as the boot does not load it.
 local M = {}
 
 local Omni, Disabled = require("channels").Omni, require("channels").Disabled
@@ -209,7 +218,7 @@ function M.select_channel()
   return st.select_channel
 end
 
-local clamp = require("util").clamp
+local clamp = util.clamp
 
 -- Chooses a performance bank (from 1), as MIDI or the menus do: the
 -- bank is listed (and its first performance loaded, after M.first())
@@ -280,7 +289,7 @@ local function quiet()
   if ms > 0 then
     native.md_fade(0, ms)
     -- if the audio is not running, the fade does not move: not for ever
-    local now = require("sched").now
+    local now = sched.now
     local limit = now() + (2 * ms + 50) * 1000
     while native.md_fade(-1, 0) > 0 and now() < limit do
       yield("fade out")
@@ -300,11 +309,11 @@ end
 M.Sections = {
   { "effects",          -- the settings', with the performance's own values
     apply = function(v)
-    for _, name in ipairs(require("fx").apply(v)) do
+    for _, name in ipairs(fx.apply(v)) do
       fault.warn("performance", ("effects.%s: not an effect parameter, or not a value of it: ignored"):format(name))
     end
     end,
-    gather = function() return require("fx").overrides() end },
+    gather = function() return fx.overrides() end },
   { "midi_thru",                -- MIDI thru route 1: the performance's, else the settings'
     apply = function(thru)
     local midi = require "midi"
@@ -321,8 +330,8 @@ M.Sections = {
     return { from = "", to = "" }
     end },
   { "tempo",            -- the performance's tempo, else the settings'
-    apply = function(v) require("tempo").apply(v) end,
-    gather = function() return require("tempo").saved() end },
+    apply = function(v) tempo.apply(v) end,
+    gather = function() return tempo.saved() end },
   { "mod",              -- its modulation (none if it has none)
     apply = function(v) require("modmatrix").set(v) end,
     gather = function() return require("modmatrix").get() end },
@@ -344,7 +353,7 @@ local last_load = nil
 local function need_scripts(p, root)
   last_load = { p, root }
   M.load_scripts = p.load_scripts or ""
-  for _, problem in ipairs(require("scripts").need(M.load_scripts)) do
+  for _, problem in ipairs(scripts.need(M.load_scripts)) do
     fault.warn("performance", "load_scripts: " .. problem)
   end
 end
@@ -355,14 +364,14 @@ function M.set_load_scripts(names)
   local t = {}
   for name in tostring(names or ""):gmatch("%S+") do t[#t + 1] = name end
   M.load_scripts = table.concat(t, " ")
-  return require("scripts").need(M.load_scripts)
+  return scripts.need(M.load_scripts)
 end
 
 -- After a System Reset (scripts.reset): the scripts the performance needs
 -- loaded again, then the performance.load hook run as when it was loaded,
 -- so the scripts are as they were then (as at boot)
 function M.scripts_again()
-  for _, problem in ipairs(require("scripts").need(M.load_scripts)) do
+  for _, problem in ipairs(scripts.need(M.load_scripts)) do
     fault.warn("performance", "load_scripts: " .. problem)
   end
   if last_load then hooks.run("performance.load", last_load[1], last_load[2]) end
@@ -566,7 +575,7 @@ end
 -- true, or nil and why it was not.
 function M.load_tg(t, path)
   if not (t >= 1 and t <= native.md_tg_count()) then return nil, "no TG " .. tostring(t) end
-  local text, err = require("datafile").read(path)
+  local text, err = datafile.read(path)
   if not text then return nil, err end
   local tg
   tg, err = require("perfjson").read(text, "tg")
@@ -670,7 +679,7 @@ local function do_bank(id)
   local wanted = first
   first = false
   if not bank_valid(id) then
-    print(("performance: no bank %d"):format(id))
+    log.warn("no bank %d", id)
     return
   end
   set_bank(id)
@@ -798,7 +807,7 @@ function M.start(cfg)
 end
 
 -- The settings this module applies at once when they change (config.set)
-local on_change = require("config").on_change
+local on_change = config.on_change
 on_change("performance.select_channel", function(cfg)
   st.select_channel = cfg.performance.select_channel
 end)

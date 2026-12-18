@@ -23,6 +23,8 @@
 -- through md_tx81z_freq.
 
 local ffi = require "ffi"
+-- Native and voices are required where used: the host tools load this
+-- module.
 
 local M = {}
 
@@ -36,7 +38,7 @@ function M.frequency(system, coarse, fine, range)
   ext = ext or ffi.new("uint8_t[?]", voices.ExtSize)
   ext[voices.ExtFreqSystem], ext[voices.ExtCoarse] = system, coarse
   ext[voices.ExtFine], ext[voices.ExtRange] = fine, range or 0
-  return require("native").md_tx81z_freq(ext)
+  return require("native").md_tx81z_freq(ext)   -- (not at the top: the host tools load this)
 end
 
 function M.nearest_dx7(mode, x)

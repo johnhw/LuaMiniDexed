@@ -14,6 +14,24 @@ local native = require "native"
 local trace = require "trace"
 local events = require "events"
 local midi = require "midi"
+local performance = require "performance"
+local scripts = require "scripts"
+local synth = require "synth"
+local config = require "config"
+local cpuguard = require "cpuguard"
+local datafile = require "datafile"
+local fault = require "fault"
+local logging = require "logging"
+local menu = require "menu"
+local modmatrix = require "modmatrix"
+local net = require "net"
+local perffile = require "perffile"
+local tempo = require "tempo"
+local ui = require "ui"
+local sched = require "sched"
+local hooks = require "hooks"
+-- Main is required where used, as it requires this module; demo too, as
+-- the boot does not load it.
 
 local M = {}
 
@@ -31,7 +49,7 @@ M.MaxLine = 4096                -- the longest line kept
 M.MaxWait = 86400000    -- wait's longest, ms (a day)
 local resume_at = 0             -- clock (us) before which nothing runs ("wait")
 
-local clock_us = require("sched").now
+local clock_us = sched.now
 
 local util = require "util"
 local log = util.logger()
@@ -128,7 +146,6 @@ commands.echo = { function(_, rest)
 end, "TEXT", "write TEXT to the log" }
 
 commands.log = { function(args)
-  local logging = require "logging"
   if args[1] == "save" then
     local path = args[2] or logging.File
     local ok, err = logging.save(path)
@@ -171,7 +188,7 @@ commands.sysex = { function(args)
   local name, device = args[1], args[2] or M.DefaultMIDIDevice
   if not name then return nil, Usage end
   local path = script_path(name)
-  local data, err = require("datafile").read(path)
+  local data, err = datafile.read(path)
   if not data then return nil, err end
   local count = 0
   for msg in data:gmatch("\240[^\240\247]*\247") do
@@ -210,7 +227,7 @@ commands.stats = { function()
   log("events: %d (%s), dropped %d; Lua memory %d KB, heap free %d KB; longest audio chunk %d us",
       events.count, table.concat(devices, " "), events.dropped(),
       collectgarbage("count"), native.md_heap_free(), native.md_audio_chunk_max(0))
-  local g = require("cpuguard").state()
+  local g = cpuguard.state()
   local why = {}
   if g.hot then why[#why + 1] = "warm" end
   if g.busy then why[#why + 1] = "busy" end
@@ -218,7 +235,7 @@ commands.stats = { function()
   log("cpu: %d C (slows at %d), %d of %d MHz; cpuguard %s; %d voices per TG",
       g.temperature, g.limit, g.clock, g.most,
       not g.on and "off" or #why > 0 and table.concat(why, ", ") or "on", g.voices)
-  local synth, tgs = require "synth", {}
+  local tgs = {}
   for tg = 1, native.md_tg_count() do
     local sounding, down = synth.voice_count(tg)
     if sounding > 0 or down > 0 then tgs[#tgs + 1] = ("%d:%d/%d"):format(tg, sounding, down) end
@@ -236,13 +253,11 @@ commands.boot = { function()
 end, "", "the time of each step of the boot, from reset" }
 
 commands.faults = { function()
-  local fault = require "fault"
   log("faults: events failed %d", events.failed)
   for _, line in ipairs(fault.summary()) do log("faults: %s", line) end
 end, "", "errors caught in the built-in code, by place (fault.lua)" }
 
 commands.sched = { function()
-  local sched = require "sched"
   local now = sched.now()
   local list = sched.list()
   log("sched: %d tasks pending, %d ran, %d failed", #list, sched.default.ran,
@@ -255,7 +270,6 @@ commands.sched = { function()
 end, "", "the timed tasks (sched.lua)" }
 
 commands.tempo = { function(args)
-  local tempo = require "tempo"
   local what = args[1]
   if tonumber(what) then
     tempo.set_bpm(tonumber(what))
@@ -269,7 +283,6 @@ commands.tempo = { function(args)
 end, "[BPM|start|stop|continue]", "the tempo and beat (tempo.lua); set the bpm, or start or stop" }
 
 commands.mod = { function(args, rest)
-  local modmatrix = require "modmatrix"
   local what = args[1]
   if what == "clear" then
     modmatrix.clear()
@@ -295,7 +308,6 @@ commands.mod = { function(args, rest)
   elseif what then
     return nil, Usage
   end
-  local datafile = require "datafile"
   for i, r in ipairs(modmatrix.routes()) do
     local s = r.spec
     log("mod route %d: %s -> %s%s depth %g%s (%s)", i,
@@ -332,7 +344,6 @@ commands.packet = { function(args)
 end, "DEVICE CABLE HEX...", "inject a USB MIDI packet's bytes (umidi1)" }
 
 commands.menu = { function(args, rest)
-  local menu = require "menu"
   if args[1] == "goto" then
     return menu.go(rest:match("^goto%s+(.-)%s*$") or "")
   end
@@ -377,7 +388,7 @@ commands.pin = { function(args)
   if not pin or not (level == "0" or level == "1" or level == "off") then
     return nil, Usage
   end
-  require("ui").force(pin, tonumber(level))
+  ui.force(pin, tonumber(level))
 end, "PIN 0|1|off", "a GPIO input's level as the buttons see it (0: pressed; off: the pin's own)" }
 
 commands.latency = { function(args)
@@ -402,7 +413,6 @@ commands.gen = { function(args)
 end, "DEVICE MS COUNT", "send COUNT notes on/off from a timer IRQ, one every MS" }
 
 commands.perf = { function(args)
-  local performance = require "performance"
   local what, n = args[1], tonumber(args[2])
   if what == "load" and n then
     performance.select(n)
@@ -421,9 +431,9 @@ commands.perf = { function(args)
       if not tg then return nil, Usage end
       return performance.load_tg(tg, args[2])
     end
-    local text, err = require("datafile").read(args[2])
+    local text, err = datafile.read(args[2])
     local root = text
-    if text then root, err = require("perffile").run(text, args[2]) end
+    if text then root, err = perffile.run(text, args[2]) end
     if not root then return nil, err end
     performance.apply_table(root)
   elseif what == "scripts" then -- the scripts it needs (load_scripts)
@@ -455,7 +465,6 @@ end, "[load N|bank N|save|export PATH [TG]|import PATH [TG]|scripts [NAME...|-]|
    "the current performance; load or save one; export it (or a TG) as the editor's JSON, or import one; the scripts it needs" }
 
 commands.synth = { function(args)
-  local synth = require "synth"
   if args[1] ~= "dump" then return nil, Usage end
   for _, line in ipairs(synth.dump()) do log("dump %s", line) end
 end, "dump", "the TG and global state, and the engine's" }
@@ -464,12 +473,12 @@ commands.net = { function(args)
   if args[1] == "link" then     -- tests: force the link state seen
     local state = ({ down = 0, up = 1, real = -1 })[args[2]]
     if not state then return nil, Usage end
-    require("native").test.md_net_test_link(state)
+    native.test.md_net_test_link(state)
     return
   elseif args[1] then
     return nil, Usage
   end
-  local started, init, ready, ip = require("net").status()
+  local started, init, ready, ip = net.status()
   log("net: %s, services %s, %s%s", started and "started" or "not started",
       init and "started" or "not started", ready and "up" or "down",
       ip and (", " .. ip) or "")
@@ -477,8 +486,6 @@ end, "[link down|up|real]",
    "the network bring-up (lua/net.lua); force the link state (tests)" }
 
 commands.set = { function(args, rest)
-  local config = require "config"
-  local datafile = require "datafile"
   local path = args[1]
   if not path then
     local changes = config.changes()
@@ -524,7 +531,6 @@ commands.lua = { function(_, rest)
 end, "CODE", "run Lua code (expressions are printed)" }
 
 commands.script = { function(args)
-  local scripts = require "scripts"
   local what, name = args[1], args[2]
   if what == nil or what == "list" then
     log("scripts loaded: %s", table.concat(scripts.list(), " "))
@@ -556,14 +562,14 @@ end, "[list|status NAME|load NAME|unload NAME|delete NAME|reload]",
    "user scripts (scripts.Dir)" }
 
 commands.hooks = { function()
-  local list = require("hooks").list()
+  local list = hooks.list()
   local points = {}
   for point in pairs(list) do points[#points + 1] = point end
   table.sort(points)
   for _, point in ipairs(points) do
     log("hook %s: %s", point, table.concat(list[point], " "))
   end
-  log("hooks: %d points, %d errors", #points, require("hooks").errors)
+  log("hooks: %d points, %d errors", #points, hooks.errors)
 end, "", "the hook points in use and their handlers" }
 
 commands.run = { function(args)
@@ -639,10 +645,10 @@ end
 -- is unloaded (the command it replaced is back).
 M.Usage = Usage
 function M.add(name, fn, usage, description)
-  commands[name] = { fn, usage or "", description or "", owner = require("hooks").owner_now(),
+  commands[name] = { fn, usage or "", description or "", owner = hooks.owner_now(),
          replaced = commands[name] }
 end
-require("hooks").on_release("console", function(owner)
+hooks.on_release("console", function(owner)
   for name, c in pairs(commands) do commands[name] = util.unstack(c, owner) end
 end)
 
@@ -687,8 +693,7 @@ function M.poll()
     depth = 0
     -- a load or import is applied over the next passes: the rest waits
     -- for it (main.lua holds back the console while it is busy)
-    local performance = package.loaded.performance
-    if performance and performance.busy() then break end
+    if performance.busy() then break end
   end
 end
 

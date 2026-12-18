@@ -24,9 +24,21 @@ repeated here.
   then whatever a user of the module needs to know (when things run, who owns
   what, what fails how). The block is the module's documentation: keep it true.
 - Then the `require`s, then `local M = {}`, the code, and `return M`.
-- **Requires at the top.** A `require` inside a function only to break a cycle
-  (or to load something rarely used, lazily), with a note: `-- (cycle: synth
-  requires this)`. Never one on the per-note path.
+- **Requires at the top**, each module under its own name (`local fx =
+  require "fx"`; a field may be taken there too, `local log =
+  require("util").logger("fx")`), not `require("fx").find(...)` further
+  down. A `require`
+  inside a function only where the top cannot have it, and the module says
+  which and why once, after its requires (`-- Fx is required where used: it
+  requires this module.`). The reasons:
+  - a cycle: the other module requires this one, directly or not;
+  - the boot does not load it (`patch`, `perfjson`, `tx81z`, `demo`), so
+    the boot stays quick;
+  - the host tools load this module, where there is no `native` or `synth`
+    (`perffile`, `patch`, `voices`, `waves`, `config` and the data
+    modules).
+
+  Never one on the per-note path.
 - Lines up to about 100 columns.
 
 ### Names

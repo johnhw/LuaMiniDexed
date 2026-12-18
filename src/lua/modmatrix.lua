@@ -78,6 +78,10 @@ local hooks = require "hooks"
 local curves = require "curves"
 local native = require "native"
 local ffi = require "ffi"
+local fault = require "fault"
+local performance = require "performance"
+local sched = require "sched"
+local tempo = require "tempo"
 
 local M = {}
 
@@ -88,6 +92,7 @@ M.Owner = "modmatrix"           -- the curves' and hooks' owner
 local floor, sin, pi, abs, huge = math.floor, math.sin, math.pi, math.abs, math.huge
 
 local util = require "util"
+local targets_mod = require "targets"
 local log, copy = util.logger("modmatrix"), util.copy
 
 -- The sources named for their CC (as MIDI 1.0 numbers them): any other CC
@@ -121,13 +126,13 @@ end
 -- Sources
 
 local function now_us()
-  return require("sched").now()
+  return sched.now()
 end
 
 local function lfo_value(l, now)
   local x
   if l.beats then
-    x = require("tempo").beat() / l.beats
+    x = tempo.beat() / l.beats
   else
     x = now / 1e6 * l.rate
   end
@@ -171,7 +176,6 @@ local function call_source(src, now)
   local ok, v = pcall(src.fn, now)
   local us = tonumber(native.md_clock_us() - t0)
   if us > src.max_us then src.max_us = us end
-  local fault = require("fault")
   local slow = ok and fault.slow(src, us, true)
   if ok and not slow and type(v) == "number" and v == v and v ~= huge and v ~= -huge then
     return v
@@ -333,7 +337,6 @@ end
 -- (M.settle), those targets are back at their settings, so what is saved
 -- is the setting, not the modulated value.
 
-local targets_mod = require "targets"
 
 -- A route's targets: { { key, t (targets.find's), tg (1- or nil) }, ... },
 -- or nil and the error
@@ -589,7 +592,7 @@ function M.run(now)
       if x then x.sum = x.sum + v end
     end
   end
-  local busy = require("performance").busy()
+  local busy = performance.busy()
   for _, x in pairs(targets) do
     if x.slot then
       local setting = tonumber(native.md_curve_target(x.id, x.arg, 0))

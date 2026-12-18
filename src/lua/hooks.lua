@@ -105,6 +105,8 @@
 -- It adds the handler all the same (the script that runs the point may
 -- load later).
 
+local util = require "util"
+
 local M = {}
 
 M.owner = nil           -- the script being loaded (scripts.lua sets it)
@@ -146,7 +148,7 @@ function M.point(name)
   M.Points[name] = true
 end
 
-local log = require("util").logger("hooks")
+local log = util.logger("hooks")
 
 local function changed(point)
   local w = watchers[point]

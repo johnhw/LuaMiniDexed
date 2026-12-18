@@ -58,6 +58,10 @@
 local hooks = require "hooks"
 local sched = require "sched"
 local util = require "util"
+local ffi = require "ffi"
+local native = require "native"
+local config = require "config"
+-- Menu and midi are required where used: they require this module.
 
 local M = {}
 
@@ -396,8 +400,6 @@ end
 ---------------------------------------------------------------------------
 -- The system's tempo, on sched's clock
 
-local ffi = require "ffi"
-local native = require "native"
 
 local out_buf = ffi.new("uint8_t[1]")
 local function send_out(status)
@@ -480,7 +482,7 @@ function M.configure_source(source)
   end
 end
 
-require("config").on_change({ "tempo.bpm", "tempo.source", "tempo.swing",
+config.on_change({ "tempo.bpm", "tempo.source", "tempo.swing",
             "tempo.clock_out" }, M.configure)
 
 hooks.on_release("tempo", M.release, M.cancel_all)      -- (scripts.unload)

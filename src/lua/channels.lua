@@ -3,6 +3,8 @@
 -- Disabled ("off": none). Only C++ (md_midi_channel) has them 0..15 and
 -- its own omni and off: M.engine converts.
 
+-- Native is required where used: the host tools load this module.
+
 local M = {}
 
 M.Omni = "omni"

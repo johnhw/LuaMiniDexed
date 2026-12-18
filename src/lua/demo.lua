@@ -19,6 +19,7 @@ local midi = require "midi"
 local sched = require "sched"
 local hooks = require "hooks"
 local performance = require "performance"
+local log = require("util").logger("demo")
 
 local M = {}
 
@@ -50,7 +51,7 @@ end
 
 local function note_in(_, data, n)
   if n >= 3 and bit.band(data[0], 0xF0) == NoteOn and data[2] > 0 then
-    print("demo: a note on arrived: stopped")
+    log("a note on arrived: stopped")
     M.stop()
   end
   return false                  -- the message is handled as usual
@@ -80,7 +81,7 @@ function M.start(ch, ms)
   hooks.on("midi.in", note_in, opts)
   hooks.on("midi.panic", function() M.stop() end, opts)
   task = sched.every(ms, step, ms)
-  print(("demo: a C major scale on channel %d until a note on arrives"):format(ch))
+  log("a C major scale on channel %d until a note on arrives", ch)
   return true
 end
 

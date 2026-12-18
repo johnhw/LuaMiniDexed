@@ -28,6 +28,10 @@
 local datafile = require "datafile"
 local lfs = require "lfs"
 local bit = require "bit"
+local channels = require "channels"
+local util = require "util"
+-- Patch and perfjson are required where used: the host tools load this
+-- module, the boot does not load them, and perfjson requires this module.
 
 local M = {}
 
@@ -160,7 +164,7 @@ end
 -- channels.All (1-18); anything else as it is. The menus step these
 -- numbers, and MIDI learn scales a CC to them. s: the row (or its path).
 local channel_number = {}
-for i, ch in ipairs(require("channels").All) do channel_number[ch] = i end
+for i, ch in ipairs(channels.All) do channel_number[ch] = i end
 
 function M.to_number(s, v)
   if type(s) == "string" then s = M.by_path[s] end
@@ -171,7 +175,7 @@ function M.to_number(s, v)
   elseif kind == "bool" then
     return v and 1 or 0
   elseif kind == "channel" then
-    return channel_number[v] or #require("channels").All
+    return channel_number[v] or #channels.All
   end
   return v
 end
@@ -184,14 +188,13 @@ function M.from_number(s, n)
   elseif kind == "bool" then
     return n ~= 0 and n ~= false
   elseif kind == "channel" then
-    return require("channels").All[n] or require("channels").Disabled
+    return channels.All[n] or channels.Disabled
   end
   return n
 end
 
 -- The value at path ("pitch_bend.range") in t, or nil; and setting it,
 -- making the groups it needs (util.lua)
-local util = require "util"
 M.lookup, M.put = util.lookup, util.put
 local lookup, put, same = util.lookup, util.put, util.same
 
@@ -249,7 +252,7 @@ function M.parse(root, tg_count, step)
       for k, x in pairs(file) do copy[k] = x end
       copy.voice_data = nil
       if v then
-        copy.voice_data = require("util").hex(v, 156)
+        copy.voice_data = util.hex(v, 156)
         if v[155] ~= 63 and file.ops_on == nil then copy.ops_on = v[155] end
         if ext then
           if type(file.ops) == "table" and next(file.ops) ~= nil then
@@ -472,7 +475,7 @@ local told = {}
 local function tell_ini(dir, n)
   if n > 0 and not told[dir] then
     told[dir] = true
-    print(("perf: %s: %d .ini performance files are not read any more: convert them with tools/ini2lua.py")
+    warn(("%s: %d .ini performance files are not read any more: convert them with tools/ini2lua.py")
       :format(dir, n))
   end
 end

@@ -27,6 +27,11 @@
 local ffi = require "ffi"
 local native = require "native"
 local datafile = require "datafile"
+local fault = require "fault"
+local kinds = require "kinds"
+local util = require "util"
+local config = require "config"
+local log = util.logger("tuning")
 
 local M = {}
 
@@ -85,7 +90,7 @@ local function parse_kbm(text)
     v[i] = tonumber((l[i] or ""):match("^%s*(%S+)"))
     if not v[i] then return nil, ("line %d of the mapping is not a number"):format(i) end
   end
-  local whole = require("kinds").whole
+  local whole = kinds.whole
   for i, what in ipairs { "map size", "first note", "last note", "middle note", "reference note" } do
     if not whole(v[i]) or v[i] < 0 or v[i] > (i == 1 and 128 or 127) then
       return nil, ("the %s (line %d) is not 0-%d"):format(what, i, i == 1 and 128 or 127)
@@ -228,7 +233,7 @@ end
 
 function M.set_offset(c)
   if type(c) ~= "number" or c ~= c then return nil, "the tune offset is a number of cents" end
-  c = require("util").clamp(c, -2400, 2400)
+  c = util.clamp(c, -2400, 2400)
   cents_offset = c
   native.md_tune_offset(c)
   return true
@@ -300,9 +305,9 @@ function M.start(cfg)
     local err
     hz, err = M.load(cfg.tuning.scale, keymap)
     if hz then
-      print("tuning: " .. cfg.tuning.scale .. (keymap and ", " .. keymap or ""))
+      log("%s%s", cfg.tuning.scale, keymap and ", " .. keymap or "")
     else
-      require("fault").warn("tuning", tostring(err) .. ": equal temperament")
+      fault.warn("tuning", tostring(err) .. ": equal temperament")
     end
   end
   for tg = 1, native.md_tg_max() do M.set(tg, hz) end
@@ -310,6 +315,6 @@ function M.start(cfg)
 end
 
 -- The settings this module applies at once when they change (config.set)
-require("config").on_change("tuning", M.start)
+config.on_change("tuning", M.start)
 
 return M

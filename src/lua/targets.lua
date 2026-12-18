@@ -53,6 +53,14 @@
 local ffi = require "ffi"
 local native = require "native"
 local channels = require "channels"
+local config = require "config"
+local curves = require "curves"
+local perffile = require "perffile"
+local util = require "util"
+local voices = require "voices"
+local waves = require "waves"
+-- Fx and synth are required where used, as they require this module; patch
+-- too, as the boot does not load it.
 
 local floor = math.floor
 local M = {}
@@ -114,7 +122,7 @@ M.Controls = {
   sostenuto = switch(control(C.sostenuto)),
   hold = switch(control(C.hold)),
   detune = function(tg, v)      -- 0 is none; 1..127 is -99..99 cents
-    local detune = require("perffile").by_path.detune   -- (its range)
+    local detune = perffile.by_path.detune   -- (its range)
     S().param(tg, "detune", v == 0 and 0 or spread(v, 1, 127, detune.min, detune.max))
   end,
 }
@@ -147,7 +155,6 @@ end
 -- times scale), or nil. Every engine parameter of a TG (synth.params,
 -- core/tgparam.h) has one, in its own units; param is its id.
 local function curve_of(name, scale)
-  local curves = require "curves"
   local p = S().params[name]
   if p then return { id = curves.TargetTGParam, param = p.id, scale = scale or 1 } end
   local id = curves.Targets[name]
@@ -159,8 +166,8 @@ end
 local Kinds = {}
 
 function Kinds.setting(name)            -- a TG setting of the performance file
-  local row = require("perffile").by_path[name]
-  for _, r in ipairs(require("perffile").tg_schema) do
+  local row = perffile.by_path[name]
+  for _, r in ipairs(perffile.tg_schema) do
     if r == row then
       local numeric = row[2] == "number" or row[2] == "real"
       return { kind = "setting", row = row, per_tg = true, from_cc = from_cc(row),
@@ -183,7 +190,7 @@ local function curve_value(c, tg, applied)
   return v == v and v * c.scale or nil
 end
 function Kinds.engine(name)
-  local clamp = require("util").clamp
+  local clamp = util.clamp
   if name == "pitch_bend" then
     local c = curve_of(name, 1 / 8191)          -- (the engine's -8192..8191)
     return { kind = "engine", per_tg = true, min = -1, max = 1, curve = c,
@@ -231,7 +238,7 @@ function Kinds.control(name)            -- a performance control (0-127)
      from_cc = function(v) return v end,
      set = function(tg, v)
       if type(v) ~= "number" then return nil, name .. ": a control takes 0..127" end
-      fn(tg, require("util").clamp(v, 0, 127), channels.Omni, 0)
+      fn(tg, util.clamp(v, 0, 127), channels.Omni, 0)
       return true
      end }
 end
@@ -245,11 +252,11 @@ function Kinds.voice(name)              -- a parameter of the TG's voice
   -- choice may be set by its name too ("op1.mode=fixed", "op2.wave=W5")
   local patch = require "patch"
   local shift = patch.Shift[f.kind] or 0
-  local lo, hi = shift, require("voices").field_max(f) + shift
+  local lo, hi = shift, voices.field_max(f) + shift
   local function byte_of(v)
-    if type(v) == "number" then return require("util").clamp(floor(v + 0.5), lo, hi) - shift end
+    if type(v) == "number" then return util.clamp(floor(v + 0.5), lo, hi) - shift end
     if f.ext and f[1] == "wave" then
-      local w = require("waves").find(v)
+      local w = waves.find(v)
       return w and w.id
     end
     return patch.choice_byte(v, f.kind)
@@ -270,7 +277,6 @@ function Kinds.effect(name)             -- an effect's parameter
   if not param then return nil end
   local fx = require "fx"
   e, p = effect.name, param.name
-  local curves = require "curves"
   return { kind = "effect", effect = e, param = p, min = param.min, max = param.max,
      curve = { id = curves.TargetFX, arg = effect.id * 256 + param.id, scale = 1 },
      get = function() return fx.get(e, p) end,
@@ -283,7 +289,6 @@ function Kinds.effect(name)             -- an effect's parameter
 end
 
 function Kinds.config(name)             -- a setting (configschema.lua)
-  local config = require "config"
   local row = config.row(name)
   if not row then return nil end
   return { kind = "config", row = row, from_cc = from_cc(row),

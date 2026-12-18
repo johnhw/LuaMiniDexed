@@ -51,6 +51,12 @@
 
 local datafile = require "datafile"
 local targets = require "targets"
+local fault = require "fault"
+local native = require "native"
+local config = require "config"
+local sched = require "sched"
+local synth = require "synth"
+local log = require("util").logger("learn")
 
 local M = {}
 
@@ -116,7 +122,7 @@ end
 local function save()
   local ok, err = datafile.write(M.File, "-- MIDI learn (learn.lua): CCs and what they move\nreturn "
                .. datafile.serialize(M.list(), "") .. "\n")
-  if not ok then require("fault").warn("learn", M.File .. ": " .. tostring(err)) end
+  if not ok then fault.warn("learn", M.File .. ": " .. tostring(err)) end
 end
 
 function M.forget(ch, cc)
@@ -135,7 +141,7 @@ end
 
 -- The midi.cc map's entry for cc (any channel), as a name to show
 local function in_cc_map(cc)
-  local what = (require("config").get("midi.cc") or {})[cc]
+  local what = (config.get("midi.cc") or {})[cc]
   if type(what) == "table" then return "a button" end
   if type(what) == "string" then return (what:gsub("^action:", "")) end
   return nil
@@ -144,7 +150,7 @@ end
 -- A menu control (an action or a MIDI button in the midi.cc map): learn
 -- mode lets it through, so the menus still work from the controller
 local function menu_control(cc)
-  local what = (require("config").get("midi.cc") or {})[cc]
+  local what = (config.get("midi.cc") or {})[cc]
   return type(what) == "table" or (type(what) == "string" and what:match("^action:") ~= nil)
 end
 
@@ -196,7 +202,7 @@ function M.settle()
   local mode = detect(c.seen[chosen].values)
   local e, why = bind(c.target.path, c.target.name, mode)
   if not e then
-    print("learn: " .. why)
+    log.warn("%s", why)
     return
   end
   local previous = M.mapped(ch, cc)
@@ -205,7 +211,6 @@ function M.settle()
   if PedalControl[cc] then
     -- a pedal learnt: from now on it moves the parameter, so the TGs
     -- would never see it let go (their notes would hang): let go now
-    local native = require "native"
     local C = targets.Control
     for tg = 1, native.md_tg_count() do native.md_tg_control(tg, C[PedalControl[cc]], 0) end
   end
@@ -243,7 +248,7 @@ local function move(e, v)
   e.last = v
   e.move(v)
   e.left = position(e)
-  require("synth").parameter_changed()
+  synth.parameter_changed()   -- (synth requires this module)
 end
 
 -- The pedals that hold notes (sustain, sostenuto, hold): seen while
@@ -282,25 +287,25 @@ function M.start(cfg)
   if not text then return end
   local list, err = datafile.run(text, M.File, {})
   if type(list) ~= "table" then
-    require("fault").warn(M.File:match("[^/]*$"), err)
+    fault.warn(M.File:match("[^/]*$"), err)
     return
   end
   local Modes = { absolute = true, relative = true, offset = true }
   for _, x in ipairs(list) do
     if type(x) ~= "table" or type(x.channel) ~= "number" or type(x.cc) ~= "number"
        or type(x.path) ~= "string" then
-      require("fault").warn(M.File:match("[^/]*$"), "an entry is not { channel =, cc =, path = }")
+      fault.warn(M.File:match("[^/]*$"), "an entry is not { channel =, cc =, path = }")
     elseif x.channel % 1 ~= 0 or x.channel < 1 or x.channel > 16 or x.cc % 1 ~= 0 or x.cc < 0 or x.cc > 127 then
-      require("fault").warn(M.File:match("[^/]*$"), ("channel %s CC %s: not a channel (1-16) and a CC (0-127)"):format(x.channel, x.cc))
+      fault.warn(M.File:match("[^/]*$"), ("channel %s CC %s: not a channel (1-16) and a CC (0-127)"):format(x.channel, x.cc))
     else
       local mode = x.mode or "absolute"
       if not Modes[mode] then
-        require("fault").warn(M.File:match("[^/]*$"), ("CC %d: mode %q is not absolute, relative or offset"):format(x.cc, tostring(mode)))
+        fault.warn(M.File:match("[^/]*$"), ("CC %d: mode %q is not absolute, relative or offset"):format(x.cc, tostring(mode)))
         mode = "absolute"
       end
       local e, why = bind(x.path, tostring(x.name or x.path), mode)
       if e then map[x.channel * 128 + x.cc] = e
-      else require("fault").warn(M.File:match("[^/]*$"), why) end
+      else fault.warn(M.File:match("[^/]*$"), why) end
     end
   end
 end
@@ -309,6 +314,6 @@ function M.configure(cfg)
   M.pickup = cfg.midi.learn_pickup and true or false
 end
 
-require("config").on_change({ "midi.learn_pickup" }, M.configure)
+config.on_change({ "midi.learn_pickup" }, M.configure)
 
 return M

@@ -35,6 +35,8 @@
 
 local native = require "native"
 local sched = require "sched"
+local config = require "config"
+local log = require("util").logger("cpuguard")
 
 local M = {}
 
@@ -59,7 +61,7 @@ local cap               -- the cap applied (nil: none)
 local last = {}         -- the last look's readings
 
 local function maxnotes()
-  return require("config").platform.MaxNotes
+  return config.platform.MaxNotes
 end
 
 -- The most voices a TG plays (its polyphony, capped)
@@ -112,12 +114,12 @@ local function apply(why)
   local s = last
   if want then
     native.md_voices(want)
-    print(("cpuguard: %s (%d C, %d MHz): at most %d notes per TG, not %d")
-      :format(why, s.temperature or 0, s.clock or 0, want, full))
+    log.warn("%s (%d C, %d MHz): at most %d notes per TG, not %d",
+      why, s.temperature or 0, s.clock or 0, want, full)
   else
     native.md_voices(maxnotes())
-    print(("cpuguard: %s (%d C, %d MHz): %d notes per TG again")
-      :format(why, s.temperature or 0, s.clock or 0, largest()))
+    log("%s (%d C, %d MHz): %d notes per TG again",
+      why, s.temperature or 0, s.clock or 0, largest())
   end
   cap = want
 end
@@ -185,7 +187,7 @@ end
 -- Sets it going without the timer (start; tests then call step)
 function M.begin(cfg)
   M.stop()
-  local _, us = require("config").audio_chunk(cfg)
+  local _, us = config.audio_chunk(cfg)
   budget = us
   full, heat, easy = largest(), 0, 0
   native.md_audio_chunk_max(2)               -- the window starts now
@@ -214,6 +216,6 @@ function M.configure(cfg)
 end
 
 -- The settings this module applies at once when they change (config.set)
-require("config").on_change("engine.cpu_guard", M.configure)
+config.on_change("engine.cpu_guard", M.configure)
 
 return M

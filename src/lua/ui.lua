@@ -23,6 +23,7 @@ local actions = require "actions"
 local config = require "config"
 local channels = require "channels"
 local sched = require "sched"
+local fault = require "fault"
 
 local M = {}
 
@@ -54,7 +55,7 @@ end
 local function run(action, steps)
   local ok, missing = actions.run(action, steps)
   if not ok then
-    require("fault").warn("controls", "no action " .. tostring(missing))
+    fault.warn("controls", "no action " .. tostring(missing))
   end
 end
 
@@ -69,7 +70,7 @@ function M.configure(cfg)
   list, by_pin, by_cc, encoders = {}, {}, {}, {}
   local timeouts = { double = controls.double_click, long = controls.long_press }
   if timeouts.long < timeouts.double then
-    require("fault").warn("minidexed.lua", ("controls.long_press (%d) should not be shorter than controls.double_click (%d)")
+    fault.warn("minidexed.lua", ("controls.long_press (%d) should not be shorter than controls.double_click (%d)")
       :format(timeouts.long, timeouts.double))
     timeouts.long = timeouts.double
   end
@@ -109,7 +110,7 @@ function M.configure(cfg)
             press = e.press, release = e.release },
         }
       else
-        require("fault").warn("minidexed.lua", ("controls.encoders[%d] cannot be used"):format(i))
+        fault.warn("minidexed.lua", ("controls.encoders[%d] cannot be used"):format(i))
       end
     else
       native.md_control_encoder(i - 1, 0, 0, 4)

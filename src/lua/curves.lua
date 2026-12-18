@@ -47,6 +47,7 @@
 local ffi = require "ffi"
 local hooks = require "hooks"
 local native = require "native"
+-- Targets is required where used: it requires this module.
 
 local M = {}
 

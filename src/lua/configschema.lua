@@ -12,6 +12,8 @@
 -- tools/schema.json and src/config/minidexed.lua. An effect parameter is
 -- added in C++'s table; export-schema.sh regenerates fxparams.lua.
 
+local fxparams = require "fxparams"
+
 local M = {}
 
 -- The sections, in the order of src/config/minidexed.lua: { name, comment }
@@ -277,7 +279,7 @@ M.schema = {
 -- the engine's rows; a choice "off,on" is a bool.
 do
   local rows = {}
-  for _, e in ipairs(require "fxparams") do
+  for _, e in ipairs(fxparams) do
     for _, p in ipairs(e.params) do
       local path = e.section .. "." .. p.name
       local row

@@ -26,6 +26,13 @@ local sched = require "sched"           -- (its clock)
 local bit = require "bit"
 
 local S = require "synth"
+local fx = require "fx"
+local midi = require "midi"
+local perffile = require "perffile"
+local ui = require "ui"
+local waves = require "waves"
+local actions = require "actions"
+local display = require "display"
 local M = {}
 
 local PendingUpdate, PendingParameter = S.Redraw, S.RedrawParameter
@@ -38,7 +45,7 @@ local StepDown, StepUp, PressAndStepDown, PressAndStepUp = "down", "up", "press_
 local PgmUp, PgmDown, BankUp, BankDown = "program_up", "program_down", "bank_up", "bank_down"
 local TGUp, TGDown = "tg_up", "tg_down"
 M.Events = { [Update] = Update, [UpdateParameter] = UpdateParameter }
-for _, e in ipairs(require("actions").MenuEvents) do M.Events[e] = e end
+for _, e in ipairs(actions.MenuEvents) do M.Events[e] = e end
 
 local channels = require "channels"
 local Disabled = channels.Disabled
@@ -49,6 +56,11 @@ M.ProblemTime = 6000                    -- ms the boot's problems message stays 
 
 -- The menus' data (menu/layout.lua: a card's SD:/lua/menu/layout.lua replaces it)
 local D = require "menu.layout"
+local config = require "config"
+local fault = require "fault"
+local log = require("util").logger("menu")
+local events = require "events"
+local response = require "response"
 local F = D.Format
 local MaxVoiceBank, VoicesPerBank = D.MaxVoiceBank, D.VoicesPerBank
 M.Format = D.Format
@@ -70,8 +82,8 @@ local function voice_name(tg) return S.voice_name(tg) end
 
 -- Writes the screen; in learn mode a parameter's screen says "Learn" on
 -- line 1, where its menu's name goes (learn.lua: moving a control learns it)
-local write = require("display").write
-local function display(menu, ...)
+local write = display.write
+local function screen(menu, ...)
   if learn.mode() and learn.listening() then menu = "Learn" end
   return write(menu, ...)
 end
@@ -113,10 +125,9 @@ local function tg_set(tg, name, v)
   flush()
 end
 
-local config = require "config"
 local function setting_set(path, v)
   local ok, err = config.set(path, v)
-  if not ok then print("menu: " .. err) end
+  if not ok then log.warn("%s", err) end
   flush()
 end
 
@@ -275,7 +286,7 @@ function H.menu(event)
     local wrap = s.current.wrap
     local it = at(s.current, s.selection)
     -- an item may show more on line 1 while it is chosen (detail())
-    display(item_name(), it.detail and it.detail() or "", it.name,
+    screen(item_name(), it.detail and it.detail() or "", it.name,
       s.selection > 1 or wrap,
       at(s.current, s.selection + 1) ~= nil or wrap)
   else
@@ -292,7 +303,7 @@ function H.setting(event)
   local value = edit(event, p, D.to_number(p, config.get(path)),
     function(v) setting_set(path, D.from_number(p, v)) end)
   if not value then return end
-  display(parent_name(), item_name(),
+  screen(parent_name(), item_name(),
     format_value(M.SettingParameters, path, D.to_number(p, config.get(path))),
     value > p.min, value < p.max)
 end
@@ -320,7 +331,7 @@ function M.value_item(spec)
   return { name = spec.name, handler = function(event)
     if not edit(event, p, spec.get(), set) then return end
     local value = spec.get()
-    display(parent_name(), item_name(), format(value), value > p.min, value < p.max)
+    screen(parent_name(), item_name(), format(value), value > p.min, value < p.max)
   end }
 end
 
@@ -339,7 +350,7 @@ function M.command_item(spec)
     elseif event ~= Update and event ~= UpdateParameter then
       return
     end
-    display(parent_name(), item_name(), format(), false, false)
+    screen(parent_name(), item_name(), format(), false, false)
   end }
 end
 
@@ -353,10 +364,10 @@ function H.voice_bank(event)
   local p = { min = 1, max = MaxVoiceBank, next = S.bank_next }
   local value = edit(event, p, S.get(tg, "bank"), function(v)
     tg_set(tg, "bank", v)
-    require("midi").send_program(tg)
+    midi.send_program(tg)
   end, tg_shortcut)
   if not value then return end
-  display("TG" .. tg, item_name(),
+  screen("TG" .. tg, item_name(),
     value .. "=" .. S.bank_name(value),
     value > 1, value < MaxVoiceBank)
 end
@@ -403,7 +414,7 @@ function H.program(event)
   local tg = this_tg()
   local p = { min = 1, max = VoicesPerBank, next = function(_, up) return step_program_skip(tg, up) end }
   local value = edit(event, p, S.get(tg, "voice"),
-    function() require("midi").send_program(tg) end, tg_shortcut)
+    function() midi.send_program(tg) end, tg_shortcut)
   if not value then return end
 
   if D.EmptyVoices[voice_name(tg)] then
@@ -415,7 +426,7 @@ function H.program(event)
   local label = "TG" .. tg
   local pad = 0
   if columns > #left + #label then pad = columns - (#left + #label) end
-  display(left .. string.rep(" ", pad) .. label, "", voice_name(tg),
+  screen(left .. string.rep(" ", pad) .. label, "", voice_name(tg),
     value > 1, value <= VoicesPerBank)  -- (as before: up crosses into the next bank)
 end
 
@@ -425,7 +436,7 @@ local function tg_parameter(event, tg, param)
   local value = edit(event, p, D.to_number(p, S.get(tg, param)),
     function(v) tg_set(tg, param, D.from_number(p, v)) end, tg_shortcut)
   if not value then return end
-  display("TG" .. tg, item_name(),
+  screen("TG" .. tg, item_name(),
     format_value(M.TGParameters, param, D.to_number(p, S.get(tg, param))),
     value > p.min, value < p.max)
 end
@@ -485,7 +496,6 @@ function M.fx_step(param, v, up)
 end
 
 local function fx_item(effect, param)
-  local fx = require "fx"
   local e, pn = effect.name, param.name
   return { name = fx_label(pn), handler = function(event)
     learn.target { path = e .. "." .. pn, name = fx_label(e) .. " " .. fx_label(pn) }
@@ -497,14 +507,13 @@ local function fx_item(effect, param)
       return
     end
     v = fx.get(e, pn)
-    display(parent_name(), item_name(), M.fx_text(param, v), v > param.min, v < param.max)
+    screen(parent_name(), item_name(), M.fx_text(param, v), v > param.min, v < param.max)
   end }
 end
 
 -- An effect's menu: its parameters, then the effects whose settings are
 -- in its section (reverb: Dattorro's)
 local function fx_menu(effect)
-  local fx = require "fx"
   local menu = {}
   for _, param in ipairs(effect.params) do menu[#menu + 1] = fx_item(effect, param) end
   for _, other in ipairs(fx.effects) do
@@ -529,14 +538,13 @@ function H.voice(event)
     function(v) S.voice_set(tg, param, v) end, tg_shortcut)
   if not value then return end
 
-  display("TG" .. tg, item_name(), format_value(M.VoiceParameters, param, value),
+  screen("TG" .. tg, item_name(), format_value(M.VoiceParameters, param, value),
     value > p.min, value < p.max)
 end
 
 -- The wave (stepping through waves.List), and its parameters p1 and p2
 -- (named, and held to the range, as the operator's wave has them)
 local function op_wave_param(tg, op, param)
-  local waves = require "waves"
   local p = M.OPParameters[param]
   if param == "wave" then
     local w = waves.find(S.voice_get(tg, ("op%d.wave"):format(op)))
@@ -572,7 +580,7 @@ function H.op(event)
   local text = format_value(M.OPParameters, param, value, op_getter(tg, op))
   value = step_at or value
 
-  display("OP" .. op, name, text, value > p.min, value < p.max)
+  screen("OP" .. op, name, text, value > p.min, value < p.max)
 end
 
 -- Overwrite ("overwrite") or save as the default ("default"): at once, showing the
@@ -582,15 +590,15 @@ function H.save(event)
   if event ~= Update then return end
   if s.parameter == "export" then
     local path = perfs.export_current() -- (a failed write is logged)
-    display(item_name(), "Exported", path:match("[^/]*$"), false, false)
+    screen(item_name(), "Exported", path:match("[^/]*$"), false, false)
     start_timer(function() handle(Back) end)
     return
   end
 
   local default = s.parameter == "default"
-  local name = default and require("perffile").DefaultName or perfs.name(perfs.current())
+  local name = default and perffile.DefaultName or perfs.name(perfs.current())
   local ok = perfs.save_as(default)
-  display(item_name(), ok and "Saved" or "Error", name, false, false)
+  screen(item_name(), ok and "Saved" or "Error", name, false, false)
   start_timer(function() handle(Back) end)
 end
 
@@ -679,7 +687,7 @@ local function perf_confirm_delete(event, value)
       s.selected_perf = 1
       s.confirm_delete = false
       local ok = perfs.delete(value)
-      display("", "Delete", ok and "Completed" or "Error", false, false)
+      screen("", "Delete", ok and "Completed" or "Error", false, false)
       s.splash = true
       start_timer(function()
         s.splash = false
@@ -695,14 +703,14 @@ end
 
 local function perf_show(value)
   if s.delete_mode then
-    display("", "Delete?", s.confirm_delete and "Yes" or "No", false, false)
+    screen("", "Delete?", s.confirm_delete and "Yes" or "No", false, false)
     return
   end
   local label = pad3(perfs.bank()) .. ":" .. pad3(value)
   if select_to_load() and value == perfs.current() and perfs.bank() == perfs.loaded_bank() then
     label = label .. " [L]"
   end
-  display(item_name(), label, perfs.name(value), true, true)
+  screen(item_name(), label, perfs.name(value), true, true)
 end
 
 function H.performance(event)
@@ -753,20 +761,20 @@ function H.perf_bank(event)
   if to_load and value == perfs.chosen_bank() then
     label = label .. " [L]"
   end
-  display(item_name(), label, perfs.bank_name(value), true, true)
+  screen(item_name(), label, perfs.bank_name(value), true, true)
 end
 
 function H.master_volume(event)
   local p = { min = 0, max = 127, step = S.VolumeStep }
   if not edit(event, p, S.master_volume(), S.set_master_volume) then return end
-  display("Master Volume", "", F.volume(S.master_volume()), true, true)
+  screen("Master Volume", "", F.volume(S.master_volume()), true, true)
 end
 
 -- A short message, then the screen as it was (after ms, default
 -- M.MessageTime). A timed screen's follow-up waiting (a splash's end, the
 -- Back after a save) runs after it, not instead.
 function M.message(menu, param, value, ms)
-  display(menu, param, value, false, false)
+  screen(menu, param, value, false, false)
   local after = s.timer and s.timer.fn
   start_timer(after or function() handle(Update) end, ms)
 end
@@ -774,7 +782,6 @@ end
 -- If there were problems (fault.problems): how many, and the first (often
 -- the cause of the rest), for M.ProblemTime. main.lua's boot shows them
 -- once the start-up performance plays; the menu's Problems lists them.
-local fault = require "fault"
 function M.show_problems()
   local first = fault.problems[1]
   if not first then return end
@@ -810,7 +817,7 @@ end
 -- Text entry, note limits, unison: modules of their own (lua/menu/)
 do
   local E = {
-    s = s, S = S, F = F, display = display, item_name = item_name,
+    s = s, S = S, F = F, display = screen, item_name = item_name,
     tg = this_tg, tg_shortcut = tg_shortcut, edit = edit,
     start_timer = start_timer, voice_name = voice_name,
     handle = function(event) return handle(event) end,
@@ -839,15 +846,13 @@ local function list_edit(event, header, names, get, set, label)
     return
   end
   local i, value = find()
-  display(header, item_name(), label(i, value), i > 1, i < #names)
+  screen(header, item_name(), label(i, value), i > 1, i < #names)
 end
 
 -- The MIDI inputs the TG plays from (midi.tg_device): Any, or one device;
 -- a list set otherwise (a file, a script) shows as it is until stepped off
-local events = require "events"
 function H.device(event)
   local tg = this_tg()
-  local midi = require "midi"
   local names = { "" }
   for _, name in ipairs(events.devices()) do
     if name ~= "ui" then names[#names + 1] = name end
@@ -859,7 +864,6 @@ end
 
 -- A response (lua/response.lua): param is its source (response.Sources). Steps through response.Shapes; a table (from a file,
 -- a script) shows as "Custom" until stepped off.
-local response = require "response"
 function H.response(event)
   local tg = this_tg()
   local source = s.parameter
@@ -895,7 +899,7 @@ function H.tg_delay(event)
     return
   end
   local h = now()
-  display("TG" .. tg, item_name(), delay_text(h), h > 0, h < p.max)
+  screen("TG" .. tg, item_name(), delay_text(h), h > 0, h < p.max)
 end
 
 -- All TGs at once: the value shown is TG1's
@@ -907,7 +911,7 @@ function H.all(event)
   end)
   flush()
   if not value then return end
-  display("All TGs", item_name(),
+  screen("All TGs", item_name(),
     format_value(M.TGParameters, param, D.to_number(p, S.get(1, param))),
     value > p.min, value < p.max)
 end
@@ -927,11 +931,11 @@ function H.all_voice(event)
       S.set(t, "voice", S.get(1, "voice"))
     end
     flush()
-    require("midi").send_program(1)
+    midi.send_program(1)
   end) then return end
   local bank, voice = S.get(1, "bank"), S.get(1, "voice")
   local text = s.parameter == "voice" and voice_name(1) or S.bank_name(bank)
-  display("All TGs", pad3(bank) .. ":" .. pad3(voice), text, true, true)
+  screen("All TGs", pad3(bank) .. ":" .. pad3(voice), text, true, true)
 end
 
 -- Store the TG's voice: Down/Up choose the voice, the shortcuts the bank,
@@ -947,9 +951,9 @@ function H.store(event)
     s.store_bank = S.bank_next(s.store_bank, event == PressAndStepUp)
   elseif event == Select then
     local ok, err = S.store_voice(tg, s.store_bank, s.store_voice)
-    if not ok then print("menu: store: " .. tostring(err)) end
+    if not ok then log.warn("store: %s", tostring(err)) end
     flush()                     -- the redraw it asks for, before the message
-    display("TG" .. tg, ok and "Stored" or "Error",
+    screen("TG" .. tg, ok and "Stored" or "Error",
       pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " " .. voice_name(tg),
       false, false)
     start_timer(function() handle(Back) end)
@@ -957,7 +961,7 @@ function H.store(event)
   elseif event ~= UpdateParameter then
     return
   end
-  display("TG" .. tg, item_name(),
+  screen("TG" .. tg, item_name(),
     pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " "
       .. S.bank_voice_name(s.store_bank, s.store_voice),
     s.store_voice > 1, s.store_voice < VoicesPerBank)
@@ -1000,20 +1004,19 @@ function H.randomize(event)
       randomize_voice(this_tg())
     end
     flush()                     -- the redraw it asks for, before the message
-    display(label, item_name(), all and "Done" or voice_name(this_tg()), false, false)
+    screen(label, item_name(), all and "Done" or voice_name(this_tg()), false, false)
     start_timer(function() handle(Back) end)
     return
   else
     return
   end
-  display(label, item_name(), "Select: random", false, false)
+  screen(label, item_name(), "Select: random", false, false)
 end
 
 -- A MIDI thru route's input ("1.from") or output ("1.to"): off, a MIDI
 -- device registered so far (events.devices: those plugged in since boot),
 -- or the one the route has; a PC keyboard (ukbd) is not an output
 function H.thru(event)
-  local midi = require "midi"
   local r, side = s.parameter:match("^(%d+)%.(%a+)$")
   r = tonumber(r)
   local which = side == "from" and 1 or 2
@@ -1046,7 +1049,7 @@ function H.thru(event)
     return
   end
   local shown = (half and half[which]) or midi.thru[r][which]
-  display(parent_name(), item_name(), shown == "" and "Off" or shown, true, true)
+  screen(parent_name(), item_name(), shown == "" and "Off" or shown, true, true)
 end
 
 -- MIDI learn (learn.lua), by s.parameter:
@@ -1067,7 +1070,7 @@ function H.learn(event)
     elseif event ~= Update and event ~= UpdateParameter then
       return
     end
-    display(parent_name(), item_name(), learn.mode() and "On" or "Off", learn.mode(), not learn.mode())
+    screen(parent_name(), item_name(), learn.mode() and "On" or "Off", learn.mode(), not learn.mode())
     return
   end
   if what == "list" then
@@ -1085,19 +1088,19 @@ function H.learn(event)
       return
     end
     if #list == 0 then
-      display(parent_name(), item_name(), "None", false, false)
+      screen(parent_name(), item_name(), "None", false, false)
       return
     end
     learn_index = math.max(1, math.min(#list, learn_index))
     local e = list[learn_index]
     local cc = ("CC%d ch%d"):format(e.cc, e.channel)
-    display(cc, e.mode and "rel" or "", e.name, learn_index > 1, learn_index < #list)
+    screen(cc, e.mode and "rel" or "", e.name, learn_index > 1, learn_index < #list)
     return
   end
   if event == Select then
     if what == "forget" then
       learn.forget()
-      display(parent_name(), item_name(), "Done", false, false)
+      screen(parent_name(), item_name(), "Done", false, false)
       start_timer(function() handle(Back) end)
       return
     end
@@ -1106,16 +1109,16 @@ function H.learn(event)
     return
   end
   if what == "forget" then
-    display(parent_name(), item_name(), learn.count() .. " learnt", false, false)
+    screen(parent_name(), item_name(), learn.count() .. " learnt", false, false)
     return
   end
   local t = learn.current()
   if not t then
-    display(parent_name(), item_name(), "Edit one first", false, false)
+    screen(parent_name(), item_name(), "Edit one first", false, false)
   elseif learn.armed() then
-    display("", "Move a control", t.name, false, false)
+    screen("", "Move a control", t.name, false, false)
   else
-    display(item_name(), "Select:", t.name, false, false)
+    screen(item_name(), "Select:", t.name, false, false)
   end
 end
 
@@ -1149,23 +1152,23 @@ function H.problems(event)
   elseif event == StepDown then
     problem_page = problem_page - 1
   elseif event == Select then
-    require("actions").run("save_log")
+    actions.run("save_log")
     return
   elseif event ~= Update and event ~= UpdateParameter then
     return
   end
   if #list == 0 then
-    display(parent_name(), item_name(), "None", false, false)
+    screen(parent_name(), item_name(), "None", false, false)
     return
   end
-  local width = math.max(require("display").get_columns() - 2, 1)       -- (the arrows)
+  local width = math.max(display.get_columns() - 2, 1)       -- (the arrows)
   local all = {}
   for i, p in ipairs(list) do
     for _, text in ipairs(pages(p.text, width)) do all[#all + 1] = { i, p.where, text } end
   end
   problem_page = math.max(1, math.min(#all, problem_page))
   local page = all[problem_page]
-  display(("%d/%d"):format(page[1], #list), page[2], page[3], problem_page > 1, problem_page < #all)
+  screen(("%d/%d"):format(page[1], #list), page[2], page[3], problem_page > 1, problem_page < #all)
 end
 
 ---------------------------------------------------------------------------
@@ -1191,7 +1194,7 @@ local function pgm_up_down(event)
     local tg = current_tg()
     if tg <= s.tgs then
       step_program_skip(tg, event == PgmUp)
-      require("midi").send_program(tg)
+      midi.send_program(tg)
     end
   end
 end
@@ -1206,7 +1209,7 @@ local function bank_up_down(event)
     if tg <= s.tgs then
       local bank = S.get(tg, "bank")
       tg_set(tg, "bank", S.bank_next(bank, event == BankUp))
-      require("midi").send_program(tg)
+      midi.send_program(tg)
     end
   end
 end
@@ -1406,7 +1409,7 @@ end
 
 -- The display settings the menus read (again when they change: config.set)
 function M.configure(cfg)
-  require("display").Activity = cfg.display.midi_activity
+  display.Activity = cfg.display.midi_activity
   S.on_voice_edit = cfg.display.show_midi_edits and show_voice_edit or nil
 end
 
@@ -1428,7 +1431,7 @@ function M.start(cfg)
     M.message("", "Several moved", "Move just one")
   end
   M.reset(cfg)
-  require("ui").set_menus(M)
+  ui.set_menus(M)
   handle(Update)
   -- A script added or removed a menu.build hook: build the menus again
   -- (back at the main menu)
@@ -1439,6 +1442,6 @@ function M.start(cfg)
 end
 
 -- The settings this module applies at once when they change (config.set)
-require("config").on_change({ "display.midi_activity", "display.show_midi_edits" }, M.configure)
+config.on_change({ "display.midi_activity", "display.show_midi_edits" }, M.configure)
 
 return M

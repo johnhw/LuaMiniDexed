@@ -73,6 +73,10 @@
 local ffi = require "ffi"
 local bit = require "bit"
 local voices = require "voices"
+local log = require("util").logger("patch")
+local datafile = require "datafile"
+-- Native, synth and waves are required where used, as the host tools load
+-- this module; tx81z too, as the boot does not load it.
 
 local band, lshift = bit.band, bit.lshift
 
@@ -210,7 +214,7 @@ function M.op_ext_from_table(o, p, what, strict)
       p[voices.ExtWave] = w.id
     elseif not unknown_waves[o.wave] then
       unknown_waves[o.wave] = true
-      print(("patch: %swave: no wave %s: the sine"):format(what, tostring(o.wave)))
+      log.warn("%swave: no wave %s: the sine", what, tostring(o.wave))
     end
   end
   local params = {}
@@ -471,7 +475,6 @@ end
 ---------------------------------------------------------------------------
 -- A voice as compact source (patch.text)
 
-local datafile = require "datafile"
 
 -- The order fields are written in; those not listed come after the head,
 -- sorted (a wave's own parameters), then the tail

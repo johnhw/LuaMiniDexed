@@ -109,6 +109,9 @@ local bit = require "bit"
 local lfs = require "lfs"
 local hooks = require "hooks"
 local datafile = require "datafile"
+local fault = require "fault"
+-- Midi and performance are required where used, as they require this
+-- module; perfjson too, as the boot does not load it.
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 
@@ -131,9 +134,10 @@ M.loaded = loaded
 M.errors = {}                   -- name -> the last error loading it or since
 
 local native = require "native"
+local util = require "util"
 local function clock() return tonumber(native.md_clock_us()) end
 
-local log = require("util").logger("scripts")
+local log = util.logger("scripts")
 
 -- A module that a script (or its handler) loads first is MiniDexed's, not
 -- the script's: what the module registers as it loads (config.on_change,
@@ -186,7 +190,7 @@ function M.unload(name)
   if s.exports and type(s.exports.unload) == "function" then
     local ok, err = xpcall(s.exports.unload, debug.traceback)
     if not ok then
-      require("fault").signal("script " .. name, "unload failed: " .. tostring(err))
+      fault.signal("script " .. name, "unload failed: " .. tostring(err))
       log.error("%s: unload failed: %s", name, tostring(err))
     end
   end
@@ -227,7 +231,7 @@ end
 
 local function failure(name, err)
   M.errors[name] = tostring(err)
-  require("fault").signal("script " .. name, err)
+  fault.signal("script " .. name, err)
 end
 
 -- Loads a replaced script (s: { name, source, from }) back
@@ -676,7 +680,7 @@ function M.sysex(device, data, n, cable)
   end
   if command == Reboot and n == 6 and data[5] == 0xF7 then
     log("reboot (SysEx)")
-    require("native").md_reboot()
+    native.md_reboot()
     return
   end
   if data[n - 1] ~= 0xF7 then
@@ -729,7 +733,7 @@ function M.reset()
   local count = M.boot_loads and M.load_all() or 0
   log("reset: the scripts as at boot (%d loaded)", count)
   -- the performance's own (its load_scripts), and its data for them
-  require("fault").call("performance scripts", require("performance").scripts_again)
+  fault.call("performance scripts", require("performance").scripts_again)
 end
 
 return M

@@ -20,6 +20,8 @@
 
 local ffi = require "ffi"
 local bit = require "bit"
+local actions = require "actions"
+-- Actions is required where used: it requires this module.
 
 local M = {}
 
@@ -105,7 +107,7 @@ function M.new(emit)
         local action = bit.band(report[0], Shift) ~= 0
                  and M.ShiftActions[code] or M.Actions[code]
         if action then
-          require("actions").run(action)
+          actions.run(action)
         else
           note(0x90, code, M.Velocity)
         end

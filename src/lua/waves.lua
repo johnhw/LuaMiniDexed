@@ -19,6 +19,10 @@
 -- (ids 64-127); they go when the script does. An id the engine does not
 -- know, or a table wave whose table cannot be made, plays a sine.
 
+local log = require("util").logger("waves")
+-- Hooks, native and voices are required where used: the host tools load
+-- this module.
+
 local M = {}
 
 M.MaxHarmonics = 16             -- (more only alias: the 16th of C6 is 16.7 kHz)
@@ -217,7 +221,7 @@ function M.assign(tg, op, ext)
   native.md_op_table(tg, op, slot or -1)
   if not slot and not warned[err] then
     warned[err] = true
-    print(("waves: TG%d OP%d plays a sine: %s"):format(tg, op, err))
+    log.warn("TG%d OP%d plays a sine: %s", tg, op, err)
   end
 end
 

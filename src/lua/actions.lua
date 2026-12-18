@@ -61,12 +61,22 @@
 --                                as lua/fx.lua names it
 
 local native = require "native"
+local logging = require "logging"
+local tuning = require "tuning"
+local util = require "util"
+local hooks = require "hooks"
+local synth = require "synth"
+local fault = require "fault"
+local learn = require "learn"
+local performance = require "performance"
+local targets = require "targets"
+-- Checkpoint is required where used, as the boot does not load it; menu,
+-- midi and ui too, as they require this module.
 
 local M = {}
 
 local list = {}                 -- name -> { fn, owner }
 
-local function S() return require "synth" end   -- (synth.lua requires this module, via midi.lua)
 
 -- A control that names something that is not there (a problem: the menu's
 -- Problems, fault.lua)
@@ -87,13 +97,13 @@ local builtin                   -- name -> fn (below)
 
 -- owner: default the script that makes it (hooks.owner_now)
 function M.register(name, fn, owner)
-  owner = owner or require("hooks").owner_now()
+  owner = owner or hooks.owner_now()
   list[name] = fn and { fn = fn, owner = owner, replaced = list[name] } or nil
 end
 
 -- A script's actions (scripts.unload): what each replaced is back
 function M.release(owner)
-  for name, a in pairs(list) do list[name] = require("util").unstack(a, owner) end
+  for name, a in pairs(list) do list[name] = util.unstack(a, owner) end
 end
 
 function M.list()
@@ -123,13 +133,11 @@ end
 -- The built-in actions
 
 local function volume(delta)
-  local synth = require "synth"
   synth.set_master_volume(synth.master_volume() + delta)
   synth.parameter_changed()     -- (the Master Volume screen's value)
 end
 
 local function tune(cents)
-  local tuning = require "tuning"
   tuning.set_offset(tuning.offset() + cents)
 end
 
@@ -166,7 +174,7 @@ local function set_value(_, steps, arg)
 end
 
 function M.set(path, value, step)
-  local t, why = require("targets").find(path)  -- (targets.lua: the names)
+  local t, why = targets.find(path)  -- (targets.lua: the names)
   if not t then return nil, why end
   if value ~= value or (step and step ~= step) then return nil, path .. ": NaN is not a value" end
   -- the TGs: "tgN.path" one, "all.path" or "path" every one; one call
@@ -192,18 +200,16 @@ function M.set(path, value, step)
       return nil, err or t.name .. ": a number, set with ="
     end
   end
-  require("synth").parameter_changed()
+  synth.parameter_changed()
   return true
 end
 
 local function select_performance(n)
-  local performance = require "performance"
   if n and performance.valid(n) then performance.select(n)
   else warn(("perf: %s is not a performance of the bank"):format(tostring(n))) end
 end
 
 local function select_bank(n)
-  local performance = require "performance"
   if n and performance.bank_valid(n) then
     performance.bank_select(n)
     performance.first()
@@ -214,17 +220,16 @@ end
 
 
 builtin = {
-  mute = function() S().mute(not S().muted()) end,
-  mute_on = function() S().mute(true) end,
-  mute_off = function() S().mute(false) end,
-  volume_up = function(a) volume(a or require("synth").VolumeStep) end,
-  volume_down = function(a) volume(-(a or require("synth").VolumeStep)) end,
+  mute = function() synth.mute(not synth.muted()) end,
+  mute_on = function() synth.mute(true) end,
+  mute_off = function() synth.mute(false) end,
+  volume_up = function(a) volume(a or synth.VolumeStep) end,
+  volume_down = function(a) volume(-(a or synth.VolumeStep)) end,
   volume = function(a, steps) volume((steps or 1) * (a or 1)) end,
   tune_up = function(a) tune(a or 1) end,
   tune_down = function(a) tune(-(a or 1)) end,
   tune = function(a, steps) tune((steps or 1) * (a or 1)) end,
   tune_reset = function()
-    local tuning = require "tuning"
     tuning.set_offset(tuning.base_offset())
   end,
   panic = function() require("midi").panic() end,
@@ -249,20 +254,17 @@ builtin = {
     if not ok then warn("checkpoint: " .. tostring(err)) end
   end,
   learn = function()
-    local learn = require "learn"
     local t = learn.current()
     if not t then return end
     learn.arm()
     require("menu").message("", "Move a control", t.name)
   end,
   learn_mode = function()
-    local learn = require "learn"
     learn.set_mode(not learn.mode())
     require("menu").message("MIDI", "Learn Mode", learn.mode() and "On" or "Off")
   end,
   save_log = function()         -- (a sector a main-loop pass: a card write can be slow)
-    local logging = require "logging"
-    require("performance").write_file(logging.File, logging.recent(), function(ok)
+    performance.write_file(logging.File, logging.recent(), function(ok)
       require("menu").message("Log", ok and "Saved" or "Not saved", logging.File:match("[^/]*$"))
     end)
   end,
@@ -270,6 +272,6 @@ builtin = {
 for _, event in ipairs(M.MenuEvents) do builtin[event] = menu(event) end
 for name, fn in pairs(builtin) do list[name] = { fn = fn } end
 
-require("hooks").on_release("actions", M.release)       -- (scripts.unload)
+hooks.on_release("actions", M.release)       -- (scripts.unload)
 
 return M

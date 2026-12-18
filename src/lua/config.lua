@@ -47,6 +47,7 @@
 -- versions.
 
 local datafile = require "datafile"
+-- Fault is required where used: the host tools load this module.
 
 local M = {}
 
@@ -79,6 +80,8 @@ local copy, same, lookup, set = util.copy, util.same, util.lookup, util.put
 -- The kinds shared with the performance files (kinds.lua): checks and
 -- descriptions; the settings' own kinds are added below
 local kinds = require "kinds"
+local buttons = require "buttons"
+local hooks = require "hooks"
 local whole = kinds.whole
 
 local function ip(v)
@@ -143,7 +146,7 @@ local FieldKinds = {
   resolution = { function(a) return type(a) == "string" and M.EncoderResolutions[a:lower()] ~= nil end,
            "resolution" },
 }
-local Triggers = require("buttons").Triggers
+local Triggers = buttons.Triggers
 M.ButtonFields = { { "pin", "pin", need = "always" } }
 M.EncoderFields = {
   { "clock", "pin", need = "always" }, { "data", "pin", need = "always" },
@@ -667,7 +670,7 @@ function M.load(path, platform)
     if err then
       warn(path, "cannot be used: " .. err)
     else
-      print(("config: no %s, using the defaults"):format(path))
+      log("no %s, using the defaults", path)
       local ini = path:gsub("%.lua$", ".ini")
       local f = ini ~= path and io.open(ini, "rb")
       if f then
@@ -679,7 +682,7 @@ function M.load(path, platform)
       root = run(M.LastGood, platform)
       if root then
         used = M.LastGood
-        print(("config: using %s"):format(M.LastGood))
+        log.warn("using %s", M.LastGood)
       end
     end
   elseif system then
@@ -735,7 +738,6 @@ local function schema_row(path)
 end
 M.row = schema_row              -- a setting's schema row, by path (nil: none)
 
-local hooks = require "hooks"
 local handlers = {}             -- { paths, fn, owner }
 
 function M.on_change(paths, fn)

@@ -46,6 +46,7 @@ local hooks = require "hooks"
 local scripts = require "scripts"
 local tempo = require "tempo"
 local datafile = require "datafile"
+local menu = require "menu"
 
 local M = {}
 
@@ -57,6 +58,7 @@ M.Lead = 1 / 32
 M.pending = {}
 
 local log = require("util").logger("live")
+local config = require "config"
 
 local Ops = { [string.byte("w")] = "write", [string.byte("d")] = "delete" }
 local PathSize = 256
@@ -70,7 +72,7 @@ M.normal = normal
 
 local function show(name, text)
   if not M.Show then return end
-  pcall(function() require("menu").message(name, "Script", text) end)
+  pcall(function() menu.message(name, "Script", text) end)
 end
 
 -- The script a path names, if it is one of scripts.Dir's
@@ -191,6 +193,6 @@ function M.configure(cfg)
   M.enabled = cfg.lua.live_reload
   M.Sync = cfg.lua.live_sync
 end
-require("config").on_change({ "lua.live_reload", "lua.live_sync" }, M.configure)
+config.on_change({ "lua.live_reload", "lua.live_sync" }, M.configure)
 
 return M

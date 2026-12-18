@@ -12,9 +12,9 @@
 -- A card can stall a write for a second: that is not Lua stuck. After each
 -- file operation the watchdog's time starts again (lua.watchdog_stop is
 -- for code that computes too long), so a slow card does not stop the code
--- that writes, or code after it.
+-- that writes, or code after it (so before the other modules load).
+local native = require "native"
 do
-  local native = require "native"
   local kick = native.md_watchdog_kick
   local function after(...) kick() return ... end
   for _, name in ipairs { "remove", "rename" } do
@@ -56,6 +56,15 @@ local tempo = require "tempo"
 local modmatrix = require "modmatrix"
 local live = require "live"
 local osc = require "osc"
+local cpuguard = require "cpuguard"
+local datafile = require "datafile"
+local lfs = require "lfs"
+local logging = require "logging"
+local tuning = require "tuning"
+-- (no prefix: tools/deploy.py and the tests look for "Lua main started",
+-- "Safe mode" and "restored")
+local log = require("util").logger()
+-- Demo is required where used: the boot does not load it.
 
 local M = {}
 
@@ -65,9 +74,6 @@ local M = {}
 -- was there, SD:/lua/BUILD is written too. Returns how many were written.
 function M.restore_modules()
   local ffi = require "ffi"
-  local native = require "native"
-  local lfs = require "lfs"
-  local datafile = require "datafile"
   local root = "SD:/lua"
   lfs.mkdir(root)
   local written, count = 0, 0
@@ -91,10 +97,10 @@ function M.restore_modules()
         ok, err = datafile.write(path, ffi.string(buf, size))
       end
       if ok then
-        print("restored " .. path)
+        log("restored %s", path)
         written = written + 1
       else
-        print(("cannot restore %s: %s"):format(path, tostring(err)))
+        log.error("cannot restore %s: %s", path, tostring(err))
       end
     end
     i = i + 1
@@ -132,7 +138,7 @@ end
 -- SD:/lua/startup.lua may add, remove or replace steps before they run.
 M.boot = {
   { "log", function(cfg)                -- debug.log
-    require("logging").set_level(cfg.debug.log)
+    logging.set_level(cfg.debug.log)
   end },
   { "constants", function(cfg)  -- modules: module constants
     M.set_constants(cfg.modules)
@@ -155,7 +161,7 @@ M.boot = {
     menu.start(cfg)
   end },
   { "learn", function(cfg)      -- the CCs learnt before
-    require("learn").start(cfg)
+    learn.start(cfg)
   end },
   { "tempo", function(cfg)      -- tempo, MIDI clock
     tempo.configure(cfg)
@@ -164,7 +170,7 @@ M.boot = {
     performance.start(cfg)
   end },
   { "tuning", function(cfg)     -- tuning.scale, .keymap, .offset
-    require("tuning").start(cfg)
+    tuning.start(cfg)
   end },
   { "synth", function(cfg)      -- the defaults and program 0
     synth.boot(cfg)
@@ -180,7 +186,6 @@ M.boot = {
     -- and Wi-Fi take a second each to start, which would hold up the
     -- first notes. USB first (the Pi 3's Ethernet is on USB). Without
     -- a performance applied, after M.NetworkDelay ms.
-    local native = require "native"
     local started = false
     osc.configure(cfg)          -- (it opens its port once the network is up)
     local function start()
@@ -205,7 +210,7 @@ M.boot = {
     end
   end },
   { "cpuguard", function(cfg)   -- engine.cpu_guard: fewer notes while the CPU is slowed
-    require("cpuguard").configure(cfg)
+    cpuguard.configure(cfg)
   end },
   { "problems", function()      -- what went wrong, without a serial console
     -- (fault.problems: a setting, a performance or a script not
@@ -219,7 +224,7 @@ M.boot = {
       shown = true
       hooks.off("performance.applied", applied)
       if fault.problem_count == 0 then return end
-      require("logging").save()
+      logging.save()
       menu.show_problems()
     end
     hooks.on("performance.applied", applied)
@@ -240,10 +245,8 @@ M.boot = {
   end },
   { "profile", function(cfg)    -- debug.profile: the longest audio chunk
     if cfg.debug.profile then
-      local native = require "native"
       sched.every(1000, function()
-        print(("GetChunk: Maximum duration was %dus"):format(
-          native.md_audio_chunk_max(0)))
+        log("GetChunk: Maximum duration was %dus", native.md_audio_chunk_max(0))
       end).keep = true
     end
   end },
@@ -259,7 +262,7 @@ M.StartupFile = "SD:/lua/startup.lua"
 
 local function run_startup()
   if rawget(_G, "MINIDEXED_SAFE") then
-    print("Safe mode: " .. M.StartupFile .. " not run")
+    log.warn("Safe mode: %s not run", M.StartupFile)
     return
   end
   -- (one look on the card: one that is not there takes ms to look for)
@@ -269,29 +272,28 @@ local function run_startup()
   f:close()
   text = (text or ""):gsub("^#[^\n]*", "--")    -- (a first "#" line, as loadfile skips)
   local chunk, err = load(text, "@" .. M.StartupFile)
-  if not chunk then print(err) return end       -- it is there, but broken
-  print("Running " .. M.StartupFile)
+  if not chunk then log.error("%s", err) return end       -- it is there, but broken
+  log("Running %s", M.StartupFile)
   jit.off(chunk, true)          -- interpreted: the watchdog can stop it
   local ok, run_err = xpcall(chunk, debug.traceback)
-  if not ok then print(run_err) end
+  if not ok then log.error("%s", run_err) end
 end
 
 function M.start()
   local cfg = config.current or config.resolve({})
-  local mark = require("native").md_boot_mark
+  local mark = native.md_boot_mark
   mark("lua main")
   run_startup()
   for _, step in ipairs(M.boot) do
     fault.call("boot " .. step[1], step[2], cfg)
     mark(step[1])
   end
-  print("Lua main started")
+  log("Lua main started")
 end
 
 -- Main loop timing, in microseconds: the longest gap between two ticks
 -- (time spent outside Lua), how many gaps were over M.LongGap (ms), and
 -- the longest tick
-local native = require "native"
 M.LongGap = 5           -- ms
 M.loop = { ticks = 0, max_gap = 0, max_tick = 0, long_gaps = 0 }
 local loop = M.loop

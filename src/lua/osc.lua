@@ -83,6 +83,14 @@ local bit = require "bit"
 local native = require "native"
 local hooks = require "hooks"
 local util = require "util"
+local actions = require "actions"
+local fault = require "fault"
+local net = require "net"
+local sched = require "sched"
+local targets = require "targets"
+local tempo = require "tempo"
+local config = require "config"
+local midi = require "midi"
 
 local M = {}
 
@@ -106,7 +114,7 @@ local floor, byte, char, sub = math.floor, string.byte, string.char, string.sub
 -- packets must not flood the log), bytes that are not text shown as "?"
 local second, in_second, dropped = -1, 0, 0
 local function complain(fmt, ...)
-  local now = floor(require("sched").now() / 1e6)
+  local now = floor(sched.now() / 1e6)
   if now ~= second then
     if dropped > 0 then log("(%d more not shown)", dropped) end
     second, in_second, dropped = now, 0, 0
@@ -320,7 +328,7 @@ M.reply = reply
 ---------------------------------------------------------------------------
 -- What the addresses do
 
-local function midi_in(...) return require("midi").input("osc", ...) end
+local function midi_in(...) return midi.input("osc", ...) end
 
 -- A MIDI value: an int as it is, a float 0-1 (or a boolean) to 0-max
 local function mval(msg, k, max)
@@ -460,21 +468,21 @@ end
 -- Sets path to the message's first argument (ty: its type tag)
 local function set(path, norm, v, ty)
   if v == nil then return false end
-  local t, why = require("targets").find(path)
+  local t, why = targets.find(path)
   if t then
     local float = ty == "f" or ty == "d"
     if norm then v = denorm(t, v) end
     v = coerce(t, v, float or norm)
   end
   local ok
-  if t then ok, why = require("actions").set(path, v) end
+  if t then ok, why = actions.set(path, v) end
   if not ok then complain("%s: %s", path, tostring(why)) end
   return true
 end
 
 local function get(msg, segs, address)
   local path, norm = target_path(segs)
-  local t = path and require("targets").find(path)
+  local t = path and targets.find(path)
   if not t or not t.get then return false end
   local tg = type(t.tg) == "number" and t.tg or t.per_tg and 1 or nil
   local v = t.get(tg)
@@ -508,11 +516,11 @@ local Spaces = {
       if not pressed(msg) then return end
       spec = segs[2] .. (segs[3] and (":" .. table.concat(segs, "/", 3)) or "")
     end
-    local ok, missing = require("actions").run(spec)
+    local ok, missing = actions.run(spec)
     if not ok then complain("no action %s", tostring(missing)) end
   end,
   tempo = function(msg, segs)
-    local tempo, what = require "tempo", segs[2]
+    local what = segs[2]
     if what == "bpm" then
       local bpm = msg.args[1]
       if type(bpm) ~= "number" or bpm ~= bpm then return false end
@@ -555,7 +563,7 @@ local function control(spec, msg)
   elseif spec.note then
     if msg.args.n == 0 then
       midi_in(0x90 + c, spec.note, spec.velocity or 100)
-      require("sched").after(M.NoteMs, function() midi_in(0x80 + c, spec.note, 0) end).keep = true
+      sched.after(M.NoteMs, function() midi_in(0x80 + c, spec.note, 0) end).keep = true
     elseif pressed(msg) then
       -- the velocity: a float's (0-1), an int's above 1 (an int 1
       -- or true: a button's press, the spec's velocity)
@@ -569,7 +577,7 @@ local function control(spec, msg)
       midi_in(0x80 + c, spec.note, 0)
     end
   elseif spec.action then
-    if pressed(msg) then require("actions").run(spec.action) end
+    if pressed(msg) then actions.run(spec.action) end
   else
     return false
   end
@@ -604,7 +612,7 @@ function M.handle(packet, ip, port)
   local msgs, why = M.parse(packet)
   if not msgs then
     M.counts.errors = M.counts.errors + 1
-    complain("a packet from %s: %s", ip and require("net").format_ip(ip) or "?", why)
+    complain("a packet from %s: %s", ip and net.format_ip(ip) or "?", why)
     return
   end
   for _, msg in ipairs(msgs) do
@@ -612,7 +620,7 @@ function M.handle(packet, ip, port)
     local ok, err = xpcall(M.dispatch, debug.traceback, msg)
     if not ok then
       M.counts.errors = M.counts.errors + 1
-      require("fault").report("osc " .. msg.address, err)
+      fault.report("osc " .. msg.address, err)
     end
   end
 end
@@ -626,7 +634,7 @@ local from_port = ffi.new("uint16_t[1]")
 local next_try = 0
 
 local function open()
-  local now = require("sched").now()
+  local now = sched.now()
   if now < next_try then return end
   next_try = now + 1e6                  -- (once a second until it opens)
   if native.md_net_running() == 0 then return end
@@ -665,7 +673,7 @@ function M.configure(cfg)
   M.enabled, M.Port, M.ReplyPort = enabled, port, n.osc_reply_port or 0
   next_try = 0
 end
-require("config").on_change({ "network.osc", "network.osc_port", "network.osc_reply_port" },
+config.on_change({ "network.osc", "network.osc_port", "network.osc_reply_port" },
           M.configure)
 
 return M

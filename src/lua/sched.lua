@@ -33,10 +33,12 @@
 -- function returning microseconds.
 
 local hooks = require "hooks"
+local fault = require "fault"
 
 local M = {}
 
 local log = require("util").logger("sched")
+local native = require "native"
 
 local Sched = {}
 Sched.__index = Sched
@@ -193,7 +195,6 @@ end
 -- signalled and logged with log as task name(t): then false. Else true
 -- and fn's result.
 function M.run_task(runner, t, log, name, ...)
-  local fault = require "fault"
   local previous = hooks.current
   hooks.current = t.owner or false
   local t0 = fault.clock()
@@ -244,7 +245,6 @@ end
 
 -- The scheduler of the system, on the microsecond clock (md_clock_us: 64
 -- bits, exact in a double), from its first reading
-local native = require "native"
 local first
 local function clock()
   local raw = tonumber(native.md_clock_us())

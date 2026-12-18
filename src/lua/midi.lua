@@ -58,6 +58,9 @@ local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 local floor = math.floor
 local tuning = require "tuning"
 local S = require "synth"
+local voices = require "voices"
+local config = require "config"
+local util = require "util"
 local md_keydown, md_keyup, tg_channel = native.md_keydown, native.md_keyup, S.channel
 local set_pitch_bend = S.setter("pitch_bend")
 local md_keydown_at, md_keyup_at = native.md_keydown_at, native.md_keyup_at
@@ -86,7 +89,10 @@ local C = M.Control
 local md_tg_control = native.md_tg_control
 local spread = targets.spread
 
-local log = require("util").logger("midi")
+local log = util.logger("midi")
+local fault = require "fault"
+local scripts = require "scripts"
+local tempo = require "tempo"
 
 ---------------------------------------------------------------------------
 -- Settings
@@ -99,7 +105,7 @@ M.settings = settings
 -- MIDI thru: { from, to } device names per route ("": off); what the
 -- routes do not pass on (1: the clock, 2: active sensing; md_midi_thru)
 M.thru_ignore = 0
-M.ThruRoutes = require("config").ThruRoutes     -- (CMIDIDevice::ThruRoutes, from C++)
+M.ThruRoutes = config.ThruRoutes     -- (CMIDIDevice::ThruRoutes, from C++)
 M.thru, M.thru_settings = {}, {}
 for route = 1, M.ThruRoutes do M.thru[route], M.thru_settings[route] = { "", "" }, { "", "" } end
 
@@ -218,7 +224,8 @@ function M.set_cc(map)
       local t = targets.find(name)
       local set = t and targets.cc(t)
       if not set then
-        print(("midi.cc: [%d] = %q is not a TG setting, an effect's or an action"):format(n, name))
+        fault.warn("midi.cc", ("[%d] = %q is not a TG setting, an effect's or an action")
+          :format(n, name))
       elseif t.tg or not t.per_tg then  -- (TG N's, every TG's, an effect's, a setting's)
         any[n] = set
       else
@@ -228,7 +235,7 @@ function M.set_cc(map)
   end
   M.cc, M.cc_any = cc, any
 end
-M.set_cc(require("config").default("midi.cc"))
+M.set_cc(config.default("midi.cc"))
 
 ---------------------------------------------------------------------------
 -- SysEx
@@ -334,9 +341,9 @@ local function send_voice(tg, device, cable)
   if S.ext_dump(tg, voice_dump) then send(device, voice_dump, S.ExtDumpSize, cable) end
 end
 
-local Algorithm = require("voices").Algorithm   -- a change stops the notes
+local Algorithm = voices.Algorithm   -- a change stops the notes
 
-local OpsOn = require("voices").OpsOn   -- the byte of the operators on (OP1-OP6 bits)
+local OpsOn = voices.OpsOn   -- the byte of the operators on (OP1-OP6 bits)
 local VoiceRequest = 200                        -- a parameter change from here up to 299: a voice request
 
 -- Dexed voice SysEx for one TG;
@@ -384,7 +391,7 @@ local function ext_sysex(tg, data, n, device, cable)
   elseif cmd == Ext.param then
     if n ~= 10 or data[9] ~= SysExEnd then return nil, "unknown message" end
     if data[6] > 5 then return nil, "no such operator" end
-    if data[7] >= require("voices").ExtSize then return nil, "unknown operator parameter" end
+    if data[7] >= voices.ExtSize then return nil, "unknown operator parameter" end
     S.sysex_ext_param(tg, data[6] + 1, data[7], data[8])
   else
     local stride, why = S.ext_stride(data, n, cmd == Ext.bank and 32 or 1)
@@ -698,16 +705,9 @@ local function typed(device, data, n, cable)
   return r and true or point
 end
 
-local scripts_sysex
-
 -- Every TG silent and its controllers at rest (System Reset)
 local reset_buf = ffi.new("uint8_t[1]", 0xFF)
 function M.panic() native.md_midi_panic(reset_buf, 1) end
-
--- A panic message from a device: the TGs were silenced as it arrived
--- (CMiniDexed::Panic); Lua's own state, then the midi.panic hooks
--- (status: FF, or the CC's status byte; cc: 120, 121, 123 or nil)
-local fault                     -- fault.lua, required when first needed
 
 -- What System Reset puts back, in order, after the TGs: { name, fn }, and
 -- "modules": each module's reset (hooks.on_release). Each
@@ -722,19 +722,21 @@ M.ResetSteps = {
     if native.md_fade(-1, 0) < 1 then native.md_fade(1, 0) end    -- one that failed: heard again
   end },
   { "master volume", function() -- moved (a CC 7, OSC, a script): the
-    S.set_master_volume(require("config").get("sound.master_volume"))   -- setting
+    S.set_master_volume(config.get("sound.master_volume"))   -- setting
   end },
   "modules",            -- each module's reset (hooks.on_release): the
         -- scheduler's tasks, curves, routes, ...
-  { "scripts", function() require("scripts").reset() end },     -- as at boot (after the
+  { "scripts", function() scripts.reset() end },     -- as at boot (after the
                   -- above: theirs start again)
 }
 
+-- A panic message from a device: the TGs were silenced as it arrived
+-- (CMiniDexed::Panic); Lua's own state, then the midi.panic hooks
+-- (status: FF, or the CC's status byte; cc: 120, 121, 123 or nil)
 local function panic(device, data, n, input)
   local status = data[0]
   if input then native.md_midi_panic(data, n) end    -- (midi.input: not from a device)
   if status == SystemReset then
-    fault = fault or require("fault")
     for _, step in ipairs(M.ResetSteps) do
       if step == "modules" then
         for _, r in ipairs(hooks.resets()) do fault.call("reset " .. r[1], r[2]) end
@@ -794,7 +796,6 @@ local function repair(point, data, n, o0, o1, o2)
   end
   local owners = {}
   for _, e in ipairs(hook_lists[point] or {}) do owners[#owners + 1] = hooks.describe(e) end
-  fault = fault or require("fault")
   fault.report(point, ("a hook (%s) left %02X %02X %02X, not a message: played as it came")
          :format(table.concat(owners, ", "), data[0], n > 1 and data[1] or 0,
            n > 2 and data[2] or 0))
@@ -811,8 +812,7 @@ local function message(device, data, n, cable, input)
     return panic(device, data, n, input)
   end
   if is_script_sysex(data, n) then
-    scripts_sysex = scripts_sysex or require("scripts").sysex
-    return scripts_sysex(device, data, n, cable)
+    return scripts.sysex(device, data, n, cable)
   end
   if n >= 1 and n <= 3 then             -- (SysEx: as the hooks leave it)
     local o0, o1, o2 = data[0], n > 1 and data[1] or 0, n > 2 and data[2] or 0
@@ -870,7 +870,7 @@ end
 -- sensing), SysEx 16 bytes a line
 local function dump(data, n, cable)
   if n == 1 and (data[0] == 0xF8 or data[0] == 0xFE) then return end
-  local hex = require("util").hex
+  local hex = util.hex
   if n <= 3 then
     log("MIDI%d: %s", cable, hex(data, n))
     return
@@ -882,7 +882,7 @@ local function dump(data, n, cable)
 end
 
 local activity = display.activity
-local tempo_in = require("tempo").midi_in
+local tempo_in = tempo.midi_in
 local function handle(event, data, n)
   if settings.dump then dump(data, n, event.cable) end
   if event.late ~= 0 then return end    -- Lua was busy: too late to play
@@ -964,7 +964,7 @@ function M.start(cfg)
 end
 
 -- The settings this module applies at once when they change (config.set)
-local on_change = require("config").on_change
+local on_change = config.on_change
 on_change({ "midi.thru", "midi.thru_ignore_clock", "midi.thru_ignore_active_sensing",
       "midi.program_change", "midi.program_out", "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led" }, M.configure)
 on_change("midi.cc", M.configure)       -- the TGs' CCs (ui.lua: the MIDI buttons)

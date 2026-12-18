@@ -20,19 +20,31 @@ local bit = require "bit"
 local native = require "native"
 local trace = require "trace"
 local voices = require "voices"
+local curves = require "curves"
+local fault = require "fault"
+local waves = require "waves"
+local response = require "response"
+local util = require "util"
+local channels = require "channels"
+local perf = require "perffile"
+local config = require "config"
+local targets = require "targets"
+-- Fx, and midi through midi(), are required where used, as they require
+-- this module; patch and tx81z too, as the boot does not load them.
+local log = util.logger("synth")
+local function midi() return require "midi" end   -- (midi requires this module)
 
 local M = {}
 
 local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift, bit.rshift
 
-local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
 
 -- The TG parameters M.boot sets again from the state, in order, after the
 -- defaults below: the engine's controllers as the stored parameters say
 -- (each modulation source's range and what it moves: perf.Controllers)
 M.BootParams = { "pitch_bend.range", "pitch_bend.step" }
-for _, c in ipairs(require("perffile").Controllers) do
+for _, c in ipairs(perf.Controllers) do
   for _, part in ipairs { "range", "pitch", "amplitude", "eg_bias" } do
     M.BootParams[#M.BootParams + 1] = c .. "." .. part
   end
@@ -63,7 +75,7 @@ local ext_buf = ffi.new("uint8_t[?]", 6 * voices.ExtSize)       -- a voice's (a 
 local engine_buf = ffi.new("char[512]")
 local dump_buf = ffi.new("uint8_t[163]")
 
-local clamp = require("util").clamp
+local clamp = util.clamp
 local set_compressor            -- (below)
 
 local function whole(v)                 -- the nearest whole number (0 if not a number, or NaN)
@@ -112,7 +124,7 @@ function M.start(cfg)
   M.configure(cfg)
   init_state()
   banks = voices.load(nil, headerless)
-  for _, line in ipairs(banks.log) do print(line) end
+  for _, line in ipairs(banks.log) do log.warn("%s", line) end
 end
 
 ---------------------------------------------------------------------------
@@ -232,7 +244,7 @@ local function holding(tg)
 end
 local function release_notes(tg)
   if not holding(tg) then return end
-  local C = require("targets").Control
+  local C = targets.Control
   for _, name in ipairs { "sustain", "sostenuto", "hold" } do
     if C[name] then native.md_tg_control(tg, C[name], 0) end
   end
@@ -291,7 +303,7 @@ local ExtSize = voices.ExtSize
 local function op_ext_set(tg, op, bytes)
   native.md_op_ext(tg, op, bytes)
   native.md_op_ext_get(tg, op, op_buf)                       -- (as the engine keeps it)
-  require("waves").assign(tg, op, op_buf)               -- (a table wave's table)
+  waves.assign(tg, op, op_buf)               -- (a table wave's table)
   local mode, c, f = require("tx81z").dx7_of(op_buf)
   if not mode then return end
   local base = (6 - op) * OpSize
@@ -344,7 +356,6 @@ end
 -- name ({ amount = 40 }; a missing one: its default; each held to its
 -- range). true, or nil and an error.
 function M.set_wave(tg, op, wave, params)
-  local waves = require "waves"
   local w = waves.find(wave)
   if not w then return nil, "no wave " .. tostring(wave) end
   if not state(tg) or op < 1 or op > 6 then return nil, "no such TG or operator" end
@@ -364,7 +375,7 @@ end
 function M.wave(tg, op)
   if not state(tg) or op < 1 or op > 6 then return nil end
   native.md_op_ext_get(tg, op, op_buf)
-  local w = require("waves").find(op_buf[voices.ExtWave])
+  local w = waves.find(op_buf[voices.ExtWave])
   if not w then return op_buf[voices.ExtWave], {} end
   local params = {}
   for _, p in ipairs(w.params) do
@@ -424,7 +435,7 @@ function M.voice_set(tg, path, value)
     if f[2] == voices.ExtWave and value ~= op_buf[voices.ExtWave] then
       -- a new wave: its parameters' defaults (the old wave's may be
       -- past their ranges)
-      local w = require("waves").find(value)
+      local w = waves.find(value)
       if w then M.set_wave(tg, op, w.id) return true end
     end
     op_buf[f[2]] = value
@@ -688,11 +699,11 @@ local function voice_select(tg, voice, offset)
   if auto_dump and type(s.channel) == "number" then
     M.voice_dump(tg, dump_buf)
     -- (midi.send: midi.lua requires this module)
-    local _, why = require("midi").send(dump_device, dump_buf, 163, 0)
+    local _, why = midi().send(dump_device, dump_buf, 163, 0)
     if why == "no device" then
-      print("No device found for name: " .. dump_device)
+      log.warn("no MIDI device %s (midi.voice_dump_device)", dump_device)
     elseif M.ext_dump(tg, dump_buf) then        -- (its extension after it)
-      require("midi").send(dump_device, dump_buf, M.ExtDumpSize, 0)
+      midi().send(dump_device, dump_buf, M.ExtDumpSize, 0)
     end
   end
   changed()
@@ -771,7 +782,7 @@ function M.set_master_volume(v)
   native.md_master_volume(clamp(v, 0, 127) / 127)
 end
 function M.master_volume()
-  return math.floor((require("curves").setting("master_volume") or 0) + 0.5)
+  return math.floor((curves.setting("master_volume") or 0) + 0.5)
 end
 
 -- The output muted (actions.lua's mute), or not
@@ -787,7 +798,7 @@ function M.boot(cfg)
   M.set_master_volume(cfg.sound.master_volume)
   local ok, err = fx.route(cfg.sound.effects_route or fx.DefaultRoute)
   if not ok then
-    require("fault").warn("minidexed.lua", "sound.effects_route: " .. err .. ": the default route is used")
+    fault.warn("minidexed.lua", "sound.effects_route: " .. err .. ": the default route is used")
     fx.route(fx.DefaultRoute)
   end
   fx.configure(cfg)
@@ -847,7 +858,6 @@ end
 -- what the engine takes, and the setting's must be in it (checked here,
 -- once).
 
-local perf = require "perffile"
 for _, row in ipairs(perf.tg_schema) do
   local info = M.params[row[1]]
   if info then
@@ -875,7 +885,6 @@ local function engine(name)
   return { name, set = function(tg, v) setters[name](tg, perf.to_number(row, v)) end,
      get = function(_, s) return perf.from_number(row, s[name]) end }
 end
-local function midi() return require "midi" end         -- (it requires this module)
 
 -- A voice as text, "AB 01 ..." (156 bytes as hex), and back (nil if the
 -- text is not that)
@@ -894,7 +903,7 @@ end
 local function voice_text(tg)
   local v = voice_of(tg)
   if not v then return "" end
-  return require("util").hex(v, 156)
+  return util.hex(v, 156)
 end
 
 local Special = {
@@ -919,7 +928,7 @@ local Special = {
     if v then
       M.voice_load(tg, v)
     else
-      require("fault").warn("performance", ("TG%d voice_data is not 156 hex bytes: ignored"):format(tg))
+      fault.warn("performance", ("TG%d voice_data is not 156 hex bytes: ignored"):format(tg))
     end
     end,
     get = voice_text },
@@ -932,7 +941,7 @@ local Special = {
     local patch = require "patch"
     local ext, err = patch.ops_to_ext(ops or {})
     if not ext then
-      require("fault").warn("performance", ("TG%d ops: %s: ignored"):format(tg, err))
+      fault.warn("performance", ("TG%d ops: %s: ignored"):format(tg, err))
       return
     end
     for op = 1, 6 do op_ext_set(tg, op, ext + (op - 1) * ExtSize) end
@@ -949,21 +958,20 @@ local Special = {
 }
 -- The responses (response.lua): one binding
 do
-  local Sources = require("response").Sources
+  local Sources = response.Sources
   local b = {}
   for i, source in ipairs(Sources) do b[i] = "response." .. source end
   b.set = function(tg, ...)
-    local response = require "response"
     for i, source in ipairs(Sources) do
       local ok, err = response.set(tg, source, (select(i, ...)))
       if not ok then
-        require("fault").warn("performance", ("TG%d response.%s: %s: linear"):format(tg, source, err))
+        fault.warn("performance", ("TG%d response.%s: %s: linear"):format(tg, source, err))
         response.set(tg, source, "linear")
       end
     end
   end
   b.get = function(tg)
-    local response, out = require "response", {}
+    local out = {}
     for i, source in ipairs(Sources) do out[i] = response.get(tg, source) end
     return unpack(out)
   end
@@ -1089,7 +1097,7 @@ function M.voice_info(tg, i)
 end
 
 -- The settings this module applies at once when they change (config.set)
-local on_change = require("config").on_change
+local on_change = config.on_change
 on_change({ "midi.expand_pc_across_banks", "midi.auto_voice_dump_on_pc", "midi.voice_dump_device",
       "midi.headerless_sysex_voices", "sound.compressor" }, M.configure)
 on_change("sound.master_volume", function(cfg) M.set_master_volume(cfg.sound.master_volume) end)

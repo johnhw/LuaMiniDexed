@@ -12,6 +12,8 @@
 local native = require "native"
 local bit = require "bit"
 local display = require "display"
+local config = require "config"
+local log = require("util").logger("net")
 
 local M = {}
 
@@ -36,8 +38,8 @@ M.Services = {
   { name = "RTP-MIDI", setting = "rtp_midi", mdns = { type = "_apple-midi._udp", port = 5004 } },
   { name = "FTP", setting = "ftp",
     start = function(n)
-    if n.ftp_password == require("config").default("network.ftp_password") then
-      print("net: FTP's password is the default (network.ftp_password): anyone on the network can change the card")
+    if n.ftp_password == config.default("network.ftp_password") then
+      log.warn("FTP's password is the default (network.ftp_password): anyone on the network can change the card")
     end
     native.md_net_ftp(n.ftp_user, n.ftp_password)
     end,
@@ -77,23 +79,23 @@ local function publish_all()
     if m and on(s) and native.md_net_publish(n.hostname, m.type,
           m.port or n[m.port_setting], m.text) == 0 then
       -- C++ stopped here (LOGPANIC); a performance instrument goes on
-      print(("net: cannot publish the mDNS service %s"):format(m.type))
+      log.warn("cannot publish the mDNS service %s", m.type)
     end
   end
 end
 
 -- The network has come up for the first time: start the services
 local function start_services()
-  print("net: the network is up: starting the services")
+  log("the network is up: starting the services")
   init = true
   native.md_net_ready(1, 0)
   for _, s in ipairs(M.Services) do
     if not on(s) then
-      print(("net: %s off (network.%s = false)"):format(s.name, s.setting))
+      log("%s off (network.%s = false)", s.name, s.setting)
     elseif s.start then
       local ok, r, why = pcall(s.start, cfg.network)
       if not ok or (r == nil and why) then
-        print(("net: %s not started: %s"):format(s.name, tostring(ok and why or r)))
+        log.error("%s not started: %s", s.name, tostring(ok and why or r))
       end
     end
   end
@@ -106,18 +108,18 @@ end
 -- Starts the network device, if the settings say so. Returns true if it is
 -- started.
 function M.start(settings)
-  cfg = settings or require("config").current
+  cfg = settings or config.current
   local state = native.md_net_state()
   if not started and bit.band(state, 1) ~= 0 then
     -- Lua was restarted: the network runs on
     started = true
     init = bit.band(state, 2) ~= 0
     ready = bit.band(state, 4) ~= 0
-    print("net: the network is already started")
+    log("the network is already started")
     return started
   end
   if not cfg.network.enabled then
-    print("net: off (network.enabled)")
+    log("off (network.enabled)")
     return started
   end
   if started then return true end
@@ -127,7 +129,7 @@ function M.start(settings)
       ip, mask = ip_u32(cfg.network.ip_address), ip_u32(cfg.network.subnet_mask)
       gw, dns = ip_u32(cfg.network.default_gateway), ip_u32(cfg.network.dns_server)
     else
-      print("net: no address or subnet mask (network.ip_address, subnet_mask): DHCP")
+      log("no address or subnet mask (network.ip_address, subnet_mask): DHCP")
     end
   end
   -- Wi-Fi takes a second or so to start: the watchdog waits
@@ -147,12 +149,12 @@ function M.tick()
     start_services()
   end
   if ready and not running then
-    print("net: the network is down")
+    log.warn("the network is down")
     ready = false
     native.md_net_ready(1, 0)
     native.md_net_unpublish(cfg.network.hostname)
   elseif not ready and running then
-    print("net: the network is up again")
+    log("the network is up again")
     ready = true
     native.md_net_ready(1, 1)
     publish_all()

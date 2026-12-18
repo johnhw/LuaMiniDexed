@@ -35,6 +35,8 @@
 local ffi = require "ffi"
 local native = require "native"
 local curves = require "curves"
+local util = require "util"
+local hooks = require "hooks"
 
 local M = {}
 
@@ -112,9 +114,9 @@ end
 -- The built-in definitions (their owner nil: never released)
 for name, points in pairs(M.Named) do owners[name] = { points = points } end
 
-require("hooks").on_release("response", function(owner)
+hooks.on_release("response", function(owner)
   for name, o in pairs(owners) do
-    local top = require("util").unstack(o, owner)
+    local top = util.unstack(o, owner)
     owners[name] = top
     M.Named[name] = top and top.points
     if not top then

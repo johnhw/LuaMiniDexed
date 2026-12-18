@@ -37,6 +37,11 @@
 local datafile = require "datafile"
 local lfs = require "lfs"
 local native = require "native"
+local config = require "config"
+local fault = require "fault"
+local performance = require "performance"
+local synth = require "synth"
+local tuning = require "tuning"
 
 local M = {}
 
@@ -45,12 +50,11 @@ M.Dir = "SD:/checkpoints"
 local slots = {}                -- [slot] = a checkpoint, as kept
 
 function M.take()
-  local tuning = require "tuning"
   local cp = {
-    performance = require("performance").capture(),
-    master_volume = require("synth").master_volume(),
+    performance = performance.capture(),
+    master_volume = synth.master_volume(),
     tune_offset = tuning.offset(),
-    settings = require("config").changes(),
+    settings = config.changes(),
   }
   for tg = 1, native.md_tg_count() do
     local t = tuning.custom(tg)
@@ -66,16 +70,13 @@ function M.restore(cp)
   if type(cp) ~= "table" or type(cp.performance) ~= "table" then
     return nil, "not a checkpoint"
   end
-  local synth = require "synth"
-  local tuning = require "tuning"
-  local config = require "config"
   local settings = type(cp.settings) == "table" and cp.settings or {}
   for path in pairs(config.changes()) do                -- back to the file's
     if settings[path] == nil then config.set(path, nil) end
   end
   for path, v in pairs(settings) do
     local ok, err = config.set(path, v)
-    if not ok then require("fault").warn("checkpoint", err) end
+    if not ok then fault.warn("checkpoint", err) end
   end
   if type(cp.master_volume) == "number" then
     synth.set_master_volume(math.floor(cp.master_volume))
@@ -85,7 +86,7 @@ function M.restore(cp)
   for tg = 1, native.md_tg_count() do
     tuning.set(tg, type(tunings[tg]) == "table" and tunings[tg] or nil)
   end
-  require("performance").apply_table(cp.performance)
+  performance.apply_table(cp.performance)
   synth.display_changed()
   return true
 end
@@ -109,8 +110,8 @@ function M.save(slot)
   slots[slot] = cp
   if not lfs.attributes(M.Dir) then lfs.mkdir(M.Dir) end
   -- a sector per main-loop pass (a card write can stall: performance.lua)
-  require("performance").write_file(file, M.text(cp), function(ok)
-    if not ok then require("fault").warn("checkpoint", file .. ": not written (kept until the next reset)") end
+  performance.write_file(file, M.text(cp), function(ok)
+    if not ok then fault.warn("checkpoint", file .. ": not written (kept until the next reset)") end
   end)
   return true
 end

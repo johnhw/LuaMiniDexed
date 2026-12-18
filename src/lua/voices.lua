@@ -36,6 +36,10 @@
 local ffi = require "ffi"
 local bit = require "bit"
 local lfs = require "lfs"
+local datafile = require "datafile"
+local log = require("util").logger()
+-- Native, patch, voices_rom and waves are required where used: the host
+-- tools load this module (and the boot does not load patch or voices_rom).
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 
@@ -347,7 +351,7 @@ function M.load(dir, headerless)
   local function warn(fmt, ...)
     local line = fmt:format(...)
     banks.log[#banks.log + 1] = line
-    if listed then print(line) end      -- a bank read after the boot's log
+    if listed then log.warn("%s", line) end      -- a bank read after the boot's log
   end
   banks.warn = warn                     -- (a sidecar's, read later)
   local function holds_bank(size)
@@ -464,7 +468,7 @@ local function bank_ops(banks, bank)
   if not f then warn("%s: cannot be read", path) return ops end
   local source = f:read(M.MaxFileSize) or ""
   f:close()
-  local t, err = require("datafile").run(source, path, {})
+  local t, err = datafile.run(source, path, {})
   if not t then warn("%s: %s", path, err) return ops end
   local patch = require "patch"
   for v, o in pairs(t) do
@@ -491,7 +495,6 @@ end
 
 -- A sidecar's text: { [voice] = ops }, in order
 local function sidecar_text(ops)
-  local datafile = require "datafile"
   local voices = {}
   for v in pairs(ops) do voices[#voices + 1] = v end
   table.sort(voices)
@@ -585,7 +588,7 @@ end
 
 -- Writes a bank's voice data as a bulk dump file; true, or nil and an error
 local function write_bank(path, data)
-  return require("datafile").write(path,
+  return datafile.write(path,
     "\240\67\0\9\32\0" .. data .. string.char(checksum(data)) .. "\247")
 end
 
@@ -608,7 +611,7 @@ local function write_sidecar(banks, bank, ops)
   local path = sidecar_path(banks.dir[bank], banks.file[bank])
   local name
   if next(ops) ~= nil then
-    local ok, err = require("datafile").write(path, sidecar_text(ops))
+    local ok, err = datafile.write(path, sidecar_text(ops))
     if not ok then return nil, ("(%s): %s"):format(path, tostring(err)) end
     name = path:match("[^/]*$")
   else
