@@ -805,5 +805,16 @@ const setTheme = name => {
 };
 setTheme(localStorage.getItem(ThemeStore) ?? '');
 theme.addEventListener('change', () => setTheme(theme.value));
+// the layout of a TG's tab: Standard, or Wide (css/layout.css), kept
+const LayoutStore = 'minidexed-editor-layout';
+const layoutPick = document.getElementById('layout');
+const setLayout = name => {
+	if (![...layoutPick.options].some(o => o.value === name)) name = '';
+	layoutPick.value = name;
+	if (name) document.documentElement.dataset.layout = name; else delete document.documentElement.dataset.layout;
+	if (name) localStorage.setItem(LayoutStore, name); else localStorage.removeItem(LayoutStore);
+};
+setLayout(localStorage.getItem(LayoutStore) ?? '');
+layoutPick.addEventListener('change', () => setLayout(layoutPick.value));
 refresh();
 window.editor = { state, schema, show, session, kept, perfs, banks, sound, audio, keys, play, player, midiIn };

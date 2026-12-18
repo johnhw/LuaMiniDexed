@@ -37,9 +37,9 @@ history aside, between visits.
 
 - **The header,** in two rows:
   - **Editing:** the performance (pick, name, import, export), **Undo**,
-    **Redo** and **Reset**; at the right, the theme (Plain, Plain dark,
-    DOS, Synth, Soft, DX7, Console or Amber; the browser keeps it)
-    and **All notes off**, which silences everything (also Esc).
+    **Redo** and **Reset**; at the right, the layout, the theme (Plain,
+    Plain dark, DOS, Synth, Soft, DX7, Console or Amber; the browser keeps
+    both) and **All notes off**, which silences everything (also Esc).
   - **Playing:** **Sound**, **MIDI in** and where MIDI goes, the MIDI file
     player (see [MIDI in and MIDI files](#midi-in-and-midi-files)); at the
     right, the PC keyboard's range, the master volume, the mod wheel and
@@ -76,6 +76,13 @@ history aside, between visits.
   portamento.
 - **Controllers:** what the mod wheel, foot, breath and aftertouch move.
 - **Responses:** the velocity and controller curves.
+
+**Layout** in the header picks how a TG's tab is laid out. **Standard**
+puts the voice's groups over the operators (three by two), with the TG's
+groups (also three by two) beside them, or under them in a narrow window.
+**Wide**, for a wide screen, has two rows: the voice's groups with the
+TG's six beside them, all as tall as each other, then the six operators
+in one row. The browser keeps the choice.
 
 ### The Performance tab
 

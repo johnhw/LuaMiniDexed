@@ -78,6 +78,20 @@
 .params { display: flex; flex-direction: column; gap: var(--gap); }
 .unknown { color: var(--bad); font-size: 9px; }
 
+/* Wide (the header's Layout): a TG's tab in two rows. The voice's groups,
+   then the TG's six side by side, as tall as each other; under them the
+   six operators in one row. At any window width (it scrolls) */
+[data-layout="wide"] .tab-tg {
+	grid-template-columns: max-content max-content;
+	grid-template-areas: "voice tg" "ops ops" "other other";
+	align-items: stretch;
+}
+[data-layout="wide"] .tab-tg .area-voice,
+[data-layout="wide"] .tab-tg .area-tg { align-content: stretch; }
+[data-layout="wide"] .tab-tg .area-ops { --cols: 6; align-self: start; justify-self: start; }
+[data-layout="wide"] .tab-tg .area-tg { --cols: 6; }
+[data-layout="wide"] .tab-tg .area-other { align-self: start; }
+
 /* narrower: the blocks one under another, then fewer columns */
 @media (max-width: 1380px) {
 	.tab-tg { grid-template-columns: max-content; grid-template-areas: "voice" "ops" "tg" "other"; }

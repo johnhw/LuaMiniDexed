@@ -12,7 +12,7 @@
 <ul><li>
 <strong>The header,</strong> in two rows:
 <ul><li>
-<strong>Editing:</strong> the performance (pick, name, import, export), <strong>Undo</strong>, <strong>Redo</strong> and <strong>Reset</strong>; at the right, the theme (Plain, Plain dark, DOS, Synth, Soft, DX7, Console or Amber; the browser keeps it) and <strong>All notes off</strong>, which silences everything (also Esc).
+<strong>Editing:</strong> the performance (pick, name, import, export), <strong>Undo</strong>, <strong>Redo</strong> and <strong>Reset</strong>; at the right, the layout, the theme (Plain, Plain dark, DOS, Synth, Soft, DX7, Console or Amber; the browser keeps both) and <strong>All notes off</strong>, which silences everything (also Esc).
 </li><li>
 <strong>Playing:</strong> <strong>Sound</strong>, <strong>MIDI in</strong> and where MIDI goes, the MIDI file player (see <a href="#midi-in-and-midi-files">MIDI in and MIDI files</a>); at the right, the PC keyboard's range, the master volume, the mod wheel and the pitch bend.
 </li></ul>
@@ -43,6 +43,7 @@
 </li><li>
 <strong>Responses:</strong> the velocity and controller curves.
 </li></ul>
+<p><strong>Layout</strong> in the header picks how a TG's tab is laid out. <strong>Standard</strong> puts the voice's groups over the operators (three by two), with the TG's groups (also three by two) beside them, or under them in a narrow window. <strong>Wide</strong>, for a wide screen, has two rows: the voice's groups with the TG's six beside them, all as tall as each other, then the six operators in one row. The browser keeps the choice.</p>
 <h3 id="the-performance-tab">The Performance tab</h3>
 <p>The performance's tempo, and the effects: <strong>Reverb</strong> (plate or Dattorro; Dattorro's own settings appear when it is chosen), <strong>Delay</strong>, <strong>Chorus</strong>, <strong>EQ</strong>, <strong>Stereo</strong> (the whole mix's width and position) and <strong>Compressor</strong> (on the whole mix, last; off until switched on; the same settings as each TG's), each with an <strong>On</strong> switch in its title.</p>
 <p>Each value means exactly what it means in a performance file on the Pi: the names, ranges and units are the same. Hover over a control to see what it does and its range. In bold at the top is its name on the Pi: the name a script, a CC, MIDI learn or a curve moves it by (<code>tg1.op3.level</code>, <code>reverb.size</code>; see Using Lua); at the foot, its OSC address (<code>/tg/1/op3/level</code>, <code>/param/reverb/size</code>). A few have none, such as a voice's name and the performance's own settings.</p>

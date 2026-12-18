@@ -54,6 +54,7 @@
 	.hrow select#perf { width: 200px; }
 	.hrow select#midiroute { width: 150px; }
 	.hrow select#theme { width: 110px; }
+	.hrow select#layout { width: 90px; }
 	#panic { flex: none; font-weight: 700; border: 2px solid var(--ink); background: var(--panel); }
 	#panic:hover { background: var(--slider-hover); }
 	#panic:focus-visible { outline: 1.5px solid var(--focus); outline-offset: 2px; }
@@ -165,6 +166,10 @@
 		<span id="status"></span>
 		<span id="unsaved" role="alert" hidden></span>
 		<span class="grp right">
+		<select id="layout" class="pick" aria-label="Layout" title="A TG's tab: Standard, or Wide (its groups in two rows, the operators in one; kept by the browser)">
+			<option value="">Standard</option>
+			<option value="wide">Wide</option>
+		</select>
 		<select id="theme" class="pick" aria-label="Theme" title="The editor's look (kept by the browser)">
 			<option value="">Plain</option>
 			<option value="dark">Plain dark</option>
