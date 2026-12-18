@@ -77,6 +77,20 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 
 ## What's new in this version
 
+**Since lua-1.4**
+
+- **More notes:** the synth engine plays about a fifth more notes in the same time on a Pi 4 (24 voices from the Soundplantage performances: 2.2 µs a note for each 64 samples, 2.7 µs before), with the same output, bit for bit. Each note's feedback operator is a long chain of dependent steps, so four notes' are now worked on together, and the notes are summed as integers.
+- **Reliability:** a third bug hunt, of the card, the hardware inputs, and the engine under hostile settings. Among the faults fixed:
+  - an effects route into a bus nothing else used (delay to reverb, with the reverb off) stopped the kernel;
+  - an SPI clock under 4 kHz (allowed by the settings) or a long SPI transfer stopped the Pi at every boot;
+  - a data file of LuaJIT bytecode (a performance, a checkpoint, the settings) could crash it; a start-up performance whose load failed left every TG silent;
+  - unplugging a USB MIDI keyboard with keys or the sustain pedal down left the notes sounding, and a USB device that stopped taking messages held up the main loop for seconds;
+  - a chunk size that was not a whole number of 64-frame blocks played out of tune and clicked (it is now rounded, with a warning);
+  - mono with fewer voices than keys held kept the first note, and a key transposed below note 0 played a thump;
+  - an empty (0-byte) settings file, as a write cut short leaves, replaced the last good copy kept for just that case;
+  - the reset button or MIDI LED set on an I2S DAC's pin silenced it;
+  - an LFO's start state was left as memory had it, so a voice could sound slightly different from boot to boot.
+
 **Since lua-1.3**
 
 - **Compressors:** each TG's compressor now has its threshold, ratio, attack, release and pre-gain (it had only on and off), and a new compressor on the whole mix comes last in the effects, off until enabled (by default gentle: -12 dBFS at 2:1). An older performance's `compressor = true` still loads.

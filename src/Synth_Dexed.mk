@@ -35,7 +35,10 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #           monoMode set before setMonoMode reads it; operator frequencies
 #           whose shift was out of range; the LFO's state set at the start
 #           (left as memory had it: the sound differed from boot to boot)
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes,$(abspath patches/synth-dexed-$(p).diff))
+#   perf:   the notes' feedback operators four at once (each is a chain of
+#           dependent steps), and the notes summed as integers: the same
+#           output, about a fifth faster
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

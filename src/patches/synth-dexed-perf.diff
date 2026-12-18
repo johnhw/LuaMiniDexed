@@ -1,0 +1,308 @@
+diff --git a/src/EngineMsfa.cpp b/src/EngineMsfa.cpp
+index e5db41c..922e673 100644
+--- a/src/EngineMsfa.cpp
++++ b/src/EngineMsfa.cpp
+@@ -21,8 +21,37 @@
+ #include "fm_op_kernel.h"
+ #include "EngineMsfa.h"
+ 
++static const int32_t kLevelThresh = 1120;
++
++// As render decides it: the operator with feedback, played by compute_fb
++int EngineMsfa::fb_job(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift,
++                       int32_t *out, FmOpKernel::FbJob *job) {
++  if (feedback_shift >= 16)
++    return -1;
++  const FmAlgorithm &alg = algorithms[algorithm];
++  for (int op = 0; op < 6; op++) {
++    int32_t flags = alg.ops[op];
++    if ((flags & 0xc0) != 0xc0 || ((flags >> 4) & 3) != 0)
++      continue;
++    FmOpParams &param = params[op];
++    int32_t gain1 = param.gain_out;
++    int32_t gain2 = Exp2::lookup(param.level_in - (14 * (1 << 24)));
++    if (!(gain1 >= kLevelThresh || gain2 >= kLevelThresh)
++        || !FmOpKernel::is_sine_fb(param.wave, param.amount, param.table, &param.noise))
++      return -1;
++    job->output = out;
++    job->phase = param.phase;
++    job->freq = param.freq;
++    job->gain1 = gain1;
++    job->gain2 = gain2;
++    job->fb_buf = fb_buf;
++    job->fb_shift = feedback_shift;
++    return op;
++  }
++  return -1;
++}
++
+ void EngineMsfa::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
+-  const int32_t kLevelThresh = 1120;
+   const FmAlgorithm alg = algorithms[algorithm];
+   bool has_contents[3] = { true, false, false };
+   for (uint8_t op = 0; op < 6; op++) {
+@@ -42,7 +71,11 @@ void EngineMsfa::render(int32_t *output, FmOpParams *params, int32_t algorithm,
+       }
+       if (inbus == 0 || !has_contents[inbus]) {
+         // todo: more than one op in a feedback loop
+-        if ((flags & 0xc0) == 0xc0 && feedback_shift < 16) {
++        if (op == fb_op && fb_out != NULL) {
++          // MiniDexed: done ahead (fb_job): as compute_fb leaves it
++          for (int i = 0; i < _N_; i++)
++            outptr[i] = add ? outptr[i] + fb_out[i] : fb_out[i];
++        } else if ((flags & 0xc0) == 0xc0 && feedback_shift < 16) {
+           // cout << op << " fb " << inbus << outbus << add << endl;
+           FmOpKernel::compute_fb_wave(param.wave, param.amount, param.table, outptr, param.phase, param.freq,
+                                       gain1, gain2,
+diff --git a/src/EngineMsfa.h b/src/EngineMsfa.h
+index c3cd9e2..1ce2bc5 100644
+--- a/src/EngineMsfa.h
++++ b/src/EngineMsfa.h
+@@ -26,4 +26,6 @@ class EngineMsfa : public FmCore {
+     EngineMsfa() {};
+     ~EngineMsfa() {};
+     void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_gain) override;
++    int fb_job(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift,
++               int32_t *out, FmOpKernel::FbJob *job) override;
+ };
+diff --git a/src/dexed.cpp b/src/dexed.cpp
+index 8b17bf2..813cf84 100644
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -205,29 +205,69 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
+   for (uint16_t i = 0; i < n_samples; i += _N_)
+   {
+     AlignedBuf<int32_t, _N_> audiobuf;
++    // MiniDexed: the notes at full gain summed as integers, each limited as
++    // below, then scaled once: the same sum (every note's samples are whole
++    // multiples of 1 / 32768, which a float adds exactly up to 512)
++    AlignedBuf<int32_t, _N_> sum;
++    bool summed = false;
+ 
+     for (uint8_t j = 0; j < _N_; ++j)
+     {
+       audiobuf.get()[j] = 0;
++      sum.get()[j] = 0;
+     }
+ 
+     int32_t lfovalue = lfo.getsample();
+     int32_t lfodelay = lfo.getdelay();
+ 
+-    for (uint8_t note = 0; note < used_notes; note++)
++    // MiniDexed: the live notes four at a time: their parameters, then their
++    // feedback operators together (FmOpKernel::compute_fb_many), then each
++    // note's render and mix as before
++    for (uint8_t note = 0; note < used_notes; )
+     {
+-      if (voices[note].live)
++      static const int Group = 4;
++      uint8_t group[Group];
++      int n = 0;
++      for (; note < used_notes && n < Group; note++)
++        if (voices[note].live)
++          group[n++] = note;
++
++      AlignedBuf<int32_t, _N_ * Group> fbout;
++      FmOpKernel::FbJob jobs[Group];
++      int fbop[Group], fbjob[Group], njobs = 0;
++      for (int k = 0; k < n; k++)
+       {
+-        voices[note].dx7_note->compute(audiobuf.get(), lfovalue, lfodelay, &controllers);
++        Dx7Note *dx7 = voices[group[k]].dx7_note;
++        dx7->prepare(lfovalue, lfodelay, &controllers);
++        fbop[k] = dx7->fbJob(fbout.get() + njobs * _N_, &jobs[njobs], &controllers);
++        fbjob[k] = njobs;
++        if (fbop[k] >= 0)
++          njobs++;
++      }
++      if (njobs > 0)
++        FmOpKernel::compute_fb_many(jobs, njobs);
++
++      for (int k = 0; k < n; k++)
++      {
++        uint8_t note = group[k];
++        controllers.core->fb_op = fbop[k];
++        controllers.core->fb_out = fbout.get() + fbjob[k] * _N_;
++        voices[note].dx7_note->render(audiobuf.get(), &controllers);
++        controllers.core->fb_op = -1;
++        controllers.core->fb_out = NULL;
+ 
+         float g0 = voices[note].gain_now, g1 = voices[note].gain;
+         if (g0 == 1.0f && g1 == 1.0f)
+         {
++          int32_t *a = audiobuf.get(), *s = sum.get();
+           for (uint8_t j = 0; j < _N_; ++j)
+           {
+-            buffer[i + j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0;
+-            audiobuf.get()[j] = 0;
++            int32_t v = a[j] >> 13;   // signed_saturate_rshift(a >> 4, 24, 9)
++            v = v < -(1 << 23) ? -(1 << 23) : (v > (1 << 23) - 1 ? (1 << 23) - 1 : v);
++            s[j] += v;
++            a[j] = 0;
+           }
++          summed = true;
+         }
+         else
+         {
+@@ -243,6 +283,11 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
+         }
+       }
+     }
++    if (summed)
++    {
++      for (uint8_t j = 0; j < _N_; ++j)
++        buffer[i + j] += sum.get()[j] * (1.0f / 32768.0f);
++    }
+   }
+ 
+   fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
+diff --git a/src/dx7note.cpp b/src/dx7note.cpp
+index 3c649e9..08c03c8 100644
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -336,6 +336,11 @@ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int src
+ }
+ 
+ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
++  prepare(lfo_val, lfo_delay, ctrls);
++  render(buf, ctrls);
++}
++
++void Dx7Note::prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
+   // ==== PITCH ====
+   uint32_t pmd = pitchmoddepth_ * lfo_delay;  // Q32
+   int32_t senslfo = pitchmodsens_ * (lfo_val - (1 << 23));
+@@ -462,7 +467,6 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
+     }
+   }
+ 
+-  ctrls->core->render(buf, params_, algorithm_, fb_buf_, fb_shift_);
+ }
+ 
+ void Dx7Note::keyup() {
+diff --git a/src/dx7note.h b/src/dx7note.h
+index 9c1129d..a889888 100644
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -75,6 +75,16 @@ class Dx7Note {
+     // Note: this _adds_ to the buffer. Interesting question whether it's
+     // worth it...
+     void compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls);
++    // MiniDexed: compute in two: the operators' parameters this block, then
++    // the engine's render; between them, its feedback operator's job
++    // (FmCore::fb_job) into *job with output out (-1: none)
++    void prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls);
++    void render(int32_t *buf, const Controllers *ctrls) {
++      ctrls->core->render(buf, params_, algorithm_, fb_buf_, fb_shift_);
++    }
++    int fbJob(int32_t *out, FmOpKernel::FbJob *job, const Controllers *ctrls) {
++      return ctrls->core->fb_job(params_, algorithm_, fb_buf_, fb_shift_, out, job);
++    }
+ 
+     void keyup();
+ 
+diff --git a/src/fm_core.h b/src/fm_core.h
+index c91f02c..880e864 100644
+--- a/src/fm_core.h
++++ b/src/fm_core.h
+@@ -51,6 +51,14 @@ class FmCore {
+     static void dump();
+     static uint8_t get_carrier_operators(uint8_t algorithm);
+     virtual void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_gain) = 0;
++    // MiniDexed: a note's feedback operator done ahead (Dexed::getSamples,
++    // FmOpKernel::compute_fb_many): fb_job gives its job this block into
++    // *job, out its output, and returns the operator (-1: none, or not one
++    // compute_fb plays); render then takes fb_out for operator fb_op
++    virtual int fb_job(FmOpParams *params, int32_t algorithm, int32_t *fb_buf,
++                       int32_t feedback_shift, int32_t *out, FmOpKernel::FbJob *job) { return -1; }
++    const int32_t *fb_out = NULL;
++    int fb_op = -1;
+   protected:
+     AlignedBuf<int32_t, _N_>buf_[2];
+     const static FmAlgorithm algorithms[32];
+diff --git a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
+index 710200b..b6f0786 100644
+--- a/src/fm_op_kernel.cpp
++++ b/src/fm_op_kernel.cpp
+@@ -943,6 +943,56 @@ void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *ta
+     compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+ }
+ 
++// As compute_fb_wave chooses
++bool FmOpKernel::is_sine_fb(uint8_t wave, uint8_t amount, const int32_t *table, const FmNoise *noise) {
++  return !(wave >= FirstTableWave && table != NULL) && !is_noise(wave, amount, noise)
++         && !is_blend(wave, amount) && !(wave >= 1 && wave <= MaxWave);
++}
++
++// compute_fb (not adding) for K jobs, a sample of each in turn (their
++// outputs one after another: compute_fb_many)
++template <int K>
++static void compute_fb_k(const FmOpKernel::FbJob *jobs) {
++  int32_t *out = jobs[0].output;
++  int32_t gain[K], dgain[K], phase[K], freq[K], y0[K], y[K], shift[K];
++  for (int k = 0; k < K; k++) {
++    const FmOpKernel::FbJob &j = jobs[k];
++    gain[k] = j.gain1;
++    dgain[k] = gain_step(j.gain1, j.gain2);
++    phase[k] = j.phase;
++    freq[k] = j.freq;
++    y0[k] = j.fb_buf[0];
++    y[k] = j.fb_buf[1];
++    shift[k] = j.fb_shift + 1;
++  }
++  for (int i = 0; i < _N_; i++) {
++    for (int k = 0; k < K; k++) {
++      gain[k] += dgain[k];
++      int32_t scaled_fb = (y0[k] + y[k]) >> shift[k];
++      y0[k] = y[k];
++      int32_t s = Sin::lookup(phase[k] + scaled_fb);
++      y[k] = ((int64_t)s * (int64_t)gain[k]) >> 24;
++      out[k * _N_ + i] = y[k];
++      phase[k] += freq[k];
++    }
++  }
++  for (int k = 0; k < K; k++) {
++    jobs[k].fb_buf[0] = y0[k];
++    jobs[k].fb_buf[1] = y[k];
++  }
++}
++
++void FmOpKernel::compute_fb_many(const FbJob *jobs, int n) {
++  for (; n >= 4; n -= 4, jobs += 4)
++    compute_fb_k<4>(jobs);
++  if (n == 3)
++    compute_fb_k<3>(jobs);
++  else if (n == 2)
++    compute_fb_k<2>(jobs);
++  else if (n == 1)
++    compute_fb_k<1>(jobs);
++}
++
+ ////////////////////////////////////////////////////////////////////////////////////
+ ////////////////////////////////////////////////////////////////////////////////////
+ ////////////////////////////////////////////////////////////////////////////////////
+diff --git a/src/fm_op_kernel.h b/src/fm_op_kernel.h
+index b6f42e1..102ac5d 100644
+--- a/src/fm_op_kernel.h
++++ b/src/fm_op_kernel.h
+@@ -86,6 +86,20 @@ class FmOpKernel {
+                                 int32_t freq, int32_t gain1, int32_t gain2,
+                                 int32_t *fb_buf, int32_t fb_shift, bool add,
+                                 FmNoise *noise = NULL, uint8_t width = 0);
++    // MiniDexed: whether compute_fb_wave takes compute_fb (the sine) for
++    // these, and compute_fb (not adding) for n notes' operators at once,
++    // their samples interleaved: each note's feedback is a chain of
++    // dependent steps, so one at a time keeps the core waiting. The same
++    // results as compute_fb, one by one. Job k's output must be job 0's
++    // plus k * _N_.
++    static bool is_sine_fb(uint8_t wave, uint8_t amount, const int32_t *table, const FmNoise *noise);
++    struct FbJob {
++      int32_t *output;
++      int32_t phase, freq, gain1, gain2;
++      int32_t *fb_buf;
++      int32_t fb_shift;
++    };
++    static void compute_fb_many(const FbJob *jobs, int n);
+     // A note's noise state from seed (any value: a different one for each
+     // note and operator gives a different noise)
+     static void seed_noise(FmNoise *noise, uint64_t seed);

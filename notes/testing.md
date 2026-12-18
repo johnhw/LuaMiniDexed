@@ -75,6 +75,13 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   A card left from an older version fails many more: refresh it first.
 - `tests/hw/load.sh`: the audio load, 16 TGs × 32 notes with every effect, against the
   2666 µs a chunk plays for; options for each engine, wave and a soak with FTP traffic.
+- `tests/hw/synthbench.lua`: the synth engine alone (no effects), 24 voices from the
+  Soundplantage performances each played as 16 notes, the time and a hash of the output
+  (its header says how to run it). A change meant to leave the sound alone keeps every
+  hash: the engine's state starts from zero, so the hashes are the same from boot to boot.
+  December 2026, Pi 4: 2717 ns a note for each 64 samples, 2208 ns with
+  `synth-dexed-perf.diff`. `load.sh` cannot show that: its figure is the longest chunk on
+  core 1, which varies by about 100 µs from run to run.
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
   malformed MIDI through the serial parser over telnet.
 
