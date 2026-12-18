@@ -1,0 +1,153 @@
+diff --git a/addon/fatfs/diskio.cpp b/addon/fatfs/diskio.cpp
+index a94263b3..74a8258e 100644
+--- a/addon/fatfs/diskio.cpp
++++ b/addon/fatfs/diskio.cpp
+@@ -40,6 +40,61 @@ static CDevice *s_pVolume[FF_VOLUMES] = {0};
+ static u8 *s_pBuffer = 0;
+ static unsigned s_nBufferSize = 0;
+ 
++/* MiniDexed: a cache of single sectors, those FatFs reads one at a time  */
++/* (directories, the FAT, the ends of files). Each sector read from an SD */
++/* card takes about 0.23 ms on a Pi 4, and every file opened looks its    */
++/* path up again, folder by folder from the root. Direct mapped (sector   */
++/* modulo CACHE_SECTORS); written through: a sector written is updated in */
++/* it, or forgotten if the write failed. Only FatFs reads and writes the  */
++/* volumes, under its lock of each volume.                                */
++#define CACHE_SECTORS	1024
++
++static u8 *s_pCache = 0;			/* CACHE_SECTORS sectors */
++static LBA_t s_CacheSector[CACHE_SECTORS];
++static BYTE s_CacheDrive[CACHE_SECTORS];
++static bool s_bCacheValid[CACHE_SECTORS];
++
++static void cache_forget (BYTE pdrv)
++{
++	for (unsigned i = 0; i < CACHE_SECTORS; i++)
++	{
++		if (s_CacheDrive[i] == pdrv)
++		{
++			s_bCacheValid[i] = false;
++		}
++	}
++}
++
++/* The entry of a sector, if it is cached */
++static int cache_find (BYTE pdrv, LBA_t sector)
++{
++	unsigned i = (unsigned) (sector % CACHE_SECTORS);
++	if (s_bCacheValid[i] && s_CacheSector[i] == sector && s_CacheDrive[i] == pdrv)
++	{
++		return (int) i;
++	}
++
++	return -1;
++}
++
++static void cache_store (BYTE pdrv, LBA_t sector, const BYTE *pData)
++{
++	if (s_pCache == 0)
++	{
++		s_pCache = new u8[CACHE_SECTORS * SECTOR_SIZE];
++		if (s_pCache == 0)
++		{
++			return;
++		}
++	}
++
++	unsigned i = (unsigned) (sector % CACHE_SECTORS);
++	memcpy (s_pCache + i * SECTOR_SIZE, pData, SECTOR_SIZE);
++	s_CacheSector[i] = sector;
++	s_CacheDrive[i] = pdrv;
++	s_bCacheValid[i] = true;
++}
++
+ 
+ 
+ /*-----------------------------------------------------------------------*/
+@@ -52,6 +107,8 @@ static void disk_removed (
+ )
+ {
+ 	*((CDevice **) pContext) = 0;
++
++	cache_forget ((BYTE) ((CDevice **) pContext - s_pVolume));
+ }
+ 
+ 
+@@ -88,6 +145,8 @@ DSTATUS disk_initialize (
+ 		return STA_NOINIT;
+ 	}
+ 
++	cache_forget (pdrv);		/* (another card, perhaps) */
++
+ 	s_pVolume[pdrv] = CDeviceNameService::Get ()->GetDevice (s_pVolumeName[pdrv], TRUE);
+ 	if (s_pVolume[pdrv] != 0)
+ 	{
+@@ -123,6 +182,17 @@ DRESULT disk_read (
+ 		return RES_NOTRDY;
+ 	}
+ 
++	if (count == 1)
++	{
++		int i = cache_find (pdrv, sector);
++		if (i >= 0)
++		{
++			memcpy (buff, s_pCache + i * SECTOR_SIZE, SECTOR_SIZE);
++
++			return RES_OK;
++		}
++	}
++
+ 	/* Ensure that the transfer buffer is word aligned */
+ 	BYTE *pBuffer = buff;
+ 	unsigned nSize = count * SECTOR_SIZE;
+@@ -155,6 +225,11 @@ DRESULT disk_read (
+ 		memcpy (buff, pBuffer, nSize);
+ 	}
+ 
++	if (count == 1)
++	{
++		cache_store (pdrv, sector, buff);
++	}
++
+ 	return RES_OK;
+ }
+ 
+@@ -208,12 +283,26 @@ DRESULT disk_write (
+ 	offset *= SECTOR_SIZE;
+ 	pDevice->Seek (offset);
+ 
+-	if (pDevice->Write (pBuffer, nSize) < 0)
++	bool bOK = pDevice->Write (pBuffer, nSize) >= 0;
++
++	/* The sectors cached: as written, or forgotten (as they are is not known) */
++	for (UINT n = 0; n < count; n++)
+ 	{
+-		return RES_ERROR;
++		int i = cache_find (pdrv, sector + n);
++		if (i >= 0)
++		{
++			if (bOK)
++			{
++				memcpy (s_pCache + i * SECTOR_SIZE, buff + n * SECTOR_SIZE, SECTOR_SIZE);
++			}
++			else
++			{
++				s_bCacheValid[i] = false;
++			}
++		}
+ 	}
+ 
+-	return RES_OK;
++	return bOK ? RES_OK : RES_ERROR;
+ }
+ 
+ #endif
+@@ -298,6 +387,8 @@ DRESULT disk_ioctl (
+ 			}
+ 		}
+ 
++		cache_forget (pdrv);
++
+ 		if (!s_pVolume[pdrv]->RemoveDevice ())
+ 		{
+ 			return RES_ERROR;

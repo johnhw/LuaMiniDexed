@@ -408,9 +408,25 @@ These changes also apply on real hardware:
   mark (64 at most) and `md_boot_marks(buf, size)` returns them all as
   "name microseconds" lines. The console's `boot` command lists them (on the
   Pi: `tools/hwconsole.py send boot`).
-* On a Pi 4 at 1.5 GHz, the start-up performance is ready about 0.87 s after
-  reset (measured 2026-12-13 on three boots: 0.867-0.874 s). It was 4.37 s
-  before these changes:
+* On a Pi 4 at 1.5 GHz, the start-up performance is ready about 0.79 s after
+  reset (measured 2026-12-18 on five boots, 16 TGs, the hardware test card
+  of `notes/make-hw-sd.sh -t`). It was 0.87 s on 2026-12-13, 1.00 s on
+  2026-12-17 (twice the Lua source to parse), and 4.37 s before these
+  changes:
+  * The SD card is slow to read: each 512-byte sector takes about 0.23 ms,
+    even within a multi-sector read (2.2 MB/s; Circle's driver copies each
+    word from the controller, without DMA). FatFs reads directories and
+    the FAT a sector at a time, and every file opened looks its path up
+    again from the root; a name not in a folder is looked for to the
+    folder's end (13-16 ms in a root folder that has had many files).
+    `src/patches/circle-fatfs-cache.diff` caches 1024 single sectors (in
+    `addon/fatfs/diskio.cpp`, written through): the boot took 90 ms less
+    (the voice folders' listing 76 ms to 18 ms), `test fscache` 17 s, not
+    55 s. A failed look in the cached root takes 1.4 ms.
+  * The built-in modules are LuaJIT bytecode (lua/embed.py): loading them
+    all takes about 4 ms; parsing the source took 73-98 ms.
+  * `config.load` read the settings file twice and the last-good copy on
+    each boot (34 ms); the copy is now compared and kept after the boot.
   * The firmware takes 0.57 s.
   * The screen, logger, SD card and mount take 0.05 s. Two changes to Circle
     made that 0.81 s shorter:

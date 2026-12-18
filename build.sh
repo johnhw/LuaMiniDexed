@@ -51,6 +51,9 @@ fi
 # i2c-timeout: an I2C transfer gives up in time (a stuck bus hung the main loop)
 # accept-timeout: CSocket::AcceptWithTimeout (a passive FTP transfer the
 # client never opened held its FTP worker for ever)
+# fatfs-cache: FatFs's single sectors (directories, the FAT) are cached: each
+# read from the SD card takes about 0.23 ms on a Pi 4, and every file opened
+# looks its path up again
 for P in src/patches/circle-*.diff; do
 	(cd circle-stdlib/libs/circle && \
 		(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))
