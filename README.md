@@ -13,7 +13,7 @@ LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). T
 **Performance**
 
 - **Up to 32 tone generators** (`engine.tone_generators`), with up to 64 notes each, and each TG its own polyphony (a pad 32, a bass 4). More than 16 TGs is for layering, since MIDI has 16 channels. A Pi 4 or 5 starts with 16 TGs of 32 notes, a Pi 2 or 3 with 8 of 16; these are defaults set in Lua, not limits.
-- **Fast boot:** on a Pi 4 the start-up performance (16 TGs) is ready about 1.0 s after power-on. 0.57 s of that is the Pi's own firmware.
+- **Fast boot:** on a Pi 4 the start-up performance (16 TGs) is ready about 0.8 s after power-on. 0.57 s of that is the Pi's own firmware.
 - **The CPU guard** (`engine.cpu_guard`): it plays fewer notes per TG before the sound can break up. It starts as the Pi nears its heat limit, so the Pi cools before it slows, and when an audio chunk comes near its time. If the Pi slows all the same (too hot, or its supply too low), it halves the notes per TG.
 
 **Sound**
@@ -76,6 +76,25 @@ A browser-based editor for whole performances, not just single voices. It runs t
 It is a static web page in [`patch_editor/site`](patch_editor/site). A performance goes to the Pi when you send it over MIDI, or as a file over FTP or on the card. Each release has it as `MiniDexed-VERSION-editor.zip` (and in the files zip). To open it, run `python3 patch_editor/serve.py`, which serves it on this computer and opens the browser; any web server serving `patch_editor/site` works too. Its [help](docs/patch_editor.md) is also its Help tab. The file format is in [docs/editor_format.md](docs/editor_format.md).
 
 ## What's new in this version
+
+**Since lua-1.3**
+
+- **Compressors:** each TG's compressor now has its threshold, ratio, attack, release and pre-gain (it had only on and off), and a new compressor on the whole mix comes last in the effects, off until enabled. An older performance's `compressor = true` still loads.
+- **Stereo:** the whole mix's width (0 mono, 1 as it is, 2 twice as wide) and position, as an effect after the EQ. The modulation matrix can move them: an LFO on `stereo.position` pans the whole mix.
+- **Phase** (a TG setting): where each note's oscillators start. `random`, the default, starts a new note's silent operators at a random phase, so a unison sounds the same from the first note. Before, its TGs started in phase and the sound changed suddenly after 20-30 notes. `sync` starts them at zero, as key sync does. A note that several TGs play now starts in all of them in the same audio chunk.
+- **The Pi over MIDI:** the patch editor (or `tools/lua-sysex.py`) sends a performance to the Pi, where it plays at once and can be saved. It also gets the Pi's current performance back, and sends scripts. A performance can name the scripts it needs (`load_scripts`): they load and unload with it, from `lua/library/` on the card.
+- **The patch editor:** copy a TG and paste it over another (Ctrl+C, Ctrl+V); the DX7, Console and Amber themes; each slider's tooltip starts with the name a script, the CC map or MIDI learn uses for it, and its OSC address.
+- **Faster boot:** the built-in Lua modules are also kept as bytecode, the card's sectors are cached, and the settings file is read once. On a Pi 4 the start-up performance plays about 0.8 s after power-on (1.0 s in lua-1.3).
+- **FTP:** `ls FOLDER` lists that folder (it always listed the current one). An upload replaces a file only once all of it has arrived, so a failed one leaves the file as it was.
+- **Reliability:** more faults found in review and by fuzzing are fixed. Among them:
+  - RTP-MIDI packets with running status, or cut short, read wrongly or past their end;
+  - program changes ignored on every channel once a performance select channel was set;
+  - a TG's MIDI channel changing while keys were held left them hanging;
+  - a hung FTP transfer holding a session until a reboot.
+
+  System Reset now also cancels scripts' tasks and reloads the performance's scripts. Saves are atomic: a reset or power cut during one leaves the old file.
+- **A pin map** of the GPIO header ([Pinout](#pinout)): where two encoders, MIDI, an I2C or SPI display and an I2S DAC go, and which pins are left for LEDs and buttons.
+- **For script writers:** the natives count slots, voices, encoders, curves and MIDI thru routes from 1, and the console's `encoder` command too. Functions that fail return nil and the reason, not false. `md_safe_mode` is gone: use the `MINIDEXED_SAFE` global. Upstream's `updater.py` and `miditest.py` are removed, and `syslogserver.py` is now in `tools/`.
 
 **Since lua-1.2**
 
