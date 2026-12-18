@@ -462,7 +462,12 @@ extern "C"
 	X (void, md_test_op_kernel, (unsigned nWave, unsigned nAmount, unsigned nWidth, int nSlot, const int32_t *pIn, int nPhase, int nFreq, int nGain, int32_t *pOut)) \
 	/* ... and of its feedback kernel, at a cycle a block and full gain, from */ \
 	/* feedback state pFb (2 samples) with shift nShift */ \
-	X (void, md_test_op_kernel_fb, (unsigned nWave, unsigned nAmount, unsigned nWidth, int nSlot, int nShift, int32_t *pFb, int32_t *pOut))
+	X (void, md_test_op_kernel_fb, (unsigned nWave, unsigned nAmount, unsigned nWidth, int nSlot, int nShift, int32_t *pFb, int32_t *pOut)) \
+	/* The synth's cost (tests/hw/synthbench.lua): an engine of its own */ \
+	/* (Dexed, nEngine: 0 msfa, 1 mki, 2 opl) playing voice pVoice (156 */ \
+	/* bytes) as nNotes notes from 36, nBlocks blocks of 64 frames after a */ \
+	/* warm-up. Returns the microseconds; *pHash: the output's hash */ \
+	X (unsigned, md_test_synth_bench, (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine, unsigned nBlocks, uint32_t *pHash))
 
 extern "C"
 {

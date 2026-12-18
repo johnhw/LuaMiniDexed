@@ -403,6 +403,55 @@ void md_test_op_kernel_fb (unsigned nWave, unsigned nAmount, unsigned nWidth, in
 				     1 << 24, 1 << 24, pFb, nShift, false, TestNoise (), Byte (nWidth));
 }
 
+// (Dexed's render is CDexedAdapter's to call)
+class CBenchDexed : public Dexed
+{
+public:
+	CBenchDexed (uint8_t nNotes, int nRate) : Dexed (nNotes, nRate) {}
+	using Dexed::getSamples;
+};
+
+unsigned md_test_synth_bench (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine,
+			      unsigned nBlocks, uint32_t *pHash)
+{
+	if (pVoice == 0 || nNotes == 0 || nNotes > 64 || nEngine > 2) return 0;
+	CBenchDexed *pDexed = new CBenchDexed ((uint8_t) nNotes, 48000);
+	if (pDexed == 0) return 0;
+	uint8_t Voice[156];
+	memcpy (Voice, pVoice, sizeof Voice);
+	pDexed->setEngineType ((uint8_t) nEngine);
+	pDexed->seedPhase (1);
+	pDexed->setMWController (99, 1, 0);	// the controllers set (no EG bias: else quiet)
+	pDexed->setFCController (99, 0, 0);
+	pDexed->setBCController (99, 0, 0);
+	pDexed->setATController (99, 0, 0);
+	pDexed->resetControllers ();
+	pDexed->loadVoiceParameters (Voice);
+	float Buffer[64];
+	pDexed->getSamples (Buffer, 64);		// the load's refresh done (CDexedAdapter)
+	for (unsigned i = 0; i < nNotes; i++)
+		pDexed->keydown ((uint8_t) (36 + i), 100);
+	for (unsigned i = 0; i < 8; i++)		// the attacks begun, the caches warm
+		pDexed->getSamples (Buffer, 64);
+	uint32_t nHash = 2166136261u;
+	unsigned nTotal = 0;
+	for (unsigned i = 0; i < nBlocks; i++)
+	{
+		unsigned nStart = CTimer::GetClockTicks ();
+		pDexed->getSamples (Buffer, 64);
+		nTotal += CTimer::GetClockTicks () - nStart;
+		for (unsigned j = 0; j < 64; j++)
+		{
+			uint32_t nBits;
+			memcpy (&nBits, &Buffer[j], sizeof nBits);
+			nHash = (nHash ^ nBits) * 16777619u;
+		}
+	}
+	delete pDexed;
+	if (pHash) *pHash = nHash;
+	return nTotal;
+}
+
 int md_mute (int nOn)
 {
 	if (s_pSynth == 0) return 0;
