@@ -370,7 +370,16 @@ bool CLuaEngine::CallFunction (const char *pModule, const char *pFunction,
 		return false;
 	}
 
-	lua_getfield (L, -1, pFunction);
+	// (a module that returns no table, such as an SD copy that returns
+	// nothing, must not be indexed here: the error would be unprotected)
+	if (lua_istable (L, -1))
+	{
+		lua_getfield (L, -1, pFunction);
+	}
+	else
+	{
+		lua_pushnil (L);
+	}
 	lua_remove (L, -2);
 	if (!lua_isfunction (L, -1))
 	{
@@ -407,7 +416,14 @@ bool CLuaEngine::Start (void)
 		return false;
 	}
 
-	lua_getfield (L, -1, "tick");
+	if (lua_istable (L, -1))
+	{
+		lua_getfield (L, -1, "tick");
+	}
+	else
+	{
+		lua_pushnil (L);
+	}
 	lua_remove (L, -2);
 	if (!lua_isfunction (L, -1))
 	{
@@ -530,7 +546,7 @@ void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRe
 {
 	m_nLateUs = nLateMs * 1000;
 	m_nStopUs = nStopMs * 1000;
-	m_nRebootUs = nRebootS * 1000000;
+	m_nRebootUs = (nRebootS < 4000 ? nRebootS : 4000) * 1000000;	// (32 bits of us)
 	m_nResetHoldMs = nResetHoldMs;
 	if (nResetPin != 0 && m_pResetPin == 0)
 	{
@@ -643,8 +659,11 @@ void CLuaEngine::RequestReset (bool bSafe)
 {
 	m_nResetRequest = bSafe ? 2 : 1;
 
-	// Lua is stuck: the main loop cannot do it
-	if (m_bInTick && CTimer::GetClockTicks () - m_nTickStart >= 500000)
+	// Lua is stuck: the main loop cannot do it. Stuck means past the
+	// watchdog's stop (lua.watchdog_stop, ten times at the boot: Lua should
+	// have been stopped by then), and half a second more
+	unsigned nStuckUs = (m_nStopUs != 0 ? m_nStopUs : 500000) * m_nWatchScale + 500000;
+	if (m_bInTick && CTimer::GetClockTicks () - m_nTickStart >= nStuckUs)
 	{
 		reboot ();
 	}

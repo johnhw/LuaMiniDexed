@@ -399,10 +399,22 @@ void CSynthEngine::SetResponse (unsigned nTG, unsigned nSource, const uint8_t *p
 	m_pTG[nTG]->ControllersRefreshNow ();
 }
 
+// The engine's note for a key: as it went down if it is held (a change of
+// shift since does not move it), else as it would go down now
+int16_t CSynthEngine::HeldPitch (int16_t pitch, unsigned nTG)
+{
+	if (pitch >= 0 && pitch <= 127 && m_nKeyPitch[nTG][pitch] >= 0)
+	{
+		return m_nKeyPitch[nTG][pitch];
+	}
+
+	return ApplyNoteLimits (pitch, nTG);
+}
+
 void CSynthEngine::SetNoteGain (int16_t pitch, unsigned nTG, float fGain)
 {
 	if (nTG >= m_nToneGenerators) return;
-	pitch = ApplyNoteLimits (pitch, nTG);
+	pitch = HeldPitch (pitch, nTG);
 	if (pitch < 0) return;
 	if (!(fGain >= 0.0f)) fGain = 0.0f;		// also NaN
 	if (fGain > 8.0f) fGain = 8.0f;			// +18 dB
@@ -413,7 +425,7 @@ void CSynthEngine::SetNoteGain (int16_t pitch, unsigned nTG, float fGain)
 void CSynthEngine::SetNotePitch (int16_t pitch, unsigned nTG, float fSemitones)
 {
 	if (nTG >= m_nToneGenerators) return;
-	pitch = ApplyNoteLimits (pitch, nTG);
+	pitch = HeldPitch (pitch, nTG);
 	if (pitch < 0) return;
 	if (!(fSemitones >= -48.0f)) fSemitones = -48.0f;
 	if (fSemitones > 48.0f) fSemitones = 48.0f;

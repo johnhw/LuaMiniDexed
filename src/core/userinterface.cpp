@@ -35,6 +35,10 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 	m_pSPIMaster (pSPIMaster),
 	m_pConfig (pConfig),
 	m_pLCD (0),
+	m_pHD44780 (0),
+	m_pSSD1306 (0),
+	m_pST7789Display (0),
+	m_pST7789 (0),
 	m_pLCDBuffered (0),
 	m_nLCDWrites (0),
 	m_nLCDChunk (100),
@@ -55,7 +59,10 @@ bool CUserInterface::Initialize (void)
 
 	// display.type: none, hd44780, ssd1306 or st7789
 	const char *pDisplay = m_pConfig->GetDisplayType ();
+	// A display that is not there, or fails, is logged, and MiniDexed goes
+	// on without one (no display is better than no sound)
 	if (strcmp (pDisplay, "none") != 0)
+	do
 	{
 		unsigned i2caddr = m_pConfig->GetLCDI2CAddress ();
 		if (strcmp (pDisplay, "ssd1306") == 0) {
@@ -64,8 +71,8 @@ bool CUserInterface::Initialize (void)
 											 m_pConfig->GetSSD1306LCDRotate (), m_pConfig->GetSSD1306LCDMirror ());
 			if (!m_pSSD1306->Initialize ())
 			{
-				LOGDBG("LCD: SSD1306 initialization failed");
-				return false;
+				LOGERR ("SSD1306 display: not found");
+				break;
 			}
 			LOGDBG ("LCD: SSD1306");
 			m_pLCD = m_pSSD1306;
@@ -74,8 +81,8 @@ bool CUserInterface::Initialize (void)
 		{
 			if (m_pSPIMaster == nullptr)
 			{
-				LOGDBG("LCD: ST7789 Enabled but SPI Initialisation Failed");
-				return false;
+				LOGERR ("ST7789 display: no SPI");
+				break;
 			}
 
 			unsigned long nSPIClock = 1000 * m_pConfig->GetSPIClockKHz();
@@ -103,20 +110,20 @@ bool CUserInterface::Initialize (void)
 				}
 				else
 				{
-					LOGDBG ("LCD: Failed to initalize ST7789 character device");
+					LOGERR ("ST7789 display: its character device failed");
 					delete (m_pST7789);
 					delete (m_pST7789Display);
 					m_pST7789 = nullptr;
 					m_pST7789Display = nullptr;
-					return false;
+					break;
 				}
 			}
 			else
 			{
-				LOGDBG ("LCD: Failed to initialize ST7789 display");
+				LOGERR ("ST7789 display: not found");
 				delete (m_pST7789Display);
 				m_pST7789Display = nullptr;
-				return false;
+				break;
 			}
 		}
 		else if (i2caddr == 0)
@@ -131,8 +138,8 @@ bool CUserInterface::Initialize (void)
 							 m_pConfig->GetLCDPinReadWrite ());
 			if (!m_pHD44780->Initialize ())
 			{
-				LOGDBG("LCD: HD44780 initialization failed");
-				return false;
+				LOGERR ("HD44780 display: not found");
+				break;
 			}
 			LOGDBG ("LCD: HD44780");
 			m_pLCD = m_pHD44780;
@@ -143,8 +150,8 @@ bool CUserInterface::Initialize (void)
 							m_pConfig->GetLCDColumns (), m_pConfig->GetLCDRows ());
 			if (!m_pHD44780->Initialize ())
 			{
-				LOGDBG("LCD: HD44780 (I2C) initialization failed");
-				return false;
+				LOGERR ("HD44780 display (I2C): not found");
+				break;
 			}
 			LOGDBG ("LCD: HD44780 I2C");
 			m_pLCD = m_pHD44780;
@@ -159,6 +166,15 @@ bool CUserInterface::Initialize (void)
 		}
 
 		LOGDBG ("LCD initialized");
+	}
+	while (0);
+	if (strcmp (pDisplay, "none") != 0 && m_pLCD == 0)
+	{
+		delete m_pSSD1306;
+		delete m_pHD44780;
+		m_pSSD1306 = 0;
+		m_pHD44780 = 0;
+		LOGERR ("display.type %s: going on without a display", pDisplay);
 	}
 
 	// The boot screen: lua/display.lua, else the default

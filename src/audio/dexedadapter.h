@@ -376,6 +376,7 @@ private:
 	};
 
 	static const unsigned QueueSize = 256;		// a power of 2
+	static const unsigned ReserveSize = 32;		// Push's
 	static const unsigned MaxPending = 128;
 	static const unsigned BlockFrames = _N_;
 
@@ -397,11 +398,14 @@ private:
 		LeaveCritical ();
 	}
 
-	// IRQs are masked: one writer
+	// IRQs are masked: one writer. The last ReserveSize places are kept
+	// for key ups and controls: a burst of note ons that fills the queue
+	// must not leave a note hanging.
 	void Push (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nDelay)
 	{
 		unsigned nTail = m_nTail;
-		if (nTail - m_nHead < QueueSize)
+		unsigned nRoom = uchType == EventKeyDown ? QueueSize - ReserveSize : QueueSize;
+		if (nTail - m_nHead < nRoom)
 		{
 			TEvent &rEvent = m_Queue[nTail & (QueueSize-1)];
 			rEvent.Type = uchType;

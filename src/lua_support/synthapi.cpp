@@ -108,8 +108,7 @@ int md_midi_inject_packet (const char *pDevice, const uint8_t *pData, unsigned n
 	return CMIDIDevice::InjectPacket (pDevice, pData, nLength, nCable) ? 1 : 0;
 }
 
-// Sends a MIDI message out of a device. Returns 0 if there is no device
-// with that name.
+// MIDI thru route nRoute (0..), from one device to another
 void md_midi_thru (unsigned nRoute, const char *pFrom, const char *pTo, unsigned nIgnore)
 {
 	CMIDIDevice::SetThru (nRoute, pFrom, pTo, nIgnore);
@@ -117,12 +116,12 @@ void md_midi_thru (unsigned nRoute, const char *pFrom, const char *pTo, unsigned
 
 void md_midi_panic (const uint8_t *pMessage, unsigned nLength)
 {
-	s_pSynth->Panic (pMessage, nLength);
+	if (s_pSynth != 0 && pMessage != 0) s_pSynth->Panic (pMessage, nLength);
 }
 
 void md_midi_ignore_all_notes_off (int bIgnore)
 {
-	s_pSynth->SetIgnoreAllNotesOff (bIgnore != 0);
+	if (s_pSynth != 0) s_pSynth->SetIgnoreAllNotesOff (bIgnore != 0);
 }
 
 void md_reset_controllers (unsigned nTG)
@@ -634,6 +633,11 @@ unsigned md_heap_free (void)
 
 unsigned md_log_read (char *pBuffer, unsigned nMax)
 {
+	if (pBuffer == 0)
+	{
+		return 0;
+	}
+
 	int nRead = CLogger::Get ()->Read (pBuffer, nMax, FALSE);
 
 	return nRead > 0 ? (unsigned) nRead : 0;

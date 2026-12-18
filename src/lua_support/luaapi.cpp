@@ -260,6 +260,11 @@ static void SkipPendingLong (void)
 
 int md_ev_pop (md_event *pEvent)
 {
+	if (pEvent == 0)
+	{
+		return 0;
+	}
+
 	EnterCritical ();
 
 	SkipPendingLong ();
@@ -285,6 +290,11 @@ int md_ev_pop (md_event *pEvent)
 // Copies the bytes of the last popped long event (up to nSize bytes)
 unsigned md_ev_read_long (uint8_t *pBuffer, unsigned nSize)
 {
+	if (pBuffer == 0)
+	{
+		nSize = 0;		// (the message is still used up)
+	}
+
 	EnterCritical ();
 
 	unsigned nCount = s_nLongPending < nSize ? s_nLongPending : nSize;
@@ -394,6 +404,11 @@ void md_con_unread (const char *pText, unsigned nLength)
 
 int md_con_read (uint8_t *pBuffer, unsigned nSize)
 {
+	if (pBuffer == 0)
+	{
+		return 0;
+	}
+
 	if (s_nUnreadPos < s_nUnread)
 	{
 		unsigned n = s_nUnread - s_nUnreadPos;
@@ -641,7 +656,7 @@ int md_fs_dir_open (const char *pPath)
 // Returns 1 and the next entry, or 0 at the end of the directory
 int md_fs_dir_next (int nHandle, md_fileinfo *pInfo)
 {
-	if (nHandle < 0 || nHandle >= (int) MaxOpenDirs || !s_bDirOpen[nHandle])
+	if (nHandle < 0 || nHandle >= (int) MaxOpenDirs || !s_bDirOpen[nHandle] || pInfo == 0)
 	{
 		return 0;
 	}
@@ -681,7 +696,7 @@ void md_fs_dir_close (int nHandle)
 int md_fs_stat (const char *pPath, md_fileinfo *pInfo)
 {
 	FILINFO FileInfo;
-	if (f_stat (pPath, &FileInfo) != FR_OK)
+	if (pPath == 0 || pInfo == 0 || f_stat (pPath, &FileInfo) != FR_OK)
 	{
 		return 0;
 	}

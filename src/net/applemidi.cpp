@@ -116,8 +116,10 @@ PACKED;
 
 u64 GetSyncClock()
 {
-	static const u64 nStartTime = CTimer::GetClockTicks();
-	const u64 nMicrosSinceEpoch = CTimer::GetClockTicks();
+	// (64 bits: the 32-bit clock wraps every 71.6 minutes, which looked
+	// like the initiator timing out)
+	static const u64 nStartTime = CTimer::GetClockTicks64();
+	const u64 nMicrosSinceEpoch = CTimer::GetClockTicks64();
 
 	// Units of 100 microseconds
 	return (nMicrosSinceEpoch - nStartTime ) / 100;
@@ -696,6 +698,7 @@ void CAppleMIDIParticipant::Reset()
 	m_nLastSyncTime = 0;
 
 	m_nSequence = 0;
+	m_nSendSequence = 0;
 	m_nLastFeedbackSequence = 0;
 	m_nLastFeedbackTime = 0;
 }
@@ -816,10 +819,19 @@ bool CAppleMIDIParticipant::SendMIDIToHost(const u8* pData, size_t nSize)
 	if (m_State != TState::Connected)
 		return false;
 
+	// The command section's length has 12 bits, and the buffer holds
+	// MAX_MIDI_MESSAGE (a longer SysEx, from USB thru or midi.send, is not
+	// sent)
+	if (nSize > 0xFFF || nSize > MAX_MIDI_MESSAGE)
+	{
+		LOGWARN("%u bytes: too long for RTP-MIDI", (unsigned) nSize);
+		return false;
+	}
+
 	// Build RTP-MIDI packet
 	TRTPMIDI packet;
 	packet.nFlags = htons((RTPMIDIVersion << 14) | RTPMIDIPayloadType);
-	packet.nSequence = htons(++m_nSequence);
+	packet.nSequence = htons(++m_nSendSequence);	// (ours: m_nSequence is the initiator's)
 	packet.nTimestamp = htonl(0); // No timestamping for now
 	packet.nSSRC = htonl(m_nSSRC);
 

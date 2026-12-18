@@ -117,13 +117,9 @@ boolean CmDNSPublisher::UnpublishService (const char *pServiceName)
 		return FALSE;
 	}
 	LOGDBG ("Unpublish service %s", (const char *) pService->ServiceName);
-	SendResponse (pService, FALSE);
-	/*
-	if (!SendResponse (pService, TRUE))
-	{
-		LOGWARN ("Send failed");
-	}
-	*/
+	SendResponse (pService, TRUE);		// a goodbye (TTL 0): the service goes
+						// from caches at once (failing quietly
+						// when the network is already down)
 	for (unsigned i = 0; i < pService->nTextRecords; i++)
 	{
 		delete pService->ppText[i];

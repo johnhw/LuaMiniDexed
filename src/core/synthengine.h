@@ -190,6 +190,7 @@ public:
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
+	int16_t HeldPitch (int16_t pitch, unsigned nTG);	// a held key's note, else ApplyNoteLimits'
 	unsigned DelayFrames (unsigned nDelayUs) const;
 	float32_t OutputGain (unsigned nFrames);	// for this buffer
 	unsigned TGVoices (unsigned nTG) const;

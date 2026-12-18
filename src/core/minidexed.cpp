@@ -21,6 +21,7 @@
 #include "trace.h"
 #include <circle/logger.h>
 #include <circle/memory.h>
+#include <circle/synchronize.h>
 #include <circle/sound/pwmsoundbasedevice.h>
 #include <circle/sound/i2ssoundbasedevice.h>
 #include <circle/sound/hdmisoundbasedevice.h>
@@ -268,11 +269,16 @@ void CMiniDexed::Run (unsigned nCore)
 	{
 		while (1)
 		{
+			// (the barriers: what this core rendered is seen by core 1
+			// before the status says it is done, and what core 1 set up
+			// is seen here after the status says go)
+			DataMemBarrier ();
 			m_CoreStatus[nCore] = CoreStatusIdle;		// ready to be kicked
 			while (m_CoreStatus[nCore] == CoreStatusIdle)
 			{
 				// just wait
 			}
+			DataMemBarrier ();
 
 			// now kicked from core 1
 
@@ -414,7 +420,8 @@ void CMiniDexed::ProcessSound (void)
 
 		m_Engine.BeginChunk (nFrames);
 
-		// kick secondary cores
+		// kick secondary cores (after what they read is written)
+		DataMemBarrier ();
 		for (unsigned nCore = 2; nCore < CORES; nCore++)
 		{
 			assert (m_CoreStatus[nCore] == CoreStatusIdle);
@@ -436,6 +443,7 @@ void CMiniDexed::ProcessSound (void)
 				// just wait
 			}
 		}
+		DataMemBarrier ();			// (then their output is read)
 
 		// The mixing, the effects and the master gain (synthengine.h)
 		if (m_bQuadDAC8Chan)

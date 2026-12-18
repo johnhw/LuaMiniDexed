@@ -328,15 +328,19 @@ bool CConfig::LoadBuiltIn (CLuaEngine *pLua)
 	lua_getfield (L, -1, "path");			// package, path
 	lua_pushstring (L, "");
 	lua_setfield (L, -3, "path");
-	lua_getfield (L, -2, "loaded");			// package, path, loaded
-	static const char *Modules[] = {"config", "configschema", "datafile"};
-	for (const char *pModule : Modules)
+	// Every module loaded so far goes (config.lua's, and what they
+	// require: a broken SD copy of any of them would stay), but the
+	// libraries and native (its FFI declarations cannot be made twice)
+	static const char Forget[] =
+		"for k, v in pairs(package.loaded) do "
+		"if k ~= 'native' and k ~= 'ffi' and k ~= '_G' and _G[k] ~= v "
+		"and not k:match('^jit%.') and not k:match('^string%.') "
+		"and not k:match('^table%.') then package.loaded[k] = nil end end";
+	if (luaL_dostring (L, Forget) != 0)
 	{
-		lua_pushnil (L);
-		lua_setfield (L, -2, pModule);
+		lua_pop (L, 1);				// (the message)
 	}
-	lua_pop (L, 1);					// package, path
-	int nSaved = lua_gettop (L);
+	int nSaved = lua_gettop (L);			// package, path
 
 	bool bOK = CallLoad (pLua) && ReadLuaTable (L);
 

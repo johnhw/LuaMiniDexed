@@ -302,7 +302,7 @@ CSocket* CFTPWorker::OpenDataConnection()
 
 			if (pDataSocket->Connect(m_DataSocketIPAddress, m_nDataSocketPort) < 0)
 			{
-				SendStatus(TFTPStatus::DataConnectionFailed, "Could not connect to data port.");
+				// (one reply to the command, after the last try: below)
 				delete pDataSocket;
 				pDataSocket = nullptr;
 			}
@@ -979,7 +979,8 @@ bool CFTPWorker::ChangeWorkingDirectory(const char* pArgs)
 			CString NewPath;
 			NewPath.Format("%s/%s", static_cast<const char*>(m_CurrentPath), pArgs);
 
-			if (f_stat(NewPath, nullptr) == FR_OK)
+			// (the current path must fit the text buffers it is copied to)
+			if (NewPath.GetLength() < TextBufferSize - 4 && f_stat(NewPath, nullptr) == FR_OK)
 			{
 				m_CurrentPath = NewPath;
 				bSuccess = true;
@@ -1383,7 +1384,11 @@ void CFTPWorker::FatFsParentPath(const char* pInBuffer, char* pOutBuffer, size_t
 	assert(pInBuffer != nullptr && pOutBuffer != nullptr);
 
 	size_t nLength = strlen(pInBuffer);
-	assert(nLength > 0 && nSize >= nLength);
+	if (nLength == 0 || nLength >= nSize)		// (no parent that fits: none)
+	{
+		*pOutBuffer = '\0';
+		return;
+	}
 
 	const char* pLastChar = pInBuffer + nLength - 1;
 	const char* pInChar = pLastChar;
