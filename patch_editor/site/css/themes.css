@@ -824,9 +824,9 @@
 /* the title: a bar in inverse video across the top, as a program's */
 [data-theme="amber"] header h1 { background: var(--h-amber); color: var(--h-black); padding: 0 24px; margin: -14px -24px 0; flex-basis: calc(100% + 48px); }
 [data-theme="amber"] #unsaved { color: var(--h-black); background: var(--h-bright); padding: 0 1ch; }
-/* the blocks: no frame; each group ruled, its name in capitals, bright */
+/* the blocks and groups: no frames; a group's name in capitals, bright */
 [data-theme="amber"] .area { border: 0; padding: 0; }
-[data-theme="amber"] .group { background: transparent; border: 1px solid var(--line); border-radius: 0; }
+[data-theme="amber"] .group { background: transparent; border: 0; border-radius: 0; }
 [data-theme="amber"] .group h2, [data-theme="amber"] .heading { color: var(--h-bright); text-transform: uppercase; }
 [data-theme="amber"] .heading { border-top: 0; color: var(--h-dim); }
 /* the slider: its text, and its value as a bar along the foot */
