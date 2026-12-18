@@ -114,21 +114,21 @@ local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 
 local M = {}
 
-M.Dir = "SD:/lua/scripts"		-- (a directory: no "/" at the end, as every Dir)
-M.MaxSize = 65536		-- the largest script accepted over SysEx
-M.MaxPerfSize = 262144		-- the largest performance file
-M.LibraryDir = "SD:/lua/library"	-- scripts loaded only when a performance needs them
-M.SendChunk = 256		-- bytes of a READ's answer
-M.Compile = false		-- true: the JIT may compile scripts (then the
-				-- watchdog cannot stop one that hangs)
+M.Dir = "SD:/lua/scripts"               -- (a directory: no "/" at the end, as every Dir)
+M.MaxSize = 65536               -- the largest script accepted over SysEx
+M.MaxPerfSize = 262144          -- the largest performance file
+M.LibraryDir = "SD:/lua/library"        -- scripts loaded only when a performance needs them
+M.SendChunk = 256               -- bytes of a READ's answer
+M.Compile = false               -- true: the JIT may compile scripts (then the
+        -- watchdog cannot stop one that hangs)
 
-M.Probation = 5			-- s a replacement may fail in and be undone
+M.Probation = 5                 -- s a replacement may fail in and be undone
 
-local loaded = {}		-- name -> { name, from, source, exports, since,
-				--   previous = { name, from, source } (replaced) }
-local order = {}		-- names, in load order
+local loaded = {}               -- name -> { name, from, source, exports, since,
+        --   previous = { name, from, source } (replaced) }
+local order = {}                -- names, in load order
 M.loaded = loaded
-M.errors = {}			-- name -> the last error loading it or since
+M.errors = {}                   -- name -> the last error loading it or since
 
 local native = require "native"
 local function clock() return tonumber(native.md_clock_us()) end
@@ -140,266 +140,266 @@ local log = require("util").logger("scripts")
 -- hooks, ...) stays when the script goes. So require loads a module with
 -- no owner.
 do
-	local require_ = require
-	_G.require = function(name)
-		if package.loaded[name] ~= nil then return require_(name) end
-		local owner, current = hooks.owner, hooks.current
-		hooks.owner, hooks.current = nil, nil
-		local ok, m = pcall(require_, name)
-		hooks.owner, hooks.current = owner, current
-		if not ok then
-			-- (LuaJIT leaves a marker that fails every later require: a
-			-- module that failed once, out of memory say, may load later)
-			package.loaded[name] = nil
-			error(m, 0)
-		end
-		return m
-	end
+  local require_ = require
+  _G.require = function(name)
+    if package.loaded[name] ~= nil then return require_(name) end
+    local owner, current = hooks.owner, hooks.current
+    hooks.owner, hooks.current = nil, nil
+    local ok, m = pcall(require_, name)
+    hooks.owner, hooks.current = owner, current
+    if not ok then
+      -- (LuaJIT leaves a marker that fails every later require: a
+      -- module that failed once, out of memory say, may load later)
+      package.loaded[name] = nil
+      error(m, 0)
+    end
+    return m
+  end
 end
 
 local function valid_name(name)
-	return type(name) == "string" and #name > 0 and #name <= 32
-	       and name:match("^[%w_%-]+$") ~= nil
+  return type(name) == "string" and #name > 0 and #name <= 32
+         and name:match("^[%w_%-]+$") ~= nil
 end
 M.valid_name = valid_name
 
 function M.list()
-	local t = {}
-	for i, name in ipairs(order) do t[i] = name end
-	return t
+  local t = {}
+  for i, name in ipairs(order) do t[i] = name end
+  return t
 end
 
 function M.is_loaded(name)
-	return name ~= nil and loaded[name] ~= nil
+  return name ~= nil and loaded[name] ~= nil
 end
 
 -- Everything a script hooked in or started goes with it (each module's
 -- release: hooks.on_release)
 local release = hooks.release
 
-local undo = {}		-- name -> the error that undoes it at M.poll (see M.load)
+local undo = {}         -- name -> the error that undoes it at M.poll (see M.load)
 
 function M.unload(name)
-	local s = loaded[name]
-	if not s then return nil, "not loaded: " .. tostring(name) end
-	undo[name] = nil		-- (a failure of this version: not of the next)
-	if s.exports and type(s.exports.unload) == "function" then
-		local ok, err = xpcall(s.exports.unload, debug.traceback)
-		if not ok then
-			require("fault").signal("script " .. name, "unload failed: " .. tostring(err))
-			log.error("%s: unload failed: %s", name, tostring(err))
-		end
-	end
-	release(name)
-	loaded[name] = nil
-	for i = #order, 1, -1 do
-		if order[i] == name then table.remove(order, i) end
-	end
-	log("unloaded %s", name)
-	return true
+  local s = loaded[name]
+  if not s then return nil, "not loaded: " .. tostring(name) end
+  undo[name] = nil              -- (a failure of this version: not of the next)
+  if s.exports and type(s.exports.unload) == "function" then
+    local ok, err = xpcall(s.exports.unload, debug.traceback)
+    if not ok then
+      require("fault").signal("script " .. name, "unload failed: " .. tostring(err))
+      log.error("%s: unload failed: %s", name, tostring(err))
+    end
+  end
+  release(name)
+  loaded[name] = nil
+  for i = #order, 1, -1 do
+    if order[i] == name then table.remove(order, i) end
+  end
+  log("unloaded %s", name)
+  return true
 end
 
 local function compile(name, source)
-	local chunk, err = loadstring(source, "@" .. name)
-	-- the interpreter runs it, so that the watchdog can stop it if it
-	-- hangs (compiled code cannot be stopped)
-	if chunk and not M.Compile then jit.off(chunk, true) end
-	return chunk, err
+  local chunk, err = loadstring(source, "@" .. name)
+  -- the interpreter runs it, so that the watchdog can stop it if it
+  -- hangs (compiled code cannot be stopped)
+  if chunk and not M.Compile then jit.off(chunk, true) end
+  return chunk, err
 end
 M.compile = compile
 
 -- Runs a compiled script as its owner: true, or nil and the error (what it
 -- hooked in is released)
 local function run(name, chunk, source, from)
-	local previous, current = hooks.owner, hooks.current
-	hooks.owner, hooks.current = name, nil	-- (loaded from a handler or task: still its own)
-	local ok, result = xpcall(chunk, debug.traceback, name)
-	hooks.owner, hooks.current = previous, current
-	if not ok then
-		release(name)
-		return nil, result
-	end
-	loaded[name] = { name = name, from = from, source = source, since = clock(),
-			 exports = type(result) == "table" and result or nil }
-	order[#order + 1] = name
-	return true
+  local previous, current = hooks.owner, hooks.current
+  hooks.owner, hooks.current = name, nil        -- (loaded from a handler or task: still its own)
+  local ok, result = xpcall(chunk, debug.traceback, name)
+  hooks.owner, hooks.current = previous, current
+  if not ok then
+    release(name)
+    return nil, result
+  end
+  loaded[name] = { name = name, from = from, source = source, since = clock(),
+       exports = type(result) == "table" and result or nil }
+  order[#order + 1] = name
+  return true
 end
 
 local function failure(name, err)
-	M.errors[name] = tostring(err)
-	require("fault").signal("script " .. name, err)
+  M.errors[name] = tostring(err)
+  require("fault").signal("script " .. name, err)
 end
 
 -- Loads a replaced script (s: { name, source, from }) back
 local function restore(s)
-	local chunk, err = compile(s.name, s.source)
-	local ok
-	if chunk then ok, err = run(s.name, chunk, s.source, s.from) end
-	if ok then
-		log("%s: the previous version is loaded again", s.name)
-	else
-		log.error("%s: the previous version failed too: %s", s.name, tostring(err))
-	end
-	return ok
+  local chunk, err = compile(s.name, s.source)
+  local ok
+  if chunk then ok, err = run(s.name, chunk, s.source, s.from) end
+  if ok then
+    log("%s: the previous version is loaded again", s.name)
+  else
+    log.error("%s: the previous version failed too: %s", s.name, tostring(err))
+  end
+  return ok
 end
 
 -- Loads (or replaces) a script. from: where it came from, for the log.
 -- Returns true, or nil and the error (a script it was to replace is then
 -- still loaded, or loaded again: see the top).
 function M.load(name, source, from)
-	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+  if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
 
-	local chunk, err = compile(name, source)
-	if not chunk then
-		failure(name, err)
-		log.error("%s: %s%s", name, err, loaded[name] and " (the loaded version stays)" or "")
-		return nil, err
-	end
+  local chunk, err = compile(name, source)
+  if not chunk then
+    failure(name, err)
+    log.error("%s: %s%s", name, err, loaded[name] and " (the loaded version stays)" or "")
+    return nil, err
+  end
 
-	local old = loaded[name]
-	if old then M.unload(name) end
-	local ok
-	ok, err = run(name, chunk, source, from)
-	if not ok then
-		failure(name, err)
-		log.error("%s failed: %s", name, tostring(err))
-		if old and old.source then restore(old) end
-		return nil, err
-	end
+  local old = loaded[name]
+  if old then M.unload(name) end
+  local ok
+  ok, err = run(name, chunk, source, from)
+  if not ok then
+    failure(name, err)
+    log.error("%s failed: %s", name, tostring(err))
+    if old and old.source then restore(old) end
+    return nil, err
+  end
 
-	M.errors[name] = nil
-	if old and old.source then
-		loaded[name].previous = { name = name, source = old.source, from = old.from }
-	end
-	log("loaded %s%s", name, from and (" from " .. from) or "")
-	return true
+  M.errors[name] = nil
+  if old and old.source then
+    loaded[name].previous = { name = name, source = old.source, from = old.from }
+  end
+  log("loaded %s%s", name, from and (" from " .. from) or "")
+  return true
 end
 
 -- A handler or task of a script failed (hooks.failed): a replacement
 -- loaded less than M.Probation s ago is undone at the next M.poll
 hooks.failed = function(owner, err)
-	local s = loaded[owner]
-	if s and s.previous and clock() - s.since < M.Probation * 1e6 then
-		undo[owner] = err
-	end
+  local s = loaded[owner]
+  if s and s.previous and clock() - s.since < M.Probation * 1e6 then
+    undo[owner] = err
+  end
 end
 
 function M.poll()
-	if next(undo) == nil then return end
-	local names = {}
-	for name in pairs(undo) do names[#names + 1] = name end
-	for _, name in ipairs(names) do
-		local err = undo[name]
-		undo[name] = nil
-		local s = loaded[name]
-		if s and s.previous then
-			failure(name, err)
-			log.error("%s failed within %d s of loading: undone", name, M.Probation)
-			local previous = s.previous
-			M.unload(name)
-			restore(previous)
-		end
-	end
+  if next(undo) == nil then return end
+  local names = {}
+  for name in pairs(undo) do names[#names + 1] = name end
+  for _, name in ipairs(names) do
+    local err = undo[name]
+    undo[name] = nil
+    local s = loaded[name]
+    if s and s.previous then
+      failure(name, err)
+      log.error("%s failed within %d s of loading: undone", name, M.Probation)
+      local previous = s.previous
+      M.unload(name)
+      restore(previous)
+    end
+  end
 end
 
 local function path_of(name)
-	return M.Dir .. "/" .. name .. ".lua"
+  return M.Dir .. "/" .. name .. ".lua"
 end
 
 local function bak_of(name)
-	return path_of(name) .. ".bak"
+  return path_of(name) .. ".bak"
 end
 
 -- NAME.lua.bak := source, unless it is that already
 local function keep_good(name, source)
-	if datafile.read(bak_of(name)) == source then return end
-	local ok, err = datafile.write(bak_of(name), source)
-	if not ok then log.warn("%s: %s not written: %s", name, bak_of(name), tostring(err)) end
+  if datafile.read(bak_of(name)) == source then return end
+  local ok, err = datafile.write(bak_of(name), source)
+  if not ok then log.warn("%s: %s not written: %s", name, bak_of(name), tostring(err)) end
 end
 
 function M.load_file(name, source)
-	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
-	local err
-	if not source then
-		source, err = datafile.read(path_of(name))
-		if not source then return nil, err end
-	end
-	local ok
-	ok, err = M.load(name, source, path_of(name))
-	if ok then
-		keep_good(name, source)
-		return true
-	end
-	if not loaded[name] then
-		local good = datafile.read(bak_of(name))
-		if good and good ~= source and M.load(name, good, bak_of(name)) then
-			log("%s: the last good version (%s) is loaded instead", name, bak_of(name))
-			M.errors[name] = tostring(err)	-- (still: the file is broken)
-		end
-	end
-	return nil, err
+  if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+  local err
+  if not source then
+    source, err = datafile.read(path_of(name))
+    if not source then return nil, err end
+  end
+  local ok
+  ok, err = M.load(name, source, path_of(name))
+  if ok then
+    keep_good(name, source)
+    return true
+  end
+  if not loaded[name] then
+    local good = datafile.read(bak_of(name))
+    if good and good ~= source and M.load(name, good, bak_of(name)) then
+      log("%s: the last good version (%s) is loaded instead", name, bak_of(name))
+      M.errors[name] = tostring(err)    -- (still: the file is broken)
+    end
+  end
+  return nil, err
 end
 
 -- The names of the scripts in M.Dir, sorted
 function M.files()
-	local names = {}
-	if not lfs.attributes(M.Dir) then return names end
-	for file in lfs.dir(M.Dir) do
-		local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
-		if name and valid_name(name) then names[#names + 1] = name end
-	end
-	table.sort(names)
-	return names
+  local names = {}
+  if not lfs.attributes(M.Dir) then return names end
+  for file in lfs.dir(M.Dir) do
+    local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
+    if name and valid_name(name) then names[#names + 1] = name end
+  end
+  table.sort(names)
+  return names
 end
 
 function M.load_all()
-	local count = 0
-	for _, name in ipairs(M.files()) do
-		if M.load_file(name) then count = count + 1 end
-	end
-	return count
+  local count = 0
+  for _, name in ipairs(M.files()) do
+    if M.load_file(name) then count = count + 1 end
+  end
+  return count
 end
 
 local function mkdirs(path)
-	local dir = ""
-	for part in path:gmatch("[^/]+/") do
-		dir = dir .. part
-		if dir:sub(-2) ~= ":/" and not lfs.attributes(dir:sub(1, -2)) then
-			lfs.mkdir(dir:sub(1, -2))
-		end
-	end
+  local dir = ""
+  for part in path:gmatch("[^/]+/") do
+    dir = dir .. part
+    if dir:sub(-2) ~= ":/" and not lfs.attributes(dir:sub(1, -2)) then
+      lfs.mkdir(dir:sub(1, -2))
+    end
+  end
 end
 
 -- Writes a script to M.Dir (library: to M.LibraryDir)
 function M.store(name, source, library)
-	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
-	local dir = library and M.LibraryDir or M.Dir
-	local path = dir .. "/" .. name .. ".lua"
-	mkdirs(dir .. "/")
-	local ok, err = datafile.write(path, source)
-	if not ok then return nil, err end
-	log("stored %s", path)
-	return true
+  if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+  local dir = library and M.LibraryDir or M.Dir
+  local path = dir .. "/" .. name .. ".lua"
+  mkdirs(dir .. "/")
+  local ok, err = datafile.write(path, source)
+  if not ok then return nil, err end
+  log("stored %s", path)
+  return true
 end
 
 -- Removes a script from M.Dir (its .bak too) and M.LibraryDir: true if
 -- there was one
 function M.delete(name)
-	if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
-	M.errors[name] = nil
-	os.remove(bak_of(name))
-	local a = os.remove(path_of(name))
-	local b = os.remove(M.LibraryDir .. "/" .. name .. ".lua")
-	os.remove(path_of(name) .. datafile.Old)	-- (never put back: datafile.recover)
-	os.remove(M.LibraryDir .. "/" .. name .. ".lua" .. datafile.Old)
-	if a or b then return true end
-	return nil, name .. ": no such script"
+  if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+  M.errors[name] = nil
+  os.remove(bak_of(name))
+  local a = os.remove(path_of(name))
+  local b = os.remove(M.LibraryDir .. "/" .. name .. ".lua")
+  os.remove(path_of(name) .. datafile.Old)      -- (never put back: datafile.recover)
+  os.remove(M.LibraryDir .. "/" .. name .. ".lua" .. datafile.Old)
+  if a or b then return true end
+  return nil, name .. ": no such script"
 end
 
 ---------------------------------------------------------------------------
 -- Scripts that performances need
 
-local needed = {}		-- name -> the file it was loaded from, for a performance
+local needed = {}               -- name -> the file it was loaded from, for a performance
 M.needed = needed
 
 local function safe_mode() return rawget(_G, "MINIDEXED_SAFE") ~= nil end
@@ -411,325 +411,325 @@ local function safe_mode() return rawget(_G, "MINIDEXED_SAFE") ~= nil end
 -- as does a script that was loaded before it was needed). Returns what
 -- went wrong: a list of text (empty if nothing).
 function M.need(names)
-	local want, list, problems = {}, {}, {}
-	for name in tostring(names or ""):gmatch("%S+") do
-		if not valid_name(name) then
-			problems[#problems + 1] = name .. ": not a script name"
-		elseif not want[name] then
-			want[name] = true
-			list[#list + 1] = name
-		end
-	end
-	local gone = {}
-	for name, from in pairs(needed) do
-		local s = loaded[name]
-		if not s or s.from ~= from then
-			gone[#gone + 1] = name		-- (unloaded or replaced: not ours now)
-		elseif not want[name] then
-			gone[#gone + 1] = name
-			M.unload(name)
-		end
-	end
-	for _, name in ipairs(gone) do needed[name] = nil end
-	for _, name in ipairs(list) do
-		if not loaded[name] then
-			if safe_mode() then
-				problems[#problems + 1] = name .. ": not loaded (safe mode)"
-			else
-				local path, source
-				for _, dir in ipairs({ M.LibraryDir, M.Dir }) do
-					path = dir .. "/" .. name .. ".lua"
-					source = datafile.read(path)
-					if source then break end
-				end
-				if not source then
-					problems[#problems + 1] = ("%s: not on the card (%s, %s)"):format(name, M.LibraryDir, M.Dir)
-				else
-					local ok, err = M.load(name, source, path)
-					if ok then
-						needed[name] = path
-					else
-						problems[#problems + 1] = ("%s: %s"):format(name, tostring(err):match("^[^\n]*"))
-					end
-				end
-			end
-		end
-	end
-	return problems
+  local want, list, problems = {}, {}, {}
+  for name in tostring(names or ""):gmatch("%S+") do
+    if not valid_name(name) then
+      problems[#problems + 1] = name .. ": not a script name"
+    elseif not want[name] then
+      want[name] = true
+      list[#list + 1] = name
+    end
+  end
+  local gone = {}
+  for name, from in pairs(needed) do
+    local s = loaded[name]
+    if not s or s.from ~= from then
+      gone[#gone + 1] = name            -- (unloaded or replaced: not ours now)
+    elseif not want[name] then
+      gone[#gone + 1] = name
+      M.unload(name)
+    end
+  end
+  for _, name in ipairs(gone) do needed[name] = nil end
+  for _, name in ipairs(list) do
+    if not loaded[name] then
+      if safe_mode() then
+        problems[#problems + 1] = name .. ": not loaded (safe mode)"
+      else
+        local path, source
+        for _, dir in ipairs({ M.LibraryDir, M.Dir }) do
+          path = dir .. "/" .. name .. ".lua"
+          source = datafile.read(path)
+          if source then break end
+        end
+        if not source then
+          problems[#problems + 1] = ("%s: not on the card (%s, %s)"):format(name, M.LibraryDir, M.Dir)
+        else
+          local ok, err = M.load(name, source, path)
+          if ok then
+            needed[name] = path
+          else
+            problems[#problems + 1] = ("%s: %s"):format(name, tostring(err):match("^[^\n]*"))
+          end
+        end
+      end
+    end
+  end
+  return problems
 end
 
 ---------------------------------------------------------------------------
 -- SysEx upload
 
 M.Status = {
-	ok = 0, bad_message = 1, no_transfer = 2, too_big = 3, bad_data = 4,
-	lua_error = 5, store_failed = 6, disabled = 7, bad_name = 8, not_loaded = 9,
-	bad_file = 10, busy = 11,
+  ok = 0, bad_message = 1, no_transfer = 2, too_big = 3, bad_data = 4,
+  lua_error = 5, store_failed = 6, disabled = 7, bad_name = 8, not_loaded = 9,
+  bad_file = 10, busy = 11,
 }
 local St = M.Status
 local Begin, Data, End, Unload, Reboot, Perf, Get, Read = 1, 2, 3, 4, 6, 7, 8, 9
 local Send, Reply = 0x7E, 0x7F
 
 M.sysex_enabled = true
-M.sysex_network = false		-- from M.NetworkDevices too
-M.NetworkDevices = { udp = true, osc = true }	-- (RTP-MIDI, UDP MIDI and OSC's /midi/raw: anyone on the network)
-local transfer = nil	-- { name, size, store, performance, buf, got, seq }
+M.sysex_network = false         -- from M.NetworkDevices too
+M.NetworkDevices = { udp = true, osc = true }   -- (RTP-MIDI, UDP MIDI and OSC's /midi/raw: anyone on the network)
+local transfer = nil    -- { name, size, store, performance, buf, got, seq }
 
 -- FNV-1a, as tools/lua-sysex.py computes it (signed 32 bits)
 local function fnv1a(p, n)
-	local h = bit.tobit(2166136261)
-	for i = 0, n - 1 do
-		h = bit.bxor(h, p[i])
-		h = bit.tobit(bit.tobit(h * 403) + lshift(h, 24))
-	end
-	return h
+  local h = bit.tobit(2166136261)
+  for i = 0, n - 1 do
+    h = bit.bxor(h, p[i])
+    h = bit.tobit(bit.tobit(h * 403) + lshift(h, 24))
+  end
+  return h
 end
 M.fnv1a = fnv1a
 
 -- A number of k 7-bit bytes from data[i]
 local function number(data, i, k)
-	local v = 0
-	for j = k - 1, 0, -1 do v = v * 128 + band(data[i + j], 0x7F) end
-	return v
+  local v = 0
+  for j = k - 1, 0, -1 do v = v * 128 + band(data[i + j], 0x7F) end
+  return v
 end
 
 local function text(data, i, j)
-	local t = {}
-	for k = i, j do t[#t + 1] = string.char(band(data[k], 0x7F)) end
-	return table.concat(t)
+  local t = {}
+  for k = i, j do t[#t + 1] = string.char(band(data[k], 0x7F)) end
+  return table.concat(t)
 end
 
 local reply = ffi.new("uint8_t[10]", 0xF0, 0x7D, 0x4D, 0x44, Reply, 0, 0, 0, 0, 0xF7)
 local function answer(device, cable, command, status, seq)
-	seq = seq or 0
-	reply[5], reply[6] = band(command, 0x7F), status	-- (F0 7D 4D 44 F7 has 0xF7 here)
-	reply[7], reply[8] = band(seq, 0x7F), band(rshift(seq, 7), 0x7F)
-	require("midi").send(device, reply, 10, cable)
-	return status
+  seq = seq or 0
+  reply[5], reply[6] = band(command, 0x7F), status      -- (F0 7D 4D 44 F7 has 0xF7 here)
+  reply[7], reply[8] = band(seq, 0x7F), band(rshift(seq, 7), 0x7F)
+  require("midi").send(device, reply, 10, cable)
+  return status
 end
 
 local function begin(data, n, performance)
-	if n < 11 then return St.bad_message end
-	local flags, size = data[5], number(data, 6, 3)
-	local name = text(data, 9, n - 2)
-	if performance then
-		if #name > 40 or name:find("[^\32-\126]") then return St.bad_name end
-		if size > M.MaxPerfSize then return St.too_big end
-	else
-		if not valid_name(name) then return St.bad_name end
-		if size > M.MaxSize then return St.too_big end
-	end
-	transfer = { name = name, size = size, store = band(flags, 1) ~= 0, library = band(flags, 2) ~= 0,
-		     performance = performance,
-		     buf = ffi.new("uint8_t[?]", size + 1), got = 0, seq = 0 }
-	return St.ok
+  if n < 11 then return St.bad_message end
+  local flags, size = data[5], number(data, 6, 3)
+  local name = text(data, 9, n - 2)
+  if performance then
+    if #name > 40 or name:find("[^\32-\126]") then return St.bad_name end
+    if size > M.MaxPerfSize then return St.too_big end
+  else
+    if not valid_name(name) then return St.bad_name end
+    if size > M.MaxSize then return St.too_big end
+  end
+  transfer = { name = name, size = size, store = band(flags, 1) ~= 0, library = band(flags, 2) ~= 0,
+         performance = performance,
+         buf = ffi.new("uint8_t[?]", size + 1), got = 0, seq = 0 }
+  return St.ok
 end
 
 -- Unpacks 7-in-8 data into the transfer buffer
 local function data_message(data, n)
-	local t = transfer
-	if not t then return St.no_transfer end
-	if n < 8 then return St.bad_message end
-	local seq = number(data, 5, 2)
-	if seq ~= t.seq then return St.no_transfer, seq end
-	local i, last = 7, n - 2
-	while i <= last do
-		local high = data[i]
-		i = i + 1
-		for k = 0, 6 do
-			if i > last then break end
-			if t.got >= t.size then transfer = nil return St.too_big, seq end
-			t.buf[t.got] = bor(band(data[i], 0x7F), lshift(band(rshift(high, k), 1), 7))
-			t.got = t.got + 1
-			i = i + 1
-		end
-	end
-	t.seq = band(seq + 1, 0x3FFF)
-	return St.ok, seq
+  local t = transfer
+  if not t then return St.no_transfer end
+  if n < 8 then return St.bad_message end
+  local seq = number(data, 5, 2)
+  if seq ~= t.seq then return St.no_transfer, seq end
+  local i, last = 7, n - 2
+  while i <= last do
+    local high = data[i]
+    i = i + 1
+    for k = 0, 6 do
+      if i > last then break end
+      if t.got >= t.size then transfer = nil return St.too_big, seq end
+      t.buf[t.got] = bor(band(data[i], 0x7F), lshift(band(rshift(high, k), 1), 7))
+      t.got = t.got + 1
+      i = i + 1
+    end
+  end
+  t.seq = band(seq + 1, 0x3FFF)
+  return St.ok, seq
 end
 
 -- A performance file received: played, and saved as a new performance
 -- if asked
 local function performance_received(t, text)
-	local root, err = require("perfjson").read(text, "performance")
-	if not root then
-		log("performance %s: %s", t.name, err)
-		return St.bad_file
-	end
-	local performance = require "performance"
-	performance.apply_table(root)
-	log("performance %s received (%d bytes)%s", t.name, t.size, t.store and ", saved" or "")
-	if t.store and not performance.save_new((t.name:gsub('[%c\\/:*?"<>|]', "_"))) then
-		return St.store_failed
-	end
-	return St.ok
+  local root, err = require("perfjson").read(text, "performance")
+  if not root then
+    log("performance %s: %s", t.name, err)
+    return St.bad_file
+  end
+  local performance = require "performance"
+  performance.apply_table(root)
+  log("performance %s received (%d bytes)%s", t.name, t.size, t.store and ", saved" or "")
+  if t.store and not performance.save_new((t.name:gsub('[%c\\/:*?"<>|]', "_"))) then
+    return St.store_failed
+  end
+  return St.ok
 end
 
 local function finish(data, n)
-	local t = transfer
-	transfer = nil
-	if not t then return St.no_transfer end
-	if n < 11 then return St.bad_message end
-	local hash = bit.tobit(number(data, 5, 5) % 4294967296)
-	if t.got ~= t.size or fnv1a(t.buf, t.size) ~= hash then
-		log.warn("%s: wrong size or checksum (%d of %d bytes)", t.name, t.got, t.size)
-		return St.bad_data
-	end
-	local source = ffi.string(t.buf, t.size)
-	if t.performance then return performance_received(t, source) end
-	if not M.load(t.name, source, "SysEx") then return St.lua_error end
-	if t.store then
-		if not M.store(t.name, source, t.library) then return St.store_failed end
-		if not t.library then keep_good(t.name, source) end
-	end
-	return St.ok
+  local t = transfer
+  transfer = nil
+  if not t then return St.no_transfer end
+  if n < 11 then return St.bad_message end
+  local hash = bit.tobit(number(data, 5, 5) % 4294967296)
+  if t.got ~= t.size or fnv1a(t.buf, t.size) ~= hash then
+    log.warn("%s: wrong size or checksum (%d of %d bytes)", t.name, t.got, t.size)
+    return St.bad_data
+  end
+  local source = ffi.string(t.buf, t.size)
+  if t.performance then return performance_received(t, source) end
+  if not M.load(t.name, source, "SysEx") then return St.lua_error end
+  if t.store then
+    if not M.store(t.name, source, t.library) then return St.store_failed end
+    if not t.library then keep_good(t.name, source) end
+  end
+  return St.ok
 end
 
 local function unload(data, n)
-	if n < 8 then return St.bad_message end
-	local name = text(data, 6, n - 2)
-	if not valid_name(name) then return St.bad_name end
-	local was_loaded = M.unload(name)
-	if band(data[5], 1) ~= 0 then
-		if M.delete(name) then
-			log("deleted %s from the card", name)
-			return St.ok
-		end
-	end
-	return was_loaded and St.ok or St.not_loaded
+  if n < 8 then return St.bad_message end
+  local name = text(data, 6, n - 2)
+  if not valid_name(name) then return St.bad_name end
+  local was_loaded = M.unload(name)
+  if band(data[5], 1) ~= 0 then
+    if M.delete(name) then
+      log("deleted %s from the card", name)
+      return St.ok
+    end
+  end
+  return was_loaded and St.ok or St.not_loaded
 end
 
 -- Sending the performance (GET, then READ for each piece)
-local outgoing = nil		-- the text GET made
-local send_buf = ffi.new("uint8_t[?]", math.max(15, 12 + math.ceil(M.SendChunk * 8 / 7)))	-- (GET's answer: 15)
+local outgoing = nil            -- the text GET made
+local send_buf = ffi.new("uint8_t[?]", math.max(15, 12 + math.ceil(M.SendChunk * 8 / 7)))       -- (GET's answer: 15)
 
 local function put_number(buf, i, v, k)
-	for j = 0, k - 1 do
-		buf[i + j] = v % 128
-		v = math.floor(v / 128)
-	end
-	return i + k
+  for j = 0, k - 1 do
+    buf[i + j] = v % 128
+    v = math.floor(v / 128)
+  end
+  return i + k
 end
 
 local function send_head(command)
-	send_buf[0], send_buf[1], send_buf[2], send_buf[3] = 0xF0, 0x7D, 0x4D, 0x44
-	send_buf[4], send_buf[5] = Send, command
-	return 6
+  send_buf[0], send_buf[1], send_buf[2], send_buf[3] = 0xF0, 0x7D, 0x4D, 0x44
+  send_buf[4], send_buf[5] = Send, command
+  return 6
 end
 
 local function get(device, cable, data, n)
-	if n ~= 7 or data[5] ~= 0 then return St.bad_message end
-	local performance = require "performance"
-	if performance.busy() then return St.busy end
-	local text = performance.export_text()
-	outgoing = text
-	local hash = fnv1a(ffi.cast("const uint8_t *", text), #text)
-	if hash < 0 then hash = hash + 4294967296 end
-	local i = send_head(Get)
-	i = put_number(send_buf, i, #text, 3)
-	i = put_number(send_buf, i, hash, 5)
-	send_buf[i] = 0xF7
-	require("midi").send(device, send_buf, i + 1, cable)
-	log("performance sent (%d bytes)", #text)
-	return St.ok
+  if n ~= 7 or data[5] ~= 0 then return St.bad_message end
+  local performance = require "performance"
+  if performance.busy() then return St.busy end
+  local text = performance.export_text()
+  outgoing = text
+  local hash = fnv1a(ffi.cast("const uint8_t *", text), #text)
+  if hash < 0 then hash = hash + 4294967296 end
+  local i = send_head(Get)
+  i = put_number(send_buf, i, #text, 3)
+  i = put_number(send_buf, i, hash, 5)
+  send_buf[i] = 0xF7
+  require("midi").send(device, send_buf, i + 1, cable)
+  log("performance sent (%d bytes)", #text)
+  return St.ok
 end
 
 local function read(device, cable, data, n)
-	if n ~= 8 then return St.bad_message end
-	local seq = number(data, 5, 2)
-	local text = outgoing
-	local from = seq * M.SendChunk
-	if not text or from >= #text then return St.no_transfer, seq end
-	local size = 12 + math.ceil(M.SendChunk * 8 / 7)
-	if ffi.sizeof(send_buf) < size then send_buf = ffi.new("uint8_t[?]", size) end
-	local i = send_head(Read)
-	i = put_number(send_buf, i, seq, 2)
-	local last = math.min(from + M.SendChunk, #text)
-	for g = from + 1, last, 7 do
-		local high, at = 0, i
-		i = i + 1
-		for k = 0, math.min(6, last - g) do
-			local b = text:byte(g + k)
-			high = bor(high, lshift(rshift(b, 7), k))
-			send_buf[i] = band(b, 0x7F)
-			i = i + 1
-		end
-		send_buf[at] = high
-	end
-	send_buf[i] = 0xF7
-	require("midi").send(device, send_buf, i + 1, cable)
-	return St.ok, seq
+  if n ~= 8 then return St.bad_message end
+  local seq = number(data, 5, 2)
+  local text = outgoing
+  local from = seq * M.SendChunk
+  if not text or from >= #text then return St.no_transfer, seq end
+  local size = 12 + math.ceil(M.SendChunk * 8 / 7)
+  if ffi.sizeof(send_buf) < size then send_buf = ffi.new("uint8_t[?]", size) end
+  local i = send_head(Read)
+  i = put_number(send_buf, i, seq, 2)
+  local last = math.min(from + M.SendChunk, #text)
+  for g = from + 1, last, 7 do
+    local high, at = 0, i
+    i = i + 1
+    for k = 0, math.min(6, last - g) do
+      local b = text:byte(g + k)
+      high = bor(high, lshift(rshift(b, 7), k))
+      send_buf[i] = band(b, 0x7F)
+      i = i + 1
+    end
+    send_buf[at] = high
+  end
+  send_buf[i] = 0xF7
+  require("midi").send(device, send_buf, i + 1, cable)
+  return St.ok, seq
 end
 
 -- A script SysEx message (midi.lua passes F0 7D 4D 44 ... here, before
 -- the hooks see it). Returns the status sent back.
 local network_warned = false
 function M.sysex(device, data, n, cable)
-	local command = data[4]
-	if command == Reply or command == Send then return end	-- our own answer, echoed
-	if M.NetworkDevices[device] and not M.sysex_network then
-		if not network_warned then
-			network_warned = true
-			log("script SysEx from %s refused (lua.script_sysex_network)", device)
-		end
-		return answer(device, cable, command, St.disabled)
-	end
-	if command == Reboot and n == 6 and data[5] == 0xF7 then
-		log("reboot (SysEx)")
-		require("native").md_reboot()
-		return
-	end
-	if data[n - 1] ~= 0xF7 then
-		return answer(device, cable, command, St.bad_message)
-	end
-	if not M.sysex_enabled then
-		return answer(device, cable, command, St.disabled)
-	end
-	local status, seq
-	if command == Begin or command == Perf then
-		status = begin(data, n, command == Perf)
-	elseif command == Data then
-		status, seq = data_message(data, n)
-	elseif command == End then
-		status = finish(data, n)
-	elseif command == Unload then
-		status = unload(data, n)
-	elseif command == Get or command == Read then
-		status, seq = (command == Get and get or read)(device, cable, data, n)
-		if status == St.ok then return status end	-- (answered with the data)
-	else
-		status = St.bad_message
-	end
-	return answer(device, cable, command, status, seq)
+  local command = data[4]
+  if command == Reply or command == Send then return end        -- our own answer, echoed
+  if M.NetworkDevices[device] and not M.sysex_network then
+    if not network_warned then
+      network_warned = true
+      log("script SysEx from %s refused (lua.script_sysex_network)", device)
+    end
+    return answer(device, cable, command, St.disabled)
+  end
+  if command == Reboot and n == 6 and data[5] == 0xF7 then
+    log("reboot (SysEx)")
+    require("native").md_reboot()
+    return
+  end
+  if data[n - 1] ~= 0xF7 then
+    return answer(device, cable, command, St.bad_message)
+  end
+  if not M.sysex_enabled then
+    return answer(device, cable, command, St.disabled)
+  end
+  local status, seq
+  if command == Begin or command == Perf then
+    status = begin(data, n, command == Perf)
+  elseif command == Data then
+    status, seq = data_message(data, n)
+  elseif command == End then
+    status = finish(data, n)
+  elseif command == Unload then
+    status = unload(data, n)
+  elseif command == Get or command == Read then
+    status, seq = (command == Get and get or read)(device, cable, data, n)
+    if status == St.ok then return status end   -- (answered with the data)
+  else
+    status = St.bad_message
+  end
+  return answer(device, cable, command, status, seq)
 end
 
 ---------------------------------------------------------------------------
 
 -- At boot (main.lua): the settings, then every script on the SD card
-M.boot_loads = false		-- the boot loaded M.Dir's scripts (scripts.reset)
+M.boot_loads = false            -- the boot loaded M.Dir's scripts (scripts.reset)
 
 function M.start(cfg)
-	M.sysex_enabled = cfg.lua.script_sysex
-	M.sysex_network = cfg.lua.script_sysex_network
-	if rawget(_G, "MINIDEXED_SAFE") then
-		log("safe mode: the scripts in %s are not loaded", M.Dir)
-	elseif cfg.lua.scripts then
-		M.boot_loads = true
-		local count = M.load_all()
-		if count > 0 then log("%d scripts loaded", count) end
-	end
+  M.sysex_enabled = cfg.lua.script_sysex
+  M.sysex_network = cfg.lua.script_sysex_network
+  if rawget(_G, "MINIDEXED_SAFE") then
+    log("safe mode: the scripts in %s are not loaded", M.Dir)
+  elseif cfg.lua.scripts then
+    M.boot_loads = true
+    local count = M.load_all()
+    if count > 0 then log("%d scripts loaded", count) end
+  end
 end
 
 function M.reset()
-	undo = {}
-	for name in pairs(needed) do needed[name] = nil end
-	outgoing, transfer = nil, nil
-	if #order == 0 and not M.boot_loads then return end
-	for i = #order, 1, -1 do M.unload(order[i]) end
-	local count = M.boot_loads and M.load_all() or 0
-	log("reset: the scripts as at boot (%d loaded)", count)
-	-- the performance's own (its load_scripts), and its data for them
-	require("fault").call("performance scripts", require("performance").scripts_again)
+  undo = {}
+  for name in pairs(needed) do needed[name] = nil end
+  outgoing, transfer = nil, nil
+  if #order == 0 and not M.boot_loads then return end
+  for i = #order, 1, -1 do M.unload(order[i]) end
+  local count = M.boot_loads and M.load_all() or 0
+  log("reset: the scripts as at boot (%d loaded)", count)
+  -- the performance's own (its load_scripts), and its data for them
+  require("fault").call("performance scripts", require("performance").scripts_again)
 end
 
 return M

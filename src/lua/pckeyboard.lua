@@ -27,92 +27,92 @@ local M = {}
 -- may still use the reports)
 M.Enabled = true
 M.Velocity = 100
-M.Channel = 1			-- 1-16, as every other channel
+M.Channel = 1                   -- 1-16, as every other channel
 
 -- USB HID key codes: A..Z are 0x04..0x1D, 1..9 are 0x1E..0x26, "," is 0x36
 local function letter(c) return 0x04 + c:byte() - ("A"):byte() end
 local function digit(c) return 0x1E + c:byte() - ("1"):byte() end
 
 M.Keys = {
-	[0x36] = 72,			-- ,
-	[letter "M"] = 71, [letter "J"] = 70, [letter "N"] = 69,
-	[letter "H"] = 68, [letter "B"] = 67, [letter "G"] = 66,
-	[letter "V"] = 65, [letter "C"] = 64, [letter "D"] = 63,
-	[letter "X"] = 62, [letter "S"] = 61, [letter "Z"] = 60,
-	[letter "U"] = 59, [digit "7"] = 58, [letter "Y"] = 57,
-	[digit "6"] = 56, [letter "T"] = 55, [digit "5"] = 54,
-	[letter "R"] = 53, [letter "E"] = 52, [digit "3"] = 51,
-	[letter "W"] = 50, [digit "2"] = 49, [letter "Q"] = 48,
+  [0x36] = 72,                  -- ,
+  [letter "M"] = 71, [letter "J"] = 70, [letter "N"] = 69,
+  [letter "H"] = 68, [letter "B"] = 67, [letter "G"] = 66,
+  [letter "V"] = 65, [letter "C"] = 64, [letter "D"] = 63,
+  [letter "X"] = 62, [letter "S"] = 61, [letter "Z"] = 60,
+  [letter "U"] = 59, [digit "7"] = 58, [letter "Y"] = 57,
+  [digit "6"] = 56, [letter "T"] = 55, [digit "5"] = 54,
+  [letter "R"] = 53, [letter "E"] = 52, [digit "3"] = 51,
+  [letter "W"] = 50, [digit "2"] = 49, [letter "Q"] = 48,
 }
 
 -- Keys that run actions (actions.lua) instead of playing: the menus from
 -- the keyboard, for a Pi without buttons or an encoder. [code] = action
 M.Actions = {
-	[0x52] = "up", [0x51] = "down",		-- arrow up, down: turn
-	[0x4F] = "select", [0x28] = "select",	-- arrow right, Enter
-	[0x50] = "back", [0x29] = "back", [0x2A] = "back",	-- left, Esc, Backspace
-	[0x4A] = "home",			-- Home
-	[0x4B] = "program_up", [0x4E] = "program_down",	-- Page Up, Page Down
-	[0x2B] = "tg_up",			-- Tab
-	[0x57] = "volume_up", [0x56] = "volume_down",	-- keypad + and -
+  [0x52] = "up", [0x51] = "down",               -- arrow up, down: turn
+  [0x4F] = "select", [0x28] = "select", -- arrow right, Enter
+  [0x50] = "back", [0x29] = "back", [0x2A] = "back",    -- left, Esc, Backspace
+  [0x4A] = "home",                      -- Home
+  [0x4B] = "program_up", [0x4E] = "program_down",       -- Page Up, Page Down
+  [0x2B] = "tg_up",                     -- Tab
+  [0x57] = "volume_up", [0x56] = "volume_down", -- keypad + and -
 }
 -- With Shift, up and down are as turned with the switch held (shortcuts)
 M.ShiftActions = { [0x52] = "press_up", [0x51] = "press_down", [0x2B] = "tg_down" }
-local Shift = 0x22		-- the modifier bits of both shift keys
+local Shift = 0x22              -- the modifier bits of both shift keys
 
 function M.new(emit)
-	local last = { 0, 0, 0, 0, 0, 0 }
-	local msg = ffi.new("uint8_t[3]")
+  local last = { 0, 0, 0, 0, 0, 0 }
+  local msg = ffi.new("uint8_t[3]")
 
-	local function find(keys, code)
-		for i = 1, 6 do
-			if keys[i] == code then return true end
-		end
-		return false
-	end
+  local function find(keys, code)
+    for i = 1, 6 do
+      if keys[i] == code then return true end
+    end
+    return false
+  end
 
-	-- [code] = { channel, note } of a key's note on: its note off goes
-	-- there, even if M.Keys or M.Channel changed while it was held
-	local playing = {}
-	local function note(status, code, velocity)
-		local p = playing[code]
-		if status == 0x80 then
-			playing[code] = nil
-			if not p then return end
-		else
-			local n = M.Keys[code]
-			if not n then return end
-			p = { M.Channel, n }
-			playing[code] = p
-		end
-		msg[0], msg[1], msg[2] = status + p[1] - 1, p[2], velocity
-		emit(msg, 3)
-	end
+  -- [code] = { channel, note } of a key's note on: its note off goes
+  -- there, even if M.Keys or M.Channel changed while it was held
+  local playing = {}
+  local function note(status, code, velocity)
+    local p = playing[code]
+    if status == 0x80 then
+      playing[code] = nil
+      if not p then return end
+    else
+      local n = M.Keys[code]
+      if not n then return end
+      p = { M.Channel, n }
+      playing[code] = p
+    end
+    msg[0], msg[1], msg[2] = status + p[1] - 1, p[2], velocity
+    emit(msg, 3)
+  end
 
-	return function(report, n)
-		if n < 7 then return end
-		local keys = {}
-		for i = 1, 6 do keys[i] = report[i] end
-		for i = 1, 6 do		-- released keys
-			local code = last[i]
-			if code ~= 0 and not find(keys, code) then
-				note(0x80, code, 0)
-			end
-		end
-		for i = 1, 6 do		-- pressed keys
-			local code = keys[i]
-			if code ~= 0 and not find(last, code) then
-				local action = bit.band(report[0], Shift) ~= 0
-					       and M.ShiftActions[code] or M.Actions[code]
-				if action then
-					require("actions").run(action)
-				else
-					note(0x90, code, M.Velocity)
-				end
-			end
-		end
-		last = keys
-	end
+  return function(report, n)
+    if n < 7 then return end
+    local keys = {}
+    for i = 1, 6 do keys[i] = report[i] end
+    for i = 1, 6 do             -- released keys
+      local code = last[i]
+      if code ~= 0 and not find(keys, code) then
+        note(0x80, code, 0)
+      end
+    end
+    for i = 1, 6 do             -- pressed keys
+      local code = keys[i]
+      if code ~= 0 and not find(last, code) then
+        local action = bit.band(report[0], Shift) ~= 0
+                 and M.ShiftActions[code] or M.Actions[code]
+        if action then
+          require("actions").run(action)
+        else
+          note(0x90, code, M.Velocity)
+        end
+      end
+    end
+    last = keys
+  end
 end
 
 return M

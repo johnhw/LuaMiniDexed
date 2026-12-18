@@ -21,119 +21,119 @@ local hash = require "tests.hash"
 local M = {}
 
 local function wait_ms(ms)
-	local t = N.md_clock_us()
-	while N.md_clock_us() - t < ms * 1000 do end
+  local t = N.md_clock_us()
+  while N.md_clock_us() - t < ms * 1000 do end
 end
 
 local function settle()
-	local limit = N.md_clock_us() + 5000000
-	while performance.busy() and N.md_clock_us() < limit do
-		N.md_watchdog_kick()
-		performance.tick()
-	end
+  local limit = N.md_clock_us() + 5000000
+  while performance.busy() and N.md_clock_us() < limit do
+    N.md_watchdog_kick()
+    performance.tick()
+  end
 end
 
 function M.run(log)
-	local h = hash.new()
-	local failed = 0
-	local function check(cond, what)
-		h:add(what .. (cond and " ok" or " FAILED"))
-		if not cond then
-			failed = failed + 1
-			log("FAILED " .. what)
-		end
-	end
-	local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+  local h = hash.new()
+  local failed = 0
+  local function check(cond, what)
+    h:add(what .. (cond and " ok" or " FAILED"))
+    if not cond then
+      failed = failed + 1
+      log("FAILED " .. what)
+    end
+  end
+  local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 
-	settle()
-	local start = checkpoint.take()
-	fx.apply(nil)		-- no performance's own effect values (they win over settings)
-	check(next(config.changes()) == nil, "no changes at first")
-	local ok, err = config.set("midi.nothing", 1)
-	check(ok == nil and err:find("not a setting"), "not a setting")
-	ok, err = config.set("midi.program_change", "yes")
-	check(ok == nil and err:find("midi.program_change", 1, true) == 1, "a wrong kind")
+  settle()
+  local start = checkpoint.take()
+  fx.apply(nil)         -- no performance's own effect values (they win over settings)
+  check(next(config.changes()) == nil, "no changes at first")
+  local ok, err = config.set("midi.nothing", 1)
+  check(ok == nil and err:find("not a setting"), "not a setting")
+  ok, err = config.set("midi.program_change", "yes")
+  check(ok == nil and err:find("midi.program_change", 1, true) == 1, "a wrong kind")
 
-	-- live: program changes ignored
-	local ch = synth.channel(1)
-	if ch == "omni" then ch = 1 end
-	local status = 0xC0 + (tonumber(ch) or 1) - 1
-	local voice = synth.get(1, "voice")
-	local other = voice == 6 and 7 or 6
-	check(config.set("midi.program_change", false) == "live", "program_change: live")
-	check(config.get("midi.program_change") == false, "get")
-	midi.play(status, other - 1)			-- (MIDI's programs from 0)
-	check(synth.get(1, "voice") == voice, "a program change ignored")
-	check(config.set("midi.program_change", nil) == "live" and config.get("midi.program_change") == true,
-	      "back to the file's")
-	midi.play(status, other - 1)
-	check(synth.get(1, "voice") == other, "a program change taken")
-	midi.play(status, voice - 1)
+  -- live: program changes ignored
+  local ch = synth.channel(1)
+  if ch == "omni" then ch = 1 end
+  local status = 0xC0 + (tonumber(ch) or 1) - 1
+  local voice = synth.get(1, "voice")
+  local other = voice == 6 and 7 or 6
+  check(config.set("midi.program_change", false) == "live", "program_change: live")
+  check(config.get("midi.program_change") == false, "get")
+  midi.play(status, other - 1)                  -- (MIDI's programs from 0)
+  check(synth.get(1, "voice") == voice, "a program change ignored")
+  check(config.set("midi.program_change", nil) == "live" and config.get("midi.program_change") == true,
+        "back to the file's")
+  midi.play(status, other - 1)
+  check(synth.get(1, "voice") == other, "a program change taken")
+  midi.play(status, voice - 1)
 
-	-- an effect: the setting changes, a performance's own value stays
-	local size = fx.value("reverb", "size")
-	fx.set("delay", "feedback", 0.31)		-- as a performance's would be
-	check(config.set("reverb.size", 0.25) == "live", "reverb.size: live")
-	check(math.abs(fx.value("reverb", "size") - 0.25) < 1e-6, "reverb.size applied")
-	check(math.abs(fx.value("delay", "feedback") - 0.31) < 1e-6, "the performance's own value kept")
+  -- an effect: the setting changes, a performance's own value stays
+  local size = fx.value("reverb", "size")
+  fx.set("delay", "feedback", 0.31)             -- as a performance's would be
+  check(config.set("reverb.size", 0.25) == "live", "reverb.size: live")
+  check(math.abs(fx.value("reverb", "size") - 0.25) < 1e-6, "reverb.size applied")
+  check(math.abs(fx.value("delay", "feedback") - 0.31) < 1e-6, "the performance's own value kept")
 
-	-- from the next boot
-	check(config.set("engine.polyphony", 4) == "reboot", "engine.polyphony: next boot")
-	local changes = config.changes()
-	check(count(changes) == 2 and changes["reverb.size"] == 0.25 and changes["engine.polyphony"] == 4,
-	      "changes")
+  -- from the next boot
+  check(config.set("engine.polyphony", 4) == "reboot", "engine.polyphony: next boot")
+  local changes = config.changes()
+  check(count(changes) == 2 and changes["reverb.size"] == 0.25 and changes["engine.polyphony"] == 4,
+        "changes")
 
-	-- a checkpoint keeps them
-	local cp = checkpoint.take()
-	check(cp.settings["reverb.size"] == 0.25, "checkpoint: the settings")
-	config.set("reverb.size", nil)
-	config.set("engine.polyphony", nil)
-	config.set("midi.ignore_all_notes_off", true)
-	check(checkpoint.restore(cp), "checkpoint: restore")
-	settle()
-	changes = config.changes()
-	check(count(changes) == 2 and changes["reverb.size"] == 0.25
-	      and config.get("midi.ignore_all_notes_off") == false, "checkpoint: the settings back")
+  -- a checkpoint keeps them
+  local cp = checkpoint.take()
+  check(cp.settings["reverb.size"] == 0.25, "checkpoint: the settings")
+  config.set("reverb.size", nil)
+  config.set("engine.polyphony", nil)
+  config.set("midi.ignore_all_notes_off", true)
+  check(checkpoint.restore(cp), "checkpoint: restore")
+  settle()
+  changes = config.changes()
+  check(count(changes) == 2 and changes["reverb.size"] == 0.25
+        and config.get("midi.ignore_all_notes_off") == false, "checkpoint: the settings back")
 
-	-- scripts follow settings too: every handler runs, a script's goes
-	-- with it, and one that fails is reported and removed
-	local scripts = require "scripts"
-	local fault = require "fault"
-	_G.test_seen = {}
-	check(scripts.load("t_watch", [[
+  -- scripts follow settings too: every handler runs, a script's goes
+  -- with it, and one that fails is reported and removed
+  local scripts = require "scripts"
+  local fault = require "fault"
+  _G.test_seen = {}
+  check(scripts.load("t_watch", [[
 		local config = require "config"
 		config.on_change("reverb", function(cfg, path)
 			test_seen[#test_seen + 1] = path .. "=" .. tostring(cfg.reverb.size)
 		end)
 		config.on_change("engine.polyphony", function() test_seen[#test_seen + 1] = "poly" end)
 	]]) == true, "a script that follows settings")
-	check(scripts.load("t_bad", [[
+  check(scripts.load("t_bad", [[
 		require("config").on_change("reverb.size", function() error("boom") end)
 	]]) == true, "a script whose handler fails")
-	local faults = fault.counts["config reverb.size"] or 0
-	check(config.set("reverb.size", 0.5) == "live", "reverb.size: still live")
-	check(math.abs(fx.value("reverb", "size") - 0.5) < 1e-6, "applied, with a script's handler too")
-	check(table.concat(test_seen, " ") == "reverb.size=0.5", "the script's handler ran")
-	check((fault.counts["config reverb.size"] or 0) == faults + 1, "the failing handler reported")
-	config.set("reverb.size", 0.25)
-	check((fault.counts["config reverb.size"] or 0) == faults + 1, "and removed")
-	check(config.set("engine.polyphony", 5) == "reboot", "a script's handler makes nothing live")
-	scripts.unload("t_watch")
-	scripts.unload("t_bad")
-	config.set("reverb.size", 0.3)
-	check(#test_seen == 3, "an unloaded script's handlers gone")
-	_G.test_seen = nil
+  local faults = fault.counts["config reverb.size"] or 0
+  check(config.set("reverb.size", 0.5) == "live", "reverb.size: still live")
+  check(math.abs(fx.value("reverb", "size") - 0.5) < 1e-6, "applied, with a script's handler too")
+  check(table.concat(test_seen, " ") == "reverb.size=0.5", "the script's handler ran")
+  check((fault.counts["config reverb.size"] or 0) == faults + 1, "the failing handler reported")
+  config.set("reverb.size", 0.25)
+  check((fault.counts["config reverb.size"] or 0) == faults + 1, "and removed")
+  check(config.set("engine.polyphony", 5) == "reboot", "a script's handler makes nothing live")
+  scripts.unload("t_watch")
+  scripts.unload("t_bad")
+  config.set("reverb.size", 0.3)
+  check(#test_seen == 3, "an unloaded script's handlers gone")
+  _G.test_seen = nil
 
-	config.set("reverb.size", nil)
-	config.set("engine.polyphony", nil)
-	check(next(config.changes()) == nil and math.abs(fx.value("reverb", "size") - size) < 1e-6,
-	      "as the file has them")
-	checkpoint.restore(start)
-	settle()
+  config.set("reverb.size", nil)
+  config.set("engine.polyphony", nil)
+  check(next(config.changes()) == nil and math.abs(fx.value("reverb", "size") - size) < 1e-6,
+        "as the file has them")
+  checkpoint.restore(start)
+  settle()
 
-	log(("%d failed checks"):format(failed))
-	log("hash " .. h:hex())
-	return failed == 0
+  log(("%d failed checks"):format(failed))
+  log("hash " .. h:hex())
+  return failed == 0
 end
 
 return M

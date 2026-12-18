@@ -24,25 +24,25 @@ local M = {}
 local ChipSelects = { [0] = 0, [1] = 1, none = 2 }
 
 function M.transfer(bytes, opts)
-	opts = opts or {}
-	local cs = ChipSelects[opts.cs == nil and 0 or opts.cs]
-	if not cs then return nil, "cs: 0, 1 or \"none\"" end
-	local spi = config.current and config.current.spi or {}
-	local clock = opts.clock or (spi.clock_khz or 15000) * 1000
-	local mode = opts.mode or spi.mode or 0
-	local n = #bytes
-	if n < 1 then return nil, "nothing to send" end
-	local out = ffi.new("uint8_t[?]", n)
-	for i = 1, n do
-		out[i - 1] = type(bytes) == "string" and bytes:byte(i) or bytes[i]
-	end
-	local back = ffi.new("uint8_t[?]", n)
-	local r = native.md_spi_transfer(cs, clock, mode, out, back, n)
-	if r == -7 then return nil, "no SPI bus" end
-	if r ~= n then return nil, ("error %d"):format(r) end
-	local t = {}
-	for i = 1, n do t[i] = back[i - 1] end
-	return t
+  opts = opts or {}
+  local cs = ChipSelects[opts.cs == nil and 0 or opts.cs]
+  if not cs then return nil, "cs: 0, 1 or \"none\"" end
+  local spi = config.current and config.current.spi or {}
+  local clock = opts.clock or (spi.clock_khz or 15000) * 1000
+  local mode = opts.mode or spi.mode or 0
+  local n = #bytes
+  if n < 1 then return nil, "nothing to send" end
+  local out = ffi.new("uint8_t[?]", n)
+  for i = 1, n do
+    out[i - 1] = type(bytes) == "string" and bytes:byte(i) or bytes[i]
+  end
+  local back = ffi.new("uint8_t[?]", n)
+  local r = native.md_spi_transfer(cs, clock, mode, out, back, n)
+  if r == -7 then return nil, "no SPI bus" end
+  if r ~= n then return nil, ("error %d"):format(r) end
+  local t = {}
+  for i = 1, n do t[i] = back[i - 1] end
+  return t
 end
 
 return M

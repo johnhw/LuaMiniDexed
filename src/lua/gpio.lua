@@ -20,33 +20,33 @@ local sched = require "sched"
 local M = {}
 
 local function no_pin(pin)
-	return nil, ("GPIO %s: not a pin (0..53)"):format(tostring(pin))
+  return nil, ("GPIO %s: not a pin (0..53)"):format(tostring(pin))
 end
 
 function M.read(pin)
-	local v = type(pin) == "number" and native.md_gpio_read(pin) or -1
-	if v < 0 then return no_pin(pin) end
-	return v
+  local v = type(pin) == "number" and native.md_gpio_read(pin) or -1
+  if v < 0 then return no_pin(pin) end
+  return v
 end
 
 -- A level as given (true or a number other than 0: high)
 local function is_high(level)
-	return level == true or (type(level) == "number" and level ~= 0)
+  return level == true or (type(level) == "number" and level ~= 0)
 end
 
 function M.write(pin, level)
-	if type(pin) ~= "number" or native.md_gpio_write(pin, is_high(level) and 1 or 0) ~= 0 then
-		return no_pin(pin)
-	end
-	return true
+  if type(pin) ~= "number" or native.md_gpio_write(pin, is_high(level) and 1 or 0) ~= 0 then
+    return no_pin(pin)
+  end
+  return true
 end
 
 function M.pulse(pin, ms, level)
-	local high = level == nil or is_high(level)
-	local ok, err = M.write(pin, high)
-	if not ok then return nil, err end
-	sched.after(ms, function() M.write(pin, not high) end).keep = true	-- (a reset does not leave it set)
-	return true
+  local high = level == nil or is_high(level)
+  local ok, err = M.write(pin, high)
+  if not ok then return nil, err end
+  sched.after(ms, function() M.write(pin, not high) end).keep = true    -- (a reset does not leave it set)
+  return true
 end
 
 return M

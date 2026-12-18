@@ -14,209 +14,209 @@ local hash = require "tests.hash"
 local M = {}
 
 function M.run(log)
-	local h = hash.new()
-	local count, failed = 0, 0
-	local function check(name, got, want)
-		count = count + 1
-		if got ~= want then
-			failed = failed + 1
-			log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-		end
-		h:add(name):add(tostring(got))
-	end
-	local N = native
+  local h = hash.new()
+  local count, failed = 0, 0
+  local function check(name, got, want)
+    count = count + 1
+    if got ~= want then
+      failed = failed + 1
+      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
+    end
+    h:add(name):add(tostring(got))
+  end
+  local N = native
 
-	-- Specs
-	check("parse name", select(1, actions.parse("mute")), "mute")
-	check("parse amount", select(2, actions.parse(" tune_up : 5 ")), 5)
-	check("parse bad", actions.parse("a b"), nil)
-	check("unknown", actions.run("no_such_action"), false)
+  -- Specs
+  check("parse name", select(1, actions.parse("mute")), "mute")
+  check("parse amount", select(2, actions.parse(" tune_up : 5 ")), 5)
+  check("parse bad", actions.parse("a b"), nil)
+  check("unknown", actions.run("no_such_action"), false)
 
-	-- Mute
-	N.md_mute(0)
-	check("mute", actions.run("mute"), true)
-	check("muted", N.md_mute(-1), 1)
-	actions.run("mute")
-	check("unmuted", N.md_mute(-1), 0)
-	actions.run("mute_on")
-	check("mute_on", N.md_mute(-1), 1)
-	actions.run("mute_off")
-	check("mute_off", N.md_mute(-1), 0)
+  -- Mute
+  N.md_mute(0)
+  check("mute", actions.run("mute"), true)
+  check("muted", N.md_mute(-1), 1)
+  actions.run("mute")
+  check("unmuted", N.md_mute(-1), 0)
+  actions.run("mute_on")
+  check("mute_on", N.md_mute(-1), 1)
+  actions.run("mute_off")
+  check("mute_off", N.md_mute(-1), 0)
 
-	-- Master volume, of 127
-	local v0 = S.master_volume()
-	N.md_master_volume(64 / 127)
-	local v = S.master_volume()
-	actions.run("volume_up")
-	check("volume_up", S.master_volume() - v, 8)
-	actions.run("volume_down:3")
-	check("volume_down:3", S.master_volume() - v, 5)
-	actions.run("volume:2", -2)
-	check("volume turned", S.master_volume() - v, 1)
-	N.md_master_volume(v0 / 127)
+  -- Master volume, of 127
+  local v0 = S.master_volume()
+  N.md_master_volume(64 / 127)
+  local v = S.master_volume()
+  actions.run("volume_up")
+  check("volume_up", S.master_volume() - v, 8)
+  actions.run("volume_down:3")
+  check("volume_down:3", S.master_volume() - v, 5)
+  actions.run("volume:2", -2)
+  check("volume turned", S.master_volume() - v, 1)
+  N.md_master_volume(v0 / 127)
 
-	-- Tune offset (every TG)
-	local t0 = tuning.offset()
-	tuning.set_offset(0)
-	actions.run("tune_up")
-	check("tune_up", tuning.offset(), 1)
-	actions.run("tune_down:10")
-	check("tune_down:10", tuning.offset(), -9)
-	actions.run("tune:5", 3)
-	check("tune turned", tuning.offset(), 6)
-	actions.run("tune_reset")
-	check("tune_reset", tuning.offset(), tuning.base_offset())
-	tuning.set_offset(t0)
+  -- Tune offset (every TG)
+  local t0 = tuning.offset()
+  tuning.set_offset(0)
+  actions.run("tune_up")
+  check("tune_up", tuning.offset(), 1)
+  actions.run("tune_down:10")
+  check("tune_down:10", tuning.offset(), -9)
+  actions.run("tune:5", 3)
+  check("tune turned", tuning.offset(), 6)
+  actions.run("tune_reset")
+  check("tune_reset", tuning.offset(), tuning.base_offset())
+  tuning.set_offset(t0)
 
-	-- A script's own action, and a built-in one it replaces
-	local ran = 0
-	actions.register("test_action", function(a, steps) ran = ran + (a or 1) * (steps or 1) end, "test")
-	actions.register("mute", function() ran = ran + 100 end, "test")
-	actions.run("test_action:2", 3)
-	actions.run("mute")
-	check("registered", ran, 106)
-	check("listed", table.concat(actions.list(), ","):find("test_action") ~= nil, true)
-	actions.release("test")
-	check("removed", actions.run("test_action"), false)
-	actions.run("mute")
-	check("built-in back", N.md_mute(-1), 1)
-	N.md_mute(0)
+  -- A script's own action, and a built-in one it replaces
+  local ran = 0
+  actions.register("test_action", function(a, steps) ran = ran + (a or 1) * (steps or 1) end, "test")
+  actions.register("mute", function() ran = ran + 100 end, "test")
+  actions.run("test_action:2", 3)
+  actions.run("mute")
+  check("registered", ran, 106)
+  check("listed", table.concat(actions.list(), ","):find("test_action") ~= nil, true)
+  actions.release("test")
+  check("removed", actions.run("test_action"), false)
+  actions.run("mute")
+  check("built-in back", N.md_mute(-1), 1)
+  N.md_mute(0)
 
-	-- set: a TG setting (one TG, every TG, stepped) and an effect's
-	check("parse arg", select(3, actions.parse("set:tg2.cutoff+5")), "tg2.cutoff+5")
-	local cut1, cut2 = S.get(1, "cutoff"), S.get(2, "cutoff")
-	local res = {}
-	for tg = 1, N.md_tg_count() do res[tg] = S.get(tg, "resonance") end
-	local mode2 = S.get(2, "portamento.mode")
-	actions.run("set:tg2.cutoff=50")
-	check("set one TG", S.get(2, "cutoff") .. " " .. S.get(1, "cutoff"), "50 " .. cut1)
-	actions.run("set:tg2.cutoff+5", -2)
-	check("set stepped", S.get(2, "cutoff"), 40)
-	actions.run("set:resonance=7")
-	check("set every TG", S.get(1, "resonance") .. " " .. S.get(2, "resonance"), "7 7")
-	actions.run("set:tg2.portamento.mode=full_time")
-	check("set a choice", S.get(2, "portamento.mode"), "full_time")
-	actions.run("set:tg2.cutoff+500")
-	check("set kept to range", S.get(2, "cutoff"), 99)
-	local fx = require "fx"
-	local level = fx.get("reverb", "level")
-	actions.run("set:reverb.level=0.5")
-	check("set effect", fx.get("reverb", "level"), 0.5)
-	actions.run("set:reverb.level-0.25")
-	check("set effect stepped", fx.get("reverb", "level"), 0.25)
-	fx.set("reverb", "level", level)
-	check("set unknown", actions.run("set:no_such=1"), true)
-	-- every TG setting of a performance file, in its form, and the controls
-	local low2, voice2 = S.get(2, "note_low"), S.get(2, "voice")
-	actions.run("set:tg2.note_low=36")
-	check("set note limit", S.get(2, "note_low"), 36)
-	actions.run("set:tg2.voice=7")
-	check("set voice", S.get(2, "voice") .. " " .. S.tg_state(2).voice, "7 7")
-	actions.run("set:tg2.voice+40")
-	check("set voice kept to range", S.get(2, "voice"), 32)
-	actions.run("set:all.resonance=9")
-	check("set all.", S.get(1, "resonance") .. " " .. S.get(2, "resonance"), "9 9")
-	check("set a control", actions.run("set:tg2.sustain=127"), true)
-	actions.run("set:tg2.sustain=0")
-	-- a voice parameter, in a voice table's numbers (patch.lua), or by name
-	local alg, det, mode = S.voice_get(2, "algorithm"), S.voice_get(2, "op1.detune"), S.voice_get(2, "op1.mode")
-	local targets = require "targets"
-	actions.run("set:tg2.voice.algorithm=5")
-	check("set voice.algorithm: 1-32", S.voice_get(2, "algorithm"), 4)
-	check("get voice.algorithm", targets.find("tg2.voice.algorithm").get(2), 5)
-	actions.run("set:tg2.op1.detune=-7")
-	check("set op1.detune: -7..7", S.voice_get(2, "op1.detune"), 0)
-	actions.run("set:tg2.op1.detune+20")
-	check("set op1.detune kept to range", S.voice_get(2, "op1.detune"), 14)
-	actions.run("set:tg2.op1.mode=fixed")
-	check("set op1.mode by name", S.voice_get(2, "op1.mode"), 1)
-	check("set op1.mode: not a name of it", select(2, targets.find("tg2.op1.mode").set(2, "loud")),
-	      "op1.mode: loud is not a value of it")
-	check("voice.transpose range", targets.find("voice.transpose").min .. " " .. targets.find("voice.transpose").max,
-	      "-24 24")
-	S.voice_set(2, "algorithm", alg)
-	S.voice_set(2, "op1.detune", det)
-	S.voice_set(2, "op1.mode", mode)
-	check("get unknown", S.get(2, "no_such"), nil)
-	check("set bad value", select(2, S.set(2, "channel", 17)), "channel: 17 is not a value of it")
-	S.set(2, "note_low", low2)
-	S.set(2, "voice", voice2)
-	S.set(1, "cutoff", cut1)
-	S.set(2, "cutoff", cut2)
-	for tg, r in pairs(res) do S.set(tg, "resonance", r) end
-	S.set(2, "portamento.mode", mode2)
+  -- set: a TG setting (one TG, every TG, stepped) and an effect's
+  check("parse arg", select(3, actions.parse("set:tg2.cutoff+5")), "tg2.cutoff+5")
+  local cut1, cut2 = S.get(1, "cutoff"), S.get(2, "cutoff")
+  local res = {}
+  for tg = 1, N.md_tg_count() do res[tg] = S.get(tg, "resonance") end
+  local mode2 = S.get(2, "portamento.mode")
+  actions.run("set:tg2.cutoff=50")
+  check("set one TG", S.get(2, "cutoff") .. " " .. S.get(1, "cutoff"), "50 " .. cut1)
+  actions.run("set:tg2.cutoff+5", -2)
+  check("set stepped", S.get(2, "cutoff"), 40)
+  actions.run("set:resonance=7")
+  check("set every TG", S.get(1, "resonance") .. " " .. S.get(2, "resonance"), "7 7")
+  actions.run("set:tg2.portamento.mode=full_time")
+  check("set a choice", S.get(2, "portamento.mode"), "full_time")
+  actions.run("set:tg2.cutoff+500")
+  check("set kept to range", S.get(2, "cutoff"), 99)
+  local fx = require "fx"
+  local level = fx.get("reverb", "level")
+  actions.run("set:reverb.level=0.5")
+  check("set effect", fx.get("reverb", "level"), 0.5)
+  actions.run("set:reverb.level-0.25")
+  check("set effect stepped", fx.get("reverb", "level"), 0.25)
+  fx.set("reverb", "level", level)
+  check("set unknown", actions.run("set:no_such=1"), true)
+  -- every TG setting of a performance file, in its form, and the controls
+  local low2, voice2 = S.get(2, "note_low"), S.get(2, "voice")
+  actions.run("set:tg2.note_low=36")
+  check("set note limit", S.get(2, "note_low"), 36)
+  actions.run("set:tg2.voice=7")
+  check("set voice", S.get(2, "voice") .. " " .. S.tg_state(2).voice, "7 7")
+  actions.run("set:tg2.voice+40")
+  check("set voice kept to range", S.get(2, "voice"), 32)
+  actions.run("set:all.resonance=9")
+  check("set all.", S.get(1, "resonance") .. " " .. S.get(2, "resonance"), "9 9")
+  check("set a control", actions.run("set:tg2.sustain=127"), true)
+  actions.run("set:tg2.sustain=0")
+  -- a voice parameter, in a voice table's numbers (patch.lua), or by name
+  local alg, det, mode = S.voice_get(2, "algorithm"), S.voice_get(2, "op1.detune"), S.voice_get(2, "op1.mode")
+  local targets = require "targets"
+  actions.run("set:tg2.voice.algorithm=5")
+  check("set voice.algorithm: 1-32", S.voice_get(2, "algorithm"), 4)
+  check("get voice.algorithm", targets.find("tg2.voice.algorithm").get(2), 5)
+  actions.run("set:tg2.op1.detune=-7")
+  check("set op1.detune: -7..7", S.voice_get(2, "op1.detune"), 0)
+  actions.run("set:tg2.op1.detune+20")
+  check("set op1.detune kept to range", S.voice_get(2, "op1.detune"), 14)
+  actions.run("set:tg2.op1.mode=fixed")
+  check("set op1.mode by name", S.voice_get(2, "op1.mode"), 1)
+  check("set op1.mode: not a name of it", select(2, targets.find("tg2.op1.mode").set(2, "loud")),
+        "op1.mode: loud is not a value of it")
+  check("voice.transpose range", targets.find("voice.transpose").min .. " " .. targets.find("voice.transpose").max,
+        "-24 24")
+  S.voice_set(2, "algorithm", alg)
+  S.voice_set(2, "op1.detune", det)
+  S.voice_set(2, "op1.mode", mode)
+  check("get unknown", S.get(2, "no_such"), nil)
+  check("set bad value", select(2, S.set(2, "channel", 17)), "channel: 17 is not a value of it")
+  S.set(2, "note_low", low2)
+  S.set(2, "voice", voice2)
+  S.set(1, "cutoff", cut1)
+  S.set(2, "cutoff", cut2)
+  for tg, r in pairs(res) do S.set(tg, "resonance", r) end
+  S.set(2, "portamento.mode", mode2)
 
-	-- The settings: controls.buttons
-	local function buttons(v)
-		local _, w = config.resolve({ controls = { buttons = v } })
-		return #w == 0, table.concat(w, "; ")
-	end
-	check("buttons pin", buttons { { pin = 5, click = "mute" } }, true)
-	-- a MIDI button is a CC's entry in midi.cc, not a controls.buttons one
-	local _, wcc = config.resolve({ midi = { cc = { [20] = { long_press = "tune_reset", double_click = "panic" } } } })
-	check("midi.cc button", #wcc, 0)
-	check("buttons cc", buttons { { cc = 20, click = "mute" } }, false)
-	check("buttons none", buttons {}, true)
-	check("buttons no trigger", buttons { { pin = 5 } }, false)
-	check("buttons bad pin", buttons { { pin = 60, click = "mute" } }, false)
-	check("buttons bad field", buttons { { pin = 5, clik = "mute" } }, false)
-	check("buttons not a list", buttons { x = { pin = 5, click = "mute" } }, false)
-	check("buttons hold", buttons { { pin = 5, hold = "reboot", hold_time = 3000 } }, true)
-	check("buttons bad hold time", buttons { { pin = 5, hold = "reboot", hold_time = 0 } }, false)
-	check("buttons hold time only", buttons { { pin = 5, hold_time = 3000 } }, false)
-	check("buttons warning", select(2, buttons { { pin = 5 } }),
-	      "controls.buttons: a table is not a list of { pin = pin, [click, double_click, long_press, hold, press, release = \"action\" or { \"action\", ... }], [hold_time = ms] } (a trigger at least)")
+  -- The settings: controls.buttons
+  local function buttons(v)
+    local _, w = config.resolve({ controls = { buttons = v } })
+    return #w == 0, table.concat(w, "; ")
+  end
+  check("buttons pin", buttons { { pin = 5, click = "mute" } }, true)
+  -- a MIDI button is a CC's entry in midi.cc, not a controls.buttons one
+  local _, wcc = config.resolve({ midi = { cc = { [20] = { long_press = "tune_reset", double_click = "panic" } } } })
+  check("midi.cc button", #wcc, 0)
+  check("buttons cc", buttons { { cc = 20, click = "mute" } }, false)
+  check("buttons none", buttons {}, true)
+  check("buttons no trigger", buttons { { pin = 5 } }, false)
+  check("buttons bad pin", buttons { { pin = 60, click = "mute" } }, false)
+  check("buttons bad field", buttons { { pin = 5, clik = "mute" } }, false)
+  check("buttons not a list", buttons { x = { pin = 5, click = "mute" } }, false)
+  check("buttons hold", buttons { { pin = 5, hold = "reboot", hold_time = 3000 } }, true)
+  check("buttons bad hold time", buttons { { pin = 5, hold = "reboot", hold_time = 0 } }, false)
+  check("buttons hold time only", buttons { { pin = 5, hold_time = 3000 } }, false)
+  check("buttons warning", select(2, buttons { { pin = 5 } }),
+        "controls.buttons: a table is not a list of { pin = pin, [click, double_click, long_press, hold, press, release = \"action\" or { \"action\", ... }], [hold_time = ms] } (a trigger at least)")
 
-	-- One bad entry: the others kept
-	local c, wl = config.resolve({ controls = { buttons = { { pin = 5, click = "mute" }, { pin = 6 } } },
-				       midi = { cc = { [20] = "cutoff", [21] = { click = {} }, [200] = "pan" } } })
-	check("one bad button: the other kept", #c.controls.buttons == 1 and c.controls.buttons[1].pin, 5)
-	check("one bad CC: the other kept", c.midi.cc[20], "cutoff")
-	check("one bad CC: left out", c.midi.cc[21], nil)
-	check("bad entries named", table.concat(wl, "; "):match("midi.cc: (%[200%], %[21%]) left out") or table.concat(wl, "; "),
-	      "[200], [21]")
+  -- One bad entry: the others kept
+  local c, wl = config.resolve({ controls = { buttons = { { pin = 5, click = "mute" }, { pin = 6 } } },
+               midi = { cc = { [20] = "cutoff", [21] = { click = {} }, [200] = "pan" } } })
+  check("one bad button: the other kept", #c.controls.buttons == 1 and c.controls.buttons[1].pin, 5)
+  check("one bad CC: the other kept", c.midi.cc[20], "cutoff")
+  check("one bad CC: left out", c.midi.cc[21], nil)
+  check("bad entries named", table.concat(wl, "; "):match("midi.cc: (%[200%], %[21%]) left out") or table.concat(wl, "; "),
+        "[200], [21]")
 
-	-- The settings: controls.encoders, and pins in use (no display, the
-	-- default: an HD44780 on GPIO pins would take 4, 17 and 22-25)
-	local function encoders(v, more)
-		local root = { controls = { encoders = v } }
-		for k, x in pairs(more or {}) do root[k] = x end
-		local c, w = config.resolve(root)
-		w = table.concat(w, "; ")
-		return not w:find(" is not ") and #c.controls.encoders or nil, w	-- nil: not valid
-	end
-	local E = { clock = 17, data = 27, turn = "volume" }
-	check("encoders one", encoders { E }, 1)
-	check("encoders switch", encoders { { clock = 17, data = 27, switch = 22, turn = "volume:4",
-		click = "mute", resolution = "Half" } }, 1)
-	check("encoders same pin", encoders { { clock = 17, data = 17, turn = "volume" } }, nil)
-	check("encoders no turn", encoders { { clock = 17, data = 27 } }, nil)
-	check("encoders click without switch", encoders { { clock = 17, data = 27, turn = "volume",
-		click = "mute" } }, nil)
-	check("encoders bad resolution", encoders { { clock = 17, data = 27, turn = "volume",
-		resolution = "eighth" } }, nil)
-	local many = {}		-- (one more than the C++ code has slots for)
-	for i = 1, config.MaxEncoders + 1 do many[i] = { clock = 2 * i + 12, data = 2 * i + 13, turn = "volume" } end
-	check("encoders too many", encoders(many), nil)
-	check("encoders press_turn", encoders { { clock = 17, data = 27, switch = 22, turn = "menu",
-		press_turn = "menu_press", hold = "reboot", hold_time = 120000 } }, 1)
-	check("encoders press_turn without switch", encoders { { clock = 17, data = 27, turn = "menu",
-		press_turn = "menu_press" } }, nil)
-	check("encoders default", encoders(nil), 1)
-	check("encoders reset pin", encoders({ E }, { reset_button = { pin = 17 } }), 0)
-	check("encoders reset pin warning", select(2, encoders({ E }, { reset_button = { pin = 17 } })),
-	      "controls.encoders[1].clock: pin 17 is used by reset_button.pin (left out)")
-	check("encoders twice", encoders { E, { clock = 5, data = 27, turn = "tune" } }, 1)
-	check("encoders led", encoders({ E }, { midi_led = { pin = 27 } }), 0)
-	local c, w = config.resolve({ controls = { encoders = { { clock = 17, data = 27, switch = 22,
-		turn = "volume", click = "mute" } }, buttons = { { pin = 22, click = "panic" }, { pin = 5, click = "panic" } } } })
-	check("button on encoder switch", #c.controls.buttons, 1)
-	check("button on encoder switch warning", table.concat(w, "; "),
-	      "controls.buttons[1].pin: pin 22 is used by controls.encoders[1].switch (left out)")
+  -- The settings: controls.encoders, and pins in use (no display, the
+  -- default: an HD44780 on GPIO pins would take 4, 17 and 22-25)
+  local function encoders(v, more)
+    local root = { controls = { encoders = v } }
+    for k, x in pairs(more or {}) do root[k] = x end
+    local c, w = config.resolve(root)
+    w = table.concat(w, "; ")
+    return not w:find(" is not ") and #c.controls.encoders or nil, w    -- nil: not valid
+  end
+  local E = { clock = 17, data = 27, turn = "volume" }
+  check("encoders one", encoders { E }, 1)
+  check("encoders switch", encoders { { clock = 17, data = 27, switch = 22, turn = "volume:4",
+    click = "mute", resolution = "Half" } }, 1)
+  check("encoders same pin", encoders { { clock = 17, data = 17, turn = "volume" } }, nil)
+  check("encoders no turn", encoders { { clock = 17, data = 27 } }, nil)
+  check("encoders click without switch", encoders { { clock = 17, data = 27, turn = "volume",
+    click = "mute" } }, nil)
+  check("encoders bad resolution", encoders { { clock = 17, data = 27, turn = "volume",
+    resolution = "eighth" } }, nil)
+  local many = {}               -- (one more than the C++ code has slots for)
+  for i = 1, config.MaxEncoders + 1 do many[i] = { clock = 2 * i + 12, data = 2 * i + 13, turn = "volume" } end
+  check("encoders too many", encoders(many), nil)
+  check("encoders press_turn", encoders { { clock = 17, data = 27, switch = 22, turn = "menu",
+    press_turn = "menu_press", hold = "reboot", hold_time = 120000 } }, 1)
+  check("encoders press_turn without switch", encoders { { clock = 17, data = 27, turn = "menu",
+    press_turn = "menu_press" } }, nil)
+  check("encoders default", encoders(nil), 1)
+  check("encoders reset pin", encoders({ E }, { reset_button = { pin = 17 } }), 0)
+  check("encoders reset pin warning", select(2, encoders({ E }, { reset_button = { pin = 17 } })),
+        "controls.encoders[1].clock: pin 17 is used by reset_button.pin (left out)")
+  check("encoders twice", encoders { E, { clock = 5, data = 27, turn = "tune" } }, 1)
+  check("encoders led", encoders({ E }, { midi_led = { pin = 27 } }), 0)
+  local c, w = config.resolve({ controls = { encoders = { { clock = 17, data = 27, switch = 22,
+    turn = "volume", click = "mute" } }, buttons = { { pin = 22, click = "panic" }, { pin = 5, click = "panic" } } } })
+  check("button on encoder switch", #c.controls.buttons, 1)
+  check("button on encoder switch warning", table.concat(w, "; "),
+        "controls.buttons[1].pin: pin 22 is used by controls.encoders[1].switch (left out)")
 
-	log(("%d checks, %d failed"):format(count, failed))
-	log("hash " .. h:hex())
-	return failed == 0
+  log(("%d checks, %d failed"):format(count, failed))
+  log("hash " .. h:hex())
+  return failed == 0
 end
 
 return M

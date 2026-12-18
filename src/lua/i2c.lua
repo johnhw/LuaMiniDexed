@@ -29,74 +29,74 @@ local native = require "native"
 local M = {}
 
 M.Errors = { [-1] = "bad parameter", [-2] = "no answer", [-3] = "clock stretch timeout",
-	     [-4] = "data left", [-5] = "timeout (bus stuck)", [-6] = "bus busy", [-7] = "no I2C bus" }
+       [-4] = "data left", [-5] = "timeout (bus stuck)", [-6] = "bus busy", [-7] = "no I2C bus" }
 
 local function err(code)
-	return nil, M.Errors[code] or ("error %d"):format(code)
+  return nil, M.Errors[code] or ("error %d"):format(code)
 end
 
 -- bytes (a table or a string) as a C buffer, and its length
 local function buffer(bytes)
-	if type(bytes) == "string" then
-		return ffi.new("uint8_t[?]", #bytes, bytes), #bytes
-	end
-	local n = #bytes
-	local buf = ffi.new("uint8_t[?]", math.max(n, 1))
-	for i = 1, n do buf[i - 1] = bytes[i] end
-	return buf, n
+  if type(bytes) == "string" then
+    return ffi.new("uint8_t[?]", #bytes, bytes), #bytes
+  end
+  local n = #bytes
+  local buf = ffi.new("uint8_t[?]", math.max(n, 1))
+  for i = 1, n do buf[i - 1] = bytes[i] end
+  return buf, n
 end
 
 local function bytes_of(buf, n)
-	local t = {}
-	for i = 1, n do t[i] = buf[i - 1] end
-	return t
+  local t = {}
+  for i = 1, n do t[i] = buf[i - 1] end
+  return t
 end
 
 local function valid(address)
-	return type(address) == "number" and address >= 0x03 and address <= 0x77
+  return type(address) == "number" and address >= 0x03 and address <= 0x77
 end
 
 function M.write(address, bytes)
-	if not valid(address) then return err(-1) end
-	local buf, n = buffer(bytes)
-	local r = native.md_i2c_write(address, buf, n)
-	if r < 0 then return err(r) end
-	if r ~= n then return err(-4) end
-	return true
+  if not valid(address) then return err(-1) end
+  local buf, n = buffer(bytes)
+  local r = native.md_i2c_write(address, buf, n)
+  if r < 0 then return err(r) end
+  if r ~= n then return err(-4) end
+  return true
 end
 
 function M.read(address, n)
-	if not valid(address) or type(n) ~= "number" or n < 1 then return err(-1) end
-	local buf = ffi.new("uint8_t[?]", n)
-	local r = native.md_i2c_read(address, buf, n)
-	if r < 0 then return err(r) end
-	if r ~= n then return err(-4) end
-	return bytes_of(buf, n)
+  if not valid(address) or type(n) ~= "number" or n < 1 then return err(-1) end
+  local buf = ffi.new("uint8_t[?]", n)
+  local r = native.md_i2c_read(address, buf, n)
+  if r < 0 then return err(r) end
+  if r ~= n then return err(-4) end
+  return bytes_of(buf, n)
 end
 
 function M.write_read(address, bytes, n)
-	if not valid(address) or type(n) ~= "number" or n < 1 then return err(-1) end
-	local out, nout = buffer(bytes)
-	local buf = ffi.new("uint8_t[?]", n)
-	local r = native.md_i2c_write_read(address, out, nout, buf, n)
-	if r < 0 then return err(r) end
-	if r ~= n then return err(-4) end
-	return bytes_of(buf, n)
+  if not valid(address) or type(n) ~= "number" or n < 1 then return err(-1) end
+  local out, nout = buffer(bytes)
+  local buf = ffi.new("uint8_t[?]", n)
+  local r = native.md_i2c_write_read(address, out, nout, buf, n)
+  if r < 0 then return err(r) end
+  if r ~= n then return err(-4) end
+  return bytes_of(buf, n)
 end
 
 -- A one-byte read of each address: what answers, and an error if the scan
 -- stopped (a stuck bus). (Reading may start a conversion in a device, or
 -- the like; as i2cdetect -r does.)
 function M.scan()
-	local found = {}
-	local buf = ffi.new("uint8_t[1]")
-	for address = 0x03, 0x77 do
-		local r = native.md_i2c_read(address, buf, 1)
-		if r == -7 or r == -5 then return found, M.Errors[r] end
-		if r == 1 then found[#found + 1] = address end
-		native.md_watchdog_kick()
-	end
-	return found
+  local found = {}
+  local buf = ffi.new("uint8_t[1]")
+  for address = 0x03, 0x77 do
+    local r = native.md_i2c_read(address, buf, 1)
+    if r == -7 or r == -5 then return found, M.Errors[r] end
+    if r == 1 then found[#found + 1] = address end
+    native.md_watchdog_kick()
+  end
+  return found
 end
 
 return M

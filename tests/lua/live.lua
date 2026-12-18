@@ -22,195 +22,195 @@ local M = {}
 local W, D = string.byte("w"), string.byte("d")
 
 function M.run(log)
-	local h = hash.new()
-	local count, failed = 0, 0
-	local function check(name, got, want)
-		count = count + 1
-		local ok = got == want
-		if not ok then
-			failed = failed + 1
-			log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-		end
-		h:add(name):add(tostring(got))
-	end
+  local h = hash.new()
+  local count, failed = 0, 0
+  local function check(name, got, want)
+    count = count + 1
+    local ok = got == want
+    if not ok then
+      failed = failed + 1
+      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
+    end
+    h:add(name):add(tostring(got))
+  end
 
-	local saved_dir, saved_show, saved_enabled = scripts.Dir, live.Show, live.enabled
-	local saved_probation = scripts.Probation
-	scripts.Dir, live.Show, live.enabled = "SD:/lua/testlive", false, true
-	hooks.point("t.live")
+  local saved_dir, saved_show, saved_enabled = scripts.Dir, live.Show, live.enabled
+  local saved_probation = scripts.Probation
+  scripts.Dir, live.Show, live.enabled = "SD:/lua/testlive", false, true
+  hooks.point("t.live")
 
-	-- A script sent: written to the card, then announced as FatFs names it
-	local function send(source, name)
-		name = name or "t_live"
-		assert(scripts.store(name, source))
-		native.md_fs_note(W, "SD:lua/testlive/" .. name .. ".lua")
-		live.poll()
-	end
-	local function version(v, extra)
-		return ([[
+  -- A script sent: written to the card, then announced as FatFs names it
+  local function send(source, name)
+    name = name or "t_live"
+    assert(scripts.store(name, source))
+    native.md_fs_note(W, "SD:lua/testlive/" .. name .. ".lua")
+    live.poll()
+  end
+  local function version(v, extra)
+    return ([[
 			test_log[#test_log + 1] = "load %s"
 			require("hooks").on("t.live", function() %s return "%s" end)
 		]]):format(v, extra or "", v)
-	end
-	_G.test_log = {}
+  end
+  _G.test_log = {}
 
-	-- 1. Sent, then sent again: loaded, then replaced
-	send(version("v1"))
-	check("loaded", hooks.run("t.live"), "v1")
-	check("last ok", live.last and live.last.ok, true)
-	send(version("v2"))
-	check("replaced", hooks.run("t.live"), "v2")
-	check("one handler", #hooks.lists["t.live"], 1)
+  -- 1. Sent, then sent again: loaded, then replaced
+  send(version("v1"))
+  check("loaded", hooks.run("t.live"), "v1")
+  check("last ok", live.last and live.last.ok, true)
+  send(version("v2"))
+  check("replaced", hooks.run("t.live"), "v2")
+  check("one handler", #hooks.lists["t.live"], 1)
 
-	-- 2. One that does not compile: the one running is left as it was
-	test_log = {}
-	send("this is not Lua")
-	check("syntax error: still running", hooks.run("t.live"), "v2")
-	check("syntax error: not unloaded", table.concat(test_log, " "), "")
-	check("syntax error: last", live.last and live.last.ok, false)
-	check("syntax error: kept", scripts.errors.t_live ~= nil, true)
+  -- 2. One that does not compile: the one running is left as it was
+  test_log = {}
+  send("this is not Lua")
+  check("syntax error: still running", hooks.run("t.live"), "v2")
+  check("syntax error: not unloaded", table.concat(test_log, " "), "")
+  check("syntax error: last", live.last and live.last.ok, false)
+  check("syntax error: kept", scripts.errors.t_live ~= nil, true)
 
-	-- 3. One that fails as it loads: the one before is loaded again
-	send(version("v3") .. " error('v3 fails')")
-	check("load error: the one before again", hooks.run("t.live"), "v2")
-	check("load error: ran again", table.concat(test_log, " "), "load v3 load v2")
-	check("load error: one handler", #hooks.lists["t.live"], 1)
-	check("load error: kept", (scripts.errors.t_live or ""):find("v3 fails", 1, true) ~= nil, true)
+  -- 3. One that fails as it loads: the one before is loaded again
+  send(version("v3") .. " error('v3 fails')")
+  check("load error: the one before again", hooks.run("t.live"), "v2")
+  check("load error: ran again", table.concat(test_log, " "), "load v3 load v2")
+  check("load error: one handler", #hooks.lists["t.live"], 1)
+  check("load error: kept", (scripts.errors.t_live or ""):find("v3 fails", 1, true) ~= nil, true)
 
-	-- 4. One whose handler fails soon after: undone at the next poll
-	test_log = {}
-	send(version("v4", "error('v4 handler')"))
-	check("loads", scripts.is_loaded("t_live"), true)
-	check("no error kept once loaded", scripts.errors.t_live, nil)
-	check("handler fails", hooks.run("t.live"), nil)
-	live.poll()
-	check("undone", hooks.run("t.live"), "v2")
-	check("undone: ran again", table.concat(test_log, " "), "load v4 load v2")
-	check("undone: kept", (scripts.errors.t_live or ""):find("v4 handler", 1, true) ~= nil, true)
-	-- ... once: the one brought back has no one before it to go back to
-	check("no previous after undo", scripts.loaded.t_live.previous, nil)
+  -- 4. One whose handler fails soon after: undone at the next poll
+  test_log = {}
+  send(version("v4", "error('v4 handler')"))
+  check("loads", scripts.is_loaded("t_live"), true)
+  check("no error kept once loaded", scripts.errors.t_live, nil)
+  check("handler fails", hooks.run("t.live"), nil)
+  live.poll()
+  check("undone", hooks.run("t.live"), "v2")
+  check("undone: ran again", table.concat(test_log, " "), "load v4 load v2")
+  check("undone: kept", (scripts.errors.t_live or ""):find("v4 handler", 1, true) ~= nil, true)
+  -- ... once: the one brought back has no one before it to go back to
+  check("no previous after undo", scripts.loaded.t_live.previous, nil)
 
-	-- ... but not once its time is up
-	scripts.Probation = 0
-	send(version("v5", "error('v5 handler')"))
-	check("late failure", hooks.run("t.live"), nil)
-	live.poll()
-	check("late failure: stays", scripts.is_loaded("t_live"), true)
-	check("late failure: handler gone", hooks.lists["t.live"], nil)
-	scripts.Probation = saved_probation
+  -- ... but not once its time is up
+  scripts.Probation = 0
+  send(version("v5", "error('v5 handler')"))
+  check("late failure", hooks.run("t.live"), nil)
+  live.poll()
+  check("late failure: stays", scripts.is_loaded("t_live"), true)
+  check("late failure: handler gone", hooks.lists["t.live"], nil)
+  scripts.Probation = saved_probation
 
-	-- 5. Deleted: unloaded. A rename (FTP RNFR/RNTO) is a delete and a write.
-	send(version("v6"))
-	native.md_fs_note(D, "SD:lua/testlive/t_live.lua")
-	live.poll()
-	check("delete unloads", scripts.is_loaded("t_live"), false)
-	assert(scripts.store("t_live", version("v7")))
-	native.md_fs_note(D, "SD:lua/testlive/t_tmp.lua")
-	native.md_fs_note(W, "SD:/LUA/TESTLIVE/t_live.LUA")	-- any case
-	live.poll()
-	check("rename loads", hooks.run("t.live"), "v7")
+  -- 5. Deleted: unloaded. A rename (FTP RNFR/RNTO) is a delete and a write.
+  send(version("v6"))
+  native.md_fs_note(D, "SD:lua/testlive/t_live.lua")
+  live.poll()
+  check("delete unloads", scripts.is_loaded("t_live"), false)
+  assert(scripts.store("t_live", version("v7")))
+  native.md_fs_note(D, "SD:lua/testlive/t_tmp.lua")
+  native.md_fs_note(W, "SD:/LUA/TESTLIVE/t_live.LUA")   -- any case
+  live.poll()
+  check("rename loads", hooks.run("t.live"), "v7")
 
-	-- 6. Other files: not scripts, but on the hook point
-	local seen = {}
-	hooks.on("file.changed", function(p, op) seen[#seen + 1] = op .. " " .. p end,
-		 { owner = "t", name = "watch" })
-	native.md_fs_note(W, "SD:performance/x.lua")
-	native.md_fs_note(W, "SD:lua/testlive/sub/t_live.lua")	-- not in the directory
-	native.md_fs_note(W, "SD:lua/testlive/notes.txt")
-	native.md_fs_note(string.byte("?"), "SD:lua/testlive/t_live.lua")	-- no such op
-	live.poll()
-	check("hook sees them", table.concat(seen, ","),
-	      "write SD:/performance/x.lua,write SD:/lua/testlive/sub/t_live.lua,write SD:/lua/testlive/notes.txt")
-	check("not reloaded", table.concat(test_log, " "), "load v4 load v2 load v5 load v6 load v7")
+  -- 6. Other files: not scripts, but on the hook point
+  local seen = {}
+  hooks.on("file.changed", function(p, op) seen[#seen + 1] = op .. " " .. p end,
+     { owner = "t", name = "watch" })
+  native.md_fs_note(W, "SD:performance/x.lua")
+  native.md_fs_note(W, "SD:lua/testlive/sub/t_live.lua")        -- not in the directory
+  native.md_fs_note(W, "SD:lua/testlive/notes.txt")
+  native.md_fs_note(string.byte("?"), "SD:lua/testlive/t_live.lua")     -- no such op
+  live.poll()
+  check("hook sees them", table.concat(seen, ","),
+        "write SD:/performance/x.lua,write SD:/lua/testlive/sub/t_live.lua,write SD:/lua/testlive/notes.txt")
+  check("not reloaded", table.concat(test_log, " "), "load v4 load v2 load v5 load v6 load v7")
 
-	-- ... the queue keeps the last 16; a path too long to keep is not queued
-	seen = {}
-	for i = 1, 20 do native.md_fs_note(W, "SD:f" .. i) end
-	native.md_fs_note(W, "SD:" .. ("x"):rep(200))
-	live.poll()
-	check("queue keeps 16", #seen, 16)
-	check("the last ones", seen[1] .. " " .. seen[16], "write SD:/f5 write SD:/f20")
+  -- ... the queue keeps the last 16; a path too long to keep is not queued
+  seen = {}
+  for i = 1, 20 do native.md_fs_note(W, "SD:f" .. i) end
+  native.md_fs_note(W, "SD:" .. ("x"):rep(200))
+  live.poll()
+  check("queue keeps 16", #seen, 16)
+  check("the last ones", seen[1] .. " " .. seen[16], "write SD:/f5 write SD:/f20")
 
-	-- 7. lua.live_reload off: the hook still runs, nothing reloads
-	live.enabled = false
-	seen = {}
-	send(version("v8"))
-	check("off: not reloaded", hooks.run("t.live"), "v7")
-	check("off: hook runs", #seen, 1)
-	live.enabled = true
-	hooks.remove_owner("t")
+  -- 7. lua.live_reload off: the hook still runs, nothing reloads
+  live.enabled = false
+  seen = {}
+  send(version("v8"))
+  check("off: not reloaded", hooks.run("t.live"), "v7")
+  check("off: hook runs", #seen, 1)
+  live.enabled = true
+  hooks.remove_owner("t")
 
-	-- 8. In time: a reload waits for the bar line, on a tempo of the
-	-- test's own (120 bpm: a beat is 0.5 s of its clock)
-	local now = 0
-	local t = tempo.new(function() return now end)
-	local saved_tempo = {}
-	for _, k in ipairs { "beat", "at", "cancel", "source", "running" } do
-		saved_tempo[k] = tempo[k]
-		tempo[k] = function(...) return t[k](t, ...) end
-	end
-	local function at_beat(b) now = b * 0.5e6; t:run() end
-	check("sync", live.sync(4), 4)
-	at_beat(1)
-	send(version("v8"))
-	check("sync: waits", hooks.run("t.live"), "v7")
-	check("sync: for the bar", live.pending.t_live and live.pending.t_live.beat, 4)
-	at_beat(2)
-	send(version("v9"))			-- a newer one takes its place
-	at_beat(3.9)
-	check("sync: not yet", hooks.run("t.live"), "v7")
-	at_beat(3.97)				-- (it loads M.Lead before the bar line)
-	check("sync: at the bar", hooks.run("t.live"), "v9")
-	check("sync: one waiting at a time", table.concat(test_log, " "):find("load v8", 1, true), nil)
-	check("sync: none waiting", next(live.pending), nil)
-	at_beat(4.5)
-	send("this is not Lua")			-- an error: at once, nothing waits
-	check("sync: error at once", live.last and live.last.ok, false)
-	check("sync: error keeps the one running", hooks.run("t.live"), "v9")
-	check("sync: error does not wait", next(live.pending), nil)
-	at_beat(5)
-	send(version("v10"))
-	native.md_fs_note(D, "SD:lua/testlive/t_live.lua")	-- deleted: no wait
-	live.poll()
-	at_beat(8)
-	check("sync: delete cancels", scripts.is_loaded("t_live"), false)
-	check("sync: v10 never ran", table.concat(test_log, " "):find("load v10", 1, true), nil)
-	send(version("v12"))
-	check("sync: v12 waits", live.pending.t_live ~= nil, true)
-	for _, r in ipairs(hooks.resets()) do		-- a System Reset's, live's only
-		if r[1] == "live" then r[2]() end
-	end
-	check("sync: System Reset cancels", next(live.pending), nil)
-	at_beat(12)
-	check("sync: v12 never ran", table.concat(test_log, " "):find("load v12", 1, true), nil)
-	tempo.source = function() return "midi" end	-- the MIDI clock, stopped:
-	send(version("v11"))				-- the beat stands still
-	check("sync: no beat, at once", hooks.run("t.live"), "v11")
-	for k, f in pairs(saved_tempo) do tempo[k] = f end
-	check("sync off", live.sync(0), 0)
+  -- 8. In time: a reload waits for the bar line, on a tempo of the
+  -- test's own (120 bpm: a beat is 0.5 s of its clock)
+  local now = 0
+  local t = tempo.new(function() return now end)
+  local saved_tempo = {}
+  for _, k in ipairs { "beat", "at", "cancel", "source", "running" } do
+    saved_tempo[k] = tempo[k]
+    tempo[k] = function(...) return t[k](t, ...) end
+  end
+  local function at_beat(b) now = b * 0.5e6; t:run() end
+  check("sync", live.sync(4), 4)
+  at_beat(1)
+  send(version("v8"))
+  check("sync: waits", hooks.run("t.live"), "v7")
+  check("sync: for the bar", live.pending.t_live and live.pending.t_live.beat, 4)
+  at_beat(2)
+  send(version("v9"))                   -- a newer one takes its place
+  at_beat(3.9)
+  check("sync: not yet", hooks.run("t.live"), "v7")
+  at_beat(3.97)                         -- (it loads M.Lead before the bar line)
+  check("sync: at the bar", hooks.run("t.live"), "v9")
+  check("sync: one waiting at a time", table.concat(test_log, " "):find("load v8", 1, true), nil)
+  check("sync: none waiting", next(live.pending), nil)
+  at_beat(4.5)
+  send("this is not Lua")                       -- an error: at once, nothing waits
+  check("sync: error at once", live.last and live.last.ok, false)
+  check("sync: error keeps the one running", hooks.run("t.live"), "v9")
+  check("sync: error does not wait", next(live.pending), nil)
+  at_beat(5)
+  send(version("v10"))
+  native.md_fs_note(D, "SD:lua/testlive/t_live.lua")    -- deleted: no wait
+  live.poll()
+  at_beat(8)
+  check("sync: delete cancels", scripts.is_loaded("t_live"), false)
+  check("sync: v10 never ran", table.concat(test_log, " "):find("load v10", 1, true), nil)
+  send(version("v12"))
+  check("sync: v12 waits", live.pending.t_live ~= nil, true)
+  for _, r in ipairs(hooks.resets()) do         -- a System Reset's, live's only
+    if r[1] == "live" then r[2]() end
+  end
+  check("sync: System Reset cancels", next(live.pending), nil)
+  at_beat(12)
+  check("sync: v12 never ran", table.concat(test_log, " "):find("load v12", 1, true), nil)
+  tempo.source = function() return "midi" end   -- the MIDI clock, stopped:
+  send(version("v11"))                          -- the beat stands still
+  check("sync: no beat, at once", hooks.run("t.live"), "v11")
+  for k, f in pairs(saved_tempo) do tempo[k] = f end
+  check("sync off", live.sync(0), 0)
 
-	-- 9. The last good version, kept as NAME.lua.bak
-	local bak = scripts.Dir .. "/t_live.lua.bak"
-	check(".bak: the last good one", datafile.read(bak), version("v11"))
-	send("this is not Lua")
-	check(".bak: not a broken one", datafile.read(bak), version("v11"))
-	scripts.unload("t_live")			-- as at boot: none running
-	check(".bak: broken file", scripts.load_file("t_live"), nil)
-	check(".bak: loaded instead", hooks.run("t.live"), "v11")
-	check(".bak: the error kept", scripts.errors.t_live ~= nil, true)
-	check(".bak: not a script", table.concat(scripts.files(), " "), "t_live")
+  -- 9. The last good version, kept as NAME.lua.bak
+  local bak = scripts.Dir .. "/t_live.lua.bak"
+  check(".bak: the last good one", datafile.read(bak), version("v11"))
+  send("this is not Lua")
+  check(".bak: not a broken one", datafile.read(bak), version("v11"))
+  scripts.unload("t_live")                      -- as at boot: none running
+  check(".bak: broken file", scripts.load_file("t_live"), nil)
+  check(".bak: loaded instead", hooks.run("t.live"), "v11")
+  check(".bak: the error kept", scripts.errors.t_live ~= nil, true)
+  check(".bak: not a script", table.concat(scripts.files(), " "), "t_live")
 
-	-- Clean up
-	scripts.unload("t_live")
-	scripts.delete("t_live")
-	check("delete: .bak too", lfs.attributes(bak), nil)
-	scripts.errors.t_live = nil
-	scripts.Dir, live.Show, live.enabled = saved_dir, saved_show, saved_enabled
-	_G.test_log = nil
+  -- Clean up
+  scripts.unload("t_live")
+  scripts.delete("t_live")
+  check("delete: .bak too", lfs.attributes(bak), nil)
+  scripts.errors.t_live = nil
+  scripts.Dir, live.Show, live.enabled = saved_dir, saved_show, saved_enabled
+  _G.test_log = nil
 
-	log(("%d checks, %d failed"):format(count, failed))
-	log("hash " .. h:hex())
-	return failed == 0
+  log(("%d checks, %d failed"):format(count, failed))
+  log("hash " .. h:hex())
+  return failed == 0
 end
 
 return M

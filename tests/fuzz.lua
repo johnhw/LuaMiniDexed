@@ -23,112 +23,112 @@ local sched = require "sched"
 local M = {}
 
 local Keys = { "up", "up", "up", "down", "down", "down", "select", "select", "back", "back",
-	       "home", "press_up", "press_down", "program_up", "program_down", "bank_up",
-	       "bank_down", "tg_up", "tg_down" }
+         "home", "press_up", "press_down", "program_up", "program_down", "bank_up",
+         "bank_down", "tg_up", "tg_down" }
 local Actions = { "mute", "mute", "volume_up", "volume_down", "tune_up", "tune_down", "tune_reset",
-		  "panic", "learn", "learn_mode", "save_log", "goto:/TG1/Voice", "goto:/Problems",
-		  "perf:1", "perf:2", "perf:999", "perf_bank:1", "set:tg1.volume+5", "set:tg2.cutoff=10",
-		  "set:reverb.level=0.4", "set:no.such=1", { "mute", "mute" }, "no_such_action" }
+      "panic", "learn", "learn_mode", "save_log", "goto:/TG1/Voice", "goto:/Problems",
+      "perf:1", "perf:2", "perf:999", "perf_bank:1", "set:tg1.volume+5", "set:tg2.cutoff=10",
+      "set:reverb.level=0.4", "set:no.such=1", { "mute", "mute" }, "no_such_action" }
 
 local stats = { keys = 0, midi = 0, actions = 0, slowest = 0, ticks = 0 }
-local slow = {}			-- [what] = the longest it took, us
+local slow = {}                 -- [what] = the longest it took, us
 local task, r, memory0, faults0, stop_at
 
 local function pick(list) return list[r(1, #list)] end
 
 local function timed(what, fn, ...)
-	local t0 = fault.clock()
-	fn(...)
-	local us = fault.clock() - t0
-	if us > (slow[what] or 0) then slow[what] = us end
+  local t0 = fault.clock()
+  fn(...)
+  local us = fault.clock() - t0
+  if us > (slow[what] or 0) then slow[what] = us end
 end
 
 local function one()
-	local x = r(1, 100)
-	if x <= 45 then
-		local key = pick(Keys)
-		timed("key " .. key, require("ui").menu_event, key)
-		stats.keys = stats.keys + 1
-	elseif x <= 90 then
-		local ch = r(0, 15)
-		local y = r(1, 10)
-		if y <= 4 then midi.input(nil, 0x90 + ch, r(0, 127), r(0, 127))
-		elseif y <= 6 then midi.input(nil, 0x80 + ch, r(0, 127), r(0, 127))
-		elseif y == 7 then
-			local cc = r(0, 127)
-			midi.input(nil, 0xB0 + ch, cc, r(0, 127))
-		elseif y == 8 then midi.input(nil, 0xE0 + ch, r(0, 127), r(0, 127))
-		elseif y == 9 then midi.input(nil, 0xC0 + ch, r(0, 127))
-		elseif r(1, 4) > 1 then midi.input(nil, 0xD0 + ch, r(0, 127))
-		else				-- SysEx: a voice parameter, or bytes
-			local bytes = { 0xF0, 0x43, 0x10 + r(0, 15), r(0, 3) == 0 and r(0, 127) or 0, r(0, 127), r(0, 127) }
-			for _ = 1, r(0, 8) do bytes[#bytes + 1] = r(0, 127) end
-			if bytes[4] == 0x09 then bytes[4] = 0 end	-- (a bank dump is saved to the card)
-			if r(1, 5) > 1 then bytes[#bytes + 1] = 0xF7 end
-			timed("sysex", midi.input, nil, string.char(unpack(bytes)))
-		end
-		stats.midi = stats.midi + 1
-	else
-		local a = pick(Actions)
-		timed("action " .. (type(a) == "table" and "list" or a), actions.run, a, r(-3, 3))
-		stats.actions = stats.actions + 1
-	end
+  local x = r(1, 100)
+  if x <= 45 then
+    local key = pick(Keys)
+    timed("key " .. key, require("ui").menu_event, key)
+    stats.keys = stats.keys + 1
+  elseif x <= 90 then
+    local ch = r(0, 15)
+    local y = r(1, 10)
+    if y <= 4 then midi.input(nil, 0x90 + ch, r(0, 127), r(0, 127))
+    elseif y <= 6 then midi.input(nil, 0x80 + ch, r(0, 127), r(0, 127))
+    elseif y == 7 then
+      local cc = r(0, 127)
+      midi.input(nil, 0xB0 + ch, cc, r(0, 127))
+    elseif y == 8 then midi.input(nil, 0xE0 + ch, r(0, 127), r(0, 127))
+    elseif y == 9 then midi.input(nil, 0xC0 + ch, r(0, 127))
+    elseif r(1, 4) > 1 then midi.input(nil, 0xD0 + ch, r(0, 127))
+    else                                -- SysEx: a voice parameter, or bytes
+      local bytes = { 0xF0, 0x43, 0x10 + r(0, 15), r(0, 3) == 0 and r(0, 127) or 0, r(0, 127), r(0, 127) }
+      for _ = 1, r(0, 8) do bytes[#bytes + 1] = r(0, 127) end
+      if bytes[4] == 0x09 then bytes[4] = 0 end -- (a bank dump is saved to the card)
+      if r(1, 5) > 1 then bytes[#bytes + 1] = 0xF7 end
+      timed("sysex", midi.input, nil, string.char(unpack(bytes)))
+    end
+    stats.midi = stats.midi + 1
+  else
+    local a = pick(Actions)
+    timed("action " .. (type(a) == "table" and "list" or a), actions.run, a, r(-3, 3))
+    stats.actions = stats.actions + 1
+  end
 end
 
 function M.start(seconds, seed, per_tick)
-	r = math.random
-	math.randomseed(seed or 1)
-	collectgarbage()
-	memory0 = collectgarbage("count")
-	faults0 = 0
-	for _, n in pairs(fault.counts) do faults0 = faults0 + n end
-	stop_at = sched.now() + (seconds or 60) * 1e6
-	require("config").set("performance.select_to_load", r(0, 1) == 1)
-	task = sched.every(5, function()
-		if sched.now() >= stop_at then return false end
-		local t0 = fault.clock()
-		for _ = 1, per_tick or 3 do one() end
-		stats.slowest = math.max(stats.slowest, fault.clock() - t0)
-		stats.ticks = stats.ticks + 1
-	end)
+  r = math.random
+  math.randomseed(seed or 1)
+  collectgarbage()
+  memory0 = collectgarbage("count")
+  faults0 = 0
+  for _, n in pairs(fault.counts) do faults0 = faults0 + n end
+  stop_at = sched.now() + (seconds or 60) * 1e6
+  require("config").set("performance.select_to_load", r(0, 1) == 1)
+  task = sched.every(5, function()
+    if sched.now() >= stop_at then return false end
+    local t0 = fault.clock()
+    for _ = 1, per_tick or 3 do one() end
+    stats.slowest = math.max(stats.slowest, fault.clock() - t0)
+    stats.ticks = stats.ticks + 1
+  end)
 end
 
 local function down_notes()
-	local n = 0
-	for tg = 1, N.md_tg_count() do n = n + select(2, S.voice_count(tg)) end
-	return n
+  local n = 0
+  for tg = 1, N.md_tg_count() do n = n + select(2, S.voice_count(tg)) end
+  return n
 end
 
 function M.report(log)
-	log = log or print
-	log(("fuzz: %d ticks, %d keys, %d MIDI, %d actions; slowest tick %d us; task %s")
-		:format(stats.ticks, stats.keys, stats.midi, stats.actions, stats.slowest,
-			sched.now() >= stop_at and "done" or "still running"))
-	local faults = 0
-	for where, n in pairs(fault.counts) do
-		faults = faults + n
-		log(("fuzz: errors at %s: %d"):format(where, n))
-	end
-	log(("fuzz: errors caught: %d (before: %d)"):format(faults, faults0))
-	local kinds = {}
-	for what in pairs(slow) do kinds[#kinds + 1] = what end
-	table.sort(kinds, function(a, b) return slow[a] > slow[b] end)
-	for i = 1, math.min(8, #kinds) do log(("fuzz: slowest %s: %d us"):format(kinds[i], slow[kinds[i]])) end
-	log(("fuzz: problems: %d"):format(fault.problem_count))
-	local seen = {}
-	for _, p in ipairs(fault.problems) do
-		local key = p.where .. ": " .. p.text
-		if not seen[key] then seen[key] = true; log("fuzz: problem " .. key) end
-	end
-	-- back to normal
-	N.md_mute(0)
-	actions.run("panic")
-	actions.run("tune_reset")
-	require("menu").event("home")
-	require("menu").event("home")
-	log(("fuzz: notes down after panic: %d"):format(down_notes()))
-	collectgarbage()
-	log(("fuzz: Lua memory %d KB, was %d KB"):format(collectgarbage("count"), memory0))
+  log = log or print
+  log(("fuzz: %d ticks, %d keys, %d MIDI, %d actions; slowest tick %d us; task %s")
+    :format(stats.ticks, stats.keys, stats.midi, stats.actions, stats.slowest,
+      sched.now() >= stop_at and "done" or "still running"))
+  local faults = 0
+  for where, n in pairs(fault.counts) do
+    faults = faults + n
+    log(("fuzz: errors at %s: %d"):format(where, n))
+  end
+  log(("fuzz: errors caught: %d (before: %d)"):format(faults, faults0))
+  local kinds = {}
+  for what in pairs(slow) do kinds[#kinds + 1] = what end
+  table.sort(kinds, function(a, b) return slow[a] > slow[b] end)
+  for i = 1, math.min(8, #kinds) do log(("fuzz: slowest %s: %d us"):format(kinds[i], slow[kinds[i]])) end
+  log(("fuzz: problems: %d"):format(fault.problem_count))
+  local seen = {}
+  for _, p in ipairs(fault.problems) do
+    local key = p.where .. ": " .. p.text
+    if not seen[key] then seen[key] = true; log("fuzz: problem " .. key) end
+  end
+  -- back to normal
+  N.md_mute(0)
+  actions.run("panic")
+  actions.run("tune_reset")
+  require("menu").event("home")
+  require("menu").event("home")
+  log(("fuzz: notes down after panic: %d"):format(down_notes()))
+  collectgarbage()
+  log(("fuzz: Lua memory %d KB, was %d KB"):format(collectgarbage("count"), memory0))
 end
 
 return M

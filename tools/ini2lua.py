@@ -309,13 +309,13 @@ def lua_value(v, hexadecimal=False, indent=None):
         line = "{ " + ", ".join("%s = %s" % (key(k), lua_value(x)) for k, x in v.items()) + " }"
         if indent is None or len(line) <= 100:
             return line
-        return "{\n" + "".join("%s%s = %s,\n" % (indent, key(k), lua_value(x)) for k, x in v.items()) + indent[:-1] + "}"
+        return "{\n" + "".join("%s%s = %s,\n" % (indent, key(k), lua_value(x)) for k, x in v.items()) + indent[:-2] + "}"
     if isinstance(v, list):
         if not v:
             return "{}"
         if indent is None:
             return "{ " + ", ".join(lua_value(x) for x in v) + " }"
-        return "{\n" + "".join("%s%s,\n" % (indent, lua_value(x)) for x in v) + indent[:-1] + "}"
+        return "{\n" + "".join("%s%s,\n" % (indent, lua_value(x)) for x in v) + indent[:-2] + "}"
     return lua_string(v)
 
 
@@ -845,7 +845,7 @@ def write_config(sections, entries, values, notes):
         out.append("-- " + comment)
         if len(items) == 1 and items[0]["path"] == section:	# one setting
             out.append("-- " + describe(items[0]))
-            out.append("%s = %s" % (section, lua_value(values[section], False, "\t")))
+            out.append("%s = %s" % (section, lua_value(values[section], False, "  ")))
             continue
         out.append("%s = {" % section)
         lines = []			# (indent, code, comment)
@@ -853,18 +853,18 @@ def write_config(sections, entries, values, notes):
         for e in items:
             parts = e["path"].split(".")
             if group is not None and (len(parts) < 3 or parts[1] != group):
-                lines.append(("\t", "},", ""))
+                lines.append(("  ", "},", ""))
                 group = None
             if len(parts) == 3 and group is None:
                 group = parts[1]
-                lines.append(("\t", "%s = {" % group, ""))
-            indent = "\t\t" if group is not None else "\t"
+                lines.append(("  ", "%s = {" % group, ""))
+            indent = "    " if group is not None else "  "
             v = values[e["path"]]
             hexadecimal = e["path"].endswith("i2c_address")
-            lines.append((indent, "%s = %s," % (parts[-1], lua_value(v, hexadecimal, indent + "\t")),
+            lines.append((indent, "%s = %s," % (parts[-1], lua_value(v, hexadecimal, indent + "  ")),
                           describe(e)))
         if group is not None:
-            lines.append(("\t", "},", ""))
+            lines.append(("  ", "},", ""))
         width = max(len(code) for _, code, _ in lines if "\n" not in code)
         for indent, code, comment in lines:
             if "\n" in code:		# a list: the comment above it
@@ -1065,21 +1065,21 @@ def write_performance(tg_schema, tgs, reverb, notes, doc=False):
     out = ["-- MiniDexed performance"]
     if doc:
         out += performance_doc(tg_schema)
-    out += ["return {", "\ttg = {"]
+    out += ["return {", "  tg = {"]
     for t, tg in enumerate(tgs):
         items = nested(tg_schema, tg)
         if not items:
-            out.append("\t\t{},\t-- TG %d" % (t + 1))
+            out.append("    {},  -- TG %d" % (t + 1))
             continue
-        out.append("\t\t{\t-- TG %d" % (t + 1))
+        out.append("    {  -- TG %d" % (t + 1))
         for key, v in items:
-            out.append("\t\t\t" + lua_item(key, v))
-        out.append("\t\t},")
-    out.append("\t},")
+            out.append("      " + lua_item(key, v))
+        out.append("    },")
+    out.append("  },")
     if reverb:				# as datafile.serialize: keys sorted
-        out += ["\teffects = {", "\t\treverb = {"]
-        out += ["\t\t\t%s = %s," % (k, lua_value(reverb[k])) for k in sorted(reverb)]
-        out += ["\t\t},", "\t},"]
+        out += ["  effects = {", "    reverb = {"]
+        out += ["      %s = %s," % (k, lua_value(reverb[k])) for k in sorted(reverb)]
+        out += ["    },", "  },"]
     out.append("}")
     if notes:
         out.append("-- Not converted (not settings of this version):")

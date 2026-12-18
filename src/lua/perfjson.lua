@@ -40,74 +40,74 @@ local VoiceKeys = { bank = true, voice = true, voice_data = true, ops = true, op
 -- so a whole-number key ("3") is a number again, at any depth (ops by
 -- operator, a response's points beside its interp, LFOs by number)
 local function numbered(t)
-	if type(t) ~= "table" then return t end
-	local out = {}
-	for k, v in pairs(t) do
-		local n = type(k) == "string" and k:match("^[1-9]%d*$") and tonumber(k)
-		out[n or k] = numbered(v)
-	end
-	return out
+  if type(t) ~= "table" then return t end
+  local out = {}
+  for k, v in pairs(t) do
+    local n = type(k) == "string" and k:match("^[1-9]%d*$") and tonumber(k)
+    out[n or k] = numbered(v)
+  end
+  return out
 end
 
 function M.read(text, kind)
-	local t, err = json.decode(text)
-	if t == nil then return nil, "not JSON: " .. tostring(err) end
-	if type(t) ~= "table" or t.format ~= M.Format then return nil, "not a MiniDexed file" end
-	if t.kind ~= kind then
-		return nil, ("%s file, not %s"):format(M.Kinds[t.kind] or ("a " .. tostring(t.kind)), M.Kinds[kind])
-	end
-	if type(t.version) ~= "number" or t.version > M.Version then
-		return nil, ("version %s, which this MiniDexed does not read"):format(tostring(t.version))
-	end
-	t.format, t.kind, t.version = nil, nil, nil
-	return numbered(t)
+  local t, err = json.decode(text)
+  if t == nil then return nil, "not JSON: " .. tostring(err) end
+  if type(t) ~= "table" or t.format ~= M.Format then return nil, "not a MiniDexed file" end
+  if t.kind ~= kind then
+    return nil, ("%s file, not %s"):format(M.Kinds[t.kind] or ("a " .. tostring(t.kind)), M.Kinds[kind])
+  end
+  if type(t.version) ~= "number" or t.version > M.Version then
+    return nil, ("version %s, which this MiniDexed does not read"):format(tostring(t.version))
+  end
+  t.format, t.kind, t.version = nil, nil, nil
+  return numbered(t)
 end
 
 function M.text(kind, t)
-	local body = json.encode(t, "\t")
-	local head = ('{\n\t"format": "%s",\n\t"kind": "%s",\n\t"version": %d'):format(M.Format, kind, M.Version)
-	if body:sub(1, 1) ~= "{" or body == "{}" then return head .. "\n}\n" end	-- (empty)
-	return head .. ",\n" .. body:sub(3) .. "\n"
+  local body = json.encode(t, "\t")
+  local head = ('{\n\t"format": "%s",\n\t"kind": "%s",\n\t"version": %d'):format(M.Format, kind, M.Version)
+  if body:sub(1, 1) ~= "{" or body == "{}" then return head .. "\n}\n" end      -- (empty)
+  return head .. ",\n" .. body:sub(3) .. "\n"
 end
 
 -- A TG's voice (voice_data, its ops and ops_on) as a voice table; nil if
 -- it has none (the bank's voice)
 local function voice_table(tg)
-	local patch = require "patch"
-	local v = type(tg.voice_data) == "string" and patch.from_hex(tg.voice_data)
-	if not v then return nil end
-	v[155] = tg.ops_on or 63
-	local ext = type(tg.ops) == "table" and next(tg.ops) ~= nil and patch.ops_to_ext(tg.ops) or nil
-	return patch.to_table(v, ext)
+  local patch = require "patch"
+  local v = type(tg.voice_data) == "string" and patch.from_hex(tg.voice_data)
+  if not v then return nil end
+  v[155] = tg.ops_on or 63
+  local ext = type(tg.ops) == "table" and next(tg.ops) ~= nil and patch.ops_to_ext(tg.ops) or nil
+  return patch.to_table(v, ext)
 end
 
 function M.tg(tg)
-	local perf = require "perffile"
-	local out = json.object({})
-	local voice = voice_table(tg)
-	for _, s in ipairs(perf.tg_schema) do
-		local v = perf.lookup(tg, s[1])
-		if v ~= nil and not util.same(v, s[3]) and not (voice and VoiceKeys[s[1]]) then
-			perf.put(out, s[1], v)
-		end
-	end
-	out.voice_data = voice
-	return out
+  local perf = require "perffile"
+  local out = json.object({})
+  local voice = voice_table(tg)
+  for _, s in ipairs(perf.tg_schema) do
+    local v = perf.lookup(tg, s[1])
+    if v ~= nil and not util.same(v, s[3]) and not (voice and VoiceKeys[s[1]]) then
+      perf.put(out, s[1], v)
+    end
+  end
+  out.voice_data = voice
+  return out
 end
 
 function M.performance(p, extra, tg_count, name)
-	local perf = require "perffile"
-	local out = { name = name, tg = {} }
-	for t = 1, tg_count do out.tg[t] = M.tg(p.tg[t] or {}) end
-	for _, section in ipairs(perf.Tables) do
-		if type(p[section]) == "table" and next(p[section]) ~= nil then out[section] = p[section] end
-	end
-	for _, s in ipairs(perf.extra_schema) do
-		local v = perf.lookup(p, s[1])
-		if v ~= nil and not util.same(v, s[3]) then perf.put(out, s[1], v) end
-	end
-	if extra and next(extra) ~= nil then out.scripts = extra end
-	return out
+  local perf = require "perffile"
+  local out = { name = name, tg = {} }
+  for t = 1, tg_count do out.tg[t] = M.tg(p.tg[t] or {}) end
+  for _, section in ipairs(perf.Tables) do
+    if type(p[section]) == "table" and next(p[section]) ~= nil then out[section] = p[section] end
+  end
+  for _, s in ipairs(perf.extra_schema) do
+    local v = perf.lookup(p, s[1])
+    if v ~= nil and not util.same(v, s[3]) then perf.put(out, s[1], v) end
+  end
+  if extra and next(extra) ~= nil then out.scripts = extra end
+  return out
 end
 
 return M

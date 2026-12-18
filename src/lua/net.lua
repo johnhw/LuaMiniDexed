@@ -9,19 +9,19 @@
 -- The services (M.Services) are a list: a script may add one before the
 -- network comes up.
 
-local N = require "native"
+local native = require "native"
 local bit = require "bit"
 local display = require "display"
 
 local M = {}
 
-M.FirmwarePath = "SD:firmware/"		-- WLAN firmware
-M.WPAConfig = "SD:wpa_supplicant.conf"	-- WLAN networks
+M.FirmwarePath = "SD:firmware/"         -- WLAN firmware
+M.WPAConfig = "SD:wpa_supplicant.conf"  -- WLAN networks
 
 -- { a, b, c, d } (config.lua's "ip") as the natives' uint32_t, 0 if absent
 local function ip_u32(ip)
-	if not ip then return 0 end
-	return ip[1] + ip[2] * 0x100 + ip[3] * 0x10000 + ip[4] * 0x1000000
+  if not ip then return 0 end
+  return ip[1] + ip[2] * 0x100 + ip[3] * 0x10000 + ip[4] * 0x1000000
 end
 
 -- The services, started in order once the network is up. Each:
@@ -31,137 +31,137 @@ end
 --   mdns      { type, port or port_setting, text }: published while the
 --             network is up (network.mdns), under the hostname
 M.Services = {
-	-- UDP MIDI and RTP-MIDI (C++ reads network.udp_midi and rtp_midi)
-	{ name = "MIDI", start = function() N.md_net_udpmidi() end },
-	{ name = "RTP-MIDI", setting = "rtp_midi", mdns = { type = "_apple-midi._udp", port = 5004 } },
-	{ name = "FTP", setting = "ftp",
-	  start = function(n)
-		if n.ftp_password == require("config").default("network.ftp_password") then
-			print("net: FTP's password is the default (network.ftp_password): anyone on the network can change the card")
-		end
-		N.md_net_ftp(n.ftp_user, n.ftp_password)
-	  end,
-	  mdns = { type = "_ftp._tcp", port = 21, text = "app=MiniDexed" } },
-	{ name = "telnet", setting = "telnet",
-	  start = function(n) N.md_net_telnet(n.telnet_port) end,	-- the console (console.lua)
-	  mdns = { type = "_telnet._tcp", port_setting = "telnet_port", text = "app=MiniDexed" } },
-	-- OSC: osc.lua opens its port itself (again after a Lua restart)
-	{ name = "OSC", setting = "osc", mdns = { type = "_osc._udp", port_setting = "osc_port" } },
-	{ name = "syslog", setting = "syslog", start = function(n)
-		local server = ip_u32(n.syslog_server)
-		if server == 0 then return nil, "network.syslog_server not set" end
-		N.md_net_syslog(server, n.syslog_port)
-	end },
+  -- UDP MIDI and RTP-MIDI (C++ reads network.udp_midi and rtp_midi)
+  { name = "MIDI", start = function() native.md_net_udpmidi() end },
+  { name = "RTP-MIDI", setting = "rtp_midi", mdns = { type = "_apple-midi._udp", port = 5004 } },
+  { name = "FTP", setting = "ftp",
+    start = function(n)
+    if n.ftp_password == require("config").default("network.ftp_password") then
+      print("net: FTP's password is the default (network.ftp_password): anyone on the network can change the card")
+    end
+    native.md_net_ftp(n.ftp_user, n.ftp_password)
+    end,
+    mdns = { type = "_ftp._tcp", port = 21, text = "app=MiniDexed" } },
+  { name = "telnet", setting = "telnet",
+    start = function(n) native.md_net_telnet(n.telnet_port) end,     -- the console (console.lua)
+    mdns = { type = "_telnet._tcp", port_setting = "telnet_port", text = "app=MiniDexed" } },
+  -- OSC: osc.lua opens its port itself (again after a Lua restart)
+  { name = "OSC", setting = "osc", mdns = { type = "_osc._udp", port_setting = "osc_port" } },
+  { name = "syslog", setting = "syslog", start = function(n)
+    local server = ip_u32(n.syslog_server)
+    if server == 0 then return nil, "network.syslog_server not set" end
+    native.md_net_syslog(server, n.syslog_port)
+  end },
 }
 
-local cfg			-- settings (config.lua), nil until start()
-local started = false		-- the network device is started
-local init = false		-- the services have been started
-local ready = false		-- the network is up
+local cfg                       -- settings (config.lua), nil until start()
+local started = false           -- the network device is started
+local init = false              -- the services have been started
+local ready = false             -- the network is up
 
 function M.format_ip(n)
-	n = tonumber(n)
-	return ("%d.%d.%d.%d"):format(n % 256, math.floor(n / 0x100) % 256,
-		math.floor(n / 0x10000) % 256, math.floor(n / 0x1000000) % 256)
+  n = tonumber(n)
+  return ("%d.%d.%d.%d"):format(n % 256, math.floor(n / 0x100) % 256,
+    math.floor(n / 0x10000) % 256, math.floor(n / 0x1000000) % 256)
 end
 
 local function on(s)
-	return not s.setting or cfg.network[s.setting]
+  return not s.setting or cfg.network[s.setting]
 end
 
 local function publish_all()
-	local n = cfg.network
-	if not n.mdns then return end
-	for _, s in ipairs(M.Services) do
-		local m = s.mdns
-		if m and on(s) and N.md_net_publish(n.hostname, m.type,
-					m.port or n[m.port_setting], m.text) == 0 then
-			-- C++ stopped here (LOGPANIC); a performance instrument goes on
-			print(("net: cannot publish the mDNS service %s"):format(m.type))
-		end
-	end
+  local n = cfg.network
+  if not n.mdns then return end
+  for _, s in ipairs(M.Services) do
+    local m = s.mdns
+    if m and on(s) and native.md_net_publish(n.hostname, m.type,
+          m.port or n[m.port_setting], m.text) == 0 then
+      -- C++ stopped here (LOGPANIC); a performance instrument goes on
+      print(("net: cannot publish the mDNS service %s"):format(m.type))
+    end
+  end
 end
 
 -- The network has come up for the first time: start the services
 local function start_services()
-	print("net: the network is up: starting the services")
-	init = true
-	N.md_net_ready(1, 0)
-	for _, s in ipairs(M.Services) do
-		if not on(s) then
-			print(("net: %s off (network.%s = false)"):format(s.name, s.setting))
-		elseif s.start then
-			local ok, r, why = pcall(s.start, cfg.network)
-			if not ok or (r == nil and why) then
-				print(("net: %s not started: %s"):format(s.name, tostring(ok and why or r)))
-			end
-		end
-	end
-	display.write(cfg.network.hostname, M.format_ip(N.md_net_ip()), "", false, false)
-	publish_all()
-	ready = true
-	N.md_net_ready(1, 1)
+  print("net: the network is up: starting the services")
+  init = true
+  native.md_net_ready(1, 0)
+  for _, s in ipairs(M.Services) do
+    if not on(s) then
+      print(("net: %s off (network.%s = false)"):format(s.name, s.setting))
+    elseif s.start then
+      local ok, r, why = pcall(s.start, cfg.network)
+      if not ok or (r == nil and why) then
+        print(("net: %s not started: %s"):format(s.name, tostring(ok and why or r)))
+      end
+    end
+  end
+  display.write(cfg.network.hostname, M.format_ip(native.md_net_ip()), "", false, false)
+  publish_all()
+  ready = true
+  native.md_net_ready(1, 1)
 end
 
 -- Starts the network device, if the settings say so. Returns true if it is
 -- started.
 function M.start(settings)
-	cfg = settings or require("config").current
-	local state = N.md_net_state()
-	if not started and bit.band(state, 1) ~= 0 then
-		-- Lua was restarted: the network runs on
-		started = true
-		init = bit.band(state, 2) ~= 0
-		ready = bit.band(state, 4) ~= 0
-		print("net: the network is already started")
-		return started
-	end
-	if not cfg.network.enabled then
-		print("net: off (network.enabled)")
-		return started
-	end
-	if started then return true end
-	local ip, mask, gw, dns = 0, 0, 0, 0		-- DHCP
-	if not cfg.network.dhcp then
-		if cfg.network.ip_address and cfg.network.subnet_mask then
-			ip, mask = ip_u32(cfg.network.ip_address), ip_u32(cfg.network.subnet_mask)
-			gw, dns = ip_u32(cfg.network.default_gateway), ip_u32(cfg.network.dns_server)
-		else
-			print("net: no address or subnet mask (network.ip_address, subnet_mask): DHCP")
-		end
-	end
-	-- Wi-Fi takes a second or so to start: the watchdog waits
-	local was = N.md_watchdog_enable(0)
-	local result = N.md_net_start(cfg.network.type, cfg.network.hostname,
-				      ip, mask, gw, dns, M.FirmwarePath, M.WPAConfig)
-	N.md_watchdog_enable(was)
-	started = result == 1
-	return started
+  cfg = settings or require("config").current
+  local state = native.md_net_state()
+  if not started and bit.band(state, 1) ~= 0 then
+    -- Lua was restarted: the network runs on
+    started = true
+    init = bit.band(state, 2) ~= 0
+    ready = bit.band(state, 4) ~= 0
+    print("net: the network is already started")
+    return started
+  end
+  if not cfg.network.enabled then
+    print("net: off (network.enabled)")
+    return started
+  end
+  if started then return true end
+  local ip, mask, gw, dns = 0, 0, 0, 0          -- DHCP
+  if not cfg.network.dhcp then
+    if cfg.network.ip_address and cfg.network.subnet_mask then
+      ip, mask = ip_u32(cfg.network.ip_address), ip_u32(cfg.network.subnet_mask)
+      gw, dns = ip_u32(cfg.network.default_gateway), ip_u32(cfg.network.dns_server)
+    else
+      print("net: no address or subnet mask (network.ip_address, subnet_mask): DHCP")
+    end
+  end
+  -- Wi-Fi takes a second or so to start: the watchdog waits
+  local was = native.md_watchdog_enable(0)
+  local result = native.md_net_start(cfg.network.type, cfg.network.hostname,
+              ip, mask, gw, dns, M.FirmwarePath, M.WPAConfig)
+  native.md_watchdog_enable(was)
+  started = result == 1
+  return started
 end
 
 -- Every main-loop pass: follows the network going up and down
 function M.tick()
-	if not started then return end
-	local running = N.md_net_running() ~= 0
-	if not init and running then
-		start_services()
-	end
-	if ready and not running then
-		print("net: the network is down")
-		ready = false
-		N.md_net_ready(1, 0)
-		N.md_net_unpublish(cfg.network.hostname)
-	elseif not ready and running then
-		print("net: the network is up again")
-		ready = true
-		N.md_net_ready(1, 1)
-		publish_all()
-	end
+  if not started then return end
+  local running = native.md_net_running() ~= 0
+  if not init and running then
+    start_services()
+  end
+  if ready and not running then
+    print("net: the network is down")
+    ready = false
+    native.md_net_ready(1, 0)
+    native.md_net_unpublish(cfg.network.hostname)
+  elseif not ready and running then
+    print("net: the network is up again")
+    ready = true
+    native.md_net_ready(1, 1)
+    publish_all()
+  end
 end
 
 -- For the console: started, services started, up, and the IP address
 function M.status()
-	return started, init, ready, started and M.format_ip(N.md_net_ip()) or nil
+  return started, init, ready, started and M.format_ip(native.md_net_ip()) or nil
 end
 
 return M

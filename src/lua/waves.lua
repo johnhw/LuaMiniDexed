@@ -21,21 +21,21 @@
 
 local M = {}
 
-M.MaxHarmonics = 16		-- (more only alias: the 16th of C6 is 16.7 kHz)
-M.FirstTable = 16		-- the first table wave's id (the engine's)
+M.MaxHarmonics = 16             -- (more only alias: the 16th of C6 is 16.7 kHz)
+M.FirstTable = 16               -- the first table wave's id (the engine's)
 M.FirstScript, M.LastScript = 64, 127
 
-M.List = {}			-- the waves, in id order
+M.List = {}                     -- the waves, in id order
 M.ById, M.ByName = {}, {}
-local names			-- M.param_names(), until the list changes
-M.generation = 0		-- one more each time the list changes (for caches)
+local names                     -- M.param_names(), until the list changes
+M.generation = 0                -- one more each time the list changes (for caches)
 local function changed() names = nil; M.generation = M.generation + 1 end
 
 local function add(w)
-	changed()
-	w.params = w.params or {}
-	M.List[#M.List + 1] = w
-	M.ById[w.id], M.ByName[w.name] = w, w
+  changed()
+  w.params = w.params or {}
+  M.List[#M.List + 1] = w
+  M.ById[w.id], M.ByName[w.name] = w, w
 end
 
 -- The TX81Z's W1-W8: shaped sines (every engine), W1 the sine
@@ -69,52 +69,52 @@ add { id = 11, name = "noise", label = "Noise", params = noise }
 -- its width in tenths of a harmonic.
 local function slope() return { name = "slope", slot = 1, max = 99, default = 50, label = "Slope" } end
 local function count() return { name = "count", slot = 2, min = 1, max = M.MaxHarmonics, default = 8, label = "Count" } end
-local function series(first, step, k0)	-- harmonics first, first + step, ... with r^((k - k0) / step)
-	return function(p1, p2)
-		local r, n, amps = p1 / 99, math.max(1, math.min(p2, M.MaxHarmonics)), {}
-		for k = 1, n do amps[k] = 0 end
-		amps[1] = 1
-		for k = first, n, step do amps[k] = r ^ ((k - k0) / step) end
-		return amps
-	end
+local function series(first, step, k0)  -- harmonics first, first + step, ... with r^((k - k0) / step)
+  return function(p1, p2)
+    local r, n, amps = p1 / 99, math.max(1, math.min(p2, M.MaxHarmonics)), {}
+    for k = 1, n do amps[k] = 0 end
+    amps[1] = 1
+    for k = first, n, step do amps[k] = r ^ ((k - k0) / step) end
+    return amps
+  end
 end
 add { id = 16, name = "all", label = "All", params = { slope(), count() }, harmonics = series(1, 1, 1) }
 add { id = 17, name = "odds", label = "Odd Ser", params = { slope(), count() }, harmonics = series(1, 2, 1) }
 add { id = 18, name = "evens", label = "Even Ser", params = { slope(), count() }, harmonics = series(2, 2, 0) }
 add { id = 19, name = "res", label = "Res",
       params = { { name = "centre", slot = 1, min = 1, max = M.MaxHarmonics, default = 4, label = "Centre" },
-		 { name = "width", slot = 2, min = 1, max = 99, default = 20, label = "Width" } },
+     { name = "width", slot = 2, min = 1, max = 99, default = 20, label = "Width" } },
       harmonics = function(p1, p2)
-	local c, w, amps = math.max(1, p1), math.max(1, p2) / 10, {}
-	for k = 1, M.MaxHarmonics do amps[k] = math.exp(-((k - c) / w) ^ 2) end
-	return amps
+  local c, w, amps = math.max(1, p1), math.max(1, p2) / 10, {}
+  for k = 1, M.MaxHarmonics do amps[k] = math.exp(-((k - c) / w) ^ 2) end
+  return amps
 end }
 
 M.Default = M.ById[0]
 
 -- A wave by name or id, or nil
 function M.find(x)
-	if type(x) == "number" then return M.ById[x] end
-	return M.ByName[x]
+  if type(x) == "number" then return M.ById[x] end
+  return M.ByName[x]
 end
 
 -- The highest id there is
 function M.max_id()
-	local hi = 0
-	for _, w in ipairs(M.List) do if w.id > hi then hi = w.id end end
-	return hi
+  local hi = 0
+  for _, w in ipairs(M.List) do if w.id > hi then hi = w.id end end
+  return hi
 end
 
 -- A wave's place in M.List (the menus step through it), and back
 function M.index_of(id)
-	for i, w in ipairs(M.List) do if w.id == id then return i end end
-	return nil
+  for i, w in ipairs(M.List) do if w.id == id then return i end end
+  return nil
 end
 
 -- A wave's parameter in slot 1 or 2, or nil
 function M.param(w, slot)
-	for _, p in ipairs(w and w.params or {}) do if p.slot == slot then return p end end
-	return nil
+  for _, p in ipairs(w and w.params or {}) do if p.slot == slot then return p end end
+  return nil
 end
 
 ---------------------------------------------------------------------------
@@ -128,22 +128,22 @@ end
 -- operators of 8 TGs).
 
 M.MaxSlots = nil
-local keys, stamps, clock = {}, {}, 0	-- [slot] = its key, when last wanted
-local N_ = nil
-local function natives() N_ = N_ or require "native"; return N_ end
+local keys, stamps, clock = {}, {}, 0   -- [slot] = its key, when last wanted
+local loaded = nil
+local function natives() loaded = loaded or require "native"; return loaded end
 
 local function key_of(w, p1, p2) return ("%d:%d:%d:%d"):format(w.id, w.gen or 0, p1, p2) end
 
 -- [slot] = true for each slot an operator plays, but (tg, op)'s own
 local function played(tg, op)
-	local N, out = natives(), {}
-	for t = 1, N.md_tg_count() do
-		for o = 1, 6 do
-			local slot = N.md_op_table_get(t, o)
-			if slot >= 0 and not (t == tg and o == op) then out[slot] = true end
-		end
-	end
-	return out
+  local native, out = natives(), {}
+  for t = 1, native.md_tg_count() do
+    for o = 1, 6 do
+      local slot = native.md_op_table_get(t, o)
+      if slot >= 0 and not (t == tg and o == op) then out[slot] = true end
+    end
+  end
+  return out
 end
 
 local amps_buf, phases_buf
@@ -152,86 +152,86 @@ local warned = {}
 -- Wave w's harmonics at p1, p2 into amps_buf and phases_buf: their
 -- count, or nil and why
 local function harmonics(w, p1, p2)
-	local ffi = require "ffi"
-	amps_buf = amps_buf or ffi.new("float[?]", M.MaxHarmonics)
-	phases_buf = phases_buf or ffi.new("float[?]", M.MaxHarmonics)
-	local ok, amps, phases = pcall(w.harmonics, p1, p2)
-	if not ok or type(amps) ~= "table" then
-		return nil, ("%s: harmonics: %s"):format(w.name, ok and "not a table" or tostring(amps))
-	end
-	local n, any = math.min(#amps, M.MaxHarmonics), false
-	for k = 1, n do
-		local a, ph = tonumber(amps[k]), phases and tonumber(phases[k]) or 0
-		if not a or a ~= a or math.abs(a) == math.huge or not ph or ph ~= ph then
-			return nil, ("%s: harmonics: harmonic %d is not a number"):format(w.name, k)
-		end
-		amps_buf[k - 1], phases_buf[k - 1] = a, ph
-		any = any or a ~= 0
-	end
-	if not any then return nil, ("%s: harmonics: none, or all silent"):format(w.name) end
-	return n
+  local ffi = require "ffi"
+  amps_buf = amps_buf or ffi.new("float[?]", M.MaxHarmonics)
+  phases_buf = phases_buf or ffi.new("float[?]", M.MaxHarmonics)
+  local ok, amps, phases = pcall(w.harmonics, p1, p2)
+  if not ok or type(amps) ~= "table" then
+    return nil, ("%s: harmonics: %s"):format(w.name, ok and "not a table" or tostring(amps))
+  end
+  local n, any = math.min(#amps, M.MaxHarmonics), false
+  for k = 1, n do
+    local a, ph = tonumber(amps[k]), phases and tonumber(phases[k]) or 0
+    if not a or a ~= a or math.abs(a) == math.huge or not ph or ph ~= ph then
+      return nil, ("%s: harmonics: harmonic %d is not a number"):format(w.name, k)
+    end
+    amps_buf[k - 1], phases_buf[k - 1] = a, ph
+    any = any or a ~= 0
+  end
+  if not any then return nil, ("%s: harmonics: none, or all silent"):format(w.name) end
+  return n
 end
 
 -- The slot with the table of wave w at p1, p2 (built if need be), for
 -- (tg, op); or nil and why. The harmonics are worked out before a slot
 -- is chosen, so a wave that has none takes no slot's table away.
 function M.table_slot(w, p1, p2, tg, op)
-	local key = key_of(w, p1, p2)
-	clock = clock + 1
-	for slot, k in pairs(keys) do
-		if k == key then stamps[slot] = clock return slot end
-	end
-	local n, err = harmonics(w, p1, p2)
-	if not n then return nil, err end
-	local N = natives()
-	local busy, own = played(tg, op), tg and N.md_op_table_get(tg, op) or -1
-	local candidates = {}
-	for slot = 0, math.min(N.md_wave_table_slots(), M.MaxSlots or math.huge) - 1 do
-		if not busy[slot] then candidates[#candidates + 1] = slot end
-	end
-	-- never used first, then the longest unused
-	table.sort(candidates, function(a, b) return (stamps[a] or -1) < (stamps[b] or -1) end)
-	for _, slot in ipairs(candidates) do
-		if slot == own then N.md_op_table(tg, op, -1) end	-- (its own, to be rewritten)
-		-- (refused, its table untouched: an operator plays the slot, that
-		-- Lua did not know of)
-		if N.md_wave_table(slot, amps_buf, phases_buf, n) ~= 0 then
-			keys[slot], stamps[slot] = key, clock
-			return slot
-		end
-	end
-	return nil, "every table slot is played"
+  local key = key_of(w, p1, p2)
+  clock = clock + 1
+  for slot, k in pairs(keys) do
+    if k == key then stamps[slot] = clock return slot end
+  end
+  local n, err = harmonics(w, p1, p2)
+  if not n then return nil, err end
+  local native = natives()
+  local busy, own = played(tg, op), tg and native.md_op_table_get(tg, op) or -1
+  local candidates = {}
+  for slot = 0, math.min(native.md_wave_table_slots(), M.MaxSlots or math.huge) - 1 do
+    if not busy[slot] then candidates[#candidates + 1] = slot end
+  end
+  -- never used first, then the longest unused
+  table.sort(candidates, function(a, b) return (stamps[a] or -1) < (stamps[b] or -1) end)
+  for _, slot in ipairs(candidates) do
+    if slot == own then native.md_op_table(tg, op, -1) end   -- (its own, to be rewritten)
+    -- (refused, its table untouched: an operator plays the slot, that
+    -- Lua did not know of)
+    if native.md_wave_table(slot, amps_buf, phases_buf, n) ~= 0 then
+      keys[slot], stamps[slot] = key, clock
+      return slot
+    end
+  end
+  return nil, "every table slot is played"
 end
 
 -- Sets the table an operator plays from its extension (ExtSize bytes at
 -- ext): its wave's, if that is a table wave; else none. synth.lua calls
 -- this whenever it sets an extension.
 function M.assign(tg, op, ext)
-	local N = natives()
-	local w = M.ById[ext[0]]
-	if not (w and w.harmonics) then
-		N.md_op_table(tg, op, -1)
-		return
-	end
-	local slot, err = M.table_slot(w, ext[1], ext[2], tg, op)
-	N.md_op_table(tg, op, slot or -1)
-	if not slot and not warned[err] then
-		warned[err] = true
-		print(("waves: TG%d OP%d plays a sine: %s"):format(tg, op, err))
-	end
+  local native = natives()
+  local w = M.ById[ext[0]]
+  if not (w and w.harmonics) then
+    native.md_op_table(tg, op, -1)
+    return
+  end
+  local slot, err = M.table_slot(w, ext[1], ext[2], tg, op)
+  native.md_op_table(tg, op, slot or -1)
+  if not slot and not warned[err] then
+    warned[err] = true
+    print(("waves: TG%d OP%d plays a sine: %s"):format(tg, op, err))
+  end
 end
 
 -- Assigns again every operator on a wave in ids ([id] = true): after a
 -- wave is defined again or released
 local function reassign(ids)
-	local ffi, N = require "ffi", natives()
-	local ext = ffi.new("uint8_t[?]", require("voices").ExtSize)
-	for t = 1, N.md_tg_count() do
-		for o = 1, 6 do
-			N.md_op_ext_get(t, o, ext)
-			if ids[ext[0]] then M.assign(t, o, ext) end
-		end
-	end
+  local ffi, native = require "ffi", natives()
+  local ext = ffi.new("uint8_t[?]", require("voices").ExtSize)
+  for t = 1, native.md_tg_count() do
+    for o = 1, 6 do
+      native.md_op_ext_get(t, o, ext)
+      if ids[ext[0]] then M.assign(t, o, ext) end
+    end
+  end
 end
 
 -- The table slots: { [slot] = key } (for the tests)
@@ -246,78 +246,78 @@ function M.table_keys() return keys end
 -- belongs to the script loading (hooks.owner_now), and goes with it.
 -- Returns its id, or nil and an error.
 function M.define(name, harmonics, params, label)
-	if type(name) ~= "string" or not name:match("^[%w_]+$") then
-		return nil, "a wave's name is letters, digits and _"
-	end
-	if type(harmonics) ~= "function" then return nil, "harmonics: a function" end
-	local old = M.ByName[name]
-	if old and old.id < M.FirstScript then return nil, name .. ": a built-in wave" end
-	params = params or {}
-	for _, p in ipairs(params) do
-		if type(p.name) ~= "string" or (p.slot ~= 1 and p.slot ~= 2) or type(p.max) ~= "number"
-		   or p.max > 99 or (p.min or 0) < 0 or (p.min or 0) > p.max then
-			return nil, name .. ": a parameter is { name = , slot = 1 or 2, min = , max = (99 at most), default = }"
-		end
-		local d = p.default or p.min or 0
-		if type(d) ~= "number" or d % 1 ~= 0 or d < (p.min or 0) or d > p.max then
-			return nil, ("%s: parameter %s: its default is a whole number from min to max"):format(name, p.name)
-		end
-	end
-	local given = params
-	params = {}		-- (copies: the caller's tables are left as they are)
-	for i, p in ipairs(given) do
-		params[i] = { name = p.name, slot = p.slot, min = p.min, max = p.max,
-			      default = p.default or p.min or 0, label = p.label or p.name }
-	end
-	local id = old and old.id
-	if not id then
-		for i = M.FirstScript, M.LastScript do
-			if not M.ById[i] then id = i break end
-		end
-		if not id then return nil, "no wave id free" end
-	end
-	local w = { id = id, name = name, label = label or name, params = params, harmonics = harmonics,
-		    gen = (old and old.gen or 0) + 1,
-		    owner = require("hooks").owner_now() or (old and old.owner) }
-	changed()
-	if old then
-		for i, x in ipairs(M.List) do if x == old then M.List[i] = w end end
-	else
-		M.List[#M.List + 1] = w
-	end
-	M.ById[id], M.ByName[name] = w, w
-	reassign { [id] = true }
-	return id
+  if type(name) ~= "string" or not name:match("^[%w_]+$") then
+    return nil, "a wave's name is letters, digits and _"
+  end
+  if type(harmonics) ~= "function" then return nil, "harmonics: a function" end
+  local old = M.ByName[name]
+  if old and old.id < M.FirstScript then return nil, name .. ": a built-in wave" end
+  params = params or {}
+  for _, p in ipairs(params) do
+    if type(p.name) ~= "string" or (p.slot ~= 1 and p.slot ~= 2) or type(p.max) ~= "number"
+       or p.max > 99 or (p.min or 0) < 0 or (p.min or 0) > p.max then
+      return nil, name .. ": a parameter is { name = , slot = 1 or 2, min = , max = (99 at most), default = }"
+    end
+    local d = p.default or p.min or 0
+    if type(d) ~= "number" or d % 1 ~= 0 or d < (p.min or 0) or d > p.max then
+      return nil, ("%s: parameter %s: its default is a whole number from min to max"):format(name, p.name)
+    end
+  end
+  local given = params
+  params = {}           -- (copies: the caller's tables are left as they are)
+  for i, p in ipairs(given) do
+    params[i] = { name = p.name, slot = p.slot, min = p.min, max = p.max,
+            default = p.default or p.min or 0, label = p.label or p.name }
+  end
+  local id = old and old.id
+  if not id then
+    for i = M.FirstScript, M.LastScript do
+      if not M.ById[i] then id = i break end
+    end
+    if not id then return nil, "no wave id free" end
+  end
+  local w = { id = id, name = name, label = label or name, params = params, harmonics = harmonics,
+        gen = (old and old.gen or 0) + 1,
+        owner = require("hooks").owner_now() or (old and old.owner) }
+  changed()
+  if old then
+    for i, x in ipairs(M.List) do if x == old then M.List[i] = w end end
+  else
+    M.List[#M.List + 1] = w
+  end
+  M.ById[id], M.ByName[name] = w, w
+  reassign { [id] = true }
+  return id
 end
 
 -- A script's waves go with it (scripts.unload: hooks.release); operators
 -- on them play a sine
 function M.release(owner)
-	local ids = {}
-	for i = #M.List, 1, -1 do
-		local w = M.List[i]
-		if w.owner ~= nil and w.owner == owner then
-			table.remove(M.List, i)
-			changed()
-			M.ById[w.id], M.ByName[w.name] = nil, nil
-			ids[w.id] = true
-		end
-	end
-	if next(ids) then reassign(ids) end
+  local ids = {}
+  for i = #M.List, 1, -1 do
+    local w = M.List[i]
+    if w.owner ~= nil and w.owner == owner then
+      table.remove(M.List, i)
+      changed()
+      M.ById[w.id], M.ByName[w.name] = nil, nil
+      ids[w.id] = true
+    end
+  end
+  if next(ids) then reassign(ids) end
 end
 
 -- Every parameter name of every wave (a voice table's operator may have
 -- them): [name] = true
-function M.param_names()			-- (the caller must not change it)
-	if names then return names end
-	names = {}
-	for _, w in ipairs(M.List) do
-		for _, p in ipairs(w.params) do names[p.name] = true end
-	end
-	return names
+function M.param_names()                        -- (the caller must not change it)
+  if names then return names end
+  names = {}
+  for _, w in ipairs(M.List) do
+    for _, p in ipairs(w.params) do names[p.name] = true end
+  end
+  return names
 end
 
-local ok, hooks = pcall(require, "hooks")	-- (not on the host's tools)
+local ok, hooks = pcall(require, "hooks")       -- (not on the host's tools)
 if ok then hooks.on_release("waves", M.release) end
 
 return M

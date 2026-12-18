@@ -6,9 +6,9 @@
 
 sound.device = "i2s"
 midi.thru = {
-	{ from = "ttyS1", to = "ttyS1" },
+  { from = "ttyS1", to = "ttyS1" },
 }
 display.type = "ssd1306"
 controls.encoders = {
-	{ clock = 9, data = 10, turn = "menu", switch = 11, press_turn = "menu_press", click = "select", double_click = "home", long_press = "back", hold = "reboot", hold_time = 120000 },
+  { clock = 9, data = 10, turn = "menu", switch = 11, press_turn = "menu_press", click = "select", double_click = "home", long_press = "back", hold = "reboot", hold_time = 120000 },
 }

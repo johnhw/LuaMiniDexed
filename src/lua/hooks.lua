@@ -107,17 +107,17 @@
 
 local M = {}
 
-M.owner = nil		-- the script being loaded (scripts.lua sets it)
-M.current = nil		-- the owner of the handler running (sched.lua uses it);
-			-- false: MiniDexed's own handler is running
+M.owner = nil           -- the script being loaded (scripts.lua sets it)
+M.current = nil         -- the owner of the handler running (sched.lua uses it);
+      -- false: MiniDexed's own handler is running
 
 -- Whose is what is made now: the one whose handler, task or menu item is
 -- running, else the script loading (nil: MiniDexed's own). A handler of
 -- MiniDexed's that runs while a script loads (a config.on_change, say)
 -- makes MiniDexed's, which stay when the script goes.
 function M.owner_now()
-	if M.current ~= nil then return M.current or nil end
-	return M.owner
+  if M.current ~= nil then return M.current or nil end
+  return M.owner
 end
 
 -- point -> array of { fn, name, owner, order, seq }. An array is never
@@ -133,82 +133,82 @@ local seq = 0
 -- The points MiniDexed runs (above), and those declared or run since
 M.Points = {}
 for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_aftertouch",
-		    "midi.cc", "midi.program", "midi.aftertouch", "midi.pitch_bend",
-		    "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
-		    "ui.event", "keys", "display.draw", "menu.build", "performance.load",
-		    "performance.applied", "performance.save", "tempo.start", "tempo.stop",
-		    "tempo.continue", "tick", "file.changed" } do
-	M.Points[p] = true
+        "midi.cc", "midi.program", "midi.aftertouch", "midi.pitch_bend",
+        "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
+        "ui.event", "keys", "display.draw", "menu.build", "performance.load",
+        "performance.applied", "performance.save", "tempo.start", "tempo.stop",
+        "tempo.continue", "tick", "file.changed" } do
+  M.Points[p] = true
 end
 
 function M.point(name)
-	assert(type(name) == "string", "hook point must be a string")
-	M.Points[name] = true
+  assert(type(name) == "string", "hook point must be a string")
+  M.Points[name] = true
 end
 
 local log = require("util").logger("hooks")
 
 local function changed(point)
-	local w = watchers[point]
-	if not w then return end
-	for i = 1, #w do
-		local ok, err = pcall(w[i], point)
-		if not ok then log.error("watcher of %s failed: %s", point, tostring(err)) end
-	end
+  local w = watchers[point]
+  if not w then return end
+  for i = 1, #w do
+    local ok, err = pcall(w[i], point)
+    if not ok then log.error("watcher of %s failed: %s", point, tostring(err)) end
+  end
 end
 
 -- A copy of point's list without the entries for which drop(e) is true
 local function filtered(point, drop)
-	local old = lists[point]
-	if not old then return nil, false end
-	local new = {}
-	for i = 1, #old do
-		if not drop(old[i]) then new[#new + 1] = old[i] end
-	end
-	return new, #new ~= #old
+  local old = lists[point]
+  if not old then return nil, false end
+  local new = {}
+  for i = 1, #old do
+    if not drop(old[i]) then new[#new + 1] = old[i] end
+  end
+  return new, #new ~= #old
 end
 
 local function set(point, list)
-	lists[point] = #list > 0 and list or nil
-	changed(point)
+  lists[point] = #list > 0 and list or nil
+  changed(point)
 end
 
 function M.on(point, fn, opts)
-	assert(type(point) == "string", "hook point must be a string")
-	assert(type(fn) == "function", "hook handler must be a function")
-	if type(opts) == "string" then opts = { name = opts } end
-	opts = opts or {}
-	local owner = opts.owner or M.owner_now()
-	if not M.Points[point] then
-		M.Points[point] = true		-- (warned of once)
-		log("%s%s: no such hook point (hooks.point declares a script's own)",
-		    owner and (owner .. ": ") or "", point)
-	end
-	local name = opts.name
-	local order = opts.order or 0
-	seq = seq + 1
-	local e = { fn = fn, name = name, owner = owner, order = order, seq = seq }
+  assert(type(point) == "string", "hook point must be a string")
+  assert(type(fn) == "function", "hook handler must be a function")
+  if type(opts) == "string" then opts = { name = opts } end
+  opts = opts or {}
+  local owner = opts.owner or M.owner_now()
+  if not M.Points[point] then
+    M.Points[point] = true              -- (warned of once)
+    log("%s%s: no such hook point (hooks.point declares a script's own)",
+        owner and (owner .. ": ") or "", point)
+  end
+  local name = opts.name
+  local order = opts.order or 0
+  seq = seq + 1
+  local e = { fn = fn, name = name, owner = owner, order = order, seq = seq }
 
-	local list = filtered(point, function(o)
-		return o.fn == fn or (name ~= nil and o.name == name and o.owner == owner)
-	end) or {}
-	list[#list + 1] = e
-	table.sort(list, function(a, b)
-		if a.order ~= b.order then return a.order < b.order end
-		return a.seq < b.seq
-	end)
-	set(point, list)
-	return fn
+  local list = filtered(point, function(o)
+    return o.fn == fn or (name ~= nil and o.name == name and o.owner == owner)
+  end) or {}
+  list[#list + 1] = e
+  table.sort(list, function(a, b)
+    if a.order ~= b.order then return a.order < b.order end
+    return a.seq < b.seq
+  end)
+  set(point, list)
+  return fn
 end
 
 function M.off(point, what)
-	if what == nil then return false end	-- (not every handler without a name)
-	local owner = M.owner_now()
-	local list, removed = filtered(point, function(o)
-		return o.fn == what or (o.name == what and (owner == nil or o.owner == owner))
-	end)
-	if removed then set(point, list) end
-	return removed
+  if what == nil then return false end  -- (not every handler without a name)
+  local owner = M.owner_now()
+  local list, removed = filtered(point, function(o)
+    return o.fn == what or (o.name == what and (owner == nil or o.owner == owner))
+  end)
+  if removed then set(point, list) end
+  return removed
 end
 
 -- A script's handlers gone (one failed, or its script went):
@@ -218,52 +218,52 @@ end
 M.removed = function() end
 
 function M.remove_owner(owner)
-	local points, gone = {}, {}
-	for point in pairs(lists) do points[#points + 1] = point end
-	for _, point in ipairs(points) do
-		local list, removed = filtered(point, function(o) return o.owner == owner end)
-		if removed then
-			set(point, list)
-			gone[point] = true
-		end
-	end
-	if next(gone) ~= nil then M.removed(gone) end
+  local points, gone = {}, {}
+  for point in pairs(lists) do points[#points + 1] = point end
+  for _, point in ipairs(points) do
+    local list, removed = filtered(point, function(o) return o.owner == owner end)
+    if removed then
+      set(point, list)
+      gone[point] = true
+    end
+  end
+  if next(gone) ~= nil then M.removed(gone) end
 end
 
 -- The modules' releases, { name, fn(owner) }, each added when its module
 -- loads (a module not loaded keeps nothing of a script's)
 local releases = {}
 function M.on_release(name, fn, reset)
-	for _, r in ipairs(releases) do
-		if r[1] == name then r[2], r.reset = fn, reset return end
-	end
-	releases[#releases + 1] = { name, fn, reset = reset }
+  for _, r in ipairs(releases) do
+    if r[1] == name then r[2], r.reset = fn, reset return end
+  end
+  releases[#releases + 1] = { name, fn, reset = reset }
 end
 
 function M.resets()
-	local list = {}
-	for _, r in ipairs(releases) do
-		if r.reset then list[#list + 1] = { r[1], r.reset } end
-	end
-	return list
+  local list = {}
+  for _, r in ipairs(releases) do
+    if r.reset then list[#list + 1] = { r[1], r.reset } end
+  end
+  return list
 end
 
 function M.release(owner)
-	M.remove_owner(owner)
-	for _, r in ipairs(releases) do
-		local ok, err = pcall(r[2], owner)
-		if not ok then log.error("%s: releasing %s: %s", r[1], tostring(owner), tostring(err)) end
-	end
+  M.remove_owner(owner)
+  for _, r in ipairs(releases) do
+    local ok, err = pcall(r[2], owner)
+    if not ok then log.error("%s: releasing %s: %s", r[1], tostring(owner), tostring(err)) end
+  end
 end
 
 function M.watch(point, fn)
-	local w = watchers[point] or {}
-	w[#w + 1] = fn
-	watchers[point] = w
+  local w = watchers[point] or {}
+  w[#w + 1] = fn
+  watchers[point] = w
 end
 
 local function describe(e)
-	return ("%s%s"):format(e.owner and (e.owner .. ":") or "", e.name or ("#" .. e.seq))
+  return ("%s%s"):format(e.owner and (e.owner .. ":") or "", e.name or ("#" .. e.seq))
 end
 M.describe = describe
 
@@ -274,54 +274,54 @@ local traceback = debug.traceback
 M.failed = function() end
 
 local function failed(point, e, err)
-	M.errors = M.errors + 1
-	require("fault").signal(point .. " handler", err)
-	log.error("%s handler %s failed, removed: %s", point, describe(e), tostring(err))
-	local list, removed = filtered(point, function(o) return o == e end)
-	if removed then
-		set(point, list)
-		if e.owner then M.removed({ [point] = true }) end
-	end
-	if e.owner then M.failed(e.owner, err) end
+  M.errors = M.errors + 1
+  require("fault").signal(point .. " handler", err)
+  log.error("%s handler %s failed, removed: %s", point, describe(e), tostring(err))
+  local list, removed = filtered(point, function(o) return o == e end)
+  if removed then
+    set(point, list)
+    if e.owner then M.removed({ [point] = true }) end
+  end
+  if e.owner then M.failed(e.owner, err) end
 end
 
-local fault		-- (fault.lua, loaded on first use: it loads after this)
+local fault             -- (fault.lua, loaded on first use: it loads after this)
 
 function M.run(point, ...)
-	local list = lists[point]
-	if not list then
-		M.Points[point] = true
-		return nil
-	end
-	fault = fault or require("fault")
-	local previous = M.current
-	for i = 1, #list do
-		local e = list[i]
-		M.current = e.owner or false
-		local t0 = fault.clock()
-		local ok, r = xpcall(e.fn, traceback, ...)
-		local us = fault.clock() - t0
-		M.current = previous
-		if not ok then
-			failed(point, e, r)
-		elseif fault.slow(e, us, e.owner) then
-			failed(point, e, ("too slow: %d ms, %d times in a row"):format(us / 1000,
-										fault.SlowTimes))
-		end
-		if ok and r then return r end
-	end
-	return nil
+  local list = lists[point]
+  if not list then
+    M.Points[point] = true
+    return nil
+  end
+  fault = fault or require("fault")
+  local previous = M.current
+  for i = 1, #list do
+    local e = list[i]
+    M.current = e.owner or false
+    local t0 = fault.clock()
+    local ok, r = xpcall(e.fn, traceback, ...)
+    local us = fault.clock() - t0
+    M.current = previous
+    if not ok then
+      failed(point, e, r)
+    elseif fault.slow(e, us, e.owner) then
+      failed(point, e, ("too slow: %d ms, %d times in a row"):format(us / 1000,
+                    fault.SlowTimes))
+    end
+    if ok and r then return r end
+  end
+  return nil
 end
 
 -- { point = { "owner:name", ... }, ... } for the console
 function M.list()
-	local t = {}
-	for point, list in pairs(lists) do
-		local names = {}
-		for i = 1, #list do names[i] = describe(list[i]) end
-		t[point] = names
-	end
-	return t
+  local t = {}
+  for point, list in pairs(lists) do
+    local names = {}
+    for i = 1, #list do names[i] = describe(list[i]) end
+    t[point] = names
+  end
+  return t
 end
 
 return M

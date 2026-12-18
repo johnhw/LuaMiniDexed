@@ -16,54 +16,54 @@
 -- The voices see a gain change ramped over 64 frames (1.3 ms), a pitch
 -- change at the next 64-frame block, as Dexed's own controllers.
 
-local N = require "native"
+local native = require "native"
 local hooks = require "hooks"
 local synth = require "synth"
 local channels = require "channels"
 
 local M = {}
 
-local md_note_gain, md_note_pitch = N.md_note_gain, N.md_note_pitch
+local md_note_gain, md_note_pitch = native.md_note_gain, native.md_note_pitch
 
 function M.note_gain(tg, note, gain)
-	md_note_gain(tg, note, gain)
+  md_note_gain(tg, note, gain)
 end
 
 function M.note_pitch(tg, note, semitones)
-	md_note_pitch(tg, note, semitones)
+  md_note_pitch(tg, note, semitones)
 end
 
 -- The active TGs a channel's messages play (their channel, or Omni)
 function M.tgs(ch)
-	local list = {}
-	for tg = 1, N.md_tg_count() do
-		if channels.matches(synth.channel(tg), ch) then list[#list + 1] = tg end
-	end
-	return list
+  local list = {}
+  for tg = 1, native.md_tg_count() do
+    if channels.matches(synth.channel(tg), ch) then list[#list + 1] = tg end
+  end
+  return list
 end
 
 -- dB to a gain
 local function gain_of(db)
-	return 10 ^ (db / 20)
+  return 10 ^ (db / 20)
 end
 M.gain_of = gain_of
 
 local matches = channels.matches
 local pressure_hook
 function M.poly_pressure(depth_db, curve)
-	if pressure_hook then
-		hooks.off("midi.poly_aftertouch", pressure_hook)
-		pressure_hook = nil
-	end
-	if not depth_db then return end
-	curve = curve or function(p) return p end
-	pressure_hook = function(ch, note, value)
-		local gain = gain_of(depth_db * curve(value / 127))
-		for tg = 1, N.md_tg_count() do		-- (as M.tgs, without a list a message)
-			if matches(synth.channel(tg), ch) then md_note_gain(tg, note, gain) end
-		end
-	end
-	hooks.on("midi.poly_aftertouch", pressure_hook)
+  if pressure_hook then
+    hooks.off("midi.poly_aftertouch", pressure_hook)
+    pressure_hook = nil
+  end
+  if not depth_db then return end
+  curve = curve or function(p) return p end
+  pressure_hook = function(ch, note, value)
+    local gain = gain_of(depth_db * curve(value / 127))
+    for tg = 1, native.md_tg_count() do              -- (as M.tgs, without a list a message)
+      if matches(synth.channel(tg), ch) then md_note_gain(tg, note, gain) end
+    end
+  end
+  hooks.on("midi.poly_aftertouch", pressure_hook)
 end
 
 return M

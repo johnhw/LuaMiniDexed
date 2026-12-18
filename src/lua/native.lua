@@ -1,7 +1,7 @@
 -- native.lua: the C functions of src/lua_support/luaapi.h, as FFI function pointers.
 --
 --   local native = require "native"
---   native.md_keydown(1, 60, 100)		-- TG 1 (TGs count from 1, as in Lua)
+--   native.md_keydown(1, 60, 100)              -- TG 1 (TGs count from 1, as in Lua)
 --
 -- The types (md_event, md_fileinfo) are declared to the FFI as well, so
 -- ffi.new("md_event") works once this module is loaded.
@@ -21,10 +21,10 @@ ffi.cdef(api.cdef)
 
 local M = { test = {}, constants = api.constants or {} }
 for _, f in ipairs(api) do
-	M[f[1]] = ffi.cast(f[3], f[2])
+  M[f[1]] = ffi.cast(f[3], f[2])
 end
 for _, f in ipairs(api.test or {}) do
-	M.test[f[1]] = ffi.cast(f[3], f[2])
+  M.test[f[1]] = ffi.cast(f[3], f[2])
 end
 
 return M

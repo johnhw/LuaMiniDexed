@@ -24,7 +24,7 @@ local ffi = require "ffi"
 local native = require "native"
 local trace = require "trace"
 local fault = require "fault"
-local hex = require("util").hex	-- ("90 3C 64", as the C++ trace has it)
+local hex = require("util").hex -- ("90 3C 64", as the C++ trace has it)
 
 local M = {}
 
@@ -37,80 +37,80 @@ local handlers = { midi = {}, raw = {} }
 -- Device names by device id (0-based), looked up once
 local names = {}
 local function device_name(id)
-	local name = names[id]
-	if not name then
-		name = ffi.string(native.md_ev_device_name(id))
-		names[id] = name
-	end
-	return name
+  local name = names[id]
+  if not name then
+    name = ffi.string(native.md_ev_device_name(id))
+    names[id] = name
+  end
+  return name
 end
 
 M.device_name = device_name
 
 -- The names of the devices registered so far (MIDI inputs, "ui", ...), by id
 function M.devices()
-	local list = {}
-	for id = 0, 255 do
-		local name = ffi.string(native.md_ev_device_name(id))
-		if name == "" then break end
-		list[#list + 1] = name
-	end
-	return list
+  local list = {}
+  for id = 0, 255 do
+    local name = ffi.string(native.md_ev_device_name(id))
+    if name == "" then break end
+    list[#list + 1] = name
+  end
+  return list
 end
 
-M.count = 0			-- events drained since boot
-M.count_by_device = {}		-- by device name
+M.count = 0                     -- events drained since boot
+M.count_by_device = {}          -- by device name
 
 function M.on(kind, fn)
-	local list = assert(handlers[kind], "unknown event kind")
-	list[#list + 1] = fn
+  local list = assert(handlers[kind], "unknown event kind")
+  list[#list + 1] = fn
 end
 
 function M.dropped()
-	return native.md_ev_dropped()
+  return native.md_ev_dropped()
 end
 
-M.failed = 0			-- events whose handling failed
+M.failed = 0                    -- events whose handling failed
 
 local function dispatch(name, data, n)
-	local list
-	if event.kind ~= 0 then
-		if trace.enabled("event") then
-			trace.write("event", "%s raw%u %s", name, event.kind, hex(data, n))
-		end
-		list = handlers.raw
-	else
-		if trace.enabled("event") then
-			trace.write("event", "%s %u %s", name, event.cable, hex(data, n))
-		end
-		list = handlers.midi
-	end
-	for i = 1, #list do
-		list[i](event, data, n)
-	end
+  local list
+  if event.kind ~= 0 then
+    if trace.enabled("event") then
+      trace.write("event", "%s raw%u %s", name, event.kind, hex(data, n))
+    end
+    list = handlers.raw
+  else
+    if trace.enabled("event") then
+      trace.write("event", "%s %u %s", name, event.cable, hex(data, n))
+    end
+    list = handlers.midi
+  end
+  for i = 1, #list do
+    list[i](event, data, n)
+  end
 end
 
 -- Handles all events waiting in the queue, also those that the handlers
 -- queue meanwhile (a parsed raw event becomes a MIDI event)
 function M.drain()
-	while native.md_ev_pop(event) ~= 0 do
-		local name = device_name(event.device)
-		local n, data = event.length, event.data
-		if n > 4 then
-			n = native.md_ev_read_long(long, LongSize)
-			data = long
-		end
+  while native.md_ev_pop(event) ~= 0 do
+    local name = device_name(event.device)
+    local n, data = event.length, event.data
+    if n > 4 then
+      n = native.md_ev_read_long(long, LongSize)
+      data = long
+    end
 
-		M.count = M.count + 1
-		M.count_by_device[name] = (M.count_by_device[name] or 0) + 1
+    M.count = M.count + 1
+    M.count_by_device[name] = (M.count_by_device[name] or 0) + 1
 
-		local ok, err = xpcall(dispatch, debug.traceback, name, data, n)
-		if not ok then
-			M.failed = M.failed + 1
-			local is_raw = event.kind ~= 0
-			fault.report(is_raw and "raw input" or "midi", err)
-		end
-	end
+    local ok, err = xpcall(dispatch, debug.traceback, name, data, n)
+    if not ok then
+      M.failed = M.failed + 1
+      local is_raw = event.kind ~= 0
+      fault.report(is_raw and "raw input" or "midi", err)
+    end
+  end
 end
 
 return M

@@ -81,9 +81,9 @@ local ffi = require "ffi"
 
 local M = {}
 
-M.Interval = 5			-- ms between two updates
+M.Interval = 5                  -- ms between two updates
 M.LFOs = 8
-M.Owner = "modmatrix"		-- the curves' and hooks' owner
+M.Owner = "modmatrix"           -- the curves' and hooks' owner
 
 local floor, sin, pi, abs, huge = math.floor, math.sin, math.pi, math.abs, math.huge
 
@@ -95,231 +95,231 @@ local log, copy = util.logger("modmatrix"), util.copy
 M.NamedCCs = { mod_wheel = 1, breath_control = 2, foot_control = 4, expression = 11 }
 local Named = M.NamedCCs
 local Shapes = { sine = true, triangle = true, saw = true, square = true, random = true,
-		 smooth = true }
+     smooth = true }
 
-local perf = nil		-- the performance's matrix, as set (a copy)
-local lfos = {}			-- [n] = { shape, rate or beats, phase, cycle, value }
-local routes = {}		-- every route: { spec, source fn, keys, owner }
-local targets = {}		-- key -> { t (targets.find's), tg, name, lo, hi, sum; at audio
-				-- rate: id, arg, scale, slot, last, times, values; else
-				-- base, written }
-local cc = {}			-- [cc] = value 0..1, any channel; cc_ch[ch][cc]
+local perf = nil                -- the performance's matrix, as set (a copy)
+local lfos = {}                 -- [n] = { shape, rate or beats, phase, cycle, value }
+local routes = {}               -- every route: { spec, source fn, keys, owner }
+local targets = {}              -- key -> { t (targets.find's), tg, name, lo, hi, sum; at audio
+        -- rate: id, arg, scale, slot, last, times, values; else
+        -- base, written }
+local cc = {}                   -- [cc] = value 0..1, any channel; cc_ch[ch][cc]
 local cc_ch = {}
 local last = { aftertouch = 0, poly_aftertouch = 0, pitch_bend = 0, velocity = 0, note = 0 }
-local last_ch = {}		-- [ch] = { aftertouch, poly_aftertouch, pitch_bend, velocity, note }
-local pressed = {}		-- [ch][note] = the key's poly aftertouch 0..1, until its note off
+local last_ch = {}              -- [ch] = { aftertouch, poly_aftertouch, pitch_bend, velocity, note }
+local pressed = {}              -- [ch][note] = the key's poly aftertouch 0..1, until its note off
 local next_due = 0
-local sources = {}		-- [name] = a script's source: { name, fn, owner, max_us, off }
+local sources = {}              -- [name] = a script's source: { name, fn, owner, max_us, off }
 
 for ch = 1, 16 do
-	cc_ch[ch] = {}
-	last_ch[ch] = { aftertouch = 0, poly_aftertouch = 0, pitch_bend = 0, velocity = 0, note = 0 }
-	pressed[ch] = {}
+  cc_ch[ch] = {}
+  last_ch[ch] = { aftertouch = 0, poly_aftertouch = 0, pitch_bend = 0, velocity = 0, note = 0 }
+  pressed[ch] = {}
 end
 
 ---------------------------------------------------------------------------
 -- Sources
 
 local function now_us()
-	return require("sched").now()
+  return require("sched").now()
 end
 
 local function lfo_value(l, now)
-	local x
-	if l.beats then
-		x = require("tempo").beat() / l.beats
-	else
-		x = now / 1e6 * l.rate
-	end
-	x = x + (l.phase or 0)
-	local cycle = floor(x)
-	x = x - cycle
-	if l.shape == "sine" then return sin(2 * pi * x)
-	elseif l.shape == "triangle" then
-		if x < 0.25 then return 4 * x elseif x < 0.75 then return 2 - 4 * x end
-		return 4 * x - 4
-	elseif l.shape == "saw" then return 2 * x - 1
-	elseif l.shape == "square" then return x < 0.5 and 1 or -1
-	end
-	if l.shape == "smooth" then
-		-- random points, one a cycle; a Catmull-Rom curve through them
-		local p = l.points
-		if l.cycle == cycle - 1 then		-- the next cycle: one more point
-			p[1], p[2], p[3], p[4] = p[2], p[3], p[4], math.random() * 2 - 1
-		elseif l.cycle ~= cycle then		-- the start, or a jump
-			p = {}
-			for i = 1, 4 do p[i] = math.random() * 2 - 1 end
-			l.points = p
-		end
-		l.cycle = cycle
-		local a, b, c, d = p[1], p[2], p[3], p[4]
-		local v = b + 0.5 * x * (c - a + x * (2 * a - 5 * b + 4 * c - d
-						      + x * (3 * (b - c) + d - a)))
-		if v > 1 then return 1 elseif v < -1 then return -1 end
-		return v
-	end
-	if l.cycle ~= cycle then			-- random: a value per cycle
-		l.cycle, l.value = cycle, math.random() * 2 - 1
-	end
-	return l.value
+  local x
+  if l.beats then
+    x = require("tempo").beat() / l.beats
+  else
+    x = now / 1e6 * l.rate
+  end
+  x = x + (l.phase or 0)
+  local cycle = floor(x)
+  x = x - cycle
+  if l.shape == "sine" then return sin(2 * pi * x)
+  elseif l.shape == "triangle" then
+    if x < 0.25 then return 4 * x elseif x < 0.75 then return 2 - 4 * x end
+    return 4 * x - 4
+  elseif l.shape == "saw" then return 2 * x - 1
+  elseif l.shape == "square" then return x < 0.5 and 1 or -1
+  end
+  if l.shape == "smooth" then
+    -- random points, one a cycle; a Catmull-Rom curve through them
+    local p = l.points
+    if l.cycle == cycle - 1 then                -- the next cycle: one more point
+      p[1], p[2], p[3], p[4] = p[2], p[3], p[4], math.random() * 2 - 1
+    elseif l.cycle ~= cycle then                -- the start, or a jump
+      p = {}
+      for i = 1, 4 do p[i] = math.random() * 2 - 1 end
+      l.points = p
+    end
+    l.cycle = cycle
+    local a, b, c, d = p[1], p[2], p[3], p[4]
+    local v = b + 0.5 * x * (c - a + x * (2 * a - 5 * b + 4 * c - d
+                  + x * (3 * (b - c) + d - a)))
+    if v > 1 then return 1 elseif v < -1 then return -1 end
+    return v
+  end
+  if l.cycle ~= cycle then                      -- random: a value per cycle
+    l.cycle, l.value = cycle, math.random() * 2 - 1
+  end
+  return l.value
 end
 
 -- A script's source's value: 0 once it has failed
 local function call_source(src, now)
-	if src.off then return 0 end
-	local t0 = native.md_clock_us()
-	local ok, v = pcall(src.fn, now)
-	local us = tonumber(native.md_clock_us() - t0)
-	if us > src.max_us then src.max_us = us end
-	local fault = require("fault")
-	local slow = ok and fault.slow(src, us, true)
-	if ok and not slow and type(v) == "number" and v == v and v ~= huge and v ~= -huge then
-		return v
-	end
-	src.off = true
-	fault.report("modmatrix source " .. src.name,
-		     slow and ("too slow: %d ms, %d times in a row"):format(us / 1000, fault.SlowTimes)
-		     or ok and ("gave " .. tostring(v) .. ", not a number") or v)
-	log("source %s turned off: 0 from now on", src.name)
-	return 0
+  if src.off then return 0 end
+  local t0 = native.md_clock_us()
+  local ok, v = pcall(src.fn, now)
+  local us = tonumber(native.md_clock_us() - t0)
+  if us > src.max_us then src.max_us = us end
+  local fault = require("fault")
+  local slow = ok and fault.slow(src, us, true)
+  if ok and not slow and type(v) == "number" and v == v and v ~= huge and v ~= -huge then
+    return v
+  end
+  src.off = true
+  fault.report("modmatrix source " .. src.name,
+         slow and ("too slow: %d ms, %d times in a row"):format(us / 1000, fault.SlowTimes)
+         or ok and ("gave " .. tostring(v) .. ", not a number") or v)
+  log("source %s turned off: 0 from now on", src.name)
+  return 0
 end
 
 -- A source's function (now -> value), or nil and the error
 local function source_fn(name, ch, owner)
-	if type(name) == "function" then
-		local src = { name = "(function)", fn = name, owner = owner, max_us = 0 }
-		return function(now) return call_source(src, now) end
-	end
-	if type(name) ~= "string" then return nil, "no source" end
-	local n = Named[name] or tonumber(name:match("^cc(%d+)$"))
-	if n then
-		if n > 119 then return nil, "not a CC 0-119: " .. name end
-		local t = ch and cc_ch[ch] or cc
-		return function() return t[n] or 0 end
-	end
-	if last[name] then
-		local t = ch and last_ch[ch] or last
-		return function() return t[name] end
-	end
-	local l = tonumber(name:match("^lfo(%d+)$"))
-	if l then
-		if l < 1 or l > M.LFOs then return nil, ("not an LFO 1-%d: %s"):format(M.LFOs, name) end
-		return function(now)
-			local x = lfos[l]
-			return x and lfo_value(x, now) or 0
-		end
-	end
-	if not name:match("^[%a_][%w_]*$") then return nil, "not a source name: " .. name end
-	-- a script's source, looked up each time: it may come later, or go
-	return function(now)
-		local src = sources[name]
-		return src and call_source(src, now) or 0
-	end
+  if type(name) == "function" then
+    local src = { name = "(function)", fn = name, owner = owner, max_us = 0 }
+    return function(now) return call_source(src, now) end
+  end
+  if type(name) ~= "string" then return nil, "no source" end
+  local n = Named[name] or tonumber(name:match("^cc(%d+)$"))
+  if n then
+    if n > 119 then return nil, "not a CC 0-119: " .. name end
+    local t = ch and cc_ch[ch] or cc
+    return function() return t[n] or 0 end
+  end
+  if last[name] then
+    local t = ch and last_ch[ch] or last
+    return function() return t[name] end
+  end
+  local l = tonumber(name:match("^lfo(%d+)$"))
+  if l then
+    if l < 1 or l > M.LFOs then return nil, ("not an LFO 1-%d: %s"):format(M.LFOs, name) end
+    return function(now)
+      local x = lfos[l]
+      return x and lfo_value(x, now) or 0
+    end
+  end
+  if not name:match("^[%a_][%w_]*$") then return nil, "not a source name: " .. name end
+  -- a script's source, looked up each time: it may come later, or go
+  return function(now)
+    local src = sources[name]
+    return src and call_source(src, now) or 0
+  end
 end
 
 function M.value(name, ch, now)
-	local fn = source_fn(name, ch)
-	return fn and fn(now or now_us()) or nil
+  local fn = source_fn(name, ch)
+  return fn and fn(now or now_us()) or nil
 end
 
 -- A built-in source's name: these cannot be a script's
 local function builtin(name)
-	return Named[name] or last[name] or name:match("^cc%d+$") or name:match("^lfo%d+$")
+  return Named[name] or last[name] or name:match("^cc%d+$") or name:match("^lfo%d+$")
 end
 
 function M.source(name, fn)
-	if type(name) ~= "string" or not name:match("^[%a_][%w_]*$") then
-		return nil, "a name: letters, digits and _"
-	end
-	if builtin(name) then return nil, "a built-in source: " .. name end
-	if fn == nil then sources[name] = nil return true end
-	if type(fn) ~= "function" then return nil, "not a function" end
-	sources[name] = { name = name, fn = fn, owner = hooks.owner_now() or "script",
-			  max_us = 0 }
-	return true
+  if type(name) ~= "string" or not name:match("^[%a_][%w_]*$") then
+    return nil, "a name: letters, digits and _"
+  end
+  if builtin(name) then return nil, "a built-in source: " .. name end
+  if fn == nil then sources[name] = nil return true end
+  if type(fn) ~= "function" then return nil, "not a function" end
+  sources[name] = { name = name, fn = fn, owner = hooks.owner_now() or "script",
+        max_us = 0 }
+  return true
 end
 
 function M.sources()
-	local list = {}
-	for name, src in pairs(sources) do
-		list[#list + 1] = { name = name, owner = src.owner, max_us = src.max_us, off = src.off }
-	end
-	table.sort(list, function(a, b) return a.name < b.name end)
-	return list
+  local list = {}
+  for name, src in pairs(sources) do
+    list[#list + 1] = { name = name, owner = src.owner, max_us = src.max_us, off = src.off }
+  end
+  table.sort(list, function(a, b) return a.name < b.name end)
+  return list
 end
 
 -- The controllers, as they come in (not used up: the TGs get them too)
 local function on_cc(ch, n, v)
-	cc[n], cc_ch[ch][n] = v / 127, v / 127
+  cc[n], cc_ch[ch][n] = v / 127, v / 127
 end
 local function on_aftertouch(ch, v)
-	last.aftertouch, last_ch[ch].aftertouch = v / 127, v / 127
+  last.aftertouch, last_ch[ch].aftertouch = v / 127, v / 127
 end
 local function on_pitch_bend(ch, v)
-	local x = v / 8192
-	if x > 1 then x = 1 end
-	last.pitch_bend, last_ch[ch].pitch_bend = x, x
+  local x = v / 8192
+  if x > 1 then x = 1 end
+  last.pitch_bend, last_ch[ch].pitch_bend = x, x
 end
 -- poly_aftertouch: the most of the keys' pressures, on a channel and on
 -- any, worked out again when one changes
 local function pressure(ch)
-	local most = 0
-	for _, p in pairs(pressed[ch]) do
-		if p > most then most = p end
-	end
-	last_ch[ch].poly_aftertouch = most
-	for c = 1, 16 do
-		local p = last_ch[c].poly_aftertouch
-		if p > most then most = p end
-	end
-	last.poly_aftertouch = most
+  local most = 0
+  for _, p in pairs(pressed[ch]) do
+    if p > most then most = p end
+  end
+  last_ch[ch].poly_aftertouch = most
+  for c = 1, 16 do
+    local p = last_ch[c].poly_aftertouch
+    if p > most then most = p end
+  end
+  last.poly_aftertouch = most
 end
 local function release(ch, note)
-	local p = pressed[ch][note]
-	pressed[ch][note] = nil
-	if p and p > 0 then pressure(ch) end
+  local p = pressed[ch][note]
+  pressed[ch][note] = nil
+  if p and p > 0 then pressure(ch) end
 end
 local function on_poly_aftertouch(ch, note, v)
-	pressed[ch][note] = v / 127
-	pressure(ch)
+  pressed[ch][note] = v / 127
+  pressure(ch)
 end
 local function on_note(ch, note, vel)
-	last.note, last_ch[ch].note = note / 127, note / 127
-	last.velocity, last_ch[ch].velocity = vel / 127, vel / 127
-	release(ch, note)		-- (struck again: no pressure yet)
+  last.note, last_ch[ch].note = note / 127, note / 127
+  last.velocity, last_ch[ch].velocity = vel / 127, vel / 127
+  release(ch, note)             -- (struck again: no pressure yet)
 end
 local function on_note_off(ch, note)
-	release(ch, note)
+  release(ch, note)
 end
 -- All Notes Off, All Sound Off, System Reset: no key is held
 local function on_panic(ch, n)
-	if n == 121 then return end		-- (Reset All Controllers: the keys stay)
-	for c = ch or 1, ch or 16 do
-		pressed[c] = {}
-		pressure(c)
-	end
+  if n == 121 then return end           -- (Reset All Controllers: the keys stay)
+  for c = ch or 1, ch or 16 do
+    pressed[c] = {}
+    pressure(c)
+  end
 end
 local Hooks = {
-	{ "midi.cc", on_cc }, { "midi.aftertouch", on_aftertouch },
-	{ "midi.pitch_bend", on_pitch_bend }, { "midi.note_on", on_note },
-	{ "midi.note_off", on_note_off }, { "midi.poly_aftertouch", on_poly_aftertouch },
-	{ "midi.panic", on_panic },
+  { "midi.cc", on_cc }, { "midi.aftertouch", on_aftertouch },
+  { "midi.pitch_bend", on_pitch_bend }, { "midi.note_on", on_note },
+  { "midi.note_off", on_note_off }, { "midi.poly_aftertouch", on_poly_aftertouch },
+  { "midi.panic", on_panic },
 }
 local hooked = false
 
 local function hook(on)
-	if on == hooked then return end
-	hooked = on
-	-- the keys held are known only while hooked: none, to begin with (one
-	-- held already counts once its pressure comes)
-	if on then on_panic() end
-	for _, h in ipairs(Hooks) do
-		if on then
-			hooks.on(h[1], h[2], { name = M.Owner, owner = M.Owner, order = -100 })
-		else
-			hooks.off(h[1], M.Owner)
-		end
-	end
+  if on == hooked then return end
+  hooked = on
+  -- the keys held are known only while hooked: none, to begin with (one
+  -- held already counts once its pressure comes)
+  if on then on_panic() end
+  for _, h in ipairs(Hooks) do
+    if on then
+      hooks.on(h[1], h[2], { name = M.Owner, owner = M.Owner, order = -100 })
+    else
+      hooks.off(h[1], M.Owner)
+    end
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -338,101 +338,101 @@ local targets_mod = require "targets"
 -- A route's targets: { { key, t (targets.find's), tg (1- or nil) }, ... },
 -- or nil and the error
 local function route_keys(r)
-	local t, err = targets_mod.find(r.target)
-	if not t then return nil, err end
-	if not t.curve and not (t.min and t.get and t.set) then
-		return nil, r.target .. ": not a number a route can move"
-	end
-	if not t.per_tg then return { { t.path, t } } end
-	local tgs = t.tg
-	if tgs ~= nil and r.tg ~= nil then return nil, r.target .. ": the TG given twice" end
-	if tgs == nil then tgs = r.tg end
-	if tgs == nil or tgs == "all" then
-		tgs = {}
-		for n = 1, native.md_tg_count() do tgs[n] = n end
-	elseif type(tgs) == "number" then
-		tgs = { tgs }
-	elseif type(tgs) ~= "table" then
-		return nil, "tg: a number, a list or nil"
-	end
-	-- a TG past the TG count is left out: a performance made for more TGs
-	-- plays on a Pi with fewer, as its own TGs past the count are
-	local list = {}
-	for _, n in ipairs(tgs) do
-		if type(n) ~= "number" or n < 1 or n ~= math.floor(n) then
-			return nil, "no TG " .. tostring(n)
-		end
-		if n <= native.md_tg_count() then list[#list + 1] = { t.name .. "@" .. n, t, n } end
-	end
-	return list
+  local t, err = targets_mod.find(r.target)
+  if not t then return nil, err end
+  if not t.curve and not (t.min and t.get and t.set) then
+    return nil, r.target .. ": not a number a route can move"
+  end
+  if not t.per_tg then return { { t.path, t } } end
+  local tgs = t.tg
+  if tgs ~= nil and r.tg ~= nil then return nil, r.target .. ": the TG given twice" end
+  if tgs == nil then tgs = r.tg end
+  if tgs == nil or tgs == "all" then
+    tgs = {}
+    for n = 1, native.md_tg_count() do tgs[n] = n end
+  elseif type(tgs) == "number" then
+    tgs = { tgs }
+  elseif type(tgs) ~= "table" then
+    return nil, "tg: a number, a list or nil"
+  end
+  -- a TG past the TG count is left out: a performance made for more TGs
+  -- plays on a Pi with fewer, as its own TGs past the count are
+  local list = {}
+  for _, n in ipairs(tgs) do
+    if type(n) ~= "number" or n < 1 or n ~= math.floor(n) then
+      return nil, "no TG " .. tostring(n)
+    end
+    if n <= native.md_tg_count() then list[#list + 1] = { t.name .. "@" .. n, t, n } end
+  end
+  return list
 end
 
 -- Starts a glide from the target's last value to v (the curve's units)
 -- over an interval
 local function glide(x, v)
-	x.times[0], x.times[1] = 0, M.Interval
-	x.values[0], x.values[1] = x.last or v, v
-	native.md_curve_start(x.slot - 1, x.id, x.arg, 1, 0, 2, x.times, x.values)
-	x.last = v
+  x.times[0], x.times[1] = 0, M.Interval
+  x.values[0], x.values[1] = x.last or v, v
+  native.md_curve_start(x.slot - 1, x.id, x.arg, 1, 0, 2, x.times, x.values)
+  x.last = v
 end
 
 -- A control-rate target back at its setting, unless it was changed
 -- meanwhile (then that is its setting); the next update reads it again
 local function settle(x)
-	if x.written ~= nil and x.base ~= nil and x.t.get(x.tg) == x.written then
-		x.t.set(x.tg, x.base)
-	end
-	x.written, x.base = nil, nil
+  if x.written ~= nil and x.base ~= nil and x.t.get(x.tg) == x.written then
+    x.t.set(x.tg, x.base)
+  end
+  x.written, x.base = nil, nil
 end
 
 -- The targets the routes name now: new ones get a curve (if they move at
 -- audio rate), ones no route names any more give theirs back
-local unmoved = 0		-- targets without a curve, as last logged
-local report = nil		-- { first, missed }: logged by the next M.run
+local unmoved = 0               -- targets without a curve, as last logged
+local report = nil              -- { first, missed }: logged by the next M.run
 local function rebuild()
-	local want = {}
-	for _, r in ipairs(routes) do
-		for _, k in ipairs(r.keys) do want[k[1]] = k end
-	end
-	for k, x in pairs(targets) do
-		if not want[k] then
-			if x.slot then curves.stop(x.slot) else settle(x) end	-- the setting applies again
-			targets[k] = nil
-		end
-	end
-	local missed, first = 0, nil
-	for k, w in pairs(want) do
-		if not targets[k] then
-			local t, tg = w[2], w[3]
-			local x = { t = t, tg = tg, name = t.name, sum = 0,
-				    lo = t.min, hi = t.max }
-			if t.curve then
-				x.id, x.arg, x.scale = targets_mod.curve(t, tg)
-				x.slot = curves.claim(M.Owner)
-				x.times, x.values = ffi.new("float[2]"), ffi.new("float[2]")
-			end
-			if t.curve and not x.slot then
-				missed = missed + 1
-				first = first or (t.name .. (tg and (" TG" .. tg) or ""))
-			else
-				targets[k] = x
-			end
-		end
-	end
-	-- one line, not one a target, and in the next tick: a script adding
-	-- routes one by one rebuilds each time. Again when the number changes.
-	if missed ~= unmoved then report = missed > 0 and { first, missed } or nil end
-	unmoved = missed
-	hook(#routes > 0)
-	next_due = 0
+  local want = {}
+  for _, r in ipairs(routes) do
+    for _, k in ipairs(r.keys) do want[k[1]] = k end
+  end
+  for k, x in pairs(targets) do
+    if not want[k] then
+      if x.slot then curves.stop(x.slot) else settle(x) end     -- the setting applies again
+      targets[k] = nil
+    end
+  end
+  local missed, first = 0, nil
+  for k, w in pairs(want) do
+    if not targets[k] then
+      local t, tg = w[2], w[3]
+      local x = { t = t, tg = tg, name = t.name, sum = 0,
+            lo = t.min, hi = t.max }
+      if t.curve then
+        x.id, x.arg, x.scale = targets_mod.curve(t, tg)
+        x.slot = curves.claim(M.Owner)
+        x.times, x.values = ffi.new("float[2]"), ffi.new("float[2]")
+      end
+      if t.curve and not x.slot then
+        missed = missed + 1
+        first = first or (t.name .. (tg and (" TG" .. tg) or ""))
+      else
+        targets[k] = x
+      end
+    end
+  end
+  -- one line, not one a target, and in the next tick: a script adding
+  -- routes one by one rebuilds each time. Again when the number changes.
+  if missed ~= unmoved then report = missed > 0 and { first, missed } or nil end
+  unmoved = missed
+  hook(#routes > 0)
+  next_due = 0
 end
 
 -- Every control-rate target back at its setting (performance.lua calls
 -- this before it gathers the settings); the next update moves them again
 function M.settle()
-	for _, x in pairs(targets) do
-		if not x.slot then settle(x) end
-	end
+  for _, x in pairs(targets) do
+    if not x.slot then settle(x) end
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -442,179 +442,179 @@ end
 local function finite(v) return type(v) == "number" and v == v and v ~= 1/0 and v ~= -1/0 end
 
 local function check_lfo(l)
-	if type(l) ~= "table" then return nil, "not a table" end
-	if not Shapes[l.shape or "sine"] then return nil, "unknown shape: " .. tostring(l.shape) end
-	if l.beats then
-		if not finite(l.beats) or l.beats <= 0 then return nil, "beats: above 0" end
-	elseif type(l.rate) ~= "number" or l.rate <= 0 or l.rate > 50 then
-		return nil, "rate: Hz, above 0 to 50 (or beats)"
-	end
-	if l.phase ~= nil and not finite(l.phase) then return nil, "phase: 0 to 1" end
-	return { shape = l.shape or "sine", rate = l.rate, beats = l.beats, phase = l.phase }
+  if type(l) ~= "table" then return nil, "not a table" end
+  if not Shapes[l.shape or "sine"] then return nil, "unknown shape: " .. tostring(l.shape) end
+  if l.beats then
+    if not finite(l.beats) or l.beats <= 0 then return nil, "beats: above 0" end
+  elseif type(l.rate) ~= "number" or l.rate <= 0 or l.rate > 50 then
+    return nil, "rate: Hz, above 0 to 50 (or beats)"
+  end
+  if l.phase ~= nil and not finite(l.phase) then return nil, "phase: 0 to 1" end
+  return { shape = l.shape or "sine", rate = l.rate, beats = l.beats, phase = l.phase }
 end
 
 function M.lfo(n, l)
-	if type(n) ~= "number" or n < 1 or n > M.LFOs then
-		return nil, ("LFO 1-%d"):format(M.LFOs)
-	end
-	if l == nil then lfos[n] = nil return true end
-	local x, err = check_lfo(l)
-	if not x then return nil, err end
-	lfos[n] = x
-	return true
+  if type(n) ~= "number" or n < 1 or n > M.LFOs then
+    return nil, ("LFO 1-%d"):format(M.LFOs)
+  end
+  if l == nil then lfos[n] = nil return true end
+  local x, err = check_lfo(l)
+  if not x then return nil, err end
+  lfos[n] = x
+  return true
 end
 
 local function make_route(spec, owner)
-	if type(spec) ~= "table" then return nil, "not a table" end
-	if spec.channel ~= nil and not (type(spec.channel) == "number" and spec.channel >= 1
-					 and spec.channel <= 16) then
-		return nil, "channel: 1-16 or nil"
-	end
-	local fn, err = source_fn(spec.source, spec.channel, owner)
-	if not fn then return nil, err end
-	if spec.depth ~= nil and not finite(spec.depth) then return nil, "depth: a number" end
-	local keys
-	keys, err = route_keys(spec)
-	if not keys then return nil, err end
-	return { spec = spec, fn = fn, keys = keys, owner = owner, depth = spec.depth or 1 }
+  if type(spec) ~= "table" then return nil, "not a table" end
+  if spec.channel ~= nil and not (type(spec.channel) == "number" and spec.channel >= 1
+           and spec.channel <= 16) then
+    return nil, "channel: 1-16 or nil"
+  end
+  local fn, err = source_fn(spec.source, spec.channel, owner)
+  if not fn then return nil, err end
+  if spec.depth ~= nil and not finite(spec.depth) then return nil, "depth: a number" end
+  local keys
+  keys, err = route_keys(spec)
+  if not keys then return nil, err end
+  return { spec = spec, fn = fn, keys = keys, owner = owner, depth = spec.depth or 1 }
 end
 
 function M.route(spec)
-	local r, err = make_route(spec, hooks.owner_now() or "script")
-	if not r then return nil, err end
-	routes[#routes + 1] = r
-	rebuild()
-	return spec
+  local r, err = make_route(spec, hooks.owner_now() or "script")
+  if not r then return nil, err end
+  routes[#routes + 1] = r
+  rebuild()
+  return spec
 end
 
 function M.remove(spec)
-	for i = #routes, 1, -1 do
-		if routes[i].spec == spec then table.remove(routes, i) end
-	end
-	rebuild()
+  for i = #routes, 1, -1 do
+    if routes[i].spec == spec then table.remove(routes, i) end
+  end
+  rebuild()
 end
 
 function M.release(owner)
-	for i = #routes, 1, -1 do
-		if routes[i].owner == owner then table.remove(routes, i) end
-	end
-	for name, src in pairs(sources) do
-		if src.owner == owner then sources[name] = nil end
-	end
-	rebuild()
+  for i = #routes, 1, -1 do
+    if routes[i].owner == owner then table.remove(routes, i) end
+  end
+  for name, src in pairs(sources) do
+    if src.owner == owner then sources[name] = nil end
+  end
+  rebuild()
 end
 
 function M.set(m)
-	local warnings = {}
-	for i = #routes, 1, -1 do
-		if routes[i].owner == false then table.remove(routes, i) end
-	end
-	for n = 1, M.LFOs do lfos[n] = nil end
-	perf = nil
-	if type(m) == "table" then
-		perf = copy(m)
-		for n, l in pairs(type(m.lfos) == "table" and m.lfos or {}) do
-			local ok, err = M.lfo(n, l)
-			if not ok then warnings[#warnings + 1] = ("lfos[%s]: %s"):format(tostring(n), err) end
-		end
-		for i, spec in ipairs(type(m.routes) == "table" and m.routes or {}) do
-			local r, err = make_route(copy(spec), false)
-			if r then
-				routes[#routes + 1] = r
-			else
-				warnings[#warnings + 1] = ("routes[%d]: %s"):format(i, err)
-			end
-		end
-	end
-	for _, w in ipairs(warnings) do log("%s: ignored", w) end
-	rebuild()
-	return warnings
+  local warnings = {}
+  for i = #routes, 1, -1 do
+    if routes[i].owner == false then table.remove(routes, i) end
+  end
+  for n = 1, M.LFOs do lfos[n] = nil end
+  perf = nil
+  if type(m) == "table" then
+    perf = copy(m)
+    for n, l in pairs(type(m.lfos) == "table" and m.lfos or {}) do
+      local ok, err = M.lfo(n, l)
+      if not ok then warnings[#warnings + 1] = ("lfos[%s]: %s"):format(tostring(n), err) end
+    end
+    for i, spec in ipairs(type(m.routes) == "table" and m.routes or {}) do
+      local r, err = make_route(copy(spec), false)
+      if r then
+        routes[#routes + 1] = r
+      else
+        warnings[#warnings + 1] = ("routes[%d]: %s"):format(i, err)
+      end
+    end
+  end
+  for _, w in ipairs(warnings) do log("%s: ignored", w) end
+  rebuild()
+  return warnings
 end
 
 function M.get()
-	return copy(perf)
+  return copy(perf)
 end
 
 function M.clear()
-	routes, perf, sources = {}, nil, {}
-	for n = 1, M.LFOs do lfos[n] = nil end
-	rebuild()
+  routes, perf, sources = {}, nil, {}
+  for n = 1, M.LFOs do lfos[n] = nil end
+  rebuild()
 end
 
 function M.targets()
-	local list = {}
-	for _, x in pairs(targets) do
-		local value, setting
-		if x.slot then
-			value = x.last and x.last * x.scale
-			setting = tonumber(native.md_curve_target(x.id, x.arg, 0)) * x.scale
-		else
-			value, setting = x.written, x.base
-		end
-		list[#list + 1] = { x.name, x.tg, value, setting }
-	end
-	table.sort(list, function(a, b)
-		return a[1] < b[1] or (a[1] == b[1] and (a[2] or 0) < (b[2] or 0))
-	end)
-	return list
+  local list = {}
+  for _, x in pairs(targets) do
+    local value, setting
+    if x.slot then
+      value = x.last and x.last * x.scale
+      setting = tonumber(native.md_curve_target(x.id, x.arg, 0)) * x.scale
+    else
+      value, setting = x.written, x.base
+    end
+    list[#list + 1] = { x.name, x.tg, value, setting }
+  end
+  table.sort(list, function(a, b)
+    return a[1] < b[1] or (a[1] == b[1] and (a[2] or 0) < (b[2] or 0))
+  end)
+  return list
 end
 
 function M.routes()
-	local list = {}
-	for i, r in ipairs(routes) do list[i] = { spec = r.spec, owner = r.owner } end
-	return list
+  local list = {}
+  for i, r in ipairs(routes) do list[i] = { spec = r.spec, owner = r.owner } end
+  return list
 end
 
 ---------------------------------------------------------------------------
 -- Every main-loop pass (main.tick); now: microseconds (sched's)
 
 function M.run(now)
-	if report then
-		local first, missed = report[1], report[2]
-		report = nil
-		log("no free curve for %s%s: not moved", first,
-		    missed > 1 and (" and %d more targets"):format(missed - 1) or "")
-	end
-	if #routes == 0 then return end
-	now = now or now_us()
-	if now < next_due then return end
-	next_due = now + M.Interval * 1000
+  if report then
+    local first, missed = report[1], report[2]
+    report = nil
+    log("no free curve for %s%s: not moved", first,
+        missed > 1 and (" and %d more targets"):format(missed - 1) or "")
+  end
+  if #routes == 0 then return end
+  now = now or now_us()
+  if now < next_due then return end
+  next_due = now + M.Interval * 1000
 
-	for _, x in pairs(targets) do x.sum = 0 end
-	for _, r in ipairs(routes) do
-		local v = r.fn(now) * r.depth
-		if v ~= v or v == 1/0 or v == -1/0 then v = 0 end	-- (a source gone wrong: no NaN reaches a target)
-		for _, k in ipairs(r.keys) do
-			local x = targets[k[1]]
-			if x then x.sum = x.sum + v end
-		end
-	end
-	local busy = require("performance").busy()
-	for _, x in pairs(targets) do
-		if x.slot then
-			local setting = tonumber(native.md_curve_target(x.id, x.arg, 0))
-			if setting == setting then		-- (not NaN: a target there is)
-				local v = setting * x.scale + x.sum
-				if x.lo then
-					if v < x.lo then v = x.lo elseif v > x.hi then v = x.hi end
-				end
-				v = v / x.scale
-				if not x.last or abs(v - x.last) > 1e-5 then glide(x, v) end
-			end
-		elseif busy then
-			settle(x)
-		else
-			local now_v = x.t.get(x.tg)
-			if type(now_v) == "number" then
-				if x.written == nil or now_v ~= x.written then x.base = now_v end
-				local v = x.base + x.sum
-				if x.t.whole then v = floor(v + 0.5) end
-				if v < x.lo then v = x.lo elseif v > x.hi then v = x.hi end
-				if v ~= now_v then x.t.set(x.tg, v) end
-				x.written = x.t.get(x.tg)
-			end
-		end
-	end
+  for _, x in pairs(targets) do x.sum = 0 end
+  for _, r in ipairs(routes) do
+    local v = r.fn(now) * r.depth
+    if v ~= v or v == 1/0 or v == -1/0 then v = 0 end   -- (a source gone wrong: no NaN reaches a target)
+    for _, k in ipairs(r.keys) do
+      local x = targets[k[1]]
+      if x then x.sum = x.sum + v end
+    end
+  end
+  local busy = require("performance").busy()
+  for _, x in pairs(targets) do
+    if x.slot then
+      local setting = tonumber(native.md_curve_target(x.id, x.arg, 0))
+      if setting == setting then                -- (not NaN: a target there is)
+        local v = setting * x.scale + x.sum
+        if x.lo then
+          if v < x.lo then v = x.lo elseif v > x.hi then v = x.hi end
+        end
+        v = v / x.scale
+        if not x.last or abs(v - x.last) > 1e-5 then glide(x, v) end
+      end
+    elseif busy then
+      settle(x)
+    else
+      local now_v = x.t.get(x.tg)
+      if type(now_v) == "number" then
+        if x.written == nil or now_v ~= x.written then x.base = now_v end
+        local v = x.base + x.sum
+        if x.t.whole then v = floor(v + 0.5) end
+        if v < x.lo then v = x.lo elseif v > x.hi then v = x.hi end
+        if v ~= now_v then x.t.set(x.tg, v) end
+        x.written = x.t.get(x.tg)
+      end
+    end
+  end
 end
 
 -- A script's routes and sources go when it is unloaded; System Reset

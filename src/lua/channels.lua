@@ -11,22 +11,22 @@ M.Disabled = "off"
 -- Whether a message on channel ch (1-16) is for a selector (a channel,
 -- Omni or Disabled)
 function M.matches(sel, ch)
-	return sel ~= M.Disabled and (ch == sel or sel == M.Omni)
+  return sel ~= M.Disabled and (ch == sel or sel == M.Omni)
 end
 
 -- A channel value as C++ takes it
 -- (native.lua, read on first use: the files and settings are checked on
 -- the host too, without it)
 function M.engine(ch)
-	if ch == M.Omni then return require("native").constants.ChannelOmni end
-	if ch == M.Disabled then return require("native").constants.ChannelDisabled end
-	return ch - 1
+  if ch == M.Omni then return require("native").constants.ChannelOmni end
+  if ch == M.Disabled then return require("native").constants.ChannelDisabled end
+  return ch - 1
 end
 
 -- A channel as the n of a SysEx's 0n byte: 0-15, and 0 for Omni and Off
 -- (a DX7 dump's channel byte has no omni)
 function M.sysex(ch)
-	return type(ch) == "number" and ch - 1 or 0
+  return type(ch) == "number" and ch - 1 or 0
 end
 
 -- Every channel value in order (the menus step through them)
@@ -36,9 +36,9 @@ M.All[17], M.All[18] = M.Omni, M.Disabled
 
 -- As a menu shows it: "1".."16", "Omni", "Off"
 function M.name(ch)
-	if ch == M.Omni then return "Omni" end
-	if ch == M.Disabled then return "Off" end
-	return tostring(ch)
+  if ch == M.Omni then return "Omni" end
+  if ch == M.Disabled then return "Off" end
+  return tostring(ch)
 end
 
 return M

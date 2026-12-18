@@ -33,7 +33,7 @@
 --                                    for linear, or nil, err
 
 local ffi = require "ffi"
-local N = require "native"
+local native = require "native"
 local curves = require "curves"
 
 local M = {}
@@ -43,148 +43,148 @@ local M = {}
 M.Sources = { "velocity" }
 local Engine = {}
 for i, c in ipairs(require("perffile").Controllers) do
-	M.Sources[i + 1], Engine[c] = c, i - 1
+  M.Sources[i + 1], Engine[c] = c, i - 1
 end
 
 local function clamp(v)
-	v = math.floor(v + 0.5)
-	return v < 0 and 0 or v > 127 and 127 or v
+  v = math.floor(v + 0.5)
+  return v < 0 and 0 or v > 127 and 127 or v
 end
 
 -- The 128 values through points { { x, y }, ... } (x ascending, 0-127),
 -- interpolated by interp ("step", "linear", "cubic"); nil, err if not valid
 function M.interpolate(points, interp)
-	interp = interp or "linear"
-	if not curves.Interp[interp] then return nil, ("%s: not step, linear or cubic"):format(tostring(interp)) end
-	if type(points) ~= "table" or #points < 2 or #points > curves.MaxPoints then
-		return nil, ("2 to %d points"):format(curves.MaxPoints)
-	end
-	for i, p in ipairs(points) do
-		local x, y = type(p) == "table" and p[1], type(p) == "table" and p[2]
-		if type(x) ~= "number" or type(y) ~= "number" or x < 0 or x > 127 or y < 0 or y > 127 then
-			return nil, "points: X and Y are 0-127"
-		end
-		if i > 1 and x <= points[i - 1][1] then return nil, "points: X must go up" end
-	end
-	local t = {}
-	local first, last = points[1], points[#points]
-	for i = 0, 127 do
-		if i <= first[1] then t[i] = clamp(first[2])
-		elseif i >= last[1] then t[i] = clamp(last[2])
-		else t[i] = clamp(curves.eval(points, interp, false, i)) end
-	end
-	return t
+  interp = interp or "linear"
+  if not curves.Interp[interp] then return nil, ("%s: not step, linear or cubic"):format(tostring(interp)) end
+  if type(points) ~= "table" or #points < 2 or #points > curves.MaxPoints then
+    return nil, ("2 to %d points"):format(curves.MaxPoints)
+  end
+  for i, p in ipairs(points) do
+    local x, y = type(p) == "table" and p[1], type(p) == "table" and p[2]
+    if type(x) ~= "number" or type(y) ~= "number" or x < 0 or x > 127 or y < 0 or y > 127 then
+      return nil, "points: X and Y are 0-127"
+    end
+    if i > 1 and x <= points[i - 1][1] then return nil, "points: X must go up" end
+  end
+  local t = {}
+  local first, last = points[1], points[#points]
+  for i = 0, 127 do
+    if i <= first[1] then t[i] = clamp(first[2])
+    elseif i >= last[1] then t[i] = clamp(last[2])
+    else t[i] = clamp(curves.eval(points, interp, false, i)) end
+  end
+  return t
 end
 
 function M.power(g)
-	local t = {}
-	for i = 0, 127 do t[i] = clamp(127 * (i / 127) ^ g) end
-	return t
+  local t = {}
+  for i = 0, 127 do t[i] = clamp(127 * (i / 127) ^ g) end
+  return t
 end
 
 -- The named responses: their points and interpolation. M.Shapes: the
 -- order the menu steps through them.
 M.Named = {
-	soft = { { 0, 0 }, { 16, 36 }, { 32, 55 }, { 64, 83 }, { 96, 107 }, { 127, 127 }, interp = "cubic" },
-	hard = { { 0, 0 }, { 16, 4 }, { 32, 12 }, { 64, 39 }, { 96, 79 }, { 127, 127 }, interp = "cubic" },
-	["s-curve"] = { { 0, 0 }, { 16, 6 }, { 32, 20 }, { 64, 64 }, { 95, 107 }, { 111, 121 }, { 127, 127 }, interp = "cubic" },
+  soft = { { 0, 0 }, { 16, 36 }, { 32, 55 }, { 64, 83 }, { 96, 107 }, { 127, 127 }, interp = "cubic" },
+  hard = { { 0, 0 }, { 16, 4 }, { 32, 12 }, { 64, 39 }, { 96, 79 }, { 127, 127 }, interp = "cubic" },
+  ["s-curve"] = { { 0, 0 }, { 16, 6 }, { 32, 20 }, { 64, 64 }, { 95, 107 }, { 111, 121 }, { 127, 127 }, interp = "cubic" },
 }
 M.Shapes = { "linear", "soft", "hard", "s-curve" }
 
 -- Adds or replaces a named response (and the menu's list); a script's
 -- goes when it is unloaded
-local owners = {}		-- [name] = { points =, owner =, replaced = }
+local owners = {}               -- [name] = { points =, owner =, replaced = }
 function M.define(name, points, interp)
-	assert(type(name) == "string" and name:match("^[%w_%-]+$") and name ~= "linear", "response name")
-	local _, err = M.interpolate(points, interp or points.interp)
-	if err then return nil, err end
-	local copy = { interp = interp or points.interp or "linear" }
-	for i, p in ipairs(points) do copy[i] = { p[1], p[2] } end
-	if not M.Named[name] then M.Shapes[#M.Shapes + 1] = name end
-	M.Named[name] = copy
-	-- the definition it replaces (a built-in one too) comes back with
-	-- the script's release
-	owners[name] = { points = copy, owner = require("hooks").owner_now(),
-			 replaced = owners[name] }
-	return true
+  assert(type(name) == "string" and name:match("^[%w_%-]+$") and name ~= "linear", "response name")
+  local _, err = M.interpolate(points, interp or points.interp)
+  if err then return nil, err end
+  local copy = { interp = interp or points.interp or "linear" }
+  for i, p in ipairs(points) do copy[i] = { p[1], p[2] } end
+  if not M.Named[name] then M.Shapes[#M.Shapes + 1] = name end
+  M.Named[name] = copy
+  -- the definition it replaces (a built-in one too) comes back with
+  -- the script's release
+  owners[name] = { points = copy, owner = require("hooks").owner_now(),
+       replaced = owners[name] }
+  return true
 end
 
 -- The built-in definitions (their owner nil: never released)
 for name, points in pairs(M.Named) do owners[name] = { points = points } end
 
 require("hooks").on_release("response", function(owner)
-	for name, o in pairs(owners) do
-		local top = require("util").unstack(o, owner)
-		owners[name] = top
-		M.Named[name] = top and top.points
-		if not top then
-			for i = #M.Shapes, 1, -1 do
-				if M.Shapes[i] == name then table.remove(M.Shapes, i) end
-			end
-		end
-	end
+  for name, o in pairs(owners) do
+    local top = require("util").unstack(o, owner)
+    owners[name] = top
+    M.Named[name] = top and top.points
+    if not top then
+      for i = #M.Shapes, 1, -1 do
+        if M.Shapes[i] == name then table.remove(M.Shapes, i) end
+      end
+    end
+  end
 end)
 
 local NotOne = "not a response (linear, a name, { { x, y }, ..., interp = }, { power = g })"
 
 function M.table(v)
-	if v == nil or v == "linear" then return nil end
-	if type(v) == "string" then
-		local named = M.Named[v]
-		if named then return M.interpolate(named, named.interp) end
-		return nil, ("%q is %s"):format(v, NotOne)
-	end
-	if type(v) ~= "table" then return nil, NotOne end
-	if v.power ~= nil then
-		local g = v.power
-		if type(g) ~= "number" or g <= 0 or g > 10 or #v > 0 then
-			return nil, "power: a number above 0, at most 10, alone"
-		end
-		return M.power(g)
-	end
-	return M.interpolate(v, v.interp)
+  if v == nil or v == "linear" then return nil end
+  if type(v) == "string" then
+    local named = M.Named[v]
+    if named then return M.interpolate(named, named.interp) end
+    return nil, ("%q is %s"):format(v, NotOne)
+  end
+  if type(v) ~= "table" then return nil, NotOne end
+  if v.power ~= nil then
+    local g = v.power
+    if type(g) ~= "number" or g <= 0 or g > 10 or #v > 0 then
+      return nil, "power: a number above 0, at most 10, alone"
+    end
+    return M.power(g)
+  end
+  return M.interpolate(v, v.interp)
 end
 
 -- A copy of a response table (the caller may change theirs)
 local function copy(v)
-	if type(v) ~= "table" then return v end
-	local c = { interp = v.interp, power = v.power }
-	for i, p in ipairs(v) do c[i] = { p[1], p[2] } end
-	return c
+  if type(v) ~= "table" then return v end
+  local c = { interp = v.interp, power = v.power }
+  for i, p in ipairs(v) do c[i] = { p[1], p[2] } end
+  return c
 end
 
 -- [tg] = the 128 velocities (lua/midi.lua), or nil: as played
 M.velocity = {}
 
-local values = {}	-- [tg][source] = the value, if not linear
+local values = {}       -- [tg][source] = the value, if not linear
 local buf = ffi.new("uint8_t[128]")
 
 function M.set(tg, source, value)
-	if source ~= "velocity" and not Engine[source] then
-		return nil, ("%s: not a response source"):format(tostring(source))
-	end
-	local t, err = M.table(value)
-	if err then return nil, err end
-	if source == "velocity" then
-		if t then
-			for i = 1, 127 do if t[i] < 1 then t[i] = 1 end end	-- a note on stays one
-		end
-		M.velocity[tg] = t
-	else
-		if t then
-			for i = 0, 127 do buf[i] = t[i] end
-			N.md_tg_response(tg, Engine[source], buf)
-		else
-			N.md_tg_response(tg, Engine[source], nil)
-		end
-	end
-	values[tg] = values[tg] or {}
-	values[tg][source] = t and copy(value) or nil
-	return true
+  if source ~= "velocity" and not Engine[source] then
+    return nil, ("%s: not a response source"):format(tostring(source))
+  end
+  local t, err = M.table(value)
+  if err then return nil, err end
+  if source == "velocity" then
+    if t then
+      for i = 1, 127 do if t[i] < 1 then t[i] = 1 end end       -- a note on stays one
+    end
+    M.velocity[tg] = t
+  else
+    if t then
+      for i = 0, 127 do buf[i] = t[i] end
+      native.md_tg_response(tg, Engine[source], buf)
+    else
+      native.md_tg_response(tg, Engine[source], nil)
+    end
+  end
+  values[tg] = values[tg] or {}
+  values[tg][source] = t and copy(value) or nil
+  return true
 end
 
 function M.get(tg, source)
-	return copy(values[tg] and values[tg][source]) or "linear"
+  return copy(values[tg] and values[tg][source]) or "linear"
 end
 
 return M

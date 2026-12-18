@@ -59,12 +59,12 @@ for name, section, routed, symbol in effects:
     rows = [r for r in table(symbol) if "FlagHidden" not in r[7]]
     if routed == "true":
         rows.append(enabled_row)
-    out.append('\t{ name = "%s", section = "%s", params = {' % (name, section))
+    out.append('  { name = "%s", section = "%s", params = {' % (name, section))
     for pname, lo, hi, default, _step, _unit, choices, _flags in rows:
         c = "" if choices == "0" else ", choices = %s" % choices
-        out.append('\t\t{ name = "%s", min = %s, max = %s, default = %s%s },'
+        out.append('    { name = "%s", min = %s, max = %s, default = %s%s },'
                    % (pname, number(lo), number(hi), number(default), c))
-    out.append("\t} },")
+    out.append("  } },")
 out.append("}")
 with open(os.path.join(src, "lua", "fxparams.lua"), "w", newline="\n") as f:
     f.write("\n".join(out) + "\n")

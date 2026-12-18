@@ -32,106 +32,106 @@ local St = scripts.Status
 local Names = { "tneed_a", "tneed_b", "tneed_c", "tneed_d", "tneed_e", "tneed_bad" }
 
 local function settle()
-	local limit = N.md_clock_us() + 5000000
-	while performance.busy() and N.md_clock_us() < limit do
-		N.md_watchdog_kick()
-		performance.tick()
-	end
-	return not performance.busy()
+  local limit = N.md_clock_us() + 5000000
+  while performance.busy() and N.md_clock_us() < limit do
+    N.md_watchdog_kick()
+    performance.tick()
+  end
+  return not performance.busy()
 end
 
 local function cat(...)
-	local t = {}
-	for _, part in ipairs({ ... }) do
-		for _, b in ipairs(part) do t[#t + 1] = b end
-	end
-	return t
+  local t = {}
+  for _, part in ipairs({ ... }) do
+    for _, b in ipairs(part) do t[#t + 1] = b end
+  end
+  return t
 end
 local function num(v, k)
-	local t = {}
-	for i = 1, k do t[i] = v % 128; v = math.floor(v / 128) end
-	return t
+  local t = {}
+  for i = 1, k do t[i] = v % 128; v = math.floor(v / 128) end
+  return t
 end
 local function number(t, i, k)
-	local v = 0
-	for j = k - 1, 0, -1 do v = v * 128 + t[i + j] end
-	return v
+  local v = 0
+  for j = k - 1, 0, -1 do v = v * 128 + t[i + j] end
+  return v
 end
 local function bytes_of(s)
-	local t = {}
-	for i = 1, #s do t[i] = s:byte(i) end
-	return t
+  local t = {}
+  for i = 1, #s do t[i] = s:byte(i) end
+  return t
 end
 local function pack(s)
-	local t = {}
-	for i = 1, #s, 7 do
-		local high, group = 0, {}
-		for k = 0, 6 do
-			local b = s:byte(i + k)
-			if not b then break end
-			high = bit.bor(high, bit.lshift(bit.rshift(b, 7), k))
-			group[#group + 1] = bit.band(b, 0x7F)
-		end
-		t[#t + 1] = high
-		for _, b in ipairs(group) do t[#t + 1] = b end
-	end
-	return t
+  local t = {}
+  for i = 1, #s, 7 do
+    local high, group = 0, {}
+    for k = 0, 6 do
+      local b = s:byte(i + k)
+      if not b then break end
+      high = bit.bor(high, bit.lshift(bit.rshift(b, 7), k))
+      group[#group + 1] = bit.band(b, 0x7F)
+    end
+    t[#t + 1] = high
+    for _, b in ipairs(group) do t[#t + 1] = b end
+  end
+  return t
 end
 -- t[from..to], packed 7 in 8, as text
 local function unpack_(t, from, to)
-	local out = {}
-	local i = from
-	while i <= to do
-		local high = t[i]
-		for k = 0, 6 do
-			if i + 1 + k > to then break end
-			out[#out + 1] = string.char(t[i + 1 + k] + bit.lshift(bit.band(bit.rshift(high, k), 1), 7))
-		end
-		i = i + 8
-	end
-	return table.concat(out)
+  local out = {}
+  local i = from
+  while i <= to do
+    local high = t[i]
+    for k = 0, 6 do
+      if i + 1 + k > to then break end
+      out[#out + 1] = string.char(t[i + 1 + k] + bit.lshift(bit.band(bit.rshift(high, k), 1), 7))
+    end
+    i = i + 8
+  end
+  return table.concat(out)
 end
 local function fnv(s)
-	local h = 2166136261
-	for i = 1, #s do
-		h = bit.bxor(h, s:byte(i)) % 4294967296
-		h = (h * 403 + (h % 256) * 16777216) % 4294967296
-	end
-	return h
+  local h = 2166136261
+  for i = 1, #s do
+    h = bit.bxor(h, s:byte(i)) % 4294967296
+    h = (h * 403 + (h % 256) * 16777216) % 4294967296
+  end
+  return h
 end
 
 -- What the Pi sends back to the "test" device, kept, not sent
 local out = {}
 local function catch(device, data, n)
-	if device ~= "test" then return end
-	local t = {}
-	for i = 0, n - 1 do t[i + 1] = data[i] end
-	out[#out + 1] = t
-	return true
+  if device ~= "test" then return end
+  local t = {}
+  for i = 0, n - 1 do t[i + 1] = data[i] end
+  out[#out + 1] = t
+  return true
 end
 
 local function sysex(t)
-	local buf = ffi.new("uint8_t[?]", #t, t)
-	return scripts.sysex("test", buf, #t, 0)
+  local buf = ffi.new("uint8_t[?]", #t, t)
+  return scripts.sysex("test", buf, #t, 0)
 end
 
 -- Sends a script (flags: BEGIN's); the status of END, or the first not ok
 local function send_script(name, text, flags)
-	local st = sysex(cat(Header, { 1, flags }, num(#text, 3), bytes_of(name), { 0xF7 }))
-	if st ~= St.ok then return st end
-	local seq = 0
-	for i = 1, #text, 256 do
-		st = sysex(cat(Header, { 2 }, num(seq, 2), pack(text:sub(i, i + 255)), { 0xF7 }))
-		if st ~= St.ok then return st end
-		seq = seq + 1
-	end
-	return sysex(cat(Header, { 3 }, num(fnv(text), 5), { 0xF7 }))
+  local st = sysex(cat(Header, { 1, flags }, num(#text, 3), bytes_of(name), { 0xF7 }))
+  if st ~= St.ok then return st end
+  local seq = 0
+  for i = 1, #text, 256 do
+    st = sysex(cat(Header, { 2 }, num(seq, 2), pack(text:sub(i, i + 255)), { 0xF7 }))
+    if st ~= St.ok then return st end
+    seq = seq + 1
+  end
+  return sysex(cat(Header, { 3 }, num(fnv(text), 5), { 0xF7 }))
 end
 
 -- A test script: counts its loads and unloads, and keeps the x of its
 -- data in the performance, as the performance.load hook gives it
 local function source(name)
-	return ([[
+  return ([[
 local hooks = require "hooks"
 local T = rawget(_G, "TNEED") or {}
 rawset(_G, "TNEED", T)
@@ -151,128 +151,128 @@ local function dir(name) return scripts.Dir .. "/" .. name .. ".lua" end
 -- Applies the performance root with load_scripts = names (and data for
 -- tneed_a)
 local function apply(root, names, x)
-	local r = {}
-	for k, v in pairs(root) do r[k] = v end
-	r.load_scripts = names
-	r.scripts = x and { tneed_a = { x = x } } or nil
-	performance.apply_table(r)
-	return settle()
+  local r = {}
+  for k, v in pairs(root) do r[k] = v end
+  r.load_scripts = names
+  r.scripts = x and { tneed_a = { x = x } } or nil
+  performance.apply_table(r)
+  return settle()
 end
 
 function M.run(log)
-	local h = hash.new()
-	local failed = 0
-	local function check(cond, what)
-		h:add(what .. (cond and " ok" or " FAILED"))
-		if not cond then
-			failed = failed + 1
-			log("FAILED " .. what)
-		end
-	end
+  local h = hash.new()
+  local failed = 0
+  local function check(cond, what)
+    h:add(what .. (cond and " ok" or " FAILED"))
+    if not cond then
+      failed = failed + 1
+      log("FAILED " .. what)
+    end
+  end
 
-	settle()
-	local cp = checkpoint.take()
-	rawset(_G, "TNEED", {})
-	local T = rawget(_G, "TNEED")
-	hooks.on("midi.out", catch)
+  settle()
+  local cp = checkpoint.take()
+  rawset(_G, "TNEED", {})
+  local T = rawget(_G, "TNEED")
+  hooks.on("midi.out", catch)
 
-	-- GET, then READ each piece
-	local text = performance.export_text()
-	out = {}
-	check(sysex(cat(Header, { 8, 0, 0xF7 })) == St.ok, "GET")
-	local head = out[1]
-	check(#out == 1 and head[5] == 0x7E and head[6] == 8 and #head == 15 and head[15] == 0xF7, "GET: its answer")
-	check(number(head, 7, 3) == #text, "GET: the size")
-	check(number(head, 10, 5) == fnv(text), "GET: the hash")
-	local parts, pieces, seq = {}, math.ceil(#text / scripts.SendChunk), 0
-	local in_turn = true
-	while seq < pieces do
-		out = {}
-		if sysex(cat(Header, { 9 }, num(seq, 2), { 0xF7 })) ~= St.ok or #out ~= 1 then break end
-		local m = out[1]
-		in_turn = in_turn and m[5] == 0x7E and m[6] == 9 and number(m, 7, 2) == seq and m[#m] == 0xF7
-		parts[#parts + 1] = unpack_(m, 9, #m - 1)
-		seq = seq + 1
-	end
-	check(seq == pieces and in_turn, "READ: every piece, in turn")
-	check(table.concat(parts) == text, "READ: the performance")
-	out = {}
-	check(sysex(cat(Header, { 9 }, num(pieces, 2), { 0xF7 })) == St.no_transfer and #out == 1
-	      and out[1][5] == 0x7F and out[1][6] == 9 and out[1][7] == St.no_transfer, "READ past the end: refused")
-	check(sysex(cat(Header, { 8, 1, 0xF7 })) == St.bad_message, "GET of something else: refused")
-	check(sysex(cat(Header, { 9, 0, 0xF7 })) == St.bad_message, "READ cut short: refused")
-	out = {}
-	check(sysex(cat(Header, { 0x7E, 9, 0, 0, 1, 2, 0xF7 })) == nil and #out == 0, "an answer echoed: ignored")
-	performance.apply_table(cp.performance)
-	check(sysex(cat(Header, { 8, 0, 0xF7 })) == St.busy, "GET while a performance loads: busy")
-	check(settle(), "loaded")
-	scripts.sysex_enabled = false
-	check(sysex(cat(Header, { 8, 0, 0xF7 })) == St.disabled, "GET with the upload off: refused")
-	scripts.sysex_enabled = true
+  -- GET, then READ each piece
+  local text = performance.export_text()
+  out = {}
+  check(sysex(cat(Header, { 8, 0, 0xF7 })) == St.ok, "GET")
+  local head = out[1]
+  check(#out == 1 and head[5] == 0x7E and head[6] == 8 and #head == 15 and head[15] == 0xF7, "GET: its answer")
+  check(number(head, 7, 3) == #text, "GET: the size")
+  check(number(head, 10, 5) == fnv(text), "GET: the hash")
+  local parts, pieces, seq = {}, math.ceil(#text / scripts.SendChunk), 0
+  local in_turn = true
+  while seq < pieces do
+    out = {}
+    if sysex(cat(Header, { 9 }, num(seq, 2), { 0xF7 })) ~= St.ok or #out ~= 1 then break end
+    local m = out[1]
+    in_turn = in_turn and m[5] == 0x7E and m[6] == 9 and number(m, 7, 2) == seq and m[#m] == 0xF7
+    parts[#parts + 1] = unpack_(m, 9, #m - 1)
+    seq = seq + 1
+  end
+  check(seq == pieces and in_turn, "READ: every piece, in turn")
+  check(table.concat(parts) == text, "READ: the performance")
+  out = {}
+  check(sysex(cat(Header, { 9 }, num(pieces, 2), { 0xF7 })) == St.no_transfer and #out == 1
+        and out[1][5] == 0x7F and out[1][6] == 9 and out[1][7] == St.no_transfer, "READ past the end: refused")
+  check(sysex(cat(Header, { 8, 1, 0xF7 })) == St.bad_message, "GET of something else: refused")
+  check(sysex(cat(Header, { 9, 0, 0xF7 })) == St.bad_message, "READ cut short: refused")
+  out = {}
+  check(sysex(cat(Header, { 0x7E, 9, 0, 0, 1, 2, 0xF7 })) == nil and #out == 0, "an answer echoed: ignored")
+  performance.apply_table(cp.performance)
+  check(sysex(cat(Header, { 8, 0, 0xF7 })) == St.busy, "GET while a performance loads: busy")
+  check(settle(), "loaded")
+  scripts.sysex_enabled = false
+  check(sysex(cat(Header, { 8, 0, 0xF7 })) == St.disabled, "GET with the upload off: refused")
+  scripts.sysex_enabled = true
 
-	-- a script sent to the library: loaded, kept there only; deleted
-	check(send_script("tneed_e", source("tneed_e"), 3) == St.ok, "to the library: sent")
-	check(scripts.is_loaded("tneed_e") and exists(library("tneed_e")) and not exists(dir("tneed_e"))
-	      and not exists(dir("tneed_e") .. ".bak"), "to the library: loaded, kept there")
-	check(sysex(cat(Header, { 4, 1 }, bytes_of("tneed_e"), { 0xF7 })) == St.ok
-	      and not scripts.is_loaded("tneed_e") and not exists(library("tneed_e")), "to the library: deleted")
+  -- a script sent to the library: loaded, kept there only; deleted
+  check(send_script("tneed_e", source("tneed_e"), 3) == St.ok, "to the library: sent")
+  check(scripts.is_loaded("tneed_e") and exists(library("tneed_e")) and not exists(dir("tneed_e"))
+        and not exists(dir("tneed_e") .. ".bak"), "to the library: loaded, kept there")
+  check(sysex(cat(Header, { 4, 1 }, bytes_of("tneed_e"), { 0xF7 })) == St.ok
+        and not scripts.is_loaded("tneed_e") and not exists(library("tneed_e")), "to the library: deleted")
 
-	-- the scripts a performance needs
-	for _, name in ipairs({ "tneed_a", "tneed_b", "tneed_c" }) do scripts.store(name, source(name), true) end
-	scripts.store("tneed_bad", "this is not Lua (", true)
-	local root = performance.capture()
-	check(apply(root, "tneed_a", 5) and scripts.is_loaded("tneed_a") and T["tneed_a.loads"] == 1,
-	      "need: loaded from the library")
-	check(T["tneed_a.seen"] == 5, "need: loaded before the performance.load hook")
-	check(performance.load_scripts == "tneed_a" and performance.capture().load_scripts == "tneed_a",
-	      "need: saved with the performance")
-	check(performance.export_text():find('"load_scripts": "tneed_a"', 1, true) ~= nil, "need: exported")
-	check(apply(root, "tneed_a", 6) and T["tneed_a.loads"] == 1 and T["tneed_a.seen"] == 6,
-	      "need: named again, kept (not loaded again)")
-	check(apply(root, "tneed_b  tneed_b") and not scripts.is_loaded("tneed_a") and T["tneed_a.unloads"] == 1
-	      and scripts.is_loaded("tneed_b") and T["tneed_b.loads"] == 1, "need: the next one's, the last one's gone")
-	check(apply(root, "") and not scripts.is_loaded("tneed_b"), "need: none")
+  -- the scripts a performance needs
+  for _, name in ipairs({ "tneed_a", "tneed_b", "tneed_c" }) do scripts.store(name, source(name), true) end
+  scripts.store("tneed_bad", "this is not Lua (", true)
+  local root = performance.capture()
+  check(apply(root, "tneed_a", 5) and scripts.is_loaded("tneed_a") and T["tneed_a.loads"] == 1,
+        "need: loaded from the library")
+  check(T["tneed_a.seen"] == 5, "need: loaded before the performance.load hook")
+  check(performance.load_scripts == "tneed_a" and performance.capture().load_scripts == "tneed_a",
+        "need: saved with the performance")
+  check(performance.export_text():find('"load_scripts": "tneed_a"', 1, true) ~= nil, "need: exported")
+  check(apply(root, "tneed_a", 6) and T["tneed_a.loads"] == 1 and T["tneed_a.seen"] == 6,
+        "need: named again, kept (not loaded again)")
+  check(apply(root, "tneed_b  tneed_b") and not scripts.is_loaded("tneed_a") and T["tneed_a.unloads"] == 1
+        and scripts.is_loaded("tneed_b") and T["tneed_b.loads"] == 1, "need: the next one's, the last one's gone")
+  check(apply(root, "") and not scripts.is_loaded("tneed_b"), "need: none")
 
-	scripts.load("tneed_c", source("tneed_c"), "console")
-	check(apply(root, "tneed_c") and apply(root, "") and scripts.is_loaded("tneed_c"),
-	      "need: one loaded another way stays")
-	scripts.unload("tneed_c")
-	check(apply(root, "tneed_a") and scripts.load("tneed_a", source("tneed_a"), "SysEx")
-	      and apply(root, "") and scripts.is_loaded("tneed_a"), "need: one replaced another way stays")
-	scripts.unload("tneed_a")
+  scripts.load("tneed_c", source("tneed_c"), "console")
+  check(apply(root, "tneed_c") and apply(root, "") and scripts.is_loaded("tneed_c"),
+        "need: one loaded another way stays")
+  scripts.unload("tneed_c")
+  check(apply(root, "tneed_a") and scripts.load("tneed_a", source("tneed_a"), "SysEx")
+        and apply(root, "") and scripts.is_loaded("tneed_a"), "need: one replaced another way stays")
+  scripts.unload("tneed_a")
 
-	local problems = scripts.need("tneed_missing tneed_bad a.b")
-	check(#problems == 3 and problems[1] == "a.b: not a script name"
-	      and problems[2]:find("^tneed_missing: not on the card") ~= nil and problems[3]:find("^tneed_bad: ") ~= nil,
-	      "need: missing, broken, badly named: said")
-	check(not scripts.is_loaded("tneed_bad") and not scripts.is_loaded("tneed_missing"), "need: and not loaded")
-	scripts.errors.tneed_bad = nil
-	check(apply(root, "tneed_missing tneed_b") and scripts.is_loaded("tneed_b"), "need: the others still load")
+  local problems = scripts.need("tneed_missing tneed_bad a.b")
+  check(#problems == 3 and problems[1] == "a.b: not a script name"
+        and problems[2]:find("^tneed_missing: not on the card") ~= nil and problems[3]:find("^tneed_bad: ") ~= nil,
+        "need: missing, broken, badly named: said")
+  check(not scripts.is_loaded("tneed_bad") and not scripts.is_loaded("tneed_missing"), "need: and not loaded")
+  scripts.errors.tneed_bad = nil
+  check(apply(root, "tneed_missing tneed_b") and scripts.is_loaded("tneed_b"), "need: the others still load")
 
-	scripts.store("tneed_d", source("tneed_d"))		-- (lua/scripts, not the library)
-	check(#performance.set_load_scripts("  tneed_d ") == 0 and performance.load_scripts == "tneed_d"
-	      and scripts.is_loaded("tneed_d") and not scripts.is_loaded("tneed_b"), "need: from lua/scripts, set by hand")
-	check(#performance.set_load_scripts("") == 0 and not scripts.is_loaded("tneed_d"), "need: none, set by hand")
+  scripts.store("tneed_d", source("tneed_d"))           -- (lua/scripts, not the library)
+  check(#performance.set_load_scripts("  tneed_d ") == 0 and performance.load_scripts == "tneed_d"
+        and scripts.is_loaded("tneed_d") and not scripts.is_loaded("tneed_b"), "need: from lua/scripts, set by hand")
+  check(#performance.set_load_scripts("") == 0 and not scripts.is_loaded("tneed_d"), "need: none, set by hand")
 
-	-- as it was
-	hooks.off("midi.out", catch)
-	for _, name in ipairs(Names) do
-		if scripts.is_loaded(name) then scripts.unload(name) end
-		scripts.delete(name)
-		scripts.errors[name] = nil
-	end
-	checkpoint.restore(cp)
-	check(settle() and performance.load_scripts == (cp.performance.load_scripts or ""), "as it was")
-	local left = false
-	for _, name in ipairs(Names) do
-		left = left or exists(library(name)) or exists(dir(name)) or scripts.is_loaded(name)
-	end
-	check(not left, "the card as it was")
-	rawset(_G, "TNEED", nil)
+  -- as it was
+  hooks.off("midi.out", catch)
+  for _, name in ipairs(Names) do
+    if scripts.is_loaded(name) then scripts.unload(name) end
+    scripts.delete(name)
+    scripts.errors[name] = nil
+  end
+  checkpoint.restore(cp)
+  check(settle() and performance.load_scripts == (cp.performance.load_scripts or ""), "as it was")
+  local left = false
+  for _, name in ipairs(Names) do
+    left = left or exists(library(name)) or exists(dir(name)) or scripts.is_loaded(name)
+  end
+  check(not left, "the card as it was")
+  rawset(_G, "TNEED", nil)
 
-	log(("%d failed checks"):format(failed))
-	log("hash " .. h:hex())
-	return failed == 0
+  log(("%d failed checks"):format(failed))
+  log("hash " .. h:hex())
+  return failed == 0
 end
 
 return M

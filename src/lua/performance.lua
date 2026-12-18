@@ -19,7 +19,6 @@ local lfs = require "lfs"
 local hooks = require "hooks"
 local datafile = require "datafile"
 
-local N = native
 local fault = require "fault"
 local S = require "synth"
 local M = {}
@@ -39,16 +38,16 @@ M.fade_ms = 20
 -- State
 
 local st = {
-	banks = nil,		-- perf.list_banks(); nil: no performance directory
-	bank = 1,		-- the bank listed in perfs (from 1)
-	actual_bank = 1,	-- the bank of the current performance
-	perfs = { names = {}, files = {}, last = 0 },	-- the bank's performances
-	actual = 1,		-- the current performance (from 1)
-	path = nil,		-- its file, set when selected
-	new_name = "",		-- name for the next "save as new"
-	select_channel = Disabled,	-- program changes on it select performances
-	bank_msb = 0,		-- its bank MSB
-	chosen_bank = 1,	-- the bank chosen with it, or in the menus
+  banks = nil,          -- perf.list_banks(); nil: no performance directory
+  bank = 1,             -- the bank listed in perfs (from 1)
+  actual_bank = 1,      -- the bank of the current performance
+  perfs = { names = {}, files = {}, last = 0 }, -- the bank's performances
+  actual = 1,           -- the current performance (from 1)
+  path = nil,           -- its file, set when selected
+  new_name = "",                -- name for the next "save as new"
+  select_channel = Disabled,    -- program changes on it select performances
+  bank_msb = 0,         -- its bank MSB
+  chosen_bank = 1,      -- the bank chosen with it, or in the menus
 }
 M.state = st
 
@@ -57,12 +56,12 @@ M.state = st
 -- { path, text, done } done in turn (M.write_file). M.Requests: the
 -- kinds, in the order they are done.
 local pending = { write = {} }
-local first = false		-- the bank's first performance after a bank select (M.first)
+local first = false             -- the bank's first performance after a bank select (M.first)
 
-local job = nil			-- the coroutine of the request being done
+local job = nil                 -- the coroutine of the request being done
 
 local function strace(fmt, ...)
-	trace.write("synth", fmt, ...)
+  trace.write("synth", fmt, ...)
 end
 
 
@@ -72,142 +71,142 @@ end
 -- A performance file "000003_.lua" has the name "": it is valid, and is
 -- shown as "Perf000003"
 local function valid(id)
-	return id >= 1 and id <= perf.PerBank and st.perfs.names[id] ~= nil
+  return id >= 1 and id <= perf.PerBank and st.perfs.names[id] ~= nil
 end
 
 local function bank_valid(b)
-	return st.banks ~= nil and b >= 1 and b <= perf.Banks and st.banks.names[b] ~= nil
+  return st.banks ~= nil and b >= 1 and b <= perf.Banks and st.banks.names[b] ~= nil
 end
 
 function M.current()
-	return st.actual
+  return st.actual
 end
 
 function M.last()
-	return st.perfs.last
+  return st.perfs.last
 end
 
 function M.valid(id)
-	return valid(id)
+  return valid(id)
 end
 
 function M.name(id)
-	if st.bank == 1 and id == 1 then return perf.DefaultName end
-	local name = st.perfs.names[id]
-	if name == "" then return ("Perf%06d"):format(id) end
-	return name or ""
+  if st.bank == 1 and id == 1 then return perf.DefaultName end
+  local name = st.perfs.names[id]
+  if name == "" then return ("Perf%06d"):format(id) end
+  return name or ""
 end
 
 function M.bank()
-	return st.bank
+  return st.bank
 end
 
 -- The bank of the performance loaded last (M.bank: the one listed, which
 -- may be another: the menus list a bank before one of its performances is
 -- chosen, with performance.select_to_load)
 function M.loaded_bank()
-	return st.loaded_bank or 1
+  return st.loaded_bank or 1
 end
 
 function M.last_bank()
-	return st.banks and st.banks.last or 0
+  return st.banks and st.banks.last or 0
 end
 
 function M.bank_valid(b)
-	return bank_valid(b)
+  return bank_valid(b)
 end
 
 function M.bank_name(b)
-	return bank_valid(b) and st.banks.names[b] or ""
+  return bank_valid(b) and st.banks.names[b] or ""
 end
 
 -- The number a new performance gets: after the bank's last, or the first
 -- gap if the bank is full to its end; nil if it is full
 local function free_number()
-	if not st.banks then return nil end
-	if st.perfs.last < perf.PerBank then return st.perfs.last + 1 end
-	for i = 1, perf.PerBank do
-		if not st.perfs.files[i] and not (st.bank == 1 and i == 1) then return i end
-	end
+  if not st.banks then return nil end
+  if st.perfs.last < perf.PerBank then return st.perfs.last + 1 end
+  for i = 1, perf.PerBank do
+    if not st.perfs.files[i] and not (st.bank == 1 and i == 1) then return i end
+  end
 end
 
 -- "Perf000005": the default name for a new performance
 function M.new_name()
-	return ("Perf%06d"):format(free_number() or st.perfs.last + 1)
+  return ("Perf%06d"):format(free_number() or st.perfs.last + 1)
 end
 
-local startup = false		-- the start-up performance waits to be applied (M.apply_startup)
-local booted = false		-- the first performance applied (a boot mark)
+local startup = false           -- the start-up performance waits to be applied (M.apply_startup)
+local booted = false            -- the first performance applied (a boot mark)
 
 -- Something is being done or waits to be (the console holds back its
 -- commands meanwhile)
 function M.busy()
-	if job or startup then return true end
-	if #pending.write > 0 then return true end
-	for kind in pairs(pending) do
-		if kind ~= "write" then return true end
-	end
-	return false
+  if job or startup then return true end
+  if #pending.write > 0 then return true end
+  for kind in pairs(pending) do
+    if kind ~= "write" then return true end
+  end
+  return false
 end
 
 ---------------------------------------------------------------------------
 -- Requests
 
 local function request_select(id)
-	strace("perf_set id=%u", id)
-	pending.select = id
+  strace("perf_set id=%u", id)
+  pending.select = id
 end
 
 local function request_bank(id)
-	strace("perf_bank_set id=%u", id)
-	pending.bank = id
+  strace("perf_bank_set id=%u", id)
+  pending.bank = id
 end
 
 function M.select(id)
-	request_select(id)
+  request_select(id)
 end
 
 function M.bank_select(b)
-	request_bank(b)
+  request_bank(b)
 end
 
 -- Load the bank's first performance after the next bank select (if one
 -- is asked for: else nothing)
 function M.first()
-	first = pending.bank ~= nil
+  first = pending.bank ~= nil
 end
 
 -- Saves the performance: to its file, or as the default performance
 function M.save_as(default)
-	if not st.banks then return false end
-	pending.save = default and true or false
-	return true
+  if not st.banks then return false end
+  pending.save = default and true or false
+  return true
 end
 
 -- Saves the performance as a new file of the bank, named name
 function M.save_new(name)
-	strace("perf_name name=%s", name)
-	-- trailing spaces off (all spaces: "")
-	st.new_name = name:match("^(.-) *$")
-	-- a failed request cancels a waiting one
-	pending.save_new = free_number() and true or nil
-	return pending.save_new ~= nil
+  strace("perf_name name=%s", name)
+  -- trailing spaces off (all spaces: "")
+  st.new_name = name:match("^(.-) *$")
+  -- a failed request cancels a waiting one
+  pending.save_new = free_number() and true or nil
+  return pending.save_new ~= nil
 end
 
 function M.delete(id)
-	strace("perf_delete id=%u", id)
-	if valid(id) and st.banks then
-		pending.delete = id
-		return true
-	end
-	return false
+  strace("perf_delete id=%u", id)
+  if valid(id) and st.banks then
+    pending.delete = id
+    return true
+  end
+  return false
 end
 
 -- The performance select channel (performance.select_channel): MIDI's
 -- program changes on it select performances, and its bank select chooses
 -- the bank (MIDI data, from 0: bank MSB * 128 + LSB + 1, program + 1)
 function M.select_channel()
-	return st.select_channel
+  return st.select_channel
 end
 
 local clamp = require("util").clamp
@@ -215,35 +214,35 @@ local clamp = require("util").clamp
 -- Chooses a performance bank (from 1), as MIDI or the menus do: the
 -- bank is listed (and its first performance loaded, after M.first())
 function M.choose_bank(b)
-	strace("bank_perf bank=%u", b)
-	if bank_valid(b) then
-		st.chosen_bank = b
-		request_bank(b)
-		S.parameter_changed()
-	end
+  strace("bank_perf bank=%u", b)
+  if bank_valid(b) then
+    st.chosen_bank = b
+    request_bank(b)
+    S.parameter_changed()
+  end
 end
 
 -- The bank last chosen
 function M.chosen_bank()
-	return st.chosen_bank
+  return st.chosen_bank
 end
 
 function M.bank_msb(v)
-	strace("bank_msb_perf msb=%u", v)
-	st.bank_msb = clamp(v, 0, 127)
+  strace("bank_msb_perf msb=%u", v)
+  st.bank_msb = clamp(v, 0, 127)
 end
 
 function M.bank_lsb(v)
-	strace("bank_lsb_perf lsb=%u", v)
-	M.choose_bank(st.bank_msb * 128 + clamp(v, 0, 127) + 1)
+  strace("bank_lsb_perf lsb=%u", v)
+  M.choose_bank(st.bank_msb * 128 + clamp(v, 0, 127) + 1)
 end
 
 function M.program(pgm)
-	strace("program_perf pgm=%u", pgm)
-	if st.select_channel ~= Disabled then
-		if valid(pgm + 1) then request_select(pgm + 1) end
-		S.parameter_changed()
-	end
+  strace("program_perf pgm=%u", pgm)
+  if st.select_channel ~= Disabled then
+    if valid(pgm + 1) then request_select(pgm + 1) end
+    S.parameter_changed()
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -256,17 +255,17 @@ local yield = coroutine.yield
 -- bank listed now (a later bank change does not move it: Save then writes
 -- to this file)
 local function set_performance(id)
-	st.actual = id
-	st.path = perf.performance_path(st.banks, st.perfs, st.bank, id)
+  st.actual = id
+  st.path = perf.performance_path(st.banks, st.perfs, st.bank, id)
 end
 
 -- Selects a bank: only a valid bank is listed
 local function set_bank(b)
-	if bank_valid(b) then
-		st.bank, st.actual_bank = b, b
-		st.perfs = perf.list_performances(st.banks, b)
-		yield("list bank")
-	end
+  if bank_valid(b) then
+    st.bank, st.actual_bank = b, b
+    st.perfs = perf.list_performances(st.banks, b)
+    yield("list bank")
+  end
 end
 
 -- Before a performance is applied. Its TGs change over several main-loop
@@ -276,21 +275,21 @@ end
 -- way the controllers come to rest: a wheel left up does not carry its
 -- modulation into the new performance.
 local function quiet()
-	local midi = require "midi"	-- (midi.lua requires this module)
-	local ms = M.fade_ms
-	if ms > 0 then
-		N.md_fade(0, ms)
-		-- if the audio is not running, the fade does not move: not for ever
-		local now = require("sched").now
-		local limit = now() + (2 * ms + 50) * 1000
-		while N.md_fade(-1, 0) > 0 and now() < limit do
-			yield("fade out")
-		end
-		midi.panic()
-		N.md_fx_clear()
-	else
-		for t = 1, N.md_tg_count() do midi.reset_controllers(t) end
-	end
+  local midi = require "midi"   -- (midi.lua requires this module)
+  local ms = M.fade_ms
+  if ms > 0 then
+    native.md_fade(0, ms)
+    -- if the audio is not running, the fade does not move: not for ever
+    local now = require("sched").now
+    local limit = now() + (2 * ms + 50) * 1000
+    while native.md_fade(-1, 0) > 0 and now() < limit do
+      yield("fade out")
+    end
+    midi.panic()
+    native.md_fx_clear()
+  else
+    for t = 1, native.md_tg_count() do midi.reset_controllers(t) end
+  end
 end
 
 -- The performance's own sections, past its TGs, in the order they are
@@ -299,37 +298,37 @@ end
 -- form: perf.Tables or perf.extra_schema, or the performance.load and
 -- performance.save hooks).
 M.Sections = {
-	{ "effects",		-- the settings', with the performance's own values
-	  apply = function(v)
-		for _, name in ipairs(require("fx").apply(v)) do
-			fault.warn("performance", ("effects.%s: not an effect parameter, or not a value of it: ignored"):format(name))
-		end
-	  end,
-	  gather = function() return require("fx").overrides() end },
-	{ "midi_thru",		-- MIDI thru route 1: the performance's, else the settings'
-	  apply = function(thru)
-		local midi = require "midi"
-		if thru.from ~= "" and thru.to ~= "" then
-			midi.set_thru(1, thru.from, thru.to)
-		else
-			midi.set_thru(1, midi.thru_settings[1][1], midi.thru_settings[1][2])
-		end
-	  end,
-	  gather = function()		-- (if not as the settings have it)
-		local midi = require "midi"
-		local thru, set = midi.thru[1], midi.thru_settings[1]
-		if thru[1] ~= set[1] or thru[2] ~= set[2] then return { from = thru[1], to = thru[2] } end
-		return { from = "", to = "" }
-	  end },
-	{ "tempo",		-- the performance's tempo, else the settings'
-	  apply = function(v) require("tempo").apply(v) end,
-	  gather = function() return require("tempo").saved() end },
-	{ "mod",		-- its modulation (none if it has none)
-	  apply = function(v) require("modmatrix").set(v) end,
-	  gather = function() return require("modmatrix").get() end },
-	{ "load_scripts",	-- the scripts it needs: loaded before it is
-	  apply = function() end,	-- applied (need_scripts), so they see it
-	  gather = function() return M.load_scripts end },
+  { "effects",          -- the settings', with the performance's own values
+    apply = function(v)
+    for _, name in ipairs(require("fx").apply(v)) do
+      fault.warn("performance", ("effects.%s: not an effect parameter, or not a value of it: ignored"):format(name))
+    end
+    end,
+    gather = function() return require("fx").overrides() end },
+  { "midi_thru",                -- MIDI thru route 1: the performance's, else the settings'
+    apply = function(thru)
+    local midi = require "midi"
+    if thru.from ~= "" and thru.to ~= "" then
+      midi.set_thru(1, thru.from, thru.to)
+    else
+      midi.set_thru(1, midi.thru_settings[1][1], midi.thru_settings[1][2])
+    end
+    end,
+    gather = function()         -- (if not as the settings have it)
+    local midi = require "midi"
+    local thru, set = midi.thru[1], midi.thru_settings[1]
+    if thru[1] ~= set[1] or thru[2] ~= set[2] then return { from = thru[1], to = thru[2] } end
+    return { from = "", to = "" }
+    end },
+  { "tempo",            -- the performance's tempo, else the settings'
+    apply = function(v) require("tempo").apply(v) end,
+    gather = function() return require("tempo").saved() end },
+  { "mod",              -- its modulation (none if it has none)
+    apply = function(v) require("modmatrix").set(v) end,
+    gather = function() return require("modmatrix").get() end },
+  { "load_scripts",     -- the scripts it needs: loaded before it is
+    apply = function() end,     -- applied (need_scripts), so they see it
+    gather = function() return M.load_scripts end },
 }
 
 -- The scripts the current performance needs (its load_scripts)
@@ -343,133 +342,133 @@ local last_load = nil
 -- performance.load hook, so that they see its data (its scripts table),
 -- and unloads those the one before needed and this one does not
 local function need_scripts(p, root)
-	last_load = { p, root }
-	M.load_scripts = p.load_scripts or ""
-	for _, problem in ipairs(require("scripts").need(M.load_scripts)) do
-		fault.warn("performance", "load_scripts: " .. problem)
-	end
+  last_load = { p, root }
+  M.load_scripts = p.load_scripts or ""
+  for _, problem in ipairs(require("scripts").need(M.load_scripts)) do
+    fault.warn("performance", "load_scripts: " .. problem)
+  end
 end
 
 -- Sets the scripts the current performance needs (saved with it), and
 -- loads them as a performance's would be; returns what went wrong
 function M.set_load_scripts(names)
-	local t = {}
-	for name in tostring(names or ""):gmatch("%S+") do t[#t + 1] = name end
-	M.load_scripts = table.concat(t, " ")
-	return require("scripts").need(M.load_scripts)
+  local t = {}
+  for name in tostring(names or ""):gmatch("%S+") do t[#t + 1] = name end
+  M.load_scripts = table.concat(t, " ")
+  return require("scripts").need(M.load_scripts)
 end
 
 -- After a System Reset (scripts.reset): the scripts the performance needs
 -- loaded again, then the performance.load hook run as when it was loaded,
 -- so the scripts are as they were then (as at boot)
 function M.scripts_again()
-	for _, problem in ipairs(require("scripts").need(M.load_scripts)) do
-		fault.warn("performance", "load_scripts: " .. problem)
-	end
-	if last_load then hooks.run("performance.load", last_load[1], last_load[2]) end
+  for _, problem in ipairs(require("scripts").need(M.load_scripts)) do
+    fault.warn("performance", "load_scripts: " .. problem)
+  end
+  if last_load then hooks.run("performance.load", last_load[1], last_load[2]) end
 end
 
 -- A TG's settings (perf.parse's form) into the synthesizer
 local function apply_tg(t, tg)
-	for _, b in ipairs(S.Bindings) do
-		local n = #b
-		if n == 1 then
-			b.set(t, perf.lookup(tg, b[1]))
-		else
-			local values = {}
-			for i = 1, n do values[i] = perf.lookup(tg, b[i]) end
-			b.set(t, unpack(values, 1, n))
-		end
-	end
+  for _, b in ipairs(S.Bindings) do
+    local n = #b
+    if n == 1 then
+      b.set(t, perf.lookup(tg, b[1]))
+    else
+      local values = {}
+      for i = 1, n do values[i] = perf.lookup(tg, b[i]) end
+      b.set(t, unpack(values, 1, n))
+    end
+  end
 end
 
 -- A TG's settings from the synthesizer, in perf.parse's form
 local function gather_tg(t)
-	local s = S.tg_state(t)
-	local tg = {}
-	for _, b in ipairs(S.Bindings) do
-		local values = { b.get(t, s) }
-		for i, path in ipairs(b) do perf.put(tg, path, values[i]) end
-	end
-	return tg
+  local s = S.tg_state(t)
+  local tg = {}
+  for _, b in ipairs(S.Bindings) do
+    local values = { b.get(t, s) }
+    for i, path in ipairs(b) do perf.put(tg, path, values[i]) end
+  end
+  return tg
 end
 
 -- Applies a performance (perf.parse's form), one TG per step
 local function apply(p)
-	quiet()
-	for t = 1, N.md_tg_max() do
-		apply_tg(t, p.tg[t])
-		yield("apply TG")
-	end
+  quiet()
+  for t = 1, native.md_tg_max() do
+    apply_tg(t, p.tg[t])
+    yield("apply TG")
+  end
 
-	for _, section in ipairs(M.Sections) do section.apply(p[section[1]]) end
-	if M.fade_ms > 0 then N.md_fade(1, M.fade_ms) end
-	S.display_changed()
-	if not booted then
-		booted = true
-		N.md_boot_mark("performance applied")
-	end
-	hooks.run("performance.applied", p)
+  for _, section in ipairs(M.Sections) do section.apply(p[section[1]]) end
+  if M.fade_ms > 0 then native.md_fade(1, M.fade_ms) end
+  S.display_changed()
+  if not booted then
+    booted = true
+    native.md_boot_mark("performance applied")
+  end
+  hooks.run("performance.applied", p)
 end
 
 -- A file's contents, M.ReadChunk bytes per step; nil if it cannot be read
 local function read_file(path)
-	local f = io.open(path, "rb")
-	if not f and datafile.recover(path, true) then f = io.open(path, "rb") end
-	if not f then return nil end
-	local parts = {}
-	while true do
-		local chunk = f:read(M.ReadChunk)
-		if not chunk then break end
-		parts[#parts + 1] = chunk
-		yield("read chunk")
-	end
-	f:close()
-	return table.concat(parts)
+  local f = io.open(path, "rb")
+  if not f and datafile.recover(path, true) then f = io.open(path, "rb") end
+  if not f then return nil end
+  local parts = {}
+  while true do
+    local chunk = f:read(M.ReadChunk)
+    if not chunk then break end
+    parts[#parts + 1] = chunk
+    yield("read chunk")
+  end
+  f:close()
+  return table.concat(parts)
 end
 
 -- perf.load, in steps. Values that are not valid are logged (their
 -- defaults are used).
 local function load_file(path)
-	local text = read_file(path)
-	if not text then return nil, "cannot be read" end
-	local root, err = perf.run(text, path)
-	yield("run")
-	if not root then return nil, err end
-	local p, has_channels, warnings = perf.parse(root, N.md_tg_max(),
-						     function() yield("parse TG") end)
-	if #warnings > 0 then
-		fault.warn(path:match("[^/]*$"), ("%s: not valid, the default used")
-			:format(table.concat(warnings, ", ")))
-	end
-	need_scripts(p, root)
-	yield("scripts")
-	hooks.run("performance.load", p, root)
-	yield("settings")
-	return p, has_channels
+  local text = read_file(path)
+  if not text then return nil, "cannot be read" end
+  local root, err = perf.run(text, path)
+  yield("run")
+  if not root then return nil, err end
+  local p, has_channels, warnings = perf.parse(root, native.md_tg_max(),
+                 function() yield("parse TG") end)
+  if #warnings > 0 then
+    fault.warn(path:match("[^/]*$"), ("%s: not valid, the default used")
+      :format(table.concat(warnings, ", ")))
+  end
+  need_scripts(p, root)
+  yield("scripts")
+  hooks.run("performance.load", p, root)
+  yield("settings")
+  return p, has_channels
 end
 
 -- If no active TG has a MIDI channel, TG 1 goes to omni
 local function ensure_playable()
-	for t = 1, N.md_tg_count() do
-		if S.channel(t) ~= Disabled then return end
-	end
-	S.set(1, "channel", Omni)
+  for t = 1, native.md_tg_count() do
+    if S.channel(t) ~= Disabled then return end
+  end
+  S.set(1, "channel", Omni)
 end
 
 -- Loads a performance file and applies it to the TGs. A file that
 -- cannot be read or parsed is not applied (the settings stay as they
 -- were) and is logged.
 local function load_current()
-	st.loaded_bank = st.bank
-	local p, err = load_file(st.path)
-	if p then
-		apply(p)
-	else
-		fault.warn(tostring(st.path):match("[^/]*$"), err)
-	end
-	ensure_playable()
-	return p ~= nil
+  st.loaded_bank = st.bank
+  local p, err = load_file(st.path)
+  if p then
+    apply(p)
+  else
+    fault.warn(tostring(st.path):match("[^/]*$"), err)
+  end
+  ensure_playable()
+  return p ~= nil
 end
 
 -- Writes text to path, M.WriteChunk bytes per step
@@ -477,22 +476,22 @@ end
 -- the old file in one pass: a reset (or a Lua failure) part way through
 -- leaves the old file whole, not cut short
 local function write_file(path, text)
-	local tmp = path .. ".tmp"
-	local f = io.open(tmp, "wb")
-	if not f then return false end
-	yield("open")
-	local ok = true
-	for i = 1, #text, M.WriteChunk do
-		if not f:write(text:sub(i, i + M.WriteChunk - 1)) then ok = false break end
-		yield("write chunk")
-	end
-	ok = f:close() and ok
-	if ok then
-		ok = datafile.replace(tmp, path) and true or false	-- (removes tmp if it fails)
-	end
-	if not ok then os.remove(tmp) end
-	yield("close")
-	return ok
+  local tmp = path .. ".tmp"
+  local f = io.open(tmp, "wb")
+  if not f then return false end
+  yield("open")
+  local ok = true
+  for i = 1, #text, M.WriteChunk do
+    if not f:write(text:sub(i, i + M.WriteChunk - 1)) then ok = false break end
+    yield("write chunk")
+  end
+  ok = f:close() and ok
+  if ok then
+    ok = datafile.replace(tmp, path) and true or false  -- (removes tmp if it fails)
+  end
+  if not ok then os.remove(tmp) end
+  yield("close")
+  return ok
 end
 
 
@@ -500,16 +499,16 @@ end
 -- the scripts' additions (hooks: performance.save). step, if given, is
 -- called after each TG (to yield).
 local function gather(step)
-	require("modmatrix").settle()	-- (the settings, not the modulated values)
-	local p = { tg = {} }
-	for t = 1, N.md_tg_count() do
-		p.tg[t] = gather_tg(t)
-		if step then step() end
-	end
-	for _, section in ipairs(M.Sections) do p[section[1]] = section.gather() end
-	local extra = {}
-	hooks.run("performance.save", p, extra)
-	return p, extra
+  require("modmatrix").settle() -- (the settings, not the modulated values)
+  local p = { tg = {} }
+  for t = 1, native.md_tg_count() do
+    p.tg[t] = gather_tg(t)
+    if step then step() end
+  end
+  for _, section in ipairs(M.Sections) do p[section[1]] = section.gather() end
+  local extra = {}
+  hooks.run("performance.save", p, extra)
+  return p, extra
 end
 
 -- The synthesizer's settings now, as a performance file's table (what
@@ -517,36 +516,36 @@ end
 -- table for each TG would hold up the main loop): to keep, change,
 -- serialize or apply
 function M.capture()
-	local p, extra = gather()
-	local root = assert(perf.run(perf.serialize(p, N.md_tg_count(), extra, nil, true)))
-	return root
+  local p, extra = gather()
+  local root = assert(perf.run(perf.serialize(p, native.md_tg_count(), extra, nil, true)))
+  return root
 end
 
 -- Writes text to path a sector per main-loop pass, as saving a
 -- performance does (a card write can take a long time: one at once could
 -- hold up MIDI, or the watchdog). done(ok), if given, is called after.
 function M.write_file(path, text, done)
-	local w = pending.write
-	w[#w + 1] = { path, text, done }
+  local w = pending.write
+  w[#w + 1] = { path, text, done }
 end
 
 -- The performance, or TG tg, as the patch editor's JSON (perfjson.lua),
 -- each voice a voice table: the text
 function M.export_text(tg)
-	local perfjson = require "perfjson"
-	local p, extra = gather()
-	if tg then return perfjson.text("tg", perfjson.tg(p.tg[tg])) end
-	return perfjson.text("performance", perfjson.performance(p, extra, N.md_tg_count(), M.name(st.actual)))
+  local perfjson = require "perfjson"
+  local p, extra = gather()
+  if tg then return perfjson.text("tg", perfjson.tg(p.tg[tg])) end
+  return perfjson.text("performance", perfjson.performance(p, extra, native.md_tg_count(), M.name(st.actual)))
 end
 
 -- Writes M.export_text(tg) to path (as M.write_file)
 function M.export(path, tg, done)
-	M.write_file(path, M.export_text(tg), done)
+  M.write_file(path, M.export_text(tg), done)
 end
 
 -- A name as part of a file name: no characters FAT forbids
 local function safe_name(name)
-	return (tostring(name):gsub('[%c\\/:*?"<>|]', "_"))
+  return (tostring(name):gsub('[%c\\/:*?"<>|]', "_"))
 end
 
 -- The folder the Save menu's Export writes to
@@ -555,199 +554,199 @@ M.ExportDir = "SD:/export"
 -- Exports the performance to M.ExportDir, as its name .json (the menu's
 -- Export). Returns the file's path; done(ok) is called once written.
 function M.export_current(done)
-	if not lfs.attributes(M.ExportDir) then lfs.mkdir(M.ExportDir) end
-	local name = safe_name(M.name(st.actual))
-	local path = ("%s/%s.json"):format(M.ExportDir, name ~= "" and name or "performance")
-	M.export(path, nil, done)
-	return path
+  if not lfs.attributes(M.ExportDir) then lfs.mkdir(M.ExportDir) end
+  local name = safe_name(M.name(st.actual))
+  local path = ("%s/%s.json"):format(M.ExportDir, name ~= "" and name or "performance")
+  M.export(path, nil, done)
+  return path
 end
 
 -- Puts a TG file (the editor's JSON: perfjson.lua) into TG t, as loading
 -- a performance would (M.apply_table, with the rest as it is). Returns
 -- true, or nil and why it was not.
 function M.load_tg(t, path)
-	if not (t >= 1 and t <= N.md_tg_count()) then return nil, "no TG " .. tostring(t) end
-	local text, err = require("datafile").read(path)
-	if not text then return nil, err end
-	local tg
-	tg, err = require("perfjson").read(text, "tg")
-	if not tg then return nil, err end
-	local root = M.capture()
-	root.tg[t] = tg
-	return M.apply_table(root)
+  if not (t >= 1 and t <= native.md_tg_count()) then return nil, "no TG " .. tostring(t) end
+  local text, err = require("datafile").read(path)
+  if not text then return nil, err end
+  local tg
+  tg, err = require("perfjson").read(text, "tg")
+  if not tg then return nil, err end
+  local root = M.capture()
+  root.tg[t] = tg
+  return M.apply_table(root)
 end
 
 -- Applies a performance file's table (M.capture's, or one a script made),
 -- as loading a file does (the next main-loop passes), without changing
 -- the current performance's file. Returns false if it is not a table.
 function M.apply_table(root)
-	if type(root) ~= "table" then return false end
-	pending.apply = root
-	return true
+  if type(root) ~= "table" then return false end
+  pending.apply = root
+  return true
 end
 
 -- The synthesizer's settings into the performance's file
 local function do_save(default)
-	local tg_count = N.md_tg_count()
-	local p, extra = gather(function() yield("gather TG") end)
-	local path = st.path
-	if default then			-- SD:/performance.lua, selected if bank 1 is listed
-		set_bank(1)
-		if st.bank == 1 then set_performance(1) end
-		path = perf.DefaultFile
-	end
-	if not path then return false end
-	local text
-	if path:lower():match("%.json$") then	-- (a file of the editor's: kept so)
-		local perfjson = require "perfjson"
-		text = perfjson.text("performance", perfjson.performance(p, extra, tg_count, M.name(st.actual)))
-	else
-		text = perf.serialize(p, tg_count, extra, function() yield("serialize TG") end)
-	end
-	yield("serialize")
-	return write_file(path, text)
+  local tg_count = native.md_tg_count()
+  local p, extra = gather(function() yield("gather TG") end)
+  local path = st.path
+  if default then                       -- SD:/performance.lua, selected if bank 1 is listed
+    set_bank(1)
+    if st.bank == 1 then set_performance(1) end
+    path = perf.DefaultFile
+  end
+  if not path then return false end
+  local text
+  if path:lower():match("%.json$") then -- (a file of the editor's: kept so)
+    local perfjson = require "perfjson"
+    text = perfjson.text("performance", perfjson.performance(p, extra, tg_count, M.name(st.actual)))
+  else
+    text = perf.serialize(p, tg_count, extra, function() yield("serialize TG") end)
+  end
+  yield("serialize")
+  return write_file(path, text)
 end
 
 -- A new file for the performance, then a save to it (asked for: done after
 -- the requests already waiting)
 local function do_save_new()
-	if not st.banks then return false end
-	local id = free_number()
-	if not id then return false end
+  if not st.banks then return false end
+  local id = free_number()
+  if not id then return false end
 
-	local name = safe_name(st.new_name)
-	st.new_name = ""
-	local index = ("%06d"):format(id)
-	name = name == "" and "Perf" .. index or name
-	local file = index .. "_" .. name .. perf.Extension
-	st.perfs.names[id], st.perfs.files[id] = name, file	-- as listing the bank would give it
-	local path = perf.bank_dir(st.banks, st.bank) .. "/" .. file
+  local name = safe_name(st.new_name)
+  st.new_name = ""
+  local index = ("%06d"):format(id)
+  name = name == "" and "Perf" .. index or name
+  local file = index .. "_" .. name .. perf.Extension
+  st.perfs.names[id], st.perfs.files[id] = name, file   -- as listing the bank would give it
+  local path = perf.bank_dir(st.banks, st.bank) .. "/" .. file
 
-	local f = io.open(path, "wb")
-	if not f then
-		st.perfs.names[id], st.perfs.files[id] = nil, nil
-		return false
-	end
-	f:close()
-	yield("create file")
+  local f = io.open(path, "wb")
+  if not f then
+    st.perfs.names[id], st.perfs.files[id] = nil, nil
+    return false
+  end
+  f:close()
+  yield("create file")
 
-	st.perfs.last = math.max(st.perfs.last, id)
-	st.actual = id
-	st.path = path
-	pending.save = false		-- (to its file)
-	return true
+  st.perfs.last = math.max(st.perfs.last, id)
+  st.actual = id
+  st.path = path
+  pending.save = false          -- (to its file)
+  return true
 end
 
 -- Deletes a performance's file; if it was the current one, the bank's first
 -- performance is loaded
 local function do_delete(id)
-	if not st.banks then return false end
-	if st.bank == 1 and id == 1 then return false end	-- the default
-	local path = perf.performance_path(st.banks, st.perfs, st.bank, id)
-	if not lfs.attributes(path) then return false end
-	if not os.remove(path) then return false end
-	os.remove(path .. datafile.Old)		-- (never put back: datafile.recover)
-	yield("remove file")
+  if not st.banks then return false end
+  if st.bank == 1 and id == 1 then return false end     -- the default
+  local path = perf.performance_path(st.banks, st.perfs, st.bank, id)
+  if not lfs.attributes(path) then return false end
+  if not os.remove(path) then return false end
+  os.remove(path .. datafile.Old)               -- (never put back: datafile.recover)
+  yield("remove file")
 
-	local current = path == st.path
-	if current then set_performance(1) end
-	st.perfs.names[id], st.perfs.files[id] = nil, nil
-	if id == st.perfs.last then
-		-- the one before it that is there
-		local last = 0
-		for i = id - 1, 1, -1 do
-			if valid(i) then last = i break end
-		end
-		st.perfs.last = last
-	end
-	if not current then return true end		-- (the one playing stays, edits and all)
-	return load_current()
+  local current = path == st.path
+  if current then set_performance(1) end
+  st.perfs.names[id], st.perfs.files[id] = nil, nil
+  if id == st.perfs.last then
+    -- the one before it that is there
+    local last = 0
+    for i = id - 1, 1, -1 do
+      if valid(i) then last = i break end
+    end
+    st.perfs.last = last
+  end
+  if not current then return true end           -- (the one playing stays, edits and all)
+  return load_current()
 end
 
 -- (first is used up either way: a performance asked for meanwhile is
 -- loaded instead of the first; left set, it was a request that never
 -- ended, and held the menus and the console)
 local function do_bank(id)
-	local wanted = first
-	first = false
-	if not bank_valid(id) then
-		print(("performance: no bank %d"):format(id))
-		return
-	end
-	set_bank(id)
-	if pending.select == nil and wanted then
-		local p = 1
-		for i = 1, perf.PerBank do
-			if valid(i) then p = i break end
-		end
-		request_select(p)
-	elseif not wanted then
-		S.parameter_changed()		-- (listed, not loaded: the menus show it)
-	end
+  local wanted = first
+  first = false
+  if not bank_valid(id) then
+    print(("performance: no bank %d"):format(id))
+    return
+  end
+  set_bank(id)
+  if pending.select == nil and wanted then
+    local p = 1
+    for i = 1, perf.PerBank do
+      if valid(i) then p = i break end
+    end
+    request_select(p)
+  elseif not wanted then
+    S.parameter_changed()               -- (listed, not loaded: the menus show it)
+  end
 end
 
 -- A file that does not load leaves the one loaded before as the current
 -- one (Save writes there, not over the file that failed)
-local function do_select(id)	-- (a select asked meanwhile is done after)
-	if type(id) ~= "number" or not valid(id) then
-		fault.warn("performance", ("no performance %s in this bank"):format(tostring(id)))
-		return
-	end
-	local actual, path, loaded_bank = st.actual, st.path, st.loaded_bank
-	set_performance(id)
-	if not load_current() then
-		st.actual, st.path, st.loaded_bank = actual, path, loaded_bank
-	end
+local function do_select(id)    -- (a select asked meanwhile is done after)
+  if type(id) ~= "number" or not valid(id) then
+    fault.warn("performance", ("no performance %s in this bank"):format(tostring(id)))
+    return
+  end
+  local actual, path, loaded_bank = st.actual, st.path, st.loaded_bank
+  set_performance(id)
+  if not load_current() then
+    st.actual, st.path, st.loaded_bank = actual, path, loaded_bank
+  end
 end
 
 local function do_write(w)
-	local ok = write_file(w[1], w[2])
-	if not ok then fault.warn(w[1]:match("[^/]*$"), "cannot be written") end
-	if w[3] then w[3](ok) end
+  local ok = write_file(w[1], w[2])
+  if not ok then fault.warn(w[1]:match("[^/]*$"), "cannot be written") end
+  if w[3] then w[3](ok) end
 end
 
 local function do_apply(root)
-	local p, _, warnings = perf.parse(root, N.md_tg_max(), function() yield("parse TG") end)
-	if #warnings > 0 then
-		fault.warn("performance", ("%s: not valid, the default used")
-			:format(table.concat(warnings, ", ")))
-	end
-	need_scripts(p, root)
-	yield("scripts")
-	hooks.run("performance.load", p, root)
-	apply(p)
-	ensure_playable()
+  local p, _, warnings = perf.parse(root, native.md_tg_max(), function() yield("parse TG") end)
+  if #warnings > 0 then
+    fault.warn("performance", ("%s: not valid, the default used")
+      :format(table.concat(warnings, ", ")))
+  end
+  need_scripts(p, root)
+  yield("scripts")
+  hooks.run("performance.load", p, root)
+  apply(p)
+  ensure_playable()
 end
 
 -- The kinds of request, in the order they are done: { kind, fn(argument) }
 -- (a bank select before a performance select: the performance is then
 -- the new bank's)
 M.Requests = {
-	{ "write", do_write },
-	{ "apply", do_apply },
-	{ "save", do_save },		-- (true: as the default performance)
-	{ "save_new", do_save_new },
-	{ "bank", do_bank },
-	{ "select", do_select },
-	{ "delete", do_delete },
+  { "write", do_write },
+  { "apply", do_apply },
+  { "save", do_save },          -- (true: as the default performance)
+  { "save_new", do_save_new },
+  { "bank", do_bank },
+  { "select", do_select },
+  { "delete", do_delete },
 }
 
 -- The next request: the start-up performance, then by M.Requests
 local function next_job()
-	if startup then
-		startup = false
-		return load_current
-	end
-	for _, r in ipairs(M.Requests) do
-		local kind, fn = r[1], r[2]
-		local arg = pending[kind]
-		if kind == "write" then
-			arg = #arg > 0 and table.remove(arg, 1) or nil
-		else
-			pending[kind] = nil
-		end
-		if arg ~= nil then return function() return fn(arg) end end
-	end
+  if startup then
+    startup = false
+    return load_current
+  end
+  for _, r in ipairs(M.Requests) do
+    local kind, fn = r[1], r[2]
+    local arg = pending[kind]
+    if kind == "write" then
+      arg = #arg > 0 and table.remove(arg, 1) or nil
+    else
+      pending[kind] = nil
+    end
+    if arg ~= nil then return function() return fn(arg) end end
+  end
 end
 
 -- The longest time of each kind of step, in microseconds ("perf stats")
@@ -756,22 +755,22 @@ M.step_us = {}
 -- From main.tick(): one step of the current request, or the start of the
 -- next one
 function M.tick()
-	if not job then
-		local fn = next_job()
-		if not fn then return end
-		job = coroutine.create(fn)
-	end
-	local t0 = N.md_clock_us()
-	local ok, step = coroutine.resume(job)
-	if not ok then
-		job = nil
-		N.md_fade(1, M.fade_ms)		-- (a load that failed part way: heard again)
-		error(step, 0)
-	end
-	if type(step) ~= "string" then step = "last" end	-- the job's result
-	local us = tonumber(N.md_clock_us() - t0)
-	if us > (M.step_us[step] or 0) then M.step_us[step] = us end
-	if coroutine.status(job) == "dead" then job = nil end
+  if not job then
+    local fn = next_job()
+    if not fn then return end
+    job = coroutine.create(fn)
+  end
+  local t0 = native.md_clock_us()
+  local ok, step = coroutine.resume(job)
+  if not ok then
+    job = nil
+    native.md_fade(1, M.fade_ms)             -- (a load that failed part way: heard again)
+    error(step, 0)
+  end
+  if type(step) ~= "string" then step = "last" end      -- the job's result
+  local us = tonumber(native.md_clock_us() - t0)
+  if us > (M.step_us[step] or 0) then M.step_us[step] = us end
+  if coroutine.status(job) == "dead" then job = nil end
 end
 
 ---------------------------------------------------------------------------
@@ -779,29 +778,29 @@ end
 -- From main.lua's start-up: applies the start-up performance (or sets TG 1
 -- to omni if it has no MIDI channel), as the first request
 function M.apply_startup()
-	startup = true
+  startup = true
 end
 
 -- Lists the banks; the current performance is the default one (bank 1,
 -- performance 1: performance.lua)
 function M.start(cfg)
-	if not lfs.attributes(perf.DefaultFile) and lfs.attributes("SD:/performance.ini") then
-		fault.warn("performance.ini", "is not read any more: convert it with tools/ini2lua.py")
-	end
-	st.banks = perf.list_banks()
-	st.bank, st.actual_bank = 1, 1
-	if bank_valid(1) then
-		st.perfs = perf.list_performances(st.banks, 1)
-	end
-	set_performance(1)
-	M.fade_ms = cfg.performance.fade_ms
-	st.select_channel = cfg.performance.select_channel
+  if not lfs.attributes(perf.DefaultFile) and lfs.attributes("SD:/performance.ini") then
+    fault.warn("performance.ini", "is not read any more: convert it with tools/ini2lua.py")
+  end
+  st.banks = perf.list_banks()
+  st.bank, st.actual_bank = 1, 1
+  if bank_valid(1) then
+    st.perfs = perf.list_performances(st.banks, 1)
+  end
+  set_performance(1)
+  M.fade_ms = cfg.performance.fade_ms
+  st.select_channel = cfg.performance.select_channel
 end
 
 -- The settings this module applies at once when they change (config.set)
 local on_change = require("config").on_change
 on_change("performance.select_channel", function(cfg)
-	st.select_channel = cfg.performance.select_channel
+  st.select_channel = cfg.performance.select_channel
 end)
 on_change("performance.fade_ms", function(cfg) M.fade_ms = cfg.performance.fade_ms end)
 

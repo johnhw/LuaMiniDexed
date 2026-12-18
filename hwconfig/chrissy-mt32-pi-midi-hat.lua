@@ -6,16 +6,16 @@
 
 sound.device = "i2s"
 midi.thru = {
-	{ from = "umidi1", to = "ttyS1" },
+  { from = "umidi1", to = "ttyS1" },
 }
 display.type = "ssd1306"
 ssd1306.height = 64
 controls.encoders = {
-	{ clock = 10, data = 9, turn = "menu" },
+  { clock = 10, data = 9, turn = "menu" },
 }
 controls.buttons = {
-	{ pin = 17, click = "select", long_press = "home" },
-	{ pin = 22, click = "down" },
-	{ pin = 23, click = "up" },
-	{ pin = 27, click = "back" },
+  { pin = 17, click = "select", long_press = "home" },
+  { pin = 22, click = "down" },
+  { pin = 23, click = "up" },
+  { pin = 27, click = "back" },
 }

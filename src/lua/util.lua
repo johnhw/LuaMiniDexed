@@ -18,77 +18,77 @@
 local M = {}
 
 function M.copy(v)
-	if type(v) ~= "table" then return v end
-	local t = {}
-	for k, x in pairs(v) do t[k] = M.copy(x) end
-	return t
+  if type(v) ~= "table" then return v end
+  local t = {}
+  for k, x in pairs(v) do t[k] = M.copy(x) end
+  return t
 end
 
 function M.same(a, b)
-	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
-	for k, v in pairs(a) do if not M.same(v, b[k]) then return false end end
-	for k in pairs(b) do if a[k] == nil then return false end end
-	return true
+  if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+  for k, v in pairs(a) do if not M.same(v, b[k]) then return false end end
+  for k in pairs(b) do if a[k] == nil then return false end end
+  return true
 end
 
 function M.lookup(t, path)
-	local v = t
-	for part in path:gmatch("[%w_]+") do
-		if type(v) ~= "table" then return nil end
-		v = v[part]
-	end
-	return v
+  local v = t
+  for part in path:gmatch("[%w_]+") do
+    if type(v) ~= "table" then return nil end
+    v = v[part]
+  end
+  return v
 end
 
 function M.put(t, path, v)
-	for part in path:gmatch("([%w_]+)%.") do
-		t[part] = t[part] or {}
-		t = t[part]
-	end
-	t[path:match("([%w_]+)$")] = v
+  for part in path:gmatch("([%w_]+)%.") do
+    t[part] = t[part] or {}
+    t = t[part]
+  end
+  t[path:match("([%w_]+)$")] = v
 end
 
 function M.clamp(v, lo, hi)
-	return v < lo and lo or v > hi and hi or v
+  return v < lo and lo or v > hi and hi or v
 end
 
 -- n bytes from data (a uint8_t pointer or array) as hex, "90 3C 64", from
 -- index first (default 0)
 function M.hex(data, n, first)
-	first = first or 0
-	local t = {}
-	for i = first, first + n - 1 do t[#t + 1] = ("%02X"):format(data[i]) end
-	return table.concat(t, " ")
+  first = first or 0
+  local t = {}
+  for i = first, first + n - 1 do t[#t + 1] = ("%02X"):format(data[i]) end
+  return table.concat(t, " ")
 end
 
 function M.round(v)
-	return math.floor(v + 0.5)
+  return math.floor(v + 0.5)
 end
 
 -- md_log, or print where there is no native (the host's checks)
 local md_log
 local function write(severity, text)
-	if md_log == nil then
-		local ok, native = pcall(require, "native")
-		md_log = ok and type(native) == "table" and native.md_log or false
-	end
-	if md_log then md_log(severity, text) else print(text) end
+  if md_log == nil then
+    local ok, native = pcall(require, "native")
+    md_log = ok and type(native) == "table" and native.md_log or false
+  end
+  if md_log then md_log(severity, text) else print(text) end
 end
 
 function M.logger(prefix)
-	prefix = prefix and prefix .. ": " or ""
-	return setmetatable({
-		error = function(fmt, ...) write(1, prefix .. fmt:format(...)) end,
-		warn = function(fmt, ...) write(2, prefix .. fmt:format(...)) end,
-	}, { __call = function(_, fmt, ...) print(prefix .. fmt:format(...)) end })
+  prefix = prefix and prefix .. ": " or ""
+  return setmetatable({
+    error = function(fmt, ...) write(1, prefix .. fmt:format(...)) end,
+    warn = function(fmt, ...) write(2, prefix .. fmt:format(...)) end,
+  }, { __call = function(_, fmt, ...) print(prefix .. fmt:format(...)) end })
 end
 
 function M.unstack(node, owner)
-	if node == nil then return nil end
-	local rest = M.unstack(node.replaced, owner)
-	if node.owner ~= nil and node.owner == owner then return rest end
-	node.replaced = rest
-	return node
+  if node == nil then return nil end
+  local rest = M.unstack(node.replaced, owner)
+  if node.owner ~= nil and node.owner == owner then return rest end
+  node.replaced = rest
+  return node
 end
 
 return M

@@ -12,8 +12,8 @@ st7789.backlight = 13
 st7789.rotation = 90
 controls.encoders = {}
 controls.buttons = {
-	{ pin = 5, click = "down" },
-	{ pin = 6, click = "select" },
-	{ pin = 16, click = "up" },
-	{ pin = 24, click = "back", double_click = "home" },
+  { pin = 5, click = "down" },
+  { pin = 6, click = "select" },
+  { pin = 16, click = "up" },
+  { pin = 24, click = "back", double_click = "home" },
 }

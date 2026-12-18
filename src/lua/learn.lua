@@ -55,117 +55,117 @@ local targets = require "targets"
 local M = {}
 
 M.File = "SD:/midi-learn.lua"
-M.Window = 0.4			-- s, from the first CC, that learning watches
-M.pickup = false		-- midi.learn_pickup
+M.Window = 0.4                  -- s, from the first CC, that learning watches
+M.pickup = false                -- midi.learn_pickup
 
 local floor, abs = math.floor, math.abs
-local map = {}			-- [ch * 128 + cc] = { path, name, mode, t, move = fn(v), ... }
+local map = {}                  -- [ch * 128 + cc] = { path, name, mode, t, move = fn(v), ... }
 local target = nil
-local shown = false		-- the target is on the screen
-local armed = false		-- once
-local mode_on = false		-- learn mode
-local capture = nil		-- { due = us, target, seen = { [key] = { n, values } }, order }
+local shown = false             -- the target is on the screen
+local armed = false             -- once
+local mode_on = false           -- learn mode
+local capture = nil             -- { due = us, target, seen = { [key] = { n, values } }, order }
 
 local function now() return require("sched").now() end
 
 -- A target with its mover (targets.cc), or nil and why
 local function bind(path, name, mode)
-	local t, why = targets.find(path)
-	local move = t and targets.cc(t)
-	if not move then return nil, why or (path .. ": a CC cannot move it") end
-	return { path = path, name = name, mode = mode or "absolute", t = t, move = move }
+  local t, why = targets.find(path)
+  local move = t and targets.cc(t)
+  if not move then return nil, why or (path .. ": a CC cannot move it") end
+  return { path = path, name = name, mode = mode or "absolute", t = t, move = move }
 end
 
 function M.target(t)
-	target = t
-	shown = t ~= nil
+  target = t
+  shown = t ~= nil
 end
 function M.hidden() shown = false end
 function M.current() return target end
 function M.arm() armed = target ~= nil end
 function M.disarm()
-	armed = false
-	capture = nil
+  armed = false
+  capture = nil
 end
 function M.armed() return armed end
 function M.set_mode(on)
-	mode_on = on and true or false
-	if not mode_on then M.disarm() end
+  mode_on = on and true or false
+  if not mode_on then M.disarm() end
 end
 function M.mode() return mode_on end
 function M.listening()
-	return target ~= nil and (armed or (mode_on and shown))
+  return target ~= nil and (armed or (mode_on and shown))
 end
 
 function M.count()
-	local n = 0
-	for _ in pairs(map) do n = n + 1 end
-	return n
+  local n = 0
+  for _ in pairs(map) do n = n + 1 end
+  return n
 end
 
 function M.list()
-	local list = {}
-	for key, e in pairs(map) do
-		list[#list + 1] = { channel = floor(key / 128), cc = key % 128, path = e.path, name = e.name,
-				    mode = e.mode ~= "absolute" and e.mode or nil }
-	end
-	table.sort(list, function(a, b) return a.channel * 128 + a.cc < b.channel * 128 + b.cc end)
-	return list
+  local list = {}
+  for key, e in pairs(map) do
+    list[#list + 1] = { channel = floor(key / 128), cc = key % 128, path = e.path, name = e.name,
+            mode = e.mode ~= "absolute" and e.mode or nil }
+  end
+  table.sort(list, function(a, b) return a.channel * 128 + a.cc < b.channel * 128 + b.cc end)
+  return list
 end
 
 local function save()
-	local ok, err = datafile.write(M.File, "-- MIDI learn (learn.lua): CCs and what they move\nreturn "
-				       .. datafile.serialize(M.list(), "") .. "\n")
-	if not ok then require("fault").warn("learn", M.File .. ": " .. tostring(err)) end
+  local ok, err = datafile.write(M.File, "-- MIDI learn (learn.lua): CCs and what they move\nreturn "
+               .. datafile.serialize(M.list(), "") .. "\n")
+  if not ok then require("fault").warn("learn", M.File .. ": " .. tostring(err)) end
 end
 
 function M.forget(ch, cc)
-	if ch and cc then
-		map[ch * 128 + cc] = nil
-	elseif ch then
-		for k in pairs(map) do
-			if math.floor(k / 128) == ch then map[k] = nil end
-		end
-	else
-		map = {}
-		M.disarm()
-	end
-	save()
+  if ch and cc then
+    map[ch * 128 + cc] = nil
+  elseif ch then
+    for k in pairs(map) do
+      if math.floor(k / 128) == ch then map[k] = nil end
+    end
+  else
+    map = {}
+    M.disarm()
+  end
+  save()
 end
 
 -- The midi.cc map's entry for cc (any channel), as a name to show
 local function in_cc_map(cc)
-	local what = (require("config").get("midi.cc") or {})[cc]
-	if type(what) == "table" then return "a button" end
-	if type(what) == "string" then return (what:gsub("^action:", "")) end
-	return nil
+  local what = (require("config").get("midi.cc") or {})[cc]
+  if type(what) == "table" then return "a button" end
+  if type(what) == "string" then return (what:gsub("^action:", "")) end
+  return nil
 end
 
 -- A menu control (an action or a MIDI button in the midi.cc map): learn
 -- mode lets it through, so the menus still work from the controller
 local function menu_control(cc)
-	local what = (require("config").get("midi.cc") or {})[cc]
-	return type(what) == "table" or (type(what) == "string" and what:match("^action:") ~= nil)
+  local what = (require("config").get("midi.cc") or {})[cc]
+  return type(what) == "table" or (type(what) == "string" and what:match("^action:") ~= nil)
 end
 
 function M.mapped(ch, cc)
-	local e = map[ch * 128 + cc]
-	return e and e.name or in_cc_map(cc)
+  local e = map[ch * 128 + cc]
+  return e and e.name or in_cc_map(cc)
 end
 
 -- Relative or absolute, from the values one control sent: an encoder sends
 -- the same value again as it turns (a step at a time); a knob never does
 local function detect(values)
-	local n, repeats = #values, 0
-	if n < 3 then return "absolute" end
-	local twos, offset = true, true
-	for i, v in ipairs(values) do
-		if i > 1 and v == values[i - 1] then repeats = repeats + 1 end
-		if not (v >= 1 and v <= 15) and not (v >= 113 and v <= 127) then twos = false end
-		if not (v >= 49 and v <= 79) or v == 64 then offset = false end
-	end
-	if repeats * 2 < n - 1 then return "absolute" end
-	return twos and "relative" or offset and "offset" or "absolute"
+  local n, repeats = #values, 0
+  if n < 3 then return "absolute" end
+  local twos, offset = true, true
+  for i, v in ipairs(values) do
+    if i > 1 and v == values[i - 1] then repeats = repeats + 1 end
+    if not (v >= 1 and v <= 15) and not (v >= 113 and v <= 127) then twos = false end
+    if not (v >= 49 and v <= 79) or v == 64 then offset = false end
+  end
+  if repeats * 2 < n - 1 then return "absolute" end
+  return twos and "relative" or offset and "offset" or "absolute"
 end
 
 -- The pedals that hold notes, by CC: their control (md_tg_control)
@@ -173,77 +173,77 @@ local PedalControl = { [64] = "sustain", [66] = "sostenuto", [69] = "hold" }
 
 -- Ends a learning: learns the CC (above), or goes on waiting
 function M.settle()
-	local c = capture
-	capture = nil
-	if not c then return end
-	local chosen
-	if #c.order == 1 then
-		chosen = c.order[1]
-	else
-		local most = 0
-		for _, key in ipairs(c.order) do
-			if c.seen[key].n > most and not M.mapped(floor(key / 128), key % 128) then
-				chosen, most = key, c.seen[key].n
-			end
-		end
-	end
-	if not chosen then			-- several moved: still listening
-		if M.on_several then M.on_several() end
-		return
-	end
-	armed = false
-	local ch, cc = floor(chosen / 128), chosen % 128
-	local mode = detect(c.seen[chosen].values)
-	local e, why = bind(c.target.path, c.target.name, mode)
-	if not e then
-		print("learn: " .. why)
-		return
-	end
-	local previous = M.mapped(ch, cc)
-	map[chosen] = e
-	save()
-	if PedalControl[cc] then
-		-- a pedal learnt: from now on it moves the parameter, so the TGs
-		-- would never see it let go (their notes would hang): let go now
-		local N = require "native"
-		local C = targets.Control
-		for tg = 1, N.md_tg_count() do N.md_tg_control(tg, C[PedalControl[cc]], 0) end
-	end
-	if M.on_learnt then M.on_learnt(ch, cc, c.target, previous, mode) end
+  local c = capture
+  capture = nil
+  if not c then return end
+  local chosen
+  if #c.order == 1 then
+    chosen = c.order[1]
+  else
+    local most = 0
+    for _, key in ipairs(c.order) do
+      if c.seen[key].n > most and not M.mapped(floor(key / 128), key % 128) then
+        chosen, most = key, c.seen[key].n
+      end
+    end
+  end
+  if not chosen then                    -- several moved: still listening
+    if M.on_several then M.on_several() end
+    return
+  end
+  armed = false
+  local ch, cc = floor(chosen / 128), chosen % 128
+  local mode = detect(c.seen[chosen].values)
+  local e, why = bind(c.target.path, c.target.name, mode)
+  if not e then
+    print("learn: " .. why)
+    return
+  end
+  local previous = M.mapped(ch, cc)
+  map[chosen] = e
+  save()
+  if PedalControl[cc] then
+    -- a pedal learnt: from now on it moves the parameter, so the TGs
+    -- would never see it let go (their notes would hang): let go now
+    local native = require "native"
+    local C = targets.Control
+    for tg = 1, native.md_tg_count() do native.md_tg_control(tg, C[PedalControl[cc]], 0) end
+  end
+  if M.on_learnt then M.on_learnt(ch, cc, c.target, previous, mode) end
 end
 
 function M.tick()
-	if capture and now() >= capture.due then M.settle() end
+  if capture and now() >= capture.due then M.settle() end
 end
 
 -- The parameter's value as a CC's 0-127, or nil (not known)
 local function position(e)
-	return targets.position(e.t)
+  return targets.position(e.t)
 end
 
 local function clamp(v) return v < 0 and 0 or v > 127 and 127 or v end
 
 -- Moves e's parameter for a CC's value (above)
 local function move(e, v)
-	local p = position(e)
-	-- in control: nothing else has moved the parameter since this CC did
-	local held = p ~= nil and e.left ~= nil and abs(p - e.left) <= 1
-	if e.mode ~= "absolute" then
-		local delta = e.mode == "relative" and (v < 64 and v or v - 128) or v - 64
-		local base = (held and e.pos) or p or e.pos or 64
-		v = clamp(base + delta)
-		e.pos = v
-	elseif M.pickup and p ~= nil and not held then
-		local last = e.last
-		e.last = v
-		if abs(v - p) > 2 and not (last and (last - p) * (v - p) <= 0) then
-			return			-- not there yet
-		end
-	end
-	e.last = v
-	e.move(v)
-	e.left = position(e)
-	require("synth").parameter_changed()
+  local p = position(e)
+  -- in control: nothing else has moved the parameter since this CC did
+  local held = p ~= nil and e.left ~= nil and abs(p - e.left) <= 1
+  if e.mode ~= "absolute" then
+    local delta = e.mode == "relative" and (v < 64 and v or v - 128) or v - 64
+    local base = (held and e.pos) or p or e.pos or 64
+    v = clamp(base + delta)
+    e.pos = v
+  elseif M.pickup and p ~= nil and not held then
+    local last = e.last
+    e.last = v
+    if abs(v - p) > 2 and not (last and (last - p) * (v - p) <= 0) then
+      return                    -- not there yet
+    end
+  end
+  e.last = v
+  e.move(v)
+  e.left = position(e)
+  require("synth").parameter_changed()
 end
 
 -- The pedals that hold notes (sustain, sostenuto, hold): seen while
@@ -251,62 +251,62 @@ end
 local Pedals = { [64] = true, [66] = true, [69] = true }
 
 function M.cc(ch, cc, value)
-	if cc >= 120 then return false end	-- (the channel mode messages)
-	local key = ch * 128 + cc
-	if capture and now() >= capture.due then M.settle() end
-	if M.listening() and (armed or not menu_control(cc)) then
-		if not capture then
-			capture = { due = now() + M.Window * 1e6, target = target, seen = {}, order = {} }
-		end
-		local s = capture.seen[key]
-		if not s then
-			s = { n = 0, values = {} }
-			capture.seen[key] = s
-			capture.order[#capture.order + 1] = key
-		end
-		s.n = s.n + 1
-		if #s.values < 16 then s.values[#s.values + 1] = value end
-		return not Pedals[cc]	-- (a pedal let go while listening: its notes end)
-	end
-	local e = map[key]
-	if not e then return false end
-	move(e, value)
-	return true
+  if cc >= 120 then return false end    -- (the channel mode messages)
+  local key = ch * 128 + cc
+  if capture and now() >= capture.due then M.settle() end
+  if M.listening() and (armed or not menu_control(cc)) then
+    if not capture then
+      capture = { due = now() + M.Window * 1e6, target = target, seen = {}, order = {} }
+    end
+    local s = capture.seen[key]
+    if not s then
+      s = { n = 0, values = {} }
+      capture.seen[key] = s
+      capture.order[#capture.order + 1] = key
+    end
+    s.n = s.n + 1
+    if #s.values < 16 then s.values[#s.values + 1] = value end
+    return not Pedals[cc]       -- (a pedal let go while listening: its notes end)
+  end
+  local e = map[key]
+  if not e then return false end
+  move(e, value)
+  return true
 end
 
 -- At the start (main.lua): what was learnt before
 function M.start(cfg)
-	if cfg then M.configure(cfg) end
-	map = {}
-	local text = datafile.read(M.File)
-	if not text then return end
-	local list, err = datafile.run(text, M.File, {})
-	if type(list) ~= "table" then
-		require("fault").warn(M.File:match("[^/]*$"), err)
-		return
-	end
-	local Modes = { absolute = true, relative = true, offset = true }
-	for _, x in ipairs(list) do
-		if type(x) ~= "table" or type(x.channel) ~= "number" or type(x.cc) ~= "number"
-		   or type(x.path) ~= "string" then
-			require("fault").warn(M.File:match("[^/]*$"), "an entry is not { channel =, cc =, path = }")
-		elseif x.channel % 1 ~= 0 or x.channel < 1 or x.channel > 16 or x.cc % 1 ~= 0 or x.cc < 0 or x.cc > 127 then
-			require("fault").warn(M.File:match("[^/]*$"), ("channel %s CC %s: not a channel (1-16) and a CC (0-127)"):format(x.channel, x.cc))
-		else
-			local mode = x.mode or "absolute"
-			if not Modes[mode] then
-				require("fault").warn(M.File:match("[^/]*$"), ("CC %d: mode %q is not absolute, relative or offset"):format(x.cc, tostring(mode)))
-				mode = "absolute"
-			end
-			local e, why = bind(x.path, tostring(x.name or x.path), mode)
-			if e then map[x.channel * 128 + x.cc] = e
-			else require("fault").warn(M.File:match("[^/]*$"), why) end
-		end
-	end
+  if cfg then M.configure(cfg) end
+  map = {}
+  local text = datafile.read(M.File)
+  if not text then return end
+  local list, err = datafile.run(text, M.File, {})
+  if type(list) ~= "table" then
+    require("fault").warn(M.File:match("[^/]*$"), err)
+    return
+  end
+  local Modes = { absolute = true, relative = true, offset = true }
+  for _, x in ipairs(list) do
+    if type(x) ~= "table" or type(x.channel) ~= "number" or type(x.cc) ~= "number"
+       or type(x.path) ~= "string" then
+      require("fault").warn(M.File:match("[^/]*$"), "an entry is not { channel =, cc =, path = }")
+    elseif x.channel % 1 ~= 0 or x.channel < 1 or x.channel > 16 or x.cc % 1 ~= 0 or x.cc < 0 or x.cc > 127 then
+      require("fault").warn(M.File:match("[^/]*$"), ("channel %s CC %s: not a channel (1-16) and a CC (0-127)"):format(x.channel, x.cc))
+    else
+      local mode = x.mode or "absolute"
+      if not Modes[mode] then
+        require("fault").warn(M.File:match("[^/]*$"), ("CC %d: mode %q is not absolute, relative or offset"):format(x.cc, tostring(mode)))
+        mode = "absolute"
+      end
+      local e, why = bind(x.path, tostring(x.name or x.path), mode)
+      if e then map[x.channel * 128 + x.cc] = e
+      else require("fault").warn(M.File:match("[^/]*$"), why) end
+    end
+  end
 end
 
 function M.configure(cfg)
-	M.pickup = cfg.midi.learn_pickup and true or false
+  M.pickup = cfg.midi.learn_pickup and true or false
 end
 
 require("config").on_change({ "midi.learn_pickup" }, M.configure)

@@ -14,5 +14,5 @@ hd44780.pin_data5 = 27
 hd44780.pin_data6 = 17
 hd44780.pin_data7 = 4
 controls.encoders = {
-	{ clock = 24, data = 23, turn = "menu", switch = 25, press_turn = "menu_press", click = "select", double_click = "home", long_press = "back", hold = "reboot", hold_time = 120000 },
+  { clock = 24, data = 23, turn = "menu", switch = 25, press_turn = "menu_press", click = "select", double_click = "home", long_press = "back", hold = "reboot", hold_time = 120000 },
 }

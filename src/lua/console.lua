@@ -17,19 +17,19 @@ local midi = require "midi"
 
 local M = {}
 
-M.ScriptDir = "SD:/test"	-- where command files and .syx files are, unless a path is given
-M.DefaultMIDIDevice = "umidi1"	-- inject's device when none is named
+M.ScriptDir = "SD:/test"        -- where command files and .syx files are, unless a path is given
+M.DefaultMIDIDevice = "umidi1"  -- inject's device when none is named
 
 local readbuf = ffi.new("uint8_t[256]")
-local partial = ""		-- received text without a line end yet
-local pending = {}		-- lines waiting to run
-local depths = {}		-- [line] = how deep in run files it is (nil: typed)
-local depth = 0			-- the running command's
-M.MaxDepth = 16			-- run files in run files (one that runs itself stops)
-M.MaxCount = 1000		-- menu EVENT COUNT's largest count
-M.MaxLine = 4096		-- the longest line kept
-M.MaxWait = 86400000	-- wait's longest, ms (a day)
-local resume_at = 0		-- clock (us) before which nothing runs ("wait")
+local partial = ""              -- received text without a line end yet
+local pending = {}              -- lines waiting to run
+local depths = {}               -- [line] = how deep in run files it is (nil: typed)
+local depth = 0                 -- the running command's
+M.MaxDepth = 16                 -- run files in run files (one that runs itself stops)
+M.MaxCount = 1000               -- menu EVENT COUNT's largest count
+M.MaxLine = 4096                -- the longest line kept
+M.MaxWait = 86400000    -- wait's longest, ms (a day)
+local resume_at = 0             -- clock (us) before which nothing runs ("wait")
 
 local clock_us = require("sched").now
 
@@ -39,32 +39,32 @@ local log = util.logger()
 -- Queues lines to run; at the front (before the lines already waiting)
 -- for scripts started with "run", so they run before what follows them
 local function queue(lines, at_front)
-	if at_front then
-		for i = #lines, 1, -1 do
-			table.insert(pending, 1, lines[i])
-			table.insert(depths, 1, depth + 1)
-		end
-	else
-		for i = 1, #lines do
-			pending[#pending + 1] = lines[i]
-			depths[#pending] = false
-		end
-	end
+  if at_front then
+    for i = #lines, 1, -1 do
+      table.insert(pending, 1, lines[i])
+      table.insert(depths, 1, depth + 1)
+    end
+  else
+    for i = 1, #lines do
+      pending[#pending + 1] = lines[i]
+      depths[#pending] = false
+    end
+  end
 end
 
 -- A file's path: NAME relative to M.ScriptDir, unless it names a device
 local function script_path(name)
-	return name:find(":") and name or M.ScriptDir .. "/" .. name
+  return name:find(":") and name or M.ScriptDir .. "/" .. name
 end
 
 local function read_script(name)
-	local path = script_path(name)
-	local f, err = io.open(path, "r")
-	if not f then return nil, err end
-	local lines = {}
-	for line in f:lines() do lines[#lines + 1] = line end
-	f:close()
-	return lines, path
+  local path = script_path(name)
+  local f, err = io.open(path, "r")
+  if not f then return nil, err end
+  local lines = {}
+  for line in f:lines() do lines[#lines + 1] = line end
+  f:close()
+  return lines, path
 end
 
 -- Commands: name -> { function(args, line), "usage", "description" }. A
@@ -75,15 +75,15 @@ local Usage = {}
 -- args[first..] as hex bytes: a uint8_t array and its length, or nil and
 -- an error
 local function hex_bytes(args, first)
-	local n = #args - first + 1
-	if n < 1 then return nil, "no bytes" end
-	local bytes = ffi.new("uint8_t[?]", n)
-	for i = first, #args do
-		local b = tonumber(args[i], 16)
-		if not b or b > 255 then return nil, "not a hex byte: " .. args[i] end
-		bytes[i - first] = b
-	end
-	return bytes, n
+  local n = #args - first + 1
+  if n < 1 then return nil, "no bytes" end
+  local bytes = ffi.new("uint8_t[?]", n)
+  for i = first, #args do
+    local b = tonumber(args[i], 16)
+    if not b or b > 255 then return nil, "not a hex byte: " .. args[i] end
+    bytes[i - first] = b
+  end
+  return bytes, n
 end
 
 -- Bytes into an input (inject: a native, 0 if there is no such input;
@@ -91,547 +91,547 @@ end
 -- device's IRQ would have been followed by the next tick: the next
 -- command finds it done
 local function inject(fn, device, bytes, n, extra, what)
-	local r = extra == nil and fn(device, bytes, n) or fn(device, bytes, n, extra)
-	if r == 0 then return nil, ("no %s %s"):format(what, device) end
-	events.drain()
-	return true
+  local r = extra == nil and fn(device, bytes, n) or fn(device, bytes, n, extra)
+  if r == 0 then return nil, ("no %s %s"):format(what, device) end
+  events.drain()
+  return true
 end
 
 -- A Lua value from text (false, 12, "i2s", { ... }), with no globals
 local function lua_value(text, name)
-	local chunk, err = loadstring("return " .. text, "=" .. name)
-	if not chunk then return nil, err end
-	setfenv(chunk, {})
-	jit.off(chunk, true)		-- (interpreted: the watchdog can stop a loop)
-	local ok, v = pcall(chunk)
-	if not ok then return nil, v end
-	return v
+  local chunk, err = loadstring("return " .. text, "=" .. name)
+  if not chunk then return nil, err end
+  setfenv(chunk, {})
+  jit.off(chunk, true)          -- (interpreted: the watchdog can stop a loop)
+  local ok, v = pcall(chunk)
+  if not ok then return nil, v end
+  return v
 end
 
 local function words(s)
-	local t = {}
-	for w in s:gmatch("%S+") do t[#t + 1] = w end
-	return t
+  local t = {}
+  for w in s:gmatch("%S+") do t[#t + 1] = w end
+  return t
 end
 
 commands.help = { function()
-	local names = {}
-	for name in pairs(commands) do names[#names + 1] = name end
-	table.sort(names)
-	for _, name in ipairs(names) do
-		log("  %-28s %s", name .. " " .. commands[name][2], commands[name][3])
-	end
+  local names = {}
+  for name in pairs(commands) do names[#names + 1] = name end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    log("  %-28s %s", name .. " " .. commands[name][2], commands[name][3])
+  end
 end, "", "list the commands" }
 
 commands.echo = { function(_, rest)
-	log("%s", rest)
+  log("%s", rest)
 end, "TEXT", "write TEXT to the log" }
 
 commands.log = { function(args)
-	local logging = require "logging"
-	if args[1] == "save" then
-		local path = args[2] or logging.File
-		local ok, err = logging.save(path)
-		if not ok then return nil, err end
-		return log("log: written to %s", path)
-	end
-	if args[1] then
-		local ok, err = logging.set_level(args[1])
-		if not ok then return log("%s", err) end
-	end
-	log("log: %s", logging.level())
+  local logging = require "logging"
+  if args[1] == "save" then
+    local path = args[2] or logging.File
+    local ok, err = logging.save(path)
+    if not ok then return nil, err end
+    return log("log: written to %s", path)
+  end
+  if args[1] then
+    local ok, err = logging.set_level(args[1])
+    if not ok then return log("%s", err) end
+  end
+  log("log: %s", logging.level())
 end, "[off|error|warning|notice|debug] | save [PATH]",
    "the log level (off: this console says nothing either), or the recent log to a file" }
 
 commands.demo = { function(args)
-	local demo = require "demo"
-	if args[1] == "off" then
-		demo.stop()
-	elseif args[1] == "on" or args[1] == nil then
-		local ok, err = demo.start(tonumber(args[2]), tonumber(args[3]))
-		if not ok then return log("%s", err) end
-	else
-		return nil, Usage
-	end
-	log("demo: %s", demo.running() and "on" or "off")
+  local demo = require "demo"
+  if args[1] == "off" then
+    demo.stop()
+  elseif args[1] == "on" or args[1] == nil then
+    local ok, err = demo.start(tonumber(args[2]), tonumber(args[3]))
+    if not ok then return log("%s", err) end
+  else
+    return nil, Usage
+  end
+  log("demo: %s", demo.running() and "on" or "off")
 end, "[on [CHANNEL [MS]]|off]", "the demo: a C major scale until a note on arrives" }
 
 commands.midi = { function(args)
-	local device = M.DefaultMIDIDevice
-	local first = 1
-	if args[1] and not args[1]:match("^%x%x?$") then
-		device, first = args[1], 2
-	end
-	local bytes, n = hex_bytes(args, first)
-	if not bytes then return nil, n end
-	return inject(native.md_midi_inject, device, bytes, n, 0, "MIDI device")
+  local device = M.DefaultMIDIDevice
+  local first = 1
+  if args[1] and not args[1]:match("^%x%x?$") then
+    device, first = args[1], 2
+  end
+  local bytes, n = hex_bytes(args, first)
+  if not bytes then return nil, n end
+  return inject(native.md_midi_inject, device, bytes, n, 0, "MIDI device")
 end, "[DEVICE] HEX...", "inject a MIDI message (default device: console.DefaultMIDIDevice)" }
 
 commands.sysex = { function(args)
-	local name, device = args[1], args[2] or M.DefaultMIDIDevice
-	if not name then return nil, Usage end
-	local path = script_path(name)
-	local data, err = require("datafile").read(path)
-	if not data then return nil, err end
-	local count = 0
-	for msg in data:gmatch("\240[^\240\247]*\247") do
-		local buf = ffi.new("uint8_t[?]", #msg)
-		ffi.copy(buf, msg, #msg)
-		local ok, err = inject(native.md_midi_inject, device, buf, #msg, 0, "MIDI device")
-		if not ok then return nil, err end
-		count = count + 1
-	end
-	log("sysex: %d messages from %s", count, path)
+  local name, device = args[1], args[2] or M.DefaultMIDIDevice
+  if not name then return nil, Usage end
+  local path = script_path(name)
+  local data, err = require("datafile").read(path)
+  if not data then return nil, err end
+  local count = 0
+  for msg in data:gmatch("\240[^\240\247]*\247") do
+    local buf = ffi.new("uint8_t[?]", #msg)
+    ffi.copy(buf, msg, #msg)
+    local ok, err = inject(native.md_midi_inject, device, buf, #msg, 0, "MIDI device")
+    if not ok then return nil, err end
+    count = count + 1
+  end
+  log("sysex: %d messages from %s", count, path)
 end, "FILE [DEVICE]", "inject the SysEx messages of a .syx file (relative to console.ScriptDir, SD:/test)" }
 
 commands.wait = { function(args)
-	local ms = tonumber(args[1])
-	if not ms or ms ~= ms or ms < 0 or ms > M.MaxWait then
-		return nil, ("usage: wait MS (0 to %d)"):format(M.MaxWait)
-	end
-	resume_at = clock_us() + ms * 1000
+  local ms = tonumber(args[1])
+  if not ms or ms ~= ms or ms < 0 or ms > M.MaxWait then
+    return nil, ("usage: wait MS (0 to %d)"):format(M.MaxWait)
+  end
+  resume_at = clock_us() + ms * 1000
 end, "MS", "wait before running the next command" }
 
 commands.trace = { function(args)
-	if not args[1] then
-		log("tracing: %s", table.concat(trace.list(), " "))
-		return
-	end
-	local on = args[2] ~= "off"
-	return trace.enable(args[1], on)
+  if not args[1] then
+    log("tracing: %s", table.concat(trace.list(), " "))
+    return
+  end
+  local on = args[2] ~= "off"
+  return trace.enable(args[1], on)
 end, "[CATEGORY|all [on|off]]", "switch trace lines on or off (CATEGORY: trace.categories)" }
 
 commands.stats = { function()
-	local devices = {}
-	for name, count in pairs(events.count_by_device) do
-		devices[#devices + 1] = ("%s=%d"):format(name, count)
-	end
-	table.sort(devices)
-	log("events: %d (%s), dropped %d; Lua memory %d KB, heap free %d KB; longest audio chunk %d us",
-	    events.count, table.concat(devices, " "), events.dropped(),
-	    collectgarbage("count"), native.md_heap_free(), native.md_audio_chunk_max(0))
-	local g = require("cpuguard").state()
-	local why = {}
-	if g.hot then why[#why + 1] = "warm" end
-	if g.busy then why[#why + 1] = "busy" end
-	if g.slowed then why[#why + 1] = "slowed" end
-	log("cpu: %d C (slows at %d), %d of %d MHz; cpuguard %s; %d voices per TG",
-	    g.temperature, g.limit, g.clock, g.most,
-	    not g.on and "off" or #why > 0 and table.concat(why, ", ") or "on", g.voices)
-	local synth, tgs = require "synth", {}
-	for tg = 1, native.md_tg_count() do
-		local sounding, down = synth.voice_count(tg)
-		if sounding > 0 or down > 0 then tgs[#tgs + 1] = ("%d:%d/%d"):format(tg, sounding, down) end
-	end
-	log("voices sounding/down by TG: %s", #tgs > 0 and table.concat(tgs, " ") or "none")
+  local devices = {}
+  for name, count in pairs(events.count_by_device) do
+    devices[#devices + 1] = ("%s=%d"):format(name, count)
+  end
+  table.sort(devices)
+  log("events: %d (%s), dropped %d; Lua memory %d KB, heap free %d KB; longest audio chunk %d us",
+      events.count, table.concat(devices, " "), events.dropped(),
+      collectgarbage("count"), native.md_heap_free(), native.md_audio_chunk_max(0))
+  local g = require("cpuguard").state()
+  local why = {}
+  if g.hot then why[#why + 1] = "warm" end
+  if g.busy then why[#why + 1] = "busy" end
+  if g.slowed then why[#why + 1] = "slowed" end
+  log("cpu: %d C (slows at %d), %d of %d MHz; cpuguard %s; %d voices per TG",
+      g.temperature, g.limit, g.clock, g.most,
+      not g.on and "off" or #why > 0 and table.concat(why, ", ") or "on", g.voices)
+  local synth, tgs = require "synth", {}
+  for tg = 1, native.md_tg_count() do
+    local sounding, down = synth.voice_count(tg)
+    if sounding > 0 or down > 0 then tgs[#tgs + 1] = ("%d:%d/%d"):format(tg, sounding, down) end
+  end
+  log("voices sounding/down by TG: %s", #tgs > 0 and table.concat(tgs, " ") or "none")
 end, "", "event counts, memory use, the CPU and the voices" }
 
 commands.boot = { function()
-	local buf = ffi.new("char[?]", 4096)
-	local text = ffi.string(buf, native.md_boot_marks(buf, 4096))
-	for name, us in text:gmatch("(.-) (%d+)\n") do
-		log("boot: %-24s %8.3f s", name, tonumber(us) / 1e6)
-	end
-	if text == "" then log("boot: no marks") end
+  local buf = ffi.new("char[?]", 4096)
+  local text = ffi.string(buf, native.md_boot_marks(buf, 4096))
+  for name, us in text:gmatch("(.-) (%d+)\n") do
+    log("boot: %-24s %8.3f s", name, tonumber(us) / 1e6)
+  end
+  if text == "" then log("boot: no marks") end
 end, "", "the time of each step of the boot, from reset" }
 
 commands.faults = { function()
-	local fault = require "fault"
-	log("faults: events failed %d", events.failed)
-	for _, line in ipairs(fault.summary()) do log("faults: %s", line) end
+  local fault = require "fault"
+  log("faults: events failed %d", events.failed)
+  for _, line in ipairs(fault.summary()) do log("faults: %s", line) end
 end, "", "errors caught in the built-in code, by place (fault.lua)" }
 
 commands.sched = { function()
-	local sched = require "sched"
-	local now = sched.now()
-	local list = sched.list()
-	log("sched: %d tasks pending, %d ran, %d failed", #list, sched.default.ran,
-	    sched.default.errors)
-	for i = 1, math.min(#list, 20) do
-		local t = list[i]
-		log("sched: %s in %.1f ms%s", sched.describe(t), (t.due - now) / 1000,
-		    t.period and (" every %.1f ms"):format(t.period / 1000) or "")
-	end
+  local sched = require "sched"
+  local now = sched.now()
+  local list = sched.list()
+  log("sched: %d tasks pending, %d ran, %d failed", #list, sched.default.ran,
+      sched.default.errors)
+  for i = 1, math.min(#list, 20) do
+    local t = list[i]
+    log("sched: %s in %.1f ms%s", sched.describe(t), (t.due - now) / 1000,
+        t.period and (" every %.1f ms"):format(t.period / 1000) or "")
+  end
 end, "", "the timed tasks (sched.lua)" }
 
 commands.tempo = { function(args)
-	local tempo = require "tempo"
-	local what = args[1]
-	if tonumber(what) then
-		tempo.set_bpm(tonumber(what))
-	elseif what == "start" or what == "stop" or what == "continue" then
-		if not tempo[what]() then return nil, "the MIDI clock drives the beat" end
-	elseif what then
-		return nil, Usage
-	end
-	log("tempo: %.1f bpm, %s, beat %.2f, %s, %d tasks", tempo.bpm(), tempo.source(),
-	    tempo.beat(), tempo.running() and "running" or "stopped", #tempo.list())
+  local tempo = require "tempo"
+  local what = args[1]
+  if tonumber(what) then
+    tempo.set_bpm(tonumber(what))
+  elseif what == "start" or what == "stop" or what == "continue" then
+    if not tempo[what]() then return nil, "the MIDI clock drives the beat" end
+  elseif what then
+    return nil, Usage
+  end
+  log("tempo: %.1f bpm, %s, beat %.2f, %s, %d tasks", tempo.bpm(), tempo.source(),
+      tempo.beat(), tempo.running() and "running" or "stopped", #tempo.list())
 end, "[BPM|start|stop|continue]", "the tempo and beat (tempo.lua); set the bpm, or start or stop" }
 
 commands.mod = { function(args, rest)
-	local modmatrix = require "modmatrix"
-	local what = args[1]
-	if what == "clear" then
-		modmatrix.clear()
-	elseif what == "add" then
-		-- mod add SOURCE TARGET [DEPTH [TG]]
-		local r, err = modmatrix.route { source = args[2], target = args[3],
-						 depth = tonumber(args[4]), tg = tonumber(args[5]) }
-		if not r then return nil, err end
-	elseif what == "lfo" then
-		-- mod lfo N SHAPE RATE|RATEb (b: beats a cycle) | mod lfo N off
-		local n = tonumber(args[2])
-		if args[3] == "off" then return modmatrix.lfo(n, nil) end
-		local rate, beats = args[4] or "", nil
-		if rate:match("b$") then beats, rate = tonumber(rate:sub(1, -2)), nil
-		else rate = tonumber(rate) end
-		local ok, err = modmatrix.lfo(n, { shape = args[3], rate = rate, beats = beats })
-		if not ok then return nil, err end
-	elseif what == "set" then
-		-- mod set { routes = { ... } }: a Lua table, as a performance has it
-		local m, err = lua_value((rest:gsub("^%s*set%s*", "")), "mod")
-		if type(m) ~= "table" then return nil, err or "not a table" end
-		for _, w in ipairs(modmatrix.set(m)) do log("mod: %s: ignored", w) end
-	elseif what then
-		return nil, Usage
-	end
-	local datafile = require "datafile"
-	for i, r in ipairs(modmatrix.routes()) do
-		local s = r.spec
-		log("mod route %d: %s -> %s%s depth %g%s (%s)", i,
-		    type(s.source) == "function" and "(function)" or tostring(s.source), s.target,
-		    s.tg and (" TG " .. datafile.serialize(s.tg)) or "", s.depth or 1,
-		    s.channel and (" ch " .. s.channel) or "",
-		    r.owner == false and "performance" or tostring(r.owner))
-	end
-	for _, src in ipairs(modmatrix.sources()) do
-		log("mod source %s (%s): longest call %d us%s", src.name, tostring(src.owner),
-		    src.max_us, src.off and ", turned off after an error" or "")
-	end
-	for _, t in ipairs(modmatrix.targets()) do
-		log("mod target %s%s: %s (setting %.3f)", t[1], t[2] and (" TG" .. t[2]) or "",
-		    t[3] and ("%.3f"):format(t[3]) or "-", t[4] or 0)
-	end
+  local modmatrix = require "modmatrix"
+  local what = args[1]
+  if what == "clear" then
+    modmatrix.clear()
+  elseif what == "add" then
+    -- mod add SOURCE TARGET [DEPTH [TG]]
+    local r, err = modmatrix.route { source = args[2], target = args[3],
+             depth = tonumber(args[4]), tg = tonumber(args[5]) }
+    if not r then return nil, err end
+  elseif what == "lfo" then
+    -- mod lfo N SHAPE RATE|RATEb (b: beats a cycle) | mod lfo N off
+    local n = tonumber(args[2])
+    if args[3] == "off" then return modmatrix.lfo(n, nil) end
+    local rate, beats = args[4] or "", nil
+    if rate:match("b$") then beats, rate = tonumber(rate:sub(1, -2)), nil
+    else rate = tonumber(rate) end
+    local ok, err = modmatrix.lfo(n, { shape = args[3], rate = rate, beats = beats })
+    if not ok then return nil, err end
+  elseif what == "set" then
+    -- mod set { routes = { ... } }: a Lua table, as a performance has it
+    local m, err = lua_value((rest:gsub("^%s*set%s*", "")), "mod")
+    if type(m) ~= "table" then return nil, err or "not a table" end
+    for _, w in ipairs(modmatrix.set(m)) do log("mod: %s: ignored", w) end
+  elseif what then
+    return nil, Usage
+  end
+  local datafile = require "datafile"
+  for i, r in ipairs(modmatrix.routes()) do
+    local s = r.spec
+    log("mod route %d: %s -> %s%s depth %g%s (%s)", i,
+        type(s.source) == "function" and "(function)" or tostring(s.source), s.target,
+        s.tg and (" TG " .. datafile.serialize(s.tg)) or "", s.depth or 1,
+        s.channel and (" ch " .. s.channel) or "",
+        r.owner == false and "performance" or tostring(r.owner))
+  end
+  for _, src in ipairs(modmatrix.sources()) do
+    log("mod source %s (%s): longest call %d us%s", src.name, tostring(src.owner),
+        src.max_us, src.off and ", turned off after an error" or "")
+  end
+  for _, t in ipairs(modmatrix.targets()) do
+    log("mod target %s%s: %s (setting %.3f)", t[1], t[2] and (" TG" .. t[2]) or "",
+        t[3] and ("%.3f"):format(t[3]) or "-", t[4] or 0)
+  end
 end, "[clear|add SOURCE TARGET [DEPTH [TG]]|lfo N SHAPE HZ|BEATSb|lfo N off|set TABLE]",
    "the modulation matrix (modmatrix.lua): its routes and what they move" }
 
 commands.raw = { function(args)
-	local device = args[1]
-	if not device or not args[2] then return nil, Usage end
-	local bytes, n = hex_bytes(args, 2)
-	if not bytes then return nil, n end
-	return inject(native.md_midi_inject_raw, device, bytes, n, nil, "raw input on device")
+  local device = args[1]
+  if not device or not args[2] then return nil, Usage end
+  local bytes, n = hex_bytes(args, 2)
+  if not bytes then return nil, n end
+  return inject(native.md_midi_inject_raw, device, bytes, n, nil, "raw input on device")
 end, "DEVICE HEX...", "inject raw input: serial MIDI bytes (ttyS1), a key report (ukbd1)" }
 
 commands.packet = { function(args)
-	local device, cable = args[1], tonumber(args[2] or "")
-	if not cable or not args[3] then return nil, Usage end
-	local bytes, n = hex_bytes(args, 3)
-	if not bytes then return nil, n end
-	return inject(native.md_midi_inject_packet, device, bytes, n, cable, "packet input on device")
+  local device, cable = args[1], tonumber(args[2] or "")
+  if not cable or not args[3] then return nil, Usage end
+  local bytes, n = hex_bytes(args, 3)
+  if not bytes then return nil, n end
+  return inject(native.md_midi_inject_packet, device, bytes, n, cable, "packet input on device")
 end, "DEVICE CABLE HEX...", "inject a USB MIDI packet's bytes (umidi1)" }
 
 commands.menu = { function(args, rest)
-	local menu = require "menu"
-	if args[1] == "goto" then
-		return menu.go(rest:match("^goto%s+(.-)%s*$") or "")
-	end
-	local e = menu.Events[args[1] or ""]
-	if not e then
-		local names = {}
-		for k in pairs(menu.Events) do names[#names + 1] = k end
-		table.sort(names)
-		return nil, "usage: menu EVENT [COUNT] | goto [/]NAME/NAME...; events: " .. table.concat(names, " ")
-	end
-	local count = tonumber(args[2]) or 1
-	if count ~= count or count < 0 or count > M.MaxCount then
-		return nil, ("COUNT is 0 to %d"):format(M.MaxCount)
-	end
-	for _ = 1, count do
-		native.md_watchdog_kick()	-- each event timed on its own (a bank
-		menu.event(e)			-- is read when first shown)
-	end
+  local menu = require "menu"
+  if args[1] == "goto" then
+    return menu.go(rest:match("^goto%s+(.-)%s*$") or "")
+  end
+  local e = menu.Events[args[1] or ""]
+  if not e then
+    local names = {}
+    for k in pairs(menu.Events) do names[#names + 1] = k end
+    table.sort(names)
+    return nil, "usage: menu EVENT [COUNT] | goto [/]NAME/NAME...; events: " .. table.concat(names, " ")
+  end
+  local count = tonumber(args[2]) or 1
+  if count ~= count or count < 0 or count > M.MaxCount then
+    return nil, ("COUNT is 0 to %d"):format(M.MaxCount)
+  end
+  for _ = 1, count do
+    native.md_watchdog_kick()   -- each event timed on its own (a bank
+    menu.event(e)                       -- is read when first shown)
+  end
 end, "EVENT [COUNT] | goto PATH", "send a menu event (select, up, ...), or go to an item by name" }
 
 -- The levels (clock * 2 + data) a detent passes through, from rest (3)
 local Detents = { cw = { 1, 0, 2, 3 }, ccw = { 2, 0, 1, 3 } }
-local encoder_rest = {}		-- slot -> fed its rest position
+local encoder_rest = {}         -- slot -> fed its rest position
 commands.encoder = { function(args)
-	local slot = tonumber(args[1]) or 0
-	local i = tonumber(args[1]) and 2 or 1
-	local levels = Detents[args[i] or ""]
-	if not levels then return nil, Usage end
-	local feed = native.test.md_test_control_encoder
-	if not encoder_rest[slot] then
-		feed(slot, 1, 1)	-- QEMU's pins read low: start at rest
-		encoder_rest[slot] = true
-	end
-	for _ = 1, tonumber(args[i + 1]) or 1 do
-		for _, l in ipairs(levels) do feed(slot, math.floor(l / 2), l % 2) end
-	end
-	events.drain()
+  local slot = tonumber(args[1]) or 0
+  local i = tonumber(args[1]) and 2 or 1
+  local levels = Detents[args[i] or ""]
+  if not levels then return nil, Usage end
+  local feed = native.test.md_test_control_encoder
+  if not encoder_rest[slot] then
+    feed(slot, 1, 1)    -- QEMU's pins read low: start at rest
+    encoder_rest[slot] = true
+  end
+  for _ = 1, tonumber(args[i + 1]) or 1 do
+    for _, l in ipairs(levels) do feed(slot, math.floor(l / 2), l % 2) end
+  end
+  events.drain()
 end, "[SLOT] cw|ccw [COUNT]", "turn a controls encoder (default slot 0, the menu encoder)" }
 
 commands.pin = { function(args)
-	local pin, level = tonumber(args[1]), args[2]
-	if not pin or not (level == "0" or level == "1" or level == "off") then
-		return nil, Usage
-	end
-	require("ui").force(pin, tonumber(level))
+  local pin, level = tonumber(args[1]), args[2]
+  if not pin or not (level == "0" or level == "1" or level == "off") then
+    return nil, Usage
+  end
+  require("ui").force(pin, tonumber(level))
 end, "PIN 0|1|off", "a GPIO input's level as the buttons see it (0: pressed; off: the pin's own)" }
 
 commands.latency = { function(args)
-	local main = require "main"
-	if args[1] == "reset" then
-		midi.reset_latency()
-		main.reset_loop()
-		return
-	end
-	log("latency: %s", midi.latency_report())
-	local l = main.loop
-	log("main loop: %d ticks, longest gap %d us (%d over %g ms), longest tick %d us",
-	    l.ticks, l.max_gap, l.long_gaps, main.LongGap, l.max_tick)
+  local main = require "main"
+  if args[1] == "reset" then
+    midi.reset_latency()
+    main.reset_loop()
+    return
+  end
+  log("latency: %s", midi.latency_report())
+  local l = main.loop
+  log("main loop: %d ticks, longest gap %d us (%d over %g ms), longest tick %d us",
+      l.ticks, l.max_gap, l.long_gaps, main.LongGap, l.max_tick)
 end, "[reset]", "note latency of the notes Lua played" }
 
 commands.gen = { function(args)
-	local device, ms, count = args[1], tonumber(args[2]), tonumber(args[3])
-	if not (device and ms and count) then return nil, Usage end
-	if native.test.md_test_midi_gen(device, ms, count) == 0 then
-		return nil, "a generator is still running"
-	end
+  local device, ms, count = args[1], tonumber(args[2]), tonumber(args[3])
+  if not (device and ms and count) then return nil, Usage end
+  if native.test.md_test_midi_gen(device, ms, count) == 0 then
+    return nil, "a generator is still running"
+  end
 end, "DEVICE MS COUNT", "send COUNT notes on/off from a timer IRQ, one every MS" }
 
 commands.perf = { function(args)
-	local performance = require "performance"
-	local what, n = args[1], tonumber(args[2])
-	if what == "load" and n then
-		performance.select(n)
-	elseif what == "bank" and n then
-		performance.bank_select(n)
-	elseif what == "save" then
-		if not performance.save_as(false) then return nil, "no performance folder" end
-	elseif what == "export" and args[2] then	-- the editor's JSON
-		local tg = tonumber(args[3])
-		if args[3] and not (tg and tg >= 1 and tg <= native.md_tg_count()) then return nil, Usage end
-		local path = args[2]
-		performance.export(path, tg, function(ok) log("%s %s", path, ok and "written" or "not written") end)
-	elseif what == "import" and args[2] then	-- a file applied, a TG's or all
-		local tg = tonumber(args[3])
-		if args[3] then
-			if not tg then return nil, Usage end
-			return performance.load_tg(tg, args[2])
-		end
-		local text, err = require("datafile").read(args[2])
-		local root = text
-		if text then root, err = require("perffile").run(text, args[2]) end
-		if not root then return nil, err end
-		performance.apply_table(root)
-	elseif what == "scripts" then	-- the scripts it needs (load_scripts)
-		if args[2] then
-			local line = table.concat(args, " ", 2)
-			for _, problem in ipairs(performance.set_load_scripts(line == "-" and "" or line)) do
-				log("load_scripts: %s", problem)
-			end
-		end
-		log("load_scripts: %s", performance.load_scripts ~= "" and performance.load_scripts or "(none)")
-		return
-	elseif what == "stats" then
-		local names = {}
-		for k in pairs(performance.step_us) do names[#names + 1] = k end
-		table.sort(names)
-		for _, k in ipairs(names) do
-			log("longest step %-12s %6d us", k, performance.step_us[k])
-		end
-		if args[2] == "reset" then performance.step_us = {} end
-		return
-	elseif what then
-		return nil, Usage
-	end
-	if not what then
-		log("performances: bank %d, performance %d%s", performance.bank(),
-		    performance.current(), performance.busy() and " (busy)" or "")
-	end
+  local performance = require "performance"
+  local what, n = args[1], tonumber(args[2])
+  if what == "load" and n then
+    performance.select(n)
+  elseif what == "bank" and n then
+    performance.bank_select(n)
+  elseif what == "save" then
+    if not performance.save_as(false) then return nil, "no performance folder" end
+  elseif what == "export" and args[2] then      -- the editor's JSON
+    local tg = tonumber(args[3])
+    if args[3] and not (tg and tg >= 1 and tg <= native.md_tg_count()) then return nil, Usage end
+    local path = args[2]
+    performance.export(path, tg, function(ok) log("%s %s", path, ok and "written" or "not written") end)
+  elseif what == "import" and args[2] then      -- a file applied, a TG's or all
+    local tg = tonumber(args[3])
+    if args[3] then
+      if not tg then return nil, Usage end
+      return performance.load_tg(tg, args[2])
+    end
+    local text, err = require("datafile").read(args[2])
+    local root = text
+    if text then root, err = require("perffile").run(text, args[2]) end
+    if not root then return nil, err end
+    performance.apply_table(root)
+  elseif what == "scripts" then -- the scripts it needs (load_scripts)
+    if args[2] then
+      local line = table.concat(args, " ", 2)
+      for _, problem in ipairs(performance.set_load_scripts(line == "-" and "" or line)) do
+        log("load_scripts: %s", problem)
+      end
+    end
+    log("load_scripts: %s", performance.load_scripts ~= "" and performance.load_scripts or "(none)")
+    return
+  elseif what == "stats" then
+    local names = {}
+    for k in pairs(performance.step_us) do names[#names + 1] = k end
+    table.sort(names)
+    for _, k in ipairs(names) do
+      log("longest step %-12s %6d us", k, performance.step_us[k])
+    end
+    if args[2] == "reset" then performance.step_us = {} end
+    return
+  elseif what then
+    return nil, Usage
+  end
+  if not what then
+    log("performances: bank %d, performance %d%s", performance.bank(),
+        performance.current(), performance.busy() and " (busy)" or "")
+  end
 end, "[load N|bank N|save|export PATH [TG]|import PATH [TG]|scripts [NAME...|-]|stats [reset]]",
    "the current performance; load or save one; export it (or a TG) as the editor's JSON, or import one; the scripts it needs" }
 
 commands.synth = { function(args)
-	local synth = require "synth"
-	if args[1] ~= "dump" then return nil, Usage end
-	for _, line in ipairs(synth.dump()) do log("dump %s", line) end
+  local synth = require "synth"
+  if args[1] ~= "dump" then return nil, Usage end
+  for _, line in ipairs(synth.dump()) do log("dump %s", line) end
 end, "dump", "the TG and global state, and the engine's" }
 
 commands.net = { function(args)
-	if args[1] == "link" then	-- tests: force the link state seen
-		local state = ({ down = 0, up = 1, real = -1 })[args[2]]
-		if not state then return nil, Usage end
-		require("native").test.md_net_test_link(state)
-		return
-	elseif args[1] then
-		return nil, Usage
-	end
-	local started, init, ready, ip = require("net").status()
-	log("net: %s, services %s, %s%s", started and "started" or "not started",
-	    init and "started" or "not started", ready and "up" or "down",
-	    ip and (", " .. ip) or "")
+  if args[1] == "link" then     -- tests: force the link state seen
+    local state = ({ down = 0, up = 1, real = -1 })[args[2]]
+    if not state then return nil, Usage end
+    require("native").test.md_net_test_link(state)
+    return
+  elseif args[1] then
+    return nil, Usage
+  end
+  local started, init, ready, ip = require("net").status()
+  log("net: %s, services %s, %s%s", started and "started" or "not started",
+      init and "started" or "not started", ready and "up" or "down",
+      ip and (", " .. ip) or "")
 end, "[link down|up|real]",
    "the network bring-up (lua/net.lua); force the link state (tests)" }
 
 commands.set = { function(args, rest)
-	local config = require "config"
-	local datafile = require "datafile"
-	local path = args[1]
-	if not path then
-		local changes = config.changes()
-		local paths = {}
-		for p in pairs(changes) do paths[#paths + 1] = p end
-		table.sort(paths)
-		for _, p in ipairs(paths) do log("%s = %s", p, datafile.serialize(changes[p])) end
-		if #paths == 0 then log("no settings changed since boot") end
-		return
-	end
-	local text = rest:match("^%S+%s+(.-)%s*$")
-	if not text or text == "" then
-		log("%s = %s", path, datafile.serialize(config.get(path)))
-		return
-	end
-	local value
-	if text ~= "default" then
-		local v, err = lua_value(text, "value")
-		if v == nil then return nil, err or text .. " is not a value (a string needs quotes; default: the file's)" end
-		value = v
-	end
-	local how, err = config.set(path, value)
-	if not how then return nil, err end
-	log("%s = %s (%s)", path, datafile.serialize(config.get(path)),
-	    how == "live" and "applied" or "from the next boot")
+  local config = require "config"
+  local datafile = require "datafile"
+  local path = args[1]
+  if not path then
+    local changes = config.changes()
+    local paths = {}
+    for p in pairs(changes) do paths[#paths + 1] = p end
+    table.sort(paths)
+    for _, p in ipairs(paths) do log("%s = %s", p, datafile.serialize(changes[p])) end
+    if #paths == 0 then log("no settings changed since boot") end
+    return
+  end
+  local text = rest:match("^%S+%s+(.-)%s*$")
+  if not text or text == "" then
+    log("%s = %s", path, datafile.serialize(config.get(path)))
+    return
+  end
+  local value
+  if text ~= "default" then
+    local v, err = lua_value(text, "value")
+    if v == nil then return nil, err or text .. " is not a value (a string needs quotes; default: the file's)" end
+    value = v
+  end
+  local how, err = config.set(path, value)
+  if not how then return nil, err end
+  log("%s = %s (%s)", path, datafile.serialize(config.get(path)),
+      how == "live" and "applied" or "from the next boot")
 end, "[PATH [VALUE|default]]", "show or change a setting while running (no PATH: those changed)" }
 
 commands.lua = { function(_, rest)
-	local chunk, err = loadstring("return " .. rest, "=console")
-	if not chunk then
-		chunk, err = loadstring(rest, "=console")
-	end
-	if not chunk then return nil, err end
-	jit.off(chunk, true)		-- interpreted: the watchdog can stop it
-	local results = { pcall(chunk) }
-	if not results[1] then return nil, results[2] end
-	if #results > 1 then
-		local inspect = require "inspect"
-		local out = {}
-		for i = 2, table.maxn(results) do out[#out + 1] = inspect(results[i]) end
-		log("%s", table.concat(out, "\t"))
-	end
+  local chunk, err = loadstring("return " .. rest, "=console")
+  if not chunk then
+    chunk, err = loadstring(rest, "=console")
+  end
+  if not chunk then return nil, err end
+  jit.off(chunk, true)          -- interpreted: the watchdog can stop it
+  local results = { pcall(chunk) }
+  if not results[1] then return nil, results[2] end
+  if #results > 1 then
+    local inspect = require "inspect"
+    local out = {}
+    for i = 2, table.maxn(results) do out[#out + 1] = inspect(results[i]) end
+    log("%s", table.concat(out, "\t"))
+  end
 end, "CODE", "run Lua code (expressions are printed)" }
 
 commands.script = { function(args)
-	local scripts = require "scripts"
-	local what, name = args[1], args[2]
-	if what == nil or what == "list" then
-		log("scripts loaded: %s", table.concat(scripts.list(), " "))
-		log("scripts on SD: %s", table.concat(scripts.files(), " "))
-		for n, err in pairs(scripts.errors) do log("%s: %s", n, err:match("^[^\n]*")) end
-		return
-	elseif what == "status" and name then
-		-- one line, for tools/live.py
-		log("script %s: %s%s", name, scripts.is_loaded(name) and "loaded" or "not loaded",
-		    scripts.errors[name] and ("; error: " .. scripts.errors[name]) or "")
-		return
-	elseif what == "load" and name then
-		local ok, err = scripts.load_file(name)
-		if not ok then return nil, err end
-	elseif what == "unload" and name then
-		local ok, err = scripts.unload(name)
-		if not ok then return nil, err end
-	elseif what == "delete" and name then
-		scripts.unload(name)
-		local ok, err = scripts.delete(name)
-		if not ok then return nil, err end
-	elseif what == "reload" then
-		for _, n in ipairs(scripts.list()) do scripts.unload(n) end
-		scripts.load_all()
-	else
-		return nil, Usage
-	end
+  local scripts = require "scripts"
+  local what, name = args[1], args[2]
+  if what == nil or what == "list" then
+    log("scripts loaded: %s", table.concat(scripts.list(), " "))
+    log("scripts on SD: %s", table.concat(scripts.files(), " "))
+    for n, err in pairs(scripts.errors) do log("%s: %s", n, err:match("^[^\n]*")) end
+    return
+  elseif what == "status" and name then
+    -- one line, for tools/live.py
+    log("script %s: %s%s", name, scripts.is_loaded(name) and "loaded" or "not loaded",
+        scripts.errors[name] and ("; error: " .. scripts.errors[name]) or "")
+    return
+  elseif what == "load" and name then
+    local ok, err = scripts.load_file(name)
+    if not ok then return nil, err end
+  elseif what == "unload" and name then
+    local ok, err = scripts.unload(name)
+    if not ok then return nil, err end
+  elseif what == "delete" and name then
+    scripts.unload(name)
+    local ok, err = scripts.delete(name)
+    if not ok then return nil, err end
+  elseif what == "reload" then
+    for _, n in ipairs(scripts.list()) do scripts.unload(n) end
+    scripts.load_all()
+  else
+    return nil, Usage
+  end
 end, "[list|status NAME|load NAME|unload NAME|delete NAME|reload]",
    "user scripts (scripts.Dir)" }
 
 commands.hooks = { function()
-	local list = require("hooks").list()
-	local points = {}
-	for point in pairs(list) do points[#points + 1] = point end
-	table.sort(points)
-	for _, point in ipairs(points) do
-		log("hook %s: %s", point, table.concat(list[point], " "))
-	end
-	log("hooks: %d points, %d errors", #points, require("hooks").errors)
+  local list = require("hooks").list()
+  local points = {}
+  for point in pairs(list) do points[#points + 1] = point end
+  table.sort(points)
+  for _, point in ipairs(points) do
+    log("hook %s: %s", point, table.concat(list[point], " "))
+  end
+  log("hooks: %d points, %d errors", #points, require("hooks").errors)
 end, "", "the hook points in use and their handlers" }
 
 commands.run = { function(args)
-	if not args[1] then return nil, Usage end
-	if depth >= M.MaxDepth then
-		return nil, ("run: %d files deep (one runs itself?): %s not run"):format(depth, args[1])
-	end
-	local lines, err = read_script(args[1])
-	if not lines then return nil, err end
-	queue(lines, true)
+  if not args[1] then return nil, Usage end
+  if depth >= M.MaxDepth then
+    return nil, ("run: %d files deep (one runs itself?): %s not run"):format(depth, args[1])
+  end
+  local lines, err = read_script(args[1])
+  if not lines then return nil, err end
+  queue(lines, true)
 end, "FILE", "run a command file (relative to console.ScriptDir, SD:/test)" }
 
 commands.test = { function(args)
-	local name = args[1]
-	if not name then return nil, Usage end
-	local ok, test = pcall(require, "tests." .. name)
-	if not ok then return nil, test end
-	local start = clock_us()
-	-- a test may take seconds in one go
-	local watchdog = native.md_watchdog_enable(0)
-	local ok_run, passed = pcall(test.run, function(s) log("test %s: %s", name, s) end)
-	native.md_watchdog_enable(watchdog)
-	if not ok_run then return nil, passed end
-	log("test %s: %s (%.1f s)", name, passed and "PASS" or "FAIL",
-	    (clock_us() - start) / 1e6)
+  local name = args[1]
+  if not name then return nil, Usage end
+  local ok, test = pcall(require, "tests." .. name)
+  if not ok then return nil, test end
+  local start = clock_us()
+  -- a test may take seconds in one go
+  local watchdog = native.md_watchdog_enable(0)
+  local ok_run, passed = pcall(test.run, function(s) log("test %s: %s", name, s) end)
+  native.md_watchdog_enable(watchdog)
+  if not ok_run then return nil, passed end
+  log("test %s: %s (%.1f s)", name, passed and "PASS" or "FAIL",
+      (clock_us() - start) / 1e6)
 end, "NAME", "run the test SD:/lua/tests/NAME.lua" }
 
 commands.reset = { function(args)
-	if args[1] and args[1] ~= "safe" then return nil, Usage end
-	native.md_system_reset(args[1] == "safe" and 1 or 0)
+  if args[1] and args[1] ~= "safe" then return nil, Usage end
+  native.md_system_reset(args[1] == "safe" and 1 or 0)
 end, "[safe]", "full reset: Lua starts again (safe: without the SD card's Lua files)" }
 
 commands.watchdog = { function(args)
-	local on = ({ on = 1, off = 0 })[args[1] or ""]
-	if not on then return nil, Usage end
-	native.md_watchdog_enable(on)
+  local on = ({ on = 1, off = 0 })[args[1] or ""]
+  if not on then return nil, Usage end
+  native.md_watchdog_enable(on)
 end, "on|off", "the Lua watchdog (see lua.watchdog_stop)" }
 
 commands.quit = { function(args)
-	native.md_exit(tonumber(args[1]) or 0)
+  native.md_exit(tonumber(args[1]) or 0)
 end, "[CODE]", "exit QEMU (reboots real hardware)" }
 
 commands.reboot = { function()
-	native.md_reboot()
+  native.md_reboot()
 end, "", "reboot (the kernel starts again)" }
 
 -- Runs one command line
 function M.execute(line)
-	line = line:gsub("^%s+", ""):gsub("%s+$", "")
-	if line == "" or line:sub(1, 1) == "#" then return end
+  line = line:gsub("^%s+", ""):gsub("%s+$", "")
+  if line == "" or line:sub(1, 1) == "#" then return end
 
-	log("> %s", line)
+  log("> %s", line)
 
-	local name, rest = line:match("^(%S+)%s*(.*)$")
-	local command = commands[name]
-	if not command then
-		log("unknown command '%s' (try 'help')", name)
-		return
-	end
-	local ok, result, err = pcall(command[1], words(rest), rest)
-	native.md_trace_flush()		-- the trace lines of this command, before the next
-	if not ok then
-		log("%s: %s", name, tostring(result))
-	elseif result == nil and err == Usage then
-		log("usage: %s %s", name, command[2])
-	elseif result == nil and err then
-		log("%s: %s", name, err)
-	end
+  local name, rest = line:match("^(%S+)%s*(.*)$")
+  local command = commands[name]
+  if not command then
+    log("unknown command '%s' (try 'help')", name)
+    return
+  end
+  local ok, result, err = pcall(command[1], words(rest), rest)
+  native.md_trace_flush()               -- the trace lines of this command, before the next
+  if not ok then
+    log("%s: %s", name, tostring(result))
+  elseif result == nil and err == Usage then
+    log("usage: %s %s", name, command[2])
+  elseif result == nil and err then
+    log("%s: %s", name, err)
+  end
 end
 
 -- Adds a command: fn(args, rest) returns nothing, or nil and an error
@@ -639,57 +639,57 @@ end
 -- is unloaded (the command it replaced is back).
 M.Usage = Usage
 function M.add(name, fn, usage, description)
-	commands[name] = { fn, usage or "", description or "", owner = require("hooks").owner_now(),
-			   replaced = commands[name] }
+  commands[name] = { fn, usage or "", description or "", owner = require("hooks").owner_now(),
+         replaced = commands[name] }
 end
 require("hooks").on_release("console", function(owner)
-	for name, c in pairs(commands) do commands[name] = util.unstack(c, owner) end
+  for name, c in pairs(commands) do commands[name] = util.unstack(c, owner) end
 end)
 
 function M.start()
-	local lines, path = read_script("boot.cmd")
-	if lines then
-		log("Running %s", path)
-		queue(lines)
-	end
+  local lines, path = read_script("boot.cmd")
+  if lines then
+    log("Running %s", path)
+    queue(lines)
+  end
 end
 
 -- Before a full reset (kernel.cpp): the commands not yet run go back to
 -- C++, for the new Lua state's console
 function M.before_reset()
-	local text = table.concat(pending, "\n") .. (pending[1] and "\n" or "") .. partial
-	pending, depths, partial = {}, {}, ""
-	native.md_con_unread(text, #text)
+  local text = table.concat(pending, "\n") .. (pending[1] and "\n" or "") .. partial
+  pending, depths, partial = {}, {}, ""
+  native.md_con_unread(text, #text)
 end
 
 -- Reads the serial console and runs the commands that are due
 function M.poll()
-	local n = native.md_con_read(readbuf, 256)
-	if n > 0 then
-		local text = partial .. ffi.string(readbuf, n)
-		local lines, done = {}, 1
-		for line, after in text:gmatch("([^\r\n]*)[\r\n]()") do
-			lines[#lines + 1] = line	-- "\r\n" adds an empty line: ignored
-			done = after
-		end
-		partial = text:sub(done)
-		if #partial > M.MaxLine then		-- (bytes with no end of line: noise on the port)
-			log("console: a line of over %d characters dropped", M.MaxLine)
-			partial = ""
-		end
-		queue(lines)
-	end
+  local n = native.md_con_read(readbuf, 256)
+  if n > 0 then
+    local text = partial .. ffi.string(readbuf, n)
+    local lines, done = {}, 1
+    for line, after in text:gmatch("([^\r\n]*)[\r\n]()") do
+      lines[#lines + 1] = line  -- "\r\n" adds an empty line: ignored
+      done = after
+    end
+    partial = text:sub(done)
+    if #partial > M.MaxLine then                -- (bytes with no end of line: noise on the port)
+      log("console: a line of over %d characters dropped", M.MaxLine)
+      partial = ""
+    end
+    queue(lines)
+  end
 
-	while pending[1] and clock_us() >= resume_at do
-		native.md_watchdog_kick()	-- each command is timed on its own
-		depth = table.remove(depths, 1) or 0
-		M.execute(table.remove(pending, 1))
-		depth = 0
-		-- a load or import is applied over the next passes: the rest waits
-		-- for it (main.lua holds back the console while it is busy)
-		local performance = package.loaded.performance
-		if performance and performance.busy() then break end
-	end
+  while pending[1] and clock_us() >= resume_at do
+    native.md_watchdog_kick()   -- each command is timed on its own
+    depth = table.remove(depths, 1) or 0
+    M.execute(table.remove(pending, 1))
+    depth = 0
+    -- a load or import is applied over the next passes: the rest waits
+    -- for it (main.lua holds back the console while it is busy)
+    local performance = package.loaded.performance
+    if performance and performance.busy() then break end
+  end
 end
 
 return M

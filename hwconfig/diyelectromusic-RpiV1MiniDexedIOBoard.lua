@@ -8,9 +8,9 @@
 sound.device = "i2s"
 display.type = "ssd1306"
 controls.encoders = {
-	{ clock = 9, data = 10, turn = "menu", switch = 11, press_turn = "menu_press", click = "select", hold = "reboot", hold_time = 120000 },
+  { clock = 9, data = 10, turn = "menu", switch = 11, press_turn = "menu_press", click = "select", hold = "reboot", hold_time = 120000 },
 }
 controls.buttons = {
-	{ pin = 22, click = "back" },
-	{ pin = 27, click = "home" },
+  { pin = 22, click = "back" },
+  { pin = 27, click = "home" },
 }

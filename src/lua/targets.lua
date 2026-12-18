@@ -54,70 +54,69 @@ local ffi = require "ffi"
 local native = require "native"
 local channels = require "channels"
 
-local N = native
 local floor = math.floor
 local M = {}
 
 -- The control ids, from C++ (CMiniDexed::TTGControl)
 M.Control = {}
 do
-	local i = 0
-	while true do
-		local name = N.md_tg_control_name(i)
-		if name == nil then break end
-		M.Control[ffi.string(name)] = i
-		i = i + 1
-	end
+  local i = 0
+  while true do
+    local name = native.md_tg_control_name(i)
+    if name == nil then break end
+    M.Control[ffi.string(name)] = i
+    i = i + 1
+  end
 end
 local C = M.Control
-local md_tg_control = N.md_tg_control
+local md_tg_control = native.md_tg_control
 
-local function S() return require "synth" end	-- (synth.lua requires midi.lua, which requires this)
+local function S() return require "synth" end   -- (synth.lua requires midi.lua, which requires this)
 
 -- x from in_lo..in_hi spread over lo..hi, to the nearest whole number
 -- (a CC's 0-127 to a parameter's range: the ends meet the ends)
 local function spread(x, in_lo, in_hi, lo, hi)
-	return floor(lo + (x - in_lo) * (hi - lo) / (in_hi - in_lo) + 0.5)
+  return floor(lo + (x - in_lo) * (hi - lo) / (in_hi - in_lo) + 0.5)
 end
 M.spread = spread
 
 -- The handlers get more arguments than the C functions take (an error for
 -- the FFI): these take just (tg, value)
 local function tgv(name)
-	return function(tg, v) S()[name](tg, v) end
+  return function(tg, v) S()[name](tg, v) end
 end
-local function param(name)		-- an engine parameter (synth.param)
-	return function(tg, v) S().param(tg, name, v) end
+local function param(name)              -- an engine parameter (synth.param)
+  return function(tg, v) S().param(tg, name, v) end
 end
 local function control(kind)
-	return function(tg, v) md_tg_control(tg, kind, v) end
+  return function(tg, v) md_tg_control(tg, kind, v) end
 end
-local function refresh(kind)		-- a controller the voice follows
-	return function(tg, v)
-		md_tg_control(tg, kind, v)
-		md_tg_control(tg, C.refresh, 0)
-	end
+local function refresh(kind)            -- a controller the voice follows
+  return function(tg, v)
+    md_tg_control(tg, kind, v)
+    md_tg_control(tg, C.refresh, 0)
+  end
 end
 local function switch(set)
-	return function(tg, v) set(tg, v >= 64 and 1 or 0) end
+  return function(tg, v) set(tg, v >= 64 and 1 or 0) end
 end
 
 -- The performance controls a CC moves (0-127): [name] = function(tg, value,
 -- tg_channel, channel)
 M.Controls = {
-	mod_wheel = refresh(C.mod_wheel),
-	breath_control = refresh(C.breath_control),
-	foot_control = refresh(C.foot_control),
-	expression = param "expression",
-	bank_msb = tgv "bank_msb",
-	bank_lsb = tgv "bank_lsb",
-	sustain = switch(control(C.sustain)),
-	sostenuto = switch(control(C.sostenuto)),
-	hold = switch(control(C.hold)),
-	detune = function(tg, v)	-- 0 is none; 1..127 is -99..99 cents
-		local detune = require("perffile").by_path.detune	-- (its range)
-		S().param(tg, "detune", v == 0 and 0 or spread(v, 1, 127, detune.min, detune.max))
-	end,
+  mod_wheel = refresh(C.mod_wheel),
+  breath_control = refresh(C.breath_control),
+  foot_control = refresh(C.foot_control),
+  expression = param "expression",
+  bank_msb = tgv "bank_msb",
+  bank_lsb = tgv "bank_lsb",
+  sustain = switch(control(C.sustain)),
+  sostenuto = switch(control(C.sostenuto)),
+  hold = switch(control(C.hold)),
+  detune = function(tg, v)      -- 0 is none; 1..127 is -99..99 cents
+    local detune = require("perffile").by_path.detune   -- (its range)
+    S().param(tg, "detune", v == 0 and 0 or spread(v, 1, 127, detune.min, detune.max))
+  end,
 }
 
 -- A value from a CC's 0-127, for a row of a schema ({ path, kind, default,
@@ -125,22 +124,22 @@ M.Controls = {
 -- its range, a switch on from 64, a choice or a channel spread over the
 -- values; nil if a CC cannot give it one
 local function from_cc(row)
-	local kind = row[2]
-	if kind == "bool" then
-		return function(v) return v >= 64 end
-	elseif kind == "choice" then
-		local list = row.choices
-		return function(v) return list[floor(v * #list / 128) + 1] end
-	elseif kind == "channel" then
-		local list = channels.All
-		return function(v) return list[floor(v * #list / 128) + 1] end
-	elseif (kind == "number" or kind == "voice") and row.min and row.max then
-		local lo, hi = row.min, row.max
-		return function(v) return spread(v, 0, 127, lo, hi) end
-	elseif kind == "real" and row.min and row.max then
-		local lo, hi = row.min, row.max
-		return function(v) return lo + v * (hi - lo) / 127 end
-	end
+  local kind = row[2]
+  if kind == "bool" then
+    return function(v) return v >= 64 end
+  elseif kind == "choice" then
+    local list = row.choices
+    return function(v) return list[floor(v * #list / 128) + 1] end
+  elseif kind == "channel" then
+    local list = channels.All
+    return function(v) return list[floor(v * #list / 128) + 1] end
+  elseif (kind == "number" or kind == "voice") and row.min and row.max then
+    local lo, hi = row.min, row.max
+    return function(v) return spread(v, 0, 127, lo, hi) end
+  elseif kind == "real" and row.min and row.max then
+    local lo, hi = row.min, row.max
+    return function(v) return lo + v * (hi - lo) / 127 end
+  end
 end
 
 -- The audio-rate form of an engine target (curves.lua, src/audio/curves.h):
@@ -148,30 +147,30 @@ end
 -- times scale), or nil. Every engine parameter of a TG (synth.params,
 -- core/tgparam.h) has one, in its own units; param is its id.
 local function curve_of(name, scale)
-	local curves = require "curves"
-	local p = S().params[name]
-	if p then return { id = curves.TargetTGParam, param = p.id, scale = scale or 1 } end
-	local id = curves.Targets[name]
-	return id and { id = id, scale = scale or 1 }
+  local curves = require "curves"
+  local p = S().params[name]
+  if p then return { id = curves.TargetTGParam, param = p.id, scale = scale or 1 } end
+  local id = curves.Targets[name]
+  return id and { id = id, scale = scale or 1 }
 end
 
 -- The kinds of target, each from the name (after any tgN. or all.):
 -- a target's fields, or nil
 local Kinds = {}
 
-function Kinds.setting(name)		-- a TG setting of the performance file
-	local row = require("perffile").by_path[name]
-	for _, r in ipairs(require("perffile").tg_schema) do
-		if r == row then
-			local numeric = row[2] == "number" or row[2] == "real"
-			return { kind = "setting", row = row, per_tg = true, from_cc = from_cc(row),
-				 min = numeric and row.min or nil, max = numeric and row.max or nil,
-				 whole = row[2] == "number",
-				 curve = numeric and curve_of(name) or nil,
-				 get = function(tg) return S().get(tg, name) end,
-				 set = function(tg, v) return S().set(tg, name, v) end }
-		end
-	end
+function Kinds.setting(name)            -- a TG setting of the performance file
+  local row = require("perffile").by_path[name]
+  for _, r in ipairs(require("perffile").tg_schema) do
+    if r == row then
+      local numeric = row[2] == "number" or row[2] == "real"
+      return { kind = "setting", row = row, per_tg = true, from_cc = from_cc(row),
+         min = numeric and row.min or nil, max = numeric and row.max or nil,
+         whole = row[2] == "number",
+         curve = numeric and curve_of(name) or nil,
+         get = function(tg) return S().get(tg, name) end,
+         set = function(tg, v) return S().set(tg, name, v) end }
+    end
+  end
 end
 
 -- The targets that are the engine's only (no setting): pitch_bend (the
@@ -179,117 +178,117 @@ end
 -- moved from the voice's own, -99 to 99: synth.amount_offset) and
 -- master_volume (0-127, as synth.master_volume)
 local function curve_value(c, tg, applied)
-	local v = tonumber(N.md_curve_target(c.id, c.param and c.param * 256 + tg - 1 or tg - 1,
-					     applied and 1 or 0))
-	return v == v and v * c.scale or nil
+  local v = tonumber(native.md_curve_target(c.id, c.param and c.param * 256 + tg - 1 or tg - 1,
+               applied and 1 or 0))
+  return v == v and v * c.scale or nil
 end
 function Kinds.engine(name)
-	local clamp = require("util").clamp
-	if name == "pitch_bend" then
-		local c = curve_of(name, 1 / 8191)		-- (the engine's -8192..8191)
-		return { kind = "engine", per_tg = true, min = -1, max = 1, curve = c,
-			 from_cc = function(v) return (v - 64) / (v >= 64 and 63 or 64) end,
-			 get = function(tg)		-- (-8192 is -1 too)
-				local v = curve_value(c, tg)
-				return v and clamp(v, -1, 1)
-			 end,
-			 set = function(tg, v)
-				if type(v) ~= "number" then return nil, name .. ": a number" end
-				v = clamp(v, -1, 1)
-				S().param(tg, "pitch_bend", floor(v * (v < 0 and 8192 or 8191) + 0.5))
-				return true
-			 end }
-	end
-	local op = name:match("^op([1-6])%.amount$")
-	if op then
-		op = tonumber(op)
-		local c = curve_of(name, 1)
-		return { kind = "engine", per_tg = true, min = -99, max = 99, whole = true, curve = c,
-			 from_cc = function(v) return spread(v, 0, 127, -99, 99) end,
-			 get = function(tg) return curve_value(c, tg, true) end,
-			 set = function(tg, v)
-				if type(v) ~= "number" then return nil, name .. ": a number" end
-				S().amount_offset(tg, op, clamp(floor(v + 0.5), -99, 99))
-				return true
-			 end }
-	end
-	if name == "master_volume" then
-		return { kind = "engine", min = 0, max = 127, whole = true, curve = curve_of(name, 127),
-			 from_cc = function(v) return v end,
-			 get = function() return S().master_volume() end,
-			 set = function(_, v)
-				if type(v) ~= "number" then return nil, name .. ": a number" end
-				S().set_master_volume(v)
-				return true
-			 end }
-	end
+  local clamp = require("util").clamp
+  if name == "pitch_bend" then
+    local c = curve_of(name, 1 / 8191)          -- (the engine's -8192..8191)
+    return { kind = "engine", per_tg = true, min = -1, max = 1, curve = c,
+       from_cc = function(v) return (v - 64) / (v >= 64 and 63 or 64) end,
+       get = function(tg)               -- (-8192 is -1 too)
+        local v = curve_value(c, tg)
+        return v and clamp(v, -1, 1)
+       end,
+       set = function(tg, v)
+        if type(v) ~= "number" then return nil, name .. ": a number" end
+        v = clamp(v, -1, 1)
+        S().param(tg, "pitch_bend", floor(v * (v < 0 and 8192 or 8191) + 0.5))
+        return true
+       end }
+  end
+  local op = name:match("^op([1-6])%.amount$")
+  if op then
+    op = tonumber(op)
+    local c = curve_of(name, 1)
+    return { kind = "engine", per_tg = true, min = -99, max = 99, whole = true, curve = c,
+       from_cc = function(v) return spread(v, 0, 127, -99, 99) end,
+       get = function(tg) return curve_value(c, tg, true) end,
+       set = function(tg, v)
+        if type(v) ~= "number" then return nil, name .. ": a number" end
+        S().amount_offset(tg, op, clamp(floor(v + 0.5), -99, 99))
+        return true
+       end }
+  end
+  if name == "master_volume" then
+    return { kind = "engine", min = 0, max = 127, whole = true, curve = curve_of(name, 127),
+       from_cc = function(v) return v end,
+       get = function() return S().master_volume() end,
+       set = function(_, v)
+        if type(v) ~= "number" then return nil, name .. ": a number" end
+        S().set_master_volume(v)
+        return true
+       end }
+  end
 end
 
-function Kinds.control(name)		-- a performance control (0-127)
-	local fn = M.Controls[name]
-	if not fn then return nil end
-	return { kind = "control", control = fn, per_tg = true,
-		 from_cc = function(v) return v end,
-		 set = function(tg, v)
-			if type(v) ~= "number" then return nil, name .. ": a control takes 0..127" end
-			fn(tg, require("util").clamp(v, 0, 127), channels.Omni, 0)
-			return true
-		 end }
+function Kinds.control(name)            -- a performance control (0-127)
+  local fn = M.Controls[name]
+  if not fn then return nil end
+  return { kind = "control", control = fn, per_tg = true,
+     from_cc = function(v) return v end,
+     set = function(tg, v)
+      if type(v) ~= "number" then return nil, name .. ": a control takes 0..127" end
+      fn(tg, require("util").clamp(v, 0, 127), channels.Omni, 0)
+      return true
+     end }
 end
 
-function Kinds.voice(name)		-- a parameter of the TG's voice
-	local path = name:match("^voice%.(.+)$") or (name:match("^op[1-6]%.") and name)
-	if not path then return nil end
-	local op, f = S().voice_field(path)
-	if not op then return nil end
-	-- in a voice table's numbers (patch.lua: patch.Shift); a switch or a
-	-- choice may be set by its name too ("op1.mode=fixed", "op2.wave=W5")
-	local patch = require "patch"
-	local shift = patch.Shift[f.kind] or 0
-	local lo, hi = shift, require("voices").field_max(f) + shift
-	local function byte_of(v)
-		if type(v) == "number" then return require("util").clamp(floor(v + 0.5), lo, hi) - shift end
-		if f.ext and f[1] == "wave" then
-			local w = require("waves").find(v)
-			return w and w.id
-		end
-		return patch.choice_byte(v, f.kind)
-	end
-	return { kind = "voice", per_tg = true, min = lo, max = hi, whole = true,
-		 from_cc = function(v) return spread(v, 0, 127, lo, hi) end,
-		 get = function(tg) return S().voice_get(tg, path) + shift end,
-		 set = function(tg, v)
-			local b = byte_of(v)
-			if not b then return nil, ("%s: %s is not a value of it"):format(name, tostring(v)) end
-			return S().voice_set(tg, path, b)
-		 end }
+function Kinds.voice(name)              -- a parameter of the TG's voice
+  local path = name:match("^voice%.(.+)$") or (name:match("^op[1-6]%.") and name)
+  if not path then return nil end
+  local op, f = S().voice_field(path)
+  if not op then return nil end
+  -- in a voice table's numbers (patch.lua: patch.Shift); a switch or a
+  -- choice may be set by its name too ("op1.mode=fixed", "op2.wave=W5")
+  local patch = require "patch"
+  local shift = patch.Shift[f.kind] or 0
+  local lo, hi = shift, require("voices").field_max(f) + shift
+  local function byte_of(v)
+    if type(v) == "number" then return require("util").clamp(floor(v + 0.5), lo, hi) - shift end
+    if f.ext and f[1] == "wave" then
+      local w = require("waves").find(v)
+      return w and w.id
+    end
+    return patch.choice_byte(v, f.kind)
+  end
+  return { kind = "voice", per_tg = true, min = lo, max = hi, whole = true,
+     from_cc = function(v) return spread(v, 0, 127, lo, hi) end,
+     get = function(tg) return S().voice_get(tg, path) + shift end,
+     set = function(tg, v)
+      local b = byte_of(v)
+      if not b then return nil, ("%s: %s is not a value of it"):format(name, tostring(v)) end
+      return S().voice_set(tg, path, b)
+     end }
 end
 
-function Kinds.effect(name)		-- an effect's parameter
-	local e, p = name:match("^([%w_]+)%.(.+)$")
-	local effect, param = require("fx").find(e, p)
-	if not param then return nil end
-	local fx = require "fx"
-	e, p = effect.name, param.name
-	local curves = require "curves"
-	return { kind = "effect", effect = e, param = p, min = param.min, max = param.max,
-		 curve = { id = curves.TargetFX, arg = effect.id * 256 + param.id, scale = 1 },
-		 get = function() return fx.get(e, p) end,
-		 set = function(_, v)
-			local ok, err = fx.set(e, p, v)
-			if ok == nil then return nil, err end
-			return true
-		 end,
-		 cc = function(v) fx.set_unit(e, p, v / 127) end }	-- (its steps: log ones scale so)
+function Kinds.effect(name)             -- an effect's parameter
+  local e, p = name:match("^([%w_]+)%.(.+)$")
+  local effect, param = require("fx").find(e, p)
+  if not param then return nil end
+  local fx = require "fx"
+  e, p = effect.name, param.name
+  local curves = require "curves"
+  return { kind = "effect", effect = e, param = p, min = param.min, max = param.max,
+     curve = { id = curves.TargetFX, arg = effect.id * 256 + param.id, scale = 1 },
+     get = function() return fx.get(e, p) end,
+     set = function(_, v)
+      local ok, err = fx.set(e, p, v)
+      if ok == nil then return nil, err end
+      return true
+     end,
+     cc = function(v) fx.set_unit(e, p, v / 127) end }  -- (its steps: log ones scale so)
 end
 
-function Kinds.config(name)		-- a setting (configschema.lua)
-	local config = require "config"
-	local row = config.row(name)
-	if not row then return nil end
-	return { kind = "config", row = row, from_cc = from_cc(row),
-		 get = function() return config.get(name) end,
-		 set = function(_, v) return config.set(name, v) end }
+function Kinds.config(name)             -- a setting (configschema.lua)
+  local config = require "config"
+  local row = config.row(name)
+  if not row then return nil end
+  return { kind = "config", row = row, from_cc = from_cc(row),
+     get = function() return config.get(name) end,
+     set = function(_, v) return config.set(name, v) end }
 end
 
 -- In this order: a name that is both a setting and a control is the setting
@@ -297,31 +296,31 @@ end
 local Order = { "setting", "control", "engine", "voice", "effect", "config" }
 
 function M.find(path)
-	if type(path) ~= "string" then return nil, "not a name" end
-	local tg, name = path:match("^tg(%d+)%.(.+)$")
-	if tg then
-		tg = tonumber(tg)
-	else
-		name = path:match("^all%.(.+)$")
-		if name then tg = "all" else name = path end
-	end
-	local found
-	for _, k in ipairs(Order) do
-		local t = Kinds[k](name)
-		if t and (t.per_tg or tg == nil) then
-			if found then
-				found.control = found.control or t.control	-- ("detune": both)
-			else
-				found = t
-			end
-		end
-	end
-	if not found then
-		return nil, path .. " is not a TG setting, a control, a voice parameter, an effect's parameter or a setting"
-	end
-	found.path, found.name = path, name
-	if found.per_tg then found.tg = tg end
-	return found
+  if type(path) ~= "string" then return nil, "not a name" end
+  local tg, name = path:match("^tg(%d+)%.(.+)$")
+  if tg then
+    tg = tonumber(tg)
+  else
+    name = path:match("^all%.(.+)$")
+    if name then tg = "all" else name = path end
+  end
+  local found
+  for _, k in ipairs(Order) do
+    local t = Kinds[k](name)
+    if t and (t.per_tg or tg == nil) then
+      if found then
+        found.control = found.control or t.control      -- ("detune": both)
+      else
+        found = t
+      end
+    end
+  end
+  if not found then
+    return nil, path .. " is not a TG setting, a control, a voice parameter, an effect's parameter or a setting"
+  end
+  found.path, found.name = path, name
+  if found.per_tg then found.tg = tg end
+  return found
 end
 
 -- A target's curve (curves.lua) for TG tg (per-TG targets): the curve's
@@ -329,81 +328,81 @@ end
 -- parameter's) and the scale (own units = the curve's * scale); nil if it
 -- has no audio-rate form
 function M.curve(t, tg)
-	local c = t.curve
-	if not c then return nil end
-	if c.param then return c.id, c.param * 256 + tg - 1, c.scale end
-	return c.id, c.arg or (t.per_tg and tg - 1 or 0), c.scale
+  local c = t.curve
+  if not c then return nil end
+  if c.param then return c.id, c.param * 256 + tg - 1, c.scale end
+  return c.id, c.arg or (t.per_tg and tg - 1 or 0), c.scale
 end
 
 -- A TG setting a CC moves: an engine parameter (synth.params) straight to
 -- the engine, scaled from 0-127 to its range, a switch (or one of two
 -- choices) off below 64; another setting as synth.set takes it
 local function setting_cc(t)
-	local row = t.row
-	if not S().params[row[1]] then
-		local from, set = t.from_cc, t.set
-		if not from then return nil end
-		return function(tg, v) set(tg, from(v)) end
-	end
-	local set = S().setter(row[1])
-	if row[2] == "bool" or (row[2] == "choice" and #row.choices == 2) then
-		return switch(set)
-	elseif row[2] == "number" and row.min == 0 and row.max == 127 then
-		return function(tg, v) set(tg, v) end
-	elseif row[2] == "number" then
-		local lo, hi = row.min, row.max
-		return function(tg, v) set(tg, spread(v, 0, 127, lo, hi)) end
-	end
+  local row = t.row
+  if not S().params[row[1]] then
+    local from, set = t.from_cc, t.set
+    if not from then return nil end
+    return function(tg, v) set(tg, from(v)) end
+  end
+  local set = S().setter(row[1])
+  if row[2] == "bool" or (row[2] == "choice" and #row.choices == 2) then
+    return switch(set)
+  elseif row[2] == "number" and row.min == 0 and row.max == 127 then
+    return function(tg, v) set(tg, v) end
+  elseif row[2] == "number" then
+    local lo, hi = row.min, row.max
+    return function(tg, v) set(tg, spread(v, 0, 127, lo, hi)) end
+  end
 end
 
 function M.position(t)
-	if not t.get then return nil end
-	if t.kind == "effect" then
-		local u = require("fx").get_unit(t.effect, t.param)
-		return u and floor(u * 127 + 0.5)
-	end
-	local tg = t.tg == "all" and 1 or t.tg or 1
-	local ok, v = pcall(t.get, tg)
-	if not ok or v == nil then return nil end
-	if type(v) == "boolean" then return v and 127 or 0 end
-	local row = t.row
-	if type(v) == "string" and row and row.choices then	-- a choice: its slice's middle
-		for i, c in ipairs(row.choices) do
-			if c == v then return floor((i - 0.5) * 128 / #row.choices) end
-		end
-		return nil
-	end
-	if type(v) ~= "number" then return nil end
-	local lo, hi = t.min or (row and row.min), t.max or (row and row.max)
-	if not lo or not hi or hi <= lo then return nil end
-	local x = spread(v, lo, hi, 0, 127)
-	return x < 0 and 0 or x > 127 and 127 or x
+  if not t.get then return nil end
+  if t.kind == "effect" then
+    local u = require("fx").get_unit(t.effect, t.param)
+    return u and floor(u * 127 + 0.5)
+  end
+  local tg = t.tg == "all" and 1 or t.tg or 1
+  local ok, v = pcall(t.get, tg)
+  if not ok or v == nil then return nil end
+  if type(v) == "boolean" then return v and 127 or 0 end
+  local row = t.row
+  if type(v) == "string" and row and row.choices then   -- a choice: its slice's middle
+    for i, c in ipairs(row.choices) do
+      if c == v then return floor((i - 0.5) * 128 / #row.choices) end
+    end
+    return nil
+  end
+  if type(v) ~= "number" then return nil end
+  local lo, hi = t.min or (row and row.min), t.max or (row and row.max)
+  if not lo or not hi or hi <= lo then return nil end
+  local x = spread(v, lo, hi, 0, 127)
+  return x < 0 and 0 or x > 127 and 127 or x
 end
 
 function M.cc(t)
-	if t.cc then return t.cc end		-- (an effect's)
-	if not t.per_tg then
-		local from, set = t.from_cc, t.set
-		if not from then return nil end
-		return function(v) set(nil, from(v)) end
-	end
-	local set = t.control or (t.kind == "setting" and setting_cc(t))
-	if not set and t.from_cc then
-		local from, tset = t.from_cc, t.set
-		set = function(tg, v) tset(tg, from(v)) end
-	end
-	if not set then return nil end
-	if t.tg == nil then return set end
-	local Omni = channels.Omni
-	if t.tg == "all" then
-		return function(v)
-			for tg = 1, N.md_tg_count() do set(tg, v, Omni, 0) end
-		end
-	end
-	local tg = t.tg
-	return function(v)
-		if tg <= N.md_tg_count() then set(tg, v, Omni, 0) end
-	end
+  if t.cc then return t.cc end          -- (an effect's)
+  if not t.per_tg then
+    local from, set = t.from_cc, t.set
+    if not from then return nil end
+    return function(v) set(nil, from(v)) end
+  end
+  local set = t.control or (t.kind == "setting" and setting_cc(t))
+  if not set and t.from_cc then
+    local from, tset = t.from_cc, t.set
+    set = function(tg, v) tset(tg, from(v)) end
+  end
+  if not set then return nil end
+  if t.tg == nil then return set end
+  local Omni = channels.Omni
+  if t.tg == "all" then
+    return function(v)
+      for tg = 1, native.md_tg_count() do set(tg, v, Omni, 0) end
+    end
+  end
+  local tg = t.tg
+  return function(v)
+    if tg <= native.md_tg_count() then set(tg, v, Omni, 0) end
+  end
 end
 
 return M

@@ -20,51 +20,51 @@
 
 local M = {}
 
-M.MaxInstructions = 10000000	-- the settings, performances, checkpoints...
+M.MaxInstructions = 10000000    -- the settings, performances, checkpoints...
 
 local Safe = {
-	math = math, string = string, table = table,
-	tonumber = tonumber, tostring = tostring, type = type,
-	pairs = pairs, ipairs = ipairs, next = next, select = select,
-	unpack = unpack, error = error, assert = assert, print = print,
+  math = math, string = string, table = table,
+  tonumber = tonumber, tostring = tostring, type = type,
+  pairs = pairs, ipairs = ipairs, next = next, select = select,
+  unpack = unpack, error = error, assert = assert, print = print,
 }
 
 -- Returns the file's table, or nil and an error message
 function M.run(source, name, env, opts)
-	opts = opts or {}
-	local chunk, err = loadstring(source, "@" .. name)
-	if not chunk then return nil, err end
+  opts = opts or {}
+  local chunk, err = loadstring(source, "@" .. name)
+  if not chunk then return nil, err end
 
-	local lib = {}
-	for k, v in pairs(Safe) do
-		-- (the libraries copied: a file that changes string.format changes
-		-- its own, not every module's)
-		if type(v) == "table" then
-			local t = {}
-			for name, fn in pairs(v) do t[name] = fn end
-			v = t
-		end
-		lib[k] = v
-	end
-	for k, v in pairs(opts.lib or {}) do lib[k] = v end
-	setmetatable(env, { __index = lib })
-	setfenv(chunk, env)
-	jit.off(chunk, true)
+  local lib = {}
+  for k, v in pairs(Safe) do
+    -- (the libraries copied: a file that changes string.format changes
+    -- its own, not every module's)
+    if type(v) == "table" then
+      local t = {}
+      for name, fn in pairs(v) do t[name] = fn end
+      v = t
+    end
+    lib[k] = v
+  end
+  for k, v in pairs(opts.lib or {}) do lib[k] = v end
+  setmetatable(env, { __index = lib })
+  setfenv(chunk, env)
+  jit.off(chunk, true)
 
-	local ok, result
-	local limit = opts.max_instructions
-	if limit == nil then limit = M.MaxInstructions end
-	if limit then
-		debug.sethook(function() error("runs too long", 2) end, "", limit)
-		ok, result = pcall(chunk)
-		debug.sethook()
-	else
-		ok, result = pcall(chunk)
-	end
-	setmetatable(env, nil)
-	if not ok then return nil, tostring(result) end
-	if type(result) == "table" then return result end
-	return env
+  local ok, result
+  local limit = opts.max_instructions
+  if limit == nil then limit = M.MaxInstructions end
+  if limit then
+    debug.sethook(function() error("runs too long", 2) end, "", limit)
+    ok, result = pcall(chunk)
+    debug.sethook()
+  else
+    ok, result = pcall(chunk)
+  end
+  setmetatable(env, nil)
+  if not ok then return nil, tostring(result) end
+  if type(result) == "table" then return result end
+  return env
 end
 
 -- A file written is put in place of the old one (M.replace) in steps:
@@ -75,68 +75,68 @@ end
 M.Old = ".old"
 
 local function exists(path)
-	local f = io.open(path, "rb")
-	if f then f:close() return true end
-	return false
+  local f = io.open(path, "rb")
+  if f then f:close() return true end
+  return false
 end
 
 -- The old file back, if only it is left (see above): true if it was.
 -- missing: path is known not to be there (it did not open), which saves
 -- looking (a file that is not there can take ms to look for)
 function M.recover(path, missing)
-	local old = path .. M.Old
-	if (not missing and exists(path)) or not exists(old) then return false end
-	return os.rename(old, path) and true or false
+  local old = path .. M.Old
+  if (not missing and exists(path)) or not exists(old) then return false end
+  return os.rename(old, path) and true or false
 end
 
 -- tmp (written whole) in place of path; true, or nil and an error (path
 -- is then as it was, and tmp removed)
 function M.replace(tmp, path)
-	local old = path .. M.Old
-	-- (FAT's rename does not replace: the old file goes aside first; not
-	-- a directory in its place, which the rename then fails on)
-	local had = exists(path)
-	if had then
-		os.remove(old)
-		local ok, err = os.rename(path, old)
-		if not ok then os.remove(tmp) return nil, err end
-	end
-	local ok, err = os.rename(tmp, path)
-	if not ok then
-		if had then os.rename(old, path) end
-		os.remove(tmp)
-		return nil, err
-	end
-	if had then os.remove(old) end
-	return true
+  local old = path .. M.Old
+  -- (FAT's rename does not replace: the old file goes aside first; not
+  -- a directory in its place, which the rename then fails on)
+  local had = exists(path)
+  if had then
+    os.remove(old)
+    local ok, err = os.rename(path, old)
+    if not ok then os.remove(tmp) return nil, err end
+  end
+  local ok, err = os.rename(tmp, path)
+  if not ok then
+    if had then os.rename(old, path) end
+    os.remove(tmp)
+    return nil, err
+  end
+  if had then os.remove(old) end
+  return true
 end
 
 -- Reads a whole file; nil, error if it cannot be read
 function M.read(path)
-	local f, err = io.open(path, "rb")
-	if not f and M.recover(path, true) then f, err = io.open(path, "rb") end
-	if not f then return nil, err end
-	local text = f:read("*a")
-	f:close()
-	return text
+  local f, err = io.open(path, "rb")
+  if not f and M.recover(path, true) then f, err = io.open(path, "rb") end
+  if not f then return nil, err end
+  local text = f:read("*a")
+  f:close()
+  return text
 end
 
 -- Writes a whole file; true, or nil and an error. Written to path ..
 -- ".tmp", then put in place of the old file (M.replace): a reset part way
 -- through leaves the old file whole, not cut short
 function M.write(path, text)
-	local tmp = path .. ".tmp"
-	local f, err = io.open(tmp, "wb")
-	if not f then return nil, err end
-	local ok
-	ok, err = f:write(text)
-	local closed, cerr = f:close()
-	if ok and not closed then ok, err = nil, cerr end
-	if not ok then
-		os.remove(tmp)
-		return nil, err
-	end
-	return M.replace(tmp, path)
+  local tmp = path .. ".tmp"
+  local f, err = io.open(tmp, "wb")
+  if not f then return nil, err end
+  local ok
+  ok, err = f:write(text)
+  local closed, cerr = f:close()
+  if ok and not closed then ok, err = nil, cerr end
+  if not ok then
+    os.remove(tmp)
+    return nil, err
+  end
+  return M.replace(tmp, path)
 end
 
 ---------------------------------------------------------------------------
@@ -145,75 +145,75 @@ end
 local Keywords = {}
 for w in ([[and break do else elseif end false for function if in local
 	    nil not or repeat return then true until while goto]]):gmatch("%a+") do
-	Keywords[w] = true
+  Keywords[w] = true
 end
 
 local function key_text(k)
-	if type(k) == "string" and k:match("^[%a_][%w_]*$") and not Keywords[k] then
-		return k
-	end
-	return "[" .. M.value_text(k) .. "]"
+  if type(k) == "string" and k:match("^[%a_][%w_]*$") and not Keywords[k] then
+    return k
+  end
+  return "[" .. M.value_text(k) .. "]"
 end
 
 -- A number, string or boolean as Lua source
 function M.value_text(v)
-	local t = type(v)
-	if t == "number" then
-		if v == math.floor(v) and v > -2^53 and v < 2^53 then
-			return ("%d"):format(v)
-		end
-		if v ~= v then return "0/0" end
-		if v == math.huge then return "math.huge" end
-		if v == -math.huge then return "-math.huge" end
-		for digits = 15, 16 do		-- the shortest that reads back the same
-			local s = ("%." .. digits .. "g"):format(v)
-			if tonumber(s) == v then return s end
-		end
-		return ("%.17g"):format(v)
-	elseif t == "string" then
-		local s = ("%q"):format(v):gsub("\\\n", "\\n")
-		return s
-	elseif t == "boolean" or t == "nil" then
-		return tostring(v)
-	end
-	error("cannot write a " .. t, 0)
+  local t = type(v)
+  if t == "number" then
+    if v == math.floor(v) and v > -2^53 and v < 2^53 then
+      return ("%d"):format(v)
+    end
+    if v ~= v then return "0/0" end
+    if v == math.huge then return "math.huge" end
+    if v == -math.huge then return "-math.huge" end
+    for digits = 15, 16 do              -- the shortest that reads back the same
+      local s = ("%." .. digits .. "g"):format(v)
+      if tonumber(s) == v then return s end
+    end
+    return ("%.17g"):format(v)
+  elseif t == "string" then
+    local s = ("%q"):format(v):gsub("\\\n", "\\n")
+    return s
+  elseif t == "boolean" or t == "nil" then
+    return tostring(v)
+  end
+  error("cannot write a " .. t, 0)
 end
 
 local function sorted_keys(t)
-	local keys = {}
-	for k in pairs(t) do keys[#keys + 1] = k end
-	table.sort(keys, function(a, b)
-		local ta, tb = type(a), type(b)
-		if ta ~= tb then return ta < tb end
-		if ta == "number" or ta == "string" then return a < b end
-		return tostring(a) < tostring(b)
-	end)
-	return keys
+  local keys = {}
+  for k in pairs(t) do keys[#keys + 1] = k end
+  table.sort(keys, function(a, b)
+    local ta, tb = type(a), type(b)
+    if ta ~= tb then return ta < tb end
+    if ta == "number" or ta == "string" then return a < b end
+    return tostring(a) < tostring(b)
+  end)
+  return keys
 end
 
 -- A value (tables nested, no cycles; functions are an error) as Lua source.
 -- Keys in order: the array part first, then the others sorted.
 function M.serialize(v, indent, seen)
-	if type(v) ~= "table" then return M.value_text(v) end
-	indent = indent or ""
-	seen = seen or {}
-	if seen[v] then error("a table that contains itself", 0) end
-	seen[v] = true
-	local inner = indent .. "\t"
-	local out = {}
-	local n = #v
-	for i = 1, n do
-		out[#out + 1] = inner .. M.serialize(v[i], inner, seen) .. ","
-	end
-	for _, k in ipairs(sorted_keys(v)) do
-		local array = type(k) == "number" and k >= 1 and k <= n and k == math.floor(k)
-		if not array then
-			out[#out + 1] = inner .. key_text(k) .. " = " .. M.serialize(v[k], inner, seen) .. ","
-		end
-	end
-	seen[v] = nil
-	if #out == 0 then return "{}" end
-	return "{\n" .. table.concat(out, "\n") .. "\n" .. indent .. "}"
+  if type(v) ~= "table" then return M.value_text(v) end
+  indent = indent or ""
+  seen = seen or {}
+  if seen[v] then error("a table that contains itself", 0) end
+  seen[v] = true
+  local inner = indent .. "  "
+  local out = {}
+  local n = #v
+  for i = 1, n do
+    out[#out + 1] = inner .. M.serialize(v[i], inner, seen) .. ","
+  end
+  for _, k in ipairs(sorted_keys(v)) do
+    local array = type(k) == "number" and k >= 1 and k <= n and k == math.floor(k)
+    if not array then
+      out[#out + 1] = inner .. key_text(k) .. " = " .. M.serialize(v[k], inner, seen) .. ","
+    end
+  end
+  seen[v] = nil
+  if #out == 0 then return "{}" end
+  return "{\n" .. table.concat(out, "\n") .. "\n" .. indent .. "}"
 end
 
 M.key_text = key_text

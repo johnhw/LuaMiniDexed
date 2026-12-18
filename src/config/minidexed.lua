@@ -15,293 +15,293 @@ board = nil
 
 -- Sound output
 sound = {
-	compressor = nil,          -- nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)
-	device = "pwm",            -- pwm (headphone jack), i2s (DAC), hdmi or null
-	sample_rate = 48000,       -- 8000 to 192000; Hz
-	chunk_size = nil,          -- 64 to 4096; samples per audio buffer; nil: 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1
-	dac_i2c_address = nil,     -- nil: find it
-	channels_swapped = false,
-	quad_dac_8chan = false,    -- eight channels, one per TG
-	master_volume = 27,        -- 0 to 127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
-	effects_route = nil,       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, then eq
+  compressor = nil,          -- nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)
+  device = "pwm",            -- pwm (headphone jack), i2s (DAC), hdmi or null
+  sample_rate = 48000,       -- 8000 to 192000; Hz
+  chunk_size = nil,          -- 64 to 4096; samples per audio buffer; nil: 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1
+  dac_i2c_address = nil,     -- nil: find it
+  channels_swapped = false,
+  quad_dac_8chan = false,    -- eight channels, one per TG
+  master_volume = 27,        -- 0 to 127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
+  effects_route = nil,       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, then eq
 }
 
 -- Synthesizer
 engine = {
-	type = "msfa",          -- msfa (modern), mki (Mark I) or opl
-	tone_generators = nil,  -- 1 to 32 (1 on a Pi 1); nil: 16 on a Pi 4 or 5, 8 on a Pi 2 or 3
-	polyphony = nil,        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (24 above 16 TGs), 16 on a Pi 2 or 3, 8 on a Pi 1
-	cpu_guard = true,       -- fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed
+  type = "msfa",          -- msfa (modern), mki (Mark I) or opl
+  tone_generators = nil,  -- 1 to 32 (1 on a Pi 1); nil: 16 on a Pi 4 or 5, 8 on a Pi 2 or 3
+  polyphony = nil,        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (24 above 16 TGs), 16 on a Pi 2 or 3, 8 on a Pi 1
+  cpu_guard = true,       -- fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed
 }
 
 -- Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting
 reverb = {
-	type = "plate",             -- plate, or dattorro (Jon Dattorro's, from his 1997 paper)
-	size = 0.7,                 -- 0 to 1; each of the reverb's settings (both types take them)
-	high_damp = 0.5,            -- 0 to 1
-	low_damp = 0.5,             -- 0 to 1; the plate only
-	low_pass = 0.3,             -- 0 to 1
-	diffusion = 0.65,           -- 0 to 1
-	level = 1,                  -- 0 to 4; the tail's level (0: off)
-	enabled = true,             -- false: out of the route (the TGs' reverb sends go nowhere)
-	dattorro = {
-		predelay = 0,               -- 0 to 500; ms before the tail starts
-		input_diffusion_1 = 0.75,   -- 0 to 0.9
-		input_diffusion_2 = 0.625,  -- 0 to 0.9
-		modulation = 1,             -- 0 to 4; the depth of the tail's chorus (1: the paper's)
-		modulation_rate = 1,        -- 0 to 10; Hz
-		size = 1,                   -- 0.25 to 2; scales every delay (1: the paper's)
-		tank_modulation = 0,        -- 0 to 8; the depth of a slower chorus on the tank's long delays (0: none): a long tail rings less
-		low_cut = 0,                -- 0 to 1000; Hz, a high pass in the tank (0: none): a long tail does not boom
-		freeze = false,             -- holds the tail (what comes in is not added) until it is false again
-	},
+  type = "plate",             -- plate, or dattorro (Jon Dattorro's, from his 1997 paper)
+  size = 0.7,                 -- 0 to 1; each of the reverb's settings (both types take them)
+  high_damp = 0.5,            -- 0 to 1
+  low_damp = 0.5,             -- 0 to 1; the plate only
+  low_pass = 0.3,             -- 0 to 1
+  diffusion = 0.65,           -- 0 to 1
+  level = 1,                  -- 0 to 4; the tail's level (0: off)
+  enabled = true,             -- false: out of the route (the TGs' reverb sends go nowhere)
+  dattorro = {
+    predelay = 0,               -- 0 to 500; ms before the tail starts
+    input_diffusion_1 = 0.75,   -- 0 to 0.9
+    input_diffusion_2 = 0.625,  -- 0 to 0.9
+    modulation = 1,             -- 0 to 4; the depth of the tail's chorus (1: the paper's)
+    modulation_rate = 1,        -- 0 to 10; Hz
+    size = 1,                   -- 0.25 to 2; scales every delay (1: the paper's)
+    tank_modulation = 0,        -- 0 to 8; the depth of a slower chorus on the tank's long delays (0: none): a long tail rings less
+    low_cut = 0,                -- 0 to 1000; Hz, a high pass in the tank (0: none): a long tail does not boom
+    freeze = false,             -- holds the tail (what comes in is not added) until it is false again
+  },
 }
 
 -- Feedback delay: fed from each TG's delay send, each echo darker than the last; level 0 is off
 delay = {
-	time_left = 375,   -- 1 to 2000; ms
-	time_right = 500,  -- 1 to 2000; ms
-	feedback = 0.5,    -- 0 to 0.95; each echo's gain from the last
-	tone = 10000,      -- 100 to 20000; Hz, the low pass on each echo (20000: none)
-	ping_pong = 0,     -- 0 to 1; 1 bounces the echoes between left and right
-	level = 0,         -- 0 to 4; the echoes' level (0: off)
-	reverb_send = 0,   -- 0 to 1; how much of the echoes go on into the reverb
-	enabled = true,
+  time_left = 375,   -- 1 to 2000; ms
+  time_right = 500,  -- 1 to 2000; ms
+  feedback = 0.5,    -- 0 to 0.95; each echo's gain from the last
+  tone = 10000,      -- 100 to 20000; Hz, the low pass on each echo (20000: none)
+  ping_pong = 0,     -- 0 to 1; 1 bounces the echoes between left and right
+  level = 0,         -- 0 to 4; the echoes' level (0: off)
+  reverb_send = 0,   -- 0 to 1; how much of the echoes go on into the reverb
+  enabled = true,
 }
 
 -- Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off
 chorus = {
-	rate = 0.6,      -- 0.05 to 5; Hz, the sweep
-	depth = 2,       -- 0 to 10; ms, each voice's sweep either side of the delay
-	delay = 12,      -- 5 to 30; ms, the voices' centre
-	level = 0,       -- 0 to 2; the voices' level (0: off; 1: as loud as the dry)
-	enabled = true,
+  rate = 0.6,      -- 0.05 to 5; Hz, the sweep
+  depth = 2,       -- 0 to 10; ms, each voice's sweep either side of the delay
+  delay = 12,      -- 5 to 30; ms, the voices' centre
+  level = 0,       -- 0 to 2; the voices' level (0: off; 1: as loud as the dry)
+  enabled = true,
 }
 
 -- Equalizer on the whole mix, after the effects: a low shelf, three peaks, a high shelf; a band at 0 dB is off, and all at 0 dB take the EQ out of the path
 eq = {
-	low_freq = 100,    -- 20 to 20000; Hz, the low shelf's midpoint (half its gain)
-	low_gain = 0,      -- -24 to 24; dB (0: off)
-	mid1_freq = 400,   -- 20 to 20000; Hz, peak 1's centre
-	mid1_gain = 0,     -- -24 to 24; dB (0: off)
-	mid1_q = 1,        -- 0.1 to 10; higher is narrower (1: about 1.4 octaves)
-	mid2_freq = 1500,  -- 20 to 20000; Hz, peak 2's centre
-	mid2_gain = 0,     -- -24 to 24; dB (0: off)
-	mid2_q = 1,        -- 0.1 to 10; higher is narrower (1: about 1.4 octaves)
-	mid3_freq = 5000,  -- 20 to 20000; Hz, peak 3's centre
-	mid3_gain = 0,     -- -24 to 24; dB (0: off)
-	mid3_q = 1,        -- 0.1 to 10; higher is narrower (1: about 1.4 octaves)
-	high_freq = 8000,  -- 20 to 20000; Hz, the high shelf's midpoint (half its gain)
-	high_gain = 0,     -- -24 to 24; dB (0: off)
-	enabled = true,
+  low_freq = 100,    -- 20 to 20000; Hz, the low shelf's midpoint (half its gain)
+  low_gain = 0,      -- -24 to 24; dB (0: off)
+  mid1_freq = 400,   -- 20 to 20000; Hz, peak 1's centre
+  mid1_gain = 0,     -- -24 to 24; dB (0: off)
+  mid1_q = 1,        -- 0.1 to 10; higher is narrower (1: about 1.4 octaves)
+  mid2_freq = 1500,  -- 20 to 20000; Hz, peak 2's centre
+  mid2_gain = 0,     -- -24 to 24; dB (0: off)
+  mid2_q = 1,        -- 0.1 to 10; higher is narrower (1: about 1.4 octaves)
+  mid3_freq = 5000,  -- 20 to 20000; Hz, peak 3's centre
+  mid3_gain = 0,     -- -24 to 24; dB (0: off)
+  mid3_q = 1,        -- 0.1 to 10; higher is narrower (1: about 1.4 octaves)
+  high_freq = 8000,  -- 20 to 20000; Hz, the high shelf's midpoint (half its gain)
+  high_gain = 0,     -- -24 to 24; dB (0: off)
+  enabled = true,
 }
 
 -- MIDI
 midi = {
-	baud_rate = 31250,                   -- 300 to 4000000; serial MIDI
-	thru = {},                           -- routes, each message from one device sent on to another as it arrives, e.g. { { from = "umidi1", to = "ttyS1" } }
-	thru_ignore_clock = false,
-	thru_ignore_active_sensing = false,
-	program_change = true,               -- false: ignore program changes
-	expand_pc_across_banks = true,       -- program changes 0-127 select from four banks (else 0-31 only)
-	ignore_all_notes_off = false,
-	auto_voice_dump_on_pc = false,       -- a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel
-	voice_dump_device = "ttyS1",         -- the device auto_voice_dump_on_pc sends it out of
-	headerless_sysex_voices = false,
-	program_out = nil,                   -- a device (e.g. "ttyS1") that voice changes made in the menus go out of, as bank select and program change; nil: not sent
-	-- what each CC (0-119) does, [CC] = what: a TG setting ("cutoff", "pitch_bend.range"; docs/configuring.md, MIDI) on the TGs of the CC's channel; "tg3.volume" (TG 3's) or "all.expression" (every TG's) or an effect's ("reverb.size") on any channel a TG listens to; "action:NAME" or a button { click = "action", long_press = ... } on controls.midi_channel
-	cc = {
-		[0] = "bank_msb",
-		[1] = "mod_wheel",
-		[2] = "breath_control",
-		[4] = "foot_control",
-		[5] = "portamento.time",
-		[7] = "volume",
-		[10] = "pan",
-		[11] = "expression",
-		[32] = "bank_lsb",
-		[46] = "action:down",
-		[47] = "action:up",
-		[48] = "action:back",
-		[49] = "action:select",
-		[50] = "action:home",
-		[51] = "action:program_up",
-		[52] = "action:program_down",
-		[53] = "action:bank_up",
-		[54] = "action:bank_down",
-		[55] = "action:tg_up",
-		[56] = "action:tg_down",
-		[64] = "sustain",
-		[65] = "portamento.mode",
-		[66] = "sostenuto",
-		[69] = "hold",
-		[71] = "resonance",
-		[74] = "cutoff",
-		[91] = "reverb_send",
-		[94] = "detune",
-	},
-	learn_pickup = false,                -- a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump
+  baud_rate = 31250,                   -- 300 to 4000000; serial MIDI
+  thru = {},                           -- routes, each message from one device sent on to another as it arrives, e.g. { { from = "umidi1", to = "ttyS1" } }
+  thru_ignore_clock = false,
+  thru_ignore_active_sensing = false,
+  program_change = true,               -- false: ignore program changes
+  expand_pc_across_banks = true,       -- program changes 0-127 select from four banks (else 0-31 only)
+  ignore_all_notes_off = false,
+  auto_voice_dump_on_pc = false,       -- a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel
+  voice_dump_device = "ttyS1",         -- the device auto_voice_dump_on_pc sends it out of
+  headerless_sysex_voices = false,
+  program_out = nil,                   -- a device (e.g. "ttyS1") that voice changes made in the menus go out of, as bank select and program change; nil: not sent
+  -- what each CC (0-119) does, [CC] = what: a TG setting ("cutoff", "pitch_bend.range"; docs/configuring.md, MIDI) on the TGs of the CC's channel; "tg3.volume" (TG 3's) or "all.expression" (every TG's) or an effect's ("reverb.size") on any channel a TG listens to; "action:NAME" or a button { click = "action", long_press = ... } on controls.midi_channel
+  cc = {
+    [0] = "bank_msb",
+    [1] = "mod_wheel",
+    [2] = "breath_control",
+    [4] = "foot_control",
+    [5] = "portamento.time",
+    [7] = "volume",
+    [10] = "pan",
+    [11] = "expression",
+    [32] = "bank_lsb",
+    [46] = "action:down",
+    [47] = "action:up",
+    [48] = "action:back",
+    [49] = "action:select",
+    [50] = "action:home",
+    [51] = "action:program_up",
+    [52] = "action:program_down",
+    [53] = "action:bank_up",
+    [54] = "action:bank_down",
+    [55] = "action:tg_up",
+    [56] = "action:tg_down",
+    [64] = "sustain",
+    [65] = "portamento.mode",
+    [66] = "sostenuto",
+    [69] = "hold",
+    [71] = "resonance",
+    [74] = "cutoff",
+    [91] = "reverb_send",
+    [94] = "detune",
+  },
+  learn_pickup = false,                -- a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump
 }
 
 -- Tempo: the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm
 tempo = {
-	bpm = 120,        -- 20 to 300; beats a minute of the internal clock
-	source = "auto",  -- what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)
-	swing = 50,       -- 50 to 75; % of each pair of 1/8, 1/16 or 1/32 steps the first takes: 50 is straight, 67 a triplet feel
-	clock_out = nil,  -- a device (e.g. "ttyS1") the internal clock goes out of: 24 clocks a beat, start, stop and continue; nil: not sent
+  bpm = 120,        -- 20 to 300; beats a minute of the internal clock
+  source = "auto",  -- what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)
+  swing = 50,       -- 50 to 75; % of each pair of 1/8, 1/16 or 1/32 steps the first takes: 50 is straight, 67 a triplet feel
+  clock_out = nil,  -- a device (e.g. "ttyS1") the internal clock goes out of: 24 clocks a beat, start, stop and continue; nil: not sent
 }
 
 -- Performances
 performance = {
-	select_channel = "off",  -- program changes on this channel select performances; on the other channels (all, if off) they select voices
-	select_to_load = false,  -- the menu loads a performance only when it is selected
-	fade_ms = 20,            -- 0 to 1000; ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on
+  select_channel = "off",  -- program changes on this channel select performances; on the other channels (all, if off) they select voices
+  select_to_load = false,  -- the menu loads a performance only when it is selected
+  fade_ms = 20,            -- 0 to 1000; ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on
 }
 
 -- Display: which one, its size in characters, what it shows; its own settings are in the section of its type
 display = {
-	type = "none",           -- none, hd44780, ssd1306 or st7789
-	columns = nil,           -- 1 to 40; nil: the display's: 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)
-	rows = nil,              -- 1 to 8; nil: 2 (an SSD1306: a row per 16 pixels)
-	midi_activity = false,   -- the last column of line 1 flashes * for a note, ~ for a CC
-	show_midi_edits = true,  -- a voice parameter changed by SysEx (an editor) is shown for a moment
+  type = "none",           -- none, hd44780, ssd1306 or st7789
+  columns = nil,           -- 1 to 40; nil: the display's: 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)
+  rows = nil,              -- 1 to 8; nil: 2 (an SSD1306: a row per 16 pixels)
+  midi_activity = false,   -- the last column of line 1 flashes * for a note, ~ for a CC
+  show_midi_edits = true,  -- a voice parameter changed by SysEx (an editor) is shown for a moment
 }
 
 -- HD44780 character LCD (display.type = "hd44780"): on GPIO pins, or on an I2C backpack
 hd44780 = {
-	i2c_address = nil,        -- nil: on GPIO pins; an I2C backpack is often 0x27
-	pin_enable = 17,
-	pin_register_select = 4,
-	pin_read_write = nil,     -- nil: not connected
-	pin_data4 = 22,
-	pin_data5 = 23,
-	pin_data6 = 24,
-	pin_data7 = 25,
+  i2c_address = nil,        -- nil: on GPIO pins; an I2C backpack is often 0x27
+  pin_enable = 17,
+  pin_register_select = 4,
+  pin_read_write = nil,     -- nil: not connected
+  pin_data4 = 22,
+  pin_data5 = 23,
+  pin_data6 = 24,
+  pin_data7 = 25,
 }
 
 -- SSD1306 OLED on I2C (display.type = "ssd1306")
 ssd1306 = {
-	i2c_address = 0x3C,
-	width = 128,         -- 64 to 128
-	height = 32,         -- 32 to 64
-	rotate = false,
-	mirror = false,
+  i2c_address = 0x3C,
+  width = 128,         -- 64 to 128
+  height = 32,         -- 32 to 64
+  rotate = false,
+  mirror = false,
 }
 
 -- SPI bus (for the ST7789)
 spi = {
-	bus = nil,          -- 0 to 6; 0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none
-	mode = 0,           -- 0 to 3
-	clock_khz = 15000,  -- 1 to 125000
+  bus = nil,          -- 0 to 6; 0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none
+  mode = 0,           -- 0 to 3
+  clock_khz = 15000,  -- 1 to 125000
 }
 
 -- ST7789 colour display on SPI (display.type = "st7789")
 st7789 = {
-	data = nil,          -- the D/C pin
-	select = 0,          -- 0 to 1; CE0 or CE1
-	reset = nil,         -- nil: none
-	backlight = nil,     -- nil: none
-	width = 240,         -- 1 to 480
-	height = 240,        -- 1 to 480
-	rotation = 0,        -- degrees: 0, 90, 180 or 270
-	small_font = false,
+  data = nil,          -- the D/C pin
+  select = 0,          -- 0 to 1; CE0 or CE1
+  reset = nil,         -- nil: none
+  backlight = nil,     -- nil: none
+  width = 240,         -- 1 to 480
+  height = 240,        -- 1 to 480
+  rotation = 0,        -- degrees: 0, 90, 180 or 270
+  small_font = false,
 }
 
 -- Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (docs/configuring.md, Controls: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ "perf:2", "set:reverb.level=0.6" })
 controls = {
-	double_click = 400,     -- 10 to 5000; ms
-	long_press = 400,       -- 10 to 5000; ms
-	midi_channel = "omni",  -- the channel of midi.cc's actions and buttons
-	midi_notes = false,     -- midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs
-	-- rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter
-	encoders = {
-		{ clock = 10, data = 9, turn = "menu", switch = 11, press_turn = "menu_press", click = "select", double_click = "home", long_press = "back", hold = "reboot", hold_time = 120000 },
-	},
-	buttons = {},           -- GPIO buttons, e.g. { pin = 5, click = "mute", long_press = "tune_reset" }; hold (with hold_time, ms) fires once when held that long
+  double_click = 400,     -- 10 to 5000; ms
+  long_press = 400,       -- 10 to 5000; ms
+  midi_channel = "omni",  -- the channel of midi.cc's actions and buttons
+  midi_notes = false,     -- midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs
+  -- rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter
+  encoders = {
+    { clock = 10, data = 9, turn = "menu", switch = 11, press_turn = "menu_press", click = "select", double_click = "home", long_press = "back", hold = "reboot", hold_time = 120000 },
+  },
+  buttons = {},           -- GPIO buttons, e.g. { pin = 5, click = "mute", long_press = "tune_reset" }; hold (with hold_time, ms) fires once when held that long
 }
 
 -- Network
 network = {
-	enabled = false,         -- the master switch: false, no network at all (the device is not started, nor any service below)
-	type = "wlan",           -- wlan or ethernet
-	hostname = "MiniDexed",
-	dhcp = true,             -- false: the addresses below
-	ip_address = nil,
-	subnet_mask = nil,
-	default_gateway = nil,
-	dns_server = nil,
-	ftp = false,             -- the FTP server (port 21): the SD card's files, for anyone on the network
-	ftp_user = "admin",      -- its user name
-	ftp_password = "admin",  -- and password (sent in plain text: FTP has no encryption)
-	mdns = true,             -- announce the services on (mDNS, as HOSTNAME.local)
-	telnet = false,          -- the console over the network (telnet HOST): every command of the serial console, Lua included, for anyone on the network; and the log
-	telnet_port = 23,        -- 1 to 65535; its TCP port
-	syslog = false,          -- the log, sent to a syslog server
-	syslog_server = nil,
-	syslog_port = 8514,      -- 1 to 65535; its UDP port
-	osc = false,             -- Open Sound Control over UDP (osc.lua): MIDI, every setting and the actions, for anyone on the network
-	osc_port = 8000,         -- 1 to 65535; its UDP port
-	osc_reply_port = 0,      -- 0 to 65535; where answers go (/get, /ping): this port of the sender (TouchOSC: 9000); 0: the port it sent from
-	rtp_midi = true,         -- RTP-MIDI (AppleMIDI, UDP ports 5004-5005): MIDI from a Mac, iOS or rtpMIDI
-	udp_midi = false,        -- MIDI over UDP
-	udp_midi_port = 1999,    -- 1 to 65535; its UDP port: received on, and sent to
-	udp_midi_address = nil,  -- where it sends; nil: broadcast, 0.0.0.0: does not send
+  enabled = false,         -- the master switch: false, no network at all (the device is not started, nor any service below)
+  type = "wlan",           -- wlan or ethernet
+  hostname = "MiniDexed",
+  dhcp = true,             -- false: the addresses below
+  ip_address = nil,
+  subnet_mask = nil,
+  default_gateway = nil,
+  dns_server = nil,
+  ftp = false,             -- the FTP server (port 21): the SD card's files, for anyone on the network
+  ftp_user = "admin",      -- its user name
+  ftp_password = "admin",  -- and password (sent in plain text: FTP has no encryption)
+  mdns = true,             -- announce the services on (mDNS, as HOSTNAME.local)
+  telnet = false,          -- the console over the network (telnet HOST): every command of the serial console, Lua included, for anyone on the network; and the log
+  telnet_port = 23,        -- 1 to 65535; its TCP port
+  syslog = false,          -- the log, sent to a syslog server
+  syslog_server = nil,
+  syslog_port = 8514,      -- 1 to 65535; its UDP port
+  osc = false,             -- Open Sound Control over UDP (osc.lua): MIDI, every setting and the actions, for anyone on the network
+  osc_port = 8000,         -- 1 to 65535; its UDP port
+  osc_reply_port = 0,      -- 0 to 65535; where answers go (/get, /ping): this port of the sender (TouchOSC: 9000); 0: the port it sent from
+  rtp_midi = true,         -- RTP-MIDI (AppleMIDI, UDP ports 5004-5005): MIDI from a Mac, iOS or rtpMIDI
+  udp_midi = false,        -- MIDI over UDP
+  udp_midi_port = 1999,    -- 1 to 65535; its UDP port: received on, and sent to
+  udp_midi_address = nil,  -- where it sends; nil: broadcast, 0.0.0.0: does not send
 }
 
 -- USB
 usb = {
-	gadget = false,    -- the Pi is a USB MIDI device
-	gadget_pin = nil,  -- held low, it chooses gadget mode; nil: none
+  gadget = false,    -- the Pi is a USB MIDI device
+  gadget_pin = nil,  -- held low, it chooses gadget mode; nil: none
 }
 
 -- Lua scripts and the watchdog
 lua = {
-	scripts = true,                -- load SD:/lua/scripts/*.lua at boot
-	script_sysex = true,           -- accept scripts and performances over MIDI SysEx (tools/lua-sysex.py, the patch editor's Pi over MIDI)
-	live_reload = true,            -- load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)
-	live_sync = 0,                 -- 0 to 64; beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once
-	script_sysex_network = false,  -- also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card
-	restore_modules = false,       -- at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)
-	late_note = 100,               -- 0 to 10000; ms a note on may wait while Lua is busy; later, it is skipped; 0: never
-	watchdog_stop = 1000,          -- 0 to 600000; ms before the Lua code is stopped; 0: never
-	watchdog_reboot = 0,           -- 0 to 3600; s before the system reboots; 0: never
-	watchdog_hardware = 15,        -- 0 to 15; s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off
-	memory_limit = 0,              -- 0 to 4096; MB Lua may use (past it, a script gets "not enough memory"); 0: all but 64 MB of the heap
+  scripts = true,                -- load SD:/lua/scripts/*.lua at boot
+  script_sysex = true,           -- accept scripts and performances over MIDI SysEx (tools/lua-sysex.py, the patch editor's Pi over MIDI)
+  live_reload = true,            -- load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)
+  live_sync = 0,                 -- 0 to 64; beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once
+  script_sysex_network = false,  -- also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card
+  restore_modules = false,       -- at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)
+  late_note = 100,               -- 0 to 10000; ms a note on may wait while Lua is busy; later, it is skipped; 0: never
+  watchdog_stop = 1000,          -- 0 to 600000; ms before the Lua code is stopped; 0: never
+  watchdog_reboot = 0,           -- 0 to 3600; s before the system reboots; 0: never
+  watchdog_hardware = 15,        -- 0 to 15; s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off
+  memory_limit = 0,              -- 0 to 4096; MB Lua may use (past it, a script gets "not enough memory"); 0: all but 64 MB of the heap
 }
 
 -- Reset button: held, it resets the system in safe mode
 reset_button = {
-	pin = nil,    -- to ground; nil: none
-	hold = 3000,  -- 100 to 60000; ms
+  pin = nil,    -- to ground; nil: none
+  hold = 3000,  -- 100 to 60000; ms
 }
 
 -- MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)
 midi_led = {
-	pin = nil,           -- nil: none
-	flash = 30,          -- 1 to 1000; ms it stays lit after a message
-	active_low = false,  -- lit when the pin is low
+  pin = nil,           -- nil: none
+  flash = 30,          -- 1 to 1000; ms it stays lit after a message
+  active_low = false,  -- lit when the pin is low
 }
 
 -- Fault LED: lit a while after a Lua error, blinking in safe mode, lit while Lua is stopped
 fault_led = {
-	pin = nil,           -- nil: none. Read at boot
-	hold = 2000,         -- 0 to 600000; ms it stays lit after a Lua error; 0: until a reset
-	active_low = false,  -- lit when the pin is low
+  pin = nil,           -- nil: none. Read at boot
+  hold = 2000,         -- 0 to 600000; ms it stays lit after a Lua error; 0: until a reset
+  active_low = false,  -- lit when the pin is low
 }
 
 -- Microtuning: a Scala scale and keyboard mapping, every TG
 tuning = {
-	scale = nil,   -- a Scala scale, e.g. "SD:/tuning/werckmeister3.scl"; nil: equal temperament
-	keymap = nil,  -- its Scala keyboard mapping (.kbm); nil: note 60 is the first degree, A4 (69) 440 Hz
-	offset = 0,    -- -2400 to 2400; cents: moves every TG (master tune)
+  scale = nil,   -- a Scala scale, e.g. "SD:/tuning/werckmeister3.scl"; nil: equal temperament
+  keymap = nil,  -- its Scala keyboard mapping (.kbm); nil: note 60 is the first degree, A4 (69) 440 Hz
+  offset = 0,    -- -2400 to 2400; cents: moves every TG (master tune)
 }
 
 -- Debugging
 debug = {
-	log = "notice",     -- the log lines written: off (none, C++'s neither), error, warning, notice or debug
-	midi_dump = false,
-	profile = false,
-	demo = false,       -- at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo)
+  log = "notice",     -- the log lines written: off (none, C++'s neither), error, warning, notice or debug
+  midi_dump = false,
+  profile = false,
+  demo = false,       -- at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo)
 }
 
 -- Module constants (the M.Name fields at the top of each module: lua-modules/ in the release), set before the start

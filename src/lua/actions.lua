@@ -64,213 +64,212 @@ local native = require "native"
 
 local M = {}
 
-local N = native
-local list = {}			-- name -> { fn, owner }
+local list = {}                 -- name -> { fn, owner }
 
-local function S() return require "synth" end	-- (synth.lua requires this module, via midi.lua)
+local function S() return require "synth" end   -- (synth.lua requires this module, via midi.lua)
 
 -- A control that names something that is not there (a problem: the menu's
 -- Problems, fault.lua)
 local function warn(text) require("fault").warn("controls", text) end
 
 function M.parse(spec)
-	if type(spec) ~= "string" then return nil end
-	local name, arg = spec:match("^%s*([%w_.]+)%s*:%s*(%S.-)%s*$")
-	if name then return name, tonumber(arg), arg end
-	return spec:match("^%s*([%w_.]+)%s*$"), nil, nil
+  if type(spec) ~= "string" then return nil end
+  local name, arg = spec:match("^%s*([%w_.]+)%s*:%s*(%S.-)%s*$")
+  if name then return name, tonumber(arg), arg end
+  return spec:match("^%s*([%w_.]+)%s*$"), nil, nil
 end
 
 -- The menu events, each an action of its name (menu.lua's events too)
 M.MenuEvents = { "select", "back", "home", "up", "down", "press_up", "press_down",
-		 "program_up", "program_down", "bank_up", "bank_down", "tg_up", "tg_down" }
+     "program_up", "program_down", "bank_up", "bank_down", "tg_up", "tg_down" }
 
-local builtin			-- name -> fn (below)
+local builtin                   -- name -> fn (below)
 
 -- owner: default the script that makes it (hooks.owner_now)
 function M.register(name, fn, owner)
-	owner = owner or require("hooks").owner_now()
-	list[name] = fn and { fn = fn, owner = owner, replaced = list[name] } or nil
+  owner = owner or require("hooks").owner_now()
+  list[name] = fn and { fn = fn, owner = owner, replaced = list[name] } or nil
 end
 
 -- A script's actions (scripts.unload): what each replaced is back
 function M.release(owner)
-	for name, a in pairs(list) do list[name] = require("util").unstack(a, owner) end
+  for name, a in pairs(list) do list[name] = require("util").unstack(a, owner) end
 end
 
 function M.list()
-	local names = {}
-	for name in pairs(list) do names[#names + 1] = name end
-	table.sort(names)
-	return names
+  local names = {}
+  for name in pairs(list) do names[#names + 1] = name end
+  table.sort(names)
+  return names
 end
 
 function M.run(spec, steps)
-	if type(spec) == "table" then
-		local missing = nil
-		for _, one in ipairs(spec) do
-			if not M.run(one, steps) then missing = missing or one end
-		end
-		if missing ~= nil then return false, missing end
-		return true
-	end
-	local name, amount, arg = M.parse(spec)
-	local a = name and list[name]
-	if not a then return false, spec end
-	a.fn(amount, steps, arg)
-	return true
+  if type(spec) == "table" then
+    local missing = nil
+    for _, one in ipairs(spec) do
+      if not M.run(one, steps) then missing = missing or one end
+    end
+    if missing ~= nil then return false, missing end
+    return true
+  end
+  local name, amount, arg = M.parse(spec)
+  local a = name and list[name]
+  if not a then return false, spec end
+  a.fn(amount, steps, arg)
+  return true
 end
 
 ---------------------------------------------------------------------------
 -- The built-in actions
 
 local function volume(delta)
-	local synth = require "synth"
-	synth.set_master_volume(synth.master_volume() + delta)
-	synth.parameter_changed()	-- (the Master Volume screen's value)
+  local synth = require "synth"
+  synth.set_master_volume(synth.master_volume() + delta)
+  synth.parameter_changed()     -- (the Master Volume screen's value)
 end
 
 local function tune(cents)
-	local tuning = require "tuning"
-	tuning.set_offset(tuning.offset() + cents)
+  local tuning = require "tuning"
+  tuning.set_offset(tuning.offset() + cents)
 end
 
 local function menu(event)
-	return function() require("ui").menu_event(event) end
+  return function() require("ui").menu_event(event) end
 end
 
 -- An encoder's steps as menu events, one a step
 local function menu_steps(up, down)
-	return function(_, steps)
-		steps = steps or 1
-		local ui = require "ui"
-		for _ = 1, math.abs(steps) do ui.menu_event(steps > 0 and up or down) end
-	end
+  return function(_, steps)
+    steps = steps or 1
+    local ui = require "ui"
+    for _ = 1, math.abs(steps) do ui.menu_event(steps > 0 and up or down) end
+  end
 end
 
 -- set:PATH=V, set:PATH+N, set:PATH-N (above)
 local function set_value(_, steps, arg)
-	local path, op, text = (arg or ""):match("^([%w_.]+)([=+%-])(.+)$")
-	if not path then
-		warn(("set: %q is not PATH=V, PATH+N or PATH-N"):format(tostring(arg)))
-		return
-	end
-	local value = tonumber(text)
-	if text == "true" or text == "false" then value = text == "true" end
-	if value == nil then value = text end
-	local step = op ~= "=" and type(value) == "number" and value * (steps or 1) * (op == "-" and -1 or 1)
-	if op ~= "=" and not step then
-		warn(("set: %s: %s is not a number"):format(path, text))
-		return
-	end
-	local ok, why = M.set(path, value, step or nil)
-	if not ok then warn("set: " .. why) end
+  local path, op, text = (arg or ""):match("^([%w_.]+)([=+%-])(.+)$")
+  if not path then
+    warn(("set: %q is not PATH=V, PATH+N or PATH-N"):format(tostring(arg)))
+    return
+  end
+  local value = tonumber(text)
+  if text == "true" or text == "false" then value = text == "true" end
+  if value == nil then value = text end
+  local step = op ~= "=" and type(value) == "number" and value * (steps or 1) * (op == "-" and -1 or 1)
+  if op ~= "=" and not step then
+    warn(("set: %s: %s is not a number"):format(path, text))
+    return
+  end
+  local ok, why = M.set(path, value, step or nil)
+  if not ok then warn("set: " .. why) end
 end
 
 function M.set(path, value, step)
-	local t, why = require("targets").find(path)	-- (targets.lua: the names)
-	if not t then return nil, why end
-	if value ~= value or (step and step ~= step) then return nil, path .. ": NaN is not a value" end
-	-- the TGs: "tgN.path" one, "all.path" or "path" every one; one call
-	-- for a target that is not a TG's. A TG setting in the performance
-	-- file's form ("voice=5", "channel=omni"); a control as its CC sets
-	-- it, 0-127 ("sustain=127"; a TG setting of the same name, "detune",
-	-- is the setting)
-	local tgs = { false }
-	if type(t.tg) == "number" then
-		tgs[1] = t.tg
-	elseif t.per_tg then
-		tgs = {}
-		for tg = 1, N.md_tg_count() do tgs[#tgs + 1] = tg end
-	end
-	for _, tg in ipairs(tgs) do
-		local v, ok, err = value, nil, nil
-		if step then
-			local now = t.get and t.get(tg)
-			v = type(now) == "number" and now + step or nil
-		end
-		if v ~= nil then ok, err = t.set(tg or nil, v) end
-		if not ok then
-			return nil, err or t.name .. ": a number, set with ="
-		end
-	end
-	require("synth").parameter_changed()
-	return true
+  local t, why = require("targets").find(path)  -- (targets.lua: the names)
+  if not t then return nil, why end
+  if value ~= value or (step and step ~= step) then return nil, path .. ": NaN is not a value" end
+  -- the TGs: "tgN.path" one, "all.path" or "path" every one; one call
+  -- for a target that is not a TG's. A TG setting in the performance
+  -- file's form ("voice=5", "channel=omni"); a control as its CC sets
+  -- it, 0-127 ("sustain=127"; a TG setting of the same name, "detune",
+  -- is the setting)
+  local tgs = { false }
+  if type(t.tg) == "number" then
+    tgs[1] = t.tg
+  elseif t.per_tg then
+    tgs = {}
+    for tg = 1, native.md_tg_count() do tgs[#tgs + 1] = tg end
+  end
+  for _, tg in ipairs(tgs) do
+    local v, ok, err = value, nil, nil
+    if step then
+      local now = t.get and t.get(tg)
+      v = type(now) == "number" and now + step or nil
+    end
+    if v ~= nil then ok, err = t.set(tg or nil, v) end
+    if not ok then
+      return nil, err or t.name .. ": a number, set with ="
+    end
+  end
+  require("synth").parameter_changed()
+  return true
 end
 
 local function select_performance(n)
-	local performance = require "performance"
-	if n and performance.valid(n) then performance.select(n)
-	else warn(("perf: %s is not a performance of the bank"):format(tostring(n))) end
+  local performance = require "performance"
+  if n and performance.valid(n) then performance.select(n)
+  else warn(("perf: %s is not a performance of the bank"):format(tostring(n))) end
 end
 
 local function select_bank(n)
-	local performance = require "performance"
-	if n and performance.bank_valid(n) then
-		performance.bank_select(n)
-		performance.first()
-	else
-		warn(("perf_bank: %s is not a performance bank"):format(tostring(n)))
-	end
+  local performance = require "performance"
+  if n and performance.bank_valid(n) then
+    performance.bank_select(n)
+    performance.first()
+  else
+    warn(("perf_bank: %s is not a performance bank"):format(tostring(n)))
+  end
 end
 
 
 builtin = {
-	mute = function() S().mute(not S().muted()) end,
-	mute_on = function() S().mute(true) end,
-	mute_off = function() S().mute(false) end,
-	volume_up = function(a) volume(a or require("synth").VolumeStep) end,
-	volume_down = function(a) volume(-(a or require("synth").VolumeStep)) end,
-	volume = function(a, steps) volume((steps or 1) * (a or 1)) end,
-	tune_up = function(a) tune(a or 1) end,
-	tune_down = function(a) tune(-(a or 1)) end,
-	tune = function(a, steps) tune((steps or 1) * (a or 1)) end,
-	tune_reset = function()
-		local tuning = require "tuning"
-		tuning.set_offset(tuning.base_offset())
-	end,
-	panic = function() require("midi").panic() end,
-	menu = menu_steps("up", "down"),
-	menu_press = menu_steps("press_up", "press_down"),
-	reset = function() N.md_system_reset(0) end,
-	safe_reset = function() N.md_system_reset(1) end,
-	reboot = function() N.md_reboot() end,
-	set = set_value,
-	["goto"] = function(_, _, path)
-		local ok, err = require("menu").go(path or "")
-		if not ok then warn("goto: " .. tostring(err)) end
-	end,
-	perf = select_performance,
-	perf_bank = select_bank,
-	checkpoint_save = function(_, _, slot)
-		local ok, err = require("checkpoint").save(slot)
-		if not ok then warn("checkpoint: " .. tostring(err)) end
-	end,
-	checkpoint_restore = function(_, _, slot)
-		local ok, err = require("checkpoint").load(slot)
-		if not ok then warn("checkpoint: " .. tostring(err)) end
-	end,
-	learn = function()
-		local learn = require "learn"
-		local t = learn.current()
-		if not t then return end
-		learn.arm()
-		require("menu").message("", "Move a control", t.name)
-	end,
-	learn_mode = function()
-		local learn = require "learn"
-		learn.set_mode(not learn.mode())
-		require("menu").message("MIDI", "Learn Mode", learn.mode() and "On" or "Off")
-	end,
-	save_log = function()		-- (a sector a main-loop pass: a card write can be slow)
-		local logging = require "logging"
-		require("performance").write_file(logging.File, logging.recent(), function(ok)
-			require("menu").message("Log", ok and "Saved" or "Not saved", logging.File:match("[^/]*$"))
-		end)
-	end,
+  mute = function() S().mute(not S().muted()) end,
+  mute_on = function() S().mute(true) end,
+  mute_off = function() S().mute(false) end,
+  volume_up = function(a) volume(a or require("synth").VolumeStep) end,
+  volume_down = function(a) volume(-(a or require("synth").VolumeStep)) end,
+  volume = function(a, steps) volume((steps or 1) * (a or 1)) end,
+  tune_up = function(a) tune(a or 1) end,
+  tune_down = function(a) tune(-(a or 1)) end,
+  tune = function(a, steps) tune((steps or 1) * (a or 1)) end,
+  tune_reset = function()
+    local tuning = require "tuning"
+    tuning.set_offset(tuning.base_offset())
+  end,
+  panic = function() require("midi").panic() end,
+  menu = menu_steps("up", "down"),
+  menu_press = menu_steps("press_up", "press_down"),
+  reset = function() native.md_system_reset(0) end,
+  safe_reset = function() native.md_system_reset(1) end,
+  reboot = function() native.md_reboot() end,
+  set = set_value,
+  ["goto"] = function(_, _, path)
+    local ok, err = require("menu").go(path or "")
+    if not ok then warn("goto: " .. tostring(err)) end
+  end,
+  perf = select_performance,
+  perf_bank = select_bank,
+  checkpoint_save = function(_, _, slot)
+    local ok, err = require("checkpoint").save(slot)
+    if not ok then warn("checkpoint: " .. tostring(err)) end
+  end,
+  checkpoint_restore = function(_, _, slot)
+    local ok, err = require("checkpoint").load(slot)
+    if not ok then warn("checkpoint: " .. tostring(err)) end
+  end,
+  learn = function()
+    local learn = require "learn"
+    local t = learn.current()
+    if not t then return end
+    learn.arm()
+    require("menu").message("", "Move a control", t.name)
+  end,
+  learn_mode = function()
+    local learn = require "learn"
+    learn.set_mode(not learn.mode())
+    require("menu").message("MIDI", "Learn Mode", learn.mode() and "On" or "Off")
+  end,
+  save_log = function()         -- (a sector a main-loop pass: a card write can be slow)
+    local logging = require "logging"
+    require("performance").write_file(logging.File, logging.recent(), function(ok)
+      require("menu").message("Log", ok and "Saved" or "Not saved", logging.File:match("[^/]*$"))
+    end)
+  end,
 }
 for _, event in ipairs(M.MenuEvents) do builtin[event] = menu(event) end
 for name, fn in pairs(builtin) do list[name] = { fn = fn } end
 
-require("hooks").on_release("actions", M.release)	-- (scripts.unload)
+require("hooks").on_release("actions", M.release)       -- (scripts.unload)
 
 return M

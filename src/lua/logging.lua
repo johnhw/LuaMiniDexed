@@ -19,7 +19,7 @@ local config = require "config"
 
 local M = {}
 
-M.File = "SD:/minidexed.log"	-- logging.save's file, unless given one
+M.File = "SD:/minidexed.log"    -- logging.save's file, unless given one
 
 local Levels = config.LogLevels
 local Names = {}
@@ -29,33 +29,33 @@ local print_ = print
 local function nop() end
 
 function M.set_level(name)
-	local n = type(name) == "string" and Levels[name:lower()]
-	if not n then
-		return nil, ("%s is not off, error, warning, notice or debug"):format(tostring(name))
-	end
-	native.md_log_level(n)
-	_G.print = n == 0 and nop or print_
-	return true
+  local n = type(name) == "string" and Levels[name:lower()]
+  if not n then
+    return nil, ("%s is not off, error, warning, notice or debug"):format(tostring(name))
+  end
+  native.md_log_level(n)
+  _G.print = n == 0 and nop or print_
+  return true
 end
 
 function M.level()
-	return Names[native.md_log_level(-1)]
+  return Names[native.md_log_level(-1)]
 end
 
 local LogSize = native.constants.LogSize
 
 function M.recent()
-	local buf = ffi.new("char[?]", LogSize)
-	return ffi.string(buf, native.md_log_read(buf, LogSize))
+  local buf = ffi.new("char[?]", LogSize)
+  return ffi.string(buf, native.md_log_read(buf, LogSize))
 end
 
 function M.save(path)
-	path = path or M.File
-	local f, err = io.open(path, "wb")
-	if not f then return nil, err end
-	f:write(M.recent())
-	f:close()
-	return true
+  path = path or M.File
+  local f, err = io.open(path, "wb")
+  if not f then return nil, err end
+  f:write(M.recent())
+  f:close()
+  return true
 end
 
 -- The settings this module applies at once when they change (config.set)

@@ -64,132 +64,132 @@ local path = ffi.new("char[?]", PathSize)
 
 -- FatFs's "SD:lua/x.lua" as Lua writes paths: "SD:/lua/x.lua"
 local function normal(p)
-	return (p:gsub("^(%w+):/*", "%1:/"))
+  return (p:gsub("^(%w+):/*", "%1:/"))
 end
 M.normal = normal
 
 local function show(name, text)
-	if not M.Show then return end
-	pcall(function() require("menu").message(name, "Script", text) end)
+  if not M.Show then return end
+  pcall(function() require("menu").message(name, "Script", text) end)
 end
 
 -- The script a path names, if it is one of scripts.Dir's
 local function script_of(p)
-	local dir, file = p:match("^(.*)/([^/]+)$")
-	if not dir or dir:lower() ~= scripts.Dir:lower() then return nil end
-	local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
-	return name and scripts.valid_name(name) and name or nil
+  local dir, file = p:match("^(.*)/([^/]+)$")
+  if not dir or dir:lower() ~= scripts.Dir:lower() then return nil end
+  local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
+  return name and scripts.valid_name(name) and name or nil
 end
 
 local function reload(name, source)
-	local ok, err = scripts.load_file(name, source)
-	M.last = { name = name, ok = ok == true, error = not ok and tostring(err) or nil }
-	if ok then
-		show(name, "loaded")
-	else
-		log("%s: not loaded%s", name, scripts.is_loaded(name) and "; the previous version runs" or "")
-		show(name, scripts.is_loaded(name) and "ERROR: kept" or "ERROR")
-	end
+  local ok, err = scripts.load_file(name, source)
+  M.last = { name = name, ok = ok == true, error = not ok and tostring(err) or nil }
+  if ok then
+    show(name, "loaded")
+  else
+    log("%s: not loaded%s", name, scripts.is_loaded(name) and "; the previous version runs" or "")
+    show(name, scripts.is_loaded(name) and "ERROR: kept" or "ERROR")
+  end
 end
 
 local function cancel(name)
-	local w = M.pending[name]
-	if w then
-		tempo.cancel(w.task)
-		M.pending[name] = nil
-	end
+  local w = M.pending[name]
+  if w then
+    tempo.cancel(w.task)
+    M.pending[name] = nil
+  end
 end
 
 -- Whether the beat moves on by itself (else a wait might never end)
 local function beat_moves()
-	return tempo.source() == "internal" or tempo.running()
+  return tempo.source() == "internal" or tempo.running()
 end
 
 -- Holds a reload until just before the next bar line
 local function wait(name, path)
-	local source, err = datafile.read(path)
-	if source then
-		local chunk
-		chunk, err = scripts.compile(name, source)
-		if chunk then
-			cancel(name)
-			local beat = tempo.beat()
-			local bar = math.ceil((beat + M.Lead) / M.Sync + 1e-9) * M.Sync
-			M.pending[name] = { beat = bar, source = source, task = tempo.at(bar - M.Lead, function()
-				M.pending[name] = nil
-				reload(name, source)
-			end) }
-			log("%s: loads at beat %g", name, bar)
-			show(name, "next bar")
-			return
-		end
-	end
-	-- an error now: as at once (scripts.load reports it, the old one stays)
-	reload(name, source)
+  local source, err = datafile.read(path)
+  if source then
+    local chunk
+    chunk, err = scripts.compile(name, source)
+    if chunk then
+      cancel(name)
+      local beat = tempo.beat()
+      local bar = math.ceil((beat + M.Lead) / M.Sync + 1e-9) * M.Sync
+      M.pending[name] = { beat = bar, source = source, task = tempo.at(bar - M.Lead, function()
+        M.pending[name] = nil
+        reload(name, source)
+      end) }
+      log("%s: loads at beat %g", name, bar)
+      show(name, "next bar")
+      return
+    end
+  end
+  -- an error now: as at once (scripts.load reports it, the old one stays)
+  reload(name, source)
 end
 
 local function changed(p, op)
-	if not M.enabled then return end
-	local name = script_of(p)
-	if not name then return end
-	if op == "delete" then
-		cancel(name)
-		scripts.errors[name] = nil		-- (gone with its file)
-		if scripts.is_loaded(name) then
-			scripts.unload(name)
-			show(name, "unloaded")
-		end
-		return
-	end
-	if M.Sync > 0 and beat_moves() then
-		wait(name, p)
-	else
-		cancel(name)
-		reload(name)
-	end
+  if not M.enabled then return end
+  local name = script_of(p)
+  if not name then return end
+  if op == "delete" then
+    cancel(name)
+    scripts.errors[name] = nil          -- (gone with its file)
+    if scripts.is_loaded(name) then
+      scripts.unload(name)
+      show(name, "unloaded")
+    end
+    return
+  end
+  if M.Sync > 0 and beat_moves() then
+    wait(name, p)
+  else
+    cancel(name)
+    reload(name)
+  end
 end
 M.changed = changed
 
 function M.sync(beats, bpm)
-	M.Sync = beats or 4
-	if bpm then
-		tempo.set_bpm(bpm)
-		tempo.start()
-	end
-	return M.Sync
+  M.Sync = beats or 4
+  if bpm then
+    tempo.set_bpm(bpm)
+    tempo.start()
+  end
+  return M.Sync
 end
 
 function M.poll()
-	local op = native.md_fs_changed(path, PathSize)
-	while op ~= 0 do
-		local p, kind = normal(ffi.string(path)), Ops[op]
-		if kind then
-			changed(p, kind)
-			if hooks.lists["file.changed"] then hooks.run("file.changed", p, kind) end
-		end
-		op = native.md_fs_changed(path, PathSize)
-	end
-	-- the beat stopped (a MIDI clock that stopped) before a bar line a
-	-- reload waits for: at once, not never
-	if next(M.pending) ~= nil and not beat_moves() then
-		for name, w in pairs(M.pending) do
-			cancel(name)
-			reload(name, w.source)
-		end
-	end
-	scripts.poll()
+  local op = native.md_fs_changed(path, PathSize)
+  while op ~= 0 do
+    local p, kind = normal(ffi.string(path)), Ops[op]
+    if kind then
+      changed(p, kind)
+      if hooks.lists["file.changed"] then hooks.run("file.changed", p, kind) end
+    end
+    op = native.md_fs_changed(path, PathSize)
+  end
+  -- the beat stopped (a MIDI clock that stopped) before a bar line a
+  -- reload waits for: at once, not never
+  if next(M.pending) ~= nil and not beat_moves() then
+    for name, w in pairs(M.pending) do
+      cancel(name)
+      reload(name, w.source)
+    end
+  end
+  scripts.poll()
 end
 
 -- A MIDI System Reset: the reloads waiting go (the scripts are loaded
 -- again from the card, as they are now)
 local function reset()
-	for name in pairs(M.pending) do cancel(name) end
+  for name in pairs(M.pending) do cancel(name) end
 end
 hooks.on_release("live", function() end, reset)
 
 function M.configure(cfg)
-	M.enabled = cfg.lua.live_reload
-	M.Sync = cfg.lua.live_sync
+  M.enabled = cfg.lua.live_reload
+  M.Sync = cfg.lua.live_sync
 end
 require("config").on_change({ "lua.live_reload", "lua.live_sync" }, M.configure)
 

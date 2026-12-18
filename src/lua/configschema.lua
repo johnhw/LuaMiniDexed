@@ -16,31 +16,31 @@ local M = {}
 
 -- The sections, in the order of src/config/minidexed.lua: { name, comment }
 M.sections = {
-	{ "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); every setting in this file replaces the board's" },
-	{ "sound", "Sound output" },
-	{ "engine", "Synthesizer" },
-	{ "reverb", "Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting" },
-	{ "delay", "Feedback delay: fed from each TG's delay send, each echo darker than the last; level 0 is off" },
-	{ "chorus", "Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off" },
-	{ "eq", "Equalizer on the whole mix, after the effects: a low shelf, three peaks, a high shelf; a band at 0 dB is off, and all at 0 dB take the EQ out of the path" },
-	{ "midi", "MIDI" },
-	{ "tempo", "Tempo: the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm" },
-	{ "performance", "Performances" },
-	{ "display", "Display: which one, its size in characters, what it shows; its own settings are in the section of its type" },
-	{ "hd44780", "HD44780 character LCD (display.type = \"hd44780\"): on GPIO pins, or on an I2C backpack" },
-	{ "ssd1306", "SSD1306 OLED on I2C (display.type = \"ssd1306\")" },
-	{ "spi", "SPI bus (for the ST7789)" },
-	{ "st7789", "ST7789 colour display on SPI (display.type = \"st7789\")" },
-	{ "controls", "Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (docs/configuring.md, Controls: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ \"perf:2\", \"set:reverb.level=0.6\" })" },
-	{ "network", "Network" },
-	{ "usb", "USB" },
-	{ "lua", "Lua scripts and the watchdog" },
-	{ "reset_button", "Reset button: held, it resets the system in safe mode" },
-	{ "midi_led", "MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)" },
-	{ "fault_led", "Fault LED: lit a while after a Lua error, blinking in safe mode, lit while Lua is stopped" },
-	{ "tuning", "Microtuning: a Scala scale and keyboard mapping, every TG" },
-	{ "debug", "Debugging" },
-	{ "modules", "Module constants (the M.Name fields at the top of each module: lua-modules/ in the release), set before the start" },
+  { "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); every setting in this file replaces the board's" },
+  { "sound", "Sound output" },
+  { "engine", "Synthesizer" },
+  { "reverb", "Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting" },
+  { "delay", "Feedback delay: fed from each TG's delay send, each echo darker than the last; level 0 is off" },
+  { "chorus", "Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off" },
+  { "eq", "Equalizer on the whole mix, after the effects: a low shelf, three peaks, a high shelf; a band at 0 dB is off, and all at 0 dB take the EQ out of the path" },
+  { "midi", "MIDI" },
+  { "tempo", "Tempo: the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm" },
+  { "performance", "Performances" },
+  { "display", "Display: which one, its size in characters, what it shows; its own settings are in the section of its type" },
+  { "hd44780", "HD44780 character LCD (display.type = \"hd44780\"): on GPIO pins, or on an I2C backpack" },
+  { "ssd1306", "SSD1306 OLED on I2C (display.type = \"ssd1306\")" },
+  { "spi", "SPI bus (for the ST7789)" },
+  { "st7789", "ST7789 colour display on SPI (display.type = \"st7789\")" },
+  { "controls", "Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (docs/configuring.md, Controls: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ \"perf:2\", \"set:reverb.level=0.6\" })" },
+  { "network", "Network" },
+  { "usb", "USB" },
+  { "lua", "Lua scripts and the watchdog" },
+  { "reset_button", "Reset button: held, it resets the system in safe mode" },
+  { "midi_led", "MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)" },
+  { "fault_led", "Fault LED: lit a while after a Lua error, blinking in safe mode, lit while Lua is stopped" },
+  { "tuning", "Microtuning: a Scala scale and keyboard mapping, every TG" },
+  { "debug", "Debugging" },
+  { "modules", "Module constants (the M.Name fields at the top of each module: lua-modules/ in the release), set before the start" },
 }
 
 -- The settings: { path, kind, default, comment, min = , max = , choices =,
@@ -65,9 +65,9 @@ M.sections = {
 --
 -- The controls' default: the menu encoder (a KY-040) with its switch
 local MENU_ENCODERS = {
-	{ clock = 10, data = 9, turn = "menu", switch = 11, press_turn = "menu_press",
-	  click = "select", double_click = "home", long_press = "back",
-	  hold = "reboot", hold_time = 120000 },
+  { clock = 10, data = 9, turn = "menu", switch = 11, press_turn = "menu_press",
+    click = "select", double_click = "home", long_press = "back",
+    hold = "reboot", hold_time = 120000 },
 }
 -- What each CC does (lua/midi.lua resolves the names): on a TG's channel,
 -- a TG setting of the performance file (by its path, kept to its range),
@@ -75,229 +75,229 @@ local MENU_ENCODERS = {
 -- CCs 46-56 drive the menus (MIDI buttons). CCs 120-127 are the channel
 -- mode messages, always.
 local CC_MAP = {
-	[0] = "bank_msb", [1] = "mod_wheel", [2] = "breath_control", [4] = "foot_control",
-	[5] = "portamento.time", [7] = "volume", [10] = "pan", [11] = "expression",
-	[32] = "bank_lsb", [46] = "action:down", [47] = "action:up", [48] = "action:back",
-	[49] = "action:select", [50] = "action:home", [51] = "action:program_up",
-	[52] = "action:program_down", [53] = "action:bank_up", [54] = "action:bank_down",
-	[55] = "action:tg_up", [56] = "action:tg_down", [64] = "sustain",
-	[65] = "portamento.mode", [66] = "sostenuto", [69] = "hold", [71] = "resonance",
-	[74] = "cutoff", [91] = "reverb_send", [94] = "detune",
+  [0] = "bank_msb", [1] = "mod_wheel", [2] = "breath_control", [4] = "foot_control",
+  [5] = "portamento.time", [7] = "volume", [10] = "pan", [11] = "expression",
+  [32] = "bank_lsb", [46] = "action:down", [47] = "action:up", [48] = "action:back",
+  [49] = "action:select", [50] = "action:home", [51] = "action:program_up",
+  [52] = "action:program_down", [53] = "action:bank_up", [54] = "action:bank_down",
+  [55] = "action:tg_up", [56] = "action:tg_down", [64] = "sustain",
+  [65] = "portamento.mode", [66] = "sostenuto", [69] = "hold", [71] = "resonance",
+  [74] = "cutoff", [91] = "reverb_send", [94] = "detune",
 }
 local NONE = {}
 
 -- What the effects' rows say (their kinds, defaults and ranges come from
 -- C++'s tables: fxparams.lua, generated by tools/gen-fxparams.py)
 local FXComments = {
-	["reverb.type"] = "plate, or dattorro (Jon Dattorro's, from his 1997 paper)",
-	["reverb.size"] = "each of the reverb's settings (both types take them)",
-	["reverb.low_damp"] = "the plate only",
-	["reverb.level"] = "the tail's level (0: off)",
-	["reverb.enabled"] = "false: out of the route (the TGs' reverb sends go nowhere)",
-	["reverb.dattorro.predelay"] = "ms before the tail starts",
-	["reverb.dattorro.size"] = "scales every delay (1: the paper's)",
-	["reverb.dattorro.modulation"] = "the depth of the tail's chorus (1: the paper's)",
-	["reverb.dattorro.modulation_rate"] = "Hz",
-	["reverb.dattorro.tank_modulation"] = "the depth of a slower chorus on the tank's long delays (0: none): a long tail rings less",
-	["reverb.dattorro.low_cut"] = "Hz, a high pass in the tank (0: none): a long tail does not boom",
-	["reverb.dattorro.freeze"] = "holds the tail (what comes in is not added) until it is false again",
-	["delay.time_left"] = "ms",
-	["delay.time_right"] = "ms",
-	["delay.feedback"] = "each echo's gain from the last",
-	["delay.tone"] = "Hz, the low pass on each echo (20000: none)",
-	["delay.ping_pong"] = "1 bounces the echoes between left and right",
-	["delay.level"] = "the echoes' level (0: off)",
-	["delay.reverb_send"] = "how much of the echoes go on into the reverb",
-	["chorus.rate"] = "Hz, the sweep",
-	["chorus.depth"] = "ms, each voice's sweep either side of the delay",
-	["chorus.delay"] = "ms, the voices' centre",
-	["chorus.level"] = "the voices' level (0: off; 1: as loud as the dry)",
-	["eq.low_freq"] = "Hz, the low shelf's midpoint (half its gain)",
-	["eq.low_gain"] = "dB (0: off)",
-	["eq.mid1_freq"] = "Hz, peak 1's centre",
-	["eq.mid1_gain"] = "dB (0: off)",
-	["eq.mid1_q"] = "higher is narrower (1: about 1.4 octaves)",
-	["eq.mid2_freq"] = "Hz, peak 2's centre",
-	["eq.mid2_gain"] = "dB (0: off)",
-	["eq.mid2_q"] = "higher is narrower (1: about 1.4 octaves)",
-	["eq.mid3_freq"] = "Hz, peak 3's centre",
-	["eq.mid3_gain"] = "dB (0: off)",
-	["eq.mid3_q"] = "higher is narrower (1: about 1.4 octaves)",
-	["eq.high_freq"] = "Hz, the high shelf's midpoint (half its gain)",
-	["eq.high_gain"] = "dB (0: off)",
+  ["reverb.type"] = "plate, or dattorro (Jon Dattorro's, from his 1997 paper)",
+  ["reverb.size"] = "each of the reverb's settings (both types take them)",
+  ["reverb.low_damp"] = "the plate only",
+  ["reverb.level"] = "the tail's level (0: off)",
+  ["reverb.enabled"] = "false: out of the route (the TGs' reverb sends go nowhere)",
+  ["reverb.dattorro.predelay"] = "ms before the tail starts",
+  ["reverb.dattorro.size"] = "scales every delay (1: the paper's)",
+  ["reverb.dattorro.modulation"] = "the depth of the tail's chorus (1: the paper's)",
+  ["reverb.dattorro.modulation_rate"] = "Hz",
+  ["reverb.dattorro.tank_modulation"] = "the depth of a slower chorus on the tank's long delays (0: none): a long tail rings less",
+  ["reverb.dattorro.low_cut"] = "Hz, a high pass in the tank (0: none): a long tail does not boom",
+  ["reverb.dattorro.freeze"] = "holds the tail (what comes in is not added) until it is false again",
+  ["delay.time_left"] = "ms",
+  ["delay.time_right"] = "ms",
+  ["delay.feedback"] = "each echo's gain from the last",
+  ["delay.tone"] = "Hz, the low pass on each echo (20000: none)",
+  ["delay.ping_pong"] = "1 bounces the echoes between left and right",
+  ["delay.level"] = "the echoes' level (0: off)",
+  ["delay.reverb_send"] = "how much of the echoes go on into the reverb",
+  ["chorus.rate"] = "Hz, the sweep",
+  ["chorus.depth"] = "ms, each voice's sweep either side of the delay",
+  ["chorus.delay"] = "ms, the voices' centre",
+  ["chorus.level"] = "the voices' level (0: off; 1: as loud as the dry)",
+  ["eq.low_freq"] = "Hz, the low shelf's midpoint (half its gain)",
+  ["eq.low_gain"] = "dB (0: off)",
+  ["eq.mid1_freq"] = "Hz, peak 1's centre",
+  ["eq.mid1_gain"] = "dB (0: off)",
+  ["eq.mid1_q"] = "higher is narrower (1: about 1.4 octaves)",
+  ["eq.mid2_freq"] = "Hz, peak 2's centre",
+  ["eq.mid2_gain"] = "dB (0: off)",
+  ["eq.mid2_q"] = "higher is narrower (1: about 1.4 octaves)",
+  ["eq.mid3_freq"] = "Hz, peak 3's centre",
+  ["eq.mid3_gain"] = "dB (0: off)",
+  ["eq.mid3_q"] = "higher is narrower (1: about 1.4 octaves)",
+  ["eq.high_freq"] = "Hz, the high shelf's midpoint (half its gain)",
+  ["eq.high_gain"] = "dB (0: off)",
 }
 
 M.schema = {
-	{ "board",				"string", nil,		"e.g. \"pirate_audio\"; nil: none" },
+  { "board",                            "string", nil,          "e.g. \"pirate_audio\"; nil: none" },
 
-	{ "sound.compressor",			"bool",   nil,		"nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
-	{ "sound.device",			"choice", "pwm",	"pwm (headphone jack), i2s (DAC), hdmi or null", choices = { "pwm", "i2s", "hdmi", "null" } },
-	{ "sound.sample_rate",			"number", 48000,	"Hz", min = 8000, max = 192000 },
-	{ "sound.chunk_size",			"number", nil,		"samples per audio buffer; nil: 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1", min = 64, max = 4096 },
-	{ "sound.dac_i2c_address",		"i2c",    nil,		"nil: find it" },
-	{ "sound.channels_swapped",		"bool",   false },
-	{ "sound.quad_dac_8chan",		"bool",   false,	"eight channels, one per TG" },
-	{ "sound.master_volume",		"number", 27,		"the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", min = 0, max = 127 },
-	{ "sound.effects_route",		"route",  nil,		"the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, then eq" },
+  { "sound.compressor",                 "bool",   nil,          "nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
+  { "sound.device",                     "choice", "pwm",        "pwm (headphone jack), i2s (DAC), hdmi or null", choices = { "pwm", "i2s", "hdmi", "null" } },
+  { "sound.sample_rate",                        "number", 48000,        "Hz", min = 8000, max = 192000 },
+  { "sound.chunk_size",                 "number", nil,          "samples per audio buffer; nil: 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1", min = 64, max = 4096 },
+  { "sound.dac_i2c_address",            "i2c",    nil,          "nil: find it" },
+  { "sound.channels_swapped",           "bool",   false },
+  { "sound.quad_dac_8chan",             "bool",   false,        "eight channels, one per TG" },
+  { "sound.master_volume",              "number", 27,           "the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", min = 0, max = 127 },
+  { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, then eq" },
 
-	{ "engine.type",			"choice", "msfa",	"msfa (modern), mki (Mark I) or opl", choices = { "msfa", "mki", "opl" } },
-	{ "engine.tone_generators",		"number", nil,		"1 to 32 (1 on a Pi 1); nil: 16 on a Pi 4 or 5, 8 on a Pi 2 or 3", min = 1 },
-	{ "engine.polyphony",			"number", nil,		"notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (24 above 16 TGs), 16 on a Pi 2 or 3, 8 on a Pi 1", min = 1 },
-	{ "engine.cpu_guard",			"bool",   true,		"fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed" },
+  { "engine.type",                      "choice", "msfa",       "msfa (modern), mki (Mark I) or opl", choices = { "msfa", "mki", "opl" } },
+  { "engine.tone_generators",           "number", nil,          "1 to 32 (1 on a Pi 1); nil: 16 on a Pi 4 or 5, 8 on a Pi 2 or 3", min = 1 },
+  { "engine.polyphony",                 "number", nil,          "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (24 above 16 TGs), 16 on a Pi 2 or 3, 8 on a Pi 1", min = 1 },
+  { "engine.cpu_guard",                 "bool",   true,         "fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed" },
 
-	-- (the effects' rows: below, from fxparams.lua)
+  -- (the effects' rows: below, from fxparams.lua)
 
-	{ "midi.baud_rate",			"number", 31250,	"serial MIDI", min = 300, max = 4000000 },
-	{ "midi.thru",				"thru",   NONE,		"routes, each message from one device sent on to another as it arrives, e.g. { { from = \"umidi1\", to = \"ttyS1\" } }" },
-	{ "midi.thru_ignore_clock",		"bool",   false },
-	{ "midi.thru_ignore_active_sensing",	"bool",   false },
-	{ "midi.program_change",		"bool",   true,		"false: ignore program changes" },
-	{ "midi.expand_pc_across_banks",	"bool",   true,		"program changes 0-127 select from four banks (else 0-31 only)" },
-	{ "midi.ignore_all_notes_off",		"bool",   false },
-	{ "midi.auto_voice_dump_on_pc",		"bool",   false,	"a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel" },
-	{ "midi.voice_dump_device",		"string", "ttyS1",	"the device auto_voice_dump_on_pc sends it out of" },
-	{ "midi.headerless_sysex_voices",	"bool",   false },
-	{ "midi.program_out",			"string", nil,		"a device (e.g. \"ttyS1\") that voice changes made in the menus go out of, as bank select and program change; nil: not sent" },
-	{ "midi.cc",				"cc_map", CC_MAP,	"what each CC (0-119) does, [CC] = what: a TG setting (\"cutoff\", \"pitch_bend.range\"; docs/configuring.md, MIDI) on the TGs of the CC's channel; \"tg3.volume\" (TG 3's) or \"all.expression\" (every TG's) or an effect's (\"reverb.size\") on any channel a TG listens to; \"action:NAME\" or a button { click = \"action\", long_press = ... } on controls.midi_channel" },
-	{ "midi.learn_pickup",			"bool",   false,	"a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump" },
-	{ "tempo.bpm",				"real",   120,		"beats a minute of the internal clock", min = 20, max = 300 },
-	{ "tempo.source",			"choice", "auto",	"what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)", choices = { "auto", "internal", "midi" } },
-	{ "tempo.swing",			"number", 50,		"% of each pair of 1/8, 1/16 or 1/32 steps the first takes: 50 is straight, 67 a triplet feel", min = 50, max = 75 },
-	{ "tempo.clock_out",			"string", nil,		"a device (e.g. \"ttyS1\") the internal clock goes out of: 24 clocks a beat, start, stop and continue; nil: not sent" },
+  { "midi.baud_rate",                   "number", 31250,        "serial MIDI", min = 300, max = 4000000 },
+  { "midi.thru",                                "thru",   NONE,         "routes, each message from one device sent on to another as it arrives, e.g. { { from = \"umidi1\", to = \"ttyS1\" } }" },
+  { "midi.thru_ignore_clock",           "bool",   false },
+  { "midi.thru_ignore_active_sensing",  "bool",   false },
+  { "midi.program_change",              "bool",   true,         "false: ignore program changes" },
+  { "midi.expand_pc_across_banks",      "bool",   true,         "program changes 0-127 select from four banks (else 0-31 only)" },
+  { "midi.ignore_all_notes_off",                "bool",   false },
+  { "midi.auto_voice_dump_on_pc",               "bool",   false,        "a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel" },
+  { "midi.voice_dump_device",           "string", "ttyS1",      "the device auto_voice_dump_on_pc sends it out of" },
+  { "midi.headerless_sysex_voices",     "bool",   false },
+  { "midi.program_out",                 "string", nil,          "a device (e.g. \"ttyS1\") that voice changes made in the menus go out of, as bank select and program change; nil: not sent" },
+  { "midi.cc",                          "cc_map", CC_MAP,       "what each CC (0-119) does, [CC] = what: a TG setting (\"cutoff\", \"pitch_bend.range\"; docs/configuring.md, MIDI) on the TGs of the CC's channel; \"tg3.volume\" (TG 3's) or \"all.expression\" (every TG's) or an effect's (\"reverb.size\") on any channel a TG listens to; \"action:NAME\" or a button { click = \"action\", long_press = ... } on controls.midi_channel" },
+  { "midi.learn_pickup",                        "bool",   false,        "a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump" },
+  { "tempo.bpm",                                "real",   120,          "beats a minute of the internal clock", min = 20, max = 300 },
+  { "tempo.source",                     "choice", "auto",       "what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)", choices = { "auto", "internal", "midi" } },
+  { "tempo.swing",                      "number", 50,           "% of each pair of 1/8, 1/16 or 1/32 steps the first takes: 50 is straight, 67 a triplet feel", min = 50, max = 75 },
+  { "tempo.clock_out",                  "string", nil,          "a device (e.g. \"ttyS1\") the internal clock goes out of: 24 clocks a beat, start, stop and continue; nil: not sent" },
 
-	{ "performance.select_channel",		"channel", "off",	"program changes on this channel select performances; on the other channels (all, if off) they select voices" },
-	{ "performance.select_to_load",		"bool",   false,	"the menu loads a performance only when it is selected", live = true },
-	{ "performance.fade_ms",		"real",   20,		"ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on", min = 0, max = 1000 },
+  { "performance.select_channel",               "channel", "off",       "program changes on this channel select performances; on the other channels (all, if off) they select voices" },
+  { "performance.select_to_load",               "bool",   false,        "the menu loads a performance only when it is selected", live = true },
+  { "performance.fade_ms",              "real",   20,           "ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on", min = 0, max = 1000 },
 
-	{ "display.type",			"choice", "none",	"none, hd44780, ssd1306 or st7789", choices = { "none", "hd44780", "ssd1306", "st7789" } },
-	{ "display.columns",			"number", nil,		"nil: the display's: 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)", min = 1, max = 40 },
-	{ "display.rows",			"number", nil,		"nil: 2 (an SSD1306: a row per 16 pixels)", min = 1, max = 8 },
-	{ "display.midi_activity",		"bool",   false,	"the last column of line 1 flashes * for a note, ~ for a CC" },
-	{ "display.show_midi_edits",		"bool",   true,		"a voice parameter changed by SysEx (an editor) is shown for a moment" },
+  { "display.type",                     "choice", "none",       "none, hd44780, ssd1306 or st7789", choices = { "none", "hd44780", "ssd1306", "st7789" } },
+  { "display.columns",                  "number", nil,          "nil: the display's: 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)", min = 1, max = 40 },
+  { "display.rows",                     "number", nil,          "nil: 2 (an SSD1306: a row per 16 pixels)", min = 1, max = 8 },
+  { "display.midi_activity",            "bool",   false,        "the last column of line 1 flashes * for a note, ~ for a CC" },
+  { "display.show_midi_edits",          "bool",   true,         "a voice parameter changed by SysEx (an editor) is shown for a moment" },
 
-	{ "hd44780.i2c_address",		"i2c",    nil,		"nil: on GPIO pins; an I2C backpack is often 0x27" },
-	{ "hd44780.pin_enable",			"pin",    17 },
-	{ "hd44780.pin_register_select",	"pin",    4 },
-	{ "hd44780.pin_read_write",		"pin",    nil,		"nil: not connected" },
-	{ "hd44780.pin_data4",			"pin",    22 },
-	{ "hd44780.pin_data5",			"pin",    23 },
-	{ "hd44780.pin_data6",			"pin",    24 },
-	{ "hd44780.pin_data7",			"pin",    25 },
+  { "hd44780.i2c_address",              "i2c",    nil,          "nil: on GPIO pins; an I2C backpack is often 0x27" },
+  { "hd44780.pin_enable",                       "pin",    17 },
+  { "hd44780.pin_register_select",      "pin",    4 },
+  { "hd44780.pin_read_write",           "pin",    nil,          "nil: not connected" },
+  { "hd44780.pin_data4",                        "pin",    22 },
+  { "hd44780.pin_data5",                        "pin",    23 },
+  { "hd44780.pin_data6",                        "pin",    24 },
+  { "hd44780.pin_data7",                        "pin",    25 },
 
-	{ "ssd1306.i2c_address",		"i2c",    0x3C },
-	{ "ssd1306.width",			"number", 128,		nil, min = 64, max = 128 },
-	{ "ssd1306.height",			"number", 32,		nil, min = 32, max = 64 },
-	{ "ssd1306.rotate",			"bool",   false },
-	{ "ssd1306.mirror",			"bool",   false },
+  { "ssd1306.i2c_address",              "i2c",    0x3C },
+  { "ssd1306.width",                    "number", 128,          nil, min = 64, max = 128 },
+  { "ssd1306.height",                   "number", 32,           nil, min = 32, max = 64 },
+  { "ssd1306.rotate",                   "bool",   false },
+  { "ssd1306.mirror",                   "bool",   false },
 
-	{ "spi.bus",				"number", nil,		"0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none", min = 0, max = 6 },
-	{ "spi.mode",				"number", 0,		nil, min = 0, max = 3 },
-	{ "spi.clock_khz",			"number", 15000,	nil, min = 1, max = 125000 },
+  { "spi.bus",                          "number", nil,          "0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none", min = 0, max = 6 },
+  { "spi.mode",                         "number", 0,            nil, min = 0, max = 3 },
+  { "spi.clock_khz",                    "number", 15000,        nil, min = 1, max = 125000 },
 
-	{ "st7789.data",			"pin",    nil,		"the D/C pin" },
-	{ "st7789.select",			"number", 0,		"CE0 or CE1", min = 0, max = 1 },
-	{ "st7789.reset",			"pin",    nil,		"nil: none" },
-	{ "st7789.backlight",			"pin",    nil,		"nil: none" },
-	{ "st7789.width",			"number", 240,		nil, min = 1, max = 480 },
-	{ "st7789.height",			"number", 240,		nil, min = 1, max = 480 },
-	{ "st7789.rotation",			"choice", 0,		"degrees: 0, 90, 180 or 270", choices = { 0, 90, 180, 270 } },
-	{ "st7789.small_font",			"bool",   false },
+  { "st7789.data",                      "pin",    nil,          "the D/C pin" },
+  { "st7789.select",                    "number", 0,            "CE0 or CE1", min = 0, max = 1 },
+  { "st7789.reset",                     "pin",    nil,          "nil: none" },
+  { "st7789.backlight",                 "pin",    nil,          "nil: none" },
+  { "st7789.width",                     "number", 240,          nil, min = 1, max = 480 },
+  { "st7789.height",                    "number", 240,          nil, min = 1, max = 480 },
+  { "st7789.rotation",                  "choice", 0,            "degrees: 0, 90, 180 or 270", choices = { 0, 90, 180, 270 } },
+  { "st7789.small_font",                        "bool",   false },
 
-	{ "controls.double_click",		"number", 400,		"ms", min = 10, max = 5000 },
-	{ "controls.long_press",		"number", 400,		"ms", min = 10, max = 5000 },
-	{ "controls.midi_channel",		"channel", "omni",	"the channel of midi.cc's actions and buttons" },
-	{ "controls.midi_notes",		"bool",   false,	"midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs" },
-	{ "controls.encoders",			"encoders", MENU_ENCODERS, "rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter" },
-	{ "controls.buttons",			"buttons", NONE,	"GPIO buttons, e.g. { pin = 5, click = \"mute\", long_press = \"tune_reset\" }; hold (with hold_time, ms) fires once when held that long" },
+  { "controls.double_click",            "number", 400,          "ms", min = 10, max = 5000 },
+  { "controls.long_press",              "number", 400,          "ms", min = 10, max = 5000 },
+  { "controls.midi_channel",            "channel", "omni",      "the channel of midi.cc's actions and buttons" },
+  { "controls.midi_notes",              "bool",   false,        "midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs" },
+  { "controls.encoders",                        "encoders", MENU_ENCODERS, "rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter" },
+  { "controls.buttons",                 "buttons", NONE,        "GPIO buttons, e.g. { pin = 5, click = \"mute\", long_press = \"tune_reset\" }; hold (with hold_time, ms) fires once when held that long" },
 
-	{ "network.enabled",			"bool",   false,	"the master switch: false, no network at all (the device is not started, nor any service below)" },
-	{ "network.type",			"choice", "wlan",	"wlan or ethernet", choices = { "wlan", "ethernet" } },
-	{ "network.hostname",			"string", "MiniDexed" },
-	{ "network.dhcp",			"bool",   true,		"false: the addresses below" },
-	{ "network.ip_address",			"ip",     nil },
-	{ "network.subnet_mask",		"ip",     nil },
-	{ "network.default_gateway",		"ip",     nil },
-	{ "network.dns_server",			"ip",     nil },
-	{ "network.ftp",			"bool",   false,	"the FTP server (port 21): the SD card's files, for anyone on the network" },
-	{ "network.ftp_user",			"string", "admin",	"its user name" },
-	{ "network.ftp_password",		"string", "admin",	"and password (sent in plain text: FTP has no encryption)" },
-	{ "network.mdns",			"bool",   true,		"announce the services on (mDNS, as HOSTNAME.local)" },
-	{ "network.telnet",			"bool",   false,	"the console over the network (telnet HOST): every command of the serial console, Lua included, for anyone on the network; and the log" },
-	{ "network.telnet_port",		"number", 23,		"its TCP port", min = 1, max = 65535 },
-	{ "network.syslog",			"bool",   false,	"the log, sent to a syslog server" },
-	{ "network.syslog_server",		"ip",     nil },
-	{ "network.syslog_port",		"number", 8514,		"its UDP port", min = 1, max = 65535 },
-	{ "network.osc",			"bool",   false,	"Open Sound Control over UDP (osc.lua): MIDI, every setting and the actions, for anyone on the network" },
-	{ "network.osc_port",			"number", 8000,		"its UDP port", min = 1, max = 65535 },
-	{ "network.osc_reply_port",		"number", 0,		"where answers go (/get, /ping): this port of the sender (TouchOSC: 9000); 0: the port it sent from", min = 0, max = 65535 },
-	{ "network.rtp_midi",			"bool",   true,		"RTP-MIDI (AppleMIDI, UDP ports 5004-5005): MIDI from a Mac, iOS or rtpMIDI" },
-	{ "network.udp_midi",			"bool",   false,	"MIDI over UDP" },
-	{ "network.udp_midi_port",		"number", 1999,		"its UDP port: received on, and sent to", min = 1, max = 65535 },
-	{ "network.udp_midi_address",		"ip",     nil,		"where it sends; nil: broadcast, 0.0.0.0: does not send" },
+  { "network.enabled",                  "bool",   false,        "the master switch: false, no network at all (the device is not started, nor any service below)" },
+  { "network.type",                     "choice", "wlan",       "wlan or ethernet", choices = { "wlan", "ethernet" } },
+  { "network.hostname",                 "string", "MiniDexed" },
+  { "network.dhcp",                     "bool",   true,         "false: the addresses below" },
+  { "network.ip_address",                       "ip",     nil },
+  { "network.subnet_mask",              "ip",     nil },
+  { "network.default_gateway",          "ip",     nil },
+  { "network.dns_server",                       "ip",     nil },
+  { "network.ftp",                      "bool",   false,        "the FTP server (port 21): the SD card's files, for anyone on the network" },
+  { "network.ftp_user",                 "string", "admin",      "its user name" },
+  { "network.ftp_password",             "string", "admin",      "and password (sent in plain text: FTP has no encryption)" },
+  { "network.mdns",                     "bool",   true,         "announce the services on (mDNS, as HOSTNAME.local)" },
+  { "network.telnet",                   "bool",   false,        "the console over the network (telnet HOST): every command of the serial console, Lua included, for anyone on the network; and the log" },
+  { "network.telnet_port",              "number", 23,           "its TCP port", min = 1, max = 65535 },
+  { "network.syslog",                   "bool",   false,        "the log, sent to a syslog server" },
+  { "network.syslog_server",            "ip",     nil },
+  { "network.syslog_port",              "number", 8514,         "its UDP port", min = 1, max = 65535 },
+  { "network.osc",                      "bool",   false,        "Open Sound Control over UDP (osc.lua): MIDI, every setting and the actions, for anyone on the network" },
+  { "network.osc_port",                 "number", 8000,         "its UDP port", min = 1, max = 65535 },
+  { "network.osc_reply_port",           "number", 0,            "where answers go (/get, /ping): this port of the sender (TouchOSC: 9000); 0: the port it sent from", min = 0, max = 65535 },
+  { "network.rtp_midi",                 "bool",   true,         "RTP-MIDI (AppleMIDI, UDP ports 5004-5005): MIDI from a Mac, iOS or rtpMIDI" },
+  { "network.udp_midi",                 "bool",   false,        "MIDI over UDP" },
+  { "network.udp_midi_port",            "number", 1999,         "its UDP port: received on, and sent to", min = 1, max = 65535 },
+  { "network.udp_midi_address",         "ip",     nil,          "where it sends; nil: broadcast, 0.0.0.0: does not send" },
 
-	{ "usb.gadget",				"bool",   false,	"the Pi is a USB MIDI device" },
-	{ "usb.gadget_pin",			"pin",    nil,		"held low, it chooses gadget mode; nil: none" },
+  { "usb.gadget",                               "bool",   false,        "the Pi is a USB MIDI device" },
+  { "usb.gadget_pin",                   "pin",    nil,          "held low, it chooses gadget mode; nil: none" },
 
-	{ "lua.scripts",			"bool",   true,		"load SD:/lua/scripts/*.lua at boot" },
-	{ "lua.script_sysex",			"bool",   true,		"accept scripts and performances over MIDI SysEx (tools/lua-sysex.py, the patch editor's Pi over MIDI)" },
-	{ "lua.live_reload",			"bool",   true,		"load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)" },
-	{ "lua.live_sync",			"number", 0,		"beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once", min = 0, max = 64 },
-	{ "lua.script_sysex_network",		"bool",   false,	"also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card" },
-	{ "lua.restore_modules",		"bool",   false,	"at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)" },
-	{ "lua.late_note",			"number", 100,		"ms a note on may wait while Lua is busy; later, it is skipped; 0: never", min = 0, max = 10000 },
-	{ "lua.watchdog_stop",			"number", 1000,		"ms before the Lua code is stopped; 0: never", min = 0, max = 600000 },
-	{ "lua.watchdog_reboot",		"number", 0,		"s before the system reboots; 0: never", min = 0, max = 3600 },
-	{ "lua.watchdog_hardware",		"number", 15,		"s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off", min = 0, max = 15 },
-	{ "lua.memory_limit",			"number", 0,		"MB Lua may use (past it, a script gets \"not enough memory\"); 0: all but 64 MB of the heap", min = 0, max = 4096 },
+  { "lua.scripts",                      "bool",   true,         "load SD:/lua/scripts/*.lua at boot" },
+  { "lua.script_sysex",                 "bool",   true,         "accept scripts and performances over MIDI SysEx (tools/lua-sysex.py, the patch editor's Pi over MIDI)" },
+  { "lua.live_reload",                  "bool",   true,         "load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)" },
+  { "lua.live_sync",                    "number", 0,            "beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once", min = 0, max = 64 },
+  { "lua.script_sysex_network",         "bool",   false,        "also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card" },
+  { "lua.restore_modules",              "bool",   false,        "at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)" },
+  { "lua.late_note",                    "number", 100,          "ms a note on may wait while Lua is busy; later, it is skipped; 0: never", min = 0, max = 10000 },
+  { "lua.watchdog_stop",                        "number", 1000,         "ms before the Lua code is stopped; 0: never", min = 0, max = 600000 },
+  { "lua.watchdog_reboot",              "number", 0,            "s before the system reboots; 0: never", min = 0, max = 3600 },
+  { "lua.watchdog_hardware",            "number", 15,           "s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off", min = 0, max = 15 },
+  { "lua.memory_limit",                 "number", 0,            "MB Lua may use (past it, a script gets \"not enough memory\"); 0: all but 64 MB of the heap", min = 0, max = 4096 },
 
-	{ "reset_button.pin",			"pin",    nil,		"to ground; nil: none" },
-	{ "reset_button.hold",			"number", 3000,		"ms", min = 100, max = 60000 },
+  { "reset_button.pin",                 "pin",    nil,          "to ground; nil: none" },
+  { "reset_button.hold",                        "number", 3000,         "ms", min = 100, max = 60000 },
 
-	{ "midi_led.pin",			"pin",    nil,		"nil: none" },
-	{ "midi_led.flash",			"number", 30,		"ms it stays lit after a message", min = 1, max = 1000 },
-	{ "midi_led.active_low",		"bool",   false,	"lit when the pin is low" },
+  { "midi_led.pin",                     "pin",    nil,          "nil: none" },
+  { "midi_led.flash",                   "number", 30,           "ms it stays lit after a message", min = 1, max = 1000 },
+  { "midi_led.active_low",              "bool",   false,        "lit when the pin is low" },
 
-	{ "fault_led.pin",			"pin",    nil,		"nil: none. Read at boot" },
-	{ "fault_led.hold",			"number", 2000,		"ms it stays lit after a Lua error; 0: until a reset", min = 0, max = 600000 },
-	{ "fault_led.active_low",		"bool",   false,	"lit when the pin is low" },
+  { "fault_led.pin",                    "pin",    nil,          "nil: none. Read at boot" },
+  { "fault_led.hold",                   "number", 2000,         "ms it stays lit after a Lua error; 0: until a reset", min = 0, max = 600000 },
+  { "fault_led.active_low",             "bool",   false,        "lit when the pin is low" },
 
-	{ "tuning.scale",			"string", nil,		"a Scala scale, e.g. \"SD:/tuning/werckmeister3.scl\"; nil: equal temperament" },
-	{ "tuning.keymap",			"string", nil,		"its Scala keyboard mapping (.kbm); nil: note 60 is the first degree, A4 (69) 440 Hz" },
-	{ "tuning.offset",			"real",   0,		"cents: moves every TG (master tune)", min = -2400, max = 2400 },
+  { "tuning.scale",                     "string", nil,          "a Scala scale, e.g. \"SD:/tuning/werckmeister3.scl\"; nil: equal temperament" },
+  { "tuning.keymap",                    "string", nil,          "its Scala keyboard mapping (.kbm); nil: note 60 is the first degree, A4 (69) 440 Hz" },
+  { "tuning.offset",                    "real",   0,            "cents: moves every TG (master tune)", min = -2400, max = 2400 },
 
-	{ "debug.log",				"choice", "notice",	"the log lines written: off (none, C++'s neither), error, warning, notice or debug", choices = { "off", "error", "warning", "notice", "debug" } },
-	{ "debug.midi_dump",			"bool",   false },
-	{ "debug.profile",			"bool",   false },
-	{ "debug.demo",				"bool",   false,	"at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo)" },
-	{ "modules",				"modules", NONE,	"e.g. { pckeyboard = { Velocity = 90 }, cpuguard = { Slow = 0.7 } }" },
+  { "debug.log",                                "choice", "notice",     "the log lines written: off (none, C++'s neither), error, warning, notice or debug", choices = { "off", "error", "warning", "notice", "debug" } },
+  { "debug.midi_dump",                  "bool",   false },
+  { "debug.profile",                    "bool",   false },
+  { "debug.demo",                               "bool",   false,        "at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo)" },
+  { "modules",                          "modules", NONE,        "e.g. { pckeyboard = { Velocity = 90 }, cpuguard = { Slow = 0.7 } }" },
 }
 
 -- The effects (src/core/effects.h, lua/fx.lua): the defaults of every
 -- performance, which may override any of them (its effects table). After
 -- the engine's rows; a choice "off,on" is a bool.
 do
-	local rows = {}
-	for _, e in ipairs(require "fxparams") do
-		for _, p in ipairs(e.params) do
-			local path = e.section .. "." .. p.name
-			local row
-			if p.choices == "off,on" then
-				row = { path, "bool", p.default ~= 0, FXComments[path] }
-			elseif p.choices then
-				local list = {}
-				for c in p.choices:gmatch("[^,]+") do list[#list + 1] = c end
-				row = { path, "choice", list[p.default + 1], FXComments[path], choices = list }
-			else
-				row = { path, "real", p.default, FXComments[path], min = p.min, max = p.max }
-			end
-			rows[#rows + 1] = row
-		end
-	end
-	local at
-	for i, row in ipairs(M.schema) do
-		if row[1] == "engine.cpu_guard" then at = i + 1 end
-	end
-	for i, row in ipairs(rows) do table.insert(M.schema, at + i - 1, row) end
+  local rows = {}
+  for _, e in ipairs(require "fxparams") do
+    for _, p in ipairs(e.params) do
+      local path = e.section .. "." .. p.name
+      local row
+      if p.choices == "off,on" then
+        row = { path, "bool", p.default ~= 0, FXComments[path] }
+      elseif p.choices then
+        local list = {}
+        for c in p.choices:gmatch("[^,]+") do list[#list + 1] = c end
+        row = { path, "choice", list[p.default + 1], FXComments[path], choices = list }
+      else
+        row = { path, "real", p.default, FXComments[path], min = p.min, max = p.max }
+      end
+      rows[#rows + 1] = row
+    end
+  end
+  local at
+  for i, row in ipairs(M.schema) do
+    if row[1] == "engine.cpu_guard" then at = i + 1 end
+  end
+  for i, row in ipairs(rows) do table.insert(M.schema, at + i - 1, row) end
 end
 
 return M

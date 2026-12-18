@@ -21,58 +21,58 @@ local cfg = { ref = 1, copies = 0, detune = 10, width = 80 }
 
 -- The settings copied with the voice
 local Copied = { "volume", "cutoff", "resonance", "channel", "reverb_send",
-		 "pitch_bend.range", "portamento.time", "mono", "delay_send", "compressor" }
+     "pitch_bend.range", "portamento.time", "mono", "delay_send", "compressor" }
 
 local function apply()
-	local ref = math.max(1, cfg.ref)
-	local n = math.min(cfg.copies, synth.tg_count() - ref)	-- the copies that fit
-	if n <= 0 then return end
+  local ref = math.max(1, cfg.ref)
+  local n = math.min(cfg.copies, synth.tg_count() - ref)        -- the copies that fit
+  if n <= 0 then return end
 
-	local voice = patch.get(ref)		-- (with its operators' waves)
-	for i = 1, n do
-		local tg = ref + i
-		patch.set(tg, voice)
-		for _, p in ipairs(Copied) do
-			synth.set(tg, p, synth.get(ref, p))
-		end
-	end
+  local voice = patch.get(ref)          -- (with its operators' waves)
+  for i = 1, n do
+    local tg = ref + i
+    patch.set(tg, voice)
+    for _, p in ipairs(Copied) do
+      synth.set(tg, p, synth.get(ref, p))
+    end
+  end
 
-	-- Every TG of the group, the reference too, from -1 to 1
-	for i = 0, n do
-		local x = 2 * i / n - 1
-		synth.set(ref + i, "detune", math.floor(cfg.detune * x + 0.5))
-		local pan = 64 + math.floor(cfg.width * x / 2 + 0.5)
-		synth.set(ref + i, "pan", math.max(0, math.min(127, pan)))
-	end
+  -- Every TG of the group, the reference too, from -1 to 1
+  for i = 0, n do
+    local x = 2 * i / n - 1
+    synth.set(ref + i, "detune", math.floor(cfg.detune * x + 0.5))
+    local pan = 64 + math.floor(cfg.width * x / 2 + 0.5)
+    synth.set(ref + i, "pan", math.max(0, math.min(127, pan)))
+  end
 end
 
 local function item(name, key, min, max, format)
-	return menu.value_item {
-		name = name, min = min, max = max, format = format,
-		get = function() return cfg[key] end,
-		set = function(v) cfg[key] = v apply() end,
-	}
+  return menu.value_item {
+    name = name, min = min, max = max, format = format,
+    get = function() return cfg[key] end,
+    set = function(v) cfg[key] = v apply() end,
+  }
 end
 
 hooks.on("menu.build", function(menus)
-	table.insert(menus.main, menu.submenu_item("Spread", {
-		item("Ref TG", "ref", 1, synth.tg_count(), function(v) return "TG" .. v end),
-		item("Copies", "copies", 0, synth.tg_count() - 1),
-		item("Detune", "detune", 0, 99),
-		item("Width", "width", 0, 127),
-	}))
+  table.insert(menus.main, menu.submenu_item("Spread", {
+    item("Ref TG", "ref", 1, synth.tg_count(), function(v) return "TG" .. v end),
+    item("Copies", "copies", 0, synth.tg_count() - 1),
+    item("Detune", "detune", 0, 99),
+    item("Width", "width", 0, 127),
+  }))
 end)
 
 hooks.on("performance.save", function(_, extra)
-	if cfg.copies > 0 then extra.spread = cfg end
+  if cfg.copies > 0 then extra.spread = cfg end
 end)
 
 hooks.on("performance.applied", function(perf)
-	local saved = perf.scripts and perf.scripts.spread
-	if type(saved) == "table" then
-		for k in pairs(cfg) do
-			if type(saved[k]) == "number" then cfg[k] = saved[k] end
-		end
-		apply()
-	end
+  local saved = perf.scripts and perf.scripts.spread
+  if type(saved) == "table" then
+    for k in pairs(cfg) do
+      if type(saved[k]) == "number" then cfg[k] = saved[k] end
+    end
+    apply()
+  end
 end)

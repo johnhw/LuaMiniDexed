@@ -28,21 +28,21 @@
 
 local repo = arg[1] or "."
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/tools/?.lua"
-package.preload.lfs = function() return {} end		-- (unused here)
+package.preload.lfs = function() return {} end          -- (unused here)
 -- The engine's functions the modules call as they load: the ranges they
 -- ask for are the editor's to ask the engine (above)
 package.preload.native = function()
-	return setmetatable({}, { __index = function() return function() return 0 end end })
+  return setmetatable({}, { __index = function() return function() return 0 end end })
 end
 -- response.lua is read for its shapes (names and points) only: what it
 -- builds from them (through curves.lua and hooks.lua, which need the
 -- engine) is not used
 package.preload.curves = function()
-	return { Interp = { step = true, linear = true, cubic = true }, MaxPoints = 64,
-		 eval = function() return 0 end }
+  return { Interp = { step = true, linear = true, cubic = true }, MaxPoints = 64,
+     eval = function() return 0 end }
 end
 package.preload.hooks = function()
-	return { owner_now = function() end, on_release = function() end }
+  return { owner_now = function() end, on_release = function() end }
 end
 local json = require "jsonout"
 local voices = require "voices"
@@ -55,47 +55,47 @@ local response = require "response"
 -- A voice table's path for a voices.lua row: the EGs' rates and levels
 -- are lists ("rate3" is rates.2, from 0 as the editor counts)
 local function table_path(name)
-	local pre, what, n = name:match("^(.-)(%a+)(%d)$")
-	if what == "rate" or what == "level" then return pre .. what .. "s." .. (n - 1) end
-	return name
+  local pre, what, n = name:match("^(.-)(%a+)(%d)$")
+  if what == "rate" or what == "level" then return pre .. what .. "s." .. (n - 1) end
+  return name
 end
 
 -- INIT VOICE as a table: the fields' defaults
-local init = patch.to_table(voices.InitVoice .. string.char(63))	-- (with its operators on)
+local init = patch.to_table(voices.InitVoice .. string.char(63))        -- (with its operators on)
 local function lookup(t, path)
-	for k in path:gmatch("[^.]+") do
-		if type(t) ~= "table" then return nil end
-		t = t[tonumber(k) and tonumber(k) + 1 or k]
-	end
-	return t
+  for k in path:gmatch("[^.]+") do
+    if type(t) ~= "table" then return nil end
+    t = t[tonumber(k) and tonumber(k) + 1 or k]
+  end
+  return t
 end
 
-local function list(t)			-- a 0-based Lua list as a JSON list
-	local out = {}
-	for i = 0, #t do out[#out + 1] = t[i] end
-	return out
+local function list(t)                  -- a 0-based Lua list as a JSON list
+  local out = {}
+  for i = 0, #t do out[#out + 1] = t[i] end
+  return out
 end
 
 local Kinds = {
-	bool = function(f) f.type = "bool" end,
-	on = function(f) f.type = "bool" end,
-	curve = function(f) f.type = "choice"; f.choices = list(patch.Curves) end,
-	wave = function(f) f.type = "choice"; f.choices = list(patch.Waves) end,
-	mode = function(f) f.type = "choice"; f.choices = { "ratio", "fixed" } end,
+  bool = function(f) f.type = "bool" end,
+  on = function(f) f.type = "bool" end,
+  curve = function(f) f.type = "choice"; f.choices = list(patch.Curves) end,
+  wave = function(f) f.type = "choice"; f.choices = list(patch.Waves) end,
+  mode = function(f) f.type = "choice"; f.choices = { "ratio", "fixed" } end,
 }
 
 local function voice_field(row, default_of)
-	local f = { path = table_path(row[1]), label = row[3], format = row.format }
-	if row.kind == "on" then
-		f.default = true
-	else
-		f.byte = row[2]
-		f.shift = patch.Shift[row.kind] or 0
-	end
-	local kind = Kinds[row.kind]
-	if kind then kind(f) else f.type = "number" end
-	if f.default == nil then f.default = lookup(default_of, f.path) end
-	return f
+  local f = { path = table_path(row[1]), label = row[3], format = row.format }
+  if row.kind == "on" then
+    f.default = true
+  else
+    f.byte = row[2]
+    f.shift = patch.Shift[row.kind] or 0
+  end
+  local kind = Kinds[row.kind]
+  if kind then kind(f) else f.type = "number" end
+  if f.default == nil then f.default = lookup(default_of, f.path) end
+  return f
 end
 
 local voice, op = {}, {}
@@ -110,66 +110,66 @@ assert(#op == 22, "an operator has 21 bytes and its on")
 local wave_names = {}
 for _, w in ipairs(waves.List) do wave_names[#wave_names + 1] = w.name end
 op[#op + 1] = { path = "wave", label = "Wave", type = "choice", choices = wave_names,
-		default = waves.Default.name, params = true }
+    default = waves.Default.name, params = true }
 op[#op + 1] = { path = "amount_velocity", label = "Amt Vel Sens", type = "number", min = 0,
-		max = patch.AmountVelocityMax, default = 0 }
+    max = patch.AmountVelocityMax, default = 0 }
 op[#op + 1] = { path = "tx81z.mode", label = "Freq System", type = "choice",
-		choices = list(tx81z.SystemName), default = tx81z.SystemName[tx81z.System.dx7] }
+    choices = list(tx81z.SystemName), default = tx81z.SystemName[tx81z.System.dx7] }
 for _, f in ipairs(patch.Tx81zFields) do
-	op[#op + 1] = { path = "tx81z." .. f[1], label = "TX " .. f[1]:sub(1, 1):upper() .. f[1]:sub(2),
-			type = "number", min = 0, max = f[3], default = 0 }
+  op[#op + 1] = { path = "tx81z." .. f[1], label = "TX " .. f[1]:sub(1, 1):upper() .. f[1]:sub(2),
+      type = "number", min = 0, max = f[3], default = 0 }
 end
 local shifts, shift_names = list(patch.EgShift), {}
 for i, db in ipairs(shifts) do shift_names[i] = db == 96 and "off" or db .. " dB" end
 op[#op + 1] = { path = "eg_shift", label = "EG Shift", type = "choice", choices = shift_names,
-		values = shifts, default = 96 }
+    values = shifts, default = 96 }
 
 local wave_list = {}
 for _, w in ipairs(waves.List) do
-	local params = {}
-	for i, p in ipairs(w.params) do
-		params[i] = { path = p.name, label = p.label, type = "number", min = p.min or 0, max = p.max, slot = p.slot,
-			      default = p.default }
-	end
-	wave_list[#wave_list + 1] = { name = w.name, label = w.label, id = w.id, params = params }
+  local params = {}
+  for i, p in ipairs(w.params) do
+    params[i] = { path = p.name, label = p.label, type = "number", min = p.min or 0, max = p.max, slot = p.slot,
+            default = p.default }
+  end
+  wave_list[#wave_list + 1] = { name = w.name, label = w.label, id = w.id, params = params }
 end
 
 local responses = {}
 for _, name in ipairs(response.Shapes) do
-	local n = response.Named[name]
-	if n then
-		local points = {}
-		for i, p in ipairs(n) do points[i] = { p[1], p[2] } end
-		responses[#responses + 1] = { name = name, interp = n.interp, points = points }
-	end
+  local n = response.Named[name]
+  if n then
+    local points = {}
+    for i, p in ipairs(n) do points[i] = { p[1], p[2] } end
+    responses[#responses + 1] = { name = name, interp = n.interp, points = points }
+  end
 end
 
 -- perffile's rows: { path, kind, default, min = , max = , choices = , doc = }
 local function setting(row)
-	local f = { path = row[1], type = row[2], default = row[3], min = row.min, max = row.max,
-		    choices = row.choices, doc = row.doc }
-	if f.type == "real" then f.type = "number"; f.step = 0.1 end
-	if f.type == "response" then f.choices = response.Shapes end
-	return f
+  local f = { path = row[1], type = row[2], default = row[3], min = row.min, max = row.max,
+        choices = row.choices, doc = row.doc }
+  if f.type == "real" then f.type = "number"; f.step = 0.1 end
+  if f.type == "response" then f.choices = response.Shapes end
+  return f
 end
 local tg, performance = {}, {}
 for _, row in ipairs(perf.tg_schema) do tg[#tg + 1] = setting(row) end
 for _, row in ipairs(perf.extra_schema) do performance[#performance + 1] = setting(row) end
 
 if arg[2] == "voice" then
-	local n = tonumber(arg[3]) or 1
-	local hex = require("voices_rom")[n]
-	local bytes = {}
-	for i = 1, #hex, 2 do bytes[#bytes + 1] = string.char(tonumber(hex:sub(i, i + 1), 16)) end
-	io.write(json(patch.to_table(table.concat(bytes))), "\n")
-	return
+  local n = tonumber(arg[3]) or 1
+  local hex = require("voices_rom")[n]
+  local bytes = {}
+  for i = 1, #hex, 2 do bytes[#bytes + 1] = string.char(tonumber(hex:sub(i, i + 1), 16)) end
+  io.write(json(patch.to_table(table.concat(bytes))), "\n")
+  return
 end
 
 -- One field a line, so that a change reads as one
 local function section(name, rows, last)
-	io.write(('  "%s": [\n'):format(name))
-	for i, r in ipairs(rows) do io.write("    ", json(r), i < #rows and ",\n" or "\n") end
-	io.write("  ]", last and "\n" or ",\n")
+  io.write(('  "%s": [\n'):format(name))
+  for i, r in ipairs(rows) do io.write("    ", json(r), i < #rows and ",\n" or "\n") end
+  io.write("  ]", last and "\n" or ",\n")
 end
 io.write("{\n")
 io.write('  "generated": "tools/export-editor-schema.lua: do not edit",\n')

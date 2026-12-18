@@ -1,0 +1,31 @@
+# Indentation as notes/coding.md has it (https://editorconfig.org)
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Lua, and the Lua files Lua writes: two spaces
+[*.lua]
+indent_style = space
+indent_size = 2
+
+# Python: PEP 8
+[*.py]
+indent_style = space
+indent_size = 4
+
+# C++ keeps Circle's style; the shell scripts use tabs too
+[*.{cpp,h,c,S,sh}]
+indent_style = tab
+indent_size = 8
+
+[{Makefile,*.mk,Rules.mk}]
+indent_style = tab
+
+# Not ours: their own style
+[{LuaJIT/**,circle-stdlib/**,Synth_Dexed/**,CMSIS_5/**,**/3rdparty/**}]
+indent_style = unset
+indent_size = unset
+trim_trailing_whitespace = unset

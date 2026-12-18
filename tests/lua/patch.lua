@@ -16,114 +16,114 @@ local hash = require "tests.hash"
 local M = {}
 
 local function same(a, b, n)
-	for i = 0, (n or 156) - 1 do
-		if a[i] ~= b[i] then return false, i end
-	end
-	return true
+  for i = 0, (n or 156) - 1 do
+    if a[i] ~= b[i] then return false, i end
+  end
+  return true
 end
 
 function M.run(log)
-	local h = hash.new()
-	local failed = 0
-	local function check(cond, what)
-		h:add(what .. (cond and " ok" or " FAILED"))
-		if not cond then
-			failed = failed + 1
-			log("FAILED " .. what)
-		end
-	end
+  local h = hash.new()
+  local failed = 0
+  local function check(cond, what)
+    h:add(what .. (cond and " ok" or " FAILED"))
+    if not cond then
+      failed = failed + 1
+      log("FAILED " .. what)
+    end
+  end
 
-	-- the first bank, through TG 1
-	local saved = ffi.new("uint8_t[156]")
-	N.md_tg_voice(1, saved)
-	local bank1, voice1 = synth.tg_state(1).bank, synth.tg_state(1).voice
-	local bank_voices, names = {}, {}
-	local buf = ffi.new("uint8_t[156]")
-	local round, dumps = 0, 0
-	for i = 0, 31 do
-		synth.bank_select(1, 1)
-		synth.program_change(1, i)
-		N.md_tg_voice(1, buf)
-		local v = ffi.new("uint8_t[156]")
-		ffi.copy(v, buf, 156)
-		bank_voices[i + 1] = v
-		local t = patch.to_table(v)
-		names[#names + 1] = t.name
-		local back = patch.from_table(t)
-		if back and same(v, back) then round = round + 1 end
-		local d = patch.from_sysex(patch.to_sysex(v, 3))
-		if d and same(v, d, 155) then dumps = dumps + 1 end
-	end
-	h:add(table.concat(names, ","))
-	check(round == 32, "32 voices: bytes, table, bytes")
-	check(dumps == 32, "32 voices: single voice dumps")
+  -- the first bank, through TG 1
+  local saved = ffi.new("uint8_t[156]")
+  N.md_tg_voice(1, saved)
+  local bank1, voice1 = synth.tg_state(1).bank, synth.tg_state(1).voice
+  local bank_voices, names = {}, {}
+  local buf = ffi.new("uint8_t[156]")
+  local round, dumps = 0, 0
+  for i = 0, 31 do
+    synth.bank_select(1, 1)
+    synth.program_change(1, i)
+    N.md_tg_voice(1, buf)
+    local v = ffi.new("uint8_t[156]")
+    ffi.copy(v, buf, 156)
+    bank_voices[i + 1] = v
+    local t = patch.to_table(v)
+    names[#names + 1] = t.name
+    local back = patch.from_table(t)
+    if back and same(v, back) then round = round + 1 end
+    local d = patch.from_sysex(patch.to_sysex(v, 3))
+    if d and same(v, d, 155) then dumps = dumps + 1 end
+  end
+  h:add(table.concat(names, ","))
+  check(round == 32, "32 voices: bytes, table, bytes")
+  check(dumps == 32, "32 voices: single voice dumps")
 
-	local dump = ffi.new("uint8_t[163]")
-	synth.voice_dump(1, dump)
-	check(patch.to_sysex(bank_voices[32]):sub(4) == ffi.string(dump + 3, 160),
-	      "as synth.voice_dump sends it")
-	local bad = patch.to_sysex(bank_voices[1]):sub(1, 161) .. "\0\xF7"
-	check(select(2, patch.from_sysex(bad)) == "checksum error", "a checksum error")
+  local dump = ffi.new("uint8_t[163]")
+  synth.voice_dump(1, dump)
+  check(patch.to_sysex(bank_voices[32]):sub(4) == ffi.string(dump + 3, 160),
+        "as synth.voice_dump sends it")
+  local bad = patch.to_sysex(bank_voices[1]):sub(1, 161) .. "\0\xF7"
+  check(select(2, patch.from_sysex(bad)) == "checksum error", "a checksum error")
 
-	local tables = {}
-	for i = 1, 32 do tables[i] = patch.to_table(bank_voices[i]) end
-	local syx = patch.to_bank(tables, 1)
-	check(#syx == 4104, "a 32-voice dump")
-	local list = patch.bank(syx)
-	local banked = 0
-	for i = 1, 32 do
-		local v = patch.from_table(list[i])
-		if v and same(v, bank_voices[i], 155) then banked = banked + 1 end
-	end
-	check(banked == 32, "the bank back as tables")
-	check(#patch.bank(syx:sub(7, 4102)) == 32, "a bare 4096-byte bank")
+  local tables = {}
+  for i = 1, 32 do tables[i] = patch.to_table(bank_voices[i]) end
+  local syx = patch.to_bank(tables, 1)
+  check(#syx == 4104, "a 32-voice dump")
+  local list = patch.bank(syx)
+  local banked = 0
+  for i = 1, 32 do
+    local v = patch.from_table(list[i])
+    if v and same(v, bank_voices[i], 155) then banked = banked + 1 end
+  end
+  check(banked == 32, "the bank back as tables")
+  check(#patch.bank(syx:sub(7, 4102)) == 32, "a bare 4096-byte bank")
 
-	-- written as a table
-	local v = {
-		name = "TEST BELL", algorithm = 5, feedback = 6, transpose = 12,
-		lfo = { speed = 30, wave = "sine" },
-		ops = {
-			{ level = 99, coarse = 1, rates = { 95, 29, 20, 50 }, levels = { 99, 95, 0, 0 } },
-			{ level = 80, coarse = 3, fine = 50, detune = -3, left_curve = "+exp", on = false },
-		},
-	}
-	local bytes, err = patch.from_table(v)
-	check(bytes ~= nil, "a table: " .. tostring(err))
-	check(bytes[134] == 4 and bytes[135] == 6 and bytes[144] == 36 and bytes[142] == 4,
-	      "algorithm, feedback, transpose, wave")
-	check(bytes[5 * 21 + 16] == 99 and bytes[5 * 21] == 95 and bytes[4 * 21 + 18] == 3
-	      and bytes[4 * 21 + 19] == 50 and bytes[4 * 21 + 20] == 4 and bytes[4 * 21 + 11] == 2,
-	      "OP1 and OP2 (OP6 first in the bytes)")
-	check(bytes[155] == 0x3F - 16, "OP2 off")
-	check(patch.set(1, v), "set")
-	local got = patch.get(1)
-	check(got.name == "TEST BELL" and got.algorithm == 5 and got.ops[2].detune == -3
-	      and got.ops[2].left_curve == "+exp" and got.lfo.wave == "sine" and got.transpose == 12,
-	      "get: as set")
-	check(synth.tg_state(1).op_mask == 0x3F - 16, "set: OP2 off in the TG")
+  -- written as a table
+  local v = {
+    name = "TEST BELL", algorithm = 5, feedback = 6, transpose = 12,
+    lfo = { speed = 30, wave = "sine" },
+    ops = {
+      { level = 99, coarse = 1, rates = { 95, 29, 20, 50 }, levels = { 99, 95, 0, 0 } },
+      { level = 80, coarse = 3, fine = 50, detune = -3, left_curve = "+exp", on = false },
+    },
+  }
+  local bytes, err = patch.from_table(v)
+  check(bytes ~= nil, "a table: " .. tostring(err))
+  check(bytes[134] == 4 and bytes[135] == 6 and bytes[144] == 36 and bytes[142] == 4,
+        "algorithm, feedback, transpose, wave")
+  check(bytes[5 * 21 + 16] == 99 and bytes[5 * 21] == 95 and bytes[4 * 21 + 18] == 3
+        and bytes[4 * 21 + 19] == 50 and bytes[4 * 21 + 20] == 4 and bytes[4 * 21 + 11] == 2,
+        "OP1 and OP2 (OP6 first in the bytes)")
+  check(bytes[155] == 0x3F - 16, "OP2 off")
+  check(patch.set(1, v), "set")
+  local got = patch.get(1)
+  check(got.name == "TEST BELL" and got.algorithm == 5 and got.ops[2].detune == -3
+        and got.ops[2].left_curve == "+exp" and got.lfo.wave == "sine" and got.transpose == 12,
+        "get: as set")
+  check(synth.tg_state(1).op_mask == 0x3F - 16, "set: OP2 off in the TG")
 
-	for _, case in ipairs {
-		{ { algorithm = 33 }, "algorithm" }, { { ops = { { level = 100 } } }, "ops[1].level" },
-		{ { lfo = { wave = "noise" } }, "lfo.wave" }, { { ops = { nil, { rates = { 1, 2, 100 } } } }, "ops[2].rates[3]" },
-		{ { name = 7 }, "name" }, { { osc_sync = 1 }, "osc_sync" },
-	} do
-		local r, e = patch.from_table(case[1])
-		check(r == nil and e and e:find(case[2], 1, true) == 1, "error: " .. case[2])
-	end
+  for _, case in ipairs {
+    { { algorithm = 33 }, "algorithm" }, { { ops = { { level = 100 } } }, "ops[1].level" },
+    { { lfo = { wave = "noise" } }, "lfo.wave" }, { { ops = { nil, { rates = { 1, 2, 100 } } } }, "ops[2].rates[3]" },
+    { { name = 7 }, "name" }, { { osc_sync = 1 }, "osc_sync" },
+  } do
+    local r, e = patch.from_table(case[1])
+    check(r == nil and e and e:find(case[2], 1, true) == 1, "error: " .. case[2])
+  end
 
-	-- a performance with a voice table
-	local p, _, warnings = perf.parse({ tg = { { voice_data = v }, { voice_data = { algorithm = 99 } } } }, 2)
-	local hex = {}
-	for i = 0, 155 do hex[#hex + 1] = ("%02X"):format(bytes[i]) end
-	check(p.tg[1].voice_data == table.concat(hex, " "), "performance: a voice table as hex")
-	check(p.tg[2].voice_data == "" and #warnings == 1, "performance: a bad one warned")
+  -- a performance with a voice table
+  local p, _, warnings = perf.parse({ tg = { { voice_data = v }, { voice_data = { algorithm = 99 } } } }, 2)
+  local hex = {}
+  for i = 0, 155 do hex[#hex + 1] = ("%02X"):format(bytes[i]) end
+  check(p.tg[1].voice_data == table.concat(hex, " "), "performance: a voice table as hex")
+  check(p.tg[2].voice_data == "" and #warnings == 1, "performance: a bad one warned")
 
-	synth.bank_select(1, bank1)
-	synth.voice_select(1, voice1)
-	synth.voice_load(1, saved)
-	log(("%d failed checks"):format(failed))
-	log("hash " .. h:hex())
-	return failed == 0
+  synth.bank_select(1, bank1)
+  synth.voice_select(1, voice1)
+  synth.voice_load(1, saved)
+  log(("%d failed checks"):format(failed))
+  log("hash " .. h:hex())
+  return failed == 0
 end
 
 return M

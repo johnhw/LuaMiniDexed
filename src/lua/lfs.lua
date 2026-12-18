@@ -14,14 +14,14 @@ local bit = require "bit"
 -- stall for a second, which is not Lua stuck (main.lua does the same for io)
 local native = {}
 do
-	local N = require "native"
-	local kick = N.md_watchdog_kick
-	local function after(...) kick() return ... end
-	for _, name in ipairs { "md_fs_dir_open", "md_fs_dir_next", "md_fs_dir_close",
-				"md_fs_stat", "md_fs_mkdir", "md_fs_unlink" } do
-		local fn = N[name]
-		native[name] = function(...) return after(fn(...)) end
-	end
+  local real = require "native"
+  local kick = real.md_watchdog_kick
+  local function after(...) kick() return ... end
+  for _, name in ipairs { "md_fs_dir_open", "md_fs_dir_next", "md_fs_dir_close",
+        "md_fs_stat", "md_fs_mkdir", "md_fs_unlink" } do
+    local fn = real[name]
+    native[name] = function(...) return after(fn(...)) end
+  end
 end
 
 local M = {}
@@ -30,46 +30,46 @@ local info = ffi.new("md_fileinfo")
 
 -- FatFs error codes (FRESULT), for error messages
 local errors = {
-	[1] = "disk error", [2] = "internal error", [3] = "drive not ready",
-	[4] = "no such file", [5] = "no such path", [6] = "invalid name",
-	[7] = "access denied", [8] = "already exists", [9] = "invalid object",
-	[10] = "write protected", [11] = "invalid drive", [12] = "not enabled",
-	[13] = "no file system", [15] = "timeout", [16] = "locked",
-	[17] = "not enough memory", [18] = "too many open files",
-	[19] = "invalid parameter",
+  [1] = "disk error", [2] = "internal error", [3] = "drive not ready",
+  [4] = "no such file", [5] = "no such path", [6] = "invalid name",
+  [7] = "access denied", [8] = "already exists", [9] = "invalid object",
+  [10] = "write protected", [11] = "invalid drive", [12] = "not enabled",
+  [13] = "no file system", [15] = "timeout", [16] = "locked",
+  [17] = "not enough memory", [18] = "too many open files",
+  [19] = "invalid parameter",
 }
 
 local function result(code, path)
-	if code == 0 then return true end
-	return nil, ("%s: %s"):format(path, errors[code] or ("error " .. code)), code
+  if code == 0 then return true end
+  return nil, ("%s: %s"):format(path, errors[code] or ("error " .. code)), code
 end
 
 -- FAT date and time to seconds since 1970 (local time, no time zone)
 local function fat_time(date, time)
-	local t = os.time {
-		year = 1980 + bit.rshift(date, 9),
-		month = bit.band(bit.rshift(date, 5), 15),
-		day = bit.band(date, 31),
-		hour = bit.rshift(time, 11),
-		min = bit.band(bit.rshift(time, 5), 63),
-		sec = bit.band(time, 31) * 2,
-	}
-	return t or 0
+  local t = os.time {
+    year = 1980 + bit.rshift(date, 9),
+    month = bit.band(bit.rshift(date, 5), 15),
+    day = bit.band(date, 31),
+    hour = bit.rshift(time, 11),
+    min = bit.band(bit.rshift(time, 5), 63),
+    sec = bit.band(time, 31) * 2,
+  }
+  return t or 0
 end
 
 local function attributes_of(i)
-	local dir = bit.band(i.attrib, 0x10) ~= 0
-	local t = fat_time(i.date, i.time)
-	return {
-		mode = dir and "directory" or "file",
-		size = dir and 0 or tonumber(i.size),
-		modification = t,
-		access = t,
-		change = t,
-		permissions = bit.band(i.attrib, 1) ~= 0 and "r--r--r--" or "rw-rw-rw-",
-		attrib = i.attrib,
-		altname = ffi.string(i.altname),
-	}
+  local dir = bit.band(i.attrib, 0x10) ~= 0
+  local t = fat_time(i.date, i.time)
+  return {
+    mode = dir and "directory" or "file",
+    size = dir and 0 or tonumber(i.size),
+    modification = t,
+    access = t,
+    change = t,
+    permissions = bit.band(i.attrib, 1) ~= 0 and "r--r--r--" or "rw-rw-rw-",
+    attrib = i.attrib,
+    altname = ffi.string(i.altname),
+  }
 end
 
 -- An iterator over a directory's entries, in directory order (no "." and
@@ -78,58 +78,58 @@ end
 -- directory closed: a loop left part way (break, an error) keeps no handle
 -- (C++ has only a few).
 local function iterate(path, what)
-	local handle = native.md_fs_dir_open(path)
-	if handle < 0 then
-		error(("cannot open directory %s"):format(path), 2)
-	end
-	local entry = ffi.new("md_fileinfo")
-	local list = {}
-	local ok, err = pcall(function()
-		while native.md_fs_dir_next(handle, entry) ~= 0 do
-			list[#list + 1] = { what(entry) }
-		end
-	end)
-	native.md_fs_dir_close(handle)
-	if not ok then error(err, 0) end
-	local i = 0
-	return function()
-		i = i + 1
-		local e = list[i]
-		if e then return e[1], e[2] end
-	end
+  local handle = native.md_fs_dir_open(path)
+  if handle < 0 then
+    error(("cannot open directory %s"):format(path), 2)
+  end
+  local entry = ffi.new("md_fileinfo")
+  local list = {}
+  local ok, err = pcall(function()
+    while native.md_fs_dir_next(handle, entry) ~= 0 do
+      list[#list + 1] = { what(entry) }
+    end
+  end)
+  native.md_fs_dir_close(handle)
+  if not ok then error(err, 0) end
+  local i = 0
+  return function()
+    i = i + 1
+    local e = list[i]
+    if e then return e[1], e[2] end
+  end
 end
 
 -- lfs.dir(path): iterator over the names in a directory
 function M.dir(path)
-	return iterate(path, function(e) return ffi.string(e.name) end)
+  return iterate(path, function(e) return ffi.string(e.name) end)
 end
 
 -- lfs.entries(path): iterator over name, attributes for each entry
 function M.entries(path)
-	return iterate(path, function(e) return ffi.string(e.name), attributes_of(e) end)
+  return iterate(path, function(e) return ffi.string(e.name), attributes_of(e) end)
 end
 
 -- lfs.attributes(path [, name]): a table, or one field of it, or nil, error
 function M.attributes(path, name)
-	local attrs
-	if path:match("^%w+:/?$") or path == "/" then
-		attrs = { mode = "directory", size = 0, modification = 0, access = 0, change = 0 }
-	elseif native.md_fs_stat(path, info) ~= 0 then
-		attrs = attributes_of(info)
-	else
-		return nil, ("cannot obtain information from file '%s'"):format(path)
-	end
-	if name then return attrs[name] end
-	return attrs
+  local attrs
+  if path:match("^%w+:/?$") or path == "/" then
+    attrs = { mode = "directory", size = 0, modification = 0, access = 0, change = 0 }
+  elseif native.md_fs_stat(path, info) ~= 0 then
+    attrs = attributes_of(info)
+  else
+    return nil, ("cannot obtain information from file '%s'"):format(path)
+  end
+  if name then return attrs[name] end
+  return attrs
 end
 
 function M.mkdir(path)
-	return result(native.md_fs_mkdir(path), path)
+  return result(native.md_fs_mkdir(path), path)
 end
 
 -- FatFs removes empty directories with f_unlink
 function M.rmdir(path)
-	return result(native.md_fs_unlink(path), path)
+  return result(native.md_fs_unlink(path), path)
 end
 
 return M

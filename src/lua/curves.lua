@@ -50,7 +50,7 @@ local native = require "native"
 
 local M = {}
 
-M.Slots = native.md_curve_slots()	-- (CCurves::MaxCurves)
+M.Slots = native.md_curve_slots()       -- (CCurves::MaxCurves)
 M.MaxPoints = 64
 
 -- The engine's targets (CCurves::TTarget), in the engine's units (0 to
@@ -60,142 +60,142 @@ M.MaxPoints = 64
 -- (targets.lua names them).
 M.Targets, M.TargetInfo = {}, {}
 do
-	local info = ffi.new("md_target_info")
-	local id = 1
-	while native.md_curve_target_info(id, info) ~= 0 do
-		local name = ffi.string(info.name)
-		local lo, hi = tonumber(info.min), tonumber(info.max)
-		if name == "fx" then
-			M.TargetFX = id
-		elseif name == "tg_param" then
-			M.TargetTGParam = id
-		else
-			M.Targets[name] = id
-		end
-		M.TargetInfo[id] = { name = name, min = hi == hi and lo or nil,
-				     max = hi == hi and hi or nil, per_tg = info.per_tg ~= 0 }
-		id = id + 1
-	end
+  local info = ffi.new("md_target_info")
+  local id = 1
+  while native.md_curve_target_info(id, info) ~= 0 do
+    local name = ffi.string(info.name)
+    local lo, hi = tonumber(info.min), tonumber(info.max)
+    if name == "fx" then
+      M.TargetFX = id
+    elseif name == "tg_param" then
+      M.TargetTGParam = id
+    else
+      M.Targets[name] = id
+    end
+    M.TargetInfo[id] = { name = name, min = hi == hi and lo or nil,
+             max = hi == hi and hi or nil, per_tg = info.per_tg ~= 0 }
+    id = id + 1
+  end
 end
 M.Interp = { step = native.constants.CurveStep, linear = native.constants.CurveLinear,
-	     cubic = native.constants.CurveCubic }
+       cubic = native.constants.CurveCubic }
 
-local owners = {}		-- [slot] = owner, for the slots Lua started
-local scales = {}		-- [slot] = its target's scale (M.state's values)
+local owners = {}               -- [slot] = owner, for the slots Lua started
+local scales = {}               -- [slot] = its target's scale (M.state's values)
 
 local function arrays(points, scale)
-	local n = #points
-	if n < 1 or n > M.MaxPoints then return nil end
-	scale = scale or 1
-	local times, values = ffi.new("float[?]", n), ffi.new("float[?]", n)
-	for i, p in ipairs(points) do
-		times[i - 1], values[i - 1] = p[1], p[2] / scale
-	end
-	return n, times, values
+  local n = #points
+  if n < 1 or n > M.MaxPoints then return nil end
+  scale = scale or 1
+  local times, values = ffi.new("float[?]", n), ffi.new("float[?]", n)
+  for i, p in ipairs(points) do
+    times[i - 1], values[i - 1] = p[1], p[2] / scale
+  end
+  return n, times, values
 end
 
 -- A target (targets.lua's name, and tg for a per-TG one): its curve's
 -- id, the engine's argument and the scale (own units = the curve's *
 -- scale); or nil and why
-local found = {}			-- [name] = targets.find's (they do not change)
+local found = {}                        -- [name] = targets.find's (they do not change)
 local function resolve(target, tg)
-	local t, err = found[target], nil
-	if not t then
-		t, err = require("targets").find(target)
-		if not t then return nil, err end
-		found[target] = t
-	end
-	if not t.curve then
-		return nil, tostring(target) .. ": not moved at audio rate (a modulation route can move it)"
-	end
-	if t.per_tg then
-		tg = t.tg or tg
-		if type(tg) ~= "number" then
-			return nil, ("%s: a curve moves one TG: say which (tg = 2, or \"tg2.%s\")")
-				:format(tostring(target), t.name)
-		end
-	end
-	return require("targets").curve(t, tg)
+  local t, err = found[target], nil
+  if not t then
+    t, err = require("targets").find(target)
+    if not t then return nil, err end
+    found[target] = t
+  end
+  if not t.curve then
+    return nil, tostring(target) .. ": not moved at audio rate (a modulation route can move it)"
+  end
+  if t.per_tg then
+    tg = t.tg or tg
+    if type(tg) ~= "number" then
+      return nil, ("%s: a curve moves one TG: say which (tg = 2, or \"tg2.%s\")")
+        :format(tostring(target), t.name)
+    end
+  end
+  return require("targets").curve(t, tg)
 end
 
-local value, time = ffi.new("float[1]"), ffi.new("float[1]")	-- (M.state's, once)
+local value, time = ffi.new("float[1]"), ffi.new("float[1]")    -- (M.state's, once)
 function M.state(slot)
-	local s = native.md_curve_state(slot - 1, value, time)	-- (C++'s from 0)
-	if s == 0 then return nil end
-	return s == 1 and "running" or "ended", value[0] * (scales[slot] or 1), time[0]
+  local s = native.md_curve_state(slot - 1, value, time)        -- (C++'s from 0)
+  if s == 0 then return nil end
+  return s == 1 and "running" or "ended", value[0] * (scales[slot] or 1), time[0]
 end
 
 local function free_slot()
-	for slot = 1, M.Slots do
-		if owners[slot] == nil and not M.state(slot) then return slot end
-	end
+  for slot = 1, M.Slots do
+    if owners[slot] == nil and not M.state(slot) then return slot end
+  end
 end
 
 function M.claim(owner)
-	local slot = free_slot()
-	if slot then owners[slot], scales[slot] = owner, nil end
-	return slot
+  local slot = free_slot()
+  if slot then owners[slot], scales[slot] = owner, nil end
+  return slot
 end
 
 -- Returns the slot, or nil and the error
 function M.play(spec)
-	local target, tg, scale = resolve(spec.target, spec.tg)
-	if not target then return nil, tg end
-	local interp = M.Interp[spec.interp or "linear"]
-	if not interp then return nil, "unknown interpolation: " .. tostring(spec.interp) end
-	local n, times, values = arrays(spec.points or {}, scale)
-	if not n then return nil, ("1 to %d points"):format(M.MaxPoints) end
-	local owner = hooks.owner_now() or false
-	local slot = spec.slot or free_slot()
-	if not slot then return nil, "no free curve" end
-	if owners[slot] ~= nil and owners[slot] ~= owner then
-		return nil, ("curve %s is %s's"):format(tostring(slot), tostring(owners[slot] or "MiniDexed"))
-	end
-	if native.md_curve_start(slot - 1, target, tg, interp, spec.loop and 1 or 0,
-				 n, times, values) == 0 then
-		return nil, "bad curve (times from 0, ascending; numbers)"
-	end
-	owners[slot], scales[slot] = owner, scale
-	return slot
+  local target, tg, scale = resolve(spec.target, spec.tg)
+  if not target then return nil, tg end
+  local interp = M.Interp[spec.interp or "linear"]
+  if not interp then return nil, "unknown interpolation: " .. tostring(spec.interp) end
+  local n, times, values = arrays(spec.points or {}, scale)
+  if not n then return nil, ("1 to %d points"):format(M.MaxPoints) end
+  local owner = hooks.owner_now() or false
+  local slot = spec.slot or free_slot()
+  if not slot then return nil, "no free curve" end
+  if owners[slot] ~= nil and owners[slot] ~= owner then
+    return nil, ("curve %s is %s's"):format(tostring(slot), tostring(owners[slot] or "MiniDexed"))
+  end
+  if native.md_curve_start(slot - 1, target, tg, interp, spec.loop and 1 or 0,
+         n, times, values) == 0 then
+    return nil, "bad curve (times from 0, ascending; numbers)"
+  end
+  owners[slot], scales[slot] = owner, scale
+  return slot
 end
 
 function M.stop(slot, keep)
-	owners[slot] = nil
-	return native.md_curve_stop(slot - 1, keep and 0 or 1) ~= 0
+  owners[slot] = nil
+  return native.md_curve_stop(slot - 1, keep and 0 or 1) ~= 0
 end
 
 function M.release(owner)
-	for slot, o in pairs(owners) do
-		if o == owner then M.stop(slot) end
-	end
+  for slot, o in pairs(owners) do
+    if o == owner then M.stop(slot) end
+  end
 end
 
 function M.stop_all()
-	for slot = 1, M.Slots do
-		owners[slot] = nil
-		native.md_curve_stop(slot - 1, 1)
-	end
+  for slot = 1, M.Slots do
+    owners[slot] = nil
+    native.md_curve_stop(slot - 1, 1)
+  end
 end
 
 local function number(v)
-	return v == v and v or nil		-- NAN: nil
+  return v == v and v or nil            -- NAN: nil
 end
 
 local function read(target, tg, applied)
-	local id, arg, scale = resolve(target, tg)
-	if not id then return nil end
-	local v = number(native.md_curve_target(id, arg, applied))
-	return v and v * scale
+  local id, arg, scale = resolve(target, tg)
+  if not id then return nil end
+  local v = number(native.md_curve_target(id, arg, applied))
+  return v and v * scale
 end
 
 function M.setting(target, tg) return read(target, tg, 0) end
 function M.applied(target, tg) return read(target, tg, 1) end
 
 function M.eval(points, interp, loop, ms)
-	local n, times, values = arrays(points)
-	if not n then return nil end
-	return native.md_curve_eval(M.Interp[interp or "linear"] or 1, loop and 1 or 0,
-				    n, times, values, ms)
+  local n, times, values = arrays(points)
+  if not n then return nil end
+  return native.md_curve_eval(M.Interp[interp or "linear"] or 1, loop and 1 or 0,
+            n, times, values, ms)
 end
 
 -- A script's curves go when it is unloaded; System Reset stops every one

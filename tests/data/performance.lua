@@ -57,42 +57,42 @@
 -- mod = { lfos = { ... }, routes = { ... } }: its modulation (docs/configuring.md, Modulation).
 -- tools/ini2lua.py converts the performance.ini files of older versions.
 return {
-	tg = {
-		{	-- TG 1
-			channel = "omni",
-			pan = 0,
-			detune = -11,
-			reverb_send = 99,
-		},
-		{	-- TG 2
-			channel = "omni",
-			pan = 127,
-			detune = 11,
-			reverb_send = 70,
-		},
-		{	-- TG 3
-			channel = "omni",
-			pan = 48,
-			detune = -7,
-			reverb_send = 0,
-		},
-		{	-- TG 4
-			channel = "omni",
-			pan = 80,
-			detune = 7,
-			reverb_send = 0,
-		},
-		{	-- TG 5
-			reverb_send = 0,
-		},
-		{	-- TG 6
-			reverb_send = 0,
-		},
-		{	-- TG 7
-			reverb_send = 0,
-		},
-		{	-- TG 8
-			reverb_send = 0,
-		},
-	},
+  tg = {
+    {   -- TG 1
+      channel = "omni",
+      pan = 0,
+      detune = -11,
+      reverb_send = 99,
+    },
+    {   -- TG 2
+      channel = "omni",
+      pan = 127,
+      detune = 11,
+      reverb_send = 70,
+    },
+    {   -- TG 3
+      channel = "omni",
+      pan = 48,
+      detune = -7,
+      reverb_send = 0,
+    },
+    {   -- TG 4
+      channel = "omni",
+      pan = 80,
+      detune = 7,
+      reverb_send = 0,
+    },
+    {   -- TG 5
+      reverb_send = 0,
+    },
+    {   -- TG 6
+      reverb_send = 0,
+    },
+    {   -- TG 7
+      reverb_send = 0,
+    },
+    {   -- TG 8
+      reverb_send = 0,
+    },
+  },
 }

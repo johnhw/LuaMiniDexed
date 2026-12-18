@@ -45,52 +45,52 @@ M.problems = {}
 M.problem_count = 0
 
 local traceback = debug.traceback
-local seen = {}			-- [where] = { error =, logged = time, quiet = n }
+local seen = {}                 -- [where] = { error =, logged = time, quiet = n }
 
 -- Microseconds, for timing a handler (64 bits: it does not wrap)
 function M.clock()
-	return tonumber(native.md_clock_us())
+  return tonumber(native.md_clock_us())
 end
 local clock = M.clock
 
 -- A problem kept for fault.problems (its first line)
 local function problem(where, text)
-	local list = M.problems
-	M.problem_count = M.problem_count + 1
-	while #list > 0 and #list >= M.KeepProblems do table.remove(list, math.min(2, #list)) end
-	if M.KeepProblems < 1 then return end
-	list[#list + 1] = { where = tostring(where), text = tostring(text):match("^[^\n]*") }
+  local list = M.problems
+  M.problem_count = M.problem_count + 1
+  while #list > 0 and #list >= M.KeepProblems do table.remove(list, math.min(2, #list)) end
+  if M.KeepProblems < 1 then return end
+  list[#list + 1] = { where = tostring(where), text = tostring(text):match("^[^\n]*") }
 end
 
 function M.signal(where, what)
-	native.md_fault_led()
-	if where then problem(where, what) end
+  native.md_fault_led()
+  if where then problem(where, what) end
 end
 
 function M.warn(where, text)
-	native.md_log(2, ("%s: %s"):format(where, text))
-	problem(where, text)
+  native.md_log(2, ("%s: %s"):format(where, text))
+  problem(where, text)
 end
 
 function M.report(where, err)
-	M.signal()
-	err = tostring(err)
-	M.counts[where] = (M.counts[where] or 0) + 1
-	local t = clock()
-	M.last = { where = where, error = err, time = t / 1e6 }
-	local s = seen[where]
-	-- the first line of the message identifies it (the traceback varies)
-	local first = err:match("^[^\n]*")
-	if not s or s.first ~= first then
-		seen[where] = { first = first, logged = t, quiet = 0 }
-		native.md_log(1, ("fault: %s: %s"):format(where, err))
-		problem(where, first)
-	elseif t - s.logged >= M.RepeatSeconds * 1e6 then
-		native.md_log(1, ("fault: %s: %d more times: %s"):format(where, s.quiet + 1, first))
-		s.logged, s.quiet = t, 0
-	else
-		s.quiet = s.quiet + 1
-	end
+  M.signal()
+  err = tostring(err)
+  M.counts[where] = (M.counts[where] or 0) + 1
+  local t = clock()
+  M.last = { where = where, error = err, time = t / 1e6 }
+  local s = seen[where]
+  -- the first line of the message identifies it (the traceback varies)
+  local first = err:match("^[^\n]*")
+  if not s or s.first ~= first then
+    seen[where] = { first = first, logged = t, quiet = 0 }
+    native.md_log(1, ("fault: %s: %s"):format(where, err))
+    problem(where, first)
+  elseif t - s.logged >= M.RepeatSeconds * 1e6 then
+    native.md_log(1, ("fault: %s: %d more times: %s"):format(where, s.quiet + 1, first))
+    s.logged, s.quiet = t, 0
+  else
+    s.quiet = s.quiet + 1
+  end
 end
 
 -- A handler that is slow every time it runs holds up the main loop (MIDI,
@@ -103,39 +103,39 @@ M.SlowMs = 100
 M.SlowTimes = 3
 
 function M.slow(entry, us, owner)
-	if us <= M.SlowMs * 1000 then
-		entry.slow = nil
-		return false
-	end
-	entry.slow = (entry.slow or 0) + 1
-	if entry.slow < M.SlowTimes then return false end
-	entry.slow = nil
-	if owner == true then return true end
-	local scripts = package.loaded.scripts
-	if scripts and scripts.is_loaded(owner) then return true end
-	native.md_log(2, ("fault: a built-in handler took %d ms, %d times in a row"):format(
-		us / 1000, M.SlowTimes))
-	return false
+  if us <= M.SlowMs * 1000 then
+    entry.slow = nil
+    return false
+  end
+  entry.slow = (entry.slow or 0) + 1
+  if entry.slow < M.SlowTimes then return false end
+  entry.slow = nil
+  if owner == true then return true end
+  local scripts = package.loaded.scripts
+  if scripts and scripts.is_loaded(owner) then return true end
+  native.md_log(2, ("fault: a built-in handler took %d ms, %d times in a row"):format(
+    us / 1000, M.SlowTimes))
+  return false
 end
 
 local function results(where, ok, ...)
-	if not ok then
-		M.report(where, (...))
-		return false
-	end
-	return true, ...
+  if not ok then
+    M.report(where, (...))
+    return false
+  end
+  return true, ...
 end
 
 function M.call(where, fn, ...)
-	return results(where, xpcall(fn, traceback, ...))
+  return results(where, xpcall(fn, traceback, ...))
 end
 
 -- For the console: "where: count" lines
 function M.summary()
-	local t = {}
-	for where, n in pairs(M.counts) do t[#t + 1] = ("%s: %d"):format(where, n) end
-	table.sort(t)
-	return t
+  local t = {}
+  for where, n in pairs(M.counts) do t[#t + 1] = ("%s: %d"):format(where, n) end
+  table.sort(t)
+  return t
 end
 
 return M

@@ -31,40 +31,40 @@ M.SystemName = { [0] = "dx7", "ratio", "fixed" }
 
 local ext, voices
 function M.frequency(system, coarse, fine, range)
-	if system ~= M.System.ratio and system ~= M.System.fixed then return nil end
-	voices = voices or require "voices"
-	ext = ext or ffi.new("uint8_t[?]", voices.ExtSize)
-	ext[voices.ExtFreqSystem], ext[voices.ExtCoarse] = system, coarse
-	ext[voices.ExtFine], ext[voices.ExtRange] = fine, range or 0
-	return require("native").md_tx81z_freq(ext)
+  if system ~= M.System.ratio and system ~= M.System.fixed then return nil end
+  voices = voices or require "voices"
+  ext = ext or ffi.new("uint8_t[?]", voices.ExtSize)
+  ext[voices.ExtFreqSystem], ext[voices.ExtCoarse] = system, coarse
+  ext[voices.ExtFine], ext[voices.ExtRange] = fine, range or 0
+  return require("native").md_tx81z_freq(ext)
 end
 
 function M.nearest_dx7(mode, x)
-	if mode ~= 0 then			-- 10 ^ (coarse % 4 + fine / 100) Hz
-		local k = math.floor(math.log10(x) * 100 + 0.5)
-		k = math.max(0, math.min(399, k))
-		return mode, math.floor(k / 100), k % 100
-	end
-	-- (coarse 0: 0.5) x (1 + fine / 100): for each coarse, the fine
-	-- nearest in log, either side of x / coarse
-	local target, best, bc, bf = math.log(x), math.huge, 0, 0
-	for c = 0, 31 do
-		local base = c == 0 and 0.5 or c
-		local f0 = math.max(0, math.min(99, math.floor((x / base - 1) * 100)))
-		for f = f0, math.min(99, f0 + 1) do
-			local d = math.abs(math.log(base * (1 + f / 100)) - target)
-			if d < best then best, bc, bf = d, c, f end
-		end
-	end
-	return mode, bc, bf
+  if mode ~= 0 then                     -- 10 ^ (coarse % 4 + fine / 100) Hz
+    local k = math.floor(math.log10(x) * 100 + 0.5)
+    k = math.max(0, math.min(399, k))
+    return mode, math.floor(k / 100), k % 100
+  end
+  -- (coarse 0: 0.5) x (1 + fine / 100): for each coarse, the fine
+  -- nearest in log, either side of x / coarse
+  local target, best, bc, bf = math.log(x), math.huge, 0, 0
+  for c = 0, 31 do
+    local base = c == 0 and 0.5 or c
+    local f0 = math.max(0, math.min(99, math.floor((x / base - 1) * 100)))
+    for f = f0, math.min(99, f0 + 1) do
+      local d = math.abs(math.log(base * (1 + f / 100)) - target)
+      if d < best then best, bc, bf = d, c, f end
+    end
+  end
+  return mode, bc, bf
 end
 
 function M.dx7_of(p)
-	voices = voices or require "voices"
-	local system = p[voices.ExtFreqSystem]
-	local x = M.frequency(system, p[voices.ExtCoarse], p[voices.ExtFine], p[voices.ExtRange])
-	if not x then return nil end
-	return M.nearest_dx7(system == M.System.fixed and 1 or 0, x)
+  voices = voices or require "voices"
+  local system = p[voices.ExtFreqSystem]
+  local x = M.frequency(system, p[voices.ExtCoarse], p[voices.ExtFine], p[voices.ExtRange])
+  if not x then return nil end
+  return M.nearest_dx7(system == M.System.fixed and 1 or 0, x)
 end
 
 return M

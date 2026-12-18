@@ -27,156 +27,156 @@ local M = {}
 local ESC = "\27"
 
 function M.run(log)
-	local h = hash.new()
-	local count, failed = 0, 0
-	local function check(name, got, want)
-		count = count + 1
-		if got ~= want then
-			failed = failed + 1
-			log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-		end
-		h:add(name):add(tostring(got))
-	end
+  local h = hash.new()
+  local count, failed = 0, 0
+  local function check(name, got, want)
+    count = count + 1
+    if got ~= want then
+      failed = failed + 1
+      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
+    end
+    h:add(name):add(tostring(got))
+  end
 
-	-- Menus: where they are, and getting there
-	local home = native.md_tg_count() == 1 and "/TG1" or "/"
-	menu.event("home")
-	check("path home", menu.path(), home)
-	check("go cutoff", menu.go("/TG1/Cutoff"), true)
-	check("path editing", menu.path(), "/TG1/Cutoff")
-	local item, editing = menu.current()
-	check("current editing", item and item.name, "Cutoff")
-	check("current editing flag", editing, true)
-	menu.event("back")
-	check("path list", menu.path(), "/TG1")
-	item, editing = menu.current()
-	check("current highlighted", item and item.name, "Cutoff")
-	check("current highlighted flag", editing, false)
-	menu.event("up")
-	check("current moved", (menu.current()).name, "Resonance")
-	check("current submenu", (menu.current()).menu ~= nil, false)
-	menu.go("/TG1/Note Limits")
-	check("path submenu", menu.path(), "/TG1/Note Limits")
-	menu.go("/TG1/Detune")
-	local path = menu.path()
-	menu.event("home")
-	check("go path back", menu.go(path), true)
-	check("go path back where", menu.path(), "/TG1/Detune")
-	check("parse spaces", select(3, actions.parse(" goto : /TG1/Note Limits ")), "/TG1/Note Limits")
-	check("goto action", actions.run("goto:/TG1/Note Limits/Low"), true)
-	check("goto action where", menu.path(), "/TG1/Note Limits/Low")
-	menu.event("home")
-	check("go missing", select(2, menu.go("/TG1/No Such")), "no No Such in TG1")
-	menu.event("home")
+  -- Menus: where they are, and getting there
+  local home = native.md_tg_count() == 1 and "/TG1" or "/"
+  menu.event("home")
+  check("path home", menu.path(), home)
+  check("go cutoff", menu.go("/TG1/Cutoff"), true)
+  check("path editing", menu.path(), "/TG1/Cutoff")
+  local item, editing = menu.current()
+  check("current editing", item and item.name, "Cutoff")
+  check("current editing flag", editing, true)
+  menu.event("back")
+  check("path list", menu.path(), "/TG1")
+  item, editing = menu.current()
+  check("current highlighted", item and item.name, "Cutoff")
+  check("current highlighted flag", editing, false)
+  menu.event("up")
+  check("current moved", (menu.current()).name, "Resonance")
+  check("current submenu", (menu.current()).menu ~= nil, false)
+  menu.go("/TG1/Note Limits")
+  check("path submenu", menu.path(), "/TG1/Note Limits")
+  menu.go("/TG1/Detune")
+  local path = menu.path()
+  menu.event("home")
+  check("go path back", menu.go(path), true)
+  check("go path back where", menu.path(), "/TG1/Detune")
+  check("parse spaces", select(3, actions.parse(" goto : /TG1/Note Limits ")), "/TG1/Note Limits")
+  check("goto action", actions.run("goto:/TG1/Note Limits/Low"), true)
+  check("goto action where", menu.path(), "/TG1/Note Limits/Low")
+  menu.event("home")
+  check("go missing", select(2, menu.go("/TG1/No Such")), "no No Such in TG1")
+  menu.event("home")
 
-	-- The display: rows past two, and the display.draw hook
-	local sent = {}
-	local raw, coalesce, diff, columns = display.raw, display.Coalesce, display.Diff, display.columns
-	local cfg = config.current.display
-	local rows0 = cfg.rows
-	display.raw = function(bytes) sent[#sent + 1] = bytes end
-	display.Coalesce, display.Diff, display.columns = false, false, 16	-- whole writes
-	local function write()
-		sent = {}
-		display.write("TG1", "Cutoff", "50", true, true)
-		return table.concat(sent)
-	end
-	cfg.rows = nil
-	check("two rows as before", write(), display.format(16, "TG1", "Cutoff", "50", true, true))
-	check("format_rows", display.format_rows(16, display.lines(16, "TG1", "Cutoff", "50", true, true)),
-	      display.format(16, "TG1", "Cutoff", "50", true, true))
-	cfg.rows = 4
-	local blank = (" "):rep(16)
-	local full = write()
-	check("four rows blank", full:find(ESC .. "[3;1H" .. blank .. ESC .. "[4;1H" .. blank, 1, true) ~= nil, true)
-	local voices = 3
-	local function draw(rows, width)
-		check("draw columns", width, 16)
-		check("draw rows", #rows, 4)
-		rows[3] = ("Voices %d"):format(voices)
-		rows[4] = ("x"):rep(40)
-	end
-	hooks.on("display.draw", draw)
-	full = write()
-	check("hook row 3", full:find(ESC .. "[3;1HVoices 3       ", 1, true) ~= nil, true)
-	check("hook row 4 cut", full:find(ESC .. "[4;1H" .. ("x"):rep(16) .. ESC, 1, true) ~= nil, true)
-	check("hook line 2 last", full:sub(-#"<50            >"), "<50            >")
-	voices = 4
-	display.Diff = true
-	sent = {}
-	display.redraw()
-	check("redraw sends the change", table.concat(sent), ESC .. "[3;8H4")
-	hooks.off("display.draw", draw)
-	display.Diff = false
-	local function status(rows) rows[1] = "Status" end
-	hooks.on("display.draw", status)
-	check("hook row 1", write():find("Status          ", 1, true) ~= nil, true)
-	hooks.off("display.draw", status)
-	cfg.rows = rows0
-	display.raw, display.Coalesce, display.Diff, display.columns = raw, coalesce, diff, columns
-	display.redraw()
+  -- The display: rows past two, and the display.draw hook
+  local sent = {}
+  local raw, coalesce, diff, columns = display.raw, display.Coalesce, display.Diff, display.columns
+  local cfg = config.current.display
+  local rows0 = cfg.rows
+  display.raw = function(bytes) sent[#sent + 1] = bytes end
+  display.Coalesce, display.Diff, display.columns = false, false, 16    -- whole writes
+  local function write()
+    sent = {}
+    display.write("TG1", "Cutoff", "50", true, true)
+    return table.concat(sent)
+  end
+  cfg.rows = nil
+  check("two rows as before", write(), display.format(16, "TG1", "Cutoff", "50", true, true))
+  check("format_rows", display.format_rows(16, display.lines(16, "TG1", "Cutoff", "50", true, true)),
+        display.format(16, "TG1", "Cutoff", "50", true, true))
+  cfg.rows = 4
+  local blank = (" "):rep(16)
+  local full = write()
+  check("four rows blank", full:find(ESC .. "[3;1H" .. blank .. ESC .. "[4;1H" .. blank, 1, true) ~= nil, true)
+  local voices = 3
+  local function draw(rows, width)
+    check("draw columns", width, 16)
+    check("draw rows", #rows, 4)
+    rows[3] = ("Voices %d"):format(voices)
+    rows[4] = ("x"):rep(40)
+  end
+  hooks.on("display.draw", draw)
+  full = write()
+  check("hook row 3", full:find(ESC .. "[3;1HVoices 3       ", 1, true) ~= nil, true)
+  check("hook row 4 cut", full:find(ESC .. "[4;1H" .. ("x"):rep(16) .. ESC, 1, true) ~= nil, true)
+  check("hook line 2 last", full:sub(-#"<50            >"), "<50            >")
+  voices = 4
+  display.Diff = true
+  sent = {}
+  display.redraw()
+  check("redraw sends the change", table.concat(sent), ESC .. "[3;8H4")
+  hooks.off("display.draw", draw)
+  display.Diff = false
+  local function status(rows) rows[1] = "Status" end
+  hooks.on("display.draw", status)
+  check("hook row 1", write():find("Status          ", 1, true) ~= nil, true)
+  hooks.off("display.draw", status)
+  cfg.rows = rows0
+  display.raw, display.Coalesce, display.Diff, display.columns = raw, coalesce, diff, columns
+  display.redraw()
 
-	-- Key reports: the keys hook, then pckeyboard.lua
-	local notes = {}
-	local function note_on(channel, note) notes[#notes + 1] = channel .. ":" .. note end
-	hooks.on("midi.note_on", note_on)
-	local report = ffi.new("uint8_t[7]")
-	local function keys(modifiers, code)
-		report[0], report[1] = modifiers, code
-		midi.keys(report, 7, "umidi1")
-		events.drain()
-	end
-	local Z = 0x1D			-- C3, note 60 (pckeyboard.Keys)
-	keys(0, Z); keys(0, 0)
-	check("keys play", table.concat(notes, " "), "1:60")
-	local seen = nil
-	local function used(r, n, device)
-		seen = ("%02X %02X %d %s"):format(r[0], r[1], n, device)
-		return true
-	end
-	hooks.on("keys", used)
-	notes = {}
-	keys(0x02, Z); keys(0, 0)
-	check("keys hook sees", seen, "00 00 7 umidi1")	-- the last report: all released
-	check("keys hook uses up", #notes, 0)
-	hooks.off("keys", used)
-	pckeyboard.Enabled = false
-	keys(0, Z); keys(0, 0)
-	check("keys disabled", #notes, 0)
-	pckeyboard.Enabled = true
-	keys(0, Z); keys(0, 0)
-	check("keys enabled again", table.concat(notes, " "), "1:60")
-	hooks.off("midi.note_on", note_on)
+  -- Key reports: the keys hook, then pckeyboard.lua
+  local notes = {}
+  local function note_on(channel, note) notes[#notes + 1] = channel .. ":" .. note end
+  hooks.on("midi.note_on", note_on)
+  local report = ffi.new("uint8_t[7]")
+  local function keys(modifiers, code)
+    report[0], report[1] = modifiers, code
+    midi.keys(report, 7, "umidi1")
+    events.drain()
+  end
+  local Z = 0x1D                        -- C3, note 60 (pckeyboard.Keys)
+  keys(0, Z); keys(0, 0)
+  check("keys play", table.concat(notes, " "), "1:60")
+  local seen = nil
+  local function used(r, n, device)
+    seen = ("%02X %02X %d %s"):format(r[0], r[1], n, device)
+    return true
+  end
+  hooks.on("keys", used)
+  notes = {}
+  keys(0x02, Z); keys(0, 0)
+  check("keys hook sees", seen, "00 00 7 umidi1")       -- the last report: all released
+  check("keys hook uses up", #notes, 0)
+  hooks.off("keys", used)
+  pckeyboard.Enabled = false
+  keys(0, Z); keys(0, 0)
+  check("keys disabled", #notes, 0)
+  pckeyboard.Enabled = true
+  keys(0, Z); keys(0, 0)
+  check("keys enabled again", table.concat(notes, " "), "1:60")
+  hooks.off("midi.note_on", note_on)
 
-	-- The buses: argument checks (the same everywhere)
-	check("i2c address", select(2, i2c.write(0x80, { 1 })), "bad parameter")
-	check("i2c count", select(2, i2c.read(0x50, 0)), "bad parameter")
-	check("i2c write_read count", select(2, i2c.write_read(0x50, { 0 }, 0)), "bad parameter")
-	check("spi nothing", select(2, spi.transfer({})), "nothing to send")
-	check("spi cs", select(2, spi.transfer({ 1 }, { cs = 5 })), "cs: 0, 1 or \"none\"")
-	-- A transfer ends in time, whatever the bus does (QEMU has no I2C
-	-- controller: there it times out, as on a stuck bus)
-	local sched = require "sched"
-	local t0 = sched.now()
-	local ok, err = i2c.read(0x08, 1)
-	local us = sched.now() - t0
-	check("i2c read ends in time", us < 500000, true)
-	log(("i2c read 0x08: %s (%d us)"):format(ok and "answered" or err, us))
-	t0 = sched.now()
-	local list, why = i2c.scan()
-	us = sched.now() - t0
-	check("i2c scan ends in time", us < 2000000, true)
-	-- and what they find (logged only)
-	local found = {}
-	for i, a in ipairs(list) do found[i] = ("0x%02X"):format(a) end
-	log(("i2c scan: %s%s (%d us)"):format(#found > 0 and table.concat(found, " ") or "nothing",
-					       why and ", " .. why or "", us))
-	ok, err = spi.transfer({ 0 })
-	log("spi transfer: " .. (ok and "done" or err))
+  -- The buses: argument checks (the same everywhere)
+  check("i2c address", select(2, i2c.write(0x80, { 1 })), "bad parameter")
+  check("i2c count", select(2, i2c.read(0x50, 0)), "bad parameter")
+  check("i2c write_read count", select(2, i2c.write_read(0x50, { 0 }, 0)), "bad parameter")
+  check("spi nothing", select(2, spi.transfer({})), "nothing to send")
+  check("spi cs", select(2, spi.transfer({ 1 }, { cs = 5 })), "cs: 0, 1 or \"none\"")
+  -- A transfer ends in time, whatever the bus does (QEMU has no I2C
+  -- controller: there it times out, as on a stuck bus)
+  local sched = require "sched"
+  local t0 = sched.now()
+  local ok, err = i2c.read(0x08, 1)
+  local us = sched.now() - t0
+  check("i2c read ends in time", us < 500000, true)
+  log(("i2c read 0x08: %s (%d us)"):format(ok and "answered" or err, us))
+  t0 = sched.now()
+  local list, why = i2c.scan()
+  us = sched.now() - t0
+  check("i2c scan ends in time", us < 2000000, true)
+  -- and what they find (logged only)
+  local found = {}
+  for i, a in ipairs(list) do found[i] = ("0x%02X"):format(a) end
+  log(("i2c scan: %s%s (%d us)"):format(#found > 0 and table.concat(found, " ") or "nothing",
+                 why and ", " .. why or "", us))
+  ok, err = spi.transfer({ 0 })
+  log("spi transfer: " .. (ok and "done" or err))
 
-	log(("%d checks, %d failed"):format(count, failed))
-	log("hash " .. h:hex())
-	return failed == 0
+  log(("%d checks, %d failed"):format(count, failed))
+  log("hash " .. h:hex())
+  return failed == 0
 end
 
 return M

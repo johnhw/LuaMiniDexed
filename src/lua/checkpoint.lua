@@ -36,98 +36,98 @@
 
 local datafile = require "datafile"
 local lfs = require "lfs"
-local N = require "native"
+local native = require "native"
 
 local M = {}
 
 M.Dir = "SD:/checkpoints"
 
-local slots = {}		-- [slot] = a checkpoint, as kept
+local slots = {}                -- [slot] = a checkpoint, as kept
 
 function M.take()
-	local tuning = require "tuning"
-	local cp = {
-		performance = require("performance").capture(),
-		master_volume = require("synth").master_volume(),
-		tune_offset = tuning.offset(),
-		settings = require("config").changes(),
-	}
-	for tg = 1, N.md_tg_count() do
-		local t = tuning.custom(tg)
-		if t then
-			cp.tunings = cp.tunings or {}
-			cp.tunings[tg] = t
-		end
-	end
-	return cp
+  local tuning = require "tuning"
+  local cp = {
+    performance = require("performance").capture(),
+    master_volume = require("synth").master_volume(),
+    tune_offset = tuning.offset(),
+    settings = require("config").changes(),
+  }
+  for tg = 1, native.md_tg_count() do
+    local t = tuning.custom(tg)
+    if t then
+      cp.tunings = cp.tunings or {}
+      cp.tunings[tg] = t
+    end
+  end
+  return cp
 end
 
 function M.restore(cp)
-	if type(cp) ~= "table" or type(cp.performance) ~= "table" then
-		return nil, "not a checkpoint"
-	end
-	local synth = require "synth"
-	local tuning = require "tuning"
-	local config = require "config"
-	local settings = type(cp.settings) == "table" and cp.settings or {}
-	for path in pairs(config.changes()) do		-- back to the file's
-		if settings[path] == nil then config.set(path, nil) end
-	end
-	for path, v in pairs(settings) do
-		local ok, err = config.set(path, v)
-		if not ok then require("fault").warn("checkpoint", err) end
-	end
-	if type(cp.master_volume) == "number" then
-		synth.set_master_volume(math.floor(cp.master_volume))
-	end
-	if type(cp.tune_offset) == "number" then tuning.set_offset(cp.tune_offset) end
-	local tunings = type(cp.tunings) == "table" and cp.tunings or {}
-	for tg = 1, N.md_tg_count() do
-		tuning.set(tg, type(tunings[tg]) == "table" and tunings[tg] or nil)
-	end
-	require("performance").apply_table(cp.performance)
-	synth.display_changed()
-	return true
+  if type(cp) ~= "table" or type(cp.performance) ~= "table" then
+    return nil, "not a checkpoint"
+  end
+  local synth = require "synth"
+  local tuning = require "tuning"
+  local config = require "config"
+  local settings = type(cp.settings) == "table" and cp.settings or {}
+  for path in pairs(config.changes()) do                -- back to the file's
+    if settings[path] == nil then config.set(path, nil) end
+  end
+  for path, v in pairs(settings) do
+    local ok, err = config.set(path, v)
+    if not ok then require("fault").warn("checkpoint", err) end
+  end
+  if type(cp.master_volume) == "number" then
+    synth.set_master_volume(math.floor(cp.master_volume))
+  end
+  if type(cp.tune_offset) == "number" then tuning.set_offset(cp.tune_offset) end
+  local tunings = type(cp.tunings) == "table" and cp.tunings or {}
+  for tg = 1, native.md_tg_count() do
+    tuning.set(tg, type(tunings[tg]) == "table" and tunings[tg] or nil)
+  end
+  require("performance").apply_table(cp.performance)
+  synth.display_changed()
+  return true
 end
 
 function M.text(cp)
-	return "-- MiniDexed checkpoint\nreturn " .. datafile.serialize(cp) .. "\n"
+  return "-- MiniDexed checkpoint\nreturn " .. datafile.serialize(cp) .. "\n"
 end
 
 -- A slot's key (1 and "1" are one slot) and file; or nil and why
 local function path(slot)
-	local name = tostring(slot or 1)
-	if not name:match("^[%w_%-]+$") then return nil, "a checkpoint slot is a number or a name" end
-	return name, M.Dir .. "/" .. name .. ".lua"
+  local name = tostring(slot or 1)
+  if not name:match("^[%w_%-]+$") then return nil, "a checkpoint slot is a number or a name" end
+  return name, M.Dir .. "/" .. name .. ".lua"
 end
 
 function M.save(slot)
-	local file
-	slot, file = path(slot)
-	if not slot then return nil, file end
-	local cp = M.take()
-	slots[slot] = cp
-	if not lfs.attributes(M.Dir) then lfs.mkdir(M.Dir) end
-	-- a sector per main-loop pass (a card write can stall: performance.lua)
-	require("performance").write_file(file, M.text(cp), function(ok)
-		if not ok then require("fault").warn("checkpoint", file .. ": not written (kept until the next reset)") end
-	end)
-	return true
+  local file
+  slot, file = path(slot)
+  if not slot then return nil, file end
+  local cp = M.take()
+  slots[slot] = cp
+  if not lfs.attributes(M.Dir) then lfs.mkdir(M.Dir) end
+  -- a sector per main-loop pass (a card write can stall: performance.lua)
+  require("performance").write_file(file, M.text(cp), function(ok)
+    if not ok then require("fault").warn("checkpoint", file .. ": not written (kept until the next reset)") end
+  end)
+  return true
 end
 
 function M.load(slot)
-	local file
-	slot, file = path(slot)
-	if not slot then return nil, file end
-	local cp = slots[slot]
-	if not cp then
-		local text, err = datafile.read(file)
-		if not text then return nil, ("%s: %s"):format(file, tostring(err)) end
-		cp, err = datafile.run(text, file, {})
-		if not cp then return nil, err end
-		slots[slot] = cp
-	end
-	return M.restore(cp)
+  local file
+  slot, file = path(slot)
+  if not slot then return nil, file end
+  local cp = slots[slot]
+  if not cp then
+    local text, err = datafile.read(file)
+    if not text then return nil, ("%s: %s"):format(file, tostring(err)) end
+    cp, err = datafile.run(text, file, {})
+    if not cp then return nil, err end
+    slots[slot] = cp
+  end
+  return M.restore(cp)
 end
 
 return M

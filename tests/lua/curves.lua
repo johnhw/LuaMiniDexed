@@ -19,135 +19,135 @@ local hash = require "tests.hash"
 local M = {}
 
 local function rng(seed)
-	local s = seed
-	return function()
-		s = (s * 1103515245 + 12345) % 2147483648
-		return s / 2147483648
-	end
+  local s = seed
+  return function()
+    s = (s * 1103515245 + 12345) % 2147483648
+    return s / 2147483648
+  end
 end
 
 local function near(a, b, eps)
-	return a and b and math.abs(a - b) <= (eps or 1e-4)
+  return a and b and math.abs(a - b) <= (eps or 1e-4)
 end
 
 -- Waits until the curve's own time (audio time: in QEMU slower than the
 -- clock) reaches ms, or it ended; at most 3 s
 local function wait_curve(slot, ms)
-	local t = tonumber(native.md_clock_us())
-	while (tonumber(native.md_clock_us()) - t) % 4294967296 < 3000000 do
-		local state, _, time = curves.state(slot)
-		if state ~= "running" or time >= ms then return end
-	end
+  local t = tonumber(native.md_clock_us())
+  while (tonumber(native.md_clock_us()) - t) % 4294967296 < 3000000 do
+    local state, _, time = curves.state(slot)
+    if state ~= "running" or time >= ms then return end
+  end
 end
 
 function M.run(log)
-	local h = hash.new()
-	local failed = 0
-	local function check(cond, what)
-		if not cond then
-			failed = failed + 1
-			if failed <= 20 then log("FAILED " .. what) end
-		end
-	end
-	local eval = curves.eval
+  local h = hash.new()
+  local failed = 0
+  local function check(cond, what)
+    if not cond then
+      failed = failed + 1
+      if failed <= 20 then log("FAILED " .. what) end
+    end
+  end
+  local eval = curves.eval
 
-	local pts = { { 0, 0 }, { 100, 1 }, { 300, 0.5 }, { 400, 0.5 } }
-	for _, mode in ipairs { "step", "linear", "cubic" } do
-		for _, p in ipairs(pts) do
-			check(near(eval(pts, mode, false, p[1]), p[2]), mode .. " through point " .. p[1])
-		end
-		check(near(eval(pts, mode, false, -5), 0), mode .. " before the start")
-		check(near(eval(pts, mode, false, 1000), 0.5), mode .. " after the end")
-		check(near(eval(pts, mode, true, 450), eval(pts, mode, true, 50)), mode .. " loop")
-	end
-	check(near(eval(pts, "step", false, 99), 0), "step holds the left point")
-	check(near(eval(pts, "linear", false, 50), 0.5), "linear midpoint")
-	check(near(eval(pts, "linear", false, 200), 0.75), "linear second segment")
-	check(near(eval({ { 0, 0.3 } }, "cubic", false, 10), 0.3), "one point")
-	-- cubic: continuous at a point, slope there (100: neighbours 0 and 0.5
-	-- over 300 ms) matches the difference quotient
-	local e = 1e-2
-	check(near(eval(pts, "cubic", false, 100 - e), eval(pts, "cubic", false, 100 + e), 1e-3),
-	      "cubic continuous")
-	local slope = (eval(pts, "cubic", false, 100 + e) - eval(pts, "cubic", false, 100 - e)) / (2 * e)
-	check(near(slope, 0.5 / 300, 1e-3), "cubic slope " .. slope)
+  local pts = { { 0, 0 }, { 100, 1 }, { 300, 0.5 }, { 400, 0.5 } }
+  for _, mode in ipairs { "step", "linear", "cubic" } do
+    for _, p in ipairs(pts) do
+      check(near(eval(pts, mode, false, p[1]), p[2]), mode .. " through point " .. p[1])
+    end
+    check(near(eval(pts, mode, false, -5), 0), mode .. " before the start")
+    check(near(eval(pts, mode, false, 1000), 0.5), mode .. " after the end")
+    check(near(eval(pts, mode, true, 450), eval(pts, mode, true, 50)), mode .. " loop")
+  end
+  check(near(eval(pts, "step", false, 99), 0), "step holds the left point")
+  check(near(eval(pts, "linear", false, 50), 0.5), "linear midpoint")
+  check(near(eval(pts, "linear", false, 200), 0.75), "linear second segment")
+  check(near(eval({ { 0, 0.3 } }, "cubic", false, 10), 0.3), "one point")
+  -- cubic: continuous at a point, slope there (100: neighbours 0 and 0.5
+  -- over 300 ms) matches the difference quotient
+  local e = 1e-2
+  check(near(eval(pts, "cubic", false, 100 - e), eval(pts, "cubic", false, 100 + e), 1e-3),
+        "cubic continuous")
+  local slope = (eval(pts, "cubic", false, 100 + e) - eval(pts, "cubic", false, 100 - e)) / (2 * e)
+  check(near(slope, 0.5 / 300, 1e-3), "cubic slope " .. slope)
 
-	local rnd = rng(4)
-	for _ = 1, 300 do
-		local n, t, p = 1 + math.floor(rnd() * 10), 0, {}
-		for i = 1, n do
-			p[i] = { t, math.floor(rnd() * 1000) / 1000 }
-			t = t + math.floor(rnd() * 200)
-		end
-		local mode = ({ "step", "linear", "cubic" })[1 + math.floor(rnd() * 3)]
-		local loop = rnd() < 0.5
-		for _ = 1, 10 do
-			local v = eval(p, mode, loop, math.floor(rnd() * t * 1.5))
-			h:add(("%.4f"):format(v))
-		end
-	end
+  local rnd = rng(4)
+  for _ = 1, 300 do
+    local n, t, p = 1 + math.floor(rnd() * 10), 0, {}
+    for i = 1, n do
+      p[i] = { t, math.floor(rnd() * 1000) / 1000 }
+      t = t + math.floor(rnd() * 200)
+    end
+    local mode = ({ "step", "linear", "cubic" })[1 + math.floor(rnd() * 3)]
+    local loop = rnd() < 0.5
+    for _ = 1, 10 do
+      local v = eval(p, mode, loop, math.floor(rnd() * t * 1.5))
+      h:add(("%.4f"):format(v))
+    end
+  end
 
-	-- refused
-	check(curves.play { target = "nothing", points = { { 0, 1 } } } == nil, "unknown target")
-	check(curves.play { target = "cutoff", points = { { 0, 1 } } } == nil, "a per-TG target needs its TG")
-	check(curves.play { target = "cutoff", points = {} } == nil, "no points")
-	check(curves.play { target = "cutoff", points = { { 10, 1 }, { 5, 1 } } } == nil,
-	      "times must ascend")
+  -- refused
+  check(curves.play { target = "nothing", points = { { 0, 1 } } } == nil, "unknown target")
+  check(curves.play { target = "cutoff", points = { { 0, 1 } } } == nil, "a per-TG target needs its TG")
+  check(curves.play { target = "cutoff", points = {} } == nil, "no points")
+  check(curves.play { target = "cutoff", points = { { 10, 1 }, { 5, 1 } } } == nil,
+        "times must ascend")
 
-	-- live
-	local setting = curves.setting("cutoff", 1)
-	local slot = curves.play { target = "cutoff", tg = 1, interp = "linear",
-				   points = { { 0, 10 }, { 300, 90 } } }
-	check(slot ~= nil, "play")
-	if slot then
-		wait_curve(slot, 50)
-		local s1, v1 = curves.state(slot)
-		wait_curve(slot, 150)
-		local s2, v2 = curves.state(slot)
-		check(s1 == "running" and s2 == "running", "running: " .. tostring(s1) .. " " .. tostring(s2))
-		check(v1 and v2 and v2 > v1 and v1 > 10 and v2 < 90, ("rising: %s %s"):format(v1, v2))
-		check(near(curves.applied("cutoff", 1), v2, 5), "applied to the TG")
-		wait_curve(slot, 1e9)		-- to its end
-		local s3, v3, t3 = curves.state(slot)
-		check(s3 == "ended" and near(v3, 90, 1e-3),
-		      ("ended at its last value: %s %s at %s ms"):format(s3, v3, t3))
-		check(near(curves.applied("cutoff", 1), 90, 1e-3), "the last value stays")
-		check(curves.stop(slot) and curves.state(slot) == nil, "stopped")
-		check(near(curves.applied("cutoff", 1), setting, 1e-3), "the setting again")
-	end
+  -- live
+  local setting = curves.setting("cutoff", 1)
+  local slot = curves.play { target = "cutoff", tg = 1, interp = "linear",
+           points = { { 0, 10 }, { 300, 90 } } }
+  check(slot ~= nil, "play")
+  if slot then
+    wait_curve(slot, 50)
+    local s1, v1 = curves.state(slot)
+    wait_curve(slot, 150)
+    local s2, v2 = curves.state(slot)
+    check(s1 == "running" and s2 == "running", "running: " .. tostring(s1) .. " " .. tostring(s2))
+    check(v1 and v2 and v2 > v1 and v1 > 10 and v2 < 90, ("rising: %s %s"):format(v1, v2))
+    check(near(curves.applied("cutoff", 1), v2, 5), "applied to the TG")
+    wait_curve(slot, 1e9)               -- to its end
+    local s3, v3, t3 = curves.state(slot)
+    check(s3 == "ended" and near(v3, 90, 1e-3),
+          ("ended at its last value: %s %s at %s ms"):format(s3, v3, t3))
+    check(near(curves.applied("cutoff", 1), 90, 1e-3), "the last value stays")
+    check(curves.stop(slot) and curves.state(slot) == nil, "stopped")
+    check(near(curves.applied("cutoff", 1), setting, 1e-3), "the setting again")
+  end
 
-	-- any TG parameter the engine takes (CCurves::TargetTGParam), in its
-	-- own units: pitch_bend.range, whole steps
-	local range = curves.setting("pitch_bend.range", 1)
-	local pb = curves.play { target = "tg1.pitch_bend.range", points = { { 0, 7 } } }
-	check(pb ~= nil, "a curve on pitch_bend.range")
-	if pb then
-		wait_curve(pb, 1e9)
-		check(curves.applied("pitch_bend.range", 1) == 7, "pitch_bend.range applied: 7")
-		check(curves.setting("pitch_bend.range", 1) == range, "pitch_bend.range: the setting kept")
-		curves.stop(pb)
-		check(curves.applied("pitch_bend.range", 1) == range, "pitch_bend.range: the setting again")
-	end
-	check(curves.play { target = "tg1.mono", points = { { 0, 1 } } } == nil, "a switch: no curve")
+  -- any TG parameter the engine takes (CCurves::TargetTGParam), in its
+  -- own units: pitch_bend.range, whole steps
+  local range = curves.setting("pitch_bend.range", 1)
+  local pb = curves.play { target = "tg1.pitch_bend.range", points = { { 0, 7 } } }
+  check(pb ~= nil, "a curve on pitch_bend.range")
+  if pb then
+    wait_curve(pb, 1e9)
+    check(curves.applied("pitch_bend.range", 1) == 7, "pitch_bend.range applied: 7")
+    check(curves.setting("pitch_bend.range", 1) == range, "pitch_bend.range: the setting kept")
+    curves.stop(pb)
+    check(curves.applied("pitch_bend.range", 1) == range, "pitch_bend.range: the setting again")
+  end
+  check(curves.play { target = "tg1.mono", points = { { 0, 1 } } } == nil, "a switch: no curve")
 
-	-- System Reset (FF) stops every curve and applies the settings again
-	local ffi = require "ffi"
-	local loop = curves.play { target = "cutoff", tg = 1, loop = true,
-				   points = { { 0, 0 }, { 100, 99 }, { 200, 0 } } }
-	wait_curve(loop, 50)
-	local synth = require "synth"
-	synth.set_master_volume(0)		-- silent (a CC 7, OSC): a trap
-	native.md_midi_inject("umidi1", ffi.new("uint8_t[1]", 0xFF), 1, 0)
-	require("events").drain()
-	check(loop and curves.state(loop) == nil, "System Reset stops a curve")
-	check(synth.master_volume() == require("config").get("sound.master_volume"),
-	      "System Reset: the master volume's setting again")
-	check(near(curves.applied("cutoff", 1), curves.setting("cutoff", 1), 1e-3),
-	      "System Reset: the setting again")
+  -- System Reset (FF) stops every curve and applies the settings again
+  local ffi = require "ffi"
+  local loop = curves.play { target = "cutoff", tg = 1, loop = true,
+           points = { { 0, 0 }, { 100, 99 }, { 200, 0 } } }
+  wait_curve(loop, 50)
+  local synth = require "synth"
+  synth.set_master_volume(0)            -- silent (a CC 7, OSC): a trap
+  native.md_midi_inject("umidi1", ffi.new("uint8_t[1]", 0xFF), 1, 0)
+  require("events").drain()
+  check(loop and curves.state(loop) == nil, "System Reset stops a curve")
+  check(synth.master_volume() == require("config").get("sound.master_volume"),
+        "System Reset: the master volume's setting again")
+  check(near(curves.applied("cutoff", 1), curves.setting("cutoff", 1), 1e-3),
+        "System Reset: the setting again")
 
-	log(("%d checks failed"):format(failed))
-	log("hash " .. h:hex())
-	return failed == 0
+  log(("%d checks failed"):format(failed))
+  log("hash " .. h:hex())
+  return failed == 0
 end
 
 return M

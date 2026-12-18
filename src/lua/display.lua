@@ -46,7 +46,7 @@
 local native = require "native"
 local trace = require "trace"
 local config = require "config"
-local sched = require "sched"		-- (its clock)
+local sched = require "sched"           -- (its clock)
 local hooks = require "hooks"
 
 local M = {}
@@ -57,19 +57,19 @@ M.columns = nil
 local ESC = "\27"
 
 function M.get_columns()
-	local cfg = config.current
-	return M.columns or (cfg and cfg.display.columns) or 16
+  local cfg = config.current
+  return M.columns or (cfg and cfg.display.columns) or 16
 end
 
 -- The rows of the display (the display.rows setting; 2 if not set)
 function M.get_rows()
-	local cfg = config.current
-	return (cfg and cfg.display.rows) or 2
+  local cfg = config.current
+  return (cfg and cfg.display.rows) or 2
 end
 
 -- Bytes straight to the display
 function M.raw(bytes)
-	native.md_lcd_write(bytes, #bytes)
+  native.md_lcd_write(bytes, #bytes)
 end
 
 M.Diff = true
@@ -77,13 +77,13 @@ M.Coalesce = true
 
 M.Activity = false
 M.ActivityNote, M.ActivityCC = "*", "~"
-M.ActivityTime = 150		-- ms
+M.ActivityTime = 150            -- ms
 local mark, mark_until = " ", 0
-local last = nil		-- the last write's arguments
-local fit			-- (below)
+local last = nil                -- the last write's arguments
+local fit                       -- (below)
 
 function M.chunk(n)
-	return native.md_lcd_chunk(n or 0)
+  return native.md_lcd_chunk(n or 0)
 end
 
 -- The two lines of a write on a display of COLUMNS columns, and what
@@ -91,54 +91,54 @@ end
 -- cut before MENU, and VALUE to fit between the arrows. VALUE may end in
 -- escape sequences (from ESC on: the tail, not cut or counted).
 function M.lines(columns, menu, param, value, down, up)
-	menu = menu:sub(1, columns)
-	param = param:sub(1, math.max(columns - #menu - (#menu > 0 and 1 or 0), 0))
-	local line1 = param .. (" "):rep(columns - #param - #menu) .. menu
+  menu = menu:sub(1, columns)
+  param = param:sub(1, math.max(columns - #menu - (#menu > 0 and 1 or 0), 0))
+  local line1 = param .. (" "):rep(columns - #param - #menu) .. menu
 
-	local esc = value:find(ESC, 1, true)
-	local tail = esc and value:sub(esc) or ""
-	if esc then value = value:sub(1, esc - 1) end
-	local line = (down and "<" or " ") .. value
-	if up then
-		line = line:sub(1, math.max(columns - 1, 0))
-		line = line .. (" "):rep(columns - #line - 1) .. ">"
-	end
-	line = line:sub(1, columns)
-	if M.Activity and columns > 1 then
-		line1 = line1:sub(1, columns - 1) .. mark
-	end
-	return line1, line, tail
+  local esc = value:find(ESC, 1, true)
+  local tail = esc and value:sub(esc) or ""
+  if esc then value = value:sub(1, esc - 1) end
+  local line = (down and "<" or " ") .. value
+  if up then
+    line = line:sub(1, math.max(columns - 1, 0))
+    line = line .. (" "):rep(columns - #line - 1) .. ">"
+  end
+  line = line:sub(1, columns)
+  if M.Activity and columns > 1 then
+    line1 = line1:sub(1, columns - 1) .. mark
+  end
+  return line1, line, tail
 end
 
 -- The bytes for the whole two-line write; the second line is placed with a
 -- cursor move
 function M.format(columns, menu, param, value, down, up)
-	return M.format_rows(columns, M.lines(columns, menu, param, value, down, up))
+  return M.format_rows(columns, M.lines(columns, menu, param, value, down, up))
 end
 
 -- The bytes for a whole write of lines (M.lines' results), then rows 3 on
 -- (extra: their texts, as wide as the display), each placed with a cursor
 -- move; line 2 last, so that the tail follows it
 function M.format_rows(columns, line1, line, tail, extra)
-	local clear = #line < columns and ESC .. "[K" or ""
-	local more = {}
-	for i, text in ipairs(extra or {}) do
-		more[i] = ("%s[%d;1H%s"):format(ESC, i + 2, text)
-	end
-	return ESC .. "[H" .. ESC .. "[?25l" .. line1 .. table.concat(more) ..
-	       ESC .. "[2;1H" .. line .. clear .. tail
+  local clear = #line < columns and ESC .. "[K" or ""
+  local more = {}
+  for i, text in ipairs(extra or {}) do
+    more[i] = ("%s[%d;1H%s"):format(ESC, i + 2, text)
+  end
+  return ESC .. "[H" .. ESC .. "[?25l" .. line1 .. table.concat(more) ..
+         ESC .. "[2;1H" .. line .. clear .. tail
 end
 
 -- What the display shows after a write (for M.update): the lines as wide
 -- as the display, the tail, and the cursor's place after line 2 as a whole
 -- write leaves it (the tail may move the cursor from there)
 function M.screen(columns, line1, line2, tail, extra)
-	local row, col = 2, #line2 + 1
-	if col > columns then row, col = 1, 1 end	-- wrapped (autopage)
-	local rows = { line1, line2 .. (" "):rep(columns - #line2) }
-	for i, text in ipairs(extra or {}) do rows[i + 2] = text end
-	return { columns = columns, rows = rows,
-		 tail = tail, after = ("%s[%d;%dH"):format(ESC, row, col) }
+  local row, col = 2, #line2 + 1
+  if col > columns then row, col = 1, 1 end     -- wrapped (autopage)
+  local rows = { line1, line2 .. (" "):rep(columns - #line2) }
+  for i, text in ipairs(extra or {}) do rows[i + 2] = text end
+  return { columns = columns, rows = rows,
+     tail = tail, after = ("%s[%d;%dH"):format(ESC, row, col) }
 end
 
 -- The bytes that turn screen OLD into screen NEW (M.screen), or nil if
@@ -149,125 +149,125 @@ end
 -- the cursor (the tail may move it, or turn it on: then it is turned off
 -- first).
 function M.update(old, new)
-	if not old or old.columns ~= new.columns or #old.rows ~= #new.rows then return nil end
-	local out = {}
-	for row = 1, #new.rows do
-		local a, b = old.rows[row], new.rows[row]
-		if b:find("[%z\1-\31]") then return nil end
-		if a ~= b then
-			local i = 1
-			while i <= #b do
-				if a:byte(i) ~= b:byte(i) then
-					local j, last = i, i
-					while j <= #b and j - last <= 3 do
-						if a:byte(j) ~= b:byte(j) then last = j end
-						j = j + 1
-					end
-					out[#out + 1] = ("%s[%d;%dH%s"):format(ESC, row, i, b:sub(i, last))
-					i = last + 1
-				else
-					i = i + 1
-				end
-			end
-		end
-	end
-	if #out == 0 and new.tail == old.tail then return "" end
-	local off = old.tail ~= "" and ESC .. "[?25l" or ""
-	local after = new.tail ~= "" and new.after or ""
-	return off .. table.concat(out) .. after .. new.tail
+  if not old or old.columns ~= new.columns or #old.rows ~= #new.rows then return nil end
+  local out = {}
+  for row = 1, #new.rows do
+    local a, b = old.rows[row], new.rows[row]
+    if b:find("[%z\1-\31]") then return nil end
+    if a ~= b then
+      local i = 1
+      while i <= #b do
+        if a:byte(i) ~= b:byte(i) then
+          local j, last = i, i
+          while j <= #b and j - last <= 3 do
+            if a:byte(j) ~= b:byte(j) then last = j end
+            j = j + 1
+          end
+          out[#out + 1] = ("%s[%d;%dH%s"):format(ESC, row, i, b:sub(i, last))
+          i = last + 1
+        else
+          i = i + 1
+        end
+      end
+    end
+  end
+  if #out == 0 and new.tail == old.tail then return "" end
+  local off = old.tail ~= "" and ESC .. "[?25l" or ""
+  local after = new.tail ~= "" and new.after or ""
+  return off .. table.concat(out) .. after .. new.tail
 end
 
-local shown = nil	-- what the display shows (M.update), nil: not known
-local pending = nil	-- the latest write, not sent yet
-local writes = -1	-- md_lcd_writes() after our last write
+local shown = nil       -- what the display shows (M.update), nil: not known
+local pending = nil     -- the latest write, not sent yet
+local writes = -1       -- md_lcd_writes() after our last write
 
 local function rewrite()
-	if last then M.write(last[1], last[2], last[3], last[4], last[5]) end
+  if last then M.write(last[1], last[2], last[3], last[4], last[5]) end
 end
 
 -- A MIDI message arrived ("note" or "cc"): the mark shows it
 function M.activity(kind)
-	if not M.Activity then return end
-	mark_until = sched.now() + M.ActivityTime * 1000
-	local m = kind == "note" and M.ActivityNote or M.ActivityCC
-	if m ~= mark then
-		mark = m
-		rewrite()
-	end
+  if not M.Activity then return end
+  mark_until = sched.now() + M.ActivityTime * 1000
+  local m = kind == "note" and M.ActivityNote or M.ActivityCC
+  if m ~= mark then
+    mark = m
+    rewrite()
+  end
 end
 
 -- Sends the latest write, unless the display is still behind
 function M.flush()
-	if mark ~= " " and sched.now() >= mark_until then
-		mark = " "
-		rewrite()
-	end
-	if not pending or (M.Coalesce and native.md_lcd_queued() > 0) then return end
-	local new = pending
-	pending = nil
-	local bytes = M.Diff and native.md_lcd_writes() == writes and M.update(shown, new)
-	if not bytes then
-		bytes = new.full
-	end
-	if bytes ~= "" then M.raw(bytes) end
-	writes = native.md_lcd_writes()
-	local controls = table.concat(new.rows):find("[%z\1-\31]")
-	shown = not controls and new or nil
+  if mark ~= " " and sched.now() >= mark_until then
+    mark = " "
+    rewrite()
+  end
+  if not pending or (M.Coalesce and native.md_lcd_queued() > 0) then return end
+  local new = pending
+  pending = nil
+  local bytes = M.Diff and native.md_lcd_writes() == writes and M.update(shown, new)
+  if not bytes then
+    bytes = new.full
+  end
+  if bytes ~= "" then M.raw(bytes) end
+  writes = native.md_lcd_writes()
+  local controls = table.concat(new.rows):find("[%z\1-\31]")
+  shown = not controls and new or nil
 end
 
 -- A row's text as a string cut to the display's width, and padded to it if
 -- pad (line 2 is not: a whole write clears the rest of it)
 function fit(text, columns, pad)
-	text = tostring(text or ""):sub(1, columns)
-	return pad and text .. (" "):rep(columns - #text) or text
+  text = tostring(text or ""):sub(1, columns)
+  return pad and text .. (" "):rep(columns - #text) or text
 end
 
 -- For the trace: control characters, bytes above 126, \ and | as \xNN
 local function escape(text)
-	return (text:gsub("[%z\1-\31\127-\255\\|]", function(c)
-		return ("\\x%02X"):format(c:byte())
-	end))
+  return (text:gsub("[%z\1-\31\127-\255\\|]", function(c)
+    return ("\\x%02X"):format(c:byte())
+  end))
 end
 
 function M.write(menu, param, value, down, up)
-	last = { menu, param, value, down, up }
-	if trace.enabled("lcd") then
-		trace.write("lcd", "%s|%s|%s|%s%s", escape(menu), escape(param),
-			    escape(value), down and "<" or " ", up and ">" or " ")
-	end
-	local columns = M.get_columns()
-	local line1, line2, tail = M.lines(columns, menu, param, value, down, up)
-	local extra = nil
-	local nrows = M.get_rows()
-	local hooked = hooks.lists["display.draw"]
-	if hooked or nrows > 2 then		-- (rows 3 on: blank if no hook fills them)
-		local rows = { line1, line2 }
-		for r = 3, nrows do rows[r] = "" end
-		if hooked then hooks.run("display.draw", rows, columns) end
-		line1 = fit(rows[1], columns, true)
-		line2 = fit(rows[2], columns, false)
-		extra = {}
-		for r = 3, nrows do extra[r - 2] = fit(rows[r], columns, true) end
-		if hooked and trace.enabled("lcd") then
-			for r = 1, nrows do trace.write("lcd", "row %d|%s", r, escape(r <= 2 and (r == 1 and line1 or line2) or extra[r - 2])) end
-		end
-	end
-	pending = M.screen(columns, line1, line2, tail, extra)
-	pending.full = M.format_rows(columns, line1, line2, tail, extra)
-	M.flush()
+  last = { menu, param, value, down, up }
+  if trace.enabled("lcd") then
+    trace.write("lcd", "%s|%s|%s|%s%s", escape(menu), escape(param),
+          escape(value), down and "<" or " ", up and ">" or " ")
+  end
+  local columns = M.get_columns()
+  local line1, line2, tail = M.lines(columns, menu, param, value, down, up)
+  local extra = nil
+  local nrows = M.get_rows()
+  local hooked = hooks.lists["display.draw"]
+  if hooked or nrows > 2 then           -- (rows 3 on: blank if no hook fills them)
+    local rows = { line1, line2 }
+    for r = 3, nrows do rows[r] = "" end
+    if hooked then hooks.run("display.draw", rows, columns) end
+    line1 = fit(rows[1], columns, true)
+    line2 = fit(rows[2], columns, false)
+    extra = {}
+    for r = 3, nrows do extra[r - 2] = fit(rows[r], columns, true) end
+    if hooked and trace.enabled("lcd") then
+      for r = 1, nrows do trace.write("lcd", "row %d|%s", r, escape(r <= 2 and (r == 1 and line1 or line2) or extra[r - 2])) end
+    end
+  end
+  pending = M.screen(columns, line1, line2, tail, extra)
+  pending.full = M.format_rows(columns, line1, line2, tail, extra)
+  M.flush()
 end
 
 -- Draws the screen again: the last write, the display.draw hook run anew
 function M.redraw()
-	rewrite()
+  rewrite()
 end
 
 -- The boot screen, drawn from C++ (CUserInterface::Initialize) as soon as
 -- the display exists, before main.start()
 function M.boot()
-	M.raw(ESC .. "[H" .. ESC .. "[J")		-- cursor home, clear the screen
-	M.raw(ESC .. "[?25l" .. ESC .. "d+")		-- cursor off, autopage mode
-	M.raw(M.BootText)
+  M.raw(ESC .. "[H" .. ESC .. "[J")             -- cursor home, clear the screen
+  M.raw(ESC .. "[?25l" .. ESC .. "d+")          -- cursor off, autopage mode
+  M.raw(M.BootText)
 end
 
 return M

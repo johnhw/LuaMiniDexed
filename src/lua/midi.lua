@@ -56,15 +56,14 @@ local display = require "display"
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 local floor = math.floor
-local N = native
 local tuning = require "tuning"
 local S = require "synth"
-local md_keydown, md_keyup, tg_channel = N.md_keydown, N.md_keyup, S.channel
+local md_keydown, md_keyup, tg_channel = native.md_keydown, native.md_keyup, S.channel
 local set_pitch_bend = S.setter("pitch_bend")
-local md_keydown_at, md_keyup_at = N.md_keydown_at, N.md_keyup_at
-local play_delay = 0	-- us: midi.play's delay, while it plays
-local velocity_curves = require("response").velocity	-- [tg]: 128 velocities, or nil
-local md_tg_count, md_clock_us = N.md_tg_count, N.md_clock_us
+local md_keydown_at, md_keyup_at = native.md_keydown_at, native.md_keyup_at
+local play_delay = 0    -- us: midi.play's delay, while it plays
+local velocity_curves = require("response").velocity    -- [tg]: 128 velocities, or nil
+local md_tg_count, md_clock_us = native.md_tg_count, native.md_clock_us
 
 local M = {}
 
@@ -76,15 +75,15 @@ local SystemReset = 0xFF
 
 local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
-local EvKeys = ffi.C.MD_EV_KEYS		-- md_event.kind (luaapi.h)
-local MaxSysEx = N.constants.MaxSysEx	-- (a DX7 bank dump)
+local EvKeys = ffi.C.MD_EV_KEYS         -- md_event.kind (luaapi.h)
+local MaxSysEx = native.constants.MaxSysEx   -- (a DX7 bank dump)
 
 -- What a CC or an action moves, by name (targets.lua); the performance
 -- controls' ids (md_tg_control) and the controls a CC moves (0-127)
 local targets = require "targets"
 M.Control, M.CCTargets = targets.Control, targets.Controls
 local C = M.Control
-local md_tg_control = N.md_tg_control
+local md_tg_control = native.md_tg_control
 local spread = targets.spread
 
 local log = require("util").logger("midi")
@@ -93,42 +92,42 @@ local log = require("util").logger("midi")
 -- Settings
 
 local settings = {
-	rx_program_change = true,
+  rx_program_change = true,
 }
 M.settings = settings
 
 -- MIDI thru: { from, to } device names per route ("": off); what the
 -- routes do not pass on (1: the clock, 2: active sensing; md_midi_thru)
 M.thru_ignore = 0
-M.ThruRoutes = require("config").ThruRoutes	-- (CMIDIDevice::ThruRoutes, from C++)
+M.ThruRoutes = require("config").ThruRoutes     -- (CMIDIDevice::ThruRoutes, from C++)
 M.thru, M.thru_settings = {}, {}
 for route = 1, M.ThruRoutes do M.thru[route], M.thru_settings[route] = { "", "" }, { "", "" } end
 
 function M.set_thru(route, from, to)
-	if not M.thru[route] then return end
-	from, to = from or "", to or ""
-	if from == "" or to == "" then from, to = "", "" end
-	M.thru[route] = { from, to }
-	N.md_midi_thru(route - 1, from, to, M.thru_ignore)
+  if not M.thru[route] then return end
+  from, to = from or "", to or ""
+  if from == "" or to == "" then from, to = "", "" end
+  M.thru[route] = { from, to }
+  native.md_midi_thru(route - 1, from, to, M.thru_ignore)
 end
 
 -- Applies the MIDI settings of a configuration (config.lua) table
 function M.configure(cfg)
-	M.thru_ignore = (cfg.midi.thru_ignore_clock and 1 or 0)
-		      + (cfg.midi.thru_ignore_active_sensing and 2 or 0)
-	for route = 1, M.ThruRoutes do
-		local t = cfg.midi.thru[route]
-		M.thru_settings[route] = { t and t.from or "", t and t.to or "" }
-		M.set_thru(route, M.thru_settings[route][1], M.thru_settings[route][2])
-	end
+  M.thru_ignore = (cfg.midi.thru_ignore_clock and 1 or 0)
+          + (cfg.midi.thru_ignore_active_sensing and 2 or 0)
+  for route = 1, M.ThruRoutes do
+    local t = cfg.midi.thru[route]
+    M.thru_settings[route] = { t and t.from or "", t and t.to or "" }
+    M.set_thru(route, M.thru_settings[route][1], M.thru_settings[route][2])
+  end
 
-	settings.rx_program_change = cfg.midi.program_change
-	settings.program_out = cfg.midi.program_out
-	N.md_midi_ignore_all_notes_off(cfg.midi.ignore_all_notes_off and 1 or 0)
-	settings.dump = cfg.debug.midi_dump
-	M.set_cc(cfg.midi.cc)
-	-- the MIDI LED: C++'s MIDI handler flashes it
-	N.md_midi_led(cfg.midi_led.pin or 0, cfg.midi_led.flash, cfg.midi_led.active_low and 1 or 0)
+  settings.rx_program_change = cfg.midi.program_change
+  settings.program_out = cfg.midi.program_out
+  native.md_midi_ignore_all_notes_off(cfg.midi.ignore_all_notes_off and 1 or 0)
+  settings.dump = cfg.debug.midi_dump
+  M.set_cc(cfg.midi.cc)
+  -- the MIDI LED: C++'s MIDI handler flashes it
+  native.md_midi_led(cfg.midi_led.pin or 0, cfg.midi_led.flash, cfg.midi_led.active_low and 1 or 0)
 end
 
 ---------------------------------------------------------------------------
@@ -142,47 +141,47 @@ local latency = { count = 0, sum = 0, max = 0, bins = {} }
 M.latency = latency
 
 function M.reset_latency()
-	latency.count, latency.sum, latency.max = 0, 0, 0
-	for i = 1, #M.BinLimits + 1 do latency.bins[i] = 0 end
+  latency.count, latency.sum, latency.max = 0, 0, 0
+  for i = 1, #M.BinLimits + 1 do latency.bins[i] = 0 end
 end
 M.reset_latency()
 
 local function record(time)
-	-- event times are 32-bit microseconds
-	local us = (tonumber(md_clock_us()) - time) % 4294967296
-	latency.count = latency.count + 1
-	latency.sum = latency.sum + us
-	if us > latency.max then latency.max = us end
-	local limits, i = M.BinLimits, 1
-	while i <= #limits and us >= limits[i] do i = i + 1 end
-	latency.bins[i] = latency.bins[i] + 1
+  -- event times are 32-bit microseconds
+  local us = (tonumber(md_clock_us()) - time) % 4294967296
+  latency.count = latency.count + 1
+  latency.sum = latency.sum + us
+  if us > latency.max then latency.max = us end
+  local limits, i = M.BinLimits, 1
+  while i <= #limits and us >= limits[i] do i = i + 1 end
+  latency.bins[i] = latency.bins[i] + 1
 end
 
 -- The latency below which fraction p of the notes were played (an upper
 -- bound: the limit of the bin it falls in)
 function M.percentile(p)
-	local want, seen = p * latency.count, 0
-	for i, n in ipairs(latency.bins) do
-		seen = seen + n
-		if seen >= want and n > 0 then
-			return M.BinLimits[i] or latency.max
-		end
-	end
-	return 0
+  local want, seen = p * latency.count, 0
+  for i, n in ipairs(latency.bins) do
+    seen = seen + n
+    if seen >= want and n > 0 then
+      return M.BinLimits[i] or latency.max
+    end
+  end
+  return 0
 end
 
 function M.latency_report()
-	local l = latency
-	if l.count == 0 then return "no notes" end
-	local parts = {}
-	for i, n in ipairs(l.bins) do
-		if n > 0 then
-			local limit = M.BinLimits[i]
-			parts[#parts + 1] = (limit and ("<%d"):format(limit) or ">") .. ":" .. n
-		end
-	end
-	return ("%d notes, mean %.0f us, p99 <%d us, max %d us; %s"):format(l.count,
-		l.sum / l.count, M.percentile(0.99), l.max, table.concat(parts, " "))
+  local l = latency
+  if l.count == 0 then return "no notes" end
+  local parts = {}
+  for i, n in ipairs(l.bins) do
+    if n > 0 then
+      local limit = M.BinLimits[i]
+      parts[#parts + 1] = (limit and ("<%d"):format(limit) or ">") .. ":" .. n
+    end
+  end
+  return ("%d notes, mean %.0f us, p99 <%d us, max %d us; %s"):format(l.count,
+    l.sum / l.count, M.percentile(0.99), l.max, table.concat(parts, " "))
 end
 
 ---------------------------------------------------------------------------
@@ -190,21 +189,21 @@ end
 
 -- Reset All Controllers (RP-015): the wheels, pedals and pressure to rest
 -- (CMiniDexed::ResetControllers, as CC 121 and System Reset do)
-function M.reset_controllers(tg) N.md_reset_controllers(tg) end
+function M.reset_controllers(tg) native.md_reset_controllers(tg) end
 
 -- The channel mode messages (CCs 124-127), always. The panics (120, 121,
 -- 123) are C++'s (CMiniDexed::Panic): each device takes them as they
 -- arrive, and midi.play passes them there.
 M.ChannelMode = {
-	[124] = function(tg, v, tgch, ch)	-- omni off: back to the previous channel
-		if tgch == Omni then
-			local prev = S.prev_channel(tg)
-			S.set(tg, "channel", prev ~= Disabled and prev or ch)
-		end
-	end,
-	[125] = function(tg) S.set(tg, "channel", Omni) end,
-	[126] = function(tg) S.set(tg, "mono", true) end,
-	[127] = function(tg) S.set(tg, "mono", false) end,
+  [124] = function(tg, v, tgch, ch)     -- omni off: back to the previous channel
+    if tgch == Omni then
+      local prev = S.prev_channel(tg)
+      S.set(tg, "channel", prev ~= Disabled and prev or ch)
+    end
+  end,
+  [125] = function(tg) S.set(tg, "channel", Omni) end,
+  [126] = function(tg) S.set(tg, "mono", true) end,
+  [127] = function(tg) S.set(tg, "mono", false) end,
 }
 
 -- The CC map (midi.cc: { [cc] = target }): M.cc[cc] =
@@ -212,22 +211,22 @@ M.ChannelMode = {
 -- channel, M.cc_any[cc] = function(value) on any channel a TG listens to.
 -- The actions and buttons ("action:NAME", { click = ... }) are ui.lua's.
 function M.set_cc(map)
-	local cc, any = {}, {}
-	for n, f in pairs(M.ChannelMode) do cc[n] = f end
-	for n, name in pairs(map) do
-		if type(name) == "string" and not name:match("^action:") then
-			local t = targets.find(name)
-			local set = t and targets.cc(t)
-			if not set then
-				print(("midi.cc: [%d] = %q is not a TG setting, an effect's or an action"):format(n, name))
-			elseif t.tg or not t.per_tg then	-- (TG N's, every TG's, an effect's, a setting's)
-				any[n] = set
-			else
-				cc[n] = set
-			end
-		end
-	end
-	M.cc, M.cc_any = cc, any
+  local cc, any = {}, {}
+  for n, f in pairs(M.ChannelMode) do cc[n] = f end
+  for n, name in pairs(map) do
+    if type(name) == "string" and not name:match("^action:") then
+      local t = targets.find(name)
+      local set = t and targets.cc(t)
+      if not set then
+        print(("midi.cc: [%d] = %q is not a TG setting, an effect's or an action"):format(n, name))
+      elseif t.tg or not t.per_tg then  -- (TG N's, every TG's, an effect's, a setting's)
+        any[n] = set
+      else
+        cc[n] = set
+      end
+    end
+  end
+  M.cc, M.cc_any = cc, any
 end
 M.set_cc(require("config").default("midi.cc"))
 
@@ -237,40 +236,40 @@ M.set_cc(require("config").default("midi.cc"))
 -- TX816/TX216 performance parameters: F0 43 1n 04 pp vv F7, n = the TG's
 -- channel. [pp] = an engine parameter's name (synth.param: the value as
 -- the engine takes it), or function(tg, value)
-local function sens(name)		-- 0..15 to 0..99
-	return function(tg, v) S.param(tg, name, spread(v, 0, 15, 0, 99)) end
+local function sens(name)               -- 0..15 to 0..99
+  return function(tg, v) S.param(tg, name, spread(v, 0, 15, 0, 99)) end
 end
-local function moves(controller)	-- bits: 1 pitch, 2 amplitude, 4 EG bias
-	return function(tg, v)
-		S.param(tg, controller .. ".pitch", band(v, 1))
-		S.param(tg, controller .. ".amplitude", band(rshift(v, 1), 1))
-		S.param(tg, controller .. ".eg_bias", band(rshift(v, 2), 1))
-	end
+local function moves(controller)        -- bits: 1 pitch, 2 amplitude, 4 EG bias
+  return function(tg, v)
+    S.param(tg, controller .. ".pitch", band(v, 1))
+    S.param(tg, controller .. ".amplitude", band(rshift(v, 1), 1))
+    S.param(tg, controller .. ".eg_bias", band(rshift(v, 2), 1))
+  end
 end
 M.tx816 = {
-	[2] = "mono",
-	[3] = "pitch_bend.range",
-	[4] = "pitch_bend.step",
-	[5] = "portamento.time",
-	[6] = "portamento.glissando",
-	[7] = "portamento.mode",
-	[9] = sens "mod_wheel.range",
-	[10] = moves "mod_wheel",
-	[11] = sens "foot_control.range",
-	[12] = moves "foot_control",
-	[13] = sens "aftertouch.range",
-	[14] = moves "aftertouch",
-	[15] = sens "breath_control.range",
-	[16] = moves "breath_control",
-	[26] = function(tg, v)
-		-- Output level attenuator 0..7, exponential as on the TX816:
-		-- 7=127, 6=63, ... 1=1, and 0 is like 1 (never silent)
-		local a = band(v, 7)
-		S.param(tg, "volume", a == 0 and 1 or rshift(127, 7 - a))
-	end,
-	[64] = function(tg, v)	-- master tuning (the TX816 has -75..75 cents)
-		S.param(tg, "detune", spread(v, 1, 127, -37, 37))
-	end,
+  [2] = "mono",
+  [3] = "pitch_bend.range",
+  [4] = "pitch_bend.step",
+  [5] = "portamento.time",
+  [6] = "portamento.glissando",
+  [7] = "portamento.mode",
+  [9] = sens "mod_wheel.range",
+  [10] = moves "mod_wheel",
+  [11] = sens "foot_control.range",
+  [12] = moves "foot_control",
+  [13] = sens "aftertouch.range",
+  [14] = moves "aftertouch",
+  [15] = sens "breath_control.range",
+  [16] = moves "breath_control",
+  [26] = function(tg, v)
+    -- Output level attenuator 0..7, exponential as on the TX816:
+    -- 7=127, 6=63, ... 1=1, and 0 is like 1 (never silent)
+    local a = band(v, 7)
+    S.param(tg, "volume", a == 0 and 1 or rshift(127, 7 - a))
+  end,
+  [64] = function(tg, v)        -- master tuning (the TX816 has -75..75 cents)
+    S.param(tg, "detune", spread(v, 1, 127, -37, 37))
+  end,
 }
 
 local voice_dump = ffi.new("uint8_t[163]")
@@ -281,17 +280,17 @@ local program_msg = ffi.new("uint8_t[3]")
 -- false and "dropped" (a hook) or "no device".
 local send_buf = ffi.new("uint8_t[?]", MaxSysEx)
 function M.send(device, data, n, cable)
-	if type(data) == "string" then
-		n = math.min(n or #data, MaxSysEx)
-		ffi.copy(send_buf, data, n)
-		data = send_buf
-	end
-	cable = cable or 0
-	if hooks.lists["midi.out"] and hooks.run("midi.out", device, data, n, cable) then
-		return nil, "dropped"
-	end
-	if N.md_midi_send(device, data, n, cable) == 0 then return nil, "no device" end
-	return true
+  if type(data) == "string" then
+    n = math.min(n or #data, MaxSysEx)
+    ffi.copy(send_buf, data, n)
+    data = send_buf
+  end
+  cable = cable or 0
+  if hooks.lists["midi.out"] and hooks.run("midi.out", device, data, n, cable) then
+    return nil, "dropped"
+  end
+  if native.md_midi_send(device, data, n, cable) == 0 then return nil, "no device" end
+  return true
 end
 local send = M.send
 
@@ -299,225 +298,225 @@ local send = M.send
 -- device, on its channel (the menus call it when they change a voice, so
 -- that a DAW or a controller can follow)
 function M.send_program(tg)
-	local device = settings.program_out
-	local ch = tg_channel(tg)
-	if not device or device == "" or type(ch) ~= "number" then return end
-	local bank = S.get(tg, "bank") - 1		-- (MIDI bank select from 0)
-	program_msg[0], program_msg[1], program_msg[2] = 0xB0 + ch - 1, 0, rshift(bank, 7)
-	send(device, program_msg, 3)
-	program_msg[1], program_msg[2] = 32, band(bank, 127)
-	send(device, program_msg, 3)
-	program_msg[0], program_msg[1] = 0xC0 + ch - 1, S.get(tg, "voice") - 1
-	send(device, program_msg, 2)
+  local device = settings.program_out
+  local ch = tg_channel(tg)
+  if not device or device == "" or type(ch) ~= "number" then return end
+  local bank = S.get(tg, "bank") - 1            -- (MIDI bank select from 0)
+  program_msg[0], program_msg[1], program_msg[2] = 0xB0 + ch - 1, 0, rshift(bank, 7)
+  send(device, program_msg, 3)
+  program_msg[1], program_msg[2] = 32, band(bank, 127)
+  send(device, program_msg, 3)
+  program_msg[0], program_msg[1] = 0xC0 + ch - 1, S.get(tg, "voice") - 1
+  send(device, program_msg, 2)
 end
 
 -- Script upload over SysEx (scripts.lua): F0 7D 4D 44 ..., all but the
 -- operators' extension's commands (0x10-0x13: synth.ExtSysEx), which go to the
 -- TGs as a DX7 voice dump does (tg_sysex), even with lua.script_sysex off
 local function is_ours(data, n)
-	return n >= 6 and data[0] == SysEx and data[1] == 0x7D and data[2] == 0x4D
-	       and data[3] == 0x44
+  return n >= 6 and data[0] == SysEx and data[1] == 0x7D and data[2] == 0x4D
+         and data[3] == 0x44
 end
-local ExtCommand = {}			-- [cmd] = true
+local ExtCommand = {}                   -- [cmd] = true
 for k, cmd in pairs(S.ExtSysEx) do if k ~= "header" then ExtCommand[cmd] = true end end
 local function is_ext_sysex(data, n)
-	return is_ours(data, n) and ExtCommand[data[4]] == true
+  return is_ours(data, n) and ExtCommand[data[4]] == true
 end
 local function is_script_sysex(data, n)
-	return is_ours(data, n) and not ExtCommand[data[4]]
+  return is_ours(data, n) and not ExtCommand[data[4]]
 end
 
 -- A TG's voice out: its DX7 dump, then its extension's (synth.ext_dump)
 -- if it has one (other gear ignores ours)
 local function send_voice(tg, device, cable)
-	S.voice_dump(tg, voice_dump)
-	send(device, voice_dump, 163, cable)	-- (no results: see voice_sysex)
-	if S.ext_dump(tg, voice_dump) then send(device, voice_dump, S.ExtDumpSize, cable) end
+  S.voice_dump(tg, voice_dump)
+  send(device, voice_dump, 163, cable)  -- (no results: see voice_sysex)
+  if S.ext_dump(tg, voice_dump) then send(device, voice_dump, S.ExtDumpSize, cable) end
 end
 
-local Algorithm = require("voices").Algorithm	-- a change stops the notes
+local Algorithm = require("voices").Algorithm   -- a change stops the notes
 
-local OpsOn = require("voices").OpsOn	-- the byte of the operators on (OP1-OP6 bits)
-local VoiceRequest = 200			-- a parameter change from here up to 299: a voice request
+local OpsOn = require("voices").OpsOn   -- the byte of the operators on (OP1-OP6 bits)
+local VoiceRequest = 200                        -- a parameter change from here up to 299: a voice request
 
 -- Dexed voice SysEx for one TG;
 -- "bank" for a bank, or nil and why it was refused
 local function voice_sysex(tg, data, n, device, cable)
-	if n == 5 and data[1] == 0x43 then	-- F0 43 2n ff F7: a dump request
-		if data[3] == 0x00 then return send_voice(tg, device, cable) end
-		if data[3] == 0x09 then return end	-- a bank: not supported
-	end
-	local kind, x = S.sysex_kind(tg, data, n)
-	if kind == "voice" then
-		S.sysex_voice_load(tg, data)
-	elseif kind == "bank" then		-- saved as a new one
-		local index, err = S.sysex_bank_add(data)
-		if index then
-			log("bank received: saved as bank %d", index)
-		else
-			log("bank received, not saved: %s", tostring(err))
-		end
-		return "bank"
-	elseif kind == "param" then
-		if x == OpsOn then
-			S.op_mask(tg, data[5])
-		elseif x < VoiceRequest then
-			S.sysex_voice_data(tg, x, data[5])
-			if x == Algorithm then md_tg_control(tg, C.notes_off, 0) end
-		elseif x < VoiceRequest + 100 then
-			send_voice(tg, device, cable)
-		end
-	elseif not kind and x then
-		return nil, x
-	end
+  if n == 5 and data[1] == 0x43 then    -- F0 43 2n ff F7: a dump request
+    if data[3] == 0x00 then return send_voice(tg, device, cable) end
+    if data[3] == 0x09 then return end  -- a bank: not supported
+  end
+  local kind, x = S.sysex_kind(tg, data, n)
+  if kind == "voice" then
+    S.sysex_voice_load(tg, data)
+  elseif kind == "bank" then            -- saved as a new one
+    local index, err = S.sysex_bank_add(data)
+    if index then
+      log("bank received: saved as bank %d", index)
+    else
+      log("bank received, not saved: %s", tostring(err))
+    end
+    return "bank"
+  elseif kind == "param" then
+    if x == OpsOn then
+      S.op_mask(tg, data[5])
+    elseif x < VoiceRequest then
+      S.sysex_voice_data(tg, x, data[5])
+      if x == Algorithm then md_tg_control(tg, C.notes_off, 0) end
+    elseif x < VoiceRequest + 100 then
+      send_voice(tg, device, cable)
+    end
+  elseif not kind and x then
+    return nil, x
+  end
 end
 
 -- The operators' extension's messages (synth.ExtSysEx) for one TG:
 -- "once" if no other TG is to have it, or nil and why it was refused
 local Ext = S.ExtSysEx
 local function ext_sysex(tg, data, n, device, cable)
-	local cmd = data[4]
-	if cmd == Ext.request then
-		if n ~= 7 or data[6] ~= SysExEnd then return nil, "unknown message" end
-		S.ext_dump(tg, voice_dump)
-		send(device, voice_dump, S.ExtDumpSize, cable)
-		return "once"
-	elseif cmd == Ext.param then
-		if n ~= 10 or data[9] ~= SysExEnd then return nil, "unknown message" end
-		if data[6] > 5 then return nil, "no such operator" end
-		if data[7] >= require("voices").ExtSize then return nil, "unknown operator parameter" end
-		S.sysex_ext_param(tg, data[6] + 1, data[7], data[8])
-	else
-		local stride, why = S.ext_stride(data, n, cmd == Ext.bank and 32 or 1)
-		if not stride then return nil, why end
-		if cmd == Ext.dump then
-			S.sysex_ext_load(tg, data, stride)
-		else				-- a bank's: the bank received last
-			local bank, err = S.sysex_bank_ext(data, stride)
-			if bank then
-				log("bank extension received: saved with bank %d", bank)
-			else
-				log("bank extension received, not saved: %s", tostring(err))
-			end
-			return "once"
-		end
-	end
+  local cmd = data[4]
+  if cmd == Ext.request then
+    if n ~= 7 or data[6] ~= SysExEnd then return nil, "unknown message" end
+    S.ext_dump(tg, voice_dump)
+    send(device, voice_dump, S.ExtDumpSize, cable)
+    return "once"
+  elseif cmd == Ext.param then
+    if n ~= 10 or data[9] ~= SysExEnd then return nil, "unknown message" end
+    if data[6] > 5 then return nil, "no such operator" end
+    if data[7] >= require("voices").ExtSize then return nil, "unknown operator parameter" end
+    S.sysex_ext_param(tg, data[6] + 1, data[7], data[8])
+  else
+    local stride, why = S.ext_stride(data, n, cmd == Ext.bank and 32 or 1)
+    if not stride then return nil, why end
+    if cmd == Ext.dump then
+      S.sysex_ext_load(tg, data, stride)
+    else                                -- a bank's: the bank received last
+      local bank, err = S.sysex_bank_ext(data, stride)
+      if bank then
+        log("bank extension received: saved with bank %d", bank)
+      else
+        log("bank extension received, not saved: %s", tostring(err))
+      end
+      return "once"
+    end
+  end
 end
 
 -- SysEx for the TGs on the channel of byte 2 (or omni; byte 5 in our
 -- own: ext_sysex). One that no TG takes is logged once, not once a TG.
 local function tg_sysex(data, n, device, cable)
-	local ext = is_ext_sysex(data, n)
-	local channel = band(data[ext and 5 or 2], 15) + 1
-	local refused, refusals
-	-- a TX816 parameter: F0 43 1n 04 pp vv F7, all of it checked
-	local tx816 = n == 7 and data[1] == 0x43 and band(data[2], 0xF0) == 0x10
-		      and data[3] == 0x04 and data[6] == SysExEnd
-	for tg = 1, md_tg_count() do
-		local tgch = tg_channel(tg)
-		if tgch == channel or tgch == Omni then
-			if ext then
-				local r, err = ext_sysex(tg, data, n, device, cable)
-				if err then
-					refused, refusals = refused or err, (refusals or 0) + 1
-				end
-				if r == "once" then break end
-			elseif tx816 then
-				local set = M.tx816[data[4]]
-				if type(set) == "string" then S.param(tg, set, data[5])
-				elseif set then set(tg, data[5]) end
-			else
-				-- a dump request is answered once, by the first TG;
-				-- a bank is saved once
-				local r, err = voice_sysex(tg, data, n, device, cable)
-				if err then
-					refused, refusals = refused or err, (refusals or 0) + 1
-				end
-				if r == "bank" or n == 5 then break end
-			end
-		end
-	end
-	if refused then
-		log("SysEx refused: %s (%d TG%s)", refused, refusals, refusals > 1 and "s" or "")
-	end
+  local ext = is_ext_sysex(data, n)
+  local channel = band(data[ext and 5 or 2], 15) + 1
+  local refused, refusals
+  -- a TX816 parameter: F0 43 1n 04 pp vv F7, all of it checked
+  local tx816 = n == 7 and data[1] == 0x43 and band(data[2], 0xF0) == 0x10
+          and data[3] == 0x04 and data[6] == SysExEnd
+  for tg = 1, md_tg_count() do
+    local tgch = tg_channel(tg)
+    if tgch == channel or tgch == Omni then
+      if ext then
+        local r, err = ext_sysex(tg, data, n, device, cable)
+        if err then
+          refused, refusals = refused or err, (refusals or 0) + 1
+        end
+        if r == "once" then break end
+      elseif tx816 then
+        local set = M.tx816[data[4]]
+        if type(set) == "string" then S.param(tg, set, data[5])
+        elseif set then set(tg, data[5]) end
+      else
+        -- a dump request is answered once, by the first TG;
+        -- a bank is saved once
+        local r, err = voice_sysex(tg, data, n, device, cable)
+        if err then
+          refused, refusals = refused or err, (refusals or 0) + 1
+        end
+        if r == "bank" or n == 5 then break end
+      end
+    end
+  end
+  if refused then
+    log("SysEx refused: %s (%d TG%s)", refused, refusals, refusals > 1 and "s" or "")
+  end
 end
 
 ---------------------------------------------------------------------------
 -- Messages
 
-local matches = channels.matches	-- (selector, channel)
+local matches = channels.matches        -- (selector, channel)
 
 -- The CCs that the performance select channel (performance.select_channel)
 -- takes for the synth, not the TGs: [cc] = fn(value). The performance
 -- bank and the master volume, not also the TGs' voice bank and volume.
 M.SelectChannelCCs = {
-	[0] = function(v) performance.bank_msb(v) end,
-	[32] = function(v) performance.bank_lsb(v) end,
-	[7] = function(v) S.set_master_volume(v) end,
+  [0] = function(v) performance.bank_msb(v) end,
+  [32] = function(v) performance.bank_lsb(v) end,
+  [7] = function(v) S.set_master_volume(v) end,
 }
 
 -- Synth-wide handling, before the TGs. Returns true if the message was
 -- used up (no TG gets it).
 local function global(kind, ch, data, n)
-	local d1, d2 = data[1], data[2]
-	local perf = performance.select_channel()
-	if kind == ControlChange then
-		if n < 3 then return false end
-		-- a CC learnt (learn.lua) moves its parameter, and no TG gets it
-		if learn.cc(ch, d1, d2) then return true end
-		local fn = M.SelectChannelCCs[d1]
-		if fn and matches(perf, ch) then
-			fn(d2)
-			return true
-		end
-		-- a MIDI button's CC presses the button, and no TG gets it
-		if ui.midi_button(ch, kind, d1, d2) then return true end
-	elseif kind == NoteOn or kind == NoteOff then
-		if n >= 3 and ui.midi_button(ch, kind, d1, d2) then return true end
-	elseif kind == ProgramChange then
-		-- on the select channel a performance; on the others, voices
-		if settings.rx_program_change and matches(perf, ch) then
-			performance.program(d1)
-			return true
-		end
-	end
-	return false
+  local d1, d2 = data[1], data[2]
+  local perf = performance.select_channel()
+  if kind == ControlChange then
+    if n < 3 then return false end
+    -- a CC learnt (learn.lua) moves its parameter, and no TG gets it
+    if learn.cc(ch, d1, d2) then return true end
+    local fn = M.SelectChannelCCs[d1]
+    if fn and matches(perf, ch) then
+      fn(d2)
+      return true
+    end
+    -- a MIDI button's CC presses the button, and no TG gets it
+    if ui.midi_button(ch, kind, d1, d2) then return true end
+  elseif kind == NoteOn or kind == NoteOff then
+    if n >= 3 and ui.midi_button(ch, kind, d1, d2) then return true end
+  elseif kind == ProgramChange then
+    -- on the select channel a performance; on the others, voices
+    if settings.rx_program_change and matches(perf, ch) then
+      performance.program(d1)
+      return true
+    end
+  end
+  return false
 end
 
 -- A channel message for one TG. Returns "system" for a CC that is not a
 -- TG's: it may be one for any channel (M.cc_any).
 local tgs = S.tgs
 local function tg_message(tg, tgch, kind, ch, data, n)
-	local d1, d2 = data[1], data[2]
-	if kind == NoteOn or kind == NoteOff then
-		if n < 3 then return end
-		local s = tgs[tg]
-		if kind == NoteOff or d2 == 0 then	-- (every key up: the engine knows
-			if play_delay > 0 then md_keyup_at(tg, d1, play_delay)	-- if it is down)
-			else md_keyup(tg, d1) end
-		elseif d2 <= 127 then
-			-- the note filter: every Nth note number only (synth.note_filter)
-			if s.note_every > 1 and d1 % s.note_every ~= s.note_offset then return end
-			if d2 < s.velocity_low or d2 > s.velocity_high then return end	-- (synth.velocity_range)
-			local curve = velocity_curves[tg]
-			if curve then d2 = curve[d2] end
-			if play_delay > 0 then md_keydown_at(tg, d1, d2, play_delay)
-			else md_keydown(tg, d1, d2) end
-		end
-	elseif kind == ControlChange then
-		if n < 3 then return end
-		local set = M.cc[d1]
-		if not set then return "system" end
-		set(tg, d2, tgch, ch)
-	elseif kind == ChannelAftertouch then
-		md_tg_control(tg, C.aftertouch, d1)
-		md_tg_control(tg, C.refresh, 0)
-	elseif kind == ProgramChange then
-		if settings.rx_program_change then S.program_change(tg, d1) end
-	elseif kind == PitchBend then
-		if n < 3 then return end
-		set_pitch_bend(tg, bor(d1, lshift(d2, 7)) - 0x2000)
-	end
+  local d1, d2 = data[1], data[2]
+  if kind == NoteOn or kind == NoteOff then
+    if n < 3 then return end
+    local s = tgs[tg]
+    if kind == NoteOff or d2 == 0 then  -- (every key up: the engine knows
+      if play_delay > 0 then md_keyup_at(tg, d1, play_delay)    -- if it is down)
+      else md_keyup(tg, d1) end
+    elseif d2 <= 127 then
+      -- the note filter: every Nth note number only (synth.note_filter)
+      if s.note_every > 1 and d1 % s.note_every ~= s.note_offset then return end
+      if d2 < s.velocity_low or d2 > s.velocity_high then return end    -- (synth.velocity_range)
+      local curve = velocity_curves[tg]
+      if curve then d2 = curve[d2] end
+      if play_delay > 0 then md_keydown_at(tg, d1, d2, play_delay)
+      else md_keydown(tg, d1, d2) end
+    end
+  elseif kind == ControlChange then
+    if n < 3 then return end
+    local set = M.cc[d1]
+    if not set then return "system" end
+    set(tg, d2, tgch, ch)
+  elseif kind == ChannelAftertouch then
+    md_tg_control(tg, C.aftertouch, d1)
+    md_tg_control(tg, C.refresh, 0)
+  elseif kind == ProgramChange then
+    if settings.rx_program_change then S.program_change(tg, d1) end
+  elseif kind == PitchBend then
+    if n < 3 then return end
+    set_pitch_bend(tg, bor(d1, lshift(d2, 7)) - 0x2000)
+  end
 end
 
 -- The synth-wide SysEx messages, tried in order before the TGs' (voice and
@@ -527,58 +526,58 @@ end
 -- (no other entry and no TG gets it). Scripts may add entries (M.add_sysex:
 -- they go when the script is unloaded).
 M.sysex = {
-	{ name = "tx816_channel", n = 7,	-- F0 43 1n 04 01 cc F7: TG n+1 to channel cc
-	  bytes = { [1] = 0x43, [3] = 0x04, [4] = 0x01, [6] = SysExEnd },
-	  fn = function(data)
-		S.set(band(data[2], 15) + 1, "channel", band(data[5], 15) + 1)
-		return true
-	  end },
-	{ name = "master_volume", n = 8,	-- F0 7F 7F 04 01 ll hh F7 (device control)
-	  bytes = { [1] = 0x7F, [2] = 0x7F, [3] = 0x04, [4] = 0x01, [7] = SysExEnd },
-	  fn = function(data)
-		local v = bor(band(data[5], 0x7F), lshift(band(data[6], 0x7F), 7))
-		S.set_master_volume(v * 127 / 16383)
-		return true
-	  end },
-	{ name = "tuning", min = 8,		-- MIDI Tuning Standard: every TG (tuning.lua)
-	  bytes = { [1] = { 0x7E, 0x7F }, [3] = 0x08 },
-	  fn = tuning.mts },
+  { name = "tx816_channel", n = 7,      -- F0 43 1n 04 01 cc F7: TG n+1 to channel cc
+    bytes = { [1] = 0x43, [3] = 0x04, [4] = 0x01, [6] = SysExEnd },
+    fn = function(data)
+    S.set(band(data[2], 15) + 1, "channel", band(data[5], 15) + 1)
+    return true
+    end },
+  { name = "master_volume", n = 8,      -- F0 7F 7F 04 01 ll hh F7 (device control)
+    bytes = { [1] = 0x7F, [2] = 0x7F, [3] = 0x04, [4] = 0x01, [7] = SysExEnd },
+    fn = function(data)
+    local v = bor(band(data[5], 0x7F), lshift(band(data[6], 0x7F), 7))
+    S.set_master_volume(v * 127 / 16383)
+    return true
+    end },
+  { name = "tuning", min = 8,           -- MIDI Tuning Standard: every TG (tuning.lua)
+    bytes = { [1] = { 0x7E, 0x7F }, [3] = 0x08 },
+    fn = tuning.mts },
 }
 
 function M.add_sysex(entry, at)
-	entry.owner = hooks.owner_now()
-	table.insert(M.sysex, at or #M.sysex + 1, entry)
+  entry.owner = hooks.owner_now()
+  table.insert(M.sysex, at or #M.sysex + 1, entry)
 end
 -- A script's handler on a MIDI point gone (failed, or unloaded): every
 -- TG's notes end, so that none it changed on the way in stays held
 hooks.removed = function(points)
-	for point in pairs(points) do
-		if point:sub(1, 5) == "midi." and point ~= "midi.panic" then
-			for tg = 1, N.md_tg_count() do md_tg_control(tg, C.notes_off, 0) end
-			return
-		end
-	end
+  for point in pairs(points) do
+    if point:sub(1, 5) == "midi." and point ~= "midi.panic" then
+      for tg = 1, native.md_tg_count() do md_tg_control(tg, C.notes_off, 0) end
+      return
+    end
+  end
 end
 
 hooks.on_release("midi.sysex", function(owner)
-	for i = #M.sysex, 1, -1 do
-		if M.sysex[i].owner ~= nil and M.sysex[i].owner == owner then table.remove(M.sysex, i) end
-	end
+  for i = #M.sysex, 1, -1 do
+    if M.sysex[i].owner ~= nil and M.sysex[i].owner == owner then table.remove(M.sysex, i) end
+  end
 end)
 
 local function sysex_matches(e, data, n)
-	if n ~= (e.n or n) or n < (e.min or 0) then return false end
-	for i, want in pairs(e.bytes) do
-		local b = data[i]
-		if type(want) == "table" then
-			local any = false
-			for _, w in ipairs(want) do any = any or b == w end
-			if not any then return false end
-		elseif b ~= want then
-			return false
-		end
-	end
-	return true
+  if n ~= (e.n or n) or n < (e.min or 0) then return false end
+  for i, want in pairs(e.bytes) do
+    local b = data[i]
+    if type(want) == "table" then
+      local any = false
+      for _, w in ipairs(want) do any = any or b == w end
+      if not any then return false end
+    elseif b ~= want then
+      return false
+    end
+  end
+  return true
 end
 
 -- Routing by device: [tg] = { [device name] = true }, or nil (any device).
@@ -590,72 +589,72 @@ local PanicCC = { [120] = true, [121] = true, [123] = true }
 -- midi.tg_device(tg, text): the TG takes channel messages only from these
 -- devices ("umidi1" or "umidi1,ttyS1"); nil or "": from any
 function M.tg_device(tg, text)
-	if text == nil or text == "" or text == "any" then
-		tg_devices[tg], tg_device_text[tg] = nil, nil
-		return
-	end
-	local set = {}
-	for name in tostring(text):gmatch("[^,%s]+") do set[name] = true end
-	tg_devices[tg], tg_device_text[tg] = set, text
+  if text == nil or text == "" or text == "any" then
+    tg_devices[tg], tg_device_text[tg] = nil, nil
+    return
+  end
+  local set = {}
+  for name in tostring(text):gmatch("[^,%s]+") do set[name] = true end
+  tg_devices[tg], tg_device_text[tg] = set, text
 end
 
 -- The TG's devices as set ("" for any)
 function M.tg_device_text(tg)
-	return tg_device_text[tg] or ""
+  return tg_device_text[tg] or ""
 end
 
 local function base(device, data, n, cable)
-	local status = data[0]
-	if status == SystemReset then return N.md_midi_panic(data, 1) end
-	if n < 2 then return end
+  local status = data[0]
+  if status == SystemReset then return native.md_midi_panic(data, 1) end
+  if n < 2 then return end
 
-	local kind, ch = rshift(status, 4), band(status, 15) + 1
-	if kind == ControlChange and n >= 3 and PanicCC[data[1]] then	-- (played: midi.play)
-		return N.md_midi_panic(data, 3)
-	end
+  local kind, ch = rshift(status, 4), band(status, 15) + 1
+  if kind == ControlChange and n >= 3 and PanicCC[data[1]] then -- (played: midi.play)
+    return native.md_midi_panic(data, 3)
+  end
 
-	if status == SysEx then
-		for _, e in ipairs(M.sysex) do
-			if sysex_matches(e, data, n) and e.fn(data, n) then
-				return
-			end
-		end
-	end
+  if status == SysEx then
+    for _, e in ipairs(M.sysex) do
+      if sysex_matches(e, data, n) and e.fn(data, n) then
+        return
+      end
+    end
+  end
 
-	if global(kind, ch, data, n) then return end
+  if global(kind, ch, data, n) then return end
 
-	if status == SysEx then
-		return tg_sysex(data, n, device, cable)
-	end
+  if status == SysEx then
+    return tg_sysex(data, n, device, cable)
+  end
 
-	local any_device = device == "script"
-	local checked = false
-	for tg = 1, md_tg_count() do
-		local tgch = tg_channel(tg)
-		local only = tg_devices[tg]
-		if (tgch == ch or tgch == Omni)
-		   and (only == nil or any_device or only[device])
-		   and tg_message(tg, tgch, kind, ch, data, n) == "system"
-		   and not checked then
-			-- The CCs for any channel work on the channels that
-			-- TGs listen to (not on every channel, where other
-			-- instruments may be). Once handled, no TG gets it.
-			checked = true
-			local sys = M.cc_any[data[1]]
-			if sys then
-				sys(data[2])
-				return
-			end
-		end
-	end
+  local any_device = device == "script"
+  local checked = false
+  for tg = 1, md_tg_count() do
+    local tgch = tg_channel(tg)
+    local only = tg_devices[tg]
+    if (tgch == ch or tgch == Omni)
+       and (only == nil or any_device or only[device])
+       and tg_message(tg, tgch, kind, ch, data, n) == "system"
+       and not checked then
+      -- The CCs for any channel work on the channels that
+      -- TGs listen to (not on every channel, where other
+      -- instruments may be). Once handled, no TG gets it.
+      checked = true
+      local sys = M.cc_any[data[1]]
+      if sys then
+        sys(data[2])
+        return
+      end
+    end
+  end
 end
 
 -- The per-type hook points, by status >> 4 (SysEx and system: by status)
 local TypePoints = {
-	[NoteOff] = "midi.note_off", [NoteOn] = "midi.note_on",
-	[0xA] = "midi.poly_aftertouch", [ControlChange] = "midi.cc",
-	[ProgramChange] = "midi.program", [ChannelAftertouch] = "midi.aftertouch",
-	[PitchBend] = "midi.pitch_bend",
+  [NoteOff] = "midi.note_off", [NoteOn] = "midi.note_on",
+  [0xA] = "midi.poly_aftertouch", [ControlChange] = "midi.cc",
+  [ProgramChange] = "midi.program", [ChannelAftertouch] = "midi.aftertouch",
+  [PitchBend] = "midi.pitch_bend",
 }
 local hook_lists, run = hooks.lists, hooks.run
 -- The message the hooks get, a table per depth: a hook that inputs a
@@ -665,50 +664,50 @@ local msgs, msg_depth = {}, 0
 -- Runs the per-type hooks: true if one used the message up, else the
 -- point if hooks ran (nil if none)
 local function typed(device, data, n, cable)
-	local status = data[0]
-	local point
-	if status >= 0xF0 then
-		point = status == SysEx and "midi.sysex" or "midi.system"
-	else
-		local kind = rshift(status, 4)
-		if kind == NoteOn and n >= 3 and data[2] == 0 then kind = NoteOff end
-		point = TypePoints[kind]
-	end
-	if not point or not hook_lists[point] then return nil end
-	msg_depth = msg_depth + 1
-	local msg = msgs[msg_depth]
-	if not msg then
-		msg = {}
-		msgs[msg_depth] = msg
-	end
-	msg.device, msg.data, msg.n, msg.cable = device, data, n, cable
-	local r
-	if status >= 0xF0 then
-		r = run(point, msg)
-	else
-		local ch, d1, d2 = band(status, 15) + 1, data[1], data[2]
-		if point == "midi.pitch_bend" then
-			r = run(point, ch, bor(d1, lshift(d2, 7)) - 0x2000, msg)
-		elseif point == "midi.program" or point == "midi.aftertouch" then
-			r = run(point, ch, d1, msg)
-		else
-			r = run(point, ch, d1, d2, msg)
-		end
-	end
-	msg_depth = msg_depth - 1		-- (run does not throw: hooks.lua catches)
-	return r and true or point
+  local status = data[0]
+  local point
+  if status >= 0xF0 then
+    point = status == SysEx and "midi.sysex" or "midi.system"
+  else
+    local kind = rshift(status, 4)
+    if kind == NoteOn and n >= 3 and data[2] == 0 then kind = NoteOff end
+    point = TypePoints[kind]
+  end
+  if not point or not hook_lists[point] then return nil end
+  msg_depth = msg_depth + 1
+  local msg = msgs[msg_depth]
+  if not msg then
+    msg = {}
+    msgs[msg_depth] = msg
+  end
+  msg.device, msg.data, msg.n, msg.cable = device, data, n, cable
+  local r
+  if status >= 0xF0 then
+    r = run(point, msg)
+  else
+    local ch, d1, d2 = band(status, 15) + 1, data[1], data[2]
+    if point == "midi.pitch_bend" then
+      r = run(point, ch, bor(d1, lshift(d2, 7)) - 0x2000, msg)
+    elseif point == "midi.program" or point == "midi.aftertouch" then
+      r = run(point, ch, d1, msg)
+    else
+      r = run(point, ch, d1, d2, msg)
+    end
+  end
+  msg_depth = msg_depth - 1             -- (run does not throw: hooks.lua catches)
+  return r and true or point
 end
 
 local scripts_sysex
 
 -- Every TG silent and its controllers at rest (System Reset)
 local reset_buf = ffi.new("uint8_t[1]", 0xFF)
-function M.panic() N.md_midi_panic(reset_buf, 1) end
+function M.panic() native.md_midi_panic(reset_buf, 1) end
 
 -- A panic message from a device: the TGs were silenced as it arrived
 -- (CMiniDexed::Panic); Lua's own state, then the midi.panic hooks
 -- (status: FF, or the CC's status byte; cc: 120, 121, 123 or nil)
-local fault			-- fault.lua, required when first needed
+local fault                     -- fault.lua, required when first needed
 
 -- What System Reset puts back, in order, after the TGs: { name, fn }, and
 -- "modules": each module's reset (hooks.on_release). Each
@@ -716,66 +715,66 @@ local fault			-- fault.lua, required when first needed
 -- A module (or SD:/lua/startup.lua) may add its own; a script uses the
 -- midi.panic hook, which goes with the script.
 M.ResetSteps = {
-	{ "unmute", function()		-- muted (actions.lua): heard again
-		if S.muted() then S.mute(false) end
-	end },
-	{ "fade", function()		-- a performance load's fade out, left by
-		if N.md_fade(-1, 0) < 1 then N.md_fade(1, 0) end	-- one that failed: heard again
-	end },
-	{ "master volume", function()	-- moved (a CC 7, OSC, a script): the
-		S.set_master_volume(require("config").get("sound.master_volume"))	-- setting
-	end },
-	"modules",		-- each module's reset (hooks.on_release): the
-				-- scheduler's tasks, curves, routes, ...
-	{ "scripts", function() require("scripts").reset() end },	-- as at boot (after the
-									-- above: theirs start again)
+  { "unmute", function()                -- muted (actions.lua): heard again
+    if S.muted() then S.mute(false) end
+  end },
+  { "fade", function()          -- a performance load's fade out, left by
+    if native.md_fade(-1, 0) < 1 then native.md_fade(1, 0) end    -- one that failed: heard again
+  end },
+  { "master volume", function() -- moved (a CC 7, OSC, a script): the
+    S.set_master_volume(require("config").get("sound.master_volume"))   -- setting
+  end },
+  "modules",            -- each module's reset (hooks.on_release): the
+        -- scheduler's tasks, curves, routes, ...
+  { "scripts", function() require("scripts").reset() end },     -- as at boot (after the
+                  -- above: theirs start again)
 }
 
 local function panic(device, data, n, input)
-	local status = data[0]
-	if input then N.md_midi_panic(data, n) end	-- (midi.input: not from a device)
-	if status == SystemReset then
-		fault = fault or require("fault")
-		for _, step in ipairs(M.ResetSteps) do
-			if step == "modules" then
-				for _, r in ipairs(hooks.resets()) do fault.call("reset " .. r[1], r[2]) end
-			else
-				fault.call("reset " .. step[1], step[2])
-			end
-		end
-	end
-	if hook_lists["midi.panic"] then
-		if status == SystemReset then
-			run("midi.panic", nil, nil, device)
-		else
-			run("midi.panic", band(status, 15) + 1, data[1], device)
-		end
-	end
+  local status = data[0]
+  if input then native.md_midi_panic(data, n) end    -- (midi.input: not from a device)
+  if status == SystemReset then
+    fault = fault or require("fault")
+    for _, step in ipairs(M.ResetSteps) do
+      if step == "modules" then
+        for _, r in ipairs(hooks.resets()) do fault.call("reset " .. r[1], r[2]) end
+      else
+        fault.call("reset " .. step[1], step[2])
+      end
+    end
+  end
+  if hook_lists["midi.panic"] then
+    if status == SystemReset then
+      run("midi.panic", nil, nil, device)
+    else
+      run("midi.panic", band(status, 15) + 1, data[1], device)
+    end
+  end
 end
 
 -- The data bytes a status byte takes: nil for SysEx (any), false for no
 -- message (a data byte, or a status the MIDI spec leaves undefined)
 local function data_bytes(status)
-	if status < 0x80 then return false end
-	if status < 0xF0 then
-		local kind = rshift(status, 4)
-		return (kind == ProgramChange or kind == ChannelAftertouch) and 1 or 2
-	end
-	if status == SysEx then return nil end
-	if status == 0xF1 or status == 0xF3 then return 1 end
-	if status == 0xF2 then return 2 end
-	if status == 0xF4 or status == 0xF5 or status == SysExEnd or status == 0xF9
-	   or status == 0xFD then
-		return false
-	end
-	return 0
+  if status < 0x80 then return false end
+  if status < 0xF0 then
+    local kind = rshift(status, 4)
+    return (kind == ProgramChange or kind == ChannelAftertouch) and 1 or 2
+  end
+  if status == SysEx then return nil end
+  if status == 0xF1 or status == 0xF3 then return 1 end
+  if status == 0xF2 then return 2 end
+  if status == 0xF4 or status == 0xF5 or status == SysExEnd or status == 0xF9
+     or status == 0xFD then
+    return false
+  end
+  return 0
 end
 
 -- The length of a message of status given as numbers (midi.play,
 -- midi.input): its data bytes and the status; 3 if it has no fixed length
 local function length(status)
-	local d = data_bytes(status)
-	return d and d + 1 or 3
+  local d = data_bytes(status)
+  return d and d + 1 or 3
 end
 
 -- After a point's hooks: a message a hook changed into one that is not
@@ -784,52 +783,52 @@ end
 -- note 200 reaching the TGs. (Changing a message into another is fine,
 -- and returning true still uses it up.)
 local function repair(point, data, n, o0, o1, o2)
-	if data[0] == o0 and (n < 2 or data[1] == o1) and (n < 3 or data[2] == o2) then
-		return
-	end
-	local need = data_bytes(data[0])
-	if need ~= false and n >= (need or 0) + 1
-	   and (need == nil or need < 1 or data[1] < 0x80)
-	   and (need == nil or need < 2 or data[2] < 0x80) then
-		return
-	end
-	local owners = {}
-	for _, e in ipairs(hook_lists[point] or {}) do owners[#owners + 1] = hooks.describe(e) end
-	fault = fault or require("fault")
-	fault.report(point, ("a hook (%s) left %02X %02X %02X, not a message: played as it came")
-		     :format(table.concat(owners, ", "), data[0], n > 1 and data[1] or 0,
-			     n > 2 and data[2] or 0))
-	data[0] = o0
-	if n > 1 then data[1] = o1 end
-	if n > 2 then data[2] = o2 end
+  if data[0] == o0 and (n < 2 or data[1] == o1) and (n < 3 or data[2] == o2) then
+    return
+  end
+  local need = data_bytes(data[0])
+  if need ~= false and n >= (need or 0) + 1
+     and (need == nil or need < 1 or data[1] < 0x80)
+     and (need == nil or need < 2 or data[2] < 0x80) then
+    return
+  end
+  local owners = {}
+  for _, e in ipairs(hook_lists[point] or {}) do owners[#owners + 1] = hooks.describe(e) end
+  fault = fault or require("fault")
+  fault.report(point, ("a hook (%s) left %02X %02X %02X, not a message: played as it came")
+         :format(table.concat(owners, ", "), data[0], n > 1 and data[1] or 0,
+           n > 2 and data[2] or 0))
+  data[0] = o0
+  if n > 1 then data[1] = o1 end
+  if n > 2 then data[2] = o2 end
 end
 
 -- input: from midi.input, not a device (C++ has not seen it)
 local function message(device, data, n, cable, input)
-	local status = n >= 1 and data[0] or 0
-	if status == SystemReset or (n >= 3 and rshift(status, 4) == ControlChange
-				     and PanicCC[data[1]]) then
-		return panic(device, data, n, input)
-	end
-	if is_script_sysex(data, n) then
-		scripts_sysex = scripts_sysex or require("scripts").sysex
-		return scripts_sysex(device, data, n, cable)
-	end
-	if n >= 1 and n <= 3 then		-- (SysEx: as the hooks leave it)
-		local o0, o1, o2 = data[0], n > 1 and data[1] or 0, n > 2 and data[2] or 0
-		if hook_lists["midi.in"] then
-			if run("midi.in", device, data, n, cable) then return end
-			repair("midi.in", data, n, o0, o1, o2)
-		end
-		local point = typed(device, data, n, cable)
-		if point == true then return end
-		if point then repair(point, data, n, o0, o1, o2) end
-	else
-		if hook_lists["midi.in"] and run("midi.in", device, data, n, cable) then return end
-		if n >= 1 and typed(device, data, n, cable) == true then return end
-	end
-	base(device, data, n, cable)
-	if hook_lists["midi.after"] then run("midi.after", device, data, n, cable) end
+  local status = n >= 1 and data[0] or 0
+  if status == SystemReset or (n >= 3 and rshift(status, 4) == ControlChange
+             and PanicCC[data[1]]) then
+    return panic(device, data, n, input)
+  end
+  if is_script_sysex(data, n) then
+    scripts_sysex = scripts_sysex or require("scripts").sysex
+    return scripts_sysex(device, data, n, cable)
+  end
+  if n >= 1 and n <= 3 then             -- (SysEx: as the hooks leave it)
+    local o0, o1, o2 = data[0], n > 1 and data[1] or 0, n > 2 and data[2] or 0
+    if hook_lists["midi.in"] then
+      if run("midi.in", device, data, n, cable) then return end
+      repair("midi.in", data, n, o0, o1, o2)
+    end
+    local point = typed(device, data, n, cable)
+    if point == true then return end
+    if point then repair(point, data, n, o0, o1, o2) end
+  else
+    if hook_lists["midi.in"] and run("midi.in", device, data, n, cable) then return end
+    if n >= 1 and typed(device, data, n, cable) == true then return end
+  end
+  base(device, data, n, cable)
+  if hook_lists["midi.after"] then run("midi.after", device, data, n, cable) end
 end
 
 -- midi.play(status, d1, d2, delay_ms): the built-in handling of a message,
@@ -838,69 +837,69 @@ end
 -- sched, for strums, micro-delays and humanising. Other messages act at once.
 local play_buf = ffi.new("uint8_t[3]")
 function M.play(status, d1, d2, delay_ms)
-	play_buf[0], play_buf[1], play_buf[2] = status, d1 or 0, d2 or 0
-	local n = length(status)
-	if delay_ms and delay_ms > 0 then
-		play_delay = floor(delay_ms * 1000 + 0.5)
-		local ok, err = pcall(base, "script", play_buf, n, 0)
-		play_delay = 0
-		if not ok then error(err, 0) end
-	else
-		base("script", play_buf, n, 0)
-	end
+  play_buf[0], play_buf[1], play_buf[2] = status, d1 or 0, d2 or 0
+  local n = length(status)
+  if delay_ms and delay_ms > 0 then
+    play_delay = floor(delay_ms * 1000 + 0.5)
+    local ok, err = pcall(base, "script", play_buf, n, 0)
+    play_delay = 0
+    if not ok then error(err, 0) end
+  else
+    base("script", play_buf, n, 0)
+  end
 end
 
 -- midi.play's messages by channel (1-16), as everywhere in Lua
 local function status(kind, ch, what)
-	if type(ch) ~= "number" or ch < 1 or ch > 16 or ch ~= math.floor(ch) then
-		error(("midi.%s: channel %s is not 1-16"):format(what, tostring(ch)), 3)
-	end
-	return kind + ch - 1
+  if type(ch) ~= "number" or ch < 1 or ch > 16 or ch ~= math.floor(ch) then
+    error(("midi.%s: channel %s is not 1-16"):format(what, tostring(ch)), 3)
+  end
+  return kind + ch - 1
 end
 function M.note_on(ch, note, velocity, delay_ms)
-	M.play(status(0x90, ch, "note_on"), note, velocity, delay_ms)
+  M.play(status(0x90, ch, "note_on"), note, velocity, delay_ms)
 end
 function M.note_off(ch, note, delay_ms)
-	M.play(status(0x80, ch, "note_off"), note, 0, delay_ms)
+  M.play(status(0x80, ch, "note_off"), note, 0, delay_ms)
 end
 function M.control(ch, cc, value)
-	M.play(status(0xB0, ch, "control"), cc, value)
+  M.play(status(0xB0, ch, "control"), cc, value)
 end
 
 -- debug.midi_dump: each message in the log (not the clock or active
 -- sensing), SysEx 16 bytes a line
 local function dump(data, n, cable)
-	if n == 1 and (data[0] == 0xF8 or data[0] == 0xFE) then return end
-	local hex = require("util").hex
-	if n <= 3 then
-		log("MIDI%d: %s", cable, hex(data, n))
-		return
-	end
-	log("MIDI%d: %d bytes", cable, n)
-	for i = 0, n - 1, 16 do
-		log("%04d: %s", i, hex(data, math.min(16, n - i), i))
-	end
+  if n == 1 and (data[0] == 0xF8 or data[0] == 0xFE) then return end
+  local hex = require("util").hex
+  if n <= 3 then
+    log("MIDI%d: %s", cable, hex(data, n))
+    return
+  end
+  log("MIDI%d: %d bytes", cable, n)
+  for i = 0, n - 1, 16 do
+    log("%04d: %s", i, hex(data, math.min(16, n - i), i))
+  end
 end
 
 local activity = display.activity
 local tempo_in = require("tempo").midi_in
 local function handle(event, data, n)
-	if settings.dump then dump(data, n, event.cable) end
-	if event.late ~= 0 then return end	-- Lua was busy: too late to play
-	local status = data[0]
-	if status >= 0xF8 then				-- clock, start, stop... (tempo.lua)
-		tempo_in(status, event.time)
-	elseif status == 0xF2 and n >= 3 then		-- song position
-		tempo_in(status, event.time, data[1], data[2])
-	end
-	local kind = rshift(status, 4)
-	if (kind == NoteOn or kind == NoteOff) and n >= 3 then
-		record(event.time)
-		activity("note")
-	elseif kind == ControlChange then
-		activity("cc")
-	end
-	message(events.device_name(event.device), data, n, event.cable)
+  if settings.dump then dump(data, n, event.cable) end
+  if event.late ~= 0 then return end    -- Lua was busy: too late to play
+  local status = data[0]
+  if status >= 0xF8 then                                -- clock, start, stop... (tempo.lua)
+    tempo_in(status, event.time)
+  elseif status == 0xF2 and n >= 3 then         -- song position
+    tempo_in(status, event.time, data[1], data[2])
+  end
+  local kind = rshift(status, 4)
+  if (kind == NoteOn or kind == NoteOff) and n >= 3 then
+    record(event.time)
+    activity("note")
+  elseif kind == ControlChange then
+    activity("cc")
+  end
+  message(events.device_name(event.device), data, n, event.cable)
 end
 
 -- midi.input(device, status, d1, d2) or midi.input(device, bytes): a
@@ -913,23 +912,23 @@ end
 -- does not change the one before
 local input_bufs, input_depth = {}, 0
 function M.input(device, status, d1, d2)
-	if type(status) == "string" then
-		local n = #status
-		local data = ffi.new("uint8_t[?]", n)
-		ffi.copy(data, status, n)
-		return message(device or "virtual", data, n, 0, true)
-	end
-	local n = length(status)
-	input_depth = input_depth + 1
-	local data = input_bufs[input_depth]
-	if not data then
-		data = ffi.new("uint8_t[3]")
-		input_bufs[input_depth] = data
-	end
-	data[0], data[1], data[2] = status, d1 or 0, d2 or 0
-	local ok, err = pcall(message, device or "virtual", data, n, 0, true)
-	input_depth = input_depth - 1
-	if not ok then error(err, 0) end
+  if type(status) == "string" then
+    local n = #status
+    local data = ffi.new("uint8_t[?]", n)
+    ffi.copy(data, status, n)
+    return message(device or "virtual", data, n, 0, true)
+  end
+  local n = length(status)
+  input_depth = input_depth + 1
+  local data = input_bufs[input_depth]
+  if not data then
+    data = ffi.new("uint8_t[3]")
+    input_bufs[input_depth] = data
+  end
+  data[0], data[1], data[2] = status, d1 or 0, d2 or 0
+  local ok, err = pcall(message, device or "virtual", data, n, 0, true)
+  input_depth = input_depth - 1
+  if not ok then error(err, 0) end
 end
 
 -- Raw input (the PC keyboard's key reports): a parser per device, made on
@@ -941,33 +940,33 @@ local parsers = {}
 -- the keys hook first, then pckeyboard.lua plays it (unless
 -- pckeyboard.Enabled is false). Tests and scripts may call it too.
 function M.keys(report, n, device)
-	if hook_lists.keys and run("keys", report, n, device) then return end
-	if not pckeyboard.Enabled then return end
-	local p = parsers[device]
-	if not p then
-		p = pckeyboard.new(function(msg, len)
-			N.md_midi_inject(device, msg, len, 0)
-		end)
-		parsers[device] = p
-	end
-	p(report, n)
+  if hook_lists.keys and run("keys", report, n, device) then return end
+  if not pckeyboard.Enabled then return end
+  local p = parsers[device]
+  if not p then
+    p = pckeyboard.new(function(msg, len)
+      native.md_midi_inject(device, msg, len, 0)
+    end)
+    parsers[device] = p
+  end
+  p(report, n)
 end
 
 local function raw(event, data, n)
-	if event.kind == EvKeys then M.keys(data, n, events.device_name(event.device)) end
+  if event.kind == EvKeys then M.keys(data, n, events.device_name(event.device)) end
 end
 
 -- Every device's messages and raw input come here
 function M.start(cfg)
-	events.on("midi", handle)
-	events.on("raw", raw)
-	M.configure(cfg)
+  events.on("midi", handle)
+  events.on("raw", raw)
+  M.configure(cfg)
 end
 
 -- The settings this module applies at once when they change (config.set)
 local on_change = require("config").on_change
 on_change({ "midi.thru", "midi.thru_ignore_clock", "midi.thru_ignore_active_sensing",
-	    "midi.program_change", "midi.program_out", "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led" }, M.configure)
-on_change("midi.cc", M.configure)	-- the TGs' CCs (ui.lua: the MIDI buttons)
+      "midi.program_change", "midi.program_out", "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led" }, M.configure)
+on_change("midi.cc", M.configure)       -- the TGs' CCs (ui.lua: the MIDI buttons)
 
 return M

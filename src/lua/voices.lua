@@ -41,23 +41,23 @@ local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 
 local M = {}
 
-M.MaxBank = 16384		-- the highest bank number (14 bits of bank select, from 1)
+M.MaxBank = 16384               -- the highest bank number (14 bits of bank select, from 1)
 M.PerBank = 32
 M.PackedSize = 128
-M.VoiceSize = 156		-- unpacked
+M.VoiceSize = 156               -- unpacked
 -- Where things are in an unpacked voice (the DX7's VCED order): 6
 -- operators of OpSize bytes, OP6 first (op k of 1..6 at (6 - k) * OpSize),
 -- then the voice's own parameters from Common (the pitch EG, the
 -- algorithm, ...), the name, and the operators on (bit 0: OP1)
 M.OpSize = 21
-M.Common = 126			-- the pitch EG rates and levels: 8 bytes
+M.Common = 126                  -- the pitch EG rates and levels: 8 bytes
 M.Algorithm = 134
 M.Feedback = 135
 M.NameOffset, M.NameSize = 145, 10
 M.OpsOn = 155
-M.BankSize = 4096		-- voice data of a bank
-M.FileSize = 4104		-- with header and footer
-M.MaxFileSize = 65536		-- the most read of a file (to find the bank in)
+M.BankSize = 4096               -- voice data of a bank
+M.FileSize = 4104               -- with header and footer
+M.MaxFileSize = 65536           -- the most read of a file (to find the bank in)
 M.MaxSubDirs = 3
 M.Dir = "SD:/sysex/voice"
 M.SidecarSuffix = ".ops.lua"
@@ -66,26 +66,26 @@ M.DefaultVoiceName = "INIT VOICE"
 
 -- The voice used for banks and voices that do not exist (unpacked)
 M.InitVoice = string.char(
-	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	-- OP6
-	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	-- OP5
-	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	-- OP4
-	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	-- OP3
-	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,	-- OP2
-	99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 99, 00, 01, 00, 07,	-- OP1
-	99, 99, 99, 99, 50, 50, 50, 50,		-- pitch EG rates and levels
-	00, 00, 01,				-- algorithm, feedback, osc sync
-	35, 00, 00, 00, 01, 00,			-- LFO speed, delay, PMD, AMD, sync, wave
-	03, 24,					-- pitch mod sensitivity, transpose
-	73, 78, 73, 84, 32, 86, 79, 73, 67, 69)	-- "INIT VOICE"
+  99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,   -- OP6
+  99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,   -- OP5
+  99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,   -- OP4
+  99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,   -- OP3
+  99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 00, 07,   -- OP2
+  99, 99, 99, 99, 99, 99, 99, 00, 00, 00, 00, 00, 00, 00, 00, 00, 99, 00, 01, 00, 07,   -- OP1
+  99, 99, 99, 99, 50, 50, 50, 50,               -- pitch EG rates and levels
+  00, 00, 01,                           -- algorithm, feedback, osc sync
+  35, 00, 00, 00, 01, 00,                       -- LFO speed, delay, PMD, AMD, sync, wave
+  03, 24,                                       -- pitch mod sensitivity, transpose
+  73, 78, 73, 84, 32, 86, 79, 73, 67, 69)       -- "INIT VOICE"
 
 -- The largest value of each unpacked byte (0..155): the engine's, which it
 -- holds every byte loaded or written to (CMiniDexed::VoiceByteMax)
 local maxes = {}
 do
-	local N = require "native"
-	for i = 0, M.VoiceSize - 1 do maxes[i] = N.md_voice_byte_max(i) end
+  local native = require "native"
+  for i = 0, M.VoiceSize - 1 do maxes[i] = native.md_voice_byte_max(i) end
 end
-M.Max = maxes			-- [i] = the largest value of unpacked byte i
+M.Max = maxes                   -- [i] = the largest value of unpacked byte i
 
 -- The voice's parameters, one row each, for patch.lua's tables, the menus,
 -- the targets ("tg1.voice.algorithm", "tg1.op3.level": targets.lua) and
@@ -100,53 +100,53 @@ M.Max = maxes			-- [i] = the largest value of unpacked byte i
 --           operator's bit
 --   format  how the menus show it (menus.Format); nil: a number
 --   random  the menus' Randomize: { lo, hi }, a value, or fn(random)
-M.OpEnable = M.OpSize		-- (past an operator's bytes)
+M.OpEnable = M.OpSize           -- (past an operator's bytes)
 M.OpFields = {
-	{ "rate1", 0, "EG Rate 1", kind = "eg", random = { 20, 99 } },
-	{ "rate2", 1, "EG Rate 2", kind = "eg", random = { 20, 99 } },
-	{ "rate3", 2, "EG Rate 3", kind = "eg", random = { 20, 99 } },
-	{ "rate4", 3, "EG Rate 4", kind = "eg", random = { 20, 99 } },
-	{ "level1", 4, "EG Level 1", kind = "eg", random = { 40, 99 } },
-	{ "level2", 5, "EG Level 2", kind = "eg", random = { 40, 99 } },
-	{ "level3", 6, "EG Level 3", kind = "eg", random = { 40, 99 } },
-	{ "level4", 7, "EG Level 4", kind = "eg", random = 0 },
-	{ "breakpoint", 8, "Break Point", format = "breakpoint", random = { 0, 99 } },
-	{ "left_depth", 9, "L Key Depth", random = { 0, 40 } },
-	{ "right_depth", 10, "R Key Depth", random = { 0, 40 } },
-	{ "left_curve", 11, "L Key Scale", kind = "curve", format = "curve", random = { 0, 3 } },
-	{ "right_curve", 12, "R Key Scale", kind = "curve", format = "curve", random = { 0, 3 } },
-	{ "rate_scaling", 13, "Rate Scaling", random = { 0, 4 } },
-	{ "amp_mod_sens", 14, "A Mod Sens.", random = { 0, 1 } },
-	{ "velocity_sens", 15, "K Vel. Sens.", random = { 0, 5 } },
-	{ "level", 16, "Output Level", random = { 60, 99 } },
-	{ "mode", 17, "Osc Mode", kind = "mode", format = "osc_mode",
-	  random = function(r) return r(1, 10) == 1 and 1 or 0 end },		-- mostly ratio
-	{ "coarse", 18, "Freq Coarse", format = "op_coarse", random = { 0, 8 } },
-	{ "fine", 19, "Freq Fine", format = "op_fine",
-	  random = function(r) return r(1, 4) == 1 and r(0, 99) or 0 end },
-	{ "detune", 20, "Osc Detune", kind = "detune", format = "detune", random = { 4, 10 } },
-	{ "on", M.OpEnable, "Enable", kind = "on", format = "on_off", random = 1 },
+  { "rate1", 0, "EG Rate 1", kind = "eg", random = { 20, 99 } },
+  { "rate2", 1, "EG Rate 2", kind = "eg", random = { 20, 99 } },
+  { "rate3", 2, "EG Rate 3", kind = "eg", random = { 20, 99 } },
+  { "rate4", 3, "EG Rate 4", kind = "eg", random = { 20, 99 } },
+  { "level1", 4, "EG Level 1", kind = "eg", random = { 40, 99 } },
+  { "level2", 5, "EG Level 2", kind = "eg", random = { 40, 99 } },
+  { "level3", 6, "EG Level 3", kind = "eg", random = { 40, 99 } },
+  { "level4", 7, "EG Level 4", kind = "eg", random = 0 },
+  { "breakpoint", 8, "Break Point", format = "breakpoint", random = { 0, 99 } },
+  { "left_depth", 9, "L Key Depth", random = { 0, 40 } },
+  { "right_depth", 10, "R Key Depth", random = { 0, 40 } },
+  { "left_curve", 11, "L Key Scale", kind = "curve", format = "curve", random = { 0, 3 } },
+  { "right_curve", 12, "R Key Scale", kind = "curve", format = "curve", random = { 0, 3 } },
+  { "rate_scaling", 13, "Rate Scaling", random = { 0, 4 } },
+  { "amp_mod_sens", 14, "A Mod Sens.", random = { 0, 1 } },
+  { "velocity_sens", 15, "K Vel. Sens.", random = { 0, 5 } },
+  { "level", 16, "Output Level", random = { 60, 99 } },
+  { "mode", 17, "Osc Mode", kind = "mode", format = "osc_mode",
+    random = function(r) return r(1, 10) == 1 and 1 or 0 end },         -- mostly ratio
+  { "coarse", 18, "Freq Coarse", format = "op_coarse", random = { 0, 8 } },
+  { "fine", 19, "Freq Fine", format = "op_fine",
+    random = function(r) return r(1, 4) == 1 and r(0, 99) or 0 end },
+  { "detune", 20, "Osc Detune", kind = "detune", format = "detune", random = { 4, 10 } },
+  { "on", M.OpEnable, "Enable", kind = "on", format = "on_off", random = 1 },
 }
 M.VoiceFields = {
-	{ "pitch_eg.rate1", 126, "P EG Rate 1", kind = "eg", random = 99 },	-- (the pitch EG flat)
-	{ "pitch_eg.rate2", 127, "P EG Rate 2", kind = "eg", random = 99 },
-	{ "pitch_eg.rate3", 128, "P EG Rate 3", kind = "eg", random = 99 },
-	{ "pitch_eg.rate4", 129, "P EG Rate 4", kind = "eg", random = 99 },
-	{ "pitch_eg.level1", 130, "P EG Level 1", kind = "eg", random = 50 },
-	{ "pitch_eg.level2", 131, "P EG Level 2", kind = "eg", random = 50 },
-	{ "pitch_eg.level3", 132, "P EG Level 3", kind = "eg", random = 50 },
-	{ "pitch_eg.level4", 133, "P EG Level 4", kind = "eg", random = 50 },
-	{ "algorithm", M.Algorithm, "Algorithm", kind = "plus1", format = "algorithm" },
-	{ "feedback", M.Feedback, "Feedback" },
-	{ "osc_sync", 136, "Osc Key Sync", kind = "bool", format = "on_off", random = 1 },
-	{ "lfo.speed", 137, "LFO Speed", random = { 10, 50 } },
-	{ "lfo.delay", 138, "LFO Delay", random = { 0, 40 } },
-	{ "lfo.pitch_depth", 139, "LFO PMD", random = { 0, 10 } },
-	{ "lfo.amp_depth", 140, "LFO AMD", random = { 0, 10 } },
-	{ "lfo.sync", 141, "LFO Sync", kind = "bool", format = "on_off", random = 0 },
-	{ "lfo.wave", 142, "LFO Wave", kind = "wave", format = "lfo_wave", random = { 0, 5 } },
-	{ "pitch_mod_sens", 143, "P Mod Sens.", random = { 0, 3 } },
-	{ "transpose", 144, "Transpose", kind = "transpose", format = "transpose", random = 24 },
+  { "pitch_eg.rate1", 126, "P EG Rate 1", kind = "eg", random = 99 },   -- (the pitch EG flat)
+  { "pitch_eg.rate2", 127, "P EG Rate 2", kind = "eg", random = 99 },
+  { "pitch_eg.rate3", 128, "P EG Rate 3", kind = "eg", random = 99 },
+  { "pitch_eg.rate4", 129, "P EG Rate 4", kind = "eg", random = 99 },
+  { "pitch_eg.level1", 130, "P EG Level 1", kind = "eg", random = 50 },
+  { "pitch_eg.level2", 131, "P EG Level 2", kind = "eg", random = 50 },
+  { "pitch_eg.level3", 132, "P EG Level 3", kind = "eg", random = 50 },
+  { "pitch_eg.level4", 133, "P EG Level 4", kind = "eg", random = 50 },
+  { "algorithm", M.Algorithm, "Algorithm", kind = "plus1", format = "algorithm" },
+  { "feedback", M.Feedback, "Feedback" },
+  { "osc_sync", 136, "Osc Key Sync", kind = "bool", format = "on_off", random = 1 },
+  { "lfo.speed", 137, "LFO Speed", random = { 10, 50 } },
+  { "lfo.delay", 138, "LFO Delay", random = { 0, 40 } },
+  { "lfo.pitch_depth", 139, "LFO PMD", random = { 0, 10 } },
+  { "lfo.amp_depth", 140, "LFO AMD", random = { 0, 10 } },
+  { "lfo.sync", 141, "LFO Sync", kind = "bool", format = "on_off", random = 0 },
+  { "lfo.wave", 142, "LFO Wave", kind = "wave", format = "lfo_wave", random = { 0, 5 } },
+  { "pitch_mod_sens", 143, "P Mod Sens.", random = { 0, 3 } },
+  { "transpose", 144, "Transpose", kind = "transpose", format = "transpose", random = 24 },
 }
 -- An operator's extension (notes/waves.md §5): ExtSize bytes per
 -- operator past the DX7's voice, kept by the engine (md_op_ext), OP1
@@ -155,28 +155,28 @@ M.VoiceFields = {
 -- ExtSize bytes, and ext = true; patch.lua's tables name them as name
 -- says ("tx81z.coarse": the operator's tx81z = { coarse = }).
 M.ExtSize = 9
-M.ExtVersion = 1		-- the format (SysEx and files say which)
+M.ExtVersion = 1                -- the format (SysEx and files say which)
 M.ExtFields = {
-	{ "wave", 0, "Wave", format = "op_wave" },
-	{ "p1", 1, "Wave P1" },			-- the wave's parameters (waves.lua: they
-	{ "p2", 2, "Wave P2" },			-- have names, as voice tables give them)
-	{ "amount_velocity", 3, "Amt Vel Sens" },
-	{ "tx81z.mode", 4, "Freq System", format = "freq_system" },
-	{ "tx81z.coarse", 5, "TX Coarse", format = "tx81z_freq" },
-	{ "tx81z.fine", 6, "TX Fine", format = "tx81z_freq" },
-	{ "tx81z.range", 7, "TX Range", format = "tx81z_range" },
-	{ "eg_shift", 8, "EG Shift", format = "eg_shift" },
+  { "wave", 0, "Wave", format = "op_wave" },
+  { "p1", 1, "Wave P1" },                       -- the wave's parameters (waves.lua: they
+  { "p2", 2, "Wave P2" },                       -- have names, as voice tables give them)
+  { "amount_velocity", 3, "Amt Vel Sens" },
+  { "tx81z.mode", 4, "Freq System", format = "freq_system" },
+  { "tx81z.coarse", 5, "TX Coarse", format = "tx81z_freq" },
+  { "tx81z.fine", 6, "TX Fine", format = "tx81z_freq" },
+  { "tx81z.range", 7, "TX Range", format = "tx81z_range" },
+  { "eg_shift", 8, "EG Shift", format = "eg_shift" },
 }
 -- The extension's fields by offset
 M.ExtWave, M.ExtP1, M.ExtP2, M.ExtAmountVelocity = 0, 1, 2, 3
 M.ExtFreqSystem, M.ExtCoarse, M.ExtFine, M.ExtRange, M.ExtEgShift = 4, 5, 6, 7, 8
 local ext_maxes = {}
 do
-	local N = require "native"
-	for _, f in ipairs(M.ExtFields) do
-		f.ext = true
-		ext_maxes[f[2]] = N.md_op_ext_max(f[2])
-	end
+  local native = require "native"
+  for _, f in ipairs(M.ExtFields) do
+    f.ext = true
+    ext_maxes[f[2]] = native.md_op_ext_max(f[2])
+  end
 end
 
 -- The rows by name, and the voice's by offset: M.OpField[name] (an
@@ -190,22 +190,22 @@ for _, f in ipairs(M.VoiceFields) do M.VoiceField[f[1]] = f; M.FieldAt[f[2]] = f
 -- default: all of the string) from index first (from 0, default 0): the
 -- two's complement of the sum, 7 bits
 function M.checksum(data, first, n)
-	first, n = first or 0, n or #data
-	if type(data) == "string" then data = ffi.cast("const uint8_t *", data) end
-	local sum = 0
-	for i = first, first + n - 1 do sum = sum - data[i] end
-	return band(sum, 0x7F)
+  first, n = first or 0, n or #data
+  if type(data) == "string" then data = ffi.cast("const uint8_t *", data) end
+  local sum = 0
+  for i = first, first + n - 1 do sum = sum - data[i] end
+  return band(sum, 0x7F)
 end
 local checksum = M.checksum
 
 -- A field's largest value (the operator mask's bit: 1)
 function M.field_max(f)
-	if f.kind == "on" then return 1 end
-	if f.ext then
-		if f[2] == M.ExtWave then return require("waves").max_id() end
-		return ext_maxes[f[2]]
-	end
-	return maxes[f[2]]		-- (an operator's: OP6's byte, as every operator's)
+  if f.kind == "on" then return 1 end
+  if f.ext then
+    if f[2] == M.ExtWave then return require("waves").max_id() end
+    return ext_maxes[f[2]]
+  end
+  return maxes[f[2]]            -- (an operator's: OP6's byte, as every operator's)
 end
 
 local voice_buffer = ffi.new("uint8_t[156]")
@@ -216,115 +216,115 @@ local voice_buffer = ffi.new("uint8_t[156]")
 -- then each value is limited to its maximum.
 -- See https://github.com/bwhitman/learnfm/blob/master/dx7db.py
 function M.unpack(packed, offset, out)
-	out = out or ffi.new("uint8_t[156]")
-	local p = ffi.cast("const uint8_t *", packed) + (offset or 0)
-	local o = out
-	for op = 0, 5 do
-		local i, j = op * 21, op * 17
-		for k = 0, 10 do o[i + k] = p[j + k] end
-		local curves = p[j + 11]
-		o[i + 11] = band(curves, 3)
-		o[i + 12] = band(rshift(curves, 2), 3)
-		local detune_rs = p[j + 12]
-		o[i + 13] = band(detune_rs, 7)
-		o[i + 20] = rshift(detune_rs, 3)
-		local kvs_ams = p[j + 13]
-		o[i + 14] = band(kvs_ams, 3)
-		o[i + 15] = band(rshift(kvs_ams, 2), 7)
-		o[i + 16] = p[j + 14]
-		local coarse_mode = p[j + 15]
-		o[i + 17] = band(coarse_mode, 1)
-		o[i + 18] = band(rshift(coarse_mode, 1), 31)
-		o[i + 19] = p[j + 16]
-	end
-	for k = 0, 7 do o[126 + k] = p[102 + k] end
-	o[M.Algorithm] = band(p[110], 31)
-	o[135] = band(p[111], 7)
-	o[136] = band(rshift(p[111], 3), 1)
-	for k = 0, 3 do o[137 + k] = p[112 + k] end
-	local lfo = p[116]
-	o[141] = band(lfo, 1)
-	o[142] = band(rshift(lfo, 1), 7)
-	o[143] = rshift(lfo, 4)
-	for k = 0, 10 do o[144 + k] = p[117 + k] end
-	o[155] = 0x3f
-	for k = 0, 155 do
-		if o[k] > maxes[k] then o[k] = maxes[k] end
-	end
-	return out
+  out = out or ffi.new("uint8_t[156]")
+  local p = ffi.cast("const uint8_t *", packed) + (offset or 0)
+  local o = out
+  for op = 0, 5 do
+    local i, j = op * 21, op * 17
+    for k = 0, 10 do o[i + k] = p[j + k] end
+    local curves = p[j + 11]
+    o[i + 11] = band(curves, 3)
+    o[i + 12] = band(rshift(curves, 2), 3)
+    local detune_rs = p[j + 12]
+    o[i + 13] = band(detune_rs, 7)
+    o[i + 20] = rshift(detune_rs, 3)
+    local kvs_ams = p[j + 13]
+    o[i + 14] = band(kvs_ams, 3)
+    o[i + 15] = band(rshift(kvs_ams, 2), 7)
+    o[i + 16] = p[j + 14]
+    local coarse_mode = p[j + 15]
+    o[i + 17] = band(coarse_mode, 1)
+    o[i + 18] = band(rshift(coarse_mode, 1), 31)
+    o[i + 19] = p[j + 16]
+  end
+  for k = 0, 7 do o[126 + k] = p[102 + k] end
+  o[M.Algorithm] = band(p[110], 31)
+  o[135] = band(p[111], 7)
+  o[136] = band(rshift(p[111], 3), 1)
+  for k = 0, 3 do o[137 + k] = p[112 + k] end
+  local lfo = p[116]
+  o[141] = band(lfo, 1)
+  o[142] = band(rshift(lfo, 1), 7)
+  o[143] = rshift(lfo, 4)
+  for k = 0, 10 do o[144 + k] = p[117 + k] end
+  o[155] = 0x3f
+  for k = 0, 155 do
+    if o[k] > maxes[k] then o[k] = maxes[k] end
+  end
+  return out
 end
 
 -- Packs the unpacked voice (uint8_t[156]) into 128 bytes (a string): the
 -- inverse of M.unpack (the operators-on byte is not packed)
 function M.pack(v)
-	local p = {}
-	for op = 0, 5 do
-		local i, j = op * 21, op * 17
-		for k = 0, 10 do p[j + k] = v[i + k] end
-		p[j + 11] = bor(band(v[i + 11], 3), lshift(band(v[i + 12], 3), 2))
-		p[j + 12] = bor(band(v[i + 13], 7), lshift(band(v[i + 20], 15), 3))
-		p[j + 13] = bor(band(v[i + 14], 3), lshift(band(v[i + 15], 7), 2))
-		p[j + 14] = v[i + 16]
-		p[j + 15] = bor(band(v[i + 17], 1), lshift(band(v[i + 18], 31), 1))
-		p[j + 16] = v[i + 19]
-	end
-	for k = 0, 8 do p[102 + k] = v[126 + k] end
-	p[111] = bor(band(v[135], 7), lshift(band(v[136], 1), 3))
-	for k = 0, 3 do p[112 + k] = v[137 + k] end
-	p[116] = bor(band(v[141], 1), lshift(band(v[142], 7), 1), lshift(band(v[143], 7), 4))
-	for k = 0, 10 do p[117 + k] = v[144 + k] end
-	local bytes = {}
-	for k = 0, M.PackedSize - 1 do bytes[k + 1] = string.char(band(p[k], 0x7F)) end
-	return table.concat(bytes)
+  local p = {}
+  for op = 0, 5 do
+    local i, j = op * 21, op * 17
+    for k = 0, 10 do p[j + k] = v[i + k] end
+    p[j + 11] = bor(band(v[i + 11], 3), lshift(band(v[i + 12], 3), 2))
+    p[j + 12] = bor(band(v[i + 13], 7), lshift(band(v[i + 20], 15), 3))
+    p[j + 13] = bor(band(v[i + 14], 3), lshift(band(v[i + 15], 7), 2))
+    p[j + 14] = v[i + 16]
+    p[j + 15] = bor(band(v[i + 17], 1), lshift(band(v[i + 18], 31), 1))
+    p[j + 16] = v[i + 19]
+  end
+  for k = 0, 8 do p[102 + k] = v[126 + k] end
+  p[111] = bor(band(v[135], 7), lshift(band(v[136], 1), 3))
+  for k = 0, 3 do p[112 + k] = v[137 + k] end
+  p[116] = bor(band(v[141], 1), lshift(band(v[142], 7), 1), lshift(band(v[143], 7), 4))
+  for k = 0, 10 do p[117 + k] = v[144 + k] end
+  local bytes = {}
+  for k = 0, M.PackedSize - 1 do bytes[k + 1] = string.char(band(p[k], 0x7F)) end
+  return table.concat(bytes)
 end
 
 -- The bank number at the start of a file name, as sscanf "%u" reads it
 -- (spaces and a sign before the digits are allowed)
 local function scan_number(name)
-	local sign, digits = name:match("^%s*([+-]?)(%d+)")
-	if not digits then return nil end
-	local n = tonumber(digits)
-	if sign == "-" then n = -n end
-	return n
+  local sign, digits = name:match("^%s*([+-]?)(%d+)")
+  if not digits then return nil end
+  local n = tonumber(digits)
+  if sign == "-" then n = -n end
+  return n
 end
 
 -- The voice data of the first bank bulk dump in data (a string): the
 -- 4096 bytes and the checksum byte, or nil. A dump starts at the file's
 -- start or after another message's F7.
 local function find_bank(data)
-	local at = 1
-	while at + M.FileSize - 1 <= #data do
-		local b1, b2, b3, b4, b5, b6 = data:byte(at, at + 5)
-		if b1 == 0xF0 and b2 == 0x43 and b3 < 0x10 and b4 == 0x09 and b5 == 0x20
-		   and b6 == 0x00 and data:byte(at + M.FileSize - 1) == 0xF7 then
-			return data:sub(at + 6, at + 5 + M.BankSize), data:byte(at + M.FileSize - 2)
-		end
-		if b1 ~= 0xF0 then return nil end
-		local stop = data:find("\247", at + 1, true)	-- this message's F7
-		if not stop then return nil end
-		at = stop + 1
-	end
-	return nil
+  local at = 1
+  while at + M.FileSize - 1 <= #data do
+    local b1, b2, b3, b4, b5, b6 = data:byte(at, at + 5)
+    if b1 == 0xF0 and b2 == 0x43 and b3 < 0x10 and b4 == 0x09 and b5 == 0x20
+       and b6 == 0x00 and data:byte(at + M.FileSize - 1) == 0xF7 then
+      return data:sub(at + 6, at + 5 + M.BankSize), data:byte(at + M.FileSize - 2)
+    end
+    if b1 ~= 0xF0 then return nil end
+    local stop = data:find("\247", at + 1, true)        -- this message's F7
+    if not stop then return nil end
+    at = stop + 1
+  end
+  return nil
 end
 
 -- Loads one bank file; returns its voice data (4096 bytes), or nil. warn:
 -- for a wrong checksum.
 local function read_bank(path, headerless, warn)
-	local f = io.open(path, "rb")
-	if not f then return nil end
-	local data = f:read(M.MaxFileSize) or ""
-	f:close()
-	local voices, sum = find_bank(data)
-	if voices then
-		if checksum(voices) ~= sum then
-			warn("%s: checksum error (loaded all the same)", path)
-		end
-		return voices
-	end
-	if headerless and #data == M.BankSize then
-		return data
-	end
-	return nil
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  local data = f:read(M.MaxFileSize) or ""
+  f:close()
+  local voices, sum = find_bank(data)
+  if voices then
+    if checksum(voices) ~= sum then
+      warn("%s: checksum error (loaded all the same)", path)
+    end
+    return voices
+  end
+  if headerless and #data == M.BankSize then
+    return data
+  end
+  return nil
 end
 M.find_bank = find_bank
 
@@ -341,263 +341,263 @@ M.find_bank = find_bank
 -- not to hold a bank when it is read is logged then and left out from
 -- then on.
 function M.load(dir, headerless)
-	dir = dir or M.Dir
-	local banks = { data = {}, file = {}, dir = {}, highest = 0, count = 0, log = {} }
-	local listed = false
-	local function warn(fmt, ...)
-		local line = fmt:format(...)
-		banks.log[#banks.log + 1] = line
-		if listed then print(line) end	-- a bank read after the boot's log
-	end
-	banks.warn = warn			-- (a sidecar's, read later)
-	local function holds_bank(size)
-		return size >= M.FileSize or (headerless and size == M.BankSize)
-	end
+  dir = dir or M.Dir
+  local banks = { data = {}, file = {}, dir = {}, highest = 0, count = 0, log = {} }
+  local listed = false
+  local function warn(fmt, ...)
+    local line = fmt:format(...)
+    banks.log[#banks.log + 1] = line
+    if listed then print(line) end      -- a bank read after the boot's log
+  end
+  banks.warn = warn                     -- (a sidecar's, read later)
+  local function holds_bank(size)
+    return size >= M.FileSize or (headerless and size == M.BankSize)
+  end
 
-	local sidecars = {}		-- { path, name, bank }
-	local function load_entry(path, name, attrs, depth)
-		if band(attrs.attrib, 6) ~= 0 then return end	-- hidden, system
-		local suffix = #M.SidecarSuffix
-		if attrs.mode == "file" and #name > suffix and name:sub(-suffix):lower() == M.SidecarSuffix then
-			sidecars[#sidecars + 1] = { path, name, scan_number(name) }
-			return
-		end
-		local bank = #name >= 5 and name:sub(-4):lower() == ".syx" and scan_number(name)
-		if not bank then
-			if attrs.mode == "directory" then
-				if depth >= M.MaxSubDirs then
-					warn("Too many nested subdirectories: %s", name)
-					return
-				end
-				for entry, a in lfs.entries(path .. "/" .. name) do
-					load_entry(path .. "/" .. name, entry, a, depth + 1)
-				end
-			else
-				warn("%s: Invalid filename format", name)
-			end
-			return
-		end
+  local sidecars = {}           -- { path, name, bank }
+  local function load_entry(path, name, attrs, depth)
+    if band(attrs.attrib, 6) ~= 0 then return end       -- hidden, system
+    local suffix = #M.SidecarSuffix
+    if attrs.mode == "file" and #name > suffix and name:sub(-suffix):lower() == M.SidecarSuffix then
+      sidecars[#sidecars + 1] = { path, name, scan_number(name) }
+      return
+    end
+    local bank = #name >= 5 and name:sub(-4):lower() == ".syx" and scan_number(name)
+    if not bank then
+      if attrs.mode == "directory" then
+        if depth >= M.MaxSubDirs then
+          warn("Too many nested subdirectories: %s", name)
+          return
+        end
+        for entry, a in lfs.entries(path .. "/" .. name) do
+          load_entry(path .. "/" .. name, entry, a, depth + 1)
+        end
+      else
+        warn("%s: Invalid filename format", name)
+      end
+      return
+    end
 
-		if bank < 1 or bank > M.MaxBank then
-			warn("Bank #%d is not supported", bank)
-			return
-		end
-		if banks.data[bank] then
-			warn("Bank #%d already loaded", bank)
-			return
-		end
+    if bank < 1 or bank > M.MaxBank then
+      warn("Bank #%d is not supported", bank)
+      return
+    end
+    if banks.data[bank] then
+      warn("Bank #%d already loaded", bank)
+      return
+    end
 
-		if attrs.mode == "file" and holds_bank(attrs.size) then
-			banks.file[bank] = name
-			banks.dir[bank] = path
-			if bank > banks.highest then banks.highest = bank end
-			banks.count = banks.count + 1
-		elseif attrs.mode == "file" then
-			warn("%s/%s: Invalid size or format", path, name)
-		end
-	end
+    if attrs.mode == "file" and holds_bank(attrs.size) then
+      banks.file[bank] = name
+      banks.dir[bank] = path
+      if bank > banks.highest then banks.highest = bank end
+      banks.count = banks.count + 1
+    elseif attrs.mode == "file" then
+      warn("%s/%s: Invalid size or format", path, name)
+    end
+  end
 
-	-- A bank is read when first asked for; one that is not a bank is
-	-- taken out of the list
-	setmetatable(banks.data, { __index = function(data, index)
-		local name = banks.file[index]
-		if not name then return nil end
-		local path = banks.dir[index] .. "/" .. name
-		local voices = read_bank(path, headerless, warn)
-		if voices then
-			rawset(data, index, voices)
-			return voices
-		end
-		warn("%s: Invalid size or format", path)
-		banks.file[index], banks.dir[index] = nil, nil
-		banks.count = banks.count - 1
-		if index == banks.highest then
-			banks.highest = 0
-			for i in pairs(banks.file) do
-				if i > banks.highest then banks.highest = i end
-			end
-		end
-		return nil
-	end })
+  -- A bank is read when first asked for; one that is not a bank is
+  -- taken out of the list
+  setmetatable(banks.data, { __index = function(data, index)
+    local name = banks.file[index]
+    if not name then return nil end
+    local path = banks.dir[index] .. "/" .. name
+    local voices = read_bank(path, headerless, warn)
+    if voices then
+      rawset(data, index, voices)
+      return voices
+    end
+    warn("%s: Invalid size or format", path)
+    banks.file[index], banks.dir[index] = nil, nil
+    banks.count = banks.count - 1
+    if index == banks.highest then
+      banks.highest = 0
+      for i in pairs(banks.file) do
+        if i > banks.highest then banks.highest = i end
+      end
+    end
+    return nil
+  end })
 
-	if lfs.attributes(dir, "mode") ~= "directory" then
-		warn("Directory %s not found", dir)
-		return banks
-	end
-	for name, attrs in lfs.entries(dir) do
-		load_entry(dir, name, attrs, 0)
-	end
-	-- each sidecar beside its bank, by the same name
-	banks.sidecar, banks.ops = {}, {}
-	for _, s in ipairs(sidecars) do
-		local path, name, bank = s[1], s[2], s[3]
-		local file = bank and banks.file[bank]
-		if file and banks.dir[bank] == path
-		   and file:sub(1, -5):lower() == name:sub(1, -#M.SidecarSuffix - 1):lower() then
-			banks.sidecar[bank] = name
-		else
-			warn("%s/%s: no bank of that name beside it (ignored)", path, name)
-		end
-	end
-	listed = true
-	return banks
+  if lfs.attributes(dir, "mode") ~= "directory" then
+    warn("Directory %s not found", dir)
+    return banks
+  end
+  for name, attrs in lfs.entries(dir) do
+    load_entry(dir, name, attrs, 0)
+  end
+  -- each sidecar beside its bank, by the same name
+  banks.sidecar, banks.ops = {}, {}
+  for _, s in ipairs(sidecars) do
+    local path, name, bank = s[1], s[2], s[3]
+    local file = bank and banks.file[bank]
+    if file and banks.dir[bank] == path
+       and file:sub(1, -5):lower() == name:sub(1, -#M.SidecarSuffix - 1):lower() then
+      banks.sidecar[bank] = name
+    else
+      warn("%s/%s: no bank of that name beside it (ignored)", path, name)
+    end
+  end
+  listed = true
+  return banks
 end
 
 -- The sidecar's path of a bank's file
 local function sidecar_path(dir, file)
-	return dir .. "/" .. file:sub(1, -5) .. M.SidecarSuffix
+  return dir .. "/" .. file:sub(1, -5) .. M.SidecarSuffix
 end
 
 -- A bank's sidecar, read when first asked for: { [voice] = ops }, {} if
 -- it has none. A voice's entry that is not valid is logged and left out.
 local function bank_ops(banks, bank)
-	banks.ops = banks.ops or {}
-	local ops = banks.ops[bank]
-	if ops then return ops end
-	ops = {}
-	banks.ops[bank] = ops
-	local name = banks.sidecar and banks.sidecar[bank]
-	if not name then return ops end
-	local path = banks.dir[bank] .. "/" .. name
-	local warn = banks.warn
-	local f = io.open(path, "rb")
-	if not f then warn("%s: cannot be read", path) return ops end
-	local source = f:read(M.MaxFileSize) or ""
-	f:close()
-	local t, err = require("datafile").run(source, path, {})
-	if not t then warn("%s: %s", path, err) return ops end
-	local patch = require "patch"
-	for v, o in pairs(t) do
-		if type(v) ~= "number" or v < 1 or v > M.PerBank or v ~= math.floor(v) then
-			warn("%s: [%s]: not a voice (1-%d)", path, tostring(v), M.PerBank)
-		else
-			local ext, why = patch.ops_to_ext(o)
-			if ext then ops[v] = o else warn("%s: voice %d: %s", path, v, why) end
-		end
-	end
-	return ops
+  banks.ops = banks.ops or {}
+  local ops = banks.ops[bank]
+  if ops then return ops end
+  ops = {}
+  banks.ops[bank] = ops
+  local name = banks.sidecar and banks.sidecar[bank]
+  if not name then return ops end
+  local path = banks.dir[bank] .. "/" .. name
+  local warn = banks.warn
+  local f = io.open(path, "rb")
+  if not f then warn("%s: cannot be read", path) return ops end
+  local source = f:read(M.MaxFileSize) or ""
+  f:close()
+  local t, err = require("datafile").run(source, path, {})
+  if not t then warn("%s: %s", path, err) return ops end
+  local patch = require "patch"
+  for v, o in pairs(t) do
+    if type(v) ~= "number" or v < 1 or v > M.PerBank or v ~= math.floor(v) then
+      warn("%s: [%s]: not a voice (1-%d)", path, tostring(v), M.PerBank)
+    else
+      local ext, why = patch.ops_to_ext(o)
+      if ext then ops[v] = o else warn("%s: voice %d: %s", path, v, why) end
+    end
+  end
+  return ops
 end
 
 -- A voice's operators' extension from its bank's sidecar (6 * M.ExtSize
 -- bytes, OP1 first, into out or a new buffer), or nil if it has none
 function M.get_ext(banks, bank, voice, out)
-	if not banks.file[bank] then return nil end
-	local o = bank_ops(banks, bank)[voice]
-	if not o then return nil end
-	local ext = require("patch").ops_to_ext(o)
-	if out and ext then ffi.copy(out, ext, 6 * M.ExtSize) return out end
-	return ext
+  if not banks.file[bank] then return nil end
+  local o = bank_ops(banks, bank)[voice]
+  if not o then return nil end
+  local ext = require("patch").ops_to_ext(o)
+  if out and ext then ffi.copy(out, ext, 6 * M.ExtSize) return out end
+  return ext
 end
 
 -- A sidecar's text: { [voice] = ops }, in order
 local function sidecar_text(ops)
-	local datafile = require "datafile"
-	local voices = {}
-	for v in pairs(ops) do voices[#voices + 1] = v end
-	table.sort(voices)
-	local out = { "-- The operators' extensions of this bank's voices (MiniDexed: the",
-		      "-- waves, the TX81Z's frequencies): [voice] = { [operator] = ... }", "return {" }
-	for _, v in ipairs(voices) do
-		out[#out + 1] = ("\t[%d] = {"):format(v)
-		for op = 1, 6 do
-			if ops[v][op] then
-				out[#out + 1] = ("\t\t[%d] = %s,"):format(op, datafile.serialize(ops[v][op], "\t\t"))
-			end
-		end
-		out[#out + 1] = "\t},"
-	end
-	out[#out + 1] = "}\n"
-	return table.concat(out, "\n")
+  local datafile = require "datafile"
+  local voices = {}
+  for v in pairs(ops) do voices[#voices + 1] = v end
+  table.sort(voices)
+  local out = { "-- The operators' extensions of this bank's voices (MiniDexed: the",
+          "-- waves, the TX81Z's frequencies): [voice] = { [operator] = ... }", "return {" }
+  for _, v in ipairs(voices) do
+    out[#out + 1] = ("  [%d] = {"):format(v)
+    for op = 1, 6 do
+      if ops[v][op] then
+        out[#out + 1] = ("    [%d] = %s,"):format(op, datafile.serialize(ops[v][op], "    "))
+      end
+    end
+    out[#out + 1] = "  },"
+  end
+  out[#out + 1] = "}\n"
+  return table.concat(out, "\n")
 end
 
 -- Reads every bank not read yet (as the boot did before banks were read
 -- when first asked for): the warnings go to banks.log
 function M.load_all(banks)
-	local indices = {}
-	for i in pairs(banks.file) do indices[#indices + 1] = i end
-	table.sort(indices)
-	for _, i in ipairs(indices) do local _ = banks.data[i] end
-	return banks
+  local indices = {}
+  for i in pairs(banks.file) do indices[#indices + 1] = i end
+  table.sort(indices)
+  for _, i in ipairs(indices) do local _ = banks.data[i] end
+  return banks
 end
 
 function M.is_valid(banks, index)
-	return banks.data[index] ~= nil
+  return banks.data[index] ~= nil
 end
 
 -- The name after "NNN_" in the file name, without ".syx", spaces and all
 -- (cut to 30 characters)
 function M.bank_name(banks, index)
-	local file = banks.file[index]
-	if file and #file > 4 then
-		local rest = file:sub(1, -5):match("^%s*[+-]?%d+_%s*(.-)%s*$")
-		if rest and rest ~= "" then return rest:sub(1, 30) end
-	end
-	return M.DefaultName
+  local file = banks.file[index]
+  if file and #file > 4 then
+    local rest = file:sub(1, -5):match("^%s*[+-]?%d+_%s*(.-)%s*$")
+    if rest and rest ~= "" then return rest:sub(1, 30) end
+  end
+  return M.DefaultName
 end
 
-local function clean(name)		-- (as synth.voice_name)
-	return (name:match("^[^%z]*"):gsub("[\1-\31\127-\255]", " "))
+local function clean(name)              -- (as synth.voice_name)
+  return (name:match("^[^%z]*"):gsub("[\1-\31\127-\255]", " "))
 end
 
 -- The voice's name (M.NameSize characters, up to a NUL), as get_voice
 -- gives the voice: bank 1 without a file is the built-in bank's
 function M.voice_name(banks, bank, voice)
-	if voice < 1 or voice > M.PerBank then return M.DefaultVoiceName end
-	local data = banks.data[bank]
-	if data then
-		local at = voice * M.PackedSize - M.NameSize
-		return clean(data:sub(at + 1, at + M.NameSize))
-	elseif bank == 1 then
-		local hex = require("voices_rom")[voice]
-		local at = 2 * M.NameOffset
-		return clean(hex:sub(at + 1, at + 2 * M.NameSize):gsub("%x%x",
-			function(h) return string.char(tonumber(h, 16)) end))
-	end
-	return M.DefaultVoiceName
+  if voice < 1 or voice > M.PerBank then return M.DefaultVoiceName end
+  local data = banks.data[bank]
+  if data then
+    local at = voice * M.PackedSize - M.NameSize
+    return clean(data:sub(at + 1, at + M.NameSize))
+  elseif bank == 1 then
+    local hex = require("voices_rom")[voice]
+    local at = 2 * M.NameOffset
+    return clean(hex:sub(at + 1, at + 2 * M.NameSize):gsub("%x%x",
+      function(h) return string.char(tonumber(h, 16)) end))
+  end
+  return M.DefaultVoiceName
 end
 
 local rom
 local function rom_voice(voice, out)
-	rom = rom or require "voices_rom"
-	local hex = rom[voice]
-	for k = 0, M.VoiceSize - 1 do
-		out[k] = tonumber(hex:sub(2 * k + 1, 2 * k + 2), 16)
-	end
-	return out
+  rom = rom or require "voices_rom"
+  local hex = rom[voice]
+  for k = 0, M.VoiceSize - 1 do
+    out[k] = tonumber(hex:sub(2 * k + 1, 2 * k + 2), 16)
+  end
+  return out
 end
 
 -- The unpacked voice (uint8_t[156], into out or a shared buffer).
 -- Bank 1 without a file is the built-in bank; anything else that does
 -- not exist is the init voice.
 function M.get_voice(banks, bank, voice, out)
-	out = out or voice_buffer
-	if bank >= 1 and bank <= M.MaxBank and voice >= 1 and voice <= M.PerBank then
-		local data = banks.data[bank]
-		if data then
-			return M.unpack(data, (voice - 1) * M.PackedSize, out)
-		elseif bank == 1 then
-			return rom_voice(voice, out)
-		end
-	end
-	ffi.copy(out, M.InitVoice, M.VoiceSize)
-	return out
+  out = out or voice_buffer
+  if bank >= 1 and bank <= M.MaxBank and voice >= 1 and voice <= M.PerBank then
+    local data = banks.data[bank]
+    if data then
+      return M.unpack(data, (voice - 1) * M.PackedSize, out)
+    elseif bank == 1 then
+      return rom_voice(voice, out)
+    end
+  end
+  ffi.copy(out, M.InitVoice, M.VoiceSize)
+  return out
 end
 
 -- Writes a bank's voice data as a bulk dump file; true, or nil and an error
 local function write_bank(path, data)
-	return require("datafile").write(path,
-		"\240\67\0\9\32\0" .. data .. string.char(checksum(data)) .. "\247")
+  return require("datafile").write(path,
+    "\240\67\0\9\32\0" .. data .. string.char(checksum(data)) .. "\247")
 end
 
 -- The voice data of a bank as it is now: its file's, the built-in bank's
 -- (bank 1 without a file) or init voices
 local function bank_data(banks, bank)
-	if banks.data[bank] then return banks.data[bank] end
-	local out, parts = ffi.new("uint8_t[156]"), {}
-	for v = 1, M.PerBank do
-		parts[v] = M.pack(M.get_voice(banks, bank, v, out))
-	end
-	return table.concat(parts)
+  if banks.data[bank] then return banks.data[bank] end
+  local out, parts = ffi.new("uint8_t[156]"), {}
+  for v = 1, M.PerBank do
+    parts[v] = M.pack(M.get_voice(banks, bank, v, out))
+  end
+  return table.concat(parts)
 end
 
 -- Writes a bank's sidecar with ops ({ [voice] = ops }), or removes it if
@@ -605,20 +605,20 @@ end
 -- keeps (banks.ops, banks.sidecar) changes only when the card does, so
 -- it is never ahead of the file.
 local function write_sidecar(banks, bank, ops)
-	local path = sidecar_path(banks.dir[bank], banks.file[bank])
-	local name
-	if next(ops) ~= nil then
-		local ok, err = require("datafile").write(path, sidecar_text(ops))
-		if not ok then return nil, ("(%s): %s"):format(path, tostring(err)) end
-		name = path:match("[^/]*$")
-	else
-		local _, err = os.remove(path)
-		if lfs.attributes(path, "mode") then return nil, ("(%s): %s"):format(path, tostring(err)) end
-	end
-	banks.ops = banks.ops or {}
-	banks.sidecar = banks.sidecar or {}
-	banks.ops[bank], banks.sidecar[bank] = ops, name
-	return true
+  local path = sidecar_path(banks.dir[bank], banks.file[bank])
+  local name
+  if next(ops) ~= nil then
+    local ok, err = require("datafile").write(path, sidecar_text(ops))
+    if not ok then return nil, ("(%s): %s"):format(path, tostring(err)) end
+    name = path:match("[^/]*$")
+  else
+    local _, err = os.remove(path)
+    if lfs.attributes(path, "mode") then return nil, ("(%s): %s"):format(path, tostring(err)) end
+  end
+  banks.ops = banks.ops or {}
+  banks.sidecar = banks.sidecar or {}
+  banks.ops[bank], banks.sidecar[bank] = ops, name
+  return true
 end
 
 -- Stores an unpacked voice (uint8_t[156]) as voice n (1-32) of a bank,
@@ -628,86 +628,86 @@ end
 -- true, or nil and an error (the .syx may be written even so: the error
 -- says).
 function M.store(banks, bank, n, voice, ops)
-	if bank < 1 or bank > M.MaxBank or n < 1 or n > M.PerBank then
-		return nil, "no such bank or voice"
-	end
-	local data = bank_data(banks, bank)
-	local at = (n - 1) * M.PackedSize
-	data = data:sub(1, at) .. M.pack(voice) .. data:sub(at + M.PackedSize + 1)
-	local dir, file = banks.dir[bank], banks.file[bank]
-	if not file then
-		dir, file = M.Dir, ("%06d_user.syx"):format(bank)
-	end
-	local old = banks.file[bank] and bank_ops(banks, bank) or {}
-	local ok, err = write_bank(dir .. "/" .. file, data)
-	if not ok then return nil, err end
-	banks.data[bank], banks.file[bank], banks.dir[bank] = data, file, dir
-	if bank > banks.highest then banks.highest = bank end
+  if bank < 1 or bank > M.MaxBank or n < 1 or n > M.PerBank then
+    return nil, "no such bank or voice"
+  end
+  local data = bank_data(banks, bank)
+  local at = (n - 1) * M.PackedSize
+  data = data:sub(1, at) .. M.pack(voice) .. data:sub(at + M.PackedSize + 1)
+  local dir, file = banks.dir[bank], banks.file[bank]
+  if not file then
+    dir, file = M.Dir, ("%06d_user.syx"):format(bank)
+  end
+  local old = banks.file[bank] and bank_ops(banks, bank) or {}
+  local ok, err = write_bank(dir .. "/" .. file, data)
+  if not ok then return nil, err end
+  banks.data[bank], banks.file[bank], banks.dir[bank] = data, file, dir
+  if bank > banks.highest then banks.highest = bank end
 
-	-- the sidecar: written if any voice has an extension, removed if none
-	if ops and next(ops) == nil then ops = nil end
-	if old[n] == nil and ops == nil then return true end
-	local new = {}				-- (old as it was, if the write fails)
-	for v, o in pairs(old) do new[v] = o end
-	new[n] = ops
-	ok, err = write_sidecar(banks, bank, new)
-	if not ok then return nil, "the voice is stored, but not its operators' extension " .. err end
-	return true
+  -- the sidecar: written if any voice has an extension, removed if none
+  if ops and next(ops) == nil then ops = nil end
+  if old[n] == nil and ops == nil then return true end
+  local new = {}                                -- (old as it was, if the write fails)
+  for v, o in pairs(old) do new[v] = o end
+  new[n] = ops
+  ok, err = write_sidecar(banks, bank, new)
+  if not ok then return nil, "the voice is stored, but not its operators' extension " .. err end
+  return true
 end
 
 -- Sets the operators' extensions of a bank with a file, every voice's at
 -- once: ops = { [voice] = ops (as patch.ops_from_ext) }; its sidecar is
 -- written, or removed if ops is empty. true, or nil and an error.
 function M.set_ops(banks, bank, ops)
-	if not banks.file[bank] then return nil, "no such bank" end
-	return write_sidecar(banks, bank, ops)
+  if not banks.file[bank] then return nil, "no such bank" end
+  return write_sidecar(banks, bank, ops)
 end
 
 -- Adds a bank (4096 bytes of voice data) as a new file in M.Dir, at the
 -- first bank number free after the highest: "NNNNNN_name.syx". Returns its
 -- number, or nil and an error.
 function M.add(banks, data, name)
-	-- after the highest, else the first free (bank 1 is the built-in one)
-	local bank = banks.highest + 1
-	if bank > M.MaxBank then
-		bank = 2
-		while bank <= M.MaxBank and banks.file[bank] do bank = bank + 1 end
-	end
-	if bank > M.MaxBank then return nil, "no bank number free" end
-	local file = ("%06d_%s.syx"):format(bank, name)
-	local ok, err = write_bank(M.Dir .. "/" .. file, data)
-	if not ok then return nil, err end
-	banks.data[bank], banks.file[bank], banks.dir[bank] = data, file, M.Dir
-	banks.count = banks.count + 1
-	if bank > banks.highest then banks.highest = bank end
-	return bank
+  -- after the highest, else the first free (bank 1 is the built-in one)
+  local bank = banks.highest + 1
+  if bank > M.MaxBank then
+    bank = 2
+    while bank <= M.MaxBank and banks.file[bank] do bank = bank + 1 end
+  end
+  if bank > M.MaxBank then return nil, "no bank number free" end
+  local file = ("%06d_%s.syx"):format(bank, name)
+  local ok, err = write_bank(M.Dir .. "/" .. file, data)
+  if not ok then return nil, err end
+  banks.data[bank], banks.file[bank], banks.dir[bank] = data, file, M.Dir
+  banks.count = banks.count + 1
+  if bank > banks.highest then banks.highest = bank end
+  return bank
 end
 
 -- The next bank up or down from bank, wrapping around; bank itself if
 -- there is no other
 -- (bank 1 without a file is the built-in bank: get_voice)
 local function exists(banks, i)
-	return (banks.file[i] and banks.data[i]) or (i == 1 and not banks.file[1])
+  return (banks.file[i] and banks.data[i]) or (i == 1 and not banks.file[1])
 end
 
 function M.next_up(banks, bank)
-	for i = bank + 1, banks.highest do
-		if exists(banks, i) then return i end
-	end
-	for i = 1, bank - 1 do
-		if exists(banks, i) then return i end
-	end
-	return bank
+  for i = bank + 1, banks.highest do
+    if exists(banks, i) then return i end
+  end
+  for i = 1, bank - 1 do
+    if exists(banks, i) then return i end
+  end
+  return bank
 end
 
 function M.next_down(banks, bank)
-	for i = bank - 1, 1, -1 do
-		if exists(banks, i) then return i end
-	end
-	for i = banks.highest, bank + 1, -1 do
-		if exists(banks, i) then return i end
-	end
-	return bank
+  for i = bank - 1, 1, -1 do
+    if exists(banks, i) then return i end
+  end
+  for i = banks.highest, bank + 1, -1 do
+    if exists(banks, i) then return i end
+  end
+  return bank
 end
 
 return M

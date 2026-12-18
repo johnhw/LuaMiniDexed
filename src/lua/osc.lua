@@ -88,32 +88,32 @@ local M = {}
 
 M.enabled = false
 M.Port = 8000
-M.ReplyPort = 0			-- 0: the sender's port
-M.MaxPackets = 32		-- a main-loop pass reads at most these
-M.MaxUnknown = 64		-- the unknown addresses logged (each once)
-M.LogRate = 5			-- lines a second, at most, of the sender's errors
-M.MaxDepth = 8			-- bundles in bundles
-M.NoteMs = 200			-- a note button without a value
+M.ReplyPort = 0                 -- 0: the sender's port
+M.MaxPackets = 32               -- a main-loop pass reads at most these
+M.MaxUnknown = 64               -- the unknown addresses logged (each once)
+M.LogRate = 5                   -- lines a second, at most, of the sender's errors
+M.MaxDepth = 8                  -- bundles in bundles
+M.NoteMs = 200                  -- a note button without a value
 M.map = {}
-M.handle_ = nil			-- the socket (md_udp_open), once open
+M.handle_ = nil                 -- the socket (md_udp_open), once open
 M.counts = { packets = 0, messages = 0, errors = 0, unknown = 0 }
 
 local log = util.logger("osc")
-local MaxSize = 2048		-- the longest datagram read or sent (the buffers')
+local MaxSize = 2048            -- the longest datagram read or sent (the buffers')
 local floor, byte, char, sub = math.floor, string.byte, string.char, string.sub
 
 -- The sender's errors: at most M.LogRate lines a second (a flood of bad
 -- packets must not flood the log), bytes that are not text shown as "?"
 local second, in_second, dropped = -1, 0, 0
 local function complain(fmt, ...)
-	local now = floor(require("sched").now() / 1e6)
-	if now ~= second then
-		if dropped > 0 then log("(%d more not shown)", dropped) end
-		second, in_second, dropped = now, 0, 0
-	end
-	if in_second >= M.LogRate then dropped = dropped + 1; return end
-	in_second = in_second + 1
-	log("%s", (fmt:format(...):gsub("[%z\1-\31\127-\255]", "?")))
+  local now = floor(require("sched").now() / 1e6)
+  if now ~= second then
+    if dropped > 0 then log("(%d more not shown)", dropped) end
+    second, in_second, dropped = now, 0, 0
+  end
+  if in_second >= M.LogRate then dropped = dropped + 1; return end
+  in_second = in_second + 1
+  log("%s", (fmt:format(...):gsub("[%z\1-\31\127-\255]", "?")))
 end
 
 hooks.point("osc.message")
@@ -127,145 +127,145 @@ local f64 = ffi.new("union { uint64_t u; double d; }")
 local function pad4(n) return n + (4 - n % 4) % 4 end
 
 local function u32(s, i)
-	local a, b, c, d = byte(s, i, i + 3)
-	if not d then return nil end
-	return ((a * 256 + b) * 256 + c) * 256 + d
+  local a, b, c, d = byte(s, i, i + 3)
+  if not d then return nil end
+  return ((a * 256 + b) * 256 + c) * 256 + d
 end
 
 local function i32(s, i)
-	local v = u32(s, i)
-	if v and v >= 0x80000000 then v = v - 0x100000000 end
-	return v
+  local v = u32(s, i)
+  if v and v >= 0x80000000 then v = v - 0x100000000 end
+  return v
 end
 
 -- A string from i, padded to 4: it, and where the next thing starts
 local function str(s, i, last)
-	local z = s:find("\0", i, true)
-	if not z or z > last then return nil end
-	return sub(s, i, z - 1), i + pad4(z - i + 1)
+  local z = s:find("\0", i, true)
+  if not z or z > last then return nil end
+  return sub(s, i, z - 1), i + pad4(z - i + 1)
 end
 
 -- The argument readers: (s, i) -> value, next i; nil if s is too short
 local Read = {
-	i = function(s, i)
-		local v = i32(s, i)
-		if v == nil then return nil end
-		return v, i + 4
-	end,
-	f = function(s, i)
-		local v = u32(s, i)
-		if not v then return nil end
-		f32.u = v
-		return tonumber(f32.f), i + 4
-	end,
-	h = function(s, i)
-		local hi, lo = i32(s, i), u32(s, i + 4)
-		if not lo then return nil end
-		return hi * 4294967296 + lo, i + 8
-	end,
-	d = function(s, i)
-		local hi, lo = u32(s, i), u32(s, i + 4)
-		if not lo then return nil end
-		f64.u = ffi.new("uint64_t", hi) * 4294967296ULL + lo
-		return tonumber(f64.d), i + 8
-	end,
-	t = function(s, i)		-- a time tag: seconds since 1900
-		local hi, lo = u32(s, i), u32(s, i + 4)
-		if not lo then return nil end
-		return hi + lo / 4294967296, i + 8
-	end,
-	c = function(s, i)
-		local v = u32(s, i)
-		if not v then return nil end
-		return char(v % 256), i + 4
-	end,
-	r = function(s, i)
-		local v = u32(s, i)
-		if v == nil then return nil end
-		return v, i + 4
-	end,
-	m = function(s, i)		-- port id, status, data 1, data 2
-		local a, b, c, d = byte(s, i, i + 3)
-		if not d then return nil end
-		return { a, b, c, d }, i + 4
-	end,
-	b = function(s, i)
-		local n = i32(s, i)
-		if not n or n < 0 or i + 4 + n - 1 > #s then return nil end
-		return sub(s, i + 4, i + 3 + n), i + 4 + pad4(n)
-	end,
+  i = function(s, i)
+    local v = i32(s, i)
+    if v == nil then return nil end
+    return v, i + 4
+  end,
+  f = function(s, i)
+    local v = u32(s, i)
+    if not v then return nil end
+    f32.u = v
+    return tonumber(f32.f), i + 4
+  end,
+  h = function(s, i)
+    local hi, lo = i32(s, i), u32(s, i + 4)
+    if not lo then return nil end
+    return hi * 4294967296 + lo, i + 8
+  end,
+  d = function(s, i)
+    local hi, lo = u32(s, i), u32(s, i + 4)
+    if not lo then return nil end
+    f64.u = ffi.new("uint64_t", hi) * 4294967296ULL + lo
+    return tonumber(f64.d), i + 8
+  end,
+  t = function(s, i)            -- a time tag: seconds since 1900
+    local hi, lo = u32(s, i), u32(s, i + 4)
+    if not lo then return nil end
+    return hi + lo / 4294967296, i + 8
+  end,
+  c = function(s, i)
+    local v = u32(s, i)
+    if not v then return nil end
+    return char(v % 256), i + 4
+  end,
+  r = function(s, i)
+    local v = u32(s, i)
+    if v == nil then return nil end
+    return v, i + 4
+  end,
+  m = function(s, i)            -- port id, status, data 1, data 2
+    local a, b, c, d = byte(s, i, i + 3)
+    if not d then return nil end
+    return { a, b, c, d }, i + 4
+  end,
+  b = function(s, i)
+    local n = i32(s, i)
+    if not n or n < 0 or i + 4 + n - 1 > #s then return nil end
+    return sub(s, i + 4, i + 3 + n), i + 4 + pad4(n)
+  end,
 }
 Read.s = function(s, i) return str(s, i, #s) end
 Read.S = Read.s
-local Fixed = { T = true, F = false, I = true }		-- no data; N: nil
+local Fixed = { T = true, F = false, I = true }         -- no data; N: nil
 
 local function parse_message(s, first, last, out)
-	local address, i = str(s, first, last)
-	if not address or sub(address, 1, 1) ~= "/" then return nil, "not an OSC address" end
-	local types = ""
-	if i <= last and sub(s, i, i) == "," then
-		types, i = str(s, i, last)
-		if not types then return nil, address .. ": bad type tags" end
-		types = sub(types, 2)
-	end
-	local args = { n = 0 }
-	local sub_s = last < #s and sub(s, 1, last) or s
-	for k = 1, #types do
-		local t = sub(types, k, k)
-		local v
-		if Read[t] then
-			v, i = Read[t](sub_s, i)
-			if i == nil then return nil, ("%s: argument %d (%s) cut short"):format(address, k, t) end
-		elseif Fixed[t] ~= nil then
-			v = Fixed[t]
-		elseif t == "N" or t == "[" or t == "]" then
-			v = nil
-		else
-			return nil, ("%s: type %q unknown"):format(address, t)
-		end
-		if t ~= "[" and t ~= "]" then
-			args.n = args.n + 1
-			args[args.n] = v
-		end
-	end
-	out[#out + 1] = { address = address, args = args, types = (types:gsub("[%[%]]", "")) }
-	return true
+  local address, i = str(s, first, last)
+  if not address or sub(address, 1, 1) ~= "/" then return nil, "not an OSC address" end
+  local types = ""
+  if i <= last and sub(s, i, i) == "," then
+    types, i = str(s, i, last)
+    if not types then return nil, address .. ": bad type tags" end
+    types = sub(types, 2)
+  end
+  local args = { n = 0 }
+  local sub_s = last < #s and sub(s, 1, last) or s
+  for k = 1, #types do
+    local t = sub(types, k, k)
+    local v
+    if Read[t] then
+      v, i = Read[t](sub_s, i)
+      if i == nil then return nil, ("%s: argument %d (%s) cut short"):format(address, k, t) end
+    elseif Fixed[t] ~= nil then
+      v = Fixed[t]
+    elseif t == "N" or t == "[" or t == "]" then
+      v = nil
+    else
+      return nil, ("%s: type %q unknown"):format(address, t)
+    end
+    if t ~= "[" and t ~= "]" then
+      args.n = args.n + 1
+      args[args.n] = v
+    end
+  end
+  out[#out + 1] = { address = address, args = args, types = (types:gsub("[%[%]]", "")) }
+  return true
 end
 
 local function parse(s, first, last, out, depth)
-	if sub(s, first, first + 7) == "#bundle\0" then
-		if depth >= M.MaxDepth then return nil, "bundles nested too deep" end
-		local i = first + 16		-- (the time tag: not waited for)
-		while i <= last do
-			local n = i32(s, i)
-			if not n or n < 0 or i + 3 + n > last then return nil, "a bundle element cut short" end
-			local ok, why = parse(s, i + 4, i + 3 + n, out, depth + 1)
-			if not ok then return nil, why end
-			i = i + 4 + n
-		end
-		return true
-	end
-	return parse_message(s, first, last, out)
+  if sub(s, first, first + 7) == "#bundle\0" then
+    if depth >= M.MaxDepth then return nil, "bundles nested too deep" end
+    local i = first + 16                -- (the time tag: not waited for)
+    while i <= last do
+      local n = i32(s, i)
+      if not n or n < 0 or i + 3 + n > last then return nil, "a bundle element cut short" end
+      local ok, why = parse(s, i + 4, i + 3 + n, out, depth + 1)
+      if not ok then return nil, why end
+      i = i + 4 + n
+    end
+    return true
+  end
+  return parse_message(s, first, last, out)
 end
 
 function M.parse(packet)
-	if #packet % 4 ~= 0 then return nil, "not a multiple of 4 bytes" end
-	local out = {}
-	local ok, why = parse(packet, 1, #packet, out, 0)
-	if not ok then return nil, why end
-	return out
+  if #packet % 4 ~= 0 then return nil, "not a multiple of 4 bytes" end
+  local out = {}
+  local ok, why = parse(packet, 1, #packet, out, 0)
+  if not ok then return nil, why end
+  return out
 end
 
 ---------------------------------------------------------------------------
 -- Making messages
 
 local function be32(v)
-	v = v % 4294967296
-	return char(floor(v / 16777216) % 256, floor(v / 65536) % 256, floor(v / 256) % 256, v % 256)
+  v = v % 4294967296
+  return char(floor(v / 16777216) % 256, floor(v / 65536) % 256, floor(v / 256) % 256, v % 256)
 end
 
 local function padded(s)
-	return s .. ("\0"):rep(pad4(#s + 1) - #s)
+  return s .. ("\0"):rep(pad4(#s + 1) - #s)
 end
 
 -- A number osc.message sends as a float even if it is whole (1.0)
@@ -273,47 +273,47 @@ local Float = {}
 function M.float(v) return setmetatable({ v = v }, Float) end
 
 function M.message(address, ...)
-	local types, data = { "," }, {}
-	for k = 1, select("#", ...) do
-		local v = select(k, ...)
-		if getmetatable(v) == Float then
-			f32.f = v.v
-			types[#types + 1], data[#data + 1] = "f", be32(tonumber(f32.u))
-		elseif type(v) == "number" then
-			if v == floor(v) and v >= -2147483648 and v <= 2147483647 then
-				types[#types + 1], data[#data + 1] = "i", be32(v)
-			else
-				f32.f = v
-				types[#types + 1], data[#data + 1] = "f", be32(tonumber(f32.u))
-			end
-		elseif type(v) == "string" then
-			types[#types + 1], data[#data + 1] = "s", padded(v)
-		elseif v == true then
-			types[#types + 1] = "T"
-		elseif v == false then
-			types[#types + 1] = "F"
-		else
-			types[#types + 1] = "N"
-		end
-	end
-	return padded(address) .. padded(table.concat(types)) .. table.concat(data)
+  local types, data = { "," }, {}
+  for k = 1, select("#", ...) do
+    local v = select(k, ...)
+    if getmetatable(v) == Float then
+      f32.f = v.v
+      types[#types + 1], data[#data + 1] = "f", be32(tonumber(f32.u))
+    elseif type(v) == "number" then
+      if v == floor(v) and v >= -2147483648 and v <= 2147483647 then
+        types[#types + 1], data[#data + 1] = "i", be32(v)
+      else
+        f32.f = v
+        types[#types + 1], data[#data + 1] = "f", be32(tonumber(f32.u))
+      end
+    elseif type(v) == "string" then
+      types[#types + 1], data[#data + 1] = "s", padded(v)
+    elseif v == true then
+      types[#types + 1] = "T"
+    elseif v == false then
+      types[#types + 1] = "F"
+    else
+      types[#types + 1] = "N"
+    end
+  end
+  return padded(address) .. padded(table.concat(types)) .. table.concat(data)
 end
 
 local send_buf = ffi.new("uint8_t[?]", MaxSize)
 
 function M.send(ip, port, address, ...)
-	if not M.handle_ then return nil, "OSC is not open" end
-	local m = M.message(address, ...)
-	if #m > MaxSize then return nil, "too long" end
-	ffi.copy(send_buf, m, #m)
-	return native.md_udp_send(M.handle_, ip, port, send_buf, #m) >= 0
+  if not M.handle_ then return nil, "OSC is not open" end
+  local m = M.message(address, ...)
+  if #m > MaxSize then return nil, "too long" end
+  ffi.copy(send_buf, m, #m)
+  return native.md_udp_send(M.handle_, ip, port, send_buf, #m) >= 0
 end
 
 -- To the sender of msg
 local function reply(msg, address, ...)
-	if not msg.ip then return end
-	local port = M.ReplyPort ~= 0 and M.ReplyPort or msg.port
-	return M.send(msg.ip, port, address, ...)
+  if not msg.ip then return end
+  local port = M.ReplyPort ~= 0 and M.ReplyPort or msg.port
+  return M.send(msg.ip, port, address, ...)
 end
 M.reply = reply
 
@@ -324,297 +324,297 @@ local function midi_in(...) return require("midi").input("osc", ...) end
 
 -- A MIDI value: an int as it is, a float 0-1 (or a boolean) to 0-max
 local function mval(msg, k, max)
-	local v = msg.args[k]
-	if type(v) == "boolean" then return v and max or 0 end
-	if type(v) ~= "number" or v ~= v then return nil end
-	if sub(msg.types, k, k) == "f" or sub(msg.types, k, k) == "d" then v = v * max end
-	v = floor(v + 0.5)
-	return v < 0 and 0 or v > max and max or v
+  local v = msg.args[k]
+  if type(v) == "boolean" then return v and max or 0 end
+  if type(v) ~= "number" or v ~= v then return nil end
+  if sub(msg.types, k, k) == "f" or sub(msg.types, k, k) == "d" then v = v * max end
+  v = floor(v + 0.5)
+  return v < 0 and 0 or v > max and max or v
 end
 
 -- A whole number (nil: not a number, NaN or infinite), and one 0-127
 local function int(v)
-	if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return nil end
-	return floor(v + 0.5)
+  if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return nil end
+  return floor(v + 0.5)
 end
 local function data(v)
-	v = int(v)
-	return v and v >= 0 and v <= 127 and v or nil
+  v = int(v)
+  return v and v >= 0 and v <= 127 and v or nil
 end
 
 -- A channel 1-16 as MIDI's status nibble
 local function chan(v)
-	v = int(v)
-	return v and v >= 1 and v <= 16 and v - 1 or nil
+  v = int(v)
+  return v and v >= 1 and v <= 16 and v - 1 or nil
 end
 
 -- A press: no value, or one that is not 0 or false
 local function pressed(msg)
-	local v = msg.args[1]
-	return msg.args.n == 0 or (v ~= 0 and v ~= false)
+  local v = msg.args[1]
+  return msg.args.n == 0 or (v ~= 0 and v ~= false)
 end
 
 local Midi = {
-	note = function(msg)
-		local c, note = chan(msg.args[1]), data(msg.args[2])
-		if not c or not note then return false end
-		local vel = msg.args.n >= 3 and mval(msg, 3, 127) or 100
-		if vel > 0 then midi_in(0x90 + c, note, vel) else midi_in(0x80 + c, note, 0) end
-	end,
-	note_off = function(msg)
-		local c, note = chan(msg.args[1]), data(msg.args[2])
-		if not c or not note then return false end
-		midi_in(0x80 + c, note, 0)
-	end,
-	cc = function(msg)
-		local c, n, v = chan(msg.args[1]), data(msg.args[2]), mval(msg, 3, 127)
-		if not c or not n or not v then return false end
-		midi_in(0xB0 + c, n, v)
-	end,
-	program = function(msg)
-		local c, p = chan(msg.args[1]), data(msg.args[2])
-		if not c or not p then return false end
-		midi_in(0xC0 + c, p)
-	end,
-	bend = function(msg)
-		local c, v = chan(msg.args[1]), msg.args[2]
-		if not c or type(v) ~= "number" or v ~= v then return false end
-		local t = sub(msg.types, 2, 2)
-		if t == "f" or t == "d" then v = v * 8192 end
-		v = floor(v + 8192.5)
-		v = v < 0 and 0 or v > 16383 and 16383 or v
-		midi_in(0xE0 + c, v % 128, floor(v / 128))
-	end,
-	aftertouch = function(msg)
-		local c, v = chan(msg.args[1]), mval(msg, 2, 127)
-		if not c or not v then return false end
-		midi_in(0xD0 + c, v)
-	end,
-	poly_aftertouch = function(msg)
-		local c, note, v = chan(msg.args[1]), data(msg.args[2]), mval(msg, 3, 127)
-		if not c or not note or not v then return false end
-		midi_in(0xA0 + c, note, v)
-	end,
-	raw = function(msg)
-		local bytes = {}
-		for k = 1, msg.args.n do
-			local v = msg.args[k]
-			if type(v) == "table" then		-- m: port, status, data 1, data 2
-				for j = 2, 4 do bytes[#bytes + 1] = v[j] end
-			elseif int(v) then
-				bytes[#bytes + 1] = int(v) % 256
-			end
-		end
-		local st = bytes[1]
-		if not st or st < 0x80 then return false end
-		-- a channel message's length (an m argument has 3 bytes always)
-		local n = st >= 0xF0 and #bytes or (st >= 0xC0 and st < 0xE0) and 2 or 3
-		if #bytes < n then return false end
-		midi_in(char(unpack(bytes, 1, n)))
-	end,
+  note = function(msg)
+    local c, note = chan(msg.args[1]), data(msg.args[2])
+    if not c or not note then return false end
+    local vel = msg.args.n >= 3 and mval(msg, 3, 127) or 100
+    if vel > 0 then midi_in(0x90 + c, note, vel) else midi_in(0x80 + c, note, 0) end
+  end,
+  note_off = function(msg)
+    local c, note = chan(msg.args[1]), data(msg.args[2])
+    if not c or not note then return false end
+    midi_in(0x80 + c, note, 0)
+  end,
+  cc = function(msg)
+    local c, n, v = chan(msg.args[1]), data(msg.args[2]), mval(msg, 3, 127)
+    if not c or not n or not v then return false end
+    midi_in(0xB0 + c, n, v)
+  end,
+  program = function(msg)
+    local c, p = chan(msg.args[1]), data(msg.args[2])
+    if not c or not p then return false end
+    midi_in(0xC0 + c, p)
+  end,
+  bend = function(msg)
+    local c, v = chan(msg.args[1]), msg.args[2]
+    if not c or type(v) ~= "number" or v ~= v then return false end
+    local t = sub(msg.types, 2, 2)
+    if t == "f" or t == "d" then v = v * 8192 end
+    v = floor(v + 8192.5)
+    v = v < 0 and 0 or v > 16383 and 16383 or v
+    midi_in(0xE0 + c, v % 128, floor(v / 128))
+  end,
+  aftertouch = function(msg)
+    local c, v = chan(msg.args[1]), mval(msg, 2, 127)
+    if not c or not v then return false end
+    midi_in(0xD0 + c, v)
+  end,
+  poly_aftertouch = function(msg)
+    local c, note, v = chan(msg.args[1]), data(msg.args[2]), mval(msg, 3, 127)
+    if not c or not note or not v then return false end
+    midi_in(0xA0 + c, note, v)
+  end,
+  raw = function(msg)
+    local bytes = {}
+    for k = 1, msg.args.n do
+      local v = msg.args[k]
+      if type(v) == "table" then                -- m: port, status, data 1, data 2
+        for j = 2, 4 do bytes[#bytes + 1] = v[j] end
+      elseif int(v) then
+        bytes[#bytes + 1] = int(v) % 256
+      end
+    end
+    local st = bytes[1]
+    if not st or st < 0x80 then return false end
+    -- a channel message's length (an m argument has 3 bytes always)
+    local n = st >= 0xF0 and #bytes or (st >= 0xC0 and st < 0xE0) and 2 or 3
+    if #bytes < n then return false end
+    midi_in(char(unpack(bytes, 1, n)))
+  end,
 }
 
 -- A setting's path from the address's segments: "tg1.op3.level"; norm:
 -- whether it ended in /norm
 local function path_of(prefix, segs, from)
-	local last = #segs
-	local norm = segs[last] == "norm" and last > from
-	if norm then last = last - 1 end
-	if last < from then return nil end
-	return prefix .. table.concat(segs, ".", from, last), norm
+  local last = #segs
+  local norm = segs[last] == "norm" and last > from
+  if norm then last = last - 1 end
+  if last < from then return nil end
+  return prefix .. table.concat(segs, ".", from, last), norm
 end
 
 local function target_path(segs)
-	if segs[1] == "tg" then
-		local n = segs[2]
-		local prefix = (n == "all" or n == "*") and "all." or tonumber(n) and ("tg" .. n .. ".")
-		if not prefix then return nil end
-		return path_of(prefix, segs, 3)
-	end
-	return path_of("", segs, 2)		-- /param/...
+  if segs[1] == "tg" then
+    local n = segs[2]
+    local prefix = (n == "all" or n == "*") and "all." or tonumber(n) and ("tg" .. n .. ".")
+    if not prefix then return nil end
+    return path_of(prefix, segs, 3)
+  end
+  return path_of("", segs, 2)           -- /param/...
 end
 
 -- v (0-1) over target t's range
 local function denorm(t, v)
-	if type(v) ~= "number" or not t.min or not t.max then return v end
-	v = t.min + (v < 0 and 0 or v > 1 and 1 or v) * (t.max - t.min)
-	if t.whole then v = floor(v + 0.5) end
-	return v
+  if type(v) ~= "number" or not t.min or not t.max then return v end
+  v = t.min + (v < 0 and 0 or v > 1 and 1 or v) * (t.max - t.min)
+  if t.whole then v = floor(v + 0.5) end
+  return v
 end
 
 -- A number for a switch or a choice (a setting's row: perffile.lua,
 -- configschema.lua): float says whether it came as a float
 local function coerce(t, v, float)
-	local kind = type(v) == "number" and t.row and t.row[2]
-	if kind == "bool" then
-		if float then return v >= 0.5 end
-		return v ~= 0
-	elseif kind == "choice" then
-		local list = t.row.choices
-		local i = float and floor((v < 0 and 0 or v > 1 and 1 or v) * (#list - 1) + 0.5) or v
-		return list[i + 1] or v
-	end
-	return v
+  local kind = type(v) == "number" and t.row and t.row[2]
+  if kind == "bool" then
+    if float then return v >= 0.5 end
+    return v ~= 0
+  elseif kind == "choice" then
+    local list = t.row.choices
+    local i = float and floor((v < 0 and 0 or v > 1 and 1 or v) * (#list - 1) + 0.5) or v
+    return list[i + 1] or v
+  end
+  return v
 end
 
 -- Sets path to the message's first argument (ty: its type tag)
 local function set(path, norm, v, ty)
-	if v == nil then return false end
-	local t, why = require("targets").find(path)
-	if t then
-		local float = ty == "f" or ty == "d"
-		if norm then v = denorm(t, v) end
-		v = coerce(t, v, float or norm)
-	end
-	local ok
-	if t then ok, why = require("actions").set(path, v) end
-	if not ok then complain("%s: %s", path, tostring(why)) end
-	return true
+  if v == nil then return false end
+  local t, why = require("targets").find(path)
+  if t then
+    local float = ty == "f" or ty == "d"
+    if norm then v = denorm(t, v) end
+    v = coerce(t, v, float or norm)
+  end
+  local ok
+  if t then ok, why = require("actions").set(path, v) end
+  if not ok then complain("%s: %s", path, tostring(why)) end
+  return true
 end
 
 local function get(msg, segs, address)
-	local path, norm = target_path(segs)
-	local t = path and require("targets").find(path)
-	if not t or not t.get then return false end
-	local tg = type(t.tg) == "number" and t.tg or t.per_tg and 1 or nil
-	local v = t.get(tg)
-	if norm and type(v) == "number" and t.min and t.max and t.max > t.min then
-		v = (v - t.min) / (t.max - t.min)
-	end
-	reply(msg, address, v)
+  local path, norm = target_path(segs)
+  local t = path and require("targets").find(path)
+  if not t or not t.get then return false end
+  local tg = type(t.tg) == "number" and t.tg or t.per_tg and 1 or nil
+  local v = t.get(tg)
+  if norm and type(v) == "number" and t.min and t.max and t.max > t.min then
+    v = (v - t.min) / (t.max - t.min)
+  end
+  reply(msg, address, v)
 end
 
 -- /tg/... and /param/...: a setting
 local function setting(msg, segs)
-	local path, norm = target_path(segs)
-	if not path then return false end
-	return set(path, norm, msg.args[1], sub(msg.types, 1, 1))
+  local path, norm = target_path(segs)
+  if not path then return false end
+  return set(path, norm, msg.args[1], sub(msg.types, 1, 1))
 end
 
 local Spaces = {
-	midi = function(msg, segs)
-		local fn = Midi[segs[2] or ""]
-		if not fn or segs[3] then return false end
-		return fn(msg)
-	end,
-	tg = setting,
-	param = setting,
-	action = function(msg, segs)
-		local spec
-		if #segs == 1 then
-			spec = msg.args[1]
-			if type(spec) ~= "string" then return false end
-		else
-			if not pressed(msg) then return end
-			spec = segs[2] .. (segs[3] and (":" .. table.concat(segs, "/", 3)) or "")
-		end
-		local ok, missing = require("actions").run(spec)
-		if not ok then complain("no action %s", tostring(missing)) end
-	end,
-	tempo = function(msg, segs)
-		local tempo, what = require "tempo", segs[2]
-		if what == "bpm" then
-			local bpm = msg.args[1]
-			if type(bpm) ~= "number" or bpm ~= bpm then return false end
-			tempo.set_bpm(bpm)
-		elseif what == "start" or what == "stop" or what == "continue" then
-			if pressed(msg) then tempo[what]() end
-		else
-			return false
-		end
-	end,
-	get = function(msg, segs)
-		local rest = {}
-		for k = 2, #segs do rest[k - 1] = segs[k] end
-		if rest[1] ~= "tg" and rest[1] ~= "param" then return false end
-		return get(msg, rest, "/" .. table.concat(rest, "/"))
-	end,
-	ping = function(msg)
-		reply(msg, "/pong")
-	end,
+  midi = function(msg, segs)
+    local fn = Midi[segs[2] or ""]
+    if not fn or segs[3] then return false end
+    return fn(msg)
+  end,
+  tg = setting,
+  param = setting,
+  action = function(msg, segs)
+    local spec
+    if #segs == 1 then
+      spec = msg.args[1]
+      if type(spec) ~= "string" then return false end
+    else
+      if not pressed(msg) then return end
+      spec = segs[2] .. (segs[3] and (":" .. table.concat(segs, "/", 3)) or "")
+    end
+    local ok, missing = require("actions").run(spec)
+    if not ok then complain("no action %s", tostring(missing)) end
+  end,
+  tempo = function(msg, segs)
+    local tempo, what = require "tempo", segs[2]
+    if what == "bpm" then
+      local bpm = msg.args[1]
+      if type(bpm) ~= "number" or bpm ~= bpm then return false end
+      tempo.set_bpm(bpm)
+    elseif what == "start" or what == "stop" or what == "continue" then
+      if pressed(msg) then tempo[what]() end
+    else
+      return false
+    end
+  end,
+  get = function(msg, segs)
+    local rest = {}
+    for k = 2, #segs do rest[k - 1] = segs[k] end
+    if rest[1] ~= "tg" and rest[1] ~= "param" then return false end
+    return get(msg, rest, "/" .. table.concat(rest, "/"))
+  end,
+  ping = function(msg)
+    reply(msg, "/pong")
+  end,
 }
 
 -- A control of osc.map
 local function control(spec, msg)
-	if type(spec) == "function" then return spec(msg.args, msg) end
-	if spec.target then
-		return set(spec.target, spec.norm, msg.args[1], sub(msg.types, 1, 1))
-	end
-	local c = chan(spec.channel or 1)
-	if not c or (spec.cc and not data(spec.cc)) or (spec.note and not data(spec.note)) then
-		log.warn("osc.map[%q]: a control's channel is 1-16, its cc and note 0-127", msg.address)
-		return
-	end
-	if spec.cc then
-		local v = 127
-		if msg.args.n > 0 then
-			v = mval(msg, 1, 127)
-			if not v then return end	-- (NaN, a string: not a value)
-		end
-		midi_in(0xB0 + c, spec.cc, v)
-	elseif spec.note then
-		if msg.args.n == 0 then
-			midi_in(0x90 + c, spec.note, spec.velocity or 100)
-			require("sched").after(M.NoteMs, function() midi_in(0x80 + c, spec.note, 0) end).keep = true
-		elseif pressed(msg) then
-			-- the velocity: a float's (0-1), an int's above 1 (an int 1
-			-- or true: a button's press, the spec's velocity)
-			local t, v = sub(msg.types, 1, 1), msg.args[1]
-			local vel = spec.velocity or 100
-			if t == "f" or t == "d" or (t == "i" and v > 1) then vel = mval(msg, 1, 127) end
-			if not vel then return end	-- (NaN: not a velocity)
-			if vel < 1 then vel = 1 end
-			midi_in(0x90 + c, spec.note, vel)
-		else
-			midi_in(0x80 + c, spec.note, 0)
-		end
-	elseif spec.action then
-		if pressed(msg) then require("actions").run(spec.action) end
-	else
-		return false
-	end
+  if type(spec) == "function" then return spec(msg.args, msg) end
+  if spec.target then
+    return set(spec.target, spec.norm, msg.args[1], sub(msg.types, 1, 1))
+  end
+  local c = chan(spec.channel or 1)
+  if not c or (spec.cc and not data(spec.cc)) or (spec.note and not data(spec.note)) then
+    log.warn("osc.map[%q]: a control's channel is 1-16, its cc and note 0-127", msg.address)
+    return
+  end
+  if spec.cc then
+    local v = 127
+    if msg.args.n > 0 then
+      v = mval(msg, 1, 127)
+      if not v then return end  -- (NaN, a string: not a value)
+    end
+    midi_in(0xB0 + c, spec.cc, v)
+  elseif spec.note then
+    if msg.args.n == 0 then
+      midi_in(0x90 + c, spec.note, spec.velocity or 100)
+      require("sched").after(M.NoteMs, function() midi_in(0x80 + c, spec.note, 0) end).keep = true
+    elseif pressed(msg) then
+      -- the velocity: a float's (0-1), an int's above 1 (an int 1
+      -- or true: a button's press, the spec's velocity)
+      local t, v = sub(msg.types, 1, 1), msg.args[1]
+      local vel = spec.velocity or 100
+      if t == "f" or t == "d" or (t == "i" and v > 1) then vel = mval(msg, 1, 127) end
+      if not vel then return end        -- (NaN: not a velocity)
+      if vel < 1 then vel = 1 end
+      midi_in(0x90 + c, spec.note, vel)
+    else
+      midi_in(0x80 + c, spec.note, 0)
+    end
+  elseif spec.action then
+    if pressed(msg) then require("actions").run(spec.action) end
+  else
+    return false
+  end
 end
 
-local unknown = {}		-- the addresses logged as unknown (M.MaxUnknown)
+local unknown = {}              -- the addresses logged as unknown (M.MaxUnknown)
 local unknown_n = 0
 
 function M.dispatch(msg)
-	M.counts.messages = M.counts.messages + 1
-	local address = msg.address
-	if hooks.lists["osc.message"] and hooks.run("osc.message", address, msg.args, msg) then return true end
-	local spec = M.map[address]
-	if spec ~= nil then
-		if control(spec, msg) ~= false then return true end
-	else
-		local segs = {}
-		for seg in address:gmatch("[^/]+") do segs[#segs + 1] = seg end
-		local space = Spaces[segs[1] or ""]
-		if space and space(msg, segs, address) ~= false then return true end
-	end
-	M.counts.unknown = M.counts.unknown + 1
-	if not unknown[address] and unknown_n < M.MaxUnknown then
-		unknown[address], unknown_n = true, unknown_n + 1
-		complain("%s (%s): no such address, or not those arguments", address, msg.types)
-	end
-	return false
+  M.counts.messages = M.counts.messages + 1
+  local address = msg.address
+  if hooks.lists["osc.message"] and hooks.run("osc.message", address, msg.args, msg) then return true end
+  local spec = M.map[address]
+  if spec ~= nil then
+    if control(spec, msg) ~= false then return true end
+  else
+    local segs = {}
+    for seg in address:gmatch("[^/]+") do segs[#segs + 1] = seg end
+    local space = Spaces[segs[1] or ""]
+    if space and space(msg, segs, address) ~= false then return true end
+  end
+  M.counts.unknown = M.counts.unknown + 1
+  if not unknown[address] and unknown_n < M.MaxUnknown then
+    unknown[address], unknown_n = true, unknown_n + 1
+    complain("%s (%s): no such address, or not those arguments", address, msg.types)
+  end
+  return false
 end
 
 function M.handle(packet, ip, port)
-	M.counts.packets = M.counts.packets + 1
-	local msgs, why = M.parse(packet)
-	if not msgs then
-		M.counts.errors = M.counts.errors + 1
-		complain("a packet from %s: %s", ip and require("net").format_ip(ip) or "?", why)
-		return
-	end
-	for _, msg in ipairs(msgs) do
-		msg.ip, msg.port = ip, port
-		local ok, err = xpcall(M.dispatch, debug.traceback, msg)
-		if not ok then
-			M.counts.errors = M.counts.errors + 1
-			require("fault").report("osc " .. msg.address, err)
-		end
-	end
+  M.counts.packets = M.counts.packets + 1
+  local msgs, why = M.parse(packet)
+  if not msgs then
+    M.counts.errors = M.counts.errors + 1
+    complain("a packet from %s: %s", ip and require("net").format_ip(ip) or "?", why)
+    return
+  end
+  for _, msg in ipairs(msgs) do
+    msg.ip, msg.port = ip, port
+    local ok, err = xpcall(M.dispatch, debug.traceback, msg)
+    if not ok then
+      M.counts.errors = M.counts.errors + 1
+      require("fault").report("osc " .. msg.address, err)
+    end
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -626,46 +626,46 @@ local from_port = ffi.new("uint16_t[1]")
 local next_try = 0
 
 local function open()
-	local now = require("sched").now()
-	if now < next_try then return end
-	next_try = now + 1e6			-- (once a second until it opens)
-	if native.md_net_running() == 0 then return end
-	local h = native.md_udp_open(M.Port)
-	if h < 0 then
-		log("UDP port %d cannot be opened", M.Port)
-		next_try = now + 10e6
-		return
-	end
-	M.handle_ = h
-	log("listening on UDP port %d", M.Port)
+  local now = require("sched").now()
+  if now < next_try then return end
+  next_try = now + 1e6                  -- (once a second until it opens)
+  if native.md_net_running() == 0 then return end
+  local h = native.md_udp_open(M.Port)
+  if h < 0 then
+    log("UDP port %d cannot be opened", M.Port)
+    next_try = now + 10e6
+    return
+  end
+  M.handle_ = h
+  log("listening on UDP port %d", M.Port)
 end
 
 function M.poll()
-	if not M.enabled then return end
-	if not M.handle_ then
-		open()
-		if not M.handle_ then return end
-	end
-	for _ = 1, M.MaxPackets do
-		local n = native.md_udp_recv(M.handle_, buf, MaxSize, from_ip, from_port)
-		if n <= 0 then break end
-		M.handle(ffi.string(buf, n), from_ip[0], from_port[0])
-	end
+  if not M.enabled then return end
+  if not M.handle_ then
+    open()
+    if not M.handle_ then return end
+  end
+  for _ = 1, M.MaxPackets do
+    local n = native.md_udp_recv(M.handle_, buf, MaxSize, from_ip, from_port)
+    if n <= 0 then break end
+    M.handle(ffi.string(buf, n), from_ip[0], from_port[0])
+  end
 end
 
 -- Off, or on another port: the socket is closed (so that what comes while
 -- it is off is not played when it is on again)
 function M.configure(cfg)
-	local n = cfg.network
-	local enabled, port = n.osc == true, n.osc_port or M.Port
-	if M.handle_ and (not enabled or port ~= M.Port) then
-		native.md_udp_close(M.handle_)
-		M.handle_ = nil
-	end
-	M.enabled, M.Port, M.ReplyPort = enabled, port, n.osc_reply_port or 0
-	next_try = 0
+  local n = cfg.network
+  local enabled, port = n.osc == true, n.osc_port or M.Port
+  if M.handle_ and (not enabled or port ~= M.Port) then
+    native.md_udp_close(M.handle_)
+    M.handle_ = nil
+  end
+  M.enabled, M.Port, M.ReplyPort = enabled, port, n.osc_reply_port or 0
+  next_try = 0
 end
 require("config").on_change({ "network.osc", "network.osc_port", "network.osc_reply_port" },
-			    M.configure)
+          M.configure)
 
 return M

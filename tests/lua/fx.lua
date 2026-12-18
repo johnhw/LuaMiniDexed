@@ -16,221 +16,221 @@ local hash = require "tests.hash"
 
 local M = {}
 
-local function f3(v)		-- a float to compare
-	return v and ("%.3f"):format(v)
+local function f3(v)            -- a float to compare
+  return v and ("%.3f"):format(v)
 end
 
 local function route_text(r)
-	local t = {}
-	for _, s in ipairs(r) do t[#t + 1] = table.concat({ s.effect, s.from, s.to }, ">") end
-	return table.concat(t, " ")
+  local t = {}
+  for _, s in ipairs(r) do t[#t + 1] = table.concat({ s.effect, s.from, s.to }, ">") end
+  return table.concat(t, " ")
 end
 
 function M.run(log)
-	local h = hash.new()
-	local count, failed = 0, 0
-	local function check(name, got, want)
-		count = count + 1
-		if got ~= want then
-			failed = failed + 1
-			log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-		end
-		h:add(name):add(tostring(got))
-	end
+  local h = hash.new()
+  local count, failed = 0, 0
+  local function check(name, got, want)
+    count = count + 1
+    if got ~= want then
+      failed = failed + 1
+      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
+    end
+    h:add(name):add(tostring(got))
+  end
 
-	-- The effects and their parameters, from C++
-	local names = {}
-	for _, e in ipairs(fx.effects) do names[#names + 1] = e.name .. "(" .. e.section .. ")" end
-	check("effects", table.concat(names, " "),
-	      "reverb(reverb) dattorro(reverb.dattorro) delay(delay) chorus(chorus) eq(eq)")
-	check("buses", table.concat({ fx.bus_names[0], fx.bus_names[1], fx.bus_names[2] }, " "),
-	      "main reverb delay")
-	local _, rate = fx.find("chorus", "rate")
-	check("chorus rate", ("%s %s %s %s %s log=%s"):format(rate.min, rate.max, rate.default,
-		rate.step, rate.unit, tostring(rate.log)), "0.05 5 0.6 1.06 Hz log=true")
-	local _, rtype = fx.find("reverb", "type")
-	check("reverb type choices", table.concat(rtype.choices, ","), "plate,dattorro")
-	local _, enabled = fx.find("delay", "enabled")
-	check("enabled is a switch", enabled.switch, true)
-	check("dattorro has no enabled", fx.find("dattorro", "enabled") and select(2, fx.find("dattorro", "enabled")), nil)
+  -- The effects and their parameters, from C++
+  local names = {}
+  for _, e in ipairs(fx.effects) do names[#names + 1] = e.name .. "(" .. e.section .. ")" end
+  check("effects", table.concat(names, " "),
+        "reverb(reverb) dattorro(reverb.dattorro) delay(delay) chorus(chorus) eq(eq)")
+  check("buses", table.concat({ fx.bus_names[0], fx.bus_names[1], fx.bus_names[2] }, " "),
+        "main reverb delay")
+  local _, rate = fx.find("chorus", "rate")
+  check("chorus rate", ("%s %s %s %s %s log=%s"):format(rate.min, rate.max, rate.default,
+    rate.step, rate.unit, tostring(rate.log)), "0.05 5 0.6 1.06 Hz log=true")
+  local _, rtype = fx.find("reverb", "type")
+  check("reverb type choices", table.concat(rtype.choices, ","), "plate,dattorro")
+  local _, enabled = fx.find("delay", "enabled")
+  check("enabled is a switch", enabled.switch, true)
+  check("dattorro has no enabled", fx.find("dattorro", "enabled") and select(2, fx.find("dattorro", "enabled")), nil)
 
-	-- The settings rows (lua/configschema.lua, made from fxparams.lua,
-	-- which tools/gen-fxparams.py generates from these tables) match
-	-- them: each parameter has one, of its kind, with its default and its
-	-- range or choices (fxparams.lua not regenerated after a change fails
-	-- here)
-	local rows = {}
-	for _, r in ipairs(config.schema) do rows[r[1]] = r end
-	local bad = {}
-	for _, e in ipairs(fx.effects) do
-		for _, p in ipairs(e.params) do
-			local path = e.section .. "." .. p.name
-			local r = rows[path]
-			local kind = p.switch and "bool" or p.choices and "choice" or "real"
-			local default = fx.to_file(p, p.default)
-			if not r then
-				bad[#bad + 1] = path .. ": no row"
-			elseif r[2] ~= kind then
-				bad[#bad + 1] = path .. ": kind " .. r[2]
-			elseif type(default) == "number" and math.abs(r[3] - default) > 1e-6
-			       or type(default) ~= "number" and r[3] ~= default then
-				bad[#bad + 1] = path .. ": default " .. tostring(r[3]) .. ", C++ " .. tostring(default)
-			elseif kind == "real" and (math.abs(r.min - p.min) > 1e-6 or math.abs(r.max - p.max) > 1e-6) then
-				bad[#bad + 1] = ("%s: %s to %s, C++ %s to %s"):format(path, tostring(r.min),
-					tostring(r.max), tostring(p.min), tostring(p.max))
-			elseif kind == "choice" and table.concat(r.choices, ",") ~= table.concat(p.choices, ",") then
-				bad[#bad + 1] = path .. ": choices " .. table.concat(r.choices, ",")
-			end
-			rows[path] = nil
-		end
-	end
-	for path in pairs(rows) do
-		local section = path:match("^(.*)%.[%w_]+$")
-		for _, e in ipairs(fx.effects) do
-			if e.section == section then bad[#bad + 1] = path .. ": not a parameter" end
-		end
-	end
-	table.sort(bad)
-	check("settings rows", table.concat(bad, "; "), "")
+  -- The settings rows (lua/configschema.lua, made from fxparams.lua,
+  -- which tools/gen-fxparams.py generates from these tables) match
+  -- them: each parameter has one, of its kind, with its default and its
+  -- range or choices (fxparams.lua not regenerated after a change fails
+  -- here)
+  local rows = {}
+  for _, r in ipairs(config.schema) do rows[r[1]] = r end
+  local bad = {}
+  for _, e in ipairs(fx.effects) do
+    for _, p in ipairs(e.params) do
+      local path = e.section .. "." .. p.name
+      local r = rows[path]
+      local kind = p.switch and "bool" or p.choices and "choice" or "real"
+      local default = fx.to_file(p, p.default)
+      if not r then
+        bad[#bad + 1] = path .. ": no row"
+      elseif r[2] ~= kind then
+        bad[#bad + 1] = path .. ": kind " .. r[2]
+      elseif type(default) == "number" and math.abs(r[3] - default) > 1e-6
+             or type(default) ~= "number" and r[3] ~= default then
+        bad[#bad + 1] = path .. ": default " .. tostring(r[3]) .. ", C++ " .. tostring(default)
+      elseif kind == "real" and (math.abs(r.min - p.min) > 1e-6 or math.abs(r.max - p.max) > 1e-6) then
+        bad[#bad + 1] = ("%s: %s to %s, C++ %s to %s"):format(path, tostring(r.min),
+          tostring(r.max), tostring(p.min), tostring(p.max))
+      elseif kind == "choice" and table.concat(r.choices, ",") ~= table.concat(p.choices, ",") then
+        bad[#bad + 1] = path .. ": choices " .. table.concat(r.choices, ",")
+      end
+      rows[path] = nil
+    end
+  end
+  for path in pairs(rows) do
+    local section = path:match("^(.*)%.[%w_]+$")
+    for _, e in ipairs(fx.effects) do
+      if e.section == section then bad[#bad + 1] = path .. ": not a parameter" end
+    end
+  end
+  table.sort(bad)
+  check("settings rows", table.concat(bad, "; "), "")
 
-	-- Values: clamped, NAN and bad names refused, choices by name or
-	-- number, switches by bool
-	check("set", f3(fx.set("delay", "feedback", 0.25)), "0.250")
-	check("get", f3(fx.get("delay", "feedback")), "0.250")
-	check("clamped", f3(fx.set("delay", "feedback", 3)), "0.950")
-	check("nan", fx.set("delay", "feedback", 0 / 0), nil)
-	check("nan: kept", f3(fx.get("delay", "feedback")), "0.950")
-	check("unknown", select(2, fx.set("delay", "echo", 1)), "delay.echo: not an effect's parameter")
-	check("unknown effect", fx.get("flanger", "rate"), nil)
-	check("choice by name", fx.set("reverb", "type", "Dattorro"), 1)
-	check("choice value", fx.value("reverb", "type"), "dattorro")
-	check("choice by number", fx.set("reverb", "type", 0.2), 0)
-	check("bad choice", select(2, fx.set("reverb", "type", "spring")), "reverb.type: spring is not a value of it")
-	check("bad choice: kept", fx.get("reverb", "type"), 0)
-	check("switch off", fx.set("chorus", "enabled", false), 0)
-	check("switch value", fx.value("chorus", "enabled"), false)
-	check("switch on", fx.set("chorus", "enabled", 1), 1)
+  -- Values: clamped, NAN and bad names refused, choices by name or
+  -- number, switches by bool
+  check("set", f3(fx.set("delay", "feedback", 0.25)), "0.250")
+  check("get", f3(fx.get("delay", "feedback")), "0.250")
+  check("clamped", f3(fx.set("delay", "feedback", 3)), "0.950")
+  check("nan", fx.set("delay", "feedback", 0 / 0), nil)
+  check("nan: kept", f3(fx.get("delay", "feedback")), "0.950")
+  check("unknown", select(2, fx.set("delay", "echo", 1)), "delay.echo: not an effect's parameter")
+  check("unknown effect", fx.get("flanger", "rate"), nil)
+  check("choice by name", fx.set("reverb", "type", "Dattorro"), 1)
+  check("choice value", fx.value("reverb", "type"), "dattorro")
+  check("choice by number", fx.set("reverb", "type", 0.2), 0)
+  check("bad choice", select(2, fx.set("reverb", "type", "spring")), "reverb.type: spring is not a value of it")
+  check("bad choice: kept", fx.get("reverb", "type"), 0)
+  check("switch off", fx.set("chorus", "enabled", false), 0)
+  check("switch value", fx.value("chorus", "enabled"), false)
+  check("switch on", fx.set("chorus", "enabled", 1), 1)
 
-	-- The route
-	check("default route", route_text(fx.route()), route_text(fx.DefaultRoute))
-	check("route set", fx.route {
-		{ effect = "eq", from = "main", to = "main" },
-		{ effect = "reverb", from = "delay", to = "main" },
-		{ effect = "delay", from = "reverb", to = "reverb" } }, true)
-	check("route now", route_text(fx.route()), "eq>main>main reverb>delay>main delay>reverb>reverb")
-	check("empty route", fx.route {}, true)
-	check("empty route now", route_text(fx.route()), "")
-	check("insert to another bus", fx.route { { effect = "chorus", from = "main", to = "reverb" } }, nil)
-	check("twice", fx.route { { effect = "delay", from = "delay", to = "main" }, { effect = "delay", from = "main", to = "main" } }, nil)
-	check("dattorro", fx.route { { effect = "dattorro", from = "reverb", to = "main" } }, nil)
-	check("bad bus", fx.route { { effect = "delay", from = "aux", to = "main" } }, nil)
-	check("too long", fx.route { {}, {}, {}, {}, {}, {}, {}, {}, {} }, nil)
-	check("unchanged", route_text(fx.route()), "")
-	check("default again", fx.route(fx.DefaultRoute), true)
+  -- The route
+  check("default route", route_text(fx.route()), route_text(fx.DefaultRoute))
+  check("route set", fx.route {
+    { effect = "eq", from = "main", to = "main" },
+    { effect = "reverb", from = "delay", to = "main" },
+    { effect = "delay", from = "reverb", to = "reverb" } }, true)
+  check("route now", route_text(fx.route()), "eq>main>main reverb>delay>main delay>reverb>reverb")
+  check("empty route", fx.route {}, true)
+  check("empty route now", route_text(fx.route()), "")
+  check("insert to another bus", fx.route { { effect = "chorus", from = "main", to = "reverb" } }, nil)
+  check("twice", fx.route { { effect = "delay", from = "delay", to = "main" }, { effect = "delay", from = "main", to = "main" } }, nil)
+  check("dattorro", fx.route { { effect = "dattorro", from = "reverb", to = "main" } }, nil)
+  check("bad bus", fx.route { { effect = "delay", from = "aux", to = "main" } }, nil)
+  check("too long", fx.route { {}, {}, {}, {}, {}, {}, {}, {}, {} }, nil)
+  check("unchanged", route_text(fx.route()), "")
+  check("default again", fx.route(fx.DefaultRoute), true)
 
-	-- A performance's overrides: the settings, with its values
-	local cfg = config.current or config.resolve({})
-	fx.configure(cfg)
-	check("no overrides", fx.overrides(), nil)
-	local warnings = fx.apply { delay = { level = 0.3, levle = 1 }, reverb = { size = "big", dattorro = { predelay = 20 } },
-				   flanger = {} }
-	check("applied", f3(fx.get("delay", "level")), "0.300")
-	check("applied dattorro", f3(fx.get("dattorro", "predelay")), "20.000")
-	check("apply warnings", table.concat(warnings, " "), "delay.levle flanger reverb.size")
-	local o = fx.overrides()
-	check("overrides", o and f3(o.delay.level) .. " " .. f3(o.reverb.dattorro.predelay) .. " "
-	      .. tostring(o.reverb.size), "0.300 20.000 nil")
-	fx.apply(nil)
-	check("back to the settings", f3(fx.get("delay", "level")), f3(fx.setting("delay", "level")))
-	check("none again", fx.overrides(), nil)
+  -- A performance's overrides: the settings, with its values
+  local cfg = config.current or config.resolve({})
+  fx.configure(cfg)
+  check("no overrides", fx.overrides(), nil)
+  local warnings = fx.apply { delay = { level = 0.3, levle = 1 }, reverb = { size = "big", dattorro = { predelay = 20 } },
+           flanger = {} }
+  check("applied", f3(fx.get("delay", "level")), "0.300")
+  check("applied dattorro", f3(fx.get("dattorro", "predelay")), "20.000")
+  check("apply warnings", table.concat(warnings, " "), "delay.levle flanger reverb.size")
+  local o = fx.overrides()
+  check("overrides", o and f3(o.delay.level) .. " " .. f3(o.reverb.dattorro.predelay) .. " "
+        .. tostring(o.reverb.size), "0.300 20.000 nil")
+  fx.apply(nil)
+  check("back to the settings", f3(fx.get("delay", "level")), f3(fx.setting("delay", "level")))
+  check("none again", fx.overrides(), nil)
 
-	-- Curve targets: an effect parameter by its path, in its units
-	fx.set("eq", "low_gain", 4.5)
-	check("curve setting", f3(curves.setting("eq.low_gain")), "4.500")
-	check("curve applied", f3(curves.applied("eq.low_gain")), "4.500")
-	check("curve: reverb level", f3(curves.setting("reverb.level")), f3(require("fx").get("reverb", "level")))
-	check("curve: unknown", curves.play { target = "eq.mid9_gain", points = { { 0, 1 } } }, nil)
-	check("delay send target", curves.setting("delay_send", 1), S.get(1, "delay_send"))
-	fx.set("eq", "low_gain", fx.setting("eq", "low_gain"))
+  -- Curve targets: an effect parameter by its path, in its units
+  fx.set("eq", "low_gain", 4.5)
+  check("curve setting", f3(curves.setting("eq.low_gain")), "4.500")
+  check("curve applied", f3(curves.applied("eq.low_gain")), "4.500")
+  check("curve: reverb level", f3(curves.setting("reverb.level")), f3(require("fx").get("reverb", "level")))
+  check("curve: unknown", curves.play { target = "eq.mid9_gain", points = { { 0, 1 } } }, nil)
+  check("delay send target", curves.setting("delay_send", 1), S.get(1, "delay_send"))
+  fx.set("eq", "low_gain", fx.setting("eq", "low_gain"))
 
-	-- TG parameters: the delay send and the compressor
-	check("delay send param", S.params.delay_send and S.params.delay_send.max, 99)
-	check("compressor param", S.params.compressor and S.params.compressor.default, 1)
+  -- TG parameters: the delay send and the compressor
+  check("delay send param", S.params.delay_send and S.params.delay_send.max, 99)
+  check("compressor param", S.params.compressor and S.params.compressor.default, 1)
 
-	-- The menus' steps and text
-	local _, gain = fx.find("eq", "low_gain")
-	check("text dB", menu.fx_text(gain, -3), "-3 dB")
-	check("text half dB", menu.fx_text(gain, 2.5), "2.5 dB")
-	check("step dB", menu.fx_step(gain, 2.5, true), 3)
-	check("step dB off grid", menu.fx_step(gain, 2.3, false), 2)
-	check("step clamped", menu.fx_step(gain, 24, true), 24)
-	local _, freq = fx.find("eq", "low_freq")
-	check("log step up", menu.fx_step(freq, 100, true), 106)
-	check("log step down", menu.fx_step(freq, 100, false), 94.3)
-	check("log text", menu.fx_text(freq, 5040), "5040 Hz")
-	check("log text small", menu.fx_text(rate, 0.6), "0.6 Hz")
-	check("choice text", menu.fx_text(rtype, 1), "Dattorro")
-	check("switch text", menu.fx_text(enabled, 1), "On")
-	local _, level = fx.find("delay", "level")
-	check("level text", menu.fx_text(level, 0.35), "0.35")
-	check("label", menu.fx_label("mid1_q") .. "/" .. menu.fx_label("eq"), "Mid1 Q/EQ")
+  -- The menus' steps and text
+  local _, gain = fx.find("eq", "low_gain")
+  check("text dB", menu.fx_text(gain, -3), "-3 dB")
+  check("text half dB", menu.fx_text(gain, 2.5), "2.5 dB")
+  check("step dB", menu.fx_step(gain, 2.5, true), 3)
+  check("step dB off grid", menu.fx_step(gain, 2.3, false), 2)
+  check("step clamped", menu.fx_step(gain, 24, true), 24)
+  local _, freq = fx.find("eq", "low_freq")
+  check("log step up", menu.fx_step(freq, 100, true), 106)
+  check("log step down", menu.fx_step(freq, 100, false), 94.3)
+  check("log text", menu.fx_text(freq, 5040), "5040 Hz")
+  check("log text small", menu.fx_text(rate, 0.6), "0.6 Hz")
+  check("choice text", menu.fx_text(rtype, 1), "Dattorro")
+  check("switch text", menu.fx_text(enabled, 1), "On")
+  local _, level = fx.find("delay", "level")
+  check("level text", menu.fx_text(level, 0.35), "0.35")
+  check("label", menu.fx_label("mid1_q") .. "/" .. menu.fx_label("eq"), "Mid1 Q/EQ")
 
-	-- Every label fits a menu line (14 characters)
-	local long = {}
-	for _, e in ipairs(fx.effects) do
-		for _, p in ipairs(e.params) do
-			if #menu.fx_label(p.name) > 14 then long[#long + 1] = menu.fx_label(p.name) end
-		end
-	end
-	check("labels fit", table.concat(long, ", "), "")
+  -- Every label fits a menu line (14 characters)
+  local long = {}
+  for _, e in ipairs(fx.effects) do
+    for _, p in ipairs(e.params) do
+      if #menu.fx_label(p.name) > 14 then long[#long + 1] = menu.fx_label(p.name) end
+    end
+  end
+  check("labels fit", table.concat(long, ", "), "")
 
-	-- MIDI learn: a CC moves an effect parameter over its range (log
-	-- parameters logarithmically), and is read back
-	local saved_file = learn.File
-	learn.File = "SD:/test/fx-learn.lua"
-	learn.forget()
-	learn.target { path = "delay.level", name = "Delay Level" }
-	learn.arm()
-	check("learn: learns", learn.cc(2, 30, 0), true)
-	learn.settle()
-	learn.cc(2, 30, 127)
-	check("learn: top", f3(fx.get("delay", "level")), "4.000")
-	learn.cc(2, 30, 64)
-	check("learn: middle", f3(fx.get("delay", "level")), "2.016")
-	learn.target { path = "eq.low_freq", name = "EQ Low freq" }
-	learn.arm()
-	learn.cc(2, 31, 0)
-	learn.settle()
-	learn.cc(2, 31, 0)
-	check("learn: log bottom", f3(fx.get("eq", "low_freq")), "20.000")
-	learn.cc(2, 31, 127)
-	check("learn: log top", f3(fx.get("eq", "low_freq")), "20000.000")
-	learn.cc(2, 31, 64)
-	check("learn: log middle", math.floor(fx.get("eq", "low_freq") + 0.5), 650)
-	learn.start()		-- read back
-	check("learn: kept", learn.count(), 2)
-	learn.cc(2, 30, 0)
-	check("learn: kept moves", f3(fx.get("delay", "level")), "0.000")
-	learn.forget()
-	learn.File = saved_file
-	learn.target(nil)
+  -- MIDI learn: a CC moves an effect parameter over its range (log
+  -- parameters logarithmically), and is read back
+  local saved_file = learn.File
+  learn.File = "SD:/test/fx-learn.lua"
+  learn.forget()
+  learn.target { path = "delay.level", name = "Delay Level" }
+  learn.arm()
+  check("learn: learns", learn.cc(2, 30, 0), true)
+  learn.settle()
+  learn.cc(2, 30, 127)
+  check("learn: top", f3(fx.get("delay", "level")), "4.000")
+  learn.cc(2, 30, 64)
+  check("learn: middle", f3(fx.get("delay", "level")), "2.016")
+  learn.target { path = "eq.low_freq", name = "EQ Low freq" }
+  learn.arm()
+  learn.cc(2, 31, 0)
+  learn.settle()
+  learn.cc(2, 31, 0)
+  check("learn: log bottom", f3(fx.get("eq", "low_freq")), "20.000")
+  learn.cc(2, 31, 127)
+  check("learn: log top", f3(fx.get("eq", "low_freq")), "20000.000")
+  learn.cc(2, 31, 64)
+  check("learn: log middle", math.floor(fx.get("eq", "low_freq") + 0.5), 650)
+  learn.start()         -- read back
+  check("learn: kept", learn.count(), 2)
+  learn.cc(2, 30, 0)
+  check("learn: kept moves", f3(fx.get("delay", "level")), "0.000")
+  learn.forget()
+  learn.File = saved_file
+  learn.target(nil)
 
-	-- The route in the settings
-	local c, w = config.resolve({ sound = { effects_route = { { effect = "eq", from = "main", to = "main" } } } })
-	check("route setting", #w .. " " .. route_text(c.sound.effects_route), "0 eq>main>main")
-	local _, w2 = config.resolve({ sound = { effects_route = { { "eq", "main" } } } })
-	check("bad route setting", table.concat(w2, "; "),
-	      "sound.effects_route: a table is not a list (8 at most) of { effect = , from = , to = }")
-	check("no route setting", config.resolve({}).sound.effects_route, nil)
+  -- The route in the settings
+  local c, w = config.resolve({ sound = { effects_route = { { effect = "eq", from = "main", to = "main" } } } })
+  check("route setting", #w .. " " .. route_text(c.sound.effects_route), "0 eq>main>main")
+  local _, w2 = config.resolve({ sound = { effects_route = { { "eq", "main" } } } })
+  check("bad route setting", table.concat(w2, "; "),
+        "sound.effects_route: a table is not a list (8 at most) of { effect = , from = , to = }")
+  check("no route setting", config.resolve({}).sound.effects_route, nil)
 
-	-- Put back
-	fx.configure(cfg)
-	fx.route(fx.DefaultRoute)
-	check("restored", fx.overrides(), nil)
+  -- Put back
+  fx.configure(cfg)
+  fx.route(fx.DefaultRoute)
+  check("restored", fx.overrides(), nil)
 
-	log(("%d checks, %d failed"):format(count, failed))
-	log("hash " .. h:hex())
-	return failed == 0
+  log(("%d checks, %d failed"):format(count, failed))
+  log("hash " .. h:hex())
+  return failed == 0
 end
 
 return M

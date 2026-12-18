@@ -15,169 +15,169 @@ local hash = require "tests.hash"
 local M = {}
 
 function M.run(log)
-	local h = hash.new()
-	local failed = 0
-	local function check(cond, what)
-		h:add(what .. "=" .. tostring(cond and true or false))
-		if not cond then
-			failed = failed + 1
-			log("FAILED " .. what)
-		end
-	end
-	local function near(a, b, eps) return math.abs(a - b) <= (eps or 1e-6) end
+  local h = hash.new()
+  local failed = 0
+  local function check(cond, what)
+    h:add(what .. "=" .. tostring(cond and true or false))
+    if not cond then
+      failed = failed + 1
+      log("FAILED " .. what)
+    end
+  end
+  local function near(a, b, eps) return math.abs(a - b) <= (eps or 1e-6) end
 
-	local now = 0
-	local sent = {}
-	local t = tempo.new(function() return now end, function(s) sent[#sent + 1] = s end)
-	local ran = {}
-	local function note(name) return function(beat) ran[#ran + 1] = ("%s@%g"):format(name, beat) end end
-	local function step(us) now = us t:run() end
-	local function take()
-		local r = table.concat(ran, " ")
-		ran = {}
-		h:add(r)
-		return r
-	end
+  local now = 0
+  local sent = {}
+  local t = tempo.new(function() return now end, function(s) sent[#sent + 1] = s end)
+  local ran = {}
+  local function note(name) return function(beat) ran[#ran + 1] = ("%s@%g"):format(name, beat) end end
+  local function step(us) now = us t:run() end
+  local function take()
+    local r = table.concat(ran, " ")
+    ran = {}
+    h:add(r)
+    return r
+  end
 
-	-- internal: 120 bpm, half a second a beat
-	check(t:bpm() == 120 and t:source() == "internal", "120 internal")
-	check(near(t:beat(), 0), "beat 0 at the start")
-	now = 1e6
-	check(near(t:beat(), 2), "2 beats in a second")
-	t:set_bpm(60)
-	now = 2e6
-	check(near(t:beat(), 3), "on from beat 2 at 60 bpm")
-	check(t:set_bpm(1000) == 300 and t:set_bpm(1) == 20, "kept to 20-300")
-	t:set_bpm(120)
-	check(near(t:ms(1), 500), "a beat is 500 ms")
+  -- internal: 120 bpm, half a second a beat
+  check(t:bpm() == 120 and t:source() == "internal", "120 internal")
+  check(near(t:beat(), 0), "beat 0 at the start")
+  now = 1e6
+  check(near(t:beat(), 2), "2 beats in a second")
+  t:set_bpm(60)
+  now = 2e6
+  check(near(t:beat(), 3), "on from beat 2 at 60 bpm")
+  check(t:set_bpm(1000) == 300 and t:set_bpm(1) == 20, "kept to 20-300")
+  t:set_bpm(120)
+  check(near(t:ms(1), 500), "a beat is 500 ms")
 
-	-- tasks on the grid
-	now = 0
-	t = tempo.new(function() return now end, function(s) sent[#sent + 1] = s end)
-	now = 100000			-- beat 0.2: the next quarter of a beat is 0.25
-	local q = t:every(0.25, note("q"))
-	t:at(1, note("at"))
-	t:after(0.5, note("after"))	-- at 0.7
-	step(124000) check(take() == "", "nothing before 0.25")
-	step(125000) check(take() == "q@0.25", "q at 0.25: " .. table.concat(ran, " "))
-	step(350000) check(take() == "q@0.5 after@0.7", "q 0.5, after 0.7")
-	step(500000) check(take() == "q@0.75 at@1", "a pass late: q 0.75, at 1")
-	step(500000) check(take() == "q@1", "then q 1, on the next pass")
-	-- a pass late by more than a step: the steps missed are dropped
-	step(1000000) check(take() == "q@1.25", "q 1.25 late")
-	step(1000000) check(take() == "q@2", "then on from 2 (1.5, 1.75 dropped)")
-	q:cancel()
-	check(#t:list() == 0, "all done or cancelled")
+  -- tasks on the grid
+  now = 0
+  t = tempo.new(function() return now end, function(s) sent[#sent + 1] = s end)
+  now = 100000                  -- beat 0.2: the next quarter of a beat is 0.25
+  local q = t:every(0.25, note("q"))
+  t:at(1, note("at"))
+  t:after(0.5, note("after"))   -- at 0.7
+  step(124000) check(take() == "", "nothing before 0.25")
+  step(125000) check(take() == "q@0.25", "q at 0.25: " .. table.concat(ran, " "))
+  step(350000) check(take() == "q@0.5 after@0.7", "q 0.5, after 0.7")
+  step(500000) check(take() == "q@0.75 at@1", "a pass late: q 0.75, at 1")
+  step(500000) check(take() == "q@1", "then q 1, on the next pass")
+  -- a pass late by more than a step: the steps missed are dropped
+  step(1000000) check(take() == "q@1.25", "q 1.25 late")
+  step(1000000) check(take() == "q@2", "then on from 2 (1.5, 1.75 dropped)")
+  q:cancel()
+  check(#t:list() == 0, "all done or cancelled")
 
-	-- in order, then the grid: a fresh one
-	now = 0
-	t = tempo.new(function() return now end, function() end)
-	t:every(0.5, note("e"))
-	t:every(1, note("b"))
-	step(0) local r0 = take() check(r0 == "e@0 b@0", "both at 0, in the order made: " .. r0)
-	step(250000) check(take() == "e@0.5", "e at 0.5")
-	step(500000) check(take() == "e@1 b@1", "e and b at 1")
-	t:cancel_all()
+  -- in order, then the grid: a fresh one
+  now = 0
+  t = tempo.new(function() return now end, function() end)
+  t:every(0.5, note("e"))
+  t:every(1, note("b"))
+  step(0) local r0 = take() check(r0 == "e@0 b@0", "both at 0, in the order made: " .. r0)
+  step(250000) check(take() == "e@0.5", "e at 0.5")
+  step(500000) check(take() == "e@1 b@1", "e and b at 1")
+  t:cancel_all()
 
-	-- swing: 75%, the second of each pair of eighths is a quarter of a beat late
-	now = 0
-	t = tempo.new(function() return now end, function() end)
-	t.swing = 75
-	t:every(0.5, note("s"))
-	step(0) local r1 = take() check(r1 == "s@0", "s at 0: " .. r1)
-	step(250000) check(take() == "", "the offbeat is late")
-	step(375000) check(take() == "s@0.5", "the offbeat at 0.75")
-	step(500000) check(take() == "s@1", "the downbeat on time")
-	t:cancel_all()
+  -- swing: 75%, the second of each pair of eighths is a quarter of a beat late
+  now = 0
+  t = tempo.new(function() return now end, function() end)
+  t.swing = 75
+  t:every(0.5, note("s"))
+  step(0) local r1 = take() check(r1 == "s@0", "s at 0: " .. r1)
+  step(250000) check(take() == "", "the offbeat is late")
+  step(375000) check(take() == "s@0.5", "the offbeat at 0.75")
+  step(500000) check(take() == "s@1", "the downbeat on time")
+  t:cancel_all()
 
-	-- stopping, failing, owners
-	now = 0
-	t = tempo.new(function() return now end, function() end)
-	local n = 0
-	t:every(1, function() n = n + 1 if n == 2 then return false end end)
-	t:every(1, function() error("on purpose") end)
-	hooks.owner = "someone"
-	t:every(1, note("mine"))
-	hooks.owner = nil
-	step(0)
-	check(t.errors == 1, "the failing task counted")
-	check(#t:list() == 2, "and cancelled")
-	step(500000)
-	check(n == 2 and #t:list() == 1, "false stops it")
-	check(t:release("someone") == 1 and #t:list() == 0, "a script's tasks")
-	take()
+  -- stopping, failing, owners
+  now = 0
+  t = tempo.new(function() return now end, function() end)
+  local n = 0
+  t:every(1, function() n = n + 1 if n == 2 then return false end end)
+  t:every(1, function() error("on purpose") end)
+  hooks.owner = "someone"
+  t:every(1, note("mine"))
+  hooks.owner = nil
+  step(0)
+  check(t.errors == 1, "the failing task counted")
+  check(#t:list() == 2, "and cancelled")
+  step(500000)
+  check(n == 2 and #t:list() == 1, "false stops it")
+  check(t:release("someone") == 1 and #t:list() == 0, "a script's tasks")
+  take()
 
-	-- MIDI clock: 120 bpm is a clock every 20833 us
-	now = 0
-	t = tempo.new(function() return now end, function() end)
-	t.source_set = "auto"
-	local period = 60e6 / 120 / 24
-	local transport = {}
-	hooks.on("tempo.start", function() transport[#transport + 1] = "start" end, "test")
-	hooks.on("tempo.stop", function() transport[#transport + 1] = "stop" end, "test")
-	hooks.on("tempo.continue", function() transport[#transport + 1] = "continue" end, "test")
-	local function clock(k) now = k * period t:midi(0xF8, now) end
-	t:midi(0xFE, 0)
-	check(t:source() == "internal", "Active Sensing is not a clock")
-	t:midi(0xFA, 0)
-	check(t:source() == "midi" and t:running(), "Start: MIDI drives, running")
-	check(near(t:beat(), 0), "beat 0 before the first clock")
-	for k = 0, 24 do clock(k) end
-	check(near(t:bpm(), 120, 0.01), ("120 bpm measured: %g"):format(t:bpm()))
-	check(near(t:beat(), 1), "24 clocks: a beat")
-	now = now + period / 2
-	check(near(t:beat(), 1 + 0.5 / 24), "half way to the next clock")
-	now = now + period * 3
-	check(near(t:beat(), 1 + 1 / 24), "not past the next clock")
-	clock(25)
-	t:midi(0xFC, now)
-	now = now + period * 5
-	check(near(t:beat(), 25 / 24) and not t:running(), "Stop holds the beat")
-	clock(26) clock(27)
-	check(near(t:beat(), 25 / 24), "clocks while stopped do not move it")
-	t:midi(0xFB, now)
-	clock(28)
-	check(near(t:beat(), 26 / 24), "Continue: on from there")
-	t:midi(0xFC, now)
-	t:midi(0xF2, now, 8, 0)		-- sixteenth 8: beat 2
-	t:midi(0xFB, now)
-	clock(29)
-	check(near(t:beat(), 2), "Song Position: beat 2 at the next clock")
-	check(table.concat(transport, " ") == "start stop continue stop continue",
-	      "the transport hooks: " .. table.concat(transport, " "))
-	hooks.off("tempo.start", "test") hooks.off("tempo.stop", "test")
-	hooks.off("tempo.continue", "test")
+  -- MIDI clock: 120 bpm is a clock every 20833 us
+  now = 0
+  t = tempo.new(function() return now end, function() end)
+  t.source_set = "auto"
+  local period = 60e6 / 120 / 24
+  local transport = {}
+  hooks.on("tempo.start", function() transport[#transport + 1] = "start" end, "test")
+  hooks.on("tempo.stop", function() transport[#transport + 1] = "stop" end, "test")
+  hooks.on("tempo.continue", function() transport[#transport + 1] = "continue" end, "test")
+  local function clock(k) now = k * period t:midi(0xF8, now) end
+  t:midi(0xFE, 0)
+  check(t:source() == "internal", "Active Sensing is not a clock")
+  t:midi(0xFA, 0)
+  check(t:source() == "midi" and t:running(), "Start: MIDI drives, running")
+  check(near(t:beat(), 0), "beat 0 before the first clock")
+  for k = 0, 24 do clock(k) end
+  check(near(t:bpm(), 120, 0.01), ("120 bpm measured: %g"):format(t:bpm()))
+  check(near(t:beat(), 1), "24 clocks: a beat")
+  now = now + period / 2
+  check(near(t:beat(), 1 + 0.5 / 24), "half way to the next clock")
+  now = now + period * 3
+  check(near(t:beat(), 1 + 1 / 24), "not past the next clock")
+  clock(25)
+  t:midi(0xFC, now)
+  now = now + period * 5
+  check(near(t:beat(), 25 / 24) and not t:running(), "Stop holds the beat")
+  clock(26) clock(27)
+  check(near(t:beat(), 25 / 24), "clocks while stopped do not move it")
+  t:midi(0xFB, now)
+  clock(28)
+  check(near(t:beat(), 26 / 24), "Continue: on from there")
+  t:midi(0xFC, now)
+  t:midi(0xF2, now, 8, 0)               -- sixteenth 8: beat 2
+  t:midi(0xFB, now)
+  clock(29)
+  check(near(t:beat(), 2), "Song Position: beat 2 at the next clock")
+  check(table.concat(transport, " ") == "start stop continue stop continue",
+        "the transport hooks: " .. table.concat(transport, " "))
+  hooks.off("tempo.start", "test") hooks.off("tempo.stop", "test")
+  hooks.off("tempo.continue", "test")
 
-	-- auto: the clock stops; the internal tempo goes on from the same beat
-	t:set_bpm(60)
-	now = now + tempo.ClockTimeout * 1000 + 1
-	t:run()
-	check(t:source() == "internal", "auto: internal after the timeout")
-	local b = t:beat()
-	check(near(b, 2 + 1 / 24), "where the MIDI beat had got to")
-	now = now + 1e6
-	check(near(t:beat(), b + 1), "on at 60 bpm from where it was")
-	-- internal: the clock is ignored
-	t.source_set = "internal"
-	t:midi(0xF8, now)
-	check(t:source() == "internal", "internal ignores the clock")
+  -- auto: the clock stops; the internal tempo goes on from the same beat
+  t:set_bpm(60)
+  now = now + tempo.ClockTimeout * 1000 + 1
+  t:run()
+  check(t:source() == "internal", "auto: internal after the timeout")
+  local b = t:beat()
+  check(near(b, 2 + 1 / 24), "where the MIDI beat had got to")
+  now = now + 1e6
+  check(near(t:beat(), b + 1), "on at 60 bpm from where it was")
+  -- internal: the clock is ignored
+  t.source_set = "internal"
+  t:midi(0xF8, now)
+  check(t:source() == "internal", "internal ignores the clock")
 
-	-- clock out: 24 a beat, Start first
-	now = 0
-	sent = {}
-	t = tempo.new(function() return now end, function(s) sent[#sent + 1] = s end)
-	t.out = "test"
-	t:control("start")
-	for us = 0, 500000, 1000 do step(us) end
-	local clocks = 0
-	for _, s in ipairs(sent) do if s == 0xF8 then clocks = clocks + 1 end end
-	check(sent[1] == 0xFA and sent[2] == 0xF8, "Start, then the first clock")
-	check(clocks == 25, ("a beat and its end: 25 clocks (%d)"):format(clocks))
-	t:control("stop")
-	check(sent[#sent] == 0xFC and not t:running(), "Stop sent")
+  -- clock out: 24 a beat, Start first
+  now = 0
+  sent = {}
+  t = tempo.new(function() return now end, function(s) sent[#sent + 1] = s end)
+  t.out = "test"
+  t:control("start")
+  for us = 0, 500000, 1000 do step(us) end
+  local clocks = 0
+  for _, s in ipairs(sent) do if s == 0xF8 then clocks = clocks + 1 end end
+  check(sent[1] == 0xFA and sent[2] == 0xF8, "Start, then the first clock")
+  check(clocks == 25, ("a beat and its end: 25 clocks (%d)"):format(clocks))
+  t:control("stop")
+  check(sent[#sent] == 0xFC and not t:running(), "Stop sent")
 
-	log(("hash %s"):format(h:hex()))
-	return failed == 0
+  log(("hash %s"):format(h:hex()))
+  return failed == 0
 end
 
 return M

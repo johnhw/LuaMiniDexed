@@ -11,39 +11,39 @@ local hooks = require "hooks"
 local menu = require "menu"
 
 local transpose = 0
-local playing = {}	-- [channel * 128 + note] = the note played
+local playing = {}      -- [channel * 128 + note] = the note played
 
 local function clamp(n)
-	return math.max(0, math.min(127, n))
+  return math.max(0, math.min(127, n))
 end
 
 hooks.on("midi.note_on", function(ch, note, _, msg)
-	local played = clamp(note + transpose)
-	playing[ch * 128 + note] = played
-	msg.data[1] = played
+  local played = clamp(note + transpose)
+  playing[ch * 128 + note] = played
+  msg.data[1] = played
 end)
 
 hooks.on("midi.note_off", function(ch, note, _, msg)
-	local key = ch * 128 + note
-	msg.data[1] = playing[key] or clamp(note + transpose)
-	playing[key] = nil
+  local key = ch * 128 + note
+  msg.data[1] = playing[key] or clamp(note + transpose)
+  playing[key] = nil
 end)
 
 hooks.on("menu.build", function(menus)
-	table.insert(menus.main, menu.value_item {
-		name = "Transpose", min = -24, max = 24,
-		get = function() return transpose end,
-		set = function(v) transpose = v end,
-		format = function(v) return v > 0 and "+" .. v or tostring(v) end,
-	})
+  table.insert(menus.main, menu.value_item {
+    name = "Transpose", min = -24, max = 24,
+    get = function() return transpose end,
+    set = function(v) transpose = v end,
+    format = function(v) return v > 0 and "+" .. v or tostring(v) end,
+  })
 end)
 
 return {
-	-- When the script is unloaded or replaced: release the notes it moved
-	unload = function()
-		local midi = require "midi"
-		for key, played in pairs(playing) do
-			midi.note_off(math.floor(key / 128), played)
-		end
-	end,
+  -- When the script is unloaded or replaced: release the notes it moved
+  unload = function()
+    local midi = require "midi"
+    for key, played in pairs(playing) do
+      midi.note_off(math.floor(key / 128), played)
+    end
+  end,
 }
