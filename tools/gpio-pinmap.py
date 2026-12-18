@@ -57,12 +57,63 @@ notes = [
  'An HD44780 wired straight to the pins takes GPIO 4, 17 and 22-25 instead of I2C.',
 ]
 H = leg_y + 5 * 24 + 22 + len(notes) * 20 + 24
-a(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" {font}>')
+MW = 260                                  # the board's minimap, left of the table
+TW = W + MW
+a(f'<svg xmlns="http://www.w3.org/2000/svg" width="{TW}" height="{H}" viewBox="0 0 {TW} {H}" {font}>')
 a(f'<title>MiniDexed: the Raspberry Pi GPIO header, with a DAC, MIDI, encoders, I2C and SPI</title>')
-a(f'<rect width="{W}" height="{H}" rx="10" fill="#fafaf7"/>')
-a(f'<text x="{hx}" y="36" text-anchor="middle" font-size="21" font-weight="700" fill="#222">MiniDexed on the 40-pin GPIO header</text>')
-a(f'<text x="{hx}" y="60" text-anchor="middle" font-size="13" fill="#555">Seen from above, the USB ports at the bottom: pin 1 (square) is at the top. GPIO numbers are BCM’s,</text>')
-a(f'<text x="{hx}" y="77" text-anchor="middle" font-size="13" fill="#555">as the settings use them. An I2S DAC is fitted; the encoders’ pins avoid every display’s.</text>')
+a(f'<rect width="{TW}" height="{H}" rx="10" fill="#fafaf7"/>')
+a(f'<text x="{TW/2}" y="36" text-anchor="middle" font-size="21" font-weight="700" fill="#222">MiniDexed on the 40-pin GPIO header</text>')
+a(f'<text x="{TW/2}" y="60" text-anchor="middle" font-size="13" fill="#555">Seen from above, the USB ports at the bottom: pin 1 (square) is at the top. GPIO numbers are BCM’s,</text>')
+a(f'<text x="{TW/2}" y="77" text-anchor="middle" font-size="13" fill="#555">as the settings use them. An I2S DAC is fitted; the encoders’ pins avoid every display’s.</text>')
+# The minimap: a Pi 4 (85 x 56 mm) turned so the USB ports are at the
+# bottom; the header along its right edge, pin 1 at the top of the inner
+# row; then lines from its header to the table's ends
+s = 3.3                                   # px per mm
+bx0 = 34; by0 = top + rows_h / 2 - 85 * s / 2   # the board's top left: centred on the table
+bwid, bht = 56 * s, 85 * s
+def mm(x, y): return bx0 + x * s, by0 + y * s
+a(f'<text x="{bx0 + bwid/2}" y="{by0 - 44}" text-anchor="middle" font-size="13" font-weight="700" fill="#222">The board</text>')
+a(f'<text x="{bx0 + bwid/2}" y="{by0 - 27}" text-anchor="middle" font-size="12" fill="#555">(a Pi 4; the others alike)</text>')
+x, y = mm(9, -2.5)
+a(f'<rect x="{x}" y="{y}" width="{11*s}" height="{4*s}" rx="2" fill="none" stroke="#777" stroke-dasharray="3 2"/>')
+a(f'<text x="{x + 5.5*s}" y="{y - 6}" text-anchor="middle" font-size="11" fill="#666">SD card (below)</text>')
+a(f'<rect x="{bx0}" y="{by0}" width="{bwid}" height="{bht}" rx="{3*s}" fill="#2f7d4f" stroke="#1d5233" stroke-width="1.5"/>')
+for hx_, hy_ in ((3.5, 3.5), (52.5, 3.5), (3.5, 61.5), (52.5, 61.5)):
+    x, y = mm(hx_, hy_)
+    a(f'<circle cx="{x}" cy="{y}" r="{1.4*s}" fill="#fafaf7" stroke="#c9b26a" stroke-width="1.5"/>')
+x, y = mm(18, 24)
+a(f'<rect x="{x}" y="{y}" width="{15*s}" height="{15*s}" rx="2" fill="#9aa3a8" stroke="#6b7378"/>')
+for px_, w_, h_, lab in ((2, 15, 18, 'USB'), (20, 15, 18, 'USB'), (38, 16, 21, 'Ethernet')):
+    x, y = mm(px_, 85 - h_ + 3)
+    a(f'<rect x="{x}" y="{y}" width="{w_*s}" height="{h_*s}" rx="2" fill="#c8ccd0" stroke="#888"/>')
+    a(f'<text x="{x + w_*s/2}" y="{y + h_*s/2 + 4}" text-anchor="middle" font-size="10" fill="#333">{lab}</text>')
+for py_, h_ in ((3.5 + 7.7 - 4.5, 9), (3.5 + 7.7 + 14.8 - 3.5, 7), (3.5 + 7.7 + 14.8 + 13.5 - 3.5, 7)):
+    x, y = mm(-1.5, py_)
+    a(f'<rect x="{x}" y="{y}" width="{7.5*s}" height="{h_*s}" rx="2" fill="#c8ccd0" stroke="#888"/>')
+x, y = mm(-1.5, 3.5 + 7.7 + 14.8 + 13.5 + 7)
+a(f'<rect x="{x}" y="{y}" width="{6*s}" height="{6*s}" rx="3" fill="#333"/>')
+a(f'<text x="{bx0 - 8}" y="{by0 + 26*s}" text-anchor="middle" font-size="11" fill="#666" transform="rotate(-90 {bx0 - 8} {by0 + 26*s})">power, HDMI, audio</text>')
+a(f'<text x="{bx0 + bwid/2}" y="{by0 + bht + 22}" text-anchor="middle" font-size="12" fill="#555">the USB ports</text>')
+# the header: 2 x 20 at 2.54 mm, pin 1 at 8.1 mm from the top, rows at 1.1 and 3.6 mm in from the right edge
+hx1, hy1 = mm(56 - 3.6 - 1.6, 8.1 - 1.6)
+hw_, hh_ = (2.54 + 3.2) * s, (19 * 2.54 + 3.2) * s
+a(f'<rect x="{hx1}" y="{hy1}" width="{hw_}" height="{hh_}" fill="#1f1f1f"/>')
+for n in range(1, 41):
+    row = (n - 1) // 2
+    px_ = 56 - 3.6 + (0 if n % 2 else 2.54)
+    x, y = mm(px_, 8.1 + row * 2.54)
+    fill = C[P[n][1]][0]
+    if n == 1:
+        a(f'<rect x="{x - 0.95*s}" y="{y - 0.95*s}" width="{1.9*s}" height="{1.9*s}" fill="{fill}" stroke="#fff" stroke-width="0.8"/>')
+    else:
+        a(f'<circle cx="{x}" cy="{y}" r="{0.9*s}" fill="{fill}"/>')
+x, y = mm(56 - 3.6, 8.1)
+a(f'<text x="{x - 10}" y="{y + 4}" text-anchor="end" font-size="11" font-weight="700" fill="#fff">pin 1</text>')
+# lines from the board's header to the table's top and bottom
+t0, t1 = top - 8, top + rows_h + 8
+a(f'<line x1="{hx1 + hw_}" y1="{hy1}" x2="{MW + lx - 24 - bw}" y2="{t0}" stroke="#888" stroke-width="1.2" stroke-dasharray="5 4"/>')
+a(f'<line x1="{hx1 + hw_}" y1="{hy1 + hh_}" x2="{MW + lx - 24 - bw}" y2="{t1}" stroke="#888" stroke-width="1.2" stroke-dasharray="5 4"/>')
+a(f'<g transform="translate({MW},0)">')
 # header body
 a(f'<rect x="{lx-19}" y="{top-8}" width="{rx-lx+38}" height="{rows_h+16}" rx="6" fill="#1f1f1f"/>')
 for n in range(1, 41):
@@ -105,5 +156,6 @@ ny = leg_y + 14 + 5 * 24 + 22
 a(f'<text x="40" y="{ny}" font-size="14" font-weight="700" fill="#222">Wiring</text>')
 for i, t in enumerate(notes):
     a(f'<text x="40" y="{ny + 22 + i*20}" font-size="13" fill="#333">• {esc(t)}</text>')
+a('</g>')
 a('</svg>')
 open(sys.argv[1], 'w', encoding='utf-8').write('\n'.join(o) + '\n')
