@@ -32,7 +32,12 @@ All of these must pass on the commit to be released (the head of the branch bein
       `modmatrix`, `opstore`, `extsysex` and `smoke` then differ from QEMU.
    3. Run `tests/hw/run-hw.sh`. Every test must match QEMU's, except the ones the
       card's own files explain (listed in `testing.md`).
-   4. Spot checks:
+   4. **Boot time:** after a cold boot (power off and on, not a reset), the console's
+      `boot` command gives the boot's marks; the time is that of the start-up
+      performance applied (Pi 4, with the release's card files). Aim for about
+      700-800 ms (0.80 s on 18 December 2026). **Over 1 s: stop the release** and find out
+      what is slower (compare the marks with the last release's) before going on.
+   5. Spot checks:
       - serial MIDI in;
       - a script loaded over SysEx;
       - panic and reset;
