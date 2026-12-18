@@ -122,6 +122,13 @@ function M.run(log)
               -- is the card's performance's)
   end
 
+  -- The boot's problems message (the test card's bad banks) comes once the
+  -- start-up performance plays: this test holds up the main loop, so it can
+  -- come in the middle, and take a menu key. It is waited for and taken away.
+  pump(3000, nil, function() return not performance.busy() end)
+  pump(require("main").ProblemWait + 100)
+  menu.event("home")
+
   -- TG 1 on channel 1, the rest off
   for tg = 1, synth.tg_count() do synth.set(tg, "channel", tg == 1 and 1 or "off") end
   local errors = hooks.errors
