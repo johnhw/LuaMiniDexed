@@ -82,12 +82,12 @@
 [data-theme="dos"] select.pick, [data-theme="dos"] .patch select, [data-theme="dos"] #perfname, [data-theme="dos"] .field input {
 	background: #00aaaa; color: #000000; border: 0; border-radius: 0;
 }
-/* the header on character columns: every width and gap a whole number
-   of characters (1ch), so edges line up from row to row, as on a text
-   screen; every control a block with its shadow */
-[data-theme="dos"] header { gap: 8px 1ch; }
-[data-theme="dos"] .hrow, [data-theme="dos"] .hrow .grp, [data-theme="dos"] #play, [data-theme="dos"] .tgbar { gap: 1ch; }
-[data-theme="dos"] header button, [data-theme="dos"] .tgbar button { padding: 0 1ch; }
+/* the header on character columns (Amber's too): every width and gap a
+   whole number of characters (1ch), so edges line up from row to row,
+   as on a text screen; every control a block with its shadow */
+:is([data-theme="dos"], [data-theme="amber"]) header { gap: 8px 1ch; }
+:is([data-theme="dos"], [data-theme="amber"]) .hrow, :is([data-theme="dos"], [data-theme="amber"]) .hrow .grp, :is([data-theme="dos"], [data-theme="amber"]) #play, :is([data-theme="dos"], [data-theme="amber"]) .tgbar { gap: 1ch; }
+:is([data-theme="dos"], [data-theme="amber"]) header button, :is([data-theme="dos"], [data-theme="amber"]) .tgbar button { padding: 0 1ch; }
 /* the two rows share columns: what is over what has the same edges
      0-30  performance          | Sound off (0-11), MIDI in (12-30)
     31-49  name                 | where MIDI goes
@@ -95,33 +95,33 @@
     64-73  Export...            | Play
     74-    Export bank...       | Loop, the file's name, the time
    and from the right: All notes off over Bend, the theme over Mod */
-[data-theme="dos"] header button, [data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #topikeep, [data-theme="dos"] #perfname { box-sizing: border-box; flex: none; }
-[data-theme="dos"] .hrow select#perf { width: 30ch; }
-[data-theme="dos"] #perfname, [data-theme="dos"] .hrow select#midiroute { width: 18ch; }
-[data-theme="dos"] button.forget { width: 3ch; padding: 0; }
-[data-theme="dos"] #perfimport, [data-theme="dos"] #perfexport, [data-theme="dos"] #midiplay { width: 10ch; }
-[data-theme="dos"] #sound { width: 11ch; }
-[data-theme="dos"] #midiin { width: 18ch; overflow: hidden; text-overflow: ellipsis; }
-[data-theme="dos"] #midifile { width: 14ch; }
-[data-theme="dos"] #undo { margin-left: 1ch; }
-[data-theme="dos"] #midiname { order: 1; }	/* after Loop, so Play and Loop keep their columns */
-[data-theme="dos"] #miditime { order: 2; }
-[data-theme="dos"] .hrow select#theme { width: 12ch; }
-[data-theme="dos"] #panic { width: 15ch; }
-[data-theme="dos"] #play .slider { flex: none; box-sizing: border-box; width: 15ch; font-size: var(--font-size); }	/* (1ch: the header's) */
-[data-theme="dos"] #play .slider:nth-child(2) { width: 12ch; }
-[data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #topikeep, [data-theme="dos"] #perfname { padding: 0 1ch; }
-[data-theme="dos"] nav { gap: 1ch; }
-[data-theme="dos"] .hrow { flex-basis: round(down, 100%, 1ch); }	/* so the right-hand groups end on a column too */
-[data-theme="dos"] nav { width: round(down, 100%, 1ch); }
-[data-theme="dos"] .tablabel { box-sizing: border-box; min-width: 0; width: 16ch; padding: 5px 1ch 6px; border: 0; margin-bottom: 0; }
-[data-theme="dos"] .tablabel.perf { width: auto; padding: 5px 1ch 6px; }
-[data-theme="dos"] .ms { gap: 0; }
-[data-theme="dos"] .ms button { width: 3ch; box-sizing: border-box; }
-[data-theme="dos"] .tablabel .top { gap: 1ch; }
-[data-theme="dos"] .tgbar .title { margin-right: 1ch; }
+:is([data-theme="dos"], [data-theme="amber"]) header button, :is([data-theme="dos"], [data-theme="amber"]) header select.pick, :is([data-theme="dos"], [data-theme="amber"]) #topiout, :is([data-theme="dos"], [data-theme="amber"]) #topikeep, :is([data-theme="dos"], [data-theme="amber"]) #perfname { box-sizing: border-box; flex: none; }
+:is([data-theme="dos"], [data-theme="amber"]) .hrow select#perf { width: 30ch; }
+:is([data-theme="dos"], [data-theme="amber"]) #perfname, :is([data-theme="dos"], [data-theme="amber"]) .hrow select#midiroute { width: 18ch; }
+:is([data-theme="dos"], [data-theme="amber"]) button.forget { width: 3ch; padding: 0; }
+:is([data-theme="dos"], [data-theme="amber"]) #perfimport, :is([data-theme="dos"], [data-theme="amber"]) #perfexport, :is([data-theme="dos"], [data-theme="amber"]) #midiplay { width: 10ch; }
+:is([data-theme="dos"], [data-theme="amber"]) #sound { width: 11ch; }
+:is([data-theme="dos"], [data-theme="amber"]) #midiin { width: 18ch; overflow: hidden; text-overflow: ellipsis; }
+:is([data-theme="dos"], [data-theme="amber"]) #midifile { width: 14ch; }
+:is([data-theme="dos"], [data-theme="amber"]) #undo { margin-left: 1ch; }
+:is([data-theme="dos"], [data-theme="amber"]) #midiname { order: 1; }	/* after Loop, so Play and Loop keep their columns */
+:is([data-theme="dos"], [data-theme="amber"]) #miditime { order: 2; }
+:is([data-theme="dos"], [data-theme="amber"]) .hrow select#theme { width: 12ch; }
+:is([data-theme="dos"], [data-theme="amber"]) #panic { width: 15ch; }
+:is([data-theme="dos"], [data-theme="amber"]) #play .slider { flex: none; box-sizing: border-box; width: 15ch; font-size: var(--font-size); }	/* (1ch: the header's) */
+:is([data-theme="dos"], [data-theme="amber"]) #play .slider:nth-child(2) { width: 12ch; }
+:is([data-theme="dos"], [data-theme="amber"]) header select.pick, :is([data-theme="dos"], [data-theme="amber"]) #topiout, :is([data-theme="dos"], [data-theme="amber"]) #topikeep, :is([data-theme="dos"], [data-theme="amber"]) #perfname { padding: 0 1ch; }
+:is([data-theme="dos"], [data-theme="amber"]) nav { gap: 1ch; }
+:is([data-theme="dos"], [data-theme="amber"]) .hrow { flex-basis: round(down, 100%, 1ch); }	/* so the right-hand groups end on a column too */
+:is([data-theme="dos"], [data-theme="amber"]) nav { width: round(down, 100%, 1ch); }
+:is([data-theme="dos"], [data-theme="amber"]) .tablabel { box-sizing: border-box; min-width: 0; width: 16ch; padding: 5px 1ch 6px; border: 0; margin-bottom: 0; }
+:is([data-theme="dos"], [data-theme="amber"]) .tablabel.perf { width: auto; padding: 5px 1ch 6px; }
+:is([data-theme="dos"], [data-theme="amber"]) .ms { gap: 0; }
+:is([data-theme="dos"], [data-theme="amber"]) .ms button { width: 3ch; box-sizing: border-box; }
+:is([data-theme="dos"], [data-theme="amber"]) .tablabel .top { gap: 1ch; }
+:is([data-theme="dos"], [data-theme="amber"]) .tgbar .title { margin-right: 1ch; }
 [data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #topikeep, [data-theme="dos"] #perfname { box-shadow: 3px 3px 0 #000000; }
-[data-theme="dos"] header button, [data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #topikeep, [data-theme="dos"] #perfname {
+:is([data-theme="dos"], [data-theme="amber"]) header button, :is([data-theme="dos"], [data-theme="amber"]) header select.pick, :is([data-theme="dos"], [data-theme="amber"]) #topiout, :is([data-theme="dos"], [data-theme="amber"]) #topikeep, :is([data-theme="dos"], [data-theme="amber"]) #perfname {
 	line-height: var(--slider-height); padding-top: 0; padding-bottom: 0; vertical-align: top;
 }
 [data-theme="dos"] #play .slider { box-shadow: 3px 3px 0 #000000; }
@@ -760,16 +760,25 @@
 
 /* ---------------------------------------------------------------------
    Amber: a monochrome text screen in the Hercules style, on an amber
-   monitor. One colour at two brightnesses on black, fixed-width type,
-   square corners, and almost nothing filled in: what is lit (the tab
-   open, a choice set, a button on or under the pointer, the menu's line)
-   is inverse video, black on amber. A slider is its text over a rule,
-   its value a bar along the rule. */
+   monitor, in the IBM MDA's own type (fonts/IBM_MDA.woff, from VileR's
+   Oldschool PC Font Pack, CC BY-SA 4.0: fonts/IBM_MDA-LICENSE.txt).
+   One colour at two brightnesses on black, the header on DOS's
+   character columns, and almost nothing drawn round a control: a
+   button is its name in brackets, a slider its text with its value as
+   a bar along the foot. What is lit (the open tab, a set choice, a
+   toggle on, a button under the pointer or on, the menu's line) is
+   inverse video, black on amber. */
+@font-face {
+	font-family: "IBM MDA";
+	src: url("../fonts/IBM_MDA.woff") format("woff");
+	font-display: swap;
+}
 [data-theme="amber"] {
-	--font: "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Lucida Console", ui-monospace, monospace;
-	--font-size: 12px;
-	--slider-font-size: 11px;
+	--font: "IBM MDA", "Cascadia Mono", Consolas, "DejaVu Sans Mono", ui-monospace, monospace;
+	--font-size: 14px;		/* the font's own cell: 9 by 14 */
+	--slider-font-size: 14px;
 	--font-weight: 400;
+	--group-width: 288px;		/* 32 columns */
 
 	--h-black: #000000;
 	--h-amber: #e89c00;		/* normal */
@@ -784,12 +793,12 @@
 	--area-ground: transparent;
 	--area-line: transparent;
 
-	--slider-ground: var(--h-black);
-	--slider-hover: var(--h-black);
+	--slider-ground: transparent;
+	--slider-hover: transparent;
 	--slider-fill: var(--h-amber);
 	--slider-fill-drag: var(--h-bright);
-	--slider-tick: var(--h-dim);
-	--slider-zero: var(--h-bright);
+	--slider-tick: transparent;
+	--slider-zero: var(--h-dim);
 	--slider-changed: var(--h-bright);
 	--slider-edit: var(--h-black);
 	--focus: var(--h-bright);
@@ -810,80 +819,84 @@
 	--eg-ruler: var(--h-dim);
 	--eg-ruler-minor: rgba(232, 156, 0, 0.14);
 }
-[data-theme="amber"] body { -webkit-font-smoothing: none; }
+[data-theme="amber"] body { -webkit-font-smoothing: none; font-smooth: never; }
+[data-theme="amber"] * { font-size: 14px !important; font-weight: 400 !important; }	/* one size and weight, as in text mode */
 /* the title: a bar in inverse video across the top, as a program's */
-[data-theme="amber"] header h1 { background: var(--h-amber); color: var(--h-black); padding: 1px 24px; margin: -14px -24px 0; flex-basis: calc(100% + 48px); font-weight: 400; }
-[data-theme="amber"] #unsaved { font-weight: 400; color: var(--h-black); background: var(--h-bright); padding: 0 1ch; }
+[data-theme="amber"] header h1 { background: var(--h-amber); color: var(--h-black); padding: 0 24px; margin: -14px -24px 0; flex-basis: calc(100% + 48px); }
+[data-theme="amber"] #unsaved { color: var(--h-black); background: var(--h-bright); padding: 0 1ch; }
 /* the blocks: no frame; each group ruled, its name in capitals, bright */
 [data-theme="amber"] .area { border: 0; padding: 0; }
 [data-theme="amber"] .group { background: transparent; border: 1px solid var(--line); border-radius: 0; }
-[data-theme="amber"] .group h2 { font-weight: 400; font-size: inherit; color: var(--h-bright); text-transform: uppercase; }
-[data-theme="amber"] .heading { border-top: 1px dashed var(--line); text-transform: uppercase; font-size: inherit; }
-/* the slider: its text over a dim rule, the value a bright bar along it */
-[data-theme="amber"] .slider { background: linear-gradient(var(--h-dim), var(--h-dim)) bottom / 100% 1px no-repeat; }
-[data-theme="amber"] .slider:hover { background-image: linear-gradient(var(--h-amber), var(--h-amber)); }
-[data-theme="amber"] .slider .fill { top: auto; height: 3px; }
-[data-theme="amber"] .slider .ticks { display: none; }
-[data-theme="amber"] .slider .zero { top: auto; height: 7px; width: 1px; margin-left: 0; }
+[data-theme="amber"] .group h2, [data-theme="amber"] .heading { color: var(--h-bright); text-transform: uppercase; }
+[data-theme="amber"] .heading { border-top: 0; color: var(--h-dim); }
+/* the slider: its text, and its value as a bar along the foot */
+[data-theme="amber"] .slider .fill { top: auto; height: 2px; }
+[data-theme="amber"] .slider:hover .label { color: var(--h-bright); }
+[data-theme="amber"] .slider .zero { top: auto; height: 6px; width: 1px; margin-left: 0; }
 [data-theme="amber"] .slider .value { color: var(--h-bright); }
+[data-theme="amber"] .slider:not(.toggle) .label { left: 1ch; }
+[data-theme="amber"] .slider .value { right: 1ch; }
+[data-theme="amber"] .slider.choice .value::after { content: ""; }
 [data-theme="amber"] .slider.changed::before { width: 2px; top: 25%; bottom: 25%; }
-[data-theme="amber"] .slider:focus-visible, [data-theme="amber"] .slider.menuopen { box-shadow: 0 0 0 1px var(--focus); }
-[data-theme="amber"] .slider.editing { background: var(--h-black); box-shadow: 0 0 0 1px var(--focus); }
+[data-theme="amber"] .slider:focus-visible, [data-theme="amber"] .slider.menuopen, [data-theme="amber"] .slider.editing,
+[data-theme="amber"] .eg-sliders .slider.linked { box-shadow: none; outline: 1px dotted var(--focus); outline-offset: -1px; }
 [data-theme="amber"] .slider .edit { color: var(--h-bright); }
-/* choices as cells, the one set inverse; a toggle framed, inverse when on
+/* choices: plain words, the one set inverse; a toggle inverse when on
    (its text in difference: black over the amber, amber over the black) */
-[data-theme="amber"] .slider.expand .cell { border-left-color: var(--h-dim); }
+[data-theme="amber"] .slider.expand .cell { border-left: 0; flex: auto; padding: 0 0.5ch; }	/* sized to their words, so they stay apart */
 [data-theme="amber"] .slider.expand .cell.on { background: var(--h-amber); color: var(--h-black); }
-[data-theme="amber"] .slider.toggle { background: var(--h-black); box-shadow: inset 0 0 0 1px var(--h-amber); isolation: isolate; }
+[data-theme="amber"] .slider.toggle { isolation: isolate; }
 [data-theme="amber"] .slider.toggle .fill { top: 0; height: auto; }
-[data-theme="amber"] .slider.toggle .label { color: var(--h-amber); mix-blend-mode: difference; }
-[data-theme="amber"] .eg-sliders .slider.linked { box-shadow: 0 0 0 1px var(--focus); }
-/* buttons: framed, inverse under the pointer or when on */
+[data-theme="amber"] .slider.toggle .label { left: 0; right: 0; color: var(--h-amber); mix-blend-mode: difference; }
+/* buttons: the name in brackets; inverse under the pointer or when on */
 [data-theme="amber"] button, [data-theme="amber"] button.forget, [data-theme="amber"] .patch .forget {
-	background: var(--h-black); color: var(--h-amber); border: 1px solid var(--h-amber); border-radius: 0;
+	background: transparent; color: var(--h-amber); border: 0; border-radius: 0; padding: 0; outline-offset: 0;
 }
+[data-theme="amber"] header button, [data-theme="amber"] .tgbar button { padding: 0; }	/* (the brackets are the columns DOS pads) */
+[data-theme="amber"] button::before { content: "["; }
+[data-theme="amber"] button::after { content: "]"; }
+[data-theme="amber"] .ms button { border: 0; }	/* (over index.html's own) */
+[data-theme="amber"] .ms button::before, [data-theme="amber"] .ms button::after { content: none; }	/* M and S: bare letters */
 [data-theme="amber"] button:hover:not(:disabled), [data-theme="amber"] #sound.on, [data-theme="amber"] #midiin.on,
 [data-theme="amber"] #midiloop.on, [data-theme="amber"] #midiplay.on, [data-theme="amber"] .ms button.lit {
 	background: var(--h-amber); color: var(--h-black);
 }
-[data-theme="amber"] button:disabled { color: var(--h-dim); border-color: var(--h-dim); opacity: 1; }
-[data-theme="amber"] #panic { border: 2px solid var(--h-bright); color: var(--h-bright); font-weight: 400; }
+[data-theme="amber"] button:disabled, [data-theme="amber"] .ms button { color: var(--h-dim); opacity: 1; }
+[data-theme="amber"] .ms button.lit { color: var(--h-black); }
+[data-theme="amber"] #panic { border: 0; color: var(--h-bright); }
 [data-theme="amber"] #panic:hover { background: var(--h-bright); color: var(--h-black); }
-[data-theme="amber"] .ms button { border-color: var(--h-dim); color: var(--h-dim); }
+/* the pickers and text fields: unframed, bright text */
 [data-theme="amber"] select.pick, [data-theme="amber"] .patch select, [data-theme="amber"] #perfname, [data-theme="amber"] .field input {
-	background: var(--h-black); color: var(--h-amber); border: 1px solid var(--line); border-radius: 0;
+	background: transparent; color: var(--h-bright); border: 0; border-radius: 0;
 }
-[data-theme="amber"] select.pick:hover, [data-theme="amber"] .patch select:hover { border-color: var(--h-amber); }
+[data-theme="amber"] select.pick:hover, [data-theme="amber"] .patch select:hover { background: var(--h-amber); color: var(--h-black); }
 [data-theme="amber"] option { background: var(--h-black); color: var(--h-amber); }
-[data-theme="amber"] .field input { color: var(--h-bright); }
+[data-theme="amber"] .field .label { left: 1ch; }
 [data-theme="amber"] .menu { background: var(--h-black); border: 1px solid var(--h-amber); box-shadow: none; }
 [data-theme="amber"] .menu li.hi { background: var(--h-amber); color: var(--h-black); }
-[data-theme="amber"] .menu li.on { font-weight: 400; color: var(--h-bright); }
+[data-theme="amber"] .menu li.on { color: var(--h-bright); }
 [data-theme="amber"] .menu li.hi.on { color: var(--h-black); }
 [data-theme="amber"] #topidialog { border: 1px solid var(--h-amber); }
 [data-theme="amber"] #topidialog::backdrop { background: rgba(0, 0, 0, 0.6); }
-/* the tabs: framed in dim, the open one inverse */
+/* the tabs: plain, the open one inverse */
 [data-theme="amber"] nav { border-bottom: 1px solid var(--h-amber); }
-[data-theme="amber"] .tablabel { background: var(--h-black); border: 1px solid var(--h-dim); border-bottom: 0; margin-bottom: 0; }
-[data-theme="amber"] .tablabel:hover { background: var(--h-black); border-color: var(--h-amber); }
-[data-theme="amber"] .tablabel .voice { font-weight: 400; color: var(--h-amber); }
-[data-theme="amber"] .tablabel.on { background: var(--h-amber); border-color: var(--h-amber); }
+[data-theme="amber"] .tablabel, [data-theme="amber"] .tablabel:hover { background: transparent; }
+[data-theme="amber"] .tablabel:hover .voice { color: var(--h-bright); }
+[data-theme="amber"] .tablabel .voice { color: var(--h-amber); }
+[data-theme="amber"] .tablabel.on { background: var(--h-amber); }
 [data-theme="amber"] .tablabel.on, [data-theme="amber"] .tablabel.on .top, [data-theme="amber"] .tablabel.on .voice { color: var(--h-black); }
-[data-theme="amber"] .tablabel.perf { font-weight: 400; }
 [data-theme="amber"] .tgbar .title { color: var(--h-bright); }
 /* the envelopes: lines only; the algorithm: carriers inverse */
 [data-theme="amber"] .eg-graph { border-color: var(--h-dim); }
 [data-theme="amber"] .eg-curve { stroke-width: 1.5; stroke-linejoin: miter; }
 [data-theme="amber"] .eg-handle circle { stroke-width: 1; }
-[data-theme="amber"] .eg-handle text { font-weight: 400; }
 [data-theme="amber"] .algorithm .links path { stroke: var(--h-dim); }
 [data-theme="amber"] .algorithm .links path.out { stroke: var(--h-amber); }
 [data-theme="amber"] .algorithm .op rect { rx: 0; fill: var(--h-black); stroke: var(--h-amber); stroke-width: 1; }
 [data-theme="amber"] .algorithm .op.carrier rect { fill: var(--h-amber); }
-[data-theme="amber"] .algorithm .op text { font-weight: 400; }
-[data-theme="amber"] .help h1, [data-theme="amber"] .help h2 { color: var(--h-bright); font-weight: 400; text-transform: uppercase; }
+[data-theme="amber"] .help h1, [data-theme="amber"] .help h2 { color: var(--h-bright); text-transform: uppercase; }
 [data-theme="amber"] .help h2 { border-top-color: var(--h-dim); }
 [data-theme="amber"] .help a { color: var(--h-bright); }
-[data-theme="amber"] .help code, [data-theme="amber"] .help pre { background: var(--h-black); border: 1px solid var(--h-dim); border-radius: 0; }
+[data-theme="amber"] .help code, [data-theme="amber"] .help pre { background: transparent; color: var(--h-bright); border: 0; border-radius: 0; }
 [data-theme="amber"] .help th, [data-theme="amber"] .help td { border-color: var(--h-dim); }
 [data-theme="amber"] ::selection { background: var(--h-amber); color: var(--h-black); }
