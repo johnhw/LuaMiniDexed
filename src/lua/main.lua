@@ -225,6 +225,19 @@ M.boot = {
 		hooks.on("performance.applied", applied)
 		sched.after(M.ProblemDelay, show).keep = true
 	end },
+	{ "last-good", function()	-- the settings file that ran kept (config.keep),
+		-- once the start-up performance plays (or after M.ProblemDelay ms):
+		-- reading the copy would hold up the boot
+		local kept = false
+		local function keep()
+			if kept then return end
+			kept = true
+			hooks.off("performance.applied", keep)
+			config.keep()
+		end
+		hooks.on("performance.applied", keep)
+		sched.after(M.ProblemDelay, keep).keep = true
+	end },
 	{ "profile", function(cfg)	-- debug.profile: the longest audio chunk
 		if cfg.debug.profile then
 			local native = require "native"
@@ -249,12 +262,14 @@ local function run_startup()
 		print("Safe mode: " .. M.StartupFile .. " not run")
 		return
 	end
-	local chunk, err = loadfile(M.StartupFile)
-	if not chunk then
-		local f = io.open(M.StartupFile, "rb")
-		if f then f:close() print(err) end	-- it exists, but is broken
-		return
-	end
+	-- (one look on the card: one that is not there takes ms to look for)
+	local f = io.open(M.StartupFile, "rb")
+	if not f then return end
+	local text = f:read("*a")
+	f:close()
+	text = (text or ""):gsub("^#[^\n]*", "--")	-- (a first "#" line, as loadfile skips)
+	local chunk, err = load(text, "@" .. M.StartupFile)
+	if not chunk then print(err) return end	-- it is there, but broken
 	print("Running " .. M.StartupFile)
 	jit.off(chunk, true)		-- interpreted: the watchdog can stop it
 	local ok, run_err = xpcall(chunk, debug.traceback)

@@ -31,7 +31,7 @@
 -- controls. Each setting this file gives replaces the board's.
 --
 -- If the file cannot be run (a syntax error, say), the last one that could
--- is used (M.LastGood, kept by config.load), so a typo does not cost the
+-- is used (M.LastGood, kept by M.keep), so a typo does not cost the
 -- sound device or the display. Without either, every setting has its
 -- default.
 --
@@ -448,15 +448,16 @@ local function known_paths()
 end
 
 -- Runs a settings file. Returns its table, or nil and an error message
--- (nil, nil if there is no such file).
+-- (nil, nil if there is no such file), and the file's text.
 local function run(path, platform)
 	local text = datafile.read(path)
 	if not text then return nil, nil end
 	local pf = {}
 	for k, v in pairs(platform or {}) do pf[k] = v end
-	return datafile.run(text, path, new_env(), {
+	local root, err = datafile.run(text, path, new_env(), {
 		lib = { platform = pf },
 	})
+	return root, err, text
 end
 
 -- Each display's size in characters when display.columns or .rows is nil:
@@ -614,13 +615,25 @@ local function resolve(root, platform, warnings)
 	return c
 end
 
--- Keeps a copy of a settings file that ran, for when a later one does not
-local function keep(path, backup)
-	local text = datafile.read(path)
-	if text and datafile.read(backup) ~= text then
+-- Keeps a copy of a settings file that ran (its text), for when a later
+-- one does not
+local function keep(text, backup)
+	if datafile.read(backup) ~= text then
 		local ok, err = datafile.write(backup, text)
 		if not ok then print(("config: cannot write %s: %s"):format(backup, tostring(err))) end
 	end
+end
+
+-- The system's settings file that ran is copied to M.LastGood by M.keep:
+-- at once, or, for the boot's (C++ loads it before main.lua runs), once
+-- the boot is over (main.lua), which saves reading M.LastGood (about
+-- 13 ms on a Pi 4) while the boot waits for it
+local unkept, booted = nil, false
+function M.keep()
+	booted = true
+	local text = unkept
+	unkept = nil
+	if text then keep(text, M.LastGood) end
 end
 
 -- An audio chunk of resolved settings cfg: its frames (samples per
@@ -647,7 +660,7 @@ function M.load(path, platform)
 		end
 	end
 
-	local root, err = run(path, platform)
+	local root, err, text = run(path, platform)
 	local used = path
 	if not root then
 		if err then
@@ -669,7 +682,8 @@ function M.load(path, platform)
 			end
 		end
 	elseif system then
-		keep(path, M.LastGood)
+		unkept = text
+		if booted then M.keep() end
 	end
 
 	local warnings = {}

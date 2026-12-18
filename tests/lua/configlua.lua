@@ -288,6 +288,7 @@ function M.run(log)
 	config.File, config.LastGood = Dir .. "/system.lua", Dir .. "/system.last-good.lua"
 	os.remove(config.LastGood)
 	c, w, e = load([[ sound.device = "i2s" ]], config.File)
+	config.keep()		-- (at once once the boot is over; the boot's after it)
 	local f = io.open(config.LastGood, "rb")
 	check("system: kept", f ~= nil, true)
 	if f then f:close() end
