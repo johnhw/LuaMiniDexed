@@ -1,4 +1,4 @@
-/* Themes besides Plain (theme.css): DOS, Synth, Soft, DX7, Console. A theme is <html data-theme="NAME">:
+/* Themes besides Plain (theme.css): DOS, Synth, Soft, DX7, Console, Amber. A theme is <html data-theme="NAME">:
    its properties set again, and whatever rules it needs beyond them.
    Plain dark is in theme.css and envelope.css. Pick one in the header
    (index.html's select#theme lists them). */
@@ -757,3 +757,133 @@
 /* dim text in the windows: the cream, dimmed */
 [data-theme="console"] .field .label, [data-theme="console"] .slider.choice .value::after { color: #c2ae94; }
 [data-theme="console"] .eg-ruler text, [data-theme="console"] .eg-times text { fill: #c2ae94; }
+
+/* ---------------------------------------------------------------------
+   Amber: a monochrome text screen in the Hercules style, on an amber
+   monitor. One colour at two brightnesses on black, fixed-width type,
+   square corners, and almost nothing filled in: what is lit (the tab
+   open, a choice set, a button on or under the pointer, the menu's line)
+   is inverse video, black on amber. A slider is its text over a rule,
+   its value a bar along the rule. */
+[data-theme="amber"] {
+	--font: "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Lucida Console", ui-monospace, monospace;
+	--font-size: 12px;
+	--slider-font-size: 11px;
+	--font-weight: 400;
+
+	--h-black: #000000;
+	--h-amber: #e89c00;		/* normal */
+	--h-bright: #ffc640;		/* intense */
+	--h-dim: #8a5a00;		/* rules, what is off */
+
+	--page: var(--h-black);
+	--panel: var(--h-black);
+	--ink: var(--h-amber);
+	--ink-dim: var(--h-dim);
+	--line: var(--h-dim);
+	--area-ground: transparent;
+	--area-line: transparent;
+
+	--slider-ground: var(--h-black);
+	--slider-hover: var(--h-black);
+	--slider-fill: var(--h-amber);
+	--slider-fill-drag: var(--h-bright);
+	--slider-tick: var(--h-dim);
+	--slider-zero: var(--h-bright);
+	--slider-changed: var(--h-bright);
+	--slider-edit: var(--h-black);
+	--focus: var(--h-bright);
+	--bad: var(--h-bright);
+
+	--radius: 0px;
+
+	--eg-ground: var(--h-black);
+	--eg-line: rgba(232, 156, 0, 0.14);
+	--eg-zero: var(--h-dim);
+	--eg-curve: var(--h-amber);
+	--eg-area: transparent;
+	--eg-held: var(--h-dim);
+	--eg-handle: var(--h-black);
+	--eg-handle-ink: var(--h-amber);
+	--eg-handle-on: var(--h-amber);
+	--eg-handle-on-ink: var(--h-black);
+	--eg-ruler: var(--h-dim);
+	--eg-ruler-minor: rgba(232, 156, 0, 0.14);
+}
+[data-theme="amber"] body { -webkit-font-smoothing: none; }
+/* the title: a bar in inverse video across the top, as a program's */
+[data-theme="amber"] header h1 { background: var(--h-amber); color: var(--h-black); padding: 1px 24px; margin: -14px -24px 0; flex-basis: calc(100% + 48px); font-weight: 400; }
+[data-theme="amber"] #unsaved { font-weight: 400; color: var(--h-black); background: var(--h-bright); padding: 0 1ch; }
+/* the blocks: no frame; each group ruled, its name in capitals, bright */
+[data-theme="amber"] .area { border: 0; padding: 0; }
+[data-theme="amber"] .group { background: transparent; border: 1px solid var(--line); border-radius: 0; }
+[data-theme="amber"] .group h2 { font-weight: 400; font-size: inherit; color: var(--h-bright); text-transform: uppercase; }
+[data-theme="amber"] .heading { border-top: 1px dashed var(--line); text-transform: uppercase; font-size: inherit; }
+/* the slider: its text over a dim rule, the value a bright bar along it */
+[data-theme="amber"] .slider { background: linear-gradient(var(--h-dim), var(--h-dim)) bottom / 100% 1px no-repeat; }
+[data-theme="amber"] .slider:hover { background-image: linear-gradient(var(--h-amber), var(--h-amber)); }
+[data-theme="amber"] .slider .fill { top: auto; height: 3px; }
+[data-theme="amber"] .slider .ticks { display: none; }
+[data-theme="amber"] .slider .zero { top: auto; height: 7px; width: 1px; margin-left: 0; }
+[data-theme="amber"] .slider .value { color: var(--h-bright); }
+[data-theme="amber"] .slider.changed::before { width: 2px; top: 25%; bottom: 25%; }
+[data-theme="amber"] .slider:focus-visible, [data-theme="amber"] .slider.menuopen { box-shadow: 0 0 0 1px var(--focus); }
+[data-theme="amber"] .slider.editing { background: var(--h-black); box-shadow: 0 0 0 1px var(--focus); }
+[data-theme="amber"] .slider .edit { color: var(--h-bright); }
+/* choices as cells, the one set inverse; a toggle framed, inverse when on
+   (its text in difference: black over the amber, amber over the black) */
+[data-theme="amber"] .slider.expand .cell { border-left-color: var(--h-dim); }
+[data-theme="amber"] .slider.expand .cell.on { background: var(--h-amber); color: var(--h-black); }
+[data-theme="amber"] .slider.toggle { background: var(--h-black); box-shadow: inset 0 0 0 1px var(--h-amber); isolation: isolate; }
+[data-theme="amber"] .slider.toggle .fill { top: 0; height: auto; }
+[data-theme="amber"] .slider.toggle .label { color: var(--h-amber); mix-blend-mode: difference; }
+[data-theme="amber"] .eg-sliders .slider.linked { box-shadow: 0 0 0 1px var(--focus); }
+/* buttons: framed, inverse under the pointer or when on */
+[data-theme="amber"] button, [data-theme="amber"] button.forget, [data-theme="amber"] .patch .forget {
+	background: var(--h-black); color: var(--h-amber); border: 1px solid var(--h-amber); border-radius: 0;
+}
+[data-theme="amber"] button:hover:not(:disabled), [data-theme="amber"] #sound.on, [data-theme="amber"] #midiin.on,
+[data-theme="amber"] #midiloop.on, [data-theme="amber"] #midiplay.on, [data-theme="amber"] .ms button.lit {
+	background: var(--h-amber); color: var(--h-black);
+}
+[data-theme="amber"] button:disabled { color: var(--h-dim); border-color: var(--h-dim); opacity: 1; }
+[data-theme="amber"] #panic { border: 2px solid var(--h-bright); color: var(--h-bright); font-weight: 400; }
+[data-theme="amber"] #panic:hover { background: var(--h-bright); color: var(--h-black); }
+[data-theme="amber"] .ms button { border-color: var(--h-dim); color: var(--h-dim); }
+[data-theme="amber"] select.pick, [data-theme="amber"] .patch select, [data-theme="amber"] #perfname, [data-theme="amber"] .field input {
+	background: var(--h-black); color: var(--h-amber); border: 1px solid var(--line); border-radius: 0;
+}
+[data-theme="amber"] select.pick:hover, [data-theme="amber"] .patch select:hover { border-color: var(--h-amber); }
+[data-theme="amber"] option { background: var(--h-black); color: var(--h-amber); }
+[data-theme="amber"] .field input { color: var(--h-bright); }
+[data-theme="amber"] .menu { background: var(--h-black); border: 1px solid var(--h-amber); box-shadow: none; }
+[data-theme="amber"] .menu li.hi { background: var(--h-amber); color: var(--h-black); }
+[data-theme="amber"] .menu li.on { font-weight: 400; color: var(--h-bright); }
+[data-theme="amber"] .menu li.hi.on { color: var(--h-black); }
+[data-theme="amber"] #topidialog { border: 1px solid var(--h-amber); }
+[data-theme="amber"] #topidialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+/* the tabs: framed in dim, the open one inverse */
+[data-theme="amber"] nav { border-bottom: 1px solid var(--h-amber); }
+[data-theme="amber"] .tablabel { background: var(--h-black); border: 1px solid var(--h-dim); border-bottom: 0; margin-bottom: 0; }
+[data-theme="amber"] .tablabel:hover { background: var(--h-black); border-color: var(--h-amber); }
+[data-theme="amber"] .tablabel .voice { font-weight: 400; color: var(--h-amber); }
+[data-theme="amber"] .tablabel.on { background: var(--h-amber); border-color: var(--h-amber); }
+[data-theme="amber"] .tablabel.on, [data-theme="amber"] .tablabel.on .top, [data-theme="amber"] .tablabel.on .voice { color: var(--h-black); }
+[data-theme="amber"] .tablabel.perf { font-weight: 400; }
+[data-theme="amber"] .tgbar .title { color: var(--h-bright); }
+/* the envelopes: lines only; the algorithm: carriers inverse */
+[data-theme="amber"] .eg-graph { border-color: var(--h-dim); }
+[data-theme="amber"] .eg-curve { stroke-width: 1.5; stroke-linejoin: miter; }
+[data-theme="amber"] .eg-handle circle { stroke-width: 1; }
+[data-theme="amber"] .eg-handle text { font-weight: 400; }
+[data-theme="amber"] .algorithm .links path { stroke: var(--h-dim); }
+[data-theme="amber"] .algorithm .links path.out { stroke: var(--h-amber); }
+[data-theme="amber"] .algorithm .op rect { rx: 0; fill: var(--h-black); stroke: var(--h-amber); stroke-width: 1; }
+[data-theme="amber"] .algorithm .op.carrier rect { fill: var(--h-amber); }
+[data-theme="amber"] .algorithm .op text { font-weight: 400; }
+[data-theme="amber"] .help h1, [data-theme="amber"] .help h2 { color: var(--h-bright); font-weight: 400; text-transform: uppercase; }
+[data-theme="amber"] .help h2 { border-top-color: var(--h-dim); }
+[data-theme="amber"] .help a { color: var(--h-bright); }
+[data-theme="amber"] .help code, [data-theme="amber"] .help pre { background: var(--h-black); border: 1px solid var(--h-dim); border-radius: 0; }
+[data-theme="amber"] .help th, [data-theme="amber"] .help td { border-color: var(--h-dim); }
+[data-theme="amber"] ::selection { background: var(--h-amber); color: var(--h-black); }
