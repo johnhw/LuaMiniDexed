@@ -467,8 +467,10 @@ extern "C"
 	/* The synth's cost (tests/hw/synthbench.lua): an engine of its own */ \
 	/* (Dexed, nEngine: 0 msfa, 1 mki, 2 opl) playing voice pVoice (156 */ \
 	/* bytes) as nNotes notes from 36, nBlocks blocks of 64 frames after a */ \
-	/* warm-up. Returns the microseconds; *pHash: the output's hash */ \
-	X (unsigned, md_test_synth_bench, (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine, unsigned nBlocks, uint32_t *pHash))
+	/* warm-up. Returns the microseconds; *pHash: the output's hash. nRate */ \
+	/* must be the system's sample rate: Dexed sets the EGs' and LFOs' */ \
+	/* rates for every engine (0: none run) */ \
+	X (unsigned, md_test_synth_bench, (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine, unsigned nBlocks, unsigned nRate, uint32_t *pHash))
 
 extern "C"
 {

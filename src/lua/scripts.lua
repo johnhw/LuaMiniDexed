@@ -324,14 +324,16 @@ end
 function M.load_file(name, source)
   if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
   local err
-  if not source then
+  local from_card = not source
+  if from_card then
     source, err = datafile.read(path_of(name))
     if not source then return nil, err end
   end
   local ok
-  if source == "" then
-    -- 0 bytes: a write cut short (a card pulled), not kept as the last good
-    -- version: that is loaded instead
+  if source == "" and from_card then
+    -- 0 bytes on the card: a write cut short (a card pulled), not kept as
+    -- the last good version: that is loaded instead (an empty script sent
+    -- is loaded: it does nothing)
     ok, err = nil, path_of(name) .. ": empty (0 bytes)"
     failure(name, err)
   else

@@ -113,6 +113,8 @@ function M.run(log)
                             midi_led = { pin = 19 } }, pi4)
     check(c.reset_button.pin == nil and c.midi_led.pin == nil and #w >= 2,
           "settings: reset button and MIDI LED off the I2S pins")
+    c = config.resolve({ sound = { device = "i2s" }, reset_button = { pin = 3 } }, pi4)
+    check(c.reset_button.pin == 3, "settings: a reset button on I2C's pin 3 kept (a DAC may have none)")
 
     local file, last_good, current, loaded = config.File, config.LastGood, config.current, config.loaded
     config.File, config.LastGood = Dir .. "/system.lua", Dir .. "/system.last-good.lua"

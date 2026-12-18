@@ -270,13 +270,19 @@ local function controls_pins(c, warnings)
   local display_pins = M.DisplayPins[c.display.type]
   for _, p in ipairs(display_pins and display_pins(c) or {}) do fixed(p[1], p[2]) end
   if c.usb.gadget_pin then fixed("usb.gadget_pin", { c.usb.gadget_pin }) end
+  -- (I2C's pins are taken with any I2S DAC, though many have no I2C: a
+  -- reset button there, as a Pi's usual one on pin 3, is only warned of)
   for _, setting in ipairs { "reset_button", "midi_led" } do
     local pin = c[setting].pin
-    if pin and used[pin] then
+    if pin and used[pin] and used[pin] ~= "I2C" then
       warnings[#warnings + 1] = ("%s.pin: pin %d is used by %s (left out)")
         :format(setting, pin, used[pin])
       c[setting].pin = nil
     elseif pin then
+      if used[pin] then
+        warnings[#warnings + 1] = ("%s.pin: pin %d is also used by %s")
+          :format(setting, pin, used[pin])
+      end
       take(pin, setting .. ".pin")
     end
   end

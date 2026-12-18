@@ -39,12 +39,13 @@ local voices = {
 }
 
 local engine = rawget(_G, "SYNTHBENCH_ENGINE") or 0
+local rate = require("config").current.sound.sample_rate      -- (the system's: see the native)
 local voice, hash = ffi.new("uint8_t[156]"), ffi.new("uint32_t[1]")
 local total, all = 0, 2166136261
 for _, v in ipairs(voices) do
   for i = 0, 154 do voice[i] = tonumber(v[2]:sub(2 * i + 1, 2 * i + 2), 16) end
   voice[155] = 0x3f                     -- every operator on
-  local us = N.test.md_test_synth_bench(voice, Notes, engine, Blocks, hash)
+  local us = N.test.md_test_synth_bench(voice, Notes, engine, Blocks, rate, hash)
   total = total + us
   all = bit.bxor(all, hash[0]) * 16777619 % 2 ^ 32
   print(("synthbench %-10s %6d us  %08x"):format(v[1], us, hash[0]))
