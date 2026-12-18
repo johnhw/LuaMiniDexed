@@ -74,6 +74,7 @@ int r_init (unsigned nTGs, unsigned nNotes, unsigned nRate, unsigned nEngine)
 		CTG *pTG = new CTG ((uint8_t) CConfig::MaxNotes, nRate);
 		pTG->setMaxNotes ((uint8_t) nNotes);
 		pTG->setEngineType ((uint8_t) nEngine);
+		pTG->seedPhase (0x9E3779B9u * (i + 1));	// as CSynthEngine's TGs
 		pTG->activate ();
 		s_TG.push_back (pTG);
 		s_Delay.push_back (new CDelayLine);
@@ -188,6 +189,7 @@ int r_tg (unsigned nTG, const char *pName, float fValue)
 	else if (!strcmp (pName, "resonance"))		pTG->setFilterResonance (fValue / 99.0f);
 	else if (!strcmp (pName, "compressor"))		pTG->setCompressor (n != 0);
 	else if (!strcmp (pName, "mono"))		{ pTG->setMonoMode (n != 0); pTG->doRefreshVoice (); }
+	else if (!strcmp (pName, "phase"))		pTG->setPhaseMode ((uint8_t) (n != 0 ? CTG::PhaseSync : CTG::PhaseRandom));
 	else if (!strcmp (pName, "polyphony"))		pTG->setMaxNotes ((uint8_t) (n > 0 ? n : s_nNotes));	// 0: engine.polyphony
 	else if (!strcmp (pName, "pitch_bend.range"))	pTG->setPitchbendRange ((uint8_t) n);
 	else if (!strcmp (pName, "portamento.time"))	pTG->setPortamentoTime ((uint8_t) n);

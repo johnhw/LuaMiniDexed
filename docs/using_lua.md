@@ -644,7 +644,7 @@ at three points: the TGs while it plays, the settings as it loads, and its files
 `synth.set(tg, path, value)` and `synth.get(tg, path)` change and read the current TGs.
 They take every TG setting of a performance file, by its path and in the file's form:
 `volume`, `bank` (1-16384), `voice` (1-32), `channel` (1-16, `"omni"` or `"off"`),
-`mono` (true or false), `polyphony` (0-64; 0: `engine.polyphony`), `portamento.mode` (`"fingered"` or `"full_time"`), `note_low`,
+`mono` (true or false), `polyphony` (0-64; 0: `engine.polyphony`), `phase` (`"random"` or `"sync"`), `portamento.mode` (`"fingered"` or `"full_time"`), `note_low`,
 `note_filter.every`, `delay_ms`, `device`, `response.velocity`, ... (the `set:` action
 uses them too). A number out of range is kept to it; a value of the wrong kind is
 refused, and `set` returns nil and the reason. Saving the performance writes what the

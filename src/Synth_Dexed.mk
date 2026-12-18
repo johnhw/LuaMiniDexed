@@ -23,7 +23,9 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #           the TX81Z's frequency system and EG shift
 #   keys:   a note found by the key it went down as, so a change of the
 #           voice's transpose while it is down does not leave it stuck
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys,$(abspath patches/synth-dexed-$(p).diff))
+#   phase:  the phase a note's oscillators start at (setPhaseMode): random,
+#           or zero in every TG alike (a unison in phase)
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

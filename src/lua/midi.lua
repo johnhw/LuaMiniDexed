@@ -61,9 +61,8 @@ local S = require "synth"
 local voices = require "voices"
 local config = require "config"
 local util = require "util"
-local md_tg_keydown, md_tg_keyup, tg_channel = native.md_tg_keydown, native.md_tg_keyup, S.channel
+local tg_channel = S.channel
 local set_pitch_bend = S.setter("pitch_bend")
-local md_tg_keydown_at, md_tg_keyup_at = native.md_tg_keydown_at, native.md_tg_keyup_at
 local play_delay = 0    -- us: midi.play's delay, while it plays
 local velocity_curves = require("response").velocity    -- [tg]: 128 velocities, or nil
 local md_tg_count, md_clock_us = native.md_tg_count, native.md_clock_us
@@ -490,8 +489,31 @@ local function global(kind, ch, data, n)
   return false
 end
 
--- A channel message for one TG. Returns "system" for a CC that is not a
--- TG's: it may be one for any channel (M.cc_any).
+-- A note's keys, gathered over the TGs that play it and sent together
+-- (md_tg_keys): they start in the same chunk, so the oscillators of TGs
+-- playing one note stay in step (a unison, the TG setting phase "sync").
+-- { TG, note, velocity (0: key up) } each.
+local md_tg_keys = native.md_tg_keys
+local MaxKeys = native.md_tg_max()
+local keys = ffi.new("int16_t[?]", 3 * MaxKeys)
+local nkeys = 0
+local function add_key(tg, note, velocity)
+  if nkeys < MaxKeys then
+    local i = 3 * nkeys
+    keys[i], keys[i + 1], keys[i + 2] = tg, note, velocity
+    nkeys = nkeys + 1
+  end
+end
+local function send_keys()
+  if nkeys > 0 then
+    local n = nkeys
+    nkeys = 0
+    md_tg_keys(keys, n, play_delay)
+  end
+end
+
+-- A channel message for one TG (a note's key: add_key). Returns "system"
+-- for a CC that is not a TG's: it may be one for any channel (M.cc_any).
 local tgs = S.tgs
 local function tg_message(tg, tgch, kind, ch, data, n)
   local d1, d2 = data[1], data[2]
@@ -499,16 +521,14 @@ local function tg_message(tg, tgch, kind, ch, data, n)
     if n < 3 then return end
     local s = tgs[tg]
     if kind == NoteOff or d2 == 0 then  -- (every key up: the engine knows
-      if play_delay > 0 then md_tg_keyup_at(tg, d1, play_delay)    -- if it is down)
-      else md_tg_keyup(tg, d1) end
+      add_key(tg, d1, 0)                -- if it is down)
     elseif d2 <= 127 then
       -- the note filter: every Nth note number only (synth.note_filter)
       if s.note_every > 1 and d1 % s.note_every ~= s.note_offset then return end
       if d2 < s.velocity_low or d2 > s.velocity_high then return end    -- (synth.velocity_range)
       local curve = velocity_curves[tg]
       if curve then d2 = curve[d2] end
-      if play_delay > 0 then md_tg_keydown_at(tg, d1, d2, play_delay)
-      else md_tg_keydown(tg, d1, d2) end
+      add_key(tg, d1, d2)               -- (a curve's 0: a key up, as the engine takes it)
     end
   elseif kind == ControlChange then
     if n < 3 then return end
@@ -636,6 +656,7 @@ local function base(device, data, n, cable)
 
   local any_device = device == "script"
   local checked = false
+  nkeys = 0                             -- (none left by an error)
   for tg = 1, md_tg_count() do
     local tgch = tg_channel(tg)
     local only = tg_devices[tg]
@@ -654,6 +675,7 @@ local function base(device, data, n, cable)
       end
     end
   end
+  send_keys()
 end
 
 -- The per-type hook points, by status >> 4 (SysEx and system: by status)

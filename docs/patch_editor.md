@@ -69,7 +69,8 @@ history aside, between visits.
   compressor.
 - **Keys:** the MIDI channel and input, the key range, note shift, every
   Nth note, and the velocity range (for velocity layers).
-- **Playing:** mono or poly, the polyphony, the pitch bend range, and
+- **Playing:** mono or poly, the polyphony, the oscillators' phase
+  (random, or in sync: see [Unison](#unison)), the pitch bend range, and
   portamento.
 - **Controllers:** what the mod wheel, foot, breath and aftertouch move.
 - **Responses:** the velocity and controller curves.
@@ -211,6 +212,11 @@ shown.
 between -12 and +12 cents in a random order: a thick, chorused layer from
 one voice. It asks first. The performance as it was is kept in the list,
 and Undo puts it back.
+
+Each note's oscillators start at a random phase (the TG setting Phase,
+Random), so the copies chorus from the first note on. With Phase set to
+Sync on every TG, they start each note together, in phase: a harder
+attack, then the beating of the detune.
 
 ## Copy and paste
 

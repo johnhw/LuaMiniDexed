@@ -6,7 +6,7 @@
 -- Synth_Dexed with MiniDexed's patches, and the effects the kernel's
 -- (render.cpp). What it does as the kernel does: each TG's voice, ops,
 -- volume, pan, detune, cutoff, resonance, sends, delay_ms, compressor,
--- mono, pitch bend range, portamento time, mod wheel and aftertouch
+-- mono, phase, pitch bend range, portamento time, mod wheel and aftertouch
 -- routing; channels, note limits, note shift and note filters; the
 -- effects from the settings with the performance's overrides; the master
 -- volume; the modulation matrix's LFOs and routes (the sources below; the
@@ -115,7 +115,7 @@ end
 
 local Settings = { "volume", "pan", "detune", "cutoff", "resonance", "reverb_send",
        "delay_send", "delay_ms", "compressor", "mono", "polyphony", "pitch_bend.range",
-       "portamento.time", "mod_wheel.range", "aftertouch.range" }
+       "portamento.time", "mod_wheel.range", "aftertouch.range", "phase" }
 local function get(t, path)
   for part in path:gmatch("[^.]+") do
     if type(t) ~= "table" then return nil end
@@ -123,7 +123,10 @@ local function get(t, path)
   end
   return t
 end
-local function num(v) if v == true then return 1 elseif v == false then return 0 end return v end
+local function num(v)
+  if v == true or v == "sync" then return 1 elseif v == false or v == "random" then return 0 end
+  return v
+end
 
 local tg_set = {}       -- [tg][name] = the setting (for the routes)
 for t = 1, tgs do

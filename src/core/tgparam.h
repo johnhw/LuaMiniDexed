@@ -71,7 +71,10 @@
 	X (DelaySend,	"delay_send",	0,	99,	50,	1)	\
 	X (Compressor,	"compressor",	0,	1,	1,	1)	\
 	/* the most notes the TG plays at once; 0: engine.polyphony */	\
-	X (Polyphony,	"polyphony",	0,	64,	0,	1)
+	X (Polyphony,	"polyphony",	0,	64,	0,	1)	\
+	/* the phase a note's oscillators start at: 0 random (zero if the */ \
+	/* voice has key sync on), 1 zero (Dexed::setPhaseMode) */		\
+	X (Phase,	"phase",	0,	1,	0,	1)
 
 enum TTGParam
 {

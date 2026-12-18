@@ -1,0 +1,92 @@
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -178,6 +178,15 @@
+     void deactivate(void);
+     bool getMonoMode(void);
+     void setMonoMode(bool mode);
++    // MiniDexed: the phase each note's oscillators start at. PhaseRandom
++    // (the default): random (Dx7Note::randomPhase), unless the voice's
++    // oscillator key sync is on (zero). PhaseSync: zero, as with key sync,
++    // whatever the voice has: TGs that play a note together stay in phase.
++    // seedPhase: the generator's seed (TGs given different ones differ)
++    enum { PhaseRandom, PhaseSync };
++    void setPhaseMode(uint8_t mode) { phaseMode = mode; }
++    uint8_t getPhaseMode(void) { return phaseMode; }
++    void seedPhase(uint32_t seed) { phaseRand = seed ? seed : 1; }
+     void setNoteRefreshMode(bool mode);
+     uint8_t getMaxNotes(void);
+     void doRefreshVoice(void);
+@@ -414,6 +423,8 @@
+     bool sostenuto;
+     bool hold;
+     bool monoMode;
++    uint8_t phaseMode;  // MiniDexed: setPhaseMode
++    uint32_t phaseRand; // MiniDexed: seedPhase
+     bool noteRefreshMode;
+     bool refreshVoice;
+     uint8_t engineType;
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -64,6 +64,8 @@
+   controllers.masterTune = 0;
+   controllers.tuning = NULL;
+   keyOrder = 0;
++  phaseMode = PhaseRandom;
++  phaseRand = 1;
+   controllers.opSwitch = 0x3f; // enable all operators
+   lastKeyDown = -1;
+   lfo.reset(data + 137);
+@@ -480,8 +482,13 @@
+       voices[note].held = hold;
+       voices[note].keydown = true;
+       int32_t srcnote = (previousKeyDown >= 0) ? previousKeyDown : pitch;
++      // MiniDexed: the oscillators' phase (setPhaseMode); the random one
++      // is drawn before init, while the operators' levels are the last note's
++      bool sync = data[136] || phaseMode == PhaseSync;
++      if (!sync)
++        voices[note].dx7_note->randomPhase(phaseRand);
+       voices[note].dx7_note->init(data, pitch, velo, srcnote, porta, &controllers);
+-      if ( data[136] )
++      if (sync)
+         voices[note].dx7_note->oscSync();
+       voices[note].key_pressed_timer = ++keyOrder;
+       resetNoteControls(note);
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -104,6 +104,11 @@
+     void transferSignal(Dx7Note &src);
+     void transferPortamento(Dx7Note &src);
+     void oscSync();
++    // MiniDexed: the operators that are silent (as a note's first, or
++    // after its release) start at a random phase, the others go on from
++    // theirs (a jump in a sounding one would click); rand: the TG's
++    // generator (xorshift32, not 0), moved on six steps
++    void randomPhase(uint32_t &rand);
+ 
+   private:
+     Env env_[6];
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -551,9 +551,22 @@
+   }
+ }
+ 
++void Dx7Note::randomPhase(uint32_t &rand) {
++  for (int i = 0; i < 6; i++) {
++    rand ^= rand << 13;
++    rand ^= rand >> 17;
++    rand ^= rand << 5;
++    if (params_[i].gain_out <= VOICE_SILENCE_LEVEL)
++      params_[i].phase = (int32_t) (rand & ((1 << 24) - 1));
++  }
++}
++
+ void Dx7Note::oscSync() {
+   for (int i = 0; i < 6; i++) {
+     params_[i].gain_out = 0;
+     params_[i].phase = 0;
+   }
++  // MiniDexed: and the feedback's last samples (the voice's last note's
++  // otherwise), so that a note in sync starts the same each time
++  fb_buf_[0] = fb_buf_[1] = 0;
+ }

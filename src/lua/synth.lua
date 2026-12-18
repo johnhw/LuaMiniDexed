@@ -235,8 +235,9 @@ for _, ch in ipairs(channels.All) do ValidChannel[ch] = true end
 local held_voice = ffi.new("unsigned[1]")
 local voice_held = ffi.new("md_voice")
 local function holding(tg)
-  if native.md_tg_voice_count(tg, held_voice) == 0 then return false end
-  if held_voice[0] > 0 then return true end             -- a key down
+  local sounding = native.md_tg_voice_count(tg, held_voice)
+  if held_voice[0] > 0 then return true end             -- a key down (or sent, not yet applied)
+  if sounding == 0 then return false end
   for i = 1, native.md_tg_voices(tg) do                      -- a note a pedal holds
     if native.md_tg_voice_info(tg, i, voice_held) ~= 0 and voice_held.sustained ~= 0 then return true end
   end

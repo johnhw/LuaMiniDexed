@@ -90,6 +90,7 @@
         "items": [
           "mono",
           { "path": "polyphony", "format": "polyphony" },
+          "phase",
           { "row": [ { "path": "pitch_bend.range", "label": "Bend" }, { "path": "pitch_bend.step", "label": "Step" } ] },
           { "path": "portamento.mode", "label": "Portamento" },
           { "row": [ { "path": "portamento.time", "label": "Time" }, { "path": "portamento.glissando", "label": "Gliss.", "toggle": true } ] }

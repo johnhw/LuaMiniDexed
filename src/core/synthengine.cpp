@@ -81,6 +81,7 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 			m_pTG[i]->SetVoices ((uint8_t) m_nPolyphony);
 
 			m_pTG[i]->setEngineType (nEngineType);
+			m_pTG[i]->seedPhase (0x9E3779B9u * (i + 1));	// each TG its own random phases
 			m_pTG[i]->activate ();
 		}
 	}
@@ -110,6 +111,9 @@ void CSynthEngine::BeginChunk (unsigned nFrames)
 {
 	assert (nFrames <= CConfig::MaxChunkSize);
 	m_nFramesToProcess = nFrames;
+	m_KeysLock.Acquire ();		// (keys together: all before this chunk, or all after)
+	m_nNextChunkFrame += nFrames;
+	m_KeysLock.Release ();
 	m_Curves.Process (nFrames, m_nSampleRate);
 }
 
@@ -261,6 +265,7 @@ void CSynthEngine::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 	case TGParamCutoff:	pTG->setFilterCutoff (fValue / 99.0f);		return;
 	case TGParamResonance:	pTG->setFilterResonance (fValue / 99.0f);	return;
 	case TGParamPitchBend:	pTG->setPitchbend ((int16_t) nValue);		return;
+	case TGParamPhase:	pTG->setPhaseMode ((uint8_t) nValue);		return;
 	case TGParamMono:
 		pTG->setMonoMode (nValue);
 		pTG->doRefreshVoice ();
@@ -311,6 +316,62 @@ unsigned CSynthEngine::DelayFrames (unsigned nDelayUs) const
 	return (unsigned) ((uint64_t) nDelayUs * m_nSampleRate / 1000000);
 }
 
+// A key to a TG: after nDelayUs, or (in KeysTogether) at its frame
+void CSynthEngine::TGKeyUp (unsigned nTG, int16_t pitch, unsigned nDelayUs)
+{
+	if (m_bKeysTogether)
+	{
+		m_pTG[nTG]->keyupAt (pitch, m_nKeysFrame);
+	}
+	else
+	{
+		m_pTG[nTG]->keyup (pitch, DelayFrames (nDelayUs));
+	}
+}
+
+void CSynthEngine::TGKeyDown (unsigned nTG, int16_t pitch, uint8_t velocity, unsigned nDelayUs)
+{
+	if (m_bKeysTogether)
+	{
+		m_pTG[nTG]->keydownAt (pitch, velocity, m_nKeysFrame);
+	}
+	else
+	{
+		m_pTG[nTG]->keydown (pitch, velocity, DelayFrames (nDelayUs));
+	}
+}
+
+void CSynthEngine::KeysTogether (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)
+{
+	if (nCount > 1)
+	{
+		m_KeysLock.Acquire ();
+		m_nKeysFrame = m_nNextChunkFrame + DelayFrames (nDelayUs);
+		m_bKeysTogether = true;
+	}
+	for (unsigned i = 0; i < nCount; i++, pKeys += 3)
+	{
+		if (pKeys[0] < 1 || pKeys[0] > (int) m_nToneGenerators)	// (TGs from 1)
+		{
+			continue;
+		}
+		unsigned nTG = (unsigned) pKeys[0] - 1;
+		if (pKeys[2] > 0)
+		{
+			KeyDown (pKeys[1], (uint8_t) (pKeys[2] > 127 ? 127 : pKeys[2]), nTG, nDelayUs);
+		}
+		else
+		{
+			KeyUp (pKeys[1], nTG, nDelayUs);
+		}
+	}
+	if (nCount > 1)
+	{
+		m_bKeysTogether = false;
+		m_KeysLock.Release ();
+	}
+}
+
 void CSynthEngine::KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs)
 {
 	if (nDelayUs != 0)
@@ -335,7 +396,7 @@ void CSynthEngine::KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs)
 	}
 	if (pitch >= 0)
 	{
-		m_pTG[nTG]->keyup (pitch, DelayFrames (nDelayUs));
+		TGKeyUp (nTG, pitch, nDelayUs);
 	}
 }
 
@@ -359,13 +420,13 @@ void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsig
 		int nOld = m_nKeyPitch[nTG][nKey];
 		if (nOld >= 0 && nOld != pitch)		// down again, the shift changed
 		{
-			m_pTG[nTG]->keyup (nOld, DelayFrames (nDelayUs));
+			TGKeyUp (nTG, nOld, nDelayUs);
 		}
 		m_nKeyPitch[nTG][nKey] = pitch;
 	}
 	if (pitch >= 0)
 	{
-		m_pTG[nTG]->keydown (pitch, velocity, DelayFrames (nDelayUs));
+		TGKeyDown (nTG, pitch, velocity, nDelayUs);
 	}
 }
 

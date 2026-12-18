@@ -90,6 +90,7 @@ M.tg_schema = {
   { "compressor", "bool", true },
   { "mono", "bool", false },
   { "polyphony", "number", 0, min = 0, max = 64, doc = "the most notes the TG plays at once; 0: engine.polyphony" },
+  { "phase", "choice", "random", choices = { "random", "sync" }, doc = "where each note's oscillators start: \"random\", a random phase (at zero if the voice has oscillator key sync on); \"sync\", at zero, as with key sync, so TGs playing one note together (a unison) start in phase" },
   { "pitch_bend.range", "number", 2, min = 0, max = 12, doc = "semitones" },
   { "pitch_bend.step", "number", 0, min = 0, max = 12, doc = "0: smooth" },
   { "portamento.mode", "choice", "fingered", choices = { "fingered", "full_time" } },

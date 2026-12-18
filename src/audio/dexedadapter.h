@@ -124,6 +124,19 @@ public:
 		Event (EventKeyDown, (uint8_t) pitch, velo, nDelay);
 	}
 
+	// At frame nFrame (as the frames rendered count them; past: the next
+	// chunk's start), queued: CSynthEngine's keys for several TGs at once,
+	// which all start in the same chunk
+	void keyupAt (int16_t pitch, uint32_t nFrame)
+	{
+		Event (EventKeyUp, (uint8_t) pitch, 0, nFrame, true);
+	}
+
+	void keydownAt (int16_t pitch, uint8_t velo, uint32_t nFrame)
+	{
+		Event (EventKeyDown, (uint8_t) pitch, velo, nFrame, true);
+	}
+
 	void Control (unsigned nControl, uint8_t uchValue, unsigned nDelay = 0)
 	{
 		if (nControl < ControlUnknown)
@@ -146,7 +159,10 @@ public:
 	unsigned GetDropped (void) const { return m_nDropped; }
 
 	// The voices sounding (Dexed::getNumNotesPlaying: not every carrier
-	// silent), and in rDown those with their key down
+	// silent), and in rDown those with their key down, and the key downs
+	// sent and not applied yet (queued, or due later): a key that is down
+	// as far as the sender knows (a TG that changes channel releases its
+	// notes if it holds any: lua/synth.lua)
 	unsigned GetVoiceCount (unsigned &rDown)
 	{
 		m_SpinLock.Acquire ();
@@ -154,6 +170,14 @@ public:
 		for (uint8_t i = 0; i < used_notes; i++)
 		{
 			if (voices[i].live && voices[i].keydown) nDown++;
+		}
+		for (unsigned i = 0; i < m_nPending; i++)
+		{
+			if (m_Pending[i].Type == EventKeyDown) nDown++;
+		}
+		for (unsigned n = m_nHead; n != m_nTail; n++)	// (Take moves them under the lock)
+		{
+			if (m_Queue[n & (QueueSize-1)].Type == EventKeyDown) nDown++;
 		}
 		unsigned nSounding = getNumNotesPlaying ();
 		m_SpinLock.Release ();
@@ -371,8 +395,10 @@ private:
 		uint8_t	 Type;
 		uint8_t	 A;		// the note, or the TControl
 		uint8_t	 B;		// the velocity, or the value
-		uint32_t nTime;		// in the queue: the delay (frames); pending: the frame it is due
+		uint32_t nTime;		// in the queue: the delay (frames), or the frame if bAt;
+					// pending: the frame it is due
 		uint32_t nSeq;		// pending: the order it came in
+		bool	 bAt;		// queued with the frame it is due (keydownAt)
 	};
 
 	static const unsigned QueueSize = 256;		// a power of 2
@@ -380,20 +406,21 @@ private:
 	static const unsigned MaxPending = 128;
 	static const unsigned BlockFrames = _N_;
 
-	// Core 0 (thread or IRQ): at once, or queued
-	void Event (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nDelay)
+	// Core 0 (thread or IRQ): at once, or queued (bAt: nTime is the frame
+	// it is due, always queued)
+	void Event (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nTime, bool bAt = false)
 	{
 		EnterCritical ();
-		if (nDelay == 0 && m_nTail == m_nDone)	// none waiting
+		if (!bAt && nTime == 0 && m_nTail == m_nDone)	// none waiting
 		{
-			TEvent Now = { uchType, uchA, uchB, 0, 0 };
+			TEvent Now = { uchType, uchA, uchB, 0, 0, false };
 			m_SpinLock.Acquire ();
 			Apply (Now, m_nFrame);		// the next chunk's start
 			m_SpinLock.Release ();
 		}
 		else
 		{
-			Push (uchType, uchA, uchB, nDelay);
+			Push (uchType, uchA, uchB, nTime, bAt);
 		}
 		LeaveCritical ();
 	}
@@ -401,7 +428,7 @@ private:
 	// IRQs are masked: one writer. The last ReserveSize places are kept
 	// for key ups and controls: a burst of note ons that fills the queue
 	// must not leave a note hanging.
-	void Push (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nDelay)
+	void Push (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nTime, bool bAt)
 	{
 		unsigned nTail = m_nTail;
 		unsigned nRoom = uchType == EventKeyDown ? QueueSize - ReserveSize : QueueSize;
@@ -411,7 +438,8 @@ private:
 			rEvent.Type = uchType;
 			rEvent.A = uchA;
 			rEvent.B = uchB;
-			rEvent.nTime = nDelay;
+			rEvent.nTime = nTime;
+			rEvent.bAt = bAt;
 			DataMemBarrier ();		// the event before the index
 			m_nTail = nTail + 1;
 		}
@@ -436,7 +464,10 @@ private:
 			}
 			TEvent Event = m_Queue[nHead & (QueueSize-1)];
 			nHead++;
-			Event.nTime += m_nFrame;
+			if (!Event.bAt)
+			{
+				Event.nTime += m_nFrame;
+			}
 			Event.nSeq = m_nSeq++;
 
 			// A panic or notes off drops the note ons still waiting

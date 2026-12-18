@@ -28,6 +28,7 @@ applies and still does what it says.
 | `synth-dexed-notes.diff` | Synth_Dexed | 165 | a gain and a pitch offset per note | per-note expression (MPE, poly aftertouch, drift) |
 | `synth-dexed-curves.diff` | Synth_Dexed | 67 | a response table per controller | response curves for the mod wheel, foot, breath and aftertouch |
 | `synth-dexed-waves.diff` | Synth_Dexed | 1657 | an extension of each operator | operator waves and the TX81Z's operator features |
+| `synth-dexed-phase.diff` | Synth_Dexed | 92 | the phase a note's oscillators start at: random, or zero | a unison's sound changed after its voices were first used, and all notes off changed it back |
 | `WM8960.diff` | Circle | 182 | (not applied) | upstream MiniDexed's, left over: see the last section |
 
 ## How they are applied
@@ -38,7 +39,7 @@ applies and still does what it says.
   a changed Circle diff needs `--full` to take effect.
 - **Synth_Dexed:** `src/Synth_Dexed.mk` runs `src/patches/apply-synth-dexed.sh` when make
   starts, before anything that includes `dexed.h` is compiled. The order is tuning,
-  voices, notes, curves, waves.
+  voices, notes, curves, waves, keys, phase.
   - The diffs stack: each is against the tree with the ones before it applied, so they
     are applied as a set.
   - A stamp in the submodule's git directory records the set applied. When any diff
@@ -273,6 +274,37 @@ one diff made from the same trees, and the test hashes were unchanged by the mer
   opstore`);
 - the host tests `waves`, `tx81z` and `logwaves` in `tests/host/`, which need the
   Synth_Dexed submodule.
+
+### `synth-dexed-phase.diff`: where a note's oscillators start
+
+**What:** `setPhaseMode` sets, per instance (a TG), the phase each new note's
+oscillators start at:
+
+- `PhaseRandom` (the default): a random phase, unless the voice has oscillator key
+  sync on (then zero, as before). Only the operators already silent are moved; one
+  still sounding (a voice stolen in its release) keeps its phase, since a jump would
+  click. The generator is the instance's own (xorshift32, `seedPhase`): CSynthEngine
+  and the render tool give each TG a different seed, so a render is repeatable.
+- `PhaseSync`: zero, as with key sync, whatever the voice has.
+
+`oscSync` (key sync, `PhaseSync`, and a panic) now also clears the feedback's last two
+samples, which otherwise carried the voice's last note into the new one, so a note in
+sync starts exactly the same each time.
+
+**Why:** with key sync off, a voice that had never played started at phase zero, and a
+reused one wherever its oscillators had stopped. A unison (several TGs, one voice,
+detuned) started every TG at zero, all in phase, until each TG had used all its voices
+once (20-30 notes); then its sound changed suddenly to a chorus, and all notes off (a
+panic: every voice back to zero) changed it back. A real DX7's oscillators run freely,
+so the random start is the faithful one; `PhaseSync` is for a unison meant to start in
+phase. The TG setting is `phase` ("random" or "sync"). In sync, TGs playing one note
+must also start it in the same chunk: `CSynthEngine::KeysTogether` (`md_tg_keys`) gives
+a note's keys for all its TGs one start frame, under a lock that `BeginChunk` takes.
+
+**Checked by:** the host test `tests/host/phase/` (two TGs with different histories:
+alike in sync to 4e-9, the DC blocker's remainder; 0.3 apart at random; without the
+feedback cleared, 3e-5 apart), and `test phase` in QEMU (the setting; four TGs take each
+key at the same frame).
 
 ## `WM8960.diff`: not applied
 

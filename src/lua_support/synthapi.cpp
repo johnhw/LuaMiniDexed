@@ -207,6 +207,14 @@ void md_tg_keyup_at (unsigned nTG, int nNote, unsigned nDelayUs)
 	LeaveCritical ();
 }
 
+void md_tg_keys (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)
+{
+	if (pKeys == 0) return;
+	EnterCritical ();
+	s_pEngine->KeysTogether (pKeys, nCount, nDelayUs);
+	LeaveCritical ();
+}
+
 void md_tg_control_at (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)

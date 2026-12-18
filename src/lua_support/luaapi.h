@@ -203,6 +203,12 @@ extern "C"
 	X (void, md_tg_keydown_at, (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)) \
 	X (void, md_tg_keyup_at, (unsigned nTG, int nNote, unsigned nDelayUs)) \
 	X (void, md_tg_control_at, (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)) \
+	/* Keys for several TGs that start together (lua/midi.lua: a note that */ \
+	/* several TGs play): nCount of { TG (from 1), note, velocity (0: a key */ \
+	/* up) }, all at the start of the same chunk, nDelayUs after it, so their */ \
+	/* oscillators stay in step (the TG setting phase, "sync"). One alone */ \
+	/* is as md_tg_keydown (_at) and md_tg_keyup (_at). */ \
+	X (void, md_tg_keys, (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)) \
 	/* One note's own gain (1: as played; it ramps over 64 frames) and pitch */ \
 	/* offset (semitones), for the voices playing the key (down, or still */ \
 	/* sounding), until they take a new note: poly aftertouch, per-note bends */ \
@@ -313,7 +319,8 @@ extern "C"
 	X (unsigned, md_voices, (unsigned nVoices)) \
 	X (unsigned, md_tg_voices, (unsigned nTG)) \
 	/* A TG's voices: how many sound (not yet silent), and in *pDown how many */ \
-	/* have their key down; md_tg_voice_info: voice i (1 to md_tg_voices(nTG)); */ \
+	/* have their key down, with the key downs sent and not yet applied (they */ \
+	/* start at the next chunk, or later); md_tg_voice_info: voice i (1 to md_tg_voices(nTG)); */ \
 	/* 0 if there is no such voice */ \
 	X (unsigned, md_tg_voice_count, (unsigned nTG, unsigned *pDown)) \
 	X (int, md_tg_voice_info, (unsigned nTG, unsigned nVoice, md_voice *pInfo)) \

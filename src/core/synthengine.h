@@ -61,6 +61,12 @@ public:
 	// nDelayUs after the start of the next chunk, to a 64-frame block
 	void KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs = 0);
 	void KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsigned nDelayUs = 0);
+	// Keys for several TGs that start together: nCount of { TG (from 1),
+	// note, velocity (0: a key up) }, all at the start of the same chunk
+	// (the next to begin; nDelayUs after it), so that TGs playing one note
+	// stay in step (a unison in phase: TGParamPhase). One TG's key alone
+	// is applied at once, as KeyDown's.
+	void KeysTogether (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs = 0);
 	// A note's own gain and pitch offset (Dexed::setNoteGain, setNotePitch)
 	void SetNoteGain (int16_t pitch, unsigned nTG, float fGain);
 	void SetNotePitch (int16_t pitch, unsigned nTG, float fSemitones);
@@ -192,6 +198,8 @@ private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
 	int16_t HeldPitch (int16_t pitch, unsigned nTG);	// a held key's note, else ApplyNoteLimits'
 	unsigned DelayFrames (unsigned nDelayUs) const;
+	void TGKeyUp (unsigned nTG, int16_t pitch, unsigned nDelayUs);
+	void TGKeyDown (unsigned nTG, int16_t pitch, uint8_t velocity, unsigned nDelayUs);
 	float32_t OutputGain (unsigned nFrames);	// for this buffer
 	unsigned TGVoices (unsigned nTG) const;
 	unsigned Voices (unsigned nPolyphony) const;
@@ -227,6 +235,13 @@ private:
 	float32_t m_fMasterVolumeApplied;	// the gain of the last audio buffer: a
 						// change ramps over the next one
 	volatile unsigned m_nFramesToProcess;	// the last chunk's (GetTGPeak)
+	// KeysTogether against BeginChunk: the frame the next chunk to begin
+	// starts at (the TGs' frames rendered then), and while KeysTogether
+	// runs, the frame its keys are due
+	CSpinLock m_KeysLock;
+	uint32_t m_nNextChunkFrame = 0;
+	bool m_bKeysTogether = false;
+	uint32_t m_nKeysFrame = 0;
 	float32_t m_OutputLevel[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
 	uint8_t m_Response[CConfig::AllToneGenerators][4][128];	// SetResponse
 	CDelayLine m_TGDelay[CConfig::AllToneGenerators];

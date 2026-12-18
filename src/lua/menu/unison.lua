@@ -23,7 +23,7 @@ function M.install(H, E)
   -- What the other TGs copy of the first
   local UnisonCopy = { "volume", "cutoff", "resonance", "channel", "reverb_send",
            "pitch_bend.range", "pitch_bend.step", "portamento.mode",
-           "portamento.glissando", "portamento.time", "mono", "polyphony" }
+           "portamento.glissando", "portamento.time", "mono", "polyphony", "phase" }
 
   local function apply_unison(tg)
     local u = s.unison[tg]

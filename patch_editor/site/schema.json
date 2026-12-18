@@ -99,6 +99,7 @@
     {"default": true, "path": "compressor", "type": "bool"},
     {"default": false, "path": "mono", "type": "bool"},
     {"default": 0, "doc": "the most notes the TG plays at once; 0: engine.polyphony", "max": 64, "min": 0, "path": "polyphony", "type": "number"},
+    {"choices": ["random", "sync"], "default": "random", "doc": "where each note's oscillators start: \"random\", a random phase (at zero if the voice has oscillator key sync on); \"sync\", at zero, as with key sync, so TGs playing one note together (a unison) start in phase", "path": "phase", "type": "choice"},
     {"default": 2, "doc": "semitones", "max": 12, "min": 0, "path": "pitch_bend.range", "type": "number"},
     {"default": 0, "doc": "0: smooth", "max": 12, "min": 0, "path": "pitch_bend.step", "type": "number"},
     {"choices": ["fingered", "full_time"], "default": "fingered", "path": "portamento.mode", "type": "choice"},
