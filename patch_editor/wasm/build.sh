@@ -57,7 +57,7 @@ FLAGS="-O3 -D__circle__ -I$HERE/shim -include $HERE/shim/config_wasm.h
 SOURCES="$HERE/engine.cpp $SRC/core/synthengine.cpp $SRC/core/effects.cpp $SRC/audio/curves.cpp
 	$SRC/audio/effect_platervbstereo.cpp $SRC/audio/effect_dattorro.cpp
 	$SRC/audio/effect_delay.cpp $SRC/audio/effect_chorus.cpp $SRC/audio/effect_eq.cpp
-	$SRC/audio/effect_compressor.cpp"
+	$SRC/audio/effect_stereo.cpp $SRC/audio/effect_compressor.cpp"
 for f in PluginFx dexed dx7note env exp2 fm_core fm_op_kernel freqlut lfo pitchenv porta sin \
 	 EngineMkI EngineOpl EngineMsfa; do
 	SOURCES="$SOURCES $DEXED/$f.cpp"

@@ -55,6 +55,7 @@ Effects[CEffects::EffectUnknown] =
 	{ "delay", "delay", true, false, CFeedbackDelay::Parameters, CFeedbackDelay::ParameterUnknown },
 	{ "chorus", "chorus", true, false, CChorus::Parameters, CChorus::ParameterUnknown },
 	{ "eq", "eq", true, false, CEqualizer::Parameters, CEqualizer::ParameterUnknown },
+	{ "stereo", "stereo", true, false, CStereo::Parameters, CStereo::ParameterUnknown },
 	{ "compressor", "compressor", true, true, CCompressor::Parameters, CCompressor::ParameterUnknown },
 };
 
@@ -64,7 +65,7 @@ static const char *BusNames[CEffects::BusUnknown] = { "main", "reverb", "delay" 
 static bool IsInsert (unsigned nEffect)
 {
 	return    nEffect == CEffects::EffectChorus || nEffect == CEffects::EffectEQ
-	       || nEffect == CEffects::EffectCompressor;
+	       || nEffect == CEffects::EffectStereo || nEffect == CEffects::EffectCompressor;
 }
 
 CEffects::CEffects (float32_t fSampleRate, unsigned nChunkFrames)
@@ -84,6 +85,7 @@ CEffects::CEffects (float32_t fSampleRate, unsigned nChunkFrames)
 	m_pDelay = new CFeedbackDelay (fSampleRate);
 	m_pChorus = new CChorus (fSampleRate);
 	m_pEQ = new CEqualizer (fSampleRate);
+	m_pStereo = new CStereo ();
 	m_pCompressor = new CCompressor (fSampleRate);
 	m_pSend[BusMain] = 0;
 	m_pSend[BusReverb] = new AudioStereoMixer<CConfig::AllToneGenerators> (nChunkFrames);
@@ -126,6 +128,7 @@ CEffects::~CEffects (void)
 	delete m_pSend[BusDelay];
 	delete m_pSend[BusReverb];
 	delete m_pCompressor;
+	delete m_pStereo;
 	delete m_pEQ;
 	delete m_pChorus;
 	delete m_pDelay;
@@ -253,6 +256,7 @@ float CEffects::GetApplied (unsigned nEffect, unsigned nParam) const
 	case EffectDelay:	return m_pDelay->GetParameter ((CFeedbackDelay::TParameter) i);
 	case EffectChorus:	return m_pChorus->GetParameter ((CChorus::TParameter) i);
 	case EffectEQ:		return m_pEQ->GetParameter ((CEqualizer::TParameter) i);
+	case EffectStereo:	return m_pStereo->GetParameter ((CStereo::TParameter) i);
 	case EffectCompressor:	return m_pCompressor->GetParameter ((CCompressor::TParameter) i);
 	}
 	return NAN;
@@ -328,6 +332,9 @@ void CEffects::Apply (unsigned nEffect, const TParam &Param, float fValue)
 	case EffectEQ:
 		m_pEQ->SetParameter ((CEqualizer::TParameter) i, fValue);
 		break;
+	case EffectStereo:
+		m_pStereo->SetParameter ((CStereo::TParameter) i, fValue);
+		break;
 	case EffectCompressor:
 		m_pCompressor->SetParameter ((CCompressor::TParameter) i, fValue);
 		break;
@@ -346,6 +353,7 @@ void CEffects::ClearEffect (unsigned nEffect)
 	case EffectDelay:	m_pDelay->Clear ();	break;
 	case EffectChorus:	m_pChorus->Clear ();	break;
 	case EffectEQ:		m_pEQ->Clear ();	break;
+	case EffectStereo:	m_pStereo->Clear ();	break;
 	case EffectCompressor:	m_pCompressor->Clear ();	break;
 	}
 }
@@ -479,6 +487,7 @@ void CEffects::SetDefaultRoute (void)
 		{ EffectDelay, BusDelay, BusMain },
 		{ EffectReverb, BusReverb, BusMain },
 		{ EffectEQ, BusMain, BusMain },
+		{ EffectStereo, BusMain, BusMain },
 		{ EffectCompressor, BusMain, BusMain },
 	};
 	SetRoute (Default, sizeof Default / sizeof Default[0]);
@@ -534,6 +543,7 @@ bool CEffects::IsActive (unsigned nEffect)
 	case EffectDelay:	return !m_pDelay->IsOff ();
 	case EffectChorus:	return !m_pChorus->IsOff ();
 	case EffectEQ:		return !m_pEQ->IsOff ();
+	case EffectStereo:	return !m_pStereo->IsOff ();
 	case EffectCompressor:	return true;
 	}
 	return false;
@@ -589,6 +599,10 @@ void CEffects::Process (float32_t *pMainL, float32_t *pMainR,
 
 		case EffectEQ:
 			m_pEQ->Process (pIn[0], pIn[1], nFrames);
+			break;
+
+		case EffectStereo:
+			m_pStereo->Process (pIn[0], pIn[1], nFrames);
 			break;
 
 		case EffectCompressor:
@@ -688,6 +702,12 @@ unsigned CEffects::Dump (char *pBuffer, unsigned nSize)
 			n += snprintf (pBuffer + n, nSize - n, " %d",
 				       Milli (m_pEQ->GetParameter ((CEqualizer::TParameter) i)));
 		}
+	}
+	if (!m_pStereo->IsOff () && n < nSize)
+	{
+		n += snprintf (pBuffer + n, nSize - n, " stereo %d %d",
+			       Milli (m_pStereo->GetParameter (CStereo::ParameterWidth)),
+			       Milli (m_pStereo->GetParameter (CStereo::ParameterPosition)));
 	}
 	if (m_bEnabled[EffectCompressor] && n < nSize)
 	{

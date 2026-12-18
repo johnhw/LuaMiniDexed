@@ -20,8 +20,8 @@
 --                                      { name, min, max, default, step, unit,
 --                                      choices, log, switch }
 --
--- The settings (config's reverb, reverb.dattorro, delay, chorus, eq and
--- compressor
+-- The settings (config's reverb, reverb.dattorro, delay, chorus, eq,
+-- stereo and compressor
 -- sections) are the defaults; a performance overrides what it lists:
 --
 --   effects = { reverb = { size = 0.8, dattorro = { predelay = 20 } },
@@ -40,6 +40,7 @@
 --       { effect = "delay", from = "delay", to = "main" },
 --       { effect = "reverb", from = "reverb", to = "main" },
 --       { effect = "eq", from = "main", to = "main" },
+--       { effect = "stereo", from = "main", to = "main" },
 --       { effect = "compressor", from = "main", to = "main" },
 --   }
 --   fx.route()              the route now, in that form
@@ -62,6 +63,7 @@ M.DefaultRoute = {
   { effect = "delay", from = "delay", to = "main" },
   { effect = "reverb", from = "reverb", to = "main" },
   { effect = "eq", from = "main", to = "main" },
+  { effect = "stereo", from = "main", to = "main" },
   { effect = "compressor", from = "main", to = "main" },
 }
 M.MaxRouteSteps = require("config").MaxRouteSteps       -- (CEffects::MaxSteps)
@@ -324,14 +326,14 @@ function M.route(steps)
       effect.id, from, to
   end
   if native.md_fx_route_set(route_buf, #steps) == 0 then
-    return nil, "not a route: each effect once (not dattorro), and the chorus, the eq and the compressor from a bus to the same bus"
+    return nil, "not a route: each effect once (not dattorro), and the chorus, the eq, the stereo and the compressor from a bus to the same bus"
   end
   return true
 end
 
 -- The settings this module applies at once when they change (config.set)
 local on_change = config.on_change
-on_change({ "reverb", "delay", "chorus", "eq", "compressor" }, function(cfg)
+on_change({ "reverb", "delay", "chorus", "eq", "stereo", "compressor" }, function(cfg)
   local over = M.overrides()    -- the performance's own values stay
   M.configure(cfg)
   M.apply(over)

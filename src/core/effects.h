@@ -15,7 +15,9 @@
 // a bus to the same bus. One that makes a wet signal (the delay, the
 // reverb) adds it to its "to" bus, at its level; the delay also adds it to
 // the reverb bus, at its reverb_send. The default:
-//   chorus main>main, delay delay>main, reverb reverb>main, eq main>main
+//   chorus main>main, delay delay>main, reverb reverb>main, eq main>main,
+//   stereo main>main (out of the path at width 1, position 0),
+//   compressor main>main (off until enabled: the TGs have their own)
 //
 // MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
 // Copyright (C) 2022  The MiniDexed Team
@@ -51,6 +53,7 @@
 #include "effect_delay.h"
 #include "effect_chorus.h"
 #include "effect_eq.h"
+#include "effect_stereo.h"
 #include "effect_compressor.h"
 
 class CEffects
@@ -63,6 +66,7 @@ public:
 		EffectDelay,
 		EffectChorus,
 		EffectEQ,
+		EffectStereo,
 		EffectCompressor,
 		EffectUnknown
 	};
@@ -174,6 +178,7 @@ private:
 	CFeedbackDelay *m_pDelay;
 	CChorus *m_pChorus;
 	CEqualizer *m_pEQ;
+	CStereo *m_pStereo;
 	CCompressor *m_pCompressor;
 	AudioStereoMixer<CConfig::AllToneGenerators> *m_pSend[BusUnknown];	// [BusMain]: 0
 

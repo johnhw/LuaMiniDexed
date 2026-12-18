@@ -213,6 +213,14 @@
         ]
       },
       {
+        "title": "Stereo", "schema": "effects", "root": "effects", "area": "fx",
+        "header": { "path": "stereo.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
+        "items": [
+          { "path": "stereo.width", "label": "Width" },
+          { "path": "stereo.position", "label": "Position" }
+        ]
+      },
+      {
         "title": "Compressor", "schema": "effects", "root": "effects", "area": "fx",
         "header": { "path": "compressor.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
         "items": [

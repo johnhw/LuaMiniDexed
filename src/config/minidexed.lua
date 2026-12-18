@@ -23,7 +23,7 @@ sound = {
   channels_swapped = false,
   quad_dac_8chan = false,    -- eight channels, one per TG
   master_volume = 27,        -- 0 to 127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
-  effects_route = nil,       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, eq, then compressor
+  effects_route = nil,       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, eq, stereo, then compressor
 }
 
 -- Synthesizer
@@ -93,6 +93,13 @@ eq = {
   mid3_q = 1,        -- 0.1 to 10; higher is narrower (1: about 1.4 octaves)
   high_freq = 8000,  -- 20 to 20000; Hz, the high shelf's midpoint (half its gain)
   high_gain = 0,     -- -24 to 24; dB (0: off)
+  enabled = true,
+}
+
+-- The stereo field of the whole mix, after the EQ: its width and its position; at width 1 and position 0 (the default) it is out of the path
+stereo = {
+  width = 1,       -- 0 to 2; 0 mono, 1 as it is, 2 twice as wide (the side signal's gain: a centred sound keeps its level)
+  position = 0,    -- -1 to 1; -1 all left, 0 as it is, 1 all right: the field moved, the far channel crossing over at constant power
   enabled = true,
 }
 

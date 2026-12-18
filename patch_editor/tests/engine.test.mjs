@@ -31,7 +31,7 @@ test('the TG parameters are tgparam.h\'s', () => {
 });
 
 test('the effects are effects.cpp\'s', () => {
-	assert.deepEqual(FX.map(e => e.name), ['reverb', 'dattorro', 'delay', 'chorus', 'eq', 'compressor']);
+	assert.deepEqual(FX.map(e => e.name), ['reverb', 'dattorro', 'delay', 'chorus', 'eq', 'stereo', 'compressor']);
 	assert.deepEqual(E.buses(), ['main', 'reverb', 'delay']);
 	const type = fx('reverb').params.find(p => p.name === 'type');
 	assert.equal(type.choices, 'plate,dattorro');

@@ -157,11 +157,11 @@ the square of its share of 99, as the master volume's is: 50 is -12 dB, 99 is fu
 `delay.reverb_send` sends the echoes on into the reverb. The levels go above 1: the
 reverb's and the delay's to 4 (+12 dB), the chorus's to 2.
 
-Effects → Reverb, Delay, Chorus, EQ and Compressor in the menus edit every parameter.
+Effects → Reverb, Delay, Chorus, EQ, Stereo and Compressor in the menus edit every parameter.
 
 The order of the effects, and which bus feeds each one, is the *route*. The default
 route is: chorus on the TG mix, the delay from the delay sends, the reverb from the
-reverb sends, then the EQ and the compressor on the whole mix. `sound.effects_route` sets another, as a list
+reverb sends, then the EQ, the stereo field and the compressor on the whole mix. `sound.effects_route` sets another, as a list
 of `{ effect, from bus, to bus }`; the buses are `main`, `reverb` and `delay` (see
 [using_lua.md](using_lua.md#effects)). For example, to EQ only what goes into the reverb (the dry mix is left as it is):
 
@@ -190,6 +190,23 @@ eq.high_gain = -2               -- dB: a little darker above 8 kHz
 ```
 
 Gains go from -24 to 24 dB.
+
+The stereo field of the whole mix, after the EQ, has a width and a position.
+At width 1 and position 0 (the defaults) it is out of the signal path.
+
+```lua
+stereo.width = 0.6              -- 0 mono, 1 as it is, 2 twice as wide
+stereo.position = -0.3          -- -1 all left, 0 as it is, 1 all right
+```
+
+`width` scales the side signal (the difference between the channels), so a
+centred sound keeps its level as the field narrows; past about 1.5 the mix gets
+phasey and sums badly to mono. `position` moves the whole field: moving right,
+the left channel crosses into the right at constant power, so at 1 everything
+is on the right and nothing is lost. A centred sound gets up to 3 dB louder at
+the extremes, as with a stereo panner. Both can be moved by curves and the
+modulation matrix (an LFO on `stereo.position` pans the whole mix); a change
+ramps over one buffer, so it does not click.
 
 The compressor on the whole mix comes last, before `sound.master_volume`. It is
 off until `compressor.enabled = true`. It has the settings each TG's own

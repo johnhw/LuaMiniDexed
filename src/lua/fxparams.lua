@@ -59,6 +59,11 @@ return {
     { name = "high_gain", min = -24, max = 24, default = 0 },
     { name = "enabled", min = 0, max = 1, default = 1, choices = "off,on" },
   } },
+  { name = "stereo", section = "stereo", params = {
+    { name = "width", min = 0, max = 2, default = 1 },
+    { name = "position", min = -1, max = 1, default = 0 },
+    { name = "enabled", min = 0, max = 1, default = 1, choices = "off,on" },
+  } },
   { name = "compressor", section = "compressor", params = {
     { name = "pre_gain", min = -24, max = 24, default = 0 },
     { name = "threshold", min = -60, max = 0, default = -20 },

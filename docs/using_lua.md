@@ -513,6 +513,8 @@ fx.set("dattorro", "predelay", 20) -- Dattorro's own (settings: reverb.dattorro)
 fx.set("delay", "enabled", false)  -- out of the path, settings kept
 fx.set("compressor", "enabled", true)  -- the master compressor (off by default)
 fx.set("compressor", "ratio", 4)
+fx.set("stereo", "width", 0.5)     -- the mix narrower (0 mono, 2 twice as wide)
+fx.set("stereo", "position", 0.4)  -- and to the right (-1 .. 1)
 print(fx.get("delay", "level"))
 
 for _, e in ipairs(fx.effects) do  -- every effect and parameter
@@ -542,8 +544,8 @@ settings' values plus the performance's, and `fx.overrides()` lists what differs
 
 The *route* says which effects run, in what order, and what feeds each one. Each step
 takes an effect from one bus to another. The buses are `main` (the TG mix), `reverb`
-(each TG's reverb send) and `delay` (each TG's delay send). The chorus, the EQ and the
-compressor change their input in place, so their two buses must be the same. The delay and the reverb add
+(each TG's reverb send) and `delay` (each TG's delay send). The chorus, the EQ, the
+stereo field and the compressor change their input in place, so their two buses must be the same. The delay and the reverb add
 their output to their "to" bus at their level. The default:
 
 ```lua
@@ -552,6 +554,7 @@ fx.route {
   { "delay", "delay", "main" },
   { "reverb", "reverb", "main" },
   { "eq", "main", "main" },
+  { "stereo", "main", "main" },
   { "compressor", "main", "main" },
 }
 ```

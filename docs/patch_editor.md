@@ -80,9 +80,9 @@ history aside, between visits.
 
 The performance's tempo, and the effects: **Reverb** (plate or
 Dattorro; Dattorro's own settings appear when it is chosen), **Delay**,
-**Chorus**, **EQ** and **Compressor** (on the whole mix, last; off until
-switched on; the same settings as each TG's), each with an **On** switch in
-its title.
+**Chorus**, **EQ**, **Stereo** (the whole mix's width and position) and
+**Compressor** (on the whole mix, last; off until switched on; the same
+settings as each TG's), each with an **On** switch in its title.
 
 Each value means exactly what it means in a performance file on the Pi:
 the names, ranges and units are the same. Hover over a control to see what

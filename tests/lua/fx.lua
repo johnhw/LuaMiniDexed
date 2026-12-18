@@ -42,7 +42,7 @@ function M.run(log)
   local names = {}
   for _, e in ipairs(fx.effects) do names[#names + 1] = e.name .. "(" .. e.section .. ")" end
   check("effects", table.concat(names, " "),
-        "reverb(reverb) dattorro(reverb.dattorro) delay(delay) chorus(chorus) eq(eq) compressor(compressor)")
+        "reverb(reverb) dattorro(reverb.dattorro) delay(delay) chorus(chorus) eq(eq) stereo(stereo) compressor(compressor)")
   check("buses", table.concat({ fx.bus_names[0], fx.bus_names[1], fx.bus_names[2] }, " "),
         "main reverb delay")
   local _, rate = fx.find("chorus", "rate")

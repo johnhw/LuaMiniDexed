@@ -37,7 +37,7 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 
 | Part | Script | Checks |
 |---|---|---|
-| Host: effects | `tests/host/{reverb,delay,chorus,eq,compressor}/*-test.sh` | Dattorro against the paper's reference, the effects' measured responses, stability, cost; the master compressor against a TG's |
+| Host: effects | `tests/host/{reverb,delay,chorus,eq,stereo,compressor}/*-test.sh` | Dattorro against the paper's reference, the effects' measured responses, stability, cost; the master compressor against a TG's |
 | Host: settings | `tests/host/config-defaults.sh` | C++'s fallback defaults (`core/config.h`) are `lua/config.lua`'s on a Pi 4 |
 | Host: inflate | `tests/test-inflate.sh` | the decoder for compressed Lua modules (run by the suite) |
 | In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... Each prints a hash of its results |

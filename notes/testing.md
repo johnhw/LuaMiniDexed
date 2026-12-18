@@ -33,7 +33,7 @@ the approach, the hardware tests, and what has and has not been tested.
 | Test | What it checks |
 |---|---|
 | `reverb/` | Dattorro's impulse response against a reference written from the paper (within 1e-8); the plate's and Dattorro's levels, extremes, cost |
-| `delay/`, `chorus/`, `eq/`, `compressor/` | measured responses, stability, cost |
+| `delay/`, `chorus/`, `eq/`, `stereo/`, `compressor/` | measured responses, stability, cost |
 | `waves/`, `logwaves/`, `tx81z/` | the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables |
 | `config-defaults.sh` | C++'s fallback defaults agree with the Lua schema |
 | `config-equiv.sh`, `perf-equiv.sh` | the ini converter against the old loader: every setting of every test, shipped and hardware file, and 362 Soundplantage performances |

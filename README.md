@@ -18,7 +18,7 @@ LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). T
 
 **Sound**
 
-- **Effects:** an alternative Dattorro reverb (with tank modulation, a low cut and freeze, for long ambient tails), a feedback delay, chorus, a five-band EQ and a compressor on the whole mix, alongside the original plate reverb and each TG's compressor (now with its threshold, ratio, attack, release and pre-gain). Every effect parameter is in real units (ms, Hz, dB). The settings hold the defaults, each performance can override them, and the effects can be reordered and rerouted.
+- **Effects:** an alternative Dattorro reverb (with tank modulation, a low cut and freeze, for long ambient tails), a feedback delay, chorus, a five-band EQ, the mix's stereo width and position, and a compressor on the whole mix, alongside the original plate reverb and each TG's compressor (now with its threshold, ratio, attack, release and pre-gain). Every effect parameter is in real units (ms, Hz, dB). The settings hold the defaults, each performance can override them, and the effects can be reordered and rerouted.
 - **Delays per TG and per note:** each TG can be delayed by 0-200 ms (to the nearest sample), to layer it just behind another. Scripts can also play single notes late, at sample accuracy (echoes, strums, flams).
 - **Poly aftertouch:** each key's pressure can swell its own note (`expression.poly_pressure`), and the hardest-pressed key is a modulation source (`poly_aftertouch`) for any target. `examples/scripts/mpe.lua` gives MPE controllers per-note bend and pressure.
 - **Per-note gain and pitch:** scripts can give each note its own level and pitch offset (per-note bends, "analogue" drift).
