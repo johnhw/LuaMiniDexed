@@ -84,7 +84,7 @@ export function setTree(state, path, value) {
 	for (const p of old.keys()) if (!now.has(p)) state.set(p, undefined);
 }
 
-export function unison(tg, count, cents = 12, random = Math.random) {
+export function unison(tg, count, cents = 7, random = Math.random) {
 	// systematic sampling: count even steps across the range, from a
 	// random start within the first, then dealt out in a random order
 	const step = 2 * cents / count, start = random();

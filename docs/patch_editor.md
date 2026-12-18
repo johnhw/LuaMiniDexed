@@ -25,7 +25,8 @@ it. On Windows, double-clicking `serve.py` works too. Any other web server
 will do: serve the folder `patch_editor/site`. The same works in
 MiniDexed's source.
 
-The first time, it opens a demo performance of eight ROM voices. After
+The first time, it opens a demo performance: E.PIANO 1 on all eight TGs,
+in unison (detuned between -6 and +6 cents), with no effects. After
 that it opens where you left off: the browser keeps your edit, the undo
 history aside, between visits.
 
@@ -216,7 +217,7 @@ shown.
 ## Unison
 
 **Unison…** on a TG's tab makes every TG a copy of that one, detuned evenly
-between -12 and +12 cents in a random order: a thick, chorused layer from
+between -7 and +7 cents in a random order: a thick, chorused layer from
 one voice. It asks first. The performance as it was is kept in the list,
 and Undo puts it back.
 

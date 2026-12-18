@@ -3,7 +3,8 @@
 // (help.html, made from docs/patch_editor.md by tools/md2html.py): undo and redo
 // cover every tab, and go to the tab of what they change. The edit is kept
 // in the browser (local storage), so a reload loses nothing; Reset goes
-// back to the demo performance (demo/performance.json, eight ROM voices).
+// back to the demo performance (demo/performance.json: E.PIANO 1 in unison on
+// every TG, no effects).
 //
 // Nothing picked over is lost (library.js): a voice a pick or an import
 // replaces is kept, and listed with the banks' voices; the performance
@@ -241,7 +242,7 @@ async function importTG(t) {
 // unison: every TG a copy of this one, detuned evenly across the range,
 // at random (the
 // performance before is kept, and it is one undo step)
-const UnisonCents = 12;
+const UnisonCents = 7;
 function unisonFrom(t) {
 	const name = state.get(`tg.${t}.voice_data.name`) ?? 'its voice';
 	if (!confirm(`Unison: every TG (1 to ${TGs}) becomes a copy of TG ${t + 1} (${name}), detuned evenly across -${UnisonCents} to +${UnisonCents} cents, in a random order.\n\nThe other TGs' settings and voices are replaced. The performance as it is now is kept in the performance list, and Undo puts it back.`)) return;

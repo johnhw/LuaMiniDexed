@@ -6,7 +6,7 @@
 <p>The editor is in each release's <code>MiniDexed-VERSION-editor.zip</code> (and in the files zip), as the folder <code>patch_editor</code>. A browser can't open it straight from the disk, so it comes with a small launcher. With Python 3 installed, run:</p>
 <pre><code>python3 patch_editor/serve.py</code></pre>
 <p>It opens the editor in your browser (Chrome, Edge or Firefox); Ctrl-C stops it. On Windows, double-clicking <code>serve.py</code> works too. Any other web server will do: serve the folder <code>patch_editor/site</code>. The same works in MiniDexed's source.</p>
-<p>The first time, it opens a demo performance of eight ROM voices. After that it opens where you left off: the browser keeps your edit, the undo history aside, between visits.</p>
+<p>The first time, it opens a demo performance: E.PIANO 1 on all eight TGs, in unison (detuned between -6 and +6 cents), with no effects. After that it opens where you left off: the browser keeps your edit, the undo history aside, between visits.</p>
 <p><strong>Sound:</strong> a browser only starts sound after a click or a key. Click <strong>Sound off</strong> (it then reads <strong>Sound on</strong>), or just play a note.</p>
 <h2 id="the-page">The page</h2>
 <ul><li>
@@ -109,7 +109,7 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 <p>Nothing is lost when you pick over it. The voice you replace is kept, listed after the bank's voices with the other kept voices, so you can pick it back. A kept voice that has the name of another shows as <code>NAME (edited)</code>. <strong>×</strong> next to the picker forgets the kept voice shown. A loaded bank has <strong>Remove</strong> at the end of the bank list.</p>
 <p>Performances work the same way. Picking another performance in the header, or importing one, keeps the one you had in the list. <strong>×</strong> forgets the one shown.</p>
 <h2 id="unison">Unison</h2>
-<p><strong>Unison…</strong> on a TG's tab makes every TG a copy of that one, detuned evenly between -12 and +12 cents in a random order: a thick, chorused layer from one voice. It asks first. The performance as it was is kept in the list, and Undo puts it back.</p>
+<p><strong>Unison…</strong> on a TG's tab makes every TG a copy of that one, detuned evenly between -7 and +7 cents in a random order: a thick, chorused layer from one voice. It asks first. The performance as it was is kept in the list, and Undo puts it back.</p>
 <p>Each note's oscillators start at a random phase (the TG setting Phase, Random), so the copies chorus from the first note on. With Phase set to Sync on every TG, they start each note together, in phase: a harder attack, then the beating of the detune.</p>
 <h2 id="copy-and-paste">Copy and paste</h2>
 <p><strong>Copy</strong> on a TG's tab (or Ctrl+C) copies the TG, its settings and voice. <strong>Paste</strong> on another TG's tab (or Ctrl+V) puts the copy in place of that TG's settings and voice, as one change that Undo puts back. The TG pasted into keeps its own MIDI channel, so it doesn't start sounding with the one copied. The voice it had is kept in the voice list, as an import's is.</p>

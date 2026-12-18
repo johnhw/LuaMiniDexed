@@ -127,8 +127,8 @@ test('unison: copies, detuned evenly across the range, no two the same', () => {
 	for (let k = 0; k < 50; k++) {
 		const d = unison(tg, 8).map(c => c.detune);
 		assert.equal(new Set(d).size, 8, `distinct: ${d}`);
-		assert.ok(d.every(x => Number.isInteger(x) && x >= -12 && x <= 12), `in range: ${d}`);
-		assert.ok(Math.max(...d) - Math.min(...d) >= 21, `spread: ${d}`);
+		assert.ok(d.every(x => Number.isInteger(x) && x >= -7 && x <= 7), `in range (the default, 7 cents): ${d}`);
+		assert.ok(Math.max(...d) - Math.min(...d) >= 11, `spread: ${d}`);
 	}
 	for (const c of unison(tg, 3)) assert.deepEqual({ ...c, detune: 30 }, tg);
 	copies[0].voice_data.ops[0].level = 1;

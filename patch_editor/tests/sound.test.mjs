@@ -23,6 +23,7 @@ const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.js
 const scratch = M._malloc(16);
 const D = dx7(schema, { tx81zFreq: ext => { M.HEAPU8.set(ext, scratch); return M._ed_tx81z_freq(scratch); } });
 const F = perfFiles(schema, D, { tgs: 8 });
+const rom = JSON.parse(readFileSync(new URL('../site/demo/rom.json', import.meta.url), 'utf8'));
 const demo = () => F.read(readFileSync(new URL('../site/demo/performance.json', import.meta.url), 'utf8'), 'performance').value;
 
 // a playing engine, and a sound on it that logs its calls
@@ -112,7 +113,7 @@ test('a change sends what it changes, and no more', async () => {
 	assert.deepEqual(r.log, [['ed_op_mask', 1, 31]]);
 
 	r.log.length = 0;
-	edit.tg[1].voice_data = structuredClone(edit.tg[5].voice_data);
+	edit.tg[1].voice_data = structuredClone(rom.voices[0]);	// (BRASS 1: the demo's TGs share a voice)
 	r.sound.sync(edit);
 	assert.equal(r.calls('ed_load_voice').length, 1, 'another voice: loaded');
 
