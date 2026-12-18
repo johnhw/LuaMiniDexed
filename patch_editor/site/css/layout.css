@@ -31,9 +31,10 @@
 	--cols: 3;
 	grid-template-columns: repeat(var(--cols), var(--group-width));
 }
-/* the voice's and the TG's groups: each as tall as the tallest in its
-   row (a short one has space at its foot), so they line up */
-.area-voice, .area-tg { align-items: stretch; }
+/* the groups beside the operators, and the performance's: each as tall
+   as the tallest in its row (a short one has space at its foot), so they
+   line up */
+.area-voice, .area-tg, .area-perf, .area-fx, .area-other { align-items: stretch; }
 .area-voice { grid-area: voice; }
 .area-ops { grid-area: ops; }
 .area-tg { grid-area: tg; --cols: 2; }
