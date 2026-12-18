@@ -102,7 +102,7 @@
 	{"path": "tempo.source", "kind": "choice", "default": "auto", "comment": "what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)", "choices": ["auto", "internal", "midi"]},
 	{"path": "tempo.swing", "kind": "number", "default": 50, "comment": "% of each pair of 1/8, 1/16 or 1/32 steps the first takes: 50 is straight, 67 a triplet feel", "min": 50, "max": 75},
 	{"path": "tempo.clock_out", "kind": "string", "comment": "a device (e.g. \"ttyS1\") the internal clock goes out of: 24 clocks a beat, start, stop and continue; nil: not sent"},
-	{"path": "performance.select_channel", "kind": "channel", "default": "off", "comment": "program changes on this channel select performances (off: they select voices)"},
+	{"path": "performance.select_channel", "kind": "channel", "default": "off", "comment": "program changes on this channel select performances; on the other channels (all, if off) they select voices"},
 	{"path": "performance.select_to_load", "kind": "bool", "default": false, "comment": "the menu loads a performance only when it is selected"},
 	{"path": "performance.fade_ms", "kind": "real", "default": 20, "comment": "ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on", "min": 0, "max": 1000},
 	{"path": "display.type", "kind": "choice", "default": "none", "comment": "none, hd44780, ssd1306 or st7789", "choices": ["none", "hd44780", "ssd1306", "st7789"]},

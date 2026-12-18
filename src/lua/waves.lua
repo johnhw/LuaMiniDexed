@@ -258,8 +258,16 @@ function M.define(name, harmonics, params, label)
 		   or p.max > 99 or (p.min or 0) < 0 or (p.min or 0) > p.max then
 			return nil, name .. ": a parameter is { name = , slot = 1 or 2, min = , max = (99 at most), default = }"
 		end
-		p.default = p.default or p.min or 0
-		p.label = p.label or p.name
+		local d = p.default or p.min or 0
+		if type(d) ~= "number" or d % 1 ~= 0 or d < (p.min or 0) or d > p.max then
+			return nil, ("%s: parameter %s: its default is a whole number from min to max"):format(name, p.name)
+		end
+	end
+	local given = params
+	params = {}		-- (copies: the caller's tables are left as they are)
+	for i, p in ipairs(given) do
+		params[i] = { name = p.name, slot = p.slot, min = p.min, max = p.max,
+			      default = p.default or p.min or 0, label = p.label or p.name }
 	end
 	local id = old and old.id
 	if not id then

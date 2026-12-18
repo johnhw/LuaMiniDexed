@@ -48,6 +48,7 @@ local function gain_of(db)
 end
 M.gain_of = gain_of
 
+local matches = channels.matches
 local pressure_hook
 function M.poly_pressure(depth_db, curve)
 	if pressure_hook then
@@ -58,7 +59,9 @@ function M.poly_pressure(depth_db, curve)
 	curve = curve or function(p) return p end
 	pressure_hook = function(ch, note, value)
 		local gain = gain_of(depth_db * curve(value / 127))
-		for _, tg in ipairs(M.tgs(ch)) do md_note_gain(tg, note, gain) end
+		for tg = 1, N.md_tg_count() do		-- (as M.tgs, without a list a message)
+			if matches(synth.channel(tg), ch) then md_note_gain(tg, note, gain) end
+		end
 	end
 	hooks.on("midi.poly_aftertouch", pressure_hook)
 end

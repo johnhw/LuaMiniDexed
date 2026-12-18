@@ -153,7 +153,7 @@ tempo = {
 
 -- Performances
 performance = {
-	select_channel = "off",  -- program changes on this channel select performances (off: they select voices)
+	select_channel = "off",  -- program changes on this channel select performances; on the other channels (all, if off) they select voices
 	select_to_load = false,  -- the menu loads a performance only when it is selected
 	fade_ms = 20,            -- 0 to 1000; ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on
 }

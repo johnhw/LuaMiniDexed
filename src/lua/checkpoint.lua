@@ -75,7 +75,7 @@ function M.restore(cp)
 	end
 	for path, v in pairs(settings) do
 		local ok, err = config.set(path, v)
-		if not ok then print("checkpoint: " .. err) end
+		if not ok then require("fault").warn("checkpoint", err) end
 	end
 	if type(cp.master_volume) == "number" then
 		synth.set_master_volume(math.floor(cp.master_volume))
@@ -94,30 +94,33 @@ function M.text(cp)
 	return "-- MiniDexed checkpoint\nreturn " .. datafile.serialize(cp) .. "\n"
 end
 
+-- A slot's key (1 and "1" are one slot) and file; or nil and why
 local function path(slot)
-	local name = tostring(slot)
-	assert(name:match("^[%w_%-]+$"), "a checkpoint slot is a number or a name")
-	return M.Dir .. "/" .. name .. ".lua"
+	local name = tostring(slot or 1)
+	if not name:match("^[%w_%-]+$") then return nil, "a checkpoint slot is a number or a name" end
+	return name, M.Dir .. "/" .. name .. ".lua"
 end
 
 function M.save(slot)
-	slot = slot or 1
-	local file = path(slot)
+	local file
+	slot, file = path(slot)
+	if not slot then return nil, file end
 	local cp = M.take()
 	slots[slot] = cp
 	if not lfs.attributes(M.Dir) then lfs.mkdir(M.Dir) end
 	-- a sector per main-loop pass (a card write can stall: performance.lua)
 	require("performance").write_file(file, M.text(cp), function(ok)
-		if not ok then print(("checkpoint: %s: not written (kept until the next reset)"):format(file)) end
+		if not ok then require("fault").warn("checkpoint", file .. ": not written (kept until the next reset)") end
 	end)
 	return true
 end
 
 function M.load(slot)
-	slot = slot or 1
+	local file
+	slot, file = path(slot)
+	if not slot then return nil, file end
 	local cp = slots[slot]
 	if not cp then
-		local file = path(slot)
 		local text, err = datafile.read(file)
 		if not text then return nil, ("%s: %s"):format(file, tostring(err)) end
 		cp, err = datafile.run(text, file, {})

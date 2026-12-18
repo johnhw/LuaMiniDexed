@@ -93,7 +93,7 @@ M.Shapes = { "linear", "soft", "hard", "s-curve" }
 
 -- Adds or replaces a named response (and the menu's list); a script's
 -- goes when it is unloaded
-local owners = {}		-- [name] = the script that defined it
+local owners = {}		-- [name] = { points =, owner =, replaced = }
 function M.define(name, points, interp)
 	assert(type(name) == "string" and name:match("^[%w_%-]+$") and name ~= "linear", "response name")
 	local _, err = M.interpolate(points, interp or points.interp)
@@ -102,14 +102,22 @@ function M.define(name, points, interp)
 	for i, p in ipairs(points) do copy[i] = { p[1], p[2] } end
 	if not M.Named[name] then M.Shapes[#M.Shapes + 1] = name end
 	M.Named[name] = copy
-	owners[name] = require("hooks").owner_now()
+	-- the definition it replaces (a built-in one too) comes back with
+	-- the script's release
+	owners[name] = { points = copy, owner = require("hooks").owner_now(),
+			 replaced = owners[name] }
 	return true
 end
 
+-- The built-in definitions (their owner nil: never released)
+for name, points in pairs(M.Named) do owners[name] = { points = points } end
+
 require("hooks").on_release("response", function(owner)
 	for name, o in pairs(owners) do
-		if o == owner then
-			M.Named[name], owners[name] = nil, nil
+		local top = require("util").unstack(o, owner)
+		owners[name] = top
+		M.Named[name] = top and top.points
+		if not top then
 			for i = #M.Shapes, 1, -1 do
 				if M.Shapes[i] == name then table.remove(M.Shapes, i) end
 			end

@@ -540,7 +540,11 @@ local function control(spec, msg)
 	if spec.target then
 		return set(spec.target, spec.norm, msg.args[1], sub(msg.types, 1, 1))
 	end
-	local c = (spec.channel or 1) - 1
+	local c = chan(spec.channel or 1)
+	if not c or (spec.cc and not data(spec.cc)) or (spec.note and not data(spec.note)) then
+		log.warn("osc.map[%q]: a control's channel is 1-16, its cc and note 0-127", msg.address)
+		return
+	end
 	if spec.cc then
 		local v = 127
 		if msg.args.n > 0 then

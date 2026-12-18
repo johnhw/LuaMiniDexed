@@ -418,8 +418,19 @@ end
 -- number (1 to M.Banks), "_", the name. Returns { names = { [bank] =
 -- name }, dirs = { [bank] = directory name }, last = highest bank, count =
 -- n }, or nil if there is no performance directory.
+-- A problem with the banks or their files: the menu's Problems (fault.lua),
+-- or printed where it is not loaded (the host's checks); each once (a bank
+-- is listed again each time it is chosen)
+local warned = {}
+local function warn(text)
+	if warned[text] then return end
+	warned[text] = true
+	local fault = package.loaded.fault
+	if fault then fault.warn("performance", text) else print("performance: " .. text) end
+end
+
 function M.list_banks(log)
-	log = log or function() end
+	log = log or warn
 	if not lfs.attributes(M.Dir) then
 		return nil
 	end
@@ -474,7 +485,7 @@ M.tell_ini = tell_ini
 -- be "" ("000003_.lua"). Bank 1 always has "Default" (SD:/performance.lua)
 -- as performance 1.
 function M.list_performances(banks, bank, log)
-	log = log or function() end
+	log = log or warn
 	local perfs = { names = {}, files = {}, last = 0 }
 	if bank == 1 then
 		perfs.names[1], perfs.last = M.DefaultName, 1

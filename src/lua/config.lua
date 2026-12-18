@@ -73,6 +73,7 @@ local Limits = { "ThruRoutes", "MaxEncoders", "MaxRouteSteps" }
 -- Checking values
 
 local util = require "util"
+local log = util.logger("config")
 local copy, same, lookup, set = util.copy, util.same, util.lookup, util.put
 
 -- The kinds shared with the performance files (kinds.lua): checks and
@@ -620,7 +621,7 @@ end
 local function keep(text, backup)
 	if datafile.read(backup) ~= text then
 		local ok, err = datafile.write(backup, text)
-		if not ok then print(("config: cannot write %s: %s"):format(backup, tostring(err))) end
+		if not ok then log.warn("cannot write %s: %s", backup, tostring(err)) end
 	end
 end
 
@@ -656,7 +657,7 @@ function M.load(path, platform)
 		if system then
 			require("fault").warn(file:match("[^/]*$"), text)
 		else
-			print(("config: %s: %s"):format(file, text))
+			log.warn("%s: %s", file, text)
 		end
 	end
 
@@ -772,6 +773,7 @@ local function changed(path)
 					for i = #handlers, 1, -1 do
 						if handlers[i] == h then table.remove(handlers, i) end
 					end
+					hooks.failed(h.owner, err)	-- (a script on probation is undone)
 				end
 			end
 		end
@@ -806,7 +808,7 @@ function M.set(path, value)
 	if path:match("^controls%.") then
 		local warnings = {}
 		controls_pins(M.current, warnings)
-		for _, w in ipairs(warnings) do print("config: " .. w) end
+		for _, w in ipairs(warnings) do log.warn("%s", w) end
 	end
 	if not changed(path) and not s.live then return "reboot" end
 	return "live"

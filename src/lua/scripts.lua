@@ -187,7 +187,7 @@ function M.unload(name)
 		local ok, err = xpcall(s.exports.unload, debug.traceback)
 		if not ok then
 			require("fault").signal("script " .. name, "unload failed: " .. tostring(err))
-			log("%s: unload failed: %s", name, tostring(err))
+			log.error("%s: unload failed: %s", name, tostring(err))
 		end
 	end
 	release(name)
@@ -238,7 +238,7 @@ local function restore(s)
 	if ok then
 		log("%s: the previous version is loaded again", s.name)
 	else
-		log("%s: the previous version failed too: %s", s.name, tostring(err))
+		log.error("%s: the previous version failed too: %s", s.name, tostring(err))
 	end
 	return ok
 end
@@ -252,7 +252,7 @@ function M.load(name, source, from)
 	local chunk, err = compile(name, source)
 	if not chunk then
 		failure(name, err)
-		log("%s: %s%s", name, err, loaded[name] and " (the loaded version stays)" or "")
+		log.error("%s: %s%s", name, err, loaded[name] and " (the loaded version stays)" or "")
 		return nil, err
 	end
 
@@ -262,7 +262,7 @@ function M.load(name, source, from)
 	ok, err = run(name, chunk, source, from)
 	if not ok then
 		failure(name, err)
-		log("%s failed: %s", name, tostring(err))
+		log.error("%s failed: %s", name, tostring(err))
 		if old and old.source then restore(old) end
 		return nil, err
 	end
@@ -294,7 +294,7 @@ function M.poll()
 		local s = loaded[name]
 		if s and s.previous then
 			failure(name, err)
-			log("%s failed within %d s of loading: undone", name, M.Probation)
+			log.error("%s failed within %d s of loading: undone", name, M.Probation)
 			local previous = s.previous
 			M.unload(name)
 			restore(previous)
@@ -314,7 +314,7 @@ end
 local function keep_good(name, source)
 	if datafile.read(bak_of(name)) == source then return end
 	local ok, err = datafile.write(bak_of(name), source)
-	if not ok then log("%s: %s not written: %s", name, bak_of(name), tostring(err)) end
+	if not ok then log.warn("%s: %s not written: %s", name, bak_of(name), tostring(err)) end
 end
 
 function M.load_file(name, source)
@@ -392,7 +392,8 @@ function M.delete(name)
 	local b = os.remove(M.LibraryDir .. "/" .. name .. ".lua")
 	os.remove(path_of(name) .. datafile.Old)	-- (never put back: datafile.recover)
 	os.remove(M.LibraryDir .. "/" .. name .. ".lua" .. datafile.Old)
-	return (a or b) and true or nil
+	if a or b then return true end
+	return nil, name .. ": no such script"
 end
 
 ---------------------------------------------------------------------------
@@ -501,7 +502,7 @@ end
 local reply = ffi.new("uint8_t[10]", 0xF0, 0x7D, 0x4D, 0x44, Reply, 0, 0, 0, 0, 0xF7)
 local function answer(device, cable, command, status, seq)
 	seq = seq or 0
-	reply[5], reply[6] = command, status
+	reply[5], reply[6] = band(command, 0x7F), status	-- (F0 7D 4D 44 F7 has 0xF7 here)
 	reply[7], reply[8] = band(seq, 0x7F), band(rshift(seq, 7), 0x7F)
 	require("midi").send(device, reply, 10, cable)
 	return status
@@ -571,7 +572,7 @@ local function finish(data, n)
 	if n < 11 then return St.bad_message end
 	local hash = bit.tobit(number(data, 5, 5) % 4294967296)
 	if t.got ~= t.size or fnv1a(t.buf, t.size) ~= hash then
-		log("%s: wrong size or checksum (%d of %d bytes)", t.name, t.got, t.size)
+		log.warn("%s: wrong size or checksum (%d of %d bytes)", t.name, t.got, t.size)
 		return St.bad_data
 	end
 	local source = ffi.string(t.buf, t.size)
@@ -600,7 +601,7 @@ end
 
 -- Sending the performance (GET, then READ for each piece)
 local outgoing = nil		-- the text GET made
-local send_buf = ffi.new("uint8_t[?]", 12 + math.ceil(M.SendChunk * 8 / 7))
+local send_buf = ffi.new("uint8_t[?]", math.max(15, 12 + math.ceil(M.SendChunk * 8 / 7)))	-- (GET's answer: 15)
 
 local function put_number(buf, i, v, k)
 	for j = 0, k - 1 do

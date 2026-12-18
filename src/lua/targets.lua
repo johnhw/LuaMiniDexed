@@ -189,10 +189,14 @@ function Kinds.engine(name)
 		local c = curve_of(name, 1 / 8191)		-- (the engine's -8192..8191)
 		return { kind = "engine", per_tg = true, min = -1, max = 1, curve = c,
 			 from_cc = function(v) return (v - 64) / (v >= 64 and 63 or 64) end,
-			 get = function(tg) return curve_value(c, tg) end,
+			 get = function(tg)		-- (-8192 is -1 too)
+				local v = curve_value(c, tg)
+				return v and clamp(v, -1, 1)
+			 end,
 			 set = function(tg, v)
 				if type(v) ~= "number" then return nil, name .. ": a number" end
-				S().param(tg, "pitch_bend", floor(clamp(v, -1, 1) * 8192 + 0.5))
+				v = clamp(v, -1, 1)
+				S().param(tg, "pitch_bend", floor(v * (v < 0 and 8192 or 8191) + 0.5))
 				return true
 			 end }
 	end

@@ -22,7 +22,7 @@
 --   song_next, song_prev   the next song, the one before
 --   song:N                 song N
 --
--- controls.buttons = { { pin = 16, click = "song_next", long = "song_prev" } }
+-- controls.buttons = { { pin = 16, click = "song_next", long_press = "song_prev" } }
 
 local hooks = require "hooks"
 local menu = require "menu"

@@ -21,7 +21,8 @@
 --   learn.settle()         ends it now (tests)
 --   learn.list()           what is learnt: { { channel, cc, path, name,
 --                          mode }, ... }, by channel and CC
---   learn.forget([ch, cc]) that CC forgotten; with no arguments, every one
+--   learn.forget([ch [, cc]]) that CC forgotten (every CC of ch without cc);
+--                          with no arguments, every one
 --   learn.count()          how many are learnt
 --   learn.mapped(ch, cc)   what the CC does now (learnt, or in the midi.cc
 --                          map), as a name to show, or nil
@@ -115,12 +116,16 @@ end
 local function save()
 	local ok, err = datafile.write(M.File, "-- MIDI learn (learn.lua): CCs and what they move\nreturn "
 				       .. datafile.serialize(M.list(), "") .. "\n")
-	if not ok then print("learn: " .. M.File .. ": " .. tostring(err)) end
+	if not ok then require("fault").warn("learn", M.File .. ": " .. tostring(err)) end
 end
 
 function M.forget(ch, cc)
-	if ch then
+	if ch and cc then
 		map[ch * 128 + cc] = nil
+	elseif ch then
+		for k in pairs(map) do
+			if math.floor(k / 128) == ch then map[k] = nil end
+		end
 	else
 		map = {}
 		M.disarm()
@@ -282,8 +287,12 @@ function M.start(cfg)
 	end
 	local Modes = { absolute = true, relative = true, offset = true }
 	for _, x in ipairs(list) do
-		if type(x) == "table" and type(x.channel) == "number" and type(x.cc) == "number"
-		   and type(x.path) == "string" then
+		if type(x) ~= "table" or type(x.channel) ~= "number" or type(x.cc) ~= "number"
+		   or type(x.path) ~= "string" then
+			require("fault").warn(M.File:match("[^/]*$"), "an entry is not { channel =, cc =, path = }")
+		elseif x.channel % 1 ~= 0 or x.channel < 1 or x.channel > 16 or x.cc % 1 ~= 0 or x.cc < 0 or x.cc > 127 then
+			require("fault").warn(M.File:match("[^/]*$"), ("channel %s CC %s: not a channel (1-16) and a CC (0-127)"):format(x.channel, x.cc))
+		else
 			local mode = x.mode or "absolute"
 			if not Modes[mode] then
 				require("fault").warn(M.File:match("[^/]*$"), ("CC %d: mode %q is not absolute, relative or offset"):format(x.cc, tostring(mode)))

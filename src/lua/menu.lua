@@ -22,7 +22,7 @@ local trace = require "trace"
 local perfs = require "performance"
 local hooks = require "hooks"
 local learn = require "learn"
-local sched = require "sched"		-- (its clock: md_clock_us() wraps)
+local sched = require "sched"		-- (its clock)
 local bit = require "bit"
 
 local N = native

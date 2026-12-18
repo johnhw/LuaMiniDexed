@@ -23,6 +23,12 @@ function M.engine(ch)
 	return ch - 1
 end
 
+-- A channel as the n of a SysEx's 0n byte: 0-15, and 0 for Omni and Off
+-- (a DX7 dump's channel byte has no omni)
+function M.sysex(ch)
+	return type(ch) == "number" and ch - 1 or 0
+end
+
 -- Every channel value in order (the menus step through them)
 M.All = {}
 for ch = 1, 16 do M.All[ch] = ch end

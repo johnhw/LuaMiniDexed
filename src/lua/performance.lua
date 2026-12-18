@@ -121,9 +121,19 @@ function M.bank_name(b)
 	return bank_valid(b) and st.banks.names[b] or ""
 end
 
+-- The number a new performance gets: after the bank's last, or the first
+-- gap if the bank is full to its end; nil if it is full
+local function free_number()
+	if not st.banks then return nil end
+	if st.perfs.last < perf.PerBank then return st.perfs.last + 1 end
+	for i = 1, perf.PerBank do
+		if not st.perfs.files[i] and not (st.bank == 1 and i == 1) then return i end
+	end
+end
+
 -- "Perf000005": the default name for a new performance
 function M.new_name()
-	return ("Perf%06d"):format(st.perfs.last + 1)
+	return ("Perf%06d"):format(free_number() or st.perfs.last + 1)
 end
 
 local startup = false		-- the start-up performance waits to be applied (M.apply_startup)
@@ -180,7 +190,7 @@ function M.save_new(name)
 	-- trailing spaces off (all spaces: "")
 	st.new_name = name:match("^(.-) *$")
 	-- a failed request cancels a waiting one
-	pending.save_new = (st.banks ~= nil and st.perfs.last < perf.PerBank) or nil
+	pending.save_new = free_number() and true or nil
 	return pending.save_new ~= nil
 end
 
@@ -534,6 +544,11 @@ function M.export(path, tg, done)
 	M.write_file(path, M.export_text(tg), done)
 end
 
+-- A name as part of a file name: no characters FAT forbids
+local function safe_name(name)
+	return (tostring(name):gsub('[%c\\/:*?"<>|]', "_"))
+end
+
 -- The folder the Save menu's Export writes to
 M.ExportDir = "SD:/export"
 
@@ -541,7 +556,7 @@ M.ExportDir = "SD:/export"
 -- Export). Returns the file's path; done(ok) is called once written.
 function M.export_current(done)
 	if not lfs.attributes(M.ExportDir) then lfs.mkdir(M.ExportDir) end
-	local name = M.name(st.actual):gsub('[%c\\/:*?"<>|]', "_")
+	local name = safe_name(M.name(st.actual))
 	local path = ("%s/%s.json"):format(M.ExportDir, name ~= "" and name or "performance")
 	M.export(path, nil, done)
 	return path
@@ -597,12 +612,11 @@ end
 -- the requests already waiting)
 local function do_save_new()
 	if not st.banks then return false end
-	local last = st.perfs.last
-	if last >= perf.PerBank then return false end
+	local id = free_number()
+	if not id then return false end
 
-	local name = st.new_name
+	local name = safe_name(st.new_name)
 	st.new_name = ""
-	local id = last + 1
 	local index = ("%06d"):format(id)
 	name = name == "" and "Perf" .. index or name
 	local file = index .. "_" .. name .. perf.Extension
@@ -617,14 +631,15 @@ local function do_save_new()
 	f:close()
 	yield("create file")
 
-	st.perfs.last = id
+	st.perfs.last = math.max(st.perfs.last, id)
 	st.actual = id
 	st.path = path
 	pending.save = false		-- (to its file)
 	return true
 end
 
--- Deletes a performance's file, then loads the bank's first performance
+-- Deletes a performance's file; if it was the current one, the bank's first
+-- performance is loaded
 local function do_delete(id)
 	if not st.banks then return false end
 	if st.bank == 1 and id == 1 then return false end	-- the default
@@ -634,7 +649,8 @@ local function do_delete(id)
 	os.remove(path .. datafile.Old)		-- (never put back: datafile.recover)
 	yield("remove file")
 
-	set_performance(1)
+	local current = path == st.path
+	if current then set_performance(1) end
 	st.perfs.names[id], st.perfs.files[id] = nil, nil
 	if id == st.perfs.last then
 		-- the one before it that is there
@@ -644,6 +660,7 @@ local function do_delete(id)
 		end
 		st.perfs.last = last
 	end
+	if not current then return true end		-- (the one playing stays, edits and all)
 	return load_current()
 end
 

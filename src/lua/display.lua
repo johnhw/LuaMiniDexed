@@ -46,7 +46,7 @@
 local native = require "native"
 local trace = require "trace"
 local config = require "config"
-local sched = require "sched"		-- (its clock: md_clock_us() wraps)
+local sched = require "sched"		-- (its clock)
 local hooks = require "hooks"
 
 local M = {}

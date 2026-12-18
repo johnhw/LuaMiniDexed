@@ -165,7 +165,7 @@ M.schema = {
 	{ "tempo.swing",			"number", 50,		"% of each pair of 1/8, 1/16 or 1/32 steps the first takes: 50 is straight, 67 a triplet feel", min = 50, max = 75 },
 	{ "tempo.clock_out",			"string", nil,		"a device (e.g. \"ttyS1\") the internal clock goes out of: 24 clocks a beat, start, stop and continue; nil: not sent" },
 
-	{ "performance.select_channel",		"channel", "off",	"program changes on this channel select performances (off: they select voices)" },
+	{ "performance.select_channel",		"channel", "off",	"program changes on this channel select performances; on the other channels (all, if off) they select voices" },
 	{ "performance.select_to_load",		"bool",   false,	"the menu loads a performance only when it is selected", live = true },
 	{ "performance.fade_ms",		"real",   20,		"ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on", min = 0, max = 1000 },
 

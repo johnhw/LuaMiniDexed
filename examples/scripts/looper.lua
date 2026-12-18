@@ -23,7 +23,7 @@
 --   Stop      Select: stop, or play again
 --   Clear     Select: throw the loop away
 --
--- controls.buttons = { { pin = 16, click = "loop", long = "loop_clear" } }
+-- controls.buttons = { { pin = 16, click = "loop", long_press = "loop_clear" } }
 --
 -- The loop is not saved. A panic (All Notes Off, System Reset) stops it.
 

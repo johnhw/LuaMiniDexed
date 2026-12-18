@@ -5,8 +5,8 @@
 --                              time ms from now); fn returning false stops it
 --   sched.at(us, fn, ...)      run fn(...) once at time us (sched.now())
 --   sched.cancel(task)         or task:cancel(); true if it was pending
---   sched.now()                microseconds since boot (does not wrap)
---   sched.release(name)   every task of a script (scripts.unload)
+--   sched.now()                microseconds since Lua started (does not wrap)
+--   sched.release(name)        every task of a script (scripts.unload)
 --   sched.cancel_all()         every task
 --   sched.reset()              every task but those marked task.keep
 --                              (System Reset does this: MiniDexed's own,
@@ -211,7 +211,7 @@ function M.run_task(runner, t, log, name, ...)
 	end
 	runner.errors = runner.errors + 1
 	fault.signal("task " .. name(t), why)
-	log("task %s %s", name(t), why)
+	log.error("task %s %s", name(t), why)
 	if t.owner then hooks.failed(t.owner, why) end
 	return false
 end
@@ -242,16 +242,14 @@ function Sched:run()
 	end
 end
 
--- The scheduler of the system, on the microsecond clock, from its first
--- reading (md_clock_us is 64 bits; the difference is taken as 32, which
--- holds while the main loop runs more often than every 71 minutes)
+-- The scheduler of the system, on the microsecond clock (md_clock_us: 64
+-- bits, exact in a double), from its first reading
 local native = require "native"
-local last_raw, base = nil, 0
+local first
 local function clock()
 	local raw = tonumber(native.md_clock_us())
-	if last_raw then base = base + (raw - last_raw) % 4294967296 end
-	last_raw = raw
-	return base
+	first = first or raw
+	return raw - first
 end
 
 local default = M.new(clock)

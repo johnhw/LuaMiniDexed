@@ -38,7 +38,9 @@
 -- between them: values are clamped.
 --
 -- Up to curves.Slots curves (64) run at a time; play uses a free slot
--- unless spec.slot is given (that one is replaced). A curve belongs to the
+-- unless spec.slot is given (that one is replaced: one's own, or a free
+-- one). A slot stays its curve's until curves.stop, an ended one too (its
+-- target holds the last value until then). A curve belongs to the
 -- script that started it (hooks.owner_now): unloading the
 -- script stops it. System Reset and a full reset stop every curve.
 
@@ -116,8 +118,8 @@ local function resolve(target, tg)
 	return require("targets").curve(t, tg)
 end
 
+local value, time = ffi.new("float[1]"), ffi.new("float[1]")	-- (M.state's, once)
 function M.state(slot)
-	local value, time = ffi.new("float[1]"), ffi.new("float[1]")
 	local s = native.md_curve_state(slot - 1, value, time)	-- (C++'s from 0)
 	if s == 0 then return nil end
 	return s == 1 and "running" or "ended", value[0] * (scales[slot] or 1), time[0]
@@ -143,13 +145,17 @@ function M.play(spec)
 	if not interp then return nil, "unknown interpolation: " .. tostring(spec.interp) end
 	local n, times, values = arrays(spec.points or {}, scale)
 	if not n then return nil, ("1 to %d points"):format(M.MaxPoints) end
+	local owner = hooks.owner_now() or false
 	local slot = spec.slot or free_slot()
 	if not slot then return nil, "no free curve" end
+	if owners[slot] ~= nil and owners[slot] ~= owner then
+		return nil, ("curve %s is %s's"):format(tostring(slot), tostring(owners[slot] or "MiniDexed"))
+	end
 	if native.md_curve_start(slot - 1, target, tg, interp, spec.loop and 1 or 0,
 				 n, times, values) == 0 then
 		return nil, "bad curve (times from 0, ascending; numbers)"
 	end
-	owners[slot], scales[slot] = hooks.owner_now() or false, scale
+	owners[slot], scales[slot] = owner, scale
 	return slot
 end
 

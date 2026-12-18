@@ -89,16 +89,12 @@ local builtin			-- name -> fn (below)
 -- owner: default the script that makes it (hooks.owner_now)
 function M.register(name, fn, owner)
 	owner = owner or require("hooks").owner_now()
-	list[name] = fn and { fn = fn, owner = owner } or nil
+	list[name] = fn and { fn = fn, owner = owner, replaced = list[name] } or nil
 end
 
--- A script's actions (scripts.unload): a built-in one it replaced is back
+-- A script's actions (scripts.unload): what each replaced is back
 function M.release(owner)
-	for name, a in pairs(list) do
-		if a.owner == owner then
-			list[name] = builtin[name] and { fn = builtin[name] } or nil
-		end
-	end
+	for name, a in pairs(list) do list[name] = require("util").unstack(a, owner) end
 end
 
 function M.list()
@@ -245,9 +241,12 @@ builtin = {
 	end,
 	perf = select_performance,
 	perf_bank = select_bank,
-	checkpoint_save = function(a) require("checkpoint").save(a or 1) end,
-	checkpoint_restore = function(a)
-		local ok, err = require("checkpoint").load(a or 1)
+	checkpoint_save = function(_, _, slot)
+		local ok, err = require("checkpoint").save(slot)
+		if not ok then warn("checkpoint: " .. tostring(err)) end
+	end,
+	checkpoint_restore = function(_, _, slot)
+		local ok, err = require("checkpoint").load(slot)
 		if not ok then warn("checkpoint: " .. tostring(err)) end
 	end,
 	learn = function()

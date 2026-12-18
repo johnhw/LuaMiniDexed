@@ -535,14 +535,25 @@ function M.bank_name(banks, index)
 	return M.DefaultName
 end
 
--- The 10 characters of the name in the packed voice data (up to a NUL)
+local function clean(name)		-- (as synth.voice_name)
+	return (name:match("^[^%z]*"):gsub("[\1-\31\127-\255]", " "))
+end
+
+-- The voice's name (M.NameSize characters, up to a NUL), as get_voice
+-- gives the voice: bank 1 without a file is the built-in bank's
 function M.voice_name(banks, bank, voice)
+	if voice < 1 or voice > M.PerBank then return M.DefaultVoiceName end
 	local data = banks.data[bank]
-	if not data or voice < 1 or voice > M.PerBank then
-		return M.DefaultVoiceName
+	if data then
+		local at = voice * M.PackedSize - M.NameSize
+		return clean(data:sub(at + 1, at + M.NameSize))
+	elseif bank == 1 then
+		local hex = require("voices_rom")[voice]
+		local at = 2 * M.NameOffset
+		return clean(hex:sub(at + 1, at + 2 * M.NameSize):gsub("%x%x",
+			function(h) return string.char(tonumber(h, 16)) end))
 	end
-	local at = voice * M.PackedSize - 10
-	return (data:sub(at + 1, at + 10):match("^[^%z]*"):gsub("[\1-\31\127-\255]", " "))	-- (as synth.voice_name)
+	return M.DefaultVoiceName
 end
 
 local rom
@@ -674,22 +685,27 @@ end
 
 -- The next bank up or down from bank, wrapping around; bank itself if
 -- there is no other
+-- (bank 1 without a file is the built-in bank: get_voice)
+local function exists(banks, i)
+	return (banks.file[i] and banks.data[i]) or (i == 1 and not banks.file[1])
+end
+
 function M.next_up(banks, bank)
 	for i = bank + 1, banks.highest do
-		if banks.file[i] and banks.data[i] then return i end
+		if exists(banks, i) then return i end
 	end
 	for i = 1, bank - 1 do
-		if banks.file[i] and banks.data[i] then return i end
+		if exists(banks, i) then return i end
 	end
 	return bank
 end
 
 function M.next_down(banks, bank)
 	for i = bank - 1, 1, -1 do
-		if banks.file[i] and banks.data[i] then return i end
+		if exists(banks, i) then return i end
 	end
 	for i = banks.highest, bank + 1, -1 do
-		if banks.file[i] and banks.data[i] then return i end
+		if exists(banks, i) then return i end
 	end
 	return bank
 end

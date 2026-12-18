@@ -36,7 +36,7 @@ M.Services = {
 	{ name = "RTP-MIDI", setting = "rtp_midi", mdns = { type = "_apple-midi._udp", port = 5004 } },
 	{ name = "FTP", setting = "ftp",
 	  start = function(n)
-		if n.ftp_password == "admin" then
+		if n.ftp_password == require("config").default("network.ftp_password") then
 			print("net: FTP's password is the default (network.ftp_password): anyone on the network can change the card")
 		end
 		N.md_net_ftp(n.ftp_user, n.ftp_password)
@@ -106,7 +106,7 @@ end
 -- Starts the network device, if the settings say so. Returns true if it is
 -- started.
 function M.start(settings)
-	cfg = settings or {}
+	cfg = settings or require("config").current
 	local state = N.md_net_state()
 	if not started and bit.band(state, 1) ~= 0 then
 		-- Lua was restarted: the network runs on
@@ -117,7 +117,7 @@ function M.start(settings)
 		return started
 	end
 	if not cfg.network.enabled then
-		print("Network is not enabled in configuration")
+		print("net: off (network.enabled)")
 		return started
 	end
 	if started then return true end
@@ -127,7 +127,7 @@ function M.start(settings)
 			ip, mask = ip_u32(cfg.network.ip_address), ip_u32(cfg.network.subnet_mask)
 			gw, dns = ip_u32(cfg.network.default_gateway), ip_u32(cfg.network.dns_server)
 		else
-			print("Neither DHCP nor IP address/subnet mask is set, using DHCP")
+			print("net: no address or subnet mask (network.ip_address, subnet_mask): DHCP")
 		end
 	end
 	-- Wi-Fi takes a second or so to start: the watchdog waits
@@ -147,12 +147,12 @@ function M.tick()
 		start_services()
 	end
 	if ready and not running then
-		print("Network disconnected")
+		print("net: the network is down")
 		ready = false
 		N.md_net_ready(1, 0)
 		N.md_net_unpublish(cfg.network.hostname)
 	elseif not ready and running then
-		print("Network connection reestablished")
+		print("net: the network is up again")
 		ready = true
 		N.md_net_ready(1, 1)
 		publish_all()

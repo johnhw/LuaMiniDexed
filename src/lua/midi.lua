@@ -475,8 +475,10 @@ local function global(kind, ch, data, n)
 	elseif kind == NoteOn or kind == NoteOff then
 		if n >= 3 and ui.midi_button(ch, kind, d1, d2) then return true end
 	elseif kind == ProgramChange then
+		-- on the select channel a performance; on the others, voices
 		if settings.rx_program_change and matches(perf, ch) then
 			performance.program(d1)
+			return true
 		end
 	end
 	return false
@@ -511,9 +513,7 @@ local function tg_message(tg, tgch, kind, ch, data, n)
 		md_tg_control(tg, C.aftertouch, d1)
 		md_tg_control(tg, C.refresh, 0)
 	elseif kind == ProgramChange then
-		if settings.rx_program_change and performance.select_channel() == Disabled then
-			S.program_change(tg, d1)
-		end
+		if settings.rx_program_change then S.program_change(tg, d1) end
 	elseif kind == PitchBend then
 		if n < 3 then return end
 		set_pitch_bend(tg, bor(d1, lshift(d2, 7)) - 0x2000)
@@ -537,7 +537,7 @@ M.sysex = {
 	  bytes = { [1] = 0x7F, [2] = 0x7F, [3] = 0x04, [4] = 0x01, [7] = SysExEnd },
 	  fn = function(data)
 		local v = bor(band(data[5], 0x7F), lshift(band(data[6], 0x7F), 7))
-		S.set_master_volume(v * 127 / 16384)
+		S.set_master_volume(v * 127 / 16383)
 		return true
 	  end },
 	{ name = "tuning", min = 8,		-- MIDI Tuning Standard: every TG (tuning.lua)

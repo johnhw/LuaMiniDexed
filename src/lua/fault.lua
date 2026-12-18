@@ -85,7 +85,7 @@ function M.report(where, err)
 		seen[where] = { first = first, logged = t, quiet = 0 }
 		native.md_log(1, ("fault: %s: %s"):format(where, err))
 		problem(where, first)
-	elseif (t - s.logged) % 4294967296 >= M.RepeatSeconds * 1e6 then
+	elseif t - s.logged >= M.RepeatSeconds * 1e6 then
 		native.md_log(1, ("fault: %s: %d more times: %s"):format(where, s.quiet + 1, first))
 		s.logged, s.quiet = t, 0
 	else

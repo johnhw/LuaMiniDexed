@@ -204,8 +204,9 @@ function M.set(tg, hz)
 	return true
 end
 
+-- The TG's table (a copy: changing it changes nothing)
 function M.get(tg)
-	return tables[tg] or M.equal()
+	return M.custom(tg) or M.equal()
 end
 
 -- The TG's own table (a copy), or nil if it is equal temperament
@@ -289,21 +290,24 @@ end
 ---------------------------------------------------------------------------
 -- The settings (main.lua's boot)
 
--- C++ starts (and a full reset goes back to) equal temperament, no offset
+-- Every TG to the settings' scale (or equal temperament) and offset: at boot,
+-- and again when they change, so a scale or offset taken away goes from the
+-- engine too
 function M.start(cfg)
-	tables, cents_offset = {}, 0
 	base_offset = cfg.tuning.offset
+	local hz
 	if cfg.tuning.scale and cfg.tuning.scale ~= "" then
 		local keymap = cfg.tuning.keymap ~= "" and cfg.tuning.keymap or nil
-		local hz, err = M.load(cfg.tuning.scale, keymap)
+		local err
+		hz, err = M.load(cfg.tuning.scale, keymap)
 		if hz then
-			M.set("all", hz)
 			print("tuning: " .. cfg.tuning.scale .. (keymap and ", " .. keymap or ""))
 		else
 			require("fault").warn("tuning", tostring(err) .. ": equal temperament")
 		end
 	end
-	if cfg.tuning.offset ~= 0 then M.set_offset(cfg.tuning.offset) end
+	for tg = 1, N.md_tg_max() do M.set(tg, hz) end
+	M.set_offset(cfg.tuning.offset)
 end
 
 -- The settings this module applies at once when they change (config.set)

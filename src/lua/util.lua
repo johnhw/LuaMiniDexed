@@ -6,9 +6,14 @@
 --   util.put(t, path, v)      sets it, making the tables on the way
 --   util.clamp(v, lo, hi)
 --   util.hex(data, n [, first])  n bytes of a uint8_t pointer as "90 3C 64"
---   util.logger(prefix)       function(fmt, ...) printing "prefix: ..."
---                             (print as it is when called: logging.lua
---                             may replace it)
+--   util.logger(prefix)       log(fmt, ...) prints "prefix: ..." (a notice,
+--                             through print as it is when called: logging.lua
+--                             may replace it); log.error(fmt, ...) and
+--                             log.warn(fmt, ...) log at those levels
+--   util.unstack(top, owner)  a chain of replaced things (each node's
+--                             .replaced the one it replaced) without the
+--                             nodes of owner: the new top, or nil
+--   util.round(v)             to the nearest whole number
 
 local M = {}
 
@@ -56,9 +61,34 @@ function M.hex(data, n, first)
 	return table.concat(t, " ")
 end
 
+function M.round(v)
+	return math.floor(v + 0.5)
+end
+
+-- md_log, or print where there is no native (the host's checks)
+local md_log
+local function write(severity, text)
+	if md_log == nil then
+		local ok, native = pcall(require, "native")
+		md_log = ok and type(native) == "table" and native.md_log or false
+	end
+	if md_log then md_log(severity, text) else print(text) end
+end
+
 function M.logger(prefix)
 	prefix = prefix and prefix .. ": " or ""
-	return function(fmt, ...) print(prefix .. fmt:format(...)) end
+	return setmetatable({
+		error = function(fmt, ...) write(1, prefix .. fmt:format(...)) end,
+		warn = function(fmt, ...) write(2, prefix .. fmt:format(...)) end,
+	}, { __call = function(_, fmt, ...) print(prefix .. fmt:format(...)) end })
+end
+
+function M.unstack(node, owner)
+	if node == nil then return nil end
+	local rest = M.unstack(node.replaced, owner)
+	if node.owner ~= nil and node.owner == owner then return rest end
+	node.replaced = rest
+	return node
 end
 
 return M

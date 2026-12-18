@@ -31,9 +31,10 @@ M.MaxLine = 4096		-- the longest line kept
 M.MaxWait = 86400000	-- wait's longest, ms (a day)
 local resume_at = 0		-- clock (us) before which nothing runs ("wait")
 
-local clock_us = require("sched").now	-- (md_clock_us() wraps)
+local clock_us = require("sched").now
 
-local log = require("util").logger()
+local util = require "util"
+local log = util.logger()
 
 -- Queues lines to run; at the front (before the lines already waiting)
 -- for scripts started with "run", so they run before what follows them
@@ -642,10 +643,7 @@ function M.add(name, fn, usage, description)
 			   replaced = commands[name] }
 end
 require("hooks").on_release("console", function(owner)
-	for name, c in pairs(commands) do
-		while c and c.owner ~= nil and c.owner == owner do c = c.replaced end
-		commands[name] = c
-	end
+	for name, c in pairs(commands) do commands[name] = util.unstack(c, owner) end
 end)
 
 function M.start()

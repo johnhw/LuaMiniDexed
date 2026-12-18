@@ -153,7 +153,7 @@ local function changed(point)
 	if not w then return end
 	for i = 1, #w do
 		local ok, err = pcall(w[i], point)
-		if not ok then log("watcher of %s failed: %s", point, tostring(err)) end
+		if not ok then log.error("watcher of %s failed: %s", point, tostring(err)) end
 	end
 end
 
@@ -252,7 +252,7 @@ function M.release(owner)
 	M.remove_owner(owner)
 	for _, r in ipairs(releases) do
 		local ok, err = pcall(r[2], owner)
-		if not ok then print(("hooks: %s: releasing %s: %s"):format(r[1], tostring(owner), tostring(err))) end
+		if not ok then log.error("%s: releasing %s: %s", r[1], tostring(owner), tostring(err)) end
 	end
 end
 
@@ -276,7 +276,7 @@ M.failed = function() end
 local function failed(point, e, err)
 	M.errors = M.errors + 1
 	require("fault").signal(point .. " handler", err)
-	log("%s handler %s failed, removed: %s", point, describe(e), tostring(err))
+	log.error("%s handler %s failed, removed: %s", point, describe(e), tostring(err))
 	local list, removed = filtered(point, function(o) return o == e end)
 	if removed then
 		set(point, list)

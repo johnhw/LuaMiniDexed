@@ -530,7 +530,7 @@ function M.voice_dump(tg, out)
 	local s = tgs[tg]
 	if not s then return end
 	ffi.copy(out + 6, voice_of(tg) or voices.InitVoice, OpsOn)
-	out[0], out[1], out[2] = 0xF0, 0x43, channels.engine(s.channel)
+	out[0], out[1], out[2] = 0xF0, 0x43, channels.sysex(s.channel)
 	out[3], out[4], out[5] = 0x00, 0x01, 0x1B
 	out[161], out[162] = checksum(out, 6, OpsOn), 0xF7
 end
@@ -559,7 +559,7 @@ function M.ext_dump(tg, out)
 	local s = tgs[tg]
 	if not s then return end
 	out[0], out[1], out[2], out[3] = 0xF0, 0x7D, 0x4D, 0x44
-	out[4], out[5], out[6] = M.ExtSysEx.dump, channels.engine(s.channel), voices.ExtVersion
+	out[4], out[5], out[6] = M.ExtSysEx.dump, channels.sysex(s.channel), voices.ExtVersion
 	local _, any = M.voice_ext(tg, out + 7)
 	out[7 + ExtVoiceSize], out[8 + ExtVoiceSize] = checksum(out, 7, ExtVoiceSize), 0xF7
 	return any
@@ -802,11 +802,13 @@ function M.boot(cfg)
 end
 
 function M.note_limits(tg, low, high, shift)
+	low, high = clamp(whole(low), 0, 127), clamp(whole(high), 0, 127)
+	shift = clamp(whole(shift), -24, 24)
 	N.md_note_limits(tg, low, high, shift)
 	-- SetNoteLimits stores for inactive TGs too
 	local s = tgs[tg]
 	if s then
-		s.note_low, s.note_high, s.note_shift = whole(low), whole(high), whole(shift)
+		s.note_low, s.note_high, s.note_shift = low, high, shift
 	end
 end
 

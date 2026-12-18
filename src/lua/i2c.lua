@@ -80,6 +80,7 @@ function M.write_read(address, bytes, n)
 	local buf = ffi.new("uint8_t[?]", n)
 	local r = native.md_i2c_write_read(address, out, nout, buf, n)
 	if r < 0 then return err(r) end
+	if r ~= n then return err(-4) end
 	return bytes_of(buf, n)
 end
 
