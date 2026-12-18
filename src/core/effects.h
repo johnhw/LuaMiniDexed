@@ -108,16 +108,25 @@ public:
 	unsigned GetParameterCount (unsigned nEffect) const;
 	const TEffectParameter *GetParameterInfo (unsigned nEffect, unsigned nParam) const;
 
-	// The setting: clamped (and whole, for choices), kept and applied
+	// Concurrency: Lua (core 0) sets parameters, the route and clears; the
+	// audio core runs the effects. A change goes into a mailbox under the
+	// spin lock (a copy), and Process takes the mailbox's changes at its
+	// start and applies them itself: the lock is never held for DSP or for
+	// clearing buffers. The effect objects are the audio core's alone.
+
+	// The setting: clamped (and whole, for choices), kept, and applied from
+	// the next buffer
 	void SetParameter (unsigned nEffect, unsigned nParam, float fValue);
 	float GetParameter (unsigned nEffect, unsigned nParam) const;
 	// A value applied, not kept (curves, on the audio core); RestoreParameter
-	// applies the setting again; GetApplied: the value in use (NAN: unknown)
+	// applies the setting again; GetApplied: the value in use, or the one
+	// waiting to be (NAN: unknown)
 	void ApplyParameter (unsigned nEffect, unsigned nParam, float fValue);
 	void RestoreParameter (unsigned nEffect, unsigned nParam);
 	float GetApplied (unsigned nEffect, unsigned nParam) const;
 
-	// The route: false if a step is wrong (then nothing changes)
+	// The route: false if a step is wrong (then nothing changes); GetRoute:
+	// the route set last
 	bool SetRoute (const TStep *pSteps, unsigned nSteps);
 	unsigned GetRoute (TStep *pSteps, unsigned nMax) const;
 	void SetDefaultRoute (void);
@@ -134,7 +143,7 @@ public:
 	void Process (float32_t *pMainL, float32_t *pMainR,
 		      float32_t (*pTGs)[CConfig::MaxChunkSize], unsigned nTGs, unsigned nFrames);
 
-	// Silences every tail
+	// Silences every tail (from the next buffer)
 	void Clear (void);
 
 	// The effects' state for the engine dump (tests): " reverb ..." and
@@ -150,6 +159,9 @@ private:
 	static const unsigned Enabled = ~0U;
 
 	void Apply (unsigned nEffect, const TParam &Param, float fValue);
+	void Post (unsigned nEffect, unsigned nParam, float fValue);
+	void TakeChanges (void);		// the audio core: the mailbox's changes applied
+	void ApplyRoute (const TStep *pSteps, unsigned nSteps);
 	bool IsActive (unsigned nEffect);
 	void ClearEffect (unsigned nEffect);
 	float Clamp (const TEffectParameter *pInfo, float fValue) const;
@@ -162,19 +174,35 @@ private:
 	CEqualizer *m_pEQ;
 	AudioStereoMixer<CConfig::AllToneGenerators> *m_pSend[BusUnknown];	// [BusMain]: 0
 
-	TParam m_Param[EffectUnknown][MaxParameters];
+	TParam m_Param[EffectUnknown][MaxParameters];	// (constant after the constructor)
 	unsigned m_nParams[EffectUnknown];
-	float m_fSetting[EffectUnknown][MaxParameters];
 
+	// Lua's (core 0) only
+	float m_fSetting[EffectUnknown][MaxParameters];
+	TStep m_SetRoute[MaxSteps];
+	unsigned m_nSetSteps;
+
+	// The mailbox: written by Lua (and by curves, on the audio core), taken
+	// by Process; guarded by m_SpinLock
+	mutable CSpinLock m_SpinLock;	// (GetApplied, const, takes it too)
+	float m_fPending[EffectUnknown][MaxParameters];
+	bool m_bPending[EffectUnknown][MaxParameters];
+	bool m_bParamsPending;
+	TStep m_PendingRoute[MaxSteps];
+	unsigned m_nPendingSteps;
+	bool m_bRoutePending;
+	bool m_bClearPending;
+
+	// The audio core's (Process, TakeChanges; the constructor before it
+	// runs). GetApplied and Dump read them from core 0: single words, at
+	// worst a buffer old.
 	bool m_bEnabled[EffectUnknown];
 	unsigned m_nReverbType;
 	float m_fReverbApplied[ReverbParameterUnknown];
 	float32_t m_fReverbLevelApplied;	// the ramp's start in the next buffer
-
 	TStep m_Route[MaxSteps];
 	unsigned m_nSteps;
-
-	CSpinLock m_SpinLock;		// the audio core against Lua
+	float32_t m_Wet[2][CConfig::MaxChunkSize];	// a reverb's or delay's output
 };
 
 #endif

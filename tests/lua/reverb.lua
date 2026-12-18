@@ -84,9 +84,13 @@ function M.run(log)
   check("predelay high", f3(dattorro_param("predelay", 1e6)), "500.000")
 
   -- The reverb's settings (0..1) set Dattorro's hidden ones: from the
-  -- engine's state (in thousandths, in CDattorroReverb::TParameter order)
+  -- engine's state (in thousandths, in CDattorroReverb::TParameter order),
+  -- once the audio core has taken the change (at its next chunk: 50 ms is
+  -- several)
   local Hidden = { bandwidth = 2, damping = 3, decay = 4, decay_diffusion_1 = 5, decay_diffusion_2 = 6 }
   local function hidden(name)
+    local limit = N.md_clock_us() + 50000
+    while N.md_clock_us() < limit do end
     N.test.md_test_engine(0, buf, 512)
     local d = ffi.string(buf):match(" dattorro ([%-%d ]+)")
     local v = {}

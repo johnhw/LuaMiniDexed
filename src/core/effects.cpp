@@ -64,10 +64,17 @@ static bool IsInsert (unsigned nEffect)
 }
 
 CEffects::CEffects (float32_t fSampleRate, unsigned nChunkFrames)
-:	m_nReverbType (0),
+:	m_nSetSteps (0),
+	m_bParamsPending (false),
+	m_nPendingSteps (0),
+	m_bRoutePending (false),
+	m_bClearPending (false),
+	m_nReverbType (0),
 	m_fReverbLevelApplied (0.0f),
 	m_nSteps (0)
 {
+	memset (m_bPending, 0, sizeof m_bPending);
+
 	m_pPlate = new AudioEffectPlateReverb (fSampleRate);
 	m_pDattorro = new CDattorroReverb (fSampleRate);
 	m_pDelay = new CFeedbackDelay (fSampleRate);
@@ -106,6 +113,7 @@ CEffects::CEffects (float32_t fSampleRate, unsigned nChunkFrames)
 
 	SetDefaultRoute ();
 	Clear ();
+	TakeChanges ();		// (now: the audio core does not run yet)
 }
 
 CEffects::~CEffects (void)
@@ -171,9 +179,17 @@ void CEffects::SetParameter (unsigned nEffect, unsigned nParam, float fValue)
 	TRACE (TraceSynth, "fx %s.%s v=%d", Effects[nEffect].pName, pInfo->pName,
 	       (int) lrintf (fValue * 1000.0f));
 
-	m_SpinLock.Acquire ();
 	m_fSetting[nEffect][nParam] = fValue;
-	Apply (nEffect, m_Param[nEffect][nParam], fValue);
+	Post (nEffect, nParam, fValue);
+}
+
+// Into the mailbox (a later value of the same parameter replaces it)
+void CEffects::Post (unsigned nEffect, unsigned nParam, float fValue)
+{
+	m_SpinLock.Acquire ();
+	m_fPending[nEffect][nParam] = fValue;
+	m_bPending[nEffect][nParam] = true;
+	m_bParamsPending = true;
 	m_SpinLock.Release ();
 }
 
@@ -193,9 +209,7 @@ void CEffects::ApplyParameter (unsigned nEffect, unsigned nParam, float fValue)
 	{
 		return;
 	}
-	m_SpinLock.Acquire ();
-	Apply (nEffect, m_Param[nEffect][nParam], Clamp (pInfo, fValue));
-	m_SpinLock.Release ();
+	Post (nEffect, nParam, Clamp (pInfo, fValue));
 }
 
 void CEffects::RestoreParameter (unsigned nEffect, unsigned nParam)
@@ -211,6 +225,14 @@ float CEffects::GetApplied (unsigned nEffect, unsigned nParam) const
 	if (nEffect >= EffectUnknown || nParam >= m_nParams[nEffect])
 	{
 		return NAN;
+	}
+	m_SpinLock.Acquire ();
+	bool bPending = m_bPending[nEffect][nParam];
+	float fPending = m_fPending[nEffect][nParam];
+	m_SpinLock.Release ();
+	if (bPending)
+	{
+		return fPending;
 	}
 	unsigned i = m_Param[nEffect][nParam].nIndex;
 	if (i == Enabled)
@@ -229,7 +251,7 @@ float CEffects::GetApplied (unsigned nEffect, unsigned nParam) const
 	return NAN;
 }
 
-// To the effect (under the lock, or in the constructor)
+// To the effect (on the audio core, or in the constructor)
 void CEffects::Apply (unsigned nEffect, const TParam &Param, float fValue)
 {
 	unsigned i = Param.nIndex;
@@ -320,10 +342,7 @@ void CEffects::ClearEffect (unsigned nEffect)
 void CEffects::Clear (void)
 {
 	m_SpinLock.Acquire ();
-	for (unsigned e = 0; e < EffectUnknown; e++)
-	{
-		ClearEffect (e);
-	}
+	m_bClearPending = true;
 	m_SpinLock.Release ();
 }
 
@@ -349,16 +368,13 @@ bool CEffects::SetRoute (const TStep *pSteps, unsigned nSteps)
 
 	TRACE (TraceSynth, "fx route n=%u", nSteps);
 
+	memcpy (m_SetRoute, pSteps, nSteps * sizeof *pSteps);
+	m_nSetSteps = nSteps;
+
 	m_SpinLock.Acquire ();
-	memcpy (m_Route, pSteps, nSteps * sizeof *pSteps);
-	m_nSteps = nSteps;
-	for (unsigned e = 0; e < EffectUnknown; e++)	// out of the route: stale
-	{
-		if (!bUsed[e])
-		{
-			ClearEffect (e);
-		}
-	}
+	memcpy (m_PendingRoute, pSteps, nSteps * sizeof *pSteps);
+	m_nPendingSteps = nSteps;
+	m_bRoutePending = true;
 	m_SpinLock.Release ();
 
 	return true;
@@ -366,9 +382,82 @@ bool CEffects::SetRoute (const TStep *pSteps, unsigned nSteps)
 
 unsigned CEffects::GetRoute (TStep *pSteps, unsigned nMax) const
 {
-	unsigned n = m_nSteps < nMax ? m_nSteps : nMax;
-	memcpy (pSteps, m_Route, n * sizeof *pSteps);
-	return m_nSteps;
+	unsigned n = m_nSetSteps < nMax ? m_nSetSteps : nMax;
+	memcpy (pSteps, m_SetRoute, n * sizeof *pSteps);
+	return m_nSetSteps;
+}
+
+// The audio core: the route in use; an effect out of it is cleared (what
+// it holds would be stale when it comes back)
+void CEffects::ApplyRoute (const TStep *pSteps, unsigned nSteps)
+{
+	bool bUsed[EffectUnknown] = { false };
+	for (unsigned i = 0; i < nSteps; i++)
+	{
+		bUsed[pSteps[i].nEffect] = true;
+	}
+	memcpy (m_Route, pSteps, nSteps * sizeof *pSteps);
+	m_nSteps = nSteps;
+	for (unsigned e = 0; e < EffectUnknown; e++)
+	{
+		if (!bUsed[e])
+		{
+			ClearEffect (e);
+		}
+	}
+}
+
+// The audio core: the mailbox copied out under the lock, then applied
+// without it
+void CEffects::TakeChanges (void)
+{
+	float fValue[EffectUnknown][MaxParameters];
+	bool bValue[EffectUnknown][MaxParameters];
+	TStep Route[MaxSteps];
+	unsigned nSteps = 0;
+
+	m_SpinLock.Acquire ();
+	bool bParams = m_bParamsPending;
+	bool bRoute = m_bRoutePending;
+	bool bClear = m_bClearPending;
+	if (bParams)
+	{
+		memcpy (fValue, m_fPending, sizeof fValue);
+		memcpy (bValue, m_bPending, sizeof bValue);
+		memset (m_bPending, 0, sizeof m_bPending);
+	}
+	if (bRoute)
+	{
+		nSteps = m_nPendingSteps;
+		memcpy (Route, m_PendingRoute, nSteps * sizeof *Route);
+	}
+	m_bParamsPending = m_bRoutePending = m_bClearPending = false;
+	m_SpinLock.Release ();
+
+	if (bParams)
+	{
+		for (unsigned e = 0; e < EffectUnknown; e++)
+		{
+			for (unsigned p = 0; p < m_nParams[e]; p++)
+			{
+				if (bValue[e][p])
+				{
+					Apply (e, m_Param[e][p], fValue[e][p]);
+				}
+			}
+		}
+	}
+	if (bRoute)
+	{
+		ApplyRoute (Route, nSteps);
+	}
+	if (bClear)
+	{
+		for (unsigned e = 0; e < EffectUnknown; e++)
+		{
+			ClearEffect (e);
+		}
+	}
 }
 
 void CEffects::SetDefaultRoute (void)
@@ -440,7 +529,8 @@ bool CEffects::IsActive (unsigned nEffect)
 void CEffects::Process (float32_t *pMainL, float32_t *pMainR,
 			float32_t (*pTGs)[CConfig::MaxChunkSize], unsigned nTGs, unsigned nFrames)
 {
-	m_SpinLock.Acquire ();
+	assert (nFrames <= CConfig::MaxChunkSize);
+	TakeChanges ();
 
 	bool bActive[EffectUnknown] = { false };
 	bool bNeed[BusUnknown] = { true, false, false };
@@ -489,7 +579,7 @@ void CEffects::Process (float32_t *pMainL, float32_t *pMainR,
 			break;
 
 		case EffectDelay: {
-			float32_t Wet[2][nFrames];
+			float32_t (&Wet)[2][CConfig::MaxChunkSize] = m_Wet;
 			m_pDelay->Process (pIn[0], pIn[1], Wet[0], Wet[1], nFrames);
 			arm_add_f32 (pOut[0], Wet[0], pOut[0], nFrames);
 			arm_add_f32 (pOut[1], Wet[1], pOut[1], nFrames);
@@ -506,7 +596,7 @@ void CEffects::Process (float32_t *pMainL, float32_t *pMainR,
 			} break;
 
 		case EffectReverb: {
-			float32_t Wet[2][nFrames];
+			float32_t (&Wet)[2][CConfig::MaxChunkSize] = m_Wet;
 			if (m_nReverbType == 1)
 			{
 				m_pDattorro->Process (pIn[0], pIn[1], Wet[0], Wet[1], nFrames);
@@ -525,8 +615,6 @@ void CEffects::Process (float32_t *pMainL, float32_t *pMainR,
 			} break;
 		}
 	}
-
-	m_SpinLock.Release ();
 }
 
 static int Micro (float32_t fValue)
