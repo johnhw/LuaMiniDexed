@@ -99,9 +99,9 @@ int main (void)
 {
 	C c (Rate);
 
-	// the defaults: Synth_Dexed's
-	check (   c.GetParameter (C::ParameterThreshold) == -20.0f
-	       && c.GetParameter (C::ParameterRatio) == 5.0f
+	// the defaults: Synth_Dexed's, but for a gentler threshold and ratio
+	check (   c.GetParameter (C::ParameterThreshold) == -12.0f
+	       && c.GetParameter (C::ParameterRatio) == 2.0f
 	       && c.GetParameter (C::ParameterAttack) == 5.0f
 	       && c.GetParameter (C::ParameterRelease) == 200.0f
 	       && c.GetParameter (C::ParameterPreGain) == 0.0f, "defaults");
