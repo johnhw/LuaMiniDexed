@@ -9,7 +9,9 @@
 --                  held back
 --   tempo          a tempo.after task due past a DAW's loop end (Song
 --                  Position back to 0) still runs
---   scripts        an empty script sent (not read from the card) loads
+--   scripts        an empty script sent (not read from the card) loads;
+--                  one on the card that is empty, or cannot be read, gives
+--                  way to its last good version
 --
 -- Leaves TG 1 as the performance had it, silent.
 
@@ -135,6 +137,38 @@ function M.run(log)
     check(ok == true, "scripts: an empty script sent loads (" .. tostring(err) .. ")")
     scripts.unload("hunt4_empty")
   end)
+
+  do
+    local scripts, lfs = require "scripts", require "lfs"
+    local name = "hunt4_card"
+    local path = scripts.Dir .. "/" .. name .. ".lua"
+    local function put(text)
+      local f = assert(io.open(path, "wb"))
+      f:write(text)
+      f:close()
+    end
+    local function from()
+      local s = scripts.loaded[name]
+      scripts.unload(name)
+      return s and s.from or "none"
+    end
+    section("scripts", function()
+      lfs.mkdir(scripts.Dir)
+      put("return {}")
+      check(scripts.load_file(name) == true and from() == path, "scripts: one on the card loads")
+      put("")
+      scripts.load_file(name)
+      check(from() == path .. ".bak", "scripts: an empty one: the last good version loads")
+      os.remove(path)
+      lfs.mkdir(path)
+      scripts.load_file(name)
+      check(from() == path .. ".bak", "scripts: one that cannot be read: the last good version loads")
+    end)
+    lfs.rmdir(path)
+    os.remove(path)
+    os.remove(path .. ".bak")
+    scripts.errors[name] = nil
+  end
 
   -- After the test: the main loop runs its next pass with debug set (it
   -- halted the Pi: the suite's next command would not run), and this puts

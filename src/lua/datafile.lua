@@ -93,6 +93,15 @@ function M.recover(path, missing)
   return os.rename(old, path) and true or false
 end
 
+-- file, a name in dir: if it is a NAME.old a reset left alone (see above),
+-- it is put back as NAME, which is returned; else nil
+function M.recover_old(dir, file)
+  local n = #M.Old
+  if #file <= n or file:sub(-n) ~= M.Old then return nil end
+  local base = file:sub(1, -n - 1)
+  if M.recover(dir .. "/" .. base) then return base end
+end
+
 -- tmp (written whole) in place of path; true, or nil and an error (path
 -- is then as it was, and tmp removed)
 function M.replace(tmp, path)

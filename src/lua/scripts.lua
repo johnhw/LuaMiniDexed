@@ -324,21 +324,23 @@ end
 
 function M.load_file(name, source)
   if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
-  local err
-  local from_card = not source
-  if from_card then
-    source, err = datafile.read(path_of(name))
-    if not source then return nil, err end
-  end
-  local ok
-  if source == "" and from_card then
-    -- 0 bytes on the card: a write cut short (a card pulled), not kept as
-    -- the last good version: that is loaded instead (an empty script sent
-    -- is loaded: it does nothing)
-    ok, err = nil, path_of(name) .. ": empty (0 bytes)"
-    failure(name, err)
+  local path = path_of(name)
+  local ok, err
+  if source then
+    ok, err = M.load(name, source, path)
   else
-    ok, err = M.load(name, source, path_of(name))
+    source, err = datafile.read(path)
+    if not source and not lfs.attributes(path) then return nil, err end    -- not there
+    if source and source ~= "" then
+      ok, err = M.load(name, source, path)
+    else
+      -- there, but it cannot be read, or has 0 bytes (a write cut short:
+      -- a card pulled): the last good version is loaded instead (an empty
+      -- script sent is loaded: it does nothing)
+      if source then err = path .. ": empty (0 bytes)" end
+      failure(name, err)
+      log.error("%s: %s", name, tostring(err))
+    end
   end
   if ok then
     keep_good(name, source)
@@ -360,8 +362,8 @@ function M.files()
   local names = {}
   if not lfs.attributes(M.Dir) then return names end
   for file in lfs.dir(M.Dir) do
-    local base = file:sub(-#datafile.Old) == datafile.Old and file:sub(1, -#datafile.Old - 1)
-    if base and base:match("%.[Ll][Uu][Aa]$") and datafile.recover(M.Dir .. "/" .. base) then
+    local base = datafile.recover_old(M.Dir, file)
+    if base then
       log.warn("put back %s/%s (a store was cut short)", M.Dir, base)
       file = base
     end
@@ -375,13 +377,7 @@ end
 function M.load_all()
   local count = 0
   for _, name in ipairs(M.files()) do
-    local ok, err = M.load_file(name)
-    if ok then
-      count = count + 1
-    elseif not M.errors[name] then      -- (a file that cannot be read: told nowhere else)
-      failure(name, err or "cannot be read")
-      log.error("%s: %s", name, tostring(err))
-    end
+    if M.load_file(name) then count = count + 1 end
   end
   return count
 end

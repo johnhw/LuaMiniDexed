@@ -218,16 +218,10 @@ void CLuaEngine::SetMemoryLimit (unsigned nMB)
 
 static const unsigned WatchdogPeriodMs = 10;
 
-// debug.traceback as Lua started, Call's message handler: kept in the
-// registry, since a script may set the global debug to anything (a
-// "debug = true" flag), and indexing that here, outside any pcall, was an
-// unprotected error: a panic, which halts the Pi (at every boot, from a
-// script on the card)
-static int s_nTracebackRef = LUA_NOREF;
-
 CLuaEngine::CLuaEngine (void)
 :	m_pState (0),
 	m_nTickRef (LUA_NOREF),
+	m_nTracebackRef (LUA_NOREF),
 	m_bTickFailed (false),
 	m_bSafe (false),
 	m_bWatchdogStarted (false),
@@ -288,7 +282,7 @@ bool CLuaEngine::Initialize (void)
 
 	lua_getglobal (m_pState, "debug");
 	lua_getfield (m_pState, -1, "traceback");
-	s_nTracebackRef = luaL_ref (m_pState, LUA_REGISTRYINDEX);
+	m_nTracebackRef = luaL_ref (m_pState, LUA_REGISTRYINDEX);
 	lua_pop (m_pState, 1);
 
 	lua_pushcfunction (m_pState, Print);
@@ -696,7 +690,7 @@ bool CLuaEngine::Call (int nArgs, int nResults)
 
 	// insert debug.traceback as message handler below the function
 	int nBase = lua_gettop (L) - nArgs;
-	lua_rawgeti (L, LUA_REGISTRYINDEX, s_nTracebackRef);
+	lua_rawgeti (L, LUA_REGISTRYINDEX, m_nTracebackRef);
 	lua_insert (L, nBase);
 
 	int nResult = lua_pcall (L, nArgs, nResults, nBase);

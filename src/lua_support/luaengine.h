@@ -134,6 +134,11 @@ private:
 private:
 	lua_State *m_pState;
 	int m_nTickRef;			// registry reference to main.tick, or LUA_NOREF
+	// debug.traceback as Lua started, Call's message handler: a script may
+	// set the global debug to anything (a "debug = true" flag), and
+	// indexing that in Call, outside any pcall, was an unprotected error:
+	// a panic, which halts the Pi (at every boot, from a script on the card)
+	int m_nTracebackRef;
 	bool m_bTickFailed;
 	bool m_bSafe;
 
