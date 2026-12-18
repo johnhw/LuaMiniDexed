@@ -735,7 +735,10 @@ void CSynthEngine::SetTuning (unsigned nTG, const double *pHz)
 	{
 		for (unsigned n = 0; n < 128; n++)
 		{
-			double fHz = pHz[n] > 1.0 ? pHz[n] : 1.0;
+			// 1 Hz to 30 kHz, as lua/tuning.lua keeps a scale's (NAN: 1 Hz):
+			// a bigger one (infinity, from a checkpoint file or a script)
+			// overflowed the log frequency, and played garbage
+			double fHz = pHz[n] > 1.0 ? (pHz[n] < 30000.0 ? pHz[n] : 30000.0) : 1.0;
 			m_TuningBase[nTG][n] = (int32_t) lrint (log2 (fHz) * (1 << 24));
 		}
 	}

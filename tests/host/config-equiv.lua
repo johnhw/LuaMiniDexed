@@ -240,7 +240,11 @@ for _, pf in ipairs(platforms) do
     -- the porting script cannot know: the default, as before)
     local warnings = {}
     for _, w in ipairs(new.warnings) do
-      if not w:match("^engine%.") then warnings[#warnings + 1] = w end
+      -- (a chunk size not of whole blocks is rounded, with a warning:
+      -- intended, counted below)
+      if not w:match("^engine%.") and not w:match("^sound%.chunk_size: %d+ is not a multiple") then
+        warnings[#warnings + 1] = w
+      end
     end
     if new.error or #warnings > 0 then
       new_print(("%s: the conversion gives %s"):format(f,
@@ -297,6 +301,9 @@ for _, pf in ipairs(platforms) do
       elseif text(want) ~= text(got) then
         if why and (k == "Polyphony" or k == "ChunkSize") then
           allowed = allowed + 1
+        elseif k == "ChunkSize" and tonumber(want) and tonumber(got) and got % 64 == 0
+               and math.abs(got - want) <= 384 then
+          allowed = allowed + 1         -- rounded to whole blocks (config.lua)
         elseif retuned[k] ~= nil and (f == "zz-defaults" or f:match("^hw/"))
                and text(got) == text(retuned[k]) then
           allowed = allowed + 1
@@ -312,6 +319,6 @@ for _, pf in ipairs(platforms) do
     end
   end
 end
-new_print(("%d files x %d platforms: %d settings the same, %d changed as intended (empty numbers, retuned defaults), %d override values applied, %d new settings as expected, %d different")
+new_print(("%d files x %d platforms: %d settings the same, %d changed as intended (empty numbers, retuned defaults, chunk sizes rounded), %d override values applied, %d new settings as expected, %d different")
   :format(#files, #platforms, same, allowed, fixed, new_count, failed))
 os.exit(failed == 0 and 0 or 1)

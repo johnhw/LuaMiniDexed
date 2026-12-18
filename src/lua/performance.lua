@@ -37,6 +37,9 @@ local Omni, Disabled = require("channels").Omni, require("channels").Disabled
 -- Bytes read or written per main-loop pass (one SD card sector)
 M.ReadChunk = 512
 M.WriteChunk = 512
+-- The largest performance file read (a bigger one would take the main
+-- loop's passes, and Lua's memory, for minutes)
+M.MaxFileSize = 1024 * 1024
 
 -- ms the output fades out before a performance is applied, and in after
 -- (config's performance.fade_ms); 0: no fade, and the notes go on
@@ -426,15 +429,26 @@ local function apply(p)
   hooks.run("performance.applied", p)
 end
 
--- A file's contents, M.ReadChunk bytes per step; nil if it cannot be read
+-- A file's contents, M.ReadChunk bytes per step; nil and why if it cannot
+-- be read whole (a read error is not its end: what came before it could
+-- still run), or is over M.MaxFileSize
 local function read_file(path)
   local f = io.open(path, "rb")
   if not f and datafile.recover(path, true) then f = io.open(path, "rb") end
-  if not f then return nil end
-  local parts = {}
+  if not f then return nil, "cannot be read" end
+  local parts, size = {}, 0
   while true do
-    local chunk = f:read(M.ReadChunk)
+    local chunk, err = f:read(M.ReadChunk)
+    if not chunk and err then
+      f:close()
+      return nil, "cannot be read: " .. tostring(err)
+    end
     if not chunk then break end
+    size = size + #chunk
+    if size > M.MaxFileSize then
+      f:close()
+      return nil, ("is over %d bytes (performance.MaxFileSize)"):format(M.MaxFileSize)
+    end
     parts[#parts + 1] = chunk
     yield("read chunk")
   end
@@ -445,8 +459,8 @@ end
 -- perf.load, in steps. Values that are not valid are logged (their
 -- defaults are used).
 local function load_file(path)
-  local text = read_file(path)
-  if not text then return nil, "cannot be read" end
+  local text, why = read_file(path)
+  if not text then return nil, why end
   local root, err = perf.run(text, path)
   yield("run")
   if not root then return nil, err end
@@ -786,6 +800,7 @@ function M.tick()
   if not ok then
     job = nil
     native.md_fade(1, M.fade_ms)             -- (a load that failed part way: heard again)
+    ensure_playable()                   -- (the start-up's: every TG was still off)
     error(step, 0)
   end
   if type(step) ~= "string" then        -- the job's result: nil and why if it failed

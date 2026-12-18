@@ -68,6 +68,7 @@ M.EncoderResolutions = { full = 4, half = 2, quarter = 1 }
 M.ThruRoutes = 32               -- CMIDIDevice::ThruRoutes (midi.thru)
 M.MaxEncoders = 16              -- CControlEncoder::MaxEncoders (controls.encoders)
 M.MaxRouteSteps = 8             -- CEffects::MaxSteps (sound.effects_route)
+M.BlockFrames = 64              -- Synth_Dexed's _N_: a TG renders whole blocks
 local Limits = { "ThruRoutes", "MaxEncoders", "MaxRouteSteps" }
 
 ---------------------------------------------------------------------------
@@ -234,18 +235,18 @@ M.DisplayPins = {
   end,
 }
 
--- The controls' GPIO pins and the fault LED's must be free: not the reset
--- button's, the MIDI LED's, the hardware's the settings use (serial MIDI,
--- the I2S DAC, I2C, the display, the USB gadget pin) or another control's.
--- A control with a pin in use is left out, as is the fault LED (a
--- warning). Hardware that shares a pin is warned of.
+-- The controls' GPIO pins, the reset button's and the LEDs' must be free:
+-- not the hardware's the settings use (serial MIDI, the I2S DAC, I2C, the
+-- display, the USB gadget pin) or another's (the reset button's and the
+-- MIDI LED's come first). A control with a pin in use is left out, as are
+-- the reset button and the LEDs (a warning): the reset button's pull-up or
+-- an LED's output on an I2S DAC's clock would silence it. Hardware that
+-- shares a pin is warned of.
 local function controls_pins(c, warnings)
   local used = {}
   local function take(pin, what)
     used[pin] = used[pin] or what
   end
-  if c.reset_button.pin then take(c.reset_button.pin, "reset_button.pin") end
-  if c.midi_led.pin then take(c.midi_led.pin, "midi_led.pin") end
 
   local function fixed(what, pins)
     local seen = {}
@@ -269,6 +270,16 @@ local function controls_pins(c, warnings)
   local display_pins = M.DisplayPins[c.display.type]
   for _, p in ipairs(display_pins and display_pins(c) or {}) do fixed(p[1], p[2]) end
   if c.usb.gadget_pin then fixed("usb.gadget_pin", { c.usb.gadget_pin }) end
+  for _, setting in ipairs { "reset_button", "midi_led" } do
+    local pin = c[setting].pin
+    if pin and used[pin] then
+      warnings[#warnings + 1] = ("%s.pin: pin %d is used by %s (left out)")
+        :format(setting, pin, used[pin])
+      c[setting].pin = nil
+    elseif pin then
+      take(pin, setting .. ".pin")
+    end
+  end
   local led = c.fault_led
   if led.pin then
     if used[led.pin] then
@@ -557,10 +568,24 @@ M.Derived = {
     end
     engine.polyphony = engine.polyphony or math.min(notes, platform.MaxNotes)
   end },
-  -- the audio chunk: by the device and the core count
-  { "sound.chunk_size", function(c, platform)
+  -- the audio chunk: by the device and the core count. One given is held
+  -- to a whole number of blocks a channel (a TG renders whole blocks: the
+  -- rest of the last was lost, its pitch was off and it clicked), and to
+  -- HDMI's 384 (Circle's assert stops the kernel)
+  { "sound.chunk_size", function(c, platform, warnings)
     local sound = c.sound
-    if sound.chunk_size then return end
+    if sound.chunk_size then
+      local unit = sound.device == "hdmi" and 384
+        or M.BlockFrames * (not platform.MultiCore and 1 or sound.quad_dac_8chan and 8 or 2)
+      local size = math.floor(sound.chunk_size / unit + 0.5) * unit
+      size = math.min(math.max(size, unit), math.floor(4096 / unit) * unit)
+      if size ~= sound.chunk_size then
+        warnings[#warnings + 1] = ("sound.chunk_size: %d is not a multiple of %d: %d is used")
+          :format(sound.chunk_size, unit, size)
+        sound.chunk_size = size
+      end
+      return
+    end
     if sound.device == "hdmi" then
       sound.chunk_size = 384 * 6
     elseif platform.MultiCore then
@@ -665,6 +690,11 @@ function M.load(path, platform)
   end
 
   local root, err, text = run(path, platform)
+  if system and text == "" then
+    -- 0 bytes is what a write cut short (a card pulled, the power cut)
+    -- leaves on FAT: not kept as the last good one, which is used instead
+    root, err = nil, "it is empty (0 bytes)"
+  end
   local used = path
   if not root then
     if err then
@@ -807,7 +837,7 @@ function M.set(path, value)
     end
   end
   set(M.current, path, v)
-  if path:match("^controls%.") then
+  if path:match("^controls%.") or path:match("^midi_led%.") then
     local warnings = {}
     controls_pins(M.current, warnings)
     for _, w in ipairs(warnings) do log.warn("%s", w) end

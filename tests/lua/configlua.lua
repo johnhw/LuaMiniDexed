@@ -195,7 +195,7 @@ function M.run(log)
   check("bad thru", #c.midi.thru, 0)
   check("bad tgs", c.engine.tone_generators, math.min (config.model_defaults(pf).tone_generators, pf.AllToneGenerators))
   check("bad polyphony", c.engine.polyphony, config.model_defaults(pf).polyphony)
-  check("low chunk", c.sound.chunk_size, 64)
+  check("low chunk", c.sound.chunk_size, pf.MultiCore and 128 or 64)    -- (whole blocks a channel)
   check("bad choice", c.sound.device, "pwm")
   check("high number", c.display.columns, 40)
   check("pin 0", c.reset_button.pin, nil)
@@ -218,6 +218,7 @@ function M.run(log)
     (pf.AllToneGenerators == 1 and "engine.tone_generators: 99 is not 1"
      or ("engine.tone_generators: 99 is not 1 to %d"):format(pf.AllToneGenerators)),
     ("engine.polyphony: 1000 is more than %d"):format(pf.MaxNotes),
+    pf.MultiCore and "sound.chunk_size: 64 is not a multiple of 128: 128 is used" or nil,
   }, "; "))
 
   -- Names that are not settings

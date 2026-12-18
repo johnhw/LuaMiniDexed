@@ -760,6 +760,15 @@ bool CFTPWorker::Store(const char* pArgs)
 	PartPath.Format("%s.part", static_cast<const char*>(Path));
 	OldPath.Format("%s.old", static_cast<const char*>(Path));
 
+	// Not over a folder: it would be renamed NAME.old and the file put in
+	// its place (SD:/performance, with every bank, gone from the synth)
+	FILINFO Info;
+	if (f_stat(Path, &Info) == FR_OK && (Info.fattrib & AM_DIR))
+	{
+		SendStatus(TFTPStatus::FileNameNotAllowed, "A folder of that name exists.");
+		return false;
+	}
+
 	if (f_open(&File, PartPath, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK)
 	{
 		SendStatus(TFTPStatus::FileActionNotTaken, "Could not open file for writing.");
@@ -865,7 +874,6 @@ bool CFTPWorker::Store(const char* pArgs)
 
 	if (bSuccess)
 	{
-		FILINFO Info;
 		const bool bExists = f_stat(Path, &Info) == FR_OK;
 		f_unlink(OldPath);
 		if (   (bExists && f_rename(Path, OldPath) != FR_OK)

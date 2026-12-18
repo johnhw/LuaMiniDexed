@@ -6,7 +6,8 @@
 --                                  or nil and an error
 --   opts.cs       chip select: 0 (CE0, GPIO 8; the default), 1 (CE1, GPIO
 --                 7) or "none" (drive a GPIO pin yourself: gpio.write)
---   opts.clock    Hz (default the spi.clock_khz setting's)
+--   opts.clock    Hz, 4000 to 125000000 (default the spi.clock_khz
+--                 setting's); a transfer may take at most a second
 --   opts.mode     0-3 (default the spi.mode setting's)
 --
 -- bytes: a table of numbers 0-255 or a string. The bus is the spi.bus
@@ -39,6 +40,7 @@ function M.transfer(bytes, opts)
   local back = ffi.new("uint8_t[?]", n)
   local r = native.md_spi_transfer(cs, clock, mode, out, back, n)
   if r == -7 then return nil, "no SPI bus" end
+  if r == -1 then return nil, "bad parameter (clock, mode, or too long a transfer)" end
   if r ~= n then return nil, ("error %d"):format(r) end
   local t = {}
   for i = 1, n do t[i] = back[i - 1] end

@@ -329,7 +329,14 @@ function M.load_file(name, source)
     if not source then return nil, err end
   end
   local ok
-  ok, err = M.load(name, source, path_of(name))
+  if source == "" then
+    -- 0 bytes: a write cut short (a card pulled), not kept as the last good
+    -- version: that is loaded instead
+    ok, err = nil, path_of(name) .. ": empty (0 bytes)"
+    failure(name, err)
+  else
+    ok, err = M.load(name, source, path_of(name))
+  end
   if ok then
     keep_good(name, source)
     return true
@@ -344,11 +351,17 @@ function M.load_file(name, source)
   return nil, err
 end
 
--- The names of the scripts in M.Dir, sorted
+-- The names of the scripts in M.Dir, sorted. A script a reset left as its
+-- .old only (a store cut short: datafile.recover) is put back.
 function M.files()
   local names = {}
   if not lfs.attributes(M.Dir) then return names end
   for file in lfs.dir(M.Dir) do
+    local base = file:sub(-#datafile.Old) == datafile.Old and file:sub(1, -#datafile.Old - 1)
+    if base and base:match("%.[Ll][Uu][Aa]$") and datafile.recover(M.Dir .. "/" .. base) then
+      log.warn("put back %s/%s (a store was cut short)", M.Dir, base)
+      file = base
+    end
     local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
     if name and valid_name(name) then names[#names + 1] = name end
   end
@@ -359,7 +372,13 @@ end
 function M.load_all()
   local count = 0
   for _, name in ipairs(M.files()) do
-    if M.load_file(name) then count = count + 1 end
+    local ok, err = M.load_file(name)
+    if ok then
+      count = count + 1
+    elseif not M.errors[name] then      -- (a file that cannot be read: told nowhere else)
+      failure(name, err or "cannot be read")
+      log.error("%s: %s", name, tostring(err))
+    end
   end
   return count
 end

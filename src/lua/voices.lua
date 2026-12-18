@@ -359,6 +359,16 @@ function M.load(dir, headerless)
   local sidecars = {}           -- { path, name, bank }
   local function load_entry(path, name, attrs, depth)
     if band(attrs.attrib, 6) ~= 0 then return end       -- hidden, system
+    -- a bank or sidecar a reset left as its .old only (a store cut short
+    -- between datafile.replace's renames): put back, and listed
+    local old = #datafile.Old
+    if attrs.mode == "file" and #name > old and name:sub(-old) == datafile.Old then
+      local base = name:sub(1, -old - 1)
+      if datafile.recover(path .. "/" .. base) then
+        warn("%s/%s: put back (a store was cut short)", path, base)
+        return load_entry(path, base, attrs, depth)
+      end
+    end
     local suffix = #M.SidecarSuffix
     if attrs.mode == "file" and #name > suffix and name:sub(-suffix):lower() == M.SidecarSuffix then
       sidecars[#sidecars + 1] = { path, name, scan_number(name) }

@@ -53,6 +53,11 @@ private:
 
 	bool HandlePacket (const u8 *pData, size_t nLength, unsigned nCable) override;
 
+	// A message to the handler; the keys and pedals it holds down noted
+	void Received (const u8 *pMessage, unsigned nLength, unsigned nCable);
+	// The device has gone: what it held down is let go, its SysEx dropped
+	void Removed (void);
+
 private:
 	// A SysEx being built up from its packets, one for each cable
 	static const unsigned MaxCables = 16;
@@ -63,6 +68,14 @@ private:
 		boolean	 bTooLong;	// in a SysEx too long for Data: dropped
 	};
 	TSysEx m_SysEx[MaxCables];
+
+	// What the device holds down, by cable and channel: the notes (a bit
+	// each) and the pedals (Pedals' bits). Unplugged, it sends no note off
+	// or pedal up: Removed sends them (else the notes would sound on)
+	static const unsigned Channels = 16;
+	static const u8 Pedals[4];		// CC 64, 66, 67, 69
+	u32 m_Held[MaxCables][Channels][128 / 32];
+	u8 m_PedalsHeld[MaxCables][Channels];
 
 private:
 	unsigned m_nInstance;
@@ -82,6 +95,10 @@ private:
 	unsigned m_nSendDropped;	// messages that did not fit
 	u8 m_SendBuffer[MaxMessage];	// the message being sent (Process)
 	CSpinLock m_SendLock;
+
+	static const unsigned SendPassUs = 2000;	// sending in one Process at most
+	static const unsigned StuckUs = 1000000;	// a send that failed after this long
+	boolean m_bSendStuck;		// the device took nothing: not sent to
 };
 
 #endif

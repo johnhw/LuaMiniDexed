@@ -359,7 +359,8 @@ extern "C"
 	/* md_i2c_write_read: writes, then reads after a repeated start (a stop on a Pi 5). */ \
 	/* md_spi_transfer: nCount bytes out of pWrite and into pRead at */ \
 	/* once, at nClockHz in mode nMode (0-3: CPOL * 2 + CPHA), chip */ \
-	/* select nChipSelect (0, 1; 2: none). Both run from the main loop, */ \
+	/* select nChipSelect (0, 1; 2: none); -1 for a clock outside 4 kHz to */ \
+	/* 125 MHz, over 65535 bytes or over a second. Both run from the main loop, */ \
 	/* as the display does: nothing else uses the bus meanwhile. */ \
 	X (int, md_i2c_write, (unsigned nAddress, const uint8_t *pData, unsigned nCount)) \
 	X (int, md_i2c_read, (unsigned nAddress, uint8_t *pData, unsigned nCount)) \

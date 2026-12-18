@@ -137,7 +137,7 @@
 	{"path": "ssd1306.mirror", "kind": "bool", "default": false},
 	{"path": "spi.bus", "kind": "number", "comment": "0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none", "min": 0, "max": 6},
 	{"path": "spi.mode", "kind": "number", "default": 0, "min": 0, "max": 3},
-	{"path": "spi.clock_khz", "kind": "number", "default": 15000, "min": 1, "max": 125000},
+	{"path": "spi.clock_khz", "kind": "number", "default": 15000, "min": 4, "max": 125000},
 	{"path": "st7789.data", "kind": "pin", "comment": "the D/C pin"},
 	{"path": "st7789.select", "kind": "number", "default": 0, "comment": "CE0 or CE1", "min": 0, "max": 1},
 	{"path": "st7789.reset", "kind": "pin", "comment": "nil: none"},

@@ -564,6 +564,7 @@ void CEffects::Process (float32_t *pMainL, float32_t *pMainR,
 		if (bActive[s.nEffect])
 		{
 			bNeed[s.nFrom] = true;
+			bNeed[s.nTo] = true;	// (one nothing reads is written too: NULL)
 		}
 	}
 

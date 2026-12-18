@@ -879,15 +879,23 @@ int md_i2c_write_read (unsigned nAddress, const uint8_t *pWrite, unsigned nWrite
 #endif
 }
 
+// Circle's SPI master asserts (stops the system) on a clock outside 4 kHz
+// to 125 MHz or over 65535 bytes; and a transfer waits in the main loop,
+// so one of over a second (65535 bytes at 4 kHz take 131 s) is refused too
+static const unsigned SPIMinClock = 4000, SPIMaxClock = 125000000;
+static const unsigned SPIMaxCount = 0xFFFF, SPIMaxUs = 1000000;
+
 int md_spi_transfer (unsigned nChipSelect, unsigned nClockHz, unsigned nMode,
 		     const uint8_t *pWrite, uint8_t *pRead, unsigned nCount)
 {
-	CSPIMaster *pSPI = SPIBus ();
-	if (pSPI == 0) return NoBus;
-	if (nChipSelect > 2 || nMode > 3 || nClockHz == 0 || pWrite == 0 || pRead == 0 || nCount == 0)
+	if (   nChipSelect > 2 || nMode > 3 || nClockHz < SPIMinClock || nClockHz > SPIMaxClock
+	    || pWrite == 0 || pRead == 0 || nCount == 0 || nCount > SPIMaxCount
+	    || (u64) nCount * 8 * 1000000 / nClockHz > SPIMaxUs)
 	{
 		return -1;
 	}
+	CSPIMaster *pSPI = SPIBus ();
+	if (pSPI == 0) return NoBus;
 	pSPI->SetClock (nClockHz);		// (the ST7789 driver sets its own before each write)
 	pSPI->SetMode (nMode >> 1, nMode & 1);
 	return pSPI->WriteRead (nChipSelect == 2 ? pSPI->ChipSelectNone : nChipSelect, pWrite, pRead, nCount);

@@ -204,7 +204,7 @@ M.schema = {
 
   { "spi.bus",                          "number", nil,          "0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none", min = 0, max = 6 },
   { "spi.mode",                         "number", 0,            nil, min = 0, max = 3 },
-  { "spi.clock_khz",                    "number", 15000,        nil, min = 1, max = 125000 },
+  { "spi.clock_khz",                    "number", 15000,        nil, min = 4, max = 125000 },
 
   { "st7789.data",                      "pin",    nil,          "the D/C pin" },
   { "st7789.select",                    "number", 0,            "CE0 or CE1", min = 0, max = 1 },

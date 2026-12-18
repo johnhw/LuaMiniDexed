@@ -160,9 +160,15 @@ bool CLuaAPI::PushRaw (unsigned nDevice, unsigned nKind, const uint8_t *pData, s
 }
 
 // Note off (or on with velocity 0), a pedal let go (CC 64, 66, 67 or 69
-// under 64), the panic CCs (120, 121, 123), System Reset
+// under 64), the panic CCs (120, 121, 123), System Reset; and any PC
+// keyboard report, as only Lua knows which keys it lets go (it comes once a
+// key changes: unplugged, its last, with no key down)
 static bool EndsSound (unsigned nKind, const uint8_t *pMessage, size_t nLength)
 {
+	if (nKind == MD_EV_KEYS)
+	{
+		return true;
+	}
 	if (nKind != MD_EV_MIDI)
 	{
 		return false;

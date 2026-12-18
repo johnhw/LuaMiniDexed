@@ -316,7 +316,8 @@ public:
 private:
 	// SetVoices, fewer: the notes to keep into voices 0..nVoices-1, the
 	// others to fade to silence over this render's first block (held as by
-	// sostenuto meanwhile, so no new note takes them)
+	// sostenuto meanwhile, and the newest, so no new note takes them: one
+	// that came in this render would stop with them)
 	void BeginShrink (uint8_t nVoices)
 	{
 		uint8_t nUsed = used_notes;
@@ -368,6 +369,7 @@ private:
 			v.sustained = false;
 			v.held = false;
 			v.sostenuted = true;
+			v.key_pressed_timer = 0xffffffff;	// (Dexed::keydown steals the oldest)
 			v.gain = 0.0f;
 		}
 		m_nShrinkFrom = nUsed;
@@ -382,6 +384,7 @@ private:
 			ProcessorVoice &v = voices[i];
 			v.live = false;
 			v.sostenuted = false;
+			v.key_pressed_timer = 0;
 			v.gain = v.gain_now = 1.0f;
 		}
 		used_notes = nVoices;

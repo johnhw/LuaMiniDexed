@@ -32,7 +32,9 @@ local Safe = {
 -- Returns the file's table, or nil and an error message
 function M.run(source, name, env, opts)
   opts = opts or {}
-  local chunk, err = loadstring(source, "@" .. name)
+  -- text only ("t"): LuaJIT does not check bytecode, and a file of it
+  -- (made so, or cut from another) can crash the Pi
+  local chunk, err = load(source, "@" .. name, "t")
   if not chunk then return nil, err end
 
   local lib = {}
@@ -116,8 +118,10 @@ function M.read(path)
   local f, err = io.open(path, "rb")
   if not f and M.recover(path, true) then f, err = io.open(path, "rb") end
   if not f then return nil, err end
-  local text = f:read("*a")
+  local text
+  text, err = f:read("*a")
   f:close()
+  if not text then return nil, ("%s: cannot be read: %s"):format(path, tostring(err)) end
   return text
 end
 

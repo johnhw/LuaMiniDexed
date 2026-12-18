@@ -1,0 +1,129 @@
+diff --git a/src/dexed.cpp b/src/dexed.cpp
+index 9d12bd8..8b17bf2 100644
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -98,6 +98,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
+     voices = NULL;
+ 
+   used_notes=max_notes;
++  monoMode = false;  // MiniDexed: (setMonoMode read it unset: mono at random)
+   setMonoMode(false);
+   loadInitVoice();
+ 
+@@ -377,6 +378,12 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
+ 
+   velo=uint8_t((float(velo)/127.0)*velocity_diff+0.5)+velocity_offset;
+ 
++  // MiniDexed: a key the voice's transpose takes below note 0 plays
++  // nothing (the note wrapped round to 232..255: a thump, or a tuning's
++  // high note)
++  if (pitch + data[144] < TRANSPOSE_FIX)
++    return;
++
+   // MiniDexed: the key, as keyup, setNoteGain and setNotePitch find the
+   // note by (the transpose may change while it is down)
+   uint8_t key = pitch;
+@@ -433,15 +440,37 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
+       uint32_t min_timer = 0xffffffff;
+ 
+       if (monoMode)
+-        break;
+-
+-      // no free sound slot found, so use the oldest note slot
+-      for (uint8_t n = 0; n < used_notes; n++)
+       {
+-        if (voices[n].key_pressed_timer < min_timer)
++        // MiniDexed: more keys down than voices. The oldest key held
++        // under the note sounding gives its voice up (it will not sound
++        // again when the keys above it go up); with none (one voice),
++        // the note sounding does, played again. Never a voice held by
++        // sostenuto that is not sounding (one SetVoices fades out may
++        // never have played); with only those, no note.
++        int steal = -1;
++        for (uint8_t n = 0; n < used_notes; n++)
+         {
+-          min_timer = voices[n].key_pressed_timer;
+-          note = n;
++          if (voices[n].sostenuted && !voices[n].live)
++            continue;
++          if (   steal < 0 || voices[n].live < voices[steal].live
++              || (   voices[n].live == voices[steal].live
++                  && voices[n].key_pressed_timer < voices[steal].key_pressed_timer))
++            steal = n;
++        }
++        if (steal < 0)
++          return;
++        note = steal;
++      }
++      else
++      {
++        // no free sound slot found, so use the oldest note slot
++        for (uint8_t n = 0; n < used_notes; n++)
++        {
++          if (voices[n].key_pressed_timer < min_timer)
++          {
++            min_timer = voices[n].key_pressed_timer;
++            note = n;
++          }
+         }
+       }
+       voices[note].keydown = false;
+@@ -551,7 +580,7 @@ void Dexed::keyup(uint8_t pitch) {
+   }
+ 
+   if ( monoMode ) {
+-    int8_t highNote = -1;
++    int highNote = -1;  // MiniDexed: not int8_t (a note over 127 was below 0)
+     uint8_t target = 0;
+     for (int8_t i = 0; i < used_notes; i++) {
+       if ( voices[i].keydown && voices[i].midi_note > highNote ) {
+diff --git a/src/dx7note.cpp b/src/dx7note.cpp
+index 474aa94..3c649e9 100644
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -51,8 +51,11 @@ const int32_t coarsemul[] = {
+ 
+ // MiniDexed: a note's logfreq in the tuning (Controllers::tuning)
+ static int32_t note_logfreq(int midinote, const Controllers *ctrls) {
+-  if (ctrls != NULL && ctrls->tuning != NULL)
+-    return ctrls->tuning[midinote & 127];
++  if (ctrls != NULL && ctrls->tuning != NULL) {
++    // above 127 (a transpose up): the octaves below's, an octave up each
++    int octaves = midinote > 127 ? (midinote - 116) / 12 : 0;
++    return ctrls->tuning[(midinote - 12 * octaves) & 127] + octaves * (1 << 24);
++  }
+   return midinote_to_logfreq(midinote);
+ }
+ 
+diff --git a/src/freqlut.cpp b/src/freqlut.cpp
+index df33653..c459be3 100644
+--- a/src/freqlut.cpp
++++ b/src/freqlut.cpp
+@@ -58,5 +58,12 @@ int32_t Freqlut::lookup(int32_t logfreq) {
+   int32_t lowbits = logfreq & ((1 << SAMPLE_SHIFT) - 1);
+   int32_t y = y0 + ((((int64_t)(y1 - y0) * (int64_t)lowbits)) >> SAMPLE_SHIFT);
+   int32_t hibits = logfreq >> 24;
++  // MiniDexed: a shift of 0..31 (any other is undefined: the Pi shifts by
++  // the count mod 32, so an operator far above 1 MHz stopped dead, and
++  // one below 1/2048 Hz would have been a loud alias)
++  if (hibits > MAX_LOGFREQ_INT)
++    hibits = MAX_LOGFREQ_INT;
++  if (hibits < MAX_LOGFREQ_INT - 31)
++    return 0;
+   return y >> (MAX_LOGFREQ_INT - hibits);
+ }
+diff --git a/src/lfo.h b/src/lfo.h
+index 3a063c1..1fd6789 100644
+--- a/src/lfo.h
++++ b/src/lfo.h
+@@ -18,6 +18,10 @@
+ 
+ class Lfo {
+   public:
++    // MiniDexed: the state starts at 0 (was left as memory had it: the
++    // output differed from run to run)
++    Lfo() : phase_(0), delta_(0), waveform_(0), randstate_(0), sync_(false),
++            delaystate_(0), delayinc_(0), delayinc2_(0) {}
+     static void init(FRAC_NUM sample_rate);
+     void reset(const uint8_t params[6]);
+ 

@@ -83,6 +83,8 @@ local function parse_scl(text)
   return { size = count, degrees = degrees, period = degrees[count] }
 end
 
+local MaxDegree = 2^24
+
 local function parse_kbm(text)
   local l = lines(text)
   local v = {}
@@ -97,12 +99,19 @@ local function parse_kbm(text)
     end
   end
   if not (v[6] > 0 and v[6] < math.huge) then return nil, "the reference frequency (line 6) is not above 0" end
-  if not whole(v[7]) then return nil, "the octave degree (line 7) is not a whole number" end
+  -- (degrees whole and not huge: a degree is a scale's index, which a
+  -- fraction, or a number too big to count in, is not)
+  local function degree_ok(d) return whole(d) and math.abs(d) <= MaxDegree end
+  if not degree_ok(v[7]) then return nil, "the octave degree (line 7) is not a whole number" end
   local k = { size = v[1], first = v[2], last = v[3], middle = v[4],
         ref_note = v[5], ref_hz = v[6], octave = v[7], map = {} }
   for i = 1, k.size do
     local w = (l[7 + i] or "x"):match("^%s*(%S+)") or "x"
-    k.map[i - 1] = tonumber(w)          -- nil: "x", not mapped
+    local d = tonumber(w)               -- nil: "x", not mapped
+    if d and not degree_ok(d) then
+      return nil, ("the degree of key %d (line %d) is not a whole number"):format(i - 1, 7 + i)
+    end
+    k.map[i - 1] = d
   end
   return k
 end

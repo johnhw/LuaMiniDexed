@@ -206,7 +206,8 @@ function M.op_ext_from_table(o, p, what, strict)
   what = what or ""
   local w = waves.Default
   if o.wave ~= nil then
-    if type(o.wave) ~= "string" and type(o.wave) ~= "number" then
+    -- (NaN: no wave, and no table key either)
+    if type(o.wave) ~= "string" and type(o.wave) ~= "number" or o.wave ~= o.wave then
       return nil, ("%swave: %s is not a wave"):format(what, tostring(o.wave))
     end
     w = waves.find(o.wave)

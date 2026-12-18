@@ -23,10 +23,13 @@
 #include "midikeyboard.h"
 #include <circle/devicenameservice.h>
 #include <circle/logger.h>
+#include <circle/timer.h>
 #include <cstring>
 #include <assert.h>
 
 LOGMODULE ("midikeyboard");
+
+const u8 CMIDIKeyboard::Pedals[4] = { 64, 66, 67, 69 };
 
 CMIDIKeyboard::CMIDIKeyboard (CMiniDexed *pSynthesizer, CConfig *pConfig, unsigned nInstance)
 :	CMIDIDevice (pSynthesizer, pConfig),
@@ -35,13 +38,16 @@ CMIDIKeyboard::CMIDIKeyboard (CMiniDexed *pSynthesizer, CConfig *pConfig, unsign
 	m_nSendIn (0),
 	m_nSendOut (0),
 	m_nSendDropped (0),
-	m_SendLock (IRQ_LEVEL)
+	m_SendLock (IRQ_LEVEL),
+	m_bSendStuck (FALSE)
 {
 	for (unsigned i = 0; i < MaxCables; i++)
 	{
 		m_SysEx[i].nLength = 0;
 		m_SysEx[i].bTooLong = FALSE;
 	}
+	memset (m_Held, 0, sizeof m_Held);
+	memset (m_PedalsHeld, 0, sizeof m_PedalsHeld);
 
 	m_DeviceName.Format ("umidi%u", nInstance+1);
 
@@ -52,9 +58,17 @@ CMIDIKeyboard::~CMIDIKeyboard (void)
 {
 }
 
+// Sending waits for the device to take each message (Circle's Transfer):
+// a device that takes them slowly (a DIN interface, at 3 bytes a ms) holds
+// up the main loop, so a pass sends for SendPassUs at most, the rest next
+// time. One that takes nothing for a transfer's whole time (3 s on a Pi 4:
+// its firmware hung, say) is sent nothing more until it is plugged in
+// again: else each message would stop the main loop (MIDI, the menus) for
+// that long.
 void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 {
-	while (true)
+	unsigned nPassStart = CTimer::GetClockTicks ();
+	while (CTimer::GetClockTicks () - nPassStart < SendPassUs)
 	{
 		m_SendLock.Acquire ();
 		if (m_nSendOut == m_nSendIn)
@@ -80,9 +94,16 @@ void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 				 (const char *) m_DeviceName, nDropped);
 		}
 
-		if (m_pMIDIDevice)
+		if (m_pMIDIDevice && !m_bSendStuck)
 		{
-			m_pMIDIDevice->SendPlainMIDI (nCable, m_SendBuffer, nLength);
+			unsigned nStart = CTimer::GetClockTicks ();
+			if (   !m_pMIDIDevice->SendPlainMIDI (nCable, m_SendBuffer, nLength)
+			    && CTimer::GetClockTicks () - nStart >= StuckUs)
+			{
+				m_bSendStuck = TRUE;
+				LOGWARN ("%s: takes no messages, none sent until it is plugged in again",
+					 (const char *) m_DeviceName);
+			}
 		}
 	}
 
@@ -100,6 +121,7 @@ void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 			m_pMIDIDevice->RegisterPacketHandler (MIDIPacketHandler, this);
 
 			m_pMIDIDevice->RegisterRemovedHandler (DeviceRemovedHandler, this);
+			m_bSendStuck = FALSE;
 		}
 	}
 }
@@ -165,7 +187,7 @@ void CMIDIKeyboard::USBMIDIMessageHandler (const u8 *pPacket, unsigned nLength, 
 		// a message of its own, ending any SysEx unsent
 		SysEx.nLength = 0;
 		SysEx.bTooLong = FALSE;
-		MIDIMessageHandler (pPacket, nLength, nCable);
+		Received (pPacket, nLength, nCable);
 		return;
 	}
 
@@ -211,6 +233,85 @@ void CMIDIKeyboard::USBMIDIMessageHandler (const u8 *pPacket, unsigned nLength, 
 	}
 }
 
+void CMIDIKeyboard::Received (const u8 *pMessage, unsigned nLength, unsigned nCable)
+{
+	if (nLength == 3 && pMessage[1] < 0x80)
+	{
+		unsigned nChannel = pMessage[0] & 0x0F;
+		u8 uchData = pMessage[1];
+		u32 *pWord = &m_Held[nCable][nChannel][uchData / 32];
+		u32 nBit = 1U << (uchData % 32);
+		switch (pMessage[0] & 0xF0)
+		{
+		case 0x80:
+			*pWord &= ~nBit;
+			break;
+
+		case 0x90:		// (velocity 0: a note off)
+			if (pMessage[2] != 0)
+			{
+				*pWord |= nBit;
+			}
+			else
+			{
+				*pWord &= ~nBit;
+			}
+			break;
+
+		case 0xB0:
+			for (unsigned i = 0; i < sizeof Pedals; i++)
+			{
+				if (uchData == Pedals[i])
+				{
+					if (pMessage[2] >= 64)
+					{
+						m_PedalsHeld[nCable][nChannel] |= 1 << i;
+					}
+					else
+					{
+						m_PedalsHeld[nCable][nChannel] &= ~(1 << i);
+					}
+				}
+			}
+			break;
+		}
+	}
+
+	MIDIMessageHandler (pMessage, nLength, nCable);
+}
+
+void CMIDIKeyboard::Removed (void)
+{
+	for (unsigned nCable = 0; nCable < MaxCables; nCable++)
+	{
+		m_SysEx[nCable].nLength = 0;
+		m_SysEx[nCable].bTooLong = FALSE;
+
+		for (unsigned nChannel = 0; nChannel < Channels; nChannel++)
+		{
+			for (unsigned nNote = 0; nNote < 128; nNote++)
+			{
+				if (m_Held[nCable][nChannel][nNote / 32] & (1U << (nNote % 32)))
+				{
+					u8 Message[3] = { (u8) (0x80 | nChannel), (u8) nNote, 0 };
+					MIDIMessageHandler (Message, sizeof Message, nCable);
+				}
+			}
+			for (unsigned i = 0; i < sizeof Pedals; i++)
+			{
+				if (m_PedalsHeld[nCable][nChannel] & (1 << i))
+				{
+					u8 Message[3] = { (u8) (0xB0 | nChannel), Pedals[i], 0 };
+					MIDIMessageHandler (Message, sizeof Message, nCable);
+				}
+			}
+		}
+	}
+
+	memset (m_Held, 0, sizeof m_Held);
+	memset (m_PedalsHeld, 0, sizeof m_PedalsHeld);
+}
+
 // A packet from a test (CMIDIDevice::InjectPacket)
 bool CMIDIKeyboard::HandlePacket (const u8 *pData, size_t nLength, unsigned nCable)
 {
@@ -233,4 +334,5 @@ void CMIDIKeyboard::DeviceRemovedHandler (CDevice *pDevice, void *pContext)
 	assert (pThis != 0);
 
 	pThis->m_pMIDIDevice = 0;
+	pThis->Removed ();
 }

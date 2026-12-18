@@ -210,7 +210,7 @@ ssd1306 = {
 spi = {
   bus = nil,          -- 0 to 6; 0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none
   mode = 0,           -- 0 to 3
-  clock_khz = 15000,  -- 1 to 125000
+  clock_khz = 15000,  -- 4 to 125000
 }
 
 -- ST7789 colour display on SPI (display.type = "st7789")
