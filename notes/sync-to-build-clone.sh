@@ -16,6 +16,9 @@
 set -e
 SRC=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 DST=${1:-$HOME/build/MiniDexed-qemu}
+# Piped into bash (as below), $0 says nothing: the repo is the current folder
+[ -f "$SRC/notes/sync-to-build-clone.sh" ] && [ -d "$SRC/src/lua" ] ||
+	{ echo "sync: $SRC is not MiniDexed (run it from the repo)" >&2; exit 1; }
 [ -d "$DST/.git" ] || { echo "$DST is not a git clone (see notes/build.md)" >&2; exit 1; }
 
 python3 - "$SRC" "$DST" <<'PY'
