@@ -441,12 +441,16 @@ private:
 	}
 
 	// IRQs are masked: one writer. The last ReserveSize places are kept
-	// for key ups and controls: a burst of note ons that fills the queue
-	// must not leave a note hanging.
+	// for what ends sound: key ups, and pedals let go, notes off and panic.
+	// A burst of note ons, or of controls (a mod wheel's CCs behind a
+	// queued note: all wait for the next chunk), that fills the queue must
+	// not leave a note hanging.
 	void Push (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nTime, bool bAt)
 	{
 		unsigned nTail = m_nTail;
-		unsigned nRoom = uchType == EventKeyDown ? QueueSize - ReserveSize : QueueSize;
+		bool bEnds =    uchType == EventKeyUp
+			     || (uchType == EventControl && uchA <= ControlNotesOff && uchB == 0);
+		unsigned nRoom = bEnds ? QueueSize : QueueSize - ReserveSize;
 		if (nTail - m_nHead < nRoom)
 		{
 			TEvent &rEvent = m_Queue[nTail & (QueueSize-1)];
