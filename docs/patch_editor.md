@@ -37,9 +37,9 @@ history aside, between visits.
 
 - **The header,** in two rows:
   - **Editing:** the performance (pick, name, import, export), **Undo**,
-    **Redo** and **Reset**; at the right, the layout, the theme (Plain,
-    Plain dark, DOS, Synth, Soft, DX7, Console or Amber; the browser keeps
-    both) and **All notes off**, which silences everything (also Esc).
+    **Redo** and **Reset**; at the right, the layout (see
+    [A TG's tab](#a-tgs-tab)), the theme (the editor's look; the browser
+    keeps both) and **All notes off**, which silences everything (also Esc).
   - **Playing:** **Sound**, **MIDI in** and where MIDI goes, the MIDI file
     player (see [MIDI in and MIDI files](#midi-in-and-midi-files)); at the
     right, the PC keyboard's range, the master volume, the mod wheel and
