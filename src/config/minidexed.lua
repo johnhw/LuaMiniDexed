@@ -106,8 +106,8 @@ stereo = {
 -- Compressor on the whole mix, last (before sound.master_volume): the TGs' compressor's settings (each TG has its own, compressor in its performance settings), the channels linked; off until enabled
 compressor = {
   pre_gain = 0,     -- -24 to 24; dB before it
-  threshold = -20,  -- -60 to 0; dBFS: compression starts above it (the mix's level, before the master volume)
-  ratio = 5,        -- 1 to 20; dB in for each dB out above the threshold (1: none)
+  threshold = -12,  -- -60 to 0; dBFS: compression starts above it (the mix's level, before the master volume)
+  ratio = 2,        -- 1 to 20; dB in for each dB out above the threshold (1: none)
   attack = 5,       -- 1 to 1000; ms, the gain's time constant down
   release = 200,    -- 10 to 5000; ms, and up
   enabled = false,

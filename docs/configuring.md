@@ -211,7 +211,7 @@ ramps over one buffer, so it does not click.
 The compressor on the whole mix comes last, before `sound.master_volume`. It is
 off until `compressor.enabled = true`. It has the settings each TG's own
 compressor has (`compressor` in a performance's TG, below), with the same
-defaults:
+defaults but for a gentler threshold and ratio (-12 dBFS, 2:1):
 
 ```lua
 compressor.enabled = true

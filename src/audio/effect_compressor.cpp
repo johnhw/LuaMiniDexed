@@ -20,12 +20,13 @@
 #include "effect_compressor.h"
 #include <math.h>
 
-// The defaults are Synth_Dexed's Compressor's
+// The defaults are Synth_Dexed's Compressor's, but for a gentler
+// threshold and ratio (-12 dB, 2:1: the master's is on the whole mix)
 const TEffectParameter CCompressor::Parameters[CCompressor::ParameterUnknown] =
 {
 	{ "pre_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, 0 },
-	{ "threshold", -60.0f, 0.0f, -20.0f, 0.5f, "dB", 0, 0 },
-	{ "ratio", 1.0f, 20.0f, 5.0f, 1.06f, "", 0, TEffectParameter::FlagLog },
+	{ "threshold", -60.0f, 0.0f, -12.0f, 0.5f, "dB", 0, 0 },
+	{ "ratio", 1.0f, 20.0f, 2.0f, 1.06f, "", 0, TEffectParameter::FlagLog },
 	{ "attack", 1.0f, 1000.0f, 5.0f, 1.12f, "ms", 0, TEffectParameter::FlagLog },
 	{ "release", 10.0f, 5000.0f, 200.0f, 1.12f, "ms", 0, TEffectParameter::FlagLog },
 };
