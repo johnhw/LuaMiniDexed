@@ -387,7 +387,6 @@ extern "C"
 	/* A full reset after this tick (a new Lua state); bSafe: without the */ \
 	/* user's Lua files (luaengine.h) */ \
 	X (void, md_system_reset, (int bSafe)) \
-	X (int, md_safe_mode, (void)) \
 	/* Starts USB after this tick, if it is not started (it takes a */ \
 	/* second or so: the kernel starts it 2 s after Lua at the latest) */ \
 	X (void, md_usb_start, (void)) \

@@ -490,8 +490,6 @@ local function tell_ini(dir, n)
       :format(dir, n))
   end
 end
-M.tell_ini = tell_ini
-
 -- Lists the performances of a bank: files "000002_Name.lua", the number
 -- (1 to M.PerBank), "_", the name; or .json, the patch editor's
 -- (perfjson.lua). Returns { names = { [n] = name },

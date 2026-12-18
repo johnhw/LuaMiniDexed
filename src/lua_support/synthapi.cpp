@@ -681,11 +681,6 @@ void md_watchdog_kick (void)
 	CLuaEngine::Get ()->KickWatchdog ();
 }
 
-int md_safe_mode (void)
-{
-	return CLuaEngine::Get ()->IsSafe () ? 1 : 0;
-}
-
 // Curves: slots count from 1, and TGs (0: none, a target that is not a
 // TG's). The engine has a target's argument as one number (CCurves::
 // TTarget): the TG from 0 in its low byte, a TG parameter above it; an

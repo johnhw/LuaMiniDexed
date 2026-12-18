@@ -29,7 +29,6 @@
 #include <string.h>
 #include <circle/synchronize.h>
 #include <assert.h>
-#include "midi.h"
 #include "luaapi.h"
 #include "luaengine.h"
 #include "trace.h"

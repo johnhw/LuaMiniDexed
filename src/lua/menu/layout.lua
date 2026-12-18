@@ -12,7 +12,6 @@
 -- with menu = { item, ... }.
 
 local N = require "native"
-local S = require "synth"
 local voices = require "voices"
 local channels = require "channels"
 local perfs = require "performance"

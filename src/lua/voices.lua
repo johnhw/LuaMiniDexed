@@ -330,8 +330,6 @@ local function read_bank(path, headerless, warn)
   end
   return nil
 end
-M.find_bank = find_bank
-
 -- Scans dir (default M.Dir) for banks. Returns a table:
 --   data[bank]      the voice data (4096 bytes, packed) of each bank, read
 --                   from its file when first asked for (so the boot does

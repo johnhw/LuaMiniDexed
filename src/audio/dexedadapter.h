@@ -26,8 +26,6 @@
 #include <circle/synchronize.h>
 #include <stdint.h>
 
-#define DEXED_OP_ENABLE (DEXED_OP_OSC_DETUNE + 1)
-
 // A Dexed whose notes and performance controls may be given a delay: they
 // are then queued, and applied by the core that renders the TG, at the
 // 64-frame block (_N_) of the chunk they are due in.

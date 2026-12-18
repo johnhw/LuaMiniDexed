@@ -32,7 +32,6 @@
 #include "config.h"
 #include "net/applemidi.h"
 #include "net/udpmidi.h"
-#include "midi.h"
 
 class CMiniDexed;
 
@@ -73,8 +72,6 @@ private:
 	CSocket* m_pUDPSendSocket = nullptr;
 	CIPAddress m_UDPDestAddress;
 	unsigned m_UDPDestPort = 0;
-	CIPAddress m_LastUDPSenderAddress;
-	unsigned m_LastUDPSenderPort = 0;
 	CMIDIParser m_Parser;		// last: it needs only this
 };
 

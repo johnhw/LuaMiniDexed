@@ -67,9 +67,6 @@ public:
 	// pL and pR in place (nFrames in each)
 	void Process (float32_t *pL, float32_t *pR, unsigned nFrames);
 
-	// The matrix: out left = a * L + b * R, out right = c * L + d * R (tests)
-	void GetMatrix (float *pA, float *pB, float *pC, float *pD) const;
-
 private:
 	void Update (void);
 

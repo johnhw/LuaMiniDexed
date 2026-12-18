@@ -79,7 +79,6 @@
 --   osc.poll()                    the main loop
 
 local ffi = require "ffi"
-local bit = require "bit"
 local native = require "native"
 local hooks = require "hooks"
 local util = require "util"

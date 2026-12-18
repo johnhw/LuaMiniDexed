@@ -10,6 +10,7 @@ For people working on this MiniDexed. Users want `docs/` and the top-level `READ
 | `build.md` | building (QEMU and every Pi model), refreshing a Pi during development, LuaJIT on bare metal, debugging, boot time |
 | `testing.md` | the test approach, the host and hardware tests, what the Pi 4 has shown, what is untested |
 | `releasing.md` | the release checklist and packaging |
+| `patch_editor.md`, `patch_editor_plan.md` | the patch editor: the brief, the decisions and Stage 1's results; then the plan it was built to |
 | `upstream_patches.md` | the changes applied to Circle, Synth_Dexed and LuaJIT (`src/patches/`): what each does, why, and what checked it |
 | `sync-to-build-clone.sh`, `build-hw-all.sh`, `make-hw-sd.sh` | the build clone's sync, every model's kernels, a Pi 4 development card |
 
@@ -34,7 +35,8 @@ work, 8–15 December 2026:
 4. **Operator waves:** the TX81Z's waveforms and frequency system, harmonic blends and
    tables, noise.
 
-Releases: lua-1.0 (14 December), lua-1.1 (15 December), lua-1.2 (16 December). Upstream is
+Releases: lua-1.0 (14 December), lua-1.1 (15 December), lua-1.2 (16 December), lua-1.3
+(17 December). Upstream is
 not followed: the changes are too wide to merge either way.
 
 The full plans and records of that work (`devplan.md`, `lua-plan.md`, `refinements.md`,

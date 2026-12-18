@@ -139,11 +139,3 @@ void CStereo::Process (float32_t *pL, float32_t *pR, unsigned nFrames)
 	}
 	Clear ();
 }
-
-void CStereo::GetMatrix (float *pA, float *pB, float *pC, float *pD) const
-{
-	*pA = m_Target[0];
-	*pB = m_Target[1];
-	*pC = m_Target[2];
-	*pD = m_Target[3];
-}

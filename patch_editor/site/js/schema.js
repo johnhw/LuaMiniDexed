@@ -9,15 +9,10 @@
 // valued as a performance file has them (a switch true or false, a choice
 // its name). The engine must be started (ed_init) for these.
 //
-//   const schema = await loadSchema(url, engine)   engine: the wasm module
+//   const schema = completeSchema(raw, engine)     raw: schema.json, parsed; engine: the wasm module
 //   schema.sections.op.get('rates.0')             a field, by its path
 //   schema.sections.effects.get('delay.level')    an effect's parameter
 //   schema.waves.get('W5')                        a wave and its params
-
-export async function loadSchema(url, engine) {
-	const raw = await (await fetch(url)).json();
-	return completeSchema(raw, engine);
-}
 
 export function completeSchema(raw, engine) {
 	const sections = {};

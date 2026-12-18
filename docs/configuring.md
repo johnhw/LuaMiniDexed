@@ -426,7 +426,7 @@ its own switch, so you can run only what you need:
 | `network.rtp_midi` | on | RTP-MIDI (AppleMIDI), UDP 5004-5005 |
 | `network.udp_midi` | off | MIDI over UDP, port `network.udp_midi_port` (1999) |
 | `network.osc` | off | Open Sound Control, UDP port `network.osc_port` (8000) |
-| `network.syslog` | off | sends the log to `network.syslog_server` |
+| `network.syslog` | off | sends the log to `network.syslog_server`, UDP port `network.syslog_port` (8514); `python3 tools/syslogserver.py` on that computer shows it |
 | `network.mdns` | on | announces the services as `HOSTNAME.local` |
 
 With `network.telnet` on, `telnet HOST` (or PuTTY, in telnet mode) gives the console of

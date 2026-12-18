@@ -488,8 +488,6 @@ local function fnv1a(p, n)
   end
   return h
 end
-M.fnv1a = fnv1a
-
 -- A number of k 7-bit bytes from data[i]
 local function number(data, i, k)
   local v = 0

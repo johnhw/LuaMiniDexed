@@ -54,7 +54,6 @@ local targets = require "targets"
 local fault = require "fault"
 local native = require "native"
 local config = require "config"
-local sched = require "sched"
 local synth = require "synth"
 local log = require("util").logger("learn")
 
