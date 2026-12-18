@@ -35,7 +35,7 @@ function M.run(log)
 
   -- the first bank, through TG 1
   local saved = ffi.new("uint8_t[156]")
-  N.md_tg_voice(1, saved)
+  N.md_tg_voice_get(1, saved)
   local bank1, voice1 = synth.tg_state(1).bank, synth.tg_state(1).voice
   local bank_voices, names = {}, {}
   local buf = ffi.new("uint8_t[156]")
@@ -43,7 +43,7 @@ function M.run(log)
   for i = 0, 31 do
     synth.bank_select(1, 1)
     synth.program_change(1, i)
-    N.md_tg_voice(1, buf)
+    N.md_tg_voice_get(1, buf)
     local v = ffi.new("uint8_t[156]")
     ffi.copy(v, buf, 156)
     bank_voices[i + 1] = v

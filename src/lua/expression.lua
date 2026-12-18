@@ -23,14 +23,14 @@ local channels = require "channels"
 
 local M = {}
 
-local md_note_gain, md_note_pitch = native.md_note_gain, native.md_note_pitch
+local md_tg_note_gain, md_tg_note_pitch = native.md_tg_note_gain, native.md_tg_note_pitch
 
 function M.note_gain(tg, note, gain)
-  md_note_gain(tg, note, gain)
+  md_tg_note_gain(tg, note, gain)
 end
 
 function M.note_pitch(tg, note, semitones)
-  md_note_pitch(tg, note, semitones)
+  md_tg_note_pitch(tg, note, semitones)
 end
 
 -- The active TGs a channel's messages play (their channel, or Omni)
@@ -60,7 +60,7 @@ function M.poly_pressure(depth_db, curve)
   pressure_hook = function(ch, note, value)
     local gain = gain_of(depth_db * curve(value / 127))
     for tg = 1, native.md_tg_count() do              -- (as M.tgs, without a list a message)
-      if matches(synth.channel(tg), ch) then md_note_gain(tg, note, gain) end
+      if matches(synth.channel(tg), ch) then md_tg_note_gain(tg, note, gain) end
     end
   end
   hooks.on("midi.poly_aftertouch", pressure_hook)

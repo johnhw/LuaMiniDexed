@@ -27,6 +27,7 @@
 
 #include "mididevice.h"
 #include "midiparser.h"
+#include <circle/string.h>
 #include "luaapi.h"
 #include "config.h"
 #include "net/applemidi.h"
@@ -41,7 +42,12 @@ public:
 	CUDPMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig);
 	~CUDPMIDIDevice (void);
 
-	boolean Initialize (void);
+	// RTP-MIDI (AppleMIDI) under session name pName; MIDI over UDP,
+	// received on nPort and sent to nSendIP (0xFFFFFFFF: broadcast; 0:
+	// not sent) at nPort. Lua decides (lua/net.lua): false if it cannot
+	// listen. Started once; again: true.
+	bool StartRTP (const char *pName);
+	bool StartUDP (unsigned nPort, u32 nSendIP);
 	virtual void OnAppleMIDIDataReceived(const u8* pData, size_t nSize) override;
 	virtual void OnAppleMIDIConnect(const CIPAddress* pIPAddress, const char* pName) override;
 	virtual void OnAppleMIDIDisconnect(const CIPAddress* pIPAddress, const char* pName) override;
@@ -59,14 +65,14 @@ private:
 
 private:
 	CMiniDexed *m_pSynthesizer;
-	CConfig *m_pConfig;
 	CBcmRandomNumberGenerator m_Random;
-	CAppleMIDIParticipant* m_pAppleMIDIParticipant = nullptr; // AppleMIDI participant (network.rtp_midi)
+	CString m_SessionName;		// (the participant keeps a pointer to it)
+	CAppleMIDIParticipant* m_pAppleMIDIParticipant = nullptr;
 	bool m_bIsAppleMIDIConnected = false;
-	CUDPMIDIReceiver* m_pUDPMIDIReceiver;
+	CUDPMIDIReceiver* m_pUDPMIDIReceiver = nullptr;
 	CSocket* m_pUDPSendSocket = nullptr;
 	CIPAddress m_UDPDestAddress;
-	unsigned m_UDPDestPort = 0;	// network.udp_midi_port
+	unsigned m_UDPDestPort = 0;
 	CIPAddress m_LastUDPSenderAddress;
 	unsigned m_LastUDPSenderPort = 0;
 	CMIDIParser m_Parser;		// last: it needs only this

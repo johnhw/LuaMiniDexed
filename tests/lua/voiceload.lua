@@ -47,12 +47,12 @@ function M.run(log)
   wait_ms(10)
   for round = 1, 3 do
     synth.voice_load(1, voice)
-    N.md_keydown(1, 60, 100)    -- before the next render
+    N.md_tg_keydown(1, 60, 100)    -- before the next render
     wait_ms(30)
     local level = loudest()
     log(("round %d: level %.3f"):format(round, level))
     check(level > 8, ("round %d: the note sounds from its attack"):format(round))
-    N.md_keyup(1, 60)
+    N.md_tg_keyup(1, 60)
     N.md_tg_control(1, 3, 0)
     wait_ms(10)
   end

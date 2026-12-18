@@ -346,6 +346,23 @@ function M.run(log)
   fault.SlowMs, fault.SlowTimes = slow_ms, slow_times
   _G.test_spin = nil
 
+  -- a script's console command that fails goes, and the one it replaced
+  -- is back (console.execute runs commands through fault.call)
+  local console = require "console"
+  _G.test_runs = {}
+  console.add("t_cmd", function() test_runs[#test_runs + 1] = "base" end)
+  check("console: a script's command", scripts.load("t_cmd", [[
+		require("console").add("t_cmd", function()
+		  test_runs[#test_runs + 1] = "script"
+		  error("broken")
+		end)
+	]]), true)
+  console.execute("t_cmd")
+  console.execute("t_cmd")
+  check("console: failed, gone, the base back", table.concat(test_runs, " "), "script base")
+  scripts.unload("t_cmd")
+  _G.test_runs = nil
+
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())
   return failed == 0

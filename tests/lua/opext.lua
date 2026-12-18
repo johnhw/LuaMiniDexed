@@ -1,4 +1,4 @@
--- Test of the operators' extension past the DX7 voice (md_op_ext: the
+-- Test of the operators' extension past the DX7 voice (md_tg_op_ext_set: the
 -- wave and the TX81Z features of notes/waves.md). Run with the
 -- console command "test opext".
 --
@@ -36,14 +36,14 @@ function M.run(log)
   local ext = ffi.new("uint8_t[?]", Size)
   local function get(tg, op)
     ffi.fill(ext, Size, 0xAA)
-    N.md_op_ext_get(tg, op, ext)
+    N.md_tg_op_ext_get(tg, op, ext)
     local t = {}
     for i = 0, Size - 1 do t[i] = ext[i] end
     return t
   end
   local function set(tg, op, bytes)
     for i = 0, Size - 1 do ext[i] = bytes[i] or 0 end
-    N.md_op_ext(tg, op, ext)
+    N.md_tg_op_ext_set(tg, op, ext)
   end
   local function all(tg, value)
     for op = 1, 6 do
@@ -56,14 +56,14 @@ function M.run(log)
   end
   local function plays(what)
     N.md_tg_control(1, 3, 0)    -- panic
-    N.md_keydown(1, 60, 100)
+    N.md_tg_keydown(1, 60, 100)
     wait_ms(30)
     local sounding = false
     for i = 1, N.md_tg_voices(1) do
       local v = synth.voice_info(1, i)
       if v and v.note == 60 and v.sounding then sounding = true end
     end
-    N.md_keyup(1, 60)
+    N.md_tg_keyup(1, 60)
     N.md_tg_control(1, 3, 0)
     check(sounding, what .. ": a note plays")
   end
@@ -77,7 +77,7 @@ function M.run(log)
   check(N.md_op_ext_max(Size) == 0, "md_op_ext_max: no field past them")
 
   local saved = ffi.new("uint8_t[156]")
-  N.md_tg_voice(1, saved)
+  N.md_tg_voice_get(1, saved)
   synth.voice_load(1, saved)
   check(all(1, 0), "a voice loaded: every operator's extension is 0")
 
@@ -100,9 +100,9 @@ function M.run(log)
   plays("every byte at its largest")
 
   -- the amount offset, at its ends and past them
-  for _, x in ipairs { 99, -99, 1000, -1000 } do N.md_op_amount_offset(1, 1, x) end
+  for _, x in ipairs { 99, -99, 1000, -1000 } do N.md_tg_op_amount_offset(1, 1, x) end
   plays("amount offsets")
-  N.md_op_amount_offset(1, 1, 0)
+  N.md_tg_op_amount_offset(1, 1, 0)
 
   -- no such operator or TG: nothing happens
   set(1, 0, { [0] = 3 })
@@ -111,7 +111,7 @@ function M.run(log)
   local beyond = N.md_tg_count() + 1
   set(beyond, 1, { [0] = 3 })
   check(get(beyond, 1)[0] == 0, "a TG past the active ones: none")
-  N.md_op_amount_offset(beyond, 1, 50)
+  N.md_tg_op_amount_offset(beyond, 1, 50)
 
   -- a DX7 voice load sets it back to 0 (a program change, a voice dump,
   -- a performance's voice)

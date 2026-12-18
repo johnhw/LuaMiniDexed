@@ -1,5 +1,5 @@
--- Test of per-note expression (lua/expression.lua, md_note_gain,
--- md_note_pitch; Synth_Dexed patches/synth-dexed-notes.diff). Run with the
+-- Test of per-note expression (lua/expression.lua, md_tg_note_gain,
+-- md_tg_note_pitch; Synth_Dexed patches/synth-dexed-notes.diff). Run with the
 -- console command "test expression".
 --
 -- A note on TG 1: its own gain halves the TG's output (md_tg_peak) and
@@ -64,8 +64,8 @@ function M.run(log)
   end
   check(quiet, "silent")
 
-  N.md_keydown(1, 60, 100)
-  N.md_keydown(1, 67, 100)
+  N.md_tg_keydown(1, 60, 100)
+  N.md_tg_keydown(1, 67, 100)
   wait_ms(200)
   local v = voice_of(60)
   check(v ~= nil and v.gain == 1 and v.pitch == 0, "a new note: no gain or pitch of its own")
@@ -95,10 +95,10 @@ function M.run(log)
   check(v and near(v.pitch, -48, 1e-3), "pitch within 4 octaves")
 
   -- a new note on the key starts afresh
-  N.md_keyup(1, 60)
+  N.md_tg_keyup(1, 60)
   N.md_tg_control(1, midi.Control.panic, 0)
   wait_ms(10)
-  N.md_keydown(1, 60, 100)
+  N.md_tg_keydown(1, 60, 100)
   wait_ms(10)
   v = voice_of(60)
   check(v and v.gain == 1 and v.pitch == 0, "the next note on the key starts afresh")

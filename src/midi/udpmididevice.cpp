@@ -36,7 +36,6 @@ CUDPMIDIDevice::CUDPMIDIDevice (CMiniDexed *pSynthesizer,
 				      CConfig *pConfig)
 :	CMIDIDevice (pSynthesizer, pConfig),
 	m_pSynthesizer (pSynthesizer),
-	m_pConfig (pConfig),
 	m_Parser (MessageHandler, this)
 {
 	AddDevice ("udp");
@@ -47,64 +46,60 @@ CUDPMIDIDevice::~CUDPMIDIDevice (void)
 	//m_pSynthesizer = 0;
 }
 
-boolean CUDPMIDIDevice::Initialize (void)
+bool CUDPMIDIDevice::StartRTP (const char *pName)
 {
-	if (m_pConfig->GetRTPMIDIEnabled())
+	if (m_pAppleMIDIParticipant != nullptr)
 	{
-		m_pAppleMIDIParticipant = new CAppleMIDIParticipant(&m_Random, this, m_pConfig->GetNetworkHostname());
-		if (!m_pAppleMIDIParticipant->Initialize())
-		{
-			LOGERR("Failed to init RTP listener");
-			delete m_pAppleMIDIParticipant;
-			m_pAppleMIDIParticipant = nullptr;
-		}
-		else
-			LOGNOTE("RTP Listener initialized");
+		return true;
+	}
+	m_SessionName = pName;
+	m_pAppleMIDIParticipant = new CAppleMIDIParticipant(&m_Random, this, m_SessionName);
+	if (!m_pAppleMIDIParticipant->Initialize())
+	{
+		LOGERR("Failed to init RTP listener");
+		delete m_pAppleMIDIParticipant;
+		m_pAppleMIDIParticipant = nullptr;
+		return false;
+	}
+	LOGNOTE("RTP Listener initialized");
+	return true;
+}
+
+bool CUDPMIDIDevice::StartUDP (unsigned nPort, u32 nSendIP)
+{
+	if (m_pUDPMIDIReceiver != nullptr)
+	{
+		return true;
+	}
+	m_pUDPMIDIReceiver = new CUDPMIDIReceiver(this);
+	if (!m_pUDPMIDIReceiver->Initialize(nPort))
+	{
+		LOGERR("Failed to init UDP MIDI receiver");
+		delete m_pUDPMIDIReceiver;
+		m_pUDPMIDIReceiver = nullptr;
+		return false;
+	}
+	LOGNOTE("UDP MIDI receiver initialized");
+
+	m_UDPDestAddress.Set(nSendIP);
+	m_UDPDestPort = nPort;
+	CString IPAddressString;
+	m_UDPDestAddress.Format(&IPAddressString);
+
+	// address 0.0.0.0 disables transmit
+	if (!m_UDPDestAddress.IsNull())
+	{
+		CNetSubSystem* pNet = CNetSubSystem::Get();
+		m_pUDPSendSocket = new CSocket(pNet, IPPROTO_UDP);
+		m_pUDPSendSocket->Connect(m_UDPDestAddress, m_UDPDestPort);
+		m_pUDPSendSocket->SetOptionBroadcast(TRUE);
+
+		LOGNOTE("UDP MIDI sender initialized. target is %s",
+				(const char*)IPAddressString);
 	}
 	else
-		LOGNOTE("RTP-MIDI not started (network.rtp_midi = false)");
-
-	if (m_pConfig->GetUDPMIDIEnabled())
-	{
-		m_pUDPMIDIReceiver = new CUDPMIDIReceiver(this);
-		if (!m_pUDPMIDIReceiver->Initialize(m_pConfig->GetUDPMIDIPort()))
-		{
-			LOGERR("Failed to init UDP MIDI receiver");
-			delete m_pUDPMIDIReceiver;
-			m_pUDPMIDIReceiver = nullptr;
-		}
-		else
-			LOGNOTE("UDP MIDI receiver initialized");
-
-		// UDP MIDI send socket setup (default: broadcast, to the port
-		// it receives on: network.udp_midi_port)
-		m_UDPDestAddress.Set(0xFFFFFFFF); // Broadcast by default
-		m_UDPDestPort = m_pConfig->GetUDPMIDIPort();
-		if (m_pConfig->GetUDPMIDIIPAddress().IsSet())
-		{
-			m_UDPDestAddress.Set( m_pConfig->GetUDPMIDIIPAddress() );
-		}
-		CString IPAddressString;
-		m_UDPDestAddress.Format(&IPAddressString);
-
-		// address 0.0.0.0 disables transmit
-		if (!m_UDPDestAddress.IsNull())
-		{
-			CNetSubSystem* pNet = CNetSubSystem::Get();
-			m_pUDPSendSocket = new CSocket(pNet, IPPROTO_UDP);
-			m_pUDPSendSocket->Connect(m_UDPDestAddress, m_UDPDestPort);
-			m_pUDPSendSocket->SetOptionBroadcast(TRUE);
-
-			LOGNOTE("UDP MIDI sender initialized. target is %s",
-					(const char*)IPAddressString);
-		}
-		else
-			LOGNOTE("UDP MIDI sender disabled. target was %s",
-					(const char*)IPAddressString);
-
-	}
-	else
-		LOGNOTE("UDP MIDI is disabled in configuration");
+		LOGNOTE("UDP MIDI sender disabled. target was %s",
+				(const char*)IPAddressString);
 
 	return true;
 }

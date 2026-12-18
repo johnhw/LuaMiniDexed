@@ -185,30 +185,36 @@ function M.first()
   first = pending.bank ~= nil
 end
 
--- Saves the performance: to its file, or as the default performance
+-- Saves the performance: to its file, or as the default performance.
+-- True (it is done in the next passes), or nil and why.
+local NoBanks = "no performance banks on the card"
 function M.save_as(default)
-  if not st.banks then return false end
+  if not st.banks then return nil, NoBanks end
   pending.save = default and true or false
   return true
 end
 
--- Saves the performance as a new file of the bank, named name
+-- Saves the performance as a new file of the bank, named name: true,
+-- or nil and why
 function M.save_new(name)
   strace("perf_name name=%s", name)
   -- trailing spaces off (all spaces: "")
   st.new_name = name:match("^(.-) *$")
   -- a failed request cancels a waiting one
   pending.save_new = free_number() and true or nil
-  return pending.save_new ~= nil
+  if pending.save_new then return true end
+  return nil, st.banks and "the bank is full" or NoBanks
 end
 
+-- Deletes performance id of the bank: true, or nil and why
 function M.delete(id)
   strace("perf_delete id=%u", id)
-  if valid(id) and st.banks then
-    pending.delete = id
-    return true
+  if not st.banks then return nil, NoBanks end
+  if not valid(id) then
+    return nil, ("performance %s: not in this bank"):format(tostring(id))
   end
-  return false
+  pending.delete = id
+  return true
 end
 
 -- The performance select channel (performance.select_channel): MIDI's
@@ -486,21 +492,24 @@ end
 -- leaves the old file whole, not cut short
 local function write_file(path, text)
   local tmp = path .. ".tmp"
-  local f = io.open(tmp, "wb")
-  if not f then return false end
+  local f, why = io.open(tmp, "wb")
+  if not f then return nil, why end
   yield("open")
   local ok = true
   for i = 1, #text, M.WriteChunk do
-    if not f:write(text:sub(i, i + M.WriteChunk - 1)) then ok = false break end
+    ok, why = f:write(text:sub(i, i + M.WriteChunk - 1))
+    if not ok then break end
     yield("write chunk")
   end
-  ok = f:close() and ok
+  local closed, close_why = f:close()
+  if ok and not closed then ok, why = nil, close_why end
   if ok then
-    ok = datafile.replace(tmp, path) and true or false  -- (removes tmp if it fails)
+    ok, why = datafile.replace(tmp, path)       -- (removes tmp if it fails)
   end
   if not ok then os.remove(tmp) end
   yield("close")
-  return ok
+  if not ok then return nil, why or "cannot be written" end
+  return true
 end
 
 
@@ -587,9 +596,9 @@ end
 
 -- Applies a performance file's table (M.capture's, or one a script made),
 -- as loading a file does (the next main-loop passes), without changing
--- the current performance's file. Returns false if it is not a table.
+-- the current performance's file. Returns true, or nil and why.
 function M.apply_table(root)
-  if type(root) ~= "table" then return false end
+  if type(root) ~= "table" then return nil, "not a performance table" end
   pending.apply = root
   return true
 end
@@ -604,7 +613,7 @@ local function do_save(default)
     if st.bank == 1 then set_performance(1) end
     path = perf.DefaultFile
   end
-  if not path then return false end
+  if not path then return nil, "no file to save it to" end
   local text
   if path:lower():match("%.json$") then -- (a file of the editor's: kept so)
     local perfjson = require "perfjson"
@@ -619,9 +628,9 @@ end
 -- A new file for the performance, then a save to it (asked for: done after
 -- the requests already waiting)
 local function do_save_new()
-  if not st.banks then return false end
+  if not st.banks then return nil, NoBanks end
   local id = free_number()
-  if not id then return false end
+  if not id then return nil, "the bank is full" end
 
   local name = safe_name(st.new_name)
   st.new_name = ""
@@ -631,10 +640,10 @@ local function do_save_new()
   st.perfs.names[id], st.perfs.files[id] = name, file   -- as listing the bank would give it
   local path = perf.bank_dir(st.banks, st.bank) .. "/" .. file
 
-  local f = io.open(path, "wb")
+  local f, why = io.open(path, "wb")
   if not f then
     st.perfs.names[id], st.perfs.files[id] = nil, nil
-    return false
+    return nil, why
   end
   f:close()
   yield("create file")
@@ -649,11 +658,14 @@ end
 -- Deletes a performance's file; if it was the current one, the bank's first
 -- performance is loaded
 local function do_delete(id)
-  if not st.banks then return false end
-  if st.bank == 1 and id == 1 then return false end     -- the default
+  if not st.banks then return nil, NoBanks end
+  if st.bank == 1 and id == 1 then
+    return nil, "the default performance cannot be deleted"
+  end
   local path = perf.performance_path(st.banks, st.perfs, st.bank, id)
-  if not lfs.attributes(path) then return false end
-  if not os.remove(path) then return false end
+  if not lfs.attributes(path) then return nil, path .. ": not there" end
+  local removed, why = os.remove(path)
+  if not removed then return nil, why end
   os.remove(path .. datafile.Old)               -- (never put back: datafile.recover)
   yield("remove file")
 
@@ -709,8 +721,8 @@ local function do_select(id)    -- (a select asked meanwhile is done after)
 end
 
 local function do_write(w)
-  local ok = write_file(w[1], w[2])
-  if not ok then fault.warn(w[1]:match("[^/]*$"), "cannot be written") end
+  local ok, why = write_file(w[1], w[2])
+  if not ok then fault.warn(w[1]:match("[^/]*$"), "cannot be written: " .. tostring(why)) end
   if w[3] then w[3](ok) end
 end
 
@@ -770,13 +782,16 @@ function M.tick()
     job = coroutine.create(fn)
   end
   local t0 = native.md_clock_us()
-  local ok, step = coroutine.resume(job)
+  local ok, step, why = coroutine.resume(job)
   if not ok then
     job = nil
     native.md_fade(1, M.fade_ms)             -- (a load that failed part way: heard again)
     error(step, 0)
   end
-  if type(step) ~= "string" then step = "last" end      -- the job's result
+  if type(step) ~= "string" then        -- the job's result: nil and why if it failed
+    if step == nil and why then fault.warn("performance", tostring(why)) end
+    step = "last"
+  end
   local us = tonumber(native.md_clock_us() - t0)
   if us > (M.step_us[step] or 0) then M.step_us[step] = us end
   if coroutine.status(job) == "dead" then job = nil end

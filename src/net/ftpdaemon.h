@@ -26,12 +26,12 @@
 #include <circle/net/socket.h>
 #include <circle/sched/task.h>
 #include "mdnspublisher.h"
-#include "config.h"
 
 class CFTPDaemon : protected CTask
 {
 public:
-	CFTPDaemon(const char* pUser, const char* pPassword, CmDNSPublisher* pMDNSPublisher, CConfig* pConfig);
+	// pHostname: the mDNS services' name, withdrawn before a reboot (kept as a pointer)
+	CFTPDaemon(const char* pUser, const char* pPassword, CmDNSPublisher* pMDNSPublisher, const char* pHostname);
 	virtual ~CFTPDaemon() override;
 
 	bool Initialize();
@@ -45,7 +45,7 @@ private:
 	const char* m_pUser;
 	const char* m_pPassword;
 	CmDNSPublisher* m_pmDNSPublisher;
-	CConfig* m_pConfig;
+	const char* m_pHostname;
 };
 
 #endif

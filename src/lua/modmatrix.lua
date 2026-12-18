@@ -375,7 +375,7 @@ end
 local function glide(x, v)
   x.times[0], x.times[1] = 0, M.Interval
   x.values[0], x.values[1] = x.last or v, v
-  native.md_curve_start(x.slot - 1, x.id, x.arg, 1, 0, 2, x.times, x.values)
+  native.md_curve_start(x.slot, x.id, x.ctg, x.arg, 1, 0, 2, x.times, x.values)
   x.last = v
 end
 
@@ -410,7 +410,7 @@ local function rebuild()
       local x = { t = t, tg = tg, name = t.name, sum = 0,
             lo = t.min, hi = t.max }
       if t.curve then
-        x.id, x.arg, x.scale = targets_mod.curve(t, tg)
+        x.id, x.ctg, x.arg, x.scale = targets_mod.curve(t, tg)
         x.slot = curves.claim(M.Owner)
         x.times, x.values = ffi.new("float[2]"), ffi.new("float[2]")
       end
@@ -550,7 +550,7 @@ function M.targets()
     local value, setting
     if x.slot then
       value = x.last and x.last * x.scale
-      setting = tonumber(native.md_curve_target(x.id, x.arg, 0)) * x.scale
+      setting = tonumber(native.md_curve_target(x.id, x.ctg, x.arg, 0)) * x.scale
     else
       value, setting = x.written, x.base
     end
@@ -595,7 +595,7 @@ function M.run(now)
   local busy = performance.busy()
   for _, x in pairs(targets) do
     if x.slot then
-      local setting = tonumber(native.md_curve_target(x.id, x.arg, 0))
+      local setting = tonumber(native.md_curve_target(x.id, x.ctg, x.arg, 0))
       if setting == setting then                -- (not NaN: a target there is)
         local v = setting * x.scale + x.sum
         if x.lo then

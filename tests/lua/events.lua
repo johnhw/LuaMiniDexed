@@ -1,6 +1,6 @@
 -- Test of the TGs' event queues (CDexedAdapter): notes and controls are
 -- applied by the core rendering the TG, at the start of its next chunk, or
--- later, to the nearest 64-frame block, with a delay (md_keydown_at, ...).
+-- later, to the nearest 64-frame block, with a delay (md_tg_keydown_at, ...).
 -- Run with the console command "test events".
 --
 -- Each case queues events on TG 1, waits for them to be applied and reads
@@ -86,53 +86,53 @@ function M.run(log)
 
   -- no delay: in the order queued, all at the chunk's start
   case("at once", "down60/100@0 down64/90@0 up60@0 up64@0", function()
-    N.md_keydown(1, 60, 100)
-    N.md_keydown(1, 64, 90)
-    N.md_keyup(1, 60)
-    N.md_keyup(1, 64)
+    N.md_tg_keydown(1, 60, 100)
+    N.md_tg_keydown(1, 64, 90)
+    N.md_tg_keyup(1, 60)
+    N.md_tg_keyup(1, 64)
   end)
 
   -- delays: each at its block; a key up due before a key down queued
   -- before it goes first
   case("delays", ("down60/100@0 down64/100@%d up60@%d down67/100@%d up64@%d up67@%d"):format(
     at(2000), at(4000), at(5000), at(10000), at(12000)), function()
-    N.md_keydown(1, 60, 100)
-    N.md_keydown_at(1, 67, 100, 5000)
-    N.md_keydown_at(1, 64, 100, 2000)
-    N.md_keyup_at(1, 64, 10000)
-    N.md_keyup_at(1, 60, 4000)
-    N.md_keyup_at(1, 67, 12000)
+    N.md_tg_keydown(1, 60, 100)
+    N.md_tg_keydown_at(1, 67, 100, 5000)
+    N.md_tg_keydown_at(1, 64, 100, 2000)
+    N.md_tg_keyup_at(1, 64, 10000)
+    N.md_tg_keyup_at(1, 60, 4000)
+    N.md_tg_keyup_at(1, 67, 12000)
   end)
 
   -- a key up queued at once after a key down that waits (a quick key
   -- under a strum) follows it: the note does not hang
   case("key up waits", ("down60/100@0 up60@0 down64/100@%d up64@%d"):format(
     at(4000) - at(2000), at(4000) - at(2000)), function()
-    N.md_keydown_at(1, 60, 100, 2000)
-    N.md_keydown_at(1, 64, 100, 4000)
-    N.md_keyup(1, 60)
-    N.md_keyup(1, 64)
+    N.md_tg_keydown_at(1, 60, 100, 2000)
+    N.md_tg_keydown_at(1, 64, 100, 4000)
+    N.md_tg_keyup(1, 60)
+    N.md_tg_keyup(1, 64)
   end)
 
   -- equal times: the order queued
   case("ties", ("down60/1@%d down61/2@%d down62/3@%d up60@%d up61@%d up62@%d"):format(
     0, 0, 0, at(3000) - at(1000), at(3000) - at(1000), at(3000) - at(1000)), function()
-    N.md_keydown_at(1, 60, 1, 1000)
-    N.md_keydown_at(1, 61, 2, 1000)
-    N.md_keydown_at(1, 62, 3, 1000)
-    N.md_keyup_at(1, 60, 3000)
-    N.md_keyup_at(1, 61, 3000)
-    N.md_keyup_at(1, 62, 3000)
+    N.md_tg_keydown_at(1, 60, 1, 1000)
+    N.md_tg_keydown_at(1, 61, 2, 1000)
+    N.md_tg_keydown_at(1, 62, 3, 1000)
+    N.md_tg_keyup_at(1, 60, 3000)
+    N.md_tg_keyup_at(1, 61, 3000)
+    N.md_tg_keyup_at(1, 62, 3000)
   end)
 
   -- a panic drops the note ons still waiting (a strum), not what came
   -- after it
   case("panic", ("down60/100@0 ctl3/0@0 down72/100@%d"):format(at(6000)), function()
-    N.md_keydown(1, 60, 100)
-    N.md_keydown_at(1, 64, 100, 5000)
-    N.md_keydown_at(1, 67, 100, 10000)
+    N.md_tg_keydown(1, 60, 100)
+    N.md_tg_keydown_at(1, 64, 100, 5000)
+    N.md_tg_keydown_at(1, 67, 100, 10000)
     N.md_tg_control(1, C.panic, 0)
-    N.md_keydown_at(1, 72, 100, 6000)
+    N.md_tg_keydown_at(1, 72, 100, 6000)
   end)
   N.md_tg_control(1, C.panic, 0)
   wait_ms(10)

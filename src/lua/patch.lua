@@ -631,7 +631,7 @@ end
 
 local buf = ffi.new("uint8_t[156]")
 function M.get(tg)
-  require("native").md_tg_voice(tg, buf)
+  require("native").md_tg_voice_get(tg, buf)
   buf[OpsOn] = require("synth").get(tg, "ops_on") or 63 -- (the engine's byte is 0)
   local ext, any = require("synth").voice_ext(tg)
   return M.to_table(buf, any and ext or nil)

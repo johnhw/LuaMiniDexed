@@ -197,12 +197,12 @@ function M.set(tg, hz)
   end
   if hz then
     for n = 0, 127 do hz_buf[n] = hz[n] end
-    native.md_tuning(tg, hz_buf)
+    native.md_tg_tuning(tg, hz_buf)
     local copy = {}
     for n = 0, 127 do copy[n] = hz[n] end
     tables[tg] = copy
   else
-    native.md_tuning(tg, nil)
+    native.md_tg_tuning(tg, nil)
     tables[tg] = nil
   end
   return true

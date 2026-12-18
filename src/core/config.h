@@ -23,7 +23,6 @@
 #ifndef _config_h
 #define _config_h
 
-#include <circle/net/ipaddress.h>
 #include <fatfs/ff.h>
 #include <circle/sysconfig.h>
 #include <string>
@@ -75,7 +74,7 @@ public:
 // config.lua loads: lua/config.lua reads the file, and reads, checks and
 // derives every setting, those of the Lua modules too). The defaults are
 // config.lua's on a Pi 4: tests/host/config-defaults.sh checks them.
-// N: unsigned, B: bool, S: string, IP: IP address (unset by default). Each
+// N: unsigned, B: bool, S: string. Each
 // field: its C++ name, its path in config.load's table, its default. A
 // setting that is nil (a pin, an I2C address, the SPI bus: none) keeps
 // the default here, 0 or SPI_INACTIVE, which C++ reads as none.
@@ -84,7 +83,7 @@ public:
 #else
 #define CONFIG_DEF_CHUNKSIZE	1024
 #endif
-#define CONFIG_FIELDS(N, B, S, IP)						\
+#define CONFIG_FIELDS(N, B, S)							\
 	N  (ToneGenerators,               "engine.tone_generators",           DefToneGenerators) \
 	N  (Polyphony,                    "engine.polyphony",                 DefaultNotes) \
 	B  (USBGadget,                    "usb.gadget",                       false) \
@@ -124,11 +123,6 @@ public:
 	B  (ST7789SmallFont,              "st7789.small_font",                false) \
 	N  (LCDColumns,                   "display.columns",                  16) \
 	N  (LCDRows,                      "display.rows",                     2) \
-	S  (NetworkHostname,              "network.hostname",                 "MiniDexed") \
-	B  (RTPMIDIEnabled,               "network.rtp_midi",                 true) \
-	B  (UDPMIDIEnabled,               "network.udp_midi",                 false) \
-	IP (UDPMIDIIPAddress,             "network.udp_midi_address") \
-	N  (UDPMIDIPort,                  "network.udp_midi_port",            1999) \
 	N  (LuaLateNote,                  "lua.late_note",                    100)	/* ms, 0: never */ \
 	N  (LuaWatchdogStop,              "lua.watchdog_stop",                1000)	/* ms, 0: never */ \
 	N  (LuaMemoryLimit,               "lua.memory_limit",                 0)	/* MB, 0: the heap but 64 MB */ \
@@ -156,12 +150,10 @@ public:
 #define CONFIG_GET_N(name, path, def)	unsigned Get##name (void) const { return m_n##name; }
 #define CONFIG_GET_B(name, path, def)	bool Get##name (void) const { return m_b##name; }
 #define CONFIG_GET_S(name, path, def)	const char *Get##name (void) const { return m_##name.c_str (); }
-#define CONFIG_GET_IP(name, path)	const CIPAddress &Get##name (void) const { return m_I##name; }
-	CONFIG_FIELDS (CONFIG_GET_N, CONFIG_GET_B, CONFIG_GET_S, CONFIG_GET_IP)
+	CONFIG_FIELDS (CONFIG_GET_N, CONFIG_GET_B, CONFIG_GET_S)
 #undef CONFIG_GET_N
 #undef CONFIG_GET_B
 #undef CONFIG_GET_S
-#undef CONFIG_GET_IP
 
 	// engine.type as Synth_Dexed's engine number: 0 msfa, 1 mki, 2 opl
 	unsigned GetEngineTypeId (void) const;
@@ -187,12 +179,10 @@ private:
 #define CONFIG_MEMBER_N(name, path, def)	unsigned m_n##name;
 #define CONFIG_MEMBER_B(name, path, def)	bool m_b##name;
 #define CONFIG_MEMBER_S(name, path, def)	std::string m_##name;
-#define CONFIG_MEMBER_IP(name, path)		CIPAddress m_I##name;
-	CONFIG_FIELDS (CONFIG_MEMBER_N, CONFIG_MEMBER_B, CONFIG_MEMBER_S, CONFIG_MEMBER_IP)
+	CONFIG_FIELDS (CONFIG_MEMBER_N, CONFIG_MEMBER_B, CONFIG_MEMBER_S)
 #undef CONFIG_MEMBER_N
 #undef CONFIG_MEMBER_B
 #undef CONFIG_MEMBER_S
-#undef CONFIG_MEMBER_IP
 };
 
 #endif

@@ -36,22 +36,22 @@ function M.run(log)
   end
 
   local saved = ffi.new("uint8_t[156]")
-  N.md_tg_voice(1, saved)
+  N.md_tg_voice_get(1, saved)
   local buf = ffi.new("uint8_t[156]")
   local function byte(offset)
-    N.md_tg_voice(1, buf)
+    N.md_tg_voice_get(1, buf)
     return buf[offset]
   end
   local function plays(what)
     N.md_tg_control(1, 3, 0)    -- panic
-    N.md_keydown(1, 60, 100)
+    N.md_tg_keydown(1, 60, 100)
     wait_ms(30)
     local sounding = false
     for i = 1, N.md_tg_voices(1) do
       local v = synth.voice_info(1, i)
       if v and v.note == 60 and v.sounding then sounding = true end
     end
-    N.md_keyup(1, 60)
+    N.md_tg_keyup(1, 60)
     N.md_tg_control(1, 3, 0)
     check(sounding, what .. ": a note plays")
   end
@@ -135,7 +135,7 @@ function M.run(log)
 
   synth.voice_load(1, saved)
   local same = true
-  N.md_tg_voice(1, buf)
+  N.md_tg_voice_get(1, buf)
   for i = 0, 154 do if buf[i] ~= saved[i] then same = false end end
   check(same, "the voice restored")
 

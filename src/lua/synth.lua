@@ -235,10 +235,10 @@ for _, ch in ipairs(channels.All) do ValidChannel[ch] = true end
 local held_voice = ffi.new("unsigned[1]")
 local voice_held = ffi.new("md_voice")
 local function holding(tg)
-  if native.md_voice_count(tg, held_voice) == 0 then return false end
+  if native.md_tg_voice_count(tg, held_voice) == 0 then return false end
   if held_voice[0] > 0 then return true end             -- a key down
-  for i = 0, native.md_tg_voices(tg) - 1 do                  -- a note a pedal holds
-    if native.md_voice_info(tg, i, voice_held) ~= 0 and voice_held.sustained ~= 0 then return true end
+  for i = 1, native.md_tg_voices(tg) do                      -- a note a pedal holds
+    if native.md_tg_voice_info(tg, i, voice_held) ~= 0 and voice_held.sustained ~= 0 then return true end
   end
   return false
 end
@@ -255,7 +255,7 @@ local function set_channel(tg, ch)
   if not ValidChannel[ch] then return end
   local s = state(tg)
   if s and s.channel ~= nil and s.channel ~= ch then release_notes(tg) end
-  native.md_midi_channel(tg, channels.engine(ch))
+  native.md_tg_midi_channel(tg, channels.engine(ch))
   if s then
     if ch == Omni and s.channel ~= Omni then s.prev_channel = s.channel end
     s.channel = ch
@@ -264,9 +264,9 @@ local function set_channel(tg, ch)
 end
 
 ---------------------------------------------------------------------------
--- The voice of each TG. The engine keeps it: md_tg_voice reads it,
--- md_voice_load loads a whole one (with all operators on) and
--- md_voice_write changes some bytes. The voice SysEx, the voice dump and
+-- The voice of each TG. The engine keeps it: md_tg_voice_get reads it,
+-- md_tg_voice_load loads a whole one (with all operators on) and
+-- md_tg_voice_write changes some bytes. The voice SysEx, the voice dump and
 -- the menus' voice parameters are done here.
 
 local NameOffset, NameSize = voices.NameOffset, voices.NameSize
@@ -277,19 +277,19 @@ local write_buf = ffi.new("uint8_t[156]")
 -- The voice of an active TG (in a buffer the next call reuses), else nil
 local function voice_of(tg)
   if not state(tg) then return nil end
-  native.md_tg_voice(tg, read_buf)
+  native.md_tg_voice_get(tg, read_buf)
   return read_buf
 end
 
 local function write_byte(tg, offset, value)
   write_buf[0] = value
-  native.md_voice_write(tg, offset, write_buf, 1)
+  native.md_tg_voice_write(tg, offset, write_buf, 1)
 end
 
 -- The operator mask (bit 5: OP1 ... bit 0: OP6, as the DX7's)
 function M.op_mask(tg, mask)
   mask = clamp(whole(mask), 0, 63)
-  native.md_op_mask(tg, mask)
+  native.md_tg_op_mask(tg, mask)
   local s = state(tg)
   if s then s.op_mask = mask end
 end
@@ -301,14 +301,14 @@ end
 -- plays near its pitch without its extension (a .syx, a DX7 dump).
 local ExtSize = voices.ExtSize
 local function op_ext_set(tg, op, bytes)
-  native.md_op_ext(tg, op, bytes)
-  native.md_op_ext_get(tg, op, op_buf)                       -- (as the engine keeps it)
+  native.md_tg_op_ext_set(tg, op, bytes)
+  native.md_tg_op_ext_get(tg, op, op_buf)                       -- (as the engine keeps it)
   waves.assign(tg, op, op_buf)               -- (a table wave's table)
   local mode, c, f = require("tx81z").dx7_of(op_buf)
   if not mode then return end
   local base = (6 - op) * OpSize
   write_buf[0], write_buf[1], write_buf[2] = mode, c, f
-  native.md_voice_write(tg, base + 17, write_buf, 3) -- (mode, coarse, fine)
+  native.md_tg_voice_write(tg, base + 17, write_buf, 3) -- (mode, coarse, fine)
 end
 
 -- A whole voice (156 bytes, the engine uses 155), all operators on, and
@@ -316,7 +316,7 @@ end
 -- DX7 voice, none). Everything that puts a voice into a TG comes here, so
 -- that none gets half a voice.
 function M.voice_load(tg, voice, ext)
-  native.md_voice_load(tg, voice)            -- (the extension reset)
+  native.md_tg_voice_load(tg, voice)            -- (the extension reset)
   if ext then
     for op = 1, 6 do op_ext_set(tg, op, ext + (op - 1) * ExtSize) end
   end
@@ -332,10 +332,30 @@ function M.voice_ext(tg, out)
   local any = false
   for op = 1, 6 do
     local p = out + (op - 1) * ExtSize
-    native.md_op_ext_get(tg, op, p)
+    native.md_tg_op_ext_get(tg, op, p)
     for i = 0, ExtSize - 1 do if p[i] ~= 0 then any = true end end
   end
   return out, any
+end
+
+-- A TG's voice into out (voices.VoiceSize bytes; new if nil): INIT VOICE
+-- for an inactive TG
+function M.voice_bytes(tg, out)
+  out = out or ffi.new("uint8_t[?]", voices.VoiceSize)
+  ffi.copy(out, voice_of(tg) or voices.InitVoice, voices.VoiceSize)
+  return out
+end
+
+-- Writes n bytes of a TG's voice from offset (from 0, as voices.lua's
+-- offsets), in place: the notes playing go on (no voice load). True, or
+-- nil and why.
+function M.voice_write(tg, offset, bytes, n)
+  if not state(tg) then return nil, ("TG%s: not an active TG"):format(tostring(tg)) end
+  if offset < 0 or n < 1 or offset + n > voices.VoiceSize then
+    return nil, ("voice bytes %d to %d: past the voice"):format(offset, offset + n - 1)
+  end
+  native.md_tg_voice_write(tg, offset, bytes, n)
+  return true
 end
 
 -- The modulation of an operator's amount (a blend's: waves.lua), -99 to
@@ -343,7 +363,7 @@ end
 -- The "opN.amount" curve targets (modmatrix) set it too.
 function M.amount_offset(tg, op, x)
   if not state(tg) or op < 1 or op > 6 then return end
-  native.md_op_amount_offset(tg, op, math.floor(x))
+  native.md_tg_op_amount_offset(tg, op, math.floor(x))
 end
 
 -- One operator's extension (ExtSize bytes; all 0: none)
@@ -360,7 +380,7 @@ function M.set_wave(tg, op, wave, params)
   if not w then return nil, "no wave " .. tostring(wave) end
   if not state(tg) or op < 1 or op > 6 then return nil, "no such TG or operator" end
   params = params or {}
-  native.md_op_ext_get(tg, op, op_buf)
+  native.md_tg_op_ext_get(tg, op, op_buf)
   op_buf[voices.ExtWave] = w.id
   for _, p in ipairs(w.params) do
     local v = tonumber(params[p.name]) or p.default
@@ -374,7 +394,7 @@ end
 -- parameters by name, or nil
 function M.wave(tg, op)
   if not state(tg) or op < 1 or op > 6 then return nil end
-  native.md_op_ext_get(tg, op, op_buf)
+  native.md_tg_op_ext_get(tg, op, op_buf)
   local w = waves.find(op_buf[voices.ExtWave])
   if not w then return op_buf[voices.ExtWave], {} end
   local params = {}
@@ -415,7 +435,7 @@ function M.voice_get(tg, path)
   local s, op, f = state(tg), M.voice_field(path)
   if not s or not op then return 0 end
   if f.ext then
-    native.md_op_ext_get(tg, op, op_buf)
+    native.md_tg_op_ext_get(tg, op, op_buf)
     return op_buf[f[2]]
   end
   if f[2] == OpEnable then return band(rshift(s.op_mask, 6 - op), 1) end
@@ -431,7 +451,7 @@ function M.voice_set(tg, path, value)
   value = clamp(whole(value), 0, voices.field_max(f))   -- (held to its range)
   if f.ext then
     trace.write("synth", "voice_set tg=%d op=%d ext=%d v=%d", tg, op, f[2], value)
-    native.md_op_ext_get(tg, op, op_buf)
+    native.md_tg_op_ext_get(tg, op, op_buf)
     if f[2] == voices.ExtWave and value ~= op_buf[voices.ExtWave] then
       -- a new wave: its parameters' defaults (the old wave's may be
       -- past their ranges)
@@ -469,7 +489,7 @@ function M.set_voice_name(tg, name)
   trace.write("synth", "voice_name tg=%d name=%s", tg, name)
   ffi.fill(write_buf, NameSize)
   ffi.copy(write_buf, name, math.min(#name, NameSize))
-  native.md_voice_write(tg, NameOffset, write_buf, NameSize)
+  native.md_tg_voice_write(tg, NameOffset, write_buf, NameSize)
 end
 
 local checksum = voices.checksum
@@ -610,7 +630,7 @@ end
 function M.sysex_ext_param(tg, op, offset, value)
   if not state(tg) or op < 1 or op > 6 or offset < 0 or offset >= ExtSize then return end
   trace.write("synth", "ext_param tg=%d op=%d n=%d v=%d", tg, op, offset, value)
-  native.md_op_ext_get(tg, op, op_buf)
+  native.md_tg_op_ext_get(tg, op, op_buf)
   op_buf[offset] = band(value, 0x7F)
   op_ext_set(tg, op, op_buf)
   changed()
@@ -639,7 +659,7 @@ end
 ---------------------------------------------------------------------------
 -- Voice banks (voices.lua, loaded by M.start), bank select and program
 -- change, with the trace lines C++ wrote: the engine only gets the voice
--- (md_voice_load).
+-- (md_tg_voice_load).
 
 -- Banks are numbered from 1 (the number their file name starts with) and
 -- voices from 1 (1-32), as the performance files and the menus have them
@@ -814,7 +834,7 @@ end
 function M.note_limits(tg, low, high, shift)
   low, high = clamp(whole(low), 0, 127), clamp(whole(high), 0, 127)
   shift = clamp(whole(shift), -24, 24)
-  native.md_note_limits(tg, low, high, shift)
+  native.md_tg_note_limits(tg, low, high, shift)
   -- SetNoteLimits stores for inactive TGs too
   local s = tgs[tg]
   if s then
@@ -1081,7 +1101,7 @@ end
 -- key down
 local voice_down = ffi.new("unsigned[1]")
 function M.voice_count(tg)
-  local sounding = native.md_voice_count(tg, voice_down)
+  local sounding = native.md_tg_voice_count(tg, voice_down)
   return sounding, voice_down[0]
 end
 
@@ -1090,7 +1110,7 @@ end
 -- (semitones): its own (expression.lua) }, or nil
 local voice_info = ffi.new("md_voice")
 function M.voice_info(tg, i)
-  if native.md_voice_info(tg, i - 1, voice_info) == 0 then return nil end
+  if native.md_tg_voice_info(tg, i, voice_info) == 0 then return nil end
   local v = voice_info
   return { note = v.note, down = v.down ~= 0, sustained = v.sustained ~= 0,
      sounding = v.sounding ~= 0, level = v.level, gain = v.gain, pitch = v.pitch }

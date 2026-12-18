@@ -55,6 +55,7 @@ local native = require "native"
 local channels = require "channels"
 local config = require "config"
 local curves = require "curves"
+local fault = require "fault"
 local perffile = require "perffile"
 local util = require "util"
 local voices = require "voices"
@@ -185,8 +186,7 @@ end
 -- moved from the voice's own, -99 to 99: synth.amount_offset) and
 -- master_volume (0-127, as synth.master_volume)
 local function curve_value(c, tg, applied)
-  local v = tonumber(native.md_curve_target(c.id, c.param and c.param * 256 + tg - 1 or tg - 1,
-               applied and 1 or 0))
+  local v = tonumber(native.md_curve_target(c.id, tg, c.param or 0, applied and 1 or 0))
   return v == v and v * c.scale or nil
 end
 function Kinds.engine(name)
@@ -329,14 +329,13 @@ function M.find(path)
 end
 
 -- A target's curve (curves.lua) for TG tg (per-TG targets): the curve's
--- target id, the engine's argument (its TG from 0, or an effect
--- parameter's) and the scale (own units = the curve's * scale); nil if it
--- has no audio-rate form
+-- target id, its TG (0: none), the engine's argument (a TG parameter's
+-- id, an effect parameter's, or 0) and the scale (own units = the
+-- curve's * scale); nil if it has no audio-rate form
 function M.curve(t, tg)
   local c = t.curve
   if not c then return nil end
-  if c.param then return c.id, c.param * 256 + tg - 1, c.scale end
-  return c.id, c.arg or (t.per_tg and tg - 1 or 0), c.scale
+  return c.id, t.per_tg and tg or 0, c.param or c.arg or 0, c.scale
 end
 
 -- A TG setting a CC moves: an engine parameter (synth.params) straight to
@@ -367,7 +366,7 @@ function M.position(t)
     return u and floor(u * 127 + 0.5)
   end
   local tg = t.tg == "all" and 1 or t.tg or 1
-  local ok, v = pcall(t.get, tg)
+  local ok, v = fault.call("target " .. tostring(t.path or t.name), t.get, tg)
   if not ok or v == nil then return nil end
   if type(v) == "boolean" then return v and 127 or 0 end
   local row = t.row

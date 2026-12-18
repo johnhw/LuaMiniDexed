@@ -221,7 +221,7 @@ the voice takes a new note.
 - poly aftertouch swelling its own note (`expression.poly_pressure`);
 - scripted per-note bends and "analogue" drift.
 
-Lua reaches these through `md_note_gain` and `md_note_pitch`, which honour the TG's note
+Lua reaches these through `md_tg_note_gain` and `md_tg_note_pitch`, which honour the TG's note
 limits and shift.
 
 **Checked by:** `test expression`. On the Pi 4 the load changed by at most 1–2%, within

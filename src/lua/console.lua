@@ -368,7 +368,7 @@ end, "EVENT [COUNT] | goto PATH", "send a menu event (select, up, ...), or go to
 local Detents = { cw = { 1, 0, 2, 3 }, ccw = { 2, 0, 1, 3 } }
 local encoder_rest = {}         -- slot -> fed its rest position
 commands.encoder = { function(args)
-  local slot = tonumber(args[1]) or 0
+  local slot = tonumber(args[1]) or 1
   local i = tonumber(args[1]) and 2 or 1
   local levels = Detents[args[i] or ""]
   if not levels then return nil, Usage end
@@ -381,7 +381,7 @@ commands.encoder = { function(args)
     for _, l in ipairs(levels) do feed(slot, math.floor(l / 2), l % 2) end
   end
   events.drain()
-end, "[SLOT] cw|ccw [COUNT]", "turn a controls encoder (default slot 0, the menu encoder)" }
+end, "[SLOT] cw|ccw [COUNT]", "turn a controls encoder (default slot 1, the menu encoder)" }
 
 commands.pin = { function(args)
   local pin, level = tonumber(args[1]), args[2]
@@ -419,7 +419,8 @@ commands.perf = { function(args)
   elseif what == "bank" and n then
     performance.bank_select(n)
   elseif what == "save" then
-    if not performance.save_as(false) then return nil, "no performance folder" end
+    local ok, why = performance.save_as(false)
+    if not ok then return nil, why end
   elseif what == "export" and args[2] then      -- the editor's JSON
     local tg = tonumber(args[3])
     if args[3] and not (tg and tg >= 1 and tg <= native.md_tg_count()) then return nil, Usage end
@@ -435,7 +436,7 @@ commands.perf = { function(args)
     local root = text
     if text then root, err = perffile.run(text, args[2]) end
     if not root then return nil, err end
-    performance.apply_table(root)
+    return performance.apply_table(root)
   elseif what == "scripts" then -- the scripts it needs (load_scripts)
     if args[2] then
       local line = table.concat(args, " ", 2)
@@ -629,10 +630,15 @@ function M.execute(line)
     log("unknown command '%s' (try 'help')", name)
     return
   end
-  local ok, result, err = pcall(command[1], words(rest), rest)
+  -- (an error is logged by fault.call; a script's command that fails goes,
+  -- as its hooks would, and the one it replaced is back)
+  local ok, result, err = fault.call("console " .. name, command[1], words(rest), rest)
   native.md_trace_flush()               -- the trace lines of this command, before the next
   if not ok then
-    log("%s: %s", name, tostring(result))
+    if command.owner then
+      commands[name] = util.unstack(commands[name], command.owner)
+      hooks.failed(command.owner, ("console command %s failed"):format(name))
+    end
   elseif result == nil and err == Usage then
     log("usage: %s %s", name, command[2])
   elseif result == nil and err then
@@ -642,7 +648,8 @@ end
 
 -- Adds a command: fn(args, rest) returns nothing, or nil and an error
 -- message (console.Usage: "usage: NAME USAGE"). A script's goes when it
--- is unloaded (the command it replaced is back).
+-- is unloaded, or fails (an error: fault.call logs it); the command it
+-- replaced is back.
 M.Usage = Usage
 function M.add(name, fn, usage, description)
   commands[name] = { fn, usage or "", description or "", owner = hooks.owner_now(),

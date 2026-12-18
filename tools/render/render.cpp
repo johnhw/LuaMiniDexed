@@ -106,7 +106,7 @@ unsigned md_op_ext_max (unsigned nField)
 	return Dexed::getOpExtMax ((uint8_t) (nField < 256 ? nField : 255));
 }
 
-void md_voice_load (unsigned nTG, const uint8_t *pVoice)
+void md_tg_voice_load (unsigned nTG, const uint8_t *pVoice)
 {
 	if (!Valid (nTG)) return;
 	uint8_t Voice[156];
@@ -120,12 +120,12 @@ void md_voice_load (unsigned nTG, const uint8_t *pVoice)
 	s_TG[nTG - 1]->setOPAll (0b111111);
 }
 
-void md_op_ext (unsigned nTG, unsigned nOp, const uint8_t *pExt)
+void md_tg_op_ext_set (unsigned nTG, unsigned nOp, const uint8_t *pExt)
 {
 	if (Valid (nTG) && nOp >= 1 && nOp <= 6) s_TG[nTG - 1]->setOpExt ((uint8_t) (nOp - 1), pExt);
 }
 
-void md_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt)
+void md_tg_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt)
 {
 	memset (pExt, 0, OP_EXT_SIZE);
 	if (Valid (nTG) && nOp >= 1 && nOp <= 6) s_TG[nTG - 1]->getOpExt ((uint8_t) (nOp - 1), pExt);
@@ -133,8 +133,11 @@ void md_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt)
 
 double md_tx81z_freq (const uint8_t *pExt) { return pExt != 0 ? tx81z_freq_value (pExt) : 0.0; }
 
+// Table slots from 1, 0 none (the engine's -1), as on the Pi
 int md_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)
 {
+	if (pAmps == 0 || nSlot < 1 || nSlot > (int) FmOpKernel::TableSlots) return 0;
+	nSlot--;
 	for (unsigned t = 0; t < s_nTGs; t++)
 		for (unsigned o = 0; o < 6; o++)
 			if (s_TG[t]->getOpTable ((uint8_t) o) == nSlot) return 0;
@@ -144,17 +147,17 @@ int md_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned
 
 unsigned md_wave_table_slots (void) { return FmOpKernel::TableSlots; }
 
-void md_op_table (unsigned nTG, unsigned nOp, int nSlot)
+void md_tg_op_table_set (unsigned nTG, unsigned nOp, int nSlot)
 {
-	if (Valid (nTG) && nOp >= 1 && nOp <= 6) s_TG[nTG - 1]->setOpTable ((uint8_t) (nOp - 1), nSlot);
+	if (Valid (nTG) && nOp >= 1 && nOp <= 6) s_TG[nTG - 1]->setOpTable ((uint8_t) (nOp - 1), nSlot > 0 ? nSlot - 1 : -1);
 }
 
-int md_op_table_get (unsigned nTG, unsigned nOp)
+int md_tg_op_table_get (unsigned nTG, unsigned nOp)
 {
-	return Valid (nTG) && nOp >= 1 && nOp <= 6 ? s_TG[nTG - 1]->getOpTable ((uint8_t) (nOp - 1)) : -1;
+	return Valid (nTG) && nOp >= 1 && nOp <= 6 ? s_TG[nTG - 1]->getOpTable ((uint8_t) (nOp - 1)) + 1 : 0;
 }
 
-void md_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)
+void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)
 {
 	if (Valid (nTG) && nOp >= 1 && nOp <= 6) s_TG[nTG - 1]->setOpAmountOffset ((uint8_t) (nOp - 1), nOffset);
 }

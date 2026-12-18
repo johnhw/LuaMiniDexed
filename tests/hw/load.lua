@@ -28,7 +28,7 @@ local tgs, budget = 0, 0
 local function keys(down)
   for t = 1, tgs do
     for i = 0, Notes - 1 do
-      if down then N.md_keydown(t, 36 + i, 100) else N.md_keyup(t, 36 + i) end
+      if down then N.md_tg_keydown(t, 36 + i, 100) else N.md_tg_keyup(t, 36 + i) end
     end
   end
 end
@@ -132,7 +132,7 @@ sched.after(Start, function()
     end
     local used = {}
     for t = 1, tgs do
-      for op = 1, 6 do used[N.md_op_table_get(t, op)] = true end
+      for op = 1, 6 do used[N.md_tg_op_table_get(t, op)] = true end
     end
     local n = 0
     for s in pairs(used) do if s >= 0 then n = n + 1 end end

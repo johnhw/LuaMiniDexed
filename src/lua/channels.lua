@@ -1,6 +1,6 @@
 -- channels.lua: MIDI channel values, as Lua, the settings and the
 -- performance files have them: 1-16, Omni ("omni": every channel) or
--- Disabled ("off": none). Only C++ (md_midi_channel) has them 0..15 and
+-- Disabled ("off": none). Only C++ (md_tg_midi_channel) has them 0..15 and
 -- its own omni and off: M.engine converts.
 
 -- Native is required where used: the host tools load this module.

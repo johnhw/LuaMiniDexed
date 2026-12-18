@@ -133,7 +133,7 @@ inline bool DirectoryCaseInsensitiveAscending(const TDirectoryListEntry& EntryA,
 }
 
 
-CFTPWorker::CFTPWorker(CSocket* pControlSocket, const char* pExpectedUser, const char* pExpectedPassword, CmDNSPublisher* pMDNSPublisher, CConfig* pConfig)
+CFTPWorker::CFTPWorker(CSocket* pControlSocket, const char* pExpectedUser, const char* pExpectedPassword, CmDNSPublisher* pMDNSPublisher, const char* pHostname)
 	: CTask(TASK_STACK_SIZE),
 	  m_LogName(),
 	  m_pExpectedUser(pExpectedUser),
@@ -151,7 +151,7 @@ CFTPWorker::CFTPWorker(CSocket* pControlSocket, const char* pExpectedUser, const
 	  m_CurrentPath(),
 	  m_RenameFrom(),
 	  m_pmDNSPublisher(pMDNSPublisher),
-	  m_pConfig(pConfig)
+	  m_pHostname(pHostname)
 {
 	++s_nInstanceCount;
 	m_LogName.Format("ftpd[%d]", s_nInstanceCount);
@@ -1224,9 +1224,9 @@ bool CFTPWorker::Bye(const char* pArgs)
 
 	// Unpublish the mDNS services: every one under the hostname (one call
 	// removes the first; lua/net.lua's M.services says which they are)
-	if (m_pmDNSPublisher && m_pConfig)
+	if (m_pmDNSPublisher && m_pHostname)
 	{
-		while (m_pmDNSPublisher->UnpublishService(m_pConfig->GetNetworkHostname()))
+		while (m_pmDNSPublisher->UnpublishService(m_pHostname))
 		{
 		}
 	}

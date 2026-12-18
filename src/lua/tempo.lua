@@ -12,7 +12,8 @@
 --   tempo.start(), tempo.stop(), tempo.continue()
 --                                the transport, as MIDI's Start, Stop and
 --                                Continue; start goes back to beat 0. Only
---                                while the internal clock drives (else false)
+--                                while the internal clock drives (else nil
+--                                and why)
 --   tempo.every(beats, fn, ...)  fn(beat, ...) every beats (1/4: sixteenths),
 --                                on the grid (at whole multiples of beats);
 --                                fn returning false stops it
@@ -269,7 +270,9 @@ local Message = { start = Start, stop = Stop, continue = Continue }
 
 -- start, stop, continue from Lua: the internal clock only
 function Tempo:control(what)
-  if self.driving ~= "internal" then return false end
+  if self.driving ~= "internal" then
+    return nil, "the MIDI clock drives the tempo (its Start and Stop)"
+  end
   local now = self.clock()
   if what == "start" then
     self:anchor(now, 0)

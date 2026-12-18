@@ -39,8 +39,9 @@ local errors = {
   [19] = "invalid parameter",
 }
 
-local function result(code, path)
-  if code == 0 then return true end
+local function result(code, path)       -- (1, or FatFs's error negated)
+  if code == 1 then return true end
+  code = -code
   return nil, ("%s: %s"):format(path, errors[code] or ("error " .. code)), code
 end
 

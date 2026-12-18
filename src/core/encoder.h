@@ -20,7 +20,8 @@
 //
 // The controls' rotary encoders (controls.encoders, the menu encoder
 // among them): rotation only, decoded from GPIO interrupts. Each detent is
-// a UI event for Lua (MD_UI_CONTROL: the encoder's slot and +1 or -1),
+// a UI event for Lua (MD_UI_CONTROL: the encoder's slot, from 1 as Lua
+// counts, and +1 or -1),
 // which runs the action bound to it. An encoder's switch is a button
 // (lua/ui.lua).
 //
@@ -38,7 +39,8 @@ public:
 	// The GPIO manager and the event device (CUserInterface::Initialize)
 	static void Initialize (CGPIOManager *pManager, unsigned nEventDevice);
 
-	// Slot nIndex: an encoder on these pins (nClock 0: none);
+	// Slot nIndex (from 0: md_control_encoder converts Lua's): an encoder
+	// on these pins (nClock 0: none);
 	// nTransitions per event: 4 full step, 2 half, 1 quarter. The same
 	// again keeps the encoder. False if it cannot be made.
 	static bool Set (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions);

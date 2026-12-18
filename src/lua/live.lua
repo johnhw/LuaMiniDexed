@@ -47,6 +47,7 @@ local scripts = require "scripts"
 local tempo = require "tempo"
 local datafile = require "datafile"
 local menu = require "menu"
+local fault = require "fault"
 
 local M = {}
 
@@ -72,7 +73,7 @@ M.normal = normal
 
 local function show(name, text)
   if not M.Show then return end
-  pcall(function() menu.message(name, "Script", text) end)
+  fault.call("live", menu.message, name, "Script", text)
 end
 
 -- The script a path names, if it is one of scripts.Dir's

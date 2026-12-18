@@ -153,7 +153,7 @@ M.VoiceFields = {
   { "transpose", 144, "Transpose", kind = "transpose", format = "transpose", random = 24 },
 }
 -- An operator's extension (notes/waves.md §5): ExtSize bytes per
--- operator past the DX7's voice, kept by the engine (md_op_ext), OP1
+-- operator past the DX7's voice, kept by the engine (md_tg_op_ext_set), OP1
 -- first, every byte 0 for a DX7 operator. A DX7 voice load sets them all
 -- to 0. The rows are as OpFields', the offset in the operator's
 -- ExtSize bytes, and ext = true; patch.lua's tables name them as name

@@ -127,7 +127,7 @@ function M.run(log)
   -- through synth.lua, in a bank of the real directory
   local Bank = voices.MaxBank - 1
   local saved = ffi.new("uint8_t[156]")
-  N.md_tg_voice(1, saved)
+  N.md_tg_voice_get(1, saved)
   synth.voice_load(1, saved)
   synth.set_wave(1, 2, "odd", { amount = 40 })
   synth.voice_set(1, "op5.eg_shift", 2)

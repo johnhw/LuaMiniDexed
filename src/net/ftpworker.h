@@ -27,7 +27,6 @@
 #include <circle/net/socket.h>
 #include <circle/sched/task.h>
 #include <circle/string.h>
-#include "config.h"
 #include "mdnspublisher.h"
 
 // TODO: These may be incomplete/inaccurate
@@ -81,7 +80,7 @@ struct TDirectoryListEntry;
 class CFTPWorker : protected CTask
 {
 public:
-	CFTPWorker(CSocket* pControlSocket, const char* pExpectedUser, const char* pExpectedPassword, CmDNSPublisher* pMDNSPublisher, CConfig* pConfig);
+	CFTPWorker(CSocket* pControlSocket, const char* pExpectedUser, const char* pExpectedPassword, CmDNSPublisher* pMDNSPublisher, const char* pHostname);
 	virtual ~CFTPWorker() override;
 
 	virtual void Run() override;
@@ -152,7 +151,7 @@ private:
 	CString m_RenameFrom;
 
 	CmDNSPublisher* m_pmDNSPublisher;
-	CConfig* m_pConfig;
+	const char* m_pHostname;	// the mDNS services' name (CNetwork's)
 
 	static void FatFsPathToFTPPath(const char* pInBuffer, char* pOutBuffer, size_t nSize);
 	static void FTPPathToFatFsPath(const char* pInBuffer, char* pOutBuffer, size_t nSize);

@@ -48,7 +48,7 @@ bool CControlEncoder::Set (unsigned nIndex, unsigned nClock, unsigned nData, uns
 		return true;		// as it is
 	}
 
-	TRACE (TraceGPIO, "encoder %u clock=%u data=%u transitions=%u", nIndex, nClock,
+	TRACE (TraceGPIO, "encoder %u clock=%u data=%u transitions=%u", nIndex + 1, nClock,
 	       nData, nTransitions);
 
 	EnterCritical ();
@@ -159,6 +159,6 @@ void CControlEncoder::Step (unsigned nLevels)
 	}
 	m_nCount = 0;
 
-	u8 Data[] = { MD_UI_CONTROL, (u8) m_nIndex, (u8) (s8) nSteps };
+	u8 Data[] = { MD_UI_CONTROL, (u8) (m_nIndex + 1), (u8) (s8) nSteps };	// (Lua's slot, from 1)
 	CLuaAPI::PushRaw (s_nEventDevice, MD_EV_UI, Data, sizeof Data);
 }

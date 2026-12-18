@@ -21,13 +21,11 @@ text = open(sys.argv[1]).read()
 consts = {"DefToneGenerators": 16, "DefaultNotes": 32, "CONFIG_DEF_CHUNKSIZE": 256}
 for name, value in re.findall(r"#define\s+(SPI_\w+)\s+(\d+)", text):
     consts[name] = int(value)
-rows = re.findall(r'^\s*(N|B|S|IP)\s*\(\s*(\w+),\s*"([^"]+)"(?:,\s*([^)]*?))?\s*\)', text, re.M)
-if len(rows) < 50:
+rows = re.findall(r'^\s*(N|B|S)\s*\(\s*(\w+),\s*"([^"]+)"(?:,\s*([^)]*?))?\s*\)', text, re.M)
+if len(rows) < 40:
     sys.exit("config.h: only %d settings found" % len(rows))
 out = []
 for kind, name, path, default in rows:
-    if kind == "IP":
-        continue
     default = default.strip()
     if kind == "B":
         value = default

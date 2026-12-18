@@ -107,6 +107,7 @@ bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMa
 		return false;
 	}
 
+	m_Hostname = pHostname;
 	if (nIP == 0)
 	{
 		LOGNOTE ("Creating CNetSubSystem with DHCP (Hostname: %s)", pHostname);
@@ -177,13 +178,16 @@ u32 CNetwork::IPAddress (void)
 	return m_pNet ? (u32) *m_pNet->GetConfig()->GetIPAddress() : 0;
 }
 
-void CNetwork::StartUDPMIDI (void)
+bool CNetwork::StartRTPMIDI (const char *pName)
 {
-	TRACE (TraceNet, "udpmidi");
-	if (m_UDPMIDI)
-	{
-		m_UDPMIDI->Initialize();
-	}
+	TRACE (TraceNet, "rtpmidi %s", pName);
+	return m_UDPMIDI && m_UDPMIDI->StartRTP (pName);
+}
+
+bool CNetwork::StartUDPMIDI (unsigned nPort, u32 nSendIP)
+{
+	TRACE (TraceNet, "udpmidi port=%u to=%s", nPort, (const char *) FormatIP (nSendIP));
+	return m_UDPMIDI && m_UDPMIDI->StartUDP (nPort, nSendIP);
 }
 
 bool CNetwork::StartFTP (const char *pUser, const char *pPassword)
@@ -203,7 +207,7 @@ bool CNetwork::StartFTP (const char *pUser, const char *pPassword)
 
 	m_FTPUser = pUser;
 	m_FTPPassword = pPassword;
-	m_pFTPDaemon = new CFTPDaemon (m_FTPUser, m_FTPPassword, m_pmDNSPublisher, m_pConfig);
+	m_pFTPDaemon = new CFTPDaemon (m_FTPUser, m_FTPPassword, m_pmDNSPublisher, m_Hostname);
 	if (!m_pFTPDaemon->Initialize())
 	{
 		LOGERR("Failed to init FTP daemon");

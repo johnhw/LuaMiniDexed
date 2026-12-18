@@ -96,7 +96,7 @@ function M.run(log)
   for tg = 1, count do
     channels[tg] = synth.get(tg, "channel")
     saved[tg] = ffi.new("uint8_t[156]")
-    N.md_tg_voice(tg, saved[tg])
+    N.md_tg_voice_get(tg, saved[tg])
     synth.set(tg, "channel", tg == 1 and Ch or tg == 2 and Ch + 1 or "off")
   end
 
@@ -122,7 +122,7 @@ function M.run(log)
   check(ext_of(1) == ext_s, "DX7 dump, then 10: the extension")
   check(synth.wave(1, 1) == "W5" and synth.wave(1, 3) == "odd", "its waves")
   local v = ffi.new("uint8_t[156]")
-  N.md_tg_voice(1, v)
+  N.md_tg_voice_get(1, v)
   check(v[134] == 4, "and the DX7 voice")
   check(not select(2, synth.voice_ext(2)), "TG 2, on another channel: nothing")
   inject(ext_msg(0x10, Ch, 1, ext))

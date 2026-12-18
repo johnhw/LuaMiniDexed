@@ -96,7 +96,7 @@ local function arrays(points, scale)
 end
 
 -- A target (targets.lua's name, and tg for a per-TG one): its curve's
--- id, the engine's argument and the scale (own units = the curve's *
+-- id, its TG (0: none), the engine's argument and the scale (own units = the curve's *
 -- scale); or nil and why
 local found = {}                        -- [name] = targets.find's (they do not change)
 local function resolve(target, tg)
@@ -121,7 +121,7 @@ end
 
 local value, time = ffi.new("float[1]"), ffi.new("float[1]")    -- (M.state's, once)
 function M.state(slot)
-  local s = native.md_curve_state(slot - 1, value, time)        -- (C++'s from 0)
+  local s = native.md_curve_state(slot, value, time)
   if s == 0 then return nil end
   return s == 1 and "running" or "ended", value[0] * (scales[slot] or 1), time[0]
 end
@@ -140,7 +140,7 @@ end
 
 -- Returns the slot, or nil and the error
 function M.play(spec)
-  local target, tg, scale = resolve(spec.target, spec.tg)
+  local target, tg, arg, scale = resolve(spec.target, spec.tg)
   if not target then return nil, tg end
   local interp = M.Interp[spec.interp or "linear"]
   if not interp then return nil, "unknown interpolation: " .. tostring(spec.interp) end
@@ -152,7 +152,7 @@ function M.play(spec)
   if owners[slot] ~= nil and owners[slot] ~= owner then
     return nil, ("curve %s is %s's"):format(tostring(slot), tostring(owners[slot] or "MiniDexed"))
   end
-  if native.md_curve_start(slot - 1, target, tg, interp, spec.loop and 1 or 0,
+  if native.md_curve_start(slot, target, tg, arg, interp, spec.loop and 1 or 0,
          n, times, values) == 0 then
     return nil, "bad curve (times from 0, ascending; numbers)"
   end
@@ -162,7 +162,7 @@ end
 
 function M.stop(slot, keep)
   owners[slot] = nil
-  return native.md_curve_stop(slot - 1, keep and 0 or 1) ~= 0
+  return native.md_curve_stop(slot, keep and 0 or 1) ~= 0
 end
 
 function M.release(owner)
@@ -174,7 +174,7 @@ end
 function M.stop_all()
   for slot = 1, M.Slots do
     owners[slot] = nil
-    native.md_curve_stop(slot - 1, 1)
+    native.md_curve_stop(slot, 1)
   end
 end
 
@@ -183,9 +183,9 @@ local function number(v)
 end
 
 local function read(target, tg, applied)
-  local id, arg, scale = resolve(target, tg)
+  local id, ctg, arg, scale = resolve(target, tg)
   if not id then return nil end
-  local v = number(native.md_curve_target(id, arg, applied))
+  local v = number(native.md_curve_target(id, ctg, arg, applied))
   return v and v * scale
 end
 

@@ -142,28 +142,28 @@ function M.run(log)
 
   -- Played: TG 1 just, TG 2 still equal
   tuning.set(1, tuning.scala(Just))
-  check("tg1 C4", native.md_note_logfreq(1, 60), logfreq(264))
-  check("tg2 C4", native.md_note_logfreq(2, 60), 50857777 + 1398101 * 60)
+  check("tg1 C4", native.md_tg_note_logfreq(1, 60), logfreq(264))
+  check("tg2 C4", native.md_tg_note_logfreq(2, 60), 50857777 + 1398101 * 60)
   check("get", near(tuning.get(1)[67], 396, 1e-3), true)
 
   -- The offset moves every TG: +100 cents is a semitone
   tuning.set_offset(100)
-  check("offset tg2", native.md_note_logfreq(2, 60), 50857777 + 1398101 * 60 + 1398101)
-  check("offset tg1", native.md_note_logfreq(1, 60), logfreq(264) + 1398101)
+  check("offset tg2", native.md_tg_note_logfreq(2, 60), 50857777 + 1398101 * 60 + 1398101)
+  check("offset tg1", native.md_tg_note_logfreq(1, 60), logfreq(264) + 1398101)
   tuning.set_offset(5000)
   check("offset clamped", tuning.offset(), 2400)
   check("offset not a number", select(2, tuning.set_offset("up")), "the tune offset is a number of cents")
   check("set: not a tuning", select(2, tuning.set(1, { 1, 2 })), "tuning: [0] is not a frequency")
   check("set: not a TG", select(2, tuning.set(99, nil)), "TG99: not a TG")
   tuning.set_offset(0)
-  check("no offset", native.md_note_logfreq(2, 60), 50857777 + 1398101 * 60)
+  check("no offset", native.md_tg_note_logfreq(2, 60), 50857777 + 1398101 * 60)
 
   -- Notes in the tuning, with portamento and glissando (the engine's
   -- tuned paths: no check but that it does not fail)
   local S = require "synth"
   S.param(1, "portamento.mode", 1); S.param(1, "portamento.glissando", 1); S.param(1, "portamento.time", 50)
-  native.md_keydown(1, 60, 100); native.md_keydown(1, 67, 100)
-  native.md_keyup(1, 60); native.md_keyup(1, 67)
+  native.md_tg_keydown(1, 60, 100); native.md_tg_keydown(1, 67, 100)
+  native.md_tg_keyup(1, 60); native.md_tg_keyup(1, 67)
   S.param(1, "portamento.mode", 0); S.param(1, "portamento.glissando", 0); S.param(1, "portamento.time", 0)
   tuning.set("all", nil)
 
@@ -171,7 +171,7 @@ function M.run(log)
   local msg = ffi.new("uint8_t[12]", { 0xF0, 0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01,
              69, 69, 0x40, 0x00, 0xF7 })
   check("mts single", tuning.mts(msg, 12), true)
-  check("mts single A4", native.md_note_logfreq(1, 69), logfreq(440 * 2 ^ (0.5 / 12)))
+  check("mts single A4", native.md_tg_note_logfreq(1, 69), logfreq(440 * 2 ^ (0.5 / 12)))
   check("mts single kept", near(tuning.get(2)[60], eq[60], 1e-3), true)
   -- bulk dump: every note a semitone up, note 0 unchanged
   local bulk = ffi.new("uint8_t[408]")
@@ -185,11 +185,11 @@ function M.run(log)
     end
   end
   check("mts bulk", tuning.mts(bulk, 408), true)
-  check("mts bulk C4", native.md_note_logfreq(3, 60), logfreq(440 * 2 ^ ((61 - 69) / 12)))
+  check("mts bulk C4", native.md_tg_note_logfreq(3, 60), logfreq(440 * 2 ^ ((61 - 69) / 12)))
   check("mts bulk 0", near(tuning.get(3)[0], eq[0], 1e-3), true)
   check("not mts", tuning.mts(ffi.new("uint8_t[8]", { 0xF0, 0x7F, 0x7F, 0x04, 0x01, 0, 0, 0xF7 }), 8), false)
   tuning.set("all", nil)
-  check("equal again", native.md_note_logfreq(3, 60), 50857777 + 1398101 * 60)
+  check("equal again", native.md_tg_note_logfreq(3, 60), 50857777 + 1398101 * 60)
 
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())

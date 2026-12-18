@@ -53,10 +53,8 @@ function M.menu_event(name)
 end
 
 local function run(action, steps)
-  local ok, missing = actions.run(action, steps)
-  if not ok then
-    fault.warn("controls", "no action " .. tostring(missing))
-  end
+  local ok, why = actions.run(action, steps)
+  if not ok then fault.warn("controls", why) end
 end
 
 local function level_of(b)
@@ -96,13 +94,13 @@ function M.configure(cfg)
     return b
   end
 
-  -- The encoders, in slots 0 to config.MaxEncoders - 1 (the rest are freed)
+  -- The encoders, in slots 1 to config.MaxEncoders (the rest are freed)
   for i = 1, config.MaxEncoders do
     local e = controls.encoders[i]
     if e then
       local t = config.EncoderResolutions[(e.resolution or "full"):lower()]
-      if native.md_control_encoder(i - 1, e.clock, e.data, t) == 0 then
-        encoders[i - 1] = {
+      if native.md_control_encoder(i, e.clock, e.data, t) ~= 0 then
+        encoders[i] = {
           turn = e.turn, press_turn = e.press_turn,
           switch = e.switch and add { pin = e.switch, click = e.click,
             double_click = e.double_click, long_press = e.long_press,
@@ -113,7 +111,7 @@ function M.configure(cfg)
         fault.warn("minidexed.lua", ("controls.encoders[%d] cannot be used"):format(i))
       end
     else
-      native.md_control_encoder(i - 1, 0, 0, 4)
+      native.md_control_encoder(i, 0, 0, 4)
     end
   end
   for _, c in ipairs(controls.buttons) do add(c) end

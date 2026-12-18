@@ -177,7 +177,7 @@ function M.run(log)
     local ch = S.get(1, "channel")
     ch = type(ch) == "number" and ch or 1
     S.set(1, "channel", ch)
-    N.md_keydown(1, 60, 100)
+    N.md_tg_keydown(1, 60, 100)
     wait_ms(30)
     local held = down(1)
     S.set(1, "channel", ch % 16 + 1)

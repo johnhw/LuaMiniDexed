@@ -115,9 +115,13 @@ end
 -- (an M.Name field of the same type) set, others warned of
 function M.set_constants(modules)
   for name, fields in pairs(modules or {}) do
-    local ok, mod = pcall(require, name)
+    local ok, mod = pcall(require, name)       -- (a name in the settings: may be wrong)
     if not ok or type(mod) ~= "table" then
-      fault.warn("minidexed.lua", ("modules.%s: no such module"):format(tostring(name)))
+      local why = "no such module"
+      if not ok and not tostring(mod):find("not found", 1, true) then
+        why = tostring(mod):match("^[^\n]*")     -- (one that fails as it loads)
+      end
+      fault.warn("minidexed.lua", ("modules.%s: %s"):format(tostring(name), why))
     else
       for k, v in pairs(fields) do
         if type(k) == "string" and k:match("^%u") and type(mod[k]) == type(v)

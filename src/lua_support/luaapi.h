@@ -69,7 +69,7 @@ class CUserInterface;
 		MD_EV_KEYS = 2,		/* USB keyboard report: modifiers, */	\
 					/* 6 key codes */			\
 		MD_EV_UI = 3,		/* UI input (device "ui"): */		\
-		MD_UI_CONTROL = 2	/*   2, controls encoder slot, steps */	\
+		MD_UI_CONTROL = 2	/*   2, controls encoder slot (from 1), steps */ \
 					/*   (signed: +1 or -1) */		\
 	};								\
 									\
@@ -112,7 +112,7 @@ class CUserInterface;
 		unsigned flags;		/* 2: log steps */		\
 	} md_fx_param;							\
 									\
-	/* A TG's voice (md_voice_info) */				\
+	/* A TG's voice (md_tg_voice_info) */				\
 	typedef struct md_voice						\
 	{								\
 		int note;		/* -1: not in use */		\
@@ -120,8 +120,8 @@ class CUserInterface;
 		int sustained;		/* 1: by sustain, sostenuto or hold */ \
 		int sounding;		/* 1: not yet silent */		\
 		float level;		/* log2, 0 silent (1 step: 6 dB) */ \
-		float gain;		/* its own (md_note_gain), 1: none */ \
-		float pitch;		/* its own (md_note_pitch), semitones */ \
+		float gain;		/* its own (md_tg_note_gain), 1: none */ \
+		float pitch;		/* its own (md_tg_note_pitch), semitones */ \
 	} md_voice;
 
 extern "C"
@@ -158,6 +158,7 @@ extern "C"
 	X (int, md_fs_dir_next, (int nHandle, md_fileinfo *pInfo))	\
 	X (void, md_fs_dir_close, (int nHandle))			\
 	X (int, md_fs_stat, (const char *pPath, md_fileinfo *pInfo))	\
+	/* mkdir, unlink: 1, or < 0: FatFs's error (FRESULT), negated */ \
 	X (int, md_fs_mkdir, (const char *pPath))			\
 	X (int, md_fs_unlink, (const char *pPath))			\
 	/* Files written ('w') or deleted ('d') by another part of the */ \
@@ -170,14 +171,14 @@ extern "C"
 	/* MIDI (synthapi.cpp) */					\
 	X (int, md_midi_inject, (const char *pDevice, const uint8_t *pMessage, \
 				 unsigned nLength, unsigned nCable))	\
-	/* MIDI thru (CMIDIDevice::SetThru): route 0 or 1 from one device */ \
+	/* MIDI thru (CMIDIDevice::SetThru): route 1 or 2 from one device */ \
 	/* to another, as the messages arrive; "" turns it off */ \
 	X (void, md_midi_thru, (unsigned nRoute, const char *pFrom, const char *pTo, \
 				unsigned nIgnore))	/* 1: the clock, 2: active sensing */ \
 	/* The panics (CMiniDexed::Panic): FF, or CC 120, 121 or 123 */	\
 	X (void, md_midi_panic, (const uint8_t *pMessage, unsigned nLength)) \
 	X (void, md_midi_ignore_all_notes_off, (int bIgnore))		\
-	X (void, md_reset_controllers, (unsigned nTG))			\
+	X (void, md_tg_reset_controllers, (unsigned nTG))			\
 	X (int, md_midi_send, (const char *pDevice, const uint8_t *pMessage, \
 			       unsigned nLength, unsigned nCable))	\
 	X (int, md_midi_inject_raw, (const char *pDevice, const uint8_t *pData, \
@@ -188,8 +189,8 @@ extern "C"
 	/* Synthesizer (synthapi.cpp). nTG: 1 to md_tg_max(), as Lua counts them (synthapi.cpp makes it the engine's 0-based index; the curves' nTG is the engine's); an inactive TG's calls are only traced. */ \
 	X (unsigned, md_tg_count, (void)) \
 	X (unsigned, md_tg_max, (void))		/* CConfig::AllToneGenerators */ \
-	X (void, md_keydown, (unsigned nTG, int nNote, unsigned nVelocity)) \
-	X (void, md_keyup, (unsigned nTG, int nNote)) \
+	X (void, md_tg_keydown, (unsigned nTG, int nNote, unsigned nVelocity)) \
+	X (void, md_tg_keyup, (unsigned nTG, int nNote)) \
 	/* A performance control: nControl as CMiniDexed::TTGControl (lua/midi.lua: */ \
 	/* sustain, sostenuto, hold (0/1), panic, notes off (on 0), mod wheel, */ \
 	/* breath, foot, aftertouch (0..127), refresh) */ \
@@ -199,14 +200,14 @@ extern "C"
 	/* The same, nDelayUs later: after the start of the TG's next chunk, to the */ \
 	/* nearest 64-frame block (1.3 ms at 48 kHz). A panic or notes off drops */ \
 	/* the note ons still waiting. */ \
-	X (void, md_keydown_at, (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)) \
-	X (void, md_keyup_at, (unsigned nTG, int nNote, unsigned nDelayUs)) \
+	X (void, md_tg_keydown_at, (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)) \
+	X (void, md_tg_keyup_at, (unsigned nTG, int nNote, unsigned nDelayUs)) \
 	X (void, md_tg_control_at, (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)) \
 	/* One note's own gain (1: as played; it ramps over 64 frames) and pitch */ \
 	/* offset (semitones), for the voices playing the key (down, or still */ \
 	/* sounding), until they take a new note: poly aftertouch, per-note bends */ \
-	X (void, md_note_gain, (unsigned nTG, int nNote, float fGain)) \
-	X (void, md_note_pitch, (unsigned nTG, int nNote, float fSemitones)) \
+	X (void, md_tg_note_gain, (unsigned nTG, int nNote, float fGain)) \
+	X (void, md_tg_note_pitch, (unsigned nTG, int nNote, float fSemitones)) \
 	/* A controller's response (0 wheel, 1 foot, 2 breath, 3 aftertouch): 128 */ \
 	/* values 0..127 for its values (copied); NULL: none (lua/response.lua) */ \
 	X (void, md_tg_response, (unsigned nTG, unsigned nSource, const uint8_t *pTable)) \
@@ -214,47 +215,47 @@ extern "C"
 	/* info: 0 if there is no parameter nParam */ \
 	X (void, md_tg_param, (unsigned nTG, unsigned nParam, int nValue)) \
 	X (int, md_tg_param_info, (unsigned nParam, md_param_info *pInfo)) \
-	X (void, md_midi_channel, (unsigned nTG, int nValue)) \
-	X (void, md_op_mask, (unsigned nTG, unsigned nMask)) \
+	X (void, md_tg_midi_channel, (unsigned nTG, int nValue)) \
+	X (void, md_tg_op_mask, (unsigned nTG, unsigned nMask)) \
 	/* Notes outside nLow..nHigh are not played; nShift moves the rest */ \
-	X (void, md_note_limits, (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)) \
+	X (void, md_tg_note_limits, (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)) \
 	/* The voice (156 bytes; lua/synth.lua does the voice SysEx and the */ \
-	/* parameters): md_tg_voice reads it, md_voice_load loads a whole one */ \
-	/* (all operators on), md_voice_write changes nSize bytes from nOffset */ \
-	X (void, md_tg_voice, (unsigned nTG, uint8_t *pVoice)) \
-	X (void, md_voice_load, (unsigned nTG, const uint8_t *pVoice)) \
-	X (void, md_voice_write, (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsigned nSize)) \
+	/* parameters): md_tg_voice_get reads it, md_tg_voice_load loads a whole one */ \
+	/* (all operators on), md_tg_voice_write changes nSize bytes from nOffset */ \
+	X (void, md_tg_voice_get, (unsigned nTG, uint8_t *pVoice)) \
+	X (void, md_tg_voice_load, (unsigned nTG, const uint8_t *pVoice)) \
+	X (void, md_tg_voice_write, (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsigned nSize)) \
 	/* The largest value of a voice byte (0..155; 0 past them): the engine */ \
 	/* holds every byte loaded or written to it (lua/voices.lua's Max) */ \
 	X (unsigned, md_voice_byte_max, (unsigned nOffset)) \
 	/* An operator's extension past the DX7 voice (nOp 1..6 is OP1..OP6; */ \
 	/* 9 bytes: wave, p1, p2, amount velocity, frequency system, TX81Z */ \
 	/* coarse, fine, range, EG shift; notes/waves.md): each byte */ \
-	/* held to md_op_ext_max (0 past them). md_voice_load sets it to 0s. */ \
-	X (void, md_op_ext, (unsigned nTG, unsigned nOp, const uint8_t *pExt)) \
-	X (void, md_op_ext_get, (unsigned nTG, unsigned nOp, uint8_t *pExt)) \
+	/* held to md_op_ext_max (0 past them). md_tg_voice_load sets it to 0s. */ \
+	X (void, md_tg_op_ext_set, (unsigned nTG, unsigned nOp, const uint8_t *pExt)) \
+	X (void, md_tg_op_ext_get, (unsigned nTG, unsigned nOp, uint8_t *pExt)) \
 	X (unsigned, md_op_ext_max, (unsigned nField)) \
 	/* The frequency an extension's TX81Z system gives (the engine's tables): */ \
 	/* the ratio (system 1), Hz (2), 0 for the DX7's own (lua/tx81z.lua) */ \
 	X (double, md_tx81z_freq, (const uint8_t *pExt)) \
 	/* Added to an operator's amount (-99..99) in every note, as it plays */ \
-	X (void, md_op_amount_offset, (unsigned nTG, unsigned nOp, int nOffset)) \
+	X (void, md_tg_op_amount_offset, (unsigned nTG, unsigned nOp, int nOffset)) \
 	/* The harmonic tables (lua/waves.lua keeps the cache): md_wave_table */ \
-	/* builds slot nSlot (0..md_wave_table_slots () - 1) from nCount */ \
+	/* builds slot nSlot (1..md_wave_table_slots ()) from nCount */ \
 	/* harmonics (pAmps, pPhases in radians; NULL: 0), peak 1; 0 if it */ \
-	/* cannot, or an operator plays that slot. md_op_table sets which an */ \
-	/* operator plays when its wave is a table wave (16 and up); -1: none, */ \
-	/* the sine; md_voice_load sets -1. */ \
+	/* cannot, or an operator plays that slot. md_tg_op_table_set sets which an */ \
+	/* operator plays when its wave is a table wave (16 and up); 0: none, */ \
+	/* the sine; md_tg_voice_load sets 0. */ \
 	X (int, md_wave_table, (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)) \
 	X (unsigned, md_wave_table_slots, (void)) \
-	X (void, md_op_table, (unsigned nTG, unsigned nOp, int nSlot)) \
-	X (int, md_op_table_get, (unsigned nTG, unsigned nOp)) \
+	X (void, md_tg_op_table_set, (unsigned nTG, unsigned nOp, int nSlot)) \
+	X (int, md_tg_op_table_get, (unsigned nTG, unsigned nOp)) \
 	/* Microtuning (lua/tuning.lua): a TG's 128 note frequencies (Hz, */ \
 	/* ascending; NULL: equal temperament); the offset of every TG (cents); */ \
 	/* a note's logfreq as played ((1 << 24) * log2 (Hz)) */ \
-	X (void, md_tuning, (unsigned nTG, const double *pHz)) \
+	X (void, md_tg_tuning, (unsigned nTG, const double *pHz)) \
 	X (void, md_tune_offset, (float fCents)) \
-	X (int, md_note_logfreq, (unsigned nTG, unsigned nNote)) \
+	X (int, md_tg_note_logfreq, (unsigned nTG, unsigned nNote)) \
 	/* The master volume: 0..1 (squared for loudness) */ \
 	X (void, md_master_volume, (float fVolume)) \
 	/* The effects (core/effects.h): each effect's name and settings */ \
@@ -282,18 +283,20 @@ extern "C"
 	/* Mute (nOn 1) or unmute (0) the output; -1: only ask. Returns the */ \
 	/* state before. A full reset unmutes. */ \
 	X (int, md_mute, (int nOn)) \
-	/* Curves (audio/curves.h, lua/curves.lua): slots from 0; nTarget, nInterp */ \
-	/* as CCurves::TTarget, TInterp. md_curve_start: 1 if started; */ \
+	/* Curves (audio/curves.h, lua/curves.lua): slots from 1; nTarget, nInterp */ \
+	/* as CCurves::TTarget, TInterp; nTG from 1 for a TG's target (0: */ \
+	/* none), nArg a TG parameter's id, an effect parameter's (effect * */ \
+	/* 256 + parameter), else 0. md_curve_start: 1 if started; */ \
 	/* md_curve_stop: 1 if it ran (bRestore: apply the setting again); */ \
 	/* md_curve_state: 0 none, 1 running, 2 ended; md_curve_target: the */ \
 	/* setting, or the value applied now (NAN if unknown), in the curve's range */ \
-	X (int, md_curve_start, (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nInterp, int bLoop, unsigned nPoints, const float *pTimes, const float *pValues)) \
+	X (int, md_curve_start, (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nArg, unsigned nInterp, int bLoop, unsigned nPoints, const float *pTimes, const float *pValues)) \
 	X (int, md_curve_stop, (unsigned nSlot, int bRestore)) \
 	X (int, md_curve_state, (unsigned nSlot, float *pValue, float *pTime)) \
 	/* The curve slots (CCurves::MaxCurves) */ \
 	X (unsigned, md_curve_slots, (void)) \
 	X (float, md_curve_eval, (unsigned nInterp, int bLoop, unsigned nPoints, const float *pTimes, const float *pValues, float fTime)) \
-	X (float, md_curve_target, (unsigned nTarget, unsigned nTG, int bApplied)) \
+	X (float, md_curve_target, (unsigned nTarget, unsigned nTG, unsigned nArg, int bApplied)) \
 	/* Target n (from 1): 1, or 0 past the last (lua/curves.lua) */ \
 	X (int, md_curve_target_info, (unsigned nTarget, md_target_info *pInfo)) \
 	/* The longest audio chunk so far (us); nMode 1: start again; 2: */ \
@@ -310,25 +313,25 @@ extern "C"
 	X (unsigned, md_voices, (unsigned nVoices)) \
 	X (unsigned, md_tg_voices, (unsigned nTG)) \
 	/* A TG's voices: how many sound (not yet silent), and in *pDown how many */ \
-	/* have their key down; md_voice_info: voice i (0 <= i < md_tg_voices(nTG)); */ \
+	/* have their key down; md_tg_voice_info: voice i (1 to md_tg_voices(nTG)); */ \
 	/* 0 if there is no such voice */ \
-	X (unsigned, md_voice_count, (unsigned nTG, unsigned *pDown)) \
-	X (int, md_voice_info, (unsigned nTG, unsigned nVoice, md_voice *pInfo)) \
+	X (unsigned, md_tg_voice_count, (unsigned nTG, unsigned *pDown)) \
+	X (int, md_tg_voice_info, (unsigned nTG, unsigned nVoice, md_voice *pInfo)) \
 	/* The peak of a TG's last chunk (0..1 and more: before the mixer), a meter */ \
 	X (float, md_tg_peak, (unsigned nTG)) \
 	\
 	/* Hardware (synthapi.cpp). GPIO (support/gpio.h): read: an input with */ \
 	/* pull-up (an output reads back its level), -1: bad pin; write: makes */ \
-	/* it an output, -1: bad pin */ \
+	/* it an output, 1, or 0: bad pin */ \
 	X (int, md_gpio_read, (unsigned nPin)) \
 	X (int, md_gpio_write, (unsigned nPin, int bHigh)) \
 	/* The LED that the MIDI handler flashes (nPin 0: none) */ \
 	X (void, md_midi_led, (unsigned nPin, unsigned nFlashMs, int bActiveLow)) \
 	/* Lua caught an error: the fault LED (fault_led) is lit a while */ \
 	X (void, md_fault_led, (void)) \
-	/* Controls encoder slot nIndex (0-7) on these GPIO pins; nClock 0: */ \
+	/* Controls encoder slot nIndex (1-8) on these GPIO pins; nClock 0: */ \
 	/* none. nTransitions: 4 full step, 2 half, 1 quarter. Its detents are */ \
-	/* MD_UI_CONTROL events. 0 ok, -1 not possible. */ \
+	/* MD_UI_CONTROL events. 1, or 0 if it cannot be. */ \
 	X (int, md_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions)) \
 	/* Display (lua/display.lua): bytes for the display's character */ \
 	/* device, escape sequences included. Traced as "display". */ \
@@ -403,7 +406,11 @@ extern "C"
 	/* bit 0: started, 1: services started, 2: ready (it outlives a Lua restart) */ \
 	X (unsigned, md_net_state, (void)) \
 	X (uint32_t, md_net_ip, (void)) \
-	X (void, md_net_udpmidi, (void)) \
+	/* RTP-MIDI (AppleMIDI, UDP 5004-5005) under session name pName; MIDI */ \
+	/* over UDP received on nPort, sent to nSendIP at nPort (0xFFFFFFFF: */ \
+	/* broadcast, 0: not sent). 1 if it listens. */ \
+	X (int, md_net_rtpmidi, (const char *pName)) \
+	X (int, md_net_udpmidi, (unsigned nPort, uint32_t nSendIP)) \
 	X (int, md_net_ftp, (const char *pUser, const char *pPassword)) \
 	X (int, md_net_publish, (const char *pName, const char *pType, unsigned nPort, const char *pText)) \
 	X (void, md_net_unpublish, (const char *pName)) \
@@ -442,7 +449,7 @@ extern "C"
 	X (void, md_test_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData)) \
 	/* For the tests: one block (64 samples) of an operator's kernel (msfa: */ \
 	/* FmOpKernel), wave nWave (0: the sine) at nAmount and nWidth (the */ \
-	/* noise wave's), with table nSlot (-1: none), from nPhase by nFreq */ \
+	/* noise wave's), with table nSlot (0: none), from nPhase by nFreq */ \
 	/* (1 << 24 a cycle) at gain nGain (1 << 24: full), modulated by pIn */ \
 	/* (64 values; NULL: none), into pOut. The noise goes on from call to */ \
 	/* call (one state, seeded at boot). */ \

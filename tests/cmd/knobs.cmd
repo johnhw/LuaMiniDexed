@@ -10,27 +10,27 @@ midi bf 17 00
 wait 300
 lua show("goto")
 echo -- the move knob: one item on, Cutoff, shown at once
-encoder 0 cw
+encoder 1 cw
 lua show("move cw")
 echo -- the value knob: Cutoff down 3
-encoder 1 ccw 3
+encoder 2 ccw 3
 lua show("value ccw 3")
 echo -- the move knob: back two items
-encoder 0 ccw 2
+encoder 1 ccw 2
 lua show("move ccw 2")
 echo -- back to the list, then the move knob: the item before highlighted, not opened
 menu back
-encoder 0 ccw
+encoder 1 ccw
 lua show("list, move ccw")
 echo -- the value knob on Pitch Bend (a submenu): nothing
 lua menu.go("/TG1")
 lua for _ = 1, 9 do menu.event("up") end
 lua show("Pitch Bend highlighted")
-encoder 1 cw
+encoder 2 cw
 lua show("value cw")
 echo -- the value knob on Resonance highlighted: opened and changed
-encoder 0 ccw
-encoder 1 cw 2
+encoder 1 ccw
+encoder 2 cw 2
 lua show("value cw 2")
 echo -- goto with spaces (CC 24): /TG1/Note Limits
 midi bf 18 7f

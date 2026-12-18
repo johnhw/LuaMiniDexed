@@ -347,12 +347,12 @@ Both compute in logarithms (`sinLog`, then an exp table), as the TX81Z chip did.
 
   | Function | What it does |
   |---|---|
-  | `md_op_ext (tg, op, bytes)` | sets one operator's 9 extension bytes (§5); each is held to its range |
-  | `md_op_ext_get (tg, op, bytes)` | reads them |
+  | `md_tg_op_ext_set (tg, op, bytes)` | sets one operator's 9 extension bytes (§5); each is held to its range |
+  | `md_tg_op_ext_get (tg, op, bytes)` | reads them |
   | `md_op_ext_max (field)` | a byte's largest value (0 past them), for Lua's schema to check against |
-  | `md_op_amount_offset (tg, op, x)` | the modulation offset of §2.2 (−99 to 99) |
-  | `md_wave_table (slot, amps, phases, n, size)` | builds table `slot` from n harmonics; on the main core |
-  | `md_wave_table_free (slot)` | lets a slot go (§4.4) |
+  | `md_tg_op_amount_offset (tg, op, x)` | the modulation offset of §2.2 (−99 to 99) |
+  | `md_wave_table (slot, amps, phases, n)` | builds table `slot` (from 1) from n harmonics; on the main core |
+  | `md_tg_op_table_set (tg, op, slot)`, `md_tg_op_table_get (tg, op)` | the table an operator plays (0: none, the sine) |
 
 - **A DX7 voice loaded into a TG resets its whole extension:** W1, the DX7
   frequency, no EG shift and a zero offset. That's `CMiniDexed::LoadVoice`,

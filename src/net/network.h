@@ -53,7 +53,9 @@ public:
 		return (m_pNet ? 1 : 0) | (m_bNetworkInit ? 2 : 0) | (m_bNetworkReady ? 4 : 0);
 	}
 	u32 IPAddress (void);
-	void StartUDPMIDI (void);
+	// RTP-MIDI and UDP MIDI (CUDPMIDIDevice::StartRTP, StartUDP)
+	bool StartRTPMIDI (const char *pName);
+	bool StartUDPMIDI (unsigned nPort, u32 nSendIP);
 	bool StartFTP (const char *pUser, const char *pPassword);
 	bool Publish (const char *pName, const char *pType, unsigned nPort,
 		      const char *pText);	// TXT records separated by '\n'
@@ -79,6 +81,7 @@ private:
 	CFTPDaemon *m_pFTPDaemon;
 	CTelnetConsole *m_pTelnet;
 	CmDNSPublisher *m_pmDNSPublisher;
+	CString m_Hostname;		// (network.hostname, from Start)
 	CString m_FTPUser;		// CFTPDaemon keeps the pointers
 	CString m_FTPPassword;
 	int m_nTestLink;		// Running() forced by a test, -1 if not

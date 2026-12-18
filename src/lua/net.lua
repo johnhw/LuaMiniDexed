@@ -13,6 +13,7 @@ local native = require "native"
 local bit = require "bit"
 local display = require "display"
 local config = require "config"
+local fault = require "fault"
 local log = require("util").logger("net")
 
 local M = {}
@@ -33,9 +34,19 @@ end
 --   mdns      { type, port or port_setting, text }: published while the
 --             network is up (network.mdns), under the hostname
 M.Services = {
-  -- UDP MIDI and RTP-MIDI (C++ reads network.udp_midi and rtp_midi)
-  { name = "MIDI", start = function() native.md_net_udpmidi() end },
-  { name = "RTP-MIDI", setting = "rtp_midi", mdns = { type = "_apple-midi._udp", port = 5004 } },
+  { name = "RTP-MIDI", setting = "rtp_midi",
+    start = function(n)
+    if native.md_net_rtpmidi(n.hostname) == 0 then return nil, "UDP ports 5004-5005 not free" end
+    end,
+    mdns = { type = "_apple-midi._udp", port = 5004 } },
+  { name = "UDP MIDI", setting = "udp_midi",
+    start = function(n)
+    -- sent to network.udp_midi_address: none set, broadcast; 0.0.0.0, not sent
+    local to = n.udp_midi_address and ip_u32(n.udp_midi_address) or 0xFFFFFFFF
+    if native.md_net_udpmidi(n.udp_midi_port, to) == 0 then
+      return nil, ("UDP port %d not free (network.udp_midi_port)"):format(n.udp_midi_port)
+    end
+    end },
   { name = "FTP", setting = "ftp",
     start = function(n)
     if n.ftp_password == config.default("network.ftp_password") then
@@ -93,9 +104,9 @@ local function start_services()
     if not on(s) then
       log("%s off (network.%s = false)", s.name, s.setting)
     elseif s.start then
-      local ok, r, why = pcall(s.start, cfg.network)
-      if not ok or (r == nil and why) then
-        log.error("%s not started: %s", s.name, tostring(ok and why or r))
+      local ok, r, why = fault.call("net " .. s.name, s.start, cfg.network)
+      if ok and r == nil and why then
+        fault.warn("net", ("%s not started: %s"):format(s.name, tostring(why)))
       end
     end
   end

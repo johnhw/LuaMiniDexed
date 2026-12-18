@@ -384,6 +384,10 @@ static unsigned s_nUnreadPos = 0;
 // The text goes before what is still unread (an earlier reset's)
 void md_con_unread (const char *pText, unsigned nLength)
 {
+	if (pText == 0)
+	{
+		return;
+	}
 	static char Rest[sizeof s_Unread];
 	unsigned nRest = s_nUnread - s_nUnreadPos;
 	memcpy (Rest, s_Unread + s_nUnreadPos, nRest);
@@ -633,6 +637,10 @@ static void CopyFileInfo (const FILINFO *pFileInfo, md_fileinfo *pInfo)
 // Returns a handle >= 0, or -1 if the directory cannot be opened
 int md_fs_dir_open (const char *pPath)
 {
+	if (pPath == 0)
+	{
+		return -1;
+	}
 	for (unsigned i = 0; i < MaxOpenDirs; i++)
 	{
 		if (!s_bDirOpen[i])
@@ -707,14 +715,20 @@ int md_fs_stat (const char *pPath, md_fileinfo *pInfo)
 }
 
 // These return 0 on success, or the FatFs error code
+// 1, or FatFs's error negated
+static int FSResult (FRESULT Result)
+{
+	return Result == FR_OK ? 1 : -(int) Result;
+}
+
 int md_fs_mkdir (const char *pPath)
 {
-	return f_mkdir (pPath);
+	return pPath != 0 ? FSResult (f_mkdir (pPath)) : -FR_INVALID_NAME;
 }
 
 int md_fs_unlink (const char *pPath)
 {
-	return f_unlink (pPath);
+	return pPath != 0 ? FSResult (f_unlink (pPath)) : -FR_INVALID_NAME;
 }
 
 // The files others wrote or deleted, for Lua (lua/live.lua): a queue the

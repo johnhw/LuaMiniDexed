@@ -37,7 +37,6 @@ local menu = require "menu"
 local actions = require "actions"
 local synth = require "synth"
 local voices = require "voices"
-local N = require "native"
 
 local VoiceSize, ExtSize = voices.VoiceSize, voices.ExtSize
 local OpSize, OpsOn = voices.OpSize, voices.OpsOn
@@ -84,7 +83,7 @@ local function tg_ok() return cfg.tg <= synth.tg_count() end
 
 -- The TG's voice now, as a snapshot
 local function snapshot(tg)
-  N.md_tg_voice(tg, tg_buf)
+  synth.voice_bytes(tg, tg_buf)
   tg_buf[OpsOn] = synth.get(tg, "ops_on") or 63
   local ext = synth.voice_ext(tg)
   return { v = ffi.string(tg_buf, VoiceSize), ext = ffi.string(ext, 6 * ExtSize) }
@@ -155,13 +154,13 @@ local function apply()
   if not A or not tg_ok() then return end
   local tg = cfg.tg
   render()
-  N.md_tg_voice(tg, tg_buf)
+  synth.voice_bytes(tg, tg_buf)
   local i = 0
   while i < OpsOn do                    -- (the runs of bytes that differ)
     if out[i] ~= tg_buf[i] then
       local j = i
       while j + 1 < OpsOn and out[j + 1] ~= tg_buf[j + 1] do j = j + 1 end
-      N.md_voice_write(tg, i, out + i, j - i + 1)
+      synth.voice_write(tg, i, out + i, j - i + 1)
       i = j + 1
     else
       i = i + 1

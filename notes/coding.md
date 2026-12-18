@@ -55,24 +55,30 @@ repeated here.
   `synth.set_master_volume(v)`). `get(tg, path)` / `set(tg, path, v)` where the
   thing is chosen by a path or name.
 - `local native = require "native"` (not `N`). On a hot path, cache the
-  functions it uses as locals: `local md_keydown = native.md_keydown`.
+  functions it uses as locals: `local md_tg_keydown = native.md_tg_keydown`.
 - No globals. A function that must come before its use is a forward-declared
   local.
 
 ### Errors and results
 
-- A public function returns its value, or `true`; or **`nil, why`**. `why` is
-  a sentence for a person: `"TG17: not a TG"`, `"bank 3: no such bank"`. Never a
-  bare `false` or `nil` with no reason.
+- A public function that does something returns its value, or `true`; or
+  **`nil, why`**. `why` is a sentence for a person: `"TG17: not a TG"`,
+  `"bank 3: no such bank"`. Never a bare `false` or `nil` with no reason.
+- A question is answered `true` or `false`: a predicate (`util.same`,
+  `sched:cancel`'s "was it waiting"), and a handler's "handled" (a MIDI or
+  OSC handler, `ui.midi_button`): `false` there is an answer, not a failure.
+- Work done later (a performance job) that fails says why where the user
+  sees it (`fault.warn`), since no caller is left to tell.
 - Clamp numbers that are out of range (and say so if it matters); refuse things
   of the wrong kind.
 - `error` and `assert` only for mistakes in calling code (a callback that is not
   a function), never for data from a file, a setting, MIDI or a script's values.
-- Code that runs on its own — a hook, a task, a tick part, a console command —
-  runs through `fault.call` (or the hook and scheduler runners, which do the
-  same and also check for slowness). Plain `pcall` only where the failure is
-  expected and handled on the spot (parsing a user's file), or to restore state
-  and re-raise.
+- Code that runs on its own — a hook, a task, a tick part, a console command,
+  a watcher, a module's release — runs through `fault.call` (or the hook and
+  scheduler runners, which do the same and also check for slowness). Plain
+  `pcall` only where the failure is expected and handled on the spot (parsing
+  a user's file, Lua typed at the console, a module name from the settings),
+  or to restore state and re-raise. Never a `pcall` whose error goes nowhere.
 - Something a script registers that fails is removed, and its script told
   (`hooks.failed`), whatever kind of thing it is.
 
@@ -173,21 +179,29 @@ change to one follows the code around it.
 
 ### The natives (`lua_support/`)
 
-- `md_<area>_<verb>`; anything taking a TG is `md_tg_...` (older names stay
-  until they are touched).
-- Lua's numbers count from 1: a native that takes a TG, operator, slot or route
-  converts at its top and checks the range in one place (`ValidTG`).
+- `md_<area>_<what>`; anything taking a TG is `md_tg_...`. A pair that reads
+  and writes the same thing is `..._get` and `..._set` (`md_tg_op_table_get`).
+- What a user counts, counts from 1, as Lua does: TGs, operators, voices,
+  curve and table slots, thru routes, encoder slots. A native converts at its
+  top and checks the range in one place (`ValidTG`); 0 is "none" where one is
+  needed (`md_tg_op_table_set (tg, op, 0)`: the sine). Ids Lua only gets from
+  an info native and hands back (effects, their parameters, buses, controls,
+  curve targets, devices) are C++'s own numbers.
 - **A native checks everything that comes from Lua**: ranges, and pointers for
   `NULL` (a Lua `nil` arrives as `NULL`; a data abort halts the Pi). Never an
   `assert` for that.
 - Success is `1`/`0`; counts and handles are `>= 0` with `-1` for none;
-  error codes are negative, from one documented list per area.
+  error codes are negative, from one documented list per area (I2C's,
+  FatFs's `FRESULT` negated for the files).
 
 ### Concurrency
 
 - Every member shared between contexts (an IRQ, a Circle task, the main loop,
   the audio cores) says in a comment which ones touch it and what guards it.
 - A spin lock is held for a copy, never for DSP or for clearing buffers.
+  Changes for the audio core go into a mailbox under the lock; the audio
+  core takes them at the start of a buffer and applies them itself
+  (`CEffects`). What the audio core owns, only it changes.
 - Status flags between cores go with `DataMemBarrier ()` on both sides.
 - No `new`, no logging and no `std::string` work in an IRQ or on the audio
   path; no variable-length arrays on the audio path (fixed `MaxChunkSize`

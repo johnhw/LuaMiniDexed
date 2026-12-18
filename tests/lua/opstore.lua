@@ -212,7 +212,7 @@ function M.run(log)
 
   -- Unison copies it with the voice (synth.voice_load with an extension)
   local voice = ffi.new("uint8_t[156]")
-  N.md_tg_voice(1, voice)
+  N.md_tg_voice_get(1, voice)
   synth.voice_load(2, voice, (synth.voice_ext(1)))
   check(ext_text(2) == ext_text(1), "a whole voice copied")
 

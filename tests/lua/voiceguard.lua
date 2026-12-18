@@ -52,9 +52,9 @@ function M.run(log)
   check(N.md_voices(0) == 64, "no cap")
   N.md_tg_control(1, 3, 0)              -- panic
   wait_ms(10)
-  for note = 60, 65 do N.md_keydown(1, note, 100) end
+  for note = 60, 65 do N.md_tg_keydown(1, note, 100) end
   wait_ms(20)
-  for note = 60, 62 do N.md_keyup(1, note) end  -- released, in their tails
+  for note = 60, 62 do N.md_tg_keyup(1, note) end  -- released, in their tails
   wait_ms(20)
   local p, n = playing()
   check(n == 6, "6 notes")
@@ -75,13 +75,13 @@ function M.run(log)
   for note = 63, 65 do if p[note] == "down" then held = held + 1 end end
   check(held == 2, "2 of the held notes kept")
 
-  N.md_keydown(1, 70, 100)
+  N.md_tg_keydown(1, 70, 100)
   wait_ms(20)
   p = playing()
   check(p[70] == "down", "a new note plays")
 
   check(N.md_voices(64) == 64 and N.md_tg_voices(1) == full, "no cap again")
-  N.md_keydown(1, 72, 100)
+  N.md_tg_keydown(1, 72, 100)
   wait_ms(20)
   p, n = playing()
   check(p[72] == "down" and n >= 3, "more voices again")
@@ -92,7 +92,7 @@ function M.run(log)
   synth.set(1, "polyphony", 3)
   check(N.md_tg_voices(1) == 3 and synth.get(1, "polyphony") == 3, "polyphony 3")
   wait_ms(10)
-  for note = 60, 65 do N.md_keydown(1, note, 100) end
+  for note = 60, 65 do N.md_tg_keydown(1, note, 100) end
   wait_ms(20)
   p, n = playing()
   local seen = {}

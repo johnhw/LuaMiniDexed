@@ -143,8 +143,8 @@ local function played(tg, op)
   local native, out = natives(), {}
   for t = 1, native.md_tg_count() do
     for o = 1, 6 do
-      local slot = native.md_op_table_get(t, o)
-      if slot >= 0 and not (t == tg and o == op) then out[slot] = true end
+      local slot = native.md_tg_op_table_get(t, o)
+      if slot > 0 and not (t == tg and o == op) then out[slot] = true end
     end
   end
   return out
@@ -188,15 +188,15 @@ function M.table_slot(w, p1, p2, tg, op)
   local n, err = harmonics(w, p1, p2)
   if not n then return nil, err end
   local native = natives()
-  local busy, own = played(tg, op), tg and native.md_op_table_get(tg, op) or -1
+  local busy, own = played(tg, op), tg and native.md_tg_op_table_get(tg, op) or 0
   local candidates = {}
-  for slot = 0, math.min(native.md_wave_table_slots(), M.MaxSlots or math.huge) - 1 do
+  for slot = 1, math.min(native.md_wave_table_slots(), M.MaxSlots or math.huge) do
     if not busy[slot] then candidates[#candidates + 1] = slot end
   end
   -- never used first, then the longest unused
   table.sort(candidates, function(a, b) return (stamps[a] or -1) < (stamps[b] or -1) end)
   for _, slot in ipairs(candidates) do
-    if slot == own then native.md_op_table(tg, op, -1) end   -- (its own, to be rewritten)
+    if slot == own then native.md_tg_op_table_set(tg, op, 0) end    -- (its own, to be rewritten)
     -- (refused, its table untouched: an operator plays the slot, that
     -- Lua did not know of)
     if native.md_wave_table(slot, amps_buf, phases_buf, n) ~= 0 then
@@ -214,11 +214,11 @@ function M.assign(tg, op, ext)
   local native = natives()
   local w = M.ById[ext[0]]
   if not (w and w.harmonics) then
-    native.md_op_table(tg, op, -1)
+    native.md_tg_op_table_set(tg, op, 0)
     return
   end
   local slot, err = M.table_slot(w, ext[1], ext[2], tg, op)
-  native.md_op_table(tg, op, slot or -1)
+  native.md_tg_op_table_set(tg, op, slot or 0)
   if not slot and not warned[err] then
     warned[err] = true
     log.warn("TG%d OP%d plays a sine: %s", tg, op, err)
@@ -232,7 +232,7 @@ local function reassign(ids)
   local ext = ffi.new("uint8_t[?]", require("voices").ExtSize)
   for t = 1, native.md_tg_count() do
     for o = 1, 6 do
-      native.md_op_ext_get(t, o, ext)
+      native.md_tg_op_ext_get(t, o, ext)
       if ids[ext[0]] then M.assign(t, o, ext) end
     end
   end

@@ -35,7 +35,7 @@ function M.install(H, E)
       S.set(t, "pan", 64)
     end
     u.applied = n
-    N.md_tg_voice(tg, unison_voice)
+    N.md_tg_voice_get(tg, unison_voice)
     S.voice_ext(tg, unison_ext)
     local st = S.tg_state(tg)
     for i = 0, n - 1 do

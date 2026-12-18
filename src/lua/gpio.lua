@@ -35,7 +35,7 @@ local function is_high(level)
 end
 
 function M.write(pin, level)
-  if type(pin) ~= "number" or native.md_gpio_write(pin, is_high(level) and 1 or 0) ~= 0 then
+  if type(pin) ~= "number" or native.md_gpio_write(pin, is_high(level) and 1 or 0) == 0 then
     return no_pin(pin)
   end
   return true

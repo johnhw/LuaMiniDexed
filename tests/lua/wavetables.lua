@@ -65,7 +65,7 @@ function M.run(log)
   local saved = {}
   for t = 1, tgs do
     saved[t] = ffi.new("uint8_t[156]")
-    N.md_tg_voice(t, saved[t])
+    N.md_tg_voice_get(t, saved[t])
   end
   local function restore()
     for t = 1, tgs do synth.voice_load(t, saved[t]) end
@@ -105,7 +105,7 @@ function M.run(log)
     { "phases", { 1, 0, 0.6, 0, 0.3 }, { 0, 0, 1, 0, 2 } },
     { "16 equal", { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, nil, 2e-3 },
   }
-  local free = slots - 1                -- (a slot nothing plays: restore() let them go)
+  local free = slots                    -- (a slot nothing plays: restore() let them go)
   for _, T in ipairs(Tables) do
     local amps, phases, tol = T[2], T[3], T[4] or 1e-4
     for k = 1, #amps do amps_c[k - 1], phases_c[k - 1] = amps[k], phases and phases[k] or 0 end
@@ -149,23 +149,23 @@ function M.run(log)
     end
     check(worst < 5 * tol, T[1] .. ": with feedback")
   end
-  kernel(16, 0, 0, -1, input, 0, One / Block, One, out)
+  kernel(16, 0, 0, 0, input, 0, One / Block, One, out)
   local sine = ffi.new("int32_t[?]", Block)
-  kernel(0, 0, 0, -1, input, 0, One / Block, One, sine)
+  kernel(0, 0, 0, 0, input, 0, One / Block, One, sine)
   check(ffi.string(out, 4 * Block) == ffi.string(sine, 4 * Block), "a table wave without a table: the sine")
-  check(N.md_wave_table(-1, amps_c, nil, 1) == 0 and N.md_wave_table(N.md_wave_table_slots(), amps_c, nil, 1) == 0
-        and N.md_wave_table(0, amps_c, nil, 0) == 0, "md_wave_table: no such slot, no harmonics: refused")
+  check(N.md_wave_table(0, amps_c, nil, 1) == 0 and N.md_wave_table(N.md_wave_table_slots() + 1, amps_c, nil, 1) == 0
+        and N.md_wave_table(1, amps_c, nil, 0) == 0, "md_wave_table: no such slot, no harmonics: refused")
 
   -- the cache
-  local function table_of(t, op) return N.md_op_table_get(t, op) end
-  check(synth.set_wave(1, 1, "all", { slope = 60, count = 8 }) and table_of(1, 1) >= 0, "a table wave: a slot")
+  local function table_of(t, op) return N.md_tg_op_table_get(t, op) end
+  check(synth.set_wave(1, 1, "all", { slope = 60, count = 8 }) and table_of(1, 1) > 0, "a table wave: a slot")
   synth.set_wave(1, 2, "all", { slope = 60, count = 8 })
   check(table_of(1, 2) == table_of(1, 1), "the same wave and parameters: the same slot")
   synth.set_wave(1, 3, "all", { slope = 61, count = 8 })
-  check(table_of(1, 3) >= 0 and table_of(1, 3) ~= table_of(1, 1), "other parameters: another slot")
+  check(table_of(1, 3) > 0 and table_of(1, 3) ~= table_of(1, 1), "other parameters: another slot")
   check(N.md_wave_table(table_of(1, 1), amps_c, nil, 1) == 0, "a slot an operator plays: never rebuilt")
   synth.set_wave(1, 3, "W5")
-  check(table_of(1, 3) == -1, "a wave that is not a table: no slot")
+  check(table_of(1, 3) == 0, "a wave that is not a table: no slot")
   local name, params = synth.wave(1, 1)
   check(name == "all" and params.slope == 60 and params.count == 8, "synth.wave: the wave and its parameters")
   synth.set_wave(1, 4, "res", { centre = 40, width = 0 })
@@ -174,7 +174,7 @@ function M.run(log)
   check(synth.set_wave(1, 4, "nothing") == nil, "synth.set_wave: an unknown wave refused")
   synth.voice_load(1, saved[1])
   local none = true
-  for op = 1, 6 do if table_of(1, op) ~= -1 then none = false end end
+  for op = 1, 6 do if table_of(1, op) ~= 0 then none = false end end
   check(none, "a voice load: no tables")
 
   -- every slot played: one more plays a sine; then the slot unused
@@ -195,7 +195,7 @@ function M.run(log)
       for op = 1, 6 do
         if n <= slots then
           local s = table_of(t, op)
-          if s >= 0 then played[s] = true end
+          if s > 0 then played[s] = true end
           last = s
           n = n + 1
         end
@@ -203,7 +203,7 @@ function M.run(log)
     end
     local count = 0
     for _ in pairs(played) do count = count + 1 end
-    check(count == slots and last == -1, "every slot played: the next operator plays a sine")
+    check(count == slots and last == 0, "every slot played: the next operator plays a sine")
     -- let two go (TG 1's OP1 first, then OP2): a new table takes OP1's
     local s1, s2 = table_of(1, 1), table_of(1, 2)
     synth.set_wave(1, 1, "W1")
@@ -228,7 +228,7 @@ function M.run(log)
   end, { { name = "count", slot = 2, min = 1, max = 16, default = 8 } }, "Saw")
   hooks.owner = nil
   check(id == waves.FirstScript and waves.find("saw").label == "Saw", "waves.define: the first script id")
-  check(synth.set_wave(1, 1, "saw") and table_of(1, 1) >= 0, "a script's wave: a table")
+  check(synth.set_wave(1, 1, "saw") and table_of(1, 1) > 0, "a script's wave: a table")
   local s = table_of(1, 1)
   kernel(16, 0, 0, s, nil, 0, One / Block, One, out)
   local saw = {}
@@ -239,7 +239,7 @@ function M.run(log)
   local v = patch.get(1)
   check(v.ops[1].wave == "saw" and v.ops[1].count == 8, "a voice table names a script's wave")
   waves.define("saw", function() return { 1, 0, 1 } end, { { name = "count", slot = 2, max = 16 } })
-  check(waves.find("saw").id == id and table_of(1, 1) >= 0, "defined again: the same id, a table")
+  check(waves.find("saw").id == id and table_of(1, 1) > 0, "defined again: the same id, a table")
   kernel(16, 0, 0, table_of(1, 1), nil, 0, One / Block, One, out)
   p, worst = peak { 1, 0, 1 }, 0
   for i = 0, Block - 1 do worst = math.max(worst, math.abs(out[i] / One - sum({ 1, 0, 1 }, nil, i / Block) / p)) end
@@ -250,12 +250,12 @@ function M.run(log)
   local cached = {}
   for slot, k in pairs(waves.table_keys()) do cached[slot] = k end
   synth.set_wave(1, 5, "bad")
-  check(table_of(1, 5) == -1, "a silent wave: a sine")
+  check(table_of(1, 5) == 0, "a silent wave: a sine")
   local kept = true
   for slot, k in pairs(cached) do if waves.table_keys()[slot] ~= k then kept = false end end
   check(kept, "a silent wave: no cached table let go")
   hooks.release("test.wavetables")
-  check(waves.find("saw") == nil and table_of(1, 1) == -1, "released with its script: gone, a sine")
+  check(waves.find("saw") == nil and table_of(1, 1) == 0, "released with its script: gone, a sine")
   waves.release(nil)
   check(waves.find("bad") ~= nil, "a wave with no script stays")
   waves.ByName.bad.owner = "test.wavetables"
@@ -280,14 +280,14 @@ function M.run(log)
   for _, w in ipairs { "all", "odds", "evens", "res" } do
     for op = 1, 6 do synth.set_wave(1, op, w) end
     N.md_tg_control(1, 3, 0)    -- panic
-    N.md_keydown(1, 60, 100)
+    N.md_tg_keydown(1, 60, 100)
     wait_ms(30)
     local sounding = false
     for i = 1, N.md_tg_voices(1) do
       local vi = synth.voice_info(1, i)
       if vi and vi.note == 60 and vi.sounding then sounding = true end
     end
-    N.md_keyup(1, 60)
+    N.md_tg_keyup(1, 60)
     N.md_tg_control(1, 3, 0)
     check(sounding, w .. ": a note plays")
   end

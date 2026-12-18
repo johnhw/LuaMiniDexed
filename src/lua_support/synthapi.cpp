@@ -88,6 +88,7 @@ static inline bool AnyTG (unsigned nTG)
 int md_midi_inject (const char *pDevice, const uint8_t *pMessage,
 		    unsigned nLength, unsigned nCable)
 {
+	if (pDevice == 0 || pMessage == 0) return 0;
 	return CMIDIDevice::InjectMessage (pDevice, pMessage, nLength, nCable) ? 1 : 0;
 }
 
@@ -96,6 +97,7 @@ int md_midi_inject (const char *pDevice, const uint8_t *pMessage,
 // has no raw input.
 int md_midi_inject_raw (const char *pDevice, const uint8_t *pData, unsigned nLength)
 {
+	if (pDevice == 0 || pData == 0) return 0;
 	return CMIDIDevice::InjectRaw (pDevice, pData, nLength) ? 1 : 0;
 }
 
@@ -105,13 +107,14 @@ int md_midi_inject_raw (const char *pDevice, const uint8_t *pData, unsigned nLen
 int md_midi_inject_packet (const char *pDevice, const uint8_t *pData, unsigned nLength,
 			   unsigned nCable)
 {
+	if (pDevice == 0 || pData == 0) return 0;
 	return CMIDIDevice::InjectPacket (pDevice, pData, nLength, nCable) ? 1 : 0;
 }
 
-// MIDI thru route nRoute (0..), from one device to another
+// MIDI thru route nRoute (from 1), from one device to another
 void md_midi_thru (unsigned nRoute, const char *pFrom, const char *pTo, unsigned nIgnore)
 {
-	CMIDIDevice::SetThru (nRoute, pFrom, pTo, nIgnore);
+	CMIDIDevice::SetThru (nRoute - 1, pFrom, pTo, nIgnore);	// (0 becomes no route)
 }
 
 void md_midi_panic (const uint8_t *pMessage, unsigned nLength)
@@ -124,7 +127,7 @@ void md_midi_ignore_all_notes_off (int bIgnore)
 	if (s_pSynth != 0) s_pSynth->SetIgnoreAllNotesOff (bIgnore != 0);
 }
 
-void md_reset_controllers (unsigned nTG)
+void md_tg_reset_controllers (unsigned nTG)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pEngine->ResetControllers (nTG);
@@ -133,13 +136,14 @@ void md_reset_controllers (unsigned nTG)
 int md_midi_send (const char *pDevice, const uint8_t *pMessage,
 		  unsigned nLength, unsigned nCable)
 {
+	if (pDevice == 0 || pMessage == 0) return 0;
 	return CMIDIDevice::SendTo (pDevice, pMessage, nLength, nCable) ? 1 : 0;
 }
 
 // Notes are played with IRQs off: Lua calls these from the main loop, and
 // a panic (CMIDIDevice::HandlePanic, from a MIDI IRQ) may silence the same
 // TG meanwhile.
-void md_keydown (unsigned nTG, int nNote, unsigned nVelocity)
+void md_tg_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (!ValidTG (nTG)) return;
@@ -148,7 +152,7 @@ void md_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 	LeaveCritical ();
 }
 
-void md_keyup (unsigned nTG, int nNote)
+void md_tg_keyup (unsigned nTG, int nNote)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (!ValidTG (nTG)) return;
@@ -185,7 +189,7 @@ void md_tg_control (unsigned nTG, unsigned nControl, unsigned nValue)
 	if (ValidTG (nTG)) s_pEngine->SetTGControl (nTG, nControl, nValue);
 }
 
-void md_keydown_at (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)
+void md_tg_keydown_at (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (!ValidTG (nTG)) return;
@@ -194,7 +198,7 @@ void md_keydown_at (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelay
 	LeaveCritical ();
 }
 
-void md_keyup_at (unsigned nTG, int nNote, unsigned nDelayUs)
+void md_tg_keyup_at (unsigned nTG, int nNote, unsigned nDelayUs)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (!ValidTG (nTG)) return;
@@ -209,7 +213,7 @@ void md_tg_control_at (unsigned nTG, unsigned nControl, unsigned nValue, unsigne
 	if (ValidTG (nTG)) s_pEngine->SetTGControl (nTG, nControl, nValue, nDelayUs);
 }
 
-void md_note_gain (unsigned nTG, int nNote, float fGain)
+void md_tg_note_gain (unsigned nTG, int nNote, float fGain)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pEngine->SetNoteGain ((int16_t) nNote, nTG, fGain);
@@ -221,7 +225,7 @@ void md_tg_response (unsigned nTG, unsigned nSource, const uint8_t *pTable)
 	if (ValidTG (nTG)) s_pEngine->SetResponse (nTG, nSource, pTable);
 }
 
-void md_note_pitch (unsigned nTG, int nNote, float fSemitones)
+void md_tg_note_pitch (unsigned nTG, int nNote, float fSemitones)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pEngine->SetNotePitch ((int16_t) nNote, nTG, fSemitones);
@@ -330,7 +334,7 @@ int md_tg_param_info (unsigned nParam, md_param_info *pInfo)
 	return 1;
 }
 
-void md_midi_channel (unsigned nTG, int nValue)
+void md_tg_midi_channel (unsigned nTG, int nValue)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (   s_pSynth != 0 && nTG < CConfig::AllToneGenerators
@@ -340,20 +344,21 @@ void md_midi_channel (unsigned nTG, int nValue)
 	}
 }
 
-void md_op_mask (unsigned nTG, unsigned nMask)
+void md_tg_op_mask (unsigned nTG, unsigned nMask)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG)) s_pEngine->SetOPMask ((uint8_t) nMask, nTG);
 }
 
+// nIndex: the slot, from 1 (0 becomes no slot)
 int md_control_encoder (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions)
 {
-	return CControlEncoder::Set (nIndex, nClock, nData, nTransitions) ? 0 : -1;
+	return CControlEncoder::Set (nIndex - 1, nClock, nData, nTransitions) ? 1 : 0;
 }
 
 void md_test_control_encoder (unsigned nIndex, unsigned nClock, unsigned nData)
 {
-	CControlEncoder::Feed (nIndex, nClock, nData);
+	CControlEncoder::Feed (nIndex - 1, nClock, nData);
 }
 
 // The test kernels' noise state (one, as one note's operator)
@@ -374,7 +379,8 @@ static uint8_t Byte (unsigned n) { return (uint8_t) (n < 256 ? n : 255); }
 void md_test_op_kernel (unsigned nWave, unsigned nAmount, unsigned nWidth, int nSlot, const int32_t *pIn,
 			int nPhase, int nFreq, int nGain, int32_t *pOut)
 {
-	FmOpKernel::compute_wave (Byte (nWave), Byte (nAmount), FmOpKernel::table (nSlot), pOut, pIn,
+	if (pOut == 0) return;
+	FmOpKernel::compute_wave (Byte (nWave), Byte (nAmount), FmOpKernel::table (nSlot - 1), pOut, pIn,
 				  nPhase, nFreq, nGain, nGain, false, TestNoise (), Byte (nWidth));
 }
 
@@ -383,7 +389,8 @@ void md_test_op_kernel (unsigned nWave, unsigned nAmount, unsigned nWidth, int n
 void md_test_op_kernel_fb (unsigned nWave, unsigned nAmount, unsigned nWidth, int nSlot, int nShift,
 			   int32_t *pFb, int32_t *pOut)
 {
-	FmOpKernel::compute_fb_wave (Byte (nWave), Byte (nAmount), FmOpKernel::table (nSlot),
+	if (pFb == 0 || pOut == 0) return;
+	FmOpKernel::compute_fb_wave (Byte (nWave), Byte (nAmount), FmOpKernel::table (nSlot - 1),
 				     pOut, 0, (1 << 24) / 64,
 				     1 << 24, 1 << 24, pFb, nShift, false, TestNoise (), Byte (nWidth));
 }
@@ -396,7 +403,7 @@ int md_mute (int nOn)
 	return bWas ? 1 : 0;
 }
 
-void md_tuning (unsigned nTG, const double *pHz)
+void md_tg_tuning (unsigned nTG, const double *pHz)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators) s_pEngine->SetTuning (nTG, pHz);
@@ -407,25 +414,25 @@ void md_tune_offset (float fCents)
 	if (s_pSynth != 0) s_pEngine->SetTuneOffset (fCents);
 }
 
-int md_note_logfreq (unsigned nTG, unsigned nNote)
+int md_tg_note_logfreq (unsigned nTG, unsigned nNote)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	return s_pSynth != 0 ? s_pEngine->GetNoteLogFreq (nTG, nNote) : 0;
 }
 
-void md_tg_voice (unsigned nTG, uint8_t *pVoice)
+void md_tg_voice_get (unsigned nTG, uint8_t *pVoice)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG) && pVoice != 0) s_pEngine->GetVoice (nTG, pVoice);
 }
 
-void md_voice_load (unsigned nTG, const uint8_t *pVoice)
+void md_tg_voice_load (unsigned nTG, const uint8_t *pVoice)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG) && pVoice != 0) s_pEngine->LoadVoice (pVoice, nTG);
 }
 
-void md_voice_write (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsigned nSize)
+void md_tg_voice_write (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsigned nSize)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (ValidTG (nTG) && pData != 0) s_pEngine->WriteVoice (nOffset, pData, nSize, nTG);
@@ -437,13 +444,13 @@ unsigned md_voice_byte_max (unsigned nOffset)
 }
 
 // nOp counts from 1 as the TGs do (OP1..OP6)
-void md_op_ext (unsigned nTG, unsigned nOp, const uint8_t *pExt)
+void md_tg_op_ext_set (unsigned nTG, unsigned nOp, const uint8_t *pExt)
 {
 	nTG--;
 	if (ValidTG (nTG) && pExt != 0) s_pEngine->SetOpExt (nTG, nOp - 1, pExt);
 }
 
-void md_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt)
+void md_tg_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt)
 {
 	nTG--;
 	if (pExt == 0) return;
@@ -461,9 +468,14 @@ double md_tx81z_freq (const uint8_t *pExt)
 	return pExt != 0 ? tx81z_freq_value (pExt) : 0.0;
 }
 
+// Table slots count from 1, as Lua counts; 0 is none (the engine's -1)
 int md_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)
 {
-	return s_pSynth != 0 && s_pEngine->BuildWaveTable (nSlot, pAmps, pPhases, nCount) ? 1 : 0;
+	if (s_pSynth == 0 || pAmps == 0 || nSlot < 1 || nSlot > (int) FmOpKernel::TableSlots)
+	{
+		return 0;
+	}
+	return s_pEngine->BuildWaveTable (nSlot - 1, pAmps, pPhases, nCount) ? 1 : 0;
 }
 
 unsigned md_wave_table_slots (void)
@@ -471,19 +483,19 @@ unsigned md_wave_table_slots (void)
 	return FmOpKernel::TableSlots;
 }
 
-void md_op_table (unsigned nTG, unsigned nOp, int nSlot)
+void md_tg_op_table_set (unsigned nTG, unsigned nOp, int nSlot)
 {
 	nTG--;
-	if (ValidTG (nTG)) s_pEngine->SetOpTable (nTG, nOp - 1, nSlot);
+	if (ValidTG (nTG)) s_pEngine->SetOpTable (nTG, nOp - 1, nSlot > 0 ? nSlot - 1 : -1);
 }
 
-int md_op_table_get (unsigned nTG, unsigned nOp)
+int md_tg_op_table_get (unsigned nTG, unsigned nOp)
 {
 	nTG--;
-	return ValidTG (nTG) ? s_pEngine->GetOpTable (nTG, nOp - 1) : -1;
+	return ValidTG (nTG) ? s_pEngine->GetOpTable (nTG, nOp - 1) + 1 : 0;
 }
 
-void md_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)
+void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)
 {
 	nTG--;
 	if (ValidTG (nTG)) s_pEngine->SetOpAmountOffset (nTG, nOp - 1, nOffset);
@@ -499,7 +511,7 @@ int md_gpio_read (unsigned nPin)
 
 int md_gpio_write (unsigned nPin, int bHigh)
 {
-	return CGPIO::Write (nPin, !!bHigh) ? 0 : -1;
+	return CGPIO::Write (nPin, !!bHigh) ? 1 : 0;
 }
 
 void md_fault_led (void)
@@ -666,17 +678,38 @@ int md_safe_mode (void)
 	return CLuaEngine::Get ()->IsSafe () ? 1 : 0;
 }
 
-int md_curve_start (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nInterp,
+// Curves: slots count from 1, and TGs (0: none, a target that is not a
+// TG's). The engine has a target's argument as one number (CCurves::
+// TTarget): the TG from 0 in its low byte, a TG parameter above it; an
+// effect parameter's as Lua gives it.
+static bool CurveArg (unsigned nTG, unsigned nArg, unsigned *pArg)
+{
+	if (nTG == 0)
+	{
+		*pArg = nArg;
+		return true;
+	}
+	if (nTG > CConfig::AllToneGenerators || nArg > 0xFFFFFF)
+	{
+		return false;
+	}
+	*pArg = nArg << 8 | (nTG - 1);
+	return true;
+}
+
+int md_curve_start (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nArg, unsigned nInterp,
 		    int bLoop, unsigned nPoints, const float *pTimes, const float *pValues)
 {
-	return s_pSynth != 0 && s_pEngine->GetCurves ()->Start (nSlot, nTarget, nTG, nInterp,
-							       bLoop != 0, nPoints, pTimes, pValues);
+	unsigned nEngineArg;
+	return    s_pSynth != 0 && CurveArg (nTG, nArg, &nEngineArg)
+	       && s_pEngine->GetCurves ()->Start (nSlot - 1, nTarget, nEngineArg, nInterp,
+						  bLoop != 0, nPoints, pTimes, pValues);
 }
 
 int md_curve_stop (unsigned nSlot, int bRestore)
 {
 	unsigned nTarget, nTG;
-	if (s_pSynth == 0 || !s_pEngine->GetCurves ()->Stop (nSlot, &nTarget, &nTG))
+	if (s_pSynth == 0 || !s_pEngine->GetCurves ()->Stop (nSlot - 1, &nTarget, &nTG))
 	{
 		return 0;
 	}
@@ -690,7 +723,7 @@ int md_curve_stop (unsigned nSlot, int bRestore)
 
 int md_curve_state (unsigned nSlot, float *pValue, float *pTime)
 {
-	return s_pSynth != 0 ? s_pEngine->GetCurves ()->GetState (nSlot, pValue, pTime) : 0;
+	return s_pSynth != 0 ? s_pEngine->GetCurves ()->GetState (nSlot - 1, pValue, pTime) : 0;
 }
 
 unsigned md_curve_slots (void)
@@ -709,9 +742,11 @@ float md_curve_eval (unsigned nInterp, int bLoop, unsigned nPoints,
 	return CCurves::Evaluate (nInterp, bLoop != 0, nPoints, pTimes, pValues, fTime);
 }
 
-float md_curve_target (unsigned nTarget, unsigned nTG, int bApplied)
+float md_curve_target (unsigned nTarget, unsigned nTG, unsigned nArg, int bApplied)
 {
-	return s_pSynth != 0 ? s_pEngine->GetCurveTarget (nTarget, nTG, bApplied != 0) : NAN;
+	unsigned nEngineArg;
+	if (s_pSynth == 0 || !CurveArg (nTG, nArg, &nEngineArg)) return NAN;
+	return s_pEngine->GetCurveTarget (nTarget, nEngineArg, bApplied != 0);
 }
 
 int md_curve_target_info (unsigned nTarget, md_target_info *pInfo)
@@ -735,7 +770,7 @@ void CLuaAPI::SetUserInterface (CUserInterface *pUI)
 
 void md_lcd_write (const char *pData, size_t nLength)
 {
-	if (s_pUI != 0)
+	if (s_pUI != 0 && pData != 0)
 	{
 		s_pUI->LCDWrite (pData, nLength);
 	}
@@ -832,7 +867,7 @@ unsigned md_tg_voices (unsigned nTG)
 	return s_pSynth != 0 ? s_pEngine->GetVoices (nTG) : 0;
 }
 
-unsigned md_voice_count (unsigned nTG, unsigned *pDown)
+unsigned md_tg_voice_count (unsigned nTG, unsigned *pDown)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	unsigned nDown = 0;
@@ -841,14 +876,14 @@ unsigned md_voice_count (unsigned nTG, unsigned *pDown)
 	return nSounding;
 }
 
-int md_voice_info (unsigned nTG, unsigned nVoice, md_voice *pInfo)
+int md_tg_voice_info (unsigned nTG, unsigned nVoice, md_voice *pInfo)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	int nNote = -1;
 	bool bDown = false, bSustained = false, bSounding = false;
 	float fLevel = 0.0f, fGain = 1.0f, fPitch = 0.0f;
 	if (   s_pSynth == 0 || pInfo == 0
-	    || !s_pEngine->GetVoiceInfo (nTG, nVoice, nNote, bDown, bSustained, bSounding, fLevel,
+	    || !s_pEngine->GetVoiceInfo (nTG, nVoice - 1, nNote, bDown, bSustained, bSounding, fLevel,
 					fGain, fPitch))
 	{
 		return 0;
@@ -945,7 +980,7 @@ void md_test_engine (int nTG, char *pDump, unsigned nSize)
 
 // Performances in Lua (lua/performance.lua)
 
-void md_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
+void md_tg_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (AnyTG (nTG)) s_pEngine->SetNoteLimits (nLow, nHigh, nShift, nTG);
@@ -968,6 +1003,7 @@ int md_net_start (const char *pType, const char *pHostname, uint32_t nIP, uint32
 		  uint32_t nGateway, uint32_t nDNS, const char *pFirmwarePath,
 		  const char *pWPAConfig)
 {
+	if (pType == 0 || pHostname == 0 || pFirmwarePath == 0 || pWPAConfig == 0) return 0;
 	return s_pSynth != 0 && s_pSynth->GetNetwork ()->Start (pType, pHostname, nIP, nMask, nGateway, nDNS,
 						    pFirmwarePath, pWPAConfig) ? 1 : 0;
 }
@@ -987,24 +1023,32 @@ uint32_t md_net_ip (void)
 	return s_pSynth != 0 ? s_pSynth->GetNetwork ()->IPAddress () : 0;
 }
 
-void md_net_udpmidi (void)
+int md_net_rtpmidi (const char *pName)
 {
-	if (s_pSynth != 0) s_pSynth->GetNetwork ()->StartUDPMIDI ();
+	return s_pSynth != 0 && pName != 0 && s_pSynth->GetNetwork ()->StartRTPMIDI (pName) ? 1 : 0;
+}
+
+int md_net_udpmidi (unsigned nPort, uint32_t nSendIP)
+{
+	if (nPort == 0 || nPort > 65535) return 0;
+	return s_pSynth != 0 && s_pSynth->GetNetwork ()->StartUDPMIDI (nPort, nSendIP) ? 1 : 0;
 }
 
 int md_net_ftp (const char *pUser, const char *pPassword)
 {
+	if (pUser == 0 || pPassword == 0) return 0;
 	return s_pSynth != 0 && s_pSynth->GetNetwork ()->StartFTP (pUser, pPassword) ? 1 : 0;
 }
 
 int md_net_publish (const char *pName, const char *pType, unsigned nPort, const char *pText)
 {
+	if (pName == 0 || pType == 0) return 0;
 	return s_pSynth != 0 && s_pSynth->GetNetwork ()->Publish (pName, pType, nPort, pText) ? 1 : 0;
 }
 
 void md_net_unpublish (const char *pName)
 {
-	if (s_pSynth != 0) s_pSynth->GetNetwork ()->Unpublish (pName);
+	if (s_pSynth != 0 && pName != 0) s_pSynth->GetNetwork ()->Unpublish (pName);
 }
 
 void md_net_syslog (uint32_t nServer, unsigned nPort)
@@ -1127,7 +1171,8 @@ int md_net_start (const char *, const char *, uint32_t, uint32_t, uint32_t, uint
 int md_net_running (void)				{ return 0; }
 uint32_t md_net_ip (void)				{ return 0; }
 unsigned md_net_state (void)				{ return 0; }
-void md_net_udpmidi (void)				{ }
+int md_net_rtpmidi (const char *)			{ return 0; }
+int md_net_udpmidi (unsigned, uint32_t)			{ return 0; }
 int md_net_ftp (const char *, const char *)		{ return 0; }
 int md_net_publish (const char *, const char *, unsigned, const char *) { return 0; }
 void md_net_unpublish (const char *)			{ }

@@ -61,9 +61,9 @@ local S = require "synth"
 local voices = require "voices"
 local config = require "config"
 local util = require "util"
-local md_keydown, md_keyup, tg_channel = native.md_keydown, native.md_keyup, S.channel
+local md_tg_keydown, md_tg_keyup, tg_channel = native.md_tg_keydown, native.md_tg_keyup, S.channel
 local set_pitch_bend = S.setter("pitch_bend")
-local md_keydown_at, md_keyup_at = native.md_keydown_at, native.md_keyup_at
+local md_tg_keydown_at, md_tg_keyup_at = native.md_tg_keydown_at, native.md_tg_keyup_at
 local play_delay = 0    -- us: midi.play's delay, while it plays
 local velocity_curves = require("response").velocity    -- [tg]: 128 velocities, or nil
 local md_tg_count, md_clock_us = native.md_tg_count, native.md_clock_us
@@ -114,7 +114,7 @@ function M.set_thru(route, from, to)
   from, to = from or "", to or ""
   if from == "" or to == "" then from, to = "", "" end
   M.thru[route] = { from, to }
-  native.md_midi_thru(route - 1, from, to, M.thru_ignore)
+  native.md_midi_thru(route, from, to, M.thru_ignore)
 end
 
 -- Applies the MIDI settings of a configuration (config.lua) table
@@ -195,7 +195,7 @@ end
 
 -- Reset All Controllers (RP-015): the wheels, pedals and pressure to rest
 -- (CMiniDexed::ResetControllers, as CC 121 and System Reset do)
-function M.reset_controllers(tg) native.md_reset_controllers(tg) end
+function M.reset_controllers(tg) native.md_tg_reset_controllers(tg) end
 
 -- The channel mode messages (CCs 124-127), always. The panics (120, 121,
 -- 123) are C++'s (CMiniDexed::Panic): each device takes them as they
@@ -499,16 +499,16 @@ local function tg_message(tg, tgch, kind, ch, data, n)
     if n < 3 then return end
     local s = tgs[tg]
     if kind == NoteOff or d2 == 0 then  -- (every key up: the engine knows
-      if play_delay > 0 then md_keyup_at(tg, d1, play_delay)    -- if it is down)
-      else md_keyup(tg, d1) end
+      if play_delay > 0 then md_tg_keyup_at(tg, d1, play_delay)    -- if it is down)
+      else md_tg_keyup(tg, d1) end
     elseif d2 <= 127 then
       -- the note filter: every Nth note number only (synth.note_filter)
       if s.note_every > 1 and d1 % s.note_every ~= s.note_offset then return end
       if d2 < s.velocity_low or d2 > s.velocity_high then return end    -- (synth.velocity_range)
       local curve = velocity_curves[tg]
       if curve then d2 = curve[d2] end
-      if play_delay > 0 then md_keydown_at(tg, d1, d2, play_delay)
-      else md_keydown(tg, d1, d2) end
+      if play_delay > 0 then md_tg_keydown_at(tg, d1, d2, play_delay)
+      else md_tg_keydown(tg, d1, d2) end
     end
   elseif kind == ControlChange then
     if n < 3 then return end

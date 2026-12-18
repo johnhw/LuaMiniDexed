@@ -42,15 +42,15 @@ int r_init (unsigned nTGs, unsigned nNotes, unsigned nRate, unsigned nEngine);
 unsigned md_tg_count (void);
 unsigned md_voice_byte_max (unsigned nOffset);
 unsigned md_op_ext_max (unsigned nField);
-void md_voice_load (unsigned nTG, const uint8_t *pVoice);
-void md_op_ext (unsigned nTG, unsigned nOp, const uint8_t *pExt);
-void md_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt);
+void md_tg_voice_load (unsigned nTG, const uint8_t *pVoice);
+void md_tg_op_ext_set (unsigned nTG, unsigned nOp, const uint8_t *pExt);
+void md_tg_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt);
 double md_tx81z_freq (const uint8_t *pExt);
 int md_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount);
 unsigned md_wave_table_slots (void);
-void md_op_table (unsigned nTG, unsigned nOp, int nSlot);
-int md_op_table_get (unsigned nTG, unsigned nOp);
-void md_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset);
+void md_tg_op_table_set (unsigned nTG, unsigned nOp, int nSlot);
+int md_tg_op_table_get (unsigned nTG, unsigned nOp);
+void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset);
 int r_tg (unsigned nTG, const char *pName, float fValue);
 int r_control (unsigned nTG, const char *pName, unsigned nValue);
 int r_fx (const char *pEffect, const char *pParam, float fValue);
@@ -133,15 +133,15 @@ for t = 1, tgs do
     if s.bank ~= 1 then warn("TG%d: bank %d is not here: the built-in bank's voice", t, s.bank) end
     v = hex_voice(rom[s.voice] or rom[1])
   end
-  E.md_voice_load(t, v)
+  E.md_tg_voice_load(t, v)
   if s.ops and next(s.ops) then
     local ext, err = patch.ops_to_ext(s.ops)
     if not ext then
       warn("TG%d ops: %s", t, err)
     else
       for op = 1, 6 do
-        E.md_op_ext(t, op, ext + (op - 1) * ExtSize)
-        E.md_op_ext_get(t, op, ext_buf)
+        E.md_tg_op_ext_set(t, op, ext + (op - 1) * ExtSize)
+        E.md_tg_op_ext_get(t, op, ext_buf)
         waves.assign(t, op, ext_buf)
       end
     end
@@ -288,7 +288,7 @@ local function apply_routes(time)
     elseif Ranges[name] then
       E.r_tg(t, name, clamp(tg_set[t][name] + sum, Ranges[name]))
     elseif name:match("^op%d%.amount$") then
-      E.md_op_amount_offset(t, tonumber(name:match("%d")), math.floor(sum + 0.5))
+      E.md_tg_op_amount_offset(t, tonumber(name:match("%d")), math.floor(sum + 0.5))
       amount_moved[t] = true
     elseif not warned_target then
       warned_target = true

@@ -117,7 +117,7 @@ function M.run(log)
   local tables, longest = 0, 0
   for v = 1, 32 do
     S.set(1, "voice", v)
-    N.md_tg_voice(1, buf)
+    N.md_tg_voice_get(1, buf)
     buf[155] = 63
     local t1 = fault.clock()
     local text = patch.text(buf, nil, "\t\t\t")
@@ -132,7 +132,7 @@ function M.run(log)
   check("list: runs", actions.run({ "mute", "mute" }), true)
   check("list: each in turn", N.md_mute(-1), 0)
   local ok, missing = actions.run({ "mute", "no_such", "mute", "also_not" })
-  check("list: missing", tostring(ok) .. " " .. tostring(missing), "false no_such")
+  check("list: missing", tostring(ok) .. " " .. tostring(missing), "nil no action no_such")
   check("list: the rest ran", N.md_mute(-1), 0)
   check("list: empty", actions.run({}), true)
   N.md_mute(0)

@@ -516,8 +516,8 @@ local Spaces = {
       if not pressed(msg) then return end
       spec = segs[2] .. (segs[3] and (":" .. table.concat(segs, "/", 3)) or "")
     end
-    local ok, missing = actions.run(spec)
-    if not ok then complain("no action %s", tostring(missing)) end
+    local ok, why = actions.run(spec)
+    if not ok then complain("%s", why) end
   end,
   tempo = function(msg, segs)
     local what = segs[2]

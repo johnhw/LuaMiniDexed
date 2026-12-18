@@ -106,6 +106,15 @@
 -- load later).
 
 local util = require "util"
+-- Fault is required where used: the host tools load this module (through
+-- response.lua), and fault needs the natives.
+local fault
+
+-- fault.call, fault loaded on first use
+local function call(where, fn, ...)
+  fault = fault or require "fault"
+  return fault.call(where, fn, ...)
+end
 
 local M = {}
 
@@ -153,10 +162,7 @@ local log = util.logger("hooks")
 local function changed(point)
   local w = watchers[point]
   if not w then return end
-  for i = 1, #w do
-    local ok, err = pcall(w[i], point)
-    if not ok then log.error("watcher of %s failed: %s", point, tostring(err)) end
-  end
+  for i = 1, #w do call("hooks watcher of " .. point, w[i], point) end
 end
 
 -- A copy of point's list without the entries for which drop(e) is true
@@ -253,8 +259,7 @@ end
 function M.release(owner)
   M.remove_owner(owner)
   for _, r in ipairs(releases) do
-    local ok, err = pcall(r[2], owner)
-    if not ok then log.error("%s: releasing %s: %s", r[1], tostring(owner), tostring(err)) end
+    call(("%s: releasing %s"):format(r[1], tostring(owner)), r[2], owner)
   end
 end
 
@@ -277,7 +282,8 @@ M.failed = function() end
 
 local function failed(point, e, err)
   M.errors = M.errors + 1
-  require("fault").signal(point .. " handler", err)
+  fault = fault or require "fault"
+  fault.signal(point .. " handler", err)
   log.error("%s handler %s failed, removed: %s", point, describe(e), tostring(err))
   local list, removed = filtered(point, function(o) return o == e end)
   if removed then
@@ -286,8 +292,6 @@ local function failed(point, e, err)
   end
   if e.owner then M.failed(e.owner, err) end
 end
-
-local fault             -- (fault.lua, loaded on first use: it loads after this)
 
 function M.run(point, ...)
   local list = lists[point]

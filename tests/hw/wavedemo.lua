@@ -78,9 +78,9 @@ local function play(i, n)
     synth.voice_load(1, v, ext)
     print(("wavedemo: %d/%d %s"):format(i, #Waves, w[1]))
   end
-  N.md_keydown(1, Note, Velocity)
+  N.md_tg_keydown(1, Note, Velocity)
   sched.after(Hold, function()
-    N.md_keyup(1, Note)
+    N.md_tg_keyup(1, Note)
     sched.after(Gap, function()
       if n < Repeats then play(i, n + 1) else play(i % #Waves + 1, 1) end
     end)

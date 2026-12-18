@@ -69,7 +69,7 @@ function M.run(log)
   local Tolerance = 2e-4                -- the NEON kernel's polynomial sine (about 4e-5)
   for w = 0, 7 do
     local name = "W" .. (w + 1)
-    kernel(w, 0, 0, -1, nil, 0, One / Block, One, out)
+    kernel(w, 0, 0, 0, nil, 0, One / Block, One, out)
     check(error_of(w, false, 1) < Tolerance, name .. ": a cycle, as a carrier")
     local peak = 0
     for i = 0, Block - 1 do peak = math.max(peak, math.abs(out[i])) end
@@ -81,7 +81,7 @@ function M.run(log)
       end
       check(silent, name .. ": the second half silent")
     end
-    kernel(w, 0, 0, -1, input, 0, One / Block, One / 2, out)
+    kernel(w, 0, 0, 0, input, 0, One / Block, One / 2, out)
     check(error_of(w, true, 0.5) < Tolerance, name .. ": modulated, at half gain")
   end
 
@@ -99,7 +99,7 @@ function M.run(log)
       for i = 0, 8191 do peak = math.max(peak, math.abs(blend(w, x, i / 8192))) end
       local name = ("%s %d"):format(({ "even", "odd", "rich" })[w - 7], amount)
       for _, modulated in ipairs { false, true } do
-        kernel(w, amount, 0, -1, modulated and input or nil, 0, One / Block, One, out)
+        kernel(w, amount, 0, 0, modulated and input or nil, 0, One / Block, One, out)
         local worst = 0
         for i = 0, Block - 1 do
           local t = i / Block + (modulated and input[i] / One or 0)
@@ -113,9 +113,9 @@ function M.run(log)
   -- a blend or the noise at amount 0, and waves no one has: the sine, the
   -- same samples
   local sine = ffi.new("int32_t[?]", Block)
-  kernel(0, 0, 0, -1, input, 12345, One / Block, One, sine)
+  kernel(0, 0, 0, 0, input, 12345, One / Block, One, sine)
   for _, w in ipairs { { 8, 0 }, { 10, 0 }, { 11, 0 }, { 12, 50 }, { 16, 0 }, { 64, 0 }, { 127, 0 }, { 300, 0 } } do
-    kernel(w[1], w[2], 0, -1, input, 12345, One / Block, One, out)
+    kernel(w[1], w[2], 0, 0, input, 12345, One / Block, One, out)
     local same = true
     for i = 0, Block - 1 do
       if out[i] ~= sine[i] then same = false end
@@ -131,7 +131,7 @@ function M.run(log)
     local sum, peak, n, differs, re, im = 0, 0, 0, false, 0, 0
     local freq = One / 16               -- (a narrow band changes slowly: 400 blocks
     for b = 0, 399 do           -- are about 100 of its turns at width 0)
-      kernel(11, 99, width, -1, nil, 0, freq, One, out)
+      kernel(11, 99, width, 0, nil, 0, freq, One, out)
       for i = 0, Block - 1 do
         local y = out[i] / One
         sum, n, peak = sum + y * y, n + 1, math.max(peak, math.abs(y))
@@ -139,7 +139,7 @@ function M.run(log)
         re, im = re + y * y * math.cos(a), im + y * y * math.sin(a)
       end
       if b == 0 then
-        kernel(0, 0, 0, -1, nil, 0, freq, One, sine)
+        kernel(0, 0, 0, 0, nil, 0, freq, One, sine)
         for i = 0, Block - 1 do
           if out[i] ~= sine[i] then differs = true end
         end
@@ -162,20 +162,20 @@ function M.run(log)
 
   -- a voice with every operator on each wave plays
   local saved = ffi.new("uint8_t[156]")
-  N.md_tg_voice(1, saved)
+  N.md_tg_voice_get(1, saved)
   local ext = ffi.new("uint8_t[9]")
   for w = 0, 11 do
     ext[0], ext[1], ext[2] = w, w >= 8 and 70 or 0, w == 11 and 50 or 0
-    for op = 1, 6 do N.md_op_ext(1, op, ext) end
+    for op = 1, 6 do N.md_tg_op_ext_set(1, op, ext) end
     N.md_tg_control(1, 3, 0)    -- panic
-    N.md_keydown(1, 60, 100)
+    N.md_tg_keydown(1, 60, 100)
     wait_ms(30)
     local sounding = false
     for i = 1, N.md_tg_voices(1) do
       local v = synth.voice_info(1, i)
       if v and v.note == 60 and v.sounding then sounding = true end
     end
-    N.md_keyup(1, 60)
+    N.md_tg_keyup(1, 60)
     N.md_tg_control(1, 3, 0)
     check(sounding, ("every operator wave %d: a note plays"):format(w))
   end
@@ -186,24 +186,24 @@ function M.run(log)
   -- amount unchanged
   local curves = require "curves"
   ext[0], ext[1], ext[2] = 8, 40, 0
-  N.md_op_ext(1, 3, ext)
+  N.md_tg_op_ext_set(1, 3, ext)
   local id = curves.Targets["op3.amount"]
   check(id ~= nil and curves.TargetInfo[id].per_tg and curves.TargetInfo[id].min == -99
         and curves.TargetInfo[id].max == 99, "op3.amount: a curve target, -99 to 99")
   local slot = curves.claim("test")
   local times, values = ffi.new("float[1]", 0), ffi.new("float[1]", 30)
-  N.md_curve_start(slot - 1, id, 0, 0, 0, 1, times, values)
+  N.md_curve_start(slot, id, 1, 0, 0, 0, 1, times, values)
   wait_ms(30)
-  check(N.md_curve_target(id, 0, 1) == 30 and N.md_curve_target(id, 0, 0) == 0,
+  check(N.md_curve_target(id, 1, 0, 1) == 30 and N.md_curve_target(id, 1, 0, 0) == 0,
         "the curve sets the offset (its setting: 0)")
   check(synth.voice_get(1, "op3.p1") == 40, "the voice's amount unchanged")
   curves.stop(slot)
-  check(N.md_curve_target(id, 0, 1) == 0, "stopped: the offset 0 again")
+  check(N.md_curve_target(id, 1, 0, 1) == 0, "stopped: the offset 0 again")
   curves.release("test")
   synth.amount_offset(1, 3, -20)
-  check(N.md_curve_target(id, 0, 1) == -20, "synth.amount_offset sets it")
+  check(N.md_curve_target(id, 1, 0, 1) == -20, "synth.amount_offset sets it")
   synth.voice_load(1, saved)
-  check(N.md_curve_target(id, 0, 1) == 0, "a voice load: 0 again")
+  check(N.md_curve_target(id, 1, 0, 1) == 0, "a voice load: 0 again")
 
   log("hash " .. h:hex())
   return failed == 0

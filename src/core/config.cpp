@@ -45,12 +45,10 @@ CConfig::CConfig (FATFS *pFileSystem, const char *pFileName)
 #define DEF_VALUE(name, path, def)	m_##name = def;
 #define DEF_N(name, path, def)	m_n##name = def;
 #define DEF_B(name, path, def)	m_b##name = def;
-#define DEF_IP(name, path)
-	CONFIG_FIELDS (DEF_N, DEF_B, DEF_VALUE, DEF_IP)
+	CONFIG_FIELDS (DEF_N, DEF_B, DEF_VALUE)
 #undef DEF_VALUE
 #undef DEF_N
 #undef DEF_B
-#undef DEF_IP
 }
 
 CConfig::~CConfig (void)
@@ -193,39 +191,6 @@ static bool LuaGet (lua_State *L, const char *pPath, std::string *pValue)
 	return true;
 }
 
-// An IP address is a table { a, b, c, d }, or nil if not set
-static bool LuaGet (lua_State *L, const char *pPath, CIPAddress *pValue)
-{
-	int nFound = LuaGetField (L, pPath, LUA_TTABLE);
-	if (nFound <= 0)
-	{
-		return nFound == 0;
-	}
-
-	u8 Address[4];
-	bool bOK = true;
-	for (int i = 0; bOK && i < 4; i++)
-	{
-		lua_rawgeti (L, -1, i+1);
-		lua_Number Value = lua_tonumber (L, -1);
-		bOK = lua_isnumber (L, -1) && 0 <= Value && Value <= 255;
-		Address[i] = (u8) Value;
-		lua_pop (L, 1);
-	}
-	lua_pop (L, 1);
-
-	if (!bOK)
-	{
-		LOGERR ("config.lua: %s is not a valid IP address", pPath);
-
-		return false;
-	}
-
-	pValue->Set (Address);
-
-	return true;
-}
-
 bool CConfig::ReadLuaTable (lua_State *L)
 {
 	bool bOK = true;
@@ -233,12 +198,10 @@ bool CConfig::ReadLuaTable (lua_State *L)
 #define READ_N(name, path, def)	bOK &= LuaGet (L, path, &m_n##name);
 #define READ_B(name, path, def)	bOK &= LuaGetBool (L, path, &m_b##name);
 #define READ_S(name, path, def)	bOK &= LuaGet (L, path, &m_##name);
-#define READ_IP(name, path)	bOK &= LuaGet (L, path, &m_I##name);
-	CONFIG_FIELDS (READ_N, READ_B, READ_S, READ_IP)
+	CONFIG_FIELDS (READ_N, READ_B, READ_S)
 #undef READ_N
 #undef READ_B
 #undef READ_S
-#undef READ_IP
 
 	return bOK;
 }

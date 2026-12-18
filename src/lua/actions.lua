@@ -1,13 +1,13 @@
 -- actions.lua: named actions that controls run (the buttons and encoders
 -- of the controls settings, ui.lua) and scripts can run or add.
 --
---   actions.run(spec [, steps])  runs an action: true if there is one.
---                                spec: "name" or "name:arg" (amount: arg
---                                as a number, or nil), or a list of them
---                                run in order ({ "perf:2",
---                                "set:reverb.level=0.6" }: false, and the
---                                first that is not an action, if one is
---                                not); steps: an encoder's turn (+n
+--   actions.run(spec [, steps])  runs an action: true, or nil and
+--                                "no action NAME". spec: "name" or
+--                                "name:arg" (amount: arg as a number, or
+--                                nil), or a list of them run in order
+--                                ({ "perf:2", "set:reverb.level=0.6" }:
+--                                the error names the first that is not an
+--                                action, if one is not); steps: an encoder's turn (+n
 --                                clockwise, -n), nil for a button
 --   actions.register(name, fn)   adds or replaces one: fn(amount, steps, arg)
 --                                (scripts.lua removes a script's own)
@@ -115,16 +115,17 @@ end
 
 function M.run(spec, steps)
   if type(spec) == "table" then
-    local missing = nil
+    local why = nil
     for _, one in ipairs(spec) do
-      if not M.run(one, steps) then missing = missing or one end
+      local ok, err = M.run(one, steps)
+      if not ok then why = why or err end
     end
-    if missing ~= nil then return false, missing end
+    if why then return nil, why end
     return true
   end
   local name, amount, arg = M.parse(spec)
   local a = name and list[name]
-  if not a then return false, spec end
+  if not a then return nil, "no action " .. tostring(spec) end
   a.fn(amount, steps, arg)
   return true
 end
