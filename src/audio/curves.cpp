@@ -69,7 +69,7 @@ bool CCurves::Start (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nI
 		pCurve->Times[i] = pTimes[i];
 		pCurve->Values[i] = pValues[i];
 	}
-	pCurve->fTime = 0.0f;
+	pCurve->fTime = 0.0;
 	pCurve->fValue = pValues[0];
 	pCurve->State = StateRunning;
 
@@ -110,7 +110,7 @@ CCurves::TState CCurves::GetState (unsigned nSlot, float *pValue, float *pTime)
 	TCurve *pCurve = &m_Curves[nSlot];
 	TState State = pCurve->State;
 	if (pValue != 0) *pValue = pCurve->fValue;
-	if (pTime != 0) *pTime = pCurve->fTime;
+	if (pTime != 0) *pTime = (float) pCurve->fTime;
 
 	m_SpinLock.Release ();
 
@@ -119,7 +119,7 @@ CCurves::TState CCurves::GetState (unsigned nSlot, float *pValue, float *pTime)
 
 void CCurves::Process (unsigned nFrames, unsigned nSampleRate)
 {
-	float fStep = nFrames * 1000.0f / nSampleRate;
+	double fStep = nFrames * 1000.0 / nSampleRate;
 
 	m_SpinLock.Acquire ();
 
@@ -133,7 +133,7 @@ void CCurves::Process (unsigned nFrames, unsigned nSampleRate)
 
 		float fEnd = pCurve->Times[pCurve->nPoints - 1];
 		bool bEnded = !pCurve->bLoop && pCurve->fTime >= fEnd;
-		float fTime = bEnded ? fEnd : pCurve->fTime;
+		float fTime = bEnded ? fEnd : (float) pCurve->fTime;
 
 		pCurve->fValue = Evaluate (pCurve->nInterp, pCurve->bLoop, pCurve->nPoints,
 					   pCurve->Times, pCurve->Values, fTime);
@@ -148,7 +148,7 @@ void CCurves::Process (unsigned nFrames, unsigned nSampleRate)
 		pCurve->fTime += fStep;
 		if (pCurve->bLoop && fEnd > 0.0f && pCurve->fTime >= fEnd)
 		{
-			pCurve->fTime = fmodf (pCurve->fTime, fEnd);
+			pCurve->fTime = fmod (pCurve->fTime, (double) fEnd);
 		}
 	}
 

@@ -1,0 +1,24 @@
+diff --git a/lib/timer.cpp b/lib/timer.cpp
+index b678339..b8d5910 100644
+--- a/lib/timer.cpp
++++ b/lib/timer.cpp
+@@ -234,7 +234,9 @@ unsigned CTimer::GetClockTicks (void)
+ 	u64 nCNTFRQ;
+ 	asm volatile ("mrs %0, CNTFRQ_EL0" : "=r" (nCNTFRQ));
+ 
+-	return (unsigned) (nCNTPCT * CLOCKHZ / nCNTFRQ);
++	// (nCNTPCT * CLOCKHZ overflows 64 bits after 2^64 / CLOCKHZ counts: 95
++	// hours at the Pi 4's 54 MHz, when the clock jumped back to 0)
++	return (unsigned) (nCNTPCT / nCNTFRQ * CLOCKHZ + nCNTPCT % nCNTFRQ * CLOCKHZ / nCNTFRQ);
+ #endif
+ #endif
+ }
+@@ -272,7 +274,7 @@ u64 CTimer::GetClockTicks64 (void)
+ 	u64 nCNTFRQ;
+ 	asm volatile ("mrs %0, CNTFRQ_EL0" : "=r" (nCNTFRQ));
+ 
+-	return nCNTPCT * CLOCKHZ / nCNTFRQ;
++	return nCNTPCT / nCNTFRQ * CLOCKHZ + nCNTPCT % nCNTFRQ * CLOCKHZ / nCNTFRQ;	// (as above)
+ #endif
+ #endif
+ }

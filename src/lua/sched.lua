@@ -39,6 +39,7 @@ local M = {}
 
 local log = require("util").logger("sched")
 local native = require "native"
+local traceback = debug.traceback  -- (a script may set the global debug to anything)
 
 local Sched = {}
 Sched.__index = Sched
@@ -112,6 +113,9 @@ end
 
 function Sched:add(due, period, fn, ...)
   assert(type(fn) == "function", "sched: not a function")
+  -- (a NaN time is before nothing and after nothing: in the heap it held
+  -- back every task added below it, another script's note offs too)
+  assert(type(due) == "number" and due == due, "sched: the time is not a number")
   self.seq = self.seq + 1
   local t = setmetatable({
     sched = self, due = due, period = period, fn = fn,
@@ -198,7 +202,7 @@ function M.run_task(runner, t, log, name, ...)
   local previous = hooks.current
   hooks.current = t.owner or false
   local t0 = fault.clock()
-  local ok, result = xpcall(t.fn, debug.traceback, ...)
+  local ok, result = xpcall(t.fn, traceback, ...)
   local us = fault.clock() - t0
   hooks.current = previous
   runner.ran = runner.ran + 1

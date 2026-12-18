@@ -90,6 +90,13 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
   - an empty (0-byte) settings file, as a write cut short leaves, replaced the last good copy kept for just that case;
   - the reset button or MIDI LED set on an I2S DAC's pin silenced it;
   - an LFO's start state was left as memory had it, so a voice could sound slightly different from boot to boot.
+- **More reliability:** a fourth hunt, of the Lua runtime, the scheduler and tempo, and the curves:
+  - a script that set the global `debug` (as a flag: `debug = true`) halted the Pi, at every boot if the script was on the card, and stopped MIDI and the timed tasks;
+  - a note played to several TGs, then a fast run of controller messages (a mod wheel), could leave its note off out of the TG's queue: the note hung;
+  - after about 95 hours on a Pi 4 the microsecond clock jumped back to 0, and timed tasks (note offs a script scheduled too) stopped for as long again;
+  - a note off a script timed with `tempo.after` never came while a DAW looped back before it;
+  - a long curve (hours) ran slow and, after about 9 hours, stopped;
+  - a timed task at a time of NaN held back every task after it.
 
 **Since lua-1.3**
 

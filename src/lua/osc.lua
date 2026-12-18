@@ -90,6 +90,7 @@ local targets = require "targets"
 local tempo = require "tempo"
 local config = require "config"
 local midi = require "midi"
+local traceback = debug.traceback  -- (a script may set the global debug to anything)
 
 local M = {}
 
@@ -616,7 +617,7 @@ function M.handle(packet, ip, port)
   end
   for _, msg in ipairs(msgs) do
     msg.ip, msg.port = ip, port
-    local ok, err = xpcall(M.dispatch, debug.traceback, msg)
+    local ok, err = xpcall(M.dispatch, traceback, msg)
     if not ok then
       M.counts.errors = M.counts.errors + 1
       fault.report("osc " .. msg.address, err)

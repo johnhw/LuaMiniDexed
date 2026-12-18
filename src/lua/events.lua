@@ -28,6 +28,8 @@ local hex = require("util").hex -- ("90 3C 64", as the C++ trace has it)
 
 local M = {}
 
+local traceback = debug.traceback  -- (a script may set the global debug to anything)
+
 local event = ffi.new("md_event")
 local LongSize = 65536
 local long = ffi.new("uint8_t[?]", LongSize)
@@ -104,7 +106,7 @@ function M.drain()
     M.count = M.count + 1
     M.count_by_device[name] = (M.count_by_device[name] or 0) + 1
 
-    local ok, err = xpcall(dispatch, debug.traceback, name, data, n)
+    local ok, err = xpcall(dispatch, traceback, name, data, n)
     if not ok then
       M.failed = M.failed + 1
       local is_raw = event.kind ~= 0

@@ -20,6 +20,8 @@
 
 local M = {}
 
+local sethook = debug.sethook   -- (a script may set the global debug to anything)
+
 M.MaxInstructions = 10000000    -- the settings, performances, checkpoints...
 
 local Safe = {
@@ -57,9 +59,9 @@ function M.run(source, name, env, opts)
   local limit = opts.max_instructions
   if limit == nil then limit = M.MaxInstructions end
   if limit then
-    debug.sethook(function() error("runs too long", 2) end, "", limit)
+    sethook(function() error("runs too long", 2) end, "", limit)
     ok, result = pcall(chunk)
-    debug.sethook()
+    sethook()
   else
     ok, result = pcall(chunk)
   end

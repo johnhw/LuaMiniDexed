@@ -42,7 +42,10 @@
 -- The tasks run from the main loop (main.tick, after sched), so a task runs
 -- up to one main-loop pass late. A periodic task that fell behind (the
 -- beat jumped) goes on from the next step on its grid; the steps it missed
--- are dropped. A task belongs to the script that was loading, or whose hook
+-- are dropped. A task made by tempo.after keeps its distance when the beat
+-- jumps (Start, Song Position): a gate a script ends with it still ends
+-- when a DAW loops back; one made by tempo.at waits for its position.
+-- A task belongs to the script that was loading, or whose hook
 -- or task was running, when it was made: unloading the script cancels it.
 -- A task that raises an error is logged and cancelled. System Reset
 -- cancels every task (as sched's).
@@ -175,10 +178,16 @@ local function align(beat, period)
   return ceil(beat / period - 1e-9) * period + 0        -- (+ 0: not -0)
 end
 
--- Every task's next step on its grid, from beat on (the beat jumped)
-function Tempo:realign(beat)
+-- Every task's next step on its grid, from beat on (the beat jumped from
+-- beat from): tempo.after's tasks keep their distance (else one due past
+-- a DAW's loop end never ran: a gate's note held)
+function Tempo:realign(beat, from)
   for _, t in ipairs(self.tasks) do
-    if t.period then t.next = align(beat, t.period) end
+    if t.period then
+      t.next = align(beat, t.period)
+    elseif t.relative and from then
+      t.next = t.next - from + beat
+    end
   end
 end
 
@@ -204,7 +213,9 @@ function Tempo:at(beat, fn, ...)
 end
 
 function Tempo:after(beats, fn, ...)
-  return self:add(self:beat() + (beats or 0), nil, fn, ...)
+  local t = self:add(self:beat() + (beats or 0), nil, fn, ...)
+  t.relative = true
+  return t
 end
 
 function Tempo:cancel(t)
@@ -256,13 +267,13 @@ end
 ---------------------------------------------------------------------------
 -- The transport
 
-function Tempo:transport(what, now)
+function Tempo:transport(what, now, from)
   if what == "start" or what == "continue" then
     self.running_ = true
   else
     self.running_ = false
   end
-  if what == "start" then self:realign(self:beat(now)) end
+  if what == "start" then self:realign(self:beat(now), from) end
   if hooks.lists["tempo." .. what] then hooks.run("tempo." .. what) end
 end
 
@@ -274,12 +285,13 @@ function Tempo:control(what)
     return nil, "the MIDI clock drives the tempo (its Start and Stop)"
   end
   local now = self.clock()
+  local from = self:beat(now)
   if what == "start" then
     self:anchor(now, 0)
     self.out_next = 0
   end
   if self.out then self.send(Message[what]) end
-  self:transport(what, now)
+  self:transport(what, now, from)
   return true
 end
 
@@ -334,8 +346,9 @@ function Tempo:midi(status, t, d1, d2)
       self.count, self.from = self.count + 1, t
     end
   elseif status == Start then
+    local from = self:beat(t)
     self.base, self.count, self.halted = 0, -1, false
-    self:transport("start", t)
+    self:transport("start", t, from)
   elseif status == Continue then
     self.halted, self.from = false, t   -- (no jump to the next clock)
     self:transport("continue", t)
@@ -345,8 +358,9 @@ function Tempo:midi(status, t, d1, d2)
     self:transport("stop", t)
   elseif status == SongPosition then
     -- in sixteenths; the next clock is at that position
+    local from = self:beat(t)
     self.base, self.count = ((d1 or 0) + (d2 or 0) * 128) / 4, -1
-    self:realign(self.base)
+    self:realign(self.base, from)
   end
 end
 

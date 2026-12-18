@@ -118,10 +118,13 @@ local function wait(name, path)
       cancel(name)
       local beat = tempo.beat()
       local bar = math.ceil((beat + M.Lead) / M.Sync + 1e-9) * M.Sync
-      M.pending[name] = { beat = bar, source = source, task = tempo.at(bar - M.Lead, function()
+      -- (after, not at: a DAW that loops back before the bar line would
+      -- leave it waiting for ever)
+      local task = tempo.after(bar - M.Lead - beat, function()
         M.pending[name] = nil
         reload(name, source)
-      end) }
+      end)
+      M.pending[name] = { beat = bar, source = source, task = task }
       log("%s: loads at beat %g", name, bar)
       show(name, "next bar")
       return

@@ -54,6 +54,8 @@ fi
 # fatfs-cache: FatFs's single sectors (directories, the FAT) are cached: each
 # read from the SD card takes about 0.23 ms on a Pi 4, and every file opened
 # looks its path up again
+# clock-overflow: on AArch64 the microsecond clock no longer overflows (it
+# jumped back to 0 after 95 hours on a Pi 4: the scheduler stopped)
 for P in src/patches/circle-*.diff; do
 	(cd circle-stdlib/libs/circle && \
 		(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))

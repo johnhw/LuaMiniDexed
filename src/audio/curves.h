@@ -105,7 +105,9 @@ private:
 		unsigned nPoints;
 		float Times[MaxPoints];
 		float Values[MaxPoints];
-		float fTime;		// ms since the start
+		double fTime;		// ms since the start (a float's steps, added
+				// up, ran slow or fast after an hour, and
+				// stopped after 9 hours: 64 frames a buffer)
 		float fValue;		// the value applied last
 	};
 

@@ -135,6 +135,7 @@ M.errors = {}                   -- name -> the last error loading it or since
 
 local native = require "native"
 local util = require "util"
+local traceback = debug.traceback  -- (a script may set the global debug to anything)
 local function clock() return tonumber(native.md_clock_us()) end
 
 local log = util.logger("scripts")
@@ -188,7 +189,7 @@ function M.unload(name)
   if not s then return nil, "not loaded: " .. tostring(name) end
   undo[name] = nil              -- (a failure of this version: not of the next)
   if s.exports and type(s.exports.unload) == "function" then
-    local ok, err = xpcall(s.exports.unload, debug.traceback)
+    local ok, err = xpcall(s.exports.unload, traceback)
     if not ok then
       fault.signal("script " .. name, "unload failed: " .. tostring(err))
       log.error("%s: unload failed: %s", name, tostring(err))
@@ -217,7 +218,7 @@ M.compile = compile
 local function run(name, chunk, source, from)
   local previous, current = hooks.owner, hooks.current
   hooks.owner, hooks.current = name, nil        -- (loaded from a handler or task: still its own)
-  local ok, result = xpcall(chunk, debug.traceback, name)
+  local ok, result = xpcall(chunk, traceback, name)
   hooks.owner, hooks.current = previous, current
   if not ok then
     release(name)

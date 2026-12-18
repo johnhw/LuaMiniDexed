@@ -13,6 +13,7 @@
 -- file operation the watchdog's time starts again (lua.watchdog_stop is
 -- for code that computes too long), so a slow card does not stop the code
 -- that writes, or code after it (so before the other modules load).
+local traceback = debug.traceback  -- (a script may set the global debug to anything)
 local native = require "native"
 do
   local kick = native.md_watchdog_kick
@@ -279,7 +280,7 @@ local function run_startup()
   if not chunk then log.error("%s", err) return end       -- it is there, but broken
   log("Running %s", M.StartupFile)
   jit.off(chunk, true)          -- interpreted: the watchdog can stop it
-  local ok, run_err = xpcall(chunk, debug.traceback)
+  local ok, run_err = xpcall(chunk, traceback)
   if not ok then log.error("%s", run_err) end
 end
 

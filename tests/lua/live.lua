@@ -145,7 +145,7 @@ function M.run(log)
   local now = 0
   local t = tempo.new(function() return now end)
   local saved_tempo = {}
-  for _, k in ipairs { "beat", "at", "cancel", "source", "running" } do
+  for _, k in ipairs { "beat", "at", "after", "cancel", "source", "running" } do
     saved_tempo[k] = tempo[k]
     tempo[k] = function(...) return t[k](t, ...) end
   end
