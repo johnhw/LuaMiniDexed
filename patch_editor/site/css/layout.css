@@ -64,6 +64,10 @@
 	gap: 3px;
 }
 .row > [hidden], .group[hidden], .tab[hidden] { display: none; }
+/* groups stacked in one place of the grid (a group's stack, in
+   layout.json); the last takes what height is left */
+.stack { display: flex; flex-direction: column; gap: var(--pad); min-width: 0; }
+.stack > .group:last-child { flex: 1; }
 .heading {
 	margin-top: 4px;
 	padding-top: 6px;

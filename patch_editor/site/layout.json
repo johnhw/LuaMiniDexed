@@ -213,7 +213,7 @@
         ]
       },
       {
-        "title": "Stereo", "schema": "effects", "root": "effects", "area": "fx",
+        "title": "Stereo", "schema": "effects", "root": "effects", "area": "fx", "stack": "master",
         "header": { "path": "stereo.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
         "items": [
           { "path": "stereo.width", "label": "Width" },
@@ -221,7 +221,7 @@
         ]
       },
       {
-        "title": "Compressor", "schema": "effects", "root": "effects", "area": "fx",
+        "title": "Compressor", "schema": "effects", "root": "effects", "area": "fx", "stack": "master",
         "header": { "path": "compressor.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
         "items": [
           { "row": [ { "path": "compressor.threshold", "label": "Threshold" }, { "path": "compressor.ratio", "label": "Ratio" } ] },

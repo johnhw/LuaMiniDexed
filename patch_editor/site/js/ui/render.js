@@ -18,6 +18,8 @@
 //   the CSS places areas), repeat (that many, {i} 0.. and {n} 1.. in its
 //   title and root), header (an item shown in its title: a toggle),
 //   rest (true: it takes its section's fields the layout leaves out),
+//   stack (a name: the groups of an area with the same one go one under
+//   another, in one place of its grid, as .stack),
 //   when: { path, is | not }
 //   (the group shown only then, as an item's when),
 //   items }
@@ -228,9 +230,23 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		return sec;
 	}
 
+	// a group in its area, or in its stack there
+	const stacks = new Map();
+	const place = (g, sec) => {
+		const a = area(g.area ?? 'main');
+		if (!g.stack) { a.append(sec); return; }
+		const key = `${g.area ?? 'main'} ${g.stack}`;
+		if (!stacks.has(key)) {
+			const st = document.createElement('div');
+			st.className = 'stack';
+			a.append(st);
+			stacks.set(key, st);
+		}
+		stacks.get(key).append(sec);
+	};
 	for (const g of tab.groups) {
 		const n = g.repeat ?? 1;
-		for (let i = 0; i < n; i++) area(g.area ?? 'main').append(group(g, i));
+		for (let i = 0; i < n; i++) place(g, group(g, i));
 	}
 	// a section's fields left out, with no rest group: "Other"
 	for (const [s, paths] of rest) {
