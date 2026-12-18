@@ -838,8 +838,13 @@
 [data-theme="amber"] .slider .value { right: 1ch; }
 [data-theme="amber"] .slider.choice .value::after { content: ""; }
 [data-theme="amber"] .slider.changed::before { width: 2px; top: 25%; bottom: 25%; }
+/* focused, its menu open, being typed in, or linked to an envelope's
+   handle: no frame (it would hide the bar); the name inverse instead */
 [data-theme="amber"] .slider:focus-visible, [data-theme="amber"] .slider.menuopen, [data-theme="amber"] .slider.editing,
-[data-theme="amber"] .eg-sliders .slider.linked { box-shadow: none; outline: 1px dotted var(--focus); outline-offset: -1px; }
+[data-theme="amber"] .eg-sliders .slider.linked { box-shadow: none; outline: none; }
+[data-theme="amber"] :is(.slider:focus-visible, .slider.menuopen, .eg-sliders .slider.linked):not(.toggle) .label {
+	right: auto; max-width: calc(60% - 1ch); background: var(--h-amber); color: var(--h-black);	/* (its words' width, not the slider's) */
+}
 [data-theme="amber"] .slider .edit { color: var(--h-bright); }
 /* choices: plain words, the one set inverse; a toggle inverse when on
    (its text in difference: black over the amber, amber over the black) */
