@@ -137,6 +137,8 @@ what a file means) is Lua's.
 
 ## Conventions (scripts' side)
 
+(How the code itself is written: `coding.md`.)
+
 - Numbers count from 1 in Lua: TGs, channels (1–16), voices, banks, performances,
   operators. The natives convert to the engine's indexes.
 - One name and one unit for every settable thing: `targets.lua`'s names

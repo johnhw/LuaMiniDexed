@@ -5,6 +5,7 @@ For people working on this MiniDexed. Users want `docs/` and the top-level `READ
 | File | What |
 |---|---|
 | `design.md` | how it is built: the C++/Lua split and why, the main loop, robustness, scripts, settings, conventions, decisions, open problems |
+| `coding.md` | the coding standard: Lua and C++ layout, names, errors, logging, settings, ownership, hot paths |
 | `waves.md` | the design of the operator waves and the TX81Z operator features (the code cites its sections) |
 | `build.md` | building (QEMU and every Pi model), refreshing a Pi during development, LuaJIT on bare metal, debugging, boot time |
 | `testing.md` | the test approach, the host and hardware tests, what the Pi 4 has shown, what is untested |

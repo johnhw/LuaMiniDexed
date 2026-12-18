@@ -1,0 +1,192 @@
+# Coding standard
+
+Written down from what most of the code already does (the review of 18 December
+2026 counted the patterns), so that new code, and old code when it is touched, is
+consistent. These are defaults, not laws: break one when the reason is better
+than the rule, and say why in a comment. The conventions scripts see (numbering,
+units, names of settable things) are in `design.md`, Conventions; they are not
+repeated here.
+
+## Lua (`src/lua/`, `examples/scripts/`, the data files)
+
+### Layout
+
+- **Indentation: two spaces**, no tabs. People open these files in any editor —
+  Notepad, a phone's FTP app, a web form — and tabs show at 8 columns or get
+  mixed with spaces there. The same goes for every Lua file Lua writes out
+  (performances, settings, MIDI learn).
+- A module begins with `-- name.lua: what it is, in one line.`, then the
+  **API block**: each public function or field, its arguments and what it
+  returns, as
+  ```lua
+  --   sched.after(ms, fn, ...)   run fn(...) once, ms milliseconds from now
+  ```
+  then whatever a user of the module needs to know (when things run, who owns
+  what, what fails how). The block is the module's documentation: keep it true.
+- Then the `require`s, then `local M = {}`, the code, and `return M`.
+- **Requires at the top.** A `require` inside a function only to break a cycle
+  (or to load something rarely used, lazily), with a note: `-- (cycle: synth
+  requires this)`. Never one on the per-note path.
+- Lines up to about 100 columns.
+
+### Names
+
+- `snake_case` for functions, fields and locals.
+- **`UpperCamel` fields of `M` are constants a user may change** (`M.SlowMs`,
+  `voices.PerBank`, `pckeyboard.Velocity`), through the `modules` setting or a
+  script. The module never writes them itself, and reads them when it uses them
+  (not into a local at load: then the change would do nothing). Tables meant to
+  be extended (`M.Shapes`, `M.Services`) are `UpperCamel` too.
+- `lowercase` fields are live state, or mirrors of a setting (`M.sync_beats`
+  set by `configure`): a script reads them, the module writes them.
+- Getters and setters: `x()` reads, `set_x(v)` writes (`synth.master_volume()`,
+  `synth.set_master_volume(v)`). `get(tg, path)` / `set(tg, path, v)` where the
+  thing is chosen by a path or name.
+- `local native = require "native"` (not `N`). On a hot path, cache the
+  functions it uses as locals: `local md_keydown = native.md_keydown`.
+- No globals. A function that must come before its use is a forward-declared
+  local.
+
+### Errors and results
+
+- A public function returns its value, or `true`; or **`nil, why`**. `why` is
+  a sentence for a person: `"TG17: not a TG"`, `"bank 3: no such bank"`. Never a
+  bare `false` or `nil` with no reason.
+- Clamp numbers that are out of range (and say so if it matters); refuse things
+  of the wrong kind.
+- `error` and `assert` only for mistakes in calling code (a callback that is not
+  a function), never for data from a file, a setting, MIDI or a script's values.
+- Code that runs on its own — a hook, a task, a tick part, a console command —
+  runs through `fault.call` (or the hook and scheduler runners, which do the
+  same and also check for slowness). Plain `pcall` only where the failure is
+  expected and handled on the spot (parsing a user's file), or to restore state
+  and re-raise.
+- Something a script registers that fails is removed, and its script told
+  (`hooks.failed`), whatever kind of thing it is.
+
+### Logging
+
+- `local log = util.logger("module")` at the top. `log(fmt, ...)` is a notice
+  (what happened), `log.warn(...)` something degraded, `log.error(...)` a
+  failure. Failures must be at error level: with `debug.log = "error"` they are
+  all that is shown.
+- **`fault.warn(where, text)` for a problem the user should see** without a
+  serial console (it goes to the menu's Problems): a bad setting, a performance
+  value out of range, a file that cannot be read. Warn once, not every time the
+  same thing is looked at.
+- Messages: `"module: what, in lower case"`, no full stop. Name the setting or
+  file to look at: `"net: off (network.enabled)"`.
+- No bare `print` in the modules; examples may print.
+
+### Settings
+
+- A module that has settings has `M.configure(cfg)` that reads **its own
+  section** from the `cfg` it is given, and registers it:
+  `config.on_change({ "section.a", "section.b" }, M.configure)`. `M.start(cfg)`
+  is its boot step if it needs one. Applying a setting must also undo it: a
+  setting taken away goes back to the default in the engine too.
+- A default lives only in `configschema.lua` (settings) or `perffile.lua` (TG
+  fields). Code does not repeat it: read `config.default(path)` or the schema
+  row's range when it needs one.
+
+### Things scripts add
+
+- Each belongs to its owner, `hooks.owner_now()` when it is made, and goes on
+  `hooks.on_release`. A replaced thing (a console command, an action, a named
+  response) is a chain — each entry's `.replaced` is the one before — and
+  release takes the owner's entries out with `util.unstack`, so unloading in
+  any order brings back what is left.
+- Notifications scripts may want are hook points, not a single callback field.
+
+### Data over logic
+
+- Lists and tables a user can read and change, instead of if-chains: boot steps,
+  tick parts, menus, services, SysEx messages, schema rows, shapes.
+- Ranges, sizes and counts come from the table or the native that defines them
+  (`voices.VoiceSize`, `native.md_tg_max()`), not literals (`156`, `16`).
+
+### The hot paths
+
+- MIDI note handling, `main.tick` and anything that runs every pass make **no
+  garbage**: no tables, closures, strings or `ffi.new` per message. Buffers are
+  made once.
+- Natives used per note are cached as locals.
+- Slow work (files, listings, parses) runs in steps through the performance
+  jobs or `sched`, so the queue drains between them.
+
+### Helpers
+
+- Use `util` rather than another copy: `util.clamp`, `util.round`, `util.copy`,
+  `util.same`, `util.lookup`/`util.put`, `util.hex`, `util.logger`,
+  `util.unstack`. When a third module needs a helper, it goes into `util`.
+- Files through `datafile.read`/`write` (they keep `.old` and recover it);
+  long writes through `performance.write_file` (in steps).
+
+### Comments
+
+- Plain English, British spelling ("centre", "behaviour"), for someone who knows
+  Lua but not this code. Say why, and what is not obvious; not what the next line
+  plainly does.
+- A side note in brackets: `-- (C++ counts from 0)`.
+- Keep comments true: a comment naming a function or class that has gone is a
+  bug.
+
+### Examples (`examples/scripts/`)
+
+- They are what users copy: the best use of the API, no `native`, no byte
+  offsets (voice fields by name: `patch`, `synth`), settings lines that are
+  valid as written. Each returns `{ unload = fn }` if it leaves anything behind,
+  and keeps its saved data in one table under its own name in the performance.
+- `tests/lua/examples.lua` loads them all.
+
+## C++ (`src/`)
+
+C++ keeps Circle's style, since it sits beside Circle and Synth_Dexed and shares
+patches with them. Files taken whole from elsewhere (the plate reverb,
+`arm_*`, `circle_stdlib_app.h`, mt32-pi's network code) keep their own style; a
+change to one follows the code around it.
+
+### Layout and names
+
+- Tabs, Allman braces, a space before a call's parentheses: `Foo (x)`.
+- Classes `CName`, types `TName`, members `m_` with Circle's prefixes (`n`
+  number, `b` bool, `f` float, `p` pointer, `uch` byte), file statics `s_`.
+- Header guards `#ifndef _name_h`. Include the file's own header first, then
+  the project's, then Circle's, then the C library's; include what you use.
+- Constants `static const` or `constexpr`; `#define` only for preprocessor
+  switches.
+- `bool`, `true`, `false`, except where a Circle signature needs `boolean`.
+  `uint8_t` and friends for sized values; `unsigned` for counts and indexes.
+- Each file begins with its name, what it is, and its licence and origin.
+
+### The natives (`lua_support/`)
+
+- `md_<area>_<verb>`; anything taking a TG is `md_tg_...` (older names stay
+  until they are touched).
+- Lua's numbers count from 1: a native that takes a TG, operator, slot or route
+  converts at its top and checks the range in one place (`ValidTG`).
+- **A native checks everything that comes from Lua**: ranges, and pointers for
+  `NULL` (a Lua `nil` arrives as `NULL`; a data abort halts the Pi). Never an
+  `assert` for that.
+- Success is `1`/`0`; counts and handles are `>= 0` with `-1` for none;
+  error codes are negative, from one documented list per area.
+
+### Concurrency
+
+- Every member shared between contexts (an IRQ, a Circle task, the main loop,
+  the audio cores) says in a comment which ones touch it and what guards it.
+- A spin lock is held for a copy, never for DSP or for clearing buffers.
+- Status flags between cores go with `DataMemBarrier ()` on both sides.
+- No `new`, no logging and no `std::string` work in an IRQ or on the audio
+  path; no variable-length arrays on the audio path (fixed `MaxChunkSize`
+  buffers).
+
+### Errors and logging
+
+- `assert` only for the code's own invariants, never for input from Lua, MIDI,
+  the network or a file.
+- `LOGERR` something failed here; `LOGWARN` degraded; `LOGNOTE` state;
+  `LOGDBG` development. Input from outside (a bad packet) is not an error of
+  ours: debug level, or counted.
+- C++ decides no policy a user would want to change: that is Lua's, and C++
+  takes it through a native's arguments, not by reading a setting itself.
