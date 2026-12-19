@@ -1,7 +1,8 @@
 # A paned text console on HDMI: the plan
 
-Status: a plan (branch `hdmi`, December 2026). Stage 1 (measuring today's screen) is
-done: §9. Nothing of the console is built yet.
+Status: a plan (branch `hdmi`, December 2026). Stage 1 (measuring today's screen) and
+stage 2's first step (choosing how pixels reach the screen) are done: §9. Nothing of the
+console is built yet.
 
 ## 1. In short
 
@@ -609,4 +610,78 @@ logger writes straight to the screen, not to the `CWriteBufferDevice` in front o
   (`mScreen`) when `logdev` names the screen. The log would then draw only from the main
   loop, on core 0. It still stalls about 25 ms a line there, so the console is the real
   fix.
+
+### 9.5 Stage 2, first step: DMA or CPU, and how much the audio minds
+
+`md_test_screen_frame` copies a frame from cached memory to the framebuffer, and
+`load.sh -L -D "KIND BURST FPS W H"` does it all through the load test, with the log off
+so nothing else touches the screen. Pi 4, 1080p, 32 TGs, 19 December 2026.
+
+**Speed, with nothing else running** (a whole 1080p frame, started without waiting; core
+0's own time is a few µs in every case):
+
+| Burst | Legacy DMA | DMA4 |
+|---|---|---|
+| 0 | 26.4 ms | 22.6 ms |
+| 1 | 15.5 ms | 12.4 ms |
+| 2 | 10.6 ms | 9.2 ms |
+| 4 | 6.9 ms | 6.3 ms |
+| 8 | **the Pi hangs** (the watchdog restarts it) | 3.7 ms |
+
+**The audio**, the longest chunk of each step, against two baselines (screen on, log
+off, no copies) run in the same session, one before and one after:
+
+| Copies, 30 a second unless said | All notes on | Notes held, dattorro | Tank mod, low cut | Struck again | Tails |
+|---|---|---|---|---|---|
+| none (baseline, before) | 1395 | 1317 | 1096 | 1413 | 1105 |
+| none (baseline, after) | 1374 | 1307 | 1082 | 1377 | 1092 |
+| DMA4 burst 1, whole frame | 1396 | 1348 | 1108 | 1404 | 1145 |
+| DMA4 burst 4, whole frame | 1390 | 1401 | 1144 | 1407 | 1137 |
+| DMA4 burst 8, whole frame | 1352 | 1298 | 1122 | 1440 | 1154 |
+| DMA4 burst 1, whole frame, 15 a second | 1399 | 1325 | 1110 | 1370 | 1150 |
+| DMA4 burst 4, half the screen | 1391 | 1376 | 1117 | 1408 | 1151 |
+| legacy DMA burst 1, whole frame | 1378 | 1362 | 1107 | 1377 | 1121 |
+| legacy DMA burst 4, whole frame | **hung twice**, at the first step with notes | | | | |
+| **CPU memcpy, whole frame** | 1442 | **1779** | 1284 | 1539 | 1313 |
+
+(µs; the budget is 2666. The baselines differ from each other by up to 3%, which is the
+spread.)
+
+- **DMA costs the audio nothing measurable.** Every DMA4 case, and legacy DMA at burst
+  1, stays within or very near the spread: a whole 1080p frame 30 times a second,
+  about 125 MB/s, does not show. Frames went at the rate asked for, with one skipped in
+  a few hundred (the Lua scheduler running late).
+- **Copies by the CPU cost a lot:** up to 36% more on the worst step. Core 0 writing
+  4 MB to the framebuffer 30 times a second competes with the audio cores for memory.
+  So the CPU must not copy to the framebuffer in bulk.
+- **Legacy DMA at long bursts hangs the system** (burst 8 on its own, burst 4 under the
+  audio load). It shares its engine with the audio's own DMA. DMA4 is separate, and
+  fine at every burst tried.
+
+**The choice (the simple design):**
+
+- The CPU draws into an off-screen buffer in cached memory.
+- Each frame in which anything changed, one DMA4 copy, burst 4, sends the whole buffer
+  to the framebuffer. It takes about 7 ms, and the next frame does not start a copy
+  until the last one is done.
+- No dirty rectangles in the framebuffer, no DMA moves inside it, no ordering between
+  DMA and CPU beyond "wait for the last copy".
+- Burst 4 rather than 8: as fast as needed, with room to spare, and further from what
+  hung the legacy engine. It is one constant to change.
+
+**What is left to watch:**
+
+- **The CPU's own traffic.** Scrolling in the off-screen buffer is a `memmove` of up to
+  4 MB in cached memory (3.3 ms for the whole screen). Memory this size does not fit in
+  the cache, so it goes to RAM, as the CPU copies did.
+  - Stage 2 runs `load.sh` while the new console scrolls flat out (`-F`), against the
+    same baseline.
+  - If that shows, the RAM limit (§2) caps the bytes the CPU moves each frame (a scroll
+    then waits a frame), or the scroll moves to DMA4 as well (a copy within the
+    off-screen buffer).
+- **Writing back the cache.** Before each DMA copy, the lines the CPU changed must be
+  written back from the cache to RAM. Only the changed rows are written back, so this
+  is small, except after a scroll.
+- **The default RAM limit.** It now governs the CPU's work only, since DMA copies do not
+  show. It is set from the `-F` run.
 
