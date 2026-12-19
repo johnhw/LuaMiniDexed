@@ -44,8 +44,10 @@ public:
 	// Pi 1 or Zero (single core): ProcessSound plays TG 1 only
 	static const unsigned AllToneGenerators = 1;
 #else
-	// Cores 1 to 3 play the TGs (GetTGsCore1, GetTGsCore23 split them)
-	static const unsigned AllToneGenerators = 32;
+	// Cores 1 to 3 play the TGs (GetTGsCore1, GetTGsCore23 split them).
+	// A slot not used costs memory only (about 40 KB: its output buffer
+	// and delay line), not time
+	static const unsigned AllToneGenerators = 64;
 #endif
 	static const unsigned MaxNotes = 64;	// CDexedAdapter::MaxVoices
 
@@ -58,7 +60,7 @@ public:
 	static const unsigned DefToneGenerators = 8;
 	static const unsigned DefaultNotes = 16;
 #else
-	static const unsigned DefToneGenerators = 16;
+	static const unsigned DefToneGenerators = 32;
 	static const unsigned DefaultNotes = 32;
 #endif
 

@@ -72,12 +72,15 @@ To add a board, put a file of its settings in `boards/` (and send it to
 | Setting | Default | Meaning |
 |---|---|---|
 | `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"`. mki and opl play the operator waves W1-W8 only, and the others as a sine (see [Operator waves](#operator-waves)) |
-| `engine.tone_generators` | 16 on a Pi 4/5, 8 on a Pi 2/3, 1 on a Pi 1 | 1 to 32 on any Pi but a Pi 1 (more than 16 is for layers: MIDI has 16 channels) |
-| `engine.polyphony` | 32 on a Pi 4/5, 16 on a Pi 2/3, 8 on a Pi 1 | Notes per TG, up to 64. A performance can give a TG its own (`polyphony`) |
+| `engine.tone_generators` | 32 on a Pi 4/5, 8 on a Pi 2/3, 1 on a Pi 1 | 1 to 64 on any Pi but a Pi 1 (more than 16 is for layers: MIDI has 16 channels) |
+| `engine.polyphony` | 32 on a Pi 4/5, 16 on a Pi 2/3, 8 on a Pi 1; fewer for more TGs (below) | Notes per TG, up to 64. A performance can give a TG its own (`polyphony`) |
 | `engine.cpu_guard` | `true` | Fewer notes per TG before the sound can break up: as the Pi nears its heat limit, when the audio is near its time, and half while the CPU is slowed (see Heat) |
 
 The defaults are what each Pi plays comfortably (a Pi 4 was measured; the table is
-`config.ModelDefaults` in `lua/config.lua`). They are not limits: what the CPU can
+`config.ModelDefaults` in `lua/config.lua`). With no `engine.polyphony`, many TGs
+share a budget of notes: a Pi 4 or 5 gives each of up to 40 TGs 32 notes, and more
+TGs 1280 / TGs (48 TGs: 26, 64 TGs: 20); a Pi 2 or 3 gives up to 8 TGs 16 notes, and
+more TGs 128 / TGs. They are not limits: what the CPU can
 do depends on the notes actually sounding, so a Pi 3 can have 16 TGs of 8 notes, or a
 Pi 4 two TGs of 64. The CPU cost is the notes that play, not the TGs or the polyphony
 set, so too many shows only when that many play (`stats` on the console shows

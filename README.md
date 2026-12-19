@@ -2,7 +2,7 @@
 
 ![minidexed](https://user-images.githubusercontent.com/2480569/161813414-bb156a1c-efec-44c0-802a-8926412a08e0.jpg)
 
-**A DX7-style FM synthesizer for a bare-metal Raspberry Pi, with up to 32 tone generators, new operator waves, modern effects and a modulation matrix. Every part of it you would want to change is a Lua script.**
+**A DX7-style FM synthesizer for a bare-metal Raspberry Pi, with up to 32 tone generators (64 experimentally on a Pi 4), new operator waves, modern effects and a modulation matrix. Every part of it you would want to change is a Lua script.**
 
 > **AI disclosure:** this Lua fork was primarily authored by Claude Opus 5.5.
 
@@ -12,8 +12,9 @@ LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). T
 
 **Performance**
 
-- **Up to 32 tone generators** (`engine.tone_generators`), with up to 64 notes each, and each TG its own polyphony (a pad 32, a bass 4). More than 16 TGs is for layering, since MIDI has 16 channels. A Pi 4 or 5 starts with 16 TGs of 32 notes, a Pi 2 or 3 with 8 of 16; these are defaults set in Lua, not limits.
-- **Fast boot:** on a Pi 4 the start-up performance (16 TGs) is ready about 0.8 s after power-on. 0.57 s of that is the Pi's own firmware.
+- **Up to 32 tone generators** (`engine.tone_generators`), with up to 64 notes each, and each TG its own polyphony (a pad 32, a bass 4). More than 16 TGs is for layering, since MIDI has 16 channels. A Pi 4 or 5 starts with 32 TGs of 32 notes, a Pi 2 or 3 with 8 of 16. These are defaults set in Lua, not limits.
+- **Up to 64 tone generators, experimentally, on a Pi 4.** By default more than 40 TGs get fewer notes each (64 TGs: 20 notes; all 1280 playing at once, with every effect, took at most 72% of an audio chunk's time on a Pi 4). This is new and less tested than 32.
+- **Fast boot:** on a Pi 4 the start-up performance (32 TGs) is ready about 0.83 s after power-on. 0.57 s of that is the Pi's own firmware.
 - **The CPU guard** (`engine.cpu_guard`): it plays fewer notes per TG before the sound can break up. It starts as the Pi nears its heat limit, so the Pi cools before it slows, and when an audio chunk comes near its time. If the Pi slows all the same (too hot, or its supply too low), it halves the notes per TG.
 
 **Sound**
@@ -146,7 +147,7 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 - [x] Supports multiple voices through Program Change and Bank Change LSB/MSB MIDI messages
 - [x] Loads voices from `.syx` files from SD card (e.g., using `getsysex.sh` or from [Dexed_cart_1.0.zip](http://hsjp.eu/downloads/Dexed/Dexed_cart_1.0.zip))
 - [x] Menu structure on optional [HD44780 display](https://www.berrybase.de/sensoren-module/displays/alphanumerische-displays/alphanumerisches-lcd-16x2-gr-252-n/gelb) and rotary encoder
-- [x] Runs up to 8 Dexed instances simultaneously (like in a TX816) and mixes their output together; up to 32 on a Pi 4 or 5
+- [x] Runs up to 8 Dexed instances simultaneously (like in a TX816) and mixes their output together; up to 32 on a Pi 4 or 5, and 64 experimentally on a Pi 4
 - [x] Allows for each Dexed instance to be detuned and stereo shifted
 - [x] Allows to configure multiple Dexed instances through performance files (`performance.lua`; `tools/ini2lua.py` converts the `performance.ini` files of older versions, e.g. those [converted](https://github.com/BobanSpasic/MDX_Vault) from DX1, DX5, TX816, DX7II, TX802)
 - [x] Compressor effect

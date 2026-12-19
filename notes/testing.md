@@ -59,7 +59,7 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   `cmdline.txt`, `wpa_supplicant.conf` or `minidexed.lua`), six differ from QEMU and each
   passes its own checks. Every value each one hashes was compared with QEMU's (December
   2026), and each difference has one of these causes:
-  - **the model:** a Pi 4's defaults are 16 TGs of 32 notes, QEMU's Pi 3's 8 of 16
+  - **the model:** a Pi 4's defaults are 32 TGs of 32 notes (16 before 2026-12-19), QEMU's Pi 3's 8 of 16
     (`config`, `configlua`, `cpuguard`);
   - **the card's `minidexed.lua`:** the network, FTP and telnet on, the sound device,
     the display, the log level (`config`);
@@ -127,6 +127,9 @@ QEMU suite passed with it. Anything that could stop the boot is tried in QEMU fi
 - Audio load (16 TGs × 32 notes, every effect): the longest chunk 47–52% of its time
   (plate reverb), Dattorro's a little less. Operator waves: 60–87% at the worst (every
   operator on one wave); the mki and opl engines 84–91%.
+- Audio load at the most TGs (2026-12-19, 64 slots): 32 TGs × 32 notes 53% at the
+  worst, 64 × 20 (the default for 64) 72%, 64 × 24 86%. 64 TGs idle take about
+  twice the time of 32 (300 µs: each TG's compressor, delay and mixing).
 - By ear (I2S DAC and the headphone jack): the plate and Dattorro reverbs, the delay
   and the chorus, alone and together, play cleanly. Settings liked then: Dattorro with
   the performance's reverb size 90, high damp 30, low pass 75, level 65, and

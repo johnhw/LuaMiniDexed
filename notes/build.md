@@ -412,7 +412,8 @@ These changes also apply on real hardware:
   reset (measured 2026-12-18 on five boots, 16 TGs, the hardware test card
   of `notes/make-hw-sd.sh -t`). It was 0.87 s on 2026-12-13, 1.00 s on
   2026-12-17 (twice the Lua source to parse), and 4.37 s before these
-  changes:
+  changes. With 64 TG slots (2026-12-19, the development card, three boots
+  each): 32 TGs 0.833 s, 16 TGs 0.821-0.828 s:
   * The SD card is slow to read: each 512-byte sector takes about 0.23 ms,
     even within a multi-sector read (2.2 MB/s; Circle's driver copies each
     word from the controller, without DMA). FatFs reads directories and

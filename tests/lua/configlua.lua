@@ -143,26 +143,36 @@ function M.run(log)
   check("platform", c.engine.tone_generators, pf.AllToneGenerators)
   check("string lib", c.network.hostname, "md-x")
 
-  -- TGs on a Pi 4 (1 to 32): the default polyphony is 32 for any count
-  local pi4 = { Model = 4, AllToneGenerators = 32, MaxNotes = 64, MultiCore = true }
+  -- TGs on a Pi 4 (1 to 64): the default polyphony is 32 up to 40 TGs,
+  -- then 1280 / TGs
+  local pi4 = { Model = 4, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true }
   local function tgs(n, notes, platform)
     local r, warn = config.resolve({ engine = { tone_generators = n, polyphony = notes } }, platform or pi4)
     return ("%s %s %s"):format(r.engine.tone_generators, r.engine.polyphony, table.concat(warn, "; "))
   end
-  check("pi4: default", tgs(nil), "16 32 ")
+  check("pi4: default", tgs(nil), "32 32 ")
   check("pi4: 16", tgs(16), "16 32 ")
   check("pi4: 17", tgs(17), "17 32 ")
   check("pi4: 32", tgs(32), "32 32 ")
   check("pi4: 32 of 24", tgs(32, 24), "32 24 ")
-  check("pi4: 33", tgs(33), "16 32 engine.tone_generators: 33 is not 1 to 32")
+  check("pi4: 40", tgs(40), "40 32 ")
+  check("pi4: 41", tgs(41), "41 31 ")
+  check("pi4: 48", tgs(48), "48 26 ")
+  check("pi4: 64", tgs(64), "64 20 ")
+  check("pi4: 64 of 24", tgs(64, 24), "64 24 ")
+  check("pi4: 65", tgs(65), "32 32 engine.tone_generators: 65 is not 1 to 64")
   check("pi4: 1", tgs(1), "1 32 ")
   check("pi4: 2 of 64", tgs(2, 64), "2 64 ")
   check("pi4: 65 notes", tgs(2, 65), "2 32 engine.polyphony: 65 is more than 64")
   -- a Pi 3: the same range, its own defaults; a later Pi: as the newest
-  local pi3 = { Model = 3, AllToneGenerators = 32, MaxNotes = 64, MultiCore = true }
+  local pi3 = { Model = 3, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true }
   check("pi3: default", tgs(nil, nil, pi3), "8 16 ")
   check("pi3: 16 of 8", tgs(16, 8, pi3), "16 8 ")
-  check("pi9: default", tgs(nil, nil, { Model = 9, AllToneGenerators = 32, MaxNotes = 64, MultiCore = true }), "16 32 ")
+  check("pi3: 16", tgs(16, nil, pi3), "16 8 ")
+  check("pi3: 64", tgs(64, nil, pi3), "64 2 ")
+  check("pi9: default", tgs(nil, nil, { Model = 9, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true }), "32 32 ")
+  -- a platform with fewer TGs than the model's default: as many as it has
+  check("pi4 of 16: default", tgs(nil, nil, { Model = 4, AllToneGenerators = 16, MaxNotes = 64, MultiCore = true }), "16 32 ")
 
   -- A value of the wrong kind: its default, and a warning; a number out
   -- of range: kept to the range, and a warning
@@ -194,7 +204,7 @@ function M.run(log)
   check("bad encoder", c.controls.encoders[1].turn, "menu")
   check("bad thru", #c.midi.thru, 0)
   check("bad tgs", c.engine.tone_generators, math.min (config.model_defaults(pf).tone_generators, pf.AllToneGenerators))
-  check("bad polyphony", c.engine.polyphony, config.model_defaults(pf).polyphony)
+  check("bad polyphony", c.engine.polyphony, config.default_polyphony(pf, c.engine.tone_generators))
   check("low chunk", c.sound.chunk_size, pf.MultiCore and 128 or 64)    -- (whole blocks a channel)
   check("bad choice", c.sound.device, "pwm")
   check("high number", c.display.columns, 40)

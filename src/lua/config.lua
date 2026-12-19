@@ -37,7 +37,7 @@
 --
 -- platform holds what C++ (CConfig) says of the hardware and its own
 -- limits: Model (the Pi: 1 to 5), MultiCore (boolean), AllToneGenerators
--- (the most TGs: 32, or 1 on a single core), MaxNotes (the most notes a TG
+-- (the most TGs: 64, or 1 on a single core), MaxNotes (the most notes a TG
 -- can play: 64), ThruRoutes, MaxEncoders, MaxRouteSteps (M.ThruRoutes, ...).
 -- How many TGs and notes to use by default, for each model, is decided
 -- here (M.ModelDefaults).
@@ -526,20 +526,23 @@ end
 -- platform: { path, function(settings, platform, warnings) }, in order,
 -- after every row is read
 -- The TGs and the notes per TG when the settings leave them out, for each
--- Pi model (platform.Model), as measured (tests/hw/load.sh, every effect
--- on, every note struck at once): a Pi 4 plays 32 TGs of 32 notes in 86%
--- of the time an audio chunk lasts, 32 of 36 in 94%, and 32 of 38 not
--- (101%).
+-- Pi model (platform.Model): tone_generators, and the polyphony that
+-- engine.tone_generators TGs get, polyphony for any count up to notes /
+-- polyphony TGs, and notes / TGs (rounded down) for more. On a Pi 4, as
+-- measured (tests/hw/load.sh, every effect on, every note struck at once):
+-- the worst chunk of 32 TGs of 32 notes takes 53% of the time a chunk
+-- lasts, of 64 of 20 72%, and of 64 of 24 86%: 1280 notes in all leaves
+-- room (64 TGs: 20 notes each).
 -- A Pi 5 is not measured yet: as a Pi 4. Any TG count up to
 -- platform.AllToneGenerators and any polyphony up to platform.MaxNotes can
 -- be set: these are only the defaults (engine.cpu_guard sheds notes if the
 -- CPU slows).
 M.ModelDefaults = {
-  [1] = { tone_generators = 1, polyphony = 8 },
-  [2] = { tone_generators = 8, polyphony = 16 },
-  [3] = { tone_generators = 8, polyphony = 16 },
-  [4] = { tone_generators = 16, polyphony = 32 },
-  [5] = { tone_generators = 16, polyphony = 32 },
+  [1] = { tone_generators = 1, polyphony = 8, notes = 8 },
+  [2] = { tone_generators = 8, polyphony = 16, notes = 128 },
+  [3] = { tone_generators = 8, polyphony = 16, notes = 128 },
+  [4] = { tone_generators = 32, polyphony = 32, notes = 1280 },
+  [5] = { tone_generators = 32, polyphony = 32, notes = 1280 },
 }
 
 -- The defaults for platform (a model with none: the nearest older one)
@@ -547,6 +550,14 @@ function M.model_defaults(platform)
   local model = platform.Model or 1
   while model > 1 and not M.ModelDefaults[model] do model = model - 1 end
   return M.ModelDefaults[model] or M.ModelDefaults[1]
+end
+
+-- The default notes per TG for tgs TGs on platform: the model's
+-- polyphony, or fewer to keep the model's notes in all
+function M.default_polyphony(platform, tgs)
+  local d = M.model_defaults(platform)
+  local n = math.min(d.polyphony, math.floor(d.notes / math.max(tgs or 1, 1)))
+  return math.max(1, math.min(n, platform.MaxNotes))
 end
 
 M.Derived = {
@@ -562,14 +573,15 @@ M.Derived = {
     end
     engine.tone_generators = tgs or math.min(M.model_defaults(platform).tone_generators, most)
   end },
-  -- polyphony: the notes per TG (a performance can set a TG's own)
+  -- polyphony: the notes per TG (a performance can set a TG's own); by
+  -- default fewer for many TGs (M.default_polyphony)
   { "engine.polyphony", function(c, platform, warnings)
     local engine = c.engine
     if engine.polyphony ~= nil and engine.polyphony > platform.MaxNotes then
       warnings[#warnings + 1] = ("engine.polyphony: %d is more than %d"):format(engine.polyphony, platform.MaxNotes)
       engine.polyphony = nil
     end
-    engine.polyphony = engine.polyphony or math.min(M.model_defaults(platform).polyphony, platform.MaxNotes)
+    engine.polyphony = engine.polyphony or M.default_polyphony(platform, engine.tone_generators)
   end },
   -- the audio chunk: by the device and the core count. One given is held
   -- to a whole number of blocks a channel (a TG renders whole blocks: the

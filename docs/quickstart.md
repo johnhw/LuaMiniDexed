@@ -11,7 +11,7 @@ what every TG plays: its voice, its MIDI channel, its volume and so on.
 
 ## What you need
 
-- **A Raspberry Pi.** A Pi 4 or 5 is best (16 TGs). A Pi 2, 3 or Zero 2
+- **A Raspberry Pi.** A Pi 4 or 5 is best (32 TGs). A Pi 2, 3 or Zero 2
   plays 8 TGs, and a Pi 1 or the first Zero plays one.
 - **A microSD card,** any size. Everything on it is erased.
 - **The Pi's power supply.**
