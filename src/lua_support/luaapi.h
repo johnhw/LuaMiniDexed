@@ -499,7 +499,15 @@ extern "C"
 	/* rows inside the cached buffer (a scroll), 3 copied by DMA started */ \
 	/* without waiting (the time to start it; then waited for, uncounted). */ \
 	/* Returns the microseconds, 0 if there is no screen. Draws over it. */ \
-	X (unsigned, md_test_screen_copy, (unsigned nMode, unsigned nX, unsigned nY, unsigned nW, unsigned nH, unsigned nArg, unsigned nCount))
+	X (unsigned, md_test_screen_copy, (unsigned nMode, unsigned nX, unsigned nY, unsigned nW, unsigned nH, unsigned nArg, unsigned nCount)) \
+	/* One frame of the RAM test (notes/hdmi.md, stage 2): an area of nW x */ \
+	/* nH pixels from cached memory to the framebuffer's top left; nKind 0 */ \
+	/* by the CPU (memcpy a row, waited for), 1 by a legacy DMA channel, 2 */ \
+	/* by a DMA4 channel (Pi 4), at burst length nBurst, started without */ \
+	/* waiting. Returns 1 started (or copied), 0 skipped (the last frame's */ \
+	/* DMA still running), -1 no screen or a bad area. nKind 3: the counts */ \
+	/* into pOut[4] (started, skipped, DMA us in all, the longest), cleared */ \
+	X (int, md_test_screen_frame, (unsigned nKind, unsigned nBurst, unsigned nW, unsigned nH, uint32_t *pOut))
 
 extern "C"
 {

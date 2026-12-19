@@ -46,6 +46,8 @@
 #include <circle/timer.h>
 #include <circle/screen.h>
 #include <circle/bcmframebuffer.h>
+#include <circle/dmachannel.h>
+#include <circle/interrupt.h>
 #include <assert.h>
 
 extern "C"
@@ -1413,4 +1415,93 @@ unsigned md_test_screen_copy (unsigned nMode, unsigned nX, unsigned nY, unsigned
 	}
 
 	return nTotal;
+}
+
+// The RAM test's frames: a DMA channel of each kind, made at first use
+static CDMAChannel *s_pFrameDMA[3] = { 0, 0, 0 };
+static volatile bool s_bFrameBusy = false;
+static volatile unsigned s_nFrameStart, s_nFrameStarted, s_nFrameSkipped;
+static volatile unsigned s_nFrameDMAus, s_nFrameDMAMax;
+
+static void FrameDone (unsigned nChannel, unsigned nBuffer, boolean bStatus, void *pParam)
+{
+	unsigned nTime = CTimer::GetClockTicks () - s_nFrameStart;
+	s_nFrameDMAus += nTime;
+	if (nTime > s_nFrameDMAMax) s_nFrameDMAMax = nTime;
+	s_bFrameBusy = false;
+}
+
+int md_test_screen_frame (unsigned nKind, unsigned nBurst, unsigned nW, unsigned nH, uint32_t *pOut)
+{
+	if (nKind == 3)
+	{
+		if (pOut == 0) return -1;
+		pOut[0] = s_nFrameStarted;
+		pOut[1] = s_nFrameSkipped;
+		pOut[2] = s_nFrameDMAus;
+		pOut[3] = s_nFrameDMAMax;
+		s_nFrameStarted = s_nFrameSkipped = s_nFrameDMAus = s_nFrameDMAMax = 0;
+		return 1;
+	}
+	if (s_pScreen == 0 || s_pScreenStats == 0 || !s_pScreenStats->available || nKind > 2)
+	{
+		return -1;
+	}
+	CBcmFrameBuffer *pFrameBuffer = s_pScreen->GetFrameBuffer ();
+	const unsigned nWidth = pFrameBuffer->GetWidth ();
+	const unsigned nPitch = pFrameBuffer->GetPitch ();
+	if (   pFrameBuffer->GetDepth () != 16 || nW == 0 || nH == 0
+	    || nW > nWidth || nH > pFrameBuffer->GetHeight () || nBurst > 15)
+	{
+		return -1;
+	}
+	u8 *pBuffer = (u8 *) (uintptr) pFrameBuffer->GetBuffer ();
+
+	// the pixels, nW a row, in cached memory, written back to RAM once
+	static u16 *s_pFrame = 0;
+	static unsigned s_nFrameSize = 0;
+	if (s_pFrame == 0 || s_nFrameSize != nW * nH)
+	{
+		if (s_bFrameBusy) return 0;
+		delete [] s_pFrame;
+		s_pFrame = new u16[nW * nH];
+		if (s_pFrame == 0) return -1;
+		s_nFrameSize = nW * nH;
+		for (unsigned i = 0; i < nW * nH; i++)
+		{
+			s_pFrame[i] = (u16) ((i / nW) * 0x0841 ^ (i % nW));
+		}
+		CleanAndInvalidateDataCacheRange ((uintptr) s_pFrame, nW * nH * 2);
+	}
+
+	if (nKind == 0)
+	{
+		for (unsigned y = 0; y < nH; y++)
+		{
+			memcpy (pBuffer + y * nPitch, s_pFrame + y * nW, nW * 2);
+		}
+		s_nFrameStarted++;
+		return 1;
+	}
+
+	if (s_bFrameBusy)
+	{
+		s_nFrameSkipped++;
+		return 0;
+	}
+	if (s_pFrameDMA[nKind] == 0)
+	{
+		s_pFrameDMA[nKind] = new CDMAChannel (nKind == 1 ? DMA_CHANNEL_NORMAL : DMA_CHANNEL_EXTENDED,
+						      CInterruptSystem::Get ());
+		if (s_pFrameDMA[nKind] == 0) return -1;
+	}
+	CDMAChannel *pDMA = s_pFrameDMA[nKind];
+	pDMA->SetupMemCopy2D (pBuffer, s_pFrame, nW * 2, nH, nPitch - nW * 2, nBurst);
+	pDMA->SetCompletionRoutine (FrameDone, 0);
+	s_bFrameBusy = true;
+	s_nFrameStarted++;
+	s_nFrameStart = CTimer::GetClockTicks ();
+	pDMA->Start ();
+
+	return 1;
 }

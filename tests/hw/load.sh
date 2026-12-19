@@ -7,10 +7,13 @@
 # settings are kept) and load.lua replaces SD:/lua/startup.lua; both are
 # put back at the end and the Pi reboots with them.
 #
-# Usage: tests/hw/load.sh [-g] [-k] [-F|-L] [-e ENGINE] [-w WAVE | -T] [-s MINUTES [-q] [-H]] [TGS [POLYPHONY]]   (default: 16 32)
+# Usage: tests/hw/load.sh [-g] [-k] [-F|-L] [-D "KIND BURST FPS W H"] [-e ENGINE] [-w WAVE | -T] [-s MINUTES [-q] [-H]] [TGS [POLYPHONY]]   (default: 16 32)
 #   -g: engine.cpu_guard kept on (else off: the whole load, even slowed)
 #   -F: a log line every 10 ms all the while (the HDMI screen scrolling)
 #   -L: the log off all the while (nothing written, so nothing scrolls)
+#   -D: frames copied to the HDMI screen all the while: KIND 0 CPU, 1 DMA,
+#   2 DMA4; BURST the DMA burst length (0-15); FPS a second; W x H pixels
+#   (the screen needs a framebuffer: hdmi_force_hotplug=1 with no monitor)
 #   -e: engine.type ENGINE (msfa, mki or opl; default: the card's)
 #   -k: first, each operator kernel's time for a block (the waves'; with
 #   and without feedback)
@@ -29,13 +32,14 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 OUT=$REPO/qemu/out/hw
 DEPLOY="python3 $REPO/tools/deploy.py"
-SOAK= QUIET= HOLD= GUARD= WAVE= BENCH= TABLES= ENGINE= FLOOD= LOGOFF=
-while getopts "gkFLe:w:Ts:qH" opt; do
+SOAK= QUIET= HOLD= GUARD= WAVE= BENCH= TABLES= ENGINE= FLOOD= LOGOFF= DMA=
+while getopts "gkFLD:e:w:Ts:qH" opt; do
 	case $opt in
 	g) GUARD=1 ;;
 	k) BENCH=1 ;;
 	F) FLOOD=1 ;;
 	L) LOGOFF=1 ;;
+	D) DMA=$OPTARG ;;
 	e) ENGINE=$OPTARG ;;
 	w) WAVE=$OPTARG ;;
 	T) TABLES=1 ;;
@@ -98,6 +102,7 @@ $DEPLOY put "$OUT/load-minidexed.lua" minidexed.lua >/dev/null || exit 1
   [ -n "$TABLES" ] && printf 'LOAD_TABLES = true\n'
   [ -n "$FLOOD" ] && printf 'LOAD_SCREEN_FLOOD = true\n'
   [ -n "$LOGOFF" ] && printf 'LOAD_LOG_OFF = true\n'
+  [ -n "$DMA" ] && printf 'LOAD_SCREEN_DMA = { %s }\n' "$(echo $DMA | tr ' ' ',')"
   cat "$HERE/load.lua"; } > "$OUT/load-startup.lua"
 $DEPLOY put "$OUT/load-startup.lua" lua/startup.lua >/dev/null || exit 1
 $DEPLOY reboot >/dev/null 2>&1
