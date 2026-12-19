@@ -6,30 +6,50 @@ diff -ruN -x '.*' a/src/EngineMsfa.cpp b/src/EngineMsfa.cpp
      int32_t gain2 = Exp2::lookup(param.level_in - (14 * (1 << 24)));
      if (!(gain1 >= kLevelThresh || gain2 >= kLevelThresh)
 -        || !FmOpKernel::is_sine_fb(param.wave, param.amount, param.table, &param.noise))
-+        || !FmOpKernel::is_sine_fb(param.wave, param.amount, param.table, param.noise))
++        || !FmOpKernel::is_sine_fb(param.wave, param.amount, op_table(op, param.wave), &op_noise[op]))
        return -1;
      job->output = out;
      job->phase = param.phase;
-@@ -79,16 +79,16 @@
+@@ -77,18 +77,18 @@
+             outptr[i] = add ? outptr[i] + fb_out[i] : fb_out[i];
+         } else if ((flags & 0xc0) == 0xc0 && feedback_shift < 16) {
            // cout << op << " fb " << inbus << outbus << add << endl;
-           FmOpKernel::compute_fb_wave(param.wave, param.amount, param.table, outptr, param.phase, param.freq,
+-          FmOpKernel::compute_fb_wave(param.wave, param.amount, param.table, outptr, param.phase, param.freq,
++          FmOpKernel::compute_fb_wave(param.wave, param.amount, op_table(op, param.wave), outptr, param.phase, param.freq,
                                        gain1, gain2,
 -                                      fb_buf, feedback_shift, add, &param.noise, param.width);
-+                                      fb_buf, feedback_shift, add, param.noise, param.width);
++                                      fb_buf, feedback_shift, add, &op_noise[op], param.width);
          } else {
            // cout << op << " pure " << inbus << outbus << add << endl;
-           FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, NULL, param.phase, param.freq,
+-          FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, NULL, param.phase, param.freq,
 -                                   gain1, gain2, add, &param.noise, param.width);
-+                                   gain1, gain2, add, param.noise, param.width);
++          FmOpKernel::compute_wave(param.wave, param.amount, op_table(op, param.wave), outptr, NULL, param.phase, param.freq,
++                                   gain1, gain2, add, &op_noise[op], param.width);
          }
        } else {
          // cout << op << " normal " << inbus << outbus << " " << param.freq << add << endl;
-         FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, buf_[inbus - 1].get(),
+-        FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, buf_[inbus - 1].get(),
 -                                 param.phase, param.freq, gain1, gain2, add, &param.noise, param.width);
-+                                 param.phase, param.freq, gain1, gain2, add, param.noise, param.width);
++        FmOpKernel::compute_wave(param.wave, param.amount, op_table(op, param.wave), outptr, buf_[inbus - 1].get(),
++                                 param.phase, param.freq, gain1, gain2, add, &op_noise[op], param.width);
        }
        has_contents[outbus] = true;
      } else if (!add) {
+diff -ruN -x '.*' a/src/EngineMsfa.h b/src/EngineMsfa.h
+--- a/src/EngineMsfa.h
++++ b/src/EngineMsfa.h
+@@ -26,6 +26,11 @@
+     EngineMsfa() {};
+     ~EngineMsfa() {};
+     void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_gain) override;
++    // MiniDexed: operator op's table this block (NULL: not a table wave;
++    // the note's tables are read only for one)
++    const int32_t *op_table(int op, uint8_t wave) const {
++      return wave >= FmOpKernel::FirstTableWave ? op_tables[op] : NULL;
++    }
+     int fb_job(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift,
+                int32_t *out, FmOpKernel::FbJob *job) override;
+ };
 diff -ruN -x '.*' a/src/controllers.h b/src/controllers.h
 --- a/src/controllers.h
 +++ b/src/controllers.h
@@ -62,14 +82,24 @@ diff -ruN -x '.*' a/src/controllers.h b/src/controllers.h
 diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
 --- a/src/dx7note.cpp
 +++ b/src/dx7note.cpp
-@@ -253,7 +253,9 @@
+@@ -241,6 +241,7 @@
+ };
+ 
+ Dx7Note::Dx7Note() {
++  pitchenv_.setCold(&pitchenv_cold_);
+   pitch_offset_ = 0;
+   noise_seed_ = (uint64_t) (uintptr_t) this << 8;
+   op_ext_ = NULL;
+@@ -251,9 +252,10 @@
+     params_[op].gain_out = 0;
+     params_[op].wave = 0;
      params_[op].amount = 0;
-     params_[op].table = NULL;
+-    params_[op].table = NULL;
++    table_[op] = NULL;
      params_[op].width = 0;
 -    FmOpKernel::seed_noise(&params_[op].noise, 0);
-+    params_[op].noise = &noise_[op];   // MiniDexed: kept apart (cold)
-+    env_[op].setCold(&env_cold_[op]);
-+    FmOpKernel::seed_noise(params_[op].noise, 0);
++    env_[op].setCold(&env_cold_[op]);  // MiniDexed: kept apart (cold)
++    FmOpKernel::seed_noise(&noise_[op], 0);
      note_amount_[op] = 0;
      eg_shift_[op] = 0;
      eg_top_[op] = 0;
@@ -78,7 +108,7 @@ diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
    initAmounts(velocity);
    for (int op = 0; op < 6; op++)  // MiniDexed: each note's own noise
 -    FmOpKernel::seed_noise(&params_[op].noise, noise_seed_++);
-+    FmOpKernel::seed_noise(params_[op].noise, noise_seed_++);
++    FmOpKernel::seed_noise(&noise_[op], noise_seed_++);
  }
  
  void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
@@ -91,10 +121,42 @@ diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
          uint32_t ldiff = (uint32_t)(((uint64_t)level) * (((uint64_t)pt << 4)) >> 28);
          level -= ldiff;
        }
+@@ -443,8 +445,10 @@
+       params_[op].wave = op_ext_[5 - op][OP_EXT_WAVE];
+       params_[op].amount = (uint8_t) (amount < 0 ? 0 : (amount > 99 ? 99 : amount));
+       params_[op].width = op_ext_[5 - op][OP_EXT_P2];
+-      params_[op].table = params_[op].wave >= FmOpKernel::FirstTableWave
+-                          ? FmOpKernel::table(op_table_[5 - op]) : NULL;
++      // (its table: kept apart, written only for a table wave; the
++      // engine reads it only then: op_tables)
++      if (params_[op].wave >= FmOpKernel::FirstTableWave)
++        table_[op] = FmOpKernel::table(op_table_[5 - op]);
+     }
+   }
+ 
 diff -ruN -x '.*' a/src/dx7note.h b/src/dx7note.h
 --- a/src/dx7note.h
 +++ b/src/dx7note.h
-@@ -137,8 +137,6 @@
+@@ -80,11 +80,18 @@
+     // (FmCore::fb_job) into *job with output out (-1: none)
+     void prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls);
+     void render(int32_t *buf, const Controllers *ctrls) {
++      sideData(ctrls);
+       ctrls->core->render(buf, params_, algorithm_, fb_buf_, fb_shift_);
+     }
+     int fbJob(int32_t *out, FmOpKernel::FbJob *job, const Controllers *ctrls) {
++      sideData(ctrls);
+       return ctrls->core->fb_job(params_, algorithm_, fb_buf_, fb_shift_, out, job);
+     }
++    // MiniDexed: the engine told where this note's tables and noise are
++    void sideData(const Controllers *ctrls) {
++      ctrls->core->op_tables = table_;
++      ctrls->core->op_noise = noise_;
++    }
+ 
+     void keyup();
+ 
+@@ -137,8 +144,6 @@
  
      int porta_rateindex_;
      int porta_gliss_;
@@ -103,7 +165,7 @@ diff -ruN -x '.*' a/src/dx7note.h b/src/dx7note.h
      int32_t pitch_offset_;  // MiniDexed: setPitchOffset
      // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
      // note's velocity sets it (op 0 is OP6, as params_)
-@@ -159,9 +157,15 @@
+@@ -159,9 +164,17 @@
      // the key is released (then on to silence from the level it was at)
      void initEgShift(int op, int outlevel);
      uint8_t eg_shift_[6];
@@ -114,7 +176,9 @@ diff -ruN -x '.*' a/src/dx7note.h b/src/dx7note.h
      int32_t eg_level_[6];
 -    bool released_;
 +    EnvCold env_cold_[6];
++    PitchEnvCold pitchenv_cold_;
 +    FmNoise noise_[6];
++    const int32_t *table_[6];
 +    int32_t porta_curpitch_[6];
 +    int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
  };
@@ -345,6 +409,20 @@ diff -ruN -x '.*' a/src/env.h b/src/env.h
 +}
 +
  #endif
+diff -ruN -x '.*' a/src/fm_core.h b/src/fm_core.h
+--- a/src/fm_core.h
++++ b/src/fm_core.h
+@@ -59,6 +59,10 @@
+                        int32_t feedback_shift, int32_t *out, FmOpKernel::FbJob *job) { return -1; }
+     const int32_t *fb_out = NULL;
+     int fb_op = -1;
++    // MiniDexed: the note being rendered's table for each operator on a
++    // table wave this block, and its noise states (Dx7Note::render, fbJob)
++    const int32_t *const *op_tables = NULL;
++    FmNoise *op_noise = NULL;
+   protected:
+     AlignedBuf<int32_t, _N_>buf_[2];
+     const static FmAlgorithm algorithms[32];
 diff -ruN -x '.*' a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 --- a/src/fm_op_kernel.cpp
 +++ b/src/fm_op_kernel.cpp
@@ -455,16 +533,13 @@ diff -ruN -x '.*' a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
 diff -ruN -x '.*' a/src/fm_op_kernel.h b/src/fm_op_kernel.h
 --- a/src/fm_op_kernel.h
 +++ b/src/fm_op_kernel.h
-@@ -34,16 +34,18 @@
+@@ -34,16 +34,15 @@
    int32_t gain_out;      // computed value (gain[1] to gain[0])
    int32_t freq;
    int32_t phase;
-+  // MiniDexed: for a table wave (16 and up), its table this block
-+  // (FmOpKernel::table), else NULL
-+  const int32_t *table;
-+  // MiniDexed: the noise wave's state (the note's: Dx7Note keeps it apart,
-+  // as only the noise wave reads it)
-+  FmNoise *noise;
++  // (MiniDexed: a table wave's table this block, and the noise wave's
++  // state, are the note's: FmCore::op_tables and op_noise, kept apart as
++  // only those waves read them)
    // MiniDexed: the operator's wave (0: the sine) and, for a blend, its
    // amount this block (0..99: the note's, plus the TG's offset)
    uint8_t wave;
@@ -583,7 +658,17 @@ diff -ruN -x '.*' a/src/freqlut.h b/src/freqlut.h
 diff -ruN -x '.*' a/src/pitchenv.cpp b/src/pitchenv.cpp
 --- a/src/pitchenv.cpp
 +++ b/src/pitchenv.cpp
-@@ -52,24 +52,7 @@
+@@ -44,32 +44,15 @@
+ 
+ void PitchEnv::set(const int32_t r[4], const int32_t l[4]) {
+   for (int i = 0; i < 4; i++) {
+-    rates_[i] = r[i];
+-    levels_[i] = l[i];
++    c_->rates_[i] = r[i];
++    c_->levels_[i] = l[i];
+   }
+   level_ = pitchenv_tab[l[3]] << 19;
+   down_ = true;
    advance(0);
  }
  
@@ -609,10 +694,58 @@ diff -ruN -x '.*' a/src/pitchenv.cpp b/src/pitchenv.cpp
  
  void PitchEnv::keydown(bool d) {
    if (down_ != d) {
+@@ -81,10 +64,10 @@
+ void PitchEnv::advance(int newix) {
+   ix_ = newix;
+   if (ix_ < 4) {
+-    int32_t newlevel = levels_[ix_];
++    int32_t newlevel = c_->levels_[ix_];
+     targetlevel_ = pitchenv_tab[newlevel] << 19;
+     rising_ = (targetlevel_ > level_);
+-    inc_ = pitchenv_rate[rates_[ix_]] * unit_;
++    inc_ = pitchenv_rate[c_->rates_[ix_]] * unit_;
+   }
+ }
+ 
 diff -ruN -x '.*' a/src/pitchenv.h b/src/pitchenv.h
 --- a/src/pitchenv.h
 +++ b/src/pitchenv.h
-@@ -49,4 +49,24 @@
+@@ -19,8 +19,17 @@
+ 
+ // Computation of the DX7 pitch envelope
+ 
++// MiniDexed: the pitch envelope's rates and levels, apart from its state
++// (read only at a new stage)
++struct PitchEnvCold {
++  int32_t rates_[4];
++  int32_t levels_[4];
++};
++
+ class PitchEnv {
+   public:
++    // MiniDexed: where its rates and levels are (set once, before set)
++    void setCold(PitchEnvCold *c) { c_ = c; }
+     static void init(FRAC_NUM sample_rate);
+ 
+     // The rates and levels arrays are calibrated to match the Dx7 parameters
+@@ -33,8 +42,6 @@
+     void getPosition(char *step);
+   private:
+     static int32_t unit_;
+-    int32_t rates_[4];
+-    int32_t levels_[4];
+     int32_t level_;
+     int32_t targetlevel_;
+     bool rising_;
+@@ -42,6 +49,7 @@
+     int32_t inc_;
+ 
+     bool down_;
++    PitchEnvCold *c_;   // MiniDexed: rates_ and levels_
+ 
+     void advance(int newix);
+ };
+@@ -49,4 +57,24 @@
  extern const uint8_t pitchenv_rate[];
  extern const int8_t pitchenv_tab[];
  

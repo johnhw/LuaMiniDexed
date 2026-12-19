@@ -44,7 +44,8 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #           input or bus it does not have, the envelopes' and the
 #           frequency table's lookups inline, and a note's state that is
 #           read every block kept together (its envelopes' rates and
-#           levels and its noise apart): with many TGs it comes from memory
+#           levels, its noise and its wave tables apart): with many TGs it
+#           comes from memory
 SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))

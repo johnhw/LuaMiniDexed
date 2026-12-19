@@ -93,7 +93,9 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   cache between blocks (3 cores × 11 TGs × 32 notes; the Pi 4's L2 is 1 MB, shared):
   measured in the load test, the first code to touch a note each block (its parameters)
   took about 800 ns of its 2000, against 200 in synthbench. With the state read every
-  block kept together (10 cache lines a note, from 19), `load.sh 32 32` is 57-59%.
+  block kept together (10 cache lines a note, from 19), `load.sh 32 32` is 57-59%; with
+  the operators' parameters at 20 bytes each (a table wave's table, the noise state and
+  the pitch envelope's rates and levels apart too), 52-54%.
   Prefetching the next notes instead did not help (the loads only moved).
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
   malformed MIDI through the serial parser over telnet.
