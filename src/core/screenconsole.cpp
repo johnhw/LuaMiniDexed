@@ -28,9 +28,9 @@ static const u8 SeverityFore[5] =
 	CScreenConsole::BrightWhite, CScreenConsole::BrightRed, CScreenConsole::BrightYellow,
 	CScreenConsole::White, CScreenConsole::Grey
 };
-static const u8 PanicAttr = (u8) (CScreenConsole::Red << 4 | CScreenConsole::BrightWhite);
+static const u16 PanicAttr = (u16) (CScreenConsole::Red << 8 | CScreenConsole::BrightWhite);
 static const u8 PrefixFore = CScreenConsole::Grey;
-static const u8 NormalAttr = CScreenConsole::White;
+static const u16 NormalAttr = CScreenConsole::White;
 
 #if RASPPI >= 4
 static const unsigned DMABurst = 4;		// DMA4 (notes/hdmi.md §9.5)
@@ -46,6 +46,24 @@ static u16 RGB565 (u32 nRGB)
 	return (u16) (  (nRGB >> 8 & 0xF800)
 		      | (nRGB >> 5 & 0x07E0)
 		      | (nRGB >> 3 & 0x001F));
+}
+
+// A palette place's own colour: the VGA 16, then xterm's 6 x 6 x 6 cube
+// and its 24 greys (as ANSI art's 38;5;n has them)
+static u32 DefaultColour (unsigned i)
+{
+	if (i < 16)
+	{
+		return VGAColours[i];
+	}
+	if (i < 232)
+	{
+		static const u8 Level[6] = { 0x00, 0x5F, 0x87, 0xAF, 0xD7, 0xFF };
+		i -= 16;
+		return (u32) Level[i / 36] << 16 | (u32) Level[i / 6 % 6] << 8 | Level[i % 6];
+	}
+	u32 nGrey = 8 + 10 * (i - 232);
+	return nGrey << 16 | nGrey << 8 | nGrey;
 }
 
 static void CopyString (char *pTo, const char *pFrom, unsigned nSize)
@@ -133,9 +151,9 @@ CScreenConsole::CScreenConsole (void)
 	m_bCopyBusy (FALSE),
 	m_nCopyStart (0)
 {
-	for (unsigned i = 0; i < 16; i++)
+	for (unsigned i = 0; i < Colours; i++)
 	{
-		m_Palette[i] = RGB565 (VGAColours[i]);
+		m_Palette[i] = RGB565 (DefaultColour (i));
 	}
 	memset (m_Pane, 0, sizeof m_Pane);
 	memset (&m_Stats, 0, sizeof m_Stats);
@@ -264,7 +282,7 @@ void CScreenConsole::PushLine (unsigned nSeverity, unsigned nPane, unsigned nAtt
 	TLine *pLine = &m_Log[m_nLogIn % LogLines];
 	pLine->Severity = (u8) (nSeverity <= LogDebug ? nSeverity : LogNotice);
 	pLine->Pane = (u8) nPane;
-	pLine->Attr = (u8) nAttr;
+	pLine->Attr = (u16) nAttr;
 	CopyString (pLine->Time, pTime, MaxTime);
 	CopyCells (pLine->Source, pSource, MaxSource);
 	if (nPane == 0)
@@ -406,7 +424,7 @@ void CScreenConsole::DefaultLayout (void)
 	SetLayout (&Spec, 1);
 }
 
-void CScreenConsole::SetCell (unsigned nRow, unsigned nCol, u8 nChar, u8 nAttr)
+void CScreenConsole::SetCell (unsigned nRow, unsigned nCol, u8 nChar, u16 nAttr)
 {
 	TCell &rCell = m_Cells[nRow][nCol];
 	if (rCell.Char != nChar || rCell.Attr != nAttr)
@@ -420,7 +438,7 @@ void CScreenConsole::SetCell (unsigned nRow, unsigned nCol, u8 nChar, u8 nAttr)
 // Raw bytes at a place in a pane (in the background, pane 0: the screen's
 // place, skipping the panes' cells), cut at its edge
 void CScreenConsole::Put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars,
-			  unsigned nLength, const char *pAttrs, unsigned nAttr)
+			  unsigned nLength, const u16 *pAttrs, unsigned nAttr)
 {
 	if (nPane > m_nPanes || pChars == 0)
 	{
@@ -441,7 +459,7 @@ void CScreenConsole::Put (unsigned nPane, unsigned nCol, unsigned nRow, const ch
 		unsigned x = nX + nCol + i, y = nY + nRow;
 		if (m_Owner[y][x] == nPane)
 		{
-			SetCell (y, x, (u8) pChars[i], pAttrs != 0 ? (u8) pAttrs[i] : (u8) nAttr);
+			SetCell (y, x, (u8) pChars[i], pAttrs != 0 ? pAttrs[i] : (u16) nAttr);
 		}
 	}
 }
@@ -449,7 +467,7 @@ void CScreenConsole::Put (unsigned nPane, unsigned nCol, unsigned nRow, const ch
 // What is at a place in a pane (pane 0: the screen's), cut at its edge:
 // the number of cells read
 unsigned CScreenConsole::Read (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars,
-			       char *pAttrs, unsigned nLength) const
+			       u16 *pAttrs, unsigned nLength) const
 {
 	if (nPane > m_nPanes)
 	{
@@ -470,7 +488,7 @@ unsigned CScreenConsole::Read (unsigned nPane, unsigned nCol, unsigned nRow, cha
 	{
 		const TCell &rCell = m_Cells[nY + nRow][nX + nCol + i];
 		if (pChars != 0) pChars[i] = (char) rCell.Char;
-		if (pAttrs != 0) pAttrs[i] = (char) rCell.Attr;
+		if (pAttrs != 0) pAttrs[i] = rCell.Attr;
 	}
 	return i;
 }
@@ -497,7 +515,7 @@ void CScreenConsole::ClearPane (unsigned nPane, unsigned nAttr)
 	if (nPane > 0)
 	{
 		TPane &rPane = m_Pane[nPane];
-		rPane.Attr = (u8) nAttr;
+		rPane.Attr = (u16) nAttr;
 		rPane.PendingFirst = 0;
 		rPane.PendingCount = 0;
 		rPane.Flood = FALSE;
@@ -505,10 +523,10 @@ void CScreenConsole::ClearPane (unsigned nPane, unsigned nAttr)
 		rPane.Redraw = FALSE;
 		rPane.Since = m_nHistoryIn;
 	}
-	ClearCells (nPane, (u8) nAttr);
+	ClearCells (nPane, (u16) nAttr);
 }
 
-void CScreenConsole::ClearCells (unsigned nPane, u8 nAttr)
+void CScreenConsole::ClearCells (unsigned nPane, u16 nAttr)
 {
 	unsigned nX = 0, nY = 0, nW = Columns, nH = Rows;
 	if (nPane > 0)
@@ -571,9 +589,9 @@ int CScreenConsole::ScrollBack (unsigned nPane, int nRows)
 
 void CScreenConsole::Reset (void)
 {
-	for (unsigned i = 0; i < 16; i++)
+	for (unsigned i = 0; i < Colours; i++)
 	{
-		m_Palette[i] = RGB565 (VGAColours[i]);
+		m_Palette[i] = RGB565 (DefaultColour (i));
 	}
 	m_bHold = FALSE;
 	DefaultLayout ();			// (every cell drawn again)
@@ -581,7 +599,7 @@ void CScreenConsole::Reset (void)
 
 void CScreenConsole::SetPalette (unsigned nIndex, u32 nRGB)
 {
-	if (nIndex < 16 && m_Palette[nIndex] != RGB565 (nRGB))
+	if (nIndex < Colours && m_Palette[nIndex] != RGB565 (nRGB))
 	{
 		m_Palette[nIndex] = RGB565 (nRGB);
 		MarkAllDirty ();		// (spread over frames by the budget)
@@ -631,8 +649,8 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 	TCell Row[Columns];
 	unsigned x = 0;
 	boolean bCut = FALSE;
-	u8 nBack = rPane.Attr & 0xF0;
-	auto Put = [&] (const char *s, u8 nAttr)
+	u16 nBack = rPane.Attr & 0xFF00;
+	auto Put = [&] (const char *s, u16 nAttr)
 	{
 		for (; *s != '\0' && !bCut; s++)
 		{
@@ -668,9 +686,9 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 			Put (rLine.Source, nBack | PrefixFore);
 			Put (": ", nBack | PrefixFore);
 		}
-		u8 nAttr =   rLine.Severity == LogPanic ? PanicAttr
-			   : rLine.Severity == LogNotice ? rPane.Attr
-			   : (u8) (nBack | SeverityFore[rLine.Severity]);
+		u16 nAttr =   rLine.Severity == LogPanic ? PanicAttr
+			    : rLine.Severity == LogNotice ? rPane.Attr
+			    : (u16) (nBack | SeverityFore[rLine.Severity]);
 		Put (rLine.Text, nAttr);
 	}
 	for (; x < rPane.W; x++)
@@ -952,8 +970,8 @@ void CScreenConsole::DrawRow (unsigned nRow, unsigned nX1, unsigned nX2)
 	{
 		const TCell &Cell = m_Cells[nRow][x];
 		const u16 *pGlyph = ConsoleFont.Glyphs[Cell.Char];
-		u16 nFore = m_Palette[Cell.Attr & 0x0F];
-		u16 nBack = m_Palette[Cell.Attr >> 4];
+		u16 nFore = m_Palette[Cell.Attr & 0xFF];
+		u16 nBack = m_Palette[Cell.Attr >> 8];
 		u16 *p = m_pPixels + nRow * CellHeight * Width + x * CellWidth;
 		for (unsigned y = 0; y < CellHeight; y++, p += Width)
 		{
@@ -1252,7 +1270,8 @@ u32 CScreenConsole::Hash (void) const
 		for (unsigned x = 0; x < Columns; x++)
 		{
 			nHash = (nHash ^ m_Cells[y][x].Char) * 16777619u;
-			nHash = (nHash ^ m_Cells[y][x].Attr) * 16777619u;
+			nHash = (nHash ^ (m_Cells[y][x].Attr & 0xFF)) * 16777619u;
+			nHash = (nHash ^ m_Cells[y][x].Attr >> 8) * 16777619u;
 		}
 	}
 	return nHash;
@@ -1282,8 +1301,8 @@ unsigned CScreenConsole::Verify (boolean bScreen)
 		{
 			const TCell &Cell = m_Cells[nRow][x];
 			const u16 *pGlyph = ConsoleFont.Glyphs[Cell.Char];
-			u16 nFore = m_Palette[Cell.Attr & 0x0F];
-			u16 nBack = m_Palette[Cell.Attr >> 4];
+			u16 nFore = m_Palette[Cell.Attr & 0xFF];
+			u16 nBack = m_Palette[Cell.Attr >> 8];
 			boolean bBad = FALSE;
 			for (unsigned y = 0; y < CellHeight && !bBad; y++)
 			{

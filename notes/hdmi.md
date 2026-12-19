@@ -125,10 +125,10 @@ Three rules over everything else (decided):
 
 ### 3.1 The cell buffer
 
-- One cell: a character byte (§3.7) and an attribute byte: the foreground colour in the
-  low 4 bits and the background in the high 4, from a 16-colour palette. Bold is a bright
-  colour and inverse swaps the two; both are Lua's business, not more bits. 2 bytes a
-  cell.
+- One cell: a character byte (§3.7) and a 16-bit attribute: the foreground's palette
+  place in the low byte and the background's in the high, from a 256-colour palette
+  (16-colour, 8-bit at first; 256 since stage 8a, notes/hdmi-menu.md §8). Bold is a
+  bright colour and inverse swaps the two; both are Lua's business, not more bits.
 - The screen is fixed at 1920×1080 (decided): the console asks the framebuffer for
   it in code, not from `width=`/`height=` in `cmdline.txt`, so a layout's cells mean the
   same on every monitor (a monitor that prefers another mode scales it).
@@ -310,10 +310,12 @@ own:
 - **A font from the SD card** (`screen.font = "fonts/x.psf"`, read at boot) is possible
   later (§7). The compiled-in font stays as the fallback, and the buffer is already sized
   for the smallest cell allowed.
-- **Colours:** a 16-entry palette of RGB values, in ANSI order (black, red, green,
-  yellow, blue, magenta, cyan, white, then the eight bright ones). It starts as the VGA
-  colours, so ANSI art looks as it was drawn. Lua can change any entry; that redraws
-  every cell using it, spread over frames by the budget.
+- **Colours:** a 256-entry palette of RGB values: first the 16 in ANSI order (black,
+  red, green, yellow, blue, magenta, cyan, white, then the eight bright ones), as the
+  VGA colours, so ANSI art looks as it was drawn; then xterm's 6×6×6 cube and 24 greys
+  (`38;5;n`). Lua can change any entry; that redraws every cell, spread over frames by
+  the budget. `screen.define(name, rgb)` gives a script's colour a place of its own,
+  from 255 down.
 
 ### 3.8 What never needs redrawing
 
@@ -970,3 +972,22 @@ pane's edges, every cell compared with the file's, and the pixels checked.
   the natives given any numbers (raw `md_pane_spec` bytes too). Seeds 1, 7 and 3 (60, 90
   and 40 s): no throws, no errors, every cell's pixels right after; about 300 screen
   calls a run, 40% refused by `screen.lua`'s checks.
+
+### 9.11 Stage 8a: 256 colours
+
+A cell's attribute is 16 bits (the foreground's palette place, then the background's),
+and the palette has 256 places: the 16 VGA colours, then xterm's cube and greys
+(`DefaultColour`). `md_pane_put` and `md_pane_read` take `uint16_t` attributes,
+`md_pane_spec.attr` is 16 bits, `md_screen_palette` takes places 0-255. In Lua:
+`screen.attr(fg, bg)` is `fg + 256 * bg`, colours are 0-255 or names, `screen.define`
+gives an RGB a place (from 255 down; the same RGB shares one; `screen.reset` forgets
+them), `pane:read` gives the attributes as a list of numbers, and a picture with
+`colours = 256` has two attribute bytes a cell (else one, fg + 16 * bg, as before).
+`tools/ansi2lua.py` keeps `38;5;n` and maps `38;2;r;g;b` to the nearest of xterm's
+16-255, writing `colours = 256` only when a picture needs it (the banner is unchanged).
+
+Equivalence: the screen tests' pixel hashes, logged before and after, are the same for
+16-colour content (test screen: EE2547F2 and E9FC67EC; screenlua: 39EF253A with its new
+256-colour picture left out, E31492CC; screenrobust: 2C0B6724, A9BBD957). Only the cell
+hashes change (the attribute's layout). The cells take 4 bytes each (u8 + u16, padded):
+46 KB for the screen, and as much again for the log panes' waiting rows.

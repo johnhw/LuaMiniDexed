@@ -220,7 +220,7 @@ end
 -- The HDMI screen: places near and far, text of any bytes
 local Places = { 0, 1, 2, 5, 9, 10, 50, 59, 60, 61, 100, 191, 192, 193, 255, 256, 65535, 65536,
   2^31, 2^32, 2^32 + 3, 2^53, -1, 0.5, 0 / 0, 1 / 0, "3", true }
-local Colours = { "red", "bright_white", "dim", "grey", 0, 7, 15, 16, -1, 0.5, "puce", true, {} }
+local Colours = { "red", "bright_white", "dim", "grey", 0, 7, 15, 16, 255, 256, -1, 0.5, "puce", true, {} }
 local function place(most)
   return r(1, 3) == 1 and pick(Places) or r(0, most)
 end
@@ -283,7 +283,11 @@ local function screen_call()
     screen.blit(r(1, 2) == 1 and p or nil, place(191), place(59), r(1, 10) == 1 and pick(Values) or { rows = rows },
       r(1, 3) == 1 and place(40) or nil)
   elseif x == 14 then
-    screen.palette(pick(Colours), pick({ 0, 0xFFFFFF, 0x123456, 0x1000000, -1, 0.5, "x" }))
+    if r(1, 2) == 1 then
+      screen.palette(pick(Colours), pick({ 0, 0xFFFFFF, 0x123456, 0x1000000, -1, 0.5, "x" }))
+    else
+      screen.define(pick({ "panel", "menu", "x", "", 5 }), pick({ 0x1A1A1A, 0x002040, r(0, 0xFFFFFF), -1, "x" }))
+    end
   elseif x == 15 then
     local pic = screen.picture(pick({ "SD:/pictures/banner.lua", "SD:/nope.lua", "SD:/", "SD:/minidexed.lua" }))
     if pic then screen.blit(p, place(100), place(60), pic, r(1, 10)) end
@@ -292,10 +296,12 @@ local function screen_call()
     local y = r(1, 6)
     if y == 1 then
       local s = random_bytes(r(0, 64))
-      N.md_pane_put(u32(), u32(), u32(), s, #s, r(1, 2) == 1 and random_bytes(#s) or nil, u32())
+      local a = ffi.new("uint16_t[?]", #s + 1)
+      for i = 0, #s - 1 do a[i] = r(0, 0xFFFF) end
+      N.md_pane_put(u32(), u32(), u32(), s, #s, r(1, 2) == 1 and a or nil, u32())
     elseif y == 2 then
       local n = r(0, 300)
-      local c, a = ffi.new("char[?]", n + 1), ffi.new("char[?]", n + 1)
+      local c, a = ffi.new("char[?]", n + 1), ffi.new("uint16_t[?]", n + 1)
       N.md_pane_read(u32(), u32(), u32(), c, r(1, 2) == 1 and a or nil, n)
     elseif y == 3 then N.md_pane_print(u32(), random_bytes(r(0, 300)), u32())
     elseif y == 4 then N.md_pane_scroll(u32(), pick({ 0x7FFFFFFF, -0x80000000, 1, -1, r(-100, 100) }))

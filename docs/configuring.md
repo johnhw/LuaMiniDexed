@@ -313,7 +313,10 @@ screen.panes = {
 | `title`, `title_fg`, `align` | the title on the frame's top line, its colour, `"left"` (default), `"centre"` or `"right"` |
 
 The colours are `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`,
-the same with `bright_` in front, and `grey` (`dim`), or a number 0-15. Panes' contents
+the same with `bright_` in front, and `grey` (`dim`), or a number 0-255: after the 16
+named, xterm's 256-colour set (16-231 a 6×6×6 cube, 232-255 greys). A script can give a
+colour of its own by its RGB, which keeps a design's exact colours:
+`screen.define("panel", 0x1A1A1A)`, then `bg = "panel"`. Panes' contents
 may not overlap. A layout that cannot be used is logged and the old one stays.
 Without `screen.panes` the screen is one log pane.
 

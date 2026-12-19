@@ -159,8 +159,8 @@ class CUserInterface;
 	typedef struct md_pane_spec					\
 	{								\
 		uint16_t x, y, w, h;	/* cells, from 0 */		\
+		uint16_t attr;		/* its colours: fg | bg << 8 */	\
 		uint8_t kind;		/* 1 text, 2 log */		\
-		uint8_t attr;		/* its colours: fg | bg << 4 */	\
 		uint8_t level;		/* log: the log's lines up to this */ \
 					/* severity (0 none, 1 errors .. */ \
 					/* 4 debug); printed lines always */ \
@@ -502,7 +502,7 @@ extern "C"
 	/* reasons 1 too many, 2 not a kind, 3 empty or off the screen, 4 */ \
 	/* overlaps a pane before it */ \
 	X (int, md_screen_layout, (const md_pane_spec *pSpecs, unsigned nCount)) \
-	/* Palette place nIndex (0-15) as 0xRRGGBB (every cell drawn again) */ \
+	/* Palette place nIndex (0-255) as 0xRRGGBB (every cell drawn again) */ \
 	X (void, md_screen_palette, (unsigned nIndex, uint32_t nRGB)) \
 	/* As at the start: one log pane, the whole screen, and the */ \
 	/* palette's own colours (a full reset does this before Lua starts) */ \
@@ -510,7 +510,8 @@ extern "C"
 	/* Panes: 0 is the background (every cell no pane has; its */ \
 	/* places are the screen's), 1 on the layout's. md_pane_put: */ \
 	/* nLength bytes as cells from (nCol, nRow) of the pane, cut at */ \
-	/* its edge; their attributes pAttrs (one a cell) or, if NULL, */ \
+	/* its edge; their attributes pAttrs (one a cell: the foreground's */ \
+	/* palette place | the background's << 8) or, if NULL, */ \
 	/* nAttr. md_pane_read: what is there (into pChars and pAttrs, */ \
 	/* either NULL), the cells read. md_pane_print: a line into a log */ \
 	/* pane in nAttr (in order with the log's), 0 if not a log pane. */ \
@@ -518,8 +519,8 @@ extern "C"
 	/* pane forgets its lines). md_pane_scroll: a log pane paged back */ \
 	/* nRows (< 0: forward), returns the rows it is back (0: */ \
 	/* following the log) */ \
-	X (void, md_pane_put, (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars, unsigned nLength, const char *pAttrs, unsigned nAttr)) \
-	X (unsigned, md_pane_read, (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars, char *pAttrs, unsigned nLength)) \
+	X (void, md_pane_put, (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars, unsigned nLength, const uint16_t *pAttrs, unsigned nAttr)) \
+	X (unsigned, md_pane_read, (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars, uint16_t *pAttrs, unsigned nLength)) \
 	X (int, md_pane_print, (unsigned nPane, const char *pText, unsigned nAttr)) \
 	X (void, md_pane_clear, (unsigned nPane, unsigned nAttr)) \
 	X (int, md_pane_scroll, (unsigned nPane, int nRows))

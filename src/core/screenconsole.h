@@ -54,12 +54,14 @@ public:
 	static const unsigned Rows = Height / CellHeight;
 	static const unsigned MaxPanes = 16;		// pane 1 to 16; 0 is the background
 
-	// The palette's places (ANSI order) and the attribute byte: the
-	// foreground in the low 4 bits, the background in the high 4
+	// The palette (256 places: the first 16 the ANSI colours, in their
+	// order, then xterm's) and a cell's attribute: the foreground's place in
+	// the low byte, the background's in the high
+	static const unsigned Colours = 256;
 	enum { Black, Red, Green, Yellow, Blue, Magenta, Cyan, White,
 	       Grey, BrightRed, BrightGreen, BrightYellow, BrightBlue,
 	       BrightMagenta, BrightCyan, BrightWhite };
-	static u8 Attr (unsigned nFore, unsigned nBack) { return (u8) (nBack << 4 | nFore); }
+	static u16 Attr (unsigned nFore, unsigned nBack) { return (u16) (nBack << 8 | nFore); }
 
 	CScreenConsole (void);
 	~CScreenConsole (void);
@@ -90,9 +92,9 @@ public:
 	// Lua (md_screen_*, md_pane_*: luaapi.h), core 0
 	int SetLayout (const md_pane_spec *pSpecs, unsigned nCount);
 	void Put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars,
-		  unsigned nLength, const char *pAttrs, unsigned nAttr);
+		  unsigned nLength, const u16 *pAttrs, unsigned nAttr);
 	unsigned Read (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars,
-		       char *pAttrs, unsigned nLength) const;
+		       u16 *pAttrs, unsigned nLength) const;
 	boolean Print (unsigned nPane, const char *pText, unsigned nAttr);
 	void ClearPane (unsigned nPane, unsigned nAttr);
 	int ScrollBack (unsigned nPane, int nRows);
@@ -127,7 +129,7 @@ private:
 	{
 		u8 Severity;
 		u8 Pane;			// 0: a log line; else printed to that pane
-		u8 Attr;			// a printed line's
+		u16 Attr;			// a printed line's
 		char Time[MaxTime];
 		char Source[MaxSource];
 		char Text[MaxText];
@@ -135,12 +137,12 @@ private:
 	struct TCell
 	{
 		u8 Char;
-		u8 Attr;
+		u16 Attr;
 	};
 	struct TPane
 	{
 		u8 Kind;
-		u8 Attr;			// its normal attribute
+		u16 Attr;			// its normal attribute
 		u8 Level;			// log: the log's lines up to this severity
 		boolean Wrap;			// log: long lines wrap (else are cut)
 		char Source[MaxSource];		// log: the sources taken ("a,b"; "": all)
@@ -173,8 +175,8 @@ private:
 	void AddRow (TPane &rPane, const TCell *pRow);
 	void RedrawPane (unsigned nPane);
 	boolean ApplyScroll (unsigned nPane, boolean bDMA);
-	void SetCell (unsigned nRow, unsigned nCol, u8 nChar, u8 nAttr);
-	void ClearCells (unsigned nPane, u8 nAttr);
+	void SetCell (unsigned nRow, unsigned nCol, u8 nChar, u16 nAttr);
+	void ClearCells (unsigned nPane, u16 nAttr);
 	void DefaultLayout (void);
 	boolean DrawDirty (unsigned nStart, boolean bNoBudget);
 	void DrawRow (unsigned nRow, unsigned nX1, unsigned nX2);
@@ -193,7 +195,7 @@ private:
 	CDMAChannel *m_pDMA;
 	u16 *m_pPixels;				// Width x Height, cached memory (64-byte aligned)
 	u8 *m_pPixelMemory;			// (what was allocated)
-	u16 m_Palette[16];			// RGB565
+	u16 m_Palette[Colours];		// RGB565
 	boolean m_bRunning;
 
 	// the log ring (any core writes, core 0 reads)

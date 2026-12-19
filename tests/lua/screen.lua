@@ -60,9 +60,9 @@ local function text(pane, w, h)
 end
 
 local function cell(pane, col, row)
-  local c, a = ffi.new("char[1]"), ffi.new("char[1]")
+  local c, a = ffi.new("char[1]"), ffi.new("uint16_t[1]")
   if N.md_pane_read(pane, col, row, c, a, 1) ~= 1 then return nil end
-  return ffi.string(c, 1), a[0] % 256
+  return ffi.string(c, 1), a[0]
 end
 
 function M.run(log)
@@ -178,9 +178,9 @@ function M.run(log)
   -- 4. four panes
   T.md_test_screen_clear()
   check(layout {
-    { x = 1, y = 1, w = 60, h = 20, attr = 0x17, source = "alpha,beta" },	-- 1
+    { x = 1, y = 1, w = 60, h = 20, attr = 0x0107, source = "alpha,beta" },	-- 1
     { x = 62, y = 1, w = 40, h = 20, level = 2, wrap = false },		-- 2
-    { x = 1, y = 22, w = 50, h = 10, kind = "text", attr = 0x1F },		-- 3
+    { x = 1, y = 22, w = 50, h = 10, kind = "text", attr = 0x010F },		-- 3
     { x = 104, y = 1, w = 50, h = 30, level = 0 },				-- 4
   } == 0, "four panes")
 
@@ -188,13 +188,13 @@ function M.run(log)
   N.md_pane_put(0, 0, 1, ("#"):rep(80), 80, nil, 0x0E)
   check(cell(0, 0, 1) == "#" and cell(0, 61, 1) == "#", "the background written around the panes")
   check(cell(1, 0, 0) == " " and cell(2, 0, 0) == " ", "the background's write skipped the panes")
-  N.md_pane_put(3, 45, 0, "0123456789", 10, nil, 0x1E)
+  N.md_pane_put(3, 45, 0, "0123456789", 10, nil, 0x010E)
   check(text(3, 50, 1):sub(46) == "01234", "a pane's write cut at its edge")
   check(cell(0, 51, 22) == " ", "nothing written past a pane's edge")
   check(N.md_pane_read(3, 45, 0, nil, nil, 10) == 5, "a read cut at a pane's edge")
-  N.md_pane_put(3, 0, 1, "abc", 3, "\x1C\x1D\x1E", 0)
+  N.md_pane_put(3, 0, 1, "abc", 3, ffi.new("uint16_t[3]", 0x010C, 0x010D, 0x010E), 0)
   local _, a = cell(3, 1, 1)
-  check(a == 0x1D, "attributes a cell each")
+  check(a == 0x010D, "attributes a cell each")
   check(N.md_pane_print(3, "no", 0x07) == 0, "a text pane is not printed to")
   check(N.md_pane_print(9, "no", 0x07) == 0, "no pane 9")
   check(N.md_pane_print(4, "printed to pane 4", 0x0A) == 1, "printed to a log pane")
@@ -248,7 +248,7 @@ function M.run(log)
   check(N.md_screen_hash() ~= following, "the pane moved on by the line")
 
   -- a pane cleared forgets its lines
-  N.md_pane_clear(1, 0x17)
+  N.md_pane_clear(1, 0x0107)
   T.md_test_screen_line(3, "00:00:11.00", "alpha", "after the clear")
   settled("pane cleared")
   p1 = text(1, 60, 20)

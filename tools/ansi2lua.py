@@ -2,13 +2,16 @@
 #
 # ANSI art (.ans) as a picture for the HDMI screen (notes/hdmi.md §4.3): a Lua
 # data file of rows of cells, each row its characters (code page 437 bytes)
-# and its attributes (fg + 16 * bg), which screen.blit draws and
-# screen.picture loads:
+# and its attributes, which screen.blit draws and screen.picture loads:
 #
 #   return {
 #     w = 80, h = 25, title = "...", author = "...",
+#     colours = 256,            -- only if it uses more than the 16
 #     rows = { { "chars", "attrs" }, ... },
 #   }
+#
+# attrs: a byte a cell, fg + 16 * bg, when every colour is one of the 16;
+# else (colours = 256) two a cell, fg then bg, palette places 0-255.
 #
 # There is no ANSI interpreter on the Pi; this is it. It reads:
 #   - code page 437 bytes, drawn as they are (the font has all 256; bytes
@@ -16,8 +19,8 @@
 #   - CR, LF (a new line, at column 0), TAB (to the next multiple of 8),
 #     SUB (0x1A: the end of the picture);
 #   - ESC [ ... : m (colours: 0, 1 bold = bright fg, 5 blink, 7 reverse, 22,
-#     25, 27, 30-37, 39, 40-47, 49, 90-97, 100-107; 38/48 ;5;n and ;2;r;g;b
-#     skipped, or taken if n < 16), A B C D (cursor moves), H and f (place),
+#     25, 27, 30-37, 39, 40-47, 49, 90-97, 100-107; 38/48 ;5;n, and ;2;r;g;b
+#     as the nearest of xterm's 16-255), A B C D (cursor moves), H and f (place),
 #     s and u (save, restore the place), J (2J: clear), K (erase to the end
 #     of the line); others are skipped;
 #   - the wrap at the width: a character in the last column takes the
@@ -108,14 +111,16 @@ class Screen:
         self.fg, self.bg, self.bold, self.blink, self.reverse = 7, 0, False, False, False
 
     def attr(self):
-        fg, bg = self.fg | (8 if self.bold else 0), self.bg | (8 if self.blink and self.ice else 0)
+        """fg | bg << 8 (bold and iCE blink brighten the first 8 only)"""
+        fg = self.fg | 8 if self.bold and self.fg < 8 else self.fg
+        bg = self.bg | 8 if self.blink and self.ice and self.bg < 8 else self.bg
         if self.reverse:
             fg, bg = bg, fg
-        return fg | bg << 4
+        return fg | bg << 8
 
     def row(self, y):
         if y not in self.rows:
-            self.rows[y] = [[0x20, 0x07] for _ in range(self.w)]
+            self.rows[y] = [[0x20, 0x0007] for _ in range(self.w)]
         return self.rows[y]
 
     def put(self, byte):
@@ -155,17 +160,19 @@ class Screen:
                 self.fg, self.bold = p - 90 + 8, False
             elif 100 <= p <= 107:
                 self.bg = p - 100 + 8
-            elif p in (38, 48):             # 256 colours or RGB: the first 16 only
+            elif p in (38, 48):             # 256 colours, or RGB as the nearest
+                n = None
                 if i + 2 < len(params) and params[i + 1] == 5:
-                    n = params[i + 2]
-                    if n < 16:
-                        if p == 38:
-                            self.fg, self.bold = n, False
-                        else:
-                            self.bg = n
+                    n = params[i + 2] if params[i + 2] < 256 else None
                     i += 2
                 elif i + 4 < len(params) and params[i + 1] == 2:
+                    n = nearest(*params[i + 2:i + 5])
                     i += 4
+                if n is not None:
+                    if p == 38:
+                        self.fg, self.bold = n, False
+                    else:
+                        self.bg = n
             i += 1
         # (a bright fg given as 90-97 keeps its brightness: bold adds none)
 
@@ -240,6 +247,33 @@ class Screen:
         return [self.rows.get(y, blank) for y in range(h)]
 
 
+def xterm(i):
+    """The RGB of xterm's colour i (16-255)"""
+    if i < 232:
+        i -= 16
+        level = (0x00, 0x5F, 0x87, 0xAF, 0xD7, 0xFF)
+        return level[i // 36], level[i // 6 % 6], level[i % 6]
+    g = 8 + 10 * (i - 232)
+    return g, g, g
+
+
+def nearest(r, g, b):
+    """The nearest of xterm's 16-255 to an RGB"""
+    return min(range(16, 256), key=lambda i: sum((x - y) ** 2 for x, y in zip(xterm(i), (r, g, b))))
+
+
+def wide(rows):
+    """Whether a picture needs 256 colours (two attribute bytes a cell)"""
+    return any((c[1] & 0xFF) > 15 or (c[1] >> 8) > 15 for r in rows for c in r)
+
+
+def attr_bytes(row, two):
+    """A row's attributes as the file has them"""
+    if two:
+        return bytes(b for c in row for b in (c[1] & 0xFF, c[1] >> 8))
+    return bytes((c[1] & 0x0F) | (c[1] >> 8) << 4 for c in row)
+
+
 def lua_string(bs):
     out = []
     for b in bs:
@@ -251,7 +285,7 @@ def lua_string(bs):
 
 
 def convert(data, width=None, ice=None, utf8=False):
-    """(rows, w, sauce): rows a list of [[byte, attr], ...]"""
+    """(rows, w, sauce): rows a list of [[byte, attr], ...], attr fg | bg << 8"""
     data, sauce = strip_sauce(data)
     if utf8:
         data = utf8_to_cp437(data)
@@ -264,9 +298,12 @@ def convert(data, width=None, ice=None, utf8=False):
 def to_lua(rows, w, sauce, name):
     out = ["-- %s: a picture for the HDMI screen (screen.picture, screen.blit)." % name,
            "-- Made by tools/ansi2lua.py; each row its characters (code page 437) and",
-           "-- its attributes (fg + 16 * bg).",
+           "-- its attributes (%s)." % ("fg, bg: two bytes a cell" if wide(rows) else "fg + 16 * bg"),
            "return {",
            "  w = %d, h = %d," % (w, len(rows))]
+    two = wide(rows)
+    if two:
+        out.append("  colours = 256,")
     if sauce.title:
         out.append("  title = %s," % lua_string(sauce.title.encode("cp437", errors="replace")))
     if sauce.author:
@@ -274,7 +311,7 @@ def to_lua(rows, w, sauce, name):
     out.append("  rows = {")
     for r in rows:
         out.append("    { %s, %s }," % (lua_string(bytes(c[0] for c in r)),
-                                       lua_string(bytes(c[1] for c in r))))
+                                       lua_string(attr_bytes(r, two))))
     out.append("  },")
     out.append("}")
     return "\n".join(out) + "\n"

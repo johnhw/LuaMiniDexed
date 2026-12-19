@@ -228,12 +228,28 @@ CSV and XML exports) into a picture with its palette. A layout would then be:
   a rectangle in a colour per widget, with its name in it, so moving a widget is done
   in REXPaint and not in code.
 
-## 10. Questions
+## 10. Decided (the user, 2026-12-19)
 
-- **Q1. Two branches open.** The layout shows both Performance → TGs and FX → Reverb
-  open. The engine keeps one path. Show only the path (proposed), or keep a branch
-  open after leaving it (as a file tree does)? The second would be a view of its own,
-  not the LCD's.
-- **Q2. Colours:** 256 colours, as §8 proposes, or fit layouts into 16?
-- **Q3. `□`:** take it into the font (in place of a code page 437 character), or show
-  "off" as a dark `■`?
+1. The menu shows the engine's one path (the layout's two open branches were an
+   illustration).
+2. 256 colours, as §8 proposes.
+3. "Off" is a dark `■`: the font stays code page 437.
+4. The real layout fills the screen (192 x 60), stretched from the sample, and must be
+   easy to rearrange: panels are placed by a layout description, not drawn at fixed
+   places. The Audio, Network, MIDI and OSC panels will be of much the same size and
+   inner layout, so a panel's contents are laid out within whatever size it is
+   given.
+
+## 11. Steps
+
+- 8a. 256 colours: a foreground and a background byte a cell, the palette's 256
+  entries (16 ANSI, then xterm's), named colours in `screen.lua`.
+- 8b. The widgets (§7) and panels: a panel is a framed text pane with a list of
+  widgets, laid out down it within its size; the screen is a grid of panels whose
+  columns and rows stretch to fill it.
+- 8c. The sources missing: the master's L and R peaks (C++), MIDI activity by channel
+  and input, SysEx received.
+- 8d. The menu outline (§6), its value widgets (§2), the keys (§3), `menu.set_value`,
+  the `menu.shown` hook, undo (§4).
+- 8e. The user's layout, full screen, as a script; screendumps; the Pi.
+- Later: `tools/rex2lua.py` (§9), for pictures and backgrounds.

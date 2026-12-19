@@ -53,7 +53,9 @@
 --                fill = true, title, title_fg, align = "left"|"centre"|"right" })
 --   screen.hline(x, y, w, style, fg, bg), screen.vline(x, y, h, style, fg, bg)
 --   screen.blit(pane_or_nil, x, y, art, first)  a picture: { rows = { {
---                           chars, attrs }, ... } }, raw code page 437,
+--                           chars, attrs }, ... } }, raw code page 437;
+--                           attrs a byte a cell (fg | bg << 4, the 16
+--                           colours) or, with colours = 256, two (fg, bg),
 --                           from its row first (default 1; to scroll a tall
 --                           one), cut at the pane's edges; nil: the
 --                           background
@@ -65,10 +67,17 @@
 -- double), the new line's arms replacing the old's where both have one.
 --
 -- Colours: by name (M.colours: black, red, green, yellow, blue, magenta,
--- cyan, white, then bright_ of each; grey, gray and dim are bright_black;
--- a script may add its own names) or number, 0-15.
---   screen.attr(fg, bg)     the cell attribute, fg + 16 * bg
---   screen.palette(colour, 0xRRGGBB)   a colour's RGB (every cell drawn again)
+-- cyan, white, then bright_ of each; grey, gray and dim are bright_black)
+-- or by the palette's place, 0-255: the 16 named, then xterm's 256-colour
+-- set (16-231 a 6 x 6 x 6 cube, 232-255 greys)
+--   screen.define(name, 0xRRGGBB)   a colour of a script's own, by name:
+--                           it takes a palette place of its own (from 255
+--                           down; the same RGB again shares one); returns
+--                           the place. A layout's design keeps its exact
+--                           colours this way
+--   screen.attr(fg, bg)     the cell attribute, fg + 256 * bg
+--   screen.palette(colour, 0xRRGGBB)   a place's RGB (every cell drawn again)
+--   screen.rgb(r, g, b)     0xRRGGBB from 0-255 each
 --
 -- Text: strings are UTF-8; each character code page 437 has (┌─┐│, ═║╔,
 -- █▀▄▌▐░▒▓, é, →, ♪, ...) becomes its cell, any other M.Missing, and a
@@ -128,11 +137,13 @@ local function fail(fmt, ...)
   error("screen: " .. fmt:format(...), 0)
 end
 
+M.Colours = 256                 -- the palette's places
+
 local function colour(c, default)
   if c == nil then return default end
   local n = c
-  if type(c) == "string" then n = M.colours[c:lower()] end
-  if type(n) ~= "number" or n % 1 ~= 0 or n < 0 or n > 15 then
+  if type(c) == "string" then n = M.colours[c] or M.colours[c:lower()] end
+  if type(n) ~= "number" or n % 1 ~= 0 or n < 0 or n >= M.Colours then
     fail("%s is not a colour", tostring(c))
   end
   return n
@@ -140,14 +151,49 @@ end
 M.colour = colour
 
 function M.attr(fg, bg)
-  return colour(fg, 7) + 16 * colour(bg, 0)
+  return colour(fg, 7) + 256 * colour(bg, 0)
 end
 
-function M.palette(c, rgb)
+local function rgb_of(rgb)
   if type(rgb) ~= "number" or rgb % 1 ~= 0 or rgb < 0 or rgb > 0xFFFFFF then
     fail("%s is not 0xRRGGBB", tostring(rgb))
   end
-  native.md_screen_palette(colour(c), rgb)
+  return rgb
+end
+
+function M.palette(c, rgb)
+  native.md_screen_palette(colour(c), rgb_of(rgb))
+end
+
+function M.rgb(r, g, b)
+  local function byte_of(v) return math.max(0, math.min(255, floor(tonumber(v) or 0))) end
+  return byte_of(r) * 65536 + byte_of(g) * 256 + byte_of(b)
+end
+
+-- The colours scripts defined: name -> place, RGB -> place; places are
+-- taken from 255 down, as far as 16 (screen.reset forgets them)
+local defined, by_rgb, next_place = {}, {}, M.Colours - 1
+
+function M.define(name, rgb)
+  if type(name) ~= "string" or name == "" then fail("%s is not a colour's name", tostring(name)) end
+  rgb = rgb_of(rgb)
+  local n = defined[name]
+  if not n or by_rgb[rgb] ~= n then
+    n = by_rgb[rgb]
+    if not n then
+      if next_place < 16 then fail("no palette place left for %s", name) end
+      n, next_place = next_place, next_place - 1
+      by_rgb[rgb] = n
+      native.md_screen_palette(n, rgb)
+    end
+  end
+  defined[name], M.colours[name] = n, n
+  return n
+end
+
+local function forget_defined()
+  for name in pairs(defined) do M.colours[name] = nil end
+  defined, by_rgb, next_place = {}, {}, M.Colours - 1
 end
 
 ---------------------------------------------------------------------------
@@ -218,13 +264,13 @@ local function put(n, col, row, text, fg, bg)
       local f, b = fg, bg
       if type(c) == "table" then f, b = colour(c[1], fg), colour(c[2], bg)
       elseif c ~= nil then f = colour(c) end
-      native.md_pane_put(n, near(col), near(row), s, #s, nil, f + 16 * b)
+      native.md_pane_put(n, near(col), near(row), s, #s, nil, f + 256 * b)
       col = col + #s
     end
     return col
   end
   local s = M.cells(text)
-  native.md_pane_put(n, near(col), near(row), s, #s, nil, fg + 16 * bg)
+  native.md_pane_put(n, near(col), near(row), s, #s, nil, fg + 256 * bg)
   return col + #s
 end
 
@@ -235,7 +281,7 @@ end
 
 function Pane:print(text, fg, bg)
   if self.kind ~= "log" then fail("pane %s is not a log pane", self.name or self.index) end
-  local a = colour(fg, self.fg) + 16 * colour(bg, self.bg)
+  local a = colour(fg, self.fg) + 256 * colour(bg, self.bg)
   if getmetatable(text) == Raw then
     native.md_pane_print(self.index, text[1], a)
     return
@@ -247,7 +293,7 @@ end
 
 function Pane:clear(fg, bg)
   self.fg, self.bg = colour(fg, self.fg), colour(bg, self.bg)
-  native.md_pane_clear(self.index, self.fg + 16 * self.bg)
+  native.md_pane_clear(self.index, self.fg + 256 * self.bg)
 end
 
 function Pane:page(rows)
@@ -257,9 +303,11 @@ end
 
 function Pane:read(col, row, n)
   n = math.min(whole(n or 1, "n"), MaxCells)
-  local c, a = ffi.new("char[?]", n + 1), ffi.new("char[?]", n + 1)
+  local c, a = ffi.new("char[?]", n + 1), ffi.new("uint16_t[?]", n + 1)
   local got = native.md_pane_read(self.index, near(whole(col, "col")), near(whole(row, "row")), c, a, n)
-  return ffi.string(c, got), ffi.string(a, got)
+  local attrs = {}
+  for i = 1, got do attrs[i] = a[i - 1] end
+  return ffi.string(c, got), attrs
 end
 
 function Pane:field(row, label, value, fg, bg)
@@ -442,21 +490,33 @@ function M.box(x, y, w, h, opts)
   end
 end
 
+local abuf = ffi.new("uint16_t[?]", MaxCells)
+
 function M.blit(pane, x, y, art, first)
   pane = pane or M.background
   whole(x, "x"); whole(y, "y")
   first = whole(first or 1, "first")
   if type(art) ~= "table" or type(art.rows) ~= "table" then fail("not a picture (no rows)") end
   local rows = art.rows
+  local per = art.colours == 256 and 2 or 1      -- attribute bytes a cell
   for i = math.max(first, 1), #rows do
     local row = y + i - first
     if pane.h > 0 and row >= pane.h then break end         -- (below the pane)
     local r = rows[i]
     local chars, attrs = type(r) == "table" and r[1], type(r) == "table" and r[2]
-    if type(chars) ~= "string" or type(attrs) ~= "string" or #attrs < #chars then
+    if type(chars) ~= "string" or type(attrs) ~= "string" or #attrs < #chars * per then
       fail("picture row %d: not { chars, attrs }", i)
     end
-    native.md_pane_put(pane.index, near(x), near(row), chars, #chars, attrs, 0)
+    local n = math.min(#chars, MaxCells)
+    for k = 0, n - 1 do
+      if per == 1 then
+        local b = byte(attrs, k + 1)
+        abuf[k] = b % 16 + 256 * floor(b / 16)
+      else
+        abuf[k] = byte(attrs, 2 * k + 1) + 256 * byte(attrs, 2 * k + 2)
+      end
+    end
+    native.md_pane_put(pane.index, near(x), near(row), chars, n, abuf, 0)
   end
 end
 
@@ -523,7 +583,7 @@ local function check(i, p, spec)
     M.attr(p.border_fg, p.border_bg)
     colour(p.title_fg, 15)
     spec.x, spec.y, spec.w, spec.h = p.x + inset, p.y + inset, p.w - 2 * inset, p.h - 2 * inset
-    spec.kind, spec.attr, spec.level = kind, fg + 16 * bg, level
+    spec.kind, spec.attr, spec.level = kind, fg + 256 * bg, level
     spec.wrap = p.wrap == false and 0 or 1
     ffi.copy(spec.source, source)
     return new_pane(i, { index = i, name = p.name, kind = p.kind or "log", fg = fg, bg = bg,
@@ -609,6 +669,7 @@ end
 -- As at the start: the palette's own colours, the setting's layout and rate
 function M.reset()
   native.md_screen_reset()
+  forget_defined()
   M.configure(config.current)
 end
 

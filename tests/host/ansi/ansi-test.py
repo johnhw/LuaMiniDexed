@@ -29,9 +29,13 @@ def check(ok, what):
 
 
 def row(rows, y):
-    """A row as (text, attrs): text with the bytes as latin-1, attrs a list"""
+    """A row as (text, attrs): text with the bytes as latin-1, attrs a list,
+    each fg | bg << 4 if both are of the 16, else (fg, bg)"""
     r = rows[y]
-    return bytes(c[0] for c in r).decode("latin-1"), [c[1] for c in r]
+    def a(v):
+        fg, bg = v & 0xFF, v >> 8
+        return fg | bg << 4 if fg < 16 and bg < 16 else (fg, bg)
+    return bytes(c[0] for c in r).decode("latin-1"), [a(c[1]) for c in r]
 
 
 def case(name, data, **kw):
@@ -109,10 +113,16 @@ t1, _ = row(rows, 1)
 check(t0[:7].encode("latin-1") == b"\xDA\xC4\xBF\x82\x1A\x0D?", "utf8: row 1 %r" % t0[:7])
 check(t1[:3].encode("latin-1") == b"\xC8\xCD\xBC", "utf8: row 2 %r" % t1[:3])
 
-# 8. 256 colours: the first 16 taken, the rest and RGB skipped
-rows, _, _ = case("256", ESC + b"38;5;12mA" + ESC + b"48;5;200mB" + ESC + b"38;2;1;2;3;41mC")
+# 8. 256 colours: xterm's places, RGB as the nearest of them; bold does not
+# brighten one above 7
+rows, _, _ = case("256", ESC + b"38;5;12mA" + ESC + b"48;5;200mB" + ESC + b"38;2;1;2;3;41mC" +
+                  ESC + b"0;1;38;5;100mD" + ESC + b"38;2;255;135;0mE")
 _, a = row(rows, 0)
-check(a[:3] == [0x0C, 0x0C, 0x1C], "256 colours: %s" % " ".join("%02X" % x for x in a[:3]))
+check(a[:5] == [0x0C, (12, 200), (16, 1), (100, 0), (208, 0)], "256 colours: %s" % (a[:5],))
+check(ansi2lua.wide(rows) and not ansi2lua.wide(case("narrow", ESC + b"1;31mA")[0]),
+      "two attribute bytes only when needed")
+check('colours = 256' in ansi2lua.to_lua(rows, 80, ansi2lua.Sauce() if hasattr(ansi2lua, "Sauce") else
+      ansi2lua.strip_sauce(b"")[1], "x.lua"), "colours = 256 written")
 
 # 9. nothing at all
 rows, _, _ = case("empty", b"" + sauce(80, False, "Empty"))
@@ -125,7 +135,8 @@ with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, name + ".lua")
         open(path, "w", newline="\n").write(ansi2lua.to_lua(rows, w, s, name + ".lua"))
         want = "%d %d\n" % (w, len(rows)) + "".join(
-            "%s %s\n" % (bytes(c[0] for c in r).hex(), bytes(c[1] for c in r).hex()) for r in rows)
+            "%s %s\n" % (bytes(c[0] for c in r).hex(), ansi2lua.attr_bytes(r, ansi2lua.wide(rows)).hex())
+            for r in rows)
         script = ("local t = dofile(arg[1]) "
                   "local function hex(s) return (s:gsub('.', function(c) return ('%02x'):format(c:byte()) end)) end "
                   "io.write(t.w, ' ', t.h, '\\n') "

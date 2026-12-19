@@ -1341,7 +1341,7 @@ void md_screen_reset (void)
 }
 
 void md_pane_put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars,
-		  unsigned nLength, const char *pAttrs, unsigned nAttr)
+		  unsigned nLength, const uint16_t *pAttrs, unsigned nAttr)
 {
 	if (s_pScreenConsole != 0)
 	{
@@ -1350,7 +1350,7 @@ void md_pane_put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pCha
 }
 
 unsigned md_pane_read (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars,
-		       char *pAttrs, unsigned nLength)
+		       uint16_t *pAttrs, unsigned nLength)
 {
 	return s_pScreenConsole != 0
 	       ? s_pScreenConsole->Read (nPane, nCol, nRow, pChars, pAttrs, nLength) : 0;
