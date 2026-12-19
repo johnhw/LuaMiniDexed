@@ -13,6 +13,7 @@ the design, the user's decisions in §5, §10 and §10a, and the steps in §11).
 | bda54cb | 8a: 256 colours (16-bit cell attributes, xterm palette, `screen.define`, 256-colour pictures) |
 | 73fa26e | the user's stretched layout, `hdmi-layout/pilayout-wide.{xp,txt,png}` |
 | 2f32fdb | 8b: `lua/panels.lua`, a tree of splits and framed panels of widgets; test panels (731424CF, QEMU and the Pi) |
+| bf8a119 | the sound to HDMI as well as the DAC (`sound.also_hdmi`, resampled to HDMI's clock; `hdmi-audio.md`); still to hear on a monitor |
 
 Stage 7 (a real monitor) waits for the user's HDMI cable.
 
