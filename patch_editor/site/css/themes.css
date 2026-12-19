@@ -33,20 +33,20 @@
 
 	--radius: 0px;
 
-	/* the envelopes: a graphics window, as a BGI chart drew one.
-	   The 16 colours only, nothing see-through: a dotted grey grid,
-	   the area solid blue, the line bright yellow */
-	--eg-ground: #000000;
+	/* the envelopes: a grey dialog box, as Turbo Vision's. The 16
+	   colours only, nothing see-through: a dotted dark grey grid, the
+	   area dark grey, the line red */
+	--eg-ground: #aaaaaa;
 	--eg-line: #555555;
-	--eg-zero: #00aaaa;
-	--eg-curve: #ffff55;
-	--eg-area: #0000aa;
-	--eg-held: #aaaaaa;
-	--eg-handle: #00aaaa;
+	--eg-zero: #000000;
+	--eg-curve: #aa0000;
+	--eg-area: #555555;
+	--eg-held: #000000;
+	--eg-handle: #aaaaaa;
 	--eg-handle-ink: #000000;
-	--eg-handle-on: #ffff55;
-	--eg-handle-on-ink: #000000;
-	--eg-ruler: #aaaaaa;
+	--eg-handle-on: #aa0000;
+	--eg-handle-on-ink: #ffffff;
+	--eg-ruler: #000000;
 	--eg-ruler-minor: #555555;
 }
 [data-theme="dos"] body { -webkit-font-smoothing: none; }
@@ -139,20 +139,16 @@
 [data-theme="dos"] .tablabel.perf { font-weight: 400; }
 [data-theme="dos"] .ms button { box-shadow: none; background: transparent; color: var(--ink-dim); border-color: var(--ink-dim); }
 [data-theme="dos"] .ms button.lit { background: #ffff55; color: #000000; border-color: #ffff55; }
-[data-theme="dos"] .eg-graph { border-radius: 0; border-color: #aaaaaa; box-shadow: 3px 3px 0 #000000; }
-[data-theme="dos"] .eg-graph svg { shape-rendering: crispEdges; }
-[data-theme="dos"] .eg-lines line { stroke-dasharray: 1 3; }
+[data-theme="dos"] .eg-graph { border-radius: 0; border-color: #ffffff; box-shadow: 3px 3px 0 #000000; }
+[data-theme="dos"] .eg-lines line { stroke-dasharray: 1 3; shape-rendering: crispEdges; }
 [data-theme="dos"] .eg-lines line.zero { stroke-width: 1; stroke-dasharray: none; }
-[data-theme="dos"] .eg-curve { stroke-width: 2; stroke-linejoin: miter; shape-rendering: auto; }
-[data-theme="dos"] .eg-held { stroke-dasharray: 2 2; }
+[data-theme="dos"] .eg-ruler line { shape-rendering: crispEdges; }
 [data-theme="dos"] .eg-ruler line.origin { stroke-dasharray: 1 1; }
-[data-theme="dos"] .eg-ruler text, [data-theme="dos"] .eg-times text { fill: #aaaaaa; }
-/* the handles: a character cell each, as text mode's cursor; lit yellow */
-[data-theme="dos"] .eg-handle circle { fill: transparent; stroke: none; }	/* still there, to grab */
-[data-theme="dos"] .eg-handle rect.cell { display: inline; fill: var(--eg-handle); stroke: none; }
-[data-theme="dos"] :is(.eg-handle:hover, .eg-handle.linked, .eg-handle:focus-visible) rect.cell { fill: var(--eg-handle-on); }
-[data-theme="dos"] .eg-handle text { font-weight: 400; font-size: 12px; }
-[data-theme="dos"] .eg-start { shape-rendering: auto; }
+[data-theme="dos"] .eg-curve { stroke-width: 2; stroke-linejoin: miter; }
+[data-theme="dos"] .eg-held { stroke-dasharray: 2 2; }
+[data-theme="dos"] .eg-ruler text, [data-theme="dos"] .eg-times text { fill: #000000; }
+[data-theme="dos"] .eg-times text { stroke: #aaaaaa; stroke-width: 4px; paint-order: stroke; }	/* readable over the area */
+[data-theme="dos"] .eg-handle text { font-weight: 400; }
 [data-theme="dos"] .algorithm .op rect { rx: 0; fill: #000080; stroke: #ffffff; }
 [data-theme="dos"] .algorithm .op.carrier rect { fill: #00aaaa; stroke: #00aaaa; }
 [data-theme="dos"] .algorithm .op.carrier text { fill: #000000; }
