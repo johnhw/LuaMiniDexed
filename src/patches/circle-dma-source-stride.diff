@@ -1,0 +1,120 @@
+diff --git a/include/circle/dma4channel.h b/include/circle/dma4channel.h
+index 0ec1a766..683184d9 100644
+--- a/include/circle/dma4channel.h
++++ b/include/circle/dma4channel.h
+@@ -67,9 +67,10 @@ public:
+ 	// each block on destination, source is continuous, destination cache is not touched
+ 	// nBurstLength > 0 increases speed, but may congest the system bus
+ 	// (this method is not supported with DMA_CHANNEL_LITE)
++	// nSourceStride: bytes skipped after each block in the source
+ 	void SetupMemCopy2D (void *pDestination, const void *pSource,
+ 			     size_t nBlockLength, unsigned nBlockCount, size_t nBlockStride,
+-			     unsigned nBurstLength = 0);
++			     unsigned nBurstLength = 0, size_t nSourceStride = 0);
+ 
+ 	void SetCompletionRoutine (TDMACompletionRoutine *pRoutine, void *pParam);
+ 
+diff --git a/include/circle/dmachannel.h b/include/circle/dmachannel.h
+index 2e118efe..2d11f7b0 100644
+--- a/include/circle/dmachannel.h
++++ b/include/circle/dmachannel.h
+@@ -100,12 +100,13 @@ public:
+ 	/// \param nBlockCount	Number of blocks to be transferred
+ 	/// \param nBlockStride	Number of bytes to be skipped after each block in destination buffer
+ 	/// \param nBurstLength Number of words to be transferred at once (0 = single transfer)
++	/// \param nSourceStride Number of bytes to be skipped after each block in source buffer
+ 	/// \note The destination cache is not touched.
+ 	/// \note nBurstLength > 0 increases speed, but may congest the system bus.
+ 	/// \note This method is not supported with DMA_CHANNEL_LITE.
+ 	void SetupMemCopy2D (void *pDestination, const void *pSource,
+ 			     size_t nBlockLength, unsigned nBlockCount, size_t nBlockStride,
+-			     unsigned nBurstLength = 0);
++			     unsigned nBurstLength = 0, size_t nSourceStride = 0);
+ 
+ 	/// \brief Set completion routine to be called, when the transfer is finished
+ 	/// \param pRoutine Pointer to the completion routine
+diff --git a/lib/dma4channel.cpp b/lib/dma4channel.cpp
+index 476fd36c..507f02a2 100644
+--- a/lib/dma4channel.cpp
++++ b/lib/dma4channel.cpp
+@@ -362,7 +362,7 @@ void CDMA4Channel::SetupCyclicIOWrite (uintptr ulIOAddress, const void *ppSource
+ 
+ void CDMA4Channel::SetupMemCopy2D (void *pDestination, const void *pSource,
+ 				  size_t nBlockLength, unsigned nBlockCount, size_t nBlockStride,
+-				  unsigned nBurstLength)
++				  unsigned nBurstLength, size_t nSourceStride)
+ {
+ 	assert (pDestination != 0);
+ 	assert (pSource != 0);
+@@ -371,6 +371,7 @@ void CDMA4Channel::SetupMemCopy2D (void *pDestination, const void *pSource,
+ 	assert (nBlockCount > 0);
+ 	assert (nBlockCount <= LEN4_YLENGTH_MAX);
+ 	assert (nBlockStride <= DEST4_STRIDE_MAX);
++	assert (nSourceStride <= SOURCE4_STRIDE_MAX);
+ 	assert (nBurstLength <= BURST4_MAX);
+ 
+ 	assert (m_pControlBlock[0] != 0);
+@@ -382,6 +383,7 @@ void CDMA4Channel::SetupMemCopy2D (void *pDestination, const void *pSource,
+ 	m_pControlBlock[0]->nSourceInformation	     =   (SIZE4_128 << SOURCE4_SIZE_SHIFT)
+ 						       | SOURCE4_INC
+ 						       | (nBurstLength << SOURCE4_BURST_LEN_SHIFT)
++						       | (nSourceStride << SOURCE4_STRIDE_SHIFT)
+ 						       |    (ADDRESS4_HIGH (pSource)
+ 						         << SOURCE4_ADDR_SHIFT);
+ 	m_pControlBlock[0]->nDestinationAddress      = ADDRESS4_LOW (pDestination);
+@@ -397,7 +399,8 @@ void CDMA4Channel::SetupMemCopy2D (void *pDestination, const void *pSource,
+ 
+ 	m_nDestinationAddress = 0;
+ 
+-	CleanAndInvalidateDataCacheRange ((uintptr) pSource, nBlockLength*nBlockCount);
++	CleanAndInvalidateDataCacheRange ((uintptr) pSource,
++					  (nBlockLength+nSourceStride)*nBlockCount - nSourceStride);
+ 
+ 	m_nBuffers = 1;
+ }
+diff --git a/lib/dmachannel.cpp b/lib/dmachannel.cpp
+index af6fb219..311d4111 100644
+--- a/lib/dmachannel.cpp
++++ b/lib/dmachannel.cpp
+@@ -323,13 +323,14 @@ void CDMAChannel::SetupCyclicIOWrite (uintptr ulIOAddress, const void *ppSources
+ 
+ void CDMAChannel::SetupMemCopy2D (void *pDestination, const void *pSource,
+ 				  size_t nBlockLength, unsigned nBlockCount, size_t nBlockStride,
+-				  unsigned nBurstLength)
++				  unsigned nBurstLength, size_t nSourceStride)
+ {
+ #if RASPPI >= 4
+ 	if (m_pDMA4Channel != 0)
+ 	{
+ 		m_pDMA4Channel->SetupMemCopy2D (pDestination, pSource, nBlockLength,
+-						nBlockCount, nBlockStride, nBurstLength);
++						nBlockCount, nBlockStride, nBurstLength,
++						nSourceStride);
+ 
+ 		return;
+ 	}
+@@ -342,6 +343,7 @@ void CDMAChannel::SetupMemCopy2D (void *pDestination, const void *pSource,
+ 	assert (nBlockCount > 0);
+ 	assert (nBlockCount <= 0x3FFF);
+ 	assert (nBlockStride <= 0xFFFF);
++	assert (nSourceStride <= 0xFFFF);
+ 	assert (nBurstLength <= 15);
+ 
+ 	assert (!(read32 (ARM_DMACHAN_DEBUG (m_nChannel)) & DEBUG_LITE));
+@@ -358,12 +360,14 @@ void CDMAChannel::SetupMemCopy2D (void *pDestination, const void *pSource,
+ 	m_pControlBlock[0]->nDestinationAddress      = BUS_ADDRESS ((uintptr) pDestination);
+ 	m_pControlBlock[0]->nTransferLength          =   ((nBlockCount-1) << TXFR_LEN_YLENGTH_SHIFT)
+ 						       | (nBlockLength << TXFR_LEN_XLENGTH_SHIFT);
+-	m_pControlBlock[0]->n2DModeStride            = nBlockStride << STRIDE_DEST_SHIFT;
++	m_pControlBlock[0]->n2DModeStride            =   (nBlockStride << STRIDE_DEST_SHIFT)
++						       | (nSourceStride << STRIDE_SRC_SHIFT);
+ 	m_pControlBlock[0]->nNextControlBlockAddress = 0;
+ 
+ 	m_nDestinationAddress = 0;
+ 
+-	CleanAndInvalidateDataCacheRange ((uintptr) pSource, nBlockLength*nBlockCount);
++	CleanAndInvalidateDataCacheRange ((uintptr) pSource,
++					  (nBlockLength+nSourceStride)*nBlockCount - nSourceStride);
+ 
+ 	m_nBuffers = 1;
+ }

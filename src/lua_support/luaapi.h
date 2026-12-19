@@ -519,12 +519,17 @@ extern "C"
 	/* md_test_screen_clear: the pane emptied; md_test_screen_run: the */ \
 	/* main loop's Update called for nMillis (and the stall before it: */ \
 	/* none), returns the frames drawn; md_test_screen_pixels: every cell */ \
-	/* drawn, then a hash of the off-screen pixels */ \
+	/* drawn, then a hash of the off-screen pixels; md_test_screen_pane: */ \
+	/* the log pane moved (cells; the screen cleared), 0 if it does not */ \
+	/* fit; md_test_screen_verify: the cells whose pixels are not their */ \
+	/* glyph, off-screen or (bScreen) in the framebuffer (draws nothing) */ \
 	X (void, md_test_screen_hold, (int bHold)) \
 	X (unsigned, md_test_screen_run, (unsigned nMillis, unsigned nStallMillis)) \
 	X (uint32_t, md_test_screen_pixels, (void)) \
 	X (void, md_test_screen_line, (unsigned nSeverity, const char *pTime, const char *pSource, const char *pText)) \
-	X (void, md_test_screen_clear, (void))
+	X (void, md_test_screen_clear, (void)) \
+	X (int, md_test_screen_pane, (unsigned nX, unsigned nY, unsigned nW, unsigned nH)) \
+	X (unsigned, md_test_screen_verify, (int bScreen))
 
 extern "C"
 {

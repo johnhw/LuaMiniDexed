@@ -1366,3 +1366,13 @@ uint32_t md_test_screen_pixels (void)
 {
 	return s_pScreenConsole != 0 ? s_pScreenConsole->PixelHash () : 0;
 }
+
+int md_test_screen_pane (unsigned nX, unsigned nY, unsigned nW, unsigned nH)
+{
+	return s_pScreenConsole != 0 && s_pScreenConsole->SetPane (nX, nY, nW, nH) ? 1 : 0;
+}
+
+unsigned md_test_screen_verify (int bScreen)
+{
+	return s_pScreenConsole != 0 ? s_pScreenConsole->Verify (bScreen ? TRUE : FALSE) : 0;
+}

@@ -83,11 +83,14 @@ public:
 	u32 PixelHash (void);		// every cell drawn first (tests)
 
 	// Tests: bHold stops the log's lines reaching the pane (only
-	// InjectLine's do); Clear empties the pane
+	// InjectLine's do); Clear empties the screen; SetPane moves the log
+	// pane (and clears); Verify counts the cells whose pixels are wrong
 	void Hold (boolean bHold);
 	void InjectLine (unsigned nSeverity, const char *pTime, const char *pSource,
 			 const char *pText);
 	void Clear (void);
+	boolean SetPane (unsigned nX, unsigned nY, unsigned nW, unsigned nH);
+	unsigned Verify (boolean bScreen);
 
 private:
 	static const unsigned LogLines = 64;		// lines kept between frames
@@ -159,7 +162,7 @@ private:
 	unsigned m_nDrawFrom;			// the row the next frame's drawing starts at
 	unsigned m_nChangedY1, m_nChangedY2;	// pixel rows changed since the last copy
 	boolean m_bNeedCopy;
-	boolean m_bScrolled;			// the DMA moved the pixels this frame			// pixels changed since the last copy out
+	boolean m_bScrolled;			// the DMA moved the pixels this frame
 	volatile boolean m_bCopyBusy;		// the DMA runs: a scroll, or the copy out
 	volatile unsigned m_nCopyStart;
 

@@ -4,7 +4,10 @@
 -- With the log held off the pane, fixed lines go in (each severity, a line
 -- that wraps, a flood of more lines than the pane has rows); the hash
 -- covers the cells after each step and the pixels at the end (the font,
--- the palette, the renderer). Then the frame clock, through the main loop's
+-- the palette, the renderer). Once settled, every cell's pixels are its
+-- glyph's, off-screen and in the framebuffer: full width, in a narrow pane
+-- at an unaligned column (scrolled by the DMA through the frame clock),
+-- and after fast streams. Then the frame clock, through the main loop's
 -- own Update: the frames in 600 ms (within one of fps x 0.6), and the frame
 -- times a 200 ms stall skipped.
 
@@ -66,6 +69,49 @@ function M.run(log)
   N.md_screen_stats(s, 0)
   check(s.scrolls == 1, ("one scroll for two lines (%d)"):format(s.scrolls))
   h:add(T.md_test_screen_pixels())
+
+  -- settled, the pixels are the cells': off-screen and on the screen
+  T.md_test_screen_run(300, 0)
+  check(T.md_test_screen_verify(0) == 0, "full width: the pixels match the cells")
+  check(T.md_test_screen_verify(1) == 0, "full width: the screen matches the cells")
+
+  -- a pane narrower than the screen, at a column no DMA width divides:
+  -- its scrolls move only its columns (the DMA's source and destination
+  -- strides), through the frame clock
+  local function settled(what)
+    T.md_test_screen_run(400, 0)
+    local off, on = T.md_test_screen_verify(0), T.md_test_screen_verify(1)
+    check(off == 0, ("%s: the pixels match the cells (%d wrong)"):format(what, off))
+    check(on == 0, ("%s: the screen matches the cells (%d wrong)"):format(what, on))
+  end
+  check(T.md_test_screen_pane(s.columns, 0, 1, 1) == 0, "a pane off the screen refused")
+  check(T.md_test_screen_pane(7, 5, 61, 20) == 1, "a narrow pane")
+  N.md_screen_stats(s, 1)
+  for i = 1, 30 do
+    T.md_test_screen_line(i % 5, "00:00:05.00", "narrow", ("line %d in a narrow pane, long enough to wrap once"):format(i))
+    if i % 3 == 0 then T.md_test_screen_run(70, 0) end
+  end
+  N.md_screen_stats(s, 0)
+  check(s.scrolls >= 5, ("the narrow pane scrolled (%d)"):format(s.scrolls))
+  settled("narrow pane")
+  h:add(N.md_screen_hash())
+
+  -- a fast stream (a line every 4 ms, scrolls and draws overlapping): once
+  -- it stops, nothing is left undrawn
+  for i = 1, 60 do
+    T.md_test_screen_line(i % 5, "00:00:06.00", "fast", ("fast line %d"):format(i))
+    T.md_test_screen_run(4, 0)
+  end
+  settled("fast stream")
+  h:add(N.md_screen_hash())
+  check(T.md_test_screen_pane(0, 0, s.columns, s.rows) == 1, "the whole screen again")
+  T.md_test_screen_line(3, "00:00:07.00", "fast", "a fast stream, full width")
+  for i = 1, 80 do
+    T.md_test_screen_line(i % 5, "00:00:07.00", "fast", ("fast line %d"):format(i))
+    T.md_test_screen_run(2, 0)
+  end
+  settled("fast stream, full width")
+  h:add(N.md_screen_hash())
 
   -- the frame clock: 600 ms of the loop's Update
   N.md_screen_rate(30, 4000)

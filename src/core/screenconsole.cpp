@@ -270,17 +270,35 @@ void CScreenConsole::Clear (void)
 	m_LogLock.Acquire ();
 	m_nLogOut = m_nLogIn;
 	m_LogLock.Release ();
+	m_nPendingFirst = 0;
 	m_nPendingCount = 0;
 	m_bPendingFlood = FALSE;
-	for (unsigned y = m_nPaneY; y < m_nPaneY + m_nPaneH; y++)
+	for (unsigned y = 0; y < Rows; y++)
 	{
-		for (unsigned x = m_nPaneX; x < m_nPaneX + m_nPaneW; x++)
+		for (unsigned x = 0; x < Columns; x++)
 		{
-			m_Cells[y][x].Char = ' ';
-			m_Cells[y][x].Attr = NormalAttr;
+			if (m_Cells[y][x].Char != ' ' || m_Cells[y][x].Attr != NormalAttr)
+			{
+				m_Cells[y][x].Char = ' ';
+				m_Cells[y][x].Attr = NormalAttr;
+				MarkDirty (y, x, x);
+			}
 		}
-		MarkDirty (y, m_nPaneX, m_nPaneX + m_nPaneW - 1);
 	}
+}
+
+boolean CScreenConsole::SetPane (unsigned nX, unsigned nY, unsigned nW, unsigned nH)
+{
+	if (nW == 0 || nH == 0 || nX + nW > Columns || nY + nH > Rows)
+	{
+		return FALSE;
+	}
+	m_nPaneX = nX;
+	m_nPaneY = nY;
+	m_nPaneW = nW;
+	m_nPaneH = nH;
+	Clear ();
+	return TRUE;
 }
 
 // The lines waiting, wrapped into the pane's rows (core 0)
@@ -374,24 +392,32 @@ boolean CScreenConsole::ApplyScroll (boolean bDMA)
 	unsigned nKeep = m_bPendingFlood || n >= m_nPaneH ? 0 : m_nPaneH - n;
 	if (nKeep > 0)
 	{
-		// the cells
+		// the cells, and the pane's part of each row's changed range (a
+		// row's range may be wider than the pane: it stays, harmless)
 		for (unsigned y = 0; y < nKeep; y++)
 		{
-			memcpy (&m_Cells[m_nPaneY + y][m_nPaneX], &m_Cells[m_nPaneY + y + n][m_nPaneX],
+			unsigned nTo = m_nPaneY + y, nFrom = nTo + n;
+			memcpy (&m_Cells[nTo][m_nPaneX], &m_Cells[nFrom][m_nPaneX],
 				m_nPaneW * sizeof (TCell));
-			m_DirtyX1[m_nPaneY + y] = m_DirtyX1[m_nPaneY + y + n];
-			m_DirtyX2[m_nPaneY + y] = m_DirtyX2[m_nPaneY + y + n];
+			unsigned nX1 = m_DirtyX1[nFrom], nX2 = m_DirtyX2[nFrom];
+			if (nX1 < m_nPaneX) nX1 = m_nPaneX;
+			if (nX2 > m_nPaneX + m_nPaneW - 1) nX2 = m_nPaneX + m_nPaneW - 1;
+			if (nX1 <= nX2)
+			{
+				MarkDirty (nTo, nX1, nX2);
+			}
 		}
 		// the pixels
 		unsigned nX = m_nPaneX * CellWidth;
 		unsigned nBytes = m_nPaneW * CellWidth * sizeof (u16);
 		unsigned nY0 = m_nPaneY * CellHeight;
 		unsigned nShift = n * CellHeight;
-		if (bDMA && nBytes == Width * sizeof (u16))
+		if (bDMA)
 		{
-			// a pane the screen's width: one block, moved up (the
+			// the pane's columns, a block a pixel row, moved up (the
 			// destination before the source, so a forward copy is
-			// safe), from RAM: what the CPU drew goes there first
+			// safe; the strides skip the other columns), from RAM: what
+			// the CPU drew goes there first
 			if (m_nChangedY1 <= m_nChangedY2)
 			{
 				CleanAndInvalidateDataCacheRange ((uintptr) (m_pPixels + m_nChangedY1 * Width),
@@ -403,9 +429,11 @@ boolean CScreenConsole::ApplyScroll (boolean bDMA)
 			m_nCopyStart = CTimer::GetClockTicks ();
 			m_pDMA->SetCompletionRoutine (CopyDone, this);
 			// (a block a pixel row, as the copy out: see StartCopy)
-			m_pDMA->SetupMemCopy2D (m_pPixels + nY0 * Width,
-						m_pPixels + (nY0 + nShift) * Width,
-						Width * sizeof (u16), nKeep * CellHeight, 0, DMABurst);
+			unsigned nStride = Width * sizeof (u16) - nBytes;
+			m_pDMA->SetupMemCopy2D (m_pPixels + nY0 * Width + nX,
+						m_pPixels + (nY0 + nShift) * Width + nX,
+						nBytes, nKeep * CellHeight, nStride, DMABurst,
+						nStride);
 			m_pDMA->Start ();
 			bStarted = TRUE;
 		}
@@ -450,8 +478,6 @@ boolean CScreenConsole::ApplyScroll (boolean bDMA)
 				m_Cells[y][m_nPaneX + x].Attr = NormalAttr;
 			}
 		}
-		m_DirtyX1[y] = Columns;			// all of it, below
-		m_DirtyX2[y] = 0;
 		MarkDirty (y, m_nPaneX, m_nPaneX + m_nPaneW - 1);
 	}
 
@@ -709,6 +735,53 @@ u32 CScreenConsole::Hash (void) const
 		}
 	}
 	return nHash;
+}
+
+// The cells whose pixels are not their glyph in their colours, in the
+// off-screen pixels or (bScreen) the framebuffer: 0 once the console has
+// settled (tests). Draws nothing.
+unsigned CScreenConsole::Verify (boolean bScreen)
+{
+	if (!m_bRunning)
+	{
+		return 0;
+	}
+	WaitDMA (100000);
+	const u8 *pBase = bScreen ? (const u8 *) (uintptr) m_pFrameBuffer->GetBuffer ()
+				  : (const u8 *) m_pPixels;
+	unsigned nPitch = bScreen ? m_pFrameBuffer->GetPitch () : Width * sizeof (u16);
+	if (!bScreen)
+	{
+		InvalidateDataCacheRange ((uintptr) m_pPixels, Width * Height * sizeof (u16));
+	}
+	unsigned nBad = 0;
+	for (unsigned nRow = 0; nRow < Rows; nRow++)
+	{
+		for (unsigned x = 0; x < Columns; x++)
+		{
+			const TCell &Cell = m_Cells[nRow][x];
+			const u16 *pGlyph = ConsoleFont.Glyphs[Cell.Char];
+			u16 nFore = m_Palette[Cell.Attr & 0x0F];
+			u16 nBack = m_Palette[Cell.Attr >> 4];
+			boolean bBad = FALSE;
+			for (unsigned y = 0; y < CellHeight && !bBad; y++)
+			{
+				const u16 *p = (const u16 *) (pBase + (nRow * CellHeight + y) * nPitch)
+					       + x * CellWidth;
+				u16 nBits = pGlyph[y];
+				for (unsigned i = 0; i < CellWidth; i++, nBits <<= 1)
+				{
+					if (p[i] != ((nBits & 0x8000) ? nFore : nBack))
+					{
+						bBad = TRUE;
+						break;
+					}
+				}
+			}
+			nBad += bBad;
+		}
+	}
+	return nBad;
 }
 
 // Every cell drawn, then FNV-1a over the off-screen pixels (tests)
