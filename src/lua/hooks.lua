@@ -99,6 +99,10 @@
 --   file.changed (path, op)
 --       a file was written (op "write") or deleted ("delete") from
 --       outside: over FTP (live.lua). path: "SD:/lua/x.lua", say
+--   screen.layout (panes)
+--       the HDMI screen's background was cleared and its frames drawn
+--       (screen.lua): draw what a script keeps there (headers, pictures).
+--       Run after each layout, and again whenever its handlers change
 --
 -- hooks.on warns of a point that is none of these and was not declared
 -- (hooks.point) or run before: a misspelt name would otherwise do nothing.
@@ -148,7 +152,7 @@ for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_afte
         "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
         "ui.event", "keys", "display.draw", "menu.build", "performance.load",
         "performance.applied", "performance.save", "tempo.start", "tempo.stop",
-        "tempo.continue", "tick", "file.changed" } do
+        "tempo.continue", "tick", "file.changed", "screen.layout" } do
   M.Points[p] = true
 end
 

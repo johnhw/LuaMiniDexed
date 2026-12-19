@@ -269,8 +269,9 @@ expression, pitch bend).
 
 ### HDMI screen
 
-The HDMI screen (1920x1080) shows the log, 192 columns by 60 rows, coloured by severity.
-It is drawn at a fixed rate in the background and never holds up the sound or MIDI.
+The HDMI screen (1920x1080) is 192 columns by 60 rows of text. By default it shows the
+log, coloured by severity. It is drawn at a fixed rate in the background and never
+holds up the sound or MIDI.
 
 ```lua
 screen.enabled = true      -- false: no framebuffer at all (from the next boot)
@@ -279,8 +280,60 @@ screen.budget_us = 4000    -- the most a frame may spend drawing; the rest waits
 ```
 
 With no monitor plugged in the Pi gives no framebuffer and the screen stays off;
-`hdmi_force_hotplug=1` in `config.txt` gives one anyway. `screen.fps` and
-`screen.budget_us` apply at once when changed.
+`hdmi_force_hotplug=1` in `config.txt` gives one anyway. `screen.fps`,
+`screen.budget_us` and `screen.panes` apply at once when changed.
+
+`screen.panes` splits the screen into panes, up to 16. A **log pane** shows the log's
+lines, scrolling by itself; it can take only some sources and severities. A **text
+pane** shows what scripts write into it. Places and sizes are in cells, counted from 0.
+Panes may have a frame and a title; neighbouring frames may share a line, and where
+lines meet they join (`╦`, `╟`, `┼`).
+
+```lua
+screen.panes = {
+  { name = "log", x = 0, y = 0, w = 120, h = 60, border = "double", title = "Log" },
+  { name = "lua", x = 119, y = 0, w = 73, h = 24, border = "double", title = "Lua",
+    source = "lua", align = "right" },
+  { name = "status", kind = "text", x = 119, y = 23, w = 73, h = 37, border = "single",
+    title = "Status", fg = "bright_white", bg = "blue" },
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | its name, for scripts (`screen.pane("status")`) |
+| `kind` | `"log"` (default) or `"text"` |
+| `x`, `y`, `w`, `h` | its place and size; with a frame, the frame's outside |
+| `fg`, `bg` | its colours, default white on black |
+| `level` | a log pane's severities: `"error"`, `"warning"`, `"notice"`, `"debug"` (default: all), or `"none"` (only what scripts print to it) |
+| `source` | a log pane's sources only: `"lua"`, or a list `{ "lua", "midi" }` (default: all) |
+| `wrap` | `false`: a log pane cuts long lines (default: they wrap) |
+| `border` | `"single"`, `"double"` or `"none"` (default) |
+| `border_fg`, `border_bg` | the frame's colours |
+| `title`, `title_fg`, `align` | the title on the frame's top line, its colour, `"left"` (default), `"centre"` or `"right"` |
+
+The colours are `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`,
+the same with `bright_` in front, and `grey` (`dim`), or a number 0-15. Panes' contents
+may not overlap. A layout that cannot be used is logged and the old one stays.
+Without `screen.panes` the screen is one log pane.
+
+Scripts write to the screen through `screen.lua` (its header lists the calls):
+
+```lua
+local screen = require "screen"
+local status = screen.pane("status")
+status:field(0, "Volume", 100)                        -- "Volume 100", padded to the width
+status:put(0, 2, { "Mode ", "dim", "Play", "bright_green" })   -- runs of colours
+status:bar(0, 3, 20, 0.75, "yellow")                  -- a bar, in half cells
+screen.pane("lua"):print("a line of my own")
+screen.box(10, 5, 30, 8, { style = "double", title = "Box" })  -- on the background
+```
+
+Text is UTF-8: every character of the PC's code page 437 (`┌─┐`, `═║`, `█▓▒░`, `é`, `→`,
+`♪`) shows as itself, and any other as `?`. Writing what a cell already shows costs
+nothing, so a status pane can be written in full several times a second. A script draws
+what it keeps on the background in the hook `screen.layout`, which runs after each
+layout. `examples/scripts/hdmistatus.lua` is a status pane of the performance and the TGs.
 
 ### Controls
 
@@ -560,7 +613,7 @@ These apply at once:
 - the controls;
 - `performance.select_channel`, `select_to_load` and `fade_ms`;
 - `display.midi_activity`, `show_midi_edits` and `show_cc_edits`;
-- `screen.fps` and `screen.budget_us`;
+- `screen.fps`, `screen.budget_us` and `screen.panes`;
 - tuning, `debug.log`, `debug.midi_dump` and `engine.cpu_guard`.
 
 The others (the sound device, the TG count, the displays, network, USB) apply from the

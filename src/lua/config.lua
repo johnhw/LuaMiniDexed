@@ -68,6 +68,7 @@ M.EncoderResolutions = { full = 4, half = 2, quarter = 1 }
 M.ThruRoutes = 32               -- CMIDIDevice::ThruRoutes (midi.thru)
 M.MaxEncoders = 16              -- CControlEncoder::MaxEncoders (controls.encoders)
 M.MaxRouteSteps = 8             -- CEffects::MaxSteps (sound.effects_route)
+M.MaxPanes = 16                 -- CScreenConsole::MaxPanes (screen.panes)
 M.BlockFrames = 64              -- Synth_Dexed's _N_: a TG renders whole blocks
 local Limits = { "ThruRoutes", "MaxEncoders", "MaxRouteSteps" }
 
@@ -376,6 +377,13 @@ local check = setmetatable({
     end
     return out
   end,
+  panes = function (v)          -- screen.layout checks each pane
+    if type(v) ~= "table" or #v > M.MaxPanes then return nil end
+    for k, p in pairs(v) do
+      if not whole(k) or k < 1 or k > #v or type(p) ~= "table" then return nil end
+    end
+    return v
+  end,
   buttons = function (v) return list_of(v, button) end,
   encoders = function (v)
     if type(v) ~= "table" or #v > M.MaxEncoders then return nil end
@@ -406,6 +414,7 @@ local function expect(s)
     thru = ("a list (%d at most) of { from = , to = }"):format(M.ThruRoutes),
     cc_map = "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)",
     route = ("a list (%d at most) of { effect = , from = , to = }"):format(M.MaxRouteSteps),
+    panes = ("a list (%d at most) of panes, { name = , kind = , x = , y = , w = , h = , ... }"):format(M.MaxPanes),
     buttons = "a list of " .. describe_fields(M.ButtonFields) .. " (a trigger at least)",
     encoders = ("a list (%d at most) of "):format(M.MaxEncoders) .. describe_fields(M.EncoderFields),
     modules = "{ module = { Name = value, ... }, ... }",

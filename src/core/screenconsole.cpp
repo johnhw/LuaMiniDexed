@@ -4,6 +4,7 @@
 // The HDMI console (screenconsole.h, notes/hdmi.md)
 //
 #include "screenconsole.h"
+#include "cp437.h"
 #include <circle/bcmframebuffer.h>
 #include <circle/dmachannel.h>
 #include <circle/interrupt.h>
@@ -58,6 +59,49 @@ static void CopyString (char *pTo, const char *pFrom, unsigned nSize)
 		}
 	}
 	pTo[i] = '\0';
+}
+
+// The log's text (UTF-8) as cells: each character code page 437 has its
+// byte, any other (or a broken sequence) '?', a control character a
+// space, as screen.lua's cells()
+static void CopyCells (char *pTo, const char *pFrom, unsigned nSize)
+{
+	unsigned n = 0;
+	const u8 *p = (const u8 *) (pFrom != 0 ? pFrom : "");
+	while (*p != 0 && n + 1 < nSize)
+	{
+		u8 c = *p;
+		if (c < 0x80)
+		{
+			pTo[n++] = c < ' ' || c == 0x7F ? ' ' : (char) c;	// (a tab, say)
+			p++;
+			continue;
+		}
+		unsigned nLength =   c >= 0xC2 && c < 0xE0 ? 2
+				   : c >= 0xE0 && c < 0xF0 ? 3
+				   : c >= 0xF0 && c < 0xF5 ? 4 : 1;
+		u32 nChar = c & (nLength == 2 ? 0x1F : nLength == 3 ? 0x0F : 0x07);
+		unsigned i = 1;
+		for (; i < nLength && (p[i] & 0xC0) == 0x80; i++)	// (stops at the '\0')
+		{
+			nChar = nChar << 6 | (p[i] & 0x3F);
+		}
+		char Cell = '?';
+		if (nLength > 1 && i == nLength && nChar >= 0x80)
+		{
+			for (unsigned b = 1; b < 256; b++)
+			{
+				if (CP437Unicode[b] == nChar)
+				{
+					Cell = (char) b;
+					break;
+				}
+			}
+		}
+		pTo[n++] = Cell;
+		p += i;
+	}
+	pTo[n] = '\0';
 }
 
 CScreenConsole::CScreenConsole (void)
@@ -221,8 +265,15 @@ void CScreenConsole::PushLine (unsigned nSeverity, unsigned nPane, unsigned nAtt
 	pLine->Pane = (u8) nPane;
 	pLine->Attr = (u8) nAttr;
 	CopyString (pLine->Time, pTime, MaxTime);
-	CopyString (pLine->Source, pSource, MaxSource);
-	CopyString (pLine->Text, pText, MaxText);
+	CopyCells (pLine->Source, pSource, MaxSource);
+	if (nPane == 0)
+	{
+		CopyCells (pLine->Text, pText, MaxText);	// (a pane's print is cells)
+	}
+	else
+	{
+		CopyString (pLine->Text, pText, MaxText);
+	}
 	m_nLogIn++;
 	m_LogLock.Release ();
 }
@@ -583,7 +634,7 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 				x = 0;
 			}
 			u8 c = (u8) *s;
-			Row[x].Char = c < ' ' ? ' ' : c;
+			Row[x].Char = c;		// (already cells: CopyCells)
 			Row[x].Attr = nAttr;
 			x++;
 		}

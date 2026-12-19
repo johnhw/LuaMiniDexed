@@ -88,5 +88,6 @@ The other examples:
 | `looper.lua` | A phrase looper in time with the tempo: record, play, overdub, stop, clear, from one button (menu: Looper) |
 | `twoknobs.lua` | Two encoders: one moves through the menu items, the other changes the value shown |
 | `mpe.lua` | MPE-style expression: each channel's pitch bend and pressure bend and swell only its own notes (TGs on Omni) |
+| `hdmistatus.lua` | The HDMI screen in framed panes: the log, Lua's lines, and a status pane of the performance, the volume and each TG's voice and notes |
 
 Most save their settings with the performance (the looper's loop and the set list's place are not saved).

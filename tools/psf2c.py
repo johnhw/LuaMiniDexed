@@ -8,12 +8,17 @@
 # tool lists them.
 #
 # Usage: tools/psf2c.py FONT.psf[.gz]... OUT.cpp [--name TEXT]
+#        tools/psf2c.py --lua src/lua/cp437.lua src/core/cp437.h
 #   e.g. tools/psf2c.py /usr/share/consolefonts/Uni{2,3}-Terminus18x10.psf.gz \
 #        src/core/consolefont.cpp --name "Terminus Font 10x18"
 # With several fonts (of one size), a character comes from the first that
 # has it (or a look-alike, ALIKE below).
 # --name: the font's origin, for the file's header (its licence goes with
 # it: see the header written)
+# --lua: instead, the code page as tables, which need no font: for
+# screen.lua (each byte's Unicode character, and the line characters'
+# arms) and for the console's C++ (each byte's Unicode character: the log's
+# UTF-8 into cells)
 
 import argparse
 import gzip
@@ -189,6 +194,14 @@ def main():
             if (up and not any(g[0])) or (down and not any(g[-1])) or \
                (left and not any(r[0] for r in g)) or (right and not any(r[-1] for r in g)):
                 gaps.append(byte)
+    # a double line drawn as its single one (a font that maps one onto the
+    # other: Uni2-Terminus does): frames would not show their style
+    by_arms = {ARMS[cp]: byte for byte, cp in enumerate(CP437) if cp in ARMS}
+    single = []
+    for arms, byte in by_arms.items():
+        plain = by_arms.get(tuple(min(a, 1) for a in arms))
+        if 2 in arms and plain is not None and table[byte] == table[plain]:
+            single.append(byte)
     out = []
     out.append("// consolefont.cpp: the HDMI console's font (notes/hdmi.md §3.7), all 256")
     out.append("// characters of code page 437 in their places, %dx%d pixels." % (width, height))
@@ -220,9 +233,53 @@ def main():
     print("psf2c: %dx%d, %d glyphs from the font, %d drawn from rules, %d missing (a box)%s" %
           (width, height, 256 - len(ruled_list) - len(missing), len(ruled_list), len(missing),
            (": " + " ".join("%02X" % b for b in missing)) if missing else ""))
+    if single:
+        print("psf2c: warning: double lines drawn as single ones (put a font with its own first): " +
+              " ".join("%02X" % b for b in sorted(single)))
     if gaps:
         print("psf2c: warning: line glyphs not reaching their edges: " +
               " ".join("%02X" % b for b in gaps))
 
 
-main()
+def write_lua(path):
+    out = ["-- cp437.lua: code page 437 for the HDMI console (screen.lua, notes/hdmi.md",
+           "-- §4.1). Made by tools/psf2c.py --lua; do not edit.",
+           "return {",
+           "  -- the Unicode character of each byte, 0x00 to 0xFF (0x00 blank;",
+           "  -- 0x01-0x1F and 0x7F the PC's symbols)",
+           "  chars = {"]
+    for i in range(0, 256, 8):
+        out.append("    " + " ".join("0x%04X," % c for c in CP437[i:i + 8]) + "  -- %02X" % i)
+    out.append("  },")
+    out.append("  -- the line characters' arms: up, down, left, right (0 none, 1 single,")
+    out.append("  -- 2 double)")
+    out.append("  arms = {")
+    for byte, cp in enumerate(CP437):
+        if cp in ARMS:
+            out.append("    [0x%02X] = { %d, %d, %d, %d }," % ((byte,) + ARMS[cp]))
+    out.append("  },")
+    out.append("}")
+    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
+
+
+def write_h(path):
+    out = ["// cp437.h: code page 437, the Unicode character of each byte (0x00 blank;",
+           "// 0x01-0x1F and 0x7F the PC's symbols), for the HDMI console",
+           "// (core/screenconsole.cpp). Made by tools/psf2c.py --lua; do not edit.",
+           "",
+           "#ifndef _cp437_h",
+           "#define _cp437_h",
+           "",
+           "static const unsigned short CP437Unicode[256] =",
+           "{"]
+    for i in range(0, 256, 8):
+        out.append("\t" + " ".join("0x%04X," % c for c in CP437[i:i + 8]) + "\t// %02X" % i)
+    out += ["};", "", "#endif"]
+    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
+
+
+if len(sys.argv) == 4 and sys.argv[1] == "--lua":
+    write_lua(sys.argv[2])
+    write_h(sys.argv[3])
+else:
+    main()

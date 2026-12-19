@@ -429,6 +429,17 @@ function M.run(log)
   -- (the performance loaded again: TG 1 on channel 1, the rest off)
   for tg = 1, synth.tg_count() do synth.set(tg, "channel", tg == 1 and 1 or "off") end
 
+  -- hdmistatus: its layout, the status pane filled; the setting's layout
+  -- after it
+  local screen = require "screen"
+  each("hdmistatus", function()
+    pump(300)
+    local status = screen.pane("status")
+    check("hdmistatus: a status pane", status ~= nil and status.kind, "text")
+    check("hdmistatus: TG 1's row", status and (status:read(0, 5, 3)) or "", "1  ")
+  end)
+  check("hdmistatus: the setting's layout again", #screen.panes == 1 and screen.panes[1].name, "log")
+
   -- midi.note_on and the like take the channel 1-16
   local midi = require "midi"
   midi.note_on(1, 60, 100)

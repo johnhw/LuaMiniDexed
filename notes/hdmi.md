@@ -1,9 +1,11 @@
 # A paned text console on HDMI: the plan
 
-Status (branch `hdmi`, 2026-12-19): stages 1 to 3 are done: the console runs with
+Status (branch `hdmi`, 2026-12-19): stages 1 to 4 are done: the console runs with
 panes (up to 16: log panes filtered by source and severity, text panes, the
-background), set and written through natives (§9.7). Next is stage 4, the Lua API
-(`screen.lua`). See "Resuming" just below.
+background), set by the setting `screen.panes` or by scripts through `screen.lua`
+(colours by name, UTF-8, frames and titles with joined lines, fields, bars, `blit`;
+§9.8). Next is stage 5, ANSI pictures (`tools/ansi2lua.py`). See "Resuming" just
+below.
 
 ### Resuming
 
@@ -11,9 +13,11 @@ background), set and written through natives (§9.7). Next is stage 4, the Lua A
 Circle's logger hook (`src/patches/circle-log-lines.diff`), a 30 Hz frame clock in the
 kernel's main loop draws it, and DMA4 copies frames out in pixel-row blocks.
 Settings: `screen.enabled`, `screen.fps` and `screen.budget_us` (`src/lua/screen.lua`).
-Font: `tools/psf2c.py` -> `src/core/consolefont.cpp` (Terminus 10x18, OFL). QEMU test
-`tests/lua/screen.lua`. Panes: `md_screen_layout` and `md_pane_*` (`luaapi.h`), with
-no Lua module over them yet. On the Pi at 32 TGs with the log flooded into four
+Font: `tools/psf2c.py` -> `src/core/consolefont.cpp` (Terminus 10x18, OFL); `psf2c.py
+--lua` -> `src/lua/cp437.lua` and `src/core/cp437.h` (the code page's Unicode). QEMU
+tests `tests/lua/screen.lua` (the natives) and `tests/lua/screenlua.lua` (`screen.lua`).
+Panes: `md_screen_layout` and `md_pane_*` (`luaapi.h`), under `src/lua/screen.lua` and
+the setting `screen.panes`; `examples/scripts/hdmistatus.lua` is a status pane. On the Pi at 32 TGs with the log flooded into four
 panes, the worst audio chunk is 53-56% (screen off: 50%; Circle's old screen: 117%).
 
 **Open problems:**
@@ -22,8 +26,8 @@ panes, the worst audio chunk is 53-56% (screen off: 50%; Circle's old screen: 11
    runs behind while the flood lasts (§9.7). A setting next to `screen.budget_us`,
    with the audio measured at a few values, would settle it.
 2. Nothing has been seen on a real monitor yet (QEMU screendumps only); the face is to
-   be picked by eye. Seven CP437 glyphs Terminus lacks (03 08 09 0A 0D 0E 16) are
-   hollow boxes.
+   be picked by eye. (Since stage 4 every one of the 256 glyphs comes from Terminus:
+   §9.8.)
 3. `test screen` checks the frame clock's timing in QEMU. It failed (15-16 frames for
    18) while another QEMU loaded the host; alone it has passed.
 4. In QEMU the console's frames take most of the main loop's time: each frame's 4 MB
@@ -286,7 +290,9 @@ own:
   | a larger DOS-era face from the same pack, if one is near 10×20 | to check | | DOS | CC BY-SA 4.0 |
 
   Terminus is in `/usr/share/consolefonts` already (`Uni2-Terminus20x10.psf.gz` and so
-  on). Stage 2 starts with 10×18. Screendumps of the others on the Pi can change it
+  on). Stage 2 starts with 10×18. The sources are FullGreek-, Uni3- and Uni2-Terminus18x10,
+  in that order: Uni2 and Uni3 map the double lines onto their single ones, so a font
+  with its own must come first (`psf2c.py` warns of double lines drawn single). Screendumps of the others on the Pi can change it
   later, at the cost of rebuilding the font (one tool run).
 - **Glyphs drawn from rules, as a fallback.** If the chosen face lacks a line, block or
   shade glyph, the tool makes it from rules (four arms, each none, single or double;
@@ -825,3 +831,52 @@ With four panes the frame's cell limit binds at every draw frame (about 2,600 ne
 a draw frame against 2,304): drawing runs behind while the flood lasts, and catches up
 after it (open problem 1).
 
+### 9.8 Stage 4: the Lua side
+
+**What it is.** `src/lua/screen.lua` (its header lists the calls):
+- **Layouts** from a list of panes (the setting `screen.panes` has the same form,
+  applied at boot and at once when set). Lua checks the fields (unknown ones, colours,
+  levels, kinds, frames under 3x3, two panes of a name) and C++ the places; a refused
+  layout is logged and the old one stays. Without the setting the screen is C++'s one
+  log pane, which Lua names `log`.
+- **Frames and titles.** A framed pane's rectangle is the frame's outside; C++ gets the
+  inside. Frames are drawn in the list's order, so where two share a line the later
+  one's style wins (a single frame under a double one makes the shared line single
+  below the join). Titles are written after all the frames.
+- **Joins.** A line cell is read, its arms (up, down, left, right: none, single,
+  double; from `cp437.lua`) merged with the new line's (the new one's where both have
+  an arm), and the character with the result written. For the 40 mixes code page 437
+  has no character for, the nearest is taken: adding or dropping an arm costs most,
+  then a double made single, then a single made double (so a double line ending on a
+  single one stays double: `║`, and `╟` where a single frame meets a double edge). The
+  ends of `hline` and `vline` have only their inward arm, so a divider across a box
+  gives `├ ┤`.
+- **Text** is UTF-8, mapped to code page 437 in Lua (`screen.cells`; `screen.raw` skips
+  it). The log's lines are mapped the same way in C++ (`CopyCells`, from
+  `src/core/cp437.h`) as they enter the console: before this a UTF-8 `print` showed as
+  mojibake. Control characters become spaces in both, so the symbols at 0x01-0x1F
+  (`→`, `♪`) can be shown.
+- **Panes' helpers:** `put` (text or runs of colours), `print`, `clear`, `page`,
+  `read`, `field` (padded to the pane's width), `bar` (half cells), `toggle`;
+  `screen.box`, `hline`, `vline`, `text` and `blit` on the background.
+- **The hook `screen.layout`** runs after a layout's frames are drawn, and again (the
+  background redrawn) whenever its handlers change, so a script's headers come back
+  after a new layout and go when the script is unloaded.
+
+**The font.** The screendumps showed double frames drawn single: Uni2-Terminus maps the
+double lines onto its single glyphs, and it came first. The font is now made from
+FullGreek-Terminus18x10 first; every glyph (doubles, the seven that were hollow boxes,
+the triangles at 0x10 0x11 0x1E 0x1F, the dark shade) comes from Terminus, none from
+rules.
+
+**Tests.** `test screenlua` (QEMU): UTF-8 (lines, blocks, symbols, characters code
+page 437 lacks, broken and cut sequences, control characters, raw bytes); colours; the
+joins cell by cell (a box with a divider and a cross line, single into double, double
+across single, a mix with no character); a framed layout sharing lines (the joins where
+three frames meet, the titles, the panes inside their frames); a field written again
+unchanged drawing no cells, and a changed one only its changed cells; runs, bars,
+toggles, `blit`, a put cut at the edge; a log pane filtered by source with prints and a
+UTF-8 log line; the hook added and removed; layouts refused by Lua and by C++; the
+setting refused and applied, and the default again. `test examples` loads
+`hdmistatus.lua`, checks its status pane, and that unloading it brings back the
+setting's layout.
