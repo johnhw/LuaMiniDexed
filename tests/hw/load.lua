@@ -9,6 +9,9 @@
 -- second (held with LOAD_SOAK_HOLD), the longest chunk of each minute.
 -- With LOAD_WAVE set (load.sh -w), every operator of every TG plays that
 -- wave (1-8: W1-W8, or a name of waves.lua's: a blend at amount 70).
+-- With LOAD_SCREEN_FLOOD set (load.sh -F), a log line every 10 ms all the
+-- while, to scroll the HDMI screen flat out (notes/hdmi.md); with
+-- LOAD_LOG_OFF (load.sh -L), the log off from the start (nothing scrolls).
 
 local sched, N = require "sched", require "native"
 local fx, synth, config = require "fx", require "synth", require "config"
@@ -165,6 +168,18 @@ sched.after(Start, function()
           (t1 - t0) * 1000 / Calls, (t2 - t1) * 1000 / Calls)
       N.md_watchdog_kick()
     end
+  end
+  if rawget(_G, "LOAD_LOG_OFF") then
+    rec("the log off")
+    N.md_log_level(0)
+  end
+  if rawget(_G, "LOAD_SCREEN_FLOOD") then
+    local n = 0
+    sched.every(10, function()
+      n = n + 1
+      N.md_log(3, ("load test: flood line %d, to scroll the screen; some text for a typical length"):format(n))
+    end)
+    rec("the log flooded: a line every 10 ms")
   end
   rec("%d TGs, %d notes each; %d frames at %d Hz: budget %d us",
       tgs, c.engine.polyphony, frames, c.sound.sample_rate, budget)

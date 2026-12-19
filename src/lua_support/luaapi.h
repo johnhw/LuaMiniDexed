@@ -122,7 +122,22 @@ class CUserInterface;
 		float level;		/* log2, 0 silent (1 step: 6 dB) */ \
 		float gain;		/* its own (md_tg_note_gain), 1: none */ \
 		float pitch;		/* its own (md_tg_note_pitch), semitones */ \
-	} md_voice;
+	} md_voice;							\
+									\
+	/* The HDMI screen and the main loop's time (md_screen_stats): */ \
+	/* the worst of each part of a pass, and the screen's total */	\
+	typedef struct md_screen_info					\
+	{								\
+		uint32_t available;	/* 1: a framebuffer was given */ \
+		uint32_t width, height;	/* pixels */			\
+		uint32_t passes;	/* main loop passes */		\
+		uint32_t pass_worst;	/* us, the longest pass */	\
+		uint32_t synth_worst;	/* us: CMiniDexed::Process */	\
+		uint32_t lua_worst;	/* us: the Lua tick */		\
+		uint32_t screen_worst;	/* us: the screen's update */	\
+		uint32_t screen_total;	/* us, all the screen's updates */ \
+		uint32_t screen_busy;	/* updates that took 5 us or more */ \
+	} md_screen_info;
 
 extern "C"
 {
@@ -440,7 +455,10 @@ extern "C"
 	/* Sends a datagram from the socket's port: its length, < 0: an error */ \
 	X (int, md_udp_send, (int nHandle, uint32_t nIP, unsigned nPort, \
 			      const uint8_t *pData, unsigned nLength)) \
-	X (void, md_udp_close, (int nHandle))
+	X (void, md_udp_close, (int nHandle)) \
+	/* The screen's and the main loop's times since the last reset */ \
+	/* (bReset: then start again) */ \
+	X (void, md_screen_stats, (md_screen_info *pStats, int bReset))
 
 // The functions only tests and the console's debug commands use: Lua has
 // them apart, as native.test (lua/native.lua)
@@ -473,7 +491,15 @@ extern "C"
 	/* warm-up. Returns the microseconds; *pHash: the output's hash. nRate */ \
 	/* must be the system's sample rate: Dexed sets the EGs' and LFOs' */ \
 	/* rates for every engine (0: none run) */ \
-	X (unsigned, md_test_synth_bench, (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine, unsigned nBlocks, unsigned nRate, uint32_t *pHash))
+	X (unsigned, md_test_synth_bench, (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine, unsigned nBlocks, unsigned nRate, uint32_t *pHash)) \
+	/* The HDMI console's costs (notes/hdmi.md, stage 1): nCount times, an */ \
+	/* area of nW x nH pixels at (nX, nY) of a buffer in cached memory, the */ \
+	/* screen's size: nMode 0 copied to the framebuffer by Circle (DMA, */ \
+	/* waited for), 1 copied by the CPU (memcpy a row), 2 moved up by nArg */ \
+	/* rows inside the cached buffer (a scroll), 3 copied by DMA started */ \
+	/* without waiting (the time to start it; then waited for, uncounted). */ \
+	/* Returns the microseconds, 0 if there is no screen. Draws over it. */ \
+	X (unsigned, md_test_screen_copy, (unsigned nMode, unsigned nX, unsigned nY, unsigned nW, unsigned nH, unsigned nArg, unsigned nCount))
 
 extern "C"
 {
@@ -511,6 +537,11 @@ public:
 	// there is no engine, or the call failed (the error is logged).
 	static void SetEngine (CLuaEngine *pEngine);
 	static bool CallHook (const char *pModule, const char *pFunction);
+
+	// md_screen_stats: the kernel's, which it updates each main loop pass
+	// (cleared by md_screen_stats (p, 1)); md_test_screen_copy's screen
+	static void SetScreenStats (md_screen_info *pStats);
+	static void SetScreen (class CScreenDevice *pScreen);
 
 	// md_usb_start: asked for (the kernel's main loop); the kernel says
 	// when it has started

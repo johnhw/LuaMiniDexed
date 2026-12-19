@@ -1,6 +1,7 @@
 # A paned text console on HDMI: the plan
 
-Status: a plan (branch `hdmi`, December 2026). Nothing here is built yet.
+Status: a plan (branch `hdmi`, December 2026). Stage 1 (measuring today's screen) is
+done: §9. Nothing of the console is built yet.
 
 ## 1. In short
 
@@ -402,18 +403,24 @@ Size: about 500 lines of C++, 400 of Lua and 300 of Python, plus tests and the f
 
 ## 6. Costs
 
+(Estimates from before stage 1; §9 has the measured numbers, which change some of
+them.)
+
 - **Audio:** none of the audio cores' time; they share only memory bandwidth. Copying
-  changed rows is tens of KB a frame; a full 1080p redraw is about 4 MB. Expected well
-  under 1% on the load test; stage 6 measures it.
+  changed rows is tens of KB a frame; a full 1080p redraw is about 4 MB. The display
+  reading out the framebuffer costs nothing measurable (§9). Big copies do cost the audio
+  cores (§9), so the budget limits them.
 - **Core 0** (Lua, MIDI, menus): a status pane is cheap (ten lines at 10 Hz, about 1 ms a
-  second). A scroll of a half-width, full-height pane is about 1.5 to 2.5 ms, most of it
-  the copy to the framebuffer, hence one scroll a pane per frame. Whatever happens, a
+  second). A scroll of a half-width, full-height pane by the CPU is about 6 ms (§9: 2.5
+  to move the pixels, 3.5 to copy them to the framebuffer), more than the budget, hence
+  §9's proposal to have DMA do it. Whatever happens, a
   frame spends at most its budget (4 ms by default, about 12% of core 0 at 30 Hz in the
   worst case, and next to nothing when nothing changes). (A lower resolution would cut
   every cost by 2 to 3 times; 1080p is kept for the space, and the frame budget does the
   rest.)
-- **Memory:** the cell buffer and owner map (up to about 43 KB), the font (about 10 KB), the off-screen pixels (4 MB at 1080p, as Circle's
-  terminal has now), the log rings (a pool of, say, 64 KB).
+- **Memory:** the cell buffer and owner map (up to about 43 KB), the font (about
+  10 KB), the off-screen pixels (4 MB at 1080p, as Circle's terminal has now; none if
+  §9's proposal is taken), the log rings (a pool of, say, 64 KB).
 
 ## 7. Later, not in this plan
 
@@ -432,3 +439,102 @@ Size: about 500 lines of C++, 400 of Lua and 300 of Python, plus tests and the f
 - Whether `print` from a script goes to the system log as now (and so to every log pane
   that takes `lua`), or to a pane only when the script names one. The plan keeps both:
   `print` as now, `pane:print` to the pane only.
+
+## 9. Stage 1: today's screen, measured
+
+On the Pi 4 (1500 MHz), 19 December 2026, with the kernel of `main` plus the stage 1
+tools:
+
+- `md_screen_stats`: the main loop's passes, and the worst time of each part (synth,
+  Lua, the screen's update);
+- `md_test_screen_copy`: copy costs;
+- `tests/hw/screenbench.lua`, which runs both;
+- `load.sh -F` (a log line every 10 ms) and `-L` (the log off).
+
+The Pi had no monitor. `hdmi_force_hotplug=1`, `hdmi_group=1`, `hdmi_mode=16` in
+`config.txt` gave it a 1080p framebuffer all the same. `disable_overscan=1` was needed
+too: the card had `disable_overscan=0`, and the framebuffer came out at 1824×984. The
+card's own `config.txt` was put back afterwards.
+
+### 9.1 Today's log goes to the screen synchronously
+
+`logdev` defaults to `tty1`, which is the name of the unbuffered `CScreenDevice`. So the
+logger writes straight to the screen, not to the `CWriteBufferDevice` in front of it, and
+`mScreen.Update ()` in the main loop never has anything to do (1 µs at worst).
+
+- Every log line is drawn, and at the bottom of the screen scrolled, by whoever logs it,
+  on whatever core.
+- A scroll is a memcpy of the whole 4 MB terminal buffer plus a full-screen copy to the
+  framebuffer by DMA that is waited for: about **22 to 28 ms** each.
+- With no monitor there is no framebuffer and the lines go nowhere, so this only bites
+  with a screen attached. Then it bites hard: a `LOGWARN` on an audio core would stop
+  that core for 25 ms.
+
+### 9.2 Copy costs (`screenbench.copies`)
+
+| What, 16-bit pixels | DMA, waited (Circle's `SetArea`) | CPU memcpy | DMA, started (core 0's time) |
+|---|---|---|---|
+| one cell row, 1920×18 | 313 µs | 92 µs | 4 µs |
+| half pane, 960×1080 | 9.8 ms | 3.5 ms | 89 µs |
+| whole screen | 18.7 ms | 7.3 ms | 174 µs |
+
+| Moving pixels up a cell row in cached memory (a scroll) | |
+|---|---|
+| half pane, 960×1080 | 2.5 ms |
+| whole screen | 3.3 ms |
+
+- The CPU copies to the framebuffer at 570 to 750 MB/s.
+- Circle's DMA (burst length 1, as `build.sh` sets it) manages only about 220 MB/s, but
+  started without waiting it costs core 0 almost nothing.
+- So a half-pane scroll the way the plan has it (move the off-screen pixels, then copy
+  them out by the CPU) costs about 6 ms of core 0, over the 4 ms budget.
+
+### 9.3 The main loop and the audio (32 TGs, 32 notes each, `load.sh`)
+
+| Screen | Log | All notes on: longest chunk | Worst step | Lua tick, worst | Gap outside Lua, worst |
+|---|---|---|---|---|---|
+| none (the card as it was) | as usual | 1309 µs (49%) | 50% | 40 ms | 0.19 ms |
+| 1080p | off (`-L`) | 1335 µs (50%) | 51% | 69 ms | 0.25 ms |
+| 1080p | as usual | 2303 µs (86%) | 86% | 67 ms | 75 ms |
+| 1080p | flooded (`-F`) | 2546 µs (95%) | **117%, OVER** | 172 ms | 74 ms |
+
+- **Reading out the framebuffer costs the audio nothing:** with the screen on and the
+  log off, every step is as without a screen. 1080p is affordable.
+- **Scrolling costs a lot.** Even the few lines a test logs (its own, and the FTP
+  server's) take the worst chunk from 49% to 86%: the 4 MB copies compete with the
+  audio cores for memory. A flood makes a chunk late, which is heard as a click.
+- The main loop stops for up to 75 ms whenever C++ logs, where it otherwise never stops
+  for more than 0.25 ms. MIDI waits that long.
+- In the idle run (`screenbench.run`), a pass of the loop took 22 ms at worst: the
+  console's own lines, scrolled.
+
+### 9.4 What this changes in the plan
+
+- **Confirmed:** the log must never draw. It goes into a ring and only core 0 draws,
+  within a budget (§3.5). That alone removes the 75 ms stops and the clicks.
+- **Proposed: scroll and copy by DMA, started without waiting, and keep no off-screen
+  pixels.**
+  - A scroll becomes a DMA move of the pane's pixels up by a cell row, inside the
+    framebuffer. The CPU then draws only the new rows, into a small cached row buffer,
+    and copies them out (92 µs a full-width row).
+  - Core 0's cost per scroll falls from about 6 ms to well under 1 ms, and the 4 MB
+    buffer goes.
+  - The DMA's own time (about 10 ms for a half pane at 220 MB/s) fits in a 33 ms frame.
+    The next frame waits for it to finish before drawing that pane's new rows, so the
+    new lines show one frame later.
+  - Two things to settle in stage 2: whether the DMA engine can copy framebuffer to
+    framebuffer with a stride on both sides (Circle's `SetupMemCopy2D` has one only for
+    the destination, so it would need a control block of our own), and its burst length.
+    Burst 1 is slow but should be the gentlest on the audio. `load.sh -F` decides.
+- **Budget:** the 4 ms default stays, counted on core 0's time. DMA work is limited
+  separately, to the frame (one pane scroll in flight at a time, or a byte budget a
+  frame), because it costs the audio cores memory time.
+- **`config.txt`:** a release that uses HDMI wants `disable_overscan=1`, or a 1080p
+  screen comes out smaller. The firmware reads that file, so it stays as it is. Only the
+  setting is to be added, with `hdmi_force_hotplug` documented for a screen plugged in
+  after boot.
+- **An interim fix, if wanted before the console:** point the logger at the write buffer
+  (`mScreen`) when `logdev` names the screen. The log would then draw only from the main
+  loop, on core 0. It still stalls about 25 ms a line there, so the console is the real
+  fix.
+

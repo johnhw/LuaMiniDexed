@@ -82,6 +82,8 @@ private:
 	unsigned	m_nHardwareWatchdogS;	// 0: off
 	unsigned	m_nHardwareKickTicks;	// the last kick
 
+	md_screen_info	m_ScreenStats;		// md_screen_stats (luaapi.h)
+
 	static CKernel *s_pThis;
 };
 

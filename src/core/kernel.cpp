@@ -26,6 +26,7 @@
 #include <circle/gpiopin.h>
 #include <circle/timer.h>
 #include <assert.h>
+#include <string.h>
 #include <circle/usb/usbhcidevice.h>
 #include "usbminidexedmidigadget.h"
 
@@ -90,6 +91,16 @@ bool CKernel::Initialize (void)
 	}
 	CLuaAPI::SetEngine (&m_Lua);
 	CLuaAPI::SetConsole (mpSerial);		// 0 unless logging to ttyS1
+
+	memset (&m_ScreenStats, 0, sizeof m_ScreenStats);
+	if (mbScreenAvailable)
+	{
+		m_ScreenStats.available = 1;
+		m_ScreenStats.width = mScreenUnbuffered.GetWidth ();
+		m_ScreenStats.height = mScreenUnbuffered.GetHeight ();
+		CLuaAPI::SetScreen (&mScreenUnbuffered);
+	}
+	CLuaAPI::SetScreenStats (&m_ScreenStats);
 
 	if (!m_GPIOManager.Initialize ())
 	{
@@ -313,8 +324,15 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		CLuaEngine::SetHardwareKick (KickHardwareWatchdogFromLua);
 	}
 
+	unsigned nPassStart = CTimer::GetClockTicks ();
 	while (42 == 42)
 	{
+		unsigned nNow = CTimer::GetClockTicks ();
+		unsigned nPass = nNow - nPassStart;
+		nPassStart = nNow;
+		m_ScreenStats.passes++;
+		if (nPass > m_ScreenStats.pass_worst) m_ScreenStats.pass_worst = nPass;
+
 		if (   m_nHardwareWatchdogS != 0
 		    && CTimer::GetClockTicks () - m_nHardwareKickTicks >= 1000000)
 		{
@@ -333,11 +351,17 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 			bUpdated = StartUSB ();
 		}
 
+		unsigned nStart = CTimer::GetClockTicks ();
 		m_pDexed->Process(bUpdated);
+		unsigned nTime = CTimer::GetClockTicks () - nStart;
+		if (nTime > m_ScreenStats.synth_worst) m_ScreenStats.synth_worst = nTime;
 		CMIDILED::Update ();
 		CFaultLED::Update ();
 
+		nStart = CTimer::GetClockTicks ();
 		m_Lua.Tick ();
+		nTime = CTimer::GetClockTicks () - nStart;
+		if (nTime > m_ScreenStats.lua_worst) m_ScreenStats.lua_worst = nTime;
 		if (m_Lua.HasStopped () && !m_bLuaFailed)
 		{
 			CFaultLED::SetState (CFaultLED::StateFailed);	// until the reset
@@ -352,7 +376,12 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 
 		if (mbScreenAvailable)
 		{
+			nStart = CTimer::GetClockTicks ();
 			mScreen.Update ();
+			nTime = CTimer::GetClockTicks () - nStart;
+			m_ScreenStats.screen_total += nTime;
+			if (nTime >= 5) m_ScreenStats.screen_busy++;
+			if (nTime > m_ScreenStats.screen_worst) m_ScreenStats.screen_worst = nTime;
 		}
 
 		m_CPUThrottle.Update ();

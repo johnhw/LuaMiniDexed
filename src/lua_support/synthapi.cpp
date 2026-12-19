@@ -44,6 +44,8 @@
 #include <circle/memory.h>
 #include <circle/sched/scheduler.h>
 #include <circle/timer.h>
+#include <circle/screen.h>
+#include <circle/bcmframebuffer.h>
 #include <assert.h>
 
 extern "C"
@@ -1271,3 +1273,144 @@ void md_usb_start (void)		{ s_bUSBRequested = true; }
 int md_usb_started (void)		{ return s_bUSBStarted ? 1 : 0; }
 bool CLuaAPI::USBRequested (void)	{ return s_bUSBRequested; }
 void CLuaAPI::SetUSBStarted (void)	{ s_bUSBStarted = true; }
+
+// The HDMI screen's costs (notes/hdmi.md)
+
+static md_screen_info *s_pScreenStats = 0;
+static CScreenDevice *s_pScreen = 0;
+
+void CLuaAPI::SetScreenStats (md_screen_info *pStats)	{ s_pScreenStats = pStats; }
+void CLuaAPI::SetScreen (CScreenDevice *pScreen)	{ s_pScreen = pScreen; }
+
+void md_screen_stats (md_screen_info *pStats, int bReset)
+{
+	if (s_pScreenStats == 0)
+	{
+		if (pStats != 0) memset (pStats, 0, sizeof *pStats);
+		return;
+	}
+	if (pStats != 0) *pStats = *s_pScreenStats;
+	if (bReset)
+	{
+		md_screen_info Kept = *s_pScreenStats;
+		memset (s_pScreenStats, 0, sizeof *s_pScreenStats);
+		s_pScreenStats->available = Kept.available;
+		s_pScreenStats->width = Kept.width;
+		s_pScreenStats->height = Kept.height;
+	}
+}
+
+static volatile bool s_bScreenCopyDone;
+
+static void ScreenCopyDone (void *pParam)
+{
+	s_bScreenCopyDone = true;
+}
+
+unsigned md_test_screen_copy (unsigned nMode, unsigned nX, unsigned nY, unsigned nW,
+			      unsigned nH, unsigned nArg, unsigned nCount)
+{
+	if (s_pScreen == 0 || s_pScreenStats == 0 || !s_pScreenStats->available)
+	{
+		return 0;
+	}
+	CBcmFrameBuffer *pFrameBuffer = s_pScreen->GetFrameBuffer ();
+	const unsigned nWidth = pFrameBuffer->GetWidth ();
+	const unsigned nHeight = pFrameBuffer->GetHeight ();
+	if (   pFrameBuffer->GetDepth () != 16
+	    || nW == 0 || nH == 0 || nX + nW > nWidth || nY + nH > nHeight)
+	{
+		return 0;
+	}
+
+	// a screen's worth of 16-bit pixels in cached memory, made once (a test)
+	static u16 *s_pPixels = 0;
+	if (s_pPixels == 0)
+	{
+		s_pPixels = new u16[nWidth * nHeight];
+		if (s_pPixels == 0)
+		{
+			return 0;
+		}
+		for (unsigned i = 0; i < nWidth * nHeight; i++)
+		{
+			s_pPixels[i] = (u16) (i * 2654435761u >> 16);
+		}
+	}
+
+	CDisplay::TArea Area;
+	Area.x1 = nX;
+	Area.x2 = nX + nW - 1;
+	Area.y1 = nY;
+	Area.y2 = nY + nH - 1;
+	// SetArea takes the area's pixels packed, nW a row
+	static u16 *s_pPacked = 0;
+	if (s_pPacked == 0)
+	{
+		s_pPacked = new u16[nWidth * nHeight];
+		if (s_pPacked == 0)
+		{
+			return 0;
+		}
+	}
+	for (unsigned y = 0; y < nH; y++)
+	{
+		memcpy (s_pPacked + y * nW, s_pPixels + (nY + y) * nWidth + nX, nW * 2);
+	}
+	CleanAndInvalidateDataCacheRange ((uintptr) s_pPacked, nW * nH * 2);
+
+	const unsigned nPitch = pFrameBuffer->GetPitch ();
+	u8 *pBuffer = (u8 *) (uintptr) pFrameBuffer->GetBuffer ();
+
+	unsigned nTotal = 0;
+	for (unsigned i = 0; i < nCount; i++)
+	{
+		unsigned nStart = CTimer::GetClockTicks ();
+		switch (nMode)
+		{
+		case 0:
+			pFrameBuffer->SetArea (Area, s_pPacked);
+			break;
+
+		case 1:
+			for (unsigned y = 0; y < nH; y++)
+			{
+				memcpy (pBuffer + (nY + y) * nPitch + nX * 2,
+					s_pPixels + (nY + y) * nWidth + nX, nW * 2);
+			}
+			break;
+
+		case 2:
+			if (nArg >= nH) return 0;
+			for (unsigned y = 0; y + nArg < nH; y++)
+			{
+				memmove (s_pPixels + (nY + y) * nWidth + nX,
+					 s_pPixels + (nY + y + nArg) * nWidth + nX, nW * 2);
+			}
+			break;
+
+		case 3:
+			s_bScreenCopyDone = false;
+			pFrameBuffer->SetArea (Area, s_pPacked, ScreenCopyDone, 0);
+			break;
+
+		default:
+			return 0;
+		}
+		nTotal += CTimer::GetClockTicks () - nStart;
+
+		if (nMode == 3)
+		{
+			unsigned nWait = CTimer::GetClockTicks ();
+			while (!s_bScreenCopyDone)
+			{
+				if (CTimer::GetClockTicks () - nWait > 1000000)
+				{
+					return 0;	// never finished
+				}
+			}
+		}
+	}
+
+	return nTotal;
+}
