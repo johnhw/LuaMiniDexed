@@ -1,8 +1,9 @@
 # A paned text console on HDMI: the plan
 
-Status (branch `hdmi`, 2026-12-19): stages 1 and 2 are done and committed (7c06f3a):
-the console runs with one pane, the whole screen (§9.6). Next is stage 3. See
-"Resuming" just below.
+Status (branch `hdmi`, 2026-12-19): stages 1 to 3 are done: the console runs with
+panes (up to 16: log panes filtered by source and severity, text panes, the
+background), set and written through natives (§9.7). Next is stage 4, the Lua API
+(`screen.lua`). See "Resuming" just below.
 
 ### Resuming
 
@@ -11,22 +12,35 @@ Circle's logger hook (`src/patches/circle-log-lines.diff`), a 30 Hz frame clock 
 kernel's main loop draws it, and DMA4 copies frames out in pixel-row blocks.
 Settings: `screen.enabled`, `screen.fps` and `screen.budget_us` (`src/lua/screen.lua`).
 Font: `tools/psf2c.py` -> `src/core/consolefont.cpp` (Terminus 10x18, OFL). QEMU test
-`tests/lua/screen.lua` (hash 0EFEDD32). On the Pi at 32 TGs with the log flooded, the
-worst audio chunk is 52-56% (screen off: 50%; Circle's old screen: 117%).
+`tests/lua/screen.lua`. Panes: `md_screen_layout` and `md_pane_*` (`luaapi.h`), with
+no Lua module over them yet. On the Pi at 32 TGs with the log flooded into four
+panes, the worst audio chunk is 53-56% (screen off: 50%; Circle's old screen: 117%).
 
-**To settle before or in stage 3 (several panes):**
-1. Panes narrower than the screen: Circle's `SetupMemCopy2D` strides only the
-   destination, so a narrow pane's scroll falls back to the CPU `memmove` that hurts the
-   audio. It needs a source stride (a Circle patch, or our own DMA4 control block).
-2. `MaxCellsPerFrame` (12 cell rows a frame, the RAM limit of §2) is a constant;
-   perhaps a setting next to `screen.budget_us`.
-3. Above about 180 lines a second, rows that scroll off before their turn are never
-   drawn (the pixels moved from above show instead).
-4. Nothing has been seen on a real monitor yet (QEMU screendumps only); the face is to
+**Open problems:**
+1. `MaxCellsPerFrame` (12 cell rows a frame, the RAM limit of §2) is a constant. With
+   four panes taking a flood of 100 lines a second it binds every frame, so drawing
+   runs behind while the flood lasts (§9.7). A setting next to `screen.budget_us`,
+   with the audio measured at a few values, would settle it.
+2. Nothing has been seen on a real monitor yet (QEMU screendumps only); the face is to
    be picked by eye. Seven CP437 glyphs Terminus lacks (03 08 09 0A 0D 0E 16) are
    hollow boxes.
-5. `test screen` checks the frame clock's timing in QEMU; it passed every run so far,
-   but may be flaky.
+3. `test screen` checks the frame clock's timing in QEMU. It failed (15-16 frames for
+   18) while another QEMU loaded the host; alone it has passed.
+4. In QEMU the console's frames take most of the main loop's time: each frame's 4 MB
+   DMA copy is emulated on the CPU. `ui.tick` ran 6 times in 300 ms at 30 frames a
+   second against about 1,300 at one (`tests/run-fault.sh` now slows the screen for
+   its run). It may be behind the suite's other timing flakes (`parse`, "the Lua
+   watchdog fired (host too busy?)"). On the Pi the copies are DMA4's and cost the loop
+   nothing (§9.6). A lower rate in the QEMU card's settings, with `test screen` setting
+   its own, would settle it.
+5. Logging a statement's file and line (asked about, not planned yet): a separate
+   field carried through the logger patch, the line ring and the panes, never in the
+   text the tests compare.
+
+Settled in stage 3: narrow panes scroll by DMA (a Circle patch gives the 2D copy a
+source stride); the rows "lost" at high line rates were not seen once streams stop
+(`md_test_screen_verify` finds every cell's pixels right, off-screen and on the
+screen).
 
 **After each update, show the user the screen.** Once a change to the screen builds and
 passes, take a QEMU screendump and show it to the user before going on:
@@ -774,3 +788,40 @@ skipped. Before (§9.1) each line stopped the loop for 22-28 ms.
 **The RAM limit (§2)**, as it stands: the CPU draws at most 12 cell rows a frame and
 moves no pixels; every other byte goes by DMA4 in pixel-row blocks. Neither shows in the
 audio at a flood of 100 lines a second.
+
+### 9.7 Stage 3: panes, measured
+
+**What it is.** Up to 16 panes that may not overlap, set by `md_screen_layout`
+(refused whole, with a reason, if they overlap, leave the screen, are empty or too
+many). A log pane takes the log's lines at its level or above, from its sources ("a,b";
+all if none), and lines printed to it (`md_pane_print`), wrapped or cut; it keeps
+following the log, or is paged back over the last 256 lines (`md_pane_scroll`), and is
+written again from them after a new layout. Text panes and the background (pane 0,
+every cell no pane has) are written by `md_pane_put` and read by `md_pane_read`, cut
+at their edges. `md_screen_palette` changes a colour.
+
+**Scrolling.** Each log pane with new rows is one DMA move of its columns (the source
+and destination strides of `circle-dma-source-stride.diff`); a frame's moves are
+chained, each started from the last one's completion. DMA4 copies blocks at any byte
+offset exactly (a pane at column 7 settles to the same pixels as the CPU draws).
+
+**Tests** (`test screen`, QEMU and the Pi: the same hash): layouts refused and kept;
+filters by source and severity; wrap and cut; prints; the background skipping panes;
+writes cut at a pane's edge; two panes scrolling at once; paging back, lines arriving
+while paged back, following again; a pane cleared; a palette change drawn over
+several frames by the budget. After each step every cell's pixels are checked, in the
+off-screen buffer and in the framebuffer.
+
+**The audio** (`load.sh -F` at 32 TGs, a log line every 10 ms, longest chunk):
+
+| Screen | Worst chunk |
+|---|---|
+| off | 50% |
+| one pane, the whole screen (stage 2) | 52-56% |
+| one pane 120x50 at column 7 | 51-55% |
+| four panes, each taking every line (four moves a scroll) | 53-56% |
+
+With four panes the frame's cell limit binds at every draw frame (about 2,600 new cells
+a draw frame against 2,304): drawing runs behind while the flood lasts, and catches up
+after it (open problem 1).
+

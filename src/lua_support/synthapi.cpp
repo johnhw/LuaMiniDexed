@@ -1324,6 +1324,49 @@ uint32_t md_screen_hash (void)
 	return s_pScreenConsole != 0 ? s_pScreenConsole->Hash () : 0;
 }
 
+// (none of these does anything if the console does not run)
+int md_screen_layout (const md_pane_spec *pSpecs, unsigned nCount)
+{
+	return s_pScreenConsole != 0 ? s_pScreenConsole->SetLayout (pSpecs, nCount) : 0;
+}
+
+void md_screen_palette (unsigned nIndex, uint32_t nRGB)
+{
+	if (s_pScreenConsole != 0) s_pScreenConsole->SetPalette (nIndex, nRGB);
+}
+
+void md_pane_put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars,
+		  unsigned nLength, const char *pAttrs, unsigned nAttr)
+{
+	if (s_pScreenConsole != 0)
+	{
+		s_pScreenConsole->Put (nPane, nCol, nRow, pChars, nLength, pAttrs, nAttr);
+	}
+}
+
+unsigned md_pane_read (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars,
+		       char *pAttrs, unsigned nLength)
+{
+	return s_pScreenConsole != 0
+	       ? s_pScreenConsole->Read (nPane, nCol, nRow, pChars, pAttrs, nLength) : 0;
+}
+
+int md_pane_print (unsigned nPane, const char *pText, unsigned nAttr)
+{
+	return s_pScreenConsole != 0 && pText != 0
+	       && s_pScreenConsole->Print (nPane, pText, nAttr) ? 1 : 0;
+}
+
+void md_pane_clear (unsigned nPane, unsigned nAttr)
+{
+	if (s_pScreenConsole != 0) s_pScreenConsole->ClearPane (nPane, nAttr);
+}
+
+int md_pane_scroll (unsigned nPane, int nRows)
+{
+	return s_pScreenConsole != 0 ? s_pScreenConsole->ScrollBack (nPane, nRows) : 0;
+}
+
 void md_test_screen_hold (int bHold)
 {
 	if (s_pScreenConsole != 0) s_pScreenConsole->Hold (bHold ? TRUE : FALSE);
@@ -1365,11 +1408,6 @@ unsigned md_test_screen_run (unsigned nMillis, unsigned nStallMillis)
 uint32_t md_test_screen_pixels (void)
 {
 	return s_pScreenConsole != 0 ? s_pScreenConsole->PixelHash () : 0;
-}
-
-int md_test_screen_pane (unsigned nX, unsigned nY, unsigned nW, unsigned nH)
-{
-	return s_pScreenConsole != 0 && s_pScreenConsole->SetPane (nX, nY, nW, nH) ? 1 : 0;
 }
 
 unsigned md_test_screen_verify (int bScreen)

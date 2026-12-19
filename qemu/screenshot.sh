@@ -33,9 +33,11 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/screenshot.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 SOCK=$WORK/mon.sock
 
-ARGS=(-t $((SECS + 30)) -L 3 -m "$SOCK" -l "$OUT.log")
+# (the serial port on stdio, as tests/run-qemu.sh has it: -l would take
+# it from the command file)
+ARGS=(-t $((SECS + 30)) -L 3 -m "$SOCK")
 [ -n "$CMDFILE" ] && ARGS+=(-i "$CMDFILE")
-"$HERE/run.sh" "${ARGS[@]}" > /dev/null 2>&1 &
+"$HERE/run.sh" "${ARGS[@]}" > "$OUT.log" 2>&1 &
 RUN=$!
 
 # The dump at SECS, then quit (QEMU ends; run.sh's time limit is the
