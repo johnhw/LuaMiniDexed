@@ -31,6 +31,13 @@ local function last_velocity()
     if bit.rshift(e, 16) == 0 then return bit.band(e, 255) end
   end
 end
+-- The same, once it is v or after 200 ms (a key down is applied at the
+-- next block: in QEMU up to about 10 ms later)
+local function velocity_once(v)
+  local t = N.md_clock_us()
+  while last_velocity() ~= v and N.md_clock_us() - t < 200000 do end
+  return last_velocity()
+end
 
 function M.run(log)
   local h = hash.new()
@@ -89,17 +96,14 @@ function M.run(log)
     check(response.set(1, "velocity", { { 0, 0 }, { 127, 64 } }), "velocity set")
     check(response.get(1, "velocity")[2][2] == 64, "velocity get")
     midi.play(0x90 + ch, 60, 100)
-    wait_ms(10)
-    check(last_velocity() == 50, "velocity 100 plays 50")
+    check(velocity_once(50) == 50, "velocity 100 plays 50")
     midi.play(0x90 + ch, 61, 1)
-    wait_ms(10)
-    check(last_velocity() == 1, "velocity 1 still plays")
+    check(velocity_once(1) == 1, "velocity 1 still plays")
     midi.play(0x80 + ch, 60, 0)
     midi.play(0x80 + ch, 61, 0)
     response.set(1, "velocity", "linear")
     midi.play(0x90 + ch, 62, 100)
-    wait_ms(10)
-    check(last_velocity() == 100 and response.get(1, "velocity") == "linear", "linear again")
+    check(velocity_once(100) == 100 and response.get(1, "velocity") == "linear", "linear again")
     midi.play(0x80 + ch, 62, 0)
   else
     h:add("TG 1 has no channel")
