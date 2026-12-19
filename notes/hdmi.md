@@ -40,8 +40,10 @@ pixels), and the log pane must keep scrolling when Lua has stopped.
 
 - One cell: a character byte and an attribute (foreground and background, 4 bits each
   from a 16-colour palette; inverse; bold as the bright colours). 4 bytes a cell.
-- The size follows the screen and the font: 1920×1080 in Circle's `Font8x16` is 240×67
-  cells, about 64 KB. Circle's fonts: 6x7, 8x8, 8x10, 8x12, 8x14, 8x16, 12x22, each
+- The screen is fixed at 1920×1080 (decided): the console asks the framebuffer for
+  it in code, not from `width=`/`height=` in `cmdline.txt`, so a layout's cells mean the
+  same on every monitor (a monitor that prefers another mode scales it). In Circle's
+  `Font8x16` that is 240×67 cells, about 64 KB. Circle's fonts: 6x7, 8x8, 8x10, 8x12, 8x14, 8x16, 12x22, each
   also doubled in width, height or both (`CCharGenerator::TFontFlags`).
 - The cell buffer is the truth. The off-screen pixels are kept in step with it; the
   screen is a copy of the off-screen pixels' changed rows.
@@ -82,6 +84,10 @@ pixels), and the log pane must keep scrolling when Lua has stopped.
   skipped and the pane is redrawn from its ring (only its last rows are seen anyway).
 
 ### 3.5 The log's way in
+
+Log lines are coloured by severity (decided): errors red, warnings yellow, notices the
+pane's normal colour, debug dim; the time and source in a dim colour before the text.
+The attribute is set once, when the line comes in, so it costs nothing at draw time.
 
 - Circle's logger stays as it is (its own 16 KB ring, `md_log_read`, the telnet
   console, syslog). Its target becomes a small device that splits each line into its
@@ -153,7 +159,7 @@ Each stage is tested and committed on its own, as usual.
 5. **Robustness.** Lua stopped, a reset, a panic, a script printing without end, bad
    layouts; the fuzz test given the new natives (`run-fuzzapi.sh`).
 6. **Hardware.** On the Pi 4 with a monitor: the look (by eye: the user), the renderer's
-   worst pass, `load.sh` at 32 TGs while two log panes scroll flat out; the same at 720p.
+   worst pass, `load.sh` at 32 TGs while two log panes scroll flat out.
    Pi 5's framebuffer checked too, if one is to hand.
 
 Size: about 500 lines of C++ and 200 to 300 of Lua, plus tests.
@@ -165,8 +171,9 @@ Size: about 500 lines of C++ and 200 to 300 of Lua, plus tests.
   under 1% on the load test; stage 6 measures it.
 - **Core 0** (Lua, MIDI, menus): a status pane is cheap (ten lines at 10 Hz, about 1 ms a
   second). A scroll of a half-width, full-height pane is about 1.5 to 2.5 ms, most of it
-  the copy to the framebuffer, hence the cap on scrolls a second. 720p or 1024×768
-  (`width=`/`height=` in `cmdline.txt`) cuts every cost by 2 to 3 times.
+  the copy to the framebuffer, hence the cap on scrolls a second. (A lower resolution
+  would cut every cost by 2 to 3 times; 1080p is kept for the space, and the cap does
+  the rest.)
 - **Memory:** the cell buffer (64 KB), the off-screen pixels (4 MB at 1080p, as Circle's
   terminal has now), the log rings (a pool of, say, 64 KB).
 
@@ -180,10 +187,6 @@ Size: about 500 lines of C++ and 200 to 300 of Lua, plus tests.
 
 ## 8. Open questions
 
-- The default resolution: Circle's default (the monitor's preferred mode) or a fixed
-  720p, which is cheaper and readable on most screens.
 - Whether `print` from a script goes to the system log as now (and so to every log pane
   that takes `lua`), or to a pane only when the script names one. The plan keeps both:
   `print` as now, `pane:print` to the pane only.
-- Colour in the system log (errors red, warnings yellow): cheap, by severity, at the
-  log's way in.
