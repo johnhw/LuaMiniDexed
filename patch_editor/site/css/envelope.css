@@ -64,6 +64,7 @@
 	stroke-width: 1.5;
 	transition: r 0.08s;
 }
+.eg-handle rect.cell { display: none; }
 .eg-handle text { fill: var(--eg-handle-ink); font-size: 10px; font-weight: 700; pointer-events: none; }
 .eg-handle:hover circle, .eg-handle.linked circle, .eg-handle:focus-visible circle {
 	fill: var(--eg-handle-on);

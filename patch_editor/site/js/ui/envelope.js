@@ -114,6 +114,7 @@ export function envelope(spec, state, root) {
 	const handles = [0, 1, 2, 3].map(i => {
 		const g = make('g', { class: 'eg-handle', tabindex: 0, role: 'slider' }, svg);
 		make('circle', { r: 8 }, g);
+		make('rect', { class: 'cell', x: -5, y: -8, width: 10, height: 16 }, g);	// a theme's square handle, in place of the circle
 		const t = make('text', { 'text-anchor': 'middle', dy: '0.35em' }, g);
 		t.textContent = i + 1;
 		make('title', {}, g);
