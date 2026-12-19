@@ -4,9 +4,9 @@
 
 **A DX7-style FM synthesizer for a bare-metal Raspberry Pi, with up to 32 tone generators, new operator waves, modern effects and a modulation matrix. Every part of it you would want to change is a Lua script.**
 
-**AI disclosure:** this Lua fork was primarily authored by Claude Opus 5.5.
+> **AI disclosure:** this Lua fork was primarily authored by Claude Opus 5.5.
 
-LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). The sound engine (Synth_Dexed) and everything that runs at audio rate stay in C++. The configuration, performances, menus, MIDI handling and controls moved to LuaJIT. You can read and change all of these on the SD card, or send new scripts over MIDI while it plays, with no compiler. A plain DX7 voice still sounds exactly as it did.
+LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). The sound engine (`Synth_Dexed`) and everything that runs at audio rate stay in C++. The configuration, performances, menus, MIDI handling and controls moved to LuaJIT. You can read and change all of these on the SD card, or send new scripts over MIDI while it plays, with no compiler. A plain DX7 voice still sounds exactly as it did.
 
 ## What's new since MiniDexed
 
