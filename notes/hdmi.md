@@ -15,8 +15,12 @@ The aim is a screen split into **panes**:
 - **text panes**, updated in place: status lines, toggles, meters made of characters,
   later the menu.
 
-Scripts lay the panes out and write to them. With no layout, or a broken one, the screen
-is one full-screen log pane, which looks like today's.
+Around and between the panes is the **background**: frames, titles, headers, pictures,
+drawn in text, in 16 colours, from a DOS-style font with all 256 characters of the PC's
+code page 437 (lines, blocks, shades, symbols).
+
+Scripts lay the panes out, draw the background, and write to the panes. With no layout,
+or a broken one, the screen is one full-screen log pane, which looks like today's.
 
 ## 2. The split
 
@@ -28,7 +32,9 @@ C++ keeps what moves pixels and what must work without Lua; Lua decides what is 
 | the pane table and its checks | pane objects: `print`, `set`, `clear`, `title` |
 | each log pane's ring of lines, scrolling, the flood path | status helpers (a labelled value, a toggle, a bar) |
 | the log's way in, from any core | the layout setting in `minidexed.lua`, its schema |
-| the default layout and the fallbacks | |
+| the default layout and the fallbacks | frames, titles, boxes and lines with their joins |
+| the font (its own, code page 437, compiled in) | colours by name, the palette |
+| | pictures converted from ANSI art (off the Pi, by a tool) |
 
 Lua never draws pixels and never scrolls: a scroll done in Lua means redrawing every cell
 of the pane (about 2.5 ms for a half-screen pane, against about 0.4 ms to move its
@@ -38,20 +44,27 @@ pixels), and the log pane must keep scrolling when Lua has stopped.
 
 ### 3.1 The cell buffer
 
-- One cell: a character byte and an attribute (foreground and background, 4 bits each
-  from a 16-colour palette; inverse; bold as the bright colours). 4 bytes a cell.
+- One cell: a character byte (§3.7) and an attribute byte: the foreground colour in the
+  low 4 bits and the background in the high 4, from a 16-colour palette. Bold is a bright
+  colour and inverse swaps the two; both are Lua's business, not more bits. 2 bytes a
+  cell.
 - The screen is fixed at 1920×1080 (decided): the console asks the framebuffer for
   it in code, not from `width=`/`height=` in `cmdline.txt`, so a layout's cells mean the
   same on every monitor (a monitor that prefers another mode scales it).
-- The font is fixed too (decided): Circle's `Font12x22`, readable on a monitor or TV a
-  metre or two away (about 3.3 × 6.1 mm a glyph on a 24-inch screen). The buffer is
-  fixed at **160×49 cells** (1920 of 1920 pixel columns, 1078 of 1080 rows), about 31 KB:
-  a static array, its size a constant. A font setting (`8x16`, 240×67, for a desk
-  monitor) can come later; nothing else would change but the constants.
+- The font is the console's own, not Circle's (§3.7), slightly smaller than Circle's
+  12×22, chosen at build time. The grid follows from it: for instance a 10×20 font gives
+  **192×54 cells** and a 9×16 one 213×67. The buffer is a static array sized from the
+  font's constants, at most about 29 KB. Layouts are in cells, so they mean the same on
+  every monitor; scripts that want to fit any font use `screen.size()`.
 - The cell buffer is the truth. The off-screen pixels are kept in step with it; the
   screen is a copy of the off-screen pixels' changed rows.
 - Dirty tracking: a changed column range per cell row. A row's dirty range is drawn and
-  its 22 pixel rows copied to the screen as one area.
+  its pixel rows (the font's height) copied to the screen as one area.
+- Every write compares first: a cell whose character and attribute are unchanged is not
+  marked dirty. So writing the same thing again costs a compare and draws nothing, and a
+  script may redraw a status line every tick without thinking about it.
+- An owner map, one byte a cell (8 KB), says which pane a cell belongs to, or the
+  background. It is built when a layout is set.
 
 ### 3.2 The renderer: a fixed frame rate and a budget
 
@@ -108,18 +121,23 @@ screen it only shows as a split line for one refresh while a pane scrolls.
 
 **Drawing.**
 
-- Draws a glyph from Circle's font into the off-screen pixels (264 pixels, about 0.5 µs), then
+- Draws a glyph from the console's font (§3.7) into the off-screen pixels (200 pixels at
+  10×20, about 0.4 µs), then
   copies the dirty rows' area to the framebuffer (`CDisplay::SetArea`, as Circle's
   terminal does).
-- Reuses Circle's `CBcmFrameBuffer`/`CDisplay` and `CCharGenerator`; replaces only
-  `CTerminalDevice`. 16-bit colour, as now (`DEPTH`).
+- Reuses Circle's `CBcmFrameBuffer`/`CDisplay`; replaces `CTerminalDevice` and
+  `CCharGenerator`. 16-bit colour, as now (`DEPTH`).
 
 ### 3.3 Panes
 
-- A pane: a rectangle in cells, a kind (`log` or `text`), a title (drawn in its top
-  border row, or none), its attributes, and for a log pane a filter.
-- Panes do not overlap: checked when a layout is set, and a layout that fails is refused
-  whole (the old one stays). No z-order, no clipping between panes.
+- A pane, to C++: a rectangle of cells it writes into (its content), a kind (`log` or
+  `text`), its normal attribute, and for a log pane a filter and the attributes for each
+  severity. Frames and titles are not part of a pane in C++: Lua draws them in the
+  background around it (§4.2).
+- Panes' contents do not overlap: checked when a layout is set, and a layout that fails
+  is refused whole (the old one stays). No z-order, no clipping between panes.
+- Every cell outside the panes is the background. Pane 0 is the background, so the same
+  natives write to either.
 - Text past a pane's width is cut, not wrapped, in text panes; log panes wrap (a setting
   per pane).
 - At most a fixed number of panes (16, say): a table, no allocation after start-up.
@@ -129,7 +147,7 @@ screen it only shows as a split line for one refresh while a pane scrolls.
 - Each log pane keeps a ring of its recent lines (its scrollback; a size per pane, from
   a shared pool). The ring lets a pane be redrawn after a new layout, and paged back.
 - A new line counts one pending scroll. The next frame applies the pending scrolls as one
-  move of n lines: the pane's cells up n rows, its pixels up 22·n rows (a `memmove` per
+  move of n lines: the pane's cells up n rows, its pixels up n font heights (a `memmove` per
   pixel row, inside the pane's columns), the new rows drawn, the pane's area copied once.
 - So a pane scrolls at most once a frame (30 a second by default), with no cap of its
   own. A script printing in a tight loop costs one move per frame.
@@ -164,21 +182,154 @@ The attribute is set once, when the line comes in, so it costs nothing at draw t
 - No screen (`mbScreenAvailable` false, a Pi with nothing on HDMI): every call is a
   cheap no-op, so scripts need not check.
 
-### 3.7 Natives (`luaapi.h`)
+### 3.7 The font and the colours
 
-Plain C, as the others: `md_screen_size`, `md_screen_layout` (a packed table of
-rectangles, kinds, filters; returns 0 or a reason), `md_pane_print`, `md_pane_set`
-(row, column, text, attribute), `md_pane_clear`, `md_pane_title`, `md_pane_scroll`
-(page back and forth), and for tests `md_screen_hash` (a hash of the cell buffer) and
-`md_screen_stats` (frames drawn, late and skipped; cells drawn, scrolls, redraws; the
-worst frame in µs; frames that ran out of budget). `md_screen_rate (fps, budget_us)`
-sets the frame clock and the budget.
+Circle's fonts will not do: `Font12x22` has only printable ASCII (0x21 to 0x7E), and the
+others are Latin-1, with no line or block characters. The console draws every glyph
+itself (§3.2) and does not need Circle's `CCharGenerator`, so it carries a font of its
+own:
+
+- **All 256 characters of code page 437**, in their DOS places: the line characters
+  (single, double, mixed), blocks, shades, the symbols below 0x20 (`☺ ♥ ♦ ↑ ↓ → ← ▲ ▼`),
+  accented letters, Greek. A cell's byte is the glyph's index, so ANSI art's bytes are
+  drawn as they are, and anything in the PC's character set can be shown.
+- **Compiled in**, as a C array of bitmaps (256 glyphs × 20 rows × 2 bytes is 10 KB). A
+  tool, `tools/psf2c.py`, makes it from a PSF console font (or BDF). It uses the font's
+  Unicode table to put each glyph in its code page 437 place, and reports any it lacks.
+- **Line characters join.** The tool checks that the line and block glyphs reach the
+  cell's edges, so frames have no gaps.
+  - For a 9-pixel-wide VGA font it bakes in the VGA rule: column 9 repeats column 8 for
+    0xC0 to 0xDF, and is blank for the rest.
+- **The face (to choose; the user decides by eye).** The licence must suit GPL-3, which
+  rules out the Linux kernel's own VGA font (GPL-2 only). Candidates:
+
+  | Font | Cell | Grid at 1080p | Look | Licence |
+  |---|---|---|---|---|
+  | Terminus 10×20 | 10×20 | 192×54 | clean, very readable | OFL 1.1 |
+  | Terminus 10×18 | 10×18 | 192×60 | the same, denser | OFL 1.1 |
+  | IBM VGA 9×16 (int10h's Ultimate Oldschool PC Font Pack, Px437) | 9×16 | 213×67 | real DOS | CC BY-SA 4.0 |
+  | a larger DOS-era face from the same pack, if one is near 10×20 | to check | | DOS | CC BY-SA 4.0 |
+
+  Terminus is in `/usr/share/consolefonts` already (`Uni2-Terminus20x10.psf.gz` and so
+  on). A screendump of each on the Pi decides (stage 2).
+- **Glyphs drawn from rules, as a fallback.** If the chosen face lacks a line, block or
+  shade glyph, the tool makes it from rules (four arms, each none, single or double;
+  dither patterns for shades) at the font's size. A byte with no glyph at all is drawn as
+  a dim placeholder box, so it shows rather than vanishes.
+- **A font from the SD card** (`screen.font = "fonts/x.psf"`, read at boot) is possible
+  later (§7). The compiled-in font stays as the fallback, and the buffer is already sized
+  for the smallest cell allowed.
+- **Colours:** a 16-entry palette of RGB values, in ANSI order (black, red, green,
+  yellow, blue, magenta, cyan, white, then the eight bright ones). It starts as the VGA
+  colours, so ANSI art looks as it was drawn. Lua can change any entry; that redraws
+  every cell using it, spread over frames by the budget.
+
+### 3.8 What never needs redrawing
+
+There is no lock: nothing needs one. Frames, titles and headers are drawn once and never
+touched again, because:
+
+- every write compares first (§3.1), so only real changes are drawn;
+- a pane's writes, clears and scrolls are clipped to its content, and a scroll moves only
+  the content's pixel columns, so a frame around a pane is never moved or overwritten;
+- a background write skips cells the owner map gives to a pane, so the background cannot
+  scribble over a log pane either;
+- a full redraw (a palette change, a new layout) redraws from the cell buffer, without
+  Lua.
+
+So a script draws its frames when it sets a layout, and if it draws them again, unchanged,
+it costs only the compares.
+
+### 3.9 Natives (`luaapi.h`)
+
+Plain C, as the others:
+
+- `md_screen_size`.
+- `md_screen_layout`: a packed table of content rectangles, kinds, attributes and
+  filters. It returns 0 or a reason.
+- `md_pane_put (pane, col, row, chars, attrs)`: raw bytes at a place. `attrs` is one
+  attribute for the whole run, or a string of attribute bytes, one per character, for
+  pictures. Clipped to the pane, or for pane 0 to the background. This one native
+  serves text, boxes and pictures.
+- `md_pane_read (pane, col, row, n)`: the characters and attributes there, for joining
+  lines (§4.2) and for tests.
+- `md_pane_print (pane, text, attr)`: a line into a log pane.
+- `md_pane_clear (pane, attr)`.
+- `md_pane_scroll (pane, n)`: page back and forth.
+- `md_screen_palette (index, rgb)`.
+- For tests: `md_screen_hash` (a hash of the cell buffer) and `md_screen_stats` (frames
+  drawn, late and skipped; cells drawn, scrolls, redraws; the worst frame in µs; frames
+  that ran out of budget).
+- `md_screen_rate (fps, budget_us)`: sets the frame clock and the budget.
 
 ## 4. The Lua side
 
-- `screen.lua`: `screen.layout{ ... }`, pane objects (`pane:print(...)`,
-  `pane:set(row, text, colour)`, `pane:clear()`), status helpers (`pane:field(row,
-  label, value)`, a toggle, a bar), the palette by name.
+### 4.1 Panes, text and colours
+
+- `screen.lua`: `screen.layout{ ... }`, pane objects (`pane:print(text, fg, bg)`,
+  `pane:put(col, row, text, fg, bg)`, `pane:clear()`), status helpers
+  (`pane:field(row, label, value)`, a toggle, a bar).
+- **Colours.** They are given by name (`"red"`, `"bright_cyan"`, also `"dim"` and the
+  like as aliases a script can add) or by number 0 to 15. `screen.attr(fg, bg)` packs them
+  into the attribute byte, and `screen.palette(name_or_index, 0xRRGGBB)` changes one.
+  - Runs of different colours on one line go as a list:
+    `pane:put(1, 3, { "Vol ", "dim", "100", "bright_white" })`, which becomes one
+    `md_pane_put` per run.
+- **Strings are UTF-8 in scripts.** `screen.lua` maps every character code page 437
+  has (`┌─┐│└┘├┤┬┴┼`, the double ones, `█▀▄▌▐░▒▓`, `é`, `→`, `♪`) to its cell byte, from a
+  table made by the same tool as the font. So a script can be written with the box in
+  it and read as it will look. Characters the code page lacks become the placeholder.
+  `screen.raw` skips the mapping, for bytes already in cell form (pictures, §4.3).
+
+### 4.2 The background: boxes, lines, titles
+
+- `screen.box(x, y, w, h, { style = "single"|"double"|"none", fg, bg, fill, title,
+  align })`, `screen.hline(x, y, w, style)`, `screen.vline(x, y, h, style)`,
+  `screen.text(x, y, text, fg, bg)`. These all write to pane 0, the background.
+- **Joins.** A line drawn across or onto another line merges with it. The cell's
+  existing character is read (`md_pane_read`), the arms are added, and the character
+  with the result is written, so `├ ┬ ┼ ╦` and the like come out without the script
+  naming them.
+  - Code page 437 has no glyph for some mixes of single and double on one cell; those
+    take the nearest.
+  - The arms table lives in Lua (40 entries), since boxes are drawn seldom.
+- **Frames around panes.** A pane in a layout can have `border` (a style) and `title`.
+  `screen.layout` then:
+  - takes the pane's rectangle as the outside of the frame and gives C++ the inside as
+    the content;
+  - draws the frames, in order, with joins;
+  - writes each title into its frame's top row.
+
+  Neighbouring panes may share a frame line: their outer rectangles may overlap on
+  frame cells, and the shared line gets its joins (`┬`, `┴`). Their contents still may
+  not overlap; C++ checks that.
+- A new layout clears the background, then draws the frames. Anything else a script drew
+  there (headers, pictures) it draws again in its layout hook, so the screen always
+  matches the layout and a reset can rebuild it.
+
+### 4.3 Pictures from ANSI art
+
+There is no ANSI interpreter on the Pi (decided). ANSI art is converted off the Pi:
+
+- **`tools/ansi2lua.py`** reads an `.ans` file and writes a Lua data file:
+  `return { w = 80, h = 25, rows = { { "chars", "attrs" }, ... } }`. Both strings are
+  raw bytes, escaped (`"\xC4"`), one row each.
+  - It handles code page 437 bytes, the colour codes (SGR 0, 1, 5, 30 to 37, 40 to 47,
+    90 to 97, 100 to 107), cursor moves (A, B, C, D, H), CR, LF, and the wrap at 80
+    columns.
+  - It strips the SAUCE record, and can treat blink as a bright background (iCE
+    colours), as art packs expect.
+  - The bytes go through unchanged, since the font has all 256 places.
+  - It can also take UTF-8 ANSI (as from a modern terminal), mapped back to code page
+    437.
+- **On the Pi:** `screen.blit(pane_or_nil, x, y, art)` puts each row with one
+  `md_pane_put` (chars and attrs strings together), clipped as any write. A full
+  80×25 picture is 25 calls and about 4 KB of strings.
+- The data file is loaded as any data file (`datafile.lua`), from the SD card or sent by
+  SysEx, so pictures need no new path.
+
+### 4.4 The setting
+
 - A setting in `minidexed.lua`, for instance:
 
   ```lua
@@ -186,9 +337,12 @@ sets the frame clock and the budget.
     fps = 30,           -- frames a second
     budget_us = 4000,   -- the most a frame may spend drawing
     panes = {
-      { name = "log",    kind = "log",  x = 0,   y = 0,  w = 100, h = 49 },
-      { name = "lua",    kind = "log",  x = 100, y = 0,  w = 60,  h = 30, source = "lua" },
-      { name = "status", kind = "text", x = 100, y = 30, w = 60,  h = 19 },
+      { name = "log",    kind = "log",  x = 0,  y = 0,  w = 100, h = 49,
+        border = "double", title = "Log" },
+      { name = "lua",    kind = "log",  x = 99, y = 0,  w = 61,  h = 30,
+        border = "double", title = "Lua", source = "lua" },
+      { name = "status", kind = "text", x = 99, y = 29, w = 61,  h = 20,
+        border = "single", title = "Status", fg = "bright_white", bg = "blue" },
     },
   },
   ```
@@ -197,6 +351,7 @@ sets the frame clock and the budget.
   every setting has.
 - Hooks: a script gets its panes by name (`screen.pane("status")`); the menu could mirror
   the LCD into a pane later (§7).
+  (The three frames share their lines: x = 99 and y = 29 are the shared columns and row.)
 - Errors in a script's screen calls are caught as every hook's are: the pane keeps what it
   had.
 
@@ -208,29 +363,39 @@ Each stage is tested and committed on its own, as usual.
    `mScreen.Update ()` with a busy log, and `tests/hw/load.sh` at 32 TGs with and without
    the log scrolling flat out. This is the baseline the new console must match or beat.
    Also, to set the frame budget's default and bounds: the time to copy a full-width
-   cell row (22 pixel rows) and a half-screen pane to the framebuffer; and the main
+   cell row and a half-screen pane to the framebuffer; and the main
    loop's longest gaps (a Lua tick, a bank or performance load), to see where
    `Console::Poll` is needed.
 2. **The console with one pane.** The cell buffer, the frame clock and the budget, the
-   renderer, the log's way in, one full-screen log pane; `CTerminalDevice` out. It must look like today's screen. QEMU
-   test: the cell hash after a fixed log; a QEMU `screendump` by eye once; the frame
+   renderer, `tools/psf2c.py` and the font, the palette, the log's
+   way in, one full-screen log pane; `CTerminalDevice` out. It must look like today's screen. QEMU
+   test: the cell hash after a fixed log; a QEMU `screendump` by eye once, of the log
+   and of a chart of every glyph in every colour; the candidate fonts shown to the user on
+   the Pi, who picks one; the frame
    count over a fixed time (within one frame of fps × seconds) and skipped frames after
    a stall made on purpose.
 3. **Panes and scrolling.** The pane table, the checks, log rings, coalesced scrolling,
    the flood path, filters by source and severity, text panes. QEMU tests: layouts
-   refused and accepted, the hash after prints, a flood, wrapping and cutting; a change
+   refused and accepted, the hash after prints, a flood, wrapping and cutting; the
+   background's writes skipping pane cells, a pane's never leaving its content; a change
    bigger than the budget drawn over several frames and ending at the same hash as one
    drawn at once.
-4. **The Lua API and the setting.** `screen.lua`, the natives, the schema, the docs, a
-   demo layout in `src/config/`. QEMU tests through Lua, as `configlua` does.
-5. **Robustness.** Lua stopped, a reset, a panic, a script printing without end, bad
+4. **The Lua API and the setting.** `screen.lua` (panes, colours, UTF-8 mapping, boxes
+   and joins, frames and titles, `blit`), the natives, the schema, the docs, a demo
+   layout in `src/config/`. QEMU tests through Lua, as `configlua` does: the hash after a
+   framed layout with shared lines; joins checked cell by cell; a status line written
+   again unchanged drawing nothing (`md_screen_stats`).
+5. **ANSI pictures.** `tools/ansi2lua.py` with host tests (a few small `.ans` files made
+   for the tests: colours, cursor moves, wrap, SAUCE, iCE). A converted picture blitted
+   in QEMU, hashed, and looked at once by `screendump`.
+6. **Robustness.** Lua stopped, a reset, a panic, a script printing without end, bad
    layouts; the fuzz test given the new natives (`run-fuzzapi.sh`).
-6. **Hardware.** On the Pi 4 with a monitor: the look (by eye: the user), the worst
+7. **Hardware.** On the Pi 4 with a monitor: the look (by eye: the user), the worst
    frame against the budget, the frame rate held steady under load,
    `load.sh` at 32 TGs while two log panes scroll flat out.
    Pi 5's framebuffer checked too, if one is to hand.
 
-Size: about 500 lines of C++ and 200 to 300 of Lua, plus tests.
+Size: about 500 lines of C++, 400 of Lua and 300 of Python, plus tests and the font.
 
 ## 6. Costs
 
@@ -244,7 +409,7 @@ Size: about 500 lines of C++ and 200 to 300 of Lua, plus tests.
   worst case, and next to nothing when nothing changes). (A lower resolution would cut
   every cost by 2 to 3 times; 1080p is kept for the space, and the frame budget does the
   rest.)
-- **Memory:** the cell buffer (31 KB), the off-screen pixels (4 MB at 1080p, as Circle's
+- **Memory:** the cell buffer and owner map (up to about 43 KB), the font (about 10 KB), the off-screen pixels (4 MB at 1080p, as Circle's
   terminal has now), the log rings (a pool of, say, 64 KB).
 
 ## 7. Later, not in this plan
@@ -252,12 +417,14 @@ Size: about 500 lines of C++ and 200 to 300 of Lua, plus tests.
 - The menu on HDMI (the other half of upstream #1049, `design.md` §"Not planned"): a
   display driver in `display.lua` that writes into a text pane what it writes to the LCD.
   Small once panes exist.
-- A font setting: 8x16 (240×67) for a desk monitor, or 12x22 doubled for across a room;
-  or a pane in large type (its text drawn doubled, over twice the cells).
+- A font from the SD card (a PSF file, `screen.font`), checked at boot, with the
+  compiled-in one as the fallback; or a pane in large type (its text drawn doubled, over
+  twice the cells).
 - Paging a log pane back from the PC keyboard.
 
 ## 8. Open questions
 
+- The font's face and size (§3.7): to be picked by eye on the Pi in stage 2.
 - Whether `print` from a script goes to the system log as now (and so to every log pane
   that takes `lua`), or to a pane only when the script names one. The plan keeps both:
   `print` as now, `pane:print` to the pane only.
