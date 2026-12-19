@@ -42,20 +42,23 @@ pixels), and the log pane must keep scrolling when Lua has stopped.
   from a 16-colour palette; inverse; bold as the bright colours). 4 bytes a cell.
 - The screen is fixed at 1920×1080 (decided): the console asks the framebuffer for
   it in code, not from `width=`/`height=` in `cmdline.txt`, so a layout's cells mean the
-  same on every monitor (a monitor that prefers another mode scales it). In Circle's
-  `Font8x16` that is 240×67 cells, about 64 KB. Circle's fonts: 6x7, 8x8, 8x10, 8x12, 8x14, 8x16, 12x22, each
-  also doubled in width, height or both (`CCharGenerator::TFontFlags`).
+  same on every monitor (a monitor that prefers another mode scales it).
+- The font is fixed too (decided): Circle's `Font12x22`, readable on a monitor or TV a
+  metre or two away (about 3.3 × 6.1 mm a glyph on a 24-inch screen). The buffer is
+  fixed at **160×49 cells** (1920 of 1920 pixel columns, 1078 of 1080 rows), about 31 KB:
+  a static array, its size a constant. A font setting (`8x16`, 240×67, for a desk
+  monitor) can come later; nothing else would change but the constants.
 - The cell buffer is the truth. The off-screen pixels are kept in step with it; the
   screen is a copy of the off-screen pixels' changed rows.
 - Dirty tracking: a changed column range per cell row. A row's dirty range is drawn and
-  its 16 pixel rows copied to the screen as one area.
+  its 22 pixel rows copied to the screen as one area.
 
 ### 3.2 The renderer
 
 - Runs in the main loop on core 0, where `mScreen.Update ()` runs now, and replaces it.
 - Has a budget per pass (a number of cells, or microseconds), so a big change is drawn
   over several passes and never holds up MIDI or Lua.
-- Draws a glyph from Circle's font into the off-screen pixels (about 0.3 µs), then
+- Draws a glyph from Circle's font into the off-screen pixels (264 pixels, about 0.5 µs), then
   copies the dirty rows' area to the framebuffer (`CDisplay::SetArea`, as Circle's
   terminal does).
 - Reuses Circle's `CBcmFrameBuffer`/`CDisplay` and `CCharGenerator`; replaces only
@@ -76,7 +79,7 @@ pixels), and the log pane must keep scrolling when Lua has stopped.
 - Each log pane keeps a ring of its recent lines (its scrollback; a size per pane, from
   a shared pool). The ring lets a pane be redrawn after a new layout, and paged back.
 - A new line counts one pending scroll. The renderer applies the pending scrolls as one
-  move of n lines: the pane's cells up n rows, its pixels up 16·n rows (a `memmove` per
+  move of n lines: the pane's cells up n rows, its pixels up 22·n rows (a `memmove` per
   pixel row, inside the pane's columns), the new rows drawn, the pane's area copied once.
 - At most 20 to 30 scrolls a second per pane (a setting). A script printing in a tight
   loop costs one move per frame.
@@ -125,11 +128,10 @@ rectangles, kinds, filters; returns 0 or a reason), `md_pane_print`, `md_pane_se
 
   ```lua
   screen = {
-    font = "8x16",
     panes = {
-      { name = "log",    kind = "log",  x = 0,   y = 0,  w = 160, h = 67 },
-      { name = "lua",    kind = "log",  x = 160, y = 0,  w = 80,  h = 40, source = "lua" },
-      { name = "status", kind = "text", x = 160, y = 40, w = 80,  h = 27 },
+      { name = "log",    kind = "log",  x = 0,   y = 0,  w = 100, h = 49 },
+      { name = "lua",    kind = "log",  x = 100, y = 0,  w = 60,  h = 30, source = "lua" },
+      { name = "status", kind = "text", x = 100, y = 30, w = 60,  h = 19 },
     },
   },
   ```
@@ -174,7 +176,7 @@ Size: about 500 lines of C++ and 200 to 300 of Lua, plus tests.
   the copy to the framebuffer, hence the cap on scrolls a second. (A lower resolution
   would cut every cost by 2 to 3 times; 1080p is kept for the space, and the cap does
   the rest.)
-- **Memory:** the cell buffer (64 KB), the off-screen pixels (4 MB at 1080p, as Circle's
+- **Memory:** the cell buffer (31 KB), the off-screen pixels (4 MB at 1080p, as Circle's
   terminal has now), the log rings (a pool of, say, 64 KB).
 
 ## 7. Later, not in this plan
@@ -182,7 +184,8 @@ Size: about 500 lines of C++ and 200 to 300 of Lua, plus tests.
 - The menu on HDMI (the other half of upstream #1049, `design.md` §"Not planned"): a
   display driver in `display.lua` that writes into a text pane what it writes to the LCD.
   Small once panes exist.
-- A larger font for a TV across a room (12x22, or 8x16 doubled).
+- A font setting: 8x16 (240×67) for a desk monitor, or 12x22 doubled for across a room;
+  or a pane in large type (its text drawn doubled, over twice the cells).
 - Paging a log pane back from the PC keyboard.
 
 ## 8. Open questions
