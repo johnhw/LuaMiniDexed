@@ -526,9 +526,10 @@ end
 -- platform: { path, function(settings, platform, warnings) }, in order,
 -- after every row is read
 -- The TGs and the notes per TG when the settings leave them out, for each
--- Pi model (platform.Model), as measured: a Pi 4 plays 32 TGs of 24 notes
--- in 73% of the time an audio chunk lasts, 32 of 32 in 94% (too close:
--- tests/hw/load.sh). Above many_tgs TGs, polyphony is at most many_notes.
+-- Pi model (platform.Model), as measured (tests/hw/load.sh, every effect
+-- on, lua-1.4.1): a Pi 4 plays 32 TGs of 32 notes in 90% of the time an
+-- audio chunk lasts, 32 of 34 in 96%, and 32 of 36 not (101%): 24 keeps a
+-- margin. Above many_tgs TGs, polyphony is at most many_notes.
 -- A Pi 5 is not measured yet: as a Pi 4. Any TG count up to
 -- platform.AllToneGenerators and any polyphony up to platform.MaxNotes can
 -- be set: these are only the defaults (engine.cpu_guard sheds notes if the

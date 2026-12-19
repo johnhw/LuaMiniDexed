@@ -14,7 +14,7 @@ local fx, synth, config = require "fx", require "synth", require "config"
 local main = require "main"
 
 local Start = 20000             -- ms after boot: the network is up by then
-local Notes = 32                -- per TG (the most any Pi plays): all its voices
+local Notes = 32                -- per TG: all its voices (engine.polyphony, set below)
 
 local out = {}
 local function rec(fmt, ...)
@@ -108,6 +108,7 @@ sched.after(Start, function()
   local c = config.current
   local frames, us = config.audio_chunk(c)
   tgs = N.md_tg_count()
+  Notes = c.engine.polyphony
   budget = math.floor(us)
   local wave = rawget(_G, "LOAD_WAVE")
   if wave then
