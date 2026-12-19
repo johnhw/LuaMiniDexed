@@ -41,6 +41,25 @@ Lua never draws pixels and never scrolls: a scroll done in Lua means redrawing e
 of the pane (about 2.5 ms for a half-screen pane, against about 0.4 ms to move its
 pixels), and the log pane must keep scrolling when Lua has stopped.
 
+Three rules over everything else (decided):
+
+- **The audio has absolute priority.** The screen gives way, never the sound. Stage 1
+  showed why this needs care: the audio cores share RAM bandwidth with whatever moves
+  pixels, and big copies took the worst audio chunk at 32 TGs from 49% to 117% of its
+  time (§9). So RAM bandwidth is managed as well as core 0's time: the screen moves at
+  most a set number of bytes a frame, by CPU and DMA together, and a frame that would
+  go over waits for the next. The limit is a setting, and its default comes from
+  stage 2's measurements (the most that leaves `load.sh` at 32 TGs where it is with no
+  screen). If the audio is ever short of time (the CPU guard sees chunks near their
+  budget), the screen drops to fewer frames a second before the guard takes voices.
+- **The screen can be switched off completely.** With `screen.enabled = false` there is
+  no framebuffer, no frame clock, no drawing and no copying (§3.10). The audio's load
+  and the boot time are then the same as with no monitor today, within what the
+  measurements can tell apart. A stage-7 test checks it.
+- **As simple as it can be.** Where two designs both meet the first two rules, the
+  simpler wins, even at some cost in core 0's time. Stage 2's first step (§5) chooses
+  the way pixels reach the screen on that basis.
+
 ## 3. The C++ side
 
 ### 3.1 The cell buffer
@@ -266,6 +285,37 @@ Plain C, as the others:
   that ran out of budget).
 - `md_screen_rate (fps, budget_us)`: sets the frame clock and the budget.
 
+### 3.10 Switching the screen off
+
+- A setting, `screen.enabled` (default `true`). False means nothing of the screen
+  runs:
+  - no framebuffer is asked for, so the firmware gives the display nothing to read out;
+  - no frame clock check in the main loop (one flag tested, as `mbScreenAvailable` is
+    now);
+  - no glyphs, no cell writes, no DMA. Every native is a no-op returning at once, so
+    scripts need not check.
+  - The log still goes to its other places (Circle's ring for `md_log_read`, telnet,
+    syslog). The console's ring of log lines is not fed.
+- **The order of the boot changes** for it. Today the framebuffer is made in
+  `CStdlibAppScreen::Initialize`, before the settings are read. In the console's boot:
+  - the logger starts first, into the console's ring, which needs no screen;
+  - the settings are read;
+  - only then, if `screen.enabled`, is the framebuffer made and the console started. The
+    lines logged before that are in the ring and are drawn at its first frame.
+
+  Making a framebuffer took about 1 ms at boot in stage 1 (boot marks `kernel` to
+  `screen`), so the move costs nothing either way.
+- A change of `screen.enabled` at runtime takes effect at the next boot. Switching the
+  framebuffer on and off while running is not worth its edge cases.
+- `config.txt` stays as it is: the firmware reads it. Leaving out `hdmi_force_hotplug`
+  is not needed to switch the screen off; the setting does it.
+- **Tested (stage 7):** with `screen.enabled = false`, a monitor plugged in and
+  `hdmi_force_hotplug=1`:
+  - `load.sh` at 32 TGs gives the same worst chunks as the no-screen baseline in §9.3
+    (49 to 50% with all notes on), within run-to-run spread (about 3%);
+  - the boot marks up to `performance applied` are within 5 ms of the baseline's;
+  - the main loop's passes a second are within 2% of the baseline's.
+
 ## 4. The Lua side
 
 ### 4.1 Panes, text and colours
@@ -370,14 +420,34 @@ Each stage is tested and committed on its own, as usual.
    cell row and a half-screen pane to the framebuffer; and the main
    loop's longest gaps (a Lua tick, a bank or performance load), to see where
    `Console::Poll` is needed.
-2. **The console with one pane.** The cell buffer, the frame clock and the budget, the
-   renderer, `tools/psf2c.py` and the font, the palette, the log's
-   way in, one full-screen log pane; `CTerminalDevice` out. It must look like today's screen. QEMU
-   test: the cell hash after a fixed log; a QEMU `screendump` by eye once, of the log
-   and of a chart of every glyph in every colour; the candidate fonts shown to the user on
-   the Pi, who picks one; the frame
-   count over a fixed time (within one frame of fps × seconds) and skipped frames after
-   a stall made on purpose.
+2. **First, choose how pixels reach the screen**, by measuring the audio while the screen
+   moves pixels. On the Pi 4 at 1080p, `load.sh` at 32 TGs while a test native copies:
+   - the whole frame by DMA, 30 times a second, started without waiting, at DMA burst
+     lengths 1, 2 and 4 (and Pi 4's DMA4 channels, if Circle makes them easy);
+   - the same at 15 frames a second, and a half-screen area at 30;
+   - for comparison, the same copies by the CPU.
+
+   Each is compared with the no-screen baseline (§9.3: 49% with all notes on).
+   - If a full-frame DMA copy every frame leaves the audio within the spread (about
+     3%), the design is the simple one: the CPU draws into an off-screen buffer, scrolls
+     included, and the DMA copies the whole buffer out each frame (only when something
+     changed).
+   - Otherwise it is the other one: only what changed is copied, and scrolls are DMA
+     moves inside the framebuffer (§9.4).
+
+   Either way, these measurements set the RAM limit's default (§2): the bytes a frame
+   that keep the audio at its baseline. The choice and its numbers go into §9 before the
+   console is built.
+
+   **Then the console with one pane.** The cell buffer, the frame clock and the budget,
+   the renderer, `tools/psf2c.py` and the font, the palette, the log's way in, one
+   full-screen log pane; `CTerminalDevice` out. It must look like today's screen.
+   QEMU tests: the cell hash after a fixed log; a QEMU `screendump` by eye once, of the
+   log and of a chart of every glyph in every colour; the frame count over a fixed time
+   (within one frame of fps × seconds), and skipped frames after a stall made on
+   purpose. On the Pi: the candidate fonts shown to the user, who picks one.
+   Also `screen.enabled` and the boot order (§3.10), so that every later stage keeps
+   the off switch working.
 3. **Panes and scrolling.** The pane table, the checks, log rings, coalesced scrolling,
    the flood path, filters by source and severity, text panes. QEMU tests: layouts
    refused and accepted, the hash after prints, a flood, wrapping and cutting; the
@@ -396,7 +466,9 @@ Each stage is tested and committed on its own, as usual.
    layouts; the fuzz test given the new natives (`run-fuzzapi.sh`).
 7. **Hardware.** On the Pi 4 with a monitor: the look (by eye: the user), the worst
    frame against the budget, the frame rate held steady under load,
-   `load.sh` at 32 TGs while two log panes scroll flat out.
+   `load.sh` at 32 TGs while two log panes scroll flat out, which must stay within the
+   spread of the no-screen baseline. With the screen switched off, the tests of §3.10:
+   load, boot time and loop rate as with no screen.
    Pi 5's framebuffer checked too, if one is to hand.
 
 Size: about 500 lines of C++, 400 of Lua and 300 of Python, plus tests and the font.
@@ -526,9 +598,9 @@ logger writes straight to the screen, not to the `CWriteBufferDevice` in front o
     framebuffer with a stride on both sides (Circle's `SetupMemCopy2D` has one only for
     the destination, so it would need a control block of our own), and its burst length.
     Burst 1 is slow but should be the gentlest on the audio. `load.sh -F` decides.
-- **Budget:** the 4 ms default stays, counted on core 0's time. DMA work is limited
-  separately, to the frame (one pane scroll in flight at a time, or a byte budget a
-  frame), because it costs the audio cores memory time.
+- **Budget:** the 4 ms default stays, counted on core 0's time. RAM traffic has its own
+  limit, in bytes a frame, by CPU and DMA together (§2), because it costs the audio
+  cores memory time.
 - **`config.txt`:** a release that uses HDMI wants `disable_overscan=1`, or a 1080p
   screen comes out smaller. The firmware reads that file, so it stays as it is. Only the
   setting is to be added, with `hdmi_force_hotplug` documented for a screen plugged in
