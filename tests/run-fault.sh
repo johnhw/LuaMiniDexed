@@ -24,6 +24,9 @@ OUT=$REPO/qemu/out
 
 notes() { printf "midi 90 3c 64\nmidi 80 3c 00\n"; }
 {
+	# one frame a second: in QEMU a frame's DMA copy is emulated on the
+	# CPU and slows the main loop, which ui.tick's failures count
+	echo "lua require('native').md_screen_rate(1, 4000)"
 	echo "trace synth on"
 	echo "echo -- working"
 	notes
