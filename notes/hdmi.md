@@ -1,8 +1,40 @@
 # A paned text console on HDMI: the plan
 
-Status: a plan (branch `hdmi`, December 2026). Stage 1 (measuring today's screen) and
-stage 2's first step (choosing how pixels reach the screen) are done: §9. Nothing of the
-console is built yet.
+Status (branch `hdmi`, 2026-12-19): stages 1 and 2 are done and committed (7c06f3a):
+the console runs with one pane, the whole screen (§9.6). Next is stage 3. See
+"Resuming" just below.
+
+### Resuming
+
+**Where it stands.** `core/screenconsole.{h,cpp}` is the console: the log reaches it by
+Circle's logger hook (`src/patches/circle-log-lines.diff`), a 30 Hz frame clock in the
+kernel's main loop draws it, and DMA4 copies frames out in pixel-row blocks.
+Settings: `screen.enabled`, `screen.fps` and `screen.budget_us` (`src/lua/screen.lua`).
+Font: `tools/psf2c.py` -> `src/core/consolefont.cpp` (Terminus 10x18, OFL). QEMU test
+`tests/lua/screen.lua` (hash 0EFEDD32). On the Pi at 32 TGs with the log flooded, the
+worst audio chunk is 52-56% (screen off: 50%; Circle's old screen: 117%).
+
+**To settle before or in stage 3 (several panes):**
+1. Panes narrower than the screen: Circle's `SetupMemCopy2D` strides only the
+   destination, so a narrow pane's scroll falls back to the CPU `memmove` that hurts the
+   audio. It needs a source stride (a Circle patch, or our own DMA4 control block).
+2. `MaxCellsPerFrame` (12 cell rows a frame, the RAM limit of §2) is a constant;
+   perhaps a setting next to `screen.budget_us`.
+3. Above about 180 lines a second, rows that scroll off before their turn are never
+   drawn (the pixels moved from above show instead).
+4. Nothing has been seen on a real monitor yet (QEMU screendumps only); the face is to
+   be picked by eye. Seven CP437 glyphs Terminus lacks (03 08 09 0A 0D 0E 16) are
+   hollow boxes.
+5. `test screen` checks the frame clock's timing in QEMU; it passed every run so far,
+   but may be flaky.
+
+**How to test.** QEMU: `qemu/build.sh && qemu/make-sd.sh && tests/run-all.sh` in the
+QEMU clone (a new Circle patch needs `qemu/build.sh --full`, or an apply and a library
+rebuild). Screendumps: `RUN_OPTS="-m SOCK" tests/run-qemu.sh ...`, then `screendump` on
+the monitor socket. Pi (no monitor): `config.txt` needs `hdmi_force_hotplug=1`,
+`hdmi_group=1`, `hdmi_mode=16`, `disable_overscan=1` for a 1080p framebuffer (put the
+card's own back after). `tests/hw/load.sh [-F|-L] [-x SETTING] [-c CODE] 32 32` for
+the audio; `tests/hw/screenbench.lua` for the main loop.
 
 ## 1. In short
 
