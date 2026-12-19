@@ -93,13 +93,6 @@ bool CKernel::Initialize (void)
 	CLuaAPI::SetConsole (mpSerial);		// 0 unless logging to ttyS1
 
 	memset (&m_ScreenStats, 0, sizeof m_ScreenStats);
-	if (mbScreenAvailable)
-	{
-		m_ScreenStats.available = 1;
-		m_ScreenStats.width = mScreenUnbuffered.GetWidth ();
-		m_ScreenStats.height = mScreenUnbuffered.GetHeight ();
-		CLuaAPI::SetScreen (&mScreenUnbuffered);
-	}
 	CLuaAPI::SetScreenStats (&m_ScreenStats);
 
 	if (!m_GPIOManager.Initialize ())
@@ -115,6 +108,25 @@ bool CKernel::Initialize (void)
 	BootMark ("lua state");
 	m_Config.Load (&m_Lua);
 	BootMark ("settings");
+
+	// The HDMI console (notes/hdmi.md): only if screen.enabled, so that a
+	// screen switched off costs nothing (no framebuffer, no frames)
+	if (m_Config.GetScreenEnabled ())
+	{
+		if (mScreen.Start (m_Config.GetScreenFPS (), m_Config.GetScreenBudget ()))
+		{
+			CLuaAPI::SetScreenConsole (&mScreen);
+		}
+		else
+		{
+			LOGNOTE ("No HDMI screen (no framebuffer)");
+		}
+	}
+	else
+	{
+		mScreen.Stop ();
+	}
+	BootMark ("hdmi");
 	
 	unsigned nSPIMaster = m_Config.GetSPIBus();
 	unsigned nSPIMode = m_Config.GetSPIMode();
@@ -374,7 +386,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 			Reset (nReset == 2);
 		}
 
-		if (mbScreenAvailable)
+		if (mScreen.IsRunning ())
 		{
 			nStart = CTimer::GetClockTicks ();
 			mScreen.Update ();
@@ -409,8 +421,5 @@ void CKernel::PanicHandler (void)
 {
 	EnableIRQs ();
 
-	if (s_pThis->mbScreenAvailable)
-	{
-		s_pThis->mScreen.Update (4096);
-	}
+	s_pThis->mScreen.Panic ();		// (nothing if it does not run)
 }

@@ -31,6 +31,7 @@ M.sections = {
   { "tempo", "Tempo: the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm" },
   { "performance", "Performances" },
   { "display", "Display: which one, its size in characters, what it shows; its own settings are in the section of its type" },
+  { "screen", "HDMI screen: the log, at a fixed frame rate (notes/hdmi.md)" },
   { "hd44780", "HD44780 character LCD (display.type = \"hd44780\"): on GPIO pins, or on an I2C backpack" },
   { "ssd1306", "SSD1306 OLED on I2C (display.type = \"ssd1306\")" },
   { "spi", "SPI bus (for the ST7789)" },
@@ -186,6 +187,10 @@ M.schema = {
   { "display.midi_activity",            "bool",   false,        "the last column of line 1 flashes * for a note, ~ for a CC" },
   { "display.show_midi_edits",          "bool",   true,         "a voice parameter changed by SysEx (an editor) is shown for a moment" },
   { "display.show_cc_edits",            "bool",   true,         "a value a CC moves (the CC map, MIDI learn) is shown for a moment" },
+
+  { "screen.enabled",                   "bool",   true,         "the HDMI screen (1920x1080) shows the log; false: no framebuffer at all, no cost to the sound (at the next boot)" },
+  { "screen.fps",                       "number", 30,           "frames a second the screen is drawn at", min = 1, max = 60 },
+  { "screen.budget_us",                 "number", 4000,         "us a frame may spend drawing; what is left waits for the next frame", min = 200, max = 30000 },
 
   { "hd44780.i2c_address",              "i2c",    nil,          "nil: on GPIO pins; an I2C backpack is often 0x27" },
   { "hd44780.pin_enable",                       "pin",    17 },

@@ -124,19 +124,34 @@ class CUserInterface;
 		float pitch;		/* its own (md_tg_note_pitch), semitones */ \
 	} md_voice;							\
 									\
-	/* The HDMI screen and the main loop's time (md_screen_stats): */ \
-	/* the worst of each part of a pass, and the screen's total */	\
+	/* The HDMI console (md_screen_stats; notes/hdmi.md): the console's */ \
+	/* counts since the last reset, and the main loop's time */	\
 	typedef struct md_screen_info					\
 	{								\
-		uint32_t available;	/* 1: a framebuffer was given */ \
+		uint32_t available;	/* 1: the console runs */	\
 		uint32_t width, height;	/* pixels */			\
+		uint32_t columns, rows;	/* cells */			\
+		uint32_t fps, budget_us; /* screen.fps, screen.budget_us */ \
+		uint32_t frames;	/* frames drawn */		\
+		uint32_t late;		/* frames that came a period late */ \
+		uint32_t skipped;	/* frame times missed */	\
+		uint32_t copy_waits;	/* frames that waited for the last copy */ \
+		uint32_t over_budget;	/* frames that left cells to the next */ \
+		uint32_t worst_us;	/* the longest frame (core 0) */ \
+		uint32_t copies;	/* frames sent out (DMA) */	\
+		uint32_t copy_worst_us;	/* the longest copy (the DMA's time) */ \
+		uint32_t cells;		/* cells drawn */		\
+		uint32_t scrolls;	/* pane scrolls (each moving its pixels) */ \
+		uint32_t redraws;	/* pane redraws (a flood) */	\
+		uint32_t lines;		/* log lines shown */		\
+		uint32_t lines_dropped;	/* log lines lost (more than a frame holds) */ \
 		uint32_t passes;	/* main loop passes */		\
 		uint32_t pass_worst;	/* us, the longest pass */	\
 		uint32_t synth_worst;	/* us: CMiniDexed::Process */	\
 		uint32_t lua_worst;	/* us: the Lua tick */		\
-		uint32_t screen_worst;	/* us: the screen's update */	\
-		uint32_t screen_total;	/* us, all the screen's updates */ \
-		uint32_t screen_busy;	/* updates that took 5 us or more */ \
+		uint32_t screen_worst;	/* us: the console's Update */	\
+		uint32_t screen_total;	/* us, all of the console's Updates */ \
+		uint32_t screen_busy;	/* Updates that took 5 us or more */ \
 	} md_screen_info;
 
 extern "C"
@@ -456,9 +471,15 @@ extern "C"
 	X (int, md_udp_send, (int nHandle, uint32_t nIP, unsigned nPort, \
 			      const uint8_t *pData, unsigned nLength)) \
 	X (void, md_udp_close, (int nHandle)) \
-	/* The screen's and the main loop's times since the last reset */ \
-	/* (bReset: then start again) */ \
-	X (void, md_screen_stats, (md_screen_info *pStats, int bReset))
+	/* The HDMI console's counts and the main loop's times since the */ \
+	/* last reset (bReset: then start again); all 0 but the loop's if */ \
+	/* the console does not run (screen.enabled false, or no screen) */ \
+	X (void, md_screen_stats, (md_screen_info *pStats, int bReset)) \
+	/* Its frame rate (1-60 a second) and budget (200-30000 us a frame), */ \
+	/* clamped (screen.fps, screen.budget_us) */ \
+	X (void, md_screen_rate, (unsigned nFPS, unsigned nBudgetMicros)) \
+	/* A hash of its cells (characters and attributes): for tests */ \
+	X (uint32_t, md_screen_hash, (void))
 
 // The functions only tests and the console's debug commands use: Lua has
 // them apart, as native.test (lua/native.lua)
@@ -492,22 +513,18 @@ extern "C"
 	/* must be the system's sample rate: Dexed sets the EGs' and LFOs' */ \
 	/* rates for every engine (0: none run) */ \
 	X (unsigned, md_test_synth_bench, (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine, unsigned nBlocks, unsigned nRate, uint32_t *pHash)) \
-	/* The HDMI console's costs (notes/hdmi.md, stage 1): nCount times, an */ \
-	/* area of nW x nH pixels at (nX, nY) of a buffer in cached memory, the */ \
-	/* screen's size: nMode 0 copied to the framebuffer by Circle (DMA, */ \
-	/* waited for), 1 copied by the CPU (memcpy a row), 2 moved up by nArg */ \
-	/* rows inside the cached buffer (a scroll), 3 copied by DMA started */ \
-	/* without waiting (the time to start it; then waited for, uncounted). */ \
-	/* Returns the microseconds, 0 if there is no screen. Draws over it. */ \
-	X (unsigned, md_test_screen_copy, (unsigned nMode, unsigned nX, unsigned nY, unsigned nW, unsigned nH, unsigned nArg, unsigned nCount)) \
-	/* One frame of the RAM test (notes/hdmi.md, stage 2): an area of nW x */ \
-	/* nH pixels from cached memory to the framebuffer's top left; nKind 0 */ \
-	/* by the CPU (memcpy a row, waited for), 1 by a legacy DMA channel, 2 */ \
-	/* by a DMA4 channel (Pi 4), at burst length nBurst, started without */ \
-	/* waiting. Returns 1 started (or copied), 0 skipped (the last frame's */ \
-	/* DMA still running), -1 no screen or a bad area. nKind 3: the counts */ \
-	/* into pOut[4] (started, skipped, DMA us in all, the longest), cleared */ \
-	X (int, md_test_screen_frame, (unsigned nKind, unsigned nBurst, unsigned nW, unsigned nH, uint32_t *pOut))
+	/* The HDMI console in tests: bHold 1 keeps the log's lines off the */ \
+	/* pane (only md_test_screen_line's reach it), 0 lets them in again; */ \
+	/* md_test_screen_line: a log line (nSeverity 0 panic .. 4 debug); */ \
+	/* md_test_screen_clear: the pane emptied; md_test_screen_run: the */ \
+	/* main loop's Update called for nMillis (and the stall before it: */ \
+	/* none), returns the frames drawn; md_test_screen_pixels: every cell */ \
+	/* drawn, then a hash of the off-screen pixels */ \
+	X (void, md_test_screen_hold, (int bHold)) \
+	X (unsigned, md_test_screen_run, (unsigned nMillis, unsigned nStallMillis)) \
+	X (uint32_t, md_test_screen_pixels, (void)) \
+	X (void, md_test_screen_line, (unsigned nSeverity, const char *pTime, const char *pSource, const char *pText)) \
+	X (void, md_test_screen_clear, (void))
 
 extern "C"
 {
@@ -546,10 +563,10 @@ public:
 	static void SetEngine (CLuaEngine *pEngine);
 	static bool CallHook (const char *pModule, const char *pFunction);
 
-	// md_screen_stats: the kernel's, which it updates each main loop pass
-	// (cleared by md_screen_stats (p, 1)); md_test_screen_copy's screen
+	// md_screen_*: the HDMI console, and the main loop's times, which the
+	// kernel updates each pass (cleared by md_screen_stats (p, 1))
 	static void SetScreenStats (md_screen_info *pStats);
-	static void SetScreen (class CScreenDevice *pScreen);
+	static void SetScreenConsole (class CScreenConsole *pConsole);
 
 	// md_usb_start: asked for (the kernel's main loop); the kernel says
 	// when it has started

@@ -185,6 +185,13 @@ display = {
   show_cc_edits = true,    -- a value a CC moves (the CC map, MIDI learn) is shown for a moment
 }
 
+-- HDMI screen: the log, at a fixed frame rate (notes/hdmi.md)
+screen = {
+  enabled = true,    -- the HDMI screen (1920x1080) shows the log; false: no framebuffer at all, no cost to the sound (at the next boot)
+  fps = 30,          -- 1 to 60; frames a second the screen is drawn at
+  budget_us = 4000,  -- 200 to 30000; us a frame may spend drawing; what is left waits for the next frame
+}
+
 -- HD44780 character LCD (display.type = "hd44780"): on GPIO pins, or on an I2C backpack
 hd44780 = {
   i2c_address = nil,        -- nil: on GPIO pins; an I2C backpack is often 0x27

@@ -44,10 +44,7 @@
 #include <circle/memory.h>
 #include <circle/sched/scheduler.h>
 #include <circle/timer.h>
-#include <circle/screen.h>
-#include <circle/bcmframebuffer.h>
-#include <circle/dmachannel.h>
-#include <circle/interrupt.h>
+#include "screenconsole.h"
 #include <assert.h>
 
 extern "C"
@@ -1276,232 +1273,96 @@ int md_usb_started (void)		{ return s_bUSBStarted ? 1 : 0; }
 bool CLuaAPI::USBRequested (void)	{ return s_bUSBRequested; }
 void CLuaAPI::SetUSBStarted (void)	{ s_bUSBStarted = true; }
 
-// The HDMI screen's costs (notes/hdmi.md)
+// The HDMI console (screenconsole.h, notes/hdmi.md)
 
 static md_screen_info *s_pScreenStats = 0;
-static CScreenDevice *s_pScreen = 0;
+static CScreenConsole *s_pScreenConsole = 0;
 
-void CLuaAPI::SetScreenStats (md_screen_info *pStats)	{ s_pScreenStats = pStats; }
-void CLuaAPI::SetScreen (CScreenDevice *pScreen)	{ s_pScreen = pScreen; }
+void CLuaAPI::SetScreenStats (md_screen_info *pStats)		{ s_pScreenStats = pStats; }
+void CLuaAPI::SetScreenConsole (CScreenConsole *pConsole)	{ s_pScreenConsole = pConsole; }
 
 void md_screen_stats (md_screen_info *pStats, int bReset)
 {
-	if (s_pScreenStats == 0)
+	md_screen_info Info;
+	memset (&Info, 0, sizeof Info);
+	if (s_pScreenStats != 0)			// the main loop's (the kernel's)
 	{
-		if (pStats != 0) memset (pStats, 0, sizeof *pStats);
-		return;
+		Info.passes = s_pScreenStats->passes;
+		Info.pass_worst = s_pScreenStats->pass_worst;
+		Info.synth_worst = s_pScreenStats->synth_worst;
+		Info.lua_worst = s_pScreenStats->lua_worst;
+		Info.screen_worst = s_pScreenStats->screen_worst;
+		Info.screen_total = s_pScreenStats->screen_total;
+		Info.screen_busy = s_pScreenStats->screen_busy;
+		if (bReset)
+		{
+			memset (s_pScreenStats, 0, sizeof *s_pScreenStats);
+		}
 	}
-	if (pStats != 0) *pStats = *s_pScreenStats;
-	if (bReset)
+	if (s_pScreenConsole != 0)			// the console's own
 	{
-		md_screen_info Kept = *s_pScreenStats;
-		memset (s_pScreenStats, 0, sizeof *s_pScreenStats);
-		s_pScreenStats->available = Kept.available;
-		s_pScreenStats->width = Kept.width;
-		s_pScreenStats->height = Kept.height;
+		md_screen_info Loop = Info;
+		s_pScreenConsole->GetStats (&Info, bReset);
+		Info.passes = Loop.passes;
+		Info.pass_worst = Loop.pass_worst;
+		Info.synth_worst = Loop.synth_worst;
+		Info.lua_worst = Loop.lua_worst;
+		Info.screen_worst = Loop.screen_worst;
+		Info.screen_total = Loop.screen_total;
+		Info.screen_busy = Loop.screen_busy;
+	}
+	if (pStats != 0) *pStats = Info;
+}
+
+void md_screen_rate (unsigned nFPS, unsigned nBudgetMicros)
+{
+	if (s_pScreenConsole != 0) s_pScreenConsole->SetRate (nFPS, nBudgetMicros);
+}
+
+uint32_t md_screen_hash (void)
+{
+	return s_pScreenConsole != 0 ? s_pScreenConsole->Hash () : 0;
+}
+
+void md_test_screen_hold (int bHold)
+{
+	if (s_pScreenConsole != 0) s_pScreenConsole->Hold (bHold ? TRUE : FALSE);
+}
+
+void md_test_screen_line (unsigned nSeverity, const char *pTime, const char *pSource, const char *pText)
+{
+	if (s_pScreenConsole != 0)
+	{
+		s_pScreenConsole->InjectLine (nSeverity, pTime != 0 ? pTime : "",
+					      pSource != 0 ? pSource : "", pText != 0 ? pText : "");
 	}
 }
 
-static volatile bool s_bScreenCopyDone;
-
-static void ScreenCopyDone (void *pParam)
+void md_test_screen_clear (void)
 {
-	s_bScreenCopyDone = true;
+	if (s_pScreenConsole != 0) s_pScreenConsole->Clear ();
 }
 
-unsigned md_test_screen_copy (unsigned nMode, unsigned nX, unsigned nY, unsigned nW,
-			      unsigned nH, unsigned nArg, unsigned nCount)
+unsigned md_test_screen_run (unsigned nMillis, unsigned nStallMillis)
 {
-	if (s_pScreen == 0 || s_pScreenStats == 0 || !s_pScreenStats->available)
+	if (s_pScreenConsole == 0 || nMillis > 10000 || nStallMillis > 10000) return 0;
+	unsigned nStart = CTimer::GetClockTicks ();
+	while (CTimer::GetClockTicks () - nStart < nStallMillis * 1000)
 	{
-		return 0;
+		// a stall: no Update
 	}
-	CBcmFrameBuffer *pFrameBuffer = s_pScreen->GetFrameBuffer ();
-	const unsigned nWidth = pFrameBuffer->GetWidth ();
-	const unsigned nHeight = pFrameBuffer->GetHeight ();
-	if (   pFrameBuffer->GetDepth () != 16
-	    || nW == 0 || nH == 0 || nX + nW > nWidth || nY + nH > nHeight)
+	md_screen_info Before, After;
+	s_pScreenConsole->GetStats (&Before, FALSE);
+	nStart = CTimer::GetClockTicks ();
+	while (CTimer::GetClockTicks () - nStart < nMillis * 1000)
 	{
-		return 0;
+		s_pScreenConsole->Update ();
 	}
-
-	// a screen's worth of 16-bit pixels in cached memory, made once (a test)
-	static u16 *s_pPixels = 0;
-	if (s_pPixels == 0)
-	{
-		s_pPixels = new u16[nWidth * nHeight];
-		if (s_pPixels == 0)
-		{
-			return 0;
-		}
-		for (unsigned i = 0; i < nWidth * nHeight; i++)
-		{
-			s_pPixels[i] = (u16) (i * 2654435761u >> 16);
-		}
-	}
-
-	CDisplay::TArea Area;
-	Area.x1 = nX;
-	Area.x2 = nX + nW - 1;
-	Area.y1 = nY;
-	Area.y2 = nY + nH - 1;
-	// SetArea takes the area's pixels packed, nW a row
-	static u16 *s_pPacked = 0;
-	if (s_pPacked == 0)
-	{
-		s_pPacked = new u16[nWidth * nHeight];
-		if (s_pPacked == 0)
-		{
-			return 0;
-		}
-	}
-	for (unsigned y = 0; y < nH; y++)
-	{
-		memcpy (s_pPacked + y * nW, s_pPixels + (nY + y) * nWidth + nX, nW * 2);
-	}
-	CleanAndInvalidateDataCacheRange ((uintptr) s_pPacked, nW * nH * 2);
-
-	const unsigned nPitch = pFrameBuffer->GetPitch ();
-	u8 *pBuffer = (u8 *) (uintptr) pFrameBuffer->GetBuffer ();
-
-	unsigned nTotal = 0;
-	for (unsigned i = 0; i < nCount; i++)
-	{
-		unsigned nStart = CTimer::GetClockTicks ();
-		switch (nMode)
-		{
-		case 0:
-			pFrameBuffer->SetArea (Area, s_pPacked);
-			break;
-
-		case 1:
-			for (unsigned y = 0; y < nH; y++)
-			{
-				memcpy (pBuffer + (nY + y) * nPitch + nX * 2,
-					s_pPixels + (nY + y) * nWidth + nX, nW * 2);
-			}
-			break;
-
-		case 2:
-			if (nArg >= nH) return 0;
-			for (unsigned y = 0; y + nArg < nH; y++)
-			{
-				memmove (s_pPixels + (nY + y) * nWidth + nX,
-					 s_pPixels + (nY + y + nArg) * nWidth + nX, nW * 2);
-			}
-			break;
-
-		case 3:
-			s_bScreenCopyDone = false;
-			pFrameBuffer->SetArea (Area, s_pPacked, ScreenCopyDone, 0);
-			break;
-
-		default:
-			return 0;
-		}
-		nTotal += CTimer::GetClockTicks () - nStart;
-
-		if (nMode == 3)
-		{
-			unsigned nWait = CTimer::GetClockTicks ();
-			while (!s_bScreenCopyDone)
-			{
-				if (CTimer::GetClockTicks () - nWait > 1000000)
-				{
-					return 0;	// never finished
-				}
-			}
-		}
-	}
-
-	return nTotal;
+	s_pScreenConsole->GetStats (&After, FALSE);
+	return After.frames - Before.frames;
 }
 
-// The RAM test's frames: a DMA channel of each kind, made at first use
-static CDMAChannel *s_pFrameDMA[3] = { 0, 0, 0 };
-static volatile bool s_bFrameBusy = false;
-static volatile unsigned s_nFrameStart, s_nFrameStarted, s_nFrameSkipped;
-static volatile unsigned s_nFrameDMAus, s_nFrameDMAMax;
-
-static void FrameDone (unsigned nChannel, unsigned nBuffer, boolean bStatus, void *pParam)
+uint32_t md_test_screen_pixels (void)
 {
-	unsigned nTime = CTimer::GetClockTicks () - s_nFrameStart;
-	s_nFrameDMAus += nTime;
-	if (nTime > s_nFrameDMAMax) s_nFrameDMAMax = nTime;
-	s_bFrameBusy = false;
-}
-
-int md_test_screen_frame (unsigned nKind, unsigned nBurst, unsigned nW, unsigned nH, uint32_t *pOut)
-{
-	if (nKind == 3)
-	{
-		if (pOut == 0) return -1;
-		pOut[0] = s_nFrameStarted;
-		pOut[1] = s_nFrameSkipped;
-		pOut[2] = s_nFrameDMAus;
-		pOut[3] = s_nFrameDMAMax;
-		s_nFrameStarted = s_nFrameSkipped = s_nFrameDMAus = s_nFrameDMAMax = 0;
-		return 1;
-	}
-	if (s_pScreen == 0 || s_pScreenStats == 0 || !s_pScreenStats->available || nKind > 2)
-	{
-		return -1;
-	}
-	CBcmFrameBuffer *pFrameBuffer = s_pScreen->GetFrameBuffer ();
-	const unsigned nWidth = pFrameBuffer->GetWidth ();
-	const unsigned nPitch = pFrameBuffer->GetPitch ();
-	if (   pFrameBuffer->GetDepth () != 16 || nW == 0 || nH == 0
-	    || nW > nWidth || nH > pFrameBuffer->GetHeight () || nBurst > 15)
-	{
-		return -1;
-	}
-	u8 *pBuffer = (u8 *) (uintptr) pFrameBuffer->GetBuffer ();
-
-	// the pixels, nW a row, in cached memory, written back to RAM once
-	static u16 *s_pFrame = 0;
-	static unsigned s_nFrameSize = 0;
-	if (s_pFrame == 0 || s_nFrameSize != nW * nH)
-	{
-		if (s_bFrameBusy) return 0;
-		delete [] s_pFrame;
-		s_pFrame = new u16[nW * nH];
-		if (s_pFrame == 0) return -1;
-		s_nFrameSize = nW * nH;
-		for (unsigned i = 0; i < nW * nH; i++)
-		{
-			s_pFrame[i] = (u16) ((i / nW) * 0x0841 ^ (i % nW));
-		}
-		CleanAndInvalidateDataCacheRange ((uintptr) s_pFrame, nW * nH * 2);
-	}
-
-	if (nKind == 0)
-	{
-		for (unsigned y = 0; y < nH; y++)
-		{
-			memcpy (pBuffer + y * nPitch, s_pFrame + y * nW, nW * 2);
-		}
-		s_nFrameStarted++;
-		return 1;
-	}
-
-	if (s_bFrameBusy)
-	{
-		s_nFrameSkipped++;
-		return 0;
-	}
-	if (s_pFrameDMA[nKind] == 0)
-	{
-		s_pFrameDMA[nKind] = new CDMAChannel (nKind == 1 ? DMA_CHANNEL_NORMAL : DMA_CHANNEL_EXTENDED,
-						      CInterruptSystem::Get ());
-		if (s_pFrameDMA[nKind] == 0) return -1;
-	}
-	CDMAChannel *pDMA = s_pFrameDMA[nKind];
-	pDMA->SetupMemCopy2D (pBuffer, s_pFrame, nW * 2, nH, nPitch - nW * 2, nBurst);
-	pDMA->SetCompletionRoutine (FrameDone, 0);
-	s_bFrameBusy = true;
-	s_nFrameStarted++;
-	s_nFrameStart = CTimer::GetClockTicks ();
-	pDMA->Start ();
-
-	return 1;
+	return s_pScreenConsole != 0 ? s_pScreenConsole->PixelHash () : 0;
 }

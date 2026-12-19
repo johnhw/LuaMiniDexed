@@ -1,0 +1,99 @@
+diff --git a/include/circle/logger.h b/include/circle/logger.h
+index c62fae99..bc8fcfb0 100644
+--- a/include/circle/logger.h
++++ b/include/circle/logger.h
+@@ -46,6 +46,10 @@ struct TLogEvent;
+ 
+ typedef void TLogEventNotificationHandler (void);
+ typedef void TLogPanicHandler (void);
++// Called with each line written (at the log level or above), from the
++// writer's context (any core, task or IRQ level); pTime may be empty
++typedef void TLogLineHandler (TLogSeverity Severity, const char *pSource,
++			      const char *pMessage, const char *pTime, void *pParam);
+ 
+ class CLogger		/// Writing logging messages to a target device
+ {
+@@ -103,6 +107,9 @@ public:
+ 	/// \brief Register handler which is called, before the system is halted
+ 	void RegisterPanicHandler (TLogPanicHandler *pHandler);
+ 
++	/// \brief Register a handler called with each line written
++	void RegisterLineHandler (TLogLineHandler *pHandler, void *pParam = 0);
++
+ 	/// \return Pointer to the (only) system object of CLogger
+ 	/// \note If no instance of CLogger exists, a dummy instance is created
+ 	static CLogger *Get (void);
+@@ -132,6 +139,9 @@ private:
+ 	TLogEventNotificationHandler *m_pEventNotificationHandler;
+ 	TLogPanicHandler *m_pPanicHandler;
+ 
++	TLogLineHandler *m_pLineHandler;
++	void *m_pLineParam;
++
+ 	static CLogger *s_pThis;
+ };
+ 
+diff --git a/lib/logger.cpp b/lib/logger.cpp
+index 8a2c62d0..f4740f15 100644
+--- a/lib/logger.cpp
++++ b/lib/logger.cpp
+@@ -51,7 +51,9 @@ CLogger::CLogger (unsigned nLogLevel, CTimer *pTimer, boolean bOverwriteOldest)
+ 	m_nEventInPtr (0),
+ 	m_nEventOutPtr (0),
+ 	m_pEventNotificationHandler (0),
+-	m_pPanicHandler (0)
++	m_pPanicHandler (0),
++	m_pLineHandler (0),
++	m_pLineParam (0)
+ {
+ 	m_pBuffer = new char[LOGGER_BUFSIZE];
+ 
+@@ -163,18 +165,25 @@ void CLogger::WriteV (const char *pSource, TLogSeverity Severity, const char *pM
+ 	}
+ #endif
+ 
++	CString Time;
+ 	if (m_pTimer != 0)
+ 	{
+ 		CString *pTimeString = m_pTimer->GetTimeString ();
+ 		if (pTimeString != 0)
+ 		{
+-			Buffer.Append (*pTimeString);
++			Time = *pTimeString;
++			Buffer.Append (Time);
+ 			Buffer.Append (" ");
+ 
+ 			delete pTimeString;
+ 		}
+ 	}
+ 
++	if (m_pLineHandler != 0)
++	{
++		(*m_pLineHandler) (Severity, pSource, Message, Time, m_pLineParam);
++	}
++
+ 	Buffer.Append (pSource);
+ 	Buffer.Append (": ");
+ 
+@@ -244,6 +253,11 @@ void CLogger::WriteNoAlloc (const char *pSource, TLogSeverity Severity, const ch
+ 
+ 	strcat (Buffer, "\n");
+ 
++	if (m_pLineHandler != 0)
++	{
++		(*m_pLineHandler) (Severity, pSource, pMessage, "", m_pLineParam);
++	}
++
+ 	Write (Buffer);
+ 
+ 	if (Severity == LogPanic)
+@@ -458,3 +472,9 @@ void CLogger::RegisterPanicHandler (TLogPanicHandler *pHandler)
+ {
+ 	m_pPanicHandler = pHandler;
+ }
++
++void CLogger::RegisterLineHandler (TLogLineHandler *pHandler, void *pParam)
++{
++	m_pLineParam = pParam;
++	m_pLineHandler = pHandler;
++}

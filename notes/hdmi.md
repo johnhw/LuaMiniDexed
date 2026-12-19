@@ -685,3 +685,54 @@ spread.)
 - **The default RAM limit.** It now governs the CPU's work only, since DMA copies do not
   show. It is set from the `-F` run.
 
+
+### 9.6 Stage 2: the console with one pane, measured
+
+The console (`core/screenconsole.cpp`) is the whole screen as one pane: the log's lines
+reach it through a hook in Circle's logger (`src/patches/circle-log-lines.diff`), wait
+in a ring of 64 lines, and are drawn at the frame clock's times. Circle's own screen
+device is gone; nothing logs to the screen synchronously any more.
+
+**First try: the scroll by the CPU, the copy out as one 1D DMA block.** `load.sh` at
+32 TGs, the longest chunk of the worst steps:
+
+| Kernel, run | All notes on | Notes held, dattorro | Struck again |
+|---|---|---|---|
+| screen off (`screen.enabled = false`) | 1338 (50%) | 1319 (49%) | 1329 (50%) |
+| screen on, held (nothing drawn, `-c` hold) | 1337 (50%) | 1338 (50%) | 1339 (50%) |
+| CPU `memmove` scroll, 1D copy, log off (`-L`) | 2208 (83%) | 2030 (76%) | 2013 (76%) |
+| CPU `memmove` scroll, 1D copy, flood (`-F`) | 2479 (93%) | **3704 (139%)** | 2336 (88%) |
+| DMA scroll, 1D blocks, log off | 2035 (76%) | 2023 (76%) | 2139 (80%) |
+| **DMA scroll and copy, a block a pixel row, log off** | 1343 (50%) | 1342 (50%) | 1336 (50%) |
+| **the same, flood** (two runs) | 1373, 1388 (52%) | 1370, 1390 (52%) | 1549, 1491 (58%, 56%) |
+| the same, log off (second run) | 1329 (50%) | 1331 (50%) | 1409 (53%) |
+
+- **A screen that is on and idle costs nothing**, and neither does one switched off.
+- **One event is enough to set a step's worst chunk**: with the log off a step still has
+  a few lines (2-6 scrolls), and each made a chunk late by ~700 µs.
+- **The CPU's 4 MB `memmove`** was the first cost; it moved to DMA4, inside the
+  off-screen buffer. The frame that scrolls draws nothing; the next one draws the new
+  rows and copies out, before another scroll may start.
+- **A single 4 MB DMA4 block hurts as much as the CPU did**; the same bytes as 1080 blocks
+  of a pixel row (`SetupMemCopy2D`, as §9.5's test did) do not show. The engine
+  presumably runs a long 1D block flat out and paces itself between 2D blocks. Every
+  copy and scroll is now 2D.
+- **The CPU's drawing is limited to 12 cell rows a frame** (830 KB): with 6, a flood of
+  100 lines a second ran over it every frame. At 500 lines a second (`screenbench
+  run(10, 5)`) the limit binds and rows that scroll off before their turn are never
+  drawn; nobody reads 500 lines a second.
+- **The cache**: a cell row is cleaned and invalidated before the CPU draws into it (a
+  line the DMA wrote under the cache must not come back), and what was drawn is cleaned
+  before any DMA reads it. The buffer is 64-byte aligned.
+
+**The main loop** (`screenbench`, 500 lines a second for 10 s): the screen's share of
+core 0 1.7% (6.5% with the CPU scroll), its worst frame 1.35 ms, no frame late or
+skipped. Before (§9.1) each line stopped the loop for 22-28 ms.
+
+**Boot**: the screen on adds 5 ms (the framebuffer); off, the `hdmi` boot step takes
+0 ms and there is no framebuffer at all. Circle's screen device, gone, was the
+`screen` step before.
+
+**The RAM limit (§2)**, as it stands: the CPU draws at most 12 cell rows a frame and
+moves no pixels; every other byte goes by DMA4 in pixel-row blocks. Neither shows in the
+audio at a flood of 100 lines a second.

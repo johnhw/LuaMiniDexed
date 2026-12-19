@@ -14,6 +14,7 @@
 #define _circle_stdlib_app_h
 
 #include "bootmark.h"
+#include "screenconsole.h"
 #include <circle/actled.h>
 #include <circle/string.h>
 #include <circle/koptions.h>
@@ -21,9 +22,7 @@
 #include <circle/nulldevice.h>
 #include <circle/exceptionhandler.h>
 #include <circle/interrupt.h>
-#include <circle/screen.h>
 #include <circle/serial.h>
-#include <circle/writebuffer.h>
 #include <circle/timer.h>
 #include <circle/logger.h>
 #include <SDCard/emmc.h>
@@ -95,9 +94,6 @@ class CStdlibAppScreen : public CStdlibApp
 public:
         CStdlibAppScreen(const char *kernel)
                 : CStdlibApp (kernel),
-                  mScreenUnbuffered (mOptions.GetWidth (), mOptions.GetHeight ()),
-                  mScreen (&mScreenUnbuffered),
-                  mbScreenAvailable (false),
                   mpSerial (0),
                   mTimer (&mInterrupt),
                   mLogger (mOptions.GetLogLevel (), &mTimer)
@@ -111,9 +107,9 @@ public:
                         return false;
                 }
 
-                mbScreenAvailable = mScreenUnbuffered.Initialize ();
-                BootMark ("screen");
-
+                // The HDMI console (screenconsole.h) starts later, once the
+                // settings are read (screen.enabled); it keeps the log's
+                // lines until then
                 // Serial debug logging: only when requested with "logdev=ttyS1"
                 // in cmdline.txt, because the same UART (GPIO14/15) is otherwise
                 // used for serial MIDI. Serial MIDI is disabled in this case.
@@ -130,13 +126,14 @@ public:
                         mDeviceNameService.GetDevice (mOptions.GetLogDevice (), false);
                 if (pTarget == 0)
                 {
-                        pTarget = &mScreen;
+                        pTarget = &mNullDevice;		// (the screen takes the lines below)
                 }
 
                 if (!mLogger.Initialize (pTarget))
                 {
                         return false;
                 }
+                mScreen.AttachLogger (&mLogger);
                 BootMark ("logger");
 
                 bool bOK = mTimer.Initialize ();
@@ -145,9 +142,7 @@ public:
         }
 
 protected:
-        CScreenDevice   mScreenUnbuffered;
-        CWriteBufferDevice mScreen;
-        bool            mbScreenAvailable;
+        CScreenConsole  mScreen;        // the HDMI console (notes/hdmi.md)
         CSerialDevice   *mpSerial;      // only set when logging to ttyS1
         CTimer          mTimer;
         CLogger         mLogger;

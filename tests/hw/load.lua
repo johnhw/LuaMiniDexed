@@ -12,9 +12,6 @@
 -- With LOAD_SCREEN_FLOOD set (load.sh -F), a log line every 10 ms all the
 -- while, to scroll the HDMI screen flat out (notes/hdmi.md); with
 -- LOAD_LOG_OFF (load.sh -L), the log off from the start (nothing scrolls).
--- With LOAD_SCREEN_DMA = { kind, burst, fps, w, h } (load.sh -D), frames
--- copied to the screen all the while (native.test's md_test_screen_frame:
--- kind 0 CPU, 1 DMA, 2 DMA4), and each step says how many went.
 
 local sched, N = require "sched", require "native"
 local fx, synth, config = require "fx", require "synth", require "config"
@@ -95,21 +92,20 @@ if soak then
   end }
 end
 
-local dma = rawget(_G, "LOAD_SCREEN_DMA")
-local dmacounts = require("ffi").new("uint32_t[4]")
-local function dmastep()            -- the frames of the step just done
-  if not dma then return "" end
-  N.test.md_test_screen_frame(3, 0, 0, 0, dmacounts)
-  local n = dmacounts[0]
-  return ("  frames %d (%.1f/s), skipped %d, DMA %d us each, %d at most"):format(
-    n, n * 1000 / dma.ms, dmacounts[1], n > 0 and dmacounts[2] / n or 0, dmacounts[3])
+-- the HDMI console's part of each step (nothing if it does not run)
+local sstats = require("ffi").new("md_screen_info")
+local function screenstep()
+  N.md_screen_stats(sstats, 1)
+  if sstats.available == 0 then return "" end
+  return ("  screen: %d frames, %d copies, worst %d us, %d over budget, %d scrolls, %d redraws, %d lines"):format(
+    sstats.frames, sstats.copies, sstats.worst_us, sstats.over_budget, sstats.scrolls, sstats.redraws, sstats.lines)
 end
 
 local function run(i)
   local s = steps[i]
   if not s then rec("done"); return end
   s[3]()
-  if dma then dma.ms = s[2]; N.test.md_test_screen_frame(3, 0, 0, 0, dmacounts) end
+  N.md_screen_stats(sstats, 1)
   N.md_audio_chunk_max(1)
   main.reset_loop()
   sched.after(s[2], function()
@@ -119,7 +115,7 @@ local function run(i)
     rec("%-32s %5d us  %3d%%  %-4s  TGs %4d %4d %4d, mix %4d  %2d C %4d MHz %2d voices  Lua %5d KB, tick %5d us, gap %5d us%s",
         s[1], us, math.floor(100 * us / budget + 0.5), us < budget and "ok" or "OVER",
         parts[0], parts[1], parts[2], parts[3], N.md_cpu_temperature(0), N.md_cpu_clock(0),
-        N.md_tg_voices(1), collectgarbage("count"), loop.max_tick, loop.max_gap, dmastep())
+        N.md_tg_voices(1), collectgarbage("count"), loop.max_tick, loop.max_gap, screenstep())
     run(i + 1)
   end)
 end
@@ -186,13 +182,6 @@ sched.after(Start, function()
   if rawget(_G, "LOAD_LOG_OFF") then
     rec("the log off")
     N.md_log_level(0)
-  end
-  if dma then
-    local kind, burst, fps, w, h = dma[1], dma[2], dma[3], dma[4], dma[5]
-    assert(N.test.md_test_screen_frame(kind, burst, w, h, nil) >= 0, "LOAD_SCREEN_DMA: no screen, or a bad area")
-    sched.every(1000 / fps, function() N.test.md_test_screen_frame(kind, burst, w, h, nil) end)
-    rec("frames to the screen: %s, burst %d, %d a second, %dx%d",
-        ({ [0] = "CPU", "DMA", "DMA4" })[kind], burst, fps, w, h)
   end
   if rawget(_G, "LOAD_SCREEN_FLOOD") then
     local n = 0

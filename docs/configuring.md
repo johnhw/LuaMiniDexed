@@ -267,6 +267,21 @@ a value a CC moves through the CC map or MIDI learn, such as `TG1 Cutoff 64` or
 value already on the screen, or the playing controls (the mod wheel, the pedals,
 expression, pitch bend).
 
+### HDMI screen
+
+The HDMI screen (1920x1080) shows the log, 192 columns by 60 rows, coloured by severity.
+It is drawn at a fixed rate in the background and never holds up the sound or MIDI.
+
+```lua
+screen.enabled = true      -- false: no framebuffer at all (from the next boot)
+screen.fps = 30            -- frames a second
+screen.budget_us = 4000    -- the most a frame may spend drawing; the rest waits
+```
+
+With no monitor plugged in the Pi gives no framebuffer and the screen stays off;
+`hdmi_force_hotplug=1` in `config.txt` gives one anyway. `screen.fps` and
+`screen.budget_us` apply at once when changed.
+
 ### Controls
 
 Buttons and encoders run **actions**. Each control has triggers: `click`,
@@ -545,6 +560,7 @@ These apply at once:
 - the controls;
 - `performance.select_channel`, `select_to_load` and `fade_ms`;
 - `display.midi_activity`, `show_midi_edits` and `show_cc_edits`;
+- `screen.fps` and `screen.budget_us`;
 - tuning, `debug.log`, `debug.midi_dump` and `engine.cpu_guard`.
 
 The others (the sound device, the TG count, the displays, network, USB) apply from the
