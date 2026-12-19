@@ -17,6 +17,23 @@ the design, the user's decisions in §5, §10 and §10a, and the steps in §11).
 
 Stage 7 (a real monitor) waits for the user's HDMI cable.
 
+## Parked (2026-12-19)
+
+The user parked this branch to go back to `main`. It is tagged `hdmi-parked` (at the
+commit that added this section). `hdmi` is 29 commits ahead of `main`, and nothing is merged.
+To resume: `git checkout hdmi`, read this note, and start at "Next 1" below. If `main`
+has moved on, merge or rebase `main` into `hdmi` first, then sync both build clones
+and run the QEMU suite before going on.
+
+State left behind:
+- **The Pi** runs kernel `hdmi-audio4` (an `hdmi` build) with its own `minidexed.lua`
+  and its normal `config.txt`. Put a `main` kernel on it before testing `main`.
+- **The build clones** (`~/build/MiniDexed-qemu`, `~/build/MiniDexed`) hold `hdmi`
+  sources; sync them from `main` before building `main`.
+- **Backups:** `~/build/tgperf/card-config-before-hdmi.txt` (the card's `config.txt`),
+  `~/build/tgperf/minidexed-card-before-hdmi-audio.lua` (its settings).
+- **Not yet heard:** HDMI sound on a monitor (waits for the cable).
+
 ## Next, in order
 
 1. **Frames must never overlap (the user, 2026-12-19).** In 8b, neighbouring panels
