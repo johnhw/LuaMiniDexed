@@ -45,7 +45,8 @@ if [ "$1" == "--full" ] \
    || ! grep -q -- "-DKERNEL_MAX_SIZE=$KERNEL_MAX_SIZE" "$CONFIG" \
    || ! grep -q -- '-DNO_CALIBRATE_DELAY' "$CONFIG" \
    || ! grep -q -- '-DNO_BUSY_WAIT' "$CONFIG" \
-   || ! grep -q -- "-DHEAP_BLOCK_BUCKET_SIZES=$HEAP_BUCKETS" "$CONFIG"
+   || ! grep -q -- "-DHEAP_BLOCK_BUCKET_SIZES=$HEAP_BUCKETS" "$CONFIG" \
+   || ! grep -q -- '-ffp-contract=off' circle-stdlib/Config.mk 2>/dev/null
 then
 	echo "*** Configuring and building circle-stdlib for QEMU (raspi3b)"
 	# build.sh's changes to Circle (src/patches/circle-*.diff). A changed
@@ -53,6 +54,11 @@ then
 	for P in src/patches/circle-*.diff; do
 		(cd circle-stdlib/libs/circle && \
 			(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))
+	done
+	# and to circle-stdlib (newlib's optimisation: build.sh)
+	for P in src/patches/stdlib-*.diff; do
+		(cd circle-stdlib && \
+			(git apply -R --check ../$P 2>/dev/null || git apply ../$P))
 	done
 	cd circle-stdlib
 	make mrproper || true

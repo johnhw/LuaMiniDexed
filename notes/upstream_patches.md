@@ -31,6 +31,8 @@ applies and still does what it says.
 | `synth-dexed-phase.diff` | Synth_Dexed | 92 | the phase a note's oscillators start at: random, or zero | a unison's sound changed after its voices were first used, and all notes off changed it back |
 | `synth-dexed-compressor.diff` | Synth_Dexed | 67 | the compressor's DC blocker computed for any sample rate | its table had 96 kHz's a2 mistyped (a TG's compressor gave NaN) and nothing for rates it did not list |
 | `synth-dexed-controls.diff` | Synth_Dexed | 137 | the pitch bend's steps up to its range; portamento's fingered and full-time modes, and its switch | with a step set, the bend ignored its range (always an octave, in 12 / step pieces, the top one only at the wheel's very end); "fingered" turned portamento off (upstream #916, #917) |
+| `synth-dexed-speed.diff` | Synth_Dexed | 403 | the same output, bit for bit, about a third less time a note at 32 notes on a Pi 4 | the amplitude modulation's `expf` called for every operator of every note each block; the sine kernel waited on its own chains (notes/testing.md) |
+| `stdlib-newlib-O2.diff` | circle-stdlib | 13 | newlib built with `-O2 -ffp-contract=off` | circle-stdlib's `configure` gave newlib no `-O`, so libc and libm were built unoptimised (`expf` about 150 cycles); no fused multiply-adds, so libm's results are the same bit for bit |
 | `WM8960.diff` | Circle | 182 | (not applied) | upstream MiniDexed's, left over: see the last section |
 
 ## How they are applied
@@ -38,7 +40,9 @@ applies and still does what it says.
 - **Circle:** `build.sh` and `qemu/build.sh` apply every `src/patches/circle-*.diff` to
   `circle-stdlib/libs/circle` before circle-stdlib is built. Each is applied once: a diff
   that already reverses cleanly (`git apply -R --check`) is skipped. In `qemu/build.sh`,
-  a changed Circle diff needs `--full` to take effect.
+  a changed Circle diff needs `--full` to take effect. Likewise every
+  `src/patches/stdlib-*.diff` to `circle-stdlib` itself (its `configure`); `qemu/build.sh`
+  reconfigures a tree that was configured without it.
 - **Synth_Dexed:** `src/Synth_Dexed.mk` runs `src/patches/apply-synth-dexed.sh` when make
   starts, before anything that includes `dexed.h` is compiled. The order is tuning,
   voices, notes, curves, waves, keys, phase, compressor.

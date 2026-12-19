@@ -38,7 +38,12 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #   perf:   the notes' feedback operators four at once (each is a chain of
 #           dependent steps), and the notes summed as integers: the same
 #           output, about a fifth faster
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf,$(abspath patches/synth-dexed-$(p).diff))
+#   speed:  the same output again, faster: the amplitude modulation's expf
+#           remembered (the same few values in every note of a block), the
+#           sine kernel a block at a time in four chains, without the
+#           input or bus it does not have, and the envelopes' and the
+#           frequency table's lookups inline
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

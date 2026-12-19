@@ -1,0 +1,403 @@
+diff -ruN -x '.*' a/src/controllers.h b/src/controllers.h
+--- a/src/controllers.h
++++ b/src/controllers.h
+@@ -165,6 +165,25 @@
+     }
+ 
+     class FmCore* core;
++
++    // MiniDexed: the amplitude modulation's exponential (Dx7Note::prepare)
++    // for sensamp, remembered for the last few: every note of a block, and
++    // each operator at the same sensitivity, take the same few
++    uint32_t amp_exp(uint32_t sensamp) const {
++      for (int i = 0; i < 4; i++)
++        if (amp_key_[i] == sensamp)
++          return amp_val_[i];
++      uint32_t pt = EXP_FUNC(((float)sensamp) / 262144 * 0.07 + 12.2);
++      amp_key_[amp_next_] = sensamp;
++      amp_val_[amp_next_] = pt;
++      amp_next_ = (amp_next_ + 1) & 3;
++      return pt;
++    }
++  private:
++    // (no sensamp is ~0: it is at most 1 << 24)
++    mutable uint32_t amp_key_[4] = { ~0u, ~0u, ~0u, ~0u };
++    mutable uint32_t amp_val_[4] = { 0, 0, 0, 0 };
++    mutable uint8_t amp_next_ = 0;
+ };
+ 
+ #endif
+diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -430,7 +430,7 @@
+ 
+         // TODO: mehhh.. this needs some real tuning.
+         //uint32_t pt = exp(((float)sensamp) / 262144 * 0.07 + 12.2);
+-        uint32_t pt = EXP_FUNC(((float)sensamp) / 262144 * 0.07 + 12.2);
++        uint32_t pt = ctrls->amp_exp(sensamp);  // MiniDexed: EXP_FUNC(...), remembered
+         uint32_t ldiff = (uint32_t)(((uint64_t)level) * (((uint64_t)pt << 4)) >> 28);
+         level -= ldiff;
+       }
+diff -ruN -x '.*' a/src/env.cpp b/src/env.cpp
+--- a/src/env.cpp
++++ b/src/env.cpp
+@@ -60,44 +60,7 @@
+   advance(0);
+ }
+ 
+-int32_t Env::getsample() {
+-#ifdef ACCURATE_ENVELOPE
+-  if (staticcount_) {
+-    staticcount_ -= _N_;
+-    if (staticcount_ <= 0) {
+-      staticcount_ = 0;
+-      advance(ix_ + 1);
+-    }
+-  }
+-#endif
+-
+-  if (ix_ < 3 || ((ix_ < 4) && !down_)) {
+-    if (staticcount_) {
+-      ;
+-    }
+-    else if (rising_) {
+-      const int32_t jumptarget = 1716;
+-      if (level_ < (jumptarget << 16)) {
+-        level_ = jumptarget << 16;
+-      }
+-      level_ += (((17 << 24) - level_) >> 24) * inc_;
+-      // TODO: should probably be more accurate when inc is large
+-      if (level_ >= targetlevel_) {
+-        level_ = targetlevel_;
+-        advance(ix_ + 1);
+-      }
+-    }
+-    else {  // !rising
+-      level_ -= inc_;
+-      if (level_ <= targetlevel_) {
+-        level_ = targetlevel_;
+-        advance(ix_ + 1);
+-      }
+-    }
+-  }
+-  // TODO: this would be a good place to set level to 0 when under threshold
+-  return level_;
+-}
++// (Env::getsample: env.h, inline: MiniDexed)
+ 
+ void Env::keydown(bool d) {
+   if (down_ != d) {
+diff -ruN -x '.*' a/src/env.h b/src/env.h
+--- a/src/env.h
++++ b/src/env.h
+@@ -81,4 +81,44 @@
+     void advance(int newix);
+ };
+ 
++// MiniDexed: inline (each operator of each note, each block)
++inline int32_t Env::getsample() {
++#ifdef ACCURATE_ENVELOPE
++  if (staticcount_) {
++    staticcount_ -= _N_;
++    if (staticcount_ <= 0) {
++      staticcount_ = 0;
++      advance(ix_ + 1);
++    }
++  }
++#endif
++
++  if (ix_ < 3 || ((ix_ < 4) && !down_)) {
++    if (staticcount_) {
++      ;
++    }
++    else if (rising_) {
++      const int32_t jumptarget = 1716;
++      if (level_ < (jumptarget << 16)) {
++        level_ = jumptarget << 16;
++      }
++      level_ += (((17 << 24) - level_) >> 24) * inc_;
++      // TODO: should probably be more accurate when inc is large
++      if (level_ >= targetlevel_) {
++        level_ = targetlevel_;
++        advance(ix_ + 1);
++      }
++    }
++    else {  // !rising
++      level_ -= inc_;
++      if (level_ <= targetlevel_) {
++        level_ = targetlevel_;
++        advance(ix_ + 1);
++      }
++    }
++  }
++  // TODO: this would be a good place to set level to 0 when under threshold
++  return level_;
++}
++
+ #endif
+diff -ruN -x '.*' a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
+--- a/src/fm_op_kernel.cpp
++++ b/src/fm_op_kernel.cpp
+@@ -148,6 +148,77 @@
+     }
+   }
+ }
++
++// MiniDexed: neon_fm_kernel for a whole block, 16 samples a pass, without
++// the input's loads and adds when there is none (In false: compute_pure),
++// and without the bus's when not adding (Add false): the same arithmetic,
++// in the same order, so the same samples
++template <bool In, bool Add>
++static inline void neon_fm_block(const int32_t *in, const int32_t *busin, int32_t *out,
++                                 int32_t phase0, int32_t freq_arg, int32_t gain1_arg, int32_t dgain_arg) {
++  static_assert(_N_ % 16 == 0, "a block is whole passes");
++  int32x4_t phase = vld1q_dup_s32(&phase0);
++  int32x4_t freq = vld1q_dup_s32(&freq_arg);
++  int32x4_t const_0_1_2_3 = vld1q_s32(const_0_1_2_3_arg);
++  phase = vmlaq_s32(phase, freq, const_0_1_2_3);
++  int32x4_t gain1 = vld1q_dup_s32(&gain1_arg);
++  int32x4_t dgain = vld1q_dup_s32(&dgain_arg);
++  gain1 = vmlaq_s32(gain1, dgain, const_0_1_2_3);
++  int32x4_t mask23 = vld1q_dup_s32(&mask23_arg);
++  float32x4_t coeffs = vld1q_f32(coeffs_arg);
++  float32x4_t gainf = vcvtq_n_f32_s32(gain1, 24);
++  int32x4_t freq4 = vshlq_n_s32(freq, 2);
++  float32x4_t dgainf = vcvtq_n_f32_s32(dgain, 22);
++  int32x4_t q15 = vmovq_n_s32(0x800000);
++  int32x4_t q7 = vmovq_n_s32(0x400000);
++  float32x4_t k1 = vdupq_lane_f32(vget_low_f32(coeffs), 1);
++  float32x4_t k2 = vdupq_lane_f32(vget_high_f32(coeffs), 0);
++  float32x4_t k3 = vdupq_lane_f32(vget_high_f32(coeffs), 1);
++  for (int i = 0; i < _N_; i += 16) {
++    int32x4_t ph[4];
++    float32x4_t g[4];
++    ph[0] = phase;
++    ph[1] = vaddq_s32(ph[0], freq4);
++    ph[2] = vaddq_s32(ph[1], freq4);
++    ph[3] = vaddq_s32(ph[2], freq4);
++    phase = vaddq_s32(ph[3], freq4);
++    g[0] = gainf;
++    g[1] = vaddq_f32(g[0], dgainf);
++    g[2] = vaddq_f32(g[1], dgainf);
++    g[3] = vaddq_f32(g[2], dgainf);
++    gainf = vaddq_f32(g[3], dgainf);
++    // stage by stage across the four (four chains in flight, as the
++    // original's three), every load before any store (in and out may be
++    // the same buffer)
++    int32x4_t d[4], sgn[4], r[4];
++    float32x4_t x[4], y[4];
++    for (int k = 0; k < 4; k++)
++      d[k] = In ? vaddq_s32(vld1q_s32(in + i + 4 * k), ph[k]) : ph[k];
++    for (int k = 0; k < 4; k++)
++      sgn[k] = (int32x4_t)vtstq_s32(d[k], q15);
++    for (int k = 0; k < 4; k++)
++      d[k] = vsubq_s32(vandq_s32(d[k], mask23), q7);
++    for (int k = 0; k < 4; k++)
++      x[k] = vcvtq_n_f32_s32(d[k], 22);
++    for (int k = 0; k < 4; k++)
++      x[k] = vmulq_f32(x[k], x[k]);
++    for (int k = 0; k < 4; k++)
++      y[k] = vmlaq_lane_f32(k1, x[k], vget_low_f32(coeffs), 0);
++    for (int k = 0; k < 4; k++)
++      y[k] = vmlaq_f32(k2, x[k], y[k]);
++    for (int k = 0; k < 4; k++)
++      y[k] = vmlaq_f32(k3, x[k], y[k]);
++    for (int k = 0; k < 4; k++)
++      y[k] = vmulq_f32(y[k], g[k]);
++    for (int k = 0; k < 4; k++)
++      r[k] = veorq_s32(vcvtq_n_s32_f32(y[k], 24), sgn[k]);
++    if (Add)
++      for (int k = 0; k < 4; k++)
++        r[k] = vaddq_s32(r[k], vld1q_s32(busin + i + 4 * k));
++    for (int k = 0; k < 4; k++)
++      vst1q_s32(out + i + 4 * k, r[k]);
++  }
++}
+ #endif
+ 
+ void FmOpKernel::compute(int32_t *output, const int32_t *input,
+@@ -156,8 +227,10 @@
+   int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+   int32_t gain = gain1;
+ #ifdef __ARM_NEON
+-    neon_fm_kernel(input, add ? output : zeros, output, _N_,
+-                   phase0, freq, gain, dgain);
++    if (add)
++      neon_fm_block<true, true>(input, output, output, phase0, freq, gain, dgain);
++    else
++      neon_fm_block<true, false>(input, zeros, output, phase0, freq, gain, dgain);
+ #else
+   int32_t phase = phase0;
+     if (add) {
+@@ -185,8 +258,10 @@
+   int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+   int32_t gain = gain1;
+ #ifdef __ARM_NEON
+-    neon_fm_kernel(zeros, add ? output : zeros, output, _N_,
+-                   phase0, freq, gain, dgain);
++    if (add)
++      neon_fm_block<false, true>(zeros, output, output, phase0, freq, gain, dgain);
++    else
++      neon_fm_block<false, false>(zeros, zeros, output, phase0, freq, gain, dgain);
+ #else
+   int32_t phase = phase0;
+     if (add) {
+diff -ruN -x '.*' a/src/freqlut.cpp b/src/freqlut.cpp
+--- a/src/freqlut.cpp
++++ b/src/freqlut.cpp
+@@ -25,13 +25,8 @@
+ #include "freqlut.h"
+ #include "synth.h"
+ 
+-#define LG_N_SAMPLES 10
+-#define N_SAMPLES (1 << LG_N_SAMPLES)
+-#define SAMPLE_SHIFT (24 - LG_N_SAMPLES)
+ 
+-#define MAX_LOGFREQ_INT 20
+-
+-TABLE_MEM int32_t lut[N_SAMPLES + 1];
++TABLE_MEM int32_t freqlut_lut[FREQLUT_N_SAMPLES + 1];
+ 
+ bool Freqlut::initDone = false;
+ void Freqlut::init(FRAC_NUM sample_rate) {
+@@ -40,30 +35,12 @@
+ 
+   initDone = true;
+   
+-  FRAC_NUM y = (1LL << (24 + MAX_LOGFREQ_INT)) / sample_rate;
+-  FRAC_NUM inc = pow(2, 1.0 / N_SAMPLES);
+-  for (int i = 0; i < N_SAMPLES + 1; i++) {
+-    lut[i] = (int32_t)floor(y + 0.5);
++  FRAC_NUM y = (1LL << (24 + FREQLUT_MAX_LOGFREQ_INT)) / sample_rate;
++  FRAC_NUM inc = pow(2, 1.0 / FREQLUT_N_SAMPLES);
++  for (int i = 0; i < FREQLUT_N_SAMPLES + 1; i++) {
++    freqlut_lut[i] = (int32_t)floor(y + 0.5);
+     y *= inc;
+   }
+ }
+ 
+-// Note: if logfreq is more than 20.0, the results will be inaccurate. However,
+-// that will be many times the Nyquist rate.
+-int32_t Freqlut::lookup(int32_t logfreq) {
+-  int32_t ix = (logfreq & 0xffffff) >> SAMPLE_SHIFT;
+-
+-  int32_t y0 = lut[ix];
+-  int32_t y1 = lut[ix + 1];
+-  int32_t lowbits = logfreq & ((1 << SAMPLE_SHIFT) - 1);
+-  int32_t y = y0 + ((((int64_t)(y1 - y0) * (int64_t)lowbits)) >> SAMPLE_SHIFT);
+-  int32_t hibits = logfreq >> 24;
+-  // MiniDexed: a shift of 0..31 (any other is undefined: the Pi shifts by
+-  // the count mod 32, so an operator far above 1 MHz stopped dead, and
+-  // one below 1/2048 Hz would have been a loud alias)
+-  if (hibits > MAX_LOGFREQ_INT)
+-    hibits = MAX_LOGFREQ_INT;
+-  if (hibits < MAX_LOGFREQ_INT - 31)
+-    return 0;
+-  return y >> (MAX_LOGFREQ_INT - hibits);
+-}
++// (Freqlut::lookup: freqlut.h, inline: MiniDexed)
+diff -ruN -x '.*' a/src/freqlut.h b/src/freqlut.h
+--- a/src/freqlut.h
++++ b/src/freqlut.h
+@@ -14,6 +14,9 @@
+    limitations under the License.
+ */
+ 
++#ifndef __FREQLUT_H
++#define __FREQLUT_H
++
+ #include "synth.h"
+ 
+ class Freqlut {
+@@ -22,3 +25,33 @@
+     static bool initDone;
+     static int32_t lookup(int32_t logfreq);
+ };
++
++// MiniDexed: the table and lookup here, inline (a call for each operator of
++// each note, each block)
++#define FREQLUT_LG_N_SAMPLES 10
++#define FREQLUT_N_SAMPLES (1 << FREQLUT_LG_N_SAMPLES)
++#define FREQLUT_SAMPLE_SHIFT (24 - FREQLUT_LG_N_SAMPLES)
++#define FREQLUT_MAX_LOGFREQ_INT 20
++extern int32_t freqlut_lut[FREQLUT_N_SAMPLES + 1];
++
++// Note: if logfreq is more than 20.0, the results will be inaccurate. However,
++// that will be many times the Nyquist rate.
++inline int32_t Freqlut::lookup(int32_t logfreq) {
++  int32_t ix = (logfreq & 0xffffff) >> FREQLUT_SAMPLE_SHIFT;
++
++  int32_t y0 = freqlut_lut[ix];
++  int32_t y1 = freqlut_lut[ix + 1];
++  int32_t lowbits = logfreq & ((1 << FREQLUT_SAMPLE_SHIFT) - 1);
++  int32_t y = y0 + ((((int64_t)(y1 - y0) * (int64_t)lowbits)) >> FREQLUT_SAMPLE_SHIFT);
++  int32_t hibits = logfreq >> 24;
++  // MiniDexed: a shift of 0..31 (any other is undefined: the Pi shifts by
++  // the count mod 32, so an operator far above 1 MHz stopped dead, and
++  // one below 1/2048 Hz would have been a loud alias)
++  if (hibits > FREQLUT_MAX_LOGFREQ_INT)
++    hibits = FREQLUT_MAX_LOGFREQ_INT;
++  if (hibits < FREQLUT_MAX_LOGFREQ_INT - 31)
++    return 0;
++  return y >> (FREQLUT_MAX_LOGFREQ_INT - hibits);
++}
++
++#endif
+diff -ruN -x '.*' a/src/pitchenv.cpp b/src/pitchenv.cpp
+--- a/src/pitchenv.cpp
++++ b/src/pitchenv.cpp
+@@ -52,24 +52,7 @@
+   advance(0);
+ }
+ 
+-int32_t PitchEnv::getsample() {
+-  if (ix_ < 3 || ((ix_ < 4) && !down_)) {
+-    if (rising_) {
+-      level_ += inc_;
+-      if (level_ >= targetlevel_) {
+-        level_ = targetlevel_;
+-        advance(ix_ + 1);
+-      }
+-    } else {  // !rising
+-      level_ -= inc_;
+-      if (level_ <= targetlevel_) {
+-        level_ = targetlevel_;
+-        advance(ix_ + 1);
+-      }
+-    }
+-  }
+-  return level_;
+-}
++// (PitchEnv::getsample: pitchenv.h, inline: MiniDexed)
+ 
+ void PitchEnv::keydown(bool d) {
+   if (down_ != d) {
+diff -ruN -x '.*' a/src/pitchenv.h b/src/pitchenv.h
+--- a/src/pitchenv.h
++++ b/src/pitchenv.h
+@@ -49,4 +49,24 @@
+ extern const uint8_t pitchenv_rate[];
+ extern const int8_t pitchenv_tab[];
+ 
++// MiniDexed: inline (each operator of each note, each block)
++inline int32_t PitchEnv::getsample() {
++  if (ix_ < 3 || ((ix_ < 4) && !down_)) {
++    if (rising_) {
++      level_ += inc_;
++      if (level_ >= targetlevel_) {
++        level_ = targetlevel_;
++        advance(ix_ + 1);
++      }
++    } else {  // !rising
++      level_ -= inc_;
++      if (level_ <= targetlevel_) {
++        level_ = targetlevel_;
++        advance(ix_ + 1);
++      }
++    }
++  }
++  return level_;
++}
++
+ #endif

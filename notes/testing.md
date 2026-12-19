@@ -85,7 +85,11 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   (`load.sh`'s voice at 32 notes: 2282 to 1989 ns, 13%), and only the notes get faster,
   not each TG's own cost or the mixing. `load.sh` gives each step's longest chunk with
   its parts (each core's TGs, then the mixing on core 1); the chunk varies by about
-  100 µs from run to run.
+  100 µs from run to run. With `synth-dexed-speed.diff` and newlib built with `-O2`
+  (`stdlib-newlib-O2.diff`): synthbench 2231 to 1927 ns (every hash the same), `load.sh`'s
+  voice at 32 notes 1989 to 1295 ns (it has amplitude modulation on five operators: an
+  `expf` each, about 100 ns at `-O0`), each TG's compressor 9.6 to 4.0 µs a block, and
+  `load.sh 32 32` 84-86% to 64-65%.
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
   malformed MIDI through the serial parser over telnet.
 

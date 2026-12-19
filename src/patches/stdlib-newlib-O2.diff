@@ -1,0 +1,13 @@
+diff --git a/configure b/configure
+index 78c0e87..291ec48 100755
+--- a/configure
++++ b/configure
+@@ -202,7 +202,7 @@ if [ $DEBUG -eq 1 ]
+ then
+     CFLAGS_FOR_TARGET="$ARCH -DRASPPI=$RASPBERRYPI $OPTIONS -O0 -g -Wno-parentheses"
+ else
+-    CFLAGS_FOR_TARGET="$ARCH -DRASPPI=$RASPBERRYPI $OPTIONS -Wno-parentheses"
++    CFLAGS_FOR_TARGET="$ARCH -DRASPPI=$RASPBERRYPI $OPTIONS -O2 -ffp-contract=off -Wno-parentheses"
+ fi
+ export CFLAGS_FOR_TARGET CXXFLAGS_FOR_TARGET="$CFLAGS_FOR_TARGET"
+ 

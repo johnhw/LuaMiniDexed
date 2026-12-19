@@ -61,6 +61,15 @@ for P in src/patches/circle-*.diff; do
 		(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))
 done
 
+# MiniDexed's changes to circle-stdlib (src/patches/stdlib-*.diff):
+# newlib-O2: newlib built with -O2 (its CFLAGS gave none: the C library and
+# libm ran unoptimised, expf about 150 cycles) and -ffp-contract=off (no
+# fused multiply-adds: libm's results stay the same, bit for bit)
+for P in src/patches/stdlib-*.diff; do
+	(cd circle-stdlib && \
+		(git apply -R --check ../$P 2>/dev/null || git apply ../$P))
+done
+
 # Build circle-stdlib library
 cd circle-stdlib/
 make mrproper || true
