@@ -43,8 +43,11 @@ CChorus::CChorus (float32_t fSampleRate)
 	m_fLevel (0.0f),
 	m_fLevelApplied (0.0f)
 {
-	m_Line.Allocate ((unsigned) ((Parameters[ParameterDelay].fMax + Parameters[ParameterDepth].fMax)
-				     * fSampleRate / 1000.0f) + 1);
+	for (unsigned i = 0; i < 2; i++)
+	{
+		m_Line[i].Allocate ((unsigned) ((Parameters[ParameterDelay].fMax + Parameters[ParameterDepth].fMax)
+					        * fSampleRate / 1000.0f) + 1);
+	}
 
 	for (unsigned i = 0; i < ParameterUnknown; i++)
 	{
@@ -114,7 +117,8 @@ void CChorus::ApplyDelay (void)
 
 void CChorus::Clear (void)
 {
-	m_Line.Clear ();
+	m_Line[0].Clear ();
+	m_Line[1].Clear ();
 	m_fSin = 0.0f;
 	m_fCos = 1.0f;
 }
@@ -132,7 +136,8 @@ void CChorus::Process (float32_t *pL, float32_t *pR, unsigned nFrames)
 
 	for (unsigned i = 0; i < nFrames; i++)
 	{
-		m_Line.Write (0.5f * (pL[i] + pR[i]));
+		m_Line[0].Write (pL[i]);
+		m_Line[1].Write (pR[i]);
 
 		m_fSin += m_fLFOStep * m_fCos;
 		m_fCos -= m_fLFOStep * m_fSin;
@@ -140,14 +145,17 @@ void CChorus::Process (float32_t *pL, float32_t *pR, unsigned nFrames)
 		// The three phases: 0, 120 and 240 degrees
 		float32_t fHalf = -0.5f * m_fSin;
 		float32_t fSkew = Sin120 * m_fCos;
-		float32_t fLeft = m_Line.TapLinear (m_fDelay + m_fExcursion * m_fSin);
-		float32_t fMiddle = Centre * m_Line.TapLinear (m_fDelay + m_fExcursion * (fHalf + fSkew));
-		float32_t fRight = m_Line.TapLinear (m_fDelay + m_fExcursion * (fHalf - fSkew));
-		m_Line.Advance ();
+		float32_t fMiddleDelay = m_fDelay + m_fExcursion * (fHalf + fSkew);
+		float32_t fLeft = m_Line[0].TapLinear (m_fDelay + m_fExcursion * m_fSin)
+				+ Centre * m_Line[0].TapLinear (fMiddleDelay);
+		float32_t fRight = m_Line[1].TapLinear (m_fDelay + m_fExcursion * (fHalf - fSkew))
+				 + Centre * m_Line[1].TapLinear (fMiddleDelay);
+		m_Line[0].Advance ();
+		m_Line[1].Advance ();
 
 		fLevel += fLevelStep;
-		pL[i] += fLevel * (fLeft + fMiddle);
-		pR[i] += fLevel * (fRight + fMiddle);
+		pL[i] += fLevel * fLeft;
+		pR[i] += fLevel * fRight;
 	}
 
 	m_fLevelApplied = m_fLevel;

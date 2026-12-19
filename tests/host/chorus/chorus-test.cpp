@@ -141,6 +141,34 @@ int main ()
 		check (peak == 0.0f, "on again, nothing from before");
 	}
 
+	// A sound panned hard to one side keeps its chorus there: nothing
+	// reaches the other channel, and the side it is on is chorused
+	for (unsigned side = 0; side < 2; side++)
+	{
+		CChorus c (Rate);
+		Set (c, 0.6f, 3.0f, 12.0f, 1.0f);
+		in.resize (Rate);
+		for (size_t i = 0; i < in.size (); i++)
+			in[i] = 0.5f * sinf (2.0f * 3.14159265f * 440.0f * i / Rate);
+		std::vector<float> zero (in.size (), 0.0f);
+		l = side == 0 ? in : zero;
+		r = side == 0 ? zero : in;
+		for (size_t i = 0; i < in.size (); i += Block)
+			c.Process (&l[i], &r[i], Block);
+		std::vector<float> &on = side == 0 ? l : r, &off = side == 0 ? r : l;
+		float wet = 0, other = 0;
+		for (size_t i = Rate / 10; i < in.size (); i++)
+		{
+			wet = fmaxf (wet, fabsf (on[i] - in[i]));
+			other = fmaxf (other, fabsf (off[i]));
+		}
+		printf ("hard %s: wet peak %.3f, other side %.3f\n",
+			side == 0 ? "left" : "right", wet, other);
+		check (wet > 0.1f && other == 0.0f,
+		       side == 0 ? "panned left, the chorus stays left"
+				 : "panned right, the chorus stays right");
+	}
+
 	// Speed
 	{
 		CChorus c (Rate);
