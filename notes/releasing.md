@@ -54,6 +54,9 @@ All of these must pass on the commit to be released (the head of the branch bein
    the schema) and commit the result. The tests also fail if `help.html` is older than
    `docs/patch_editor.md`.
 6. **The docs:** `README.md` and `docs/` must describe what the release does.
+7. **The summary:** with the checks' results, a few sentences describing the changes
+   since the last release, in plain words (from README's "What's new"), ready for the
+   release's notes.
 
 ## 2. Merge and tag
 
