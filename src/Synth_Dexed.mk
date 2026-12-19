@@ -41,8 +41,10 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #   speed:  the same output again, faster: the amplitude modulation's expf
 #           remembered (the same few values in every note of a block), the
 #           sine kernel a block at a time in four chains, without the
-#           input or bus it does not have, and the envelopes' and the
-#           frequency table's lookups inline
+#           input or bus it does not have, the envelopes' and the
+#           frequency table's lookups inline, and a note's state that is
+#           read every block kept together (its envelopes' rates and
+#           levels and its noise apart): with many TGs it comes from memory
 SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))

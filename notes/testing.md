@@ -89,7 +89,12 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   (`stdlib-newlib-O2.diff`): synthbench 2231 to 1927 ns (every hash the same), `load.sh`'s
   voice at 32 notes 1989 to 1295 ns (it has amplitude modulation on five operators: an
   `expf` each, about 100 ns at `-O0`), each TG's compressor 9.6 to 4.0 µs a block, and
-  `load.sh 32 32` 84-86% to 64-65%.
+  `load.sh 32 32` 84-86% to 64-65%. With many TGs a note's state no longer stays in the
+  cache between blocks (3 cores × 11 TGs × 32 notes; the Pi 4's L2 is 1 MB, shared):
+  measured in the load test, the first code to touch a note each block (its parameters)
+  took about 800 ns of its 2000, against 200 in synthbench. With the state read every
+  block kept together (10 cache lines a note, from 19), `load.sh 32 32` is 57-59%.
+  Prefetching the next notes instead did not help (the loads only moved).
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
   malformed MIDI through the serial parser over telnet.
 

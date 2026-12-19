@@ -1,3 +1,35 @@
+diff -ruN -x '.*' a/src/EngineMsfa.cpp b/src/EngineMsfa.cpp
+--- a/src/EngineMsfa.cpp
++++ b/src/EngineMsfa.cpp
+@@ -37,7 +37,7 @@
+     int32_t gain1 = param.gain_out;
+     int32_t gain2 = Exp2::lookup(param.level_in - (14 * (1 << 24)));
+     if (!(gain1 >= kLevelThresh || gain2 >= kLevelThresh)
+-        || !FmOpKernel::is_sine_fb(param.wave, param.amount, param.table, &param.noise))
++        || !FmOpKernel::is_sine_fb(param.wave, param.amount, param.table, param.noise))
+       return -1;
+     job->output = out;
+     job->phase = param.phase;
+@@ -79,16 +79,16 @@
+           // cout << op << " fb " << inbus << outbus << add << endl;
+           FmOpKernel::compute_fb_wave(param.wave, param.amount, param.table, outptr, param.phase, param.freq,
+                                       gain1, gain2,
+-                                      fb_buf, feedback_shift, add, &param.noise, param.width);
++                                      fb_buf, feedback_shift, add, param.noise, param.width);
+         } else {
+           // cout << op << " pure " << inbus << outbus << add << endl;
+           FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, NULL, param.phase, param.freq,
+-                                   gain1, gain2, add, &param.noise, param.width);
++                                   gain1, gain2, add, param.noise, param.width);
+         }
+       } else {
+         // cout << op << " normal " << inbus << outbus << " " << param.freq << add << endl;
+         FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, buf_[inbus - 1].get(),
+-                                 param.phase, param.freq, gain1, gain2, add, &param.noise, param.width);
++                                 param.phase, param.freq, gain1, gain2, add, param.noise, param.width);
+       }
+       has_contents[outbus] = true;
+     } else if (!add) {
 diff -ruN -x '.*' a/src/controllers.h b/src/controllers.h
 --- a/src/controllers.h
 +++ b/src/controllers.h
@@ -30,7 +62,27 @@ diff -ruN -x '.*' a/src/controllers.h b/src/controllers.h
 diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
 --- a/src/dx7note.cpp
 +++ b/src/dx7note.cpp
-@@ -430,7 +430,7 @@
+@@ -253,7 +253,9 @@
+     params_[op].amount = 0;
+     params_[op].table = NULL;
+     params_[op].width = 0;
+-    FmOpKernel::seed_noise(&params_[op].noise, 0);
++    params_[op].noise = &noise_[op];   // MiniDexed: kept apart (cold)
++    env_[op].setCold(&env_cold_[op]);
++    FmOpKernel::seed_noise(params_[op].noise, 0);
+     note_amount_[op] = 0;
+     eg_shift_[op] = 0;
+     eg_top_[op] = 0;
+@@ -332,7 +334,7 @@
+   porta_gliss_ = ctrls->values_[kControllerPortamentoGlissando];
+   initAmounts(velocity);
+   for (int op = 0; op < 6; op++)  // MiniDexed: each note's own noise
+-    FmOpKernel::seed_noise(&params_[op].noise, noise_seed_++);
++    FmOpKernel::seed_noise(params_[op].noise, noise_seed_++);
+ }
+ 
+ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
+@@ -430,7 +432,7 @@
  
          // TODO: mehhh.. this needs some real tuning.
          //uint32_t pt = exp(((float)sensamp) / 262144 * 0.07 + 12.2);
@@ -39,10 +91,53 @@ diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
          uint32_t ldiff = (uint32_t)(((uint64_t)level) * (((uint64_t)pt << 4)) >> 28);
          level -= ldiff;
        }
+diff -ruN -x '.*' a/src/dx7note.h b/src/dx7note.h
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -137,8 +137,6 @@
+ 
+     int porta_rateindex_;
+     int porta_gliss_;
+-    int32_t porta_curpitch_[6];
+-    int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
+     int32_t pitch_offset_;  // MiniDexed: setPitchOffset
+     // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
+     // note's velocity sets it (op 0 is OP6, as params_)
+@@ -159,9 +157,15 @@
+     // the key is released (then on to silence from the level it was at)
+     void initEgShift(int op, int outlevel);
+     uint8_t eg_shift_[6];
++    bool released_;
++    // MiniDexed: the rest is read only now and then (a new stage, EG shift,
++    // portamento, a noise wave): kept after what every block reads
+     int32_t eg_top_[6];
+     int32_t eg_level_[6];
+-    bool released_;
++    EnvCold env_cold_[6];
++    FmNoise noise_[6];
++    int32_t porta_curpitch_[6];
++    int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
+ };
+ 
+ #endif
 diff -ruN -x '.*' a/src/env.cpp b/src/env.cpp
 --- a/src/env.cpp
 +++ b/src/env.cpp
-@@ -60,44 +60,7 @@
+@@ -50,54 +50,17 @@
+ 
+ void Env::init(const int32_t r[4], const int32_t l[4], int32_t ol, int32_t rate_scaling) {
+   for (int i = 0; i < 4; i++) {
+-    rates_[i] = r[i];
+-    levels_[i] = l[i];
++    c_->rates_[i] = r[i];
++    c_->levels_[i] = l[i];
+   }
+-  outlevel_ = ol;
+-  rate_scaling_ = rate_scaling;
++  c_->outlevel_ = ol;
++  c_->rate_scaling_ = rate_scaling;
+   level_ = 0;
+   down_ = true;
    advance(0);
  }
  
@@ -88,10 +183,124 @@ diff -ruN -x '.*' a/src/env.cpp b/src/env.cpp
  
  void Env::keydown(bool d) {
    if (down_ != d) {
+@@ -113,17 +76,17 @@
+ void Env::advance(int newix) {
+   ix_ = newix;
+   if (ix_ < 4) {
+-    int32_t newlevel = levels_[ix_];
++    int32_t newlevel = c_->levels_[ix_];
+     int32_t actuallevel = scaleoutlevel(newlevel) >> 1;
+-    actuallevel = (actuallevel << 6) + outlevel_ - 4256;
++    actuallevel = (actuallevel << 6) + c_->outlevel_ - 4256;
+     actuallevel = actuallevel < 16 ? 16 : actuallevel;
+     // level here is same as Java impl
+     targetlevel_ = actuallevel << 16;
+     rising_ = (targetlevel_ > level_);
+ 
+     // rate
+-    int32_t qrate = (rates_[ix_] * 41) >> 6;
+-    qrate += rate_scaling_;
++    int32_t qrate = (c_->rates_[ix_] * 41) >> 6;
++    qrate += c_->rate_scaling_;
+     qrate = std::min(int(qrate), 63);
+ 
+ #ifdef ACCURATE_ENVELOPE
+@@ -131,8 +94,8 @@
+       // approximate number of samples at 44.100 kHz to achieve the time
+       // empirically gathered using 2 TF1s, could probably use some double-checking
+       // and cleanup, but it's pretty close for now.
+-      int32_t staticrate = rates_[ix_];
+-      staticrate += rate_scaling_; // needs to be checked, as well, but seems correct
++      int32_t staticrate = c_->rates_[ix_];
++      staticrate += c_->rate_scaling_; // needs to be checked, as well, but seems correct
+       staticrate = std::min(int(staticrate), 99);
+       staticcount_ = staticrate < 77 ? statics[staticrate] : 20 * (99 - staticrate);
+       if (staticrate < 77 && (ix_ == 0 && newlevel == 0)) {
+@@ -152,14 +115,14 @@
+ 
+ void Env::update(const int32_t r[4], const int32_t l[4], int32_t ol, int32_t rate_scaling) {
+   for (int i = 0; i < 4; i++) {
+-    rates_[i] = r[i];
+-    levels_[i] = l[i];
++    c_->rates_[i] = r[i];
++    c_->levels_[i] = l[i];
+   }
+-  outlevel_ = ol;
+-  rate_scaling_ = rate_scaling;
++  c_->outlevel_ = ol;
++  c_->rate_scaling_ = rate_scaling;
+   if ( down_ ) {
+     // for now we simply reset ourselves at level 3
+-    int32_t newlevel = levels_[2];
++    int32_t newlevel = c_->levels_[2];
+     int32_t actuallevel = scaleoutlevel(newlevel) >> 1;
+     actuallevel = (actuallevel << 6) - 4256;
+     actuallevel = actuallevel < 16 ? 16 : actuallevel;
+@@ -174,11 +137,11 @@
+ 
+ void Env::transfer(Env &src) {
+   for (int i = 0; i < 4; i++) {
+-    rates_[i] = src.rates_[i];
+-    levels_[i] = src.levels_[i];
++    c_->rates_[i] = src.c_->rates_[i];
++    c_->levels_[i] = src.c_->levels_[i];
+   }
+-  outlevel_ = src.outlevel_;
+-  rate_scaling_ = src.rate_scaling_;
++  c_->outlevel_ = src.c_->outlevel_;
++  c_->rate_scaling_ = src.c_->rate_scaling_;
+   level_ = src.level_;
+   targetlevel_ = src.targetlevel_;
+   rising_ = src.rising_;
 diff -ruN -x '.*' a/src/env.h b/src/env.h
 --- a/src/env.h
 +++ b/src/env.h
-@@ -81,4 +81,44 @@
+@@ -24,8 +24,20 @@
+ 
+ #define ACCURATE_ENVELOPE
+ 
++// MiniDexed: an envelope's settings (its rates and levels: read only when
++// it moves to a new stage), kept apart from its state, which every block
++// reads: a note's envelopes' state then fits in three cache lines
++struct EnvCold {
++  int32_t rates_[4];
++  int32_t levels_[4];
++  int32_t outlevel_;
++  int32_t rate_scaling_;
++};
++
+ class Env {
+   public:
++    // MiniDexed: where this envelope's settings are (set once, before init)
++    void setCold(EnvCold *c) { c_ = c; }
+ 
+     // The rates and levels arrays are calibrated to match the Dx7 parameters
+     // (ie, value 0..99). The outlevel parameter is calibrated in microsteps
+@@ -60,25 +72,59 @@
+     // if we are not using 44100.
+     static uint32_t sr_multiplier;
+ 
+-    int32_t rates_[4];
+-    int32_t levels_[4];
+-    int32_t outlevel_;
+-    int32_t rate_scaling_;
+-    // Level is stored so that 2^24 is one doubling, ie 16 more bits than
+-    // the DX7 itself (fraction is stored in level rather than separate
+-    // counter)
++    // (the state first: read every block; MiniDexed)
+     int32_t level_;
+     int32_t targetlevel_;
+-    bool rising_;
+     int32_t ix_;
+     int32_t inc_;
+ #ifdef ACCURATE_ENVELOPE
+     int32_t staticcount_;
+ #endif
+-
++    bool rising_;
+     bool down_;
++    EnvCold *c_;   // MiniDexed: the rates and levels (rates_ ... rate_scaling_)
+ 
      void advance(int newix);
  };
  
@@ -243,6 +452,33 @@ diff -ruN -x '.*' a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
  #else
    int32_t phase = phase0;
      if (add) {
+diff -ruN -x '.*' a/src/fm_op_kernel.h b/src/fm_op_kernel.h
+--- a/src/fm_op_kernel.h
++++ b/src/fm_op_kernel.h
+@@ -34,16 +34,18 @@
+   int32_t gain_out;      // computed value (gain[1] to gain[0])
+   int32_t freq;
+   int32_t phase;
++  // MiniDexed: for a table wave (16 and up), its table this block
++  // (FmOpKernel::table), else NULL
++  const int32_t *table;
++  // MiniDexed: the noise wave's state (the note's: Dx7Note keeps it apart,
++  // as only the noise wave reads it)
++  FmNoise *noise;
+   // MiniDexed: the operator's wave (0: the sine) and, for a blend, its
+   // amount this block (0..99: the note's, plus the TG's offset)
+   uint8_t wave;
+   uint8_t amount;
+-  // MiniDexed: for a table wave (16 and up), its table this block
+-  // (FmOpKernel::table), else NULL
+-  const int32_t *table;
+-  // MiniDexed: the noise wave's width this block (0..99), and its state
++  // MiniDexed: the noise wave's width this block (0..99)
+   uint8_t width;
+-  FmNoise noise;
+ };
+ 
+ class FmOpKernel {
 diff -ruN -x '.*' a/src/freqlut.cpp b/src/freqlut.cpp
 --- a/src/freqlut.cpp
 +++ b/src/freqlut.cpp
