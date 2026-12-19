@@ -14,7 +14,9 @@
 --   5. Log panes: filtered by source, printed lines; a log line's UTF-8
 --      as cells (C++'s mapping).
 --   6. The hook screen.layout: run when a handler is added and removed.
---   7. Layouts refused (by Lua and by C++), the old one kept; the setting
+--   7. Pictures (SD:/pictures/banner.lua, made by tools/ansi2lua.py):
+--      loaded, blitted whole, from a later row, cut at a pane's edges.
+--   8. Layouts refused (by Lua and by C++), the old one kept; the setting
 --      screen.panes applied, a bad one refused, the default again.
 -- The hash covers the cells after each part, and the pixels once.
 
@@ -222,7 +224,35 @@ function M.run(log)
   hooks.off("screen.layout", "test")
   same(at(121, 59), "\xC4", "the hook removed: drawn again without it")
 
-  -- 7. layouts refused, the old one kept
+  -- 7. pictures (tools/ansi2lua.py's, from SD:/pictures): blitted whole,
+  -- from a later row, and cut at a pane's edge
+  local pic, perr = screen.picture("SD:/pictures/banner.lua")
+  check(pic and pic.w == 80 and pic.h == 8 and #pic.rows == 8 and pic.title == "MiniDexed",
+        "a picture loaded: " .. tostring(perr))
+  pic = pic or { w = 0, h = 0, rows = {} }
+  st:clear()
+  screen.blit(st, 2, 1, pic)
+  local whole_ok = true
+  for i, r in ipairs(pic.rows) do
+    local c, a2 = st:read(2, i, 80)
+    whole_ok = whole_ok and c == r[1] and a2 == r[2]
+  end
+  check(whole_ok, "the picture's cells, every row")
+  screen.blit(st, 2, 12, pic, 6)                -- its last three rows
+  local c6 = st:read(2, 12, 80)
+  check(pic.rows[6] and c6 == pic.rows[6][1] and (st:read(2, 15, 1)) == " ",
+        "blitted from row 6: three rows")
+  screen.blit(lua_p, 30, 25, pic)               -- 61 columns and 3 rows of it
+  local cut = lua_p:read(30, 27, 80)
+  check(#cut == 61 and pic.rows[3] and cut == pic.rows[3][1]:sub(1, 61), "cut at the pane's edges")
+  same(at(191, 27) .. at(191, 28), "\xBA\xBA", "the frame beside it untouched")
+  check(not screen.picture("SD:/pictures/none.lua"), "no picture file: nil")
+  check(not pcall(screen.blit, st, 0, 0, { rows = { { "ab" } } }), "a row without attributes refused")
+  settled("pictures")
+  h:add(N.md_screen_hash())
+  h:add(T.md_test_screen_pixels())
+
+  -- 8. layouts refused, the old one kept
   local before = N.md_screen_hash()
   local function refused(list, want, what)
     local ok2, why = screen.layout(list)

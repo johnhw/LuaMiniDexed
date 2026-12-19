@@ -11,7 +11,8 @@
 #
 # Test data: generated config, performance and voice bank test cases
 # (SD:/test/, SD:/performance/), the Lua equivalence tests (tests/lua/ as
-# SD:/lua/tests/; examples/scripts/ as SD:/examples/) and, if a clone of
+# SD:/lua/tests/; examples/scripts/ as SD:/examples/; examples/pictures/
+# as SD:/pictures/) and, if a clone of
 # https://github.com/Banana71/Soundplantage is found in $SOUNDPLANTAGE (default ~/build/Soundplantage), its
 # performances, as CI puts them on the SD card (converted to Lua with
 # tools/ini2lua.py, as a user would).
@@ -146,6 +147,8 @@ mmd -i "$MT" ::/lua/tests
 mcopy -i "$MT" "$REPO"/tests/lua/*.lua ::/lua/tests/	# require "tests.NAME"
 mmd -i "$MT" ::/examples
 mcopy -i "$MT" "$REPO"/examples/scripts/*.lua ::/examples/	# for "test examples"
+mmd -i "$MT" ::/pictures
+mcopy -i "$MT" "$REPO"/examples/pictures/*.lua ::/pictures/	# screen.picture (test screenlua)
 if [ -d "$QDIR/extra" ] && [ -n "$(ls -A "$QDIR/extra")" ]; then
 	mcopy -o -s -i "$MT" "$QDIR"/extra/* ::/
 fi

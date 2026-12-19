@@ -8,6 +8,7 @@
 *.syx binary
 *.img binary
 *.bin binary
+*.ans binary
 *.elf binary
 *.dat binary
 *.dtb binary

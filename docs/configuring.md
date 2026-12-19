@@ -335,6 +335,16 @@ nothing, so a status pane can be written in full several times a second. A scrip
 what it keeps on the background in the hook `screen.layout`, which runs after each
 layout. `examples/scripts/hdmistatus.lua` is a status pane of the performance and the TGs.
 
+**Pictures.** ANSI art (`.ans` files, as drawn for DOS) is converted on a PC by
+`tools/ansi2lua.py`, into a Lua file of cells for the card (`SD:/pictures/` holds a
+banner); a script draws it with `screen.blit(pane, x, y, screen.picture(path))`, cut at
+the pane's edges. The converter reads the colours, cursor moves and the SAUCE record
+(the width, iCE colours); `--utf8` reads art saved from a modern terminal.
+
+```sh
+tools/ansi2lua.py art.ans          # writes art.lua: copy it to SD:/pictures/
+```
+
 ### Controls
 
 Buttons and encoders run **actions**. Each control has triggers: `click`,

@@ -278,8 +278,9 @@ def write_h(path):
     open(path, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
 
 
-if len(sys.argv) == 4 and sys.argv[1] == "--lua":
-    write_lua(sys.argv[2])
-    write_h(sys.argv[3])
-else:
-    main()
+if __name__ == "__main__":          # (tools/ansi2lua.py imports CP437)
+    if len(sys.argv) == 4 and sys.argv[1] == "--lua":
+        write_lua(sys.argv[2])
+        write_h(sys.argv[3])
+    else:
+        main()

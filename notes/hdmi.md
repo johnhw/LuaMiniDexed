@@ -1,11 +1,11 @@
 # A paned text console on HDMI: the plan
 
-Status (branch `hdmi`, 2026-12-19): stages 1 to 4 are done: the console runs with
+Status (branch `hdmi`, 2026-12-19): stages 1 to 5 are done: the console runs with
 panes (up to 16: log panes filtered by source and severity, text panes, the
 background), set by the setting `screen.panes` or by scripts through `screen.lua`
-(colours by name, UTF-8, frames and titles with joined lines, fields, bars, `blit`;
-§9.8). Next is stage 5, ANSI pictures (`tools/ansi2lua.py`). See "Resuming" just
-below.
+(colours by name, UTF-8, frames and titles with joined lines, fields, bars; §9.8),
+and draws pictures converted from ANSI art by `tools/ansi2lua.py` (§9.9). Next is
+stage 6, robustness. See "Resuming" just below.
 
 ### Resuming
 
@@ -890,3 +890,27 @@ UTF-8 log line; the hook added and removed; layouts refused by Lua and by C++; t
 setting refused and applied, and the default again. `test examples` loads
 `hdmistatus.lua`, checks its status pane, and that unloading it brings back the
 setting's layout.
+
+### 9.9 Stage 5: ANSI pictures
+
+`tools/ansi2lua.py` converts `.ans` files to Lua data files of rows (characters,
+attributes), as §4.3 planned, rendering as ansilove does: a character in the last
+column moves the cursor to the next line, so a full line's CR LF leaves a blank one;
+LF also returns to column 0. Bold makes the foreground bright; blink is ignored, or
+with iCE colours (`--ice`, or the SAUCE's flag) makes the background bright. 256-colour
+codes take the first 16 and skip the rest. With `--utf8` a character that is one of
+the PC's symbols below 0x20 (`♪` is 0x0D) is drawn, not taken for a control. It
+imports `CP437` from `psf2c.py` (now importable).
+
+On the Pi: `screen.picture(path)` loads one (`datafile.run`: data only), and
+`screen.blit(pane, x, y, art, first)` draws it from row `first`, cut at the pane's
+edges. `examples/pictures/banner.{ans,lua}` (80 x 8) goes on the card as
+`SD:/pictures/` (`qemu/make-sd.sh`, `tools/package-release.sh`). (A file named
+`minidexed.*` is ignored by git here: `.gitignore`'s `MiniDexed*`, with the checkout's
+case-insensitive matching.)
+
+Tests: `tests/host/ansi/ansi-test.sh` (pictures made in the test as bytes: colours,
+cursor moves, the wrap, SAUCE with comments, iCE on and off, TAB, SUB, erasing,
+UTF-8, 256 colours, an empty picture; each read back by LuaJIT; the command line).
+`test screenlua` part 7: the banner loaded, blitted whole, from row 6, and cut at a
+pane's edges, every cell compared with the file's, and the pixels checked.

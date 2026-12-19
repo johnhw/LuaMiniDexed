@@ -50,9 +50,14 @@
 --   screen.box(x, y, w, h, { style = "single"|"double"|"none", fg, bg,
 --                fill = true, title, title_fg, align = "left"|"centre"|"right" })
 --   screen.hline(x, y, w, style, fg, bg), screen.vline(x, y, h, style, fg, bg)
---   screen.blit(pane_or_nil, x, y, art)  a picture: { rows = { { chars,
---                           attrs }, ... } }, raw code page 437 (tools/
---                           ansi2lua.py); nil: the background
+--   screen.blit(pane_or_nil, x, y, art, first)  a picture: { rows = { {
+--                           chars, attrs }, ... } }, raw code page 437,
+--                           from its row first (default 1; to scroll a tall
+--                           one), cut at the pane's edges; nil: the
+--                           background
+--   screen.picture(path)    a picture file (tools/ansi2lua.py makes them from
+--                           ANSI art; SD:/pictures has some): its table, or
+--                           nil and why
 -- A line drawn onto another joins it: the cell's arms are added (┬ ├ ┼ ╦,
 -- and the nearest where code page 437 has none for a mix of single and
 -- double), the new line's arms replacing the old's where both have one.
@@ -99,6 +104,7 @@ local config = require "config"
 local hooks = require "hooks"
 local util = require "util"
 local cp437 = require "cp437"
+local datafile = require "datafile"
 
 local log = util.logger("screen")
 local byte, char, floor = string.byte, string.char, math.floor
@@ -413,17 +419,34 @@ function M.box(x, y, w, h, opts)
   end
 end
 
-function M.blit(pane, x, y, art)
+function M.blit(pane, x, y, art, first)
   pane = pane or M.background
   whole(x, "x"); whole(y, "y")
+  first = whole(first or 1, "first")
   if type(art) ~= "table" or type(art.rows) ~= "table" then fail("not a picture (no rows)") end
-  for i, r in ipairs(art.rows) do
-    local chars, attrs = r[1], r[2]
+  local rows = art.rows
+  for i = math.max(first, 1), #rows do
+    local row = y + i - first
+    if pane.h > 0 and row >= pane.h then break end         -- (below the pane)
+    local r = rows[i]
+    local chars, attrs = type(r) == "table" and r[1], type(r) == "table" and r[2]
     if type(chars) ~= "string" or type(attrs) ~= "string" or #attrs < #chars then
       fail("picture row %d: not { chars, attrs }", i)
     end
-    native.md_pane_put(pane.index, x, y + i - 1, chars, #chars, attrs, 0)
+    native.md_pane_put(pane.index, x, row, chars, #chars, attrs, 0)
   end
+end
+
+-- A picture file (tools/ansi2lua.py): its table, or nil and why
+function M.picture(path)
+  local text, err = datafile.read(path)
+  if not text then return nil, err end
+  local t
+  t, err = datafile.run(text, path, {})
+  if type(t) ~= "table" or type(t.rows) ~= "table" then
+    return nil, err or (path .. ": not a picture (no rows)")
+  end
+  return t
 end
 
 ---------------------------------------------------------------------------

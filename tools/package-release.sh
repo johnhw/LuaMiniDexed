@@ -117,6 +117,8 @@ cp "$CLONE/getsysex.sh" "$CARD/"
 cp "$CLONE"/hwconfig/*.lua "$CARD/boards/"
 mkdir -p "$CARD/lua/library"		# for performances' load_scripts
 cp "$CLONE"/examples/scripts/*.lua "$CARD/lua/library/"
+mkdir -p "$CARD/pictures"		# screen.picture (the HDMI screen)
+cp "$CLONE"/examples/pictures/*.lua "$CARD/pictures/"
 [ -d "$SOUNDPLANTAGE/performance" ] ||
 	git clone --depth 1 https://github.com/Banana71/Soundplantage "$SOUNDPLANTAGE"
 cp -r "$SOUNDPLANTAGE/performance" "$SOUNDPLANTAGE"/*.pdf "$CARD/"
@@ -137,6 +139,7 @@ step "lua-modules"
 (cd "$CLONE/src" && python3 lua/embed.py --sd "$STAGE/lua-modules" lua/*.lua lua/*/*.lua)
 mkdir -p "$STAGE/examples"
 cp -r "$CLONE/examples/scripts" "$STAGE/examples/"
+cp -r "$CLONE/examples/pictures" "$STAGE/examples/"
 mkdir -p "$STAGE/docs"			# the user documentation, to read offline
 cp "$CLONE"/docs/*.md "$STAGE/docs/"
 
