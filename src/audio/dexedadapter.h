@@ -264,6 +264,15 @@ public:
 
 	void getSamples (float32_t* buffer, uint16_t n_samples)
 	{
+		getSamples (buffer, n_samples, false);
+	}
+
+	// bDefer: when the compressor is on and the chunk renders in one
+	// call, it is left to the caller (Compress, Compress4: the same
+	// samples) and true returned. When events split the chunk it runs on
+	// each part here, as Dexed does.
+	bool getSamples (float32_t* buffer, uint16_t n_samples, bool bDefer)
+	{
 		m_SpinLock.Acquire ();
 		Take ();
 		bool bShrink = m_nVoicesTo != 0 && m_nVoicesTo < used_notes;
@@ -275,13 +284,22 @@ public:
 		// Apply the events due before each block, and render up to the
 		// block of the next one: in one call when none is due inside the
 		// chunk (Dexed's filter and compressor run on the whole of it)
+		bool bCompress = bDefer && use_compressor;
+		defer_compressor = bCompress;
+		bool bWhole = true;
 		unsigned nPos = 0;
 		while (nPos < n_samples)
 		{
 			unsigned nNext = ApplyDue (nPos, n_samples);
 			Dexed::getSamples (buffer + nPos, (uint16_t) (nNext - nPos));
+			if (bCompress && !(nPos == 0 && nNext == n_samples))
+			{
+				compressor->doCompression (buffer + nPos, (uint16_t) (nNext - nPos));
+				bWhole = false;
+			}
 			nPos = nNext;
 		}
+		defer_compressor = false;
 
 		if (bShrink)
 		{
@@ -289,6 +307,48 @@ public:
 		}
 		m_nFrame += n_samples;
 		m_SpinLock.Release ();
+		return bCompress && bWhole;
+	}
+
+	// The compressor on a chunk getSamples left to it, under the lock
+	// (its settings change under it)
+	void Compress (float32_t* buffer, uint16_t n_samples)
+	{
+		m_SpinLock.Acquire ();
+		compressor->doCompression (buffer, n_samples);
+		m_SpinLock.Release ();
+	}
+
+	// Compress on four TGs' chunks, at once where it can be (aarch64)
+	static void Compress4 (CDexedAdapter *const pTG[4], float32_t *const pBuffer[4],
+			       uint16_t n_samples)
+	{
+#if defined(__aarch64__)
+		Compressor *c[4];
+		for (unsigned k = 0; k < 4; k++)
+		{
+			c[k] = pTG[k]->compressor;
+		}
+		if (Compressor::canBatch (c, n_samples))
+		{
+			// (the TGs' locks taken in order: none is taken with another
+			// anywhere else)
+			for (unsigned k = 0; k < 4; k++)
+			{
+				pTG[k]->m_SpinLock.Acquire ();
+			}
+			Compressor::doCompression4 (c, pBuffer, n_samples);
+			for (unsigned k = 4; k-- > 0; )
+			{
+				pTG[k]->m_SpinLock.Release ();
+			}
+			return;
+		}
+#endif
+		for (unsigned k = 0; k < 4; k++)
+		{
+			pTG[k]->Compress (pBuffer[k], n_samples);
+		}
 	}
 
 	// The voices in use, 1 to maxnotes, without the panic setMaxNotes has.

@@ -100,6 +100,14 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   other from the L1 cache, and `expf`/`frexpf` are inline copies of newlib's (the same
   operations, unfused; checked against libm for all 2^32 inputs on the Pi), four samples
   at a time where they can be; in the load test about 1% of the chunk (idle 7% to 6%).
+  Then each core's TGs' compressors run four at a time, after their renders
+  (`CSynthEngine::RenderTGs`): the high pass, the level and the gain's smoothing each wait
+  on the sample before, so four TGs a lane each cost about one; an exp of under 2^-26 is
+  1 (the gain below the threshold); four TGs' 128 frames 21.6 to 9.2 µs. Checked on the
+  Pi: 80,000 random chunks of four against `doCompression`, and the exp and log blocks
+  against libm's `expf` and `log10f_approx` for all 2^32 inputs. `load.sh`'s longest
+  chunk moves less than its noise; the mean of each 10 ms's longest (measured with a
+  copy of `load.lua`) went 150 to 140 µs idle and 1093 to 1074 µs with every note held.
   Prefetching the next notes instead did not help (the loads only moved).
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
   malformed MIDI through the serial parser over telnet.

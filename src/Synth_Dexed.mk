@@ -47,7 +47,10 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #           levels, its noise and its wave tables apart): with many TGs it
 #           comes from memory; and the compressor's expf and frexpf inline,
 #           four at a time where it can (newlib's operations: the same
-#           results), and its block arrays out of each other's cache sets
+#           results), and its block arrays out of each other's cache sets;
+#           and four TGs' compressors at once (Compressor::doCompression4,
+#           left to it by getSamples: its filters a lane each), the exp
+#           that is 1 (below 2^-26) not computed
 SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))

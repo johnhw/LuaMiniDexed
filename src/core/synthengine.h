@@ -185,6 +185,7 @@ public:
 	// A chunk of nFrames (at most the nChunkFrames given)
 	void BeginChunk (unsigned nFrames);		// the curves
 	void RenderTG (unsigned nTG, unsigned nFrames);	// a TG's samples, delayed
+	void RenderTGs (unsigned nFirst, unsigned nCount, unsigned nFrames); // those of TGs nFirst.. (up to m_nToneGenerators)
 	// The TGs mixed and through the effects, at the master gain (ramped
 	// over the chunk), interleaved L R (bSwap: R L)
 	void MixStereo (float32_t *pOut, unsigned nFrames, bool bSwap);

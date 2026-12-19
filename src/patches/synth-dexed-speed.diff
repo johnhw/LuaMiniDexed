@@ -53,7 +53,7 @@ diff -ruN -x '.*' a/src/EngineMsfa.h b/src/EngineMsfa.h
 diff -ruN -x '.*' a/src/compressor.h b/src/compressor.h
 --- a/src/compressor.h
 +++ b/src/compressor.h
-@@ -21,8 +21,135 @@
+@@ -21,8 +21,174 @@
  #include <inttypes.h>
  #include <arm_math.h> //ARM DSP extensions.  https://www.keil.com/pack/doc/CMSIS/DSP/html/index.html
  #include "synth.h"
@@ -157,26 +157,65 @@ diff -ruN -x '.*' a/src/compressor.h b/src/compressor.h
 +  return vcvt_f32_f64(y);
 +}
 +
++// out[0..3] = md_expf(x[0..3])
++static inline void md_expf4(float32x4_t x, float *out)
++{
++  uint32_t ax = vmaxvq_u32(vandq_u32(vreinterpretq_u32_f32(x), vdupq_n_u32(0x7fffffffu)));
++  if (ax < 0x32800000u) {   // each |x| < 2^-26: the library's expf is 1 (checked for each)
++    vst1q_f32(out, vdupq_n_f32(1.0f));
++  } else if ((ax >> 20) > 0x42a) {   // a lane the library's: each as md_expf
++    float v[4];
++    vst1q_f32(v, x);
++    for (int j = 0; j < 4; j++)
++      out[j] = md_expf(v[j]);
++  } else {
++    vst1q_f32(out, vcombine_f32(md_expf2(vget_low_f32(x)), md_expf2(vget_high_f32(x))));
++  }
++}
++
 +// out[i] = md_expf(k * in[i]) (k * in[i] a float product, as pow10f's)
 +static inline void md_expf_block(const float *in, float k, float *out, int len)
 +{
 +  int i = 0;
-+  for (; i + 4 <= len; i += 4) {
-+    float32x4_t x = vmulq_n_f32(vld1q_f32(in + i), k);
-+    uint32x4_t top = vandq_u32(vshrq_n_u32(vreinterpretq_u32_f32(x), 20), vdupq_n_u32(0x7ff));
-+    if (vmaxvq_u32(top) > 0x42a) {   // a lane the library's: each as md_expf
-+      float v[4];
-+      vst1q_f32(v, x);
-+      for (int j = 0; j < 4; j++)
-+        out[i + j] = md_expf(v[j]);
++  // eight at a time: when all eight take the vector path, as two
++  // independent fours (more for the core to overlap)
++  for (; i + 8 <= len; i += 8) {
++    float32x4_t x0 = vmulq_n_f32(vld1q_f32(in + i), k);
++    float32x4_t x1 = vmulq_n_f32(vld1q_f32(in + i + 4), k);
++    uint32x4_t a0 = vandq_u32(vreinterpretq_u32_f32(x0), vdupq_n_u32(0x7fffffffu));
++    uint32x4_t a1 = vandq_u32(vreinterpretq_u32_f32(x1), vdupq_n_u32(0x7fffffffu));
++    if (vminvq_u32(vminq_u32(a0, a1)) < 0x32800000u || (vmaxvq_u32(vmaxq_u32(a0, a1)) >> 20) > 0x42a) {
++      md_expf4(x0, out + i);
++      md_expf4(x1, out + i + 4);
 +      continue;
 +    }
-+    float32x2_t lo = md_expf2(vget_low_f32(x));
-+    float32x2_t hi = md_expf2(vget_high_f32(x));
-+    vst1q_f32(out + i, vcombine_f32(lo, hi));
++    float32x2_t y0 = md_expf2(vget_low_f32(x0)), y1 = md_expf2(vget_high_f32(x0));
++    float32x2_t y2 = md_expf2(vget_low_f32(x1)), y3 = md_expf2(vget_high_f32(x1));
++    vst1q_f32(out + i, vcombine_f32(y0, y1));
++    vst1q_f32(out + i + 4, vcombine_f32(y2, y3));
 +  }
++  for (; i + 4 <= len; i += 4)
++    md_expf4(vmulq_n_f32(vld1q_f32(in + i), k), out + i);
 +  for (; i < len; i++)
 +    out[i] = md_expf(k * in[i]);
++}
++
++// MiniDexed: x as it is, but not fused into an add (see md_unfused)
++static inline float32x4_t md_unfused4(float32x4_t x)
++{
++  __asm__("" : "+w"(x));
++  return x;
++}
++
++// MiniDexed: s[0..3] transposed (four rows of four)
++static inline void md_tr4(float32x4_t s[4])
++{
++  float32x4_t t0 = vtrn1q_f32(s[0], s[1]), t1 = vtrn2q_f32(s[0], s[1]);
++  float32x4_t t2 = vtrn1q_f32(s[2], s[3]), t3 = vtrn2q_f32(s[2], s[3]);
++  s[0] = vreinterpretq_f32_f64(vtrn1q_f64(vreinterpretq_f64_f32(t0), vreinterpretq_f64_f32(t2)));
++  s[1] = vreinterpretq_f32_f64(vtrn1q_f64(vreinterpretq_f64_f32(t1), vreinterpretq_f64_f32(t3)));
++  s[2] = vreinterpretq_f32_f64(vtrn2q_f64(vreinterpretq_f64_f32(t0), vreinterpretq_f64_f32(t2)));
++  s[3] = vreinterpretq_f32_f64(vtrn2q_f64(vreinterpretq_f64_f32(t1), vreinterpretq_f64_f32(t3)));
 +}
 +#else
 +static inline float md_expf(float x) { return expf(x); }
@@ -189,7 +228,7 @@ diff -ruN -x '.*' a/src/compressor.h b/src/compressor.h
  
  class Compressor
  {
-@@ -67,11 +194,11 @@
+@@ -67,11 +233,11 @@
          arm_scale_f32(audio_block, pre_gain, audio_block, len); //use ARM DSP for speed!
  
        //calculate the level of the audio (ie, calculate a smoothed version of the signal power)
@@ -203,7 +242,7 @@ diff -ruN -x '.*' a/src/compressor.h b/src/compressor.h
        calcGain(audio_level_dB_block, gain_block, len);  //returns through gain_block
  
        //apply the desired gain...store the processed audio back into audio_block
-@@ -84,11 +211,23 @@
+@@ -84,11 +250,23 @@
      void calcAudioLevel_dB(float *wav_block, float *level_dB_block, uint16_t len) { 
      	
        // calculate the instantaneous signal power (square the signal)
@@ -228,7 +267,7 @@ diff -ruN -x '.*' a/src/compressor.h b/src/compressor.h
        for (uint16_t i = 0; i < len; i++) {
          // first-order low-pass filter to get a running estimate of the average power
          wav_pow_block[i] = c1*prev_level_lp_pow + c2*wav_pow_block[i];
-@@ -99,6 +238,7 @@
+@@ -99,6 +277,7 @@
          //now convert the signal power to dB (but not yet multiplied by 10.0)
          level_dB_block[i] = log10f_approx(wav_pow_block[i]);
        }
@@ -236,7 +275,7 @@ diff -ruN -x '.*' a/src/compressor.h b/src/compressor.h
  
        //limit the amount that the state of the smoothing filter can go toward negative infinity
        if (prev_level_lp_pow < (1.0E-13)) prev_level_lp_pow = 1.0E-13;  //never go less than -130 dBFS 
-@@ -114,16 +254,20 @@
+@@ -114,16 +293,20 @@
      void calcGain(float *audio_level_dB_block, float *gain_block,uint16_t len) { 
      
        //first, calculate the instantaneous target gain based on the compression ratio
@@ -259,7 +298,7 @@ diff -ruN -x '.*' a/src/compressor.h b/src/compressor.h
  
        return;  //output is passed through gain_block
      }
-@@ -133,7 +277,7 @@
+@@ -133,7 +316,7 @@
      void calcInstantaneousTargetGain(float *audio_level_dB_block, float *inst_targ_gain_dB_block, uint16_t len) {
        
        // how much are we above the compression threshold?
@@ -268,7 +307,7 @@ diff -ruN -x '.*' a/src/compressor.h b/src/compressor.h
  
        arm_offset_f32(audio_level_dB_block,  //CMSIS DSP for "add a constant value to all elements"
          -thresh_dBFS,                         //this is the value to be added
-@@ -288,7 +432,7 @@
+@@ -288,7 +471,7 @@
      // Accelerate the powf(10.0,x) function
      static float pow10f(float x) {
        //return powf(10.0f,x)   //standard, but slower
@@ -277,7 +316,7 @@ diff -ruN -x '.*' a/src/compressor.h b/src/compressor.h
      }
  
      // Accelerate the log10f(x)  function?
-@@ -314,7 +458,7 @@
+@@ -314,7 +497,7 @@
        int E;
      
        // This is the approximation to log2()
@@ -286,7 +325,7 @@ diff -ruN -x '.*' a/src/compressor.h b/src/compressor.h
        //  Y = C[0]*F*F*F + C[1]*F*F + C[2]*F + C[3] + E;
        //Y = *C++;
        Y = 1.23149591368684f;
-@@ -331,6 +475,37 @@
+@@ -331,6 +514,224 @@
      
        return(Y);
      }
@@ -297,28 +336,215 @@ diff -ruN -x '.*' a/src/compressor.h b/src/compressor.h
 +    // the compiler makes of the polynomial, then + E, * log10(2)); a lane
 +    // not normal (0, subnormal, inf, nan): each by log10f_approx
 +    static void log10f_approx_block(const float *in, float *out, int len) {
++      int i = 0;
++      // eight at a time: when all eight are normal, as two independent fours
++      for (; i + 8 <= len; i += 8) {
++        uint32x4_t i0 = vandq_u32(vreinterpretq_u32_f32(vld1q_f32(in + i)), vdupq_n_u32(0x7fffffffu));
++        uint32x4_t i1 = vandq_u32(vreinterpretq_u32_f32(vld1q_f32(in + i + 4)), vdupq_n_u32(0x7fffffffu));
++        uint32x4_t m = vmaxq_u32(vsubq_u32(i0, vdupq_n_u32(0x00800000u)), vsubq_u32(i1, vdupq_n_u32(0x00800000u)));
++        if (vmaxvq_u32(m) > 0x7effffffu) {
++          log10f_approx4(in + i, out + i);
++          log10f_approx4(in + i + 4, out + i + 4);
++          continue;
++        }
++        vst1q_f32(out + i, log10f_approx_normal(i0));
++        vst1q_f32(out + i + 4, log10f_approx_normal(i1));
++      }
++      for (; i + 4 <= len; i += 4)
++        log10f_approx4(in + i, out + i);
++      for (; i < len; i++)
++        out[i] = log10f_approx(in[i]);
++    }
++
++    // log10f_approx of four normal floats' bits (sign cleared)
++    static inline float32x4_t log10f_approx_normal(uint32x4_t ix) {
 +      const float32x4_t c0 = vdupq_n_f32(1.23149591368684f);
 +      const float32x4_t c1 = vdupq_n_f32(-4.11852516267426f);
 +      const float32x4_t c2 = vdupq_n_f32(6.02197014179219f);
 +      const float32x4_t c3 = vdupq_n_f32(-3.13396450166353f);
-+      int i = 0;
-+      for (; i + 4 <= len; i += 4) {
-+        uint32x4_t ix = vandq_u32(vreinterpretq_u32_f32(vld1q_f32(in + i)), vdupq_n_u32(0x7fffffffu));
-+        if (vmaxvq_u32(vsubq_u32(ix, vdupq_n_u32(0x00800000u))) > 0x7effffffu) {
-+          for (int j = 0; j < 4; j++)
-+            out[i + j] = log10f_approx(in[i + j]);
-+          continue;
-+        }
-+        float32x4_t f = vreinterpretq_f32_u32(vorrq_u32(vandq_u32(ix, vdupq_n_u32(0x007fffffu)), vdupq_n_u32(0x3f000000u)));
-+        float32x4_t e = vcvtq_f32_s32(vsubq_s32(vreinterpretq_s32_u32(vshrq_n_u32(ix, 23)), vdupq_n_s32(126)));
-+        float32x4_t y = vfmaq_f32(c1, f, c0);
-+        y = vfmaq_f32(c2, y, f);
-+        y = vfmaq_f32(c3, y, f);
-+        y = vaddq_f32(e, y);
-+        vst1q_f32(out + i, vmulq_n_f32(y, 0.3010299956639812f));
++      float32x4_t f = vreinterpretq_f32_u32(vorrq_u32(vandq_u32(ix, vdupq_n_u32(0x007fffffu)), vdupq_n_u32(0x3f000000u)));
++      float32x4_t e = vcvtq_f32_s32(vsubq_s32(vreinterpretq_s32_u32(vshrq_n_u32(ix, 23)), vdupq_n_s32(126)));
++      float32x4_t y = vfmaq_f32(c1, f, c0);
++      y = vfmaq_f32(c2, y, f);
++      y = vfmaq_f32(c3, y, f);
++      y = vaddq_f32(e, y);
++      return vmulq_n_f32(y, 0.3010299956639812f);
++    }
++
++    // out[0..3] = log10f_approx(in[0..3])
++    static inline void log10f_approx4(const float *in, float *out) {
++      uint32x4_t ix = vandq_u32(vreinterpretq_u32_f32(vld1q_f32(in)), vdupq_n_u32(0x7fffffffu));
++      if (vmaxvq_u32(vsubq_u32(ix, vdupq_n_u32(0x00800000u))) > 0x7effffffu) {
++        for (int j = 0; j < 4; j++)
++          out[j] = log10f_approx(in[j]);
++      } else {
++        vst1q_f32(out, log10f_approx_normal(ix));
 +      }
-+      for (; i < len; i++)
-+        out[i] = log10f_approx(in[i]);
++    }
++#endif
++
++
++
++  public:
++#if defined(__aarch64__)
++    // MiniDexed: four compressors at once (four tone generators' chunks),
++    // each sample the same as doCompression gives: the three filters that
++    // go sample by sample (the high pass, the level, the smoothing) wait on
++    // the last sample's result, so four of them, a lane each, take about
++    // the time of one; the rest goes chunk by chunk, as doCompression's
++    // (the level's * 10 and the target gain in one pass)
++    static const uint16_t BATCH_LEN = 256;
++
++    // Whether doCompression4 can take these: lengths a multiple of 4, up
++    // to BATCH_LEN, each with the high pass
++    static bool canBatch(Compressor *const c[4], uint16_t len) {
++      if (len == 0 || len > BATCH_LEN || (len & 3))
++        return false;
++      for (int k = 0; k < 4; k++)
++        if (!c[k]->use_HP_prefilter || c[k]->hp_filt_struct.numStages != 1)
++          return false;
++      return true;
++    }
++
++    // The level's dB (from log10f_approx's) * 10, then
++    // calcInstantaneousTargetGain: the same operations, in one pass (len a
++    // multiple of 4)
++    void calcTargetGain4(const float *log10_block, float *inst_targ_gain_dB_block, uint16_t len) {
++      const float32x4_t ten = vdupq_n_f32(10.0f), off = vdupq_n_f32(-thresh_dBFS);
++      const float32x4_t sc = vdupq_n_f32(1.0f / comp_ratio), z = vdupq_n_f32(0.0f);
++      for (uint16_t i = 0; i < len; i += 4) {
++        float32x4_t above = vaddq_f32(md_unfused4(vmulq_f32(vld1q_f32(log10_block + i), ten)), off);
++        float32x4_t t = vsubq_f32(md_unfused4(vmulq_f32(above, sc)), above);
++        vst1q_f32(inst_targ_gain_dB_block + i, vbslq_f32(vcgtq_f32(t, z), z, t));
++      }
++    }
++
++    // c[k]->doCompression(block[k], len), for k = 0..3 (canBatch is true)
++    static void doCompression4(Compressor *const c[4], float *const block[4], uint16_t len) {
++      float a[4][BATCH_LEN + 16], b[4][BATCH_LEN + 16];
++
++      // the high pass, as arm_biquad_cascade_df1_f32's NEON code: each
++      // product rounded, y = ((b1 x1 + 0 x3) + a2 y2) + ((b0 x + b2 x2) + a1 y1),
++      // where x3 is 0 for the chunk's first sample (that code's state
++      // starts as 0, x2, x1)
++      {
++        float v[9][4];   // b0 b1 b2 a1 a2, then the state: x2 x1 y2 y1
++        for (int k = 0; k < 4; k++) {
++          for (int j = 0; j < 5; j++)
++            v[j][k] = c[k]->hp_filt_struct.pCoeffs[j];
++          for (int j = 0; j < 4; j++)
++            v[5 + j][k] = c[k]->hp_filt_struct.pState[j];
++        }
++        const float32x4_t B0 = vld1q_f32(v[0]), B1 = vld1q_f32(v[1]), B2 = vld1q_f32(v[2]);
++        const float32x4_t A1 = vld1q_f32(v[3]), A2 = vld1q_f32(v[4]);
++        float32x4_t X2 = vld1q_f32(v[5]), X1 = vld1q_f32(v[6]);
++        float32x4_t Y2 = vld1q_f32(v[7]), Y1 = vld1q_f32(v[8]);
++        const float32x4_t Z = vdupq_n_f32(0.0f);
++        float32x4_t X3 = Z;
++        for (uint16_t i = 0; i < len; i += 4) {
++          float32x4_t s[4];
++          for (int k = 0; k < 4; k++)
++            s[k] = vld1q_f32(block[k] + i);
++          md_tr4(s);
++          for (int j = 0; j < 4; j++) {
++            float32x4_t t0 = vaddq_f32(md_unfused4(vmulq_f32(B1, X1)), md_unfused4(vmulq_f32(Z, X3)));
++            t0 = vaddq_f32(t0, md_unfused4(vmulq_f32(A2, Y2)));
++            float32x4_t t1 = vaddq_f32(md_unfused4(vmulq_f32(B0, s[j])), md_unfused4(vmulq_f32(B2, X2)));
++            t1 = vaddq_f32(t1, md_unfused4(vmulq_f32(A1, Y1)));
++            X3 = X2; X2 = X1; X1 = s[j];
++            Y2 = Y1; Y1 = vaddq_f32(t0, t1);
++            s[j] = Y1;
++          }
++          md_tr4(s);
++          for (int k = 0; k < 4; k++)
++            vst1q_f32(block[k] + i, s[k]);
++        }
++        float32x4_t st[4] = {X2, X1, Y2, Y1};
++        md_tr4(st);
++        for (int k = 0; k < 4; k++)
++          vst1q_f32(c[k]->hp_filt_struct.pState, st[k]);
++      }
++
++      // the pre-gain, the power
++      for (int k = 0; k < 4; k++) {
++        if (c[k]->pre_gain > 0.0f && c[k]->pre_gain != 1.0f)
++          arm_scale_f32(block[k], c[k]->pre_gain, block[k], len);
++        arm_mult_f32(block[k], block[k], a[k], len);
++      }
++
++      // the level's low pass (as calcAudioLevel_dB), then its dB
++      {
++        float v[3][4];
++        for (int k = 0; k < 4; k++) {
++          float c1 = c[k]->level_lp_const, c2 = 1.0f - c1;
++          v[0][k] = c1;
++          v[1][k] = c2;
++          v[2][k] = c[k]->prev_level_lp_pow;
++        }
++        const float32x4_t C1 = vld1q_f32(v[0]), C2 = vld1q_f32(v[1]);
++        float32x4_t P = vld1q_f32(v[2]);
++        for (uint16_t i = 0; i < len; i += 4) {
++          float32x4_t s[4];
++          for (int k = 0; k < 4; k++)
++            s[k] = vld1q_f32(a[k] + i);
++          md_tr4(s);
++          for (int j = 0; j < 4; j++) {
++            P = vfmaq_f32(vmulq_f32(C2, s[j]), C1, P);
++            s[j] = P;
++          }
++          md_tr4(s);
++          for (int k = 0; k < 4; k++)
++            vst1q_f32(a[k] + i, s[k]);
++        }
++        float p[4];
++        vst1q_f32(p, P);
++        for (int k = 0; k < 4; k++) {
++          c[k]->prev_level_lp_pow = p[k];
++          log10f_approx_block(a[k], b[k], len);
++          if (c[k]->prev_level_lp_pow < (1.0E-13)) c[k]->prev_level_lp_pow = 1.0E-13;
++          c[k]->calcTargetGain4(b[k], a[k], len);
++        }
++      }
++
++      // the gain's attack and release (as calcSmoothedGain_dB)
++      {
++        float v[5][4];
++        for (int k = 0; k < 4; k++) {
++          v[0][k] = c[k]->attack_const;
++          v[1][k] = c[k]->release_const;
++          v[2][k] = 1.0f - c[k]->attack_const;
++          v[3][k] = 1.0f - c[k]->release_const;
++          v[4][k] = c[k]->prev_gain_dB;
++        }
++        const float32x4_t KA = vld1q_f32(v[0]), KR = vld1q_f32(v[1]);
++        const float32x4_t MA = vld1q_f32(v[2]), MR = vld1q_f32(v[3]);
++        float32x4_t G = vld1q_f32(v[4]);
++        for (uint16_t i = 0; i < len; i += 4) {
++          float32x4_t s[4];
++          for (int k = 0; k < 4; k++)
++            s[k] = vld1q_f32(a[k] + i);
++          md_tr4(s);
++          for (int j = 0; j < 4; j++) {
++            uint32x4_t att = vcltq_f32(s[j], G);
++            G = vfmaq_f32(vmulq_f32(vbslq_f32(att, MA, MR), s[j]), vbslq_f32(att, KA, KR), G);
++            s[j] = G;
++          }
++          md_tr4(s);
++          for (int k = 0; k < 4; k++)
++            vst1q_f32(b[k] + i, s[k]);
++        }
++        float g[4];
++        vst1q_f32(g, G);
++        for (int k = 0; k < 4; k++)
++          c[k]->prev_gain_dB = g[k];
++      }
++
++      // the gain, applied
++      for (int k = 0; k < 4; k++) {
++        arm_scale_f32(b[k], 1.0f/20.0f, b[k], len);
++        md_expf_block(b[k], 2.302585092994f, a[k], len);
++        arm_mult_f32(block[k], a[k], block[k], len);
++      }
 +    }
 +#endif
      
@@ -353,6 +579,29 @@ diff -ruN -x '.*' a/src/controllers.h b/src/controllers.h
  };
  
  #endif
+diff -ruN -x '.*' a/src/dexed.cpp b/src/dexed.cpp
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -308,7 +308,7 @@
+   fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
+ 
+ #ifndef TEENSYDUINO
+-  if (use_compressor == true)
++  if (use_compressor == true && !defer_compressor)
+     compressor->doCompression(buffer, n_samples);
+ #endif
+ }
+diff -ruN -x '.*' a/src/dexed.h b/src/dexed.h
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -439,6 +439,7 @@
+     void getSamples(int16_t* buffer, uint16_t n_samples);
+     void compress(float* wav_in, float* wav_out, uint16_t n, float threshold, float slope, uint16_t sr,  float tla, float twnd, float tatt, float trel);
+     bool use_compressor;
++    bool defer_compressor = false;   // MiniDexed: getSamples leaves the compressor to its caller
+     uint8_t velocity_offset;
+     uint8_t velocity_max;
+     float velocity_diff;
 diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
 --- a/src/dx7note.cpp
 +++ b/src/dx7note.cpp

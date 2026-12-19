@@ -297,13 +297,9 @@ void CMiniDexed::Run (unsigned nCore)
 			unsigned nStartTicks = CTimer::GetClockTicks ();
 			assert (m_nFramesToProcess <= m_pConfig->MaxChunkSize);
 			unsigned nTG = m_pConfig->GetTGsCore1() + (nCore-2)*m_pConfig->GetTGsCore23();
-			for (unsigned i = 0; i < m_pConfig->GetTGsCore23(); i++, nTG++)
+			if (nTG < m_nToneGenerators)
 			{
-				assert (nTG < CConfig::AllToneGenerators);
-				if (nTG < m_nToneGenerators)
-				{
-					m_Engine.RenderTG (nTG, m_nFramesToProcess);
-				}
+				m_Engine.RenderTGs (nTG, m_pConfig->GetTGsCore23(), m_nFramesToProcess);
 			}
 			m_nCoreMicros[nCore] = (CTimer::GetClockTicks () - nStartTicks) / (CLOCKHZ / 1000000);
 		}
@@ -433,10 +429,7 @@ void CMiniDexed::ProcessSound (void)
 
 		// process the TGs assigned to core 1
 		assert (nFrames <= CConfig::MaxChunkSize);
-		for (unsigned i = 0; i < m_pConfig->GetTGsCore1(); i++)
-		{
-			m_Engine.RenderTG (i, nFrames);
-		}
+		m_Engine.RenderTGs (0, m_pConfig->GetTGsCore1(), nFrames);
 		unsigned nOwnTicks = CTimer::GetClockTicks ();
 
 		// wait for cores 2 and 3 to complete their work
