@@ -95,7 +95,11 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   took about 800 ns of its 2000, against 200 in synthbench. With the state read every
   block kept together (10 cache lines a note, from 19), `load.sh 32 32` is 57-59%; with
   the operators' parameters at 20 bytes each (a table wave's table, the noise state and
-  the pitch envelope's rates and levels apart too), 52-54%.
+  the pitch envelope's rates and levels apart too), 52-54%. Each TG's compressor (about
+  100 cycles a sample in synthbench) is a third faster: its arrays no longer evict each
+  other from the L1 cache, and `expf`/`frexpf` are inline copies of newlib's (the same
+  operations, unfused; checked against libm for all 2^32 inputs on the Pi), four samples
+  at a time where they can be; in the load test about 1% of the chunk (idle 7% to 6%).
   Prefetching the next notes instead did not help (the loads only moved).
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
   malformed MIDI through the serial parser over telnet.
