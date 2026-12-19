@@ -81,8 +81,11 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   (its header says how to run it). A change meant to leave the sound alone keeps every
   hash: the engine's state starts from zero, so the hashes are the same from boot to boot.
   December 2026, Pi 4: 2717 ns a note for each 64 samples, 2208 ns with
-  `synth-dexed-perf.diff`. `load.sh` cannot show that: its figure is the longest chunk on
-  core 1, which varies by about 100 µs from run to run.
+  `synth-dexed-perf.diff`. That is an average: the gain varies by voice and note count
+  (`load.sh`'s voice at 32 notes: 2282 to 1989 ns, 13%), and only the notes get faster,
+  not each TG's own cost or the mixing. `load.sh` gives each step's longest chunk with
+  its parts (each core's TGs, then the mixing on core 1); the chunk varies by about
+  100 µs from run to run.
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
   malformed MIDI through the serial parser over telnet.
 

@@ -73,7 +73,7 @@ To add a board, put a file of its settings in `boards/` (and send it to
 |---|---|---|
 | `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"`. mki and opl play the operator waves W1-W8 only, and the others as a sine (see [Operator waves](#operator-waves)) |
 | `engine.tone_generators` | 16 on a Pi 4/5, 8 on a Pi 2/3, 1 on a Pi 1 | 1 to 32 on any Pi but a Pi 1 (more than 16 is for layers: MIDI has 16 channels) |
-| `engine.polyphony` | 32 on a Pi 4/5 (24 above 16 TGs), 16 on a Pi 2/3, 8 on a Pi 1 | Notes per TG, up to 64. A performance can give a TG its own (`polyphony`) |
+| `engine.polyphony` | 32 on a Pi 4/5, 16 on a Pi 2/3, 8 on a Pi 1 | Notes per TG, up to 64. A performance can give a TG its own (`polyphony`) |
 | `engine.cpu_guard` | `true` | Fewer notes per TG before the sound can break up: as the Pi nears its heat limit, when the audio is near its time, and half while the CPU is slowed (see Heat) |
 
 The defaults are what each Pi plays comfortably (a Pi 4 was measured; the table is

@@ -527,9 +527,9 @@ end
 -- after every row is read
 -- The TGs and the notes per TG when the settings leave them out, for each
 -- Pi model (platform.Model), as measured (tests/hw/load.sh, every effect
--- on, lua-1.4.1): a Pi 4 plays 32 TGs of 32 notes in 90% of the time an
--- audio chunk lasts, 32 of 34 in 96%, and 32 of 36 not (101%): 24 keeps a
--- margin. Above many_tgs TGs, polyphony is at most many_notes.
+-- on, every note struck at once): a Pi 4 plays 32 TGs of 32 notes in 86%
+-- of the time an audio chunk lasts, 32 of 36 in 94%, and 32 of 38 not
+-- (101%).
 -- A Pi 5 is not measured yet: as a Pi 4. Any TG count up to
 -- platform.AllToneGenerators and any polyphony up to platform.MaxNotes can
 -- be set: these are only the defaults (engine.cpu_guard sheds notes if the
@@ -538,8 +538,8 @@ M.ModelDefaults = {
   [1] = { tone_generators = 1, polyphony = 8 },
   [2] = { tone_generators = 8, polyphony = 16 },
   [3] = { tone_generators = 8, polyphony = 16 },
-  [4] = { tone_generators = 16, polyphony = 32, many_tgs = 16, many_notes = 24 },
-  [5] = { tone_generators = 16, polyphony = 32, many_tgs = 16, many_notes = 24 },
+  [4] = { tone_generators = 16, polyphony = 32 },
+  [5] = { tone_generators = 16, polyphony = 32 },
 }
 
 -- The defaults for platform (a model with none: the nearest older one)
@@ -569,12 +569,7 @@ M.Derived = {
       warnings[#warnings + 1] = ("engine.polyphony: %d is more than %d"):format(engine.polyphony, platform.MaxNotes)
       engine.polyphony = nil
     end
-    local d = M.model_defaults(platform)
-    local notes = d.polyphony
-    if d.many_tgs and engine.tone_generators > d.many_tgs then
-      notes = math.min(notes, d.many_notes)
-    end
-    engine.polyphony = engine.polyphony or math.min(notes, platform.MaxNotes)
+    engine.polyphony = engine.polyphony or math.min(M.model_defaults(platform).polyphony, platform.MaxNotes)
   end },
   -- the audio chunk: by the device and the core count. One given is held
   -- to a whole number of blocks a channel (a TG renders whole blocks: the

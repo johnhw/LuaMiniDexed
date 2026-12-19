@@ -60,8 +60,9 @@ unsigned CConfig::GetTGsCore1 (void) const
 #ifndef ARM_ALLOW_MULTI_CORE
 	return 0;
 #else
-	// Core 1 also mixes and runs the effects, after the others are done:
-	// it plays about a quarter (8: 2, 16: 4, 32: 8; 1: 1, 3: 1)
+	// The rest: core 1 also mixes and runs the effects, but only after
+	// every core is done, so it plays the fewest (8: 2, 16: 4, 24: 8,
+	// 32: 10; 1: 1, 3: 1)
 	return m_nToneGenerators - 2 * GetTGsCore23 ();
 #endif
 }
@@ -85,8 +86,11 @@ unsigned CConfig::GetTGsCore23 (void) const
 #ifndef ARM_ALLOW_MULTI_CORE
 	return 0;
 #else
-	// 8: 3, 16: 6, 32: 12; never more than half (1: 0, 3: 1)
-	unsigned nTGs = (3 * m_nToneGenerators + 7) / 8;
+	// A third, rounded up: the most any core plays, which sets the chunk's
+	// time (the mixing after it is short: at 32 TGs of 32 notes on a Pi 4,
+	// a core's 11 TGs take about 2100 us and the mixing about 120); never
+	// more than half (8: 3, 16: 6, 24: 8, 32: 11; 1: 0, 3: 1)
+	unsigned nTGs = (m_nToneGenerators + 2) / 3;
 	return nTGs <= m_nToneGenerators / 2 ? nTGs : m_nToneGenerators / 2;
 #endif
 }

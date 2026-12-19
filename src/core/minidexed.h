@@ -87,6 +87,12 @@ public:
 	// is ChunkSize / 2 frames. nMode 1: start again; 2: instead the longest
 	// since the last such call, started again (the CPU guard's own)
 	unsigned GetChunkMax (unsigned nMode);
+	// The parts of that longest chunk (GetChunkMax's, until nMode 1), in
+	// microseconds: core 1's TGs, core 2's, core 3's, then the mixing and
+	// effects on core 1 (0 for a part not taken: one core). Read while
+	// the audio runs: a diagnostic (tests/hw/load.sh)
+	static const unsigned ChunkParts = 4;
+	void GetChunkParts (unsigned *pMicros);
 	CNetwork *GetNetwork (void) { return &m_Network; }
 
 private:
@@ -129,11 +135,13 @@ private:
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	volatile TCoreStatus m_CoreStatus[CORES];
+	volatile unsigned m_nCoreMicros[CORES];	// core 2's and 3's TGs, this chunk
 #endif
 	volatile unsigned m_nFramesToProcess;
 
-	void ChunkDone (unsigned nStartTicks);
+	void ChunkDone (unsigned nStartTicks, const unsigned *pParts = 0);
 	volatile unsigned m_nChunkMaxMicros;
+	unsigned m_ChunkMaxParts[ChunkParts];
 	volatile unsigned m_nChunkWindowMicros;
 
 	CNetwork m_Network;

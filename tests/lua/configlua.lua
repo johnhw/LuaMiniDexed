@@ -143,7 +143,7 @@ function M.run(log)
   check("platform", c.engine.tone_generators, pf.AllToneGenerators)
   check("string lib", c.network.hostname, "md-x")
 
-  -- TGs on a Pi 4 (1 to 32): the default polyphony is 24 above 16 TGs
+  -- TGs on a Pi 4 (1 to 32): the default polyphony is 32 for any count
   local pi4 = { Model = 4, AllToneGenerators = 32, MaxNotes = 64, MultiCore = true }
   local function tgs(n, notes, platform)
     local r, warn = config.resolve({ engine = { tone_generators = n, polyphony = notes } }, platform or pi4)
@@ -151,9 +151,9 @@ function M.run(log)
   end
   check("pi4: default", tgs(nil), "16 32 ")
   check("pi4: 16", tgs(16), "16 32 ")
-  check("pi4: 17", tgs(17), "17 24 ")
-  check("pi4: 32", tgs(32), "32 24 ")
-  check("pi4: 32 of 32", tgs(32, 32), "32 32 ")
+  check("pi4: 17", tgs(17), "17 32 ")
+  check("pi4: 32", tgs(32), "32 32 ")
+  check("pi4: 32 of 24", tgs(32, 24), "32 24 ")
   check("pi4: 33", tgs(33), "16 32 engine.tone_generators: 33 is not 1 to 32")
   check("pi4: 1", tgs(1), "1 32 ")
   check("pi4: 2 of 64", tgs(2, 64), "2 64 ")

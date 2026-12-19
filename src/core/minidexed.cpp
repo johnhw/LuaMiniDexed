@@ -57,6 +57,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_bChannelsSwapped (pConfig->GetChannelsSwapped ()),
 	m_nChunkMaxMicros (0),
 	m_nChunkWindowMicros (0),
+	m_ChunkMaxParts (),
 	m_Network (this, pConfig)
 {
 	assert (m_pConfig);
@@ -293,6 +294,7 @@ void CMiniDexed::Run (unsigned nCore)
 
 			// process the TGs, assigned to this core (2 or 3)
 
+			unsigned nStartTicks = CTimer::GetClockTicks ();
 			assert (m_nFramesToProcess <= m_pConfig->MaxChunkSize);
 			unsigned nTG = m_pConfig->GetTGsCore1() + (nCore-2)*m_pConfig->GetTGsCore23();
 			for (unsigned i = 0; i < m_pConfig->GetTGsCore23(); i++, nTG++)
@@ -303,6 +305,7 @@ void CMiniDexed::Run (unsigned nCore)
 					m_Engine.RenderTG (nTG, m_nFramesToProcess);
 				}
 			}
+			m_nCoreMicros[nCore] = (CTimer::GetClockTicks () - nStartTicks) / (CLOCKHZ / 1000000);
 		}
 	}
 }
@@ -434,6 +437,7 @@ void CMiniDexed::ProcessSound (void)
 		{
 			m_Engine.RenderTG (i, nFrames);
 		}
+		unsigned nOwnTicks = CTimer::GetClockTicks ();
 
 		// wait for cores 2 and 3 to complete their work
 		for (unsigned nCore = 2; nCore < CORES; nCore++)
@@ -444,6 +448,7 @@ void CMiniDexed::ProcessSound (void)
 			}
 		}
 		DataMemBarrier ();			// (then their output is read)
+		unsigned nMixTicks = CTimer::GetClockTicks ();
 
 		// The mixing, the effects and the master gain (synthengine.h)
 		if (m_bQuadDAC8Chan)
@@ -460,7 +465,10 @@ void CMiniDexed::ProcessSound (void)
 			WriteOutput (tmp_float, 2, nFrames);
 		}
 
-		ChunkDone (nStartTicks);
+		unsigned Parts[ChunkParts] = { (nOwnTicks - nStartTicks) / (CLOCKHZ / 1000000),
+					       m_nCoreMicros[2], CORES > 3 ? m_nCoreMicros[CORES - 1] : 0,
+					       (CTimer::GetClockTicks () - nMixTicks) / (CLOCKHZ / 1000000) };
+		ChunkDone (nStartTicks, Parts);
 	}
 }
 
@@ -495,16 +503,28 @@ void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, uns
 
 // The longest audio chunk (debug.profile, the console's stats), and the
 // longest since the CPU guard last looked
-void CMiniDexed::ChunkDone (unsigned nStartTicks)
+void CMiniDexed::ChunkDone (unsigned nStartTicks, const unsigned *pParts)
 {
 	unsigned nMicros = (CTimer::GetClockTicks () - nStartTicks) / (CLOCKHZ / 1000000);
 	if (nMicros > m_nChunkMaxMicros)
 	{
 		m_nChunkMaxMicros = nMicros;
+		for (unsigned i = 0; i < ChunkParts; i++)
+		{
+			m_ChunkMaxParts[i] = pParts != 0 ? pParts[i] : 0;
+		}
 	}
 	if (nMicros > m_nChunkWindowMicros)
 	{
 		m_nChunkWindowMicros = nMicros;
+	}
+}
+
+void CMiniDexed::GetChunkParts (unsigned *pMicros)
+{
+	for (unsigned i = 0; i < ChunkParts; i++)
+	{
+		pMicros[i] = m_ChunkMaxParts[i];
 	}
 }
 

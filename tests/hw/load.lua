@@ -1,7 +1,8 @@
 -- The audio load test (tests/hw/load.sh puts it on the card as
 -- SD:/lua/startup.lua): every TG plays as many notes as it can, with every
 -- effect on and every TG sending to them, and the longest audio chunk of
--- each step (md_audio_chunk_max) goes to SD:/loadtest.txt with the budget,
+-- each step (md_audio_chunk_max; its parts: each core's TGs, then the
+-- mixing and effects) goes to SD:/loadtest.txt with the budget,
 -- the time a chunk plays for. No listening needed: a chunk that takes
 -- longer than its budget means the sound breaks up. With LOAD_SOAK_MINUTES
 -- set (load.sh -s), a soak follows: every note struck again twice a
@@ -25,6 +26,7 @@ local function rec(fmt, ...)
 end
 
 local tgs, budget = 0, 0
+local parts = require("ffi").new("unsigned[4]")
 local function keys(down)
   for t = 1, tgs do
     for i = 0, Notes - 1 do
@@ -95,11 +97,12 @@ local function run(i)
   main.reset_loop()
   sched.after(s[2], function()
     local us = N.md_audio_chunk_max(0)
+    N.md_audio_chunk_parts(parts)       -- that chunk's: each core's TGs, then the mix
     local loop = main.loop              -- core 0: the longest main-loop tick and gap
-    rec("%-32s %5d us  %3d%%  %-4s  %2d C %4d MHz %2d voices  Lua %5d KB, tick %5d us, gap %5d us",
-        s[1], us, math.floor(100 * us / budget + 0.5),
-        us < budget and "ok" or "OVER", N.md_cpu_temperature(0), N.md_cpu_clock(0), N.md_tg_voices(1),
-        collectgarbage("count"), loop.max_tick, loop.max_gap)
+    rec("%-32s %5d us  %3d%%  %-4s  TGs %4d %4d %4d, mix %4d  %2d C %4d MHz %2d voices  Lua %5d KB, tick %5d us, gap %5d us",
+        s[1], us, math.floor(100 * us / budget + 0.5), us < budget and "ok" or "OVER",
+        parts[0], parts[1], parts[2], parts[3], N.md_cpu_temperature(0), N.md_cpu_clock(0),
+        N.md_tg_voices(1), collectgarbage("count"), loop.max_tick, loop.max_gap)
     run(i + 1)
   end)
 end

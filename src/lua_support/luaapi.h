@@ -308,6 +308,9 @@ extern "C"
 	/* The longest audio chunk so far (us); nMode 1: start again; 2: */ \
 	/* instead the longest since the last such call (the CPU guard's) */ \
 	X (unsigned, md_audio_chunk_max, (int nMode)) \
+	/* That chunk's parts (us): core 1's TGs, core 2's, core 3's, the */ \
+	/* mixing and effects (pMicros[4]; 0 for a part not taken) */ \
+	X (void, md_audio_chunk_parts, (unsigned *pMicros)) \
 	/* The SoC's temperature (degrees C) and the CPU clock as measured, */ \
 	/* or (bMax) the most each can be: socmaxtemp (cmdline.txt), above */ \
 	/* which Circle drops the clock to its least, and MHz. 0 if unknown */ \

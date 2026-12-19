@@ -916,6 +916,13 @@ unsigned md_audio_chunk_max (int nMode)
 	return s_pSynth != 0 ? s_pSynth->GetChunkMax (nMode > 0 ? (unsigned) nMode : 0) : 0;
 }
 
+void md_audio_chunk_parts (unsigned *pMicros)
+{
+	if (pMicros == 0) return;
+	for (unsigned i = 0; i < CMiniDexed::ChunkParts; i++) pMicros[i] = 0;
+	if (s_pSynth != 0) s_pSynth->GetChunkParts (pMicros);
+}
+
 unsigned md_voices (unsigned nVoices)
 {
 	return s_pSynth != 0 ? s_pEngine->SetVoices (nVoices) : 0;
