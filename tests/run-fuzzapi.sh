@@ -2,7 +2,8 @@
 #
 # Fuzz the interfaces in QEMU (tests/fuzzapi.lua): console commands with
 # odd arguments, settings given every kind of value, target names, OSC
-# packets, damaged voices and JSON files, from a timed task; then its
+# packets, damaged voices and JSON files, the HDMI screen's calls, from a
+# timed task; then its
 # report. Like tests/run-fuzz.sh, not part of tests/run-all.sh: random and
 # slow. The card may be changed: run qemu/make-sd.sh after it.
 #
@@ -42,6 +43,7 @@ ERRS=$(grep -a "attempt to \|bad argument\|stack overflow\|table index is\|got n
 grep -aq "fuzzapi: throws: 0" "$LOG" || STATUS=1
 grep -aq "fuzzapi: errors caught: 0 " "$LOG" || STATUS=1
 grep -aq "fuzzapi: notes down after panic: 0" "$LOG" || STATUS=1
+grep -aq "fuzzapi: screen cells wrong: [1-9]" "$LOG" && STATUS=1
 grep -aq "task done" "$LOG" || STATUS=1
 grep -aqi "watchdog fired" "$LOG" && STATUS=1
 exit $STATUS

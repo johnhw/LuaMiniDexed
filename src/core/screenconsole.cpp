@@ -114,6 +114,7 @@ CScreenConsole::CScreenConsole (void)
 	m_nLogIn (0),
 	m_nLogOut (0),
 	m_bHold (FALSE),
+	m_bInPanic (FALSE),
 	m_nRawLength (0),
 	m_nHistoryIn (0),
 	m_nHistoryFloor (0),
@@ -536,6 +537,8 @@ int CScreenConsole::ScrollBack (unsigned nPane, int nRows)
 		return 0;
 	}
 	TPane &rPane = m_Pane[nPane];
+	if (nRows > 0xFFFF) nRows = 0xFFFF;	// (Back + nRows must not overflow)
+	if (nRows < -0xFFFF) nRows = -0xFFFF;
 	int nBack = (int) rPane.Back + nRows;
 	if (nBack < 0)
 	{
@@ -564,6 +567,16 @@ int CScreenConsole::ScrollBack (unsigned nPane, int nRows)
 		rPane.Redraw = TRUE;
 	}
 	return nBack;
+}
+
+void CScreenConsole::Reset (void)
+{
+	for (unsigned i = 0; i < 16; i++)
+	{
+		m_Palette[i] = RGB565 (VGAColours[i]);
+	}
+	m_bHold = FALSE;
+	DefaultLayout ();			// (every cell drawn again)
 }
 
 void CScreenConsole::SetPalette (unsigned nIndex, u32 nRGB)
@@ -1167,10 +1180,11 @@ void CScreenConsole::Settle (void)
 // other cores are stopped; a crash must show)
 void CScreenConsole::Panic (void)
 {
-	if (!m_bRunning)
+	if (!m_bRunning || m_bInPanic)
 	{
 		return;
 	}
+	m_bInPanic = TRUE;
 	Settle ();
 	u8 *pScreen = (u8 *) (uintptr) m_pFrameBuffer->GetBuffer ();
 	unsigned nPitch = m_pFrameBuffer->GetPitch ();
@@ -1178,6 +1192,7 @@ void CScreenConsole::Panic (void)
 	{
 		memcpy (pScreen + y * nPitch, m_pPixels + y * Width, Width * sizeof (u16));
 	}
+	m_bInPanic = FALSE;
 }
 
 // Every pane, the background and the history emptied (tests)

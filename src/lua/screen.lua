@@ -19,6 +19,8 @@
 --   screen.background       pane 0: every cell no pane has (places are the
 --                           screen's)
 --   screen.redraw()         the background again: frames, titles, the hook
+--   screen.reset()          as at the start: the palette's colours, the
+--                           setting's layout (a full reset does this)
 --   screen.size()           columns, rows (0, 0: no screen)
 --   screen.stats(reset)     the console's counts and the main loop's times
 --                           (md_screen_info: see lua_support/luaapi.h)
@@ -202,6 +204,12 @@ local function whole(v, what)
   return v
 end
 
+-- A place given to C++ (unsigned: 2^32 would become 0): one far past every
+-- edge stays past it
+local Far = 0xFFFF
+local function near(v) return v < Far and v or Far end
+local MaxCells = 1024           -- a read's or a bar's most (wider than any screen)
+
 -- text (or runs) at (col, row) of pane n in fg, bg; the column after it
 local function put(n, col, row, text, fg, bg)
   if type(text) == "table" and getmetatable(text) ~= Raw then
@@ -210,13 +218,13 @@ local function put(n, col, row, text, fg, bg)
       local f, b = fg, bg
       if type(c) == "table" then f, b = colour(c[1], fg), colour(c[2], bg)
       elseif c ~= nil then f = colour(c) end
-      native.md_pane_put(n, col, row, s, #s, nil, f + 16 * b)
+      native.md_pane_put(n, near(col), near(row), s, #s, nil, f + 16 * b)
       col = col + #s
     end
     return col
   end
   local s = M.cells(text)
-  native.md_pane_put(n, col, row, s, #s, nil, fg + 16 * bg)
+  native.md_pane_put(n, near(col), near(row), s, #s, nil, fg + 16 * bg)
   return col + #s
 end
 
@@ -243,13 +251,14 @@ function Pane:clear(fg, bg)
 end
 
 function Pane:page(rows)
-  return native.md_pane_scroll(self.index, rows)
+  if type(rows) ~= "number" or rows % 1 ~= 0 then fail("rows: %s is not a whole number", tostring(rows)) end
+  return native.md_pane_scroll(self.index, math.max(-Far, math.min(Far, rows)))
 end
 
 function Pane:read(col, row, n)
-  n = n or 1
-  local c, a = ffi.new("char[?]", n), ffi.new("char[?]", n)
-  local got = native.md_pane_read(self.index, whole(col, "col"), whole(row, "row"), c, a, n)
+  n = math.min(whole(n or 1, "n"), MaxCells)
+  local c, a = ffi.new("char[?]", n + 1), ffi.new("char[?]", n + 1)
+  local got = native.md_pane_read(self.index, near(whole(col, "col")), near(whole(row, "row")), c, a, n)
   return ffi.string(c, got), ffi.string(a, got)
 end
 
@@ -265,7 +274,9 @@ end
 local Full, Half, Empty = "\219", "\221", "\176"        -- █ ▌ ░
 
 function Pane:bar(col, row, width, fraction, fg, bg)
-  whole(width, "width")
+  width = math.min(whole(width, "width"), MaxCells)
+  if type(fraction) ~= "number" then fail("%s is not a fraction", tostring(fraction)) end
+  if fraction ~= fraction then fraction = 0 end          -- (NaN)
   local halves = floor(math.max(0, math.min(1, fraction)) * width * 2 + 0.5)
   local s = Full:rep(floor(halves / 2)) .. (halves % 2 == 1 and Half or "")
   return self:put(col, row, M.raw(s .. Empty:rep(width - #s)), fg, bg)
@@ -290,6 +301,13 @@ function M.size()
   native.md_screen_stats(s, 0)
   Columns, Rows = s.columns, s.rows
   M.background.w, M.background.h = Columns, Rows
+  return Columns, Rows
+end
+
+-- The screen's columns and rows (asked again while there are none: before
+-- the first layout)
+local function edges()
+  if Columns == 0 then M.size() end
   return Columns, Rows
 end
 
@@ -339,6 +357,7 @@ local cbuf = ffi.new("char[1]")
 -- A background cell given arms (up, down, left, right), joined with the
 -- line already there
 local function join(x, y, u, d, l, r, a)
+  if x >= Columns or y >= Rows then return end
   if native.md_pane_read(0, x, y, cbuf, nil, 1) ~= 1 then return end
   local old = ArmsOf[byte(ffi.string(cbuf, 1))]
   if old then
@@ -360,7 +379,8 @@ function M.hline(x, y, w, st, fg, bg)
   whole(x, "x"); whole(y, "y"); whole(w, "w")
   local s, a = style(st), M.attr(fg, bg)
   if s == 0 then return end
-  for i = 0, w - 1 do
+  local columns = edges()
+  for i = 0, math.min(w, columns - x) - 1 do              -- (cut at the edge)
     join(x + i, y, 0, 0, i > 0 and s or 0, i < w - 1 and s or 0, a)
   end
 end
@@ -369,7 +389,8 @@ function M.vline(x, y, h, st, fg, bg)
   whole(x, "x"); whole(y, "y"); whole(h, "h")
   local s, a = style(st), M.attr(fg, bg)
   if s == 0 then return end
-  for i = 0, h - 1 do
+  local _, rows = edges()
+  for i = 0, math.min(h, rows - y) - 1 do
     join(x, y + i, i > 0 and s or 0, i < h - 1 and s or 0, 0, 0, a)
   end
 end
@@ -385,7 +406,7 @@ local function title(x, y, w, text, align, fg, bg)
   local at = x + 2
   if align == "right" then at = x + w - 2 - #t
   elseif align == "centre" or align == "center" then at = x + floor((w - #t) / 2) end
-  native.md_pane_put(0, at, y, t, #t, nil, M.attr(fg, bg))
+  native.md_pane_put(0, near(at), near(y), t, #t, nil, M.attr(fg, bg))
 end
 
 function M.box(x, y, w, h, opts)
@@ -396,20 +417,22 @@ function M.box(x, y, w, h, opts)
   if opts.align and not Aligns[opts.align] then
     fail("%s is not an alignment (left, centre, right)", tostring(opts.align))
   end
-  if opts.fill then
-    local blank = (" "):rep(w)
-    for row = y, y + h - 1 do native.md_pane_put(0, x, row, blank, w, nil, a) end
+  local columns, rows = edges()
+  if opts.fill and x < columns then
+    local n = math.min(w, columns - x)
+    local blank = (" "):rep(n)
+    for row = y, math.min(y + h, rows) - 1 do native.md_pane_put(0, x, row, blank, n, nil, a) end
   end
   if s > 0 then
     join(x, y, 0, s, 0, s, a)
     join(x + w - 1, y, 0, s, s, 0, a)
     join(x, y + h - 1, s, 0, 0, s, a)
     join(x + w - 1, y + h - 1, s, 0, s, 0, a)
-    for i = 1, w - 2 do
+    for i = 1, math.min(w - 2, columns - x) do            -- (cut at the edges)
       join(x + i, y, 0, 0, s, s, a)
       join(x + i, y + h - 1, 0, 0, s, s, a)
     end
-    for i = 1, h - 2 do
+    for i = 1, math.min(h - 2, rows - y) do
       join(x, y + i, s, s, 0, 0, a)
       join(x + w - 1, y + i, s, s, 0, 0, a)
     end
@@ -433,7 +456,7 @@ function M.blit(pane, x, y, art, first)
     if type(chars) ~= "string" or type(attrs) ~= "string" or #attrs < #chars then
       fail("picture row %d: not { chars, attrs }", i)
     end
-    native.md_pane_put(pane.index, x, row, chars, #chars, attrs, 0)
+    native.md_pane_put(pane.index, near(x), near(row), chars, #chars, attrs, 0)
   end
 end
 
@@ -480,7 +503,9 @@ local function check(i, p, spec)
   local ok, err = pcall(function()
     local kind = Kinds[p.kind or "log"]
     if not kind then fail("%s is not a kind of pane (log, text)", p.kind) end
-    for _, k in ipairs { "x", "y", "w", "h" } do whole(p[k], k) end
+    for _, k in ipairs { "x", "y", "w", "h" } do
+      if whole(p[k], k) > Far then fail("%s %d is off the screen", k, p[k]) end
+    end
     local border = style(p.border or "none")
     local inset = border > 0 and 1 or 0
     if border > 0 and (p.w < 3 or p.h < 3) then fail("a framed pane is at least 3 x 3") end
@@ -571,7 +596,20 @@ end
 
 local function apply_layout(cfg)
   local ok, err = M.layout(cfg.screen.panes)
-  if not ok then log.warn("%s (the layout kept)", (err:gsub("^screen: ", ""))) end
+  if not ok then
+    if #M.panes == 0 then       -- (at the start: the default, which the panes match)
+      log.warn("%s (the default layout)", (err:gsub("^screen: ", "")))
+      M.layout()
+    else
+      log.warn("%s (the layout kept)", (err:gsub("^screen: ", "")))
+    end
+  end
+end
+
+-- As at the start: the palette's own colours, the setting's layout and rate
+function M.reset()
+  native.md_screen_reset()
+  M.configure(config.current)
 end
 
 function M.configure(cfg)

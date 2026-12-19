@@ -1335,6 +1335,11 @@ void md_screen_palette (unsigned nIndex, uint32_t nRGB)
 	if (s_pScreenConsole != 0) s_pScreenConsole->SetPalette (nIndex, nRGB);
 }
 
+void md_screen_reset (void)
+{
+	if (s_pScreenConsole != 0) s_pScreenConsole->Reset ();
+}
+
 void md_pane_put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars,
 		  unsigned nLength, const char *pAttrs, unsigned nAttr)
 {
@@ -1403,6 +1408,11 @@ unsigned md_test_screen_run (unsigned nMillis, unsigned nStallMillis)
 	}
 	s_pScreenConsole->GetStats (&After, FALSE);
 	return After.frames - Before.frames;
+}
+
+void md_test_screen_panic (void)
+{
+	if (s_pScreenConsole != 0) s_pScreenConsole->Panic ();
 }
 
 uint32_t md_test_screen_pixels (void)

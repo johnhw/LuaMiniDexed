@@ -97,6 +97,9 @@ public:
 	void ClearPane (unsigned nPane, unsigned nAttr);
 	int ScrollBack (unsigned nPane, int nRows);
 	void SetPalette (unsigned nIndex, u32 nRGB);
+	// As at the start: one log pane, the colours, the log let in (a full
+	// reset, before Lua starts again)
+	void Reset (void);
 	void GetStats (md_screen_info *pInfo, boolean bReset);
 	u32 Hash (void) const;
 
@@ -198,6 +201,7 @@ private:
 	TLine m_Log[LogLines];
 	unsigned m_nLogIn, m_nLogOut;		// m_nLogIn - m_nLogOut lines waiting
 	volatile boolean m_bHold;
+	boolean m_bInPanic;			// (a panic in the panic's drawing)
 	char m_RawLine[MaxText];		// Write: the line so far
 	unsigned m_nRawLength;
 

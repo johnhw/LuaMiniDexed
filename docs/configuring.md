@@ -335,6 +335,11 @@ nothing, so a status pane can be written in full several times a second. A scrip
 what it keeps on the background in the hook `screen.layout`, which runs after each
 layout. `examples/scripts/hdmistatus.lua` is a status pane of the performance and the TGs.
 
+A full reset (the reset button, the reset SysEx, or Lua stopping) puts the screen back
+as the settings have it, before the scripts start again: the layout of `screen.panes`,
+the usual colours (`screen.reset()` does the same). If Lua cannot start at all, the
+log fills the whole screen, so its errors show.
+
 **Pictures.** ANSI art (`.ans` files, as drawn for DOS) is converted on a PC by
 `tools/ansi2lua.py`, into a Lua file of cells for the card (`SD:/pictures/` holds a
 banner); a script draws it with `screen.blit(pane, x, y, screen.picture(path))`, cut at

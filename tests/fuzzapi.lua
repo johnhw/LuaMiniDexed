@@ -10,6 +10,11 @@
 --   voices     patch.from_sysex, patch.bank, patch.set on damaged data
 --   json       perfjson.read on damaged files, and the TGs it gives
 --              loaded (performance.apply_table)
+--   screen     the HDMI screen (screen.lua): layouts made at random, the
+--              panes' calls, lines, boxes, pictures and colours given odd
+--              places, sizes and text, and the natives (md_pane_*,
+--              md_screen_layout) any numbers; screen.lua's own errors
+--              ("screen: ...", a bad argument) are not throws
 --   sysex      the script SysEx protocol (scripts.lua), through midi.input:
 --              uploads of scripts and performances with a step damaged,
 --              GET and READ (what comes back must be the performance's
@@ -67,7 +72,8 @@ local Addresses = { "/midi/note", "/midi/note_off", "/midi/cc", "/midi/program",
   "/action/perf/3", "/action", "/tempo/bpm", "/tempo/start", "/tempo/stop", "/get/tg/1/volume",
   "/get/param/reverb/size", "/ping", "/", "/tg", "/tg/1", "/get", "/action/no_such" }
 
-local stats = { console = 0, config = 0, targets = 0, osc = 0, voices = 0, json = 0, sysex = 0, ticks = 0 }
+local stats = { console = 0, config = 0, targets = 0, osc = 0, voices = 0, json = 0, sysex = 0,
+                screen = 0, screen_refused = 0, ticks = 0 }
 local throws = {}               -- ["where: message"] = count
 local task, memory0, faults0, stop_at, paths, perf_text
 
@@ -211,6 +217,115 @@ function Do.json()
   if t and r(1, 4) == 1 then require("performance").apply_table(t) end
 end
 
+-- The HDMI screen: places near and far, text of any bytes
+local Places = { 0, 1, 2, 5, 9, 10, 50, 59, 60, 61, 100, 191, 192, 193, 255, 256, 65535, 65536,
+  2^31, 2^32, 2^32 + 3, 2^53, -1, 0.5, 0 / 0, 1 / 0, "3", true }
+local Colours = { "red", "bright_white", "dim", "grey", 0, 7, 15, 16, -1, 0.5, "puce", true, {} }
+local function place(most)
+  return r(1, 3) == 1 and pick(Places) or r(0, most)
+end
+local function text()
+  local x = r(1, 5)
+  return x == 1 and random_bytes(r(0, 300)) or x == 2 and "┌─╥╬ é→♪ \t\n" .. random_bytes(r(0, 8))
+    or x == 3 and ("x"):rep(r(0, 1000)) or x == 4 and pick(Values) or "status"
+end
+local function random_pane()
+  local p = {}
+  for _, k in ipairs { "x", "y", "w", "h" } do
+    if r(1, 12) > 1 then p[k] = place(k == "x" and 191 or k == "y" and 59 or 80) end
+  end
+  if r(1, 2) == 1 then p.kind = pick({ "log", "text", "text", "picture", 1 }) end
+  if r(1, 2) == 1 then p.border = pick({ "single", "double", "none", "thick", 2 }) end
+  if r(1, 3) == 1 then p.name = pick({ "a", "b", "log", "", 7 }) end
+  if r(1, 3) == 1 then p.title = text() end
+  if r(1, 4) == 1 then p.level = pick({ "none", "error", "debug", "loud", 3, 9, -1 }) end
+  if r(1, 4) == 1 then p.source = pick({ "lua", { "lua", "midi" }, ("s"):rep(30), { 1, {} }, 5 }) end
+  if r(1, 4) == 1 then p.fg = pick(Colours) end
+  if r(1, 4) == 1 then p.bg = pick(Colours) end
+  if r(1, 6) == 1 then p.wrap = pick({ true, false, "no" }) end
+  if r(1, 8) == 1 then p.align = pick({ "left", "centre", "right", "up" }) end
+  if r(1, 20) == 1 then p[pick({ "colour", 1, "border_width" })] = 1 end
+  return p
+end
+
+local function screen_call()
+  local screen = require "screen"
+  local panes = screen.panes
+  local p = r(1, 6) == 1 and screen.background or panes[r(1, math.max(1, #panes))] or screen.background
+  local x = r(1, 16)
+  say("screen", x)
+  if x == 1 then
+    local list = {}
+    for i = 1, pick({ 0, 1, 1, 2, 3, 4, 8, 17 }) do list[i] = random_pane() end
+    screen.layout(r(1, 20) == 1 and pick(Values) or list)
+  elseif x == 2 then p:put(place(200), place(60), text(), pick(Colours), r(1, 2) == 1 and pick(Colours) or nil)
+  elseif x == 3 then p:put(place(200), place(60), { text(), pick(Colours), text(), { pick(Colours), pick(Colours) } })
+  elseif x == 4 then p:print(text(), r(1, 2) == 1 and pick(Colours) or nil)
+  elseif x == 5 then p:clear(pick(Colours), pick(Colours))
+  elseif x == 6 then p:page(pick({ 1, -1, 10, -10, 1000, -1000, 2^40, 0.5, 0 / 0, "x" }))
+  elseif x == 7 then p:read(place(200), place(60), place(300))
+  elseif x == 8 then p:field(place(60), text(), text(), pick(Colours))
+  elseif x == 9 then p:bar(place(200), place(60), place(300), pick({ 0, 0.5, 1, -1, 2, 0 / 0, "x" }))
+  elseif x == 10 then p:toggle(place(200), place(60), text(), r(1, 2) == 1)
+  elseif x == 11 then
+    screen.box(place(191), place(59), place(80), place(40), { style = pick({ "single", "double", "none", "x" }),
+      fill = r(1, 2) == 1, title = r(1, 2) == 1 and text() or nil, align = pick({ "left", "right", "centre", "up" }),
+      fg = pick(Colours) })
+  elseif x == 12 then
+    local f = pick({ screen.hline, screen.vline })
+    f(place(191), place(59), place(300), pick({ "single", "double", "none", "x" }), pick(Colours))
+  elseif x == 13 then
+    local rows = {}
+    for i = 1, r(0, 30) do
+      local s = random_bytes(r(0, 100))
+      rows[i] = r(1, 10) == 1 and pick(Values) or { s, r(1, 10) == 1 and "" or random_bytes(#s) }
+    end
+    screen.blit(r(1, 2) == 1 and p or nil, place(191), place(59), r(1, 10) == 1 and pick(Values) or { rows = rows },
+      r(1, 3) == 1 and place(40) or nil)
+  elseif x == 14 then
+    screen.palette(pick(Colours), pick({ 0, 0xFFFFFF, 0x123456, 0x1000000, -1, 0.5, "x" }))
+  elseif x == 15 then
+    local pic = screen.picture(pick({ "SD:/pictures/banner.lua", "SD:/nope.lua", "SD:/", "SD:/minidexed.lua" }))
+    if pic then screen.blit(p, place(100), place(60), pic, r(1, 10)) end
+  else                          -- the natives: any numbers (u32 as the FFI takes them)
+    local function u32() return pick({ 0, 1, 2, 16, 17, 191, 192, 255, 65535, 0x7FFFFFFF, 0xFFFFFFFF, r(0, 300) }) end
+    local y = r(1, 6)
+    if y == 1 then
+      local s = random_bytes(r(0, 64))
+      N.md_pane_put(u32(), u32(), u32(), s, #s, r(1, 2) == 1 and random_bytes(#s) or nil, u32())
+    elseif y == 2 then
+      local n = r(0, 300)
+      local c, a = ffi.new("char[?]", n + 1), ffi.new("char[?]", n + 1)
+      N.md_pane_read(u32(), u32(), u32(), c, r(1, 2) == 1 and a or nil, n)
+    elseif y == 3 then N.md_pane_print(u32(), random_bytes(r(0, 300)), u32())
+    elseif y == 4 then N.md_pane_scroll(u32(), pick({ 0x7FFFFFFF, -0x80000000, 1, -1, r(-100, 100) }))
+    elseif y == 5 then N.md_pane_clear(u32(), u32())
+    else
+      local n = r(0, 18)
+      local specs = ffi.new("md_pane_spec[?]", math.max(n, 1))
+      local raw = ffi.cast("uint8_t *", specs)
+      for i = 0, ffi.sizeof(specs) - 1 do raw[i] = r(0, 255) end
+      for i = 0, n - 1 do       -- some near enough to be taken
+        if r(1, 2) == 1 then
+          specs[i].x, specs[i].y, specs[i].w, specs[i].h = r(0, 191), r(0, 59), r(1, 50), r(1, 20)
+          specs[i].kind = r(1, 2)
+        end
+      end
+      N.md_screen_layout(specs, n)
+      screen.panes = {}         -- (screen.lua's panes are not C++'s now: the rest
+    end                         -- of this tick draws on the background)
+  end
+end
+
+function Do.screen()
+  local ok, err = pcall(screen_call)
+  if not ok then
+    if not tostring(err):find("^screen: ") then error(err, 0) end
+    stats.screen_refused = stats.screen_refused + 1
+  end
+  return nil, "screen"
+end
+
 -- The script SysEx protocol (scripts.lua), as tools/lua-sysex.py sends it
 local Head = "\xF0\x7D\x4D\x44"
 local function num(v, k)
@@ -344,7 +459,7 @@ function Do.sysex()
 end
 
 local Kinds = { "console", "config", "config", "targets", "targets", "osc", "osc", "voices",
-  "voices", "json", "sysex", "sysex" }
+  "voices", "json", "sysex", "sysex", "screen", "screen" }
 
 local function one()
   local kind = pick(Kinds)
@@ -386,9 +501,9 @@ end
 
 function M.report(log)
   log = log or print
-  log(("fuzzapi: %d ticks; console %d, config %d, targets %d, osc %d, voices %d, json %d, sysex %d; task %s")
+  log(("fuzzapi: %d ticks; console %d, config %d, targets %d, osc %d, voices %d, json %d, sysex %d, screen %d (%d refused); task %s")
     :format(stats.ticks, stats.console, stats.config, stats.targets, stats.osc, stats.voices,
-      stats.json, stats.sysex, sched.now() >= stop_at and "done" or "still running"))
+      stats.json, stats.sysex, stats.screen, stats.screen_refused, sched.now() >= stop_at and "done" or "still running"))
   for _, name in ipairs(FuzzNames) do   -- the scripts the SysEx fuzz loaded or stored
     require("scripts").unload(name)
     require("scripts").delete(name)
@@ -410,6 +525,17 @@ function M.report(log)
   end
   log(("fuzzapi: errors caught: %d (before: %d)"):format(faults, faults0))
   for _, s in ipairs(config.schema) do config.set(s[1], nil) end
+  local screen = require "screen"
+  screen.reset()                -- (the colours too)
+  if screen.stats().available == 1 then   -- every cell drawn right
+    local wrong
+    for _ = 1, 15 do
+      N.test.md_test_screen_run(200, 0)
+      wrong = N.test.md_test_screen_verify(0) + N.test.md_test_screen_verify(1)
+      if wrong == 0 then break end
+    end
+    log(("fuzzapi: screen cells wrong: %d"):format(wrong))
+  end
   N.md_mute(0)
   require("actions").run("panic")
   require("menu").event("home")

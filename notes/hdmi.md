@@ -1,11 +1,13 @@
 # A paned text console on HDMI: the plan
 
-Status (branch `hdmi`, 2026-12-19): stages 1 to 5 are done: the console runs with
+Status (branch `hdmi`, 2026-12-19): stages 1 to 6 are done: the console runs with
 panes (up to 16: log panes filtered by source and severity, text panes, the
 background), set by the setting `screen.panes` or by scripts through `screen.lua`
 (colours by name, UTF-8, frames and titles with joined lines, fields, bars; §9.8),
-and draws pictures converted from ANSI art by `tools/ansi2lua.py` (§9.9). Next is
-stage 6, robustness. See "Resuming" just below.
+and draws pictures converted from ANSI art by `tools/ansi2lua.py` (§9.9). A full
+reset puts the screen back as the settings have it; odd arguments, floods and the API
+fuzz are tested (§9.10). Next is stage 7, the hardware (a monitor on the Pi). See
+"Resuming" just below.
 
 ### Resuming
 
@@ -15,7 +17,9 @@ kernel's main loop draws it, and DMA4 copies frames out in pixel-row blocks.
 Settings: `screen.enabled`, `screen.fps` and `screen.budget_us` (`src/lua/screen.lua`).
 Font: `tools/psf2c.py` -> `src/core/consolefont.cpp` (Terminus 10x18, OFL); `psf2c.py
 --lua` -> `src/lua/cp437.lua` and `src/core/cp437.h` (the code page's Unicode). QEMU
-tests `tests/lua/screen.lua` (the natives) and `tests/lua/screenlua.lua` (`screen.lua`).
+tests `tests/lua/screen.lua` (the natives), `tests/lua/screenlua.lua` (`screen.lua`),
+`tests/lua/screenrobust.lua` (odd arguments, a panic's drawing, a reset, a flood) and
+`tests/run-screenfault.sh` (resets, Lua stopped, endless prints, with the main loop).
 Panes: `md_screen_layout` and `md_pane_*` (`luaapi.h`), under `src/lua/screen.lua` and
 the setting `screen.panes`; `examples/scripts/hdmistatus.lua` is a status pane. On the Pi at 32 TGs with the log flooded into four
 panes, the worst audio chunk is 53-56% (screen off: 50%; Circle's old screen: 117%).
@@ -257,7 +261,12 @@ The attribute is set once, when the line comes in, so it costs nothing at draw t
   mid-change), so a crash always shows.
 - If Lua stops or fails: its panes keep what they show, the log panes keep scrolling, the
   fault LED does as now. A reset (MIDI or the button) clears the layout back to the
-  default before Lua starts again.
+  default before Lua starts again (`CScreenConsole::Reset`, from `CKernel::Reset`: the
+  default layout and the palette's own colours; then `screen.configure` applies the
+  setting). If Lua cannot start at all, the log fills the screen.
+- A panic while the panic's drawing runs (a fault in the console itself) draws nothing
+  more (`m_bInPanic`). A panic in the middle of `PushLine` would wait on the log's
+  lock for ever: not guarded (it would need a fault inside a few lines of copying).
 - No screen (`mbScreenAvailable` false, a Pi with nothing on HDMI): every call is a
   cheap no-op, so scripts need not check.
 
@@ -914,3 +923,50 @@ cursor moves, the wrap, SAUCE with comments, iCE on and off, TAB, SUB, erasing,
 UTF-8, 256 colours, an empty picture; each read back by LuaJIT; the command line).
 `test screenlua` part 7: the banner loaded, blitted whole, from row 6, and cut at a
 pane's edges, every cell compared with the file's, and the pixels checked.
+
+### 9.10 Stage 6: robustness
+
+**Found and fixed:**
+- Places from Lua go to C++ as `unsigned`, and the FFI takes a number of 2^32 or more
+  modulo 2^32: `pane:put(2^32, 0, "X")` drew at column 0. `screen.lua` now passes any
+  place past 0xFFFF as 0xFFFF (off every pane), and a layout's places and sizes past
+  0xFFFF are refused (`md_pane_spec` holds 16 bits: 65536 became 0 and was taken).
+- Lines and boxes looped over their whole length: `screen.hline(0, 0, 2^40)` ran until
+  the watchdog stopped it, and a filled box made a string of its width. They are now cut
+  at the screen's edge; `pane:read` and `pane:bar` take at most 1,024 cells (a read of
+  2^40 cells asked for 2^40 bytes).
+- `pane:page` passed any value to C++ (a string threw the FFI's error, NaN became 0);
+  it now takes whole numbers only. `md_pane_scroll` clamps the rows, so the pane's
+  place plus them cannot overflow.
+- A full reset left the old state's layout, colours and holding on the screen until
+  the new state applied the setting, and the colours after it. `CScreenConsole::Reset`
+  (also `md_screen_reset`, and `screen.reset()`: that and the setting's layout and rate)
+  is called by `CKernel::Reset` before Lua starts again.
+- A setting refused at boot left `screen.panes` empty while C++ had its default pane:
+  the default layout is now applied in Lua too (warned of), so `screen.pane("log")`
+  works.
+
+**Tests:**
+- `test screenrobust`: odd arguments to every call of `screen.lua` (far places,
+  huge sizes, NaN, infinities, strings, tables): each returns or throws `screen.lua`'s
+  own error within 50 ms, and far places draw nothing; 14 refused layouts keep the
+  old one; the natives out of range (panes 17 and 99, 0xFFFFFFFF places, NULL text,
+  the most and least scroll and rate). A panic's drawing (`md_test_screen_panic`: as
+  the handler, without the halt) shows the panic line bright white on red, the
+  framebuffer matching the cells. `screen.reset` and `md_screen_reset`: the default
+  layout and the same pixels as before two colours were changed. A flood of 6,000 lines
+  printed into two log panes (about 4,200 dropped between frames, in QEMU): the last
+  line shown, every pixel right. Two mutations (the place clamp, the palette reset)
+  were each caught.
+- `tests/run-screenfault.sh` (in the suite): a script's layout, colours and rate, then
+  a full reset, Lua stopped (an automatic reset) and the reset SysEx in safe mode: each
+  time the setting's layout, rate and the same scene pixels as at the start. A script
+  printing without end (the watchdog stops it after 1 s): frames are drawn after it. A
+  task printing 40 lines a tick to the log and a pane for 2 s: notes sent during it
+  play, a counting task runs, frames are drawn (QEMU: about 2,700 lines, 4,700
+  dropped, 14 frames in 2.7 s).
+- `tests/run-fuzzapi.sh` gains `screen`: random layouts (good and bad fields, up to
+  17 panes), every pane call, boxes, lines, pictures (good and damaged), colours, and
+  the natives given any numbers (raw `md_pane_spec` bytes too). Seeds 1, 7 and 3 (60, 90
+  and 40 s): no throws, no errors, every cell's pixels right after; about 300 screen
+  calls a run, 40% refused by `screen.lua`'s checks.

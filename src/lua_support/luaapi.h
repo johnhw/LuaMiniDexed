@@ -504,6 +504,9 @@ extern "C"
 	X (int, md_screen_layout, (const md_pane_spec *pSpecs, unsigned nCount)) \
 	/* Palette place nIndex (0-15) as 0xRRGGBB (every cell drawn again) */ \
 	X (void, md_screen_palette, (unsigned nIndex, uint32_t nRGB)) \
+	/* As at the start: one log pane, the whole screen, and the */ \
+	/* palette's own colours (a full reset does this before Lua starts) */ \
+	X (void, md_screen_reset, (void)) \
 	/* Panes: 0 is the background (every cell no pane has; its */ \
 	/* places are the screen's), 1 on the layout's. md_pane_put: */ \
 	/* nLength bytes as cells from (nCol, nRow) of the pane, cut at */ \
@@ -562,13 +565,16 @@ extern "C"
 	/* none), returns the frames drawn; md_test_screen_pixels: every cell */ \
 	/* drawn, then a hash of the off-screen pixels; */ \
 	/* md_test_screen_verify: the cells whose pixels are not their */ \
-	/* glyph, off-screen or (bScreen) in the framebuffer (draws nothing) */ \
+	/* glyph, off-screen or (bScreen) in the framebuffer (draws nothing); */ \
+	/* md_test_screen_panic: what a panic draws (everything waiting, */ \
+	/* copied by the CPU), without the halt */ \
 	X (void, md_test_screen_hold, (int bHold)) \
 	X (unsigned, md_test_screen_run, (unsigned nMillis, unsigned nStallMillis)) \
 	X (uint32_t, md_test_screen_pixels, (void)) \
 	X (void, md_test_screen_line, (unsigned nSeverity, const char *pTime, const char *pSource, const char *pText)) \
 	X (void, md_test_screen_clear, (void)) \
-	X (unsigned, md_test_screen_verify, (int bScreen))
+	X (unsigned, md_test_screen_verify, (int bScreen)) \
+	X (void, md_test_screen_panic, (void))
 
 extern "C"
 {

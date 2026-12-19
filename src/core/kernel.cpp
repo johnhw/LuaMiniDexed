@@ -245,6 +245,10 @@ void CKernel::Reset (bool bSafe)
 	CLuaAPI::ClearQueue ();
 	CLuaAPI::CallHook ("console", "before_reset");	// also if the tick failed
 	m_pDexed->GetEngine ()->Silence ();
+	if (mScreen.IsRunning ())
+	{
+		mScreen.Reset ();		// the old state's panes and colours go
+	}
 
 	if (   !m_Lua.Restart (bSafe)
 	    || (m_Config.Reload (&m_Lua), !m_Lua.Start ()))
