@@ -353,6 +353,41 @@ the pane's edges. The converter reads the colours, cursor moves and the SAUCE re
 tools/ansi2lua.py art.ans          # writes art.lua: copy it to SD:/pictures/
 ```
 
+**Panels.** `lua/panels.lua` lays the screen out as framed panels of widgets, from a
+tree that fills the screen whatever its size: `{ cols = { ... } }` and
+`{ rows = { ... } }` split it, each part of a fixed `size` (cells) or a `weight` of what
+is left, and neighbours share their frame's line. A panel's widgets go down it, within
+the size it is given, and a log takes the rows left over:
+
+```lua
+local P = require "panels"
+P.show { rows = {
+  { cols = {
+    { size = 30, name = "audio", title = "Audio", widgets = {
+      P.vu("L", function() return level_l end),          -- 0-1, shown in dB
+      P.bar("Master volume", function() return volume end),
+      P.indicators({ { "Reverb", function() return reverb_on end } }),
+    } },
+    { name = "midi", title = "MIDI", widgets = { P.log { heading = "Event Ch Val" } } },
+    { name = "stats", title = "Stats", widgets = {
+      P.value("CPU", cpu_percent, { format = "%d%%", every = 5,
+                                    colours = { { 70, "green" }, { 85, "yellow" }, { 100, "red" } } }),
+    } },
+  } },
+  { size = 14, name = "log", title = "System log", align = "left",
+    widgets = { P.log { level = "debug" } } },
+} }
+P.get("midi"):print("NtOn  1  C#4  67", "green")
+```
+
+The widgets are `label`, `gap`, `value` (a colour table, a rate in frames), `indicators`
+(a label and a square, lit by a true value or, for a few frames, by a count that
+changes), `channels` (16 of them), `vu` (a meter with a peak hold), `bar` (the value
+shown over it), `row` (widgets side by side) and `log`. Each calls its function at its
+own rate, and draws only what changed. Frames, titles and fixed labels go on the
+background, so a panel takes a pane only for widgets that change and for its log (16
+panes at most). The comments at the top of `lua/panels.lua` list every option.
+
 ### Controls
 
 Buttons and encoders run **actions**. Each control has triggers: `click`,

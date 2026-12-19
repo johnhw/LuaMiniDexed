@@ -991,3 +991,26 @@ Equivalence: the screen tests' pixel hashes, logged before and after, are the sa
 256-colour picture left out, E31492CC; screenrobust: 2C0B6724, A9BBD957). Only the cell
 hashes change (the attribute's layout). The cells take 4 bytes each (u8 + u16, padded):
 46 KB for the screen, and as much again for the log panes' waiting rows.
+
+### 9.12 Stage 8b: panels and widgets
+
+`lua/panels.lua` (notes/hdmi-menu.md §7, §10a). A layout is a tree of splits (`cols`,
+`rows`; each part a `size` or a `weight`, the cells left over going to the largest
+shares, the first on a tie) and panels; neighbours share a frame line, so a split of
+`n` parts shares out `length + n - 1` cells. A panel's widgets are placed down its
+inside, cut where they no longer fit; a log takes the rest. Panes: a text pane for a
+panel with a widget that changes, a log pane for its log; frames, titles, fixed labels
+and a log's heading are drawn on the background by the `screen.layout` hook (so
+`screen.redraw` makes them again, and they cost no pane). Another layout (a reset, a
+script's `screen.layout`) is seen by the hook, and the panels stop.
+
+Widgets are updated from one `sched.every` task at the screen's frame rate; each has
+its rate in frames, keeps what it showed, and writes only on a change. Activity (a count
+that changed) and the VU meter's fall and peak hold are counted in frames, so the test
+is deterministic. A source's error shows `err` in red and is logged once.
+
+Costs (the demo layout: 7 panels, 9 panes, 2 VU meters, 16 channels): on the Pi,
+`panels.show` 11.7 ms (with reading and compiling the demo from the card), a redraw
+(frames, fills, titles, labels) 2.2 ms, a frame's updates 14 us. In QEMU, 99 ms, 48 ms
+and 1 ms: the redraw is nearly all `screen.box`'s joins. test panels: 731424CF in QEMU
+and on the Pi.

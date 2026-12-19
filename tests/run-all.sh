@@ -39,7 +39,7 @@ for t in "$TESTS"/lua/*.lua; do
 	wait=; [ "$name" == hunt4 ] && wait="wait 50\n"
 	printf "test %s\n${wait}quit 0\n" "$name" > "$OUT/test-$name.cmd"
 	# these tests make scripts, handlers, settings files, sources and tasks fail on purpose
-	errors_ok=; case $name in hooks|live|configlua|modmatrix|tempo|sidecar|settings|hunt2|hunt3|hunt4|sched) errors_ok=1 ;; esac
+	errors_ok=; case $name in hooks|live|configlua|modmatrix|tempo|sidecar|settings|hunt2|hunt3|hunt4|sched|panels) errors_ok=1 ;; esac
 	# perffile saves 816 performances, their voices as voice tables: about 90 s here
 	limit=120; [ "$name" == perffile ] && limit=300
 	run "test $name" env LUA_ERRORS_OK=$errors_ok "$TESTS/run-qemu.sh" -t $limit "$OUT/test-$name.cmd"

@@ -268,7 +268,7 @@ go (it has small glitches, not to be copied). In columns and rows of the screen:
   entries (16 ANSI, then xterm's), named colours in `screen.lua`.
 - 8b. The widgets (§7) and panels: a panel is a framed text pane with a list of
   widgets, laid out down it within its size; the screen is a grid of panels whose
-  columns and rows stretch to fill it.
+  columns and rows stretch to fill it. Done: `lua/panels.lua`, test panels (notes/hdmi.md §9.12).
 - 8c. The sources missing: the master's L and R peaks (C++), MIDI activity by channel
   and input, SysEx received.
 - 8d. The menu outline (§6), its value widgets (§2), the keys (§3), `menu.set_value`,
