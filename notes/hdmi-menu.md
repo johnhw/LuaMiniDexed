@@ -240,6 +240,28 @@ CSV and XML exports) into a picture with its palette. A layout would then be:
    inner layout, so a panel's contents are laid out within whatever size it is
    given.
 
+## 10a. The stretched layout (the user, 2026-12-19)
+
+`notes/hdmi-layout/pilayout-wide.xp` (REXPaint; `.txt` and a QEMU screendump,
+`.png`, beside it) is the sample stretched to 192 x 60, a rough guide to where things
+go (it has small glitches, not to be copied). In columns and rows of the screen:
+
+| Columns  | Rows 0-6            | Rows 7-13      | Rows 14-23     | Rows 24-41     | Rows 42-59  |
+|----------|---------------------|----------------|----------------|----------------|-------------|
+| 0-27     | Audio (rows 0-23)   |                |                | Lua output     | System log  |
+| 28-57    | OSC (rows 0-11)     | MIDI (12-23)   |                | (0-57)         | (the whole  |
+| 58-116   | the title           | the menu (rows 7-41)            |                | width)      |
+| 117-191  | Stats, Network      | (empty)        | Configuration (rows 13-41)      |             |
+
+- Stats will be wider than drawn.
+- Configuration is new: key static settings (the number of TGs, polyphony, the sample
+  rate, the sound device, the network and MIDI set up; read once, and again when they
+  change).
+- So the grid is three column groups over the top band, the middle band and the log;
+  within a group panels stack (OSC over MIDI) or sit side by side (Stats, Network).
+  The layout description (8b) is nested: a row or column of panels, each with a
+  weight or a fixed size.
+
 ## 11. Steps
 
 - 8a. 256 colours: a foreground and a background byte a cell, the palette's 256
