@@ -1,13 +1,16 @@
 //
 // effect_chorus.h
 //
-// A three-voice chorus: the stereo input, as mono, into one delay line read
-// at three taps. Each tap's delay is swept by the same LFO, a third of a
-// cycle apart (as the string ensembles' choruses do), and the taps are
-// spread left, centre and right. An insert: it adds the wet signal to the
+// A three-voice chorus, stereo in and out. Each tap's delay is swept by the
+// same LFO, a third of a cycle apart (as the string ensembles' choruses
+// do), and the taps are spread left, centre and right. Each channel has its
+// own delay line: the left one is read at the left tap and the centre's,
+// the right one at the right tap and the centre's, so a sound panned to one
+// side keeps its chorus on that side. A centred sound comes out as from one
+// line read at all three taps. An insert: it adds the wet signal to the
 // buffers it is given, at its level.
 //
-// Cheap: per sample, one write, three interpolated reads and the LFO (four
+// Cheap: per sample, two writes, four interpolated reads and the LFO (four
 // multiplies for the three phases).
 //
 // MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
@@ -74,7 +77,7 @@ private:
 
 private:
 	float32_t m_fSampleRate;
-	CDelayLine m_Line;
+	CDelayLine m_Line[2];		// left, right
 
 	float m_fParameter[ParameterUnknown];
 
