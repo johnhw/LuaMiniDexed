@@ -28,6 +28,12 @@ worst audio chunk is 52-56% (screen off: 50%; Circle's old screen: 117%).
 5. `test screen` checks the frame clock's timing in QEMU; it passed every run so far,
    but may be flaky.
 
+**After each update, show the user the screen.** Once a change to the screen builds and
+passes, take a QEMU screendump and show it to the user before going on:
+`qemu/screenshot.sh [-t SECS] [-i CMDFILE] OUT.png` in the QEMU clone (it boots,
+sends the commands, dumps the screen at SECS, stops QEMU and writes a PNG). A plain
+boot shows the log; a command file can draw a layout first.
+
 **How to test.** QEMU: `qemu/build.sh && qemu/make-sd.sh && tests/run-all.sh` in the
 QEMU clone (a new Circle patch needs `qemu/build.sh --full`, or an apply and a library
 rebuild). Screendumps: `RUN_OPTS="-m SOCK" tests/run-qemu.sh ...`, then `screendump` on
