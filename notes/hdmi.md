@@ -52,9 +52,11 @@ pixels), and the log pane must keep scrolling when Lua has stopped.
   it in code, not from `width=`/`height=` in `cmdline.txt`, so a layout's cells mean the
   same on every monitor (a monitor that prefers another mode scales it).
 - The font is the console's own, not Circle's (§3.7), slightly smaller than Circle's
-  12×22, chosen at build time. The grid follows from it: for instance a 10×20 font gives
-  **192×54 cells** and a 9×16 one 213×67. The buffer is a static array sized from the
-  font's constants, at most about 29 KB. Layouts are in cells, so they mean the same on
+  12×22, chosen at build time. The default is Terminus 10×18 (decided), which divides
+  1080p exactly: **192×60 cells**, every pixel used. Another face can be picked by eye
+  later (stage 2); the grid follows from the font (a 9×16 one would give 213×67). The
+  buffer is a static array sized from the font's constants: 23 KB at 10×18, at most
+  about 29 KB. Layouts are in cells, so they mean the same on
   every monitor; scripts that want to fit any font use `screen.size()`.
 - The cell buffer is the truth. The off-screen pixels are kept in step with it; the
   screen is a copy of the off-screen pixels' changed rows.
@@ -121,8 +123,8 @@ screen it only shows as a split line for one refresh while a pane scrolls.
 
 **Drawing.**
 
-- Draws a glyph from the console's font (§3.7) into the off-screen pixels (200 pixels at
-  10×20, about 0.4 µs), then
+- Draws a glyph from the console's font (§3.7) into the off-screen pixels (180 pixels at
+  10×18, about 0.4 µs), then
   copies the dirty rows' area to the framebuffer (`CDisplay::SetArea`, as Circle's
   terminal does).
 - Reuses Circle's `CBcmFrameBuffer`/`CDisplay`; replaces `CTerminalDevice` and
@@ -193,25 +195,26 @@ own:
   (single, double, mixed), blocks, shades, the symbols below 0x20 (`☺ ♥ ♦ ↑ ↓ → ← ▲ ▼`),
   accented letters, Greek. A cell's byte is the glyph's index, so ANSI art's bytes are
   drawn as they are, and anything in the PC's character set can be shown.
-- **Compiled in**, as a C array of bitmaps (256 glyphs × 20 rows × 2 bytes is 10 KB). A
+- **Compiled in**, as a C array of bitmaps (256 glyphs × 18 rows × 2 bytes is 9 KB). A
   tool, `tools/psf2c.py`, makes it from a PSF console font (or BDF). It uses the font's
   Unicode table to put each glyph in its code page 437 place, and reports any it lacks.
 - **Line characters join.** The tool checks that the line and block glyphs reach the
   cell's edges, so frames have no gaps.
   - For a 9-pixel-wide VGA font it bakes in the VGA rule: column 9 repeats column 8 for
     0xC0 to 0xDF, and is blank for the rest.
-- **The face (to choose; the user decides by eye).** The licence must suit GPL-3, which
+- **The face: Terminus 10×18 by default (decided), others to be compared by eye.** The licence must suit GPL-3, which
   rules out the Linux kernel's own VGA font (GPL-2 only). Candidates:
 
   | Font | Cell | Grid at 1080p | Look | Licence |
   |---|---|---|---|---|
   | Terminus 10×20 | 10×20 | 192×54 | clean, very readable | OFL 1.1 |
-  | Terminus 10×18 | 10×18 | 192×60 | the same, denser | OFL 1.1 |
+  | **Terminus 10×18 (the default)** | 10×18 | 192×60, exact | the same, denser | OFL 1.1 |
   | IBM VGA 9×16 (int10h's Ultimate Oldschool PC Font Pack, Px437) | 9×16 | 213×67 | real DOS | CC BY-SA 4.0 |
   | a larger DOS-era face from the same pack, if one is near 10×20 | to check | | DOS | CC BY-SA 4.0 |
 
   Terminus is in `/usr/share/consolefonts` already (`Uni2-Terminus20x10.psf.gz` and so
-  on). A screendump of each on the Pi decides (stage 2).
+  on). Stage 2 starts with 10×18. Screendumps of the others on the Pi can change it
+  later, at the cost of rebuilding the font (one tool run).
 - **Glyphs drawn from rules, as a fallback.** If the chosen face lacks a line, block or
   shade glyph, the tool makes it from rules (four arms, each none, single or double;
   dither patterns for shades) at the font's size. A byte with no glyph at all is drawn as
@@ -424,7 +427,8 @@ Size: about 500 lines of C++, 400 of Lua and 300 of Python, plus tests and the f
 
 ## 8. Open questions
 
-- The font's face and size (§3.7): to be picked by eye on the Pi in stage 2.
+- The font's face (§3.7): Terminus 10×18 to start with; the others compared by eye on
+  the Pi later.
 - Whether `print` from a script goes to the system log as now (and so to every log pane
   that takes `lua`), or to a pane only when the script names one. The plan keeps both:
   `print` as now, `pane:print` to the pane only.
