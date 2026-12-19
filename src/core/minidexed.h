@@ -28,6 +28,7 @@
 #include "midikeyboard.h"
 #include "pckeyboard.h"
 #include "serialmididevice.h"
+#include "driftresampler.h"
 #include <circle/timer.h>
 #include <fatfs/ff.h>
 #include <stdint.h>
@@ -87,6 +88,8 @@ public:
 	// is ChunkSize / 2 frames. nMode 1: start again; 2: instead the longest
 	// since the last such call, started again (the CPU guard's own)
 	unsigned GetChunkMax (unsigned nMode);
+	// The second output, HDMI (md_sound_hdmi's 7 numbers)
+	void GetHDMIInfo (int *pInfo);
 	// The parts of that longest chunk (GetChunkMax's, until nMode 1), in
 	// microseconds: core 1's TGs, core 2's, core 3's, then the mixing and
 	// effects on core 1 (0 for a part not taken: one core). Read while
@@ -132,6 +135,20 @@ private:
 	CSoundBaseDevice *m_pSoundDevice;
 	bool m_bChannelsSwapped;
 	unsigned m_nQueueSizeFrames;
+
+	// The second output (sound.also_hdmi): the device's sound resampled
+	// to HDMI's clock (notes/hdmi-audio.md)
+	static const unsigned HDMIChunkSize = 384;	// samples: 192 frames, one IEC958 block
+	static const unsigned HDMIQueueFrames = 1024;
+	static const unsigned HDMITargetFrames = 384;
+	void WriteHDMI (const float32_t *pStereo, unsigned nFrames);
+	static CSoundBaseDevice *NewHDMIOutput (CInterruptSystem *pInterrupt, unsigned nSampleRate);
+	CSoundBaseDevice *m_pHDMISound;
+	CDriftResampler m_HDMIDrift;
+	unsigned m_nHDMIQueueFrames;
+	volatile unsigned m_nHDMIFill;
+	volatile unsigned m_nHDMIRefused;
+	unsigned m_nSampleRate;
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	volatile TCoreStatus m_CoreStatus[CORES];

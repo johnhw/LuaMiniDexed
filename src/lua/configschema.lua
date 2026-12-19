@@ -150,6 +150,7 @@ M.schema = {
   { "sound.dac_i2c_address",            "i2c",    nil,          "nil: find it" },
   { "sound.channels_swapped",           "bool",   false },
   { "sound.quad_dac_8chan",             "bool",   false,        "eight channels, one per TG" },
+  { "sound.also_hdmi",                  "bool",   nil,          "the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or Pi 1, nor with quad_dac_8chan); nil: when the screen is on" },
   { "sound.master_volume",              "number", 27,           "the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", min = 0, max = 127 },
   { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, eq, stereo, then compressor" },
 

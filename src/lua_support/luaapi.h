@@ -356,6 +356,11 @@ extern "C"
 	/* That chunk's parts (us): core 1's TGs, core 2's, core 3's, the */ \
 	/* mixing and effects (pMicros[4]; 0 for a part not taken) */ \
 	X (void, md_audio_chunk_parts, (unsigned *pMicros)) \
+	/* The second output, HDMI (sound.also_hdmi; core/driftresampler.h): */ \
+	/* pInfo[7]: 1 if it runs; its queue's frames; the frames in it now; */ \
+	/* their average; the rate's correction (ppm, as an int); the times */ \
+	/* it ran dry and was filled with silence; the writes it refused */ \
+	X (void, md_sound_hdmi, (int *pInfo)) \
 	/* The SoC's temperature (degrees C) and the CPU clock as measured, */ \
 	/* or (bMax) the most each can be: socmaxtemp (cmdline.txt), above */ \
 	/* which Circle drops the clock to its least, and MHz. 0 if unknown */ \

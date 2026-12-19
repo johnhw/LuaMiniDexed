@@ -912,6 +912,13 @@ unsigned md_lcd_queued (void)
 	return s_pUI != 0 ? s_pUI->GetLCDQueued () : 0;
 }
 
+void md_sound_hdmi (int *pInfo)
+{
+	if (pInfo == 0) return;
+	for (unsigned i = 0; i < 7; i++) pInfo[i] = 0;
+	if (s_pSynth != 0) s_pSynth->GetHDMIInfo (pInfo);
+}
+
 unsigned md_audio_chunk_max (int nMode)
 {
 	return s_pSynth != 0 ? s_pSynth->GetChunkMax (nMode > 0 ? (unsigned) nMode : 0) : 0;

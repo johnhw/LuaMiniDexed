@@ -22,6 +22,7 @@ sound = {
   dac_i2c_address = nil,     -- nil: find it
   channels_swapped = false,
   quad_dac_8chan = false,    -- eight channels, one per TG
+  also_hdmi = nil,           -- the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or Pi 1, nor with quad_dac_8chan); nil: when the screen is on
   master_volume = 27,        -- 0 to 127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
   effects_route = nil,       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, eq, stereo, then compressor
 }

@@ -55,6 +55,11 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_bQuadDAC8Chan (false),
 	m_pSoundDevice (0),
 	m_bChannelsSwapped (pConfig->GetChannelsSwapped ()),
+	m_pHDMISound (0),
+	m_nHDMIQueueFrames (0),
+	m_nHDMIFill (0),
+	m_nHDMIRefused (0),
+	m_nSampleRate (pConfig->GetSampleRate ()),
 	m_nChunkMaxMicros (0),
 	m_nChunkWindowMicros (0),
 	m_ChunkMaxParts (),
@@ -141,6 +146,17 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 							  pConfig->GetChunkSize ());
 	}
 
+	// the second output: HDMI as well (config.lua refuses it where it
+	// cannot be: no HDMI sound on a Pi 5, no stereo with 8 channels)
+#if defined (ARM_ALLOW_MULTI_CORE) && RASPPI != 5
+	if (pConfig->GetAlsoHDMI () && strcmp (pDeviceName, "hdmi") != 0
+	    && strcmp (pDeviceName, "null") != 0 && !m_bQuadDAC8Chan)
+	{
+		LOGNOTE ("HDMI as well (resampled to its clock)");
+		m_pHDMISound = NewHDMIOutput (pInterrupt, pConfig->GetSampleRate ());
+	}
+#endif
+
 #ifdef ARM_ALLOW_MULTI_CORE
 	for (unsigned nCore = 0; nCore < CORES; nCore++)
 	{
@@ -201,6 +217,26 @@ bool CMiniDexed::Initialize (void)
 
 	m_pSoundDevice->Start ();
 	BootMark ("sound start");
+
+	if (m_pHDMISound != 0)
+	{
+		// its own queue, primed with the target's silence
+		m_HDMIDrift.Reset (HDMITargetFrames);
+		if (   !m_pHDMISound->AllocateQueueFrames (HDMIQueueFrames)
+		    || !m_pHDMISound->Start ())
+		{
+			LOGWARN ("HDMI sound did not start: the device's alone");
+			delete m_pHDMISound;
+			m_pHDMISound = 0;
+		}
+		else
+		{
+			m_pHDMISound->SetWriteFormat (SoundFormatSigned24_32, 2);
+			m_nHDMIQueueFrames = m_pHDMISound->GetQueueSizeFrames ();
+			int32_t Silence[HDMITargetFrames * 2] = { 0 };
+			m_pHDMISound->Write (Silence, sizeof Silence);
+		}
+	}
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	// start secondary cores
@@ -456,6 +492,10 @@ void CMiniDexed::ProcessSound (void)
 			float32_t tmp_float[nFrames*2];
 			m_Engine.MixStereo (tmp_float, nFrames, m_bChannelsSwapped);
 			WriteOutput (tmp_float, 2, nFrames);
+			if (m_pHDMISound != 0)
+			{
+				WriteHDMI (tmp_float, nFrames);	// (after the device's: it waits for nothing)
+			}
 		}
 
 		unsigned Parts[ChunkParts] = { (nOwnTicks - nStartTicks) / (CLOCKHZ / 1000000),
@@ -492,6 +532,96 @@ void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, uns
 	{
 		LOGERR ("Sound data dropped");
 	}
+}
+
+// The second output's device: HDMI's, noting when its DMA takes each
+// chunk from the queue (its interrupt), so the frames still to play can be
+// counted smoothly: those waiting, and what is left of the buffer playing
+static volatile unsigned s_nHDMIRefillTicks;
+
+class CHDMIOutput : public CHDMISoundBaseDevice
+{
+public:
+	CHDMIOutput (CInterruptSystem *pInterrupt, unsigned nSampleRate, unsigned nChunkSize)
+	:	CHDMISoundBaseDevice (pInterrupt, nSampleRate, nChunkSize)
+	{
+	}
+
+	unsigned GetChunk (u32 *pBuffer, unsigned nChunkSize) override
+	{
+		s_nHDMIRefillTicks = CTimer::GetClockTicks ();
+		return CSoundBaseDevice::GetChunk (pBuffer, nChunkSize);
+	}
+};
+
+CSoundBaseDevice *CMiniDexed::NewHDMIOutput (CInterruptSystem *pInterrupt, unsigned nSampleRate)
+{
+#if RASPPI != 5
+	return new CHDMIOutput (pInterrupt, nSampleRate, HDMIChunkSize);
+#else
+	return 0;
+#endif
+}
+
+// The second output: the chunk resampled to HDMI's clock, its channels
+// swapped (the HDMI driver swaps them back), written to its own queue
+void CMiniDexed::WriteHDMI (const float32_t *pStereo, unsigned nFrames)
+{
+	// the frames waiting, and (for the loop) those and what is left of
+	// the DMA's buffer since it was filled: smooth, where the queue alone
+	// steps by a chunk, and beats against these writes
+	unsigned nFill, nTicks;
+	do
+	{
+		nTicks = s_nHDMIRefillTicks;
+		nFill = m_pHDMISound->GetQueueFramesAvail ();
+	}
+	while (nTicks != s_nHDMIRefillTicks);
+	unsigned nChunkFrames = HDMIChunkSize / 2;
+	unsigned nPlayed = (unsigned) ((u64) (CTimer::GetClockTicks () - nTicks) * m_nSampleRate / CLOCKHZ);
+	unsigned nSeen = nFill + nChunkFrames - (nPlayed < nChunkFrames ? nPlayed : nChunkFrames);
+
+	unsigned nSilence = m_HDMIDrift.Refill (nFill);
+	if (nSilence > 0)
+	{
+		int32_t Silence[HDMITargetFrames * 2] = { 0 };
+		m_pHDMISound->Write (Silence, nSilence * 2 * sizeof (int32_t));
+		nFill += nSilence;
+		nSeen += nSilence;
+	}
+
+	float32_t Resampled[(nFrames + 2) * 2];
+	unsigned nOut = m_HDMIDrift.Process (pStereo, nFrames, Resampled, nFrames + 2, nSeen);
+	m_nHDMIFill = nFill;
+
+	int32_t Out[nOut * 2];
+	arm_float_to_q23 (Resampled, Out, nOut * 2);
+	for (unsigned i = 0; i < nOut; i++)
+	{
+		int32_t l = Out[2 * i];
+		Out[2 * i] = Out[2 * i + 1];
+		Out[2 * i + 1] = l;
+	}
+	int nBytes = (int) (nOut * 2 * sizeof (int32_t));
+	if (m_pHDMISound->Write (Out, nBytes) != nBytes)
+	{
+		m_nHDMIRefused++;
+	}
+}
+
+void CMiniDexed::GetHDMIInfo (int *pInfo)
+{
+	if (m_pHDMISound == 0)
+	{
+		return;
+	}
+	pInfo[0] = 1;
+	pInfo[1] = (int) m_nHDMIQueueFrames;
+	pInfo[2] = (int) m_nHDMIFill;
+	pInfo[3] = (int) m_HDMIDrift.FillAverage ();
+	pInfo[4] = m_HDMIDrift.AdjustPPM ();
+	pInfo[5] = (int) m_HDMIDrift.Refills ();
+	pInfo[6] = (int) m_nHDMIRefused;
 }
 
 // The longest audio chunk (debug.profile, the console's stats), and the

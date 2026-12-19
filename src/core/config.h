@@ -97,6 +97,7 @@ public:
 	B  (ChannelsSwapped,              "sound.channels_swapped",           false) \
 	S  (EngineType,                   "engine.type",                      "msfa") \
 	B  (QuadDAC8Chan,                 "sound.quad_dac_8chan",             false) \
+	B  (AlsoHDMI,                     "sound.also_hdmi",                  true)	/* as config.lua: the screen is on */ \
 	N  (MIDIBaudRate,                 "midi.baud_rate",                   31250) \
 	S  (DisplayType,                  "display.type",                     "none")	/* none, hd44780, ssd1306, st7789 */ \
 	N  (LCDPinEnable,                 "hd44780.pin_enable",               17)	/* GPIO chip numbers */ \

@@ -1,0 +1,77 @@
+# HDMI as a second sound output
+
+Asked 2026-12-19: in HDMI mode, the sound also goes out of HDMI, beside the DAC (or the
+headphone jack), with HDMI resampled and the DAC untouched. Setting: `sound.also_hdmi`
+(nil: on when the screen is on and the device is `pwm` or `i2s`).
+
+## How
+
+- The synth runs to the first device's clock, as before: its queue paces the chunks, and
+  its samples, path and code are unchanged.
+- After the device's write, `CMiniDexed::WriteHDMI` (core 1) passes the same stereo chunk
+  through `CDriftResampler` (`src/core/driftresampler.h`) into a `CHDMISoundBaseDevice` of
+  its own, with these settings:
+  - chunks of 384 samples (one IEC958 block, 4 ms);
+  - a queue of 1024 frames, primed with 384 frames of silence;
+  - the channels swapped, since the driver swaps them back.
+- The resampler is a 4-point Catmull-Rom cubic, whose step is 1 + a correction. The
+  correction comes from a PI loop on the frames still to play, averaged over about a
+  second.
+- **The smooth fill.** The loop does not use the queue alone. The queue drops by 192
+  frames at each DMA refill, and is read just before each 128-frame write. When the two
+  clocks differ, the moment of the read drifts against the refills. That beat is too
+  slow for any short average to remove: 192 / (48000 × 64e-6) = 62 s for PWM. On the Pi
+  the correction wobbled ±50 ppm.
+- So `CHDMIOutput`, a subclass of Circle's driver, overrides `GetChunk` to note the time
+  of each refill. The loop sees the frames waiting, plus what is left of the buffer
+  playing: queue + 192 − (time since the refill × the rate). This moves smoothly, and
+  needs no change to Circle.
+- The loop is critically damped at 0.05 rad/s, so it settles in about a minute. The
+  derivation is in the header. Its target is 384 frames, so HDMI is about 8 ms behind
+  the device.
+- If the queue runs dry (the main loop stalled), it is refilled to the target with
+  silence, and the learnt rate is kept.
+- `md_sound_hdmi` reports these numbers: whether HDMI runs, the queue size, the fill,
+  the average fill, the correction (ppm), the refills, and the refused writes.
+
+## Checked
+
+- **Host: `tests/host/sound/drift-test.sh`.** It runs simulated clocks: the DAC's
+  128-frame chunks written up to 1.5 ms late, and the DMA taking 192 frames at
+  0, ±1, ±20, ±64 and ±150 ppm. Over 300 s, once settled, at every rate:
+  - the queue never runs dry or overflows;
+  - the correction averages the rate within 1 ppm, wobbling about ±10 ppm (0.02 cent);
+  - the fill stays between 250 and 540 frames;
+  - a 1 kHz sine fits to about 81 dB. The fit assumes a fixed pitch, so this is a
+    lower bound.
+
+  A 50 ms stall gives one refill, and it recovers.
+
+  With the smooth fill, these results are for writes up to 1.5 ms or 0.1 ms late:
+  - the correction wobbles ±5 ppm at most;
+  - the sine fits at 86–112 dB.
+
+  The test also shows the queue-only loop's beat, which is reported but not checked.
+- **Pi 4 (i2s DAC and HDMI, hdmi_force_hotplug, no monitor):**
+  - **Both run.** Circle's drivers use their own DMA channels and interrupts.
+  - **Settled.** The average fill holds at 384, and the correction is 0 to −4 ppm: the
+    I2S fractional divider and HDMI's clock agree within a few ppm. Over 5 minutes there
+    were no refills and no refused writes.
+  - **PWM and HDMI.** With the smooth fill, the correction settles at +64 ppm within
+    about 2 minutes and stays there, as PWM's divider predicts (125 MHz / 2604 =
+    48003 Hz). The average fill is 384, with no refills and no refused writes. With the
+    queue alone, it averaged about 69 ppm but wobbled 17–123 ppm.
+  - **The defaults.** The card's own settings (i2s, screen on) give the DAC plus HDMI.
+    With the card's normal `config.txt` (no forced hotplug, no monitor), HDMI sound does
+    not start, and the DAC runs alone (`md_sound_hdmi` reports 0).
+  - **Cost.** `tests/hw/load.sh` (16 TGs, 32 notes) ran both ways:
+
+    | Run | Mix part of a chunk | Worst chunk |
+    |---|---|---|
+    | HDMI on | 102-113 us | 717 us |
+    | HDMI off | 91-94 us | 687 us |
+
+    The difference is about 15 us of every 2667 us chunk (0.5% of core 1). The load
+    test passes both ways. These figures are from before the smooth fill, which adds a
+    few operations a chunk.
+- **Not yet checked:** the sound itself on a monitor or TV (no cable yet).

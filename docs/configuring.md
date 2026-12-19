@@ -66,6 +66,12 @@ To add a board, put a file of its settings in `boards/` (and send it to
 | `sound.master_volume` | `27` | 0-127. The gain is the square, so 27 is -27 dB, 64 is -12 dB and 127 is full. |
 | `sound.channels_swapped` | `false` | Swap left and right |
 | `sound.compressor` | not set | `true`/`false` forces every TG's compressor; not set: each performance decides |
+| `sound.also_hdmi` | not set | The sound goes to HDMI as well as to the device. Not set: on when the screen is on and the device is `"pwm"` or `"i2s"`. Not on a Pi 5 or Pi 1, nor with `quad_dac_8chan`. |
+
+With `sound.also_hdmi`, the device (the DAC or the headphone jack) keeps its sound
+exactly as before. HDMI gets the same mix, resampled very slightly to follow HDMI's own
+clock, which can run a few parts per million away from the device's. HDMI's sound is
+about 8 ms behind the device's. It costs about 15 us of every 2.7 ms chunk.
 
 ### Synth engine
 

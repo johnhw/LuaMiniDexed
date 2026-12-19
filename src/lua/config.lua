@@ -618,6 +618,23 @@ M.Derived = {
       sound.chunk_size = 1024
     end
   end },
+  -- HDMI as a second output: only beside pwm or i2s, in stereo, where
+  -- Circle has HDMI sound (not a Pi 5) and on more than one core; nil:
+  -- wherever it can be, if the screen is on
+  { "sound.also_hdmi", function(c, platform, warnings)
+    local sound = c.sound
+    if sound.also_hdmi == false then return end
+    local why = (sound.device == "hdmi" or sound.device == "null") and ("the device is " .. sound.device)
+      or sound.quad_dac_8chan and "quad_dac_8chan has no stereo"
+      or platform.Model == 5 and "a Pi 5 has no HDMI sound"
+      or not platform.MultiCore and "this Pi has one core"
+    if sound.also_hdmi == nil then
+      sound.also_hdmi = not why and c.screen.enabled and true or false
+    elseif why then
+      warnings[#warnings + 1] = ("sound.also_hdmi: %s: not used"):format(why)
+      sound.also_hdmi = false
+    end
+  end },
   -- the display's size (M.DisplaySizes)
   { "display.columns", function(c)
     local display = c.display
