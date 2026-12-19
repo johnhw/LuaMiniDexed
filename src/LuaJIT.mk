@@ -91,6 +91,9 @@ $(LUAJIT_HOST): $(LUAJIT_SRC)/lj_bcdump.h $(LUAJIT_SRC)/luajit_rolling.h
 # lua/embed.py runs on every build, but only rewrites the files whose
 # content changes; .incbin is not seen by -M, so luamodules.o depends on the
 # Lua files explicitly.
+# lua/buildinfo.lua (the version, the commit and its date: tools/buildinfo.py)
+# is made first, at every make, so the wildcard finds it
+BUILDINFO := $(shell python3 ../tools/buildinfo.py lua/buildinfo.lua)
 LUA_MODULES = $(sort $(wildcard lua/*.lua lua/*/*.lua))
 
 # LUA_BYTECODE=0: the sources only (each parsed when required)

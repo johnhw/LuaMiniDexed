@@ -69,5 +69,7 @@ for f in sorted(set(tracked)):
                     obj = d[:-2] + '.o'
                     if os.path.exists(obj): os.remove(obj)
 open(listing, 'w').write('\0'.join(sorted(srcfiles)))
+# where it came from: tools/buildinfo.py reads the version from there
+open(os.path.join(dst, '.git', 'synced-from'), 'w').write(src + '\n')
 print(f'sync: {written} file(s) updated, {removed} removed -> {dst}')
 PY

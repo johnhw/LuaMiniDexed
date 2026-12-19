@@ -20,6 +20,8 @@ jobs:
       git_info: ${{ steps.gitinfo.outputs.git_info }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # the tags, for tools/buildinfo.py
 
       - name: Compute Git Info for Artifact Name
         id: gitinfo
@@ -33,6 +35,8 @@ jobs:
 
       - name: Put git hash in startup message
         run: |
+          # (not a change of the tree: tools/buildinfo.py would call it dirty)
+          git update-index --assume-unchanged src/core/userinterface.cpp src/lua/display.lua
           sed -i "s/Loading.../$(date +%Y%m%d)-$(git rev-parse --short HEAD)/g" src/core/userinterface.cpp src/lua/display.lua
 
       # Install 64-bit toolchain (aarch64)
@@ -121,6 +125,8 @@ jobs:
       artifact-path: ${{ steps.upload32.outputs.artifact-path }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # the tags, for tools/buildinfo.py
 
       - name: Compute Git Info for Artifact Name
         run: echo "GIT_INFO=$(date +%Y-%m-%d)-$(git rev-parse --short HEAD)" >> $GITHUB_ENV
@@ -133,6 +139,8 @@ jobs:
 
       - name: Put git hash in startup message
         run: |
+          # (not a change of the tree: tools/buildinfo.py would call it dirty)
+          git update-index --assume-unchanged src/core/userinterface.cpp src/lua/display.lua
           sed -i "s/Loading.../${{ env.GIT_INFO }}/g" src/core/userinterface.cpp src/lua/display.lua
 
       # Install 32-bit toolchain (arm-none-eabi)

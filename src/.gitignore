@@ -1,3 +1,4 @@
 luamodules.S
 luaz/
+lua/buildinfo.lua
 luajit-host/

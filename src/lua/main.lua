@@ -142,8 +142,12 @@ end
 -- order (each a boot mark: the console's boot command lists them);
 -- SD:/lua/startup.lua may add, remove or replace steps before they run.
 M.boot = {
-  { "log", function(cfg)                -- debug.log
+  { "log", function(cfg)                -- debug.log; then the build
     logging.set_level(cfg.debug.log)
+    local ok, b = pcall(require, "buildinfo")   -- (made at build time)
+    if ok and type(b) == "table" then
+      log("MiniDexed %s (%s, %s)", b.describe or "?", (b.sha or "?"):sub(1, 12), b.date or "?")
+    end
   end },
   { "constants", function(cfg)  -- modules: module constants
     M.set_constants(cfg.modules)

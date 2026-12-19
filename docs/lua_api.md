@@ -162,7 +162,7 @@ Points: `midi.in`, `midi.note_on`, `midi.note_off`, `midi.cc`,
 | `i2c.write(addr, bytes)`, `i2c.read(addr, n)`, `i2c.write_read(addr, bytes, n)`, `i2c.scan()` | I2C devices on GPIO 2 and 3 |
 | `spi.transfer(bytes, { cs, clock, mode })` | SPI (with `spi.bus = 0` set) |
 
-## The system: `scripts`, `live`, `fault`, `logging`, `osc`
+## The system: `scripts`, `live`, `fault`, `logging`, `osc`, `buildinfo`
 
 | Function | Does |
 |---|---|
@@ -173,3 +173,4 @@ Points: `midi.in`, `midi.note_on`, `midi.note_off`, `midi.cc`,
 | `fault.warn(where, text)` | Reports a problem: logged, and listed in the Problems menu |
 | `logging.save()` | The recent log to `SD:/minidexed.log` |
 | `osc.map[address] = { target, norm }`, `osc.send(ip, port, address, ...)` | OSC in and out |
+| `require("buildinfo")` | The build: `tag` (the nearest git tag), `describe` (`git describe --tags --dirty`), `sha` (the commit's full hash), `date` (the commit's date, ISO 8601) and `dirty` (true if built with uncommitted changes). Made at build time by `tools/buildinfo.py`, and logged at boot |
