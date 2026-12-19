@@ -1,9 +1,10 @@
 # The menu on the HDMI screen: widget behaviour (a design, stage 8)
 
-Status: a proposal, 2026-12-19, written while stage 7 waits for a cable. Nothing here
-is built yet. The screen's layout is the user's to give (notes/hdmi.md §5, stage 8);
-this is how the widgets behave, how keys reach them, undo, and how the LCD stays in
-step. Questions for the user are marked **Q**.
+Status: agreed in outline, 2026-12-19 (the user answered §5's questions: all as
+proposed). Nothing is built yet. The user's sample layout (a REXPaint design, 60 x 51
+cells: Version, title, Stats, Menu, Lua output, Network, Audio, MIDI and OSC logs, the
+System log) is in `notes/hdmi-layout/` (txt, csv; and a screendump fitted to 16 colours). It sets the look; it is not a
+prescription. Open questions are marked **Q**.
 
 ## 1. One engine, two views
 
@@ -46,6 +47,7 @@ voices.lua's field ranges, the effects' tables).
 | Kind | Looks like (one row: label, then the widget, then the value) | Chosen by |
 |---|---|---|
 | Range, 64 or more steps | `Cutoff    ████████▌░░░░░░░░   99` (half cells) | not a choice, steps ≥ 64 |
+| (in the user's layout) | the label on one row, the bar under it: `[█████42%░░░░░░░░░░░]` | |
 | Range, fewer steps | the same, with a detent mark `·` per step where they fit | steps < 64 |
 | Signed range | the bar grows from the 0 mark: `Detune  ░░░░░┃██░░░  +2` | min < 0 < max |
 | Choice, fits | the names in a row, the chosen one reversed: `Mode  Poly [Mono]` | ≤ 8 choices, ≤ 24 letters |
@@ -60,6 +62,9 @@ Shared marks:
   TG has touched.
 - **Focus:** the highlighted list item is reversed. While its value is being edited
   (the LCD's parameter screen), the widget itself is framed or brightened.
+- **The value in the bar** (the user: bars show their number on the HDMI too): the value
+  text is drawn over the bar's middle, each digit in the bar's colours swapped where it
+  lies on the filled part (as Blender's sliders). Bars too narrow for it show it after.
 - **The value text** is the item's own format (`F.volume`, `F.pan`, note names,
   dB, ms), the LCD's text, so the two screens always agree.
 
@@ -127,24 +132,108 @@ would), Esc closes. Ctrl+F is free today and plays no note.
 - **Bounds:** 200 steps, in Lua memory only (not saved).
 - **What clears it, or is one step:** see Q4.
 
-## 5. Questions
+## 5. Decisions (the user, 2026-12-19)
 
-- **Q1. ← and → while a value is edited.** On the LCD's model, → is Select and ← is
-  Back everywhere (and the keyboard map does that now). The slider model makes them
-  steps. Proposal: in a list ← → are back/open, while a value is edited they are steps
-  and only Esc goes back. The other choice: keep ← → as back/open everywhere and step
-  only with ↑ ↓.
-- **Q2. Shift.** Shift+↑↓ are taken now: they are the encoder turned with its switch
-  held (the shortcuts: next TG, next operator). The slider model wants Shift for
-  finer steps. Proposal: Shift is finer while a value is edited, and the shortcuts
-  move to Alt+↑↓ (or stay on Shift in lists, where finer means nothing).
-- **Q3. Backspace and Home** are Back and Home today. Proposal: they stay so in
-  lists, and while a value is edited they are the default and the least (End the
-  most).
-- **Q4. Undo's reach.** Proposal: menu edits only. A performance or voice loaded
-  through the menu is one undo step (undo loads the one before, which loses edits
-  not saved), and a performance loaded from MIDI or the console clears the
-  history. Changes made by MIDI CCs, OSC or scripts are not recorded.
-- **Q5. Typing numbers.** The digits 2, 3, 5, 6 and 7 are notes. Proposal: digits never
-  start typing (unlike the editor). Enter opens the field first, so playing while a
-  value is focused never changes it.
+1. ← → open and go back in lists; while a value is edited they step it, and only Esc
+   goes back.
+2. Shift is finer while a value is edited; the switch-held shortcuts move to Alt+↑↓.
+3. Backspace and Home stay Back and Home in lists; while a value is edited they are the
+   default and the least (End the most).
+4. Undo covers menu edits only. A performance or voice loaded through the menu is one
+   step. A performance loaded from MIDI or the console clears the history. CC, OSC and
+   script changes are not recorded.
+5. Digits never start typing: Enter opens the number field first.
+
+## 6. The menu as the layout shows it: an outline
+
+The Menu pane is a tree of the path, not one list:
+
+```
+ →Performance          the items opened to get here (→), each indented one more
+   →TGs
+    ►TG1               the list shown: ► an item that opens a submenu; the
+    ►TG2               highlight (reversed, here TG1)
+ →FX
+  →Reverb
+   Level               a value item: its label, and its widget on the next row
+   [█████42%░░░░░░░░]
+   Mode
+   [Plate│Dattoro]
+```
+
+The engine has one path open at a time, so the outline shows that path's items (→)
+and the current list in full. The layout shows two branches open (Performance and
+FX); see Q1. The list scrolls inside the pane to keep the highlight in view, with
+`▲`/`▼` marks when there is more.
+
+## 7. The status widgets
+
+Besides the menu's value widgets, the layout needs widgets that only show things.
+Each is a small Lua object on a text pane: given a place, a source (a function, called
+at its own rate) and its colours. It redraws only when what it shows changes; cells
+written unchanged draw nothing, so a status pane costs almost nothing when still.
+
+| Widget | Looks like | Its source, today |
+|---|---|---|
+| **Label** (static) | `MIDI`, `Inputs`, a column heading | text |
+| **Dynamic label** | `CPU  65%` in green, amber, red by a colour table | fn() → value; `{ { 70, "green" }, { 85, "amber" }, { 100, "red" } }`; a rate: every N frames |
+| **Indicator** | `USB■ UART□ KBD□`: a label and a square, filled when on | fn() → bool (or a colour) |
+| **Indicator row** | `■□□■□■□□□□□□□□□` under `123456789ABCDEF`: MIDI channels | fn(i) → bool; lit on activity, dims after a hold time |
+| **VU meter** | `L██████░░░░░░░░` with a gradient along it (dark, green, amber, red) and a peak hold | fn() → level 0..1 (dB scale), a fall rate |
+| **Event log** | the MIDI and OSC panes: a heading row, then lines that scroll, each in its kind's colour (`NtOn` green, `NtOf` amber, `Bend` blue, CC grey) | a log pane, `level = "none"`, printed to from `midi.in` and OSC hooks, formatted in columns |
+| **Bar** (a value shown, not edited) | `Master volume` then `[█████24%░░░░░]` | the menu's bar, read only |
+
+Sources:
+
+- **Exist:** `md_cpu_temperature`; `md_audio_chunk_max` (the audio load, as a share of
+  the chunk's time); TG and voice counts; `md_tg_peak` (each TG's, before the mixer);
+  the network's state and IP (`md_net_state`, `md_net_ip`); the effects' switches; the
+  version; the sample rate.
+- **Missing:** the master output's L and R peaks (the VU meters): a small addition to
+  the mixer in C++ (the peak of each chunk, read and reset by Lua), as `md_tg_peak`.
+  Also MIDI activity per channel and per input (a counter in `midi.lua`) and SysEx
+  received (a flag set by `midi.lua`).
+
+The square for "off": code page 437 has `■` (filled) but no `□`. Today's choice is `■` in
+a dark colour (an unlit LED). Terminus has `□`, so the font could take it in place of a
+character never used (see Q3).
+
+## 8. Colours
+
+The layout uses 32 colours (RGB): greys for the panels (#1A1A1A, #333333, #666666), the
+menu's blues, the VU meter's gradient, and the text colours. The console has 16, one
+palette for everything (the log's severity colours and ANSI art use the same 16). Fitted
+into 16 (a QEMU screendump of the layout as a picture, 2026-12-19), the reds and dark
+greens of the VU gradient merge, the unlit squares vanish into the panel, and the log's
+colours change with the palette.
+
+Proposal (Q2): 256 colours, with a separate foreground and background byte in each cell
+(3 bytes a cell, not 2: 35 KB for the screen). The first 16 stay the ANSI colours (the
+log, ANSI art, and today's scripts are unchanged); 16-255 start as xterm's 256-colour
+set (so `tools/ansi2lua.py` can keep `38;5;n` colours, which it now drops), and any can
+be set (`screen.palette(n, 0xRRGGBB)`). A layout names its colours
+(`screen.colours.panel = 0x1A1A1A` takes a free slot), so designs keep their exact RGB.
+Drawing costs the same (a palette lookup either way). The C++ cell, its natives'
+attributes (16 bits a cell: fg | bg << 8) and the tests' hashes change.
+
+## 9. Designs from REXPaint
+
+The layout was drawn in REXPaint, which is a good way to make screens. A converter,
+`tools/rex2lua.py` (like `ansi2lua.py`), would take REXPaint's own `.xp` files (and the
+CSV and XML exports) into a picture with its palette. A layout would then be:
+
+- a picture for what never changes (frames, titles, labels, panel colours), blitted on
+  the background;
+- panes and widgets placed over it, by name. A REXPaint layer could mark their places:
+  a rectangle in a colour per widget, with its name in it, so moving a widget is done
+  in REXPaint and not in code.
+
+## 10. Questions
+
+- **Q1. Two branches open.** The layout shows both Performance → TGs and FX → Reverb
+  open. The engine keeps one path. Show only the path (proposed), or keep a branch
+  open after leaving it (as a file tree does)? The second would be a view of its own,
+  not the LCD's.
+- **Q2. Colours:** 256 colours, as §8 proposes, or fit layouts into 16?
+- **Q3. `□`:** take it into the font (in place of a code page 437 character), or show
+  "off" as a dark `■`?
