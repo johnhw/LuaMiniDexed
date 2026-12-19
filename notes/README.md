@@ -10,6 +10,7 @@ For people working on this MiniDexed. Users want `docs/` and the top-level `READ
 | `build.md` | building (QEMU and every Pi model), refreshing a Pi during development, LuaJIT on bare metal, debugging, boot time |
 | `testing.md` | the test approach, the host and hardware tests, what the Pi 4 has shown, what is untested |
 | `releasing.md` | the release checklist and packaging |
+| `hdmi.md`, `hdmi-menu.md`, `hdmi-progress.md` | the HDMI console: the plan and measurements; the on-screen menu and widgets; where the work stands |
 | `patch_editor.md`, `patch_editor_plan.md` | the patch editor: the brief, the decisions and Stage 1's results; then the plan it was built to |
 | `upstream_patches.md` | the changes applied to Circle, Synth_Dexed and LuaJIT (`src/patches/`): what each does, why, and what checked it |
 | `sync-to-build-clone.sh`, `build-hw-all.sh`, `make-hw-sd.sh` | the build clone's sync, every model's kernels, a Pi 4 development card |

@@ -1,0 +1,73 @@
+# HDMI work: where it stands (to resume from)
+
+Branch `hdmi`. Written 2026-12-19, after step 8b. The plan is in `hdmi.md` (stages 1-8,
+the measurements in §9) and `hdmi-menu.md` (the on-screen menu and the status widgets:
+the design, the user's decisions in §5, §10 and §10a, and the steps in §11).
+
+## Done
+
+| Commit | What |
+|---|---|
+| 13b13a1 | Stage 6: robustness (resets, odd arguments, floods, the API fuzz) |
+| 9d3fb74, b7ed03e | `hdmi-menu.md`: the menu's widget design, the user's answers, the sample layout |
+| bda54cb | 8a: 256 colours (16-bit cell attributes, xterm palette, `screen.define`, 256-colour pictures) |
+| 73fa26e | the user's stretched layout, `hdmi-layout/pilayout-wide.{xp,txt,png}` |
+| 2f32fdb | 8b: `lua/panels.lua`, a tree of splits and framed panels of widgets; test panels (731424CF, QEMU and the Pi) |
+
+Stage 7 (a real monitor) waits for the user's HDMI cable.
+
+## Next, in order
+
+1. **Frames must never overlap (the user, 2026-12-19).** In 8b, neighbouring panels
+   share a frame line (`panels.lua`'s `split` gives out `length + n - 1` cells and
+   steps `at` by `size - 1`; `screen.box` then joins the lines, picking the nearest
+   character where single meets double). Change this so that each panel has its own
+   whole frame, with the parts tiling the screen exactly (`length` cells; `at` steps
+   by `size`). This means no joins between panels and no mixed corners. Then:
+   - update test panels: the geometry strings, the "frames joined" checks (corners
+     instead), every pane column that moves, and the hash;
+   - update `docs/configuring.md` (Panels), `hdmi.md` §9.12 and `hdmi-menu.md` §10;
+   - take a QEMU screendump (`scratchpad/s8b/demo8b.lua` is lost when the scratchpad
+     goes; it is the panels test's layout with moving sources, run from the console
+     with `lua loadstring(require('datafile').read('SD:/demo8b.lua'))()`).
+
+   If "overlap" meant something else, ask the user before going further.
+2. **8c, the missing sources:**
+   - the master output's L and R peaks: C++, read and reset by Lua, like `md_tg_peak`;
+   - MIDI activity per channel and per input: counters in `midi.lua`;
+   - SysEx received: a flag or count.
+3. **8d, the menu on the screen:** the outline (`hdmi-menu.md` §6), its value widgets
+   (§2, reusing `panels.bar_runs`), the keys (§3), `menu.set_value`, the
+   `menu.shown` hook, and undo (§4).
+4. **8e, the user's layout, full screen:** as a script, following
+   `pilayout-wide.txt`. The Configuration panel is new; Stats is wider. Take
+   screendumps, then run it on the Pi.
+5. **Later:** `tools/rex2lua.py` (`hdmi-menu.md` §9). The scratchpad converters this
+   would be based on were `xp2lua256.py` and `xp2txt.py`. A `.xp` file is gzip: an
+   int32 version, an int32 layer count, then per layer the width, the height, and
+   cells column by column (a uint32 glyph, fg RGB, bg RGB; transparent bg is FF00FF).
+
+## Open problems
+
+- **Flaky QEMU timing:** the screen's frame-rate check is flaky, and the Lua watchdog
+  notes appear in the menu and screenfault runs (the host is busy; these are notes,
+  not failures).
+- **Floods:** they hit the console's cell limit.
+- **Real monitor:** nothing is checked on one until stage 7.
+- **Log lines:** the file and line are not shown; this is unplanned.
+- **Slow redraw in QEMU:** `screen.box`'s joins take about 48 ms of a panels redraw
+  there (2.2 ms on the Pi). Step 1 above removes most of the joins.
+
+## Working notes
+
+- **Sync a build clone before building it:**
+  `tr -d '\r' < notes/sync-to-build-clone.sh | bash -s -- ~/build/MiniDexed-qemu`.
+  `~/build/tgperf/mk.sh NAME` builds the Pi kernel from `~/build/MiniDexed`, which
+  needs its own sync. Forgetting that sync once put an old kernel on the Pi.
+- **Lua tests are found automatically** (`tests/lua/*.lua`). A test that logs a Lua
+  error on purpose goes in `run-all.sh`'s `errors_ok` list, as `panels` does.
+- **Pi:** put `config.txt` with the HDMI settings (1080p forced) for screen tests, then
+  put the card's own back (`~/build/tgperf/card-config-before-hdmi.txt`) and reboot.
+  It was restored after 8b.
+- **Text and code page 437:** `screen.text` reads UTF-8, so raw code page 437 bytes
+  need `screen.raw`.
