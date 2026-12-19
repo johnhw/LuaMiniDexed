@@ -530,6 +530,18 @@ Each stage is tested and committed on its own, as usual.
    load, boot time and loop rate as with no screen.
    Pi 5's framebuffer checked too, if one is to hand.
 
+8. **The menu on the screen** (asked for 2026-12-19, after stage 4; the user will give
+   a sample layout for the UI when this stage starts). The menu's own structure, exactly
+   as the LCD has it (`menu.lua`), drawn in panes, with the LCD updated in step with it:
+   - **One input widget for every value**, after the patch editor's unified slider and
+     switch model (`patch_editor/site/js/ui/slider.js`): arrows a step, Ctrl ten,
+     Shift finer; Home and End the ends; Backspace the default; choices and toggles as
+     the editor has them.
+   - **Keys:** the cursor keys move, Enter selects, Escape goes back; Ctrl-Z and Ctrl-Y
+     undo and redo. The rotary encoders work as always.
+   - **Every other key stays the PC keyboard's notes** (`pckeyboard.lua`'s keyjamming),
+     except where text is needed (entry, search) and that widget has the focus.
+
 Size: about 500 lines of C++, 400 of Lua and 300 of Python, plus tests and the font.
 
 ## 6. Costs
@@ -555,9 +567,7 @@ them.)
 
 ## 7. Later, not in this plan
 
-- The menu on HDMI (the other half of upstream #1049, `design.md` §"Not planned"): a
-  display driver in `display.lua` that writes into a text pane what it writes to the LCD.
-  Small once panes exist.
+- (The menu on HDMI, the other half of upstream #1049, is now stage 8.)
 - A font from the SD card (a PSF file, `screen.font`), checked at boot, with the
   compiled-in one as the fallback; or a pane in large type (its text drawn doubled, over
   twice the cells).
