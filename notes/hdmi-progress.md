@@ -264,6 +264,25 @@ after a panic. Runs on the Pi too (`lua require("tests.fuzzui").start(60, 1, 3)`
   - `md_audio_hdmi`'s `running` is `IsActive()`.
   - The resampler's position is clamped.
 
+**Tested:**
+- **QEMU suite:** the full suite passed on the branch except `parse`, which is flaky
+  (about 1 run in 4). Its synth lines can gain a TG release at a channel change,
+  because `GetVoiceCount` counts key downs the audio core has not yet applied, even
+  with their key up queued behind. The code is unchanged from `main`, and the extra
+  release is harmless.
+- **QEMU targeted:** the UI tests, screenfault, `run-fuzz.sh`, `run-fuzzapi.sh` and
+  `run-fuzzui.sh` (several seeds) passed.
+- **The Pi, 1080p forced:**
+  - Tests screen, splash, screenrobust, screencon, screenlua, panels, panelsoff, keys,
+    themes, menupick, menuview and meters passed. screenrobust failed only after
+    `test screen` in the same boot: the screen test put back the old blue panic
+    colour, now fixed.
+  - Two 60 s UI fuzz runs: no errors, no trap; the longest pass was 91 ms; memory steady.
+  - With hdmilayout shown, a relayout (theme, margins) costs about 10 ms, switching a
+    panel off and on about 20 ms, loading the example 16 ms, and the panels' frame
+    0.7 ms.
+  - HDMI sound with I2S: dry 0, refused 0, +5 ppm.
+
 **Known, not changed:**
 - **Late note-ons:** on the Pi the main loop's longest pass under the UI fuzz was 97 ms
   (the late-note-on limit is 100 ms). It comes from performance loads the keys start,

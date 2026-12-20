@@ -242,10 +242,10 @@ function M.run(log)
   -- the log's colours: an error's foreground changed, the panes written
   -- again; then as they were
   check(attr_of(2, 40, 20, "a gamma error") == 0x09, "an error in bright red")
-  N.md_screen_log_colours(ffi.new("uint16_t[2]", 0x040F, 0x0D), 2)
+  N.md_screen_log_colours(ffi.new("uint16_t[2]", 0x010F, 0x0D), 2)
   settled("the log's colours")
   check(attr_of(2, 40, 20, "a gamma error") == 0x0D, "an error in the colour set")
-  N.md_screen_log_colours(ffi.new("uint16_t[2]", 0x040F, 0x09), 2)
+  N.md_screen_log_colours(ffi.new("uint16_t[2]", 0x010F, 0x09), 2)   -- (screen.LogColours's)
   settled("the log's colours again")
 
   -- printed lines: kept by the same layout again, not by a pane elsewhere
