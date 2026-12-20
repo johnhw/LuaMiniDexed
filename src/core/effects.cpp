@@ -552,11 +552,30 @@ bool CEffects::IsActive (unsigned nEffect)
 void CEffects::Process (float32_t *pMainL, float32_t *pMainR,
 			float32_t (*pTGs)[CConfig::MaxChunkSize], unsigned nTGs, unsigned nFrames)
 {
+	BeginSends (nFrames);
+	for (unsigned nTG = 0; nTG < nTGs; nTG++)
+	{
+		AddSends (nTG, pTGs[nTG]);
+	}
+	ProcessSteps (pMainL, pMainR, nFrames);
+}
+
+void CEffects::BeginSends (unsigned nFrames)
+{
 	assert (nFrames <= CConfig::MaxChunkSize);
 	TakeChanges ();
 
-	bool bActive[EffectUnknown] = { false };
-	bool bNeed[BusUnknown] = { true, false, false };
+	bool *bActive = m_bActiveNow;
+	bool *bNeed = m_bNeedNow;
+	for (unsigned e = 0; e < EffectUnknown; e++)
+	{
+		bActive[e] = false;
+	}
+	bNeed[BusMain] = true;
+	for (unsigned b = BusReverb; b < BusUnknown; b++)
+	{
+		bNeed[b] = false;
+	}
 	for (unsigned i = 0; i < m_nSteps; i++)
 	{
 		const TStep &s = m_Route[i];
@@ -568,19 +587,35 @@ void CEffects::Process (float32_t *pMainL, float32_t *pMainR,
 		}
 	}
 
-	float32_t *Bus[BusUnknown][2] = { { pMainL, pMainR } };
 	for (unsigned b = BusReverb; b < BusUnknown; b++)
 	{
+		m_pBus[b][0] = m_pBus[b][1] = 0;
 		if (bNeed[b])
 		{
-			m_pSend[b]->getBuffers (Bus[b]);
+			m_pSend[b]->getBuffers (m_pBus[b]);
 			m_pSend[b]->zeroFill ();
-			for (unsigned nTG = 0; nTG < nTGs; nTG++)
-			{
-				m_pSend[b]->doAddMix (nTG, pTGs[nTG]);
-			}
 		}
 	}
+}
+
+void CEffects::AddSends (unsigned nTG, float32_t *pSamples)
+{
+	for (unsigned b = BusReverb; b < BusUnknown; b++)
+	{
+		if (m_bNeedNow[b])
+		{
+			m_pSend[b]->doAddMix (nTG, pSamples);
+		}
+	}
+}
+
+void CEffects::ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFrames)
+{
+	const bool *bActive = m_bActiveNow;
+	const bool *bNeed = m_bNeedNow;
+	float32_t *(&Bus)[BusUnknown][2] = m_pBus;
+	Bus[BusMain][0] = pMainL;
+	Bus[BusMain][1] = pMainR;
 
 	for (unsigned i = 0; i < m_nSteps; i++)
 	{

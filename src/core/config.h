@@ -44,7 +44,8 @@ public:
 	// Pi 1 or Zero (single core): ProcessSound plays TG 1 only
 	static const unsigned AllToneGenerators = 1;
 #else
-	// Cores 1 to 3 play the TGs (GetTGsCore1, GetTGsCore23 split them).
+	// Cores 1 to 3 play the TGs (each takes the next not yet taken:
+	// CSynthEngine::RenderShare).
 	// A slot not used costs memory only (about 40 KB: its output buffer
 	// and delay line), not time
 	static const unsigned AllToneGenerators = 64;
@@ -163,10 +164,6 @@ public:
 
 	// engine.type as Synth_Dexed's engine number: 0 msfa, 1 mki, 2 opl
 	unsigned GetEngineTypeId (void) const;
-
-	// The TGs each core processes (multi-core)
-	unsigned GetTGsCore1 (void) const;
-	unsigned GetTGsCore23 (void) const;
 
 	// USB gadget mode, as decided from USBGadget and USBGadgetPin
 	bool GetUSBGadgetMode (void) const { return m_bUSBGadgetMode; }

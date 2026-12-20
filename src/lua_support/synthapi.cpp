@@ -428,7 +428,7 @@ unsigned md_test_synth_bench (const uint8_t *pVoice, unsigned nNotes, unsigned n
 	pDexed->setATController (99, 0, 0);
 	pDexed->resetControllers ();
 	pDexed->loadVoiceParameters (Voice);
-	float Buffer[64];
+	float Buffer[128];
 	pDexed->getSamples (Buffer, 64);		// the load's refresh done (CDexedAdapter)
 	for (unsigned i = 0; i < nNotes; i++)
 		pDexed->keydown ((uint8_t) (36 + i), 100);
@@ -436,12 +436,16 @@ unsigned md_test_synth_bench (const uint8_t *pVoice, unsigned nNotes, unsigned n
 		pDexed->getSamples (Buffer, 64);
 	uint32_t nHash = 2166136261u;
 	unsigned nTotal = 0;
-	for (unsigned i = 0; i < nBlocks; i++)
+	// (two blocks a call where it can, as a chunk of the audio's: the same
+	// samples as one at a time)
+	for (unsigned i = 0; i < nBlocks; )
 	{
+		unsigned nFrames = i + 1 < nBlocks ? 128 : 64;
 		unsigned nStart = CTimer::GetClockTicks ();
-		pDexed->getSamples (Buffer, 64);
+		pDexed->getSamples (Buffer, (uint16_t) nFrames);
 		nTotal += CTimer::GetClockTicks () - nStart;
-		for (unsigned j = 0; j < 64; j++)
+		i += nFrames / 64;
+		for (unsigned j = 0; j < nFrames; j++)
 		{
 			uint32_t nBits;
 			memcpy (&nBits, &Buffer[j], sizeof nBits);

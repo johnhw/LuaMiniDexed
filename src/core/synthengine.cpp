@@ -115,6 +115,101 @@ void CSynthEngine::BeginChunk (unsigned nFrames)
 	m_nNextChunkFrame += nFrames;
 	m_KeysLock.Release ();
 	m_Curves.Process (nFrames, m_nSampleRate);
+
+	m_nShareNext = 0;
+	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
+	{
+		m_bTGReady[nTG] = 0;
+	}
+}
+
+void CSynthEngine::RenderShare (unsigned nFrames, bool bMix)
+{
+	unsigned Due[4];		// rendered, their compressors due
+	unsigned nDue = 0;
+	while (true)
+	{
+		if (bMix)
+		{
+			MixReady (false);
+		}
+		unsigned nTG = __atomic_fetch_add (&m_nShareNext, 1, __ATOMIC_RELAXED);
+		if (nTG >= m_nToneGenerators)
+		{
+			break;
+		}
+		assert (m_pTG[nTG]);
+		if (m_pTG[nTG]->getSamples (m_OutputLevel[nTG], nFrames, true))
+		{
+			Due[nDue++] = nTG;
+			if (nDue == 4)
+			{
+				FinishTGs (Due, nDue, nFrames, true);
+				nDue = 0;
+			}
+		}
+		else
+		{
+			FinishTGs (&nTG, 1, nFrames, false);
+		}
+	}
+	FinishTGs (Due, nDue, nFrames, true);
+}
+
+void CSynthEngine::FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFrames, bool bCompress)
+{
+	if (bCompress && nCount == 4)
+	{
+		CDexedAdapter *pAdapter[4];
+		float32_t *pBuffer[4];
+		for (unsigned k = 0; k < 4; k++)
+		{
+			pAdapter[k] = m_pTG[pTG[k]];
+			pBuffer[k] = m_OutputLevel[pTG[k]];
+		}
+		CDexedAdapter::Compress4 (pAdapter, pBuffer, nFrames);
+	}
+	else if (bCompress)
+	{
+		for (unsigned k = 0; k < nCount; k++)
+		{
+			m_pTG[pTG[k]]->Compress (m_OutputLevel[pTG[k]], nFrames);
+		}
+	}
+
+	for (unsigned k = 0; k < nCount; k++)
+	{
+		DelayTG (pTG[k], m_OutputLevel[pTG[k]], nFrames);
+		// (its samples written before the flag is seen)
+		__atomic_store_n (&m_bTGReady[pTG[k]], 1, __ATOMIC_RELEASE);
+	}
+}
+
+void CSynthEngine::BeginMix (unsigned nFrames)
+{
+	tg_mixer->zeroFill ();
+	m_Effects.BeginSends (nFrames);
+	m_nMixNext = 0;
+}
+
+bool CSynthEngine::MixReady (bool bWait)
+{
+	while (m_nMixNext < m_nToneGenerators)
+	{
+		unsigned nTG = m_nMixNext;
+		if (!__atomic_load_n (&m_bTGReady[nTG], __ATOMIC_ACQUIRE))
+		{
+			if (!bWait)
+			{
+				return false;
+			}
+			continue;
+		}
+		tg_mixer->doAddMix (nTG, m_OutputLevel[nTG]);
+		m_Effects.AddSends (nTG, m_OutputLevel[nTG]);
+		m_nMixNext++;
+	}
+	return true;
 }
 
 void CSynthEngine::RenderTG (unsigned nTG, unsigned nFrames)
@@ -170,25 +265,27 @@ void CSynthEngine::RenderTGs (unsigned nFirst, unsigned nCount, unsigned nFrames
 
 void CSynthEngine::MixStereo (float32_t *pOut, unsigned nFrames, bool bSwap)
 {
+	BeginMix (nFrames);
+	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
+	{
+		m_bTGReady[nTG] = 1;
+	}
+	MixReady (true);
+	FinishStereo (pOut, nFrames, bSwap);
+}
+
+void CSynthEngine::FinishStereo (float32_t *pOut, unsigned nFrames, bool bSwap)
+{
 	float32_t fMasterVolume = OutputGain (nFrames);
 
-	// Mix everything down to stereo
 	uint8_t indexL=0, indexR=1;
 
-	// get the mix buffer of all TGs
+	// the mix buffer of all TGs
 	float32_t *SampleBuffer[2];
 	tg_mixer->getBuffers(SampleBuffer);
 
-	tg_mixer->zeroFill();
-
-	for (uint8_t i = 0; i < m_nToneGenerators; i++)
-	{
-		tg_mixer->doAddMix(i,m_OutputLevel[i]);
-	}
-
 	// The effects, by their route (effects.h)
-	m_Effects.Process (SampleBuffer[indexL], SampleBuffer[indexR],
-			   m_OutputLevel, m_nToneGenerators, nFrames);
+	m_Effects.ProcessSteps (SampleBuffer[indexL], SampleBuffer[indexR], nFrames);
 
 	// swap stereo channels if needed prior to writing back out
 	if (bSwap)

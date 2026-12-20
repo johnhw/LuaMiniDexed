@@ -109,6 +109,25 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   chunk moves less than its noise; the mean of each 10 ms's longest (measured with a
   copy of `load.lua`) went 150 to 140 µs idle and 1093 to 1074 µs with every note held.
   Prefetching the next notes instead did not help (the loads only moved).
+  Then (2026-12-20) at 64 TGs: each note renders a chunk's two blocks one after the
+  other (its state read from memory once a chunk), the notes of a TG sit on whole cache
+  lines, and the next group's notes are fetched ahead into the L2 cache (in turn: a
+  group's all at once overran the misses the core can wait on); the TGs are no longer
+  split among the cores in fixed thirds but taken one at a time by whichever core is
+  free (`CSynthEngine::RenderShare`), core 1 mixing each in TG order as it is ready (the
+  cores within about 3% of each other; the tail after the last TG 180 to 75 µs); a
+  note sets its operators' waves and amounts again only after a change (a count of the
+  changes), and the amplitude modulation's remembered `expf` values have a slot each
+  by a hash. synthbench 16.6% under the reference, every hash the same. Longest chunk,
+  64 × 24 (on, held, struck, released): 79/75/84/67% to 69/62/72/62%; 64 × 32 (on, held,
+  struck): 97/90/100% (over) to 90/76/87%. Tried and dropped: the sine kernel's x from a bit select
+  (two instructions in 83: the compiler adds moves), the feedback chain without its
+  stack traffic (88 to 75 instructions a sample, no faster: it waits on each sample's
+  result), and fetching the next TG ahead (slower: 3-5%).
+- Latency (`sound.chunk_size`, 2026-12-20): 64 frames a chunk (`chunk_size = 128`, half
+  the default) costs 3-10% more a frame than 128. 32 × 24 takes at most 40% (38% at 128
+  frames), so it is safe to 32 TGs; 64 × 24 takes 94% at the worst (72% at 128), too
+  close. `tests/hw/load.sh -x 'sound.chunk_size = 128'` measures it.
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
   malformed MIDI through the serial parser over telnet.
 
@@ -128,8 +147,10 @@ QEMU suite passed with it. Anything that could stop the boot is tried in QEMU fi
   (plate reverb), Dattorro's a little less. Operator waves: 60–87% at the worst (every
   operator on one wave); the mki and opl engines 84–91%.
 - Audio load at the most TGs (2026-12-19, 64 slots): 32 TGs × 32 notes 53% at the
-  worst, 64 × 20 (the default for 64) 72%, 64 × 24 86%. 64 TGs idle take about
-  twice the time of 32 (300 µs: each TG's compressor, delay and mixing).
+  worst, 64 × 20 (then the default for 64) 72%, 64 × 24 86%. 64 TGs idle take about
+  twice the time of 32 (300 µs: each TG's compressor, delay and mixing). 2026-12-20,
+  the TGs shared among the cores: 64 × 24 72% (now the default for 64: 1536 notes),
+  64 × 32 90%, 32 × 32 48%, 16 × 32 24%.
 - By ear (I2S DAC and the headphone jack): the plate and Dattorro reverbs, the delay
   and the chorus, alone and together, play cleanly. Settings liked then: Dattorro with
   the performance's reverb size 90, high damp 30, low pass 75, level 65, and
