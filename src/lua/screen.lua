@@ -865,7 +865,7 @@ local function set_layout(list, from_setting)
   if #list > config.MaxPanes then
     return nil, ("%d panes, %d at most"):format(#list, config.MaxPanes)
   end
-  local specs = ffi.new("md_pane_spec[?]", max(#list, 1))
+  local specs = ffi.new("md_pane_spec[?]", #list)
   local panes, names = {}, {}
   for i, p in ipairs(list) do
     local ok, pane = pcall(check, i, p, specs[i - 1])
@@ -901,10 +901,9 @@ end
 
 -- The picture alone on the screen, centred, row rows down: C++'s panes
 -- taken away (the pane objects stay), the background cleared
-local none = ffi.new("md_pane_spec[1]")
 local function show_alone(art, row)
   local w = art.w or (type(art.rows[1]) == "table" and #tostring(art.rows[1][1])) or 0
-  native.md_screen_layout(none, 0)
+  native.md_screen_layout(nil, 0)
   native.md_pane_clear(0, M.background.fg + 256 * M.background.bg)
   M.blit(nil, max(0, floor((Columns - w) / 2)), row, art)
 end

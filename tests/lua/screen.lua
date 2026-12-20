@@ -55,7 +55,7 @@ local function layout(panes)
   end
   return N.md_screen_layout(a, #panes)
 end
-local function no_panes() return N.md_screen_layout(ffi.new("md_pane_spec[1]"), 0) end
+local function no_panes() return N.md_screen_layout(nil, 0) end
 
 -- A pane's text, its rows joined by "|"
 local function text(pane, w, h)
@@ -118,7 +118,7 @@ function M.run(log)
   T.md_test_screen_hold(1)
   T.md_test_screen_clear()
   T.md_test_screen_run(100, 0)
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- one line of each severity, then one that wraps
   for sev = 0, 4 do
@@ -127,7 +127,7 @@ function M.run(log)
   T.md_test_screen_line(3, "00:00:02.00", "wrap", ("0123456789"):rep(45))
   T.md_test_screen_line(3, "", "", "no time, no source")
   T.md_test_screen_run(100, 0)
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- a flood: more lines than the pane has rows, all at once
   N.md_screen_stats(s, 1)
@@ -135,7 +135,7 @@ function M.run(log)
     T.md_test_screen_line(i % 5, "00:00:03.00", "flood", ("line %d of the flood"):format(i))
   end
   T.md_test_screen_run(100, 0)
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
   N.md_screen_stats(s, 0)
   check(s.redraws >= 1, "the flood redrawn, not scrolled")
   check(s.lines_dropped > 0, "the flood's oldest lines dropped (more than the ring holds)")
@@ -145,14 +145,14 @@ function M.run(log)
   T.md_test_screen_line(2, "00:00:04.00", "after", "a warning after the flood")
   T.md_test_screen_line(1, "00:00:04.00", "after", "and an error")
   T.md_test_screen_run(100, 0)
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
   N.md_screen_stats(s, 0)
   check(s.scrolls == 1, ("one scroll for two lines (%d)"):format(s.scrolls))
   h:add(T.md_test_screen_pixels())
   settled("full width")
 
   -- 2. layouts refused, the old one kept
-  local before = T.md_screen_hash()
+  local before = T.md_test_screen_hash()
   local many = {}
   for i = 1, 17 do many[i] = { x = i - 1, y = 0, w = 1, h = 1 } end
   check(layout(many) == 1 * 256 + 17, "17 panes refused")
@@ -163,8 +163,8 @@ function M.run(log)
         "an empty pane refused")
   check(layout { { x = 0, y = 0, w = 10, h = 5 }, { x = 9, y = 4, w = 5, h = 5 } } == 4 * 256 + 2,
         "overlapping panes refused")
-  check(N.md_screen_layout(nil, 0) == 2 * 256 + 1, "no list refused")
-  check(T.md_screen_hash() == before, "a refused layout changes nothing")
+  check(N.md_screen_layout(nil, 1) == 2 * 256 + 1, "a missing list refused")
+  check(T.md_test_screen_hash() == before, "a refused layout changes nothing")
 
   -- 3. a narrow pane at an unaligned column; the lines before it gone
   T.md_test_screen_clear()
@@ -177,7 +177,7 @@ function M.run(log)
   N.md_screen_stats(s, 0)
   check(s.scrolls >= 5, ("the narrow pane scrolled (%d)"):format(s.scrolls))
   settled("narrow pane")
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- a fast stream (a line every 4 ms, scrolls and draws overlapping): once
   -- it stops, nothing is left undrawn
@@ -186,7 +186,7 @@ function M.run(log)
     T.md_test_screen_run(4, 0)
   end
   settled("fast stream")
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
   local c1 = ffi.new("char[1]")
   check(no_panes() == 0 and N.md_pane_read(1, 0, 0, c1, nil, 1) == 0, "no panes: the background only")
   check(layout {} == 0, "the default again")
@@ -195,7 +195,7 @@ function M.run(log)
     T.md_test_screen_run(2, 0)
   end
   settled("fast stream, full width")
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- 4. four panes
   T.md_test_screen_clear()
@@ -229,7 +229,7 @@ function M.run(log)
   T.md_test_screen_line(4, "00:00:08.00", "alphabet", "not alpha")
   T.md_test_screen_line(1, "00:00:08.00", "beta", ("a long beta error "):rep(5))
   settled("four panes")
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
   local p1, p2, p4 = text(1, 60, 20), text(2, 40, 20), text(4, 50, 30)
   check(p1:find("an alpha notice") and p1:find("a beta warning") and not p1:find("gamma")
         and not p1:find("not alpha"), "pane 1: its sources only")
@@ -268,15 +268,15 @@ function M.run(log)
   settled("two panes scrolling")
   N.md_screen_stats(s, 0)
   check(s.scrolls >= 10, ("both panes scrolled (%d)"):format(s.scrolls))
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- paging back and forward
-  local following = T.md_screen_hash()
+  local following = T.md_test_screen_hash()
   check(N.md_pane_scroll(1, 5) == 5, "pane 1 paged back 5 rows")
   settled("paged back")
   check(text(1, 60, 20):find("warning 35 to two panes", 1, true)
         and not text(1, 60, 20):find("warning 36 to", 1, true), "pane 1 shows the rows before")
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
   local most = N.md_pane_scroll(1, 100000)
   check(most > 5, ("paged back to the oldest (%d)"):format(most))
   settled("paged back to the oldest")
@@ -288,7 +288,7 @@ function M.run(log)
   check(N.md_pane_scroll(1, -1000000) == 0, "following again")
   settled("following again")
   check(text(1, 60, 20):find("while paged back", 1, true), "following, the new line shown")
-  check(T.md_screen_hash() ~= following, "the pane moved on by the line")
+  check(T.md_test_screen_hash() ~= following, "the pane moved on by the line")
 
   -- a pane cleared forgets its lines
   N.md_pane_clear(1, 0x0107)
@@ -297,7 +297,7 @@ function M.run(log)
   p1 = text(1, 60, 20)
   check(p1:find("after the clear", 1, true) and not p1:find("warning", 1, true), "a cleared pane forgot its lines")
   check(N.md_pane_scroll(1, 10) == 0, "nothing to page back to after a clear")
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- a palette change: every cell drawn again, over several frames
   N.md_screen_stats(s, 1)

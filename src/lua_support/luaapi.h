@@ -590,10 +590,10 @@ extern "C"
 	/* glyph, off-screen or (bScreen) in the framebuffer (draws nothing); */ \
 	/* md_test_screen_panic: what a panic draws (everything waiting, */ \
 	/* copied by the CPU), without the halt; */ \
-	/* md_screen_hash: a hash of the cells (characters and attributes); */ \
+	/* md_test_screen_hash: a hash of the cells (characters and attributes); */ \
 	/* md_test_screen_boot: bOn 1 lets md_screen_fade run again, as at */ \
 	/* boot (0: not) */ \
-	X (uint32_t, md_screen_hash, (void)) \
+	X (uint32_t, md_test_screen_hash, (void)) \
 	X (void, md_test_screen_boot, (int bOn)) \
 	X (void, md_test_screen_hold, (int bHold)) \
 	X (unsigned, md_test_screen_run, (unsigned nMillis, unsigned nStallMillis)) \

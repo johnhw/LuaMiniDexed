@@ -106,7 +106,7 @@ function M.run(log)
   local narrow = panels.get("narrow").text_pane
   same(narrow:read(8, 0, 88), Full:rep(88), "88 keys in 102 columns: one row, a column each")
   same(narrow:read(8, 1, 88), (" "):rep(88), "the second row not used")
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- 2. colours
   state = { [60] = 3, [61] = 3, [62] = 2, [66] = 2, [64] = 1, [65] = 1, [108] = 3 }
@@ -125,7 +125,7 @@ function M.run(log)
   same(fg(one, 2, 0) .. "," .. fg(one, 4, 0), "10,34", "one row: C4, C#4 down")
   same(fg(narrow, 8 + 60 - 21, 0), 10, "a column each: C4 down")
   same(fg(kb, white_at(59), 2), 251, "B3 as it was")
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
   local puts = 0
   local real = kb.put
   kb.put = function(...) puts = puts + 1; return real(...) end
@@ -161,7 +161,7 @@ function M.run(log)
     if off == 0 and on == 0 then break end
   end
   check(off == 0 and on == 0, ("the pixels match the cells (%d, %d wrong)"):format(off, on))
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- panels.notes as a source: its arrays as md_tg_notes takes them
   ok, err = panels.show { cols = {
@@ -238,7 +238,7 @@ function M.run(log)
   same(read { 1, 2 }, "62:3 67:3", "two TGs merged")
   same(read { 2 }, "62:3", "TG 2 alone")
   same(N.md_tg_notes(0, st, nil) .. "," .. N.md_tg_notes(999, st, nil), "0,0", "no such TG: none")
-  check(N.md_tg_notes(1, st, nil) >= 1, "no levels (NULL): the voices in use")
+  check(N.md_tg_notes(1, st, nil) == 1, "no levels (NULL): the notes still read")
   N.md_tg_keyup(1, 67)
   N.md_tg_keyup(2, 62)
   t[0] = was

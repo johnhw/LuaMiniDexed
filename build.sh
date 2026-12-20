@@ -63,7 +63,7 @@ fi
 # its cache clean may be left to the caller (bCleanSource: the console
 # cleans only the rows it drew)
 # sound-underruns: CSoundBaseDevice::GetUnderruns, the chunks filled with
-# silence (the screen's Stats shows missed buffers)
+# silence (md_audio_underruns: cpuguard.state, and the screen's Stats)
 for P in src/patches/circle-*.diff; do
 	(cd circle-stdlib/libs/circle && \
 		(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))

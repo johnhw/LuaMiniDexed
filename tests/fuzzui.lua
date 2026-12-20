@@ -253,8 +253,10 @@ function M.report(log)
       sched.now() >= stop_at and "done" or "still running"))
   local info = ffi.new("md_loop_info")
   N.md_loop_stats(info, 0)
+  local screen_info = ffi.new("md_screen_info")
+  N.md_screen_stats(screen_info, 0)
   log(("fuzzui: main loop: %d passes, longest %d us (synth %d, Lua %d, screen %d)")
-    :format(info.passes, info.pass_worst, info.synth_worst, info.lua_worst, info.screen_worst))
+    :format(info.passes, info.pass_worst, info.synth_worst, info.lua_worst, screen_info.worst_us))
   -- (the hostile panel's sources and widgets fail on purpose: counted apart)
   local faults, on_purpose = 0, 0
   for where, n in pairs(fault.counts) do

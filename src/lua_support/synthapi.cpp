@@ -1406,7 +1406,7 @@ int md_pane_scroll (unsigned nPane, int nRows)
 	return s_pScreenConsole != 0 ? s_pScreenConsole->ScrollBack (nPane, nRows) : 0;
 }
 
-uint32_t md_screen_hash (void)
+uint32_t md_test_screen_hash (void)
 {
 	return s_pScreenConsole != 0 ? s_pScreenConsole->Hash () : 0;
 }

@@ -73,7 +73,7 @@ function M.run(log)
   settled("the layout")
 
   -- 1. odd arguments to screen.lua
-  local before = T.md_screen_hash()
+  local before = T.md_test_screen_hash()
   for _, f in ipairs(Far) do
     odd("put far right " .. f, t.put, t, f, 0, "X")
     odd("put far down " .. f, t.put, t, 0, f, "X")
@@ -86,7 +86,7 @@ function M.run(log)
     odd("box ending far " .. f, screen.box, f - 5, 0, 10, 10)
     odd("read far " .. f, t.read, t, f, f, 3)
   end
-  check(T.md_screen_hash() == before, "places far off the screen draw nothing")
+  check(T.md_test_screen_hash() == before, "places far off the screen draw nothing")
 
   odd("hline very long", screen.hline, 0, rows - 1, 2^40)
   odd("vline very long", screen.vline, cols - 1, 0, 2^40, "double")
@@ -114,7 +114,7 @@ function M.run(log)
   odd("UTF-8 cut short", t.put, t, 0, 4, "\xE2\x94")
   check(select(1, screen.picture("SD:/no/such.lua")) == nil, "a picture that is not there: nil")
   check(select(1, screen.picture("SD:/minidexed.lua")) == nil, "a file that is not a picture: nil")
-  local hash0 = T.md_screen_hash()
+  local hash0 = T.md_test_screen_hash()
   for i, list in ipairs {
     "x", { 1 }, { { x = 65536, y = 0, w = 10, h = 10 } }, { { x = 0, y = 0, w = 2^32 + 10, h = 10 } },
     { { x = 0, y = 2^32, w = 10, h = 10 } }, { { x = 0, y = 0, w = 10, h = 10, source = { 1, {} } } },
@@ -126,8 +126,8 @@ function M.run(log)
     local ok2, got, err = pcall(screen.layout, list)
     check(ok2 and got == nil and type(err) == "string", ("layout %d refused: %s"):format(i, tostring(got)))
   end
-  check(T.md_screen_hash() == hash0 and screen.pane("t") == t, "refused layouts keep the old one")
-  h:add(T.md_screen_hash())
+  check(T.md_test_screen_hash() == hash0 and screen.pane("t") == t, "refused layouts keep the old one")
+  h:add(T.md_test_screen_hash())
 
   -- 2. the natives out of range
   local cbuf = ffi.new("char[8]")
@@ -147,7 +147,7 @@ function M.run(log)
   check(N.md_pane_scroll(2, 0x7FFFFFFF) >= 0 and N.md_pane_scroll(2, -0x80000000) == 0,
         "scroll the most either way")
   check(N.md_pane_scroll(1, 5) == 0 and N.md_pane_scroll(17, 5) == 0, "scroll a text pane, no pane")
-  check(T.md_screen_hash() == hash0, "out of range: nothing drawn")
+  check(T.md_test_screen_hash() == hash0, "out of range: nothing drawn")
   N.md_screen_rate(0, 0)
   check(screen.stats().fps == 1 and screen.stats().budget_us == 200, "rate 0: the least")
   N.md_screen_rate(0xFFFFFFFF, 0xFFFFFFFF)
@@ -167,7 +167,7 @@ function M.run(log)
   local at = text:find("PANIC", 1, true)
   local a = at and attrs[at] or 0
   check(a == 0x010F, ("a panic line: bright white on red (%04X in %s)"):format(a, text))
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- 4. a reset
   local function scene()

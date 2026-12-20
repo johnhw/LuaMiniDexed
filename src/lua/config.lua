@@ -70,7 +70,7 @@ M.MaxEncoders = 16              -- CControlEncoder::MaxEncoders (controls.encode
 M.MaxRouteSteps = 8             -- CEffects::MaxSteps (sound.effects_route)
 M.MaxPanes = 16                 -- CScreenConsole::MaxPanes (screen.panes)
 M.BlockFrames = 64              -- Synth_Dexed's _N_: a TG renders whole blocks
-local Limits = { "ThruRoutes", "MaxEncoders", "MaxRouteSteps" }
+local Limits = { "ThruRoutes", "MaxEncoders", "MaxRouteSteps", "MaxPanes" }
 
 ---------------------------------------------------------------------------
 -- Checking values

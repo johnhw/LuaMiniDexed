@@ -72,7 +72,7 @@ function M.run(log)
   check(reads > 0 and kept > 0, ("the sources read (%d, %d)"):format(reads, kept))
   panels.get("msgs"):print("one")
   T.md_test_screen_run(100, 0)
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- 2. two off
   check(panels.set_enabled("vals", false), "vals off")
@@ -90,7 +90,7 @@ function M.run(log)
   local ok, err = pcall(function() panels.get("msgs"):print("dropped") end)
   check(ok, "a print to a panel off is dropped: " .. tostring(err))
   T.md_test_screen_run(100, 0)
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- 3. it holds for a new layout
   check(panels.show(layout()), "the layout again")
@@ -108,7 +108,7 @@ function M.run(log)
   check(reads > 0, "the source read again")
   check(pcall(function() panels.get("msgs"):print("two") end), "the log printed to again")
   T.md_test_screen_run(100, 0)
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- 5. refusals
   local got, why = panels.set_enabled(42, false)

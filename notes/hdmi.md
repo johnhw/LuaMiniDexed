@@ -353,7 +353,7 @@ Plain C, as the others:
 - `md_screen_stats` (frames drawn, late and skipped; cells drawn, scrolls, redraws; the
   worst frame in µs; frames that ran out of budget; copies). The main loop's own times
   (passes, the worst of each part, the screen's total) are `md_loop_stats`, apart.
-- For tests only (`native.test`): `md_screen_hash` (a hash of the cell buffer), and the
+- For tests only (`native.test`): `md_test_screen_hash` (a hash of the cell buffer), and the
   `md_test_screen_*` natives.
 - `md_screen_rate (fps, budget_us)`: sets the frame clock and the budget. `screen.lua`
   sets them from `screen.fps` and `screen.budget_us`; C++ keeps no setting of its own.

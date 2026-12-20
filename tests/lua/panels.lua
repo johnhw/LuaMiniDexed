@@ -163,7 +163,7 @@ function M.run(log)
   local audio, stats = panels.get("audio"), panels.get("stats")
   local ap, sp = audio.text_pane, stats.text_pane
   check(ap and sp and audio.log_pane == nil, "text panes for panels whose widgets change")
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
   settled("the layout")
 
   -- 3. widgets
@@ -264,7 +264,7 @@ function M.run(log)
     if ml:read(0, r, 16) == "NtOn  1  C#4  67" then found = r end
   end
   check(found ~= nil, "a line printed to a panel's log")
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
   h:add(T.md_test_screen_pixels())
 
   -- 4. unchanged: nothing drawn
@@ -274,9 +274,9 @@ function M.run(log)
   panels.update(20)
   check(puts == 0, ("unchanged values write nothing (%d writes)"):format(puts))
   sp.put = nil
-  local before = T.md_screen_hash()
+  local before = T.md_test_screen_hash()
   screen.redraw()
-  check(T.md_screen_hash() == before, "screen.redraw keeps every cell")
+  check(T.md_test_screen_hash() == before, "screen.redraw keeps every cell")
 
   -- 5. refused; another's layout
   local many = { cols = {} }
@@ -303,11 +303,11 @@ function M.run(log)
   check(pic == nil and tostring(why):find("such", 1, true), "a picture file not there: nil, why")
   pic, why = panels.picture({ rows = { { 1, 2 } } })
   check(pic == nil and why, "a picture not valid: nil, why")
-  check(T.md_screen_hash() == before and panels.get("stats") == stats, "the panels kept")
+  check(T.md_test_screen_hash() == before and panels.get("stats") == stats, "the panels kept")
   screen.layout()
   check(panels.get("stats") == nil, "another layout: the panels gone")
   panels.update(10)                             -- (nothing to do, no error)
-  h:add(T.md_screen_hash())
+  h:add(T.md_test_screen_hash())
 
   -- 6. times in ms; a NaN count; a bar's label; an unnamed panel's reports
   local n, reads = 1, 0

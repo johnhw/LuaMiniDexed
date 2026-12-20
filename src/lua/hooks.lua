@@ -87,8 +87,8 @@
 --       Adding a handler here rebuilds the menus.
 --   menu.shown (line1, line2, line3)
 --       the menus wrote the display (menu.lua): another view of them (the
---       HDMI screen's, menuview.lua) redraws from menu.current(),
---       menu.value() and menu.value_at(i)
+--       HDMI screen's, menuview.lua) redraws from menu.list(),
+--       menu.value_at(i) and menu.shown_text()
 --   performance.load (perf, data)
 --       a performance file was read, before it is applied; perf may be
 --       changed. data: the file's table (perffile.lua), with what scripts
@@ -135,7 +135,8 @@ end
 
 local M = {}
 
-M.owner = nil           -- the script being loaded (scripts.lua sets it)
+M.owner = nil           -- a script whose things are being made (tests set it;
+      -- scripts.lua runs a script as hooks.current)
 M.current = nil         -- the owner of the handler running (sched.lua uses it);
       -- false: MiniDexed's own handler is running
 

@@ -191,7 +191,7 @@ local Square = screen.raw(screen.Square)
 local Full, Half = screen.Glyphs.full, screen.Glyphs.half      -- █ ▌ (the meters and the keys)
 local HalfRaw = screen.raw(Half)
 local Borders = { single = true, double = true }
-local Aligns = { left = true, centre = true, center = true, right = true }
+local Aligns = screen.Aligns
 local PanelColours = { "fg", "bg", "label", "on", "off", "error", "border_fg", "border_bg",
                        "title_fg" }
 local Least = 3                 -- a part's cells at least: its frame and one inside
@@ -552,13 +552,7 @@ local function call(w, fn, ...)
   return nil, "err"
 end
 
--- The columns before a thing n wide, aligned in width
-local function indent(n, width, align)
-  local room = max(0, width - n)
-  if align == "right" then return room end
-  if align == "centre" or align == "center" then return floor(room / 2) end
-  return 0
-end
+local indent = screen.indent             -- the columns before a thing n wide, aligned in width
 
 -- text as width cells, aligned
 local function fit(text, width, align)
@@ -1434,7 +1428,7 @@ show = function(tree, owner)
   showing = false
   if ok then return done, err end
   forget()
-  screen.configure(config.current)
+  screen.layout()                       -- (the setting's)
   local shown_ok, text = pcall(tostring, done)  -- (its __tostring may fail too)
   return nil, "panels: " .. (shown_ok and text or "an error that cannot be shown")
 end
@@ -1501,7 +1495,7 @@ hooks.on_release("panels", function(owner)
   end
   if shown and shown.owner == owner then
     forget()
-    screen.configure(config.current)            -- (the setting's layout)
+    screen.layout()                             -- (the setting's)
   elseif shown and changed then
     relayout("its script went")
   end
