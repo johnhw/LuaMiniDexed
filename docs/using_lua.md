@@ -89,6 +89,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
 | `midi.panic` | `channel, cc, device`: after All Notes Off or System Reset | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
+| `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action) or `"keyboard"` (a PC keyboard report) | Input ignored |
 | `menu.build` | `menus`: add items to the menus | |
 | `menu.shown` | `line1, line2, value`: the menus wrote the display (a view of them redraws) | |
 | `display.draw` | `rows, columns`: the screen about to be shown; change any row | |

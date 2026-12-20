@@ -50,7 +50,7 @@ every module. Load one with `local synth = require "synth"`.
 Points: `midi.in`, `midi.note_on`, `midi.note_off`, `midi.cc`,
 `midi.program`, `midi.pitch_bend`, `midi.aftertouch`,
 `midi.poly_aftertouch`, `midi.sysex`, `midi.system`, `midi.after`,
-`midi.out`, `midi.panic`, `ui.event`, `menu.build`, `display.draw`, `keys`,
+`midi.out`, `midi.panic`, `ui.event`, `ui.input`, `menu.build`, `display.draw`, `keys`,
 `performance.load`, `performance.applied`, `performance.save`, `tick`,
 `tempo.start`, `tempo.stop`, `tempo.continue`, `osc.message`,
 `file.changed`. Their arguments are in

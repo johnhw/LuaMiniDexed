@@ -69,6 +69,11 @@
 --   ui.event (name)
 --       a menu event (menu.lua's M.Events: "select", "up", "press_up",
 --       ...), before the menus. true: used up.
+--   ui.input (source)
+--       someone at the controls: "control" (a button's trigger, an
+--       encoder's detent, a MIDI button: before its action) or "keyboard"
+--       (a PC keyboard's report, before the keys hook). For a welcome
+--       message or a screen saver. true: used up (the input does nothing).
 --   keys (report, n, device)
 --       a USB PC keyboard's key report (pckeyboard.lua plays it, unless
 --       used up): report[0] the modifier bits (0x01 left Ctrl, 0x02 left
@@ -177,7 +182,7 @@ M.Points = {}
 for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_aftertouch",
         "midi.cc", "midi.program", "midi.aftertouch", "midi.pitch_bend",
         "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
-        "ui.event", "keys", "display.draw", "menu.build", "menu.shown", "performance.load",
+        "ui.event", "ui.input", "keys", "display.draw", "menu.build", "menu.shown", "performance.load",
         "performance.applied", "performance.save", "tempo.start", "tempo.stop",
         "tempo.continue", "tick", "file.changed", "screen.layout", "print" } do
   M.Points[p] = true

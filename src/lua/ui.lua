@@ -52,7 +52,9 @@ function M.menu_event(name)
   if menus and menus.Events[name] then menus.event(name) end
 end
 
+-- An action of a control, unless a ui.input hook uses it up (hooks.lua)
 local function run(action, steps)
+  if hooks.lists["ui.input"] and hooks.run("ui.input", "control") then return end
   local ok, why = actions.run(action, steps)
   if not ok then fault.warn("controls", why) end
 end
