@@ -79,7 +79,7 @@ local targets = require "targets"
 
 local M = {}
 
-local list = {}                 -- name -> { fn, owner }
+local list = {}                 -- name -> { fn, owner, replaced }
 
 
 -- A control that names something that is not there (a problem: the menu's
@@ -99,9 +99,10 @@ M.MenuEvents = { "select", "back", "home", "up", "down", "press_up", "press_down
 
 local builtin                   -- name -> fn (below)
 
--- owner: default the script that makes it (hooks.owner_now)
+-- owner: default the script that makes it (hooks.owner_now); false:
+-- MiniDexed's own
 function M.register(name, fn, owner)
-  owner = owner or hooks.owner_now()
+  if owner == nil then owner = hooks.owner_now() else owner = owner or nil end
   list[name] = fn and { fn = fn, owner = owner, replaced = list[name] } or nil
 end
 

@@ -9,9 +9,10 @@
 --                                while, and keeps a problem if where is
 --                                given: report does, and the other places
 --                                that catch errors (hooks, sched, scripts)
---   fault.slow(entry, us, owner) after a handler ran (a hook, a timed task, a
---                                modulation source): true if it should go
---                                for being too slow (see below)
+--   fault.slow(entry, us, owner [, ms])  after a handler ran (a hook, a
+--                                timed task, a modulation source): true if
+--                                it should go for being too slow (see
+--                                below; ms: the limit, default M.SlowMs)
 --   fault.clock()                microseconds, for timing a handler
 --   fault.warn(where, text)      logs a problem that is not an error (a
 --                                setting or a performance's value not
@@ -74,7 +75,8 @@ end
 
 function M.report(where, err)
   M.signal()
-  err = tostring(err)
+  local shown, text = pcall(tostring, err)       -- (an error object's __tostring may fail too)
+  err = shown and text or "(an error that cannot be shown)"
   M.counts[where] = (M.counts[where] or 0) + 1
   local t = clock()
   M.last = { where = where, error = err, time = t / 1e6 }
@@ -102,8 +104,8 @@ end
 M.SlowMs = 100
 M.SlowTimes = 3
 
-function M.slow(entry, us, owner)
-  if us <= M.SlowMs * 1000 then
+function M.slow(entry, us, owner, ms)
+  if us <= (ms or M.SlowMs) * 1000 then
     entry.slow = nil
     return false
   end

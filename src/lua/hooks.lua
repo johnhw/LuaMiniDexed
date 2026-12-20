@@ -15,6 +15,10 @@
 --                                  then each module's release
 --   hooks.watch(point, fn)         fn(point) after the point's list changes
 --   hooks.owner_now()              the script that owns what is made now
+--   hooks.as(owner, fn, ...)       runs fn(...) as owner's (false or nil:
+--                                  MiniDexed's): what is made then is
+--                                  theirs; returns xpcall's results (with
+--                                  the traceback)
 --   hooks.point(name)              declares a point of a script's own, so
 --                                  that hooks.on takes it without a warning
 --   hooks.failed(owner, err)       a script's handler or task failed (the
@@ -26,8 +30,8 @@
 --          with the same owner and name replaces the old one
 --   order  a number, default 0: lower runs first; equal orders run in the
 --          order they were added
---   owner  the script it belongs to; default hooks.owner, which
---          scripts.lua sets while a script loads
+--   owner  the script it belongs to; default hooks.owner_now(); false:
+--          MiniDexed's own, whoever is running
 --
 -- hooks.run calls each handler with the arguments; the first that returns
 -- a true value ends the run, and run returns that value: for the input
@@ -144,6 +148,19 @@ function M.owner_now()
   return M.owner
 end
 
+local traceback = debug.traceback
+
+local function restore(previous, ...)
+  M.current = previous
+  return ...
+end
+
+function M.as(owner, fn, ...)
+  local previous = M.current
+  M.current = owner or false
+  return restore(previous, xpcall(fn, traceback, ...))
+end
+
 -- point -> array of { fn, name, owner, order, seq }. An array is never
 -- changed: a change makes a new one, so a run in progress is not upset.
 -- A point without handlers has no entry, so callers can test
@@ -199,7 +216,8 @@ function M.on(point, fn, opts)
   assert(type(fn) == "function", "hook handler must be a function")
   if type(opts) == "string" then opts = { name = opts } end
   opts = opts or {}
-  local owner = opts.owner or M.owner_now()
+  local owner = opts.owner
+  if owner == nil then owner = M.owner_now() else owner = owner or nil end
   if not M.Points[point] then
     M.Points[point] = true              -- (warned of once)
     log("%s%s: no such hook point (hooks.point declares a script's own)",
@@ -289,7 +307,6 @@ M.describe = describe
 
 -- Errors: logged with a traceback, and the handler removed
 M.errors = 0
-local traceback = debug.traceback
 
 M.failed = function() end
 
