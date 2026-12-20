@@ -158,6 +158,7 @@ CScreenConsole::CScreenConsole (void)
 	m_nFreezeMillis (0),
 	m_bFrozen (false),
 	m_nFreezeEnd (0),
+	m_nFreezeStart (0),
 	m_nHistoryIn (0),
 	m_nHistoryFloor (0),
 	m_nPlaces (0),
@@ -604,7 +605,7 @@ int CScreenConsole::ScrollBack (unsigned nPane, int nRows)
 
 	// at most its history's rows less its height
 	unsigned nTotal = 0;
-	for (unsigned n = Oldest (rPane); n < m_nHistoryIn; n++)
+	for (unsigned n = Oldest (rPane); n != m_nHistoryIn; n++)
 	{
 		const TLine &rLine = m_History[n % HistoryLines];
 		if (Takes (rPane, nPane, rLine))
@@ -719,7 +720,24 @@ void CScreenConsole::Freeze (unsigned nMillis)
 	memcpy (m_FreezeCells, m_Cells, sizeof m_FreezeCells);
 	m_nFreezeMillis = nMillis < MaxFreezeMillis ? nMillis : MaxFreezeMillis;
 	m_bFreezing = true;
+	m_nFreezeStart = CTimer::GetClockTicks ();
 	MarkAllDirty ();
+}
+
+// A copy whose completion IRQ never came: the channel stopped, and every
+// cell drawn again and sent out (the pixels may be half moved)
+void CScreenConsole::LostCopy (void)
+{
+	EnterCritical (IRQ_LEVEL);		// (CopyDone may yet come)
+	m_pDMA->Cancel ();
+	m_nJobs = 0;
+	m_nJobNext = 0;
+	m_bScrolled = false;
+	m_bCopyBusy = false;
+	LeaveCritical ();
+	MarkAllDirty ();
+	m_bNeedCopy = true;
+	m_Stats.copies_lost++;
 }
 
 // No freeze, or the end of one: the cells as they are now drawn again
@@ -869,10 +887,11 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 // The oldest line of the history a log pane may show
 unsigned CScreenConsole::Oldest (const TPane &rPane) const
 {
-	unsigned nOldest = m_nHistoryIn > HistoryLines ? m_nHistoryIn - HistoryLines : 0;
-	if (nOldest < m_nHistoryFloor) nOldest = m_nHistoryFloor;
-	if (nOldest < rPane.Since) nOldest = rPane.Since;
-	return nOldest;
+	// lines back from the newest (the counters wrap: differences, not sizes)
+	unsigned nBack = HistoryLines;
+	if (m_nHistoryIn - m_nHistoryFloor < nBack) nBack = m_nHistoryIn - m_nHistoryFloor;
+	if (m_nHistoryIn - rPane.Since < nBack) nBack = m_nHistoryIn - rPane.Since;
+	return m_nHistoryIn - nBack;
 }
 
 // The rows WrapLine makes of a line
@@ -895,10 +914,15 @@ unsigned CScreenConsole::CountRows (const TPane &rPane, const TLine &rLine) cons
 // log panes that take them (core 0)
 void CScreenConsole::DrainLog (void)
 {
+	// those there now only: lines from the other cores, as fast as they
+	// come, cannot hold up the main loop
+	m_LogLock.Acquire ();
+	unsigned nEnd = m_nLogIn;
+	m_LogLock.Release ();
 	while (true)
 	{
 		m_LogLock.Acquire ();
-		bool bAny = m_nLogIn != m_nLogOut;
+		bool bAny = m_nLogIn != m_nLogOut && (int) (nEnd - m_nLogOut) > 0;
 		if (bAny)
 		{
 			m_History[m_nHistoryIn % HistoryLines] = m_Log[m_nLogOut % LogLines];
@@ -954,7 +978,7 @@ void CScreenConsole::RedrawPane (unsigned nPane)
 	// paged back
 	unsigned nNeed = rPane.H + rPane.Back;
 	unsigned nRows = 0, nFirst = m_nHistoryIn;
-	while (nFirst > nOldest && nRows < nNeed)
+	while (nFirst != nOldest && nRows < nNeed)
 	{
 		const TLine &rLine = m_History[(nFirst - 1) % HistoryLines];
 		if (Takes (rPane, nPane, rLine))
@@ -975,7 +999,7 @@ void CScreenConsole::RedrawPane (unsigned nPane)
 		}
 	}
 	unsigned nRow = 0;					// rows made
-	for (unsigned n = nFirst; n < m_nHistoryIn && y < rPane.H; n++)
+	for (unsigned n = nFirst; n != m_nHistoryIn && y < rPane.H; n++)
 	{
 		const TLine &rLine = m_History[n % HistoryLines];
 		if (!Takes (rPane, nPane, rLine))
@@ -1170,7 +1194,7 @@ bool CScreenConsole::DrawDirty (unsigned nStart, bool bNoBudget)
 		{
 			continue;
 		}
-		if (   !bNoBudget
+		if (   !bNoBudget && nCells > 0		// (a row at least: a frame gets on)
 		    && (   nCells >= MaxCellsPerFrame
 			|| CTimer::GetClockTicks () - m_nFrameStart > m_nBudget))
 		{
@@ -1250,6 +1274,10 @@ void CScreenConsole::WaitDMA (unsigned nMaxMicros)
 	{
 		// (a whole frame: a few ms)
 	}
+	if (m_bCopyBusy)
+	{
+		LostCopy ();			// (the channel is free for the next)
+	}
 }
 
 // The DMA's completion (IRQ): the frame's next pixel move, or the end
@@ -1294,7 +1322,11 @@ void CScreenConsole::Update (void)
 	if (m_bCopyBusy)			// the last frame still going out
 	{
 		m_Stats.copy_waits++;
-		return;
+		if (nNow - m_nCopyStart < CopyTimeoutMicros)
+		{
+			return;
+		}
+		LostCopy ();			// (it takes a few ms: its IRQ never came)
 	}
 
 	m_nFrameStart = nNow;
@@ -1335,6 +1367,10 @@ void CScreenConsole::Update (void)
 		if (!m_bFreezing)
 		{
 			StartCopy ();
+		}
+		else if (CTimer::GetClockTicks () - m_nFreezeStart > MaxFreezeDrawMicros)
+		{
+			CancelFreeze ();	// (never all drawn: redrawn each frame from elsewhere)
 		}
 		else if (bAll)			// the freeze's cells are drawn: out, and held
 		{

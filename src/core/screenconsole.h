@@ -160,6 +160,8 @@ private:
 	static const unsigned LogLines = 64;		// lines kept between frames
 	static const unsigned HistoryLines = 256;	// the log panes' scrollback
 	static const unsigned MaxFreezeMillis = 10000;
+	static const unsigned MaxFreezeDrawMicros = 2000000;	// drawn by then, or let go
+	static const unsigned CopyTimeoutMicros = 200000;	// a copy's IRQ lost: cancelled
 	static const unsigned MaxFadeMillis = 10000;
 	static constexpr float MaxEase = 8.0f;
 	// The cells a frame draws at most: the CPU's writes to RAM in a burst
@@ -240,6 +242,7 @@ private:
 	void WaitDMA (unsigned nMaxMicros);
 	void Settle (void);
 	void CancelFreeze (void);
+	void LostCopy (void);
 	static void CopyDone (unsigned nChannel, unsigned nBuffer, boolean bStatus, void *pParam);
 
 private:
@@ -257,7 +260,7 @@ private:
 	u32 m_PaletteRGB[Colours];	// the same, 0xRRGGBB (FadeIn blends these)
 	u16 m_LogColours[LogColours];	// TLogColour's: fg | bg << 8 (a panic's), else fg
 	bool m_bRunning;
-	bool m_bBooting;			// FadeIn may run: from Start to the first Update
+	bool m_bBooting;			// FadeIn may run: from Start to the boot's splash
 
 	// the log ring: any core writes (PushLine), core 0 reads (DrainLog),
 	// under m_LogLock; m_bTakeLines and m_bHold only change on core 0
@@ -276,6 +279,7 @@ private:
 	unsigned m_nFreezeMillis;
 	bool m_bFrozen;
 	unsigned m_nFreezeEnd;
+	unsigned m_nFreezeStart;		// when the freeze's cells began to be drawn
 
 	// the recent lines, for redrawing and paging back
 	TLine m_History[HistoryLines];

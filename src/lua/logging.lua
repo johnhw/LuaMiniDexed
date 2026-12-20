@@ -48,8 +48,9 @@ local in_hook = false            -- (a handler's own print runs no handler)
 _G.print = function(...)
   if not quiet then log_print(...) end
   if lists.print and not in_hook then
+    local text = line(...)      -- (before in_hook: a __tostring may throw)
     in_hook = true
-    run("print", line(...))     -- (it catches a handler's error)
+    run("print", text)          -- (it catches a handler's error)
     in_hook = false
   end
 end

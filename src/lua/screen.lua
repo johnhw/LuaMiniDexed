@@ -702,6 +702,7 @@ local abuf = ffi.new("uint16_t[?]", MaxCells)
 
 function M.blit(pane, x, y, art, first)
   pane = pane or M.background
+  if pane.gone then return end                    -- (its index may be another pane's now)
   whole(x, "x"); whole(y, "y")
   first = whole(first or 1, "first")
   if type(art) ~= "table" or type(art.rows) ~= "table" then fail("not a picture (no rows)") end
@@ -729,11 +730,18 @@ function M.blit(pane, x, y, art, first)
 end
 
 -- A picture file (tools/ansi2lua.py): its table, or nil and why
+-- A picture's file, its size and its running: more is not a picture (the
+-- boot's splash runs before the synth is made)
+M.MaxPictureBytes, M.MaxPictureInstructions = 1048576, 1000000
+
 function M.picture(path)
   local text, err = datafile.read(path)
   if not text then return nil, err end
+  if #text > M.MaxPictureBytes then
+    return nil, ("%s: %d bytes, %d at most for a picture"):format(path, #text, M.MaxPictureBytes)
+  end
   local t
-  t, err = datafile.run(text, path, {})
+  t, err = datafile.run(text, path, {}, { max_instructions = M.MaxPictureInstructions })
   if type(t) ~= "table" or type(t.rows) ~= "table" then
     return nil, err or (path .. ": not a picture (no rows)")
   end
@@ -885,6 +893,7 @@ end
 function M.splash(art, ms, row)
   local s = config.current.screen
   ms, row = whole(ms or s.splash_ms, "ms"), whole(row or s.splash_row, "row")
+  ms = min(ms, 10000)           -- (C++'s most, MaxFreezeMillis: more would wrap)
   local err
   if type(art) == "string" then
     art, err = M.picture(art)

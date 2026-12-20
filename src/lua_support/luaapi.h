@@ -146,6 +146,7 @@ class CUserInterface;
 					/* history (a layout, paging, a flood) */ \
 		uint32_t lines;		/* lines taken in: the log's and printed */ \
 		uint32_t lines_dropped;	/* log lines lost (more than a frame holds) */ \
+		uint32_t copies_lost;	/* copies whose IRQ never came (cancelled) */ \
 	} md_screen_info;						\
 									\
 	/* The main loop's times (md_loop_stats) since the last reset */ \

@@ -131,6 +131,7 @@ bool CKernel::Initialize (void)
 	if (mScreen.IsRunning ())
 	{
 		m_Lua.RunString ("require('screen').boot_splash()", "=splash");
+		mScreen.SetBooting (false);	// (no fade after: it holds up the main loop)
 	}
 	BootMark ("hdmi");
 	
