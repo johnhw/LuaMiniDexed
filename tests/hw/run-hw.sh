@@ -34,7 +34,7 @@ if [ ${#NAMES[@]} -eq 0 ]; then
 	NAMES=(smoke queue)
 	for t in "$TESTS"/lua/*.lua; do
 		n=$(basename "$t" .lua)
-		[ "$n" == hash ] || NAMES+=("$n")
+		case $n in hash|screentest) ;; *) NAMES+=("$n") ;; esac
 	done
 fi
 
