@@ -448,7 +448,7 @@ function M.run(log)
     local pane = panel and panel.log_pane
     if not pane then return false end
     native.test.md_test_screen_run(200, 0)        -- (a log's lines reach its cells in a frame)
-    for row = 0, (pane.h or 60) - 1 do
+    for row = 0, pane.h - 1 do
       local ok, cells = pcall(pane.read, pane, 0, row, 40)
       if ok and cells and cells:find(text, 1, true) then return true end
     end
@@ -471,6 +471,7 @@ function M.run(log)
     print("hdmilayout test")
     check("hdmilayout: print in the Lua output", shows("lua", "hdmilayout test"), true)
   end)
+  -- (nothing wraps print now, logging owns it: this guards against a layout that would)
   check("hdmilayout: print as it was", print == print_before, true)
   check("hdmilayout: the setting's layout again", #screen.panes == 1 and screen.panes[1].name, "log")
 

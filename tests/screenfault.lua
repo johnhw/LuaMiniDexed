@@ -67,6 +67,7 @@ function M.check(label)
 end
 
 local flood
+local frames_at_mark = 0
 
 function M.flood(ms, n)
   local log = screen.pane("b") or screen.pane("log")
@@ -98,12 +99,12 @@ function M.flooded()
 end
 
 function M.mark()
-  _G.screenfault_frames = screen.stats().frames
+  frames_at_mark = screen.stats().frames
 end
 
 function M.moved(label)
   say("%s: frames drawn %s", label,
-      screen.stats().frames - (_G.screenfault_frames or 0) >= 2 and "yes" or "no")
+      screen.stats().frames - frames_at_mark >= 2 and "yes" or "no")
 end
 
 return M

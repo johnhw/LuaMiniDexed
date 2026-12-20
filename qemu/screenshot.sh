@@ -18,16 +18,17 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SECS=8
 CMDFILE=
 CROP=
+usage() { sed -n '/^# Usage/,/^#$/p' "$0"; exit 2; }
 while getopts "t:i:c:" opt; do
 	case $opt in
 	t) SECS=$OPTARG ;;
 	i) CMDFILE=$OPTARG ;;
 	c) CROP=$OPTARG ;;
-	*) sed -n '3,14p' "$0"; exit 2 ;;
+	*) usage ;;
 	esac
 done
 shift $((OPTIND - 1))
-[ $# -eq 1 ] || { sed -n '3,14p' "$0"; exit 2; }
+[ $# -eq 1 ] || usage
 [[ -z $CROP || $CROP =~ ^[0-9]+,[0-9]+,[0-9]+,[0-9]+$ ]] || { echo "screenshot: -c is X,Y,W,H (pixels)"; exit 2; }
 OUT=$1
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/screenshot.XXXXXX")

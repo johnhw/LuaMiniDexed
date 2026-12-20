@@ -56,8 +56,8 @@ function M.run(seconds, lines)
       s.total_us, s.total_us / (elapsed * 1e4)))
     print(("screenbench: %d frames, %d late, %d skipped, %d waited for a copy, %d over budget, worst %d us"):format(
       s.frames, s.late, s.skipped, s.copy_waits, s.over_budget, s.worst_us))
-    print(("screenbench: %d copies (worst %d us), %d cells, %d scrolls, %d redraws, %d lines, %d dropped"):format(
-      s.copies, s.copy_worst_us, s.cells, s.scrolls, s.redraws, s.lines, s.lines_dropped))
+    print(("screenbench: %d copies (worst %d us, %d lost), %d cells, %d scrolls, %d redraws, %d lines, %d dropped")
+      :format(s.copies, s.copy_worst_us, s.copies_lost, s.cells, s.scrolls, s.redraws, s.lines, s.lines_dropped))
   end)
 end
 
