@@ -100,6 +100,8 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `tempo.start`, `tempo.stop`, `tempo.continue` | none: the transport (MIDI or `tempo.start()`) | |
 | `osc.message` | `address, args, msg`: an OSC message, before `osc.map` and the built-in addresses | Used up |
 | `file.changed` | `path, op`: a file written (`"write"`) or deleted (`"delete"`) over FTP | |
+| `screen.layout` | `panes`: the HDMI screen was laid out and its frames drawn; draw what you keep on its background | |
+| `print` | `text`: a line printed (the screen's Lua console shows them). Keep it short | |
 
 A script may run hook points of its own (`hooks.run("myscript.step", n)`), for other
 scripts to hook. `hooks.on` warns of a point that nothing has run or declared, as a
@@ -888,16 +890,22 @@ view that reads every item each frame; read it at once):
   place in a name typed (from 0); `get`: an operator's other parameters (`p.format`'s
   second argument).
 
-`menukeys` (the PC keyboard on the HDMI screen's menu) opens a value's list of names
-with Enter on any value that has named steps.
+`menukeys.nudge` and `set_default` are in `menukeys` (the PC keyboard on the HDMI
+screen's menu), which needs no screen: a view of its own requires it for them.
+`menukeys` opens a value's list of names with Enter on any value that has named steps.
+Its keys are tables a script may change (`menukeys.ListKeys`, `ListShortcuts`,
+`ValueKeys`, `PickerSteps`, `SearchKey`: the header of `lua/menukeys.lua` lists them).
 
 The hook `menu.shown (line1, line2, value)` runs after each write of the display.
 
-Undo keeps the last 200 changes made through the menus, whatever made them (the encoder,
-the keys, `menu.set_value`). Steps on one item less than 0.7 s apart are one (a sweep of
-the encoder), and a program, a bank, Randomize or a performance loaded from the menus
-is one step (a checkpoint, `lua/checkpoint.lua`). CCs, OSC and scripts are not
-recorded, and a performance loaded otherwise (by MIDI, from the console) clears it all.
+Undo keeps the last 200 changes made through the menus (`menu.UndoSteps`), whatever made
+them (the encoder, the keys, `menu.set_value`). Steps on one item less than
+`menu.UndoRun` ms (700) apart are one (a sweep of the encoder). A program, a bank,
+Randomize, or All TGs' value is one step: each TG's voice (or value) is kept and put
+back at once. A performance loaded from the menus is one step too: a checkpoint
+(`lua/checkpoint.lua`) whose performance the load itself takes, so the key does not wait
+for it. CCs, OSC and scripts are not recorded, and a performance loaded otherwise (by
+MIDI, from the console) clears it all.
 
 ### More display rows
 
@@ -934,10 +942,28 @@ end)
 
 Return true to use the report up. `pckeyboard.Enabled = false` stops the built-in
 handling (notes on two letter rows, the menus on the arrows) altogether, and
-`pckeyboard.Actions[code] = "action"` changes single keys. A report holds the whole
-state: a key is pressed when its code first appears. With the menus on the screen, a
-held arrow (or Backspace, Delete, Page Up/Down) repeats after `pckeyboard.RepeatDelay`
-ms (400; 0: never), every `pckeyboard.RepeatEvery` ms (50).
+`pckeyboard.Actions[code] = "action"` changes single keys (codes by name:
+`require("keycodes").F5`, `keycodes.letter "Q"`). With a modifier held the tables are
+`pckeyboard.AltActions` (Alt+↑ ↓: `press_up`, `press_down`), `ShiftActions` (the same,
+and Shift+Tab the TG before), `CtrlActions` (Ctrl+Z `undo`, Ctrl+Y `redo`) and
+`CtrlShiftActions` (Ctrl+Shift+Z `redo`); a key with Ctrl plays no note. Enter and the
+keypad's Enter select; F12 runs `console`, the screen's Lua console (it does nothing
+while none is shown). `pckeyboard.Keys[code] = note` remaps the notes. A report holds
+the whole state: a key is pressed when its code first appears. With the menus on the
+screen, a held arrow (or Backspace, Delete, Page Up/Down) repeats after
+`pckeyboard.RepeatDelay` ms (400; 0: never), every `pckeyboard.RepeatEvery` ms (50), for
+at most `pckeyboard.RepeatMax` ms (30000: in case a release is lost).
+
+### The HDMI screen
+
+The screen, its panes, panels, themes and Lua console are set up in
+[configuring.md](configuring.md#hdmi-screen). For scripts, the headers of the modules
+list every call: `lua/screen.lua` (panes, text in colours, boxes, pictures,
+`screen.layout(panes)` for a layout of the script's own, `screen.layout()` for the
+setting's again), `lua/panels.lua` (framed panels of widgets, the way
+`examples/scripts/hdmilayout.lua` fills the screen), `lua/themes.lua` (the colours by
+role) and `lua/keycodes.lua` (a PC keyboard's key codes by name). Whatever a script lays
+out or colours goes when it is unloaded.
 
 ### Hardware of your own: GPIO, I2C and SPI
 
@@ -1053,7 +1079,11 @@ When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modul
 routes, actions, console commands, named responses and SysEx handlers
 (`midi.add_sysex`) go with it. A module that keeps things for scripts registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`reset`, if given, clears
-everything of its kind on a MIDI System Reset). For anything else, such as notes it is still holding, return a table with an
+everything of its kind on a MIDI System Reset). What a thing belongs to is decided when it
+is made: the script running then. A module that makes something of MiniDexed's own,
+whichever script happens to call it, says so: `hooks.on(point, fn, { owner = false })`,
+`actions.register(name, fn, false)`, or `hooks.as(false, fn, ...)` around the code
+(`hooks.as(owner, fn, ...)` runs it as a script's). For anything else, such as notes it is still holding, return a table with an
 `unload` function:
 
 ```lua

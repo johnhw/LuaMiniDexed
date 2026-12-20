@@ -66,7 +66,7 @@ To add a board, put a file of its settings in `boards/` (and send it to
 | `sound.master_volume` | `27` | 0-127. The gain is the square, so 27 is -27 dB, 64 is -12 dB and 127 is full. |
 | `sound.channels_swapped` | `false` | Swap left and right |
 | `sound.compressor` | not set | `true`/`false` forces every TG's compressor; not set: each performance decides |
-| `sound.also_hdmi` | not set | The sound goes to HDMI as well as to the device. Not set: on when the screen is on and the device is `"pwm"` or `"i2s"`. Not on a Pi 5 or Pi 1, nor with `quad_dac_8chan`. |
+| `sound.also_hdmi` | not set | The sound goes to HDMI as well as to the device. Not set: on when the screen is on and the device is `"pwm"` or `"i2s"`. Not on a Pi 5, nor on a single-core Pi (1, Zero), nor with `quad_dac_8chan`. |
 
 With `sound.also_hdmi`, the device (the DAC or the headphone jack) keeps its sound
 exactly as before. HDMI gets the same mix, resampled very slightly to follow HDMI's own
@@ -295,7 +295,8 @@ expression, pitch bend).
 
 ### HDMI screen
 
-The HDMI screen (1920x1080) is 192 columns by 60 rows of text. By default it shows the
+The HDMI screen is text: at 1080p, 192 columns by 60 rows (the size is the
+framebuffer's, so a TV's overscan or another mode gives fewer). By default it shows the
 log, coloured by severity. It is drawn at a fixed rate in the background and never
 holds up the sound or MIDI.
 
@@ -334,7 +335,9 @@ With no monitor plugged in the Pi gives no framebuffer and the screen stays off;
 `hdmi_force_hotplug=1` in `config.txt` gives one anyway. `screen.fps`,
 `screen.budget_us`, the margins and `screen.panes` apply at once when changed.
 
-`screen.panes` splits the screen into panes, up to 16. A **log pane** shows the log's
+`screen.panes` splits the screen into panes, up to 16. A script's layout
+(`screen.layout(panes)`) replaces it until the script goes; `screen.layout()` puts the
+setting's back. A **log pane** shows the log's
 lines, scrolling by itself; it can take only some sources and severities. A **text
 pane** shows what scripts write into it. Places and sizes are in cells, counted from 0.
 Panes may have a frame and a title; neighbouring frames may share a line, and where
@@ -426,7 +429,7 @@ P.show { rows = {
     } },
     { name = "midi", title = "MIDI", widgets = { P.log { heading = "Event Ch Val" } } },
     { name = "stats", title = "Stats", widgets = {
-      P.value("CPU", cpu_percent, { format = "%d%%", every = 5,
+      P.value("CPU", cpu_percent, { format = "%d%%", every = 500,
                                     colours = { { 70, "green" }, { 85, "yellow" }, { 100, "red" } } }),
     } },
   } },
@@ -436,13 +439,24 @@ P.show { rows = {
 P.get("midi"):print("NtOn  1  C#4  67", "green")
 ```
 
-The widgets are `label`, `gap`, `value` (a colour table, a rate in frames), `indicators`
-(a label and a square, lit by a true value or, for a few frames, by a count that
+The widgets are `label`, `gap`, `value` (a colour table, a rate), `indicators`
+(a label and a square, lit by a true value or, for a moment, by a count that
 changes), `channels` (16 of them), `vu` (a meter in dB: it rises at once, falls 20 dB
 a second and holds its peak for a second, all adjustable), `bar` (the value
 shown over it), `keys` (a keyboard), `picture` (one from `SD:/pictures/`, its colours
-mapped to others to tint it), `row` (widgets side by side), `menu`, `console` and `log`.
-Each calls its function at its own rate, and draws only what changed.
+mapped to others to tint it: `recolour`; `P.picture` gives nil and why for a file that
+is not a picture), `row` (widgets side by side), `menu`, `console`
+and `log`. Each calls its function at its own rate (`every`, in ms), and draws only what
+changed. Times are in milliseconds (`every`, `hold`; the menu's `refresh`). A widget's
+options are checked as it is made: an option it does not know, or a value of the wrong
+kind, is refused with an error that names it; a number out of range is clamped. A widget
+goes in one place in a layout (the same one twice is refused).
+
+A source that fails shows `err` in the panel's error colour, and is reported in the
+menu's Problems. A widget whose drawing fails, or whose update is slow (over
+`panels.SlowMs`, 20 ms, `fault.SlowTimes` times in a row: the main loop runs it, so MIDI
+waits), is stopped until the next layout and reported in Problems; the other widgets go
+on, and its script stays loaded.
 
 `P.keys()` is a keyboard of the 88 keys (`first`, `last`: others), drawn as a piano over
 `rows` rows (2 by default; a white key takes 2 columns or more, so 104 columns at the
@@ -500,16 +514,23 @@ and the layout of `screen.panes` comes back. The script need not clean up.
 
 **Colour themes.** The colours are kept apart from the layout, in `lua/themes.lua`:
 `plain` (grey), `midnight` (navy), `neon` (purple, pink and cyan) and `ember` (charcoal,
-amber and teal, the default). `P.set_theme("ember")` gives the panels its colours
-(`P.set_theme("default")`: the default theme), and a layout already shown is drawn again
-in them: every panel's (background, text, labels, frames, the error colour), a panel's
-own by its name (`accent`: its frame and title), the menu's, the keyboard's, the
-meters', and colours by role (`P.role("title", default)`). `P.theme()` gives the name of
-the one in use. A theme can define colours of its own by RGB. To change the look, edit
+amber and teal, the default: `themes.Default`). `P.set_theme("ember")` gives the panels
+its colours (`P.set_theme("default")`: the default theme), and a layout already shown is
+drawn again in them: every panel's (background, text, labels, frames, the error colour),
+the menu's, the keyboard's and the meters'. A panel is coloured by its **role**: a
+layout gives each panel one (`{ name = "midi", role = "messages", ... }`) and a theme
+colours roles (`roles = { messages = { accent = 80 } }`; `accent`: the frame and title),
+so a theme suits any layout. The roles the themes colour: `audio`, `messages`,
+`console`, `title`, `menu`, `status`, `network`, `settings` and `log`. A theme's
+`panels = { name = ... }` is only for one layout's own panels; a panel's own colours in
+the layout win over the theme's. Colours a layout's widgets ask for by name come from
+the theme's `names` (`P.role("title", default)`). `P.theme()` gives the name of the one
+in use. A theme can define colours of its own by RGB. To change the look, edit
 a theme there or add one (`require("themes").mine = { ... }` in a script, then
 `P.set_theme("mine")`). `hdmilayout.lua` uses the default theme. Copy it to
-`SD:/lua/scripts/` to have it at every boot, and change its `Layout` to rearrange it. It
-is laid out for a 1080p screen, and scaled down on a smaller one.
+`SD:/lua/scripts/` to have it at every boot, and change its `Layout` to rearrange it:
+the keyboard and the title have sizes, the other panels share the screen by weight, so
+it fits any screen size and margins.
 
 ### Controls
 
