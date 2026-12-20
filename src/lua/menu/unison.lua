@@ -10,7 +10,7 @@ function M.install(H, E)
   local N = require "native"
   local TGRows = require("perffile").by_path
   local s, S, flush = E.s, E.S, E.flush
-  local display, item_name, this_tg, tg_shortcut = E.display, E.item_name, E.tg, E.tg_shortcut
+  local this_tg, tg_shortcut = E.tg, E.tg_shortcut
   -- Unison: the TG and the next ones (voices in all) play its voice, each
   -- detuned and panned a step further apart. [param] = { key, min, max }:
   -- the detune and spread go to the TG settings' most (lua/perffile.lua)
@@ -67,12 +67,16 @@ function M.install(H, E)
     s.unison[tg] = u
     return u
   end
+  local ps = setmetatable({}, { __mode = "k" })  -- [item] = its p (its range set at each read)
   local Unison = {
     tg = true,
     get = function(r, it, _, tg)
       local n = UnisonItems[it.param]
       if not n then return nil end
-      r.p = { min = n[2], max = n[3] or math.min(M.Voices, s.tgs - tg + 1), step = 1 }
+      local p = ps[it] or { step = 1 }
+      ps[it] = p
+      p.min, p.max = n[2], n[3] or math.min(M.Voices, s.tgs - tg + 1)
+      r.p = p
       r.value = unison(tg)[n[1]]
       r.text = tostring(r.value)
       return r
@@ -86,11 +90,7 @@ function M.install(H, E)
     end,
   }
 
-  function H.unison(event)
-    local value, p = E.edit_value(event, Unison, tg_shortcut)
-    if not value then return end
-    display("TG" .. this_tg(), item_name(), E.value_now(Unison).text, value > p.min, value < p.max)
-  end
+  function H.unison(event) E.value_screen(event, Unison, "TG" .. this_tg(), tg_shortcut) end
   E.Values[H.unison] = Unison
 end
 

@@ -10,7 +10,7 @@ function M.install(H, E)
   local Omni, Disabled = channels.Omni, channels.Disabled
   local s, S, F = E.s, E.S, E.F
   local display, item_name, this_tg, tg_shortcut = E.display, E.item_name, E.tg, E.tg_shortcut
-  local edit_value, value_now = E.edit_value, E.value_now
+  local edit_value, value_screen = E.edit_value, E.value_screen
   local handle, flush = E.handle, E.flush
   -- the menu events (menu.lua's M.Events)
   local Update, UpdateParameter, Select = "update", "update_parameter", "select"
@@ -85,6 +85,7 @@ function M.install(H, E)
   end
 
   -- The value of a note item (not Split: a key played sets it)
+  local ps = setmetatable({}, { __mode = "k" })  -- [item] = its p (its range set at each read)
   Notes = {
     tg = true,
     get = function(r, it, _, tg)
@@ -93,8 +94,10 @@ function M.install(H, E)
       local st = S.tg_state(tg)
       local row = TGRows[n[2]]
       local v = st[n[1]]
-      r.p = { min = row.min, max = n[1] == "note_offset" and st.note_every - 1 or row.max, step = 1,
-              format = n[3] }
+      local p = ps[it] or { step = 1, format = n[3], default = row[3] }
+      ps[it] = p
+      p.min, p.max = row.min, n[1] == "note_offset" and st.note_every - 1 or row.max
+      r.p = p
       r.value, r.text = v, n[3] and n[3](v) or tostring(v)
       return r
     end,
@@ -138,14 +141,13 @@ function M.install(H, E)
     elseif learning and learning.param == s.parameter and (event == StepDown or event == StepUp) then
       stop_learning()
     end
-    local value, p = edit_value(event, Notes, tg_shortcut)
-    if not value then return end
     if learning and learning.param == s.parameter and learning.tg == tg then
-      display("TG" .. tg, item_name(), "Play a key", false, false)
+      if edit_value(event, Notes, tg_shortcut) then
+        display("TG" .. tg, item_name(), "Play a key", false, false)
+      end
       return
     end
-    local now = value_now(Notes)
-    display("TG" .. tg, item_name(), now.text, now.value > p.min, now.value < p.max)
+    value_screen(event, Notes, "TG" .. tg, tg_shortcut)
   end
   E.Values[H.notes] = Notes
 end
