@@ -36,6 +36,9 @@
 --                     longest } (cpuguard.sense()); tests give their own
 --   cpuguard.longest_us   the longest chunk (us) in the last look's second
 --                     (nil while it is off): the audio's load, for a screen
+--   cpuguard.last     the last look's readings (cpuguard.step's s; {}
+--                     before the first): a screen reads these, once a
+--                     second new, rather than calling state() each frame
 
 local native = require "native"
 local sched = require "sched"
@@ -62,7 +65,7 @@ local heat = 0          -- the temperature the heat cap goes by (0: none)
 local heatcap, loadcap, slowcap -- nil: no cap of that kind
 local easy = 0          -- ms that every chunk has been easy
 local cap               -- the cap applied (nil: none)
-local last = {}         -- the last look's readings
+M.last = {}
 
 local function maxnotes()
   return config.platform.MaxNotes
@@ -120,7 +123,7 @@ end
 local function apply(why)
   local want = least(heatcap, loadcap, slowcap)
   if want == cap then return end
-  local s = last
+  local s = M.last
   if want then
     native.md_voices(want)
     log.warn("%s (%d C, %d MHz): at most %d notes per TG, not %d",
@@ -134,7 +137,7 @@ local function apply(why)
 end
 
 function M.step(s)
-  last = s
+  M.last = s
   if not cap then full = largest() end  -- uncapped: what it plays now
   local over = budget > 0 and s.longest > budget * M.Busy
 
