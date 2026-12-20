@@ -553,29 +553,30 @@ diff -ruN -x '.*' a/src/compressor.h b/src/compressor.h
 diff -ruN -x '.*' a/src/controllers.h b/src/controllers.h
 --- a/src/controllers.h
 +++ b/src/controllers.h
-@@ -165,6 +165,25 @@
+@@ -165,6 +165,26 @@
      }
  
      class FmCore* core;
 +
 +    // MiniDexed: the amplitude modulation's exponential (Dx7Note::prepare)
-+    // for sensamp, remembered for the last few: every note of a block, and
-+    // each operator at the same sensitivity, take the same few
++    // for sensamp, remembered: every note of a block, and each operator at
++    // the same sensitivity, take the same few (a slot for each by a hash:
++    // two blocks' values, a chunk's, fit together)
 +    uint32_t amp_exp(uint32_t sensamp) const {
-+      for (int i = 0; i < 4; i++)
-+        if (amp_key_[i] == sensamp)
-+          return amp_val_[i];
++      unsigned h = (sensamp * 2654435761u) >> (32 - AmpSlotsLog2);
++      if (amp_key_[h] == sensamp)
++        return amp_val_[h];
 +      uint32_t pt = EXP_FUNC(((float)sensamp) / 262144 * 0.07 + 12.2);
-+      amp_key_[amp_next_] = sensamp;
-+      amp_val_[amp_next_] = pt;
-+      amp_next_ = (amp_next_ + 1) & 3;
++      amp_key_[h] = sensamp;
++      amp_val_[h] = pt;
 +      return pt;
 +    }
 +  private:
 +    // (no sensamp is ~0: it is at most 1 << 24)
-+    mutable uint32_t amp_key_[4] = { ~0u, ~0u, ~0u, ~0u };
-+    mutable uint32_t amp_val_[4] = { 0, 0, 0, 0 };
-+    mutable uint8_t amp_next_ = 0;
++    static const int AmpSlotsLog2 = 4;
++    mutable uint32_t amp_key_[1 << AmpSlotsLog2] = { ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u,
++                                                     ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u };
++    mutable uint32_t amp_val_[1 << AmpSlotsLog2] = { 0 };
  };
  
  #endif
@@ -590,7 +591,7 @@ diff -ruN -x '.*' a/src/dexed.cpp b/src/dexed.cpp
  #include "dexed.h"
  #include "synth.h"
  #include "fm_core.h"
-@@ -80,9 +81,13 @@
+@@ -80,10 +81,14 @@
    if (max_notes > 0)
    {
      voices = new ProcessorVoice[max_notes]; // sizeof(ProcessorVoice) = 20
@@ -601,10 +602,12 @@ diff -ruN -x '.*' a/src/dexed.cpp b/src/dexed.cpp
      for (uint8_t i = 0; i < max_notes; i++)
      {
 -      voices[i].dx7_note = new Dx7Note; // sizeof(Dx7Note) = 692
+-      voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table);
 +      voices[i].dx7_note = new (at + NoteStride * i) Dx7Note;
-       voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table);
++      voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table, &op_ext_serial);
        voices[i].keydown = false;
        voices[i].sustained = false;
+       voices[i].sostenuted = false;
 @@ -123,7 +128,8 @@
    currentNote = -1;
  
@@ -819,6 +822,37 @@ diff -ruN -x '.*' a/src/dexed.cpp b/src/dexed.cpp
      compressor->doCompression(buffer, n_samples);
  #endif
  }
+@@ -348,6 +389,7 @@
+ 
+ void Dexed::setOpExt(uint8_t op, const uint8_t *ext)
+ {
++  opExtChanged();
+   if (op >= 6)
+     return;
+   for (uint8_t i = 0; i < OP_EXT_SIZE; i++)
+@@ -365,6 +407,7 @@
+ 
+ void Dexed::resetOpExt(void)
+ {
++  opExtChanged();
+   memset(op_ext, 0, sizeof(op_ext));
+   memset(op_amount_offset, 0, sizeof(op_amount_offset));
+   memset(op_table, -1, sizeof(op_table));
+@@ -372,12 +415,14 @@
+ 
+ void Dexed::setOpTable(uint8_t op, int slot)
+ {
++  opExtChanged();
+   if (op < 6)
+     op_table[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
+ }
+ 
+ void Dexed::setOpAmountOffset(uint8_t op, int offset)
+ {
++  opExtChanged();
+   if (op < 6)
+     op_amount_offset[op] = offset < -99 ? -99 : (offset > 99 ? 99 : offset);
+ }
 diff -ruN -x '.*' a/src/dexed.h b/src/dexed.h
 --- a/src/dexed.h
 +++ b/src/dexed.h
@@ -832,7 +866,18 @@ diff -ruN -x '.*' a/src/dexed.h b/src/dexed.h
  
    protected:
      uint8_t init_voice[NUM_VOICE_PARAMETERS] = {
-@@ -439,6 +442,7 @@
+@@ -410,6 +413,10 @@
+     OpExt op_ext[6];                // MiniDexed: setOpExt, OP1 first
+     int8_t op_amount_offset[6];     // MiniDexed: setOpAmountOffset
+     int8_t op_table[6];             // MiniDexed: setOpTable
++    // MiniDexed: counts the changes to the three above (never 0: the notes
++    // set their operators' waves and amounts again on a change)
++    uint32_t op_ext_serial = 1;
++    void opExtChanged(void) { if (++op_ext_serial == 0) op_ext_serial = 1; }
+     uint8_t max_notes;
+     uint8_t used_notes;
+     PluginFx fx;
+@@ -439,6 +446,7 @@
      void getSamples(int16_t* buffer, uint16_t n_samples);
      void compress(float* wav_in, float* wav_out, uint16_t n, float threshold, float slope, uint16_t sr,  float tla, float twnd, float tatt, float trel);
      bool use_compressor;
@@ -843,7 +888,7 @@ diff -ruN -x '.*' a/src/dexed.h b/src/dexed.h
 diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
 --- a/src/dx7note.cpp
 +++ b/src/dx7note.cpp
-@@ -241,6 +241,7 @@
+@@ -241,19 +241,23 @@
  };
  
  Dx7Note::Dx7Note() {
@@ -851,7 +896,12 @@ diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
    pitch_offset_ = 0;
    noise_seed_ = (uint64_t) (uintptr_t) this << 8;
    op_ext_ = NULL;
-@@ -251,9 +252,10 @@
+   amount_offset_ = NULL;
+   op_table_ = NULL;
++  ext_serial_ = NULL;
++  ext_seen_ = 0;
+   for (int op = 0; op < 6; op++) {
+     params_[op].phase = 0;
      params_[op].gain_out = 0;
      params_[op].wave = 0;
      params_[op].amount = 0;
@@ -864,7 +914,15 @@ diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
      note_amount_[op] = 0;
      eg_shift_[op] = 0;
      eg_top_[op] = 0;
-@@ -332,7 +334,7 @@
+@@ -266,6 +270,7 @@
+ // velocity is lower, by the amount velocity sensitivity s (0..7):
+ // p1 * (1 - s/7 * (1 - velocity/127))
+ void Dx7Note::initAmounts(int velocity) {
++  ext_seen_ = 0;  // (the waves' amounts set again: prepare)
+   for (int op = 0; op < 6; op++) {
+     if (op_ext_ == NULL) {
+       note_amount_[op] = 0;
+@@ -332,7 +337,7 @@
    porta_gliss_ = ctrls->values_[kControllerPortamentoGlissando];
    initAmounts(velocity);
    for (int op = 0; op < 6; op++)  // MiniDexed: each note's own noise
@@ -873,7 +931,19 @@ diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
  }
  
  void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
-@@ -430,7 +432,7 @@
+@@ -387,6 +392,11 @@
+   uint32_t amod_3 = (ctrls->eg_mod + 1) << 17;
+   amd_mod = std::max((1 << 24) - amod_3, amd_mod);
+ 
++  // MiniDexed: the operators' waves and amounts, again only if the TG's
++  // extensions changed (or this note's amounts: initAmounts)
++  uint32_t ext_serial = ext_serial_ != NULL ? *ext_serial_ : 0;
++  const bool ext_set = op_ext_ != NULL && (ext_serial == 0 || ext_serial != ext_seen_);
++
+   // ==== OP RENDER ====
+   for (int op = 0; op < 6; op++) {
+     // if ( ctrls->opSwitch[op] == '0' )  {
+@@ -430,7 +440,7 @@
  
          // TODO: mehhh.. this needs some real tuning.
          //uint32_t pt = exp(((float)sensamp) / 262144 * 0.07 + 12.2);
@@ -882,7 +952,13 @@ diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
          uint32_t ldiff = (uint32_t)(((uint64_t)level) * (((uint64_t)pt << 4)) >> 28);
          level -= ldiff;
        }
-@@ -443,8 +445,10 @@
+@@ -438,16 +448,21 @@
+     }
+ 
+     // MiniDexed: the operator's wave and amount (OP1 first in op_ext_)
+-    if (op_ext_ != NULL) {
++    if (ext_set) {
+       int amount = note_amount_[op] + amount_offset_[5 - op];
        params_[op].wave = op_ext_[5 - op][OP_EXT_WAVE];
        params_[op].amount = (uint8_t) (amount < 0 ? 0 : (amount > 99 ? 99 : amount));
        params_[op].width = op_ext_[5 - op][OP_EXT_P2];
@@ -895,7 +971,13 @@ diff -ruN -x '.*' a/src/dx7note.cpp b/src/dx7note.cpp
      }
    }
  
-@@ -586,3 +590,5 @@
++  if (ext_set)
++    ext_seen_ = ext_serial;
++
+   // ==== PORTAMENTO ====
+   int porta = porta_rateindex_;
+   if (porta >= 0) {
+@@ -586,3 +601,5 @@
    // otherwise), so that a note in sync starts the same each time
    fb_buf_[0] = fb_buf_[1] = 0;
  }
@@ -923,7 +1005,22 @@ diff -ruN -x '.*' a/src/dx7note.h b/src/dx7note.h
  
      void keyup();
  
-@@ -119,6 +126,8 @@
+@@ -104,10 +111,13 @@
+     // MiniDexed: the TG's operator extensions (6, OP1 first) and amount
+     // offsets (-99..99, OP1 first), and table slots (FmOpKernel::table;
+     // -1: none; OP1 first), kept by Dexed; NULL: none
+-    void setOpExt(const OpExt *ext, const int8_t *amount_offset, const int8_t *table) {
++    void setOpExt(const OpExt *ext, const int8_t *amount_offset, const int8_t *table,
++                  const uint32_t *serial = NULL) {
+       op_ext_ = ext;
+       amount_offset_ = amount_offset;
+       op_table_ = table;
++      ext_serial_ = serial;
++      ext_seen_ = 0;
+     }
+     int32_t getPitchOffset(void) const { return pitch_offset_; }
+     void transferState(Dx7Note& src);
+@@ -119,6 +129,8 @@
      // theirs (a jump in a sounding one would click); rand: the TG's
      // generator (xorshift32, not 0), moved on six steps
      void randomPhase(uint32_t &rand);
@@ -932,7 +1029,7 @@ diff -ruN -x '.*' a/src/dx7note.h b/src/dx7note.h
  
    private:
      Env env_[6];
-@@ -137,8 +146,6 @@
+@@ -137,14 +149,17 @@
  
      int porta_rateindex_;
      int porta_gliss_;
@@ -941,7 +1038,18 @@ diff -ruN -x '.*' a/src/dx7note.h b/src/dx7note.h
      int32_t pitch_offset_;  // MiniDexed: setPitchOffset
      // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
      // note's velocity sets it (op 0 is OP6, as params_)
-@@ -159,9 +166,17 @@
+     const OpExt *op_ext_;
+     const int8_t *amount_offset_;
+     const int8_t *op_table_;
++    // MiniDexed: the count of the TG's changes to those (Dexed::setOpExt,
++    // never 0), and the one this note's operators' waves and amounts were
++    // last set at (0: to set): prepare sets them again only on a change
++    const uint32_t *ext_serial_;
++    uint32_t ext_seen_;
+     uint8_t note_amount_[6];
+     void initAmounts(int velocity);
+     // MiniDexed: the next operator's noise seed (FmOpKernel::seed_noise):
+@@ -159,9 +174,17 @@
      // the key is released (then on to silence from the level it was at)
      void initEgShift(int op, int outlevel);
      uint8_t eg_shift_[6];
