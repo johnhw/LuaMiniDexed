@@ -47,7 +47,9 @@
 #include "luaapi.h"
 #include "synthengine.h"
 #include "net/network.h"
- 
+
+class CHDMIOutput;
+
 class CMiniDexed
 #ifdef ARM_ALLOW_MULTI_CORE
 :	public CMultiCoreSupport
@@ -92,14 +94,15 @@ public:
 	// queue held less than a chunk), counted from the first chunk written
 	// (circle-sound-underruns.diff)
 	unsigned GetUnderruns (void);
-	// The output's peak in channel nChannel (0: left; 8 with quad_dac_8chan,
-	// 1 when mono), the loudest sample (0..1 and more: clipped) written since
-	// the last read with bReset; -1: no such channel. A meter for one
-	// reader (the reset is the read's): a reset that meets a chunk being
-	// written may lose that chunk's peak, or itself
-	static const unsigned PeakChannels = 8;
+	// The output's peak in channel nChannel (channels from 0, the left: 2,
+	// 8 with quad_dac_8chan, 1 when mono), the loudest sample (0..1 and
+	// more: clipped) written since the last read with bReset; -1: no such
+	// channel. A meter for one reader (the reset is the read's): a reset
+	// that meets a chunk being written may lose that chunk's peak, or itself
+	static const unsigned MaxOutChannels = 8;	// (quad_dac_8chan's)
 	float GetOutputPeak (unsigned nChannel, bool bReset);
-	// The second output, HDMI (md_audio_hdmi): all 0 if it does not run
+	// The second output, HDMI (md_audio_hdmi): nothing set if it does not
+	// run (pInfo cleared by the caller)
 	void GetHDMIInfo (md_hdmi_info *pInfo);
 	// The parts of that longest chunk (GetChunkMax's, until nMode 1), in
 	// microseconds: core 1's TGs, core 2's, core 3's, then the mixing and
@@ -153,17 +156,15 @@ private:
 	// counts (volatile, each a word) that core 0 reads (GetHDMIInfo)
 	static const unsigned HDMIChunkSize = 2 * CDriftResampler::DMAFrames;	// samples
 	static const unsigned HDMIMaxOut = CDriftResampler::MaxOut (CConfig::MaxChunkSize / 2);
-#ifdef ARM_ALLOW_MULTI_CORE
 	void WriteHDMI (const float32_t *pStereo, unsigned nFrames);
-#endif
-	CSoundBaseDevice *m_pHDMISound;
+	CHDMIOutput *m_pHDMISound;		// (0 but on a multi-core Pi 1-4)
 	CDriftResampler m_HDMIDrift;
-	float32_t m_HDMIResampled[HDMIMaxOut * 2];
-	int32_t m_HDMIOut[HDMIMaxOut * 2];
+	float32_t m_HDMIResampled[HDMIMaxOut * CDriftResampler::Channels];
+	int32_t m_HDMIOut[HDMIMaxOut * CDriftResampler::Channels];
 	volatile unsigned m_nHDMIFill;		// the frames queued at the last write
 	volatile unsigned m_nHDMIFillAvg;	// m_HDMIDrift's, as published
 	volatile int m_nHDMIPPM;
-	volatile unsigned m_nHDMIRefills;
+	volatile unsigned m_nHDMIDry;		// m_HDMIDrift's DrySpells ()
 	volatile unsigned m_nHDMIRefused;	// writes the queue had no room for
 
 #ifdef ARM_ALLOW_MULTI_CORE
@@ -174,8 +175,8 @@ private:
 
 	// GetOutputPeak's: core 1 raises them as it writes, core 0 reads and
 	// resets them (no lock: a meter)
-	volatile float m_fOutPeak[PeakChannels];
-	volatile unsigned m_nOutChannels;
+	volatile float m_fOutPeak[MaxOutChannels];
+	unsigned m_nOutChannels;		// (set at Initialize)
 
 	void ChunkDone (unsigned nStartTicks, const unsigned *pParts = 0);
 	volatile unsigned m_nChunkMaxMicros;

@@ -1,5 +1,5 @@
 diff --git a/include/circle/sound/soundbasedevice.h b/include/circle/sound/soundbasedevice.h
-index 912845f..3311319 100644
+index 912845f..58fe413 100644
 --- a/include/circle/sound/soundbasedevice.h
 +++ b/include/circle/sound/soundbasedevice.h
 @@ -158,6 +158,12 @@ public:
@@ -8,7 +8,7 @@ index 912845f..3311319 100644
  
 +	/// \return Number of chunks the hardware took while the queue held less than a chunk
 +	/// (filled up with silence: an underrun), since the start
-+	/// \note Not counted, if GetChunk() is overloaded.
++	/// \note Not counted, if GetChunk() is overloaded without calling this class's.
 +	/// \note Can be called on any core.
 +	unsigned GetUnderruns (void) const	{ return m_nUnderruns; }
 +

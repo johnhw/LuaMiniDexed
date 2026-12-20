@@ -18,8 +18,7 @@
 static const double Rate = 48000.0, Freq = 1000.0;
 static const unsigned DMAChunk = CDriftResampler::DMAFrames;
 
-static int run (unsigned Chunk, double ppm, bool stall, unsigned jitterUs, bool smooth,
-		bool quality = true)
+static int run (unsigned Chunk, double ppm, bool stall, unsigned jitterUs, bool quality = true)
 {
 	const unsigned Target = CDriftResampler::TargetFrames (Chunk);
 	const unsigned Queue = CDriftResampler::QueueFrames (Chunk);
@@ -47,7 +46,7 @@ static int run (unsigned Chunk, double ppm, bool stall, unsigned jitterUs, bool 
 			tDMA += dmaPeriod;
 		}
 		tWrite = tw;
-		if (tWrite > Settle && nSettled == ~0u) nSettled = R.Refills ();
+		if (tWrite > Settle && nSettled == ~0u) nSettled = R.DrySpells ();
 		if (tWrite > Settle) { minFill = std::min (minFill, fill); maxFill = std::max (maxFill, fill); }
 		for (unsigned i = 0; i < Chunk; i++)
 		{
@@ -55,10 +54,10 @@ static int run (unsigned Chunk, double ppm, bool stall, unsigned jitterUs, bool 
 			in[2 * i] = v; in[2 * i + 1] = -v;
 		}
 		fill += R.Refill (fill);
-		// what the loop sees: the frames waiting, or (smooth) those and
-		// what is left of the DMA's buffer playing, since its last refill
+		// what the loop sees (as WriteHDMI): the frames waiting, and what
+		// is left of the DMA's chunk playing, since it was taken
 		double played = (tw - (tDMA - dmaPeriod)) * Rate * (1 + ppm * 1e-6);
-		unsigned seen = smooth ? fill + DMAChunk - (unsigned) std::min ((double) DMAChunk, std::max (0.0, played)) : fill;
+		unsigned seen = CDriftResampler::SmoothFill (fill, (unsigned) std::max (0.0, played));
 		unsigned n = R.Process (in.data (), Chunk, out.data (), CDriftResampler::MaxOut (Chunk), seen);
 		if (fill + n > Queue) { if (tWrite > Settle) over++; n = Queue - fill; }
 		fill += n;
@@ -86,40 +85,36 @@ static int run (unsigned Chunk, double ppm, bool stall, unsigned jitterUs, bool 
 	double snr = 10 * log10 (sig / err);
 	int adj = (int) lround (adjSum / adjN * 1e6);
 	for (double st : steps) wobble = std::max (wobble, std::fabs ((st - 1) - adjSum / adjN) * 1e6);
-	bool ok = R.Refills () - nSettled == (stall ? 1u : 0u) && dry == 0 && over == 0
-		  && (!quality || (std::abs (adj + (int) ppm) <= (stall ? 8 : 3) && snr > 70 && (!smooth || wobble <= 20)));
-	printf ("%s: %4u frames, %s, writes %5u us late at most: HDMI %+6.1f ppm%s: correction %+5d ppm (+-%.0f), fill %u-%u (target %u, queue %u), dry %u, overflows %u, sine %.1f dB\n",
-		ok ? "ok  " : "FAIL", Chunk, smooth ? "smooth fill" : "queue only ", jitterUs, ppm, stall ? " (a 50 ms stall)" : "", adj, wobble, minFill, maxFill, Target, Queue, dry, over, snr);
+	bool ok = R.DrySpells () - nSettled == (stall ? 1u : 0u) && dry == 0 && over == 0
+		  && (!quality || (std::abs (adj + (int) ppm) <= (stall ? 8 : 3) && snr > 70 && wobble <= 20));
+	printf ("%s: %4u frames, writes %5u us late at most: HDMI %+6.1f ppm%s: correction %+5d ppm (+-%.0f), fill %u-%u (target %u, queue %u), dry %u, overflows %u, sine %.1f dB\n",
+		ok ? "ok  " : "FAIL", Chunk, jitterUs, ppm, stall ? " (a 50 ms stall)" : "", adj, wobble, minFill, maxFill, Target, Queue, dry, over, snr);
 	return ok ? 0 : 1;
 }
 
 int main (void)
 {
 	int failed = 0;
-	// (queue only: what the loop saw first; on the Pi, PWM 64 ppm away
-	// wobbled +-50 ppm, a beat between the writes and the DMA's refills.
-	// Shown, not checked)
-	run (128, 64.0, false, 100, false);
 	for (unsigned jitter : { 100u, 1500u })
 	{
 		for (double ppm : { 0.0, 1.0, -1.0, 20.0, -20.0, 64.0, -64.0, 150.0, -150.0 })
 		{
-			failed += run (128, ppm, false, jitter, true);
+			failed += run (128, ppm, false, jitter);
 		}
 	}
-	failed += run (128, 64.0, true, 1500, true);
-	failed += run (128, -150.0, true, 100, true);
+	failed += run (128, 64.0, true, 1500);
+	failed += run (128, -150.0, true, 100);
 	// the other chunk sizes (sound.chunk_size / 2, up to its most)
 	for (unsigned chunk : { 64u, 256u, 512u, 1024u, 2048u })
 	{
 		unsigned chunkUs = (unsigned) (chunk * 1e6 / Rate);
 		for (double ppm : { 0.0, 64.0, -150.0 })
 		{
-			failed += run (chunk, ppm, false, 1500, true);
-			failed += run (chunk, ppm, false, chunkUs, true, false);
+			failed += run (chunk, ppm, false, 1500);
+			failed += run (chunk, ppm, false, chunkUs, false);
 		}
-		failed += run (chunk, 64.0, true, 1500, true);
-		failed += run (chunk, -150.0, true, chunkUs, true, false);
+		failed += run (chunk, 64.0, true, 1500);
+		failed += run (chunk, -150.0, true, chunkUs, false);
 	}
 	// a main device far slower than HDMI (PWM at 176400 Hz on a Pi 4: HDMI
 	// +540 ppm), and far faster: after a dry spell the loop must not wind
@@ -129,8 +124,8 @@ int main (void)
 		unsigned chunkUs = (unsigned) (chunk * 1e6 / Rate);
 		for (double ppm : { 400.0, 540.0, 768.0, -400.0, -540.0, -768.0 })
 		{
-			failed += run (chunk, ppm, false, 1500, true);
-			failed += run (chunk, ppm, true, chunkUs, true, false);
+			failed += run (chunk, ppm, false, 1500);
+			failed += run (chunk, ppm, true, chunkUs, false);
 		}
 	}
 	printf ("%d failed\n", failed);

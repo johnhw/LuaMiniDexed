@@ -24,19 +24,20 @@ headphone jack), with HDMI resampled and the DAC untouched. Setting: `sound.also
   second. The loop's smoothing and integral gain are scaled by each write's length, so
   it behaves the same in time whatever the chunk size.
 - **The smooth fill.** The loop does not use the queue alone. The queue drops by 192
-  frames at each DMA refill, and is read just before each 128-frame write. When the two
-  clocks differ, the moment of the read drifts against the refills. That beat is too
+  frames each time the DMA takes a chunk, and is read just before each 128-frame write.
+  When the two clocks differ, the moment of the read drifts against the chunks taken. That beat is too
   slow for any short average to remove: 192 / (48000 × 64e-6) = 62 s for PWM. On the Pi
   the correction wobbled ±50 ppm.
-- So `CHDMIOutput`, a subclass of Circle's driver, overrides `GetChunk` to note the time
-  of each refill. The loop sees the frames waiting, plus what is left of the buffer
-  playing: queue + 192 − (time since the refill × the rate). This moves smoothly, and
-  needs no change to Circle.
+- So `CHDMIOutput`, a subclass of Circle's driver, overrides `GetChunk` to note when the
+  DMA takes each chunk (`GetFrames` reads that and the queue together). The loop sees
+  the frames waiting, plus what is left of the chunk playing: queue + 192 − (time since
+  it was taken × the rate) (`CDriftResampler::SmoothFill`, which the host test uses
+  too). This moves smoothly, and needs no change to Circle.
 - The loop is critically damped at 0.05 rad/s, so it settles in about a minute. The
   derivation is in the header. At 128-frame writes its target is 384 frames, so HDMI is
   about 8 ms behind the device.
 - If the queue runs dry (the main loop stalled), it is refilled to the target with
-  silence, the time counted, and the learnt rate kept.
+  silence, the dry spell counted (`DrySpells`), and the learnt rate kept.
 - `md_audio_hdmi` (an `md_hdmi_info`) reports these numbers: whether HDMI runs, the
   queue size, the fill, the average fill, the correction (ppm), the times it ran dry,
   and the refused writes. The console's `stats` shows them as its "hdmi sound" line.
@@ -52,21 +53,25 @@ headphone jack), with HDMI resampled and the DAC untouched. Setting: `sound.also
   - a 1 kHz sine fits to about 81 dB. The fit assumes a fixed pitch, so this is a
     lower bound.
 
-  A 50 ms stall gives one refill, and it recovers.
+  A 50 ms stall gives one dry spell, and it recovers. The dry spells are counted from
+  settling (the start may have a few).
 
   With the smooth fill, these results are for writes up to 1.5 ms or 0.1 ms late:
   - the correction wobbles ±5 ppm at most;
   - the sine fits at 86–112 dB.
 
-  The test also shows the queue-only loop's beat, which is reported but not checked.
+  A main device far slower than HDMI (PWM at 176400 Hz on a Pi 4: HDMI +540 ppm), or
+  far faster, is run at ±400, ±540 and ±768 ppm: after a dry spell the loop must not
+  wind further the wrong way (`Refill` sets the integral to the correction as it was).
+  Without that, 5 of these cases fail.
 - **Pi 4 (i2s DAC and HDMI, hdmi_force_hotplug, no monitor):**
   - **Both run.** Circle's drivers use their own DMA channels and interrupts.
   - **Settled.** The average fill holds at 384, and the correction is 0 to −4 ppm: the
     I2S fractional divider and HDMI's clock agree within a few ppm. Over 5 minutes there
-    were no refills and no refused writes.
+    it never ran dry and refused no writes.
   - **PWM and HDMI.** With the smooth fill, the correction settles at +64 ppm within
     about 2 minutes and stays there, as PWM's divider predicts (125 MHz / 2604 =
-    48003 Hz). The average fill is 384, with no refills and no refused writes. With the
+    48003 Hz). The average fill is 384; it never ran dry and refused no writes. With the
     queue alone, it averaged about 69 ppm but wobbled 17–123 ppm.
   - **The defaults.** The card's own settings (i2s, screen on) give the DAC plus HDMI.
     With the card's normal `config.txt` (no forced hotplug, no monitor), HDMI sound does

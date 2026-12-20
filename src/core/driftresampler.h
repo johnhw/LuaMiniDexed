@@ -50,6 +50,14 @@ public:
 		return 2 * (TargetFrames (nWriteFrames) + nWriteFrames);
 	}
 
+	// What the loop sees: the frames still to play, those queued (nFill)
+	// and what is left of the DMA chunk playing, nPlayed frames since it
+	// was taken (smooth, where the queue alone steps by a chunk)
+	static constexpr unsigned SmoothFill (unsigned nFill, unsigned nPlayed)
+	{
+		return nFill + DMAFrames - (nPlayed < DMAFrames ? nPlayed : DMAFrames);
+	}
+
 	// The loop. The fill's error e (frames) follows
 	//	e'' = -Rate (Kp e' + Ki Calls e)
 	// (Calls: Process's a second at LoopFrames a call, 375): critically
@@ -81,14 +89,14 @@ public:
 		m_fFillAvg = nTargetFrames;
 		m_fIntegral = 0.0;
 		m_fAdjust = 0.0;
-		m_nRefills = 0;
+		m_nDry = 0;
 		m_bPrimed = false;
 	}
 
 	// Before Process: the silence to write first if the queue is empty, up
 	// to the target (0: none needed): at the first write (the queue's
-	// priming), and when it ran dry (the main loop stalled: counted). The
-	// rate learnt is kept.
+	// priming), and when it ran dry (the main loop stalled: a dry spell,
+	// counted). The rate learnt is kept.
 	unsigned Refill (unsigned nFill)
 	{
 		if (nFill > 0)
@@ -97,7 +105,7 @@ public:
 		}
 		if (m_bPrimed)
 		{
-			m_nRefills++;
+			m_nDry++;
 		}
 		m_bPrimed = true;
 		// the silence reads as too full: the average starts again, and the
@@ -107,7 +115,7 @@ public:
 		m_fFillAvg = m_nTarget;
 		return m_nTarget;
 	}
-	unsigned Refills (void) const { return m_nRefills; }
+	unsigned DrySpells (void) const { return m_nDry; }
 
 	// The most output frames nIn input frames make (at the fastest rate)
 	static constexpr unsigned MaxOut (unsigned nIn)
@@ -153,7 +161,8 @@ public:
 			m_fPos += fStep;
 		}
 
-		// the last 3 frames kept for the next
+		// the last 3 frames kept for the next (through a copy: with nIn
+		// under 3, Frame reads some of them from m_History itself)
 		float Kept[3 * Channels];
 		for (unsigned k = 0; k < 3; k++)
 		{
@@ -195,7 +204,7 @@ private:
 	double m_fFillAvg;
 	double m_fIntegral;
 	double m_fAdjust;
-	unsigned m_nRefills;
+	unsigned m_nDry;			// dry spells (Refill's, after the priming)
 	bool m_bPrimed;			// Refill has filled the queue once
 };
 
