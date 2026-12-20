@@ -18,7 +18,8 @@ screen.blit(screen.pane("status"), 0, 20, screen.picture("SD:/pictures/banner.lu
 To add one: `tools/ansi2lua.py art.ans` (it writes `art.lua`), then copy the `.lua` file
 to `SD:/pictures/`. A UTF-8 file, as a modern terminal or a web generator writes,
 needs `--utf8`; give `--width` more than the picture's width, so that a full line
-does not wrap (`title.lua` and `logo.lua`: `--utf8 --width 130`; `banner.lua`: its
-SAUCE record gives 80). The picture is as wide as the columns it writes.
+does not wrap. The picture is as wide as the columns it writes. `make.sh` makes the
+ones here, each with its options (add a new one there); the `ansi` host test checks
+that it makes the files committed.
 `tools/ans2png.py` (the same options) draws `.ans` files as PNGs in the screen's font
 and gives their sizes in cells.

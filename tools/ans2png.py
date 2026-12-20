@@ -52,7 +52,7 @@ def load_font():
 
 
 def load_palette():
-    text = open(os.path.join(ROOT, "src/core/screenconsole.cpp")).read()
+    text = open(os.path.join(ROOT, "src/core/screenconsole.cpp"), encoding="utf-8").read()
     first16 = re.findall(r"0x([0-9A-Fa-f]{6})", text)[:16]
     pal = [tuple(bytes.fromhex(c)) for c in first16]
     return pal + [ansi2lua.xterm(i) for i in range(16, 256)]
@@ -96,15 +96,12 @@ def main():
     ap.add_argument("files", nargs="+")
     ap.add_argument("-o", dest="outdir")
     ap.add_argument("--scale", type=int, default=1)
-    ap.add_argument("--utf8", action="store_true")
-    ap.add_argument("--width", type=int)
-    g = ap.add_mutually_exclusive_group()
-    g.add_argument("--ice", dest="ice", action="store_true", default=None)
-    g.add_argument("--no-ice", dest="ice", action="store_false")
+    ansi2lua.add_options(ap)
     ap.add_argument("--grid", action="store_true")
     ap.add_argument("--no-png", action="store_true")
     ap.add_argument("--sheet")
     a = ap.parse_args()
+    ansi2lua.check_options(a)
 
     font, pal = load_font(), load_palette()
     if a.outdir:
