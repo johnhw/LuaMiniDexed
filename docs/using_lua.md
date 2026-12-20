@@ -333,11 +333,14 @@ A script can also see what each TG's voices are doing:
 ```lua
 local sounding, down = synth.voice_count(1)   -- TG 1: voices sounding, keys down
 local v = synth.voice_info(1, 4)              -- its voice 4
--- v.note (the key; -1: not in use), v.down, v.sustained, v.sounding,
+-- v.note (the key as it went down, whatever the transpose since; -1: not in use),
+-- v.down, v.sustained, v.sounding,
 -- v.level (log2 of the loudest carrier: 0 is silent, each 1 is 6 dB)
 ```
 
-The console's `stats` command shows the voices sounding per TG, with the CPU's
+The keys down count the notes sent and not yet played too, as they will leave them (a
+key up sent after its key down cancels it). The console's `stats` command shows the
+voices sounding per TG, with the CPU's
 temperature and clock. `native.md_tg_peak(tg)` is the peak of the TG's last audio
 chunk, for a meter.
 
