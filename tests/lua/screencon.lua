@@ -9,9 +9,10 @@
 --      a note before F12; F12 takes the keys (no notes); a line typed,
 --      edited and run: its echo and value in the pane, a print, an error
 --      in red, a chunk over two lines, a ":" command; history; Page Up;
---      Esc on an empty line gives the keys back (a note again).
---   3. Another layout: the console detached, the hook print and the
---      action console gone.
+--      Esc on an empty line gives the keys back (a note again); a relayout
+--      typed there (panels.set_theme) keeps the keys with the console.
+--   3. Another layout: the console detached and unfocused; the hook print
+--      and the action console stay (MiniDexed's) and do nothing.
 -- The hash covers each check's name and result.
 
 local ffi = require "ffi"
@@ -179,7 +180,7 @@ function M.run(log)
   press(K.Enter)
   settle()
   check("a value", tail(2), "> 1+2|3")
-  check("the echo dim", colour_of_line("> 1+2"), 245)
+  check("the echo dim", colour_of_line("> 1+2"), screen.colour(sc.Colours.echo))
   check("the value in cyan", colour_of_line("3"), screen.colour("bright_cyan"))
   check("the line cleared", (inp:read(0, 0, 3)), ">  ")
   typ("print('hi', 42)")
@@ -236,13 +237,23 @@ function M.run(log)
   check("unfocused: the hint again", (inp:read(0, 0, 18)), "> F12: Lua console")
   press(K.F12); press(K.F12)
   check("F12 twice: back", sc.focused(), false)
+  press(K.F12)
+  typ("panels.set_theme('neon')")
+  press(K.Enter)
+  settle()
+  check("a relayout: still focused", sc.focused(), true)
+  check("its new input row has the keys", (panels.get("con").input_pane:read(0, 0, 3)), ">  ")
+  panels.set_theme(nil)
+  check("and again", sc.focused(), true)
 
   -- 3. detached
-  press(K.F12)
-  screen.layout()
+  screen.layout({})
+  settle()
   check("another layout: unfocused", sc.focused(), false)
-  check("the hook print no longer handled", hooked(), false)
-  check("the action console gone", has_console_action(), false)
+  check("the hook print still handled (MiniDexed's)", hooked(), true)
+  check("the action console stays", has_console_action(), true)
+  check("it does nothing", actions.run("console") and sc.focused(), false)
+  print("no console")             -- (the hook print with none: nothing)
   press(letter "z")
   check("a note", notes, 6)
 

@@ -5,7 +5,8 @@
 --
 -- While a console is attached, the action "console" (actions.lua; F12 in
 -- pckeyboard.Actions) gives it the keys: then they play no notes and work
--- no menus. F12 again, or Esc on an empty line, gives them back. A line
+-- no menus. F12 again, or Esc on an empty line, gives them back; so does
+-- a layout without a console (a relayout of the panels keeps them). A line
 -- typed (lineedit.lua: the keys there) runs on Enter, in the main loop:
 -- Lua, an expression's values printed (console.eval: interpreted, so the
 -- watchdog can stop it), an error in red; a line that is not yet a whole
@@ -13,7 +14,9 @@
 -- is a console command (":help", ":test keys"). A module loaded is known
 -- by its name (synth.tg_count()). While a console is attached, what is
 -- printed (the hook print: a script's print, and so Lua's log lines)
--- shows there too. Page Up and Page Down page its output.
+-- shows there too. Page Up and Page Down page its output. The action and
+-- the print handler are MiniDexed's, made once: with no console attached
+-- they do nothing.
 --
 --   screenconsole.attach(panel)   its place (nil: none; panels.lua)
 --   screenconsole.focus(on)       the keys to it (true) or back
@@ -42,16 +45,19 @@ local M = {}
 
 M.Prompt, M.More = "> ", ">> "
 M.Hint = "F12: Lua console"
-M.Colours = { prompt = "bright_green", echo = 245, value = "bright_cyan", error = "bright_red",
-              idle = 240 }
+-- (names, not palette places: screen.define takes places for scripts'
+-- colours from 255 down)
+M.Colours = { prompt = "bright_green", echo = "grey", value = "bright_cyan", error = "bright_red",
+              idle = "dim" }
 
 local place                     -- the panel
 local is_focused = false
+local resume = false            -- focused when detached: a relayout gives it back
 local ed = lineedit.new()
 local chunk                     -- the lines of a chunk not yet whole
 
 local function out(text, fg)
-  if place and place.log_pane then place.log_pane:print(text, fg) end
+  if place then place.log_pane:print(text, fg) end
 end
 
 -- The hook print: each line printed shows here too
@@ -75,7 +81,9 @@ local function draw()
     text = text .. (" "):rep(width - #text)
     if col > 0 then runs[#runs + 1] = screen.raw(text:sub(1, col)); runs[#runs + 1] = fg end
     runs[#runs + 1] = screen.raw(text:sub(col + 1, col + 1)); runs[#runs + 1] = { bg, fg }
-    if col + 1 < width then runs[#runs + 1] = screen.raw(text:sub(col + 2)); runs[#runs + 1] = fg end
+    if col + 1 < width then
+      runs[#runs + 1] = screen.raw(text:sub(col + 2)); runs[#runs + 1] = fg
+    end
   end
   pane:put(0, 0, runs)
 end
@@ -127,7 +135,7 @@ local Handler = {
     end
     local r = ed:key(code, mods)
     if r == "enter" then
-      place.log_pane:page(-1000000)   -- (back to the newest lines)
+      place.log_pane:page(nil)        -- (back to the newest lines)
       local line = ed:submit()
       if line:match("%S") or chunk then M.run(line) end
     elseif r == "esc" then
@@ -149,25 +157,24 @@ end
 function M.focused() return is_focused end
 
 -- The action "console": the keys to the console, or back
-local function toggle()
+actions.register("console", function()
   if place then M.focus(not is_focused) end
-end
+end, false)
+hooks.on("print", printed, { name = "screenconsole", owner = false })
+
+-- A relayout of the panels detaches the console and attaches the new one
+-- in one go (panels.lua): the keys stay with it. A layout without one
+-- leaves them unfocused (resume is forgotten in the next pass).
+local function settled() resume = false end
 
 function M.attach(panel)
   if panel == place then return end
   place = panel
-  actions.unregister("console", toggle)
-  hooks.off("print", printed)
   if panel then
-    -- MiniDexed's own, whichever script's call laid the panels out again
-    -- (they stay when it goes)
-    local was = hooks.current
-    hooks.current = false
-    actions.register("console", toggle)
-    hooks.on("print", printed, { name = "screenconsole" })
-    hooks.current = was
-    draw()
+    if resume then resume = false; M.focus(true) else draw() end
   else
+    resume = resume or is_focused
+    if resume then sched.after(0, settled) end
     M.focus(false)
   end
 end
