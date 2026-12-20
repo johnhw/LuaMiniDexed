@@ -285,7 +285,7 @@ go (it has small glitches, not to be copied). In columns and rows of the screen:
   the `menu.shown` hook, undo (§4).
 - 8e. The user's layout, full screen, as a script; screendumps; the Pi.
 - Later: `tools/rex2lua.py` (§9), for pictures and backgrounds.
-- Wishlist: the on-screen Lua console (§12).
+- Wishlist (§12): the on-screen Lua console, an 88-key keyboard strip, a splash screen.
 
 ## 12. Wishlist
 
@@ -315,3 +315,39 @@ focuses a console, where Lua typed in is run live, with a basic line editor.
 
 To build on: `console.lua` (the commands, `lua`), `pckeyboard.lua` (the keys; a script's
 `keys` hook can take them), and log panes (`panel:print`).
+
+### 12.2 An 88-key keyboard strip (the user, 2026-12-20)
+
+A very short, wide pane showing the 88 keys of a piano (A0 to C8, MIDI notes 21 to 108),
+each key's state by its colour: not pressed, pressed, releasing (sounding after its
+key came up).
+
+- **Shape:** a key a column, 88 columns (fits within the margins' 184). Two rows, say:
+  the black keys' row above, the white keys' below, as on a piano (a white key's cell
+  under a black one shows its own colour). One row is possible too: a key a cell, black
+  keys darker when not pressed. A panels widget (`panels.keys`), so it goes in a layout
+  like the others.
+- **Colours:** not pressed: white or black (dimmed); pressed: bright (green, say);
+  releasing: a fading colour (amber), perhaps dimming as the note dies (its level);
+  sustained by the pedal: its own colour, perhaps.
+- **Source:** every TG's voices (`synth.voice_info`: `note`, `down`, `sustained`,
+  `sounding`, `level`), merged; or the TGs of one channel, or one TG, by option. Polled
+  at the screen's rate; a key's cells written only when its state changes. With 64 TGs
+  of 24 voices that is 1536 voices to read a frame: to measure, and if too slow, a
+  C++ call that gives the 128 notes' states at once.
+
+### 12.3 A splash screen at boot (the user, 2026-12-20)
+
+A picture shown for the first half second or so of booting, if the settings ask for it.
+
+- **Settings:** `screen.splash` (nil: none; the path of a picture, `SD:/pictures/...`,
+  as `screen.picture` loads) and `screen.splash_ms` (how long, default 500).
+- **When:** as early as the screen can show it. Lua starts about 0.5-0.7 s into the
+  boot, so a splash drawn by Lua comes after the first log lines have been on the
+  screen. To be earlier it would be drawn by C++ when the console starts (a raw picture
+  file read before Lua, or one built into the kernel).
+- **Nothing lost:** the log keeps its lines while the splash is up, and the layout comes
+  back with them after it. The splash only holds the screen; the boot does not wait
+  for it.
+- A picture made with REXPaint (§9, `tools/rex2lua.py`) or from ANSI art
+  (`tools/ansi2lua.py`).
