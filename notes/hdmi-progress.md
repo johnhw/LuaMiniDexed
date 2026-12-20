@@ -370,6 +370,22 @@ per area, then joined (dbd664a); the tests and docs last.
 Re-frozen, for new or renamed checks: keys, themes, screencon, menukeys, menuundo. Every
 other hash, cells and pixels, is as before.
 
+**Results:** the full QEMU suite passes (14 min). Also, all 33 scripts that have a `#!`
+line are now executable in git (before, only the build clones' sync made them so).
+`panels` has a slowness test now (a widget that is too slow is stopped, its neighbour
+goes on); `fuzzui` raises `panels.SlowMs` while it runs, so a busy host does not stop its
+widgets. The Pi 4 (HDMI config) passes the screen, panels, keys, themes and menu tests and
+`fuzzui` for 60 s: nothing thrown, no notes left down, longest pass 69 ms (was 91–97),
+no dry spells or lost copies. Program up costs 0.4 ms (was 9 ms on average, 27 ms at
+worst); a performance capture costs 23 ms, now in the load job. Relayouts are about 25%
+slower (theme 14–17 ms, margin 17.5 ms, set_enabled 27 ms), because each widget's
+update now runs under `fault.call`. That is accepted, since relayouts are rare. `debug`
+failed once (an extra key down in the demo), then passed 6 runs in a row: timing on a
+busy host.
+
+**Left:** `splash_row`; cleaning the DrawRow span (QEMU cannot show it); a binary search
+for code page 437; whether a stopped widget should go in `hooks.failed`.
+
 ## To add (asked for, 2026-12-20)
 
 1. **The synth's state on the dashboard:** a TG table (TG, MIDI channel, voice name,
