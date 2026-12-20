@@ -241,7 +241,7 @@ CSV and XML exports) into a picture with its palette. A layout would then be:
    inner layout, so a panel's contents are laid out within whatever size it is
    given.
 5. Frames never overlap: each panel has its own whole frame; neighbours do not share
-   a line (8b shared them; to change, `hdmi-progress.md`).
+   a line (8b shared them; changed after 8c: `panels.lua`'s splits tile exactly).
 
 ## 10a. The stretched layout (the user, 2026-12-19)
 

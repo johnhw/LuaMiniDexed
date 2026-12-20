@@ -382,7 +382,8 @@ tools/ansi2lua.py art.ans          # writes art.lua: copy it to SD:/pictures/
 **Panels.** `lua/panels.lua` lays the screen out as framed panels of widgets, from a
 tree that fills the screen whatever its size: `{ cols = { ... } }` and
 `{ rows = { ... } }` split it, each part of a fixed `size` (cells) or a `weight` of what
-is left, and neighbours share their frame's line. A panel's widgets go down it, within
+is left. Each panel has its own whole frame: neighbours sit side by side, sharing no
+line. A panel's widgets go down it, within
 the size it is given, and a log takes the rows left over:
 
 ```lua

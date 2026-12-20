@@ -50,7 +50,9 @@
 -- screen's):
 --   screen.text(x, y, text, fg, bg)
 --   screen.box(x, y, w, h, { style = "single"|"double"|"none", fg, bg,
---                fill = true, title, title_fg, align = "left"|"centre"|"right" })
+--                fill = true, title, title_fg, align = "left"|"centre"|"right",
+--                join = false })   its lines joined with those there (┬ ├ ┼),
+--                           unless join is false: then drawn over them (faster)
 --   screen.hline(x, y, w, style, fg, bg), screen.vline(x, y, h, style, fg, bg)
 --   screen.blit(pane_or_nil, x, y, art, first)  a picture: { rows = { {
 --                           chars, attrs }, ... } }, raw code page 437;
@@ -471,7 +473,22 @@ function M.box(x, y, w, h, opts)
     local blank = (" "):rep(n)
     for row = y, math.min(y + h, rows) - 1 do native.md_pane_put(0, x, row, blank, n, nil, a) end
   end
-  if s > 0 then
+  if s > 0 and opts.join == false then           -- drawn over what is there
+    local n = math.min(w, columns - x)
+    if n > 0 then
+      local h1, v1 = char(ByArms[s * 3 + s]), char(ByArms[s * 27 + s * 9])
+      local top = char(ByArms[s * 9 + s]) .. h1:rep(w - 2) .. char(ByArms[s * 9 + s * 3])
+      if y < rows then native.md_pane_put(0, x, y, top, n, nil, a) end
+      if y + h - 1 < rows then
+        local bottom = char(ByArms[s * 27 + s]) .. h1:rep(w - 2) .. char(ByArms[s * 27 + s * 3])
+        native.md_pane_put(0, x, y + h - 1, bottom, n, nil, a)
+      end
+      for i = 1, math.min(h - 2, rows - y - 1) do
+        native.md_pane_put(0, x, y + i, v1, 1, nil, a)
+        if x + w - 1 < columns then native.md_pane_put(0, x + w - 1, y + i, v1, 1, nil, a) end
+      end
+    end
+  elseif s > 0 then
     join(x, y, 0, s, 0, s, a)
     join(x + w - 1, y, 0, s, s, 0, a)
     join(x, y + h - 1, s, 0, 0, s, a)

@@ -996,8 +996,11 @@ hashes change (the attribute's layout). The cells take 4 bytes each (u8 + u16, p
 
 `lua/panels.lua` (notes/hdmi-menu.md §7, §10a). A layout is a tree of splits (`cols`,
 `rows`; each part a `size` or a `weight`, the cells left over going to the largest
-shares, the first on a tie) and panels; neighbours share a frame line, so a split of
-`n` parts shares out `length + n - 1` cells. A panel's widgets are placed down its
+shares, the first on a tie) and panels. Each panel has its own whole frame: the parts of
+a split tile it exactly (`length` cells; the user, `hdmi-menu.md` §10.5), so no line is
+shared and frames are drawn with no joins (`screen.box`'s `join = false`: a line a
+write, nothing read back). (Until 54aeae0 neighbours shared a frame line, and a split
+of `n` parts shared out `length + n - 1` cells.) A panel's widgets are placed down its
 inside, cut where they no longer fit; a log takes the rest. Panes: a text pane for a
 panel with a widget that changes, a log pane for its log; frames, titles, fixed labels
 and a log's heading are drawn on the background by the `screen.layout` hook (so
@@ -1013,4 +1016,5 @@ Costs (the demo layout: 7 panels, 9 panes, 2 VU meters, 16 channels): on the Pi,
 `panels.show` 11.7 ms (with reading and compiling the demo from the card), a redraw
 (frames, fills, titles, labels) 2.2 ms, a frame's updates 14 us. In QEMU, 99 ms, 48 ms
 and 1 ms: the redraw is nearly all `screen.box`'s joins. test panels: 731424CF in QEMU
-and on the Pi.
+and on the Pi. With frames of their own (no joins): test panels 0AE0B3FD in QEMU; the
+costs and the Pi are still to measure.

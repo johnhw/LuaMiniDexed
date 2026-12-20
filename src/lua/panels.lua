@@ -2,9 +2,10 @@
 --
 -- A layout is a tree: a panel, or a split of the screen into columns or
 -- rows, each part of a fixed size or a share (weight) of what is left. The
--- tree fills the screen whatever its size; neighbours share their frame's
--- line. A panel's widgets are laid out down it, within whatever size it is
--- given; a log (if any) takes the rows left over.
+-- tree fills the screen whatever its size, each panel in its own whole
+-- frame (no line shared, nothing overlapping). A panel's widgets are laid
+-- out down it, within whatever size it is given; a log (if any) takes the
+-- rows left over.
 --
 --   panels.show(tree)       the screen laid out as tree: true, or nil and
 --                           why (the screen as it was)
@@ -105,7 +106,7 @@ local function split(parts, at, length, what)
       weights = weights + w
     end
   end
-  local rest = length + (n - 1) - fixed           -- (neighbours share a line)
+  local rest = length - fixed
   local sizes, given, shares = {}, 0, {}
   for i, p in ipairs(parts) do
     if p.size then sizes[i] = p.size
@@ -122,8 +123,8 @@ local function split(parts, at, length, what)
   for i = 1, n do
     if sizes[i] < 3 then fail("%s part %d: %d cells, too small (3 at least)", what, i, sizes[i]) end
     out[i] = { at, sizes[i] }
-    at = at + sizes[i] - 1
-    total = total + sizes[i] - (i > 1 and 1 or 0)
+    at = at + sizes[i]
+    total = total + sizes[i]
   end
   if total ~= length then fail("%s: the parts take %d cells, not %d", what, total, length) end
   return out
@@ -633,7 +634,8 @@ local function draw_background()
   for _, panel in ipairs(shown.list) do
     local s = panel.spec
     screen.box(panel.x, panel.y, panel.w, panel.h,
-               { style = s.border or M.Theme.border, fg = panel.border_fg, bg = panel.border_bg })
+               { style = s.border or M.Theme.border, fg = panel.border_fg, bg = panel.border_bg,
+                 join = false })
   end
   for _, panel in ipairs(shown.list) do
     local s = panel.spec

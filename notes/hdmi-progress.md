@@ -14,6 +14,9 @@ the design, the user's decisions in §5, §10 and §10a, and the steps in §11).
 | 73fa26e | the user's stretched layout, `hdmi-layout/pilayout-wide.{xp,txt,png}` |
 | 2f32fdb | 8b: `lua/panels.lua`, a tree of splits and framed panels of widgets; test panels (731424CF, QEMU and the Pi) |
 | bf8a119 | the sound to HDMI as well as the DAC (`sound.also_hdmi`, resampled to HDMI's clock; `hdmi-audio.md`); still to hear on a monitor |
+| ec23537 | `main` merged in (2026-12-20: the engine speed-ups, the 1536-note budget) |
+| 54aeae0 | 8c: `md_out_peak(channel, reset)`, `midi.counts` and `midi.device_count` (test meters 5DD5F2AA) |
+| (next) | panels in frames of their own, tiling exactly; `screen.box{ join = false }` (test panels 0AE0B3FD) |
 
 Stage 7 (a real monitor) waits for the user's HDMI cable.
 
@@ -34,7 +37,26 @@ State left behind:
   `~/build/tgperf/minidexed-card-before-hdmi-audio.lua` (its settings).
 - **Not yet heard:** HDMI sound on a monitor (waits for the cable).
 
+## Resumed (2026-12-20)
+
+`main` was merged in, then 8c and the separate frames were done, each tested on its
+own in QEMU (the new or changed test only). **The full QEMU suite has not run since the
+merge** (the user: run it after a bit more work). When it runs:
+- `test-configlua.gz` changed on both branches; the merge kept `hdmi`'s, so expect it
+  to differ: check the log's checks all pass, then take the new hash.
+- Everything else should pass unchanged.
+
+The Pi runs a `main` kernel (from the speed work), not an `hdmi` one.
+
+The screendump demo is now kept at `~/build/tgperf/demo-panels.lua` (the panels test's
+layout with moving sources). To take one: put it in the QEMU clone's `qemu/extra/`, run
+`qemu/make-sd.sh`, remove `qemu/extra/` again (so the suite does not see it), then
+`qemu/screenshot.sh -t 6 -i CMD OUT.png` with CMD
+`lua loadstring(require('datafile').read('SD:/demo-panels.lua'))()` and `wait 60000`.
+
 ## Next, in order
+
+Steps 1 and 2 below are done (2026-12-20); 3 is next.
 
 1. **Frames must never overlap (the user, 2026-12-19).** In 8b, neighbouring panels
    share a frame line (`panels.lua`'s `split` gives out `length + n - 1` cells and

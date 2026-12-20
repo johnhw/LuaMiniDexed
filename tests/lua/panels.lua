@@ -3,8 +3,9 @@
 --
 -- With the log held off the panes:
 --   1. Where panels go: splits by size and weight filling the screen,
---      neighbours sharing a line, the rest shared out; splits refused.
---   2. A layout like the user's: frames joined, titles, panes only where
+--      each part its own cells (no line shared), the rest shared out;
+--      splits refused.
+--   2. A layout like the user's: frames side by side, titles, panes only where
 --      needed (fixed widgets on the background).
 --   3. Each widget against sources the test sets: channels and indicators
 --      (counts lit for a hold), a VU meter (falling, its peak held), a bar
@@ -73,10 +74,10 @@ function M.run(log)
     return table.concat(out, " ")
   end
   same(spans({ cols = { { name = "a", size = 30 }, { name = "b" }, { name = "c", weight = 2 }, { name = "d" } } }, 192, 60),
-       "a:0,0,30,60 b:29,0,41,60 c:69,0,83,60 d:151,0,41,60",
+       "a:0,0,30,60 b:30,0,41,60 c:71,0,81,60 d:152,0,40,60",
        "columns: a size, weights, the cells left over to the largest share")
   same(spans({ rows = { { cols = { { name = "a" }, { name = "b" } } }, { name = "log", size = 12 } } }, 192, 60),
-       "a:0,0,97,49 b:96,0,96,49 log:0,48,192,12", "rows of columns, sharing their lines (a tie: the first)")
+       "a:0,0,96,48 b:96,0,96,48 log:0,48,192,12", "rows of columns, tiling the screen")
   same(spans({ name = "all" }, 192, 60), "all:0,0,192,60", "one panel, the whole screen")
   check(not pcall(panels.places, { cols = { { size = 100 }, { size = 100 } } }, 0, 0, 192, 60),
         "fixed sizes that do not fill it refused")
@@ -122,7 +123,8 @@ function M.run(log)
   local ok, err = panels.show(tree)
   check(ok, "the layout shown: " .. tostring(err))
   check(#screen.panes == 5, ("panes only where needed: %d (want 5)"):format(#screen.panes))
-  same(at(29, 0) .. at(29, 48) .. at(0, 48) .. at(191, 48), "\xC2\xC1\xC3\xB4", "frames joined")
+  same(at(29, 0) .. at(30, 0) .. at(29, 47) .. at(0, 48) .. at(191, 48) .. at(71, 0),
+       "\xBF\xDA\xD9\xDA\xBF\xC9", "frames side by side, each whole (no joins)")
   same(screen.background:read(12, 0, 5), "Audio", "a title, centred")
   same(screen.background:read(3, 48, 10), "System log", "a title on the left")
   local title = panels.get("title")
@@ -131,7 +133,7 @@ function M.run(log)
   same(screen.background:read(tx, title.iy + 2, 12), "LuaMiniDexed", "a label on the background, centred")
   local _, ta = screen.background:read(tx, title.iy + 2, 1)
   check(ta[1] == 9 + 256 * 234, "its colours: " .. tostring(ta[1]))
-  same(screen.background:read(31, 1, 12), "Path        ", "a log's heading on the background")
+  same(screen.background:read(32, 1, 12), "Path        ", "a log's heading on the background")
   local audio, stats = panels.get("audio"), panels.get("stats")
   local ap, sp = audio.text_pane, stats.text_pane
   check(ap and sp and audio.log_pane == nil, "text panes for panels whose widgets change")
