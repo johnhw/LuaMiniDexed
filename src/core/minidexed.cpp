@@ -292,15 +292,11 @@ void CMiniDexed::Run (unsigned nCore)
 
 			assert (m_CoreStatus[nCore] == CoreStatusBusy);
 
-			// process the TGs, assigned to this core (2 or 3)
+			// the TGs no core has taken yet, one at a time
 
 			unsigned nStartTicks = CTimer::GetClockTicks ();
 			assert (m_nFramesToProcess <= m_pConfig->MaxChunkSize);
-			unsigned nTG = m_pConfig->GetTGsCore1() + (nCore-2)*m_pConfig->GetTGsCore23();
-			if (nTG < m_nToneGenerators)
-			{
-				m_Engine.RenderTGs (nTG, m_pConfig->GetTGsCore23(), m_nFramesToProcess);
-			}
+			m_Engine.RenderShare (m_nFramesToProcess, false);
 			m_nCoreMicros[nCore] = (CTimer::GetClockTicks () - nStartTicks) / (CLOCKHZ / 1000000);
 		}
 	}
@@ -427,10 +423,21 @@ void CMiniDexed::ProcessSound (void)
 			m_CoreStatus[nCore] = CoreStatusBusy;
 		}
 
-		// process the TGs assigned to core 1
+		// The TGs shared out among the cores as each is free (this one
+		// too): here, those ready mixed between this core's, in order,
+		// then the rest as they are ready
 		assert (nFrames <= CConfig::MaxChunkSize);
-		m_Engine.RenderTGs (0, m_pConfig->GetTGsCore1(), nFrames);
+		bool bMix = !m_bQuadDAC8Chan;
+		if (bMix)
+		{
+			m_Engine.BeginMix (nFrames);
+		}
+		m_Engine.RenderShare (nFrames, bMix);
 		unsigned nOwnTicks = CTimer::GetClockTicks ();
+		if (bMix)
+		{
+			m_Engine.MixReady (true);
+		}
 
 		// wait for cores 2 and 3 to complete their work
 		for (unsigned nCore = 2; nCore < CORES; nCore++)
@@ -454,7 +461,7 @@ void CMiniDexed::ProcessSound (void)
 		else
 		{
 			float32_t tmp_float[nFrames*2];
-			m_Engine.MixStereo (tmp_float, nFrames, m_bChannelsSwapped);
+			m_Engine.FinishStereo (tmp_float, nFrames, m_bChannelsSwapped);
 			WriteOutput (tmp_float, 2, nFrames);
 		}
 

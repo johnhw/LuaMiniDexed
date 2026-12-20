@@ -186,6 +186,16 @@ public:
 	void BeginChunk (unsigned nFrames);		// the curves
 	void RenderTG (unsigned nTG, unsigned nFrames);	// a TG's samples, delayed
 	void RenderTGs (unsigned nFirst, unsigned nCount, unsigned nFrames); // those of TGs nFirst.. (up to m_nToneGenerators)
+	// Or shared out (the cores, after BeginChunk): RenderShare on each
+	// renders the next TG none has taken until none is left, so the cores
+	// end together however the TGs' costs differ. The core that mixes
+	// calls BeginMix first and RenderShare with bMix: between its TGs it
+	// mixes those ready, in TG order (the same sums as MixStereo's); then
+	// MixReady (true) (the rest, as they are ready) and FinishStereo.
+	void RenderShare (unsigned nFrames, bool bMix);
+	void BeginMix (unsigned nFrames);
+	bool MixReady (bool bWait);			// true: every TG is mixed
+	void FinishStereo (float32_t *pOut, unsigned nFrames, bool bSwap);
 	// The TGs mixed and through the effects, at the master gain (ramped
 	// over the chunk), interleaved L R (bSwap: R L)
 	void MixStereo (float32_t *pOut, unsigned nFrames, bool bSwap);
@@ -210,6 +220,9 @@ private:
 	// Each TG's output delay (TGParamDelay): a delay line on its samples,
 	// on the core that makes them
 	void DelayTG (unsigned nTG, float32_t *pSamples, unsigned nFrames);
+	// RenderShare's TGs rendered: compressed (bCompress: four at once if
+	// there are four), delayed, then marked ready to mix
+	void FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFrames, bool bCompress);
 	static void ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue, void *pParam);
 
 private:
@@ -244,6 +257,11 @@ private:
 	bool m_bKeysTogether = false;
 	uint32_t m_nKeysFrame = 0;
 	float32_t m_OutputLevel[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
+	// RenderShare's: the next TG to take, each TG's ready flag (set when
+	// its samples are final), the next to mix (the mixing core's)
+	unsigned m_nShareNext;
+	uint8_t m_bTGReady[CConfig::AllToneGenerators];
+	unsigned m_nMixNext;
 	uint8_t m_Response[CConfig::AllToneGenerators][4][128];	// SetResponse
 	CDelayLine m_TGDelay[CConfig::AllToneGenerators];
 	unsigned m_nTGDelay[CConfig::AllToneGenerators];	// samples

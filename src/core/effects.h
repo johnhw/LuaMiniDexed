@@ -148,6 +148,12 @@ public:
 	// from each TG's output (pTGs[0 .. nTGs-1])
 	void Process (float32_t *pMainL, float32_t *pMainR,
 		      float32_t (*pTGs)[CConfig::MaxChunkSize], unsigned nTGs, unsigned nFrames);
+	// Process in three (CSynthEngine's mixing as each TG is ready): the
+	// changes taken and the send buses cleared, each TG's sends in TG
+	// order, then the effects by their route
+	void BeginSends (unsigned nFrames);
+	void AddSends (unsigned nTG, float32_t *pSamples);
+	void ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFrames);
 
 	// Silences every tail (from the next buffer)
 	void Clear (void);
@@ -211,6 +217,10 @@ private:
 	TStep m_Route[MaxSteps];
 	unsigned m_nSteps;
 	float32_t m_Wet[2][CConfig::MaxChunkSize];	// a reverb's or delay's output
+	// BeginSends' for this chunk: the effects that run, the buses needed
+	bool m_bActiveNow[EffectUnknown];
+	bool m_bNeedNow[BusUnknown];
+	float32_t *m_pBus[BusUnknown][2];
 };
 
 #endif
