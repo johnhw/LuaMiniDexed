@@ -162,7 +162,8 @@ function M.run(log)
   T.md_test_screen_line(0, "00:00:00.00", "test", "PANIC: injected")
   T.md_test_screen_panic()
   check(T.md_test_screen_verify(1) == 0, "a panic: the framebuffer is the cells (copied at once)")
-  local text, attrs = screen.pane("log"):read(0, rows - 1, cols)
+  local lp = screen.pane("log")
+  local text, attrs = lp:read(0, lp.h - 1, lp.w)
   local at = text:find("PANIC", 1, true)
   local a = at and attrs[at] or 0
   check(a == 0x010F, ("a panic line: bright white on red (%04X in %s)"):format(a, text))
@@ -183,14 +184,16 @@ function M.run(log)
   check(scene() ~= pixels, "colours changed: other pixels")
   screen.reset()
   T.md_test_screen_hold(1)
-  check(#screen.panes == 1 and screen.pane("log") and screen.pane("log").w == cols,
+  local _, _, aw = screen.area()
+  check(#screen.panes == 1 and screen.pane("log") and screen.pane("log").w == aw,
         "screen.reset: the default layout")
   check(scene() == pixels, "screen.reset: the palette's own colours")
   screen.palette("white", 0x123456)
   N.md_screen_reset()
   T.md_test_screen_hold(1)
-  check(N.md_pane_read(2, 0, 0, cbuf, nil, 1) == 0 and N.md_pane_read(1, cols - 1, rows - 1, cbuf, nil, 1) == 1,
-        "md_screen_reset: one pane, the whole screen")
+  check(N.md_pane_read(2, 0, 0, cbuf, nil, 1) == 0 and N.md_pane_read(1, cols - 9, rows - 5, cbuf, nil, 1) == 1
+        and N.md_pane_read(1, cols - 8, rows - 5, cbuf, nil, 1) == 0,
+        "md_screen_reset: one pane, the screen within the default margins (4, 2)")
   screen.layout()
   check(scene() == pixels, "md_screen_reset: the palette's own colours")
 

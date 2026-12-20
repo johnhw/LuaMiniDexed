@@ -191,7 +191,9 @@ screen = {
   enabled = true,    -- the HDMI screen (1920x1080) shows the log; false: no framebuffer at all, no cost to the sound (at the next boot)
   fps = 30,          -- 1 to 60; frames a second the screen is drawn at
   budget_us = 4000,  -- 200 to 30000; us a frame may spend drawing; what is left waits for the next frame
-  panes = nil,       -- the screen's panes, up to 16, each { name, kind = "log" or "text", x, y, w, h (cells, from 0; the frame's outside), fg, bg, level, source, wrap, border = "single" or "double", title, ... } (docs/configuring.md, HDMI screen); frames may share their lines; nil: one log pane, the whole screen
+  margin_x = 4,      -- 0 to 40; columns kept clear at the left and the right (a TV may not show the picture's edges: overscan); the default layout and panels keep inside
+  margin_y = 2,      -- 0 to 20; rows kept clear at the top and the bottom, as margin_x
+  panes = nil,       -- the screen's panes, up to 16, each { name, kind = "log" or "text", x, y, w, h (cells, from 0; the frame's outside), fg, bg, level, source, wrap, border = "single" or "double", title, ... } (docs/configuring.md, HDMI screen); frames may share their lines; nil: one log pane, the whole screen within the margins
 }
 
 -- HD44780 character LCD (display.type = "hd44780"): on GPIO pins, or on an I2C backpack

@@ -2,7 +2,8 @@
 --
 -- The screen is a grid of cells (192 x 60 at 1080p), counted from 0, each a
 -- character of code page 437 in a colour. A layout splits it into panes, up
--- to 16 (the setting screen.panes; nil: one log pane, the whole screen):
+-- to 16 (the setting screen.panes; nil: one log pane, the whole screen
+-- within the margins, screen.margin_x and margin_y: screen.area()):
 --   log panes   the log's lines, filtered by severity and source, and lines
 --               printed to them; they scroll by themselves
 --   text panes  what scripts put there, at places in the pane
@@ -10,6 +11,7 @@
 -- titles, and whatever a script draws there.
 --
 --   screen.configure(cfg)   applies cfg.screen (main.lua's boot)
+--   screen.area()           x, y, w, h: the part within the margins (cells)
 --   screen.layout(panes)    a layout (the setting's form, below); true, or
 --                           nil and why (the old layout stays). Every cell
 --                           is cleared, then the frames and titles drawn,
@@ -120,7 +122,7 @@ local cp437 = require "cp437"
 local datafile = require "datafile"
 
 local log = util.logger("screen")
-local byte, char, floor = string.byte, string.char, math.floor
+local byte, char, floor, min = string.byte, string.char, math.floor, math.min
 
 local M = {}
 
@@ -352,6 +354,16 @@ function M.size()
   Columns, Rows = s.columns, s.rows
   M.background.w, M.background.h = Columns, Rows
   return Columns, Rows
+end
+
+-- The part of the screen inside the margins (screen.margin_x, margin_y:
+-- what a TV may not show), as x, y, w, h in cells
+function M.area()
+  local columns, rows = M.size()
+  local s = config.current and config.current.screen or {}
+  local mx = min(s.margin_x or 0, floor((columns - 3) / 2))
+  local my = min(s.margin_y or 0, floor((rows - 3) / 2))
+  return mx, my, columns - 2 * mx, rows - 2 * my
 end
 
 -- The screen's columns and rows (asked again while there are none: before
@@ -630,6 +642,7 @@ function M.redraw()
 end
 
 function M.layout(list)
+  local default = list == nil   -- (an empty list: no panes, all background)
   list = list or {}
   if type(list) ~= "table" then return nil, "screen: a layout is a list of panes" end
   if #list > M.MaxPanes then return nil, ("screen: %d panes, %d at most"):format(#list, M.MaxPanes) end
@@ -644,13 +657,18 @@ function M.layout(list)
     end
     panes[i] = pane
   end
-  M.size()
-  if #list == 0 then            -- (C++'s default: one log pane, the whole screen)
+  local n = #list
+  if default then               -- one log pane, within the margins
+    local x, y, w, h = M.area()
+    specs = ffi.new("md_pane_spec[1]")
+    local sp = specs[0]
+    sp.x, sp.y, sp.w, sp.h, sp.kind, sp.attr, sp.level, sp.wrap = x, y, w, h, Kinds.log, 7, 4, 1
     panes[1] = new_pane(1, { index = 1, name = "log", kind = "log", fg = 7, bg = 0,
-                             x = 0, y = 0, w = Columns, h = Rows, spec = {} })
+                             x = x, y = y, w = w, h = h, spec = {} })
     names.log = panes[1]
+    n = 1
   end
-  local r = native.md_screen_layout(specs, #list)
+  local r = native.md_screen_layout(specs, n)
   if r ~= 0 then
     local n = r % 256
     local name = list[n] and list[n].name
@@ -704,5 +722,10 @@ end
 hooks.watch("screen.layout", function() M.redraw() end)
 config.on_change({ "screen.fps", "screen.budget_us" }, rate)
 config.on_change("screen.panes", apply_layout)
+-- the margins: laid out again, by whoever lays out within them (panels.lua
+-- sets M.on_area; true if it did), else as the setting has it
+config.on_change({ "screen.margin_x", "screen.margin_y" }, function(cfg)
+  if not (M.on_area and M.on_area()) then apply_layout(cfg) end
+end)
 
 return M

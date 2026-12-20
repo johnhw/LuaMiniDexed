@@ -505,8 +505,9 @@ extern "C"
 	X (void, md_screen_rate, (unsigned nFPS, unsigned nBudgetMicros)) \
 	/* A hash of its cells (characters and attributes): for tests */ \
 	X (uint32_t, md_screen_hash, (void)) \
-	/* The panes (nCount of them, at most 16; 0: one log pane, the */ \
-	/* whole screen). Every cell is cleared; log panes show the lines */ \
+	/* The panes (nCount of them, at most 16; none: the background */ \
+	/* only; pSpecs NULL: one log pane, within the default margins). */ \
+	/* Every cell is cleared; log panes show the lines */ \
 	/* they take from the recent log. Returns 0, or why the layout was */ \
 	/* refused (the old one stays): reason << 8 | the pane (from 1); */ \
 	/* reasons 1 too many, 2 not a kind, 3 empty or off the screen, 4 */ \

@@ -303,11 +303,19 @@ holds up the sound or MIDI.
 screen.enabled = true      -- false: no framebuffer at all (from the next boot)
 screen.fps = 30            -- frames a second
 screen.budget_us = 4000    -- the most a frame may spend drawing; the rest waits
+screen.margin_x = 4        -- columns kept clear at the left and right
+screen.margin_y = 2        -- rows kept clear at the top and bottom
 ```
+
+A TV may cut off the edges of the picture (overscan), so the default layout and panels
+keep a margin clear: 4 columns (40 pixels) at each side and 2 rows (36 pixels) at the
+top and bottom, about 2-3% of the picture. A monitor that shows it all can take 0. Panes
+given in `screen.panes` are placed where they say, margins or not
+(`screen.area()` gives the part within them).
 
 With no monitor plugged in the Pi gives no framebuffer and the screen stays off;
 `hdmi_force_hotplug=1` in `config.txt` gives one anyway. `screen.fps`,
-`screen.budget_us` and `screen.panes` apply at once when changed.
+`screen.budget_us`, the margins and `screen.panes` apply at once when changed.
 
 `screen.panes` splits the screen into panes, up to 16. A **log pane** shows the log's
 lines, scrolling by itself; it can take only some sources and severities. A **text
@@ -367,7 +375,7 @@ layout. `examples/scripts/hdmistatus.lua` is a status pane of the performance an
 A full reset (the reset button, the reset SysEx, or Lua stopping) puts the screen back
 as the settings have it, before the scripts start again: the layout of `screen.panes`,
 the usual colours (`screen.reset()` does the same). If Lua cannot start at all, the
-log fills the whole screen, so its errors show.
+log fills the screen within the default margins, so its errors show.
 
 **Pictures.** ANSI art (`.ans` files, as drawn for DOS) is converted on a PC by
 `tools/ansi2lua.py`, into a Lua file of cells for the card (`SD:/pictures/` holds a
@@ -383,7 +391,9 @@ tools/ansi2lua.py art.ans          # writes art.lua: copy it to SD:/pictures/
 tree that fills the screen whatever its size: `{ cols = { ... } }` and
 `{ rows = { ... } }` split it, each part of a fixed `size` (cells) or a `weight` of what
 is left. Each panel has its own whole frame: neighbours sit side by side, sharing no
-line. A panel's widgets go down it, within
+line. The tree fills the screen within its margins (`screen.margin_x`, `margin_y`: 4
+columns and 2 rows by default, for a TV that does not show the picture's edges), and is
+laid out again if they change. A panel's widgets go down it, within
 the size it is given, and a log takes the rows left over:
 
 ```lua
@@ -391,7 +401,8 @@ local P = require "panels"
 P.show { rows = {
   { cols = {
     { size = 30, name = "audio", title = "Audio", widgets = {
-      P.vu("L", function() return level_l end),          -- 0-1, shown in dB
+      P.vu("L", P.output(1)),                            -- the output's left channel
+      P.vu("R", P.output(2)),
       P.bar("Master volume", function() return volume end),
       P.indicators({ { "Reverb", function() return reverb_on end } }),
     } },
@@ -409,7 +420,8 @@ P.get("midi"):print("NtOn  1  C#4  67", "green")
 
 The widgets are `label`, `gap`, `value` (a colour table, a rate in frames), `indicators`
 (a label and a square, lit by a true value or, for a few frames, by a count that
-changes), `channels` (16 of them), `vu` (a meter with a peak hold), `bar` (the value
+changes), `channels` (16 of them), `vu` (a meter in dB: it rises at once, falls 20 dB
+a second and holds its peak for a second, all adjustable), `bar` (the value
 shown over it), `row` (widgets side by side) and `log`. Each calls its function at its
 own rate, and draws only what changed. Frames, titles and fixed labels go on the
 background, so a panel takes a pane only for widgets that change and for its log (16

@@ -336,7 +336,7 @@ void CScreenConsole::InjectLine (unsigned nSeverity, const char *pTime, const ch
 // panes show the history their filters take.
 int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 {
-	if (nCount == 0 || pSpecs == 0)
+	if (pSpecs == 0)			// (no list; an empty one: no panes)
 	{
 		DefaultLayout ();
 		return 0;
@@ -410,13 +410,15 @@ int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 	return 0;
 }
 
-// One log pane, the whole screen, every line
+// One log pane, the whole screen within the default margins, every line
 void CScreenConsole::DefaultLayout (void)
 {
 	md_pane_spec Spec;
 	memset (&Spec, 0, sizeof Spec);
-	Spec.w = Columns;
-	Spec.h = Rows;
+	Spec.x = DefaultMarginX;
+	Spec.y = DefaultMarginY;
+	Spec.w = Columns - 2 * DefaultMarginX;
+	Spec.h = Rows - 2 * DefaultMarginY;
 	Spec.kind = KindLog;
 	Spec.attr = NormalAttr;
 	Spec.level = LogDebug;

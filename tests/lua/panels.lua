@@ -2,6 +2,8 @@
 -- Run with the console command "test panels".
 --
 -- With the log held off the panes:
+--   0. The margins (screen.margin_x, _y): the default layout and panels
+--      within them, laid out again when they change; then none, for the rest.
 --   1. Where panels go: splits by size and weight filling the screen,
 --      each part its own cells (no line shared), the rest shared out;
 --      splits refused.
@@ -20,6 +22,7 @@ local N = require "native"
 local T = N.test
 local screen = require "screen"
 local panels = require "panels"
+local config = require "config"
 local hash = require "tests.hash"
 
 local M = {}
@@ -64,6 +67,23 @@ function M.run(log)
   T.md_test_screen_clear()
   local cols, rows = screen.size()
   h:add(("%dx%d cells"):format(cols, rows))
+
+  -- 0. the margins
+  config.set("screen.margin_x", 4)
+  config.set("screen.margin_y", 2)
+  local function box(t) return ("%d,%d,%d,%d"):format(t.x, t.y, t.w, t.h) end
+  same(("%d,%d,%d,%d"):format(screen.area()), "4,2,184,56", "the area within the margins")
+  screen.layout()
+  same(box(screen.pane("log")), "4,2,184,56", "the default layout: within them")
+  check(panels.show { name = "all", title = "All" }, "a panel shown")
+  same(box(panels.get("all")), "4,2,184,56", "a panel: within them")
+  same(screen.background:read(4, 2, 1) .. screen.background:read(3, 2, 1), "\xDA ",
+       "its frame's corner, nothing outside")
+  config.set("screen.margin_x", 0)
+  same(box(panels.get("all")), "0,2,192,56", "margin_x 0: the panels laid out again")
+  config.set("screen.margin_y", 0)
+  same(box(panels.get("all")), "0,0,192,60", "margin_y 0: the whole screen")
+  panels.stop()
 
   -- 1. where panels go
   local function spans(tree, w, hh)
@@ -173,12 +193,20 @@ function M.run(log)
   panels.update(1)
   a = vu()
   check(a[1] == 2 + 256 * 234 and a[20] == 3 + 256 * 234 and a[25] == 9 + 256 * 234, "full scale: its colours")
+  -- (the dynamics in dB and seconds: frames at screen.fps, 30 here)
+  local fps = config.get("screen.fps")
+  check(fps == 30, "screen.fps 30: " .. tostring(fps))
   v.level = 0
-  panels.update(11)
+  panels.update(18)                             -- 0.6 s at 20 dB/s: -12 dB, 18.75 cells
   a = vu()
-  check(a[14] == 2 + 256 * 234 and a[15] == 22 + 256 * 234, ("falling a cell a frame: %d, %d"):format(a[14], a[15]))
-  check(a[25] == 9 + 256 * 234 and a[24] == 52 + 256 * 234, "its peak held")
-  panels.update(40)
+  check(a[19] == 3 + 256 * 234 and a[20] == 58 + 256 * 234,
+        ("falling 20 dB a second: %d, %d"):format(a[19], a[20]))
+  check(a[25] == 9 + 256 * 234 and a[24] == 52 + 256 * 234, "its peak held (1 s)")
+  panels.update(24)             -- 1.4 s: the peak falling from 1 s, -8 dB (21 cells)
+  a = vu()
+  check(a[25] == 52 + 256 * 234 and a[22] == 52 + 256 * 234 and a[21] == 3 + 256 * 234,
+        ("then the peak falling 20 dB a second: %d %d %d"):format(a[21], a[22], a[25]))
+  panels.update(120)
   a = vu()
   check(a[25] == 52 + 256 * 234 and a[1] == 22 + 256 * 234, "then gone")
   v.level = 10 ^ (-24 / 20)                      -- (-24 dB: half the meter)
@@ -259,6 +287,8 @@ function M.run(log)
   h:add(N.md_screen_hash())
 
   panels.stop()
+  config.set("screen.margin_x", nil)            -- (as the settings have them)
+  config.set("screen.margin_y", nil)
   T.md_test_screen_clear()
   screen.reset()
   T.md_test_screen_hold(0)

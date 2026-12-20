@@ -53,6 +53,10 @@ public:
 	static const unsigned Columns = Width / CellWidth;
 	static const unsigned Rows = Height / CellHeight;
 	static const unsigned MaxPanes = 16;		// pane 1 to 16; 0 is the background
+	// The default layout's margins, in cells: a TV may not show the
+	// picture's edges (overscan). Lua's default takes screen.margin_x, _y.
+	static const unsigned DefaultMarginX = 4;
+	static const unsigned DefaultMarginY = 2;
 
 	// The palette (256 places: the first 16 the ANSI colours, in their
 	// order, then xterm's) and a cell's attribute: the foreground's place in

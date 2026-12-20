@@ -34,7 +34,9 @@ local KIND = { text = 1, log = 2 }
 -- md_screen_layout from a list of { x, y, w, h, kind, attr, level, wrap,
 -- source } (kind: "text", "log" or a number; default a log pane, white on
 -- black, every severity, wrapped, every source)
+-- (an empty list: C++'s default, one log pane within its margins)
 local function layout(panes)
+  if #panes == 0 then return N.md_screen_layout(nil, 0) end
   local a = ffi.new("md_pane_spec[?]", math.max(#panes, 1))
   for i, p in ipairs(panes) do
     local s = a[i - 1]
@@ -47,6 +49,7 @@ local function layout(panes)
   end
   return N.md_screen_layout(a, #panes)
 end
+local function no_panes() return N.md_screen_layout(ffi.new("md_pane_spec[1]"), 0) end
 
 -- A pane's text, its rows joined by "|"
 local function text(pane, w, h)
@@ -167,7 +170,9 @@ function M.run(log)
   end
   settled("fast stream")
   h:add(N.md_screen_hash())
-  check(layout {} == 0, "the whole screen again")
+  local c1 = ffi.new("char[1]")
+  check(no_panes() == 0 and N.md_pane_read(1, 0, 0, c1, nil, 1) == 0, "no panes: the background only")
+  check(layout {} == 0, "the default again")
   for i = 1, 80 do
     T.md_test_screen_line(i % 5, "00:00:07.00", "fast", ("fast line %d"):format(i))
     T.md_test_screen_run(2, 0)

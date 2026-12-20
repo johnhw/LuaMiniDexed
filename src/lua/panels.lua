@@ -43,11 +43,17 @@
 --   panels.channels(fn, { heading, on, off, hold, every })
 --           16 squares under 123456789ABCDEFG: fn(ch) for ch 1-16, as an
 --           indicator's; heading (a string or a list, a line each) beside
---   panels.vu(label, fn, { range, colours, dim, hold, fall, every })
+--   panels.vu(label, fn, { range, colours, dim, attack, release, hold,
+--           peak_release, every })
 --           a meter: fn() -> a level, 0-1 (1 full scale), shown over range
 --           dB (default 48); colours along it { up to (0-1), colour } and
---           dim (their unlit colours); the peak held for hold frames, the
---           bar falling fall cells a frame
+--           dim (their unlit colours). Its dynamics, the same at any width
+--           or frame rate: a rise shown at once (attack 0, the default) or
+--           over attack ms; a fall of release dB a second (default 20); the
+--           peak held hold ms (default 1000), then falling peak_release dB a
+--           second (default: release)
+--   panels.output(channel)                   a VU meter's source: the
+--           output's channel (1 left, 2 right), the loudest since it looked
 --   panels.bar(label, fn, { min, max, format, fg, every })
 --           the label, then under it [█████24%░░░░] (one row with
 --           inline = true): fn() -> a value; format as value's (default:
@@ -75,6 +81,8 @@ local log = util.logger("panels")
 local floor, max, min = math.floor, math.max, math.min
 
 local M = {}
+
+local shown     -- the panels on the screen: { list, by_name, panes, tree, fps }
 
 M.Theme = {
   fg = "bright_white", bg = 234, label = 243, border = "single", border_fg = 245,
@@ -396,9 +404,24 @@ function M.vu(label, fn, o)
   local colours = colour_list(o.colours or M.VuColours, "vu")
   local dim = {}
   for i = 1, #colours do dim[i] = opt_colour((o.dim or M.VuDim)[i] or 237, "vu") end
-  return widget("vu", { rows = 1, label = tostring(label), fn = fn, range = o.range or 48,
-                        colours = colours, dim = dim, hold = o.hold or 30, fall = o.fall or 1,
-                        every = every(o, 1), level = 0, peak = 0, held = 0 })
+  local function opt(k, default, least)
+    local v = o[k] == nil and default or o[k]
+    if type(v) ~= "number" or v < least then fail("vu: %s %s is not a number from %s", k, tostring(v), least) end
+    return v
+  end
+  local range = opt("range", 48, 1)
+  return widget("vu", { rows = 1, label = tostring(label), fn = fn, range = range,
+                        colours = colours, dim = dim, attack = opt("attack", 0, 0),
+                        release = opt("release", 20, 0.1), hold = opt("hold", 1000, 0),
+                        peak_release = opt("peak_release", o.release or 20, 0.1),
+                        every = every(o, 1), db = -range, peak_db = -range, held = 0 })
+end
+
+-- A source for a VU meter: the output's channel (1 left, 2 right), its
+-- loudest sample since the meter last looked (md_out_peak, read with reset)
+function M.output(channel)
+  local native = require "native"
+  return function() return max(0, native.md_out_peak(channel, 1)) end
 end
 function Widget.draw_vu(w, s, col, row, width)
   local l = screen.cells(w.label)
@@ -407,24 +430,37 @@ function Widget.draw_vu(w, s, col, row, width)
   w.shown = nil
   Widget.update_vu(w, s, 0)
 end
--- a level (0-1) as cells of the meter (0-width, in halves)
-local function cells_of(w, v)
-  if type(v) ~= "number" or v <= 0 then return 0 end
-  local db = 20 * math.log10(v)
+-- dB as cells of the meter (0-width, in halves)
+local function cells_of(w, db)
   local f = max(0, min(1, (db + w.range) / w.range))
   return floor(f * w.width * 2 + 0.5) / 2
 end
+-- The meter's dynamics, in dB and seconds (frames at the screen's rate):
+-- a rise followed at once (attack 0) or over attack ms (a time constant),
+-- a fall of release dB a second; the peak held hold ms, then falling
+-- peak_release dB a second
 function Widget.update_vu(w, s, frames)
   if not w.width or w.width == 0 then return end
   frames = frames or 1
+  local dt = frames / (shown and shown.fps or 30)
   local v, err = call(w, w.fn)
-  local now = err and 0 or cells_of(w, v)
-  w.level = max(now, w.level - w.fall * frames)
-  if now >= w.peak then w.peak, w.held = now, w.hold
-  else
-    w.held = w.held - frames
-    if w.held < 0 then w.peak = max(w.level, w.peak - w.fall * frames) end
+  local floor_db = -w.range
+  local now = (not err and type(v) == "number" and v > 0) and max(floor_db, 20 * math.log10(v)) or floor_db
+  if dt > 0 then
+    if now > w.db then
+      w.db = w.attack > 0 and w.db + (now - w.db) * (1 - math.exp(-dt * 1000 / w.attack)) or now
+    else
+      w.db = max(now, w.db - w.release * dt)
+    end
+    if now >= w.peak_db then w.peak_db, w.held = now, w.hold / 1000
+    else
+      w.held = w.held - dt
+      if w.held < 0 then          -- (falling only for the time past the hold)
+        w.peak_db = max(w.db, w.peak_db - w.peak_release * min(dt, -w.held))
+      end
+    end
   end
+  w.level, w.peak = cells_of(w, w.db), cells_of(w, max(w.db, w.peak_db))
   local key = w.level * 4096 + w.peak
   if key == w.shown then return end
   w.shown = key
@@ -572,7 +608,6 @@ function Panel:print(text, fg)
   self.log_pane:print(text, fg)
 end
 
-local shown                     -- the panels on the screen: { list, by_name, panes }
 local building, task, frame = false, nil, 0
 
 -- A surface: a pane, the panel's inside at (ox, oy) in it
@@ -672,11 +707,12 @@ local function draw_panes()
 end
 
 function M.show(tree)
-  local cols, rows = screen.size()
+  local cols = screen.size()
   if cols == 0 then return nil, "panels: no screen" end
+  local ax, ay, aw, ah = screen.area()
   local ok, list, panes = pcall(function()
     local list, panes, by_name = {}, {}, {}
-    for i, p in ipairs(M.places(tree, 0, 0, cols, rows)) do
+    for i, p in ipairs(M.places(tree, ax, ay, aw, ah)) do
       local panel, own = make(p, p.x, p.y, p.w, p.h, i)
       if panel.name then
         if by_name[panel.name] then fail("two panels named %s", panel.name) end
@@ -713,13 +749,21 @@ function M.show(tree)
     if panel.log_index then panel.log_pane = screen.pane(panel.log_index) end
     if panel.name then by_name[panel.name] = panel end
   end
-  shown = { list = list, by_name = by_name, panes = screen.panes }
+  local fps = config.current and config.current.screen and config.current.screen.fps or 30
+  shown = { list = list, by_name = by_name, panes = screen.panes, tree = tree, fps = fps }
   draw_background()
   draw_panes()
   frame = 0
-  local fps = config.current and config.current.screen and config.current.screen.fps or 30
   task = sched.every(1000 / fps, function() M.update(1) end)
   return true
+end
+
+-- The margins changed: the panels shown laid out again within them
+screen.on_area = function()
+  if not shown then return false end
+  local ok, err = M.show(shown.tree)
+  if not ok then log.warn("%s (the margins changed)", tostring(err)) end
+  return ok
 end
 
 function M.stop()
