@@ -8,7 +8,6 @@
 # dither); any other is a dim hollow box, and the tool lists them.
 #
 # Usage: tools/psf2c.py FONT.psf[.gz]... OUT.cpp [--name TEXT]
-#        tools/psf2c.py --lua src/lua/cp437.lua src/core/cp437.h
 #   e.g. (the shipped font, from Debian's console-setup fonts)
 #        tools/psf2c.py /usr/share/consolefonts/{FullGreek,Uni3,Uni2}-Terminus18x10.psf.gz \
 #          src/core/consolefont.cpp \
@@ -18,17 +17,16 @@
 # --name: the font's origin, for the file's header. For Terminus (a name
 # with "Terminus" in it) the header carries its licence, the SIL OFL; for
 # another font, add its licence to the header by hand.
-# --lua: instead, the code page as tables, which need no font: for
-# screen.lua (each byte's Unicode character, and the line characters'
-# arms) and for the console's C++ (each byte's Unicode character: the log's
-# UTF-8 into cells)
+# (The code page's own tables, cp437.lua and cp437.h, are tools/cp437.py's.)
 
 import argparse
 import gzip
+import os
 import struct
 import sys
 
-from cp437 import ARMS, CP437
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cp437 import ARMS, CP437   # noqa: E402
 
 
 # Characters a font may have under another code point
@@ -240,48 +238,5 @@ def write_font_h(path, width, height):
     open(path, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
 
 
-def write_lua(path):
-    out = ["-- cp437.lua: code page 437 for the HDMI console (screen.lua, notes/hdmi.md",
-           "-- §4.1). Made by tools/psf2c.py --lua; do not edit.",
-           "return {",
-           "  -- the Unicode character of each byte, 0x00 to 0xFF (0x00 blank;",
-           "  -- 0x01-0x1F and 0x7F the PC's symbols)",
-           "  chars = {"]
-    for i in range(0, 256, 8):
-        out.append("    " + " ".join("0x%04X," % c for c in CP437[i:i + 8]) + "  -- %02X" % i)
-    out.append("  },")
-    out.append("  -- the line characters' arms: up, down, left, right (0 none, 1 single,")
-    out.append("  -- 2 double)")
-    out.append("  arms = {")
-    for byte, cp in enumerate(CP437):
-        if cp in ARMS:
-            out.append("    [0x%02X] = { %d, %d, %d, %d }," % ((byte,) + ARMS[cp]))
-    out.append("  },")
-    out.append("}")
-    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
-
-
-def write_h(path):
-    out = ["// cp437.h: code page 437, the Unicode character of each byte (0x00 blank;",
-           "// 0x01-0x1F and 0x7F the PC's symbols), for the HDMI console",
-           "// (core/screenconsole.cpp). Made by tools/psf2c.py --lua; do not edit.",
-           "// Part of MiniDexed (GNU GPL 3 or later); the table is code page 437's",
-           "// Unicode mapping, as published by the Unicode Consortium.",
-           "",
-           "#ifndef _cp437_h",
-           "#define _cp437_h",
-           "",
-           "static const unsigned short CP437Unicode[256] =",
-           "{"]
-    for i in range(0, 256, 8):
-        out.append("\t" + " ".join("0x%04X," % c for c in CP437[i:i + 8]) + "\t// %02X" % i)
-    out += ["};", "", "#endif"]
-    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
-
-
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "--lua":
-        write_lua(sys.argv[2])
-        write_h(sys.argv[3])
-    else:
-        main()
+    main()

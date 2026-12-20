@@ -1,6 +1,14 @@
+#!/usr/bin/env python3
+#
 # cp437.py: code page 437, the PC's character set, which the HDMI screen
 # draws: each byte's Unicode character, and the line characters' arms. Used
-# by tools/psf2c.py (the font, cp437.lua and cp437.h) and tools/ansi2lua.py.
+# by tools/psf2c.py (the font) and tools/ansi2lua.py. Run, it writes them
+# as tables, for screen.lua (each byte's character, and the arms) and for
+# the console's C++ (each byte's character: the log's UTF-8 into cells).
+#
+# Usage: tools/cp437.py src/lua/cp437.lua src/core/cp437.h
+
+import sys
 
 # The Unicode character of each byte (0x00 blank; 0x01-0x1F and 0x7F the
 # PC's symbols, not control characters)
@@ -27,3 +35,49 @@ ARMS = {
     0x2568: (2, 0, 1, 1), 0x2569: (2, 0, 2, 2), 0x256A: (1, 1, 2, 2), 0x256B: (2, 2, 1, 1),
     0x256C: (2, 2, 2, 2),
 }
+
+
+def write_lua(path):
+    out = ["-- cp437.lua: code page 437 for the HDMI console (screen.lua, notes/hdmi.md",
+           "-- §4.1). Made by tools/cp437.py; do not edit.",
+           "return {",
+           "  -- the Unicode character of each byte, 0x00 to 0xFF (0x00 blank;",
+           "  -- 0x01-0x1F and 0x7F the PC's symbols)",
+           "  chars = {"]
+    for i in range(0, 256, 8):
+        out.append("    " + " ".join("0x%04X," % c for c in CP437[i:i + 8]) + "  -- %02X" % i)
+    out.append("  },")
+    out.append("  -- the line characters' arms: up, down, left, right (0 none, 1 single,")
+    out.append("  -- 2 double)")
+    out.append("  arms = {")
+    for byte, cp in enumerate(CP437):
+        if cp in ARMS:
+            out.append("    [0x%02X] = { %d, %d, %d, %d }," % ((byte,) + ARMS[cp]))
+    out.append("  },")
+    out.append("}")
+    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
+
+
+def write_h(path):
+    out = ["// cp437.h: code page 437, the Unicode character of each byte (0x00 blank;",
+           "// 0x01-0x1F and 0x7F the PC's symbols), for the HDMI console",
+           "// (core/screenconsole.cpp). Made by tools/cp437.py; do not edit.",
+           "// Part of MiniDexed (GNU GPL 3 or later); the table is code page 437's",
+           "// Unicode mapping, as published by the Unicode Consortium.",
+           "",
+           "#ifndef _cp437_h",
+           "#define _cp437_h",
+           "",
+           "static const unsigned short CP437Unicode[256] =",
+           "{"]
+    for i in range(0, 256, 8):
+        out.append("\t" + " ".join("0x%04X," % c for c in CP437[i:i + 8]) + "\t// %02X" % i)
+    out += ["};", "", "#endif"]
+    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit("usage: tools/cp437.py OUT.lua OUT.h")
+    write_lua(sys.argv[1])
+    write_h(sys.argv[2])

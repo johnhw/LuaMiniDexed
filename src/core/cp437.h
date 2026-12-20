@@ -1,6 +1,6 @@
 // cp437.h: code page 437, the Unicode character of each byte (0x00 blank;
 // 0x01-0x1F and 0x7F the PC's symbols), for the HDMI console
-// (core/screenconsole.cpp). Made by tools/psf2c.py --lua; do not edit.
+// (core/screenconsole.cpp). Made by tools/cp437.py; do not edit.
 // Part of MiniDexed (GNU GPL 3 or later); the table is code page 437's
 // Unicode mapping, as published by the Unicode Consortium.
 
