@@ -478,8 +478,9 @@ panes at most). The comments at the top of `lua/panels.lua` list every option.
 
 `P.console()` (the last widget of its panel) is a Lua console on the screen: a log with
 an input line under it. F12 on a PC keyboard gives it the keys (they then play no
-notes and work no menus); F12 again, or Esc on an empty line, gives them back. A line
-runs on Enter: an expression's value is shown, an error in red, and `print` (and
+notes and work no menus); F12 again, or Esc on an empty line, gives them back (a
+relayout, a theme or a margin changed, keeps them with the console). A line runs on
+Enter: an expression's value is shown, an error in red, and `print` (and
 Lua's log lines) shows there while the console is on the screen. A loaded module is
 known by its name (`synth.tg_count()`); a line such as `function f()` waits for the
 rest (`>>`); a line starting with `:` is a console command (`:help`). The keys: left
