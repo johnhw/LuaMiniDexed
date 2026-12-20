@@ -64,9 +64,10 @@ fi
 # device and the given changes, in the names of the old ini (the porting
 # script applies them)
 # (and the debug log lines the tests read; no splash, which holds each boot
-# 1.5 s: tests/lua/splash.lua shows its own)
+# 1.5 s: tests/lua/splash.lua shows its own; no welcome on the display, which
+# would use up the first control or key: tests/lua/welcome.lua shows its own)
 sets=(--set "SoundDevice=${SD_SOUND:-null}" --set 'debug.log="debug"' --set 'display.type="hd44780"'
-	--set 'screen.splash=""')
+	--set 'screen.splash=""' --set 'display.welcome=""')
 for kv in "$@"; do sets+=(--set "$kv"); done
 python3 "$REPO/tools/ini2lua.py" config --defaults "${sets[@]}" -o "$OUT/minidexed.lua"
 

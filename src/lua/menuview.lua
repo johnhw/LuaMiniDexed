@@ -20,6 +20,9 @@
 -- of fewer than M.Detents steps has a detent mark (·) for each, where they
 -- fit. A name being typed (menukeys.lua) shows its cursor.
 --
+-- While the display shows the welcome (menu.welcome), the view shows it
+-- too: each line centred, the lines in the middle.
+--
 -- A list to choose from (M.picker: a choice opened with Enter, or a
 -- search, Ctrl+F) takes the list's place while it is open: a field with
 -- what is typed, then the names that hold it, the one chosen reversed and
@@ -49,6 +52,7 @@
 --           437): the path's, a submenu's, the scroll marks, a long
 --           choice's arrows
 
+local display = require "display"
 local fault = require "fault"
 local hooks = require "hooks"
 local menu = require "menu"
@@ -357,12 +361,30 @@ local Shown = { "has", "value", "text", "cursor", "kind", "default", "mode", "in
                 "ftext", "fpos", "ferror" }
 local o = {}                    -- (filled for each item in view)
 
+-- The welcome's rows (display.welcome_lines()), made again only when they
+-- or the size change
+local function welcome_rows(lines, width, height, st, state)
+  local w = state.welcome
+  if w and w.lines == lines and w.height == height then return w.rows end
+  local texts = {}
+  for i, line in ipairs(lines) do texts[i] = cells(line) end
+  local rows = {}
+  for r, text in ipairs(display.centred(texts, width, height)) do
+    rows[r] = new_row(width, st.fg, st.bg):add(text):done()
+  end
+  state.welcome = { lines = lines, height = height, rows = rows }
+  return rows
+end
+
 function M.rows(width, height, st, state)
   if state.style ~= st or state.width ~= width then     -- (what is kept was drawn for these)
     state.style, state.width = st, width
     state.drawn, state.paths = setmetatable({}, { __mode = "k" }), {}
     state.blank, state.picked = new_row(width, st.fg, st.bg):done(), nil
+    state.welcome = nil
   end
+  local welcome = display.welcome_lines()
+  if welcome then return welcome_rows(welcome, width, height, st, state) end
   local l = menu.list()
   local rows = {}
   local cw = max(1, width - 1)          -- (the last column: the scroll marks)

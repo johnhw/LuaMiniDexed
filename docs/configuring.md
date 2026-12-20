@@ -284,6 +284,19 @@ The size in characters follows from the display: 16x2 for an HD44780, 20x2
 (20x4 at 64 pixels high) for a 128-pixel SSD1306, 15x2 for a 240-pixel ST7789.
 `display.columns` and `display.rows` change it (a 20x4 HD44780, say).
 
+`display.welcome` is shown at power on (and after a full reset), each line centred, until
+the first knob turn, button press or PC key; that input only clears it (it does nothing
+else), and the menus show as they are by then. The HDMI screen's menu panel shows it
+too. With no display and no menu panel on the HDMI screen nobody sees it, and the first
+input acts as ever. A problem found at boot (the "N problems" message) replaces it.
+Changed while running, it applies at the next boot.
+
+```lua
+display.welcome = "MiniDexed"           -- the default
+display.welcome = "Stage left\nPiano"   -- \n starts a new line
+display.welcome = ""                    -- none: the menus straight away
+```
+
 `display.midi_activity = true` flashes a mark in the corner when MIDI comes in.
 
 A value changed from outside is shown for a moment, then the screen goes back to what

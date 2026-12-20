@@ -810,6 +810,12 @@ Pass `format = function(v) return v .. " ms" end` to change how the value is sho
 
 `menu.message("Echo", "Repeats", "4")` shows a short message, then puts the screen back.
 
+`menu.welcome("Hello\nthere")` shows a welcome, as at power on (the `display.welcome`
+setting): each line centred, held over whatever the menus write until someone turns a
+knob, presses a button or a PC key. That input only ends it (as do those that follow it
+until there has been none for `menu.WelcomeQuiet` ms); `menu.welcome("")` ends it from
+code.
+
 To rework the menus as a whole (reorder, rename, drop items, change a value's range or
 how it shows), copy `src/lua/menu/layout.lua` to `SD:/lua/menu/layout.lua` and edit it there. It
 holds only the menus' data: the layout (`build`), the ranges (`TGParameters` and the

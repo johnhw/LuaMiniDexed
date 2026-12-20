@@ -39,6 +39,16 @@
 -- Anything else written to the display (M.raw, md_lcd_write, C++) makes
 -- the next write send the whole screen.
 --
+-- A welcome (menu.lua's, the display.welcome setting) shows in place of
+-- the writes, which go on underneath: when it ends, the last write shows.
+--   display.welcome(lines)    shows lines (a list of strings), each centred
+--                             on the columns, the block on the rows; nil:
+--                             the welcome ends
+--   display.welcome_lines()   the lines shown, or nil
+--   display.centred(lines, columns, rows)   the rows of a screen columns
+--                             by rows that show lines so (strings padded
+--                             to the columns; a view of the menus uses it)
+--
 -- The MIDI activity mark (display.midi_activity, M.Activity): the last
 -- column of line 1 shows M.ActivityNote after a note and M.ActivityCC
 -- after a CC (midi.lua calls M.activity), for M.ActivityTime ms.
@@ -80,6 +90,7 @@ M.ActivityNote, M.ActivityCC = "*", "~"
 M.ActivityTime = 150            -- ms
 local mark, mark_until = " ", 0
 local last = nil                -- the last write's arguments
+local welcome = nil             -- the welcome's lines while it shows (M.welcome)
 local fit                       -- (below)
 
 function M.chunk(n)
@@ -235,6 +246,7 @@ function M.write(menu, param, value, down, up)
     trace.write("lcd", "%s|%s|%s|%s%s", escape(menu), escape(param),
           escape(value), down and "<" or " ", up and ">" or " ")
   end
+  if welcome then return end            -- (shown when it ends)
   local columns = M.get_columns()
   local line1, line2, tail = M.lines(columns, menu, param, value, down, up)
   local extra = nil
@@ -261,6 +273,35 @@ end
 function M.redraw()
   rewrite()
 end
+
+function M.centred(lines, columns, nrows)
+  local rows = {}
+  local top = math.max(math.floor((nrows - #lines) / 2), 0)
+  for r = 1, nrows do
+    local text = (lines[r - top] or ""):sub(1, columns)
+    rows[r] = fit((" "):rep(math.floor((columns - #text) / 2)) .. text, columns, true)
+  end
+  return rows
+end
+
+function M.welcome(lines)
+  welcome = lines
+  if trace.enabled("lcd") then
+    trace.write("lcd", "welcome|%s", lines and escape(table.concat(lines, "|")) or "end")
+  end
+  if not lines then
+    rewrite()
+    return
+  end
+  local columns, nrows = M.get_columns(), math.max(M.get_rows(), 2)
+  local rows = M.centred(lines, columns, nrows)
+  local extra = { unpack(rows, 3) }
+  pending = M.screen(columns, rows[1], rows[2], "", extra)
+  pending.full = M.format_rows(columns, rows[1], rows[2], "", extra)
+  M.flush()
+end
+
+function M.welcome_lines() return welcome end
 
 -- The boot screen, drawn from C++ (CUserInterface::Initialize) as soon as
 -- the display exists, before main.start()
