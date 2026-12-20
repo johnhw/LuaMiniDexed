@@ -370,6 +370,23 @@ per area, then joined (dbd664a); the tests and docs last.
 Re-frozen, for new or renamed checks: keys, themes, screencon, menukeys, menuundo. Every
 other hash, cells and pixels, is as before.
 
+## To add (asked for, 2026-12-20)
+
+1. **The synth's state on the dashboard:** a TG table (TG, MIDI channel, voice name,
+   volume, pan, notes sounding) and the performance's name (and the tempo) in the example
+   layout, from `synth.voice_name`, `performance.name`, `tempo.bpm`: a new panels widget
+   kind and a panel in hdmilayout.
+2. **The dashboard on by default:** a fresh card with the screen on shows only the log;
+   hdmilayout goes to `SD:/lua/library/`, which nothing loads. Either ship it in
+   `SD:/lua/scripts/`, or a setting (`screen.layout = "hdmilayout"`, a library layout
+   shown at boot).
+3. **Blank after a set time:** a `screen.blank_after` idle time (no key, MIDI or menu
+   input), and a runtime screen-off action; any input shows the screen again. For burn-in
+   on stage TVs and OLED panels; blanked, the screen draws nothing.
+4. **Paging the log panel:** Shift+Page Up / Shift+Page Down page the system log panel
+   (Page Up/Down alone stay program up/down), back to following the newest lines after a
+   while or on Shift+End.
+
 ## Open problems
 
 - **Flaky QEMU timing:** the Lua watchdog notes appear in the menu, fuzz and screenfault
