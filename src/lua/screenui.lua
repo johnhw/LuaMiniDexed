@@ -1,0 +1,217 @@
+-- screenui.lua: the HDMI screen blanked when no one is at it, and its system log paged.
+--
+--   screenui.configure(cfg)   applies cfg.screen.blank_after_ms (main.lua's
+--                             boot; again when the setting changes)
+--   screenui.input()          someone is at it: the idle time starts again,
+--                             and a blank screen is shown again (at the
+--                             next main-loop pass)
+--   screenui.page_log(pages)  the system log paged back pages (< 0:
+--                             forward; nil: following the newest lines
+--                             again): the rows it is back, or nil and why
+--                             (no system log on the screen)
+--   screenui.blank_after_ms   the setting, as applied (0: never)
+--   screenui.CheckMs          ms between looks at the time and at MIDI
+--                             (taken at boot: the modules setting)
+--   screenui.GraceMs          ms after an action blanks the screen in which
+--                             input does not show it again
+--   screenui.LogPanes         the system log: the first pane of these names
+--                             the layout has (the plain screen's, and
+--                             panels.lua's panel "log": hdmilayout.lua)
+--   screenui.FollowMs         ms after the last page before the log follows
+--                             the newest lines again (0: only log_follow)
+--   screenui.PagedText, PagedColour   the mark over a paged log (its
+--                             rows back for %d), on the row above it
+--
+-- Blanking (screen.blank: black, nothing drawn; for burn-in on a stage TV
+-- or an OLED panel): after screen.blank_after_ms with no input, or at
+-- once by an action. Input shows it again, and does what it always does
+-- (a note played sounds, a key or button does its action): the controls
+-- and the PC keyboard (the hook ui.input), MIDI from any device but its
+-- clock and active sensing (midi.counts, looked at every CheckMs: nothing
+-- on the notes' path), and menu events from anywhere (the hook ui.event).
+-- Input within GraceMs of an action blanking it does not show it again:
+-- that is the release of the key, or the MIDI button's, that blanked it.
+--
+-- Paging: the system log's pane is paged a page (its rows less one) at a
+-- time, and follows the newest lines again FollowMs after the last page,
+-- or at log_follow. While paged, PagedText shows on the row above the pane
+-- (a frame's top line), at its right; what was there comes back after.
+-- While the screen's Lua console has the keys (F12), Page Up and Down page
+-- its own output instead.
+--
+-- Actions (actions.lua), MiniDexed's own:
+--   screen_off, screen_on, screen   black, shown, or the one it is not
+--   log_page_up, log_page_down (1)  the system log back or forward this
+--                             many pages (an encoder: a page a detent)
+--   log_follow                the system log follows the newest lines
+-- pckeyboard.lua binds Shift+Page Up, Shift+Page Down and Shift+End to the
+-- log's.
+
+local screen = require "screen"
+local sched = require "sched"
+local config = require "config"
+local hooks = require "hooks"
+local actions = require "actions"
+local midi = require "midi"
+
+local M = {}
+
+M.CheckMs = 100
+M.GraceMs = 1000
+M.LogPanes = { "log", "log.log" }
+M.FollowMs = 30000
+M.PagedText = " paged back %d rows "
+M.PagedColour = "bright_yellow"
+
+M.blank_after_ms = 0
+
+local task                      -- the looks at the time and at MIDI
+local last_input = 0            -- us (sched.now)
+local grace_until = 0           -- us: input before then does not show it
+local waking = false            -- a pass to show it again is due
+local midi_seen = 0             -- midi.counts' messages, last looked at
+
+---------------------------------------------------------------------------
+-- Blanking
+
+local function show()
+  last_input = sched.now()
+  screen.blank(false)
+end
+
+local function blank_by_action()
+  grace_until = sched.now() + M.GraceMs * 1000
+  screen.blank(true)
+end
+
+-- (A pass later: an input's own action runs first, so the action screen
+-- shows a blank screen rather than blanking the one its input showed.)
+local function wake()
+  waking = false
+  if screen.blanked() and sched.now() >= grace_until then show() end
+end
+
+function M.input()
+  local now = sched.now()
+  last_input = now
+  if screen.blanked() and not waking and now >= grace_until then
+    waking = true
+    sched.after(0, wake).keep = true
+  end
+end
+
+local function midi_messages()
+  local n = 0
+  for _, count in pairs(midi.counts.device) do n = n + count end
+  return n
+end
+
+local function check()
+  local n = midi_messages()
+  if n ~= midi_seen then
+    midi_seen = n
+    M.input()
+  end
+  local after = M.blank_after_ms
+  if after > 0 and not screen.blanked() and sched.now() - last_input >= after * 1000 then
+    screen.blank(true)
+  end
+end
+
+function M.configure(cfg)
+  M.blank_after_ms = cfg.screen.blank_after_ms
+  last_input = sched.now()
+  if task or screen.size() == 0 then return end
+  midi_seen = midi_messages()
+  task = sched.every(M.CheckMs, check)
+  task.keep = true              -- (through a System Reset)
+end
+
+---------------------------------------------------------------------------
+-- Paging the system log
+
+local paged                     -- the mark: { pane, back, x, y, under (a picture) }
+local follow                    -- the task that follows the newest lines again
+
+local function log_pane()
+  for _, name in ipairs(M.LogPanes) do
+    local pane = screen.pane(name)
+    if pane and pane.kind == "log" then return pane end
+  end
+end
+
+-- The mark taken away: what it covered back (unless its layout has gone)
+local function unmark()
+  local m = paged
+  paged = nil
+  if m and not m.pane.gone then screen.blit(nil, m.x, m.y, m.under) end
+end
+
+-- The mark over pane, paged back rows (none at 0, or with no row above)
+local function mark(pane, back)
+  unmark()
+  if back == 0 or pane.y == 0 then return end
+  local text = screen.cells(M.PagedText:format(back)):sub(1, pane.w)
+  local x, y = pane.x + pane.w - #text, pane.y - 1
+  local chars, attrs = screen.background:read(x, y, #text)
+  local bytes = {}
+  for i, a in ipairs(attrs) do bytes[i] = string.char(a % 256, math.floor(a / 256)) end
+  paged = { pane = pane, back = back, x = x, y = y,
+            under = { colours = 256, rows = { { chars, table.concat(bytes) } } } }
+  screen.text(x, y, screen.raw(text), M.PagedColour, math.floor((attrs[1] or 0) / 256))
+end
+
+function M.page_log(pages)
+  local pane = log_pane()
+  if not pane then return nil, "screen: no system log shown (screenui.LogPanes)" end
+  if pages ~= nil and (type(pages) ~= "number" or pages % 1 ~= 0) then
+    return nil, ("screen: %s is not a whole number of pages"):format(tostring(pages))
+  end
+  local back = pane:page(pages and pages * math.max(1, pane.h - 1))
+  mark(pane, back)
+  if follow then follow:cancel() end
+  follow = nil
+  if back > 0 and M.FollowMs > 0 then
+    follow = sched.after(M.FollowMs, M.page_log)
+    follow.keep = true
+  end
+  return back
+end
+
+-- The background drawn again: the mark again; a new layout: none (its
+-- panes follow the log)
+hooks.on("screen.layout", function()
+  if not paged then return end
+  local pane, back = paged.pane, paged.back
+  paged = nil                   -- (what it covered is drawn again)
+  if pane.gone then
+    if follow then follow:cancel() end
+    follow = nil
+  else
+    mark(pane, back)
+  end
+end, { name = "screenui", owner = false, order = 100 })   -- (after the frames' handlers)
+
+---------------------------------------------------------------------------
+-- Input, and the actions
+
+-- (first: a handler that uses the input up, a welcome message's, still
+-- leaves it shown)
+hooks.on("ui.input", M.input, { name = "screenui", owner = false, order = -1000 })
+hooks.on("ui.event", M.input, { name = "screenui", owner = false, order = -1000 })
+
+local function pages(sign)
+  return function(amount, steps) M.page_log(sign * (steps or 1) * (amount or 1)) end
+end
+
+actions.register("screen_off", blank_by_action, false)
+actions.register("screen_on", show, false)
+actions.register("screen", function()
+  if screen.blanked() then show() else blank_by_action() end
+end, false)
+actions.register("log_page_up", pages(1), false)
+actions.register("log_page_down", pages(-1), false)
+actions.register("log_follow", function() M.page_log(nil) end, false)
+config.on_change("screen.blank_after_ms", M.configure)
+
+return M

@@ -62,6 +62,7 @@ local datafile = require "datafile"
 local lfs = require "lfs"
 local logging = require "logging"
 local screen = require "screen"
+local screenui = require "screenui"
 local tuning = require "tuning"
 -- (no prefix: tools/deploy.py and the tests look for "Lua main started",
 -- "Safe mode" and "restored")
@@ -167,6 +168,7 @@ M.boot = {
   -- screen.boot_splash)
   { "screen", function(cfg)
     screen.configure(cfg)
+    screenui.configure(cfg)     -- (blanked when no one is at it)
   end },
   { "restore", function(cfg)    -- lua.restore_modules (not in safe mode)
     if cfg.lua.restore_modules and not MINIDEXED_SAFE then

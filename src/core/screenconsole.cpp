@@ -50,6 +50,7 @@ static const u16 DefaultLogColours[] =
 	CScreenConsole::Grey
 };
 static const u16 NormalAttr = CScreenConsole::White;
+static const u16 BlackPixel = 0;		// (RGB565: whatever the palette's black is)
 
 #if RASPPI >= 4
 // DMA4: its own engine, fast, and the audio does not mind it (notes/hdmi.md §9.5)
@@ -159,6 +160,7 @@ CScreenConsole::CScreenConsole (void)
 	m_Freeze (FreezeNone),
 	m_nFreezeMillis (0),
 	m_nFreezeDeadline (0),
+	m_Blank (BlankNone),
 	m_nHistoryIn (0),
 	m_nHistoryFloor (0),
 	m_nPlaces (0),
@@ -627,6 +629,7 @@ void CScreenConsole::Reset (void)
 	ResetColours ();
 	m_bHold = false;
 	CancelFreeze ();
+	m_Blank = BlankNone;
 	DefaultLayout ();			// (every cell drawn again)
 }
 
@@ -703,7 +706,7 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 void CScreenConsole::Freeze (unsigned nMillis)
 {
 	CancelFreeze ();
-	if (nMillis == 0)
+	if (nMillis == 0 || m_Blank != BlankNone)
 	{
 		return;
 	}
@@ -712,6 +715,33 @@ void CScreenConsole::Freeze (unsigned nMillis)
 	m_Freeze = FreezeDrawing;
 	m_nFreezeDeadline = CTimer::GetClockTicks () + MaxFreezeDrawMicros;
 	MarkAllDirty ();
+}
+
+void CScreenConsole::Blank (bool bBlank)
+{
+	if (bBlank == (m_Blank == BlankDrawing || m_Blank == BlankOut))
+	{
+		return;
+	}
+	if (bBlank)
+	{
+		CancelFreeze ();
+		m_Blank = BlankDrawing;
+		RedrawLogPanes ();		// (until shown: the lines only into the history)
+	}
+	else
+	{
+		m_Blank = BlankWaking;
+		for (unsigned i = 1; i <= m_nPanes; i++)
+		{
+			if (m_Pane[i].Kind == KindLog)
+			{
+				RedrawPane (i);	// (cells only: no rows waiting to scroll)
+			}
+		}
+	}
+	MarkAllDirty ();
+	m_nDrawFrom = 0;
 }
 
 // A copy whose completion IRQ never came: the channel stopped, and every
@@ -1154,12 +1184,13 @@ void CScreenConsole::DrawRow (unsigned nRow, unsigned nX1, unsigned nX2)
 	CleanAndInvalidateDataCacheRange ((uintptr) (m_pPixels + nRow * CellHeight * Width),
 					  CellHeight * Width * sizeof (u16));
 	const TCell *pRow = m_Freeze == FreezeDrawing ? m_FreezeCells[nRow] : m_Cells[nRow];
+	bool bBlack = m_Blank == BlankDrawing;
 	for (unsigned x = nX1; x <= nX2; x++)
 	{
 		const TCell &Cell = pRow[x];
 		const u16 *pGlyph = ConsoleFont[Cell.Char];
-		u16 nFore = m_Palette[Cell.Attr & 0xFF];
-		u16 nBack = m_Palette[Cell.Attr >> 8];
+		u16 nFore = bBlack ? BlackPixel : m_Palette[Cell.Attr & 0xFF];
+		u16 nBack = bBlack ? BlackPixel : m_Palette[Cell.Attr >> 8];
 		u16 *p = m_pPixels + nRow * CellHeight * Width + x * CellWidth;
 		for (unsigned y = 0; y < CellHeight; y++, p += Width)
 		{
@@ -1309,8 +1340,10 @@ void CScreenConsole::Update (void)
 	m_Stats.frames++;
 	DrainLog ();
 	// a frame after a scroll draws and copies out before the next scroll;
-	// none while a freeze's cells are drawn (it would move them)
-	bool bScroll = !m_bScrolled && m_Freeze != FreezeDrawing && StartScrolls ();
+	// none while a freeze's cells are drawn (it would move them), nor
+	// while blanked (the panes are written again when shown)
+	bool bScroll =    !m_bScrolled && m_Freeze != FreezeDrawing && m_Blank == BlankNone
+		       && StartScrolls ();
 	m_bScrolled = bScroll;		// (the DMA moves the pixels: the next frame draws)
 	if (!bScroll)
 	{
@@ -1369,9 +1402,14 @@ bool CScreenConsole::StartScrolls (void)
 }
 
 // The changed cells drawn (within the budget) and sent out; a freeze's
-// cells, once all drawn, sent out and then held
+// cells, once all drawn, sent out and then held; blanking or shown again,
+// sent out once all are drawn; blanked, nothing
 void CScreenConsole::DrawFrame (void)
 {
+	if (m_Blank == BlankOut)
+	{
+		return;
+	}
 	bool bAll = DrawDirty (m_nDrawFrom, false);
 	if (!bAll)
 	{
@@ -1380,6 +1418,16 @@ void CScreenConsole::DrawFrame (void)
 	else
 	{
 		m_nDrawFrom = 0;
+	}
+
+	if (m_Blank != BlankNone)
+	{
+		if (bAll)
+		{
+			StartCopy ();
+			m_Blank = m_Blank == BlankDrawing ? BlankOut : BlankNone;
+		}
+		return;
 	}
 
 	unsigned nNow = CTimer::GetClockTicks ();
@@ -1436,6 +1484,7 @@ void CScreenConsole::Panic (void)
 		return;
 	}
 	m_bInPanic = true;
+	Blank (false);
 	Settle ();
 	u8 *pScreen = (u8 *) (uintptr) m_pFrameBuffer->GetBuffer ();
 	unsigned nPitch = m_pFrameBuffer->GetPitch ();
@@ -1488,9 +1537,10 @@ u32 CScreenConsole::Hash (void) const
 	return nHash;
 }
 
-// The cells whose pixels are not their glyph in their colours, in the
-// off-screen pixels or (bScreen) the framebuffer: 0 once the console has
-// settled (tests). Draws nothing.
+// The cells whose pixels are not their glyph in their colours (black, in
+// the framebuffer once a blank is sent out), in the off-screen pixels or
+// (bScreen) the framebuffer: 0 once the console has settled (tests).
+// Draws nothing.
 unsigned CScreenConsole::Verify (bool bScreen)
 {
 	WaitDMA ();
@@ -1503,6 +1553,7 @@ unsigned CScreenConsole::Verify (bool bScreen)
 		// still in the cache only)
 		CleanAndInvalidateDataCacheRange ((uintptr) m_pPixels, Width * Height * sizeof (u16));
 	}
+	bool bBlack = bScreen && m_Blank == BlankOut;
 	unsigned nBad = 0;
 	for (unsigned nRow = 0; nRow < Rows; nRow++)
 	{
@@ -1510,8 +1561,8 @@ unsigned CScreenConsole::Verify (bool bScreen)
 		{
 			const TCell &Cell = m_Cells[nRow][x];
 			const u16 *pGlyph = ConsoleFont[Cell.Char];
-			u16 nFore = m_Palette[Cell.Attr & 0xFF];
-			u16 nBack = m_Palette[Cell.Attr >> 8];
+			u16 nFore = bBlack ? BlackPixel : m_Palette[Cell.Attr & 0xFF];
+			u16 nBack = bBlack ? BlackPixel : m_Palette[Cell.Attr >> 8];
 			bool bBad = false;
 			for (unsigned y = 0; y < CellHeight && !bBad; y++)
 			{

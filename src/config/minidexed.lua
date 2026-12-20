@@ -199,6 +199,7 @@ screen = {
   splash_ease = 2,                   -- 0.1 to 8; the fade's ease-in: the picture's share is the time's share to this power (1: even; 2, 3: slower at first)
   splash_ms = 500,                   -- 0 to 10000; ms the splash is held after the fade
   splash_row = 8,                    -- 0 to 59; rows down from the top the splash starts
+  blank_after_ms = 0,                -- 0 to 86400000; ms with no input (the controls, a PC key, MIDI, a menu event) before the screen goes black, against burn-in on a stage TV or an OLED panel (10 minutes: 10 * 60000); input shows it again and does what it always does; 0: never
   panes = nil,                       -- the screen's panes, up to 16, each { name, kind = "log" or "text", x, y, w, h (cells, from 0; the frame's outside), fg, bg, level, source, wrap, border = "single" or "double", title, ... } (docs/configuring.md, HDMI screen); frames may share their lines; nil: one log pane, the whole screen within the margins
   dashboard = "hdmilayout",          -- the script that lays the screen out as a dashboard, by name: SD:/lua/library/NAME.lua (else SD:/lua/scripts/), loaded at boot if there is a screen (not in safe mode); changed, the old one goes and the new one comes; one not found is a problem; "": none, the screen as screen.panes has it
 }

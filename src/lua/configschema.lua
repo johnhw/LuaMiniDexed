@@ -201,6 +201,7 @@ M.schema = {
   { "screen.splash_ease",               "number", 2,            "the fade's ease-in: the picture's share is the time's share to this power (1: even; 2, 3: slower at first)", min = 0.1, max = 8 },
   { "screen.splash_ms",                 "number", 500,          "ms the splash is held after the fade", min = 0, max = 10000 },
   { "screen.splash_row",                "number", 8,            "rows down from the top the splash starts", min = 0, max = 59 },
+  { "screen.blank_after_ms",            "number", 0,            "ms with no input (the controls, a PC key, MIDI, a menu event) before the screen goes black, against burn-in on a stage TV or an OLED panel (10 minutes: 10 * 60000); input shows it again and does what it always does; 0: never", min = 0, max = 86400000 },
   { "screen.panes",                     "panes",  nil,          "the screen's panes, up to 16, each { name, kind = \"log\" or \"text\", x, y, w, h (cells, from 0; the frame's outside), fg, bg, level, source, wrap, border = \"single\" or \"double\", title, ... } (docs/configuring.md, HDMI screen); frames may share their lines; nil: one log pane, the whole screen within the margins" },
   { "screen.dashboard",                 "string", "hdmilayout", "the script that lays the screen out as a dashboard, by name: SD:/lua/library/NAME.lua (else SD:/lua/scripts/), loaded at boot if there is a screen (not in safe mode); changed, the old one goes and the new one comes; one not found is a problem; \"\": none, the screen as screen.panes has it" },
 

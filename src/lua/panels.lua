@@ -32,7 +32,7 @@
 --   panels.update(frames)   the widgets' work for this many frames at the
 --                           screen's frame rate (screen.fps), for tests (a
 --                           task runs it at that rate, by the time that
---                           really passed)
+--                           really passed; not while the screen is blank)
 --   panels.places(tree, x, y, w, h)   where each panel goes: a list of
 --                           { panel, x, y, w, h } (the frame's outside)
 --   panels.theme()          the colour theme's name (nil: none)
@@ -1475,7 +1475,7 @@ local function arm()
   local last = sched.now()
   task = sched.every(1000 / config.get("screen.fps"), function()
     local now = sched.now()
-    step(min((now - last) / 1000, MaxStepMs))
+    if not screen.blanked() then step(min((now - last) / 1000, MaxStepMs)) end  -- (black: no work)
     last = now
   end)
   task.keep = true              -- (through a System Reset: the panels stay shown)

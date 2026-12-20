@@ -956,7 +956,9 @@ handling (notes on two letter rows, the menus on the arrows) altogether, and
 `require("keycodes").F5`, `keycodes.letter "Q"`). With a modifier held the tables are
 `pckeyboard.AltActions` (Alt+↑ ↓: `press_up`, `press_down`), `ShiftActions` (the same,
 and Shift+Tab the TG before), `CtrlActions` (Ctrl+Z `undo`, Ctrl+Y `redo`) and
-`CtrlShiftActions` (Ctrl+Shift+Z `redo`); a key with Ctrl plays no note. Enter and the
+`CtrlShiftActions` (Ctrl+Shift+Z `redo`); a key with Ctrl plays no note.
+`ShiftFirstActions` come before the menus' keys (Shift+Page Up, Page Down and End page
+the screen's log, whatever the menus show). Enter and the
 keypad's Enter select; F12 runs `console`, the screen's Lua console (it does nothing
 while none is shown). `pckeyboard.Keys[code] = note` remaps the notes. A report holds
 the whole state: a key is pressed when its code first appears. With the menus on the

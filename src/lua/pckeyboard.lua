@@ -19,7 +19,10 @@
 -- and keypad +/- (volume) do what they say; Alt+↑ ↓ (or Shift+↑ ↓) are
 -- as turned with the switch held, as with the menus on the screen; F12
 -- runs "console" (the screen's Lua console registers it while one is
--- shown). While the menus
+-- shown). Shift+Page Up and Shift+Page Down page the screen's system log,
+-- Shift+End has it follow the newest lines again (M.ShiftFirstActions:
+-- these come before the menus' keys, so they page the log whatever the
+-- menus show; screenui.lua). While the menus
 -- are on the HDMI screen (panels.menu), menukeys.lua (M.menus: it puts
 -- itself there; this module needs nothing of the screen's) has each key first:
 -- the arrows move as the screen shows the menus, and a value can be typed.
@@ -82,6 +85,10 @@ M.Actions = {
 -- (shortcuts: Alt is the menus' on the screen too, menukeys.lua)
 M.AltActions = { [K.Up] = "press_up", [K.Down] = "press_down" }
 M.ShiftActions = { [K.Up] = "press_up", [K.Down] = "press_down", [K.Tab] = "tg_down" }
+-- With Shift (and no Ctrl or Alt), before the menus' keys (End there sets
+-- a value to its most): the screen's system log (screenui.lua)
+M.ShiftFirstActions = { [K.PageUp] = "log_page_up", [K.PageDown] = "log_page_down",
+                        [K.End] = "log_follow" }
 M.CtrlActions = { [letter "Z"] = "undo", [letter "Y"] = "redo" }
 M.CtrlShiftActions = { [letter "Z"] = "redo" }
 
@@ -170,6 +177,12 @@ function M.new(emit)
     stop()                      -- (a key pressed: the one held stops repeating)
     if M.focus then
       use(M.focus, code, mods)
+      return
+    end
+    local first = band(mods, K.Ctrl + K.Alt) == 0 and band(mods, K.Shift) ~= 0
+                  and M.ShiftFirstActions[code]
+    if first then
+      actions.run(first)
       return
     end
     if M.menus and use(M.menus, code, mods) then return end

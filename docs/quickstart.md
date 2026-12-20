@@ -93,7 +93,9 @@ performance's) is typed in place: ← and → move along it, Backspace and Delet
 Enter saves (a new performance). The arrows, Backspace and Delete repeat while held.
 With Ctrl held, no key plays a note: Ctrl+Z undoes the last change made through the
 menus (and shows its item), Ctrl+Y makes it again. F12 gives the keys to the screen's
-Lua console, if the layout has one, and F12 again gives them back.
+Lua console, if the layout has one, and F12 again gives them back. Shift+Page Up and
+Shift+Page Down page the screen's log back and forward, and Shift+End shows the newest
+lines again.
 
 ## 4. More sounds
 

@@ -30,6 +30,16 @@
 --                           background's, the setting's layout (for tests:
 --                           a full reset does the same in C++ and the boot)
 --   screen.size()           columns, rows (0, 0: no screen)
+--   screen.blank(on)        the screen black (on true: burn-in on a stage
+--                           TV or an OLED panel) or shown again (false).
+--                           Blank, C++ sends the black out once and then
+--                           draws nothing; the cells, the log and layouts
+--                           change as ever behind it, and all of it is
+--                           back at once when shown (a splash is not held
+--                           while blank). screenui.lua blanks it after a
+--                           time with no input (screen.blank_after_ms)
+--   screen.blanked()        true while blank: what only draws (panels'
+--                           widgets) need not
 --   screen.stats(reset)     the console's counts (md_screen_info: see
 --                           lua_support/luaapi.h), for tests and benches;
 --                           reset: from 0 again
@@ -1010,10 +1020,20 @@ function M.configure(cfg)
   apply_layout(cfg)
 end
 
+local blanked = false
+
+function M.blank(on)
+  blanked = on and true or false
+  native.md_screen_blank(blanked and 1 or 0)
+end
+
+function M.blanked() return blanked end
+
 -- As at the start: the palette's own colours, the background's, the
 -- setting's layout, rate and log colours
 function M.reset()
   native.md_screen_reset()
+  blanked = false               -- (C++ shows it again)
   forget_defined()
   M.background.fg, M.background.bg = Fg, Bg
   M.configure(config.current)

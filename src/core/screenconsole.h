@@ -22,6 +22,9 @@
 //      off-screen pixels until the budget (screen.budget_us) is spent (the
 //      rest waits for the next frame), and if anything changed, one DMA
 //      copy sends the whole frame out.
+// Blanked (Blank), the frames draw every cell black and send that out
+// once; then they only take the log's lines into the history until it is
+// shown again, when every cell is drawn again and sent out once all are.
 // A frame that comes while the DMA still runs waits for the next. The CPU
 // never copies to the framebuffer (it competes with the audio for memory:
 // notes/hdmi.md §9.5), but in a panic.
@@ -138,7 +141,14 @@ public:
 	// not drawn within MaxFreezeDrawMicros: let go) and sent it out: the
 	// cells, the log and layouts change as ever behind it, and show when
 	// it ends (a splash)
+	// (While blanked: no freeze.)
 	void Freeze (unsigned nMillis);
+	// The screen black (bBlank; burn-in on a stage TV or an OLED panel):
+	// the frames draw it black (within their budget), send that out, and
+	// then draw and send nothing; the cells, the log and layouts change as
+	// ever behind it. Shown again (!bBlank): the log panes written again
+	// from the history, every cell drawn, and sent out once all are
+	void Blank (bool bBlank);
 	// At boot only (until the kernel has run the boot's splash:
 	// SetBooting (false); false if not): the cells
 	// faded in from white over nFadeMillis (each colour white + (it -
@@ -222,6 +232,9 @@ private:
 		unsigned nBytes, nCount, nToStride, nFromStride;
 	};
 	enum TFreeze { FreezeNone, FreezeDrawing, FreezeHeld };
+	// Blank: drawing the cells black, the black sent out, drawing the
+	// cells again (sent out once all are drawn)
+	enum TBlank { BlankNone, BlankDrawing, BlankOut, BlankWaking };
 
 	static void LineHandler (TLogSeverity Severity, const char *pSource,
 				 const char *pMessage, const char *pTime, void *pParam);
@@ -297,6 +310,8 @@ private:
 	TFreeze m_Freeze;
 	unsigned m_nFreezeMillis;
 	unsigned m_nFreezeDeadline;		// clock ticks
+
+	TBlank m_Blank;				// (Blank: no scrolls, no freeze)
 
 	// the recent lines, for redrawing and paging back
 	TLine m_History[HistoryLines];
