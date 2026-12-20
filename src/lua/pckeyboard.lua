@@ -23,6 +23,12 @@
 -- it is held: after M.RepeatDelay ms, then every M.RepeatEvery ms (a
 -- keyboard sends a key once, when pressed).
 --
+-- While M.focus is set (a handler: key(code, mods), repeats(code); the
+-- screen's Lua console) it has every key pressed, before the menus, the
+-- actions and the notes; notes already sounding still end on release.
+-- M.ConsoleKey (F12) calls M.on_console_key() if it is set (the console
+-- takes the focus, or gives it back), before anything else.
+--
 -- With Ctrl held a key plays no note: it is a command (M.CtrlActions,
 -- with Shift too M.CtrlShiftActions: [code] = action), or nothing: Ctrl+Z
 -- undoes the last change made through the menus, Ctrl+Y (or Ctrl+Shift+Z)
@@ -80,6 +86,10 @@ M.RepeatDelay = 400             -- ms before a held key repeats (0: never)
 M.RepeatEvery = 50              -- ms between repeats
 M.RepeatMax = 30000             -- ms: no repeats after (a release lost)
 
+M.focus = nil                   -- a handler with every key (above)
+M.ConsoleKey = 0x45             -- F12
+M.on_console_key = nil
+
 function M.new(emit)
   local last = { 0, 0, 0, 0, 0, 0 }
   local msg = ffi.new("uint8_t[3]")
@@ -117,8 +127,8 @@ function M.new(emit)
       held = nil
     end
   end
-  local function hold(code, mods)
-    local menukeys = require "menukeys"
+  local function hold(code, mods, target)
+    local menukeys = target or require "menukeys"
     if M.RepeatDelay <= 0 or not menukeys.repeats(code) then return end
     local t0 = sched.now()
     held = { code = code }
@@ -145,7 +155,12 @@ function M.new(emit)
       if code ~= 0 and not find(last, code) then
         local mods = report[0]
         stop()                  -- (a key pressed: the one held stops repeating)
-        if require("menukeys").key(code, mods) then
+        local focus = M.focus
+        if code == M.ConsoleKey and M.on_console_key and M.on_console_key() then
+          -- (the console took the focus, or gave it back)
+        elseif focus then
+          if focus.key(code, mods) then hold(code, mods, focus) end
+        elseif require("menukeys").key(code, mods) then
           hold(code, mods)
         else
           if bit.band(mods, Ctrl) ~= 0 then

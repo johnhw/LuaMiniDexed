@@ -142,6 +142,20 @@ Steps 1 to 3 below are done (2026-12-20); 4 is under way.
      (a held note's level is 150-180 here). Test `keys` (69E2691E): the layout, the
      colours, writes only on changes, a broken source, md_tg_notes on real notes
      (pedal, transpose, two TGs).
+   - The Lua console (§12.1, as planned there): `lineedit.lua`, `screenconsole.lua`,
+     `panels.console()`, `console.eval` (shared with the serial `lua` command),
+     `pckeyboard.focus` and F12. `logging.set_level` now keeps a wrapper of print.
+     The layout's Lua output panel is the console. Test `screencon`.
+   - Themes (the user: the grey looked muted), kept apart from the layout (the
+     user): `lua/themes.lua`, applied by `panels.theme(name)` before a layout's
+     widgets are made, `panels.colour(role)`. `plain` (as before), `midnight` (navy),
+     `neon` (purple, pink, cyan), `ember` (charcoal, amber, teal: the user's choice,
+     the default); each an accent a panel, the menu's and the keys' colours. Seven
+     colours of their own (`screen.define`, the top greys' places); unloaded, the
+     layout puts the palette back (`screen.reset()`). Test `themes`.
+   - Rearranged (the user): Title over a shorter Configuration in the middle column
+     (beside Audio and OSC/MIDI, 23 rows); the Lua console across the left and middle
+     columns below; the menu on the right under Stats and Network.
    - Backups of the card before 8e: `~/build/tgperf/before-8e/` (kernel, config.txt,
      minidexed.lua). The Pi keeps the `hdmi-8e` kernel.
 5. **Wishlist** (`hdmi-menu.md` §12, the user, 2026-12-20): the on-screen Lua console

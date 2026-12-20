@@ -1,0 +1,89 @@
+-- themes.lua: colour themes for the screen's panels (panels.theme(name)),
+-- apart from what a layout shows and where. Change one here, or add one
+-- (themes.mine = { ... } in a script, before its layout is built).
+--
+-- A theme (every part optional; colours by name or number, as screen.lua's):
+--   define   colours of its own by RGB: { name = 0xRRGGBB } (screen.define:
+--            they take the palette's places from 255 down, so a theme with
+--            them gives its own colours for what would use those greys)
+--   panel    every panel's colours: fg, bg, label, border ("single",
+--            "double"), border_fg, border_bg, title_fg, on, off (lit and
+--            unlit squares), accent (every frame and title)
+--   panels   a panel's own, by its name: the same, and accent (its frame
+--            and title both)
+--   menu     the menu's (menuview.lua's Theme: bg, path, submenu, changed,
+--            highlight_fg, highlight_bg, bar, bar_bg, bar_empty, choice, on,
+--            off, field_bg, ...)
+--   keys     the keyboard's (panels.keys: white, black, down, black_down,
+--            held, black_held, release)
+--   names    colours a layout asks for by role: panels.colour(role,
+--            default) (hdmilayout.lua: title, subtitle)
+
+local M = {}
+
+M.default = "ember"
+
+-- panels.lua's and menuview.lua's own colours (grey)
+M.plain = {
+  panels = { configuration = { bg = 17 } },
+  names = { title = "bright_red", subtitle = 32 },
+}
+
+-- navy, an accent a panel
+M.midnight = {
+  define = { mn_bg = 0x101830, mn_edge = 0x0A0F1E, mn_raised = 0x17223F, mn_text = 0xE6ECFF,
+             mn_label = 0x8494BC, mn_dim = 0x2C375A, mn_white = 0xD8DEEA },
+  panel = { bg = "mn_bg", border_bg = "mn_edge", fg = "mn_text", label = "mn_label",
+            off = "mn_dim", on = 84 },
+  panels = { audio = { accent = 84 }, osc = { accent = 80 }, midi = { accent = 80 },
+             lua = { accent = 221 }, title = { accent = 75 }, menu = { accent = 75 },
+             stats = { accent = 215 }, network = { accent = 141 },
+             configuration = { accent = 141, bg = "mn_raised" }, keyboard = { accent = 84 },
+             log = { accent = 103 } },
+  menu = { bg = "mn_bg", path = "mn_label", submenu = 117, highlight_bg = 75, bar = 39,
+           bar_bg = "mn_edge", bar_empty = "mn_dim", choice = "mn_label", off = "mn_dim",
+           on = 84, field_bg = 24 },
+  keys = { white = "mn_white", black = "mn_dim", down = 84, black_down = 35, held = 75,
+           black_held = 32 },
+  names = { title = 203, subtitle = 75 },
+}
+
+-- deep purple, pink and cyan
+M.neon = {
+  define = { nn_bg = 0x1A0F2E, nn_edge = 0x0D0718, nn_raised = 0x24143F, nn_text = 0xF3E8FF,
+             nn_label = 0x9C84C9, nn_dim = 0x3A2758, nn_white = 0xE8DDF5 },
+  panel = { bg = "nn_bg", border_bg = "nn_edge", fg = "nn_text", label = "nn_label",
+            off = "nn_dim", on = 51 },
+  panels = { audio = { accent = 205 }, osc = { accent = 51 }, midi = { accent = 51 },
+             lua = { accent = 228 }, title = { accent = 205 }, menu = { accent = 51 },
+             stats = { accent = 213 }, network = { accent = 51 },
+             configuration = { accent = 213, bg = "nn_raised" }, keyboard = { accent = 205 },
+             log = { accent = 141 } },
+  menu = { bg = "nn_bg", path = "nn_label", submenu = 51, highlight_bg = 205, changed = 228,
+           bar = 205, bar_bg = "nn_edge", bar_empty = "nn_dim", choice = "nn_label",
+           off = "nn_dim", on = 51, field_bg = 54 },
+  keys = { white = "nn_white", black = "nn_dim", down = 51, black_down = 37, held = 205,
+           black_held = 162, release = { { 60, 53 }, { 100, 90 }, { 140, 134 }, { 255, 177 } } },
+  names = { title = 205, subtitle = 51 },
+}
+
+-- warm charcoal, amber and teal
+M.ember = {
+  define = { em_bg = 0x1C1714, em_edge = 0x0E0B09, em_raised = 0x2A211B, em_text = 0xF5E9DA,
+             em_label = 0xA08C76, em_dim = 0x40342A, em_white = 0xEDE3D3 },
+  panel = { bg = "em_bg", border_bg = "em_edge", fg = "em_text", label = "em_label",
+            off = "em_dim", on = 214 },
+  panels = { audio = { accent = 214 }, osc = { accent = 73 }, midi = { accent = 73 },
+             lua = { accent = 186 }, title = { accent = 208 }, menu = { accent = 214 },
+             stats = { accent = 208 }, network = { accent = 73 },
+             configuration = { accent = 179, bg = "em_raised" }, keyboard = { accent = 214 },
+             log = { accent = 137 } },
+  menu = { bg = "em_bg", path = "em_label", submenu = 222, highlight_bg = 214, bar = 208,
+           bar_bg = "em_edge", bar_empty = "em_dim", choice = "em_label", off = "em_dim",
+           on = 214, field_bg = 94 },
+  keys = { white = "em_white", black = "em_dim", down = 220, black_down = 178, held = 73,
+           black_held = 30, release = { { 60, 52 }, { 100, 88 }, { 140, 130 }, { 255, 166 } } },
+  names = { title = 208, subtitle = 73 },
+}
+
+return M

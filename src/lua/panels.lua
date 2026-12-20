@@ -72,12 +72,21 @@
 --   panels.notes({ tgs, channel })           a keys widget's source: the
 --           TGs in the list tgs (or a function giving it), or those on MIDI
 --           channel channel (or in omni), or every TG (md_tg_notes)
+--   panels.theme(name)                       a colour theme (themes.lua), by
+--           name or as a table (nil: none): its colours for the panels,
+--           the menu and the keys made after it (call it before making a
+--           layout's widgets); a panel's own by its name
+--   panels.colour(role, default)             a colour the theme names for a
+--           role (its names), else default
 --   panels.row(widget, ...)                  widgets side by side, each
 --           its own width (or an equal share)
 --   panels.menu({ inline, every, colours... })   the rows left: the menus
 --           as an outline (menuview.lua: its Theme's names for colours),
 --           redrawn as the menus change; inline: each value beside its
 --           label, not under it. The panel's last widget
+--   panels.console(o)                        a log (as panels.log's o) with
+--           an input row under it: the screen's Lua console
+--           (screenconsole.lua), focused with F12. The panel's last widget
 --   panels.log({ heading, level, source, wrap })   the rows left: a log
 --           pane (level "none" by default: only what is printed to it,
 --           panel:print(text, fg)); heading a row above it
@@ -179,6 +188,58 @@ end
 
 function M.places(tree, x, y, w, h)
   return place(tree, x, y, w, h, {}, "layout")
+end
+
+---------------------------------------------------------------------------
+-- Themes (themes.lua): applied before a layout's widgets are made (they
+-- take their colours then)
+
+local function copy(t)
+  local out = {}
+  for k, v in pairs(t) do out[k] = v end
+  return out
+end
+local Plain = {}                -- the defaults, as they were before any theme
+local current_theme             -- the theme in use: its own colours for a panel, by name
+
+-- A theme by name (themes.lua; "default": its default) or a table; nil: none
+function M.theme(t)
+  local themes = require "themes"
+  if type(t) == "string" then
+    local name = t
+    t = themes[name]
+    if type(t) == "string" then t = themes[t] end
+    if type(t) ~= "table" then fail("no theme %s", name) end
+  end
+  if t ~= nil and type(t) ~= "table" then fail("a theme is a name or a table, not %s", tostring(t)) end
+  local view = require "menuview"
+  Plain.panel = Plain.panel or copy(M.Theme)
+  Plain.keys = Plain.keys or copy(M.KeyColours)
+  Plain.menu = Plain.menu or copy(view.Theme)
+  for k in pairs(M.Theme) do M.Theme[k] = nil end
+  for k, v in pairs(Plain.panel) do M.Theme[k] = v end
+  for k in pairs(M.KeyColours) do M.KeyColours[k] = nil end
+  for k, v in pairs(Plain.keys) do M.KeyColours[k] = v end
+  for k in pairs(view.Theme) do view.Theme[k] = nil end
+  for k, v in pairs(Plain.menu) do view.Theme[k] = v end
+  current_theme = t
+  if not t then return true end
+  local names = {}
+  for name in pairs(t.define or {}) do names[#names + 1] = name end
+  table.sort(names)                             -- (the same places each time)
+  for _, name in ipairs(names) do screen.define(name, t.define[name]) end
+  for k, v in pairs(t.panel or {}) do M.Theme[k] = v end
+  for k, v in pairs(t.keys or {}) do M.KeyColours[k] = v end
+  for k, v in pairs(t.menu or {}) do view.Theme[k] = v end
+  return true
+end
+
+-- A colour the theme gives a role (its names), or default
+function M.colour(role, default)
+  local n = current_theme and current_theme.names
+  local v = n and n[role]
+  if v == nil then return default end
+  return v
 end
 
 ---------------------------------------------------------------------------
@@ -762,6 +823,14 @@ function M.log(o)
                          source = o.source, wrap = o.wrap })
 end
 
+-- The screen's Lua console (screenconsole.lua): a log with an input row
+-- under it (a pane of its own)
+function M.console(o)
+  local w = M.log(o)
+  w.input = true
+  return w
+end
+
 -- The menus as an outline (menuview.lua): the rows left. Redrawn at the
 -- next frame after the menus write the display (the menu.shown hook), and
 -- every frames (default 10) for values changed from elsewhere (MIDI)
@@ -827,7 +896,14 @@ end
 
 local function make(p, x, y, w, h, i)
   local spec = p.panel
-  local function c(name) return opt_colour(spec[name] == nil and M.Theme[name] or spec[name], "panel " .. (spec.name or i)) end
+  local own = current_theme and current_theme.panels and spec.name and current_theme.panels[spec.name] or {}
+  local function c(name)
+    local v = spec[name]
+    if v == nil then v = own[name] end
+    if v == nil and (name == "border_fg" or name == "title_fg") then v = own.accent or M.Theme.accent end
+    if v == nil then v = M.Theme[name] end
+    return opt_colour(v, "panel " .. (spec.name or i))
+  end
   local panel = setmetatable({ name = spec.name, spec = spec, x = x, y = y, w = w, h = h,
                                fg = c("fg"), bg = c("bg"), label = c("label"), on = c("on"),
                                off = c("off"), border_fg = c("border_fg"), border_bg = c("border_bg"),
@@ -867,11 +943,18 @@ local function make(p, x, y, w, h, i)
                           fg = panel.fg, bg = panel.bg }
   end
   if logw then
-    if ih - panel.top < 1 then fail("panel %s: no rows left for its log", spec.name or i) end
+    local input = logw.input and 1 or 0
+    if ih - panel.top - input < 1 then fail("panel %s: no rows left for its log", spec.name or i) end
     panes[#panes + 1] = { name = spec.name and (spec.name .. ".log"), kind = "log",
-                          x = ix + pad, y = iy + panel.top, w = max(1, iw - 2 * pad), h = ih - panel.top,
-                          fg = panel.fg, bg = panel.bg, level = logw.level, source = logw.source,
-                          wrap = logw.wrap }
+                          x = ix + pad, y = iy + panel.top, w = max(1, iw - 2 * pad),
+                          h = ih - panel.top - input, fg = panel.fg, bg = panel.bg, level = logw.level,
+                          source = logw.source, wrap = logw.wrap }
+    if logw.input then
+      panes[#panes + 1] = { name = spec.name and (spec.name .. ".input"), kind = "text",
+                            x = ix + pad, y = iy + ih - 1, w = max(1, iw - 2 * pad), h = 1,
+                            fg = panel.fg, bg = panel.bg }
+      panel.input_first = true  -- (the last pane: the input row)
+    end
   end
   return panel, panes
 end
@@ -931,9 +1014,10 @@ function M.show(tree)
         if by_name[panel.name] then fail("two panels named %s", panel.name) end
         by_name[panel.name] = panel
       end
-      for _, pane in ipairs(own) do
+      for k, pane in ipairs(own) do
         panes[#panes + 1] = pane
-        if pane.kind == "text" then panel.text_index = #panes else panel.log_index = #panes end
+        if panel.input_first and k == #own then panel.input_index = #panes
+        elseif pane.kind == "text" then panel.text_index = #panes else panel.log_index = #panes end
       end
       list[i] = panel
     end
@@ -960,6 +1044,7 @@ function M.show(tree)
                                      off = panel.off }, Surface)
     end
     if panel.log_index then panel.log_pane = screen.pane(panel.log_index) end
+    if panel.input_index then panel.input_pane = screen.pane(panel.input_index) end
     if panel.name then by_name[panel.name] = panel end
   end
   local fps = config.current and config.current.screen and config.current.screen.fps or 30
@@ -971,6 +1056,9 @@ function M.show(tree)
     for _, pl in ipairs(panel.placed) do if pl.w.kind == "menu" then views = views + 1 end end
   end
   if views > 0 then require("menuview").views = views end
+  for _, panel in ipairs(list) do         -- (the first console's: screenconsole.lua)
+    if panel.input_pane then require("screenconsole").attach(panel) break end
+  end
   frame = 0
   task = sched.every(1000 / fps, function() M.update(1) end)
   return true
@@ -986,6 +1074,8 @@ end
 
 function M.stop()
   if task then task:cancel(); task = nil end
+  local sc = package.loaded.screenconsole
+  if sc then sc.attach(nil) end
   local view = package.loaded.menuview
   if view then view.views = 0 end
 end

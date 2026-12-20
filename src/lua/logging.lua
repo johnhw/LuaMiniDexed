@@ -34,7 +34,14 @@ function M.set_level(name)
     return nil, ("%s is not off, error, warning, notice or debug"):format(tostring(name))
   end
   native.md_log_level(n)
-  _G.print = n == 0 and nop or print_
+  -- (off: print does nothing; on again: the print there was, so a script's
+  -- wrapper of it, the screen console's, stays)
+  if n == 0 then
+    if _G.print ~= nop then M.saved_print = _G.print end
+    _G.print = nop
+  elseif _G.print == nop then
+    _G.print = M.saved_print or print_
+  end
   return true
 end
 

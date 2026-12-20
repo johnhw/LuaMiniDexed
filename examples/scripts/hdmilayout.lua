@@ -1,17 +1,20 @@
 -- hdmilayout.lua: the HDMI screen laid out as panels (panels.lua), after
 -- notes/hdmi-layout/pilayout-wide.txt. A prototype, to be rearranged.
 --
---   Audio | OSC/MIDI |  title  | Stats | Network
---         |          |  menu   |---------------
---   Lua output       |         | Configuration
+--   Audio | OSC/MIDI | title         | Stats | Network
+--         |          | Configuration |----------------
+--   Lua console                      | Menu
 --   Keyboard (the 88 keys, every TG's notes: panels.keys)
 --   System log
 --
--- The Lua output panel is where the console (hdmi-menu.md §12.1) is to go.
+-- The Lua console panel is the screen's console (F12 on a PC keyboard).
 -- Each part below is a table in Layout: change sizes and weights there, or
 -- move a panel to another split. The panels' sources are the functions
 -- above it. Unloaded, the screen goes back to the setting's layout
--- (screen.panes).
+-- (screen.panes) and the palette's own colours.
+--
+-- The colours are a theme, apart from this (lua/themes.lua): Use names it,
+-- or the global HDMILAYOUT_THEME if a script sets it before this loads.
 
 local P = require "panels"
 local screen = require "screen"
@@ -24,6 +27,11 @@ local midi = require "midi"
 local fx = require "fx"
 local net = require "net"
 local osc = require "osc"
+
+-- The colour theme (themes.lua: plain, midnight, neon, ember, or one of
+-- your own), before the widgets are made: they take its colours
+local Use = rawget(_G, "HDMILAYOUT_THEME") or "ember"
+P.theme(Use)
 
 ---------------------------------------------------------------------------
 -- Sources
@@ -151,17 +159,15 @@ local Messages = { size = 30, rows = {
     widgets = { P.log { heading = "Event Ch Val  Velocity" } } },
 } }
 
--- What Lua prints (scripts, the console's lua command). Every Lua line in
--- the log has the source "lua", so print is wrapped to show it here too,
--- until the console (hdmi-menu.md §12.1) has this pane.
-local Lua = { name = "lua", title = "Lua output", align = "left",
-              widgets = { P.log { level = "none" } } }
+-- The Lua console (screenconsole.lua: F12 on a PC keyboard), and what Lua
+-- prints
+local Lua = { name = "lua", title = "Lua console", align = "left", widgets = { P.console() } }
 
 local Title = { size = 7, name = "title", border = "double", widgets = {
   P.gap(),
-  P.label("LuaMiniDexed", { fg = "bright_red", align = "centre" }),
+  P.label("LuaMiniDexed", { fg = P.colour("title", "bright_red"), align = "centre" }),
   P.gap(),
-  P.label("FM Synthesis", { fg = 32, align = "centre" }),
+  P.label("FM Synthesis", { fg = P.colour("subtitle", 32), align = "centre" }),
 } }
 
 local Menu = { name = "menu", title = "Menu", align = "left", widgets = { P.menu() } }
@@ -198,7 +204,7 @@ local Network = { size = 30, name = "network", title = "Network", align = "left"
 
 -- Configuration: settings that seldom change, read every few seconds
 local function conf(label, fn) return P.value(label, fn, { label_width = 14, every = 100 }) end
-local Configuration = { name = "configuration", title = "Configuration", align = "left", bg = 17, widgets = {
+local Configuration = { name = "configuration", title = "Configuration", align = "left", widgets = {
   P.row(conf("Engine", setting("engine.type")),
         conf("Sound device", setting("sound.device"))),
   P.row(conf("Tone gens", function() return synth.tg_count() end),
@@ -227,14 +233,13 @@ local Log = { size = 12, name = "log", title = "System log", align = "left",
 
 local Layout = { rows = {
   { cols = {
-    { size = 60, rows = {
-      { size = 23, cols = { Audio, Messages } },
+    { size = 116, rows = {
+      { size = 23, cols = { Audio, Messages, { size = 56, rows = { Title, Configuration } } } },
       Lua,
     } },
-    { size = 56, rows = { Title, Menu } },
     { rows = {
       { size = 12, cols = { Stats, Network } },
-      Configuration,
+      Menu,
     } },
   } },
   Keyboard,
@@ -244,21 +249,12 @@ local Layout = { rows = {
 assert(P.show(Layout))
 sched.every(100, function() flush("midi") flush("osc") end)
 
-local print_ = print
-_G.print = function(...)
-  print_(...)
-  local panel = P.get("lua")
-  if not panel then return end
-  local parts = {}
-  for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
-  panel:print(table.concat(parts, "\t"))
-end
 print("hdmilayout: the panels are on the screen")
 
 return {
   unload = function()
-    _G.print = print_
     P.stop()
-    if not screen.layout(config.get("screen.panes")) then screen.layout() end
+    P.theme(nil)
+    screen.reset()              -- (the palette's own colours, the setting's layout)
   end,
 }

@@ -443,9 +443,29 @@ same menu as the LCD's: whatever moves one (the encoder, the keys, MIDI, a scrip
 background, so a panel takes a pane only for widgets that change and for its log (16
 panes at most). The comments at the top of `lua/panels.lua` list every option.
 
+`P.console()` (the last widget of its panel) is a Lua console on the screen: a log with
+an input line under it. F12 on a PC keyboard gives it the keys (they then play no
+notes and work no menus); F12 again, or Esc on an empty line, gives them back. A line
+runs on Enter: an expression's value is shown, an error in red, and `print` (and
+Lua's log lines) shows there while the console is on the screen. A loaded module is
+known by its name (`synth.tg_count()`); a line such as `function f()` waits for the
+rest (`>>`); a line starting with `:` is a console command (`:help`). The keys: left
+and right, Home and End, Ctrl+left and right by word, Backspace and Delete, Ctrl+A, E,
+K, U and W as in a shell, up and down for earlier lines, Page Up and Down for the
+output.
+
 `examples/scripts/hdmilayout.lua` fills the whole screen this way: the audio, the OSC and
-MIDI messages, the menu, stats, network and configuration panels, Lua's output, a
-keyboard and the log. Copy it to `SD:/lua/scripts/` to have it at every boot, and change its `Layout` to
+MIDI messages, the menu, stats, network and configuration panels, the Lua console, a
+keyboard and the log.
+
+**Colour themes.** The colours are kept apart from the layout, in `lua/themes.lua`:
+`plain` (grey), `midnight` (navy), `neon` (purple, pink and cyan) and `ember` (charcoal,
+amber and teal, the default). `P.theme("ember")` before a layout's widgets are made gives
+them its colours: every panel's (background, text, labels, frames), a panel's own by
+its name (`accent`: its frame and title), the menu's, the keyboard's, and colours by
+role (`P.colour("title", default)`). A theme can define colours of its own by RGB. To
+change the look, edit a theme there or add one (`require("themes").mine = { ... }` in
+a script) and name it in the layout (`hdmilayout.lua`'s `Use`). Copy it to `SD:/lua/scripts/` to have it at every boot, and change its `Layout` to
 rearrange it.
 
 ### Controls

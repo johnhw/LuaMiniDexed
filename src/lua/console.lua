@@ -514,21 +514,33 @@ commands.set = { function(args, rest)
       how == "live" and "applied" or "from the next boot")
 end, "[PATH [VALUE|default]]", "show or change a setting while running (no PATH: those changed)" }
 
-commands.lua = { function(_, rest)
-  local chunk, err = loadstring("return " .. rest, "=console")
+-- Runs Lua code: an expression's values, or a statement. Interpreted (the
+-- watchdog can stop it). Returns true and its values as text (inspect,
+-- tab-separated; nil if none), or false and the error, and "incomplete"
+-- if the code only ended too soon (more lines may finish it). env: its
+-- globals (default: the real ones)
+function M.eval(text, name, env)
+  name = "=" .. (name or "console")
+  local chunk, err = loadstring("return " .. text, name)
   if not chunk then
-    chunk, err = loadstring(rest, "=console")
+    chunk, err = loadstring(text, name)
   end
-  if not chunk then return nil, err end
+  if not chunk then return false, err, err:find("<eof>", 1, true) and "incomplete" or nil end
   jit.off(chunk, true)          -- interpreted: the watchdog can stop it
+  if env then setfenv(chunk, env) end
   local results = { pcall(chunk) }
-  if not results[1] then return nil, results[2] end
-  if #results > 1 then
-    local inspect = require "inspect"
-    local out = {}
-    for i = 2, table.maxn(results) do out[#out + 1] = inspect(results[i]) end
-    log("%s", table.concat(out, "\t"))
-  end
+  if not results[1] then return false, tostring(results[2]) end
+  if #results < 2 then return true, nil end
+  local inspect = require "inspect"
+  local out = {}
+  for i = 2, table.maxn(results) do out[#out + 1] = inspect(results[i]) end
+  return true, table.concat(out, "\t")
+end
+
+commands.lua = { function(_, rest)
+  local ok, out = M.eval(rest)
+  if not ok then return nil, out end
+  if out then log("%s", out) end
 end, "CODE", "run Lua code (expressions are printed)" }
 
 commands.script = { function(args)
