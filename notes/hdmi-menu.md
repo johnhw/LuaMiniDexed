@@ -155,7 +155,7 @@ would), Esc closes. Ctrl+F is free today and plays no note.
   TG stays. A performance's undo is the exception: it puts the whole performance
   back, CCs, OSC and script changes made since included.
 - **Runs:** as in the editor, steps on one item with no more than 0.7 s between them
-  are one undo step, so a sweep of the encoder undoes at once.
+  (`menu.UndoRun`, 700 ms) are one undo step, so a sweep of the encoder undoes at once.
 - **Ctrl+Z** sets the value back, **Ctrl+Y** (and Ctrl+Shift+Z) sets it again, and both
   go to that item in the menus (`menu.go(path)`) so you see what changed, on both
   screens. A new change after an undo drops the redo list.
@@ -210,7 +210,7 @@ written unchanged draw nothing, so a status pane costs almost nothing when still
 | Widget | Looks like | Its source, today |
 |---|---|---|
 | **Label** (static) | `MIDI`, `Inputs`, a column heading | text |
-| **Dynamic label** | `CPU  65%` in green, amber, red by a colour table | fn() → value; `{ { 70, "green" }, { 85, "amber" }, { 100, "red" } }`; a rate: every N frames |
+| **Dynamic label** | `CPU  65%` in green, amber, red by a colour table | fn() → value; `{ { 70, "green" }, { 85, "amber" }, { 100, "red" } }`; a rate: every N ms |
 | **Indicator** | `USB■ UART□ KBD□`: a label and a square, filled when on | fn() → bool (or a colour) |
 | **Indicator row** | `■□□■□■□□□□□□□□□` under `123456789ABCDEF`: MIDI channels | fn(i) → bool; lit on activity, dims after a hold time |
 | **VU meter** | `L██████░░░░░░░░` with a gradient along it (dark, green, amber, red) and a peak hold | fn() → level 0..1 (dB scale), a fall rate |

@@ -4,6 +4,13 @@ Branch `hdmi`. Written 2026-12-19, after step 8b. The plan is in `hdmi.md` (stag
 the measurements in §9) and `hdmi-menu.md` (the on-screen menu and the status widgets:
 the design, the user's decisions in §5, §10 and §10a, and the steps in §11).
 
+**Now (2026-12-20):** steps 8a to 8e and the wishlist (the console, the keys strip, the
+splash) are done, then a review and bug hunt, then a second review (below, before "Open
+problems"), on the branch `hdmi-review2`. What is left: stage 7, a real monitor (waits
+for the user's HDMI cable), the open problems at the end, and "Later". The sections in
+between are the history, kept for the reasons behind things; names they give may have
+changed since (the reviews say what to).
+
 ## Done
 
 | Commit | What |
@@ -56,7 +63,7 @@ layout with moving sources). To take one: put it in the QEMU clone's `qemu/extra
 
 ## Next, in order
 
-Steps 1 to 3 below are done (2026-12-20); 4 is under way.
+Steps 1 to 5 below are done (2026-12-20); 6 is for later.
 
 1. **Frames must never overlap (the user, 2026-12-19).** In 8b, neighbouring panels
    share a frame line (`panels.lua`'s `split` gives out `length + n - 1` cells and
@@ -77,7 +84,7 @@ Steps 1 to 3 below are done (2026-12-20); 4 is under way.
    - MIDI activity per channel and per input: counters in `midi.lua`;
    - SysEx received: a flag or count.
 3. **8d, the menu on the screen:** the outline (`hdmi-menu.md` §6), its value widgets
-   (§2, reusing `panels.bar_runs`), the keys (§3), `menu.set_value`, the
+   (§2, reusing `panels.bar_runs`, since `screen.bar_runs`), the keys (§3), `menu.set_value`, the
    `menu.shown` hook, and undo (§4). **Done in four commits (2026-12-20):**
    - ddddc7f: the engine: `menu.value_at`, `editing`, `set_value`, `nudge`,
      `set_default`, the hook `menu.shown`; test menuvalue. (Since the review of
@@ -194,12 +201,11 @@ Steps 1 to 3 below are done (2026-12-20); 4 is under way.
 ## Review and bug hunt (2026-12-20)
 
 A review of the whole branch (commit "Review of the hdmi branch"), then a bug hunt on
-the branch `hdmi-bughunt` (to merge into `hdmi` once the full QEMU suite and the Pi
-pass). The hunt: five read-only hunters (keys and focus, panels and their sources, the
+the branch `hdmi-bughunt` (merged into `hdmi`). The hunt: five read-only hunters (keys and focus, panels and their sources, the
 screen natives and the separation, the C++ console, the HDMI sound), a UI fuzzer,
 and runs on the Pi.
 
-**The UI fuzzer** (`tests/fuzzui.lua`, `tests/run-fuzzui.sh [SECONDS [SEED [PER]]]`; not
+**The UI fuzzer** (`tests/fuzzui.lua`, `tests/run-fuzz.sh ui [SECONDS [SEED [PER]]]`; not
 in `run-all.sh`): random keyboard reports (held keys, modifiers, rollover, F12, typing
 at the console with nothing that sets or calls), MIDI notes, and the layout turned over
 under it (the examples, panels on and off, themes, fps, margins, splashes, hostile
@@ -219,7 +225,7 @@ after a panic. Runs on the Pi too (`lua require("tests.fuzzui").start(60, 1, 3)`
   - A menu too narrow to draw still took the keys.
 - **Panels:**
   - Each widget is drawn and updated under its own pcall; one that throws or is slow
-    (`panels.SlowMs` 20, `SlowTimes` 3) is stopped and said once. Before, any error
+    (`panels.SlowMs` 20, `fault.SlowTimes` 3) is stopped and said once. Before, any error
     cancelled the one task and froze every panel.
   - The task now outlives a System Reset (`keep`).
   - `show` runs as the layout's owner, refuses re-entry from a widget, and on an error
@@ -257,8 +263,9 @@ after a panic. Runs on the Pi too (`lua require("tests.fuzzui").start(60, 1, 3)`
   - The drift loop's integral is kept as the correction at a refill. Each dry spell
     wound it further the wrong way, so a main device about 400 ppm or more slower
     than HDMI (PWM at 176400 on a Pi 4) left HDMI dropping out for good. This was
-    verified in the hunter's 30-minute simulation; `drift-test` has the slow-device
-    cases but runs too briefly to catch it.
+    verified in the hunter's 30-minute simulation. `drift-test`'s slow-device cases
+    had the wrong sign (the main device faster, not slower), so they passed without
+    the fix; since the second review they run both ways, and without the fix 5 fail.
   - HDMI is skipped when its queue would be longer than a second (Circle asserts it:
     the boot halted at 8000 Hz with big chunks).
   - `md_audio_hdmi`'s `running` is `IsActive()`.
@@ -267,17 +274,18 @@ after a panic. Runs on the Pi too (`lua require("tests.fuzzui").start(60, 1, 3)`
 **Tested:**
 - **QEMU suite:** the full suite passed on the branch except `parse`, which is flaky
   (about 1 run in 4). Its synth lines can gain a TG release at a channel change,
-  because `GetVoiceCount` counts key downs the audio core has not yet applied, even
-  with their key up queued behind. The code is unchanged from `main`, and the extra
-  release is harmless.
-- **QEMU targeted:** the UI tests, screenfault, `run-fuzz.sh`, `run-fuzzapi.sh` and
-  `run-fuzzui.sh` (several seeds) passed.
+  because `GetVoiceCount` counted key downs the audio core had not yet applied, even
+  with their key up queued behind. Fixed in the second review: it counts the keys down
+  as the waiting events will leave them (6 runs of 6 pass).
+- **QEMU targeted:** the UI tests, screenfault and the three fuzzes (now `run-fuzz.sh`,
+  `run-fuzz.sh api`, `run-fuzz.sh ui`; several seeds) passed.
 - **The Pi, 1080p forced:**
   - Tests screen, splash, screenrobust, screencon, screenlua, panels, panelsoff, keys,
     themes, menupick, menuview and meters passed. screenrobust failed only after
     `test screen` in the same boot: the screen test put back the old blue panic
     colour, now fixed.
-  - Two 60 s UI fuzz runs: no errors, no trap; the longest pass was 91 ms; memory steady.
+  - Two 60 s UI fuzz runs: no errors, no trap; the longest pass was 97 ms (below,
+    late note-ons); memory steady.
   - With hdmilayout shown, a relayout (theme, margins) costs about 10 ms, switching a
     panel off and on about 20 ms, loading the example 16 ms, and the panels' frame
     0.7 ms.
@@ -298,11 +306,75 @@ after a panic. Runs on the Pi too (`lua require("tests.fuzzui").start(60, 1, 3)`
   when the value prints with an exponent; End on Voice Bank does nothing; a repeat
   keeps its first modifiers; place ids wrap after 65536 layouts.
 
+## Second review (2026-12-20)
+
+A second review of the branch (from c5659b8), by area: the C++ screen console; the
+HDMI sound and the other natives; the Lua screen side (screen, the console, hooks,
+config); the panels and the two layout examples; the menus and the PC keyboard; the
+tools, tests and docs. Its brief, the user's: duplication, hard-coding, awkward or
+redundant APIs, `coding.md` applied, simple readable code; the audio and MIDI never to
+fail for a UI bug, nor the rest to depend on the screen. The fixes were made on a branch
+per area, then joined (dbd664a); the tests and docs last.
+
+**Bugs found and fixed:**
+- A relayout (a theme, a margin typed at the console) dropped the console's focus, so
+  the next keys played notes. It keeps the keys now.
+- `panels.keys { source = panels.notes { ... } }` never worked (the source was given
+  Lua tables: "err" every frame). A widget placed twice was ticked at one place's
+  coordinates, its dynamics twice as fast: refused now. A bar's label went through code page 437 twice; a NaN count kept an indicator
+  lit; the panels' own hooks became a script's when the script loaded panels first.
+- After a transpose change with notes sounding, the keys widget and `md_voice.note`
+  were wrong (the key was worked back from the transpose; now it is the key Dexed
+  keeps).
+- `GetVoiceCount` counted queued key downs whose key up was queued behind them: the
+  flaky `parse`. It counts keys net of the events waiting now.
+- `drift-test`'s slow-device cases had the wrong sign and passed without the fix they
+  were added for; both signs now.
+- The menus' undo captured the whole performance inside a key's event (28 ms on average,
+  45 ms at worst on the Pi with 32 TGs). A program, bank, Randomize or All TGs' change
+  keeps each TG's own inverse now, and a performance load's checkpoint is taken by the
+  load job.
+- C++: a freeze drawn on its deadline frame was cancelled, not held; unregistering the
+  log's line handler cleared its parameter first.
+
+**Changed:**
+- **Panels:** options are data per kind (unknown options and wrong kinds refused,
+  numbers clamped); times in ms (`every`, `hold`; the menu's `refresh`); renamed
+  `column_width` (indicators) and `recolour` (picture); `panels.picture` gives nil and
+  why; themes colour panels by role (`roles`; `themes.Default`; a theme's `panels` only
+  for one layout's own); errors through `fault.call` and `fault.slow`
+  (`fault.SlowTimes`); a stopped widget leaves its script loaded.
+- **Screen:** `screen.layout()` (or nil) is the setting's layout; `screen.Aligns` and
+  `screen.indent` shared with panels; `pane:page(nil)` follows the log; `screen.list`
+  gone; `md_screen_layout(nil, 0)` valid; `md_test_screen_hash` (was `md_screen_hash`).
+  The screen's times are its own: `md_screen_info.total_us`, the console's `stats` has a
+  `screen:` line, and `md_loop_info` lost `screen_worst`, `screen_total` and
+  `screen_busy`. `core/screeninfo.h` holds the shared structs, so the console no longer
+  includes the Lua API. One DMA chain starter; the freeze is a state.
+- **Owners:** `hooks.as(owner, fn, ...)` replaces seven hand-written owner swaps; owner
+  `false` is MiniDexed's own (`hooks.on`, `actions.register`); the console's action and
+  print hook are made once, and `actions.unregister` went; `cpuguard.last`.
+- **Menus and keys:** one `value_screen` for thirteen handlers; sources carry their
+  choices; menukeys' keymaps are tables (`ListKeys`, `ListShortcuts`, `ValueKeys`,
+  `PickerSteps`, `SearchKey`); the number field and picker are `lineedit`s (`max`);
+  `pckeyboard.AltActions`, the keypad's Enter selects, `fault.call` per press;
+  `menu.UndoRun` in ms; `menuview.Pictures`, `SwitchNames`.
+- **HDMI sound:** one word for each thing (the device takes chunks, the queue has dry
+  spells); `CDriftResampler::SmoothFill` is the one fill formula, the test's too.
+- **Tools and tests:** `tests/lua/screentest.lua` (a screen test puts the screen back
+  even when it fails); one fuzz runner, `tests/run-fuzz.sh [api|ui]`, each fuzz's
+  report giving the verdict; host tests found by glob; the code page's tables written
+  by `tools/cp437.py`; `examples/pictures/make.sh`, checked by the `ansi` host test;
+  `test screen`'s frame count allows for frames a busy host made skip.
+
+Re-frozen, for new or renamed checks: keys, themes, screencon, menukeys, menuundo. Every
+other hash, cells and pixels, is as before.
+
 ## Open problems
 
-- **Flaky QEMU timing:** the screen's frame-rate check is flaky, and the Lua watchdog
-  notes appear in the menu and screenfault runs (the host is busy; these are notes,
-  not failures).
+- **Flaky QEMU timing:** the Lua watchdog notes appear in the menu, fuzz and screenfault
+  runs (the host is busy; these are notes, not failures). The screen's frame-rate check
+  now allows for frame times a busy host made it skip.
 - **Floods:** they hit the console's cell limit.
 - **Real monitor:** nothing is checked on one until stage 7.
 - **Log lines:** the file and line are not shown; this is unplanned.

@@ -14,8 +14,10 @@ headphone jack), with HDMI resampled and the DAC untouched. Setting: `sound.also
   - chunks of 384 samples (192 frames: one IEC958 block, 4 ms);
   - a target fill and a queue sized from the length of the writes
     (`CDriftResampler::TargetFrames` and `QueueFrames`): the target is a DMA chunk plus
-    a write (at least a DMA chunk's worth), the queue twice the target plus a write. At
-    the default 128-frame writes: a target of 384 frames, a queue of 1024;
+    a write (at least a DMA chunk's worth), the queue twice the target and a write
+    together. At the default 128-frame writes: a target of 384 frames, a queue of 1024.
+    HDMI is not started if its queue would be over a second (Circle asserts it: the
+    boot halted at 8000 Hz with large chunks), and the device plays alone;
   - the queue primed at the first write, with silence up to the target (`Refill`; not
     counted as running dry);
   - the channels swapped, since the driver swaps them back.
@@ -37,7 +39,9 @@ headphone jack), with HDMI resampled and the DAC untouched. Setting: `sound.also
   derivation is in the header. At 128-frame writes its target is 384 frames, so HDMI is
   about 8 ms behind the device.
 - If the queue runs dry (the main loop stalled), it is refilled to the target with
-  silence, the dry spell counted (`DrySpells`), and the learnt rate kept.
+  silence, the dry spell counted (`DrySpells`), and the learnt rate kept: the loop's
+  integral is set to the correction as it was, so a dry spell does not wind it further
+  the wrong way.
 - `md_audio_hdmi` (an `md_hdmi_info`) reports these numbers: whether HDMI runs, the
   queue size, the fill, the average fill, the correction (ppm), the times it ran dry,
   and the refused writes. The console's `stats` shows them as its "hdmi sound" line.
@@ -45,8 +49,8 @@ headphone jack), with HDMI resampled and the DAC untouched. Setting: `sound.also
 ## Checked
 
 - **Host: `tests/host/sound/drift-test.sh`.** It runs simulated clocks: the DAC's
-  128-frame chunks written up to 1.5 ms late, and the DMA taking 192 frames at
-  0, ±1, ±20, ±64 and ±150 ppm. Over 300 s, once settled, at every rate:
+  128-frame chunks written up to 1.5 ms late (and chunks of 64 to 2048 frames, at 0,
+  +64 and -150 ppm), and the DMA taking 192 frames at 0, ±1, ±20, ±64 and ±150 ppm. Over 300 s, once settled, at every rate:
   - the queue never runs dry or overflows;
   - the correction averages the rate within 1 ppm, wobbling about ±10 ppm (0.02 cent);
   - the fill stays between 250 and 540 frames;
