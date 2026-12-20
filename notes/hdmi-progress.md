@@ -16,7 +16,7 @@ the design, the user's decisions in §5, §10 and §10a, and the steps in §11).
 | bf8a119 | the sound to HDMI as well as the DAC (`sound.also_hdmi`, resampled to HDMI's clock; `hdmi-audio.md`); still to hear on a monitor |
 | ec23537 | `main` merged in (2026-12-20: the engine speed-ups, the 1536-note budget) |
 | 54aeae0 | 8c: `md_out_peak(channel, reset)`, `midi.counts` and `midi.device_count` (test meters 5DD5F2AA) |
-| (next) | panels in frames of their own, tiling exactly; `screen.box{ join = false }` (test panels 0AE0B3FD) |
+| 90737b7 | panels in frames of their own, tiling exactly; `screen.box{ join = false }` (test panels 0AE0B3FD) |
 
 Stage 7 (a real monitor) waits for the user's HDMI cable.
 
