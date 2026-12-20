@@ -56,7 +56,7 @@ layout with moving sources). To take one: put it in the QEMU clone's `qemu/extra
 
 ## Next, in order
 
-Steps 1 and 2 below are done (2026-12-20); 3 is next.
+Steps 1 to 3 below are done (2026-12-20), but 3 has some parts left (see there); 4 is next.
 
 1. **Frames must never overlap (the user, 2026-12-19).** In 8b, neighbouring panels
    share a frame line (`panels.lua`'s `split` gives out `length + n - 1` cells and
@@ -78,7 +78,24 @@ Steps 1 and 2 below are done (2026-12-20); 3 is next.
    - SysEx received: a flag or count.
 3. **8d, the menu on the screen:** the outline (`hdmi-menu.md` §6), its value widgets
    (§2, reusing `panels.bar_runs`), the keys (§3), `menu.set_value`, the
-   `menu.shown` hook, and undo (§4).
+   `menu.shown` hook, and undo (§4). **Done in four commits (2026-12-20):**
+   - ddddc7f: the engine: `menu.value_at`, `editing`, `set_value`, `nudge`,
+     `set_default`, the hook `menu.shown`; test menuvalue.
+   - bc5f42f: `menuview.lua` and `panels.menu` (the outline; inline too); `menu.list`;
+     test menuview. A view reads only the items in view and redraws an item only when
+     it changes: about 30 ms a redraw in QEMU (about 1.4 ms on the Pi, by the 22x of
+     the box joins), at most every 10 frames and after each menu write.
+   - 4b87e7d: `menukeys.lua` (the keys while a view is shown; the number field with
+     the editor's arithmetic); Ctrl never plays; test menukeys.
+   - 5df9fa2: undo and redo (Ctrl+Z, Ctrl+Y; actions `undo`, `redo`); test menuundo.
+   Not done yet (ask the user whether to do these now or later): Ctrl+F search in long
+   lists; a long choice's list opened by Enter; typing names (a performance's, a
+   voice's) with the keyboard, and undo of names; the detent marks on bars of fewer
+   than 64 steps; key repeat while an arrow is held (USB reports give no repeat).
+   The demo is `~/build/tgperf/demo-menu.lua` (a menu panel, an inline one and a log).
+   The full QEMU suite passed after part 4 (2026-12-20). A new timing note ("the Lua
+   watchdog fired") appeared once in the ui run, whose traces matched: perhaps the
+   checkpoint a performance loaded from the menus now takes; check on the Pi in 8e.
 4. **8e, the user's layout, full screen:** as a script, following
    `pilayout-wide.txt`. The Configuration panel is new; Stats is wider. Take
    screendumps, then run it on the Pi.

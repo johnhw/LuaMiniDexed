@@ -1,7 +1,7 @@
 # The menu on the HDMI screen: widget behaviour (a design, stage 8)
 
 Status: agreed in outline, 2026-12-19 (the user answered §5's questions: all as
-proposed). Nothing is built yet. The user's sample layout (a REXPaint design, 60 x 51
+proposed). Built in steps 8a-8d (§11). The user's sample layout (a REXPaint design, 60 x 51
 cells: Version, title, Stats, Menu, Lua output, Network, Audio, MIDI and OSC logs, the
 System log) is in `notes/hdmi-layout/` (txt, csv; and a screendump fitted to 16 colours). It sets the look; it is not a
 prescription. Open questions are marked **Q**.
@@ -282,7 +282,10 @@ go (it has small glitches, not to be copied). In columns and rows of the screen:
 - 8c. The sources missing: the master's L and R peaks (C++), MIDI activity by channel
   and input, SysEx received.
 - 8d. The menu outline (§6), its value widgets (§2), the keys (§3), `menu.set_value`,
-  the `menu.shown` hook, undo (§4).
+  the `menu.shown` hook, undo (§4). Done (2026-12-20): `menuview.lua`, `panels.menu`,
+  `menukeys.lua`, `menu.undo`. Not yet: search (Ctrl+F), a long choice's list, typing
+  names, detents, key repeat. The keys work the outline only while a menu view is
+  on the screen; without one the PC keyboard is as before.
 - 8e. The user's layout, full screen, as a script; screendumps; the Pi.
 - Later: `tools/rex2lua.py` (§9), for pictures and backgrounds.
 - Wishlist (§12): the on-screen Lua console, an 88-key keyboard strip, a splash screen.
