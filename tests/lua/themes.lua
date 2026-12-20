@@ -1,14 +1,16 @@
 -- Test of the panels' colour themes (panels.theme, set_theme, role,
 -- themes.lua). Run with the console command "test themes".
 --
--- A theme by name gives the panels its colours (a panel's own by its name,
--- its accent on the frame and title; a panel's spec still wins), the menu,
+-- A theme by name gives the panels its colours (a panel's by its role, or
+-- by its name over that, its accent on the frame and title; a panel's
+-- spec still wins, its accent too), the menu,
 -- the keys and the meters theirs, and colours by role, looked up as a
 -- layout is shown (widgets made before it follow it); the defaults
--- (panels.Theme and the like) are not changed. "default" is its default;
--- an unknown one, or one with a colour that is not, is refused; none puts
+-- (panels.Theme and the like) are not changed. "default" is
+-- themes.Default; an unknown one, or one with a colour that is not
+-- (anywhere in it), is refused and leaves the one before; none puts
 -- every default back and gives its colours' palette places back. Each
--- theme in themes.lua shows a layout of every panel name it colours.
+-- theme in themes.lua shows a layout of every role it colours.
 -- The hash covers each check's name and result.
 
 local N = require "native"
@@ -44,9 +46,10 @@ function M.run(log)
   config.set("screen.margin_y", 0)
   local plain_bg, plain_menu = panels.Theme.bg, view.Theme.highlight_bg
   local tree = { cols = {
-    { name = "audio", title = "Audio",
+    { name = "audio", title = "Audio", role = "audio",
       widgets = { panels.keys { rows = 1 }, panels.vu("L", function() return 0 end) } },
-    { name = "configuration", title = "Configuration", widgets = { panels.menu() } },
+    { name = "configuration", title = "Configuration", role = "settings",
+      widgets = { panels.menu() } },
     { name = "other", title = "Other", border_fg = 9 } } }     -- (made before the theme)
 
   check("by name", panels.set_theme("ember"), true)
@@ -70,7 +73,7 @@ function M.run(log)
   local keys, meter = tree.cols[1].widgets[1], tree.cols[1].widgets[2]
   local menu = tree.cols[2].widgets[1]
   check("the keys'", keys.c.down, 220)
-  check("the meters': the defaults (the theme has none)", meter.dim[1],
+  check("the meters': the defaults (the theme has none)", meter.unlit[1],
         screen.colour(panels.VuColours.dim[1]))
   check("the menu's", menu.style.highlight_bg, 214)
 
@@ -80,13 +83,26 @@ function M.run(log)
   check("the keys' made before it", keys.c.down, 51)
   panels.stop()
 
-  check("default", panels.set_theme("default") and panels.theme(), "ember")
+  check("default", panels.set_theme("default") and panels.theme(), themes.Default)
   check("an unknown one refused", panels.set_theme("nosuch"), nil)
   check("still the one before", panels.theme(), "ember")
   themes.broken = { panel = { bg = "nosuch" } }
   local got, why = panels.set_theme("broken")
   check("a colour that is not one refused",
         got == nil and tostring(why):find("panel.bg", 1, true) ~= nil, true)
+  themes.broken = { vu = { colours = {} } }
+  check("a meters' colours not a list refused", panels.set_theme("broken"), nil)
+  check("still the one before, again", panels.theme(), "ember")
+  themes.broken = { roles = { audio = { accent = 50 } }, panels = { audio = { accent = 51 } } }
+  check("a theme by name and role", panels.set_theme("broken"), true)
+  check("shown", panels.show { cols = { { name = "audio", role = "audio" },
+                                        { name = "x", role = "audio" },
+                                        { name = "y", role = "audio", accent = 52 } } }, true)
+  check("its name's over its role's", panels.get("audio").border_fg, 51)
+  check("its role's", panels.get("x").title_fg, 50)
+  check("a spec's accent", panels.get("y").border_fg, 52)
+  panels.stop()
+  check("not a theme: Default", panels.set_theme("Default"), nil)
   themes.broken = nil
   check("not a name refused", panels.set_theme(42), nil)
   check("none", panels.set_theme(nil), true)
@@ -105,14 +121,14 @@ function M.run(log)
     panels.set_theme(name)
     local tree = { cols = {} }
     local seen = {}
-    for pname in pairs(themes[name].panels or {}) do
-      if pname ~= "menu" then seen[#seen + 1] = pname end
+    for role in pairs(themes[name].roles or {}) do
+      if role ~= "menu" then seen[#seen + 1] = role end
     end
     table.sort(seen)
-    for i, pname in ipairs(seen) do
-      if i <= 12 then tree.cols[i] = { name = pname, title = pname, widgets = { panels.gap() } } end
+    for i, role in ipairs(seen) do
+      if i <= 12 then tree.cols[i] = { name = role, role = role, title = role, widgets = { panels.gap() } } end
     end
-    tree.cols[#tree.cols + 1] = { name = "menu", widgets = { panels.menu() } }
+    tree.cols[#tree.cols + 1] = { name = "menu", role = "menu", widgets = { panels.menu() } }
     local shown, err = panels.show(tree)
     check("theme " .. name .. ": a layout shown", shown, true)
     if not shown then log(tostring(err)) end

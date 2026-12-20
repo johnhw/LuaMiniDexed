@@ -9,7 +9,9 @@
 --   2. Their colours from a source the test sets: down, held, sounding
 --      after the key came up (by level), on white and black keys; back to
 --      not playing; nothing written while nothing changes; a broken source
---      shows the keys as not playing. Bad options refused.
+--      shows the keys as not playing. Bad options refused, numbers out of
+--      range clamped. A keys widget whose source is panels.notes: TG 1's
+--      key down shown.
 --   3. md_tg_notes on TG 1: a key down; held by the sustain pedal; up and
 --      sounding or not (as md_tg_voice_info has it); the key, not the note
 --      the voice's transpose makes; two TGs merged; no such TG. Leaves the
@@ -148,7 +150,8 @@ function M.run(log)
   panels.update(1)
   same(fg(kb, white_at(60), 2), 10, "mended: down")
   check(not pcall(panels.keys, { first = 50, last = 40 }), "first above last refused")
-  check(not pcall(panels.keys, { rows = 0 }), "rows 0 refused")
+  same(panels.keys({ rows = 0 }).rows, 1, "rows 0: 1")
+  same(panels.keys({ rows = 9, first = -5 }).first, 0, "first -5: 0")
   check(not pcall(panels.keys, { source = 42 }), "a source that is not a function refused")
   check(not pcall(panels.keys, { down = "nosuch" }), "a colour that is not one refused")
   local off, on
@@ -159,6 +162,19 @@ function M.run(log)
   end
   check(off == 0 and on == 0, ("the pixels match the cells (%d, %d wrong)"):format(off, on))
   h:add(T.md_screen_hash())
+
+  -- panels.notes as a source: its arrays as md_tg_notes takes them
+  ok, err = panels.show { cols = {
+    { size = 30, name = "tg1", widgets = { panels.keys { rows = 1, first = 60, last = 71,
+                                                         source = panels.notes { tgs = { 1 } } } } },
+    { name = "rest" } } }
+  check(ok, "panels.notes as a source: shown: " .. tostring(err))
+  N.md_tg_keydown(1, 60, 100)
+  wait_ms(50)
+  panels.update(1)
+  local tg1 = panels.get("tg1").text_pane
+  same(fg(tg1, 2, 0) .. "," .. fg(tg1, 4, 0), "10,238", "panels.notes as a source: TG 1's C4 down")
+  N.md_tg_keyup(1, 60)
   panels.stop()
   config.set("screen.margin_x", nil)
   config.set("screen.margin_y", nil)

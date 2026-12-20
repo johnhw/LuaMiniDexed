@@ -35,9 +35,9 @@ LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t $((SECONDS_ * 6 + 120)) "$OUT/fuzzui.cmd
 STATUS=$?
 LOG=$OUT/fuzzui.log
 grep -a "lua: fuzzui: \|lua: faults:\|watchdog\|fault: " "$LOG" | grep -v "watchdog on|off" | sed 's/^.*lua: //' | tr -d '\r'
-# (a hostile widget stopped is what should happen: the canary checks the rest)
+# (the hostile panel's errors are what should happen: the canary checks the rest)
 ERRS=$(grep -a "attempt to \|bad argument\|stack overflow\|table index is\|got no value\|expected, got" "$LOG" |
-	grep -av "widget stopped" |
+	grep -av "fault: panels hostile " |
 	sed 's/^.*lua: //' | tr -d '\r' | sort | uniq -c | sort -rn)
 [ -n "$ERRS" ] && { echo "Lua errors logged:"; echo "$ERRS" | head -40; STATUS=1; }
 grep -aq "fuzzui: thrown: 0" "$LOG" || STATUS=1

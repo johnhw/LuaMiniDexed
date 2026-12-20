@@ -10,12 +10,14 @@
 -- The Lua console panel is the screen's console (F12 on a PC keyboard).
 -- Each part below is a table in Layout: change sizes and weights there, or
 -- move a panel to another split. The panels' sources are the functions
--- above it. The sizes are for a 1080p screen; a smaller one takes them in
--- proportion. Unloaded, the screen goes back to the setting's layout
--- (screen.panes) and the palette's own colours.
+-- above it. The keyboard and the title have sizes; the rest share the
+-- screen by weight, at any size or margins. Each panel has a role, which
+-- the theme colours. Times are in ms. Unloaded, the screen goes back to the
+-- setting's layout (screen.panes) and the palette's own colours; so it
+-- does if the panels cannot be shown (the script stays loaded, its hooks
+-- doing nothing of use, until it is unloaded).
 
 local P = require "panels"
-local screen = require "screen"
 local config = require "config"
 local hooks = require "hooks"
 local sched = require "sched"
@@ -27,7 +29,7 @@ local osc = require "osc"
 local cpuguard = require "cpuguard"
 
 -- The colours: a theme of lua/themes.lua by name (plain, midnight, neon,
--- ember, or one of your own; "default" is its default)
+-- ember, or one of your own; "default" is themes.Default)
 P.set_theme("default")
 
 ---------------------------------------------------------------------------
@@ -46,7 +48,7 @@ local function hdmi_sound()
   return config.get("sound.device") == "hdmi" or config.get("sound.also_hdmi") == true
 end
 local function effect(name)
-  return function() local v = fx.get(name, "enabled") return v == true or v == 1 end
+  return function() return fx.get(name, "enabled") == 1 end
 end
 
 local keys = 0                  -- PC keyboard reports (they play without MIDI's hooks)
@@ -58,7 +60,8 @@ local function voices()
   return n
 end
 
--- A field of the CPU guard's readings (cpuguard.state())
+-- A field of the CPU guard's readings (cpuguard.state(): it reads them all,
+-- which is fine every second or so, not every frame)
 local function reading(field) return function() return cpuguard.state()[field] end end
 
 -- The audio's load: the longest chunk in the CPU guard's last second, as a
@@ -84,8 +87,9 @@ local Missed = { { 0, "bright_green" }, { 1e9, "bright_red" } }    -- (any at al
 
 ---------------------------------------------------------------------------
 -- The MIDI and OSC logs: the newest Keep messages kept in a ring as they
--- come (MIDI's bytes, made into text only when shown: nothing made per
--- message), and printed a few times a second, so a flood costs little.
+-- come (MIDI's bytes, OSC's address and first arguments, made into text
+-- only when shown: nothing made per message), and printed a few times a
+-- second, so a flood costs little.
 
 local Keep = 24
 
@@ -131,10 +135,11 @@ local function osc_value(v)
 end
 hooks.on("osc.message", function(address, args)
   if not P.enabled("osc") then return end
-  push(osc_log, ("%-16s %s %s %s"):format(address, osc_value(args[1]), osc_value(args[2]),
-                                          osc_value(args[3])), "bright_white")
+  push(osc_log, address, args[1], args[2], args[3])
 end, { order = 100 })
-local function osc_line(text, fg) return text, fg end
+local function osc_line(address, a, b, c)
+  return ("%-16s %s %s %s"):format(address, osc_value(a), osc_value(b), osc_value(c)), "bright_white"
+end
 
 -- A log's ring printed to its panel (if shown and on), oldest first
 local function flush(name, r, line)
@@ -151,15 +156,11 @@ local function flush(name, r, line)
 end
 
 ---------------------------------------------------------------------------
--- The layout. Its sizes in cells, for a 1080p screen (184 x 56 within the
--- margins); a smaller screen takes them in proportion (and some widgets
--- are then cut off)
+-- The layout. The weights are the cells each part has on a 1080p screen
+-- (184 x 56 within the margins); another takes them in proportion (and
+-- some widgets are then cut off)
 
-local _, _, Width, Height = screen.area()
-local function across(n) return math.max(3, math.floor(n * math.min(1, Width / 184))) end
-local function down(n) return math.max(3, math.floor(n * math.min(1, Height / 56))) end
-
-local Audio = { size = across(30), name = "audio", title = "Audio", widgets = {
+local Audio = { weight = 30, name = "audio", title = "Audio", role = "audio", widgets = {
   P.channels(function(ch) return midi.counts.channel[ch] end, { heading = { "MIDI", "Channels" } }),
   P.gap(),
   P.indicators({ { "USB", function() return midi.device_count("umidi") end },
@@ -174,79 +175,78 @@ local Audio = { size = across(30), name = "audio", title = "Audio", widgets = {
   P.bar("Master volume", function() return synth.master_volume() end, { min = 0, max = 127 }),
   P.gap(),
   P.indicators({ { "I2S", device("i2s") }, { "HDMI", hdmi_sound }, { "Phones", device("pwm") } },
-               { columns = 3, width = 9 }),
+               { columns = 3, column_width = 9 }),
   P.gap(),
   P.indicators({ { "Reverb", effect("reverb") }, { "Chorus", effect("chorus") },
                  { "Delay", effect("delay") }, { "EQ", effect("eq") },
                  { "Comp.", effect("compressor") }, { "Stereo", effect("stereo") } },
-               { columns = 3, width = 9 }),
+               { columns = 3, column_width = 9 }),
 } }
 
-local Messages = { size = across(30), rows = {
-  { name = "osc", title = "OSC", align = "left",
+local Messages = { weight = 30, rows = {
+  { name = "osc", title = "OSC", align = "left", role = "messages",
     widgets = { P.log { heading = "Path             Values" } } },
-  { name = "midi", title = "MIDI", align = "left",
+  { name = "midi", title = "MIDI", align = "left", role = "messages",
     widgets = { P.log { heading = "Event Ch Val  Velocity" } } },
 } }
 
 -- The Lua console (screenconsole.lua: F12 on a PC keyboard), and what Lua
 -- prints
-local Lua = { name = "lua", title = "Lua console", align = "left", widgets = { P.console() } }
+local Lua = { weight = 16, name = "lua", title = "Lua console", align = "left", role = "console",
+              widgets = { P.console() } }
 
 -- The name in the Dreadlock letters (SD:/pictures/title.lua, 49 x 3), white
 -- and grey tinted with the theme's title colours; the plain name if the
 -- picture is not on the card
-local function name()
-  local ok, w = pcall(P.picture, "SD:/pictures/title.lua", { align = "centre", colours = {
+local Title = { size = 7, name = "title", border = "double", role = "title", widgets = {
+  P.picture("SD:/pictures/title.lua", { align = "centre", recolour = {
     [15] = P.role("title", "bright_red"), [7] = P.role("title_shade", "red") } })
-  if ok then return w end
-  return P.label("LuaMiniDexed", { fg = P.role("title", "bright_red"), align = "centre" })
-end
-
-local Title = { size = down(7), name = "title", border = "double", widgets = {
-  name(),
+  or P.label("LuaMiniDexed", { fg = P.role("title", "bright_red"), align = "centre" }),
   P.gap(),
   P.label("FM Synthesis", { fg = P.role("subtitle", 32), align = "centre" }),
 } }
 
-local Menu = { name = "menu", title = "Menu", align = "left", widgets = { P.menu() } }
+local Menu = { weight = 27, name = "menu", title = "Menu", align = "left", role = "menu",
+               widgets = { P.menu() } }
 
-local function stat(label, fn, o)
-  o.label_width = 8
+-- A value in the stats' columns, read every ms
+local function stat(label, fn, every, o)
+  o = o or {}
+  o.label_width, o.every = 8, every
   return P.value(label, fn, o)
 end
-local Stats = { name = "stats", title = "Stats", align = "left", widgets = {
-  P.row(stat("TGs", function() return synth.tg_count() end, { every = 50 }),
-        stat("Poly", reading("voices"), { every = 50 })),           -- (as the CPU guard caps it)
-  P.row(stat("Voices", voices, {}),
-        stat("Lua", function() return ("%d KB"):format(collectgarbage("count")) end,
-             { every = 25 })),
-  P.row(stat("CPU", load, { format = "%d%%", colours = Load, every = 25 }),
-        stat("Clock", reading("clock"), { format = "%d MHz", every = 150 })),
-  P.row(stat("Temp", reading("temperature"), { format = "%dC", colours = Heat, every = 50 }),
-        stat("Heap", function() return ("%d MB"):format(cpuguard.state().heap / 1024) end,
-             { every = 50 })),
-  P.row(stat("Rate", function() return config.get("sound.sample_rate") / 1000 end,
-             { format = "%g kHz", every = 50 }),
+local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", role = "status",
+                widgets = {
+  P.row(stat("TGs", function() return synth.tg_count() end, 2000),
+        stat("Poly", reading("voices"), 2000)),           -- (as the CPU guard caps it)
+  P.row(stat("Voices", voices),
+        stat("Lua", function() return ("%d KB"):format(collectgarbage("count")) end, 1000)),
+  P.row(stat("CPU", load, 1000, { format = "%d%%", colours = Load }),
+        stat("Clock", reading("clock"), 5000, { format = "%d MHz" })),
+  P.row(stat("Temp", reading("temperature"), 2000, { format = "%dC", colours = Heat }),
+        stat("Heap", function() return ("%d MB"):format(cpuguard.state().heap / 1024) end, 2000)),
+  P.row(stat("Rate", function() return config.get("sound.sample_rate") / 1000 end, 2000,
+             { format = "%g kHz" }),
         stat("Chunk", function() local _, us = config.audio_chunk(config.current)
-                                 return ("%.1f ms"):format(us / 1000) end, { every = 50 })),
-  P.row(stat("Missed", reading("underruns"), { colours = Missed, every = 15 })),
+                                 return ("%.1f ms"):format(us / 1000) end, 2000)),
+  P.row(stat("Missed", reading("underruns"), 500, { colours = Missed })),
 } }
 
-local Network = { size = across(30), name = "network", title = "Network", align = "left",
-                  widgets = {
-  P.value("Type", setting("network.type"), { label_width = 6, every = 50 }),
-  P.value("Name", setting("network.hostname"), { label_width = 6, every = 50 }),
-  P.value("IP", ip, { label_width = 6, every = 25, fg = P.role("highlight", 208) }),
+local Network = { weight = 30, name = "network", title = "Network", align = "left",
+                  role = "network", widgets = {
+  P.value("Type", setting("network.type"), { label_width = 6, every = 2000 }),
+  P.value("Name", setting("network.hostname"), { label_width = 6, every = 2000 }),
+  P.value("IP", ip, { label_width = 6, every = 1000, fg = P.role("highlight", 208) }),
   P.gap(),
   P.indicators({ { "Telnet", service("network.telnet") }, { "FTP", service("network.ftp") },
                  { "OSC", function() return osc.counts.messages end },
-                 { "RTP", service("network.rtp_midi") } }, { columns = 2, width = 10 }),
+                 { "RTP", service("network.rtp_midi") } }, { columns = 2, column_width = 10 }),
 } }
 
 -- Configuration: settings that seldom change, read every few seconds
-local function conf(label, fn) return P.value(label, fn, { label_width = 14, every = 100 }) end
-local Configuration = { name = "configuration", title = "Configuration", align = "left", widgets = {
+local function conf(label, fn) return P.value(label, fn, { label_width = 14, every = 3000 }) end
+local Configuration = { name = "configuration", title = "Configuration", align = "left",
+                        role = "settings", widgets = {
   P.row(conf("Engine", setting("engine.type")),
         conf("Sound device", setting("sound.device"))),
   P.row(conf("Tone gens", function() return synth.tg_count() end),
@@ -266,21 +266,20 @@ local Configuration = { name = "configuration", title = "Configuration", align =
         conf("UDP MIDI", when("network.udp_midi", "network.udp_midi_port"))),
 } }
 
-local Keyboard = { size = down(5), name = "keyboard", title = "Keyboard", align = "left",
+local Keyboard = { size = 5, name = "keyboard", title = "Keyboard", align = "left", role = "audio",
                    widgets = { P.keys { rows = 3 } } }
 
-local Log = { size = down(12), name = "log", title = "System log", align = "left",
+local Log = { weight = 12, name = "log", title = "System log", align = "left", role = "log",
               widgets = { P.log { level = "notice" } } }
 
 local Layout = { rows = {
-  { cols = {
-    { size = across(116), rows = {
-      { size = down(23), cols = { Audio, Messages,
-                                  { rows = { Title, Configuration } } } },   -- (the rest: the sizes, scaled, may not sum)
+  { weight = 39, cols = {
+    { weight = 116, rows = {
+      { weight = 23, cols = { Audio, Messages, { weight = 56, rows = { Title, Configuration } } } },
       Lua,
     } },
-    { rows = {
-      { size = down(12), cols = { Stats, Network } },
+    { weight = 68, rows = {
+      { weight = 12, cols = { Stats, Network } },
       Menu,
     } },
   } },
@@ -289,12 +288,13 @@ local Layout = { rows = {
 } }
 
 local ok, err = P.show(Layout)
-if ok then
-  sched.every(100, function()
-    flush("midi", midi_log, midi_line)
-    flush("osc", osc_log, osc_line)
-  end)
-  print("hdmilayout: the panels are on the screen")
-else
+if not ok then
+  P.set_theme(nil)              -- (the screen's own colours)
   print("hdmilayout: " .. tostring(err))
+  return
 end
+sched.every(100, function()
+  flush("midi", midi_log, midi_line)
+  flush("osc", osc_log, osc_line)
+end)
+print("hdmilayout: the panels are on the screen")
