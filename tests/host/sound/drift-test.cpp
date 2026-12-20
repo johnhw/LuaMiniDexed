@@ -29,6 +29,7 @@ static int run (unsigned Chunk, double ppm, bool stall, unsigned jitterUs, bool 
 	double tWrite = 0, tDMA = 0, phase = 0;
 	double dmaPeriod = DMAChunk / (Rate * (1 + ppm * 1e-6));
 	unsigned dry = 0, over = 0, minFill = Queue, maxFill = 0;
+	unsigned nSettled = ~0u;		// the dry spells before settling (the start's)
 	srand (1);
 	std::vector<float> in (Chunk * 2), out (CDriftResampler::MaxOut (Chunk) * 2);
 	std::vector<float> rec; std::vector<double> steps; double adjSum = 0, wobble = 0; unsigned adjN = 0;
@@ -46,6 +47,7 @@ static int run (unsigned Chunk, double ppm, bool stall, unsigned jitterUs, bool 
 			tDMA += dmaPeriod;
 		}
 		tWrite = tw;
+		if (tWrite > Settle && nSettled == ~0u) nSettled = R.Refills ();
 		if (tWrite > Settle) { minFill = std::min (minFill, fill); maxFill = std::max (maxFill, fill); }
 		for (unsigned i = 0; i < Chunk; i++)
 		{
@@ -84,7 +86,7 @@ static int run (unsigned Chunk, double ppm, bool stall, unsigned jitterUs, bool 
 	double snr = 10 * log10 (sig / err);
 	int adj = (int) lround (adjSum / adjN * 1e6);
 	for (double st : steps) wobble = std::max (wobble, std::fabs ((st - 1) - adjSum / adjN) * 1e6);
-	bool ok = R.Refills () == (stall ? 1u : 0u) && dry == 0 && over == 0
+	bool ok = R.Refills () - nSettled == (stall ? 1u : 0u) && dry == 0 && over == 0
 		  && (!quality || (std::abs (adj + (int) ppm) <= (stall ? 8 : 3) && snr > 70 && (!smooth || wobble <= 20)));
 	printf ("%s: %4u frames, %s, writes %5u us late at most: HDMI %+6.1f ppm%s: correction %+5d ppm (+-%.0f), fill %u-%u (target %u, queue %u), dry %u, overflows %u, sine %.1f dB\n",
 		ok ? "ok  " : "FAIL", Chunk, smooth ? "smooth fill" : "queue only ", jitterUs, ppm, stall ? " (a 50 ms stall)" : "", adj, wobble, minFill, maxFill, Target, Queue, dry, over, snr);
@@ -119,12 +121,13 @@ int main (void)
 		failed += run (chunk, 64.0, true, 1500, true);
 		failed += run (chunk, -150.0, true, chunkUs, true, false);
 	}
-	// a main device far slower than HDMI (PWM at 176400 Hz on a Pi 4: -540
-	// ppm): after a dry spell the loop must not wind further the wrong way
+	// a main device far slower than HDMI (PWM at 176400 Hz on a Pi 4: HDMI
+	// +540 ppm), and far faster: after a dry spell the loop must not wind
+	// further the wrong way
 	for (unsigned chunk : { 128u, 1024u })
 	{
 		unsigned chunkUs = (unsigned) (chunk * 1e6 / Rate);
-		for (double ppm : { -400.0, -540.0, -768.0 })
+		for (double ppm : { 400.0, 540.0, 768.0, -400.0, -540.0, -768.0 })
 		{
 			failed += run (chunk, ppm, false, 1500, true);
 			failed += run (chunk, ppm, true, chunkUs, true, false);
