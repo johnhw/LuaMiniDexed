@@ -85,7 +85,8 @@ With the menus on an HDMI screen (a layout with `panels.menu`, see
 → or Enter opens, ← or Esc goes back. While a value is edited, the arrows step it
 (Shift: by 1, Ctrl: by 10), Home and End go to its ends, Backspace sets its default, Esc
 goes back, and Enter opens a field to type a number (`64`, `+5`, `*2`, `2.5k`), or flips
-a switch. With Ctrl held, no key plays a note.
+a switch. With Ctrl held, no key plays a note: Ctrl+Z undoes the last change made
+through the menus (and shows its item), Ctrl+Y makes it again.
 
 ## 4. More sounds
 

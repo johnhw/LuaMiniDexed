@@ -865,8 +865,16 @@ sets them through the menus, so the display, the encoder and the view stay in st
 | `menu.nudge(n, fine)` | `n` steps up (down if `n < 0`), as `n` turns; `fine`: by 1 where a step is larger (Volume's 8) |
 | `menu.set_default()` | the value shown back to its default, if it has one (TG settings, effects, `value_item`'s `default`) |
 | `menu.shown_text()` | the three lines last written (line 1, line 2, the value) |
+| `menu.undo()`, `menu.redo()` | the last change made through the menus back, or again, its item shown; false if none (the actions `undo` and `redo` do the same) |
+| `menu.undo_count()` | the steps that can be undone, and redone |
 
 The hook `menu.shown (line1, line2, value)` runs after each write of the display.
+
+Undo keeps the last 200 changes made through the menus, whatever made them (the encoder,
+the keys, `menu.set_value`). Steps on one item less than 0.7 s apart are one (a sweep of
+the encoder), and a program, a bank, Randomize or a performance loaded from the menus
+is one step (a checkpoint, `lua/checkpoint.lua`). CCs, OSC and scripts are not
+recorded, and a performance loaded otherwise (by MIDI, from the console) clears it all.
 
 ### More display rows
 

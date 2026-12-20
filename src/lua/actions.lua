@@ -34,6 +34,8 @@
 --   reset, safe_reset            a full reset (in safe mode)
 --   checkpoint_save (1)          the configuration into checkpoint slot N
 --   checkpoint_restore (1)       and back (checkpoint.lua)
+--   undo, redo                   the last change made through the menus,
+--                                back or again (menu.undo, menu.redo)
 --   reboot                       restart the Pi
 --   learn                        MIDI learn: the next control moved moves
 --                                the parameter last shown (learn.lua)
@@ -263,6 +265,8 @@ builtin = {
     learn.set_mode(not learn.mode())
     require("menu").message("MIDI", "Learn Mode", learn.mode() and "On" or "Off")
   end,
+  undo = function() require("menu").undo() end,
+  redo = function() require("menu").redo() end,
   save_log = function()         -- (a sector a main-loop pass: a card write can be slow)
     performance.write_file(logging.File, logging.recent(), function(ok)
       require("menu").message("Log", ok and "Saved" or "Not saved", logging.File:match("[^/]*$"))

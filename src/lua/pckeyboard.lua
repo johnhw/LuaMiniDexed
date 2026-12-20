@@ -20,8 +20,10 @@
 -- (panels.menu), menukeys.lua has each key first: the arrows move as the
 -- screen shows the menus, and a value can be typed.
 --
--- With Ctrl held a key plays no note: it is a command (M.CtrlActions:
--- [code] = action), or nothing.
+-- With Ctrl held a key plays no note: it is a command (M.CtrlActions,
+-- with Shift too M.CtrlShiftActions: [code] = action), or nothing: Ctrl+Z
+-- undoes the last change made through the menus, Ctrl+Y (or Ctrl+Shift+Z)
+-- makes it again.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -67,7 +69,8 @@ M.Actions = {
 M.ShiftActions = { [0x52] = "press_up", [0x51] = "press_down", [0x2B] = "tg_down" }
 local Shift = 0x22              -- the modifier bits of both shift keys
 local Ctrl = 0x11
-M.CtrlActions = {}
+M.CtrlActions = { [letter "Z"] = "undo", [letter "Y"] = "redo" }
+M.CtrlShiftActions = { [letter "Z"] = "redo" }
 
 function M.new(emit)
   local last = { 0, 0, 0, 0, 0, 0 }
@@ -114,7 +117,8 @@ function M.new(emit)
         local mods = report[0]
         if not require("menukeys").key(code, mods) then
           if bit.band(mods, Ctrl) ~= 0 then
-            local action = M.CtrlActions[code]
+            local action = bit.band(mods, Shift) ~= 0 and M.CtrlShiftActions[code]
+                           or M.CtrlActions[code]
             if action then actions.run(action) end
           else
             local action = bit.band(mods, Shift) ~= 0

@@ -217,6 +217,90 @@ local function parent_name()
   return at(s.stack[d].parent, s.stack[d].item).name
 end
 
+---------------------------------------------------------------------------
+-- Undo and redo (notes/hdmi-menu.md §4): the changes made through the
+-- menus, whichever control made them. A step is { path (the item's screen,
+-- menu.path()), t (us), before, after, apply = fn(state) }: a value's own
+-- setter and the numbers before and after, or for a change of a whole
+-- voice or performance (a program, a bank, Randomize, a performance
+-- loaded) checkpoint.take()s (the state after taken when it is undone:
+-- capture). Steps on one item less than M.UndoRun apart are one. A
+-- performance loaded otherwise (MIDI, the console) clears the history;
+-- CCs, OSC and scripts are not recorded.
+
+M.UndoSteps = 200
+M.UndoRun = 700000              -- us
+local undo, redo = {}, {}
+local menu_load_until = 0       -- (a performance the menus load: not from elsewhere)
+local checkpoint                -- (required when used)
+
+local function own_load()
+  menu_load_until = sched.now() + 3000000
+end
+
+-- Notes a change about to be made to the item shown: p its range (p.undo
+-- "checkpoint", or steps_only: a whole state), before its number now, set
+-- its setter. Returns the step to note the value after in (a number's), or
+-- nil.
+local function note_change(p, before, set)
+  local path, now = M.path(), sched.now()
+  for k in pairs(redo) do redo[k] = nil end
+  local top = undo[#undo]
+  if top and top.path == path and now - top.t < M.UndoRun then
+    top.t = now
+    return top.capture == nil and top or nil
+  end
+  local step
+  if p == "checkpoint" or p.steps_only or p.undo == "checkpoint" then
+    checkpoint = checkpoint or require "checkpoint"
+    step = { path = path, t = now, before = checkpoint.take(), capture = checkpoint.take,
+             apply = function(cp) own_load(); checkpoint.restore(cp) end }
+  else
+    step = { path = path, t = now, before = before, after = before, apply = set, new = true }
+  end
+  undo[#undo + 1] = step
+  if #undo > M.UndoSteps then table.remove(undo, 1) end
+  return step.capture == nil and step or nil
+end
+
+-- After a number's change: its value after (a step that changed nothing
+-- is dropped)
+local function noted(step, after)
+  if not step then return end
+  step.after = after
+  if step.new and after == step.before and undo[#undo] == step then undo[#undo] = nil end
+  step.new = nil
+end
+
+local function move(from, to)
+  local step = table.remove(from)
+  if not step then return false end
+  if step.capture then          -- (the state it replaces: what the move back applies)
+    local now = step.capture()
+    step.apply(step.before)
+    step.before = now
+  else
+    step.apply(step.before)
+    step.before, step.after = step.after, step.before
+  end
+  step.t = 0                    -- (no step joins it)
+  to[#to + 1] = step
+  M.go(step.path)               -- (to see what changed)
+  return true
+end
+
+-- Undoes the last change made through the menus (and shows its item);
+-- false if there is none
+function M.undo() return move(undo, redo) end
+-- Makes it again; false if there is none
+function M.redo() return move(redo, undo) end
+-- The steps that can be undone, and redone
+function M.undo_count() return #undo, #redo end
+function M.undo_clear()
+  for k in pairs(undo) do undo[k] = nil end
+  for k in pairs(redo) do redo[k] = nil end
+end
+
 -- What every item that edits a value does with an event: steps the value
 -- (p: { min, max, step }) on down and up and writes it with set(value),
 -- and passes the shortcut events to shortcut(event). Returns the value to
@@ -225,8 +309,10 @@ end
 local function edit(event, p, value, set, shortcut)
   s.editing = { item = at(s.parent, s.item), p = p, set = set }
   if event == StepDown or event == StepUp then
+    local u = note_change(p, value, set)
     value = step(value, p, event)
     set(value)
+    noted(u, value)
     return value
   elseif event == Update or event == UpdateParameter then
     return value
@@ -374,7 +460,7 @@ end
 
 function H.voice_bank(event)
   local tg = this_tg()
-  local p = { min = 1, max = MaxVoiceBank, next = S.bank_next }
+  local p = { min = 1, max = MaxVoiceBank, next = S.bank_next, undo = "checkpoint" }
   local value = edit(event, p, S.get(tg, "bank"), function(v)
     tg_set(tg, "bank", v)
     midi.send_program(tg)
@@ -657,7 +743,18 @@ local function change_perf_bank(bank, list_only)
   s.selected_perf = 1           -- (what the bank change loads; not the old bank's place)
   perfs.choose_bank(bank)
   flush()
-  if not list_only then perfs.first() end
+  if not list_only then
+    note_change("checkpoint")
+    own_load()
+    perfs.first()
+  end
+end
+
+-- A performance loaded from the menus: one step to undo
+local function load_perf(id)
+  note_change("checkpoint")
+  own_load()
+  perfs.select(id)
 end
 
 -- The performance menu (H.performance) in three parts: browsing (and
@@ -672,7 +769,7 @@ local function perf_browse(event, value)
     value = next_valid(value, value, perfs.last(), event == StepUp, perf_valid)
     s.selected_perf = value
     if not to_load and s.parameter == "load" then
-      perfs.select(value)
+      load_perf(value)
     end
   elseif is_shortcut(event) then
     local bank = perf_bank()
@@ -680,7 +777,7 @@ local function perf_browse(event, value)
               event == PressAndStepUp, bank_valid), to_load)
   elseif event == Select then
     if s.parameter == "load" then
-      if to_load then perfs.select(value) end
+      if to_load then load_perf(value) end
     elseif s.parameter == "delete" and perf_valid(value) then
       s.delete_mode = true
       s.confirm_delete = false
@@ -1067,6 +1164,7 @@ function H.randomize(event)
   if event == Update or event == UpdateParameter then
     s.confirm = false
   elseif event == Select then
+    note_change("checkpoint")
     if all then
       for t = 1, s.tgs do randomize_voice(t) end
     else
@@ -1258,10 +1356,11 @@ local function pgm_up_down(event)
     local value = perfs.current()
     value = next_valid(value, value, perfs.last(), event == PgmUp, perf_valid)
     s.selected_perf = value
-    perfs.select(value)
+    load_perf(value)
   else
     local tg = current_tg()
     if tg <= s.tgs then
+      note_change("checkpoint")
       step_program_skip(tg, event == PgmUp)
       midi.send_program(tg)
     end
@@ -1276,6 +1375,7 @@ local function bank_up_down(event)
   else
     local tg = current_tg()
     if tg <= s.tgs then
+      note_change("checkpoint")
       local bank = S.get(tg, "bank")
       tg_set(tg, "bank", S.bank_next(bank, event == BankUp))
       midi.send_program(tg)
@@ -1587,7 +1687,9 @@ function M.set_value(v)
   end
   local p = e.p
   v = math.max(p.min, math.min(p.max, v))
+  local u = note_change(p, e.value and e.value.value, s.editing.set)
   s.editing.set(v)
+  noted(u, v)
   handle(UpdateParameter)
   flush()
   return true
@@ -1671,6 +1773,12 @@ function M.start(cfg)
   M.reset(cfg)
   ui.set_menus(M)
   handle(Update)
+  -- a performance loaded otherwise than by the menus (MIDI, the console):
+  -- what could be undone is gone
+  hooks.on("performance.applied", function()
+    if sched.now() > menu_load_until then M.undo_clear() end
+    menu_load_until = 0
+  end, { name = "menu.undo" })
   -- A script added or removed a menu.build hook: build the menus again
   -- (back at the main menu)
   hooks.watch("menu.build", function()
