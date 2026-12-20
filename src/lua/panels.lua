@@ -68,7 +68,7 @@
 --   panels.log({ heading, level, source, wrap })   the rows left: a log
 --           pane (level "none" by default: only what is printed to it,
 --           panel:print(text, fg)); heading a row above it
---   panels.bar_runs(width, fraction, text, fg, bg, from, empty_fg)   a
+--   panels.bar_runs(width, fraction, text, fg, bg, from, empty_fg, ticks)   a
 --           bar's cells as runs for pane:put, full from from (default 0)
 --           to fraction, the text over its middle (the menu's bars)
 --
@@ -96,6 +96,7 @@ M.Theme = {
 }
 M.Square = "\254"               -- ■
 local Full, Half, RightHalf, Empty = "\219", "\221", "\222", "\176"     -- █ ▌ ▐ ░
+local Tick = "\250"            -- · (a bar's detent: bar_runs's ticks)
 
 local function fail(fmt, ...)
   error("panels: " .. fmt:format(...), 0)
@@ -498,13 +499,22 @@ end
 -- A bar's runs: width cells, full (in halves) from from (default 0: the
 -- left end; a signed value's bar grows from its 0 mark) to fraction, text
 -- over its middle (in the bar's colours swapped where it is full); its
--- empty cells in empty_fg (default fg)
+-- empty cells in empty_fg (default fg). ticks: the number of values the
+-- bar has (a few steps): an empty cell where one of them ends the fill is
+-- a detent mark, where they are at least 2 cells apart
 local function clamp01(x)
   if type(x) ~= "number" or x ~= x then return 0 end
   return max(0, min(1, x))
 end
-function M.bar_runs(width, fraction, text, fg, bg, from, empty_fg)
+function M.bar_runs(width, fraction, text, fg, bg, from, empty_fg, ticks)
   local a, b = clamp01(from or 0), clamp01(fraction)
+  local tick
+  if ticks and ticks > 2 and width / (ticks - 1) >= 2 then
+    tick = {}
+    for k = 1, ticks - 2 do
+      tick[math.ceil(k / (ticks - 1) * width) - 1] = true
+    end
+  end
   if a > b then a, b = b, a end
   local h0, h1 = floor(a * width * 2 + 0.5), floor(b * width * 2 + 0.5)
   text = screen.cells(text or "")
@@ -530,6 +540,7 @@ function M.bar_runs(width, fraction, text, fg, bg, from, empty_fg)
     elseif full then emit(Full, fg, bg)
     elseif left then emit(Half, fg, bg)
     elseif right then emit(RightHalf, fg, bg)
+    elseif tick and tick[i] then emit(Tick, empty_fg or fg, bg)
     else emit(Empty, empty_fg or fg, bg) end
   end
   if #cur > 0 then runs[#runs + 1] = screen.raw(table.concat(cur)); runs[#runs + 1] = { attr % 256, floor(attr / 256) } end

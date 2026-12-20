@@ -56,7 +56,7 @@ layout with moving sources). To take one: put it in the QEMU clone's `qemu/extra
 
 ## Next, in order
 
-Steps 1 to 3 below are done (2026-12-20), but 3 has some parts left (see there); 4 is next.
+Steps 1 to 3 below are done (2026-12-20); 4 is next.
 
 1. **Frames must never overlap (the user, 2026-12-19).** In 8b, neighbouring panels
    share a frame line (`panels.lua`'s `split` gives out `length + n - 1` cells and
@@ -88,10 +88,16 @@ Steps 1 to 3 below are done (2026-12-20), but 3 has some parts left (see there);
    - 4b87e7d: `menukeys.lua` (the keys while a view is shown; the number field with
      the editor's arithmetic); Ctrl never plays; test menukeys.
    - 5df9fa2: undo and redo (Ctrl+Z, Ctrl+Y; actions `undo`, `redo`); test menuundo.
-   Not done yet (ask the user whether to do these now or later): Ctrl+F search in long
-   lists; a long choice's list opened by Enter; typing names (a performance's, a
-   voice's) with the keyboard, and undo of names; the detent marks on bars of fewer
-   than 64 steps; key repeat while an arrow is held (USB reports give no repeat).
+   - part 5 (the user: before 8e): Ctrl+F search and a long choice's list (one
+     picker, `menuview.picker`, fed by `menu.choices()`: a list's items, a value's
+     named steps, a bank's voices, the banks, the performances, the performance
+     banks); names typed (`menu.text`, `menu.set_text`; voice names undone as a
+     step); detent ticks (`bar_runs`'s ticks); key repeat (in `pckeyboard.lua`,
+     `RepeatDelay` 400 ms, `RepeatEvery` 50 ms); Device and Response now value records
+     (named choices). Test menupick; menuview re-frozen (ticks, Device's choices).
+     Found on the way: any menu redraw (Update) while a voice name was edited put
+     its cursor back to 0 (the encoder's too); an Update now keeps it while the name
+     is unchanged.
    The demo is `~/build/tgperf/demo-menu.lua` (a menu panel, an inline one and a log).
    The full QEMU suite passed after part 4 (2026-12-20). A new timing note ("the Lua
    watchdog fired") appeared once in the ui run, whose traces matched: perhaps the

@@ -18,7 +18,10 @@
 -- Esc, Backspace, Home, Page Up/Down (program), Tab (TG) and keypad +/-
 -- (volume) do what they say. While the menus are on the HDMI screen
 -- (panels.menu), menukeys.lua has each key first: the arrows move as the
--- screen shows the menus, and a value can be typed.
+-- screen shows the menus, and a value can be typed. A key it uses that
+-- repeats (the arrows, Backspace, Delete, Page Up/Down) is sent again while
+-- it is held: after M.RepeatDelay ms, then every M.RepeatEvery ms (a
+-- keyboard sends a key once, when pressed).
 --
 -- With Ctrl held a key plays no note: it is a command (M.CtrlActions,
 -- with Shift too M.CtrlShiftActions: [code] = action), or nothing: Ctrl+Z
@@ -28,6 +31,7 @@
 local ffi = require "ffi"
 local bit = require "bit"
 local actions = require "actions"
+local sched = require "sched"
 -- Actions is required where used: it requires this module.
 
 local M = {}
@@ -72,6 +76,10 @@ local Ctrl = 0x11
 M.CtrlActions = { [letter "Z"] = "undo", [letter "Y"] = "redo" }
 M.CtrlShiftActions = { [letter "Z"] = "redo" }
 
+M.RepeatDelay = 400             -- ms before a held key repeats (0: never)
+M.RepeatEvery = 50              -- ms between repeats
+M.RepeatMax = 30000             -- ms: no repeats after (a release lost)
+
 function M.new(emit)
   local last = { 0, 0, 0, 0, 0, 0 }
   local msg = ffi.new("uint8_t[3]")
@@ -101,6 +109,26 @@ function M.new(emit)
     emit(msg, 3)
   end
 
+  -- The menu key held (and repeating): { code, task }
+  local held
+  local function stop()
+    if held then
+      sched.cancel(held.task)
+      held = nil
+    end
+  end
+  local function hold(code, mods)
+    local menukeys = require "menukeys"
+    if M.RepeatDelay <= 0 or not menukeys.repeats(code) then return end
+    local t0 = sched.now()
+    held = { code = code }
+    held.task = sched.every(M.RepeatEvery, function()
+      local ms = (sched.now() - t0) / 1000
+      if ms > M.RepeatMax then held = nil return false end
+      if ms >= M.RepeatDelay and not menukeys.key(code, mods) then held = nil return false end
+    end)
+  end
+
   return function(report, n)
     if n < 7 then return end
     local keys = {}
@@ -108,6 +136,7 @@ function M.new(emit)
     for i = 1, 6 do             -- released keys
       local code = last[i]
       if code ~= 0 and not find(keys, code) then
+        if held and held.code == code then stop() end
         note(0x80, code, 0)
       end
     end
@@ -115,7 +144,10 @@ function M.new(emit)
       local code = keys[i]
       if code ~= 0 and not find(last, code) then
         local mods = report[0]
-        if not require("menukeys").key(code, mods) then
+        stop()                  -- (a key pressed: the one held stops repeating)
+        if require("menukeys").key(code, mods) then
+          hold(code, mods)
+        else
           if bit.band(mods, Ctrl) ~= 0 then
             local action = bit.band(mods, Shift) ~= 0 and M.CtrlShiftActions[code]
                            or M.CtrlActions[code]

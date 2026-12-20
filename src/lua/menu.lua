@@ -988,6 +988,7 @@ do
     start_timer = start_timer, voice_name = voice_name,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
+    note_change = note_change, noted = noted, menu = M,
   }
   for _, name in ipairs { "menu.text", "menu.notes", "menu.unison" } do
     require(name).install(H, E)
@@ -1017,25 +1018,28 @@ end
 
 -- The MIDI inputs the TG plays from (midi.tg_device): Any, or one device;
 -- a list set otherwise (a file, a script) shows as it is until stepped off
-function H.device(event)
-  local tg = this_tg()
+local function device_names()
   local names = { "" }
   for _, name in ipairs(events.devices()) do
     if name ~= "ui" then names[#names + 1] = name end
   end
-  list_edit(event, "TG" .. tg, names, function() return midi.tg_device_text(tg) end,
-      function(name) midi.tg_device(tg, name) end,
-      function(i, text) return text == "" and "Any" or text end)
+  return names
+end
+local function device_label(i, text) return text == "" and "Any" or text end
+function H.device(event)
+  local tg = this_tg()
+  list_edit(event, "TG" .. tg, device_names(), function() return midi.tg_device_text(tg) end,
+      function(name) midi.tg_device(tg, name) end, device_label)
 end
 
 -- A response (lua/response.lua): param is its source (response.Sources). Steps through response.Shapes; a table (from a file,
 -- a script) shows as "Custom" until stepped off.
+local function response_label(i, text) return i > 0 and (D.ShapeNames[text] or text) or "Custom" end
 function H.response(event)
   local tg = this_tg()
   local source = s.parameter
   list_edit(event, "TG" .. tg, response.Shapes, function() return response.get(tg, source) end,
-      function(name) response.set(tg, source, name) end,
-      function(i, text) return i > 0 and (D.ShapeNames[text] or text) or "Custom" end)
+      function(name) response.set(tg, source, name) end, response_label)
 end
 
 -- The TG's output delay, ms (a layered TG a little behind another). Steps
@@ -1567,6 +1571,18 @@ local function record(p, v, params, name, get)
   return { value = v, p = p, text = format(v), format = format }
 end
 
+-- A list_edit's value: its place in names (0: not one of them), as the
+-- handler steps it
+local function names_record(names, value, label)
+  local index = 0
+  for i, name in ipairs(names) do
+    if name == value then index = i end
+  end
+  local p = { min = index == 0 and 0 or 1, max = #names, step = 1 }
+  local function format(i) return label(i, i == 0 and value or names[i]) end
+  return { value = index, p = p, text = format(index), format = format }
+end
+
 -- The value of item it, in a list whose own parameter is up (an
 -- operator's list: the operator; a controller's: its name), of TG tg
 local function value_of(it, up, tg)
@@ -1610,11 +1626,14 @@ local function value_of(it, up, tg)
     local hd = math.floor(S.tg_state(tg).delay * 100 + 0.5)
     return { value = hd, p = { min = 0, max = S.DelayMax * 100, next = delay_next }, text = delay_text(hd) }
   elseif h == H.response and tg then
-    local v = response.get(tg, param)
-    return { text = type(v) == "string" and (D.ShapeNames[v] or v) or "Custom" }
+    return names_record(response.Shapes, response.get(tg, param), response_label)
   elseif h == H.device and tg then
-    local v = midi.tg_device_text(tg)
-    return { text = v == "" and "Any" or v }
+    return names_record(device_names(), midi.tg_device_text(tg), device_label)
+  elseif h == H.text then
+    if s.input_active == param and at(s.parent, s.item) == it then
+      return { text = s.input_text, cursor = s.input_position }
+    end
+    return param == "voice_name" and tg and { text = voice_name(tg) } or nil
   elseif h == H.master_volume then
     local v = S.master_volume()
     return { value = v, p = { min = 0, max = 127, step = S.VolumeStep }, text = F.volume(v) }
@@ -1714,6 +1733,143 @@ function M.set_default()
   local e = M.editing()
   if not e or e.p.default == nil then return false end
   return M.set_value(D.to_number(e.p, e.p.default))
+end
+
+-- Moves the highlight of the list shown to its item i, with the events a
+-- user would send (Up and Down); true if it got there
+function M.highlight(i)
+  local menu = s.current
+  if not menu or not menu[i] or unused(menu, i) then return false end
+  for _ = 1, #menu do
+    if s.selection == i then break end
+    M.event(s.selection < i and StepUp or StepDown)
+  end
+  return s.selection == i
+end
+
+---------------------------------------------------------------------------
+-- Choosing by name (a view's list to choose from, and its search): the
+-- names of what the item edited can be set to, or of the list's items.
+--   { title, names = { text, ... }, current = k (the one now, or 0),
+--     choose = fn(k): sets it (as the item's own setter would: undone as one
+--     step) or, in a list, highlights it }
+
+M.ChoicesMax = 2000             -- a value with more steps than this has none
+
+local function pick_banks(names_of, valid, last)
+  local names, ids = {}, {}
+  for b = 1, last do
+    if valid(b) then
+      names[#names + 1] = pad3(b) .. " " .. names_of(b)
+      ids[#ids + 1] = b
+    end
+  end
+  return names, ids
+end
+local function place(ids, v)
+  for k, id in ipairs(ids) do if id == v then return k end end
+  return 0
+end
+local function voices_of(bank)
+  local names = {}
+  for v = 1, VoicesPerBank do names[v] = pad3(v) .. " " .. S.bank_voice_name(bank, v) end
+  return names
+end
+local function redraw()
+  handle(UpdateParameter)
+  flush()
+end
+
+-- [handler] = fn(): the choices of the items that are not plain values
+local Choosers = {}
+Choosers[H.program] = function()
+  local tg = this_tg()
+  return { names = voices_of(S.get(tg, "bank")), current = S.get(tg, "voice"),
+    choose = function(k)
+      note_change("checkpoint")
+      tg_set(tg, "voice", k)
+      midi.send_program(tg)
+      redraw()
+    end }
+end
+Choosers[H.voice_bank] = function()
+  local names, ids = pick_banks(S.bank_name, S.bank_valid, MaxVoiceBank)
+  return { names = names, current = place(ids, S.get(this_tg(), "bank")),
+           choose = function(k) M.set_value(ids[k]) end }
+end
+Choosers[H.all_voice] = function()
+  local set = s.editing.set
+  local function chosen(name, v)
+    note_change("checkpoint")
+    tg_set(1, name, v)
+    set()
+    handle(Update)
+    flush()
+  end
+  if s.parameter == "voice" then
+    return { names = voices_of(S.get(1, "bank")), current = S.get(1, "voice"),
+             choose = function(k) chosen("voice", k) end }
+  end
+  local names, ids = pick_banks(S.bank_name, S.bank_valid, MaxVoiceBank)
+  return { names = names, current = place(ids, S.get(1, "bank")),
+           choose = function(k) chosen("bank", ids[k]) end }
+end
+Choosers[H.performance] = function()
+  if s.delete_mode or s.splash then return nil end
+  local names, ids = pick_banks(perfs.name, perf_valid, perfs.last())
+  return { names = names, current = place(ids, s.selected_perf),
+    choose = function(k)
+      s.selected_perf = ids[k]
+      if s.parameter == "load" then load_perf(ids[k]) end
+      redraw()
+    end }
+end
+Choosers[H.perf_bank] = function()
+  local names, ids = pick_banks(perfs.bank_name, bank_valid, perfs.last_bank())
+  return { names = names, current = place(ids, perf_bank()),
+    choose = function(k)
+      change_perf_bank(ids[k])
+      handle(Update)
+      flush()
+    end }
+end
+
+function M.choices()
+  if s.current then                     -- a list: its items
+    local l = M.list()
+    local names, ids = {}, {}
+    for _, i in ipairs(l.shown) do
+      names[#names + 1] = l.items[i].name
+      ids[#ids + 1] = i
+    end
+    return { title = l.path[#l.path] or "", names = names, current = place(ids, l.highlight),
+             choose = function(k) M.highlight(ids[k]) end }
+  end
+  local e = M.editing()
+  if not e or s.timer then return nil end
+  local title = e.item.name
+  local chooser = Choosers[e.item.handler]
+  if chooser then
+    local c = chooser()
+    if c then c.title = title end
+    return c
+  end
+  local r, p = e.value, e.p
+  local format = r and (r.format or p.format)
+  if not r or type(r.value) ~= "number" or p.steps_only or not format or not p.step or p.step <= 0 then
+    return nil
+  end
+  local n = math.floor((p.max - p.min) / p.step + 0.5) + 1
+  if n > M.ChoicesMax then return nil end
+  local names, current = {}, 0
+  for k = 1, n do
+    local v = p.min + (k - 1) * p.step
+    local ok, t = pcall(format, v)
+    names[k] = ok and tostring(t) or tostring(v)
+    if math.abs(v - r.value) < p.step / 2 then current = k end
+  end
+  return { title = title, names = names, current = current,
+           choose = function(k) M.set_value(p.min + (k - 1) * p.step) end }
 end
 
 -- Sets up the menus at the start

@@ -1,6 +1,12 @@
 -- menu/text.lua: the menus' text entry (H.text): a new performance's name,
 -- or a TG's voice name. Each detent steps the character at the cursor;
--- with the button pressed, it moves the cursor.
+-- with the button pressed, it moves the cursor. A keyboard types it
+-- (menukeys.lua) through the engine's:
+--   menu.text()   the text being entered: { text, position, size } (the
+--           text is always size long, padded with spaces), or nil
+--   menu.set_text(text, position)   sets it (characters it may not have
+--           become spaces, unless they were there; held to its size) and the cursor, and redraws.
+--           A voice name is written at once, and undone as other changes.
 
 local M = {}
 
@@ -9,6 +15,7 @@ function M.install(H, E)
   local perfs = require "performance"
   local s, S, display, this_tg = E.s, E.S, E.display, E.tg
   local start_timer, voice_name, handle = E.start_timer, E.voice_name, E.handle
+  local note_change, noted = E.note_change, E.noted
   -- the menu events (menu.lua's M.Events)
   local Update, Select, Back = "update", "select", "back"
   local StepDown, StepUp, PressAndStepDown, PressAndStepUp = "down", "up", "press_down", "press_up"
@@ -46,6 +53,18 @@ function M.install(H, E)
     return char
   end
 
+  -- A voice name changed (by the encoder or typed): written, as an undo step
+  local function set_voice_name(tg, text)
+    local before = voice_name(tg)
+    local function set(v) S.set_voice_name(tg, v) end
+    if before == text then set(text) return end         -- (written all the same, as ever)
+    local u = note_change({}, before, set)
+    set(text)
+    noted(u, text)
+  end
+
+  local SetText = "text"        -- (the event menu.set_text sends: a redraw)
+
   function H.text(event)
     local kind = TextKinds[s.parameter]
     if not kind then return end
@@ -58,6 +77,10 @@ function M.install(H, E)
     if event == Update and s.input_active == "performance_name" and s.parameter == "performance_name" then
       -- a redraw while a name is typed (a performance loaded): the
       -- text kept (menu.lua clears input_active on Back and Home)
+    elseif event == Update and s.input_active == "voice_name" and s.parameter == "voice_name"
+           and (kind.initial(tg) .. (" "):rep(kind.size)):sub(1, kind.size) == s.input_text then
+      -- a redraw while the voice name is typed: the cursor kept (unless
+      -- the name changed from elsewhere: a voice loaded)
     elseif event == Update then
       s.input_text = (kind.initial(tg) .. (" "):rep(kind.size)):sub(1, kind.size)
       s.input_position, position = 0, 0
@@ -73,6 +96,9 @@ function M.install(H, E)
         return
       end
       -- the voice name: shown again
+    elseif event == SetText then
+      position = s.input_position
+      char = char_at(position)
     elseif event == PressAndStepDown or event == PressAndStepUp then
       if event == PressAndStepDown then
         position = math.max(position - 1, 0)
@@ -90,14 +116,45 @@ function M.install(H, E)
     s.input_text = text
 
     -- the voice name is written when a character changes, not when viewed
-    if s.parameter == "voice_name" and (event == StepDown or event == StepUp) then
-      S.set_voice_name(tg, text)
+    if s.parameter == "voice_name" and (event == StepDown or event == StepUp or event == SetText) then
+      set_voice_name(tg, text)
     end
 
     -- cursor on and moved to the character: ESC [?25h ESC [2;<column>H
     local cursor = "\27[?25h\27[2;" .. (position + 2) .. "H"
     local left, right = kind.title(tg)
     display(right, left, text .. " " .. cursor, false, false)
+  end
+
+  local menu = E.menu
+  local function entering()
+    local kind = TextKinds[s.parameter]
+    if not kind or s.current or s.input_active ~= s.parameter then return nil end
+    local it = s.parent and s.parent[s.item]
+    if not it or it.handler ~= H.text then return nil end
+    return kind
+  end
+
+  function menu.text()
+    local kind = entering()
+    if not kind then return nil end
+    return { text = s.input_text, position = s.input_position, size = kind.size }
+  end
+
+  function menu.set_text(text, position)
+    local kind = entering()
+    if not kind then return false end
+    local out = {}
+    for i = 1, kind.size do
+      local c = text:byte(i) or 32
+      if (c < 32 or c > 126 or kind.invalid[c]) and c ~= s.input_text:byte(i) then c = 32 end
+      out[i] = string.char(c)
+    end
+    s.input_text = table.concat(out)
+    s.input_position = math.max(0, math.min(kind.size - 1, math.floor(position or s.input_position)))
+    handle(SetText)
+    E.flush()
+    return true
   end
 end
 

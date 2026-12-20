@@ -13,7 +13,14 @@
 --   a few choices        Poly  Mono  (the chosen one reversed)
 --   a switch (Off, On)   ■ On, the square lit when on
 --   a long choice, text  ◄ Sine ►, or the text
--- A label in the changed colour: the value is not its default.
+-- A label in the changed colour: the value is not its default. A range of
+-- fewer than 64 steps has a detent mark (·) for each, where they fit. A
+-- name being typed (menukeys.lua) shows its cursor.
+--
+-- A list to choose from (M.picker: a long choice opened with Enter, or a
+-- search, Ctrl+F) takes the list's place while it is open: a field with
+-- what is typed, then the names that hold it, the one chosen reversed and
+-- the one now marked →.
 --
 --   menuview.rows(width, height, style, state)  the outline's rows: a list of
 --           { key, runs } (runs for pane:put; key a string that changes when
@@ -42,6 +49,33 @@ M.views = 0             -- menu views on the screen (panels.lua counts them)
 -- The number field open on the value edited (menukeys.lua): { item, text,
 -- error }, or nil
 M.field = nil
+
+-- The list to choose from (menukeys.lua): { title, names, current,
+-- choose (menu.choices's), owner, search (Ctrl+F's), text (typed),
+-- matches = { k, ... } (the names that hold text), at (in matches) }, or nil
+M.picker = nil
+
+-- What a picker belongs to: the item edited, or the list shown (l:
+-- menu.list()); a picker is closed when the menus move off it
+function M.owner(l)
+  return l.editing and l.items[l.highlight] or l.items
+end
+
+-- The names that hold the picker's text (any case); the one at kept if it
+-- still matches, else the first (or the one now, with no text)
+function M.filter(pk)
+  local want = pk.text:lower()
+  local was = pk.matches and pk.matches[pk.at]
+  local m, at = {}, nil
+  for k, name in ipairs(pk.names) do
+    if want == "" or name:lower():find(want, 1, true) then
+      m[#m + 1] = k
+      if k == was then at = #m end
+      if not at and want == "" and k == pk.current then at = #m end
+    end
+  end
+  pk.matches, pk.at = m, at or 1
+end
 
 M.Theme = {
   fg = "bright_white", bg = 234, path = 245, submenu = 117, changed = 221,
@@ -177,7 +211,9 @@ local function widget(row, r, st, width, editing)
     local bar = editing and st.bar_edit or st.bar
     row:add("[", st.path)
     local inner = max(1, w - 2)
-    row:add_runs(panels_bar(inner, f, value_text(r), bar, st.bar_bg, from, st.bar_empty), inner)
+    local n = steps_of(p)
+    row:add_runs(panels_bar(inner, f, value_text(r), bar, st.bar_bg, from, st.bar_empty,
+                            n < 64 and n or nil), inner)
     row:add("]", st.path)
   elseif kind == "choices" then
     local chosen = floor((r.value - p.min) / (p.step or 1) + 0.5) + 1
@@ -197,6 +233,12 @@ local function widget(row, r, st, width, editing)
   elseif kind == "long" then
     local fg = editing and st.bar_edit or st.fg
     row:add(M.Left .. " ", st.path):add(cells(value_text(r)), fg):add(" " .. M.Right, st.path)
+  elseif r.cursor and editing then              -- (a name typed: its cursor)
+    local t = cells(value_text(r))
+    local c = r.cursor + 1
+    row:add(t:sub(1, c - 1), st.bar_edit)
+    row:add(t:sub(c, c) ~= "" and t:sub(c, c) or " ", st.edit_fg, st.edit_bg)
+    row:add(t:sub(c + 1), st.bar_edit)
   else
     row:add(cells(value_text(r)), editing and st.bar_edit or st.fg)
   end
@@ -268,10 +310,56 @@ local function item_rows(it, r, st, width, indent, highlight, editing, lcd)
   return out
 end
 
+-- The last column's mark on row k of area rows, scrolled top of total
+local function scroll_mark(k, area, top, total)
+  if k == 1 and top > 0 then return M.Up end
+  if k == area and top + area < total then return M.Down end
+  return " "
+end
+
+-- The picker's rows, under the path's
+local function picker_rows(rows, pk, width, height, st, state, indent)
+  local cw = max(1, width - 1)
+  local head = new_row(width, st.fg, st.bg)
+  head:add((" "):rep(indent))
+  head:add(cells(pk.title) .. " ", st.edit_fg, st.edit_bg)
+  head:add(pk.search and " Find " or " ", st.path)
+  field(head, { text = pk.text, error = #pk.matches == 0 }, st, cw)
+  rows[#rows + 1] = head:done()
+  local area = height - #rows
+  local total = #pk.matches
+  local top = state.picker_top or 0
+  if pk.at - 1 < top then top = pk.at - 1 end
+  if pk.at > top + area then top = pk.at - area end
+  top = max(0, min(top, total - area))
+  state.picker_top = top
+  for k = 1, area do
+    local n = top + k
+    local i = pk.matches[n]
+    local row = new_row(width, st.fg, st.bg)
+    if i then
+      row:add((" "):rep(indent + 1))
+      local mark = i == pk.current and M.Arrow or " "
+      if n == pk.at then
+        row:add(mark .. cells(pk.names[i]), st.highlight_fg, st.highlight_bg):pad(cw, st.highlight_bg)
+      else
+        row:add(mark, st.path):add(cells(pk.names[i]), i == pk.current and st.changed or st.fg)
+      end
+    elseif n == 1 then
+      row:add((" "):rep(indent + 1)):add("(none)", st.path)
+    end
+    row:pad(cw):add(scroll_mark(k, area, top, total), st.path)
+    rows[#rows + 1] = row:done()
+  end
+  return rows
+end
+
 function M.rows(width, height, st, state)
   local l = menu.list()
   local rows = {}
   local cw = max(1, width - 1)          -- (the last column: the scroll marks)
+  local pk = M.picker
+  if pk and pk.owner ~= M.owner(l) then pk, M.picker = nil, nil end
   -- the path: at most all but 3 rows, the deepest kept
   local np = #l.path
   local keep = min(np, max(0, height - 3))
@@ -281,6 +369,8 @@ function M.rows(width, height, st, state)
     rows[#rows + 1] = row:done()
   end
   local indent = keep
+  if pk then return picker_rows(rows, pk, width, height, st, state, indent) end
+  state.picker_top = nil
   -- the list: each item's rows
   if st.inline then
     local lw = 0
@@ -328,6 +418,7 @@ function M.rows(width, height, st, state)
       local r = value(i)
       local hl = i == l.highlight
       local sig = table.concat({ r and tostring(r.value) or "-", r and r.text or "-",
+                                 r and r.cursor or "",
                                  hl and (l.editing and "e" or "h") or "", indent, cw, st.label_width or 0,
                                  hl and l.editing and not r and lcd or "",
                                  hl and M.field and M.field.item == it and
@@ -343,9 +434,7 @@ function M.rows(width, height, st, state)
   end
   for k = 1, area do
     local x = lines[top + k]
-    local mark = " "
-    if k == 1 and top > 0 then mark = M.Up
-    elseif k == area and top + area < total then mark = M.Down end
+    local mark = scroll_mark(k, area, top, total)
     if x then
       local runs = { unpack(x.runs) }
       runs[#runs + 1] = screen.raw(mark)

@@ -15,10 +15,23 @@
 --   Ctrl+arrow    10 steps
 --   Home End      the least, the most
 --   Bksp Delete   its default
---   Enter         a range: type a number (below); a switch: flip it; else
---                 Select (a screen of its own: the performances, Store)
+--   Enter         a range: type a number (below); a switch: flip it; a
+--                 long choice: its list (below); else Select (a screen of
+--                 its own: the performances, Store)
 --   Esc           back to the list
 --   Alt+↑ ↓       as turned with the switch held
+-- Anywhere:
+--   Ctrl+F        search: the list's items, or the names the value edited
+--                 can have (a voice of the bank, a bank, a performance,
+--                 a choice), in a list to choose from (below)
+-- A list to choose from (Ctrl+F, or Enter on a long choice) takes every
+-- key: typing narrows it to the names that hold the text (any case),
+-- Backspace deletes, ↑ ↓ Page Up/Down Home End move, Enter takes the one
+-- chosen (a list's item is highlighted, a value set), Esc closes it.
+-- A name (a performance's, a voice's) takes typed characters over the one
+-- at the cursor; ← → Home End move it, Backspace deletes the one before
+-- it, Delete the one at it; ↑ ↓ step it (as the encoder); Enter is Select
+-- (a performance's name: save), Esc goes back.
 -- The number field (Enter on a range) takes every key: Enter sets the
 -- value, Esc leaves it as it was, Backspace deletes. It takes a number
 -- ("64", "-12", "2.5k", "300 ms": a unit is dropped), arithmetic
@@ -29,6 +42,8 @@
 --   menukeys.key(code, mods)   true if the key was used (code: a USB HID
 --           key code, mods: the report's modifier bits)
 --   menukeys.parse(text, current)   the number text means, or nil and why
+--   menukeys.repeats(code)   true if the key repeats while it is held
+--           (pckeyboard.lua repeats it: arrows, Backspace, Delete, Pages)
 
 local menu = require "menu"
 local view = require "menuview"
@@ -40,6 +55,7 @@ local Ctrl, Shift, Alt = 0x11, 0x22, 0x44       -- (left and right)
 local Right, Left, Down, Up = 0x4F, 0x50, 0x51, 0x52
 local Enter, Esc, Backspace, Home, Delete, End = 0x28, 0x29, 0x2A, 0x4A, 0x4C, 0x4D
 local KeypadEnter = 0x58
+local PageUp, PageDown, F = 0x4B, 0x4E, 0x09
 
 ---------------------------------------------------------------------------
 -- What a typed value means (the patch editor's expr.js)
@@ -117,19 +133,29 @@ function M.parse(text, current)
 end
 
 ---------------------------------------------------------------------------
--- The characters the number field takes: [code] = { plain, shifted }
+-- The characters keys type (a US layout): [code] = { plain, shifted }
 
-local Chars = {
-  [0x2D] = { "-" }, [0x2E] = { nil, "+" }, [0x37] = { "." }, [0x38] = { "/" },
-  [0x25] = { "8", "*" }, [0x26] = { "9", "(" }, [0x27] = { "0", ")" }, [0x2C] = { " " },
+M.Chars = {
+  [0x2C] = { " ", " " }, [0x2D] = { "-", "_" }, [0x2E] = { "=", "+" }, [0x2F] = { "[", "{" },
+  [0x30] = { "]", "}" }, [0x31] = { "\\", "|" }, [0x33] = { ";", ":" }, [0x34] = { "'", "\"" },
+  [0x35] = { "`", "~" }, [0x36] = { ",", "<" }, [0x37] = { ".", ">" }, [0x38] = { "/", "?" },
   [0x54] = { "/" }, [0x55] = { "*" }, [0x56] = { "-" }, [0x57] = { "+" }, [0x63] = { "." },
   [0x62] = { "0" },
 }
-for d = 1, 7 do Chars[0x1D + d] = { tostring(d) } end         -- 1..7 (8, 9, 0 above)
+local Chars = M.Chars
+local Shifted = "!@#$%^&*()"
+for d = 1, 10 do                                              -- 1..9, 0
+  Chars[0x1D + d] = { tostring(d % 10), Shifted:sub(d, d) }
+end
 for d = 1, 9 do Chars[0x58 + d] = { tostring(d) } end         -- the keypad's 1..9
-for c = 0, 25 do                                              -- letters: units, k
+for c = 0, 25 do
   local l = string.char(97 + c)
   Chars[0x04 + c] = { l, l:upper() }
+end
+local function typed(code, mods)
+  if bit.band(mods, Ctrl + Alt) ~= 0 then return nil end
+  local c = Chars[code]
+  return c and (bit.band(mods, Shift) ~= 0 and c[2] or c[1])
 end
 
 local function close()
@@ -160,14 +186,96 @@ local function field_key(code, mods)
     f.text, f.error = f.text:sub(1, -2), nil
     view.poke()
   else
-    local c = Chars[code]
-    local ch = c and (bit.band(mods, Shift) ~= 0 and c[2] or c[1])
+    local ch = typed(code, mods)
     if ch and #f.text < 24 then
       f.text, f.error = f.text .. ch, nil
       view.poke()
     end
   end
   return true                   -- (every key, while it is open: no notes)
+end
+
+---------------------------------------------------------------------------
+-- A list to choose from (menuview.picker)
+
+local function open_picker(search)
+  local c = menu.choices()
+  if not c or #c.names == 0 then return false end
+  c.owner = view.owner(menu.list())
+  c.search, c.text = search, ""
+  view.filter(c)
+  view.field = nil
+  view.picker = c
+  view.poke()
+  return true
+end
+
+local function picker_key(code, mods)
+  local pk = view.picker
+  if pk.owner ~= view.owner(menu.list()) then
+    view.picker = nil
+    view.poke()
+    return false                -- (the menus moved on: the key is theirs)
+  end
+  local n = #pk.matches
+  local function go(at)
+    pk.at = math.max(1, math.min(n, at))
+    view.poke()
+  end
+  if code == Esc then
+    view.picker = nil
+    view.poke()
+  elseif code == Enter or code == KeypadEnter then
+    local k = pk.matches[pk.at]
+    if k then
+      view.picker = nil
+      pk.choose(k)
+      view.poke()
+    end
+  elseif code == Up then go(pk.at - 1)
+  elseif code == Down then go(pk.at + 1)
+  elseif code == PageUp then go(pk.at - 10)
+  elseif code == PageDown then go(pk.at + 10)
+  elseif code == Home then go(1)
+  elseif code == End then go(n)
+  elseif code == Backspace then
+    if pk.text ~= "" then
+      pk.text = pk.text:sub(1, -2)
+      view.filter(pk)
+      view.poke()
+    end
+  else
+    local ch = typed(code, mods)
+    if ch and #pk.text < 24 then
+      pk.text = pk.text .. ch
+      view.filter(pk)
+      view.poke()
+    end
+  end
+  return true                   -- (every key, while it is open: no notes)
+end
+
+---------------------------------------------------------------------------
+-- A name typed (menu.text)
+
+local function text_key(t, code, mods)
+  local text, at, size = t.text, t.position, t.size
+  if code == Left then menu.set_text(text, at - 1)
+  elseif code == Right then menu.set_text(text, at + 1)
+  elseif code == Home then menu.set_text(text, 0)
+  elseif code == End then
+    local last = #(text:gsub("%s+$", ""))
+    menu.set_text(text, math.min(last, size - 1))
+  elseif code == Backspace then
+    if at > 0 then menu.set_text(text:sub(1, at - 1) .. text:sub(at + 1) .. " ", at - 1) end
+  elseif code == Delete then
+    menu.set_text(text:sub(1, at) .. text:sub(at + 2) .. " ", at)
+  else
+    local ch = typed(code, mods)
+    if not ch then return nil end
+    menu.set_text(text:sub(1, at) .. ch .. text:sub(at + 2), at + 1)
+  end
+  return true
 end
 
 ---------------------------------------------------------------------------
@@ -217,19 +325,37 @@ local function value_key(code, mods)
     elseif kind == "switch" then
       menu.set_value(e.value.value == e.p.min and e.p.max or e.p.min)
       return true
+    elseif kind == "long" and open_picker(false) then
+      return true
     end
     return event("select")
   end
   return false
 end
 
+local Repeats = { [Up] = true, [Down] = true, [Left] = true, [Right] = true,
+  [Backspace] = true, [Delete] = true, [PageUp] = true, [PageDown] = true }
+function M.repeats(code) return Repeats[code] == true end
+
 function M.key(code, mods)
   if view.views == 0 then
-    if view.field then view.field = nil end
+    view.field, view.picker = nil, nil
     return false
   end
+  if view.picker and picker_key(code, mods) then return true end
+  if code == F and bit.band(mods, Ctrl) ~= 0 then         -- (Ctrl+F: never a note)
+    open_picker(true)
+    return true
+  end
   if view.field then return field_key(code, mods) end
-  if menu.list().editing then return value_key(code, mods) end
+  if menu.list().editing then
+    local t = menu.text and menu.text()
+    if t then
+      local used = text_key(t, code, mods)
+      if used ~= nil then return used end
+    end
+    return value_key(code, mods)
+  end
   return list_key(code, mods)
 end
 

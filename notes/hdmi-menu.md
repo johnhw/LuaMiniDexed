@@ -283,9 +283,11 @@ go (it has small glitches, not to be copied). In columns and rows of the screen:
   and input, SysEx received.
 - 8d. The menu outline (§6), its value widgets (§2), the keys (§3), `menu.set_value`,
   the `menu.shown` hook, undo (§4). Done (2026-12-20): `menuview.lua`, `panels.menu`,
-  `menukeys.lua`, `menu.undo`. Not yet: search (Ctrl+F), a long choice's list, typing
-  names, detents, key repeat. The keys work the outline only while a menu view is
-  on the screen; without one the PC keyboard is as before.
+  `menukeys.lua`, `menu.undo`; then search (Ctrl+F) and a long choice's list (one
+  picker: typing narrows it, rather than a letter jumping), typing names, detents,
+  key repeat (`menu.choices`, `menu.text`, `menu.set_text`). The keys work the
+  outline only while a menu view is on the screen; without one the PC keyboard is as
+  before.
 - 8e. The user's layout, full screen, as a script; screendumps; the Pi.
 - Later: `tools/rex2lua.py` (§9), for pictures and backgrounds.
 - Wishlist (§12): the on-screen Lua console, an 88-key keyboard strip, a splash screen.

@@ -867,6 +867,10 @@ sets them through the menus, so the display, the encoder and the view stay in st
 | `menu.shown_text()` | the three lines last written (line 1, line 2, the value) |
 | `menu.undo()`, `menu.redo()` | the last change made through the menus back, or again, its item shown; false if none (the actions `undo` and `redo` do the same) |
 | `menu.undo_count()` | the steps that can be undone, and redone |
+| `menu.choices()` | the names to choose from: `{ title, names, current, choose }` (`choose(k)` sets name `k`, as one step to undo; in a list it highlights item `k`), for a list, a value with named steps, a voice (the bank's), a bank, a performance; nil if none |
+| `menu.highlight(i)` | the highlight of the list shown moved to item `i` (as Up and Down would) |
+| `menu.text()` | while a name is entered (a voice's, a new performance's): `{ text, position, size }`, else nil |
+| `menu.set_text(text, position)` | the name entered and its cursor set (characters it may not have become spaces), and redrawn; a voice name is written at once, and undone as one step |
 
 The hook `menu.shown (line1, line2, value)` runs after each write of the display.
 
@@ -912,7 +916,9 @@ end)
 Return true to use the report up. `pckeyboard.Enabled = false` stops the built-in
 handling (notes on two letter rows, the menus on the arrows) altogether, and
 `pckeyboard.Actions[code] = "action"` changes single keys. A report holds the whole
-state: a key is pressed when its code first appears.
+state: a key is pressed when its code first appears. With the menus on the screen, a
+held arrow (or Backspace, Delete, Page Up/Down) repeats after `pckeyboard.RepeatDelay`
+ms (400; 0: never), every `pckeyboard.RepeatEvery` ms (50).
 
 ### Hardware of your own: GPIO, I2C and SPI
 
