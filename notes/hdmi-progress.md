@@ -191,6 +191,94 @@ Steps 1 to 3 below are done (2026-12-20); 4 is under way.
    int32 version, an int32 layer count, then per layer the width, the height, and
    cells column by column (a uint32 glyph, fg RGB, bg RGB; transparent bg is FF00FF).
 
+## Review and bug hunt (2026-12-20)
+
+A review of the whole branch (commit "Review of the hdmi branch"), then a bug hunt on
+the branch `hdmi-bughunt` (to merge into `hdmi` once the full QEMU suite and the Pi
+pass). The hunt: five read-only hunters (keys and focus, panels and their sources, the
+screen natives and the separation, the C++ console, the HDMI sound), a UI fuzzer,
+and runs on the Pi.
+
+**The UI fuzzer** (`tests/fuzzui.lua`, `tests/run-fuzzui.sh [SECONDS [SEED [PER]]]`; not
+in `run-all.sh`): random keyboard reports (held keys, modifiers, rollover, F12, typing
+at the console with nothing that sets or calls), MIDI notes, and the layout turned over
+under it (the examples, panels on and off, themes, fps, margins, splashes, hostile
+panels: sources giving NaN, inf, huge strings, tables, errors whose `__tostring` throws,
+bad geometry, a keys source writing out of range). Then: no trap (Esc, F12, Home: a
+note key plays), a canary widget beside the hostile ones still updating, no note held
+after a panic. Runs on the Pi too (`lua require("tests.fuzzui").start(60, 1, 3)`).
+
+**Fixed:**
+- **The keyboard:**
+  - A rollover report (0x01-0x03) cut the held notes and fired the held keys again.
+  - A key whose handler threw was pressed again at every report.
+  - Duplicate codes gave two note ons.
+  - An orphaned number field sent the next key to the LCD's actions.
+  - The console's F12 and print hook became the script's that caused a relayout.
+  - An edit that changed nothing emptied redo.
+  - A menu too narrow to draw still took the keys.
+- **Panels:**
+  - Each widget is drawn and updated under its own pcall; one that throws or is slow
+    (`panels.SlowMs` 20, `SlowTimes` 3) is stopped and said once. Before, any error
+    cancelled the one task and froze every panel.
+  - The task now outlives a System Reset (`keep`).
+  - `show` runs as the layout's owner, refuses re-entry from a widget, and on an error
+    leaves the setting's layout, not half a layout.
+  - `set_theme` puts the old theme back if the relayout fails; `set_enabled` puts the
+    switch back.
+  - The screen.layout hook can no longer throw.
+  - A keys widget with a script's source gets Lua tables, not raw `uint8_t[128]`: an
+    index out of range corrupted memory.
+  - VU levels are clamped (one inf held the meter at the top for good), bars clamped
+    (NaN).
+  - Long strings are cut before the cells are made.
+  - Geometry options, headings and titles are checked when the widget is made.
+  - Trees deeper than 32 are refused (a tree holding itself).
+- **`hdmilayout`:** it failed at most screen widths (the fixed column sizes, scaled, did
+  not sum). On the Pi's 192x60 screen it showed nothing.
+- **Screen:**
+  - `md_screen_fade` worked until the first frame, after the scripts had run; it now
+    stops after the boot's splash.
+  - Pictures are capped (1 MB, 1e6 instructions: the splash runs before the synth exists).
+  - `blit` on a gone pane drew into another pane.
+  - The splash time is clamped (2^32 ms wrapped to 0).
+  - `print`'s hook stayed off for good after a `__tostring` error.
+- **C++ console:**
+  - The log drain is bounded (a flood from another core held up the main loop).
+  - A frame draws a row at least (a tight budget drew nothing).
+  - A freeze not drawn within 2 s is let go.
+  - A copy whose DMA IRQ never came is cancelled after 200 ms (`copies_lost`; the
+    screen froze for good).
+  - The history counters are compared by difference (2^32 wrap).
+- **Separation:** `pckeyboard` no longer requires `menukeys`. `menukeys` puts itself in
+  `pckeyboard.menus` when `panels.menu` loads it, so the PC keyboard and MIDI need
+  nothing from the screen side.
+- **HDMI sound:**
+  - The drift loop's integral is kept as the correction at a refill. Each dry spell
+    wound it further the wrong way, so a main device about 400 ppm or more slower
+    than HDMI (PWM at 176400 on a Pi 4) left HDMI dropping out for good. This was
+    verified in the hunter's 30-minute simulation; `drift-test` has the slow-device
+    cases but runs too briefly to catch it.
+  - HDMI is skipped when its queue would be longer than a second (Circle asserts it:
+    the boot halted at 8000 Hz with big chunks).
+  - `md_audio_hdmi`'s `running` is `IsActive()`.
+  - The resampler's position is clamped.
+
+**Known, not changed:**
+- **Late note-ons:** on the Pi the main loop's longest pass under the UI fuzz was 97 ms
+  (the late-note-on limit is 100 ms). It comes from performance loads the keys start,
+  which `main` has too, not from the screen. In QEMU the limit is often passed (a slow
+  host).
+- **`md_tg_notes`:** it takes each TG's render lock at the frame rate, as every note
+  event does. A snapshot published by the audio core would avoid it.
+- **`sound.also_hdmi`:** it defaults to on whenever the screen is on. That is a policy
+  for the user.
+- **Panic drawing:** a panic on an audio core draws the panic screen while core 0 may
+  be inside a frame (a garbled panic screen at worst).
+- **Hunters' minor items:** see the scratch reports. Relative typed values ("+5") fail
+  when the value prints with an exponent; End on Voice Bank does nothing; a repeat
+  keeps its first modifiers; place ids wrap after 65536 layouts.
+
 ## Open problems
 
 - **Flaky QEMU timing:** the screen's frame-rate check is flaky, and the Lua watchdog
