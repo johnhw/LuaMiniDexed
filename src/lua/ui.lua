@@ -52,9 +52,13 @@ function M.menu_event(name)
   if menus and menus.Events[name] then menus.event(name) end
 end
 
--- An action of a control, unless a ui.input hook uses it up (hooks.lua)
-local function run(action, steps)
-  if hooks.lists["ui.input"] and hooks.run("ui.input", "control") then return end
+-- An action of a control, unless a ui.input hook uses it up (hooks.lua):
+-- then a button's press (b) fires nothing more
+local function run(action, steps, b)
+  if hooks.lists["ui.input"] and hooks.run("ui.input", "control") then
+    if b then buttons.cancel(b) end
+    return
+  end
   local ok, why = actions.run(action, steps)
   if not ok then fault.warn("controls", why) end
 end
@@ -151,8 +155,8 @@ function M.tick()
   for i = 1, #list do
     local b = list[i]
     local action, action2 = buttons.step(b, level_of(b), now_ms)
-    if action then run(action) end
-    if action2 then run(action2) end
+    if action then run(action, nil, b) end
+    if action2 then run(action2, nil, b) end
   end
 end
 

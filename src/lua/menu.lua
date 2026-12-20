@@ -31,6 +31,18 @@
 --                            item less than UndoRun ms apart are one step
 --   menu.MessageTime, menu.ProblemTime   ms a message, and the boot's
 --                            problems, stay
+--   menu.welcome(text)       shows text on the display (lines split on
+--                            "\n"; display.welcome) until the first input:
+--                            a control or a PC key (the ui.input hook), used
+--                            up, as are those that follow it until there
+--                            has been none for M.WelcomeQuiet ms (the rest
+--                            of a turn, a key's release). The menus go on
+--                            underneath, and show then. ""/nil: it ends. At
+--                            the start: the display.welcome setting's. With
+--                            no display (display.type "none") and no view
+--                            of the menus on the HDMI screen, nobody sees
+--                            it: the first input ends it, and acts
+--   menu.WelcomeQuiet        (300 ms)
 -- For a view that shows more than the LCD (the HDMI screen's, menuview.lua;
 -- its keys, menukeys.lua):
 --   menu.list()              the list shown (below)
@@ -82,6 +94,7 @@ local M = {}
 
 M.MessageTime = 1500                    -- ms a "Completed" message stays
 M.ProblemTime = 6000                    -- ms the boot's problems message stays (M.show_problems)
+M.WelcomeQuiet = 300                    -- ms with no input after which input acts again (M.welcome)
 
 local PendingUpdate, PendingParameter = S.Redraw, S.RedrawParameter
 local Disabled = channels.Disabled
@@ -1179,12 +1192,68 @@ function M.message(menu, param, value, ms)
   start_timer(after or function() handle(Update) end, ms)
 end
 
+-- The welcome (M.welcome). The input hook stays until an input comes
+-- M.WelcomeQuiet ms after the last one it used up.
+local quiet_until = 0           -- (sched.now's time)
+
+-- Someone sees the welcome: on the display, or in a view of the menus on
+-- the HDMI screen (menuview.views; looked at only if it is loaded: the
+-- menus do not load the screen's code)
+local function welcome_seen()
+  local view = package.loaded.menuview
+  return M.config.display.type ~= "none" or (type(view) == "table" and view.views > 0)
+end
+
+-- The views (the menu.shown hook) redraw: the welcome came or went
+local function shown_again()
+  hooks.run("menu.shown", shown_lines[1], shown_lines[2], shown_lines[3])
+end
+
+local function end_welcome()
+  display.welcome(nil)
+  shown_again()
+end
+
+local function welcome_input()
+  local now = sched.now()
+  if display.welcome_lines() then
+    local seen = welcome_seen()
+    end_welcome()
+    if not seen then
+      hooks.off("ui.input", welcome_input)
+      return false
+    end
+  elseif now >= quiet_until then
+    hooks.off("ui.input", welcome_input)
+    return false
+  end
+  quiet_until = now + M.WelcomeQuiet * 1000
+  return true
+end
+
+function M.welcome(text)
+  if not text or text == "" then
+    if display.welcome_lines() then end_welcome() end
+    if sched.now() >= quiet_until then hooks.off("ui.input", welcome_input) end
+    return true
+  end
+  local lines = {}
+  for line in (text .. "\n"):gmatch("(.-)\r?\n") do lines[#lines + 1] = line end
+  display.welcome(lines)
+  -- (first: what it uses up, a script's ui.input hook does not see)
+  hooks.on("ui.input", welcome_input, { name = "menu.welcome", owner = false, order = -1000 })
+  shown_again()
+  return true
+end
+
 -- If there were problems (fault.problems): how many, and the first (often
 -- the cause of the rest), for M.ProblemTime. main.lua's boot shows them
--- once the start-up performance plays; the menu's Problems lists them.
+-- once the start-up performance plays; the menu's Problems lists them. They
+-- matter more than the welcome: it ends.
 function M.show_problems()
   local first = fault.problems[1]
   if not first then return end
+  M.welcome(nil)
   local n = fault.problem_count
   M.message(n == 1 and "1 problem" or n .. " problems", first.where, first.text, M.ProblemTime)
 end
@@ -2243,6 +2312,7 @@ function M.start(cfg)
   end
   M.reset(cfg)
   ui.set_menus(M)
+  M.welcome(cfg.display.welcome)
   handle(Update)
   -- a performance loaded otherwise than by the menus (MIDI, the console):
   -- what could be undone is gone

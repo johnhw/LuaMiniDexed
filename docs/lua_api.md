@@ -150,6 +150,7 @@ Points: `midi.in`, `midi.note_on`, `midi.note_off`, `midi.cc`,
 | `menu.value_item { name, min, max, get, set }` | A menu item that edits a value (add it in `menu.build`) |
 | `menu.command_item { name, run }`, `menu.submenu_item(name, items)` | A command; a submenu |
 | `menu.message("Echo", "Repeats", "4")` | A short message on the display, then the screen as it was |
+| `menu.welcome("Hello\nthere")` | A welcome on the display (and the HDMI menu) until the first control or PC key, which it uses up; `""` ends it |
 | `menu.event(name)`, `menu.go(path)`, `menu.current()`, `menu.path()` | Drive the menus from code |
 | `display.redraw()` | Draw again (the `display.draw` hook fills extra rows) |
 | `console.add(name, fn, usage, description)` | A console command |

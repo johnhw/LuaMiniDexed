@@ -65,9 +65,11 @@ fi
 # script applies them)
 # (and the debug log lines the tests read; no splash, which holds each boot
 # 1.5 s: tests/lua/splash.lua shows its own; no dashboard, so the tests see
-# the plain log screen: tests/lua/dashboard.lua loads it)
+# the plain log screen: tests/lua/dashboard.lua loads it; no welcome on the
+# display, which would use up the first control or key: tests/lua/welcome.lua
+# shows its own)
 sets=(--set "SoundDevice=${SD_SOUND:-null}" --set 'debug.log="debug"' --set 'display.type="hd44780"'
-	--set 'screen.splash=""' --set 'screen.dashboard=""')
+	--set 'screen.splash=""' --set 'screen.dashboard=""' --set 'display.welcome=""')
 for kv in "$@"; do sets+=(--set "$kv"); done
 python3 "$REPO/tools/ini2lua.py" config --defaults "${sets[@]}" -o "$OUT/minidexed.lua"
 

@@ -73,7 +73,8 @@
 --       someone at the controls: "control" (a button's trigger, an
 --       encoder's detent, a MIDI button: before its action) or "keyboard"
 --       (a PC keyboard's report, before the keys hook). For a welcome
---       message or a screen saver. true: used up (the input does nothing).
+--       message or a screen saver. true: used up (the input does nothing;
+--       a button's press fires nothing more).
 --   keys (report, n, device)
 --       a USB PC keyboard's key report (pckeyboard.lua plays it, unless
 --       used up): report[0] the modifier bits (0x01 left Ctrl, 0x02 left
