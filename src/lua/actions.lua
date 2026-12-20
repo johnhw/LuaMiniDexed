@@ -9,11 +9,12 @@
 --                                the error names the first that is not an
 --                                action, if one is not); steps: an encoder's turn (+n
 --                                clockwise, -n), nil for a button
---   actions.register(name, fn)   adds or replaces one: fn(amount, steps, arg)
---                                (scripts.lua removes a script's own)
---   actions.unregister(name, fn) takes fn away from name (what it replaced
---                                is back; one that replaced it stays): for
---                                a module whose action comes and goes
+--   actions.register(name, fn [, owner])
+--                                adds or replaces one: fn(amount, steps,
+--                                arg). owner: default the script making it
+--                                (hooks.owner_now), which takes it away when
+--                                it goes (what it replaced is back); false:
+--                                MiniDexed's own
 --   actions.list()               the names, sorted
 --   actions.set(path, value [, step])
 --                                what set:PATH does (below), for scripts
@@ -40,6 +41,9 @@
 --   undo, redo                   the last change made through the menus,
 --                                back or again (menu.undo, menu.redo)
 --   reboot                       restart the Pi
+--   console                      the screen's Lua console takes the keys,
+--                                or gives them back (screenconsole.lua,
+--                                while one is shown)
 --   learn                        MIDI learn: the next control moved moves
 --                                the parameter last shown (learn.lua)
 --   learn_mode                   learn mode on or off: each parameter the
@@ -81,7 +85,6 @@ local M = {}
 
 local list = {}                 -- name -> { fn, owner, replaced }
 
-
 -- A control that names something that is not there (a problem: the menu's
 -- Problems, fault.lua)
 local function warn(text) require("fault").warn("controls", text) end
@@ -99,24 +102,9 @@ M.MenuEvents = { "select", "back", "home", "up", "down", "press_up", "press_down
 
 local builtin                   -- name -> fn (below)
 
--- owner: default the script that makes it (hooks.owner_now); false:
--- MiniDexed's own
 function M.register(name, fn, owner)
   if owner == nil then owner = hooks.owner_now() else owner = owner or nil end
   list[name] = fn and { fn = fn, owner = owner, replaced = list[name] } or nil
-end
-
--- The chain node without fn's entries
-local function without(node, fn)
-  if node == nil then return nil end
-  local rest = without(node.replaced, fn)
-  if node.fn == fn then return rest end
-  node.replaced = rest
-  return node
-end
-
-function M.unregister(name, fn)
-  list[name] = without(list[name], fn)
 end
 
 -- A script's actions (scripts.unload): what each replaced is back

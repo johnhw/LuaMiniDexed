@@ -61,6 +61,7 @@ local cpuguard = require "cpuguard"
 local datafile = require "datafile"
 local lfs = require "lfs"
 local logging = require "logging"
+local screen = require "screen"
 local tuning = require "tuning"
 -- (no prefix: tools/deploy.py and the tests look for "Lua main started",
 -- "Safe mode" and "restored")
@@ -129,7 +130,8 @@ function M.set_constants(modules)
            and type(v) ~= "function" then
           mod[k] = v
         else
-          fault.warn("minidexed.lua", ("modules.%s.%s: not a constant of that module, or not its type"):format(name, tostring(k)))
+          fault.warn("minidexed.lua", ("modules.%s.%s: not a constant of that module, or not "
+                     .. "its type"):format(name, tostring(k)))
         end
       end
     end
@@ -152,8 +154,10 @@ M.boot = {
   { "constants", function(cfg)  -- modules: module constants (before the steps that use them)
     M.set_constants(cfg.modules)
   end },
-  { "screen", function(cfg)     -- HDMI: the rate, the log's colours, the layout (the splash came before: screen.boot_splash)
-    require("screen").configure(cfg)
+  -- HDMI: the rate, the log's colours, the layout (the splash came before:
+  -- screen.boot_splash)
+  { "screen", function(cfg)
+    screen.configure(cfg)
   end },
   { "restore", function(cfg)    -- lua.restore_modules (not in safe mode)
     if cfg.lua.restore_modules and not MINIDEXED_SAFE then

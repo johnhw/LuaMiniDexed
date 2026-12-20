@@ -26,7 +26,7 @@
 -- So is a script's periodic task that is too slow time after time
 -- (fault.slow: over 100 ms, 3 times in a row).
 -- A task belongs to the script that was loading, or whose hook or task was
--- running, when it was made (hooks.owner, hooks.current): unloading the
+-- running, when it was made (hooks.owner_now): unloading the
 -- script cancels it.
 --
 -- For tests, sched.new(clock) makes a scheduler of its own, with a clock

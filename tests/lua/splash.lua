@@ -63,6 +63,7 @@ function M.run(log)
     { name = "t", kind = "text", x = 110, y = 2, w = 60, h = 10 },
   }
   check(screen.layout(layout), "a layout")
+  local panes = screen.panes
   for i = 1, 5 do T.md_test_screen_line(3, "", "test", "line " .. i) end
   screen.pane("t"):put(0, 0, "text pane", "bright_yellow")
   settled("the layout")
@@ -75,7 +76,7 @@ function M.run(log)
   local c0 = screen.stats().copies
   local ok, err = screen.splash(M.Picture, 1000)
   check(ok, "the splash: " .. tostring(err))
-  check(screen.list == layout and screen.pane("t") and screen.pane("log"), "the layout's panes are back")
+  check(screen.panes == panes and screen.pane("t") and screen.pane("log"), "the layout's panes are back")
   -- the frames draw the splash, then send it out: the hold begins
   local t0 = N.md_clock_us()
   while screen.stats().copies == c0 and N.md_clock_us() - t0 < 3e6 do T.md_test_screen_run(20, 0) end
@@ -115,7 +116,7 @@ function M.run(log)
   check(got == nil and why == "not a picture (no rows)", "not a picture: " .. tostring(why))
   got, why = pcall(screen.splash, art, -5)
   check(not got and tostring(why):find("^screen: "), "a bad time: " .. tostring(why))
-  check(T.md_screen_hash() == now and screen.list == layout, "refusals keep the layout")
+  check(T.md_screen_hash() == now and screen.panes == panes, "refusals keep the layout")
   settled("after the refusals")
 
   -- 5. let go at once
