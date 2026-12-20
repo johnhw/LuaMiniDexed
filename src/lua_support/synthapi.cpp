@@ -977,6 +977,12 @@ int md_tg_voice_info (unsigned nTG, unsigned nVoice, md_voice *pInfo)
 	return 1;
 }
 
+unsigned md_tg_notes (unsigned nTG, unsigned char *pState, unsigned char *pLevel)
+{
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
+	return s_pSynth != 0 && pState != 0 ? s_pEngine->GetNotes (nTG, pState, pLevel) : 0;
+}
+
 float md_tg_peak (unsigned nTG)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)

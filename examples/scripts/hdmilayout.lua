@@ -4,7 +4,7 @@
 --   Audio | OSC/MIDI |  title  | Stats | Network
 --         |          |  menu   |---------------
 --   Lua output       |         | Configuration
---   Keyboard (kept for the 88-key strip, hdmi-menu.md §12.2)
+--   Keyboard (the 88 keys, every TG's notes: panels.keys)
 --   System log
 --
 -- The Lua output panel is where the console (hdmi-menu.md §12.1) is to go.
@@ -218,8 +218,8 @@ local Configuration = { name = "configuration", title = "Configuration", align =
         conf("UDP MIDI", function() return config.get("network.udp_midi") and config.get("network.udp_midi_port") or "off" end)),
 } }
 
-local Keyboard = { size = 4, name = "keyboard", title = "Keyboard", align = "left", widgets = {
-  P.label("(the 88-key strip goes here: notes/hdmi-menu.md 12.2)", { fg = 240, align = "left" }),
+local Keyboard = { size = 5, name = "keyboard", title = "Keyboard", align = "left", widgets = {
+  P.keys { rows = 3 },
 } }
 
 local Log = { size = 12, name = "log", title = "System log", align = "left",

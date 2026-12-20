@@ -377,6 +377,11 @@ extern "C"
 	/* 0 if there is no such voice */ \
 	X (unsigned, md_tg_voice_count, (unsigned nTG, unsigned *pDown)) \
 	X (int, md_tg_voice_info, (unsigned nTG, unsigned nVoice, md_voice *pInfo)) \
+	/* A TG's notes merged into pState[128] and pLevel[128] (NULL: none), */ \
+	/* each kept at the most: state 3 key down, 2 held by a pedal, 1 */ \
+	/* sounding after its key came up; level md_voice's * 16 (0-255). */ \
+	/* Returns the TG's voices in use (0: none, or no such TG) */ \
+	X (unsigned, md_tg_notes, (unsigned nTG, unsigned char *pState, unsigned char *pLevel)) \
 	/* The peak of a TG's last chunk (0..1 and more: before the mixer), a meter */ \
 	X (float, md_tg_peak, (unsigned nTG)) \
 	/* The output's peak in a channel (1: left, 2: right; 1 to 8 with */ \

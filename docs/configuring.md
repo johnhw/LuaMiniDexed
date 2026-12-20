@@ -422,8 +422,16 @@ The widgets are `label`, `gap`, `value` (a colour table, a rate in frames), `ind
 (a label and a square, lit by a true value or, for a few frames, by a count that
 changes), `channels` (16 of them), `vu` (a meter in dB: it rises at once, falls 20 dB
 a second and holds its peak for a second, all adjustable), `bar` (the value
-shown over it), `row` (widgets side by side), `menu` and `log`. Each calls its function at its
-own rate, and draws only what changed.
+shown over it), `keys` (a keyboard), `row` (widgets side by side), `menu` and `log`. Each
+calls its function at its own rate, and draws only what changed.
+
+`P.keys()` is a keyboard of the 88 keys (`first`, `last`: others), drawn as a piano over
+`rows` rows (2 by default; a white key takes 2 columns or more, so 104 columns at the
+least, or the keys go in one row, a column each). Each key shows what its note is doing
+in the TGs: green while its key is down, blue while a pedal holds it, amber while it
+sounds after its key came up, dimming as it dies. It shows every TG's notes, or
+`P.keys { channel = 1 }` those on a MIDI channel, `P.keys { tgs = { 1, 2 } }` those of
+some TGs, or `source = fn` notes from elsewhere.
 
 `P.menu()` (the last widget of its panel: it takes the rows left) shows the menus as an
 outline: the items opened to get there, then the list in full, with each value's
@@ -436,8 +444,8 @@ background, so a panel takes a pane only for widgets that change and for its log
 panes at most). The comments at the top of `lua/panels.lua` list every option.
 
 `examples/scripts/hdmilayout.lua` fills the whole screen this way: the audio, the OSC and
-MIDI messages, the menu, stats, network and configuration panels, Lua's output and the
-log. Copy it to `SD:/lua/scripts/` to have it at every boot, and change its `Layout` to
+MIDI messages, the menu, stats, network and configuration panels, Lua's output, a
+keyboard and the log. Copy it to `SD:/lua/scripts/` to have it at every boot, and change its `Layout` to
 rearrange it.
 
 ### Controls

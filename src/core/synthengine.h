@@ -134,6 +134,12 @@ public:
 		       && m_pTG[nTG]->GetVoiceInfo (nVoice, rNote, rDown, rSustained, rSounding,
 						    rLevel, rGain, rPitch);
 	}
+	// A TG's notes (CDexedAdapter::GetNotes): 0, nothing merged, if it is
+	// not an active TG
+	unsigned GetNotes (unsigned nTG, uint8_t *pState, uint8_t *pLevel)
+	{
+		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetNotes (pState, pLevel) : 0;
+	}
 	float GetTGPeak (unsigned nTG) const;
 	// The curves stopped, every TG silent and in equal temperament (a full
 	// reset, before Lua is started again: synth.boot() sets the defaults)

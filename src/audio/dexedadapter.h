@@ -235,6 +235,52 @@ public:
 		return bOK;
 	}
 
+	// The notes' states, merged into pState[128] and pLevel[128] (each kept
+	// at the most of what is there and this TG's voices of the note): state
+	// 3 its key down, 2 held (sustain, sostenuto or hold), 1 sounding after
+	// its key came up; level as GetVoiceInfo's * 16 (0-255). Returns the
+	// voices in use
+	unsigned GetNotes (uint8_t *pState, uint8_t *pLevel)
+	{
+		unsigned nLive = 0;
+		m_SpinLock.Acquire ();
+		uint8_t uchCarriers = FmCore::get_carrier_operators (data[134]);
+		int nTranspose = data[144] - TRANSPOSE_FIX;
+		for (uint8_t i = 0; i < used_notes; i++)
+		{
+			const ProcessorVoice &rV = voices[i];
+			if (!rV.live) continue;
+			nLive++;
+			int nNote = rV.midi_note - nTranspose;
+			if (nNote < 0 || nNote > 127) continue;
+			uint8_t uchState = rV.keydown ? 3 : (rV.sustained || rV.sostenuted || rV.held) ? 2 : 1;
+			if (uchState == 1)		// up: only while it sounds
+			{
+				VoiceStatus Status;
+				rV.dx7_note->peekVoiceStatus (Status);
+				bool bSounding = false;
+				for (uint8_t op = 0; op < 6; op++)
+				{
+					if (   (uchCarriers & (1 << op))
+					    && !(Status.amp[op] <= VOICE_SILENCE_LEVEL && Status.ampStep[op] == 4))
+					{
+						bSounding = true;
+					}
+				}
+				if (!bSounding) continue;
+			}
+			if (uchState > pState[nNote]) pState[nNote] = uchState;
+			if (pLevel != 0)
+			{
+				float fLevel = rV.dx7_note->loudness (uchCarriers) / (float) (1 << 24) * 16.0f;
+				uint8_t uchLevel = fLevel <= 0.0f ? 0 : fLevel >= 255.0f ? 255 : (uint8_t) fLevel;
+				if (uchLevel > pLevel[nNote]) pLevel[nNote] = uchLevel;
+			}
+		}
+		m_SpinLock.Release ();
+		return nLive;
+	}
+
 	// For the tests: the modulation the controllers give, as last refreshed:
 	// pitch << 16 | amplitude << 8 | EG bias (0..127 each)
 	unsigned GetModulation (void) const

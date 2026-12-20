@@ -59,6 +59,19 @@
 --           the label, then under it [█████24%░░░░] (one row with
 --           inline = true): fn() -> a value; format as value's (default:
 --           a percentage of min-max)
+--   panels.keys({ first, last, rows, source, tgs, channel, white, black,
+--           gap, down, black_down, held, black_held, release, every })
+--           a keyboard, notes first-last (default 21-108: a piano's 88),
+--           in rows (default 2) as a piano (each white key 2 columns or
+--           more, the black keys in the rows above the lowest), or in one
+--           row (a key a column, or more); each key's colour its note's state:
+--           not playing (white, black), its key down (down), held by a
+--           pedal (held), sounding after its key came up (release: a list
+--           of { level up to (0-255), colour }). Its notes from source
+--           (default panels.notes(o))
+--   panels.notes({ tgs, channel })           a keys widget's source: the
+--           TGs in the list tgs (or a function giving it), or those on MIDI
+--           channel channel (or in omni), or every TG (md_tg_notes)
 --   panels.row(widget, ...)                  widgets side by side, each
 --           its own width (or an equal share)
 --   panels.menu({ inline, every, colours... })   the rows left: the menus
@@ -82,6 +95,7 @@ local hooks = require "hooks"
 local config = require "config"
 local sched = require "sched"
 local util = require "util"
+local ffi = require "ffi"
 
 local log = util.logger("panels")
 local floor, max, min = math.floor, math.max, math.min
@@ -583,6 +597,139 @@ function Widget.update_bar(w, s)
   runs[#runs + 1] = "]"
   runs[#runs + 1] = s.label
   s:put(w.at, w.row, runs)
+end
+
+-- A keyboard. Its keys' notes, from a source: fn(state, level) given two
+-- uint8_t[128], zeroed, to fill (as md_tg_notes: state 3 the key down, 2
+-- held by a pedal, 1 sounding after its key came up; level 0-255)
+local IsBlack = { [1] = true, [3] = true, [6] = true, [8] = true, [10] = true }
+
+M.KeyColours = {
+  white = 251, black = 238, gap = nil,              -- (gap: the panel's background)
+  down = "bright_green", black_down = 34, held = 39, black_held = 25,
+  release = { { 60, 94 }, { 100, 130 }, { 140, 172 }, { 255, 214 } },     -- (a note held: 150-180)
+}
+
+-- A keys widget's source: the notes of the TGs in the list tgs (or a
+-- function giving it), or those on MIDI channel channel (1-16, and those
+-- in omni), or else every TG that plays
+function M.notes(o)
+  o = o or {}
+  local native, synth = require "native", require "synth"
+  local Omni = require("channels").Omni
+  local tgs, ch = o.tgs, o.channel
+  return function(state, level)
+    local list = type(tgs) == "function" and tgs() or tgs
+    if list then
+      for _, tg in ipairs(list) do native.md_tg_notes(tg, state, level) end
+    else
+      for tg = 1, synth.tg_count() do
+        local c = ch and synth.channel(tg)
+        if not ch or c == ch or c == Omni then native.md_tg_notes(tg, state, level) end
+      end
+    end
+  end
+end
+
+function M.keys(o)
+  o = o or {}
+  local first, last = o.first or 21, o.last or 108
+  if type(first) ~= "number" or type(last) ~= "number" or first < 0 or last > 127 or first > last then
+    fail("keys: first %s and last %s are not notes 0-127, first to last", tostring(first), tostring(last))
+  end
+  local rows = o.rows or 2
+  if type(rows) ~= "number" or rows % 1 ~= 0 or rows < 1 or rows > 8 then fail("keys: rows %s is not 1 to 8", tostring(rows)) end
+  local source = o.source or M.notes(o)
+  check_fn(source, "keys")
+  local c = {}
+  for _, k in ipairs({ "white", "black", "gap", "down", "black_down", "held", "black_held" }) do
+    local v = o[k]
+    if v == nil then v = M.KeyColours[k] end
+    c[k] = opt_colour(v, "keys")
+  end
+  return widget("keys", { rows = rows, first = first, last = last, source = source, c = c,
+                          release = colour_list(o.release or M.KeyColours.release, "keys"),
+                          every = every(o, 1), state = ffi.new("uint8_t[128]"),
+                          level = ffi.new("uint8_t[128]") })
+end
+
+-- Where each key goes: w.cells[note] = { { col, row, text }, ... }. In 2
+-- rows or more, if each white key can have 2 columns: as a piano, the
+-- white keys side by side in the lowest row, the black keys over their
+-- gaps in the rows above; else in one row, a key (or more) a column. A key's last column is a
+-- half block, the gap after it
+function Widget.draw_keys(w, s, col, row, width)
+  local cells = {}
+  local function add(n, c, r, text)
+    cells[n] = cells[n] or {}
+    table.insert(cells[n], { c, r, screen.raw(text) })
+  end
+  local whites = 0
+  for n = w.first, w.last do if not IsBlack[n % 12] then whites = whites + 1 end end
+  local ww = whites > 0 and floor(width / whites) or 0
+  if w.rows >= 2 and ww >= 2 then
+    local x0 = col + floor((width - whites * ww) / 2)
+    local owner, last_of = {}, {}     -- the upper row's cells: whose; a white key's last
+    local j = 0
+    for n = w.first, w.last do
+      if not IsBlack[n % 12] then
+        for k = 0, ww - 1 do owner[x0 + j * ww + k] = n end
+        last_of[x0 + j * ww + ww - 1] = true
+        add(n, x0 + j * ww, row + w.rows - 1, Full:rep(ww - 1) .. Half)
+        j = j + 1
+      end
+    end
+    local bw = ww - 1
+    j = 0
+    for n = w.first, w.last do
+      if IsBlack[n % 12] then         -- over the gap before white key j
+        local at = x0 + j * ww - floor(bw / 2)
+        for k = at, at + bw - 1 do if k >= col and k < col + width then owner[k] = n end end
+      else j = j + 1 end
+    end
+    local k = x0
+    while k < x0 + whites * ww do
+      local n, text = owner[k], {}
+      while owner[k] == n and k < x0 + whites * ww do
+        text[#text + 1] = (last_of[k] and not IsBlack[n % 12]) and Half or Full
+        k = k + 1
+      end
+      for r = row, row + w.rows - 2 do add(n, k - #text, r, table.concat(text)) end
+    end
+  else
+    local count = w.last - w.first + 1
+    local kw = max(1, floor(width / count))
+    local fits = min(count, floor(width / kw))
+    local n0 = w.first + floor((count - fits) / 2)
+    local x0 = col + floor((width - fits * kw) / 2)
+    for i = 0, fits - 1 do
+      add(n0 + i, x0 + i * kw, row, kw >= 2 and Full:rep(kw - 1) .. Half or Full)
+    end
+  end
+  w.cells, w.shown = cells, {}
+  Widget.update_keys(w, s)
+end
+function Widget.update_keys(w, s)
+  if not w.cells then return end
+  ffi.fill(w.state, 128)
+  ffi.fill(w.level, 128)
+  local _, err = call(w, w.source, w.state, w.level)
+  local c, gap = w.c, w.c.gap or s.bg
+  for n = w.first, w.last do
+    local where = w.cells[n]
+    if where then
+      local st, black = err and 0 or w.state[n], IsBlack[n % 12]
+      local fg
+      if st == 3 then fg = black and c.black_down or c.down
+      elseif st == 2 then fg = black and c.black_held or c.held
+      elseif st == 1 then fg = colour_of(w.release, w.level[n])
+      else fg = black and c.black or c.white end
+      if fg ~= w.shown[n] then
+        w.shown[n] = fg
+        for _, p in ipairs(where) do s:put(p[1], p[2], p[3], fg, gap) end
+      end
+    end
+  end
 end
 
 function M.row(...)

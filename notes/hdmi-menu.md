@@ -321,6 +321,45 @@ focuses a console, where Lua typed in is run live, with a basic line editor.
 To build on: `console.lua` (the commands, `lua`), `pckeyboard.lua` (the keys; a script's
 `keys` hook can take them), and log panes (`panel:print`).
 
+**The plan (2026-12-20):**
+
+1. `console.lua`: the `lua` command's body becomes `console.eval(text)`: compiled as
+   `return text`, else as a statement; `jit.off`; run under `fault.call`; returns ok
+   and the result lines (`inspect` of each value) or the error. The `lua` command and
+   the screen console share it. A chunk that ends early (`<eof>` in the error) is
+   "incomplete", for continuation lines.
+2. `lua/lineedit.lua`: the line editor alone, no screen (unit-testable): `text`,
+   `pos`, `scroll`; `key(code, mods)` returns "enter", "esc", true (used) or false.
+   Characters from `menukeys.Chars` (US layout). ← → Home End, Ctrl+← → by word,
+   Backspace Delete, Ctrl+A E K U W, ↑ ↓ history (the session's, 200 lines; the
+   line being typed kept while stepping). `view(width)`: the visible part and the
+   cursor's column, scrolled sideways to keep the cursor in sight.
+3. Focus, in `pckeyboard.lua`: `M.focus` (nil, or a handler with `key(code, mods)`
+   and `repeats(code)`) gets every key pressed, before `menukeys.lua`, the actions
+   and the notes; key repeat as the menus'. Notes already sounding still get their
+   note offs. F12 (`M.ConsoleKey`, HID 0x45) toggles the console's focus; Esc on an
+   empty line gives the keys back.
+4. `panels.console()`: a log pane with an input row under it (its own one-row text
+   pane: one more pane), the last widget of its panel. While one is shown it is the
+   console's place; `print` goes there (wrapped while it is shown, put back by
+   `panels.stop`), so `hdmilayout.lua` drops its own print wrapper.
+5. `lua/screenconsole.lua` (the console itself): on Enter, echoes `> line` (in the
+   label colour), runs it (`console.eval`), prints the values (white) or the error
+   (red). `print` during a line goes to its pane. A line that is incomplete gets a
+   `>>` prompt and is run once complete. A line starting with `:` is a console
+   command (`:help`, `:test keys`, `:stats`), as over the serial port. Shift+Page
+   Up/Down pages the output (`pane:page`). The input row: the prompt, the text, the
+   cursor as a reversed cell; unfocused, a dim "F12: Lua console" hint.
+6. `hdmilayout.lua`: its Lua output panel becomes the console.
+7. Test `screencon`: key reports through `midi.keys` (as a USB keyboard's): F12 takes
+   the focus (a key then plays no note); a line typed, edited (Ctrl+A, Ctrl+K,
+   words, Delete), run, and its value, a print and an error in the pane; history;
+   a two-line function; a `:` command; Esc and F12 give the keys back (a note
+   plays). Plus `lineedit` on its own. A QEMU screendump; the suite; the Pi.
+
+Later: Tab completion (a table's fields, the modules), the history kept on the card
+(`SD:/lua/history.txt`), the console over the layout when no panel has it.
+
 ### 12.2 An 88-key keyboard strip (the user, 2026-12-20)
 
 A very short, wide pane showing the 88 keys of a piano (A0 to C8, MIDI notes 21 to 108),
@@ -340,6 +379,10 @@ key came up).
   at the screen's rate; a key's cells written only when its state changes. With 64 TGs
   of 24 voices that is 1536 voices to read a frame: to measure, and if too slow, a
   C++ call that gives the 128 notes' states at once.
+
+Done (2026-12-20): `panels.keys`, `panels.notes` and that C++ call, `md_tg_notes`
+(hdmi-progress.md, 8e). Two rows or more as a piano (the white keys side by side in
+the lowest, the black keys over their gaps above), or one row, a column a key.
 
 ### 12.3 A splash screen at boot (the user, 2026-12-20)
 

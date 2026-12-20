@@ -108,9 +108,8 @@ Steps 1 to 3 below are done (2026-12-20); 4 is under way.
    - e40fd3e: `examples/scripts/hdmilayout.lua` (a prototype, the user: it will
      change). Columns 60 | 56 | the rest: Audio (30) beside OSC over MIDI (30), with
      Lua output under them; the title (7 rows) over the menu; Stats beside Network
-     (30), with Configuration under them. Then a full-width Keyboard row (4 rows, a
-     placeholder for the 88-key strip, §12.2: 180 cells inside, room for 2 a key) and
-     the System log (12 rows).
+     (30), with Configuration under them. Then a full-width Keyboard row (the 88-key
+     strip, §12.2, below) and the System log (12 rows).
    - The console (§12.1) is to take the Lua output panel. Until then the script wraps
      `print` to show its lines there too: every Lua log line has the source "lua", so
      a source filter cannot pick out prints. (`logging.set_level` puts the plain print
@@ -133,11 +132,21 @@ Steps 1 to 3 below are done (2026-12-20); 4 is under way.
      after a boot. `md_cpu_clock(0)` is 1 ms (the firmware): the Clock value reads it
      every 5 s (it was `cpuguard.state()`, 3 ms, every 50 frames).
    - No watchdog notes on the Pi in any of this.
+   - The 88-key strip (§12.2), done first of the wishlist: `panels.keys` and its source
+     `panels.notes` (every TG, a channel's or a list of TGs), from a new C++ call,
+     `md_tg_notes` (a TG's 128 notes' states and levels in one call, under its lock;
+     the key, not the transposed note). A piano in 2 rows or more (white keys 3
+     columns at 188 wide, black keys over the gaps, a half block after each key), or
+     one row when narrow. The layout's Keyboard row is 5 rows (3 inside). Colours:
+     down green, held by a pedal blue, sounding after the key came up amber by level
+     (a held note's level is 150-180 here). Test `keys` (69E2691E): the layout, the
+     colours, writes only on changes, a broken source, md_tg_notes on real notes
+     (pedal, transpose, two TGs).
    - Backups of the card before 8e: `~/build/tgperf/before-8e/` (kernel, config.txt,
      minidexed.lua). The Pi keeps the `hdmi-8e` kernel.
 5. **Wishlist** (`hdmi-menu.md` §12, the user, 2026-12-20): the on-screen Lua console
    (§12.1: a key combination focuses it; live Lua with a line editor and history); an
-   88-key keyboard strip coloured by each key's state (§12.2); a splash screen for the
+   88-key keyboard strip coloured by each key's state (§12.2: done, under 8e above); a splash screen for the
    first half second of booting, if set (§12.3).
 6. **Later:** `tools/rex2lua.py` (`hdmi-menu.md` §9). The scratchpad converters this
    would be based on were `xp2lua256.py` and `xp2txt.py`. A `.xp` file is gzip: an
