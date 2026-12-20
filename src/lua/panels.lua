@@ -607,12 +607,10 @@ end
 -- The menus as an outline (menuview.lua): the rows left. Redrawn at the
 -- next frame after the menus write the display (the menu.shown hook), and
 -- every frames (default 10) for values changed from elsewhere (MIDI)
-local menu_writes = 0          -- (the hook counts the writes)
 function M.menu(o)
   o = o or {}
   local ok, st = pcall(require("menuview").style, o)
   if not ok then fail("menu: %s", tostring(st)) end
-  hooks.on("menu.shown", function() menu_writes = menu_writes + 1 end, { name = "panels.menu" })
   return widget("menu", { rows = 1, fill = true, every = 1, often = every(o, 10), style = st })
 end
 function Widget.draw_menu(w, s, col, row, width)
@@ -622,9 +620,10 @@ end
 function Widget.update_menu(w, s, frames)
   if not w.width or w.width < 4 then return end
   w.since_draw = (w.since_draw or 0) + frames
-  if w.seen == menu_writes and w.since_draw < w.often then return end
-  w.seen, w.since_draw = menu_writes, 0
-  local rows, err = call(w, require("menuview").rows, w.width, w.height, w.style, w.state)
+  local view = require "menuview"
+  if w.seen == view.writes and w.since_draw < w.often then return end
+  w.seen, w.since_draw = view.writes, 0
+  local rows, err = call(w, view.rows, w.width, w.height, w.style, w.state)
   if err then return end
   for r = 1, w.height do
     local x = rows[r]
@@ -809,6 +808,11 @@ function M.show(tree)
   shown = { list = list, by_name = by_name, panes = screen.panes, tree = tree, fps = fps }
   draw_background()
   draw_panes()
+  local views = 0               -- (the keys work the menus as a view shows them: menukeys.lua)
+  for _, panel in ipairs(list) do
+    for _, pl in ipairs(panel.placed) do if pl.w.kind == "menu" then views = views + 1 end end
+  end
+  if views > 0 then require("menuview").views = views end
   frame = 0
   task = sched.every(1000 / fps, function() M.update(1) end)
   return true
@@ -824,6 +828,8 @@ end
 
 function M.stop()
   if task then task:cancel(); task = nil end
+  local view = package.loaded.menuview
+  if view then view.views = 0 end
 end
 
 function M.get(name)

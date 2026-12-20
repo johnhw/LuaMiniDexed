@@ -27,13 +27,27 @@ local screen = require "screen"
 local panels_bar                -- panels.bar_runs (required when used: panels requires this)
 
 local floor, max, min = math.floor, math.max, math.min
+local hooks = require "hooks"
 
 local M = {}
+
+-- Redraws: views redraw when this changes (the menus wrote the display, or
+-- M.poke(): the number field changed)
+M.writes = 0
+function M.poke() M.writes = M.writes + 1 end
+hooks.on("menu.shown", M.poke, { name = "menuview" })
+
+M.views = 0             -- menu views on the screen (panels.lua counts them)
+
+-- The number field open on the value edited (menukeys.lua): { item, text,
+-- error }, or nil
+M.field = nil
 
 M.Theme = {
   fg = "bright_white", bg = 234, path = 245, submenu = 117, changed = 221,
   highlight_fg = 16, highlight_bg = 117, edit_fg = 16, edit_bg = 214,
   bar = 33, bar_edit = 214, bar_bg = 235, bar_empty = 239, choice = 250, on = "bright_green", off = 238,
+  field_fg = "bright_white", field_bg = 24, field_error = 124,
 }
 M.Arrow, M.Sub, M.Up, M.Down, M.Left, M.Right = "\26", "\16", "\30", "\31", "\17", "\16"
 M.Square = "\254"
@@ -188,11 +202,24 @@ local function widget(row, r, st, width, editing)
   end
 end
 
+M.kind = kind_of        -- (menukeys: what Enter does)
+
 local function changed(r)
   local p = r and r.p
   if not p or p.default == nil or r.value == nil then return false end
   local ok, d = pcall(D.to_number, p, p.default)
   return ok and d ~= r.value
+end
+
+-- The number field: what is typed, and a cursor; red if refused
+local function field(row, f, st, width)
+  local bg = f.error and st.field_error or st.field_bg
+  row:add("[", st.path)
+  local w = max(1, width - row.col - 1)
+  local text = cells(f.text) .. "_"
+  if #text > w then text = text:sub(-w) end
+  row:add(text, st.field_fg, bg):pad(row.col + w - #text, bg)
+  row:add("]", st.path)
 end
 
 ---------------------------------------------------------------------------
@@ -213,7 +240,12 @@ local function item_rows(it, r, st, width, indent, highlight, editing, lcd)
   if st.inline and r then
     local lw = st.label_width or 0
     label:add(mark .. name, fg, bg):pad(indent + 1 + lw + 1, bg):add(" ")
-    widget(label, r, st, width, highlight and editing)
+    local f = M.field
+    if highlight and editing and f and f.item == it then
+      field(label, f, st, width)
+    else
+      widget(label, r, st, width, highlight and editing)
+    end
     out[1] = label:done()
     return out
   end
@@ -225,7 +257,12 @@ local function item_rows(it, r, st, width, indent, highlight, editing, lcd)
   if shown then
     local row = new_row(width, st.fg, st.bg)
     row:add((" "):rep(indent + 1))
-    widget(row, shown, st, width, highlight and editing)
+    local f = M.field
+    if highlight and editing and f and f.item == it then
+      field(row, f, st, width)
+    else
+      widget(row, shown, st, width, highlight and editing)
+    end
     out[2] = row:done()
   end
   return out
@@ -292,7 +329,9 @@ function M.rows(width, height, st, state)
       local hl = i == l.highlight
       local sig = table.concat({ r and tostring(r.value) or "-", r and r.text or "-",
                                  hl and (l.editing and "e" or "h") or "", indent, cw, st.label_width or 0,
-                                 hl and l.editing and not r and lcd or "" }, "\0")
+                                 hl and l.editing and not r and lcd or "",
+                                 hl and M.field and M.field.item == it and
+                                   (M.field.text .. (M.field.error and "!" or "")) or "" }, "\0")
       local d = drawn[it]
       if not d or d.sig ~= sig then
         d = { sig = sig, rows = item_rows(it, r, st, cw, indent, hl, l.editing, lcd) }

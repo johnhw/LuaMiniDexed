@@ -80,6 +80,13 @@ chooses, Esc goes back, Home goes to the top, Page Up and Page Down change
 program, Tab changes TG, and the keypad's + and - set the master volume.
 The letter keys play notes.
 
+With the menus on an HDMI screen (a layout with `panels.menu`, see
+[configuring](configuring.md)), the keys follow the screen: ↑ and ↓ move the highlight,
+→ or Enter opens, ← or Esc goes back. While a value is edited, the arrows step it
+(Shift: by 1, Ctrl: by 10), Home and End go to its ends, Backspace sets its default, Esc
+goes back, and Enter opens a field to type a number (`64`, `+5`, `*2`, `2.5k`), or flips
+a switch. With Ctrl held, no key plays a note.
+
 ## 4. More sounds
 
 - **Performances:** Performance → Load in the menus. The card comes with a

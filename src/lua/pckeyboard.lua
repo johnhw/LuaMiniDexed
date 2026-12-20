@@ -16,7 +16,12 @@
 -- Other keys work the menus (M.Actions, M.ShiftActions: [code] = action):
 -- the arrows turn (up, down), select (right) and go back (left); Enter,
 -- Esc, Backspace, Home, Page Up/Down (program), Tab (TG) and keypad +/-
--- (volume) do what they say.
+-- (volume) do what they say. While the menus are on the HDMI screen
+-- (panels.menu), menukeys.lua has each key first: the arrows move as the
+-- screen shows the menus, and a value can be typed.
+--
+-- With Ctrl held a key plays no note: it is a command (M.CtrlActions:
+-- [code] = action), or nothing.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -61,6 +66,8 @@ M.Actions = {
 -- With Shift, up and down are as turned with the switch held (shortcuts)
 M.ShiftActions = { [0x52] = "press_up", [0x51] = "press_down", [0x2B] = "tg_down" }
 local Shift = 0x22              -- the modifier bits of both shift keys
+local Ctrl = 0x11
+M.CtrlActions = {}
 
 function M.new(emit)
   local last = { 0, 0, 0, 0, 0, 0 }
@@ -104,12 +111,20 @@ function M.new(emit)
     for i = 1, 6 do             -- pressed keys
       local code = keys[i]
       if code ~= 0 and not find(last, code) then
-        local action = bit.band(report[0], Shift) ~= 0
-                 and M.ShiftActions[code] or M.Actions[code]
-        if action then
-          actions.run(action)
-        else
-          note(0x90, code, M.Velocity)
+        local mods = report[0]
+        if not require("menukeys").key(code, mods) then
+          if bit.band(mods, Ctrl) ~= 0 then
+            local action = M.CtrlActions[code]
+            if action then actions.run(action) end
+          else
+            local action = bit.band(mods, Shift) ~= 0
+                     and M.ShiftActions[code] or M.Actions[code]
+            if action then
+              actions.run(action)
+            else
+              note(0x90, code, M.Velocity)
+            end
+          end
         end
       end
     end
