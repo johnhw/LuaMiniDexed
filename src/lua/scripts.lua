@@ -216,10 +216,7 @@ M.compile = compile
 -- Runs a compiled script as its owner: true, or nil and the error (what it
 -- hooked in is released)
 local function run(name, chunk, source, from)
-  local previous, current = hooks.owner, hooks.current
-  hooks.owner, hooks.current = name, nil        -- (loaded from a handler or task: still its own)
-  local ok, result = xpcall(chunk, traceback, name)
-  hooks.owner, hooks.current = previous, current
+  local ok, result = hooks.as(name, chunk, name)   -- (from a handler or task: still its own)
   if not ok then
     release(name)
     return nil, result

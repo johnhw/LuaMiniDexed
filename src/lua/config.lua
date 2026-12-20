@@ -84,7 +84,6 @@ local copy, same, lookup, set = util.copy, util.same, util.lookup, util.put
 local kinds = require "kinds"
 local buttons = require "buttons"
 local hooks = require "hooks"
-local traceback = debug.traceback  -- (a script may set the global debug to anything)
 local whole = kinds.whole
 
 local function ip(v)
@@ -836,10 +835,7 @@ local function changed(path)
   for _, h in ipairs(list) do
     if matches(h, path) then
       applied = applied or h.owner == nil
-      local previous = hooks.current
-      hooks.current = h.owner or false
-      local ok, err = xpcall(h[2], traceback, M.current, path)
-      hooks.current = previous
+      local ok, err = hooks.as(h.owner, h[2], M.current, path)
       if not ok then
         require("fault").report("config " .. path, err)
         if h.owner then
