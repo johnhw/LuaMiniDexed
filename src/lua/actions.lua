@@ -1,8 +1,11 @@
 -- actions.lua: named actions that controls run (the buttons and encoders
 -- of the controls settings, ui.lua) and scripts can run or add.
 --
---   actions.run(spec [, steps])  runs an action: true, or nil and
---                                "no action NAME". spec: "name" or
+--   actions.run(spec [, steps])  runs an action: true; false if it had
+--                                nothing to do (its fn returned false:
+--                                a key bound to it then does what it
+--                                would unbound, pckeyboard.lua); or nil
+--                                and "no action NAME". spec: "name" or
 --                                "name:arg" (amount: arg as a number, or
 --                                nil), or a list of them run in order
 --                                ({ "perf:2", "set:reverb.level=0.6" }:
@@ -11,7 +14,7 @@
 --                                clockwise, -n), nil for a button
 --   actions.register(name, fn [, owner])
 --                                adds or replaces one: fn(amount, steps,
---                                arg). owner: default the script making it
+--                                arg), false if it had nothing to do. owner: default the script making it
 --                                (hooks.owner_now), which takes it away when
 --                                it goes (what it replaced is back); false:
 --                                MiniDexed's own
@@ -132,8 +135,7 @@ function M.run(spec, steps)
   local name, amount, arg = M.parse(spec)
   local a = name and list[name]
   if not a then return nil, "no action " .. tostring(spec) end
-  a.fn(amount, steps, arg)
-  return true
+  return a.fn(amount, steps, arg) ~= false
 end
 
 ---------------------------------------------------------------------------

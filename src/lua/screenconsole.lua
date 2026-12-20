@@ -4,7 +4,7 @@
 -- one is shown, and takes it away when the panels go.
 --
 -- While a console is attached, the action "console" (actions.lua; F12 in
--- pckeyboard.Actions) gives it the keys: then they play no notes and work
+-- pckeyboard.Bindings) gives it the keys: then they play no notes and work
 -- no menus. F12 again, or Esc on an empty line, gives them back; so does
 -- a layout without a console (a relayout of the panels keeps them). A line
 -- typed (lineedit.lua: the keys there) runs on Enter, in the main loop:
@@ -129,8 +129,7 @@ local Handler = {
     if not place then return false end
     if code == keycodes.F12 then M.focus(false) return true end
     if code == keycodes.PageUp or code == keycodes.PageDown then
-      local rows = math.max(1, place.log_pane.h - 1)
-      place.log_pane:page(code == keycodes.PageUp and rows or -rows)
+      place.log_pane:page_by(code == keycodes.PageUp and -1 or 1)
       return true
     end
     local r = ed:key(code, mods)

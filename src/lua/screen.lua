@@ -22,6 +22,8 @@
 --                           to the script that sets it: when the script
 --                           goes, the setting's layout is back
 --   screen.pane(name)       a pane, by name or number (1 on), or nil
+--   screen.layout_owner()   the script whose layout is shown (it set it,
+--                           or panels.show did as it ran), or nil
 --   screen.panes            the layout's panes, in order
 --   screen.background       pane 0: every cell no pane has (places are the
 --                           screen's)
@@ -61,6 +63,9 @@
 --   pane:page(rows)         a log pane paged back (< 0: forward; nil:
 --                           following the log again); the rows it is back
 --                           (0: following)
+--   pane:page_by(pages)     a log pane paged a page (its rows less one)
+--                           at a time: forward, to newer lines (< 0: back);
+--                           the rows it is back
 --   pane:read(col, row, n)  the cells there, as code page 437: chars, attrs
 --   pane:field(row, label, value, fg, bg)  "label value" on a row, padded to
 --                           the pane's width (the label in M.LabelColour)
@@ -508,6 +513,10 @@ function Pane:page(rows)
   return native.md_pane_scroll(self.index, clamp(rows, -Far, Far))
 end
 
+function Pane:page_by(pages)
+  return self:page(-pages * max(1, self.h - 1))
+end
+
 function Pane:read(col, row, n)
   n = min(whole(n or 1, "n"), MaxCells)
   local c, a = ffi.new("char[?]", n + 1), ffi.new("uint16_t[?]", n + 1)
@@ -903,6 +912,8 @@ local function set_layout(list, from_setting)
   M.redraw()
   return true
 end
+
+function M.layout_owner() return layout_owner end
 
 function M.pane(name)
   if type(name) == "number" then return M.panes[name] end

@@ -343,9 +343,10 @@ With a screen, the boot loads a **dashboard**: the script `screen.dashboard` nam
 `screen.panes`). Changed while running, the old dashboard is unloaded and the new one
 loaded; a full reset loads it again. A name that is not on the card, or a script that
 fails (its panels too many for the screen, say), is shown in the menu's Problems, and
-the screen stays plain. A dashboard in `SD:/lua/scripts/` is loaded at boot anyway (as
-every script there), and `""` does not unload it. Without a screen, or in safe mode,
-none is loaded.
+the screen stays plain. Without a screen, or in safe mode, none is loaded; nor when a
+script in `SD:/lua/scripts/` has already laid the screen out itself (an older card's own
+layout is kept: the log says so). A dashboard in `SD:/lua/scripts/` is loaded at boot
+anyway (as every script there), and `""` does not unload it.
 
 A picture is made from ANSI art by `tools/ansi2lua.py` (see `examples/pictures/`). A
 script can show one later with `screen.splash(picture, ms, row)`: it is held for `ms`
@@ -377,11 +378,16 @@ again at once when it comes back.
 **Paging the log.** Shift+Page Up and Shift+Page Down on a PC keyboard page the system
 log back and forward, a screen at a time (Page Up and Down alone still change program),
 and Shift+End goes back to the newest lines; so does a page left alone for 30 s
-(`screenui.FollowMs`). The rows paged back show above the log, at the right of its
-frame's top line. The log paged is the plain screen's, or the panel named `log` of a
-panels layout (`hdmilayout.lua`'s System log). The actions `log_page_up`,
-`log_page_down` and `log_follow` do the same from a button, an encoder or a MIDI
-button. While the Lua console has the keys (F12), Page Up and Down page its output
+(`screenui.HoldMs`). The rows paged back show above the log, at the right of its
+frame's top line. The log paged is the first log pane that shows every source's lines:
+the plain screen's, or a panels layout's log with a level (`hdmilayout.lua`'s System
+log); `screenui.LogPane` names another (`modules = { screenui = { LogPane = "syslog.log"
+} }`: a panel's log pane is named after the panel, then `.log`). With no log shown the
+keys do what they do without Shift (Page Up and Down change program), and so do Alt+Page
+Up and Down with no table shown. In the menus' list to choose from, a number being typed
+or a name, the keys are the menus' (Shift+End goes to the end there). The actions
+`log_page_up`, `log_page_down` and `log_follow` do the same from a button, an encoder or
+a MIDI button. While the Lua console has the keys (F12), Page Up and Down page its output
 instead.
 
 `screen.panes` splits the screen into panes, up to 16. A script's layout

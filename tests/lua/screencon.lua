@@ -109,7 +109,7 @@ function M.run(log)
     check("an input pane", con.input_pane ~= nil, true)
     check("the hook print handled", hooked(), true)
     check("the action console", has_console_action(), true)
-    check("F12 runs it", pckeyboard.Actions[K.F12], "console")
+    check("F12 runs it", pckeyboard.Bindings[""][K.F12], "console")
     local inp, out = con.input_pane, con.log_pane
     check("the input row: the panel's last", con.iy + con.ih - 1, 58)
     check("the log above it", out.h, 57)

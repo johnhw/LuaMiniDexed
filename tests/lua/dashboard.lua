@@ -1,4 +1,4 @@
--- Test of the dashboard setting (screen.dashboard: main.dashboard,
+-- Test of the dashboard setting (screen.dashboard: screenui.dashboard,
 -- scripts.choose). Run with the console command "test dashboard".
 --
 --   1. The default is hdmilayout; the test card sets "" (the plain log
@@ -11,6 +11,9 @@
 --   6. A script loaded another way is left alone by the setting.
 --   7. One held by the setting and a performance (scripts.need) stays while
 --      either names it; one unloaded by hand is loaded again by a reset.
+--   8. Not loaded (quietly: no problem) in safe mode, nor while another
+--      script's layout is shown (it is kept); the dashboard's own layout
+--      does not stop another dashboard replacing it.
 -- The hash covers each check's name and whether it passed.
 
 local config = require "config"
@@ -51,6 +54,7 @@ function M.run(log)
   check(scripts.is_loaded("hdmilayout") and c and c.hdmilayout == scripts.LibraryDir .. "/hdmilayout.lua",
         "set: loaded from the library")
   check(panels.get("synth") ~= nil and panels.get("stats") ~= nil, "its panels shown")
+  check(screen.layout_owner() == "hdmilayout", "its layout, by its owner")
 
   -- 3. a reset loads it again
   scripts.reset()
@@ -96,6 +100,28 @@ function M.run(log)
   check(scripts.is_loaded("hdmilayout"), "the setting's gone: still the performance's")
   scripts.need("")
   check(not scripts.is_loaded("hdmilayout"), "neither's: unloaded")
+
+  -- 8. quietly not loaded
+  count = fault.problem_count
+  rawset(_G, "MINIDEXED_SAFE", true)
+  config.set(Slot, "hdmilayout")
+  rawset(_G, "MINIDEXED_SAFE", nil)
+  check(not scripts.is_loaded("hdmilayout") and fault.problem_count == count,
+        "safe mode: not loaded, no problem")
+  config.set(Slot, "")
+  local own = "require('screen').layout({ { name = 't', x = 0, y = 0, w = 20, h = 5 } })"
+  check(scripts.load("t_layout", own, "test"), "a script's own layout")
+  config.set(Slot, "hdmilayout")
+  check(not scripts.is_loaded("hdmilayout") and screen.pane("t") ~= nil
+        and fault.problem_count == count, "its layout kept, no problem")
+  scripts.unload("t_layout")
+  config.set(Slot, "")
+  config.set(Slot, "hdmilayout")
+  check(scripts.load("t_dash2", "return {}", "test"), "another dashboard")
+  config.set(Slot, "t_dash2")
+  check(not scripts.is_loaded("hdmilayout"), "replaces the one before")
+  config.set(Slot, "")
+  scripts.unload("t_dash2")
 
   config.set(Slot, before)
   log(("%d checks failed"):format(failed))

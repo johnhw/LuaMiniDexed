@@ -10,17 +10,21 @@
 --   2. screen.blank_after_ms: blank after that long with no input; a PC
 --      key shows it again and still does its action (keypad + : volume up);
 --      MIDI from a device shows it again; a menu event does; 0: never.
---   3. The actions: screen_off (input within screenui.GraceMs does not
---      show it again: the key's release; input after does); screen shows a
---      blank screen and blanks a shown one; screen_on.
+--   3. The actions: screen_off (MIDI within screenui.GraceMs does not
+--      show it again: a MIDI button's release; MIDI after does); screen
+--      shows a blank screen and blanks a shown one; screen_on.
 --   4. Paging the plain screen's log (pane "log") with Shift+Page Up,
 --      Shift+Page Down and Shift+End through a PC keyboard: a page is the
 --      pane's rows less one; the mark above it says how far back, and what
 --      it covered comes back; the newest lines again after
---      screenui.FollowMs. Page Up alone is still program up.
+--      screenui.HoldMs. Page Up alone is still program up.
 --   5. A panels log named "log" (as hdmilayout.lua's): its pane "log.log"
 --      paged, the mark on its frame's top line; a background redrawn keeps
 --      the mark; a relayout forgets it.
+--   6. The keys' overlaps: with no log or table shown, Shift or Alt+Page
+--      Up and Down change the program (as without Shift or Alt); in the
+--      menus' list to choose from, Shift+Page Down and Shift+End move it,
+--      and in a name typed Shift+End moves the cursor (the log not paged).
 -- The hash covers each check's name and result.
 
 local ffi = require "ffi"
@@ -38,6 +42,8 @@ local midi = require "midi"
 local pckeyboard = require "pckeyboard"
 local keycodes = require "keycodes"
 local synth = require "synth"
+local menu = require "menu"
+local view = require "menuview"
 local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
@@ -88,7 +94,23 @@ function M.run(log)
     midi.keys(report, 8, "ukbd-test")
   end
 
-  local saved = { grace = screenui.GraceMs, follow = screenui.FollowMs,
+  -- a MIDI button's input (CC 3, an undefined one), from a device
+  local cc_msg = ffi.new("uint8_t[3]", 0xB0, 3, 0)
+  local function cc(value)
+    cc_msg[2] = value
+    N.md_midi_inject("umidi1", cc_msg, 3, 0)
+    events.drain()
+  end
+  -- the menu events the keys send, used up (no program changes)
+  local event
+  local function record(name) event = name return true end
+  local function sent(code, mods)
+    event = nil
+    key(code, mods)
+    return event
+  end
+
+  local saved = { grace = screenui.GraceMs, hold = screenui.HoldMs,
                   volume = synth.master_volume() }
   local function body()
     -- 1. blank
@@ -166,15 +188,14 @@ function M.run(log)
 
     -- 3. the actions
     screenui.GraceMs = 300
-    key(K.F12, 0, false)                -- (a key down: its release comes after)
     actions.run("screen_off")
     check("screen_off", screen.blanked(), true)
-    key(0)                              -- (the release)
-    waits(function() return false end, 50)
-    check("the key's release does not show it", screen.blanked(), true)
+    cc(0)                               -- (a MIDI button's release)
+    waits(function() return false end, 150)
+    check("MIDI within the grace does not show it", screen.blanked(), true)
     waits(function() return false end, 300)
-    key(K.F12)
-    ok_("a key after the grace does", waits(function() return not screen.blanked() end, 1000))
+    cc(0)
+    ok_("MIDI after the grace does", waits(function() return not screen.blanked() end, 1000))
     actions.run("screen")
     check("screen: blanks a shown screen", screen.blanked(), true)
     waits(function() return false end, 350)
@@ -217,18 +238,19 @@ function M.run(log)
     line("after")
     frames(400)
     check("following again", last(), "after")
-    screenui.FollowMs = 300
+    screenui.HoldMs = 300
     key(K.PageUp, K.Shift)
     ok_("paged", mark() ~= "")
-    ok_("following after FollowMs", waits(function() return mark() == "" end, 2000))
+    ok_("following after HoldMs", waits(function() return mark() == "" end, 2000))
     frames(400)
     check("the newest again", last(), "after")
-    check("Page Up alone: program up", pckeyboard.Actions[K.PageUp], "program_up")
+    check("Page Up alone: program up", sent(K.PageUp), "program_up")
+    check("and the log not paged", mark(), "")
     key(K.PageUp, K.Shift + K.Ctrl)
     check("Ctrl+Shift+Page Up: not the log's", mark(), "")
 
     -- 5. a panels log named "log"
-    screenui.FollowMs = saved.follow
+    screenui.HoldMs = saved.hold
     T.md_test_screen_clear()
     shown = panels.show { cols = {
       { name = "other", widgets = { panels.log {} } },
@@ -259,10 +281,48 @@ function M.run(log)
     screen.layout({})
     local back, why = screenui.page_log(1)
     check("no system log: nil and why", back == nil and why ~= nil, true)
+
+    -- 6. the keys' overlaps
+    check("no log: Shift+Page Up is program up", sent(K.PageUp, K.Shift), "program_up")
+    check("Shift+Page Down: program down", sent(K.PageDown, K.Shift), "program_down")
+    check("no table: Alt+Page Up is program up", sent(K.PageUp, K.Alt), "program_up")
+    check("Alt+Page Down: program down", sent(K.PageDown, K.Alt), "program_down")
+    shown = panels.show { cols = {
+      { size = 40, name = "menu", widgets = { panels.menu() } },
+      { name = "log", widgets = { panels.log { level = "notice" } } } } }
+    check("the menus and a log shown", shown, true)
+    lp = screen.pane("log.log")
+    lines("m%d", 2 * lp.h)
+    frames(400)
+    menu.go("/TG1/Voice")
+    key(K.letter "F", K.Ctrl)
+    local pk = view.picker
+    local at = pk and pk.at
+    ok_("a list to choose from", pk ~= nil)
+    key(K.PageDown, K.Shift)
+    check("Shift+Page Down: the list's", pk and pk.at, at and math.min(at + 10, #pk.matches))
+    key(K.End, K.Shift)
+    check("Shift+End: the list's end", pk and pk.at, pk and #pk.matches)
+    check("the log not paged", lp:page(0), 0)
+    key(K.Escape)
+    check("closed", view.picker, nil)
+    local name = synth.voice_name(1)
+    synth.set_voice_name(1, "ABCDEFGHIJ")
+    menu.go("/TG1/Edit Voice/Name")
+    key(K.End, K.Shift)
+    local t = menu.text()
+    check("a name: Shift+End moves the cursor", t and t.position, 9)
+    key(K.Escape)
+    synth.set_voice_name(1, name)
+    menu.event("home")
+    panels.stop()
+    screen.layout()
   end
 
+  hooks.on("ui.event", record, { name = "t_screenblank", order = 1000 })
   local ok, err = pcall(screentest.held, body)
-  screenui.GraceMs, screenui.FollowMs = saved.grace, saved.follow
+  hooks.off("ui.event", record)
+  screenui.GraceMs, screenui.HoldMs = saved.grace, saved.hold
   config.set("screen.blank_after_ms", nil)
   screen.blank(false)
   synth.set_master_volume(saved.volume)
