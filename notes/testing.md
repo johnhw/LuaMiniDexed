@@ -14,7 +14,7 @@ the approach, the hardware tests, and what has and has not been tested.
   test with the change taken out and getting the old hash), then re-freeze it and say why
   in the commit. Adding a setting changes `test config`'s hash, for example.
 - **Run before each commit:** the QEMU suite (`qemu/build.sh && qemu/make-sd.sh &&
-  tests/run-all.sh`, about 7 minutes, ends with `ALL PASSED`) and the host tests, in a
+  tests/run-all.sh`, about 30 minutes, ends with `ALL PASSED`) and the host tests, in a
   Linux build clone (`build.md`):
 
   ```
@@ -36,6 +36,8 @@ the approach, the hardware tests, and what has and has not been tested.
 | `delay/`, `chorus/`, `eq/`, `stereo/`, `compressor/` | measured responses, stability, cost |
 | `waves/`, `logwaves/`, `tx81z/` | the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables |
 | `tgqueue/` | a TG's event queue keeps room for what ends sound: key ups, notes off, panic, a pedal let go, behind a flood of controls |
+| `sound/drift-test.sh` | HDMI's second output: the drift resampler (`core/driftresampler.h`) against simulated clocks, ±150 ppm: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
+| `ansi/` | `tools/ansi2lua.py` (ANSI art as pictures for the HDMI screen): colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, and each picture read back by LuaJIT |
 | `config-defaults.sh` | C++'s fallback defaults agree with the Lua schema |
 | `config-equiv.sh`, `perf-equiv.sh` | the ini converter against the old loader: every setting of every test, shipped and hardware file, and 362 Soundplantage performances |
 | `schema.sh` | `tools/schema.json` is current |

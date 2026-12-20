@@ -59,7 +59,11 @@ fi
 # log-lines: CLogger::RegisterLineHandler, each line with its severity
 # (the HDMI console colours the log by it: notes/hdmi.md)
 # dma-source-stride: SetupMemCopy2D's source may skip bytes after each
-# block too (the HDMI console scrolls a narrow pane's pixels by DMA)
+# block too (the HDMI console scrolls a narrow pane's pixels by DMA), and
+# its cache clean may be left to the caller (bCleanSource: the console
+# cleans only the rows it drew)
+# sound-underruns: CSoundBaseDevice::GetUnderruns, the chunks filled with
+# silence (the screen's Stats shows missed buffers)
 for P in src/patches/circle-*.diff; do
 	(cd circle-stdlib/libs/circle && \
 		(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))

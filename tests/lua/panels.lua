@@ -157,7 +157,7 @@ function M.run(log)
   local audio, stats = panels.get("audio"), panels.get("stats")
   local ap, sp = audio.text_pane, stats.text_pane
   check(ap and sp and audio.log_pane == nil, "text panes for panels whose widgets change")
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
   settled("the layout")
 
   -- 3. widgets
@@ -172,7 +172,7 @@ function M.run(log)
   v.ch[3] = 1
   panels.update(1)
   check(attrs(ap, 3, 1, 1) == tostring(On), "a channel's count changed: lit")
-  panels.update(4)
+  panels.update(5)
   check(attrs(ap, 3, 1, 1) == tostring(On), "lit for its hold (6 frames)")
   panels.update(1)
   check(attrs(ap, 3, 1, 1) == tostring(Off), "then unlit")
@@ -228,11 +228,11 @@ function M.run(log)
         "the value's colours swapped where the bar is full: " .. table.concat(ba, ","))
   same(screen.cells("x") .. table.concat((function()
          local out = {}
-         for _, r in ipairs(panels.bar_runs(4, 1, "100%", 15, 0)) do
+         for _, r in ipairs(screen.bar_runs(4, 1, "100%", 15, 0)) do
            if type(r) ~= "table" or getmetatable(r) then out[#out + 1] = screen.cells(r) end
          end
          return out
-       end)()), "x100%", "panels.bar_runs: the text when it fits")
+       end)()), "x100%", "screen.bar_runs: the text when it fits")
 
   -- values
   same(sp:read(1, 0, 16), "TG 8    Poly 16 ", "values side by side")
@@ -258,7 +258,7 @@ function M.run(log)
     if ml:read(0, r, 16) == "NtOn  1  C#4  67" then found = r end
   end
   check(found ~= nil, "a line printed to a panel's log")
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
   h:add(T.md_test_screen_pixels())
 
   -- 4. unchanged: nothing drawn
@@ -268,9 +268,9 @@ function M.run(log)
   panels.update(20)
   check(puts == 0, ("unchanged values write nothing (%d writes)"):format(puts))
   sp.put = nil
-  local before = N.md_screen_hash()
+  local before = T.md_screen_hash()
   screen.redraw()
-  check(N.md_screen_hash() == before, "screen.redraw keeps every cell")
+  check(T.md_screen_hash() == before, "screen.redraw keeps every cell")
 
   -- 5. refused; another's layout
   local many = { cols = {} }
@@ -280,11 +280,11 @@ function M.run(log)
   refused({ widgets = { panels.log {}, panels.gap() } }, "the log is its last", "a widget after a log")
   check(not pcall(panels.value, "x", 42), "a value with no function refused")
   check(not pcall(panels.vu, "x", function() end, { colours = { { "a" } } }), "a bad colour table refused")
-  check(N.md_screen_hash() == before and panels.get("stats") == stats, "the panels kept")
+  check(T.md_screen_hash() == before and panels.get("stats") == stats, "the panels kept")
   screen.layout()
   check(panels.get("stats") == nil, "another layout: the panels gone")
   panels.update(10)                             -- (nothing to do, no error)
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
 
   panels.stop()
   config.set("screen.margin_x", nil)            -- (as the settings have them)

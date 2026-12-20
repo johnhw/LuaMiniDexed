@@ -32,7 +32,8 @@
 # --utf8 reads a UTF-8 file (from a modern terminal) instead, its characters
 # mapped back to code page 437 ('?' for one it lacks).
 #
-# Cells never written are blank, white on black; the picture is as tall as
+# Cells never written are blank, white on black; the picture is as wide as
+# its furthest column written (a character, or K's erasing) and as tall as
 # its last row with a cell written.
 #
 # Usage: tools/ansi2lua.py IN.ans [-o OUT.lua] [--width N] [--ice|--no-ice]
@@ -44,7 +45,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from psf2c import CP437         # noqa: E402  (each byte's Unicode character)
+from cp437 import CP437         # noqa: E402  (each byte's Unicode character)
 
 TO_BYTE = {}
 for _b, _u in enumerate(CP437):
@@ -103,6 +104,7 @@ class Screen:
     def __init__(self, width, ice):
         self.w, self.ice = width, ice
         self.rows = {}
+        self.used = 0                   # the columns written: the furthest + 1
         self.x = self.y = 0
         self.saved = (0, 0)
         self.reset()
@@ -125,6 +127,7 @@ class Screen:
 
     def put(self, byte):
         self.row(self.y)[self.x] = [byte, self.attr()]
+        self.used = max(self.used, self.x + 1)
         self.x += 1
         if self.x >= self.w:
             self.x, self.y = 0, self.y + 1
@@ -201,11 +204,13 @@ class Screen:
         elif final == "J":
             if params and params[0] == 2:
                 self.rows = {}
+                self.used = 0
                 self.x = self.y = 0
         elif final == "K":
             r = self.row(self.y)
             for x in range(self.x, self.w):
                 r[x] = [0x20, self.attr()]
+            self.used = self.w
 
     def feed(self, data):
         i, n = 0, len(data)
@@ -242,9 +247,10 @@ class Screen:
             i += 1
 
     def picture(self):
+        """The rows, each self.used cells"""
         h = max(self.rows) + 1 if self.rows else 0
-        blank = [[0x20, 0x07]] * self.w
-        return [self.rows.get(y, blank) for y in range(h)]
+        blank = [[0x20, 0x07]] * self.used
+        return [self.rows[y][:self.used] if y in self.rows else blank for y in range(h)]
 
 
 def xterm(i):
@@ -285,23 +291,23 @@ def lua_string(bs):
 
 
 def convert(data, width=None, ice=None, utf8=False):
-    """(rows, w, sauce): rows a list of [[byte, attr], ...], attr fg | bg << 8"""
+    """(rows, w, sauce): rows a list of [[byte, attr], ...], attr fg | bg << 8;
+    w the columns written, at most the width (where a line wraps)"""
     data, sauce = strip_sauce(data)
     if utf8:
         data = utf8_to_cp437(data)
-    w = width or sauce.width or 80
-    s = Screen(w, sauce.ice if ice is None else ice)
+    s = Screen(width or sauce.width or 80, sauce.ice if ice is None else ice)
     s.feed(data)
-    return s.picture(), w, sauce
+    return s.picture(), s.used, sauce
 
 
 def to_lua(rows, w, sauce, name):
+    two = wide(rows)
     out = ["-- %s: a picture for the HDMI screen (screen.picture, screen.blit)." % name,
            "-- Made by tools/ansi2lua.py; each row its characters (code page 437) and",
-           "-- its attributes (%s)." % ("fg, bg: two bytes a cell" if wide(rows) else "fg + 16 * bg"),
+           "-- its attributes (%s)." % ("fg, bg: two bytes a cell" if two else "fg + 16 * bg"),
            "return {",
            "  w = %d, h = %d," % (w, len(rows))]
-    two = wide(rows)
     if two:
         out.append("  colours = 256,")
     if sauce.title:
@@ -321,7 +327,7 @@ def main():
     p = argparse.ArgumentParser(description="ANSI art as a picture for the HDMI screen")
     p.add_argument("input")
     p.add_argument("-o", "--output")
-    p.add_argument("--width", type=int, help="columns (default the SAUCE's, else 80)")
+    p.add_argument("--width", type=int, help="the wrap's column (default the SAUCE's, else 80)")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--ice", dest="ice", action="store_true", default=None,
                    help="blink makes the background bright")

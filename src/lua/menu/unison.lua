@@ -10,7 +10,7 @@ function M.install(H, E)
   local N = require "native"
   local TGRows = require("perffile").by_path
   local s, S, flush = E.s, E.S, E.flush
-  local display, item_name, this_tg, tg_shortcut, edit = E.display, E.item_name, E.tg, E.tg_shortcut, E.edit
+  local display, item_name, this_tg, tg_shortcut = E.display, E.item_name, E.tg, E.tg_shortcut
   -- Unison: the TG and the next ones (voices in all) play its voice, each
   -- detuned and panned a step further apart. [param] = { key, min, max }:
   -- the detune and spread go to the TG settings' most (lua/perffile.lua)
@@ -62,19 +62,36 @@ function M.install(H, E)
   -- a performance loaded: its TGs are not a unison any more
   require("hooks").on("performance.applied", function() s.unison = {} end, "menu unison")
 
-  function H.unison(event)
-    local tg = this_tg()
+  local function unison(tg)
     local u = s.unison[tg] or { voices = 1, detune = 0, spread = 0 }
     s.unison[tg] = u
-    local n = UnisonItems[s.parameter]
-    local p = { min = n[2], max = n[3] or math.min(M.Voices, s.tgs - tg + 1), step = 1 }
-    local value = edit(event, p, u[n[1]], function(v)
-      u[n[1]] = v
-      apply_unison(tg)
-    end, tg_shortcut)
-    if not value then return end
-    display("TG" .. tg, item_name(), tostring(u[n[1]]), value > p.min, value < p.max)
+    return u
   end
+  local Unison = {
+    tg = true,
+    get = function(r, it, _, tg)
+      local n = UnisonItems[it.param]
+      if not n then return nil end
+      r.p = { min = n[2], max = n[3] or math.min(M.Voices, s.tgs - tg + 1), step = 1 }
+      r.value = unison(tg)[n[1]]
+      r.text = tostring(r.value)
+      return r
+    end,
+    set = function(it, _, tg)
+      local key = UnisonItems[it.param][1]
+      return function(v)
+        unison(tg)[key] = v
+        apply_unison(tg)
+      end
+    end,
+  }
+
+  function H.unison(event)
+    local value, p = E.edit_value(event, Unison, tg_shortcut)
+    if not value then return end
+    display("TG" .. this_tg(), item_name(), E.value_now(Unison).text, value > p.min, value < p.max)
+  end
+  E.Values[H.unison] = Unison
 end
 
 return M

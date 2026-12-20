@@ -6,7 +6,7 @@
 # compared with the expected output in tests/expected/ (see
 # tests/expected.sh; FREEZE=1 accepts the current output instead). Each
 # run stops at its "quit" or, if it hangs, at its time limit (QEMU is
-# killed). Exit status 0 if all pass. About 7 minutes.
+# killed). Exit status 0 if all pass. About 30 minutes.
 #
 # Usage: tests/run-all.sh   (after qemu/build.sh)
 #

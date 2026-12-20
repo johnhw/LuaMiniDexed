@@ -23,6 +23,8 @@ applies and still does what it says.
 | `circle-emmc-poll.diff` | Circle | 13 | the SD card polled every 10 ms while it starts | boot time: Circle waited 500 ms a poll |
 | `circle-tcp-ack.diff` | Circle | 20 | a 1-byte ACK counted as data | FTP downloads whose last segment was 1 byte never finished |
 | `circle-sound-underruns.diff` | Circle | 40 | a count of the chunks the sound device filled with silence | the screen's Stats shows missed buffers (`md_audio_underruns`); Circle padded them without a trace |
+| `circle-log-lines.diff` | Circle | 99 | `CLogger::RegisterLineHandler`: each log line handed over with its severity and source | the HDMI console shows the log in panes, coloured by severity; Circle's logger offered only the text written to its device |
+| `circle-dma-source-stride.diff` | Circle | 132 | `SetupMemCopy2D` with a source stride, and the source's cache clean made optional | the HDMI console scrolls a narrow pane by a DMA move inside its pixels; it cleans the rows it drew itself, not the whole screen each copy |
 | `circle-i2c-timeout.diff` | Circle | 228 | a time limit on every I2C wait | a stuck bus hung the main loop until the hardware watchdog reset the Pi |
 | `synth-dexed-tuning.diff` | Synth_Dexed | 150 | a tuning table per instance | microtuning (Scala, MIDI Tuning Standard) |
 | `synth-dexed-voices.diff` | Synth_Dexed | 125 | a better choice of voice for a new note; a fixed steal | a new note cut off a release still sounding while a silent voice was free; the steal's clock wrapped every 72 minutes |
@@ -159,6 +161,42 @@ The sound, on cores 1–3, never waited.
 
 SPI needs no such limit, because its clock is the Pi's own: a device cannot stall it.
 This is a candidate to report upstream, reworded.
+
+### `circle-log-lines.diff`: each log line to a handler
+
+**What:** `CLogger::RegisterLineHandler (pHandler, pParam)` registers one handler, which
+`Write` and `WriteNoAlloc` call with each line written (at the log level or above): its
+severity, source, message and time (empty from `WriteNoAlloc`), before the line goes to
+the log's device. The handler runs in the writer's context: any core, a task or an IRQ.
+
+**Why:** the HDMI console (`core/screenconsole.cpp`) shows the log in panes, filtered
+and coloured by severity and source (`notes/hdmi.md` §9.6). Circle's logger gave only
+the formatted text to its target device, which would have meant parsing it back.
+
+**Checked by:** every boot with the screen on: the log in its panes, in QEMU
+(`qemu/screenshot.sh`) and on a Pi 4. `test screen` checks the panes' filters by source
+and severity and the log's colours, on lines given to the console directly
+(`md_test_screen_line`), with the logger's held off.
+
+### `circle-dma-source-stride.diff`: a 2D copy's source stride; the source's clean optional
+
+**What:** `CDMAChannel::SetupMemCopy2D` (and DMA4's) gains two arguments, both with
+defaults that keep the old behaviour:
+
+- `nSourceStride`: bytes skipped after each block in the source, as `nBlockStride` is
+  in the destination (default 0: a continuous source);
+- `bCleanSource`: `FALSE` leaves the source's data cache alone, for a caller that has
+  written it back itself (default `TRUE`: cleaned and invalidated, as before, now over
+  the strided range).
+
+**Why:** the HDMI console scrolls a narrow log pane by one DMA move of its columns
+inside the off-screen pixels: both sides skip the rest of each row (`notes/hdmi.md`
+§9.6, "Scrolling"). And it cleans the rows the CPU drew itself (`CleanChanged`), once
+before a frame's moves and its copy out: otherwise each copy cleaned the whole 4 MB
+screen, and the moves chained from the DMA's IRQ would clean in the IRQ.
+
+**Checked by:** `test screen` (two panes scrolling at once, every cell's pixels checked
+off-screen and in the framebuffer after each step), in QEMU and on a Pi 4.
 
 ### `circle-sound-underruns.diff`: underruns counted
 

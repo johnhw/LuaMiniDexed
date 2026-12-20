@@ -3,6 +3,22 @@
 //
 // The HDMI console (screenconsole.h, notes/hdmi.md)
 //
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
 #include "screenconsole.h"
 #include "cp437.h"
 #include <circle/bcmframebuffer.h>
@@ -11,6 +27,8 @@
 #include <circle/synchronize.h>
 #include <circle/timer.h>
 #include <string.h>
+#include <stddef.h>
+#include <math.h>
 #include <assert.h>
 
 // The VGA colours, in ANSI order (notes/hdmi.md §3.7), as RGB
@@ -20,16 +38,16 @@ static const u32 VGAColours[16] =
 	0x555555, 0xFF5555, 0x55FF55, 0xFFFF55, 0x5555FF, 0xFF55FF, 0x55FFFF, 0xFFFFFF
 };
 
-// A log line's colours: its text's by severity (panic, error, warning,
-// notice, debug; a notice is in the pane's own colours, the others on the
-// pane's background but a panic), and the time and source before it
-static const u8 SeverityFore[5] =
+// A log line's colours until Lua sets them (md_screen_log_colours): its
+// text's by severity (panic, error, warning, notice, debug; a notice, 0, in
+// the pane's own colours, the others on the pane's background but a
+// panic), and the time and source's before it
+static const u16 DefaultLogColours[] =
 {
-	CScreenConsole::BrightWhite, CScreenConsole::BrightRed, CScreenConsole::BrightYellow,
-	CScreenConsole::White, CScreenConsole::Grey
+	CScreenConsole::Attr (CScreenConsole::BrightWhite, CScreenConsole::Red),
+	CScreenConsole::BrightRed, CScreenConsole::BrightYellow, 0, CScreenConsole::Grey,
+	CScreenConsole::Grey
 };
-static const u16 PanicAttr = (u16) (CScreenConsole::Red << 8 | CScreenConsole::BrightWhite);
-static const u8 PrefixFore = CScreenConsole::Grey;
 static const u16 NormalAttr = CScreenConsole::White;
 
 #if RASPPI >= 4
@@ -38,7 +56,7 @@ static const unsigned DMABurst = 4;		// DMA4 (notes/hdmi.md §9.5)
 static const unsigned DMABurst = 1;		// longer bursts hung the legacy engine
 #endif
 
-// SetLayout's refusals: (the reason << 8) | the pane (from 1)
+// SetLayout's refusals: (the reason << 8) | the pane (from 1) (luaapi.h)
 enum { LayoutTooMany = 1, LayoutKind, LayoutOutside, LayoutOverlap };
 
 static u16 RGB565 (u32 nRGB)
@@ -128,40 +146,42 @@ CScreenConsole::CScreenConsole (void)
 	m_pDMA (0),
 	m_pPixels (0),
 	m_pPixelMemory (0),
-	m_bRunning (FALSE),
+	m_bRunning (false),
+	m_bBooting (false),
 	m_nLogIn (0),
 	m_nLogOut (0),
-	m_bHold (FALSE),
-	m_bInPanic (FALSE),
-	m_bFrozen (FALSE),
-	m_nFreezeEnd (0),
+	m_bTakeLines (false),
+	m_bHold (false),
+	m_bInPanic (false),
 	m_nRawLength (0),
+	m_bFreezing (false),
+	m_nFreezeMillis (0),
+	m_bFrozen (false),
+	m_nFreezeEnd (0),
 	m_nHistoryIn (0),
 	m_nHistoryFloor (0),
+	m_nPlaces (0),
 	m_nPanes (0),
-	m_nPeriod (1000000 / 30),
-	m_nBudget (4000),
 	m_nNextFrame (0),
 	m_nFrameStart (0),
 	m_nDrawFrom (0),
 	m_nChangedY1 (Height),
 	m_nChangedY2 (0),
-	m_bNeedCopy (FALSE),
-	m_bScrolled (FALSE),
+	m_bNeedCopy (false),
+	m_bScrolled (false),
 	m_nJobs (0),
 	m_nJobNext (0),
-	m_bCopyBusy (FALSE),
+	m_bCopyBusy (false),
 	m_nCopyStart (0)
 {
-	for (unsigned i = 0; i < Colours; i++)
-	{
-		m_PaletteRGB[i] = DefaultColour (i);
-		m_Palette[i] = RGB565 (m_PaletteRGB[i]);
-	}
+	ResetColours ();
 	memset (m_Pane, 0, sizeof m_Pane);
+	memset (m_PlaceKey, 0, sizeof m_PlaceKey);	// (no pane's: its w is 0)
+	memset (m_PlaceId, 0, sizeof m_PlaceId);
 	memset (&m_Stats, 0, sizeof m_Stats);
 	m_Stats.columns = Columns;
 	m_Stats.rows = Rows;
+	SetRate (DefaultFPS, DefaultBudgetMicros);
 	DefaultLayout ();			// every cell drawn at the first frame
 }
 
@@ -175,15 +195,16 @@ void CScreenConsole::AttachLogger (CLogger *pLogger)
 	m_pLogger = pLogger;
 	if (m_pLogger != 0)
 	{
+		m_bTakeLines = true;
 		m_pLogger->RegisterLineHandler (LineHandler, this);
 	}
 }
 
-boolean CScreenConsole::Start (unsigned nFPS, unsigned nBudgetMicros)
+bool CScreenConsole::Start (void)
 {
 	if (m_bRunning)
 	{
-		return TRUE;
+		return true;
 	}
 
 	m_pFrameBuffer = new CBcmFrameBuffer (Width, Height, 16);
@@ -196,36 +217,36 @@ boolean CScreenConsole::Start (unsigned nFPS, unsigned nBudgetMicros)
 		delete m_pFrameBuffer;
 		m_pFrameBuffer = 0;
 		Stop ();
-		return FALSE;
+		return false;
 	}
 
 	m_pPixelMemory = new u8[Width * Height * sizeof (u16) + 64];
-	m_pPixels = (u16 *) (((uintptr) m_pPixelMemory + 63) & ~(uintptr) 63);
 #if RASPPI >= 4
 	// DMA4: its own engine, fast, and the audio does not mind it (§9.5)
 	m_pDMA = new CDMAChannel (DMA_CHANNEL_EXTENDED, CInterruptSystem::Get ());
 #else
 	m_pDMA = new CDMAChannel (DMA_CHANNEL_NORMAL, CInterruptSystem::Get ());
 #endif
-	if (m_pPixels == 0 || m_pDMA == 0)
+	if (m_pPixelMemory == 0 || m_pDMA == 0)
 	{
 		Stop ();
-		return FALSE;
+		return false;
 	}
+	m_pPixels = (u16 *) (((uintptr) m_pPixelMemory + 63) & ~(uintptr) 63);
 	for (unsigned i = 0; i < Width * Height; i++)
 	{
 		m_pPixels[i] = m_Palette[Black];
 	}
 	CleanAndInvalidateDataCacheRange ((uintptr) m_pPixels, Width * Height * sizeof (u16));
 
-	SetRate (nFPS, nBudgetMicros);
 	m_Stats.available = 1;
 	m_Stats.width = Width;
 	m_Stats.height = Height;
 	m_nNextFrame = CTimer::GetClockTicks ();
-	m_bRunning = TRUE;
+	m_bRunning = true;
+	m_bBooting = true;
 
-	return TRUE;
+	return true;
 }
 
 void CScreenConsole::Stop (void)
@@ -234,7 +255,9 @@ void CScreenConsole::Stop (void)
 	{
 		m_pLogger->RegisterLineHandler (0, 0);
 	}
-	m_bRunning = FALSE;
+	m_bTakeLines = false;
+	m_bRunning = false;
+	m_bBooting = false;
 	if (m_pDMA != 0)
 	{
 		WaitDMA (100000);		// the last copy finishes (a few ms)
@@ -273,29 +296,34 @@ void CScreenConsole::LineHandler (TLogSeverity Severity, const char *pSource,
 	}
 }
 
+// A line into the ring, made outside the lock (the UTF-8 to cells takes
+// a while); a printed line (nPane > 0) belongs to its pane's place
 void CScreenConsole::PushLine (unsigned nSeverity, unsigned nPane, unsigned nAttr,
 			       const char *pTime, const char *pSource, const char *pText)
 {
+	TLine Line;
+	Line.Severity = (u8) (nSeverity <= LogDebug ? nSeverity : LogNotice);
+	Line.Pane = (u8) nPane;
+	Line.Attr = (u16) nAttr;
+	Line.Place = nPane != 0 ? m_PlaceId[nPane] : 0;
+	CopyString (Line.Time, pTime, MaxTime);
+	CopyCells (Line.Source, pSource, MaxSource);
+	if (nPane == 0)
+	{
+		CopyCells (Line.Text, pText, MaxText);
+	}
+	else
+	{
+		CopyString (Line.Text, pText, MaxText);	// (a pane's print is cells)
+	}
+
 	m_LogLock.Acquire ();
 	if (m_nLogIn - m_nLogOut >= LogLines)
 	{
 		m_nLogOut++;			// the oldest goes
 		m_Stats.lines_dropped++;
 	}
-	TLine *pLine = &m_Log[m_nLogIn % LogLines];
-	pLine->Severity = (u8) (nSeverity <= LogDebug ? nSeverity : LogNotice);
-	pLine->Pane = (u8) nPane;
-	pLine->Attr = (u16) nAttr;
-	CopyString (pLine->Time, pTime, MaxTime);
-	CopyCells (pLine->Source, pSource, MaxSource);
-	if (nPane == 0)
-	{
-		CopyCells (pLine->Text, pText, MaxText);	// (a pane's print is cells)
-	}
-	else
-	{
-		CopyString (pLine->Text, pText, MaxText);
-	}
+	m_Log[m_nLogIn % LogLines] = Line;
 	m_nLogIn++;
 	m_LogLock.Release ();
 }
@@ -309,7 +337,7 @@ int CScreenConsole::Write (const void *pBuffer, size_t nCount)
 		if (c == '\n' || m_nRawLength + 1 >= MaxText)
 		{
 			m_RawLine[m_nRawLength] = '\0';
-			if (!m_bHold)
+			if (m_bTakeLines && !m_bHold)
 			{
 				PushLine (LogNotice, 0, 0, "", "", m_RawLine);
 			}
@@ -323,7 +351,7 @@ int CScreenConsole::Write (const void *pBuffer, size_t nCount)
 	return (int) nCount;
 }
 
-void CScreenConsole::Hold (boolean bHold)
+void CScreenConsole::Hold (bool bHold)
 {
 	m_bHold = bHold;
 }
@@ -336,17 +364,17 @@ void CScreenConsole::InjectLine (unsigned nSeverity, const char *pTime, const ch
 
 // The layout: the panes' cells, the owner map, every cell cleared (and
 // drawn again: a pixel move of the old layout may still be running). Log
-// panes show the history their filters take.
+// panes show the history their filters take, and the lines printed to a
+// pane in the same place (the same rectangle and kind) before.
 int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 {
-	if (pSpecs == 0)			// (no list; an empty one: no panes)
-	{
-		DefaultLayout ();
-		return 0;
-	}
 	if (nCount > MaxPanes)
 	{
 		return LayoutTooMany << 8 | (MaxPanes + 1);
+	}
+	if (pSpecs == 0)
+	{
+		return LayoutKind << 8 | 1;
 	}
 	for (unsigned i = 0; i < nCount; i++)
 	{
@@ -390,11 +418,18 @@ int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 			continue;
 		}
 		const md_pane_spec &r = pSpecs[i - 1];
+		u64 nPlace =   r.kind | (u64) r.x << 8 | (u64) r.y << 16	// (each < 256: cells)
+			     | (u64) r.w << 24 | (u64) r.h << 32;
+		if (nPlace != m_PlaceKey[i])
+		{
+			m_PlaceKey[i] = nPlace;
+			m_PlaceId[i] = ++m_nPlaces;
+		}
 		rPane.Kind = r.kind;
 		rPane.Attr = r.attr;
 		rPane.Level = r.level;
-		rPane.Wrap = r.wrap ? TRUE : FALSE;
-		CopyString (rPane.Source, r.source, MaxSource);
+		rPane.Wrap = r.wrap != 0;
+		CopyString (rPane.Source, r.source, PaneSources);
 		rPane.X = r.x;
 		rPane.Y = r.y;
 		rPane.W = r.w;
@@ -429,6 +464,18 @@ void CScreenConsole::DefaultLayout (void)
 	SetLayout (&Spec, 1);
 }
 
+// A pane's cells (pane 0: the whole screen's)
+void CScreenConsole::GetRect (unsigned nPane, unsigned &rX, unsigned &rY,
+			      unsigned &rW, unsigned &rH) const
+{
+	rX = 0; rY = 0; rW = Columns; rH = Rows;
+	if (nPane > 0)
+	{
+		const TPane &rPane = m_Pane[nPane];
+		rX = rPane.X; rY = rPane.Y; rW = rPane.W; rH = rPane.H;
+	}
+}
+
 void CScreenConsole::SetCell (unsigned nRow, unsigned nCol, u8 nChar, u16 nAttr)
 {
 	TCell &rCell = m_Cells[nRow][nCol];
@@ -449,12 +496,8 @@ void CScreenConsole::Put (unsigned nPane, unsigned nCol, unsigned nRow, const ch
 	{
 		return;
 	}
-	unsigned nX = 0, nY = 0, nW = Columns, nH = Rows;
-	if (nPane > 0)
-	{
-		const TPane &rPane = m_Pane[nPane];
-		nX = rPane.X; nY = rPane.Y; nW = rPane.W; nH = rPane.H;
-	}
+	unsigned nX, nY, nW, nH;
+	GetRect (nPane, nX, nY, nW, nH);
 	if (nRow >= nH)
 	{
 		return;
@@ -478,12 +521,8 @@ unsigned CScreenConsole::Read (unsigned nPane, unsigned nCol, unsigned nRow, cha
 	{
 		return 0;
 	}
-	unsigned nX = 0, nY = 0, nW = Columns, nH = Rows;
-	if (nPane > 0)
-	{
-		const TPane &rPane = m_Pane[nPane];
-		nX = rPane.X; nY = rPane.Y; nW = rPane.W; nH = rPane.H;
-	}
+	unsigned nX, nY, nW, nH;
+	GetRect (nPane, nX, nY, nW, nH);
 	if (nRow >= nH)
 	{
 		return 0;
@@ -499,14 +538,14 @@ unsigned CScreenConsole::Read (unsigned nPane, unsigned nCol, unsigned nRow, cha
 }
 
 // A line into a log pane, as the log's come (in order with them)
-boolean CScreenConsole::Print (unsigned nPane, const char *pText, unsigned nAttr)
+bool CScreenConsole::Print (unsigned nPane, const char *pText, unsigned nAttr)
 {
 	if (nPane == 0 || nPane > m_nPanes || m_Pane[nPane].Kind != KindLog)
 	{
-		return FALSE;
+		return false;
 	}
 	PushLine (LogNotice, nPane, nAttr, "", "", pText);
-	return TRUE;
+	return true;
 }
 
 // A pane's cells cleared to nAttr, which becomes its own; a log pane
@@ -523,9 +562,8 @@ void CScreenConsole::ClearPane (unsigned nPane, unsigned nAttr)
 		rPane.Attr = (u16) nAttr;
 		rPane.PendingFirst = 0;
 		rPane.PendingCount = 0;
-		rPane.Flood = FALSE;
 		rPane.Back = 0;
-		rPane.Redraw = FALSE;
+		rPane.Redraw = false;
 		rPane.Since = m_nHistoryIn;
 	}
 	ClearCells (nPane, (u16) nAttr);
@@ -533,12 +571,8 @@ void CScreenConsole::ClearPane (unsigned nPane, unsigned nAttr)
 
 void CScreenConsole::ClearCells (unsigned nPane, u16 nAttr)
 {
-	unsigned nX = 0, nY = 0, nW = Columns, nH = Rows;
-	if (nPane > 0)
-	{
-		const TPane &rPane = m_Pane[nPane];
-		nX = rPane.X; nY = rPane.Y; nW = rPane.W; nH = rPane.H;
-	}
+	unsigned nX, nY, nW, nH;
+	GetRect (nPane, nX, nY, nW, nH);
 	for (unsigned y = nY; y < nY + nH; y++)
 	{
 		for (unsigned x = nX; x < nX + nW; x++)
@@ -587,21 +621,28 @@ int CScreenConsole::ScrollBack (unsigned nPane, int nRows)
 	if ((unsigned) nBack != rPane.Back || nBack > 0)
 	{
 		rPane.Back = (unsigned) nBack;
-		rPane.Redraw = TRUE;
+		rPane.Redraw = true;
 	}
 	return nBack;
 }
 
 void CScreenConsole::Reset (void)
 {
+	ResetColours ();
+	m_bHold = false;
+	CancelFreeze ();
+	DefaultLayout ();			// (every cell drawn again)
+}
+
+// The palette's own colours, and the log's
+void CScreenConsole::ResetColours (void)
+{
 	for (unsigned i = 0; i < Colours; i++)
 	{
 		m_PaletteRGB[i] = DefaultColour (i);
 		m_Palette[i] = RGB565 (m_PaletteRGB[i]);
 	}
-	m_bHold = FALSE;
-	m_bFrozen = FALSE;
-	DefaultLayout ();			// (every cell drawn again)
+	memcpy (m_LogColours, DefaultLogColours, sizeof m_LogColours);
 }
 
 // An RGB colour a fraction e (0-256) of the way from white to it, as
@@ -615,16 +656,17 @@ static u16 FromWhite (u32 nRGB, unsigned e)
 	return RGB565 (r << 16 | g << 8 | b);
 }
 
-void CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli)
+bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli)
 {
-	if (!m_bRunning)
+	if (!m_bRunning || !m_bBooting)
 	{
-		return;
+		return false;
 	}
 	if (nFadeMillis > MaxFadeMillis) nFadeMillis = MaxFadeMillis;
 	if (nHoldMillis > MaxFadeMillis) nHoldMillis = MaxFadeMillis;
 	float fEase = nEaseMilli / 1000.0f;
 	if (fEase < 0.1f) fEase = 0.1f;
+	if (fEase > MaxEase) fEase = MaxEase;
 
 	Settle ();				// (what is waiting, before the colours change)
 	WaitDMA (100000);
@@ -636,26 +678,14 @@ void CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 	{
 		unsigned nNow = CTimer::GetClockTicks () - nStart;
 		float t = nFade > 0 && nNow < nFade ? (float) nNow / nFade : 1.0f;
-		// t^ease (powf is not needed: the exponent's whole part by
-		// multiplying, its fraction by a square-root step or two)
-		float e = 1.0f;
-		float x = t, f = fEase;
-		while (f >= 1.0f) { e *= x; f -= 1.0f; }
-		float r = x;			// x^(1/2), x^(1/4), ... for the fraction's bits
-		for (int i = 0; i < 6 && f > 0.0f; i++)
-		{
-			r = __builtin_sqrtf (r);
-			if (f >= 0.5f) { e *= r; f -= 0.5f; }
-			f *= 2.0f;
-		}
-		unsigned ne = t >= 1.0f ? 256 : (unsigned) (e * 256.0f);
+		unsigned ne = t >= 1.0f ? 256 : (unsigned) (powf (t, fEase) * 256.0f);
 		for (unsigned i = 0; i < Colours; i++)
 		{
 			m_Palette[i] = FromWhite (m_PaletteRGB[i], ne);
 		}
 		MarkAllDirty ();
-		DrawDirty (0, TRUE);
-		m_bNeedCopy = TRUE;
+		DrawDirty (0, true);
+		m_bNeedCopy = true;
 		StartCopy ();
 		WaitDMA (100000);
 		m_Stats.frames++;
@@ -670,58 +700,92 @@ void CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 	{
 		// (the boot waits: the sound starts after the splash)
 	}
+	return true;
 }
 
+// The cells kept as they are now; the frames draw them, and once they are
+// sent out (Update), the hold begins
 void CScreenConsole::Freeze (unsigned nMillis)
 {
 	if (!m_bRunning)
 	{
 		return;
 	}
-	m_bFrozen = FALSE;
-	m_bNeedCopy = TRUE;			// (what was drawn behind a freeze)
+	CancelFreeze ();
 	if (nMillis == 0)
 	{
 		return;
 	}
-	if (nMillis > MaxFreezeMillis)
+	memcpy (m_FreezeCells, m_Cells, sizeof m_FreezeCells);
+	m_nFreezeMillis = nMillis < MaxFreezeMillis ? nMillis : MaxFreezeMillis;
+	m_bFreezing = true;
+	MarkAllDirty ();
+}
+
+// No freeze, or the end of one: the cells as they are now drawn again
+// (spread over frames by the budget) and sent out
+void CScreenConsole::CancelFreeze (void)
+{
+	if (m_bFreezing || m_bFrozen)
 	{
-		nMillis = MaxFreezeMillis;
+		m_bFreezing = false;
+		m_bFrozen = false;
+		MarkAllDirty ();
+		m_bNeedCopy = true;
 	}
-	Settle ();				// every cell drawn, now
-	StartCopy ();
-	m_bFrozen = TRUE;
-	m_nFreezeEnd = CTimer::GetClockTicks () + nMillis * 1000;
 }
 
 void CScreenConsole::SetPalette (unsigned nIndex, u32 nRGB)
 {
-	if (nIndex < Colours)
+	if (nIndex >= Colours)
 	{
-		m_PaletteRGB[nIndex] = nRGB & 0xFFFFFF;
+		return;
 	}
-	if (nIndex < Colours && m_Palette[nIndex] != RGB565 (nRGB))
+	m_PaletteRGB[nIndex] = nRGB & 0xFFFFFF;
+	if (m_Palette[nIndex] != RGB565 (nRGB))
 	{
 		m_Palette[nIndex] = RGB565 (nRGB);
 		MarkAllDirty ();		// (spread over frames by the budget)
 	}
 }
 
-// Whether a log pane takes a line: one printed to it, or one of the log's
-// at its level or more severe, from one of its sources
-boolean CScreenConsole::Takes (const TPane &rPane, unsigned nPane, const TLine &rLine) const
+void CScreenConsole::SetLogColours (const u16 *pAttrs, unsigned nCount)
+{
+	for (unsigned i = 0; i < nCount && i < LogColours; i++)
+	{
+		m_LogColours[i] = pAttrs[i];
+	}
+	RedrawLogPanes ();
+}
+
+// Every log pane written again from the history (at the next frame)
+void CScreenConsole::RedrawLogPanes (void)
+{
+	for (unsigned i = 1; i <= m_nPanes; i++)
+	{
+		if (m_Pane[i].Kind == KindLog)
+		{
+			m_Pane[i].Redraw = true;
+		}
+	}
+}
+
+// Whether a log pane takes a line: one printed to it (or to a pane in its
+// place before), or one of the log's at its level or more severe, from one
+// of its sources
+bool CScreenConsole::Takes (const TPane &rPane, unsigned nPane, const TLine &rLine) const
 {
 	if (rLine.Pane != 0)
 	{
-		return rLine.Pane == nPane;
+		return rLine.Pane == nPane && rLine.Place == m_PlaceId[nPane];
 	}
 	if (rPane.Level == 0 || rLine.Severity > rPane.Level)
 	{
-		return FALSE;
+		return false;
 	}
 	if (rPane.Source[0] == '\0')
 	{
-		return TRUE;
+		return true;
 	}
 	unsigned nLength = strlen (rLine.Source);
 	for (const char *p = rPane.Source; *p != '\0'; )
@@ -730,7 +794,7 @@ boolean CScreenConsole::Takes (const TPane &rPane, unsigned nPane, const TLine &
 		unsigned n = pEnd != 0 ? (unsigned) (pEnd - p) : strlen (p);
 		if (n == nLength && strncmp (p, rLine.Source, n) == 0)
 		{
-			return TRUE;
+			return true;
 		}
 		if (pEnd == 0)
 		{
@@ -738,7 +802,7 @@ boolean CScreenConsole::Takes (const TPane &rPane, unsigned nPane, const TLine &
 		}
 		p = pEnd + 1;
 	}
-	return FALSE;
+	return false;
 }
 
 // A line as a log pane shows it, a row at a time (Emit (const TCell *)):
@@ -749,7 +813,7 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 {
 	TCell Row[Columns];
 	unsigned x = 0;
-	boolean bCut = FALSE;
+	bool bCut = false;
 	u16 nBack = rPane.Attr & 0xFF00;
 	auto Put = [&] (const char *s, u16 nAttr)
 	{
@@ -759,7 +823,7 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 			{
 				if (!rPane.Wrap)
 				{
-					bCut = TRUE;
+					bCut = true;
 					return;
 				}
 				Emit (Row);
@@ -777,19 +841,21 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 	}
 	else
 	{
+		u16 nPrefix = nBack | (m_LogColours[LogColourPrefix] & 0xFF);
 		if (rLine.Time[0] != '\0')
 		{
-			Put (rLine.Time, nBack | PrefixFore);
-			Put (" ", nBack | PrefixFore);
+			Put (rLine.Time, nPrefix);
+			Put (" ", nPrefix);
 		}
 		if (rLine.Source[0] != '\0')
 		{
-			Put (rLine.Source, nBack | PrefixFore);
-			Put (": ", nBack | PrefixFore);
+			Put (rLine.Source, nPrefix);
+			Put (": ", nPrefix);
 		}
-		u16 nAttr =   rLine.Severity == LogPanic ? PanicAttr
-			    : rLine.Severity == LogNotice ? rPane.Attr
-			    : (u16) (nBack | SeverityFore[rLine.Severity]);
+		u16 nFore = m_LogColours[rLine.Severity] & 0xFF;
+		u16 nAttr =   rLine.Severity == LogPanic ? m_LogColours[LogPanic]
+			    : rLine.Severity == LogNotice && nFore == 0 ? rPane.Attr
+			    : (u16) (nBack | nFore);
 		Put (rLine.Text, nAttr);
 	}
 	for (; x < rPane.W; x++)
@@ -829,10 +895,10 @@ unsigned CScreenConsole::CountRows (const TPane &rPane, const TLine &rLine) cons
 // log panes that take them (core 0)
 void CScreenConsole::DrainLog (void)
 {
-	while (TRUE)
+	while (true)
 	{
 		m_LogLock.Acquire ();
-		boolean bAny = m_nLogIn != m_nLogOut;
+		bool bAny = m_nLogIn != m_nLogOut;
 		if (bAny)
 		{
 			m_History[m_nHistoryIn % HistoryLines] = m_Log[m_nLogOut % LogLines];
@@ -867,7 +933,6 @@ void CScreenConsole::AddRow (TPane &rPane, const TCell *pRow)
 	{
 		rPane.PendingFirst = (rPane.PendingFirst + 1) % rPane.H;
 		rPane.PendingCount--;
-		rPane.Flood = TRUE;
 	}
 	unsigned nRing = (rPane.PendingFirst + rPane.PendingCount) % rPane.H;
 	memcpy (&m_Pending[rPane.Y + nRing][rPane.X], pRow, rPane.W * sizeof (TCell));
@@ -879,10 +944,9 @@ void CScreenConsole::AddRow (TPane &rPane, const TCell *pRow)
 void CScreenConsole::RedrawPane (unsigned nPane)
 {
 	TPane &rPane = m_Pane[nPane];
-	rPane.Redraw = FALSE;
+	rPane.Redraw = false;
 	rPane.PendingFirst = 0;
 	rPane.PendingCount = 0;
-	rPane.Flood = FALSE;
 	m_Stats.redraws++;
 	unsigned nOldest = Oldest (rPane);
 
@@ -932,23 +996,43 @@ void CScreenConsole::RedrawPane (unsigned nPane)
 	}
 }
 
+// The log panes' waiting rows and redraws, at a frame: the pixels moved by
+// DMA (bDMA: this frame's chain) or by the CPU
+void CScreenConsole::ApplyPanes (bool bDMA)
+{
+	for (unsigned i = 1; i <= m_nPanes; i++)
+	{
+		if (m_Pane[i].Kind != KindLog)
+		{
+			continue;
+		}
+		if (m_Pane[i].Redraw)
+		{
+			RedrawPane (i);
+		}
+		else
+		{
+			ApplyScroll (i, bDMA);
+		}
+	}
+}
+
 // A log pane's pending rows in: one move of its cells and pixels by all of
-// them, or (a flood, or a full pane's worth) every row written again. The
-// pixels move by DMA (bDMA: a job for this frame's chain, true returned;
-// the new rows are drawn by the next frame), or by the CPU (a panic, the
-// tests): a move of the whole screen by the CPU is 8 MB of RAM traffic in a
-// few ms, which makes the audio late (notes/hdmi.md §9.6)
-boolean CScreenConsole::ApplyScroll (unsigned nPane, boolean bDMA)
+// them, or (a full pane's worth: a flood) every row written again. The
+// pixels move by DMA (bDMA: a job for this frame's chain; the new rows are
+// drawn by the next frame), or by the CPU (a panic, the tests): a move of
+// the whole screen by the CPU is 8 MB of RAM traffic in a few ms, which
+// makes the audio late (notes/hdmi.md §9.6)
+void CScreenConsole::ApplyScroll (unsigned nPane, bool bDMA)
 {
 	TPane &rPane = m_Pane[nPane];
-	unsigned n = rPane.PendingCount;
+	unsigned n = rPane.PendingCount;	// (at most H: AddRow)
 	if (n == 0)
 	{
-		return FALSE;
+		return;
 	}
-	boolean bQueued = FALSE;
 
-	unsigned nKeep = rPane.Flood || n >= rPane.H ? 0 : rPane.H - n;
+	unsigned nKeep = rPane.H - n;
 	if (nKeep > 0)
 	{
 		// the cells, and the pane's part of each row's changed range (a
@@ -982,7 +1066,6 @@ boolean CScreenConsole::ApplyScroll (unsigned nPane, boolean bDMA)
 			rJob.nBytes = nBytes;
 			rJob.nCount = nKeep * CellHeight;
 			rJob.nStride = Width * sizeof (u16) - nBytes;
-			bQueued = TRUE;
 		}
 		else
 		{
@@ -996,7 +1079,7 @@ boolean CScreenConsole::ApplyScroll (unsigned nPane, boolean bDMA)
 			}
 			ChangedPixels (nY0, nY0 + nKeep * CellHeight - 1);
 		}
-		m_bNeedCopy = TRUE;
+		m_bNeedCopy = true;
 		m_Stats.scrolls++;
 	}
 	else
@@ -1004,34 +1087,18 @@ boolean CScreenConsole::ApplyScroll (unsigned nPane, boolean bDMA)
 		m_Stats.redraws++;
 	}
 
-	// the new rows at the bottom (or all of them), each drawn whole
-	unsigned nNew = rPane.H - nKeep;		// n, or the pane's height
-	unsigned nFirst = n - (nNew < n ? nNew : n);
-	for (unsigned i = 0; i < nNew; i++)
+	// the new rows at the bottom, each drawn whole
+	for (unsigned i = 0; i < n; i++)
 	{
 		unsigned y = rPane.Y + nKeep + i;
-		unsigned nIndex = nFirst + i;
-		if (nIndex < n)
-		{
-			memcpy (&m_Cells[y][rPane.X],
-				&m_Pending[rPane.Y + (rPane.PendingFirst + nIndex) % rPane.H][rPane.X],
-				rPane.W * sizeof (TCell));
-		}
-		else
-		{
-			for (unsigned x = 0; x < rPane.W; x++)
-			{
-				m_Cells[y][rPane.X + x].Char = ' ';
-				m_Cells[y][rPane.X + x].Attr = rPane.Attr;
-			}
-		}
+		memcpy (&m_Cells[y][rPane.X],
+			&m_Pending[rPane.Y + (rPane.PendingFirst + i) % rPane.H][rPane.X],
+			rPane.W * sizeof (TCell));
 		MarkDirty (y, rPane.X, rPane.X + rPane.W - 1);
 	}
 
 	rPane.PendingFirst = 0;
 	rPane.PendingCount = 0;
-	rPane.Flood = FALSE;
-	return bQueued;
 }
 
 void CScreenConsole::MarkDirty (unsigned nRow, unsigned nX1, unsigned nX2)
@@ -1061,16 +1128,19 @@ void CScreenConsole::ChangedPixels (unsigned nY1, unsigned nY2)
 	if (nY2 > m_nChangedY2) m_nChangedY2 = nY2;
 }
 
+// A row's cells drawn: as they are, or as they were at a Freeze, until
+// that is sent out
 void CScreenConsole::DrawRow (unsigned nRow, unsigned nX1, unsigned nX2)
 {
 	// none of the row's lines kept in the cache from before a DMA wrote it
 	// (a write to part of a line would put the old rest back)
 	CleanAndInvalidateDataCacheRange ((uintptr) (m_pPixels + nRow * CellHeight * Width),
 					  CellHeight * Width * sizeof (u16));
+	const TCell *pRow = m_bFreezing ? m_FreezeCells[nRow] : m_Cells[nRow];
 	for (unsigned x = nX1; x <= nX2; x++)
 	{
-		const TCell &Cell = m_Cells[nRow][x];
-		const u16 *pGlyph = ConsoleFont.Glyphs[Cell.Char];
+		const TCell &Cell = pRow[x];
+		const u16 *pGlyph = ConsoleFont[Cell.Char];
 		u16 nFore = m_Palette[Cell.Attr & 0xFF];
 		u16 nBack = m_Palette[Cell.Attr >> 8];
 		u16 *p = m_pPixels + nRow * CellHeight * Width + x * CellWidth;
@@ -1084,13 +1154,13 @@ void CScreenConsole::DrawRow (unsigned nRow, unsigned nX1, unsigned nX2)
 		}
 	}
 	m_Stats.cells += nX2 - nX1 + 1;
-	m_bNeedCopy = TRUE;
+	m_bNeedCopy = true;
 	ChangedPixels (nRow * CellHeight, nRow * CellHeight + CellHeight - 1);
 }
 
 // The changed cells drawn, from row nStart round, until the budget is spent
 // or MaxCellsPerFrame drawn (unless bNoBudget). True if all were drawn.
-boolean CScreenConsole::DrawDirty (unsigned nStart, boolean bNoBudget)
+bool CScreenConsole::DrawDirty (unsigned nStart, bool bNoBudget)
 {
 	unsigned nCells = 0;
 	for (unsigned i = 0; i < Rows; i++)
@@ -1105,14 +1175,31 @@ boolean CScreenConsole::DrawDirty (unsigned nStart, boolean bNoBudget)
 			|| CTimer::GetClockTicks () - m_nFrameStart > m_nBudget))
 		{
 			m_nDrawFrom = y;		// the next frame starts here
-			return FALSE;
+			return false;
 		}
 		DrawRow (y, m_DirtyX1[y], m_DirtyX2[y]);
 		nCells += m_DirtyX2[y] - m_DirtyX1[y] + 1;
 		m_DirtyX1[y] = Columns;
 		m_DirtyX2[y] = 0;
 	}
-	return TRUE;
+	return true;
+}
+
+// What the CPU drew, from the cache to RAM, where the DMA reads it. Every
+// pixel the CPU writes is in m_nChangedY1..Y2 (DrawRow, ApplyScroll's
+// moves), and it writes none while the DMA runs: so the DMA's sources
+// need no clean of their own (circle-dma-source-stride.diff's
+// bCleanSource), which would be the whole screen each time, and in the
+// DMA's IRQ for a chain's later moves
+void CScreenConsole::CleanChanged (void)
+{
+	if (m_nChangedY1 <= m_nChangedY2)
+	{
+		CleanAndInvalidateDataCacheRange ((uintptr) (m_pPixels + m_nChangedY1 * Width),
+						  (m_nChangedY2 - m_nChangedY1 + 1) * Width * sizeof (u16));
+		m_nChangedY1 = Height;
+		m_nChangedY2 = 0;
+	}
 }
 
 // One pixel move (a 2D DMA copy inside the off-screen pixels: the source
@@ -1121,7 +1208,7 @@ void CScreenConsole::StartJob (const TJob &rJob)
 {
 	m_pDMA->SetCompletionRoutine (CopyDone, this);
 	m_pDMA->SetupMemCopy2D (rJob.pTo, rJob.pFrom, rJob.nBytes, rJob.nCount,
-				rJob.nStride, DMABurst, rJob.nStride);
+				rJob.nStride, DMABurst, rJob.nStride, false);
 	m_pDMA->Start ();
 }
 
@@ -1137,28 +1224,21 @@ void CScreenConsole::StartCopy (void)
 		{
 			return;			// (m_bNeedCopy kept: it goes at the end)
 		}
-		m_bFrozen = FALSE;
+		m_bFrozen = false;
 	}
-	m_bNeedCopy = FALSE;
-	if (m_nChangedY1 <= m_nChangedY2)
-	{
-		// what the CPU drew to RAM (the DMA reads RAM, not the cache)
-		CleanAndInvalidateDataCacheRange ((uintptr) (m_pPixels + m_nChangedY1 * Width),
-						  (m_nChangedY2 - m_nChangedY1 + 1) * Width * sizeof (u16));
-		m_nChangedY1 = Height;
-		m_nChangedY2 = 0;
-	}
+	m_bNeedCopy = false;
+	CleanChanged ();
 
 	void *pScreen = (void *) (uintptr) m_pFrameBuffer->GetBuffer ();
 	unsigned nPitch = m_pFrameBuffer->GetPitch ();
 	m_nJobs = 0;
-	m_bCopyBusy = TRUE;
+	m_bCopyBusy = true;
 	m_nCopyStart = CTimer::GetClockTicks ();
 	m_pDMA->SetCompletionRoutine (CopyDone, this);
 	// a block a pixel row, always: one 4 MB block (SetupMemCopy) makes the
 	// audio late where this does not (notes/hdmi.md §9.6)
 	m_pDMA->SetupMemCopy2D (pScreen, m_pPixels, Width * sizeof (u16), Height,
-				nPitch - Width * sizeof (u16), DMABurst);
+				nPitch - Width * sizeof (u16), DMABurst, 0, false);
 	m_pDMA->Start ();
 	m_Stats.copies++;
 }
@@ -1187,7 +1267,7 @@ void CScreenConsole::CopyDone (unsigned nChannel, unsigned nBuffer, boolean bSta
 		pThis->m_Stats.copy_worst_us = nTime;
 	}
 	pThis->m_nJobs = 0;
-	pThis->m_bCopyBusy = FALSE;
+	pThis->m_bCopyBusy = false;
 }
 
 // The frame clock: frames are due at fixed times; a late one is drawn once
@@ -1219,42 +1299,23 @@ void CScreenConsole::Update (void)
 
 	m_nFrameStart = nNow;
 	m_Stats.frames++;
+	m_bBooting = false;
 	DrainLog ();
-	// a frame after a scroll draws and copies out before the next scroll
+	// a frame after a scroll draws and copies out before the next scroll;
+	// none while a freeze's cells are drawn (they would move them)
 	if (m_bScrolled)
 	{
-		m_bScrolled = FALSE;
+		m_bScrolled = false;
 	}
-	else
+	else if (!m_bFreezing)
 	{
 		m_nJobs = 0;
-		for (unsigned i = 1; i <= m_nPanes; i++)
-		{
-			if (m_Pane[i].Kind != KindLog)
-			{
-				continue;
-			}
-			if (m_Pane[i].Redraw)
-			{
-				RedrawPane (i);
-			}
-			else
-			{
-				ApplyScroll (i, TRUE);
-			}
-		}
+		ApplyPanes (true);
 		if (m_nJobs > 0)		// the DMA moves the pixels: the next frame draws
 		{
-			// from RAM: what the CPU drew goes there first
-			if (m_nChangedY1 <= m_nChangedY2)
-			{
-				CleanAndInvalidateDataCacheRange ((uintptr) (m_pPixels + m_nChangedY1 * Width),
-								  (m_nChangedY2 - m_nChangedY1 + 1) * Width * sizeof (u16));
-				m_nChangedY1 = Height;
-				m_nChangedY2 = 0;
-			}
-			m_bScrolled = TRUE;
-			m_bCopyBusy = TRUE;
+			CleanChanged ();	// (the DMA reads RAM)
+			m_bScrolled = true;
+			m_bCopyBusy = true;
 			m_nCopyStart = CTimer::GetClockTicks ();
 			m_nJobNext = 1;
 			StartJob (m_Jobs[0]);
@@ -1262,7 +1323,8 @@ void CScreenConsole::Update (void)
 	}
 	if (!m_bScrolled)
 	{
-		if (!DrawDirty (m_nDrawFrom, FALSE))
+		bool bAll = DrawDirty (m_nDrawFrom, false);
+		if (!bAll)
 		{
 			m_Stats.over_budget++;
 		}
@@ -1270,7 +1332,18 @@ void CScreenConsole::Update (void)
 		{
 			m_nDrawFrom = 0;
 		}
-		StartCopy ();
+		if (!m_bFreezing)
+		{
+			StartCopy ();
+		}
+		else if (bAll)			// the freeze's cells are drawn: out, and held
+		{
+			m_bFreezing = false;
+			StartCopy ();
+			m_bFrozen = true;
+			m_nFreezeEnd = CTimer::GetClockTicks () + m_nFreezeMillis * 1000;
+			MarkAllDirty ();	// (the cells now, drawn behind the hold)
+		}
 	}
 
 	unsigned nTime = CTimer::GetClockTicks () - nNow;
@@ -1281,26 +1354,17 @@ void CScreenConsole::Update (void)
 }
 
 // Everything waiting applied and drawn at once, the pixels moved by the CPU
-// (a panic, the tests)
+// (a panic, the boot's fade, the tests); a freeze not yet held is dropped
 void CScreenConsole::Settle (void)
 {
 	WaitDMA (100000);
-	DrainLog ();
-	for (unsigned i = 1; i <= m_nPanes; i++)
+	if (m_bFreezing)
 	{
-		if (m_Pane[i].Kind == KindLog)
-		{
-			if (m_Pane[i].Redraw)
-			{
-				RedrawPane (i);
-			}
-			else
-			{
-				ApplyScroll (i, FALSE);
-			}
-		}
+		CancelFreeze ();
 	}
-	DrawDirty (0, TRUE);
+	DrainLog ();
+	ApplyPanes (false);
+	DrawDirty (0, true);
 }
 
 // In a panic: the last lines, everything drawn, copied by the CPU (the
@@ -1311,7 +1375,7 @@ void CScreenConsole::Panic (void)
 	{
 		return;
 	}
-	m_bInPanic = TRUE;
+	m_bInPanic = true;
 	Settle ();
 	u8 *pScreen = (u8 *) (uintptr) m_pFrameBuffer->GetBuffer ();
 	unsigned nPitch = m_pFrameBuffer->GetPitch ();
@@ -1319,7 +1383,7 @@ void CScreenConsole::Panic (void)
 	{
 		memcpy (pScreen + y * nPitch, m_pPixels + y * Width, Width * sizeof (u16));
 	}
-	m_bInPanic = FALSE;
+	m_bInPanic = false;
 }
 
 // Every pane, the background and the history emptied (tests)
@@ -1336,37 +1400,15 @@ void CScreenConsole::Clear (void)
 	}
 }
 
-void CScreenConsole::GetStats (md_screen_info *pInfo, boolean bReset)
+void CScreenConsole::GetStats (md_screen_info *pInfo, bool bReset)
 {
 	if (pInfo != 0)
 	{
-		pInfo->available = m_Stats.available;
-		pInfo->width = m_Stats.width;
-		pInfo->height = m_Stats.height;
-		pInfo->columns = m_Stats.columns;
-		pInfo->rows = m_Stats.rows;
-		pInfo->fps = m_Stats.fps;
-		pInfo->budget_us = m_Stats.budget_us;
-		pInfo->frames = m_Stats.frames;
-		pInfo->late = m_Stats.late;
-		pInfo->skipped = m_Stats.skipped;
-		pInfo->copy_waits = m_Stats.copy_waits;
-		pInfo->over_budget = m_Stats.over_budget;
-		pInfo->worst_us = m_Stats.worst_us;
-		pInfo->copies = m_Stats.copies;
-		pInfo->copy_worst_us = m_Stats.copy_worst_us;
-		pInfo->cells = m_Stats.cells;
-		pInfo->scrolls = m_Stats.scrolls;
-		pInfo->redraws = m_Stats.redraws;
-		pInfo->lines = m_Stats.lines;
-		pInfo->lines_dropped = m_Stats.lines_dropped;
+		*pInfo = m_Stats;
 	}
-	if (bReset)
+	if (bReset)				// the counts: the fields from frames on
 	{
-		m_Stats.frames = m_Stats.late = m_Stats.skipped = m_Stats.copy_waits = 0;
-		m_Stats.over_budget = m_Stats.worst_us = m_Stats.copies = m_Stats.copy_worst_us = 0;
-		m_Stats.cells = m_Stats.scrolls = m_Stats.redraws = 0;
-		m_Stats.lines = m_Stats.lines_dropped = 0;
+		memset (&m_Stats.frames, 0, sizeof m_Stats - offsetof (md_screen_info, frames));
 	}
 }
 
@@ -1389,7 +1431,7 @@ u32 CScreenConsole::Hash (void) const
 // The cells whose pixels are not their glyph in their colours, in the
 // off-screen pixels or (bScreen) the framebuffer: 0 once the console has
 // settled (tests). Draws nothing.
-unsigned CScreenConsole::Verify (boolean bScreen)
+unsigned CScreenConsole::Verify (bool bScreen)
 {
 	if (!m_bRunning)
 	{
@@ -1401,7 +1443,9 @@ unsigned CScreenConsole::Verify (boolean bScreen)
 	unsigned nPitch = bScreen ? m_pFrameBuffer->GetPitch () : Width * sizeof (u16);
 	if (!bScreen)
 	{
-		InvalidateDataCacheRange ((uintptr) m_pPixels, Width * Height * sizeof (u16));
+		// (cleaned too: rows drawn while a freeze holds the copies are
+		// still in the cache only)
+		CleanAndInvalidateDataCacheRange ((uintptr) m_pPixels, Width * Height * sizeof (u16));
 	}
 	unsigned nBad = 0;
 	for (unsigned nRow = 0; nRow < Rows; nRow++)
@@ -1409,10 +1453,10 @@ unsigned CScreenConsole::Verify (boolean bScreen)
 		for (unsigned x = 0; x < Columns; x++)
 		{
 			const TCell &Cell = m_Cells[nRow][x];
-			const u16 *pGlyph = ConsoleFont.Glyphs[Cell.Char];
+			const u16 *pGlyph = ConsoleFont[Cell.Char];
 			u16 nFore = m_Palette[Cell.Attr & 0xFF];
 			u16 nBack = m_Palette[Cell.Attr >> 8];
-			boolean bBad = FALSE;
+			bool bBad = false;
 			for (unsigned y = 0; y < CellHeight && !bBad; y++)
 			{
 				const u16 *p = (const u16 *) (pBase + (nRow * CellHeight + y) * nPitch)
@@ -1422,7 +1466,7 @@ unsigned CScreenConsole::Verify (boolean bScreen)
 				{
 					if (p[i] != ((nBits & 0x8000) ? nFore : nBack))
 					{
-						bBad = TRUE;
+						bBad = true;
 						break;
 					}
 				}

@@ -10,7 +10,8 @@
 --      edited and run: its echo and value in the pane, a print, an error
 --      in red, a chunk over two lines, a ":" command; history; Page Up;
 --      Esc on an empty line gives the keys back (a note again).
---   3. Another layout: the console detached, print as it was.
+--   3. Another layout: the console detached, the hook print and the
+--      action console gone.
 -- The hash covers each check's name and result.
 
 local ffi = require "ffi"
@@ -21,22 +22,22 @@ local panels = require "panels"
 local config = require "config"
 local sched = require "sched"
 local pckeyboard = require "pckeyboard"
-local menukeys = require "menukeys"
+local hooks = require "hooks"
+local actions = require "actions"
+local keycodes = require "keycodes"
 local lineedit = require "lineedit"
 local sc = require "screenconsole"
 local hash = require "tests.hash"
 
 local M = {}
 
-local Ctrl, Shift = 0x01, 0x02
-local Enter, Esc, Backspace, Delete, Home, End = 0x28, 0x29, 0x2A, 0x4C, 0x4A, 0x4D
-local Right, Left, Down, Up, PageUp = 0x4F, 0x50, 0x51, 0x52, 0x4B
-local F12 = 0x45
-local function letter(c) return 0x04 + c:byte() - ("a"):byte() end
+local K = keycodes
+local Ctrl, Shift = 0x01, 0x02          -- (the left keys')
+local letter = keycodes.letter
 
 -- The key (and Shift) that types a character
 local code_of = {}
-for code, c in pairs(menukeys.Chars) do
+for code, c in pairs(keycodes.Chars) do
   if code < 0x54 then           -- (not the keypad's)
     if c[1] and not code_of[c[1]] then code_of[c[1]] = { code, 0 } end
     if c[2] and not code_of[c[2]] then code_of[c[2]] = { code, Shift } end
@@ -55,40 +56,52 @@ function M.run(log)
     end
   end
 
+  -- the console's handler of the hook print, and the action console
+  local function hooked()
+    for _, e in ipairs(hooks.lists.print or {}) do
+      if e.name == "screenconsole" then return true end
+    end
+    return false
+  end
+  local function has_console_action()
+    for _, n in ipairs(actions.list()) do if n == "console" then return true end end
+    return false
+  end
+
   -- 1. the line editor
   local ed = lineedit.new()
   local function edtype(s) for ch in s:gmatch(".") do local k = code_of[ch]; ed:key(k[1], k[2]) end end
   edtype("foo bar baz")
   check("typed", ed.text .. "|" .. ed.pos, "foo bar baz|11")
-  ed:key(Left, Ctrl)
+  ed:key(K.Left, Ctrl)
   check("ctrl+left: a word back", ed.pos, 8)
-  ed:key(Left, Ctrl); ed:key(letter "k", Ctrl)
+  ed:key(K.Left, Ctrl); ed:key(letter "k", Ctrl)
   check("ctrl+k: to the end", ed.text, "foo ")
   ed:key(letter "w", Ctrl)
   check("ctrl+w: the word before", ed.text .. "|" .. ed.pos, "|0")
-  edtype("1+2"); ed:key(letter "a", Ctrl); ed:key(Delete)
+  edtype("1+2"); ed:key(letter "a", Ctrl); ed:key(K.Delete)
   check("ctrl+a, delete", ed.text .. "|" .. ed.pos, "+2|0")
-  ed:key(letter "e", Ctrl); ed:key(Backspace)
+  ed:key(letter "e", Ctrl); ed:key(K.Backspace)
   check("ctrl+e, backspace", ed.text, "+")
-  ed:key(Right, Ctrl); ed:key(Home); edtype("x"); ed:key(End); edtype("y")
+  ed:key(K.Right, Ctrl); ed:key(K.Home); edtype("x"); ed:key(K.End); edtype("y")
   check("home, end", ed.text, "x+y")
-  check("enter", ed:key(Enter), "enter")
-  check("esc", ed:key(Esc), "esc")
+  check("enter", ed:key(K.Enter), "enter")
+  check("esc", ed:key(K.Escape), "esc")
   check("submitted", ed:submit(), "x+y")
   edtype("second"); ed:submit()
   edtype("draft")
-  ed:key(Up)
+  ed:key(K.Up)
   check("up: the last line", ed.text, "second")
-  ed:key(Up); ed:key(Up)
+  ed:key(K.Up); ed:key(K.Up)
   check("up again: the first (and no further)", ed.text, "x+y")
-  ed:key(Down); ed:key(Down)
+  ed:key(K.Down); ed:key(K.Down)
   check("down: the line being typed, kept", ed.text, "draft")
   ed:key(letter "u", Ctrl)
   check("ctrl+u: to the start", ed.text, "")
   ed:set(("x"):rep(30) .. "END")
   local text, col = ed:view(10)
   check("a long line: its end in view", text .. "|" .. col, "xxxxxxEND|9")
-  ed:key(Home)
+  ed:key(K.Home)
   text, col = ed:view(10)
   check("home: its start", text .. "|" .. col, "xxxxxxxxxx|0")
   check("alt+a: not used", ed:key(letter "a", 0x04), false)
@@ -103,7 +116,6 @@ function M.run(log)
   T.md_test_screen_clear()
   config.set("screen.margin_x", 0)
   config.set("screen.margin_y", 0)
-  local print_before = print
   local ok, err = panels.show { cols = {
     { size = 60, name = "con", title = "Lua console", widgets = { panels.console() } },
     { name = "rest" } } }
@@ -111,8 +123,9 @@ function M.run(log)
   if not ok then log(tostring(err)) end
   local con = panels.get("con")
   check("an input pane", con.input_pane ~= nil, true)
-  check("print wrapped", print ~= print_before, true)
-  check("F12 is the console's", pckeyboard.on_console_key ~= nil, true)
+  check("the hook print handled", hooked(), true)
+  check("the action console", has_console_action(), true)
+  check("F12 runs it", pckeyboard.Actions[K.F12], "console")
   local inp, out = con.input_pane, con.log_pane
   check("the input row: the panel's last", con.iy + con.ih - 1, 58)
   check("the log above it", out.h, 57)
@@ -153,7 +166,7 @@ function M.run(log)
 
   press(letter "z")
   check("before F12: a note on and off", notes, 2)
-  press(F12)
+  press(K.F12)
   check("F12: focused", sc.focused(), true)
   check("F12: the keys to the console", pckeyboard.focus ~= nil, true)
   press(letter "z")
@@ -161,75 +174,75 @@ function M.run(log)
   check("the key typed", (inp:read(0, 0, 4)), "> z ")
   local _, a = inp:read(3, 0, 1)
   check("the cursor: reversed", math.floor(a[1] / 256), screen.colour("bright_white"))
-  press(Backspace)
+  press(K.Backspace)
   typ("1+2")
-  press(Enter)
+  press(K.Enter)
   settle()
   check("a value", tail(2), "> 1+2|3")
   check("the echo dim", colour_of_line("> 1+2"), 245)
   check("the value in cyan", colour_of_line("3"), screen.colour("bright_cyan"))
   check("the line cleared", (inp:read(0, 0, 3)), ">  ")
   typ("print('hi', 42)")
-  press(Enter)
+  press(K.Enter)
   settle()
   check("a print", tail(2):match("^> print%('hi', 42%)|hi%s+42$") ~= nil, true)
   typ("error('boom')")
-  press(Enter)
+  press(K.Enter)
   settle()
   check("an error", tail(1), "boom")
   check("in red", colour_of_line("boom"), screen.colour("bright_red"))
   typ("function sq(x)")
-  press(Enter)
+  press(K.Enter)
   settle()
   check("a chunk not yet whole: more", (inp:read(0, 0, 3)), ">> ")
   typ("return x*x end")
-  press(Enter)
+  press(K.Enter)
   settle()
   typ("sq(12)")
-  press(Enter)
+  press(K.Enter)
   settle()
   check("the chunk over two lines", tail(4), "> function sq(x)|>> return x*x end|> sq(12)|144")
   _G.sq = nil
   typ("synth.tg_count() == require('synth').tg_count()")
-  press(Enter)
+  press(K.Enter)
   settle()
   check("a module by its name", tail(1), "true")
   typ("x = (1")
-  press(Enter); settle()
-  press(Esc)
+  press(K.Enter); settle()
+  press(K.Escape)
   check("esc: the chunk dropped", (inp:read(0, 0, 3)), ">  ")
   typ(":log")
-  press(Enter)
+  press(K.Enter)
   settle()
   check("a console command: its line here", tail(1):match("^log: %a+") ~= nil, true)
-  press(Up); press(Up); press(Up); press(Up)
+  press(K.Up); press(K.Up); press(K.Up); press(K.Up)
   check("up: history", (inp:read(0, 0, 8)), "> sq(12)")
-  press(Esc)
+  press(K.Escape)
   check("esc: the line cleared, still focused", sc.focused(), true)
   for i = 1, 70 do sc.run(("%d"):format(i)) end
   settle()
   check("70 more lines", tail(1), "70")
-  press(PageUp)
+  press(K.PageUp)
   T.md_test_screen_run(200, 0)
   check("page up: older lines", tail(1) ~= "70", true)
-  press(Enter)
+  press(K.Enter)
   settle()
   check("enter: the newest again", tail(1), "70")
-  press(Esc)
+  press(K.Escape)
   check("esc on an empty line: the keys back", sc.focused(), false)
   check("pckeyboard's again", pckeyboard.focus, nil)
   press(letter "z")
   check("a note again", notes, 4)
   check("unfocused: the hint again", (inp:read(0, 0, 18)), "> F12: Lua console")
-  press(F12); press(F12)
+  press(K.F12); press(K.F12)
   check("F12 twice: back", sc.focused(), false)
 
   -- 3. detached
-  press(F12)
+  press(K.F12)
   screen.layout()
   check("another layout: unfocused", sc.focused(), false)
-  check("print as it was", print, print_before)
-  check("F12 no longer the console's", pckeyboard.on_console_key, nil)
+  check("the hook print no longer handled", hooked(), false)
+  check("the action console gone", has_console_action(), false)
   press(letter "z")
   check("a note", notes, 6)
 

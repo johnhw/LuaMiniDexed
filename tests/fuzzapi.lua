@@ -13,7 +13,8 @@
 --   screen     the HDMI screen (screen.lua): layouts made at random, the
 --              panes' calls, lines, boxes, pictures and colours given odd
 --              places, sizes and text, and the natives (md_pane_*,
---              md_screen_layout) any numbers; screen.lua's own errors
+--              md_screen_layout, md_screen_log_colours) any numbers, and
+--              NULL for their pointers; screen.lua's own errors
 --              ("screen: ...", a bad argument) are not throws
 --   sysex      the script SysEx protocol (scripts.lua), through midi.input:
 --              uploads of scripts and performances with a step damaged,
@@ -293,7 +294,7 @@ local function screen_call()
     if pic then screen.blit(p, place(100), place(60), pic, r(1, 10)) end
   else                          -- the natives: any numbers (u32 as the FFI takes them)
     local function u32() return pick({ 0, 1, 2, 16, 17, 191, 192, 255, 65535, 0x7FFFFFFF, 0xFFFFFFFF, r(0, 300) }) end
-    local y = r(1, 6)
+    local y = r(1, 7)
     if y == 1 then
       local s = random_bytes(r(0, 64))
       local a = ffi.new("uint16_t[?]", #s + 1)
@@ -306,6 +307,10 @@ local function screen_call()
     elseif y == 3 then N.md_pane_print(u32(), random_bytes(r(0, 300)), u32())
     elseif y == 4 then N.md_pane_scroll(u32(), pick({ 0x7FFFFFFF, -0x80000000, 1, -1, r(-100, 100) }))
     elseif y == 5 then N.md_pane_clear(u32(), u32())
+    elseif y == 6 then
+      local a = ffi.new("uint16_t[8]")   -- (more than it reads, whatever the count)
+      for i = 0, 7 do a[i] = r(0, 0xFFFF) end
+      N.md_screen_log_colours(r(1, 10) > 1 and a or nil, r(1, 2) == 1 and r(0, 8) or u32())
     else
       local n = r(0, 18)
       local specs = ffi.new("md_pane_spec[?]", math.max(n, 1))
@@ -317,7 +322,7 @@ local function screen_call()
           specs[i].kind = r(1, 2)
         end
       end
-      N.md_screen_layout(specs, n)
+      N.md_screen_layout(r(1, 20) > 1 and specs or nil, n)
       screen.panes = {}         -- (screen.lua's panes are not C++'s now: the rest
     end                         -- of this tick draws on the background)
   end

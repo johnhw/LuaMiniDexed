@@ -923,7 +923,7 @@ M.counts = counts
 function M.device_count(prefix)
   local total = 0
   for name, count in pairs(counts.device) do
-    if name:sub(1, #prefix) == prefix then total = total + count end
+    if name:find(prefix, 1, true) == 1 then total = total + count end
   end
   return total
 end
@@ -943,7 +943,8 @@ local activity = display.activity
 local tempo_in = tempo.midi_in
 local function handle(event, data, n)
   if settings.dump then dump(data, n, event.cable) end
-  if n >= 1 then count(events.device_name(event.device), data[0]) end
+  local device = events.device_name(event.device)
+  if n >= 1 then count(device, data[0]) end
   if event.late ~= 0 then return end    -- Lua was busy: too late to play
   local status = data[0]
   if status >= 0xF8 then                                -- clock, start, stop... (tempo.lua)
@@ -958,7 +959,7 @@ local function handle(event, data, n)
   elseif kind == ControlChange then
     activity("cc")
   end
-  message(events.device_name(event.device), data, n, event.cable)
+  message(device, data, n, event.cable)
 end
 
 -- midi.input(device, status, d1, d2) or midi.input(device, bytes): a

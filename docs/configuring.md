@@ -305,7 +305,7 @@ screen.fps = 30            -- frames a second
 screen.budget_us = 4000    -- the most a frame may spend drawing; the rest waits
 screen.margin_x = 4        -- columns kept clear at the left and right
 screen.margin_y = 2        -- rows kept clear at the top and bottom
-screen.splash = "SD:/pictures/logo.lua"   -- the picture shown at power on (nil: none)
+screen.splash = "SD:/pictures/logo.lua"   -- the picture shown at power on ("": none)
 screen.splash_fade_ms = 1000   -- how long it takes to fade in from white
 screen.splash_ease = 2     -- the fade's curve: 1 even, 2 or 3 slow at first
 screen.splash_ms = 500     -- how long it is held after the fade
@@ -317,7 +317,8 @@ fading in from pure white. The fade eases in: after a fraction t of `splash_fade
 the picture has t to the power `splash_ease` of its own colour. The picture is then held
 for `splash_ms`. The boot waits for the splash, and the sound starts only after it,
 so with the defaults the synth is ready about 1.5 s later than without one. A full
-reset does not show it again. Set `screen.splash = nil` for no splash.
+reset does not show it again. Set `screen.splash = ""` for no splash (from the next
+boot; left out, the setting is the logo).
 
 A picture is made from ANSI art by `tools/ansi2lua.py` (see `examples/pictures/`). A
 script can show one later with `screen.splash(picture, ms, row)`: it is held for `ms`
@@ -366,7 +367,8 @@ The colours are `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `w
 the same with `bright_` in front, and `grey` (`dim`), or a number 0-255: after the 16
 named, xterm's 256-colour set (16-231 a 6×6×6 cube, 232-255 greys). A script can give a
 colour of its own by its RGB, which keeps a design's exact colours:
-`screen.define("panel", 0x1A1A1A)`, then `bg = "panel"`. Panes' contents
+`screen.define("panel", 0x1A1A1A)`, then `bg = "panel"` (`screen.undefine("panel")`
+gives its place back; the built-in names cannot be redefined). Panes' contents
 may not overlap. A layout that cannot be used is logged and the old one stays.
 Without `screen.panes` the screen is one log pane.
 
@@ -394,9 +396,9 @@ the usual colours (`screen.reset()` does the same). If Lua cannot start at all, 
 log fills the screen within the default margins, so its errors show.
 
 **Pictures.** ANSI art (`.ans` files, as drawn for DOS) is converted on a PC by
-`tools/ansi2lua.py`, into a Lua file of cells for the card (`SD:/pictures/` holds a
-banner); a script draws it with `screen.blit(pane, x, y, screen.picture(path))`, cut at
-the pane's edges. The converter reads the colours, cursor moves and the SAUCE record
+`tools/ansi2lua.py`, into a Lua file of cells for the card (`SD:/pictures/` holds three:
+a banner, the boot's logo and the layout's title); a script draws it with
+`screen.blit(pane, x, y, screen.picture(path))`, cut at the pane's edges. The converter reads the colours, cursor moves and the SAUCE record
 (the width, iCE colours); `--utf8` reads art saved from a modern terminal.
 
 ```sh
@@ -438,8 +440,9 @@ The widgets are `label`, `gap`, `value` (a colour table, a rate in frames), `ind
 (a label and a square, lit by a true value or, for a few frames, by a count that
 changes), `channels` (16 of them), `vu` (a meter in dB: it rises at once, falls 20 dB
 a second and holds its peak for a second, all adjustable), `bar` (the value
-shown over it), `keys` (a keyboard), `row` (widgets side by side), `menu` and `log`. Each
-calls its function at its own rate, and draws only what changed.
+shown over it), `keys` (a keyboard), `picture` (one from `SD:/pictures/`, its colours
+mapped to others to tint it), `row` (widgets side by side), `menu`, `console` and `log`.
+Each calls its function at its own rate, and draws only what changed.
 
 `P.keys()` is a keyboard of the 88 keys (`first`, `last`: others), drawn as a piano over
 `rows` rows (2 by default; a white key takes 2 columns or more, so 104 columns at the
@@ -472,31 +475,41 @@ output.
 
 `examples/scripts/hdmilayout.lua` fills the whole screen this way: the audio, the OSC and
 MIDI messages, the menu, stats, network and configuration panels, the Lua console, a
-keyboard and the log. Its Stats panel counts missed audio buffers: chunks the sound
-device had to fill with silence because the audio was late (`md_audio_underruns`). The
-count turns red if it is ever above 0. (In QEMU it climbs quickly: the emulator does not
-keep up with the audio in real time.)
+keyboard and the log. Its Stats panel reads the CPU guard (`cpuguard.state()`): a
+TG's voices as the guard caps them, the temperature, the clock, the C heap left, and
+missed audio buffers, chunks the sound device had
+to fill with silence because the audio was late (`md_audio_underruns`). That count turns
+red if it is ever above 0. (In QEMU it climbs quickly: the emulator does not keep up
+with the audio in real time.) Its CPU figure is the longest audio chunk in the guard's
+last second, as a share of a chunk's time (`cpuguard.longest_us`); it is blank while
+the guard is off (`engine.cpu_guard`).
 
-**Switching a panel off.** `P.disable("midi")` switches a panel off by its name, and
-`P.enable("midi")` switches it back on. A panel that is off keeps its frame, with
-"(off)" after its title, and is blank inside. It has no panes and no widgets, so
-nothing of it is drawn or updated, and prints to its log are dropped. The screen is laid
-out again at once: log panes show the log's lines again, but lines a script printed to a
-panel (the MIDI and OSC messages) start afresh. A panel stays off in later
-layouts too, until switched back on. `P.enabled(name)` tells whether a panel is on, and
-`P.disabled()` lists those that are off. From the console: `lua
-require("panels").disable("osc")`. A layout's own hooks can check `P.enabled` too:
-`hdmilayout.lua`'s MIDI and OSC hooks do no work for a panel that is off.
+**Switching a panel off.** `P.set_enabled("midi", false)` switches a panel off by its
+name, and `P.set_enabled("midi", true)` switches it back on. A panel that is off keeps
+its frame, with "(off)" after its title, and is blank inside. It has no panes and no
+widgets, so nothing of it is drawn or updated, and prints to its log are dropped. The
+screen is laid out again at once: log panes show the log's lines again, but lines a
+script printed to a panel (the MIDI and OSC messages) start afresh. A panel stays off in
+later layouts too, until switched back on or the script that switched it off goes.
+`P.enabled(name)` tells whether a panel is on. From the console: `lua
+require("panels").set_enabled("osc", false)`. A layout's own hooks can check `P.enabled`
+too: `hdmilayout.lua`'s MIDI and OSC hooks do no work for a panel that is off.
+
+The panels belong to the script that shows them: when it is unloaded, they go with it,
+and the layout of `screen.panes` comes back. The script need not clean up.
 
 **Colour themes.** The colours are kept apart from the layout, in `lua/themes.lua`:
 `plain` (grey), `midnight` (navy), `neon` (purple, pink and cyan) and `ember` (charcoal,
-amber and teal, the default). `P.theme("ember")` before a layout's widgets are made gives
-them its colours: every panel's (background, text, labels, frames), a panel's own by
-its name (`accent`: its frame and title), the menu's, the keyboard's, and colours by
-role (`P.colour("title", default)`). A theme can define colours of its own by RGB. To
-change the look, edit a theme there or add one (`require("themes").mine = { ... }` in
-a script) and name it in the layout (`hdmilayout.lua`'s `Use`). Copy it to `SD:/lua/scripts/` to have it at every boot, and change its `Layout` to
-rearrange it.
+amber and teal, the default). `P.set_theme("ember")` gives the panels its colours
+(`P.set_theme("default")`: the default theme), and a layout already shown is drawn again
+in them: every panel's (background, text, labels, frames, the error colour), a panel's
+own by its name (`accent`: its frame and title), the menu's, the keyboard's, the
+meters', and colours by role (`P.role("title", default)`). `P.theme()` gives the name of
+the one in use. A theme can define colours of its own by RGB. To change the look, edit
+a theme there or add one (`require("themes").mine = { ... }` in a script, then
+`P.set_theme("mine")`). `hdmilayout.lua` uses the default theme. Copy it to
+`SD:/lua/scripts/` to have it at every boot, and change its `Layout` to rearrange it. It
+is laid out for a 1080p screen, and scaled down on a smaller one.
 
 ### Controls
 
@@ -776,7 +789,8 @@ These apply at once:
 - the controls;
 - `performance.select_channel`, `select_to_load` and `fade_ms`;
 - `display.midi_activity`, `show_midi_edits` and `show_cc_edits`;
-- `screen.fps`, `screen.budget_us` and `screen.panes`;
+- `screen.fps`, `screen.budget_us`, `screen.margin_x`, `screen.margin_y` and
+  `screen.panes`;
 - tuning, `debug.log`, `debug.midi_dump` and `engine.cpu_guard`.
 
 The others (the sound device, the TG count, the displays, network, USB) apply from the

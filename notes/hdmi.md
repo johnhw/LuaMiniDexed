@@ -15,7 +15,7 @@ fuzz are tested (§9.10). Next is stage 7, the hardware (a monitor on the Pi). S
 Circle's logger hook (`src/patches/circle-log-lines.diff`), a 30 Hz frame clock in the
 kernel's main loop draws it, and DMA4 copies frames out in pixel-row blocks.
 Settings: `screen.enabled`, `screen.fps` and `screen.budget_us` (`src/lua/screen.lua`).
-Font: `tools/psf2c.py` -> `src/core/consolefont.cpp` (Terminus 10x18, OFL); `psf2c.py
+Font: `tools/psf2c.py` -> `src/core/consolefont.cpp` and `.h` (Terminus 10x18, OFL); `psf2c.py
 --lua` -> `src/lua/cp437.lua` and `src/core/cp437.h` (the code page's Unicode). QEMU
 tests `tests/lua/screen.lua` (the natives), `tests/lua/screenlua.lua` (`screen.lua`),
 `tests/lua/screenrobust.lua` (odd arguments, a panic's drawing, a reset, a flood) and
@@ -350,10 +350,20 @@ Plain C, as the others:
 - `md_pane_clear (pane, attr)`.
 - `md_pane_scroll (pane, n)`: page back and forth.
 - `md_screen_palette (index, rgb)`.
-- For tests: `md_screen_hash` (a hash of the cell buffer) and `md_screen_stats` (frames
-  drawn, late and skipped; cells drawn, scrolls, redraws; the worst frame in µs; frames
-  that ran out of budget).
-- `md_screen_rate (fps, budget_us)`: sets the frame clock and the budget.
+- `md_screen_stats` (frames drawn, late and skipped; cells drawn, scrolls, redraws; the
+  worst frame in µs; frames that ran out of budget; copies). The main loop's own times
+  (passes, the worst of each part, the screen's total) are `md_loop_stats`, apart.
+- For tests only (`native.test`): `md_screen_hash` (a hash of the cell buffer), and the
+  `md_test_screen_*` natives.
+- `md_screen_rate (fps, budget_us)`: sets the frame clock and the budget. `screen.lua`
+  sets them from `screen.fps` and `screen.budget_us`; C++ keeps no setting of its own.
+- `md_screen_log_colours`: the log lines' colours by severity (`screen.LogColours`).
+- `md_screen_freeze (ms)`: hold what the framebuffer shows for that long, once the
+  frames have drawn all of it within their budget; what changes behind it shows when it
+  ends (`screen.splash`).
+- `md_screen_fade (fade_ms, hold_ms, ease)`: the boot splash's fade in from white, at
+  boot only, before the console's first frame (it returns 0 after that;
+  `md_test_screen_boot` opens the window again for a test).
 
 ### 3.10 Switching the screen off
 
@@ -598,7 +608,7 @@ On the Pi 4 (1500 MHz), 19 December 2026, with the kernel of `main` plus the sta
 tools:
 
 - `md_screen_stats`: the main loop's passes, and the worst time of each part (synth,
-  Lua, the screen's update);
+  Lua, the screen's update) (now `md_loop_stats`);
 - `md_test_screen_copy`: copy costs;
 - `tests/hw/screenbench.lua`, which runs both;
 - `load.sh -F` (a log line every 10 ms) and `-L` (the log off).
@@ -911,7 +921,8 @@ LF also returns to column 0. Bold makes the foreground bright; blink is ignored,
 with iCE colours (`--ice`, or the SAUCE's flag) makes the background bright. 256-colour
 codes take the first 16 and skip the rest. With `--utf8` a character that is one of
 the PC's symbols below 0x20 (`♪` is 0x0D) is drawn, not taken for a control. It
-imports `CP437` from `psf2c.py` (now importable).
+imports `CP437` from `tools/cp437.py`, which `psf2c.py` shares. (Since: a picture is
+as wide as the columns it writes, its furthest character or erased line.)
 
 On the Pi: `screen.picture(path)` loads one (`datafile.run`: data only), and
 `screen.blit(pane, x, y, art, first)` draws it from row `first`, cut at the pane's

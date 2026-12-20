@@ -97,6 +97,11 @@ function M.run(log)
   check(screen.define("menu_bg", 0x002040) == 254, "the next one down")
   check(screen.define("panel", 0x333333) == 253, "a name defined again: a place for its new RGB")
   check(not pcall(screen.define, "x", 0x1000000) and not pcall(screen.define, 5, 0), "bad definitions refused")
+  check(screen.define("red", 0x123456) == nil and screen.colour("red") == 1, "a built-in name refused")
+  check(screen.define("menu_bg", 0x204060) == 254, "a name alone in its place: recoloured there")
+  check(screen.undefine("menu_bg") and screen.colours.menu_bg == nil, "undefined")
+  check(screen.define("other", 0x445566) == 254, "a place given back: taken again first")
+  check(screen.undefine("nothing") == nil, "undefining a name not defined refused")
   screen.colours.mauve = 13
   check(screen.attr("mauve") == 13, "a colour name added")
   screen.colours.mauve = nil
@@ -129,7 +134,7 @@ function M.run(log)
   check(a[1] == 3, "in its colour")
   screen.text(185, 55, "hidden")        -- in the pane: the background skips it
   check(N.md_pane_read(1, 5, 5, nil, nil, 1) == 1 and at(185, 55) == " ", "the background skips a pane's cells")
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
 
   -- 3. a framed layout, its frames sharing lines
   local L = {
@@ -157,7 +162,7 @@ function M.run(log)
   check(st.x == 100 and st.y == 30 and st.w == 91 and st.h == 29, "the status inside its frame")
   local _, sa = st:read(0, 0, 1)
   check(sa[1] == 15 + 256 * 4, "the status pane's colours")
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
 
   -- 4. text panes
   st:field(0, "Volume", 100)
@@ -203,7 +208,7 @@ function M.run(log)
   check(pc == "xy" and nums(pa) == ("%d,%d"):format(0xC4 + 256 * 0xEE, 16), "a picture of 256 colours: " .. nums(pa))
   check(not pcall(screen.blit, st, 0, 0, { colours = 256, rows = { { "xy", "\1\2\3" } } }), "its row too short")
   check(not pcall(st.print, st, "x"), "a text pane takes no print")
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
 
   -- 5. log panes
   T.md_test_screen_line(3, "00:00:01.00", "lua", "from Lua")
@@ -226,7 +231,7 @@ function M.run(log)
   check(not lt:find("MIDI", 1, true), "the lua pane: not MIDI's")
   check(gt:find("from Lua.*|.*from MIDI|") and not gt:find("printed", 1, true),
         "the log pane: both, not the printed ones: " .. gt)
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
   h:add(T.md_test_screen_pixels())
 
   -- 6. the hook
@@ -265,11 +270,11 @@ function M.run(log)
   check(not screen.picture("SD:/pictures/none.lua"), "no picture file: nil")
   check(not pcall(screen.blit, st, 0, 0, { rows = { { "ab" } } }), "a row without attributes refused")
   settled("pictures")
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
   h:add(T.md_test_screen_pixels())
 
   -- 8. layouts refused, the old one kept
-  local before = N.md_screen_hash()
+  local before = T.md_screen_hash()
   local function refused(list, want, what)
     local ok2, why = screen.layout(list)
     check(not ok2 and tostring(why):find(want, 1, true), ("%s refused (%s)"):format(what, tostring(why)))
@@ -284,19 +289,19 @@ function M.run(log)
   refused({ { name = "a", x = 0, y = 0, w = 10, h = 10 }, { name = "b", x = 5, y = 5, w = 10, h = 10 } },
           "pane 2 (b): overlaps", "overlapping panes (C++)")
   refused({ { x = 190, y = 0, w = 5, h = 5 } }, "off the screen", "a pane off the screen (C++)")
-  check(N.md_screen_hash() == before and screen.pane("status") == st, "the old layout kept")
+  check(T.md_screen_hash() == before and screen.pane("status") == st, "the old layout kept")
 
   -- the setting
   check(config.set("screen.panes", { { name = "a", x = 0, y = 0, w = 10, h = 10 },
                                      { name = "b", x = 5, y = 5, w = 10, h = 10 } }) == "live",
         "a bad setting taken (and warned of)")
-  check(N.md_screen_hash() == before, "a bad setting keeps the layout")
+  check(T.md_screen_hash() == before, "a bad setting keeps the layout")
   check(config.set("screen.panes", { { name = "top", x = 0, y = 0, w = 192, h = 10, border = "single" },
                                      { name = "rest", x = 0, y = 9, w = 192, h = 51, border = "single" } })
         == "live", "a setting applied at once")
   same(at(0, 9) .. at(191, 9), "\xC3\xB4", "its frames joined")
   check(screen.pane("top") and screen.pane("top").h == 8, "its panes")
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
   config.set("screen.panes", nil)
   local _, _, aw = screen.area()
   check(#screen.panes == 1 and screen.pane("log").w == aw, "the default again: one log pane, named log, within the margins")

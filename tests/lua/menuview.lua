@@ -94,7 +94,7 @@ function M.run(log)
   check(pm and attr("menu", 3, pm + 1) == colours(st.highlight_fg, st.choice), "the chosen one reversed")
   local ir = find("inline", "Cutoff")
   check(ir and (pane("inline"):read(1, ir, 58)):find("[", 1, true), "inline: the bar beside its label")
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
 
   -- 2. a value edited
   menu.go("/TG1/Volume")
@@ -108,7 +108,7 @@ function M.run(log)
   menu.event("up")
   panels.update(1)
   check(attr("menu", 1, r) == colours(st.changed, st.bg), "not its default: the changed colour")
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
 
   -- 3. redraws: by the hook at once, else at the rate
   menu.event("up")
@@ -119,7 +119,7 @@ function M.run(log)
   check(line("menu", cr + 1):find("42", 1, true), "a value changed elsewhere: not at once")
   panels.update(9)
   check(line("menu", cr + 1):find("10", 1, true), "then at the rate: " .. line("menu", cr + 1))
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
 
   -- 4. scrolling (the short panel: 12 rows)
   menu.go("/TG1/Compressor")
@@ -134,7 +134,7 @@ function M.run(log)
   panels.update(1)
   check(find("short", " Voice") ~= nil, "scrolled back to the top")
   check(line("short", 11):sub(-1) == "\31", "more below")
-  h:add(N.md_screen_hash())
+  h:add(T.md_screen_hash())
 
   -- 5. an effect's choices; a refused layout
   local effects = menu.menus.effects

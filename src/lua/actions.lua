@@ -11,6 +11,9 @@
 --                                clockwise, -n), nil for a button
 --   actions.register(name, fn)   adds or replaces one: fn(amount, steps, arg)
 --                                (scripts.lua removes a script's own)
+--   actions.unregister(name, fn) takes fn away from name (what it replaced
+--                                is back; one that replaced it stays): for
+--                                a module whose action comes and goes
 --   actions.list()               the names, sorted
 --   actions.set(path, value [, step])
 --                                what set:PATH does (below), for scripts
@@ -100,6 +103,19 @@ local builtin                   -- name -> fn (below)
 function M.register(name, fn, owner)
   owner = owner or hooks.owner_now()
   list[name] = fn and { fn = fn, owner = owner, replaced = list[name] } or nil
+end
+
+-- The chain node without fn's entries
+local function without(node, fn)
+  if node == nil then return nil end
+  local rest = without(node.replaced, fn)
+  if node.fn == fn then return rest end
+  node.replaced = rest
+  return node
+end
+
+function M.unregister(name, fn)
+  list[name] = without(list[name], fn)
 end
 
 -- A script's actions (scripts.unload): what each replaced is back

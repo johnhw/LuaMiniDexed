@@ -3,25 +3,38 @@
 -- panels.console() (a log with an input row); panels.lua attaches it when
 -- one is shown, and takes it away when the panels go.
 --
--- F12 (pckeyboard.ConsoleKey) gives it the keys: then they play no notes
--- and work no menus. F12 again, or Esc on an empty line, gives them back.
--- A line typed (lineedit.lua: the keys there) runs on Enter, in the main
--- loop: Lua, an expression's values printed (console.eval: interpreted, so
--- the watchdog can stop it), an error in red; a line that is not yet a
--- whole chunk ("function f()") waits for more (">>"). A line starting with
--- ":" is a console command (":help", ":test keys"). A module loaded is
--- known by its name (synth.tg_count()). While a console is on
--- the screen, print (and so Lua's log lines) shows there too. Page Up and
--- Page Down page its output.
+-- While a console is attached, the action "console" (actions.lua; F12 in
+-- pckeyboard.Actions) gives it the keys: then they play no notes and work
+-- no menus. F12 again, or Esc on an empty line, gives them back. A line
+-- typed (lineedit.lua: the keys there) runs on Enter, in the main loop:
+-- Lua, an expression's values printed (console.eval: interpreted, so the
+-- watchdog can stop it), an error in red; a line that is not yet a whole
+-- chunk ("function f()") waits for more (">>"). A line starting with ":"
+-- is a console command (":help", ":test keys"). A module loaded is known
+-- by its name (synth.tg_count()). While a console is attached, what is
+-- printed (the hook print: a script's print, and so Lua's log lines)
+-- shows there too. Page Up and Page Down page its output.
 --
 --   screenconsole.attach(panel)   its place (nil: none; panels.lua)
 --   screenconsole.focus(on)       the keys to it (true) or back
---   screenconsole.focused()
+--   screenconsole.focused()       true while it has the keys
 --   screenconsole.run(line)       as if typed and Enter pressed
+--   screenconsole.Prompt, .More   the input row's prompt, and the prompt
+--                                 while a chunk waits for more lines
+--   screenconsole.Hint            the input row's text while unfocused
+--   screenconsole.Colours         { prompt, echo (a line run), value,
+--                                 error, idle (unfocused) }
+--   screenconsole.Env             the lines' globals: the real ones, then
+--                                 the modules loaded, by name; what a line
+--                                 sets is a real global
 
 local screen = require "screen"
 local sched = require "sched"
 local native = require "native"
+local hooks = require "hooks"
+local actions = require "actions"
+local console = require "console"
+local keycodes = require "keycodes"
 local pckeyboard = require "pckeyboard"
 local lineedit = require "lineedit"
 
@@ -32,27 +45,17 @@ M.Hint = "F12: Lua console"
 M.Colours = { prompt = "bright_green", echo = 245, value = "bright_cyan", error = "bright_red",
               idle = 240 }
 
-local PageUp, PageDown = 0x4B, 0x4E
-local Repeats = { [0x4F] = true, [0x50] = true, [0x51] = true, [0x52] = true, [0x2A] = true,
-                  [0x4C] = true, [PageUp] = true, [PageDown] = true }
-
 local place                     -- the panel
 local is_focused = false
-local ed = lineedit.new({ history = 200 })
+local ed = lineedit.new()
 local chunk                     -- the lines of a chunk not yet whole
-local original                  -- print, as it was before the console wrapped it
 
 local function out(text, fg)
   if place and place.log_pane then place.log_pane:print(text, fg) end
 end
 
-local function wrapped(...)
-  original(...)
-  if not place then return end
-  local parts = {}
-  for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
-  out(table.concat(parts, "\t"))
-end
+-- The hook print: each line printed shows here too
+local function printed(text) out(text) end
 
 -- The input row: the prompt, the line (scrolled to keep the cursor in
 -- view), the cursor a cell in reversed colours; unfocused, dim, with a hint
@@ -77,8 +80,6 @@ local function draw()
   pane:put(0, 0, runs)
 end
 
--- The lines' globals: the real ones, then the modules loaded by name
--- (synth, config, panels, ...); what a line sets is a real global
 M.Env = setmetatable({}, {
   __index = function(_, k)
     local v = _G[k]
@@ -90,7 +91,6 @@ M.Env = setmetatable({}, {
 
 local function execute(line)
   native.md_watchdog_kick()     -- (the line is timed on its own)
-  local console = require "console"
   if not chunk and line:sub(1, 1) == ":" then
     console.execute(line:sub(2))        -- (its "> line" and its lines: print, so here too)
     return
@@ -116,12 +116,13 @@ function M.run(line)
 end
 
 local Handler = {
-  repeats = function(code) return Repeats[code] == true end,
+  repeats = function(code) return keycodes.Repeats[code] == true end,
   key = function(code, mods)
     if not place then return false end
-    if code == PageUp or code == PageDown then
+    if code == keycodes.F12 then M.focus(false) return true end
+    if code == keycodes.PageUp or code == keycodes.PageDown then
       local rows = math.max(1, place.log_pane.h - 1)
-      place.log_pane:page(code == PageUp and rows or -rows)
+      place.log_pane:page(code == keycodes.PageUp and rows or -rows)
       return true
     end
     local r = ed:key(code, mods)
@@ -147,26 +148,21 @@ end
 
 function M.focused() return is_focused end
 
+-- The action "console": the keys to the console, or back
 local function toggle()
-  if not place then return false end
-  M.focus(not is_focused)
-  return true
+  if place then M.focus(not is_focused) end
 end
 
 function M.attach(panel)
   if panel == place then return end
   place = panel
+  actions.unregister("console", toggle)
+  hooks.off("print", printed)
   if panel then
-    if not original then original = _G.print end
-    if _G.print ~= wrapped then
-      original = _G.print
-      _G.print = wrapped
-    end
-    pckeyboard.on_console_key = toggle
+    actions.register("console", toggle)
+    hooks.on("print", printed, { name = "screenconsole" })
     draw()
   else
-    if _G.print == wrapped then _G.print = original end
-    if pckeyboard.on_console_key == toggle then pckeyboard.on_console_key = nil end
     M.focus(false)
   end
 end

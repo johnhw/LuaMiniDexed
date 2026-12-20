@@ -109,7 +109,8 @@ public:
 
                 // The HDMI console (screenconsole.h) starts later, once the
                 // settings are read (screen.enabled); it keeps the log's
-                // lines until then
+                // lines until then.
+
                 // Serial debug logging: only when requested with "logdev=ttyS1"
                 // in cmdline.txt, because the same UART (GPIO14/15) is otherwise
                 // used for serial MIDI. Serial MIDI is disabled in this case.

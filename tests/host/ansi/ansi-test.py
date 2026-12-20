@@ -53,7 +53,7 @@ t, a = row(rows, 0)
 check(t.startswith("ABC DEFGH"), "colours: the text (%r)" % t[:9])
 check(a[:9] == [0x09, 0x47, 0x5B, 0x07, 0x07, 0x0A, 0x9A, 0xA9, 0x07],
       "colours: the attributes (%s)" % " ".join("%02X" % x for x in a[:9]))
-check(w == 80 and len(rows) == 1 and a[9] == 0x07, "colours: 80 wide, one row, blank after")
+check(w == 9 and len(rows) == 1 and len(a) == 9, "colours: 9 wide (the columns written), one row")
 
 # 2. cursor moves: forward, place, save and restore, up, back
 rows, _, _ = case("moves", b"AB" + ESC + b"3CC" + ESC + b"2;5HD" + ESC + b"sE" + ESC + b"1;1HF" +
@@ -94,13 +94,13 @@ check(row(rows, 0)[1][0] == 0x17, "no SAUCE: no iCE")
 # 5. TAB, SUB (the end), the PC's symbols as bytes
 rows, _, _ = case("tab", b"A\tB\x01\x03\x7f\x1aJUNK")
 t, _ = row(rows, 0)
-check(t[:12] == "A       B\x01\x03\x7f" and t[12] == " ", "tab, symbols, SUB: %r" % t[:13])
+check(t == "A       B\x01\x03\x7f", "tab, symbols, SUB: %r" % t)
 
 # 6. erasing: K to the end of the line in the colour, 2J
 rows, _, _ = case("erase", b"XXXXXXXX\r" + ESC + b"2C" + ESC + b"44m" + ESC + b"K" + ESC + b"0m\r\n" +
                   b"gone" + ESC + b"2J" + b"top")
 t, a = row(rows, 0)
-check(t[:4] == "top " and len(rows) == 1, "2J clears and goes home (%r, %d rows)" % (t[:4], len(rows)))
+check(t == "top" and len(rows) == 1, "2J clears and goes home (%r, %d rows)" % (t, len(rows)))
 rows, _, _ = case("erase-line", b"XXXXXXXX\r" + ESC + b"2C" + ESC + b"44m" + ESC + b"K")
 t, a = row(rows, 0)
 check(t[:8] == "XX      " and a[1] == 0x07 and a[2] == 0x47 and a[79] == 0x47, "K erases in the colour")
@@ -121,8 +121,7 @@ _, a = row(rows, 0)
 check(a[:5] == [0x0C, (12, 200), (16, 1), (100, 0), (208, 0)], "256 colours: %s" % (a[:5],))
 check(ansi2lua.wide(rows) and not ansi2lua.wide(case("narrow", ESC + b"1;31mA")[0]),
       "two attribute bytes only when needed")
-check('colours = 256' in ansi2lua.to_lua(rows, 80, ansi2lua.Sauce() if hasattr(ansi2lua, "Sauce") else
-      ansi2lua.strip_sauce(b"")[1], "x.lua"), "colours = 256 written")
+check('colours = 256' in ansi2lua.to_lua(rows, 80, ansi2lua.Sauce(), "x.lua"), "colours = 256 written")
 
 # 9. nothing at all
 rows, _, _ = case("empty", b"" + sauce(80, False, "Empty"))

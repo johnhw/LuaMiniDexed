@@ -149,11 +149,11 @@ M.boot = {
       log("MiniDexed %s (%s, %s)", b.describe or "?", (b.sha or "?"):sub(1, 12), b.date or "?")
     end
   end },
-  { "screen", function(cfg)     -- screen.fps, screen.budget_us (HDMI; the splash came before: screen.boot_splash)
-    require("screen").configure(cfg)
-  end },
-  { "constants", function(cfg)  -- modules: module constants
+  { "constants", function(cfg)  -- modules: module constants (before the steps that use them)
     M.set_constants(cfg.modules)
+  end },
+  { "screen", function(cfg)     -- HDMI: the rate, the log's colours, the layout (the splash came before: screen.boot_splash)
+    require("screen").configure(cfg)
   end },
   { "restore", function(cfg)    -- lua.restore_modules (not in safe mode)
     if cfg.lua.restore_modules and not MINIDEXED_SAFE then

@@ -82,7 +82,11 @@ private:
 	unsigned	m_nHardwareWatchdogS;	// 0: off
 	unsigned	m_nHardwareKickTicks;	// the last kick
 
-	md_screen_info	m_ScreenStats;		// md_screen_stats (luaapi.h)
+	// md_loop_stats (luaapi.h): the main loop's times (core 0 only).
+	// An Update of the console that takes BusyMicros or more did work (a
+	// frame), not just a look at the clock
+	md_loop_info	m_LoopStats;
+	static const unsigned BusyMicros = 5;
 
 	static CKernel *s_pThis;
 };

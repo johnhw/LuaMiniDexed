@@ -12,11 +12,13 @@ screen.blit(screen.pane("status"), 0, 20, screen.picture("SD:/pictures/banner.lu
 | Picture | What |
 |---|---|
 | `banner.ans` | MiniDexed's name in block letters, 80 x 8 |
-| `title.ans` | LuaMiniDexed in thin letters, 50 x 3: the layout's Title panel (`examples/scripts/hdmilayout.lua`, tinted by the theme) |
-| `logo.ans` | LuaMiniDexed in shaded letters, 130 x 10: the boot splash (`screen.splash`) |
+| `title.ans` | LuaMiniDexed in thin letters, 49 x 3: the layout's Title panel (`examples/scripts/hdmilayout.lua`, tinted by the theme) |
+| `logo.ans` | LuaMiniDexed in shaded letters, 129 x 10: the boot splash (`screen.splash`) |
 
 To add one: `tools/ansi2lua.py art.ans` (it writes `art.lua`), then copy the `.lua` file
 to `SD:/pictures/`. A UTF-8 file, as a modern terminal or a web generator writes,
-needs `--utf8`; give `--width` one more than the picture's width, so that a full
-line does not wrap (`logo.lua`: `--utf8 --width 130`). `tools/ans2png.py` draws
-`.ans` files as PNGs in the screen's font and gives their sizes in cells.
+needs `--utf8`; give `--width` more than the picture's width, so that a full line
+does not wrap (`title.lua` and `logo.lua`: `--utf8 --width 130`; `banner.lua`: its
+SAUCE record gives 80). The picture is as wide as the columns it writes.
+`tools/ans2png.py` (the same options) draws `.ans` files as PNGs in the screen's font
+and gives their sizes in cells.

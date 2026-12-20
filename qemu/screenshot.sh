@@ -28,6 +28,7 @@ while getopts "t:i:c:" opt; do
 done
 shift $((OPTIND - 1))
 [ $# -eq 1 ] || { sed -n '3,14p' "$0"; exit 2; }
+[[ -z $CROP || $CROP =~ ^[0-9]+,[0-9]+,[0-9]+,[0-9]+$ ]] || { echo "screenshot: -c is X,Y,W,H (pixels)"; exit 2; }
 OUT=$1
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/screenshot.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
@@ -78,34 +79,6 @@ wait $RUN 2> /dev/null
 
 [ -s "$WORK/shot.ppm" ] || { echo "screenshot: no screendump (see $OUT.log)"; exit 1; }
 
-# PPM to PNG (zlib only)
-python3 - "$WORK/shot.ppm" "$OUT" "$CROP" <<'EOF'
-import struct, sys, zlib
-src, dst, crop = sys.argv[1], sys.argv[2], sys.argv[3]
-data = open(src, "rb").read()
-fields, at = [], 0
-while len(fields) < 4:		# P6, width, height, maxval (comments skipped)
-    while data[at:at + 1].isspace():
-        at += 1
-    if data[at:at + 1] == b"#":
-        at = data.index(b"\n", at)
-        continue
-    end = at
-    while not data[end:end + 1].isspace():
-        end += 1
-    fields.append(data[at:end])
-    at = end
-at += 1
-assert fields[0] == b"P6"
-w, h = int(fields[1]), int(fields[2])
-px = data[at:]
-x0, y0, cw, ch = map(int, crop.split(",")) if crop else (0, 0, w, h)
-rows = [px[((y0 + y) * w + x0) * 3:((y0 + y) * w + x0 + cw) * 3] for y in range(ch)]
-def chunk(t, d):
-    return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-open(dst, "wb").write(b"\x89PNG\r\n\x1a\n"
-    + chunk(b"IHDR", struct.pack(">IIBBBBB", cw, ch, 8, 2, 0, 0, 0))
-    + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + r for r in rows), 6))
-    + chunk(b"IEND", b""))
-print("screenshot: %s (%dx%d)" % (dst, cw, ch))
-EOF
+# PPM to PNG, the part asked for
+python3 "$HERE/../tools/pngfile.py" "$WORK/shot.ppm" "$OUT" "$CROP" | sed 's/^/screenshot: /'
+exit "${PIPESTATUS[0]}"

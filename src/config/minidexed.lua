@@ -22,7 +22,7 @@ sound = {
   dac_i2c_address = nil,     -- nil: find it
   channels_swapped = false,
   quad_dac_8chan = false,    -- eight channels, one per TG
-  also_hdmi = nil,           -- the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or Pi 1, nor with quad_dac_8chan); nil: when the screen is on
+  also_hdmi = nil,           -- the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or a single-core Pi: 1 or Zero; nor with quad_dac_8chan); nil: when the screen is on
   master_volume = 27,        -- 0 to 127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
   effects_route = nil,       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, eq, stereo, then compressor
 }
@@ -193,7 +193,7 @@ screen = {
   budget_us = 4000,                  -- 200 to 30000; us a frame may spend drawing; what is left waits for the next frame
   margin_x = 4,                      -- 0 to 40; columns kept clear at the left and the right (a TV may not show the picture's edges: overscan); the default layout and panels keep inside
   margin_y = 2,                      -- 0 to 20; rows kept clear at the top and the bottom, as margin_x
-  splash = "SD:/pictures/logo.lua",  -- a picture (screen.picture: tools/ansi2lua.py) shown alone at power on, centred, faded in from white; the sound starts after it; nil: none (at the next boot)
+  splash = "SD:/pictures/logo.lua",  -- a picture (screen.picture: tools/ansi2lua.py) shown alone at power on, centred, faded in from white; the sound starts after it; "": none (at the next boot)
   splash_fade_ms = 1000,             -- 0 to 10000; ms the splash takes to fade in from white
   splash_ease = 2,                   -- 0.1 to 8; the fade's ease-in: the picture's share is the time's share to this power (1: even; 2, 3: slower at first)
   splash_ms = 500,                   -- 0 to 10000; ms the splash is held after the fade

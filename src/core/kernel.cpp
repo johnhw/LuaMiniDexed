@@ -92,8 +92,8 @@ bool CKernel::Initialize (void)
 	CLuaAPI::SetEngine (&m_Lua);
 	CLuaAPI::SetConsole (mpSerial);		// 0 unless logging to ttyS1
 
-	memset (&m_ScreenStats, 0, sizeof m_ScreenStats);
-	CLuaAPI::SetScreenStats (&m_ScreenStats);
+	memset (&m_LoopStats, 0, sizeof m_LoopStats);
+	CLuaAPI::SetLoopStats (&m_LoopStats);
 
 	if (!m_GPIOManager.Initialize ())
 	{
@@ -113,7 +113,7 @@ bool CKernel::Initialize (void)
 	// screen switched off costs nothing (no framebuffer, no frames)
 	if (m_Config.GetScreenEnabled ())
 	{
-		if (mScreen.Start (m_Config.GetScreenFPS (), m_Config.GetScreenBudget ()))
+		if (mScreen.Start ())		// (its rate from Lua: md_screen_rate)
 		{
 			CLuaAPI::SetScreenConsole (&mScreen);
 		}
@@ -352,8 +352,8 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		unsigned nNow = CTimer::GetClockTicks ();
 		unsigned nPass = nNow - nPassStart;
 		nPassStart = nNow;
-		m_ScreenStats.passes++;
-		if (nPass > m_ScreenStats.pass_worst) m_ScreenStats.pass_worst = nPass;
+		m_LoopStats.passes++;
+		if (nPass > m_LoopStats.pass_worst) m_LoopStats.pass_worst = nPass;
 
 		if (   m_nHardwareWatchdogS != 0
 		    && CTimer::GetClockTicks () - m_nHardwareKickTicks >= 1000000)
@@ -376,14 +376,14 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		unsigned nStart = CTimer::GetClockTicks ();
 		m_pDexed->Process(bUpdated);
 		unsigned nTime = CTimer::GetClockTicks () - nStart;
-		if (nTime > m_ScreenStats.synth_worst) m_ScreenStats.synth_worst = nTime;
+		if (nTime > m_LoopStats.synth_worst) m_LoopStats.synth_worst = nTime;
 		CMIDILED::Update ();
 		CFaultLED::Update ();
 
 		nStart = CTimer::GetClockTicks ();
 		m_Lua.Tick ();
 		nTime = CTimer::GetClockTicks () - nStart;
-		if (nTime > m_ScreenStats.lua_worst) m_ScreenStats.lua_worst = nTime;
+		if (nTime > m_LoopStats.lua_worst) m_LoopStats.lua_worst = nTime;
 		if (m_Lua.HasStopped () && !m_bLuaFailed)
 		{
 			CFaultLED::SetState (CFaultLED::StateFailed);	// until the reset
@@ -401,9 +401,9 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 			nStart = CTimer::GetClockTicks ();
 			mScreen.Update ();
 			nTime = CTimer::GetClockTicks () - nStart;
-			m_ScreenStats.screen_total += nTime;
-			if (nTime >= 5) m_ScreenStats.screen_busy++;
-			if (nTime > m_ScreenStats.screen_worst) m_ScreenStats.screen_worst = nTime;
+			m_LoopStats.screen_total += nTime;
+			if (nTime >= BusyMicros) m_LoopStats.screen_busy++;
+			if (nTime > m_LoopStats.screen_worst) m_LoopStats.screen_worst = nTime;
 		}
 
 		m_CPUThrottle.Update ();

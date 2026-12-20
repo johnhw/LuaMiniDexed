@@ -15,6 +15,35 @@
 --
 -- Redraws that synth.lua notes (a parameter changed, a performance
 -- loaded) are done in M.tick().
+--
+--   menu.event(name)         a menu event (M.Events), as a button sends it
+--   menu.go(path)            goes to an item by name: true, or nil and why
+--   menu.current()           the item shown and true, or the one highlighted
+--                            and false
+--   menu.path()              where the menus are ("/TG1/Cutoff")
+--   menu.message(l1, l2, l3 [, ms])   a short message, then the screen again
+--   menu.value_item(spec), menu.command_item(spec),
+--   menu.submenu_item(name, items)    items for scripts (below)
+--   menu.undo(), menu.redo()  the last change made through the menus back,
+--                            or again: true, or nil and why
+--   menu.undo_count(), menu.undo_clear()
+-- For a view that shows more than the LCD (the HDMI screen's, menuview.lua;
+-- its keys, menukeys.lua):
+--   menu.list()              the list shown (below)
+--   menu.value_at(i [, r])   the value of item i of that list: a record
+--                            (below), or nil (a submenu, a command)
+--   menu.value([r])          the value whose screen is shown: its record,
+--                            with .item; nil in a list, or a screen that
+--                            edits no value (Store, the performances)
+--                            (r: a table to fill and return, not a new one)
+--   menu.set_value(v)        sets that value to v (held to its range, whole
+--                            if its step is), through its own setter, as
+--                            one step to undo: true, or nil and why
+--   menu.shown_text()        the three lines last written to the display
+--   menu.choices()           names to choose from (below), or nil
+--   menu.text(), menu.set_text(text, position)   a name typed (menu/text.lua)
+-- The hook menu.shown (line1, line2, line3) runs after each write of the
+-- display: a view redraws then.
 
 local ffi = require "ffi"
 local native = require "native"
@@ -51,6 +80,7 @@ for _, e in ipairs(actions.MenuEvents) do M.Events[e] = e end
 local channels = require "channels"
 local Disabled = channels.Disabled
 local voices = require "voices"
+local util = require "util"
 M.MessageTime = 1500                    -- ms a "Completed" message stays
 M.ProblemTime = 6000                    -- ms the boot's problems message stays (M.show_problems)
 
@@ -75,8 +105,19 @@ local function format_value(params, n, value, get)
   local p = params[n]
   return p and p.format and p.format(value, get) or tostring(value)
 end
+local op_getters = {}           -- [tg][op] (made once: the views read them every frame)
 local function op_getter(tg, op)
-  return function(name) return S.voice_get(tg, ("op%d.%s"):format(op, name)) end
+  local by_op = op_getters[tg]
+  if not by_op then
+    by_op = {}
+    op_getters[tg] = by_op
+  end
+  local get = by_op[op]
+  if not get then
+    get = function(name) return S.voice_get(tg, ("op%d.%s"):format(op, name)) end
+    by_op[op] = get
+  end
+  return get
 end
 
 local function voice_name(tg) return S.voice_name(tg) end
@@ -224,34 +265,47 @@ end
 -- setter and the numbers before and after, or for a change of a whole
 -- voice or performance (a program, a bank, Randomize, a performance
 -- loaded) checkpoint.take()s (the state after taken when it is undone:
--- capture). Steps on one item less than M.UndoRun apart are one. A
--- performance loaded otherwise (MIDI, the console) clears the history;
--- CCs, OSC and scripts are not recorded.
+-- capture). Steps of one kind on one item less than M.UndoRun apart are
+-- one. A performance loaded otherwise (MIDI, the console) clears the
+-- history; CCs, OSC and scripts are not recorded. Undo and redo wait while
+-- a performance the menus asked for is loading (they would capture half of
+-- it).
 
 M.UndoSteps = 200
 M.UndoRun = 700000              -- us
 local undo, redo = {}, {}
-local menu_load_until = 0       -- (a performance the menus load: not from elsewhere)
-local checkpoint                -- (required when used)
+local checkpoint                -- (required when used: the boot does not load it)
 
+-- The performances the menus asked for (a load, an undo) and not yet
+-- applied: performance.applied is theirs, not a load from elsewhere. One
+-- not applied by LoadWait (a request replaced by the next, a file not
+-- read) is forgotten.
+local LoadWait = 3000000        -- us
+local loads, loads_until = 0, 0
+local function loading()
+  if loads > 0 and sched.now() > loads_until then loads = 0 end
+  return loads > 0
+end
 local function own_load()
-  menu_load_until = sched.now() + 3000000
+  loads = (loading() and loads or 0) + 1
+  loads_until = sched.now() + LoadWait
 end
 
 -- Notes a change about to be made to the item shown: p its range (p.undo
--- "checkpoint", or steps_only: a whole state), before its number now, set
--- its setter. Returns the step to note the value after in (a number's), or
+-- "checkpoint": a whole state changes), before its number now, set its
+-- setter. Returns the step to note the value after in (a number's), or
 -- nil.
 local function note_change(p, before, set)
   local path, now = M.path(), sched.now()
+  local whole = p == "checkpoint" or p.undo == "checkpoint"
   for k in pairs(redo) do redo[k] = nil end
   local top = undo[#undo]
-  if top and top.path == path and now - top.t < M.UndoRun then
+  if top and top.path == path and (top.capture ~= nil) == whole and now - top.t < M.UndoRun then
     top.t = now
     return top.capture == nil and top or nil
   end
   local step
-  if p == "checkpoint" or p.steps_only or p.undo == "checkpoint" then
+  if whole then
     checkpoint = checkpoint or require "checkpoint"
     step = { path = path, t = now, before = checkpoint.take(), capture = checkpoint.take,
              apply = function(cp) own_load(); checkpoint.restore(cp) end }
@@ -272,9 +326,10 @@ local function noted(step, after)
   step.new = nil
 end
 
-local function move(from, to)
+local function move(from, to, what)
+  if loading() then return nil, "menu: a performance is loading" end
   local step = table.remove(from)
-  if not step then return false end
+  if not step then return nil, "menu: nothing to " .. what end
   if step.capture then          -- (the state it replaces: what the move back applies)
     local now = step.capture()
     step.apply(step.before)
@@ -289,11 +344,10 @@ local function move(from, to)
   return true
 end
 
--- Undoes the last change made through the menus (and shows its item);
--- false if there is none
-function M.undo() return move(undo, redo) end
--- Makes it again; false if there is none
-function M.redo() return move(redo, undo) end
+-- Undoes the last change made through the menus (and shows its item)
+function M.undo() return move(undo, redo, "undo") end
+-- Makes it again
+function M.redo() return move(redo, undo, "redo") end
 -- The steps that can be undone, and redone
 function M.undo_count() return #undo, #redo end
 function M.undo_clear()
@@ -304,10 +358,8 @@ end
 -- What every item that edits a value does with an event: steps the value
 -- (p: { min, max, step }) on down and up and writes it with set(value),
 -- and passes the shortcut events to shortcut(event). Returns the value to
--- show, or nil if there is nothing more to do. It also notes what is being
--- edited (s.editing: the item, p, the value, set), for M.set_value.
+-- show, or nil if there is nothing more to do.
 local function edit(event, p, value, set, shortcut)
-  s.editing = { item = at(s.parent, s.item), p = p, set = set }
   if event == StepDown or event == StepUp then
     local u = note_change(p, value, set)
     value = step(value, p, event)
@@ -320,6 +372,50 @@ local function edit(event, p, value, set, shortcut)
     shortcut(event)
   end
   return nil
+end
+
+-- What an item edits, read by its handler and by a view (M.value_at,
+-- M.value) alike, so that the two cannot differ: a source,
+--   { get = fn(r, it, up, tg) -> r: fills record r (below) for item it,
+--           in a list whose own parameter is up (an operator's list: the
+--           operator), of TG tg; nil if it has no value there,
+--     set = fn(it, up, tg) -> fn(v): its setter (an edit's: undo calls it
+--           with the value before),
+--     tg = true if it has a value only in a TG's menus }
+-- An item's source is it.source (value_item's, an effect's), else
+-- Values[it.handler]; one with neither shows no value.
+local Values = {}
+local function source_of(it) return it.source or Values[it.handler] end
+
+-- The item shown, its list's parameter and its TG: what a source is given
+local function shown_where()
+  return at(s.parent, s.item), s.depth > 0 and s.stack[s.depth - 1].parameter or nil, this_tg()
+end
+
+-- The value of the item shown, now (a record, reused: read it at once)
+local now_record = {}
+local function value_now(V)
+  local it, up, tg = shown_where()
+  return V.get(now_record, it, up, tg)
+end
+
+-- edit() for the item shown through its source V: the value to show and
+-- its p, or nil
+local function edit_value(event, V, shortcut)
+  local it, up, tg = shown_where()
+  local r = V.get(now_record, it, up, tg)
+  local p = r.p
+  return edit(event, p, r.value, V.set(it, up, tg), shortcut), p
+end
+
+-- A record of value name of a parameter table (M.TGParameters, ...): its
+-- range p, the number v, its text (get: an operator's other parameters,
+-- for its format)
+local function param_record(r, p, params, name, v, get)
+  if not p then return nil end
+  r.p, r.value, r.get = p, v, get
+  r.text = format_value(params, name, v, get)
+  return r
 end
 
 ---------------------------------------------------------------------------
@@ -391,17 +487,25 @@ function H.menu(event)
 end
 
 -- A setting (configschema.lua's path; M.SettingParameters)
+local Setting = {
+  get = function(r, it)
+    local path = it.param
+    local p = M.SettingParameters[path]
+    return param_record(r, p, M.SettingParameters, path, p and D.to_number(p, config.get(path)))
+  end,
+  set = function(it)
+    local path = it.param
+    local p = M.SettingParameters[path]
+    return function(v) setting_set(path, D.from_number(p, v)) end
+  end,
+}
 function H.setting(event)
-  local path = s.parameter
-  local p = M.SettingParameters[path]
-  learn.target { path = path, name = item_name() }
-  local value = edit(event, p, D.to_number(p, config.get(path)),
-    function(v) setting_set(path, D.from_number(p, v)) end)
+  learn.target { path = s.parameter, name = item_name() }
+  local value, p = edit_value(event, Setting)
   if not value then return end
-  screen(parent_name(), item_name(),
-    format_value(M.SettingParameters, path, D.to_number(p, config.get(path))),
-    value > p.min, value < p.max)
+  screen(parent_name(), item_name(), value_now(Setting).text, value > p.min, value < p.max)
 end
+Values[H.setting] = Setting
 
 -- Runs fn(...) as owner, a script (menu items run as the script that
 -- made them)
@@ -424,13 +528,18 @@ function M.value_item(spec)
               default = spec.default, format = format }
   local owner = hooks.owner_now()
   local function set(v) as_owner(owner, spec.set, v) end
-  return { name = spec.name, handler = function(event)
-    if not edit(event, p, spec.get(), set) then return end
+  local source = {
+    get = function(r)
+      local v = spec.get()
+      r.p, r.value, r.text = p, v, format(v)
+      return r
+    end,
+    set = function() return set end,
+  }
+  return { name = spec.name, source = source, handler = function(event)
+    if not edit_value(event, source) then return end
     local value = spec.get()
     screen(parent_name(), item_name(), format(value), value > p.min, value < p.max)
-  end, value = function()
-    local v = spec.get()
-    return { value = v, p = p, text = format(v) }
   end }
 end
 
@@ -458,18 +567,31 @@ function M.submenu_item(name, items)
   return { name = name, handler = H.menu, menu = items, param = 0 }
 end
 
+-- A TG's voice bank: stepped through the banks loaded; one not loaded is
+-- not set (valid)
+local BankP = { min = 1, max = MaxVoiceBank, step = 1, next = S.bank_next, undo = "checkpoint",
+                valid = S.bank_valid }
+local function bank_text(v) return v .. "=" .. S.bank_name(v) end
+local Bank = {
+  tg = true,
+  get = function(r, _, _, tg)
+    local v = S.get(tg, "bank")
+    r.p, r.value, r.text = BankP, v, bank_text(v)
+    return r
+  end,
+  set = function(_, _, tg)
+    return function(v)
+      tg_set(tg, "bank", v)
+      midi.send_program(tg)
+    end
+  end,
+}
 function H.voice_bank(event)
-  local tg = this_tg()
-  local p = { min = 1, max = MaxVoiceBank, next = S.bank_next, undo = "checkpoint" }
-  local value = edit(event, p, S.get(tg, "bank"), function(v)
-    tg_set(tg, "bank", v)
-    midi.send_program(tg)
-  end, tg_shortcut)
+  local value = edit_value(event, Bank, tg_shortcut)
   if not value then return end
-  screen("TG" .. tg, item_name(),
-    value .. "=" .. S.bank_name(value),
-    value > 1, value < MaxVoiceBank)
+  screen("TG" .. this_tg(), item_name(), bank_text(value), value > 1, value < MaxVoiceBank)
 end
+Values[H.voice_bank] = Bank
 
 local function pad3(n)
   return ("000" .. n):sub(-3)
@@ -508,10 +630,11 @@ local function step_program_skip(tg, up)
   return value
 end
 
--- (the step changes the TG's voice, and its bank at the ends)
+-- (the step changes the TG's voice, and its bank at the ends: a view
+-- shows the voice by name, and sets no number)
 function H.program(event)
   local tg = this_tg()
-  local p = { min = 1, max = VoicesPerBank, steps_only = true,
+  local p = { min = 1, max = VoicesPerBank, undo = "checkpoint",
               next = function(_, up) return step_program_skip(tg, up) end }
   local value = edit(event, p, S.get(tg, "voice"),
     function() midi.send_program(tg) end, tg_shortcut)
@@ -529,20 +652,38 @@ function H.program(event)
   screen(left .. string.rep(" ", pad) .. label, "", voice_name(tg),
     value > 1, value <= VoicesPerBank)  -- (as before: up crosses into the next bank)
 end
+Values[H.program] = {
+  tg = true,
+  get = function(r, _, _, tg)
+    r.text = pad3(S.get(tg, "bank")) .. ":" .. pad3(S.get(tg, "voice")) .. " " .. voice_name(tg)
+    return r
+  end,
+}
 
-local function tg_parameter(event, tg, param)
-  local p = M.TGParameters[param]
-  learn.target { path = ("tg%d.%s"):format(tg, param), name = "TG" .. tg .. " " .. item_name() }
-  local value = edit(event, p, D.to_number(p, S.get(tg, param)),
-    function(v) tg_set(tg, param, D.from_number(p, v)) end, tg_shortcut)
+-- A TG setting (name: its path, M.TGParameters)
+local function tg_record(r, name, tg)
+  local p = M.TGParameters[name]
+  return param_record(r, p, M.TGParameters, name, p and D.to_number(p, S.get(tg, name)))
+end
+local function tg_setter(name, tg)
+  local p = M.TGParameters[name]
+  return function(v) tg_set(tg, name, D.from_number(p, v)) end
+end
+local function tg_parameter(event, V, tg, name)
+  learn.target { path = ("tg%d.%s"):format(tg, name), name = "TG" .. tg .. " " .. item_name() }
+  local value, p = edit_value(event, V, tg_shortcut)
   if not value then return end
-  screen("TG" .. tg, item_name(),
-    format_value(M.TGParameters, param, D.to_number(p, S.get(tg, param))),
-    value > p.min, value < p.max)
+  screen("TG" .. tg, item_name(), value_now(V).text, value > p.min, value < p.max)
 end
 
--- A TG setting (s.parameter: its path), at any depth of the TG's menu
-function H.tg(event) return tg_parameter(event, this_tg(), s.parameter) end
+-- A TG setting (its param: its path), at any depth of the TG's menu
+local TGSetting = {
+  tg = true,
+  get = function(r, it, _, tg) return tg_record(r, it.param, tg) end,
+  set = function(it, _, tg) return tg_setter(it.param, tg) end,
+}
+function H.tg(event) return tg_parameter(event, TGSetting, this_tg(), s.parameter) end
+Values[H.tg] = TGSetting
 
 ---------------------------------------------------------------------------
 -- The effects (fx.lua): an item per parameter, made from C++'s tables
@@ -597,18 +738,25 @@ end
 
 local function fx_item(effect, param)
   local e, pn = effect.name, param.name
-  local p = { min = param.min, max = param.max, step = param.step, default = param.default,
+  -- (a log step is a ratio, not a step of the grid)
+  local p = { min = param.min, max = param.max, step = not param.log and param.step or nil,
+              default = param.default,
               next = function(v, up) return M.fx_step(param, v, up) end,
               format = function(v) return M.fx_text(param, v) end }
   local function set(v) fx.set(e, pn, v); flush() end
-  return { name = fx_label(pn), handler = function(event)
+  local source = {
+    get = function(r)
+      local v = fx.get(e, pn)
+      r.p, r.value, r.text = p, v, M.fx_text(param, v)
+      return r
+    end,
+    set = function() return set end,
+  }
+  return { name = fx_label(pn), source = source, handler = function(event)
     learn.target { path = e .. "." .. pn, name = fx_label(e) .. " " .. fx_label(pn) }
-    if not edit(event, p, fx.get(e, pn), set) then return end
-    local v = fx.get(e, pn)
-    screen(parent_name(), item_name(), M.fx_text(param, v), v > param.min, v < param.max)
-  end, value = function()
-    local v = fx.get(e, pn)
-    return { value = v, p = p, text = M.fx_text(param, v), choices = param.choices and true }
+    if not edit_value(event, source) then return end
+    local now = value_now(source)
+    screen(parent_name(), item_name(), now.text, now.value > param.min, now.value < param.max)
   end }
 end
 
@@ -626,63 +774,96 @@ local function fx_menu(effect)
   return menu
 end
 
-function H.modulation(event)    -- the controller ("mod_wheel") and the parameter ("range")
-  return tg_parameter(event, this_tg(), s.stack[s.depth - 1].parameter .. "." .. s.parameter)
+-- A modulation setting: the controller ("mod_wheel", the list's parameter)
+-- and the parameter ("range")
+local Modulation = {
+  tg = true,
+  get = function(r, it, up, tg) return tg_record(r, up .. "." .. it.param, tg) end,
+  set = function(it, up, tg) return tg_setter(up .. "." .. it.param, tg) end,
+}
+function H.modulation(event)
+  return tg_parameter(event, Modulation, this_tg(), s.stack[s.depth - 1].parameter .. "." .. s.parameter)
 end
+Values[H.modulation] = Modulation
 
+local Voice = {
+  tg = true,
+  get = function(r, it, _, tg)
+    local name = it.param
+    return param_record(r, M.VoiceParameters[name], M.VoiceParameters, name, S.voice_get(tg, name))
+  end,
+  set = function(it, _, tg)
+    local name = it.param
+    return function(v) S.voice_set(tg, name, v) end
+  end,
+}
 function H.voice(event)
   local tg = this_tg()
-  local param = s.parameter
-  local p = M.VoiceParameters[param]
-  learn.target { path = ("tg%d.voice.%s"):format(tg, param), name = "TG" .. tg .. " " .. item_name() }
-  local value = edit(event, p, S.voice_get(tg, param),
-    function(v) S.voice_set(tg, param, v) end, tg_shortcut)
+  learn.target { path = ("tg%d.voice.%s"):format(tg, s.parameter), name = "TG" .. tg .. " " .. item_name() }
+  local value, p = edit_value(event, Voice, tg_shortcut)
   if not value then return end
-
-  screen("TG" .. tg, item_name(), format_value(M.VoiceParameters, param, value),
-    value > p.min, value < p.max)
+  screen("TG" .. tg, item_name(), value_now(Voice).text, value > p.min, value < p.max)
 end
+Values[H.voice] = Voice
 
--- The wave (stepping through waves.List), and its parameters p1 and p2
--- (named, and held to the range, as the operator's wave has them)
-local function op_wave_param(tg, op, param)
-  local p = M.OPParameters[param]
-  if param == "wave" then
-    local w = waves.find(S.voice_get(tg, ("op%d.wave"):format(op)))
-    return { min = 1, max = #waves.List, step = 1 }, waves.index_of(w and w.id or -1) or 1,
-           function(i) return waves.List[i] and waves.List[i].id or 0 end
+-- An operator's (the list's parameter: the operator). The wave steps
+-- through waves.List (its number: the place in the list); its parameters
+-- p1 and p2 are named, and held to the range, as the wave has them.
+local WaveP = { min = 1, step = 1, format = function(i)
+  local w = waves.List[i]
+  return w and (w.label or tostring(w.id)) or tostring(i)
+end }
+local wave_params = setmetatable({}, { __mode = "k" })  -- [a wave's parameter] = its p
+local function op_param(tg, op, name)
+  if name == "wave" then
+    WaveP.max = #waves.List     -- (scripts may add waves)
+    return WaveP
   end
-  local w = waves.find(S.voice_get(tg, ("op%d.wave"):format(op)))
-  local prm = waves.param(w, param == "p1" and 1 or 2)
+  local p = M.OPParameters[name]
+  if name ~= "p1" and name ~= "p2" then return p end
+  local prm = waves.param(waves.find(S.voice_get(tg, ("op%d.wave"):format(op))), name == "p1" and 1 or 2)
   if not prm then return p end
-  return { min = prm.min or 0, max = prm.max, step = 1, label = prm.label }
+  local wp = wave_params[prm]
+  if not wp then
+    wp = { min = prm.min or 0, max = prm.max, step = 1, label = prm.label }
+    wave_params[prm] = wp
+  end
+  return wp
 end
-
+local Op = {
+  tg = true,
+  get = function(r, it, op, tg)
+    if type(op) ~= "number" then return nil end
+    local name = it.param
+    local get = op_getter(tg, op)
+    local v = S.voice_get(tg, ("op%d.%s"):format(op, name))
+    param_record(r, op_param(tg, op, name), M.OPParameters, name, v, get)
+    if name == "wave" then
+      local w = waves.find(v)
+      r.value = waves.index_of(w and w.id or -1) or 1
+    end
+    return r
+  end,
+  set = function(it, op, tg)
+    local name = it.param
+    local path = ("op%d.%s"):format(op, name)
+    if name == "wave" then
+      return function(i) S.voice_set(tg, path, waves.List[i] and waves.List[i].id or 0) end
+    end
+    return function(v) S.voice_set(tg, path, v) end
+  end,
+}
 function H.op(event)
   local tg = this_tg()
   local op = s.stack[s.depth - 1].parameter
-  local param = s.parameter
-  local p = M.OPParameters[param]
-  local path = ("op%d.%s"):format(op, param)
-  local index, to_id
-  if param == "wave" or param == "p1" or param == "p2" then p, index, to_id = op_wave_param(tg, op, param) end
-  local name = p.label or item_name()
-  learn.target { path = ("tg%d.%s"):format(tg, path), name = ("TG%d OP%d %s"):format(tg, op, name) }
-  local value, step_at          -- (the wave: its id, and its place in the list)
-  if to_id then
-    step_at = edit(event, p, index, function(v) S.voice_set(tg, path, to_id(v)) end, op_shortcut)
-    value = step_at and to_id(step_at)
-  else
-    value = edit(event, p, S.voice_get(tg, path),
-      function(v) S.voice_set(tg, path, v) end, op_shortcut)
-  end
+  local name = value_now(Op).p.label or item_name()
+  learn.target { path = ("tg%d.op%d.%s"):format(tg, op, s.parameter),
+                 name = ("TG%d OP%d %s"):format(tg, op, name) }
+  local value, p = edit_value(event, Op, op_shortcut)
   if not value then return end
-
-  local text = format_value(M.OPParameters, param, value, op_getter(tg, op))
-  value = step_at or value
-
-  screen("OP" .. op, name, text, value > p.min, value < p.max)
+  screen("OP" .. op, name, value_now(Op).text, value > p.min, value < p.max)
 end
+Values[H.op] = Op
 
 -- Overwrite ("overwrite") or save as the default ("default"): at once, showing the
 -- performance's name (the Save menu shows it on Overwrite too). "export":
@@ -876,11 +1057,21 @@ function H.perf_bank(event)
   screen(item_name(), label, perfs.bank_name(value), true, true)
 end
 
+local MasterP = { min = 0, max = 127, format = F.volume }
+local MasterVolume = {
+  get = function(r)
+    local v = S.master_volume()
+    MasterP.step = S.VolumeStep         -- (a constant a user may change)
+    r.p, r.value, r.text = MasterP, v, F.volume(v)
+    return r
+  end,
+  set = function() return S.set_master_volume end,
+}
 function H.master_volume(event)
-  local p = { min = 0, max = 127, step = S.VolumeStep }
-  if not edit(event, p, S.master_volume(), S.set_master_volume) then return end
-  screen("Master Volume", "", F.volume(S.master_volume()), true, true)
+  if not edit_value(event, MasterVolume) then return end
+  screen("Master Volume", "", value_now(MasterVolume).text, true, true)
 end
+Values[H.master_volume] = MasterVolume
 
 -- A short message, then the screen as it was (after ms, default
 -- M.MessageTime). A timed screen's follow-up waiting (a splash's end, the
@@ -984,7 +1175,8 @@ end
 do
   local E = {
     s = s, S = S, F = F, display = screen, item_name = item_name,
-    tg = this_tg, tg_shortcut = tg_shortcut, edit = edit,
+    tg = this_tg, tg_shortcut = tg_shortcut,
+    Values = Values, edit_value = edit_value, value_now = value_now,
     start_timer = start_timer, voice_name = voice_name,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
@@ -995,25 +1187,45 @@ do
   end
 end
 
--- An item that steps through names (a TG's): get() the value now, set(name)
--- to change it, label(i, value) what to show (i: its place in names, 0 if
--- it is not one of them: a file's or a script's, shown until stepped off)
-local function list_edit(event, header, names, get, set, label)
-  local function find()
-    local value, index = get(), 0
+-- A source of an item that steps through names (a TG's): names() the
+-- names, get(tg, param) the value now, set(tg, param, value) to change it,
+-- label(i, value) what to show (i: its place in names, 0 if it is not one
+-- of them: a file's or a script's, shown as it is until stepped off, and
+-- back when that is undone). Its number is i.
+local function names_source(names_of, get, set, label)
+  local function place(names, value)
     for i, name in ipairs(names) do
-      if name == value then index = i end
+      if name == value then return i end
     end
-    return index, value
+    return 0
   end
-  local index = find()
-  local p = { min = index == 0 and 0 or 1, max = #names, step = 1 }
-  if not edit(event, p, index, function(v) if v >= 1 then set(names[v]) end end,
-        tg_shortcut) then
-    return
-  end
-  local i, value = find()
-  screen(header, item_name(), label(i, value), i > 1, i < #names)
+  return {
+    tg = true,
+    get = function(r, it, _, tg)
+      local names, value = names_of(), get(tg, it.param)
+      local i = place(names, value)
+      r.p = { min = i == 0 and 0 or 1, max = #names, step = 1,
+              format = function(k) return label(k, k == 0 and value or names[k]) end }
+      r.value, r.text = i, label(i, value)
+      return r
+    end,
+    set = function(it, _, tg)
+      local param = it.param
+      local names, was = names_of(), get(tg, param)
+      return function(i)
+        if i >= 1 then
+          set(tg, param, names[i])
+        elseif place(names, get(tg, param)) ~= 0 then
+          set(tg, param, was)           -- (undone: the value not one of them, back)
+        end
+      end
+    end,
+  }
+end
+local function list_edit(event, V)
+  if not edit_value(event, V, tg_shortcut) then return end
+  local now = value_now(V)
+  screen("TG" .. this_tg(), item_name(), now.text, now.value > 1, now.value < now.p.max)
 end
 
 -- The MIDI inputs the TG plays from (midi.tg_device): Any, or one device;
@@ -1025,68 +1237,102 @@ local function device_names()
   end
   return names
 end
-local function device_label(i, text) return text == "" and "Any" or text end
-function H.device(event)
-  local tg = this_tg()
-  list_edit(event, "TG" .. tg, device_names(), function() return midi.tg_device_text(tg) end,
-      function(name) midi.tg_device(tg, name) end, device_label)
-end
+local Device = names_source(device_names, function(tg) return midi.tg_device_text(tg) end,
+  function(tg, _, name) midi.tg_device(tg, name) end,
+  function(_, text) return text == "" and "Any" or text end)
+function H.device(event) list_edit(event, Device) end
+Values[H.device] = Device
 
--- A response (lua/response.lua): param is its source (response.Sources). Steps through response.Shapes; a table (from a file,
--- a script) shows as "Custom" until stepped off.
-local function response_label(i, text) return i > 0 and (D.ShapeNames[text] or text) or "Custom" end
-function H.response(event)
-  local tg = this_tg()
-  local source = s.parameter
-  list_edit(event, "TG" .. tg, response.Shapes, function() return response.get(tg, source) end,
-      function(name) response.set(tg, source, name) end, response_label)
-end
+-- A response (lua/response.lua): param is its source (response.Sources).
+-- Steps through response.Shapes; a table (from a file, a script) shows as
+-- "Custom" until stepped off.
+local Response = names_source(function() return response.Shapes end, response.get, response.set,
+  function(i, text) return i > 0 and (D.ShapeNames[text] or text) or "Custom" end)
+function H.response(event) list_edit(event, Response) end
+Values[H.response] = Response
 
 -- The TG's output delay, ms (a layered TG a little behind another). Steps
 -- of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms; a value between steps
--- (from a file or a script) goes to the next step. In hundredths of a ms
--- here, so that the steps are exact.
-local function delay_next(h, up)
-  local step
+-- (from a file or a script) goes to the next step. The steps are counted
+-- in hundredths of a ms, so that they are exact.
+local function hundredths(ms) return util.round(ms * 100) end
+local function delay_next(ms, up)
+  local h, step = hundredths(ms), nil
   if up then
     step = h < 100 and 10 or h < 2000 and 100 or 500
-    return (math.floor(h / step) + 1) * step
+    return (math.floor(h / step) + 1) * step / 100
   end
   step = h <= 100 and 10 or h <= 2000 and 100 or 500
-  return (math.ceil(h / step) - 1) * step
+  return (math.ceil(h / step) - 1) * step / 100
 end
 
-local function delay_text(h)
+local function delay_text(ms)
+  local h = hundredths(ms)
   if h % 100 == 0 then return ("%d ms"):format(h / 100) end
   return (("%.2f"):format(h / 100):gsub("0$", "")) .. " ms"
 end
 
+local DelayP = { min = 0, max = S.DelayMax, next = delay_next, format = delay_text }
+local Delay = {
+  tg = true,
+  get = function(r, _, _, tg)
+    local ms = hundredths(S.tg_state(tg).delay) / 100
+    r.p, r.value, r.text = DelayP, ms, delay_text(ms)
+    return r
+  end,
+  set = function(_, _, tg) return function(ms) tg_set(tg, "delay_ms", ms) end end,
+}
 function H.tg_delay(event)
-  local tg = this_tg()
-  local function now() return math.floor(S.tg_state(tg).delay * 100 + 0.5) end
-  local p = { min = 0, max = S.DelayMax * 100, next = delay_next }
-  if not edit(event, p, now(), function(h) tg_set(tg, "delay_ms", h / 100) end, tg_shortcut) then
-    return
-  end
-  local h = now()
-  screen("TG" .. tg, item_name(), delay_text(h), h > 0, h < p.max)
+  if not edit_value(event, Delay, tg_shortcut) then return end
+  local now = value_now(Delay)
+  screen("TG" .. this_tg(), item_name(), now.text, now.value > 0, now.value < DelayP.max)
 end
+Values[H.tg_delay] = Delay
 
--- All TGs at once: the value shown is TG1's
+-- All TGs at once: the value shown is TG1's. Undone from a checkpoint (each
+-- TG's value before is its own).
+local all_params = {}           -- [TG parameter] = it, undone as a whole state
+local function all_param(name)
+  local p = M.TGParameters[name]
+  if not p then return nil end
+  local a = all_params[p]
+  if not a then
+    a = setmetatable({ undo = "checkpoint" }, { __index = p })
+    all_params[p] = a
+  end
+  return a
+end
+local All = {
+  get = function(r, it)
+    local name = it.param
+    local p = all_param(name)
+    return param_record(r, p, M.TGParameters, name, p and D.to_number(p, S.get(1, name)))
+  end,
+  set = function(it)
+    local name = it.param
+    local p = all_param(name)
+    return function(v)
+      for t = 1, s.tgs do S.set(t, name, D.from_number(p, v)) end
+    end
+  end,
+}
 function H.all(event)
-  local param = s.parameter
-  local p = M.TGParameters[param]
-  local value = edit(event, p, D.to_number(p, S.get(1, param)), function(v)
-    for t = 1, s.tgs do S.set(t, param, D.from_number(p, v)) end
-  end)
+  local value, p = edit_value(event, All)
   flush()
   if not value then return end
-  screen("All TGs", item_name(),
-    format_value(M.TGParameters, param, D.to_number(p, S.get(1, param))),
-    value > p.min, value < p.max)
+  screen("All TGs", item_name(), value_now(All).text, value > p.min, value < p.max)
 end
+Values[H.all] = All
 
 -- The voice ("voice") or bank ("bank") of all TGs: TG1's, stepped, copied
+local function all_as_tg1()
+  for t = 2, s.tgs do
+    S.set(t, "bank", S.get(1, "bank"))
+    S.set(t, "voice", S.get(1, "voice"))
+  end
+  flush()
+  midi.send_program(1)
+end
 function H.all_voice(event)
   local function next_value(_, up)
     if s.parameter == "voice" then return step_program_skip(1, up) end
@@ -1094,15 +1340,8 @@ function H.all_voice(event)
     tg_set(1, "voice", S.get(1, "voice"))
     return 1
   end
-  local p = { min = 1, max = VoicesPerBank, next = next_value, steps_only = true }
-  if not edit(event, p, 1, function()
-    for t = 2, s.tgs do
-      S.set(t, "bank", S.get(1, "bank"))
-      S.set(t, "voice", S.get(1, "voice"))
-    end
-    flush()
-    midi.send_program(1)
-  end) then return end
+  local p = { min = 1, max = VoicesPerBank, next = next_value, undo = "checkpoint" }
+  if not edit(event, p, 1, all_as_tg1) then return end
   local bank, voice = S.get(1, "bank"), S.get(1, "voice")
   local text = s.parameter == "voice" and voice_name(1) or S.bank_name(bank)
   screen("All TGs", pad3(bank) .. ":" .. pad3(voice), text, true, true)
@@ -1478,13 +1717,20 @@ end
 -- bank, TG and Home keys then act as ever. A redraw keeps the message.
 local Dismiss = { [Select] = true, [Back] = true, [StepDown] = true, [StepUp] = true,
       [PressAndStepDown] = true, [PressAndStepUp] = true }
-function M.event(event)
+
+-- The message showing ends, as its time would: true if one showed
+local function dismiss()
   local t = s.timer
-  if t then
+  if not t then return false end
+  s.timer = nil
+  t.fn()
+  return true
+end
+
+function M.event(event)
+  if s.timer then
     if event == Update or event == UpdateParameter then return end
-    s.timer = nil
-    t.fn()
-    if Dismiss[event] then
+    if dismiss() and Dismiss[event] then
       flush()
       return
     end
@@ -1556,89 +1802,82 @@ end
 
 ---------------------------------------------------------------------------
 -- The values behind the items, for a view that shows a whole list (the
--- HDMI screen's: menuview.lua). A value is
---   { value = n, p = { min, max, step, default, next, steps_only, format },
---     text = as the LCD shows it, format = fn(n) -> the text of any n }
--- or { text = ... } alone (a value shown, not a number: a device, a
--- voice's name), or nil (no value: a submenu, a command).
+-- HDMI screen's: menuview.lua). A record is
+--   { value = the number the item steps (nil: a value shown, not set by
+--             number: a voice by name, a name typed),
+--     p = its range: { min, max, step, default, next, format, undo, valid },
+--     text = as the LCD shows it,
+--     kind = "number", "names" (a few steps, each a word: Poly, Mono),
+--            "switch" (Off, On) or "text" (no number),
+--     names = the text of each step ("names", "switch"),
+--     steps = how many steps it has (nil: stepped by p.next alone),
+--     default = its default's number (nil: none),
+--     picture = true if its text is a picture of it (Volume's bar),
+--     cursor = the cursor's place in a name typed (from 0),
+--     get = an operator's other parameters (p.format's second argument) }
 
--- A record for p and the number v (format_value's get: an operator's)
-local function record(p, v, params, name, get)
-  local function format(n)
-    if params then return format_value(params, name, n, get) end
-    return p.format and p.format(n, get) or tostring(n)
-  end
-  return { value = v, p = p, text = format(v), format = format }
+M.ChoicesMax = 2000             -- a value with more steps than this has no choices
+M.NamesMax = 64                 -- one with more steps than this is a number, not names
+
+local Pictures = { [F.volume] = true, [F.pan] = true }
+
+-- The number of steps of p, or nil (stepped by p.next alone)
+local function steps_of(p)
+  if not p.step or p.step <= 0 then return nil end
+  return math.floor((p.max - p.min) / p.step + 0.5) + 1
 end
 
--- A list_edit's value: its place in names (0: not one of them), as the
--- handler steps it
-local function names_record(names, value, label)
-  local index = 0
-  for i, name in ipairs(names) do
-    if name == value then index = i end
+-- The text of each of r's n steps, as its format shows it (a step it
+-- fails on: the number), or nil if it has no format
+local function step_names(r, n)
+  local p = r.p
+  if not p.format or not n then return nil end
+  local names = {}
+  for k = 1, n do
+    local v = p.min + (k - 1) * p.step
+    local ok, t = pcall(p.format, v, r.get)
+    names[k] = ok and tostring(t) or tostring(v)
   end
-  local p = { min = index == 0 and 0 or 1, max = #names, step = 1 }
-  local function format(i) return label(i, i == 0 and value or names[i]) end
-  return { value = index, p = p, text = format(index), format = format }
+  return names
 end
 
--- The value of item it, in a list whose own parameter is up (an
--- operator's list: the operator; a controller's: its name), of TG tg
-local function value_of(it, up, tg)
-  if it.value then return it.value() end
-  local h, param = it.handler, it.param
-  if h == H.tg or h == H.modulation or h == H.all then
-    if h == H.modulation then param = up .. "." .. param end
-    if h == H.all then tg = 1 end
-    local p = M.TGParameters[param]
-    if not p or not tg then return nil end
-    return record(p, D.to_number(p, S.get(tg, param)), M.TGParameters, param)
-  elseif h == H.setting then
-    local p = M.SettingParameters[param]
-    return p and record(p, D.to_number(p, config.get(param)), M.SettingParameters, param)
-  elseif h == H.voice then
-    local p = M.VoiceParameters[param]
-    return p and tg and record(p, S.voice_get(tg, param), M.VoiceParameters, param)
-  elseif h == H.op then
-    if not tg or type(up) ~= "number" then return nil end
-    local get = op_getter(tg, up)
-    if param == "wave" or param == "p1" or param == "p2" then
-      local p, index = op_wave_param(tg, up, param)
-      local v = S.voice_get(tg, ("op%d.%s"):format(up, param))
-      local r = { value = index or v, p = p, text = format_value(M.OPParameters, param, v, get) }
-      if param == "wave" then
-        r.format = function(i)
-          local w = waves.List[i]
-          return w and (w.label or tostring(w.id)) or tostring(i)
-        end
-      end
-      return r
+-- What r's value is: { kind, names, steps }, kept by its p while the range
+-- is the same (the names of a few steps do not change)
+local kinds = setmetatable({}, { __mode = "k" })
+local function kind_of(r)
+  local p = r.p
+  local k = kinds[p]
+  if k and k.min == p.min and k.max == p.max then return k end
+  local steps = steps_of(p)
+  k = { kind = "number", steps = steps, min = p.min, max = p.max }
+  kinds[p] = k
+  if Pictures[p.format] or not steps or steps > M.NamesMax then return k end
+  local names = step_names(r, steps)
+  for _, t in ipairs(names or {}) do
+    if not tonumber(t) and not t:match("^[+-]?[%d%.]+") then  -- (a word: not "-3", "1.5 ms")
+      k.names = names
+      k.kind = steps == 2 and names[1] == "Off" and names[2] == "On" and "switch" or "names"
+      break
     end
-    local p = M.OPParameters[param]
-    return p and record(p, S.voice_get(tg, ("op%d.%s"):format(up, param)), M.OPParameters, param, get)
-  elseif h == H.voice_bank and tg then
-    local v = S.get(tg, "bank")
-    return { value = v, p = { min = 1, max = MaxVoiceBank, step = 1 }, text = v .. "=" .. S.bank_name(v) }
-  elseif h == H.program and tg then
-    return { text = pad3(S.get(tg, "bank")) .. ":" .. pad3(S.get(tg, "voice")) .. " " .. voice_name(tg) }
-  elseif h == H.tg_delay and tg then
-    local hd = math.floor(S.tg_state(tg).delay * 100 + 0.5)
-    return { value = hd, p = { min = 0, max = S.DelayMax * 100, next = delay_next }, text = delay_text(hd) }
-  elseif h == H.response and tg then
-    return names_record(response.Shapes, response.get(tg, param), response_label)
-  elseif h == H.device and tg then
-    return names_record(device_names(), midi.tg_device_text(tg), device_label)
-  elseif h == H.text then
-    if s.input_active == param and at(s.parent, s.item) == it then
-      return { text = s.input_text, cursor = s.input_position }
-    end
-    return param == "voice_name" and tg and { text = voice_name(tg) } or nil
-  elseif h == H.master_volume then
-    local v = S.master_volume()
-    return { value = v, p = { min = 0, max = 127, step = S.VolumeStep }, text = F.volume(v) }
   end
-  return nil
+  return k
+end
+
+-- Fills r (cleared first) with the value of item it from its source V (up,
+-- tg: as a source's get is given): r, or nil if it has none there
+local function record(r, V, it, up, tg)
+  for k in pairs(r) do r[k] = nil end
+  if (V.tg and not tg) or not V.get(r, it, up, tg) then return nil end
+  local p = r.p
+  if r.value == nil or not p then
+    r.value, r.kind = nil, "text"
+    return r
+  end
+  local k = kind_of(r)
+  r.kind, r.names, r.steps = k.kind, k.names, k.steps
+  r.picture = Pictures[p.format]
+  if p.default ~= nil then r.default = D.to_number(p, p.default) end
+  return r
 end
 
 -- The list a view shows: the one shown, or while a value's screen is
@@ -1663,81 +1902,61 @@ function M.list()
            editing = editing, path = path }
 end
 
--- The value of item i of M.list()'s list (nil: none). Errors are the
--- caller's (a view calls it with pcall).
-function M.value_at(i)
+function M.value_at(i, r)
+  local it, up, tg
   if s.current then
-    local it = at(s.current, i)
-    if not it then return nil end
-    local tg = s.current == menus.tg and s.parameter or this_tg()
-    return value_of(it, s.parameter, tg)
+    it, up = at(s.current, i), s.parameter
+    tg = s.current == menus.tg and s.parameter or this_tg()
+  elseif s.depth > 0 then
+    it, up, tg = at(s.parent, i), s.stack[s.depth - 1].parameter, this_tg()
   end
-  local it = at(s.parent, i)
-  if not it or s.depth == 0 then return nil end
-  return value_of(it, s.stack[s.depth - 1].parameter, this_tg())
+  local V = it and source_of(it)
+  return V and record(r or {}, V, it, up, tg) or nil
 end
 
--- What is being edited (a value's screen shown), or nil (a list): { item,
--- p, value (a record, as M.value_at's, or nil), text (the LCD's line 2) }
-function M.editing()
-  local e = s.editing
-  local it = at(s.parent, s.item)
-  if s.current or not e or e.item ~= it then return nil end
-  local up = s.depth > 0 and s.stack[s.depth - 1].parameter or nil
-  local ok, v = pcall(value_of, it, up, this_tg())
-  return { item = it, p = e.p, value = ok and v or nil, text = shown_lines[3] }
+function M.value(r)
+  if s.current then return nil end
+  local it, up, tg = shown_where()
+  local V = it and source_of(it)
+  r = V and record(r or {}, V, it, up, tg)
+  if not r then return nil end
+  r.item = it
+  return r
 end
 
--- The lines the menus last wrote: line 1, line 2 (the LCD's)
+-- The lines the menus last wrote: line 1, line 2, line 3 (the LCD's)
 function M.shown_text() return shown_lines[1], shown_lines[2], shown_lines[3] end
 
--- Sets the value being edited to v (held to its range), through its own
--- setter, and redraws: as a turn of the encoder would, but to any value.
--- false: nothing is being edited, or the value only steps (a program).
-function M.set_value(v)
-  local e = M.editing()
-  if not e or type(v) ~= "number" or v ~= v or e.p.steps_only then return false end
-  local t = s.timer             -- a message showing ends, as a key ends it
-  if t then
-    s.timer = nil
-    t.fn()
-    e = M.editing()
-    if not e then return false end
-  end
-  local p = e.p
-  v = math.max(p.min, math.min(p.max, v))
-  local u = note_change(p, e.value and e.value.value, s.editing.set)
-  s.editing.set(v)
-  noted(u, v)
-  handle(UpdateParameter)
+local function redraw(event)
+  handle(event or UpdateParameter)
   flush()
-  return true
 end
 
--- Steps the value being edited n steps up (n < 0: down), as n turns of the
--- encoder; fine: by 1 where the step is larger (else as a step). Then the
--- current value's record. false: nothing is being edited.
-function M.nudge(n, fine)
-  local e = M.editing()
-  if not e then return false end
-  local p = e.p
-  if fine and not p.next and (p.step or 1) > 1 and e.value and e.value.value then
-    return M.set_value(e.value.value + (n < 0 and -1 or 1) * math.abs(n))
+local set_record = {}
+function M.set_value(v)
+  if type(v) ~= "number" or v ~= v then return nil, ("menu: %s is not a number"):format(tostring(v)) end
+  dismiss()                     -- (a message showing ends, as a key ends it)
+  local r = M.value(set_record)
+  if not r then return nil, "menu: no value is shown" end
+  local it, p = r.item, r.p
+  if r.value == nil then return nil, ("menu: %s is not set by number"):format(it.name) end
+  if p.step and p.step % 1 == 0 then v = util.round(v) end
+  v = util.clamp(v, p.min, p.max)
+  if p.valid and not p.valid(v) then
+    return nil, ("menu: %s %s: not one it can have"):format(it.name, tostring(v))
   end
-  for _ = 1, math.abs(n) do M.event(n < 0 and StepDown or StepUp) end
+  local _, up, tg = shown_where()
+  local set = source_of(it).set(it, up, tg)
+  local u = note_change(p, r.value, set)
+  set(v)
+  noted(u, v)
+  redraw()
   return true
-end
-
--- Sets the value being edited to its default, if it has one
-function M.set_default()
-  local e = M.editing()
-  if not e or e.p.default == nil then return false end
-  return M.set_value(D.to_number(e.p, e.p.default))
 end
 
 -- Moves the highlight of the list shown to its item i, with the events a
--- user would send (Up and Down); true if it got there
-function M.highlight(i)
+-- user would send (Up and Down): true if it got there
+local function highlight(i)
   local menu = s.current
   if not menu or not menu[i] or unused(menu, i) then return false end
   for _ = 1, #menu do
@@ -1749,12 +1968,10 @@ end
 
 ---------------------------------------------------------------------------
 -- Choosing by name (a view's list to choose from, and its search): the
--- names of what the item edited can be set to, or of the list's items.
+-- names of what the item shown can be set to, or of the list's items.
 --   { title, names = { text, ... }, current = k (the one now, or 0),
 --     choose = fn(k): sets it (as the item's own setter would: undone as one
 --     step) or, in a list, highlights it }
-
-M.ChoicesMax = 2000             -- a value with more steps than this has none
 
 local function pick_banks(names_of, valid, last)
   local names, ids = {}, {}
@@ -1775,10 +1992,6 @@ local function voices_of(bank)
   for v = 1, VoicesPerBank do names[v] = pad3(v) .. " " .. S.bank_voice_name(bank, v) end
   return names
 end
-local function redraw()
-  handle(UpdateParameter)
-  flush()
-end
 
 -- [handler] = fn(): the choices of the items that are not plain values
 local Choosers = {}
@@ -1798,13 +2011,11 @@ Choosers[H.voice_bank] = function()
            choose = function(k) M.set_value(ids[k]) end }
 end
 Choosers[H.all_voice] = function()
-  local set = s.editing.set
   local function chosen(name, v)
     note_change("checkpoint")
     tg_set(1, name, v)
-    set()
-    handle(Update)
-    flush()
+    all_as_tg1()
+    redraw(Update)
   end
   if s.parameter == "voice" then
     return { names = voices_of(S.get(1, "bank")), current = S.get(1, "voice"),
@@ -1829,8 +2040,7 @@ Choosers[H.perf_bank] = function()
   return { names = names, current = place(ids, perf_bank()),
     choose = function(k)
       change_perf_bank(ids[k])
-      handle(Update)
-      flush()
+      redraw(Update)
     end }
 end
 
@@ -1843,32 +2053,25 @@ function M.choices()
       ids[#ids + 1] = i
     end
     return { title = l.path[#l.path] or "", names = names, current = place(ids, l.highlight),
-             choose = function(k) M.highlight(ids[k]) end }
+             choose = function(k) highlight(ids[k]) end }
   end
-  local e = M.editing()
-  if not e or s.timer then return nil end
-  local title = e.item.name
-  local chooser = Choosers[e.item.handler]
+  local it = at(s.parent, s.item)
+  if not it or s.timer then return nil end
+  local chooser = Choosers[it.handler]
   if chooser then
     local c = chooser()
-    if c then c.title = title end
+    if c then c.title = it.name end
     return c
   end
-  local r, p = e.value, e.p
-  local format = r and (r.format or p.format)
-  if not r or type(r.value) ~= "number" or p.steps_only or not format or not p.step or p.step <= 0 then
-    return nil
+  local r = M.value()
+  if not r or r.value == nil or not r.steps or r.steps > M.ChoicesMax then return nil end
+  local names = r.names or step_names(r, r.steps)
+  if not names then return nil end
+  local p, current = r.p, 0
+  for k = 1, r.steps do
+    if math.abs(p.min + (k - 1) * p.step - r.value) < p.step / 2 then current = k end
   end
-  local n = math.floor((p.max - p.min) / p.step + 0.5) + 1
-  if n > M.ChoicesMax then return nil end
-  local names, current = {}, 0
-  for k = 1, n do
-    local v = p.min + (k - 1) * p.step
-    local ok, t = pcall(format, v)
-    names[k] = ok and tostring(t) or tostring(v)
-    if math.abs(v - r.value) < p.step / 2 then current = k end
-  end
-  return { title = title, names = names, current = current,
+  return { title = it.name, names = names, current = current,
            choose = function(k) M.set_value(p.min + (k - 1) * p.step) end }
 end
 
@@ -1932,8 +2135,7 @@ function M.start(cfg)
   -- a performance loaded otherwise than by the menus (MIDI, the console):
   -- what could be undone is gone
   hooks.on("performance.applied", function()
-    if sched.now() > menu_load_until then M.undo_clear() end
-    menu_load_until = 0
+    if loading() then loads = loads - 1 else M.undo_clear() end
   end, { name = "menu.undo" })
   -- A script added or removed a menu.build hook: build the menus again
   -- (back at the main menu)

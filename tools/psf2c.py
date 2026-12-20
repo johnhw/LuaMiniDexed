@@ -2,19 +2,22 @@
 #
 # The HDMI console's font (notes/hdmi.md §3.7) from a PSF console font: all
 # 256 characters of code page 437 in their DOS places, as a C++ array
-# (src/core/consolefont.cpp). The PSF's Unicode table says which glyph is
-# which character. A line, block or shade character the font lacks is drawn
-# from rules (its arms, or a dither); any other is a dim hollow box, and the
-# tool lists them.
+# (src/core/consolefont.cpp, and its header, consolefont.h, beside it). The
+# PSF's Unicode table says which glyph is which character. A line, block or
+# shade character the font lacks is drawn from rules (its arms, or a
+# dither); any other is a dim hollow box, and the tool lists them.
 #
 # Usage: tools/psf2c.py FONT.psf[.gz]... OUT.cpp [--name TEXT]
 #        tools/psf2c.py --lua src/lua/cp437.lua src/core/cp437.h
-#   e.g. tools/psf2c.py /usr/share/consolefonts/Uni{2,3}-Terminus18x10.psf.gz \
-#        src/core/consolefont.cpp --name "Terminus Font 10x18"
+#   e.g. (the shipped font, from Debian's console-setup fonts)
+#        tools/psf2c.py /usr/share/consolefonts/{FullGreek,Uni3,Uni2}-Terminus18x10.psf.gz \
+#          src/core/consolefont.cpp \
+#          --name "Terminus Font 10x18 (Debian console-setup's FullGreek-, Uni3- and Uni2-Terminus18x10)"
 # With several fonts (of one size), a character comes from the first that
 # has it (or a look-alike, ALIKE below).
-# --name: the font's origin, for the file's header (its licence goes with
-# it: see the header written)
+# --name: the font's origin, for the file's header. For Terminus (a name
+# with "Terminus" in it) the header carries its licence, the SIL OFL; for
+# another font, add its licence to the header by hand.
 # --lua: instead, the code page as tables, which need no font: for
 # screen.lua (each byte's Unicode character, and the line characters'
 # arms) and for the console's C++ (each byte's Unicode character: the log's
@@ -25,31 +28,7 @@ import gzip
 import struct
 import sys
 
-# Code page 437: the Unicode character of each byte (0x00 blank; 0x01-0x1F
-# and 0x7F the PC's symbols, not control characters)
-LOW = [0x0000, 0x263A, 0x263B, 0x2665, 0x2666, 0x2663, 0x2660, 0x2022,
-       0x25D8, 0x25CB, 0x25D9, 0x2642, 0x2640, 0x266A, 0x266B, 0x263C,
-       0x25BA, 0x25C4, 0x2195, 0x203C, 0x00B6, 0x00A7, 0x25AC, 0x21A8,
-       0x2191, 0x2193, 0x2192, 0x2190, 0x221F, 0x2194, 0x25B2, 0x25BC]
-CP437 = LOW + list(range(0x20, 0x7F)) + [0x2302] + \
-    [ord(c) for c in bytes(range(0x80, 0x100)).decode("cp437")]
-assert len(CP437) == 256
-
-# The line characters as arms (up, down, left, right): 0 none, 1 single,
-# 2 double
-ARMS = {
-    0x2500: (0, 0, 1, 1), 0x2502: (1, 1, 0, 0), 0x250C: (0, 1, 0, 1), 0x2510: (0, 1, 1, 0),
-    0x2514: (1, 0, 0, 1), 0x2518: (1, 0, 1, 0), 0x251C: (1, 1, 0, 1), 0x2524: (1, 1, 1, 0),
-    0x252C: (0, 1, 1, 1), 0x2534: (1, 0, 1, 1), 0x253C: (1, 1, 1, 1),
-    0x2550: (0, 0, 2, 2), 0x2551: (2, 2, 0, 0), 0x2552: (0, 1, 0, 2), 0x2553: (0, 2, 0, 1),
-    0x2554: (0, 2, 0, 2), 0x2555: (0, 1, 2, 0), 0x2556: (0, 2, 1, 0), 0x2557: (0, 2, 2, 0),
-    0x2558: (1, 0, 0, 2), 0x2559: (2, 0, 0, 1), 0x255A: (2, 0, 0, 2), 0x255B: (1, 0, 2, 0),
-    0x255C: (2, 0, 1, 0), 0x255D: (2, 0, 2, 0), 0x255E: (1, 1, 0, 2), 0x255F: (2, 2, 0, 1),
-    0x2560: (2, 2, 0, 2), 0x2561: (1, 1, 2, 0), 0x2562: (2, 2, 1, 0), 0x2563: (2, 2, 2, 0),
-    0x2564: (0, 1, 2, 2), 0x2565: (0, 2, 1, 1), 0x2566: (0, 2, 2, 2), 0x2567: (1, 0, 2, 2),
-    0x2568: (2, 0, 1, 1), 0x2569: (2, 0, 2, 2), 0x256A: (1, 1, 2, 2), 0x256B: (2, 2, 1, 1),
-    0x256C: (2, 2, 2, 2),
-}
+from cp437 import ARMS, CP437
 
 
 # Characters a font may have under another code point
@@ -209,6 +188,7 @@ def main():
     if a.name:
         out.append("//")
         out.append("// The glyphs are derived from %s." % a.name)
+    if "Terminus" in a.name:
         out.append("// Terminus Font is")
         out.append("// Copyright (c) 2010 Dimitar Toshkov Zhekov, with Reserved Font Name")
         out.append("// \"Terminus Font\", and licensed under the SIL Open Font License, Version")
@@ -220,16 +200,15 @@ def main():
     out.append("")
     out.append('#include "consolefont.h"')
     out.append("")
-    out.append("const TConsoleFont ConsoleFont =")
+    out.append("const uint16_t ConsoleFont[256][ConsoleFontHeight] =")
     out.append("{")
-    out.append("\t%d, %d,\t// width, height" % (width, height))
-    out.append("\t{")
     for byte, g in enumerate(table):
         words = ", ".join("0x%04X" % sum(1 << (15 - x) for x in range(width) if r[x]) for r in g)
-        out.append("\t\t{ %s },\t// %02X" % (words, byte))
-    out.append("\t}")
+        out.append("\t{ %s },\t// %02X" % (words, byte))
     out.append("};")
-    open(a.out, "w").write("\n".join(out) + "\n")
+    open(a.out, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
+    write_font_h(a.out[:-len(".cpp")] + ".h" if a.out.endswith(".cpp") else a.out + ".h",
+                 width, height)
     print("psf2c: %dx%d, %d glyphs from the font, %d drawn from rules, %d missing (a box)%s" %
           (width, height, 256 - len(ruled_list) - len(missing), len(ruled_list), len(missing),
            (": " + " ".join("%02X" % b for b in missing)) if missing else ""))
@@ -239,6 +218,25 @@ def main():
     if gaps:
         print("psf2c: warning: line glyphs not reaching their edges: " +
               " ".join("%02X" % b for b in gaps))
+
+
+def write_font_h(path, width, height):
+    out = ["// consolefont.h: the HDMI console's font (notes/hdmi.md §3.7): 256 glyphs,",
+           "// code page 437, %dx%d pixels, one 16-bit word a row (the leftmost pixel" % (width, height),
+           "// the top bit). Made by tools/psf2c.py with consolefont.cpp; do not edit.",
+           "",
+           "#ifndef _consolefont_h",
+           "#define _consolefont_h",
+           "",
+           "#include <stdint.h>",
+           "",
+           "constexpr unsigned ConsoleFontWidth = %d;" % width,
+           "constexpr unsigned ConsoleFontHeight = %d;" % height,
+           "",
+           "extern const uint16_t ConsoleFont[256][ConsoleFontHeight];",
+           "",
+           "#endif"]
+    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
 
 
 def write_lua(path):
@@ -278,7 +276,7 @@ def write_h(path):
     open(path, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
 
 
-if __name__ == "__main__":          # (tools/ansi2lua.py imports CP437)
+if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "--lua":
         write_lua(sys.argv[2])
         write_h(sys.argv[3])

@@ -2,30 +2,42 @@
 --
 -- The screen is a grid of cells (192 x 60 at 1080p), counted from 0, each a
 -- character of code page 437 in a colour. A layout splits it into panes, up
--- to 16 (the setting screen.panes; nil: one log pane, the whole screen
--- within the margins, screen.margin_x and margin_y: screen.area()):
+-- to config.MaxPanes (the setting screen.panes; nil: one log pane named
+-- "log", the whole screen within the margins screen.margin_x and margin_y:
+-- screen.area()):
 --   log panes   the log's lines, filtered by severity and source, and lines
 --               printed to them; they scroll by themselves
 --   text panes  what scripts put there, at places in the pane
 -- Every cell no pane has is the background (screen.background): frames,
 -- titles, and whatever a script draws there.
 --
---   screen.configure(cfg)   applies cfg.screen (main.lua's boot)
+--   screen.configure(cfg)   applies cfg.screen: the rate, the log's colours,
+--                           the layout (main.lua's boot)
 --   screen.area()           x, y, w, h: the part within the margins (cells)
---   screen.layout(panes)    a layout (the setting's form, below); true, or
---                           nil and why (the old layout stays). Every cell
---                           is cleared, then the frames and titles drawn,
---                           then the hook screen.layout run (below)
+--   screen.layout(panes)    a layout (the setting's form, below; nil: the
+--                           default); true, or nil and why (the old layout
+--                           stays). Every cell is cleared, then the frames
+--                           and titles drawn, then the hook screen.layout
+--                           run (below). The layout belongs to the script
+--                           that sets it: when the script goes, the
+--                           setting's layout is back
+--   screen.list             the list the layout shown was made from (nil:
+--                           the default)
 --   screen.pane(name)       a pane, by name or number (1 on), or nil
 --   screen.panes            the layout's panes, in order
 --   screen.background       pane 0: every cell no pane has (places are the
 --                           screen's)
 --   screen.redraw()         the background again: frames, titles, the hook
 --   screen.reset()          as at the start: the palette's colours, the
---                           setting's layout (a full reset does this)
+--                           background's, the setting's layout (a full
+--                           reset does this)
 --   screen.size()           columns, rows (0, 0: no screen)
---   screen.stats(reset)     the console's counts and the main loop's times
---                           (md_screen_info: see lua_support/luaapi.h)
+--   screen.stats(reset)     the console's counts (md_screen_info: see
+--                           lua_support/luaapi.h); reset: from 0 again
+--
+-- When the margins change, the setting's layout is made again if it is the
+-- one shown (a script that lays out within them watches them itself:
+-- panels.lua).
 --
 -- Panes (pane objects; col and row from 0, in the pane; text is UTF-8, see
 -- below; fg and bg are colours, default the pane's own):
@@ -45,6 +57,9 @@
 --   pane:bar(col, row, width, fraction, fg, bg)  a bar, in half cells
 --   pane:toggle(col, row, label, on, fg, bg)     the label, its colours
 --                           swapped when on
+--   pane.gone               true once its layout has gone: then its
+--                           methods do nothing (a script's task may
+--                           outlive the layout it drew in)
 -- Writing what a cell has already draws nothing, so a status pane can be
 -- written in full each time.
 --
@@ -68,32 +83,60 @@
 --                           nil and why
 --   screen.splash(picture, ms, row)   a picture (or its path) alone on the
 --                           screen, centred across it, row rows down
---                           (default 8), shown at once and held for ms
---                           (default 500, at most 10000); the layout is made
---                           again behind it at once, and the log and
+--                           (default screen.splash_row), shown at once and
+--                           held for ms (default screen.splash_ms; C++
+--                           keeps it to 10 s); the layout is back behind it
+--                           at once (the same pane objects; the hook
+--                           screen.layout is not run), and the log and
 --                           scripts go on as ever, showing when it ends.
 --                           true, or nil and why
 --   screen.boot_splash()    the splash at power on (the kernel calls it after
 --                           the screen starts, before the sound does): the
---                           picture screen.splash, centred, splash_row down,
---                           faded in from white over splash_fade_ms (eased:
---                           splash_ease), held splash_ms; the boot waits
+--                           picture screen.splash ("": none), centred,
+--                           splash_row down, faded in from white over
+--                           splash_fade_ms (eased: splash_ease), held
+--                           splash_ms; the boot waits
+--   screen.bar_runs(width, fraction, text, fg, bg, from, empty_fg, ticks)
+--                           a bar's cells as runs for pane:put, in half
+--                           cells, full from from (default 0) to fraction,
+--                           text over its middle (in the bar's colours
+--                           swapped where it is full); ticks > 2: a detent
+--                           mark (·) in the empty cells where each of
+--                           ticks - 2 steps ends, if they are 2 cells apart
+--   screen.Square           ■ as a cell's byte (screen.raw it)
+--   screen.Glyphs           the bars' cells' bytes, the same way: full █,
+--                           half ▌, right_half ▐, empty ░, tick ·
 -- A line drawn onto another joins it: the cell's arms are added (┬ ├ ┼ ╦,
 -- and the nearest where code page 437 has none for a mix of single and
 -- double), the new line's arms replacing the old's where both have one.
 --
--- Colours: by name (M.colours: black, red, green, yellow, blue, magenta,
--- cyan, white, then bright_ of each; grey, gray and dim are bright_black)
--- or by the palette's place, 0-255: the 16 named, then xterm's 256-colour
--- set (16-231 a 6 x 6 x 6 cube, 232-255 greys)
+-- Colours: by name (screen.colours: black, red, green, yellow, blue,
+-- magenta, cyan, white, then bright_ of each; grey, gray and dim are
+-- bright_black) or by the palette's place, 0 to screen.palette_size - 1:
+-- the 16 named, then xterm's 256-colour set (16-231 a 6 x 6 x 6 cube,
+-- 232-255 greys)
+--   screen.colour(c)        c's palette place (a name or a place)
 --   screen.define(name, 0xRRGGBB)   a colour of a script's own, by name:
 --                           it takes a palette place of its own (from 255
---                           down; the same RGB again shares one); returns
---                           the place. A layout's design keeps its exact
+--                           down, so the top greys are taken first; the
+--                           same RGB again shares one; a name defined
+--                           again keeps its place where it can); returns
+--                           the place, or nil and why (a built-in name, no
+--                           place left). A layout's design keeps its exact
 --                           colours this way
+--   screen.undefine(name)   a defined colour gone: its place has its own
+--                           RGB again once no name has it. true, or nil
+--                           and why
 --   screen.attr(fg, bg)     the cell attribute, fg + 256 * bg
 --   screen.palette(colour, 0xRRGGBB)   a place's RGB (every cell drawn again)
 --   screen.rgb(r, g, b)     0xRRGGBB from 0-255 each
+--   screen.LabelColour      pane:field's labels
+--   screen.TitleColour      a frame's title, unless given one
+--   screen.LogColours       the log's lines, by severity: panic, error,
+--                           warning, notice, debug (a colour, or { fg, bg }
+--                           for panic; notice false: the pane's own), and
+--                           prefix (the time and source). Sent by
+--                           screen.configure and screen.reset
 --
 -- Text: strings are UTF-8; each character code page 437 has (┌─┐│, ═║╔,
 -- █▀▄▌▐░▒▓, é, →, ♪, ...) becomes its cell, any other M.Missing, and a
@@ -117,30 +160,45 @@
 --   wrap     log: false cuts long lines (default: they wrap)
 --   border   "single", "double" or "none" (default)
 --   border_fg, border_bg   the frame's colours (default white on black)
---   title    on the frame's top line; title_fg its colour (bright_white),
+--   title    on the frame's top line; title_fg its colour (TitleColour),
 --            align "left" (default), "centre" or "right"
 --
 -- The hook screen.layout (panes) runs after a layout's frames are drawn,
 -- and whenever its handlers change: what a script draws on the background
 -- (headers, pictures), it draws there, so the screen can always be made
 -- again. Every call here does nothing if there is no screen.
+--
+-- Errors: an argument of the wrong kind (a place or size that is not a
+-- whole number from 0, a colour or line style that is not one, a picture
+-- with no rows to screen.blit, text to a pane that is not a log) is a
+-- mistake in the calling code: an error "screen: ...". What may come from
+-- a file or a setting gives nil and why: screen.layout (any layout it
+-- refuses), screen.picture, screen.splash (a picture it cannot show), and
+-- screen.define and undefine. Places and sizes past the screen's edges are
+-- cut there.
 
 local ffi = require "ffi"
 local native = require "native"
 local config = require "config"
 local hooks = require "hooks"
+local fault = require "fault"
 local util = require "util"
 local cp437 = require "cp437"
 local datafile = require "datafile"
 
-local log = util.logger("screen")
-local byte, char, floor, min = string.byte, string.char, math.floor, math.min
+local byte, char, floor, min, max = string.byte, string.char, math.floor, math.min, math.max
+local clamp = util.clamp
 
 local M = {}
 
 M.Missing = "?"                 -- a character code page 437 lacks
 M.LabelColour = "bright_black"  -- pane:field's labels
-M.MaxPanes = 16
+M.TitleColour = "bright_white"  -- a frame's title, unless given one
+M.LogColours = { panic = { "bright_white", "red" }, error = "bright_red",
+                 warning = "bright_yellow", notice = false, debug = "grey", prefix = "grey" }
+M.Square = "\254"               -- ■
+
+M.palette_size = 256            -- (CScreenConsole::Colours)
 
 M.colours = {
   black = 0, red = 1, green = 2, yellow = 3, blue = 4, magenta = 5, cyan = 6, white = 7,
@@ -148,18 +206,19 @@ M.colours = {
   bright_blue = 12, bright_magenta = 13, bright_cyan = 14, bright_white = 15,
   grey = 8, gray = 8, dim = 8,
 }
+local Builtin = {}              -- the names above: screen.define leaves them be
+for name in pairs(M.colours) do Builtin[name] = true end
+local Fg, Bg = M.colours.white, M.colours.black         -- a pane's, unless given
 
 local function fail(fmt, ...)
   error("screen: " .. fmt:format(...), 0)
 end
 
-M.Colours = 256                 -- the palette's places
-
 local function colour(c, default)
   if c == nil then return default end
   local n = c
   if type(c) == "string" then n = M.colours[c] or M.colours[c:lower()] end
-  if type(n) ~= "number" or n % 1 ~= 0 or n < 0 or n >= M.Colours then
+  if type(n) ~= "number" or n % 1 ~= 0 or n < 0 or n >= M.palette_size then
     fail("%s is not a colour", tostring(c))
   end
   return n
@@ -167,7 +226,7 @@ end
 M.colour = colour
 
 function M.attr(fg, bg)
-  return colour(fg, 7) + 256 * colour(bg, 0)
+  return colour(fg, Fg) + 256 * colour(bg, Bg)
 end
 
 local function rgb_of(rgb)
@@ -181,35 +240,84 @@ function M.palette(c, rgb)
   native.md_screen_palette(colour(c), rgb_of(rgb))
 end
 
+local function byte_of(v) return clamp(floor(tonumber(v) or 0), 0, 255) end
 function M.rgb(r, g, b)
-  local function byte_of(v) return math.max(0, math.min(255, floor(tonumber(v) or 0))) end
   return byte_of(r) * 65536 + byte_of(g) * 256 + byte_of(b)
 end
 
--- The colours scripts defined: name -> place, RGB -> place; places are
--- taken from 255 down, as far as 16 (screen.reset forgets them)
-local defined, by_rgb, next_place = {}, {}, M.Colours - 1
+-- A place's own RGB, xterm's (as C++'s DefaultColour; places from 16)
+local Level = { 0x00, 0x5F, 0x87, 0xAF, 0xD7, 0xFF }     -- (the cube's)
+local function own_rgb(n)
+  if n >= 232 then return (8 + 10 * (n - 232)) * 0x10101 end   -- (the greys)
+  n = n - 16
+  return Level[floor(n / 36) + 1] * 65536 + Level[floor(n / 6) % 6 + 1] * 256 + Level[n % 6 + 1]
+end
+
+-- The colours scripts defined: name -> place; the places in use, place ->
+-- { rgb =, users = names }, and RGB -> place. Places are taken from 255
+-- down, as far as 16, and those given back first (screen.reset forgets
+-- them all)
+local defined, places, by_rgb, free, next_place
+
+local function forget_defined()
+  for name in pairs(defined or {}) do M.colours[name] = nil end
+  defined, places, by_rgb, free, next_place = {}, {}, {}, {}, M.palette_size - 1
+end
+forget_defined()
+
+-- A place for rgb (shared if one has it), or nil
+local function take(rgb)
+  local n = by_rgb[rgb]
+  if n then
+    places[n].users = places[n].users + 1
+    return n
+  end
+  n = table.remove(free)
+  if not n then
+    if next_place < 16 then return nil end
+    n, next_place = next_place, next_place - 1
+  end
+  places[n], by_rgb[rgb] = { rgb = rgb, users = 1 }, n
+  native.md_screen_palette(n, rgb)
+  return n
+end
+
+-- A name's place given back: its own RGB again once no name has it
+local function give(n)
+  local p = places[n]
+  p.users = p.users - 1
+  if p.users > 0 then return end
+  places[n], by_rgb[p.rgb] = nil, nil
+  free[#free + 1] = n
+  native.md_screen_palette(n, own_rgb(n))
+end
 
 function M.define(name, rgb)
   if type(name) ~= "string" or name == "" then fail("%s is not a colour's name", tostring(name)) end
   rgb = rgb_of(rgb)
-  local n = defined[name]
-  if not n or by_rgb[rgb] ~= n then
-    n = by_rgb[rgb]
-    if not n then
-      if next_place < 16 then fail("no palette place left for %s", name) end
-      n, next_place = next_place, next_place - 1
-      by_rgb[rgb] = n
-      native.md_screen_palette(n, rgb)
-    end
+  if Builtin[name] then return nil, ("screen: %s is a colour of the palette's own"):format(name) end
+  local old = defined[name]
+  if old and places[old].rgb == rgb then return old end
+  local n
+  if old and places[old].users == 1 and not by_rgb[rgb] then     -- (its place, recoloured)
+    n = old
+    by_rgb[places[n].rgb], by_rgb[rgb], places[n].rgb = nil, n, rgb
+    native.md_screen_palette(n, rgb)
+  else
+    n = take(rgb)
+    if not n then return nil, ("screen: no palette place left for %s"):format(name) end
+    if old then give(old) end
   end
   defined[name], M.colours[name] = n, n
   return n
 end
 
-local function forget_defined()
-  for name in pairs(defined) do M.colours[name] = nil end
-  defined, by_rgb, next_place = {}, {}, M.Colours - 1
+function M.undefine(name)
+  local n = defined[name]
+  if not n then return nil, ("screen: %s is not a defined colour"):format(tostring(name)) end
+  defined[name], M.colours[name] = nil, nil
+  give(n)
+  return true
 end
 
 ---------------------------------------------------------------------------
@@ -254,10 +362,15 @@ function M.cells(s)
 end
 
 ---------------------------------------------------------------------------
--- Panes
+-- Bars
 
-local Pane = {}
-Pane.__index = Pane
+-- The bars' cells (code page 437), for widgets of their own too (panels.lua)
+M.Glyphs = { full = "\219", half = "\221", right_half = "\222", empty = "\176",  -- █ ▌ ▐ ░
+             tick = "\250" }                                                       -- ·
+local Glyphs = M.Glyphs
+local Full, Half, RightHalf, Empty, Tick = Glyphs.full, Glyphs.half, Glyphs.right_half,
+                                           Glyphs.empty, Glyphs.tick
+local MaxCells = 1024           -- a read's or a bar's most (wider than any screen)
 
 local function whole(v, what)
   if type(v) ~= "number" or v % 1 ~= 0 or v < 0 then
@@ -266,11 +379,64 @@ local function whole(v, what)
   return v
 end
 
+local function clamp01(x)
+  if type(x) ~= "number" or x ~= x then return 0 end           -- (NaN)
+  return clamp(x, 0, 1)
+end
+
+function M.bar_runs(width, fraction, text, fg, bg, from, empty_fg, ticks)
+  width = min(whole(width, "width"), MaxCells)
+  fg, bg = colour(fg, Fg), colour(bg, Bg)
+  empty_fg = colour(empty_fg, fg)
+  local a, b = clamp01(from), clamp01(fraction)
+  local tick
+  if ticks and ticks > 2 and width / (ticks - 1) >= 2 then
+    tick = {}
+    for k = 1, ticks - 2 do
+      tick[math.ceil(k / (ticks - 1) * width) - 1] = true
+    end
+  end
+  if a > b then a, b = b, a end
+  local h0, h1 = floor(a * width * 2 + 0.5), floor(b * width * 2 + 0.5)
+  text = M.cells(text or "")
+  if #text > width then text = "" end
+  local t0 = floor((width - #text) / 2)
+  local runs, cur, attr = {}, {}, nil
+  local function emit(ch, f, g)
+    local at = f + 256 * g
+    if attr ~= nil and at ~= attr then
+      runs[#runs + 1] = M.raw(table.concat(cur)); runs[#runs + 1] = { attr % 256, floor(attr / 256) }
+      cur = {}
+    end
+    cur[#cur + 1], attr = ch, at
+  end
+  for i = 0, width - 1 do
+    local left = 2 * i >= h0 and 2 * i < h1
+    local right = 2 * i + 1 >= h0 and 2 * i + 1 < h1
+    local k = i - t0
+    if k >= 0 and k < #text then
+      if left and right then emit(text:sub(k + 1, k + 1), bg, fg)
+      else emit(text:sub(k + 1, k + 1), fg, bg) end
+    elseif left and right then emit(Full, fg, bg)
+    elseif left then emit(Half, fg, bg)
+    elseif right then emit(RightHalf, fg, bg)
+    elseif tick and tick[i] then emit(Tick, empty_fg, bg)
+    else emit(Empty, empty_fg, bg) end
+  end
+  if #cur > 0 then runs[#runs + 1] = M.raw(table.concat(cur)); runs[#runs + 1] = { attr % 256, floor(attr / 256) } end
+  return runs
+end
+
+---------------------------------------------------------------------------
+-- Panes
+
+local Pane = {}
+Pane.__index = Pane
+
 -- A place given to C++ (unsigned: 2^32 would become 0): one far past every
 -- edge stays past it
 local Far = 0xFFFF
 local function near(v) return v < Far and v or Far end
-local MaxCells = 1024           -- a read's or a bar's most (wider than any screen)
 
 -- text (or runs) at (col, row) of pane n in fg, bg; the column after it
 local function put(n, col, row, text, fg, bg)
@@ -314,11 +480,11 @@ end
 
 function Pane:page(rows)
   if type(rows) ~= "number" or rows % 1 ~= 0 then fail("rows: %s is not a whole number", tostring(rows)) end
-  return native.md_pane_scroll(self.index, math.max(-Far, math.min(Far, rows)))
+  return native.md_pane_scroll(self.index, clamp(rows, -Far, Far))
 end
 
 function Pane:read(col, row, n)
-  n = math.min(whole(n or 1, "n"), MaxCells)
+  n = min(whole(n or 1, "n"), MaxCells)
   local c, a = ffi.new("char[?]", n + 1), ffi.new("uint16_t[?]", n + 1)
   local got = native.md_pane_read(self.index, near(whole(col, "col")), near(whole(row, "row")), c, a, n)
   local attrs = {}
@@ -335,15 +501,9 @@ function Pane:field(row, label, value, fg, bg)
              self.fg, b)
 end
 
-local Full, Half, Empty = "\219", "\221", "\176"        -- █ ▌ ░
-
 function Pane:bar(col, row, width, fraction, fg, bg)
-  width = math.min(whole(width, "width"), MaxCells)
   if type(fraction) ~= "number" then fail("%s is not a fraction", tostring(fraction)) end
-  if fraction ~= fraction then fraction = 0 end          -- (NaN)
-  local halves = floor(math.max(0, math.min(1, fraction)) * width * 2 + 0.5)
-  local s = Full:rep(floor(halves / 2)) .. (halves % 2 == 1 and Half or "")
-  return self:put(col, row, M.raw(s .. Empty:rep(width - #s)), fg, bg)
+  return self:put(col, row, M.bar_runs(width, fraction, nil, colour(fg, self.fg), colour(bg, self.bg)))
 end
 
 function Pane:toggle(col, row, label, on, fg, bg)
@@ -352,18 +512,25 @@ function Pane:toggle(col, row, label, on, fg, bg)
   return self:put(col, row, label, fg, bg)
 end
 
-local function new_pane(index, t)
-  return setmetatable(t, Pane)
-end
+-- A pane whose layout has gone (pane.gone): its methods do nothing
+local Gone = { gone = true }
+Gone.__index = Gone
+function Gone.put(_, col) return col end
+Gone.bar, Gone.toggle = Gone.put, Gone.put
+function Gone.field() return 0 end
+function Gone.print() end
+Gone.clear = Gone.print
+function Gone.page() return 0 end
+function Gone.read() return "", {} end
 
 local Columns, Rows = 0, 0
-M.background = new_pane(0, { index = 0, name = "background", kind = "background",
-                              x = 0, y = 0, w = 0, h = 0, fg = 7, bg = 0 })
+M.background = setmetatable({ index = 0, name = "background", kind = "background",
+                              x = 0, y = 0, w = 0, h = 0, fg = Fg, bg = Bg }, Pane)
 
+local info = ffi.new("md_screen_info")
 function M.size()
-  local s = ffi.new("md_screen_info")
-  native.md_screen_stats(s, 0)
-  Columns, Rows = s.columns, s.rows
+  native.md_screen_stats(info, 0)
+  Columns, Rows = info.columns, info.rows
   M.background.w, M.background.h = Columns, Rows
   return Columns, Rows
 end
@@ -372,9 +539,9 @@ end
 -- what a TV may not show), as x, y, w, h in cells
 function M.area()
   local columns, rows = M.size()
-  local s = config.current and config.current.screen or {}
-  local mx = min(s.margin_x or 0, floor((columns - 3) / 2))
-  local my = min(s.margin_y or 0, floor((rows - 3) / 2))
+  local s = config.current.screen
+  local mx = max(0, min(s.margin_x, floor((columns - 3) / 2)))
+  local my = max(0, min(s.margin_y, floor((rows - 3) / 2)))
   return mx, my, columns - 2 * mx, rows - 2 * my
 end
 
@@ -454,7 +621,7 @@ function M.hline(x, y, w, st, fg, bg)
   local s, a = style(st), M.attr(fg, bg)
   if s == 0 then return end
   local columns = edges()
-  for i = 0, math.min(w, columns - x) - 1 do              -- (cut at the edge)
+  for i = 0, min(w, columns - x) - 1 do              -- (cut at the edge)
     join(x + i, y, 0, 0, i > 0 and s or 0, i < w - 1 and s or 0, a)
   end
 end
@@ -464,7 +631,7 @@ function M.vline(x, y, h, st, fg, bg)
   local s, a = style(st), M.attr(fg, bg)
   if s == 0 then return end
   local _, rows = edges()
-  for i = 0, math.min(h, rows - y) - 1 do
+  for i = 0, min(h, rows - y) - 1 do
     join(x, y + i, i > 0 and s or 0, i < h - 1 and s or 0, 0, 0, a)
   end
 end
@@ -493,12 +660,12 @@ function M.box(x, y, w, h, opts)
   end
   local columns, rows = edges()
   if opts.fill and x < columns then
-    local n = math.min(w, columns - x)
+    local n = min(w, columns - x)
     local blank = (" "):rep(n)
-    for row = y, math.min(y + h, rows) - 1 do native.md_pane_put(0, x, row, blank, n, nil, a) end
+    for row = y, min(y + h, rows) - 1 do native.md_pane_put(0, x, row, blank, n, nil, a) end
   end
   if s > 0 and opts.join == false then           -- drawn over what is there
-    local n = math.min(w, columns - x)
+    local n = min(w, columns - x)
     if n > 0 then
       local h1, v1 = char(ByArms[s * 3 + s]), char(ByArms[s * 27 + s * 9])
       local top = char(ByArms[s * 9 + s]) .. h1:rep(w - 2) .. char(ByArms[s * 9 + s * 3])
@@ -507,7 +674,7 @@ function M.box(x, y, w, h, opts)
         local bottom = char(ByArms[s * 27 + s]) .. h1:rep(w - 2) .. char(ByArms[s * 27 + s * 3])
         native.md_pane_put(0, x, y + h - 1, bottom, n, nil, a)
       end
-      for i = 1, math.min(h - 2, rows - y - 1) do
+      for i = 1, min(h - 2, rows - y - 1) do
         native.md_pane_put(0, x, y + i, v1, 1, nil, a)
         if x + w - 1 < columns then native.md_pane_put(0, x + w - 1, y + i, v1, 1, nil, a) end
       end
@@ -517,17 +684,17 @@ function M.box(x, y, w, h, opts)
     join(x + w - 1, y, 0, s, s, 0, a)
     join(x, y + h - 1, s, 0, 0, s, a)
     join(x + w - 1, y + h - 1, s, 0, s, 0, a)
-    for i = 1, math.min(w - 2, columns - x) do            -- (cut at the edges)
+    for i = 1, min(w - 2, columns - x) do            -- (cut at the edges)
       join(x + i, y, 0, 0, s, s, a)
       join(x + i, y + h - 1, 0, 0, s, s, a)
     end
-    for i = 1, math.min(h - 2, rows - y) do
+    for i = 1, min(h - 2, rows - y) do
       join(x, y + i, s, s, 0, 0, a)
       join(x + w - 1, y + i, s, s, 0, 0, a)
     end
   end
   if opts.title then
-    title(x, y, w, opts.title, opts.align, opts.title_fg or "bright_white", opts.bg)
+    title(x, y, w, opts.title, opts.align, opts.title_fg or M.TitleColour, opts.bg)
   end
 end
 
@@ -540,7 +707,7 @@ function M.blit(pane, x, y, art, first)
   if type(art) ~= "table" or type(art.rows) ~= "table" then fail("not a picture (no rows)") end
   local rows = art.rows
   local per = art.colours == 256 and 2 or 1      -- attribute bytes a cell
-  for i = math.max(first, 1), #rows do
+  for i = max(first, 1), #rows do
     local row = y + i - first
     if pane.h > 0 and row >= pane.h then break end         -- (below the pane)
     local r = rows[i]
@@ -548,7 +715,7 @@ function M.blit(pane, x, y, art, first)
     if type(chars) ~= "string" or type(attrs) ~= "string" or #attrs < #chars * per then
       fail("picture row %d: not { chars, attrs }", i)
     end
-    local n = math.min(#chars, MaxCells)
+    local n = min(#chars, MaxCells)
     for k = 0, n - 1 do
       if per == 1 then
         local b = byte(attrs, k + 1)
@@ -577,67 +744,69 @@ end
 -- Layouts
 
 local Kinds = { text = 1, log = 2 }
-local Levels = { none = 0, off = 0, error = 1, warning = 2, notice = 3, debug = 4 }
 local Fields = {
   name = "string", kind = "string", x = "number", y = "number", w = "number", h = "number",
   fg = "colour", bg = "colour", level = "any", source = "any", wrap = "boolean",
   border = "string", border_fg = "colour", border_bg = "colour", title = "string",
   title_fg = "colour", align = "string",
 }
-local Reasons = { "too many panes (%d at most)", "not a kind of pane",
-                  "empty, or off the screen", "overlaps a pane before it" }
+local MaxSource = ffi.sizeof(ffi.new("md_pane_spec").source) - 1
+-- Why C++ refused a layout (md_screen_layout's reasons; Lua checks the
+-- others before)
+local Reasons = { [3] = "empty, or off the screen", [4] = "overlaps a pane before it" }
 
 M.panes = {}
 local by_name = {}
+local shown_specs, shown_n = ffi.new("md_pane_spec[1]"), 0    -- C++'s layout now
+local by_setting = true         -- the layout shown is the setting's (screen.panes)
+local layout_owner              -- else the script whose it is (nil: MiniDexed's)
 
--- A pane of a layout checked: its pane object and md_pane_spec
+-- A pane of a layout checked: its pane object; its md_pane_spec filled
 local function check(i, p, spec)
-  if type(p) ~= "table" then fail("pane %d is not a table", i) end
-  local what = ("pane %d%s"):format(i, type(p.name) == "string" and (" (" .. p.name .. ")") or "")
+  if type(p) ~= "table" then fail("not a table") end
   for k, v in pairs(p) do
     local f = Fields[k]
-    if not f then fail("%s: %s is not a field of a pane", what, tostring(k)) end
+    if not f then fail("%s is not a field of a pane", tostring(k)) end
     if (f == "string" or f == "number" or f == "boolean") and type(v) ~= f then
-      fail("%s: %s is not a %s", what, k, f)
+      fail("%s is not a %s", k, f)
     end
   end
-  local ok, err = pcall(function()
-    local kind = Kinds[p.kind or "log"]
-    if not kind then fail("%s is not a kind of pane (log, text)", p.kind) end
-    for _, k in ipairs { "x", "y", "w", "h" } do
-      if whole(p[k], k) > Far then fail("%s %d is off the screen", k, p[k]) end
-    end
-    local border = style(p.border or "none")
-    local inset = border > 0 and 1 or 0
-    if border > 0 and (p.w < 3 or p.h < 3) then fail("a framed pane is at least 3 x 3") end
-    local level = p.level == nil and 4 or Levels[p.level] or p.level
-    if type(level) ~= "number" or level % 1 ~= 0 or level < 0 or level > 4 then
-      fail("level %s is not none, error, warning, notice or debug", tostring(p.level))
-    end
-    local source = p.source or ""
-    if type(source) == "table" then source = table.concat(source, ",") end
-    if type(source) ~= "string" or #source > 23 then
-      fail("source is not a name or a list of them (23 characters at most)")
-    end
-    if p.align and not Aligns[p.align] then fail("%s is not left, centre or right", p.align) end
-    local fg, bg = colour(p.fg, 7), colour(p.bg, 0)
-    M.attr(p.border_fg, p.border_bg)
-    colour(p.title_fg, 15)
-    spec.x, spec.y, spec.w, spec.h = p.x + inset, p.y + inset, p.w - 2 * inset, p.h - 2 * inset
-    spec.kind, spec.attr, spec.level = kind, fg + 256 * bg, level
-    spec.wrap = p.wrap == false and 0 or 1
-    ffi.copy(spec.source, source)
-    return new_pane(i, { index = i, name = p.name, kind = p.kind or "log", fg = fg, bg = bg,
-                         x = spec.x, y = spec.y, w = spec.w, h = spec.h, spec = p })
-  end)
-  if not ok then fail("%s: %s", what, tostring(err):gsub("^screen: ", "")) end
-  return err
+  local kind = Kinds[p.kind or "log"]
+  if not kind then fail("%s is not a kind of pane (log, text)", p.kind) end
+  for _, k in ipairs { "x", "y", "w", "h" } do         -- (a frame's inside still a uint16_t)
+    if whole(p[k], k) >= Far then fail("%s %d is off the screen", k, p[k]) end
+  end
+  local border = style(p.border or "none")
+  local inset = border > 0 and 1 or 0
+  if border > 0 and (p.w < 3 or p.h < 3) then fail("a framed pane is at least 3 x 3") end
+  local level = p.level == nil and config.LogLevels.debug or p.level
+  if level == "none" then level = 0 end
+  level = config.LogLevels[level] or level
+  if type(level) ~= "number" or level % 1 ~= 0 or level < 0 or level > config.LogLevels.debug then
+    fail("level %s is not none, error, warning, notice or debug", tostring(p.level))
+  end
+  local source = p.source or ""
+  if type(source) == "table" then source = table.concat(source, ",") end
+  if type(source) ~= "string" or #source > MaxSource then
+    fail("source is not a name or a list of them (%d characters at most)", MaxSource)
+  end
+  if p.align and not Aligns[p.align] then fail("%s is not left, centre or right", p.align) end
+  local fg, bg = colour(p.fg, Fg), colour(p.bg, Bg)
+  M.attr(p.border_fg, p.border_bg)
+  colour(p.title_fg or M.TitleColour)
+  spec.x, spec.y, spec.w, spec.h = p.x + inset, p.y + inset, p.w - 2 * inset, p.h - 2 * inset
+  spec.kind, spec.attr, spec.level = kind, fg + 256 * bg, level
+  spec.wrap = p.wrap == false and 0 or 1
+  ffi.copy(spec.source, source)
+  return setmetatable({ index = i, name = p.name, kind = p.kind or "log", fg = fg, bg = bg,
+                        x = spec.x, y = spec.y, w = spec.w, h = spec.h, spec = p }, Pane)
 end
 
 -- The background: cleared, the frames (joined, in order), the titles, the
 -- hook
 function M.redraw()
-  native.md_pane_clear(0, 0x07)
+  local b = M.background
+  native.md_pane_clear(0, b.fg + 256 * b.bg)
   for _, pane in ipairs(M.panes) do
     local p = pane.spec
     if p.border and p.border ~= "none" then
@@ -647,50 +816,55 @@ function M.redraw()
   for _, pane in ipairs(M.panes) do
     local p = pane.spec
     if p.title then
-      title(p.x, p.y, p.w, p.title, p.align, p.title_fg or "bright_white", p.border_bg)
+      title(p.x, p.y, p.w, p.title, p.align, p.title_fg or M.TitleColour, p.border_bg)
     end
   end
   if hooks.lists["screen.layout"] then hooks.run("screen.layout", M.panes) end
 end
 
-function M.layout(list)
-  local default = list == nil   -- (an empty list: no panes, all background)
-  list = list or {}
+-- A layout (nil: the default), the setting's or a script's
+local function set_layout(list, from_setting)
+  local given = list
+  if list == nil then           -- one log pane, within the margins
+    local x, y, w, h = M.area()
+    list = { { name = "log", x = x, y = y, w = w, h = h } }
+  end                           -- (an empty list: no panes, all background)
   if type(list) ~= "table" then return nil, "screen: a layout is a list of panes" end
-  if #list > M.MaxPanes then return nil, ("screen: %d panes, %d at most"):format(#list, M.MaxPanes) end
-  local specs = ffi.new("md_pane_spec[?]", math.max(#list, 1))
+  if #list > config.MaxPanes then
+    return nil, ("screen: %d panes, %d at most"):format(#list, config.MaxPanes)
+  end
+  local specs = ffi.new("md_pane_spec[?]", max(#list, 1))
   local panes, names = {}, {}
   for i, p in ipairs(list) do
     local ok, pane = pcall(check, i, p, specs[i - 1])
-    if not ok then return nil, pane end
+    if not ok then
+      local name = type(p) == "table" and type(p.name) == "string" and (" (" .. p.name .. ")") or ""
+      return nil, ("screen: pane %d%s: %s"):format(i, name, (tostring(pane):gsub("^screen: ", "")))
+    end
     if pane.name then
       if names[pane.name] then return nil, ("screen: two panes named %s"):format(pane.name) end
       names[pane.name] = pane
     end
     panes[i] = pane
   end
-  local n = #list
-  if default then               -- one log pane, within the margins
-    local x, y, w, h = M.area()
-    specs = ffi.new("md_pane_spec[1]")
-    local sp = specs[0]
-    sp.x, sp.y, sp.w, sp.h, sp.kind, sp.attr, sp.level, sp.wrap = x, y, w, h, Kinds.log, 7, 4, 1
-    panes[1] = new_pane(1, { index = 1, name = "log", kind = "log", fg = 7, bg = 0,
-                             x = x, y = y, w = w, h = h, spec = {} })
-    names.log = panes[1]
-    n = 1
-  end
-  local r = native.md_screen_layout(specs, n)
+  local r = native.md_screen_layout(specs, #list)
   if r ~= 0 then
-    local n = r % 256
+    local n, why = r % 256, floor(r / 256)
     local name = list[n] and list[n].name
     return nil, ("screen: pane %d%s: %s"):format(n, name and (" (" .. name .. ")") or "",
-                                                 Reasons[floor(r / 256)]:format(M.MaxPanes))
+                                                 Reasons[why] or ("refused (%d)"):format(why))
   end
-  M.panes, by_name = panes, names
-  M.list = not default and list or nil
+  for _, p in ipairs(M.panes) do setmetatable(p, Gone) end
+  M.panes, by_name, shown_specs, shown_n = panes, names, specs, #list
+  M.list = given
+  by_setting = from_setting
+  layout_owner = not from_setting and hooks.owner_now() or nil
   M.redraw()
   return true
+end
+
+function M.layout(list)
+  return set_layout(list, false)
 end
 
 function M.pane(name)
@@ -698,8 +872,19 @@ function M.pane(name)
   return by_name[name]
 end
 
+-- The picture alone on the screen, centred, row rows down: C++'s panes
+-- taken away (the pane objects stay), the background cleared
+local none = ffi.new("md_pane_spec[1]")
+local function show_alone(art, row)
+  local w = art.w or (type(art.rows[1]) == "table" and #tostring(art.rows[1][1])) or 0
+  native.md_screen_layout(none, 0)
+  native.md_pane_clear(0, M.background.fg + 256 * M.background.bg)
+  M.blit(nil, max(0, floor((Columns - w) / 2)), row, art)
+end
+
 function M.splash(art, ms, row)
-  ms, row = whole(ms or 500, "ms"), whole(row or 8, "row")
+  local s = config.current.screen
+  ms, row = whole(ms or s.splash_ms, "ms"), whole(row or s.splash_row, "row")
   local err
   if type(art) == "string" then
     art, err = M.picture(art)
@@ -708,30 +893,26 @@ function M.splash(art, ms, row)
   if type(art) ~= "table" or type(art.rows) ~= "table" then return nil, "not a picture (no rows)" end
   local cols, rows = M.size()
   if cols == 0 then return nil, "no screen" end
-  local w = art.w or (type(art.rows[1]) == "table" and #tostring(art.rows[1][1])) or 0
   -- every cell kept (pane 0 reads them all), for the background and the
   -- text panes after (log panes take their lines from the log again)
-  local keep, snap, cbuf = M.list, {}, ffi.new("char[?]", cols)
+  local snap, chars = {}, ffi.new("char[?]", cols)
   for y = 0, rows - 1 do
     local a = ffi.new("uint16_t[?]", cols)
-    native.md_pane_read(0, 0, y, cbuf, a, cols)
-    snap[y] = { ffi.string(cbuf, cols), a }
+    native.md_pane_read(0, 0, y, chars, a, cols)
+    snap[y] = { ffi.string(chars, cols), a }
   end
   local ok
-  ok, err = M.layout({})
-  if not ok then return nil, err end
-  native.md_pane_clear(0, 0x07)         -- (not what a layout hook drew)
-  ok, err = pcall(M.blit, nil, math.max(0, floor((cols - w) / 2)), row, art)
-  if ok then native.md_screen_freeze(math.min(ms, 10000)) end
-  M.layout(keep)
+  ok, err = pcall(show_alone, art, row)
+  if ok then native.md_screen_freeze(ms) end
+  native.md_screen_layout(shown_specs, shown_n)
   for y = 0, rows - 1 do
     native.md_pane_put(0, 0, y, snap[y][1], cols, snap[y][2], 0)
   end
   for _, p in ipairs(M.panes) do
     if p.kind == "text" then
       for r = 0, p.h - 1 do
-        local s = snap[p.y + r]
-        if s then native.md_pane_put(p.index, 0, r, s[1]:sub(p.x + 1, p.x + p.w), p.w, s[2] + p.x, 0) end
+        local c = snap[p.y + r]
+        if c then native.md_pane_put(p.index, 0, r, c[1]:sub(p.x + 1, p.x + p.w), p.w, c[2] + p.x, 0) end
       end
     end
   end
@@ -740,49 +921,61 @@ function M.splash(art, ms, row)
 end
 
 function M.boot_splash()
-  local s = config.current and config.current.screen
-  if not s or not s.splash then return end
-  local cols = M.size()
-  if cols == 0 then return end
+  local s = config.current.screen
+  if s.splash == "" or M.size() == 0 then return end
   local art, err = M.picture(s.splash)
-  if not art then log.warn("the splash: %s", tostring(err)) return end
-  local ok
-  ok, err = M.layout({})
-  if not ok then log.warn("the splash: %s", tostring(err)) return end
-  native.md_pane_clear(0, 0x07)
-  local w = art.w or (type(art.rows[1]) == "table" and #tostring(art.rows[1][1])) or 0
-  ok, err = pcall(M.blit, nil, math.max(0, floor((cols - w) / 2)), s.splash_row or 8, art)
-  if not ok then log.warn("the splash: %s", tostring(err)) return end
-  native.md_screen_fade(s.splash_fade_ms or 1000, s.splash_ms or 500,
-                        floor((s.splash_ease or 2) * 1000 + 0.5))
+  local ok = art ~= nil
+  if ok then ok, err = pcall(show_alone, art, s.splash_row) end
+  if not ok then
+    fault.warn("minidexed.lua", ("screen.splash: %s"):format(tostring(err)))
+    return
+  end
+  native.md_screen_fade(s.splash_fade_ms, s.splash_ms, floor(s.splash_ease * 1000 + 0.5))
 end
+
+---------------------------------------------------------------------------
+-- The settings
 
 local function rate(cfg)
   native.md_screen_rate(cfg.screen.fps, cfg.screen.budget_us)
 end
 
-local function apply_layout(cfg)
-  local ok, err = M.layout(cfg.screen.panes)
-  if not ok then
-    if #M.panes == 0 then       -- (at the start: the default, which the panes match)
-      log.warn("%s (the default layout)", (err:gsub("^screen: ", "")))
-      M.layout()
-    else
-      log.warn("%s (the layout kept)", (err:gsub("^screen: ", "")))
-    end
+-- M.LogColours to C++, in md_screen_log_colours's order
+local LogOrder = { "panic", "error", "warning", "notice", "debug", "prefix" }
+local log_attrs = ffi.new("uint16_t[?]", #LogOrder)
+local function log_colours()
+  for i, k in ipairs(LogOrder) do
+    local c, bg = M.LogColours[k], nil
+    if type(c) == "table" then c, bg = c[1], c[2] end
+    log_attrs[i - 1] = c and colour(c) + 256 * colour(bg, Bg) or 0
   end
+  native.md_screen_log_colours(log_attrs, #LogOrder)
 end
 
--- As at the start: the palette's own colours, the setting's layout and rate
-function M.reset()
-  native.md_screen_reset()
-  forget_defined()
-  M.configure(config.current)
+local function apply_layout(cfg)
+  local ok, err = set_layout(cfg.screen.panes, true)
+  if not ok then
+    local kept = #M.panes > 0   -- (at the start: the default, which the panes match)
+    fault.warn("minidexed.lua", ("screen.panes: %s (%s)"):format((err:gsub("^screen: ", "")),
+               kept and "the layout kept" or "the default layout"))
+    if not kept then set_layout(nil, true) end
+  end
 end
 
 function M.configure(cfg)
   rate(cfg)
+  local ok, err = pcall(log_colours)
+  if not ok then fault.warn("minidexed.lua", "screen.LogColours: " .. tostring(err)) end
   apply_layout(cfg)
+end
+
+-- As at the start: the palette's own colours, the background's, the
+-- setting's layout, rate and log colours
+function M.reset()
+  native.md_screen_reset()
+  forget_defined()
+  M.background.fg, M.background.bg = Fg, Bg
+  M.configure(config.current)
 end
 
 function M.stats(reset)
@@ -794,10 +987,12 @@ end
 hooks.watch("screen.layout", function() M.redraw() end)
 config.on_change({ "screen.fps", "screen.budget_us" }, rate)
 config.on_change("screen.panes", apply_layout)
--- the margins: laid out again, by whoever lays out within them (panels.lua
--- sets M.on_area; true if it did), else as the setting has it
 config.on_change({ "screen.margin_x", "screen.margin_y" }, function(cfg)
-  if not (M.on_area and M.on_area()) then apply_layout(cfg) end
+  if by_setting then apply_layout(cfg) end
+end)
+-- A script's layout goes with it: the setting's is back
+hooks.on_release("screen", function(owner)
+  if not by_setting and layout_owner == owner then apply_layout(config.current) end
 end)
 
 return M

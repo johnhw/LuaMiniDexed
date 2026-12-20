@@ -90,16 +90,17 @@ public:
 	unsigned GetChunkMax (unsigned nMode);
 	// Chunks the sound device had to fill with silence (an underrun: the
 	// queue held less than a chunk), counted from the first chunk written
-	// (circle-sound-underruns.diff); nMode 1: start again
-	unsigned GetUnderruns (unsigned nMode);
+	// (circle-sound-underruns.diff)
+	unsigned GetUnderruns (void);
 	// The output's peak in channel nChannel (0: left; 8 with quad_dac_8chan,
 	// 1 when mono), the loudest sample (0..1 and more: clipped) written since
-	// the last read with bReset; -1: no such channel. A meter: a reset that
-	// meets a chunk being written may lose that chunk's peak, or itself
+	// the last read with bReset; -1: no such channel. A meter for one
+	// reader (the reset is the read's): a reset that meets a chunk being
+	// written may lose that chunk's peak, or itself
 	static const unsigned PeakChannels = 8;
 	float GetOutputPeak (unsigned nChannel, bool bReset);
-	// The second output, HDMI (md_sound_hdmi's 7 numbers)
-	void GetHDMIInfo (int *pInfo);
+	// The second output, HDMI (md_audio_hdmi): all 0 if it does not run
+	void GetHDMIInfo (md_hdmi_info *pInfo);
 	// The parts of that longest chunk (GetChunkMax's, until nMode 1), in
 	// microseconds: core 1's TGs, core 2's, core 3's, then the mixing and
 	// effects on core 1 (0 for a part not taken: one core). Read while
@@ -147,18 +148,23 @@ private:
 	unsigned m_nQueueSizeFrames;
 
 	// The second output (sound.also_hdmi): the device's sound resampled
-	// to HDMI's clock (notes/hdmi-audio.md)
-	static const unsigned HDMIChunkSize = 384;	// samples: 192 frames, one IEC958 block
-	static const unsigned HDMIQueueFrames = 1024;
-	static const unsigned HDMITargetFrames = 384;
+	// to HDMI's clock (notes/hdmi-audio.md). Made at boot; then core 1
+	// writes it and owns the resampler and the buffers, and publishes the
+	// counts (volatile, each a word) that core 0 reads (GetHDMIInfo)
+	static const unsigned HDMIChunkSize = 2 * CDriftResampler::DMAFrames;	// samples
+	static const unsigned HDMIMaxOut = CDriftResampler::MaxOut (CConfig::MaxChunkSize / 2);
+#ifdef ARM_ALLOW_MULTI_CORE
 	void WriteHDMI (const float32_t *pStereo, unsigned nFrames);
-	static CSoundBaseDevice *NewHDMIOutput (CInterruptSystem *pInterrupt, unsigned nSampleRate);
+#endif
 	CSoundBaseDevice *m_pHDMISound;
 	CDriftResampler m_HDMIDrift;
-	unsigned m_nHDMIQueueFrames;
-	volatile unsigned m_nHDMIFill;
-	volatile unsigned m_nHDMIRefused;
-	unsigned m_nSampleRate;
+	float32_t m_HDMIResampled[HDMIMaxOut * 2];
+	int32_t m_HDMIOut[HDMIMaxOut * 2];
+	volatile unsigned m_nHDMIFill;		// the frames queued at the last write
+	volatile unsigned m_nHDMIFillAvg;	// m_HDMIDrift's, as published
+	volatile int m_nHDMIPPM;
+	volatile unsigned m_nHDMIRefills;
+	volatile unsigned m_nHDMIRefused;	// writes the queue had no room for
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	volatile TCoreStatus m_CoreStatus[CORES];
@@ -166,14 +172,18 @@ private:
 #endif
 	volatile unsigned m_nFramesToProcess;
 
-	volatile float m_fOutPeak[PeakChannels];	// GetOutputPeak's
+	// GetOutputPeak's: core 1 raises them as it writes, core 0 reads and
+	// resets them (no lock: a meter)
+	volatile float m_fOutPeak[PeakChannels];
 	volatile unsigned m_nOutChannels;
 
 	void ChunkDone (unsigned nStartTicks, const unsigned *pParts = 0);
 	volatile unsigned m_nChunkMaxMicros;
 	unsigned m_ChunkMaxParts[ChunkParts];
 	volatile unsigned m_nChunkWindowMicros;
-	volatile unsigned m_nUnderrunBase;	// GetUnderruns: the device's count at the start
+	// GetUnderruns: the device's count at the first chunk, set once by
+	// core 1 before m_bWritten (a barrier between), read by core 0
+	volatile unsigned m_nUnderrunBase;
 	volatile bool m_bWritten;		// a chunk has been written
 
 	CNetwork m_Network;

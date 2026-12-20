@@ -341,10 +341,12 @@ chunk, for a meter.
 
 For meters and status lights:
 
-- `native.md_out_peak(channel, reset)`: the output's loudest sample in a channel
+- `native.md_audio_peak(channel, reset)`: the output's loudest sample in a channel
   (1 left, 2 right; 1 to 8 with `quad_dac_8chan`) since the last read with `reset` 1,
   after the effects and the master volume (over 1: clipped); -1 for a channel the
   output does not have. A meter reads it with reset once a frame.
+- `native.md_audio_underruns()`: the chunks the output had to fill with silence since
+  the sound started (missed buffers: the audio was late).
 - `midi.counts`: what came in from the devices, as counters that only go up (a light
   is lit when the count moved since it last looked): `channel[1-16]` the channel
   messages by channel, `device[name]` the messages by device (`umidi1`, `ttyS1`, ...),
@@ -859,18 +861,35 @@ sets them through the menus, so the display, the encoder and the view stay in st
 
 | Call | Does |
 |---|---|
-| `menu.value_at(i)` | item `i` of the list shown: `{ value, p, text, format }` (`p`: `min`, `max`, `step`, `default`; `format(n)` the text of any `n`), `{ text }` for a value that is not a number, or nil (a submenu, a command) |
-| `menu.editing()` | while a value's screen is shown: `{ item, p, value, text }`; nil in a list |
-| `menu.set_value(v)` | sets the value shown to `v` (held to its range) through its own setter, and redraws; false if none, or if it only steps (a program) |
-| `menu.nudge(n, fine)` | `n` steps up (down if `n < 0`), as `n` turns; `fine`: by 1 where a step is larger (Volume's 8) |
-| `menu.set_default()` | the value shown back to its default, if it has one (TG settings, effects, `value_item`'s `default`) |
+| `menu.value_at(i [, r])` | item `i` of the list shown: its record (below), or nil (a submenu, a command) |
+| `menu.value([r])` | while a value's screen is shown: its record, with `item` added; nil in a list, or on a screen that edits no value (Store, the performances) |
+| `menu.set_value(v)` | sets the value shown to `v` (held to its range, whole if its step is) through its own setter, as one step to undo, and redraws: `true`, or nil and why (no value shown, or one not set by number: a voice chosen by name) |
+| `menukeys.nudge(n [, fine])` | the value shown `n` steps up (down if `n < 0`), as `n` turns; `fine`: by 1 where a step is larger (Volume's 8): `true`, or nil and why |
+| `menukeys.set_default()` | the value shown back to its default, if it has one (TG settings, effects, `value_item`'s `default`): `true`, or nil and why |
 | `menu.shown_text()` | the three lines last written (line 1, line 2, the value) |
-| `menu.undo()`, `menu.redo()` | the last change made through the menus back, or again, its item shown; false if none (the actions `undo` and `redo` do the same) |
+| `menu.undo()`, `menu.redo()` | the last change made through the menus back, or again, its item shown: `true`, or nil and why (nothing to undo, or a performance the menus load is still loading). The actions `undo` and `redo` do the same |
 | `menu.undo_count()` | the steps that can be undone, and redone |
-| `menu.choices()` | the names to choose from: `{ title, names, current, choose }` (`choose(k)` sets name `k`, as one step to undo; in a list it highlights item `k`), for a list, a value with named steps, a voice (the bank's), a bank, a performance; nil if none |
-| `menu.highlight(i)` | the highlight of the list shown moved to item `i` (as Up and Down would) |
+| `menu.choices()` | the names to choose from: `{ title, names, current, choose }` (`choose(k)` sets name `k`, as one step to undo; in a list it highlights item `k`, as Up and Down would), for a list, a value with named steps, a voice (the bank's), a bank, a performance; nil if none |
 | `menu.text()` | while a name is entered (a voice's, a new performance's): `{ text, position, size }`, else nil |
-| `menu.set_text(text, position)` | the name entered and its cursor set (characters it may not have become spaces), and redrawn; a voice name is written at once, and undone as one step |
+| `menu.set_text(text, position)` | the name entered and its cursor set (characters it may not have become spaces), and redrawn: `true`, or nil and why. A voice name is written at once, and undone as one step |
+
+A record's fields (`r`, if given, is filled and returned instead of a new table, for a
+view that reads every item each frame; read it at once):
+
+- `value`: the number the item steps; nil for a value shown but not set by number (a
+  voice by name, a name typed);
+- `p`: its range, `{ min, max, step, default, next, format, undo, valid }`;
+- `text`: as the LCD shows it;
+- `kind`: `"number"`, `"names"` (a few steps, each a word: Poly, Mono), `"switch"`
+  (Off, On) or `"text"` (no number); `names`: the text of each step (names, switch);
+- `steps`: how many steps it has (nil: stepped by `p.next` alone); `default`: its
+  default's number (nil: none);
+- `picture`: true if its text is a picture of it (Volume's bar); `cursor`: the cursor's
+  place in a name typed (from 0); `get`: an operator's other parameters (`p.format`'s
+  second argument).
+
+`menukeys` (the PC keyboard on the HDMI screen's menu) opens a value's list of names
+with Enter on any value that has named steps.
 
 The hook `menu.shown (line1, line2, value)` runs after each write of the display.
 

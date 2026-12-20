@@ -29,9 +29,13 @@
 --                             says (main.lua's boot; again when it changes)
 --   cpuguard.start(cfg), cpuguard.stop()
 --   cpuguard.state()  -> { on, slowed, hot, busy, voices, clock, most,
---                          temperature, limit }
+--                          temperature, limit, heap (the C heap's untouched
+--                          KB), underruns (chunks the sound device filled
+--                          with silence since the first) }
 --   cpuguard.step(s)  one look, at s = { clock, most, temperature, limit,
 --                     longest } (cpuguard.sense()); tests give their own
+--   cpuguard.longest_us   the longest chunk (us) in the last look's second
+--                     (nil while it is off): the audio's load, for a screen
 
 local native = require "native"
 local sched = require "sched"
@@ -84,11 +88,15 @@ local function floor(n)
   return math.max(M.Least, math.floor(n))
 end
 
+M.longest_us = nil
+
 function M.sense()
+  -- (the window is this module's: md_audio_chunk_max(2) starts it again)
+  M.longest_us = native.md_audio_chunk_max(2)
   return { clock = native.md_cpu_clock(0), most = native.md_cpu_clock(1),
      temperature = native.md_cpu_temperature(0),
      limit = native.md_cpu_temperature(1),
-     longest = native.md_audio_chunk_max(2) }
+     longest = M.longest_us }
 end
 
 function M.state()
@@ -96,7 +104,8 @@ function M.state()
      busy = loadcap ~= nil, voices = largest(),
      clock = native.md_cpu_clock(0), most = native.md_cpu_clock(1),
      temperature = native.md_cpu_temperature(0),
-     limit = native.md_cpu_temperature(1) }
+     limit = native.md_cpu_temperature(1),
+     heap = native.md_heap_free(), underruns = native.md_audio_underruns() }
 end
 
 -- The heat cap at temperature t (nil: none), with socmaxtemp limit
@@ -204,6 +213,7 @@ end
 function M.stop()
   if task then task:cancel() end
   task = nil
+  M.longest_us = nil
   heatcap, loadcap, slowcap = nil, nil, nil
   if cap then
     cap = nil

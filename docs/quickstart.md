@@ -83,16 +83,17 @@ The letter keys play notes.
 With the menus on an HDMI screen (a layout with `panels.menu`, see
 [configuring](configuring.md)), the keys follow the screen: ↑ and ↓ move the highlight,
 → or Enter opens, ← or Esc goes back. While a value is edited, the arrows step it
-(Shift: by 1, Ctrl: by 10), Home and End go to its ends, Backspace sets its default, Esc
+(Shift: by 1, Ctrl: 10 steps), Home and End go to its ends, Backspace sets its default, Esc
 goes back, and Enter opens a field to type a number (`64`, `+5`, `*2`, `2.5k`), or flips
-a switch. On a long choice (Channel) Enter opens its list. Ctrl+F searches: the items
+a switch. On a value with named steps (Channel, Mono/Poly) Enter opens their list. Ctrl+F searches: the items
 of the list shown, or on a voice the bank's voices, on a bank the banks, on a
 performance the bank's performances. In such a list typing narrows it to the names that
 hold the text, ↑ and ↓ move, Enter takes one, Esc closes it. A name (a voice's, a new
 performance's) is typed in place: ← and → move along it, Backspace and Delete delete,
 Enter saves (a new performance). The arrows, Backspace and Delete repeat while held.
 With Ctrl held, no key plays a note: Ctrl+Z undoes the last change made through the
-menus (and shows its item), Ctrl+Y makes it again.
+menus (and shows its item), Ctrl+Y makes it again. F12 gives the keys to the screen's
+Lua console, if the layout has one, and F12 again gives them back.
 
 ## 4. More sounds
 

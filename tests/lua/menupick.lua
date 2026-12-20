@@ -11,8 +11,9 @@
 --   4. A voice name typed: overwritten at the cursor, Backspace, Delete,
 --      Home, End; written at once and undone as one step. A new
 --      performance's name typed (not saved).
---   5. Detent marks on a bar of a few steps (panels.bar_runs).
---   6. A held arrow repeats (pckeyboard.lua), and stops when released.
+--   5. Detent marks on a bar of a few steps (screen.bar_runs).
+--   6. A held arrow repeats (pckeyboard.lua) after a wait, and stops when
+--      released; → in a list opens once (it does not repeat).
 -- The hash covers each check's name and result.
 
 local N = require "native"
@@ -35,11 +36,6 @@ local Right, Left, Down, Up = 0x4F, 0x50, 0x51, 0x52
 local Enter, Esc, Backspace, Home, Delete, End = 0x28, 0x29, 0x2A, 0x4A, 0x4C, 0x4D
 local F = 0x09
 local ShiftMod, CtrlMod = 0x02, 0x01
-
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
 
 -- (an undo of a checkpoint loads it as a performance: done in ticks)
 local function settle()
@@ -101,8 +97,8 @@ function M.run(log)
   -- 1. a long choice
   S.set(1, "channel", 1)
   menu.go("/TG1/Channel")
-  local e = menu.editing()
-  check("channel: a long choice", e and view.kind(e.value), "long")
+  local e = menu.value()
+  check("channel: a long choice", e and e.kind == "names" and #e.names, 18)
   key(Enter)
   local pk = view.picker
   check("enter: its list", pk ~= nil and not pk.search, true)
@@ -112,11 +108,11 @@ function M.run(log)
   typed("om")
   check("narrowed", pk and #pk.matches, 1)
   key(Enter)
-  check("enter: set", menu.editing() and menu.editing().value.text, "Omni")
+  check("enter: set", menu.value() and menu.value().text, "Omni")
   check("and closed", view.picker, nil)
   key(Enter); key(Esc)
   check("esc: closed", view.picker, nil)
-  check("esc: the value kept", menu.editing() and menu.editing().value.text, "Omni")
+  check("esc: the value kept", menu.value() and menu.value().text, "Omni")
   key(Esc)
 
   -- 2. search in a list
@@ -207,7 +203,7 @@ function M.run(log)
   -- 5. detents
   local function bar(width, steps)
     local out = {}
-    local runs = panels.bar_runs(width, 0, "", 1, 2, 0, 3, steps)
+    local runs = screen.bar_runs(width, 0, "", 1, 2, 0, 3, steps)
     for i = 1, #runs, 2 do out[#out + 1] = screen.cells(runs[i]) end
     local _, n = table.concat(out):gsub("\250", "")
     return n
@@ -219,29 +215,44 @@ function M.run(log)
   -- 6. repeat
   check("arrows repeat", keys.repeats(Down), true)
   check("letters do not", keys.repeats(0x1D), false)
+  check("in a list, right does not", keys.repeats(Right), false)
   menu.go("/TG1/Cutoff")
+  check("on a value, right does", keys.repeats(Right), true)
   menu.event("back")
   local notes = 0
   local kbd = pckeyboard.new(function() notes = notes + 1 end)
   local report = ffi.new("uint8_t[8]")
+  -- the task a key held made last: the wait before it repeats, then the
+  -- repeats (sched.lua's tasks)
+  local function newest()
+    local last
+    for _, x in ipairs(sched.list()) do
+      if not last or x.seq > last.seq then last = x end
+    end
+    return last
+  end
+  local before = newest()
   report[1] = Down
   kbd(report, 8)
   check("down", menu.current().name, "Resonance")
-  local task
-  for _, x in ipairs(sched.list()) do
-    if x.period == pckeyboard.RepeatEvery * 1000 then task = x end
-  end
-  check("a repeat", task ~= nil, true)
-  if task then
-    task.fn()
-    check("not yet", menu.current().name, "Resonance")
-    wait_ms(pckeyboard.RepeatDelay + 20)
-    task.fn()
+  local wait, every = newest(), nil
+  check("a wait", wait ~= nil and wait ~= before and wait.period == nil, true)
+  if wait and wait ~= before then
+    check("as long as RepeatDelay", wait.due - sched.now() > (pckeyboard.RepeatDelay - 100) * 1000, true)
+    wait.fn()
     check("repeated", menu.current().name, "Pitch Bend")
+    every = newest()
+    check("then every RepeatEvery", every and every.period, pckeyboard.RepeatEvery * 1000)
+    report[1] = 0
+    kbd(report, 8)
+    check("released: stopped", every and every.cancelled, true)
   end
+  local last = newest()
+  report[1] = Right                             -- (opens Pitch Bend: no repeat)
+  kbd(report, 8)
+  check("right: opened, no repeat", newest() == last, true)
   report[1] = 0
   kbd(report, 8)
-  check("released: stopped", task and task.cancelled, true)
   check("no notes", notes, 0)
 
   panels.stop()

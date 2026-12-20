@@ -5,14 +5,16 @@
 --   menu.text()   the text being entered: { text, position, size } (the
 --           text is always size long, padded with spaces), or nil
 --   menu.set_text(text, position)   sets it (characters it may not have
---           become spaces, unless they were there; held to its size) and the cursor, and redraws.
---           A voice name is written at once, and undone as other changes.
+--           become spaces, unless they were there; held to its size) and
+--           the cursor, and redraws: true, or nil and why. A voice name is
+--           written at once, and undone as other changes.
 
 local M = {}
 
 -- Adds the handlers to H; E: the menu engine (menu.lua)
 function M.install(H, E)
   local perfs = require "performance"
+  local util = require "util"
   local s, S, display, this_tg = E.s, E.S, E.display, E.tg
   local start_timer, voice_name, handle = E.start_timer, E.voice_name, E.handle
   local note_change, noted = E.note_change, E.noted
@@ -65,6 +67,11 @@ function M.install(H, E)
 
   local SetText = "text"        -- (the event menu.set_text sends: a redraw)
 
+  -- The text a kind starts from, padded to its size
+  local function initial(kind, tg)
+    return (kind.initial(tg) .. (" "):rep(kind.size)):sub(1, kind.size)
+  end
+
   function H.text(event)
     local kind = TextKinds[s.parameter]
     if not kind then return end
@@ -78,11 +85,11 @@ function M.install(H, E)
       -- a redraw while a name is typed (a performance loaded): the
       -- text kept (menu.lua clears input_active on Back and Home)
     elseif event == Update and s.input_active == "voice_name" and s.parameter == "voice_name"
-           and (kind.initial(tg) .. (" "):rep(kind.size)):sub(1, kind.size) == s.input_text then
+           and initial(kind, tg) == s.input_text then
       -- a redraw while the voice name is typed: the cursor kept (unless
       -- the name changed from elsewhere: a voice loaded)
     elseif event == Update then
-      s.input_text = (kind.initial(tg) .. (" "):rep(kind.size)):sub(1, kind.size)
+      s.input_text = initial(kind, tg)
       s.input_position, position = 0, 0
       char = char_at(0)
       s.input_active = s.parameter
@@ -126,6 +133,21 @@ function M.install(H, E)
     display(right, left, text .. " " .. cursor, false, false)
   end
 
+  -- For a view: the name being typed, with its cursor; else a TG's voice
+  -- name (menu.lua's sources)
+  E.Values[H.text] = {
+    get = function(r, it, _, tg)
+      if s.input_active == it.param and not s.current and s.parent and s.parent[s.item] == it then
+        r.text, r.cursor = s.input_text, s.input_position
+        return r
+      end
+      if it.param == "voice_name" and tg then
+        r.text = voice_name(tg)
+        return r
+      end
+    end,
+  }
+
   local menu = E.menu
   local function entering()
     local kind = TextKinds[s.parameter]
@@ -143,7 +165,7 @@ function M.install(H, E)
 
   function menu.set_text(text, position)
     local kind = entering()
-    if not kind then return false end
+    if not kind then return nil, "menu: no name is being typed" end
     local out = {}
     for i = 1, kind.size do
       local c = text:byte(i) or 32
@@ -151,7 +173,7 @@ function M.install(H, E)
       out[i] = string.char(c)
     end
     s.input_text = table.concat(out)
-    s.input_position = math.max(0, math.min(kind.size - 1, math.floor(position or s.input_position)))
+    s.input_position = util.clamp(math.floor(position or s.input_position), 0, kind.size - 1)
     handle(SetText)
     E.flush()
     return true

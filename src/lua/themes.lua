@@ -1,23 +1,28 @@
--- themes.lua: colour themes for the screen's panels (panels.theme(name)),
+-- themes.lua: colour themes for the screen's panels (panels.set_theme(name)),
 -- apart from what a layout shows and where. Change one here, or add one
--- (themes.mine = { ... } in a script, before its layout is built).
+-- (themes.mine = { ... } in a script, then panels.set_theme("mine")).
 --
 -- A theme (every part optional; colours by name or number, as screen.lua's):
 --   define   colours of its own by RGB: { name = 0xRRGGBB } (screen.define:
 --            they take the palette's places from 255 down, so a theme with
---            them gives its own colours for what would use those greys)
---   panel    every panel's colours: fg, bg, label, border ("single",
---            "double"), border_fg, border_bg, title_fg, on, off (lit and
---            unlit squares), accent (every frame and title)
---   panels   a panel's own, by its name: the same, and accent (its frame
---            and title both)
+--            them gives its own colours for what would use those greys;
+--            given back when the theme goes)
+--   panel    every panel's colours (panels.Theme's): fg, bg, label, on, off
+--            (lit and unlit squares), error (a source's "err"), border
+--            ("single", "double"), border_fg, border_bg, title_fg, accent
+--            (every frame and title)
+--   panels   a panel's own, by its name: the same
 --   menu     the menu's (menuview.lua's Theme: bg, path, submenu, changed,
 --            highlight_fg, highlight_bg, bar, bar_bg, bar_empty, choice, on,
 --            off, field_bg, ...)
---   keys     the keyboard's (panels.keys: white, black, down, black_down,
---            held, black_held, release)
---   names    colours a layout asks for by role: panels.colour(role,
---            default) (hdmilayout.lua: title, title_shade, subtitle)
+--   keys     the keyboard's (panels.KeyColours: white, black, down,
+--            black_down, held, black_held, release)
+--   vu       the meters' (panels.VuColours): colours ({ up to (0-1),
+--            colour }, ...), dim (their unlit colours)
+--   names    colours a layout asks for by role: panels.role(role, default)
+--            (hdmilayout.lua: title, title_shade, subtitle, highlight)
+-- panels.set_theme checks every colour, and refuses a theme with one that
+-- is not.
 
 local M = {}
 

@@ -137,9 +137,7 @@ public:
 	N  (FaultLEDPin,                  "fault_led.pin",                    0) \
 	N  (FaultLEDHold,                 "fault_led.hold",                   2000)	/* ms, 0: until a reset */ \
 	B  (FaultLEDActiveLow,            "fault_led.active_low",             false) \
-	B  (ScreenEnabled,                "screen.enabled",                   true) \
-	N  (ScreenFPS,                    "screen.fps",                       30) \
-	N  (ScreenBudget,                 "screen.budget_us",                 4000)
+	B  (ScreenEnabled,                "screen.enabled",                   true)
 
 public:
 	CConfig (FATFS *pFileSystem, const char *pFileName = "minidexed.lua");

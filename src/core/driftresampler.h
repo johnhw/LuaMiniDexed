@@ -11,6 +11,22 @@
 // Header only, no Circle: tests/host/sound/drift-test.cpp runs it
 // against simulated clocks.
 //
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
 #ifndef _driftresampler_h
 #define _driftresampler_h
 
@@ -19,14 +35,33 @@ class CDriftResampler
 public:
 	static const unsigned Channels = 2;
 
+	// The output's sizes, in frames. Its DMA takes DMAFrames at a time
+	// (HDMI's: one IEC958 block). For writes of nWriteFrames, the fill
+	// kept is a DMA chunk and as many frames as a write may come late (its
+	// own length, at full load; at least a DMA chunk's worth), and the
+	// queue twice what it holds after a write (the loop's swings)
+	static const unsigned DMAFrames = 192;
+	static constexpr unsigned TargetFrames (unsigned nWriteFrames)
+	{
+		return DMAFrames + (nWriteFrames > DMAFrames ? nWriteFrames : DMAFrames);
+	}
+	static constexpr unsigned QueueFrames (unsigned nWriteFrames)
+	{
+		return 2 * (TargetFrames (nWriteFrames) + nWriteFrames);
+	}
+
 	// The loop. The fill's error e (frames) follows
 	//	e'' = -Rate (Kp e' + Ki Calls e)
-	// (Calls: Process's a second, 375 at 128 frames): critically damped
-	// (zeta 1) at omega 0.05 rad/s, settling in about a minute, slow enough
-	// that the fill's steps (the DMA takes 192 frames at a time), averaged
-	// over about a second, move the rate by only some 10 ppm. MaxAdjust is
-	// the most it corrects: 1000 ppm, far past any two clocks' difference.
-	// (tests/host/sound/drift-test.cpp: +-150 ppm, never dry once settled.)
+	// (Calls: Process's a second at LoopFrames a call, 375): critically
+	// damped (zeta 1) at omega 0.05 rad/s, settling in about a minute, slow
+	// enough that the fill's steps (the DMA takes DMAFrames at a time),
+	// averaged over about a second, move the rate by only some 10 ppm.
+	// Smoothing and Ki act once a call: Process scales them by its frames /
+	// LoopFrames, so the loop is the same in time for any write's length.
+	// MaxAdjust is the most it corrects: 1000 ppm, far past any two clocks'
+	// difference. (tests/host/sound/drift-test.cpp: +-150 ppm, never dry
+	// once settled.)
+	static const unsigned LoopFrames = 128;
 	static constexpr double Smoothing = 0.0027;
 	static constexpr double Kp = 2.1e-6;
 	static constexpr double Ki = 1.4e-10;
@@ -34,7 +69,7 @@ public:
 
 	CDriftResampler (void) { Reset (0); }
 
-	// at the start, and after the queue ran dry or overflowed
+	// At the start: the fill to keep (TargetFrames ()), and nothing learnt
 	void Reset (unsigned nTargetFrames)
 	{
 		m_nTarget = nTargetFrames;
@@ -42,52 +77,65 @@ public:
 		{
 			m_History[i] = 0.0f;
 		}
-		m_Pos = 1.0;
-		m_FillAvg = nTargetFrames;
-		m_Integral = 0.0;
-		m_Adjust = 0.0;
+		m_fPos = 1.0;
+		m_fFillAvg = nTargetFrames;
+		m_fIntegral = 0.0;
+		m_fAdjust = 0.0;
 		m_nRefills = 0;
+		m_bPrimed = false;
 	}
 
-	// Before Process: the silence to write first if the queue ran dry (the
-	// main loop stalled), bringing it back to the target (0: none needed).
-	// The rate learnt is kept.
+	// Before Process: the silence to write first if the queue is empty, up
+	// to the target (0: none needed): at the first write (the queue's
+	// priming), and when it ran dry (the main loop stalled: counted). The
+	// rate learnt is kept.
 	unsigned Refill (unsigned nFill)
 	{
 		if (nFill > 0)
 		{
 			return 0;
 		}
-		m_FillAvg = m_nTarget;
-		m_nRefills++;
+		if (m_bPrimed)
+		{
+			m_nRefills++;
+		}
+		m_bPrimed = true;
+		m_fFillAvg = m_nTarget;
 		return m_nTarget;
 	}
 	unsigned Refills (void) const { return m_nRefills; }
 
+	// The most output frames nIn input frames make (at the fastest rate)
+	static constexpr unsigned MaxOut (unsigned nIn)
+	{
+		return nIn + 3 + (unsigned) (nIn * MaxAdjust);
+	}
+
 	// The output frames for nIn input frames (interleaved), at most nMaxOut
-	// (nIn + 2 is always enough); nFill: the frames in the output's queue
-	// now, before these
+	// (MaxOut (nIn): fewer would lose the input's place); nFill: the frames
+	// in the output's queue now, before these
 	unsigned Process (const float *pIn, unsigned nIn, float *pOut, unsigned nMaxOut,
 			  unsigned nFill)
 	{
 		// the loop: too full, read the input faster (fewer frames out)
-		m_FillAvg += (nFill - m_FillAvg) * Smoothing;
-		double Error = m_FillAvg - m_nTarget;
-		m_Integral = Clamp (m_Integral + Ki * Error, MaxAdjust);
-		m_Adjust = Clamp (Kp * Error + m_Integral, MaxAdjust);
-		double Step = 1.0 + m_Adjust;
+		double fCalls = (double) nIn / LoopFrames;	// (this call, in loop calls)
+		m_fFillAvg += (nFill - m_fFillAvg) * Smoothing * fCalls;
+		double fError = m_fFillAvg - m_nTarget;
+		m_fIntegral = Clamp (m_fIntegral + Ki * fCalls * fError, MaxAdjust);
+		m_fAdjust = Clamp (Kp * fError + m_fIntegral, MaxAdjust);
+		double fStep = 1.0 + m_fAdjust;
 
 		// B[k]: the 3 frames kept, then the input's; between B[i] and
 		// B[i+1] needs B[i-1] and B[i+2], so i <= nIn
 		unsigned nOut = 0;
 		while (nOut < nMaxOut)
 		{
-			unsigned i = (unsigned) m_Pos;
+			unsigned i = (unsigned) m_fPos;
 			if (i > nIn)
 			{
 				break;
 			}
-			float t = (float) (m_Pos - i);
+			float t = (float) (m_fPos - i);
 			for (unsigned c = 0; c < Channels; c++)
 			{
 				float x0 = Frame (pIn, i - 1, c), x1 = Frame (pIn, i, c);
@@ -98,7 +146,7 @@ public:
 				*pOut++ = ((a * t + b) * t + d) * t + x1;
 			}
 			nOut++;
-			m_Pos += Step;
+			m_fPos += fStep;
 		}
 
 		// the last 3 frames kept for the next
@@ -114,15 +162,15 @@ public:
 		{
 			m_History[i] = Kept[i];
 		}
-		m_Pos -= nIn;
+		m_fPos -= nIn;
 
 		return nOut;
 	}
 
 	// the correction, in parts per million (> 0: the output runs slow)
-	int AdjustPPM (void) const { return (int) (m_Adjust * 1.0e6 + (m_Adjust < 0 ? -0.5 : 0.5)); }
-	double Adjust (void) const { return m_Adjust; }
-	unsigned FillAverage (void) const { return (unsigned) (m_FillAvg + 0.5); }
+	int AdjustPPM (void) const { return (int) (m_fAdjust * 1.0e6 + (m_fAdjust < 0 ? -0.5 : 0.5)); }
+	double Adjust (void) const { return m_fAdjust; }
+	unsigned FillAverage (void) const { return (unsigned) (m_fFillAvg + 0.5); }
 
 private:
 	float Frame (const float *pIn, unsigned k, unsigned c) const
@@ -135,11 +183,12 @@ private:
 private:
 	unsigned m_nTarget;
 	float m_History[3 * Channels];
-	double m_Pos;
-	double m_FillAvg;
-	double m_Integral;
-	double m_Adjust;
+	double m_fPos;
+	double m_fFillAvg;
+	double m_fIntegral;
+	double m_fAdjust;
 	unsigned m_nRefills;
+	bool m_bPrimed;			// Refill has filled the queue once
 };
 
 #endif

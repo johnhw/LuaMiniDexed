@@ -23,7 +23,7 @@ runs everything. It ends with `ALL PASSED` or a list of what failed.
 
 - The first build takes several minutes (it builds circle-stdlib); later ones
   about a minute.
-- The QEMU suite takes about 7 to 20 minutes, depending on the machine.
+- The QEMU suite takes about 30 minutes, depending on the machine.
 - The host tests take a few seconds: `tests/test.sh --host` runs only those.
 
 Options: `--host`, `--no-host`, `--no-build` (use the kernel already built),
@@ -39,6 +39,7 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 |---|---|---|
 | Host: effects | `tests/host/{reverb,delay,chorus,eq,stereo,compressor}/*-test.sh` | Dattorro against the paper's reference, the effects' measured responses, stability, cost; the master compressor against a TG's |
 | Host: HDMI's second output | `tests/host/sound/drift-test.sh` | the drift resampler (`core/driftresampler.h`) against simulated clocks, ±150 ppm: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
+| Host: ANSI pictures | `tests/host/ansi/ansi-test.sh` | `tools/ansi2lua.py`: colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, cell by cell, and each picture read back by LuaJIT |
 | Host: settings | `tests/host/config-defaults.sh` | C++'s fallback defaults (`core/config.h`) are `lua/config.lua`'s on a Pi 4 |
 | Host: inflate | `tests/test-inflate.sh` | the decoder for compressed Lua modules (run by the suite) |
 | In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... Each prints a hash of its results |

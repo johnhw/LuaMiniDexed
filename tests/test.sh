@@ -88,15 +88,17 @@ fi
 FAILED=()
 
 if [ $HOST = 1 ]; then
-	echo "*** Host tests: the effects, the operator waves, the settings defaults"
+	echo "*** Host tests: the effects, the operator waves, the ANSI picture converter, HDMI's drift resampler, the settings defaults"
 	log=$(mktemp)
-	for t in reverb delay chorus eq stereo compressor phase waves tx81z logwaves; do
-		if bash "tests/host/$t/$t-test.sh" > "$log" 2>&1; then
-			echo "host $t: passed"
+	# DIR, or DIR/NAME where the script is not DIR/DIR-test.sh
+	for t in reverb delay chorus eq stereo compressor phase controls tgqueue waves tx81z logwaves ansi sound/drift; do
+		dir=${t%/*} name=${t#*/}
+		if bash "tests/host/$dir/$name-test.sh" > "$log" 2>&1; then
+			echo "host $dir: passed"
 		else
-			echo "host $t: FAILED"
+			echo "host $dir: FAILED"
 			grep -v "^ok:" "$log" | tail -20 | sed 's/^/  /'
-			FAILED+=("host-$t")
+			FAILED+=("host-$dir")
 		fi
 	done
 	if bash tests/host/config-defaults.sh > "$log" 2>&1; then
@@ -123,7 +125,7 @@ if [ $QEMU = 1 ]; then
 	if [ -d qemu/extra ]; then
 		echo "note: qemu/extra/ exists; its files go on the test card and may change the results"
 	fi
-	echo "*** The QEMU suite (10 to 20 minutes; progress in qemu/out/run-all.log)"
+	echo "*** The QEMU suite (about 30 minutes; progress in qemu/out/run-all.log)"
 	if bash tests/run-all.sh > qemu/out/run-all.log 2>&1; then
 		echo "qemu suite: passed"
 	else

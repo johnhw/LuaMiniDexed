@@ -8,6 +8,27 @@
 --
 -- Commands are run in order; "wait" holds back the following commands
 -- without blocking the main loop.
+--
+--   console.execute(line)     runs one command line now
+--   console.add(name, fn, usage, description)   a command: fn(args, rest)
+--                             returns nothing, or nil and an error message
+--                             (console.Usage: "usage: NAME USAGE"). A
+--                             script's goes with it (or when it fails), and
+--                             the command it replaced is back
+--   console.eval(text, name, env)   runs Lua code, interpreted (the
+--                             watchdog can stop it): an expression's
+--                             values, or a statement. Shaped as pcall's
+--                             result: true and the values as text
+--                             (inspect, tab-separated; nil if none), or
+--                             false, the error and "incomplete" if the code
+--                             only ended too soon (more lines may finish
+--                             it). name: the chunk's (default "console");
+--                             env: its globals (default the real ones)
+--   console.start()           queues SD:/test/boot.cmd (main.lua's boot)
+--   console.poll()            reads the serial console, runs what is due
+--                             (main.tick)
+--   console.before_reset()    hands the commands not yet run to C++, for
+--                             the next Lua state's console
 
 local ffi = require "ffi"
 local native = require "native"
@@ -30,8 +51,9 @@ local tempo = require "tempo"
 local ui = require "ui"
 local sched = require "sched"
 local hooks = require "hooks"
--- Main is required where used, as it requires this module; demo too, as
--- the boot does not load it.
+local util = require "util"
+-- Main is required where used, as it requires this module; demo and
+-- inspect too, as the boot does not load them.
 
 local M = {}
 
@@ -51,7 +73,6 @@ local resume_at = 0             -- clock (us) before which nothing runs ("wait")
 
 local clock_us = sched.now
 
-local util = require "util"
 local log = util.logger()
 
 -- Queues lines to run; at the front (before the lines already waiting)
@@ -241,7 +262,17 @@ commands.stats = { function()
     if sounding > 0 or down > 0 then tgs[#tgs + 1] = ("%d:%d/%d"):format(tg, sounding, down) end
   end
   log("voices sounding/down by TG: %s", #tgs > 0 and table.concat(tgs, " ") or "none")
-end, "", "event counts, memory use, the CPU and the voices" }
+  local l = ffi.new("md_loop_info")
+  native.md_loop_stats(l, 0)
+  log("main loop: %d passes, the longest %d us (synth %d, Lua %d, screen %d us); screen %d us in all, %d busy updates",
+      l.passes, l.pass_worst, l.synth_worst, l.lua_worst, l.screen_worst, l.screen_total, l.screen_busy)
+  local h = ffi.new("md_hdmi_info")
+  native.md_audio_hdmi(h)
+  if h.running ~= 0 then
+    log("hdmi sound: queue %d, fill %d (average %d), %+d ppm, ran dry %d, refused %d",
+        h.queue, h.fill, h.fill_avg, h.ppm, h.dry, h.refused)
+  end
+end, "", "event counts, memory use, the CPU, the voices, the main loop's times and HDMI sound" }
 
 commands.boot = { function()
   local buf = ffi.new("char[?]", 4096)
@@ -514,11 +545,7 @@ commands.set = { function(args, rest)
       how == "live" and "applied" or "from the next boot")
 end, "[PATH [VALUE|default]]", "show or change a setting while running (no PATH: those changed)" }
 
--- Runs Lua code: an expression's values, or a statement. Interpreted (the
--- watchdog can stop it). Returns true and its values as text (inspect,
--- tab-separated; nil if none), or false and the error, and "incomplete"
--- if the code only ended too soon (more lines may finish it). env: its
--- globals (default: the real ones)
+-- Lua code run (the API block above)
 function M.eval(text, name, env)
   name = "=" .. (name or "console")
   local chunk, err = loadstring("return " .. text, name)

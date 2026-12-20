@@ -1,4 +1,5 @@
--- logging.lua: the log level (setting debug.log; the console's "log").
+-- logging.lua: the log level (setting debug.log; the console's "log"), and
+-- print.
 --
 --   logging.set_level(name)   off, error, warning, notice or debug; nil, message
 --                       if it is not one of them
@@ -8,14 +9,19 @@
 --   logging.save(path)  writes it to a file (default M.File, SD:/minidexed.log):
 --                       the log without a serial console, over FTP
 --
--- Lua's print writes a notice; fault.lua writes errors. At off nothing is
--- written, C++'s lines neither, and print does nothing (its arguments are
--- still evaluated: keep costly log lines behind a setting). A build made
--- with NOLOG=1 (src/Makefile) is always off.
+-- This module owns print (it replaces it as it loads): each line printed
+-- (the arguments as text, joined by tabs) is a notice in the log, and runs
+-- the hook print (text) (hooks.lua), at any level: the screen's Lua
+-- console shows them there. util.logger's notices are printed too.
+-- fault.lua writes errors. At off nothing is written to the log, C++'s
+-- lines neither (print's arguments are still evaluated: keep costly log
+-- lines behind a setting). A build made with NOLOG=1 (src/Makefile) is
+-- always off.
 
 local ffi = require "ffi"
 local native = require "native"
 local config = require "config"
+local hooks = require "hooks"
 
 local M = {}
 
@@ -25,8 +31,28 @@ local Levels = config.LogLevels
 local Names = {}
 for name, n in pairs(Levels) do Names[n] = name end
 
-local print_ = print
-local function nop() end
+local log_print = print        -- C++'s (luaengine.cpp): a notice into the log
+local quiet = false             -- the level is off
+local lists, run = hooks.lists, hooks.run
+
+-- The arguments as print shows them (only when the hook has handlers)
+local function line(...)
+  local n = select("#", ...)
+  if n == 1 then return tostring((...)) end
+  local parts = {}
+  for i = 1, n do parts[i] = tostring((select(i, ...))) end
+  return table.concat(parts, "\t")
+end
+
+local in_hook = false            -- (a handler's own print runs no handler)
+_G.print = function(...)
+  if not quiet then log_print(...) end
+  if lists.print and not in_hook then
+    in_hook = true
+    run("print", line(...))     -- (it catches a handler's error)
+    in_hook = false
+  end
+end
 
 function M.set_level(name)
   local n = type(name) == "string" and Levels[name:lower()]
@@ -34,14 +60,7 @@ function M.set_level(name)
     return nil, ("%s is not off, error, warning, notice or debug"):format(tostring(name))
   end
   native.md_log_level(n)
-  -- (off: print does nothing; on again: the print there was, so a script's
-  -- wrapper of it, the screen console's, stays)
-  if n == 0 then
-    if _G.print ~= nop then M.saved_print = _G.print end
-    _G.print = nop
-  elseif _G.print == nop then
-    _G.print = M.saved_print or print_
-  end
+  quiet = n == 0
   return true
 end
 

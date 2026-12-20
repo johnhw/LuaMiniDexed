@@ -4,11 +4,12 @@
 -- written five times a second. Writing what is already there draws nothing,
 -- so it is written in full each time.
 --
--- Unloaded, the screen goes back to the setting's layout (screen.panes).
--- The same layout can be the setting itself, in minidexed.lua:
+-- The panes fill the screen within its margins (screen.area()). Unloaded,
+-- the screen goes back to the setting's layout (screen.panes). The same
+-- layout can be the setting itself, in minidexed.lua:
 --
 --   screen.panes = {
---     { name = "log", x = 0, y = 0, w = 120, h = 60, border = "double", title = "Log" },
+--     { name = "log", x = 4, y = 2, w = 112, h = 56, border = "double", title = "Log" },
 --     ...
 --   }
 -- with a script that only fills the status pane (screen.pane("status")).
@@ -18,34 +19,43 @@ local sched = require "sched"
 local synth = require "synth"
 local performance = require "performance"
 local config = require "config"
-local native = require "native"
+
+local Right, Top = 73, 24       -- the right-hand panes' width, the Lua pane's height
+local x, y, w, h = screen.area()
+local rx = x + w - Right        -- (the frames share their lines)
 
 assert(screen.layout {
-  { name = "log", x = 0, y = 0, w = 120, h = 60, border = "double", title = "Log",
+  { name = "log", x = x, y = y, w = w - Right + 1, h = h, border = "double", title = "Log",
     level = "notice" },
-  { name = "lua", x = 119, y = 0, w = 73, h = 24, border = "double", title = "Lua",
+  { name = "lua", x = rx, y = y, w = Right, h = Top, border = "double", title = "Lua",
     source = "lua", align = "right" },
-  { name = "status", kind = "text", x = 119, y = 23, w = 73, h = 37, border = "single",
-    title = "Status", fg = "bright_white", bg = "blue", title_fg = "bright_yellow" },
+  { name = "status", kind = "text", x = rx, y = y + Top - 1, w = Right, h = h - Top + 1,
+    border = "single", title = "Status", fg = "bright_white", bg = "blue",
+    title_fg = "bright_yellow" },
 })
 
 local status = screen.pane("status")
-local Rows = 30                 -- TG rows at most
+
+-- The notes a TG plays at most: its own polyphony, else engine.polyphony
+local function polyphony(tg)
+  local p = synth.get(tg, "polyphony")
+  if not p or p == 0 then p = config.get("engine.polyphony") end
+  return math.max(p or 1, 1)
+end
 
 local function draw()
   local volume = synth.master_volume()
   status:field(0, "Performance", performance.name(performance.current()))
   status:field(1, "Volume     ", ("%d"):format(volume))
   status:put(0, 2, ("Master      "))
-  status:bar(12, 2, 40, volume / 127, "bright_green")
+  status:bar(12, 2, math.max(0, math.min(40, status.w - 12)), volume / 127, "bright_green")
   status:put(0, 4, "TG  Voice       Ch    Notes", "bright_cyan")
-  for tg = 1, math.min(synth.tg_count(), Rows) do
+  for tg = 1, math.min(synth.tg_count(), status.h - 5) do         -- (as many as fit)
     local channel = synth.get(tg, "channel")
     local sounding = synth.voice_count(tg)
-    local poly = math.max(native.md_tg_voices(tg), 1)
     local col = status:put(0, 4 + tg, ("%-3d %-10s  %-4s  "):format(tg, synth.voice_name(tg),
                                                                 tostring(channel or "-")))
-    col = status:bar(col, 4 + tg, 16, sounding / poly, "bright_yellow")
+    col = status:bar(col, 4 + tg, 16, sounding / polyphony(tg), "bright_yellow")
     status:put(col, 4 + tg, (" %2d"):format(sounding))
   end
 end
@@ -53,9 +63,3 @@ end
 draw()
 sched.every(200, draw)
 print("hdmistatus: the status pane is drawn five times a second")
-
-return {
-  unload = function()
-    if not screen.layout(config.get("screen.panes")) then screen.layout() end
-  end,
-}

@@ -84,7 +84,7 @@
 --   menu.shown (line1, line2, line3)
 --       the menus wrote the display (menu.lua): another view of them (the
 --       HDMI screen's, menuview.lua) redraws from menu.current(),
---       menu.editing() and menu.value_at(i)
+--       menu.value() and menu.value_at(i)
 --   performance.load (perf, data)
 --       a performance file was read, before it is applied; perf may be
 --       changed. data: the file's table (perffile.lua), with what scripts
@@ -107,6 +107,11 @@
 --       the HDMI screen's background was cleared and its frames drawn
 --       (screen.lua): draw what a script keeps there (headers, pictures).
 --       Run after each layout, and again whenever its handlers change
+--   print (text)
+--       a line printed (logging.lua: print's arguments joined by tabs, as
+--       print writes them), also when the log level is off: the screen's
+--       Lua console shows them. Return quickly; what a handler prints
+--       runs no handler
 --
 -- hooks.on warns of a point that is none of these and was not declared
 -- (hooks.point) or run before: a misspelt name would otherwise do nothing.
@@ -156,7 +161,7 @@ for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_afte
         "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
         "ui.event", "keys", "display.draw", "menu.build", "menu.shown", "performance.load",
         "performance.applied", "performance.save", "tempo.start", "tempo.stop",
-        "tempo.continue", "tick", "file.changed", "screen.layout" } do
+        "tempo.continue", "tick", "file.changed", "screen.layout", "print" } do
   M.Points[p] = true
 end
 

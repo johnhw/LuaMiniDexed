@@ -80,7 +80,9 @@ Steps 1 to 3 below are done (2026-12-20); 4 is under way.
    (§2, reusing `panels.bar_runs`), the keys (§3), `menu.set_value`, the
    `menu.shown` hook, and undo (§4). **Done in four commits (2026-12-20):**
    - ddddc7f: the engine: `menu.value_at`, `editing`, `set_value`, `nudge`,
-     `set_default`, the hook `menu.shown`; test menuvalue.
+     `set_default`, the hook `menu.shown`; test menuvalue. (Since the review of
+     2026-12-20: `menu.value([r])` for `editing`, `menukeys.nudge` and
+     `menukeys.set_default`; `screen.bar_runs` for `panels.bar_runs`.)
    - bc5f42f: `menuview.lua` and `panels.menu` (the outline; inline too); `menu.list`;
      test menuview. A view reads only the items in view and redraws an item only when
      it changes: about 30 ms a redraw in QEMU (about 1.4 ms on the Pi, by the 22x of
@@ -144,11 +146,14 @@ Steps 1 to 3 below are done (2026-12-20); 4 is under way.
      (pedal, transpose, two TGs).
    - The Lua console (§12.1, as planned there): `lineedit.lua`, `screenconsole.lua`,
      `panels.console()`, `console.eval` (shared with the serial `lua` command),
-     `pckeyboard.focus` and F12. `logging.set_level` now keeps a wrapper of print.
+     `pckeyboard.focus` and F12. `logging.set_level` now keeps a wrapper of print
+     (since: `logging.lua` owns `print`, with the hook `print (text)`; F12 is the
+     action "console").
      The layout's Lua output panel is the console. Test `screencon`.
    - Themes (the user: the grey looked muted), kept apart from the layout (the
      user): `lua/themes.lua`, applied by `panels.theme(name)` before a layout's
-     widgets are made, `panels.colour(role)`. `plain` (as before), `midnight` (navy),
+     widgets are made, `panels.colour(role)` (since: `panels.set_theme(name)`, applied
+     at show time to widgets made before, `panels.theme()` its name, `panels.role`). `plain` (as before), `midnight` (navy),
      `neon` (purple, pink, cyan), `ember` (charcoal, amber, teal: the user's choice,
      the default); each an accent a panel, the menu's and the keys' colours. Seven
      colours of their own (`screen.define`, the top greys' places); unloaded, the
@@ -161,13 +166,15 @@ Steps 1 to 3 below are done (2026-12-20); 4 is under way.
      centred, 8 rows down, faded in from white (ease-in, t^2 over 1 s) and held
      0.5 s, at power on before the sound starts (the user's call): the kernel calls
      `screen.boot_splash()`, C++ `md_screen_fade` animates the palette. Scripts keep
-     `screen.splash` (held with `md_screen_freeze`, no fade). Test `splash`. `tools/ans2png.py` draws `.ans` files in the screen's font
-     and gives their sizes in cells.
+     `screen.splash` (held with `md_screen_freeze`, no fade). Test `splash`.
+     `tools/ans2png.py` draws `.ans` files in the screen's font and gives their sizes
+     in cells. (Since: 129 x 10, `tools/ansi2lua.py` trimming a picture to the columns
+     it writes.)
    - The Title panel shows the name as a picture: Dreadlock (`examples/pictures/
-     title.lua`, 50 x 3, the user's choice), tinted by the theme (`title`,
+     title.lua`, 50 x 3, since 49, the user's choice), tinted by the theme (`title`,
      `title_shade`), with `panels.picture(art, { align, colours })`.
    - Panels switched off and on by name (the user): `panels.disable/enable/enabled/
-     disabled`. Off: frame and "(off)" title, blank inside, no panes, no widgets, prints
+     disabled` (since: `panels.enabled(name)`, `panels.set_enabled(name, on)`). Off: frame and "(off)" title, blank inside, no panes, no widgets, prints
      dropped; laid out again at once; holds for later layouts. The layout's MIDI and
      OSC hooks check `P.enabled`. Test `panelsoff` (F7F88664).
    - Stats: "Missed", the sound device's underruns since the first chunk

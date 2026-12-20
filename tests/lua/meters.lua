@@ -1,5 +1,5 @@
 -- Test of the sources for status lights and meters: the output's peaks
--- (md_out_peak) and the MIDI counts (midi.counts, midi.device_count). Run
+-- (md_audio_peak) and the MIDI counts (midi.counts, midi.device_count). Run
 -- with the console command "test meters".
 --
 -- A note on TG 1 shows in both output channels' peaks, which a read with
@@ -31,10 +31,10 @@ end
 -- The output's loudest over ms, both channels, reading with reset
 local function out_peak(ms)
   local most, t = 0, N.md_clock_us()
-  N.md_out_peak(1, 1)
-  N.md_out_peak(2, 1)
+  N.md_audio_peak(1, 1)
+  N.md_audio_peak(2, 1)
   while N.md_clock_us() - t < ms * 1000 do end
-  return math.max(N.md_out_peak(1, 1), N.md_out_peak(2, 1))
+  return math.max(N.md_audio_peak(1, 1), N.md_audio_peak(2, 1))
 end
 
 function M.run(log)
@@ -49,9 +49,9 @@ function M.run(log)
   end
 
   -- the output's peaks
-  check(N.md_out_peak(0, 0) == -1, "channel 0: none")
-  check(N.md_out_peak(3, 0) == -1, "channel 3: none (stereo)")
-  check(N.md_out_peak(2, 0) >= 0, "channel 2: read")
+  check(N.md_audio_peak(0, 0) == -1, "channel 0: none")
+  check(N.md_audio_peak(3, 0) == -1, "channel 3: none (stereo)")
+  check(N.md_audio_peak(2, 0) >= 0, "channel 2: read")
 
   N.md_tg_control(1, midi.Control.panic, 0)
   local quiet, limit = false, N.md_clock_us() + 3000000
@@ -65,11 +65,11 @@ function M.run(log)
   synth.set(1, "pan", 64)                -- (the tests' TG 1 is hard left)
   N.md_tg_keydown(1, 60, 100)
   wait_ms(100)
-  local l, r = N.md_out_peak(1, 0), N.md_out_peak(2, 0)
+  local l, r = N.md_audio_peak(1, 0), N.md_audio_peak(2, 0)
   check(l > 1e-5 and r > 1e-5, "a note: both channels")
-  check(N.md_out_peak(1, 0) >= l, "a read without reset: kept")
-  N.md_out_peak(1, 1)
-  local after = N.md_out_peak(1, 0)
+  check(N.md_audio_peak(1, 0) >= l, "a read without reset: kept")
+  N.md_audio_peak(1, 1)
+  local after = N.md_audio_peak(1, 0)
   check(after <= l, "a read with reset: from then on")
   N.md_tg_keyup(1, 60)
   N.md_tg_control(1, midi.Control.panic, 0)

@@ -1,8 +1,12 @@
 // The HDMI output's drift resampler (src/core/driftresampler.h) against
-// simulated clocks: the DAC's chunks (128 frames, written up to 1.5 ms late)
-// feed a queue a DMA empties 192 frames at a time at another rate. For each
-// rate: the queue never runs dry or overflows once settled, the correction
-// settles on the rate's difference, and a 1 kHz sine comes out clean.
+// simulated clocks: the DAC's chunks (128 frames, and the other sizes,
+// written up to 1.5 ms late) feed a queue a DMA empties 192 frames at a time
+// at another rate, sized as the Pi's (CDriftResampler::TargetFrames,
+// QueueFrames). For each rate: the queue never runs dry or overflows once
+// settled, the correction settles on the rate's difference, and a 1 kHz sine
+// comes out clean. Written up to a whole chunk's time late (a full load),
+// only the first is checked: the loop then follows the noisy fill, and its
+// correction wobbles (+-150 ppm at 1024 frames: a quarter of a cent).
 // Build and run: tests/host/sound/drift-test.sh
 #include "../../../src/core/driftresampler.h"
 #include <cmath>
@@ -12,23 +16,27 @@
 #include <algorithm>
 
 static const double Rate = 48000.0, Freq = 1000.0;
-static const unsigned Chunk = 128, DMAChunk = 192, Queue = 1024, Target = 384;
+static const unsigned DMAChunk = CDriftResampler::DMAFrames;
 
-static int run (double ppm, bool stall, unsigned jitterUs, bool smooth)
+static int run (unsigned Chunk, double ppm, bool stall, unsigned jitterUs, bool smooth,
+		bool quality = true)
 {
+	const unsigned Target = CDriftResampler::TargetFrames (Chunk);
+	const unsigned Queue = CDriftResampler::QueueFrames (Chunk);
 	CDriftResampler R;
 	R.Reset (Target);
-	unsigned fill = Target;			// (primed with silence)
+	unsigned fill = 0;			// (primed by the first Refill)
 	double tWrite = 0, tDMA = 0, phase = 0;
 	double dmaPeriod = DMAChunk / (Rate * (1 + ppm * 1e-6));
 	unsigned dry = 0, over = 0, minFill = Queue, maxFill = 0;
 	srand (1);
-	float in[Chunk * 2], out[(Chunk + 2) * 2];
+	std::vector<float> in (Chunk * 2), out (CDriftResampler::MaxOut (Chunk) * 2);
 	std::vector<float> rec; std::vector<double> steps; double adjSum = 0, wobble = 0; unsigned adjN = 0;
 	const double Seconds = 300, Settle = 60;
 	for (unsigned k = 0; tWrite < Seconds; k++)
 	{
 		double tw = k * Chunk / Rate + (rand () % (jitterUs + 1)) * 1e-6;	// the main loop's lateness
+		tw = std::max (tw, tWrite);				// (in order)
 		if (stall && tw > 150 && tw < 150.05) continue;		// (a 50 ms stall: no writes)
 		// the DMA's chunks up to this write
 		while (tDMA <= tw)
@@ -49,7 +57,7 @@ static int run (double ppm, bool stall, unsigned jitterUs, bool smooth)
 		// what is left of the DMA's buffer playing, since its last refill
 		double played = (tw - (tDMA - dmaPeriod)) * Rate * (1 + ppm * 1e-6);
 		unsigned seen = smooth ? fill + DMAChunk - (unsigned) std::min ((double) DMAChunk, std::max (0.0, played)) : fill;
-		unsigned n = R.Process (in, Chunk, out, Chunk + 2, seen);
+		unsigned n = R.Process (in.data (), Chunk, out.data (), CDriftResampler::MaxOut (Chunk), seen);
 		if (fill + n > Queue) { if (tWrite > Settle) over++; n = Queue - fill; }
 		fill += n;
 		if (tWrite > Seconds - 30) { adjSum += R.Adjust (); adjN++; }
@@ -76,10 +84,10 @@ static int run (double ppm, bool stall, unsigned jitterUs, bool smooth)
 	double snr = 10 * log10 (sig / err);
 	int adj = (int) lround (adjSum / adjN * 1e6);
 	for (double st : steps) wobble = std::max (wobble, std::fabs ((st - 1) - adjSum / adjN) * 1e6);
-	bool ok = R.Refills () == (stall ? 1u : 0u) && dry == 0 && over == 0 && std::abs (adj + (int) ppm) <= 3
-		  && snr > 70 && (!smooth || wobble <= 20);
-	printf ("%s: %s, writes %4u us late at most: HDMI %+6.1f ppm%s: correction %+5d ppm (+-%.0f), fill %u-%u (target %u), dry %u, overflows %u, sine %.1f dB\n",
-		ok ? "ok  " : "FAIL", smooth ? "smooth fill" : "queue only ", jitterUs, ppm, stall ? " (a 50 ms stall)" : "", adj, wobble, minFill, maxFill, Target, dry, over, snr);
+	bool ok = R.Refills () == (stall ? 1u : 0u) && dry == 0 && over == 0
+		  && (!quality || (std::abs (adj + (int) ppm) <= 3 && snr > 70 && (!smooth || wobble <= 20)));
+	printf ("%s: %4u frames, %s, writes %5u us late at most: HDMI %+6.1f ppm%s: correction %+5d ppm (+-%.0f), fill %u-%u (target %u, queue %u), dry %u, overflows %u, sine %.1f dB\n",
+		ok ? "ok  " : "FAIL", Chunk, smooth ? "smooth fill" : "queue only ", jitterUs, ppm, stall ? " (a 50 ms stall)" : "", adj, wobble, minFill, maxFill, Target, Queue, dry, over, snr);
 	return ok ? 0 : 1;
 }
 
@@ -89,16 +97,28 @@ int main (void)
 	// (queue only: what the loop saw first; on the Pi, PWM 64 ppm away
 	// wobbled +-50 ppm, a beat between the writes and the DMA's refills.
 	// Shown, not checked)
-	run (64.0, false, 100, false);
+	run (128, 64.0, false, 100, false);
 	for (unsigned jitter : { 100u, 1500u })
 	{
 		for (double ppm : { 0.0, 1.0, -1.0, 20.0, -20.0, 64.0, -64.0, 150.0, -150.0 })
 		{
-			failed += run (ppm, false, jitter, true);
+			failed += run (128, ppm, false, jitter, true);
 		}
 	}
-	failed += run (64.0, true, 1500, true);
-	failed += run (-150.0, true, 100, true);
+	failed += run (128, 64.0, true, 1500, true);
+	failed += run (128, -150.0, true, 100, true);
+	// the other chunk sizes (sound.chunk_size / 2, up to its most)
+	for (unsigned chunk : { 64u, 256u, 512u, 1024u, 2048u })
+	{
+		unsigned chunkUs = (unsigned) (chunk * 1e6 / Rate);
+		for (double ppm : { 0.0, 64.0, -150.0 })
+		{
+			failed += run (chunk, ppm, false, 1500, true);
+			failed += run (chunk, ppm, false, chunkUs, true, false);
+		}
+		failed += run (chunk, 64.0, true, 1500, true);
+		failed += run (chunk, -150.0, true, chunkUs, true, false);
+	}
 	printf ("%d failed\n", failed);
 	return failed != 0;
 }

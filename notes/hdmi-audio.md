@@ -11,12 +11,18 @@ headphone jack), with HDMI resampled and the DAC untouched. Setting: `sound.also
 - After the device's write, `CMiniDexed::WriteHDMI` (core 1) passes the same stereo chunk
   through `CDriftResampler` (`src/core/driftresampler.h`) into a `CHDMISoundBaseDevice` of
   its own, with these settings:
-  - chunks of 384 samples (one IEC958 block, 4 ms);
-  - a queue of 1024 frames, primed with 384 frames of silence;
+  - chunks of 384 samples (192 frames: one IEC958 block, 4 ms);
+  - a target fill and a queue sized from the length of the writes
+    (`CDriftResampler::TargetFrames` and `QueueFrames`): the target is a DMA chunk plus
+    a write (at least a DMA chunk's worth), the queue twice the target plus a write. At
+    the default 128-frame writes: a target of 384 frames, a queue of 1024;
+  - the queue primed at the first write, with silence up to the target (`Refill`; not
+    counted as running dry);
   - the channels swapped, since the driver swaps them back.
 - The resampler is a 4-point Catmull-Rom cubic, whose step is 1 + a correction. The
   correction comes from a PI loop on the frames still to play, averaged over about a
-  second.
+  second. The loop's smoothing and integral gain are scaled by each write's length, so
+  it behaves the same in time whatever the chunk size.
 - **The smooth fill.** The loop does not use the queue alone. The queue drops by 192
   frames at each DMA refill, and is read just before each 128-frame write. When the two
   clocks differ, the moment of the read drifts against the refills. That beat is too
@@ -27,12 +33,13 @@ headphone jack), with HDMI resampled and the DAC untouched. Setting: `sound.also
   playing: queue + 192 − (time since the refill × the rate). This moves smoothly, and
   needs no change to Circle.
 - The loop is critically damped at 0.05 rad/s, so it settles in about a minute. The
-  derivation is in the header. Its target is 384 frames, so HDMI is about 8 ms behind
-  the device.
+  derivation is in the header. At 128-frame writes its target is 384 frames, so HDMI is
+  about 8 ms behind the device.
 - If the queue runs dry (the main loop stalled), it is refilled to the target with
-  silence, and the learnt rate is kept.
-- `md_sound_hdmi` reports these numbers: whether HDMI runs, the queue size, the fill,
-  the average fill, the correction (ppm), the refills, and the refused writes.
+  silence, the time counted, and the learnt rate kept.
+- `md_audio_hdmi` (an `md_hdmi_info`) reports these numbers: whether HDMI runs, the
+  queue size, the fill, the average fill, the correction (ppm), the times it ran dry,
+  and the refused writes. The console's `stats` shows them as its "hdmi sound" line.
 
 ## Checked
 
@@ -63,7 +70,7 @@ headphone jack), with HDMI resampled and the DAC untouched. Setting: `sound.also
     queue alone, it averaged about 69 ppm but wobbled 17–123 ppm.
   - **The defaults.** The card's own settings (i2s, screen on) give the DAC plus HDMI.
     With the card's normal `config.txt` (no forced hotplug, no monitor), HDMI sound does
-    not start, and the DAC runs alone (`md_sound_hdmi` reports 0).
+    not start, and the DAC runs alone (`md_audio_hdmi` reports 0).
   - **Cost.** `tests/hw/load.sh` (16 TGs, 32 notes) ran both ways:
 
     | Run | Mix part of a chunk | Worst chunk |

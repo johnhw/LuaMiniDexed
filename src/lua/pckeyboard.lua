@@ -13,21 +13,20 @@
 -- device)), and uses it up by returning true; M.Enabled = false turns
 -- this module off.
 --
--- Other keys work the menus (M.Actions, M.ShiftActions: [code] = action):
--- the arrows turn (up, down), select (right) and go back (left); Enter,
--- Esc, Backspace, Home, Page Up/Down (program), Tab (TG) and keypad +/-
--- (volume) do what they say. While the menus are on the HDMI screen
--- (panels.menu), menukeys.lua has each key first: the arrows move as the
--- screen shows the menus, and a value can be typed. A key it uses that
--- repeats (the arrows, Backspace, Delete, Page Up/Down) is sent again while
+-- Other keys work the menus (M.Actions, M.ShiftActions: [code] = action,
+-- keycodes.lua's codes): the arrows turn (up, down), select (right) and go
+-- back (left); Enter, Esc, Backspace, Home, Page Up/Down (program), Tab
+-- (TG) and keypad +/- (volume) do what they say; F12 runs "console" (the
+-- screen's Lua console registers it while one is shown). While the menus
+-- are on the HDMI screen (panels.menu), menukeys.lua has each key first:
+-- the arrows move as the screen shows the menus, and a value can be typed.
+-- A key it uses that repeats there (menukeys.repeats) is sent again while
 -- it is held: after M.RepeatDelay ms, then every M.RepeatEvery ms (a
 -- keyboard sends a key once, when pressed).
 --
 -- While M.focus is set (a handler: key(code, mods), repeats(code); the
 -- screen's Lua console) it has every key pressed, before the menus, the
 -- actions and the notes; notes already sounding still end on release.
--- M.ConsoleKey (F12) calls M.on_console_key() if it is set (the console
--- takes the focus, or gives it back), before anything else.
 --
 -- With Ctrl held a key plays no note: it is a command (M.CtrlActions,
 -- with Shift too M.CtrlShiftActions: [code] = action), or nothing: Ctrl+Z
@@ -37,8 +36,11 @@
 local ffi = require "ffi"
 local bit = require "bit"
 local actions = require "actions"
+local keycodes = require "keycodes"
 local sched = require "sched"
--- Actions is required where used: it requires this module.
+-- Menukeys is required where first used: it requires menu, which requires
+-- midi, which requires this module.
+local menukeys
 
 local M = {}
 
@@ -48,12 +50,9 @@ M.Enabled = true
 M.Velocity = 100
 M.Channel = 1                   -- 1-16, as every other channel
 
--- USB HID key codes: A..Z are 0x04..0x1D, 1..9 are 0x1E..0x26, "," is 0x36
-local function letter(c) return 0x04 + c:byte() - ("A"):byte() end
-local function digit(c) return 0x1E + c:byte() - ("1"):byte() end
-
+local letter, digit = keycodes.letter, keycodes.digit
 M.Keys = {
-  [0x36] = 72,                  -- ,
+  [keycodes.Comma] = 72,
   [letter "M"] = 71, [letter "J"] = 70, [letter "N"] = 69,
   [letter "H"] = 68, [letter "B"] = 67, [letter "G"] = 66,
   [letter "V"] = 65, [letter "C"] = 64, [letter "D"] = 63,
@@ -66,19 +65,19 @@ M.Keys = {
 
 -- Keys that run actions (actions.lua) instead of playing: the menus from
 -- the keyboard, for a Pi without buttons or an encoder. [code] = action
+local K = keycodes
 M.Actions = {
-  [0x52] = "up", [0x51] = "down",               -- arrow up, down: turn
-  [0x4F] = "select", [0x28] = "select", -- arrow right, Enter
-  [0x50] = "back", [0x29] = "back", [0x2A] = "back",    -- left, Esc, Backspace
-  [0x4A] = "home",                      -- Home
-  [0x4B] = "program_up", [0x4E] = "program_down",       -- Page Up, Page Down
-  [0x2B] = "tg_up",                     -- Tab
-  [0x57] = "volume_up", [0x56] = "volume_down", -- keypad + and -
+  [K.Up] = "up", [K.Down] = "down",             -- turn
+  [K.Right] = "select", [K.Enter] = "select",
+  [K.Left] = "back", [K.Escape] = "back", [K.Backspace] = "back",
+  [K.Home] = "home",
+  [K.PageUp] = "program_up", [K.PageDown] = "program_down",
+  [K.Tab] = "tg_up",
+  [keycodes.KeypadPlus] = "volume_up", [keycodes.KeypadMinus] = "volume_down",
+  [K.F12] = "console",
 }
 -- With Shift, up and down are as turned with the switch held (shortcuts)
-M.ShiftActions = { [0x52] = "press_up", [0x51] = "press_down", [0x2B] = "tg_down" }
-local Shift = 0x22              -- the modifier bits of both shift keys
-local Ctrl = 0x11
+M.ShiftActions = { [K.Up] = "press_up", [K.Down] = "press_down", [K.Tab] = "tg_down" }
 M.CtrlActions = { [letter "Z"] = "undo", [letter "Y"] = "redo" }
 M.CtrlShiftActions = { [letter "Z"] = "redo" }
 
@@ -87,99 +86,109 @@ M.RepeatEvery = 50              -- ms between repeats
 M.RepeatMax = 30000             -- ms: no repeats after (a release lost)
 
 M.focus = nil                   -- a handler with every key (above)
-M.ConsoleKey = 0x45             -- F12
-M.on_console_key = nil
 
+local band = bit.band
+
+-- A keyboard: fn(report, n). Its reports and notes make no garbage (the
+-- menus' keys do what the menus do; a key held makes the tasks that
+-- repeat it).
 function M.new(emit)
-  local last = { 0, 0, 0, 0, 0, 0 }
+  local last, keys = { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }
   local msg = ffi.new("uint8_t[3]")
 
-  local function find(keys, code)
+  local function find(list, code)
     for i = 1, 6 do
-      if keys[i] == code then return true end
+      if list[i] == code then return true end
     end
     return false
   end
 
-  -- [code] = { channel, note } of a key's note on: its note off goes
+  -- [code] = the channel and note of a key's note on: its note off goes
   -- there, even if M.Keys or M.Channel changed while it was held
-  local playing = {}
-  local function note(status, code, velocity)
-    local p = playing[code]
-    if status == 0x80 then
-      playing[code] = nil
-      if not p then return end
-    else
-      local n = M.Keys[code]
-      if not n then return end
-      p = { M.Channel, n }
-      playing[code] = p
-    end
-    msg[0], msg[1], msg[2] = status + p[1] - 1, p[2], velocity
+  local channels, notes = {}, {}
+  local function send(status, channel, note, velocity)
+    msg[0], msg[1], msg[2] = status + channel - 1, note, velocity
     emit(msg, 3)
   end
+  local function note_on(code)
+    local n = M.Keys[code]
+    if not n then return end
+    channels[code], notes[code] = M.Channel, n
+    send(0x90, M.Channel, n, M.Velocity)
+  end
+  local function note_off(code)
+    local ch = channels[code]
+    if not ch then return end
+    channels[code] = nil
+    send(0x80, ch, notes[code], 0)
+  end
 
-  -- The menu key held (and repeating): { code, task }
-  local held
+  -- The key held and repeating (0: none), its modifiers, the handler it
+  -- goes to, when it was pressed, and the task that repeats it
+  local held, held_mods, held_by, held_since, task = 0, 0, nil, 0, nil
   local function stop()
-    if held then
-      sched.cancel(held.task)
-      held = nil
+    held = 0
+    if task then
+      sched.cancel(task)
+      task = nil
     end
   end
-  local function hold(code, mods, target)
-    local menukeys = target or require "menukeys"
-    if M.RepeatDelay <= 0 or not menukeys.repeats(code) then return end
-    local t0 = sched.now()
-    held = { code = code }
-    held.task = sched.every(M.RepeatEvery, function()
-      local ms = (sched.now() - t0) / 1000
-      if ms > M.RepeatMax then held = nil return false end
-      if ms >= M.RepeatDelay and not menukeys.key(code, mods) then held = nil return false end
-    end)
+  local function again()
+    if held == 0 or (sched.now() - held_since) / 1000 > M.RepeatMax
+       or not (held_by.repeats(held) and held_by.key(held, held_mods)) then
+      stop()
+      return false
+    end
+  end
+  local function start()          -- (M.RepeatDelay after the press)
+    sched.cancel(task)
+    task = nil
+    if again() ~= false then task = sched.every(M.RepeatEvery, again) end
+  end
+  -- The key goes to handler h (menukeys, or the focus); true if used
+  local function use(h, code, mods)
+    local repeats = h.repeats(code)     -- (asked first: the key may change what is shown)
+    if not h.key(code, mods) then return false end
+    if repeats and M.RepeatDelay > 0 then
+      held, held_mods, held_by, held_since = code, mods, h, sched.now()
+      task = sched.after(M.RepeatDelay, start)
+    end
+    return true
+  end
+
+  local function press(code, mods)
+    stop()                      -- (a key pressed: the one held stops repeating)
+    if M.focus then
+      use(M.focus, code, mods)
+      return
+    end
+    menukeys = menukeys or require "menukeys"
+    if use(menukeys, code, mods) then return end
+    local action
+    if band(mods, K.Ctrl) ~= 0 then
+      action = band(mods, K.Shift) ~= 0 and M.CtrlShiftActions[code] or M.CtrlActions[code]
+    else
+      action = band(mods, K.Shift) ~= 0 and M.ShiftActions[code] or M.Actions[code]
+      if not action then note_on(code) end
+    end
+    if action then actions.run(action) end
   end
 
   return function(report, n)
     if n < 7 then return end
-    local keys = {}
     for i = 1, 6 do keys[i] = report[i] end
     for i = 1, 6 do             -- released keys
       local code = last[i]
       if code ~= 0 and not find(keys, code) then
-        if held and held.code == code then stop() end
-        note(0x80, code, 0)
+        if held == code then stop() end
+        note_off(code)
       end
     end
     for i = 1, 6 do             -- pressed keys
       local code = keys[i]
-      if code ~= 0 and not find(last, code) then
-        local mods = report[0]
-        stop()                  -- (a key pressed: the one held stops repeating)
-        local focus = M.focus
-        if code == M.ConsoleKey and M.on_console_key and M.on_console_key() then
-          -- (the console took the focus, or gave it back)
-        elseif focus then
-          if focus.key(code, mods) then hold(code, mods, focus) end
-        elseif require("menukeys").key(code, mods) then
-          hold(code, mods)
-        else
-          if bit.band(mods, Ctrl) ~= 0 then
-            local action = bit.band(mods, Shift) ~= 0 and M.CtrlShiftActions[code]
-                           or M.CtrlActions[code]
-            if action then actions.run(action) end
-          else
-            local action = bit.band(mods, Shift) ~= 0
-                     and M.ShiftActions[code] or M.Actions[code]
-            if action then
-              actions.run(action)
-            else
-              note(0x90, code, M.Velocity)
-            end
-          end
-        end
-      end
+      if code ~= 0 and not find(last, code) then press(code, report[0]) end
     end
-    last = keys
+    last, keys = keys, last
   end
 end
 

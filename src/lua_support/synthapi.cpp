@@ -916,10 +916,10 @@ unsigned md_lcd_queued (void)
 	return s_pUI != 0 ? s_pUI->GetLCDQueued () : 0;
 }
 
-void md_sound_hdmi (int *pInfo)
+void md_audio_hdmi (md_hdmi_info *pInfo)
 {
 	if (pInfo == 0) return;
-	for (unsigned i = 0; i < 7; i++) pInfo[i] = 0;
+	memset (pInfo, 0, sizeof *pInfo);
 	if (s_pSynth != 0) s_pSynth->GetHDMIInfo (pInfo);
 }
 
@@ -928,9 +928,9 @@ unsigned md_audio_chunk_max (int nMode)
 	return s_pSynth != 0 ? s_pSynth->GetChunkMax (nMode > 0 ? (unsigned) nMode : 0) : 0;
 }
 
-unsigned md_audio_underruns (int nMode)
+unsigned md_audio_underruns (void)
 {
-	return s_pSynth != 0 ? s_pSynth->GetUnderruns (nMode == 1 ? 1 : 0) : 0;
+	return s_pSynth != 0 ? s_pSynth->GetUnderruns () : 0;
 }
 
 void md_audio_chunk_parts (unsigned *pMicros)
@@ -994,7 +994,7 @@ float md_tg_peak (unsigned nTG)
 	return s_pSynth != 0 ? s_pEngine->GetTGPeak (nTG) : 0.0f;
 }
 
-float md_out_peak (unsigned nChannel, int bReset)
+float md_audio_peak (unsigned nChannel, int bReset)
 {
 	nChannel--;		// Lua counts channels from 1
 	return s_pSynth != 0 ? s_pSynth->GetOutputPeak (nChannel, bReset != 0) : -1.0f;
@@ -1303,41 +1303,38 @@ void CLuaAPI::SetUSBStarted (void)	{ s_bUSBStarted = true; }
 
 // The HDMI console (screenconsole.h, notes/hdmi.md)
 
-static md_screen_info *s_pScreenStats = 0;
+// The main loop's times (the kernel's)
+
+static md_loop_info *s_pLoopStats = 0;
+
+void CLuaAPI::SetLoopStats (md_loop_info *pStats)		{ s_pLoopStats = pStats; }
+
+void md_loop_stats (md_loop_info *pStats, int bReset)
+{
+	if (pStats != 0)
+	{
+		memset (pStats, 0, sizeof *pStats);
+		if (s_pLoopStats != 0) *pStats = *s_pLoopStats;
+	}
+	if (bReset && s_pLoopStats != 0)
+	{
+		memset (s_pLoopStats, 0, sizeof *s_pLoopStats);
+	}
+}
+
+// The HDMI console (screenconsole.h, notes/hdmi.md)
+
 static CScreenConsole *s_pScreenConsole = 0;
 
-void CLuaAPI::SetScreenStats (md_screen_info *pStats)		{ s_pScreenStats = pStats; }
 void CLuaAPI::SetScreenConsole (CScreenConsole *pConsole)	{ s_pScreenConsole = pConsole; }
 
 void md_screen_stats (md_screen_info *pStats, int bReset)
 {
 	md_screen_info Info;
 	memset (&Info, 0, sizeof Info);
-	if (s_pScreenStats != 0)			// the main loop's (the kernel's)
+	if (s_pScreenConsole != 0)
 	{
-		Info.passes = s_pScreenStats->passes;
-		Info.pass_worst = s_pScreenStats->pass_worst;
-		Info.synth_worst = s_pScreenStats->synth_worst;
-		Info.lua_worst = s_pScreenStats->lua_worst;
-		Info.screen_worst = s_pScreenStats->screen_worst;
-		Info.screen_total = s_pScreenStats->screen_total;
-		Info.screen_busy = s_pScreenStats->screen_busy;
-		if (bReset)
-		{
-			memset (s_pScreenStats, 0, sizeof *s_pScreenStats);
-		}
-	}
-	if (s_pScreenConsole != 0)			// the console's own
-	{
-		md_screen_info Loop = Info;
-		s_pScreenConsole->GetStats (&Info, bReset);
-		Info.passes = Loop.passes;
-		Info.pass_worst = Loop.pass_worst;
-		Info.synth_worst = Loop.synth_worst;
-		Info.lua_worst = Loop.lua_worst;
-		Info.screen_worst = Loop.screen_worst;
-		Info.screen_total = Loop.screen_total;
-		Info.screen_busy = Loop.screen_busy;
+		s_pScreenConsole->GetStats (&Info, bReset != 0);
 	}
 	if (pStats != 0) *pStats = Info;
 }
@@ -1345,11 +1342,6 @@ void md_screen_stats (md_screen_info *pStats, int bReset)
 void md_screen_rate (unsigned nFPS, unsigned nBudgetMicros)
 {
 	if (s_pScreenConsole != 0) s_pScreenConsole->SetRate (nFPS, nBudgetMicros);
-}
-
-uint32_t md_screen_hash (void)
-{
-	return s_pScreenConsole != 0 ? s_pScreenConsole->Hash () : 0;
 }
 
 // (none of these does anything if the console does not run)
@@ -1363,6 +1355,11 @@ void md_screen_palette (unsigned nIndex, uint32_t nRGB)
 	if (s_pScreenConsole != 0) s_pScreenConsole->SetPalette (nIndex, nRGB);
 }
 
+void md_screen_log_colours (const uint16_t *pAttrs, unsigned nCount)
+{
+	if (s_pScreenConsole != 0 && pAttrs != 0) s_pScreenConsole->SetLogColours (pAttrs, nCount);
+}
+
 void md_screen_reset (void)
 {
 	if (s_pScreenConsole != 0) s_pScreenConsole->Reset ();
@@ -1373,9 +1370,10 @@ void md_screen_freeze (unsigned nMillis)
 	if (s_pScreenConsole != 0) s_pScreenConsole->Freeze (nMillis);
 }
 
-void md_screen_fade (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli)
+int md_screen_fade (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli)
 {
-	if (s_pScreenConsole != 0) s_pScreenConsole->FadeIn (nFadeMillis, nHoldMillis, nEaseMilli);
+	return    s_pScreenConsole != 0
+	       && s_pScreenConsole->FadeIn (nFadeMillis, nHoldMillis, nEaseMilli) ? 1 : 0;
 }
 
 void md_pane_put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars,
@@ -1410,9 +1408,19 @@ int md_pane_scroll (unsigned nPane, int nRows)
 	return s_pScreenConsole != 0 ? s_pScreenConsole->ScrollBack (nPane, nRows) : 0;
 }
 
+uint32_t md_screen_hash (void)
+{
+	return s_pScreenConsole != 0 ? s_pScreenConsole->Hash () : 0;
+}
+
+void md_test_screen_boot (int bOn)
+{
+	if (s_pScreenConsole != 0) s_pScreenConsole->SetBooting (bOn != 0);
+}
+
 void md_test_screen_hold (int bHold)
 {
-	if (s_pScreenConsole != 0) s_pScreenConsole->Hold (bHold ? TRUE : FALSE);
+	if (s_pScreenConsole != 0) s_pScreenConsole->Hold (bHold != 0);
 }
 
 void md_test_screen_line (unsigned nSeverity, const char *pTime, const char *pSource, const char *pText)
@@ -1438,13 +1446,13 @@ unsigned md_test_screen_run (unsigned nMillis, unsigned nStallMillis)
 		// a stall: no Update
 	}
 	md_screen_info Before, After;
-	s_pScreenConsole->GetStats (&Before, FALSE);
+	s_pScreenConsole->GetStats (&Before, false);
 	nStart = CTimer::GetClockTicks ();
 	while (CTimer::GetClockTicks () - nStart < nMillis * 1000)
 	{
 		s_pScreenConsole->Update ();
 	}
-	s_pScreenConsole->GetStats (&After, FALSE);
+	s_pScreenConsole->GetStats (&After, false);
 	return After.frames - Before.frames;
 }
 
@@ -1460,5 +1468,5 @@ uint32_t md_test_screen_pixels (void)
 
 unsigned md_test_screen_verify (int bScreen)
 {
-	return s_pScreenConsole != 0 ? s_pScreenConsole->Verify (bScreen ? TRUE : FALSE) : 0;
+	return s_pScreenConsole != 0 ? s_pScreenConsole->Verify (bScreen != 0) : 0;
 }

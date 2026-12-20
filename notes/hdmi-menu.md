@@ -3,8 +3,8 @@
 Status: agreed in outline, 2026-12-19 (the user answered §5's questions: all as
 proposed). Built in steps 8a-8d (§11). The user's sample layout (a REXPaint design, 60 x 51
 cells: Version, title, Stats, Menu, Lua output, Network, Audio, MIDI and OSC logs, the
-System log) is in `notes/hdmi-layout/` (txt, csv; and a screendump fitted to 16 colours). It sets the look; it is not a
-prescription. Open questions are marked **Q**.
+System log) set the look; it was not a prescription. Its stretched form, which replaced
+it, is in `notes/hdmi-layout/` (§10a). Open questions are marked **Q**.
 
 ## 1. One engine, two views
 
@@ -103,8 +103,9 @@ only while it is open).
 
 **Typing a value** (Enter on a range): a small text field opens on the widget. While it
 is open, every key types, so the note keys are not played. Enter takes it, Esc
-leaves it as it was. Accepted: a number, `+5`, `-5`, `*2`, `/2` (the editor's
-`expr.js`), with units where the format has them (`2.5k`, `300ms`). Anything else,
+leaves it as it was. Accepted: a number (`-5` is the number -5, as a signed value
+needs, not a change), a change of the value shown (`+5`, `*2`, `/2`), arithmetic
+(`64-12`), as the editor's `expr.js` takes them, with units where the format has them (`2.5k`, `300ms`). Anything else,
 or out of range, is refused with the field marked red and left open.
 
 **Text** (a performance name, a voice name: today the encoder steps letters): with the
@@ -189,7 +190,8 @@ Sources:
   the chunk's time); TG and voice counts; `md_tg_peak` (each TG's, before the mixer);
   the network's state and IP (`md_net_state`, `md_net_ip`); the effects' switches; the
   version; the sample rate.
-- **Added in 8c:** the output's peaks by channel (`md_out_peak(channel, reset)`, the
+- **Added in 8c:** the output's peaks by channel (`md_out_peak(channel, reset)`, now
+  `md_audio_peak`, the
   loudest sample since the last read with reset, taken as each chunk is written) and
   the MIDI counts (`midi.counts.channel[1-16]`, `.device[name]`, `.sysex`,
   `midi.device_count(prefix)`): counters that only go up, so a light compares with
@@ -283,7 +285,8 @@ go (it has small glitches, not to be copied). In columns and rows of the screen:
   and input, SysEx received.
 - 8d. The menu outline (§6), its value widgets (§2), the keys (§3), `menu.set_value`,
   the `menu.shown` hook, undo (§4). Done (2026-12-20): `menuview.lua`, `panels.menu`,
-  `menukeys.lua`, `menu.undo`; then search (Ctrl+F) and a long choice's list (one
+  `menukeys.lua`, `menu.undo`; the values behind the items as records (`menu.value`,
+  `menu.value_at`: kind, names, steps, default); then search (Ctrl+F) and a long choice's list (one
   picker: typing narrows it, rather than a letter jumping), typing names, detents,
   key repeat (`menu.choices`, `menu.text`, `menu.set_text`). The keys work the
   outline only while a menu view is on the screen; without one the PC keyboard is as
@@ -330,19 +333,21 @@ To build on: `console.lua` (the commands, `lua`), `pckeyboard.lua` (the keys; a 
    "incomplete", for continuation lines.
 2. `lua/lineedit.lua`: the line editor alone, no screen (unit-testable): `text`,
    `pos`, `scroll`; `key(code, mods)` returns "enter", "esc", true (used) or false.
-   Characters from `menukeys.Chars` (US layout). ← → Home End, Ctrl+← → by word,
+   Characters from `keycodes.Chars` (US layout). ← → Home End, Ctrl+← → by word,
    Backspace Delete, Ctrl+A E K U W, ↑ ↓ history (the session's, 200 lines; the
    line being typed kept while stepping). `view(width)`: the visible part and the
    cursor's column, scrolled sideways to keep the cursor in sight.
 3. Focus, in `pckeyboard.lua`: `M.focus` (nil, or a handler with `key(code, mods)`
    and `repeats(code)`) gets every key pressed, before `menukeys.lua`, the actions
    and the notes; key repeat as the menus'. Notes already sounding still get their
-   note offs. F12 (`M.ConsoleKey`, HID 0x45) toggles the console's focus; Esc on an
-   empty line gives the keys back.
+   note offs. F12 (HID 0x45) runs the action "console" (`pckeyboard.Actions`), which
+   toggles the console's focus while one is attached; Esc on an empty line gives the
+   keys back.
 4. `panels.console()`: a log pane with an input row under it (its own one-row text
    pane: one more pane), the last widget of its panel. While one is shown it is the
-   console's place; `print` goes there (wrapped while it is shown, put back by
-   `panels.stop`), so `hdmilayout.lua` drops its own print wrapper.
+   console's place; `print` goes there (`logging.lua` owns `print` and runs the hook
+   `print (text)` for each line, which the console takes while attached), so
+   `hdmilayout.lua` drops its own print wrapper.
 5. `lua/screenconsole.lua` (the console itself): on Enter, echoes `> line` (in the
    label colour), runs it (`console.eval`), prints the values (white) or the error
    (red). `print` during a line goes to its pane. A line that is incomplete gets a
@@ -387,7 +392,7 @@ the lowest, the black keys over their gaps above), or one row, a column a key.
 
 ### 12.3 A splash screen at boot (the user, 2026-12-20): done
 
-The Mercury logo (`SD:/pictures/logo.lua`, 130 x 10), centred, 8 rows down (both the
+The Mercury logo (`SD:/pictures/logo.lua`, 129 x 10), centred, 8 rows down (both the
 user's choice), faded in from pure white with an ease-in curve (the user: audio may wait,
 and starts after the splash). The kernel calls `screen.boot_splash()` (Lua) right after
 the screen starts, before `CMiniDexed::Initialize` starts the sound. Lua reads the
@@ -396,10 +401,12 @@ ease)` then draws every frame in full with the palette moved from white (each co
 `white + (colour - white) * t^ease`), copying each one out until the fade ends. It holds
 the picture and returns, and the boot goes on. Settings: `screen.splash`,
 `splash_fade_ms` (1000), `splash_ease` (2), `splash_ms` (500, the hold) and
-`splash_row` (8). Only at power on: a full reset does not rerun the kernel's start.
+`splash_row` (8); `screen.splash = ""` for none. Only at power on: a full reset does
+not rerun the kernel's start, and `md_screen_fade` refuses to run after the boot.
 
 `screen.splash(picture, ms, row)` stays for scripts: a picture held with no fade
-(`md_screen_freeze`: nothing is copied out until the time is up), while the layout and
+(`md_screen_freeze`: once the frames have drawn it, within their budget, nothing more
+is copied out until the time is up), while the layout and
 the log go on behind it. Test: `tests/lua/splash.lua`.
 
 A picture shown for the first half second or so of booting, if the settings ask for it.

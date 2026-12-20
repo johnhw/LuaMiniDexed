@@ -1,11 +1,14 @@
--- Test of the panels' colour themes (panels.theme, panels.colour,
+-- Test of the panels' colour themes (panels.theme, set_theme, role,
 -- themes.lua). Run with the console command "test themes".
 --
 -- A theme by name gives the panels its colours (a panel's own by its name,
--- its accent on the frame and title; a panel's spec still wins), the menu
--- and the keys theirs, and colours by role; "default" is its default; an
--- unknown one is refused; none puts every default back. Each theme in
--- themes.lua shows a layout of every panel name it colours.
+-- its accent on the frame and title; a panel's spec still wins), the menu,
+-- the keys and the meters theirs, and colours by role, looked up as a
+-- layout is shown (widgets made before it follow it); the defaults
+-- (panels.Theme and the like) are not changed. "default" is its default;
+-- an unknown one, or one with a colour that is not, is refused; none puts
+-- every default back and gives its colours' palette places back. Each
+-- theme in themes.lua shows a layout of every panel name it colours.
 -- The hash covers each check's name and result.
 
 local N = require "native"
@@ -39,44 +42,67 @@ function M.run(log)
   T.md_test_screen_clear()
   config.set("screen.margin_x", 0)
   config.set("screen.margin_y", 0)
-  local plain_bg, plain_menu, plain_down = panels.Theme.bg, view.Theme.highlight_bg, panels.KeyColours.down
+  local plain_bg, plain_menu = panels.Theme.bg, view.Theme.highlight_bg
+  local tree = { cols = {
+    { name = "audio", title = "Audio",
+      widgets = { panels.keys { rows = 1 }, panels.vu("L", function() return 0 end) } },
+    { name = "configuration", title = "Configuration", widgets = { panels.menu() } },
+    { name = "other", title = "Other", border_fg = 9 } } }     -- (made before the theme)
 
-  check("by name", panels.theme("ember"), true)
-  check("its panels' background", panels.Theme.bg, "em_bg")
-  check("the menu's", view.Theme.highlight_bg, 214)
-  check("the keys'", panels.KeyColours.down, 220)
-  check("a role's colour", panels.colour("title", "red"), 208)
-  check("a role it does not name: the default", panels.colour("nosuch", "red"), "red")
-  local ok = panels.show { cols = {
-    { name = "audio", title = "Audio", widgets = { panels.keys { rows = 1 } } },
-    { name = "configuration", title = "Configuration" },
-    { name = "other", title = "Other", border_fg = 9 } } }
+  check("by name", panels.set_theme("ember"), true)
+  check("its name", panels.theme(), "ember")
+  check("the defaults kept", panels.Theme.bg .. " " .. view.Theme.highlight_bg,
+        plain_bg .. " " .. plain_menu)
+  check("a role's colour", panels.role("title", "red"), 208)
+  check("a role it does not name: the default", panels.role("nosuch", "red"), "red")
+  local ok = panels.show(tree)
   check("shown", ok, true)
   local audio, conf, other = panels.get("audio"), panels.get("configuration"), panels.get("other")
   check("an accent: the frame", audio.border_fg, 214)
   check("and the title", audio.title_fg, 214)
   check("the theme's background", audio.bg, screen.colour("em_bg"))
   check("a panel's own background", conf.bg, screen.colour("em_raised"))
-  check("a panel with none of its own: the theme's", other.title_fg, screen.colour(panels.Theme.title_fg))
+  check("a panel with none of its own: the theme's", other.title_fg,
+        screen.colour(panels.Theme.title_fg))
   check("the spec wins", other.border_fg, 9)
   local _, a = screen.background:read(audio.x, audio.y, 1)
   check("the frame drawn so", a[1], 214 + 256 * screen.colour("em_edge"))
+  local keys, meter = tree.cols[1].widgets[1], tree.cols[1].widgets[2]
+  local menu = tree.cols[2].widgets[1]
+  check("the keys'", keys.c.down, 220)
+  check("the meters': the defaults (the theme has none)", meter.dim[1],
+        screen.colour(panels.VuColours.dim[1]))
+  check("the menu's", menu.style.highlight_bg, 214)
+
+  check("another, shown at once", panels.set_theme("neon"), true)
+  check("its background", panels.get("audio").bg, screen.colour("nn_bg"))
+  check("ember's colours given back", screen.colours.em_bg, nil)
+  check("the keys' made before it", keys.c.down, 51)
   panels.stop()
 
-  check("default", panels.theme("default") and panels.Theme.bg, "em_bg")
-  check("an unknown one refused", pcall(panels.theme, "nosuch"), false)
-  check("not a name or table refused", pcall(panels.theme, 42), false)
-  check("none", panels.theme(nil), true)
-  check("none: the panels' defaults", panels.Theme.bg, plain_bg)
-  check("the menu's", view.Theme.highlight_bg, plain_menu)
-  check("the keys'", panels.KeyColours.down, plain_down)
-  check("no roles", panels.colour("title", "red"), "red")
+  check("default", panels.set_theme("default") and panels.theme(), "ember")
+  check("an unknown one refused", panels.set_theme("nosuch"), nil)
+  check("still the one before", panels.theme(), "ember")
+  themes.broken = { panel = { bg = "nosuch" } }
+  local got, why = panels.set_theme("broken")
+  check("a colour that is not one refused",
+        got == nil and tostring(why):find("panel.bg", 1, true) ~= nil, true)
+  themes.broken = nil
+  check("not a name refused", panels.set_theme(42), nil)
+  check("none", panels.set_theme(nil), true)
+  check("none: no name", panels.theme(), nil)
+  check("its colours given back", screen.colours.em_bg, nil)
+  check("no roles", panels.role("title", "red"), "red")
+  check("shown again: the defaults", panels.show(tree) and panels.get("audio").bg,
+        screen.colour(plain_bg))
+  check("the keys'", keys.c.down, screen.colour(panels.KeyColours.down))
+  panels.stop()
 
   local names = {}
   for name, t in pairs(themes) do if type(t) == "table" then names[#names + 1] = name end end
   table.sort(names)
   for _, name in ipairs(names) do
-    panels.theme(name)
+    panels.set_theme(name)
     local tree = { cols = {} }
     local seen = {}
     for pname in pairs(themes[name].panels or {}) do
@@ -91,7 +117,7 @@ function M.run(log)
     check("theme " .. name .. ": a layout shown", shown, true)
     if not shown then log(tostring(err)) end
     panels.stop()
-    panels.theme(nil)
+    panels.set_theme(nil)
     screen.reset()
     T.md_test_screen_hold(1)
   end

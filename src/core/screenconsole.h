@@ -30,6 +30,22 @@
 // runs: Update () is one test, the log is not taken, and the Lua calls do
 // nothing.
 //
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
 #ifndef _screenconsole_h
 #define _screenconsole_h
 
@@ -48,15 +64,19 @@ class CScreenConsole : public CDevice
 public:
 	static const unsigned Width = 1920;		// pixels (notes/hdmi.md §3.1)
 	static const unsigned Height = 1080;
-	static const unsigned CellWidth = CONSOLE_FONT_WIDTH;
-	static const unsigned CellHeight = CONSOLE_FONT_HEIGHT;
+	static const unsigned CellWidth = ConsoleFontWidth;
+	static const unsigned CellHeight = ConsoleFontHeight;
 	static const unsigned Columns = Width / CellWidth;
 	static const unsigned Rows = Height / CellHeight;
 	static const unsigned MaxPanes = 16;		// pane 1 to 16; 0 is the background
-	// The default layout's margins, in cells: a TV may not show the
-	// picture's edges (overscan). Lua's default takes screen.margin_x, _y.
+	// Until Lua lays the screen out and sets the rate (at boot, and after
+	// Reset): one log pane within these margins, in cells (a TV may not
+	// show the picture's edges), at this rate. Lua's own come from the
+	// settings (screen.margin_x, _y, screen.fps, screen.budget_us).
 	static const unsigned DefaultMarginX = 4;
 	static const unsigned DefaultMarginY = 2;
+	static const unsigned DefaultFPS = 30;
+	static const unsigned DefaultBudgetMicros = 4000;
 
 	// The palette (256 places: the first 16 the ANSI colours, in their
 	// order, then xterm's) and a cell's attribute: the foreground's place in
@@ -76,10 +96,10 @@ public:
 
 	// Makes the framebuffer (1920x1080, 16 bits) and starts the frames.
 	// False if there is no screen.
-	boolean Start (unsigned nFPS, unsigned nBudgetMicros);
+	bool Start (void);
 	// The screen not used (screen.enabled false): the log is let go
 	void Stop (void);
-	boolean IsRunning (void) const	{ return m_bRunning; }
+	bool IsRunning (void) const	{ return m_bRunning; }
 
 	// fps 1 to 60, the budget 200 us to 30 ms (clamped)
 	void SetRate (unsigned nFPS, unsigned nBudgetMicros);
@@ -91,7 +111,7 @@ public:
 	void Panic (void);
 
 	// Raw text (stdio): its lines go to the log as notices
-	int Write (const void *pBuffer, size_t nCount);
+	int Write (const void *pBuffer, size_t nCount) override;
 
 	// Lua (md_screen_*, md_pane_*: luaapi.h), core 0
 	int SetLayout (const md_pane_spec *pSpecs, unsigned nCount);
@@ -99,53 +119,65 @@ public:
 		  unsigned nLength, const u16 *pAttrs, unsigned nAttr);
 	unsigned Read (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars,
 		       u16 *pAttrs, unsigned nLength) const;
-	boolean Print (unsigned nPane, const char *pText, unsigned nAttr);
+	bool Print (unsigned nPane, const char *pText, unsigned nAttr);
 	void ClearPane (unsigned nPane, unsigned nAttr);
 	int ScrollBack (unsigned nPane, int nRows);
 	void SetPalette (unsigned nIndex, u32 nRGB);
-	// The screen as it is now drawn and shown at once, then held for
-	// nMillis (at most MaxFreezeMillis; 0: let go now): the cells, the log
-	// and layouts change as ever behind it, and show when it ends (a
-	// splash at boot)
+	// The log panes' colours (md_screen_log_colours): LogColours of them,
+	// in TLogColour's order; nCount given, the rest kept
+	void SetLogColours (const u16 *pAttrs, unsigned nCount);
+	// The screen as it is now held for nMillis (at most MaxFreezeMillis;
+	// 0: let go now), once the frames have drawn it (within their budget)
+	// and sent it out: the cells, the log and layouts change as ever
+	// behind it, and show when it ends (a splash)
 	void Freeze (unsigned nMillis);
-	// At boot, before the sound starts: the cells faded in from white
-	// over nFadeMillis (each colour white + (it - white) * t^ease, ease
-	// nEaseMilli / 1000), then held for nHoldMillis; returns when done.
-	// Every frame is drawn and copied out in full, as fast as it can be
-	void FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli);
-	// As at the start: one log pane, the colours, the log let in (a full
-	// reset, before Lua starts again)
+	// At boot only (before the first Update; false if not): the cells
+	// faded in from white over nFadeMillis (each colour white + (it -
+	// white) * t^ease, ease nEaseMilli / 1000, 0.1 to MaxEase), then held
+	// for nHoldMillis; returns when done, before the sound starts. Every
+	// frame is drawn and copied out in full, as fast as it can be
+	bool FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli);
+	// As at the start: one log pane, the palette's and the log's colours,
+	// the log let in (a full reset, before Lua starts again)
 	void Reset (void);
-	void GetStats (md_screen_info *pInfo, boolean bReset);
+	void GetStats (md_screen_info *pInfo, bool bReset);
 	u32 Hash (void) const;
 
 	// Tests: bHold stops the log's lines reaching the panes (only
 	// InjectLine's do); Clear empties every pane, the background and the
 	// history; PixelHash draws every cell, then hashes the pixels; Verify
-	// counts the cells whose pixels are wrong
-	void Hold (boolean bHold);
+	// counts the cells whose pixels are wrong; SetBooting lets FadeIn run
+	// again (as at boot)
+	void Hold (bool bHold);
 	void InjectLine (unsigned nSeverity, const char *pTime, const char *pSource,
 			 const char *pText);
 	void Clear (void);
 	u32 PixelHash (void);
-	unsigned Verify (boolean bScreen);
+	unsigned Verify (bool bScreen);
+	void SetBooting (bool bBooting)	{ m_bBooting = bBooting; }
 
 private:
 	static const unsigned LogLines = 64;		// lines kept between frames
 	static const unsigned HistoryLines = 256;	// the log panes' scrollback
 	static const unsigned MaxFreezeMillis = 10000;
 	static const unsigned MaxFadeMillis = 10000;
+	static constexpr float MaxEase = 8.0f;
 	// The cells a frame draws at most: the CPU's writes to RAM in a burst
 	// (360 bytes a cell), which the audio cores feel (notes/hdmi.md §9.6);
 	// 12 rows (830 KB): a whole screen takes 5 frames
 	static const unsigned MaxCellsPerFrame = Columns * 12;
 	static const unsigned MaxTime = 12, MaxSource = 24, MaxText = 224;
+	static const unsigned PaneSources = sizeof (md_pane_spec::source);
 	enum { KindNone, KindText, KindLog };
+	// The log's colours (m_LogColours): by severity (Circle's TLogSeverity,
+	// LogPanic to LogDebug), then the time and source's
+	enum TLogColour { LogColourPrefix = LogDebug + 1, LogColours };
 	struct TLine
 	{
 		u8 Severity;
 		u8 Pane;			// 0: a log line; else printed to that pane
 		u16 Attr;			// a printed line's
+		u16 Place;			// a printed line's: its pane's m_PlaceId then
 		char Time[MaxTime];
 		char Source[MaxSource];
 		char Text[MaxText];
@@ -160,15 +192,14 @@ private:
 		u8 Kind;
 		u16 Attr;			// its normal attribute
 		u8 Level;			// log: the log's lines up to this severity
-		boolean Wrap;			// log: long lines wrap (else are cut)
-		char Source[MaxSource];		// log: the sources taken ("a,b"; "": all)
+		bool Wrap;			// log: long lines wrap (else are cut)
+		char Source[PaneSources];	// log: the sources taken ("a,b"; "": all)
 		unsigned X, Y, W, H;		// its cells
-		// log: the rows waiting to scroll in, a ring in its own cells of
-		// m_Pending; a flood: more came than it has rows
+		// log: the rows waiting to scroll in (at most H: the oldest go),
+		// a ring in its own cells of m_Pending
 		unsigned PendingFirst, PendingCount;
-		boolean Flood;
 		unsigned Back;			// rows paged back (0: following)
-		boolean Redraw;			// written again from the history
+		bool Redraw;			// written again from the history
 		unsigned Since;			// the history before this is cleared
 	};
 	struct TJob				// a pixel move
@@ -183,29 +214,40 @@ private:
 	void PushLine (unsigned nSeverity, unsigned nPane, unsigned nAttr, const char *pTime,
 		       const char *pSource, const char *pText);
 	void DrainLog (void);
-	boolean Takes (const TPane &rPane, unsigned nPane, const TLine &rLine) const;
+	bool Takes (const TPane &rPane, unsigned nPane, const TLine &rLine) const;
 	template <typename TEmit> void WrapLine (const TPane &rPane, const TLine &rLine,
 						 TEmit Emit) const;
 	unsigned CountRows (const TPane &rPane, const TLine &rLine) const;
 	unsigned Oldest (const TPane &rPane) const;
 	void AddRow (TPane &rPane, const TCell *pRow);
 	void RedrawPane (unsigned nPane);
-	boolean ApplyScroll (unsigned nPane, boolean bDMA);
+	void RedrawLogPanes (void);
+	void ApplyPanes (bool bDMA);
+	void ApplyScroll (unsigned nPane, bool bDMA);
+	void GetRect (unsigned nPane, unsigned &rX, unsigned &rY, unsigned &rW, unsigned &rH) const;
 	void SetCell (unsigned nRow, unsigned nCol, u8 nChar, u16 nAttr);
 	void ClearCells (unsigned nPane, u16 nAttr);
 	void DefaultLayout (void);
-	boolean DrawDirty (unsigned nStart, boolean bNoBudget);
+	void ResetColours (void);
+	bool DrawDirty (unsigned nStart, bool bNoBudget);
 	void DrawRow (unsigned nRow, unsigned nX1, unsigned nX2);
 	void MarkDirty (unsigned nRow, unsigned nX1, unsigned nX2);
 	void MarkAllDirty (void);
 	void ChangedPixels (unsigned nY1, unsigned nY2);
+	void CleanChanged (void);
 	void StartJob (const TJob &rJob);
 	void StartCopy (void);
 	void WaitDMA (unsigned nMaxMicros);
 	void Settle (void);
+	void CancelFreeze (void);
 	static void CopyDone (unsigned nChannel, unsigned nBuffer, boolean bStatus, void *pParam);
 
 private:
+	// Who touches what: everything is core 0's (the main loop, and the
+	// Lua calls from it), but for the log ring (any core, any level:
+	// m_LogLock) and the DMA's chain (its completion IRQ, on core 0:
+	// the volatile members below, which core 0 leaves alone while
+	// m_bCopyBusy)
 	CLogger *m_pLogger;
 	CBcmFrameBuffer *m_pFrameBuffer;
 	CDMAChannel *m_pDMA;
@@ -213,27 +255,43 @@ private:
 	u8 *m_pPixelMemory;			// (what was allocated)
 	u16 m_Palette[Colours];		// RGB565
 	u32 m_PaletteRGB[Colours];	// the same, 0xRRGGBB (FadeIn blends these)
-	boolean m_bRunning;
+	u16 m_LogColours[LogColours];	// TLogColour's: fg | bg << 8 (a panic's), else fg
+	bool m_bRunning;
+	bool m_bBooting;			// FadeIn may run: from Start to the first Update
 
-	// the log ring (any core writes, core 0 reads)
+	// the log ring: any core writes (PushLine), core 0 reads (DrainLog),
+	// under m_LogLock; m_bTakeLines and m_bHold only change on core 0
 	CSpinLock m_LogLock;
 	TLine m_Log[LogLines];
 	unsigned m_nLogIn, m_nLogOut;		// m_nLogIn - m_nLogOut lines waiting
-	volatile boolean m_bHold;
-	boolean m_bInPanic;			// (a panic in the panic's drawing)
-	boolean m_bFrozen;			// Freeze: no copies out until m_nFreezeEnd
-	unsigned m_nFreezeEnd;
+	volatile bool m_bTakeLines;		// from AttachLogger until Stop
+	volatile bool m_bHold;
+	bool m_bInPanic;			// (a panic in the panic's drawing)
 	char m_RawLine[MaxText];		// Write: the line so far
 	unsigned m_nRawLength;
 
-	// the recent lines, for redrawing and paging back (core 0)
+	// Freeze: m_FreezeCells (the cells then) drawn, while m_bFreezing,
+	// then no copies out until m_nFreezeEnd, while m_bFrozen
+	bool m_bFreezing;
+	unsigned m_nFreezeMillis;
+	bool m_bFrozen;
+	unsigned m_nFreezeEnd;
+
+	// the recent lines, for redrawing and paging back
 	TLine m_History[HistoryLines];
 	unsigned m_nHistoryIn;			// lines ever added
 	unsigned m_nHistoryFloor;		// the lines before it are forgotten (Clear)
+	// each pane's place, kept while a layout has fewer panes: a line
+	// printed to a pane is shown by the pane in its place, not by another
+	// (m_PlaceId: a new one for each new place)
+	u64 m_PlaceKey[MaxPanes + 1];
+	u16 m_PlaceId[MaxPanes + 1];
+	u16 m_nPlaces;
 
 	// the cells, the pane each belongs to, and the changed column range of
 	// each row (x1 > x2: none)
 	TCell m_Cells[Rows][Columns];
+	TCell m_FreezeCells[Rows][Columns];
 	u8 m_Owner[Rows][Columns];
 	u16 m_DirtyX1[Rows], m_DirtyX2[Rows];
 
@@ -248,18 +306,21 @@ private:
 	unsigned m_nNextFrame;			// clock ticks (us)
 	unsigned m_nFrameStart;			// clock ticks: this frame's start (the budget's)
 	unsigned m_nDrawFrom;			// the row the next frame's drawing starts at
-	unsigned m_nChangedY1, m_nChangedY2;	// pixel rows changed since the last copy
-	boolean m_bNeedCopy;			// pixels changed since the last copy out
-	boolean m_bScrolled;			// the DMA moved pixels this frame
+	unsigned m_nChangedY1, m_nChangedY2;	// pixel rows drawn by the CPU, not yet cleaned
+	bool m_bNeedCopy;			// pixels changed since the last copy out
+	bool m_bScrolled;			// the DMA moved pixels this frame
 
 	// the DMA: the copy out, or this frame's pixel moves, one after
-	// another (the next started from the last one's completion)
+	// another (the next started from the last one's completion, in its
+	// IRQ). Core 0 sets them up while m_bCopyBusy is false; the IRQ
+	// clears it at the end
 	TJob m_Jobs[MaxPanes];
 	volatile unsigned m_nJobs, m_nJobNext;
-	volatile boolean m_bCopyBusy;
+	volatile bool m_bCopyBusy;
 	volatile unsigned m_nCopyStart;
 
-	md_screen_info m_Stats;			// the console's fields
+	md_screen_info m_Stats;			// (lines_dropped: PushLine's, under m_LogLock;
+					// copy_worst_us: the IRQ's)
 };
 
 #endif

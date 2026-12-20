@@ -207,29 +207,13 @@ public:
 		{
 			const ProcessorVoice &rV = voices[nVoice];
 			uint8_t uchCarriers = FmCore::get_carrier_operators (data[134]);
-			// the key (Dexed keeps it with the voice's transpose)
-			rNote = rV.live ? rV.midi_note - (data[144] - TRANSPOSE_FIX) : -1;
+			rNote = rV.live ? VoiceKey (rV) : -1;
 			rGain = rV.gain;
 			rPitch = rV.dx7_note->getPitchOffset () * (12.0f / 16777216.0f);
 			rDown = rV.live && rV.keydown;
-			rSustained = rV.live && (rV.sustained || rV.sostenuted || rV.held);
-			rLevel = rV.live ? rV.dx7_note->loudness (uchCarriers) / (float) (1 << 24) : 0.0f;
-			// as Dexed::getNumNotesPlaying: silent when every carrier is
-			// at the end of its release and below VOICE_SILENCE_LEVEL
-			rSounding = false;
-			if (rV.live)
-			{
-				VoiceStatus Status;
-				rV.dx7_note->peekVoiceStatus (Status);
-				for (uint8_t op = 0; op < 6; op++)
-				{
-					if (   (uchCarriers & (1 << op))
-					    && !(Status.amp[op] <= VOICE_SILENCE_LEVEL && Status.ampStep[op] == 4))
-					{
-						rSounding = true;
-					}
-				}
-			}
+			rSustained = rV.live && IsHeld (rV);
+			rLevel = rV.live ? VoiceLevel (rV, uchCarriers) : 0.0f;
+			rSounding = rV.live && IsSounding (rV, uchCarriers);
 		}
 		m_SpinLock.Release ();
 		return bOK;
@@ -245,34 +229,22 @@ public:
 		unsigned nLive = 0;
 		m_SpinLock.Acquire ();
 		uint8_t uchCarriers = FmCore::get_carrier_operators (data[134]);
-		int nTranspose = data[144] - TRANSPOSE_FIX;
 		for (uint8_t i = 0; i < used_notes; i++)
 		{
 			const ProcessorVoice &rV = voices[i];
 			if (!rV.live) continue;
 			nLive++;
-			int nNote = rV.midi_note - nTranspose;
+			int nNote = VoiceKey (rV);
 			if (nNote < 0 || nNote > 127) continue;
-			uint8_t uchState = rV.keydown ? 3 : (rV.sustained || rV.sostenuted || rV.held) ? 2 : 1;
-			if (uchState == 1)		// up: only while it sounds
+			uint8_t uchState = rV.keydown ? 3 : IsHeld (rV) ? 2 : 1;
+			if (uchState == 1 && !IsSounding (rV, uchCarriers))	// up: only while it sounds
 			{
-				VoiceStatus Status;
-				rV.dx7_note->peekVoiceStatus (Status);
-				bool bSounding = false;
-				for (uint8_t op = 0; op < 6; op++)
-				{
-					if (   (uchCarriers & (1 << op))
-					    && !(Status.amp[op] <= VOICE_SILENCE_LEVEL && Status.ampStep[op] == 4))
-					{
-						bSounding = true;
-					}
-				}
-				if (!bSounding) continue;
+				continue;
 			}
 			if (uchState > pState[nNote]) pState[nNote] = uchState;
 			if (pLevel != 0)
 			{
-				float fLevel = rV.dx7_note->loudness (uchCarriers) / (float) (1 << 24) * 16.0f;
+				float fLevel = VoiceLevel (rV, uchCarriers) * 16.0f;
 				uint8_t uchLevel = fLevel <= 0.0f ? 0 : fLevel >= 255.0f ? 255 : (uint8_t) fLevel;
 				if (uchLevel > pLevel[nNote]) pLevel[nNote] = uchLevel;
 			}
@@ -420,6 +392,38 @@ public:
 	}
 
 private:
+	// A live voice, for GetVoiceInfo and GetNotes (under m_SpinLock): its
+	// key (Dexed keeps it with the voice's transpose); held by sustain,
+	// sostenuto or hold; its level (log2, 0 silent); and as
+	// Dexed::getNumNotesPlaying, sounding unless every carrier is at the
+	// end of its release and below VOICE_SILENCE_LEVEL
+	int VoiceKey (const ProcessorVoice &rV) const
+	{
+		return rV.midi_note - (data[144] - TRANSPOSE_FIX);
+	}
+	static bool IsHeld (const ProcessorVoice &rV)
+	{
+		return rV.sustained || rV.sostenuted || rV.held;
+	}
+	static float VoiceLevel (const ProcessorVoice &rV, uint8_t uchCarriers)
+	{
+		return rV.dx7_note->loudness (uchCarriers) / (float) (1 << 24);
+	}
+	static bool IsSounding (const ProcessorVoice &rV, uint8_t uchCarriers)
+	{
+		VoiceStatus Status;
+		rV.dx7_note->peekVoiceStatus (Status);
+		for (uint8_t op = 0; op < 6; op++)
+		{
+			if (   (uchCarriers & (1 << op))
+			    && !(Status.amp[op] <= VOICE_SILENCE_LEVEL && Status.ampStep[op] == 4))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	// SetVoices, fewer: the notes to keep into voices 0..nVoices-1, the
 	// others to fade to silence over this render's first block (held as by
 	// sostenuto meanwhile, and the newest, so no new note takes them: one
