@@ -90,10 +90,9 @@ FAILED=()
 if [ $HOST = 1 ]; then
 	echo "*** Host tests: the effects, the operator waves, the ANSI picture converter, HDMI's drift resampler, the settings defaults"
 	log=$(mktemp)
-	# DIR, or DIR/NAME where the script is not DIR/DIR-test.sh
-	for t in reverb delay chorus eq stereo compressor phase controls tgqueue waves tx81z logwaves ansi sound/drift; do
-		dir=${t%/*} name=${t#*/}
-		if bash "tests/host/$dir/$name-test.sh" > "$log" 2>&1; then
+	for s in tests/host/*/*-test.sh; do
+		dir=$(basename "$(dirname "$s")")
+		if bash "$s" > "$log" 2>&1; then
 			echo "host $dir: passed"
 		else
 			echo "host $dir: FAILED"
