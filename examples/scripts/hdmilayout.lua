@@ -1,5 +1,6 @@
 -- hdmilayout.lua: the HDMI screen laid out as panels (panels.lua), after
--- notes/hdmi-layout/pilayout-wide.txt. A prototype, to be rearranged.
+-- notes/hdmi-layout/pilayout-wide.txt. The default dashboard
+-- (screen.dashboard): copy it and rearrange it to make your own.
 --
 --   Audio | OSC/MIDI | title         | Stats | Network
 --         |          | Configuration |----------------
@@ -13,9 +14,9 @@
 -- above it. The keyboard and the title have sizes; the rest share the
 -- screen by weight, at any size or margins. Each panel has a role, which
 -- the theme colours. Times are in ms. Unloaded, the screen goes back to the
--- setting's layout (screen.panes) and the palette's own colours; so it
--- does if the panels cannot be shown (the script stays loaded, its hooks
--- doing nothing of use, until it is unloaded).
+-- setting's layout (screen.panes) and the palette's own colours. If the
+-- panels cannot be shown (too many for the screen), loading it fails with
+-- why (the menu's Problems).
 
 local P = require "panels"
 local config = require "config"
@@ -225,7 +226,7 @@ local Synth = { weight = 46, name = "synth", title = "Synth", align = "left", ro
   P.gap(),
   P.table({
     { heading = "TG", fn = function(tg) return tg end, width = 2, align = "right" },
-    { heading = "Ch", fn = synth.channel, width = 4, align = "right" },
+    { heading = "Ch", fn = synth.channel, format = channels.name, width = 4, align = "right" },
     { heading = "Voice", fn = synth.voice_name, width = 10 },
     { heading = "Vol", fn = tg_setting("volume"), width = 3, align = "right" },
     { heading = "Pan", fn = tg_setting("pan"), format = pan, width = 3, align = "right" },
@@ -344,11 +345,7 @@ local Layout = { rows = {
 } }
 
 local ok, err = P.show(Layout)
-if not ok then
-  P.set_theme(nil)              -- (the screen's own colours)
-  print("hdmilayout: " .. tostring(err))
-  return
-end
+if not ok then error(err, 0) end            -- (its theme goes with it)
 sched.every(100, function()
   flush("midi", midi_log, midi_line)
   flush("osc", osc_log, osc_line)
