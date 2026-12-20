@@ -18,7 +18,8 @@
 -- back (left); Enter, Esc, Backspace, Home, Page Up/Down (program), Tab
 -- (TG) and keypad +/- (volume) do what they say; F12 runs "console" (the
 -- screen's Lua console registers it while one is shown). While the menus
--- are on the HDMI screen (panels.menu), menukeys.lua has each key first:
+-- are on the HDMI screen (panels.menu), menukeys.lua (M.menus: it puts
+-- itself there; this module needs nothing of the screen's) has each key first:
 -- the arrows move as the screen shows the menus, and a value can be typed.
 -- A key it uses that repeats there (menukeys.repeats) is sent again while
 -- it is held: after M.RepeatDelay ms, then every M.RepeatEvery ms (a
@@ -38,9 +39,7 @@ local bit = require "bit"
 local actions = require "actions"
 local keycodes = require "keycodes"
 local sched = require "sched"
--- Menukeys is required where first used: it requires menu, which requires
--- midi, which requires this module.
-local menukeys
+local fault = require "fault"
 
 local M = {}
 
@@ -86,6 +85,8 @@ M.RepeatEvery = 50              -- ms between repeats
 M.RepeatMax = 30000             -- ms: no repeats after (a release lost)
 
 M.focus = nil                   -- a handler with every key (above)
+M.menus = nil                   -- the menus' keys on the screen: menukeys.lua, once
+                                -- loaded (panels.menu); a handler as M.focus
 
 local band = bit.band
 
@@ -162,8 +163,7 @@ function M.new(emit)
       use(M.focus, code, mods)
       return
     end
-    menukeys = menukeys or require "menukeys"
-    if use(menukeys, code, mods) then return end
+    if M.menus and use(M.menus, code, mods) then return end
     local action
     if band(mods, K.Ctrl) ~= 0 then
       action = band(mods, K.Shift) ~= 0 and M.CtrlShiftActions[code] or M.CtrlActions[code]
@@ -174,9 +174,24 @@ function M.new(emit)
     if action then actions.run(action) end
   end
 
+  -- A code twice in a report counts once (the later slot is left empty)
+  local function seen_before(list, i)
+    for j = 1, i - 1 do
+      if list[j] == list[i] then return true end
+    end
+    return false
+  end
+
   return function(report, n)
     if n < 7 then return end
-    for i = 1, 6 do keys[i] = report[i] end
+    for i = 1, 6 do
+      local code = report[i]
+      if code >= 1 and code <= 3 then return end    -- (rollover, an error: as the last report)
+      keys[i] = code
+    end
+    for i = 2, 6 do
+      if keys[i] ~= 0 and seen_before(keys, i) then keys[i] = 0 end
+    end
     for i = 1, 6 do             -- released keys
       local code = last[i]
       if code ~= 0 and not find(keys, code) then
@@ -184,11 +199,17 @@ function M.new(emit)
         note_off(code)
       end
     end
-    for i = 1, 6 do             -- pressed keys
-      local code = keys[i]
-      if code ~= 0 and not find(last, code) then press(code, report[0]) end
-    end
+    -- the report is taken before the presses run: a press that throws
+    -- is not run again by the next report, and the others still run
     last, keys = keys, last
+    local mods = report[0]
+    for i = 1, 6 do             -- pressed keys
+      local code = last[i]
+      if code ~= 0 and not find(keys, code) then
+        local ok, err = pcall(press, code, mods)
+        if not ok then fault.report("pckeyboard", err) end
+      end
+    end
   end
 end
 

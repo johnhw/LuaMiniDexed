@@ -295,10 +295,14 @@ end
 -- "checkpoint": a whole state changes), before its number now, set its
 -- setter. Returns the step to note the value after in (a number's), or
 -- nil.
+local function clear_redo()
+  for k in pairs(redo) do redo[k] = nil end
+end
+
 local function note_change(p, before, set)
   local path, now = M.path(), sched.now()
   local whole = p == "checkpoint" or p.undo == "checkpoint"
-  for k in pairs(redo) do redo[k] = nil end
+  if whole then clear_redo() end        -- (a number's: once it changed, noted)
   local top = undo[#undo]
   if top and top.path == path and (top.capture ~= nil) == whole and now - top.t < M.UndoRun then
     top.t = now
@@ -322,6 +326,7 @@ end
 local function noted(step, after)
   if not step then return end
   step.after = after
+  if after ~= step.before then clear_redo() end
   if step.new and after == step.before and undo[#undo] == step then undo[#undo] = nil end
   step.new = nil
 end

@@ -276,7 +276,7 @@ local Layout = { rows = {
   { cols = {
     { size = across(116), rows = {
       { size = down(23), cols = { Audio, Messages,
-                                  { size = across(56), rows = { Title, Configuration } } } },
+                                  { rows = { Title, Configuration } } } },   -- (the rest: the sizes, scaled, may not sum)
       Lua,
     } },
     { rows = {

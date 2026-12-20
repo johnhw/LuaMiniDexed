@@ -159,8 +159,13 @@ function M.attach(panel)
   actions.unregister("console", toggle)
   hooks.off("print", printed)
   if panel then
+    -- MiniDexed's own, whichever script's call laid the panels out again
+    -- (they stay when it goes)
+    local was = hooks.current
+    hooks.current = false
     actions.register("console", toggle)
     hooks.on("print", printed, { name = "screenconsole" })
+    hooks.current = was
     draw()
   else
     M.focus(false)

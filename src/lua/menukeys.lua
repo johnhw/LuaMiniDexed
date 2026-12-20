@@ -362,7 +362,7 @@ function M.key(code, mods)
     open_picker(true)
     return true
   end
-  if view.field then return field_key(code, mods) end
+  if view.field and field_key(code, mods) then return true end   -- (false: it closed)
   local _, editing = menu.current()
   if editing then
     local t = menu.text()
@@ -374,5 +374,7 @@ function M.key(code, mods)
   end
   return list_key(code, mods)
 end
+
+require("pckeyboard").menus = M         -- (the keys come here first, while a view is shown)
 
 return M

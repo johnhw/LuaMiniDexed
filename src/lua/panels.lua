@@ -156,6 +156,9 @@ local floor, max, min = math.floor, math.max, math.min
 
 local M = {}
 
+M.SlowMs = 20                   -- a widget whose update takes longer, M.SlowTimes
+M.SlowTimes = 3                 -- frames in a row, is stopped (the main loop: MIDI)
+
 M.Theme = {
   fg = "bright_white", bg = 234, label = 243, on = "bright_green", off = 237,
   error = "bright_red", border = "single", border_fg = 245, border_bg = 0,
@@ -184,6 +187,7 @@ local off = {}  -- the panels switched off: name -> who did it (false: MiniDexed
 local task      -- M.update at the frame rate
 local frame_s   -- a frame's seconds (screen.fps)
 local building = false          -- (laying out: the screen.layout hook is ours)
+local showing = false           -- (show running: not again from inside, a widget's)
 local theme, theme_name, theme_owner    -- the theme in use (themes.lua)
 local theme_defined = {}        -- the colours it defined (screen.define)
 
@@ -238,8 +242,11 @@ local function split(parts, at, length, what)
   return out
 end
 
-local function place(node, x, y, w, h, out, path)
+local MaxDepth = 32             -- splits within splits (a tree that holds itself: an error)
+
+local function place(node, x, y, w, h, out, path, depth)
   if type(node) ~= "table" then fail("%s is not a table", path) end
+  if depth > MaxDepth then fail("%s: splits more than %d deep", path, MaxDepth) end
   if node.cols or node.rows then
     local across = node.cols ~= nil
     local parts = node.cols or node.rows
@@ -248,7 +255,8 @@ local function place(node, x, y, w, h, out, path)
     for i, p in ipairs(parts) do
       local at, size = spans[i][1], spans[i][2]
       local sub = ("%s.%s[%d]"):format(path, across and "cols" or "rows", i)
-      if across then place(p, at, y, size, h, out, sub) else place(p, x, at, w, size, out, sub) end
+      if across then place(p, at, y, size, h, out, sub, depth + 1)
+      else place(p, x, at, w, size, out, sub, depth + 1) end
     end
   else
     out[#out + 1] = { panel = node, x = x, y = y, w = w, h = h }
@@ -257,7 +265,7 @@ local function place(node, x, y, w, h, out, path)
 end
 
 function M.places(tree, x, y, w, h)
-  return place(tree, x, y, w, h, {}, "layout")
+  return place(tree, x, y, w, h, {}, "layout", 1)
 end
 
 ---------------------------------------------------------------------------
@@ -344,8 +352,16 @@ function M.set_theme(name)
     if not ok then return nil, ("%s (theme %s)"):format(err, key) end
     name = key
   end
+  local old, old_name, old_owner = theme, theme_name, theme_owner
   local ok, err = apply_theme(t, name, hooks.owner_now())
-  if shown then relayout("the theme changed") end
+  if ok and shown then
+    local done, why_not = relayout("the theme changed")
+    if not done then                            -- (the theme as it was)
+      apply_theme(old, old_name, old_owner)
+      relayout("the theme put back")
+      return nil, why_not
+    end
+  end
   return ok, err
 end
 
@@ -372,28 +388,56 @@ local function widget(kind, t)
   return setmetatable(t, Widget)
 end
 
+-- An error as text (its __tostring may fail too)
+local function why(err)
+  local ok, text = pcall(tostring, err)
+  return ok and text or "(an error that cannot be shown)"
+end
+
+-- A widget that throws (an option or a value its drawing cannot take), or
+-- whose update takes over M.SlowMs M.SlowTimes in a row, is stopped until
+-- the panels are laid out again: said once, the others go on
+local function stop(w, text)
+  w.broken = true
+  fault.warn("panels", ("%s: %s widget stopped: %s"):format(tostring(w.panel), w.kind, text))
+end
+
 local function draw(w, s, col, row, width)
-  w.row = row
-  w.draw(w, s, col, row, width)
+  w.row, w.broken, w.slow = row, nil, 0
+  local ok, err = pcall(w.draw, w, s, col, row, width)
+  if not ok then stop(w, why(err)) end
 end
 
 -- w's update, if every frames have passed
 local function tick(w, s, frames)
+  if w.broken then return end
   w.since = w.since + frames
   if w.since >= w.every then
-    w.update(w, s, w.since)
+    local t0 = fault.clock()
+    local ok, err = pcall(w.update, w, s, w.since)
     w.since = 0
+    if not ok then return stop(w, why(err)) end
+    if fault.clock() - t0 <= M.SlowMs * 1000 then
+      w.slow = 0
+    else
+      w.slow = w.slow + 1
+      if w.slow >= M.SlowTimes then
+        stop(w, ("its update took over %d ms, %d times in a row"):format(M.SlowMs, M.SlowTimes))
+      end
+    end
   end
 end
 
--- fn(...) safely: its value, or nil and "err" (reported once a failure)
+-- fn(...) safely: its value, or nil and "err" (each new message reported
+-- once: a widget of many items, some failing, says each once)
 local function call(w, fn, ...)
   local ok, v = pcall(fn, ...)
-  if ok then w.failed = nil; return v end
-  if not w.failed then
-    fault.warn("panels", ("%s: %s widget: %s"):format(tostring(w.panel), w.kind, tostring(v)))
+  if ok then return v end
+  local text = why(v)
+  if w.failed ~= text then
+    w.failed = text
+    fault.warn("panels", ("%s: %s widget: %s"):format(tostring(w.panel), w.kind, text))
   end
-  w.failed = true
   return nil, "err"
 end
 
@@ -407,6 +451,8 @@ end
 
 -- text as width cells, aligned
 local function fit(text, width, align)
+  width = max(0, width)
+  if #text > 4 * width then text = text:sub(1, 4 * width) end     -- (a cell: 4 bytes at most)
   local s = screen.cells(text)
   if #s >= width then return screen.raw(s:sub(1, width)) end
   local l = indent(#s, width, align)
@@ -435,6 +481,24 @@ local function every(o, default)
   return e
 end
 
+-- An option in cells (nil: none), a whole number from least; a heading,
+-- text (nil: none; lines: or a list of lines)
+local function cells_opt(v, least, what)
+  if v ~= nil and (type(v) ~= "number" or v % 1 ~= 0 or v < least) then
+    fail("%s %s is not a whole number from %d", what, tostring(v), least)
+  end
+  return v
+end
+local function heading_opt(v, what, lines)
+  local ok = v == nil or type(v) == "string"
+  if lines and type(v) == "table" then          -- (a list, a line each)
+    ok = true
+    for _, l in ipairs(v) do ok = ok and type(l) == "string" end
+  end
+  if not ok then fail("%s: heading %s is not text", what, tostring(v)) end
+  return v
+end
+
 local function check_fn(fn, what)
   if type(fn) ~= "function" then fail("%s: %s is not a function", what, tostring(fn)) end
 end
@@ -442,7 +506,7 @@ end
 function M.label(text, o)
   o = o or {}
   return widget("label", { rows = 1, text = tostring(text), fg = opt_colour(o.fg, "label"),
-                           align = opt_align(o.align, "label"), width = o.width })
+                           align = opt_align(o.align, "label"), width = cells_opt(o.width, 1, "label: width") })
 end
 function Widget.draw_label(w, s, col, row, width)
   s:put(col, row, fit(w.text, width, w.align), w.fg)
@@ -560,8 +624,9 @@ function M.value(label, fn, o)
   check_fn(fn, "value " .. tostring(label))
   return widget("value", { rows = 1, label = tostring(label), fn = fn, format = o.format,
                            colours = colour_list(o.colours, "value"),
-                           fg = opt_colour(o.fg, "value"), label_width = o.label_width,
-                           width = o.width, every = every(o, 5) })
+                           fg = opt_colour(o.fg, "value"),
+                           label_width = cells_opt(o.label_width, 0, "value: label_width"),
+                           width = cells_opt(o.width, 1, "value: width"), every = every(o, 5) })
 end
 function Widget.draw_value(w, s, col, row, width)
   local lw = min(w.label_width or (#screen.cells(w.label) + 1), width)
@@ -623,9 +688,11 @@ function M.indicators(items, o)
     if type(it) ~= "table" then fail("indicators: item %d is not { label, fn }", i) end
     check_fn(it[2], "indicators " .. tostring(it[1]))
   end
-  local columns = o.columns or #items
-  return squares(widget("indicators", { items = items, columns = columns, cell = o.width,
-                                        heading = o.heading, rows = math.ceil(#items / columns) }),
+  local columns = cells_opt(o.columns, 1, "indicators: columns") or #items
+  return squares(widget("indicators", { items = items, columns = columns,
+                                        cell = cells_opt(o.width, 1, "indicators: width"),
+                                        heading = heading_opt(o.heading, "indicators"),
+                                        rows = math.ceil(#items / columns) }),
                  o, #items, "indicators")
 end
 function Widget.draw_indicators(w, s, col, row, width)
@@ -673,7 +740,8 @@ local Names = "123456789ABCDEFG"        -- the MIDI channels
 function M.channels(fn, o)
   o = o or {}
   check_fn(fn, "channels")
-  return squares(widget("channels", { fn = fn, rows = 2, heading = o.heading }), o, #Names,
+  return squares(widget("channels", { fn = fn, rows = 2, heading = heading_opt(o.heading, "channels", true) }),
+                 o, #Names,
                  "channels")
 end
 function Widget.draw_channels(w, s, col, row, width)
@@ -777,7 +845,8 @@ function Widget.update_vu(w, s, frames)
   local dt = frames * frame_s
   local v, err = call(w, w.fn)
   local floor_db = -w.range
-  local now = (not err and type(v) == "number" and v > 0) and max(floor_db, 20 * math.log10(v))
+  -- (0 dB at most: inf, a sound gone wrong, would hold it at the top for good)
+  local now = (not err and type(v) == "number" and v > 0) and min(0, max(floor_db, 20 * math.log10(v)))
               or floor_db
   if dt > 0 then
     if now > w.db then
@@ -848,6 +917,7 @@ function Widget.update_bar(w, s)
   if w.width < 1 then return end
   local v, err = call(w, w.fn)
   local f = type(v) == "number" and (v - w.lo) / (w.hi - w.lo) or 0
+  if f ~= f then f = 0 else f = max(0, min(1, f)) end          -- (NaN, and out of range)
   local text = err or (w.format and format_value(w, v)) or ("%d%%"):format(floor(f * 100 + 0.5))
   local halves = floor(f * w.width * 2 + 0.5)
   if text == w.shown and halves == w.halves then return end
@@ -856,7 +926,7 @@ function Widget.update_bar(w, s)
 end
 
 -- A keyboard. Its keys' notes, from a source: fn(state, level) given two
--- uint8_t[128], zeroed, to fill (as md_tg_notes: state 3 the key down, 2
+-- arrays 0-127, zeroed, to fill (as md_tg_notes: state 3 the key down, 2
 -- held by a pedal, 1 sounding after its key came up; level 0-255)
 local IsBlack = { [1] = true, [3] = true, [6] = true, [8] = true, [10] = true }
 local KeyNames = { "white", "black", "gap", "down", "black_down", "held", "black_held" }
@@ -895,11 +965,16 @@ function M.keys(o)
   end
   local source = o.source or M.notes(o)
   check_fn(source, "keys")
+  -- panels.notes's are md_tg_notes's arrays; a script's source has tables
+  -- 0-127 (a note out of range written there harms nothing)
+  local state, level
+  if o.source then state, level = {}, {}
+  else state, level = ffi.new("uint8_t[128]"), ffi.new("uint8_t[128]") end
   local own = {}
   for _, k in ipairs(KeyNames) do own[k] = opt_colour(o[k], "keys") end
   return widget("keys", { rows = rows, first = first, last = last, source = source, own = own,
                           own_release = colour_list(o.release, "keys"), every = every(o, 1),
-                          state = ffi.new("uint8_t[128]"), level = ffi.new("uint8_t[128]") })
+                          state = state, level = level })
 end
 function Widget.prepare_keys(w)
   w.c = {}
@@ -968,8 +1043,13 @@ function Widget.draw_keys(w, s, col, row, width)
   w.update(w, s, 0)
 end
 function Widget.update_keys(w, s)
-  ffi.fill(w.state, 128)
-  ffi.fill(w.level, 128)
+  local state, level = w.state, w.level
+  if type(state) == "table" then
+    for n = 0, 127 do state[n], level[n] = 0, 0 end
+  else
+    ffi.fill(state, 128)
+    ffi.fill(level, 128)
+  end
   local _, err = call(w, w.source, w.state, w.level)
   local c, gap = w.c, w.c.gap or s.bg
   for n = w.first, w.last do
@@ -1026,7 +1106,7 @@ end
 
 function M.log(o)
   o = o or {}
-  return widget("log", { rows = 0, heading = o.heading, level = o.level or "none",
+  return widget("log", { rows = 0, heading = heading_opt(o.heading, "log"), level = o.level or "none",
                          source = o.source, wrap = o.wrap })
 end
 
@@ -1043,6 +1123,7 @@ end
 -- every often frames for values changed from elsewhere (MIDI)
 function M.menu(o)
   o = o or {}
+  require "menukeys"            -- (the PC keyboard's keys on the menus a view shows)
   local ok, err = pcall(view.style, o)
   if not ok then fail("menu: %s", tostring(err)) end
   return widget("menu", { rows = 1, fill = true, every = 1, often = every(o, 10), o = o })
@@ -1134,6 +1215,9 @@ local function make(p, i)
     fail("%s: border %s is not single or double", what, tostring(panel.border))
   end
   opt_align(spec.align, what)
+  if spec.title ~= nil and type(spec.title) ~= "string" then
+    fail("%s: title %s is not text", what, tostring(spec.title))
+  end
   local pad = spec.pad or 1
   if type(pad) ~= "number" or pad % 1 ~= 0 or pad < 0 then
     fail("%s: pad %s is not a whole number from 0", what, tostring(pad))
@@ -1213,7 +1297,8 @@ local function build(tree)
 end
 
 local function draw_widgets(panel, s)
-  for _, pl in ipairs(panel.placed) do draw(pl.w, s, 0, pl.row, panel.iw - 2 * panel.pad) end
+  local width = max(0, panel.iw - 2 * panel.pad)        -- (a pad wider than the inside: none)
+  for _, pl in ipairs(panel.placed) do draw(pl.w, s, 0, pl.row, width) end
 end
 
 -- Frames, titles and (on a panel with no text pane) the widgets, on the
@@ -1254,9 +1339,10 @@ local function arm()
   local fps = config.get("screen.fps")
   frame_s = 1 / fps
   task = sched.every(1000 / fps, function() M.update(1) end)
+  task.keep = true              -- (through a System Reset: the panels stay shown)
 end
 
-local function show(tree, owner)
+local function lay_out(tree, owner)
   if screen.size() == 0 then return nil, "panels: no screen" end
   local ok, list, panes, by_name = pcall(build, tree)
   if not ok then return nil, list end
@@ -1277,15 +1363,17 @@ local function show(tree, owner)
     else
       panel.background = surface(panel, screen.background, panel.ix + panel.pad, panel.iy)
     end
-    for _, pl in ipairs(panel.placed) do
-      if pl.w.kind == "menu" then views = views + 1 end
-    end
   end
   shown = { list = list, by_name = by_name, panes = screen.panes, tree = tree, owner = owner }
   arm()                                   -- (before drawing: the meters need frame_s)
   draw_background()
   for _, panel in ipairs(list) do
     if panel.surface then draw_widgets(panel, panel.surface) end
+  end
+  for _, panel in ipairs(list) do         -- (a menu too narrow to show any is none)
+    for _, pl in ipairs(panel.placed) do
+      if pl.w.kind == "menu" and (pl.w.width or 0) >= 4 then views = views + 1 end
+    end
   end
   view.views = views
   for _, panel in ipairs(list) do         -- (the first console's: screenconsole.lua)
@@ -1294,12 +1382,28 @@ local function show(tree, owner)
   return true
 end
 
+-- The panels laid out as tree, made as owner's (the task, the layout,
+-- whoever's call it was: a relayout); an error once the layout is made
+-- leaves the setting's layout, not half of this one
+local function show(tree, owner)
+  if showing then return nil, "panels: shown again while being shown (from a widget?)" end
+  local was = hooks.current
+  hooks.current, showing = owner or false, true
+  local ok, done, err = pcall(lay_out, tree, owner)
+  hooks.current, showing, building = was, false, false
+  if ok then return done, err end
+  forget()
+  screen.configure(config.current)
+  return nil, "panels: " .. why(done)
+end
+
 function M.show(tree)
   return show(tree, hooks.owner_now())
 end
 
 -- The panels shown, laid out again (for its owner); a failure reported
 relayout = function(why)
+  if not shown then return nil, "panels: none shown" end
   local ok, err = show(shown.tree, shown.owner)
   if not ok then
     fault.warn("panels", ("%s (%s)"):format(tostring(err):gsub("^panels: ", ""), why))
@@ -1313,10 +1417,13 @@ end
 
 function M.set_enabled(name, on)
   if type(name) ~= "string" then return nil, "panels: a panel's name is a string" end
-  local was = off[name] == nil
+  local before = off[name]
+  local was = before == nil
   if on then off[name] = nil else off[name] = hooks.owner_now() or false end
   if was == (on and true or false) or not shown then return true end
-  return show(shown.tree, shown.owner)
+  local ok, err = show(shown.tree, shown.owner)
+  if not ok then off[name] = before end         -- (as it was: the layout as it was)
+  return ok, err
 end
 
 function M.get(name)
@@ -1341,7 +1448,8 @@ end
 hooks.on("screen.layout", function(panes)
   if building or not shown then return end
   if panes ~= shown.panes then forget() return end
-  draw_background()
+  local ok, err = pcall(draw_background)        -- (a hook that throws is dropped for good)
+  if not ok then fault.warn("panels", "the frames: " .. why(err)) end
 end, { name = "panels" })
 
 config.on_change({ "screen.margin_x", "screen.margin_y" }, function()
