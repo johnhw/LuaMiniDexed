@@ -530,9 +530,9 @@ end
 -- engine.tone_generators TGs get, polyphony for any count up to notes /
 -- polyphony TGs, and notes / TGs (rounded down) for more. On a Pi 4, as
 -- measured (tests/hw/load.sh, every effect on, every note struck at once):
--- the worst chunk of 32 TGs of 32 notes takes 53% of the time a chunk
--- lasts, of 64 of 20 72%, and of 64 of 24 86%: 1280 notes in all leaves
--- room (64 TGs: 20 notes each).
+-- the worst chunk of 32 TGs of 32 notes takes 48% of the time a chunk
+-- lasts, of 64 of 24 72%, and of 64 of 32 90%: 1536 notes in all leaves
+-- room (64 TGs: 24 notes each; 48 TGs: 32).
 -- A Pi 5 is not measured yet: as a Pi 4. Any TG count up to
 -- platform.AllToneGenerators and any polyphony up to platform.MaxNotes can
 -- be set: these are only the defaults (engine.cpu_guard sheds notes if the
@@ -541,8 +541,8 @@ M.ModelDefaults = {
   [1] = { tone_generators = 1, polyphony = 8, notes = 8 },
   [2] = { tone_generators = 8, polyphony = 16, notes = 128 },
   [3] = { tone_generators = 8, polyphony = 16, notes = 128 },
-  [4] = { tone_generators = 32, polyphony = 32, notes = 1280 },
-  [5] = { tone_generators = 32, polyphony = 32, notes = 1280 },
+  [4] = { tone_generators = 32, polyphony = 32, notes = 1536 },
+  [5] = { tone_generators = 32, polyphony = 32, notes = 1536 },
 }
 
 -- The defaults for platform (a model with none: the nearest older one)

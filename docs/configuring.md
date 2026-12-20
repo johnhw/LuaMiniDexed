@@ -62,10 +62,30 @@ To add a board, put a file of its settings in `boards/` (and send it to
 |---|---|---|
 | `sound.device` | `"pwm"` | `"pwm"` (headphone jack), `"i2s"` (DAC), `"hdmi"`, `"null"` |
 | `sound.sample_rate` | `48000` | |
-| `sound.chunk_size` | depends | Samples per buffer. Smaller means less latency but more CPU. |
+| `sound.chunk_size` | `256` on a Pi 2 and up (`1024` with `quad_dac_8chan`), `1024` on a Pi 1, `2304` for HDMI | Samples per audio buffer, all channels counted. Smaller means less latency but more CPU (see [Audio latency](#audio-latency)). |
 | `sound.master_volume` | `27` | 0-127. The gain is the square, so 27 is -27 dB, 64 is -12 dB and 127 is full. |
 | `sound.channels_swapped` | `false` | Swap left and right |
 | `sound.compressor` | not set | `true`/`false` forces every TG's compressor; not set: each performance decides |
+
+#### Audio latency
+
+The sound is made a chunk at a time, and each chunk is played while the next is
+made, so the chunk's length is a delay between a key and its sound. `sound.chunk_size`
+counts the samples of every channel. The default for stereo, 256, is 128 frames: 2.7 ms
+at 48 kHz.
+
+- The size is a whole number of the engine's 64-frame blocks: a multiple of 128 for
+  stereo (64 on a Pi 1), 512 for `quad_dac_8chan`, and 384 for HDMI. Any other value is rounded to
+  the nearest multiple and logged as a warning. It is at most 4096.
+- `chunk_size = 128` (64 frames, 1.3 ms) halves the delay. Each frame then costs 3-10%
+  more, because the engine works a block at a time instead of two at a time. On a Pi
+  4, with every effect on and every note struck at once, 32 TGs of 24 notes took at
+  most 40% of a chunk's time, so it is safe up to about 32 TGs. 64 TGs of 24 notes
+  took up to 94%, which is too close to the limit.
+- A bigger chunk gives more room for CPU spikes, at the cost of a longer delay.
+- To measure your own setup on a Pi, run `tests/hw/load.sh -x 'sound.chunk_size = 128'
+  TGS POLYPHONY`. The CPU guard (`engine.cpu_guard`) also sheds notes if chunks come
+  near their time.
 
 ### Synth engine
 
@@ -78,8 +98,8 @@ To add a board, put a file of its settings in `boards/` (and send it to
 
 The defaults are what each Pi plays comfortably (a Pi 4 was measured; the table is
 `config.ModelDefaults` in `lua/config.lua`). With no `engine.polyphony`, many TGs
-share a budget of notes: a Pi 4 or 5 gives each of up to 40 TGs 32 notes, and more
-TGs 1280 / TGs (48 TGs: 26, 64 TGs: 20); a Pi 2 or 3 gives up to 8 TGs 16 notes, and
+share a budget of notes: a Pi 4 or 5 gives each of up to 48 TGs 32 notes, and more
+TGs 1536 / TGs (56 TGs: 27, 64 TGs: 24); a Pi 2 or 3 gives up to 8 TGs 16 notes, and
 more TGs 128 / TGs. They are not limits: what the CPU can
 do depends on the notes actually sounding, so a Pi 3 can have 16 TGs of 8 notes, or a
 Pi 4 two TGs of 64. The CPU cost is the notes that play, not the TGs or the polyphony

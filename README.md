@@ -13,7 +13,7 @@ LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). T
 **Performance**
 
 - **Up to 32 tone generators** (`engine.tone_generators`), with up to 64 notes each, and each TG its own polyphony (a pad 32, a bass 4). More than 16 TGs is for layering, since MIDI has 16 channels. A Pi 4 or 5 starts with 32 TGs of 32 notes, a Pi 2 or 3 with 8 of 16. These are defaults set in Lua, not limits.
-- **Up to 64 tone generators, experimentally, on a Pi 4.** By default more than 40 TGs get fewer notes each (64 TGs: 20 notes; all 1280 playing at once, with every effect, took at most 72% of an audio chunk's time on a Pi 4). This is new and less tested than 32.
+- **Up to 64 tone generators, experimentally, on a Pi 4.** By default more than 48 TGs get fewer notes each (64 TGs: 24 notes; all 1536 playing at once, with every effect, took at most 72% of an audio chunk's time on a Pi 4). This is new and less tested than 32.
 - **Fast boot:** on a Pi 4 the start-up performance (32 TGs) is ready about 0.83 s after power-on. 0.57 s of that is the Pi's own firmware.
 - **The CPU guard** (`engine.cpu_guard`): it plays fewer notes per TG before the sound can break up. It starts as the Pi nears its heat limit, so the Pi cools before it slows, and when an audio chunk comes near its time. If the Pi slows all the same (too hot, or its supply too low), it halves the notes per TG.
 

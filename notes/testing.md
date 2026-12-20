@@ -147,9 +147,10 @@ QEMU suite passed with it. Anything that could stop the boot is tried in QEMU fi
   (plate reverb), Dattorro's a little less. Operator waves: 60–87% at the worst (every
   operator on one wave); the mki and opl engines 84–91%.
 - Audio load at the most TGs (2026-12-19, 64 slots): 32 TGs × 32 notes 53% at the
-  worst, 64 × 20 (the default for 64) 72%, 64 × 24 86%. 64 TGs idle take about
+  worst, 64 × 20 (then the default for 64) 72%, 64 × 24 86%. 64 TGs idle take about
   twice the time of 32 (300 µs: each TG's compressor, delay and mixing). 2026-12-20,
-  the TGs shared among the cores: 64 × 24 72%, 64 × 32 90%, 32 × 32 48%, 16 × 32 24%.
+  the TGs shared among the cores: 64 × 24 72% (now the default for 64: 1536 notes),
+  64 × 32 90%, 32 × 32 48%, 16 × 32 24%.
 - By ear (I2S DAC and the headphone jack): the plate and Dattorro reverbs, the delay
   and the chorus, alone and together, play cleanly. Settings liked then: Dattorro with
   the performance's reverb size 90, high damp 30, low pass 75, level 65, and

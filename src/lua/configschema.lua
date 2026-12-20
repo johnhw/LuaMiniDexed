@@ -153,7 +153,7 @@ M.schema = {
 
   { "engine.type",                      "choice", "msfa",       "msfa (modern), mki (Mark I) or opl", choices = { "msfa", "mki", "opl" } },
   { "engine.tone_generators",           "number", nil,          "1 to 64 (1 on a Pi 1); nil: 32 on a Pi 4 or 5, 8 on a Pi 2 or 3", min = 1 },
-  { "engine.polyphony",                 "number", nil,          "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (1280 / TGs above 40 TGs: 20 for 64), 16 on a Pi 2 or 3 (128 / TGs above 8), 8 on a Pi 1", min = 1 },
+  { "engine.polyphony",                 "number", nil,          "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (1536 / TGs above 48 TGs: 24 for 64), 16 on a Pi 2 or 3 (128 / TGs above 8), 8 on a Pi 1", min = 1 },
   { "engine.cpu_guard",                 "bool",   true,         "fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed" },
 
   -- (the effects' rows: below, from fxparams.lua)
