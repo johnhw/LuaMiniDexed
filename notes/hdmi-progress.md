@@ -402,6 +402,13 @@ for code page 437; whether a stopped widget should go in `hooks.failed`.
 4. **Paging the log panel:** Shift+Page Up / Shift+Page Down page the system log panel
    (Page Up/Down alone stay program up/down), back to following the newest lines after a
    while or on Shift+End.
+5. **A welcome message on the LCD (not HDMI only):** at power on the LCD shows a
+   message, set by a `display.welcome` setting (a string, default "MiniDexed"; lines
+   split on `\n`; "" for none, showing the menu straight away). It stays until the
+   first interaction (a rotary turn or button, a PC key or other HDMI UI input), and
+   then the menu's usual screen is shown. That first interaction is not acted on as a
+   menu step. The menu has nothing like this today; its `splash` state is only the
+   "Delete / Completed" message.
 
 ## Open problems
 
