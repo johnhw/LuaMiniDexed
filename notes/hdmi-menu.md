@@ -357,8 +357,9 @@ To build on: `console.lua` (the commands, `lua`), `pckeyboard.lua` (the keys; a 
    a two-line function; a `:` command; Esc and F12 give the keys back (a note
    plays). Plus `lineedit` on its own. A QEMU screendump; the suite; the Pi.
 
-Later: Tab completion (a table's fields, the modules), the history kept on the card
-(`SD:/lua/history.txt`), the console over the layout when no panel has it.
+Later: Tab completion (a table's fields, the modules), the console over the layout
+when no panel has it. Not wanted (the user, 2026-12-20): the history kept on the card;
+it lasts the session.
 
 ### 12.2 An 88-key keyboard strip (the user, 2026-12-20)
 
