@@ -134,11 +134,16 @@ public:
 		       && m_pTG[nTG]->GetVoiceInfo (nVoice, rNote, rDown, rSustained, rSounding,
 						    rLevel, rGain, rPitch);
 	}
-	// A TG's notes (CDexedAdapter::GetNotes): 0, nothing merged, if it is
-	// not an active TG
-	unsigned GetNotes (unsigned nTG, uint8_t *pState, uint8_t *pLevel)
+	// A TG's notes (CDexedAdapter::GetNotes): false, nothing merged, if it
+	// is not an active TG
+	bool GetNotes (unsigned nTG, uint8_t *pState, uint8_t *pLevel)
 	{
-		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetNotes (pState, pLevel) : 0;
+		if (nTG >= m_nToneGenerators)
+		{
+			return false;
+		}
+		m_pTG[nTG]->GetNotes (pState, pLevel);
+		return true;
 	}
 	float GetTGPeak (unsigned nTG) const;
 	// The curves stopped, every TG silent and in equal temperament (a full

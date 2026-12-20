@@ -25,6 +25,7 @@
 #include <circle/spinlock.h>
 #include <circle/synchronize.h>
 #include <stdint.h>
+#include <string.h>
 
 // A Dexed whose notes and performance controls may be given a delay: they
 // are then queued, and applied by the core that renders the TG, at the
@@ -171,28 +172,39 @@ public:
 	unsigned GetDropped (void) const { return m_nDropped; }
 
 	// The voices sounding (Dexed::getNumNotesPlaying: not every carrier
-	// silent), and in rDown those with their key down, and the key downs
-	// sent and not applied yet (queued, or due later): a key that is down
-	// as far as the sender knows (a TG that changes channel releases its
-	// notes if it holds any: lua/synth.lua)
+	// silent), and in rDown the keys down as far as the sender knows: the
+	// voices with their key down, as the events waiting (queued, or due
+	// later) will leave them (a TG that changes channel releases its notes
+	// if it holds any: lua/synth.lua)
 	unsigned GetVoiceCount (unsigned &rDown)
 	{
+		uint8_t Down[128] = { 0 };		// voices of each key down
 		m_SpinLock.Acquire ();
-		unsigned nDown = 0;
 		for (uint8_t i = 0; i < used_notes; i++)
 		{
-			if (voices[i].live && voices[i].keydown) nDown++;
+			if (voices[i].live && voices[i].keydown && voices[i].key < 128)
+			{
+				Down[voices[i].key]++;
+			}
 		}
+		// then the events waiting, in the order they came: m_Pending's
+		// (Take appends, and every removal keeps the order), then the
+		// queue's (Take moves them under the lock)
 		for (unsigned i = 0; i < m_nPending; i++)
 		{
-			if (m_Pending[i].Type == EventKeyDown) nDown++;
+			Replay (m_Pending[i], Down);
 		}
-		for (unsigned n = m_nHead; n != m_nTail; n++)	// (Take moves them under the lock)
+		for (unsigned n = m_nHead; n != m_nTail; n++)
 		{
-			if (m_Queue[n & (QueueSize-1)].Type == EventKeyDown) nDown++;
+			Replay (m_Queue[n & (QueueSize-1)], Down);
 		}
 		unsigned nSounding = getNumNotesPlaying ();
 		m_SpinLock.Release ();
+		unsigned nDown = 0;
+		for (unsigned i = 0; i < 128; i++)
+		{
+			nDown += Down[i];
+		}
 		rDown = nDown;
 		return nSounding;
 	}
@@ -207,7 +219,7 @@ public:
 		{
 			const ProcessorVoice &rV = voices[nVoice];
 			uint8_t uchCarriers = FmCore::get_carrier_operators (data[134]);
-			rNote = rV.live ? VoiceKey (rV) : -1;
+			rNote = rV.live ? rV.key : -1;
 			rGain = rV.gain;
 			rPitch = rV.dx7_note->getPitchOffset () * (12.0f / 16777216.0f);
 			rDown = rV.live && rV.keydown;
@@ -222,20 +234,18 @@ public:
 	// The notes' states, merged into pState[128] and pLevel[128] (each kept
 	// at the most of what is there and this TG's voices of the note): state
 	// 3 its key down, 2 held (sustain, sostenuto or hold), 1 sounding after
-	// its key came up; level as GetVoiceInfo's * 16 (0-255). Returns the
-	// voices in use
-	unsigned GetNotes (uint8_t *pState, uint8_t *pLevel)
+	// its key came up; level as GetVoiceInfo's * 16 (0-255; pLevel may be
+	// NULL)
+	void GetNotes (uint8_t *pState, uint8_t *pLevel)
 	{
-		unsigned nLive = 0;
 		m_SpinLock.Acquire ();
 		uint8_t uchCarriers = FmCore::get_carrier_operators (data[134]);
 		for (uint8_t i = 0; i < used_notes; i++)
 		{
 			const ProcessorVoice &rV = voices[i];
 			if (!rV.live) continue;
-			nLive++;
-			int nNote = VoiceKey (rV);
-			if (nNote < 0 || nNote > 127) continue;
+			unsigned nNote = rV.key;
+			if (nNote > 127) continue;
 			uint8_t uchState = rV.keydown ? 3 : IsHeld (rV) ? 2 : 1;
 			if (uchState == 1 && !IsSounding (rV, uchCarriers))	// up: only while it sounds
 			{
@@ -250,7 +260,6 @@ public:
 			}
 		}
 		m_SpinLock.Release ();
-		return nLive;
 	}
 
 	// For the tests: the modulation the controllers give, as last refreshed:
@@ -392,15 +401,12 @@ public:
 	}
 
 private:
-	// A live voice, for GetVoiceInfo and GetNotes (under m_SpinLock): its
-	// key (Dexed keeps it with the voice's transpose); held by sustain,
-	// sostenuto or hold; its level (log2, 0 silent); and as
-	// Dexed::getNumNotesPlaying, sounding unless every carrier is at the
-	// end of its release and below VOICE_SILENCE_LEVEL
-	int VoiceKey (const ProcessorVoice &rV) const
-	{
-		return rV.midi_note - (data[144] - TRANSPOSE_FIX);
-	}
+	// A live voice, for GetVoiceInfo and GetNotes (under m_SpinLock),
+	// found by its key (ProcessorVoice::key, synth-dexed-keys.diff: as it
+	// went down, before the transpose): held by sustain, sostenuto or
+	// hold; its level (log2, 0 silent); and as Dexed::getNumNotesPlaying,
+	// sounding unless every carrier is at the end of its release and below
+	// VOICE_SILENCE_LEVEL
 	static bool IsHeld (const ProcessorVoice &rV)
 	{
 		return rV.sustained || rV.sostenuted || rV.held;
@@ -531,6 +537,31 @@ private:
 	static const unsigned MaxPending = 128;
 	static const unsigned BlockFrames = _N_;
 
+	// A panic or all notes off: every key let go
+	static bool EndsAll (const TEvent &rEvent)
+	{
+		return    rEvent.Type == EventControl && rEvent.B == 0
+		       && (rEvent.A == ControlPanic || rEvent.A == ControlNotesOff);
+	}
+
+	// GetVoiceCount's: an event waiting, applied to the voices of each key
+	// down (Dexed::keyup lets one voice of the key go)
+	static void Replay (const TEvent &rEvent, uint8_t *pDown)
+	{
+		if (rEvent.Type == EventKeyDown)
+		{
+			pDown[rEvent.A & 127]++;
+		}
+		else if (rEvent.Type == EventKeyUp)
+		{
+			if (pDown[rEvent.A & 127] > 0) pDown[rEvent.A & 127]--;
+		}
+		else if (EndsAll (rEvent))
+		{
+			memset (pDown, 0, 128);
+		}
+	}
+
 	// Core 0 (thread or IRQ): at once, or queued (bAt: nTime is the frame
 	// it is due, always queued)
 	void Event (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nTime, bool bAt = false)
@@ -601,9 +632,7 @@ private:
 
 			// A panic or notes off drops the note ons still waiting
 			// (queued before it, due later): a strum stops too
-			if (   Event.Type == EventControl
-			    && (Event.A == ControlPanic || Event.A == ControlNotesOff)
-			    && Event.B == 0)
+			if (EndsAll (Event))
 			{
 				unsigned j = 0;
 				for (unsigned i = 0; i < m_nPending; i++)
