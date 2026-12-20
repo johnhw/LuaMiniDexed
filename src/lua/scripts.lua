@@ -58,6 +58,14 @@
 --
 --   scripts.need(names)           "arpeggio autochord": see M.need
 --
+-- A script a setting chooses (screen.dashboard) is loaded the same way,
+-- from M.LibraryDir, else M.Dir, in a slot of the setting's name: the
+-- next one chosen for the slot replaces it, "" unloads it, and a reset
+-- loads it again. A script already loaded another way is left as it is.
+--
+--   scripts.choose(slot, name)    true, or nil and why (the slot then empty)
+--   scripts.chosen                slot -> { name, from }: what each holds
+--
 -- SysEx upload (lua.script_sysex = false turns it off; from network MIDI,
 -- M.NetworkDevices, only with lua.script_sysex_network on). The messages are
 -- F0 7D 4D 44 <command> ... F7 (7D: the non-commercial manufacturer ID,
@@ -423,6 +431,17 @@ M.needed = needed
 
 local function safe_mode() return rawget(_G, "MINIDEXED_SAFE") ~= nil end
 
+-- A library script's path and source: from M.LibraryDir, else M.Dir; or
+-- nil and why
+local function find(name)
+  for _, dir in ipairs({ M.LibraryDir, M.Dir }) do
+    local path = dir .. "/" .. name .. ".lua"
+    local source = datafile.read(path)
+    if source then return path, source end
+  end
+  return nil, ("%s: not on the card (%s, %s)"):format(name, M.LibraryDir, M.Dir)
+end
+
 -- The scripts a performance needs, by name, apart by spaces ("arpeggio
 -- autochord"). Each one not loaded is loaded, from M.LibraryDir, else
 -- M.Dir; each that an earlier call loaded and names is not here now is
@@ -455,14 +474,9 @@ function M.need(names)
       if safe_mode() then
         problems[#problems + 1] = name .. ": not loaded (safe mode)"
       else
-        local path, source
-        for _, dir in ipairs({ M.LibraryDir, M.Dir }) do
-          path = dir .. "/" .. name .. ".lua"
-          source = datafile.read(path)
-          if source then break end
-        end
-        if not source then
-          problems[#problems + 1] = ("%s: not on the card (%s, %s)"):format(name, M.LibraryDir, M.Dir)
+        local path, source = find(name)
+        if not path then
+          problems[#problems + 1] = source
         else
           local ok, err = M.load(name, source, path)
           if ok then
@@ -475,6 +489,32 @@ function M.need(names)
     end
   end
   return problems
+end
+
+-- Scripts chosen by a setting: slot -> { name, from } (the file it was
+-- loaded from: replaced since, it is not the slot's)
+local chosen = {}
+M.chosen = chosen
+
+local function holds(c)
+  local s = c and loaded[c.name]
+  return s ~= nil and s.from == c.from
+end
+
+function M.choose(slot, name)
+  local was = chosen[slot]
+  if was and was.name == name and holds(was) then return true end
+  chosen[slot] = nil
+  if holds(was) then M.unload(was.name) end
+  if name == nil or name == "" or loaded[name] then return true end
+  if not valid_name(name) then return nil, tostring(name) .. ": not a script name" end
+  if safe_mode() then return nil, name .. ": not loaded (safe mode)" end
+  local path, source = find(name)
+  if not path then return nil, source end
+  local ok, err = M.load(name, source, path)
+  if not ok then return nil, ("%s: %s"):format(name, tostring(err):match("^[^\n]*")) end
+  chosen[slot] = { name = name, from = path }
+  return true
 end
 
 ---------------------------------------------------------------------------
@@ -740,11 +780,17 @@ end
 function M.reset()
   undo = {}
   for name in pairs(needed) do needed[name] = nil end
+  local slots = {}
+  for slot, c in pairs(chosen) do slots[slot], chosen[slot] = c.name, nil end
   outgoing, transfer = nil, nil
   if #order == 0 and not M.boot_loads then return end
   for i = #order, 1, -1 do M.unload(order[i]) end
   local count = M.boot_loads and M.load_all() or 0
   log("reset: the scripts as at boot (%d loaded)", count)
+  for slot, name in pairs(slots) do
+    local ok, err = M.choose(slot, name)
+    if not ok then fault.warn(slot, err) end
+  end
   -- the performance's own (its load_scripts), and its data for them
   fault.call("performance scripts", require("performance").scripts_again)
 end

@@ -11,8 +11,8 @@
 #
 # Test data: generated config, performance and voice bank test cases
 # (SD:/test/, SD:/performance/), the Lua equivalence tests (tests/lua/ as
-# SD:/lua/tests/; examples/scripts/ as SD:/examples/; examples/pictures/
-# as SD:/pictures/) and, if a clone of
+# SD:/lua/tests/; examples/scripts/ as SD:/examples/ and, as a release
+# has them, SD:/lua/library/; examples/pictures/ as SD:/pictures/) and, if a clone of
 # https://github.com/Banana71/Soundplantage is found in $SOUNDPLANTAGE (default ~/build/Soundplantage), its
 # performances, as CI puts them on the SD card (converted to Lua with
 # tools/ini2lua.py, as a user would).
@@ -64,9 +64,10 @@ fi
 # device and the given changes, in the names of the old ini (the porting
 # script applies them)
 # (and the debug log lines the tests read; no splash, which holds each boot
-# 1.5 s: tests/lua/splash.lua shows its own)
+# 1.5 s: tests/lua/splash.lua shows its own; no dashboard, so the tests see
+# the plain log screen: tests/lua/dashboard.lua loads it)
 sets=(--set "SoundDevice=${SD_SOUND:-null}" --set 'debug.log="debug"' --set 'display.type="hd44780"'
-	--set 'screen.splash=""')
+	--set 'screen.splash=""' --set 'screen.dashboard=""')
 for kv in "$@"; do sets+=(--set "$kv"); done
 python3 "$REPO/tools/ini2lua.py" config --defaults "${sets[@]}" -o "$OUT/minidexed.lua"
 
@@ -149,6 +150,8 @@ mmd -i "$MT" ::/lua/tests
 mcopy -i "$MT" "$REPO"/tests/lua/*.lua ::/lua/tests/	# require "tests.NAME"
 mmd -i "$MT" ::/examples
 mcopy -i "$MT" "$REPO"/examples/scripts/*.lua ::/examples/	# for "test examples"
+mmd -i "$MT" ::/lua/library	# ... and where a release has them (screen.dashboard)
+mcopy -i "$MT" "$REPO"/examples/scripts/*.lua ::/lua/library/
 mmd -i "$MT" ::/pictures
 mcopy -i "$MT" "$REPO"/examples/pictures/*.lua ::/pictures/	# screen.picture (test screenlua)
 if [ -d "$QDIR/extra" ] && [ -n "$(ls -A "$QDIR/extra")" ]; then

@@ -965,7 +965,7 @@ The screen, its panes, panels, themes and Lua console are set up in
 list every call: `lua/screen.lua` (panes, text in colours, boxes, pictures,
 `screen.layout(panes)` for a layout of the script's own, `screen.layout()` for the
 setting's again), `lua/panels.lua` (framed panels of widgets, the way
-`examples/scripts/hdmilayout.lua` fills the screen), `lua/themes.lua` (the colours by
+`examples/scripts/hdmilayout.lua`, the default dashboard, fills the screen), `lua/themes.lua` (the colours by
 role) and `lua/keycodes.lua` (a PC keyboard's key codes by name). Whatever a script lays
 out or colours goes when it is unloaded.
 
@@ -1064,8 +1064,8 @@ When the performance loads, each script named that isn't loaded is loaded, from
 `performance.load` hook runs, so the script sees its own saved settings. When the next
 performance doesn't name a script, it is unloaded again.
 
-The boot doesn't load `SD:/lua/library/`, so keep scripts there that only some
-performances use. A release's card has the example scripts there. Some scripts stay
+The boot doesn't load `SD:/lua/library/` (but for the screen's dashboard, the one
+`screen.dashboard` names), so keep scripts there that only some performances use. A release's card has the example scripts there. Some scripts stay
 loaded whatever the performance says: one loaded at boot, from the console or over
 SysEx, and one replaced since. A script that is missing or fails is reported (on the
 display and in the Problems menu), and the performance still plays. In safe mode

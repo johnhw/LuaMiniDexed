@@ -199,6 +199,7 @@ screen = {
   splash_ms = 500,                   -- 0 to 10000; ms the splash is held after the fade
   splash_row = 8,                    -- 0 to 59; rows down from the top the splash starts
   panes = nil,                       -- the screen's panes, up to 16, each { name, kind = "log" or "text", x, y, w, h (cells, from 0; the frame's outside), fg, bg, level, source, wrap, border = "single" or "double", title, ... } (docs/configuring.md, HDMI screen); frames may share their lines; nil: one log pane, the whole screen within the margins
+  dashboard = "hdmilayout",          -- the script that lays the screen out as a dashboard, by name: SD:/lua/library/NAME.lua (else SD:/lua/scripts/), loaded at boot if there is a screen (not in safe mode); changed, the old one goes and the new one comes; one not found is a problem; "": none, the screen as screen.panes has it
 }
 
 -- HD44780 character LCD (display.type = "hd44780"): on GPIO pins, or on an I2C backpack

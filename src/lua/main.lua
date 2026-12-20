@@ -138,6 +138,15 @@ function M.set_constants(modules)
   end
 end
 
+-- screen.dashboard: the script that lays the screen out (scripts.choose),
+-- none without a screen; one that cannot be loaded is a problem, and the
+-- screen stays as screen.panes has it
+function M.dashboard(cfg)
+  local name = screen.size() > 0 and cfg.screen.dashboard or ""
+  local ok, err = scripts.choose("screen.dashboard", name)
+  if not ok then fault.warn("screen.dashboard", err) end
+end
+
 -- The start-up sequence. C++ has read the settings (config.lua) and made
 -- the hardware objects: the sound device, the display, the MIDI devices;
 -- it set none of the state. Each step is { name, function(cfg) }, run in
@@ -194,6 +203,10 @@ M.boot = {
   { "scripts", function(cfg)    -- SD:/lua/scripts/*.lua (scripts.lua)
     scripts.start(cfg)
     live.configure(cfg)
+  end },
+  { "dashboard", function(cfg)  -- screen.dashboard: a script lays the screen out
+    M.dashboard(cfg)
+    config.on_change("screen.dashboard", M.dashboard)
   end },
   { "performance", function()   -- the start-up performance (in steps)
     performance.apply_startup()

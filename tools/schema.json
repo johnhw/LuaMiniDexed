@@ -135,6 +135,7 @@
 	{"path": "screen.splash_ms", "kind": "number", "default": 500, "comment": "ms the splash is held after the fade", "min": 0, "max": 10000},
 	{"path": "screen.splash_row", "kind": "number", "default": 8, "comment": "rows down from the top the splash starts", "min": 0, "max": 59},
 	{"path": "screen.panes", "kind": "panes", "comment": "the screen's panes, up to 16, each { name, kind = \"log\" or \"text\", x, y, w, h (cells, from 0; the frame's outside), fg, bg, level, source, wrap, border = \"single\" or \"double\", title, ... } (docs/configuring.md, HDMI screen); frames may share their lines; nil: one log pane, the whole screen within the margins"},
+	{"path": "screen.dashboard", "kind": "string", "default": "hdmilayout", "comment": "the script that lays the screen out as a dashboard, by name: SD:/lua/library/NAME.lua (else SD:/lua/scripts/), loaded at boot if there is a screen (not in safe mode); changed, the old one goes and the new one comes; one not found is a problem; \"\": none, the screen as screen.panes has it"},
 	{"path": "hd44780.i2c_address", "kind": "i2c", "comment": "nil: on GPIO pins; an I2C backpack is often 0x27"},
 	{"path": "hd44780.pin_enable", "kind": "pin", "default": 17},
 	{"path": "hd44780.pin_register_select", "kind": "pin", "default": 4},

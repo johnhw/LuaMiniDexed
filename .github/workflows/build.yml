@@ -87,9 +87,13 @@ jobs:
           # copy of one in SD:/lua/ replaces it; docs/using_lua.md)
           mkdir -p sdcard/lua
           # The example scripts, loaded only by a performance that names
-          # them (its load_scripts; docs/using_lua.md)
+          # them (its load_scripts; docs/using_lua.md), or by a setting
+          # (screen.dashboard: hdmilayout, the HDMI screen's layout)
           mkdir -p sdcard/lua/library
           cp ./examples/scripts/*.lua sdcard/lua/library/
+          # The pictures: the splash (screen.splash), the dashboard's title
+          mkdir -p sdcard/pictures
+          cp ./examples/pictures/*.lua sdcard/pictures/
           # fast=true: the CPU at full speed (without it, Circle's speed is
           # the lowest once the Pi has been above socmaxtemp, for good);
           # socmaxtemp: above it, 600 MHz until 3 C cooler (default 60, most

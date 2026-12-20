@@ -311,6 +311,7 @@ screen.splash_fade_ms = 1000   -- how long it takes to fade in from white
 screen.splash_ease = 2     -- the fade's curve: 1 even, 2 or 3 slow at first
 screen.splash_ms = 500     -- how long it is held after the fade
 screen.splash_row = 8      -- how far down it starts
+screen.dashboard = "hdmilayout"   -- the script that lays the screen out ("": none)
 ```
 
 At power on the screen shows the splash picture by itself, centred across the screen,
@@ -320,6 +321,15 @@ for `splash_ms`. The boot waits for the splash, and the sound starts only after 
 so with the defaults the synth is ready about 1.5 s later than without one. A full
 reset does not show it again. Set `screen.splash = ""` for no splash (from the next
 boot; left out, the setting is the logo).
+
+With a screen, the boot loads a **dashboard**: the script `screen.dashboard` names, from
+`SD:/lua/library/` (else `SD:/lua/scripts/`), which lays the screen out. The default,
+`hdmilayout`, is the panels described below (the release card has it in
+`SD:/lua/library/`). `screen.dashboard = ""` leaves the plain log screen (the layout of
+`screen.panes`). Changed while running, the old dashboard is unloaded and the new one
+loaded; a full reset loads it again. A name that is not on the card, or a script that
+fails, is shown in the menu's Problems, and the screen stays plain. Without a screen,
+or in safe mode, none is loaded.
 
 A picture is made from ANSI art by `tools/ansi2lua.py` (see `examples/pictures/`). A
 script can show one later with `screen.splash(picture, ms, row)`: it is held for `ms`
@@ -443,7 +453,8 @@ The widgets are `label`, `gap`, `value` (a colour table, a rate), `indicators`
 (a label and a square, lit by a true value or, for a moment, by a count that
 changes), `channels` (16 of them), `vu` (a meter in dB: it rises at once, falls 20 dB
 a second and holds its peak for a second, all adjustable), `bar` (the value
-shown over it), `keys` (a keyboard), `picture` (one from `SD:/pictures/`, its colours
+shown over it), `table` (a row for each of a count, in columns: below), `keys` (a
+keyboard), `picture` (one from `SD:/pictures/`, its colours
 mapped to others to tint it: `recolour`; `P.picture` gives nil and why for a file that
 is not a picture), `row` (widgets side by side), `menu`, `console`
 and `log`. Each calls its function at its own rate (`every`, in ms), and draws only what
@@ -465,6 +476,15 @@ in the TGs: green while its key is down, blue while a pedal holds it, amber whil
 sounds after its key came up, dimming as it dies. It shows every TG's notes, or
 `P.keys { channel = 1 }` those on a MIDI channel, `P.keys { tgs = { 1, 2 } }` those of
 some TGs, or `source = fn` notes from elsewhere.
+
+`P.table(columns, { count = n })` is a table: a row for each of `count` (a number, or a
+function giving it), each column `{ heading = "Vol", fn = function(i) ... end, width = 3,
+align = "right", format = ..., colours = ... }` giving row `i`'s value, formatted and
+coloured as a `value`'s. A column with no width shares what the others leave. It takes
+the rows left in its panel (or `lines = n`); more rows than fit are shown a page at a
+time, the next every `page` ms (4000; 0: the first page only). A cell is drawn only when
+its value changes, so a table of 32 rows read four times a second (`every`, 250 ms)
+costs little.
 
 `P.menu()` (the last widget of its panel: it takes the rows left) shows the menus as an
 outline: the items opened to get there, then the list in full, with each value's
@@ -488,9 +508,14 @@ and right, Home and End, Ctrl+left and right by word, Backspace and Delete, Ctrl
 K, U and W as in a shell, up and down for earlier lines, Page Up and Down for the
 output.
 
-`examples/scripts/hdmilayout.lua` fills the whole screen this way: the audio, the OSC and
-MIDI messages, the menu, stats, network and configuration panels, the Lua console, a
-keyboard and the log. Its Stats panel reads the CPU guard (`cpuguard.state()`): a
+`examples/scripts/hdmilayout.lua`, the default dashboard, fills the whole screen this
+way: the audio, the OSC and MIDI messages, the synth, the menu, stats, network and
+configuration panels, the Lua console, a keyboard and the log. Its Synth panel shows
+the performance's name, the tempo and a table of the TGs: each one's MIDI channel,
+voice, volume, pan and the notes it sounds (more TGs than fit are shown a page at a
+time). Its Stats panel's Heart square flashes on each beat: in time with the music
+while the transport runs, and at the tempo set while it is stopped, so it also shows
+that the screen is alive. The Stats panel reads the CPU guard (`cpuguard.state()`): a
 TG's voices as the guard caps them, the temperature, the clock, the C heap left, and
 missed audio buffers, chunks the sound device had
 to fill with silence because the audio was late (`md_audio_underruns`). That count turns
@@ -522,14 +547,15 @@ the menu's, the keyboard's and the meters'. A panel is coloured by its **role**:
 layout gives each panel one (`{ name = "midi", role = "messages", ... }`) and a theme
 colours roles (`roles = { messages = { accent = 80 } }`; `accent`: the frame and title),
 so a theme suits any layout. The roles the themes colour: `audio`, `messages`,
-`console`, `title`, `menu`, `status`, `network`, `settings` and `log`. A theme's
+`console`, `title`, `menu`, `status`, `synth`, `network`, `settings` and `log`. A theme's
 `panels = { name = ... }` is only for one layout's own panels; a panel's own colours in
 the layout win over the theme's. Colours a layout's widgets ask for by name come from
 the theme's `names` (`P.role("title", default)`). `P.theme()` gives the name of the one
 in use. A theme can define colours of its own by RGB. To change the look, edit
 a theme there or add one (`require("themes").mine = { ... }` in a script, then
-`P.set_theme("mine")`). `hdmilayout.lua` uses the default theme. Copy it to
-`SD:/lua/scripts/` to have it at every boot, and change its `Layout` to rearrange it:
+`P.set_theme("mine")`). `hdmilayout.lua` uses the default theme. To make a dashboard
+of your own, copy it to `SD:/lua/library/mine.lua`, set `screen.dashboard = "mine"`,
+and change its `Layout` to rearrange it:
 the keyboard and the title have sizes, the other panels share the screen by weight, so
 it fits any screen size and margins.
 

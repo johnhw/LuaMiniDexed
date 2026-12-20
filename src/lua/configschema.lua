@@ -201,6 +201,7 @@ M.schema = {
   { "screen.splash_ms",                 "number", 500,          "ms the splash is held after the fade", min = 0, max = 10000 },
   { "screen.splash_row",                "number", 8,            "rows down from the top the splash starts", min = 0, max = 59 },
   { "screen.panes",                     "panes",  nil,          "the screen's panes, up to 16, each { name, kind = \"log\" or \"text\", x, y, w, h (cells, from 0; the frame's outside), fg, bg, level, source, wrap, border = \"single\" or \"double\", title, ... } (docs/configuring.md, HDMI screen); frames may share their lines; nil: one log pane, the whole screen within the margins" },
+  { "screen.dashboard",                 "string", "hdmilayout", "the script that lays the screen out as a dashboard, by name: SD:/lua/library/NAME.lua (else SD:/lua/scripts/), loaded at boot if there is a screen (not in safe mode); changed, the old one goes and the new one comes; one not found is a problem; \"\": none, the screen as screen.panes has it" },
 
   { "hd44780.i2c_address",              "i2c",    nil,          "nil: on GPIO pins; an I2C backpack is often 0x27" },
   { "hd44780.pin_enable",                       "pin",    17 },
