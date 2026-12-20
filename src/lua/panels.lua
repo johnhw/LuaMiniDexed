@@ -120,6 +120,18 @@
 --           the label, then under it [█████24%░░░░] (one row with
 --           inline = true): fn() -> a value; format as value's (default:
 --           a percentage of min-max); every default 60
+--   panels.table(columns, { count, lines, page, every })
+--           a row for each of count (a number, or fn() -> it), its cells
+--           from columns { { heading, fn, width, align, format, colours,
+--           fg }, ... }: fn(i) -> row i's value, shown as a value's (format,
+--           colours, fg); width its cells (default: an equal share of what
+--           the others leave), a space between columns; the headings in a
+--           row above, in the labels' colour (if any column has one).
+--           lines: the rows shown (default: the rows left; then it is the
+--           panel's last widget); more than fit are shown a page at a time,
+--           the next every page ms (default 4000; 0: the first page only).
+--           A cell is drawn only when its value or colour changes. every
+--           default 250
 --   panels.keys({ first, last, rows, source, tgs, channel, white, black,
 --           gap, down, black_down, held, black_held, release, every })
 --           a keyboard, notes first-last (default 21-108: a piano's 88),
@@ -935,6 +947,94 @@ function Bar.update(w, s)
   if text == w.shown and halves == w.halves then return end
   w.shown, w.halves = text, halves
   s:put(w.at, w.bar_row, screen.bar_runs(w.span, f, text, w.fg or s.fg, s.bg))
+end
+
+-- A table: columns side by side, a row for each of count. Each cell keeps
+-- the value it shows (w.shown, w.shown_fg: flat, row by row), so a value
+-- that has not changed is neither formatted nor drawn
+local Unset = {}                -- (a cell to draw again: no value is this)
+
+local function Count(v, what, key)            -- a number, or a function giving it
+  if type(v) == "function" then return v end
+  return whole(0)(v, what, key)
+end
+
+local ColumnSpec = { heading = Text, fn = Fn, width = whole(1), align = Align, format = Format,
+                     colours = Levels, fg = Colour }
+local Table = kind("table", { count = Count, lines = whole(1), page = { Ms, 4000 },
+                              every = { Ms, 250 } })
+function M.table(columns, o)
+  if type(columns) ~= "table" or #columns == 0 then bad("table", "columns", columns, "a list") end
+  local cols, heading = {}, false
+  for i, c in ipairs(columns) do
+    local what = "table column " .. i
+    cols[i] = options(ColumnSpec, c, what)
+    Fn(cols[i].fn, what, "fn")
+    heading = heading or cols[i].heading ~= nil
+  end
+  local w = widget("table", o, { cols = cols, heading = heading })
+  if w.count == nil then bad("table", "count", nil, "a number or a function") end
+  if w.lines then w.rows = w.lines + (heading and 1 or 0)
+  else w.rows, w.fill = 1, true end     -- (the rows left, as the layout is made)
+  return w
+end
+-- Where each column goes (a space between them; one with no width an
+-- equal share of what the others leave; one past the edge cut, or left
+-- out), and the headings
+function Table.draw(w, s, col, row, width)
+  local fixed, free = 0, 0
+  for _, c in ipairs(w.cols) do
+    if c.width then fixed = fixed + c.width else free = free + 1 end
+  end
+  local share = free > 0 and floor(max(0, width - fixed - (#w.cols - 1)) / free) or 0
+  local x = col
+  w.at, w.span = {}, {}
+  for i, c in ipairs(w.cols) do
+    w.at[i], w.span[i] = x, max(0, min(c.width or share, col + width - x))
+    if w.heading and w.span[i] > 0 then
+      s:put(x, row, fit(c.heading or "", w.span[i], c.align), s.label)
+    end
+    x = x + (c.width or share) + 1
+  end
+  w.top = row + (w.heading and 1 or 0)
+  w.lines_shown = max(0, w.rows - (w.heading and 1 or 0))
+  w.shown, w.shown_fg = {}, {}
+  for k = 1, w.lines_shown * #w.cols do w.shown[k] = Unset end
+  w.first, w.page_left = 0, w.page
+end
+-- The cells that changed; rows past count blank. More rows than fit: a
+-- page at a time, the next every page ms
+function Table.update(w, s, ms)
+  local lines, ncols = w.lines_shown, #w.cols
+  if lines == 0 then return end
+  local n, err = w.count, nil
+  if type(n) == "function" then n, err = call(w, n) end
+  n = type(n) == "number" and n or 0
+  if n <= lines or w.page == 0 then w.first = 0
+  else
+    w.page_left = w.page_left - ms
+    if w.page_left <= 0 then
+      w.first, w.page_left = w.first + lines, w.page
+      if w.first >= n then w.first = 0 end
+    end
+  end
+  for r = 1, lines do
+    local i, base = w.first + r, (r - 1) * ncols
+    for k = 1, ncols do
+      local c, span = w.cols[k], w.span[k]
+      if span > 0 then
+        local v, e
+        if err then e = r == 1 and k == 1 and err or nil      -- (the count failed)
+        elseif i <= n then v, e = call(w, c.fn, i) end
+        local fg = e and s.error or colour_of(c.colours, v, c.fg)
+        local at = base + k
+        if e or v ~= w.shown[at] or fg ~= w.shown_fg[at] then
+          w.shown[at], w.shown_fg[at] = e and Unset or v, fg
+          s:put(w.at[k], w.top + r - 1, fit(e or format_value(c, v), span, c.align), fg)
+        end
+      end
+    end
+  end
 end
 
 -- A keyboard. Its keys' notes, from a source: fn(state, level) given two

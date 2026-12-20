@@ -21,6 +21,10 @@
 --   6. Times in ms (every); a NaN count does not keep a square lit; a bar's
 --      label not in ASCII; a failing source reported by its panel's
 --      number when it has no name.
+--   7. A widget too slow time after time is stopped; the others go on.
+--   8. A table: headings, a cell drawn only when it changes, colours by
+--      value, pages, rows past the count blank, a count that fails; tables
+--      refused.
 -- The hash covers the cells after each part, and the pixels once.
 
 local N = require "native"
@@ -348,6 +352,68 @@ function M.run(log)
     check(fault.last and tostring(fault.last.error):find("stopped", 1, true) ~= nil,
           "the stop reported")
     panels.SlowMs = slow_ms
+
+    -- 8. a table: headings, a cell formatted and drawn only when it
+    -- changes, its colour by value, rows past the count blank, pages, a
+    -- count that fails; tables refused
+    local tv = { count = 2, vals = { 5, 6, 7 }, formats = 0, fail = false }
+    ok, err = panels.show { cols = { { name = "table", widgets = {
+      panels.table({
+        { heading = "N", fn = function(i) return i end, width = 2, align = "right" },
+        { heading = "Name", fn = function(i) return "row" .. i end, width = 6 },
+        { heading = "V", fn = function(i) return tv.vals[i] end, width = 3, align = "right",
+          format = function(v) tv.formats = tv.formats + 1; return v .. "!" end,
+          colours = { { 5, "red" }, { 1e9, "green" } } },
+      }, { count = function()
+             if tv.fail then error("broken on purpose") end
+             return tv.count
+           end, lines = 2, page = 100, every = 0 }),
+    } } } }
+    check(ok, "a layout with a table: " .. tostring(err))
+    local tp = panels.get("table") and panels.get("table").text_pane
+    if tp then
+      local function line(r) return (tp:read(1, r, 13)) end
+      local function fg(col, r) local _, a = tp:read(col, r, 1); return a[1] % 256 end
+      same(line(0), " N Name     V", "a table's headings")
+      same(line(1) .. "|" .. line(2), " 1 row1    5!| 2 row2    6!", "its rows")
+      check(fg(12, 1) == screen.colour("red") and fg(12, 2) == screen.colour("green"),
+            "a cell's colour by its value")
+      local f0 = tv.formats
+      panels.update(1)
+      check(tv.formats == f0, "unchanged: nothing formatted")
+      tv.vals[1] = 9
+      panels.update(1)
+      check(tv.formats == f0 + 1 and line(1) == " 1 row1    9!", "a value changed: that cell only")
+      tv.count = 3
+      panels.update(2)
+      same(line(1), " 1 row1    9!", "more rows than fit: the first page for page ms")
+      panels.update(1)
+      same(line(1) .. "|" .. line(2), " 3 row3    7!|             ", "then the next, a row past "
+           .. "the count blank")
+      panels.update(3)
+      same(line(1), " 1 row1    9!", "then the first again")
+      tv.fail = true
+      panels.update(1)
+      check(line(1) == "er           " and fg(1, 1) == panels.get("table").error,
+            "a count that fails: err (cut to the first column), the rest blank")
+      tv.fail = false
+      panels.update(1)
+      same(line(1), " 1 row1    9!", "and back")
+    end
+    local function table_refused(fn, want, what)
+      local ok2, e = pcall(fn)
+      check(not ok2 and tostring(e):find(want, 1, true), ("%s: %s"):format(what, tostring(e)))
+    end
+    table_refused(function() return panels.table({}, { count = 1 }) end, "columns", "no columns")
+    table_refused(function() return panels.table({ { heading = "x" } }, { count = 1 }) end,
+                  "fn", "a column with no fn")
+    table_refused(function() return panels.table({ { fn = print } }) end, "count", "no count")
+    table_refused(function() return panels.row(panels.table({ { fn = print } }, { count = 1 })) end,
+                  "not a widget for a row", "a table of the rows left in a row")
+    check(pcall(panels.row, panels.table({ { fn = print } }, { count = 1, lines = 2 })),
+          "a table of some lines in a row")
+    h:add(T.md_test_screen_hash())
+    panels.stop()
 
   end)
   log(("%d checks failed"):format(failed))

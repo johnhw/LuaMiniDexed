@@ -183,6 +183,11 @@ local function hostile(titled)
   add(P.vu, "u", pick(Junk), { every = 1 })
   add(P.indicators, { { "a", pick(Junk) }, { "b", pick(Junk) } }, { columns = pick(Widths) })
   add(P.channels, pick(Junk), { heading = pick({ "ch", 5, NONE }) })
+  add(P.table, { { heading = pick({ "h", 5, NONE }), fn = pick(Junk), format = pick(Formats),
+                   width = pick(Widths), align = pick({ "right", "up", NONE }) },
+                 { fn = pick(Junk), colours = pick({ { { 0, "red" } }, NONE }) } },
+        { count = pick({ 3, 40, -1, 0 / 0, 1e9, pick(Junk) }), lines = pick({ 3, 0 }),   -- (some lines: the keys come after)
+          page = r(0, 50), every = 1 })
   add(P.keys, { rows = r(1, 3), source = function(st, lv)
     st[200], st[-1], lv[1000], st[60], lv[60] = 3, 3, 300, pick({ 3, 2, 1, "x", 0 / 0 }), 0 / 0
   end })
