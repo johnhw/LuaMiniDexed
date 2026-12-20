@@ -242,6 +242,13 @@ CSV and XML exports) into a picture with its palette. A layout would then be:
    given.
 5. Frames never overlap: each panel has its own whole frame; neighbours do not share
    a line (8b shared them; changed after 8c: `panels.lua`'s splits tile exactly).
+6. (2026-12-20) A margin round the screen for TVs that cut its edges (overscan):
+   `screen.margin_x` 4 columns, `margin_y` 2 rows (about the same in pixels); the
+   default layout and panels keep inside it. Done in ed3607a.
+7. (2026-12-20) The VU meters have dynamics that behave nicely: in dB and seconds,
+   rising at once, falling 20 dB a second, the peak held a second. Done in ed3607a.
+8. (2026-12-20, minor) Indicators in columns line up: in each column the squares sit
+   after its longest label (the effects' `Reverb■ Chorus■ FX   ■`).
 
 ## 10a. The stretched layout (the user, 2026-12-19)
 
@@ -278,3 +285,33 @@ go (it has small glitches, not to be copied). In columns and rows of the screen:
   the `menu.shown` hook, undo (§4).
 - 8e. The user's layout, full screen, as a script; screendumps; the Pi.
 - Later: `tools/rex2lua.py` (§9), for pictures and backgrounds.
+- Wishlist: the on-screen Lua console (§12).
+
+## 12. Wishlist
+
+### 12.1 An on-screen Lua console (the user, 2026-12-20)
+
+Not in the user's layout, and wanted: a key combination on the PC keyboard that
+focuses a console, where Lua typed in is run live, with a basic line editor.
+
+- **Focus:** a key combination (to choose; Ctrl+Alt+C, or a function key such as F12,
+  that nothing else takes) moves the keys from the menu and the piano keys to the
+  console, and back. While it has them, the keyboard plays no notes. Esc, or the same
+  combination, gives them back.
+- **Where:** a console panel (a log pane for the output, an input line under it), or one
+  shown over the layout while focused. This is to decide with the layout (8e).
+- **Running:** each line runs as `console.lua`'s `lua` command does now over the serial
+  port. It runs in the main loop under `fault.call`, so an error is printed and nothing
+  stops; the watchdog still holds a line that runs too long. `=expr` (or a line that is
+  an expression) prints its values. `print` goes to the console's pane.
+- **Line editing:** the usual keys: left and right, Home and End, Backspace and Delete,
+  Ctrl+left and right by word, Ctrl+A, E, K, U and W as in a shell. A line longer than
+  the pane scrolls sideways.
+- **History:** up and down step through earlier lines. It is kept for the session, and
+  maybe on the card (`SD:/lua/history.txt`).
+- **Later, perhaps:** Tab to complete names (the fields of a table, the modules), the
+  console's other commands (`help`, `stats`, `test ...`) as well as Lua, and the output
+  paged back with Shift+PgUp.
+
+To build on: `console.lua` (the commands, `lua`), `pckeyboard.lua` (the keys; a script's
+`keys` hook can take them), and log panes (`panel:print`).

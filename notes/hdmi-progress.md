@@ -85,7 +85,9 @@ Steps 1 and 2 below are done (2026-12-20); 3 is next.
 4. **8e, the user's layout, full screen:** as a script, following
    `pilayout-wide.txt`. The Configuration panel is new; Stats is wider. Take
    screendumps, then run it on the Pi.
-5. **Later:** `tools/rex2lua.py` (`hdmi-menu.md` §9). The scratchpad converters this
+5. **Wishlist:** the on-screen Lua console (`hdmi-menu.md` §12.1, the user,
+   2026-12-20): a key combination focuses it; live Lua with a line editor and history.
+6. **Later:** `tools/rex2lua.py` (`hdmi-menu.md` §9). The scratchpad converters this
    would be based on were `xp2lua256.py` and `xp2txt.py`. A `.xp` file is gzip: an
    int32 version, an int32 layer count, then per layer the width, the height, and
    cells column by column (a uint32 glyph, fg RGB, bg RGB; transparent bg is FF00FF).

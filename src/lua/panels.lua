@@ -39,7 +39,8 @@
 --           items { { label, fn }, ... }: the label and a square, lit when
 --           fn() is true, or for hold frames after a number fn() gives
 --           changes (a count of events); in columns of width cells, or in
---           one row; heading after them, in the labels' colour
+--           one row, the squares of a column lined up after its longest
+--           label; heading after them, in the labels' colour
 --   panels.channels(fn, { heading, on, off, hold, every })
 --           16 squares under 123456789ABCDEFG: fn(ch) for ch 1-16, as an
 --           indicator's; heading (a string or a list, a line each) beside
@@ -320,17 +321,22 @@ function Widget.draw_indicators(w, s, col, row, width)
     cell = 0
     for _, it in ipairs(w.items) do cell = max(cell, #screen.cells(it[1]) + 2) end
   end
+  -- the squares in a column lined up: after its longest label
+  local longest = {}
+  for i, it in ipairs(w.items) do
+    local k = (i - 1) % w.columns
+    longest[k] = max(longest[k] or 0, #screen.cells(it[1]))
+  end
   w.where, w.s = {}, s
-  local c = col
   for i, it in ipairs(w.items) do
     local k = (i - 1) % w.columns
     local r = row + floor((i - 1) / w.columns)
-    c = col + k * cell
-    if c + 1 < col + width then
-      local l = screen.cells(it[1])
-      local text = l:sub(1, max(0, min(#l, col + width - c - 1)))
+    local c = col + k * cell
+    local at = min(c + longest[k], col + width - 1)
+    if at > c then
+      local text = screen.cells(it[1]):sub(1, at - c)
       s:put(c, r, screen.raw(text), s.label)
-      w.where[i] = { c + #text, r }
+      w.where[i] = { at, r }
     end
   end
   if w.heading then

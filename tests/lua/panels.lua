@@ -181,8 +181,8 @@ function M.run(log)
   v.kbd = 1
   panels.update(1)
   check(attrs(ap, 16, 3, 1) == tostring(On), "KBD lit by a count")
-  same(ap:read(1, 10, 26), "Reverb\254  Chorus\254  FX\254     ", "indicators in columns")
-  same(ap:read(1, 11, 14), "EQ\254      Comp.", "their second row")
+  same(ap:read(1, 10, 26), "Reverb\254  Chorus\254  FX   \254  ", "indicators in columns, lined up")
+  same(ap:read(1, 11, 16), "EQ    \254  Comp. \254", "their second row")
   check(attrs(ap, 7, 10, 1) == tostring(On) and attrs(ap, 24, 11, 1) == tostring(On), "Reverb and Delay lit")
 
   -- the VU meter: 25 cells after "L", in pane row 5
