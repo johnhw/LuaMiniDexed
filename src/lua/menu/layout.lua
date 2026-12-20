@@ -199,6 +199,7 @@ for _, row in ipairs(perf.tg_schema) do
       p.to_number = function(v) return perf.to_number(row, v) end
       p.from_number = function(n) return perf.from_number(row, n) end
     end
+    p.default = row[3]                  -- (the value, not its number: to_number)
     M.TGParameters[row[1]] = p
   end
 end

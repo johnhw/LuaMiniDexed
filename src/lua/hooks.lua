@@ -81,6 +81,10 @@
 --   menu.build (menus)
 --       the menus were built (menu.lua, M.menus): add or change items.
 --       Adding a handler here rebuilds the menus.
+--   menu.shown (line1, line2, line3)
+--       the menus wrote the display (menu.lua): another view of them (the
+--       HDMI screen's, menuview.lua) redraws from menu.current(),
+--       menu.editing() and menu.value_at(i)
 --   performance.load (perf, data)
 --       a performance file was read, before it is applied; perf may be
 --       changed. data: the file's table (perffile.lua), with what scripts
@@ -150,7 +154,7 @@ M.Points = {}
 for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_aftertouch",
         "midi.cc", "midi.program", "midi.aftertouch", "midi.pitch_bend",
         "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
-        "ui.event", "keys", "display.draw", "menu.build", "performance.load",
+        "ui.event", "keys", "display.draw", "menu.build", "menu.shown", "performance.load",
         "performance.applied", "performance.save", "tempo.start", "tempo.stop",
         "tempo.continue", "tick", "file.changed", "screen.layout" } do
   M.Points[p] = true

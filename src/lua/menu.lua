@@ -83,10 +83,16 @@ local function voice_name(tg) return S.voice_name(tg) end
 
 -- Writes the screen; in learn mode a parameter's screen says "Learn" on
 -- line 1, where its menu's name goes (learn.lua: moving a control learns it)
+-- Then runs the menu.shown hook (menu, param, value): another view of the
+-- menus (the HDMI screen's, menuview.lua) redraws from the state
 local write = display.write
-local function screen(menu, ...)
+local shown_lines = { "", "", "" }      -- the screen last written (M.shown_text)
+local function screen(menu, param, value, ...)
   if learn.mode() and learn.listening() then menu = "Learn" end
-  return write(menu, ...)
+  local r = write(menu, param, value, ...)
+  shown_lines[1], shown_lines[2], shown_lines[3] = menu, param, value
+  hooks.run("menu.shown", menu, param, value)
+  return r
 end
 
 ---------------------------------------------------------------------------
@@ -214,8 +220,10 @@ end
 -- What every item that edits a value does with an event: steps the value
 -- (p: { min, max, step }) on down and up and writes it with set(value),
 -- and passes the shortcut events to shortcut(event). Returns the value to
--- show, or nil if there is nothing more to do.
+-- show, or nil if there is nothing more to do. It also notes what is being
+-- edited (s.editing: the item, p, the value, set), for M.set_value.
 local function edit(event, p, value, set, shortcut)
+  s.editing = { item = at(s.parent, s.item), p = p, set = set }
   if event == StepDown or event == StepUp then
     value = step(value, p, event)
     set(value)
@@ -325,14 +333,18 @@ end
 -- set runs as the script that made the item (hooks.current), so the tasks
 -- and curves it starts are the script's, and go when it is unloaded.
 function M.value_item(spec)
-  local p = { min = spec.min or 0, max = spec.max or 127, step = spec.step or 1 }
   local format = spec.format or tostring
+  local p = { min = spec.min or 0, max = spec.max or 127, step = spec.step or 1,
+              default = spec.default, format = format }
   local owner = hooks.owner_now()
   local function set(v) as_owner(owner, spec.set, v) end
   return { name = spec.name, handler = function(event)
     if not edit(event, p, spec.get(), set) then return end
     local value = spec.get()
     screen(parent_name(), item_name(), format(value), value > p.min, value < p.max)
+  end, value = function()
+    local v = spec.get()
+    return { value = v, p = p, text = format(v) }
   end }
 end
 
@@ -413,7 +425,8 @@ end
 -- (the step changes the TG's voice, and its bank at the ends)
 function H.program(event)
   local tg = this_tg()
-  local p = { min = 1, max = VoicesPerBank, next = function(_, up) return step_program_skip(tg, up) end }
+  local p = { min = 1, max = VoicesPerBank, steps_only = true,
+              next = function(_, up) return step_program_skip(tg, up) end }
   local value = edit(event, p, S.get(tg, "voice"),
     function() midi.send_program(tg) end, tg_shortcut)
   if not value then return end
@@ -498,17 +511,18 @@ end
 
 local function fx_item(effect, param)
   local e, pn = effect.name, param.name
+  local p = { min = param.min, max = param.max, step = param.step, default = param.default,
+              next = function(v, up) return M.fx_step(param, v, up) end,
+              format = function(v) return M.fx_text(param, v) end }
+  local function set(v) fx.set(e, pn, v); flush() end
   return { name = fx_label(pn), handler = function(event)
     learn.target { path = e .. "." .. pn, name = fx_label(e) .. " " .. fx_label(pn) }
+    if not edit(event, p, fx.get(e, pn), set) then return end
     local v = fx.get(e, pn)
-    if event == StepDown or event == StepUp then
-      fx.set(e, pn, M.fx_step(param, v, event == StepUp))
-      flush()
-    elseif event ~= Update and event ~= UpdateParameter then
-      return
-    end
-    v = fx.get(e, pn)
     screen(parent_name(), item_name(), M.fx_text(param, v), v > param.min, v < param.max)
+  end, value = function()
+    local v = fx.get(e, pn)
+    return { value = v, p = p, text = M.fx_text(param, v), choices = param.choices and true }
   end }
 end
 
@@ -979,7 +993,7 @@ function H.all_voice(event)
     tg_set(1, "voice", S.get(1, "voice"))
     return 1
   end
-  local p = { min = 1, max = VoicesPerBank, next = next_value }
+  local p = { min = 1, max = VoicesPerBank, next = next_value, steps_only = true }
   if not edit(event, p, 1, function()
     for t = 2, s.tgs do
       S.set(t, "bank", S.get(1, "bank"))
@@ -1434,6 +1448,143 @@ function M.path()
     names[#names + 1] = it and it.name or "?"
   end
   return "/" .. table.concat(names, "/")
+end
+
+---------------------------------------------------------------------------
+-- The values behind the items, for a view that shows a whole list (the
+-- HDMI screen's: menuview.lua). A value is
+--   { value = n, p = { min, max, step, default, next, steps_only, format },
+--     text = as the LCD shows it, format = fn(n) -> the text of any n }
+-- or { text = ... } alone (a value shown, not a number: a device, a
+-- voice's name), or nil (no value: a submenu, a command).
+
+-- A record for p and the number v (format_value's get: an operator's)
+local function record(p, v, params, name, get)
+  local function format(n)
+    if params then return format_value(params, name, n, get) end
+    return p.format and p.format(n, get) or tostring(n)
+  end
+  return { value = v, p = p, text = format(v), format = format }
+end
+
+-- The value of item it, in a list whose own parameter is up (an
+-- operator's list: the operator; a controller's: its name), of TG tg
+local function value_of(it, up, tg)
+  if it.value then return it.value() end
+  local h, param = it.handler, it.param
+  if h == H.tg or h == H.modulation or h == H.all then
+    if h == H.modulation then param = up .. "." .. param end
+    if h == H.all then tg = 1 end
+    local p = M.TGParameters[param]
+    if not p or not tg then return nil end
+    return record(p, D.to_number(p, S.get(tg, param)), M.TGParameters, param)
+  elseif h == H.setting then
+    local p = M.SettingParameters[param]
+    return p and record(p, D.to_number(p, config.get(param)), M.SettingParameters, param)
+  elseif h == H.voice then
+    local p = M.VoiceParameters[param]
+    return p and tg and record(p, S.voice_get(tg, param), M.VoiceParameters, param)
+  elseif h == H.op then
+    if not tg or type(up) ~= "number" then return nil end
+    local get = op_getter(tg, up)
+    if param == "wave" or param == "p1" or param == "p2" then
+      local p, index = op_wave_param(tg, up, param)
+      local v = S.voice_get(tg, ("op%d.%s"):format(up, param))
+      local r = { value = index or v, p = p, text = format_value(M.OPParameters, param, v, get) }
+      if param == "wave" then
+        r.format = function(i)
+          local w = waves.List[i]
+          return w and (w.label or tostring(w.id)) or tostring(i)
+        end
+      end
+      return r
+    end
+    local p = M.OPParameters[param]
+    return p and record(p, S.voice_get(tg, ("op%d.%s"):format(up, param)), M.OPParameters, param, get)
+  elseif h == H.voice_bank and tg then
+    local v = S.get(tg, "bank")
+    return { value = v, p = { min = 1, max = MaxVoiceBank, step = 1 }, text = v .. "=" .. S.bank_name(v) }
+  elseif h == H.program and tg then
+    return { text = pad3(S.get(tg, "bank")) .. ":" .. pad3(S.get(tg, "voice")) .. " " .. voice_name(tg) }
+  elseif h == H.tg_delay and tg then
+    local hd = math.floor(S.tg_state(tg).delay * 100 + 0.5)
+    return { value = hd, p = { min = 0, max = S.DelayMax * 100, next = delay_next }, text = delay_text(hd) }
+  elseif h == H.response and tg then
+    local v = response.get(tg, param)
+    return { text = type(v) == "string" and (D.ShapeNames[v] or v) or "Custom" }
+  elseif h == H.device and tg then
+    local v = midi.tg_device_text(tg)
+    return { text = v == "" and "Any" or v }
+  elseif h == H.master_volume then
+    local v = S.master_volume()
+    return { value = v, p = { min = 0, max = 127, step = S.VolumeStep }, text = F.volume(v) }
+  end
+  return nil
+end
+
+-- The value of item i of the list shown (nil: none, or a list is not
+-- shown). Errors are the caller's (a view calls it with pcall).
+function M.value_at(i)
+  local it = at(s.current, i)
+  if not it then return nil end
+  local tg = s.current == menus.tg and s.parameter or this_tg()
+  return value_of(it, s.parameter, tg)
+end
+
+-- What is being edited (a value's screen shown), or nil (a list): { item,
+-- p, value (a record, as M.value_at's, or nil), text (the LCD's line 2) }
+function M.editing()
+  local e = s.editing
+  local it = at(s.parent, s.item)
+  if s.current or not e or e.item ~= it then return nil end
+  local up = s.depth > 0 and s.stack[s.depth - 1].parameter or nil
+  local ok, v = pcall(value_of, it, up, this_tg())
+  return { item = it, p = e.p, value = ok and v or nil, text = shown_lines[3] }
+end
+
+-- The lines the menus last wrote: line 1, line 2 (the LCD's)
+function M.shown_text() return shown_lines[1], shown_lines[2], shown_lines[3] end
+
+-- Sets the value being edited to v (held to its range), through its own
+-- setter, and redraws: as a turn of the encoder would, but to any value.
+-- false: nothing is being edited, or the value only steps (a program).
+function M.set_value(v)
+  local e = M.editing()
+  if not e or type(v) ~= "number" or v ~= v or e.p.steps_only then return false end
+  local t = s.timer             -- a message showing ends, as a key ends it
+  if t then
+    s.timer = nil
+    t.fn()
+    e = M.editing()
+    if not e then return false end
+  end
+  local p = e.p
+  v = math.max(p.min, math.min(p.max, v))
+  s.editing.set(v)
+  handle(UpdateParameter)
+  flush()
+  return true
+end
+
+-- Steps the value being edited n steps up (n < 0: down), as n turns of the
+-- encoder; fine: by 1 where the step is larger (else as a step). Then the
+-- current value's record. false: nothing is being edited.
+function M.nudge(n, fine)
+  local e = M.editing()
+  if not e then return false end
+  local p = e.p
+  if fine and not p.next and (p.step or 1) > 1 and e.value and e.value.value then
+    return M.set_value(e.value.value + (n < 0 and -1 or 1) * math.abs(n))
+  end
+  for _ = 1, math.abs(n) do M.event(n < 0 and StepDown or StepUp) end
+  return true
+end
+
+-- Sets the value being edited to its default, if it has one
+function M.set_default()
+  local e = M.editing()
+  if not e or e.p.default == nil then return false end
+  return M.set_value(D.to_number(e.p, e.p.default))
 end
 
 -- Sets up the menus at the start

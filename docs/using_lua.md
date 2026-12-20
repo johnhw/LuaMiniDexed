@@ -90,6 +90,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.panic` | `channel, cc, device`: after All Notes Off or System Reset | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
 | `menu.build` | `menus`: add items to the menus | |
+| `menu.shown` | `line1, line2, value`: the menus wrote the display (a view of them redraws) | |
 | `display.draw` | `rows, columns`: the screen about to be shown; change any row | |
 | `keys` | `report, n, device`: a USB PC keyboard's key report | Used up |
 | `performance.load` | `perf, data`: before a performance is applied | |
@@ -852,6 +853,20 @@ items, the other changes the value of the item shown.
 
 `menu.path()` gives the screen shown as a path (`"/TG1/Cutoff"`), so
 `menu.go(menu.path())` comes back to it later.
+
+A view of its own (the HDMI screen's menu is one) reads the values behind the items and
+sets them through the menus, so the display, the encoder and the view stay in step:
+
+| Call | Does |
+|---|---|
+| `menu.value_at(i)` | item `i` of the list shown: `{ value, p, text, format }` (`p`: `min`, `max`, `step`, `default`; `format(n)` the text of any `n`), `{ text }` for a value that is not a number, or nil (a submenu, a command) |
+| `menu.editing()` | while a value's screen is shown: `{ item, p, value, text }`; nil in a list |
+| `menu.set_value(v)` | sets the value shown to `v` (held to its range) through its own setter, and redraws; false if none, or if it only steps (a program) |
+| `menu.nudge(n, fine)` | `n` steps up (down if `n < 0`), as `n` turns; `fine`: by 1 where a step is larger (Volume's 8) |
+| `menu.set_default()` | the value shown back to its default, if it has one (TG settings, effects, `value_item`'s `default`) |
+| `menu.shown_text()` | the three lines last written (line 1, line 2, the value) |
+
+The hook `menu.shown (line1, line2, value)` runs after each write of the display.
 
 ### More display rows
 
