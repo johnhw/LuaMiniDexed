@@ -311,6 +311,7 @@ screen.splash_fade_ms = 1000   -- how long it takes to fade in from white
 screen.splash_ease = 2     -- the fade's curve: 1 even, 2 or 3 slow at first
 screen.splash_ms = 500     -- how long it is held after the fade
 screen.splash_row = 8      -- how far down it starts
+screen.blank_after_ms = 0  -- black after this long with no input (0: never)
 ```
 
 At power on the screen shows the splash picture by itself, centred across the screen,
@@ -334,6 +335,29 @@ given in `screen.panes` are placed where they say, margins or not
 With no monitor plugged in the Pi gives no framebuffer and the screen stays off;
 `hdmi_force_hotplug=1` in `config.txt` gives one anyway. `screen.fps`,
 `screen.budget_us`, the margins and `screen.panes` apply at once when changed.
+
+**Blanking.** A TV on stage, or an OLED panel, can burn in a picture that stays for
+hours. `screen.blank_after_ms` turns the screen black after that long with no input:
+`screen.blank_after_ms = 10 * 60000` is ten minutes (the settings file is Lua, so the
+sum works). It is 0, never, by default, so that a screen gone black is never mistaken
+for a fault. Input shows it again, and does what it always does as well (a note played
+sounds, a key or button does its action): the buttons and encoders, a PC key, MIDI from
+any device (but its clock and active sensing) and any menu event. The actions
+`screen_off`, `screen_on` and `screen` (one, then the other: a button's toggle) blank it
+at once and bring it back; after `screen_off`, input in the next second does not show it
+again (the release of the key or button that blanked it). While it is black nothing is
+drawn and nothing is sent to the screen, but the log goes on, and everything is there
+again at once when it comes back.
+
+**Paging the log.** Shift+Page Up and Shift+Page Down on a PC keyboard page the system
+log back and forward, a screen at a time (Page Up and Down alone still change program),
+and Shift+End goes back to the newest lines; so does a page left alone for 30 s
+(`screenui.FollowMs`). The rows paged back show above the log, at the right of its
+frame's top line. The log paged is the plain screen's, or the panel named `log` of a
+panels layout (`hdmilayout.lua`'s System log). The actions `log_page_up`,
+`log_page_down` and `log_follow` do the same from a button, an encoder or a MIDI
+button. While the Lua console has the keys (F12), Page Up and Down page its output
+instead.
 
 `screen.panes` splits the screen into panes, up to 16. A script's layout
 (`screen.layout(panes)`) replaces it until the script goes; `screen.layout()` puts the
@@ -578,6 +602,7 @@ The actions:
 | Menu screens | `goto:PATH`: show a menu item by its names, from Home if PATH starts with `/` (`goto:/TG1/Voice`, `goto:/TG1/Note Limits/Low`, `goto:/Effects`) |
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` |
 | System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card) |
+| HDMI screen | `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again) |
 | MIDI learn | `learn` (the next control moved moves the parameter shown) `learn_mode` (on or off) |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
 | Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:tg1.voice=5`, `set:tg3.channel=omni`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set any TG setting of the performance file, in its form (every TG, `all.` too, or `tgN.` for one), or an effect's parameter, or step it (on an encoder, each detent steps it) |
@@ -811,8 +836,8 @@ These apply at once:
 - the controls;
 - `performance.select_channel`, `select_to_load` and `fade_ms`;
 - `display.midi_activity`, `show_midi_edits` and `show_cc_edits`;
-- `screen.fps`, `screen.budget_us`, `screen.margin_x`, `screen.margin_y` and
-  `screen.panes`;
+- `screen.fps`, `screen.budget_us`, `screen.margin_x`, `screen.margin_y`,
+  `screen.blank_after_ms` and `screen.panes`;
 - tuning, `debug.log`, `debug.midi_dump` and `engine.cpu_guard`.
 
 The others (the sound device, the TG count, the displays, network, USB) apply from the
