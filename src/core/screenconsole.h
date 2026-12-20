@@ -141,7 +141,7 @@ public:
 	// not drawn within MaxFreezeDrawMicros: let go) and sent it out: the
 	// cells, the log and layouts change as ever behind it, and show when
 	// it ends (a splash)
-	// (While blanked: no freeze.)
+	// (While blanked: no freeze; while being shown again, one may start.)
 	void Freeze (unsigned nMillis);
 	// The screen black (bBlank; burn-in on a stage TV or an OLED panel):
 	// the frames draw it black (within their budget), send that out, and
@@ -235,6 +235,7 @@ private:
 	// Blank: drawing the cells black, the black sent out, drawing the
 	// cells again (sent out once all are drawn)
 	enum TBlank { BlankNone, BlankDrawing, BlankOut, BlankWaking };
+	bool IsBlank (void) const { return m_Blank == BlankDrawing || m_Blank == BlankOut; }
 
 	static void LineHandler (TLogSeverity Severity, const char *pSource,
 				 const char *pMessage, const char *pTime, void *pParam);

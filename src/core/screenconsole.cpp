@@ -50,7 +50,8 @@ static const u16 DefaultLogColours[] =
 	CScreenConsole::Grey
 };
 static const u16 NormalAttr = CScreenConsole::White;
-static const u16 BlackPixel = 0;		// (RGB565: whatever the palette's black is)
+static const u16 BlackPixel = 0;		// (RGB565 black, not the palette's: a blank is drawn
+						//  by memset, all bytes 0)
 
 #if RASPPI >= 4
 // DMA4: its own engine, fast, and the audio does not mind it (notes/hdmi.md §9.5)
@@ -706,7 +707,7 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 void CScreenConsole::Freeze (unsigned nMillis)
 {
 	CancelFreeze ();
-	if (nMillis == 0 || m_Blank != BlankNone)
+	if (nMillis == 0 || IsBlank ())
 	{
 		return;
 	}
@@ -719,7 +720,7 @@ void CScreenConsole::Freeze (unsigned nMillis)
 
 void CScreenConsole::Blank (bool bBlank)
 {
-	if (bBlank == (m_Blank == BlankDrawing || m_Blank == BlankOut))
+	if (bBlank == IsBlank ())
 	{
 		return;
 	}
@@ -1183,21 +1184,32 @@ void CScreenConsole::DrawRow (unsigned nRow, unsigned nX1, unsigned nX2)
 	// (a write to part of a line would put the old rest back)
 	CleanAndInvalidateDataCacheRange ((uintptr) (m_pPixels + nRow * CellHeight * Width),
 					  CellHeight * Width * sizeof (u16));
-	const TCell *pRow = m_Freeze == FreezeDrawing ? m_FreezeCells[nRow] : m_Cells[nRow];
-	bool bBlack = m_Blank == BlankDrawing;
-	for (unsigned x = nX1; x <= nX2; x++)
+	u16 *pRowPixels = m_pPixels + nRow * CellHeight * Width;
+	if (m_Blank == BlankDrawing)		// (black: no glyphs to draw)
 	{
-		const TCell &Cell = pRow[x];
-		const u16 *pGlyph = ConsoleFont[Cell.Char];
-		u16 nFore = bBlack ? BlackPixel : m_Palette[Cell.Attr & 0xFF];
-		u16 nBack = bBlack ? BlackPixel : m_Palette[Cell.Attr >> 8];
-		u16 *p = m_pPixels + nRow * CellHeight * Width + x * CellWidth;
-		for (unsigned y = 0; y < CellHeight; y++, p += Width)
+		for (unsigned y = 0; y < CellHeight; y++)
 		{
-			u16 nBits = pGlyph[y];
-			for (unsigned i = 0; i < CellWidth; i++, nBits <<= 1)
+			memset (pRowPixels + y * Width + nX1 * CellWidth, 0,
+				(nX2 - nX1 + 1) * CellWidth * sizeof (u16));
+		}
+	}
+	else
+	{
+		const TCell *pRow = m_Freeze == FreezeDrawing ? m_FreezeCells[nRow] : m_Cells[nRow];
+		for (unsigned x = nX1; x <= nX2; x++)
+		{
+			const TCell &Cell = pRow[x];
+			const u16 *pGlyph = ConsoleFont[Cell.Char];
+			u16 nFore = m_Palette[Cell.Attr & 0xFF];
+			u16 nBack = m_Palette[Cell.Attr >> 8];
+			u16 *p = pRowPixels + x * CellWidth;
+			for (unsigned y = 0; y < CellHeight; y++, p += Width)
 			{
-				p[i] = (nBits & 0x8000) ? nFore : nBack;
+				u16 nBits = pGlyph[y];
+				for (unsigned i = 0; i < CellWidth; i++, nBits <<= 1)
+				{
+					p[i] = (nBits & 0x8000) ? nFore : nBack;
+				}
 			}
 		}
 	}

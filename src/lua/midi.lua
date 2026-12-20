@@ -1002,12 +1002,8 @@ end
 -- its first input
 local parsers = {}
 
--- A key report (report[0] the modifiers, report[1..6] the keys down: the
--- "keys" hook, hooks.lua) from a device, as a USB PC keyboard sends it:
--- the ui.input hook first, then the keys hook, then pckeyboard.lua plays it (unless
--- pckeyboard.Enabled is false). Tests and scripts may call it too.
--- A report with a key or modifier down (not every key up, nor the empty
--- report some keyboards send when plugged in)
+-- A report with any key or modifier still down (not one with every key
+-- up, nor the empty report some keyboards send when plugged in)
 local function pressed(report, n)
   for i = 0, n - 1 do
     if report[i] ~= 0 then return true end
@@ -1015,6 +1011,11 @@ local function pressed(report, n)
   return false
 end
 
+-- A key report (report[0] the modifiers, report[1..6] the keys down: the
+-- "keys" hook, hooks.lua) from a device, as a USB PC keyboard sends it:
+-- the ui.input hook first (for a report with a key down), then the keys
+-- hook, then pckeyboard.lua plays it (unless pckeyboard.Enabled is
+-- false). Tests and scripts may call it too.
 function M.keys(report, n, device)
   if hook_lists["ui.input"] and pressed(report, n) and run("ui.input", "keyboard") then
     return
