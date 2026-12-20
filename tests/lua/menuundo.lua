@@ -25,6 +25,7 @@ local performance = require "performance"
 local pckeyboard = require "pckeyboard"
 local S = require "synth"
 local fault = require "fault"
+local keycodes = require "keycodes"
 local hash = require "tests.hash"
 
 local M = {}
@@ -209,12 +210,13 @@ function M.run(log)
     report[0], report[1] = 0, 0
     kbd(report, 8)
   end
-  press(0x01, 0x1D)                             -- Ctrl+Z
+  local Ctrl, Z, Y = keycodes.Ctrl, keycodes.letter "Z", keycodes.letter "Y"
+  press(Ctrl, Z)
   check("ctrl+z", S.get(1, "cutoff"), 30)
-  press(0x01, 0x1C)                             -- Ctrl+Y
+  press(Ctrl, Y)
   check("ctrl+y", S.get(1, "cutoff"), 31)
-  press(0x01, 0x1D)
-  press(0x03, 0x1D)                             -- Ctrl+Shift+Z
+  press(Ctrl, Z)
+  press(Ctrl + keycodes.Shift, Z)
   check("ctrl+shift+z", S.get(1, "cutoff"), 31)
   check("no notes", played, 0)
   actions.run("undo")

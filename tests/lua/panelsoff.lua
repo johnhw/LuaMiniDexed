@@ -19,15 +19,12 @@ local T = N.test
 local screen = require "screen"
 local panels = require "panels"
 local hash = require "tests.hash"
+local screentest = require "tests.screentest"
 
 local M = {}
 
 function M.run(log)
-  local s = screen.stats()
-  if s.available == 0 then
-    log("no screen (screen.enabled false, or no framebuffer)")
-    return false
-  end
+  if not screentest.available(log) then return false end
   local h = hash.new()
   local failed = 0
   local function check(ok, what)
@@ -37,90 +34,86 @@ function M.run(log)
     end
   end
 
-  T.md_test_screen_hold(1)
-  T.md_test_screen_clear()
-  local reads, kept = 0, 0
-  local function layout()
-    return { cols = {
-      { name = "vals", title = "Values", widgets = {
-        panels.value("Count", function() reads = reads + 1; return reads end, { every = 1 }) } },
-      { name = "msgs", title = "Messages", widgets = { panels.log { level = "none" } } },
-      { name = "keep", title = "Kept", widgets = {
-        panels.value("Kept", function() kept = kept + 1; return kept end, { every = 1 }) } },
-    } }
-  end
-  local function title_row(name)
-    local p = panels.get(name)
-    return screen.background:read(p.x, p.y, p.w)
-  end
-  local function blank_inside(name)
-    local p = panels.get(name)
-    for r = 0, p.ih - 1 do
-      local chars, attrs = screen.background:read(p.ix, p.iy + r, p.iw)
-      if chars ~= (" "):rep(p.iw) then return false end
+  screentest.held(function()
+    local reads, kept = 0, 0
+    local function layout()
+      return { cols = {
+        { name = "vals", title = "Values", widgets = {
+          panels.value("Count", function() reads = reads + 1; return reads end, { every = 1 }) } },
+        { name = "msgs", title = "Messages", widgets = { panels.log { level = "none" } } },
+        { name = "keep", title = "Kept", widgets = {
+          panels.value("Kept", function() kept = kept + 1; return kept end, { every = 1 }) } },
+      } }
     end
-    return true
-  end
+    local function title_row(name)
+      local p = panels.get(name)
+      return screen.background:read(p.x, p.y, p.w)
+    end
+    local function blank_inside(name)
+      local p = panels.get(name)
+      for r = 0, p.ih - 1 do
+        local chars, attrs = screen.background:read(p.ix, p.iy + r, p.iw)
+        if chars ~= (" "):rep(p.iw) then return false end
+      end
+      return true
+    end
 
-  -- 1. all on
-  check(panels.enabled("vals") and panels.enabled("msgs"), "all on at the start")
-  check(panels.show(layout()), "a layout")
-  local panes_on = #screen.panes
-  check(panes_on == 3 and screen.pane("vals.widgets") and screen.pane("msgs.log"), ("its panes (%d)"):format(panes_on))
-  reads, kept = 0, 0
-  panels.update(5)
-  check(reads > 0 and kept > 0, ("the sources read (%d, %d)"):format(reads, kept))
-  panels.get("msgs"):print("one")
-  T.md_test_screen_run(100, 0)
-  h:add(T.md_test_screen_hash())
+    -- 1. all on
+    check(panels.enabled("vals") and panels.enabled("msgs"), "all on at the start")
+    check(panels.show(layout()), "a layout")
+    local panes_on = #screen.panes
+    check(panes_on == 3 and screen.pane("vals.widgets") and screen.pane("msgs.log"), ("its panes (%d)"):format(panes_on))
+    reads, kept = 0, 0
+    panels.update(5)
+    check(reads > 0 and kept > 0, ("the sources read (%d, %d)"):format(reads, kept))
+    panels.get("msgs"):print("one")
+    T.md_test_screen_run(100, 0)
+    h:add(T.md_test_screen_hash())
 
-  -- 2. two off
-  check(panels.set_enabled("vals", false), "vals off")
-  check(panels.set_enabled("msgs", false), "msgs off")
-  check(not panels.enabled("vals") and not panels.enabled("msgs") and panels.enabled("keep"), "enabled()")
-  check(#screen.panes == 1 and not screen.pane("vals.widgets") and not screen.pane("msgs.log")
-        and screen.pane("keep.widgets"), ("their panes gone (%d left)"):format(#screen.panes))
-  check(title_row("vals"):find("Values (off)", 1, true), "the title says off: " .. title_row("vals"))
-  check(title_row("msgs"):find("Messages (off)", 1, true), "the title says off: " .. title_row("msgs"))
-  check(blank_inside("vals") and blank_inside("msgs"), "blank inside")
-  reads, kept = 0, 0
-  panels.update(5)
-  check(reads == 0, ("the source of a panel off is not read (%d)"):format(reads))
-  check(kept > 0, "a panel on goes on")
-  local ok, err = pcall(function() panels.get("msgs"):print("dropped") end)
-  check(ok, "a print to a panel off is dropped: " .. tostring(err))
-  T.md_test_screen_run(100, 0)
-  h:add(T.md_test_screen_hash())
+    -- 2. two off
+    check(panels.set_enabled("vals", false), "vals off")
+    check(panels.set_enabled("msgs", false), "msgs off")
+    check(not panels.enabled("vals") and not panels.enabled("msgs") and panels.enabled("keep"), "enabled()")
+    check(#screen.panes == 1 and not screen.pane("vals.widgets") and not screen.pane("msgs.log")
+          and screen.pane("keep.widgets"), ("their panes gone (%d left)"):format(#screen.panes))
+    check(title_row("vals"):find("Values (off)", 1, true), "the title says off: " .. title_row("vals"))
+    check(title_row("msgs"):find("Messages (off)", 1, true), "the title says off: " .. title_row("msgs"))
+    check(blank_inside("vals") and blank_inside("msgs"), "blank inside")
+    reads, kept = 0, 0
+    panels.update(5)
+    check(reads == 0, ("the source of a panel off is not read (%d)"):format(reads))
+    check(kept > 0, "a panel on goes on")
+    local ok, err = pcall(function() panels.get("msgs"):print("dropped") end)
+    check(ok, "a print to a panel off is dropped: " .. tostring(err))
+    T.md_test_screen_run(100, 0)
+    h:add(T.md_test_screen_hash())
 
-  -- 3. it holds for a new layout
-  check(panels.show(layout()), "the layout again")
-  check(#screen.panes == 1 and not panels.enabled("vals"), "still off after a new layout")
-  check(panels.set_enabled("vals", false), "off again: no change")
+    -- 3. it holds for a new layout
+    check(panels.show(layout()), "the layout again")
+    check(#screen.panes == 1 and not panels.enabled("vals"), "still off after a new layout")
+    check(panels.set_enabled("vals", false), "off again: no change")
 
-  -- 4. on again
-  check(panels.set_enabled("vals", true), "vals on")
-  check(panels.set_enabled("msgs", true), "msgs on")
-  check(panels.enabled("vals") and panels.enabled("msgs") and #screen.panes == panes_on,
-        ("the panes back (%d)"):format(#screen.panes))
-  check(title_row("vals"):find("Values", 1, true) and not title_row("vals"):find("(off)", 1, true), "the title back")
-  reads = 0
-  panels.update(5)
-  check(reads > 0, "the source read again")
-  check(pcall(function() panels.get("msgs"):print("two") end), "the log printed to again")
-  T.md_test_screen_run(100, 0)
-  h:add(T.md_test_screen_hash())
+    -- 4. on again
+    check(panels.set_enabled("vals", true), "vals on")
+    check(panels.set_enabled("msgs", true), "msgs on")
+    check(panels.enabled("vals") and panels.enabled("msgs") and #screen.panes == panes_on,
+          ("the panes back (%d)"):format(#screen.panes))
+    check(title_row("vals"):find("Values", 1, true) and not title_row("vals"):find("(off)", 1, true), "the title back")
+    reads = 0
+    panels.update(5)
+    check(reads > 0, "the source read again")
+    check(pcall(function() panels.get("msgs"):print("two") end), "the log printed to again")
+    T.md_test_screen_run(100, 0)
+    h:add(T.md_test_screen_hash())
 
-  -- 5. refusals
-  local got, why = panels.set_enabled(42, false)
-  check(got == nil and type(why) == "string", "a name not a string: " .. tostring(why))
-  check(panels.set_enabled("nosuch", false) and not panels.enabled("nosuch"),
-        "a name no layout has: noted")
-  check(panels.set_enabled("nosuch", true) and panels.enabled("nosuch"), "and on again")
+    -- 5. refusals
+    local got, why = panels.set_enabled(42, false)
+    check(got == nil and type(why) == "string", "a name not a string: " .. tostring(why))
+    check(panels.set_enabled("nosuch", false) and not panels.enabled("nosuch"),
+          "a name no layout has: noted")
+    check(panels.set_enabled("nosuch", true) and panels.enabled("nosuch"), "and on again")
 
-  panels.stop()
-  T.md_test_screen_clear()
-  screen.reset()
-  T.md_test_screen_hold(0)
+  end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())
   return failed == 0

@@ -30,19 +30,14 @@ local panels = require "panels"
 local config = require "config"
 local fault = require "fault"
 local hash = require "tests.hash"
+local screentest = require "tests.screentest"
 
 local M = {}
 
-local function bytes(s)
-  return (s:gsub(".", function(c) return ("%02X "):format(c:byte()) end))
-end
+local bytes = screentest.bytes
 
 function M.run(log)
-  local s = screen.stats()
-  if s.available == 0 then
-    log("no screen (screen.enabled false, or no framebuffer)")
-    return false
-  end
+  if not screentest.available(log) then return false end
   local h = hash.new()
   local failed = 0
   local function check(ok, what)
@@ -55,294 +50,280 @@ function M.run(log)
     check(got == want, ("%s: %s (want %s)"):format(what, bytes(got), bytes(want)))
   end
   local function at(x, y) return (screen.background:read(x, y, 1)) end
-  local function settled(what)
-    local off, on
-    for _ = 1, 15 do
-      T.md_test_screen_run(200, 0)
-      off, on = T.md_test_screen_verify(0), T.md_test_screen_verify(1)
-      if off == 0 and on == 0 then break end
-    end
-    check(off == 0 and on == 0, ("%s: the pixels match the cells (%d, %d wrong)"):format(what, off, on))
-  end
+  local function settled(what) screentest.settled(check, what) end
   local function refused(tree, want, what)
     local ok, err = panels.show(tree)
     check(not ok and tostring(err):find(want, 1, true), ("%s: %s"):format(what, tostring(err)))
   end
 
-  T.md_test_screen_hold(1)
-  T.md_test_screen_clear()
-  local cols, rows = screen.size()
-  h:add(("%dx%d cells"):format(cols, rows))
+  screentest.held(function()
+    local cols, rows = screen.size()
+    h:add(("%dx%d cells"):format(cols, rows))
 
-  -- 0. the margins
-  config.set("screen.margin_x", 4)
-  config.set("screen.margin_y", 2)
-  local function box(t) return ("%d,%d,%d,%d"):format(t.x, t.y, t.w, t.h) end
-  same(("%d,%d,%d,%d"):format(screen.area()), "4,2,184,56", "the area within the margins")
-  screen.layout()
-  same(box(screen.pane("log")), "4,2,184,56", "the default layout: within them")
-  check(panels.show { name = "all", title = "All" }, "a panel shown")
-  same(box(panels.get("all")), "4,2,184,56", "a panel: within them")
-  same(screen.background:read(4, 2, 1) .. screen.background:read(3, 2, 1), "\xDA ",
-       "its frame's corner, nothing outside")
-  config.set("screen.margin_x", 0)
-  same(box(panels.get("all")), "0,2,192,56", "margin_x 0: the panels laid out again")
-  config.set("screen.margin_y", 0)
-  same(box(panels.get("all")), "0,0,192,60", "margin_y 0: the whole screen")
-  panels.stop()
+    -- 0. the margins
+    config.set("screen.margin_x", 4)
+    config.set("screen.margin_y", 2)
+    local function box(t) return ("%d,%d,%d,%d"):format(t.x, t.y, t.w, t.h) end
+    same(("%d,%d,%d,%d"):format(screen.area()), "4,2,184,56", "the area within the margins")
+    screen.layout()
+    same(box(screen.pane("log")), "4,2,184,56", "the default layout: within them")
+    check(panels.show { name = "all", title = "All" }, "a panel shown")
+    same(box(panels.get("all")), "4,2,184,56", "a panel: within them")
+    same(screen.background:read(4, 2, 1) .. screen.background:read(3, 2, 1), "\xDA ",
+         "its frame's corner, nothing outside")
+    config.set("screen.margin_x", 0)
+    same(box(panels.get("all")), "0,2,192,56", "margin_x 0: the panels laid out again")
+    config.set("screen.margin_y", 0)
+    same(box(panels.get("all")), "0,0,192,60", "margin_y 0: the whole screen")
+    panels.stop()
 
-  -- 1. where panels go
-  local function spans(tree, w, hh)
-    local out = {}
-    for _, p in ipairs(panels.places(tree, 0, 0, w, hh)) do
-      out[#out + 1] = ("%s:%d,%d,%d,%d"):format(p.panel.name or "?", p.x, p.y, p.w, p.h)
+    -- 1. where panels go
+    local function spans(tree, w, hh)
+      local out = {}
+      for _, p in ipairs(panels.places(tree, 0, 0, w, hh)) do
+        out[#out + 1] = ("%s:%d,%d,%d,%d"):format(p.panel.name or "?", p.x, p.y, p.w, p.h)
+      end
+      return table.concat(out, " ")
     end
-    return table.concat(out, " ")
-  end
-  same(spans({ cols = { { name = "a", size = 30 }, { name = "b" }, { name = "c", weight = 2 }, { name = "d" } } }, 192, 60),
-       "a:0,0,30,60 b:30,0,41,60 c:71,0,81,60 d:152,0,40,60",
-       "columns: a size, weights, the cells left over to the largest share")
-  same(spans({ rows = { { cols = { { name = "a" }, { name = "b" } } }, { name = "log", size = 12 } } }, 192, 60),
-       "a:0,0,96,48 b:96,0,96,48 log:0,48,192,12", "rows of columns, tiling the screen")
-  same(spans({ name = "all" }, 192, 60), "all:0,0,192,60", "one panel, the whole screen")
-  check(not pcall(panels.places, { cols = { { size = 100 }, { size = 100 } } }, 0, 0, 192, 60),
-        "fixed sizes that do not fill it refused")
-  check(not pcall(panels.places, { cols = { { size = 191 }, {} } }, 0, 0, 192, 60), "a part too small refused")
-  check(not pcall(panels.places, { cols = { { weight = 0 } } }, 0, 0, 192, 60), "a weight of 0 refused")
-  check(not pcall(panels.places, { rows = {} }, 0, 0, 192, 60), "an empty split refused")
+    same(spans({ cols = { { name = "a", size = 30 }, { name = "b" }, { name = "c", weight = 2 }, { name = "d" } } }, 192, 60),
+         "a:0,0,30,60 b:30,0,41,60 c:71,0,81,60 d:152,0,40,60",
+         "columns: a size, weights, the cells left over to the largest share")
+    same(spans({ rows = { { cols = { { name = "a" }, { name = "b" } } }, { name = "log", size = 12 } } }, 192, 60),
+         "a:0,0,96,48 b:96,0,96,48 log:0,48,192,12", "rows of columns, tiling the screen")
+    same(spans({ name = "all" }, 192, 60), "all:0,0,192,60", "one panel, the whole screen")
+    check(not pcall(panels.places, { cols = { { size = 100 }, { size = 100 } } }, 0, 0, 192, 60),
+          "fixed sizes that do not fill it refused")
+    check(not pcall(panels.places, { cols = { { size = 191 }, {} } }, 0, 0, 192, 60), "a part too small refused")
+    check(not pcall(panels.places, { cols = { { weight = 0 } } }, 0, 0, 192, 60), "a weight of 0 refused")
+    check(not pcall(panels.places, { rows = {} }, 0, 0, 192, 60), "an empty split refused")
 
-  -- 2. a layout like the user's
-  local v = { ch = {}, usb = true, kbd = 0, level = 0, vol = 0.24, cpu = 50, temp = 68 }
-  local yes, no = function() return true end, function() return false end
-  local tree = { rows = {
-    { cols = {
-      { size = 30, name = "audio", title = "Audio", widgets = {
-        panels.channels(function(c) return v.ch[c] or 0 end, { heading = { "MIDI", "Channels" } }),
-        panels.gap(),
-        panels.indicators({ { "USB", function() return v.usb end }, { "UART", no },
-                            { "KBD", function() return v.kbd end } }, { heading = "Inputs" }),
-        panels.gap(),
-        panels.vu("L", function() return v.level end),
-        panels.gap(),
-        panels.bar("Master volume", function() return v.vol end),
-        panels.gap(),
-        panels.indicators({ { "Reverb", yes }, { "Chorus", no }, { "FX", no },
-                            { "EQ", no }, { "Comp.", no }, { "Delay", yes } }, { columns = 3, column_width = 9 }),
+    -- 2. a layout like the user's
+    local v = { ch = {}, usb = true, kbd = 0, level = 0, vol = 0.24, cpu = 50, temp = 68 }
+    local yes, no = function() return true end, function() return false end
+    local tree = { rows = {
+      { cols = {
+        { size = 30, name = "audio", title = "Audio", widgets = {
+          panels.channels(function(c) return v.ch[c] or 0 end, { heading = { "MIDI", "Channels" } }),
+          panels.gap(),
+          panels.indicators({ { "USB", function() return v.usb end }, { "UART", no },
+                              { "KBD", function() return v.kbd end } }, { heading = "Inputs" }),
+          panels.gap(),
+          panels.vu("L", function() return v.level end),
+          panels.gap(),
+          panels.bar("Master volume", function() return v.vol end),
+          panels.gap(),
+          panels.indicators({ { "Reverb", yes }, { "Chorus", no }, { "FX", no },
+                              { "EQ", no }, { "Comp.", no }, { "Delay", yes } }, { columns = 3, column_width = 9 }),
+        } },
+        { rows = {
+          { name = "osc", title = "OSC", widgets = { panels.log { heading = "Path            Values" } } },
+          { name = "midi", title = "MIDI", widgets = { panels.log { heading = "Event Ch Val  Velocity" } } },
+        } },
+        { weight = 2, name = "title", border = "double", widgets = {
+          panels.gap(2), panels.label("LuaMiniDexed", { align = "centre", fg = "bright_red" }) } },
+        { name = "stats", title = "Stats", widgets = {
+          panels.row(panels.value("TG", function() return 8 end, { width = 8 }),
+                     panels.value("Poly", function() return 16 end)),
+          panels.value("CPU", function() return v.cpu end,
+                       { label_width = 10, format = "%d%%", colours = { { 70, "green" }, { 85, "yellow" }, { 100, "red" } } }),
+          panels.value("Temp", function() return v.temp end, { label_width = 10, format = "%dC" }),
+          panels.value("Broken", function() error("no source") end, { label_width = 10 }),
+        } },
       } },
-      { rows = {
-        { name = "osc", title = "OSC", widgets = { panels.log { heading = "Path            Values" } } },
-        { name = "midi", title = "MIDI", widgets = { panels.log { heading = "Event Ch Val  Velocity" } } },
-      } },
-      { weight = 2, name = "title", border = "double", widgets = {
-        panels.gap(2), panels.label("LuaMiniDexed", { align = "centre", fg = "bright_red" }) } },
-      { name = "stats", title = "Stats", widgets = {
-        panels.row(panels.value("TG", function() return 8 end, { width = 8 }),
-                   panels.value("Poly", function() return 16 end)),
-        panels.value("CPU", function() return v.cpu end,
-                     { label_width = 10, format = "%d%%", colours = { { 70, "green" }, { 85, "yellow" }, { 100, "red" } } }),
-        panels.value("Temp", function() return v.temp end, { label_width = 10, format = "%dC" }),
-        panels.value("Broken", function() error("no source") end, { label_width = 10 }),
-      } },
-    } },
-    { size = 12, name = "log", title = "System log", align = "left", widgets = { panels.log {} } },
-  } }
-  local ok, err = panels.show(tree)
-  check(ok, "the layout shown: " .. tostring(err))
-  check(#screen.panes == 5, ("panes only where needed: %d (want 5)"):format(#screen.panes))
-  same(at(29, 0) .. at(30, 0) .. at(29, 47) .. at(0, 48) .. at(191, 48) .. at(71, 0),
-       "\xBF\xDA\xD9\xDA\xBF\xC9", "frames side by side, each whole (no joins)")
-  same(screen.background:read(12, 0, 5), "Audio", "a title, centred")
-  same(screen.background:read(3, 48, 10), "System log", "a title on the left")
-  local title = panels.get("title")
-  check(title and not title.text_pane and not title.log_pane, "fixed widgets take no pane")
-  local tx = title.ix + title.pad + math.floor((title.iw - 2 * title.pad - 12) / 2)
-  same(screen.background:read(tx, title.iy + 2, 12), "LuaMiniDexed", "a label on the background, centred")
-  local _, ta = screen.background:read(tx, title.iy + 2, 1)
-  check(ta[1] == 9 + 256 * 234, "its colours: " .. tostring(ta[1]))
-  same(screen.background:read(32, 1, 12), "Path        ", "a log's heading on the background")
-  local audio, stats = panels.get("audio"), panels.get("stats")
-  local ap, sp = audio.text_pane, stats.text_pane
-  check(ap and sp and audio.log_pane == nil, "text panes for panels whose widgets change")
-  h:add(T.md_test_screen_hash())
-  settled("the layout")
+      { size = 12, name = "log", title = "System log", align = "left", widgets = { panels.log {} } },
+    } }
+    local ok, err = panels.show(tree)
+    check(ok, "the layout shown: " .. tostring(err))
+    check(#screen.panes == 5, ("panes only where needed: %d (want 5)"):format(#screen.panes))
+    same(at(29, 0) .. at(30, 0) .. at(29, 47) .. at(0, 48) .. at(191, 48) .. at(71, 0),
+         "\xBF\xDA\xD9\xDA\xBF\xC9", "frames side by side, each whole (no joins)")
+    same(screen.background:read(12, 0, 5), "Audio", "a title, centred")
+    same(screen.background:read(3, 48, 10), "System log", "a title on the left")
+    local title = panels.get("title")
+    check(title and not title.text_pane and not title.log_pane, "fixed widgets take no pane")
+    local tx = title.ix + title.pad + math.floor((title.iw - 2 * title.pad - 12) / 2)
+    same(screen.background:read(tx, title.iy + 2, 12), "LuaMiniDexed", "a label on the background, centred")
+    local _, ta = screen.background:read(tx, title.iy + 2, 1)
+    check(ta[1] == 9 + 256 * 234, "its colours: " .. tostring(ta[1]))
+    same(screen.background:read(32, 1, 12), "Path        ", "a log's heading on the background")
+    local audio, stats = panels.get("audio"), panels.get("stats")
+    local ap, sp = audio.text_pane, stats.text_pane
+    check(ap and sp and audio.log_pane == nil, "text panes for panels whose widgets change")
+    h:add(T.md_test_screen_hash())
+    settled("the layout")
 
-  -- 3. widgets
-  local function attrs(pane, col, row, n)
-    local _, a = pane:read(col, row, n)
-    return table.concat(a, ",")
-  end
-  local Off, On = 237 + 256 * 234, 10 + 256 * 234
-  same(ap:read(1, 0, 16), "123456789ABCDEFG", "the channels' names")
-  same(ap:read(18, 0, 4) .. ap:read(18, 1, 8), "MIDIChannels", "their heading, two lines")
-  check(attrs(ap, 1, 1, 3) == ("%d,%d,%d"):format(Off, Off, Off), "channels unlit: " .. attrs(ap, 1, 1, 3))
-  v.ch[3] = 1
-  panels.update(1)
-  check(attrs(ap, 3, 1, 1) == tostring(On), "a channel's count changed: lit")
-  panels.update(5)
-  check(attrs(ap, 3, 1, 1) == tostring(On), "lit for its hold (6 frames)")
-  panels.update(1)
-  check(attrs(ap, 3, 1, 1) == tostring(Off), "then unlit")
-  same(ap:read(1, 3, 25), "USB\254  UART\254 KBD\254  Inputs ", "indicators and their heading")
-  check(attrs(ap, 4, 3, 1) == tostring(On) and attrs(ap, 11, 3, 1) == tostring(Off), "USB lit, UART not")
-  v.kbd = 1
-  panels.update(1)
-  check(attrs(ap, 16, 3, 1) == tostring(On), "KBD lit by a count")
-  same(ap:read(1, 10, 26), "Reverb\254  Chorus\254  FX   \254  ", "indicators in columns, lined up")
-  same(ap:read(1, 11, 16), "EQ    \254  Comp. \254", "their second row")
-  check(attrs(ap, 7, 10, 1) == tostring(On) and attrs(ap, 24, 11, 1) == tostring(On), "Reverb and Delay lit")
-
-  -- the VU meter: 25 cells after "L", in pane row 5
-  local function vu() local _, a = ap:read(2, 5, 25); return a end
-  local a = vu()
-  check(a[1] == 22 + 256 * 234 and a[25] == 52 + 256 * 234, "a silent meter: its dim colours")
-  v.level = 1
-  panels.update(1)
-  a = vu()
-  check(a[1] == 2 + 256 * 234 and a[20] == 3 + 256 * 234 and a[25] == 9 + 256 * 234, "full scale: its colours")
-  -- (the dynamics in dB and seconds: frames at screen.fps, 30 here)
-  local fps = config.get("screen.fps")
-  check(fps == 30, "screen.fps 30: " .. tostring(fps))
-  v.level = 0
-  panels.update(18)                             -- 0.6 s at 20 dB/s: -12 dB, 18.75 cells
-  a = vu()
-  check(a[19] == 3 + 256 * 234 and a[20] == 58 + 256 * 234,
-        ("falling 20 dB a second: %d, %d"):format(a[19], a[20]))
-  check(a[25] == 9 + 256 * 234 and a[24] == 52 + 256 * 234, "its peak held (1 s)")
-  panels.update(24)             -- 1.4 s: the peak falling from 1 s, -8 dB (21 cells)
-  a = vu()
-  check(a[25] == 52 + 256 * 234 and a[22] == 52 + 256 * 234 and a[21] == 3 + 256 * 234,
-        ("then the peak falling 20 dB a second: %d %d %d"):format(a[21], a[22], a[25]))
-  panels.update(120)
-  a = vu()
-  check(a[25] == 52 + 256 * 234 and a[1] == 22 + 256 * 234, "then gone")
-  v.level = 10 ^ (-24 / 20)                      -- (-24 dB: half the meter)
-  panels.update(1)
-  a = vu()
-  check(a[12] == 2 + 256 * 234 and a[13] == 2 + 256 * 234 and a[14] == 22 + 256 * 234,
-        ("-24 dB, half way (in halves): %s"):format(attrs(ap, 13, 5, 3)))
-  same(ap:read(14, 5, 1), "\221", "the half cell")
-
-  -- the bar: "[", 24 cells, "]" in pane row 8
-  same(ap:read(1, 7, 13), "Master volume", "the bar's label")
-  same(ap:read(1, 8, 26), "[" .. ("\219"):rep(6) .. ("\176"):rep(4) .. "24%" .. ("\176"):rep(11) .. "]",
-       "a bar with its value over its middle")
-  v.vol = 0.5
-  panels.update(2)
-  same(ap:read(12, 8, 3), "50%", "its value changed")
-  local _, ba = ap:read(12, 8, 3)
-  check(ba[1] == 234 + 256 * 15 and ba[2] == 234 + 256 * 15 and ba[3] == 15 + 256 * 234,
-        "the value's colours swapped where the bar is full: " .. table.concat(ba, ","))
-  same(screen.cells("x") .. table.concat((function()
-         local out = {}
-         for _, r in ipairs(screen.bar_runs(4, 1, "100%", 15, 0)) do
-           if type(r) ~= "table" or getmetatable(r) then out[#out + 1] = screen.cells(r) end
-         end
-         return out
-       end)()), "x100%", "screen.bar_runs: the text when it fits")
-
-  -- values
-  same(sp:read(1, 0, 16), "TG 8    Poly 16 ", "values side by side")
-  same(sp:read(1, 1, 13), "CPU       50%", "a value, a label column")
-  check(attrs(sp, 11, 1, 1) == tostring(2 + 256 * 234), "its colour from the table")
-  same(sp:read(1, 3, 13), "Broken    err", "a broken source: err")
-  check(attrs(sp, 11, 3, 1) == tostring(9 + 256 * 234), "in red")
-  panels.update(5)                              -- (every widget's count from 0)
-  v.cpu = 90
-  panels.update(2)
-  same(sp:read(11, 1, 3), "50%", "a value's rate: every 5 frames")
-  panels.update(3)
-  same(sp:read(11, 1, 3), "90%", "then shown")
-  check(attrs(sp, 11, 1, 1) == tostring(1 + 256 * 234), "red now")
-
-  -- logs
-  panels.get("midi"):print("NtOn  1  C#4  67", "green")
-  panels.get("osc"):print("/tg/volume/1    99")
-  check(not pcall(function() panels.get("stats"):print("x") end), "printing to a panel with no log refused")
-  settled("the widgets")                        -- (a log's lines reach its cells in a frame)
-  local ml, found = panels.get("midi").log_pane, nil
-  for r = 0, ml.h - 1 do
-    if ml:read(0, r, 16) == "NtOn  1  C#4  67" then found = r end
-  end
-  check(found ~= nil, "a line printed to a panel's log")
-  h:add(T.md_test_screen_hash())
-  h:add(T.md_test_screen_pixels())
-
-  -- 4. unchanged: nothing drawn
-  local puts = 0
-  local real = sp.put
-  sp.put = function(...) puts = puts + 1; return real(...) end
-  panels.update(20)
-  check(puts == 0, ("unchanged values write nothing (%d writes)"):format(puts))
-  sp.put = nil
-  local before = T.md_test_screen_hash()
-  screen.redraw()
-  check(T.md_test_screen_hash() == before, "screen.redraw keeps every cell")
-
-  -- 5. refused; another's layout
-  local many = { cols = {} }
-  for i = 1, 17 do many.cols[i] = { name = "p" .. i, widgets = { panels.log {} } } end
-  refused(many, "17 panes", "too many panes")
-  refused({ name = "x", widgets = { 42 } }, "widget 1 is not a widget", "a widget that is not one")
-  refused({ widgets = { panels.log {}, panels.gap() } }, "the log is its last", "a widget after a log")
-  check(not pcall(panels.value, "x", 42), "a value with no function refused")
-  check(not pcall(panels.vu, "x", function() end, { colours = { { "a" } } }), "a bad colour table refused")
-  check(not pcall(panels.value, "x", yes, { colour = 3 }), "an option not known refused")
-  check(not pcall(panels.value, "x", yes, { width = "3" }), "an option of the wrong kind refused")
-  check(not pcall(panels.indicators, { { "a", yes } }, { width = 9 }), "indicators: width is column_width")
-  check(not pcall(panels.picture, { rows = { { "a", "\7" } } }, { colours = {} }),
-        "picture: colours is recolour")
-  local c = panels.value("x", yes, { width = 0, label_width = -3, every = -1 })
-  check(c.width == 1 and c.label_width == 0 and c.every == 0, "numbers out of range clamped")
-  check(panels.gap(2.5).rows == 2, "a gap's rows: whole")
-  local twice = panels.value("x", yes)
-  refused({ cols = { { name = "a", widgets = { twice } }, { name = "b", widgets = { twice } } } },
-          "placed twice", "a widget in two panels")
-  refused({ name = "a", widgets = { panels.row(twice, panels.gap()), twice } }, "placed twice",
-          "a widget in a row and beside it")
-  local pic, why = panels.picture("SD:/no/such.lua")
-  check(pic == nil and tostring(why):find("such", 1, true), "a picture file not there: nil, why")
-  pic, why = panels.picture({ rows = { { 1, 2 } } })
-  check(pic == nil and why, "a picture not valid: nil, why")
-  check(T.md_test_screen_hash() == before and panels.get("stats") == stats, "the panels kept")
-  screen.layout()
-  check(panels.get("stats") == nil, "another layout: the panels gone")
-  panels.update(10)                             -- (nothing to do, no error)
-  h:add(T.md_test_screen_hash())
-
-  -- 6. times in ms; a NaN count; a bar's label; an unnamed panel's reports
-  local n, reads = 1, 0
-  ok, err = panels.show { cols = { { widgets = {
-    panels.indicators({ { "N", function() return n end } }),
-    panels.bar("Gain \194\176", function() return 0.5 end),
-    panels.value("R", function() reads = reads + 1; return reads end, { every = 100 }),
-    panels.value("B", function() error("broken on purpose") end),
-  } }, { name = "rest" } } }
-  check(ok, "a layout of an unnamed panel: " .. tostring(err))
-  local up = panels.get("rest") and screen.panes[1]
-  if up then
-    local function lit_n() local _, a2 = up:read(2, 0, 1); return a2[1] == On end
-    n = 2
+    -- 3. widgets
+    local function attrs(pane, col, row, n)
+      local _, a = pane:read(col, row, n)
+      return table.concat(a, ",")
+    end
+    local Off, On = 237 + 256 * 234, 10 + 256 * 234
+    same(ap:read(1, 0, 16), "123456789ABCDEFG", "the channels' names")
+    same(ap:read(18, 0, 4) .. ap:read(18, 1, 8), "MIDIChannels", "their heading, two lines")
+    check(attrs(ap, 1, 1, 3) == ("%d,%d,%d"):format(Off, Off, Off), "channels unlit: " .. attrs(ap, 1, 1, 3))
+    v.ch[3] = 1
     panels.update(1)
-    check(lit_n(), "a count changed: lit")
-    n = 0 / 0
-    panels.update(10)
-    check(not lit_n(), "a NaN count: unlit after the hold")
-    same(up:read(1, 1, 6), screen.cells("Gain \194\176"), "a bar's label: its cells, once")
-    local r0 = reads
+    check(attrs(ap, 3, 1, 1) == tostring(On), "a channel's count changed: lit")
+    panels.update(5)
+    check(attrs(ap, 3, 1, 1) == tostring(On), "lit for its hold (6 frames)")
+    panels.update(1)
+    check(attrs(ap, 3, 1, 1) == tostring(Off), "then unlit")
+    same(ap:read(1, 3, 25), "USB\254  UART\254 KBD\254  Inputs ", "indicators and their heading")
+    check(attrs(ap, 4, 3, 1) == tostring(On) and attrs(ap, 11, 3, 1) == tostring(Off), "USB lit, UART not")
+    v.kbd = 1
+    panels.update(1)
+    check(attrs(ap, 16, 3, 1) == tostring(On), "KBD lit by a count")
+    same(ap:read(1, 10, 26), "Reverb\254  Chorus\254  FX   \254  ", "indicators in columns, lined up")
+    same(ap:read(1, 11, 16), "EQ    \254  Comp. \254", "their second row")
+    check(attrs(ap, 7, 10, 1) == tostring(On) and attrs(ap, 24, 11, 1) == tostring(On), "Reverb and Delay lit")
+
+    -- the VU meter: 25 cells after "L", in pane row 5
+    local function vu() local _, a = ap:read(2, 5, 25); return a end
+    local a = vu()
+    check(a[1] == 22 + 256 * 234 and a[25] == 52 + 256 * 234, "a silent meter: its dim colours")
+    v.level = 1
+    panels.update(1)
+    a = vu()
+    check(a[1] == 2 + 256 * 234 and a[20] == 3 + 256 * 234 and a[25] == 9 + 256 * 234, "full scale: its colours")
+    -- (the dynamics in dB and seconds: frames at screen.fps, 30 here)
+    local fps = config.get("screen.fps")
+    check(fps == 30, "screen.fps 30: " .. tostring(fps))
+    v.level = 0
+    panels.update(18)                             -- 0.6 s at 20 dB/s: -12 dB, 18.75 cells
+    a = vu()
+    check(a[19] == 3 + 256 * 234 and a[20] == 58 + 256 * 234,
+          ("falling 20 dB a second: %d, %d"):format(a[19], a[20]))
+    check(a[25] == 9 + 256 * 234 and a[24] == 52 + 256 * 234, "its peak held (1 s)")
+    panels.update(24)             -- 1.4 s: the peak falling from 1 s, -8 dB (21 cells)
+    a = vu()
+    check(a[25] == 52 + 256 * 234 and a[22] == 52 + 256 * 234 and a[21] == 3 + 256 * 234,
+          ("then the peak falling 20 dB a second: %d %d %d"):format(a[21], a[22], a[25]))
+    panels.update(120)
+    a = vu()
+    check(a[25] == 52 + 256 * 234 and a[1] == 22 + 256 * 234, "then gone")
+    v.level = 10 ^ (-24 / 20)                      -- (-24 dB: half the meter)
+    panels.update(1)
+    a = vu()
+    check(a[12] == 2 + 256 * 234 and a[13] == 2 + 256 * 234 and a[14] == 22 + 256 * 234,
+          ("-24 dB, half way (in halves): %s"):format(attrs(ap, 13, 5, 3)))
+    same(ap:read(14, 5, 1), "\221", "the half cell")
+
+    -- the bar: "[", 24 cells, "]" in pane row 8
+    same(ap:read(1, 7, 13), "Master volume", "the bar's label")
+    same(ap:read(1, 8, 26), "[" .. ("\219"):rep(6) .. ("\176"):rep(4) .. "24%" .. ("\176"):rep(11) .. "]",
+         "a bar with its value over its middle")
+    v.vol = 0.5
     panels.update(2)
-    check(reads == r0, "every 100 ms: not after 67")
-    panels.update(1)
-    check(reads == r0 + 1, "then after 100")
-    check(fault.last and fault.last.where == "panels 1 value", "an unnamed panel's reports: "
-          .. tostring(fault.last and fault.last.where))
-  end
+    same(ap:read(12, 8, 3), "50%", "its value changed")
+    local _, ba = ap:read(12, 8, 3)
+    check(ba[1] == 234 + 256 * 15 and ba[2] == 234 + 256 * 15 and ba[3] == 15 + 256 * 234,
+          "the value's colours swapped where the bar is full: " .. table.concat(ba, ","))
+    same(screen.cells("x") .. table.concat((function()
+           local out = {}
+           for _, r in ipairs(screen.bar_runs(4, 1, "100%", 15, 0)) do
+             if type(r) ~= "table" or getmetatable(r) then out[#out + 1] = screen.cells(r) end
+           end
+           return out
+         end)()), "x100%", "screen.bar_runs: the text when it fits")
 
-  panels.stop()
-  config.set("screen.margin_x", nil)            -- (as the settings have them)
-  config.set("screen.margin_y", nil)
-  T.md_test_screen_clear()
-  screen.reset()
-  T.md_test_screen_hold(0)
+    -- values
+    same(sp:read(1, 0, 16), "TG 8    Poly 16 ", "values side by side")
+    same(sp:read(1, 1, 13), "CPU       50%", "a value, a label column")
+    check(attrs(sp, 11, 1, 1) == tostring(2 + 256 * 234), "its colour from the table")
+    same(sp:read(1, 3, 13), "Broken    err", "a broken source: err")
+    check(attrs(sp, 11, 3, 1) == tostring(9 + 256 * 234), "in red")
+    panels.update(5)                              -- (every widget's count from 0)
+    v.cpu = 90
+    panels.update(2)
+    same(sp:read(11, 1, 3), "50%", "a value's rate: every 5 frames")
+    panels.update(3)
+    same(sp:read(11, 1, 3), "90%", "then shown")
+    check(attrs(sp, 11, 1, 1) == tostring(1 + 256 * 234), "red now")
+
+    -- logs
+    panels.get("midi"):print("NtOn  1  C#4  67", "green")
+    panels.get("osc"):print("/tg/volume/1    99")
+    check(not pcall(function() panels.get("stats"):print("x") end), "printing to a panel with no log refused")
+    settled("the widgets")                        -- (a log's lines reach its cells in a frame)
+    local ml, found = panels.get("midi").log_pane, nil
+    for r = 0, ml.h - 1 do
+      if ml:read(0, r, 16) == "NtOn  1  C#4  67" then found = r end
+    end
+    check(found ~= nil, "a line printed to a panel's log")
+    h:add(T.md_test_screen_hash())
+    h:add(T.md_test_screen_pixels())
+
+    -- 4. unchanged: nothing drawn
+    local puts = 0
+    local real = sp.put
+    sp.put = function(...) puts = puts + 1; return real(...) end
+    panels.update(20)
+    check(puts == 0, ("unchanged values write nothing (%d writes)"):format(puts))
+    sp.put = nil
+    local before = T.md_test_screen_hash()
+    screen.redraw()
+    check(T.md_test_screen_hash() == before, "screen.redraw keeps every cell")
+
+    -- 5. refused; another's layout
+    local many = { cols = {} }
+    for i = 1, 17 do many.cols[i] = { name = "p" .. i, widgets = { panels.log {} } } end
+    refused(many, "17 panes", "too many panes")
+    refused({ name = "x", widgets = { 42 } }, "widget 1 is not a widget", "a widget that is not one")
+    refused({ widgets = { panels.log {}, panels.gap() } }, "the log is its last", "a widget after a log")
+    check(not pcall(panels.value, "x", 42), "a value with no function refused")
+    check(not pcall(panels.vu, "x", function() end, { colours = { { "a" } } }), "a bad colour table refused")
+    check(not pcall(panels.value, "x", yes, { colour = 3 }), "an option not known refused")
+    check(not pcall(panels.value, "x", yes, { width = "3" }), "an option of the wrong kind refused")
+    check(not pcall(panels.indicators, { { "a", yes } }, { width = 9 }), "indicators: width is column_width")
+    check(not pcall(panels.picture, { rows = { { "a", "\7" } } }, { colours = {} }),
+          "picture: colours is recolour")
+    local c = panels.value("x", yes, { width = 0, label_width = -3, every = -1 })
+    check(c.width == 1 and c.label_width == 0 and c.every == 0, "numbers out of range clamped")
+    check(panels.gap(2.5).rows == 2, "a gap's rows: whole")
+    local twice = panels.value("x", yes)
+    refused({ cols = { { name = "a", widgets = { twice } }, { name = "b", widgets = { twice } } } },
+            "placed twice", "a widget in two panels")
+    refused({ name = "a", widgets = { panels.row(twice, panels.gap()), twice } }, "placed twice",
+            "a widget in a row and beside it")
+    local pic, why = panels.picture("SD:/no/such.lua")
+    check(pic == nil and tostring(why):find("such", 1, true), "a picture file not there: nil, why")
+    pic, why = panels.picture({ rows = { { 1, 2 } } })
+    check(pic == nil and why, "a picture not valid: nil, why")
+    check(T.md_test_screen_hash() == before and panels.get("stats") == stats, "the panels kept")
+    screen.layout()
+    check(panels.get("stats") == nil, "another layout: the panels gone")
+    panels.update(10)                             -- (nothing to do, no error)
+    h:add(T.md_test_screen_hash())
+
+    -- 6. times in ms; a NaN count; a bar's label; an unnamed panel's reports
+    local n, reads = 1, 0
+    ok, err = panels.show { cols = { { widgets = {
+      panels.indicators({ { "N", function() return n end } }),
+      panels.bar("Gain \194\176", function() return 0.5 end),
+      panels.value("R", function() reads = reads + 1; return reads end, { every = 100 }),
+      panels.value("B", function() error("broken on purpose") end),
+    } }, { name = "rest" } } }
+    check(ok, "a layout of an unnamed panel: " .. tostring(err))
+    local up = panels.get("rest") and screen.panes[1]
+    if up then
+      local function lit_n() local _, a2 = up:read(2, 0, 1); return a2[1] == On end
+      n = 2
+      panels.update(1)
+      check(lit_n(), "a count changed: lit")
+      n = 0 / 0
+      panels.update(10)
+      check(not lit_n(), "a NaN count: unlit after the hold")
+      same(up:read(1, 1, 6), screen.cells("Gain \194\176"), "a bar's label: its cells, once")
+      local r0 = reads
+      panels.update(2)
+      check(reads == r0, "every 100 ms: not after 67")
+      panels.update(1)
+      check(reads == r0 + 1, "then after 100")
+      check(fault.last and fault.last.where == "panels 1 value", "an unnamed panel's reports: "
+            .. tostring(fault.last and fault.last.where))
+    end
+
+  end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())
   return failed == 0

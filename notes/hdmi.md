@@ -1,28 +1,22 @@
 # A paned text console on HDMI: the plan
 
-Status (branch `hdmi`, 2026-12-19): stages 1 to 6 are done: the console runs with
-panes (up to 16: log panes filtered by source and severity, text panes, the
-background), set by the setting `screen.panes` or by scripts through `screen.lua`
-(colours by name, UTF-8, frames and titles with joined lines, fields, bars; §9.8),
-and draws pictures converted from ANSI art by `tools/ansi2lua.py` (§9.9). A full
-reset puts the screen back as the settings have it; odd arguments, floods and the API
-fuzz are tested (§9.10). Next is stage 7, the hardware (a monitor on the Pi). See
-"Resuming" just below.
+Status: stages 1 to 6 and 8 are done, and two reviews; stage 7 (a real monitor) waits.
+Where it stands, and what is next: `hdmi-progress.md`.
 
 ### Resuming
 
-**Where it stands.** `core/screenconsole.{h,cpp}` is the console: the log reaches it by
+**Where things are.** `core/screenconsole.{h,cpp}` is the console: the log reaches it by
 Circle's logger hook (`src/patches/circle-log-lines.diff`), a 30 Hz frame clock in the
-kernel's main loop draws it, and DMA4 copies frames out in pixel-row blocks.
-Settings: `screen.enabled`, `screen.fps` and `screen.budget_us` (`src/lua/screen.lua`).
-Font: `tools/psf2c.py` -> `src/core/consolefont.cpp` and `.h` (Terminus 10x18, OFL); `psf2c.py
---lua` -> `src/lua/cp437.lua` and `src/core/cp437.h` (the code page's Unicode). QEMU
-tests `tests/lua/screen.lua` (the natives), `tests/lua/screenlua.lua` (`screen.lua`),
-`tests/lua/screenrobust.lua` (odd arguments, a panic's drawing, a reset, a flood) and
-`tests/run-screenfault.sh` (resets, Lua stopped, endless prints, with the main loop).
-Panes: `md_screen_layout` and `md_pane_*` (`luaapi.h`), under `src/lua/screen.lua` and
-the setting `screen.panes`; `examples/scripts/hdmistatus.lua` is a status pane. On the Pi at 32 TGs with the log flooded into four
-panes, the worst audio chunk is 53-56% (screen off: 50%; Circle's old screen: 117%).
+kernel's main loop draws it, and DMA4 copies frames out in pixel-row blocks. Its
+settings are `screen.*` (`docs/configuring.md`, HDMI screen; `src/lua/screen.lua`).
+Font: `tools/psf2c.py` -> `src/core/consolefont.cpp` and `.h` (Terminus 10x18, OFL);
+`tools/cp437.py` -> `src/lua/cp437.lua` and `src/core/cp437.h` (the code page's
+Unicode). Panes: `md_screen_layout` and `md_pane_*` (`luaapi.h`; the structs in
+`core/screeninfo.h`), under `src/lua/screen.lua`, `panels.lua` and the setting
+`screen.panes`. The QEMU tests of the screen are listed in `tests/README.md`
+(`tests/lua/screen*.lua`, `panels*.lua`, `run-screenfault.sh`, `run-fuzz.sh ui`). On the
+Pi at 32 TGs with the log flooded into four panes, the worst audio chunk is 53-56%
+(screen off: 50%; Circle's old screen: 117%).
 
 **Open problems:**
 1. `MaxCellsPerFrame` (12 cell rows a frame, the RAM limit of §2) is a constant. With
@@ -33,7 +27,8 @@ panes, the worst audio chunk is 53-56% (screen off: 50%; Circle's old screen: 11
    be picked by eye. (Since stage 4 every one of the 256 glyphs comes from Terminus:
    §9.8.)
 3. `test screen` checks the frame clock's timing in QEMU. It failed (15-16 frames for
-   18) while another QEMU loaded the host; alone it has passed.
+   18) while another QEMU loaded the host; it now lets the count fall short by the
+   frame times the host made it skip, and never go over.
 4. In QEMU the console's frames take most of the main loop's time: each frame's 4 MB
    DMA copy is emulated on the CPU. `ui.tick` ran 6 times in 300 ms at 30 frames a
    second against about 1,300 at one (`tests/run-fault.sh` now slows the screen for
@@ -263,7 +258,7 @@ The attribute is set once, when the line comes in, so it costs nothing at draw t
   fault LED does as now. A reset (MIDI or the button) clears the layout back to the
   default before Lua starts again (`CScreenConsole::Reset`, from `CKernel::Reset`: the
   default layout and the palette's own colours; then `screen.configure` applies the
-  setting). If Lua cannot start at all, the log fills the screen.
+  settings). If Lua cannot start at all, the log fills the screen.
 - A panic while the panic's drawing runs (a fault in the console itself) draws nothing
   more (`m_bInPanic`). A panic in the middle of `PushLine` would wait on the log's
   lock for ever: not guarded (it would need a fault inside a few lines of copying).
@@ -282,12 +277,12 @@ own:
   accented letters, Greek. A cell's byte is the glyph's index, so ANSI art's bytes are
   drawn as they are, and anything in the PC's character set can be shown.
 - **Compiled in**, as a C array of bitmaps (256 glyphs × 18 rows × 2 bytes is 9 KB). A
-  tool, `tools/psf2c.py`, makes it from a PSF console font (or BDF). It uses the font's
+  tool, `tools/psf2c.py`, makes it from a PSF console font (PSF only; BDF not done). It uses the font's
   Unicode table to put each glyph in its code page 437 place, and reports any it lacks.
 - **Line characters join.** The tool checks that the line and block glyphs reach the
   cell's edges, so frames have no gaps.
-  - For a 9-pixel-wide VGA font it bakes in the VGA rule: column 9 repeats column 8 for
-    0xC0 to 0xDF, and is blank for the rest.
+  - (Not done, as Terminus is 10 wide: for a 9-pixel-wide VGA font, the VGA rule, column
+    9 repeating column 8 for 0xC0 to 0xDF.)
 - **The face: Terminus 10×18 by default (decided), others to be compared by eye.** The licence must suit GPL-3, which
   rules out the Linux kernel's own VGA font (GPL-2 only). Candidates:
 
@@ -339,7 +334,8 @@ Plain C, as the others:
 
 - `md_screen_size`.
 - `md_screen_layout`: a packed table of content rectangles, kinds, attributes and
-  filters. It returns 0 or a reason.
+  filters (`md_pane_spec`, in `core/screeninfo.h`). It returns 0 or a reason.
+  `md_screen_layout (NULL, 0)` is the empty layout: no panes.
 - `md_pane_put (pane, col, row, chars, attrs)`: raw bytes at a place. `attrs` is one
   attribute for the whole run, or a string of attribute bytes, one per character, for
   pictures. Clipped to the pane, or for pane 0 to the background. This one native
@@ -350,9 +346,12 @@ Plain C, as the others:
 - `md_pane_clear (pane, attr)`.
 - `md_pane_scroll (pane, n)`: page back and forth.
 - `md_screen_palette (index, rgb)`.
-- `md_screen_stats` (frames drawn, late and skipped; cells drawn, scrolls, redraws; the
-  worst frame in µs; frames that ran out of budget; copies). The main loop's own times
-  (passes, the worst of each part, the screen's total) are `md_loop_stats`, apart.
+- `md_screen_stats` (`md_screen_info`: frames drawn, late and skipped; cells drawn,
+  scrolls, redraws; the worst frame and the total in µs (`worst_us`, `total_us`); frames
+  that ran out of budget; copies and those lost). The console times itself: the main
+  loop's own times (`md_loop_stats`: passes, the worst of the synth's and Lua's parts)
+  no longer have the screen's. The console's `stats` command shows both, the screen on
+  a `screen:` line.
 - For tests only (`native.test`): `md_test_screen_hash` (a hash of the cell buffer), and the
   `md_test_screen_*` natives.
 - `md_screen_rate (fps, budget_us)`: sets the frame clock and the budget. `screen.lua`
@@ -483,6 +482,9 @@ There is no ANSI interpreter on the Pi (decided). ANSI art is converted off the 
 
   with its rows in `configschema.lua`, `tools/schema.json` and `docs/configuring.md`, as
   every setting has.
+- A script's layout (`screen.layout(panes)`) is the script's: it goes when the script
+  does. `screen.layout()` (or nil) puts the setting's back, as the setting's; panels use
+  it when they stop.
 - Hooks: a script gets its panes by name (`screen.pane("status")`); the menu could mirror
   the LCD into a pane later (§7).
   (The three frames share their lines: x = 99 and y = 29 are the shared columns and row.)
@@ -543,7 +545,7 @@ Each stage is tested and committed on its own, as usual.
    for the tests: colours, cursor moves, wrap, SAUCE, iCE). A converted picture blitted
    in QEMU, hashed, and looked at once by `screendump`.
 6. **Robustness.** Lua stopped, a reset, a panic, a script printing without end, bad
-   layouts; the fuzz test given the new natives (`run-fuzzapi.sh`).
+   layouts; the fuzz test given the new natives (`run-fuzzapi.sh`, now `run-fuzz.sh api`).
 7. **Hardware.** On the Pi 4 with a monitor: the look (by eye: the user), the worst
    frame against the budget, the frame rate held steady under load,
    `load.sh` at 32 TGs while two log panes scroll flat out, which must stay within the
@@ -919,9 +921,11 @@ attributes), as §4.3 planned, rendering as ansilove does: a character in the la
 column moves the cursor to the next line, so a full line's CR LF leaves a blank one;
 LF also returns to column 0. Bold makes the foreground bright; blink is ignored, or
 with iCE colours (`--ice`, or the SAUCE's flag) makes the background bright. 256-colour
-codes take the first 16 and skip the rest. With `--utf8` a character that is one of
+codes (`38;5;n`, and `38;2;r;g;b` to the nearest) map to xterm's 256 colours (since
+stage 8a, §9.11). With `--utf8` a character that is one of
 the PC's symbols below 0x20 (`♪` is 0x0D) is drawn, not taken for a control. It
-imports `CP437` from `tools/cp437.py`, which `psf2c.py` shares. (Since: a picture is
+imports `CP437` from `tools/cp437.py`, which `psf2c.py` shares (and which writes the
+code page's Lua and C tables). (Since: a picture is
 as wide as the columns it writes, its furthest character or erased line.)
 
 On the Pi: `screen.picture(path)` loads one (`datafile.run`: data only), and
@@ -978,7 +982,7 @@ pane's edges, every cell compared with the file's, and the pixels checked.
   task printing 40 lines a tick to the log and a pane for 2 s: notes sent during it
   play, a counting task runs, frames are drawn (QEMU: about 2,700 lines, 4,700
   dropped, 14 frames in 2.7 s).
-- `tests/run-fuzzapi.sh` gains `screen`: random layouts (good and bad fields, up to
+- `tests/run-fuzzapi.sh` (now `run-fuzz.sh api`) gains `screen`: random layouts (good and bad fields, up to
   17 panes), every pane call, boxes, lines, pictures (good and damaged), colours, and
   the natives given any numbers (raw `md_pane_spec` bytes too). Seeds 1, 7 and 3 (60, 90
   and 40 s): no throws, no errors, every cell's pixels right after; about 300 screen
@@ -1019,9 +1023,12 @@ and a log's heading are drawn on the background by the `screen.layout` hook (so
 script's `screen.layout`) is seen by the hook, and the panels stop.
 
 Widgets are updated from one `sched.every` task at the screen's frame rate; each has
-its rate in frames, keeps what it showed, and writes only on a change. Activity (a count
-that changed) and the VU meter's fall and peak hold are counted in frames, so the test
-is deterministic. A source's error shows `err` in red and is logged once.
+its rate (`every`, in ms), keeps what it showed, and writes only on a change. Activity
+(a count that changed) and the VU meter's fall and peak hold are in ms too, by the time
+that really passed (a stall counts as 1 s at most); `panels.update(frames)` steps them
+by frames, so a test is deterministic. (Until the second review rates were in frames.)
+A source's error shows `err` in the error colour and is reported (Problems); a widget
+that fails or is slow is stopped until the next layout.
 
 Costs (the demo layout: 7 panels, 9 panes, 2 VU meters, 16 channels): on the Pi,
 `panels.show` 11.7 ms (with reading and compiling the demo from the card), a redraw

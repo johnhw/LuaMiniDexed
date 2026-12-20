@@ -1,40 +1,64 @@
 #!/bin/bash
 #
-# Fuzz in QEMU (tests/fuzz.lua): random menu keys, MIDI and actions for
-# SECONDS from a timed task, then its report: errors caught, problems,
-# notes left down after a panic, the Lua memory. Not part of
-# tests/run-all.sh (it is random, and slow): run it after a change to the
-# menus, MIDI or actions. The card's performances may be saved over or
-# deleted: run qemu/make-sd.sh after it.
+# Fuzz in QEMU, from a timed task, then the fuzz's report. Not part of
+# tests/run-all.sh (random, and slow): run one after a change to what it
+# covers. The card may be changed (performances saved over or deleted):
+# run qemu/make-sd.sh after it.
 #
-# Usage: tests/run-fuzz.sh [SECONDS [SEED [PER_TICK]]]   (after qemu/build.sh
-#        and qemu/make-sd.sh; default 60 s, seed 1, 3 a tick)
-#   The log: qemu/out/fuzz.log. Exit status 0 if the run ended and no
-#   error was caught, no note was left down and no Lua watchdog fired.
+#   (none)  tests/fuzz.lua: random menu keys, MIDI and actions
+#   api     tests/fuzzapi.lua: console commands with odd arguments,
+#           settings given every kind of value, target names, OSC packets,
+#           damaged voices and JSON files, the HDMI screen's calls, SysEx
+#   ui      tests/fuzzui.lua: the HDMI screen's UI: a PC keyboard's reports
+#           at random, MIDI notes, the layout, theme, frame rate and
+#           margins changed under it
+#
+# Usage: tests/run-fuzz.sh [api|ui] [SECONDS [SEED [PER_TICK]]]   (after
+#        qemu/build.sh and qemu/make-sd.sh; default 60 s, seed 1, the
+#        fuzz's own number a tick)
+#   The log: qemu/out/NAME.log (fuzz, fuzzapi, fuzzui). Exit status 0 if
+#   the fuzz's report says "verdict PASS" (its own checks: the task ended,
+#   nothing thrown, no error caught, no note left down, ...), no Lua error
+#   was logged that the fuzz does not make on purpose, and no Lua watchdog
+#   fired.
 #
 TESTS=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$TESTS/.." && pwd)
 OUT=$REPO/qemu/out
+case $1 in
+	api|ui) NAME=fuzz$1; shift ;;
+	*) NAME=fuzz ;;
+esac
 SECONDS_=${1:-60}
 SEED=${2:-1}
-PER=${3:-3}
+PER=${3:-nil}
 
 export MTOOLS_SKIP_CHECK=1
-mcopy -o -i "$OUT/sd.img" "$TESTS/fuzz.lua" ::/lua/tests/fuzz.lua || exit 1
-cat > "$OUT/fuzz.cmd" <<EOF
-lua require("tests.fuzz").start($SECONDS_, $SEED, $PER)
+mcopy -o -i "$OUT/sd.img" "$TESTS/$NAME.lua" ::/lua/tests/$NAME.lua || exit 1
+# (the report takes seconds in one go, as a test does: the watchdog off)
+cat > "$OUT/$NAME.cmd" <<EOF
+lua require("tests.$NAME").start($SECONDS_, $SEED, $PER)
 wait $((SECONDS_ * 1000 + 2000))
-lua require("tests.fuzz").report()
+watchdog off
+lua require("tests.$NAME").report()
+watchdog on
+wait 1500
+sched
 stats
 faults
 quit 0
 EOF
-LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t $((SECONDS_ * 6 + 120)) "$OUT/fuzz.cmd" >/dev/null
+LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t $((SECONDS_ * 6 + 120)) "$OUT/$NAME.cmd" >/dev/null
 STATUS=$?
-grep -a "lua: fuzz: \|lua: events:\|lua: faults:\|watchdog\|fault: " "$OUT/fuzz.log" |
-	sed 's/^.*lua: //' | tr -d '\r'
-grep -aq "fuzz: errors caught: 0 " "$OUT/fuzz.log" || STATUS=1
-grep -aq "fuzz: notes down after panic: 0" "$OUT/fuzz.log" || STATUS=1
-grep -aq "task done" "$OUT/fuzz.log" || STATUS=1
-grep -aqi "watchdog fired" "$OUT/fuzz.log" && STATUS=1
+LOG=$OUT/$NAME.log
+grep -a "lua: $NAME: \|lua: faults:\|watchdog: Lua ran\|fault: " "$LOG" | sed 's/^.*lua: //' | tr -d '\r'
+# Lua's own errors (a command's error is logged as "NAME: MESSAGE"), less
+# those made on purpose: set's for a value that is not Lua, as typed
+# ("value:1:"), and the hostile panel's
+ERRS=$(grep -a "attempt to \|bad argument\|stack overflow\|table index is\|got no value\|expected, got" "$LOG" |
+	grep -av "value:1:\|panels hostile " |
+	sed 's/^.*lua: //' | tr -d '\r' | sort | uniq -c | sort -rn)
+[ -n "$ERRS" ] && { echo "Lua errors logged:"; echo "$ERRS" | head -40; STATUS=1; }
+grep -aq "lua: $NAME: verdict PASS" "$LOG" || STATUS=1
+grep -aq "watchdog: Lua ran" "$LOG" && STATUS=1		# (Lua stopped: a pass over a second)
 exit $STATUS

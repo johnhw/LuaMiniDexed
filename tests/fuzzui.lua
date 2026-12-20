@@ -7,15 +7,17 @@
 -- main-loop pass, from a timed task.
 --
 -- Then the checks a player relies on: no trap (after Esc, F12 and Home the
--- keys play notes again and the menus are at Home),
--- no note held after a panic, each kind of event quick, the main loop's
--- longest pass, the errors caught (by where: each is a bug to look at).
+-- keys play notes again and the menus are at Home), one widget's faults
+-- stopping only it, no note held after a panic, the errors caught (by
+-- where: each is a bug to look at); and, logged only, the slowest of each
+-- kind of event and the main loop's longest pass.
 --
 -- Typed at the console: no "=", ":", brackets or quotes (a line run is
 -- Lua: names and arithmetic only, so nothing is set or called).
 --
 --   fuzzui.start(seconds, seed, per_tick)
---   fuzzui.report()
+--   fuzzui.report()   logs the results, last "fuzzui: verdict PASS" or
+--                     "fuzzui: verdict FAIL (why)"
 
 local N = require "native"
 local ffi = require "ffi"
@@ -61,7 +63,13 @@ local report = ffi.new("uint8_t[8]")
 local down = {}                 -- codes held now
 local kbd
 
-local function pick(list) return list[r(1, #list)] end
+-- (a list's nil: NONE, since # does not count a nil at either end)
+local NONE = {}
+local function pick(list)
+  local v = list[r(1, #list)]
+  if v == NONE then return nil end
+  return v
+end
 
 local function timed(what, fn, ...)
   local t0 = fault.clock()
@@ -156,10 +164,10 @@ local Junk = {
   function() return ("\195\169"):rep(3000) end, function() return "\0\1\27[2J" end,
   function() return setmetatable({}, { __tostring = function() error("tostring") end }) end,
 }
-local Formats = { nil, "%d", "%s %s", "%99999d",
+local Formats = { NONE, "%d", "%s %s", "%99999d",
                   function(v) return ("%.1f"):format(v) end, function() error("format") end,
                   function() return {} end, function() return ("x"):rep(100000) end }
-local Widths = { nil, 1, 7.5, -2, 0, 1e9, 0 / 0, "3" }
+local Widths = { NONE, 1, 7.5, -2, 0, 1e9, 0 / 0, "3" }
 local canary = 0
 
 local function hostile(titled)
@@ -169,17 +177,17 @@ local function hostile(titled)
     local ok, w = pcall(fn, ...)
     if ok then list[#list + 1] = w end
   end
-  add(P.value, "v", pick(Junk), { format = Formats[r(1, #Formats)], label_width = Widths[r(1, #Widths)],
-                                  width = Widths[r(1, #Widths)], every = 1 })
-  add(P.bar, "b", pick(Junk), { format = Formats[r(1, #Formats)], every = 1 })
+  add(P.value, "v", pick(Junk), { format = pick(Formats), label_width = pick(Widths),
+                                  width = pick(Widths), every = 1 })
+  add(P.bar, "b", pick(Junk), { format = pick(Formats), every = 1 })
   add(P.vu, "u", pick(Junk), { every = 1 })
-  add(P.indicators, { { "a", pick(Junk) }, { "b", pick(Junk) } }, { columns = Widths[r(1, #Widths)] })
-  add(P.channels, pick(Junk), { heading = pick({ "ch", 5, nil }) })
+  add(P.indicators, { { "a", pick(Junk) }, { "b", pick(Junk) } }, { columns = pick(Widths) })
+  add(P.channels, pick(Junk), { heading = pick({ "ch", 5, NONE }) })
   add(P.keys, { rows = r(1, 3), source = function(st, lv)
     st[200], st[-1], lv[1000], st[60], lv[60] = 3, 3, 300, pick({ 3, 2, 1, "x", 0 / 0 }), 0 / 0
   end })
   return { rows = {
-    { name = "hostile", title = titled and "hostile" or pick({ "hostile", 5, nil }), pad = r(0, 3),
+    { name = "hostile", title = titled and "hostile" or pick({ "hostile", 5, NONE }), pad = r(0, 3),
       widgets = list },
     { size = 4, name = "canary", widgets = { P.value("c", function() canary = canary + 1; return canary end,
                                                      { every = 1 }) } },
@@ -248,6 +256,9 @@ end
 
 function M.report(log)
   log = log or print
+  local fails = {}
+  local function need(ok, what) if not ok then fails[#fails + 1] = what end end
+  need(sched.now() >= stop_at, "the task still running")
   log(("fuzzui: %d ticks, %d reports, %d notes, %d layout changes; slowest tick %d us; task %s")
     :format(stats.ticks, stats.reports, stats.notes, stats.layouts, stats.slowest,
       sched.now() >= stop_at and "done" or "still running"))
@@ -266,8 +277,10 @@ function M.report(log)
   end
   log(("fuzzui: errors caught: %d (before: %d; the hostile panel's: %d)")
     :format(faults, faults0, on_purpose))
+  need(faults == 0, "errors caught")
   for what, n in pairs(stats.throws or {}) do log(("fuzzui: thrown %dx: %s"):format(n, what)) end
   log(("fuzzui: thrown: %d"):format(stats.thrown or 0))
+  need(not stats.thrown, "thrown")
   local kinds = {}
   for what in pairs(slow) do kinds[#kinds + 1] = what end
   table.sort(kinds, function(a, b) return slow[a] > slow[b] end)
@@ -287,6 +300,7 @@ function M.report(log)
   end
   log(("fuzzui: hostile panels shown: %s; updates thrown: %d; canary updated: %s")
     :format(tostring(ok or err), threw, tostring(canary - c0 >= 10)))
+  need(threw == 0 and canary - c0 >= 10, "one widget's faults stopped the others")
 
   -- No trap: everything let go, out of whatever is open, then a note key plays
   for i = #down, 1, -1 do down[i] = nil end
@@ -296,16 +310,23 @@ function M.report(log)
   if screenconsole.focused() then press(K.F12) end
   log(("fuzzui: console focused after Esc, F12: %s; pckeyboard.focus %s")
     :format(tostring(screenconsole.focused()), tostring(pckeyboard.focus)))
+  need(not screenconsole.focused() and pckeyboard.focus == nil, "the keys trapped")
   press(K.Home)
+  log(("fuzzui: menus at Home: %s"):format(menu.path()))
+  need(menu.path() == "/", "the menus not at Home")
   local e0 = stats.emitted
   press(K.letter "Z")
   log(("fuzzui: a note key plays after: %s"):format(tostring(stats.emitted - e0 == 2)))
+  need(stats.emitted - e0 == 2, "no note from a note key")
   midi.input(nil, 0xB0, 123, 0)
   require("actions").run("panic")
-  log(("fuzzui: notes down after panic: %d"):format(down_notes()))
+  local held = down_notes()
+  log(("fuzzui: notes down after panic: %d"):format(held))
+  need(held == 0, "notes down after panic")
   menu.event("home")
   collectgarbage()
   log(("fuzzui: Lua memory %d KB, was %d KB"):format(collectgarbage("count"), memory0))
+  log("fuzzui: verdict " .. (#fails == 0 and "PASS" or "FAIL (" .. table.concat(fails, "; ") .. ")"))
 end
 
 return M

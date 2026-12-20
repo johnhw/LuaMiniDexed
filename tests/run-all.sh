@@ -34,7 +34,7 @@ run "queue stats" expect queue "$OUT/queue-stats" "queue: event counts"
 # The in-kernel tests: each logs a hash of its results
 for t in "$TESTS"/lua/*.lua; do
 	name=$(basename "$t" .lua)
-	[ "$name" == hash ] && continue		# a helper
+	case $name in hash|screentest) continue ;; esac	# helpers
 	# (hunt4: the main loop runs on after it: a pass it once halted in)
 	wait=; [ "$name" == hunt4 ] && wait="wait 50\n"
 	printf "test %s\n${wait}quit 0\n" "$name" > "$OUT/test-$name.cmd"

@@ -26,7 +26,8 @@
 -- errors caught, no note held after a panic, the memory as it was.
 --
 --   fuzzapi.start(seconds, seed, per_tick)
---   fuzzapi.report()
+--   fuzzapi.report()   logs the results, last "fuzzapi: verdict PASS" or
+--                      "fuzzapi: verdict FAIL (why)"
 
 local N = require "native"
 local ffi = require "ffi"
@@ -34,6 +35,7 @@ local S = require "synth"
 local fault = require "fault"
 local sched = require "sched"
 local config = require "config"
+local screentest = require "tests.screentest"
 
 local M = {}
 
@@ -512,6 +514,9 @@ end
 
 function M.report(log)
   log = log or print
+  local fails = {}
+  local function need(ok, what) if not ok then fails[#fails + 1] = what end end
+  need(sched.now() >= stop_at, "the task still running")
   log(("fuzzapi: %d ticks; console %d, config %d, targets %d, osc %d, voices %d, json %d, sysex %d, screen %d (%d refused); task %s")
     :format(stats.ticks, stats.console, stats.config, stats.targets, stats.osc, stats.voices,
       stats.json, stats.sysex, stats.screen, stats.screen_refused, sched.now() >= stop_at and "done" or "still running"))
@@ -525,6 +530,7 @@ function M.report(log)
     log(("fuzzapi: throw x%d %s"):format(count, key))
   end
   log(("fuzzapi: throws: %d"):format(n))
+  need(n == 0, "throws")
   local kinds = {}
   for what in pairs(slow) do kinds[#kinds + 1] = what end
   table.sort(kinds, function(a, b) return slow[a] > slow[b] end)
@@ -535,24 +541,25 @@ function M.report(log)
     log(("fuzzapi: errors at %s: %d"):format(where, count))
   end
   log(("fuzzapi: errors caught: %d (before: %d)"):format(faults, faults0))
+  need(faults == 0, "errors caught")
   for _, s in ipairs(config.schema) do config.set(s[1], nil) end
   local screen = require "screen"
   screen.reset()                -- (the colours too)
   if screen.stats().available == 1 then   -- every cell drawn right
-    local wrong
-    for _ = 1, 15 do
-      N.test.md_test_screen_run(200, 0)
-      wrong = N.test.md_test_screen_verify(0) + N.test.md_test_screen_verify(1)
-      if wrong == 0 then break end
-    end
-    log(("fuzzapi: screen cells wrong: %d"):format(wrong))
+    screentest.settled(function(ok, what)
+      log("fuzzapi: screen: " .. what)
+      need(ok, "screen cells wrong")
+    end)
   end
   N.md_mute(0)
   require("actions").run("panic")
   require("menu").event("home")
-  log(("fuzzapi: notes down after panic: %d"):format(down_notes()))
+  local down = down_notes()
+  log(("fuzzapi: notes down after panic: %d"):format(down))
+  need(down == 0, "notes down after panic")
   collectgarbage()
   log(("fuzzapi: Lua memory %d KB, was %d KB"):format(collectgarbage("count"), memory0))
+  log("fuzzapi: verdict " .. (#fails == 0 and "PASS" or "FAIL (" .. table.concat(fails, "; ") .. ")"))
 end
 
 return M

@@ -155,5 +155,15 @@ with tempfile.TemporaryDirectory() as d:
     check(r.returncode == 0 and os.path.exists(out) and 'title = "Hi"' in open(out).read(),
           "the command line: pic.ans -> pic.lua (%s)" % r.stdout.strip())
 
+# The pictures in examples/pictures: made again as they were
+with tempfile.TemporaryDirectory() as d:
+    pics = os.path.join(HERE, "..", "..", "..", "examples", "pictures")
+    r = subprocess.run(["bash", os.path.join(pics, "make.sh"), d], capture_output=True, text=True)
+    check(r.returncode == 0, "examples/pictures/make.sh: " + r.stderr.strip())
+    for name in sorted(f for f in os.listdir(pics) if f.endswith(".lua")):
+        made = os.path.join(d, name)
+        check(os.path.exists(made) and open(made, "rb").read() == open(os.path.join(pics, name), "rb").read(),
+              "examples/pictures/%s: as make.sh makes it" % name)
+
 print("ansi2lua: %d pictures, %s" % (len(cases), "%d checks failed" % failed if failed else "all passed"))
 sys.exit(1 if failed else 0)

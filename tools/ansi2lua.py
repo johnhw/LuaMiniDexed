@@ -323,19 +323,28 @@ def to_lua(rows, w, sauce, name):
     return "\n".join(out) + "\n"
 
 
-def main():
-    p = argparse.ArgumentParser(description="ANSI art as a picture for the HDMI screen")
-    p.add_argument("input")
-    p.add_argument("-o", "--output")
+def add_options(p):
+    """The reading options, for this tool and tools/ans2png.py"""
     p.add_argument("--width", type=int, help="the wrap's column (default the SAUCE's, else 80)")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--ice", dest="ice", action="store_true", default=None,
                    help="blink makes the background bright")
     g.add_argument("--no-ice", dest="ice", action="store_false", help="blink is ignored")
     p.add_argument("--utf8", action="store_true", help="the file is UTF-8, not code page 437")
-    a = p.parse_args()
+
+
+def check_options(a):
     if a.width is not None and not 1 <= a.width <= 1000:
         sys.exit("ansi2lua: the width is 1 to 1000")
+
+
+def main():
+    p = argparse.ArgumentParser(description="ANSI art as a picture for the HDMI screen")
+    p.add_argument("input")
+    p.add_argument("-o", "--output")
+    add_options(p)
+    a = p.parse_args()
+    check_options(a)
     data = open(a.input, "rb").read()
     rows, w, sauce = convert(data, a.width, a.ice, a.utf8)
     out = a.output or os.path.splitext(a.input)[0] + ".lua"

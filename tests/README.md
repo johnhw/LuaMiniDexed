@@ -38,18 +38,21 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 | Part | Script | Checks |
 |---|---|---|
 | Host: effects | `tests/host/{reverb,delay,chorus,eq,stereo,compressor}/*-test.sh` | Dattorro against the paper's reference, the effects' measured responses, stability, cost; the master compressor against a TG's |
-| Host: HDMI's second output | `tests/host/sound/drift-test.sh` | the drift resampler (`core/driftresampler.h`) against simulated clocks, ±150 ppm: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
-| Host: ANSI pictures | `tests/host/ansi/ansi-test.sh` | `tools/ansi2lua.py`: colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, cell by cell, and each picture read back by LuaJIT |
+| Host: HDMI's second output | `tests/host/sound/drift-test.sh` | the drift resampler (`core/driftresampler.h`) against simulated clocks, ±150 ppm, and a main device up to 768 ppm slower or faster than HDMI; chunks of 64-2048 frames: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
+| Host: ANSI pictures | `tests/host/ansi/ansi-test.sh` | `tools/ansi2lua.py`: colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, cell by cell, and each picture read back by LuaJIT; `examples/pictures/make.sh` makes the committed pictures |
 | Host: settings | `tests/host/config-defaults.sh` | C++'s fallback defaults (`core/config.h`) are `lua/config.lua`'s on a Pi 4 |
 | Host: inflate | `tests/test-inflate.sh` | the decoder for compressed Lua modules (run by the suite) |
 | In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... Each prints a hash of its results |
 | Suites | `tests/run-*.sh` | MIDI, parsing, UI, menus, boot, network bring-up, scripts, faults, watchdog, the HDMI screen after resets and floods, SD Lua files, GPIO, debug |
-| Fuzz (not in the suite) | `tests/run-fuzz.sh [SECONDS [SEED]]` | random menu keys, MIDI and actions (`tests/fuzz.lua`), then: no errors, no note left down, the console still answers. Random and slow: run it after a change to the menus, MIDI or actions, then `qemu/make-sd.sh` |
-| API fuzz (not in the suite) | `tests/run-fuzzapi.sh [SECONDS [SEED]]` | hostile input where text and values come from outside (`tests/fuzzapi.lua`): console commands with odd arguments, every setting given every kind of value, target names, OSC packets random and damaged, damaged voices, SysEx and JSON files, the HDMI screen's calls (`screen.lua` and the natives) with odd places, sizes and text; then: nothing threw, no error caught or logged, no note left down, every screen cell drawn right. Run after a change to the console, settings, OSC, file formats or the screen, then `qemu/make-sd.sh` |
+| Fuzz (not in the suite) | `tests/run-fuzz.sh [SECONDS [SEED [PER_TICK]]]` | random menu keys, MIDI and actions (`tests/fuzz.lua`), then: no errors, no note left down, the console still answers. Random and slow: run it after a change to the menus, MIDI or actions, then `qemu/make-sd.sh` |
+| API fuzz (not in the suite) | `tests/run-fuzz.sh api [SECONDS [SEED [PER_TICK]]]` | hostile input where text and values come from outside (`tests/fuzzapi.lua`): console commands with odd arguments, every setting given every kind of value, target names, OSC packets random and damaged, damaged voices, SysEx and JSON files, the HDMI screen's calls (`screen.lua` and the natives) with odd places, sizes and text; then: nothing threw, no error caught or logged, no note left down, every screen cell drawn right. Run after a change to the console, settings, OSC, file formats or the screen, then `qemu/make-sd.sh` |
+| UI fuzz (not in the suite) | `tests/run-fuzz.sh ui [SECONDS [SEED [PER_TICK]]]` | the HDMI screen's UI (`tests/fuzzui.lua`): a PC keyboard's reports at random (keys held and let go, modifiers, F12 to the console and back, typing), MIDI notes, and the layout turned over under it (the examples' layouts, panels off and on, themes, the frame rate, the margins, splashes, a panel of hostile widgets); then: nothing threw, no error caught but the hostile panel's, one widget's faults stopped only it, the keys not trapped (they play notes, the menus are at Home), no note left down. Run after a change to the screen, panels, menus or keyboard, then `qemu/make-sd.sh` |
 
 `tests/run-all.sh` runs the QEMU part: it makes the test SD card
 (`qemu/make-sd.sh`), then each test in turn. Each QEMU run is killed if it
-passes its time limit.
+passes its time limit. A fuzz's report ends with `NAME: verdict PASS` or `FAIL (why)`;
+`run-fuzz.sh` also fails on a Lua error in the log the fuzz did not make on purpose, or
+the watchdog stopping Lua.
 
 ## Results
 
@@ -91,8 +94,10 @@ The console takes the commands in `src/lua/console.lua` (`help` lists them):
 
 - **In-kernel:** add `tests/lua/NAME.lua` with `M.run(log)` returning true on
   success (copy `tests/lua/eq.lua`). The suite finds it. Run it once, check
-  it passes, and freeze its hash.
-- **Effects:** a host test in `tests/host/NAME/`, as the others are.
+  it passes, and freeze its hash. A test of the HDMI screen uses
+  `tests/lua/screentest.lua` (the no-screen guard, `settled`, `held`: the screen put
+  back after it even if it fails, the key that types a character).
+- **Host:** a `tests/host/NAME/NAME-test.sh`; `tests/test.sh` finds it.
 
 ## Limits
 

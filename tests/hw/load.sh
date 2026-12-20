@@ -7,7 +7,7 @@
 # settings are kept) and load.lua replaces SD:/lua/startup.lua; both are
 # put back at the end and the Pi reboots with them.
 #
-# Usage: tests/hw/load.sh [-g] [-k] [-F|-L] [-x SETTING] [-e ENGINE] [-w WAVE | -T] [-s MINUTES [-q] [-H]] [TGS [POLYPHONY]]   (default: 16 32)
+# Usage: tests/hw/load.sh [-g] [-k] [-F|-L] [-c CODE] [-x SETTING] [-e ENGINE] [-w WAVE | -T] [-s MINUTES [-q] [-H]] [TGS [POLYPHONY]]   (default: 16 32)
 #   -g: engine.cpu_guard kept on (else off: the whole load, even slowed)
 #   -F: a log line every 10 ms all the while (the HDMI screen scrolling)
 #   -L: the log off all the while (nothing written, so nothing scrolls)
