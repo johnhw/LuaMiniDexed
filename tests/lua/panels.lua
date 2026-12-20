@@ -23,9 +23,12 @@
 --      number when it has no name.
 --   7. A widget too slow time after time is stopped; the others go on.
 --   8. A table: headings, a cell drawn only when it changes, colours by
---      value, pages, rows past the count blank, a count that fails; paged by
---      hand (panels.page, the action) and held, its range shown; tables
---      refused.
+--      value, pages, rows past the count blank, a count that fails; a value
+--      formatted only when it changes; paged by hand (panels.page, the
+--      action) and held, its range shown, nothing to page when all fit; tables
+--      (and a bad range) refused.
+--   9. The default dashboard (hdmilayout.lua) whose panels cannot be shown:
+--      its load fails, saying why, and nothing of it is left.
 -- The hash covers the cells after each part, and the pixels once.
 
 local N = require "native"
@@ -361,7 +364,7 @@ function M.run(log)
     -- 8. a table: headings, a cell formatted and drawn only when it
     -- changes, its colour by value, rows past the count blank, pages, a
     -- count that fails; tables refused
-    local tv = { count = 2, vals = { 5, 6, 7 }, formats = 0, fail = false }
+    local tv = { count = 2, vals = { 5, 6, 7 }, formats = 0, value_formats = 0, fail = false }
     ok, err = panels.show { cols = { { name = "table", widgets = {
       panels.table({
         { heading = "N", fn = function(i) return i end, width = 2, align = "right" },
@@ -373,6 +376,8 @@ function M.run(log)
              if tv.fail then error("broken on purpose") end
              return tv.count
            end, lines = 2, page = 100, every = 0 }),
+      panels.value("W", function() return tv.vals[3] end, { every = 0,
+        format = function(v) tv.value_formats = tv.value_formats + 1; return v .. "?" end }),
     } } } }
     check(ok, "a layout with a table: " .. tostring(err))
     local tp = panels.get("table") and panels.get("table").text_pane
@@ -383,9 +388,14 @@ function M.run(log)
       same(line(1) .. "|" .. line(2), " 1 row1    5!| 2 row2    6!", "its rows")
       check(fg(12, 1) == screen.colour("red") and fg(12, 2) == screen.colour("green"),
             "a cell's colour by its value")
-      local f0 = tv.formats
+      local f0, v0 = tv.formats, tv.value_formats
       panels.update(1)
       check(tv.formats == f0, "unchanged: nothing formatted")
+      check(tv.value_formats == v0 and (tp:read(1, 3, 4)) == "W 7?", "a value unchanged: not formatted")
+      tv.vals[3] = 8
+      panels.update(1)
+      check(tv.value_formats == v0 + 1 and (tp:read(1, 3, 4)) == "W 8?", "a value changed: formatted")
+      tv.vals[3] = 7
       tv.vals[1] = 9
       panels.update(1)
       check(tv.formats == f0 + 1 and line(1) == " 1 row1    9!", "a value changed: that cell only")
@@ -450,6 +460,8 @@ function M.run(log)
       tv.count = 2
       panels.update(1)
       same(up() .. tostring(range()), "1 2 N", "all fit: the first rows, no range")
+      no, why = panels.page(1)
+      check(not no and tostring(why):find("no table to page", 1, true), "all fit: nothing to page")
     end
     local function table_refused(fn, want, what)
       local ok2, e = pcall(fn)
@@ -459,6 +471,10 @@ function M.run(log)
     table_refused(function() return panels.table({ { heading = "x" } }, { count = 1 }) end,
                   "fn", "a column with no fn")
     table_refused(function() return panels.table({ { fn = print } }) end, "count", "no count")
+    table_refused(function() return panels.table({ { heading = "x", fn = print } }, { count = 1, range = "%d %d %d %d" }) end,
+                  "range", "a range that is not a format of three numbers")
+    table_refused(function() return panels.table({ { fn = print } }, { count = 1, range = "%d-%d/%d" }) end,
+                  "range", "a range with no headings")
     table_refused(function() return panels.row(panels.table({ { fn = print } }, { count = 1 })) end,
                   "not a widget for a row", "a table of the rows left in a row")
     check(pcall(panels.row, panels.table({ { fn = print } }, { count = 1, lines = 2 })),
@@ -466,6 +482,23 @@ function M.run(log)
     h:add(T.md_test_screen_hash())
     panels.stop()
 
+    -- 9. the default dashboard (hdmilayout.lua) with its panels not shown
+    -- (a screen too small): its load fails, saying why, nothing of it left
+    local scripts = require "scripts"
+    local source = io.open(scripts.LibraryDir .. "/hdmilayout.lua", "rb")
+    check(source ~= nil, "hdmilayout.lua in the library")
+    if source then
+      local show, theme = panels.show, panels.theme()
+      panels.show = function() return nil, "panels: too small (a test)" end
+      local loaded, why = scripts.load("hdmilayout", source:read("*a"))
+      source:close()
+      panels.show = show
+      check(not loaded and tostring(why):find("too small (a test)", 1, true) ~= nil,
+            "a dashboard not shown: its load fails, saying why: " .. tostring(why))
+      check(not scripts.is_loaded("hdmilayout") and panels.theme() == theme,
+            "a dashboard not shown: nothing of it left")
+      scripts.errors.hdmilayout = nil
+    end
   end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())

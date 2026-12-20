@@ -20,13 +20,15 @@
 --                           into its log; panel.fg, bg, label, on, off,
 --                           error its colours
 --   panels.page(pages [, name])   the tables shown (panels.table; in the
---                           panel name, or all) paged on (back if pages is
---                           negative), past the last to the first; held
---                           there for their hold. The actions
---                           table_page_down and table_page_up do it
---                           (amount: pages, default 1; pckeyboard.lua:
---                           Alt+Page Down, Alt+Page Up). true, or nil and
---                           why (no table shown)
+--                           panel name, or all) with more rows than fit,
+--                           paged on (back if pages is negative), past the
+--                           last to the first; held there for their hold.
+--                           The actions table_page_down and table_page_up
+--                           do it (amount: whole pages, default 1;
+--                           pckeyboard.lua: Alt+Page Down, Alt+Page Up).
+--                           true, or nil and why (pages not a whole number
+--                           or 0, no such table shown: then the action
+--                           gives false, the key not used)
 --   panels.enabled(name)    false if the panel is switched off
 --   panels.set_enabled(name, on)   a panel switched off (on false) or on
 --                           again: off, its frame and title "(off)" stay,
@@ -78,10 +80,11 @@
 -- panels.VuColours ({ colours, dim }: the meters'), menuview.Theme (the
 -- menu's). They are looked up as a layout is shown.
 --
--- Widgets. Each draws only when what it shows changes; fn is a function,
--- called at the widget's rate (every, in ms; 0: every frame). A source
--- that fails shows "err" in the error colour (reported: the menu's
--- Problems). A widget whose drawing fails, or that is too slow (SlowMs),
+-- Widgets. Each draws only when what it shows changes (a value or a
+-- table's cell: its value or colour, so a format is of the value alone);
+-- fn is a function, called at the widget's rate (every, in ms; 0: every
+-- frame). A source that fails shows "err" in the error colour (reported:
+-- the menu's Problems). A widget whose drawing fails, or that is too slow (SlowMs),
 -- is stopped until the next layout, the others go on (its script is not
 -- unloaded for it). Options are checked as a widget is made: one that is
 -- not known, or of the wrong kind, raises; a number out of range is
@@ -140,8 +143,9 @@
 --           the next every page ms (default 4000; 0: none), or as paged
 --           (panels.page: then for hold ms, default 30000, it stays). range:
 --           a format of the first row up, the last and count ("%d-%d/%d"),
---           shown at the right of the headings' row while paged. A cell is
---           drawn only when its value or colour changes. every default 250
+--           shown at the right of the headings' row while paged (a table
+--           with no headings, or a format that does not take three
+--           numbers, is refused). every default 250
 --   panels.keys({ first, last, rows, source, tgs, channel, white, black,
 --           gap, down, black_down, held, black_held, release, every })
 --           a keyboard, notes first-last (default 21-108: a piano's 88),
@@ -679,6 +683,22 @@ local function colour_of(list, v, default)
   return default
 end
 
+-- Cells (a value's, a table's): each keeps the value it shows (shown[k],
+-- shown_fg[k]), so one that has not changed is neither formatted nor drawn
+-- (a format depends on the value alone)
+local Unset = {}                -- (a cell to draw again: no value is this)
+local Failed = {}               -- (a cell showing its source's error)
+
+-- Cell k of w: v (or err) at (x, y), span cells wide, as o (format,
+-- colours, fg, align) has it, if it changed
+local function cell(w, s, o, k, v, err, x, y, span)
+  local fg = err and s.error or colour_of(o.colours, v, o.fg)
+  local now = err and Failed or v
+  if now == w.shown[k] and fg == w.shown_fg[k] then return end
+  w.shown[k], w.shown_fg[k] = now, fg
+  s:put(x, y, fit(err or format_value(o, v), span, o.align), fg)
+end
+
 local Value = kind("value", { width = whole(1), label_width = whole(0), fg = Colour,
                               format = Format, colours = Levels, every = { Ms, 160 } })
 function M.value(label, fn, o)
@@ -688,15 +708,12 @@ end
 function Value.draw(w, s, col, row, width)
   local lw = min(w.label_width or (#screen.cells(w.label) + 1), width)
   s:put(col, row, fit(w.label, lw), s.label)
-  w.at, w.vw, w.shown = col + lw, width - lw, nil
+  w.at, w.vw, w.shown, w.shown_fg = col + lw, width - lw, { Unset }, {}
 end
 function Value.update(w, s)
+  if w.vw == 0 then return end
   local v, err = call(w, w.fn)
-  local text = err or format_value(w, v)
-  local fg = err and s.error or colour_of(w.colours, v, w.fg)
-  if text == w.shown and fg == w.shown_fg then return end
-  w.shown, w.shown_fg = text, fg
-  if w.vw > 0 then s:put(w.at, w.row, fit(text, w.vw), fg) end
+  cell(w, s, w, 1, v, err, w.at, w.row, w.vw)
 end
 
 -- Indicators and channels: squares, each with its state { count, left
@@ -960,10 +977,8 @@ function Bar.update(w, s)
   s:put(w.at, w.bar_row, screen.bar_runs(w.span, f, text, w.fg or s.fg, s.bg))
 end
 
--- A table: columns side by side, a row for each of count. Each cell keeps
--- the value it shows (w.shown, w.shown_fg: flat, row by row), so a value
--- that has not changed is neither formatted nor drawn
-local Unset = {}                -- (a cell to draw again: no value is this)
+-- A table: columns side by side, a row for each of count; its cells
+-- (w.shown, w.shown_fg) flat, row by row
 local MaxRows = 1e9             -- (a count past it: this; inf would not page)
 
 local function Count(v, what, key)            -- a number, or a function giving it
@@ -986,6 +1001,9 @@ function M.table(columns, o)
   end
   local w = widget("table", o, { cols = cols, heading = heading })
   if w.count == nil then bad("table", "count", nil, "a number or a function") end
+  if w.range and not (heading and pcall(string.format, w.range, 1, 1, 1)) then
+    bad("table", "range", w.range, "a format of three numbers, with headings")
+  end
   if w.lines then w.rows = w.lines + (heading and 1 or 0)
   else w.rows, w.fill = 1, true end     -- (the rows left, as the layout is made)
   return w
@@ -1009,7 +1027,7 @@ function Table.draw(w, s, col, row, width)
     x = x + (c.width or share) + 1
   end
   -- the rows up (range) in the heading row, after the columns
-  w.range_at, w.range_w = x, w.heading and w.range and max(0, col + width - x) or 0
+  w.range_at, w.range_w = x, w.range and max(0, col + width - x) or 0
   w.range_first, w.range_n = nil, nil
   w.range_row = row
   w.top = row + (w.heading and 1 or 0)
@@ -1041,11 +1059,11 @@ function Table.update(w, s, ms)
   local n, err = w.count, nil
   if type(n) == "function" then n, err = call(w, n) end
   n = type(n) == "number" and n == n and util.clamp(floor(n), 0, MaxRows) or 0
+  w.n = n
   turn(w, n, lines, ms)
   if w.range_w > 0 and (w.first ~= w.range_first or n ~= w.range_n) then
     w.range_first, w.range_n = w.first, n
-    local ok, text = pcall(string.format, w.range, w.first + 1, min(n, w.first + lines), n)
-    if n <= lines or not ok then text = "" end
+    local text = n > lines and w.range:format(w.first + 1, min(n, w.first + lines), n) or ""
     s:put(w.range_at, w.range_row, fit(text, w.range_w, "right"), s.label)
   end
   for r = 1, lines do
@@ -1056,12 +1074,7 @@ function Table.update(w, s, ms)
         local v, e
         if err then e = r == 1 and k == 1 and err or nil      -- (the count failed)
         elseif i <= n then v, e = call(w, c.fn, i) end
-        local fg = e and s.error or colour_of(c.colours, v, c.fg)
-        local at = base + k
-        if e or v ~= w.shown[at] or fg ~= w.shown_fg[at] then
-          w.shown[at], w.shown_fg[at] = e and Unset or v, fg
-          s:put(w.at[k], w.top + r - 1, fit(e or format_value(c, v), span, c.align), fg)
-        end
+        cell(w, s, c, base + k, v, e, w.at[k], w.top + r - 1, span)
       end
     end
   end
@@ -1597,10 +1610,17 @@ function M.get(name)
 end
 
 -- Each table widget of the panels shown (of the panel name, if given)
-local function each_table(name, fn)
+function M.page(pages, name)
+  if type(pages) ~= "number" or pages % 1 ~= 0 or pages == 0 then
+    return nil, "panels: pages is a whole number, not 0"
+  end
   local any = false
   local function visit(w)
-    if w.kind == "table" then fn(w); any = true end
+    if w.kind == "table" and w.n and w.n > w.lines_shown then  -- (its count at its last update)
+      w.paged = (w.paged or 0) + pages
+      w.since = w.every         -- (turned at the next frame)
+      any = true
+    end
     for _, p in ipairs(w.parts or {}) do visit(p) end
   end
   for _, panel in ipairs(shown and shown.list or {}) do
@@ -1608,25 +1628,15 @@ local function each_table(name, fn)
       for _, pl in ipairs(panel.placed) do visit(pl.w) end
     end
   end
-  return any
-end
-
-function M.page(pages, name)
-  if type(pages) ~= "number" or pages % 1 ~= 0 then
-    return nil, "panels: pages is a whole number"
-  end
-  local any = each_table(name, function(w)
-    w.paged = (w.paged or 0) + pages
-    w.since = w.every           -- (turned at the next frame)
-  end)
-  if not any then return nil, "panels: no table shown" .. (name and (" in " .. name) or "") end
+  if not any then return nil, "panels: no table to page" .. (name and (" in " .. name) or "") end
   return true
 end
 
 -- The actions: the tables shown, a page back (up) or on (down); amount
--- pages (default 1), times an encoder's steps
+-- pages (default 1), times an encoder's steps. false (the key goes on to
+-- its next use: actions.run) if nothing was paged
 local function paging(sign)
-  return function(amount, steps) M.page(sign * floor((amount or 1) * (steps or 1))) end
+  return function(amount, steps) return M.page(sign * (amount or 1) * (steps or 1)) or false end
 end
 actions.register("table_page_up", paging(-1), false)
 actions.register("table_page_down", paging(1), false)

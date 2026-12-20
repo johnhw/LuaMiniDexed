@@ -522,13 +522,16 @@ align = "right", format = ..., colours = ... }` giving row `i`'s value, formatte
 coloured as a `value`'s. A column with no width shares what the others leave. It takes
 the rows left in its panel (or `lines = n`); more rows than fit are shown a page at a
 time, the next every `page` ms (4000; 0: not by itself). `P.page(1)` pages the tables
-shown on (`P.page(-1)` back, round from either end; `P.page(1, "synth")` only those of
-a panel), and so do the actions `table_page_down` and `table_page_up`, which Alt+Page
-Down and Alt+Page Up run on a PC keyboard; a table paged by hand stays there for `hold`
-ms (30000) before it pages by itself again. `range = "%d-%d/%d"` shows the rows up (the
-first, the last, of all) at the right of the headings' row while there are more than
-fit. A cell is drawn only when its value changes, and only the rows shown are read, so
-a table of 64 rows read four times a second (`every`, 250 ms) costs little.
+shown that have more rows than fit on (`P.page(-1)` back, round from either end;
+`P.page(1, "synth")` only those of a panel),
+and so do the actions `table_page_down` and `table_page_up` (their amount: whole pages),
+which Alt+Page Down and Alt+Page Up run on a PC keyboard (with no table to page, the key
+does what it does without Alt); a table paged by hand stays there for `hold` ms (30000)
+before it pages by itself again. `range = "%d-%d/%d"` shows the rows up (the first, the
+last, of all) at the right of the headings' row while there are more than fit (a table
+with a range needs headings). A cell is drawn only when its value changes (so a `format`
+depends on the value alone), and only the rows shown are read, so a table of 64 rows
+read four times a second (`every`, 250 ms) costs little.
 
 `P.menu()` (the last widget of its panel: it takes the rows left) shows the menus as an
 outline: the items opened to get there, then the list in full, with each value's
@@ -650,7 +653,7 @@ The actions:
 | Menu screens | `goto:PATH`: show a menu item by its names, from Home if PATH starts with `/` (`goto:/TG1/Voice`, `goto:/TG1/Note Limits/Low`, `goto:/Effects`) |
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` |
 | System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card) |
-| HDMI screen | `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again) |
+| HDMI screen | `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again), `table_page_up` `table_page_down` (a page of the screen's tables back or on; an encoder: one a detent) |
 | MIDI learn | `learn` (the next control moved moves the parameter shown) `learn_mode` (on or off) |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
 | Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:tg1.voice=5`, `set:tg3.channel=omni`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set any TG setting of the performance file, in its form (every TG, `all.` too, or `tgN.` for one), or an effect's parameter, or step it (on an encoder, each detent steps it) |
