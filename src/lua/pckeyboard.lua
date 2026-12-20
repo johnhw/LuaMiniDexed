@@ -12,34 +12,38 @@
 -- device)), and uses it up by returning true; M.Enabled = false turns
 -- this module off.
 --
--- Other keys work the menus (M.Actions; M.AltActions with Alt held, else
--- M.ShiftActions with Shift: [code] = action, keycodes.lua's codes): the
--- arrows turn (up, down), select (right) and go back (left); Enter (and
--- the keypad's), Esc, Backspace, Home, Page Up/Down (program), Tab (TG)
--- and keypad +/- (volume) do what they say; Alt+↑ ↓ (or Shift+↑ ↓) are
--- as turned with the switch held, as with the menus on the screen; F12
--- runs "console" (the screen's Lua console registers it while one is
--- shown). Shift+Page Up and Shift+Page Down page the screen's system log,
--- Shift+End has it follow the newest lines again (M.ShiftFirstActions:
--- these come before the menus' keys, so they page the log whatever the
--- menus show; screenui.lua). Alt+Page Up and Alt+Page Down page the
--- screen's tables (M.AltFirstActions, before the menus' keys too:
--- panels.page, the dashboard's TGs). While the menus
--- are on the HDMI screen (panels.menu), menukeys.lua (M.menus: it puts
--- itself there; this module needs nothing of the screen's) has each key first:
--- the arrows move as the screen shows the menus, and a value can be typed.
+-- Other keys run actions (M.Bindings: by the modifiers held, then [code]
+-- = action, keycodes.lua's codes): the arrows turn (up, down), select
+-- (right) and go back (left); Enter (and the keypad's), Esc, Backspace,
+-- Home, Page Up/Down (program), Tab (TG) and keypad +/- (volume) do what
+-- they say; Alt+↑ ↓ (or Shift+↑ ↓) are as turned with the switch held, as
+-- with the menus on the screen; F12 runs "console" (the screen's Lua
+-- console registers it while one is shown). While the menus are on the
+-- HDMI screen (panels.menu), menukeys.lua (M.menus: it puts itself there;
+-- this module needs nothing of the screen's) has each key first: the
+-- arrows move as the screen shows the menus, and a value can be typed.
 -- A key it uses that repeats there (menukeys.repeats) is sent again while
 -- it is held: after M.RepeatDelay ms, then every M.RepeatEvery ms (a
 -- keyboard sends a key once, when pressed).
+--
+-- M.BeforeMenus' keys come before the menus' (after M.focus, below; and
+-- not before an editor of theirs that takes every key: menukeys.modal): Shift+Page Up and Page
+-- Down page the screen's system log, Shift+End has it follow the newest
+-- lines again (screenui.lua); Alt+Page Up and Page Down page the screen's
+-- tables (panels.page, the dashboard's TGs). An action with nothing to do
+-- (no log or table shown) leaves the key to the menus and M.Bindings, as
+-- if it had none here: Page Up and Down then change the program.
 --
 -- While M.focus is set (a handler: key(code, mods), repeats(code); the
 -- screen's Lua console) it has every key pressed, before the menus, the
 -- actions and the notes; notes already sounding still end on release.
 --
--- With Ctrl held a key plays no note: it is a command (M.CtrlActions,
--- with Shift too M.CtrlShiftActions: [code] = action), or nothing: Ctrl+Z
--- undoes the last change made through the menus, Ctrl+Y (or Ctrl+Shift+Z)
--- makes it again.
+-- The modifiers held name the table of M.Bindings and M.BeforeMenus a key
+-- is looked up in: "ctrl", "ctrl_shift", "alt" (with Shift or not),
+-- "shift" or "" (none). A key with Alt or Shift held and no binding there
+-- is looked up in "" too, and otherwise plays its note. With Ctrl held a
+-- key plays no note: it is a command, or nothing: Ctrl+Z undoes the last
+-- change made through the menus, Ctrl+Y (or Ctrl+Shift+Z) makes it again.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -72,29 +76,32 @@ M.Keys = {
 }
 
 -- Keys that run actions (actions.lua) instead of playing: the menus from
--- the keyboard, for a Pi without buttons or an encoder. [code] = action
-M.Actions = {
-  [K.Up] = "up", [K.Down] = "down",             -- turn
-  [K.Right] = "select", [K.Enter] = "select", [K.KeypadEnter] = "select",
-  [K.Left] = "back", [K.Escape] = "back", [K.Backspace] = "back",
-  [K.Home] = "home",
-  [K.PageUp] = "program_up", [K.PageDown] = "program_down",
-  [K.Tab] = "tg_up",
-  [K.KeypadPlus] = "volume_up", [K.KeypadMinus] = "volume_down",
-  [K.F12] = "console",
+-- the keyboard, for a Pi without buttons or an encoder.
+-- [modifiers] = { [code] = action }
+M.Bindings = {
+  [""] = {
+    [K.Up] = "up", [K.Down] = "down",           -- turn
+    [K.Right] = "select", [K.Enter] = "select", [K.KeypadEnter] = "select",
+    [K.Left] = "back", [K.Escape] = "back", [K.Backspace] = "back",
+    [K.Home] = "home",
+    [K.PageUp] = "program_up", [K.PageDown] = "program_down",
+    [K.Tab] = "tg_up",
+    [K.KeypadPlus] = "volume_up", [K.KeypadMinus] = "volume_down",
+    [K.F12] = "console",
+  },
+  -- up and down as turned with the switch held (shortcuts: Alt is the
+  -- menus' on the screen too, menukeys.lua)
+  alt = { [K.Up] = "press_up", [K.Down] = "press_down" },
+  shift = { [K.Up] = "press_up", [K.Down] = "press_down", [K.Tab] = "tg_down" },
+  ctrl = { [letter "Z"] = "undo", [letter "Y"] = "redo" },
+  ctrl_shift = { [letter "Z"] = "redo" },
 }
--- With Alt (or Shift), up and down are as turned with the switch held
--- (shortcuts: Alt is the menus' on the screen too, menukeys.lua)
-M.AltActions = { [K.Up] = "press_up", [K.Down] = "press_down" }
-M.ShiftActions = { [K.Up] = "press_up", [K.Down] = "press_down", [K.Tab] = "tg_down" }
--- With Shift (and no Ctrl or Alt), before the menus' keys (End there sets
--- a value to its most): the screen's system log (screenui.lua)
-M.ShiftFirstActions = { [K.PageUp] = "log_page_up", [K.PageDown] = "log_page_down",
-                        [K.End] = "log_follow" }
--- With Alt (and no Ctrl or Shift), as those: the screen's tables (panels.lua)
-M.AltFirstActions = { [K.PageUp] = "table_page_up", [K.PageDown] = "table_page_down" }
-M.CtrlActions = { [letter "Z"] = "undo", [letter "Y"] = "redo" }
-M.CtrlShiftActions = { [letter "Z"] = "redo" }
+-- Before the menus' keys (End there sets a value to its most): the
+-- screen's system log (screenui.lua) and tables (panels.lua)
+M.BeforeMenus = {
+  shift = { [K.PageUp] = "log_page_up", [K.PageDown] = "log_page_down", [K.End] = "log_follow" },
+  alt = { [K.PageUp] = "table_page_up", [K.PageDown] = "table_page_down" },
+}
 
 M.RepeatDelay = 400             -- ms before a held key repeats (0: never)
 M.RepeatEvery = 50              -- ms between repeats
@@ -105,6 +112,18 @@ M.menus = nil                   -- the menus' keys on the screen: menukeys.lua, 
                                 -- loaded (panels.menu); a handler as M.focus
 
 local band = bit.band
+
+-- The name of the modifiers held, as M.Bindings has them
+local function modifiers(mods)
+  local shift = band(mods, K.Shift) ~= 0
+  if band(mods, K.Ctrl) ~= 0 then return shift and "ctrl_shift" or "ctrl" end
+  return band(mods, K.Alt) ~= 0 and "alt" or shift and "shift" or ""
+end
+
+local function binding(tables, with, code)
+  local t = tables[with]
+  return t and t[code]
+end
 
 -- A keyboard: fn(report, n). Its reports and notes make no garbage (the
 -- menus' keys do what the menus do; a key held makes the tasks that
@@ -183,21 +202,13 @@ function M.new(emit)
       use(M.focus, code, mods)
       return
     end
-    local ctrl, shift, alt = band(mods, K.Ctrl) ~= 0, band(mods, K.Shift) ~= 0,
-                             band(mods, K.Alt) ~= 0
-    local first = not ctrl and (shift and not alt and M.ShiftFirstActions[code]
-                                or alt and not shift and M.AltFirstActions[code])
-    if first then
-      actions.run(first)
-      return
-    end
+    local with = modifiers(mods)
+    local before = not (M.menus and M.menus.modal()) and binding(M.BeforeMenus, with, code)
+    if before and actions.run(before) then return end   -- (false: nothing to do)
     if M.menus and use(M.menus, code, mods) then return end
-    local action
-    if band(mods, K.Ctrl) ~= 0 then
-      action = band(mods, K.Shift) ~= 0 and M.CtrlShiftActions[code] or M.CtrlActions[code]
-    else
-      action = band(mods, K.Alt) ~= 0 and M.AltActions[code]
-        or band(mods, K.Shift) ~= 0 and M.ShiftActions[code] or M.Actions[code]
+    local action = binding(M.Bindings, with, code)
+    if not action and with ~= "ctrl" and with ~= "ctrl_shift" then
+      action = binding(M.Bindings, "", code)
       if not action then note_on(code) end
     end
     if action then actions.run(action) end

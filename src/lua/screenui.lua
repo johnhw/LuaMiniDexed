@@ -1,26 +1,37 @@
--- screenui.lua: the HDMI screen blanked when no one is at it, and its system log paged.
+-- screenui.lua: the HDMI screen's dashboard chosen, the screen blanked when no
+-- one is at it, and its system log paged.
 --
+--   screenui.dashboard(cfg)   applies cfg.screen.dashboard (main.lua's boot;
+--                             again when the setting changes)
 --   screenui.configure(cfg)   applies cfg.screen.blank_after_ms (main.lua's
 --                             boot; again when the setting changes)
 --   screenui.input()          someone is at it: the idle time starts again,
 --                             and a blank screen is shown again (at the
 --                             next main-loop pass)
---   screenui.page_log(pages)  the system log paged back pages (< 0:
---                             forward; nil: following the newest lines
---                             again): the rows it is back, or nil and why
---                             (no system log on the screen)
+--   screenui.page_log(n)      the system log paged n pages forward, to the
+--                             newer lines (< 0: back; whole pages,
+--                             rounded down; nil: following the newest
+--                             lines again): the rows it is back, or nil and
+--                             why (no system log on the screen)
 --   screenui.blank_after_ms   the setting, as applied (0: never)
 --   screenui.CheckMs          ms between looks at the time and at MIDI
---                             (taken at boot: the modules setting)
+--                             (taken at the first configure)
 --   screenui.GraceMs          ms after an action blanks the screen in which
 --                             input does not show it again
---   screenui.LogPanes         the system log: the first pane of these names
---                             the layout has (the plain screen's, and
---                             panels.lua's panel "log": hdmilayout.lua)
---   screenui.FollowMs         ms after the last page before the log follows
+--   screenui.LogPane          the system log's pane, by name ("": the
+--                             first log pane showing every source's lines:
+--                             the plain screen's, hdmilayout.lua's panel
+--                             "log")
+--   screenui.HoldMs           ms after the last page before the log follows
 --                             the newest lines again (0: only log_follow)
 --   screenui.PagedText, PagedColour   the mark over a paged log (its
 --                             rows back for %d), on the row above it
+--
+-- The dashboard (screen.dashboard): a script that lays the screen out,
+-- loaded by scripts.choose. None without a screen, in safe mode, or while
+-- a script of the card has laid out the screen itself (its layout is kept;
+-- a notice in the log says so). One that cannot be loaded is a problem
+-- (the menu's Problems), and the screen stays as screen.panes has it.
 --
 -- Blanking (screen.blank: black, nothing drawn; for burn-in on a stage TV
 -- or an OLED panel): after screen.blank_after_ms with no input, or at
@@ -33,16 +44,21 @@
 -- that is the release of the key, or the MIDI button's, that blanked it.
 --
 -- Paging: the system log's pane is paged a page (its rows less one) at a
--- time, and follows the newest lines again FollowMs after the last page,
+-- time, and follows the newest lines again HoldMs after the last page,
 -- or at log_follow. While paged, PagedText shows on the row above the pane
 -- (a frame's top line), at its right; what was there comes back after.
 -- While the screen's Lua console has the keys (F12), Page Up and Down page
 -- its own output instead.
 --
+-- Without a screen (its size is fixed at boot) none of the hooks or the
+-- actions below is made.
+--
 -- Actions (actions.lua), MiniDexed's own:
 --   screen_off, screen_on, screen   black, shown, or the one it is not
 --   log_page_up, log_page_down (1)  the system log back or forward this
---                             many pages (an encoder: a page a detent)
+--                             many pages (an encoder: a page a detent);
+--                             nothing to do (false) with no system log
+--                             shown
 --   log_follow                the system log follows the newest lines
 -- pckeyboard.lua binds Shift+Page Up, Shift+Page Down and Shift+End to the
 -- log's.
@@ -53,13 +69,16 @@ local config = require "config"
 local hooks = require "hooks"
 local actions = require "actions"
 local midi = require "midi"
+local scripts = require "scripts"
+local fault = require "fault"
+local log = require("util").logger("screen")
 
 local M = {}
 
 M.CheckMs = 100
 M.GraceMs = 1000
-M.LogPanes = { "log", "log.log" }
-M.FollowMs = 30000
+M.LogPane = ""
+M.HoldMs = 30000
 M.PagedText = " paged back %d rows "
 M.PagedColour = "bright_yellow"
 
@@ -100,14 +119,8 @@ function M.input()
   end
 end
 
-local function midi_messages()
-  local n = 0
-  for _, count in pairs(midi.counts.device) do n = n + count end
-  return n
-end
-
 local function check()
-  local n = midi_messages()
+  local n = midi.device_count("")
   if n ~= midi_seen then
     midi_seen = n
     M.input()
@@ -122,7 +135,7 @@ function M.configure(cfg)
   M.blank_after_ms = cfg.screen.blank_after_ms
   last_input = sched.now()
   if task or screen.size() == 0 then return end
-  midi_seen = midi_messages()
+  midi_seen = midi.device_count("")
   task = sched.every(M.CheckMs, check)
   task.keep = true              -- (through a System Reset)
 end
@@ -134,9 +147,15 @@ local paged                     -- the mark: { pane, back, x, y, under (a pictur
 local follow                    -- the task that follows the newest lines again
 
 local function log_pane()
-  for _, name in ipairs(M.LogPanes) do
-    local pane = screen.pane(name)
-    if pane and pane.kind == "log" then return pane end
+  if M.LogPane ~= "" then
+    local pane = screen.pane(M.LogPane)
+    return pane and pane.kind == "log" and pane or nil
+  end
+  for _, pane in ipairs(screen.panes) do
+    local level, source = pane.spec.level, pane.spec.source
+    if pane.kind == "log" and level ~= "none" and level ~= 0 and (source or "") == "" then
+      return pane
+    end
   end
 end
 
@@ -161,18 +180,18 @@ local function mark(pane, back)
   screen.text(x, y, screen.raw(text), M.PagedColour, math.floor((attrs[1] or 0) / 256))
 end
 
-function M.page_log(pages)
+function M.page_log(n)
   local pane = log_pane()
-  if not pane then return nil, "screen: no system log shown (screenui.LogPanes)" end
-  if pages ~= nil and (type(pages) ~= "number" or pages % 1 ~= 0) then
-    return nil, ("screen: %s is not a whole number of pages"):format(tostring(pages))
+  if not pane then return nil, "screen: no system log shown (screenui.LogPane)" end
+  if n ~= nil and not (type(n) == "number" and math.abs(n) < math.huge) then   -- (nor NaN)
+    return nil, ("screen: %s is not a number of pages"):format(tostring(n))
   end
-  local back = pane:page(pages and pages * math.max(1, pane.h - 1))
+  local back = n and pane:page_by(math.floor(n)) or pane:page(nil)
   mark(pane, back)
   if follow then follow:cancel() end
   follow = nil
-  if back > 0 and M.FollowMs > 0 then
-    follow = sched.after(M.FollowMs, M.page_log)
+  if back > 0 and M.HoldMs > 0 then
+    follow = sched.after(M.HoldMs, M.page_log)
     follow.keep = true
   end
   return back
@@ -193,15 +212,41 @@ hooks.on("screen.layout", function()
 end, { name = "screenui", owner = false, order = 100 })   -- (after the frames' handlers)
 
 ---------------------------------------------------------------------------
+-- The dashboard
+
+local Slot = "screen.dashboard"
+
+function M.dashboard(cfg)
+  local name = screen.size() > 0 and cfg.screen.dashboard or ""
+  local owner, chosen = screen.layout_owner(), scripts.chosen[Slot]
+  local why = name ~= "" and (rawget(_G, "MINIDEXED_SAFE") and "safe mode"
+    or owner and owner ~= name and not (chosen and chosen.name == owner)
+       and tostring(owner) .. " lays out the screen")
+  if why then
+    log("dashboard %s: not loaded (%s)", name, why)
+    name = ""
+  end
+  local ok, err = scripts.choose(Slot, name)
+  if not ok then fault.warn(Slot, err) end
+end
+
+---------------------------------------------------------------------------
 -- Input, and the actions
 
--- (first: a handler that uses the input up, a welcome message's, still
--- leaves it shown)
-hooks.on("ui.input", M.input, { name = "screenui", owner = false, order = -1000 })
-hooks.on("ui.event", M.input, { name = "screenui", owner = false, order = -1000 })
+if screen.size() == 0 then return M end
 
-local function pages(sign)
-  return function(amount, steps) M.page_log(sign * (steps or 1) * (amount or 1)) end
+-- (before every other: a handler that uses the input up, the welcome
+-- message's at -1000, still leaves the screen shown)
+local Order = -2000
+hooks.on("ui.input", M.input, { name = "screenui", owner = false, order = Order })
+hooks.on("ui.event", M.input, { name = "screenui", owner = false, order = Order })
+
+-- false if there is no system log to page (a key bound to it does what it
+-- would unbound)
+local function paging(sign)
+  return function(amount, steps)
+    return M.page_log(sign * math.floor((amount or 1) * (steps or 1))) ~= nil
+  end
 end
 
 actions.register("screen_off", blank_by_action, false)
@@ -209,9 +254,10 @@ actions.register("screen_on", show, false)
 actions.register("screen", function()
   if screen.blanked() then show() else blank_by_action() end
 end, false)
-actions.register("log_page_up", pages(1), false)
-actions.register("log_page_down", pages(-1), false)
-actions.register("log_follow", function() M.page_log(nil) end, false)
+actions.register("log_page_up", paging(-1), false)
+actions.register("log_page_down", paging(1), false)
+actions.register("log_follow", function() return M.page_log(nil) ~= nil end, false)
 config.on_change("screen.blank_after_ms", M.configure)
+config.on_change(Slot, M.dashboard)
 
 return M

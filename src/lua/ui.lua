@@ -60,7 +60,7 @@ local function run(action, steps, b)
     return
   end
   local ok, why = actions.run(action, steps)
-  if not ok then fault.warn("controls", why) end
+  if ok == nil then fault.warn("controls", why) end     -- (false: nothing to do)
 end
 
 local function level_of(b)

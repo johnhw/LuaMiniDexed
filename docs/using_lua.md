@@ -89,7 +89,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
 | `midi.panic` | `channel, cc, device`: after All Notes Off or System Reset | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
-| `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action) or `"keyboard"` (a PC keyboard report) | Input ignored |
+| `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action) or `"keyboard"` (a PC keyboard report with a key down) | Used up |
 | `menu.build` | `menus`: add items to the menus | |
 | `menu.shown` | `line1, line2, value`: the menus wrote the display (a view of them redraws) | |
 | `display.draw` | `rows, columns`: the screen about to be shown; change any row | |
@@ -839,6 +839,11 @@ actions.register("octave_down", function(amount)
 end)
 ```
 
+`fn(amount, steps, arg)` gets the action's number (`octave_up:2`), an encoder's steps
+(nil for a button) and the text after the colon. It may return false when it had
+nothing to do: `actions.run` returns false then, and a PC key bound before the menus
+(`pckeyboard.BeforeMenus`) does what it would without that binding.
+
 Then bind them in `minidexed.lua`:
 
 ```lua
@@ -952,15 +957,18 @@ end)
 
 Return true to use the report up. `pckeyboard.Enabled = false` stops the built-in
 handling (notes on two letter rows, the menus on the arrows) altogether, and
-`pckeyboard.Actions[code] = "action"` changes single keys (codes by name:
-`require("keycodes").F5`, `keycodes.letter "Q"`). With a modifier held the tables are
-`pckeyboard.AltActions` (Alt+↑ ↓: `press_up`, `press_down`), `ShiftActions` (the same,
-and Shift+Tab the TG before), `CtrlActions` (Ctrl+Z `undo`, Ctrl+Y `redo`) and
-`CtrlShiftActions` (Ctrl+Shift+Z `redo`); a key with Ctrl plays no note.
-`ShiftFirstActions` come before the menus' keys (Shift+Page Up, Page Down and End page
-the screen's log, whatever the menus show), and so do `AltFirstActions` (Alt+Page Up and
-Page Down page the screen's tables: `table_page_up`, `table_page_down`). Enter and the
-keypad's Enter select; F12 runs `console`, the screen's Lua console (it does nothing
+`pckeyboard.Bindings[mods][code] = "action"` changes single keys (codes by name:
+`require("keycodes").F5`, `keycodes.letter "Q"`). `mods` names the modifiers held:
+`""` (none), `"shift"`, `"alt"` (with Shift or not), `"ctrl"` or `"ctrl_shift"`; so
+`Bindings.alt` has Alt+↑ ↓ (`press_up`, `press_down`), `Bindings.shift` the same and
+Shift+Tab (the TG before), `Bindings.ctrl` Ctrl+Z `undo` and Ctrl+Y `redo`. A key with
+Shift or Alt and no binding there is looked up in `Bindings[""]`; a key with Ctrl plays
+no note. `pckeyboard.BeforeMenus`, keyed the same, comes before the menus' keys:
+Shift+Page Up, Page Down and End page the screen's log, Alt+Page Up and Page Down its
+tables (`table_page_up`, `table_page_down`). It waits while the menus' list to choose
+from, number field or a name being typed has the keys (`menukeys.modal()`), and an
+action there with nothing to do (no log or table shown: it returns false) leaves the key
+to the menus and `Bindings`. Enter and the keypad's Enter select; F12 runs `console`, the screen's Lua console (it does nothing
 while none is shown). `pckeyboard.Keys[code] = note` remaps the notes. A report holds
 the whole state: a key is pressed when its code first appears. With the menus on the
 screen, a held arrow (or Backspace, Delete, Page Up/Down) repeats after

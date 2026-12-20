@@ -52,6 +52,9 @@
 --   menukeys.repeats(code)   true if the key repeats while it is held, in
 --           what is shown now (pckeyboard.lua asks before it hands the
 --           key over, as the key may change what is shown)
+--   menukeys.modal()   true while a list to choose from, the number field or
+--           a name typed is shown: it takes every key (pckeyboard.lua's
+--           keys before the menus' wait)
 --   menukeys.parse(text, current)   the number text means, or nil and why
 --   menukeys.nudge(n [, fine])   the value edited n steps up (down if n <
 --           0), as n turns (each through the ui.event hook, as a button's;
@@ -388,6 +391,10 @@ function M.repeats(code)
   if editing or view.picker or view.field then return true end
   local name = M.ListKeys[code]
   return name == "up" or name == "down"         -- (in a list: not open, back)
+end
+
+function M.modal()
+  return view.views > 0 and (view.picker ~= nil or view.field ~= nil or menu.text() ~= nil)
 end
 
 function M.key(code, mods)
