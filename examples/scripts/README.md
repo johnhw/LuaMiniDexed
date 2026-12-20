@@ -89,5 +89,6 @@ The other examples:
 | `twoknobs.lua` | Two encoders: one moves through the menu items, the other changes the value shown |
 | `mpe.lua` | MPE-style expression: each channel's pitch bend and pressure bend and swell only its own notes (TGs on Omni) |
 | `hdmistatus.lua` | The HDMI screen in framed panes: the log, Lua's lines, and a status pane of the performance, the volume and each TG's voice and notes |
+| `hdmilayout.lua` | The HDMI screen as panels (`panels.lua`): audio (MIDI channels, inputs, meters, volume, outputs, effects), the OSC and MIDI messages, the menu, stats, network, configuration, Lua's output and the log; a prototype to rearrange |
 
 Most save their settings with the performance (the looper's loop and the set list's place are not saved).

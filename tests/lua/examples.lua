@@ -440,6 +440,40 @@ function M.run(log)
   end)
   check("hdmistatus: the setting's layout again", #screen.panes == 1 and screen.panes[1].name, "log")
 
+  -- hdmilayout: the panels; a note in the MIDI log, a print in the Lua
+  -- output; print and the setting's layout as they were after it
+  local panels = require "panels"
+  local function shows(name, text)            -- a row of the panel's log has text
+    local panel = panels.get(name)
+    local pane = panel and panel.log_pane
+    if not pane then return false end
+    native.test.md_test_screen_run(200, 0)        -- (a log's lines reach its cells in a frame)
+    for row = 0, (pane.h or 60) - 1 do
+      local ok, cells = pcall(pane.read, pane, 0, row, 40)
+      if ok and cells and cells:find(text, 1, true) then return true end
+    end
+    return false
+  end
+  local print_before = print
+  each("hdmilayout", function()
+    pump(300)
+    for _, name in ipairs { "audio", "osc", "midi", "lua", "title", "menu", "stats", "network",
+                            "configuration", "keyboard", "log" } do
+      check("hdmilayout: panel " .. name, panels.get(name) ~= nil, true)
+    end
+    inject(0x90, 61, 67)
+    inject(0xB0, 18, 29)
+    inject(0x80, 61, 0)
+    pump(300)
+    check("hdmilayout: a note on in the MIDI log", shows("midi", "NtOn  1  C#4   67"), true)
+    check("hdmilayout: a CC in the MIDI log", shows("midi", "CC18  1  29"), true)
+    check("hdmilayout: the note off", shows("midi", "NtOf  1  C#4"), true)
+    print("hdmilayout test")
+    check("hdmilayout: print in the Lua output", shows("lua", "hdmilayout test"), true)
+  end)
+  check("hdmilayout: print as it was", print == print_before, true)
+  check("hdmilayout: the setting's layout again", #screen.panes == 1 and screen.panes[1].name, "log")
+
   -- midi.note_on and the like take the channel 1-16
   local midi = require "midi"
   midi.note_on(1, 60, 100)

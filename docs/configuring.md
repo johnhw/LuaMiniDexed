@@ -435,6 +435,11 @@ same menu as the LCD's: whatever moves one (the encoder, the keys, MIDI, a scrip
 background, so a panel takes a pane only for widgets that change and for its log (16
 panes at most). The comments at the top of `lua/panels.lua` list every option.
 
+`examples/scripts/hdmilayout.lua` fills the whole screen this way: the audio, the OSC and
+MIDI messages, the menu, stats, network and configuration panels, Lua's output and the
+log. Copy it to `SD:/lua/scripts/` to have it at every boot, and change its `Layout` to
+rearrange it.
+
 ### Controls
 
 Buttons and encoders run **actions**. Each control has triggers: `click`,
