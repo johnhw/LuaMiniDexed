@@ -40,14 +40,11 @@ State left behind:
 
 ## Resumed (2026-12-20)
 
-`main` was merged in, then 8c and the separate frames were done, each tested on its
-own in QEMU (the new or changed test only). **The full QEMU suite has not run since the
-merge** (the user: run it after a bit more work). When it runs:
-- `test-configlua.gz` changed on both branches; the merge kept `hdmi`'s, so expect it
-  to differ: check the log's checks all pass, then take the new hash.
-- The default layout now keeps the margins, so suites that hash the default screen
-  (boot, screenfault, ...) may change: check that only the layout moved, then take them.
-- Everything else should pass unchanged.
+`main` was merged in, then 8c, the separate frames, the margins, the VU dynamics and
+the lined-up indicators were done, each tested on its own in QEMU. The full QEMU suite
+then ran (2026-12-20) and passed, apart from two expected changes, frozen: `test config`
+(752B3843: the dump now has `screen.margin_x`/`margin_y`) and `test configlua` (EE87F379:
+the merge kept `hdmi`'s; 106 checks, 0 failed). The default-screen suites were unchanged.
 
 The Pi runs a `main` kernel (from the speed work), not an `hdmi` one.
 
