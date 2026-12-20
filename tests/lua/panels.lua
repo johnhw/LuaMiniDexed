@@ -323,6 +323,32 @@ function M.run(log)
             .. tostring(fault.last and fault.last.where))
     end
 
+    -- 7. a widget too slow time after time is stopped; the others go on
+    local slow_ms, slow_reads, fast_reads = panels.SlowMs, 0, 0
+    panels.SlowMs = 5
+    ok, err = panels.show { cols = { { name = "slow", widgets = {
+      panels.value("S", function()
+        slow_reads = slow_reads + 1
+        local t0 = fault.clock()
+        while fault.clock() - t0 < 8000 do end          -- (8 ms, over SlowMs)
+        return slow_reads
+      end, { every = 0 }),
+      panels.value("F", function() fast_reads = fast_reads + 1; return fast_reads end,
+                   { every = 0 }),
+    } } } }
+    check(ok, "a layout with a slow widget: " .. tostring(err))
+    for _ = 1, fault.SlowTimes + 2 do panels.update(1) end
+    local stopped_at = slow_reads
+    panels.update(1)
+    check(slow_reads == stopped_at and stopped_at <= fault.SlowTimes + 1,
+          "a widget too slow SlowTimes times in a row: stopped")
+    local f0 = fast_reads
+    panels.update(1)
+    check(fast_reads > f0, "the widget beside it goes on")
+    check(fault.last and tostring(fault.last.error):find("stopped", 1, true) ~= nil,
+          "the stop reported")
+    panels.SlowMs = slow_ms
+
   end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())

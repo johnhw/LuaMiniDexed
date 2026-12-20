@@ -58,7 +58,7 @@ local Unsafe = { [0x2E] = true, [0x33] = true, [0x2F] = true, [0x30] = true, [0x
 
 local stats = { reports = 0, notes = 0, layouts = 0, ticks = 0, slowest = 0, emitted = 0 }
 local slow = {}
-local task, stop_at, memory0, faults0
+local task, stop_at, memory0, faults0, slow_ms
 local report = ffi.new("uint8_t[8]")
 local down = {}                 -- codes held now
 local kbd
@@ -231,6 +231,9 @@ function M.start(seconds, seed, per_tick)
   for _, n in pairs(fault.counts) do faults0 = faults0 + n end
   N.md_loop_stats(nil, 1)
   load_example("hdmilayout")
+  -- (a widget stopped for being slow is tested by test panels; here a busy
+  -- host, QEMU's, would stop the menu now and then)
+  slow_ms, panels.SlowMs = panels.SlowMs, 1000
   stop_at = sched.now() + (seconds or 60) * 1e6
   task = sched.every(5, function()
     if sched.now() >= stop_at then return false end
@@ -255,6 +258,7 @@ local function press(code, mods)
 end
 
 function M.report(log)
+  if slow_ms then panels.SlowMs, slow_ms = slow_ms, nil end
   log = log or print
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end

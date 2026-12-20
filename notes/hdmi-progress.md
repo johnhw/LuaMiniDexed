@@ -379,7 +379,7 @@ other hash, cells and pixels, is as before.
 - **Real monitor:** nothing is checked on one until stage 7.
 - **Log lines:** the file and line are not shown; this is unplanned.
 - **Slow redraw in QEMU:** `screen.box`'s joins take about 48 ms of a panels redraw
-  there (2.2 ms on the Pi). Step 1 above removes most of the joins.
+  there (2.2 ms on the Pi): slow only in QEMU, so left.
 
 ## Working notes
 
