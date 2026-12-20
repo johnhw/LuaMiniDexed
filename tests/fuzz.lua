@@ -6,7 +6,9 @@
 -- after a panic no note held, a note plays, the memory as it was.
 --
 --   fuzz.start(seconds, seed, per_tick)   from the console: lua require("tests.fuzz").start(60, 1)
---   fuzz.report()                         logs the results (after the run)
+--   fuzz.report()                         logs the results (after the run),
+--                                         last "fuzz: verdict PASS" or
+--                                         "fuzz: verdict FAIL (why)"
 --
 -- Not sent: System Reset and the reset, reboot and checkpoint actions
 -- (they cancel the timed task, or restart), and SysEx that writes to the
@@ -101,6 +103,9 @@ end
 
 function M.report(log)
   log = log or print
+  local fails = {}
+  local function need(ok, what) if not ok then fails[#fails + 1] = what end end
+  need(sched.now() >= stop_at, "the task still running")
   log(("fuzz: %d ticks, %d keys, %d MIDI, %d actions; slowest tick %d us; task %s")
     :format(stats.ticks, stats.keys, stats.midi, stats.actions, stats.slowest,
       sched.now() >= stop_at and "done" or "still running"))
@@ -110,6 +115,7 @@ function M.report(log)
     log(("fuzz: errors at %s: %d"):format(where, n))
   end
   log(("fuzz: errors caught: %d (before: %d)"):format(faults, faults0))
+  need(faults == 0, "errors caught")
   local kinds = {}
   for what in pairs(slow) do kinds[#kinds + 1] = what end
   table.sort(kinds, function(a, b) return slow[a] > slow[b] end)
@@ -126,9 +132,12 @@ function M.report(log)
   actions.run("tune_reset")
   require("menu").event("home")
   require("menu").event("home")
-  log(("fuzz: notes down after panic: %d"):format(down_notes()))
+  local down = down_notes()
+  log(("fuzz: notes down after panic: %d"):format(down))
+  need(down == 0, "notes down after panic")
   collectgarbage()
   log(("fuzz: Lua memory %d KB, was %d KB"):format(collectgarbage("count"), memory0))
+  log("fuzz: verdict " .. (#fails == 0 and "PASS" or "FAIL (" .. table.concat(fails, "; ") .. ")"))
 end
 
 return M
