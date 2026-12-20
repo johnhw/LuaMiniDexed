@@ -17,7 +17,7 @@ function M.install(H, E)
   local util = require "util"
   local s, S, display, this_tg = E.s, E.S, E.display, E.tg
   local start_timer, voice_name, handle = E.start_timer, E.voice_name, E.handle
-  local note_change, noted = E.note_change, E.noted
+  local note_value, noted = E.note_value, E.noted
   -- the menu events (menu.lua's M.Events)
   local Update, Select, Back = "update", "select", "back"
   local StepDown, StepUp, PressAndStepDown, PressAndStepUp = "down", "up", "press_down", "press_up"
@@ -60,7 +60,7 @@ function M.install(H, E)
     local before = voice_name(tg)
     local function set(v) S.set_voice_name(tg, v) end
     if before == text then set(text) return end         -- (written all the same, as ever)
-    local u = note_change({}, before, set)
+    local u = note_value(before, set)
     set(text)
     noted(u, text)
   end

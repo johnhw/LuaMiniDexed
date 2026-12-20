@@ -261,74 +261,139 @@ end
 ---------------------------------------------------------------------------
 -- Undo and redo (notes/hdmi-menu.md §4): the changes made through the
 -- menus, whichever control made them. A step is { path (the item's screen,
--- menu.path()), t (us), before, after, apply = fn(state) }: a value's own
--- setter and the numbers before and after, or for a change of a whole
--- voice or performance (a program, a bank, Randomize, a performance
--- loaded) checkpoint.take()s (the state after taken when it is undone:
--- capture). Steps of one kind on one item less than M.UndoRun apart are
--- one. A performance loaded otherwise (MIDI, the console) clears the
--- history; CCs, OSC and scripts are not recorded. Undo and redo wait while
--- a performance the menus asked for is loading (they would capture half of
--- it).
+-- menu.path()), t (us), before, apply = fn(before) } and either
+--   a value's: after, and apply its own setter (note_value), or
+--   a whole state's: kind, and capture = fn() -> the state now; a move
+--     applies before and keeps what it replaced (note_whole): TGs' voices
+--     (a program, a bank, Randomize: voice_states), All TGs' values, or a
+--     performance loaded (a checkpoint, its performance taken by the load
+--     job itself: before_load).
+-- Steps of one kind on one item less than M.UndoRun apart are one. A
+-- performance loaded otherwise (MIDI, the console) clears the history;
+-- CCs, OSC and scripts are not recorded. Undo and redo wait while a
+-- performance the menus asked for is loading.
 
 M.UndoSteps = 200
-M.UndoRun = 700000              -- us
+M.UndoRun = 700                 -- ms
 local undo, redo = {}, {}
 local checkpoint                -- (required when used: the boot does not load it)
 
 -- The performances the menus asked for (a load, an undo) and not yet
 -- applied: performance.applied is theirs, not a load from elsewhere. One
 -- not applied by LoadWait (a request replaced by the next, a file not
--- read) is forgotten.
-local LoadWait = 3000000        -- us
-local loads, loads_until = 0, 0
+-- read) is forgotten. awaiting: the checkpoint whose performance the
+-- next load takes (before_load).
+local LoadWait = 3000           -- ms
+local loads, loads_until, awaiting = 0, 0, nil
 local function loading()
-  if loads > 0 and sched.now() > loads_until then loads = 0 end
+  if loads > 0 and sched.now() > loads_until then loads, awaiting = 0, nil end
   return loads > 0
 end
 local function own_load()
   loads = (loading() and loads or 0) + 1
-  loads_until = sched.now() + LoadWait
+  loads_until = sched.now() + LoadWait * 1000
 end
 
--- Notes a change about to be made to the item shown: p its range (p.undo
--- "checkpoint": a whole state changes), before its number now, set its
--- setter. Returns the step to note the value after in (a number's), or
--- nil.
 local function clear_redo()
   for k in pairs(redo) do redo[k] = nil end
 end
 
-local function note_change(p, before, set)
-  local path, now = M.path(), sched.now()
-  local whole = p == "checkpoint" or p.undo == "checkpoint"
-  if whole then clear_redo() end        -- (a number's: once it changed, noted)
+-- The step on top, if a change of kind (nil: a value's) to the item shown
+-- now joins it (a run); else nil
+local function joins(path, kind, now)
   local top = undo[#undo]
-  if top and top.path == path and (top.capture ~= nil) == whole and now - top.t < M.UndoRun then
+  if top and top.path == path and top.kind == kind and (now - top.t) / 1000 < M.UndoRun then
     top.t = now
-    return top.capture == nil and top or nil
+    return top
   end
-  local step
-  if whole then
-    checkpoint = checkpoint or require "checkpoint"
-    step = { path = path, t = now, before = checkpoint.take(), capture = checkpoint.take,
-             apply = function(cp) own_load(); checkpoint.restore(cp) end }
-  else
-    step = { path = path, t = now, before = before, after = before, apply = set, new = true }
-  end
-  undo[#undo + 1] = step
-  if #undo > M.UndoSteps then table.remove(undo, 1) end
-  return step.capture == nil and step or nil
 end
 
--- After a number's change: its value after (a step that changed nothing
+local function push(step)
+  undo[#undo + 1] = step
+  if #undo > M.UndoSteps then table.remove(undo, 1) end
+end
+
+-- Notes a change about to be made to the item shown's value: before its
+-- number now, set its setter. Returns the step to note the value after in
+-- (noted).
+local function note_value(before, set)
+  local path, now = M.path(), sched.now()
+  local step = joins(path, nil, now)
+  if step then return step end
+  step = { path = path, t = now, before = before, after = before, apply = set, new = true }
+  push(step)
+  return step
+end
+
+-- After a value's change: its value after (a step that changed nothing
 -- is dropped)
 local function noted(step, after)
-  if not step then return end
   step.after = after
   if after ~= step.before then clear_redo() end
   if step.new and after == step.before and undo[#undo] == step then undo[#undo] = nil end
   step.new = nil
+end
+
+-- Notes a change of a whole state about to be made (kind: a name, the
+-- same for each change a run joins): capture() the state now, apply(state)
+-- to put one back
+local function note_whole(kind, capture, apply)
+  clear_redo()
+  local path, now = M.path(), sched.now()
+  if joins(path, kind, now) then return end
+  push { path = path, t = now, kind = kind, before = capture(), capture = capture, apply = apply }
+end
+
+-- A TG's voice, as the menus set it: its bank and program, then the
+-- voice's bytes (edits and all), its operators' extension and mask
+local function voice_state(tg)
+  local ext, any = S.voice_ext(tg)
+  return { tg = tg, bank = S.get(tg, "bank"), voice = S.get(tg, "voice"),
+           bytes = S.voice_bytes(tg), ext = any and ext or nil, mask = S.tg_state(tg).op_mask }
+end
+local function set_voice_state(v)
+  local tg = v.tg
+  S.set(tg, "bank", v.bank)
+  S.set(tg, "voice", v.voice)
+  S.voice_load(tg, v.bytes, v.ext)
+  S.op_mask(tg, v.mask)
+  midi.send_program(tg)
+end
+local function set_voice_states(list)
+  for _, v in ipairs(list) do set_voice_state(v) end
+  flush()
+end
+
+-- The undo of a change of the voices of TGs first to last (a program, a
+-- bank, Randomize): note_whole's arguments
+local function voices_undo(first, last)
+  last = last or first
+  return ("voices %d-%d"):format(first, last), function()
+    local list = {}
+    for tg = first, last do list[#list + 1] = voice_state(tg) end
+    return list
+  end, set_voice_states
+end
+
+-- A performance loaded: a checkpoint of all but its performance now (the
+-- settings restore applies at once), and its performance taken by the
+-- load job before it applies (the performance.load hook, M.start): a
+-- whole capture is too slow for a key's event
+local function before_load()
+  checkpoint = checkpoint or require "checkpoint"
+  awaiting = checkpoint.take { performance = false }
+  return awaiting
+end
+local function load_checkpoint(cp)
+  if not cp.performance then return end         -- (its load never ran: nothing changed)
+  own_load()
+  checkpoint.restore(cp)
+end
+
+-- Notes a performance about to be loaded by the menus, as a step to undo
+local function note_load()
+  note_whole("performance", before_load, load_checkpoint)
+  own_load()
 end
 
 local function move(from, to, what)
@@ -361,15 +426,17 @@ function M.undo_clear()
 end
 
 -- What every item that edits a value does with an event: steps the value
--- (p: { min, max, step }) on down and up and writes it with set(value),
--- and passes the shortcut events to shortcut(event). Returns the value to
--- show, or nil if there is nothing more to do.
+-- (p: { min, max, step }) on down and up and writes it with set(value)
+-- (p.undo, if set: fn() -> note_whole's arguments, for a change of more
+-- than the value), and passes the shortcut events to shortcut(event).
+-- Returns the value to show, or nil if there is nothing more to do.
 local function edit(event, p, value, set, shortcut)
   if event == StepDown or event == StepUp then
-    local u = note_change(p, value, set)
+    local u
+    if p.undo then note_whole(p.undo()) else u = note_value(value, set) end
     value = step(value, p, event)
     set(value)
-    noted(u, value)
+    if u then noted(u, value) end
     return value
   elseif event == Update or event == UpdateParameter then
     return value
@@ -574,8 +641,8 @@ end
 
 -- A TG's voice bank: stepped through the banks loaded; one not loaded is
 -- not set (valid)
-local BankP = { min = 1, max = MaxVoiceBank, step = 1, next = S.bank_next, undo = "checkpoint",
-                valid = S.bank_valid }
+local BankP = { min = 1, max = MaxVoiceBank, step = 1, next = S.bank_next,
+                undo = function() return voices_undo(this_tg()) end, valid = S.bank_valid }
 local function bank_text(v) return v .. "=" .. S.bank_name(v) end
 local Bank = {
   tg = true,
@@ -639,7 +706,7 @@ end
 -- shows the voice by name, and sets no number)
 function H.program(event)
   local tg = this_tg()
-  local p = { min = 1, max = VoicesPerBank, undo = "checkpoint",
+  local p = { min = 1, max = VoicesPerBank, undo = function() return voices_undo(tg) end,
               next = function(_, up) return step_program_skip(tg, up) end }
   local value = edit(event, p, S.get(tg, "voice"),
     function() midi.send_program(tg) end, tg_shortcut)
@@ -930,16 +997,14 @@ local function change_perf_bank(bank, list_only)
   perfs.choose_bank(bank)
   flush()
   if not list_only then
-    note_change("checkpoint")
-    own_load()
+    note_load()
     perfs.first()
   end
 end
 
 -- A performance loaded from the menus: one step to undo
 local function load_perf(id)
-  note_change("checkpoint")
-  own_load()
+  note_load()
   perfs.select(id)
 end
 
@@ -1185,7 +1250,7 @@ do
     start_timer = start_timer, voice_name = voice_name,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
-    note_change = note_change, noted = noted, menu = M,
+    note_value = note_value, noted = noted, menu = M,
   }
   for _, name in ipairs { "menu.text", "menu.notes", "menu.unison" } do
     require(name).install(H, E)
@@ -1294,15 +1359,25 @@ function H.tg_delay(event)
 end
 Values[H.tg_delay] = Delay
 
--- All TGs at once: the value shown is TG1's. Undone from a checkpoint (each
--- TG's value before is its own).
+-- All TGs at once: the value shown is TG1's. Undone as a whole state: each
+-- TG's value before is its own.
 local all_params = {}           -- [TG parameter] = it, undone as a whole state
 local function all_param(name)
   local p = M.TGParameters[name]
   if not p then return nil end
   local a = all_params[p]
   if not a then
-    a = setmetatable({ undo = "checkpoint" }, { __index = p })
+    local function capture()
+      local values = {}
+      for t = 1, s.tgs do values[t] = S.get(t, name) end
+      return values
+    end
+    local function apply(values)
+      for t, v in ipairs(values) do S.set(t, name, v) end
+      flush()
+    end
+    a = setmetatable({ undo = function() return "all " .. name, capture, apply end },
+                     { __index = p })
     all_params[p] = a
   end
   return a
@@ -1345,7 +1420,8 @@ function H.all_voice(event)
     tg_set(1, "voice", S.get(1, "voice"))
     return 1
   end
-  local p = { min = 1, max = VoicesPerBank, next = next_value, undo = "checkpoint" }
+  local p = { min = 1, max = VoicesPerBank, next = next_value,
+              undo = function() return voices_undo(1, s.tgs) end }
   if not edit(event, p, 1, all_as_tg1) then return end
   local bank, voice = S.get(1, "bank"), S.get(1, "voice")
   local text = s.parameter == "voice" and voice_name(1) or S.bank_name(bank)
@@ -1412,12 +1488,10 @@ function H.randomize(event)
   if event == Update or event == UpdateParameter then
     s.confirm = false
   elseif event == Select then
-    note_change("checkpoint")
-    if all then
-      for t = 1, s.tgs do randomize_voice(t) end
-    else
-      randomize_voice(this_tg())
-    end
+    local first, last = 1, s.tgs
+    if not all then first, last = this_tg(), this_tg() end
+    note_whole(voices_undo(first, last))
+    for t = first, last do randomize_voice(t) end
     flush()                     -- the redraw it asks for, before the message
     screen(label, item_name(), all and "Done" or voice_name(this_tg()), false, false)
     start_timer(function() handle(Back) end)
@@ -1608,7 +1682,7 @@ local function pgm_up_down(event)
   else
     local tg = current_tg()
     if tg <= s.tgs then
-      note_change("checkpoint")
+      note_whole(voices_undo(tg))
       step_program_skip(tg, event == PgmUp)
       midi.send_program(tg)
     end
@@ -1623,7 +1697,7 @@ local function bank_up_down(event)
   else
     local tg = current_tg()
     if tg <= s.tgs then
-      note_change("checkpoint")
+      note_whole(voices_undo(tg))
       local bank = S.get(tg, "bank")
       tg_set(tg, "bank", S.bank_next(bank, event == BankUp))
       midi.send_program(tg)
@@ -1952,9 +2026,10 @@ function M.set_value(v)
   end
   local _, up, tg = shown_where()
   local set = source_of(it).set(it, up, tg)
-  local u = note_change(p, r.value, set)
+  local u
+  if p.undo then note_whole(p.undo()) else u = note_value(r.value, set) end
   set(v)
-  noted(u, v)
+  if u then noted(u, v) end
   redraw()
   return true
 end
@@ -2004,7 +2079,7 @@ Choosers[H.program] = function()
   local tg = this_tg()
   return { names = voices_of(S.get(tg, "bank")), current = S.get(tg, "voice"),
     choose = function(k)
-      note_change("checkpoint")
+      note_whole(voices_undo(tg))
       tg_set(tg, "voice", k)
       midi.send_program(tg)
       redraw()
@@ -2017,7 +2092,7 @@ Choosers[H.voice_bank] = function()
 end
 Choosers[H.all_voice] = function()
   local function chosen(name, v)
-    note_change("checkpoint")
+    note_whole(voices_undo(1, s.tgs))
     tg_set(1, name, v)
     all_as_tg1()
     redraw(Update)
@@ -2141,7 +2216,16 @@ function M.start(cfg)
   -- what could be undone is gone
   hooks.on("performance.applied", function()
     if loading() then loads = loads - 1 else M.undo_clear() end
-  end, { name = "menu.undo" })
+  end, { name = "menu.undo", owner = false })
+  -- a load the menus asked for: the performance it replaces, for undo
+  -- (note_load), taken in the load job before it applies (first of the
+  -- hooks: they may change it)
+  hooks.on("performance.load", function()
+    if awaiting and loading() then
+      awaiting.performance = perfs.capture()
+      awaiting = nil
+    end
+  end, { name = "menu.undo", owner = false, order = -1000 })
   -- A script added or removed a menu.build hook: build the menus again
   -- (back at the main menu)
   hooks.watch("menu.build", function()

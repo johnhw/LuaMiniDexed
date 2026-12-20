@@ -6,8 +6,11 @@
 --      step: menu.UndoRun 0), the item shown again; a new change drops
 --      what could be redone; a step that changed nothing is not kept.
 --   2. Steps close together are one (a sweep of the encoder); set_value.
---   3. A whole voice (Randomize): back as it was, from a checkpoint; no
---      undo or redo while that loads. All TGs' value: each TG's back.
+--   3. A whole voice (Randomize): back as it was, at once. A program
+--      change: the voice before, edits and all, and its number; a bank.
+--      All TGs' value: each TG's back. A performance loaded: no undo or
+--      redo while it loads, then the edits before it back. The time each
+--      takes is printed.
 --   4. Ctrl+Z and Ctrl+Y on the PC keyboard; the actions; a device list
 --      not one of the menu's names, back.
 --   5. A performance loaded otherwise than by the menus clears it all.
@@ -21,6 +24,7 @@ local actions = require "actions"
 local performance = require "performance"
 local pckeyboard = require "pckeyboard"
 local S = require "synth"
+local fault = require "fault"
 local hash = require "tests.hash"
 
 local M = {}
@@ -96,23 +100,63 @@ function M.run(log)
   check("set_value undone", S.get(1, "volume"), v0)
   check("its item shown", menu.path(), "/TG1/Volume")
 
-  -- 3. a whole voice
+  -- 3. a whole voice, at once
   menu.undo_clear()
   local name = S.voice_name(1)
   menu.go("/TG1/Edit Voice/Randomize")
+  local t0 = fault.clock()
   menu.event("select")
+  log(("randomize TG1, with its undo step: %d us"):format(fault.clock() - t0))
   local random = S.voice_name(1)
   check("randomized", random ~= name, true)
   check("one step", counts(), "1/0")
-  menu.undo()
-  check("no redo while it loads", select(2, menu.redo()), "menu: a performance is loading")
-  check("undo: applied", settle(), true)
+  check("undo", menu.undo(), true)
   check("undo: the voice as it was", S.voice_name(1), name)
-  menu.redo()
-  settle()
+  check("redo", menu.redo(), true)
   check("redo: the random voice", S.voice_name(1), random)
   menu.undo()
-  settle()
+  if menu.go("/Performance/Randomize") then
+    menu.undo_clear()
+    t0 = fault.clock()
+    menu.event("select")
+    log(("randomize every TG (%d), with its undo step: %d us"):format(N.md_tg_count(),
+        fault.clock() - t0))
+    menu.undo()
+    check("every TG: undone", S.voice_name(1), name)
+  end
+
+  -- a program change: the voice before it, edited, back
+  menu.undo_clear()
+  S.set(1, "voice", 3)
+  local algorithm = S.voice_get(1, "algorithm")
+  S.voice_set(1, "algorithm", (algorithm + 5) % 32)
+  menu.go("/TG1/Voice")
+  t0 = fault.clock()
+  menu.event("up")
+  log(("a program change, with its undo step: %d us"):format(fault.clock() - t0))
+  local after, after_algorithm = S.get(1, "voice"), S.voice_get(1, "algorithm")
+  check("program: changed", after ~= 3, true)
+  check("program: one step", counts(), "1/0")
+  menu.undo()
+  check("program undone: its number", S.get(1, "voice"), 3)
+  check("program undone: the voice edited", S.voice_get(1, "algorithm"), (algorithm + 5) % 32)
+  menu.redo()
+  check("program redone", S.get(1, "voice"), after)
+  check("program redone: the bank's voice", S.voice_get(1, "algorithm"), after_algorithm)
+  menu.undo()
+  check("undone again", S.voice_get(1, "algorithm"), (algorithm + 5) % 32)
+  actions.run("program_up")
+  check("the program_up action: a step", counts(), "1/0")
+  menu.undo()
+  check("and undone", S.get(1, "voice"), 3)
+  local bank = S.get(1, "bank")
+  menu.go("/TG1/Bank")
+  menu.event("up")
+  menu.undo()
+  check("bank undone", S.get(1, "bank"), bank)
+  check("bank undone: the voice", S.voice_get(1, "algorithm"), (algorithm + 5) % 32)
+  S.set(1, "voice", 1)
+
   if menu.go("/All TGs/Cutoff") then
     local c2 = S.get(2, "cutoff")
     S.set(1, "cutoff", 40)
@@ -121,10 +165,35 @@ function M.run(log)
     menu.event("up")
     check("all TGs: set", S.get(2, "cutoff"), 41)
     menu.undo()
-    settle()
     check("all TGs: each TG's own back", S.get(2, "cutoff"), 70)
     S.set(2, "cutoff", c2)
   end
+
+  -- a performance loaded: the edits before it back
+  menu.undo_clear()
+  settle()
+  S.set(1, "cutoff", 33)
+  menu.go("/Performance/Load")
+  require "checkpoint"                          -- (its first load not timed)
+  t0 = fault.clock()
+  menu.event("up")
+  log(("a performance load asked for, with its undo step: %d us"):format(fault.clock() - t0))
+  check("no undo while it loads", select(2, menu.undo()), "menu: a performance is loading")
+  check("load: applied", settle(), true)
+  check("load: one step", counts(), "1/0")
+  local loaded = S.get(1, "cutoff")
+  menu.undo()
+  check("load undone: applied", settle(), true)
+  check("load undone: the edit back", S.get(1, "cutoff"), 33)
+  menu.redo()
+  settle()
+  check("load redone", S.get(1, "cutoff"), loaded)
+  t0 = fault.clock()
+  require("checkpoint").take { performance = false }
+  log(("a checkpoint but its performance (in the key's event): %d us"):format(fault.clock() - t0))
+  t0 = fault.clock()
+  performance.capture()
+  log(("a performance's capture (in the load job): %d us"):format(fault.clock() - t0))
 
   -- 4. the keys, the actions
   menu.undo_clear()

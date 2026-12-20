@@ -122,6 +122,21 @@ would), Esc closes. Ctrl+F is free today and plays no note.
 - **What is recorded:** each change made through the menu's setters (`edit()`'s
   `set`, `set_value`, text entry), whichever control made it (keys or encoder): the
   item's path (`menu.path()`), the value before and after, and the setter.
+- **Whole states:** a change of more than one value is a step that keeps the state it
+  replaced, and an undo keeps the state it replaces in turn (for the redo):
+  - a program or bank change, Randomize, a voice or bank of All TGs: each TG's voice
+    (its bank and program, the voice's bytes with any edits, its operators'
+    extension and mask), put back as the menus set them;
+  - a value of All TGs: each TG's value;
+  - a performance loaded (Load, a bank, the program buttons with a performance
+    select channel): a checkpoint (`checkpoint.lua`). Its settings, master volume and
+    tunings are taken with the key; its performance by the load job, before it
+    applies (the `performance.load` hook): a whole performance's capture takes tens of
+    ms with many TGs (28 ms, 45 ms at worst, with 32 TGs on the Pi 4), too long for a
+    key's event. Undoing it loads the checkpoint as a performance, in steps.
+  So an undo puts back only what its own step changed: a CC moved since on another
+  TG stays. A performance's undo is the exception: it puts the whole performance
+  back, CCs, OSC and script changes made since included.
 - **Runs:** as in the editor, steps on one item with no more than 0.7 s between them
   are one undo step, so a sweep of the encoder undoes at once.
 - **Ctrl+Z** sets the value back, **Ctrl+Y** (and Ctrl+Shift+Z) sets it again, and both
@@ -131,7 +146,8 @@ would), Esc closes. Ctrl+F is free today and plays no note.
   Ctrl+Z plays C3. With Ctrl held, a letter key does no note: it is a command
   (Ctrl+Z, Ctrl+Y, Ctrl+F), so Ctrl never plays.
 - **Bounds:** 200 steps, in Lua memory only (not saved).
-- **What clears it, or is one step:** see Q4.
+- **What clears it, or is one step:** see §5.4. Undo and redo wait while a
+  performance the menus asked for loads ("a performance is loading").
 
 ## 5. Decisions (the user, 2026-12-19)
 
