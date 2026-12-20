@@ -126,6 +126,12 @@ bool CKernel::Initialize (void)
 	{
 		mScreen.Stop ();
 	}
+	// The splash (screen.splash): drawn by Lua, faded in here, before the
+	// sound starts (screen.boot_splash; nothing if not set)
+	if (mScreen.IsRunning ())
+	{
+		m_Lua.RunString ("require('screen').boot_splash()", "=splash");
+	}
 	BootMark ("hdmi");
 	
 	unsigned nSPIMaster = m_Config.GetSPIBus();

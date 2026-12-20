@@ -1,0 +1,41 @@
+diff --git a/include/circle/sound/soundbasedevice.h b/include/circle/sound/soundbasedevice.h
+index 912845f..3311319 100644
+--- a/include/circle/sound/soundbasedevice.h
++++ b/include/circle/sound/soundbasedevice.h
+@@ -158,6 +158,12 @@ public:
+ 	/// \note Can be called on any core.
+ 	unsigned GetQueueFramesAvail (void);
+ 
++	/// \return Number of chunks the hardware took while the queue held less than a chunk
++	/// (filled up with silence: an underrun), since the start
++	/// \note Not counted, if GetChunk() is overloaded.
++	/// \note Can be called on any core.
++	unsigned GetUnderruns (void) const	{ return m_nUnderruns; }
++
+ 	/// \param pCallback Callback which is called, when more sound data is needed
+ 	/// \param pParam User parameter to be handed over to the callback
+ 	/// \note Is called, when at least half of the queue is empty
+@@ -285,6 +291,7 @@ private:
+ 	void *m_pCallbackParam;
+ 
+ 	CSpinLock m_SpinLock;
++	volatile unsigned m_nUnderruns = 0;
+ 
+ 	u8 m_uchIEC958Status[IEC958_STATUS_BYTES];
+ 
+diff --git a/lib/sound/soundbasedevice.cpp b/lib/sound/soundbasedevice.cpp
+index a529423..fb20652 100644
+--- a/lib/sound/soundbasedevice.cpp
++++ b/lib/sound/soundbasedevice.cpp
+@@ -790,6 +790,11 @@ unsigned CSoundBaseDevice::GetChunkInternal (void *pBuffer, unsigned nChunkSize)
+ 
+ 	m_SpinLock.Release ();
+ 
++	if (nBytes < nChunkSizeBytes)
++	{
++		m_nUnderruns++;
++	}
++
+ 	while (nBytes < nChunkSizeBytes)
+ 	{
+ 		memcpy (pBuffer8, m_NullFrame, m_nHWTXFrameSize);

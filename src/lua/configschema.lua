@@ -195,6 +195,11 @@ M.schema = {
   { "screen.budget_us",                 "number", 4000,         "us a frame may spend drawing; what is left waits for the next frame", min = 200, max = 30000 },
   { "screen.margin_x",                  "number", 4,            "columns kept clear at the left and the right (a TV may not show the picture's edges: overscan); the default layout and panels keep inside", min = 0, max = 40 },
   { "screen.margin_y",                  "number", 2,            "rows kept clear at the top and the bottom, as margin_x", min = 0, max = 20 },
+  { "screen.splash",                    "string", "SD:/pictures/logo.lua", "a picture (screen.picture: tools/ansi2lua.py) shown alone at power on, centred, faded in from white; the sound starts after it; nil: none (at the next boot)" },
+  { "screen.splash_fade_ms",            "number", 1000,         "ms the splash takes to fade in from white", min = 0, max = 10000 },
+  { "screen.splash_ease",               "number", 2,            "the fade's ease-in: the picture's share is the time's share to this power (1: even; 2, 3: slower at first)", min = 0.1, max = 8 },
+  { "screen.splash_ms",                 "number", 500,          "ms the splash is held after the fade", min = 0, max = 10000 },
+  { "screen.splash_row",                "number", 8,            "rows down from the top the splash starts", min = 0, max = 59 },
   { "screen.panes",                     "panes",  nil,          "the screen's panes, up to 16, each { name, kind = \"log\" or \"text\", x, y, w, h (cells, from 0; the frame's outside), fg, bg, level, source, wrap, border = \"single\" or \"double\", title, ... } (docs/configuring.md, HDMI screen); frames may share their lines; nil: one log pane, the whole screen within the margins" },
 
   { "hd44780.i2c_address",              "i2c",    nil,          "nil: on GPIO pins; an I2C backpack is often 0x27" },

@@ -156,12 +156,29 @@ Steps 1 to 3 below are done (2026-12-20); 4 is under way.
    - Rearranged (the user): Title over a shorter Configuration in the middle column
      (beside Audio and OSC/MIDI, 23 rows); the Lua console across the left and middle
      columns below; the menu on the right under Stats and Network.
+   - The splash (§12.3): `screen.splash`, the Mercury logo (`examples/pictures/logo.lua`,
+     130 x 10, the user's choice from the generator's fonts in `notes-local/ansi`),
+     centred, 8 rows down, faded in from white (ease-in, t^2 over 1 s) and held
+     0.5 s, at power on before the sound starts (the user's call): the kernel calls
+     `screen.boot_splash()`, C++ `md_screen_fade` animates the palette. Scripts keep
+     `screen.splash` (held with `md_screen_freeze`, no fade). Test `splash`. `tools/ans2png.py` draws `.ans` files in the screen's font
+     and gives their sizes in cells.
+   - The Title panel shows the name as a picture: Dreadlock (`examples/pictures/
+     title.lua`, 50 x 3, the user's choice), tinted by the theme (`title`,
+     `title_shade`), with `panels.picture(art, { align, colours })`.
+   - Panels switched off and on by name (the user): `panels.disable/enable/enabled/
+     disabled`. Off: frame and "(off)" title, blank inside, no panes, no widgets, prints
+     dropped; laid out again at once; holds for later layouts. The layout's MIDI and
+     OSC hooks check `P.enabled`. Test `panelsoff` (F7F88664).
+   - Stats: "Missed", the sound device's underruns since the first chunk
+     (`circle-sound-underruns.diff`, `md_audio_underruns`), red above 0. In QEMU it
+     climbs (the emulator is not real time); the Pi's is the one to read.
    - Backups of the card before 8e: `~/build/tgperf/before-8e/` (kernel, config.txt,
      minidexed.lua). The Pi keeps the `hdmi-8e` kernel.
 5. **Wishlist** (`hdmi-menu.md` §12, the user, 2026-12-20): the on-screen Lua console
    (§12.1: a key combination focuses it; live Lua with a line editor and history); an
    88-key keyboard strip coloured by each key's state (§12.2: done, under 8e above); a splash screen for the
-   first half second of booting, if set (§12.3).
+   first half second of booting, if set (§12.3: done, under 8e above).
 6. **Later:** `tools/rex2lua.py` (`hdmi-menu.md` §9). The scratchpad converters this
    would be based on were `xp2lua256.py` and `xp2txt.py`. A `.xp` file is gzip: an
    int32 version, an int32 layer count, then per layer the width, the height, and

@@ -356,6 +356,9 @@ extern "C"
 	/* That chunk's parts (us): core 1's TGs, core 2's, core 3's, the */ \
 	/* mixing and effects (pMicros[4]; 0 for a part not taken) */ \
 	X (void, md_audio_chunk_parts, (unsigned *pMicros)) \
+	/* Chunks the sound device had to fill with silence (underruns: */ \
+	/* the audio was late), since the first chunk; nMode 1: start again */ \
+	X (unsigned, md_audio_underruns, (int nMode)) \
 	/* The second output, HDMI (sound.also_hdmi; core/driftresampler.h): */ \
 	/* pInfo[7]: 1 if it runs; its queue's frames; the frames in it now; */ \
 	/* their average; the rate's correction (ppm, as an int); the times */ \
@@ -523,6 +526,15 @@ extern "C"
 	/* As at the start: one log pane, the whole screen, and the */ \
 	/* palette's own colours (a full reset does this before Lua starts) */ \
 	X (void, md_screen_reset, (void)) \
+	/* The screen as it is drawn and shown at once, then held for */ \
+	/* nMillis (at most 10000; 0: let go now): what changes behind it */ \
+	/* shows when it ends (screen.splash) */ \
+	X (void, md_screen_freeze, (unsigned nMillis)) \
+	/* The cells faded in from white over nFadeMillis (eased: t to */ \
+	/* the power nEaseMilli / 1000), then held nHoldMillis (each at */ \
+	/* most 10000); returns when done. For the boot's splash, before */ \
+	/* the sound starts: nothing else runs meanwhile */ \
+	X (void, md_screen_fade, (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli)) \
 	/* Panes: 0 is the background (every cell no pane has; its */ \
 	/* places are the screen's), 1 on the layout's. md_pane_put: */ \
 	/* nLength bytes as cells from (nCol, nRow) of the pane, cut at */ \

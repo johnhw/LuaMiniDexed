@@ -305,7 +305,23 @@ screen.fps = 30            -- frames a second
 screen.budget_us = 4000    -- the most a frame may spend drawing; the rest waits
 screen.margin_x = 4        -- columns kept clear at the left and right
 screen.margin_y = 2        -- rows kept clear at the top and bottom
+screen.splash = "SD:/pictures/logo.lua"   -- the picture shown at power on (nil: none)
+screen.splash_fade_ms = 1000   -- how long it takes to fade in from white
+screen.splash_ease = 2     -- the fade's curve: 1 even, 2 or 3 slow at first
+screen.splash_ms = 500     -- how long it is held after the fade
+screen.splash_row = 8      -- how far down it starts
 ```
+
+At power on the screen shows the splash picture by itself, centred across the screen,
+fading in from pure white. The fade eases in: after a fraction t of `splash_fade_ms`,
+the picture has t to the power `splash_ease` of its own colour. The picture is then held
+for `splash_ms`. The boot waits for the splash, and the sound starts only after it,
+so with the defaults the synth is ready about 1.5 s later than without one. A full
+reset does not show it again. Set `screen.splash = nil` for no splash.
+
+A picture is made from ANSI art by `tools/ansi2lua.py` (see `examples/pictures/`). A
+script can show one later with `screen.splash(picture, ms, row)`: it is held for `ms`
+without a fade, and everything carries on behind it.
 
 A TV may cut off the edges of the picture (overscan), so the default layout and panels
 keep a margin clear: 4 columns (40 pixels) at each side and 2 rows (36 pixels) at the
@@ -456,7 +472,21 @@ output.
 
 `examples/scripts/hdmilayout.lua` fills the whole screen this way: the audio, the OSC and
 MIDI messages, the menu, stats, network and configuration panels, the Lua console, a
-keyboard and the log.
+keyboard and the log. Its Stats panel counts missed audio buffers: chunks the sound
+device had to fill with silence because the audio was late (`md_audio_underruns`). The
+count turns red if it is ever above 0. (In QEMU it climbs quickly: the emulator does not
+keep up with the audio in real time.)
+
+**Switching a panel off.** `P.disable("midi")` switches a panel off by its name, and
+`P.enable("midi")` switches it back on. A panel that is off keeps its frame, with
+"(off)" after its title, and is blank inside. It has no panes and no widgets, so
+nothing of it is drawn or updated, and prints to its log are dropped. The screen is laid
+out again at once: log panes show the log's lines again, but lines a script printed to a
+panel (the MIDI and OSC messages) start afresh. A panel stays off in later
+layouts too, until switched back on. `P.enabled(name)` tells whether a panel is on, and
+`P.disabled()` lists those that are off. From the console: `lua
+require("panels").disable("osc")`. A layout's own hooks can check `P.enabled` too:
+`hdmilayout.lua`'s MIDI and OSC hooks do no work for a panel that is off.
 
 **Colour themes.** The colours are kept apart from the layout, in `lua/themes.lua`:
 `plain` (grey), `midnight` (navy), `neon` (purple, pink and cyan) and `ember` (charcoal,

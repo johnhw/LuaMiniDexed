@@ -133,6 +133,8 @@ CScreenConsole::CScreenConsole (void)
 	m_nLogOut (0),
 	m_bHold (FALSE),
 	m_bInPanic (FALSE),
+	m_bFrozen (FALSE),
+	m_nFreezeEnd (0),
 	m_nRawLength (0),
 	m_nHistoryIn (0),
 	m_nHistoryFloor (0),
@@ -153,7 +155,8 @@ CScreenConsole::CScreenConsole (void)
 {
 	for (unsigned i = 0; i < Colours; i++)
 	{
-		m_Palette[i] = RGB565 (DefaultColour (i));
+		m_PaletteRGB[i] = DefaultColour (i);
+		m_Palette[i] = RGB565 (m_PaletteRGB[i]);
 	}
 	memset (m_Pane, 0, sizeof m_Pane);
 	memset (&m_Stats, 0, sizeof m_Stats);
@@ -593,14 +596,110 @@ void CScreenConsole::Reset (void)
 {
 	for (unsigned i = 0; i < Colours; i++)
 	{
-		m_Palette[i] = RGB565 (DefaultColour (i));
+		m_PaletteRGB[i] = DefaultColour (i);
+		m_Palette[i] = RGB565 (m_PaletteRGB[i]);
 	}
 	m_bHold = FALSE;
+	m_bFrozen = FALSE;
 	DefaultLayout ();			// (every cell drawn again)
+}
+
+// An RGB colour a fraction e (0-256) of the way from white to it, as
+// RGB565 (blended at 8 bits a channel: greys stay grey)
+static u16 FromWhite (u32 nRGB, unsigned e)
+{
+	unsigned r = nRGB >> 16, g = (nRGB >> 8) & 0xFF, b = nRGB & 0xFF;
+	r = 255 - ((255 - r) * e >> 8);
+	g = 255 - ((255 - g) * e >> 8);
+	b = 255 - ((255 - b) * e >> 8);
+	return RGB565 (r << 16 | g << 8 | b);
+}
+
+void CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli)
+{
+	if (!m_bRunning)
+	{
+		return;
+	}
+	if (nFadeMillis > MaxFadeMillis) nFadeMillis = MaxFadeMillis;
+	if (nHoldMillis > MaxFadeMillis) nHoldMillis = MaxFadeMillis;
+	float fEase = nEaseMilli / 1000.0f;
+	if (fEase < 0.1f) fEase = 0.1f;
+
+	Settle ();				// (what is waiting, before the colours change)
+	WaitDMA (100000);
+	u16 Saved[Colours];
+	memcpy (Saved, m_Palette, sizeof Saved);
+	unsigned nStart = CTimer::GetClockTicks ();
+	unsigned nFade = nFadeMillis * 1000;
+	for (;;)
+	{
+		unsigned nNow = CTimer::GetClockTicks () - nStart;
+		float t = nFade > 0 && nNow < nFade ? (float) nNow / nFade : 1.0f;
+		// t^ease (powf is not needed: the exponent's whole part by
+		// multiplying, its fraction by a square-root step or two)
+		float e = 1.0f;
+		float x = t, f = fEase;
+		while (f >= 1.0f) { e *= x; f -= 1.0f; }
+		float r = x;			// x^(1/2), x^(1/4), ... for the fraction's bits
+		for (int i = 0; i < 6 && f > 0.0f; i++)
+		{
+			r = __builtin_sqrtf (r);
+			if (f >= 0.5f) { e *= r; f -= 0.5f; }
+			f *= 2.0f;
+		}
+		unsigned ne = t >= 1.0f ? 256 : (unsigned) (e * 256.0f);
+		for (unsigned i = 0; i < Colours; i++)
+		{
+			m_Palette[i] = FromWhite (m_PaletteRGB[i], ne);
+		}
+		MarkAllDirty ();
+		DrawDirty (0, TRUE);
+		m_bNeedCopy = TRUE;
+		StartCopy ();
+		WaitDMA (100000);
+		m_Stats.frames++;
+		if (t >= 1.0f)
+		{
+			break;
+		}
+	}
+	memcpy (m_Palette, Saved, sizeof Saved);	// (exactly as they were)
+	unsigned nHeld = CTimer::GetClockTicks ();
+	while (CTimer::GetClockTicks () - nHeld < nHoldMillis * 1000)
+	{
+		// (the boot waits: the sound starts after the splash)
+	}
+}
+
+void CScreenConsole::Freeze (unsigned nMillis)
+{
+	if (!m_bRunning)
+	{
+		return;
+	}
+	m_bFrozen = FALSE;
+	m_bNeedCopy = TRUE;			// (what was drawn behind a freeze)
+	if (nMillis == 0)
+	{
+		return;
+	}
+	if (nMillis > MaxFreezeMillis)
+	{
+		nMillis = MaxFreezeMillis;
+	}
+	Settle ();				// every cell drawn, now
+	StartCopy ();
+	m_bFrozen = TRUE;
+	m_nFreezeEnd = CTimer::GetClockTicks () + nMillis * 1000;
 }
 
 void CScreenConsole::SetPalette (unsigned nIndex, u32 nRGB)
 {
+	if (nIndex < Colours)
+	{
+		m_PaletteRGB[nIndex] = nRGB & 0xFFFFFF;
+	}
 	if (nIndex < Colours && m_Palette[nIndex] != RGB565 (nRGB))
 	{
 		m_Palette[nIndex] = RGB565 (nRGB);
@@ -1031,6 +1130,14 @@ void CScreenConsole::StartCopy (void)
 	if (!m_bNeedCopy)
 	{
 		return;
+	}
+	if (m_bFrozen)
+	{
+		if ((int) (CTimer::GetClockTicks () - m_nFreezeEnd) < 0)
+		{
+			return;			// (m_bNeedCopy kept: it goes at the end)
+		}
+		m_bFrozen = FALSE;
 	}
 	m_bNeedCopy = FALSE;
 	if (m_nChangedY1 <= m_nChangedY2)

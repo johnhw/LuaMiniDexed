@@ -11,6 +11,14 @@
 --                           why (the screen as it was)
 --   panels.stop()           the widgets no longer updated (the screen kept)
 --   panels.get(name)        a panel (its widgets, panel:print for its log)
+--   panels.disable(name), panels.enable(name[, on])   a panel switched off
+--                           or on again: off, its frame and title "(off)"
+--                           stay, its inside is blank, and nothing of it is
+--                           drawn or updated (no panes, no widgets; prints
+--                           to it dropped); the screen is laid out again.
+--                           It holds for later layouts too
+--   panels.enabled(name)    false if switched off; panels.disabled() the
+--                           names switched off
 --   panels.update(frames)   the widgets' work for this many frames (the
 --                           screen's frame rate runs it; tests call it)
 --   panels.places(tree, x, y, w, h)   where each panel goes: a list of
@@ -31,6 +39,13 @@
 -- every = frames, its errors shown as "err" and logged once):
 --   panels.label(text, { fg, align })        a row of text
 --   panels.gap(rows)                         blank rows (default 1)
+--   panels.picture(art, { align, colours })  a picture (screen.picture's
+--                           table, or its path), as many rows as it has, cut
+--                           at the panel's width; align "left" (default),
+--                           "centre" or "right". Its black background is the
+--                           panel's; colours maps its palette places to
+--                           others (fg and bg), e.g. { [15] = 208, [7] = 130 }
+--                           to tint a white picture with a theme's colours
 --   panels.value(label, fn, { width, label_width, format, colours, every })
 --           "label  value": fn() -> the value, shown by format (a string
 --           for string.format, or a function); colours a list of
@@ -112,6 +127,7 @@ local floor, max, min = math.floor, math.max, math.min
 local M = {}
 
 local shown     -- the panels on the screen: { list, by_name, panes, tree, fps }
+local off = {}  -- the panels switched off, by name (M.enable)
 
 M.Theme = {
   fg = "bright_white", bg = 234, label = 243, border = "single", border_fg = 245,
@@ -308,6 +324,67 @@ function M.gap(rows)
   return widget("gap", { rows = rows })
 end
 function Widget.draw_gap() end
+
+function M.picture(art, o)
+  o = o or {}
+  if type(art) == "string" then
+    local t, err = screen.picture(art)
+    if not t then fail("picture: %s", tostring(err)) end
+    art = t
+  end
+  if type(art) ~= "table" or type(art.rows) ~= "table" or #art.rows == 0 then fail("picture: not a picture (no rows)") end
+  if o.colours ~= nil and type(o.colours) ~= "table" then fail("picture: colours is not a table") end
+  local map = {}
+  for k, v in pairs(o.colours or {}) do
+    if type(k) ~= "number" or k % 1 ~= 0 or k < 0 or k > 255 then fail("picture: colours: %s is not a palette place", tostring(k)) end
+    map[k] = opt_colour(v, "picture")
+  end
+  local per = art.colours == 256 and 2 or 1
+  local rows, w = {}, 0
+  for i, r in ipairs(art.rows) do
+    local chars, attrs = type(r) == "table" and r[1], type(r) == "table" and r[2]
+    if type(chars) ~= "string" or type(attrs) ~= "string" or #attrs < #chars * per then
+      fail("picture: row %d is not { chars, attrs }", i)
+    end
+    local fg, bg = {}, {}
+    for k = 1, #chars do
+      if per == 1 then
+        local b = attrs:byte(k)
+        fg[k], bg[k] = b % 16, floor(b / 16)
+      else
+        fg[k], bg[k] = attrs:byte(2 * k - 1), attrs:byte(2 * k)
+      end
+    end
+    rows[i] = { chars = chars, fg = fg, bg = bg }
+    if #chars > w then w = #chars end
+  end
+  return widget("picture", { rows = #rows, cells = rows, w = art.w or w, map = map,
+                             align = o.align })
+end
+function Widget.draw_picture(w, s, col, row, width)
+  local off = 0
+  if w.align == "right" then off = width - w.w
+  elseif w.align == "centre" or w.align == "center" then off = floor((width - w.w) / 2) end
+  if off < 0 then off = 0 end
+  local panel_bg = s.bg or 0
+  local out = {}
+  for i, r in ipairs(w.cells) do
+    local n = math.min(#r.chars, width - off)
+    if n > 0 then
+      local attrs = {}
+      for k = 1, n do
+        local f, b = r.fg[k], r.bg[k]
+        f = w.map[f] or f
+        if b == 0 then b = panel_bg else b = w.map[b] or b end
+        attrs[2 * k - 1], attrs[2 * k] = string.char(f), string.char(b)
+      end
+      out[i] = { r.chars:sub(1, n), table.concat(attrs) }
+    else
+      out[i] = { "", "" }
+    end
+  end
+  screen.blit(s.pane, s.ox + col + off, s.oy + row, { colours = 256, rows = out })
+end
 
 local function format_value(o, v)
   if v == nil then return "" end
@@ -881,6 +958,7 @@ local Panel = {}
 Panel.__index = Panel
 
 function Panel:print(text, fg)
+  if self.disabled then return end
   if not self.log_pane then fail("panel %s has no log", self.name or "?") end
   self.log_pane:print(text, fg)
 end
@@ -912,6 +990,10 @@ local function make(p, x, y, w, h, i)
   if type(pad) ~= "number" or pad % 1 ~= 0 or pad < 0 then fail("panel %s: pad %s", spec.name or i, tostring(pad)) end
   local ix, iy, iw, ih = x + 1, y + 1, w - 2, h - 2
   panel.ix, panel.iy, panel.iw, panel.ih, panel.pad = ix, iy, iw, ih, pad
+  if spec.name and off[spec.name] then          -- (its frame and title, blank inside)
+    panel.placed, panel.top, panel.disabled = {}, 0, true
+    return panel, {}
+  end
   local widgets = spec.widgets or {}
   if type(widgets) ~= "table" then fail("panel %s: widgets is not a list", spec.name or i) end
   local row, dynamic, logw = 0, false, nil
@@ -974,7 +1056,7 @@ local function draw_background()
     for r = 0, panel.ih - 1 do screen.text(panel.ix, panel.iy + r, blank, panel.fg, panel.bg) end
     if s.title then
       screen.box(panel.x, panel.y, panel.w, panel.h,
-                 { style = "none", title = s.title, align = s.align or "centre",
+                 { style = "none", title = panel.disabled and (s.title .. " (off)") or s.title, align = s.align or "centre",
                    title_fg = panel.title_fg, bg = panel.border_bg })
     end
     if not panel.text_pane then
@@ -1070,6 +1152,33 @@ screen.on_area = function()
   local ok, err = M.show(shown.tree)
   if not ok then log.warn("%s (the margins changed)", tostring(err)) end
   return ok
+end
+
+-- A panel switched on or off, by name (on: true or false): off, its frame
+-- and title ("(off)") stay, its inside is blank, and it has no panes and no
+-- widgets: nothing of it is drawn or updated, and its log's prints are
+-- dropped. The screen is laid out again at once if a layout is shown (the
+-- log panes take the log's lines again; lines printed to a panel's log and
+-- text a script put in a pane go). It
+-- holds for every layout after, until switched back. true, or nil and why
+function M.enable(name, on)
+  if type(name) ~= "string" then return nil, "panels: a panel's name is a string" end
+  if on == nil then on = true end
+  local was = not off[name]
+  off[name] = (not on) or nil
+  if was == (on and true or false) or not shown then return true end
+  local tree = shown.tree
+  return M.show(tree)
+end
+function M.disable(name) return M.enable(name, false) end
+-- true unless the panel is switched off (also a name no layout has)
+function M.enabled(name) return not off[name] end
+-- The names switched off, sorted
+function M.disabled()
+  local list = {}
+  for n in pairs(off) do list[#list + 1] = n end
+  table.sort(list)
+  return list
 end
 
 function M.stop()

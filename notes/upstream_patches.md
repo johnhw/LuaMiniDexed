@@ -22,6 +22,7 @@ applies and still does what it says.
 | `luajit-baremetal.diff` | LuaJIT | 82 | executable memory supplied by the kernel | the JIT and FFI callbacks need memory they can run code from, and there is no OS to ask |
 | `circle-emmc-poll.diff` | Circle | 13 | the SD card polled every 10 ms while it starts | boot time: Circle waited 500 ms a poll |
 | `circle-tcp-ack.diff` | Circle | 20 | a 1-byte ACK counted as data | FTP downloads whose last segment was 1 byte never finished |
+| `circle-sound-underruns.diff` | Circle | 40 | a count of the chunks the sound device filled with silence | the screen's Stats shows missed buffers (`md_audio_underruns`); Circle padded them without a trace |
 | `circle-i2c-timeout.diff` | Circle | 228 | a time limit on every I2C wait | a stuck bus hung the main loop until the hardware watchdog reset the Pi |
 | `synth-dexed-tuning.diff` | Synth_Dexed | 150 | a tuning table per instance | microtuning (Scala, MIDI Tuning Standard) |
 | `synth-dexed-voices.diff` | Synth_Dexed | 125 | a better choice of voice for a new note; a fixed steal | a new note cut off a release still sounding while a silent voice was free; the steal's clock wrapped every 72 minutes |
@@ -158,6 +159,16 @@ The sound, on cores 1–3, never waited.
 
 SPI needs no such limit, because its clock is the Pi's own: a device cannot stall it.
 This is a candidate to report upstream, reworded.
+
+### `circle-sound-underruns.diff`: underruns counted
+
+`CSoundBaseDevice::GetChunkInternal` fills the rest of a chunk with silence when the queue
+holds less than a chunk: the audio was late, and the gap is heard. The diff counts those
+chunks (`m_nUnderruns`, read with `GetUnderruns ()`). `CMiniDexed::GetUnderruns` counts
+from its first chunk written, so the start-up gap before the cores run is left out. Lua
+reads it as `md_audio_underruns`, which the layout's Stats panel shows (red above 0).
+Devices that override `GetChunk` do not count. Checked in QEMU (the null device pulls its
+chunks the same way).
 
 ## Synth_Dexed
 

@@ -88,6 +88,10 @@ public:
 	// is ChunkSize / 2 frames. nMode 1: start again; 2: instead the longest
 	// since the last such call, started again (the CPU guard's own)
 	unsigned GetChunkMax (unsigned nMode);
+	// Chunks the sound device had to fill with silence (an underrun: the
+	// queue held less than a chunk), counted from the first chunk written
+	// (circle-sound-underruns.diff); nMode 1: start again
+	unsigned GetUnderruns (unsigned nMode);
 	// The output's peak in channel nChannel (0: left; 8 with quad_dac_8chan,
 	// 1 when mono), the loudest sample (0..1 and more: clipped) written since
 	// the last read with bReset; -1: no such channel. A meter: a reset that
@@ -169,6 +173,8 @@ private:
 	volatile unsigned m_nChunkMaxMicros;
 	unsigned m_ChunkMaxParts[ChunkParts];
 	volatile unsigned m_nChunkWindowMicros;
+	volatile unsigned m_nUnderrunBase;	// GetUnderruns: the device's count at the start
+	volatile bool m_bWritten;		// a chunk has been written
 
 	CNetwork m_Network;
 };

@@ -385,7 +385,22 @@ Done (2026-12-20): `panels.keys`, `panels.notes` and that C++ call, `md_tg_notes
 (hdmi-progress.md, 8e). Two rows or more as a piano (the white keys side by side in
 the lowest, the black keys over their gaps above), or one row, a column a key.
 
-### 12.3 A splash screen at boot (the user, 2026-12-20)
+### 12.3 A splash screen at boot (the user, 2026-12-20): done
+
+The Mercury logo (`SD:/pictures/logo.lua`, 130 x 10), centred, 8 rows down (both the
+user's choice), faded in from pure white with an ease-in curve (the user: audio may wait,
+and starts after the splash). The kernel calls `screen.boot_splash()` (Lua) right after
+the screen starts, before `CMiniDexed::Initialize` starts the sound. Lua reads the
+settings, loads the picture and draws it into the cells. `md_screen_fade(fade, hold,
+ease)` then draws every frame in full with the palette moved from white (each colour
+`white + (colour - white) * t^ease`), copying each one out until the fade ends. It holds
+the picture and returns, and the boot goes on. Settings: `screen.splash`,
+`splash_fade_ms` (1000), `splash_ease` (2), `splash_ms` (500, the hold) and
+`splash_row` (8). Only at power on: a full reset does not rerun the kernel's start.
+
+`screen.splash(picture, ms, row)` stays for scripts: a picture held with no fade
+(`md_screen_freeze`: nothing is copied out until the time is up), while the layout and
+the log go on behind it. Test: `tests/lua/splash.lua`.
 
 A picture shown for the first half second or so of booting, if the settings ask for it.
 

@@ -68,6 +68,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_Network (this, pConfig)
 {
 	assert (m_pConfig);
+	m_nUnderrunBase = 0;
+	m_bWritten = false;
 
 	m_nToneGenerators = m_Engine.GetToneGenerators ();
 	LOGNOTE("Tone Generators=%d, Polyphony=%d", m_nToneGenerators, m_Engine.GetPolyphony ());
@@ -516,8 +518,28 @@ void CMiniDexed::ProcessSound (void)
 
 #endif
 
+unsigned CMiniDexed::GetUnderruns (unsigned nMode)
+{
+	if (!m_bWritten)
+	{
+		return 0;
+	}
+	unsigned nCount = m_pSoundDevice->GetUnderruns ();
+	unsigned nMissed = nCount - m_nUnderrunBase;
+	if (nMode == 1)
+	{
+		m_nUnderrunBase = nCount;
+	}
+	return nMissed;
+}
+
 void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, unsigned nFrames)
 {
+	if (!m_bWritten)			// (the device ran short before the first chunk)
+	{
+		m_nUnderrunBase = m_pSoundDevice->GetUnderruns ();
+		m_bWritten = true;
+	}
 	unsigned nSamples = nChannels * nFrames;
 	// the peaks, as the channels are meant (not as swapped for the DAC)
 	if (nChannels <= PeakChannels)

@@ -66,6 +66,18 @@
 --   screen.picture(path)    a picture file (tools/ansi2lua.py makes them from
 --                           ANSI art; SD:/pictures has some): its table, or
 --                           nil and why
+--   screen.splash(picture, ms, row)   a picture (or its path) alone on the
+--                           screen, centred across it, row rows down
+--                           (default 8), shown at once and held for ms
+--                           (default 500, at most 10000); the layout is made
+--                           again behind it at once, and the log and
+--                           scripts go on as ever, showing when it ends.
+--                           true, or nil and why
+--   screen.boot_splash()    the splash at power on (the kernel calls it after
+--                           the screen starts, before the sound does): the
+--                           picture screen.splash, centred, splash_row down,
+--                           faded in from white over splash_fade_ms (eased:
+--                           splash_ease), held splash_ms; the boot waits
 -- A line drawn onto another joins it: the cell's arms are added (┬ ├ ┼ ╦,
 -- and the nearest where code page 437 has none for a mix of single and
 -- double), the new line's arms replacing the old's where both have one.
@@ -676,6 +688,7 @@ function M.layout(list)
                                                  Reasons[floor(r / 256)]:format(M.MaxPanes))
   end
   M.panes, by_name = panes, names
+  M.list = not default and list or nil
   M.redraw()
   return true
 end
@@ -683,6 +696,65 @@ end
 function M.pane(name)
   if type(name) == "number" then return M.panes[name] end
   return by_name[name]
+end
+
+function M.splash(art, ms, row)
+  ms, row = whole(ms or 500, "ms"), whole(row or 8, "row")
+  local err
+  if type(art) == "string" then
+    art, err = M.picture(art)
+    if not art then return nil, err end
+  end
+  if type(art) ~= "table" or type(art.rows) ~= "table" then return nil, "not a picture (no rows)" end
+  local cols, rows = M.size()
+  if cols == 0 then return nil, "no screen" end
+  local w = art.w or (type(art.rows[1]) == "table" and #tostring(art.rows[1][1])) or 0
+  -- every cell kept (pane 0 reads them all), for the background and the
+  -- text panes after (log panes take their lines from the log again)
+  local keep, snap, cbuf = M.list, {}, ffi.new("char[?]", cols)
+  for y = 0, rows - 1 do
+    local a = ffi.new("uint16_t[?]", cols)
+    native.md_pane_read(0, 0, y, cbuf, a, cols)
+    snap[y] = { ffi.string(cbuf, cols), a }
+  end
+  local ok
+  ok, err = M.layout({})
+  if not ok then return nil, err end
+  native.md_pane_clear(0, 0x07)         -- (not what a layout hook drew)
+  ok, err = pcall(M.blit, nil, math.max(0, floor((cols - w) / 2)), row, art)
+  if ok then native.md_screen_freeze(math.min(ms, 10000)) end
+  M.layout(keep)
+  for y = 0, rows - 1 do
+    native.md_pane_put(0, 0, y, snap[y][1], cols, snap[y][2], 0)
+  end
+  for _, p in ipairs(M.panes) do
+    if p.kind == "text" then
+      for r = 0, p.h - 1 do
+        local s = snap[p.y + r]
+        if s then native.md_pane_put(p.index, 0, r, s[1]:sub(p.x + 1, p.x + p.w), p.w, s[2] + p.x, 0) end
+      end
+    end
+  end
+  if not ok then return nil, err end
+  return true
+end
+
+function M.boot_splash()
+  local s = config.current and config.current.screen
+  if not s or not s.splash then return end
+  local cols = M.size()
+  if cols == 0 then return end
+  local art, err = M.picture(s.splash)
+  if not art then log.warn("the splash: %s", tostring(err)) return end
+  local ok
+  ok, err = M.layout({})
+  if not ok then log.warn("the splash: %s", tostring(err)) return end
+  native.md_pane_clear(0, 0x07)
+  local w = art.w or (type(art.rows[1]) == "table" and #tostring(art.rows[1][1])) or 0
+  ok, err = pcall(M.blit, nil, math.max(0, floor((cols - w) / 2)), s.splash_row or 8, art)
+  if not ok then log.warn("the splash: %s", tostring(err)) return end
+  native.md_screen_fade(s.splash_fade_ms or 1000, s.splash_ms or 500,
+                        floor((s.splash_ease or 2) * 1000 + 0.5))
 end
 
 local function rate(cfg)

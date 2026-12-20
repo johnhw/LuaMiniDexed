@@ -73,6 +73,7 @@ end
 
 local Load = { { 60, "bright_green" }, { 85, "bright_yellow" }, { 1e9, "bright_red" } }
 local Heat = { { 65, "bright_green" }, { 75, "bright_yellow" }, { 1e9, "bright_red" } }
+local Missed = { { 0, "bright_green" }, { 1e9, "bright_red" } }    -- (any at all: red)
 
 ---------------------------------------------------------------------------
 -- The MIDI and OSC logs: the messages kept as they come, and printed a few
@@ -91,6 +92,7 @@ local Names = { "C ", "C#", "D ", "D#", "E ", "F ", "F#", "G ", "G#", "A ", "A#"
 local function note(n) return Names[n % 12 + 1] .. (math.floor(n / 12) - 1) end
 
 hooks.on("midi.after", function(dev, data, n)
+  if not P.enabled("midi") then return end      -- (switched off: P.disable("midi"))
   local status = data[0]
   local kind, ch = status - status % 16, status % 16 + 1
   local d1, d2 = n > 1 and data[1] or 0, n > 2 and data[2] or 0
@@ -107,6 +109,7 @@ hooks.on("midi.after", function(dev, data, n)
 end, { order = 100 })
 
 hooks.on("osc.message", function(address, args)
+  if not P.enabled("osc") then return end
   local values = {}
   for i = 1, math.min(#args, 3) do
     local v = args[i]
@@ -118,7 +121,7 @@ end, { order = 100 })
 
 local function flush(which)
   local panel = P.get(which)
-  if not panel then return end
+  if not panel or not P.enabled(which) then pending[which] = {} return end
   if dropped[which] > 0 then
     panel:print(("(%d more)"):format(dropped[which]), 243)
     dropped[which] = 0
@@ -163,9 +166,18 @@ local Messages = { size = 30, rows = {
 -- prints
 local Lua = { name = "lua", title = "Lua console", align = "left", widgets = { P.console() } }
 
+-- The name in the Dreadlock letters (SD:/pictures/title.lua, 49 x 3), white
+-- and grey tinted with the theme's title colours; the plain name if the
+-- picture is not on the card
+local function name()
+  local ok, w = pcall(P.picture, "SD:/pictures/title.lua", { align = "centre", colours = {
+    [15] = P.colour("title", "bright_red"), [7] = P.colour("title_shade", "red") } })
+  if ok then return w end
+  return P.label("LuaMiniDexed", { fg = P.colour("title", "bright_red"), align = "centre" })
+end
+
 local Title = { size = 7, name = "title", border = "double", widgets = {
-  P.gap(),
-  P.label("LuaMiniDexed", { fg = P.colour("title", "bright_red"), align = "centre" }),
+  name(),
   P.gap(),
   P.label("FM Synthesis", { fg = P.colour("subtitle", 32), align = "centre" }),
 } }
@@ -190,6 +202,8 @@ local Stats = { name = "stats", title = "Stats", align = "left", widgets = {
         P.value("Chunk", function() local _, us = config.audio_chunk(config.current)
                                     return ("%.1f ms"):format(us / 1000) end,
                 { label_width = 8, every = 50 })),
+  P.row(P.value("Missed", function() return native.md_audio_underruns(0) end,
+                { label_width = 8, colours = Missed, every = 15 })),
 } }
 
 local Network = { size = 30, name = "network", title = "Network", align = "left", widgets = {

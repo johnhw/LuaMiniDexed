@@ -17,7 +17,7 @@
 --   keys     the keyboard's (panels.keys: white, black, down, black_down,
 --            held, black_held, release)
 --   names    colours a layout asks for by role: panels.colour(role,
---            default) (hdmilayout.lua: title, subtitle)
+--            default) (hdmilayout.lua: title, title_shade, subtitle)
 
 local M = {}
 
@@ -26,7 +26,7 @@ M.default = "ember"
 -- panels.lua's and menuview.lua's own colours (grey)
 M.plain = {
   panels = { configuration = { bg = 17 } },
-  names = { title = "bright_red", subtitle = 32 },
+  names = { title = "bright_red", title_shade = "red", subtitle = 32 },
 }
 
 -- navy, an accent a panel
@@ -45,7 +45,7 @@ M.midnight = {
            on = 84, field_bg = 24 },
   keys = { white = "mn_white", black = "mn_dim", down = 84, black_down = 35, held = 75,
            black_held = 32 },
-  names = { title = 203, subtitle = 75 },
+  names = { title = 203, title_shade = 131, subtitle = 75 },
 }
 
 -- deep purple, pink and cyan
@@ -64,7 +64,7 @@ M.neon = {
            off = "nn_dim", on = 51, field_bg = 54 },
   keys = { white = "nn_white", black = "nn_dim", down = 51, black_down = 37, held = 205,
            black_held = 162, release = { { 60, 53 }, { 100, 90 }, { 140, 134 }, { 255, 177 } } },
-  names = { title = 205, subtitle = 51 },
+  names = { title = 205, title_shade = 162, subtitle = 51 },
 }
 
 -- warm charcoal, amber and teal
@@ -83,7 +83,7 @@ M.ember = {
            on = 214, field_bg = 94 },
   keys = { white = "em_white", black = "em_dim", down = 220, black_down = 178, held = 73,
            black_held = 30, release = { { 60, 52 }, { 100, 88 }, { 140, 130 }, { 255, 166 } } },
-  names = { title = 208, subtitle = 73 },
+  names = { title = 208, title_shade = 130, subtitle = 73 },
 }
 
 return M

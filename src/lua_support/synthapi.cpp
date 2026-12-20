@@ -928,6 +928,11 @@ unsigned md_audio_chunk_max (int nMode)
 	return s_pSynth != 0 ? s_pSynth->GetChunkMax (nMode > 0 ? (unsigned) nMode : 0) : 0;
 }
 
+unsigned md_audio_underruns (int nMode)
+{
+	return s_pSynth != 0 ? s_pSynth->GetUnderruns (nMode == 1 ? 1 : 0) : 0;
+}
+
 void md_audio_chunk_parts (unsigned *pMicros)
 {
 	if (pMicros == 0) return;
@@ -1361,6 +1366,16 @@ void md_screen_palette (unsigned nIndex, uint32_t nRGB)
 void md_screen_reset (void)
 {
 	if (s_pScreenConsole != 0) s_pScreenConsole->Reset ();
+}
+
+void md_screen_freeze (unsigned nMillis)
+{
+	if (s_pScreenConsole != 0) s_pScreenConsole->Freeze (nMillis);
+}
+
+void md_screen_fade (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli)
+{
+	if (s_pScreenConsole != 0) s_pScreenConsole->FadeIn (nFadeMillis, nHoldMillis, nEaseMilli);
 }
 
 void md_pane_put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars,

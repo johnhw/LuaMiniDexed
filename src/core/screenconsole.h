@@ -103,6 +103,16 @@ public:
 	void ClearPane (unsigned nPane, unsigned nAttr);
 	int ScrollBack (unsigned nPane, int nRows);
 	void SetPalette (unsigned nIndex, u32 nRGB);
+	// The screen as it is now drawn and shown at once, then held for
+	// nMillis (at most MaxFreezeMillis; 0: let go now): the cells, the log
+	// and layouts change as ever behind it, and show when it ends (a
+	// splash at boot)
+	void Freeze (unsigned nMillis);
+	// At boot, before the sound starts: the cells faded in from white
+	// over nFadeMillis (each colour white + (it - white) * t^ease, ease
+	// nEaseMilli / 1000), then held for nHoldMillis; returns when done.
+	// Every frame is drawn and copied out in full, as fast as it can be
+	void FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli);
 	// As at the start: one log pane, the colours, the log let in (a full
 	// reset, before Lua starts again)
 	void Reset (void);
@@ -123,6 +133,8 @@ public:
 private:
 	static const unsigned LogLines = 64;		// lines kept between frames
 	static const unsigned HistoryLines = 256;	// the log panes' scrollback
+	static const unsigned MaxFreezeMillis = 10000;
+	static const unsigned MaxFadeMillis = 10000;
 	// The cells a frame draws at most: the CPU's writes to RAM in a burst
 	// (360 bytes a cell), which the audio cores feel (notes/hdmi.md §9.6);
 	// 12 rows (830 KB): a whole screen takes 5 frames
@@ -200,6 +212,7 @@ private:
 	u16 *m_pPixels;				// Width x Height, cached memory (64-byte aligned)
 	u8 *m_pPixelMemory;			// (what was allocated)
 	u16 m_Palette[Colours];		// RGB565
+	u32 m_PaletteRGB[Colours];	// the same, 0xRRGGBB (FadeIn blends these)
 	boolean m_bRunning;
 
 	// the log ring (any core writes, core 0 reads)
@@ -208,6 +221,8 @@ private:
 	unsigned m_nLogIn, m_nLogOut;		// m_nLogIn - m_nLogOut lines waiting
 	volatile boolean m_bHold;
 	boolean m_bInPanic;			// (a panic in the panic's drawing)
+	boolean m_bFrozen;			// Freeze: no copies out until m_nFreezeEnd
+	unsigned m_nFreezeEnd;
 	char m_RawLine[MaxText];		// Write: the line so far
 	unsigned m_nRawLength;
 

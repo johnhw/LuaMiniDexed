@@ -149,7 +149,7 @@ M.boot = {
       log("MiniDexed %s (%s, %s)", b.describe or "?", (b.sha or "?"):sub(1, 12), b.date or "?")
     end
   end },
-  { "screen", function(cfg)     -- screen.fps, screen.budget_us (HDMI)
+  { "screen", function(cfg)     -- screen.fps, screen.budget_us (HDMI; the splash came before: screen.boot_splash)
     require("screen").configure(cfg)
   end },
   { "constants", function(cfg)  -- modules: module constants
