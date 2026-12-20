@@ -168,8 +168,8 @@ Points: `midi.in`, `midi.note_on`, `midi.note_off`, `midi.cc`,
 | Function | Does |
 |---|---|
 | `scripts.load(name, source)`, `scripts.unload(name)`, `scripts.list()` | Scripts from code |
-| `scripts.need("arpeggio autochord")` | Loads the scripts named (from `SD:/lua/library/`, else `SD:/lua/scripts/`), and unloads those it loaded before that are not named now; returns what went wrong |
-| `scripts.choose(slot, name)` | Loads the script a setting names into its slot (`"screen.dashboard"`), from `SD:/lua/library/` else `SD:/lua/scripts/`, unloading the one it held; `""` empties it; a reset loads it again. `true`, or `nil` and why |
+| `scripts.need("arpeggio autochord")` | Loads the scripts a performance names (from `SD:/lua/library/`, else `SD:/lua/scripts/`), and unloads those it loaded before that are not named now; returns what went wrong |
+| `scripts.choose(slot, names)` | The same for a setting's slot (`"screen.dashboard"`): `""` empties it; a reset loads it again. `true`, or `nil` and why. A script two slots hold stays until neither names it; one loaded another way (by hand, or at boot from `SD:/lua/scripts/`) is left as it is |
 | `performance.set_load_scripts(names)`, `performance.load_scripts` | The scripts the current performance needs (saved with it) |
 | `require("live").sync(beats, bpm)` | Live-coding reloads wait for the bar line |
 | `fault.warn(where, text)` | Reports a problem: logged, and listed in the Problems menu |

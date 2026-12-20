@@ -51,21 +51,19 @@
 --   scripts.poll()                undoes the replacements that failed (the
 --                                 main loop: live.lua)
 --
--- Scripts a performance needs (its load_scripts, performance.lua) are
--- kept in M.LibraryDir, which the boot does not load: M.need loads each
--- when a performance names it (from there, else M.Dir), and unloads it
--- when the next performance does not. A script loaded another way stays.
+-- Scripts a performance needs (its load_scripts, performance.lua), or a
+-- setting chooses (screen.dashboard), are kept in M.LibraryDir, which the
+-- boot does not load. Each is loaded by name (from there, else M.Dir) in a
+-- slot (M.PerformanceSlot, or the setting's name), and unloaded when the
+-- slot no longer names it, unless another slot still does; a reset loads
+-- them again. A script loaded another way (by hand, at boot from M.Dir) is
+-- left as it is: neither loaded again nor unloaded.
 --
---   scripts.need(names)           "arpeggio autochord": see M.need
---
--- A script a setting chooses (screen.dashboard) is loaded the same way,
--- from M.LibraryDir, else M.Dir, in a slot of the setting's name: the
--- next one chosen for the slot replaces it, "" unloads it, and a reset
--- loads it again. A script already loaded another way is left as it is.
---
---   scripts.choose(slot, name)    true, or nil and why (the slot then empty)
---   scripts.chosen                slot -> { name, from }: what each holds
---
+--   scripts.need(names)           "arpeggio autochord", the performance's:
+--                                 what went wrong, a list of text
+--   scripts.choose(slot, names)   a setting's: true, or nil and why
+--   scripts.held                  slot -> { name -> the file it came from }
+
 -- SysEx upload (lua.script_sysex = false turns it off; from network MIDI,
 -- M.NetworkDevices, only with lua.script_sysex_network on). The messages are
 -- F0 7D 4D 44 <command> ... F7 (7D: the non-commercial manufacturer ID,
@@ -424,10 +422,14 @@ function M.delete(name)
 end
 
 ---------------------------------------------------------------------------
--- Scripts that performances need
+-- Scripts held for a performance or a setting
 
-local needed = {}               -- name -> the file it was loaded from, for a performance
-M.needed = needed
+-- Slot -> { name -> the file it was loaded from }: the scripts each slot
+-- ("performance", or a setting's name) loaded. One replaced since (another
+-- file) is not the slot's; one still held by another slot is not unloaded.
+local held = {}
+M.held = held
+M.PerformanceSlot = "performance"
 
 local function safe_mode() return rawget(_G, "MINIDEXED_SAFE") ~= nil end
 
@@ -442,78 +444,80 @@ local function find(name)
   return nil, ("%s: not on the card (%s, %s)"):format(name, M.LibraryDir, M.Dir)
 end
 
--- The scripts a performance needs, by name, apart by spaces ("arpeggio
--- autochord"). Each one not loaded is loaded, from M.LibraryDir, else
--- M.Dir; each that an earlier call loaded and names is not here now is
--- unloaded (unless it has been loaded another way since: then it stays,
--- as does a script that was loaded before it was needed). Returns what
--- went wrong: a list of text (empty if nothing).
-function M.need(names)
-  local want, list, problems = {}, {}, {}
-  for name in tostring(names or ""):gmatch("%S+") do
-    if not valid_name(name) then
-      problems[#problems + 1] = name .. ": not a script name"
-    elseif not want[name] then
-      want[name] = true
-      list[#list + 1] = name
-    end
-  end
-  local gone = {}
-  for name, from in pairs(needed) do
-    local s = loaded[name]
-    if not s or s.from ~= from then
-      gone[#gone + 1] = name            -- (unloaded or replaced: not ours now)
-    elseif not want[name] then
-      gone[#gone + 1] = name
-      M.unload(name)
-    end
-  end
-  for _, name in ipairs(gone) do needed[name] = nil end
-  for _, name in ipairs(list) do
-    if not loaded[name] then
-      if safe_mode() then
-        problems[#problems + 1] = name .. ": not loaded (safe mode)"
-      else
-        local path, source = find(name)
-        if not path then
-          problems[#problems + 1] = source
-        else
-          local ok, err = M.load(name, source, path)
-          if ok then
-            needed[name] = path
-          else
-            problems[#problems + 1] = ("%s: %s"):format(name, tostring(err):match("^[^\n]*"))
-          end
-        end
-      end
-    end
-  end
-  return problems
-end
-
--- Scripts chosen by a setting: slot -> { name, from } (the file it was
--- loaded from: replaced since, it is not the slot's)
-local chosen = {}
-M.chosen = chosen
-
-local function holds(c)
-  local s = c and loaded[c.name]
-  return s ~= nil and s.from == c.from
-end
-
-function M.choose(slot, name)
-  local was = chosen[slot]
-  if was and was.name == name and holds(was) then return true end
-  chosen[slot] = nil
-  if holds(was) then M.unload(was.name) end
-  if name == nil or name == "" or loaded[name] then return true end
-  if not valid_name(name) then return nil, tostring(name) .. ": not a script name" end
+-- Loads a script by name: the path it came from, or nil and why
+local function load_named(name)
   if safe_mode() then return nil, name .. ": not loaded (safe mode)" end
   local path, source = find(name)
   if not path then return nil, source end
   local ok, err = M.load(name, source, path)
   if not ok then return nil, ("%s: %s"):format(name, tostring(err):match("^[^\n]*")) end
-  chosen[slot] = { name = name, from = path }
+  return path
+end
+
+-- True if a slot holds the script loaded from that file
+local function held_by_any(name, from)
+  for _, names in pairs(held) do
+    if names[name] == from then return true end
+  end
+  return false
+end
+
+-- Names apart by spaces into a list that is also a set (want[name] true),
+-- each named once; a bad one is added to problems
+local function wanted(names, problems)
+  local want = {}
+  for name in tostring(names or ""):gmatch("%S+") do
+    if not valid_name(name) then
+      problems[#problems + 1] = name .. ": not a script name"
+    elseif not want[name] then
+      want[name] = true
+      want[#want + 1] = name
+    end
+  end
+  return want
+end
+
+-- The slot holds the scripts in want (wanted's list) and no others: each
+-- it held and is not wanted now is unloaded (unless replaced since, or held
+-- by another slot); each wanted is loaded if it is not. One already loaded is
+-- held too if another slot holds it, else (loaded another way) left alone.
+local function hold(slot, want, problems)
+  local mine = held[slot] or {}
+  held[slot] = mine
+  for name, from in pairs(mine) do
+    local s = loaded[name]
+    if not (s and s.from == from and want[name]) then
+      mine[name] = nil
+      if s and s.from == from and not held_by_any(name, from) then M.unload(name) end
+    end
+  end
+  for _, name in ipairs(want) do
+    local s = loaded[name]
+    if s then
+      if held_by_any(name, s.from) then mine[name] = s.from end
+    else
+      local path, why = load_named(name)
+      if path then mine[name] = path else problems[#problems + 1] = why end
+    end
+  end
+  if next(mine) == nil then held[slot] = nil end
+  return problems
+end
+
+-- The scripts a performance needs, by name, apart by spaces ("arpeggio
+-- autochord"), in the slot M.PerformanceSlot. Returns what went wrong: a
+-- list of text (empty if nothing).
+function M.need(names)
+  local problems = {}
+  return hold(M.PerformanceSlot, wanted(names, problems), problems)
+end
+
+-- The script(s) a setting names, in the setting's slot: true, or nil and
+-- the first problem
+function M.choose(slot, names)
+  local problems = {}
+  hold(slot, wanted(names, problems), problems)
+  if problems[1] then return nil, problems[1] end
   return true
 end
 
@@ -779,17 +783,22 @@ end
 
 function M.reset()
   undo = {}
-  for name in pairs(needed) do needed[name] = nil end
-  local slots = {}
-  for slot, c in pairs(chosen) do slots[slot], chosen[slot] = c.name, nil end
+  local again = {}              -- the settings' slots (the performance's: below)
+  for slot, names in pairs(held) do
+    if slot ~= M.PerformanceSlot then
+      local want = {}
+      for name in pairs(names) do want[name], want[#want + 1] = true, name end
+      again[slot] = want
+    end
+    held[slot] = nil
+  end
   outgoing, transfer = nil, nil
-  if #order == 0 and not M.boot_loads then return end
   for i = #order, 1, -1 do M.unload(order[i]) end
   local count = M.boot_loads and M.load_all() or 0
   log("reset: the scripts as at boot (%d loaded)", count)
-  for slot, name in pairs(slots) do
-    local ok, err = M.choose(slot, name)
-    if not ok then fault.warn(slot, err) end
+  for slot, want in pairs(again) do
+    local problems = hold(slot, want, {})
+    if problems[1] then fault.warn(slot, problems[1]) end
   end
   -- the performance's own (its load_scripts), and its data for them
   fault.call("performance scripts", require("performance").scripts_again)

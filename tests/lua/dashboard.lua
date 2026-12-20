@@ -9,6 +9,8 @@
 --   5. A name not on the card: a problem (fault.warn), the plain screen,
 --      nothing loaded; then hdmilayout again replaces nothing it should not.
 --   6. A script loaded another way is left alone by the setting.
+--   7. One held by the setting and a performance (scripts.need) stays while
+--      either names it; one unloaded by hand is loaded again by a reset.
 -- The hash covers each check's name and whether it passed.
 
 local config = require "config"
@@ -39,25 +41,25 @@ function M.run(log)
 
   -- 1. the default, and the test card's
   check(config.default(Slot) == "hdmilayout", "the default: hdmilayout")
-  check(before == "" and not scripts.is_loaded("hdmilayout") and scripts.chosen[Slot] == nil,
+  check(before == "" and not scripts.is_loaded("hdmilayout") and scripts.held[Slot] == nil,
         "the test card's \"\": nothing loaded at boot")
   check(plain(), "the plain log screen")
 
   -- 2. hdmilayout
   config.set(Slot, "hdmilayout")
-  local c = scripts.chosen[Slot]
-  check(scripts.is_loaded("hdmilayout") and c and c.from == scripts.LibraryDir .. "/hdmilayout.lua",
+  local c = scripts.held[Slot]
+  check(scripts.is_loaded("hdmilayout") and c and c.hdmilayout == scripts.LibraryDir .. "/hdmilayout.lua",
         "set: loaded from the library")
   check(panels.get("synth") ~= nil and panels.get("stats") ~= nil, "its panels shown")
 
   -- 3. a reset loads it again
   scripts.reset()
-  check(scripts.is_loaded("hdmilayout") and scripts.chosen[Slot] ~= nil
+  check(scripts.is_loaded("hdmilayout") and scripts.held[Slot] ~= nil
         and panels.get("synth") ~= nil, "after a reset: loaded again")
 
   -- 4. none
   config.set(Slot, "")
-  check(not scripts.is_loaded("hdmilayout") and scripts.chosen[Slot] == nil, "\"\": unloaded")
+  check(not scripts.is_loaded("hdmilayout") and scripts.held[Slot] == nil, "\"\": unloaded")
   check(panels.get("synth") == nil and plain(), "\"\": the setting's layout back")
 
   -- 5. one not on the card
@@ -67,7 +69,7 @@ function M.run(log)
   check(fault.problem_count == count + 1 and p and p.where == Slot
         and tostring(p.text):find("t_nosuchdash: not on the card", 1, true) ~= nil,
         "a missing script: a problem")
-  check(not scripts.is_loaded("t_nosuchdash") and scripts.chosen[Slot] == nil and plain(),
+  check(not scripts.is_loaded("t_nosuchdash") and scripts.held[Slot] == nil and plain(),
         "a missing script: the plain screen")
   config.set(Slot, "hdmilayout")
   check(scripts.is_loaded("hdmilayout"), "then hdmilayout again")
@@ -75,10 +77,25 @@ function M.run(log)
 
   -- 6. loaded another way: the setting neither loads nor unloads it
   check(scripts.load("t_dash", "return {}", "test"), "a script loaded by hand")
-  check(scripts.choose(Slot, "t_dash") and scripts.chosen[Slot] == nil,
+  check(scripts.choose(Slot, "t_dash") and scripts.held[Slot] == nil,
         "chosen while loaded: left as it is")
   check(scripts.choose(Slot, "") and scripts.is_loaded("t_dash"), "\"\": still loaded")
   scripts.unload("t_dash")
+
+  -- 7. held by the setting and a performance: there while either names it;
+  -- unloaded by hand, a reset loads it again
+  config.set(Slot, "hdmilayout")
+  check(#scripts.need("hdmilayout") == 0 and scripts.held.performance ~= nil, "a performance's too")
+  scripts.need("")
+  check(scripts.is_loaded("hdmilayout"), "the performance's gone: still the setting's")
+  scripts.unload("hdmilayout")
+  scripts.reset()
+  check(scripts.is_loaded("hdmilayout"), "unloaded by hand: a reset loads it again")
+  scripts.need("hdmilayout")
+  config.set(Slot, "")
+  check(scripts.is_loaded("hdmilayout"), "the setting's gone: still the performance's")
+  scripts.need("")
+  check(not scripts.is_loaded("hdmilayout"), "neither's: unloaded")
 
   config.set(Slot, before)
   log(("%d checks failed"):format(failed))

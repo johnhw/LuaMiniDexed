@@ -342,8 +342,10 @@ With a screen, the boot loads a **dashboard**: the script `screen.dashboard` nam
 `SD:/lua/library/`). `screen.dashboard = ""` leaves the plain log screen (the layout of
 `screen.panes`). Changed while running, the old dashboard is unloaded and the new one
 loaded; a full reset loads it again. A name that is not on the card, or a script that
-fails, is shown in the menu's Problems, and the screen stays plain. Without a screen,
-or in safe mode, none is loaded.
+fails (its panels too many for the screen, say), is shown in the menu's Problems, and
+the screen stays plain. A dashboard in `SD:/lua/scripts/` is loaded at boot anyway (as
+every script there), and `""` does not unload it. Without a screen, or in safe mode,
+none is loaded.
 
 A picture is made from ANSI art by `tools/ansi2lua.py` (see `examples/pictures/`). A
 script can show one later with `screen.splash(picture, ms, row)`: it is held for `ms`
