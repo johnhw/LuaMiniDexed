@@ -19,6 +19,14 @@
 --   panels.get(name)        a panel shown, or nil: panel:print(text, fg)
 --                           into its log; panel.fg, bg, label, on, off,
 --                           error its colours
+--   panels.page(pages [, name])   the tables shown (panels.table; in the
+--                           panel name, or all) paged on (back if pages is
+--                           negative), past the last to the first; held
+--                           there for their hold. The actions
+--                           table_page_down and table_page_up do it
+--                           (amount: pages, default 1; pckeyboard.lua:
+--                           Alt+Page Down, Alt+Page Up). true, or nil and
+--                           why (no table shown)
 --   panels.enabled(name)    false if the panel is switched off
 --   panels.set_enabled(name, on)   a panel switched off (on false) or on
 --                           again: off, its frame and title "(off)" stay,
@@ -120,7 +128,7 @@
 --           the label, then under it [█████24%░░░░] (one row with
 --           inline = true): fn() -> a value; format as value's (default:
 --           a percentage of min-max); every default 60
---   panels.table(columns, { count, lines, page, every })
+--   panels.table(columns, { count, lines, page, hold, range, every })
 --           a row for each of count (a number, or fn() -> it), its cells
 --           from columns { { heading, fn, width, align, format, colours,
 --           fg }, ... }: fn(i) -> row i's value, shown as a value's (format,
@@ -129,9 +137,11 @@
 --           row above, in the labels' colour (if any column has one).
 --           lines: the rows shown (default: the rows left; then it is the
 --           panel's last widget); more than fit are shown a page at a time,
---           the next every page ms (default 4000; 0: the first page only).
---           A cell is drawn only when its value or colour changes. every
---           default 250
+--           the next every page ms (default 4000; 0: none), or as paged
+--           (panels.page: then for hold ms, default 30000, it stays). range:
+--           a format of the first row up, the last and count ("%d-%d/%d"),
+--           shown at the right of the headings' row while paged. A cell is
+--           drawn only when its value or colour changes. every default 250
 --   panels.keys({ first, last, rows, source, tgs, channel, white, black,
 --           gap, down, black_down, held, black_held, release, every })
 --           a keyboard, notes first-last (default 21-108: a piano's 88),
@@ -177,6 +187,7 @@ local channels = require "channels"
 local themes = require "themes"
 local view = require "menuview"
 local console = require "screenconsole"
+local actions = require "actions"
 
 local floor, max, min = math.floor, math.max, math.min
 
@@ -953,6 +964,7 @@ end
 -- the value it shows (w.shown, w.shown_fg: flat, row by row), so a value
 -- that has not changed is neither formatted nor drawn
 local Unset = {}                -- (a cell to draw again: no value is this)
+local MaxRows = 1e9             -- (a count past it: this; inf would not page)
 
 local function Count(v, what, key)            -- a number, or a function giving it
   if type(v) == "function" then return v end
@@ -962,7 +974,7 @@ end
 local ColumnSpec = { heading = Text, fn = Fn, width = whole(1), align = Align, format = Format,
                      colours = Levels, fg = Colour }
 local Table = kind("table", { count = Count, lines = whole(1), page = { Ms, 4000 },
-                              every = { Ms, 250 } })
+                              hold = { Ms, 30000 }, range = Text, every = { Ms, 250 } })
 function M.table(columns, o)
   if type(columns) ~= "table" or #columns == 0 then bad("table", "columns", columns, "a list") end
   local cols, heading = {}, false
@@ -996,27 +1008,45 @@ function Table.draw(w, s, col, row, width)
     end
     x = x + (c.width or share) + 1
   end
+  -- the rows up (range) in the heading row, after the columns
+  w.range_at, w.range_w = x, w.heading and w.range and max(0, col + width - x) or 0
+  w.range_first, w.range_n = nil, nil
+  w.range_row = row
   w.top = row + (w.heading and 1 or 0)
   w.lines_shown = max(0, w.rows - (w.heading and 1 or 0))
   w.shown, w.shown_fg = {}, {}
   for k = 1, w.lines_shown * #w.cols do w.shown[k] = Unset end
-  w.first, w.page_left = 0, w.page
+  w.first, w.page_left = w.first or 0, w.page    -- (the page up kept through a relayout)
+  w.held, w.paged = w.held or 0, w.paged or 0
 end
--- The cells that changed; rows past count blank. More rows than fit: a
--- page at a time, the next every page ms
+-- The page up: paged (panels.page) pages on, else the next every page ms
+-- unless held (hold ms after paging by hand); the first again past the end
+local function turn(w, n, lines, ms)
+  if n <= lines then w.first, w.paged = 0, 0 return end
+  local pages = math.ceil(n / lines)
+  local page = floor(w.first / lines) % pages
+  if w.paged ~= 0 then
+    page, w.paged, w.held, w.page_left = (page + w.paged) % pages, 0, w.hold, w.page
+  elseif w.held > 0 then w.held = w.held - ms
+  elseif w.page > 0 then
+    w.page_left = w.page_left - ms
+    if w.page_left <= 0 then page, w.page_left = (page + 1) % pages, w.page end
+  end
+  w.first = page * lines
+end
+-- The cells that changed; rows past count blank; the range, if it changed
 function Table.update(w, s, ms)
   local lines, ncols = w.lines_shown, #w.cols
   if lines == 0 then return end
   local n, err = w.count, nil
   if type(n) == "function" then n, err = call(w, n) end
-  n = type(n) == "number" and n or 0
-  if n <= lines or w.page == 0 then w.first = 0
-  else
-    w.page_left = w.page_left - ms
-    if w.page_left <= 0 then
-      w.first, w.page_left = w.first + lines, w.page
-      if w.first >= n then w.first = 0 end
-    end
+  n = type(n) == "number" and n == n and util.clamp(floor(n), 0, MaxRows) or 0
+  turn(w, n, lines, ms)
+  if w.range_w > 0 and (w.first ~= w.range_first or n ~= w.range_n) then
+    w.range_first, w.range_n = w.first, n
+    local ok, text = pcall(string.format, w.range, w.first + 1, min(n, w.first + lines), n)
+    if n <= lines or not ok then text = "" end
+    s:put(w.range_at, w.range_row, fit(text, w.range_w, "right"), s.label)
   end
   for r = 1, lines do
     local i, base = w.first + r, (r - 1) * ncols
@@ -1565,6 +1595,41 @@ end
 function M.get(name)
   return shown and shown.by_name[name]
 end
+
+-- Each table widget of the panels shown (of the panel name, if given)
+local function each_table(name, fn)
+  local any = false
+  local function visit(w)
+    if w.kind == "table" then fn(w); any = true end
+    for _, p in ipairs(w.parts or {}) do visit(p) end
+  end
+  for _, panel in ipairs(shown and shown.list or {}) do
+    if name == nil or panel.name == name then
+      for _, pl in ipairs(panel.placed) do visit(pl.w) end
+    end
+  end
+  return any
+end
+
+function M.page(pages, name)
+  if type(pages) ~= "number" or pages % 1 ~= 0 then
+    return nil, "panels: pages is a whole number"
+  end
+  local any = each_table(name, function(w)
+    w.paged = (w.paged or 0) + pages
+    w.since = w.every           -- (turned at the next frame)
+  end)
+  if not any then return nil, "panels: no table shown" .. (name and (" in " .. name) or "") end
+  return true
+end
+
+-- The actions: the tables shown, a page back (up) or on (down); amount
+-- pages (default 1), times an encoder's steps
+local function paging(sign)
+  return function(amount, steps) M.page(sign * floor((amount or 1) * (steps or 1))) end
+end
+actions.register("table_page_up", paging(-1), false)
+actions.register("table_page_down", paging(1), false)
 
 -- (MiniDexed's own, though a script's require may load this module first:
 -- scripts.lua's require makes what a module makes as it loads MiniDexed's)

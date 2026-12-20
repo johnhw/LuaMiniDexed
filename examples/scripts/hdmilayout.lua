@@ -29,6 +29,7 @@ local osc = require "osc"
 local cpuguard = require "cpuguard"
 local performance = require "performance"
 local tempo = require "tempo"
+local channels = require "channels"
 
 -- The colours: a theme of lua/themes.lua by name (plain, midnight, neon,
 -- ember, or one of your own; "default" is themes.Default)
@@ -192,36 +193,50 @@ local Messages = { weight = 30, rows = {
     widgets = { P.log { heading = "Event Ch Val  Velocity" } } },
 } }
 
--- The synth: the performance, the tempo, and a row a TG (its MIDI
--- channel, voice, volume, pan and the notes it sounds); more TGs than fit
--- are shown a page at a time
+-- The synth: the performance, the tempo, the TGs in use (with a MIDI
+-- channel) of all, and a row a TG (its MIDI channel, voice, volume, pan
+-- and the notes it sounds); more TGs than fit are shown a page at a time,
+-- paged by hand with Alt+Page Up and Down (panels.page), their rows shown
+-- at the right of the headings
 local function pan(v)           -- (0 left, 64 centre, 127 right)
   if v == 64 then return "C" end
   return (v < 64 and "L%d" or "R%d"):format(math.abs(v - 64))
 end
 local function tg_setting(path) return function(tg) return synth.get(tg, path) end end
+-- (synth.channel: quicker than synth.get(tg, "channel"), and no garbage:
+-- it counts over 64 TGs)
+local function in_use()
+  local n = 0
+  for tg = 1, synth.tg_count() do
+    if synth.channel(tg) ~= channels.Disabled then n = n + 1 end
+  end
+  return n
+end
 local Sounding = { { 0, 240 }, { 1e9, "bright_green" } }
-local Synth = { weight = 40, name = "synth", title = "Synth", align = "left", role = "synth",
+local Synth = { weight = 46, name = "synth", title = "Synth", align = "left", role = "synth",
                 widgets = {
   P.value("Performance", function() return performance.name(performance.current()) end,
           { label_width = 12, every = 500 }),
-  P.value("Tempo", function() return tempo.bpm() end,
-          { label_width = 12, every = 500, format = "%.0f bpm" }),
+  P.row(P.value("Tempo", function() return tempo.bpm() end,
+                { label_width = 12, width = 22, every = 500, format = "%.0f bpm" }),
+        P.value("TGs", in_use, { every = 500, format = function(n)
+          return ("%d/%d"):format(n, synth.tg_count())
+        end })),
   P.gap(),
   P.table({
     { heading = "TG", fn = function(tg) return tg end, width = 2, align = "right" },
-    { heading = "Ch", fn = tg_setting("channel"), width = 4, align = "right" },
+    { heading = "Ch", fn = synth.channel, width = 4, align = "right" },
     { heading = "Voice", fn = synth.voice_name, width = 10 },
     { heading = "Vol", fn = tg_setting("volume"), width = 3, align = "right" },
     { heading = "Pan", fn = tg_setting("pan"), format = pan, width = 3, align = "right" },
     { heading = "Notes", fn = function(tg) return (synth.voice_count(tg)) end, width = 5,
       align = "right", colours = Sounding },
-  }, { count = synth.tg_count }),
+  }, { count = synth.tg_count, range = "%d-%d/%d" }),
 } }
 
 -- The Lua console (screenconsole.lua: F12 on a PC keyboard), and what Lua
 -- prints
-local Lua = { weight = 76, name = "lua", title = "Lua console", align = "left", role = "console",
+local Lua = { weight = 70, name = "lua", title = "Lua console", align = "left", role = "console",
               widgets = { P.console() } }
 
 -- The name in the Dreadlock letters (SD:/pictures/title.lua, 49 x 3), white
