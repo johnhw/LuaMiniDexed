@@ -1466,21 +1466,20 @@ function M.get(name)
   return shown and shown.by_name[name]
 end
 
--- MiniDexed's own, though a script's require may be what loads this module
-hooks.as(false, function()
-  -- The background drawn again (screen.redraw), or a layout not ours: the
-  -- panels gone
-  hooks.on("screen.layout", function(panes)
-    if showing or not shown then return end
-    if panes ~= shown.panes then forget() return end
-    fault.call("panels frames", draw_background)
-  end, { name = "panels" })
-  config.on_change({ "screen.margin_x", "screen.margin_y" }, function()
-    if shown then relayout("the margins changed") end
-  end)
-  config.on_change("screen.fps", function()
-    if shown then arm() end
-  end)
+-- (MiniDexed's own, though a script's require may load this module first:
+-- scripts.lua's require makes what a module makes as it loads MiniDexed's)
+-- The background drawn again (screen.redraw), or a layout not ours: the
+-- panels gone
+hooks.on("screen.layout", function(panes)
+  if showing or not shown then return end
+  if panes ~= shown.panes then forget() return end
+  fault.call("panels frames", draw_background)
+end, { name = "panels" })
+config.on_change({ "screen.margin_x", "screen.margin_y" }, function()
+  if shown then relayout("the margins changed") end
+end)
+config.on_change("screen.fps", function()
+  if shown then arm() end
 end)
 
 -- A script's panels, theme and panels switched off go with it
