@@ -4,7 +4,8 @@
 // The HDMI console (screenconsole.h, notes/hdmi.md)
 //
 // MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
-// Copyright (C) 2022  The MiniDexed Team
+// Copyright (C) 2026  The MiniDexed Team
+// (written for MiniDexed's Lua version; the font: consolefont.cpp)
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -51,9 +52,10 @@ static const u16 DefaultLogColours[] =
 static const u16 NormalAttr = CScreenConsole::White;
 
 #if RASPPI >= 4
-static const unsigned DMABurst = 4;		// DMA4 (notes/hdmi.md §9.5)
+// DMA4: its own engine, fast, and the audio does not mind it (notes/hdmi.md §9.5)
+static const unsigned DMAKind = DMA_CHANNEL_EXTENDED, DMABurst = 4;
 #else
-static const unsigned DMABurst = 1;		// longer bursts hung the legacy engine
+static const unsigned DMAKind = DMA_CHANNEL_NORMAL, DMABurst = 1;	// longer bursts hung it
 #endif
 
 // SetLayout's refusals: (the reason << 8) | the pane (from 1) (luaapi.h)
@@ -154,11 +156,9 @@ CScreenConsole::CScreenConsole (void)
 	m_bHold (false),
 	m_bInPanic (false),
 	m_nRawLength (0),
-	m_bFreezing (false),
+	m_Freeze (FreezeNone),
 	m_nFreezeMillis (0),
-	m_bFrozen (false),
-	m_nFreezeEnd (0),
-	m_nFreezeStart (0),
+	m_nFreezeDeadline (0),
 	m_nHistoryIn (0),
 	m_nHistoryFloor (0),
 	m_nPlaces (0),
@@ -222,12 +222,7 @@ bool CScreenConsole::Start (void)
 	}
 
 	m_pPixelMemory = new u8[Width * Height * sizeof (u16) + 64];
-#if RASPPI >= 4
-	// DMA4: its own engine, fast, and the audio does not mind it (§9.5)
-	m_pDMA = new CDMAChannel (DMA_CHANNEL_EXTENDED, CInterruptSystem::Get ());
-#else
-	m_pDMA = new CDMAChannel (DMA_CHANNEL_NORMAL, CInterruptSystem::Get ());
-#endif
+	m_pDMA = new CDMAChannel (DMAKind, CInterruptSystem::Get ());
 	if (m_pPixelMemory == 0 || m_pDMA == 0)
 	{
 		Stop ();
@@ -261,7 +256,7 @@ void CScreenConsole::Stop (void)
 	m_bBooting = false;
 	if (m_pDMA != 0)
 	{
-		WaitDMA (100000);		// the last copy finishes (a few ms)
+		WaitDMA ();			// the last copy finishes
 		delete m_pDMA;
 		m_pDMA = 0;
 	}
@@ -275,23 +270,23 @@ void CScreenConsole::Stop (void)
 
 void CScreenConsole::SetRate (unsigned nFPS, unsigned nBudgetMicros)
 {
-	if (nFPS < 1) nFPS = 1;
-	if (nFPS > 60) nFPS = 60;
-	if (nBudgetMicros < 200) nBudgetMicros = 200;
-	if (nBudgetMicros > 30000) nBudgetMicros = 30000;
+	if (nFPS < MinFPS) nFPS = MinFPS;
+	if (nFPS > MaxFPS) nFPS = MaxFPS;
+	if (nBudgetMicros < MinBudgetMicros) nBudgetMicros = MinBudgetMicros;
+	if (nBudgetMicros > MaxBudgetMicros) nBudgetMicros = MaxBudgetMicros;
 	m_nPeriod = 1000000 / nFPS;
 	m_nBudget = nBudgetMicros;
 	m_Stats.fps = nFPS;
 	m_Stats.budget_us = nBudgetMicros;
 }
 
-// The log's way in: any core, task or IRQ level
+// The log's way in: any core, task or IRQ level (no parameter: a line
+// that met the handler being unregistered, Stop)
 void CScreenConsole::LineHandler (TLogSeverity Severity, const char *pSource,
 				  const char *pMessage, const char *pTime, void *pParam)
 {
 	CScreenConsole *pThis = static_cast<CScreenConsole *> (pParam);
-	assert (pThis != 0);
-	if (!pThis->m_bHold)
+	if (pThis != 0 && !pThis->m_bHold)
 	{
 		pThis->PushLine ((unsigned) Severity, 0, 0, pTime, pSource, pMessage);
 	}
@@ -373,7 +368,7 @@ int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 	{
 		return LayoutTooMany << 8 | (MaxPanes + 1);
 	}
-	if (pSpecs == 0)
+	if (pSpecs == 0 && nCount > 0)
 	{
 		return LayoutKind << 8 | 1;
 	}
@@ -515,8 +510,8 @@ void CScreenConsole::Put (unsigned nPane, unsigned nCol, unsigned nRow, const ch
 
 // What is at a place in a pane (pane 0: the screen's), cut at its edge:
 // the number of cells read
-unsigned CScreenConsole::Read (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars,
-			       u16 *pAttrs, unsigned nLength) const
+unsigned CScreenConsole::ReadCells (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars,
+				    u16 *pAttrs, unsigned nLength) const
 {
 	if (nPane > m_nPanes)
 	{
@@ -659,7 +654,7 @@ static u16 FromWhite (u32 nRGB, unsigned e)
 
 bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli)
 {
-	if (!m_bRunning || !m_bBooting)
+	if (!m_bBooting)
 	{
 		return false;
 	}
@@ -670,7 +665,6 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 	if (fEase > MaxEase) fEase = MaxEase;
 
 	Settle ();				// (what is waiting, before the colours change)
-	WaitDMA (100000);
 	u16 Saved[Colours];
 	memcpy (Saved, m_Palette, sizeof Saved);
 	unsigned nStart = CTimer::GetClockTicks ();
@@ -688,7 +682,7 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 		DrawDirty (0, true);
 		m_bNeedCopy = true;
 		StartCopy ();
-		WaitDMA (100000);
+		WaitDMA ();
 		m_Stats.frames++;
 		if (t >= 1.0f)
 		{
@@ -708,10 +702,6 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 // sent out (Update), the hold begins
 void CScreenConsole::Freeze (unsigned nMillis)
 {
-	if (!m_bRunning)
-	{
-		return;
-	}
 	CancelFreeze ();
 	if (nMillis == 0)
 	{
@@ -719,8 +709,8 @@ void CScreenConsole::Freeze (unsigned nMillis)
 	}
 	memcpy (m_FreezeCells, m_Cells, sizeof m_FreezeCells);
 	m_nFreezeMillis = nMillis < MaxFreezeMillis ? nMillis : MaxFreezeMillis;
-	m_bFreezing = true;
-	m_nFreezeStart = CTimer::GetClockTicks ();
+	m_Freeze = FreezeDrawing;
+	m_nFreezeDeadline = CTimer::GetClockTicks () + MaxFreezeDrawMicros;
 	MarkAllDirty ();
 }
 
@@ -729,6 +719,11 @@ void CScreenConsole::Freeze (unsigned nMillis)
 void CScreenConsole::LostCopy (void)
 {
 	EnterCritical (IRQ_LEVEL);		// (CopyDone may yet come)
+	if (!m_bCopyBusy)			// (it just did)
+	{
+		LeaveCritical ();
+		return;
+	}
 	m_pDMA->Cancel ();
 	m_nJobs = 0;
 	m_nJobNext = 0;
@@ -744,10 +739,9 @@ void CScreenConsole::LostCopy (void)
 // (spread over frames by the budget) and sent out
 void CScreenConsole::CancelFreeze (void)
 {
-	if (m_bFreezing || m_bFrozen)
+	if (m_Freeze != FreezeNone)
 	{
-		m_bFreezing = false;
-		m_bFrozen = false;
+		m_Freeze = FreezeNone;
 		MarkAllDirty ();
 		m_bNeedCopy = true;
 	}
@@ -760,9 +754,10 @@ void CScreenConsole::SetPalette (unsigned nIndex, u32 nRGB)
 		return;
 	}
 	m_PaletteRGB[nIndex] = nRGB & 0xFFFFFF;
-	if (m_Palette[nIndex] != RGB565 (nRGB))
+	u16 nColour = RGB565 (nRGB);
+	if (m_Palette[nIndex] != nColour)
 	{
-		m_Palette[nIndex] = RGB565 (nRGB);
+		m_Palette[nIndex] = nColour;
 		MarkAllDirty ();		// (spread over frames by the budget)
 	}
 }
@@ -833,7 +828,7 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 	unsigned x = 0;
 	bool bCut = false;
 	u16 nBack = rPane.Attr & 0xFF00;
-	auto Put = [&] (const char *s, u16 nAttr)
+	auto Append = [&] (const char *s, u16 nAttr)
 	{
 		for (; *s != '\0' && !bCut; s++)
 		{
@@ -855,26 +850,26 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 	};
 	if (rLine.Pane != 0)
 	{
-		Put (rLine.Text, rLine.Attr);
+		Append (rLine.Text, rLine.Attr);
 	}
 	else
 	{
 		u16 nPrefix = nBack | (m_LogColours[LogColourPrefix] & 0xFF);
 		if (rLine.Time[0] != '\0')
 		{
-			Put (rLine.Time, nPrefix);
-			Put (" ", nPrefix);
+			Append (rLine.Time, nPrefix);
+			Append (" ", nPrefix);
 		}
 		if (rLine.Source[0] != '\0')
 		{
-			Put (rLine.Source, nPrefix);
-			Put (": ", nPrefix);
+			Append (rLine.Source, nPrefix);
+			Append (": ", nPrefix);
 		}
 		u16 nFore = m_LogColours[rLine.Severity] & 0xFF;
 		u16 nAttr =   rLine.Severity == LogPanic ? m_LogColours[LogPanic]
 			    : rLine.Severity == LogNotice && nFore == 0 ? rPane.Attr
 			    : (u16) (nBack | nFore);
-		Put (rLine.Text, nAttr);
+		Append (rLine.Text, nAttr);
 	}
 	for (; x < rPane.W; x++)
 	{
@@ -894,20 +889,17 @@ unsigned CScreenConsole::Oldest (const TPane &rPane) const
 	return m_nHistoryIn - nBack;
 }
 
-// The rows WrapLine makes of a line
+// The rows WrapLine makes of a line (counted by making them: only when
+// paging or redrawing a pane)
 unsigned CScreenConsole::CountRows (const TPane &rPane, const TLine &rLine) const
 {
 	if (!rPane.Wrap)
 	{
 		return 1;
 	}
-	unsigned nLength = strlen (rLine.Text);
-	if (rLine.Pane == 0)
-	{
-		if (rLine.Time[0] != '\0') nLength += strlen (rLine.Time) + 1;
-		if (rLine.Source[0] != '\0') nLength += strlen (rLine.Source) + 2;
-	}
-	return nLength == 0 ? 1 : (nLength + rPane.W - 1) / rPane.W;
+	unsigned nRows = 0;
+	WrapLine (rPane, rLine, [&nRows] (const TCell *) { nRows++; });
+	return nRows;
 }
 
 // The lines waiting: into the history, and wrapped into the rows of the
@@ -922,7 +914,7 @@ void CScreenConsole::DrainLog (void)
 	while (true)
 	{
 		m_LogLock.Acquire ();
-		bool bAny = m_nLogIn != m_nLogOut && (int) (nEnd - m_nLogOut) > 0;
+		bool bAny = (int) (nEnd - m_nLogOut) > 0;	// (m_nLogOut may pass nEnd: PushLine)
 		if (bAny)
 		{
 			m_History[m_nHistoryIn % HistoryLines] = m_Log[m_nLogOut % LogLines];
@@ -1089,7 +1081,8 @@ void CScreenConsole::ApplyScroll (unsigned nPane, bool bDMA)
 			rJob.pFrom = m_pPixels + (nY0 + nShift) * Width + nX;
 			rJob.nBytes = nBytes;
 			rJob.nCount = nKeep * CellHeight;
-			rJob.nStride = Width * sizeof (u16) - nBytes;
+			rJob.nToStride = Width * sizeof (u16) - nBytes;
+			rJob.nFromStride = rJob.nToStride;
 		}
 		else
 		{
@@ -1160,7 +1153,7 @@ void CScreenConsole::DrawRow (unsigned nRow, unsigned nX1, unsigned nX2)
 	// (a write to part of a line would put the old rest back)
 	CleanAndInvalidateDataCacheRange ((uintptr) (m_pPixels + nRow * CellHeight * Width),
 					  CellHeight * Width * sizeof (u16));
-	const TCell *pRow = m_bFreezing ? m_FreezeCells[nRow] : m_Cells[nRow];
+	const TCell *pRow = m_Freeze == FreezeDrawing ? m_FreezeCells[nRow] : m_Cells[nRow];
 	for (unsigned x = nX1; x <= nX2; x++)
 	{
 		const TCell &Cell = pRow[x];
@@ -1226,51 +1219,53 @@ void CScreenConsole::CleanChanged (void)
 	}
 }
 
-// One pixel move (a 2D DMA copy inside the off-screen pixels: the source
-// and the destination skip the same bytes after each block)
+// One 2D copy by DMA
 void CScreenConsole::StartJob (const TJob &rJob)
 {
 	m_pDMA->SetCompletionRoutine (CopyDone, this);
 	m_pDMA->SetupMemCopy2D (rJob.pTo, rJob.pFrom, rJob.nBytes, rJob.nCount,
-				rJob.nStride, DMABurst, rJob.nStride, false);
+				rJob.nToStride, DMABurst, rJob.nFromStride, false);
 	m_pDMA->Start ();
 }
 
+// m_Jobs[0..nJobs-1] by DMA, each started from the last one's IRQ
+void CScreenConsole::StartChain (unsigned nJobs)
+{
+	m_nJobs = nJobs;
+	m_nJobNext = 1;
+	m_bCopyBusy = true;
+	m_nCopyStart = CTimer::GetClockTicks ();
+	StartJob (m_Jobs[0]);
+}
+
+// The off-screen pixels sent out to the framebuffer, if they changed: a
+// block a pixel row, always (one 4 MB block, SetupMemCopy, makes the
+// audio late where this does not: notes/hdmi.md §9.6)
 void CScreenConsole::StartCopy (void)
 {
 	if (!m_bNeedCopy)
 	{
 		return;
 	}
-	if (m_bFrozen)
-	{
-		if ((int) (CTimer::GetClockTicks () - m_nFreezeEnd) < 0)
-		{
-			return;			// (m_bNeedCopy kept: it goes at the end)
-		}
-		m_bFrozen = false;
-	}
 	m_bNeedCopy = false;
 	CleanChanged ();
 
-	void *pScreen = (void *) (uintptr) m_pFrameBuffer->GetBuffer ();
-	unsigned nPitch = m_pFrameBuffer->GetPitch ();
-	m_nJobs = 0;
-	m_bCopyBusy = true;
-	m_nCopyStart = CTimer::GetClockTicks ();
-	m_pDMA->SetCompletionRoutine (CopyDone, this);
-	// a block a pixel row, always: one 4 MB block (SetupMemCopy) makes the
-	// audio late where this does not (notes/hdmi.md §9.6)
-	m_pDMA->SetupMemCopy2D (pScreen, m_pPixels, Width * sizeof (u16), Height,
-				nPitch - Width * sizeof (u16), DMABurst, 0, false);
-	m_pDMA->Start ();
+	TJob &rJob = m_Jobs[0];
+	rJob.pTo = (void *) (uintptr) m_pFrameBuffer->GetBuffer ();
+	rJob.pFrom = m_pPixels;
+	rJob.nBytes = Width * sizeof (u16);
+	rJob.nCount = Height;
+	rJob.nToStride = m_pFrameBuffer->GetPitch () - Width * sizeof (u16);
+	rJob.nFromStride = 0;
+	StartChain (1);
 	m_Stats.copies++;
 }
 
-void CScreenConsole::WaitDMA (unsigned nMaxMicros)
+// The copy (or chain) under way finished; its IRQ lost (CopyTimeoutMicros
+// after it started), cancelled
+void CScreenConsole::WaitDMA (void)
 {
-	unsigned nStart = CTimer::GetClockTicks ();
-	while (m_bCopyBusy && CTimer::GetClockTicks () - nStart < nMaxMicros)
+	while (m_bCopyBusy && CTimer::GetClockTicks () - m_nCopyStart < CopyTimeoutMicros)
 	{
 		// (a whole frame: a few ms)
 	}
@@ -1280,7 +1275,7 @@ void CScreenConsole::WaitDMA (unsigned nMaxMicros)
 	}
 }
 
-// The DMA's completion (IRQ): the frame's next pixel move, or the end
+// The DMA's completion (IRQ): the chain's next copy, or the end
 void CScreenConsole::CopyDone (unsigned nChannel, unsigned nBuffer, boolean bStatus, void *pParam)
 {
 	CScreenConsole *pThis = static_cast<CScreenConsole *> (pParam);
@@ -1298,8 +1293,6 @@ void CScreenConsole::CopyDone (unsigned nChannel, unsigned nBuffer, boolean bSta
 	pThis->m_bCopyBusy = false;
 }
 
-// The frame clock: frames are due at fixed times; a late one is drawn once
-// and the times it missed are skipped, never made up (notes/hdmi.md §3.2)
 void CScreenConsole::Update (void)
 {
 	if (!m_bRunning)
@@ -1307,9 +1300,39 @@ void CScreenConsole::Update (void)
 		return;
 	}
 	unsigned nNow = CTimer::GetClockTicks ();
-	if ((int) (nNow - m_nNextFrame) < 0)
+	if (!FrameDue (nNow))
 	{
 		return;
+	}
+
+	m_nFrameStart = nNow;
+	m_Stats.frames++;
+	DrainLog ();
+	// a frame after a scroll draws and copies out before the next scroll;
+	// none while a freeze's cells are drawn (it would move them)
+	bool bScroll = !m_bScrolled && m_Freeze != FreezeDrawing && StartScrolls ();
+	m_bScrolled = bScroll;		// (the DMA moves the pixels: the next frame draws)
+	if (!bScroll)
+	{
+		DrawFrame ();
+	}
+
+	unsigned nTime = CTimer::GetClockTicks () - nNow;
+	m_Stats.total_us += nTime;
+	if (nTime > m_Stats.worst_us)
+	{
+		m_Stats.worst_us = nTime;
+	}
+}
+
+// The frame clock: frames are due at fixed times; a late one is drawn once
+// and the times it missed are skipped, never made up (notes/hdmi.md §3.2).
+// One that comes while the last frame still goes out waits for the next
+bool CScreenConsole::FrameDue (unsigned nNow)
+{
+	if ((int) (nNow - m_nNextFrame) < 0)
+	{
+		return false;
 	}
 	m_nNextFrame += m_nPeriod;
 	if ((int) (nNow - m_nNextFrame) >= 0)		// a frame time or more missed
@@ -1319,73 +1342,74 @@ void CScreenConsole::Update (void)
 		m_Stats.late++;
 		m_nNextFrame += nMissed * m_nPeriod;
 	}
-	if (m_bCopyBusy)			// the last frame still going out
+	if (m_bCopyBusy)
 	{
 		m_Stats.copy_waits++;
 		if (nNow - m_nCopyStart < CopyTimeoutMicros)
 		{
-			return;
+			return false;
 		}
-		LostCopy ();			// (it takes a few ms: its IRQ never came)
+		LostCopy ();
+	}
+	return true;
+}
+
+// The log panes' waiting rows in, their pixels moved by DMA (this frame's
+// chain): true if any moved
+bool CScreenConsole::StartScrolls (void)
+{
+	ApplyPanes (true);			// (m_nJobs is 0 while no chain runs)
+	if (m_nJobs == 0)
+	{
+		return false;
+	}
+	CleanChanged ();			// (the DMA reads RAM)
+	StartChain (m_nJobs);
+	return true;
+}
+
+// The changed cells drawn (within the budget) and sent out; a freeze's
+// cells, once all drawn, sent out and then held
+void CScreenConsole::DrawFrame (void)
+{
+	bool bAll = DrawDirty (m_nDrawFrom, false);
+	if (!bAll)
+	{
+		m_Stats.over_budget++;
+	}
+	else
+	{
+		m_nDrawFrom = 0;
 	}
 
-	m_nFrameStart = nNow;
-	m_Stats.frames++;
-	m_bBooting = false;
-	DrainLog ();
-	// a frame after a scroll draws and copies out before the next scroll;
-	// none while a freeze's cells are drawn (they would move them)
-	if (m_bScrolled)
+	unsigned nNow = CTimer::GetClockTicks ();
+	switch (m_Freeze)
 	{
-		m_bScrolled = false;
-	}
-	else if (!m_bFreezing)
-	{
-		m_nJobs = 0;
-		ApplyPanes (true);
-		if (m_nJobs > 0)		// the DMA moves the pixels: the next frame draws
-		{
-			CleanChanged ();	// (the DMA reads RAM)
-			m_bScrolled = true;
-			m_bCopyBusy = true;
-			m_nCopyStart = CTimer::GetClockTicks ();
-			m_nJobNext = 1;
-			StartJob (m_Jobs[0]);
-		}
-	}
-	if (!m_bScrolled)
-	{
-		bool bAll = DrawDirty (m_nDrawFrom, false);
-		if (!bAll)
-		{
-			m_Stats.over_budget++;
-		}
-		else
-		{
-			m_nDrawFrom = 0;
-		}
-		if (!m_bFreezing)
+	case FreezeNone:
+		StartCopy ();
+		break;
+
+	case FreezeDrawing:
+		if (bAll)			// the freeze's cells are drawn: out, and held
 		{
 			StartCopy ();
+			m_Freeze = FreezeHeld;
+			m_nFreezeDeadline = nNow + m_nFreezeMillis * 1000;
+			MarkAllDirty ();	// (the cells now, drawn behind the hold)
 		}
-		else if (CTimer::GetClockTicks () - m_nFreezeStart > MaxFreezeDrawMicros)
+		else if ((int) (nNow - m_nFreezeDeadline) >= 0)
 		{
 			CancelFreeze ();	// (never all drawn: redrawn each frame from elsewhere)
 		}
-		else if (bAll)			// the freeze's cells are drawn: out, and held
-		{
-			m_bFreezing = false;
-			StartCopy ();
-			m_bFrozen = true;
-			m_nFreezeEnd = CTimer::GetClockTicks () + m_nFreezeMillis * 1000;
-			MarkAllDirty ();	// (the cells now, drawn behind the hold)
-		}
-	}
+		break;
 
-	unsigned nTime = CTimer::GetClockTicks () - nNow;
-	if (nTime > m_Stats.worst_us)
-	{
-		m_Stats.worst_us = nTime;
+	case FreezeHeld:
+		if ((int) (nNow - m_nFreezeDeadline) >= 0)
+		{
+			m_Freeze = FreezeNone;	// (what changed behind it goes out)
+			StartCopy ();
+		}
+		break;
 	}
 }
 
@@ -1393,8 +1417,8 @@ void CScreenConsole::Update (void)
 // (a panic, the boot's fade, the tests); a freeze not yet held is dropped
 void CScreenConsole::Settle (void)
 {
-	WaitDMA (100000);
-	if (m_bFreezing)
+	WaitDMA ();
+	if (m_Freeze == FreezeDrawing)
 	{
 		CancelFreeze ();
 	}
@@ -1469,11 +1493,7 @@ u32 CScreenConsole::Hash (void) const
 // settled (tests). Draws nothing.
 unsigned CScreenConsole::Verify (bool bScreen)
 {
-	if (!m_bRunning)
-	{
-		return 0;
-	}
-	WaitDMA (100000);
+	WaitDMA ();
 	const u8 *pBase = bScreen ? (const u8 *) (uintptr) m_pFrameBuffer->GetBuffer ()
 				  : (const u8 *) m_pPixels;
 	unsigned nPitch = bScreen ? m_pFrameBuffer->GetPitch () : Width * sizeof (u16);
@@ -1516,10 +1536,6 @@ unsigned CScreenConsole::Verify (bool bScreen)
 // Every cell drawn, then FNV-1a over the off-screen pixels (tests)
 u32 CScreenConsole::PixelHash (void)
 {
-	if (!m_bRunning)
-	{
-		return 0;
-	}
 	Settle ();
 	CleanAndInvalidateDataCacheRange ((uintptr) m_pPixels, Width * Height * sizeof (u16));
 	u32 nHash = 2166136261u;

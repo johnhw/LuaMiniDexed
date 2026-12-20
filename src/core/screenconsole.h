@@ -31,7 +31,8 @@
 // nothing.
 //
 // MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
-// Copyright (C) 2022  The MiniDexed Team
+// Copyright (C) 2026  The MiniDexed Team
+// (written for MiniDexed's Lua version; the font: consolefont.cpp)
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -49,12 +50,12 @@
 #ifndef _screenconsole_h
 #define _screenconsole_h
 
+#include "consolefont.h"
+#include "screeninfo.h"
 #include <circle/device.h>
 #include <circle/logger.h>
 #include <circle/spinlock.h>
 #include <circle/types.h>
-#include "consolefont.h"
-#include "luaapi.h"
 
 class CBcmFrameBuffer;
 class CDMAChannel;
@@ -69,14 +70,17 @@ public:
 	static const unsigned Columns = Width / CellWidth;
 	static const unsigned Rows = Height / CellHeight;
 	static const unsigned MaxPanes = 16;		// pane 1 to 16; 0 is the background
-	// Until Lua lays the screen out and sets the rate (at boot, and after
-	// Reset): one log pane within these margins, in cells (a TV may not
-	// show the picture's edges), at this rate. Lua's own come from the
-	// settings (screen.margin_x, _y, screen.fps, screen.budget_us).
+	// Until Lua lays the screen out (at boot, and after Reset): one log
+	// pane within these margins, in cells (a TV may not show the
+	// picture's edges); and until it sets the rate (at boot; Reset keeps
+	// it), this rate. Lua's own come from the settings (screen.margin_x,
+	// _y, screen.fps, screen.budget_us). SetRate clamps to the limits.
 	static const unsigned DefaultMarginX = 4;
 	static const unsigned DefaultMarginY = 2;
 	static const unsigned DefaultFPS = 30;
 	static const unsigned DefaultBudgetMicros = 4000;
+	static const unsigned MinFPS = 1, MaxFPS = 60;
+	static const unsigned MinBudgetMicros = 200, MaxBudgetMicros = 30000;
 
 	// The palette (256 places: the first 16 the ANSI colours, in their
 	// order, then xterm's) and a cell's attribute: the foreground's place in
@@ -101,10 +105,11 @@ public:
 	void Stop (void);
 	bool IsRunning (void) const	{ return m_bRunning; }
 
-	// fps 1 to 60, the budget 200 us to 30 ms (clamped)
+	// fps MinFPS to MaxFPS, the budget MinBudgetMicros to MaxBudgetMicros
+	// (clamped)
 	void SetRate (unsigned nFPS, unsigned nBudgetMicros);
 
-	// From the main loop on core 0, every pass
+	// From the main loop on core 0, every pass (nothing if not started)
 	void Update (void);
 
 	// In a panic: everything drawn at once and copied by the CPU
@@ -113,12 +118,14 @@ public:
 	// Raw text (stdio): its lines go to the log as notices
 	int Write (const void *pBuffer, size_t nCount) override;
 
-	// Lua (md_screen_*, md_pane_*: luaapi.h), core 0
+	// Lua (md_screen_*, md_pane_*: luaapi.h), core 0; Lua reaches the
+	// console only once it has started (CLuaAPI::SetScreenConsole), and
+	// nothing stops it after
 	int SetLayout (const md_pane_spec *pSpecs, unsigned nCount);
 	void Put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars,
 		  unsigned nLength, const u16 *pAttrs, unsigned nAttr);
-	unsigned Read (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars,
-		       u16 *pAttrs, unsigned nLength) const;
+	unsigned ReadCells (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars,
+			    u16 *pAttrs, unsigned nLength) const;
 	bool Print (unsigned nPane, const char *pText, unsigned nAttr);
 	void ClearPane (unsigned nPane, unsigned nAttr);
 	int ScrollBack (unsigned nPane, int nRows);
@@ -127,11 +134,13 @@ public:
 	// in TLogColour's order; nCount given, the rest kept
 	void SetLogColours (const u16 *pAttrs, unsigned nCount);
 	// The screen as it is now held for nMillis (at most MaxFreezeMillis;
-	// 0: let go now), once the frames have drawn it (within their budget)
-	// and sent it out: the cells, the log and layouts change as ever
-	// behind it, and show when it ends (a splash)
+	// 0: let go now), once the frames have drawn it (within their budget;
+	// not drawn within MaxFreezeDrawMicros: let go) and sent it out: the
+	// cells, the log and layouts change as ever behind it, and show when
+	// it ends (a splash)
 	void Freeze (unsigned nMillis);
-	// At boot only (before the first Update; false if not): the cells
+	// At boot only (until the kernel has run the boot's splash:
+	// SetBooting (false); false if not): the cells
 	// faded in from white over nFadeMillis (each colour white + (it -
 	// white) * t^ease, ease nEaseMilli / 1000, 0.1 to MaxEase), then held
 	// for nHoldMillis; returns when done, before the sound starts. Every
@@ -161,7 +170,9 @@ private:
 	static const unsigned HistoryLines = 256;	// the log panes' scrollback
 	static const unsigned MaxFreezeMillis = 10000;
 	static const unsigned MaxFreezeDrawMicros = 2000000;	// drawn by then, or let go
-	static const unsigned CopyTimeoutMicros = 200000;	// a copy's IRQ lost: cancelled
+	// a copy (or chain) not done this long after it started (it takes a
+	// few ms): its IRQ lost, the channel cancelled
+	static const unsigned CopyTimeoutMicros = 200000;
 	static const unsigned MaxFadeMillis = 10000;
 	static constexpr float MaxEase = 8.0f;
 	// The cells a frame draws at most: the CPU's writes to RAM in a burst
@@ -204,12 +215,13 @@ private:
 		bool Redraw;			// written again from the history
 		unsigned Since;			// the history before this is cleared
 	};
-	struct TJob				// a pixel move
-	{
+	struct TJob				// a 2D pixel copy: nCount blocks of nBytes,
+	{					// each stride skipped after each block
 		void *pTo;
 		const void *pFrom;
-		unsigned nBytes, nCount, nStride;
+		unsigned nBytes, nCount, nToStride, nFromStride;
 	};
+	enum TFreeze { FreezeNone, FreezeDrawing, FreezeHeld };
 
 	static void LineHandler (TLogSeverity Severity, const char *pSource,
 				 const char *pMessage, const char *pTime, void *pParam);
@@ -237,9 +249,13 @@ private:
 	void MarkAllDirty (void);
 	void ChangedPixels (unsigned nY1, unsigned nY2);
 	void CleanChanged (void);
+	bool FrameDue (unsigned nNow);
+	bool StartScrolls (void);
+	void DrawFrame (void);
 	void StartJob (const TJob &rJob);
+	void StartChain (unsigned nJobs);
 	void StartCopy (void);
-	void WaitDMA (unsigned nMaxMicros);
+	void WaitDMA (void);
 	void Settle (void);
 	void CancelFreeze (void);
 	void LostCopy (void);
@@ -248,9 +264,10 @@ private:
 private:
 	// Who touches what: everything is core 0's (the main loop, and the
 	// Lua calls from it), but for the log ring (any core, any level:
-	// m_LogLock) and the DMA's chain (its completion IRQ, on core 0:
-	// the volatile members below, which core 0 leaves alone while
-	// m_bCopyBusy)
+	// m_LogLock), the raw line (Write: newlib's stdio through CConsole,
+	// whichever core prints; no code in src/ does, so core 0 in practice)
+	// and the DMA's chain (its completion IRQ, on core 0: the volatile
+	// members below, which core 0 leaves alone while m_bCopyBusy)
 	CLogger *m_pLogger;
 	CBcmFrameBuffer *m_pFrameBuffer;
 	CDMAChannel *m_pDMA;
@@ -273,13 +290,13 @@ private:
 	char m_RawLine[MaxText];		// Write: the line so far
 	unsigned m_nRawLength;
 
-	// Freeze: m_FreezeCells (the cells then) drawn, while m_bFreezing,
-	// then no copies out until m_nFreezeEnd, while m_bFrozen
-	bool m_bFreezing;
+	// Freeze: m_FreezeCells (the cells then) drawn, while FreezeDrawing
+	// (let go if not done by m_nFreezeDeadline), then sent out and no
+	// copies out for m_nFreezeMillis, while FreezeHeld (until
+	// m_nFreezeDeadline)
+	TFreeze m_Freeze;
 	unsigned m_nFreezeMillis;
-	bool m_bFrozen;
-	unsigned m_nFreezeEnd;
-	unsigned m_nFreezeStart;		// when the freeze's cells began to be drawn
+	unsigned m_nFreezeDeadline;		// clock ticks
 
 	// the recent lines, for redrawing and paging back
 	TLine m_History[HistoryLines];

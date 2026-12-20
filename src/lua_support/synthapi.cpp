@@ -1301,8 +1301,6 @@ int md_usb_started (void)		{ return s_bUSBStarted ? 1 : 0; }
 bool CLuaAPI::USBRequested (void)	{ return s_bUSBRequested; }
 void CLuaAPI::SetUSBStarted (void)	{ s_bUSBStarted = true; }
 
-// The HDMI console (screenconsole.h, notes/hdmi.md)
-
 // The main loop's times (the kernel's)
 
 static md_loop_info *s_pLoopStats = 0;
@@ -1389,7 +1387,7 @@ unsigned md_pane_read (unsigned nPane, unsigned nCol, unsigned nRow, char *pChar
 		       uint16_t *pAttrs, unsigned nLength)
 {
 	return s_pScreenConsole != 0
-	       ? s_pScreenConsole->Read (nPane, nCol, nRow, pChars, pAttrs, nLength) : 0;
+	       ? s_pScreenConsole->ReadCells (nPane, nCol, nRow, pChars, pAttrs, nLength) : 0;
 }
 
 int md_pane_print (unsigned nPane, const char *pText, unsigned nAttr)
@@ -1427,8 +1425,7 @@ void md_test_screen_line (unsigned nSeverity, const char *pTime, const char *pSo
 {
 	if (s_pScreenConsole != 0)
 	{
-		s_pScreenConsole->InjectLine (nSeverity, pTime != 0 ? pTime : "",
-					      pSource != 0 ? pSource : "", pText != 0 ? pText : "");
+		s_pScreenConsole->InjectLine (nSeverity, pTime, pSource, pText);	// (NULL: "")
 	}
 }
 

@@ -22,8 +22,9 @@
 // Each function is listed once, in LUAAPI_FUNCTIONS below. The list declares
 // the C prototypes and builds the table that Lua's "native" module
 // (lua/native.lua) turns into FFI function pointers, so the C and Lua sides
-// cannot disagree. Types shared with Lua are declared with LUAAPI_TYPE, which
-// both defines them for C++ and passes their text to ffi.cdef().
+// cannot disagree. Types shared with Lua are declared in LUAAPI_TYPES (and
+// the HDMI console's in SCREENINFO_TYPES, core/screeninfo.h), which both
+// define them for C++ and pass their text to ffi.cdef().
 //
 // All functions are called on core 0 from the main loop (never from an IRQ),
 // unless their comment says otherwise.
@@ -31,6 +32,7 @@
 #ifndef _luaapi_h
 #define _luaapi_h
 
+#include "screeninfo.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -39,6 +41,7 @@ class CDevice;
 class CMiniDexed;
 class CLuaEngine;
 class CUserInterface;
+class CScreenConsole;
 
 #define LUAAPI_STR_(...)	#__VA_ARGS__
 #define LUAAPI_STR(...)		LUAAPI_STR_(__VA_ARGS__)
@@ -124,31 +127,6 @@ class CUserInterface;
 		float pitch;		/* its own (md_tg_note_pitch), semitones */ \
 	} md_voice;							\
 									\
-	/* The HDMI console (md_screen_stats; notes/hdmi.md): its sizes and */ \
-	/* rate, then its counts since the last reset (from frames on) */ \
-	typedef struct md_screen_info					\
-	{								\
-		uint32_t available;	/* 1: the console runs */	\
-		uint32_t width, height;	/* pixels */			\
-		uint32_t columns, rows;	/* cells */			\
-		uint32_t fps, budget_us; /* screen.fps, screen.budget_us */ \
-		uint32_t frames;	/* frames drawn */		\
-		uint32_t late;		/* frames that came a period late */ \
-		uint32_t skipped;	/* frame times missed */	\
-		uint32_t copy_waits;	/* frames that waited for the last copy */ \
-		uint32_t over_budget;	/* frames that left cells to the next */ \
-		uint32_t worst_us;	/* the longest frame's work (core 0) */ \
-		uint32_t copies;	/* frames sent out (DMA) */	\
-		uint32_t copy_worst_us;	/* the longest copy (the DMA's time) */ \
-		uint32_t cells;		/* cells drawn */		\
-		uint32_t scrolls;	/* pane scrolls (each moving its pixels) */ \
-		uint32_t redraws;	/* log panes written again from the */ \
-					/* history (a layout, paging, a flood) */ \
-		uint32_t lines;		/* lines taken in: the log's and printed */ \
-		uint32_t lines_dropped;	/* log lines lost (more than a frame holds) */ \
-		uint32_t copies_lost;	/* copies whose IRQ never came (cancelled) */ \
-	} md_screen_info;						\
-									\
 	/* The main loop's times (md_loop_stats) since the last reset */ \
 	typedef struct md_loop_info					\
 	{								\
@@ -156,9 +134,6 @@ class CUserInterface;
 		uint32_t pass_worst;	/* us, the longest pass */	\
 		uint32_t synth_worst;	/* us: CMiniDexed::Process */	\
 		uint32_t lua_worst;	/* us: the Lua tick */		\
-		uint32_t screen_worst;	/* us: the console's Update */	\
-		uint32_t screen_total;	/* us, all of the console's Updates */ \
-		uint32_t screen_busy;	/* Updates that took 5 us or more */ \
 	} md_loop_info;							\
 									\
 	/* The second sound output, HDMI (md_audio_hdmi; */		\
@@ -172,22 +147,7 @@ class CUserInterface;
 		int32_t ppm;		/* the rate's correction */	\
 		uint32_t dry;		/* times it ran dry (filled with silence) */ \
 		uint32_t refused;	/* writes it had no room for */	\
-	} md_hdmi_info;							\
-									\
-	/* A pane of the HDMI console's layout (md_screen_layout): its */ \
-	/* cells, which no other pane's may overlap */			\
-	typedef struct md_pane_spec					\
-	{								\
-		uint16_t x, y, w, h;	/* cells, from 0 */		\
-		uint16_t attr;		/* its colours: fg | bg << 8 */	\
-		uint8_t kind;		/* 1 text, 2 log */		\
-		uint8_t level;		/* log: the log's lines up to this */ \
-					/* severity (0 none, 1 errors .. */ \
-					/* 4 debug); printed lines always */ \
-		uint8_t wrap;		/* log: 1 long lines wrap, 0 cut */ \
-		char source[24];	/* log: the sources taken, "a,b" */ \
-					/* ("": every one) */		\
-	} md_pane_spec;
+	} md_hdmi_info;
 
 extern "C"
 {
@@ -382,6 +342,9 @@ extern "C"
 	X (unsigned, md_audio_underruns, (void)) \
 	/* The second output, HDMI (sound.also_hdmi; core/driftresampler.h) */ \
 	X (void, md_audio_hdmi, (md_hdmi_info *pInfo)) \
+	/* The main loop's times since the last reset (bReset: then start */ \
+	/* again) */ \
+	X (void, md_loop_stats, (md_loop_info *pStats, int bReset)) \
 	/* The SoC's temperature (degrees C) and the CPU clock as measured, */ \
 	/* or (bMax) the most each can be: socmaxtemp (cmdline.txt), above */ \
 	/* which Circle drops the clock to its least, and MHz. 0 if unknown */ \
@@ -525,9 +488,6 @@ extern "C"
 	X (int, md_udp_send, (int nHandle, uint32_t nIP, unsigned nPort, \
 			      const uint8_t *pData, unsigned nLength)) \
 	X (void, md_udp_close, (int nHandle)) \
-	/* The main loop's times since the last reset (bReset: then start */ \
-	/* again) */ \
-	X (void, md_loop_stats, (md_loop_info *pStats, int bReset)) \
 	/* The HDMI console's counts since the last reset (bReset: then */ \
 	/* start again); all 0 if the console does not run (screen.enabled */ \
 	/* false, or no screen) */ \
@@ -535,13 +495,15 @@ extern "C"
 	/* Its frame rate (1-60 a second) and budget (200-30000 us a frame), */ \
 	/* clamped (screen.fps, screen.budget_us) */ \
 	X (void, md_screen_rate, (unsigned nFPS, unsigned nBudgetMicros)) \
-	/* The panes (nCount of them, at most 16; 0: none, the background */ \
-	/* only). Every cell is cleared; log panes show the lines they take */ \
+	/* The panes (nCount of them, at most MaxPanes, config.lua's */ \
+	/* platform limit; 0: none, the background only, pSpecs may be */ \
+	/* NULL). Every cell is cleared; log panes show the lines they take */ \
 	/* from the recent log, and those printed to the pane in their */ \
 	/* place (the same rectangle and kind) before. Returns 0, or why */ \
 	/* the layout was refused (the old one stays): reason << 8 | the pane */ \
-	/* (from 1); reasons 1 too many, 2 not a kind (or pSpecs NULL), 3 */ \
-	/* empty or off the screen, 4 overlaps a pane before it */ \
+	/* (from 1); reasons 1 too many, 2 not a kind (pane 1: pSpecs NULL */ \
+	/* with nCount > 0), 3 empty or off the screen, 4 overlaps a pane */ \
+	/* before it */ \
 	X (int, md_screen_layout, (const md_pane_spec *pSpecs, unsigned nCount)) \
 	/* Palette place nIndex (0-255) as 0xRRGGBB (every cell drawn again) */ \
 	X (void, md_screen_palette, (unsigned nIndex, uint32_t nRGB)) \
@@ -555,10 +517,11 @@ extern "C"
 	/* before Lua starts) */ \
 	X (void, md_screen_reset, (void)) \
 	/* The screen held for nMillis (at most 10000; 0: let go now) once */ \
-	/* all of it is drawn, as the frames draw it (within their budget): */ \
-	/* what changes behind it shows when it ends (screen.splash) */ \
+	/* all of it is drawn, as the frames draw it (within their budget; */ \
+	/* not drawn within 2 s: let go): what changes behind it shows when */ \
+	/* it ends (screen.splash) */ \
 	X (void, md_screen_freeze, (unsigned nMillis)) \
-	/* At boot only, before the console's first frame (1 if it ran, 0 */ \
+	/* At boot only, until the boot's splash has run (1 if it ran, 0 */ \
 	/* if not): the cells faded in from white over nFadeMillis (eased: */ \
 	/* t to the power nEaseMilli / 1000, at most 8), then held */ \
 	/* nHoldMillis (each at most 10000); returns when done. For the */ \
@@ -619,14 +582,14 @@ extern "C"
 	/* panes (only md_test_screen_line's reach them), 0 lets them in */ \
 	/* again; md_test_screen_line: a log line (nSeverity 0 panic .. 4 */ \
 	/* debug); md_test_screen_clear: every pane, the background and the */ \
-	/* recent log emptied; md_test_screen_run: the */ \
-	/* main loop's Update called for nMillis (and the stall before it: */ \
-	/* none), returns the frames drawn; md_test_screen_pixels: every cell */ \
-	/* drawn, then a hash of the off-screen pixels; */ \
+	/* recent log emptied; md_test_screen_run: after nStallMillis with */ \
+	/* no Update (a stalled main loop), the main loop's Update called */ \
+	/* for nMillis, returns the frames drawn; md_test_screen_pixels: */ \
+	/* every cell drawn, then a hash of the off-screen pixels; */ \
 	/* md_test_screen_verify: the cells whose pixels are not their */ \
 	/* glyph, off-screen or (bScreen) in the framebuffer (draws nothing); */ \
 	/* md_test_screen_panic: what a panic draws (everything waiting, */ \
-	/* copied by the CPU), without the halt */ \
+	/* copied by the CPU), without the halt; */ \
 	/* md_screen_hash: a hash of the cells (characters and attributes); */ \
 	/* md_test_screen_boot: bOn 1 lets md_screen_fade run again, as at */ \
 	/* boot (0: not) */ \
@@ -680,7 +643,7 @@ public:
 	// md_loop_stats: the main loop's times, which the kernel updates each
 	// pass (cleared by md_loop_stats (p, 1)); md_screen_*: the HDMI console
 	static void SetLoopStats (md_loop_info *pStats);
-	static void SetScreenConsole (class CScreenConsole *pConsole);
+	static void SetScreenConsole (CScreenConsole *pConsole);
 
 	// md_usb_start: asked for (the kernel's main loop); the kernel says
 	// when it has started

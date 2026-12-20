@@ -1,5 +1,5 @@
 diff --git a/include/circle/logger.h b/include/circle/logger.h
-index c62fae99..bc8fcfb0 100644
+index c62fae9..bc8fcfb 100644
 --- a/include/circle/logger.h
 +++ b/include/circle/logger.h
 @@ -46,6 +46,10 @@ struct TLogEvent;
@@ -34,7 +34,7 @@ index c62fae99..bc8fcfb0 100644
  };
  
 diff --git a/lib/logger.cpp b/lib/logger.cpp
-index 8a2c62d0..f4740f15 100644
+index 8a2c62d..56bc9d8 100644
 --- a/lib/logger.cpp
 +++ b/lib/logger.cpp
 @@ -51,7 +51,9 @@ CLogger::CLogger (unsigned nLogLevel, CTimer *pTimer, boolean bOverwriteOldest)
@@ -87,13 +87,16 @@ index 8a2c62d0..f4740f15 100644
  	Write (Buffer);
  
  	if (Severity == LogPanic)
-@@ -458,3 +472,9 @@ void CLogger::RegisterPanicHandler (TLogPanicHandler *pHandler)
+@@ -458,3 +472,12 @@ void CLogger::RegisterPanicHandler (TLogPanicHandler *pHandler)
  {
  	m_pPanicHandler = pHandler;
  }
 +
 +void CLogger::RegisterLineHandler (TLogLineHandler *pHandler, void *pParam)
 +{
++	// the handler off while the parameter changes, so that it is set
++	// before the handler, and cleared after it
++	m_pLineHandler = 0;
 +	m_pLineParam = pParam;
 +	m_pLineHandler = pHandler;
 +}

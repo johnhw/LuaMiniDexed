@@ -51,9 +51,9 @@ function M.run(seconds, lines)
     print(("screenbench: %.1f s, %d lines; passes %d (%.0f/s), worst pass %d us"):format(
       elapsed, n, l.passes, l.passes / elapsed, l.pass_worst))
     print(("screenbench: worst: synth %d us, lua %d us, screen %d us"):format(
-      l.synth_worst, l.lua_worst, l.screen_worst))
-    print(("screenbench: screen total %d us (%.1f%% of core 0), %d busy updates"):format(
-      l.screen_total, l.screen_total / (elapsed * 1e4), l.screen_busy))
+      l.synth_worst, l.lua_worst, s.worst_us))
+    print(("screenbench: screen total %d us (%.1f%% of core 0)"):format(
+      s.total_us, s.total_us / (elapsed * 1e4)))
     print(("screenbench: %d frames, %d late, %d skipped, %d waited for a copy, %d over budget, worst %d us"):format(
       s.frames, s.late, s.skipped, s.copy_waits, s.over_budget, s.worst_us))
     print(("screenbench: %d copies (worst %d us), %d cells, %d scrolls, %d redraws, %d lines, %d dropped"):format(

@@ -264,15 +264,22 @@ commands.stats = { function()
   log("voices sounding/down by TG: %s", #tgs > 0 and table.concat(tgs, " ") or "none")
   local l = ffi.new("md_loop_info")
   native.md_loop_stats(l, 0)
-  log("main loop: %d passes, the longest %d us (synth %d, Lua %d, screen %d us); screen %d us in all, %d busy updates",
-      l.passes, l.pass_worst, l.synth_worst, l.lua_worst, l.screen_worst, l.screen_total, l.screen_busy)
+  log("main loop: %d passes, the longest %d us (synth %d, Lua %d)",
+      l.passes, l.pass_worst, l.synth_worst, l.lua_worst)
+  local s = ffi.new("md_screen_info")
+  native.md_screen_stats(s, 0)
+  if s.available ~= 0 then
+    log("screen: %d frames (%d late, %d over budget), %d copies (%d lost), %d lines (%d dropped), "
+        .. "worst %d us, %d us in all", s.frames, s.late, s.over_budget, s.copies, s.copies_lost,
+        s.lines, s.lines_dropped, s.worst_us, s.total_us)
+  end
   local h = ffi.new("md_hdmi_info")
   native.md_audio_hdmi(h)
   if h.running ~= 0 then
     log("hdmi sound: queue %d, fill %d (average %d), %+d ppm, ran dry %d, refused %d",
         h.queue, h.fill, h.fill_avg, h.ppm, h.dry, h.refused)
   end
-end, "", "event counts, memory use, the CPU, the voices, the main loop's times and HDMI sound" }
+end, "", "event counts, memory use, the CPU, the voices, the main loop's and the screen's times, HDMI sound" }
 
 commands.boot = { function()
   local buf = ffi.new("char[?]", 4096)

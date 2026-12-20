@@ -127,7 +127,7 @@ public:
                         mDeviceNameService.GetDevice (mOptions.GetLogDevice (), false);
                 if (pTarget == 0)
                 {
-                        pTarget = &mNullDevice;		// (the screen takes the lines below)
+                        pTarget = &mNullDevice;      // (the screen takes the lines below)
                 }
 
                 if (!mLogger.Initialize (pTarget))

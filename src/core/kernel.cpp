@@ -252,10 +252,7 @@ void CKernel::Reset (bool bSafe)
 	CLuaAPI::ClearQueue ();
 	CLuaAPI::CallHook ("console", "before_reset");	// also if the tick failed
 	m_pDexed->GetEngine ()->Silence ();
-	if (mScreen.IsRunning ())
-	{
-		mScreen.Reset ();		// the old state's panes and colours go
-	}
+	mScreen.Reset ();			// the old state's panes and colours go
 
 	if (   !m_Lua.Restart (bSafe)
 	    || (m_Config.Reload (&m_Lua), !m_Lua.Start ()))
@@ -397,15 +394,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 			Reset (nReset == 2);
 		}
 
-		if (mScreen.IsRunning ())
-		{
-			nStart = CTimer::GetClockTicks ();
-			mScreen.Update ();
-			nTime = CTimer::GetClockTicks () - nStart;
-			m_LoopStats.screen_total += nTime;
-			if (nTime >= BusyMicros) m_LoopStats.screen_busy++;
-			if (nTime > m_LoopStats.screen_worst) m_LoopStats.screen_worst = nTime;
-		}
+		mScreen.Update ();		// (its own times: md_screen_stats)
 
 		m_CPUThrottle.Update ();
 	}
