@@ -100,6 +100,10 @@ public:
 			m_nRefills++;
 		}
 		m_bPrimed = true;
+		// the silence reads as too full: the average starts again, and the
+		// integral takes the correction now (as it was, not wound further
+		// the wrong way at each dry spell)
+		m_fIntegral = m_fAdjust;
 		m_fFillAvg = m_nTarget;
 		return m_nTarget;
 	}
@@ -163,6 +167,10 @@ public:
 			m_History[i] = Kept[i];
 		}
 		m_fPos -= nIn;
+		if (m_fPos < 1.0)		// (nMaxOut below MaxOut (nIn): the rest dropped)
+		{
+			m_fPos = 1.0;
+		}
 
 		return nOut;
 	}

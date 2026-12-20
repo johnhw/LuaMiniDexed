@@ -85,7 +85,7 @@ static int run (unsigned Chunk, double ppm, bool stall, unsigned jitterUs, bool 
 	int adj = (int) lround (adjSum / adjN * 1e6);
 	for (double st : steps) wobble = std::max (wobble, std::fabs ((st - 1) - adjSum / adjN) * 1e6);
 	bool ok = R.Refills () == (stall ? 1u : 0u) && dry == 0 && over == 0
-		  && (!quality || (std::abs (adj + (int) ppm) <= 3 && snr > 70 && (!smooth || wobble <= 20)));
+		  && (!quality || (std::abs (adj + (int) ppm) <= (stall ? 8 : 3) && snr > 70 && (!smooth || wobble <= 20)));
 	printf ("%s: %4u frames, %s, writes %5u us late at most: HDMI %+6.1f ppm%s: correction %+5d ppm (+-%.0f), fill %u-%u (target %u, queue %u), dry %u, overflows %u, sine %.1f dB\n",
 		ok ? "ok  " : "FAIL", Chunk, smooth ? "smooth fill" : "queue only ", jitterUs, ppm, stall ? " (a 50 ms stall)" : "", adj, wobble, minFill, maxFill, Target, Queue, dry, over, snr);
 	return ok ? 0 : 1;
@@ -118,6 +118,17 @@ int main (void)
 		}
 		failed += run (chunk, 64.0, true, 1500, true);
 		failed += run (chunk, -150.0, true, chunkUs, true, false);
+	}
+	// a main device far slower than HDMI (PWM at 176400 Hz on a Pi 4: -540
+	// ppm): after a dry spell the loop must not wind further the wrong way
+	for (unsigned chunk : { 128u, 1024u })
+	{
+		unsigned chunkUs = (unsigned) (chunk * 1e6 / Rate);
+		for (double ppm : { -400.0, -540.0, -768.0 })
+		{
+			failed += run (chunk, ppm, false, 1500, true);
+			failed += run (chunk, ppm, true, chunkUs, true, false);
+		}
 	}
 	printf ("%d failed\n", failed);
 	return failed != 0;

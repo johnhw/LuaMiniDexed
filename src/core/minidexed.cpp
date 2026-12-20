@@ -262,8 +262,10 @@ bool CMiniDexed::Initialize (void)
 		// its own queue, sized for the chunks written (ProcessSound's);
 		// the first write primes it (CDriftResampler::Refill)
 		unsigned nWriteFrames = m_nQueueSizeFrames / 2;
+		unsigned nQueueFrames = CDriftResampler::QueueFrames (nWriteFrames);
 		m_HDMIDrift.Reset (CDriftResampler::TargetFrames (nWriteFrames));
-		if (   !m_pHDMISound->AllocateQueueFrames (CDriftResampler::QueueFrames (nWriteFrames))
+		if (   nQueueFrames > m_pConfig->GetSampleRate ()	// (Circle asserts it: a second at most)
+		    || !m_pHDMISound->AllocateQueueFrames (nQueueFrames)
 		    || !m_pHDMISound->Start ())
 		{
 			LOGWARN ("HDMI sound did not start: the device's alone");
@@ -685,7 +687,7 @@ void CMiniDexed::GetHDMIInfo (md_hdmi_info *pInfo)
 	{
 		return;
 	}
-	pInfo->running = 1;
+	pInfo->running = m_pHDMISound->IsActive () ? 1 : 0;	// (a DMA error stops it)
 	pInfo->queue = m_pHDMISound->GetQueueSizeFrames ();
 	pInfo->fill = m_nHDMIFill;
 	pInfo->fill_avg = m_nHDMIFillAvg;
