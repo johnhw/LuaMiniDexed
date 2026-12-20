@@ -24,18 +24,22 @@ menu with state of its own.
   on that hook. So whatever changes the LCD (an encoder, a MIDI CC moving the
   value shown, a performance load, a script's `menu.go`) redraws the HDMI menu in the
   same main-loop pass, and the HDMI keys redraw the LCD the same way.
-- **Same structure:** the HDMI view shows the path from Home (`menu.path()`: the
-  breadcrumb), the current list with its highlight (`menu.current()`), and, on the
-  big screen, each item's current value beside its name. Where the LCD shows one item,
+- **Same structure:** the HDMI view shows the path from Home, the current list with
+  its highlight (both `menu.list()`), and, on the big screen, each item's current
+  value beside its name (`menu.value_at(i)`). Where the LCD shows one item,
   the HDMI shows the whole list around it; the order, names, items passed over
   (unused TGs) and wrapping are the engine's.
 
 **Values in lists.** The LCD only knows an item's value while it is open. For the
-HDMI list, each item that edits a value gets a `value()` reader, built in `build()`
-for the kinds that have a parameter table (TG, voice, operator, setting and effect
-items: most of them). Script items made with `menu.value_item` get one too.
-Custom handlers without one (the performance browser, delete, store, text entry)
-show their name and a `►` if they open something.
+HDMI list, each item that edits a value has a *source* (`menu.lua`: `Values[handler]`,
+or the item's own `it.source`): `get` fills a record (the number, its range `p`, its
+text), `set` makes its setter, and `choices`, where the values are not the steps'
+names (a voice of the bank, a performance), gives the names to choose from. The
+handler and the view read the same source, so they cannot differ. TG, voice,
+operator, setting, effect, note, unison, device, response and delay items have
+one; script items made with `menu.value_item` get one too, and text entry shows
+the name being typed. Items without one (store, delete, the performance browser,
+which has only `choices`) show their name and a `►` if they open something.
 
 ## 2. The widget: one for every value
 
@@ -52,7 +56,7 @@ voices.lua's field ranges, the effects' tables).
 | Signed range | the bar grows from the 0 mark: `Detune  ░░░░░┃██░░░  +2` | min < 0 < max |
 | Choice, fits | the names in a row, the chosen one reversed: `Mode  Poly [Mono]` | ≤ 8 choices, ≤ 24 letters |
 | Choice, long | the name, opened as a list (Enter) | otherwise |
-| Switch | `[■ On ]` / `[  Off]`, filled when on | 2 choices, or a bool |
+| Switch | `■ On` / `■ Off`, the square lit when on | 2 choices named as `menu.SwitchNames` (Off, On), or `p.kind` |
 | Text | the name with a cursor, `Name  BRASS 1   _` | the text entry (menu/text.lua) |
 
 Shared marks:
@@ -83,6 +87,7 @@ In a **list** (the LCD's menu screens):
 | ← or Esc | back | `back` |
 | Home | Home menu | `home` |
 | Page Up / Down, Tab | program, TG, as now | as now |
+| Alt (or Shift) + ↑ ↓ | as turned with the switch held | `press_down` / `press_up` |
 
 While a **value** is being edited (the LCD's parameter screen):
 
@@ -96,21 +101,33 @@ While a **value** is being edited (the LCD's parameter screen):
 | Backspace / Delete | the default | `set_value` |
 | Enter | a range: type a number; a long choice: open its list; a switch: flip it | |
 | Esc | back to the list | `back` |
+| Alt + ↑ ↓ | as turned with the switch held | `press_up` / `press_down` |
+
+The keys are tables a script or the `modules` setting can change (`menukeys.ListKeys`,
+`ListShortcuts`, `ValueKeys`, `PickerSteps`, `SearchKey`). A key that does nothing
+where it is pressed (no default, nothing to choose from) says why in a short message.
+Without a menu view the keys are `pckeyboard.lua`'s (`pckeyboard.Actions`): the same
+arrows, Enter (the keypad's too), Esc and Backspace, and the shortcuts on Alt + ↑ ↓
+(`AltActions`) or Shift + ↑ ↓ (`ShiftActions`), so they mean the same with or without
+a screen.
 
 Choices step through their names with the arrows, as the encoder does. An open
 choice list takes ↑ ↓ to move, Enter to choose, Esc to close (and a letter to jump,
 only while it is open).
 
 **Typing a value** (Enter on a range): a small text field opens on the widget. While it
-is open, every key types, so the note keys are not played. Enter takes it, Esc
-leaves it as it was. Accepted: a number (`-5` is the number -5, as a signed value
+is open, every key types, so the note keys are not played; it is edited as the Lua
+console's line is (`lineedit.lua`: ← → Home End, Delete, Ctrl+U W ...), at most
+`menukeys.TypedMax` characters. Enter takes it, Esc leaves it as it was. Accepted: a number (`-5` is the number -5, as a signed value
 needs, not a change), a change of the value shown (`+5`, `*2`, `/2`), arithmetic
 (`64-12`), as the editor's `expr.js` takes them, with units where the format has them (`2.5k`, `300ms`). Anything else,
 or out of range, is refused with the field marked red and left open.
 
 **Text** (a performance name, a voice name: today the encoder steps letters): with the
-keyboard the field takes typed characters, ← → move the cursor, Backspace deletes,
-Enter saves, Esc cancels. The encoder still works as now inside it.
+keyboard the field takes typed characters over the one at the cursor, ← → Home End
+move the cursor, Backspace and Delete delete, Enter is Select (a performance's name:
+save), Esc goes back. A voice name is written as each character changes, so Esc keeps
+what was typed: Ctrl+Z undoes it (one step). The encoder still works as now inside it.
 
 **Search** (new): in a long list (voices in a bank, performances, all banks),
 Ctrl+F opens a search field over the list; each key narrows it to the names that
@@ -122,6 +139,21 @@ would), Esc closes. Ctrl+F is free today and plays no note.
 - **What is recorded:** each change made through the menu's setters (`edit()`'s
   `set`, `set_value`, text entry), whichever control made it (keys or encoder): the
   item's path (`menu.path()`), the value before and after, and the setter.
+- **Whole states:** a change of more than one value is a step that keeps the state it
+  replaced, and an undo keeps the state it replaces in turn (for the redo):
+  - a program or bank change, Randomize, a voice or bank of All TGs: each TG's voice
+    (its bank and program, the voice's bytes with any edits, its operators'
+    extension and mask), put back as the menus set them;
+  - a value of All TGs: each TG's value;
+  - a performance loaded (Load, a bank, the program buttons with a performance
+    select channel): a checkpoint (`checkpoint.lua`). Its settings, master volume and
+    tunings are taken with the key; its performance by the load job, before it
+    applies (the `performance.load` hook): a whole performance's capture takes tens of
+    ms with many TGs (28 ms, 45 ms at worst, with 32 TGs on the Pi 4), too long for a
+    key's event. Undoing it loads the checkpoint as a performance, in steps.
+  So an undo puts back only what its own step changed: a CC moved since on another
+  TG stays. A performance's undo is the exception: it puts the whole performance
+  back, CCs, OSC and script changes made since included.
 - **Runs:** as in the editor, steps on one item with no more than 0.7 s between them
   are one undo step, so a sweep of the encoder undoes at once.
 - **Ctrl+Z** sets the value back, **Ctrl+Y** (and Ctrl+Shift+Z) sets it again, and both
@@ -131,7 +163,8 @@ would), Esc closes. Ctrl+F is free today and plays no note.
   Ctrl+Z plays C3. With Ctrl held, a letter key does no note: it is a command
   (Ctrl+Z, Ctrl+Y, Ctrl+F), so Ctrl never plays.
 - **Bounds:** 200 steps, in Lua memory only (not saved).
-- **What clears it, or is one step:** see Q4.
+- **What clears it, or is one step:** see §5.4. Undo and redo wait while a
+  performance the menus asked for loads ("a performance is loading").
 
 ## 5. Decisions (the user, 2026-12-19)
 

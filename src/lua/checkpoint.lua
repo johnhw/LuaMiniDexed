@@ -16,7 +16,12 @@
 --                               sets those and puts the others back as the
 --                               settings file has them
 --
---   checkpoint.take()            the configuration now
+--   checkpoint.take([o])         the configuration now. o.performance =
+--                                false: all but its performance (the slow
+--                                part, tens of ms with many TGs: a caller
+--                                adds performance.capture() as
+--                                cp.performance later, as the menus' undo
+--                                does from the load job)
 --   checkpoint.restore(cp)       applies one: the performance over the next
 --                                main-loop passes (as loading a file, with
 --                                its fade), the rest at once
@@ -49,9 +54,9 @@ M.Dir = "SD:/checkpoints"
 
 local slots = {}                -- [slot] = a checkpoint, as kept
 
-function M.take()
+function M.take(o)
   local cp = {
-    performance = performance.capture(),
+    performance = not (o and o.performance == false) and performance.capture() or nil,
     master_volume = synth.master_volume(),
     tune_offset = tuning.offset(),
     settings = config.changes(),

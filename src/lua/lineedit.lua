@@ -2,8 +2,10 @@
 -- keyboard sends them), with history: the screen's Lua console uses it
 -- (notes/hdmi-menu.md §12.1). It draws nothing: view() gives what to show.
 --
---   local ed = lineedit.new({ history = n })   n lines kept (default
---                        lineedit.History)
+--   local ed = lineedit.new({ history = n, max = m })   n lines kept
+--                        (default lineedit.History, read when one is
+--                        kept); m: the most characters the line holds
+--                        (default: no limit)
 --   ed:key(code, mods)   "enter" (ed.text is the line; ed:submit() keeps it
 --           in the history and clears it), "esc", true (used) or false
 --   ed:submit()          the line, kept in the history (not a blank one,
@@ -34,7 +36,7 @@ Editor.__index = Editor
 
 function M.new(o)
   o = o or {}
-  return setmetatable({ text = "", pos = 0, scroll = 0, history = {}, keep = o.history or M.History },
+  return setmetatable({ text = "", pos = 0, scroll = 0, history = {}, keep = o.history, max = o.max },
                       Editor)
 end
 
@@ -47,7 +49,7 @@ function Editor:submit()
   local t = self.text
   if t:match("%S") and self.history[#self.history] ~= t then
     self.history[#self.history + 1] = t
-    if #self.history > self.keep then table.remove(self.history, 1) end
+    if #self.history > (self.keep or M.History) then table.remove(self.history, 1) end
   end
   self:set("")
   self.scroll = 0
@@ -111,6 +113,7 @@ function Editor:key(code, mods)
   else
     local ch = keycodes.char(code, mods)          -- (nil with Alt held)
     if not ch then return false end
+    if self.max and #t >= self.max then return true end   -- (full: the key used, nothing typed)
     self.text, self.pos = t:sub(1, p) .. ch .. t:sub(p + 1), p + 1
   end
   return true

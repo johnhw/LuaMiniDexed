@@ -4,8 +4,7 @@
 --   kbd(report, n)        -- report: modifiers, then 6 key codes
 --
 -- Each key press is a note on (velocity M.Velocity) and each release a note
--- off on channel 1, as CPCKeyboard gives them. The
--- keys are two piano rows of a QWERTY keyboard: Z S X D C V ... is C3 to
+-- off, on channel M.Channel. The keys are two piano rows of a QWERTY keyboard: Z S X D C V ... is C3 to
 -- C4, Q 2 W 3 E ... is C2 to B3 (the C++ note names). Change M.Keys to
 -- remap them: [USB HID key code] = note.
 --
@@ -13,11 +12,14 @@
 -- device)), and uses it up by returning true; M.Enabled = false turns
 -- this module off.
 --
--- Other keys work the menus (M.Actions, M.ShiftActions: [code] = action,
--- keycodes.lua's codes): the arrows turn (up, down), select (right) and go
--- back (left); Enter, Esc, Backspace, Home, Page Up/Down (program), Tab
--- (TG) and keypad +/- (volume) do what they say; F12 runs "console" (the
--- screen's Lua console registers it while one is shown). While the menus
+-- Other keys work the menus (M.Actions; M.AltActions with Alt held, else
+-- M.ShiftActions with Shift: [code] = action, keycodes.lua's codes): the
+-- arrows turn (up, down), select (right) and go back (left); Enter (and
+-- the keypad's), Esc, Backspace, Home, Page Up/Down (program), Tab (TG)
+-- and keypad +/- (volume) do what they say; Alt+↑ ↓ (or Shift+↑ ↓) are
+-- as turned with the switch held, as with the menus on the screen; F12
+-- runs "console" (the screen's Lua console registers it while one is
+-- shown). While the menus
 -- are on the HDMI screen (panels.menu), menukeys.lua (M.menus: it puts
 -- itself there; this module needs nothing of the screen's) has each key first:
 -- the arrows move as the screen shows the menus, and a value can be typed.
@@ -43,15 +45,17 @@ local fault = require "fault"
 
 local M = {}
 
+local K = keycodes
+
 -- false: the keyboard does nothing here (a script's "keys" hook, hooks.lua,
 -- may still use the reports)
 M.Enabled = true
 M.Velocity = 100
 M.Channel = 1                   -- 1-16, as every other channel
 
-local letter, digit = keycodes.letter, keycodes.digit
+local letter, digit = K.letter, K.digit
 M.Keys = {
-  [keycodes.Comma] = 72,
+  [K.Comma] = 72,
   [letter "M"] = 71, [letter "J"] = 70, [letter "N"] = 69,
   [letter "H"] = 68, [letter "B"] = 67, [letter "G"] = 66,
   [letter "V"] = 65, [letter "C"] = 64, [letter "D"] = 63,
@@ -64,18 +68,19 @@ M.Keys = {
 
 -- Keys that run actions (actions.lua) instead of playing: the menus from
 -- the keyboard, for a Pi without buttons or an encoder. [code] = action
-local K = keycodes
 M.Actions = {
   [K.Up] = "up", [K.Down] = "down",             -- turn
-  [K.Right] = "select", [K.Enter] = "select",
+  [K.Right] = "select", [K.Enter] = "select", [K.KeypadEnter] = "select",
   [K.Left] = "back", [K.Escape] = "back", [K.Backspace] = "back",
   [K.Home] = "home",
   [K.PageUp] = "program_up", [K.PageDown] = "program_down",
   [K.Tab] = "tg_up",
-  [keycodes.KeypadPlus] = "volume_up", [keycodes.KeypadMinus] = "volume_down",
+  [K.KeypadPlus] = "volume_up", [K.KeypadMinus] = "volume_down",
   [K.F12] = "console",
 }
--- With Shift, up and down are as turned with the switch held (shortcuts)
+-- With Alt (or Shift), up and down are as turned with the switch held
+-- (shortcuts: Alt is the menus' on the screen too, menukeys.lua)
+M.AltActions = { [K.Up] = "press_up", [K.Down] = "press_down" }
 M.ShiftActions = { [K.Up] = "press_up", [K.Down] = "press_down", [K.Tab] = "tg_down" }
 M.CtrlActions = { [letter "Z"] = "undo", [letter "Y"] = "redo" }
 M.CtrlShiftActions = { [letter "Z"] = "redo" }
@@ -94,11 +99,13 @@ local band = bit.band
 -- menus' keys do what the menus do; a key held makes the tasks that
 -- repeat it).
 function M.new(emit)
-  local last, keys = { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }
+  local Slots = K.Slots
+  local last, keys = {}, {}
+  for i = 1, Slots do last[i], keys[i] = 0, 0 end
   local msg = ffi.new("uint8_t[3]")
 
   local function find(list, code)
-    for i = 1, 6 do
+    for i = 1, Slots do
       if list[i] == code then return true end
     end
     return false
@@ -134,17 +141,19 @@ function M.new(emit)
       task = nil
     end
   end
-  local function again()
-    if held == 0 or (sched.now() - held_since) / 1000 > M.RepeatMax
-       or not (held_by.repeats(held) and held_by.key(held, held_mods)) then
-      stop()
-      return false
+  -- The key held, once again: true to go on repeating; else it stops
+  -- (and the task repeating it is cancelled)
+  local function repeat_once()
+    if held ~= 0 and (sched.now() - held_since) / 1000 <= M.RepeatMax
+       and held_by.repeats(held) and held_by.key(held, held_mods) then
+      return true
     end
+    stop()
+    return false
   end
-  local function start()          -- (M.RepeatDelay after the press)
-    sched.cancel(task)
+  local function start()          -- (M.RepeatDelay after the press: task is this one)
     task = nil
-    if again() ~= false then task = sched.every(M.RepeatEvery, again) end
+    if repeat_once() then task = sched.every(M.RepeatEvery, repeat_once) end
   end
   -- The key goes to handler h (menukeys, or the focus); true if used
   local function use(h, code, mods)
@@ -168,7 +177,8 @@ function M.new(emit)
     if band(mods, K.Ctrl) ~= 0 then
       action = band(mods, K.Shift) ~= 0 and M.CtrlShiftActions[code] or M.CtrlActions[code]
     else
-      action = band(mods, K.Shift) ~= 0 and M.ShiftActions[code] or M.Actions[code]
+      action = band(mods, K.Alt) ~= 0 and M.AltActions[code]
+        or band(mods, K.Shift) ~= 0 and M.ShiftActions[code] or M.Actions[code]
       if not action then note_on(code) end
     end
     if action then actions.run(action) end
@@ -183,16 +193,18 @@ function M.new(emit)
   end
 
   return function(report, n)
-    if n < 7 then return end
-    for i = 1, 6 do
+    if n < Slots + 1 then return end
+    for i = 1, Slots do
       local code = report[i]
-      if code >= 1 and code <= 3 then return end    -- (rollover, an error: as the last report)
+      if code >= K.ErrorRollOver and code <= K.ErrorUndefined then
+        return                  -- (rollover, an error: as the last report)
+      end
       keys[i] = code
     end
-    for i = 2, 6 do
+    for i = 2, Slots do
       if keys[i] ~= 0 and seen_before(keys, i) then keys[i] = 0 end
     end
-    for i = 1, 6 do             -- released keys
+    for i = 1, Slots do         -- released keys
       local code = last[i]
       if code ~= 0 and not find(keys, code) then
         if held == code then stop() end
@@ -203,12 +215,9 @@ function M.new(emit)
     -- is not run again by the next report, and the others still run
     last, keys = keys, last
     local mods = report[0]
-    for i = 1, 6 do             -- pressed keys
+    for i = 1, Slots do         -- pressed keys
       local code = last[i]
-      if code ~= 0 and not find(keys, code) then
-        local ok, err = pcall(press, code, mods)
-        if not ok then fault.report("pckeyboard", err) end
-      end
+      if code ~= 0 and not find(keys, code) then fault.call("pckeyboard", press, code, mods) end
     end
   end
 end
