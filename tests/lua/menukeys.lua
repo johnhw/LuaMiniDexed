@@ -9,6 +9,8 @@
 --   4. The number field: typed and drawn, set by Enter, refused in red,
 --      left by Esc; it takes every key, so no note plays.
 --   5. Ctrl with a letter plays nothing; the parser (menukeys.parse).
+-- Also: without a view the keypad's Enter selects; the field is edited at
+-- its cursor (lineedit.lua) and held to menukeys.TypedMax.
 -- The hash covers each check's name and result.
 
 local N = require "native"
@@ -64,6 +66,16 @@ function M.run(log)
   -- 1. no view: not used
   panels.stop()
   check("no view: not used", key(Up), false)
+  menu.go("/TG1/Cutoff")
+  menu.event("back")
+  local kbd0 = pckeyboard.new(function() end)
+  local r0 = ffi.new("uint8_t[8]")
+  r0[1] = 0x58                                  -- the keypad's Enter: select
+  kbd0(r0, 8)
+  r0[1] = 0
+  kbd0(r0, 8)
+  check("no view: keypad enter selects", menu.path(), "/TG1/Cutoff")
+  menu.event("back")
 
   T.md_test_screen_hold(1)
   T.md_test_screen_clear()
@@ -126,7 +138,7 @@ function M.run(log)
   key(Enter)
   check("enter: the field open", view.field ~= nil, true)
   typed("42")
-  check("typed", view.field and view.field.text, "42")
+  check("typed", view.field and view.field.ed.text, "42")
   panels.update(1)
   local pane = panels.get("menu").text_pane
   local found = false
@@ -143,7 +155,7 @@ function M.run(log)
   report[1] = 0
   kbd(report, 8)
   check("no note while open", kbd_notes, 0)
-  check("the key typed", view.field and view.field.text, "42z")
+  check("the key typed", view.field and view.field.ed.text, "42z")
   key(Backspace)
   key(Enter)
   check("enter: set", S.get(1, "cutoff"), 42)
@@ -159,6 +171,12 @@ function M.run(log)
   check("esc: closed", view.field, nil)
   check("esc: the value as it was", S.get(1, "cutoff"), 50)
   check("esc again: back", key(Esc) and menu.path(), "/TG1")
+  menu.go("/TG1/Cutoff")
+  key(Enter); typed("45"); key(Left); typed("2")
+  check("the field: edited at its cursor", view.field and view.field.ed.text, "425")
+  typed(("9"):rep(30))
+  check("the field: held to TypedMax", view.field and #view.field.ed.text, keys.TypedMax)
+  key(Esc); key(Esc)
 
   -- 5. ctrl, and the parser
   report[0], report[1] = CtrlMod, 0x1D          -- Ctrl+Z
@@ -175,10 +193,12 @@ function M.run(log)
     { "64", 64 }, { "-12", -12 }, { "64-12", 52 }, { "(1+2)*3", 9 }, { "+5", 15 },
     { "*2", 20 }, { "/2", 5 }, { "2.5k", 2500 }, { "300 ms", 300 }, { "2k Hz", 2000 },
     { "2.5kHz", 2500 }, { " 7 ", 7 }, { "1/0", nil }, { "abc", nil }, { "", nil },
-    { "3 +", nil }, { "(2", nil },
+    { "3 +", nil }, { "(2", nil }, { "1e-05", 1e-05 }, { "2.5E3", 2500 },
   } do
     check("parse " .. c[1], keys.parse(c[1], 10), c[2])
   end
+  check("parse +5 on 1e-05", ("%.6g"):format(keys.parse("+5", 1e-05) or 0), "5.00001")
+  check("parse -0: 0", tostring(keys.parse("-0", 10)), "0")
 
   panels.stop()
   check("stopped: no view", view.views, 0)

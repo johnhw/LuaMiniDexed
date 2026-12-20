@@ -27,6 +27,12 @@
 --   midi.set_thru(route, from, to) MIDI thru route 1 or 2 ("" or nil: off)
 --   midi.thru[route]               { from, to } as set now
 --   midi.thru_settings[route]      ... and as the settings have them
+--   midi.counts                    what came in, for status lights:
+--                                  .channel[1-16], .device[name], .sysex
+--                                  (counters that only go up; below)
+--   midi.device_count(prefix)      the messages from the devices whose
+--                                  names start with prefix ("umidi": every
+--                                  USB device; "": all)
 --
 -- Panic messages are handled before any script sees them, so that they
 -- always work: All Sound Off (CC 120), Reset All Controllers (CC 121) and
@@ -73,7 +79,8 @@ local M = {}
 local NoteOff, NoteOn, ControlChange, ProgramChange = 0x8, 0x9, 0xB, 0xC
 local ChannelAftertouch, PitchBend = 0xD, 0xE
 local SysEx, SysExEnd = 0xF0, 0xF7
-local SystemReset = 0xFF
+local SongPosition = 0xF2
+local TimingClock, ActiveSensing, SystemReset = 0xF8, 0xFE, 0xFF  -- (0xF8 up: real time)
 
 local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
@@ -792,7 +799,7 @@ local function data_bytes(status)
   end
   if status == SysEx then return nil end
   if status == 0xF1 or status == 0xF3 then return 1 end
-  if status == 0xF2 then return 2 end
+  if status == SongPosition then return 2 end
   if status == 0xF4 or status == 0xF5 or status == SysExEnd or status == 0xF9
      or status == 0xFD then
     return false
@@ -897,7 +904,7 @@ end
 -- debug.midi_dump: each message in the log (not the clock or active
 -- sensing), SysEx 16 bytes a line
 local function dump(data, n, cable)
-  if n == 1 and (data[0] == 0xF8 or data[0] == 0xFE) then return end
+  if n == 1 and (data[0] == TimingClock or data[0] == ActiveSensing) then return end
   local hex = util.hex
   if n <= 3 then
     log("MIDI%d: %s", cable, hex(data, n))
@@ -929,7 +936,7 @@ function M.device_count(prefix)
 end
 
 local function count(name, status)
-  if status == 0xF8 or status == 0xFE then return end
+  if status == TimingClock or status == ActiveSensing then return end
   counts.device[name] = (counts.device[name] or 0) + 1
   if status < 0xF0 then
     local ch = band(status, 15) + 1
@@ -947,9 +954,9 @@ local function handle(event, data, n)
   if n >= 1 then count(device, data[0]) end
   if event.late ~= 0 then return end    -- Lua was busy: too late to play
   local status = data[0]
-  if status >= 0xF8 then                                -- clock, start, stop... (tempo.lua)
+  if status >= TimingClock then                         -- clock, start, stop... (tempo.lua)
     tempo_in(status, event.time)
-  elseif status == 0xF2 and n >= 3 then         -- song position
+  elseif status == SongPosition and n >= 3 then
     tempo_in(status, event.time, data[1], data[2])
   end
   local kind = rshift(status, 4)

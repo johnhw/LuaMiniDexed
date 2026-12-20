@@ -13,6 +13,11 @@
 --                                 modifiers, or nil (none, or Ctrl or Alt held)
 --   keycodes.Repeats[code]        true for a key that repeats while held when
 --                                 editing: arrows, Backspace, Delete, pages
+--   keycodes.Slots                key codes in a report, after its modifier
+--                                 byte (a boot keyboard's: 6)
+--   keycodes.ErrorRollOver, .PostFail, .ErrorUndefined   codes a report
+--                                 has in every slot when it holds no keys
+--                                 but an error (too many keys down)
 --
 -- A key report's modifier byte has 0x01 left Ctrl, 0x02 left Shift, 0x04 left
 -- Alt, 0x08 left GUI, 0x10-0x80 the right ones (hooks.lua, the keys point).
@@ -29,6 +34,8 @@ M.Home, M.PageUp, M.Delete, M.End, M.PageDown = 0x4A, 0x4B, 0x4C, 0x4D, 0x4E
 M.Right, M.Left, M.Down, M.Up = 0x4F, 0x50, 0x51, 0x52
 M.Comma = 0x36
 M.KeypadMinus, M.KeypadPlus, M.KeypadEnter = 0x56, 0x57, 0x58
+M.ErrorRollOver, M.PostFail, M.ErrorUndefined = 0x01, 0x02, 0x03
+M.Slots = 6
 
 function M.letter(c) return 0x04 + c:upper():byte() - ("A"):byte() end
 function M.digit(c) return c == "0" and 0x27 or 0x1E + c:byte() - ("1"):byte() end
@@ -36,15 +43,15 @@ function M.digit(c) return c == "0" and 0x27 or 0x1E + c:byte() - ("1"):byte() e
 M.Chars = {
   [0x2C] = { " ", " " }, [0x2D] = { "-", "_" }, [0x2E] = { "=", "+" }, [0x2F] = { "[", "{" },
   [0x30] = { "]", "}" }, [0x31] = { "\\", "|" }, [0x33] = { ";", ":" }, [0x34] = { "'", "\"" },
-  [0x35] = { "`", "~" }, [0x36] = { ",", "<" }, [0x37] = { ".", ">" }, [0x38] = { "/", "?" },
-  [0x54] = { "/" }, [0x55] = { "*" }, [0x56] = { "-" }, [0x57] = { "+" }, [0x63] = { "." },
-  [0x62] = { "0" },
+  [0x35] = { "`", "~" }, [M.Comma] = { ",", "<" }, [0x37] = { ".", ">" }, [0x38] = { "/", "?" },
+  [0x54] = { "/" }, [0x55] = { "*" }, [M.KeypadMinus] = { "-" }, [M.KeypadPlus] = { "+" },
+  [0x63] = { "." }, [0x62] = { "0" },
 }
 local Shifted = "!@#$%^&*()"
 for d = 1, 10 do                                              -- 1..9, 0
   M.Chars[0x1D + d] = { tostring(d % 10), Shifted:sub(d, d) }
 end
-for d = 1, 9 do M.Chars[0x58 + d] = { tostring(d) } end       -- the keypad's 1..9
+for d = 1, 9 do M.Chars[M.KeypadEnter + d] = { tostring(d) } end  -- (the keypad's 1..9 follow its Enter)
 for c = 0, 25 do
   local l = string.char(97 + c)
   M.Chars[0x04 + c] = { l, l:upper() }

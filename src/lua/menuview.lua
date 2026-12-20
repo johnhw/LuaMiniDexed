@@ -36,8 +36,20 @@
 --   menuview.views      menu views on the screen (panels.lua counts them;
 --           menukeys.lua works the menus only while there is one)
 --   menuview.field, menuview.picker   the number field and the list to
---           choose from (menukeys.lua's), below
+--           choose from (menukeys.lua's, the only writer; drawn here), below
+--   menuview.owner(l)   what a picker belongs to (l: menu.list()): one whose
+--           owner is not that any more is not drawn (the menus moved on)
+--   menuview.Theme      the colours by name (fg, bg, path, submenu, changed,
+--           highlight_fg/_bg, edit_fg/_bg, bar, bar_edit, bar_bg,
+--           bar_empty, choice, on, off, field_fg/_bg, field_error)
+--   menuview.Choices, .ChoiceLetters   the most choices shown in a row,
+--           and letters in all (else one name between arrows)
+--   menuview.Detents    a bar of fewer steps has a mark for each
+--   menuview.Arrow, .Sub, .Up, .Down, .Left, .Right   the marks (code page
+--           437): the path's, a submenu's, the scroll marks, a long
+--           choice's arrows
 
+local fault = require "fault"
 local hooks = require "hooks"
 local menu = require "menu"
 local screen = require "screen"
@@ -54,35 +66,20 @@ hooks.on("menu.shown", M.poke, { name = "menuview" })
 
 M.views = 0             -- menu views on the screen (panels.lua counts them)
 
--- The number field open on the value edited (menukeys.lua): { item, text,
--- error }, or nil
+-- The number field open on the value edited (menukeys.lua): { item, ed
+-- (a lineedit: what is typed, its cursor), error }, or nil
 M.field = nil
 
 -- The list to choose from (menukeys.lua): { title, names, current,
--- choose (menu.choices's), owner, search (Ctrl+F's), text (typed),
--- matches = { k, ... } (the names that hold text), at (in matches) }, or nil
+-- choose (menu.choices's), owner, search (Ctrl+F's), ed (a lineedit:
+-- what is typed), matches = { k, ... } (the names that hold it), at (in
+-- matches) }, or nil
 M.picker = nil
 
 -- What a picker belongs to: the item edited, or the list shown (l:
--- menu.list()); a picker is closed when the menus move off it
+-- menu.list())
 function M.owner(l)
   return l.editing and l.items[l.highlight] or l.items
-end
-
--- The names that hold the picker's text (any case); the one at kept if it
--- still matches, else the first (or the one now, with no text)
-function M.filter(pk)
-  local want = pk.text:lower()
-  local was = pk.matches and pk.matches[pk.at]
-  local m, at = {}, nil
-  for k, name in ipairs(pk.names) do
-    if want == "" or name:lower():find(want, 1, true) then
-      m[#m + 1] = k
-      if k == was then at = #m end
-      if not at and want == "" and k == pk.current then at = #m end
-    end
-  end
-  pk.matches, pk.at = m, at or 1
 end
 
 M.Theme = {
@@ -220,24 +217,33 @@ local function widget(row, r, st, width, editing)
   end
 end
 
--- The number field: what is typed, and a cursor; red if refused
-local function field(row, f, st, width)
-  local bg = f.error and st.field_error or st.field_bg
+-- A field typed in (ed: a lineedit): its text and cursor (a _ at the end,
+-- else the character reversed); red if refused (err)
+local function field(row, ed, err, st, width)
+  local bg = err and st.field_error or st.field_bg
   row:add("[", st.path)
-  local w = max(1, width - row.col - 1)
-  local text = cells(f.text) .. "_"
-  if #text > w then text = text:sub(-w) end
-  row:add(text, st.field_fg, bg):pad(row.col + w - #text, bg)
+  local start = row.col
+  local w = max(1, width - start - 1)
+  local text, c = ed:view(w)
+  text = cells(text)
+  local under = text:sub(c + 1, c + 1)
+  row:add(text:sub(1, c), st.field_fg, bg)
+  if under == "" then row:add("_", st.field_fg, bg) else row:add(under, bg, st.field_fg) end
+  row:add(text:sub(c + 2), st.field_fg, bg):pad(start + w, bg)
   row:add("]", st.path)
 end
 
 ---------------------------------------------------------------------------
 -- The outline
 
--- An item's rows (1 or 2): its label (and widget, inline, lw the labels'
--- width), its widget; f the number field open on it, lcd the LCD's line
--- (shown for an item edited that has no record: a screen of its own)
-local function item_rows(it, r, st, width, indent, highlight, editing, f, lcd, lw)
+-- An item's rows (1 or 2): its label (and widget, inline), its widget. o
+-- says how it is shown (Shown, below): indent, mode (2 edited, 1
+-- highlighted, 0 neither), lw the labels' width (inline), lcd the LCD's
+-- line (shown for an item edited that has no record: a screen of its own);
+-- f the number field open on it
+local function item_rows(it, r, st, width, o, f)
+  local indent, lcd, lw = o.indent, o.lcd, o.lw
+  local highlight, editing = o.mode > 0, o.mode == 2
   local out = {}
   local label = new_row(width, st.fg, st.bg)
   label:add((" "):rep(indent))
@@ -251,7 +257,7 @@ local function item_rows(it, r, st, width, indent, highlight, editing, f, lcd, l
   local mark = it.menu and M.Sub or " "
   if st.inline and r then
     label:add(mark .. name, fg, bg):pad(indent + 1 + lw + 1, bg):add(" ")
-    if f then field(label, f, st, width) else widget(label, r, st, width, highlight and editing) end
+    if f then field(label, f.ed, f.error, st, width) else widget(label, r, st, width, editing) end
     out[1] = label:done()
     return out
   end
@@ -262,7 +268,7 @@ local function item_rows(it, r, st, width, indent, highlight, editing, f, lcd, l
   if shown then
     local row = new_row(width, st.fg, st.bg)
     row:add((" "):rep(indent + 1))
-    if f then field(row, f, st, width) else widget(row, shown, st, width, highlight and editing) end
+    if f then field(row, f.ed, f.error, st, width) else widget(row, shown, st, width, editing) end
     out[2] = row:done()
   end
   return out
@@ -299,15 +305,16 @@ end
 local function picker_rows(rows, pk, width, height, st, state, indent)
   local first = #rows
   local c = state.picked
+  local ed = pk.ed
   if not (c and c.pk == pk and c.matches == pk.matches and c.at == pk.at and c.first == first
-          and c.height == height) then
+          and c.height == height and c.text == ed.text and c.pos == ed.pos) then
     local out = {}
     local cw = max(1, width - 1)
     local head = new_row(width, st.fg, st.bg)
     head:add((" "):rep(indent))
     head:add(cells(pk.title) .. " ", st.edit_fg, st.edit_bg)
     head:add(pk.search and " Find " or " ", st.path)
-    field(head, { text = pk.text, error = #pk.matches == 0 }, st, cw)
+    field(head, ed, #pk.matches == 0, st, cw)
     out[1] = head:done()
     local area = height - first - 1
     local total = #pk.matches
@@ -334,7 +341,8 @@ local function picker_rows(rows, pk, width, height, st, state, indent)
       row:pad(cw):add(scroll_mark(k, area, top, total), st.path)
       out[#out + 1] = row:done()
     end
-    c = { pk = pk, matches = pk.matches, at = pk.at, first = first, height = height, rows = out }
+    c = { pk = pk, matches = pk.matches, at = pk.at, first = first, height = height,
+          text = ed.text, pos = ed.pos, rows = out }
     state.picked = c
   end
   for k, x in ipairs(c.rows) do rows[first + k] = x end
@@ -342,6 +350,12 @@ local function picker_rows(rows, pk, width, height, st, state, indent)
 end
 
 local Failed = { text = "err", kind = "text" }  -- (an item whose value cannot be read)
+
+-- What an item's rows show (item_rows' o): they are made again when one
+-- of these changed
+local Shown = { "has", "value", "text", "cursor", "kind", "default", "mode", "indent", "lw", "lcd",
+                "ftext", "fpos", "ferror" }
+local o = {}                    -- (filled for each item in view)
 
 function M.rows(width, height, st, state)
   if state.style ~= st or state.width ~= width then     -- (what is kept was drawn for these)
@@ -353,7 +367,7 @@ function M.rows(width, height, st, state)
   local rows = {}
   local cw = max(1, width - 1)          -- (the last column: the scroll marks)
   local pk = M.picker
-  if pk and pk.owner ~= M.owner(l) then pk, M.picker = nil, nil end
+  if pk and pk.owner ~= M.owner(l) then pk = nil end    -- (menukeys closes it at the next key)
   -- the path: at most all but 3 rows, the deepest kept
   local np = #l.path
   local keep = min(np, max(0, height - 3))
@@ -386,9 +400,12 @@ function M.rows(width, height, st, state)
   state.has = has
   local r = state.record or {}
   state.record = r
-  local function value(i)
+  local function value(i)               -- (a failure is reported, once: fault.lua)
     local ok, v = pcall(menu.value_at, i, r)
-    if not ok then v = Failed end
+    if not ok then
+      fault.report("menu view", v)
+      v = Failed
+    end
     has[l.items[i]] = v ~= nil
     return v
   end
@@ -420,25 +437,26 @@ function M.rows(width, height, st, state)
       local v = value(i)
       local hl = i == l.highlight
       local editing = hl and l.editing
-      local mode = editing and 2 or hl and 1 or 0
       local f = editing and M.field and M.field.item == it and M.field or nil
-      local shown_lcd = editing and not v and lcd or nil
+      o.has, o.indent, o.lw = v ~= nil, indent, lw
+      o.mode = editing and 2 or hl and 1 or 0
+      o.lcd = editing and not v and lcd or nil
+      o.value, o.text, o.cursor = v and v.value, v and v.text, v and v.cursor
+      o.kind, o.default = v and v.kind, v and v.default
+      o.ftext, o.fpos, o.ferror = f and f.ed.text, f and f.ed.pos, f and f.error
       local d = drawn[it]
       if not d then
         d = {}
         drawn[it] = d
       end
-      local value_now, text, cursor, kind, default = nil, nil, nil, nil, nil
-      if v then value_now, text, cursor, kind, default = v.value, v.text, v.cursor, v.kind, v.default end
-      if not d.rows or d.has ~= (v ~= nil) or d.value ~= value_now or d.text ~= text
-         or d.cursor ~= cursor or d.kind ~= kind or d.default ~= default or d.mode ~= mode
-         or d.indent ~= indent or d.lw ~= lw or d.lcd ~= shown_lcd
-         or d.ftext ~= (f and f.text) or d.ferror ~= (f and f.error) then
-        d.has, d.value, d.text, d.cursor, d.kind, d.default = v ~= nil, value_now, text, cursor, kind, default
-        d.mode, d.indent, d.lw, d.lcd = mode, indent, lw, shown_lcd
-        d.ftext, d.ferror = f and f.text, f and f.error
-        d.rows = item_rows(it, v, st, cw, indent, hl, l.editing, f, shown_lcd, lw)
+      local changed = not d.rows
+      for _, k in ipairs(Shown) do
+        if d[k] ~= o[k] then
+          d[k] = o[k]
+          changed = true
+        end
       end
+      if changed then d.rows = item_rows(it, v, st, cw, d, f) end
       for k = 1, h do lines[at + k] = d.rows[k] end
     end
     at = at + h
