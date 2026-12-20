@@ -23,7 +23,8 @@
 --      number when it has no name.
 --   7. A widget too slow time after time is stopped; the others go on.
 --   8. A table: headings, a cell drawn only when it changes, colours by
---      value, pages, rows past the count blank, a count that fails; tables
+--      value, pages, rows past the count blank, a count that fails; paged by
+--      hand (panels.page, the action) and held, its range shown; tables
 --      refused.
 -- The hash covers the cells after each part, and the pixels once.
 
@@ -33,6 +34,10 @@ local screen = require "screen"
 local panels = require "panels"
 local config = require "config"
 local fault = require "fault"
+local actions = require "actions"
+local ffi = require "ffi"
+local midi = require "midi"
+local keycodes = require "keycodes"
 local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
@@ -399,6 +404,52 @@ function M.run(log)
       tv.fail = false
       panels.update(1)
       same(line(1), " 1 row1    9!", "and back")
+    end
+    -- paged by hand: at once, held for hold ms, round from either end;
+    -- the rows up shown by range
+    ok, err = panels.show { cols = { { name = "paged", widgets = {
+      panels.table({ { heading = "N", fn = function(i) return i end, width = 2 } },
+                   { count = function() return tv.count end, lines = 2, page = 100, hold = 200,
+                     range = "%d-%d/%d", every = 0 }),
+    } } } }
+    check(ok, "a table with a range: " .. tostring(err))
+    local pp = panels.get("paged") and panels.get("paged").text_pane
+    if pp then
+      tv.count = 5
+      panels.update(1)
+      local function up() return (pp:read(1, 1, 2)) .. (pp:read(1, 2, 2)) end
+      local function range() return ((pp:read(0, 0, pp.w)):match("(%S+)%s*$")) end
+      same(up() .. " " .. tostring(range()), "1 2  1-2/5", "the first page, its range")
+      check(panels.page(1), "paged on")
+      panels.update(1)
+      same(up() .. " " .. tostring(range()), "3 4  3-4/5", "the next page at once")
+      panels.update(4)
+      same(up(), "3 4 ", "held: not paged on by itself")
+      check(panels.page(-2, "paged"), "paged back two")
+      panels.update(1)
+      same(up() .. " " .. tostring(range()), "5    5-5/5", "back from the first: the last")
+      panels.update(7)                  -- (hold 200 ms: a step of 233)
+      panels.update(4)                  -- (then page 100 ms)
+      same(up(), "1 2 ", "after hold, paged on by itself again")
+      check(actions.run("table_page_down"), "the action table_page_down")
+      panels.update(1)
+      same(up(), "3 4 ", "the action: paged on")
+      local report = ffi.new("uint8_t[8]")
+      local function key(code, mods)           -- (a PC keyboard's press and release)
+        report[0], report[1] = mods, code
+        midi.keys(report, 8, "ukbd-test")
+        report[0], report[1] = 0, 0
+        midi.keys(report, 8, "ukbd-test")
+      end
+      key(keycodes.PageUp, 0x04)                -- (left Alt)
+      panels.update(1)
+      same(up(), "1 2 ", "Alt+Page Up: paged back")
+      local no, why = panels.page(1, "nosuch")
+      check(not no and tostring(why):find("no table", 1, true), "no table there: " .. tostring(why))
+      check(not panels.page(0.5), "pages not whole: refused")
+      tv.count = 2
+      panels.update(1)
+      same(up() .. tostring(range()), "1 2 N", "all fit: the first rows, no range")
     end
     local function table_refused(fn, want, what)
       local ok2, e = pcall(fn)

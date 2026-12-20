@@ -22,7 +22,9 @@
 -- shown). Shift+Page Up and Shift+Page Down page the screen's system log,
 -- Shift+End has it follow the newest lines again (M.ShiftFirstActions:
 -- these come before the menus' keys, so they page the log whatever the
--- menus show; screenui.lua). While the menus
+-- menus show; screenui.lua). Alt+Page Up and Alt+Page Down page the
+-- screen's tables (M.AltFirstActions, before the menus' keys too:
+-- panels.page, the dashboard's TGs). While the menus
 -- are on the HDMI screen (panels.menu), menukeys.lua (M.menus: it puts
 -- itself there; this module needs nothing of the screen's) has each key first:
 -- the arrows move as the screen shows the menus, and a value can be typed.
@@ -89,6 +91,8 @@ M.ShiftActions = { [K.Up] = "press_up", [K.Down] = "press_down", [K.Tab] = "tg_d
 -- a value to its most): the screen's system log (screenui.lua)
 M.ShiftFirstActions = { [K.PageUp] = "log_page_up", [K.PageDown] = "log_page_down",
                         [K.End] = "log_follow" }
+-- With Alt (and no Ctrl or Shift), as those: the screen's tables (panels.lua)
+M.AltFirstActions = { [K.PageUp] = "table_page_up", [K.PageDown] = "table_page_down" }
 M.CtrlActions = { [letter "Z"] = "undo", [letter "Y"] = "redo" }
 M.CtrlShiftActions = { [letter "Z"] = "redo" }
 
@@ -179,8 +183,10 @@ function M.new(emit)
       use(M.focus, code, mods)
       return
     end
-    local first = band(mods, K.Ctrl + K.Alt) == 0 and band(mods, K.Shift) ~= 0
-                  and M.ShiftFirstActions[code]
+    local ctrl, shift, alt = band(mods, K.Ctrl) ~= 0, band(mods, K.Shift) ~= 0,
+                             band(mods, K.Alt) ~= 0
+    local first = not ctrl and (shift and not alt and M.ShiftFirstActions[code]
+                                or alt and not shift and M.AltFirstActions[code])
     if first then
       actions.run(first)
       return

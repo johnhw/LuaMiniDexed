@@ -465,6 +465,13 @@ function M.run(log)
     local synth_pane = panels.get("synth") and panels.get("synth").text_pane
     local tg1 = synth_pane and synth_pane:read(1, 4, 7) or ""
     check("hdmilayout: TG 1's row", tg1, (" 1 %4s"):format(tostring(synth.get(1, "channel"))))
+    local in_use = 0
+    for tg = 1, synth.tg_count() do
+      if synth.get(tg, "channel") ~= "off" then in_use = in_use + 1 end
+    end
+    local counts = synth_pane and synth_pane:read(0, 1, synth_pane.w) or ""
+    check("hdmilayout: the TGs in use, of all", counts:find(("TGs %d/%d"):format(in_use,
+          synth.tg_count()), 1, true) ~= nil, true)
     -- the heart: lit and unlit, beat by beat
     local stats = panels.get("stats") and panels.get("stats").text_pane
     local at = stats and (stats:read(0, 5, stats.w)):find("Heart", 1, true)

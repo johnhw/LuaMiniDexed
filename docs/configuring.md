@@ -519,9 +519,14 @@ function giving it), each column `{ heading = "Vol", fn = function(i) ... end, w
 align = "right", format = ..., colours = ... }` giving row `i`'s value, formatted and
 coloured as a `value`'s. A column with no width shares what the others leave. It takes
 the rows left in its panel (or `lines = n`); more rows than fit are shown a page at a
-time, the next every `page` ms (4000; 0: the first page only). A cell is drawn only when
-its value changes, so a table of 32 rows read four times a second (`every`, 250 ms)
-costs little.
+time, the next every `page` ms (4000; 0: not by itself). `P.page(1)` pages the tables
+shown on (`P.page(-1)` back, round from either end; `P.page(1, "synth")` only those of
+a panel), and so do the actions `table_page_down` and `table_page_up`, which Alt+Page
+Down and Alt+Page Up run on a PC keyboard; a table paged by hand stays there for `hold`
+ms (30000) before it pages by itself again. `range = "%d-%d/%d"` shows the rows up (the
+first, the last, of all) at the right of the headings' row while there are more than
+fit. A cell is drawn only when its value changes, and only the rows shown are read, so
+a table of 64 rows read four times a second (`every`, 250 ms) costs little.
 
 `P.menu()` (the last widget of its panel: it takes the rows left) shows the menus as an
 outline: the items opened to get there, then the list in full, with each value's
@@ -548,9 +553,11 @@ output.
 `examples/scripts/hdmilayout.lua`, the default dashboard, fills the whole screen this
 way: the audio, the OSC and MIDI messages, the synth, the menu, stats, network and
 configuration panels, the Lua console, a keyboard and the log. Its Synth panel shows
-the performance's name, the tempo and a table of the TGs: each one's MIDI channel,
-voice, volume, pan and the notes it sounds (more TGs than fit are shown a page at a
-time). Its Stats panel's Heart square flashes on each beat: in time with the music
+the performance's name, the tempo, the TGs in use (those with a MIDI channel) of all
+(`TGs 13/64`), and a table of the TGs: each one's MIDI channel, voice, volume, pan and
+the notes it sounds. More TGs than fit are shown a page at a time, the rows up at the
+right of its headings (`21-30/64`); Alt+Page Up and Alt+Page Down page them by hand, and
+the paging by itself waits 30 s after. Its Stats panel's Heart square flashes on each beat: in time with the music
 while the transport runs, and at the tempo set while it is stopped, so it also shows
 that the screen is alive. The Stats panel reads the CPU guard (`cpuguard.state()`): a
 TG's voices as the guard caps them, the temperature, the clock, the C heap left, and
