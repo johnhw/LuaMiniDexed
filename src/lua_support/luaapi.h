@@ -379,6 +379,11 @@ extern "C"
 	X (int, md_tg_voice_info, (unsigned nTG, unsigned nVoice, md_voice *pInfo)) \
 	/* The peak of a TG's last chunk (0..1 and more: before the mixer), a meter */ \
 	X (float, md_tg_peak, (unsigned nTG)) \
+	/* The output's peak in a channel (1: left, 2: right; 1 to 8 with */ \
+	/* quad_dac_8chan), the loudest sample since the last read with bReset */ \
+	/* (0..1, more: clipped; after the effects and master gain); -1: no */ \
+	/* such channel (or no chunk written yet) */ \
+	X (float, md_out_peak, (unsigned nChannel, int bReset)) \
 	\
 	/* Hardware (synthapi.cpp). GPIO (support/gpio.h): read: an input with */ \
 	/* pull-up (an output reads back its level), -1: bad pin; write: makes */ \

@@ -88,6 +88,12 @@ public:
 	// is ChunkSize / 2 frames. nMode 1: start again; 2: instead the longest
 	// since the last such call, started again (the CPU guard's own)
 	unsigned GetChunkMax (unsigned nMode);
+	// The output's peak in channel nChannel (0: left; 8 with quad_dac_8chan,
+	// 1 when mono), the loudest sample (0..1 and more: clipped) written since
+	// the last read with bReset; -1: no such channel. A meter: a reset that
+	// meets a chunk being written may lose that chunk's peak, or itself
+	static const unsigned PeakChannels = 8;
+	float GetOutputPeak (unsigned nChannel, bool bReset);
 	// The second output, HDMI (md_sound_hdmi's 7 numbers)
 	void GetHDMIInfo (int *pInfo);
 	// The parts of that longest chunk (GetChunkMax's, until nMode 1), in
@@ -155,6 +161,9 @@ private:
 	volatile unsigned m_nCoreMicros[CORES];	// core 2's and 3's TGs, this chunk
 #endif
 	volatile unsigned m_nFramesToProcess;
+
+	volatile float m_fOutPeak[PeakChannels];	// GetOutputPeak's
+	volatile unsigned m_nOutChannels;
 
 	void ChunkDone (unsigned nStartTicks, const unsigned *pParts = 0);
 	volatile unsigned m_nChunkMaxMicros;

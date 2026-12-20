@@ -909,10 +909,41 @@ local function dump(data, n, cable)
   end
 end
 
+-- What came in from the devices, for status lights: counters that only
+-- go up (a light compares with the count it last saw). midi.counts.channel[1-16]:
+-- channel messages by channel; .device[name]: messages by device ("umidi1",
+-- "ttyS1", ...); .sysex: SysEx messages. The clock and active sensing are
+-- not counted (they would keep a light on); late messages are.
+local counts = { channel = {}, device = {}, sysex = 0 }
+for ch = 1, 16 do counts.channel[ch] = 0 end
+M.counts = counts
+
+-- midi.device_count(prefix): the messages from the devices whose names
+-- start with prefix ("umidi": every USB device; "": all)
+function M.device_count(prefix)
+  local total = 0
+  for name, count in pairs(counts.device) do
+    if name:sub(1, #prefix) == prefix then total = total + count end
+  end
+  return total
+end
+
+local function count(name, status)
+  if status == 0xF8 or status == 0xFE then return end
+  counts.device[name] = (counts.device[name] or 0) + 1
+  if status < 0xF0 then
+    local ch = band(status, 15) + 1
+    counts.channel[ch] = counts.channel[ch] + 1
+  elseif status == SysEx then
+    counts.sysex = counts.sysex + 1
+  end
+end
+
 local activity = display.activity
 local tempo_in = tempo.midi_in
 local function handle(event, data, n)
   if settings.dump then dump(data, n, event.cable) end
+  if n >= 1 then count(events.device_name(event.device), data[0]) end
   if event.late ~= 0 then return end    -- Lua was busy: too late to play
   local status = data[0]
   if status >= 0xF8 then                                -- clock, start, stop... (tempo.lua)

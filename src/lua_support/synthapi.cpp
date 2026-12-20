@@ -983,6 +983,12 @@ float md_tg_peak (unsigned nTG)
 	return s_pSynth != 0 ? s_pEngine->GetTGPeak (nTG) : 0.0f;
 }
 
+float md_out_peak (unsigned nChannel, int bReset)
+{
+	nChannel--;		// Lua counts channels from 1
+	return s_pSynth != 0 ? s_pSynth->GetOutputPeak (nChannel, bReset != 0) : -1.0f;
+}
+
 // The most: where Circle slows the clock, socmaxtemp (cmdline.txt), unless
 // the firmware's own limit is lower
 unsigned md_cpu_temperature (int bMax)

@@ -338,6 +338,19 @@ The console's `stats` command shows the voices sounding per TG, with the CPU's
 temperature and clock. `native.md_tg_peak(tg)` is the peak of the TG's last audio
 chunk, for a meter.
 
+For meters and status lights:
+
+- `native.md_out_peak(channel, reset)`: the output's loudest sample in a channel
+  (1 left, 2 right; 1 to 8 with `quad_dac_8chan`) since the last read with `reset` 1,
+  after the effects and the master volume (over 1: clipped); -1 for a channel the
+  output does not have. A meter reads it with reset once a frame.
+- `midi.counts`: what came in from the devices, as counters that only go up (a light
+  is lit when the count moved since it last looked): `channel[1-16]` the channel
+  messages by channel, `device[name]` the messages by device (`umidi1`, `ttyS1`, ...),
+  `sysex` the SysEx messages. The clock and active sensing are not counted.
+  `midi.device_count(prefix)` adds up the devices whose names start with prefix
+  (`"umidi"`: every USB device; `""`: all).
+
 ### Per-note expression
 
 Each note playing can have its own level and pitch, on top of the TG's. The

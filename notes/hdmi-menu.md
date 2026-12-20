@@ -189,10 +189,11 @@ Sources:
   the chunk's time); TG and voice counts; `md_tg_peak` (each TG's, before the mixer);
   the network's state and IP (`md_net_state`, `md_net_ip`); the effects' switches; the
   version; the sample rate.
-- **Missing:** the master output's L and R peaks (the VU meters): a small addition to
-  the mixer in C++ (the peak of each chunk, read and reset by Lua), as `md_tg_peak`.
-  Also MIDI activity per channel and per input (a counter in `midi.lua`) and SysEx
-  received (a flag set by `midi.lua`).
+- **Added in 8c:** the output's peaks by channel (`md_out_peak(channel, reset)`, the
+  loudest sample since the last read with reset, taken as each chunk is written) and
+  the MIDI counts (`midi.counts.channel[1-16]`, `.device[name]`, `.sysex`,
+  `midi.device_count(prefix)`): counters that only go up, so a light compares with
+  the count it last saw.
 
 The square for "off": code page 437 has `■` (filled) but no `□`. Today's choice is `■` in
 a dark colour (an unlit LED). Terminus has `□`, so the font could take it in place of a

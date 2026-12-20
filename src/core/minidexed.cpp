@@ -60,6 +60,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nHDMIFill (0),
 	m_nHDMIRefused (0),
 	m_nSampleRate (pConfig->GetSampleRate ()),
+	m_fOutPeak (),
+	m_nOutChannels (0),
 	m_nChunkMaxMicros (0),
 	m_nChunkWindowMicros (0),
 	m_ChunkMaxParts (),
@@ -517,6 +519,23 @@ void CMiniDexed::ProcessSound (void)
 void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, unsigned nFrames)
 {
 	unsigned nSamples = nChannels * nFrames;
+	// the peaks, as the channels are meant (not as swapped for the DAC)
+	if (nChannels <= PeakChannels)
+	{
+		for (unsigned c = 0; c < nChannels; c++)
+		{
+			float fPeak = 0.0f;
+			for (unsigned i = c; i < nSamples; i += nChannels)
+			{
+				float f = fabsf (pSamples[i]);
+				if (f > fPeak) fPeak = f;
+			}
+			unsigned nTo = nChannels == 2 && m_bChannelsSwapped ? 1 - c : c;
+			if (fPeak > m_fOutPeak[nTo]) m_fOutPeak[nTo] = fPeak;
+		}
+		m_nOutChannels = nChannels;
+	}
+
 	int32_t Out[nSamples];
 	arm_float_to_q23 (pSamples, Out, nSamples);
 
@@ -656,6 +675,14 @@ void CMiniDexed::GetChunkParts (unsigned *pMicros)
 	{
 		pMicros[i] = m_ChunkMaxParts[i];
 	}
+}
+
+float CMiniDexed::GetOutputPeak (unsigned nChannel, bool bReset)
+{
+	if (nChannel >= m_nOutChannels) return -1.0f;
+	float fPeak = m_fOutPeak[nChannel];
+	if (bReset) m_fOutPeak[nChannel] = 0.0f;
+	return fPeak;
 }
 
 unsigned CMiniDexed::GetChunkMax (unsigned nMode)
