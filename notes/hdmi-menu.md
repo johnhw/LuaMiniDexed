@@ -106,9 +106,9 @@ While a **value** is being edited (the LCD's parameter screen):
 The keys are tables a script or the `modules` setting can change (`menukeys.ListKeys`,
 `ListShortcuts`, `ValueKeys`, `PickerSteps`, `SearchKey`). A key that does nothing
 where it is pressed (no default, nothing to choose from) says why in a short message.
-Without a menu view the keys are `pckeyboard.lua`'s (`pckeyboard.Actions`): the same
-arrows, Enter (the keypad's too), Esc and Backspace, and the shortcuts on Alt + ↑ ↓
-(`AltActions`) or Shift + ↑ ↓ (`ShiftActions`), so they mean the same with or without
+Without a menu view the keys are `pckeyboard.lua`'s (`pckeyboard.Bindings[""]`): the
+same arrows, Enter (the keypad's too), Esc and Backspace, and the shortcuts on Alt + ↑ ↓
+(`Bindings.alt`) or Shift + ↑ ↓ (`Bindings.shift`), so they mean the same with or without
 a screen.
 
 Choices step through their names with the arrows, as the encoder does. An open
@@ -373,7 +373,7 @@ To build on: `console.lua` (the commands, `lua`), `pckeyboard.lua` (the keys; a 
 3. Focus, in `pckeyboard.lua`: `M.focus` (nil, or a handler with `key(code, mods)`
    and `repeats(code)`) gets every key pressed, before `menukeys.lua`, the actions
    and the notes; key repeat as the menus'. Notes already sounding still get their
-   note offs. F12 (HID 0x45) runs the action "console" (`pckeyboard.Actions`), which
+   note offs. F12 (HID 0x45) runs the action "console" (`pckeyboard.Bindings[""]`), which
    toggles the console's focus while one is attached; Esc on an empty line gives the
    keys back.
 4. `panels.console()`: a log pane with an input row under it (its own one-row text

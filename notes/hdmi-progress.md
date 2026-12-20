@@ -386,29 +386,47 @@ busy host.
 **Left:** `splash_row`; cleaning the DrawRow span (QEMU cannot show it); a binary search
 for code page 437; whether a stopped widget should go in `hooks.failed`.
 
-## To add (asked for, 2026-12-20)
+## Features (2026-12-20)
 
-1. **The synth's state on the dashboard:** a TG table (TG, MIDI channel, voice name,
-   volume, pan, notes sounding) and the performance's name (and the tempo) in the example
-   layout, from `synth.voice_name`, `performance.name`, `tempo.bpm`: a new panels widget
-   kind and a panel in hdmilayout.
-2. **The dashboard on by default:** a fresh card with the screen on shows only the log;
-   hdmilayout goes to `SD:/lua/library/`, which nothing loads. Either ship it in
-   `SD:/lua/scripts/`, or a setting (`screen.layout = "hdmilayout"`, a library layout
-   shown at boot).
-3. **Blank after a set time:** a `screen.blank_after` idle time (no key, MIDI or menu
-   input), and a runtime screen-off action; any input shows the screen again. For burn-in
-   on stage TVs and OLED panels; blanked, the screen draws nothing.
-4. **Paging the log panel:** Shift+Page Up / Shift+Page Down page the system log panel
-   (Page Up/Down alone stay program up/down), back to following the newest lines after a
-   while or on Shift+End.
-5. **A welcome message on the LCD (not HDMI only):** at power on the LCD shows a
-   message, set by a `display.welcome` setting (a string, default "MiniDexed"; lines
-   split on `\n`; "" for none, showing the menu straight away). It stays until the
-   first interaction (a rotary turn or button, a PC key or other HDMI UI input), and
-   then the menu's usual screen is shown. That first interaction is not acted on as a
-   menu step. The menu has nothing like this today; its `splash` state is only the
-   "Delete / Completed" message.
+Asked for after the second review, built by an agent per area, then reviewed (two
+reviewers) and the findings fixed. Each is configurable and has its own tests.
+
+- **`ui.input` hook:** someone at the controls ("control": a button, encoder or MIDI
+  button, before its action) or the PC keyboard ("keyboard": a report with a key down;
+  not a key up, nor the empty report some keyboards send when plugged in). true: used up.
+- **The synth's state on the dashboard:** a Synth panel in hdmilayout (performance, tempo,
+  "TGs in use/all", a row per TG: channel, voice, volume, pan, notes sounding), made with
+  a new generic `panels.table` (columns of values, a row for each of a count; a cell is
+  formatted and drawn only when its value changes). More rows than fit: it pages itself
+  every `page` ms, and by hand with Alt+Page Up/Down (actions `table_page_up`/`down`,
+  `panels.page`), which holds it for `hold` ms; the range shows ("21-30/64"). Pi 4, 32 TGs:
+  a refresh 99 us every 250 ms, a page turn 0.4-0.6 ms.
+- **A heart in Stats:** lit for `HeartMs` at each beat, from the tempo (also when stopped).
+- **The dashboard on by default:** `screen.dashboard` (default "hdmilayout", a script in
+  `SD:/lua/library/`; "" none), loaded by `screenui.dashboard` through `scripts.choose`
+  (slots: `scripts.held`, shared with the performances' `need`). Not loaded without a
+  screen, in safe mode (quietly), or when a script of the card has laid the screen out
+  itself; a dashboard that cannot be shown fails its load (Problems). Pi 4: 18-20 ms to load.
+  The release card now has `pictures/` (the splash logo and the title).
+- **Blanking the screen:** `screen.blank_after_ms` (0: never, the default); actions
+  `screen_off`, `screen_on`, `screen`. Blank, the console draws black once and then
+  nothing, copies nothing (`CScreenConsole::Blank`, `md_screen_blank`); panels skip their
+  widgets; the log keeps logging. Controls, PC keys, menu events and MIDI wake it (and
+  act as usual); `screenui.GraceMs` after a blanking action, input does not.
+- **Paging the system log:** Shift+Page Up/Down (actions `log_page_up`/`down`,
+  `log_follow` on Shift+End), back to following after `screenui.HoldMs`; a "paged back N
+  rows" mark. Both pagings: positive pages forward. A key whose action has nothing to do
+  (no log, no table) falls through to what it does without the modifier (program
+  up/down); the menus' editors (picker, number field, name) keep every key.
+  `pckeyboard.Bindings[mods]` and `BeforeMenus[mods]` replace the seven key tables.
+- **A welcome on the LCD:** `display.welcome` ("MiniDexed"; `\n` splits lines; "" none),
+  centred, shown until the first control or PC key, which only ends it; nothing else
+  draws over it; the HDMI menu panel shows it too. With nobody to see it (no display, no
+  menu view) the first input acts. Boot problems replace it.
+
+The QEMU card turns the dashboard and the welcome off (`qemu/make-sd.sh`), so the older
+tests' screens are as before; `test dashboard`, `test welcome`, `tests/run-welcome.sh` and
+`test screenblank` turn them on.
 
 ## Open problems
 
