@@ -24,7 +24,6 @@ local midi = require "midi"
 local fx = require "fx"
 local net = require "net"
 local osc = require "osc"
-local cpuguard = require "cpuguard"
 
 ---------------------------------------------------------------------------
 -- Sources
@@ -174,8 +173,8 @@ local Stats = { name = "stats", title = "Stats", align = "left", widgets = {
         P.value("Lua", function() return ("%d KB"):format(collectgarbage("count")) end,
                 { label_width = 8, every = 25 })),
   P.row(P.value("CPU", cpu, { label_width = 8, format = "%d%%", colours = Load }),
-        P.value("Clock", function() return cpuguard.state().clock end,
-                { label_width = 8, format = "%d MHz", every = 50 })),
+        P.value("Clock", function() return native.md_cpu_clock(0) end,       -- (1 ms: the firmware's)
+                { label_width = 8, format = "%d MHz", every = 150 })),
   P.row(P.value("Temp", function() return native.md_cpu_temperature(0) end,
                 { label_width = 8, format = "%dC", colours = Heat, every = 50 }),
         P.value("Heap", function() return ("%d MB"):format(native.md_heap_free() / 1024) end,

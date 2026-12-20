@@ -1016,5 +1016,13 @@ Costs (the demo layout: 7 panels, 9 panes, 2 VU meters, 16 channels): on the Pi,
 `panels.show` 11.7 ms (with reading and compiling the demo from the card), a redraw
 (frames, fills, titles, labels) 2.2 ms, a frame's updates 14 us. In QEMU, 99 ms, 48 ms
 and 1 ms: the redraw is nearly all `screen.box`'s joins. test panels: 731424CF in QEMU
-and on the Pi. With frames of their own (no joins): test panels 0AE0B3FD in QEMU; the
-costs and the Pi are still to measure.
+and on the Pi. With frames of their own (no joins), then the lined-up indicators: test
+panels F26ADB76, the same in QEMU and on the Pi (2026-12-20, kernel hdmi-8e). The user's
+layout (`examples/scripts/hdmilayout.lua`, 11 panels) on the Pi: loading and showing it
+15-16 ms, a redraw 1.1-1.3 ms, a frame's updates 0.3 ms on average. The main loop's worst
+Lua tick over 20 s: 1.4 ms without it, 2.2-3.9 ms with it (2-3 ms with the GC stopped:
+the rest is the collector; the layout makes about 100 KB of garbage a second). Once,
+just after its first load after a boot, 36 ms (the JIT warming up and the load's
+garbage collected; a full collection of the 3-5 MB heap takes 31-35 ms). Reading the
+measured CPU clock (`md_cpu_clock(0)`, the firmware) takes 1 ms: `cpuguard.state()` calls
+it, so a widget reads the clock itself, rarely.

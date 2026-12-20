@@ -56,7 +56,7 @@ layout with moving sources). To take one: put it in the QEMU clone's `qemu/extra
 
 ## Next, in order
 
-Steps 1 to 3 below are done (2026-12-20); 4 is next.
+Steps 1 to 3 below are done (2026-12-20); 4 is under way.
 
 1. **Frames must never overlap (the user, 2026-12-19).** In 8b, neighbouring panels
    share a frame line (`panels.lua`'s `split` gives out `length + n - 1` cells and
@@ -105,6 +105,36 @@ Steps 1 to 3 below are done (2026-12-20); 4 is next.
 4. **8e, the user's layout, full screen:** as a script, following
    `pilayout-wide.txt`. The Configuration panel is new; Stats is wider. Take
    screendumps, then run it on the Pi.
+   - e40fd3e: `examples/scripts/hdmilayout.lua` (a prototype, the user: it will
+     change). Columns 60 | 56 | the rest: Audio (30) beside OSC over MIDI (30), with
+     Lua output under them; the title (7 rows) over the menu; Stats beside Network
+     (30), with Configuration under them. Then a full-width Keyboard row (4 rows, a
+     placeholder for the 88-key strip, §12.2: 180 cells inside, room for 2 a key) and
+     the System log (12 rows).
+   - The console (§12.1) is to take the Lua output panel. Until then the script wraps
+     `print` to show its lines there too: every Lua log line has the source "lua", so
+     a source filter cannot pick out prints. (`logging.set_level` puts the plain print
+     back.)
+   - The MIDI log is from `midi.after` (so not the PC keyboard's notes, which skip the
+     hooks), the OSC log from `osc.message`; both keep the newest 24 and print ten
+     times a second, so a flood costs little. CPU is the longest audio chunk lately as
+     a share of a chunk's time (meaningless in QEMU: over 1000%).
+   - Test examples checks it (AC704D0E): the panels, a note on, a CC and a note off in
+     the MIDI log, a print in the Lua output, and print and the layout as before after.
+   - The full QEMU suite passed (2026-12-20), but for `debug` once ("4 notes, 5 released"),
+     run while the Pi kernel built beside it: three runs alone passed.
+   - On the Pi (kernel `hdmi-8e`, the HDMI config.txt for the tests, then the card's own
+     put back): tests examples (AC704D0E, as QEMU), panels (F26ADB76, as QEMU), menuview,
+     menupick, menukeys, menuundo, menuvalue all pass. The menu tests' hashes differ from
+     QEMU's and from run to run there: the card's banks and performances, 32 TGs, and
+     one boot for them all (in QEMU each has a boot of its own).
+   - Costs on the Pi: `hdmi.md` §9.12's end. The worst Lua tick 2.2-3.9 ms with the
+     layout (1.4 ms without), the rest the GC; once 36 ms just after the first load
+     after a boot. `md_cpu_clock(0)` is 1 ms (the firmware): the Clock value reads it
+     every 5 s (it was `cpuguard.state()`, 3 ms, every 50 frames).
+   - No watchdog notes on the Pi in any of this.
+   - Backups of the card before 8e: `~/build/tgperf/before-8e/` (kernel, config.txt,
+     minidexed.lua). The Pi keeps the `hdmi-8e` kernel.
 5. **Wishlist** (`hdmi-menu.md` §12, the user, 2026-12-20): the on-screen Lua console
    (§12.1: a key combination focuses it; live Lua with a line editor and history); an
    88-key keyboard strip coloured by each key's state (§12.2); a splash screen for the
