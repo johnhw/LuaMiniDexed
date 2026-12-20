@@ -233,9 +233,13 @@ function M.run(log)
   view.views = 0
   menu.config.display.type = type0
   wait(menu.WelcomeQuiet + 10)
-  keys(0)                               -- (the hook goes)
+  notes = {}
+  keys(0)                               -- (a key up, or an empty report, is no input)
+  check("hook stays for a key up", hooked(), true)
+  keys(Z); keys(0)                      -- (the hook goes, the key plays)
   hooks.off("midi.note_on", note_on)
   check("hook gone at last", hooked(), false)
+  check("hook gone: the key plays", table.concat(notes, " "), "1:60")
 
   -- The boot's problems message matters more: it ends the welcome (and
   -- the first input then acts)
