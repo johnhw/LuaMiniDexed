@@ -36,8 +36,7 @@ the approach, the hardware tests, and what has and has not been tested.
 | `delay/`, `chorus/`, `eq/`, `stereo/`, `compressor/` | measured responses, stability, cost |
 | `waves/`, `logwaves/`, `tx81z/` | the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables |
 | `tgqueue/` | a TG's event queue keeps room for what ends sound: key ups, notes off, panic, a pedal let go, behind a flood of controls |
-| `sound/drift-test.sh` | HDMI's second output: the drift resampler (`core/driftresampler.h`) against simulated clocks, ±150 ppm: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
-| `ansi/` | `tools/ansi2lua.py` (ANSI art as pictures for the HDMI screen): colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, and each picture read back by LuaJIT |
+| `sound/`, `ansi/` | HDMI's drift resampler and the ANSI picture converter (and the pictures in `examples/pictures`): see `tests/README.md`'s table |
 | `config-defaults.sh` | C++'s fallback defaults agree with the Lua schema |
 | `config-equiv.sh`, `perf-equiv.sh` | the ini converter against the old loader: every setting of every test, shipped and hardware file, and 362 Soundplantage performances |
 | `schema.sh` | `tools/schema.json` is current |
@@ -134,7 +133,8 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   malformed MIDI through the serial parser over telnet.
 
 **Rules, so the Pi stays reachable:** never write `wpa_supplicant.conf`, `firmware/`,
-`config.txt`, `cmdline.txt` or the network settings; settings changed for a test are
+`cmdline.txt` or the network settings; `config.txt` only with the card's own backed up
+and put back after (the HDMI tests: `notes/hdmi-progress.md`); settings changed for a test are
 changed from the card's own file and put back. A kernel goes on the card only after the
 QEMU suite passed with it. Anything that could stop the boot is tried in QEMU first. FTP
 `QUIT` reboots the Pi (`deploy.py` closes without it). One telnet client at a time.
