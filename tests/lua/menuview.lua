@@ -1,0 +1,165 @@
+-- Test of the menus' outline on the screen (lua/menuview.lua, panels.menu;
+-- notes/hdmi-menu.md §2, §6). Run with the console command "test menuview".
+--
+-- With the log held off the panes, three menu panels (one short enough to
+-- scroll, one inline) follow the menus as the test drives them:
+--   1. A list: the path, the items (► submenus), the highlight, each
+--      value's widget (a bar with its number, choices, text).
+--   2. A value edited: the edit colours; set_value redrawn; a value not its
+--      default in the changed colour.
+--   3. Redraws: at the next frame after the menus write the display (the
+--      menu.shown hook), else at the widget's rate (every 10 frames).
+--   4. Scrolling: the highlight kept in view, ▲ ▼ where there is more.
+--   5. An effect's choices; a menu not last in its panel refused.
+-- The hash covers the cells after each part.
+
+local N = require "native"
+local T = N.test
+local screen = require "screen"
+local panels = require "panels"
+local menu = require "menu"
+local menuview = require "menuview"
+local config = require "config"
+local S = require "synth"
+local hash = require "tests.hash"
+
+local M = {}
+
+function M.run(log)
+  if screen.stats().available == 0 then
+    log("no screen (screen.enabled false, or no framebuffer)")
+    return false
+  end
+  local h = hash.new()
+  local count, failed = 0, 0
+  local function check(ok, what)
+    count = count + 1
+    if not ok then
+      failed = failed + 1
+      log("FAILED: " .. what)
+    end
+  end
+  local volume, cutoff, mono = S.get(1, "volume"), S.get(1, "cutoff"), S.get(1, "mono")
+
+  T.md_test_screen_hold(1)
+  T.md_test_screen_clear()
+  config.set("screen.margin_x", 0)
+  config.set("screen.margin_y", 0)
+  local ok, err = panels.show { cols = {
+    { size = 40, rows = {
+      { size = 14, name = "short", widgets = { panels.menu() } },
+      { name = "menu", title = "Menu", widgets = { panels.menu() } },
+    } },
+    { size = 60, name = "inline", widgets = { panels.menu { inline = true } } },
+    { name = "rest" },
+  } }
+  check(ok, "shown: " .. tostring(err))
+  local st = menuview.style()
+  local function pane(name) return panels.get(name).text_pane end
+  local W = 36                                  -- (40 less the frame and the pads)
+  local function line(name, r) return (pane(name):read(1, r, W)) end
+  local function attr(name, col, r)
+    local _, a = pane(name):read(1 + col, r, 1)
+    return a[1]
+  end
+  -- the first row (from 0) of name's pane that holds text, or nil
+  local function find(name, text, from)
+    local _, rows = screen.size()
+    for r = from or 0, rows - 1 do
+      local ok2, l = pcall(line, name, r)
+      if not ok2 or not l then return nil end
+      if l:find(text, 1, true) then return r end
+    end
+  end
+  local function colours(fg, bg) return fg + 256 * bg end
+
+  -- 1. a list
+  menu.event("home")
+  S.set(1, "cutoff", 42)
+  S.set(1, "mono", false)
+  menu.go("/TG1/Cutoff")
+  menu.event("back")
+  panels.update(1)
+  check(line("menu", 0):sub(1, 4) == "\26TG1", "the path: " .. line("menu", 0))
+  local r = find("menu", " Cutoff")
+  check(r ~= nil, "Cutoff listed")
+  r = r or 0
+  check(attr("menu", 1, r) == colours(st.highlight_fg, st.highlight_bg), "Cutoff highlighted")
+  local bar = line("menu", r + 1)
+  check(bar:sub(1, 3) == "  [" and bar:find("42", 1, true) and bar:sub(35, 35) == "]",
+        "its bar, with its number, under it: " .. bar)
+  check(find("menu", " \16Pitch Bend") ~= nil, "a submenu marked")
+  local pm = find("menu", "Poly/Mono")
+  check(pm and line("menu", pm + 1):sub(1, 14) == "   Poly   Mono", "Poly/Mono's choices: " .. (pm and line("menu", pm + 1) or "?"))
+  check(pm and attr("menu", 3, pm + 1) == colours(st.highlight_fg, st.choice), "the chosen one reversed")
+  local ir = find("inline", "Cutoff")
+  check(ir and (pane("inline"):read(1, ir, 58)):find("[", 1, true), "inline: the bar beside its label")
+  h:add(N.md_screen_hash())
+
+  -- 2. a value edited
+  menu.go("/TG1/Volume")
+  panels.update(1)
+  r = find("menu", " Volume") or 0
+  check(attr("menu", 1, r) == colours(st.edit_fg, st.edit_bg), "Volume edited: the edit colours")
+  menu.set_value(64)
+  panels.update(1)
+  check(line("menu", r + 1):find("64", 1, true), "set_value: redrawn: " .. line("menu", r + 1))
+  menu.event("back")
+  menu.event("up")
+  panels.update(1)
+  check(attr("menu", 1, r) == colours(st.changed, st.bg), "not its default: the changed colour")
+  h:add(N.md_screen_hash())
+
+  -- 3. redraws: by the hook at once, else at the rate
+  menu.event("up")
+  panels.update(1)
+  local cr = find("menu", " Cutoff") or 0
+  S.set(1, "cutoff", 10)                        -- (no display written)
+  panels.update(1)
+  check(line("menu", cr + 1):find("42", 1, true), "a value changed elsewhere: not at once")
+  panels.update(9)
+  check(line("menu", cr + 1):find("10", 1, true), "then at the rate: " .. line("menu", cr + 1))
+  h:add(N.md_screen_hash())
+
+  -- 4. scrolling (the short panel: 12 rows)
+  menu.go("/TG1/Compressor")
+  menu.event("back")
+  panels.update(1)
+  local sr = find("short", "Compressor")
+  check(sr ~= nil, "the highlight scrolled into view")
+  check(attr("short", 1, sr or 0) == colours(st.highlight_fg, st.highlight_bg), "and highlighted")
+  check(line("short", 1):sub(-1) == "\30", "more above: " .. line("short", 1):sub(-1):byte())
+  menu.go("/TG1/Voice")
+  menu.event("back")
+  panels.update(1)
+  check(find("short", " Voice") ~= nil, "scrolled back to the top")
+  check(line("short", 11):sub(-1) == "\31", "more below")
+  h:add(N.md_screen_hash())
+
+  -- 5. an effect's choices; a refused layout
+  local effects = menu.menus.effects
+  if effects and effects[1] and menu.go("/Effects/" .. effects[1].name) then
+    panels.update(1)
+    local er = find("inline", "Type")
+    local l = er and pane("inline"):read(1, er, 58) or ""
+    check(l:find(" Plate ", 1, true) and l:find(" Dattorro ", 1, true), "the reverb's types: " .. l)
+  end
+  local ok2, e2 = panels.show { widgets = { panels.menu(), panels.gap() } }
+  check(not ok2 and tostring(e2):find("is its last", 1, true), "a menu not last refused: " .. tostring(e2))
+
+  panels.stop()
+  S.set(1, "volume", volume)
+  S.set(1, "cutoff", cutoff)
+  S.set(1, "mono", mono)
+  menu.event("home")
+  config.set("screen.margin_x", nil)
+  config.set("screen.margin_y", nil)
+  T.md_test_screen_clear()
+  screen.reset()
+  T.md_test_screen_hold(0)
+  log(("%d checks, %d failed"):format(count, failed))
+  log("hash " .. h:hex())
+  return failed == 0
+end
+
+return M

@@ -61,11 +61,16 @@
 --           a percentage of min-max)
 --   panels.row(widget, ...)                  widgets side by side, each
 --           its own width (or an equal share)
+--   panels.menu({ inline, every, colours... })   the rows left: the menus
+--           as an outline (menuview.lua: its Theme's names for colours),
+--           redrawn as the menus change; inline: each value beside its
+--           label, not under it. The panel's last widget
 --   panels.log({ heading, level, source, wrap })   the rows left: a log
 --           pane (level "none" by default: only what is printed to it,
 --           panel:print(text, fg)); heading a row above it
---   panels.bar_runs(width, fraction, text, fg, bg)   a bar's cells as runs
---           for pane:put, the text over its middle (the menu's bars)
+--   panels.bar_runs(width, fraction, text, fg, bg, from, empty_fg)   a
+--           bar's cells as runs for pane:put, full from from (default 0)
+--           to fraction, the text over its middle (the menu's bars)
 --
 -- A panel takes a text pane only if it has a widget that changes, and a
 -- log pane for its log; frames, titles and fixed labels are drawn on the
@@ -90,7 +95,7 @@ M.Theme = {
   border_bg = 0, title_fg = "bright_white", on = "bright_green", off = 237,
 }
 M.Square = "\254"               -- ■
-local Full, Half, Empty = "\219", "\221", "\176"        -- █ ▌ ░
+local Full, Half, RightHalf, Empty = "\219", "\221", "\222", "\176"     -- █ ▌ ▐ ░
 
 local function fail(fmt, ...)
   error("panels: " .. fmt:format(...), 0)
@@ -490,11 +495,18 @@ function Widget.update_vu(w, s, frames)
   s:put(w.at, w.row, runs)
 end
 
--- A bar's runs: width cells, fraction full (in halves), text over its
--- middle (in the bar's colours swapped where it is full)
-function M.bar_runs(width, fraction, text, fg, bg)
-  if type(fraction) ~= "number" or fraction ~= fraction then fraction = 0 end
-  local halves = floor(max(0, min(1, fraction)) * width * 2 + 0.5)
+-- A bar's runs: width cells, full (in halves) from from (default 0: the
+-- left end; a signed value's bar grows from its 0 mark) to fraction, text
+-- over its middle (in the bar's colours swapped where it is full); its
+-- empty cells in empty_fg (default fg)
+local function clamp01(x)
+  if type(x) ~= "number" or x ~= x then return 0 end
+  return max(0, min(1, x))
+end
+function M.bar_runs(width, fraction, text, fg, bg, from, empty_fg)
+  local a, b = clamp01(from or 0), clamp01(fraction)
+  if a > b then a, b = b, a end
+  local h0, h1 = floor(a * width * 2 + 0.5), floor(b * width * 2 + 0.5)
   text = screen.cells(text or "")
   if #text > width then text = "" end
   local t0 = floor((width - #text) / 2)
@@ -508,15 +520,17 @@ function M.bar_runs(width, fraction, text, fg, bg)
     cur[#cur + 1], attr = ch, a
   end
   for i = 0, width - 1 do
-    local full = 2 * i + 2 <= halves
-    local half = not full and 2 * i + 1 <= halves
+    local left = 2 * i >= h0 and 2 * i < h1
+    local right = 2 * i + 1 >= h0 and 2 * i + 1 < h1
+    local full = left and right
     local k = i - t0
     if k >= 0 and k < #text then
       if full then emit(text:sub(k + 1, k + 1), bg, fg)
       else emit(text:sub(k + 1, k + 1), fg, bg) end
     elseif full then emit(Full, fg, bg)
-    elseif half then emit(Half, fg, bg)
-    else emit(Empty, fg, bg) end
+    elseif left then emit(Half, fg, bg)
+    elseif right then emit(RightHalf, fg, bg)
+    else emit(Empty, empty_fg or fg, bg) end
   end
   if #cur > 0 then runs[#runs + 1] = screen.raw(table.concat(cur)); runs[#runs + 1] = { attr % 256, floor(attr / 256) } end
   return runs
@@ -590,6 +604,37 @@ function M.log(o)
                          source = o.source, wrap = o.wrap })
 end
 
+-- The menus as an outline (menuview.lua): the rows left. Redrawn at the
+-- next frame after the menus write the display (the menu.shown hook), and
+-- every frames (default 10) for values changed from elsewhere (MIDI)
+local menu_writes = 0          -- (the hook counts the writes)
+function M.menu(o)
+  o = o or {}
+  local ok, st = pcall(require("menuview").style, o)
+  if not ok then fail("menu: %s", tostring(st)) end
+  hooks.on("menu.shown", function() menu_writes = menu_writes + 1 end, { name = "panels.menu" })
+  return widget("menu", { rows = 1, fill = true, every = 1, often = every(o, 10), style = st })
+end
+function Widget.draw_menu(w, s, col, row, width)
+  w.at, w.width, w.cache, w.state, w.seen = col, width, {}, w.state or {}, nil
+  Widget.update_menu(w, s, 0)
+end
+function Widget.update_menu(w, s, frames)
+  if not w.width or w.width < 4 then return end
+  w.since_draw = (w.since_draw or 0) + frames
+  if w.seen == menu_writes and w.since_draw < w.often then return end
+  w.seen, w.since_draw = menu_writes, 0
+  local rows, err = call(w, require("menuview").rows, w.width, w.height, w.style, w.state)
+  if err then return end
+  for r = 1, w.height do
+    local x = rows[r]
+    if x and w.cache[r] ~= x.key then
+      s:put(w.at, w.row + r - 1, x.runs)
+      w.cache[r] = x.key
+    end
+  end
+end
+
 function Widget.draw(w, s, col, row, width)
   w.row = row
   Widget["draw_" .. w.kind](w, s, col, row, width)
@@ -641,6 +686,11 @@ local function make(p, x, y, w, h, i)
   for k, wd in ipairs(widgets) do
     if getmetatable(wd) ~= Widget then fail("panel %s: widget %d is not a widget", spec.name or i, k) end
     if logw then fail("panel %s: the log is its last widget", spec.name or i) end
+    if wd.fill then             -- (the menu: the rows left)
+      if widgets[k + 1] then fail("panel %s: the %s is its last widget", spec.name or i, wd.kind) end
+      wd.rows = max(1, ih - row)
+      wd.height = wd.rows
+    end
     if wd.kind == "log" then
       logw = wd
       if wd.heading then panel.placed[#panel.placed + 1] = { w = M.label(wd.heading), row = row }; row = row + 1 end

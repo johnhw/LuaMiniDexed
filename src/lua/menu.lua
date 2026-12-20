@@ -1522,13 +1522,40 @@ local function value_of(it, up, tg)
   return nil
 end
 
--- The value of item i of the list shown (nil: none, or a list is not
--- shown). Errors are the caller's (a view calls it with pcall).
+-- The list a view shows: the one shown, or while a value's screen is
+-- shown, the list it was opened from (with that item highlighted).
+--   { items = the menu, shown = { i, ... } (the items not passed over:
+--     unused TGs), highlight = i, editing = true while an item's own screen
+--     is shown, path = { name, ... } (the items opened to get to the list) }
+function M.list()
+  local editing = s.current == nil
+  local items = s.current or s.parent or {}
+  local shown = {}
+  for i = 1, #items do
+    if not unused(items, i) then shown[#shown + 1] = i end
+  end
+  local path = {}
+  for d = 0, s.depth - (editing and 2 or 1) do
+    local f = s.stack[d]
+    local it = f and at(f.menu, f.selection)
+    path[#path + 1] = it and it.name or "?"
+  end
+  return { items = items, shown = shown, highlight = editing and s.item or s.selection,
+           editing = editing, path = path }
+end
+
+-- The value of item i of M.list()'s list (nil: none). Errors are the
+-- caller's (a view calls it with pcall).
 function M.value_at(i)
-  local it = at(s.current, i)
-  if not it then return nil end
-  local tg = s.current == menus.tg and s.parameter or this_tg()
-  return value_of(it, s.parameter, tg)
+  if s.current then
+    local it = at(s.current, i)
+    if not it then return nil end
+    local tg = s.current == menus.tg and s.parameter or this_tg()
+    return value_of(it, s.parameter, tg)
+  end
+  local it = at(s.parent, i)
+  if not it or s.depth == 0 then return nil end
+  return value_of(it, s.stack[s.depth - 1].parameter, this_tg())
 end
 
 -- What is being edited (a value's screen shown), or nil (a list): { item,

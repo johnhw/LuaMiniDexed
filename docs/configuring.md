@@ -422,8 +422,16 @@ The widgets are `label`, `gap`, `value` (a colour table, a rate in frames), `ind
 (a label and a square, lit by a true value or, for a few frames, by a count that
 changes), `channels` (16 of them), `vu` (a meter in dB: it rises at once, falls 20 dB
 a second and holds its peak for a second, all adjustable), `bar` (the value
-shown over it), `row` (widgets side by side) and `log`. Each calls its function at its
-own rate, and draws only what changed. Frames, titles and fixed labels go on the
+shown over it), `row` (widgets side by side), `menu` and `log`. Each calls its function at its
+own rate, and draws only what changed.
+
+`P.menu()` (the last widget of its panel: it takes the rows left) shows the menus as an
+outline: the items opened to get there, then the list in full, with each value's
+widget under its name (`P.menu { inline = true }`: beside it). A range is a bar with its
+number, a few choices are shown in a row with the chosen one reversed, a switch is a
+square lit when on. A name in yellow has a value that is not its default. It is the
+same menu as the LCD's: whatever moves one (the encoder, the keys, MIDI, a script's
+`menu.go`) moves the other, at the next frame. Frames, titles and fixed labels go on the
 background, so a panel takes a pane only for widgets that change and for its log (16
 panes at most). The comments at the top of `lua/panels.lua` list every option.
 
