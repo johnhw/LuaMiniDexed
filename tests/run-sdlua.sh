@@ -104,7 +104,7 @@ run
 check restore-all "restored SD:/lua/synth.lua" "src	@lua/midi.lua	@lua/main.lua" "safe	0"
 rm -rf "$OUT/sdlua-back" && mkdir -p "$OUT/sdlua-back"
 mcopy -s -i "$IMG" ::/lua "$OUT/sdlua-back/"
-rm -rf "$OUT/sdlua-back/lua/tests"
+rm -rf "$OUT/sdlua-back/lua/tests" "$OUT/sdlua-back/lua/library"	# (the card's, not modules)
 diff -r "$OUT/sdlua" "$OUT/sdlua-back/lua" > /dev/null || { echo "sdlua restore-all: SD:/lua/ is not as shipped"; STATUS=1; }
 
 "$REPO/qemu/make-sd.sh" >/dev/null	# back to the default (no copies)
