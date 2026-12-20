@@ -16,7 +16,7 @@
 --            (every frame and title)
 --   roles    a panel's by its role (a layout's panel { role = ... }): the
 --            same. The roles these themes colour: audio, messages,
---            console, title, menu, status, network, settings, log
+--            console, title, menu, status, synth, network, settings, log
 --   panels   a panel's own, by its name: the same (for one layout's
 --            panels: a theme for every layout colours roles)
 --   menu     the menu's (menuview.lua's Theme: bg, path, submenu, changed,
@@ -50,6 +50,7 @@ M.midnight = {
             off = "mn_dim", on = 84 },
   roles = { audio = { accent = 84 }, messages = { accent = 80 }, console = { accent = 221 },
             title = { accent = 75 }, menu = { accent = 75 }, status = { accent = 215 },
+            synth = { accent = 117 },
             network = { accent = 141 }, settings = { accent = 141, bg = "mn_raised" },
             log = { accent = 103 } },
   menu = { bg = "mn_bg", path = "mn_label", submenu = 117, highlight_bg = 75, bar = 39,
@@ -68,6 +69,7 @@ M.neon = {
             off = "nn_dim", on = 51 },
   roles = { audio = { accent = 205 }, messages = { accent = 51 }, console = { accent = 228 },
             title = { accent = 205 }, menu = { accent = 51 }, status = { accent = 213 },
+            synth = { accent = 219 },
             network = { accent = 51 }, settings = { accent = 213, bg = "nn_raised" },
             log = { accent = 141 } },
   menu = { bg = "nn_bg", path = "nn_label", submenu = 51, highlight_bg = 205, changed = 228,
@@ -86,6 +88,7 @@ M.ember = {
             off = "em_dim", on = 214 },
   roles = { audio = { accent = 214 }, messages = { accent = 73 }, console = { accent = 186 },
             title = { accent = 208 }, menu = { accent = 214 }, status = { accent = 208 },
+            synth = { accent = 173 },
             network = { accent = 73 }, settings = { accent = 179, bg = "em_raised" },
             log = { accent = 137 } },
   menu = { bg = "em_bg", path = "em_label", submenu = 222, highlight_bg = 214, bar = 208,

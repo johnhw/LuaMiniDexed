@@ -3,7 +3,7 @@
 --
 --   Audio | OSC/MIDI | title         | Stats | Network
 --         |          | Configuration |----------------
---   Lua console                      | Menu
+--   Synth | Lua console              | Menu
 --   Keyboard (the 88 keys, every TG's notes: panels.keys)
 --   System log
 --
@@ -27,6 +27,8 @@ local fx = require "fx"
 local net = require "net"
 local osc = require "osc"
 local cpuguard = require "cpuguard"
+local performance = require "performance"
+local tempo = require "tempo"
 
 -- The colours: a theme of lua/themes.lua by name (plain, midnight, neon,
 -- ember, or one of your own; "default" is themes.Default)
@@ -190,9 +192,36 @@ local Messages = { weight = 30, rows = {
     widgets = { P.log { heading = "Event Ch Val  Velocity" } } },
 } }
 
+-- The synth: the performance, the tempo, and a row a TG (its MIDI
+-- channel, voice, volume, pan and the notes it sounds); more TGs than fit
+-- are shown a page at a time
+local function pan(v)           -- (0 left, 64 centre, 127 right)
+  if v == 64 then return "C" end
+  return (v < 64 and "L%d" or "R%d"):format(math.abs(v - 64))
+end
+local function tg_setting(path) return function(tg) return synth.get(tg, path) end end
+local Sounding = { { 0, 240 }, { 1e9, "bright_green" } }
+local Synth = { weight = 40, name = "synth", title = "Synth", align = "left", role = "synth",
+                widgets = {
+  P.value("Performance", function() return performance.name(performance.current()) end,
+          { label_width = 12, every = 500 }),
+  P.value("Tempo", function() return tempo.bpm() end,
+          { label_width = 12, every = 500, format = "%.0f bpm" }),
+  P.gap(),
+  P.table({
+    { heading = "TG", fn = function(tg) return tg end, width = 2, align = "right" },
+    { heading = "Ch", fn = tg_setting("channel"), width = 4, align = "right" },
+    { heading = "Voice", fn = synth.voice_name, width = 10 },
+    { heading = "Vol", fn = tg_setting("volume"), width = 3, align = "right" },
+    { heading = "Pan", fn = tg_setting("pan"), format = pan, width = 3, align = "right" },
+    { heading = "Notes", fn = function(tg) return (synth.voice_count(tg)) end, width = 5,
+      align = "right", colours = Sounding },
+  }, { count = synth.tg_count }),
+} }
+
 -- The Lua console (screenconsole.lua: F12 on a PC keyboard), and what Lua
 -- prints
-local Lua = { weight = 16, name = "lua", title = "Lua console", align = "left", role = "console",
+local Lua = { weight = 76, name = "lua", title = "Lua console", align = "left", role = "console",
               widgets = { P.console() } }
 
 -- The name in the Dreadlock letters (SD:/pictures/title.lua, 49 x 3), white
@@ -208,6 +237,17 @@ local Title = { size = 7, name = "title", border = "double", role = "title", wid
 
 local Menu = { weight = 27, name = "menu", title = "Menu", align = "left", role = "menu",
                widgets = { P.menu() } }
+
+-- The heart: lit for HeartMs at each beat, so the screen shows it is
+-- alive, and a cue in time: on the beat while the transport runs, else
+-- at the tempo set (tempo.bpm)
+local HeartMs = 100
+local function heart()
+  local phase
+  if tempo.running() then phase = tempo.beat() % 1
+  else phase = sched.now() / 60e6 * tempo.bpm() % 1 end    -- (sched.now: us)
+  return phase * tempo.ms(1) < HeartMs
+end
 
 -- A value in the stats' columns, read every ms
 local function stat(label, fn, every, o)
@@ -229,7 +269,8 @@ local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", ro
              { format = "%g kHz" }),
         stat("Chunk", function() local _, us = config.audio_chunk(config.current)
                                  return ("%.1f ms"):format(us / 1000) end, 2000)),
-  P.row(stat("Missed", reading("underruns"), 500, { colours = Missed })),
+  P.row(stat("Missed", reading("underruns"), 500, { colours = Missed }),
+        P.indicators({ { "Heart", heart } })),
 } }
 
 local Network = { weight = 30, name = "network", title = "Network", align = "left",
@@ -276,7 +317,7 @@ local Layout = { rows = {
   { weight = 39, cols = {
     { weight = 116, rows = {
       { weight = 23, cols = { Audio, Messages, { weight = 56, rows = { Title, Configuration } } } },
-      Lua,
+      { weight = 16, cols = { Synth, Lua } },
     } },
     { weight = 68, rows = {
       { weight = 12, cols = { Stats, Network } },

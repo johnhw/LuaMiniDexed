@@ -457,10 +457,25 @@ function M.run(log)
   local print_before = print
   each("hdmilayout", function()
     pump(300)
-    for _, name in ipairs { "audio", "osc", "midi", "lua", "title", "menu", "stats", "network",
-                            "configuration", "keyboard", "log" } do
+    for _, name in ipairs { "audio", "osc", "midi", "synth", "lua", "title", "menu", "stats",
+                            "network", "configuration", "keyboard", "log" } do
       check("hdmilayout: panel " .. name, panels.get(name) ~= nil, true)
     end
+    -- the synth's table: TG 1's row (its number, its channel)
+    local synth_pane = panels.get("synth") and panels.get("synth").text_pane
+    local tg1 = synth_pane and synth_pane:read(1, 4, 7) or ""
+    check("hdmilayout: TG 1's row", tg1, (" 1 %4s"):format(tostring(synth.get(1, "channel"))))
+    -- the heart: lit and unlit, beat by beat
+    local stats = panels.get("stats") and panels.get("stats").text_pane
+    local at = stats and (stats:read(0, 5, stats.w)):find("Heart", 1, true)
+    local seen, kinds = {}, 0
+    if at then
+      pump(4 * tempo.ms(1), function()      -- (four beats: a slow host skips frames)
+        local _, a = stats:read(at + 4, 5, 1)
+        if not seen[a[1]] then seen[a[1]], kinds = true, kinds + 1 end
+      end)
+    end
+    check("hdmilayout: the heart beats", kinds, 2)
     inject(0x90, 61, 67)
     inject(0xB0, 18, 29)
     inject(0x80, 61, 0)
