@@ -521,6 +521,11 @@ extern "C"
 	/* not drawn within 2 s: let go): what changes behind it shows when */ \
 	/* it ends (screen.splash) */ \
 	X (void, md_screen_freeze, (unsigned nMillis)) \
+	/* The screen black (bBlank 1: drawn black and sent out once, then */ \
+	/* nothing drawn or sent; the cells and the log change as ever */ \
+	/* behind it, and no freeze holds it) or shown again (0: every cell */ \
+	/* drawn again, sent out once all are) */ \
+	X (void, md_screen_blank, (int bBlank)) \
 	/* At boot only, until the boot's splash has run (1 if it ran, 0 */ \
 	/* if not): the cells faded in from white over nFadeMillis (eased: */ \
 	/* t to the power nEaseMilli / 1000, at most 8), then held */ \
