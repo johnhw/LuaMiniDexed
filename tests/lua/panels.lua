@@ -14,8 +14,13 @@
 --      with its value over it, values (a colour table, a rate in frames, a
 --      broken source), side by side; a log printed to.
 --   4. Unchanged sources draw nothing; screen.redraw keeps everything.
---   5. Refused layouts (too many panes, bad widgets) keep the screen; a
---      layout of another's stops the panels.
+--   5. Refused layouts (too many panes, bad widgets, a widget placed
+--      twice) keep the screen; options not known or of the wrong kind
+--      refused, numbers out of range clamped; a layout of another's stops
+--      the panels.
+--   6. Times in ms (every); a NaN count does not keep a square lit; a bar's
+--      label not in ASCII; a failing source reported by its panel's
+--      number when it has no name.
 -- The hash covers the cells after each part, and the pixels once.
 
 local N = require "native"
@@ -23,6 +28,7 @@ local T = N.test
 local screen = require "screen"
 local panels = require "panels"
 local config = require "config"
+local fault = require "fault"
 local hash = require "tests.hash"
 
 local M = {}
@@ -121,7 +127,7 @@ function M.run(log)
         panels.bar("Master volume", function() return v.vol end),
         panels.gap(),
         panels.indicators({ { "Reverb", yes }, { "Chorus", no }, { "FX", no },
-                            { "EQ", no }, { "Comp.", no }, { "Delay", yes } }, { columns = 3, width = 9 }),
+                            { "EQ", no }, { "Comp.", no }, { "Delay", yes } }, { columns = 3, column_width = 9 }),
       } },
       { rows = {
         { name = "osc", title = "OSC", widgets = { panels.log { heading = "Path            Values" } } },
@@ -280,11 +286,56 @@ function M.run(log)
   refused({ widgets = { panels.log {}, panels.gap() } }, "the log is its last", "a widget after a log")
   check(not pcall(panels.value, "x", 42), "a value with no function refused")
   check(not pcall(panels.vu, "x", function() end, { colours = { { "a" } } }), "a bad colour table refused")
+  check(not pcall(panels.value, "x", yes, { colour = 3 }), "an option not known refused")
+  check(not pcall(panels.value, "x", yes, { width = "3" }), "an option of the wrong kind refused")
+  check(not pcall(panels.indicators, { { "a", yes } }, { width = 9 }), "indicators: width is column_width")
+  check(not pcall(panels.picture, { rows = { { "a", "\7" } } }, { colours = {} }),
+        "picture: colours is recolour")
+  local c = panels.value("x", yes, { width = 0, label_width = -3, every = -1 })
+  check(c.width == 1 and c.label_width == 0 and c.every == 0, "numbers out of range clamped")
+  check(panels.gap(2.5).rows == 2, "a gap's rows: whole")
+  local twice = panels.value("x", yes)
+  refused({ cols = { { name = "a", widgets = { twice } }, { name = "b", widgets = { twice } } } },
+          "placed twice", "a widget in two panels")
+  refused({ name = "a", widgets = { panels.row(twice, panels.gap()), twice } }, "placed twice",
+          "a widget in a row and beside it")
+  local pic, why = panels.picture("SD:/no/such.lua")
+  check(pic == nil and tostring(why):find("such", 1, true), "a picture file not there: nil, why")
+  pic, why = panels.picture({ rows = { { 1, 2 } } })
+  check(pic == nil and why, "a picture not valid: nil, why")
   check(T.md_screen_hash() == before and panels.get("stats") == stats, "the panels kept")
   screen.layout()
   check(panels.get("stats") == nil, "another layout: the panels gone")
   panels.update(10)                             -- (nothing to do, no error)
   h:add(T.md_screen_hash())
+
+  -- 6. times in ms; a NaN count; a bar's label; an unnamed panel's reports
+  local n, reads = 1, 0
+  ok, err = panels.show { cols = { { widgets = {
+    panels.indicators({ { "N", function() return n end } }),
+    panels.bar("Gain \194\176", function() return 0.5 end),
+    panels.value("R", function() reads = reads + 1; return reads end, { every = 100 }),
+    panels.value("B", function() error("broken on purpose") end),
+  } }, { name = "rest" } } }
+  check(ok, "a layout of an unnamed panel: " .. tostring(err))
+  local up = panels.get("rest") and screen.panes[1]
+  if up then
+    local function lit_n() local _, a2 = up:read(2, 0, 1); return a2[1] == On end
+    n = 2
+    panels.update(1)
+    check(lit_n(), "a count changed: lit")
+    n = 0 / 0
+    panels.update(10)
+    check(not lit_n(), "a NaN count: unlit after the hold")
+    same(up:read(1, 1, 6), screen.cells("Gain \194\176"), "a bar's label: its cells, once")
+    local r0 = reads
+    panels.update(2)
+    check(reads == r0, "every 100 ms: not after 67")
+    panels.update(1)
+    check(reads == r0 + 1, "then after 100")
+    check(fault.last and fault.last.where == "panels 1 value", "an unnamed panel's reports: "
+          .. tostring(fault.last and fault.last.where))
+  end
 
   panels.stop()
   config.set("screen.margin_x", nil)            -- (as the settings have them)

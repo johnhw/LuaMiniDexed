@@ -255,12 +255,15 @@ function M.report(log)
   N.md_loop_stats(info, 0)
   log(("fuzzui: main loop: %d passes, longest %d us (synth %d, Lua %d, screen %d)")
     :format(info.passes, info.pass_worst, info.synth_worst, info.lua_worst, info.screen_worst))
-  local faults = 0
+  -- (the hostile panel's sources and widgets fail on purpose: counted apart)
+  local faults, on_purpose = 0, 0
   for where, n in pairs(fault.counts) do
-    faults = faults + n
+    if tostring(where):find("^panels hostile ") then on_purpose = on_purpose + n
+    else faults = faults + n end
     log(("fuzzui: errors at %s: %d"):format(where, n))
   end
-  log(("fuzzui: errors caught: %d (before: %d)"):format(faults, faults0))
+  log(("fuzzui: errors caught: %d (before: %d; the hostile panel's: %d)")
+    :format(faults, faults0, on_purpose))
   for what, n in pairs(stats.throws or {}) do log(("fuzzui: thrown %dx: %s"):format(n, what)) end
   log(("fuzzui: thrown: %d"):format(stats.thrown or 0))
   local kinds = {}
