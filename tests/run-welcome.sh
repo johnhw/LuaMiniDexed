@@ -3,7 +3,7 @@
 # The welcome at boot (display.welcome, menu.welcome): the test card has none
 # (qemu/make-sd.sh), so this boots once with the default's text, checks that
 # the display shows it over the menus' first screen and that the first PC
-# key ends it (tests/cmd/welcome.cmd). The rest of the welcome is tested by
+# key ends it, playing nothing (tests/cmd/welcome.cmd). The rest of the welcome is tested by
 # "test welcome" (tests/lua/welcome.lua).
 #
 # Usage: tests/run-welcome.sh   (after qemu/build.sh)
@@ -21,7 +21,7 @@ mdeltree -i "$OUT/sd.img" ::/performance && mmd -i "$OUT/sd.img" ::/performance
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/welcome.cmd" >/dev/null || STATUS=1
 got=$(sed -n 's/^.*lua: welcome-check //p' "$OUT/welcome.log" | tr -d '\r')
 want="boot: MiniDexed over MiniDexed||TG1
-after a key: none"
+after a key: none, notes 0"
 if [ "$got" == "$want" ]; then
 	echo "welcome: PASS"
 else

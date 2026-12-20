@@ -36,7 +36,9 @@
 --                            a control or a PC key (the ui.input hook), used
 --                            up, as are those that follow it until there
 --                            has been none for M.WelcomeQuiet ms (the rest
---                            of a turn, a key's release). The menus go on
+--                            of a turn). A PC key held down from then may
+--                            play with the next key pressed (its press was
+--                            used up, so it counts as new). The menus go on
 --                            underneath, and show then. ""/nil: it ends. At
 --                            the start: the display.welcome setting's. With
 --                            no display (display.type "none") and no view
@@ -1240,7 +1242,8 @@ function M.welcome(text)
   local lines = {}
   for line in (text .. "\n"):gmatch("(.-)\r?\n") do lines[#lines + 1] = line end
   display.welcome(lines)
-  -- (first: what it uses up, a script's ui.input hook does not see)
+  -- (before a script's ui.input hook, which does not see what it uses up;
+  -- after the screen's wake, screenui's at -2000, which only watches)
   hooks.on("ui.input", welcome_input, { name = "menu.welcome", owner = false, order = -1000 })
   shown_again()
   return true

@@ -240,6 +240,13 @@ local function escape(text)
   end))
 end
 
+-- The screen as these rows, sent (M.flush)
+local function send(columns, line1, line2, tail, extra)
+  pending = M.screen(columns, line1, line2, tail, extra)
+  pending.full = M.format_rows(columns, line1, line2, tail, extra)
+  M.flush()
+end
+
 function M.write(menu, param, value, down, up)
   last = { menu, param, value, down, up }
   if trace.enabled("lcd") then
@@ -264,9 +271,7 @@ function M.write(menu, param, value, down, up)
       for r = 1, nrows do trace.write("lcd", "row %d|%s", r, escape(r <= 2 and (r == 1 and line1 or line2) or extra[r - 2])) end
     end
   end
-  pending = M.screen(columns, line1, line2, tail, extra)
-  pending.full = M.format_rows(columns, line1, line2, tail, extra)
-  M.flush()
+  send(columns, line1, line2, tail, extra)
 end
 
 -- Draws the screen again: the last write, the display.draw hook run anew
@@ -295,10 +300,7 @@ function M.welcome(lines)
   end
   local columns, nrows = M.get_columns(), math.max(M.get_rows(), 2)
   local rows = M.centred(lines, columns, nrows)
-  local extra = { unpack(rows, 3) }
-  pending = M.screen(columns, rows[1], rows[2], "", extra)
-  pending.full = M.format_rows(columns, rows[1], rows[2], "", extra)
-  M.flush()
+  send(columns, rows[1], rows[2], "", { unpack(rows, 3) })
 end
 
 function M.welcome_lines() return welcome end
