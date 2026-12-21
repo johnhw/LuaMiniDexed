@@ -183,7 +183,7 @@ bool CUserInterface::Initialize (void)
 	{
 		LCDWrite ("\x1B[H\x1B[J");		// cursor home and clear screen
 		LCDWrite ("\x1B[?25l\x1B""d+");	// cursor off, autopage mode
-		LCDWrite ("MiniDexed\nLoading...");
+		LCDWrite ("LuaMiniDexed\nLoading...");
 	}
 	if (m_pLCDBuffered)
 	{

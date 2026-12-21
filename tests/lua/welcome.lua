@@ -88,16 +88,16 @@ function M.run(log)
   local blank = (" "):rep(16)
 
   -- The setting and its default
-  check("default", config.default("display.welcome"), "MiniDexed")
+  check("default", config.default("display.welcome"), "LuaMiniDexed")
   check("test card: none", config.current.display.welcome, "")
 
   -- Shown: centred on the columns, the lines on the rows
   menu.event("home")
   local home = menu.path()
   take()
-  menu.welcome("MiniDexed")
-  check("default shown", take(), shows("   MiniDexed    ", blank))
-  check("lines", table.concat(display.welcome_lines(), "|"), "MiniDexed")
+  menu.welcome("LuaMiniDexed")
+  check("default shown", take(), shows("  LuaMiniDexed  ", blank))
+  check("lines", table.concat(display.welcome_lines(), "|"), "LuaMiniDexed")
   menu.welcome("Hello\nWorld 2026")
   check("two lines", take(), shows("     Hello      ", "   World 2026   "))
   menu.welcome("One\nTwo\nThree")

@@ -43,8 +43,11 @@
 --                            the start: the display.welcome setting's. With
 --                            no display (display.type "none") and no view
 --                            of the menus on the HDMI screen, nobody sees
---                            it: the first input ends it, and acts
+--                            it: the first input ends it, and acts. The
+--                            setting's, if it is one line, has the IP
+--                            address put under it once the network is up
 --   menu.WelcomeQuiet        (300 ms)
+--   menu.WelcomeIPCheck      ms between looks for the IP address (500)
 -- For a view that shows more than the LCD (the HDMI screen's, menuview.lua;
 -- its keys, menukeys.lua):
 --   menu.list()              the list shown (below)
@@ -1290,6 +1293,30 @@ function M.welcome(text)
   return true
 end
 
+-- The display.welcome setting's welcome, at the start. One line only: the
+-- Pi's IP address goes under it once the network is up (looked for every
+-- M.WelcomeIPCheck ms while the welcome shows); with a "\n" the text is all
+-- the user's
+M.WelcomeIPCheck = 500
+local function welcome_setting(text)
+  M.welcome(text)
+  if not text or text == "" or text:find("\n", 1, true) then return end
+  local lines = display.welcome_lines()
+  local task
+  local function ip()
+    if display.welcome_lines() ~= lines then return task:cancel() end   -- (ended, or another welcome)
+    if bit.band(native.md_net_state(), 4) == 0 then return end         -- (not up yet)
+    local n = native.md_net_ip()
+    if n == 0 then return end
+    lines = { lines[1], require("net").format_ip(n) }
+    display.welcome(lines)
+    shown_again()
+    task:cancel()
+  end
+  task = sched.every(M.WelcomeIPCheck, ip)
+  ip()
+end
+
 -- If there were problems (fault.problems): how many, and the first (often
 -- the cause of the rest), for M.ProblemTime. main.lua's boot shows them
 -- once the start-up performance plays; the menu's Problems lists them. They
@@ -2373,7 +2400,7 @@ function M.start(cfg)
   end
   M.reset(cfg)
   ui.set_menus(M)
-  M.welcome(cfg.display.welcome)
+  welcome_setting(cfg.display.welcome)
   handle(Update)
   -- a performance loaded otherwise than by the menus (MIDI, the console):
   -- what could be undone is gone

@@ -79,9 +79,9 @@ step() { echo "== $*"; }
 step "sync to $CLONE, version $VERSION"
 sync
 trap 'sync' EXIT		# takes the stamp out again
-sed -i "s/^M.BootText = .*/M.BootText = \"MiniDexed\\\\n$STAMP\"/" "$CLONE/src/lua/display.lua"
-sed -i "s/MiniDexed\\\\nLoading\\.\\.\\./MiniDexed\\\\n$STAMP/" "$CLONE/src/core/userinterface.cpp"
-grep -qF "MiniDexed\\n$STAMP\"" "$CLONE/src/lua/display.lua" || { echo "package-release.sh: display.lua not stamped" >&2; exit 1; }
+sed -i "s/^M.BootText = .*/M.BootText = \"LuaMiniDexed\\\\n$STAMP\"/" "$CLONE/src/lua/display.lua"
+sed -i "s/LuaMiniDexed\\\\nLoading\\.\\.\\./LuaMiniDexed\\\\n$STAMP/" "$CLONE/src/core/userinterface.cpp"
+grep -qF "LuaMiniDexed\\n$STAMP\"" "$CLONE/src/lua/display.lua" || { echo "package-release.sh: display.lua not stamped" >&2; exit 1; }
 
 # 3. The kernels
 mkdir -p "$CLONE/sdcard"

@@ -321,11 +321,13 @@ The size in characters follows from the display: 16x2 for an HD44780, 20x2
 the first knob turn, button press or PC key; that input only clears it (it does nothing
 else), and the menus show as they are by then. The HDMI screen's menu panel shows it
 too. With no display and no menu panel on the HDMI screen nobody sees it, and the first
-input acts as ever. A problem found at boot (the "N problems" message) replaces it.
+input acts as ever. A one-line welcome gets the Pi's IP address on its second line once
+the network is up (with `network.enabled`); a welcome of two lines (with a `\n`) is all
+yours, with no address. A problem found at boot (the "N problems" message) replaces it.
 Changed while running, it applies at the next boot.
 
 ```lua
-display.welcome = "MiniDexed"           -- the default
+display.welcome = "LuaMiniDexed"        -- the default (the IP address under it)
 display.welcome = "Stage left\nPiano"   -- \n starts a new line
 display.welcome = ""                    -- none: the menus straight away
 ```

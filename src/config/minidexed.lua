@@ -179,13 +179,13 @@ performance = {
 
 -- Display: which one, its size in characters, what it shows; its own settings are in the section of its type
 display = {
-  type = "none",           -- none, hd44780, ssd1306 or st7789
-  columns = nil,           -- 1 to 40; nil: the display's: 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)
-  rows = nil,              -- 1 to 8; nil: 2 (an SSD1306: a row per 16 pixels)
-  midi_activity = false,   -- the last column of line 1 flashes * for a note, ~ for a CC
-  show_midi_edits = true,  -- a voice parameter changed by SysEx (an editor) is shown for a moment
-  show_cc_edits = true,    -- a value a CC moves (the CC map, MIDI learn) is shown for a moment
-  welcome = "MiniDexed",   -- shown at power on until a control or a PC key is first used (that input does nothing else), each line centred; \n splits the lines; "": none (at the next boot)
+  type = "none",             -- none, hd44780, ssd1306 or st7789
+  columns = nil,             -- 1 to 40; nil: the display's: 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)
+  rows = nil,                -- 1 to 8; nil: 2 (an SSD1306: a row per 16 pixels)
+  midi_activity = false,     -- the last column of line 1 flashes * for a note, ~ for a CC
+  show_midi_edits = true,    -- a voice parameter changed by SysEx (an editor) is shown for a moment
+  show_cc_edits = true,      -- a value a CC moves (the CC map, MIDI learn) is shown for a moment
+  welcome = "LuaMiniDexed",  -- shown at power on until a control or a PC key is first used (that input does nothing else), each line centred; one line has the IP address put under it once the network is up; \n splits the lines (and leaves the address out); "": none (at the next boot)
 }
 
 -- HDMI screen: panes of the log and of scripts' text, at a fixed frame rate (lua/screen.lua)

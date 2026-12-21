@@ -61,7 +61,7 @@ local hooks = require "hooks"
 
 local M = {}
 
-M.BootText = "MiniDexed\nLoading..."
+M.BootText = "LuaMiniDexed\nLoading..."
 M.columns = nil
 
 local ESC = "\27"
