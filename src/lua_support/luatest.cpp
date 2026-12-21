@@ -51,10 +51,10 @@ static void GeneratorHandler (TKernelTimerHandle hTimer, void *pParam, void *pCo
 	}
 }
 
-// Returns 0 if a generator is still running
+// Returns 0 if a generator is still running, or no device is given
 int md_test_midi_gen (const char *pDevice, unsigned nPeriodMs, unsigned nCount)
 {
-	if (s_Generator.nRemaining > 0)
+	if (pDevice == 0 || s_Generator.nRemaining > 0)
 	{
 		return 0;
 	}

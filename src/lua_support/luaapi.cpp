@@ -379,7 +379,9 @@ void CLuaAPI::SetEngine (CLuaEngine *pEngine)
 
 bool CLuaAPI::CallHook (const char *pModule, const char *pFunction)
 {
-	return s_pEngine != 0 && s_pEngine->CallFunction (pModule, pFunction, 0, 0);
+	// (no state: a restart that failed, which Reset's hook still meets)
+	return    s_pEngine != 0 && s_pEngine->GetState () != 0
+	       && s_pEngine->CallFunction (pModule, pFunction, 0, 0);
 }
 
 // Reads the bytes received so far, without waiting. Returns their number.

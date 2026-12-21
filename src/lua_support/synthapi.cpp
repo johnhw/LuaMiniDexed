@@ -1100,7 +1100,9 @@ void md_test_engine (int nTG, char *pDump, unsigned nSize)
 void md_tg_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (AnyTG (nTG)) s_pEngine->SetNoteLimits (nLow, nHigh, nShift, nTG);
+	// (held to MIDI's notes: the engine adds the shift in 16 bits)
+	if (AnyTG (nTG)) s_pEngine->SetNoteLimits (nLow < 127 ? nLow : 127, nHigh < 127 ? nHigh : 127,
+						   nShift < -127 ? -127 : nShift > 127 ? 127 : nShift, nTG);
 }
 
 
