@@ -2,10 +2,12 @@
 -- notes/hdmi-menu.md §3, §5). Run with the console command "test menukeys".
 --
 --   1. Without a menu view the keys are pckeyboard.lua's alone.
---   2. In a list: ↑ ↓ move the highlight as the screen shows it, → opens,
---      ← and Esc go back.
---   3. A value: arrows step it, Shift finer, Ctrl by 10, Home and End its
---      ends, Backspace its default, Esc back; Enter flips a switch.
+--   2. In a list: ↑ ↓ move the highlight as the screen shows it, onto the
+--      Back row at the end; → and Enter open a submenu, ← Esc and Back go
+--      back.
+--   3. A value highlighted: → ← step it (opened or not), Shift finer, Ctrl
+--      by 10, Home and End its ends, Delete its default; ↑ ↓ move on and
+--      never change it; Esc goes back past it; Enter flips a switch.
 --   4. The number field: typed and drawn, set by Enter, refused in red,
 --      left by Esc; it takes every key, so no note plays.
 --   5. Ctrl with a letter plays nothing; the parser (menukeys.parse).
@@ -48,7 +50,7 @@ function M.run(log)
     h:add(name):add(tostring(got))
   end
   local saved = {}
-  for _, k in ipairs { "volume", "cutoff", "mono", "compressor.enabled" } do saved[k] = S.get(1, k) end
+  for _, k in ipairs { "volume", "cutoff", "mono", "compressor.enabled", "pitch_bend.range" } do saved[k] = S.get(1, k) end
   local function key(code, mods) return keys.key(code, mods or 0) end
   local function typed(text) screentest.typed(key, text) end
 
@@ -66,6 +68,9 @@ function M.run(log)
   check("no view: keypad enter selects", menu.path(), "/TG1/Cutoff")
   menu.event("back")
 
+  -- (a loaded host's QEMU can take over panels.SlowMs a draw: not stopped)
+  local slow_ms = panels.SlowMs
+  panels.SlowMs = 1000
   screentest.held(function()
     local ok, err = panels.show { cols = {
       { size = 40, name = "menu", widgets = { panels.menu() } }, { name = "rest" } } }
@@ -75,50 +80,80 @@ function M.run(log)
 
     -- 2. a list
     menu.event("home")
+    menu.go("/TG1")
+    menu.event("back")
+    local above = menu.path()                     -- (TG1's list's parent)
     menu.go("/TG1/Cutoff")
     menu.event("back")
     check("down: the next", key(Down) and menu.current().name, "Resonance")
     check("up: back again", key(Up) and menu.current().name, "Cutoff")
+    menu.go("/TG1/Edit Voice")
+    menu.event("back")
     key(Right)
-    check("right: opened", menu.path(), "/TG1/Cutoff")
+    check("right: a submenu opened", menu.path(), "/TG1/Edit Voice")
+    key(Left)                                     -- (on OP1: a submenu, not a value)
+    check("left: back", menu.path(), "/TG1")
+    key(Enter)
+    check("enter: opened", menu.path(), "/TG1/Edit Voice")
     key(Esc)
     check("esc: back", menu.path(), "/TG1")
     menu.go("/TG1/Pitch Bend")
-    key(Left)
-    check("left: back", menu.path(), "/TG1")
+    S.set(1, "pitch_bend.range", 2)
+    key(Left)                                     -- (on Bend Range: a value)
+    check("left on a value: a step, not back", menu.path() .. " " .. S.get(1, "pitch_bend.range"),
+          "/TG1/Pitch Bend/Bend Range 1")
+    key(Esc)
+    check("esc: back from it", menu.path(), "/TG1")
     check("a key not its own", key(Z), false)                   -- (a note)
+    -- the Back row, after the last item
+    menu.go("/TG1/Pitch Bend/Bend Step")
+    menu.event("back")
+    check("the last: down to Back", key(Down) and view.on_back(menu.list()), true)
+    check("on Back: down stays", key(Down) and view.on_back(menu.list()), true)
+    check("up: the last again", key(Up) and not view.on_back(menu.list())
+          and menu.current().name, "Bend Step")
+    key(Down)
+    key(Enter)
+    check("enter on Back: back", menu.path(), "/TG1")
+    check("the top: no Back", view.has_back { path = {} }, false)
 
     -- 3. a value
     S.set(1, "cutoff", 50)
     menu.go("/TG1/Cutoff")
-    key(Up)
-    check("up: a step", S.get(1, "cutoff"), 51)
+    menu.event("back")                            -- (highlighted, not opened)
+    key(Right)
+    check("right: a step", S.get(1, "cutoff"), 51)
     key(Left)
     check("left: a step down", S.get(1, "cutoff"), 50)
-    key(Up, K.Ctrl)
+    key(Right, K.Ctrl)
     check("ctrl: 10 steps", S.get(1, "cutoff"), 60)
+    key(Down)
+    check("down: the next item, the value as it was", menu.current().name .. " "
+          .. S.get(1, "cutoff"), "Resonance 60")
+    key(Up)
     key(Home)
     check("home: the least", S.get(1, "cutoff"), 0)
     key(End)
     check("end: the most", S.get(1, "cutoff"), 99)
     S.set(1, "cutoff", 50)
-    key(Backspace)
-    check("backspace: the default", S.get(1, "cutoff"), 99)
+    key(K.Delete)
+    check("delete: the default", S.get(1, "cutoff"), 99)
     key(Esc)
+    check("esc: back past the value", menu.path(), above)
     S.set(1, "volume", 64)
     menu.go("/TG1/Volume")
     key(Right)
     check("volume: its step", S.get(1, "volume"), 72)
     key(Right, K.Shift)
     check("shift: by 1", S.get(1, "volume"), 73)
-    key(Esc)
     S.set(1, "compressor.enabled", false)
     menu.go("/TG1/Compressor/On")
     key(Enter)
     check("enter: a switch flipped", S.get(1, "compressor.enabled"), true)
     key(Enter)
     check("and back", S.get(1, "compressor.enabled"), false)
-    key(Esc)
+    key(Backspace)
+    check("backspace: back", menu.path(), "/TG1")
 
     -- 4. the number field
     S.set(1, "cutoff", 10)
@@ -138,7 +173,7 @@ function M.run(log)
     local kbd_notes = 0
     local kbd = pckeyboard.new(function() kbd_notes = kbd_notes + 1 end)
     local report = ffi.new("uint8_t[8]")
-    report[1] = Z                                 -- (C3, but the field takes it)
+    report[1] = Z                                 -- (a note, but the field takes it)
     kbd(report, 8)
     report[1] = 0
     kbd(report, 8)
@@ -158,7 +193,7 @@ function M.run(log)
     key(Esc)
     check("esc: closed", view.field, nil)
     check("esc: the value as it was", S.get(1, "cutoff"), 50)
-    check("esc again: back", key(Esc) and menu.path(), "/TG1")
+    check("esc again: back", key(Esc) and menu.path(), above)
     menu.go("/TG1/Cutoff")
     key(Enter); typed("45"); key(Left); typed("2")
     check("the field: edited at its cursor", view.field and view.field.ed.text, "425")
@@ -192,6 +227,7 @@ function M.run(log)
     check("stopped: no view", view.views, 0)
   end)
   for k, v in pairs(saved) do S.set(1, k, v) end
+  panels.SlowMs = slow_ms
   menu.event("home")
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())

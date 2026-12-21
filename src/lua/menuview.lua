@@ -6,7 +6,9 @@
 --    →Save                 more
 --     ►Load                the list: ► an item that opens a submenu, the
 --      Level               highlight reversed; a value item's label, then
---      [█████42%░░░░░░░]   its widget under it (or beside it: inline)
+--      [█████42%░░░░░░░]   its widget under it (or beside it: inline);
+--     ◄Back                every list but the top one ends with Back (the
+--                          screen's only: menukeys.lua moves onto it)
 --
 -- A value's widget is chosen by what it is (menu.value_at's record, its
 -- kind):
@@ -16,6 +18,8 @@
 --   more of them         ◄ Sine ►
 --   a switch (Off, On)   ■ On, the square lit when on
 --   a text               the text
+-- The highlight in the edit colours: an item's screen of its own is open
+-- (Store, Learn CC: its LCD line under it), a name is typed, or a number.
 -- A label in the changed colour: the value is not its default. A number
 -- of fewer than M.Detents steps has a detent mark (·) for each, where they
 -- fit. A name being typed (menukeys.lua) shows its cursor.
@@ -42,6 +46,11 @@
 --           choose from (menukeys.lua's, the only writer; drawn here), below
 --   menuview.owner(l)   what a picker belongs to (l: menu.list()): one whose
 --           owner is not that any more is not drawn (the menus moved on)
+--   menuview.back       { items, at } while the Back row is highlighted
+--           (menukeys.lua's; it holds while the list and its highlight do)
+--   menuview.has_back(l), menuview.on_back(l)   whether list l (menu.list())
+--           has the Back row, and has it highlighted
+--   menuview.BackName   its name ("Back")
 --   menuview.Theme      the colours by name (fg, bg, path, submenu, changed,
 --           highlight_fg/_bg, edit_fg/_bg, bar, bar_edit, bar_bg,
 --           bar_empty, choice, on, off, field_fg/_bg, field_error)
@@ -79,6 +88,17 @@ M.field = nil
 -- what is typed), matches = { k, ... } (the names that hold it), at (in
 -- matches) }, or nil
 M.picker = nil
+
+-- The Back row (menukeys.lua moves onto it): every list but the top one
+-- has it, last
+M.BackName = "Back"
+M.back = nil
+function M.has_back(l) return #l.path > 0 end
+function M.on_back(l)
+  local b = M.back
+  return b ~= nil and not l.editing and b.items == l.items and b.at == l.highlight
+end
+local BackItem = {}             -- (the Back row as an item, for item_rows)
 
 -- What a picker belongs to: the item edited, or the list shown (l:
 -- menu.list())
@@ -259,7 +279,7 @@ local function item_rows(it, r, st, width, o, f)
     bg = editing and st.edit_bg or st.highlight_bg
   end
   local name = cells(it.name)
-  local mark = it.menu and M.Sub or " "
+  local mark = it == BackItem and M.Left or it.menu and M.Sub or " "
   if st.inline and r then
     label:add(mark .. name, fg, bg):pad(indent + 1 + lw + 1, bg):add(" ")
     if f then field(label, f.ed, f.error, st, width) else widget(label, r, st, width, editing) end
@@ -432,16 +452,22 @@ function M.rows(width, height, st, state)
     has[l.items[i]] = v ~= nil
     return v
   end
+  local back = M.has_back(l)
+  local on_back = back and M.on_back(l)
   local heights, total, hl_from, hl_to = {}, 0, 1, 1
   for n, i in ipairs(l.shown) do
     local it = l.items[i]
     if has[it] == nil then value(i) end
-    local hl = i == l.highlight
+    local hl = i == l.highlight and not on_back
     local h = 1
     if not st.inline and (has[it] or (hl and l.editing)) then h = 2 end
     heights[n] = h
     if hl then hl_from, hl_to = total + 1, total + h end
     total = total + h
+  end
+  if back then                          -- (the Back row: one high)
+    if on_back then hl_from, hl_to = total + 1, total + 1 end
+    total = total + 1
   end
   -- scrolled to keep the highlight in view
   local area = height - #rows
@@ -453,36 +479,45 @@ function M.rows(width, height, st, state)
   -- the items in view, each made again only when what it shows changed
   local drawn = state.drawn
   local lines, at = {}, 0
+  local function draw(it, v, hl, editing, f)
+    o.has, o.indent, o.lw = v ~= nil, indent, lw
+    -- (the edit colours: a screen of its own, a name typed, a number field)
+    o.mode = editing and (not v or v.cursor ~= nil or f ~= nil) and 2 or hl and 1 or 0
+    o.lcd = editing and not v and lcd or nil
+    o.value, o.text, o.cursor = v and v.value, v and v.text or it.name, v and v.cursor
+    o.kind, o.default = v and v.kind, v and v.default
+    o.ftext, o.fpos, o.ferror = f and f.ed.text, f and f.ed.pos, f and f.error
+    local d = drawn[it]
+    if not d then
+      d = {}
+      drawn[it] = d
+    end
+    local changed = not d.rows
+    for _, k in ipairs(Shown) do
+      if d[k] ~= o[k] then
+        d[k] = o[k]
+        changed = true
+      end
+    end
+    if changed then d.rows = item_rows(it, v, st, cw, d, f) end
+    return d.rows
+  end
   for n, i in ipairs(l.shown) do
     local h = heights[n]
     if at + h > top and at < top + area then
       local it = l.items[i]
       local v = value(i)
-      local hl = i == l.highlight
+      local hl = i == l.highlight and not on_back
       local editing = hl and l.editing
       local f = editing and M.field and M.field.item == it and M.field or nil
-      o.has, o.indent, o.lw = v ~= nil, indent, lw
-      o.mode = editing and 2 or hl and 1 or 0
-      o.lcd = editing and not v and lcd or nil
-      o.value, o.text, o.cursor = v and v.value, v and v.text, v and v.cursor
-      o.kind, o.default = v and v.kind, v and v.default
-      o.ftext, o.fpos, o.ferror = f and f.ed.text, f and f.ed.pos, f and f.error
-      local d = drawn[it]
-      if not d then
-        d = {}
-        drawn[it] = d
-      end
-      local changed = not d.rows
-      for _, k in ipairs(Shown) do
-        if d[k] ~= o[k] then
-          d[k] = o[k]
-          changed = true
-        end
-      end
-      if changed then d.rows = item_rows(it, v, st, cw, d, f) end
-      for k = 1, h do lines[at + k] = d.rows[k] end
+      local rows_of = draw(it, v, hl, editing, f)
+      for k = 1, h do lines[at + k] = rows_of[k] end
     end
     at = at + h
+  end
+  if back and at + 1 > top and at < top + area then
+    BackItem.name = M.BackName
+    lines[at + 1] = draw(BackItem, nil, on_back, false, nil)[1]
   end
   for k = 1, area do
     local x = lines[top + k]

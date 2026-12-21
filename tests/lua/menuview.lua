@@ -5,7 +5,8 @@
 -- scroll, one inline) follow the menus as the test drives them:
 --   1. A list: the path, the items (► submenus), the highlight, each
 --      value's widget (a bar with its number, choices, text).
---   2. A value edited: the edit colours; set_value redrawn; a value not its
+--   2. A value edited: highlighted as in the list (the edit colours are a
+--      screen of its own's: Store); set_value redrawn; a value not its
 --      default in the changed colour.
 --   3. Redraws: at the next frame after the menus write the display (the
 --      menu.shown hook), else at the widget's rate (every 10 frames).
@@ -38,6 +39,9 @@ function M.run(log)
   end
   local volume, cutoff, mono = S.get(1, "volume"), S.get(1, "cutoff"), S.get(1, "mono")
 
+  -- (a loaded host's QEMU can take over panels.SlowMs a draw: not stopped)
+  local slow_ms = panels.SlowMs
+  panels.SlowMs = 1000
   screentest.held(function()
     local ok, err = panels.show { cols = {
       { size = 40, rows = {
@@ -101,7 +105,7 @@ function M.run(log)
     menu.go("/TG1/Volume")
     panels.update(1)
     r = find("menu", " Volume") or 0
-    check(attr("menu", I, r) == colours(st.edit_fg, st.edit_bg), "Volume edited: the edit colours")
+    check(attr("menu", I, r) == colours(st.highlight_fg, st.highlight_bg), "Volume edited: highlighted")
     menu.set_value(64)
     panels.update(1)
     check(line("menu", r + 1):find("64", 1, true), "set_value: redrawn: " .. line("menu", r + 1))
@@ -137,7 +141,27 @@ function M.run(log)
     check(line("short", 11):sub(-1) == "\31", "more below")
     h:add(T.md_test_screen_hash())
 
-    -- 5. an effect's choices; a refused layout
+    -- 5. the Back row, last; an effect's choices; a refused layout
+    menu.go("/TG1/Pitch Bend/Bend Step")
+    menu.event("back")
+    panels.update(1)
+    local br = find("menu", "\17Back")
+    local function dump(name)
+      local out = {}
+      for k = 0, 20 do
+        local ok3, l = pcall(line, name, k)
+        if ok3 and l then out[#out + 1] = l:gsub("%s+$", "") end
+      end
+      return table.concat(out, "|")
+    end
+    check(br ~= nil and br > (find("menu", "Bend Step") or 99), "Back, after the last item: "
+          .. dump("menu"))
+    menu.go("/TG1/Edit Voice/Store")
+    panels.update(1)
+    local sr2, ic = find("menu", " Store") or 0, 0
+    while line("menu", ic):match("^ *\26") do ic = ic + 1 end
+    check(attr("menu", ic, sr2) == colours(st.edit_fg, st.edit_bg), "a screen of its own: the edit colours: " .. menu.path() .. " " .. dump("menu"))
+    menu.event("back")
     local effects = menu.menus.effects
     if effects and effects[1] and menu.go("/Effects/" .. effects[1].name) then
       panels.update(1)
@@ -152,6 +176,7 @@ function M.run(log)
   S.set(1, "volume", volume)
   S.set(1, "cutoff", cutoff)
   S.set(1, "mono", mono)
+  panels.SlowMs = slow_ms
   menu.event("home")
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())
