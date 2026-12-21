@@ -51,9 +51,8 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 		const range = x => (f.min !== undefined && x < f.min ? [f.min, true]
 			: f.max !== undefined && x > f.max ? [f.max, true] : [x, false]);
 		switch (f.type) {
-		case 'number': case 'voice':
-			if (f.step !== undefined) return typeof v === 'number' && Number.isFinite(v) ? range(v) : null;	// (real)
-			return Number.isInteger(v) ? range(v) : null;
+		case 'number': case 'voice': return Number.isInteger(v) ? range(v) : null;
+		case 'real': return typeof v === 'number' && Number.isFinite(v) ? range(v) : null;
 		case 'bool': return typeof v === 'boolean' ? [v, false] : null;
 		case 'string': return typeof v === 'string' ? [v, false] : null;
 		case 'choice': {

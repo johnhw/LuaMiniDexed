@@ -22,9 +22,9 @@
 --                 largest script, performance and names it takes
 --
 -- Each field: { path, label, type, default, min, max, choices, values,
--- format, doc }. type is "number", "choice" (choices: the names shown;
--- values: what the table holds, when they are not the names), "bool",
--- "text", or perffile's own for a TG setting ("channel", "response", ...;
+-- format, doc }. type is "number" (whole), "real", "choice" (choices: the
+-- names shown; values: what the table holds, when they are not the
+-- names), "bool", "text", or perffile's own for a TG setting ("channel", "response", ...;
 -- a channel's choices are the values it takes, channels.lua's order).
 -- A voice byte's range is the engine's (md_voice_byte_max): such a field
 -- has byte (its offset: an operator's within its 21 bytes) and shift (what
@@ -174,7 +174,6 @@ end
 local function setting(row)
   local f = { path = row[1], type = row[2], default = row[3], min = row.min, max = row.max,
         choices = row.choices, doc = row.doc }
-  if f.type == "real" then f.type = "number"; f.step = 0.1 end
   if f.type == "response" then f.choices = response.Shapes end
   if f.type == "channel" then           -- (kinds.lua's: 1-16, and the row's others)
     f.choices = {}

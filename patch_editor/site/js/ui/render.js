@@ -57,6 +57,8 @@ const words = path => {
 // an envelope item's prefix: "pitch_eg." (or "" for none)
 const eg = item => item.path ? `${item.path}.` : '';
 
+const RealStep = 0.1;		// a real number's step, if its field gives none
+
 // A field and the layout's item as the slider's spec
 function specOf(f, item) {
 	const spec = {
@@ -65,6 +67,9 @@ function specOf(f, item) {
 		format: item.format ?? f.format, expand: item.expand, toggle: item.toggle, labels: item.labels, hint: f.doc,
 	};
 	switch (f.type) {
+	case 'real':		// (a whole number's step is 1, the slider's own)
+		spec.step = f.step ?? RealStep;
+		break;
 	case 'bool':
 		spec.choices = ['off', 'on'];
 		spec.store = 'bool';
