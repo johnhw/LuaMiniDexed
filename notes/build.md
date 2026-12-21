@@ -432,7 +432,17 @@ These changes also apply on real hardware:
     all takes about 4 ms; parsing the source took 73-98 ms.
   * `config.load` read the settings file twice and the last-good copy on
     each boot (34 ms); the copy is now compared and kept after the boot.
-  * The firmware takes 0.57 s.
+  * The firmware takes 0.57 s by the boot marks, but the system timer does not count from
+    the reset: it starts partway through the Pi's boot ROM, EEPROM bootloader and
+    firmware. Measured from outside (2026-12-21: the host's time from the console's
+    `reboot` to the Pi's `md_clock_us` once it answers), 5.6-5.7 s pass before the timer
+    starts on both Pi 4s, with the release card and the development card alike; a power
+    cycle seemed quicker (the LCD's first text about 3 s after power on, by eye). The
+    LCD's boot text is written at 0.66 s and its first screen sent by 0.79 s on the timer,
+    so the wait is the Pi's own, before the kernel. The start-up performance's load
+    (First Light: 140 ms) is work, not waiting between main-loop passes: its steps took
+    up to 0.87 ms a 512-byte read (32 of them), 4.4 ms a TG parsed and 2.8 ms a TG applied
+    (`performance.step_us`); taking several steps a pass at boot gained nothing.
   * The screen, logger, SD card and mount take 0.05 s. Two changes to Circle
     made that 0.81 s shorter:
     * Circle's delay loop calibration took 0.27 s and only logs a
