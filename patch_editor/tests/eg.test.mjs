@@ -1,11 +1,13 @@
-// The envelope's model (site/js/ui/egmodel.js) against the engine: the
-// times the graph shows are the times a note takes.
+// The envelope as drawn (site/js/ui/egmodel.js: the engine's own Env run
+// by ed_eg_segments) against the engine's sound: the times the graph shows
+// are the times a note takes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engine, peaks } from './engine-api.mjs';
-import { segments, Amp } from '../site/js/ui/egmodel.js';
+import { segments, Amp, useEngine } from '../site/js/ui/egmodel.js';
 
 const rate = 48000;
+useEngine((await engine(rate)).M);
 
 // an engine with nothing but the TG's voice: no compressor (it would hold
 // the level up), no effects (a reverb's tail would fill the quiet)

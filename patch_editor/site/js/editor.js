@@ -49,6 +49,7 @@ import { startAudio } from './audio.js';
 import { createSound } from './sound.js';
 import { pcKeyboard } from './keys.js';
 import { slider } from './ui/slider.js';
+import { useEngine } from './ui/egmodel.js';
 import { piProtocol } from './topi.js';
 import { midiHeader } from './ui/midiheader.js';
 import { piDialog } from './ui/topidialog.js';
@@ -76,6 +77,7 @@ const [engine, rawSchema, layout, rom, demoText] = await Promise.all([
 mark('loaded');
 if (!engine._ed_init(48000, TGs, 16, 0)) throw new Error('the engine did not start');
 const schema = completeSchema(rawSchema, engine);
+useEngine(engine);			// (the envelopes drawn: ui/egmodel.js)
 const scratch = engine._malloc(16);
 const Pi = piProtocol(rawSchema.sysex);	// the Pi's upload protocol (scripts.lua)
 const DX7 = dx7(schema, { tx81zFreq: ext => { engine.HEAPU8.set(ext, scratch); return engine._ed_tx81z_freq(scratch); } });
