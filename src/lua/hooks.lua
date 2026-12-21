@@ -113,6 +113,9 @@
 --   file.changed (path, op)
 --       a file was written (op "write") or deleted ("delete") from
 --       outside: over FTP (live.lua). path: "SD:/lua/x.lua", say
+--   osc.message (address, args, msg)
+--       an OSC message, before osc.map and the built-in addresses
+--       (declared by osc.lua). true: used up.
 --   screen.layout (panes)
 --       the HDMI screen's background was cleared and its frames drawn
 --       (screen.lua): draw what a script keeps there (headers, pictures).
@@ -188,6 +191,11 @@ for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_afte
         "tempo.continue", "tick", "file.changed", "screen.layout", "print" } do
   M.Points[p] = true
 end
+M.Points["net.up"] = true
+M.Points["learn.learnt"] = true
+M.Points["learn.several"] = true
+M.Points["voice.edited"] = true
+M.Points["target.moved"] = true
 
 function M.point(name)
   assert(type(name) == "string", "hook point must be a string")

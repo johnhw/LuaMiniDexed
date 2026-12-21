@@ -47,14 +47,9 @@ every module. Load one with `local synth = require "synth"`.
 | `hooks.off(point, fn_or_name)` | Removes one (by name: from a script, only its own) |
 | `hooks.run(point, ...)`, `hooks.point(name)` | Runs, or declares, a point of your own |
 
-Points: `midi.in`, `midi.note_on`, `midi.note_off`, `midi.cc`,
-`midi.program`, `midi.pitch_bend`, `midi.aftertouch`,
-`midi.poly_aftertouch`, `midi.sysex`, `midi.system`, `midi.after`,
-`midi.out`, `midi.panic`, `ui.event`, `ui.input`, `menu.build`, `display.draw`, `keys`,
-`performance.load`, `performance.applied`, `performance.save`, `tick`,
-`tempo.start`, `tempo.stop`, `tempo.continue`, `osc.message`,
-`file.changed`. Their arguments are in
-[Hook points](using_lua.md#hook-points).
+The points (MIDI by message type, the controls and menus, the display and
+screen, performances, the transport, OSC, files, the network, MIDI learn)
+and their arguments are listed in [Hook points](using_lua.md#hook-points).
 
 ## Time: `sched` and `tempo`
 
