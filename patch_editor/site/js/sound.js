@@ -187,8 +187,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 			}
 		});
 		const r = routes[t];
-		const ch = value('channel');
-		r.channel = ch === 'omni' || ch === 'off' ? ch : whole(ch);
+		r.channel = value('channel');		// (1-16, 'omni' or 'off': which no note's channel is)
 		r.every = clamp(whole(value('note_filter.every')), 1, 12);
 		r.offset = clamp(whole(value('note_filter.offset')), 0, r.every - 1);
 		r.low = clamp(whole(value('velocity_low')), 1, 127);

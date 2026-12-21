@@ -56,7 +56,6 @@ const words = path => {
 };
 // an envelope item's prefix: "pitch_eg." (or "" for none)
 const eg = item => item.path ? `${item.path}.` : '';
-const Channels = ['off', 'omni', ...Array.from({ length: 16 }, (_, i) => i + 1)];
 
 // A field and the layout's item as the slider's spec
 function specOf(f, item) {
@@ -80,9 +79,9 @@ function specOf(f, item) {
 			spec.hint = [f.choices.join(', '), spec.hint].filter(Boolean).join('\n');
 		}
 		break;
-	case 'channel':
-		spec.choices = Channels.map(String);
-		spec.values = Channels;
+	case 'channel':		// (its choices: the values, as channels.lua orders them)
+		spec.choices = f.choices.map(String);
+		spec.values = f.choices;
 		break;
 	}
 	return spec;

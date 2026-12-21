@@ -23,7 +23,8 @@
 -- Each field: { path, label, type, default, min, max, choices, values,
 -- format, doc }. type is "number", "choice" (choices: the names shown;
 -- values: what the table holds, when they are not the names), "bool",
--- "text", or perffile's own for a TG setting ("channel", "response", ...).
+-- "text", or perffile's own for a TG setting ("channel", "response", ...;
+-- a channel's choices are the values it takes, channels.lua's order).
 -- A voice byte's range is the engine's (md_voice_byte_max): such a field
 -- has byte (its offset: an operator's within its 21 bytes) and shift (what
 -- the table adds to the byte), and min and max are filled in by the
@@ -58,6 +59,7 @@ local waves = require "waves"
 local tx81z = require "tx81z"
 local perf = require "perffile"
 local response = require "response"
+local channels = require "channels"
 
 -- A voice table's path for a voices.lua row: the EGs' rates and levels
 -- are lists ("rate3" is rates.2, from 0 as the editor counts)
@@ -157,6 +159,15 @@ local function setting(row)
         choices = row.choices, doc = row.doc }
   if f.type == "real" then f.type = "number"; f.step = 0.1 end
   if f.type == "response" then f.choices = response.Shapes end
+  if f.type == "channel" then           -- (kinds.lua's: 1-16, and the row's others)
+    f.choices = {}
+    for _, ch in ipairs(channels.All) do
+      if type(ch) == "number" then f.choices[#f.choices + 1] = ch end
+    end
+    for _, ch in ipairs(row.channels or { channels.Omni, channels.Disabled }) do
+      f.choices[#f.choices + 1] = ch
+    end
+  end
   return f
 end
 local tg, performance = {}, {}

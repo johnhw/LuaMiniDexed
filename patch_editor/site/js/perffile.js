@@ -60,8 +60,7 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 			const x = typeof v === 'string' ? v.toLowerCase() : v;
 			return f.choices.includes(x) ? [x, false] : null;
 		}
-		case 'channel':
-			return (Number.isInteger(v) && v >= 1 && v <= 16) || v === 'omni' || v === 'off' ? [v, false] : null;
+		case 'channel': return f.choices.includes(v) ? [v, false] : null;
 		case 'response': return typeof v === 'string' || isTable(v) ? [v, false] : null;
 		case 'ops': {
 			if (!isObject(v) && !Array.isArray(v)) return null;

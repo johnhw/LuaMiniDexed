@@ -79,7 +79,7 @@
   "tg": [
     {"default": 1, "doc": "voice bank (the number its file name starts with)", "max": 16384, "min": 1, "path": "bank", "type": "number"},
     {"default": 1, "max": 32, "min": 1, "path": "voice", "type": "voice"},
-    {"default": "off", "doc": "1-16, \"omni\" or \"off\"", "path": "channel", "type": "channel"},
+    {"choices": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, "omni", "off"], "default": "off", "doc": "1-16, \"omni\" or \"off\"", "path": "channel", "type": "channel"},
     {"default": "", "doc": "the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any", "path": "device", "type": "string"},
     {"default": 100, "max": 127, "min": 0, "path": "volume", "type": "number"},
     {"default": 64, "doc": "0 left, 64 centre, 127 right", "max": 127, "min": 0, "path": "pan", "type": "number"},
