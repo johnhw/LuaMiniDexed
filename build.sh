@@ -99,9 +99,6 @@ cd ../wlan/
 make clean || true
 make -j
 
-cd ../sensor/
-make clean || true
-make -j
 cd ../Properties/
 make clean || true
 make -j

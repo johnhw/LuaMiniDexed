@@ -70,7 +70,7 @@ then
 		-o NO_CALIBRATE_DELAY -o NO_BUSY_WAIT -o KERNEL_MAX_SIZE=$KERNEL_MAX_SIZE \
 		-o HEAP_BLOCK_BUCKET_SIZES=$HEAP_BUCKETS
 	make -j
-	for addon in display wlan sensor Properties; do
+	for addon in display wlan Properties; do
 		(cd libs/circle/addon/$addon && (make clean || true) && make -j)
 	done
 	cd ..

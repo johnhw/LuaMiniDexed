@@ -495,7 +495,7 @@ use the screen: nothing of the menus' structure or the Lua API, which will chang
   `~/build/tgperf/mk.sh NAME` builds the Pi kernel from `~/build/MiniDexed`, which
   needs its own sync. Forgetting that sync once put an old kernel on the Pi.
 - **Lua tests are found automatically** (`tests/lua/*.lua`). A test that logs a Lua
-  error on purpose goes in `run-all.sh`'s `errors_ok` list, as `panels` does.
+  error on purpose goes in `tests/lib.sh`'s `inkernel_errors_ok` list, as `panels` does.
 - **Pi:** put `config.txt` with the HDMI settings (1080p forced) for screen tests, then
   put the card's own back (`~/build/tgperf/card-config-before-hdmi.txt`) and reboot.
   It was restored after 8b.
