@@ -14,7 +14,6 @@ LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). T
 
 - **Up to 32 tone generators** (`engine.tone_generators`), with up to 64 notes each, and each TG its own polyphony (a pad 32, a bass 4). More than 16 TGs is for layering, since MIDI has 16 channels. A Pi 4 or 5 starts with 32 TGs of 32 notes, a Pi 2 or 3 with 8 of 16. These are defaults set in Lua, not limits.
 - **Up to 64 tone generators, experimentally, on a Pi 4.** By default more than 48 TGs get fewer notes each (64 TGs: 24 notes; all 1536 playing at once, with every effect, took at most 72% of an audio chunk's time on a Pi 4). This is new and less tested than 32.
-- **Fast boot:** on a Pi 4 the start-up performance (32 TGs) is ready about 0.83 s after power-on. 0.57 s of that is the Pi's own firmware.
 - **The CPU guard** (`engine.cpu_guard`): it plays fewer notes per TG before the sound can break up. It starts as the Pi nears its heat limit, so the Pi cools before it slows, and when an audio chunk comes near its time. If the Pi slows all the same (too hot, or its supply too low), it halves the notes per TG.
 
 **Sound**
@@ -127,7 +126,7 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 - **Envelopes in the modulation matrix** (#576): `eg1`-`eg4`, four-stage envelopes started by the notes, with DX-style rates and levels. They give the DX7II's pan EG (route one to `pan`), or a filter or effect sweep.
 - **The Pi over MIDI:** the patch editor (or `tools/lua-sysex.py`) sends a performance to the Pi, where it plays at once and can be saved. It also gets the Pi's current performance back, and sends scripts. A performance can name the scripts it needs (`load_scripts`): they load and unload with it, from `lua/library/` on the card.
 - **The patch editor:** copy a TG and paste it over another (Ctrl+C, Ctrl+V); the DX7, Console and Amber themes; a Wide layout (a TG's groups in two rows, the operators in one); Reset opens E.PIANO 1 in unison on every TG, with no effects, and Unison detunes across ±7 cents; each slider's tooltip starts with the name a script, the CC map or MIDI learn uses for it, and its OSC address.
-- **Faster boot:** the built-in Lua modules are also kept as bytecode, the card's sectors are cached, and the settings file is read once. On a Pi 4 the start-up performance plays about 0.8 s after power-on (1.0 s in lua-1.3).
+- **Faster boot:** the built-in Lua modules are also kept as bytecode, the card's sectors are cached, and the settings file is read once. On a Pi 4 the start-up performance plays about 0.2 s sooner than in lua-1.3.
 - **FTP:** `ls FOLDER` lists that folder (it always listed the current one). An upload replaces a file only once all of it has arrived, so a failed one leaves the file as it was.
 - **Reliability:** more faults found in review and by fuzzing are fixed. Among them:
   - RTP-MIDI packets with running status, or cut short, read wrongly or past their end;
