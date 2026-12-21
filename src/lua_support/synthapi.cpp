@@ -82,13 +82,6 @@ static inline bool ValidTG (unsigned nTG)
 	return nTG < md_tg_count ();
 }
 
-// Any TG, also inactive ones: their methods trace the call, then ignore it
-// (as LoadPerformanceParameters calls them for every TG)
-static inline bool AnyTG (unsigned nTG)
-{
-	return s_pSynth != 0 && nTG < CConfig::AllToneGenerators;
-}
-
 // Passes a MIDI message to a MIDI device's handler, as if the device had
 // received it. Returns 0 if there is no device with that name.
 int md_midi_inject (const char *pDevice, const uint8_t *pMessage,
@@ -1094,7 +1087,7 @@ void md_tg_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	// (held to MIDI's notes: the engine adds the shift in 16 bits)
-	if (AnyTG (nTG)) s_pEngine->SetNoteLimits (nLow < 127 ? nLow : 127, nHigh < 127 ? nHigh : 127,
+	if (ValidTG (nTG)) s_pEngine->SetNoteLimits (nLow < 127 ? nLow : 127, nHigh < 127 ? nHigh : 127,
 						   nShift < -127 ? -127 : nShift > 127 ? 127 : nShift, nTG);
 }
 

@@ -990,8 +990,8 @@ static uint8_t VoiceByte (unsigned nOffset, uint8_t uchValue)
 	return uchValue < uchMax ? uchValue : uchMax;
 }
 
-// As LoadPerformanceParameters loads a performance's voice data (no trace).
-// Inactive TGs have no Dexed: C++ dereferenced its unset pointer there.
+// A voice's 156 bytes, each held to its largest (VoiceByteMax); no trace.
+// An inactive TG (no Dexed) takes none.
 void CSynthEngine::LoadVoice (const uint8_t *pVoice, unsigned nTG)
 {
 	assert (nTG < CConfig::AllToneGenerators);
