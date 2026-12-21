@@ -497,8 +497,7 @@ void CEffects::SetSend (unsigned nBus, unsigned nTG, float fGain)
 {
 	if (nBus < BusUnknown && m_pSend[nBus] && nTG < CConfig::AllToneGenerators)
 	{
-		// (the mixer's gain is its 4th power: a send's, the square)
-		m_pSend[nBus]->gain (nTG, sqrtf (fGain < 0.0f ? 0.0f : fGain));
+		m_pSend[nBus]->gain (nTG, fGain > 0.0f ? fGain * fGain : 0.0f);
 	}
 }
 
@@ -547,17 +546,6 @@ bool CEffects::IsActive (unsigned nEffect)
 	case EffectCompressor:	return true;
 	}
 	return false;
-}
-
-void CEffects::Process (float32_t *pMainL, float32_t *pMainR,
-			float32_t (*pTGs)[CConfig::MaxChunkSize], unsigned nTGs, unsigned nFrames)
-{
-	BeginSends (nFrames);
-	for (unsigned nTG = 0; nTG < nTGs; nTG++)
-	{
-		AddSends (nTG, pTGs[nTG]);
-	}
-	ProcessSteps (pMainL, pMainR, nFrames);
 }
 
 void CEffects::BeginSends (unsigned nFrames)

@@ -299,11 +299,6 @@ public:
 		return nCount;
 	}
 
-	void getSamples (float32_t* buffer, uint16_t n_samples)
-	{
-		getSamples (buffer, n_samples, false);
-	}
-
 	// bDefer: when the compressor is on and the chunk renders in one
 	// call, it is left to the caller (Compress, Compress4: the same
 	// samples) and true returned. When events split the chunk it runs on

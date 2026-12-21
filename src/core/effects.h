@@ -116,9 +116,12 @@ public:
 
 	// Concurrency: Lua (core 0) sets parameters, the route and clears; the
 	// audio core runs the effects. A change goes into a mailbox under the
-	// spin lock (a copy), and Process takes the mailbox's changes at its
+	// spin lock (a copy), and BeginSends takes the mailbox's changes at its
 	// start and applies them itself: the lock is never held for DSP or for
-	// clearing buffers. The effect objects are the audio core's alone.
+	// clearing buffers. The effect objects are the audio core's alone. The
+	// send gains and pans (SetSend, SetPan) are not: single words the send
+	// mixers ramp to, written directly (from core 0, and a curve's from the
+	// audio core) and not through the mailbox.
 
 	// The setting: clamped (and whole, for choices), kept, and applied from
 	// the next buffer
@@ -144,13 +147,10 @@ public:
 	float GetSendMultiplier (unsigned nBus, unsigned nTG) const;	// tests, curves
 	float GetSendPanorama (unsigned nBus, unsigned nTG, unsigned nSide) const;	// tests
 
-	// The effects, by the route, on the TGs' mix (pMainL, pMainR, in place)
-	// from each TG's output (pTGs[0 .. nTGs-1])
-	void Process (float32_t *pMainL, float32_t *pMainR,
-		      float32_t (*pTGs)[CConfig::MaxChunkSize], unsigned nTGs, unsigned nFrames);
-	// Process in three (CSynthEngine's mixing as each TG is ready): the
-	// changes taken and the send buses cleared, each TG's sends in TG
-	// order, then the effects by their route
+	// The effects on the TGs' mix, in three (CSynthEngine's mixing as each
+	// TG is ready): the changes taken and the send buses cleared, each
+	// TG's sends in TG order, then the effects by their route on the mix
+	// (pMainL, pMainR, in place)
 	void BeginSends (unsigned nFrames);
 	void AddSends (unsigned nTG, float32_t *pSamples);
 	void ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFrames);
