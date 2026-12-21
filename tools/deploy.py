@@ -3,32 +3,21 @@
 # Copy files to and from MiniDexed's SD card over the network (FTP, which
 # network.ftp = true starts; notes/testing.md), for the hardware working loop.
 #
-# Usage: tools/deploy.py [--ip IP] [--port PORT] COMMAND ...
+# Usage: tools/deploy.py [--ip IP] [--port PORT] [--user U] [--password P]
+#                        COMMAND ...
 #   lua FILE...        copy Lua modules into SD:/lua/ (where they take the
 #                      place of the built-in ones), then "reset" over the
-#                      serial console (tools/hwconsole.py): Lua starts again
-#                      with them, in a few seconds. Names under src/lua/
-#                      keep their folders (src/lua/a/b.lua: SD:/lua/a/b.lua).
+#                      console (tools/hwconsole.py: $MINIDEXED_SERIAL if set,
+#                      else telnet to the same IP): Lua starts again with
+#                      them, in a few seconds (--no-reset: not). Names under
+#                      src/lua/ keep their folders (src/lua/a/b.lua:
+#                      SD:/lua/a/b.lua).
 #   kernel [FILE]      copy the Pi 4 kernel (default
 #                      ~/build/MiniDexed/sdcard/kernel8-rpi4.img), bring the
 #                      card's Lua modules up to date with it (lua-sync), and
 #                      reboot (FTP's BYE). --no-lua: the kernel only.
 #   lua-sync           bring the card's Lua modules (SD:/lua/) up to date
 #                      with the build clone, then reboot (--no-reboot: not)
-#
-# A release has no Lua modules on the card (they are built in). Any there
-# (put with "lua", or lua.restore_modules) take the place of the kernel's
-# built-in ones, even when they come from an older build (the kernel only
-# warns, in the log). So a kernel alone, with old modules on the card, runs
-# the old Lua. lua-sync makes them from the clone the kernel came from (--clone,
-# default: the folder above the kernel's sdcard/, or ~/build/MiniDexed),
-# checks their build stamp is the kernel's, then for each module on the card:
-#   - a copy as a release has it (its hash is in the card's MANIFEST, or the
-#     card has no MANIFEST but has a BUILD): replaced;
-#   - edited (not as in the card's MANIFEST): kept, with a warning;
-#   - not there: left out (the built-in one, the same, is used).
-# Then the new BUILD and MANIFEST are copied. Each file replaced is saved
-# first in CLONE/sdcard/lua-backup-TIME/.
 #   put LOCAL REMOTE   copy a file (REMOTE from the card's root, e.g.
 #                      minidexed.lua or test/cmd/x.cmd)
 #   put-dir LOCAL REMOTE
@@ -39,9 +28,31 @@
 #   ls [REMOTE]        list a folder
 #   reboot             reboot (FTP's BYE)
 #
+# A release has no Lua modules on the card: they are built into the kernel.
+# Copies in SD:/lua/ (put there with "lua", by qemu/make-sd.sh's
+# SD_LUA=copies, or by lua.restore_modules) take the place of the built-in
+# ones. With the copies, SD:/lua/BUILD and MANIFEST say which build they
+# came from. A kernel of another build warns, skips the copies that are as
+# that build shipped them (their SHA-1 is in MANIFEST: the built-in ones
+# are used), and uses the edited ones (CLuaEngine::CheckBuild); with a
+# BUILD but no MANIFEST it only warns, and uses them all.
+# lua-sync brings the copies on the card up to date with the clone the
+# kernel came from (--clone, default: the folder above the kernel's
+# sdcard/, or ~/build/MiniDexed), so that they are the kernel's own: it
+# checks their build stamp is the kernel's, then for each module on the
+# card:
+#   - a copy as a release has it (its hash is in the card's MANIFEST, or the
+#     card has no MANIFEST but has a BUILD): replaced;
+#   - edited (not as in the card's MANIFEST): kept, with a warning;
+#   - not there: left out (the built-in one, the same, is used).
+# Then the new BUILD and MANIFEST are copied. Each file replaced is saved
+# first in CLONE/sdcard/lua-backup-TIME/.
+#
 # IP: --ip, else $MINIDEXED_IP (the boot log shows the address). FTP's user
-# and password are lua/net.lua's (admin, admin). Closing the connection
-# without BYE does not reboot.
+# and password: --user and --password, else $MINIDEXED_FTP_USER and
+# $MINIDEXED_FTP_PASSWORD, else admin and admin (the settings
+# network.ftp_user and network.ftp_password; tools/live.py takes them from
+# the same variables). Closing the connection without BYE does not reboot.
 
 import argparse
 import ftplib
@@ -54,7 +65,9 @@ import sys
 import tempfile
 import time
 
-User, Password = "admin", "admin"
+# FTP's user and password (--user, --password set them)
+User = os.environ.get("MINIDEXED_FTP_USER", "admin")
+Password = os.environ.get("MINIDEXED_FTP_PASSWORD", "admin")
 Root = "/SD"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SrcLua = os.path.normpath(os.path.join(HERE, "..", "src", "lua"))
@@ -158,12 +171,10 @@ def build_modules(clone, out):
 	"""The clone's modules as a release has them (lua/embed.py --sd), in
 	out; returns their build stamp"""
 	src = os.path.join(clone, "src")
-	files = sorted(os.path.relpath(f, src) for f in
-		       glob.glob(os.path.join(src, "lua", "*.lua")) +
-		       glob.glob(os.path.join(src, "lua", "*", "*.lua")))
-	if not files:
+	if not glob.glob(os.path.join(src, "lua", "*.lua")):
 		sys.exit(f"deploy: no Lua modules in {src}/lua")
-	subprocess.run([sys.executable, os.path.join("lua", "embed.py"), "--sd", out] + files,
+	# (every module: embed.py's own list)
+	subprocess.run([sys.executable, os.path.join("lua", "embed.py"), "--sd", out],
 		       cwd=src, check=True)
 	with open(os.path.join(out, "BUILD")) as f:
 		return f.read().strip()
@@ -234,15 +245,21 @@ def lua_sync(ftp, clone, kernel):
 		return True
 
 
-def console_reset():
-	subprocess.run([sys.executable, os.path.join(HERE, "hwconsole.py"), "send",
-			"-t", "15", "-u", "Lua main started|Safe mode", "reset"], check=False)
+def console_reset(ip):
+	"""Resets Lua over the console: the serial port $MINIDEXED_SERIAL if
+	set, else telnet to ip. False if Lua was not seen to start again."""
+	port = os.environ.get("MINIDEXED_SERIAL") or f"tcp:{ip}"
+	r = subprocess.run([sys.executable, os.path.join(HERE, "hwconsole.py"), "-p", port, "send",
+			    "-t", "15", "-u", "Lua main started|Safe mode", "reset"], check=False)
+	return r.returncode == 0
 
 
 def main():
 	p = argparse.ArgumentParser(description="MiniDexed's SD card over FTP")
 	p.add_argument("--ip", default=os.environ.get("MINIDEXED_IP"))
 	p.add_argument("--port", type=int, default=21)
+	p.add_argument("--user", help="FTP user (default $MINIDEXED_FTP_USER, else admin)")
+	p.add_argument("--password", help="FTP password (default $MINIDEXED_FTP_PASSWORD, else admin)")
 	sub = p.add_subparsers(dest="cmd", required=True)
 	s = sub.add_parser("lua")
 	s.add_argument("--no-reset", action="store_true")
@@ -271,14 +288,18 @@ def main():
 	a = p.parse_args()
 	if not a.ip:
 		sys.exit("deploy: no address: --ip or $MINIDEXED_IP")
+	global User, Password
+	User = a.user or User
+	Password = a.password or Password
 
 	ftp = connect(a.ip, a.port)
 	if a.cmd == "lua":
 		for f in a.files:
 			put(ftp, f, remote("lua/" + lua_name(f)))
 		close(ftp)
-		if not a.no_reset:
-			console_reset()
+		if not a.no_reset and not console_reset(a.ip):
+			sys.exit("deploy: the modules are copied, but Lua was not reset: "
+				 "reset it (the console's reset) or reboot")
 	elif a.cmd == "kernel":
 		if not a.no_lua and not lua_sync(ftp, clone_of(a.file, a.clone), a.file):
 			close(ftp)

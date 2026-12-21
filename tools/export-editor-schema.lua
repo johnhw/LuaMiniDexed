@@ -44,7 +44,7 @@ end
 package.preload.hooks = function()
   return { owner_now = function() end, on_release = function() end }
 end
-local json = require "jsonout"
+local json = require("json").encode
 local voices = require "voices"
 local patch = require "patch"
 local waves = require "waves"

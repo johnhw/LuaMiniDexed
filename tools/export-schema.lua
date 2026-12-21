@@ -11,9 +11,7 @@ package.path = repo .. "/src/lua/?.lua"
 package.preload.lfs = function() return {} end          -- (perffile.lua's, unused here)
 local settings = require "configschema"
 local perf = require "perffile"
-
-package.path = package.path .. ";" .. repo .. "/tools/?.lua"
-local json = require "jsonout"
+local json = require("json").encode           -- (src/lua/json.lua: one line)
 
 -- An object of the fields of a row that are set, in this order
 local function row(fields)

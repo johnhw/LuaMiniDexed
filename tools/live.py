@@ -21,8 +21,9 @@
 #                (beat 0, the first bar line: now)
 #   --telnet-port PORT   (default 23)
 #
-# IP: --ip, else $MINIDEXED_IP. The telnet console takes one client at a
-# time: close any other first.
+# IP: --ip, else $MINIDEXED_IP. FTP's user and password: as tools/deploy.py
+# ($MINIDEXED_FTP_USER, $MINIDEXED_FTP_PASSWORD, else admin). The telnet
+# console takes one client at a time: close any other first.
 
 import argparse
 import os
@@ -46,9 +47,10 @@ class Log:
 	"""The console's log over telnet, or nothing"""
 
 	def __init__(self, ip, port):
-		self.t, self.partial = None, b""
+		self.t = None
 		try:
 			self.t = hwconsole.TelnetPort(f"tcp:{ip}:{port}", 0)
+			self.reader = hwconsole.LineReader(self.t, "utf-8")
 		except SystemExit:
 			print(f"live: no console on {ip}:{port} (network.telnet = true, "
 			      "and no other client?): sending only", file=sys.stderr)
@@ -57,14 +59,12 @@ class Log:
 		"""The complete lines that come within seconds"""
 		out, end = [], time.monotonic() + seconds
 		while self.t is not None and time.monotonic() < end:
-			data = self.t.read()
-			if data is None:
+			done = self.reader.read()
+			if done is None:
 				print("live: the console closed (a reboot?)", file=sys.stderr)
 				self.t = None
 				break
-			self.partial += data
-			*done, self.partial = self.partial.split(b"\n")
-			out += [d.decode("utf-8", "replace").rstrip("\r") for d in done]
+			out += done
 		return out
 
 	def command(self, line):

@@ -38,10 +38,24 @@ BEGIN, DATA, END, UNLOAD, RESET, REBOOT, PERF, GET, READ = 1, 2, 3, 4, 5, 6, 7, 
 SEND, REPLY = 0x7E, 0x7F
 CHUNK = 256		# source bytes per DATA message
 
-STATUS = ["ok", "bad message", "no transfer or out of sequence", "too big",
-          "wrong size or checksum", "Lua error (see the log)", "cannot store",
-          "disabled (lua.script_sysex = false)", "bad name", "not loaded",
-          "not a performance file (see the log)", "busy (loading a performance): try again"]
+# The answers' statuses, by number: scripts.lua's name (M.Status) and what
+# it means (tests/host/sysex.sh checks they are scripts.lua's)
+STATUS = [("ok", "ok"), ("bad_message", "bad message"),
+          ("no_transfer", "no transfer or out of sequence"), ("too_big", "too big"),
+          ("bad_data", "wrong size or checksum"), ("lua_error", "Lua error (see the log)"),
+          ("store_failed", "cannot store"), ("disabled", "disabled (lua.script_sysex = false)"),
+          ("bad_name", "bad name"), ("not_loaded", "not loaded"),
+          ("bad_file", "not a performance file (see the log)"),
+          ("busy", "busy (loading a performance): try again")]
+
+
+def status_text(status):
+    return STATUS[status][1] if status < len(STATUS) else "status %d" % status
+
+
+def stem(path):
+    """A file's name without its folder or extension"""
+    return path.replace("\\", "/").split("/")[-1].rsplit(".", 1)[0]
 
 
 def num(value, count):
@@ -91,26 +105,36 @@ def unload_messages(name, delete):
     return [HEADER + [UNLOAD, 1 if delete else 0] + name_bytes(name) + [0xF7]]
 
 
+def ask(out, inp, msg, timeout):
+    """Sends msg (through python-mido) and waits for MiniDexed's answer to
+    it: the data of a SEND (after its command and sequence), or None for a
+    REPLY of ok. Exits on another status, or if no answer comes."""
+    import mido
+    out.send(mido.Message("sysex", data=msg[1:-1]))
+    deadline = time.time() + timeout
+    while True:
+        r = inp.poll()
+        if r is None:
+            if time.time() > deadline:
+                sys.exit("no answer from MiniDexed")
+            time.sleep(0.002)
+            continue
+        d = list(r.bytes()) if r.type == "sysex" else []
+        if d[:4] != HEADER or len(d) < 7 or d[5] != msg[4]:
+            continue
+        if d[4] == REPLY:
+            if d[6] != 0:
+                sys.exit("MiniDexed: %s" % status_text(d[6]))
+            return None
+        if d[4] == SEND:
+            return d[6:-1]
+
+
 def send(msgs, port_name, timeout):
     import mido
     with mido.open_output(port_name) as out, mido.open_input(port_name) as inp:
         for m in msgs:
-            out.send(mido.Message("sysex", data=m[1:-1]))
-            deadline = time.time() + timeout
-            while True:
-                r = inp.poll()
-                if r is None:
-                    if time.time() > deadline:
-                        sys.exit("no answer from MiniDexed")
-                    time.sleep(0.002)
-                    continue
-                d = list(r.bytes()) if r.type == "sysex" else []
-                if d[:5] == HEADER + [REPLY] and d[5] == m[4]:
-                    status = d[6]
-                    if status != 0:
-                        text = STATUS[status] if status < len(STATUS) else str(status)
-                        sys.exit("MiniDexed: %s" % text)
-                    break
+            ask(out, inp, m, timeout)
 
 
 def unpack(data):
@@ -125,33 +149,20 @@ def get(port_name, timeout):
     """The Pi's current performance (GET, then READ each piece): its text"""
     import mido
 
-    def ask(out, inp, msg):
-        out.send(mido.Message("sysex", data=msg[1:-1]))
-        deadline = time.time() + timeout
-        while True:
-            r = inp.poll()
-            if r is None:
-                if time.time() > deadline:
-                    sys.exit("no answer from MiniDexed")
-                time.sleep(0.002)
-                continue
-            d = list(r.bytes()) if r.type == "sysex" else []
-            if d[:4] != HEADER or len(d) < 7 or d[5] != msg[4]:
-                continue
-            if d[4] == REPLY:
-                status = d[6]
-                sys.exit("MiniDexed: %s" % (STATUS[status] if status < len(STATUS) else status))
-            if d[4] == SEND:
-                return d[6:-1]
+    def piece(out, inp, msg):
+        d = ask(out, inp, msg, timeout)
+        if d is None:
+            sys.exit("MiniDexed: ok, but no performance came")
+        return d
 
     with mido.open_output(port_name) as out, mido.open_input(port_name) as inp:
-        head = ask(out, inp, HEADER + [GET, 0, 0xF7])
+        head = piece(out, inp, HEADER + [GET, 0, 0xF7])
         size = sum(b << (7 * i) for i, b in enumerate(head[0:3]))
         hash_ = sum(b << (7 * i) for i, b in enumerate(head[3:8])) & 0xFFFFFFFF
         text = bytearray()
         seq = 0
         while len(text) < size:
-            d = ask(out, inp, HEADER + [READ] + num(seq, 2) + [0xF7])
+            d = piece(out, inp, HEADER + [READ] + num(seq, 2) + [0xF7])
             text += unpack(d[2:])
             seq += 1
         if len(text) != size or fnv1a(text) != hash_:
@@ -203,8 +214,7 @@ def main():
     if a.cmd == "load":
         with open(a.file, "rb") as f:
             source = f.read()
-        name = a.name or a.file.replace("\\", "/").split("/")[-1].rsplit(".", 1)[0]
-        msgs = load_messages(source, name, a.store, library=a.library)
+        msgs = load_messages(source, a.name or stem(a.file), a.store, library=a.library)
     elif a.cmd == "perf":
         import json
         with open(a.file, "rb") as f:
@@ -215,8 +225,7 @@ def main():
                 name = json.loads(source).get("name")
             except (ValueError, AttributeError):
                 name = None
-        name = name or a.file.replace("\\", "/").split("/")[-1].rsplit(".", 1)[0]
-        msgs = load_messages(source, name, a.store, perf=True)
+        msgs = load_messages(source, name or stem(a.file), a.store, perf=True)
     elif a.cmd == "unload":
         msgs = unload_messages(a.name, a.delete)
     elif a.cmd == "reset":

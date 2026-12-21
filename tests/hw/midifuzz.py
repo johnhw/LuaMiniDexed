@@ -183,17 +183,14 @@ class Pi:
 		self.reader.start()
 
 	def read(self):
-		partial = b""
+		reader = hwconsole.LineReader(self.port)
 		while not self.stop:
-			data = self.port.read()
-			if data is None:
+			done = reader.read()
+			if done is None:
 				self.closed = True
 				self.log.write("*** the console closed (a reboot?)\n")
 				return
-			partial += data
-			*done, partial = partial.split(b"\n")
-			for raw in done:
-				line = raw.rstrip(b"\r").decode("latin-1")
+			for line in done:
 				self.log.write(line + "\n")
 				self.lines.append(line)
 
