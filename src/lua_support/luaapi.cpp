@@ -323,7 +323,7 @@ const char *md_ev_device_name (unsigned nDevice)
 
 unsigned md_ev_dropped (void)
 {
-	return s_nDropped;
+	return s_nDropped + CLuaAPI::GetTGEventsDropped ();
 }
 
 void CLuaAPI::MarkLateNoteOns (unsigned nMaxAgeUs)

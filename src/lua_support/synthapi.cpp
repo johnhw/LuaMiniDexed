@@ -61,6 +61,11 @@ void CLuaAPI::SetSynthesizer (CMiniDexed *pSynthesizer)
 	s_pEngine = pSynthesizer != 0 ? pSynthesizer->GetEngine () : 0;
 }
 
+unsigned CLuaAPI::GetTGEventsDropped (void)
+{
+	return s_pEngine != 0 ? s_pEngine->GetEventsDropped () : 0;
+}
+
 // The number of active tone generators (0 before the synthesizer exists)
 unsigned md_tg_count (void)
 {

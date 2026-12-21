@@ -130,6 +130,16 @@ public:
 		rDown = 0;
 		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetVoiceCount (rDown) : 0;
 	}
+	// Notes and controls the TGs' queues had no room for (lost), in all
+	unsigned GetEventsDropped (void) const
+	{
+		unsigned n = 0;
+		for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
+		{
+			n += m_pTG[nTG]->GetDropped ();
+		}
+		return n;
+	}
 	bool GetVoiceInfo (unsigned nTG, unsigned nVoice, int &rNote, bool &rDown,
 			   bool &rSustained, bool &rSounding, float &rLevel, float &rGain,
 			   float &rPitch)

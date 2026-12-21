@@ -160,6 +160,8 @@ extern "C"
 	X (int, md_ev_pop, (md_event *pEvent))				\
 	X (unsigned, md_ev_read_long, (uint8_t *pBuffer, unsigned nSize)) \
 	X (const char *, md_ev_device_name, (unsigned nDevice))		\
+	/* Messages lost: the event queue's (it was full), and the TGs' */ \
+	/* notes and controls their queues had no room for */		\
 	X (unsigned, md_ev_dropped, (void))				\
 									\
 	/* Serial console (luaapi.cpp) */				\
@@ -643,6 +645,7 @@ public:
 
 	// The synthesizer the md_* synthesizer functions control (synthapi.cpp)
 	static void SetSynthesizer (CMiniDexed *pSynthesizer);
+	static unsigned GetTGEventsDropped (void);	// (md_ev_dropped's)
 
 	// The display md_lcd_write() writes to; set before the synthesizer is,
 	// so that the boot screen can be drawn by Lua
