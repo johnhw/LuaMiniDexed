@@ -206,7 +206,8 @@ local function widget(row, r, st, width, editing)
   elseif kind == "switch" then
     local on = r.value ~= p.min
     row:add(screen.Square, on and st.on or st.off)
-    row:add(on and " On" or " Off", editing and st.bar_edit or st.fg)
+    local name = r.names and r.names[on and 2 or 1] or (on and "On" or "Off")
+    row:add(" " .. cells(name), editing and st.bar_edit or st.fg)
   elseif kind == "long" then
     local fg = editing and st.bar_edit or st.fg
     row:add(M.Left .. " ", st.path):add(cells(value_text(r)), fg):add(" " .. M.Right, st.path)

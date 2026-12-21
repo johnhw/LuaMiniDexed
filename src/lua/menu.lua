@@ -27,6 +27,7 @@
 --   menu.undo(), menu.redo()  the last change made through the menus back,
 --                            or again: true, or nil and why
 --   menu.undo_count(), menu.undo_clear()
+--   menu.show_problems()     the boot's problems for a moment (below)
 --   menu.UndoSteps, menu.UndoRun   the steps kept (200); changes of one
 --                            item less than UndoRun ms apart are one step
 --   menu.MessageTime, menu.ProblemTime   ms a message, and the boot's
@@ -64,6 +65,10 @@
 --   menu.shown_text()        the three lines last written to the display
 --   menu.choices()           names to choose from (below), or nil
 --   menu.Pictures, menu.SwitchNames   how a value's kind is told (below)
+--   menu.ChoicesMax, menu.NamesMax   the most steps of a value with
+--                            choices, and of one shown as names
+--   menu.menus, menu.handlers   the menus built (menu/layout.lua's, after
+--                            the menu.build hook) and the items' handlers
 --   menu.text(), menu.set_text(text, position)   a name typed (menu/text.lua)
 -- The hook menu.shown (line1, line2, line3) runs after each write of the
 -- display: a view redraws then.
@@ -112,6 +117,7 @@ local Select, Back, Home = "select", "back", "home"
 local StepDown, StepUp, PressAndStepDown, PressAndStepUp = "down", "up", "press_down", "press_up"
 local PgmUp, PgmDown, BankUp, BankDown = "program_up", "program_down", "bank_up", "bank_down"
 local TGUp, TGDown = "tg_up", "tg_down"
+local Redraw = { [Update] = true, [UpdateParameter] = true }
 M.Events = { [Update] = Update, [UpdateParameter] = UpdateParameter }
 for _, e in ipairs(actions.MenuEvents) do M.Events[e] = e end
 
@@ -171,15 +177,15 @@ local s = {
   input_text = "1234567890ABCD", input_position = 0,
   delete_mode = false, confirm_delete = false,
   selected_perf = 1, selected_perf_bank = 1,
-  seen_perf_bank = nil, -- the loaded bank when last looked at
+  seen_perf_bank = nil, -- the bank listed when last looked at (perf_bank)
   splash = false,
   timer = nil,          -- { time, handler }
   store_bank = nil,     -- Store: the bank and voice chosen (nil: the TG's)
   store_voice = 1,
   confirm = false,      -- Randomize: Select again to do it
   unison = {},          -- [tg] = { voices, detune, spread }
+  input_active = nil,   -- the text kind being typed (menu/text.lua; Back and Home end it)
 }
-M.state = s
 
 local function at(menu, i) return menu and menu[i] end
 
@@ -210,6 +216,14 @@ end
 local function start_timer(fn, ms)
   s.timer = { time = sched.now() + (ms or M.MessageTime) * 1000, fn = fn }
 end
+-- Back to the list once the message shown has had its time
+local function back_later() start_timer(function() handle(Back) end) end
+
+-- Redraws the screen shown (a view's change)
+local function redraw(event)
+  handle(event or UpdateParameter)
+  flush()
+end
 
 ---------------------------------------------------------------------------
 -- The menus (menu/layout.lua's, built by M.reset): menus.main, menus.tg, ...
@@ -235,8 +249,7 @@ local function step(value, p, event)
   else
     value = up and value + p.step or value - p.step
   end
-  if value < p.min then value = p.min elseif value > p.max then value = p.max end
-  return value
+  return util.clamp(value, p.min, p.max)
 end
 
 local function item_name() return at(s.parent, s.item).name end
@@ -501,7 +514,7 @@ local function edit(event, p, value, set, shortcut)
     set(value)
     if u then noted(u, value) end
     return value
-  elseif event == Update or event == UpdateParameter then
+  elseif Redraw[event] then
     return value
   elseif shortcut and is_shortcut(event) then
     shortcut(event)
@@ -519,10 +532,17 @@ end
 --     choices = fn(it, up, tg) -> names to choose from (M.choices), for an
 --           item whose values are not its steps' names (a voice of the bank,
 --           a performance), or nil,
---     tg = true if it has a value only in a TG's menus }
--- A source may have only choices (an item with a screen of its own: the
--- performances). An item's source is it.source (value_item's, an
--- effect's), else Values[it.handler]; one with neither shows no value.
+--     tg = true if it has a value only in a TG's menus,
+--   and for its screen (value_handler; each fn(it, up, tg)):
+--     path = fn -> the target's path (targets.lua) and name, for MIDI learn
+--           (nil: not a target),
+--     header = fn -> line 1 (default "TG<n>" if tg, else the menu's name),
+--     label = fn -> line 2 (default the item's name),
+--     shortcut = the press-and-turn (default the next TG's, if tg) }
+-- A source may have only choices and a get for its text (an item with a
+-- screen of its own: the performances). An item's source is it.source
+-- (value_item's, an effect's), else Values[it.handler]; one with neither
+-- shows no value.
 local Values = {}
 local function source_of(it) return it.source or Values[it.handler] end
 
@@ -557,6 +577,25 @@ local function value_screen(event, V, header, shortcut, label)
   local v, p = now.value, now.p
   local number = type(v) == "number"
   screen(header, label or item_name(), now.text, number and v > p.min, number and v < p.max)
+end
+
+-- An item's screen through its source V (above): the value edited, its
+-- header, label and shortcut, and its target for MIDI learn
+local function show_value(event, V)
+  local it, up, tg = shown_where()
+  local path, name = V.path and V.path(it, up, tg)
+  if path then
+    learn.target { path = path, name = name or (V.tg and "TG" .. tg .. " " or "") .. it.name }
+  end
+  value_screen(event, V, V.header and V.header(it, up, tg) or (V.tg and "TG" .. tg or parent_name()),
+               V.shortcut or (V.tg and tg_shortcut or nil), V.label and V.label(it, up, tg))
+end
+
+-- The handler of the items with source V (it is their Values[] source)
+local function value_handler(V)
+  local function handler(event) show_value(event, V) end
+  Values[handler] = V
+  return handler
 end
 
 -- A record of value name of a parameter table (M.TGParameters, ...): its
@@ -660,12 +699,9 @@ local Setting = {
     local p = M.SettingParameters[path]
     return function(v) setting_set(path, D.from_number(p, v)) end
   end,
+  path = function(it) return it.param end,
 }
-function H.setting(event)
-  learn.target { path = s.parameter, name = item_name() }
-  value_screen(event, Setting, parent_name())
-end
-Values[H.setting] = Setting
+H.setting = value_handler(Setting)
 
 -- Runs fn(...) as owner, a script (menu items run as the script that
 -- made them): its results, or its error raised again (with the traceback)
@@ -700,9 +736,7 @@ function M.value_item(spec)
     end,
     set = function() return set end,
   }
-  return { name = spec.name, source = source, handler = function(event)
-    value_screen(event, source, parent_name())
-  end }
+  return { name = spec.name, source = source, handler = value_handler(source) }
 end
 
 -- An item for scripts that does something on Select:
@@ -717,10 +751,10 @@ function M.command_item(spec)
     if event == Select then
       as_owner(owner, spec.run)
       if s.timer then return end
-    elseif event ~= Update and event ~= UpdateParameter then
+    elseif not Redraw[event] then
       return
     end
-    screen(parent_name(), item_name(), format(), false, false)
+    screen(parent_name(), item_name(), as_owner(owner, format), false, false)
   end }
 end
 
@@ -729,31 +763,53 @@ function M.submenu_item(name, items)
   return { name = name, handler = H.menu, menu = items, param = 0 }
 end
 
+local function pad3(n) return ("%03d"):format(n) end
+
+-- The banks (voice or performance) for a list to choose from (M.choices):
+-- their names ("001 name") and numbers, those valid of 1 to last
+local function pick_banks(names_of, valid, last)
+  local names, ids = {}, {}
+  for b = 1, last do
+    if valid(b) then
+      names[#names + 1] = pad3(b) .. " " .. names_of(b)
+      ids[#ids + 1] = b
+    end
+  end
+  return names, ids
+end
+-- The voices of a bank, as pick_banks' names
+local function voices_of(bank)
+  local names = {}
+  for v = 1, VoicesPerBank do names[v] = pad3(v) .. " " .. S.bank_voice_name(bank, v) end
+  return names
+end
+
 -- A TG's voice bank: stepped through the banks loaded; one not loaded is
--- not set (valid)
+-- not set (valid). The TG's voice of the same number in it loads, as a
+-- bank select and program change (sent out too: midi.send_program) do.
+local function set_bank(tg, bank)
+  tg_set(tg, "bank", bank)
+  tg_set(tg, "voice", S.get(tg, "voice"))
+  midi.send_program(tg)
+end
 local BankP = { min = 1, max = MaxVoiceBank, step = 1, next = S.bank_next,
                 undo = function() return voices_undo(this_tg()) end, valid = S.bank_valid }
-local function bank_text(v) return v .. "=" .. S.bank_name(v) end
 local Bank = {
   tg = true,
   get = function(r, _, _, tg)
     local v = S.get(tg, "bank")
-    r.p, r.value, r.text = BankP, v, bank_text(v)
+    r.p, r.value, r.text = BankP, v, v .. "=" .. S.bank_name(v)
     return r
   end,
-  set = function(_, _, tg)
-    return function(v)
-      tg_set(tg, "bank", v)
-      midi.send_program(tg)
-    end
+  set = function(_, _, tg) return function(v) set_bank(tg, v) end end,
+  choices = function(_, _, tg)
+    local names, ids = pick_banks(S.bank_name, S.bank_valid, MaxVoiceBank)
+    return { names = names, ids = ids, current = place(ids, S.get(tg, "bank")),
+             choose = function(k) M.set_value(ids[k]) end }
   end,
+  path = function(_, _, tg) return ("tg%d.bank"):format(tg) end,
 }
-function H.voice_bank(event) value_screen(event, Bank, "TG" .. this_tg(), tg_shortcut) end
-Values[H.voice_bank] = Bank
-
-local function pad3(n)
-  return ("000" .. n):sub(-3)
-end
+H.voice_bank = value_handler(Bank)
 
 -- Voice up or down in a TG, changing the bank at the ends
 local function step_program(tg, value, up)
@@ -813,14 +869,25 @@ function H.program(event)
   local pad = 0
   local columns = display.columns()
   if columns > #left + #label then pad = columns - (#left + #label) end
-  screen(left .. string.rep(" ", pad) .. label, "", S.voice_name(tg),
-    value > 1, value <= VoicesPerBank)  -- (as before: up crosses into the next bank)
+  -- (Up always has its arrow: it crosses into the next bank. Down does too
+  -- at the first voice, but its arrow shows only above it, so that the
+  -- first voice of a bank can be seen to be the first.)
+  screen(left .. string.rep(" ", pad) .. label, "", S.voice_name(tg), value > 1, true)
 end
 Values[H.program] = {
   tg = true,
   get = function(r, _, _, tg)
     r.text = pad3(S.get(tg, "bank")) .. ":" .. pad3(S.get(tg, "voice")) .. " " .. S.voice_name(tg)
     return r
+  end,
+  choices = function(_, _, tg)
+    return { names = voices_of(S.get(tg, "bank")), current = S.get(tg, "voice"),
+      choose = function(k)
+        note_whole(voices_undo(tg))
+        tg_set(tg, "voice", k)
+        midi.send_program(tg)
+        redraw()
+      end }
   end,
 }
 
@@ -833,19 +900,15 @@ local function tg_setter(name, tg)
   local p = M.TGParameters[name]
   return function(v) tg_set(tg, name, D.from_number(p, v)) end
 end
-local function tg_parameter(event, V, tg, name)
-  learn.target { path = ("tg%d.%s"):format(tg, name), name = "TG" .. tg .. " " .. item_name() }
-  value_screen(event, V, "TG" .. tg, tg_shortcut)
-end
 
 -- A TG setting (its param: its path), at any depth of the TG's menu
 local TGSetting = {
   tg = true,
   get = function(r, it, _, tg) return tg_record(r, it.param, tg) end,
   set = function(it, _, tg) return tg_setter(it.param, tg) end,
+  path = function(it, _, tg) return ("tg%d.%s"):format(tg, it.param) end,
 }
-function H.tg(event) return tg_parameter(event, TGSetting, this_tg(), s.parameter) end
-Values[H.tg] = TGSetting
+H.tg = value_handler(TGSetting)
 
 ---------------------------------------------------------------------------
 -- The effects (fx.lua): an item per parameter, made from C++'s tables
@@ -865,11 +928,9 @@ local function fx_item(effect, param)
       return r
     end,
     set = function() return set end,
+    path = function() return e .. "." .. pn, fx.label(e) .. " " .. fx.label(pn) end,
   }
-  return { name = fx.label(pn), source = source, handler = function(event)
-    learn.target { path = e .. "." .. pn, name = fx.label(e) .. " " .. fx.label(pn) }
-    value_screen(event, source, parent_name())
-  end }
+  return { name = fx.label(pn), source = source, handler = value_handler(source) }
 end
 
 -- An effect's menu: its parameters, then the effects whose settings are
@@ -892,11 +953,9 @@ local Modulation = {
   tg = true,
   get = function(r, it, up, tg) return tg_record(r, up .. "." .. it.param, tg) end,
   set = function(it, up, tg) return tg_setter(up .. "." .. it.param, tg) end,
+  path = function(it, up, tg) return ("tg%d.%s.%s"):format(tg, up, it.param) end,
 }
-function H.modulation(event)
-  return tg_parameter(event, Modulation, this_tg(), s.stack[s.depth - 1].parameter .. "." .. s.parameter)
-end
-Values[H.modulation] = Modulation
+H.modulation = value_handler(Modulation)
 
 local Voice = {
   tg = true,
@@ -908,13 +967,9 @@ local Voice = {
     local name = it.param
     return function(v) S.voice_set(tg, name, v) end
   end,
+  path = function(it, _, tg) return ("tg%d.voice.%s"):format(tg, it.param) end,
 }
-function H.voice(event)
-  local tg = this_tg()
-  learn.target { path = ("tg%d.voice.%s"):format(tg, s.parameter), name = "TG" .. tg .. " " .. item_name() }
-  value_screen(event, Voice, "TG" .. tg, tg_shortcut)
-end
-Values[H.voice] = Voice
+H.voice = value_handler(Voice)
 
 -- An operator's (the list's parameter: the operator). The wave steps
 -- through waves.List (its number: the place in the list); its parameters
@@ -931,7 +986,8 @@ local function op_param(tg, op, name)
   end
   local p = M.OPParameters[name]
   if name ~= "p1" and name ~= "p2" then return p end
-  local prm = waves.param(waves.find(S.voice_get(tg, ("op%d.wave"):format(op))), name == "p1" and 1 or 2)
+  local wave = waves.find(S.voice_get(tg, ("op%d.wave"):format(op)))
+  local prm = waves.param(wave, name == "p1" and 1 or 2)
   if not prm then return p end
   local wp = wave_params[prm]
   if not wp then
@@ -963,15 +1019,15 @@ local Op = {
     return function(v) S.voice_set(tg, path, v) end
   end,
 }
-function H.op(event)
-  local tg = this_tg()
-  local op = s.stack[s.depth - 1].parameter
-  local name = op_param(tg, op, s.parameter).label or item_name()      -- (a wave's p1, p2)
-  learn.target { path = ("tg%d.op%d.%s"):format(tg, op, s.parameter),
-                 name = ("TG%d OP%d %s"):format(tg, op, name) }
-  value_screen(event, Op, "OP" .. op, op_shortcut, name)
+-- (line 2: a wave's p1 and p2 by the wave's names for them)
+function Op.label(it, op, tg) return op_param(tg, op, it.param).label or it.name end
+function Op.header(_, op) return "OP" .. op end
+function Op.path(it, op, tg)
+  return ("tg%d.op%d.%s"):format(tg, op, it.param),
+         ("TG%d OP%d %s"):format(tg, op, Op.label(it, op, tg))
 end
-Values[H.op] = Op
+Op.shortcut = op_shortcut
+H.op = value_handler(Op)
 
 -- Overwrite ("overwrite") or save as the default ("default"): at once, showing the
 -- performance's name (the Save menu shows it on Overwrite too). "export":
@@ -981,7 +1037,7 @@ function H.save(event)
   if s.parameter == "export" then
     local path = perfs.export_current() -- (a failed write is logged)
     screen(item_name(), "Exported", path:match("[^/]*$"), false, false)
-    start_timer(function() handle(Back) end)
+    back_later()
     return
   end
 
@@ -989,7 +1045,7 @@ function H.save(event)
   local name = default and perffile.DefaultName or perfs.name(perfs.current())
   local ok = perfs.save_as(default)
   screen(item_name(), ok and "Saved" or "Error", name, false, false)
-  start_timer(function() handle(Back) end)
+  back_later()
 end
 
 local function select_to_load()
@@ -1011,13 +1067,14 @@ local function next_valid(value, start, last, up, valid)
   return start
 end
 
--- The performance bank the menus show follows the loaded one when that
--- changes (at the start, or by MIDI); else it is the one last chosen
+-- The performance bank the menus show follows the bank listed
+-- (perfs.bank(): the one chosen, by the menus or by MIDI) when that
+-- changes; else it is the one last stepped to
 local function perf_bank()
-  local loaded = perfs.bank()
-  if loaded ~= s.seen_perf_bank then
-    s.seen_perf_bank = loaded
-    s.selected_perf_bank = loaded
+  local listed = perfs.bank()
+  if listed ~= s.seen_perf_bank then
+    s.seen_perf_bank = listed
+    s.selected_perf_bank = listed
   end
   return s.selected_perf_bank
 end
@@ -1047,7 +1104,7 @@ end
 -- theirs or the screen is already drawn; browsing returns the value too.
 local function perf_browse(event, value)
   local to_load = select_to_load()
-  if event == Update or event == UpdateParameter then
+  if Redraw[event] then
     -- nothing
   elseif event == StepDown or event == StepUp then
     value = next_valid(value, value, perfs.last(), event == StepUp, perfs.valid)
@@ -1073,7 +1130,7 @@ local function perf_browse(event, value)
 end
 
 local function perf_confirm_delete(event, value)
-  if event == Update or event == UpdateParameter then
+  if Redraw[event] then
     -- nothing
   elseif event == StepDown or event == StepUp then
     s.confirm_delete = event == StepUp
@@ -1160,6 +1217,43 @@ function H.perf_bank(event)
   screen(item_name(), label, perfs.bank_name(value), true, true)
 end
 
+-- The performance items' sources: the text a view shows (the performance
+-- or bank chosen while its screen is shown, else the one loaded), and
+-- the lists to choose from
+local function own_screen(it) return not s.current and at(s.parent, s.item) == it end
+Values[H.performance] = {
+  get = function(r, it)
+    local id = own_screen(it) and s.selected_perf or perfs.current()
+    r.text = pad3(perfs.bank()) .. ":" .. pad3(id) .. " " .. perfs.name(id)
+    return r
+  end,
+  choices = function(it)
+    if s.delete_mode or s.splash then return nil end
+    local names, ids = pick_banks(perfs.name, perfs.valid, perfs.last())
+    return { names = names, current = place(ids, s.selected_perf),
+      choose = function(k)
+        s.selected_perf = ids[k]
+        if it.param == "load" then load_perf(ids[k]) end
+        redraw()
+      end }
+  end,
+}
+Values[H.perf_bank] = {
+  get = function(r)
+    local bank = perf_bank()
+    r.text = pad3(bank) .. " " .. perfs.bank_name(bank)
+    return r
+  end,
+  choices = function()
+    local names, ids = pick_banks(perfs.bank_name, perfs.bank_valid, perfs.last_bank())
+    return { names = names, current = place(ids, perf_bank()),
+      choose = function(k)
+        change_perf_bank(ids[k])
+        redraw(Update)
+      end }
+  end,
+}
+
 local MasterP = { min = 0, max = 127, format = F.volume }
 local MasterVolume = {
   get = function(r)
@@ -1169,13 +1263,11 @@ local MasterVolume = {
     return r
   end,
   set = function() return S.set_master_volume end,
+  path = function() return "master_volume" end,
+  header = function(it) return it.name end,     -- (the item's name on line 1, none on line 2)
+  label = function() return "" end,
 }
-function H.master_volume(event)                 -- (both arrows always, as the LCD has had them)
-  if edit_value(event, MasterVolume) then
-    screen("Master Volume", "", value_now(MasterVolume).text, true, true)
-  end
-end
-Values[H.master_volume] = MasterVolume
+H.master_volume = value_handler(MasterVolume)
 
 -- A short message, then the screen as it was (after ms, default
 -- M.MessageTime). A timed screen's follow-up waiting (a splash's end, the
@@ -1295,22 +1387,7 @@ end
 -- moment (display.show_cc_edits) unless it is on the screen: kept here,
 -- and shown by M.tick (a knob sends many a second: one screen a pass)
 local cc_edit = nil             -- { t, tg }
-local tg_labels = nil           -- [TG setting path] = its item's name (the menus')
-local function tg_label(name)
-  if not tg_labels then
-    tg_labels = {}
-    local function walk(menu, depth)
-      for _, it in ipairs(menu) do
-        if it.handler == H.tg and type(it.param) == "string" and not tg_labels[it.param] then
-          tg_labels[it.param] = it.name
-        end
-        if type(it.menu) == "table" and depth < 8 then walk(it.menu, depth + 1) end
-      end
-    end
-    walk(menus.tg or {}, 1)
-  end
-  return tg_labels[name]
-end
+local tg_labels = {}            -- [TG setting path] = its item's name (the menus', build)
 
 local function show_cc_edit()
   local t, tg = cc_edit[1], cc_edit[2]
@@ -1323,22 +1400,26 @@ local function show_cc_edit()
   if t.kind == "setting" then
     local p = M.TGParameters[t.name]
     local v = S.get(tg, t.name)
-    M.message(where, tg_label(t.name) or t.name,
+    M.message(where, tg_labels[t.name] or t.name,
         p and format_value(M.TGParameters, t.name, D.to_number(p, v)) or tostring(v))
   elseif t.kind == "voice" then
-    local op, f = S.voice_field(t.name:match("^voice%.(.+)$") or t.name)
+    local name = t.name:match("^voice%.(.+)$") or t.name
+    local op, f = S.voice_field(name)
     if not op then return end
     local params = op ~= 0 and M.OPParameters or M.VoiceParameters
     M.message(where .. (op ~= 0 and " OP" .. op or ""), f[3],
-        format_value(params, f[1], S.voice_get(tg, t.name:match("^voice%.(.+)$") or t.name),
-          op ~= 0 and op_getter(tg, op) or nil))
+        format_value(params, f[1], S.voice_get(tg, name), op ~= 0 and op_getter(tg, op) or nil))
   elseif t.kind == "effect" then
     local _, param = fx.find(t.effect, t.param)
     local v = t.get()
     M.message(fx.label(t.effect), fx.label(t.param),
         param and type(v) == "number" and fx.text(param, v) or tostring(v))
   elseif t.name == "master_volume" then
-    M.message("Master Volume", "", F.volume(S.master_volume()))
+    local name = "master_volume"
+    for _, it in ipairs(menus.main) do
+      if it.handler == H.master_volume then name = it.name end
+    end
+    M.message(name, "", F.volume(S.master_volume()))
   else
     local ok, v = pcall(t.get, tg)
     M.message(where, t.name, ok and tostring(v) or "?")
@@ -1348,10 +1429,10 @@ end
 -- Text entry, note limits, unison: modules of their own (lua/menu/)
 do
   local E = {
-    s = s, S = S, F = F, display = screen, item_name = item_name,
+    s = s, screen = screen, item_name = item_name,
     tg = this_tg, tg_shortcut = tg_shortcut,
-    Values = Values, edit_value = edit_value, value_now = value_now, value_screen = value_screen,
-    start_timer = start_timer, voice_name = S.voice_name,
+    Values = Values, edit_value = edit_value, show_value = show_value,
+    value_handler = value_handler, back_later = back_later,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
     note_value = note_value, noted = noted, menu = M,
@@ -1361,17 +1442,17 @@ do
   end
 end
 
--- A source of an item that steps through names (a TG's): names() the
--- names, get(tg, param) the value now, set(tg, param, value) to change it,
--- label(i, value) what to show (i: its place in names, 0 if it is not one
--- of them: a file's or a script's, shown as it is until stepped off, and
--- back when that is undone). Its number is i.
-local function names_source(names_of, get, set, label)
+-- A source of an item that steps through names (a TG's, unless not_tg):
+-- names_of(param) the names, get(tg, param) the value now, set(tg, param,
+-- value) to change it, label(i, value) what to show (i: its place in
+-- names, 0 if it is not one of them: a file's or a script's, shown as it is
+-- until stepped off, and back when that is undone). Its number is i.
+local function names_source(names_of, get, set, label, not_tg)
   local ps = setmetatable({}, { __mode = "k" })  -- [item] = its p, set at each read
   return {
-    tg = true,
+    tg = not not_tg,
     get = function(r, it, _, tg)
-      local names, value = names_of(), get(tg, it.param)
+      local names, value = names_of(it.param), get(tg, it.param)
       local i = place(names, value)
       local p = ps[it]
       if not p then
@@ -1386,7 +1467,7 @@ local function names_source(names_of, get, set, label)
     end,
     set = function(it, _, tg)
       local param = it.param
-      local names, was = names_of(), get(tg, param)
+      local names, was = names_of(param), get(tg, param)
       return function(i)
         if i >= 1 then
           set(tg, param, names[i])
@@ -1397,37 +1478,64 @@ local function names_source(names_of, get, set, label)
     end,
   }
 end
-local function list_edit(event, V) value_screen(event, V, "TG" .. this_tg(), tg_shortcut) end
 
--- The MIDI inputs the TG plays from (midi.tg_device): Any, or one device;
--- a list set otherwise (a file, a script) shows as it is until stepped off.
--- The list is made again only when a device is added (they are never
--- taken away: events.devices)
-local device_list, devices_seen = nil, 0
-local function device_names()
-  if not device_list or native.md_ev_device_name(devices_seen)[0] ~= 0 then
+-- The MIDI devices registered so far (events.devices: those plugged in
+-- since boot; never taken away), as lists to choose from: "" (none, or
+-- any), then each but the menus' own ("ui"); outputs: not a PC keyboard
+-- either. Made again only when a device is added.
+local devices = { seen = -1 }
+local function device_names(outputs)
+  if devices.seen < 0 or native.md_ev_device_name(devices.seen)[0] ~= 0 then
     local all = events.devices()
-    devices_seen = #all
-    device_list = { "" }
+    devices = { seen = #all, [false] = { "" }, [true] = { "" } }
     for _, name in ipairs(all) do
-      if name ~= "ui" then device_list[#device_list + 1] = name end
+      if name ~= "ui" then
+        table.insert(devices[false], name)
+        if not name:match("^ukbd") then table.insert(devices[true], name) end
+      end
     end
   end
-  return device_list
+  return devices[outputs]
 end
-local Device = names_source(device_names, function(tg) return midi.tg_device_text(tg) end,
+
+-- The MIDI inputs the TG plays from (midi.tg_device): Any, or one device;
+-- a list set otherwise (a file, a script) shows as it is until stepped off
+H.device = value_handler(names_source(function() return device_names(false) end,
+  function(tg) return midi.tg_device_text(tg) end,
   function(tg, _, name) midi.tg_device(tg, name) end,
-  function(_, text) return text == "" and "Any" or text end)
-function H.device(event) list_edit(event, Device) end
-Values[H.device] = Device
+  function(_, text) return text == "" and "Any" or text end))
+
+-- A MIDI thru route's input ("1.from") or output ("1.to"): Off, or a
+-- device (device_names). A route is set once both ends are: the half
+-- chosen is kept (thru_half[route] = { from, to }) until the other is.
+local thru_half = {}
+local function thru_end(param)
+  local r, side = param:match("^(%d+)%.(%a+)$")
+  return tonumber(r), side == "from" and 1 or 2
+end
+H.thru = value_handler(names_source(
+  function(param) return device_names(select(2, thru_end(param)) == 2) end,
+  function(_, param)
+    local r, which = thru_end(param)
+    local half = thru_half[r]
+    return (half and half[which]) or midi.thru[r][which]
+  end,
+  function(_, param, name)
+    local r, which = thru_end(param)
+    local half = thru_half[r] or {}
+    thru_half[r] = half
+    half[which] = name
+    local other = half[3 - which] or midi.thru[r][3 - which]
+    if which == 1 then midi.set_thru(r, name, other) else midi.set_thru(r, other, name) end
+  end,
+  function(_, text) return text == "" and "Off" or text end, true))
 
 -- A response (lua/response.lua): param is its source (response.Sources).
 -- Steps through response.Shapes; a table (from a file, a script) shows as
 -- "Custom" until stepped off.
-local Response = names_source(function() return response.Shapes end, response.get, response.set,
-  function(i, text) return i > 0 and (D.ShapeNames[text] or text) or "Custom" end)
-function H.response(event) list_edit(event, Response) end
-Values[H.response] = Response
+H.response = value_handler(names_source(function() return response.Shapes end,
+  response.get, response.set,
+  function(i, text) return i > 0 and (D.ShapeNames[text] or text) or "Custom" end))
 
 -- All TGs at once: the value shown is TG1's. Undone as a whole state: each
 -- TG's value before is its own.
@@ -1466,9 +1574,9 @@ local All = {
       flush()
     end
   end,
+  path = function(it) return "all." .. it.param, "All " .. it.name end,
 }
-function H.all(event) value_screen(event, All, "All TGs") end
-Values[H.all] = All
+H.all = value_handler(All)
 
 -- The voice ("voice") or bank ("bank") of all TGs: TG1's, stepped, copied
 local function all_as_tg1()
@@ -1491,8 +1599,19 @@ function H.all_voice(event)
   if not edit(event, p, 1, all_as_tg1) then return end
   local bank, voice = S.get(1, "bank"), S.get(1, "voice")
   local text = s.parameter == "voice" and S.voice_name(1) or S.bank_name(bank)
-  screen("All TGs", pad3(bank) .. ":" .. pad3(voice), text, true, true)
+  screen(parent_name(), pad3(bank) .. ":" .. pad3(voice), text, true, true)
 end
+Values[H.all_voice] = { choices = function(it)
+  local voice = it.param == "voice"
+  local c = (voice and Values[H.program] or Bank).choices(nil, nil, 1)
+  c.choose = function(k)
+    note_whole(voices_undo(1, s.tgs))
+    tg_set(1, it.param, voice and k or c.ids[k])
+    all_as_tg1()
+    redraw(Update)
+  end
+  return c
+end }
 
 -- Store the TG's voice: Down/Up choose the voice, the shortcuts the bank,
 -- Select stores it there (overwriting the voice shown)
@@ -1512,7 +1631,7 @@ function H.store(event)
     screen("TG" .. tg, ok and "Stored" or "Error",
       pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " " .. S.voice_name(tg),
       false, false)
-    start_timer(function() handle(Back) end)
+    back_later()
     return
   elseif event ~= UpdateParameter then
     return
@@ -1529,7 +1648,7 @@ local random_voice = ffi.new("uint8_t[?]", voices.VoiceSize)
 function H.randomize(event)
   local all = s.parameter == "every_tg"
   local label = all and "Every TG" or "TG" .. this_tg()
-  if event == Update or event == UpdateParameter then
+  if Redraw[event] then
     s.confirm = false
   elseif event == Select then
     local first, last = 1, s.tgs
@@ -1538,51 +1657,12 @@ function H.randomize(event)
     for t = first, last do S.voice_load(t, voices.random(random_voice)) end
     flush()                     -- the redraw it asks for, before the message
     screen(label, item_name(), all and "Done" or S.voice_name(this_tg()), false, false)
-    start_timer(function() handle(Back) end)
+    back_later()
     return
   else
     return
   end
   screen(label, item_name(), "Select: random", false, false)
-end
-
--- A MIDI thru route's input ("1.from") or output ("1.to"): off, a MIDI
--- device registered so far (events.devices: those plugged in since boot),
--- or the one the route has; a PC keyboard (ukbd) is not an output
-function H.thru(event)
-  local r, side = s.parameter:match("^(%d+)%.(%a+)$")
-  r = tonumber(r)
-  local which = side == "from" and 1 or 2
-  s.thru_half = s.thru_half or {}
-  local half = s.thru_half[r]
-  local list = { "" }
-  local function add(d)
-    if d == "" or d == "ui" or (which == 2 and d:match("^ukbd")) then return end
-    for _, x in ipairs(list) do if x == d then return end end
-    list[#list + 1] = d
-  end
-  for _, d in ipairs(events.devices()) do add(d) end
-  add(midi.thru[r][which])
-  if half and half[which] then add(half[which]) end
-  local now = midi.thru[r][which]
-  local i = 1
-  for k, d in ipairs(list) do if d == now then i = k end end
-  if event == StepDown or event == StepUp then
-    i = step(i, { min = 1, max = #list, step = 1 }, event)
-    local route = { midi.thru[r][1], midi.thru[r][2] }
-    route[which] = list[i]
-    -- a route is set once both ends are: keep the half chosen
-    half = half or {}
-    s.thru_half[r] = half
-    half[which] = list[i]
-    local other = half[3 - which] or route[3 - which]
-    if which == 1 then midi.set_thru(r, list[i], other)
-    else midi.set_thru(r, other, list[i]) end
-  elseif event ~= Update and event ~= UpdateParameter then
-    return
-  end
-  local shown = (half and half[which]) or midi.thru[r][which]
-  screen(parent_name(), item_name(), shown == "" and "Off" or shown, true, true)
 end
 
 -- MIDI learn (learn.lua), by s.parameter:
@@ -1593,18 +1673,24 @@ end
 --   "list"    each CC learnt in turn; Select forgets the one shown
 --   "forget"  Select forgets every CC learnt
 local learn_index = 1
+local LearnModeP = { min = 0, max = 1, step = 1, format = F.on_off }
+local LearnMode = {             -- (the "mode" item's value; the others have none)
+  get = function(r, it)
+    if it.param ~= "mode" then return nil end
+    local v = learn.mode() and 1 or 0
+    r.p, r.value, r.text = LearnModeP, v, F.on_off(v)
+    return r
+  end,
+  set = function() return function(v) learn.set_mode(v == 1) end end,
+}
 function H.learn(event)
   local what = s.parameter
   if what == "mode" then
-    if event == Select then
+    if event == Select then             -- (flips it)
       learn.set_mode(not learn.mode())
-    elseif event == StepUp or event == StepDown then
-      learn.set_mode(event == StepUp)
-    elseif event ~= Update and event ~= UpdateParameter then
-      return
+      event = Update
     end
-    screen(parent_name(), item_name(), learn.mode() and "On" or "Off", learn.mode(), not learn.mode())
-    return
+    return show_value(event, LearnMode)
   end
   if what == "list" then
     local list = learn.list()
@@ -1617,14 +1703,14 @@ function H.learn(event)
       learn.forget(e.channel, e.cc)
       M.message("CC" .. e.cc, "Forgotten", e.name)
       return
-    elseif event ~= Update and event ~= UpdateParameter then
+    elseif not Redraw[event] then
       return
     end
     if #list == 0 then
       screen(parent_name(), item_name(), "None", false, false)
       return
     end
-    learn_index = math.max(1, math.min(#list, learn_index))
+    learn_index = util.clamp(learn_index, 1, #list)
     local e = list[learn_index]
     local cc = ("CC%d ch%d"):format(e.cc, e.channel)
     screen(cc, e.mode and "rel" or "", e.name, learn_index > 1, learn_index < #list)
@@ -1634,11 +1720,11 @@ function H.learn(event)
     if what == "forget" then
       learn.forget()
       screen(parent_name(), item_name(), "Done", false, false)
-      start_timer(function() handle(Back) end)
+      back_later()
       return
     end
     if learn.current() then learn.arm() end
-  elseif event ~= Update and event ~= UpdateParameter then
+  elseif not Redraw[event] then
     return
   end
   if what == "forget" then
@@ -1654,6 +1740,7 @@ function H.learn(event)
     screen(item_name(), "Select:", t.name, false, false)
   end
 end
+Values[H.learn] = LearnMode
 
 -- The problems (fault.problems: a setting, a performance or a script not
 -- valid, an error), oldest first, to see without a serial console: turn
@@ -1687,7 +1774,7 @@ function H.problems(event)
   elseif event == Select then
     actions.run("save_log")
     return
-  elseif event ~= Update and event ~= UpdateParameter then
+  elseif not Redraw[event] then
     return
   end
   if #list == 0 then
@@ -1699,7 +1786,7 @@ function H.problems(event)
   for i, p in ipairs(list) do
     for _, text in ipairs(pages(p.text, width)) do all[#all + 1] = { i, p.where, text } end
   end
-  problem_page = math.max(1, math.min(#all, problem_page))
+  problem_page = util.clamp(problem_page, 1, #all)
   local page = all[problem_page]
   screen(("%d/%d"):format(page[1], #list), page[2], page[3], problem_page > 1, problem_page < #all)
 end
@@ -1707,10 +1794,10 @@ end
 ---------------------------------------------------------------------------
 -- Program, bank and TG up/down (buttons)
 
--- The TG whose menus are open (at any depth), else TG1
-local function current_tg()
+-- The TG whose menus are open (at any depth: a TG's list shown too), or nil
+local function list_tg()
   if s.current == menus.tg then return s.parameter end
-  return this_tg() or 1
+  return this_tg()
 end
 
 local function perf_select_channel_on()
@@ -1724,7 +1811,7 @@ local function pgm_up_down(event)
     s.selected_perf = value
     load_perf(value)
   else
-    local tg = current_tg()
+    local tg = list_tg() or 1
     if tg <= s.tgs then
       note_whole(voices_undo(tg))
       step_program_skip(tg, event == PgmUp)
@@ -1739,12 +1826,10 @@ local function bank_up_down(event)
     bank = next_valid(bank, bank, perfs.last_bank(), event == BankUp, perfs.bank_valid)
     change_perf_bank(bank)
   else
-    local tg = current_tg()
+    local tg = list_tg() or 1
     if tg <= s.tgs then
       note_whole(voices_undo(tg))
-      local bank = S.get(tg, "bank")
-      tg_set(tg, "bank", S.bank_next(bank, event == BankUp))
-      midi.send_program(tg)
+      set_bank(tg, S.bank_next(S.get(tg, "bank"), event == BankUp))
     end
   end
 end
@@ -1762,7 +1847,7 @@ end
 local function tg_up_down(event)
   if s.tgs <= 1 then return end
 
-  local tg = current_tg()
+  local tg = list_tg() or 1
   if event == TGDown then
     if tg > 1 then tg = tg - 1 end
   else
@@ -1792,11 +1877,12 @@ local function build()
 
   -- Scripts add or change items here: hooks.on("menu.build", fn(menus))
   hooks.run("menu.build", menus)
+  tg_labels = D.tg_labels(menus.tg or {})
 end
 
 -- Handles a menu event
 function handle(event)
-  if event ~= Update and event ~= UpdateParameter and trace.enabled("menu") then
+  if not Redraw[event] and trace.enabled("menu") then
     trace.write("menu", "event %s", event)
   end
 
@@ -1853,7 +1939,7 @@ end
 
 function M.event(event)
   if s.timer then
-    if event == Update or event == UpdateParameter then return end
+    if Redraw[event] then return end
     if dismiss() and Dismiss[event] then
       flush()
       return
@@ -1937,15 +2023,21 @@ end
 -- list, "/" at Home; a TG's menu as "TGn", not the way to it through Tone
 -- and its group). M.go(M.path()) comes back to the same screen (the
 -- highlight in a list aside: menu.current() has it).
-function M.path()
+-- The names of the items opened, frames 0 to last of the stack (from_tg:
+-- those from a TG's menu on, if one was opened)
+local function stack_names(last, from_tg)
   local names = {}
-  for d = 0, s.depth - 1 do
+  for d = 0, last do
     local f = s.stack[d]
     local it = f and at(f.menu, f.selection)
-    if it and it.menu == menus.tg then names = {} end
+    if from_tg and it and it.menu == menus.tg then names = {} end
     names[#names + 1] = it and it.name or "?"
   end
-  return "/" .. table.concat(names, "/")
+  return names
+end
+
+function M.path()
+  return "/" .. table.concat(stack_names(s.depth - 1, true), "/")
 end
 
 ---------------------------------------------------------------------------
@@ -2058,21 +2150,14 @@ function M.list()
   for i = 1, #items do
     if not unused(items, i) then shown[#shown + 1] = i end
   end
-  local path = {}
-  for d = 0, s.depth - (editing and 2 or 1) do
-    local f = s.stack[d]
-    local it = f and at(f.menu, f.selection)
-    path[#path + 1] = it and it.name or "?"
-  end
   return { items = items, shown = shown, highlight = editing and s.item or s.selection,
-           editing = editing, path = path }
+           editing = editing, path = stack_names(s.depth - (editing and 2 or 1)) }
 end
 
 function M.value_at(i, r)
   local it, up, tg
   if s.current then
-    it, up = at(s.current, i), s.parameter
-    tg = s.current == menus.tg and s.parameter or this_tg()
+    it, up, tg = at(s.current, i), s.parameter, list_tg()
   elseif s.depth > 0 then
     it, up, tg = at(s.parent, i), s.stack[s.depth - 1].parameter, this_tg()
   end
@@ -2093,14 +2178,11 @@ end
 -- The lines the menus last wrote: line 1, line 2, line 3 (the LCD's)
 function M.shown_text() return shown_lines[1], shown_lines[2], shown_lines[3] end
 
-local function redraw(event)
-  handle(event or UpdateParameter)
-  flush()
-end
-
 local set_record = {}
 function M.set_value(v)
-  if type(v) ~= "number" or v ~= v then return nil, ("menu: %s is not a number"):format(tostring(v)) end
+  if type(v) ~= "number" or v ~= v then
+    return nil, ("menu: %s is not a number"):format(tostring(v))
+  end
   dismiss()                     -- (a message showing ends, as a key ends it)
   local r = M.value(set_record)
   if not r then return nil, "menu: no value is shown" end
@@ -2127,72 +2209,6 @@ end
 --   { title, names = { text, ... }, current = k (the one now, or 0),
 --     choose = fn(k): sets it (as the item's own setter would: undone as one
 --     step) or, in a list, highlights it }
-
-local function pick_banks(names_of, valid, last)
-  local names, ids = {}, {}
-  for b = 1, last do
-    if valid(b) then
-      names[#names + 1] = pad3(b) .. " " .. names_of(b)
-      ids[#ids + 1] = b
-    end
-  end
-  return names, ids
-end
-local function voices_of(bank)
-  local names = {}
-  for v = 1, VoicesPerBank do names[v] = pad3(v) .. " " .. S.bank_voice_name(bank, v) end
-  return names
-end
-
--- The choices of the items whose values are not their steps' names (the
--- sources' choices; the performances' items have no other source)
-Values[H.program].choices = function(_, _, tg)
-  return { names = voices_of(S.get(tg, "bank")), current = S.get(tg, "voice"),
-    choose = function(k)
-      note_whole(voices_undo(tg))
-      tg_set(tg, "voice", k)
-      midi.send_program(tg)
-      redraw()
-    end }
-end
-Bank.choices = function(_, _, tg)
-  local names, ids = pick_banks(S.bank_name, S.bank_valid, MaxVoiceBank)
-  return { names = names, current = place(ids, S.get(tg, "bank")),
-           choose = function(k) M.set_value(ids[k]) end }
-end
-Values[H.all_voice] = { choices = function(it)
-  local function chosen(name, v)
-    note_whole(voices_undo(1, s.tgs))
-    tg_set(1, name, v)
-    all_as_tg1()
-    redraw(Update)
-  end
-  if it.param == "voice" then
-    return { names = voices_of(S.get(1, "bank")), current = S.get(1, "voice"),
-             choose = function(k) chosen("voice", k) end }
-  end
-  local names, ids = pick_banks(S.bank_name, S.bank_valid, MaxVoiceBank)
-  return { names = names, current = place(ids, S.get(1, "bank")),
-           choose = function(k) chosen("bank", ids[k]) end }
-end }
-Values[H.performance] = { choices = function(it)
-  if s.delete_mode or s.splash then return nil end
-  local names, ids = pick_banks(perfs.name, perfs.valid, perfs.last())
-  return { names = names, current = place(ids, s.selected_perf),
-    choose = function(k)
-      s.selected_perf = ids[k]
-      if it.param == "load" then load_perf(ids[k]) end
-      redraw()
-    end }
-end }
-Values[H.perf_bank] = { choices = function()
-  local names, ids = pick_banks(perfs.bank_name, perfs.bank_valid, perfs.last_bank())
-  return { names = names, current = place(ids, perf_bank()),
-    choose = function(k)
-      change_perf_bank(ids[k])
-      redraw(Update)
-    end }
-end }
 
 function M.choices()
   if s.current then                     -- a list: its items
@@ -2232,7 +2248,7 @@ function M.reset()
   s.parent, s.current = menus.root, menus.main
   s.item, s.selection, s.parameter, s.depth = 1, 1, 0, 0
   s.timer, s.input_active, s.splash = nil, nil, false
-  cc_edit, tg_labels = nil, nil
+  cc_edit = nil
   if s.tgs == 1 then
     home()
   end

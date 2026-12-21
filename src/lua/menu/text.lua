@@ -9,32 +9,37 @@
 --           the cursor, and redraws: true, or nil and why. A voice name is
 --           written at once, and undone as other changes.
 
+--   text.install(H, E)   adds H.text (E: the menu engine, menu.lua)
+
+local perfs = require "performance"
+local S = require "synth"
+local util = require "util"
+local voices = require "voices"
+
 local M = {}
 
--- Adds the handlers to H; E: the menu engine (menu.lua)
+-- Adds the handlers to H; E: the menu engine (menu.lua). The events are
+-- menu.lua's (menu.Events: each named as it is).
 function M.install(H, E)
-  local perfs = require "performance"
-  local util = require "util"
-  local s, S, display, this_tg = E.s, E.S, E.display, E.tg
-  local start_timer, voice_name, handle = E.start_timer, E.voice_name, E.handle
+  local s, screen, this_tg, handle = E.s, E.screen, E.tg, E.handle
   local note_value, noted = E.note_value, E.noted
-  -- the menu events (menu.lua's M.Events)
-  local Update, Select, Back = "update", "select", "back"
-  local StepDown, StepUp, PressAndStepDown, PressAndStepUp = "down", "up", "press_down", "press_up"
-  local PerfNameInvalid = { [92] = true, [47] = true, [58] = true, [42] = true,
-          [63] = true, [34] = true, [60] = true, [62] = true, [124] = true }
+  local voice_name = S.voice_name
+  -- the characters a name may not have: [byte] = true (a performance's:
+  -- those FAT forbids in a file name, performance.Forbidden)
+  local PerfNameInvalid = {}
+  for c in perfs.Forbidden:gmatch(".") do PerfNameInvalid[c:byte()] = true end
   local VoiceNameInvalid = { [127] = true }
 
   -- The two texts: for each, the characters it may not have, its length,
   -- its title (left, right), and the text to start from
   local TextKinds = {
     performance_name = {        -- a new performance's name
-      invalid = PerfNameInvalid, size = 14,
+      invalid = PerfNameInvalid, size = perfs.NameSize,
       title = function() return "Performance Name", "" end,
       initial = function() return perfs.new_name() end,
     },
     voice_name = {              -- the voice name of the TG two menus up
-      invalid = VoiceNameInvalid, size = require("voices").NameSize,
+      invalid = VoiceNameInvalid, size = voices.NameSize,
       title = function(tg) return "Name", "TG" .. tg end,
       initial = function(tg) return voice_name(tg) end,
     },
@@ -81,33 +86,34 @@ function M.install(H, E)
     local function char_at(i) return s.input_text:byte(i + 1) or 0 end
     local char = char_at(position)
 
-    if event == Update and s.input_active == "performance_name" and s.parameter == "performance_name" then
+    local typing = s.input_active == s.parameter
+    if event == "update" and typing and s.parameter == "performance_name" then
       -- a redraw while a name is typed (a performance loaded): the
       -- text kept (menu.lua clears input_active on Back and Home)
-    elseif event == Update and s.input_active == "voice_name" and s.parameter == "voice_name"
+    elseif event == "update" and typing and s.parameter == "voice_name"
            and initial(kind, tg) == s.input_text then
       -- a redraw while the voice name is typed: the cursor kept (unless
       -- the name changed from elsewhere: a voice loaded)
-    elseif event == Update then
+    elseif event == "update" then
       s.input_text = initial(kind, tg)
       s.input_position, position = 0, 0
       char = char_at(0)
       s.input_active = s.parameter
-    elseif event == StepDown or event == StepUp then
-      char = step_char(char, event == StepUp, kind.invalid)
-    elseif event == Select then
+    elseif event == "down" or event == "up" then
+      char = step_char(char, event == "up", kind.invalid)
+    elseif event == "select" then
       if s.parameter == "performance_name" then
         local ok = perfs.save_new(s.input_text)
-        display("", "New Performance", ok and "Completed" or "Error", false, false)
-        start_timer(function() handle(Back) end)
+        screen("", "New Performance", ok and "Completed" or "Error", false, false)
+        E.back_later()
         return
       end
       -- the voice name: shown again
     elseif event == SetText then
       position = s.input_position
       char = char_at(position)
-    elseif event == PressAndStepDown or event == PressAndStepUp then
-      if event == PressAndStepDown then
+    elseif event == "press_down" or event == "press_up" then
+      if event == "press_down" then
         position = math.max(position - 1, 0)
       else
         position = math.min(position + 1, kind.size - 1)
@@ -123,14 +129,14 @@ function M.install(H, E)
     s.input_text = text
 
     -- the voice name is written when a character changes, not when viewed
-    if s.parameter == "voice_name" and (event == StepDown or event == StepUp or event == SetText) then
+    if s.parameter == "voice_name" and (event == "down" or event == "up" or event == SetText) then
       set_voice_name(tg, text)
     end
 
     -- cursor on and moved to the character: ESC [?25h ESC [2;<column>H
     local cursor = "\27[?25h\27[2;" .. (position + 2) .. "H"
     local left, right = kind.title(tg)
-    display(right, left, text .. " " .. cursor, false, false)
+    screen(right, left, text .. " " .. cursor, false, false)
   end
 
   -- For a view: the name being typed, with its cursor; else a TG's voice

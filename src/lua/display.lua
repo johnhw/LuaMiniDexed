@@ -277,7 +277,10 @@ function M.write(menu, param, value, down, up)
     extra = {}
     for r = 3, nrows do extra[r - 2] = fit(rows[r], columns, true) end
     if hooked and trace.enabled("lcd") then
-      for r = 1, nrows do trace.write("lcd", "row %d|%s", r, escape(r <= 2 and (r == 1 and line1 or line2) or extra[r - 2])) end
+      for r = 1, nrows do
+        local text = r == 1 and line1 or r == 2 and line2 or extra[r - 2]
+        trace.write("lcd", "row %d|%s", r, escape(text))
+      end
     end
   end
   send(columns, line1, line2, tail, extra)
