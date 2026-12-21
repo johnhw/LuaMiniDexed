@@ -118,6 +118,9 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nChunkWindowMicros (0),
 	m_nUnderrunBase (0),
 	m_bWritten (false),
+	m_nFirstWriteTicks (0),
+	m_bFirstMarked (false),
+	m_nDropped (0),
 	m_Network (this, pConfig)
 {
 	assert (m_pConfig);
@@ -332,6 +335,15 @@ void CMiniDexed::Process (bool bPlugAndPlayUpdated)
 
 	m_UI.Process ();
 
+	// The first chunk's boot mark, at its time on the audio core (which
+	// must not take BootMark's slots: core 0's Lua marks the boot then)
+	if (!m_bFirstMarked && m_bWritten)
+	{
+		DataMemBarrier ();		// (m_nFirstWriteTicks was set before)
+		BootMark ("first buffer", m_nFirstWriteTicks);
+		m_bFirstMarked = true;
+	}
+
 	// Allow other tasks to run
 	pScheduler->Yield();
 }
@@ -480,10 +492,9 @@ void CMiniDexed::ProcessSound (void)
 
 		m_Engine.BeginChunk (nFrames);
 
-		float32_t SampleBuffer[nFrames];
-		m_Engine.MixMono (SampleBuffer, nFrames);
+		m_Engine.MixMono (m_Mix, nFrames);
 
-		WriteOutput (SampleBuffer, 1, nFrames);	// mono
+		WriteOutput (m_Mix, 1, nFrames);	// mono
 
 		ChunkDone (nStartTicks);
 	}
@@ -545,20 +556,19 @@ void CMiniDexed::ProcessSound (void)
 		unsigned nMixTicks = CTimer::GetClockTicks ();
 
 		// The mixing, the effects and the master gain (synthengine.h)
+		// (m_nOutChannels * nFrames is the chunk: at most MaxChunkSize)
 		if (m_bQuadDAC8Chan)
 		{
-			float32_t tmp_float[nFrames*MaxOutChannels];	// one TG a channel
-			m_Engine.Mix8 (tmp_float, nFrames);
-			WriteOutput (tmp_float, MaxOutChannels, nFrames);
+			m_Engine.Mix8 (m_Mix, nFrames);		// one TG a channel
+			WriteOutput (m_Mix, MaxOutChannels, nFrames);
 		}
 		else
 		{
-			float32_t tmp_float[nFrames*2];
-			m_Engine.FinishStereo (tmp_float, nFrames, m_bChannelsSwapped);
-			WriteOutput (tmp_float, 2, nFrames);
+			m_Engine.FinishStereo (m_Mix, nFrames, m_bChannelsSwapped);
+			WriteOutput (m_Mix, 2, nFrames);
 			if (m_pHDMISound != 0)
 			{
-				WriteHDMI (tmp_float, nFrames);	// (after the device's: it waits for nothing)
+				WriteHDMI (m_Mix, nFrames);	// (after the device's: it waits for nothing)
 			}
 		}
 
@@ -586,10 +596,12 @@ void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, uns
 	if (!m_bWritten)			// (the device ran short before the first chunk)
 	{
 		m_nUnderrunBase = m_pSoundDevice->GetUnderruns ();
+		m_nFirstWriteTicks = CTimer::GetClockTicks64 ();
 		DataMemBarrier ();
 		m_bWritten = true;
 	}
 	unsigned nSamples = nChannels * nFrames;
+	assert (nSamples <= CConfig::MaxChunkSize);
 	// the peaks, as the channels are meant (not as swapped for the DAC)
 	assert (nChannels == m_nOutChannels);
 	for (unsigned c = 0; c < nChannels; c++)
@@ -604,27 +616,21 @@ void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, uns
 		if (fPeak > m_fOutPeak[nTo]) m_fOutPeak[nTo] = fPeak;
 	}
 
-	int32_t Out[nSamples];
-	arm_float_to_q23 (pSamples, Out, nSamples);
+	arm_float_to_q23 (pSamples, m_Out, nSamples);
 
 	// Prevent PCM510x analog mute from kicking in
 	for (unsigned c = 0; c < nChannels; c++)
 	{
-		if (Out[nSamples - nChannels + c] == 0)
+		if (m_Out[nSamples - nChannels + c] == 0)
 		{
-			Out[nSamples - nChannels + c]++;
+			m_Out[nSamples - nChannels + c]++;
 		}
 	}
 
-	static bool bFirst = true;
-	if (bFirst)
+	int nBytes = (int) (nSamples * sizeof m_Out[0]);
+	if (m_pSoundDevice->Write (m_Out, nBytes) != nBytes)
 	{
-		bFirst = false;
-		BootMark ("first buffer");
-	}
-	if (m_pSoundDevice->Write (Out, sizeof Out) != (int) sizeof Out)
-	{
-		LOGERR ("Sound data dropped");
+		m_nDropped++;			// (no logging on the audio core)
 	}
 }
 

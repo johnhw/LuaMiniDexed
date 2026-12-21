@@ -21,8 +21,11 @@
 #ifndef _bootmark_h
 #define _bootmark_h
 
-// Records the step (its name copied, to 23 characters); the first 64 only
-void BootMark (const char *pName);
+#include <circle/types.h>
+
+// Records the step (its name copied, to 23 characters); the first 64 only.
+// nTicks: its time (CTimer::GetClockTicks64), if not now. Core 0 only.
+void BootMark (const char *pName, u64 nTicks = 0);
 
 // The steps as text, "name microseconds\n" each; returns the length
 unsigned BootMarksText (char *pBuffer, unsigned nSize);

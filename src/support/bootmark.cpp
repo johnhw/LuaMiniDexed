@@ -28,12 +28,12 @@ static char s_Name[MaxMarks][24];
 static u64 s_nTicks[MaxMarks];
 static volatile unsigned s_nMarks = 0;
 
-void BootMark (const char *pName)
+void BootMark (const char *pName, u64 nTicks)
 {
 	unsigned n = s_nMarks;
 	if (n < MaxMarks)
 	{
-		s_nTicks[n] = CTimer::GetClockTicks64 ();
+		s_nTicks[n] = nTicks != 0 ? nTicks : CTimer::GetClockTicks64 ();
 		strncpy (s_Name[n], pName, sizeof s_Name[0] - 1);
 		s_Name[n][sizeof s_Name[0] - 1] = '\0';
 		s_nMarks = n + 1;

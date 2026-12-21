@@ -94,6 +94,8 @@ public:
 	// queue held less than a chunk), counted from the first chunk written
 	// (circle-sound-underruns.diff)
 	unsigned GetUnderruns (void);
+	// Chunks the sound device had no room for (lost: the audio was early)
+	unsigned GetDropped (void) const { return m_nDropped; }
 	// The DAC, as the sound started: -1 the device is not I2S, 0 no DAC
 	// answered on I2C (none, or one with no I2C: a PCM5102A), 1 one did
 	// (a PCM512x or WM8960, set up by its controller)
@@ -191,6 +193,15 @@ private:
 	// core 1 before m_bWritten (a barrier between), read by core 0
 	volatile unsigned m_nUnderrunBase;
 	volatile bool m_bWritten;		// a chunk has been written
+	// core 1's (as m_nUnderrunBase); core 0 makes the boot mark (Process)
+	u64 m_nFirstWriteTicks;
+	bool m_bFirstMarked;			// (core 0's)
+	volatile unsigned m_nDropped;		// GetDropped (core 1 counts)
+
+	// The chunk mixed, and as written (core 1's; at most MaxChunkSize
+	// samples in all its channels)
+	float32_t m_Mix[CConfig::MaxChunkSize];
+	int32_t m_Out[CConfig::MaxChunkSize];
 
 	CNetwork m_Network;
 };

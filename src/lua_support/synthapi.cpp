@@ -944,6 +944,11 @@ unsigned md_audio_underruns (void)
 	return s_pSynth != 0 ? s_pSynth->GetUnderruns () : 0;
 }
 
+unsigned md_audio_dropped (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetDropped () : 0;
+}
+
 int md_audio_dac (void)
 {
 	return s_pSynth != 0 ? s_pSynth->GetDAC () : -1;

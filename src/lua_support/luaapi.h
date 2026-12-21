@@ -340,6 +340,8 @@ extern "C"
 	/* the audio was late), since the first chunk (a caller wanting */ \
 	/* those since some time takes the difference) */ \
 	X (unsigned, md_audio_underruns, (void)) \
+	/* Chunks the sound device had no room for (lost: written early) */ \
+	X (unsigned, md_audio_dropped, (void)) \
 	/* The DAC as the sound started: -1 not I2S, 0 none answered on */ \
 	/* I2C (or one with no I2C, a PCM5102A), 1 one did (PCM512x, WM8960) */ \
 	X (int, md_audio_dac, (void)) \
