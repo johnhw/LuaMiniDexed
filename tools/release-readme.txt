@@ -72,7 +72,9 @@ Then, on the card:
    - For more voices, run getsysex.sh on a computer, and copy the sysex/voice
      folder it makes onto the card.
    - For Wi-Fi, put your network's name and password in wpa_supplicant.conf,
-     and set network.enabled = true in minidexed.lua. The network is off by
+     take the # off its country= line and give your country's two letters
+     (country=GB, say: without it the Pi may not join at all, even at
+     2.4 GHz), and set network.enabled = true in minidexed.lua. The network is off by
      default. Each service (FTP, telnet, RTP-MIDI, ...) has its own switch.
 
 Put the card in the Pi, plug in a USB MIDI keyboard and the audio, and power on.

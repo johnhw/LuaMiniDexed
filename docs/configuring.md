@@ -821,7 +821,9 @@ network.telnet = true            -- the console over the network: telnet MiniDex
 ```
 
 Wi-Fi also needs `wpa_supplicant.conf` (your network name and password) and the
-`firmware/` folder on the card. With FTP on, you can copy files to the card without
+`firmware/` folder on the card. Set the file's `country=` line to your country's two
+letters (`country=GB`; the template has it commented out, `#country=DE`): without it
+the Pi may not join the network at all, even at 2.4 GHz. With FTP on, you can copy files to the card without
 taking it out.
 
 The Pi takes its address by DHCP and announces itself as `network.hostname`
