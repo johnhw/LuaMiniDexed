@@ -31,8 +31,7 @@ function M.run(log)
     h:add(name):add(tostring(got))
   end
 
-  local saved = { file = learn.File, pickup = learn.pickup, on_learnt = learn.on_learnt,
-      on_several = learn.on_several, volume = S.get(1, "volume"), pan = S.get(1, "pan"),
+  local saved = { file = learn.File, pickup = learn.pickup, volume = S.get(1, "volume"), pan = S.get(1, "pan"),
       cutoff = S.get(1, "cutoff"), level = fx.get("delay", "level"),
       resonance = S.get(1, "resonance"), size = fx.get("reverb", "size") }
   learn.File = "SD:/test/learn.lua"
@@ -40,10 +39,14 @@ function M.run(log)
   learn.set_mode(false)
   learn.forget()
   local learnt, several = nil, 0
-  learn.on_learnt = function(ch, cc, t, previous, mode)
+  -- (first, and used up: the menus' handlers do not show them)
+  local function on_learnt(ch, cc, t, previous, mode)
     learnt = ("%d/%d %s %s %s"):format(ch, cc, t.name, tostring(previous), mode)
+    return true
   end
-  learn.on_several = function() several = several + 1 end
+  local function on_several() several = several + 1 return true end
+  hooks.on("learn.learnt", on_learnt, { owner = false, order = -1000 })
+  hooks.on("learn.several", on_several, { owner = false, order = -1000 })
   local function arm(path, name)
     learn.target { path = path, name = name }
     learn.arm()
@@ -267,7 +270,8 @@ function M.run(log)
   learn.forget()
   learn.target(nil)
   learn.File, learn.pickup = saved.file, saved.pickup
-  learn.on_learnt, learn.on_several = saved.on_learnt, saved.on_several
+  hooks.off("learn.learnt", on_learnt)
+  hooks.off("learn.several", on_several)
   learn.start()
   S.set(1, "volume", saved.volume)
   S.set(1, "pan", saved.pan)

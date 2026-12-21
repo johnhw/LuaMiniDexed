@@ -332,12 +332,16 @@ end
 -- Script upload over SysEx (scripts.lua): F0 7D 4D 44 ..., all but the
 -- operators' extension's commands (0x10-0x13: synth.ExtSysEx), which go to the
 -- TGs as a DX7 voice dump does (tg_sysex), even with lua.script_sysex off
+local SysExId = channels.SysExId
 local function is_ours(data, n)
-  return n >= 6 and data[0] == SysEx and data[1] == 0x7D and data[2] == 0x4D
-         and data[3] == 0x44
+  if n < 6 or data[0] ~= SysEx then return false end
+  for i = 1, #SysExId do
+    if data[i] ~= SysExId[i] then return false end
+  end
+  return true
 end
 local ExtCommand = {}                   -- [cmd] = true
-for k, cmd in pairs(S.ExtSysEx) do if k ~= "header" then ExtCommand[cmd] = true end end
+for _, cmd in pairs(S.ExtSysEx) do ExtCommand[cmd] = true end
 local function is_ext_sysex(data, n)
   return is_ours(data, n) and ExtCommand[data[4]] == true
 end

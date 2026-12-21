@@ -560,7 +560,8 @@ local function text(data, i, j)
   return table.concat(t)
 end
 
-local reply = ffi.new("uint8_t[10]", 0xF0, 0x7D, 0x4D, 0x44, Reply, 0, 0, 0, 0, 0xF7)
+local Id = require("channels").SysExId
+local reply = ffi.new("uint8_t[10]", 0xF0, Id[1], Id[2], Id[3], Reply, 0, 0, 0, 0, 0xF7)
 local function answer(device, cable, command, status, seq)
   seq = seq or 0
   reply[5], reply[6] = band(command, 0x7F), status      -- (F0 7D 4D 44 F7 has 0xF7 here)
@@ -673,7 +674,7 @@ local function put_number(buf, i, v, k)
 end
 
 local function send_head(command)
-  send_buf[0], send_buf[1], send_buf[2], send_buf[3] = 0xF0, 0x7D, 0x4D, 0x44
+  send_buf[0], send_buf[1], send_buf[2], send_buf[3] = 0xF0, Id[1], Id[2], Id[3]
   send_buf[4], send_buf[5] = Send, command
   return 6
 end

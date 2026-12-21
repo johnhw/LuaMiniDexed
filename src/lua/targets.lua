@@ -46,14 +46,17 @@
 --                         (a control: the engine keeps it); TG 1's for
 --                         "all."
 --   targets.moved(t, tg)  a CC (the CC map, MIDI learn) moved t, on TG tg
---                         (nil: not a TG's; "all"): targets.on_moved(t,
---                         tg), if set, is told (the menus show it), unless
+--                         (nil: not a TG's; "all"): runs the hook point
+--                         target.moved (t, tg) (the menus show it), unless
 --                         t is a playing control (the mod wheel, a pedal:
 --                         t.control) or the pitch bend
 --   targets.Control       the engine's performance control ids
 --                         (md_tg_control), by name: sustain, sostenuto,
 --                         hold, panic, notes_off, mod_wheel,
 --                         breath_control, foot_control, aftertouch, refresh
+--   targets.Pedals        the controls that hold notes: { "sustain",
+--                         "sostenuto", "hold" } (released when a TG's
+--                         notes must end, or a CC that was one is learnt)
 
 local ffi = require "ffi"
 local native = require "native"
@@ -61,6 +64,7 @@ local channels = require "channels"
 local config = require "config"
 local curves = require "curves"
 local fault = require "fault"
+local hooks = require "hooks"
 local perffile = require "perffile"
 local util = require "util"
 local voices = require "voices"
@@ -84,6 +88,8 @@ do
 end
 local C = M.Control
 local md_tg_control = native.md_tg_control
+
+M.Pedals = { "sustain", "sostenuto", "hold" }
 
 local function S() return require "synth" end   -- (synth.lua requires midi.lua, which requires this)
 
@@ -390,8 +396,7 @@ function M.position(t)
 end
 
 function M.moved(t, tg)
-  local f = M.on_moved
-  if f and not t.control and t.name ~= "pitch_bend" then f(t, tg) end
+  if not t.control and t.name ~= "pitch_bend" then hooks.run("target.moved", t, tg) end
 end
 
 function M.cc(t)

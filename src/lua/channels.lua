@@ -31,6 +31,11 @@ function M.sysex(ch)
   return type(ch) == "number" and ch - 1 or 0
 end
 
+-- Our SysEx messages' id, after F0: the non-commercial manufacturer ID
+-- (7D), then "MD" (4D 44). scripts.lua's protocol and the operators'
+-- extension (synth.ExtSysEx) start F0 7D 4D 44.
+M.SysExId = { 0x7D, 0x4D, 0x44 }
+
 -- Every channel value in order (the menus step through them)
 M.All = {}
 for ch = 1, 16 do M.All[ch] = ch end

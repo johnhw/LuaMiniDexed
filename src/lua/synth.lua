@@ -29,6 +29,7 @@ local channels = require "channels"
 local perf = require "perffile"
 local config = require "config"
 local targets = require "targets"
+local hooks = require "hooks"
 -- Fx, and midi through midi(), are required where used, as they require
 -- this module; patch and tx81z too, as the boot does not load them.
 local log = util.logger("synth")
@@ -239,9 +240,7 @@ end
 local function release_notes(tg)
   if not holding(tg) then return end
   local C = targets.Control
-  for _, name in ipairs { "sustain", "sostenuto", "hold" } do
-    if C[name] then native.md_tg_control(tg, C[name], 0) end
-  end
+  for _, name in ipairs(targets.Pedals) do native.md_tg_control(tg, C[name], 0) end
   native.md_tg_control(tg, C.notes_off, 0)
 end
 
@@ -535,15 +534,15 @@ end
 
 -- A voice parameter change: the byte at offset (0..155). The engine holds
 -- each byte to its range (CMiniDexed::WriteVoice: an algorithm to 31, a
--- feedback to 7, a name character to 127); M.on_voice_edit(tg, offset,
--- value), if set, is told the value kept (the menus show it).
+-- feedback to 7, a name character to 127); the hook point voice.edited
+-- (tg, offset, value) is told the value kept (the menus show it).
 function M.sysex_voice_data(tg, offset, value)
   if not state(tg) then return end
   offset, value = whole(offset), band(whole(value), 0x7F)       -- (a SysEx byte)
   trace.write("synth", "voice_data tg=%d n=%d v=%d", tg, offset, value)
   if offset >= 0 and offset <= OpsOn then
     write_byte(tg, offset, value)
-    if M.on_voice_edit then M.on_voice_edit(tg, offset, voice_of(tg)[offset]) end
+    hooks.run("voice.edited", tg, offset, voice_of(tg)[offset])
   end
   changed()
 end
@@ -560,8 +559,8 @@ function M.voice_dump(tg, out)
 end
 
 -- The operators' extension over SysEx (notes/waves.md §7): our
--- own messages, F0 7D 4D 44 cmd 0n ... F7, after the script upload's
--- header (scripts.lua). n is the channel, as in a DX7 voice dump; vv the
+-- own messages, F0 7D 4D 44 cmd 0n ... F7 (channels.SysExId: as the
+-- script upload's, scripts.lua). n is the channel, as in a DX7 voice dump; vv the
 -- format (voices.ExtVersion); cs a DX7 checksum of the data before it.
 --   10 0n vv <6 x ExtSize bytes, OP1 first> cs   a voice's (63 bytes)
 --   11 0n op ff xx                               an operator's byte: op
@@ -572,8 +571,7 @@ end
 -- A DX7 voice dump resets a TG's extension, so the DX7 dump goes first,
 -- then the extension. A newer format's message (more bytes an operator)
 -- is read for the bytes this one knows.
-M.ExtSysEx = { header = { 0xF0, 0x7D, 0x4D, 0x44 },
-         dump = 0x10, param = 0x11, request = 0x12, bank = 0x13 }
+M.ExtSysEx = { dump = 0x10, param = 0x11, request = 0x12, bank = 0x13 }
 M.ExtDumpSize = 9 + 6 * ExtSize
 local ExtVoiceSize = 6 * ExtSize
 
@@ -582,7 +580,8 @@ local ExtVoiceSize = 6 * ExtSize
 function M.ext_dump(tg, out)
   local s = tgs[tg]
   if not s then return end
-  out[0], out[1], out[2], out[3] = 0xF0, 0x7D, 0x4D, 0x44
+  out[0] = 0xF0
+  for i, b in ipairs(channels.SysExId) do out[i] = b end
   out[4], out[5], out[6] = M.ExtSysEx.dump, channels.sysex(s.channel), voices.ExtVersion
   local _, any = M.voice_ext(tg, out + 7)
   out[7 + ExtVoiceSize], out[8 + ExtVoiceSize] = checksum(out, 7, ExtVoiceSize), 0xF7
