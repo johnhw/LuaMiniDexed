@@ -25,6 +25,7 @@
 #include <circle/logger.h>
 #include <circle/gpiopin.h>
 #include <circle/timer.h>
+#include <circle/sched/scheduler.h>
 #ifdef ARM_ALLOW_MULTI_CORE
 #include <circle/multicore.h>
 #endif
@@ -163,7 +164,14 @@ void CBootGuard::HaltHook (void)
 	strncpy (s_Record.Reason, pReason, sizeof s_Record.Reason - 1);
 	s_Record.Reason[sizeof s_Record.Reason - 1] = '\0';
 	s_Record.nCheck = Check (s_Record);
+	// Only over the record itself: the file may have been replaced since
+	// the boot (over FTP), its sector then another file's
 	static TBootRecord Sector ALIGN (64);
+	if (   disk_read (s_nDrive, (BYTE *) &Sector, s_nSector, 1) != RES_OK
+	    || Sector.nMagic != Magic || Sector.nVersion != Version)
+	{
+		return;
+	}
 	Sector = s_Record;
 	disk_write (s_nDrive, (const BYTE *) &Sector, s_nSector, 1);
 }
@@ -292,6 +300,28 @@ void CBootGuard::Clean (void)
 	s_Record.nUnfinished = 0;
 	s_Record.Reason[0] = '\0';
 	Write ();
+}
+
+void CBootGuard::Reboot (const char *pReason)
+{
+	if (pReason == 0)
+	{
+		Clean ();
+	}
+	else
+	{
+		Note (pReason);
+	}
+	if (CScheduler::IsActive ())
+	{
+		CTimer *pTimer = CTimer::Get ();
+		unsigned nStart = pTimer->GetTicks ();
+		while (pTimer->GetTicks () - nStart < HZ * 3 / 10)
+		{
+			CScheduler::Get ()->Yield ();
+		}
+	}
+	reboot ();
 }
 
 void CBootGuard::Note (const char *pReason)

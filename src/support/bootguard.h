@@ -55,6 +55,9 @@ public:
 	static unsigned Begin (bool bLevels = true);
 	static void Stable (unsigned nResetPin);	// ran StableSeconds: the count cleared
 	static void Clean (void);		// before a reboot on purpose
+	// Reboots, 0.3 s on (the log written): on purpose (pReason 0: not
+	// counted) or not (pReason kept, the boot counted as one that failed)
+	static void Reboot (const char *pReason = 0);
 	// Why the system may be about to go down (the audio stopped, Lua is
 	// stuck): the next boot shows it, if this one does not end well
 	static void Note (const char *pReason);

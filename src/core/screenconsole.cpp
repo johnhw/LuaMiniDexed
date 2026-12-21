@@ -21,6 +21,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "screenconsole.h"
+#include "../support/bootguard.h"
 #include "cp437.h"
 #include <circle/bcmframebuffer.h>
 #include <circle/dmachannel.h>
@@ -692,6 +693,7 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 		unsigned nWhite = CTimer::GetClockTicks ();
 		while (CTimer::GetClockTicks () - nWhite < nWhiteMillis * 1000)
 		{
+			CBootGuard::Kick ();	// (the boot's watchdog: the splash is no hang)
 		}
 	}
 	unsigned nStart = CTimer::GetClockTicks ();
@@ -711,6 +713,7 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 		StartCopy ();
 		WaitDMA ();
 		m_Stats.frames++;
+		CBootGuard::Kick ();
 		if (t >= 1.0f)
 		{
 			break;
@@ -721,6 +724,7 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 	while (CTimer::GetClockTicks () - nHeld < nHoldMillis * 1000)
 	{
 		// (the boot waits: the sound starts after the splash)
+		CBootGuard::Kick ();
 	}
 	return true;
 }

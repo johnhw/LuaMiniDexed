@@ -39,6 +39,7 @@ static const unsigned USBStartMicros = 2000000;		// USB starts after it if Lua a
 static const unsigned SafeUSBStartMicros = 30000000;	// a safe boot's (level 2), whatever Lua asks
 static const unsigned KickMicros = 1000000;		// the hardware watchdog's kicks, at most so often
 static const unsigned AudioStallMicros = 3000000;	// no chunk written so long: the audio stopped
+static const unsigned AudioArmChunks = 1000;		// (a few seconds of audio first)
 
 CKernel *CKernel::s_pThis = 0;
 
@@ -110,6 +111,10 @@ bool CKernel::Initialize (void)
 	}
 
 	BootMark ("stdio");	// and the console (circle_stdlib_app.h)
+	// Until Run: Lua's kicks (each card access, each step) feed the boot's
+	// watchdog too (CBootGuard), as far as Lua's hard stop allows: a slow
+	// step (a big card) is no hang
+	CLuaEngine::SetHardwareKick (CBootGuard::Kick);
 	if (!m_Lua.Initialize ())
 	{
 		return FALSE;
@@ -274,7 +279,9 @@ void CKernel::Reset (bool bSafe)
 	{
 		LOGWARN ("Lua ran out of memory: the Pi restarts instead");
 		m_pDexed->GetEngine ()->Silence ();
-		md_reboot ();
+		// (counted as a boot that failed: out of memory at every start
+		// is a boot loop the boot-loop guard must see)
+		CBootGuard::Reboot ("Lua ran out of memory");
 	}
 #endif
 
@@ -470,8 +477,10 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 void CKernel::CheckAudio (unsigned nNow)
 {
 #ifdef ARM_ALLOW_MULTI_CORE
+	// (armed once the audio has run a while: a device that never ran
+	// is not cured by a restart, and would restart at every boot)
 	unsigned nChunks = m_pDexed->GetChunksDone ();
-	if (nChunks != m_nAudioChunks || nChunks == 0)
+	if (nChunks != m_nAudioChunks || nChunks < AudioArmChunks)
 	{
 		m_nAudioChunks = nChunks;
 		m_nAudioTicks = nNow;

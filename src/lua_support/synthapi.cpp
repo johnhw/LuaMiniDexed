@@ -597,17 +597,7 @@ int md_boot_button (void)
 
 void md_reboot (void)
 {
-	CBootGuard::Clean ();		// (on purpose: not a boot that failed)
-	if (CScheduler::IsActive ())
-	{
-		CTimer *pTimer = CTimer::Get ();
-		unsigned nStart = pTimer->GetTicks ();
-		while (pTimer->GetTicks () - nStart < HZ * 3 / 10)
-		{
-			CScheduler::Get ()->Yield ();
-		}
-	}
-	reboot ();
+	CBootGuard::Reboot ();		// (on purpose: not a boot that failed)
 }
 
 // The logger's device at log level 0: writes nothing. (Circle's
@@ -1416,8 +1406,10 @@ void md_screen_blank (int bBlank)
 
 int md_screen_fade (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli, unsigned nWhiteMillis)
 {
-	return    s_pScreenConsole != 0
-	       && s_pScreenConsole->FadeIn (nFadeMillis, nHoldMillis, nEaseMilli, nWhiteMillis) ? 1 : 0;
+	bool bFaded =    s_pScreenConsole != 0
+		      && s_pScreenConsole->FadeIn (nFadeMillis, nHoldMillis, nEaseMilli, nWhiteMillis);
+	CLuaEngine::Get ()->KickWatchdog ();	// (up to 30 s in C, timed on its own)
+	return bFaded ? 1 : 0;
 }
 
 void md_pane_put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars,

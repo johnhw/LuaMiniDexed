@@ -279,7 +279,25 @@ bool CMiniDexed::Initialize (void)
 
 	m_nQueueSizeFrames = m_pSoundDevice->GetQueueSizeFrames ();
 
-	m_pSoundDevice->Start ();
+	if (!m_pSoundDevice->Start ())
+	{
+		// (an I2S DAC that does not answer at its address, HDMI with
+		// no display): the rest goes on, silent, on the null device.
+		// The failed device is left as it is (deleting a device that
+		// started part way is not safe).
+		LOGERR ("The sound device (%s) did not start: no sound", m_pConfig->GetSoundDevice ());
+		m_Device = DeviceNull;
+		m_pSoundDevice = new CNullSoundBaseDevice (m_pConfig->GetSampleRate (),
+							   m_pConfig->GetChunkSize ());
+		if (!m_pSoundDevice->AllocateQueueFrames (2 * m_pConfig->GetChunkSize () / Channels))
+		{
+			LOGERR ("Cannot allocate sound queue");
+			return false;
+		}
+		m_pSoundDevice->SetWriteFormat (SoundFormatSigned24_32, Channels);
+		m_nQueueSizeFrames = m_pSoundDevice->GetQueueSizeFrames ();
+		m_pSoundDevice->Start ();
+	}
 	BootMark ("sound start");
 	if (m_Device == DeviceI2S)
 	{
