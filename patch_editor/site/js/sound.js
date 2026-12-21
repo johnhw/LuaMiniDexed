@@ -12,8 +12,7 @@
 //     extension (op_ext_from_table), a table wave's table (waves.lua:
 //     waves.js); a change of a few bytes is written while notes play (as a
 //     SysEx parameter change), more loads the voice;
-//   - the effects: fx.lua's apply (the parameter's number: a choice's
-//     index, a switch 0 or 1, a number kept to its range);
+//   - the effects: fx.lua's apply (schema.js's fxNumber);
 //   - notes: midi.lua's routing by MIDI channel ("omni": every channel),
 //     the note filter, the velocity range and the velocity response.
 //
@@ -59,6 +58,7 @@
 
 import { tableSlots, MaxHarmonics } from './waves.js';
 import { Ext } from './dx7.js';
+import { fxNumber } from './schema.js';
 import { at, clamp, isObject, whole } from './util.js';
 
 const NameBytes = [145, 155];		// (the name: no reload for it)
@@ -117,24 +117,10 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 		return t;
 	}
 
-	// the effects' parameters: [e, p] and how a value becomes its number (fx.lua's to_number)
-	const fx = [];
-	for (let e = 0; e < M._ed_fx_count(); e++) {
-		const section = str(M._ed_fx_section(e));
-		for (let p = 0; p < M._ed_fx_param_count(e); p++) {
-			const path = `${section}.${str(M._ed_fx_param_name(e, p))}`;
-			fx.push({ e, p, path, f: S.effects.get(path), min: M._ed_fx_param_min(e, p), max: M._ed_fx_param_max(e, p) });
-		}
-	}
-	function fxNumber({ f, min, max }, v) {
-		if (v === undefined || v === null) v = f.default;
-		if (f.type === 'bool') return v === true || v === 1 ? 1 : 0;
-		if (f.type === 'choice') {
-			const i = f.choices.indexOf(String(v).toLowerCase());
-			return i >= 0 ? i : f.choices.indexOf(f.default);
-		}
-		return typeof v === 'number' && v === v ? clamp(v, min, max) : f.default;
-	}
+	// the effects' parameters (schema.js: each with its e and p), a value
+	// as its number as fx.lua's apply has it (not one: the default)
+	const fx = [...S.effects.values()];
+	const fxOf = (f, v) => fxNumber(f, v ?? f.default) ?? fxNumber(f, f.default);
 
 	const slots = tableSlots(M._ed_table_slots(), (slot, amps) => {
 		const n = amps.length;
@@ -213,9 +199,9 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 
 	function sync(root) {
 		for (let t = 0; t < tgs; t++) if (root.tg?.[t]) syncTG(t, root.tg[t]);
-		for (const x of fx) {
-			const v = fxNumber(x, at(root.effects ?? {}, x.path));
-			if (fxSent.get(x.path) !== v) { call('ed_fx_set', x.e, x.p, v); fxSent.set(x.path, v); }
+		for (const f of fx) {
+			const v = fxOf(f, at(root.effects ?? {}, f.path));
+			if (fxSent.get(f.path) !== v) { call('ed_fx_set', f.e, f.p, v); fxSent.set(f.path, v); }
 		}
 	}
 

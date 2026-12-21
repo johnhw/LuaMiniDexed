@@ -21,6 +21,7 @@
 //                           voice a table), warnings }
 
 import { InitVoice } from './dx7.js';
+import { fxNumber, fxValue } from './schema.js';
 import { at, given, isObject, isTable, plain, put } from './util.js';
 
 export const Format = 'minidexed', FormatVersion = 1;
@@ -152,17 +153,17 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 		return { tg, warnings };
 	}
 
-	// the effects: each a parameter of the engine's, checked
+	// the effects: each a parameter of the engine's, read as fx.lua's apply
+	// reads it (a number past its range kept to it, unsaid), as a file has
+	// it; warned of as performance.lua's Sections warn
 	function checkEffects(effects, warnings) {
 		const out = {};
 		if (!isObject(effects)) return out;
 		for (const [path, v] of objectLeaves(effects)) {
 			const f = S.effects.get(path);
-			const c = f && (f.type === 'number' ? (typeof v === 'number' && Number.isFinite(v)
-				? [Math.min(f.max, Math.max(f.min, v)), v < f.min || v > f.max] : null) : check(f, v));
-			if (!c) { warnings.push(`effects.${path}: not an effect parameter, or not a value of it: ignored`); continue; }
-			if (c[1]) warnings.push(`effects.${path} (kept to its range)`);
-			put(out, path, c[0]);
+			const n = f ? fxNumber(f, v) : null;
+			if (n === null) warnings.push(`effects.${path}: not an effect parameter, or not a value of it: ignored`);
+			else put(out, path, fxValue(f, n));
 		}
 		return out;
 	}
@@ -238,8 +239,16 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 		}
 		return o;
 	}
+	// (a performance: every effect's parameter, as every TG's setting, the
+	// default for what the edit has not: else the Pi would play its own
+	// settings' value for it)
 	function text(kind, body) {
 		body = plain(body ?? {});
+		if (kind === 'performance') {
+			const effects = body.effects ?? {};
+			for (const f of S.effects.values()) put(effects, f.path, at(effects, f.path) ?? f.default);
+			body.effects = effects;
+		}
 		const out = kind === 'tg' ? fileTG(body) : { ...tidy({ ...body, tg: undefined }), tg: (body.tg ?? []).map(fileTG) };
 		return JSON.stringify({ format: Format, kind, version: FormatVersion, ...out }, null, '\t') + '\n';
 	}
