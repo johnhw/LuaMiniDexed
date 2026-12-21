@@ -121,7 +121,6 @@ test('files that are not, and values that are not valid', () => {
 		'tg[1].pan', 'tg[1].voice_data: none: INIT VOICE',
 		'tg[2].voice_data: algorithm: 40 is not valid', 'tg[2].voice_data: none: INIT VOICE',
 		'midi_thru.from', 'tempo (kept to its range)',
-		'effects.reverb.size (kept to its range)',
 		'effects.reverb.bogus: not an effect parameter, or not a value of it: ignored',
 		'effects.nothing.level: not an effect parameter, or not a value of it: ignored',
 	]);
@@ -131,4 +130,20 @@ test('files that are not, and values that are not valid', () => {
 	assert.equal(value.tg[1].voice_data.name, 'INIT VOICE');
 	assert.equal(value.effects.reverb.size, schema.sections.effects.get('reverb.size').max);
 	assert.equal(value.effects.nothing, undefined);
+});
+
+test('the effects read as the Pi reads them, and every one written', () => {
+	const { value, warnings } = F.read(JSON.stringify({ format: 'minidexed', kind: 'performance', version: 1,
+		effects: { eq: { enabled: 1 }, reverb: { type: 1, enabled: 'on' }, delay: { enabled: 'off', time_left: -5 } } }), 'performance');
+	assert.deepEqual(warnings.filter(w => w.startsWith('effects')), []);
+	assert.deepEqual([value.effects.eq.enabled, value.effects.reverb.type, value.effects.reverb.enabled, value.effects.delay.enabled],
+		[true, 'dattorro', true, false]);
+	assert.equal(value.effects.delay.time_left, schema.sections.effects.get('delay.time_left').min);
+	assert.deepEqual(F.read(JSON.stringify({ format: 'minidexed', kind: 'performance', version: 1,
+		effects: { reverb: { type: true, enabled: 'yes' } } }), 'performance').warnings.filter(w => w.startsWith('effects')), [
+		'effects.reverb.type: not an effect parameter, or not a value of it: ignored',
+		'effects.reverb.enabled: not an effect parameter, or not a value of it: ignored']);
+	const file = JSON.parse(F.text('performance', value));
+	for (const f of schema.sections.effects.values())
+		assert.notEqual(f.path.split('.').reduce((o, k) => o?.[k], file.effects), undefined, f.path);
 });

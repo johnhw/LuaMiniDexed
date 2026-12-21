@@ -13,37 +13,22 @@
 //                          watch('*', fn) hears every change
 //                          (both return a function that stops the watching)
 
+import { at, put as putAt } from './util.js';
+
 const Limit = 1000;			// undo steps kept
 
 export function createState(root, { limit = Limit } = {}) {
 	const undos = [], redos = [];
 	const watchers = new Map();
-	let group = null, depth = 0;
+	let group = null, depth = 0;	// group: { label, changes, by: path -> its change }
 
-	function locate(path) {
-		const keys = path.split('.');
-		let o = root;
-		for (let k = 0; k < keys.length - 1; k++) {
-			if (o[keys[k]] === undefined) o[keys[k]] = {};
-			o = o[keys[k]];
-		}
-		return [o, keys[keys.length - 1]];
-	}
-	function get(path) {		// (making nothing on the way)
-		let o = root;
-		for (const k of path.split('.')) {
-			if (o === null || typeof o !== 'object') return undefined;
-			o = o[k];
-		}
-		return o;
-	}
+	const get = path => at(root, path);	// (making nothing on the way)
 	function tell(path, value) {
 		for (const fn of watchers.get(path) ?? []) fn(value, path);
 		for (const fn of watchers.get('*') ?? []) fn(value, path);
 	}
 	function put(path, value) {
-		const [o, k] = locate(path);
-		o[k] = value;
+		putAt(root, path, value);
 		tell(path, value);
 	}
 	function record(step) {
@@ -59,22 +44,26 @@ export function createState(root, { limit = Limit } = {}) {
 		put(path, value);
 		if (group) {
 			// within a gesture, a path's first old value and its last new one
-			const c = group.changes.find(c => c.path === path);
+			const c = group.by.get(path);
 			if (c) c.value = value;
-			else group.changes.push({ path, old, value });
+			else {
+				const n = { path, old, value };
+				group.changes.push(n);
+				group.by.set(path, n);
+			}
 		} else {
 			record({ label: path, changes: [{ path, old, value }] });
 		}
 	}
 	function begin(label = '') {
-		if (depth++ === 0) group = { label, changes: [] };
+		if (depth++ === 0) group = { label, changes: [], by: new Map() };
 	}
 	function end() {
 		if (depth === 0 || --depth > 0) return;
-		const g = group;
+		const { label, changes } = group;
 		group = null;
-		g.changes = g.changes.filter(c => !Object.is(c.old, c.value));
-		if (g.changes.length) record(g);
+		const step = { label, changes: changes.filter(c => !Object.is(c.old, c.value)) };
+		if (step.changes.length) record(step);
 	}
 	function undo() {
 		const step = undos.pop();

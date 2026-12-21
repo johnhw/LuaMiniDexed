@@ -10,7 +10,7 @@
 // replaces is kept, and listed with the banks' voices; the performance
 // another replaces is kept, and listed with the demo and those imported.
 // The header picks and names the performance, and imports and exports it
-// (a JSON performance file, notes/patch_editor_plan.md section 5; files.js), and
+// (a JSON performance file, docs/editor_format.md; files.js), and
 // exports the TGs' voices as a DX7 bank. Each TG's tab imports a JSON TG
 // file (its settings and voice) or a DX7 file (a voice, into the TG; a
 // bank, into the bank list), and exports the TG (JSON) or its voice (a
@@ -49,18 +49,18 @@ import { startAudio } from './audio.js';
 import { createSound } from './sound.js';
 import { pcKeyboard } from './keys.js';
 import { slider } from './ui/slider.js';
-import { play as playMidi, readMidiFile } from './midi.js';
-import { createMidiIn } from './midiin.js';
-import { Busy, createSender, perfMessages, piName, scriptMessages, scriptName } from './topi.js';
-import { createPlayer } from './player.js';
-import { clamp, plain } from './util.js';
+import { useEngine } from './ui/egmodel.js';
+import { piProtocol } from './topi.js';
+import { midiHeader } from './ui/midiheader.js';
+import { piDialog } from './ui/topidialog.js';
+import { clamp, coalesce, plain, prefs } from './util.js';
 
 const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs, banks }
-const VolumeStore = 'minidexed-editor-volume';	// the master volume (the page's, not the edit's)
-const ToPiStore = 'minidexed-editor-topi';	// The Pi over MIDI: the MIDI out, saved or not, where a script is kept
-const MaxScript = 65536;		// (scripts.lua's MaxSize)
-const MidiStore = 'minidexed-editor-midi';	// MIDI in on, where MIDI goes, the loop (the page's)
 const StoreVersion = 1;
+// the page's own (not the edit's), kept by the browser: the master volume,
+// the theme (index.html's head reads it first, and has the default) and the
+// layout
+const pagePrefs = prefs('minidexed-editor-page', { volume: 127, theme: document.documentElement.dataset.theme, layout: '' });
 const TGs = 8;
 
 // start-up: the engine and the files fetched at once; how long each part
@@ -77,7 +77,9 @@ const [engine, rawSchema, layout, rom, demoText] = await Promise.all([
 mark('loaded');
 if (!engine._ed_init(48000, TGs, 16, 0)) throw new Error('the engine did not start');
 const schema = completeSchema(rawSchema, engine);
+useEngine(engine);			// (the envelopes drawn: ui/egmodel.js)
 const scratch = engine._malloc(16);
+const Pi = piProtocol(rawSchema.sysex);	// the Pi's upload protocol (scripts.lua)
 const DX7 = dx7(schema, { tx81zFreq: ext => { engine.HEAPU8.set(ext, scratch); return engine._ed_tx81z_freq(scratch); } });
 
 // the editor's files (perffile.js): read as the Pi reads them
@@ -135,14 +137,11 @@ mark('audio');
 const sound = createSound({ schema, DX7, engine, call: audio.call, tgs: TGs });
 sound.sync(state.root);
 {
-	let queued = false;
-	state.watch('*', () => {
-		if (queued) return;
-		queued = true;
-		queueMicrotask(() => { queued = false; sound.sync(state.root); });
-	});
+	state.watch('*', coalesce(() => sound.sync(state.root), queueMicrotask));
 	const button = document.getElementById('sound');
+	let failed = false;		// (no sound at all: the button says why, and stays so)
 	const shown = () => {
+		if (failed) return;
 		const on = audio.context.state === 'running';
 		button.textContent = on ? 'Sound on' : 'Sound off';
 		button.classList.toggle('on', on);
@@ -154,14 +153,18 @@ sound.sync(state.root);
 	// before), and once it has started, turning it off is left to the button
 	const gestures = ['pointerdown', 'pointerup', 'keydown'];
 	const first = e => { if (!e.target.closest?.('#sound')) audio.resume(); };
-	const done = () => {
-		if (audio.context.state !== 'running') return;
+	const stop = () => {
 		for (const g of gestures) document.removeEventListener(g, first, true);
 		audio.context.removeEventListener('statechange', done);
 	};
+	const done = () => { if (audio.context.state === 'running') stop(); };
 	for (const g of gestures) document.addEventListener(g, first, true);
 	audio.context.addEventListener('statechange', done);
-	audio.started.catch(e => { button.textContent = 'No sound'; button.disabled = true; button.title = e.message; });
+	audio.started.catch(e => {
+		failed = true;
+		stop();
+		Object.assign(button, { textContent: 'No sound', disabled: true, title: e.message });
+	});
 	shown();
 	document.getElementById('panic').addEventListener('click', () => panic());
 }
@@ -179,6 +182,7 @@ function pickPerf(value, label) {
 {
 	const select = document.getElementById('perf');
 	const name = document.getElementById('perfname');
+	name.maxLength = Pi.MaxName;
 	const forget = document.getElementById('perfforget');
 	const current = new Option('', 'current');
 	const fill = () => select.replaceChildren(current, ...perfs.entries.map((e, i) => new Option(e.label, i)));
@@ -213,16 +217,11 @@ function pickPerf(value, label) {
 		pickPerf(e.value, e.label);
 	});
 	document.getElementById('perfexport').addEventListener('click', () =>
-		saveFile('performance', { name: state.root.name, ...state.root }, state.root.name));
+		saveFile('performance', state.root, state.root.name));
 	document.getElementById('bankexport').addEventListener('click', () =>
 		saveDX7(state.root.tg.map((tg, t) => ({ voice: tg.voice_data, what: `TG ${t + 1} (${tg.voice_data?.name ?? ''}) ` })), state.root.name));
 
-	let queued = false;
-	state.watch('*', () => {
-		if (queued) return;
-		queued = true;
-		requestAnimationFrame(() => { queued = false; sync(); });
-	});
+	state.watch('*', coalesce(sync, requestAnimationFrame));
 	perfs.watch(() => { fill(); sync(); });
 	fill();
 	sync();
@@ -245,15 +244,15 @@ async function importTG(t) {
 	}
 	const tg = fromJSON(picked, 'tg');
 	if (!tg) return;
-	if (!tg.voice_data) tg.voice_data = structuredClone(state.get(`${root}.voice_data`));	// (none: this TG's kept)
-	kept.keep(state.get(`${root}.voice_data`), state.get(`${root}.voice_data.name`), banks.voices());
+	const voice = `${root}.voice_data`;
+	if (tg.voice_data) kept.keep(state.get(voice), state.get(`${voice}.name`), banks.voices());	// (replaced: kept)
+	else tg.voice_data = structuredClone(state.get(voice));	// (none: this TG's kept)
 	state.begin(`import: TG ${t + 1}, ${tg.voice_data?.name ?? ''}`);
 	setTree(state, root, tg);
 	state.end();
 }
-// unison: every TG a copy of this one, detuned evenly across the range,
-// at random (the
-// performance before is kept, and it is one undo step)
+// unison: every TG a copy of this one, detuned evenly across the range in
+// a random order (the performance before is kept, and it is one undo step)
 const UnisonCents = 7;
 function unisonFrom(t) {
 	const name = state.get(`tg.${t}.voice_data.name`) ?? 'its voice';
@@ -269,35 +268,41 @@ function unisonFrom(t) {
 // text); a paste replaces a TG with it, keeping that TG's MIDI channel,
 // as one undo step (the voice it replaces is kept, as an import's)
 let copied = null;
+const status = document.getElementById('status');	// (the last change, or what was just done)
 const say = text => { status.textContent = text; };
 function copyTG(t) {
 	copied = plain(state.get(`tg.${t}`));
 	say(`TG ${t + 1} copied (${copied.voice_data?.name ?? 'its voice'})`);
 	return files.text('tg', copied);
 }
-// a TG file's JSON, read: its value, or null (not one)
-function tgFromText(text) {
-	if (!text || !/^\s*\{/.test(text)) return null;
-	try {
-		const got = files.read(text, 'tg');
-		return got.warnings.length ? null : got.value;
-	} catch { return null; }
+// what a paste pastes: the TG file on the clipboard, if it holds one (what
+// is not valid in it said, as an import says it), else the TG copied here:
+// { tg, warnings }, or null (nothing)
+function pasteFrom(text) {
+	if (text && /^\s*\{/.test(text)) {
+		try {
+			const got = files.read(text, 'tg');
+			return { tg: got.value, warnings: got.warnings };
+		} catch { /* not a TG file */ }
+	}
+	return copied && { tg: copied, warnings: [] };
 }
-function pasteTG(t, tg = copied) {
-	if (!tg) { say('Nothing copied: Copy a TG first'); return; }
+function pasteTG(t, from) {
+	if (!from) { say('Nothing copied: Copy a TG first'); return; }
 	const root = `tg.${t}`;
-	const into = plain(state.get(root));
-	const now = pasteInto(tg, into);
-	kept.keep(state.get(`${root}.voice_data`), state.get(`${root}.voice_data.name`), banks.voices());
+	const now = pasteInto(from.tg, plain(state.get(root)));
+	if (from.tg.voice_data) kept.keep(state.get(`${root}.voice_data`), state.get(`${root}.voice_data.name`), banks.voices());
 	state.begin(`paste: TG ${t + 1}, ${now.voice_data?.name ?? ''}`);
 	setTree(state, root, now);
 	state.end();
+	if (from.warnings.length) say(`Pasted; not valid here, the default used: ${from.warnings.join(', ')}`);
 }
+// the clipboard (copied in another browser tab, say; the browser may ask),
+// as Ctrl+V has it
 async function pasteButton(t) {
-	if (copied) { pasteTG(t); return; }
-	let text = null;		// copied in another tab: the clipboard (the browser may ask)
-	try { text = await navigator.clipboard.readText(); } catch { /* not allowed */ }
-	pasteTG(t, tgFromText(text));
+	let text = null;
+	try { text = await navigator.clipboard.readText(); } catch { /* not allowed: the copy here */ }
+	pasteTG(t, pasteFrom(text));
 }
 function tgBar(t) {
 	const bar = document.createElement('div');
@@ -354,11 +359,10 @@ function showKeys() {
 // what is played with the notes: the master volume, the mod wheel and the
 // pitch bend (a state of their own, not the edit's: no undo, not saved but
 // the volume); the bend springs back when let go
-const keptVolume = Number(localStorage.getItem(VolumeStore) ?? 127);
-const play = createState({ volume: Number.isFinite(keptVolume) ? clamp(keptVolume, 0, 127) : 127, mod_wheel: 0, bend: 0 }, { limit: 0 });
+const play = createState({ volume: Number.isFinite(pagePrefs.volume) ? clamp(pagePrefs.volume, 0, 127) : 127, mod_wheel: 0, bend: 0 }, { limit: 0 });
 const Bend = 8192;			// (a bend of 100%: midi.lua's 14 bits less 0x2000)
 const toBend = v => Math.round(v < 0 ? v * Bend / 100 : v * (Bend - 1) / 100);
-play.watch('volume', v => { sound.volume(v); try { localStorage.setItem(VolumeStore, String(v)); } catch { /* (the edit's save says so) */ } });
+play.watch('volume', v => { sound.volume(v); pagePrefs.volume = v; pagePrefs.save(); });
 play.watch('mod_wheel', v => sound.control(target(), 'mod_wheel', v));
 play.watch('bend', v => sound.control(target(), 'pitch_bend', toBend(v)));
 sound.volume(play.get('volume'));
@@ -377,7 +381,7 @@ sound.volume(play.get('volume'));
 		bend);
 }
 const keys = pcKeyboard({
-	down: (note, velocity) => { audio.resume(); sound.noteOn(target(), note, velocity); },
+	down: (note, velocity) => sound.noteOn(target(), note, velocity),
 	up: note => sound.noteOff({}, note),
 	changed: showKeys,
 	sustain: on => sound.control(target(), 'sustain', on ? 1 : 0),
@@ -395,234 +399,25 @@ function panic() {
 }
 state.watch('*', (v, path) => { if (/^tg\.\d+\.channel$/.test(path)) showKeys(); });
 
-// ---- MIDI in and the MIDI file: by their channel, as the Pi plays them,
-// or every channel to where the PC keyboard plays (the TG shown). Each
-// channel of each is a source of its own (sound.js): "midi:3", "file:3".
+// ---- MIDI in and the MIDI file (ui/midiheader.js)
 
-const midiPrefs = (() => {
-	try { return { on: false, route: 'channel', loop: false, ...JSON.parse(localStorage.getItem(MidiStore)) }; }
-	catch { return { on: false, route: 'channel', loop: false }; }
-})();
-const keepMidiPrefs = () => { try { localStorage.setItem(MidiStore, JSON.stringify(midiPrefs)); } catch { /* (not kept) */ } };
-const routeTo = kind => ch => ({ ...(midiPrefs.route === 'shown' ? target() : { channel: ch }), source: `${kind}:${ch}` });
-const player = createPlayer({
-	send: data => playMidi(sound, data, routeTo('file')),
-	at: audio.at, cancel: audio.cancel, release: () => sound.release('file:'),
-	now: () => audio.context.currentTime,
-	onChange: () => showPlayer(),
-});
-player.loop = midiPrefs.loop;
-const midiIn = createMidiIn({
-	onMessage: data => {
-		const what = playMidi(sound, data, routeTo('midi'));
-		if (what === 'note') { audio.resume(); seen(); }
-	},
-	onChange: () => showMidiIn(),
-});
-const midiButton = document.getElementById('midiin');
-let seenTimer = null;
-function seen() {
-	midiButton.classList.add('seen');
-	clearTimeout(seenTimer);
-	seenTimer = setTimeout(() => midiButton.classList.remove('seen'), 120);
-}
-function showMidiIn() {
-	const m = midiIn;
-	const n = m.inputs.length;
-	midiButton.textContent = { off: 'MIDI in: off', asking: 'MIDI in…', unsupported: 'No MIDI in', denied: 'MIDI in: refused',
-		on: n ? `MIDI in: ${n} input${n > 1 ? 's' : ''}` : 'MIDI in: no inputs' }[m.state];
-	midiButton.classList.toggle('on', m.state === 'on');
-	midiButton.disabled = m.state === 'unsupported';
-	midiButton.title = m.state === 'unsupported' ? 'This browser has no Web MIDI (Chrome, Edge and Firefox have it)'
-		: m.state === 'denied' ? `The browser refused MIDI (${m.error}). Click to ask again.`
-		: m.state === 'on' ? `Playing from: ${m.inputs.join(', ') || 'no inputs yet (plug one in)'}. Click to stop.`
-		: 'Play from the computer\'s MIDI devices (every input; the browser asks first)';
-}
-midiButton.addEventListener('click', () => {
-	if (midiIn.state === 'on') { midiIn.disable(); sound.release('midi:'); midiPrefs.on = false; }
-	else { midiIn.enable(); midiPrefs.on = true; }
-	keepMidiPrefs();
-});
-{
-	const route = document.getElementById('midiroute');
-	route.value = midiPrefs.route;
-	route.addEventListener('change', () => {
-		sound.release('midi:');
-		sound.release('file:');
-		midiPrefs.route = route.value;
-		keepMidiPrefs();
-	});
-}
-const playButton = document.getElementById('midiplay'), loopButton = document.getElementById('midiloop');
-const fileName = document.getElementById('midiname'), fileTime = document.getElementById('miditime');
-const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-function showPlayer() {
-	const f = player.file;
-	fileName.textContent = f ? f.label : '';
-	fileName.title = f ? `${f.label}: type ${f.format}, ${f.tracks} track${f.tracks > 1 ? 's' : ''}, ${f.events.length} messages` : '';
-	playButton.disabled = !f;
-	playButton.textContent = player.playing ? 'Stop' : 'Play';
-	playButton.classList.toggle('on', player.playing);
-	loopButton.classList.toggle('on', player.loop);
-	fileTime.textContent = f ? `${clock(player.position())} / ${clock(f.duration)}` : '';
-}
-(function tickTime() {
-	if (player.playing) fileTime.textContent = `${clock(player.position())} / ${clock(player.file.duration)}`;
-	requestAnimationFrame(tickTime);
-})();
-document.getElementById('midifile').addEventListener('click', async () => {
-	const picked = await pickFile('.mid,.midi,.smf,audio/midi,audio/x-midi');
-	if (!picked) return;
-	let f;
-	try { f = readMidiFile(picked.bytes); } catch (e) { return alert(`${picked.name}: ${e.message}.`); }
-	if (!f.events.length) return alert(`${picked.name}: no notes or controllers to play.`);
-	f.label = picked.name.replace(/\.(mid|midi|smf)$/i, '');
-	player.load(f);
-});
-playButton.addEventListener('click', async () => {
-	if (player.playing) return player.stop();
-	audio.resume();
-	await audio.started;
-	player.play();
-});
-loopButton.addEventListener('click', () => {
-	player.loop = midiPrefs.loop = !player.loop;
-	keepMidiPrefs();
-	showPlayer();
-});
-showMidiIn();
-showPlayer();
-if (midiPrefs.on) midiIn.enable();
+const { player, midiIn } = midiHeader({ sound, audio, target });
 
-// ---- The Pi over MIDI (topi.js), from a dialog: the performance sent
-// or got, a script sent
+// ---- The Pi over MIDI (ui/topidialog.js)
 
-{
-	const dialog = document.getElementById('topidialog');
-	const out = document.getElementById('topiout'), store = document.getElementById('topistore');
-	const send = document.getElementById('topisend'), get = document.getElementById('topiget');
-	const script = document.getElementById('topiscript'), keepIn = document.getElementById('topikeep');
-	const close = document.getElementById('topiclose');
-	const status = document.getElementById('topistatus');
-	const sender = createSender();
-	const Prefs = { output: '', store: false, keep: '' };
-	const prefs = (() => {
-		try { return { ...Prefs, ...JSON.parse(localStorage.getItem(ToPiStore)) }; }
-		catch { return { ...Prefs }; }
-	})();
-	const keep = () => { try { localStorage.setItem(ToPiStore, JSON.stringify(prefs)); } catch { /* (not kept) */ } };
-	let opened = false, sending = false;
-	const say = (text, bad = false) => { status.textContent = text; status.classList.toggle('bad', bad); };
-	function fill() {
-		const names = sender.outputs;
-		out.replaceChildren(...names.map(n => new Option(n, n)));
-		if (names.includes(prefs.output)) out.value = prefs.output;
-		else if (names.length) out.value = names.find(n => /minidexed|pi\b/i.test(n)) ?? names[0];
-		send.disabled = get.disabled = script.disabled = sending || !opened || !names.length;
-		out.disabled = store.disabled = keepIn.disabled = sending;
-		close.disabled = sending;
-		if (opened && !names.length && !sending) say('No MIDI outputs: connect the Pi (or its MIDI interface), and it is listed here.', true);
-	}
-	sender.onChange = fill;
-	store.checked = prefs.store;
-	keepIn.value = prefs.keep;
-	store.addEventListener('change', () => { prefs.store = store.checked; keep(); });
-	keepIn.addEventListener('change', () => { prefs.keep = keepIn.value; keep(); });
-	out.addEventListener('change', () => { prefs.output = out.value; keep(); });
-	document.getElementById('topi').addEventListener('click', async () => {
-		dialog.showModal();
-		say('');
-		fill();
-		if (opened) return;
-		say('Asking the browser for MIDI…');
-		try {
-			await sender.open();
-			opened = true;
-			say('');
-		} catch (e) {
-			say(`No MIDI: ${e.message}.`, true);
-		}
-		fill();
-	});
-	close.addEventListener('click', () => dialog.close());
-	dialog.addEventListener('cancel', e => { if (sending) e.preventDefault(); });
-	// does work(), the dialog held meanwhile
-	async function busy(work) {
-		prefs.output = out.value;
-		keep();
-		sending = true;
-		fill();
-		try {
-			await work();
-		} finally {
-			sending = false;
-			fill();
-		}
-	}
-	send.addEventListener('click', () => busy(async () => {
-		const name = piName(state.root.name);
-		const text = files.text('performance', { name: state.root.name, ...state.root });
-		const msgs = perfMessages(text, name, store.checked);
-		say('Sending…');
-		try {
-			await sender.send(out.value, msgs, (done, total) => say(`Sending… ${Math.round(100 * done / total)}%`));
-			say(`Sent: “${name}” is playing on the Pi${store.checked ? ', and is saved there as a new performance' : ''}.`);
-		} catch (e) {
-			if (e.status === 6) say(`“${name}” is playing on the Pi, but is not saved: ${e.message}.`, true);
-			else say(`Not sent: ${e.message}.`, true);
-		}
-	}));
-	get.addEventListener('click', () => busy(async () => {
-		say('Getting…');
-		let text;
-		try {
-			for (let tries = 0; ; tries++) {
-				try {
-					text = await sender.fetch(out.value, (done, total) => say(`Getting… ${Math.round(100 * done / total)}%`));
-					break;
-				} catch (e) {
-					if (e.status !== Busy || tries >= 10) throw e;
-					await new Promise(r => setTimeout(r, 500));	// (loading one: it is soon done)
-				}
-			}
-		} catch (e) {
-			return say(`Not got: ${e.message}.`, true);
-		}
-		let got;
-		try {
-			got = files.read(text, 'performance');
-		} catch (e) {
-			return say(`Not got: the Pi's performance is ${e.message}.`, true);
-		}
-		const e = perfs.add(got.value, got.value.name);
-		pickPerf(e.value, e.label);
-		say(`Got “${got.value.name}” from the Pi${got.warnings.length ? ` (not valid here, the default used: ${got.warnings.join(', ')})` : ''}.`, got.warnings.length > 0);
-	}));
-	script.addEventListener('click', async () => {
-		const picked = await pickFile('.lua');
-		if (!picked) return;
-		const name = scriptName(picked.name);
-		if (!name) return say(`Not sent: ${picked.name} is not a name the Pi takes for a script (letters, digits, _ and -, up to 32, then .lua).`, true);
-		if (picked.bytes.length > MaxScript) return say(`Not sent: ${picked.name} is too big (the Pi takes up to ${MaxScript / 1024} KB).`, true);
-		const where = keepIn.value;
-		await busy(async () => {
-			say('Sending…');
-			try {
-				await sender.send(out.value, scriptMessages(picked.bytes, name, where),
-					(done, total) => say(`Sending… ${Math.round(100 * done / total)}%`));
-				say(`Sent: the script “${name}” is loaded on the Pi${where === 'scripts' ? ', and kept in lua/scripts (loaded at every start)'
-					: where === 'library' ? ', and kept in lua/library (for the performances whose Scripts name it)' : ''}.`);
-			} catch (e) {
-				if (e.status === 6) say(`The script “${name}” is loaded on the Pi, but is not kept: the Pi could not write it on its card.`, true);
-				else say(`Not sent: ${e.message}.`, true);
-			}
-		});
-	});
-}
+piDialog({ Pi, files, state, perfs, pickPerf });
 
-function addTab(id, make, label) {
-	tabs.set(id, { label, element: null, make });
+// a tab: its label in the bar (className more of its classes, content
+// what it shows), its element made by make() when first shown
+function addTab(id, make, className, ...content) {
+	const label = document.createElement('div');
+	label.className = `tablabel ${className}`.trim();
+	label.setAttribute('role', 'tab');
+	label.tabIndex = 0;
+	label.append(...content);
 	label.addEventListener('click', e => { if (!e.target.closest('.ms')) show(id); });
+	label.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(id); } });
+	tabs.set(id, { label, element: null, make });
 	nav.append(label);
 }
 function show(id) {
@@ -654,10 +449,6 @@ function mutesolo() {
 }
 
 for (let t = 0; t < TGs; t++) {
-	const label = document.createElement('div');
-	label.className = 'tablabel';
-	label.setAttribute('role', 'tab');
-	label.tabIndex = 0;
 	const top = document.createElement('div');
 	top.className = 'top';
 	const title = document.createElement('span');
@@ -682,49 +473,31 @@ for (let t = 0; t < TGs; t++) {
 	const showName = () => { name.textContent = state.get(`tg.${t}.voice_data.name`) ?? ''; };
 	state.watch(`tg.${t}.voice_data.name`, showName);
 	showName();
-	label.append(top, name);
-	label.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(`tg${t}`); } });
 	addTab(`tg${t}`, () => {
 		const wrap = document.createElement('section');
 		wrap.className = 'tabwrap';
 		wrap.append(tgBar(t), renderTab(layout.tg, schema, state, { tg: t, tgn: t + 1 }, widgets));
 		return wrap;
-	}, label);
+	}, '', top, name);
 }
-{
-	const label = document.createElement('div');
-	label.className = 'tablabel perf';
-	label.setAttribute('role', 'tab');
-	label.tabIndex = 0;
-	label.textContent = layout.performance.title;
-	label.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show('perf'); } });
-	addTab('perf', () => renderTab(layout.performance, schema, state, {}), label);
-}
+addTab('perf', () => renderTab(layout.performance, schema, state, {}), 'perf', layout.performance.title);
 // Help: help.html, made from docs/patch_editor.md (tools/md2html.py)
-{
-	const label = document.createElement('div');
-	label.className = 'tablabel perf help';
-	label.setAttribute('role', 'tab');
-	label.tabIndex = 0;
-	label.textContent = 'Help';
-	label.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show('help'); } });
-	addTab('help', () => {
-		const article = document.createElement('article');
-		article.className = 'help';
-		fetch('help.html')
-			.then(r => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.text(); })
-			.then(text => { article.innerHTML = text; })
-			.catch(e => { article.textContent = `The help could not be loaded (help.html: ${e.message}).`; });
-		// a link within the help scrolls to its heading, leaving the page's address alone
-		article.addEventListener('click', e => {
-			const a = e.target.closest('a[href^="#"]');
-			if (!a) return;
-			e.preventDefault();
-			article.querySelector(`[id="${CSS.escape(a.getAttribute('href').slice(1))}"]`)?.scrollIntoView({ block: 'start' });
-		});
-		return article;
-	}, label);
-}
+addTab('help', () => {
+	const article = document.createElement('article');
+	article.className = 'help';
+	fetch('help.html')
+		.then(r => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.text(); })
+		.then(text => { article.innerHTML = text; })
+		.catch(e => { article.textContent = `The help could not be loaded (help.html: ${e.message}).`; });
+	// a link within the help scrolls to its heading, leaving the page's address alone
+	article.addEventListener('click', e => {
+		const a = e.target.closest('a[href^="#"]');
+		if (!a) return;
+		e.preventDefault();
+		article.querySelector(`[id="${CSS.escape(a.getAttribute('href').slice(1))}"]`)?.scrollIntoView({ block: 'start' });
+	});
+	return article;
+}, 'perf help', 'Help');
 mutesolo();
 show('tg0');
 mark('shown');
@@ -760,7 +533,6 @@ function reveal(step) {
 }
 
 const undo = document.getElementById('undo'), redo = document.getElementById('redo');
-const status = document.getElementById('status');
 const refresh = () => {
 	undo.disabled = !state.canUndo();
 	redo.disabled = !state.canRedo();
@@ -797,38 +569,28 @@ document.addEventListener('paste', e => {
 	const t = tgShown();
 	if (t === undefined || textFocus(e)) return;
 	e.preventDefault();
-	pasteTG(+t, tgFromText(e.clipboardData.getData('text/plain')) ?? copied);
+	pasteTG(+t, pasteFrom(e.clipboardData.getData('text/plain')));
 });
 
 document.getElementById('reset').addEventListener('click', async () => {
 	if (!confirm('Go back to the demo performance? The edit, its undo history, and the kept voices and performances are lost.')) return;
 	clearTimeout(saving);
-	localStorage.removeItem(Store);
+	try { localStorage.removeItem(Store); } catch { /* (nothing was kept) */ }
 	location.reload();
 });
-// the look: Plain (theme.css, ''), or a theme in css/themes.css, kept; DOS
-// until one is picked (index.html's head sets it first, so the page does not
-// show Plain for a moment)
-const ThemeStore = 'minidexed-editor-theme', DefaultTheme = 'dos';
-const theme = document.getElementById('theme');
-const setTheme = (name, keep) => {
-	if (![...theme.options].some(o => o.value === name)) name = DefaultTheme;
-	theme.value = name;
-	document.documentElement.dataset.theme = name;
-	if (keep) localStorage.setItem(ThemeStore, name);
-};
-setTheme(localStorage.getItem(ThemeStore) ?? DefaultTheme);
-theme.addEventListener('change', () => setTheme(theme.value, true));
-// the layout of a TG's tab: Standard, or Wide (css/layout.css), kept
-const LayoutStore = 'minidexed-editor-layout';
-const layoutPick = document.getElementById('layout');
-const setLayout = name => {
-	if (![...layoutPick.options].some(o => o.value === name)) name = '';
-	layoutPick.value = name;
-	if (name) document.documentElement.dataset.layout = name; else delete document.documentElement.dataset.layout;
-	if (name) localStorage.setItem(LayoutStore, name); else localStorage.removeItem(LayoutStore);
-};
-setLayout(localStorage.getItem(LayoutStore) ?? '');
-layoutPick.addEventListener('change', () => setLayout(layoutPick.value));
+// the look: Plain (theme.css, ''), or a theme in css/themes.css; the
+// layout of a TG's tab: Standard (''), or Wide (css/layout.css). Each
+// kept; one not offered is the first offered.
+for (const [id, key] of [['theme', 'theme'], ['layout', 'layout']]) {
+	const pick = document.getElementById(id);
+	const set = name => {
+		if (![...pick.options].some(o => o.value === name)) name = pick.options[0].value;
+		pick.value = pagePrefs[key] = name;
+		if (name || key === 'theme') document.documentElement.dataset[key] = name;
+		else delete document.documentElement.dataset[key];
+	};
+	set(pagePrefs[key]);
+	pick.addEventListener('change', () => { set(pick.value); pagePrefs.save(); });
+}
 refresh();
 window.editor = { state, schema, show, session, kept, perfs, banks, sound, audio, keys, play, player, midiIn };

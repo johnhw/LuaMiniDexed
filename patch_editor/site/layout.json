@@ -38,7 +38,7 @@
       },
       {
         "title": "OP{n}", "schema": "op", "root": "tg.{tg}.voice_data.ops.{i}", "area": "ops", "repeat": 6,
-        "header": { "path": "on", "label": "On", "labels": ["Off", "On"], "toggle": true },
+        "header": "on",
         "rest": true,
         "items": [
           { "path": "level", "label": "Level" },
@@ -75,7 +75,7 @@
       },
       {
         "title": "Compressor", "schema": "tg", "root": "tg.{tg}", "area": "tg",
-        "header": { "path": "compressor.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
+        "header": "compressor.enabled",
         "items": [
           { "row": [ { "path": "compressor.threshold", "label": "Threshold" }, { "path": "compressor.ratio", "label": "Ratio" } ] },
           { "row": [ { "path": "compressor.attack", "label": "Attack" }, { "path": "compressor.release", "label": "Release" } ] },
@@ -145,7 +145,7 @@
       },
       {
         "title": "Reverb", "schema": "effects", "root": "effects", "area": "fx",
-        "header": { "path": "reverb.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
+        "header": "reverb.enabled",
         "items": [
           { "path": "reverb.type", "label": "Type" },
           { "path": "reverb.size", "label": "Size" },
@@ -173,7 +173,7 @@
       },
       {
         "title": "Delay", "schema": "effects", "root": "effects", "area": "fx",
-        "header": { "path": "delay.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
+        "header": "delay.enabled",
         "items": [
           { "row": [ { "path": "delay.time_left", "label": "Left" }, { "path": "delay.time_right", "label": "Right" } ] },
           { "path": "delay.feedback", "label": "Feedback" },
@@ -185,7 +185,7 @@
       },
       {
         "title": "Chorus", "schema": "effects", "root": "effects", "area": "fx",
-        "header": { "path": "chorus.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
+        "header": "chorus.enabled",
         "items": [
           { "path": "chorus.rate", "label": "Rate" },
           { "path": "chorus.depth", "label": "Depth" },
@@ -195,7 +195,7 @@
       },
       {
         "title": "EQ", "schema": "effects", "root": "effects", "area": "fx",
-        "header": { "path": "eq.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
+        "header": "eq.enabled",
         "items": [
           { "heading": "Low" },
           { "row": [ { "path": "eq.low_freq", "label": "Freq" }, { "path": "eq.low_gain", "label": "Gain" } ] },
@@ -214,7 +214,7 @@
       },
       {
         "title": "Stereo", "schema": "effects", "root": "effects", "area": "fx", "stack": "master",
-        "header": { "path": "stereo.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
+        "header": "stereo.enabled",
         "items": [
           { "path": "stereo.width", "label": "Width" },
           { "path": "stereo.position", "label": "Position" }
@@ -222,7 +222,7 @@
       },
       {
         "title": "Compressor", "schema": "effects", "root": "effects", "area": "fx", "stack": "master",
-        "header": { "path": "compressor.enabled", "label": "On", "labels": ["Off", "On"], "toggle": true },
+        "header": "compressor.enabled",
         "items": [
           { "row": [ { "path": "compressor.threshold", "label": "Threshold" }, { "path": "compressor.ratio", "label": "Ratio" } ] },
           { "row": [ { "path": "compressor.attack", "label": "Attack" }, { "path": "compressor.release", "label": "Release" } ] },

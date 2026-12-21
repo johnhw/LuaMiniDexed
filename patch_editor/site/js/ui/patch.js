@@ -20,7 +20,8 @@
 // (detail: the bank's index) on the element shows that bank's voices
 // (a bank just loaded).
 
-import { equal, setTree } from '../library.js';
+import { setTree } from '../library.js';
+import { coalesce, leafCache, leaves, sameLeaves } from '../util.js';
 
 export { setTree };
 
@@ -67,11 +68,12 @@ export function patchSelector(banks, kept, state, root) {
 		voice.append(group);
 	}
 	// follow: show the bank of the voice (it changed), not the one shown
+	const leavesOf = leafCache();		// (a bank's voices are not changed)
 	function sync(follow = true) {
-		const now = state.get(root);
+		const now = state.get(root), mine = leaves(now);
 		let at = null;
 		for (const b of [shown, ...banks.list.keys()]) {
-			const i = banks.list[b].voices.findIndex(v => equal(v, now));
+			const i = banks.list[b].voices.findIndex(v => sameLeaves(leavesOf(v), mine));
 			if (i >= 0) { at = [b, i]; break; }
 		}
 		if (at && follow && shown !== at[0]) fill(at[0]);
@@ -104,12 +106,7 @@ export function patchSelector(banks, kept, state, root) {
 	});
 
 	fill(0);
-	let queued = false;
-	const later = () => {
-		if (queued) return;
-		queued = true;
-		requestAnimationFrame(() => { queued = false; sync(); });
-	};
+	const later = coalesce(sync, requestAnimationFrame);
 	state.watch('*', (v, path) => {
 		if (path === root || path.startsWith(`${root}.`)) later();
 	});

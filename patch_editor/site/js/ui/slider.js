@@ -22,7 +22,9 @@
 //   log              steps multiply (frequencies, times)
 //   choices          names of the values 0, 1, ...; then store says what
 //                    the state holds: "index" (default), "name" or "bool",
-//                    or values gives it, a value for each choice
+//                    or values gives it, a value for each choice. A value
+//                    the state holds that is none of them (a table, a name
+//                    a script gave) shows as "custom", which is not offered
 //   format           how to show it: a name in formats.js ("pan": L 20,
 //                    C, R 20), or a function (value, get)
 //   get              get(path) for the format: another value it reads
@@ -48,6 +50,7 @@ import { tip } from './tip.js';
 
 const Continuous = 64;		// steps from which a range slides freely
 const Coarse = 10;		// steps a Ctrl step takes
+const Custom = 'custom';	// a choice's value that is none of them
 
 // choices shown as buttons, not a menu, if there are no more than Count
 // and their names, together, have no more than Letters letters
@@ -82,8 +85,9 @@ export function slider(spec, state, path) {
 
 	// the state's value to and from a number in min..max
 	const values = spec.values;
-	const toNumber = v => values ? Math.max(0, values.indexOf(v)) : !choices || store === 'index' ? v
-		: store === 'bool' ? (v ? 1 : 0) : Math.max(0, choices.indexOf(v));
+	// (-1: none of the choices)
+	const toNumber = v => values ? values.indexOf(v) : !choices || store === 'index' ? v
+		: store === 'bool' ? (v ? 1 : 0) : choices.indexOf(v);
 	const fromNumber = n => values ? values[n] : !choices || store === 'index' ? n
 		: store === 'bool' ? n !== 0 : choices[n];
 	const toggle = !!spec.toggle && !!choices && choices.length === 2;
@@ -105,7 +109,7 @@ export function slider(spec, state, path) {
 	}
 
 	function format(n) {
-		if (choices) return pretty(choices[n]);
+		if (choices) return n < 0 ? Custom : pretty(choices[n]);
 		if (shownAs) return shownAs(n, spec.get);
 		let text, unit = spec.unit ?? '';
 		if (log) {
@@ -207,13 +211,13 @@ export function slider(spec, state, path) {
 			fill.style.width = '0';
 		} else if (toggle) {
 			fill.style.left = '0';
-			fill.style.width = n ? '100%' : '0';
-			if (spec.labels) label.textContent = spec.labels[n ? 1 : 0];
+			fill.style.width = n > 0 ? '100%' : '0';
+			if (spec.labels) label.textContent = spec.labels[n > 0 ? 1 : 0];
 		} else if (choices) {
 			// the chosen choice's cell
 			const w = 100 / (max + 1);
 			fill.style.left = `${n * w}%`;
-			fill.style.width = `${w}%`;
+			fill.style.width = n < 0 ? '0' : `${w}%`;
 		} else {
 			const t0 = signed ? toT(0) : 0;
 			fill.style.left = `${100 * Math.min(t, t0)}%`;

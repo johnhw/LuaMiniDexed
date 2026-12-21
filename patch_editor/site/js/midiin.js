@@ -2,7 +2,7 @@
 // Edge, Firefox; the browser asks first). Every input is listened to, as
 // the Pi listens to every device; devices plugged in later are taken too.
 //
-//   const m = createMidiIn({ onMessage(data, input), onChange(),
+//   const m = createMidiIn({ onMessage(data, inputName), onChange(),
 //                            request })   request: navigator.requestMIDIAccess
 //   m.enable()        asks for access (a promise); then m.state is
 //                     'on', 'denied' (with m.error) or 'unsupported'

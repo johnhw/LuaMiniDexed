@@ -20,11 +20,12 @@
 // select, and the CCs mapped to a TG's settings, such as volume, pan and
 // cutoff), poly aftertouch (on the Pi, only for a script), SysEx.
 
+import { Switches } from './sound.js';
+
 export const ControlCC = {
 	1: 'mod_wheel', 2: 'breath_control', 4: 'foot_control', 11: 'expression',
 	64: 'sustain', 66: 'sostenuto', 69: 'hold',
 };
-const Switch = new Set(['sustain', 'sostenuto', 'hold']);
 
 export function play(sound, data, to) {
 	const status = data[0];
@@ -42,7 +43,7 @@ export function play(sound, data, to) {
 		return 'note';
 	case 0xB: {
 		const name = ControlCC[d1];
-		if (name) { sound.control(t, name, Switch.has(name) ? d2 >= 64 : d2); return 'control'; }
+		if (name) { sound.control(t, name, Switches.has(name) ? d2 >= 64 : d2); return 'control'; }
 		if (d1 === 120 || d1 === 123) { sound.notesOff(t, d1 === 120); return 'control'; }
 		if (d1 === 121) { sound.resetControllers(t); return 'control'; }
 		return null;

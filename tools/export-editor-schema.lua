@@ -8,15 +8,24 @@
 --   waves         the operators' waves and their parameters (waves.lua;
 --                 slot: the extension byte, p1 or p2, a parameter is kept in)
 --   responses     the named responses (response.lua): their points and
---                 interpolation, which the editor makes into 128 values
---                 with the engine's curves (as response.lua does)
+--                 interpolation (interp, and interp_id: the engine's number
+--                 for it), which the editor makes into 128 values with the
+--                 engine's curves (as response.lua does)
 --   tg            a TG's settings (perffile.lua's tg_schema)
 --   performance   the performance's own (perffile.lua's extra_schema)
+--   init_voice    INIT VOICE's 156 bytes in hex (voices.lua's, its
+--                 operators on): what a voice table leaves out
+--   ext           an operator's extension's bytes (voices.lua's ExtFields):
+--                 size, and at: each field's offset by its name
+--   sysex         the Pi's upload protocol (scripts.lua): the header, the
+--                 command numbers, the answers' statuses by name, and the
+--                 largest script, performance and names it takes
 --
 -- Each field: { path, label, type, default, min, max, choices, values,
--- format, doc }. type is "number", "choice" (choices: the names shown;
--- values: what the table holds, when they are not the names), "bool",
--- "text", or perffile's own for a TG setting ("channel", "response", ...).
+-- format, doc }. type is "number" (whole), "real", "choice" (choices: the
+-- names shown; values: what the table holds, when they are not the
+-- names), "bool", "text", or perffile's own for a TG setting ("channel", "response", ...;
+-- a channel's choices are the values it takes, channels.lua's order).
 -- A voice byte's range is the engine's (md_voice_byte_max): such a field
 -- has byte (its offset: an operator's within its 21 bytes) and shift (what
 -- the table adds to the byte), and min and max are filled in by the
@@ -25,6 +34,9 @@
 -- Usage: luajit tools/export-editor-schema.lua [REPO] > patch_editor/site/schema.json
 --        luajit tools/export-editor-schema.lua REPO voice N    (ROM voice N,
 --        1-32, as a voice table in JSON: the mock-ups' example)
+--        luajit tools/export-editor-schema.lua REPO rom > patch_editor/site/demo/rom.json
+--        (the built-in bank, voices_rom.lua, as the editor's bank of voice
+--        tables: { name, voices }, a voice a line)
 
 local repo = arg[1] or "."
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/tools/?.lua"
@@ -34,12 +46,24 @@ package.preload.lfs = function() return {} end          -- (unused here)
 package.preload.native = function()
   return setmetatable({}, { __index = function() return function() return 0 end end })
 end
+-- The curves' interpolations by name, numbered as the engine numbers them
+-- (curves.h's TInterp, which native.constants gives curves.lua on the Pi)
+local Interp = {}
+do
+  local f = assert(io.open(repo .. "/src/audio/curves.h"))
+  local body = f:read("*a"):match("enum%s+TInterp%s*{(.-)}")
+  f:close()
+  local n = 0
+  for name in body:gmatch("Interp(%a+)") do
+    if name ~= "Unknown" then Interp[name:lower()] = n end
+    n = n + 1
+  end
+end
 -- response.lua is read for its shapes (names and points) only: what it
 -- builds from them (through curves.lua and hooks.lua, which need the
 -- engine) is not used
 package.preload.curves = function()
-  return { Interp = { step = true, linear = true, cubic = true }, MaxPoints = 64,
-     eval = function() return 0 end }
+  return { Interp = Interp, MaxPoints = 64, eval = function() return 0 end }
 end
 package.preload.hooks = function()
   return { owner_now = function() end, on_release = function() end }
@@ -51,6 +75,7 @@ local waves = require "waves"
 local tx81z = require "tx81z"
 local perf = require "perffile"
 local response = require "response"
+local channels = require "channels"
 
 -- A voice table's path for a voices.lua row: the EGs' rates and levels
 -- are lists ("rate3" is rates.2, from 0 as the editor counts)
@@ -140,7 +165,8 @@ for _, name in ipairs(response.Shapes) do
   if n then
     local points = {}
     for i, p in ipairs(n) do points[i] = { p[1], p[2] } end
-    responses[#responses + 1] = { name = name, interp = n.interp, points = points }
+    responses[#responses + 1] = { name = name, interp = n.interp,
+        interp_id = Interp[n.interp or "linear"], points = points }
   end
 end
 
@@ -148,20 +174,56 @@ end
 local function setting(row)
   local f = { path = row[1], type = row[2], default = row[3], min = row.min, max = row.max,
         choices = row.choices, doc = row.doc }
-  if f.type == "real" then f.type = "number"; f.step = 0.1 end
   if f.type == "response" then f.choices = response.Shapes end
+  if f.type == "channel" then           -- (kinds.lua's: 1-16, and the row's others)
+    f.choices = {}
+    for _, ch in ipairs(channels.All) do
+      if type(ch) == "number" then f.choices[#f.choices + 1] = ch end
+    end
+    for _, ch in ipairs(row.channels or { channels.Omni, channels.Disabled }) do
+      f.choices[#f.choices + 1] = ch
+    end
+  end
   return f
 end
 local tg, performance = {}, {}
 for _, row in ipairs(perf.tg_schema) do tg[#tg + 1] = setting(row) end
 for _, row in ipairs(perf.extra_schema) do performance[#performance + 1] = setting(row) end
 
-if arg[2] == "voice" then
-  local n = tonumber(arg[3]) or 1
+local init_voice = (voices.InitVoice .. string.char(63)):gsub(".", function(c)
+  return ("%02X"):format(c:byte())
+end)
+local ext = { size = voices.ExtSize, at = {} }
+for _, f in ipairs(voices.ExtFields) do ext.at[f[1]] = f[2] end
+
+-- scripts.lua (loaded last: it puts its own require in place of the
+-- global one, put back here)
+local sysex
+do
+  local require_ = require
+  local scripts = require "scripts"
+  _G.require = require_
+  -- (until scripts.lua has these as fields, as it has them in its code)
+  local commands = scripts.Commands or { begin = 1, data = 2, ["end"] = 3, unload = 4, reboot = 6,
+    perf = 7, get = 8, read = 9, send = 0x7E, reply = 0x7F }
+  sysex = { header = scripts.Header or { 0xF0, 0x7D, 0x4D, 0x44 }, commands = commands,
+    status = scripts.Status, max_script = scripts.MaxSize, max_performance = scripts.MaxPerfSize,
+    max_name = scripts.MaxNameLength or 40, max_script_name = scripts.NameMax or 32 }
+end
+
+-- ROM voice n as a voice table
+local function rom_voice(n)
   local hex = require("voices_rom")[n]
-  local bytes = {}
-  for i = 1, #hex, 2 do bytes[#bytes + 1] = string.char(tonumber(hex:sub(i, i + 1), 16)) end
-  io.write(json(patch.to_table(table.concat(bytes))), "\n")
+  return patch.to_table((hex:gsub("..", function(h) return string.char(tonumber(h, 16)) end)))
+end
+if arg[2] == "voice" then
+  io.write(json(rom_voice(tonumber(arg[3]) or 1)), "\n")
+  return
+elseif arg[2] == "rom" then
+  local rom = require "voices_rom"
+  io.write('{"name": "ROM 1", "voices": [\n')
+  for n = 1, #rom do io.write("  ", json(rom_voice(n)), n < #rom and ",\n" or "\n") end
+  io.write("]}\n")
   return
 end
 
@@ -178,5 +240,8 @@ section("op", op)
 section("waves", wave_list)
 section("responses", responses)
 section("tg", tg)
-section("performance", performance, true)
+section("performance", performance)
+io.write('  "init_voice": ', json(init_voice), ",\n")
+io.write('  "ext": ', json(ext), ",\n")
+io.write('  "sysex": ', json(sysex), "\n")
 io.write("}\n")

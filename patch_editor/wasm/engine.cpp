@@ -13,12 +13,15 @@
 #include "fm_core.h"
 #include "dx7note.h"
 #include "curves.h"
+#include "env.h"
+#include "pitchenv.h"
 #include <emscripten/emscripten.h>
 #include <string.h>
 
 static const unsigned Chunk = 128;	// frames (an AudioWorklet's quantum)
 
 static CSynthEngine *s_pEngine;
+static unsigned s_nRate;		// (the engine's: its envelopes' block times)
 static float32_t s_Out[2 * Chunk];	// interleaved L R
 
 extern "C" {
@@ -30,6 +33,7 @@ int ed_init (unsigned nRate, unsigned nTGs, unsigned nPolyphony, unsigned nEngin
 {
 	if (s_pEngine != 0 || nTGs == 0 || nTGs > CConfig::AllToneGenerators) return 0;
 	s_pEngine = new CSynthEngine (nTGs, nPolyphony, nRate, Chunk, nEngine);
+	s_nRate = nRate;
 
 	// The defaults, as synth.boot applies them on the Pi
 	for (unsigned nTG = 0; nTG < nTGs; nTG++)
@@ -235,6 +239,154 @@ float ed_curve_eval (unsigned nInterp, unsigned nPoints, const float *pTimes,
 	if (nPoints < 1 || nPoints > CCurves::MaxPoints || nInterp >= CCurves::InterpUnknown) return 0.0f;
 	return CCurves::Evaluate (nInterp, false, nPoints, pTimes, pValues, fTime);
 }
+
+}
+
+// The envelopes as the engine runs them (Synth_Dexed's Env and PitchEnv,
+// a step a block of _N_ samples), for the editor to draw: the engine's own
+// code, so the drawing cannot drift from the sound.
+
+// An operator's envelope (at output level 99) and the pitch envelope, run
+// alike: Start, Step (a block: the level), Stage (0-3; 4: done), Release;
+// Level0, the level it starts from; Y, a level as the editor draws it
+struct TOpEG
+{
+	EnvCold Cold;
+	Env EG;
+	static int32_t Outlevel (void) { return Env::scaleoutlevel (99) << 5; }
+	void Start (const int32_t *pRates, const int32_t *pLevels)
+	{
+		EG.setCold (&Cold);
+		EG.init (pRates, pLevels, Outlevel (), 0);
+	}
+	int32_t Step (void) { return EG.getsample (); }
+	unsigned Stage (void) { char n; EG.getPosition (&n); return n; }
+	void Release (void) { EG.keydown (false); }
+	static int32_t Level0 (const int32_t *) { return 0; }
+	// 0 (silent) to 1 (level 99's), in the log steps the levels 0-99 are
+	static float Y (int32_t nLevel)
+	{
+		const float Top = (((Env::scaleoutlevel (99) >> 1) << 6) + Outlevel () - 4256) * 65536.0f;
+		return nLevel >= Top ? 1.0f : nLevel / Top;
+	}
+};
+
+struct TPitchEG
+{
+	PitchEnvCold Cold;
+	PitchEnv EG;
+	void Start (const int32_t *pRates, const int32_t *pLevels)
+	{
+		EG.setCold (&Cold);
+		EG.set (pRates, pLevels);
+	}
+	int32_t Step (void) { return EG.getsample (); }
+	unsigned Stage (void) { char n; EG.getPosition (&n); return n; }
+	void Release (void) { EG.keydown (false); }
+	static int32_t Level0 (const int32_t *pLevels) { return pitchenv_tab[pLevels[3]] << 19; }
+	static float Y (int32_t nLevel) { return nLevel / (128.0f * (1 << 19)); }	// (-1..1: 4 octaves)
+};
+
+static const unsigned EGStages = 4;
+static const unsigned MaxEGBlocks = 1 << 22;	// (rate 0, level 99 to 0: about 250,000)
+
+// Runs an envelope from the key going down to the end of its release,
+// taking up to nPoints points of each stage: its start, evenly on (every
+// block, then every other as it fills, and so on), its end. pOut, for each
+// stage: its seconds (at least a block's), its points' count, nPoints
+// [seconds, y]. Stage 3 is the release, from where stage 2 left it.
+template <class TEG>
+static void EGRun (const int32_t *pRates, const int32_t *pLevels, unsigned nPoints, float *pOut)
+{
+	const float fBlock = (float) _N_ / s_nRate;
+	TEG EG;
+	EG.Start (pRates, pLevels);
+	int32_t nLevel = TEG::Level0 (pLevels);
+	unsigned nStage = 0, n = 0, nStride = 1;
+	float *pStage = pOut;
+	auto Point = [&] (void)
+	{
+		float *p = pStage + 2 + 2 * (unsigned) pStage[1];
+		p[0] = n * fBlock;
+		p[1] = TEG::Y (nLevel);
+		pStage[1] += 1;
+	};
+	auto Begin = [&] (unsigned nWhich)
+	{
+		nStage = nWhich;
+		n = 0;
+		nStride = 1;
+		pStage = pOut + nWhich * (2 + 2 * nPoints);
+		pStage[1] = 0;
+		Point ();
+	};
+	auto Between = [&] (void)
+	{
+		if (n % nStride != 0) return;
+		unsigned nCount = pStage[1];
+		if (nCount == nPoints - 1)		// (full but the end's: every other kept)
+		{
+			float *p = pStage + 2;
+			nCount = (nCount + 1) / 2;
+			for (unsigned k = 1; k < nCount; k++) { p[2 * k] = p[4 * k]; p[2 * k + 1] = p[4 * k + 1]; }
+			pStage[1] = nCount;
+			nStride *= 2;
+			if (n % nStride != 0) return;
+		}
+		Point ();
+	};
+	auto End = [&] (void)
+	{
+		pStage[0] = (n ? n : 1) * fBlock;
+		if (n > 0) Point ();			// (its last block never comes to Between)
+	};
+	// the stages from nFirst while they are before nUntil
+	auto Run = [&] (unsigned nFirst, unsigned nUntil)
+	{
+		Begin (nFirst);
+		for (unsigned nTotal = 0; nTotal < MaxEGBlocks; nTotal++)
+		{
+			nLevel = EG.Step ();
+			n++;
+			const unsigned nNow = EG.Stage ();
+			if (nNow == nStage) { Between (); continue; }
+			End ();
+			for (unsigned k = nStage + 1; k < nNow && k < nUntil; k++) { Begin (k); End (); }
+			if (nNow >= nUntil) return;
+			Begin (nNow);
+		}
+		End ();					// (too long: cut short)
+		for (unsigned k = nStage + 1; k < nUntil; k++) { Begin (k); End (); }
+	};
+	Run (0, 3);					// the key down: it holds at stage 3
+	EG.Release ();
+	Run (3, EGStages);
+}
+
+extern "C" {
+
+// An envelope as the engine runs it at its rate (nKind 0: an operator's,
+// its y 0 to 1; 1: the pitch's, its y -1 to 1), pRates and pLevels 4 each
+// (0-99): for each of its 4 stages, up to nPoints (3 or more) points;
+// pOut: 4 x (2 + 2 nPoints) floats (EGRun). 1 if done.
+EMSCRIPTEN_KEEPALIVE
+int ed_eg_segments (unsigned nKind, const uint8_t *pRates, const uint8_t *pLevels, unsigned nPoints, float *pOut)
+{
+	if (s_pEngine == 0 || pRates == 0 || pLevels == 0 || pOut == 0 || nPoints < 3 || nKind > 1) return 0;
+	int32_t Rates[EGStages], Levels[EGStages];
+	for (unsigned i = 0; i < EGStages; i++)
+	{
+		Rates[i] = pRates[i] > 99 ? 99 : pRates[i];
+		Levels[i] = pLevels[i] > 99 ? 99 : pLevels[i];
+	}
+	if (nKind == 0) EGRun<TOpEG> (Rates, Levels, nPoints, pOut);
+	else EGRun<TPitchEG> (Rates, Levels, nPoints, pOut);
+	return 1;
+}
+
+}
+
+extern "C" {
 
 // The effects (src/core/effects.h): their table, their values, the route
 

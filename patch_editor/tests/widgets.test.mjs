@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import createEngine from '../site/engine.mjs';
 import { graph, place } from '../site/js/ui/algorithm.js';
 import { setTree } from '../site/js/ui/patch.js';
-import { createList, equal, labelFor, pasteInto, unison } from '../site/js/library.js';
+import { createList, labelFor, pasteInto, unison } from '../site/js/library.js';
+import { equal } from '../site/js/util.js';
 import { createState } from '../site/js/state.js';
 
 const M = await createEngine();

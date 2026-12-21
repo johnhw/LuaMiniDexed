@@ -72,14 +72,14 @@
     {"id": 19, "label": "Res", "name": "res", "params": [{"default": 4, "label": "Centre", "max": 16, "min": 1, "path": "centre", "slot": 1, "type": "number"}, {"default": 20, "label": "Width", "max": 99, "min": 1, "path": "width", "slot": 2, "type": "number"}]}
   ],
   "responses": [
-    {"interp": "cubic", "name": "soft", "points": [[0, 0], [16, 36], [32, 55], [64, 83], [96, 107], [127, 127]]},
-    {"interp": "cubic", "name": "hard", "points": [[0, 0], [16, 4], [32, 12], [64, 39], [96, 79], [127, 127]]},
-    {"interp": "cubic", "name": "s-curve", "points": [[0, 0], [16, 6], [32, 20], [64, 64], [95, 107], [111, 121], [127, 127]]}
+    {"interp": "cubic", "interp_id": 2, "name": "soft", "points": [[0, 0], [16, 36], [32, 55], [64, 83], [96, 107], [127, 127]]},
+    {"interp": "cubic", "interp_id": 2, "name": "hard", "points": [[0, 0], [16, 4], [32, 12], [64, 39], [96, 79], [127, 127]]},
+    {"interp": "cubic", "interp_id": 2, "name": "s-curve", "points": [[0, 0], [16, 6], [32, 20], [64, 64], [95, 107], [111, 121], [127, 127]]}
   ],
   "tg": [
     {"default": 1, "doc": "voice bank (the number its file name starts with)", "max": 16384, "min": 1, "path": "bank", "type": "number"},
     {"default": 1, "max": 32, "min": 1, "path": "voice", "type": "voice"},
-    {"default": "off", "doc": "1-16, \"omni\" or \"off\"", "path": "channel", "type": "channel"},
+    {"choices": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, "omni", "off"], "default": "off", "doc": "1-16, \"omni\" or \"off\"", "path": "channel", "type": "channel"},
     {"default": "", "doc": "the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any", "path": "device", "type": "string"},
     {"default": 100, "max": 127, "min": 0, "path": "volume", "type": "number"},
     {"default": 64, "doc": "0 left, 64 centre, 127 right", "max": 127, "min": 0, "path": "pan", "type": "number"},
@@ -95,7 +95,7 @@
     {"default": 127, "doc": "the hardest", "max": 127, "min": 1, "path": "velocity_high", "type": "number"},
     {"default": 50, "max": 99, "min": 0, "path": "reverb_send", "type": "number"},
     {"default": 50, "doc": "the TG's level into the delay", "max": 99, "min": 0, "path": "delay_send", "type": "number"},
-    {"default": 0, "doc": "the TG sounds this many ms late (to layer it behind another, or as a slapback)", "max": 200, "min": 0, "path": "delay_ms", "step": 0.1, "type": "number"},
+    {"default": 0, "doc": "the TG sounds this many ms late (to layer it behind another, or as a slapback)", "max": 200, "min": 0, "path": "delay_ms", "type": "real"},
     {"default": true, "doc": "the TG's compressor (Synth_Dexed's): on or off (an older file's compressor = true or false is read as this)", "path": "compressor.enabled", "type": "bool"},
     {"default": 0, "doc": "dB before it", "max": 24, "min": -24, "path": "compressor.pre_gain", "type": "number"},
     {"default": -20, "doc": "dBFS: compression starts above it", "max": 0, "min": -60, "path": "compressor.threshold", "type": "number"},
@@ -138,7 +138,10 @@
   "performance": [
     {"default": "", "doc": "MIDI thru route 1 for this performance, e.g. \"umidi1\"; empty: as the settings have it", "path": "midi_thru.from", "type": "string"},
     {"default": "", "doc": "e.g. \"ttyS1\"", "path": "midi_thru.to", "type": "string"},
-    {"default": 0, "doc": "beats a minute for this performance (tempo.lua); 0: as the settings have it", "max": 300, "min": 0, "path": "tempo", "step": 0.1, "type": "number"},
+    {"default": 0, "doc": "beats a minute for this performance (tempo.lua); 0: as the settings have it", "max": 300, "min": 0, "path": "tempo", "type": "real"},
     {"default": "", "doc": "the scripts this performance needs, by name, apart by spaces (\"arpeggio autochord\"): each is loaded with it, from SD:/lua/library/ (else SD:/lua/scripts/), and unloaded when the next performance does not need it", "path": "load_scripts", "type": "string"}
-  ]
+  ],
+  "init_voice": "63636363636363000000000000000000000001000763636363636363000000000000000000000001000763636363636363000000000000000000000001000763636363636363000000000000000000000001000763636363636363000000000000000000000001000763636363636363000000000000000000630001000763636363323232320000012300000001000318494E495420564F4943453F",
+  "ext": {"at": {"amount_velocity": 3, "eg_shift": 8, "p1": 1, "p2": 2, "tx81z.coarse": 5, "tx81z.fine": 6, "tx81z.mode": 4, "tx81z.range": 7, "wave": 0}, "size": 9},
+  "sysex": {"commands": {"begin": 1, "data": 2, "end": 3, "get": 8, "perf": 7, "read": 9, "reboot": 6, "reply": 127, "send": 126, "unload": 4}, "header": [240, 125, 77, 68], "max_name": 40, "max_performance": 262144, "max_script": 65536, "max_script_name": 32, "status": {"bad_data": 4, "bad_file": 10, "bad_message": 1, "bad_name": 8, "busy": 11, "disabled": 7, "lua_error": 5, "no_transfer": 2, "not_loaded": 9, "ok": 0, "store_failed": 6, "too_big": 3}}
 }

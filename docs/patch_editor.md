@@ -32,7 +32,8 @@ history aside, between visits.
 
 **Sound:** a browser only starts sound after a click or a key, so the editor
 opens with **Sound off**. The first click or key anywhere in the page starts it
-(the button then reads **Sound on**); the button turns it off and on again.
+(the button then reads **Sound on**); from then on only the button turns it off
+and on again: a note played, from the keyboard or MIDI, does not.
 
 ## The page
 
@@ -149,14 +150,16 @@ Z X C V B N M , . /            its white keys, from C
 
 | Key | Does |
 |---|---|
-| Left, Right | An octave down or up |
+| Left, Right, or the keypad's / and * | An octave down or up |
 | Down, Up | Velocity down or up |
 | Space (held) | The sustain pedal |
 | Shift+Left, Shift+Right (held) | Pitch bend down or up |
 | Shift+Down, Shift+Up | Mod wheel down or up |
 | Esc | Every note off, and the wheels at rest (as **All notes off**) |
 
-The header shows the range and the velocity. The notes play on the MIDI
+The header shows the range and the velocity. Notes are named as the Pi's
+menus name them, middle C (MIDI note 60) being C3: at first the Z key
+plays C2. The notes play on the MIDI
 channel of the TG whose tab is open, so every TG on that channel plays, as
 on the Pi. A TG whose channel is off plays alone.
 
@@ -244,8 +247,12 @@ copied. The voice it had is kept in the voice list, as an import's is.
 
 The copy also goes on the clipboard as a TG file, so it can be pasted into
 the editor in another browser tab, or into a text file (it is a TG file's
-text). Ctrl+C and Ctrl+V are the text's own when text is selected or a text
-box has the focus.
+text). Paste and Ctrl+V both paste the TG file on the clipboard, wherever
+it was copied; only when the clipboard holds none (or the browser won't let
+the page read it) do they paste the last TG copied in this tab. What in the
+clipboard's file isn't valid here is said in the status line, and its
+default used. Ctrl+C and Ctrl+V are the text's own when text is selected or
+a text box has the focus.
 
 ## Undo
 

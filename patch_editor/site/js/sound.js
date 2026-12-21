@@ -12,8 +12,7 @@
 //     extension (op_ext_from_table), a table wave's table (waves.lua:
 //     waves.js); a change of a few bytes is written while notes play (as a
 //     SysEx parameter change), more loads the voice;
-//   - the effects: fx.lua's apply (the parameter's number: a choice's
-//     index, a switch 0 or 1, a number kept to its range);
+//   - the effects: fx.lua's apply (schema.js's fxNumber);
 //   - notes: midi.lua's routing by MIDI channel ("omni": every channel),
 //     the note filter, the velocity range and the velocity response.
 //
@@ -58,23 +57,22 @@
 // channel changed).
 
 import { tableSlots, MaxHarmonics } from './waves.js';
-import { Ext } from './dx7.js';
+import { NameOffset, NameSize, OpsOn } from './dx7.js';
+import { fxNumber } from './schema.js';
 import { at, clamp, isObject, whole } from './util.js';
 
-const NameBytes = [145, 155];		// (the name: no reload for it)
-const OpsOn = 155;
 const LoadOver = 8;			// more bytes changed than this: the voice is loaded
-const Interp = { step: 0, linear: 1, cubic: 2 };	// (curves.h)
 // the controllers, at rest (those ed_panic resets: CSynthEngine::ResetControllers)
 const Rest = { sustain: 0, sostenuto: 0, hold: 0, mod_wheel: 0, breath_control: 0, foot_control: 0,
 	aftertouch: 0, expression: 127, pitch_bend: 0 };
-const Switches = new Set(['sustain', 'sostenuto', 'hold']);
+export const Switches = new Set(['sustain', 'sostenuto', 'hold']);	// (on or off: midi.js's too)
 const Params = new Set(['pitch_bend', 'expression']);		// (engine parameters, not controls)
 
 export function createSound({ schema, DX7, engine: M, call, tgs }) {
 	const S = schema.sections;
 	const str = p => (p ? M.UTF8ToString(p) : null);
-	if (M._ed_ext_size() !== Ext.size || M._ed_max_harmonics() < MaxHarmonics)
+	const ExtSize = schema.ext.size;
+	if (M._ed_ext_size() !== ExtSize || M._ed_max_harmonics() < MaxHarmonics)
 		throw new Error('the engine is not the one dx7.js and waves.js were written for (its extension size, its harmonics)');
 	// the engine's TG controls by name (CSynthEngine::GetTGControlName)
 	const controlId = new Map();
@@ -85,7 +83,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 	for (let id = 0; id < M._ed_tg_param_count(); id++)
 		params.set(str(M._ed_tg_param_name(id)), { id, min: M._ed_tg_param_min(id), max: M._ed_tg_param_max(id) });
 	// the settings bound to one (synth.lua: a setting of its name), in the engine's numbers
-	const bound = [...S.tg.values()].filter(f => params.has(f.path) && f.path !== 'delay');
+	const bound = [...S.tg.values()].filter(f => params.has(f.path));
 	const number = (f, v) => {
 		if (f.type === 'bool') return v ? 1 : 0;
 		if (f.type === 'choice') return Math.max(0, f.choices.indexOf(v));
@@ -95,7 +93,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 	// the responses: velocity here, the controllers in the engine (its
 	// sources in the file's order after velocity)
 	const sources = [...S.tg.values()].filter(f => f.type === 'response').map(f => f.path);
-	const shapes = new Map((schema.raw.responses ?? []).map(r => [r.name, r]));
+	const shapes = schema.responses;
 	const responseCache = new Map();
 	// a response's 128 values (response.lua's interpolate), or null: linear
 	function response(name) {
@@ -110,31 +108,17 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 		for (let i = 0; i < 128; i++) {
 			if (i <= pts[0][0]) t[i] = round(pts[0][1]);
 			else if (i >= pts[n - 1][0]) t[i] = round(pts[n - 1][1]);
-			else t[i] = round(M._ed_curve_eval(Interp[shape.interp] ?? Interp.linear, n, mem, mem + 4 * n, i));
+			else t[i] = round(M._ed_curve_eval(shape.interp_id, n, mem, mem + 4 * n, i));
 		}
 		M._free(mem);
 		responseCache.set(name, t);
 		return t;
 	}
 
-	// the effects' parameters: [e, p] and how a value becomes its number (fx.lua's to_number)
-	const fx = [];
-	for (let e = 0; e < M._ed_fx_count(); e++) {
-		const section = str(M._ed_fx_section(e));
-		for (let p = 0; p < M._ed_fx_param_count(e); p++) {
-			const path = `${section}.${str(M._ed_fx_param_name(e, p))}`;
-			fx.push({ e, p, path, f: S.effects.get(path), min: M._ed_fx_param_min(e, p), max: M._ed_fx_param_max(e, p) });
-		}
-	}
-	function fxNumber({ f, min, max }, v) {
-		if (v === undefined || v === null) v = f.default;
-		if (f.type === 'bool') return v === true || v === 1 ? 1 : 0;
-		if (f.type === 'choice') {
-			const i = f.choices.indexOf(String(v).toLowerCase());
-			return i >= 0 ? i : f.choices.indexOf(f.default);
-		}
-		return typeof v === 'number' && v === v ? clamp(v, min, max) : f.default;
-	}
+	// the effects' parameters (schema.js: each with its e and p), a value
+	// as its number as fx.lua's apply has it (not one: the default)
+	const fx = [...S.effects.values()];
+	const fxOf = (f, v) => fxNumber(f, v ?? f.default) ?? fxNumber(f, f.default);
 
 	const slots = tableSlots(M._ed_table_slots(), (slot, amps) => {
 		const n = amps.length;
@@ -143,7 +127,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 
 	// what the engine was last sent, each TG's
 	const sent = Array.from({ length: tgs }, () => ({
-		params: new Map(), voice: null, ext: Array.from({ length: 6 }, () => new Uint8Array(Ext.size)),
+		params: new Map(), voice: null, ext: Array.from({ length: 6 }, () => new Uint8Array(ExtSize)),
 		mask: 63, limits: '', responses: new Map(),
 	}));
 	const fxSent = new Map();
@@ -157,7 +141,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 		try { built = DX7.fromTable(voice).bytes; } catch { return; }	// (not a voice: as it was)
 		const changed = [];
 		for (let i = 0; i < OpsOn; i++) if (!s.voice || s.voice[i] !== built[i]) changed.push(i);
-		const outsideName = changed.filter(i => i < NameBytes[0] || i >= NameBytes[1]).length;
+		const outsideName = changed.filter(i => i < NameOffset || i >= NameOffset + NameSize).length;	// (the name: no reload for it)
 		if (!s.voice || outsideName > LoadOver) {
 			call('ed_load_voice', t, built);		// (every operator on, no extension)
 			s.ext.forEach(e => e.fill(0));
@@ -202,20 +186,20 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 			}
 		});
 		const r = routes[t];
-		const ch = value('channel');
-		r.channel = ch === 'omni' || ch === 'off' ? ch : whole(ch);
-		r.every = clamp(whole(value('note_filter.every')), 1, 12);
-		r.offset = clamp(whole(value('note_filter.offset')), 0, r.every - 1);
-		r.low = clamp(whole(value('velocity_low')), 1, 127);
-		r.high = clamp(whole(value('velocity_high')), 1, 127);
+		const lim = path => clamp(whole(value(path)), S.tg.get(path).min, S.tg.get(path).max);
+		r.channel = value('channel');		// (1-16, 'omni' or 'off': which no note's channel is)
+		r.every = lim('note_filter.every');
+		r.offset = Math.min(lim('note_filter.offset'), r.every - 1);
+		r.low = lim('velocity_low');
+		r.high = lim('velocity_high');
 		if (isObject(tg.voice_data)) syncVoice(t, tg.voice_data);
 	}
 
 	function sync(root) {
 		for (let t = 0; t < tgs; t++) if (root.tg?.[t]) syncTG(t, root.tg[t]);
-		for (const x of fx) {
-			const v = fxNumber(x, at(root.effects ?? {}, x.path));
-			if (fxSent.get(x.path) !== v) { call('ed_fx_set', x.e, x.p, v); fxSent.set(x.path, v); }
+		for (const f of fx) {
+			const v = fxOf(f, at(root.effects ?? {}, f.path));
+			if (fxSent.get(f.path) !== v) { call('ed_fx_set', f.e, f.p, v); fxSent.set(f.path, v); }
 		}
 	}
 

@@ -4,9 +4,11 @@
 // reads and writes. Read as the Pi reads them: each value checked as
 // perffile.lua checks it (a bad one warned of, and its default used; a
 // number past its range kept to it), each voice as the Pi keeps it
-// (dx7.js normalize). The warnings are worded as the Pi's ("tg[2].pan
+// (dx7.js normalize), each effect's parameter as fx.lua takes it
+// (schema.js fxNumber). The warnings are worded as the Pi's ("tg[2].pan
 // (kept to its range)"). The golden vectors (tests/vectors/dx7.json)
-// check that the two read TGs the same.
+// check that the two read TGs the same. A performance is written with
+// every effect's parameter: one left out would be the Pi's settings'.
 //
 //   const f = perfFiles(schema, DX7, { tgs: 8 })
 //   f.fullTG(file)          a TG of the edit: every setting, the file's
@@ -20,27 +22,23 @@
 //                           it (perfjson.tg: what is not the default, the
 //                           voice a table), warnings }
 
-import { InitVoice } from './dx7.js';
-import { at, given, isObject, isTable, plain, put } from './util.js';
+import { fxNumber, fxValue } from './schema.js';
+import { at, equal, given, isObject, isTable, leaves, plain, put } from './util.js';
 
 export const Format = 'minidexed', FormatVersion = 1;
 const Kinds = { performance: 'a performance', tg: 'a TG' };
 // a TG's settings that a voice table in voice_data replaces
 const VoiceKeys = new Set(['bank', 'voice', 'voice_data', 'ops', 'ops_on']);
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-// an object's leaves, into its objects only (a list is a value):
-// [[path, value]]
-function objectLeaves(o, prefix = '') {
-	return Object.entries(o).flatMap(([k, v]) =>
-		isObject(v) ? objectLeaves(v, `${prefix}${k}.`) : [[`${prefix}${k}`, v]]);
-}
 
 export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 	const S = schema.sections;
 	const known = new Set([...S.tg.keys(), ...S.performance.keys()]);	// (perffile's by_path)
 	const waveNames = new Set([...schema.waves.values()].flatMap(w => w.params.map(p => p.path)));
-	const ExtKeys = new Set(['wave', 'amount_velocity', 'tx81z', 'eg_shift', ...waveNames]);
+	// an operator's extension's keys (the fields with no DX7 byte but on;
+	// tx81z.mode: tx81z), and its waves' parameters
+	const ExtKeys = new Set([...[...S.op.values()].filter(f => f.byte === undefined && f.path !== 'on')
+		.map(f => f.path.split('.')[0]), ...waveNames]);
 
 	// perffile.lua's check (kinds.lua's): [value, kept to its range], or
 	// null if it is not one
@@ -48,23 +46,21 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 		const range = x => (f.min !== undefined && x < f.min ? [f.min, true]
 			: f.max !== undefined && x > f.max ? [f.max, true] : [x, false]);
 		switch (f.type) {
-		case 'number': case 'voice':
-			if (f.step !== undefined) return typeof v === 'number' && Number.isFinite(v) ? range(v) : null;	// (real)
-			return Number.isInteger(v) ? range(v) : null;
+		case 'number': case 'voice': return Number.isInteger(v) ? range(v) : null;
+		case 'real': return typeof v === 'number' && Number.isFinite(v) ? range(v) : null;
 		case 'bool': return typeof v === 'boolean' ? [v, false] : null;
 		case 'string': return typeof v === 'string' ? [v, false] : null;
 		case 'choice': {
 			const x = typeof v === 'string' ? v.toLowerCase() : v;
 			return f.choices.includes(x) ? [x, false] : null;
 		}
-		case 'channel':
-			return (Number.isInteger(v) && v >= 1 && v <= 16) || v === 'omni' || v === 'off' ? [v, false] : null;
+		case 'channel': return f.choices.includes(v) ? [v, false] : null;
 		case 'response': return typeof v === 'string' || isTable(v) ? [v, false] : null;
 		case 'ops': {
 			if (!isObject(v) && !Array.isArray(v)) return null;
-			const ok = Array.isArray(v) ? v.length <= 6 : Object.keys(v).every(k => /^[1-6]$/.test(k));
+			if (Array.isArray(v) ? v.length > 6 : !Object.keys(v).every(k => /^[1-6]$/.test(k))) return null;
 			try { DX7.normalize({ ops: opsList(v) }); } catch { return null; }
-			return ok ? [v, false] : null;
+			return [v, false];
 		}
 		}
 		return null;
@@ -145,24 +141,24 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 		for (const f of S.tg.values()) {
 			if (f.path === 'voice_data') continue;
 			const v = setting(file, f, warnings, where);
-			if (v !== undefined && !same(v, f.default) && !(voice && VoiceKeys.has(f.path))) put(tg, f.path, v);
+			if (v !== undefined && !equal(v, f.default) && !(voice && VoiceKeys.has(f.path))) put(tg, f.path, v);
 		}
 		unknown(file, warnings, where);
 		if (voice) tg.voice_data = voice;
 		return { tg, warnings };
 	}
 
-	// the effects: each a parameter of the engine's, checked
+	// the effects: each a parameter of the engine's, read as fx.lua's apply
+	// reads it (a number past its range kept to it, unsaid), as a file has
+	// it; warned of as performance.lua's Sections warn
 	function checkEffects(effects, warnings) {
 		const out = {};
 		if (!isObject(effects)) return out;
-		for (const [path, v] of objectLeaves(effects)) {
+		for (const [path, v] of leaves(effects, '', { lists: false })) {
 			const f = S.effects.get(path);
-			const c = f && (f.type === 'number' ? (typeof v === 'number' && Number.isFinite(v)
-				? [Math.min(f.max, Math.max(f.min, v)), v < f.min || v > f.max] : null) : check(f, v));
-			if (!c) { warnings.push(`effects.${path}: not an effect parameter, or not a value of it: ignored`); continue; }
-			if (c[1]) warnings.push(`effects.${path} (kept to its range)`);
-			put(out, path, c[0]);
+			const n = f ? fxNumber(f, v) : null;
+			if (n === null) warnings.push(`effects.${path}: not an effect parameter, or not a value of it: ignored`);
+			else put(out, path, fxValue(f, n));
 		}
 		return out;
 	}
@@ -238,10 +234,19 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 		}
 		return o;
 	}
+	// (a performance: every effect's parameter, as every TG's setting, the
+	// default for what the edit has not: else the Pi would play its own
+	// settings' value for it)
 	function text(kind, body) {
 		body = plain(body ?? {});
+		if (kind === 'performance') {
+			const effects = body.effects ?? {};
+			for (const f of S.effects.values()) put(effects, f.path, at(effects, f.path) ?? f.default);
+			body.effects = effects;
+		}
 		const out = kind === 'tg' ? fileTG(body) : { ...tidy({ ...body, tg: undefined }), tg: (body.tg ?? []).map(fileTG) };
-		return JSON.stringify({ format: Format, kind, version: FormatVersion, ...out }, null, '\t') + '\n';
+		const name = kind === 'performance' ? { name: out.name } : {};	// (first: what a reader looks for)
+		return JSON.stringify({ format: Format, kind, version: FormatVersion, ...name, ...out }, null, '\t') + '\n';
 	}
 
 	// ---- reading
@@ -269,7 +274,7 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 			warnings.push(...c.warnings);
 			if (!c.tg.voice_data) {		// (the Pi would play the bank's)
 				if (isObject(list[t])) warnings.push(`tg[${t + 1}].voice_data: none: INIT VOICE`);
-				c.tg.voice_data = DX7.toTable(InitVoice);
+				c.tg.voice_data = DX7.toTable(DX7.initVoice);
 			}
 			tg.push(c.tg);
 		}

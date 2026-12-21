@@ -9,9 +9,6 @@
 // listed has that name ("NAME (edited 2)" and on after that), so the list
 // has each label once.
 //
-//   leaves(o)                  Map: path -> each leaf value of o (arrays by
-//                              index; undefined left out)
-//   equal(a, b)                the same leaves
 //   setTree(state, path, value)  every value under path ('': the whole
 //                              edit) to value's, a leaf at a time (so what
 //                              shows each hears of it); a leaf value has
@@ -33,7 +30,8 @@
 //                              the labels of things listed elsewhere (the
 //                              banks' voices)
 //     list.entries             [{ label, value }]
-//     list.find(value)         the index of the entry equal to value, or -1
+//     list.find(value)         the index of the entry equal to value (the
+//                              same leaves: util.js), or -1
 //     list.label(value, name)  what value would be listed as, kept now
 //     list.keep(value, name, others)   keeps value (a copy) unless one
 //                              listed, or one of others, is equal: the
@@ -51,29 +49,14 @@
 //     banks.removable(i)       banks.remove(i)    (a loaded one)
 //     banks.watch(fn)          banks.toJSON()     (the loaded ones)
 
-import { plain } from './util.js';
-
-export function leaves(o, prefix = '', out = new Map()) {
-	if (o !== null && typeof o === 'object')
-		for (const [k, v] of Object.entries(o)) leaves(v, prefix ? `${prefix}.${k}` : k, out);
-	else if (o !== undefined) out.set(prefix, o);
-	return out;
-}
-
-function sameLeaves(a, b) {
-	if (a.size !== b.size) return false;
-	for (const [k, v] of a) if (b.get(k) !== v) return false;
-	return true;
-}
-
-export const equal = (a, b) => sameLeaves(leaves(a), leaves(b));
+import { equal, isTable, leafCache, leaves, plain, sameLeaves } from './util.js';
 
 // (an object or a list value has that the edit has not is made first, as
 // the same kind: the state would make an object)
 function shape(state, path, value) {
-	if (value === null || typeof value !== 'object') return;
+	if (!isTable(value)) return;
 	const here = path ? state.get(path) : state.root;
-	if (here === null || typeof here !== 'object') state.set(path, Array.isArray(value) ? [] : {});
+	if (!isTable(here)) state.set(path, Array.isArray(value) ? [] : {});
 	for (const [k, v] of Object.entries(value)) shape(state, path ? `${path}.${k}` : k, v);
 }
 
@@ -116,11 +99,7 @@ export function labelFor(name, taken) {
 
 export function createList(entries = [], { names = () => [] } = {}) {
 	const watchers = new Set();
-	const cache = new WeakMap();		// an entry -> its value's leaves
-	const leavesOf = e => {
-		if (!cache.has(e)) cache.set(e, leaves(e.value));
-		return cache.get(e);
-	};
+	const leavesOf = leafCache();		// (an entry's value is not changed)
 	const changed = () => { for (const fn of watchers) fn(); };
 	const taken = () => new Set([...names(), ...list.entries.map(e => e.label)]);
 
@@ -128,7 +107,7 @@ export function createList(entries = [], { names = () => [] } = {}) {
 		entries: entries.map(({ label, value }) => ({ label, value })),
 		find(value) {
 			const l = leaves(value);
-			return list.entries.findIndex(e => sameLeaves(leavesOf(e), l));
+			return list.entries.findIndex(e => sameLeaves(leavesOf(e.value), l));
 		},
 		label: (value, name) => labelFor(name, taken()),
 		keep(value, name, others = []) {

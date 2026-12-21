@@ -7,7 +7,7 @@
 <pre><code>python3 patch_editor/serve.py</code></pre>
 <p>It opens the editor in your browser (Chrome, Edge or Firefox); Ctrl-C stops it. On Windows, double-clicking <code>serve.py</code> works too. Any other web server will do: serve the folder <code>patch_editor/site</code>. The same works in MiniDexed's source.</p>
 <p>The first time, it opens a demo performance: E.PIANO 1 on all eight TGs, in unison (detuned between -6 and +6 cents), with no effects. After that it opens where you left off: the browser keeps your edit, the undo history aside, between visits.</p>
-<p><strong>Sound:</strong> a browser only starts sound after a click or a key, so the editor opens with <strong>Sound off</strong>. The first click or key anywhere in the page starts it (the button then reads <strong>Sound on</strong>); the button turns it off and on again.</p>
+<p><strong>Sound:</strong> a browser only starts sound after a click or a key, so the editor opens with <strong>Sound off</strong>. The first click or key anywhere in the page starts it (the button then reads <strong>Sound on</strong>); from then on only the button turns it off and on again: a note played, from the keyboard or MIDI, does not.</p>
 <h2 id="the-page">The page</h2>
 <ul><li>
 <strong>The header,</strong> in two rows:
@@ -75,14 +75,14 @@ Q W E R T Y U I O P [ ]        its white keys, from C
  S D   G H J   L ;             the lower octave's black keys
 Z X C V B N M , . /            its white keys, from C</code></pre>
 <table><thead><tr><th>Key</th><th>Does</th></tr></thead><tbody>
-<tr><td>Left, Right</td><td>An octave down or up</td></tr>
+<tr><td>Left, Right, or the keypad's / and *</td><td>An octave down or up</td></tr>
 <tr><td>Down, Up</td><td>Velocity down or up</td></tr>
 <tr><td>Space (held)</td><td>The sustain pedal</td></tr>
 <tr><td>Shift+Left, Shift+Right (held)</td><td>Pitch bend down or up</td></tr>
 <tr><td>Shift+Down, Shift+Up</td><td>Mod wheel down or up</td></tr>
 <tr><td>Esc</td><td>Every note off, and the wheels at rest (as <strong>All notes off</strong>)</td></tr>
 </tbody></table>
-<p>The header shows the range and the velocity. The notes play on the MIDI channel of the TG whose tab is open, so every TG on that channel plays, as on the Pi. A TG whose channel is off plays alone.</p>
+<p>The header shows the range and the velocity. Notes are named as the Pi's menus name them, middle C (MIDI note 60) being C3: at first the Z key plays C2. The notes play on the MIDI channel of the TG whose tab is open, so every TG on that channel plays, as on the Pi. A TG whose channel is off plays alone.</p>
 <p>The header's <strong>Volume</strong> is the master volume (as the Pi's, 64 is -12 dB); <strong>Mod</strong> is the mod wheel, and <strong>Bend</strong> the pitch bend, which springs back when you let go.</p>
 <h2 id="midi-in-and-midi-files">MIDI in and MIDI files</h2>
 <p><strong>MIDI in</strong> plays the editor from a MIDI keyboard or controller connected to the computer. Click it; the browser asks whether the page may use MIDI devices. It then listens to every MIDI input, including ones plugged in later, and shows how many there are. Click it again to stop. Chrome, Edge and Firefox have MIDI; Safari doesn't. The editor remembers whether it was on.</p>
@@ -114,7 +114,7 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 <p>Each note's oscillators start at a random phase (the TG setting Phase, Random), so the copies chorus from the first note on. With Phase set to Sync on every TG, they start each note together, in phase: a harder attack, then the beating of the detune.</p>
 <h2 id="copy-and-paste">Copy and paste</h2>
 <p><strong>Copy</strong> on a TG's tab (or Ctrl+C) copies the TG, its settings and voice. <strong>Paste</strong> on another TG's tab (or Ctrl+V) puts the copy in place of that TG's settings and voice, as one change that Undo puts back. The TG pasted into keeps its own MIDI channel, so it doesn't start sounding with the one copied. The voice it had is kept in the voice list, as an import's is.</p>
-<p>The copy also goes on the clipboard as a TG file, so it can be pasted into the editor in another browser tab, or into a text file (it is a TG file's text). Ctrl+C and Ctrl+V are the text's own when text is selected or a text box has the focus.</p>
+<p>The copy also goes on the clipboard as a TG file, so it can be pasted into the editor in another browser tab, or into a text file (it is a TG file's text). Paste and Ctrl+V both paste the TG file on the clipboard, wherever it was copied; only when the clipboard holds none (or the browser won't let the page read it) do they paste the last TG copied in this tab. What in the clipboard's file isn't valid here is said in the status line, and its default used. Ctrl+C and Ctrl+V are the text's own when text is selected or a text box has the focus.</p>
 <h2 id="undo">Undo</h2>
 <p><strong>Undo</strong> (Ctrl+Z) and <strong>Redo</strong> (Ctrl+Shift+Z or Ctrl+Y) cover every change on every tab. Each goes to the tab of the change, and the values it changed flash. A drag counts as one change.</p>
 <p><strong>Reset</strong> goes back to the demo performance. It clears the edit, the undo history and the kept voices and performances, so export anything you want first.</p>
