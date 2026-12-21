@@ -294,6 +294,17 @@ void CBootGuard::Clean (void)
 	Write ();
 }
 
+void CBootGuard::Note (const char *pReason)
+{
+	strncpy (s_Record.Reason, pReason, sizeof s_Record.Reason - 1);
+	s_Record.Reason[sizeof s_Record.Reason - 1] = '\0';
+	if (s_Record.nUnfinished == 0)
+	{
+		s_Record.nUnfinished = 1;	// (stable before: counted again)
+	}
+	Write ();
+}
+
 const char *CBootGuard::GetLastReason (void)
 {
 	return s_LastReason;

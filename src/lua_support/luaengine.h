@@ -158,7 +158,8 @@ private:
 	unsigned m_nResetHeldMs;
 	volatile bool m_bInTick;
 	volatile unsigned m_nTickStart;		// clock ticks (us), from the last kick
-	unsigned m_nTickBegin;			// the tick's start (for the log)
+	volatile unsigned m_nTickBegin;		// the tick's start (the log, the hard stop)
+	bool PastHardStop (unsigned nNow) const;
 	volatile unsigned m_nStopStart;		// the same, or the last stop: the stop limit counts from it
 	volatile bool m_bLate;			// this tick ran past m_nLateUs
 	volatile unsigned m_nStops;		// interruptions during this tick

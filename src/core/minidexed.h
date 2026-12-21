@@ -107,6 +107,9 @@ public:
 	// queue held less than a chunk), counted from the first chunk written
 	// (circle-sound-underruns.diff)
 	unsigned GetUnderruns (void);
+	// Chunks written so far (the audio's heartbeat: the kernel feeds the
+	// hardware watchdog only while it goes on)
+	unsigned GetChunksDone (void) const	{ return m_nChunksDone; }
 	// Chunks the sound device had no room for (lost: the audio was early)
 	unsigned GetDropped (void) const { return m_nDropped; }
 	// The DAC, as the sound started: -1 the device is not I2S, 0 no DAC
@@ -201,6 +204,7 @@ private:
 
 	void ChunkDone (unsigned nStartTicks, const unsigned *pParts = 0);
 	volatile unsigned m_nChunkMaxMicros;
+	volatile unsigned m_nChunksDone;
 	unsigned m_ChunkMaxParts[ChunkParts];
 	volatile unsigned m_nChunkWindowMicros;
 	// GetUnderruns: the device's count at the first chunk, set once by

@@ -218,6 +218,12 @@ void CLuaEngine::SetMemoryLimit (unsigned nMB)
 }
 
 static const unsigned WatchdogPeriodMs = 10;
+// A tick (a pass of the main loop's Lua, or the start's steps) is stopped
+// after this long whatever kicked the watchdog meanwhile (md_watchdog_kick:
+// each card access, each console command): Lua that loops over them would
+// never be stopped, and would keep the hardware watchdog fed too. The
+// start's ticks (scale 10) get three times as long.
+static const unsigned HardStopUs = 10000000;
 
 CLuaEngine::CLuaEngine (void)
 :	m_pState (0),
@@ -657,7 +663,8 @@ void CLuaEngine::Watchdog (void)
 	// From the last stop: code that caught it (the console's pcall) and
 	// goes on gets the whole limit again, so the rest of the tick is not
 	// stopped too when it takes over one watchdog period
-	if (m_nStopUs != 0 && (nNow - m_nStopStart) / m_nWatchScale >= m_nStopUs)
+	if (   (m_nStopUs != 0 && (nNow - m_nStopStart) / m_nWatchScale >= m_nStopUs)
+	    || PastHardStop (nNow))
 	{
 		// set again every period: the code may catch the error and go on
 		lua_sethook (m_pState, StopHook, LUA_MASKCOUNT, 100);
@@ -675,7 +682,16 @@ void CLuaEngine::StopHook (lua_State *L, lua_Debug *pDebug)
 {
 	lua_sethook (L, 0, 0, 0);
 	s_pThis->m_nStops++;
-	s_pThis->m_nStopStart = CTimer::GetClockTicks ();
+	unsigned nNow = CTimer::GetClockTicks ();
+	s_pThis->m_nStopStart = nNow;
+	if (s_pThis->PastHardStop (nNow))
+	{
+		// (armed again at once: code that catches it and goes on is
+		// stopped too, until the pass ends)
+		lua_sethook (L, StopHook, LUA_MASKCOUNT, 100);
+		luaL_error (L, "watchdog: one pass of Lua ran for over %d s, stopped",
+			    (int) ((nNow - s_pThis->m_nTickBegin) / 1000000));
+	}
 	luaL_error (L, "watchdog: Lua ran for over %d ms, stopped",
 		    (int) (s_pThis->m_nStopUs / 1000 * s_pThis->m_nWatchScale));
 }
@@ -694,6 +710,10 @@ void CLuaEngine::EnableWatchdog (bool bEnable)
 // watchdog armed meanwhile (during a long C call: a card write) is taken back
 void CLuaEngine::KickWatchdog (void)
 {
+	if (PastHardStop (CTimer::GetClockTicks ()))
+	{
+		return;			// (nor the hardware watchdog's)
+	}
 	m_nTickStart = CTimer::GetClockTicks ();
 	m_nStopStart = m_nTickStart;
 	if (m_pState != 0)
@@ -704,6 +724,12 @@ void CLuaEngine::KickWatchdog (void)
 	{
 		(*s_pHardwareKick) ();
 	}
+}
+
+bool CLuaEngine::PastHardStop (unsigned nNow) const
+{
+	return    m_bInTick && m_bWatchdogEnabled
+	       && nNow - m_nTickBegin >= HardStopUs * (m_nWatchScale > 1 ? 3 : 1);
 }
 
 void (*CLuaEngine::s_pHardwareKick) (void) = 0;

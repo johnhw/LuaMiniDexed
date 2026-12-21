@@ -58,6 +58,7 @@ private:
 	void LuaStopped (void);		// main.tick() failed: an automatic reset
 	void KickHardwareWatchdog (void);
 	static void KickHardwareWatchdogFromLua (void);	// (at most once a second)
+	void CheckAudio (unsigned nNow);
 
 private:
 	// do not change this order
@@ -83,6 +84,9 @@ private:
 	CBcmWatchdog	m_HardwareWatchdog;
 	unsigned	m_nHardwareWatchdogS;	// 0: off
 	unsigned	m_nHardwareKickTicks;	// the last kick
+	unsigned	m_nAudioChunks;		// CheckAudio: the chunks written, at
+	unsigned	m_nAudioTicks;		// this time
+	bool		m_bAudioStopped;	// none for AudioStallMicros: no more kicks
 
 	// md_loop_stats (luaapi.h): the main loop's times (core 0 only)
 	md_loop_info	m_LoopStats;

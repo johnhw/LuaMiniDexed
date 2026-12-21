@@ -118,6 +118,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_ChunkMaxParts (),
 	m_nChunkWindowMicros (0),
 	m_nUnderrunBase (0),
+	m_nChunksDone (0),
 	m_bWritten (false),
 	m_nFirstWriteTicks (0),
 	m_bFirstMarked (false),
@@ -713,6 +714,7 @@ void CMiniDexed::GetHDMIInfo (md_hdmi_info *pInfo)
 // longest since the CPU guard last looked
 void CMiniDexed::ChunkDone (unsigned nStartTicks, const unsigned *pParts)
 {
+	m_nChunksDone++;
 	unsigned nMicros = (CTimer::GetClockTicks () - nStartTicks) / (CLOCKHZ / 1000000);
 	if (nMicros > m_nChunkMaxMicros)
 	{

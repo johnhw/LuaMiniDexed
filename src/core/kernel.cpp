@@ -38,6 +38,7 @@ static const unsigned RecentResetMicros = 10000000;	// Lua stopped again within 
 static const unsigned USBStartMicros = 2000000;		// USB starts after it if Lua asks not sooner
 static const unsigned SafeUSBStartMicros = 30000000;	// a safe boot's (level 2), whatever Lua asks
 static const unsigned KickMicros = 1000000;		// the hardware watchdog's kicks, at most so often
+static const unsigned AudioStallMicros = 3000000;	// no chunk written so long: the audio stopped
 
 CKernel *CKernel::s_pThis = 0;
 
@@ -55,7 +56,10 @@ CKernel::CKernel (void)
 	m_bLuaFailed (false),
 	m_nLastAutoReset (0),
 	m_nHardwareWatchdogS (0),
-	m_nHardwareKickTicks (0)
+	m_nHardwareKickTicks (0),
+	m_nAudioChunks (0),
+	m_nAudioTicks (0),
+	m_bAudioStopped (false)
 {
 	s_pThis = this;
 
@@ -335,10 +339,11 @@ void CKernel::LuaStopped (void)
 }
 
 // Restarts the hardware watchdog's time (at most once a second: the loop
-// runs far more often)
+// runs far more often). Not once the audio has stopped (CheckAudio): the
+// Pi restarts, as for a hang.
 void CKernel::KickHardwareWatchdog (void)
 {
-	if (m_nHardwareWatchdogS != 0)
+	if (m_nHardwareWatchdogS != 0 && !m_bAudioStopped)
 	{
 		m_HardwareWatchdog.Start (m_nHardwareWatchdogS);
 		m_nHardwareKickTicks = CTimer::GetClockTicks ();
@@ -397,6 +402,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		m_LoopStats.passes++;
 		if (nPass > m_LoopStats.pass_worst) m_LoopStats.pass_worst = nPass;
 
+		CheckAudio (nNow);
 		if (   m_nHardwareWatchdogS != 0
 		    && CTimer::GetClockTicks () - m_nHardwareKickTicks >= KickMicros)
 		{
@@ -454,6 +460,34 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 	}
 
 	return ShutdownHalt;
+}
+
+// The audio's heartbeat: once the first chunk is written, a chunk at least
+// every AudioStallMicros (multi-core: the audio core's loop; a single core
+// writes them from this loop, which the hardware watchdog watches anyway).
+// A stall (a TG core or the sound device stuck) stops the hardware
+// watchdog's kicks: the Pi restarts, saying why at the next boot.
+void CKernel::CheckAudio (unsigned nNow)
+{
+#ifdef ARM_ALLOW_MULTI_CORE
+	unsigned nChunks = m_pDexed->GetChunksDone ();
+	if (nChunks != m_nAudioChunks || nChunks == 0)
+	{
+		m_nAudioChunks = nChunks;
+		m_nAudioTicks = nNow;
+		return;
+	}
+	if (!m_bAudioStopped && nNow - m_nAudioTicks >= AudioStallMicros)
+	{
+		m_bAudioStopped = true;
+		LOGERR ("The audio stopped (no chunk for %u s)%s", AudioStallMicros / 1000000,
+			m_nHardwareWatchdogS != 0 ? ": restarting" : "");
+		if (m_nHardwareWatchdogS != 0)
+		{
+			CBootGuard::Note ("the audio stopped: restarted by the watchdog");
+		}
+	}
+#endif
 }
 
 // Lua asked for it (md_usb_start), or 2 s have gone since Lua started

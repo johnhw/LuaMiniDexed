@@ -55,6 +55,9 @@ public:
 	static unsigned Begin (bool bLevels = true);
 	static void Stable (unsigned nResetPin);	// ran StableSeconds: the count cleared
 	static void Clean (void);		// before a reboot on purpose
+	// Why the system may be about to go down (the audio stopped, Lua is
+	// stuck): the next boot shows it, if this one does not end well
+	static void Note (const char *pReason);
 
 	static unsigned GetLevel (void)		{ return s_nLevel; }
 	static unsigned GetUnfinished (void)	{ return s_nUnfinished; }
