@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # Draws the README's pin map: the 40-pin header with the pins this setup uses
 # (an I2S DAC, serial MIDI, two encoders, I2C, SPI 0) and those left free.
-# The pins must agree with the README's settings and with lua/config.lua's
-# HardwarePins.
+# The pins must agree with the release's board preset,
+# hwconfig/luaminidexed.lua (the README's settings), and with
+# lua/config.lua's HardwarePins.
 #
 # Usage: python3 tools/gpio-pinmap.py docs/images/gpio-pinmap.svg
 import sys

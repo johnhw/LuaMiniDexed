@@ -22,9 +22,7 @@
 #   was logged that the fuzz does not make on purpose, and no Lua watchdog
 #   fired.
 #
-TESTS=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$TESTS/.." && pwd)
-OUT=$REPO/qemu/out
+. "$(dirname "$0")/lib.sh"
 case $1 in
 	api|ui) NAME=fuzz$1; shift ;;
 	*) NAME=fuzz ;;
@@ -33,7 +31,6 @@ SECONDS_=${1:-60}
 SEED=${2:-1}
 PER=${3:-nil}
 
-export MTOOLS_SKIP_CHECK=1
 mcopy -o -i "$OUT/sd.img" "$TESTS/$NAME.lua" ::/lua/tests/$NAME.lua || exit 1
 # (the report takes seconds in one go, as a test does: the watchdog off)
 cat > "$OUT/$NAME.cmd" <<EOF

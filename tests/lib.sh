@@ -1,0 +1,155 @@
+# tests/lib.sh: sourced by the test runners (tests/run-*.sh,
+# tests/hw/run-hw.sh). Sets TESTS (this folder), REPO, QOUT (qemu/out:
+# where tests/run-qemu.sh writes each run's log and trace) and OUT (the
+# runner's output folder: QOUT unless the runner set it). Then:
+#
+#   expect NAME FILE LABEL      0 if FILE is the expected output
+#                               tests/expected/NAME.gz (or FREEZE=1)
+#   run NAME CMD...             runs CMD; if it fails, adds NAME to FAILED
+#   card [SETTING...]           makes the test card (qemu/make-sd.sh), quietly
+#   expect_lines NAME TRACE LABEL CATEGORY...
+#                               each category's trace lines ("synth ...") in
+#                               $OUT/NAME-CATEGORY, compared with NAME-CATEGORY;
+#                               1 if any differs
+#   with_settings NAME CMDFILE [run-qemu.sh option...] < LUA
+#                               runs CMDFILE with LUA (on stdin) after the
+#                               card's minidexed.lua, then puts the card's back
+#   check_run NAME              runs smoke, queue or the in-kernel test NAME
+#                               (tests/lua/NAME.lua) and compares its output:
+#                               smoke's trace, queue's event counts or the
+#                               test's hash; adds to FAILED if it fails.
+#                               Its files are in QOUT
+#   inkernel_names              the in-kernel tests' names (not the helpers)
+#
+# Expected outputs: the expected files were the C++ code's output, frozen
+# when the Lua code matched it and the C++ originals were removed (the
+# Step 4 cleanup). To accept a deliberate change, run the test with
+# FREEZE=1, which writes the expected files instead, and check the change
+# with git diff --text (zcat). KEEP=DIR copies each output that differs to
+# DIR/NAME, to review the whole of a change (the log shows its first 30
+# lines).
+
+TESTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO=$(cd "$TESTS/.." && pwd)
+QOUT=$REPO/qemu/out
+OUT=${OUT:-$QOUT}
+EXPECTED=$TESTS/expected
+export MTOOLS_SKIP_CHECK=1
+FAILED=()
+
+expect() {
+	local name=$1 file=$2 label=$3
+	local exp=$EXPECTED/$name.gz
+	if [ -n "$FREEZE" ]; then
+		mkdir -p "$(dirname "$exp")"
+		gzip -9n -c "$file" > "$exp"
+		echo "$label: frozen ($(wc -l < "$file") lines)"
+		return 0
+	fi
+	if [ ! -f "$exp" ]; then
+		echo "$label: no expected output $exp" >&2
+		return 1
+	fi
+	if [ ! -s "$file" ] && [ -n "$(zcat "$exp")" ]; then
+		echo "$label: no output" >&2
+		return 1
+	fi
+	if cmp -s <(zcat "$exp") "$file"; then
+		echo "$label: as expected ($(wc -l < "$file") lines)"
+	else
+		echo "$label: DIFFERS from $name" >&2
+		if [ -n "$KEEP" ]; then
+			mkdir -p "$(dirname "$KEEP/$name")"
+			cp "$file" "$KEEP/$name"
+		fi
+		diff <(zcat "$exp") "$file" | head -30 >&2
+		return 1
+	fi
+}
+
+run() {
+	local name=$1; shift
+	"$@" || FAILED+=("$name")
+}
+
+card() {
+	"$REPO/qemu/make-sd.sh" "$@" >/dev/null
+}
+
+expect_lines() {
+	local name=$1 trace=$2 label=$3 cat status=0
+	shift 3
+	for cat in "$@"; do
+		grep "^$cat " "$trace" > "$OUT/$name-$cat"
+		expect "$name-$cat" "$OUT/$name-$cat" "$label: $cat lines" || status=1
+	done
+	return $status
+}
+
+with_settings() {
+	local name=$1 cmd=$2 status=0
+	shift 2
+	cat "$OUT/minidexed.lua" - > "$OUT/$name-minidexed.lua"
+	mcopy -o -i "$OUT/sd.img" "$OUT/$name-minidexed.lua" ::/minidexed.lua
+	"$TESTS/run-qemu.sh" "$@" "$cmd" >/dev/null || status=1
+	mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
+	return $status
+}
+
+# The in-kernel tests: tests/lua/*.lua but the helpers
+inkernel_names() {
+	local t
+	for t in "$TESTS"/lua/*.lua; do
+		t=$(basename "$t" .lua)
+		case $t in hash|screentest) ;; *) echo "$t" ;; esac
+	done
+}
+
+# What some in-kernel tests need, the one list (QEMU's and the Pi's runs):
+# their time limit in seconds (default 120); a wait after the test, before
+# quit (ms); whether they make errors on purpose (Lua errors in the log
+# then do not fail the run)
+inkernel_limit() {
+	case $1 in
+	perffile) echo 300 ;;	# saves 816 performances, their voices as voice tables: about 90 s in QEMU
+	*) echo 120 ;;
+	esac
+}
+inkernel_wait() {
+	case $1 in
+	hunt4) echo 50 ;;	# the main loop runs on after it: a pass it once halted in
+	esac
+}
+inkernel_errors_ok() {
+	# these make scripts, handlers, settings files, sources and tasks fail on purpose
+	case $1 in
+	hooks|live|configlua|modmatrix|tempo|sidecar|settings|hunt2|hunt3|hunt4|sched|panels|keys|actions) echo 1 ;;
+	esac
+}
+
+check_run() {
+	local name=$1 wait trace
+	case $name in
+	smoke)
+		run smoke "$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/smoke.cmd"
+		run "smoke trace" expect smoke "$QOUT/smoke.trace" "smoke: trace"
+		;;
+	queue)
+		run queue "$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/queue.cmd"
+		# the queue's counts after the flood (not the memory use)
+		sed -n 's/^.*lua: \(events: .*\); Lua memory.*$/\1/p' "$QOUT/queue.log" > "$QOUT/queue-stats"
+		run "queue stats" expect queue "$QOUT/queue-stats" "queue: event counts"
+		;;
+	*)
+		# (HASH_TRACE=1: each value the test hashes is logged, tests/lua/hash.lua)
+		trace=; [ -n "$HASH_TRACE" ] && trace='lua require("tests.hash").Trace = true\n'
+		wait=$(inkernel_wait "$name")
+		[ -n "$wait" ] && wait="wait $wait\n"
+		printf "${trace}test %s\n${wait}quit 0\n" "$name" > "$QOUT/test-$name.cmd"
+		run "test $name" env LUA_ERRORS_OK="$(inkernel_errors_ok "$name")" \
+			"$TESTS/run-qemu.sh" -t "$(inkernel_limit "$name")" "$QOUT/test-$name.cmd"
+		sed -n "s/^.*lua: \(test $name: hash .*\)$/\1/p" "$QOUT/test-$name.log" | tr -d '\r' > "$QOUT/test-$name.hash"
+		run "test $name" expect "test-$name" "$QOUT/test-$name.hash" "test $name"
+		;;
+	esac
+}

@@ -21,10 +21,7 @@
 #
 # Usage: tests/run-watchdog.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
-TESTS=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$TESTS/.." && pwd)
-OUT=$REPO/qemu/out
-. "$TESTS/expected.sh"
+. "$(dirname "$0")/lib.sh"
 
 # The console's input must stay under 2048 bytes (Circle's serial buffer;
 # QEMU sends it all at once), so the busy loops use one helper:
@@ -80,7 +77,7 @@ helper="lua _G.B=function(ms,ev) local N,ffi=require'native',require'ffi'; local
 } > "$OUT/watchdog.cmd"
 
 STATUS=0
-"$REPO/qemu/make-sd.sh" >/dev/null
+card
 LUA_ERRORS_OK=1 LUA_STOP_OK=1 "$TESTS/run-qemu.sh" -t 60 "$OUT/watchdog.cmd" || STATUS=1
 {
 	grep "^synth key\|^synth panic" "$OUT/watchdog.trace"

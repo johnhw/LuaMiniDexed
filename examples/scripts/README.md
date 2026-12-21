@@ -42,24 +42,8 @@ end)
 A handler that raises an error is logged and removed. The other handlers and the built-in
 MIDI handling go on.
 
-The hook points and their arguments are listed at the top of `src/lua/hooks.lua`. In
-short:
-
-| Point | Called with | A true result |
-|---|---|---|
-| `midi.in` | every message: device, data, length, cable | uses it up |
-| `midi.note_on`, `midi.note_off`, `midi.cc`, `midi.program`, `midi.pitch_bend`, `midi.aftertouch`, `midi.poly_aftertouch`, `midi.sysex`, `midi.system` | by message type | uses it up |
-| `midi.after` | a message after the built-in handling | – |
-| `midi.out` | a message Lua sends | drops it |
-| `ui.event` | a menu event name (`select`, `up`, `press_up`, ...) from the controls | uses it up |
-| `menu.build` | the menus, to add items (`menu.value_item`) | – |
-| `display.draw` | the rows about to be shown and the width: change any, fill rows 3 on | – |
-| `keys` | a USB PC keyboard's key report: modifiers, then the keys down | uses it up |
-| `performance.load`, `performance.applied`, `performance.save` | the performance's settings; scripts save their own data in `extra` (`performance.save`) and read it back from `perf.scripts` | – |
-| `tick` | every main-loop pass | – |
-| `tempo.start`, `tempo.stop`, `tempo.continue` | the transport | – |
-| `screen.layout` | the HDMI screen laid out: draw what the script keeps on its background | – |
-| `print` | a line printed (the screen's Lua console shows them) | – |
+The hook points, their arguments and what a true result means are listed in
+[Hook points](../../docs/using_lua.md#hook-points).
 
 Some tips:
 - **Changing a message:** a MIDI handler may change the message's bytes in place

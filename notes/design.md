@@ -49,21 +49,23 @@ or for speed or concurrency, **and** has nothing a user would configure):
 
 ### Lua (`src/lua/`)
 
-Built into the kernel (compressed, inflated on `require`) and shipped on the card in
-`SD:/lua/`, which is searched first, so a user edits a module without a rebuild; a card
-module that fails to load falls back to the built-in one. `SD:/lua/BUILD` warns of
-modules from another release.
+Built into the kernel (compressed, with each module's bytecode, loaded on `require`).
+The card has no copies of them; one put in `SD:/lua/` is found first, so a user edits a
+module without a rebuild, and a card module that fails to load falls back to the built-in
+one. Copies of another build (`SD:/lua/BUILD`) are skipped if `SD:/lua/MANIFEST` shows
+them unedited, and used with a warning if edited (`notes/build.md`, Refreshing a Pi).
 
 | Area | Modules |
 |---|---|
-| Boot and main loop | `main` (boot steps and `tick` parts as lists), `fault`, `logging`, `trace`, `console` |
+| Boot and main loop | `main` (boot steps and `tick` parts as lists), `fault`, `cpuguard` (fewer voices before the sound breaks up), `logging`, `trace`, `console`, `live` (live coding: a script sent over FTP reloaded) |
 | MIDI | `midi` (dispatch, CC maps, system SysEx table), `channels`, `expression`, `response` (velocity and CC curves), `learn` (MIDI learn), `tempo` (clock, tap) |
 | Synth | `synth` (TG state, voices as tables, the one TG API), `voices` and `voices_rom` (banks, sidecars), `patch` (voice SysEx), `tuning` (Scala, MTS), `waves` and `tx81z` (operator extension), `fx` and `fxparams` (effects) |
 | Modulation | `targets` (every settable thing by name and unit), `curves`, `modmatrix` (routes from sources to targets, LFOs), `sched` (timed tasks) |
 | Performances and settings | `performance`, `perffile` (the file format), `checkpoint`, `config` and `configschema` (the schema, also exported as JSON), `datafile` (sandboxed data files) |
 | UI | `ui`, `buttons`, `actions`, `menu` and `menu/*`, `display`, `pckeyboard`, `gpio`, `i2c`, `spi` |
 | Scripts | `scripts` (load from SD and SysEx, unload), `hooks`, `events` |
-| Network | `net` (which services start, and when) |
+| Screen (HDMI) | `screen` (the text screen and its natives), `panels`, `themes`, `menuview` (the menus on the screen), `screenui` (the dashboard, blanking, the system log), `screenconsole` (the Lua console), `lineedit` |
+| Network | `net` (which services start, and when), `osc` (OSC messages and the OSC map) |
 
 ### The natives
 
@@ -78,8 +80,7 @@ what a file means) is Lua's.
 - One main loop on core 0. MIDI interrupts queue events; `main.tick()` drains the queue
   and runs its parts in turn (events, scheduled tasks, performance jobs, UI, menus,
   display, network, console). There is no C++ note fast path (decision below): note
-  latency is how long a pass takes. Measured on a Pi 4: mean 23–62 µs, max about 1 ms
-  over 100,000 messages.
+  latency is how long a pass takes (measured: `testing.md`, What the Pi 4 has shown).
 - Slow work runs in steps that let the queue drain: performance load and save, listing
   banks, display writes (only changed characters, a few bytes a pass), SD writes in
   32 KB blocks, I2C transfers with a time limit.
@@ -153,8 +154,9 @@ what a file means) is Lua's.
 
 1. **All MIDI dispatch is Lua's.** C++ parses bytes, does thru and takes the panics and
    the reset SysEx.
-2. **Kernel size:** Lua source compressed in the kernel (raw deflate). The kernel limit is
-   6 MB (`KERNEL_MAX_SIZE`), about 2 MB to spare. Next, if needed: bytecode.
+2. **Kernel size:** Lua source compressed in the kernel (raw deflate), with each module's
+   bytecode, which is loaded instead of parsing the source (`LUA_BYTECODE=0` builds the
+   sources only). The kernel limit is 6 MB (`KERNEL_MAX_SIZE`), about 1.7 MB to spare.
 3. **Testing:** QEMU (a Pi 3) for the suite; real hardware is a Pi 4.
 4. **Libraries:** an `lfs` shim and `inspect.lua` only.
 5. **Main loop:** pure Lua, no C++ note fast path; slow work in steps.
@@ -164,7 +166,8 @@ what a file means) is Lua's.
 8. **Not planned:** a general audio graph, sample-accurate events (64-frame blocks, 1.3 ms,
    are below audible jitter), Lua-defined algorithms (shelved: the 32 algorithms cover
    nearly every useful shape; operator waves widen the sound more for less), performance
-   SysEx (PCED: no checkable source for the layout), the display on HDMI (the log's).
+   SysEx (PCED: no checkable source for the layout). (The display on HDMI was once here;
+   it is now the screen, with the dashboard, menus and Lua console.)
 
 ## Open problems
 

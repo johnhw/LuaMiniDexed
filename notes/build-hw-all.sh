@@ -11,7 +11,7 @@
 set -ex
 CLONE=${1:-$HOME/build/MiniDexed}
 MODELS=${2:-5 4 3 2 1}
-TC=$HOME/toolchains/arm-gnu-toolchain-13.3.rel1-x86_64
+. "$(dirname "$0")/toolchain.sh"
 # The clone must have this working tree's code (sync-to-build-clone.sh
 # defaults to the QEMU clone)
 "$(dirname "$0")/sync-to-build-clone.sh" "$CLONE"
@@ -20,7 +20,8 @@ cd "$CLONE"
 mkdir -p sdcard
 for RPI in $MODELS; do
 	if [ "$RPI" -gt 2 ]; then T=aarch64-none-elf; else T=arm-none-eabi; fi
-	PATH=$TC-$T/bin:$PATH RPI=$RPI bash -ex build.sh
+	(use_toolchain $T || { echo "no $T toolchain (notes/build.md)" >&2; exit 1; }
+	 RPI=$RPI bash -ex build.sh)
 	cp src/kernel*.img sdcard/
 done
 ls -la sdcard

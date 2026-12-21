@@ -139,9 +139,10 @@ knobs that jump.
 
 ## Other sound outputs
 
-The card is set up for a DAC and a 16x2 LCD on an I2C backpack at 0x27. For
-the headphone socket, HDMI alone or another display, change a setting or two
-on the card:
+The card is set up for the README's [pinout](../README.md#pinout): a DAC and a
+16x2 LCD on an I2C backpack at 0x27 (the settings of the board preset
+`boards/luaminidexed.lua`, written into `minidexed.lua`). For the headphone
+socket, HDMI alone or another display, change a setting or two on the card:
 
 1. Put the card in your computer. It shows as a drive.
 2. Open `minidexed.lua` in a text editor (Notepad, TextEdit). Lines starting
@@ -217,10 +218,15 @@ example scripts (`examples/`) and the source of every built-in Lua module
 | `kernel*.img`, `config.txt`, `cmdline.txt`, boot files | The program and the Pi's boot files |
 | `minidexed.lua` | The settings |
 | `performance.lua` | The start-up performance |
-| `performance/` | More performances, in banks |
-| `sysex/voice/` | Voice banks (`.syx`) |
-| `boards/` | Presets for known boards |
-| `lua/` | Your scripts, in `lua/scripts/` |
+| `performance/` | More performances, in banks (Soundplantage's), and their PDF list |
+| `boards/` | Presets for known boards (`luaminidexed.lua`: the card's own hardware) |
+| `lua/library/` | The example scripts, which performances and settings can load (the HDMI dashboard among them) |
+| `lua/scripts/` | Yours: scripts loaded at every boot (make the folder) |
+| `pictures/` | Pictures for the HDMI screen (the splash) |
+| `tools/` | `ini2lua.py` and `schema.json`, to convert an older card (below) |
+| `getsysex.sh` | Fetches voice banks, on a computer |
+| `firmware/`, `wpa_supplicant.conf` | Wi-Fi: the firmware, and your network (to fill in) |
+| `sysex/voice/` | Yours: voice banks (`.syx`); none ship (`getsysex.sh` fetches some) |
 
 ### Upgrading from an older MiniDexed
 

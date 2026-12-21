@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+#
+# Prints the blend waves' scale table (BlendScale in
+# src/patches/synth-dexed-waves.diff: 1 / the peak of the sine plus its
+# harmonics, for each amount 0..99 of the even, odd and rich blends), as C
+# rows to paste there. Run it after changing a blend's shape.
+#
+# Usage: tools/blend-scale.py
+#
 import math
 N=200000
 def peak(f):

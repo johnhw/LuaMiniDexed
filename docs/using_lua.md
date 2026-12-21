@@ -104,6 +104,15 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `net.up` | `ip, hostname`: the network came up, or came back (`ip` as text) | |
 | `screen.layout` | `panes`: the HDMI screen was laid out and its frames drawn; draw what you keep on its background | |
 | `print` | `text`: a line printed (the screen's Lua console shows them). Keep it short | |
+| `net.up` | `ip, hostname`: the network came up, or came back (`ip` as text) | |
+| `learn.learnt` | `channel, cc, target, previous, mode`: MIDI learn bound a CC (`previous`: what it did before) | |
+| `learn.several` | none: several controls moved while learning, each already doing something; nothing was learnt | |
+| `voice.edited` | `tg, offset, value`: a voice parameter changed by SysEx (the byte at `offset`, 0-155, as kept) | |
+| `target.moved` | `target, tg`: a CC (the CC map, MIDI learn) moved a target, on TG `tg` (nil: not a TG's) | |
+
+This table is the list of hook points: the other docs link here, and
+`tests/host/hooks.sh` checks it against the code (`hooks.Points` in
+`src/lua/hooks.lua`, and the points the modules declare or run).
 
 A script may run hook points of its own (`hooks.run("myscript.step", n)`), for other
 scripts to hook. `hooks.on` warns of a point that nothing has run or declared, as a

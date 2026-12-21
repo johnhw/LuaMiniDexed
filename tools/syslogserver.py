@@ -3,8 +3,14 @@
 
 """
 Syslog server to receive and display syslog messages from MiniDexed.
+
+Usage: tools/syslogserver.py [--port PORT]
+  PORT: the UDP port to listen on (default 8514: the setting
+  network.syslog_port's default; MiniDexed sends to network.syslog_server)
+Enter (or Ctrl-C) ends it.
 """
 
+import argparse
 import socket
 import time
 import threading
@@ -55,12 +61,15 @@ class SyslogServer:
 
     def wait_for_input(self):
         try:
-            input("Press any key to exit...")
+            input("Press Enter to exit...")
         except EOFError:
             pass
         self.running = False
 
 if __name__ == "__main__":
-    server = SyslogServer()
+    ap = argparse.ArgumentParser(description="Show MiniDexed's syslog messages")
+    ap.add_argument("--port", type=int, default=8514,
+                    help="UDP port (default 8514, network.syslog_port's default)")
+    server = SyslogServer(port=ap.parse_args().port)
     server.start()
     print("Syslog server stopped.")

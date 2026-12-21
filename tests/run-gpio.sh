@@ -24,18 +24,14 @@
 # Usage: tests/run-gpio.sh   (after qemu/build.sh and qemu/make-sd.sh;
 # FREEZE=1 to accept)
 #
-TESTS=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$TESTS/.." && pwd)
-OUT=$REPO/qemu/out
-. "$TESTS/expected.sh"
+. "$(dirname "$0")/lib.sh"
 
 STATUS=0
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/gpio.cmd" >/dev/null || STATUS=1
 grep -a "trace: gpio \|lua: write" "$OUT/gpio.log" | sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' > "$OUT/gpio.lines"
 expect gpio "$OUT/gpio.lines" "gpio: writes and the MIDI LED" || STATUS=1
 
-export MTOOLS_SKIP_CHECK=1
-cat "$OUT/minidexed.lua" - > "$OUT/controls-minidexed.lua" <<'LUA'
+with_settings controls "$TESTS/cmd/controls.cmd" -t 60 <<'LUA' || STATUS=1
 controls.midi_channel = 16
 display.type = "none"		-- an HD44780's GPIO pins (4, 17, 22-25) are the encoder's here
 midi.cc[20] = { click = "mute" }
@@ -46,9 +42,6 @@ controls.encoders = {
 	{ clock = 5, data = 6, turn = "tune", resolution = "half" },
 }
 LUA
-mcopy -o -i "$OUT/sd.img" "$OUT/controls-minidexed.lua" ::/minidexed.lua
-"$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/controls.cmd" >/dev/null || STATUS=1
-mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
 grep -a "trace: synth \(mute\|tune_offset\|master_volume_change\)\|trace: gpio encoder\|lua: ui: \|lua: controls: \|lua: -- " "$OUT/controls.log" |
 	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' > "$OUT/controls.lines"
 expect controls "$OUT/controls.lines" "controls: buttons bound to actions" || STATUS=1
@@ -57,7 +50,9 @@ expect controls "$OUT/controls.lines" "controls: buttons bound to actions" || ST
 # shown; goto:PATH actions on MIDI buttons. menu.current() and the TG 1
 # cutoff are printed after each step, and compared with
 # tests/expected/knobs.gz.
-cat "$OUT/minidexed.lua" - > "$OUT/knobs-minidexed.lua" <<'LUA'
+mmd -i "$OUT/sd.img" ::/lua/scripts 2>/dev/null
+mcopy -o -i "$OUT/sd.img" "$REPO/examples/scripts/twoknobs.lua" ::/lua/scripts/twoknobs.lua
+with_settings knobs "$TESTS/cmd/knobs.cmd" -t 60 <<'LUA' || STATUS=1
 controls.midi_channel = 16
 display.type = "none"
 midi.cc[23] = { click = "goto:/TG1/Detune" }
@@ -68,22 +63,15 @@ controls.encoders = {
 	{ clock = 5, data = 6, turn = "knob_value" },
 }
 LUA
-mcopy -o -i "$OUT/sd.img" "$OUT/knobs-minidexed.lua" ::/minidexed.lua
-mmd -i "$OUT/sd.img" ::/lua/scripts 2>/dev/null
-mcopy -o -i "$OUT/sd.img" "$REPO/examples/scripts/twoknobs.lua" ::/lua/scripts/twoknobs.lua
-"$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/knobs.cmd" >/dev/null || STATUS=1
 mdel -i "$OUT/sd.img" ::/lua/scripts/twoknobs.lua
-mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
 grep -a "trace: synth \|lua: -- \|lua: goto\|lua: ui: \|lua: controls: \|lua: scripts" "$OUT/knobs.log" |
 	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' > "$OUT/knobs.lines"
 expect knobs "$OUT/knobs.lines" "knobs: two encoders and goto" || STATUS=1
-cat "$OUT/minidexed.lua" - > "$OUT/faultled-minidexed.lua" <<'LUA'
+# (errors on purpose)
+LUA_ERRORS_OK=1 with_settings faultled "$TESTS/cmd/faultled.cmd" -t 60 <<'LUA' || STATUS=1
 fault_led.pin = 13
 fault_led.hold = 500
 LUA
-mcopy -o -i "$OUT/sd.img" "$OUT/faultled-minidexed.lua" ::/minidexed.lua
-LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/faultled.cmd" >/dev/null || STATUS=1	# errors on purpose
-mcopy -o -i "$OUT/sd.img" "$OUT/minidexed.lua" ::/minidexed.lua	# back
 grep -a "trace: gpio fault_led \|lua: -- " "$OUT/faultled.log" |
 	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' |
 	awk '/fault_led pin=/ { lit = $NF }

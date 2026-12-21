@@ -15,14 +15,9 @@ the approach, the hardware tests, and what has and has not been tested.
   in the commit. Adding a setting changes `test config`'s hash, for example.
 - **Run before each commit:** the QEMU suite (`qemu/build.sh && qemu/make-sd.sh &&
   tests/run-all.sh`, about 30 minutes, ends with `ALL PASSED`) and the host tests, in a
-  Linux build clone (`build.md`):
-
-  ```
-  for t in tests/host/*.sh tests/host/*/*.sh; do bash $t; done
-  ```
-
-  `waves`, `tx81z` and `logwaves` build against the patched Synth_Dexed submodule, so
-  they need a clone that has built a kernel.
+  Linux build clone (`build.md`): `tests/host/run.sh`, which ends with a summary and
+  fails if any failed. A test it reports as skipped did not run (the Synth_Dexed
+  submodule is not checked out there).
 - **QEMU runs must end.** Each run stops at its `quit`, or is killed at its time limit
   (`qemu/run.sh -t`). Never `pkill -f` a pattern that matches your own shell; never run
   another QEMU, `make-sd.sh` or build in a clone while its suite runs. Run the suite on
@@ -30,17 +25,7 @@ the approach, the hardware tests, and what has and has not been tested.
 
 ## Host tests (`tests/host/`)
 
-| Test | What it checks |
-|---|---|
-| `reverb/` | Dattorro's impulse response against a reference written from the paper (within 1e-8); the plate's and Dattorro's levels, extremes, cost |
-| `delay/`, `chorus/`, `eq/`, `stereo/`, `compressor/` | measured responses, stability, cost |
-| `waves/`, `logwaves/`, `tx81z/` | the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables |
-| `tgqueue/` | a TG's event queue keeps room for what ends sound: key ups, notes off, panic, a pedal let go, behind a flood of controls |
-| `sound/`, `ansi/` | HDMI's drift resampler and the ANSI picture converter (and the pictures in `examples/pictures`): see `tests/README.md`'s table |
-| `config-defaults.sh` | C++'s fallback defaults agree with the Lua schema |
-| `config-equiv.sh`, `perf-equiv.sh` | the ini converter against the old loader: every setting of every test, shipped and hardware file, and 362 Soundplantage performances |
-| `schema.sh` | `tools/schema.json` is current |
-| `tgpresets.sh` | each TG preset and alias as `config.lua` resolves it, the file's own settings replacing a preset's |
+The list, and what each checks, is in `tests/README.md` (Host tests).
 
 ## Hardware tests (a Pi 4)
 
@@ -55,8 +40,9 @@ The tools reach the Pi over the network: set `network.ftp = true` and
 - `tools/serialmidi.py -p PORT`: MIDI from the host to the serial MIDI input through a
   USB serial adapter.
 - `tests/hw/run-hw.sh`: smoke, queue and every in-kernel test on the Pi, with 8 TGs as
-  in QEMU, compared with QEMU's expected outputs. Copy the tests first:
-  `tools/deploy.py put-dir tests/lua lua/tests`. On a card refreshed from
+  in QEMU, compared with QEMU's expected outputs. It puts the current tests, the example
+  scripts and the tests' start-up performance on the card first (`--no-upload`: not), and
+  the card's settings and performance back after. On a card refreshed from
   `notes/make-hw-sd.sh -t`'s image (its files over FTP, not its firmware, `config.txt`,
   `cmdline.txt`, `wpa_supplicant.conf` or `minidexed.lua`), eleven differ from QEMU and each
   passes its own checks. Every value each one hashes was compared with QEMU's (December
@@ -149,7 +135,9 @@ QEMU suite passed with it. Anything that could stop the boot is tried in QEMU fi
 - Boot: the start-up performance plays about 1 s after power on (0.87 s before the
   operator waves); the network is up at about 10 s.
 - Note latency through Lua: mean 23–62 µs, max about 1 ms; 108,418 serial MIDI messages
-  in 131 s, none lost.
+  in 131 s, none lost. (Measured with the console's `run cmd/latency.cmd`,
+  `tests/cmd/latency.cmd`: on the test card; idle, and during performance loads and
+  saves.)
 - Audio load (16 TGs × 32 notes, every effect): the longest chunk 47–52% of its time
   (plate reverb), Dattorro's a little less. Operator waves: 60–87% at the worst (every
   operator on one wave); the mki and opl engines 84–91%.

@@ -2,7 +2,8 @@ MiniDexed @VERSION@ (Lua edition)
 @UNDERLINE@
 
 MiniDexed turns a Raspberry Pi into an FM synthesizer of DX7-like tone
-generators: 8 on a Pi 2 or 3, up to 32 on a Pi 4 or 5. In this edition, everything apart from the sound engine (the menus,
+generators: 1 to 64 (8 by default on a Pi 2 or 3, 32 on a Pi 4 or 5; more
+than 32 is experimental). In this edition, everything apart from the sound engine (the menus,
 MIDI handling, settings, performances) is written in Lua. You can change it, or
 add to it, by putting Lua files on the SD card. No rebuilding is needed.
 
@@ -63,12 +64,12 @@ B. From the files (for tinkering: to update a card, or to use the whole card)
 Then, on the card:
 
    - Choose your hardware in minidexed.lua, a text file. The card is set up
-     for a DAC (sound.device = "i2s"; "pwm" for the headphone jack, "hdmi"),
-     a 16x2 LCD on an I2C backpack at 0x27 (display.type = "hd44780",
-     hd44780.i2c_address = 0x27) and two encoders (the menus on GPIO 5, 6,
-     switch 13; the volume on 12, 16, switch 26), as the README's pinout;
-     change the display, the buttons and encoders to match yours. If your board has a preset in
-     boards/, the line board = "NAME" sets all of that.
+     for the README's pinout (a DAC on I2S, a 16x2 LCD on an I2C backpack at
+     0x27, two encoders): the settings of boards/luaminidexed.lua, in their
+     places in minidexed.lua. Change sound.device ("pwm" for the headphone
+     jack, "hdmi"), the display and the encoders to match yours. If your
+     board has a preset in boards/, the line board = "NAME" sets all of
+     that (take out the settings it should replace).
    - For more voices, run getsysex.sh on a computer, and copy the sysex/voice
      folder it makes onto the card.
    - For Wi-Fi, put your network's name and password in wpa_supplicant.conf,

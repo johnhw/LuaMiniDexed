@@ -48,17 +48,8 @@ IMG=${SD_IMG:-$OUT/sd.img}
 export MTOOLS_SKIP_CHECK=1
 
 mkdir -p "$OUT"
-rm -f "$IMG"
-truncate -s "${SD_SIZE:-64M}" "$IMG"	# QEMU requires a power-of-two SD size
-if [ -n "$SD_PART" ]; then
-	echo 'start=2048, type=c, bootable' | sfdisk -q "$IMG"
-	SECTORS=$(( $(stat -c %s "$IMG") / 512 - 2048 ))
-	mkfs.vfat -F 32 -n MINIDEXED --offset 2048 "$IMG" $((SECTORS / 2)) >/dev/null
-	MT="$IMG@@1M"			# mtools: the file system's offset
-else
-	mkfs.vfat -F 32 -n MINIDEXED "$IMG" >/dev/null
-	MT="$IMG"
-fi
+# (QEMU requires a power-of-two SD size; MT: the file system as mtools names it)
+MT=$("$REPO/tools/make-image.sh" ${SD_PART:+-p} "$IMG" "${SD_SIZE:-64M}")
 
 # The settings: src/config/minidexed.lua's (the defaults), with the null sound
 # device and the given changes, in the names of the old ini (the porting
@@ -99,41 +90,32 @@ if [ -d "$SOUNDPLANTAGE/performance" ]; then
 	fi
 	mcopy -s -i "$MT" "$SP"/* ::/performance/
 fi
-# One by one, in the generated order: directory order decides duplicates
-while read -r f; do
-	case "$f" in
-	*/) mmd -i "$MT" "::/${f%/}" ;;
-	*) mcopy -i "$MT" "$OUT/perftests/$f" "::/$f" ;;
-	esac
-done < "$OUT/perftests/order.txt"
-while read -r f; do
-	[ -n "$f" ] && mattrib -i "$MT" +h "::/$f"
-done < "$OUT/perftests/hidden.txt"
+# copy_ordered DIR [STRIP]: the generated files in DIR on the card one by
+# one, in DIR/order.txt's order (directory order decides duplicates), and
+# DIR/hidden.txt's hidden; STRIP is taken off the front of each card path
+copy_ordered() {
+	local dir=$1 strip=$2 f to
+	while read -r f; do
+		to=${f#"$strip"}
+		case "$to" in
+		*/) mmd -i "$MT" "::/${to%/}" 2>/dev/null || mdir -i "$MT" "::/${to%/}" >/dev/null ;;	# (or there already)
+		*) mcopy -i "$MT" "$dir/$f" "::/$to" ;;
+		esac
+	done < "$dir/order.txt"
+	while read -r f; do
+		if [ -n "$f" ]; then mattrib -i "$MT" +h "::/${f#"$strip"}"; fi
+	done < "$dir/hidden.txt"
+}
+copy_ordered "$OUT/perftests"
 # Voice bank test cases, also in their generated order
 rm -rf "$OUT/voicetests" && python3 "$REPO/tests/gen-voice-tests.py" "$OUT/voicetests"
 mmd -i "$MT" ::/test/sysex
-while read -r f; do
-	case "$f" in
-	*/) mmd -i "$MT" "::/${f%/}" ;;
-	*) mcopy -i "$MT" "$OUT/voicetests/$f" "::/$f" ;;
-	esac
-done < "$OUT/voicetests/order.txt"
-while read -r f; do
-	[ -n "$f" ] && mattrib -i "$MT" +h "::/$f"
-done < "$OUT/voicetests/hidden.txt"
+copy_ordered "$OUT/voicetests"
 # ... and the same again as the voice banks in use (SD:/sysex/voice), so the
 # MIDI and menu tests select real banks, quirks included
-[ "${SD_VOICES:-test}" = test ] && while read -r f; do
-	f=${f#test/}
-	case "$f" in
-	sysex/voice/) ;;
-	*/) mmd -i "$MT" "::/${f%/}" ;;
-	*) mcopy -i "$MT" "$OUT/voicetests/test/$f" "::/$f" ;;
-	esac
-done < "$OUT/voicetests/order.txt"
-[ "${SD_VOICES:-test}" = test ] && while read -r f; do
-	[ -n "$f" ] && mattrib -i "$MT" +h "::/${f#test/}"
-done < "$OUT/voicetests/hidden.txt"
+if [ "${SD_VOICES:-test}" = test ]; then
+	copy_ordered "$OUT/voicetests" test/
+fi
 mmd -i "$MT" ::/test/cmd
 mcopy -i "$MT" "$REPO"/tests/cmd/*.cmd ::/test/cmd/	# for "run cmd/NAME.cmd"
 python3 "$REPO/tests/gen-midi-tests.py" "$OUT/midi-body.cmd"
@@ -143,7 +125,7 @@ mcopy -i "$MT" "$OUT/midi-body.cmd" "$OUT/parse-body.cmd" "$OUT/menu-body.cmd" :
 # The Lua modules as copies to edit (lua/embed.py --sd: qemu/out/sdlua/ is
 # also what tests/run-sdlua.sh compares with); on the card only with
 # SD_LUA=copies
-rm -rf "$OUT/sdlua" && (cd "$REPO/src" && python3 lua/embed.py --sd "$OUT/sdlua" lua/*.lua lua/*/*.lua)
+rm -rf "$OUT/sdlua" && (cd "$REPO/src" && python3 lua/embed.py --sd "$OUT/sdlua")
 mmd -i "$MT" ::/lua
 if [ "${SD_LUA:-none}" = copies ]; then
 	mcopy -s -i "$MT" "$OUT"/sdlua/* ::/lua/

@@ -14,29 +14,24 @@
 #                volume), solo=2,3 (only those TGs), quiet=1
 #
 # Needs g++, and the Synth_Dexed submodule checked out (a build clone:
-# notes/build.md), and a host LuaJIT ($LUAJIT, default
-# ~/build/luajit-host/src/luajit). The engine is built once into
-# $TMPDIR/minidexed-render/ and again when a source changes.
+# notes/build.md), and a host LuaJIT (tests/host/luajit.sh finds it). The
+# engine is built once into $TMPDIR/minidexed-render/ and again when a
+# source changes.
 #
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 SRC=$REPO/src
 DEXED=$REPO/Synth_Dexed
-LUAJIT=${LUAJIT:-$HOME/build/luajit-host/src/luajit}
+. "$REPO/tests/host/luajit.sh"
 OUT=${TMPDIR:-/tmp}/minidexed-render
 LIB=$OUT/librender.so
 
-[ $# -ge 3 ] || { sed -n '2,/^set -e/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 2; }
-[ -x "$LUAJIT" ] || { echo "render.sh: no host LuaJIT at $LUAJIT (notes/build.md)" >&2; exit 1; }
+[ $# -ge 3 ] || { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 2; }
 [ -f "$DEXED/src/fm_op_kernel.cpp" ] || { echo "render.sh: the Synth_Dexed submodule is not checked out" >&2; exit 1; }
 
-# The patches, in the build's order (Synth_Dexed.mk)
-PATCHES=()
-for p in $(sed -n 's/^SYNTH_DEXED_PATCHES := $(foreach p,\([^,]*\),.*/\1/p' "$SRC/Synth_Dexed.mk"); do
-	PATCHES+=("$SRC/patches/synth-dexed-$p.diff")
-done
-[ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED" "${PATCHES[@]}")" = yes ] || {
+# MiniDexed's patches, as the build applies them (src/Synth_Dexed.mk)
+[ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED")" = yes ] || {
 	echo "render.sh: the Synth_Dexed patches do not apply" >&2
 	exit 1
 }

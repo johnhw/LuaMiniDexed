@@ -19,11 +19,7 @@ trap 'rm -rf "$OUT"' EXIT
 
 FLAGS=()
 if [ -f "$DEXED/src/compressor.h" ]; then
-	PATCHES=()
-	for p in $(sed -n 's/^SYNTH_DEXED_PATCHES := $(foreach p,\([^,]*\),.*/\1/p' "$SRC/Synth_Dexed.mk"); do
-		PATCHES+=("$SRC/patches/synth-dexed-$p.diff")
-	done
-	[ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED" "${PATCHES[@]}")" = yes ] || {
+	[ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED")" = yes ] || {
 		echo "FAILED: the Synth_Dexed patches do not apply"
 		exit 1
 	}

@@ -63,8 +63,10 @@ done
 * `aarch64-none-elf` builds the Pi 3, 4 and 5 kernels (64-bit), and the QEMU kernel.
 * `arm-none-eabi` builds the Pi 1 and 2 kernels (32-bit).
 
-The scripts look in `~/toolchains` by default; set `TOOLCHAIN_DIR` or put the
-toolchain on `PATH` to use another.
+The scripts look in `~/toolchains` by default, each toolchain in the folder its
+archive unpacks to (`notes/toolchain.sh`, which also holds the version); set
+`TOOLCHAIN_DIR` to the folder that holds them, or put a toolchain on `PATH`, to
+use another.
 
 ### Clones
 
@@ -89,13 +91,18 @@ automatically. The checkout then shows as modified; that's expected.
 
 ## Refreshing a Pi during development
 
-**The Lua modules on the SD card take the place of the kernel's built-in ones,
-even when they come from an older build.** A card made by `notes/make-hw-sd.sh`
-(or a release) has a copy of every module in `SD:/lua/`. A new kernel alone,
-with the old copies on the card, runs the new C++ with the old Lua: new
-settings and performance fields are skipped (with only a warning in the log),
-and new Lua functions are missing. The kernel warns about the mismatch in the
-log only, which on HDMI or with no serial console nobody sees.
+**The Lua modules are built into the kernel; copies on the SD card take their
+place.** A release's card, and the cards `notes/make-hw-sd.sh` and
+`qemu/make-sd.sh` make, have no copies in `SD:/lua/` (only `SD:/lua/library/`,
+the example scripts). Copies get there from `tools/deploy.py lua` (your own
+edits), `qemu/make-sd.sh`'s `SD_LUA=copies` (every module, with
+`SD:/lua/BUILD` and `SD:/lua/MANIFEST`) or `lua.restore_modules` (below).
+With no `BUILD`, every copy is used. With the `BUILD` of another build, the
+kernel skips the copies that `MANIFEST` shows unedited (it uses its own) and
+uses the edited ones, so a new kernel can run new C++ against old edited
+Lua; a card from before `MANIFEST` (only `BUILD`) has every copy used. The
+kernel warns of another build in the log only, which on HDMI or with no
+serial console nobody sees.
 
 For a clean refresh, every time:
 
@@ -125,20 +132,18 @@ For a clean refresh, every time:
    `type(require("synth").eq)` (the Lua), and fetch it with
    `tools/deploy.py get`. Put the normal `startup.lua` back afterwards.
 5. **CPU headroom:** `tests/hw/load.sh [-s MINUTES [-q] [-H]] [TGS
-   [POLYPHONY]]` (default 16 and 32) does exactly that with
-   `tests/hw/load.lua`. It plays every voice of every TG with every effect
-   on, and reports the longest audio chunk of each step against the time a
-   chunk plays for (2666 us at 256 samples and 48 kHz), with the SoC's
-   temperature and the measured CPU clock. `-s` adds a soak (every note
-   struck again twice a second, a 3 MB file to the card and back over FTP
-   all the while; `-q` without the FTP, `-H` with the notes held). It
-   restores the card's files afterwards. On a Pi 4 (2026-12-12, no
-   heatsink): 16 TGs of 32 notes 1247 us at worst (47%); 32 of 24 1954 us
-   (73%); 32 of 32 2506 us (94%).
+   [POLYPHONY]]` (default 16 and 32) plays every voice of every TG with
+   every effect on (`tests/hw/load.lua`), and reports the longest audio
+   chunk of each step against the time a chunk plays for (2666 us at 256
+   samples and 48 kHz), with the SoC's temperature and the measured CPU
+   clock. `-s` adds a soak (every note struck again twice a second, a 3 MB
+   file to the card and back over FTP all the while; `-q` without the FTP,
+   `-H` with the notes held). It restores the card's files afterwards. The
+   figures measured are in `testing.md` (What the Pi 4 has shown).
    - A soak needs `fast=true` in `cmdline.txt`: without it, the first time
      the SoC passes `socmaxtemp` (default 60 C, after about a minute)
-     Circle sets 600 MHz for good, and every chunk takes 2.45 times as
-     long (32 of 24: 4268 us, 160%). Upstream's card has the same flaw.
+     Circle sets 600 MHz for good, and every chunk takes about 2.5 times as
+     long. Upstream's card has the same flaw.
 
 `SD:/lua/MANIFEST` lists each module's SHA-1 as the release has it: that is
 how `deploy.py` tells an unedited copy from your own edit. The kernel uses it
@@ -362,10 +367,18 @@ These changes also apply on real hardware:
   `tests/run-sdlua.sh` tests this.
 * **Calling Lua from C++:** push the arguments, then
   `m_Lua.CallFunction ("module", "function", nArgs, nResults)`.
-* **Host testing:** a host LuaJIT, with `ffi`, is built in
-  `~/build/luajit-host` (`make` in a plain clone of the same LuaJIT commit).
-  Run modules with
-  `cd src && ~/build/luajit-host/src/luajit -e 'package.path="lua/?.lua;"..package.path' test.lua`.
+* **Host testing:** the build makes a host LuaJIT, with `ffi`, of the same
+  LuaJIT commit in `src/luajit-host/` (for the modules' bytecode;
+  `make -C src luajit-host/src/luajit` makes only it). The host tests and
+  tools find it through `tests/host/luajit.sh` (or `$LUAJIT`). Run modules
+  with
+  `cd src && luajit-host/src/luajit -e 'package.path="lua/?.lua;"..package.path' test.lua`.
+* **Rendering on the host:** `tools/render/render.sh PERFORMANCE.lua SCORE.lua
+  OUT.wav` plays a score through MiniDexed's own engine, effects and Lua
+  modules into a WAV file, to design or check a sound without a Pi
+  (`tools/render/render.lua` says what it leaves out;
+  `tools/render/demo-score.lua` is an example score). Its `hostinc/`
+  headers, which stand in for Circle's, also build the host tests.
 
 ## Debugging
 

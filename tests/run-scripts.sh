@@ -11,10 +11,7 @@
 #
 # Usage: tests/run-scripts.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
-TESTS=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$TESTS/.." && pwd)
-OUT=$REPO/qemu/out
-. "$TESTS/expected.sh"
+. "$(dirname "$0")/lib.sh"
 
 # The SysEx files go on the SD card (SD:/test/), for the console command
 # "sysex": console lines as long as these messages stall QEMU's serial
@@ -71,13 +68,13 @@ notes() { printf "midi 90 3c 64\nmidi 80 3c 00\n"; }
 } > "$OUT/scripts-2.cmd"
 
 STATUS=0
-"$REPO/qemu/make-sd.sh" >/dev/null
-MTOOLS_SKIP_CHECK=1 mcopy -i "$OUT/sd.img" "$OUT/store.syx" "$OUT/load.syx" "$OUT/unload.syx" ::/test/
+card
+mcopy -i "$OUT/sd.img" "$OUT/store.syx" "$OUT/load.syx" "$OUT/unload.syx" ::/test/
 for n in 1 2; do
 	"$TESTS/run-qemu.sh" -t 60 "$OUT/scripts-$n.cmd" || STATUS=1
 	grep "^synth \|^midi send\|^lcd " "$OUT/scripts-$n.trace" > "$OUT/scripts-$n"
 	expect "scripts-$n" "$OUT/scripts-$n" "scripts $n: synth, midi send and lcd lines" || STATUS=1
 	grep -h "lua: scripts\|lua: hook" "$OUT/scripts-$n.log" | sed 's/^[0-9:.]* //'
 done
-"$REPO/qemu/make-sd.sh" >/dev/null	# a clean SD card again
+card	# a clean SD card again
 exit $STATUS

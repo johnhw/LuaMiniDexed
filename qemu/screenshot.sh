@@ -18,7 +18,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SECS=8
 CMDFILE=
 CROP=
-usage() { sed -n '/^# Usage/,/^#$/p' "$0"; exit 2; }
+usage() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 2; }
 while getopts "t:i:c:" opt; do
 	case $opt in
 	t) SECS=$OPTARG ;;

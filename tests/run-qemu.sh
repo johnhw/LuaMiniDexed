@@ -15,6 +15,8 @@
 #             tests/hw/run.sh runs it on real hardware
 #   LUA_ERRORS_OK  (environment) if set, Lua errors in the log do not fail
 #             the run (for tests that cause them on purpose)
+#   LUA_STOP_OK  (environment) if set, "Lua stopped" (the watchdog, or a
+#             fault, stopping Lua) in the log does not fail the run
 #
 # Exit status: 0 if the run reached "quit" (and the trace matches EXPECTED),
 # 1 otherwise. Run qemu/build.sh and qemu/make-sd.sh first.
@@ -27,14 +29,14 @@ TIMEOUT=60
 while getopts "t:" opt; do
 	case $opt in
 	t) TIMEOUT=$OPTARG ;;
-	*) sed -n '2,19p' "$0" >&2; exit 1 ;;
+	*) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0" >&2; exit 1 ;;
 	esac
 done
 shift $((OPTIND-1))
 
 CMDFILE=$1
 EXPECTED=$2
-[ -f "$CMDFILE" ] || { sed -n '2,19p' "$0" >&2; exit 1; }
+[ -f "$CMDFILE" ] || { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0" >&2; exit 1; }
 
 NAME=$(basename "$CMDFILE" .cmd)
 OUT=$REPO/qemu/out

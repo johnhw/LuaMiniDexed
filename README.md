@@ -200,7 +200,7 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 - Alternatively, attach a HDMI display with sound and select HDMI sound output using `sound.device = "hdmi"` in `minidexed.lua` (this may introduce slight latency). With a DAC or the headphone jack, the sound goes to an HDMI monitor as well, by default
 - Optionally, plug in an HDMI monitor or TV: it shows the dashboard, the menus (worked from a USB PC keyboard), a Lua console and the log
 - Attach a MIDI keyboard via USB (alternatively you can build a circuit that allows you to attach a "traditional" MIDI keyboard using a DIN connector, or use a DIN-MIDI-to-USB adapter)
-- The release's card expects a LCDC1602 on an i2c "backpack" board at address 0x27 (`display.type = "hd44780"`, `hd44780.i2c_address = 0x27` in `minidexed.lua`; change the address to the one your backpack is set to), and two rotary encoders as the [Pinout](#pinout) below has them (the menus on GPIO 5, 6, 13; the volume on 12, 16, 26). For an LCD wired to the GPIO pins set `hd44780.i2c_address = nil`; for another display, change `display.type`
+- The release's card expects the hardware of the [Pinout](#pinout) below: an LCDC1602 on an i2c "backpack" board at address 0x27 (change `hd44780.i2c_address` in `minidexed.lua` to the one your backpack is set to) and two rotary encoders. For an LCD wired to the GPIO pins set `hd44780.i2c_address = nil`; for another display, change `display.type`
 - Boot
 - Start playing
 - If the system seems to become unresponsive after a few seconds, remove `usbspeed=full` from `cmdline.txt` and repeat ([details](https://github.com/probonopd/MiniDexed/issues/39))
@@ -214,21 +214,15 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 All devices on Raspberry Pi GPIOs are **optional**. This map shows one full setup: an I2S DAC, serial MIDI in and out, two rotary encoders, and a display on I2C or SPI. The encoders' pins are clear of every display's, so the same wiring takes any of them. The pins marked free are for LEDs and buttons.
 
 ![The GPIO header: a DAC on I2S, MIDI on the UART, two encoders, I2C, SPI, and the free pins](docs/images/gpio-pinmap.svg)
+<!-- docs/images/gpio-pinmap.svg is drawn by tools/gpio-pinmap.py, from the pins of hwconfig/luaminidexed.lua -->
 
-The settings for this wiring are below; the release's card has them already (the I2C LCD among the displays), all but the free pins' LEDs and button. Without them (a card of your own), the menu encoder's default pins are GPIO 10, 9 and 11, as upstream MiniDexed has them. Those are SPI's pins, so they can stay there only without an SPI display.
+The settings for this wiring are the board preset [`hwconfig/luaminidexed.lua`](hwconfig/luaminidexed.lua) (`boards/luaminidexed.lua` on the card, where `board = "luaminidexed"` sets them): a DAC on I2S, the I2C LCD, and the two encoders, the menus' on GPIO 5, 6 and 13 and the volume's on 12, 16 and 26. The release's card has them already, each in its place in `minidexed.lua`. Without them (a card of your own), the menu encoder's default pins are GPIO 10, 9 and 11, as upstream MiniDexed has them. Those are SPI's pins, so they can stay there only without an SPI display.
+
+The other displays, and the free pins, for example:
 
 ```lua
-sound.device = "i2s"
-controls.encoders = {
-  { clock = 5, data = 6, switch = 13, turn = "menu", press_turn = "menu_press",
-    click = "select", double_click = "home", long_press = "back" },
-  { clock = 12, data = 16, switch = 26, turn = "volume:4", click = "mute" },
-}
--- the display: an LCD on an I2C backpack, or one of the others
-display.type = "hd44780"; hd44780.i2c_address = 0x27
 -- display.type = "ssd1306"                                    -- an OLED on I2C
 -- display.type = "st7789"; st7789.data = 9; st7789.reset = 25 -- on SPI 0
--- the free pins, for example
 fault_led.pin = 23
 midi_led.pin = 24
 controls.buttons = { { pin = 27, click = "panic" } }
@@ -242,7 +236,7 @@ Compiled versions are available on [GitHub Releases](../../releases). Write the 
 
 ## Building and testing
 
-See [notes/build.md](notes/build.md) to build it, and [tests/README.md](tests/README.md) for the tests (in QEMU, on the host, and on a real Pi).
+See [notes/build.md](notes/build.md) to build it, [tests/README.md](tests/README.md) for the tests in QEMU and on the host, and [notes/testing.md](notes/testing.md) for the tests on a real Pi.
 
 ## Acknowledgements
 

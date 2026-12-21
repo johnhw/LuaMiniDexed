@@ -1,13 +1,14 @@
 #!/bin/bash
 #
 # Runs every test from a fresh clone: checks what is needed, builds the
-# QEMU kernel, then runs the host tests of the effects and the QEMU suite
-# (tests/run-all.sh). See tests/README.md.
+# QEMU kernel, then runs the host tests (tests/host/run.sh) and the QEMU
+# suite (tests/run-all.sh). See tests/README.md.
 #
 # Usage: tests/test.sh [options]
 #   --fetch-toolchain  download the Arm GNU toolchain into ~/toolchains if
 #                      it is missing (about 150 MB)
-#   --host             the host tests only (no QEMU, no build)
+#   --host             the host tests only (no QEMU, no kernel build: only
+#                      the host LuaJIT is built, if there is none)
 #   --no-host          skip the host tests
 #   --no-build         use the kernel already built
 #   --full             rebuild circle-stdlib as well (after a submodule change)
@@ -27,12 +28,11 @@ for a in "$@"; do
 	--no-host) HOST=0 ;;
 	--no-build) BUILD=0 ;;
 	--full) FULL=--full ;;
-	*) sed -n '2,17p' "$0"; exit 1 ;;
+	*) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 1 ;;
 	esac
 done
 
-TC_VER=13.3.rel1
-: "${TOOLCHAIN_DIR:=$HOME/toolchains/arm-gnu-toolchain-$TC_VER-x86_64-aarch64-none-elf}"
+. notes/toolchain.sh
 export TOOLCHAIN_DIR
 die() { echo "test.sh: $*" >&2; exit 1; }
 
@@ -48,9 +48,9 @@ need python3 python3
 need gzip gzip
 need g++ g++
 need gcc gcc
+need make make
+need git git
 if [ $QEMU = 1 ]; then
-	need make make
-	need git git
 	need qemu-system-aarch64 qemu-system-arm
 	need mkfs.vfat dosfstools
 	need mcopy mtools
@@ -64,51 +64,29 @@ fi
 
 if [ $QEMU = 1 ]; then
 	# The cross compiler
-	if ! command -v aarch64-none-elf-gcc >/dev/null 2>&1 && [ ! -x "$TOOLCHAIN_DIR/bin/aarch64-none-elf-gcc" ]; then
+	if ! (use_toolchain aarch64-none-elf); then
 		if [ $FETCH = 1 ]; then
 			[ "$(uname -m)" = x86_64 ] || die "the toolchain download is for x86_64 hosts; get one for $(uname -m) from developer.arm.com"
-			echo "*** Downloading the Arm GNU toolchain $TC_VER"
-			mkdir -p "$(dirname "$TOOLCHAIN_DIR")"
-			f=arm-gnu-toolchain-$TC_VER-x86_64-aarch64-none-elf.tar.xz
-			(cd "$(dirname "$TOOLCHAIN_DIR")" \
-			 && wget -q --show-progress "https://developer.arm.com/-/media/Files/downloads/gnu/$TC_VER/binrel/$f" \
+			echo "*** Downloading the Arm GNU toolchain $TC_VERSION"
+			mkdir -p "$TOOLCHAIN_DIR"
+			f=$(toolchain_name aarch64-none-elf).tar.xz
+			(cd "$TOOLCHAIN_DIR" \
+			 && wget -q --show-progress "https://developer.arm.com/-/media/Files/downloads/gnu/$TC_VERSION/binrel/$f" \
 			 && tar xf "$f" && rm "$f") || die "the toolchain download failed"
 		else
-			die "aarch64-none-elf-gcc not found: rerun with --fetch-toolchain, put it on PATH, or set TOOLCHAIN_DIR"
+			die "aarch64-none-elf-gcc not found: rerun with --fetch-toolchain, put it in $TOOLCHAIN_DIR, set TOOLCHAIN_DIR, or put it on PATH"
 		fi
 	fi
+fi
 
-	# The submodules (circle-stdlib, Synth_Dexed, LuaJIT, CMSIS)
-	if [ ! -f circle-stdlib/configure ] || [ ! -f LuaJIT/src/lj_def.h ] || [ ! -d Synth_Dexed/src ]; then
-		echo "*** Fetching the submodules"
-		bash ./submod.sh >/dev/null 2>&1 || die "./submod.sh failed (run it by hand to see why)"
-	fi
+# The submodules (circle-stdlib, Synth_Dexed, LuaJIT, CMSIS): the host tests
+# need Synth_Dexed and LuaJIT too
+if [ ! -f circle-stdlib/configure ] || [ ! -f LuaJIT/src/lj_def.h ] || [ ! -d Synth_Dexed/src ]; then
+	echo "*** Fetching the submodules"
+	bash ./submod.sh >/dev/null 2>&1 || die "./submod.sh failed (run it by hand to see why)"
 fi
 
 FAILED=()
-
-if [ $HOST = 1 ]; then
-	echo "*** Host tests: the effects, the operator waves, the ANSI picture converter, HDMI's drift resampler, the settings defaults"
-	log=$(mktemp)
-	for s in tests/host/*/*-test.sh; do
-		dir=$(basename "$(dirname "$s")")
-		if bash "$s" > "$log" 2>&1; then
-			echo "host $dir: passed"
-		else
-			echo "host $dir: FAILED"
-			grep -v "^ok:" "$log" | tail -20 | sed 's/^/  /'
-			FAILED+=("host-$dir")
-		fi
-	done
-	if bash tests/host/config-defaults.sh > "$log" 2>&1; then
-		echo "host config-defaults: passed"
-	else
-		echo "host config-defaults: FAILED"
-		tail -20 "$log" | sed 's/^/  /'
-		FAILED+=("host-config-defaults")
-	fi
-	rm -f "$log"
-fi
 
 if [ $BUILD = 1 ]; then
 	echo "*** Building the QEMU kernel (the first build takes several minutes)"
@@ -117,6 +95,16 @@ if [ $BUILD = 1 ]; then
 		grep -i -m 10 "error" qemu/out/build.log
 		die "the build failed: see qemu/out/build.log"
 	fi
+fi
+
+if [ $HOST = 1 ]; then
+	# (the build makes the host LuaJIT; without a build, only it is made: the
+	# rest of the target's build may fail here without its toolchain)
+	if [ ! -x src/luajit-host/src/luajit ] && [ -z "${LUAJIT:-}" ]; then
+		make -s -C src luajit-host/src/luajit >/dev/null 2>&1
+	fi
+	echo "*** Host tests"
+	bash tests/host/run.sh || FAILED+=("host")
 fi
 
 if [ $QEMU = 1 ]; then

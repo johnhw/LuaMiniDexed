@@ -155,27 +155,41 @@ class TelnetPort:
 			self.s = None
 
 
+class LineReader:
+	"""A port's (SerialPort's, TelnetPort's) bytes as lines of text, each
+	without its CR. tools/live.py and tests/hw/midifuzz.py use it too."""
+
+	def __init__(self, port, encoding="latin-1"):
+		self.port, self.encoding, self.partial = port, encoding, b""
+
+	def read(self):
+		"""The lines completed by one read of the port ([] if none came within
+		its timeout), or None once the port went away (a reboot, QEMU's pty
+		at exit)."""
+		data = self.port.read()
+		if data is None:
+			return None
+		self.partial += data
+		*done, self.partial = self.partial.split(b"\n")
+		return [raw.rstrip(b"\r").decode(self.encoding, "replace") for raw in done]
+
+
 class Console:
 	def __init__(self, port):
 		self.telnet = port.startswith("tcp:")
 		# (the Pi may still be rebooting: a run ends with quit, which reboots it)
 		self.s = TelnetPort(port, TelnetConnectWait) if self.telnet else SerialPort(port)
-		self.partial = b""
+		self.reader = LineReader(self.s)
 
 	def lines(self, until=None, timeout=None, echo=True, check=None):
-		"""Yields the log's lines (and prints them, if echo) until one matches
-		until (then returns True) or timeout seconds pass (False)."""
+		"""Prints the log's lines (if echo) until one matches until (then
+		returns True) or timeout seconds pass (False)."""
 		end = None if timeout is None else time.monotonic() + timeout
 		while end is None or time.monotonic() < end:
-			data = self.s.read()
-			if data is None:
+			done = self.reader.read()
+			if done is None:
 				return False	# the port went away (QEMU's pty at exit, a reboot)
-			if not data:
-				continue
-			self.partial += data
-			*done, self.partial = self.partial.split(b"\n")
-			for raw in done:
-				line = raw.rstrip(b"\r").decode("latin-1")
+			for line in done:
 				if echo:
 					print(line, flush=True)
 				if check:

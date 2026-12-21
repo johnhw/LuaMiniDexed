@@ -141,6 +141,9 @@
 --   net.up (ip, hostname)
 --       the network came up, or came back after going down (net.lua): ip
 --       the address as text ("192.168.1.20"), hostname network.hostname's
+--   osc.message (address, args, msg)
+--       an OSC message, before osc.map and the built-in addresses
+--       (declared by osc.lua). true: used up.
 --   screen.layout (panes)
 --       the HDMI screen's background was cleared and its frames drawn
 --       (screen.lua): draw what a script keeps there (headers, pictures).

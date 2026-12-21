@@ -8,15 +8,12 @@
 #
 # Usage: tests/run-welcome.sh   (after qemu/build.sh)
 #
-TESTS=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$TESTS/.." && pwd)
-OUT=$REPO/qemu/out
+. "$(dirname "$0")/lib.sh"
 
 STATUS=0
-"$REPO/qemu/make-sd.sh" 'display.welcome="LuaMiniDexed"' >/dev/null
+card 'display.welcome="LuaMiniDexed"'
 # (no performance banks: the test card's bad ones are problems, whose
 # message at boot ends the welcome: menu.show_problems)
-export MTOOLS_SKIP_CHECK=1
 mdeltree -i "$OUT/sd.img" ::/performance && mmd -i "$OUT/sd.img" ::/performance
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/welcome.cmd" >/dev/null || STATUS=1
 got=$(sed -n 's/^.*lua: welcome-check //p' "$OUT/welcome.log" | tr -d '\r')
@@ -29,5 +26,5 @@ else
 	echo "$got" >&2
 	STATUS=1
 fi
-"$REPO/qemu/make-sd.sh" >/dev/null	# back to the default settings
+card	# back to the default settings
 exit $STATUS

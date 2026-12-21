@@ -9,9 +9,9 @@
 # Usage: qemu/build.sh [--full]
 #   --full   reconfigure and rebuild circle-stdlib even if already set up for QEMU
 #
-# Needs the aarch64-none-elf toolchain on PATH, or in $TOOLCHAIN_DIR
-# (default ~/toolchains/arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-elf),
-# and the submodules checked out (./submod.sh).
+# Needs the aarch64-none-elf toolchain in $TOOLCHAIN_DIR (default
+# ~/toolchains: notes/toolchain.sh) or on PATH, and the submodules checked
+# out (./submod.sh).
 #
 # Note: this configures circle-stdlib in place. A kernel built afterwards with
 # ../build.sh reconfigures it again for hardware, and vice versa.
@@ -19,14 +19,12 @@
 set -e
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-: "${TOOLCHAIN_DIR:=$HOME/toolchains/arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-elf}"
-if [ -d "$TOOLCHAIN_DIR/bin" ]; then
-	export PATH="$TOOLCHAIN_DIR/bin:$PATH"
-fi
-if ! command -v aarch64-none-elf-gcc >/dev/null; then
-	echo "aarch64-none-elf-gcc not found: put it on PATH or set TOOLCHAIN_DIR" >&2
+. "$REPO/notes/toolchain.sh"
+if ! use_toolchain aarch64-none-elf; then
+	echo "aarch64-none-elf-gcc not found: put it in $TOOLCHAIN_DIR (notes/build.md), set TOOLCHAIN_DIR, or put it on PATH" >&2
 	exit 1
 fi
+export PATH
 
 cd "$REPO"
 if [ ! -f circle-stdlib/configure ]; then

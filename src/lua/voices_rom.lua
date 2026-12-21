@@ -1,4 +1,4 @@
--- voices_rom.lua: the built-in voice bank (src/voices.c), unpacked: 32 voices
+-- voices_rom.lua: the built-in voice bank (ROM1A), unpacked: 32 voices
 -- of 156 bytes, as hex. voices.lua uses it for bank 1 when no bank 1 file
 -- was loaded.
 

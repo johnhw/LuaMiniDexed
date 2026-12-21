@@ -24,7 +24,9 @@ runs everything. It ends with `ALL PASSED` or a list of what failed.
 - The first build takes several minutes (it builds circle-stdlib); later ones
   about a minute.
 - The QEMU suite takes about 30 minutes, depending on the machine.
-- The host tests take a few seconds: `tests/test.sh --host` runs only those.
+- The host tests take under a minute: `tests/test.sh --host` runs only those
+  (and builds the host LuaJIT if there is none); after a build,
+  `tests/host/run.sh [NAME...]` runs them, or the ones named.
 
 Options: `--host`, `--no-host`, `--no-build` (use the kernel already built),
 `--full` (rebuild circle-stdlib, after a submodule change).
@@ -37,16 +39,36 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 
 | Part | Script | Checks |
 |---|---|---|
-| Host: effects | `tests/host/{reverb,delay,chorus,eq,stereo,compressor}/*-test.sh` | Dattorro against the paper's reference, the effects' measured responses, stability, cost; the master compressor against a TG's |
-| Host: HDMI's second output | `tests/host/sound/drift-test.sh` | the drift resampler (`core/driftresampler.h`) against simulated clocks, ±150 ppm, and a main device up to 768 ppm slower or faster than HDMI; chunks of 64-2048 frames: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
-| Host: ANSI pictures | `tests/host/ansi/ansi-test.sh` | `tools/ansi2lua.py`: colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, cell by cell, and each picture read back by LuaJIT; `examples/pictures/make.sh` makes the committed pictures |
-| Host: settings | `tests/host/config-defaults.sh` | C++'s fallback defaults (`core/config.h`) are `lua/config.lua`'s on a Pi 4 |
+| Host tests | `tests/host/run.sh` | the effects, the engine's patches, the tools and the schemas on the host: the table below |
 | Host: inflate | `tests/test-inflate.sh` | the decoder for compressed Lua modules (run by the suite) |
 | In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... Each prints a hash of its results |
 | Suites | `tests/run-*.sh` | MIDI, parsing, UI, menus, boot, network bring-up, scripts, faults, watchdog, the HDMI screen after resets and floods, SD Lua files, GPIO, debug |
 | Fuzz (not in the suite) | `tests/run-fuzz.sh [SECONDS [SEED [PER_TICK]]]` | random menu keys, MIDI and actions (`tests/fuzz.lua`), then: no errors, no note left down, the console still answers. Random and slow: run it after a change to the menus, MIDI or actions, then `qemu/make-sd.sh` |
 | API fuzz (not in the suite) | `tests/run-fuzz.sh api [SECONDS [SEED [PER_TICK]]]` | hostile input where text and values come from outside (`tests/fuzzapi.lua`): console commands with odd arguments, every setting given every kind of value, target names, OSC packets random and damaged, damaged voices, SysEx and JSON files, the HDMI screen's calls (`screen.lua` and the natives) with odd places, sizes and text; then: nothing threw, no error caught or logged, no note left down, every screen cell drawn right. Run after a change to the console, settings, OSC, file formats or the screen, then `qemu/make-sd.sh` |
 | UI fuzz (not in the suite) | `tests/run-fuzz.sh ui [SECONDS [SEED [PER_TICK]]]` | the HDMI screen's UI (`tests/fuzzui.lua`): a PC keyboard's reports at random (keys held and let go, modifiers, F12 to the console and back, typing), MIDI notes, and the layout turned over under it (the examples' layouts, panels off and on, themes, the frame rate, the margins, splashes, a panel of hostile widgets); then: nothing threw, no error caught but the hostile panel's, one widget's faults stopped only it, the keys not trapped (they play notes, the menus are at Home), no note left down. Run after a change to the screen, panels, menus or keyboard, then `qemu/make-sd.sh` |
+
+### Host tests
+
+`tests/host/run.sh` runs each of them (NAME: its folder or file), with a
+line per test and a summary. A test that cannot run here (the Synth_Dexed
+submodule not checked out) exits with 77 and is counted as skipped. The
+tests that run Lua find the host LuaJIT through `tests/host/luajit.sh`
+(`$LUAJIT`, else the one the build makes in `src/luajit-host/`).
+
+| Test | What it checks |
+|---|---|
+| `reverb` | Dattorro's impulse response against a reference written from the paper (within 1e-8); the plate's and Dattorro's levels, extremes, cost |
+| `delay`, `chorus`, `eq`, `stereo`, `compressor` | the effects' measured responses, stability, cost; the master compressor against a TG's |
+| `waves`, `logwaves`, `tx81z`, `phase`, `controls` | the patched Synth_Dexed: the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables, the operators' phase, the pitch bend's steps and portamento's modes |
+| `tgqueue` | a TG's event queue keeps room for what ends sound: key ups, notes off, panic, a pedal let go, behind a flood of controls |
+| `sound` | HDMI's second output: the drift resampler (`core/driftresampler.h`) against simulated clocks, ±150 ppm, and a main device up to 768 ppm slower or faster than HDMI; chunks of 64-2048 frames: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
+| `ansi` | `tools/ansi2lua.py`: colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, cell by cell, and each picture read back by LuaJIT; `examples/pictures/make.sh` makes the committed pictures |
+| `config-defaults` | C++'s fallback defaults (`core/config.h`) are `lua/config.lua`'s on a Pi 4 |
+| `config-equiv`, `perf-equiv` | the ini converter against the old loader: every setting of every test, shipped and hardware file, and the Soundplantage performances (if in `~/build/Soundplantage`) |
+| `schema`, `editor-schema` | `tools/schema.json`, `src/config/minidexed.lua` and the patch editor's schema are current (`tools/export-schema.sh` remakes them) |
+| `tgpresets` | each TG preset and alias as `config.lua` resolves it, the file's own settings replacing a preset's |
+| `hooks` | `docs/using_lua.md`'s table of hook points is the code's: `hooks.Points` and the points the modules declare or run |
+| `sysex` | the script and performance SysEx's command numbers and statuses agree in `scripts.lua`, `tools/lua-sysex.py` and the patch editor's `topi.js` |
 
 `tests/run-all.sh` runs the QEMU part: it makes the test SD card
 (`qemu/make-sd.sh`), then each test in turn. Each QEMU run is killed if it
@@ -81,8 +103,9 @@ gzip -9n < qemu/out/test-NAME.hash > tests/expected/test-NAME.gz
 After a build (`qemu/build.sh`) and an SD card (`qemu/make-sd.sh`):
 
 ```
+tests/run-all.sh eq menu smoke          # some tests or suites, compared as the suite does
 tests/run-menu.sh                       # one suite
-printf 'test eq\nquit 0\n' > /tmp/t.cmd && tests/run-qemu.sh /tmp/t.cmd   # one in-kernel test
+printf 'test eq\nquit 0\n' > /tmp/t.cmd && tests/run-qemu.sh /tmp/t.cmd   # one in-kernel test, by hand
 qemu/run.sh -t 30                       # boot for 30 s, log on the terminal
 qemu/run.sh                             # interactive console: Ctrl-A X quits
 ```
@@ -94,10 +117,15 @@ The console takes the commands in `src/lua/console.lua` (`help` lists them):
 
 - **In-kernel:** add `tests/lua/NAME.lua` with `M.run(log)` returning true on
   success (copy `tests/lua/eq.lua`). The suite finds it. Run it once, check
-  it passes, and freeze its hash. A test of the HDMI screen uses
+  it passes, and freeze its hash. If it makes Lua errors on purpose, or
+  needs a longer time limit, say so in `tests/lib.sh` (`inkernel_errors_ok`,
+  `inkernel_limit`): `tests/run-all.sh` and `tests/hw/run-hw.sh` both read it. A test of the HDMI screen uses
   `tests/lua/screentest.lua` (the no-screen guard, `settled`, `held`: the screen put
   back after it even if it fails, the key that types a character).
-- **Host:** a `tests/host/NAME/NAME-test.sh`; `tests/test.sh` finds it.
+- **Host:** a `tests/host/NAME/NAME-test.sh` (or `tests/host/NAME.sh`);
+  `tests/host/run.sh` finds it. Exit 0 if it passes, 77 if it cannot run
+  here (say why on the last line), anything else if it fails. Add it to the
+  table above.
 
 ## Limits
 

@@ -71,49 +71,9 @@ jobs:
         run: |
           set -ex
           export PATH=$(readlink -f ./arm-*/bin/):$PATH
-          cd ./circle-stdlib/libs/circle/boot
-          make
-          make armstub64
-          cd -
-          cp -r ./circle-stdlib/libs/circle/boot/* sdcard
-          rm -rf sdcard/config*.txt sdcard/README sdcard/Makefile sdcard/armstub sdcard/COPYING.linux
-          cp ./src/config.txt ./src/config/minidexed.lua ./src/config/performance.lua sdcard/
-          # The porting script for the ini files of older versions, with the
-          # modules it reads the settings' layout from
-          mkdir -p sdcard/tools
-          cp ./tools/ini2lua.py ./tools/schema.json sdcard/tools/
-          cp ./getsysex.sh sdcard/
-          # The Lua modules are built into the kernel: none on the card (a
-          # copy of one in SD:/lua/ replaces it; docs/using_lua.md)
-          mkdir -p sdcard/lua
-          # The example scripts, loaded only by a performance that names
-          # them (its load_scripts; docs/using_lua.md), or by a setting
-          # (screen.dashboard: hdmilayout, the HDMI screen's layout)
-          mkdir -p sdcard/lua/library
-          cp ./examples/scripts/*.lua sdcard/lua/library/
-          # The pictures: the splash (screen.splash), the dashboard's title
-          mkdir -p sdcard/pictures
-          cp ./examples/pictures/*.lua sdcard/pictures/
-          # fast=true: the CPU at full speed (without it, Circle's speed is
-          # the lowest once the Pi has been above socmaxtemp, for good);
-          # socmaxtemp: above it, 600 MHz until 3 C cooler (default 60, most
-          # 78). docs/configuring.md, Heat.
-          echo "usbspeed=full fast=true socmaxtemp=78" > sdcard/cmdline.txt
-          # Performances
-          git clone https://github.com/Banana71/Soundplantage --depth 1
-          cp -r ./Soundplantage/performance ./Soundplantage/*.pdf ./sdcard/
-          # (ini files, as older versions read them: converted)
-          python3 ./tools/ini2lua.py performance ./sdcard/performance
-          find ./sdcard/performance -type f -iname '*.ini' -delete
-          # Board presets (board = "NAME" in minidexed.lua)
-          mkdir -p ./sdcard/boards/
-          cp ./hwconfig/*.lua ./sdcard/boards/
-          # WLAN firmware
-          mkdir -p sdcard/firmware
-          cp circle-stdlib/libs/circle/addon/wlan/sample/hello_wlan/wpa_supplicant.conf sdcard/
-          cd sdcard/firmware
-          make -f ../../circle-stdlib/libs/circle/addon/wlan/firmware/Makefile
-          cd -
+          # Everything but the kernels, as the release's card has it but its
+          # hardware (tools/stage-card.sh)
+          SOUNDPLANTAGE=$PWD/Soundplantage bash tools/stage-card.sh . sdcard
 
       - name: Upload 64-bit artifacts
         id: upload64
