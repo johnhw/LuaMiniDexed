@@ -6,9 +6,11 @@
 # test (tests/lua/). FREEZE is not honoured: hardware must match QEMU.
 #
 # The Pi runs them with 8 TGs, as QEMU has: for the run, the card's
-# minidexed.lua gets engine.tone_generators = 8 over FTP (nothing else in it
-# changes: the network stays as it is), and is put back at the end, then the
-# Pi reboots with it. The card's other settings should be the defaults.
+# minidexed.lua gets engine.tone_generators = 8 over FTP, and the settings
+# QEMU's card gives the tests (qemu/make-sd.sh: the debug log, an LCD, no
+# splash, dashboard or welcome) with the demo and OSC off; the network stays
+# as it is. It is put back at the end, then the Pi reboots with it. The
+# card's other settings should be the defaults.
 #
 # Usage: tests/hw/run-hw.sh [NAME...]   (default: all; e.g. smoke jit)
 #   needs $MINIDEXED_IP (tools/deploy.py) and the console
@@ -50,6 +52,17 @@ fi
 { echo "$Mark"; sed -E 's/^(\s*tone_generators\s*=\s*)[^,]*,/\18,/' "$OUT/card-minidexed.lua"; } > "$OUT/test-minidexed.lua"
 grep -Eq '^\s*tone_generators\s*=\s*8,' "$OUT/test-minidexed.lua" ||
 	{ echo "run-hw.sh: no tone_generators line in the card's minidexed.lua" >&2; exit 1; }
+# ... and what QEMU's card has for the tests (qemu/make-sd.sh): the debug log
+# lines they read, an LCD, no splash, dashboard or welcome; and nothing that
+# plays or listens on its own (the demo, OSC)
+cat >> "$OUT/test-minidexed.lua" <<'SETTINGS'
+
+-- (tests/hw/run-hw.sh: as QEMU's card)
+debug = debug or {}; debug.log = "debug"; debug.demo = false
+display = display or {}; display.type = "hd44780"; display.welcome = ""
+screen = screen or {}; screen.splash = ""; screen.splash_white_ms = 0; screen.dashboard = ""
+network = network or {}; network.osc = false
+SETTINGS
 cp "$OUT/card-minidexed.lua" "$OUT/card-minidexed.lua.keep"	# (the next run's get overwrites it)
 $DEPLOY put "$OUT/test-minidexed.lua" minidexed.lua || exit 1
 # The last test's quit reboots the Pi: the card is written once it is back
