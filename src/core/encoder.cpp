@@ -28,10 +28,10 @@ static CGPIOManager *s_pManager = 0;
 static unsigned s_nEventDevice = 0;
 static CControlEncoder *s_pEncoders[CControlEncoder::MaxEncoders];
 
-void CControlEncoder::Initialize (CGPIOManager *pManager, unsigned nEventDevice)
+void CControlEncoder::Initialize (CGPIOManager *pManager)
 {
 	s_pManager = pManager;
-	s_nEventDevice = nEventDevice;
+	s_nEventDevice = CLuaAPI::RegisterDevice ("ui");
 }
 
 bool CControlEncoder::Set (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions)

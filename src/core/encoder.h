@@ -36,8 +36,9 @@ class CControlEncoder
 public:
 	static const unsigned MaxEncoders = 16;
 
-	// The GPIO manager and the event device (CUserInterface::Initialize)
-	static void Initialize (CGPIOManager *pManager, unsigned nEventDevice);
+	// The GPIO manager; registers the encoders' event device, "ui"
+	// (CUserInterface's constructor: the devices' ids in that order)
+	static void Initialize (CGPIOManager *pManager);
 
 	// Slot nIndex (from 0: md_control_encoder converts Lua's): an encoder
 	// on these pins (nClock 0: none);

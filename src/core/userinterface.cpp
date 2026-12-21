@@ -44,7 +44,7 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 	m_nLCDChunk (100),
 	m_nLCDQueued (0)
 {
-	m_nEventDevice = CLuaAPI::RegisterDevice ("ui");
+	CControlEncoder::Initialize (m_pGPIOManager);
 }
 
 CUserInterface::~CUserInterface (void)
@@ -183,8 +183,6 @@ bool CUserInterface::Initialize (void)
 	{
 		LCDFlush (MaxLCDChunk);			// the boot screen at once
 	}
-
-	CControlEncoder::Initialize (m_pGPIOManager, m_nEventDevice);
 
 	return true;
 }

@@ -31,9 +31,9 @@
 
 class CMiniDexed;
 
-// The display, and the "ui" event device that the controls' encoders
-// (encoder.h) send their detents to. The controls and the menus are Lua's
-// (lua/ui.lua, lua/menu.lua).
+// The display; it sets the controls' encoders up (encoder.h: the "ui"
+// event device they send their detents to). The controls and the menus
+// are Lua's (lua/ui.lua, lua/menu.lua).
 class CUserInterface
 {
 public:
@@ -79,7 +79,6 @@ private:
 	CST7789Device  *m_pST7789;
 	CWriteBufferDevice *m_pLCDBuffered;
 
-	unsigned m_nEventDevice;	// "ui"
 	unsigned m_nLCDWrites;
 	unsigned m_nLCDChunk;
 	unsigned m_nLCDQueued;
