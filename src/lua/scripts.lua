@@ -48,8 +48,23 @@
 --                                 the boot loaded them (MIDI System Reset)
 --   scripts.list()                the loaded scripts' names, in load order
 --   scripts.is_loaded(name)       true if a script of that name is loaded
---   scripts.poll()                undoes the replacements that failed (the
---                                 main loop: live.lua)
+--   scripts.loaded                name -> { name, from, source, exports,
+--                                 since, previous }
+--   scripts.errors                name -> the last error loading it or since
+--   scripts.files()               the names of the scripts in M.Dir, sorted
+--   scripts.valid_name(name)      true if name will do for a script (1-32
+--                                 letters, digits, _ and -)
+--   scripts.poll()                undoes the replacements that failed (a
+--                                 main-loop task: main.tasks)
+--   scripts.start(cfg)            the boot step: the settings, then M.Dir's
+--   scripts.configure(cfg)        the SysEx settings (live)
+--   scripts.sysex(device, data, n, cable)  a script SysEx message (midi.lua):
+--                                 the status sent back
+--   scripts.Header                F0 7D 4D 44, MiniDexed's SysEx (below;
+--                                 the operators' extension's too)
+--   scripts.put_header(buf)       writes it into buf[0..3]
+--   scripts.is_ours(data, n)      true if data begins with it (and has a
+--                                 command and F7)
 --
 -- Scripts a performance needs (its load_scripts, performance.lua), or a
 -- setting chooses (screen.dashboard), are kept in M.LibraryDir, which the
@@ -116,12 +131,27 @@ local lfs = require "lfs"
 local hooks = require "hooks"
 local datafile = require "datafile"
 local fault = require "fault"
+local config = require "config"
+local native = require "native"
+local util = require "util"
 -- Midi and performance are required where used, as they require this
 -- module; perfjson too, as the boot does not load it.
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 
 local M = {}
+
+M.Header = { 0xF0, 0x7D, 0x4D, 0x44 }   -- (7D: non-commercial; 4D 44: "MD")
+
+function M.put_header(buf)
+  local h = M.Header
+  buf[0], buf[1], buf[2], buf[3] = h[1], h[2], h[3], h[4]
+end
+
+function M.is_ours(data, n)
+  local h = M.Header
+  return n >= 6 and data[0] == h[1] and data[1] == h[2] and data[2] == h[3] and data[3] == h[4]
+end
 
 M.Dir = "SD:/lua/scripts"               -- (a directory: no "/" at the end, as every Dir)
 M.MaxSize = 65536               -- the largest script accepted over SysEx
@@ -139,9 +169,6 @@ local order = {}                -- names, in load order
 M.loaded = loaded
 M.errors = {}                   -- name -> the last error loading it or since
 
-local native = require "native"
-local util = require "util"
-local traceback = debug.traceback  -- (a script may set the global debug to anything)
 local function clock() return tonumber(native.md_clock_us()) end
 
 local log = util.logger("scripts")
@@ -193,14 +220,12 @@ local undo = {}         -- name -> the error that undoes it at M.poll (see M.loa
 function M.unload(name)
   local s = loaded[name]
   if not s then return nil, "not loaded: " .. tostring(name) end
-  undo[name] = nil              -- (a failure of this version: not of the next)
   if s.exports and type(s.exports.unload) == "function" then
-    local ok, err = xpcall(s.exports.unload, traceback)
-    if not ok then
-      fault.signal("script " .. name, "unload failed: " .. tostring(err))
-      log.error("%s: unload failed: %s", name, tostring(err))
-    end
+    -- (as the script's, so that what it does there is released with it)
+    hooks.call({ owner = name, timed = false }, "script " .. name .. ": unload",
+               s.exports.unload)
   end
+  undo[name] = nil              -- (a failure of this version: not of the next)
   release(name)
   loaded[name] = nil
   for i = #order, 1, -1 do
@@ -385,22 +410,12 @@ function M.load_all()
   return count
 end
 
-local function mkdirs(path)
-  local dir = ""
-  for part in path:gmatch("[^/]+/") do
-    dir = dir .. part
-    if dir:sub(-2) ~= ":/" and not lfs.attributes(dir:sub(1, -2)) then
-      lfs.mkdir(dir:sub(1, -2))
-    end
-  end
-end
-
 -- Writes a script to M.Dir (library: to M.LibraryDir)
 function M.store(name, source, library)
   if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
   local dir = library and M.LibraryDir or M.Dir
   local path = dir .. "/" .. name .. ".lua"
-  mkdirs(dir .. "/")
+  lfs.mkdirs(dir)
   local ok, err = datafile.write(path, source)
   if not ok then return nil, err end
   log("stored %s", path)
@@ -431,8 +446,6 @@ local held = {}
 M.held = held
 M.PerformanceSlot = "performance"
 
-local function safe_mode() return rawget(_G, "MINIDEXED_SAFE") ~= nil end
-
 -- A library script's path and source: from M.LibraryDir, else M.Dir; or
 -- nil and why
 local function find(name)
@@ -446,7 +459,7 @@ end
 
 -- Loads a script by name: the path it came from, or nil and why
 local function load_named(name)
-  if safe_mode() then return nil, name .. ": not loaded (safe mode)" end
+  if native.safe then return nil, name .. ": not loaded (safe mode)" end
   local path, source = find(name)
   if not path then return nil, source end
   local ok, err = M.load(name, source, path)
@@ -560,10 +573,12 @@ local function text(data, i, j)
   return table.concat(t)
 end
 
-local reply = ffi.new("uint8_t[10]", 0xF0, 0x7D, 0x4D, 0x44, Reply, 0, 0, 0, 0, 0xF7)
+local reply = ffi.new("uint8_t[10]")
+M.put_header(reply)
+reply[4], reply[9] = Reply, 0xF7
 local function answer(device, cable, command, status, seq)
   seq = seq or 0
-  reply[5], reply[6] = band(command, 0x7F), status      -- (F0 7D 4D 44 F7 has 0xF7 here)
+  reply[5], reply[6] = band(command, 0x7F), status
   reply[7], reply[8] = band(seq, 0x7F), band(rshift(seq, 7), 0x7F)
   require("midi").send(device, reply, 10, cable)
   return status
@@ -620,7 +635,7 @@ local function performance_received(t, text)
   local performance = require "performance"
   performance.apply_table(root)
   log("performance %s received (%d bytes)%s", t.name, t.size, t.store and ", saved" or "")
-  if t.store and not performance.save_new((t.name:gsub('[%c\\/:*?"<>|]', "_"))) then
+  if t.store and not performance.save_new(t.name) then
     return St.store_failed
   end
   return St.ok
@@ -673,7 +688,7 @@ local function put_number(buf, i, v, k)
 end
 
 local function send_head(command)
-  send_buf[0], send_buf[1], send_buf[2], send_buf[3] = 0xF0, 0x7D, 0x4D, 0x44
+  M.put_header(send_buf)
   send_buf[4], send_buf[5] = Send, command
   return 6
 end
@@ -769,10 +784,15 @@ end
 -- At boot (main.lua): the settings, then every script on the SD card
 M.boot_loads = false            -- the boot loaded M.Dir's scripts (scripts.reset)
 
+-- The SysEx settings, live
+function M.configure(cfg)
+  M.sysex_enabled, M.sysex_network = cfg.lua.script_sysex, cfg.lua.script_sysex_network
+end
+config.on_change({ "lua.script_sysex", "lua.script_sysex_network" }, M.configure)
+
 function M.start(cfg)
-  M.sysex_enabled = cfg.lua.script_sysex
-  M.sysex_network = cfg.lua.script_sysex_network
-  if rawget(_G, "MINIDEXED_SAFE") then
+  M.configure(cfg)
+  if native.safe then
     log("safe mode: the scripts in %s are not loaded", M.Dir)
   elseif cfg.lua.scripts then
     M.boot_loads = true

@@ -12,7 +12,7 @@
 --   i2c.scan()                         the addresses that answer (a table)
 --
 -- bytes: a table of numbers 0-255 or a string. Addresses are 7-bit
--- (0x03-0x77). The bus is the Pi's I2C bus (GPIO 2 SDA, 3 SCL) at 400 kHz,
+-- (config.I2CAddresses: 0x03-0x77). The bus is the Pi's I2C bus (GPIO 2 SDA, 3 SCL) at 400 kHz,
 -- shared with an I2C display and the DAC: choose other addresses. Each call
 -- waits for its transfer, in the main loop (about 25 us a byte): keep them
 -- short, a few bytes every few ms (sched.every), not hundreds at once.
@@ -25,11 +25,13 @@
 
 local ffi = require "ffi"
 local native = require "native"
+local config = require "config"
 
 local M = {}
 
+local Stuck, NoBus = -5, -7     -- (the errors that end a scan)
 M.Errors = { [-1] = "bad parameter", [-2] = "no answer", [-3] = "clock stretch timeout",
-       [-4] = "data left", [-5] = "timeout (bus stuck)", [-6] = "bus busy", [-7] = "no I2C bus" }
+       [-4] = "data left", [Stuck] = "timeout (bus stuck)", [-6] = "bus busy", [NoBus] = "no I2C bus" }
 
 local function err(code)
   return nil, M.Errors[code] or ("error %d"):format(code)
@@ -53,7 +55,9 @@ local function bytes_of(buf, n)
 end
 
 local function valid(address)
-  return type(address) == "number" and address >= 0x03 and address <= 0x77
+  local range = config.I2CAddresses
+  return type(address) == "number" and address % 1 == 0
+         and address >= range[1] and address <= range[2]
 end
 
 function M.write(address, bytes)
@@ -90,9 +94,9 @@ end
 function M.scan()
   local found = {}
   local buf = ffi.new("uint8_t[1]")
-  for address = 0x03, 0x77 do
+  for address = config.I2CAddresses[1], config.I2CAddresses[2] do
     local r = native.md_i2c_read(address, buf, 1)
-    if r == -7 or r == -5 then return found, M.Errors[r] end
+    if r == NoBus or r == Stuck then return found, M.Errors[r] end
     if r == 1 then found[#found + 1] = address end
     native.md_watchdog_kick()
   end

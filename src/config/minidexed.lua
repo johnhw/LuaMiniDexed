@@ -31,8 +31,8 @@ sound = {
 engine = {
   type = "msfa",          -- msfa (modern), mki (Mark I) or opl
   preset = nil,           -- a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony, for each of them this file leaves out: "TG16 192kHz", "TG16 48kHz", "TG16 48kHz safe", "TG16 96kHz", "TG32 48kHz", "TG32 96kHz", "TG64 48kHz", "TG64x32 48kHz", "default", "risky", "super-safe"; nil: none
-  tone_generators = nil,  -- 1 to 64 (1 on a Pi 1); nil: engine.preset's, else 32 on a Pi 4 or 5, 8 on a Pi 2 or 3
-  polyphony = nil,        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: engine.preset's if it has one, else 32 on a Pi 4 or 5 (1536 / TGs above 48 TGs: 24 for 64), 16 on a Pi 2 or 3 (128 / TGs above 8), 8 on a Pi 1
+  tone_generators = nil,  -- 1 to 64 (1 on a Pi 1); nil: engine.preset's, else 32 on a Pi 4 or 5, 8 on a Pi 2 or 3, 1 on a Pi 1
+  polyphony = nil,        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: engine.preset's if it has one, else 32 (1536 / TGs above 48 TGs) on a Pi 4 or 5, 16 (128 / TGs above 8 TGs) on a Pi 2 or 3, 8 on a Pi 1
   cpu_guard = true,       -- fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed
 }
 
@@ -40,16 +40,16 @@ engine = {
 reverb = {
   type = "plate",             -- plate, or dattorro (Jon Dattorro's, from his 1997 paper)
   size = 0.7,                 -- 0 to 1; each of the reverb's settings (both types take them)
-  high_damp = 0.5,            -- 0 to 1
-  low_damp = 0.5,             -- 0 to 1; the plate only
-  low_pass = 0.3,             -- 0 to 1
-  diffusion = 0.65,           -- 0 to 1
+  high_damp = 0.5,            -- 0 to 1; the loss of highs in the tail
+  low_damp = 0.5,             -- 0 to 1; the loss of lows in the tail: the plate only
+  low_pass = 0.3,             -- 0 to 1; darkens the reverb: the plate's output filter, Dattorro's input bandwidth (lower is darker)
+  diffusion = 0.65,           -- 0 to 1; lower makes the tail more echoey (the plate's best: 0.65)
   level = 1,                  -- 0 to 4; the tail's level (0: off)
   enabled = true,             -- false: out of the route (the TGs' reverb sends go nowhere)
   dattorro = {
     predelay = 0,               -- 0 to 500; ms before the tail starts
-    input_diffusion_1 = 0.75,   -- 0 to 0.9
-    input_diffusion_2 = 0.625,  -- 0 to 0.9
+    input_diffusion_1 = 0.75,   -- 0 to 0.9; the first two input allpasses: how much the input is smeared
+    input_diffusion_2 = 0.625,  -- 0 to 0.9; the other two
     modulation = 1,             -- 0 to 4; the depth of the tail's chorus (1: the paper's)
     modulation_rate = 1,        -- 0 to 10; Hz
     size = 1,                   -- 0.25 to 2; scales every delay (1: the paper's)
@@ -68,7 +68,7 @@ delay = {
   ping_pong = 0,     -- 0 to 1; 1 bounces the echoes between left and right
   level = 0,         -- 0 to 4; the echoes' level (0: off)
   reverb_send = 0,   -- 0 to 1; how much of the echoes go on into the reverb
-  enabled = true,
+  enabled = true,    -- false: out of the route
 }
 
 -- Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off
@@ -77,7 +77,7 @@ chorus = {
   depth = 2,       -- 0 to 10; ms, each voice's sweep either side of the delay
   delay = 12,      -- 5 to 30; ms, the voices' centre
   level = 0,       -- 0 to 2; the voices' level (0: off; 1: as loud as the dry)
-  enabled = true,
+  enabled = true,  -- false: out of the route
 }
 
 -- Equalizer on the whole mix, after the effects: a low shelf, three peaks, a high shelf; a band at 0 dB is off, and all at 0 dB take the EQ out of the path
@@ -95,14 +95,14 @@ eq = {
   mid3_q = 1,        -- 0.1 to 10; higher is narrower (1: about 1.4 octaves)
   high_freq = 8000,  -- 20 to 20000; Hz, the high shelf's midpoint (half its gain)
   high_gain = 0,     -- -24 to 24; dB (0: off)
-  enabled = true,
+  enabled = true,    -- false: out of the route
 }
 
 -- The stereo field of the whole mix, after the EQ: its width and its position; at width 1 and position 0 (the default) it is out of the path
 stereo = {
   width = 1,       -- 0 to 2; 0 mono, 1 as it is, 2 twice as wide (the side signal's gain: a centred sound keeps its level)
   position = 0,    -- -1 to 1; -1 all left, 0 as it is, 1 all right: the field moved, the far channel crossing over at constant power
-  enabled = true,
+  enabled = true,  -- false: out of the route
 }
 
 -- Compressor on the whole mix, last (before sound.master_volume): the TGs' compressor's settings (each TG has its own, compressor in its performance settings), the channels linked; off until enabled
@@ -112,7 +112,7 @@ compressor = {
   ratio = 2,        -- 1 to 20; dB in for each dB out above the threshold (1: none)
   attack = 5,       -- 1 to 1000; ms, the gain's time constant down
   release = 200,    -- 10 to 5000; ms, and up
-  enabled = false,
+  enabled = false,  -- true: on (off by default)
 }
 
 -- MIDI
@@ -180,7 +180,7 @@ performance = {
 -- Display: which one, its size in characters, what it shows; its own settings are in the section of its type
 display = {
   type = "none",             -- none, hd44780, ssd1306 or st7789
-  columns = nil,             -- 1 to 40; nil: the display's: 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)
+  columns = nil,             -- 1 to 40; nil: the display's (config.DisplaySizes): 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)
   rows = nil,                -- 1 to 8; nil: 2 (an SSD1306: a row per 16 pixels)
   midi_activity = false,     -- the last column of line 1 flashes * for a note, ~ for a CC
   show_midi_edits = true,    -- a voice parameter changed by SysEx (an editor) is shown for a moment

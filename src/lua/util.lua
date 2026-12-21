@@ -14,6 +14,9 @@
 --                             .replaced the one it replaced) without the
 --                             nodes of owner: the new top, or nil
 --   util.round(v)             to the nearest whole number
+--   util.is_list(t)           true if t's keys are just 1..#t
+--   util.number_text(v)       a finite number as the shortest text that
+--                             reads back the same ("%d" if whole)
 
 local M = {}
 
@@ -63,6 +66,24 @@ end
 
 function M.round(v)
   return math.floor(v + 0.5)
+end
+
+function M.is_list(t)
+  local n = #t
+  for k in pairs(t) do
+    if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then return false end
+  end
+  return true
+end
+
+local Digits = { "%.14g", "%.15g", "%.16g" }
+function M.number_text(v)
+  if v % 1 == 0 and v > -2^53 and v < 2^53 then return ("%d"):format(v) end
+  for _, f in ipairs(Digits) do
+    local s = f:format(v)
+    if tonumber(s) == v then return s end
+  end
+  return ("%.17g"):format(v)
 end
 
 -- md_log, or print where there is no native (the host's checks)

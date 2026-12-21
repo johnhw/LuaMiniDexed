@@ -1,9 +1,26 @@
 -- hooks.lua: named hook points, each with an ordered list of handlers.
 --
 --   hooks.on(point, fn [, opts])   add fn to a point; returns fn
---   hooks.off(point, fn_or_name)   remove a handler (by name: from a
---                                  script, only one of its own)
+--   hooks.off(point, fn_or_name [, owner])  remove a handler; true if one
+--                                  went. By name, only owner's (default
+--                                  hooks.owner_now(): from a script, one
+--                                  of its own; false: MiniDexed's own)
 --   hooks.run(point, ...)          call the handlers in order (see below)
+--   hooks.call(entry, where, fn, ...)  runs fn(...) as entry.owner's
+--                                  (hooks.as), timed: true and fn's
+--                                  results; or false and why, reported as
+--                                  where (fault.report; where may be a
+--                                  function(entry) giving it, made only on
+--                                  a failure) and entry.owner's script
+--                                  told (hooks.failed). Why: an error, or
+--                                  too slow time after time (fault.slow,
+--                                  over entry.slow_ms if set): for a
+--                                  script's entry, or one with
+--                                  entry.slow_stops; a built-in one is
+--                                  only logged. entry.timed == false: not
+--                                  timed. The caller removes the entry.
+--                                  The runner of hooks, tasks, setting
+--                                  handlers, commands and actions
 --   hooks.remove_owner(owner)      remove every handler of a script
 --   hooks.on_release(name, fn, reset)  a module's release, fn(owner):
 --                                  what it keeps of a script's goes (its
@@ -21,9 +38,17 @@
 --                                  the traceback)
 --   hooks.point(name)              declares a point of a script's own, so
 --                                  that hooks.on takes it without a warning
---   hooks.failed(owner, err)       a script's handler or task failed (the
---                                  hooks here, sched's tasks): scripts.lua
---                                  sets it, to undo a reload that fails
+--   hooks.failed(owner, err)       a script's thing failed (hooks.call):
+--                                  scripts.lua sets it, to undo a reload
+--                                  that fails
+--   hooks.removed(points)          set by midi.lua: called after a
+--                                  script's handlers went, { [point] = true }
+--   hooks.describe(entry)          "owner:name" of a handler or task
+--   hooks.list()                   { point = { "owner:name", ... } }
+--   hooks.lists                    point -> its handlers (nil: none), to
+--                                  test cheaply before hooks.run
+--   hooks.errors                   handlers failed so far
+--   hooks.Points                   the points known: { [name] = true }
 --
 -- opts (or a string, the name):
 --   name   a name, unique for its owner in this point: adding a handler
@@ -120,6 +145,9 @@
 --       the HDMI screen's background was cleared and its frames drawn
 --       (screen.lua): draw what a script keeps there (headers, pictures).
 --       Run after each layout, and again whenever its handlers change
+--   osc.message (address, args, msg)
+--       an OSC message arrived (osc.lua), before the built-in addresses.
+--       true: used up
 --   print (text)
 --       a line printed (logging.lua: print's arguments joined by tabs, as
 --       print writes them), also when the log level is off: the screen's
@@ -189,7 +217,8 @@ for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_afte
         "net.up",
         "ui.event", "ui.input", "keys", "display.draw", "menu.build", "menu.shown", "performance.load",
         "performance.applied", "performance.save", "tempo.start", "tempo.stop",
-        "tempo.continue", "tick", "file.changed", "screen.layout", "print" } do
+        "tempo.continue", "tick", "file.changed", "screen.layout", "osc.message",
+        "print" } do
   M.Points[p] = true
 end
 
@@ -231,13 +260,16 @@ function M.on(point, fn, opts)
   if owner == nil then owner = M.owner_now() else owner = owner or nil end
   if not M.Points[point] then
     M.Points[point] = true              -- (warned of once)
-    log("%s%s: no such hook point (hooks.point declares a script's own)",
-        owner and (owner .. ": ") or "", point)
+    local text = ("%s%s: no such hook point (hooks.point declares a script's own)")
+                 :format(owner and (owner .. ": ") or "", point)
+    log.warn("%s", text)
+    fault = fault or require "fault"
+    fault.warn("hooks", text)
   end
   local name = opts.name
   local order = opts.order or 0
   seq = seq + 1
-  local e = { fn = fn, name = name, owner = owner, order = order, seq = seq }
+  local e = { fn = fn, name = name, owner = owner, order = order, seq = seq, point = point }
 
   local list = filtered(point, function(o)
     return o.fn == fn or (name ~= nil and o.name == name and o.owner == owner)
@@ -251,11 +283,12 @@ function M.on(point, fn, opts)
   return fn
 end
 
-function M.off(point, what)
+function M.off(point, what, owner)
   if what == nil then return false end  -- (not every handler without a name)
-  local owner = M.owner_now()
+  local any = owner == nil and M.owner_now() == nil     -- (MiniDexed's code: anyone's)
+  if owner == nil then owner = M.owner_now() else owner = owner or nil end
   local list, removed = filtered(point, function(o)
-    return o.fn == what or (o.name == what and (owner == nil or o.owner == owner))
+    return o.fn == what or (o.name == what and (any or o.owner == owner))
   end)
   if removed then set(point, list) end
   return removed
@@ -316,23 +349,44 @@ local function describe(e)
 end
 M.describe = describe
 
--- Errors: logged with a traceback, and the handler removed
 M.errors = 0
 
 M.failed = function() end
 
-local function failed(point, e, err)
-  M.errors = M.errors + 1
-  fault = fault or require "fault"
-  fault.signal(point .. " handler", err)
-  log.error("%s handler %s failed, removed: %s", point, describe(e), tostring(err))
-  local list, removed = filtered(point, function(o) return o == e end)
-  if removed then
-    set(point, list)
-    if e.owner then M.removed({ [point] = true }) end
-  end
-  if e.owner then M.failed(e.owner, err) end
+-- hooks.call's end: fn's results, or the failure reported and false, why
+local function place(where, entry)
+  if type(where) == "function" then return where(entry) end
+  return where
 end
+local function finish(entry, where, t0, previous, ok, ...)
+  local us = fault.clock() - t0
+  M.current = previous
+  local why
+  if not ok then
+    why = tostring((...))
+  elseif entry.timed ~= false and fault.slow(entry, us, entry.slow_ms) then
+    why = ("too slow: %d ms, %d times in a row"):format(us / 1000, fault.SlowTimes)
+    if not (entry.owner or entry.slow_stops) then
+      log.warn("%s: a built-in one, %s", place(where, entry), why)
+      return true, ...
+    end
+  else
+    return true, ...
+  end
+  fault.report(place(where, entry), why)
+  if entry.owner then M.failed(entry.owner, why) end
+  return false, why
+end
+
+function M.call(entry, where, fn, ...)
+  fault = fault or require "fault"
+  local previous = M.current
+  M.current = entry.owner or false
+  return finish(entry, where, fault.clock(), previous, xpcall(fn, traceback, ...))
+end
+local call_entry = M.call
+
+local function handler_where(e) return e.point .. " handler " .. describe(e) end
 
 function M.run(point, ...)
   local list = lists[point]
@@ -340,22 +394,20 @@ function M.run(point, ...)
     M.Points[point] = true
     return nil
   end
-  fault = fault or require("fault")
-  local previous = M.current
   for i = 1, #list do
     local e = list[i]
-    M.current = e.owner or false
-    local t0 = fault.clock()
-    local ok, r = xpcall(e.fn, traceback, ...)
-    local us = fault.clock() - t0
-    M.current = previous
+    local ok, r = call_entry(e, handler_where, e.fn, ...)
     if not ok then
-      failed(point, e, r)
-    elseif fault.slow(e, us, e.owner) then
-      failed(point, e, ("too slow: %d ms, %d times in a row"):format(us / 1000,
-                    fault.SlowTimes))
+      -- failed or too slow: it goes; the others, and the built-in, go on
+      M.errors = M.errors + 1
+      local rest, removed = filtered(point, function(o) return o == e end)
+      if removed then
+        set(point, rest)
+        if e.owner then M.removed({ [point] = true }) end
+      end
+    elseif r then
+      return r
     end
-    if ok and r then return r end
   end
   return nil
 end

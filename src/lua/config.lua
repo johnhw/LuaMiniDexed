@@ -1,6 +1,4 @@
--- config.lua
---
--- MiniDexed's settings: SD:/minidexed.lua.
+-- config.lua: MiniDexed's settings, SD:/minidexed.lua: read, checked, changed live.
 --
 -- The settings file is Lua (datafile.lua), in sections:
 --
@@ -43,15 +41,27 @@
 -- platform holds what C++ (CConfig) says of the hardware and its own
 -- limits: Model (the Pi: 1 to 5), MultiCore (boolean), AllToneGenerators
 -- (the most TGs: 64, or 1 on a single core), MaxNotes (the most notes a TG
--- can play: 64), ThruRoutes, MaxEncoders, MaxRouteSteps (M.ThruRoutes, ...).
--- How many TGs and notes to use by default, for each model, is decided
--- here (M.ModelDefaults).
+-- can play: 64), and the sizes of C++'s tables the settings fill:
+-- ThruRoutes (CMIDIDevice::ThruRoutes, midi.thru), MaxEncoders
+-- (CControlEncoder::MaxEncoders, controls.encoders), MaxRouteSteps
+-- (CEffects::MaxSteps, sound.effects_route), MaxPanes
+-- (CScreenConsole::MaxPanes, screen.panes). config.platform is the one
+-- the settings were loaded with: other modules read these there
+-- (config.platform.MaxEncoders). How many TGs and notes to use by default,
+-- for each model, is decided here (M.ModelDefaults).
 --
 -- The settings themselves are data, in lua/configschema.lua (which says
 -- how to add one). tools/ini2lua.py converts the minidexed.ini of older
 -- versions.
 
 local datafile = require "datafile"
+local schema = require "configschema"
+local util = require "util"
+-- The kinds shared with the performance files (kinds.lua): checks and
+-- descriptions; the settings' own kinds are added below
+local kinds = require "kinds"
+local buttons = require "buttons"
+local hooks = require "hooks"
 -- Fault is required where used: the host tools load this module.
 
 local M = {}
@@ -61,35 +71,32 @@ M.LastGood = "SD:/minidexed.last-good.lua"
 M.current = nil                 -- set when M.File is loaded
 
 -- The sections and settings (lua/configschema.lua)
-local schema = require "configschema"
 M.sections, M.schema = schema.sections, schema.schema
 
 M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }        -- (md_log_level)
 -- An encoder's resolution: the transitions of its two pins in a detent
 -- (CControlEncoder)
 M.EncoderResolutions = { full = 4, half = 2, quarter = 1 }
--- The limits of the C++ code (the platform gives them; these when it does
--- not, as in tests on the host)
-M.ThruRoutes = 32               -- CMIDIDevice::ThruRoutes (midi.thru)
-M.MaxEncoders = 16              -- CControlEncoder::MaxEncoders (controls.encoders)
-M.MaxRouteSteps = 8             -- CEffects::MaxSteps (sound.effects_route)
-M.MaxPanes = 16                 -- CScreenConsole::MaxPanes (screen.panes)
 M.SampleRate = 48000            -- Hz: sound.sample_rate when nothing sets it
 M.BlockFrames = 64              -- Synth_Dexed's _N_: a TG renders whole blocks
-local Limits = { "ThruRoutes", "MaxEncoders", "MaxRouteSteps", "MaxPanes" }
+M.HdmiChunkUnit = 384           -- frames: HDMI's chunk is a multiple (Circle's assert)
+M.HdmiChunks = 6                -- HDMI's default chunk, in those units
+M.I2CAddresses = { 0x03, 0x77 } -- the 7-bit addresses a device may have (i2c.lua too)
+
+-- The platform when none was given (tests on the host): a Pi 1's, and C++'s
+-- limits (above) as they are
+local Pi1 = { Model = 1, AllToneGenerators = 1, MaxNotes = 64, MultiCore = false,
+              ThruRoutes = 32, MaxEncoders = 16, MaxRouteSteps = 8, MaxPanes = 16 }
+
+-- The platform the checks go by: the one resolved last
+local platform_now = Pi1
+local function limit(name) return platform_now[name] or Pi1[name] end
 
 ---------------------------------------------------------------------------
 -- Checking values
 
-local util = require "util"
 local log = util.logger("config")
 local copy, same, lookup, set = util.copy, util.same, util.lookup, util.put
-
--- The kinds shared with the performance files (kinds.lua): checks and
--- descriptions; the settings' own kinds are added below
-local kinds = require "kinds"
-local buttons = require "buttons"
-local hooks = require "hooks"
 local whole = kinds.whole
 
 local function ip(v)
@@ -118,13 +125,9 @@ local function is_pin(p) return whole(p) and p >= 1 and p <= 53 end
 -- None passes: not valid (the default used: the board's encoder, say,
 -- rather than none)
 local function list_of(v, ok)
-  if type(v) ~= "table" then return nil end
-  local n = #v
-  for k in pairs(v) do
-    if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then return nil end
-  end
+  if type(v) ~= "table" or not util.is_list(v) then return nil end
   local out, bad = {}, {}
-  for i = 1, n do
+  for i = 1, #v do
     if ok(v[i]) then out[#out + 1] = v[i] else bad[#bad + 1] = ("[%d]"):format(i) end
   end
   if #bad == 0 then return v end
@@ -144,9 +147,9 @@ local FieldKinds = {
   -- an action, or a list of them run in order
   action = { function(a)
       if type(a) == "string" then return true end
-      if type(a) ~= "table" or #a == 0 then return false end
-      for k, x in pairs(a) do
-        if not whole(k) or k < 1 or k > #a or type(x) ~= "string" then return false end
+      if type(a) ~= "table" or #a == 0 or not util.is_list(a) then return false end
+      for _, x in ipairs(a) do
+        if type(x) ~= "string" then return false end
       end
       return true
     end, "\"action\" or { \"action\", ... }" },
@@ -337,10 +340,14 @@ end
 -- kept to the range), or nil if it is not one
 local check = setmetatable({
   pin = function (v) if is_pin(v) then return v end end,
-  i2c = function (v) if whole(v) and v >= 0x03 and v <= 0x77 then return v end end,
+  i2c = function (v)
+    if whole(v) and v >= M.I2CAddresses[1] and v <= M.I2CAddresses[2] then return v end
+  end,
   ip = ip,
   thru = function (v)
-    if type(v) ~= "table" or #v > M.ThruRoutes or next(v) ~= nil and #v == 0 then return nil end
+    if type(v) ~= "table" or #v > limit("ThruRoutes") or next(v) ~= nil and #v == 0 then
+      return nil
+    end
     local out = {}
     for i, r in ipairs(v) do
       if type(r) ~= "table" or type(r.from) ~= "string" or type(r.to) ~= "string"
@@ -371,7 +378,7 @@ local check = setmetatable({
     return out, table.concat(bad, ", ") -- (the rest kept)
   end,
   route = function (v)          -- fx.route checks the names
-    if type(v) ~= "table" or #v > M.MaxRouteSteps then return nil end
+    if type(v) ~= "table" or #v > limit("MaxRouteSteps") then return nil end
     local out = {}
     for i, step in ipairs(v) do
       if type(step) ~= "table" or type(step.effect) ~= "string"
@@ -383,15 +390,15 @@ local check = setmetatable({
     return out
   end,
   panes = function (v)          -- screen.layout checks each pane
-    if type(v) ~= "table" or #v > M.MaxPanes then return nil end
-    for k, p in pairs(v) do
-      if not whole(k) or k < 1 or k > #v or type(p) ~= "table" then return nil end
+    if type(v) ~= "table" or #v > limit("MaxPanes") or not util.is_list(v) then return nil end
+    for _, p in ipairs(v) do
+      if type(p) ~= "table" then return nil end
     end
     return v
   end,
   buttons = function (v) return list_of(v, button) end,
   encoders = function (v)
-    if type(v) ~= "table" or #v > M.MaxEncoders then return nil end
+    if type(v) ~= "table" or #v > limit("MaxEncoders") then return nil end
     return list_of(v, encoder)
   end,
   modules = function (v)
@@ -415,13 +422,16 @@ local function expect(s)
   local kind = s[2]
   return kinds.expect(s) or ({
     pin = "a GPIO pin, 1-53",
-    i2c = "an I2C address, 0x03-0x77", ip = "an IP address (\"a.b.c.d\")",
-    thru = ("a list (%d at most) of { from = , to = }"):format(M.ThruRoutes),
+    i2c = ("an I2C address, 0x%02X-0x%02X"):format(M.I2CAddresses[1], M.I2CAddresses[2]),
+    ip = "an IP address (\"a.b.c.d\")",
+    thru = ("a list (%d at most) of { from = , to = }"):format(limit("ThruRoutes")),
     cc_map = "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)",
-    route = ("a list (%d at most) of { effect = , from = , to = }"):format(M.MaxRouteSteps),
-    panes = ("a list (%d at most) of panes, { name = , kind = , x = , y = , w = , h = , ... }"):format(M.MaxPanes),
+    route = ("a list (%d at most) of { effect = , from = , to = }"):format(limit("MaxRouteSteps")),
+    panes = ("a list (%d at most) of panes, { name = , kind = , x = , y = , w = , h = , ... }")
+            :format(limit("MaxPanes")),
     buttons = "a list of " .. describe_fields(M.ButtonFields) .. " (a trigger at least)",
-    encoders = ("a list (%d at most) of "):format(M.MaxEncoders) .. describe_fields(M.EncoderFields),
+    encoders = ("a list (%d at most) of "):format(limit("MaxEncoders"))
+               .. describe_fields(M.EncoderFields),
     modules = "{ module = { Name = value, ... }, ... }",
   })[kind]
 end
@@ -448,12 +458,12 @@ end
 -- The paths of the file's values that are not settings
 local function unknown(root, known)
   local found = {}
-  local function walk(t, prefix, depth)
+  local function walk(t, prefix)
     for k, v in pairs(t) do
       local path = prefix .. tostring(k)
       if known[path] == "group" then
         if type(v) == "table" then
-          walk(v, path .. ".", depth + 1)
+          walk(v, path .. ".")
         else
           found[#found + 1] = path
         end
@@ -462,7 +472,7 @@ local function unknown(root, known)
       end
     end
   end
-  walk(root, "", 0)
+  walk(root, "")
   table.sort(found)
   return found
 end
@@ -511,9 +521,6 @@ M.DisplaySizes = {
   end,
 }
 
--- The platform when none was given (tests on the host): a Pi 1's
-local Pi1 = { Model = 1, AllToneGenerators = 1, MaxNotes = 64, MultiCore = false }
-
 M.BoardDir = "SD:/boards"
 
 -- The settings of board preset name (a settings file), or nil
@@ -537,8 +544,9 @@ end
 
 -- The settings whose default (when the file leaves them nil) depends on
 -- the platform or on other settings, and their checks against the
--- platform: { path, function(settings, platform, warnings) }, in order,
--- after every row is read
+-- platform: { path, function(settings, platform, warnings, from_preset) },
+-- in order, after every row is read (from_preset: { [path] = true } for
+-- the values engine.preset gave)
 -- The TGs and the notes per TG when the settings leave them out, for each
 -- Pi model (platform.Model): tone_generators, and the polyphony that
 -- engine.tone_generators TGs get, polyphony for any count up to notes /
@@ -551,13 +559,8 @@ end
 -- platform.AllToneGenerators and any polyphony up to platform.MaxNotes can
 -- be set: these are only the defaults (engine.cpu_guard sheds notes if the
 -- CPU slows).
-M.ModelDefaults = {
-  [1] = { tone_generators = 1, polyphony = 8, notes = 8 },
-  [2] = { tone_generators = 8, polyphony = 16, notes = 128 },
-  [3] = { tone_generators = 8, polyphony = 16, notes = 128 },
-  [4] = { tone_generators = 32, polyphony = 32, notes = 1536 },
-  [5] = { tone_generators = 32, polyphony = 32, notes = 1536 },
-}
+-- (The table is configschema.lua's, which documents the defaults by it.)
+M.ModelDefaults = schema.ModelDefaults
 
 -- The defaults for platform (a model with none: the nearest older one)
 function M.model_defaults(platform)
@@ -573,8 +576,6 @@ function M.default_polyphony(platform, tgs)
   local n = math.min(d.polyphony, math.floor(d.notes / math.max(tgs or 1, 1)))
   return math.max(1, math.min(n, platform.MaxNotes))
 end
-
-local from_preset = {}           -- the paths resolve took from engine.preset
 
 M.Derived = {
   -- the sample rate: the file's, the preset's (resolve), else 48 kHz
@@ -620,17 +621,17 @@ M.Derived = {
   -- to a whole number of blocks a channel (a TG renders whole blocks: the
   -- rest of the last was lost, its pitch was off and it clicked), and to
   -- HDMI's 384 (Circle's assert stops the kernel)
-  { "sound.chunk_size", function(c, platform, warnings)
+  { "sound.chunk_size", function(c, platform, warnings, from_preset)
     local sound = c.sound
     -- (a preset's is for stereo PWM or I2S: HDMI and the 8 channels keep theirs)
     if from_preset["sound.chunk_size"] and (sound.device == "hdmi" or sound.quad_dac_8chan) then
       sound.chunk_size = nil
     end
     if sound.chunk_size then
-      local unit = sound.device == "hdmi" and 384
+      local unit = sound.device == "hdmi" and M.HdmiChunkUnit
         or M.BlockFrames * (not platform.MultiCore and 1 or sound.quad_dac_8chan and 8 or 2)
       local size = math.floor(sound.chunk_size / unit + 0.5) * unit
-      size = math.min(math.max(size, unit), math.floor(4096 / unit) * unit)
+      size = math.min(math.max(size, unit), math.floor(M.row("sound.chunk_size").max / unit) * unit)
       if size ~= sound.chunk_size then
         warnings[#warnings + 1] = ("sound.chunk_size: %d is not a multiple of %d: %d is used")
           :format(sound.chunk_size, unit, size)
@@ -639,7 +640,7 @@ M.Derived = {
       return
     end
     if sound.device == "hdmi" then
-      sound.chunk_size = 384 * 6
+      sound.chunk_size = M.HdmiChunkUnit * M.HdmiChunks
     elseif platform.MultiCore then
       sound.chunk_size = sound.quad_dac_8chan and 1024 or 256   -- 128 per channel
     else
@@ -697,9 +698,9 @@ end
 local function resolve(root, platform, warnings)
   root = root or {}
   platform = platform or Pi1
-  for _, k in ipairs(Limits) do M[k] = platform[k] or M[k] end
+  platform_now = platform
   local board = board_settings(root.board, platform, warnings)
-  from_preset = {}
+  local from_preset = {}        -- the paths taken from engine.preset
   local preset, preset_name = preset_settings(lookup(root, "engine.preset")
                                               or board and lookup(board, "engine.preset"), warnings)
   local c = {}
@@ -733,7 +734,7 @@ local function resolve(root, platform, warnings)
     set(c, path, value)
   end
 
-  for _, d in ipairs(M.Derived) do d[2](c, platform, warnings) end
+  for _, d in ipairs(M.Derived) do d[2](c, platform, warnings, from_preset) end
   controls_pins(c, warnings)
 
   for _, path in ipairs(unknown(root, known_paths())) do
@@ -866,22 +867,34 @@ local function schema_row(path)
 end
 M.row = schema_row              -- a setting's schema row, by path (nil: none)
 
-local handlers = {}             -- { paths, fn, owner }
+-- { paths, fn, owner }. Never changed: a change makes a new list, so that
+-- a handler may add or remove some while they run (and a run makes no
+-- garbage: a CC mapped to a setting sets it for every message)
+local handlers = {}
 
 function M.on_change(paths, fn)
   if type(paths) == "string" then paths = { paths } end
-  handlers[#handlers + 1] = { paths, fn, owner = hooks.owner_now() }
+  local new = { unpack(handlers) }
+  new[#new + 1] = { paths, fn, owner = hooks.owner_now(), timed = false }
+  handlers = new
+end
+
+local function without(drop)
+  local new = {}
+  for _, h in ipairs(handlers) do
+    if not drop(h) then new[#new + 1] = h end
+  end
+  handlers = new
 end
 
 hooks.on_release("config", function(owner)
-  for i = #handlers, 1, -1 do
-    if handlers[i].owner == owner then table.remove(handlers, i) end
-  end
+  without(function(h) return h.owner == owner end)
 end)
 
+-- path is p, or in p ("reverb.level" in "reverb")
 local function matches(h, path)
   for _, p in ipairs(h[1]) do
-    if path == p or path:sub(1, #p + 1) == p .. "." then return true end
+    if path == p or path:find(p, 1, true) == 1 and path:byte(#p + 1) == 46 then return true end
   end
   return false
 end
@@ -889,19 +902,12 @@ end
 -- Runs every handler of path; true if one of MiniDexed's own applied it
 local function changed(path)
   local applied = false
-  local list = { unpack(handlers) }     -- (a handler may add or remove some)
+  local list = handlers
   for _, h in ipairs(list) do
     if matches(h, path) then
       applied = applied or h.owner == nil
-      local ok, err = hooks.as(h.owner, h[2], M.current, path)
-      if not ok then
-        require("fault").report("config " .. path, err)
-        if h.owner then
-          for i = #handlers, 1, -1 do
-            if handlers[i] == h then table.remove(handlers, i) end
-          end
-          hooks.failed(h.owner, err)    -- (a script on probation is undone)
-        end
+      if not hooks.call(h, "config " .. path, h[2], M.current, path) and h.owner then
+        without(function(o) return o == h end)
       end
     end
   end
@@ -926,9 +932,14 @@ function M.set(path, value)
   if value == nil then
     v = copy(lookup(M.loaded or {}, path))
   else
-    v = check[s[2]](value, s)
+    local kept
+    v, kept = check[s[2]](value, s)
     if v == nil then
       return nil, ("%s: %s is not %s"):format(path, describe(value), expect(s))
+    elseif type(kept) == "string" then          -- (as load warns)
+      log.warn("%s: %s left out, not valid (the rest is used)", path, kept)
+    elseif kept then
+      log.warn("%s: %s is not %s: %s", path, describe(value), expect(s), describe(v))
     end
   end
   set(M.current, path, v)

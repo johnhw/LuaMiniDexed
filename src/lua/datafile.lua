@@ -18,6 +18,8 @@
 --
 -- datafile.serialize(value, indent) writes a value back as Lua source.
 
+local util = require "util"
+
 local M = {}
 
 local sethook = debug.sethook   -- (a script may set the global debug to anything)
@@ -159,7 +161,7 @@ end
 
 local Keywords = {}
 for w in ([[and break do else elseif end false for function if in local
-	    nil not or repeat return then true until while goto]]):gmatch("%a+") do
+            nil not or repeat return then true until while goto]]):gmatch("%a+") do
   Keywords[w] = true
 end
 
@@ -174,17 +176,10 @@ end
 function M.value_text(v)
   local t = type(v)
   if t == "number" then
-    if v == math.floor(v) and v > -2^53 and v < 2^53 then
-      return ("%d"):format(v)
-    end
     if v ~= v then return "0/0" end
     if v == math.huge then return "math.huge" end
     if v == -math.huge then return "-math.huge" end
-    for digits = 15, 16 do              -- the shortest that reads back the same
-      local s = ("%." .. digits .. "g"):format(v)
-      if tonumber(s) == v then return s end
-    end
-    return ("%.17g"):format(v)
+    return util.number_text(v)
   elseif t == "string" then
     local s = ("%q"):format(v):gsub("\\\n", "\\n")
     return s

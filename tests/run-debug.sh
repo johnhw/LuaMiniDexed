@@ -7,7 +7,7 @@
 # listens there) until a note on comes in: the notes are checked against
 # the scale (how many play depends on QEMU's speed, so only the order is
 # compared), every demo note must be released, and after the note on only
-# that note may play. Then lines are logged at each level. Compared with
+# that note may play (C#, not in the scale). Then lines are logged at each level. Compared with
 # tests/expected/debug.gz.
 #
 # Usage: tests/run-debug.sh   (after qemu/build.sh and qemu/make-sd.sh;
@@ -38,8 +38,8 @@ grep -a "trace: synth key\(down\|up\) tg=1 \|lua: demo\|lua: log\|lua: hidden\|l
 	     !stopped && /keydown/ { if (note != scale[n % 14 + 1]) bad++; n++; down++; next }
 	     !stopped && /keyup/ { up++; next }
 	     # (a demo note queued as the note on came: it plays and is released after)
-	     stopped && /keydown/ && note != 64 { down++; next }
-	     stopped && /keyup/ && note != 64 { up++; next }
+	     stopped && /keydown/ && note != 61 { down++; next }
+	     stopped && /keyup/ && note != 61 { up++; next }
 	     stopped && /key/ { print; next }
 	     { print }
 	     END { print (down == up) ? "demo: every note released" : "demo: " down " notes, " up " released" }' > "$OUT/debug.lines"

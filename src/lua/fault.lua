@@ -9,10 +9,12 @@
 --                                while, and keeps a problem if where is
 --                                given: report does, and the other places
 --                                that catch errors (hooks, sched, scripts)
---   fault.slow(entry, us, owner [, ms])  after a handler ran (a hook, a
---                                timed task, a modulation source): true if
---                                it should go for being too slow (see
---                                below; ms: the limit, default M.SlowMs)
+--   fault.slow(entry, us [, ms])  after a handler ran (a hook, a timed
+--                                task, a modulation source): true if it
+--                                took over ms (default M.SlowMs) the last
+--                                M.SlowTimes times in a row (counted in
+--                                entry.slow); hooks.call decides what
+--                                that does
 --   fault.clock()                microseconds, for timing a handler
 --   fault.warn(where, text)      logs a problem that is not an error (a
 --                                setting or a performance's value not
@@ -99,12 +101,11 @@ end
 -- the menus) without ever running long enough for the watchdog: at 400 ms
 -- a pass no note on is in time, and the instrument goes silent. One that
 -- takes over M.SlowMs, M.SlowTimes times in a row, goes, as one that fails
--- does: if a script's (owner: a loaded script's name, or always); a
--- built-in one is only logged. Scripts may change the limits.
+-- does, if it is a script's (hooks.call). Scripts may change the limits.
 M.SlowMs = 100
 M.SlowTimes = 3
 
-function M.slow(entry, us, owner, ms)
+function M.slow(entry, us, ms)
   if us <= (ms or M.SlowMs) * 1000 then
     entry.slow = nil
     return false
@@ -112,12 +113,7 @@ function M.slow(entry, us, owner, ms)
   entry.slow = (entry.slow or 0) + 1
   if entry.slow < M.SlowTimes then return false end
   entry.slow = nil
-  if owner == true then return true end
-  local scripts = package.loaded.scripts
-  if scripts and scripts.is_loaded(owner) then return true end
-  native.md_log(2, ("fault: a built-in handler took %d ms, %d times in a row"):format(
-    us / 1000, M.SlowTimes))
-  return false
+  return true
 end
 
 local function results(where, ok, ...)

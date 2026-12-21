@@ -69,11 +69,11 @@ function M.run(log)
   check(got == "p1@2000 q@3000 p2@4000 p3@6000 q@6000 p4@8000", "periodic: " .. got)
   check(r == 3, "a task returning false stops: " .. r)
   check(p.late == 0, "on time: late 0")
-  -- fell behind by more than a period: one run, then the grid from now
+  -- fell behind by more than a period: one run, then on along the grid
   step(15300)
   got = take()
   check(got == "p5@15300", "behind: one run, not a burst: " .. got)
-  check(p.due == 17300, "next due a period from now: " .. p.due)
+  check(p.due == 16000, "next due on the grid: " .. p.due)
   check(p.late == 15300 - 10000, "late by: " .. p.late)
   check(p:cancel() and not p:cancel(), "cancel once")
   step(30000); check(take() == "", "cancelled tasks do not run")

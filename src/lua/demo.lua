@@ -69,21 +69,23 @@ function M.stop()
   if gate then gate:cancel() end
   task, gate = nil, nil
   note_off()
-  hooks.off("midi.in", "demo")
-  hooks.off("midi.panic", "demo")
+  hooks.off("midi.in", "demo", false)
+  hooks.off("midi.panic", "demo", false)
 end
 
 function M.start(ch, ms)
   M.stop()
   ch, ms = ch or M.Channel, ms or M.Step
   if ch < 1 or ch > 16 or ms <= 0 then
-    return nil, "demo: channel 1..16 and a step above 0 ms"
+    return nil, "channel 1..16 and a step above 0 ms"
   end
   channel, index = ch - 1, 0
-  local opts = { name = "demo", order = -math.huge }
+  -- (MiniDexed's, even if a script starts it: its unloading leaves them)
+  local opts = { name = "demo", order = -math.huge, owner = false }
   hooks.on("midi.in", note_in, opts)
   hooks.on("midi.panic", function() M.stop() end, opts)
   task = sched.every(ms, step, ms)
+  task.owner = nil
   log("a C major scale on channel %d until a note on arrives", ch)
   return true
 end

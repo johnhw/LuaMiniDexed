@@ -169,13 +169,14 @@ end, "TEXT", "write TEXT to the log" }
 commands.log = { function(args)
   if args[1] == "save" then
     local path = args[2] or logging.File
-    local ok, err = logging.save(path)
-    if not ok then return nil, err end
-    return log("log: written to %s", path)
+    logging.save(path, function(ok)
+      if ok then log("log: written to %s", path) end    -- (else: a problem, fault.warn)
+    end)
+    return
   end
   if args[1] then
     local ok, err = logging.set_level(args[1])
-    if not ok then return log("%s", err) end
+    if not ok then return nil, err end
   end
   log("log: %s", logging.level())
 end, "[off|error|warning|notice|debug] | save [PATH]",
@@ -187,7 +188,7 @@ commands.demo = { function(args)
     demo.stop()
   elseif args[1] == "on" or args[1] == nil then
     local ok, err = demo.start(tonumber(args[2]), tonumber(args[3]))
-    if not ok then return log("%s", err) end
+    if not ok then return nil, err end
   else
     return nil, Usage
   end
@@ -599,9 +600,8 @@ commands.script = { function(args)
     scripts.unload(name)
     local ok, err = scripts.delete(name)
     if not ok then return nil, err end
-  elseif what == "reload" then
-    for _, n in ipairs(scripts.list()) do scripts.unload(n) end
-    scripts.load_all()
+  elseif what == "reload" then         -- as at boot, the dashboard's and performance's too
+    scripts.reset()
   else
     return nil, Usage
   end
@@ -637,7 +637,11 @@ commands.test = { function(args)
   local start = clock_us()
   -- a test may take seconds in one go
   local watchdog = native.md_watchdog_enable(0)
+  -- (outside any handler: a test sets hooks.owner to act as a script)
+  local current = hooks.current
+  hooks.current = nil
   local ok_run, passed = pcall(test.run, function(s) log("test %s: %s", name, s) end)
+  hooks.current = current
   native.md_watchdog_enable(watchdog)
   if not ok_run then return nil, passed end
   log("test %s: %s (%.1f s)", name, passed and "PASS" or "FAIL",
@@ -663,6 +667,9 @@ commands.reboot = { function()
   native.md_reboot()
 end, "", "reboot (the kernel starts again)" }
 
+-- (a command runs once, when asked: its time is its own)
+for _, c in pairs(commands) do c.timed = false end
+
 -- Runs one command line
 function M.execute(line)
   line = line:gsub("^%s+", ""):gsub("%s+$", "")
@@ -676,15 +683,12 @@ function M.execute(line)
     log("unknown command '%s' (try 'help')", name)
     return
   end
-  -- (an error is logged by fault.call; a script's command that fails goes,
-  -- as its hooks would, and the one it replaced is back)
-  local ok, result, err = fault.call("console " .. name, command[1], words(rest), rest)
+  -- (run as its owner's; a script's command that fails goes, as its hooks
+  -- would, and the one it replaced is back)
+  local ok, result, err = hooks.call(command, "console " .. name, command[1], words(rest), rest)
   native.md_trace_flush()               -- the trace lines of this command, before the next
   if not ok then
-    if command.owner then
-      commands[name] = util.unstack(commands[name], command.owner)
-      hooks.failed(command.owner, ("console command %s failed"):format(name))
-    end
+    if command.owner then commands[name] = util.unstack(commands[name], command.owner) end
   elseif result == nil and err == Usage then
     log("usage: %s %s", name, command[2])
   elseif result == nil and err then
@@ -694,12 +698,12 @@ end
 
 -- Adds a command: fn(args, rest) returns nothing, or nil and an error
 -- message (console.Usage: "usage: NAME USAGE"). A script's goes when it
--- is unloaded, or fails (an error: fault.call logs it); the command it
+-- is unloaded, or fails (an error: hooks.call reports it); the command it
 -- replaced is back.
 M.Usage = Usage
 function M.add(name, fn, usage, description)
   commands[name] = { fn, usage or "", description or "", owner = hooks.owner_now(),
-         replaced = commands[name] }
+         replaced = commands[name], timed = false }
 end
 hooks.on_release("console", function(owner)
   for name, c in pairs(commands) do commands[name] = util.unstack(c, owner) end

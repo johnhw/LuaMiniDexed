@@ -6,8 +6,11 @@
 --   logging.level()     the level's name
 --   logging.recent()    the log's recent text (the last 16 KB or so, kept
 --                       across a full reset)
---   logging.save(path)  writes it to a file (default M.File, SD:/minidexed.log):
---                       the log without a serial console, over FTP
+--   logging.save([path] [, done])  writes it to a file (default M.File,
+--                       SD:/minidexed.log), in steps from the main loop
+--                       (performance.write_file): the log without a serial
+--                       console, over FTP. done(ok), if given, after; a
+--                       failure is a problem (fault.warn)
 --
 -- This module owns print (it replaces it as it loads): each line printed
 -- (the arguments as text, joined by tabs) is a notice in the log, and runs
@@ -22,6 +25,8 @@ local ffi = require "ffi"
 local native = require "native"
 local config = require "config"
 local hooks = require "hooks"
+-- Performance is required where used: it requires this module (through
+-- others).
 
 local M = {}
 
@@ -76,13 +81,8 @@ function M.recent()
   return ffi.string(buf, native.md_log_read(buf, LogSize))
 end
 
-function M.save(path)
-  path = path or M.File
-  local f, err = io.open(path, "wb")
-  if not f then return nil, err end
-  f:write(M.recent())
-  f:close()
-  return true
+function M.save(path, done)
+  require("performance").write_file(path or M.File, M.recent(), done)
 end
 
 -- The settings this module applies at once when they change (config.set)

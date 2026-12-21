@@ -265,7 +265,7 @@ M.AllTGItems = { "volume", "pan", "reverb_send", "detune", "cutoff", "resonance"
   "pitch_bend.range", { "portamento.time", "Porta Time" }, "mono", "channel",
   "delay_send", { "compressor.enabled", "Compressor" }, "polyphony", "phase" }
 
--- How many MIDI thru routes the MIDI menu sets (midi.ThruRoutes at most)
+-- How many MIDI thru routes the MIDI menu sets (config.platform.ThruRoutes at most)
 M.ThruRoutes = 1
 
 ---------------------------------------------------------------------------

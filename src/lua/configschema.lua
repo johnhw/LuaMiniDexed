@@ -17,6 +17,32 @@ local tgpresets = require "tgpresets"
 
 local M = {}
 
+-- The TGs and notes used by default on each Pi model: config.lua's
+-- ModelDefaults (it says how they were chosen); the rows' comments below
+-- are made from it
+M.ModelDefaults = {
+  [1] = { tone_generators = 1, polyphony = 8, notes = 8 },
+  [2] = { tone_generators = 8, polyphony = 16, notes = 128 },
+  [3] = { tone_generators = 8, polyphony = 16, notes = 128 },
+  [4] = { tone_generators = 32, polyphony = 32, notes = 1536 },
+  [5] = { tone_generators = 32, polyphony = 32, notes = 1536 },
+}
+
+-- "32 on a Pi 4 or 5, 8 on a Pi 2 or 3, 1 on a Pi 1": text(defaults) for
+-- each model, newest first, models alike together
+local function by_model(text)
+  local parts, last = {}, #M.ModelDefaults
+  while last >= 1 do
+    local t, first = text(M.ModelDefaults[last]), last
+    while first > 1 and text(M.ModelDefaults[first - 1]) == t do first = first - 1 end
+    local models = first == last and tostring(last)
+      or first == last - 1 and ("%d or %d"):format(first, last) or ("%d to %d"):format(first, last)
+    parts[#parts + 1] = ("%s on a Pi %s"):format(t, models)
+    last = first - 1
+  end
+  return table.concat(parts, ", ")
+end
+
 -- The sections, in the order of src/config/minidexed.lua: { name, comment }
 M.sections = {
   { "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); every setting in this file replaces the board's" },
@@ -98,16 +124,22 @@ local NONE = {}
 local FXComments = {
   ["reverb.type"] = "plate, or dattorro (Jon Dattorro's, from his 1997 paper)",
   ["reverb.size"] = "each of the reverb's settings (both types take them)",
-  ["reverb.low_damp"] = "the plate only",
+  ["reverb.high_damp"] = "the loss of highs in the tail",
+  ["reverb.low_damp"] = "the loss of lows in the tail: the plate only",
+  ["reverb.low_pass"] = "darkens the reverb: the plate's output filter, Dattorro's input bandwidth (lower is darker)",
+  ["reverb.diffusion"] = "lower makes the tail more echoey (the plate's best: 0.65)",
   ["reverb.level"] = "the tail's level (0: off)",
   ["reverb.enabled"] = "false: out of the route (the TGs' reverb sends go nowhere)",
   ["reverb.dattorro.predelay"] = "ms before the tail starts",
+  ["reverb.dattorro.input_diffusion_1"] = "the first two input allpasses: how much the input is smeared",
+  ["reverb.dattorro.input_diffusion_2"] = "the other two",
   ["reverb.dattorro.size"] = "scales every delay (1: the paper's)",
   ["reverb.dattorro.modulation"] = "the depth of the tail's chorus (1: the paper's)",
   ["reverb.dattorro.modulation_rate"] = "Hz",
   ["reverb.dattorro.tank_modulation"] = "the depth of a slower chorus on the tank's long delays (0: none): a long tail rings less",
   ["reverb.dattorro.low_cut"] = "Hz, a high pass in the tank (0: none): a long tail does not boom",
   ["reverb.dattorro.freeze"] = "holds the tail (what comes in is not added) until it is false again",
+  ["delay.enabled"] = "false: out of the route",
   ["delay.time_left"] = "ms",
   ["delay.time_right"] = "ms",
   ["delay.feedback"] = "each echo's gain from the last",
@@ -115,10 +147,12 @@ local FXComments = {
   ["delay.ping_pong"] = "1 bounces the echoes between left and right",
   ["delay.level"] = "the echoes' level (0: off)",
   ["delay.reverb_send"] = "how much of the echoes go on into the reverb",
+  ["chorus.enabled"] = "false: out of the route",
   ["chorus.rate"] = "Hz, the sweep",
   ["chorus.depth"] = "ms, each voice's sweep either side of the delay",
   ["chorus.delay"] = "ms, the voices' centre",
   ["chorus.level"] = "the voices' level (0: off; 1: as loud as the dry)",
+  ["eq.enabled"] = "false: out of the route",
   ["eq.low_freq"] = "Hz, the low shelf's midpoint (half its gain)",
   ["eq.low_gain"] = "dB (0: off)",
   ["eq.mid1_freq"] = "Hz, peak 1's centre",
@@ -132,8 +166,10 @@ local FXComments = {
   ["eq.mid3_q"] = "higher is narrower (1: about 1.4 octaves)",
   ["eq.high_freq"] = "Hz, the high shelf's midpoint (half its gain)",
   ["eq.high_gain"] = "dB (0: off)",
+  ["stereo.enabled"] = "false: out of the route",
   ["stereo.width"] = "0 mono, 1 as it is, 2 twice as wide (the side signal's gain: a centred sound keeps its level)",
   ["stereo.position"] = "-1 all left, 0 as it is, 1 all right: the field moved, the far channel crossing over at constant power",
+  ["compressor.enabled"] = "true: on (off by default)",
   ["compressor.pre_gain"] = "dB before it",
   ["compressor.threshold"] = "dBFS: compression starts above it (the mix's level, before the master volume)",
   ["compressor.ratio"] = "dB in for each dB out above the threshold (1: none)",
@@ -157,8 +193,14 @@ M.schema = {
 
   { "engine.type",                      "choice", "msfa",       "msfa (modern), mki (Mark I) or opl", choices = { "msfa", "mki", "opl" } },
   { "engine.preset",                    "string", nil,          "a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony, for each of them this file leaves out: \"" .. table.concat(tgpresets.names(), "\", \"") .. "\"; nil: none" },
-  { "engine.tone_generators",           "number", nil,          "1 to 64 (1 on a Pi 1); nil: engine.preset's, else 32 on a Pi 4 or 5, 8 on a Pi 2 or 3", min = 1 },
-  { "engine.polyphony",                 "number", nil,          "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: engine.preset's if it has one, else 32 on a Pi 4 or 5 (1536 / TGs above 48 TGs: 24 for 64), 16 on a Pi 2 or 3 (128 / TGs above 8), 8 on a Pi 1", min = 1 },
+  { "engine.tone_generators",           "number", nil,          "1 to 64 (1 on a Pi 1); nil: engine.preset's, else "
+                                                                .. by_model(function(d) return d.tone_generators end), min = 1 },
+  { "engine.polyphony",                 "number", nil,          "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: engine.preset's if it has one, else "
+                                                                .. by_model(function(d)
+                                                                  local most = math.floor(d.notes / d.polyphony)
+                                                                  return most <= 1 and tostring(d.polyphony)
+                                                                    or ("%d (%d / TGs above %d TGs)"):format(d.polyphony, d.notes, most)
+                                                                end), min = 1 },
   { "engine.cpu_guard",                 "bool",   true,         "fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed" },
 
   -- (the effects' rows: below, from fxparams.lua)
@@ -186,7 +228,7 @@ M.schema = {
   { "performance.fade_ms",              "real",   20,           "ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on", min = 0, max = 1000 },
 
   { "display.type",                     "choice", "none",       "none, hd44780, ssd1306 or st7789", choices = { "none", "hd44780", "ssd1306", "st7789" } },
-  { "display.columns",                  "number", nil,          "nil: the display's: 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)", min = 1, max = 40 },
+  { "display.columns",                  "number", nil,          "nil: the display's (config.DisplaySizes): 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)", min = 1, max = 40 },
   { "display.rows",                     "number", nil,          "nil: 2 (an SSD1306: a row per 16 pixels)", min = 1, max = 8 },
   { "display.midi_activity",            "bool",   false,        "the last column of line 1 flashes * for a note, ~ for a CC" },
   { "display.show_midi_edits",          "bool",   true,         "a voice parameter changed by SysEx (an editor) is shown for a moment" },

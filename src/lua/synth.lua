@@ -29,6 +29,7 @@ local channels = require "channels"
 local perf = require "perffile"
 local config = require "config"
 local targets = require "targets"
+local scripts = require "scripts"       -- (MiniDexed's SysEx header)
 -- Fx, and midi through midi(), are required where used, as they require
 -- this module; patch and tx81z too, as the boot does not load them.
 local log = util.logger("synth")
@@ -581,7 +582,7 @@ end
 -- A DX7 voice dump resets a TG's extension, so the DX7 dump goes first,
 -- then the extension. A newer format's message (more bytes an operator)
 -- is read for the bytes this one knows.
-M.ExtSysEx = { header = { 0xF0, 0x7D, 0x4D, 0x44 },
+M.ExtSysEx = { header = scripts.Header,
          dump = 0x10, param = 0x11, request = 0x12, bank = 0x13 }
 M.ExtDumpSize = 9 + 6 * ExtSize
 local ExtVoiceSize = 6 * ExtSize
@@ -591,7 +592,7 @@ local ExtVoiceSize = 6 * ExtSize
 function M.ext_dump(tg, out)
   local s = tgs[tg]
   if not s then return end
-  out[0], out[1], out[2], out[3] = 0xF0, 0x7D, 0x4D, 0x44
+  scripts.put_header(out)
   out[4], out[5], out[6] = M.ExtSysEx.dump, channels.sysex(s.channel), voices.ExtVersion
   local _, any = M.voice_ext(tg, out + 7)
   out[7 + ExtVoiceSize], out[8 + ExtVoiceSize] = checksum(out, 7, ExtVoiceSize), 0xF7

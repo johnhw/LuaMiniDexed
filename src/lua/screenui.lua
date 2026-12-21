@@ -71,6 +71,7 @@ local actions = require "actions"
 local midi = require "midi"
 local scripts = require "scripts"
 local fault = require "fault"
+local native = require "native"
 local log = require("util").logger("screen")
 
 local M = {}
@@ -219,7 +220,7 @@ local Slot = "screen.dashboard"
 function M.dashboard(cfg)
   local name = screen.size() > 0 and cfg.screen.dashboard or ""
   local owner, mine = screen.layout_owner(), scripts.held[Slot]
-  local why = name ~= "" and (rawget(_G, "MINIDEXED_SAFE") and "safe mode"
+  local why = name ~= "" and (native.safe and "safe mode"
     or owner and owner ~= name and not (mine and mine[owner])
        and tostring(owner) .. " lays out the screen")
   if why then

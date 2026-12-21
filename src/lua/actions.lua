@@ -1,11 +1,15 @@
 -- actions.lua: named actions that controls run (the buttons and encoders
 -- of the controls settings, ui.lua) and scripts can run or add.
 --
---   actions.run(spec [, steps])  runs an action: true; false if it had
---                                nothing to do (its fn returned false:
---                                a key bound to it then does what it
---                                would unbound, pckeyboard.lua); or nil
---                                and "no action NAME". spec: "name" or
+--   actions.run(spec [, steps])  runs an action, as its owner's
+--                                (hooks.call): true; false if it had
+--                                nothing to do (its fn returned false,
+--                                and perhaps why: a key bound to it then
+--                                does what it would unbound,
+--                                pckeyboard.lua); or nil and "no action
+--                                NAME", or "action NAME failed" (a
+--                                script's then goes, and what it
+--                                replaced is back). spec: "name" or
 --                                "name:arg" (amount: arg as a number, or
 --                                nil), or a list of them run in order
 --                                ({ "perf:2", "set:reverb.level=0.6" }:
@@ -14,10 +18,11 @@
 --                                clockwise, -n), nil for a button
 --   actions.register(name, fn [, owner])
 --                                adds or replaces one: fn(amount, steps,
---                                arg), false if it had nothing to do. owner: default the script making it
+--                                arg), false if it had nothing to do.
+--                                owner: default the script making it
 --                                (hooks.owner_now), which takes it away when
 --                                it goes (what it replaced is back); false:
---                                MiniDexed's own
+--                                MiniDexed's own. fn nil: a script's go
 --   actions.list()               the names, sorted
 --   actions.set(path, value [, step])
 --                                what set:PATH does (below), for scripts
@@ -27,7 +32,7 @@
 -- Built in (amount: its default):
 --   mute, mute_on, mute_off      the output (a full reset or System Reset
 --                                unmutes)
---   volume_up, volume_down (synth.VolumeStep, 8)   master volume, of 127
+--   volume_up, volume_down (synth.VolumeStep)   master volume, of 127
 --   volume (1)                   encoder: steps x amount
 --   tune_up, tune_down (1)       tune offset (every TG), cents
 --   tune (1)                     encoder: steps x amount cents
@@ -106,8 +111,13 @@ M.MenuEvents = { "select", "back", "home", "up", "down", "press_up", "press_down
 local builtin                   -- name -> fn (below)
 
 function M.register(name, fn, owner)
+  assert(fn == nil or type(fn) == "function", "actions.register: not a function")
   if owner == nil then owner = hooks.owner_now() else owner = owner or nil end
-  list[name] = fn and { fn = fn, owner = owner, replaced = list[name] } or nil
+  if fn == nil then
+    list[name] = util.unstack(list[name], owner)
+  else
+    list[name] = { fn = fn, owner = owner, replaced = list[name], timed = false }
+  end
 end
 
 -- A script's actions (scripts.unload): what each replaced is back
@@ -135,7 +145,13 @@ function M.run(spec, steps)
   local name, amount, arg = M.parse(spec)
   local a = name and list[name]
   if not a then return nil, "no action " .. tostring(spec) end
-  return a.fn(amount, steps, arg) ~= false
+  local ok, r, why = hooks.call(a, "action " .. name, a.fn, amount, steps, arg)
+  if not ok then
+    if a.owner then list[name] = util.unstack(list[name], a.owner) end
+    return nil, ("action %s failed"):format(name)
+  end
+  if r == false then return false, why end
+  return true
 end
 
 ---------------------------------------------------------------------------
@@ -275,13 +291,13 @@ builtin = {
   undo = function() require("menu").undo() end,
   redo = function() require("menu").redo() end,
   save_log = function()         -- (a sector a main-loop pass: a card write can be slow)
-    performance.write_file(logging.File, logging.recent(), function(ok)
+    logging.save(nil, function(ok)
       require("menu").message("Log", ok and "Saved" or "Not saved", logging.File:match("[^/]*$"))
     end)
   end,
 }
 for _, event in ipairs(M.MenuEvents) do builtin[event] = menu(event) end
-for name, fn in pairs(builtin) do list[name] = { fn = fn } end
+for name, fn in pairs(builtin) do list[name] = { fn = fn, timed = false } end
 
 hooks.on_release("actions", M.release)       -- (scripts.unload)
 

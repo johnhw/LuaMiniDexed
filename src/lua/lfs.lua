@@ -5,22 +5,49 @@
 --
 -- Additions to the lfs API: lfs.entries(path) iterates over names and their
 -- attributes in one pass, and attribute tables have the FAT attribute bits
--- (attrib) and the 8.3 name (altname, "" if the same as the name).
+-- (attrib) and the 8.3 name (altname, "" if the same as the name);
+-- lfs.mkdirs(path) makes a directory and those above it that are missing.
+--
+-- A card can stall a write for a second: that is not Lua stuck. After each
+-- file operation, here and through io and os (which this module wraps as
+-- it loads: main.lua loads it first), the watchdog's time starts again
+-- (lua.watchdog_stop is for code that computes too long), so a slow card
+-- does not stop the code that writes, or code after it.
 
 local ffi = require "ffi"
 local bit = require "bit"
+local real = require "native"
 
--- The natives used here, each followed by a watchdog kick: a card can
--- stall for a second, which is not Lua stuck (main.lua does the same for io)
+local kick = real.md_watchdog_kick
+local function after(...) kick() return ... end
+
+-- The natives used here, each followed by a watchdog kick
 local native = {}
+for _, name in ipairs { "md_fs_dir_open", "md_fs_dir_next", "md_fs_dir_close",
+      "md_fs_stat", "md_fs_mkdir", "md_fs_unlink" } do
+  local fn = real[name]
+  native[name] = function(...) return after(fn(...)) end
+end
+
+-- io and os too
+for _, name in ipairs { "remove", "rename" } do
+  local fn = os[name]
+  os[name] = function(...) return after(fn(...)) end
+end
 do
-  local real = require "native"
-  local kick = real.md_watchdog_kick
-  local function after(...) kick() return ... end
-  for _, name in ipairs { "md_fs_dir_open", "md_fs_dir_next", "md_fs_dir_close",
-        "md_fs_stat", "md_fs_mkdir", "md_fs_unlink" } do
-    local fn = real[name]
-    native[name] = function(...) return after(fn(...)) end
+  local open = io.open
+  local file
+  io.open = function(...)
+    local f, err, code = open(...)
+    kick()
+    if f and not file then
+      file = getmetatable(f).__index
+      for _, name in ipairs { "write", "read", "close", "flush", "seek" } do
+        local fn = file[name]
+        file[name] = function(...) return after(fn(...)) end
+      end
+    end
+    return f, err, code
   end
 end
 
@@ -131,6 +158,20 @@ end
 -- FatFs removes empty directories with f_unlink
 function M.rmdir(path)
   return result(native.md_fs_unlink(path), path)
+end
+
+-- lfs.mkdirs(path): path and the directories above it that are missing
+-- ("SD:/a/b": SD:/a, then SD:/a/b); true, or nil and why
+function M.mkdirs(path)
+  local dir = path:match("^%w+:/?") or ""       -- (the drive is there)
+  for part in path:sub(#dir + 1):gmatch("[^/]+") do
+    dir = (dir == "" or dir:sub(-1) == "/") and dir .. part or dir .. "/" .. part
+    if not M.attributes(dir) then
+      local ok, err = M.mkdir(dir)
+      if not ok then return nil, err end
+    end
+  end
+  return true
 end
 
 return M

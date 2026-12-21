@@ -31,7 +31,8 @@ local M = {}
 local traceback = debug.traceback  -- (a script may set the global debug to anything)
 
 local event = ffi.new("md_event")
-local LongSize = 65536
+-- (C++ holds no longer message than its buffer, luaapi.cpp's LongBufferSize)
+local LongSize = native.constants.LongBufferSize or 16384
 local long = ffi.new("uint8_t[?]", LongSize)
 
 local handlers = { midi = {}, raw = {} }
@@ -52,10 +53,12 @@ M.device_name = device_name
 -- The names of the devices registered so far (MIDI inputs, "ui", ...), by id
 function M.devices()
   local list = {}
-  for id = 0, 255 do
+  local id = 0
+  while true do                 -- (C++ answers "" past the last)
     local name = ffi.string(native.md_ev_device_name(id))
     if name == "" then break end
     list[#list + 1] = name
+    id = id + 1
   end
   return list
 end
