@@ -149,6 +149,18 @@ sound.sync(state.root);
 	};
 	audio.context.addEventListener('statechange', shown);
 	button.addEventListener('click', () => (audio.context.state === 'running' ? audio.context.suspend() : audio.context.resume()));
+	// A browser starts the sound only after a click or a key in the page: the
+	// first anywhere starts it (the Sound button's own click toggles it as
+	// before), and once it has started, turning it off is left to the button
+	const gestures = ['pointerdown', 'pointerup', 'keydown'];
+	const first = e => { if (!e.target.closest?.('#sound')) audio.resume(); };
+	const done = () => {
+		if (audio.context.state !== 'running') return;
+		for (const g of gestures) document.removeEventListener(g, first, true);
+		audio.context.removeEventListener('statechange', done);
+	};
+	for (const g of gestures) document.addEventListener(g, first, true);
+	audio.context.addEventListener('statechange', done);
 	audio.started.catch(e => { button.textContent = 'No sound'; button.disabled = true; button.title = e.message; });
 	shown();
 	document.getElementById('panic').addEventListener('click', () => panic());
@@ -794,17 +806,19 @@ document.getElementById('reset').addEventListener('click', async () => {
 	localStorage.removeItem(Store);
 	location.reload();
 });
-// the look: Plain (theme.css), or a theme in css/themes.css, kept
-const ThemeStore = 'minidexed-editor-theme';
+// the look: Plain (theme.css, ''), or a theme in css/themes.css, kept; DOS
+// until one is picked (index.html's head sets it first, so the page does not
+// show Plain for a moment)
+const ThemeStore = 'minidexed-editor-theme', DefaultTheme = 'dos';
 const theme = document.getElementById('theme');
-const setTheme = name => {
-	if (![...theme.options].some(o => o.value === name)) name = '';
+const setTheme = (name, keep) => {
+	if (![...theme.options].some(o => o.value === name)) name = DefaultTheme;
 	theme.value = name;
 	document.documentElement.dataset.theme = name;
-	if (name) localStorage.setItem(ThemeStore, name); else localStorage.removeItem(ThemeStore);
+	if (keep) localStorage.setItem(ThemeStore, name);
 };
-setTheme(localStorage.getItem(ThemeStore) ?? '');
-theme.addEventListener('change', () => setTheme(theme.value));
+setTheme(localStorage.getItem(ThemeStore) ?? DefaultTheme);
+theme.addEventListener('change', () => setTheme(theme.value, true));
 // the layout of a TG's tab: Standard, or Wide (css/layout.css), kept
 const LayoutStore = 'minidexed-editor-layout';
 const layoutPick = document.getElementById('layout');

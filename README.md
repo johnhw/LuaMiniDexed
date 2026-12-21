@@ -55,7 +55,7 @@ LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). T
 - **Your own hardware:** scripts can read and drive GPIO pins, I2C and SPI devices (extra buttons, LEDs, sensors, displays), and add display rows of their own.
 - **Network (optional):** Wi-Fi or Ethernet, with RTP-MIDI (AppleMIDI), MIDI over UDP, OSC, mDNS, FTP (for updates with `tools/deploy.py`; user and password are settings), a telnet console and syslog. `network.enabled = false` (the default) turns all of it off, and each service has its own switch.
 - **OSC (Open Sound Control):** a control surface (TouchOSC, Open Stage Control) or a live-coding system can play notes, move any TG setting, voice or effect parameter by name (`/tg/1/cutoff`, `/tg/2/op3/level`, `/param/reverb/size`, in its own units or 0-1), run actions, set the tempo and read values back. Notes and controllers arrive as MIDI, so MIDI learn, the CC map and scripts see them too, and a script can give a surface's own addresses a meaning.
-- **A patch editor** in the browser, for whole performances, on the same sound engine as the Pi ([below](#the-patch-editor)).
+- **A patch editor** in the browser, for whole performances, on the same sound engine as the Pi ([below](#the-patch-editor); [try it live](https://johnhw.github.io/patch_editor/index.html)).
 - **Changing settings while running**, from the serial or telnet console, a script, MIDI learn or an action. Settings that need a restart say so.
 - See [Quick start](docs/quickstart.md), [Configuring](docs/configuring.md), [Using Lua](docs/using_lua.md), [Live coding](docs/live_coding.md) and the [Lua API](docs/lua_api.md).
 
@@ -76,9 +76,11 @@ A browser-based editor for whole performances, not just single voices. It runs t
 - Undo and redo of every change.
 - Values can be dragged, or typed as numbers or simple sums.
 - Unison: fill every TG with copies of one, detuned.
-- Themes: Plain (light or dark), DOS, Synth, Soft, DX7 (an 80s synth panel) Console (a 1970s minicomputer front panel) and Amber (a monochrome amber text screen).
+- Themes: DOS (the default), Plain (light or dark), Synth, Soft, DX7 (an 80s synth panel) Console (a 1970s minicomputer front panel) and Amber (a monochrome amber text screen).
 - It reads and writes performances and single TGs as JSON, which the Pi loads like its own performance files, and DX7 voice and bank SysEx (`.syx`).
 - **Pi over MIDI** sends the performance to the Pi over MIDI (USB or a MIDI interface), where it plays at once and can be saved on the card as a new performance. It also gets the Pi's performance back, and sends the Pi scripts.
+
+**Try it now: [the patch editor, live](https://johnhw.github.io/patch_editor/index.html)** (no install; a performance can go to a Pi from it over Web MIDI).
 
 It is a static web page in [`patch_editor/site`](patch_editor/site). A performance goes to the Pi when you send it over MIDI, or as a file over FTP or on the card. Each release has it as `MiniDexed-VERSION-editor.zip` (and in the files zip). To open it, run `python3 patch_editor/serve.py`, which serves it on this computer and opens the browser; any web server serving `patch_editor/site` works too. Its [help](docs/patch_editor.md) is also its Help tab. The file format is in [docs/editor_format.md](docs/editor_format.md).
 

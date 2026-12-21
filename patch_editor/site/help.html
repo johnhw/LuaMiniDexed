@@ -7,12 +7,12 @@
 <pre><code>python3 patch_editor/serve.py</code></pre>
 <p>It opens the editor in your browser (Chrome, Edge or Firefox); Ctrl-C stops it. On Windows, double-clicking <code>serve.py</code> works too. Any other web server will do: serve the folder <code>patch_editor/site</code>. The same works in MiniDexed's source.</p>
 <p>The first time, it opens a demo performance: E.PIANO 1 on all eight TGs, in unison (detuned between -6 and +6 cents), with no effects. After that it opens where you left off: the browser keeps your edit, the undo history aside, between visits.</p>
-<p><strong>Sound:</strong> a browser only starts sound after a click or a key. Click <strong>Sound off</strong> (it then reads <strong>Sound on</strong>), or just play a note.</p>
+<p><strong>Sound:</strong> a browser only starts sound after a click or a key, so the editor opens with <strong>Sound off</strong>. The first click or key anywhere in the page starts it (the button then reads <strong>Sound on</strong>); the button turns it off and on again.</p>
 <h2 id="the-page">The page</h2>
 <ul><li>
 <strong>The header,</strong> in two rows:
 <ul><li>
-<strong>Editing:</strong> the performance (pick, name, import, export), <strong>Undo</strong>, <strong>Redo</strong> and <strong>Reset</strong>; at the right, the layout (see <a href="#a-tgs-tab">A TG's tab</a>), the theme (the editor's look; the browser keeps both) and <strong>All notes off</strong>, which silences everything (also Esc).
+<strong>Editing:</strong> the performance (pick, name, import, export), <strong>Undo</strong>, <strong>Redo</strong> and <strong>Reset</strong>; at the right, the layout (see <a href="#a-tgs-tab">A TG's tab</a>), the theme (the editor's look, DOS until you pick another; the browser keeps both) and <strong>All notes off</strong>, which silences everything (also Esc).
 </li><li>
 <strong>Playing:</strong> <strong>Sound</strong>, <strong>MIDI in</strong> and where MIDI goes, the MIDI file player (see <a href="#midi-in-and-midi-files">MIDI in and MIDI files</a>); at the right, the PC keyboard's range, the master volume, the mod wheel and the pitch bend.
 </li></ul>

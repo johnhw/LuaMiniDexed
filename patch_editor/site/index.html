@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>LuaMiniDexed Patch Editor</title>
+<!-- the theme before the first paint (js/editor.js keeps it): DOS until one is picked -->
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('minidexed-editor-theme') ?? 'dos'; } catch (e) { document.documentElement.dataset.theme = 'dos'; }</script>
 <!-- every module at once, not an import level at a time (tests/help.test.mjs checks the list) -->
 <link rel="modulepreload" href="engine.mjs">
 <link rel="modulepreload" href="js/audio.js">
@@ -171,9 +173,9 @@
 			<option value="wide">Wide</option>
 		</select>
 		<select id="theme" class="pick" aria-label="Theme" title="The editor's look (kept by the browser)">
+			<option value="dos">DOS</option>
 			<option value="">Plain</option>
 			<option value="dark">Plain dark</option>
-			<option value="dos">DOS</option>
 			<option value="synth">Synth</option>
 			<option value="soft">Soft</option>
 			<option value="dx7">DX7</option>
@@ -185,7 +187,7 @@
 	</div>
 	<!-- playing: the sound, MIDI in, the MIDI file, the PC keyboard and its controls -->
 	<div class="hrow">
-		<button id="sound" title="Start the sound (a browser starts it after a click or a key)">Sound off</button>
+		<button id="sound" title="Turn the sound on or off (a browser starts it at the first click or key in the page)">Sound off</button>
 		<span class="grp">
 		<button id="midiin" title="Play from the computer's MIDI devices (every input; the browser asks first)">MIDI in: off</button>
 		<select id="midiroute" class="pick" aria-label="Where MIDI goes" title="Where MIDI in and the MIDI file play: by their MIDI channel, as on the Pi; or every channel to the TG shown, as the PC keyboard">

@@ -30,16 +30,17 @@ in unison (detuned between -6 and +6 cents), with no effects. After
 that it opens where you left off: the browser keeps your edit, the undo
 history aside, between visits.
 
-**Sound:** a browser only starts sound after a click or a key. Click
-**Sound off** (it then reads **Sound on**), or just play a note.
+**Sound:** a browser only starts sound after a click or a key, so the editor
+opens with **Sound off**. The first click or key anywhere in the page starts it
+(the button then reads **Sound on**); the button turns it off and on again.
 
 ## The page
 
 - **The header,** in two rows:
   - **Editing:** the performance (pick, name, import, export), **Undo**,
     **Redo** and **Reset**; at the right, the layout (see
-    [A TG's tab](#a-tgs-tab)), the theme (the editor's look; the browser
-    keeps both) and **All notes off**, which silences everything (also Esc).
+    [A TG's tab](#a-tgs-tab)), the theme (the editor's look, DOS until you
+    pick another; the browser keeps both) and **All notes off**, which silences everything (also Esc).
   - **Playing:** **Sound**, **MIDI in** and where MIDI goes, the MIDI file
     player (see [MIDI in and MIDI files](#midi-in-and-midi-files)); at the
     right, the PC keyboard's range, the master volume, the mod wheel and
