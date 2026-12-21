@@ -71,9 +71,10 @@ With a display and a knob:
 | Double click | Back to the top |
 | Turn while pressed | Change program, bank or TG (shortcuts) |
 
-The top menu has one entry per TG (its voice, volume, pan, MIDI channel,
-note range, voice editing...), then Effects, Master Volume, Performance
-(load, save, delete), All TGs, MIDI and Problems.
+The top menu starts with Tone, which has a menu per TG (its voice, volume,
+pan, MIDI channel, note range, voice editing...), in groups of eight (TG1-8,
+TG9-16, ...; groups of TGs not in use are passed over), then Effects,
+Master Volume, Performance (load, save, delete), All TGs, MIDI and Problems.
 
 A USB computer keyboard works the menus too: the arrow keys move, Enter
 chooses, Esc goes back, Home goes to the top, Page Up and Page Down change

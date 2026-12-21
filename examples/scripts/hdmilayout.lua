@@ -170,7 +170,7 @@ local Audio = { weight = 30, name = "audio", title = "Audio", role = "audio", wi
   P.indicators({ { "USB", function() return midi.device_count("umidi") end },
                  { "UART", function() return midi.device_count("ttyS") end },
                  { "KBD", function() return keys end } }, { heading = "Inputs" }),
-  P.indicators({ { "SysEx", function() return midi.counts.sysex end } }, { heading = "Received" }),
+  P.indicators({ { "SysEx", function() return midi.counts.sysex end } }),
   P.gap(),
   P.vu("L", P.output(1)),
   P.gap(),
@@ -273,8 +273,6 @@ local function stat(label, fn, every, o)
 end
 local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", role = "status",
                 widgets = {
-  P.row(stat("TGs", function() return synth.tg_count() end, 2000),
-        stat("Poly", reading("voices"), 2000)),           -- (as the CPU guard caps it)
   P.row(stat("Voices", voices),
         stat("Lua", function() return ("%d KB"):format(collectgarbage("count")) end, 1000)),
   P.row(stat("CPU", load, 1000, { format = "%d%%", colours = Load }),

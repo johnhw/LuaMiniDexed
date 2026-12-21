@@ -165,6 +165,9 @@ local function channel_range()
   return p
 end
 
+-- Tone's TG menus are in groups of this many (TG1-8, TG9-16, ...)
+M.TGGroup = 8
+
 -- The settings (configschema.lua's paths) the menus change while running
 -- (config.set: from the next boot as the file has them)
 M.SettingParameters = {
@@ -436,8 +439,24 @@ function M.build(E)
   MIDIMenu[#MIDIMenu + 1] = item("Learnt CCs", H.learn, "list")
   MIDIMenu[#MIDIMenu + 1] = item("Forget CCs", H.learn, "forget")
 
-  Main = {}
-  for tg = 1, N.md_tg_max() do Main[#Main + 1] = submenu("TG" .. tg, TGMenu, tg) end
+  -- Tone: the TGs' menus, in groups of M.TGGroup (TG1-8, TG9-16, ...;
+  -- none if they all fit in one); a group whose TGs are not in use is
+  -- passed over (first: its first TG)
+  local tgs = N.md_tg_max()
+  local Tone = {}
+  if tgs <= M.TGGroup then
+    for tg = 1, tgs do Tone[#Tone + 1] = submenu("TG" .. tg, TGMenu, tg) end
+  else
+    for first = 1, tgs, M.TGGroup do
+      local last = math.min(first + M.TGGroup - 1, tgs)
+      local group = {}
+      for tg = first, last do group[#group + 1] = submenu("TG" .. tg, TGMenu, tg) end
+      local it = submenu(first == last and "TG" .. first or ("TG%d-%d"):format(first, last), group)
+      it.first = first
+      Tone[#Tone + 1] = it
+    end
+  end
+  Main = { submenu("Tone", Tone) }
   for _, it in ipairs(list {
     { name = "Effects", handler = H.menu, menu = Effects, param = 0, when = multi },
     item("Master Volume", H.master_volume),
@@ -451,6 +470,7 @@ function M.build(E)
 
   local m = {}
   m.root, m.main, m.tg, m.effects, m.reverb = Root, Main, TGMenu, Effects, Reverb
+  m.tone = Tone
   m.edit_voice, m.operator, m.save = EditVoice, Operator, Save
   m.pitch_bend, m.portamento, m.performance = PitchBend, Portamento, Performance
   m.modulation, m.modulation_parameters = Modulation, ModulationParameters

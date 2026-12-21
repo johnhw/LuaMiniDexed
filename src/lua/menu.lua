@@ -247,17 +247,52 @@ local function index_of(menu, submenu, param)
   end
 end
 
+-- Where TG tg's menu is (menu/layout.lua puts it, in Tone's groups, or a
+-- script elsewhere): the items' places from the main menu down to it,
+-- { i1, i2, ... }; nil if nowhere
+local function tg_path(tg)
+  local seen = {}
+  local function find(menu, path)
+    if seen[menu] then return end
+    seen[menu] = true
+    local i = index_of(menu, menus.tg, tg)
+    if i then path[#path + 1] = i return path end
+    for j, it in ipairs(menu) do
+      if type(it.menu) == "table" and it.menu ~= menus.tg then
+        path[#path + 1] = j
+        if find(it.menu, path) then return path end
+        path[#path] = nil
+      end
+    end
+  end
+  return find(menus.main, {})
+end
+
+-- The stack's frames 0 to #path - 1 made for path (tg_path's): the menus
+-- opened from the main menu, each frame's parameter kept from params
+-- (nil: 0); the parent, menu and item at the end
+local function open_path(path, params)
+  local parent, menu, item = menus.root, menus.main, 1
+  for d = 0, #path - 1 do
+    s.stack[d] = { parent = parent, menu = menu, item = item, selection = path[d + 1],
+                   parameter = params and params[d] or 0 }
+    parent, menu, item = menu, at(menu, path[d + 1]).menu, path[d + 1]
+  end
+  return parent, menu, item
+end
+
 -- Press and turn: the same item of the next or previous TG (the TG
 -- menus are wherever menu/layout.lua puts them)
 local function tg_shortcut(event)
   local tg, d = tg_frame()
   if not tg then return end
   tg = tg + (event == PressAndStepDown and -1 or 1)
-  local i = tg >= 1 and tg <= s.tgs and index_of(s.stack[d].parent, menus.tg, tg)
-  if i then
-    s.stack[d - 1].selection = i
-    s.stack[d].item = i
-    s.stack[d].parameter = tg
+  local path = tg >= 1 and tg <= s.tgs and tg_path(tg)
+  if path and #path == d then           -- (the same depth: the frames above made again)
+    local params = {}
+    for k = 0, d - 1 do params[k] = s.stack[k].parameter end
+    local parent, _, item = open_path(path, params)
+    s.stack[d].parent, s.stack[d].item, s.stack[d].parameter = parent, item, tg
     handle(Update)
   end
 end
@@ -539,10 +574,12 @@ end
 local H = {}
 M.handlers = H
 
--- An item passed over: a TG's menu, for a TG not in use
+-- An item passed over: a TG's menu, for a TG not in use, or a group of
+-- them (Tone's: first, its first TG)
 local function unused(menu, i)
   local it = at(menu, i)
-  return it ~= nil and it.menu == menus.tg and it.param > s.tgs
+  return it ~= nil and (it.menu == menus.tg and it.param > s.tgs
+                        or it.first ~= nil and it.first > s.tgs)
 end
 
 function H.menu(event)
@@ -575,12 +612,16 @@ function H.menu(event)
     end
   elseif event == StepUp then
     local menu = s.current
+    local was = s.selection
     s.selection = s.selection + 1
     if not at(menu, s.selection) then
       s.selection = menu.wrap and 1 or s.selection - 1
     end
     while at(menu, s.selection + 1) and unused(menu, s.selection) do
       s.selection = s.selection + 1
+    end
+    if unused(menu, s.selection) then   -- (none in use after it: as it was, or round)
+      s.selection = menu.wrap and 1 or was
     end
   else
     return
@@ -1800,11 +1841,14 @@ local function bank_up_down(event)
   end
 end
 
--- Opens TG tg's menu, item i of the main menu (one level down)
-local function open_tg_menu(tg, i)
-  s.parent, s.current = menus.main, menus.tg
-  s.item, s.selection, s.parameter, s.depth = i, 1, tg, 1
-  s.stack[0] = { parent = menus.root, menu = menus.main, item = 1, selection = i, parameter = 0 }
+-- Opens TG tg's menu (wherever it is: tg_path); false if it is nowhere
+local function open_tg_menu(tg)
+  local path = tg_path(tg)
+  if not path then return false end
+  local parent, _, item = open_path(path)
+  s.parent, s.current = parent, menus.tg
+  s.item, s.selection, s.parameter, s.depth = item, 1, tg, #path
+  return true
 end
 
 local function tg_up_down(event)
@@ -1817,16 +1861,14 @@ local function tg_up_down(event)
     if tg < s.tgs then tg = tg + 1 end
   end
 
-  local i = index_of(menus.main, menus.tg, tg)
-  if not i then return end
-  open_tg_menu(tg, i)
+  if not open_tg_menu(tg) then return end
   handle(Update)
 end
 
 local function home()
   if s.tgs == 1 then
     -- Home is the TG1 menu if there is only one TG
-    open_tg_menu(1, index_of(menus.main, menus.tg, 1) or 1)
+    open_tg_menu(1)
   else
     s.parent, s.current = menus.root, menus.main
     s.item, s.selection, s.parameter, s.depth = 1, 1, 0, 0
@@ -1928,7 +1970,9 @@ end
 -- Goes to an item by name, with the events a user would send: for each
 -- name of path, Up or Down to it in the menu shown, then Select. A path
 -- starting with "/" starts at Home ("/TG1/Note Limits/Low"; with one TG,
--- Home is TG1's menu, and "TG1" is passed over). A name may hold a "/"
+-- Home is TG1's menu, and "TG1" is passed over). "TGn" where the menu
+-- shown has no such item goes the way to TG n's menu (in Tone and its
+-- group: "/TG9" is "/Tone/TG9-16/TG9"). A name may hold a "/"
 -- ("Poly/Mono"): the longest item name that the path goes on with is
 -- taken. Returns true, or nil and a message (no more events are sent).
 function M.go(path)
@@ -1946,6 +1990,18 @@ function M.go(path)
       local name = it.name
       if #name > length and (rest == name or rest:sub(1, #name + 1) == name .. "/") then
         target, length = i, #name
+      end
+    end
+    local word = not target and menu == menus.main and rest:match("^(TG%d+)/?")
+    local tg = word and (rest == word or rest:sub(#word + 1, #word + 1) == "/")
+               and tonumber(word:sub(3))
+    local path = tg and tg_path(tg)
+    if path and #path > 1 then          -- (the names on the way to it, then the rest)
+      local names, m = {}, menu
+      for _, i in ipairs(path) do names[#names + 1] = m[i].name m = m[i].menu end
+      rest = table.concat(names, "/") .. rest:sub(#word + 1)
+      for i, it in ipairs(menu) do
+        if it.name == names[1] then target, length = i, #names[1] end
       end
     end
     if not target then return nil, ("no %s in %s"):format(rest:match("^[^/]*"), item_name()) end
@@ -1970,13 +2026,15 @@ end
 
 -- Where the menus are: the names of the items opened to get to the screen
 -- shown, from Home ("/TG1/Cutoff" while Cutoff is edited, "/TG1" in TG1's
--- list, "/" at Home). M.go(M.path()) comes back to the same screen (the
+-- list, "/" at Home; a TG's menu as "TGn", not the way to it through Tone
+-- and its group). M.go(M.path()) comes back to the same screen (the
 -- highlight in a list aside: menu.current() has it).
 function M.path()
   local names = {}
   for d = 0, s.depth - 1 do
     local f = s.stack[d]
     local it = f and at(f.menu, f.selection)
+    if it and it.menu == menus.tg then names = {} end
     names[#names + 1] = it and it.name or "?"
   end
   return "/" .. table.concat(names, "/")
