@@ -930,13 +930,56 @@ int CLuaEngine::SDSearcher (lua_State *L)
 
 	if (luaL_loadfile (L, pPath) == 0)
 	{
-		return 1;	// the chunk
+		lua_pushstring (L, pPath);
+		lua_pushcclosure (L, CardModule, 2);	// the chunk, run by it
+		return 1;
 	}
 
 	LOGERR ("%s", lua_tostring (L, -1));
 	LOGERR ("%s does not load: the built-in module '%s' is used", pPath, pName);
 	lua_pushfstring (L, "\n\t%s does not load", pPath);
 
+	return 1;
+}
+
+// The loader of a module on the card (upvalues: its chunk, its path). One
+// that gives no module (nil, true: an empty file, one cut short) or fails
+// as it runs, where a built-in module has the name, gives way to that one:
+// a card's midi.lua of 0 bytes left MIDI dead, with no error at boot
+int CLuaEngine::CardModule (lua_State *L)
+{
+	lua_settop (L, 1);			// the name
+	lua_pushvalue (L, lua_upvalueindex (1));
+	lua_pushvalue (L, 1);
+	int nStatus = lua_pcall (L, 1, 1, 0);	// [2]: the module, or the error
+	if (nStatus == 0 && !lua_isnil (L, 2) && !lua_isboolean (L, 2))
+	{
+		return 1;
+	}
+
+	lua_pushcfunction (L, EmbeddedSearcher);
+	lua_pushvalue (L, 1);
+	lua_call (L, 1, 1);			// [3]: the built-in's loader, or not
+	if (!lua_isfunction (L, 3))
+	{
+		lua_settop (L, 2);
+		return nStatus == 0 ? 1 : lua_error (L);	// (as it was)
+	}
+
+	const char *pPath = lua_tostring (L, lua_upvalueindex (2));
+	const char *pName = lua_tostring (L, 1);
+	if (nStatus != 0)
+	{
+		LOGERR ("%s failed: %s", pPath, lua_tostring (L, 2));
+		LOGERR ("%s: the built-in module '%s' is used", pPath, pName);
+	}
+	else
+	{
+		LOGERR ("%s gives no module (empty, or cut short?): the built-in module '%s' is used",
+			pPath, pName);
+	}
+	lua_pushvalue (L, 1);
+	lua_call (L, 1, 1);
 	return 1;
 }
 

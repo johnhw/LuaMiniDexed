@@ -123,6 +123,7 @@ private:
 	bool Call (int nArgs, int nResults = 0);	// pcall with traceback, logs errors
 
 	static int SDSearcher (lua_State *L);
+	static int CardModule (lua_State *L);
 	static int EmbeddedSearcher (lua_State *L);
 	static bool LoadBytecode (lua_State *L, const TLuaModule *pModule);
 	static void CheckBuild (void);
