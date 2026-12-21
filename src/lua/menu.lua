@@ -143,8 +143,6 @@ local function op_getter(tg, op)
   return get
 end
 
-local function voice_name(tg) return S.voice_name(tg) end
-
 -- Writes the screen; in learn mode a parameter's screen says "Learn" on
 -- line 1, where its menu's name goes (learn.lua: moving a control learns it)
 -- Then runs the menu.shown hook (menu, param, value): another view of the
@@ -785,7 +783,7 @@ local function step_program_skip(tg, up)
   repeat
     value = step_program(tg, value, up)
     tries = tries + 1
-  until not D.EmptyVoices[voice_name(tg)]
+  until not D.EmptyVoices[S.voice_name(tg)]
         or (value == value0 and S.get(tg, "bank") == bank0)
         or tries > (MaxVoiceBank + 1) * VoicesPerBank
   return value
@@ -806,7 +804,7 @@ function H.program(event)
   local value = edit(event, p, S.get(tg, "voice"), p.send, tg_shortcut)
   if not value then return end
 
-  if D.EmptyVoices[voice_name(tg)] then
+  if D.EmptyVoices[S.voice_name(tg)] then
     return                      -- shown empty on an update: nothing written
   end
 
@@ -815,13 +813,13 @@ function H.program(event)
   local label = "TG" .. tg
   local pad = 0
   if columns > #left + #label then pad = columns - (#left + #label) end
-  screen(left .. string.rep(" ", pad) .. label, "", voice_name(tg),
+  screen(left .. string.rep(" ", pad) .. label, "", S.voice_name(tg),
     value > 1, value <= VoicesPerBank)  -- (as before: up crosses into the next bank)
 end
 Values[H.program] = {
   tg = true,
   get = function(r, _, _, tg)
-    r.text = pad3(S.get(tg, "bank")) .. ":" .. pad3(S.get(tg, "voice")) .. " " .. voice_name(tg)
+    r.text = pad3(S.get(tg, "bank")) .. ":" .. pad3(S.get(tg, "voice")) .. " " .. S.voice_name(tg)
     return r
   end,
 }
@@ -1061,9 +1059,6 @@ local function next_valid(value, start, last, up, valid)
   return start
 end
 
-local function perf_valid(id) return perfs.valid(id) end
-local function bank_valid(bank) return perfs.bank_valid(bank) end
-
 -- The performance bank the menus show follows the loaded one when that
 -- changes (at the start, or by MIDI); else it is the one last chosen
 local function perf_bank()
@@ -1103,7 +1098,7 @@ local function perf_browse(event, value)
   if event == Update or event == UpdateParameter then
     -- nothing
   elseif event == StepDown or event == StepUp then
-    value = next_valid(value, value, perfs.last(), event == StepUp, perf_valid)
+    value = next_valid(value, value, perfs.last(), event == StepUp, perfs.valid)
     s.selected_perf = value
     if not to_load and s.parameter == "load" then
       load_perf(value)
@@ -1111,11 +1106,11 @@ local function perf_browse(event, value)
   elseif is_shortcut(event) then
     local bank = perf_bank()
     change_perf_bank(next_valid(bank, bank, perfs.last_bank(),
-              event == PressAndStepUp, bank_valid), to_load)
+              event == PressAndStepUp, perfs.bank_valid), to_load)
   elseif event == Select then
     if s.parameter == "load" then
       if to_load then load_perf(value) end
-    elseif s.parameter == "delete" and perf_valid(value) then
+    elseif s.parameter == "delete" and perfs.valid(value) then
       s.delete_mode = true
       s.confirm_delete = false
     end
@@ -1163,7 +1158,7 @@ local function perf_show(value)
 end
 
 function H.performance(event)
-  if not perf_valid(s.selected_perf) then
+  if not perfs.valid(s.selected_perf) then
     -- a bank change left the selection out of step
     s.selected_perf = perfs.current()
   end
@@ -1195,7 +1190,7 @@ function H.perf_bank(event)
   if event == Update then
     -- nothing
   elseif event == StepDown or event == StepUp then
-    value = next_valid(value, start, last, event == StepUp, bank_valid)
+    value = next_valid(value, start, last, event == StepUp, perfs.bank_valid)
     s.selected_perf_bank = value
     if not to_load then
       change_perf_bank(value)
@@ -1412,7 +1407,7 @@ do
     s = s, S = S, F = F, display = screen, item_name = item_name,
     tg = this_tg, tg_shortcut = tg_shortcut,
     Values = Values, edit_value = edit_value, value_now = value_now, value_screen = value_screen,
-    start_timer = start_timer, voice_name = voice_name,
+    start_timer = start_timer, voice_name = S.voice_name,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
     note_value = note_value, noted = noted, menu = M,
@@ -1585,7 +1580,7 @@ function H.all_voice(event)
               undo = function() return voices_undo(1, s.tgs) end }
   if not edit(event, p, 1, all_as_tg1) then return end
   local bank, voice = S.get(1, "bank"), S.get(1, "voice")
-  local text = s.parameter == "voice" and voice_name(1) or S.bank_name(bank)
+  local text = s.parameter == "voice" and S.voice_name(1) or S.bank_name(bank)
   screen("All TGs", pad3(bank) .. ":" .. pad3(voice), text, true, true)
 end
 
@@ -1605,7 +1600,7 @@ function H.store(event)
     if not ok then log.warn("store: %s", tostring(err)) end
     flush()                     -- the redraw it asks for, before the message
     screen("TG" .. tg, ok and "Stored" or "Error",
-      pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " " .. voice_name(tg),
+      pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " " .. S.voice_name(tg),
       false, false)
     start_timer(function() handle(Back) end)
     return
@@ -1654,7 +1649,7 @@ function H.randomize(event)
     note_whole(voices_undo(first, last))
     for t = first, last do randomize_voice(t) end
     flush()                     -- the redraw it asks for, before the message
-    screen(label, item_name(), all and "Done" or voice_name(this_tg()), false, false)
+    screen(label, item_name(), all and "Done" or S.voice_name(this_tg()), false, false)
     start_timer(function() handle(Back) end)
     return
   else
@@ -1837,7 +1832,7 @@ end
 local function pgm_up_down(event)
   if perf_select_channel_on() then
     local value = perfs.current()
-    value = next_valid(value, value, perfs.last(), event == PgmUp, perf_valid)
+    value = next_valid(value, value, perfs.last(), event == PgmUp, perfs.valid)
     s.selected_perf = value
     load_perf(value)
   else
@@ -1853,7 +1848,7 @@ end
 local function bank_up_down(event)
   if perf_select_channel_on() then
     local bank = perf_bank()
-    bank = next_valid(bank, bank, perfs.last_bank(), event == BankUp, bank_valid)
+    bank = next_valid(bank, bank, perfs.last_bank(), event == BankUp, perfs.bank_valid)
     change_perf_bank(bank)
   else
     local tg = current_tg()
@@ -2294,7 +2289,7 @@ Values[H.all_voice] = { choices = function(it)
 end }
 Values[H.performance] = { choices = function(it)
   if s.delete_mode or s.splash then return nil end
-  local names, ids = pick_banks(perfs.name, perf_valid, perfs.last())
+  local names, ids = pick_banks(perfs.name, perfs.valid, perfs.last())
   return { names = names, current = place(ids, s.selected_perf),
     choose = function(k)
       s.selected_perf = ids[k]
@@ -2303,7 +2298,7 @@ Values[H.performance] = { choices = function(it)
     end }
 end }
 Values[H.perf_bank] = { choices = function()
-  local names, ids = pick_banks(perfs.bank_name, bank_valid, perfs.last_bank())
+  local names, ids = pick_banks(perfs.bank_name, perfs.bank_valid, perfs.last_bank())
   return { names = names, current = place(ids, perf_bank()),
     choose = function(k)
       change_perf_bank(ids[k])
