@@ -72,7 +72,7 @@ edit).
 |---|---|
 | `patch` **S** | DX7 voices as Lua tables, and back to the DX7's bytes |
 | `voices` **S** | DX7 voice banks (`.syx`) on the card, and the voice layout |
-| `voices_rom` | The built-in voice bank, unpacked (from `src/voices.c`) |
+| `voices_rom` | The built-in voice bank (ROM1A), unpacked |
 | `waves` **S** | The operators' waves and their harmonic tables |
 | `tx81z` | An operator's TX81Z frequency, and the DX7 frequency nearest it |
 | `perffile` | Performance files and performance banks (the Pi's format) |
