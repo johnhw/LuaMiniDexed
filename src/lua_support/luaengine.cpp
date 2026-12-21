@@ -355,11 +355,42 @@ bool CLuaEngine::RunString (const char *pSource, const char *pChunkName)
 		return false;
 	}
 
-	return Call (0);
+	bool bWatch = !m_bInTick;
+	if (bWatch)
+	{
+		BeginWatch (10);
+	}
+	bool bOK = Call (0);
+	if (bWatch)
+	{
+		EndWatch ();
+	}
+
+	return bOK;
 }
 
+// Outside a tick or the start (the boot's config.load and splash, a
+// reset's hooks) the call is watched itself, with the start's limits: a
+// module on the card that loops is stopped there too
 bool CLuaEngine::CallFunction (const char *pModule, const char *pFunction,
 			       int nArgs, int nResults)
+{
+	bool bWatch = !m_bInTick;
+	if (bWatch)
+	{
+		BeginWatch (10);
+	}
+	bool bOK = CallUnwatched (pModule, pFunction, nArgs, nResults);
+	if (bWatch)
+	{
+		EndWatch ();
+	}
+
+	return bOK;
+}
+
+bool CLuaEngine::CallUnwatched (const char *pModule, const char *pFunction,
+				int nArgs, int nResults)
 {
 	assert (m_pState != 0);
 	lua_State *L = m_pState;

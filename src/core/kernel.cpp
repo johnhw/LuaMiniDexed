@@ -91,6 +91,7 @@ bool CKernel::Initialize (void)
 	}
 	CLuaAPI::SetEngine (&m_Lua);
 	CLuaAPI::SetConsole (mpSerial);		// 0 unless logging to ttyS1
+	StartWatchdog ();	// with the defaults: config.load runs Lua from the card
 
 	memset (&m_LoopStats, 0, sizeof m_LoopStats);
 	CLuaAPI::SetLoopStats (&m_LoopStats);
@@ -107,6 +108,7 @@ bool CKernel::Initialize (void)
 
 	BootMark ("lua state");
 	m_Config.Load (&m_Lua);
+	StartWatchdog ();	// with the settings
 	BootMark ("settings");
 
 	// The HDMI console (notes/hdmi.md): only if screen.enabled, so that a
@@ -217,9 +219,6 @@ bool CKernel::Initialize (void)
 	CFaultLED::Configure (m_Config.GetFaultLEDPin (), m_Config.GetFaultLEDHold (),
 			      m_Config.GetFaultLEDActiveLow ());
 	CLuaEngine::SetMemoryLimit (m_Config.GetLuaMemoryLimit ());
-	m_Lua.StartWatchdog (m_Config.GetLuaLateNote (), m_Config.GetLuaWatchdogStop (),
-			     m_Config.GetLuaWatchdogReboot (), m_Config.GetResetButtonPin (),
-			     m_Config.GetResetButtonHold ());
 	BootMark ("synth");
 	m_nLuaStartTicks = CTimer::GetClockTicks ();
 	if (!m_Lua.Start ())
@@ -228,6 +227,14 @@ bool CKernel::Initialize (void)
 	}
 
 	return TRUE;
+}
+
+// The Lua watchdog with m_Config's values (its defaults until it is loaded)
+void CKernel::StartWatchdog (void)
+{
+	m_Lua.StartWatchdog (m_Config.GetLuaLateNote (), m_Config.GetLuaWatchdogStop (),
+			     m_Config.GetLuaWatchdogReboot (), m_Config.GetResetButtonPin (),
+			     m_Config.GetResetButtonHold ());
 }
 
 // A full reset: a new Lua state, which boots as at power on (the default
