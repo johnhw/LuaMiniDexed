@@ -32,7 +32,8 @@ history aside, between visits.
 
 **Sound:** a browser only starts sound after a click or a key, so the editor
 opens with **Sound off**. The first click or key anywhere in the page starts it
-(the button then reads **Sound on**); the button turns it off and on again.
+(the button then reads **Sound on**); from then on only the button turns it off
+and on again: a note played, from the keyboard or MIDI, does not.
 
 ## The page
 

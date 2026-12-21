@@ -142,7 +142,9 @@ sound.sync(state.root);
 		queueMicrotask(() => { queued = false; sound.sync(state.root); });
 	});
 	const button = document.getElementById('sound');
+	let failed = false;		// (no sound at all: the button says why, and stays so)
 	const shown = () => {
+		if (failed) return;
 		const on = audio.context.state === 'running';
 		button.textContent = on ? 'Sound on' : 'Sound off';
 		button.classList.toggle('on', on);
@@ -154,14 +156,18 @@ sound.sync(state.root);
 	// before), and once it has started, turning it off is left to the button
 	const gestures = ['pointerdown', 'pointerup', 'keydown'];
 	const first = e => { if (!e.target.closest?.('#sound')) audio.resume(); };
-	const done = () => {
-		if (audio.context.state !== 'running') return;
+	const stop = () => {
 		for (const g of gestures) document.removeEventListener(g, first, true);
 		audio.context.removeEventListener('statechange', done);
 	};
+	const done = () => { if (audio.context.state === 'running') stop(); };
 	for (const g of gestures) document.addEventListener(g, first, true);
 	audio.context.addEventListener('statechange', done);
-	audio.started.catch(e => { button.textContent = 'No sound'; button.disabled = true; button.title = e.message; });
+	audio.started.catch(e => {
+		failed = true;
+		stop();
+		Object.assign(button, { textContent: 'No sound', disabled: true, title: e.message });
+	});
 	shown();
 	document.getElementById('panic').addEventListener('click', () => panic());
 }
@@ -377,7 +383,7 @@ sound.volume(play.get('volume'));
 		bend);
 }
 const keys = pcKeyboard({
-	down: (note, velocity) => { audio.resume(); sound.noteOn(target(), note, velocity); },
+	down: (note, velocity) => sound.noteOn(target(), note, velocity),
 	up: note => sound.noteOff({}, note),
 	changed: showKeys,
 	sustain: on => sound.control(target(), 'sustain', on ? 1 : 0),
@@ -415,7 +421,7 @@ player.loop = midiPrefs.loop;
 const midiIn = createMidiIn({
 	onMessage: data => {
 		const what = playMidi(sound, data, routeTo('midi'));
-		if (what === 'note') { audio.resume(); seen(); }
+		if (what === 'note') seen();
 	},
 	onChange: () => showMidiIn(),
 });
@@ -481,8 +487,7 @@ document.getElementById('midifile').addEventListener('click', async () => {
 });
 playButton.addEventListener('click', async () => {
 	if (player.playing) return player.stop();
-	audio.resume();
-	await audio.started;
+	try { await audio.started; } catch { return; }	// (no sound: the Sound button says why)
 	player.play();
 });
 loopButton.addEventListener('click', () => {
