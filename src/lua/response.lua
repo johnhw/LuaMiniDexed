@@ -37,6 +37,7 @@ local native = require "native"
 local curves = require "curves"
 local util = require "util"
 local hooks = require "hooks"
+local perffile = require "perffile"
 
 local M = {}
 
@@ -44,7 +45,7 @@ local M = {}
 -- controllers (lua/perffile.lua), [name] = the engine's number of each
 M.Sources = { "velocity" }
 local Engine = {}
-for i, c in ipairs(require("perffile").Controllers) do
+for i, c in ipairs(perffile.Controllers) do
   M.Sources[i + 1], Engine[c] = c, i - 1
 end
 
@@ -106,7 +107,7 @@ function M.define(name, points, interp)
   M.Named[name] = copy
   -- the definition it replaces (a built-in one too) comes back with
   -- the script's release
-  owners[name] = { points = copy, owner = require("hooks").owner_now(),
+  owners[name] = { points = copy, owner = hooks.owner_now(),
        replaced = owners[name] }
   return true
 end

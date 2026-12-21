@@ -4,7 +4,7 @@
 --
 --   tempo.bpm()                  the tempo now, in beats a minute (the MIDI
 --                                clock's while it drives)
---   tempo.set_bpm(bpm)           the internal tempo (20-300)
+--   tempo.set_bpm(bpm)           the internal tempo (held to tempo.bpm's range)
 --   tempo.source()               what drives the beat now: "internal" or "midi"
 --   tempo.beat()                 the position in beats (quarter notes) since
 --                                the last Start; it has a fraction
@@ -65,15 +65,19 @@ local util = require "util"
 local ffi = require "ffi"
 local native = require "native"
 local config = require "config"
+local perffile = require "perffile"
 -- Menu and midi are required where used: they require this module.
 
 local M = {}
 
-M.MinBPM, M.MaxBPM = 20, 300
 M.PPQ = 24                      -- MIDI clocks a beat
 M.ClockTimeout = 500            -- ms without a MIDI clock before "auto" goes internal
 M.ClockAverage = 24             -- MIDI clock intervals the tempo is measured over
-M.Sources = { "auto", "internal", "midi" }
+
+-- The tempo's range and the sources are the settings' (tempo.bpm,
+-- tempo.source); a performance's tempo has the same range
+local BPM, Source = config.row("tempo.bpm"), config.row("tempo.source")
+assert(perffile.by_path.tempo.max == BPM.max, "perffile.lua: tempo: its max is not tempo.bpm's")
 
 local Clock, Start, Continue, Stop, SongPosition = 0xF8, 0xFA, 0xFB, 0xFC, 0xF2
 local floor, ceil = math.floor, math.ceil
@@ -93,14 +97,15 @@ function Task:cancel()
 end
 
 local function clamp_bpm(bpm)
-  return util.clamp(bpm, M.MinBPM, M.MaxBPM)
+  return util.clamp(bpm, BPM.min, BPM.max)
 end
 
 function M.new(clock, send)
   local now = clock()
   return setmetatable({
     clock = clock, send = send,
-    set = 120, source_set = "auto", swing = 50, out = false,
+    set = config.default("tempo.bpm"), source_set = config.default("tempo.source"),
+    swing = config.default("tempo.swing"), out = false,
     driving = "internal",
     t0 = now, b0 = 0,           -- internal: at time t0, beat b0
     base = 0, count = -1,               -- MIDI: beat base at clock 0
@@ -447,13 +452,13 @@ function M.midi_in(status, time, d1, d2)
 end
 
 -- The settings: tempo.bpm, source, swing, clock_out
-local settings_bpm = 120
+local settings_bpm = config.default("tempo.bpm")
 function M.configure(cfg)
-  local t = cfg.tempo or {}
-  settings_bpm = t.bpm or 120
+  local t = cfg.tempo
+  settings_bpm = t.bpm
   default:set_bpm(settings_bpm)
-  M.configure_source(t.source or "auto")
-  default.swing = t.swing or 50
+  M.configure_source(t.source)
+  default.swing = t.swing
   default.out = t.clock_out or false
   default.out_next = nil
 end
@@ -473,20 +478,21 @@ hooks.on("menu.build", function(menus)
   local menu = require "menu"
   local list = menus.midi
   list[#list + 1] = menu.value_item {
-    name = "Tempo", min = M.MinBPM, max = M.MaxBPM,
+    name = "Tempo", min = BPM.min, max = BPM.max,
     get = function() return floor(default.set + 0.5) end,
     set = function(v) default:set_bpm(v) end,
   }
+  local sources = Source.choices
   list[#list + 1] = menu.value_item {
-    name = "Clock", min = 1, max = #M.Sources,
+    name = "Clock", min = 1, max = #sources,
     get = function()
-      for i, s in ipairs(M.Sources) do
+      for i, s in ipairs(sources) do
         if s == default.source_set then return i end
       end
       return 1
     end,
-    set = function(i) M.configure_source(M.Sources[i]) end,
-    format = function(i) return M.Sources[i] end,
+    set = function(i) M.configure_source(sources[i]) end,
+    format = function(i) return sources[i] end,
   }
 end, { name = "tempo" })
 

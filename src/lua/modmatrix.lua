@@ -220,21 +220,36 @@ local function eg_value(e, now)
   return eg_level(e, now)
 end
 
+-- Runs a script's thing as its owner, timed: true and fn's results, or
+-- false and why (reported, its script told). hooks.call (the Lua-core
+-- branch); the same here until it is there.
+local call = hooks.call or function(entry, where, fn, ...)
+  local t0 = fault.clock()
+  local ok, v = hooks.as(entry.owner, fn, ...)
+  local us = fault.clock() - t0
+  local why = not ok and tostring(v)
+    or fault.slow(entry, us, entry.owner)
+       and ("too slow: %d ms, %d times in a row"):format(us / 1000, fault.SlowTimes)
+  if not why then return true, v end
+  fault.report(where, why)
+  if entry.owner then hooks.failed(entry.owner, why) end
+  return false, why
+end
+
 -- A script's source's value: 0 once it has failed
 local function call_source(src, now)
   if src.off then return 0 end
   local t0 = native.md_clock_us()
-  local ok, v = pcall(src.fn, now)
+  local ok, v = call(src, src.where, src.fn, now)
   local us = tonumber(native.md_clock_us() - t0)
   if us > src.max_us then src.max_us = us end
-  local slow = ok and fault.slow(src, us, true)
-  if ok and not slow and type(v) == "number" and v == v and v ~= huge and v ~= -huge then
-    return v
-  end
+  if ok and type(v) == "number" and v == v and v ~= huge and v ~= -huge then return v end
   src.off = true
-  fault.report("modmatrix source " .. src.name,
-         slow and ("too slow: %d ms, %d times in a row"):format(us / 1000, fault.SlowTimes)
-         or ok and ("gave " .. tostring(v) .. ", not a number") or v)
+  if ok then                            -- (a failure: call has said so)
+    local why = "gave " .. tostring(v) .. ", not a number"
+    fault.report(src.where, why)
+    if src.owner then hooks.failed(src.owner, why) end
+  end
   log("source %s turned off: 0 from now on", src.name)
   return 0
 end
@@ -242,7 +257,8 @@ end
 -- A source's function (now -> value), or nil and the error
 local function source_fn(name, ch, owner)
   if type(name) == "function" then
-    local src = { name = "(function)", fn = name, owner = owner, max_us = 0 }
+    local src = { name = "(function)", where = "modmatrix source (function)", fn = name,
+          owner = owner, max_us = 0 }
     return function(now) return call_source(src, now) end
   end
   if type(name) ~= "string" then return nil, "no source" end
@@ -298,8 +314,8 @@ function M.source(name, fn)
   if builtin(name) then return nil, "a built-in source: " .. name end
   if fn == nil then sources[name] = nil return true end
   if type(fn) ~= "function" then return nil, "not a function" end
-  sources[name] = { name = name, fn = fn, owner = hooks.owner_now() or "script",
-        max_us = 0 }
+  sources[name] = { name = name, where = "modmatrix source " .. name, fn = fn,
+        owner = hooks.owner_now() or "script", max_us = 0 }
   return true
 end
 
@@ -475,7 +491,7 @@ end
 local function glide(x, v)
   x.times[0], x.times[1] = 0, M.Interval
   x.values[0], x.values[1] = x.last or v, v
-  native.md_curve_start(x.slot, x.id, x.ctg, x.arg, 1, 0, 2, x.times, x.values)
+  native.md_curve_start(x.slot, x.id, x.ctg, x.arg, curves.Interp.linear, 0, 2, x.times, x.values)
   x.last = v
 end
 
