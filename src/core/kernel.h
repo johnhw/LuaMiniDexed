@@ -52,6 +52,7 @@ public:
 
 private:
 	static void PanicHandler (void);
+	void StartWatchdog (void);	// the Lua watchdog, with m_Config's values
 	void Reset (bool bSafe);	// a full reset (CLuaEngine::RequestReset)
 	void LuaFailed (const char *pWhy);	// Lua stays stopped, until a reset by hand
 	void LuaStopped (void);		// main.tick() failed: an automatic reset

@@ -30,9 +30,12 @@
 #include <circle/usb/usbhcidevice.h>
 #include "usbminidexedmidigadget.h"
 
-#define NET_DEVICE_TYPE		NetDeviceTypeWLAN		// or: NetDeviceTypeWLAN
-
 LOGMODULE ("kernel");
+
+// (microseconds, as CTimer::GetClockTicks)
+static const unsigned RecentResetMicros = 10000000;	// Lua stopped again within it: safe mode
+static const unsigned USBStartMicros = 2000000;		// USB starts after it if Lua asks not sooner
+static const unsigned KickMicros = 1000000;		// the hardware watchdog's kicks, at most so often
 
 CKernel *CKernel::s_pThis = 0;
 
@@ -91,6 +94,7 @@ bool CKernel::Initialize (void)
 	}
 	CLuaAPI::SetEngine (&m_Lua);
 	CLuaAPI::SetConsole (mpSerial);		// 0 unless logging to ttyS1
+	StartWatchdog ();	// with the defaults: config.load runs Lua from the card
 
 	memset (&m_LoopStats, 0, sizeof m_LoopStats);
 	CLuaAPI::SetLoopStats (&m_LoopStats);
@@ -107,6 +111,7 @@ bool CKernel::Initialize (void)
 
 	BootMark ("lua state");
 	m_Config.Load (&m_Lua);
+	StartWatchdog ();	// with the settings
 	BootMark ("settings");
 
 	// The HDMI console (notes/hdmi.md): only if screen.enabled, so that a
@@ -136,7 +141,6 @@ bool CKernel::Initialize (void)
 	BootMark ("hdmi");
 	
 	unsigned nSPIMaster = m_Config.GetSPIBus();
-	unsigned nSPIMode = m_Config.GetSPIMode();
 	unsigned long nSPIClock = 1000 * m_Config.GetSPIClockKHz();
 #if RASPPI<4
 	// By default older RPI versions use SPI 0.
@@ -151,9 +155,8 @@ bool CKernel::Initialize (void)
 	if (nSPIMaster == 0 || nSPIMaster == 3 || nSPIMaster == 4 || nSPIMaster == 5 || nSPIMaster == 6)
 #endif
 	{
-		unsigned nCPHA = (nSPIMode & 1) ? 1 : 0;
-		unsigned nCPOL = (nSPIMode & 2) ? 1 : 0;
-		m_pSPIMaster = new CSPIMaster (nSPIClock, nCPOL, nCPHA, nSPIMaster);
+		m_pSPIMaster = new CSPIMaster (nSPIClock, m_Config.GetSPICPOL (), m_Config.GetSPICPHA (),
+					       nSPIMaster);
 		if (!m_pSPIMaster->Initialize())
 		{
 			delete (m_pSPIMaster);
@@ -198,7 +201,6 @@ bool CKernel::Initialize (void)
 		// Run the USB stack in USB Host (default) mode
 		m_pUSB = new CUSBHCIDevice (&mInterrupt, &mTimer, TRUE);
 	}
-	m_Config.SetUSBGadgetMode(bUSBGadgetMode);
 
 	// USB is started from the main loop (StartUSB), once the boot's
 	// performance plays: its second or so does not hold up the first notes
@@ -217,9 +219,6 @@ bool CKernel::Initialize (void)
 	CFaultLED::Configure (m_Config.GetFaultLEDPin (), m_Config.GetFaultLEDHold (),
 			      m_Config.GetFaultLEDActiveLow ());
 	CLuaEngine::SetMemoryLimit (m_Config.GetLuaMemoryLimit ());
-	m_Lua.StartWatchdog (m_Config.GetLuaLateNote (), m_Config.GetLuaWatchdogStop (),
-			     m_Config.GetLuaWatchdogReboot (), m_Config.GetResetButtonPin (),
-			     m_Config.GetResetButtonHold ());
 	BootMark ("synth");
 	m_nLuaStartTicks = CTimer::GetClockTicks ();
 	if (!m_Lua.Start ())
@@ -228,6 +227,14 @@ bool CKernel::Initialize (void)
 	}
 
 	return TRUE;
+}
+
+// The Lua watchdog with m_Config's values (its defaults until it is loaded)
+void CKernel::StartWatchdog (void)
+{
+	m_Lua.StartWatchdog (m_Config.GetLuaLateNote (), m_Config.GetLuaWatchdogStop (),
+			     m_Config.GetLuaWatchdogReboot (), m_Config.GetResetButtonPin (),
+			     m_Config.GetResetButtonHold ());
 }
 
 // A full reset: a new Lua state, which boots as at power on (the default
@@ -254,8 +261,15 @@ void CKernel::Reset (bool bSafe)
 	m_pDexed->GetEngine ()->Silence ();
 	mScreen.Reset ();			// the old state's panes and colours go
 
-	if (   !m_Lua.Restart (bSafe)
-	    || (m_Config.Reload (&m_Lua), !m_Lua.Start ()))
+	// (a Reload that fails is not fatal: main.start loads the settings
+	// again, and fails itself if they cannot be)
+	bool bOK = m_Lua.Restart (bSafe);
+	if (bOK)
+	{
+		m_Config.Reload (&m_Lua);
+		bOK = m_Lua.Start ();
+	}
+	if (!bOK)
 	{
 		if (!bSafe)
 		{
@@ -288,7 +302,7 @@ void CKernel::LuaFailed (const char *pWhy)
 void CKernel::LuaStopped (void)
 {
 	unsigned nNow = CTimer::GetClockTicks ();
-	bool bRecent = m_nLastAutoReset != 0 && nNow - m_nLastAutoReset < 10000000;
+	bool bRecent = m_nLastAutoReset != 0 && nNow - m_nLastAutoReset < RecentResetMicros;
 	m_nLastAutoReset = nNow ? nNow : 1;
 
 	if (bRecent && m_Lua.IsSafe ())
@@ -317,7 +331,7 @@ void CKernel::KickHardwareWatchdog (void)
 void CKernel::KickHardwareWatchdogFromLua (void)
 {
 	if (   s_pThis != 0
-	    && CTimer::GetClockTicks () - s_pThis->m_nHardwareKickTicks >= 1000000)
+	    && CTimer::GetClockTicks () - s_pThis->m_nHardwareKickTicks >= KickMicros)
 	{
 		s_pThis->KickHardwareWatchdog ();
 	}
@@ -354,7 +368,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		if (nPass > m_LoopStats.pass_worst) m_LoopStats.pass_worst = nPass;
 
 		if (   m_nHardwareWatchdogS != 0
-		    && CTimer::GetClockTicks () - m_nHardwareKickTicks >= 1000000)
+		    && CTimer::GetClockTicks () - m_nHardwareKickTicks >= KickMicros)
 		{
 			KickHardwareWatchdog ();
 		}
@@ -366,7 +380,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		}
 		else if (   m_USBState == USBNotStarted
 			 && (   CLuaAPI::USBRequested ()
-			     || CTimer::GetClockTicks () - m_nLuaStartTicks >= 2000000))
+			     || CTimer::GetClockTicks () - m_nLuaStartTicks >= USBStartMicros))
 		{
 			bUpdated = StartUSB ();
 		}
@@ -388,10 +402,10 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 			LuaStopped ();
 		}
 
-		unsigned nReset = m_Lua.TakeResetRequest ();
-		if (nReset != 0)
+		CLuaEngine::TResetRequest Request = m_Lua.TakeResetRequest ();
+		if (Request != CLuaEngine::ResetNone)
 		{
-			Reset (nReset == 2);
+			Reset (Request == CLuaEngine::ResetSafe);
 		}
 
 		mScreen.Update ();		// (its own times: md_screen_stats)

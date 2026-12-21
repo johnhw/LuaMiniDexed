@@ -212,55 +212,13 @@ bool CSynthEngine::MixReady (bool bWait)
 	return true;
 }
 
+// One TG (MixMono's, and the patch editor's own loop)
 void CSynthEngine::RenderTG (unsigned nTG, unsigned nFrames)
 {
-	RenderTGs (nTG, 1, nFrames);
-}
-
-// The compressors of the TGs rendered here run four at a time
-// (CDexedAdapter::Compress4: a filter that waits on each last sample does
-// four as fast as one), after the TGs' renders, before their delays
-void CSynthEngine::RenderTGs (unsigned nFirst, unsigned nCount, unsigned nFrames)
-{
-	assert (nFirst < m_nToneGenerators);
-	unsigned nEnd = nFirst + nCount;
-	if (nEnd > m_nToneGenerators)
-	{
-		nEnd = m_nToneGenerators;
-	}
-
-	unsigned nTGs[CConfig::AllToneGenerators];	// those with a compressor due
-	unsigned nDue = 0;
-	for (unsigned nTG = nFirst; nTG < nEnd; nTG++)
-	{
-		assert (m_pTG[nTG]);
-		if (m_pTG[nTG]->getSamples (m_OutputLevel[nTG], nFrames, true))
-		{
-			nTGs[nDue++] = nTG;
-		}
-	}
-
-	unsigned i = 0;
-	for (; i + 4 <= nDue; i += 4)
-	{
-		CDexedAdapter *pTG[4];
-		float32_t *pBuffer[4];
-		for (unsigned k = 0; k < 4; k++)
-		{
-			pTG[k] = m_pTG[nTGs[i + k]];
-			pBuffer[k] = m_OutputLevel[nTGs[i + k]];
-		}
-		CDexedAdapter::Compress4 (pTG, pBuffer, nFrames);
-	}
-	for (; i < nDue; i++)
-	{
-		m_pTG[nTGs[i]]->Compress (m_OutputLevel[nTGs[i]], nFrames);
-	}
-
-	for (unsigned nTG = nFirst; nTG < nEnd; nTG++)
-	{
-		DelayTG (nTG, m_OutputLevel[nTG], nFrames);
-	}
+	assert (nTG < m_nToneGenerators);
+	assert (m_pTG[nTG]);
+	bool bDue = m_pTG[nTG]->getSamples (m_OutputLevel[nTG], nFrames, true);
+	FinishTGs (&nTG, 1, nFrames, bDue);
 }
 
 void CSynthEngine::MixStereo (float32_t *pOut, unsigned nFrames, bool bSwap)
@@ -359,7 +317,7 @@ void CSynthEngine::SetTGParam (unsigned nParam, int nValue, unsigned nTG)
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	nValue = constrain (nValue, Info.nMin, Info.nMax);
+	nValue = Clamp (nValue, Info.nMin, Info.nMax);
 	m_nTGParam[nTG][nParam] = nValue;
 	ApplyTGParam (nParam, nTG, (float) nValue);
 }
@@ -811,11 +769,11 @@ void CSynthEngine::SetMasterVolume (float32_t fVolume)
 {
 	if (isnan (fVolume))
 	{
-		return;			// (it would silence the output)
+		return;			// (Clamp would make it 0: silence)
 	}
 	TRACE (TraceSynth, "master_volume v=%d", (int) (fVolume * 1000000.0f + 0.5f));
 
-	fVolume = constrain (fVolume, 0.0f, 1.0f);
+	fVolume = Clamp (fVolume, 0.0f, 1.0f);
 	fVolume *= fVolume;		// to match perceived loudness
 
 	m_fMasterVolumeSetting = fVolume;
@@ -933,11 +891,6 @@ int32_t CSynthEngine::GetNoteLogFreq (unsigned nTG, unsigned nNote) const
 	return m_Tuning[nTG][nNote];
 }
 
-static int Micro (float32_t fValue)
-{
-	return (int) (fValue * 1000000.0f + (fValue < 0 ? -0.5f : 0.5f));
-}
-
 void CSynthEngine::DumpEngine (int nTG, char *pBuffer, unsigned nSize)
 {
 	assert (pBuffer && nSize > 0);
@@ -1032,8 +985,8 @@ static uint8_t VoiceByte (unsigned nOffset, uint8_t uchValue)
 	return uchValue < uchMax ? uchValue : uchMax;
 }
 
-// As LoadPerformanceParameters loads a performance's voice data (no trace).
-// Inactive TGs have no Dexed: C++ dereferenced its unset pointer there.
+// A voice's 156 bytes, each held to its largest (VoiceByteMax); no trace.
+// An inactive TG (no Dexed) takes none.
 void CSynthEngine::LoadVoice (const uint8_t *pVoice, unsigned nTG)
 {
 	assert (nTG < CConfig::AllToneGenerators);
@@ -1166,12 +1119,6 @@ void CSynthEngine::ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue,
 	static_cast<CSynthEngine *> (pParam)->ApplyCurve (nTarget, nTG, fValue);
 }
 
-// (NaN, as a cubic curve between huge values may give: fMin)
-static float Clamp (float fValue, float fMin, float fMax)
-{
-	return !(fValue >= fMin) ? fMin : (fValue > fMax ? fMax : fValue);
-}
-
 // The curve targets' names (lua/curves.lua), as CCurves::TTarget
 static const char *CurveTargetNames[CCurves::TargetUnknown] =
 {
@@ -1215,7 +1162,9 @@ void CSynthEngine::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
 	case CCurves::TargetTGParam: {
 		unsigned nParam = ArgParam (nTG);
 		nTG = ArgTG (nTG);
-		if (nParam < TGParamCount && nTG < m_nToneGenerators)
+		// (mono and polyphony end the notes at each change: not moved)
+		if (   nParam < TGParamCount && nTG < m_nToneGenerators
+		    && nParam != TGParamMono && nParam != TGParamPolyphony)
 		{
 			const TTGParamInfo &Info = TGParamInfo[nParam];
 			ApplyTGParam (nParam, nTG, Clamp (fValue, (float) Info.nMin, (float) Info.nMax));

@@ -96,7 +96,7 @@ public:
 	N  (ChunkSize,                    "sound.chunk_size",                 CONFIG_DEF_CHUNKSIZE) \
 	N  (DACI2CAddress,                "sound.dac_i2c_address",            0)	/* 0: probe */ \
 	B  (ChannelsSwapped,              "sound.channels_swapped",           false) \
-	S  (EngineType,                   "engine.type",                      "msfa") \
+	N  (EngineTypeId,                 "engine.type_id",                   0)	/* engine.type: 0 msfa, 1 mki, 2 opl */ \
 	B  (QuadDAC8Chan,                 "sound.quad_dac_8chan",             false) \
 	B  (AlsoHDMI,                     "sound.also_hdmi",                  true)	/* as config.lua: the screen is on */ \
 	N  (MIDIBaudRate,                 "midi.baud_rate",                   31250) \
@@ -160,12 +160,9 @@ public:
 #undef CONFIG_GET_B
 #undef CONFIG_GET_S
 
-	// engine.type as Synth_Dexed's engine number: 0 msfa, 1 mki, 2 opl
-	unsigned GetEngineTypeId (void) const;
-
-	// USB gadget mode, as decided from USBGadget and USBGadgetPin
-	bool GetUSBGadgetMode (void) const { return m_bUSBGadgetMode; }
-	void SetUSBGadgetMode (bool bUSBGadgetMode) { m_bUSBGadgetMode = bUSBGadgetMode; }
+	// spi.mode (0-3) as the clock's polarity and phase
+	unsigned GetSPICPOL (void) const { return (m_nSPIMode & 2) ? 1 : 0; }
+	unsigned GetSPICPHA (void) const { return (m_nSPIMode & 1) ? 1 : 0; }
 
 private:
 	bool CallLoad (CLuaEngine *pLua);	// leaves config.load's table
@@ -175,7 +172,6 @@ private:
 private:
 	FATFS *m_pFileSystem;
 	std::string m_FileName;
-	bool m_bUSBGadgetMode;
 
 #define CONFIG_MEMBER_N(name, path, def)	unsigned m_n##name;
 #define CONFIG_MEMBER_B(name, path, def)	bool m_b##name;

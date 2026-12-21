@@ -603,6 +603,19 @@ M.Derived = {
     end
     engine.polyphony = engine.polyphony or M.default_polyphony(platform, engine.tone_generators)
   end },
+  -- the 8 channels of four I2S DACs: only a Pi 5 has the lanes, and each
+  -- of the 8 TGs goes to its own channel
+  { "sound.quad_dac_8chan", function(c, platform, warnings)
+    local sound = c.sound
+    if not sound.quad_dac_8chan then return end
+    local why = platform.Model ~= 5 and "only a Pi 5 has it"
+      or sound.device ~= "i2s" and "sound.device is not i2s"
+      or c.engine.tone_generators ~= 8 and "it needs 8 tone generators"
+    if why then
+      warnings[#warnings + 1] = ("sound.quad_dac_8chan: %s: not used"):format(why)
+      sound.quad_dac_8chan = false
+    end
+  end },
   -- the audio chunk: by the device and the core count. One given is held
   -- to a whole number of blocks a channel (a TG renders whole blocks: the
   -- rest of the last was lost, its pitch was off and it clicked), and to
@@ -660,6 +673,12 @@ M.Derived = {
   -- the SPI bus an ST7789 is on
   { "spi.bus", function(c)
     if c.display.type == "st7789" and c.spi.bus == nil then c.spi.bus = 0 end
+  end },
+  -- engine.type as C++ takes it: its place in the schema's choices, from 0
+  { "engine.type_id", function(c)
+    for i, name in ipairs(M.row("engine.type").choices) do
+      if name == c.engine.type then c.engine.type_id = i - 1 end
+    end
   end },
 }
 

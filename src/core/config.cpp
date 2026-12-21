@@ -40,8 +40,7 @@ LOGMODULE ("config");
 
 CConfig::CConfig (FATFS *pFileSystem, const char *pFileName)
 :	m_pFileSystem (pFileSystem),
-	m_FileName (pFileName),
-	m_bUSBGadgetMode (false)
+	m_FileName (pFileName)
 {
 #define DEF_VALUE(name, path, def)	m_##name = def;
 #define DEF_N(name, path, def)	m_n##name = def;
@@ -54,20 +53,6 @@ CConfig::CConfig (FATFS *pFileSystem, const char *pFileName)
 
 CConfig::~CConfig (void)
 {
-}
-
-unsigned CConfig::GetEngineTypeId (void) const
-{
-	static const char *Engines[] = {"msfa", "mki", "opl"};	// lua/config.lua's
-	for (unsigned i = 0; i < sizeof Engines / sizeof Engines[0]; i++)
-	{
-		if (m_EngineType == Engines[i])
-		{
-			return i;
-		}
-	}
-
-	return 0;
 }
 
 // Pushes the value at a path ("sound.device") of the table on top of the

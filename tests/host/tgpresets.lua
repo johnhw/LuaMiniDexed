@@ -15,12 +15,12 @@ local function check(name, got, want)
 end
 
 -- resolved settings of root: TGs, rate, chunk, polyphony, and the warnings
-local function resolve(root)
-  local c, warnings = config.resolve(root, Pi4)
+local function resolve(root, platform)
+  local c, warnings = config.resolve(root, platform or Pi4)
   return c.engine.tone_generators, c.sound.sample_rate, c.sound.chunk_size, c.engine.polyphony, warnings
 end
-local function expect(name, root, tgs, rate, chunk, poly)
-  local t, r, ch, p, w = resolve(root)
+local function expect(name, root, tgs, rate, chunk, poly, platform)
+  local t, r, ch, p, w = resolve(root, platform)
   check(name .. ": TGs", t, tgs)
   check(name .. ": sample rate", r, rate)
   check(name .. ": chunk size", ch, chunk)
@@ -45,8 +45,21 @@ expect("the file's own replace it", { engine = { preset = "TG16 96kHz", polyphon
                                       sound = { sample_rate = 44100 } }, 16, 44100, 256, 8)
 expect("HDMI keeps its chunk", { engine = { preset = "TG16 192kHz" }, sound = { device = "hdmi" } },
        16, 192000, 2304, 16)
-expect("8 channels keep theirs", { engine = { preset = "TG16 48kHz safe" }, sound = { quad_dac_8chan = true } },
-       16, 48000, 1024, 32)
+local Pi5 = { Model = 5, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true }
+expect("8 channels keep theirs", { engine = { preset = "TG16 48kHz safe", tone_generators = 8 },
+                                   sound = { device = "i2s", quad_dac_8chan = true } },
+       8, 48000, 1024, 32, Pi5)
+-- (8 channels only on a Pi 5, with i2s and 8 TGs: else stereo, and a warning)
+for _, case in ipairs({
+  { "Pi 4", Pi4, 8, "i2s", "only a Pi 5" },
+  { "pwm", Pi5, 8, "pwm", "not i2s" },
+  { "16 TGs", Pi5, 16, "i2s", "8 tone generators" },
+}) do
+  local _, _, ch, _, w = resolve({ engine = { preset = "TG16 48kHz safe", tone_generators = case[3] },
+                                   sound = { device = case[4], quad_dac_8chan = true } }, case[2])
+  check("8 channels, " .. case[1] .. ": stereo chunk", ch, 512)
+  check("8 channels, " .. case[1] .. ": warned", #w == 1 and w[1]:find(case[5], 1, true) ~= nil, true)
+end
 -- (an unknown name: warned of, the defaults)
 local t, r, ch, p, w = resolve({ engine = { preset = "TG99" } })
 check("unknown: defaults", ("%d %d %d %d"):format(t, r, ch, p), "32 48000 256 32")

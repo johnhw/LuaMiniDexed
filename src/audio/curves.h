@@ -29,7 +29,7 @@
 // Gains are smoothed within the buffer by the mixer (and Dexed), so a
 // curve on a level does not step. Lua starts and stops them (lua/
 // curves.lua); the audio core runs them (Process). The values are in the
-// target's own range (CMiniDexed::ApplyCurve):
+// target's own range (CSynthEngine::ApplyCurve):
 //   a TG parameter (core/tgparam.h): its row's (cutoff 0..99, pitch bend
 //   -8192..8191); master volume: 0..1; an effect parameter: its own
 //   (CEffects); an operator's amount offset: -99..99.
@@ -46,7 +46,7 @@ public:
 		TargetMasterVolume,	// global
 		TargetFX,		// an effect parameter: nTG is effect * 256 + parameter
 		TargetOp1Amount,	// per TG: the modulation of OP1's amount (a
-		TargetOp2Amount,	// blend's), -99..99: CMiniDexed::SetOpAmountOffset
+		TargetOp2Amount,	// blend's), -99..99: CSynthEngine::SetOpAmountOffset
 		TargetOp3Amount,
 		TargetOp4Amount,
 		TargetOp5Amount,

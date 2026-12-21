@@ -55,13 +55,6 @@ public:
 	bool Restart (bool bSafe);
 	bool IsSafe (void) const	{ return m_bSafe; }
 
-	// The watchdog: a kernel timer every 10 ms, while main.tick() runs.
-	// After nStopMs the Lua code running is interrupted with an error
-	// (only code the interpreter runs: user code is not compiled); after
-	// nRebootS the system reboots. 0: never. After a tick, note ons that
-	// waited for Lua longer than nLateMs are skipped (they would sound
-	// late; 0: never). It also watches the reset button (a GPIO pin to
-	// ground, held nResetHoldMs: a safe reset).
 	// The most memory Lua may use, in MB (0: all but 64 MB of the C heap);
 	// past it, Lua gets "not enough memory" instead of C++ running out.
 	// One block may be up to 16 MB (a table of 1M values, a 16 MB string).
@@ -71,6 +64,16 @@ public:
 	// so a new Lua may find little (CKernel::Reset reboots instead)
 	static bool MemoryRanOut (void);
 
+	// The watchdog: a kernel timer every 10 ms, while Lua runs (main.tick,
+	// and with ten times the limits the start and any call from C++
+	// outside a tick). After nStopMs the Lua code running is interrupted
+	// with an error (only code the interpreter runs: user code is not
+	// compiled); after nRebootS the system reboots. 0: never. After a
+	// tick, note ons that waited for Lua longer than nLateMs are skipped
+	// (they would sound late; 0: never). It also watches the reset button
+	// (a GPIO pin to ground, held nResetHoldMs: a safe reset). May be
+	// called again with new values (the boot starts it with the defaults,
+	// before the settings are read).
 	void StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRebootS,
 			    unsigned nResetPin, unsigned nResetHoldMs);
 	void EnableWatchdog (bool bEnable);	// on: its time starts again
@@ -85,8 +88,8 @@ public:
 	// main loop after the tick (TakeResetRequest). If Lua is stuck, the
 	// system reboots instead. IRQ safe.
 	void RequestReset (bool bSafe);
-	// 0: none, 1: a reset, 2: a reset in safe mode
-	unsigned TakeResetRequest (void);
+	enum TResetRequest { ResetNone, ResetNormal, ResetSafe };
+	TResetRequest TakeResetRequest (void);
 
 	static CLuaEngine *Get (void)	{ return s_pThis; }
 
@@ -99,6 +102,7 @@ public:
 	// Calls require(pModule)[pFunction] with the nArgs values on top of
 	// the stack. On success leaves nResults results on the stack; on
 	// failure logs the error with a traceback and pops the arguments.
+	// Both are watched (StartWatchdog) when called outside a tick.
 	bool CallFunction (const char *pModule, const char *pFunction,
 			   int nArgs, int nResults);
 
@@ -126,6 +130,9 @@ private:
 
 	static int Print (lua_State *L);
 	static int Panic (lua_State *L);
+
+	bool CallUnwatched (const char *pModule, const char *pFunction,
+			    int nArgs, int nResults);
 
 	static void StopHook (lua_State *L, lua_Debug *pDebug);
 	void BeginWatch (unsigned nScale);	// the limits times nScale
@@ -155,7 +162,7 @@ private:
 	volatile bool m_bLate;			// this tick ran past m_nLateUs
 	volatile unsigned m_nStops;		// interruptions during this tick
 	unsigned m_nStoppedTicks;		// ticks in a row the watchdog stopped
-	volatile unsigned m_nResetRequest;
+	volatile TResetRequest m_ResetRequest;
 	static void (*s_pHardwareKick) (void);
 	volatile unsigned m_nWatchScale;
 

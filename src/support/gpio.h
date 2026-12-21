@@ -26,10 +26,12 @@
 #ifndef _gpio_h
 #define _gpio_h
 
+#include <circle/gpiopin.h>
+
 class CGPIO
 {
 public:
-	static const unsigned MaxPins = 54;
+	static const unsigned MaxPins = GPIO_PINS;
 
 	// An input with pull-up (set up on the first read); an output pin
 	// gives the level last written. Returns 0 or 1, -1 for an invalid pin.

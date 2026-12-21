@@ -84,6 +84,10 @@ public:
 	// arrives (so that they work even if Lua is stuck), and by Lua for
 	// the messages it plays (md_midi_panic). All Notes Off is ignored by a
 	// TG in omni mode (MIDI 1.0), and if SetIgnoreAllNotesOff says so.
+	// From a USB MIDI IRQ it may race the main loop's TG parameters:
+	// Reset All Controllers' expression, say, overwritten by a volume Lua
+	// is applying with the old one. Lua takes the panic afterwards too and
+	// applies it again, which heals that; the panic's job is to silence.
 	void Panic (const u8 *pMessage, size_t nLength);
 	void SetIgnoreAllNotesOff (bool bIgnore) { m_bIgnoreAllNotesOff = bIgnore; }
 	// The longest audio chunk so far, in microseconds; the time it may take
@@ -94,6 +98,8 @@ public:
 	// queue held less than a chunk), counted from the first chunk written
 	// (circle-sound-underruns.diff)
 	unsigned GetUnderruns (void);
+	// Chunks the sound device had no room for (lost: the audio was early)
+	unsigned GetDropped (void) const { return m_nDropped; }
 	// The DAC, as the sound started: -1 the device is not I2S, 0 no DAC
 	// answered on I2C (none, or one with no I2C: a PCM5102A), 1 one did
 	// (a PCM512x or WM8960, set up by its controller)
@@ -148,6 +154,7 @@ private:
 	CPCKeyboard m_PCKeyboard;
 	CSerialMIDIDevice m_SerialMIDI;
 	bool m_bUseSerial;
+	enum TSoundDevice { DevicePWM, DeviceI2S, DeviceHDMI, DeviceNull } m_Device;
 	bool m_bQuadDAC8Chan;
 	int m_nDAC;
 
@@ -191,6 +198,15 @@ private:
 	// core 1 before m_bWritten (a barrier between), read by core 0
 	volatile unsigned m_nUnderrunBase;
 	volatile bool m_bWritten;		// a chunk has been written
+	// core 1's (as m_nUnderrunBase); core 0 makes the boot mark (Process)
+	u64 m_nFirstWriteTicks;
+	bool m_bFirstMarked;			// (core 0's)
+	volatile unsigned m_nDropped;		// GetDropped (core 1 counts)
+
+	// The chunk mixed, and as written (core 1's; at most MaxChunkSize
+	// samples in all its channels)
+	float32_t m_Mix[CConfig::MaxChunkSize];
+	int32_t m_Out[CConfig::MaxChunkSize];
 
 	CNetwork m_Network;
 };

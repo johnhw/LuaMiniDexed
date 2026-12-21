@@ -44,7 +44,7 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 	m_nLCDChunk (100),
 	m_nLCDQueued (0)
 {
-	m_nEventDevice = CLuaAPI::RegisterDevice ("ui");
+	CControlEncoder::Initialize (m_pGPIOManager);
 }
 
 CUserInterface::~CUserInterface (void)
@@ -86,10 +86,9 @@ bool CUserInterface::Initialize (void)
 			}
 
 			unsigned long nSPIClock = 1000 * m_pConfig->GetSPIClockKHz();
-			unsigned nSPIMode = m_pConfig->GetSPIMode();
-			unsigned nCPHA = (nSPIMode & 1) ? 1 : 0;
-			unsigned nCPOL = (nSPIMode & 2) ? 1 : 0;
-			LOGDBG("SPI: CPOL=%u; CPHA=%u; CLK=%u",nCPOL,nCPHA,nSPIClock);
+			unsigned nCPOL = m_pConfig->GetSPICPOL ();
+			unsigned nCPHA = m_pConfig->GetSPICPHA ();
+			LOGDBG("SPI: CPOL=%u; CPHA=%u; CLK=%lu",nCPOL,nCPHA,nSPIClock);
 			m_pST7789Display = new CST7789Display (m_pSPIMaster,
 							m_pConfig->GetST7789Data(),
 							m_pConfig->GetST7789Reset(),
@@ -160,11 +159,6 @@ bool CUserInterface::Initialize (void)
 
 		m_pLCDBuffered = new CWriteBufferDevice (m_pLCD);
 		assert (m_pLCDBuffered);
-		if (m_pLCD == m_pHD44780)
-		{
-			m_nLCDChunk = 8;
-		}
-
 		LOGDBG ("LCD initialized");
 	}
 	while (0);
@@ -189,8 +183,6 @@ bool CUserInterface::Initialize (void)
 	{
 		LCDFlush (MaxLCDChunk);			// the boot screen at once
 	}
-
-	CControlEncoder::Initialize (m_pGPIOManager, m_nEventDevice);
 
 	return true;
 }

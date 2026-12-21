@@ -45,8 +45,21 @@ extern "C"
 
 LOGMODULE ("luaapi");
 
+// The event queue's devices, and its ring for long messages (SysEx): Lua
+// has them as constants (MaxEventDevices, LongBufferSize)
+static const unsigned MaxDevices = 16;
+static const unsigned LongBufferSize = 16384;		// power of 2
+
 // ---------------------------------------------------------------------------
 // Registration
+
+// The trace categories (trace.h's bits) by name: the lines' prefix, and
+// Lua's (native.constants.trace)
+static const struct { unsigned nBit; const char *pName; } TraceCategories[] =
+{
+	{TraceSynth, "synth"}, {TraceMIDI, "midi"}, {TraceLCD, "lcd"}, {TraceMenu, "menu"},
+	{TraceEvent, "event"}, {TraceDisplay, "display"}, {TraceNet, "net"}, {TraceGPIO, "gpio"},
+};
 
 void CLuaAPI::Register (lua_State *L)
 {
@@ -75,18 +88,19 @@ void CLuaAPI::Register (lua_State *L)
 
 	// The numbers Lua must agree with C++ on, by name
 	lua_newtable (L);
-	static const struct { const char *pName; unsigned nValue; } Constants[] =
+	lua_pushnumber (L, LOGGER_BUFSIZE);	// md_log_read's most
+	lua_setfield (L, -2, "LogSize");
+	lua_pushnumber (L, LongBufferSize);	// the longest message queued (SysEx)
+	lua_setfield (L, -2, "LongBufferSize");
+	lua_pushnumber (L, MaxDevices);		// RegisterDevice's most
+	lua_setfield (L, -2, "MaxEventDevices");
+	lua_newtable (L);			// trace = { synth = 1, ... } (lua/trace.lua)
+	for (const auto &C : TraceCategories)
 	{
-		{"TraceSynth", TraceSynth}, {"TraceMIDI", TraceMIDI}, {"TraceLCD", TraceLCD},
-		{"TraceMenu", TraceMenu}, {"TraceEvent", TraceEvent},
-		{"TraceDisplay", TraceDisplay}, {"TraceNet", TraceNet}, {"TraceGPIO", TraceGPIO},
-		{"LogSize", LOGGER_BUFSIZE},		// md_log_read's most
-	};
-	for (const auto &C : Constants)
-	{
-		lua_pushnumber (L, C.nValue);
+		lua_pushnumber (L, C.nBit);
 		lua_setfield (L, -2, C.pName);
 	}
+	lua_setfield (L, -2, "trace");
 	SetConstants (L);
 	lua_setfield (L, -2, "constants");
 
@@ -101,9 +115,7 @@ void CLuaAPI::Register (lua_State *L)
 // 0. A critical section (IRQs off on core 0) is enough to protect the queue.
 // Messages longer than 4 bytes (SysEx) go into a separate byte ring.
 
-static const unsigned MaxDevices = 16;
 static const unsigned EventQueueSize = 512;		// power of 2
-static const unsigned LongBufferSize = 16384;		// power of 2
 // The queue's last entries take only the messages that end sound (below):
 // a burst of other messages (a controller sweep, say) that fills the queue
 // cannot leave notes stuck
@@ -323,7 +335,7 @@ const char *md_ev_device_name (unsigned nDevice)
 
 unsigned md_ev_dropped (void)
 {
-	return s_nDropped;
+	return s_nDropped + CLuaAPI::GetTGEventsDropped ();
 }
 
 void CLuaAPI::MarkLateNoteOns (unsigned nMaxAgeUs)
@@ -379,7 +391,9 @@ void CLuaAPI::SetEngine (CLuaEngine *pEngine)
 
 bool CLuaAPI::CallHook (const char *pModule, const char *pFunction)
 {
-	return s_pEngine != 0 && s_pEngine->CallFunction (pModule, pFunction, 0, 0);
+	// (no state: a restart that failed, which Reset's hook still meets)
+	return    s_pEngine != 0 && s_pEngine->GetState () != 0
+	       && s_pEngine->CallFunction (pModule, pFunction, 0, 0);
 }
 
 // Reads the bytes received so far, without waiting. Returns their number.
@@ -452,18 +466,15 @@ volatile unsigned g_nTraceMask = 0;
 
 static const char *TraceCategoryName (unsigned nCategory)
 {
-	switch (nCategory)
+	for (const auto &C : TraceCategories)
 	{
-	case TraceSynth:	return "synth";
-	case TraceMIDI:		return "midi";
-	case TraceLCD:		return "lcd";
-	case TraceMenu:		return "menu";
-	case TraceEvent:	return "event";
-	case TraceDisplay:	return "display";
-	case TraceNet:		return "net";
-	case TraceGPIO:		return "gpio";
-	default:		return "?";
+		if (C.nBit == nCategory)
+		{
+			return C.pName;
+		}
 	}
+
+	return "?";
 }
 
 // Trace lines are collected in a ring buffer and written to the log from the
@@ -720,7 +731,6 @@ int md_fs_stat (const char *pPath, md_fileinfo *pInfo)
 	return 1;
 }
 
-// These return 0 on success, or the FatFs error code
 // 1, or FatFs's error negated
 static int FSResult (FRESULT Result)
 {

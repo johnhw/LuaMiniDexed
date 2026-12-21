@@ -34,10 +34,10 @@ template <class TEnd>
 static unsigned Flood (unsigned nFlood, TEnd fnEnd)
 {
 	CDexedAdapter *p = new CDexedAdapter (16, 48000);
-	p->getSamples (s_Buffer, 256);
+	p->getSamples (s_Buffer, 256, false);
 	p->keydownAt (72, 100, 0);
 	p->keydownAt (74, 100, 0);
-	p->getSamples (s_Buffer, 256);		// they play
+	p->getSamples (s_Buffer, 256, false);		// they play
 	p->keydownAt (76, 100, 0);		// (the next note's: what follows waits)
 	for (unsigned i = 0; i < nFlood; i++)
 	{
@@ -46,7 +46,7 @@ static unsigned Flood (unsigned nFlood, TEnd fnEnd)
 	}
 	fnEnd (p);
 	p->keyup (76);
-	for (int i = 0; i < 8; i++) p->getSamples (s_Buffer, 256);
+	for (int i = 0; i < 8; i++) p->getSamples (s_Buffer, 256, false);
 	unsigned nDown = Down (p);
 	delete p;
 	return nDown;
@@ -67,19 +67,19 @@ int main (void)
 	unsigned nLive;
 	{
 		CDexedAdapter *p = new CDexedAdapter (16, 48000);
-		p->getSamples (s_Buffer, 256);
+		p->getSamples (s_Buffer, 256, false);
 		p->Control (CDexedAdapter::ControlSustain, 127);
-		p->getSamples (s_Buffer, 256);
+		p->getSamples (s_Buffer, 256, false);
 		p->keydownAt (72, 100, 0);
 		p->keydownAt (74, 100, 0);
-		p->getSamples (s_Buffer, 256);
+		p->getSamples (s_Buffer, 256, false);
 		p->keydownAt (76, 100, 0);
 		for (unsigned i = 0; i < 2000; i++) p->Control (CDexedAdapter::ControlModWheel, (uint8_t) (i % 128));
 		p->keyup (72);
 		p->keyup (74);
 		p->keyup (76);
 		p->Control (CDexedAdapter::ControlSustain, 0);
-		for (int i = 0; i < 8; i++) p->getSamples (s_Buffer, 256);
+		for (int i = 0; i < 8; i++) p->getSamples (s_Buffer, 256, false);
 		nLive = 0;
 		for (unsigned v = 0; v < 16; v++)
 		{

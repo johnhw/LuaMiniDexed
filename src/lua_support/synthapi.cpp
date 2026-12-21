@@ -17,9 +17,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
-// The synthesizer part of the Lua API (see luaapi.h). For now these call
-// the existing CMiniDexed methods, so Lua and the C++ code paths produce the
-// same "trace: synth" lines. Invalid arguments are ignored.
+// The synthesizer part of the Lua API (see luaapi.h): the natives over
+// CMiniDexed and its CSynthEngine. Invalid arguments are ignored.
 //
 #include "luaapi.h"
 #include "bootmark.h"
@@ -61,6 +60,11 @@ void CLuaAPI::SetSynthesizer (CMiniDexed *pSynthesizer)
 	s_pEngine = pSynthesizer != 0 ? pSynthesizer->GetEngine () : 0;
 }
 
+unsigned CLuaAPI::GetTGEventsDropped (void)
+{
+	return s_pEngine != 0 ? s_pEngine->GetEventsDropped () : 0;
+}
+
 // The number of active tone generators (0 before the synthesizer exists)
 unsigned md_tg_count (void)
 {
@@ -75,13 +79,6 @@ unsigned md_tg_max (void)
 static inline bool ValidTG (unsigned nTG)
 {
 	return nTG < md_tg_count ();
-}
-
-// Any TG, also inactive ones: their methods trace the call, then ignore it
-// (as LoadPerformanceParameters calls them for every TG)
-static inline bool AnyTG (unsigned nTG)
-{
-	return s_pSynth != 0 && nTG < CConfig::AllToneGenerators;
 }
 
 // Passes a MIDI message to a MIDI device's handler, as if the device had
@@ -141,25 +138,19 @@ int md_midi_send (const char *pDevice, const uint8_t *pMessage,
 	return CMIDIDevice::SendTo (pDevice, pMessage, nLength, nCable) ? 1 : 0;
 }
 
-// Notes are played with IRQs off: Lua calls these from the main loop, and
-// a panic (CMIDIDevice::HandlePanic, from a MIDI IRQ) may silence the same
-// TG meanwhile.
+// The keys need no guard against a panic from a MIDI IRQ (CMiniDexed::
+// Panic): the TG's event queue masks IRQs itself (CDexedAdapter::Event),
+// and the keys' pitches (CSynthEngine::m_nKeyPitch) are the main loop's.
 void md_tg_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (!ValidTG (nTG)) return;
-	EnterCritical ();
-	s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
-	LeaveCritical ();
+	if (ValidTG (nTG)) s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
 }
 
 void md_tg_keyup (unsigned nTG, int nNote)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (!ValidTG (nTG)) return;
-	EnterCritical ();
-	s_pEngine->KeyUp ((int16_t) nNote, nTG);
-	LeaveCritical ();
+	if (ValidTG (nTG)) s_pEngine->KeyUp ((int16_t) nNote, nTG);
 }
 
 void CLuaAPI::SetConstants (lua_State *L)
@@ -171,6 +162,9 @@ void CLuaAPI::SetConstants (lua_State *L)
 		{"CurveStep", CCurves::InterpStep}, {"CurveLinear", CCurves::InterpLinear},
 		{"CurveCubic", CCurves::InterpCubic},
 		{"FXFlagHidden", TEffectParameter::FlagHidden}, {"FXFlagLog", TEffectParameter::FlagLog},
+		{"CurveMaxPoints", CCurves::MaxPoints},
+		{"BlockFrames", _N_},		// (Synth_Dexed's: a TG renders whole blocks)
+		{"PaletteSize", CScreenConsole::Colours},
 	};
 	for (const auto &C : Constants)
 	{
@@ -193,27 +187,18 @@ void md_tg_control (unsigned nTG, unsigned nControl, unsigned nValue)
 void md_tg_keydown_at (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (!ValidTG (nTG)) return;
-	EnterCritical ();
-	s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG, nDelayUs);
-	LeaveCritical ();
+	if (ValidTG (nTG)) s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG, nDelayUs);
 }
 
 void md_tg_keyup_at (unsigned nTG, int nNote, unsigned nDelayUs)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (!ValidTG (nTG)) return;
-	EnterCritical ();
-	s_pEngine->KeyUp ((int16_t) nNote, nTG, nDelayUs);
-	LeaveCritical ();
+	if (ValidTG (nTG)) s_pEngine->KeyUp ((int16_t) nNote, nTG, nDelayUs);
 }
 
 void md_tg_keys (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)
 {
-	if (pKeys == 0) return;
-	EnterCritical ();
-	s_pEngine->KeysTogether (pKeys, nCount, nDelayUs);
-	LeaveCritical ();
+	if (pKeys != 0) s_pEngine->KeysTogether (pKeys, nCount, nDelayUs);
 }
 
 void md_tg_control_at (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)
@@ -415,10 +400,10 @@ public:
 unsigned md_test_synth_bench (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine,
 			      unsigned nBlocks, unsigned nRate, uint32_t *pHash)
 {
-	if (pVoice == 0 || nNotes == 0 || nNotes > 64 || nEngine > 2 || nRate == 0) return 0;
+	if (pVoice == 0 || nNotes == 0 || nNotes > CConfig::MaxNotes || nEngine > 2 || nRate == 0) return 0;
 	CBenchDexed *pDexed = new CBenchDexed ((uint8_t) nNotes, nRate);
 	if (pDexed == 0) return 0;
-	uint8_t Voice[156];
+	uint8_t Voice[NUM_VOICE_PARAMETERS];
 	memcpy (Voice, pVoice, sizeof Voice);
 	pDexed->setEngineType ((uint8_t) nEngine);
 	pDexed->seedPhase (1);
@@ -738,9 +723,20 @@ void md_watchdog_kick (void)
 // Curves: slots count from 1, and TGs (0: none, a target that is not a
 // TG's). The engine has a target's argument as one number (CCurves::
 // TTarget): the TG from 0 in its low byte, a TG parameter above it; an
-// effect parameter's as Lua gives it.
-static bool CurveArg (unsigned nTG, unsigned nArg, unsigned *pArg)
+// effect parameter's as Lua gives it. A TG is given exactly when the
+// target is a TG's (md_curve_target_info's per_tg), and an operator's
+// target has no argument: else the number would name another target's.
+static bool CurveArg (unsigned nTarget, unsigned nTG, unsigned nArg, unsigned *pArg)
 {
+	const char *pName;
+	float fMin, fMax;
+	bool bPerTG;
+	if (   !CSynthEngine::GetCurveTargetInfo (nTarget, &pName, &fMin, &fMax, &bPerTG)
+	    || bPerTG != (nTG != 0)
+	    || (bPerTG && nTarget != CCurves::TargetTGParam && nArg != 0))
+	{
+		return false;
+	}
 	if (nTG == 0)
 	{
 		*pArg = nArg;
@@ -758,7 +754,7 @@ int md_curve_start (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nAr
 		    int bLoop, unsigned nPoints, const float *pTimes, const float *pValues)
 {
 	unsigned nEngineArg;
-	return    s_pSynth != 0 && CurveArg (nTG, nArg, &nEngineArg)
+	return    s_pSynth != 0 && CurveArg (nTarget, nTG, nArg, &nEngineArg)
 	       && s_pEngine->GetCurves ()->Start (nSlot - 1, nTarget, nEngineArg, nInterp,
 						  bLoop != 0, nPoints, pTimes, pValues);
 }
@@ -802,7 +798,7 @@ float md_curve_eval (unsigned nInterp, int bLoop, unsigned nPoints,
 float md_curve_target (unsigned nTarget, unsigned nTG, unsigned nArg, int bApplied)
 {
 	unsigned nEngineArg;
-	if (s_pSynth == 0 || !CurveArg (nTG, nArg, &nEngineArg)) return NAN;
+	if (s_pSynth == 0 || !CurveArg (nTarget, nTG, nArg, &nEngineArg)) return NAN;
 	return s_pEngine->GetCurveTarget (nTarget, nEngineArg, bApplied != 0);
 }
 
@@ -933,6 +929,11 @@ unsigned md_audio_underruns (void)
 	return s_pSynth != 0 ? s_pSynth->GetUnderruns () : 0;
 }
 
+unsigned md_audio_dropped (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetDropped () : 0;
+}
+
 int md_audio_dac (void)
 {
 	return s_pSynth != 0 ? s_pSynth->GetDAC () : -1;
@@ -1058,7 +1059,8 @@ unsigned md_lcd_chunk (unsigned nBytes)
 
 
 
-// Tests: the engine's own state of a TG, or of the effects (TG 0)
+// Tests: the modulation a TG's controllers give (pitch, amplitude, EG bias),
+// and the events it applied (md_test_tg_applied)
 unsigned md_test_tg_modulation (unsigned nTG)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
@@ -1071,6 +1073,7 @@ unsigned md_test_tg_applied (unsigned nTG, uint32_t *pOut, unsigned nMax)
 	return s_pSynth != 0 ? s_pEngine->GetTGApplied (nTG, pOut, nMax) : 0;
 }
 
+// Tests: the engine's own state of a TG, or of the effects (TG 0)
 void md_test_engine (int nTG, char *pDump, unsigned nSize)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
@@ -1084,7 +1087,9 @@ void md_test_engine (int nTG, char *pDump, unsigned nSize)
 void md_tg_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (AnyTG (nTG)) s_pEngine->SetNoteLimits (nLow, nHigh, nShift, nTG);
+	// (held to MIDI's notes: the engine adds the shift in 16 bits)
+	if (ValidTG (nTG)) s_pEngine->SetNoteLimits (nLow < 127 ? nLow : 127, nHigh < 127 ? nHigh : 127,
+						   nShift < -127 ? -127 : nShift > 127 ? 127 : nShift, nTG);
 }
 
 

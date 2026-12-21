@@ -101,6 +101,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_PCKeyboard (this, pConfig),
 	m_SerialMIDI (this, pInterrupt, pConfig),
 	m_bUseSerial (false),
+	m_Device (DevicePWM),
 	m_bQuadDAC8Chan (false),
 	m_nDAC (-1),
 	m_pSoundDevice (0),
@@ -118,6 +119,9 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nChunkWindowMicros (0),
 	m_nUnderrunBase (0),
 	m_bWritten (false),
+	m_nFirstWriteTicks (0),
+	m_bFirstMarked (false),
+	m_nDropped (0),
 	m_Network (this, pConfig)
 {
 	assert (m_pConfig);
@@ -137,20 +141,21 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	}
 
 	// select the sound device
+	// sound.device (config.lua checks it: anything else is pwm)
 	const char *pDeviceName = pConfig->GetSoundDevice ();
-	if (strcmp (pDeviceName, "i2s") == 0)
+	m_Device =   strcmp (pDeviceName, "i2s") == 0 ? DeviceI2S
+		   : strcmp (pDeviceName, "hdmi") == 0 ? DeviceHDMI
+		   : strcmp (pDeviceName, "null") == 0 ? DeviceNull : DevicePWM;
+	if (m_Device == DeviceI2S)
 	{
 		LOGNOTE ("I2S mode");
 #if RASPPI==5
-		// Quad DAC 8-channel mono only an option for RPI 5
+		// 8 lanes of I2S: a Pi 5's only (config.lua's rule also asks
+		// for 8 TGs, and says why when it is not used)
 		m_bQuadDAC8Chan = pConfig->GetQuadDAC8Chan ();
 #endif
-		if (m_bQuadDAC8Chan && (m_nToneGenerators != 8))
+		if (m_bQuadDAC8Chan)
 		{
-			LOGNOTE("ERROR: Quad DAC Mode is only valid when number of TGs = 8.  Defaulting to non-Quad DAC mode,");
-			m_bQuadDAC8Chan = false;
-		}
-		if (m_bQuadDAC8Chan) {
 			LOGNOTE ("Configured for Quad DAC 8-channel Mono audio");
 			LOGWARN ("The 8-channel output has no effects: each TG goes out as it is");
 			m_pSoundDevice = new CI2SSoundBaseDevice (pInterrupt, pConfig->GetSampleRate (),
@@ -168,7 +173,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 								  2);  // 2 channels - L+R
 		}
 	}
-	else if (strcmp (pDeviceName, "hdmi") == 0)
+	else if (m_Device == DeviceHDMI)
 	{
 #if RASPPI==5
 		LOGWARN ("HDMI mode NOT supported on RPI 5: no audio output");
@@ -186,7 +191,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		m_bChannelsSwapped = !m_bChannelsSwapped;
 #endif
 	}
-	else if (strcmp (pDeviceName, "null") == 0)
+	else if (m_Device == DeviceNull)
 	{
 		LOGNOTE ("Null sound device (no audio output)");
 
@@ -206,8 +211,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	// the #if) only keep a second HDMI device, or one with no sound, from
 	// being made whatever the setting says
 #if defined (ARM_ALLOW_MULTI_CORE) && RASPPI != 5
-	if (pConfig->GetAlsoHDMI () && strcmp (pDeviceName, "hdmi") != 0
-	    && strcmp (pDeviceName, "null") != 0 && !m_bQuadDAC8Chan)
+	if (pConfig->GetAlsoHDMI () && (m_Device == DevicePWM || m_Device == DeviceI2S)
+	    && !m_bQuadDAC8Chan)
 	{
 		LOGNOTE ("HDMI as well (resampled to its clock)");
 		m_pHDMISound = new CHDMIOutput (pInterrupt, pConfig->GetSampleRate (), HDMIChunkSize);
@@ -275,7 +280,7 @@ bool CMiniDexed::Initialize (void)
 
 	m_pSoundDevice->Start ();
 	BootMark ("sound start");
-	if (strcmp (m_pConfig->GetSoundDevice (), "i2s") == 0)
+	if (m_Device == DeviceI2S)
 	{
 		m_nDAC = m_pSoundDevice->GetController () != nullptr ? 1 : 0;
 	}
@@ -334,6 +339,15 @@ void CMiniDexed::Process (bool bPlugAndPlayUpdated)
 	}
 
 	m_UI.Process ();
+
+	// The first chunk's boot mark, at its time on the audio core (which
+	// must not take BootMark's slots: core 0's Lua marks the boot then)
+	if (!m_bFirstMarked && m_bWritten)
+	{
+		DataMemBarrier ();		// (m_nFirstWriteTicks was set before)
+		BootMark ("first buffer", m_nFirstWriteTicks);
+		m_bFirstMarked = true;
+	}
 
 	// Allow other tasks to run
 	pScheduler->Yield();
@@ -483,10 +497,9 @@ void CMiniDexed::ProcessSound (void)
 
 		m_Engine.BeginChunk (nFrames);
 
-		float32_t SampleBuffer[nFrames];
-		m_Engine.MixMono (SampleBuffer, nFrames);
+		m_Engine.MixMono (m_Mix, nFrames);
 
-		WriteOutput (SampleBuffer, 1, nFrames);	// mono
+		WriteOutput (m_Mix, 1, nFrames);	// mono
 
 		ChunkDone (nStartTicks);
 	}
@@ -548,20 +561,19 @@ void CMiniDexed::ProcessSound (void)
 		unsigned nMixTicks = CTimer::GetClockTicks ();
 
 		// The mixing, the effects and the master gain (synthengine.h)
+		// (m_nOutChannels * nFrames is the chunk: at most MaxChunkSize)
 		if (m_bQuadDAC8Chan)
 		{
-			float32_t tmp_float[nFrames*MaxOutChannels];	// one TG a channel
-			m_Engine.Mix8 (tmp_float, nFrames);
-			WriteOutput (tmp_float, MaxOutChannels, nFrames);
+			m_Engine.Mix8 (m_Mix, nFrames);		// one TG a channel
+			WriteOutput (m_Mix, MaxOutChannels, nFrames);
 		}
 		else
 		{
-			float32_t tmp_float[nFrames*2];
-			m_Engine.FinishStereo (tmp_float, nFrames, m_bChannelsSwapped);
-			WriteOutput (tmp_float, 2, nFrames);
+			m_Engine.FinishStereo (m_Mix, nFrames, m_bChannelsSwapped);
+			WriteOutput (m_Mix, 2, nFrames);
 			if (m_pHDMISound != 0)
 			{
-				WriteHDMI (tmp_float, nFrames);	// (after the device's: it waits for nothing)
+				WriteHDMI (m_Mix, nFrames);	// (after the device's: it waits for nothing)
 			}
 		}
 
@@ -589,10 +601,12 @@ void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, uns
 	if (!m_bWritten)			// (the device ran short before the first chunk)
 	{
 		m_nUnderrunBase = m_pSoundDevice->GetUnderruns ();
+		m_nFirstWriteTicks = CTimer::GetClockTicks64 ();
 		DataMemBarrier ();
 		m_bWritten = true;
 	}
 	unsigned nSamples = nChannels * nFrames;
+	assert (nSamples <= CConfig::MaxChunkSize);
 	// the peaks, as the channels are meant (not as swapped for the DAC)
 	assert (nChannels == m_nOutChannels);
 	for (unsigned c = 0; c < nChannels; c++)
@@ -607,27 +621,21 @@ void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, uns
 		if (fPeak > m_fOutPeak[nTo]) m_fOutPeak[nTo] = fPeak;
 	}
 
-	int32_t Out[nSamples];
-	arm_float_to_q23 (pSamples, Out, nSamples);
+	arm_float_to_q23 (pSamples, m_Out, nSamples);
 
 	// Prevent PCM510x analog mute from kicking in
 	for (unsigned c = 0; c < nChannels; c++)
 	{
-		if (Out[nSamples - nChannels + c] == 0)
+		if (m_Out[nSamples - nChannels + c] == 0)
 		{
-			Out[nSamples - nChannels + c]++;
+			m_Out[nSamples - nChannels + c]++;
 		}
 	}
 
-	static bool bFirst = true;
-	if (bFirst)
+	int nBytes = (int) (nSamples * sizeof m_Out[0]);
+	if (m_pSoundDevice->Write (m_Out, nBytes) != nBytes)
 	{
-		bFirst = false;
-		BootMark ("first buffer");
-	}
-	if (m_pSoundDevice->Write (Out, sizeof Out) != (int) sizeof Out)
-	{
-		LOGERR ("Sound data dropped");
+		m_nDropped++;			// (no logging on the audio core)
 	}
 }
 

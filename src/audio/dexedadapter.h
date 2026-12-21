@@ -43,7 +43,7 @@
 class CDexedAdapter : public Dexed
 {
 public:
-	// The performance controls (CMiniDexed::TTGControl has the same values)
+	// The performance controls (CSynthEngine::TTGControl has the same values)
 	enum TControl
 	{
 		ControlSustain,
@@ -83,6 +83,16 @@ public:
 		Dexed::loadVoiceParameters (data);
 		lfo.reset (this->data + 137);
 		refreshVoice = false;
+		m_SpinLock.Release ();
+	}
+
+	// Mono or poly (Dexed::setMonoMode), under the lock: a change ends
+	// every note (notesOff writes all the voices), which keydown and the
+	// render read under it
+	void setMonoMode (bool bMono)
+	{
+		m_SpinLock.Acquire ();
+		Dexed::setMonoMode (bMono);
 		m_SpinLock.Release ();
 	}
 
@@ -287,11 +297,6 @@ public:
 			pOut[k++] = rA.nFrame;
 		}
 		return nCount;
-	}
-
-	void getSamples (float32_t* buffer, uint16_t n_samples)
-	{
-		getSamples (buffer, n_samples, false);
 	}
 
 	// bDefer: when the compressor is on and the chunk renders in one

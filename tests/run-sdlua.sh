@@ -8,6 +8,9 @@
 #   edited   an edited module (main.lua) is the one that runs
 #   broken   a module that does not load (midi.lua): logged, and the
 #            built-in one is used (not safe mode)
+#   looping  config.lua loops at the boot (before the settings are read):
+#            the watchdog stops it, and the built-in one is used (the loop
+#            is interpreted: the watchdog cannot stop a compiled one)
 #   stale    SD:/lua/BUILD of another build, with its MANIFEST: the
 #            unedited modules are not used (the built-in ones are)
 #   stale-edited  ... and an edited main.lua: that one is used
@@ -61,6 +64,12 @@ mcopy -o -i "$IMG" "$OUT/sdlua-midi.lua" ::/lua/midi.lua
 run
 check broken "SD:/lua/midi.lua does not load: the built-in module 'midi' is used" \
 	"src	@lua/midi.lua	@SD:/lua/main.lua" "safe	0"
+
+mksd
+{ echo 'jit.off(true, true) while true do end'; cat "$OUT/sdlua/config.lua"; } > "$OUT/sdlua-config.lua"
+mcopy -o -i "$IMG" "$OUT/sdlua-config.lua" ::/lua/config.lua
+run
+check looping "watchdog: Lua ran for over" "trying the built-in one" "safe	0"
 
 mksd
 echo 00000000 > "$OUT/sdlua-build"

@@ -26,7 +26,7 @@
 
 enum TTraceCategory
 {
-	TraceSynth	= 1 << 0,	// calls into the synthesizer (CMiniDexed)
+	TraceSynth	= 1 << 0,	// calls into the synthesizer (CSynthEngine)
 	TraceMIDI	= 1 << 1,	// MIDI messages received
 	TraceLCD	= 1 << 2,	// display output
 	TraceMenu	= 1 << 3,	// menu events

@@ -236,7 +236,7 @@ CLuaEngine::CLuaEngine (void)
 	m_bLate (false),
 	m_nStops (0),
 	m_nStoppedTicks (0),
-	m_nResetRequest (0),
+	m_ResetRequest (ResetNone),
 	m_nWatchScale (1)
 {
 	s_pThis = this;
@@ -355,11 +355,42 @@ bool CLuaEngine::RunString (const char *pSource, const char *pChunkName)
 		return false;
 	}
 
-	return Call (0);
+	bool bWatch = !m_bInTick;
+	if (bWatch)
+	{
+		BeginWatch (10);
+	}
+	bool bOK = Call (0);
+	if (bWatch)
+	{
+		EndWatch ();
+	}
+
+	return bOK;
 }
 
+// Outside a tick or the start (the boot's config.load and splash, a
+// reset's hooks) the call is watched itself, with the start's limits: a
+// module on the card that loops is stopped there too
 bool CLuaEngine::CallFunction (const char *pModule, const char *pFunction,
 			       int nArgs, int nResults)
+{
+	bool bWatch = !m_bInTick;
+	if (bWatch)
+	{
+		BeginWatch (10);
+	}
+	bool bOK = CallUnwatched (pModule, pFunction, nArgs, nResults);
+	if (bWatch)
+	{
+		EndWatch ();
+	}
+
+	return bOK;
+}
+
+bool CLuaEngine::CallUnwatched (const char *pModule, const char *pFunction,
+				int nArgs, int nResults)
 {
 	assert (m_pState != 0);
 	lua_State *L = m_pState;
@@ -550,18 +581,25 @@ static void WatchdogHandler (TKernelTimerHandle hTimer, void *pParam, void *pCon
 void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRebootS,
 				unsigned nResetPin, unsigned nResetHoldMs)
 {
+	unsigned nRebootUs = (nRebootS < 4000 ? nRebootS : 4000) * 1000000;	// (32 bits of us)
+	bool bChanged =    !m_bWatchdogStarted || m_nLateUs != nLateMs * 1000
+			|| m_nStopUs != nStopMs * 1000 || m_nRebootUs != nRebootUs
+			|| (nResetPin != 0 && m_pResetPin == 0);
 	m_nLateUs = nLateMs * 1000;
 	m_nStopUs = nStopMs * 1000;
-	m_nRebootUs = (nRebootS < 4000 ? nRebootS : 4000) * 1000000;	// (32 bits of us)
+	m_nRebootUs = nRebootUs;
 	m_nResetHoldMs = nResetHoldMs;
 	if (nResetPin != 0 && m_pResetPin == 0)
 	{
 		m_pResetPin = new CGPIOPin (nResetPin, GPIOModeInputPullUp);
 	}
 
-	LOGNOTE ("Watchdog: Lua is stopped after %u ms, reboot after %u s (0: never); "
-		 "late note ons after %u ms; reset button: GPIO %u",
-		 nStopMs, nRebootS, nLateMs, nResetPin);
+	if (bChanged)		// (the boot's second call, with the settings: if they differ)
+	{
+		LOGNOTE ("Watchdog: Lua is stopped after %u ms, reboot after %u s (0: never); "
+			 "late note ons after %u ms; reset button: GPIO %u",
+			 nStopMs, nRebootS, nLateMs, nResetPin);
+	}
 
 	if (!m_bWatchdogStarted)
 	{
@@ -663,7 +701,7 @@ void CLuaEngine::SetHardwareKick (void (*pKick) (void))
 
 void CLuaEngine::RequestReset (bool bSafe)
 {
-	m_nResetRequest = bSafe ? 2 : 1;
+	m_ResetRequest = bSafe ? ResetSafe : ResetNormal;
 
 	// Lua is stuck: the main loop cannot do it. Stuck means past the
 	// watchdog's stop (lua.watchdog_stop, ten times at the boot: Lua should
@@ -675,12 +713,12 @@ void CLuaEngine::RequestReset (bool bSafe)
 	}
 }
 
-unsigned CLuaEngine::TakeResetRequest (void)
+CLuaEngine::TResetRequest CLuaEngine::TakeResetRequest (void)
 {
-	unsigned nRequest = m_nResetRequest;
-	m_nResetRequest = 0;
+	TResetRequest Request = m_ResetRequest;
+	m_ResetRequest = ResetNone;
 
-	return nRequest;
+	return Request;
 }
 
 // Calls the function below the nArgs arguments on the stack
@@ -755,6 +793,14 @@ static uint32_t Hash (const char *pData, size_t nSize)
 	}
 
 	return nHash;
+}
+
+// nSize bytes inflated from [pStart, pEnd) into pDest, with FNV-1a nHash
+static bool InflateChecked (char *pDest, size_t nSize, const char *pStart, const char *pEnd,
+			    uintptr_t nHash)
+{
+	return    Inflate (pDest, nSize, pStart, pEnd - pStart) == (long) nSize
+	       && Hash (pDest, nSize) == (uint32_t) nHash;
 }
 
 // package.loaders entry: finds a module on the SD card (package.path, empty
@@ -1021,10 +1067,7 @@ int md_lua_builtin_source (unsigned nIndex, char *pBuffer, unsigned nSize)
 		return (int) pModule->nSize;
 	}
 
-	long nInflated = Inflate (pBuffer, pModule->nSize, pModule->pStart,
-				  pModule->pEnd - pModule->pStart);
-	if (   nInflated != (long) pModule->nSize
-	    || Hash (pBuffer, pModule->nSize) != (uint32_t) pModule->nHash)
+	if (!InflateChecked (pBuffer, pModule->nSize, pModule->pStart, pModule->pEnd, pModule->nHash))
 	{
 		return -1;
 	}
@@ -1037,7 +1080,6 @@ const char *md_lua_build (void)
 	return LuaEmbeddedBuild;
 }
 
-// package.loaders entry: finds a module among the built-in ones
 // A built-in module's bytecode (lua/embed.py --bytecode), loaded: the
 // chunk pushed, true. False (nothing pushed) if it has none, or it does not
 // load (a LuaJIT that is not the one that made it): its source is then
@@ -1052,10 +1094,8 @@ bool CLuaEngine::LoadBytecode (lua_State *L, const TLuaModule *pModule)
 	}
 
 	char *pCode = (char *) lua_newuserdata (L, pModule->nBytecodeSize + 1);
-	long nSize = Inflate (pCode, pModule->nBytecodeSize, pModule->pBytecode,
-			      pModule->pBytecodeEnd - pModule->pBytecode);
-	if (   nSize == (long) pModule->nBytecodeSize
-	    && Hash (pCode, pModule->nBytecodeSize) == (uint32_t) pModule->nBytecodeHash
+	if (   InflateChecked (pCode, pModule->nBytecodeSize, pModule->pBytecode,
+			       pModule->pBytecodeEnd, pModule->nBytecodeHash)
 	    && luaL_loadbuffer (L, pCode, pModule->nBytecodeSize, pModule->pName) == 0)
 	{
 		lua_remove (L, -2);	// (the userdata: collected later)
@@ -1073,6 +1113,7 @@ bool CLuaEngine::LoadBytecode (lua_State *L, const TLuaModule *pModule)
 	return false;
 }
 
+// package.loaders entry: finds a module among the built-in ones
 int CLuaEngine::EmbeddedSearcher (lua_State *L)
 {
 	const char *pName = luaL_checkstring (L, 1);
@@ -1088,13 +1129,10 @@ int CLuaEngine::EmbeddedSearcher (lua_State *L)
 
 			// The source lives only as long as it is being loaded
 			char *pSource = (char *) lua_newuserdata (L, pModule->nSize + 1);
-			long nSize = Inflate (pSource, pModule->nSize, pModule->pStart,
-					      pModule->pEnd - pModule->pStart);
-			if (   nSize != (long) pModule->nSize
-			    || Hash (pSource, pModule->nSize) != (uint32_t) pModule->nHash)
+			if (!InflateChecked (pSource, pModule->nSize, pModule->pStart, pModule->pEnd,
+					     pModule->nHash))
 			{
-				return luaL_error (L, "built-in module '%s' is corrupt (inflate: %d)",
-						   pName, (int) nSize);
+				return luaL_error (L, "built-in module '%s' is corrupt", pName);
 			}
 
 			lua_pushfstring (L, "@lua/%s.lua", pName);

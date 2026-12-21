@@ -31,9 +31,9 @@
 
 class CMiniDexed;
 
-// The display, and the "ui" event device that the controls' encoders
-// (encoder.h) send their detents to. The controls and the menus are Lua's
-// (lua/ui.lua, lua/menu.lua).
+// The display; it sets the controls' encoders up (encoder.h: the "ui"
+// event device they send their detents to). The controls and the menus
+// are Lua's (lua/ui.lua, lua/menu.lua).
 class CUserInterface
 {
 public:
@@ -51,8 +51,9 @@ public:
 
 	// The bytes sent to the display device per main-loop pass: a slow
 	// display (HD44780: about 2 ms a character on I2C) then holds up the
-	// notes for less. Default: 8 for the HD44780, else 100. Sets it if
-	// nBytes > 0 (at most MaxLCDChunk); returns the previous value.
+	// notes for less. 100 until Lua sets it (display.lua's Chunk, by the
+	// display's type). Sets it if nBytes > 0 (at most MaxLCDChunk);
+	// returns the previous value.
 	unsigned SetLCDChunk (unsigned nBytes);
 	static const unsigned MaxLCDChunk = 256;
 
@@ -78,7 +79,6 @@ private:
 	CST7789Device  *m_pST7789;
 	CWriteBufferDevice *m_pLCDBuffered;
 
-	unsigned m_nEventDevice;	// "ui"
 	unsigned m_nLCDWrites;
 	unsigned m_nLCDChunk;
 	unsigned m_nLCDQueued;
