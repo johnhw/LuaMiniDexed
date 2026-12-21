@@ -65,12 +65,11 @@
 --                           came to the pane since
 --   pane:clear(fg, bg)      every cell blank; fg and bg become the pane's
 --                           (a log pane forgets its lines)
---   pane:page(rows)         a log pane paged back (< 0: forward; nil:
---                           following the log again); the rows it is back
---                           (0: following)
---   pane:page_by(pages)     a log pane paged a page (its rows less one)
---                           at a time: forward, to newer lines (< 0: back);
---                           the rows it is back
+--   pane:page(pages)        a log pane paged a page (its rows less one)
+--                           at a time: forward, to newer lines (< 0: back;
+--                           nil: following the log again); the rows it is
+--                           back (0: following)
+--   pane:back()             the rows a log pane is paged back (0: following)
 --   pane:read(col, row, n)  the cells there, as code page 437: chars, attrs
 --   pane:field(row, label, value, fg, bg)  "label value" on a row, padded to
 --                           the pane's width (the label in M.LabelColour)
@@ -80,6 +79,12 @@
 --   pane.gone               true once its layout has gone: then its
 --                           methods do nothing (a script's task may
 --                           outlive the layout it drew in)
+--   pane.name, kind, x, y, w, h, fg, bg   as laid out (x, y, w, h: its
+--                           inside, the screen's cells)
+--   pane.level, pane.source   a log pane's filter as C++ takes it: the
+--                           severity as a number (0: none, only what is
+--                           printed to it; config.LogLevels), the sources
+--                           as "a,b" ("": every one)
 -- Writing what a cell has already draws nothing, so a status pane can be
 -- written in full each time.
 --
@@ -140,7 +145,7 @@
 --
 -- Colours: by name (screen.colours: black, red, green, yellow, blue,
 -- magenta, cyan, white, then bright_ of each; grey, gray and dim are
--- bright_black) or by the palette's place, 0 to screen.palette_size - 1:
+-- bright_black) or by the palette's place, 0 to screen.PaletteSize - 1:
 -- the 16 named, then xterm's 256-colour set (16-231 a 6 x 6 x 6 cube,
 -- 232-255 greys)
 --   screen.colour(c)        c's palette place (a name or a place)
@@ -231,7 +236,8 @@ M.LogColours = { panic = { "bright_white", "red" }, error = "bright_red",
                  warning = "bright_yellow", notice = false, debug = "grey", prefix = "grey" }
 M.Square = "\254"               -- ■
 
-M.palette_size = 256            -- (CScreenConsole::Colours)
+-- The palette's places (C++'s CScreenConsole::Colours; 256 on the host)
+M.PaletteSize = native.constants.PaletteSize or 256
 
 M.colours = {
   black = 0, red = 1, green = 2, yellow = 3, blue = 4, magenta = 5, cyan = 6, white = 7,
@@ -251,7 +257,7 @@ local function colour(c, default)
   if c == nil then return default end
   local n = c
   if type(c) == "string" then n = M.colours[c] or M.colours[c:lower()] end
-  if type(n) ~= "number" or n % 1 ~= 0 or n < 0 or n >= M.palette_size then
+  if type(n) ~= "number" or n % 1 ~= 0 or n < 0 or n >= M.PaletteSize then
     fail("%s is not a colour", tostring(c))
   end
   return n
@@ -294,7 +300,7 @@ local defined, places, by_rgb, free, next_place
 
 local function forget_defined()
   for name in pairs(defined or {}) do M.colours[name] = nil end
-  defined, places, by_rgb, free, next_place = {}, {}, {}, {}, M.palette_size - 1
+  defined, places, by_rgb, free, next_place = {}, {}, {}, {}, M.PaletteSize - 1
 end
 forget_defined()
 
@@ -531,16 +537,17 @@ function Pane:clear(fg, bg)
   native.md_pane_clear(self.index, self.fg + 256 * self.bg)
 end
 
-function Pane:page(rows)
-  if rows == nil then rows = -Far end           -- (forward past the newest: following)
-  if type(rows) ~= "number" or rows % 1 ~= 0 then
-    fail("rows: %s is not a whole number", tostring(rows))
+-- (md_pane_scroll: rows back, < 0 forward; it gives the rows back after)
+function Pane:page(pages)
+  if pages == nil then return native.md_pane_scroll(self.index, -Far) end  -- (past the newest)
+  if type(pages) ~= "number" or pages % 1 ~= 0 then
+    fail("pages: %s is not a whole number", tostring(pages))
   end
-  return native.md_pane_scroll(self.index, clamp(rows, -Far, Far))
+  return native.md_pane_scroll(self.index, clamp(-pages * max(1, self.h - 1), -Far, Far))
 end
 
-function Pane:page_by(pages)
-  return self:page(-pages * max(1, self.h - 1))
+function Pane:back()
+  return native.md_pane_scroll(self.index, 0)
 end
 
 function Pane:read(col, row, n)
@@ -574,15 +581,17 @@ function Pane:toggle(col, row, label, on, fg, bg)
   return self:put(col, row, label, fg, bg)
 end
 
--- A pane whose layout has gone (pane.gone): its methods do nothing
+-- A pane whose layout has gone (pane.gone): its methods do nothing (each
+-- of Pane's, so none is missed), giving what a pane would
+local function nothing() end
 local Gone = { gone = true }
 Gone.__index = Gone
+for k, f in pairs(Pane) do if type(f) == "function" then Gone[k] = nothing end end
 function Gone.put(_, col) return col end
 Gone.bar, Gone.toggle = Gone.put, Gone.put
 function Gone.field() return 0 end
-function Gone.print() end
-Gone.clear = Gone.print
 function Gone.page() return 0 end
+Gone.back = Gone.page
 function Gone.read() return "", {} end
 
 local Columns, Rows = 0, 0
@@ -829,8 +838,8 @@ local Fields = {
 }
 local MaxSource = ffi.sizeof(ffi.new("md_pane_spec").source) - 1
 M.SourceWidth = 12      -- a log pane's source column (CScreenConsole::DefaultSourceWidth)
--- Why C++ refused a layout (md_screen_layout's reasons; Lua checks the
--- others before)
+-- Why C++ refused a layout (md_screen_layout's reasons, luaapi.h; Lua
+-- checks the others before)
 local Reasons = { [3] = "empty, or off the screen", [4] = "overlaps a pane before it" }
 
 M.panes = {}
@@ -882,6 +891,7 @@ local function check(i, p, spec)
   ffi.copy(spec.source, source)
   return setmetatable({ index = i, name = p.name, kind = p.kind or "log", fg = fg, bg = bg,
                         x = spec.x, y = spec.y, w = spec.w, h = spec.h,
+                        level = level, source = source,
                         spec = util.copy(p) }, Pane)    -- (redraw reads it: not the caller's)
 end
 
@@ -1014,7 +1024,8 @@ function M.boot_splash()
     fault.warn("minidexed.lua", ("screen.splash: %s"):format(tostring(err)))
     return
   end
-  native.md_screen_fade(s.splash_fade_ms, s.splash_ms, floor(s.splash_ease * 1000 + 0.5), s.splash_white_ms)
+  native.md_screen_fade(s.splash_fade_ms, s.splash_ms, floor(s.splash_ease * 1000 + 0.5),
+                        s.splash_white_ms)
 end
 
 ---------------------------------------------------------------------------
@@ -1090,8 +1101,8 @@ end
 
 hooks.watch("screen.layout", function() M.redraw() end)
 config.on_change({ "screen.fps", "screen.budget_us" }, rate)
-config.on_change("screen.panes", apply_layout)
-config.on_change({ "screen.margin_x", "screen.margin_y" }, function(cfg)
+-- (a script's layout stays: the setting's comes back when the script goes)
+config.on_change({ "screen.panes", "screen.margin_x", "screen.margin_y" }, function(cfg)
   if by_setting then apply_layout(cfg) end
 end)
 -- A script's layout goes with it: the setting's is back

@@ -108,9 +108,12 @@ M.RepeatDelay = 400             -- ms before a held key repeats (0: never)
 M.RepeatEvery = 50              -- ms between repeats
 M.RepeatMax = 30000             -- ms: no repeats after (a release lost)
 
-M.focus = nil                   -- a handler with every key (above)
+M.focus = nil                   -- a handler with every key (above): set_focus
 M.menus = nil                   -- the menus' keys on the screen: menukeys.lua, once
                                 -- loaded (panels.menu); a handler as M.focus
+
+-- The handler with every key (nil: none; the screen's Lua console)
+function M.set_focus(handler) M.focus = handler end
 
 local band = bit.band
 

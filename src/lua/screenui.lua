@@ -152,10 +152,7 @@ local function log_pane()
     return pane and pane.kind == "log" and pane or nil
   end
   for _, pane in ipairs(screen.panes) do
-    local level, source = pane.spec.level, pane.spec.source
-    if pane.kind == "log" and level ~= "none" and level ~= 0 and (source or "") == "" then
-      return pane
-    end
+    if pane.kind == "log" and pane.level > 0 and pane.source == "" then return pane end
   end
 end
 
@@ -186,7 +183,7 @@ function M.page_log(n)
   if n ~= nil and not (type(n) == "number" and math.abs(n) < math.huge) then   -- (nor NaN)
     return nil, ("screen: %s is not a number of pages"):format(tostring(n))
   end
-  local back = n and pane:page_by(math.floor(n)) or pane:page(nil)
+  local back = pane:page(n and math.floor(n))
   mark(pane, back)
   if follow then follow:cancel() end
   follow = nil

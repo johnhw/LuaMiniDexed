@@ -17,7 +17,8 @@
 --   7. Pictures (SD:/pictures/banner.lua, made by tools/ansi2lua.py):
 --      loaded, blitted whole, from a later row, cut at a pane's edges.
 --   8. Layouts refused (by Lua and by C++), the old one kept; the setting
---      screen.panes applied, a bad one refused, the default again.
+--      screen.panes applied (waiting while a layout not the setting's is
+--      shown), a bad one refused, the default again.
 -- The hash covers the cells after each part, and the pixels once.
 
 local ffi = require "ffi"
@@ -278,7 +279,12 @@ function M.run(log)
     refused({ { x = 190, y = 0, w = 5, h = 5 } }, "off the screen", "a pane off the screen (C++)")
     check(T.md_test_screen_hash() == before and screen.pane("status") == st, "the old layout kept")
 
-    -- the setting
+    -- the setting: it waits while a layout not the setting's is shown
+    check(config.set("screen.panes", { { name = "x", x = 0, y = 0, w = 10, h = 10 } }) == "live"
+          and screen.pane("status") == st and not screen.pane("x"), "a setting waits")
+    config.set("screen.panes", nil)
+    check(screen.layout() == true and screen.pane("log") ~= nil, "the setting's layout again")
+    before = T.md_test_screen_hash()
     check(config.set("screen.panes", { { name = "a", x = 0, y = 0, w = 10, h = 10 },
                                        { name = "b", x = 5, y = 5, w = 10, h = 10 } }) == "live",
           "a bad setting taken (and warned of)")
