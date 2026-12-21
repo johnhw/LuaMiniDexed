@@ -731,7 +731,6 @@ int md_fs_stat (const char *pPath, md_fileinfo *pInfo)
 	return 1;
 }
 
-// These return 0 on success, or the FatFs error code
 // 1, or FatFs's error negated
 static int FSResult (FRESULT Result)
 {

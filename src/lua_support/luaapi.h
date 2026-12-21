@@ -198,7 +198,7 @@ extern "C"
 	/* MIDI (synthapi.cpp) */					\
 	X (int, md_midi_inject, (const char *pDevice, const uint8_t *pMessage, \
 				 unsigned nLength, unsigned nCable))	\
-	/* MIDI thru (CMIDIDevice::SetThru): route 1 or 2 from one device */ \
+	/* MIDI thru (CMIDIDevice::SetThru): route 1 to 32 (CMIDIDevice::ThruRoutes) from one device */ \
 	/* to another, as the messages arrive; "" turns it off */ \
 	X (void, md_midi_thru, (unsigned nRoute, const char *pFrom, const char *pTo, \
 				unsigned nIgnore))	/* 1: the clock, 2: active sensing */ \
@@ -218,7 +218,7 @@ extern "C"
 	X (unsigned, md_tg_max, (void))		/* CConfig::AllToneGenerators */ \
 	X (void, md_tg_keydown, (unsigned nTG, int nNote, unsigned nVelocity)) \
 	X (void, md_tg_keyup, (unsigned nTG, int nNote)) \
-	/* A performance control: nControl as CMiniDexed::TTGControl (lua/midi.lua: */ \
+	/* A performance control: nControl as CSynthEngine::TTGControl (lua/midi.lua: */ \
 	/* sustain, sostenuto, hold (0/1), panic, notes off (on 0), mod wheel, */ \
 	/* breath, foot, aftertouch (0..127), refresh) */ \
 	X (void, md_tg_control, (unsigned nTG, unsigned nControl, unsigned nValue)) \
@@ -309,7 +309,7 @@ extern "C"
 	/* them as text, "name microseconds-since-reset" lines */ \
 	X (void, md_boot_mark, (const char *pName)) \
 	X (unsigned, md_boot_marks, (char *pBuffer, unsigned nSize)) \
-	/* The output's fade (CMiniDexed::SetFade): to fTarget (0..1) over */ \
+	/* The output's fade (CSynthEngine::SetFade): to fTarget (0..1) over */ \
 	/* fMs; fTarget < 0: only ask. Returns the gain the last buffer */ \
 	/* ended at. A full reset sets it to 1. */ \
 	X (float, md_fade, (float fTarget, float fMs)) \
@@ -379,8 +379,8 @@ extern "C"
 	X (float, md_tg_peak, (unsigned nTG)) \
 	/* The output's peak in a channel (1: left, 2: right; 1 to 8 with */ \
 	/* quad_dac_8chan), the loudest sample since the last read with bReset */ \
-	/* (0..1, more: clipped; after the effects and master gain); -1: no */ \
-	/* such channel (or no chunk written yet). For one reader: another */ \
+	/* (0..1, more: clipped; after the effects and master gain; 0 before */ \
+	/* the first chunk); -1: no such channel. For one reader: another */ \
 	/* reading with bReset takes the peaks from it */ \
 	X (float, md_audio_peak, (unsigned nChannel, int bReset)) \
 	\
@@ -393,7 +393,7 @@ extern "C"
 	X (void, md_midi_led, (unsigned nPin, unsigned nFlashMs, int bActiveLow)) \
 	/* Lua caught an error: the fault LED (fault_led) is lit a while */ \
 	X (void, md_fault_led, (void)) \
-	/* Controls encoder slot nIndex (1-8) on these GPIO pins; nClock 0: */ \
+	/* Controls encoder slot nIndex (1 to CControlEncoder::MaxEncoders, 16) on these GPIO pins; nClock 0: */ \
 	/* none. nTransitions: 4 full step, 2 half, 1 quarter. Its detents are */ \
 	/* MD_UI_CONTROL events. 1, or 0 if it cannot be. */ \
 	X (int, md_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions)) \

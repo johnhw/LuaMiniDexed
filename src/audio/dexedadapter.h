@@ -43,7 +43,7 @@
 class CDexedAdapter : public Dexed
 {
 public:
-	// The performance controls (CMiniDexed::TTGControl has the same values)
+	// The performance controls (CSynthEngine::TTGControl has the same values)
 	enum TControl
 	{
 		ControlSustain,

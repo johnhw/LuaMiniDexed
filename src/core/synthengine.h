@@ -172,7 +172,8 @@ public:
 	// Tests: the engine's own state of a TG, or (nTG < 0) of the effects
 	// and the master volume, as text
 	void DumpEngine (int nTG, char *pBuffer, unsigned nSize);
-	// For the tests: the TG's last events applied (CDexedAdapter::GetApplied)
+	// For the tests: the modulation the TG's controllers give, and its last
+	// events applied (CDexedAdapter::GetModulation, GetApplied)
 	unsigned GetTGModulation (unsigned nTG) const
 	{
 		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetModulation () : 0;

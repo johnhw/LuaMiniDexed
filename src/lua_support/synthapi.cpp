@@ -17,9 +17,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
-// The synthesizer part of the Lua API (see luaapi.h). For now these call
-// the existing CMiniDexed methods, so Lua and the C++ code paths produce the
-// same "trace: synth" lines. Invalid arguments are ignored.
+// The synthesizer part of the Lua API (see luaapi.h): the natives over
+// CMiniDexed and its CSynthEngine. Invalid arguments are ignored.
 //
 #include "luaapi.h"
 #include "bootmark.h"
@@ -1060,7 +1059,8 @@ unsigned md_lcd_chunk (unsigned nBytes)
 
 
 
-// Tests: the engine's own state of a TG, or of the effects (TG 0)
+// Tests: the modulation a TG's controllers give (pitch, amplitude, EG bias),
+// and the events it applied (md_test_tg_applied)
 unsigned md_test_tg_modulation (unsigned nTG)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
@@ -1073,6 +1073,7 @@ unsigned md_test_tg_applied (unsigned nTG, uint32_t *pOut, unsigned nMax)
 	return s_pSynth != 0 ? s_pEngine->GetTGApplied (nTG, pOut, nMax) : 0;
 }
 
+// Tests: the engine's own state of a TG, or of the effects (TG 0)
 void md_test_engine (int nTG, char *pDump, unsigned nSize)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
