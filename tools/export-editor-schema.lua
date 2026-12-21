@@ -33,6 +33,9 @@
 -- Usage: luajit tools/export-editor-schema.lua [REPO] > patch_editor/site/schema.json
 --        luajit tools/export-editor-schema.lua REPO voice N    (ROM voice N,
 --        1-32, as a voice table in JSON: the mock-ups' example)
+--        luajit tools/export-editor-schema.lua REPO rom > patch_editor/site/demo/rom.json
+--        (the built-in bank, voices_rom.lua, as the editor's bank of voice
+--        tables: { name, voices }, a voice a line)
 
 local repo = arg[1] or "."
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/tools/?.lua"
@@ -195,12 +198,19 @@ do
     max_name = scripts.MaxNameLength or 40, max_script_name = scripts.NameMax or 32 }
 end
 
-if arg[2] == "voice" then
-  local n = tonumber(arg[3]) or 1
+-- ROM voice n as a voice table
+local function rom_voice(n)
   local hex = require("voices_rom")[n]
-  local bytes = {}
-  for i = 1, #hex, 2 do bytes[#bytes + 1] = string.char(tonumber(hex:sub(i, i + 1), 16)) end
-  io.write(json(patch.to_table(table.concat(bytes))), "\n")
+  return patch.to_table((hex:gsub("..", function(h) return string.char(tonumber(h, 16)) end)))
+end
+if arg[2] == "voice" then
+  io.write(json(rom_voice(tonumber(arg[3]) or 1)), "\n")
+  return
+elseif arg[2] == "rom" then
+  local rom = require "voices_rom"
+  io.write('{"name": "ROM 1", "voices": [\n')
+  for n = 1, #rom do io.write("  ", json(rom_voice(n)), n < #rom and ",\n" or "\n") end
+  io.write("]}\n")
   return
 end
 
