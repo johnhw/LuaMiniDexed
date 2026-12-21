@@ -1,3 +1,48 @@
+diff --git a/src/lj_api.c b/src/lj_api.c
+index f972a760..6128e137 100644
+--- a/src/lj_api.c
++++ b/src/lj_api.c
+@@ -1109,8 +1109,24 @@ static TValue *api_call_base(lua_State *L, int nargs)
+ #define api_call_base(L, nargs)	(L->top - (nargs))
+ #endif
+ 
++/* MiniDexed: a floor for the C stack (0: none). A call from C into Lua
++** (lua_call and the like: string.gsub's function, table.sort's comparator,
++** __tostring, a host's call) below it raises "stack overflow" instead of
++** nesting further: Lua's own stack would allow thousands of these, the C
++** stack (no guard on bare metal) tens. The host sets it (luaengine.cpp).
++*/
++LUA_API uintptr_t lj_cstack_floor = 0;
++
++static LJ_AINLINE void api_check_cstack(lua_State *L)
++{
++  if (LJ_UNLIKELY(lj_cstack_floor != 0 &&
++		  (uintptr_t)__builtin_frame_address(0) < lj_cstack_floor))
++    lj_err_msg(L, LJ_ERR_STKOV);
++}
++
+ LUA_API void lua_call(lua_State *L, int nargs, int nresults)
+ {
++  api_check_cstack(L);
+   lj_checkapi(L->status == LUA_OK || L->status == LUA_ERRERR,
+ 	      "thread called in wrong state %d", L->status);
+   lj_checkapi_slot(nargs+1);
+@@ -1126,6 +1142,7 @@ LUA_API int lua_pcall(lua_State *L, int nargs, int nresults, int errfunc)
+   lj_checkapi(L->status == LUA_OK || L->status == LUA_ERRERR,
+ 	      "thread called in wrong state %d", L->status);
+   lj_checkapi_slot(nargs+1);
++  api_check_cstack(L);
+   if (errfunc == 0) {
+     ef = 0;
+   } else {
+@@ -1169,6 +1186,7 @@ LUALIB_API int luaL_callmeta(lua_State *L, int idx, const char *field)
+ {
+   if (luaL_getmetafield(L, idx, field)) {
+     TValue *top = L->top--;
++    api_check_cstack(L);
+     if (LJ_FR2) setnilV(top++);
+     copyTV(L, top++, index2adr(L, idx));
+     L->top = top;
 diff --git a/src/lj_ccallback.c b/src/lj_ccallback.c
 index 3316c2cf..e1ac91e6 100644
 --- a/src/lj_ccallback.c

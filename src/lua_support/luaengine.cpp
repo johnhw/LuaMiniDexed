@@ -27,6 +27,7 @@
 #include <circle/gpiopin.h>
 #include <circle/startup.h>
 #include <circle/memory.h>
+#include <circle/memorymap.h>
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -251,9 +252,18 @@ CLuaEngine::~CLuaEngine (void)
 	}
 }
 
+// LuaJIT's C-stack floor (luajit-baremetal.diff): a call from C into Lua
+// below it is a "stack overflow" error, not an overflow of core 0's stack
+// (Lua runs on it: MEM_KERNEL_END up to MEM_KERNEL_STACK) into the memory
+// below, which nothing guards. CStackReserve is left for the error's
+// unwinding and the C a last call runs.
+extern "C" uintptr_t lj_cstack_floor;
+static const uintptr_t CStackReserve = 32 * 1024;
+
 bool CLuaEngine::Initialize (void)
 {
 	assert (m_pState == 0);
+	lj_cstack_floor = MEM_KERNEL_END + CStackReserve;
 
 	m_pState = luaL_newstate ();
 	if (m_pState == 0)
