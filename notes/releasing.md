@@ -15,10 +15,10 @@ All of these must pass on the commit to be released (the head of the branch bein
    cd ~/build/MiniDexed-qemu && qemu/build.sh && qemu/make-sd.sh && tests/run-all.sh
    ```
    It must end with `ALL PASSED`.
-2. **The host tests:** `for t in tests/host/*.sh tests/host/*/*.sh; do bash $t; done`,
-   run in the QEMU build clone: the waves, tx81z and logwaves tests need the Synth_Dexed
-   submodule, which is checked out only there (elsewhere they print "skipped"). The schema
-   must be current (`tools/schema.json`, which `ini2lua.py` reads).
+2. **The host tests:** `tests/host/run.sh`, run in the QEMU build clone. It must end
+   with none failed and none skipped (a skipped test did not run: the Synth_Dexed
+   submodule is not checked out). Among them, the schema must be current
+   (`tools/schema.json`, which `ini2lua.py` reads).
 3. **The real hardware** (`notes/testing.md` for the tools and the rules):
    1. Put the kernel on the Pi with `tools/deploy.py kernel`.
    2. Put the current in-kernel tests on the card:

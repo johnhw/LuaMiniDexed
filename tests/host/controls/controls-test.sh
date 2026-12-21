@@ -17,15 +17,11 @@ trap 'rm -rf "$OUT"' EXIT
 
 if [ ! -f "$DEXED/src/fm_op_kernel.cpp" ]; then
 	echo "skipped: the Synth_Dexed submodule is not checked out"
-	exit 0
+	exit 77
 fi
 
-# The patches, in the build's order (Synth_Dexed.mk)
-PATCHES=()
-for p in $(sed -n 's/^SYNTH_DEXED_PATCHES := $(foreach p,\([^,]*\),.*/\1/p' "$SRC/Synth_Dexed.mk"); do
-	PATCHES+=("$SRC/patches/synth-dexed-$p.diff")
-done
-[ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED" "${PATCHES[@]}")" = yes ] || {
+# MiniDexed's patches, as the build applies them (src/Synth_Dexed.mk)
+[ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED")" = yes ] || {
 	echo "FAILED: the Synth_Dexed patches do not apply"
 	exit 1
 }

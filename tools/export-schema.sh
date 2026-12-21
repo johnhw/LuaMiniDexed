@@ -9,7 +9,7 @@
 #
 TOOLS=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$TOOLS/.." && pwd)
-LUAJIT=${LUAJIT:-$HOME/build/luajit-host/src/luajit}
+. "$REPO/tests/host/luajit.sh"
 python3 "$TOOLS/gen-fxparams.py" "$REPO" || exit 1	# the effects' rows (C++'s tables)
 "$LUAJIT" "$TOOLS/export-schema.lua" "$REPO" > "$TOOLS/schema.json.new" || exit 1
 mv "$TOOLS/schema.json.new" "$TOOLS/schema.json"

@@ -15,14 +15,9 @@ the approach, the hardware tests, and what has and has not been tested.
   in the commit. Adding a setting changes `test config`'s hash, for example.
 - **Run before each commit:** the QEMU suite (`qemu/build.sh && qemu/make-sd.sh &&
   tests/run-all.sh`, about 30 minutes, ends with `ALL PASSED`) and the host tests, in a
-  Linux build clone (`build.md`):
-
-  ```
-  for t in tests/host/*.sh tests/host/*/*.sh; do bash $t; done
-  ```
-
-  `waves`, `tx81z` and `logwaves` build against the patched Synth_Dexed submodule, so
-  they need a clone that has built a kernel.
+  Linux build clone (`build.md`): `tests/host/run.sh`, which ends with a summary and
+  fails if any failed. A test it reports as skipped did not run (the Synth_Dexed
+  submodule is not checked out there).
 - **QEMU runs must end.** Each run stops at its `quit`, or is killed at its time limit
   (`qemu/run.sh -t`). Never `pkill -f` a pattern that matches your own shell; never run
   another QEMU, `make-sd.sh` or build in a clone while its suite runs. Run the suite on
@@ -30,17 +25,7 @@ the approach, the hardware tests, and what has and has not been tested.
 
 ## Host tests (`tests/host/`)
 
-| Test | What it checks |
-|---|---|
-| `reverb/` | Dattorro's impulse response against a reference written from the paper (within 1e-8); the plate's and Dattorro's levels, extremes, cost |
-| `delay/`, `chorus/`, `eq/`, `stereo/`, `compressor/` | measured responses, stability, cost |
-| `waves/`, `logwaves/`, `tx81z/` | the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables |
-| `tgqueue/` | a TG's event queue keeps room for what ends sound: key ups, notes off, panic, a pedal let go, behind a flood of controls |
-| `sound/`, `ansi/` | HDMI's drift resampler and the ANSI picture converter (and the pictures in `examples/pictures`): see `tests/README.md`'s table |
-| `config-defaults.sh` | C++'s fallback defaults agree with the Lua schema |
-| `config-equiv.sh`, `perf-equiv.sh` | the ini converter against the old loader: every setting of every test, shipped and hardware file, and 362 Soundplantage performances |
-| `schema.sh` | `tools/schema.json` is current |
-| `tgpresets.sh` | each TG preset and alias as `config.lua` resolves it, the file's own settings replacing a preset's |
+The list, and what each checks, is in `tests/README.md` (Host tests).
 
 ## Hardware tests (a Pi 4)
 

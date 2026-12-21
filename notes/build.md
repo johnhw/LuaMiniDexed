@@ -362,10 +362,12 @@ These changes also apply on real hardware:
   `tests/run-sdlua.sh` tests this.
 * **Calling Lua from C++:** push the arguments, then
   `m_Lua.CallFunction ("module", "function", nArgs, nResults)`.
-* **Host testing:** a host LuaJIT, with `ffi`, is built in
-  `~/build/luajit-host` (`make` in a plain clone of the same LuaJIT commit).
-  Run modules with
-  `cd src && ~/build/luajit-host/src/luajit -e 'package.path="lua/?.lua;"..package.path' test.lua`.
+* **Host testing:** the build makes a host LuaJIT, with `ffi`, of the same
+  LuaJIT commit in `src/luajit-host/` (for the modules' bytecode;
+  `make -C src luajit-host/src/luajit` makes only it). The host tests and
+  tools find it through `tests/host/luajit.sh` (or `$LUAJIT`). Run modules
+  with
+  `cd src && luajit-host/src/luajit -e 'package.path="lua/?.lua;"..package.path' test.lua`.
 
 ## Debugging
 

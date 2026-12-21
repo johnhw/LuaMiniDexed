@@ -11,5 +11,5 @@
 #
 HOST=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HOST/../.." && pwd)
-LUAJIT=${LUAJIT:-$HOME/build/luajit-host/src/luajit}
+. "$HOST/luajit.sh"
 "$LUAJIT" "$HOST/tgpresets.lua" "$REPO"

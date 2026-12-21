@@ -19,7 +19,7 @@
 #
 HOST=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HOST/../.." && pwd)
-LUAJIT=${LUAJIT:-$HOME/build/luajit-host/src/luajit}
+. "$HOST/luajit.sh"
 OLD=${OLD:-2830edb}
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
