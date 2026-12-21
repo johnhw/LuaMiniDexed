@@ -2,7 +2,7 @@
 --
 --   keycodes.Ctrl, .Shift, .Alt   modifier bits (left and right keys both)
 --   keycodes.Enter, .KeypadEnter, .Escape, .Backspace, .Tab, .Delete,
---     .Home, .End, .PageUp, .PageDown, .Right, .Left, .Down, .Up, .F12,
+--     .Home, .End, .PageUp, .PageDown, .Right, .Left, .Down, .Up, .F1, .F12,
 --     .Comma, .KeypadMinus, .KeypadPlus
 --                                 USB HID codes
 --   keycodes.letter(c)            the code of letter c ("A".."Z")
@@ -29,7 +29,7 @@ local M = {}
 M.Ctrl, M.Shift, M.Alt = 0x11, 0x22, 0x44
 
 M.Enter, M.Escape, M.Backspace, M.Tab = 0x28, 0x29, 0x2A, 0x2B
-M.F12 = 0x45
+M.F1, M.F12 = 0x3A, 0x45
 M.Home, M.PageUp, M.Delete, M.End, M.PageDown = 0x4A, 0x4B, 0x4C, 0x4D, 0x4E
 M.Right, M.Left, M.Down, M.Up = 0x4F, 0x50, 0x51, 0x52
 M.Comma = 0x36

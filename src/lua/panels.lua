@@ -13,6 +13,16 @@
 --                           The panels belong to the script that shows
 --                           them: when it goes, so do they, and the
 --                           setting's layout (screen.panes) comes back
+--   panels.cover(tree)      tree shown over the panels shown now (MiniDexed's:
+--                           the help page, help.lua), which come back
+--                           with panels.uncover(); a layout shown
+--                           meanwhile (panels.show, a script's own) ends
+--                           the cover, and its owner going leaves the
+--                           setting's layout to come back. true, or nil
+--                           and why (the screen as it was)
+--   panels.uncover()        what the cover hid, shown again (the setting's
+--                           layout if none): true, or nil and why
+--   panels.covered()        true while a cover is shown
 --   panels.stop()           the panels forgotten: no longer updated or laid
 --                           out again (what they drew stays until the next
 --                           layout)
@@ -229,6 +239,8 @@ local MenuLeast = 4             -- a menu's columns at least: 3 and its scroll m
 local MaxStepMs = 1000          -- the time a frame's work is given at most (after a stall)
 
 local shown     -- the panels on the screen: { list, by_name, panes, tree, owner }
+local covered   -- while a cover is shown (panels.cover): what it hid, { tree,
+                -- owner }, or false (no panels: the setting's layout)
 local off = {}  -- the panels switched off: name -> who did it (false: MiniDexed)
 local task      -- the widgets' work at the frame rate
 local showing = false           -- (show running: the screen.layout hook is ours, and
@@ -1582,8 +1594,33 @@ show = function(tree, owner)
 end
 
 function M.show(tree)
+  covered = nil                 -- (the cover gone: this is shown, not what it hid)
   return show(tree, hooks.owner_now())
 end
+
+function M.cover(tree)
+  local under = covered
+  if under == nil then under = shown and { tree = shown.tree, owner = shown.owner } or false end
+  local ok, err = show(tree, nil)
+  if not ok then
+    if under then show(under.tree, under.owner) end     -- (show's failure may have left none)
+    return nil, err
+  end
+  covered = under
+  return true
+end
+
+function M.uncover()
+  if covered == nil then return nil, "panels: no cover shown" end
+  local under = covered
+  covered = nil
+  if under then return show(under.tree, under.owner) end
+  forget()
+  screen.layout()                       -- (the setting's)
+  return true
+end
+
+function M.covered() return covered ~= nil end
 
 -- The panels shown, laid out again (for its owner); a failure reported
 relayout = function(reason)
@@ -1652,7 +1689,7 @@ actions.register("table_page_down", paging(1), false)
 -- panels gone
 hooks.on("screen.layout", function(panes)
   if showing or not shown then return end
-  if panes ~= shown.panes then forget() return end
+  if panes ~= shown.panes then covered = nil forget() return end
   fault.call("panels frames", draw_background)
 end, { name = "panels" })
 config.on_change({ "screen.margin_x", "screen.margin_y" }, function()
@@ -1672,6 +1709,7 @@ hooks.on_release("panels", function(owner)
     apply_theme(nil)
     changed = true
   end
+  if covered and covered.owner == owner then covered = false end
   if shown and shown.owner == owner then
     forget()
     screen.layout()                             -- (the setting's)

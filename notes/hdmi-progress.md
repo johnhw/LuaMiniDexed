@@ -428,13 +428,38 @@ The QEMU card turns the dashboard and the welcome off (`qemu/make-sd.sh`), so th
 tests' screens are as before; `test dashboard`, `test welcome`, `tests/run-welcome.sh` and
 `test screenblank` turn them on.
 
+## On the real monitor (2026-12-21)
+
+Stage 7 began: the Pi 4 on a monitor (HDMI0; a replug was needed before it was seen).
+Fixed or added from what the user saw, each checked on the Pi (the QEMU suite not yet
+run on these: the user will say when; expect the screen and menu tests' hashes to move):
+
+- `screen.splash_white_ms`: white before the splash fades in (the monitor took seconds to
+  show the signal); the Pi's `minidexed.lua` has 5000.
+- `CScreenConsole::Flush` before the USB start: the dashboard no longer shows its top
+  half alone for 1.5 s.
+- The heart lined up with the stats (`panels.indicators` `label_width`); log panes'
+  `source_width` (a 12-column source, wrapped rows under the text); the SSID in the
+  Network panel (`net.ssid`, `src/patches/hostap-wpa-ssid.diff`: a QEMU build needs
+  `--full` once).
+- Menus: the TGs under Tone, in groups of 8; `menu.go`/`menu.path` keep `/TGn/...`.
+  Stats lost TGs/Poly; SysEx lost "Received".
+- **The help page** (`src/lua/help.lua`, F1; "F1 for help" in the dashboard's title):
+  the PC keyboard's keys and the basics of the menus and the console. Esc, Enter or F1
+  close it; other keys do nothing meanwhile (a knob or button still works the menus).
+
+**Keep the help page up to date.** Any change to a key (`pckeyboard.Bindings`,
+`BeforeMenus`, `menukeys.lua`'s keys, `lineedit.lua`'s, `screenconsole.lua`'s) or to how the
+menus or the console are used needs the same change in `help.Pages`. It holds only how to
+use the screen: nothing of the menus' structure or the Lua API, which will change.
+
 ## Open problems
 
 - **Flaky QEMU timing:** the Lua watchdog notes appear in the menu, fuzz and screenfault
   runs (the host is busy; these are notes, not failures). The screen's frame-rate check
   now allows for frame times a busy host made it skip.
 - **Floods:** they hit the console's cell limit.
-- **Real monitor:** nothing is checked on one until stage 7.
+- **Real monitor:** stage 7 is under way (above); the look is the user's to judge.
 - **Log lines:** the file and line are not shown; this is unplanned.
 - **Slow redraw in QEMU:** `screen.box`'s joins take about 48 ms of a panels redraw
   there (2.2 ms on the Pi): slow only in QEMU, so left.

@@ -63,6 +63,7 @@ local lfs = require "lfs"
 local logging = require "logging"
 local screen = require "screen"
 local screenui = require "screenui"
+require "help"                  -- (the action help: F1)
 local tuning = require "tuning"
 -- (no prefix: tools/deploy.py and the tests look for "Lua main started",
 -- "Safe mode" and "restored")

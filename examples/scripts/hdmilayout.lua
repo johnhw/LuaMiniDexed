@@ -247,7 +247,7 @@ local Title = { size = 7, name = "title", border = "double", role = "title", wid
   P.picture("SD:/pictures/title.lua", { align = "centre", recolour = {
     [15] = P.role("title", "bright_red"), [7] = P.role("title_shade", "red") } })
   or P.label("LuaMiniDexed", { fg = P.role("title", "bright_red"), align = "centre" }),
-  P.gap(),
+  P.label("F1 for help", { fg = P.role("hint", 244), align = "centre" }),     -- (a muted grey)
   P.label("FM Synthesis", { fg = P.role("subtitle", 32), align = "centre" }),
 } }
 

@@ -1,0 +1,182 @@
+-- help.lua: the HDMI screen's help page: the PC keyboard's keys, and how
+-- to get about the menus and the Lua console, over the whole screen
+-- (panels.cover), until Esc, Enter or F1. While it is shown the keyboard's
+-- keys do nothing else (no notes, no menus, no actions); a knob or
+-- button still works the menus (the LCD shows them).
+--
+--   help.open()      the help page shown: true, or nil and why (no screen)
+--   help.close()     the screen as it was before
+--   help.shown()     true while it is shown
+--   help.Keys        the keys that close it ([code] = true)
+--   help.Pages       the page's text: { { title, { line, ... } }, ... },
+--                    a panel each, side by side; a line is text, or
+--                    { keys, what } (the keys in a column of their own)
+--
+-- The action "help" (F1: pckeyboard.Bindings) opens it, or closes it.
+--
+-- KEEP THIS UP TO DATE: the keys here are pckeyboard.lua's, menukeys.lua's,
+-- lineedit.lua's and screenconsole.lua's (notes/hdmi-progress.md). Only
+-- how to use the screen: nothing of the menus' structure or the Lua API,
+-- which change.
+
+local actions = require "actions"
+local keycodes = require "keycodes"
+local panels = require "panels"
+local pckeyboard = require "pckeyboard"
+local screen = require "screen"
+local fault = require "fault"
+
+local M = {}
+
+local K = keycodes
+M.Keys = { [K.Escape] = true, [K.Enter] = true, [K.KeypadEnter] = true, [K.F1] = true }
+
+M.Pages = {
+  { "Keyboard", {
+    "In the menus",
+    { "↑ ↓", "move up and down the list" },
+    { "→ Enter", "open the item highlighted" },
+    { "← Esc Backspace", "go back" },
+    { "Home", "back to the top of the menus" },
+    { "Alt+↑ ↓  Shift+↑ ↓", "the same item of the next or previous TG (or operator)" },
+    { "Tab  Shift+Tab", "the next or previous TG" },
+    "",
+    "Changing a value (its own screen)",
+    { "↑ →  ↓ ←", "a step up, down" },
+    { "Shift+arrow", "by 1, where a step is larger" },
+    { "Ctrl+arrow", "10 steps" },
+    { "Home End", "the least, the most" },
+    { "Backspace Delete", "back to its default" },
+    { "Enter", "type a number; flip a switch; a list of the choices" },
+    { "Esc", "back to the list" },
+    "",
+    "Anywhere",
+    { "Ctrl+F", "search the list, or the names a value can take" },
+    { "Ctrl+Z", "undo a change made in the menus" },
+    { "Ctrl+Y  Ctrl+Shift+Z", "redo it" },
+    { "Page Up  Page Down", "the next or previous program" },
+    { "Keypad +  -", "the master volume" },
+    { "Shift+Page Up  Down", "page back through the system log" },
+    { "Shift+End", "the system log's newest lines again" },
+    { "Alt+Page Up  Down", "page the TGs' table" },
+    { "F1", "this help" },
+    { "F12", "the Lua console" },
+    "",
+    "Playing",
+    { "Z S X D C V ... ,", "notes, an octave from C3, as a piano's keys" },
+    { "Q 2 W 3 E R ... U", "the octave below" },
+  } },
+  { "Using the menus", {
+    "The menus are a list: the highlighted line is where you",
+    "are. Open an item to go into it, or to change its value;",
+    "go back to return. The Menu panel and the LCD show the",
+    "same menus, and a knob and buttons work them too:",
+    "turning moves (or changes the value), pressing opens.",
+    "",
+    "A change takes effect at once. Ctrl+Z undoes it.",
+    "",
+    "Typing a number (Enter on a value): a number (64, 2.5k,",
+    "300 ms), a sum (64-12), or a change of the value shown",
+    "(+5, *2, /2). Enter sets it, Esc leaves it as it was;",
+    "one that cannot be taken turns red.",
+    "",
+    "A list of names (Ctrl+F, or Enter on a choice): type to",
+    "narrow it, ↑ ↓ Page Up/Down Home End to move, Enter to",
+    "take one, Esc to close it.",
+    "",
+    "A name (a performance's, a voice's): type over it; ← →",
+    "Home End move, Backspace and Delete delete, Enter",
+    "stores it, Esc goes back.",
+  } },
+  { "The Lua console", {
+    "F12 gives the keyboard to the console (its input row);",
+    "F12 again, or Esc on an empty line, gives it back.",
+    "While it has the keyboard, keys play no notes and do",
+    "not work the menus.",
+    "",
+    "Type a line of Lua and press Enter: it runs, and the",
+    "values it gives are printed (an error in red). A line",
+    "that is not finished (function f()) waits for more.",
+    "",
+    { "↑ ↓", "earlier lines again" },
+    { "← → Home End", "move along the line" },
+    { "Ctrl+← →", "by a word" },
+    { "Ctrl+U  Ctrl+K", "delete to the start, to the end" },
+    { "Page Up  Down", "page the console's output" },
+    "",
+    "A line starting with : is a command: :help lists them.",
+  } },
+}
+
+M.KeyColumn = 22                -- the keys' column in a line { keys, what }
+
+local shown = false
+local focus_before              -- pckeyboard.focus when it was opened
+
+-- A line of the page: text, or the keys padded to their column
+local function line(l)
+  if type(l) == "string" then return l end
+  local keys = l[1]
+  local pad = math.max(1, M.KeyColumn - #screen.cells(keys))
+  return "  " .. keys .. (" "):rep(pad) .. l[2]
+end
+
+local function tree()
+  local cols = {}
+  for _, page in ipairs(M.Pages) do
+    local widgets = {}
+    for _, l in ipairs(page[2]) do widgets[#widgets + 1] = panels.label(line(l)) end
+    cols[#cols + 1] = { name = "help." .. page[1], title = page[1], align = "left",
+                        role = "help", widgets = widgets }
+  end
+  return { rows = {
+    { size = 3, name = "help", border = "double", role = "title", widgets = {
+      panels.label("MiniDexed: the screen's keys.  Esc, Enter or F1 to close.",
+                   { align = "centre" }) } },
+    { cols = cols },
+  } }
+end
+
+-- The keyboard while it is shown: Esc, Enter, F1 close it, the rest do
+-- nothing. If another layout took the screen meanwhile (the cover ended),
+-- the keyboard is given back at the next key
+local Focus = {
+  key = function(code)
+    if M.Keys[code] or not panels.covered() then M.close() end
+    return true
+  end,
+  repeats = function() return false end,
+}
+
+function M.shown() return shown and panels.covered() end
+
+function M.open()
+  if M.shown() then return true end
+  if screen.size() == 0 then return nil, "help: no screen" end
+  local ok, err = panels.cover(tree())
+  if not ok then return nil, err end
+  shown = true
+  focus_before = pckeyboard.focus
+  pckeyboard.focus = Focus
+  return true
+end
+
+function M.close()
+  if not shown then return end
+  shown = false
+  if pckeyboard.focus == Focus then pckeyboard.focus = focus_before end
+  focus_before = nil
+  if panels.covered() then
+    local ok, err = panels.uncover()
+    if not ok then fault.warn("help", tostring(err)) end
+  end
+end
+
+actions.register("help", function()
+  if M.shown() then M.close() return true end
+  local ok, err = M.open()
+  if not ok then return false, err end
+  return true
+end, false)
+
+return M
