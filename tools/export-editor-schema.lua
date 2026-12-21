@@ -12,6 +12,9 @@
 --                 with the engine's curves (as response.lua does)
 --   tg            a TG's settings (perffile.lua's tg_schema)
 --   performance   the performance's own (perffile.lua's extra_schema)
+--   sysex         the Pi's upload protocol (scripts.lua): the header, the
+--                 command numbers, the answers' statuses by name, and the
+--                 largest script, performance and names it takes
 --
 -- Each field: { path, label, type, default, min, max, choices, values,
 -- format, doc }. type is "number", "choice" (choices: the names shown;
@@ -156,6 +159,21 @@ local tg, performance = {}, {}
 for _, row in ipairs(perf.tg_schema) do tg[#tg + 1] = setting(row) end
 for _, row in ipairs(perf.extra_schema) do performance[#performance + 1] = setting(row) end
 
+-- scripts.lua (loaded last: it puts its own require in place of the
+-- global one, put back here)
+local sysex
+do
+  local require_ = require
+  local scripts = require "scripts"
+  _G.require = require_
+  -- (until scripts.lua has these as fields, as it has them in its code)
+  local commands = scripts.Commands or { begin = 1, data = 2, ["end"] = 3, unload = 4, reboot = 6,
+    perf = 7, get = 8, read = 9, send = 0x7E, reply = 0x7F }
+  sysex = { header = scripts.Header or { 0xF0, 0x7D, 0x4D, 0x44 }, commands = commands,
+    status = scripts.Status, max_script = scripts.MaxSize, max_performance = scripts.MaxPerfSize,
+    max_name = scripts.MaxNameLength or 40, max_script_name = scripts.NameMax or 32 }
+end
+
 if arg[2] == "voice" then
   local n = tonumber(arg[3]) or 1
   local hex = require("voices_rom")[n]
@@ -178,5 +196,6 @@ section("op", op)
 section("waves", wave_list)
 section("responses", responses)
 section("tg", tg)
-section("performance", performance, true)
+section("performance", performance)
+io.write('  "sysex": ', json(sysex), "\n")
 io.write("}\n")

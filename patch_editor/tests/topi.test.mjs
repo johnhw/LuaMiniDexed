@@ -7,7 +7,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { perfMessages, scriptMessages, scriptName, readReply, readAnswer, fnv1a, pack, unpack, piName, createSender, Status, Busy } from '../site/js/topi.js';
+import { fnv1a, pack, unpack, piProtocol } from '../site/js/topi.js';
+
+const sysex = JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')).sysex;
+const { perfMessages, scriptMessages, scriptName, readReply, readAnswer, piName, createSender, Status } = piProtocol(sysex);
+const Busy = Status.busy;
 
 const hex = m => [...m].map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
 
@@ -109,7 +113,7 @@ test('sending: every message answered, progress, errors said', async () => {
 	const bad = fakeAccess(m => (m[4] === 3 ? 10 : 0));
 	const b = createSender({ request: async () => bad.access });
 	await b.open();
-	await assert.rejects(b.send('Pi', msgs), { message: Status[10] });
+	await assert.rejects(b.send('Pi', msgs), { message: /could not read it as a performance/, status: Status.bad_file });
 
 	const old = fakeAccess(m => (m[4] === 7 ? 1 : 0));
 	const o = createSender({ request: async () => old.access });
