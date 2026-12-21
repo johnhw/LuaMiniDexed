@@ -19,9 +19,10 @@
 -- The load measured on a Pi 4 (tests/hw/load.sh: every effect on, every
 -- note struck at once; config.lua's ModelDefaults): 32 TGs of 32 notes at
 -- 48 kHz take 48% of a chunk's time, 64 of 24 72%, 64 of 32 90%. A higher
--- rate costs as much more (96 kHz: twice), so 16 TGs at 192 kHz or 32 at
--- 96 kHz are near the limit when every note is struck: engine.cpu_guard
--- then sheds notes rather than let the sound break up.
+-- rate costs as much more (96 kHz: twice): on a Pi 4, 16 TGs of 32 notes at
+-- 192 kHz took 96% and 32 of 32 at 96 kHz 100% (tests/hw/load.sh,
+-- 2026-12-21), so those two presets play 16 notes a TG (worst 78% and 68%).
+-- engine.cpu_guard sheds notes before the sound can break up.
 --
 -- To add one: a row in M.Presets (and an alias in M.Aliases if wanted).
 
@@ -31,9 +32,9 @@ M.Presets = {
   ["TG16 48kHz safe"] = { tone_generators = 16, sample_rate = 48000, chunk_size = 512 },
   ["TG16 48kHz"]      = { tone_generators = 16, sample_rate = 48000, chunk_size = 256 },
   ["TG16 96kHz"]      = { tone_generators = 16, sample_rate = 96000, chunk_size = 256 },
-  ["TG16 192kHz"]     = { tone_generators = 16, sample_rate = 192000, chunk_size = 1024 },
+  ["TG16 192kHz"]     = { tone_generators = 16, sample_rate = 192000, chunk_size = 1024, polyphony = 16 },
   ["TG32 48kHz"]      = { tone_generators = 32, sample_rate = 48000, chunk_size = 256 },
-  ["TG32 96kHz"]      = { tone_generators = 32, sample_rate = 96000, chunk_size = 256 },
+  ["TG32 96kHz"]      = { tone_generators = 32, sample_rate = 96000, chunk_size = 256, polyphony = 16 },
   ["TG64 48kHz"]      = { tone_generators = 64, sample_rate = 48000, chunk_size = 256 },
   -- risky: 90% of a chunk's time with every note struck
   ["TG64x32 48kHz"]   = { tone_generators = 64, sample_rate = 48000, chunk_size = 256, polyphony = 32 },

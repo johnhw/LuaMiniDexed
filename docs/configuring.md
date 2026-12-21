@@ -72,16 +72,18 @@ engine.polyphony = 16           -- the preset's TGs and rate, fewer notes each
 | `"TG16 48kHz safe"` (`"super-safe"`) | 16 | 48 kHz | 512 (5.3 ms) | 32 |
 | `"TG16 48kHz"` | 16 | 48 kHz | 256 (2.7 ms) | 32 |
 | `"TG16 96kHz"` | 16 | 96 kHz | 256 (1.3 ms) | 32 |
-| `"TG16 192kHz"` | 16 | 192 kHz | 1024 (2.7 ms) | 32 |
+| `"TG16 192kHz"` | 16 | 192 kHz | 1024 (2.7 ms) | 16 |
 | `"TG32 48kHz"` (`"default"`) | 32 | 48 kHz | 256 (2.7 ms) | 32 |
-| `"TG32 96kHz"` | 32 | 96 kHz | 256 (1.3 ms) | 32 |
+| `"TG32 96kHz"` | 32 | 96 kHz | 256 (1.3 ms) | 16 |
 | `"TG64 48kHz"` | 64 | 48 kHz | 256 (2.7 ms) | 24 |
 | `"TG64x32 48kHz"` (`"risky"`) | 64 | 48 kHz | 256 (2.7 ms) | 32 |
 
 Names are matched in any case. `"default"` is what a Pi 4 or 5 does with no preset. A
-higher rate costs as much more CPU (96 kHz twice 48 kHz), so 16 TGs at 192 kHz and 32
-at 96 kHz are near a Pi 4's limit when every note is struck at once, as 64 TGs of 32
-notes are; the CPU guard then sheds notes before the sound can break up. With
+higher rate costs as much more CPU (96 kHz twice 48 kHz): with 32 notes each, 16 TGs at
+192 kHz and 32 at 96 kHz took all of a Pi 4's time when every note was struck at once,
+so those two presets play 16 notes a TG (at most 78% and 68% of the time). 64 TGs of 32
+notes (`"risky"`) are near the limit too (90%); the CPU guard sheds notes before the
+sound can break up. With
 `sound.device = "hdmi"` or `quad_dac_8chan`, the device's own chunk size is kept. The
 presets are a Lua table in `lua/tgpresets.lua`: add a row there for one of your own.
 
