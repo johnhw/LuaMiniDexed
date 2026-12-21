@@ -306,7 +306,7 @@ local function screen_call()
       local n = r(0, 300)
       local c, a = ffi.new("char[?]", n + 1), ffi.new("uint16_t[?]", n + 1)
       N.md_pane_read(u32(), u32(), u32(), c, r(1, 2) == 1 and a or nil, n)
-    elseif y == 3 then N.md_pane_print(u32(), random_bytes(r(0, 300)), u32())
+    elseif y == 3 then N.md_pane_print(u32(), random_bytes(r(0, 300)), u32(), u32())
     elseif y == 4 then N.md_pane_scroll(u32(), pick({ 0x7FFFFFFF, -0x80000000, 1, -1, r(-100, 100) }))
     elseif y == 5 then N.md_pane_clear(u32(), u32())
     elseif y == 6 then
