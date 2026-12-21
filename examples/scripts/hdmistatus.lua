@@ -20,8 +20,10 @@ local sched = require "sched"
 local synth = require "synth"
 local performance = require "performance"
 local config = require "config"
+local channels = require "channels"
 
 local Right, Top = 73, 24       -- the right-hand panes' width, the Lua pane's height
+local Label = "%-11s"           -- the status pane's labels, lined up (and a space: field's)
 
 local status                    -- the status pane (nil: the layout did not fit)
 
@@ -53,16 +55,16 @@ end
 local function draw()
   if not status then return end
   local volume = synth.master_volume()
-  status:field(0, "Performance", performance.name(performance.current()))
-  status:field(1, "Volume     ", ("%d"):format(volume))      -- (its value under the name's)
-  status:put(0, 2, "Master      ")
-  status:bar(12, 2, math.max(0, math.min(40, status.w - 12)), volume / 127, "bright_green")
+  status:field(0, Label:format("Performance"), performance.name(performance.current()))
+  status:field(1, Label:format("Volume"), volume)
+  status:put(0, 2, Label:format("Master"), screen.LabelColour)
+  local at = #Label:format("") + 1                -- (after the label and a space, as field's)
+  status:bar(at, 2, math.max(0, math.min(40, status.w - at)), volume / 127, "bright_green")
   status:put(0, 4, "TG  Voice       Ch    Notes", "bright_cyan")
   for tg = 1, math.min(synth.tg_count(), status.h - 5) do         -- (as many as fit)
-    local channel = synth.get(tg, "channel")
     local sounding = synth.voice_count(tg)
     local col = status:put(0, 4 + tg, ("%-3d %-10s  %-4s  "):format(tg, synth.voice_name(tg),
-                                                                tostring(channel or "-")))
+                                                                channels.name(synth.channel(tg))))
     col = status:bar(col, 4 + tg, 16, sounding / polyphony(tg), "bright_yellow")
     status:put(col, 4 + tg, (" %2d"):format(sounding))
   end
