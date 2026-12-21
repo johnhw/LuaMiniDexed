@@ -131,8 +131,12 @@ mkdir -p "$CACHE/firmware"
 	(cd "$CACHE/firmware" && make -f "$CLONE/circle-stdlib/libs/circle/addon/wlan/firmware/Makefile")
 mkdir -p "$CARD/firmware"
 cp "$CACHE"/firmware/* "$CARD/firmware/"
+# A Pi 4's TG preset, by name (one image serves every model)
+printf '\n-- A Pi 4 plays 32 TGs at 48 kHz (lua/tgpresets.lua)\nif platform.Model == 4 then engine.preset = "TG32 48kHz" end\n' >> "$CARD/minidexed.lua"
 grep -q '^\s*enabled = false,.*master switch' "$CARD/minidexed.lua" ||
 	{ echo "package-release.sh: the default minidexed.lua has the network on" >&2; exit 1; }
+grep -q '^if platform.Model == 4 then engine.preset = "TG32 48kHz" end$' "$CARD/minidexed.lua" ||
+	{ echo "package-release.sh: the default minidexed.lua has no Pi 4 preset" >&2; exit 1; }
 
 # 5. The Lua modules as card copies (BUILD matches the stamped kernels)
 step "lua-modules"

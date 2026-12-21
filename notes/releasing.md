@@ -111,10 +111,9 @@ name then gets the commit's hash, for test builds. It works in this order:
    - **a Pi 4's TG preset: `TG32 48kHz`** (`engine.preset`, `lua/tgpresets.lua`) in
      default image builds (the user, 2026-12-21). One image serves every model, so the
      shipped `minidexed.lua` sets it for a Pi 4 only:
-     `if platform.Model == 4 then engine.preset = "TG32 48kHz" end`. Not done yet: the
-     shipped file (made by `tools/export-schema.sh`) leaves `engine.preset` nil, which
-     already gives a Pi 4 32 TGs at 48 kHz (`config.lua`'s `ModelDefaults`), but not by
-     name;
+     `if platform.Model == 4 then engine.preset = "TG32 48kHz" end`. The script appends
+     this line to the card's copy; `src/config/minidexed.lua` (made by
+     `tools/export-schema.sh`) leaves `engine.preset` nil;
    - the board presets in `boards/`;
    - `tools/ini2lua.py` and `schema.json`, and `getsysex.sh`;
    - the Soundplantage performances, converted to Lua, and their PDFs;
