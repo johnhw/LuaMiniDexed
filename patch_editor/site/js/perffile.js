@@ -21,20 +21,13 @@
 //                           voice a table), warnings }
 
 import { fxNumber, fxValue } from './schema.js';
-import { at, given, isObject, isTable, plain, put } from './util.js';
+import { at, equal, given, isObject, isTable, leaves, plain, put } from './util.js';
 
 export const Format = 'minidexed', FormatVersion = 1;
 const Kinds = { performance: 'a performance', tg: 'a TG' };
 // a TG's settings that a voice table in voice_data replaces
 const VoiceKeys = new Set(['bank', 'voice', 'voice_data', 'ops', 'ops_on']);
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-// an object's leaves, into its objects only (a list is a value):
-// [[path, value]]
-function objectLeaves(o, prefix = '') {
-	return Object.entries(o).flatMap(([k, v]) =>
-		isObject(v) ? objectLeaves(v, `${prefix}${k}.`) : [[`${prefix}${k}`, v]]);
-}
 
 export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 	const S = schema.sections;
@@ -146,7 +139,7 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 		for (const f of S.tg.values()) {
 			if (f.path === 'voice_data') continue;
 			const v = setting(file, f, warnings, where);
-			if (v !== undefined && !same(v, f.default) && !(voice && VoiceKeys.has(f.path))) put(tg, f.path, v);
+			if (v !== undefined && !equal(v, f.default) && !(voice && VoiceKeys.has(f.path))) put(tg, f.path, v);
 		}
 		unknown(file, warnings, where);
 		if (voice) tg.voice_data = voice;
@@ -159,7 +152,7 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 	function checkEffects(effects, warnings) {
 		const out = {};
 		if (!isObject(effects)) return out;
-		for (const [path, v] of objectLeaves(effects)) {
+		for (const [path, v] of leaves(effects, '', { lists: false })) {
 			const f = S.effects.get(path);
 			const n = f ? fxNumber(f, v) : null;
 			if (n === null) warnings.push(`effects.${path}: not an effect parameter, or not a value of it: ignored`);

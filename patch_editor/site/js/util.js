@@ -19,3 +19,33 @@ export function put(o, path, value) {
 	for (const k of keys.slice(0, -1)) o = isTable(o[k]) ? o[k] : (o[k] = {});
 	o[keys.at(-1)] = value;
 }
+
+// a table's leaves: Map path -> value (undefined left out), the paths
+// under prefix; into lists too, by index, unless lists is false (then a
+// list is a value)
+export function leaves(o, prefix = '', { lists = true } = {}) {
+	const out = new Map();
+	const walk = (v, p) => {
+		if (isTable(v) && (lists || !Array.isArray(v)))
+			for (const [k, x] of Object.entries(v)) walk(x, p ? `${p}.${k}` : k);
+		else if (v !== undefined) out.set(p, v);
+	};
+	walk(o, prefix);
+	return out;
+}
+export function sameLeaves(a, b) {
+	if (a.size !== b.size) return false;
+	for (const [k, v] of a) if (b.get(k) !== v) return false;
+	return true;
+}
+// the same leaves
+export const equal = (a, b) => sameLeaves(leaves(a), leaves(b));
+// leaves(o), kept for each table o that does not change (a bank's voice)
+export function leafCache() {
+	const cache = new WeakMap();
+	return o => {
+		if (!isTable(o)) return leaves(o);
+		if (!cache.has(o)) cache.set(o, leaves(o));
+		return cache.get(o);
+	};
+}
