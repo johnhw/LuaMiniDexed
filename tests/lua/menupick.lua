@@ -77,6 +77,9 @@ function M.run(log)
     return false
   end
 
+  -- (a loaded host's QEMU can take over panels.SlowMs a draw: not stopped)
+  local slow_ms = panels.SlowMs
+  panels.SlowMs = 1000
   screentest.held(function()
     local ok, err = panels.show { cols = {
       { size = 40, name = "menu", widgets = { panels.menu() } }, { name = "rest" } } }
@@ -247,6 +250,7 @@ function M.run(log)
 
   end)
   for k, v in pairs(saved) do S.set(1, k, v) end
+  panels.SlowMs = slow_ms
   menu.event("home")
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())

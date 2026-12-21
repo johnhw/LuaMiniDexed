@@ -14,7 +14,11 @@
 --   |[<]VALUE     [>]|
 --   +----------------+
 --
--- M.columns, if set, overrides the display.columns setting.
+-- The display's size is the display.columns and display.rows settings,
+-- taken at the first use (a change applies from the next boot):
+--   display.columns(), display.rows()   its size in characters
+--   display.set_size(columns, rows)     another size (a test's; nil: the
+--                                       settings' again)
 --
 -- More rows (the display.rows setting: a 4-line HD44780, an SSD1306 of 64
 -- pixels): the menus use the first two; scripts fill the rest, or change
@@ -51,9 +55,10 @@
 --                             by rows that show lines so (strings padded
 --                             to the columns; a view of the menus uses it)
 --
--- The MIDI activity mark (display.midi_activity, M.Activity): the last
--- column of line 1 shows M.ActivityNote after a note and M.ActivityCC
--- after a CC (midi.lua calls M.activity), for M.ActivityTime ms.
+-- The MIDI activity mark (the display.midi_activity setting, mirrored as
+-- M.midi_activity; display.configure(cfg) applies it): the last column of
+-- line 1 shows M.ActivityNote after a note and M.ActivityCC after a CC
+-- (midi.lua calls M.activity), for M.ActivityTime ms.
 
 local native = require "native"
 local trace = require "trace"
@@ -64,20 +69,24 @@ local hooks = require "hooks"
 local M = {}
 
 M.BootText = "LuaMiniDexed\nLoading..."
-M.columns = nil
 
 local ESC = "\27"
 
-function M.get_columns()
-  local cfg = config.current
-  return M.columns or (cfg and cfg.display.columns) or 16
+local size = nil                -- { columns, rows }, taken at the first use
+
+function M.set_size(columns, rows)
+  size = columns and { columns, rows or M.rows() } or nil
 end
 
--- The rows of the display (the display.rows setting; 2 if not set)
-function M.get_rows()
-  local cfg = config.current
-  return (cfg and cfg.display.rows) or 2
+local function get_size()
+  if not size then
+    local cfg = config.current
+    size = cfg and { cfg.display.columns, cfg.display.rows } or config.DisplaySizes.none()
+  end
+  return size
 end
+function M.columns() return get_size()[1] end
+function M.rows() return get_size()[2] end
 
 -- Bytes straight to the display
 function M.raw(bytes)
@@ -87,7 +96,7 @@ end
 M.Diff = true
 M.Coalesce = true
 
-M.Activity = false
+M.midi_activity = false
 M.ActivityNote, M.ActivityCC = "*", "~"
 M.ActivityTime = 150            -- ms
 local mark, mark_until = " ", 0
@@ -107,9 +116,12 @@ M.ChunkOther = 100
 -- cut before MENU, and VALUE to fit between the arrows. VALUE may end in
 -- escape sequences (from ESC on: the tail, not cut or counted).
 function M.lines(columns, menu, param, value, down, up)
-  menu = menu:sub(1, columns)
-  param = param:sub(1, math.max(columns - #menu - (#menu > 0 and 1 or 0), 0))
-  local line1 = param .. (" "):rep(columns - #param - #menu) .. menu
+  -- (line 1 laid out a column short when the activity mark has the last)
+  local w = (M.midi_activity and columns > 1) and columns - 1 or columns
+  menu = menu:sub(1, w)
+  param = param:sub(1, math.max(w - #menu - (#menu > 0 and 1 or 0), 0))
+  local line1 = param .. (" "):rep(w - #param - #menu) .. menu
+  if w < columns then line1 = line1 .. mark end
 
   local esc = value:find(ESC, 1, true)
   local tail = esc and value:sub(esc) or ""
@@ -120,9 +132,6 @@ function M.lines(columns, menu, param, value, down, up)
     line = line .. (" "):rep(columns - #line - 1) .. ">"
   end
   line = line:sub(1, columns)
-  if M.Activity and columns > 1 then
-    line1 = line1:sub(1, columns - 1) .. mark
-  end
   return line1, line, tail
 end
 
@@ -203,7 +212,7 @@ end
 
 -- A MIDI message arrived ("note" or "cc"): the mark shows it
 function M.activity(kind)
-  if not M.Activity then return end
+  if not M.midi_activity then return end
   mark_until = sched.now() + M.ActivityTime * 1000
   local m = kind == "note" and M.ActivityNote or M.ActivityCC
   if m ~= mark then
@@ -259,10 +268,10 @@ function M.write(menu, param, value, down, up)
           escape(value), down and "<" or " ", up and ">" or " ")
   end
   if welcome then return end            -- (shown when it ends)
-  local columns = M.get_columns()
+  local columns = M.columns()
   local line1, line2, tail = M.lines(columns, menu, param, value, down, up)
   local extra = nil
-  local nrows = M.get_rows()
+  local nrows = M.rows()
   local hooked = hooks.lists["display.draw"]
   if hooked or nrows > 2 then           -- (rows 3 on: blank if no hook fills them)
     local rows = { line1, line2 }
@@ -273,7 +282,10 @@ function M.write(menu, param, value, down, up)
     extra = {}
     for r = 3, nrows do extra[r - 2] = fit(rows[r], columns, true) end
     if hooked and trace.enabled("lcd") then
-      for r = 1, nrows do trace.write("lcd", "row %d|%s", r, escape(r <= 2 and (r == 1 and line1 or line2) or extra[r - 2])) end
+      for r = 1, nrows do
+        local text = r == 1 and line1 or r == 2 and line2 or extra[r - 2]
+        trace.write("lcd", "row %d|%s", r, escape(text))
+      end
     end
   end
   send(columns, line1, line2, tail, extra)
@@ -303,12 +315,18 @@ function M.welcome(lines)
     rewrite()
     return
   end
-  local columns, nrows = M.get_columns(), math.max(M.get_rows(), 2)
+  local columns, nrows = M.columns(), math.max(M.rows(), 2)
   local rows = M.centred(lines, columns, nrows)
   send(columns, rows[1], rows[2], "", { unpack(rows, 3) })
 end
 
 function M.welcome_lines() return welcome end
+
+-- The display settings applied at once (again when they change: config.set)
+function M.configure(cfg)
+  M.midi_activity = cfg.display.midi_activity
+end
+config.on_change({ "display.midi_activity" }, M.configure)
 
 -- The boot screen, drawn from C++ (CUserInterface::Initialize) as soon as
 -- the display exists, before main.start()

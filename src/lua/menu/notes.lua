@@ -1,24 +1,26 @@
 -- menu/notes.lua: the menus' note limits, note shift and note filter of a
 -- TG (H.notes), and setting the limits from a key played.
 
+--   notes.install(H, E)   adds H.notes (E: the menu engine, menu.lua)
+
+local hooks = require "hooks"
+local channels = require "channels"
+local perffile = require "perffile"
+local S = require "synth"
+local F = require("menu.layout").Format
+
 local M = {}
 
--- Adds the handlers to H; E: the menu engine (menu.lua)
+-- Adds the handlers to H; E: the menu engine (menu.lua). The events are
+-- menu.lua's (menu.Events: each named as it is).
 function M.install(H, E)
-  local hooks = require "hooks"
-  local channels = require "channels"
   local Omni, Disabled = channels.Omni, channels.Disabled
-  local s, S, F = E.s, E.S, E.F
-  local display, item_name, this_tg, tg_shortcut = E.display, E.item_name, E.tg, E.tg_shortcut
-  local edit_value, value_screen = E.edit_value, E.value_screen
-  local handle, flush = E.handle, E.flush
-  -- the menu events (menu.lua's M.Events)
-  local Update, UpdateParameter, Select = "update", "update_parameter", "select"
-  local StepDown, StepUp, PressAndStepDown, PressAndStepUp = "down", "up", "press_down", "press_up"
+  local s, screen, item_name, this_tg, tg_shortcut = E.s, E.screen, E.item_name, E.tg, E.tg_shortcut
+  local edit_value, handle, flush = E.edit_value, E.handle, E.flush
   -- Note limits and the note filter:
   -- [param] = { the TG state's key, the performance file's path (the
   -- range: lua/perffile.lua), the format }
-  local TGRows = require("perffile").by_path
+  local TGRows = perffile.by_path
   local NoteItems = {
     low = { "note_low", "note_low", F.note }, high = { "note_high", "note_high", F.note },
     shift = { "note_shift", "note_shift", F.signed },
@@ -50,7 +52,7 @@ function M.install(H, E)
       stop_learning()
     else
       learning = { tg = tg, param = param, parent = s.parent, item = s.item }
-      hooks.on("midi.note_on", learn_key, { order = -1000 })
+      hooks.on("midi.note_on", learn_key, { name = "menu.notes", owner = false, order = -1000 })
     end
   end
 
@@ -79,7 +81,7 @@ function M.install(H, E)
         end
       end
     end
-    handle(Update)
+    handle("update")
     flush()
     return true         -- used: not played
   end
@@ -116,38 +118,42 @@ function M.install(H, E)
         end
       end
     end,
+    path = function(it, _, tg)
+      local n = NoteItems[it.param]
+      return n and ("tg%d.%s"):format(tg, n[2])
+    end,
   }
 
   function H.notes(event)
     local tg = this_tg()
     if s.parameter == "split" then
-      if event == Select then
+      if event == "select" then
         toggle_learning(tg, "split")
-      elseif event == PressAndStepDown or event == PressAndStepUp then
+      elseif event == "press_down" or event == "press_up" then
         tg_shortcut(event)
         return
-      elseif event ~= Update and event ~= UpdateParameter then
+      elseif event ~= "update" and event ~= "update_parameter" then
         return
       end
       local st = S.tg_state(tg)
-      display("TG" .. tg, item_name(),
+      screen("TG" .. tg, item_name(),
         learning and "Play a key" or F.note(st.note_low) .. ".." .. F.note(st.note_high),
         false, false)
       return
     end
-    if event == Select and (s.parameter == "low" or s.parameter == "high") then
+    if event == "select" and (s.parameter == "low" or s.parameter == "high") then
       toggle_learning(tg, s.parameter)
-      event = Update
-    elseif learning and learning.param == s.parameter and (event == StepDown or event == StepUp) then
+      event = "update"
+    elseif learning and learning.param == s.parameter and (event == "down" or event == "up") then
       stop_learning()
     end
     if learning and learning.param == s.parameter and learning.tg == tg then
       if edit_value(event, Notes, tg_shortcut) then
-        display("TG" .. tg, item_name(), "Play a key", false, false)
+        screen("TG" .. tg, item_name(), "Play a key", false, false)
       end
       return
     end
-    value_screen(event, Notes, "TG" .. tg, tg_shortcut)
+    E.show_value(event, Notes)
   end
   E.Values[H.notes] = Notes
 end

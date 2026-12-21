@@ -242,7 +242,7 @@ ev("home")
 
 c("# TG1 response: each source through every shape, back to linear")
 enter("/TG1/Response")
-for source in ("Velocity", "Mod Wheel", "Foot", "Breath", "Aftertouch"):
+for source in ("Velocity", "Mod. Wheel", "Foot Control", "Breath Control", "Aftertouch"):
     leaf(source, 1, 4)
 ev("home")
 

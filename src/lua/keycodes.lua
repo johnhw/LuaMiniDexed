@@ -3,7 +3,8 @@
 --   keycodes.Ctrl, .Shift, .Alt   modifier bits (left and right keys both)
 --   keycodes.Enter, .KeypadEnter, .Escape, .Backspace, .Tab, .Delete,
 --     .Home, .End, .PageUp, .PageDown, .Right, .Left, .Down, .Up, .F1, .F12,
---     .Comma, .KeypadMinus, .KeypadPlus
+--     .Comma, .Period, .Slash, .Semicolon, .Equal, .BracketLeft,
+--     .BracketRight, .KeypadMinus, .KeypadPlus, .KeypadSlash, .KeypadStar
 --                                 USB HID codes
 --   keycodes.letter(c)            the code of letter c ("A".."Z")
 --   keycodes.digit(c)             the code of digit c ("1".."9", "0")
@@ -32,7 +33,9 @@ M.Enter, M.Escape, M.Backspace, M.Tab = 0x28, 0x29, 0x2A, 0x2B
 M.F1, M.F12 = 0x3A, 0x45
 M.Home, M.PageUp, M.Delete, M.End, M.PageDown = 0x4A, 0x4B, 0x4C, 0x4D, 0x4E
 M.Right, M.Left, M.Down, M.Up = 0x4F, 0x50, 0x51, 0x52
-M.Comma = 0x36
+M.Equal, M.BracketLeft, M.BracketRight, M.Semicolon = 0x2E, 0x2F, 0x30, 0x33
+M.Comma, M.Period, M.Slash = 0x36, 0x37, 0x38
+M.KeypadSlash, M.KeypadStar = 0x54, 0x55
 M.KeypadMinus, M.KeypadPlus, M.KeypadEnter = 0x56, 0x57, 0x58
 M.ErrorRollOver, M.PostFail, M.ErrorUndefined = 0x01, 0x02, 0x03
 M.Slots = 6
@@ -41,10 +44,12 @@ function M.letter(c) return 0x04 + c:upper():byte() - ("A"):byte() end
 function M.digit(c) return c == "0" and 0x27 or 0x1E + c:byte() - ("1"):byte() end
 
 M.Chars = {
-  [0x2C] = { " ", " " }, [0x2D] = { "-", "_" }, [0x2E] = { "=", "+" }, [0x2F] = { "[", "{" },
-  [0x30] = { "]", "}" }, [0x31] = { "\\", "|" }, [0x33] = { ";", ":" }, [0x34] = { "'", "\"" },
-  [0x35] = { "`", "~" }, [M.Comma] = { ",", "<" }, [0x37] = { ".", ">" }, [0x38] = { "/", "?" },
-  [0x54] = { "/" }, [0x55] = { "*" }, [M.KeypadMinus] = { "-" }, [M.KeypadPlus] = { "+" },
+  [0x2C] = { " ", " " }, [0x2D] = { "-", "_" }, [M.Equal] = { "=", "+" },
+  [M.BracketLeft] = { "[", "{" }, [M.BracketRight] = { "]", "}" }, [0x31] = { "\\", "|" },
+  [M.Semicolon] = { ";", ":" }, [0x34] = { "'", "\"" }, [0x35] = { "`", "~" },
+  [M.Comma] = { ",", "<" }, [M.Period] = { ".", ">" }, [M.Slash] = { "/", "?" },
+  [M.KeypadSlash] = { "/" }, [M.KeypadStar] = { "*" }, [M.KeypadMinus] = { "-" },
+  [M.KeypadPlus] = { "+" },
   [0x63] = { "." }, [0x62] = { "0" },
 }
 local Shifted = "!@#$%^&*()"

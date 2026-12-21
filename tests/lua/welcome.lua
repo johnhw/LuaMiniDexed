@@ -66,14 +66,14 @@ function M.run(log)
 
   -- The display's bytes, each write whole
   local sent = {}
-  local raw, coalesce, diff, columns, activity = display.raw, display.Coalesce, display.Diff,
-        display.columns, display.Activity
+  local raw, coalesce, diff, activity = display.raw, display.Coalesce, display.Diff,
+        display.midi_activity
   local dcfg = config.current.display
-  local rows0, type0 = dcfg.rows, menu.config.display.type
+  local type0 = dcfg.type
   local quiet, views = menu.WelcomeQuiet, view.views
   display.raw = function(bytes) sent[#sent + 1] = bytes end
-  display.Coalesce, display.Diff, display.columns = false, false, 16
-  dcfg.rows = nil
+  display.Coalesce, display.Diff = false, false
+  display.set_size(16, 2)
   view.views = 0
   menu.WelcomeQuiet = 30
   local function take()
@@ -104,11 +104,11 @@ function M.run(log)
   check("lines past the rows", take(), shows("      One       ", "      Two       "))
   menu.welcome(("x"):rep(20) .. "\r\n")
   check("cut, CR LF", take(), shows(("x"):rep(16), blank))
-  dcfg.rows = 4
+  display.set_size(16, 4)
   menu.welcome("Hello\nWorld 2026")
   check("four rows: in the middle", take(),
         shows(blank, "     Hello      ", "   World 2026   ", blank))
-  dcfg.rows = nil
+  display.set_size(16, 2)
 
   -- "": none (the menus' screen again)
   local _, l2 = menu.shown_text()
@@ -129,11 +129,11 @@ function M.run(log)
   hooks.on("midi.note_on", note_on)
   menu.message("A", "message", "here")
   display.redraw()
-  display.Activity = true
+  display.midi_activity = true
   inject(0x90, 60, 100)
   inject(0x90, 60, 0)
   display.flush()
-  display.Activity = activity
+  display.midi_activity = activity
   inject(0xC0, 3)                       -- (a program change: the menus redraw)
   menu.tick()
   check("go underneath", menu.go("/TG1/Cutoff"), true)
@@ -205,7 +205,7 @@ function M.run(log)
     midi.keys(report, 7, "umidi1")
     events.drain()
   end
-  local Z = 0x1D                        -- C3, note 60 (pckeyboard.Keys)
+  local Z = 0x1D                        -- C2, note 48 (pckeyboard.Keys, Octave)
   notes = {}
   hooks.on("midi.note_on", note_on)
   menu.welcome("MiniDexed")
@@ -214,16 +214,16 @@ function M.run(log)
   check("key: used up", #notes, 0)
   wait(menu.WelcomeQuiet + 10)
   keys(Z); keys(0)
-  check("key: after a quiet time, plays", table.concat(notes, " "), "1:60")
+  check("key: after a quiet time, plays", table.concat(notes, " "), "1:48")
 
   -- Nobody sees it (no display, no view of the menus): the first input
   -- ends it and acts; with a view of the menus, it is used up
-  menu.config.display.type = "none"
+  dcfg.type = "none"
   notes = {}
   menu.welcome("MiniDexed")
   keys(Z); keys(0)
   check("unseen: ended", display.welcome_lines(), nil)
-  check("unseen: plays", table.concat(notes, " "), "1:60")
+  check("unseen: plays", table.concat(notes, " "), "1:48")
   wait(menu.WelcomeQuiet + 10)
   view.views = 1
   notes = {}
@@ -231,7 +231,7 @@ function M.run(log)
   keys(Z); keys(0)
   check("in a view: used up", #notes, 0)
   view.views = 0
-  menu.config.display.type = type0
+  dcfg.type = type0
   wait(menu.WelcomeQuiet + 10)
   notes = {}
   keys(0)                               -- (a key up, or an empty report, is no input)
@@ -239,7 +239,7 @@ function M.run(log)
   keys(Z); keys(0)                      -- (the hook goes, the key plays)
   hooks.off("midi.note_on", note_on)
   check("hook gone at last", hooked(), false)
-  check("hook gone: the key plays", table.concat(notes, " "), "1:60")
+  check("hook gone: the key plays", table.concat(notes, " "), "1:48")
 
   -- The boot's problems message matters more: it ends the welcome (and
   -- the first input then acts)
@@ -254,8 +254,8 @@ function M.run(log)
 
   -- As it was
   menu.WelcomeQuiet, view.views = quiet, views
-  dcfg.rows = rows0
-  display.raw, display.Coalesce, display.Diff, display.columns = raw, coalesce, diff, columns
+  display.set_size(nil)
+  display.raw, display.Coalesce, display.Diff = raw, coalesce, diff
   menu.event("home")
   check("home again", menu.path(), home)
   display.redraw()

@@ -3,29 +3,33 @@
 -- each key pressed here first; what is not used here plays or runs its
 -- action as ever. Without a view the keys are pckeyboard.lua's alone.
 --
--- In a list (M.ListKeys, M.ListShortcuts: [code] = the menu event):
---   ↑ ↓           the highlight up, down (the encoder's turn)
---   → Enter       open it (a submenu, or its value)
---   ← Esc Bksp    back
---   Home          the Home menu
---   Alt+↑ ↓       as turned with the switch held (the next TG or OP);
---                 Shift too, as without a screen (pckeyboard.lua)
--- While a value is edited (an item's own screen; M.ValueKeys: [code] = what
--- it does):
---   ↑ →  ↓ ←      a step up, down (the item's own step)
---   Shift+arrow   by 1 where the step is larger (Volume's 8)
---   Ctrl+arrow    10 steps
---   Home End      the least, the most
---   Bksp Delete   its default
---   Enter         a number: type one (below); a switch: flip it; a
---                 choice (named steps): its list (below); else Select (a
---                 screen of its own: the performances, Store)
---   Esc           back to the list
---   Alt+↑ ↓       as turned with the switch held
+-- The keys (M.Keys: [code] = what it does). The screen shows the list
+-- the menus are in, and its highlight; every list but the top one ends
+-- with a Back row (the screen's only: not the LCD's).
+--   ↑ ↓           the highlight up, down: always (on to the Back row)
+--   → ←           a value highlighted (a number, a switch, a choice, a
+--                 voice, a performance...): a step up, down (Shift: by 1
+--                 where the step is larger, as Volume's 8; Ctrl: 10
+--                 steps). Another item: → opens it (a submenu, or a
+--                 screen of its own: Store, Learn CC...), ← goes back; on
+--                 that screen they step it, as the encoder turns
+--   Enter         a number: type one (below); a switch: flip it; a choice
+--                 (named steps): its list (below); the Back row: back;
+--                 anything else: open it, or Select on its own screen
+--                 (load, store, save...)
+--   Esc Bksp      back, from anywhere
+--   Home End      a value: its least, its most; Home elsewhere: the Home
+--                 menu
+--   Delete        a value: its default
+--   Alt+arrow     as turned with the switch held (the same item of the
+--                 next TG or OP); Shift+↑ ↓ too, as without a screen
+--                 (pckeyboard.lua)
 -- A key that does nothing there says why (a message: "no default here").
 -- A key held repeats (pckeyboard.lua) where that steps on: keycodes.Repeats'
--- keys (arrows, Backspace, Delete, pages), but in a list only those that
--- move the highlight (not ← → Backspace: they open and go back once).
+-- keys (arrows, Backspace, Delete, pages), but not those that open and go
+-- back (→ ← on an item that is not a value, Backspace).
+-- (pckeyboard.Bindings[""] has these keys too, for the LCD's menus: a
+-- change to one there does not reach the screen's, and back.)
 -- Anywhere:
 --   Ctrl+F        search (M.SearchKey): the list's items, or the names the
 --                 value edited can have (a voice of the bank, a bank, a
@@ -35,10 +39,10 @@
 -- line is edited (lineedit.lua: ← → Backspace Delete, Ctrl+U W ...); ↑ ↓
 -- Page Up/Down Home End move (M.PickerSteps), Enter takes the one chosen
 -- (a list's item is highlighted, a value set), Esc closes it.
--- A name (a performance's, a voice's) takes typed characters over the one
--- at the cursor; ← → Home End move it, Backspace deletes the one before
--- it, Delete the one at it; ↑ ↓ step it (as the encoder); Enter is Select
--- (a performance's name: save), Esc goes back.
+-- A name (a performance's, a voice's: Enter or → opens it) takes typed
+-- characters over the one at the cursor; ← → Home End move it, Backspace
+-- deletes the one before it, Delete the one at it; ↑ ↓ step it (as the
+-- encoder); Enter is Select (a performance's name: save), Esc goes back.
 -- The number field (Enter on a number) takes every key, edited as a line
 -- (lineedit.lua): Enter sets the value, Esc leaves it as it was. It takes a number
 -- ("64", "-12", "2.5k", "300 ms": a unit is dropped), arithmetic
@@ -63,8 +67,8 @@
 --   menukeys.set_default()   the value edited back to its default: true, or
 --           nil and why
 --   menukeys.TypedMax   the characters a number field or a search holds
---   menukeys.ListKeys, .ListShortcuts, .ValueKeys, .PickerSteps,
---           .SearchKey   the keys (above), tables to change
+--   menukeys.Keys, .TextKeys, .PickerSteps, .SearchKey   the keys
+--           (above), tables to change
 
 local bit = require "bit"
 local keycodes = require "keycodes"
@@ -89,22 +93,15 @@ local char = keycodes.char
 
 -- The keys, [code] = what they do (keycodes.lua's codes)
 M.SearchKey = keycodes.letter "F"       -- with Ctrl
--- In a list: the menu event (↑: the item before, as the encoder turned down)
-M.ListKeys = {
-  [Up] = "down", [Down] = "up",
-  [Right] = "select", [Enter] = "select", [KeypadEnter] = "select",
-  [Left] = "back", [Esc] = "back", [Backspace] = "back",
-  [Home] = "home",
+M.Keys = {
+  [Up] = "previous", [Down] = "next", [Right] = "right", [Left] = "left",
+  [Enter] = "enter", [KeypadEnter] = "enter", [Esc] = "back", [Backspace] = "back",
+  [Home] = "home", [End] = "most", [Delete] = "default",
 }
--- In a list with Alt or Shift held: the shortcuts
-M.ListShortcuts = { [Up] = "press_down", [Down] = "press_up" }
--- A value edited: "up", "down" (Alt: the shortcut, Ctrl: 10 steps, Shift:
--- by 1), "least", "most", "default", "enter" (below), "back"
-M.ValueKeys = {
-  [Up] = "up", [Right] = "up", [Down] = "down", [Left] = "down",
-  [Home] = "least", [End] = "most", [Backspace] = "default", [Delete] = "default",
-  [Enter] = "enter", [KeypadEnter] = "enter", [Esc] = "back",
-}
+-- A name typed (menu.text), the keys it does not take itself: the menu
+-- events
+M.TextKeys = { [Up] = "up", [Down] = "down", [Enter] = "select", [KeypadEnter] = "select",
+               [Esc] = "back" }
 -- A list to choose from: the moves (Home and End: its ends)
 M.PickerSteps = { [Up] = -1, [Down] = 1, [PageUp] = -10, [PageDown] = 10 }
 
@@ -335,22 +332,96 @@ local function event(name)             -- (as a button's: the ui.event hook firs
   return true
 end
 
-local function list_key(code, mods)
-  local name = band(mods, Alt + Shift) ~= 0 and M.ListShortcuts[code] or M.ListKeys[code]
-  return name ~= nil and event(name)
+-- On the Back row when the key came (M.key; view.back is cleared then, and
+-- set again by a move down onto it)
+local on_back = false
+
+-- What is highlighted: the list (menu.list()), the item (nil: the Back
+-- row), and its value's record if it is a value (a name typed is not:
+-- Enter or → opens it)
+local function highlighted()
+  local l = menu.list()
+  if on_back then return l end
+  local it = l.items[l.highlight]
+  if not it or it.handler == menu.handlers.text then return l, it end
+  return l, it, menu.value_at(l.highlight, shown)
 end
 
--- A step of a value: n 1 up, -1 down
+-- An item's screen open: true while one is (the menus' "editing")
+local function open_now() return (select(2, menu.current())) end
+
+-- The highlighted item's screen opened, if the list is shown (a value is
+-- edited there: the screen shows the list all the same). A message
+-- showing is ended by the first Select (and may go back): then a second.
+-- true if it is open.
+local function open()
+  for _ = 1, 2 do
+    if open_now() then return true end
+    event("select")
+  end
+  return open_now()
+end
+
+-- The list again, from an item's screen (a message showing, ended first,
+-- may need a second Back): true if it is
+local function to_list()
+  for _ = 1, 3 do
+    if not open_now() then return true end
+    event("back")
+  end
+  return not open_now()
+end
+
+-- A step of the value highlighted (its screen opened): n 1 up, -1 down
 local function step(n, mods)
+  if not open() then return true end
   if band(mods, Alt) ~= 0 then return event(n > 0 and "press_up" or "press_down") end
   if band(mods, Ctrl) ~= 0 then return said(M.nudge(10 * n)) end
   if band(mods, Shift) ~= 0 then return said(M.nudge(n, true)) end
   return event(n > 0 and "up" or "down")
 end
 
--- Enter: a number: type one; a switch: flip it; a choice: its list; else
--- Select (a screen of its own: the performances, Store)
-local function enter(r)
+-- ↑ ↓ (n -1, 1): the highlight; with Alt or Shift, as turned with the
+-- switch held
+local function move(n, mods)
+  if band(mods, Alt + Shift) ~= 0 then
+    local _, _, r = highlighted()
+    if r and not open() then return true end
+    return event(n > 0 and "press_up" or "press_down")
+  end
+  if on_back then
+    if n > 0 then view.back = { items = menu.list().items, at = menu.list().highlight } end
+    view.poke()                         -- (up: the last item again)
+    return true
+  end
+  to_list()
+  local l = menu.list()
+  if n > 0 and l.highlight == l.shown[#l.shown] and view.has_back(l) then
+    view.back = { items = l.items, at = l.highlight }
+    view.poke()
+    return true
+  end
+  return event(n > 0 and "up" or "down")
+end
+
+-- → ← (n 1, -1): a value's step; else open, back; on a screen of its own, a
+-- step of it
+local function side(n, mods)
+  local _, it, r = highlighted()
+  if not it then return event("back") end
+  if r or open_now() then return step(n, mods) end
+  return event(n > 0 and "select" or "back")
+end
+
+-- Enter: a number: type one; a switch: flip it; a choice: its list; the
+-- Back row: back; else Select (open, or on a screen of its own: load,
+-- store...)
+local function enter()
+  local _, it, r = highlighted()
+  if not it then return event("back") end
+  if not (r and r.value ~= nil) then return event("select") end
+  if not open() then return true end
+  r = menu.value(shown)
   local kind = r and r.value ~= nil and r.kind
   if kind == "number" then
     view.field = { item = r.item, ed = lineedit.new { history = 0, max = M.TypedMax } }
@@ -364,33 +435,58 @@ local function enter(r)
   return event("select")
 end
 
-local function set_number(r, which)
+-- Esc, Backspace: back; from a value's screen (not one of its own on the
+-- screen) to the list's parent
+local function back()
+  local _, _, r = highlighted()
+  if r then to_list() end
+  return event("back")
+end
+
+-- Home, End: a value's least or most (which: "least", "most"); Home
+-- elsewhere: the Home menu
+local function ends(which)
+  local _, _, r = highlighted()
+  if not (r and r.value ~= nil) then
+    if which == "least" then return event("home") end
+    return false
+  end
+  if not open() then return true end
+  r = menu.value(shown)
   if not (r and r.value ~= nil) then return said(nil, "menukeys: not set by number") end
   return said(menu.set_value(which == "least" and r.p.min or r.p.max))
 end
 
--- What M.ValueKeys' names do (mods: the modifier bits)
-local ValueVerbs = {
-  up = function(mods) return step(1, mods) end,
-  down = function(mods) return step(-1, mods) end,
-  least = function() return set_number(menu.value(shown), "least") end,
-  most = function() return set_number(menu.value(shown), "most") end,
-  default = function() return said(M.set_default()) end,
-  enter = function() return enter(menu.value(shown)) end,
-  back = function() return event("back") end,
+-- What M.Keys' names do (mods: the modifier bits)
+local Verbs = {
+  previous = function(mods) return move(-1, mods) end,
+  next = function(mods) return move(1, mods) end,
+  right = function(mods) return side(1, mods) end,
+  left = function(mods) return side(-1, mods) end,
+  enter = function() return enter() end,
+  back = function() return back() end,
+  home = function() return ends("least") end,
+  most = function() return ends("most") end,
+  default = function()
+    local _, _, r = highlighted()
+    if not r then return false end
+    if not open() then return true end
+    return said(M.set_default())
+  end,
 }
-
-local function value_key(code, mods)
-  local verb = ValueVerbs[M.ValueKeys[code]]
-  return verb ~= nil and verb(mods)
-end
 
 function M.repeats(code)
   if view.views == 0 or not keycodes.Repeats[code] then return false end
-  local _, editing = menu.current()
-  if editing or view.picker or view.field then return true end
-  local name = M.ListKeys[code]
-  return name == "up" or name == "down"         -- (in a list: not open, back)
+  if view.picker or view.field or menu.text() then return true end
+  local verb = M.Keys[code]
+  if verb == "previous" or verb == "next" then return true end
+  if verb == "right" or verb == "left" then
+    on_back = view.on_back(menu.list())
+    if on_back then return false end
+    local _, it, r = highlighted()
+    return it ~= nil and (r ~= nil or open_now())
+  end
+  return false
 end
 
 function M.modal()
@@ -399,7 +495,7 @@ end
 
 function M.key(code, mods)
   if view.views == 0 then
-    view.field, view.picker = nil, nil
+    view.field, view.picker, view.back = nil, nil, nil
     return false
   end
   if view.picker and picker_key(code, mods) then return true end
@@ -407,16 +503,21 @@ function M.key(code, mods)
     return said(open_picker(true))
   end
   if view.field and field_key(code, mods) then return true end   -- (false: it closed)
-  local _, editing = menu.current()
-  if editing then
-    local t = menu.text()
-    if t then
-      local used = text_key(t, code, mods)
-      if used ~= nil then return used end
-    end
-    return value_key(code, mods)
+  local t = menu.text()
+  if t then
+    local used = text_key(t, code, mods)
+    if used ~= nil then return used end
+    local name = M.TextKeys[code]
+    return name ~= nil and event(name)
   end
-  return list_key(code, mods)
+  local verb = Verbs[M.Keys[code]]
+  if not verb then return false end
+  on_back = view.on_back(menu.list())
+  if view.back then
+    view.back = nil
+    view.poke()
+  end
+  return verb(mods)
 end
 
 pckeyboard.menus = M            -- (the keys come here first, while a view is shown)

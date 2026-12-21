@@ -38,7 +38,6 @@ local function reset(b)
   b.clicks = 0
   b.fired = false
 end
-M.reset = reset
 
 -- A button. t: double, long, hold_time (timeouts in ms), and what to
 -- return for each trigger: click, double_click, long_press, hold (nil:

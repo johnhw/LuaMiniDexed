@@ -592,9 +592,14 @@ function M.export(path, tg, done)
   M.write_file(path, M.export_text(tg), done)
 end
 
+-- The characters FAT forbids in a file name (besides control characters),
+-- and the most a name typed in the menus has
+M.Forbidden = '\\/:*?"<>|'
+M.NameSize = 14
+
 -- A name as part of a file name: no characters FAT forbids
 local function safe_name(name)
-  return (tostring(name):gsub('[%c\\/:*?"<>|]', "_"))
+  return (tostring(name):gsub("[%c" .. M.Forbidden:gsub("%p", "%%%0") .. "]", "_"))
 end
 
 -- The folder the Save menu's Export writes to

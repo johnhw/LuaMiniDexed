@@ -909,8 +909,8 @@ view that reads every item each frame; read it at once):
 `menukeys.nudge` and `set_default` are in `menukeys` (the PC keyboard on the HDMI
 screen's menu), which needs no screen: a view of its own requires it for them.
 `menukeys` opens a value's list of names with Enter on any value that has named steps.
-Its keys are tables a script may change (`menukeys.ListKeys`, `ListShortcuts`,
-`ValueKeys`, `PickerSteps`, `SearchKey`: the header of `lua/menukeys.lua` lists them).
+Its keys are tables a script may change (`menukeys.Keys`, `TextKeys`, `PickerSteps`,
+`SearchKey`: the header of `lua/menukeys.lua` lists them).
 
 The hook `menu.shown (line1, line2, value)` runs after each write of the display.
 
@@ -970,7 +970,9 @@ tables (`table_page_up`, `table_page_down`). It waits while the menus' list to c
 from, number field or a name being typed has the keys (`menukeys.modal()`), and an
 action there with nothing to do (no log or table shown: it returns false) leaves the key
 to the menus and `Bindings`. Enter and the keypad's Enter select; F12 runs `console`, the screen's Lua console (it does nothing
-while none is shown). `pckeyboard.Keys[code] = note` remaps the notes. A report holds
+while none is shown). `pckeyboard.Keys[code] = semitones` remaps the notes (from the C
+of the octave `pckeyboard.octave`, which the keypad's * and / move: `octave_up`,
+`octave_down`; `pckeyboard.Octave`, 2, is C2 at the start). A report holds
 the whole state: a key is pressed when its code first appears. With the menus on the
 screen, a held arrow (or Backspace, Delete, Page Up/Down) repeats after
 `pckeyboard.RepeatDelay` ms (400; 0: never), every `pckeyboard.RepeatEvery` ms (50), for

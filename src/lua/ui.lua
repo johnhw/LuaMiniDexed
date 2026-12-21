@@ -1,6 +1,7 @@
 -- ui.lua: the controls: buttons and rotary encoders, each bound to actions
 -- (actions.lua) by the controls settings (minidexed.lua):
---   * controls.encoders: rotary encoders (CControlEncoder, up to 8). Each
+--   * controls.encoders: rotary encoders (CControlEncoder, up to
+--     config.MaxEncoders). Each
 --     detent runs the turn action with its steps (+1 clockwise, -1); while
 --     the switch is held, the press_turn action instead (and the switch's
 --     own triggers do not fire for that press). The switch is a button.
@@ -26,6 +27,8 @@ local sched = require "sched"
 local fault = require "fault"
 
 local M = {}
+
+local SettingsFile = config.File:match("[^/]*$")      -- (where the problems are: minidexed.lua)
 
 local EvUI, UIControl = ffi.C.MD_EV_UI, ffi.C.MD_UI_CONTROL     -- (luaapi.h's, declared by native.lua)
 local Triggers = buttons.Triggers
@@ -76,8 +79,8 @@ function M.configure(cfg)
   list, by_pin, by_cc, encoders = {}, {}, {}, {}
   local timeouts = { double = controls.double_click, long = controls.long_press }
   if timeouts.long < timeouts.double then
-    fault.warn("minidexed.lua", ("controls.long_press (%d) should not be shorter than controls.double_click (%d)")
-      :format(timeouts.long, timeouts.double))
+    fault.warn(SettingsFile, ("controls.long_press (%d) should not be shorter than "
+      .. "controls.double_click (%d)"):format(timeouts.long, timeouts.double))
     timeouts.long = timeouts.double
   end
 
@@ -116,10 +119,10 @@ function M.configure(cfg)
             press = e.press, release = e.release },
         }
       else
-        fault.warn("minidexed.lua", ("controls.encoders[%d] cannot be used"):format(i))
+        fault.warn(SettingsFile, ("controls.encoders[%d] cannot be used"):format(i))
       end
     else
-      native.md_control_encoder(i, 0, 0, 4)
+      native.md_control_encoder(i, 0, 0, config.EncoderResolutions.full)       -- (freed)
     end
   end
   for _, c in ipairs(controls.buttons) do add(c) end

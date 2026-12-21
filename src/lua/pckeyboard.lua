@@ -4,9 +4,21 @@
 --   kbd(report, n)        -- report: modifiers, then 6 key codes
 --
 -- Each key press is a note on (velocity M.Velocity) and each release a note
--- off, on channel M.Channel. The keys are two piano rows of a QWERTY keyboard: Z S X D C V ... is C3 to
--- C4, Q 2 W 3 E ... is C2 to B3 (the C++ note names). Change M.Keys to
--- remap them: [USB HID key code] = note.
+-- off, on channel M.Channel. The keys are a piano of two octaves and more,
+-- by the keys' places as the patch editor has them (C3 = 60 here):
+--
+--    2 3   5 6 7   9 0   =          C# D#   F# G# A#   C# D#   F#
+--   Q W E R T Y U I O P [ ]        C3 D  E  F  G  A  B  C4 D  E  F  G
+--    S D   G H J   L ;              C# D#   F# G# A#   C# D#
+--   Z X C V B N M , . /            C2 D  E  F  G  A  B  C3 D  E
+--
+-- M.Keys: [USB HID key code] = semitones from the C of the octave
+-- (Z: 0, Q: 12, ]: 31). The keypad's * and / move the octave up and down
+-- (the octave_up and octave_down actions; a message says the range): Z
+-- plays the C of octave M.octave, M.Octave (2: C2, MIDI 48, as the
+-- editor's Z) at the start, from M.OctaveMin to M.OctaveMax. A note held
+-- ends where it began, whatever the octave or M.Keys are then.
+--   pckeyboard.note(code)   the note key code plays now, or nil
 --
 -- A script sees each report first with hooks.on("keys", fn(report, n,
 -- device)), and uses it up by returning true; M.Enabled = false turns
@@ -15,8 +27,8 @@
 -- Other keys run actions (M.Bindings: by the modifiers held, then [code]
 -- = action, keycodes.lua's codes): the arrows turn (up, down), select
 -- (right) and go back (left); Enter (and the keypad's), Esc, Backspace,
--- Home, Page Up/Down (program), Tab (TG) and keypad +/- (volume) do what
--- they say; Alt+↑ ↓ (or Shift+↑ ↓) are as turned with the switch held, as
+-- Home, Page Up/Down (program), Tab (TG), keypad +/- (volume) and */
+-- (octave) do what they say; Alt+↑ ↓ (or Shift+↑ ↓) are as turned with the switch held, as
 -- with the menus on the screen; F1 runs "help" (the screen's help page,
 -- help.lua), F12 "console" (the screen's Lua console registers it while
 -- one is shown). While the menus are on the
@@ -52,10 +64,12 @@ local actions = require "actions"
 local keycodes = require "keycodes"
 local sched = require "sched"
 local fault = require "fault"
+local util = require "util"
 
 local M = {}
 
 local K = keycodes
+local menu              -- (required when used: the menus require midi, which requires this module)
 
 -- false: the keyboard does nothing here (a script's "keys" hook, hooks.lua,
 -- may still use the reports)
@@ -65,16 +79,28 @@ M.Channel = 1                   -- 1-16, as every other channel
 
 local letter, digit = K.letter, K.digit
 M.Keys = {
-  [K.Comma] = 72,
-  [letter "M"] = 71, [letter "J"] = 70, [letter "N"] = 69,
-  [letter "H"] = 68, [letter "B"] = 67, [letter "G"] = 66,
-  [letter "V"] = 65, [letter "C"] = 64, [letter "D"] = 63,
-  [letter "X"] = 62, [letter "S"] = 61, [letter "Z"] = 60,
-  [letter "U"] = 59, [digit "7"] = 58, [letter "Y"] = 57,
-  [digit "6"] = 56, [letter "T"] = 55, [digit "5"] = 54,
-  [letter "R"] = 53, [letter "E"] = 52, [digit "3"] = 51,
-  [letter "W"] = 50, [digit "2"] = 49, [letter "Q"] = 48,
+  -- the lower octave and a third: Z = C
+  [letter "Z"] = 0, [letter "S"] = 1, [letter "X"] = 2, [letter "D"] = 3, [letter "C"] = 4,
+  [letter "V"] = 5, [letter "G"] = 6, [letter "B"] = 7, [letter "H"] = 8, [letter "N"] = 9,
+  [letter "J"] = 10, [letter "M"] = 11, [K.Comma] = 12, [letter "L"] = 13, [K.Period] = 14,
+  [K.Semicolon] = 15, [K.Slash] = 16,
+  -- the upper: Q = the C an octave above Z's
+  [letter "Q"] = 12, [digit "2"] = 13, [letter "W"] = 14, [digit "3"] = 15, [letter "E"] = 16,
+  [letter "R"] = 17, [digit "5"] = 18, [letter "T"] = 19, [digit "6"] = 20, [letter "Y"] = 21,
+  [digit "7"] = 22, [letter "U"] = 23, [letter "I"] = 24, [digit "9"] = 25, [letter "O"] = 26,
+  [digit "0"] = 27, [letter "P"] = 28, [K.BracketLeft] = 29, [K.Equal] = 30,
+  [K.BracketRight] = 31,
 }
+M.Octave = 2                    -- Z's octave at the start: C2 (MIDI 48)
+M.OctaveMin, M.OctaveMax = -2, 6        -- (C-2 is MIDI 0; ] in octave 6 is 127)
+M.octave = M.Octave             -- Z's octave now
+
+-- The note key code plays now (nil: none, or past MIDI's 127)
+function M.note(code)
+  local k = M.Keys[code]
+  local n = k and 12 * (M.octave + 2) + k
+  return n and n >= 0 and n <= 127 and n or nil
+end
 
 -- Keys that run actions (actions.lua) instead of playing: the menus from
 -- the keyboard, for a Pi without buttons or an encoder.
@@ -88,6 +114,7 @@ M.Bindings = {
     [K.PageUp] = "program_up", [K.PageDown] = "program_down",
     [K.Tab] = "tg_up",
     [K.KeypadPlus] = "volume_up", [K.KeypadMinus] = "volume_down",
+    [K.KeypadStar] = "octave_up", [K.KeypadSlash] = "octave_down",
     [K.F1] = "help", [K.F12] = "console",
   },
   -- up and down as turned with the switch held (shortcuts: Alt is the
@@ -116,6 +143,22 @@ M.menus = nil                   -- the menus' keys on the screen: menukeys.lua, 
 function M.set_focus(handler) M.focus = handler end
 
 local band = bit.band
+
+-- The octave up or down (the keypad's * and /), held to its range; a
+-- message says the notes the keys now play
+local Names = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }
+local function note_name(n) return Names[n % 12 + 1] .. (math.floor(n / 12) - 2) end
+local function octave(by)
+  M.octave = util.clamp(M.octave + by, M.OctaveMin, M.OctaveMax)
+  local low, top = 12 * (M.octave + 2), 0
+  for _, k in pairs(M.Keys) do top = math.max(top, k) end
+  menu = menu or require "menu"
+  menu.message("PC keyboard", "Octave " .. M.octave,
+               note_name(math.max(low, 0)) .. "-" .. note_name(math.min(low + top, 127)))
+  return true
+end
+actions.register("octave_up", function() return octave(1) end, false)
+actions.register("octave_down", function() return octave(-1) end, false)
 
 -- The name of the modifiers held, as M.Bindings has them
 local function modifiers(mods)
@@ -153,7 +196,7 @@ function M.new(emit)
     emit(msg, 3)
   end
   local function note_on(code)
-    local n = M.Keys[code]
+    local n = M.note(code)
     if not n then return end
     channels[code], notes[code] = M.Channel, n
     send(0x90, M.Channel, n, M.Velocity)

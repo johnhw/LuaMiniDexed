@@ -78,33 +78,24 @@ Arrows and the other editing keys act on the widget with the focus; every other 
 stays the PC keyboard's notes (`pckeyboard.lua`'s keyjamming), except while a text
 field has the focus.
 
-In a **list** (the LCD's menu screens):
+(Changed: there is no "editing a value" mode for the keys. Every list but the top one
+ends with a Back row, on the screen only.)
 
 | Key | Does | Event (LCD in step) |
 |---|---|---|
-| ↑ ↓ | move the highlight | `down` / `up` (the encoder's turn) |
-| → or Enter | open it (a submenu, or edit its value) | `select` |
-| ← or Esc | back | `back` |
-| Home | Home menu | `home` |
+| ↑ ↓ | move the highlight, always (onto Back last) | `down` / `up` (the encoder's turn) |
+| → ← on a value | a step up / down (opened if need be) | `select`, then `up` / `down` |
+| Shift / Ctrl + → ← | finer (by 1) / coarse (10 steps) | `set_value` |
+| → or Enter elsewhere | open it (a submenu, a screen of its own) | `select` |
+| ← elsewhere, Esc, Backspace | back | `back` |
+| Enter on a value | a range: type a number; a choice: its list; a switch: flip it | |
+| Home / End on a value | the least / the most (Home elsewhere: Home menu) | `set_value` / `home` |
+| Delete on a value | the default | `set_value` |
 | Page Up / Down, Tab | program, TG, as now | as now |
 | Alt (or Shift) + ↑ ↓ | as turned with the switch held | `press_down` / `press_up` |
 
-While a **value** is being edited (the LCD's parameter screen):
-
-| Key | Does | How |
-|---|---|---|
-| ↑ → | a step up (the LCD's step: Volume moves by 8) | `up` |
-| ↓ ← | a step down | `down` |
-| Shift + arrow | finer: by 1 where the LCD's step is larger | `set_value` |
-| Ctrl + arrow | coarse: 10 steps | `set_value` |
-| Home / End | the least / the most | `set_value` |
-| Backspace / Delete | the default | `set_value` |
-| Enter | a range: type a number; a long choice: open its list; a switch: flip it | |
-| Esc | back to the list | `back` |
-| Alt + ↑ ↓ | as turned with the switch held | `press_up` / `press_down` |
-
-The keys are tables a script or the `modules` setting can change (`menukeys.ListKeys`,
-`ListShortcuts`, `ValueKeys`, `PickerSteps`, `SearchKey`). A key that does nothing
+The keys are tables a script or the `modules` setting can change (`menukeys.Keys`,
+`TextKeys`, `PickerSteps`, `SearchKey`). A key that does nothing
 where it is pressed (no default, nothing to choose from) says why in a short message.
 Without a menu view the keys are `pckeyboard.lua`'s (`pckeyboard.Bindings[""]`): the
 same arrows, Enter (the keypad's too), Esc and Backspace, and the shortcuts on Alt + ↑ ↓
