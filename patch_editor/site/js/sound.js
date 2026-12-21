@@ -83,7 +83,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 	for (let id = 0; id < M._ed_tg_param_count(); id++)
 		params.set(str(M._ed_tg_param_name(id)), { id, min: M._ed_tg_param_min(id), max: M._ed_tg_param_max(id) });
 	// the settings bound to one (synth.lua: a setting of its name), in the engine's numbers
-	const bound = [...S.tg.values()].filter(f => params.has(f.path) && f.path !== 'delay');
+	const bound = [...S.tg.values()].filter(f => params.has(f.path));
 	const number = (f, v) => {
 		if (f.type === 'bool') return v ? 1 : 0;
 		if (f.type === 'choice') return Math.max(0, f.choices.indexOf(v));
