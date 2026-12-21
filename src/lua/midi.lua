@@ -24,6 +24,11 @@
 --                                  value)   the same, the channel 1-16
 --   midi.panic()                   silence every TG and reset its controllers
 --   midi.send_program(tg)          a TG's bank and program out (midi.program_out)
+--   midi.send_voice(tg, device [, cable])   a TG's voice out: its DX7
+--                                  dump, then its extension's if it has
+--                                  one; returns as midi.send (the DX7 dump's)
+--   midi.length(status)            the bytes of a message with this status
+--                                  (3 if it has no fixed length)
 --   midi.set_thru(route, from, to) MIDI thru route 1 or 2 ("" or nil: off)
 --   midi.thru[route]               { from, to } as set now
 --   midi.thru_settings[route]      ... and as the settings have them
@@ -59,14 +64,20 @@ local hooks = require "hooks"
 local ui = require "ui"
 local learn = require "learn"
 local display = require "display"
-
-local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
-local floor = math.floor
 local tuning = require "tuning"
 local S = require "synth"
 local voices = require "voices"
 local config = require "config"
 local util = require "util"
+local channels = require "channels"
+local targets = require "targets"
+local fault = require "fault"
+local scripts = require "scripts"
+local tempo = require "tempo"
+local log = util.logger("midi")
+
+local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
+local floor = math.floor
 local tg_channel = S.channel
 local set_pitch_bend = S.setter("pitch_bend")
 local play_delay = 0    -- us: midi.play's delay, while it plays
@@ -82,30 +93,19 @@ local SysEx, SysExEnd = 0xF0, 0xF7
 local SongPosition = 0xF2
 local TimingClock, ActiveSensing, SystemReset = 0xF8, 0xFE, 0xFF  -- (0xF8 up: real time)
 
-local channels = require "channels"
 local Omni, Disabled = channels.Omni, channels.Disabled
 local EvKeys = ffi.C.MD_EV_KEYS         -- md_event.kind (luaapi.h)
 local MaxSysEx = native.constants.MaxSysEx   -- (a DX7 bank dump)
 
--- What a CC or an action moves, by name (targets.lua); the performance
--- controls' ids (md_tg_control) and the controls a CC moves (0-127)
-local targets = require "targets"
-M.Control, M.CCTargets = targets.Control, targets.Controls
-local C = M.Control
+-- The performance controls' ids (md_tg_control: targets.lua)
+local C = targets.Control
 local md_tg_control = native.md_tg_control
 local spread = targets.spread
-
-local log = util.logger("midi")
-local fault = require "fault"
-local scripts = require "scripts"
-local tempo = require "tempo"
 
 ---------------------------------------------------------------------------
 -- Settings
 
-local settings = {
-  rx_program_change = true,
-}
+local settings = {}             -- (M.configure: midi's settings it reads)
 M.settings = settings
 
 -- MIDI thru: { from, to } device names per route ("": off); what the
@@ -116,11 +116,12 @@ M.thru, M.thru_settings = {}, {}
 for route = 1, M.ThruRoutes do M.thru[route], M.thru_settings[route] = { "", "" }, { "", "" } end
 
 function M.set_thru(route, from, to)
-  if not M.thru[route] then return end
+  if not M.thru[route] then return nil, ("route %s: 1-%d"):format(tostring(route), M.ThruRoutes) end
   from, to = from or "", to or ""
   if from == "" or to == "" then from, to = "", "" end
   M.thru[route] = { from, to }
   native.md_midi_thru(route, from, to, M.thru_ignore)
+  return true
 end
 
 -- Applies the MIDI settings of a configuration (config.lua) table
@@ -198,10 +199,6 @@ end
 
 ---------------------------------------------------------------------------
 -- Per-TG channel messages
-
--- Reset All Controllers (RP-015): the wheels, pedals and pressure to rest
--- (CMiniDexed::ResetControllers, as CC 121 and System Reset do)
-function M.reset_controllers(tg) native.md_tg_reset_controllers(tg) end
 
 -- The channel mode messages (CCs 124-127), always. The panics (120, 121,
 -- 123) are C++'s (CMiniDexed::Panic): each device takes them as they
@@ -291,7 +288,7 @@ M.tx816 = {
   end,
 }
 
-local voice_dump = ffi.new("uint8_t[163]")
+local voice_dump = ffi.new("uint8_t[?]", voices.VoiceDumpSize)
 local program_msg = ffi.new("uint8_t[3]")
 
 -- Sends a message out of a device, unless a midi.out hook drops it.
@@ -350,12 +347,17 @@ local function is_script_sysex(data, n)
 end
 
 -- A TG's voice out: its DX7 dump, then its extension's (synth.ext_dump)
--- if it has one (other gear ignores ours)
-local function send_voice(tg, device, cable)
+-- if it has one (other gear ignores ours). Returns as M.send does for
+-- the DX7 dump.
+function M.send_voice(tg, device, cable)
   S.voice_dump(tg, voice_dump)
-  send(device, voice_dump, 163, cable)  -- (no results: see voice_sysex)
-  if S.ext_dump(tg, voice_dump) then send(device, voice_dump, S.ExtDumpSize, cable) end
+  local ok, why = send(device, voice_dump, voices.VoiceDumpSize, cable)
+  if why ~= "no device" and S.ext_dump(tg, voice_dump) then
+    send(device, voice_dump, S.ExtDumpSize, cable)
+  end
+  return ok, why
 end
+local send_voice = M.send_voice
 
 local Algorithm = voices.Algorithm   -- a change stops the notes
 
@@ -366,7 +368,10 @@ local VoiceRequest = 200                        -- a parameter change from here 
 -- "bank" for a bank, or nil and why it was refused
 local function voice_sysex(tg, data, n, device, cable)
   if n == 5 and data[1] == 0x43 then    -- F0 43 2n ff F7: a dump request
-    if data[3] == 0x00 then return send_voice(tg, device, cable) end
+    if data[3] == 0x00 then
+      send_voice(tg, device, cable)
+      return
+    end
     if data[3] == 0x09 then return end  -- a bank: not supported
   end
   local kind, x = S.sysex_kind(tg, data, n)
@@ -817,6 +822,7 @@ local function length(status)
   local d = data_bytes(status)
   return d and d + 1 or 3
 end
+M.length = length
 
 -- After a point's hooks: a message a hook changed into one that is not
 -- (a data byte over 127, a status without its bytes) is put back as it

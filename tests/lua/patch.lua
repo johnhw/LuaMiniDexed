@@ -63,7 +63,7 @@ function M.run(log)
   check(patch.to_sysex(bank_voices[32]):sub(4) == ffi.string(dump + 3, 160),
         "as synth.voice_dump sends it")
   local bad = patch.to_sysex(bank_voices[1]):sub(1, 161) .. "\0\xF7"
-  check(select(2, patch.from_sysex(bad)) == "checksum error", "a checksum error")
+  check(select(2, patch.from_sysex(bad)) == "voice checksum error", "a checksum error")
 
   local tables = {}
   for i = 1, 32 do tables[i] = patch.to_table(bank_voices[i]) end

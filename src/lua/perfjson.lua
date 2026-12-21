@@ -28,6 +28,7 @@
 local json = require "json"
 local util = require "util"
 local perf = require "perffile"
+local voices = require "voices"
 -- Patch is required where used: the host tools load this module, and the
 -- boot does not load patch.
 
@@ -77,9 +78,9 @@ end
 -- it has none (the bank's voice)
 local function voice_table(tg)
   local patch = require "patch"
-  local v = type(tg.voice_data) == "string" and patch.from_hex(tg.voice_data)
+  local v = type(tg.voice_data) == "string" and voices.from_hex(tg.voice_data)
   if not v then return nil end
-  v[155] = tg.ops_on or 63
+  v[voices.OpsOn] = tg.ops_on or voices.AllOps
   local ext = type(tg.ops) == "table" and next(tg.ops) ~= nil and patch.ops_to_ext(tg.ops) or nil
   return patch.to_table(v, ext)
 end

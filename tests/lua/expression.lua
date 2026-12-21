@@ -11,6 +11,7 @@
 local N = require "native"
 local synth = require "synth"
 local midi = require "midi"
+local targets = require "targets"
 local hooks = require "hooks"
 local expression = require "expression"
 local hash = require "tests.hash"
@@ -54,7 +55,7 @@ function M.run(log)
     end
   end
 
-  N.md_tg_control(1, midi.Control.panic, 0)
+  N.md_tg_control(1, targets.Control.panic, 0)
   wait_ms(30)
   -- an earlier test's notes may still be dying away (the effects too)
   local quiet, limit = peak(10) < 1e-4, N.md_clock_us() + 500000
@@ -96,7 +97,7 @@ function M.run(log)
 
   -- a new note on the key starts afresh
   N.md_tg_keyup(1, 60)
-  N.md_tg_control(1, midi.Control.panic, 0)
+  N.md_tg_control(1, targets.Control.panic, 0)
   wait_ms(10)
   N.md_tg_keydown(1, 60, 100)
   wait_ms(10)
@@ -125,7 +126,7 @@ function M.run(log)
     h:add("TG 1 has no channel")
   end
 
-  N.md_tg_control(1, midi.Control.panic, 0)
+  N.md_tg_control(1, targets.Control.panic, 0)
   wait_ms(10)
   log(("%d failed checks"):format(failed))
   log("hash " .. h:hex())

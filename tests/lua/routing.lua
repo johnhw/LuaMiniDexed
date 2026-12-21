@@ -15,6 +15,7 @@ local N = require "native"
 local events = require "events"
 local synth = require "synth"
 local midi = require "midi"
+local targets = require "targets"
 local hash = require "tests.hash"
 
 local M = {}
@@ -152,11 +153,11 @@ function M.run(log)
   local _, other_after = synth.voice_count(2)
   check(off_down >= 1 and off_after == 0, "channel off: a panic CC on any channel reaches it")
   check(other_after >= 1, "a TG on another channel: not reached")
-  N.md_tg_control(2, midi.Control.panic, 0)
+  N.md_tg_control(2, targets.Control.panic, 0)
   synth.set(1, "channel", ch0)
   synth.set(2, "channel", ch1)
 
-  N.md_tg_control(1, midi.Control.panic, 0)
+  N.md_tg_control(1, targets.Control.panic, 0)
   log(("%d failed checks"):format(failed))
   log("hash " .. h:hex())
   return failed == 0

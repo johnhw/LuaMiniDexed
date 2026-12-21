@@ -18,11 +18,12 @@ local bit = require "bit"
 local N = require "native"
 local S = require "synth"
 local midi = require "midi"
+local targets = require "targets"
 local hash = require "tests.hash"
 
 local M = {}
 
-local C = midi.Control
+local C = targets.Control
 local Channel = 16
 local Kept = { "channel", "phase", "bank", "voice", "detune", "pan", "volume", "polyphony" }
 
