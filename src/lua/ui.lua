@@ -38,7 +38,9 @@ local list = {}                 -- the buttons, in step order
 local by_pin = {}               -- GPIO pin -> button
 local by_cc = {}                -- MIDI button (midi.cc) -> button; its level: b.level
 local forced = {}               -- GPIO pin -> level set by M.force (tests)
-local encoders = {}             -- encoder slot -> { turn, press_turn, switch }
+local encoders = {}             -- encoder slot -> { turn, press_turn, switch, pins }
+local seen = {}                 -- encoder slot -> its pins ("clock,data") once a detent or its
+                                -- switch came from it (M.encoder_seen)
 local midi_channel = Disabled
 local midi_notes = false        -- MIDI buttons are notes, not CCs
 local last_step = 0                     -- us (sched.now: it does not wrap)
@@ -107,7 +109,7 @@ function M.configure(cfg)
       local t = config.EncoderResolutions[(e.resolution or "full"):lower()]
       if native.md_control_encoder(i, e.clock, e.data, t) ~= 0 then
         encoders[i] = {
-          turn = e.turn, press_turn = e.press_turn,
+          turn = e.turn, press_turn = e.press_turn, pins = e.clock .. "," .. e.data,
           switch = e.switch and add { pin = e.switch, click = e.click,
             double_click = e.double_click, long_press = e.long_press,
             hold = e.hold, hold_time = e.hold_time,
@@ -158,6 +160,18 @@ function M.tick()
     if action then run(action, nil, b) end
     if action2 then run(action2, nil, b) end
   end
+  for slot, e in pairs(encoders) do
+    if e.switch and seen[slot] ~= e.pins and buttons.pressed(e.switch) then seen[slot] = e.pins end
+  end
+end
+
+-- Encoder slot's state (controls.encoders[slot]): nil if none is set up
+-- there, false until something came from it (a detent, or its switch
+-- pressed), then true: it is connected. (A changed pin starts again.)
+function M.encoder_seen(slot)
+  local e = encoders[slot]
+  if not e then return nil end
+  return seen[slot] == e.pins
 end
 
 -- A note or CC that may be a MIDI button (from midi.lua). Returns true if
@@ -191,6 +205,7 @@ end
 local function turned(slot, steps)
   local e = encoders[slot]
   if not e then return end
+  seen[slot] = e.pins
   local switch = e.switch
   if e.press_turn and switch and buttons.pressed(switch) then
     buttons.cancel(switch)      -- the press fires nothing more

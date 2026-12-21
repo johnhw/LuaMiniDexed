@@ -94,6 +94,10 @@ public:
 	// queue held less than a chunk), counted from the first chunk written
 	// (circle-sound-underruns.diff)
 	unsigned GetUnderruns (void);
+	// The DAC, as the sound started: -1 the device is not I2S, 0 no DAC
+	// answered on I2C (none, or one with no I2C: a PCM5102A), 1 one did
+	// (a PCM512x or WM8960, set up by its controller)
+	int GetDAC (void) const { return m_nDAC; }
 	// The output's peak in channel nChannel (channels from 0, the left: 2,
 	// 8 with quad_dac_8chan, 1 when mono), the loudest sample (0..1 and
 	// more: clipped) written since the last read with bReset; -1: no such
@@ -145,6 +149,7 @@ private:
 	CSerialMIDIDevice m_SerialMIDI;
 	bool m_bUseSerial;
 	bool m_bQuadDAC8Chan;
+	int m_nDAC;
 
 	CSoundBaseDevice *m_pSoundDevice;
 	bool m_bChannelsSwapped;

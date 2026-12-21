@@ -102,6 +102,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_SerialMIDI (this, pInterrupt, pConfig),
 	m_bUseSerial (false),
 	m_bQuadDAC8Chan (false),
+	m_nDAC (-1),
 	m_pSoundDevice (0),
 	m_bChannelsSwapped (pConfig->GetChannelsSwapped ()),
 	m_pHDMISound (0),
@@ -274,6 +275,10 @@ bool CMiniDexed::Initialize (void)
 
 	m_pSoundDevice->Start ();
 	BootMark ("sound start");
+	if (strcmp (m_pConfig->GetSoundDevice (), "i2s") == 0)
+	{
+		m_nDAC = m_pSoundDevice->GetController () != nullptr ? 1 : 0;
+	}
 
 	if (m_pHDMISound != 0)
 	{

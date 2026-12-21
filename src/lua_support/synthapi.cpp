@@ -933,6 +933,11 @@ unsigned md_audio_underruns (void)
 	return s_pSynth != 0 ? s_pSynth->GetUnderruns () : 0;
 }
 
+int md_audio_dac (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetDAC () : -1;
+}
+
 void md_audio_chunk_parts (unsigned *pMicros)
 {
 	if (pMicros == 0) return;

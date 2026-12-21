@@ -155,13 +155,14 @@ Points: `midi.in`, `midi.note_on`, `midi.note_off`, `midi.cc`,
 | `display.redraw()` | Draw again (the `display.draw` hook fills extra rows) |
 | `console.add(name, fn, usage, description)` | A console command |
 
-## Hardware: `gpio`, `i2c`, `spi`
+## Hardware: `gpio`, `i2c`, `spi`, `hardware`
 
 | Function | Does |
 |---|---|
 | `gpio.read(pin)`, `gpio.write(pin, level)`, `gpio.pulse(pin, ms)` | Single pins (BCM numbers) |
 | `i2c.write(addr, bytes)`, `i2c.read(addr, n)`, `i2c.write_read(addr, bytes, n)`, `i2c.scan()` | I2C devices on GPIO 2 and 3 |
 | `spi.transfer(bytes, { cs, clock, mode })` | SPI (with `spi.bus = 0` set) |
+| `hardware.encoder(slot)`, `hardware.display()`, `hardware.dac()` | Whether an encoder has been used, the display answers on I2C, a DAC answered on I2C: true, false, or nil (none set up, or it cannot be asked), and why |
 
 ## The system: `scripts`, `live`, `fault`, `logging`, `osc`, `buildinfo`
 

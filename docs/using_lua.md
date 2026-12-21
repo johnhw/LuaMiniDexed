@@ -1013,6 +1013,19 @@ and a reason on failure ("no answer" if nothing is at the address); `i2c.scan()`
 lists the addresses that answer. The bus (GPIO 2 and 3, 400 kHz) is shared with an
 I2C display and the DAC.
 
+`hardware` says whether MiniDexed's own hardware is there (the HDMI dashboard lights
+an indicator for each). Each function returns true, false or nil, and a reason:
+
+- `hardware.encoder(slot)`: `controls.encoders[slot]` (1 is the menu's) has sent a
+  detent or a switch press. An encoder sends nothing until it is used, so false means
+  "not yet".
+- `hardware.display()`: the display answers on I2C (an HD44780 on a backpack, an
+  SSD1306), asked every 3 s at most. An HD44780 on GPIO pins or an ST7789 on SPI is only
+  written to, so it gives nil.
+- `hardware.dac()`: with `sound.device = "i2s"`, a DAC answered on I2C when the sound
+  started (a PCM512x or WM8960). I2S itself only sends, so a DAC with no I2C (a
+  PCM5102A) gives false.
+
 `spi.transfer(bytes, { cs = 0, clock = 1000000, mode = 0 })` sends bytes and returns
 what came back at the same time (an MCP3008 ADC: `spi.transfer({ 1, 0x80, 0 })`). SPI
 needs `spi.bus = 0` in `minidexed.lua`.

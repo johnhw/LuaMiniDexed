@@ -31,6 +31,7 @@ local cpuguard = require "cpuguard"
 local performance = require "performance"
 local tempo = require "tempo"
 local channels = require "channels"
+local hardware = require "hardware"
 
 -- The colours: a theme of lua/themes.lua by name (plain, midnight, neon,
 -- ember, or one of your own; "default" is themes.Default)
@@ -276,6 +277,9 @@ local function heart()
   return phase * tempo.ms(1) < HeartMs
 end
 
+-- Whether a device is there: true from fn(arg), hardware.lua's
+local function found(fn, arg) return function() return (fn(arg)) == true end end
+
 -- A value in the stats' columns, read every ms
 local function stat(label, fn, every, o)
   o = o or {}
@@ -296,6 +300,12 @@ local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", ro
                                  return ("%.1f ms"):format(us / 1000) end, 2000)),
   P.row(stat("Missed", reading("underruns"), 500, { colours = Missed }),
         P.indicators({ { "Heart", heart } }, { label_width = 8 })),    -- (as stat's)
+  P.gap(),
+  -- the devices: lit when there (hardware.lua: an encoder once used; the
+  -- display and DAC if they answer on I2C), in the stats' columns
+  P.indicators({ { "Rotary1", found(hardware.encoder, 1) }, { "Rotary2", found(hardware.encoder, 2) },
+                 { "LCD", found(hardware.display) }, { "DAC", found(hardware.dac) } },
+               { columns = 2, column_width = 17, label_width = 8, every = 500 }),
 } }
 
 local Network = { weight = 30, name = "network", title = "Network", align = "left",

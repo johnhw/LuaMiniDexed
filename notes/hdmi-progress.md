@@ -431,8 +431,8 @@ tests' screens are as before; `test dashboard`, `test welcome`, `tests/run-welco
 ## On the real monitor (2026-12-21)
 
 Stage 7 began: the Pi 4 on a monitor (HDMI0; a replug was needed before it was seen).
-Fixed or added from what the user saw, each checked on the Pi (the QEMU suite not yet
-run on these: the user will say when; expect the screen and menu tests' hashes to move):
+Fixed or added from what the user saw, each checked on the Pi; the QEMU suite run after
+(below):
 
 - `screen.splash_white_ms`: white before the splash fades in (the monitor took seconds to
   show the signal); the Pi's `minidexed.lua` has 5000.
@@ -447,6 +447,27 @@ run on these: the user will say when; expect the screen and menu tests' hashes t
 - **The help page** (`src/lua/help.lua`, F1; "F1 for help" in the dashboard's title):
   the PC keyboard's keys and the basics of the menus and the console. Esc, Enter or F1
   close it; other keys do nothing meanwhile (a knob or button still works the menus).
+- The TG table pages only by hand (Ctrl+Page Up/Down); idle TGs (no notes) are grey
+  (`panels.table`'s `row_fg`). The demo plays through `midi.input` (device "demo"), so
+  the MIDI hooks and the MIDI log see its notes (accepted by the user).
+- **Log lines in place** (`pane:print`/`panel:print`'s key): a line with the same key as
+  the pane's last takes its place, so a swept control (an OSC address, a CC, bend,
+  aftertouch) changes on one line in the MIDI and OSC logs; anything between starts a
+  new line.
+- **Device indicators** in Stats (`hardware.lua`): Rotary1/Rotary2 lit once a detent or
+  the switch came from them; LCD if the display answers on I2C (an HD44780 on GPIO or an
+  ST7789 on SPI cannot be asked); DAC if one answered on I2C as the sound started
+  (`md_audio_dac`; a PCM5102A has no I2C). Test: `tests/lua/hardware.lua`.
+
+**QEMU (2026-12-21):** a quick review fixed the key's hash (true FNV-1a) and wrapped
+rows' indent with `source_width` 0. The suite's changes were all from the above: the
+menu walks (Tone: lcd, display and menu lines; synth lines and performance files
+unchanged), `knobs` and `welcome` (Tone first), and the hashes of menuview, screenblank,
+screenlua, screenrobust and welcome, re-frozen. Tests updated: examples (the heart's
+place), menuview (the path's rows: Tone, `TG1-8` with more than 8 TGs, `TG1`), screen
+(wrapped rows indented), and debug (a demo note queued as the stopping note on came is
+counted). The QEMU clone needed its Circle `logger` and `soundbasedevice` files reset
+before `--full` (older versions of two patches were in it). Then merged to `main`.
 
 **Keep the help page up to date.** Any change to a key (`pckeyboard.Bindings`,
 `BeforeMenus`, `menukeys.lua`'s keys, `lineedit.lua`'s, `screenconsole.lua`'s) or to how the

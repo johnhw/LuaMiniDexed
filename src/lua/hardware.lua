@@ -1,0 +1,79 @@
+-- hardware.lua: whether the controls, the display and the DAC are there.
+-- Each gives true (there), false (set up, but not found or not yet heard
+-- from) or nil (none set up, or one that cannot be asked), and a few words
+-- on why:
+--
+--   hardware.encoder(slot)   controls.encoders[slot] (1: the menu's): true
+--                            once a detent or its switch has come from it.
+--                            An encoder sends nothing until it is used, so
+--                            false is "not yet", not "absent"
+--   hardware.display()       display.type's device on I2C (an HD44780's
+--                            backpack, hd44780.i2c_address; an SSD1306)
+--                            answers: asked at most every M.DisplayMs. An
+--                            HD44780 on GPIO pins, or an ST7789 on SPI, is
+--                            only written to: nil, "not readable"
+--   hardware.dac()           sound.device "i2s": a DAC answered on I2C as
+--                            the sound started (a PCM512x or WM8960, set up
+--                            by Circle). I2S itself only sends, so a DAC
+--                            with no I2C (a PCM5102A) is not seen: false,
+--                            "no answer on I2C"
+--
+-- (The screen's dashboard shows them: examples/scripts/hdmilayout.lua.)
+
+local native = require "native"
+local config = require "config"
+local i2c = require "i2c"
+local ui = require "ui"
+local sched = require "sched"
+
+local M = {}
+
+M.DisplayMs = 3000              -- the display asked again after this
+
+function M.encoder(slot)
+  local seen = ui.encoder_seen(slot)
+  if seen == nil then return nil, "none set up" end
+  return seen, seen and "used" or "nothing from it yet"
+end
+
+-- The display's I2C address and how to ask it, or nil and why not
+local function display_probe()
+  local kind = config.get("display.type")
+  if kind == "ssd1306" then
+    -- a NOP command (0xE3, after its control byte): changes nothing
+    return config.get("ssd1306.i2c_address"), function(a) return i2c.write(a, { 0x80, 0xE3 }) end
+  elseif kind == "hd44780" then
+    local address = config.get("hd44780.i2c_address")
+    if not address then return nil, "on GPIO pins: not readable" end
+    -- the backpack's port read (a write would change its pins: the LCD's)
+    return address, function(a) return i2c.read(a, 1) end
+  elseif kind == "st7789" then
+    return nil, "on SPI: not readable"
+  end
+  return nil, "none set up"
+end
+
+local asked, answer, why = nil, nil, nil       -- (the last asking: sched.now)
+function M.display()
+  local now = sched.now()
+  if asked and now - asked < M.DisplayMs * 1000 then return answer, why end
+  asked = now
+  local address, probe = display_probe()
+  if not address then
+    answer, why = nil, probe
+  else
+    local ok, err = probe(address)
+    answer = ok ~= nil
+    why = answer and ("I2C 0x%02X"):format(address) or ("I2C 0x%02X: %s"):format(address, err)
+  end
+  return answer, why
+end
+
+function M.dac()
+  local d = native.md_audio_dac()
+  if d < 0 then return nil, "not I2S" end
+  if d == 0 then return false, "no answer on I2C" end
+  return true, "on I2C"
+end
+
+return M
