@@ -86,10 +86,10 @@ As in a performance file, a field left out has its default, and so does a
 TG left out. INIT VOICE gives what a voice table leaves out. An effect's
 parameter left out is different: it takes the value the Pi's *settings*
 give it (`reverb`, `delay`, `eq` and the other effects' sections of
-`minidexed.lua`), not the engine's default, so the
-same file can sound different on two Pis. The editor writes every setting
-of every TG, and every effect's parameter, so its files are easy to read
-and to compare and play the same on any Pi. MiniDexed writes only what
+`minidexed.lua`), not the engine's default, so the same file can sound
+different on two Pis. The editor writes every setting of every TG, and
+every effect's parameter, so its files are easy to read and to compare,
+and play the same on any Pi. MiniDexed writes only what
 differs from the defaults (for the effects, from its settings).
 
 A value that isn't valid is warned of and its default used. A number past

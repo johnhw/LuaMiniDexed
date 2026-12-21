@@ -10,7 +10,7 @@
 // replaces is kept, and listed with the banks' voices; the performance
 // another replaces is kept, and listed with the demo and those imported.
 // The header picks and names the performance, and imports and exports it
-// (a JSON performance file, notes/patch_editor_plan.md section 5; files.js), and
+// (a JSON performance file, docs/editor_format.md; files.js), and
 // exports the TGs' voices as a DX7 bank. Each TG's tab imports a JSON TG
 // file (its settings and voice) or a DX7 file (a voice, into the TG; a
 // bank, into the bank list), and exports the TG (JSON) or its voice (a
@@ -249,9 +249,8 @@ async function importTG(t) {
 	setTree(state, root, tg);
 	state.end();
 }
-// unison: every TG a copy of this one, detuned evenly across the range,
-// at random (the
-// performance before is kept, and it is one undo step)
+// unison: every TG a copy of this one, detuned evenly across the range in
+// a random order (the performance before is kept, and it is one undo step)
 const UnisonCents = 7;
 function unisonFrom(t) {
 	const name = state.get(`tg.${t}.voice_data.name`) ?? 'its voice';

@@ -4,9 +4,11 @@
 // reads and writes. Read as the Pi reads them: each value checked as
 // perffile.lua checks it (a bad one warned of, and its default used; a
 // number past its range kept to it), each voice as the Pi keeps it
-// (dx7.js normalize). The warnings are worded as the Pi's ("tg[2].pan
+// (dx7.js normalize), each effect's parameter as fx.lua takes it
+// (schema.js fxNumber). The warnings are worded as the Pi's ("tg[2].pan
 // (kept to its range)"). The golden vectors (tests/vectors/dx7.json)
-// check that the two read TGs the same.
+// check that the two read TGs the same. A performance is written with
+// every effect's parameter: one left out would be the Pi's settings'.
 //
 //   const f = perfFiles(schema, DX7, { tgs: 8 })
 //   f.fullTG(file)          a TG of the edit: every setting, the file's
