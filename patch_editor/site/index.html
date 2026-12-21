@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>LuaMiniDexed Patch Editor</title>
-<!-- the theme before the first paint (js/editor.js keeps it): DOS until one is picked -->
-<script>try { document.documentElement.dataset.theme = localStorage.getItem('minidexed-editor-theme') ?? 'dos'; } catch (e) { document.documentElement.dataset.theme = 'dos'; }</script>
+<!-- the theme before the first paint (js/editor.js keeps it, with the page's other preferences): DOS until one is picked -->
+<script>{ let theme = 'dos'; try { theme = JSON.parse(localStorage.getItem('minidexed-editor-page'))?.theme ?? theme; } catch (e) { /* none kept */ } document.documentElement.dataset.theme = theme; }</script>
 <!-- every module at once, not an import level at a time (tests/help.test.mjs checks the list) -->
 <link rel="modulepreload" href="engine.mjs">
 <link rel="modulepreload" href="js/audio.js">
@@ -30,10 +30,12 @@
 <link rel="modulepreload" href="js/ui/expr.js">
 <link rel="modulepreload" href="js/ui/field.js">
 <link rel="modulepreload" href="js/ui/formats.js">
+<link rel="modulepreload" href="js/ui/midiheader.js">
 <link rel="modulepreload" href="js/ui/patch.js">
 <link rel="modulepreload" href="js/ui/render.js">
 <link rel="modulepreload" href="js/ui/slider.js">
 <link rel="modulepreload" href="js/ui/tip.js">
+<link rel="modulepreload" href="js/ui/topidialog.js">
 <link rel="modulepreload" href="js/util.js">
 <link rel="modulepreload" href="js/waves.js">
 <link rel="stylesheet" href="css/theme.css">

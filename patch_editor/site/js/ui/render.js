@@ -16,7 +16,8 @@
 // A group: { title, schema (the section its paths are in: voice, op, tg),
 //   root (the state's path its paths are under), area (where it goes:
 //   the CSS places areas), repeat (that many, {i} 0.. and {n} 1.. in its
-//   title and root), header (an item shown in its title: a toggle),
+//   title and root), header (an item shown in its title; a bare path is
+//   the On/Off toggle, HeaderToggle),
 //   rest (true: it takes its section's fields the layout leaves out),
 //   stack (a name: the groups of an area with the same one go one under
 //   another, in one place of its grid, as .stack),
@@ -57,6 +58,7 @@ const words = path => {
 // an envelope item's prefix: "pitch_eg." (or "" for none)
 const eg = item => item.path ? `${item.path}.` : '';
 
+const HeaderToggle = { label: 'On', labels: ['Off', 'On'], toggle: true };	// a header given as a path
 const RealStep = 0.1;		// a real number's step, if its field gives none
 
 // A field and the layout's item as the slider's spec
@@ -138,6 +140,18 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		return bad;
 	};
 
+	// el shown only when w ({ path, is | not }, under root, in section s)
+	// holds: its value (its default if not set) is, or is not, w's
+	function showWhen(el, w, root, s) {
+		const at = join(root, w.path);
+		const show = () => {
+			const v = state.get(at) ?? schema.sections[s].get(w.path)?.default;
+			el.hidden = 'is' in w ? v !== w.is : v === w.not;
+		};
+		state.watch(at, show);
+		show();
+	}
+
 	// one item: its control, under the group's root
 	function control(item, s, root) {
 		if (typeof item === 'string') item = { path: item };
@@ -178,15 +192,7 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 			: slider(spec, state, path);
 		if (f.params) c = withParams(c, root, get);
 		if (item.widget) c = widgets[item.widget]?.(item, root, c) ?? c;
-		if (item.when) {
-			const w = item.when;
-			const show = () => {
-				const v = get(w.path);
-				c.hidden = 'is' in w ? v !== w.is : v === w.not;
-			};
-			state.watch(join(root, w.path), show);
-			show();
-		}
+		if (item.when) showWhen(c, item.when, root, s);
 		return c;
 	}
 
@@ -218,21 +224,13 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		const h = document.createElement('h2');
 		h.textContent = fill(g.title ?? '', v);
 		head.append(h);
-		if (g.header) head.append(control(g.header, g.schema, root));
+		if (g.header) head.append(control(typeof g.header === 'string' ? { ...HeaderToggle, path: g.header } : g.header, g.schema, root));
 		const items = document.createElement('div');
 		items.className = 'items';
 		const list = [...(g.items ?? []), ...(g.rest ? rest.get(g.schema) : [])];
 		for (const it of list) items.append(control(it, g.schema, root));
 		sec.append(head, items);
-		if (g.when) {
-			const w = g.when, at = join(root, w.path);
-			const show = () => {
-				const v = state.get(at) ?? schema.sections[g.schema].get(w.path)?.default;
-				sec.hidden = 'is' in w ? v !== w.is : v === w.not;
-			};
-			state.watch(at, show);
-			show();
-		}
+		if (g.when) showWhen(sec, g.when, root, g.schema);
 		return sec;
 	}
 

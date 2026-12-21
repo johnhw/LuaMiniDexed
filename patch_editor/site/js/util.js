@@ -49,3 +49,28 @@ export function leafCache() {
 		return cache.get(o);
 	};
 }
+
+// fn, run once for any number of calls before schedule runs it (schedule:
+// queueMicrotask, requestAnimationFrame)
+export function coalesce(fn, schedule) {
+	let queued = false;
+	return () => {
+		if (queued) return;
+		queued = true;
+		schedule(() => { queued = false; fn(); });
+	};
+}
+
+// What the browser keeps of the page's (not the edit's) under key: an
+// object of defaults' fields, as kept (what is not kept, or cannot be read,
+// the default's), with save() to keep it. Storage the browser blocks is no
+// error: nothing is kept.
+export function prefs(key, defaults) {
+	let kept = null;
+	try { kept = JSON.parse(localStorage.getItem(key)); } catch { /* none, or blocked */ }
+	const p = { ...defaults, ...(isObject(kept) ? kept : {}) };
+	Object.defineProperty(p, 'save', {
+		value: () => { try { localStorage.setItem(key, JSON.stringify(p)); } catch { /* not kept */ } },
+	});
+	return p;
+}

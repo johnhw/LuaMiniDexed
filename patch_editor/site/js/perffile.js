@@ -243,7 +243,8 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 			body.effects = effects;
 		}
 		const out = kind === 'tg' ? fileTG(body) : { ...tidy({ ...body, tg: undefined }), tg: (body.tg ?? []).map(fileTG) };
-		return JSON.stringify({ format: Format, kind, version: FormatVersion, ...out }, null, '\t') + '\n';
+		const name = kind === 'performance' ? { name: out.name } : {};	// (first: what a reader looks for)
+		return JSON.stringify({ format: Format, kind, version: FormatVersion, ...name, ...out }, null, '\t') + '\n';
 	}
 
 	// ---- reading
