@@ -30,7 +30,7 @@ lines[#lines + 1] = "],"
 lines[#lines + 1] = '"settings": ['
 for i, s in ipairs(settings.schema) do
   lines[#lines + 1] = "\t" .. row { { "path", s[1] }, { "kind", s[2] }, { "default", s[3] },
-    { "comment", s[4] }, { "min", s.min }, { "max", s.max }, { "choices", s.choices },
+    { "comment", s[4] }, { "min", s.min }, { "max", s.max }, { "choices", s.choices }, { "max_length", s.max_length },
     { "channels", s.channels } } .. (i < #settings.schema and "," or "")
 end
 lines[#lines + 1] = "],"

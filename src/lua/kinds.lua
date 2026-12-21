@@ -1,6 +1,7 @@
 -- kinds.lua: the kinds of value the settings (configschema.lua) and the
 -- performance files (perffile.lua) share, checked the same way. A row is
--- { path, kind, default, min = , max = , choices = , channels = }.
+-- { path, kind, default, min = , max = , choices = , channels = ,
+-- max_length = } (a string's longest: a longer one is cut to it).
 --
 --   kinds.check[kind](v, row)  the value (a number kept to min..max; a
 --                              choice in lower case), and true if it was
@@ -33,7 +34,11 @@ M.check = {
     end
   end,
   bool = function(v) if type(v) == "boolean" then return v end end,
-  string = function(v) if type(v) == "string" then return v end end,
+  string = function(v, s)
+    if type(v) ~= "string" then return nil end
+    if s.max_length and #v > s.max_length then return v:sub(1, s.max_length), true end
+    return v
+  end,
   choice = function(v, s)
     if type(v) == "string" then v = v:lower() end
     for _, c in ipairs(s.choices) do if v == c then return v end end
@@ -58,7 +63,7 @@ function M.expect(s)
   elseif kind == "bool" then
     return "true or false"
   elseif kind == "string" then
-    return "a string"
+    return s.max_length and ("a string of %d characters at most"):format(s.max_length) or "a string"
   end
 end
 

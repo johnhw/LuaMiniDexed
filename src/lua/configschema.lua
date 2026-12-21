@@ -93,6 +93,8 @@ M.sections = {
 --            a table is copied for each load
 --   comment: what it is, for src/config/minidexed.lua (which
 --            tools/ini2lua.py writes from these rows, ranges and all)
+--   max_length: a string's longest (a longer one is cut, with a warning;
+--            network.hostname: DHCP's limit)
 --   live:    true for a setting read each time it is used, so config.set
 --            changes it at once with no module's on_change to apply it
 --
@@ -287,7 +289,7 @@ M.schema = {
 
   { "network.enabled",                  "bool",   false,        "the master switch: false, no network at all (the device is not started, nor any service below)" },
   { "network.type",                     "choice", "wlan",       "wlan or ethernet", choices = { "wlan", "ethernet" } },
-  { "network.hostname",                 "string", "MiniDexed" },
+  { "network.hostname",                 "string", "MiniDexed",    "the name on the network (DHCP, mDNS)", max_length = 30 },
   { "network.dhcp",                     "bool",   true,         "false: the addresses below" },
   { "network.ip_address",                       "ip",     nil },
   { "network.subnet_mask",              "ip",     nil },

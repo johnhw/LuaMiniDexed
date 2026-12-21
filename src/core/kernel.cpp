@@ -170,7 +170,7 @@ bool CKernel::Initialize (void)
 	unsigned nUSBGadgetPin = m_Config.GetUSBGadgetPin ();
 	if (m_Config.GetUSBGadget ())
 	{
-		bUSBGadgetMode = nUSBGadgetPin == 0
+		bUSBGadgetMode = nUSBGadgetPin == 0 || nUSBGadgetPin >= GPIO_PINS	// (Circle asserts)
 			      || CGPIOPin (nUSBGadgetPin, GPIOModeInputPullUp).Read () == 0;
 	}
 #if RASPPI==5

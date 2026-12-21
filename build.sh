@@ -64,6 +64,10 @@ fi
 # cleans only the rows it drew)
 # sound-underruns: CSoundBaseDevice::GetUnderruns, the chunks filled with
 # silence (md_audio_underruns: cpuguard.state, and the screen's Stats)
+# usb-robust: what a USB device or hub sends cannot halt the system: an
+# empty name string, a hub's over-current or supply change, a status read
+# that fails, a MIDI packet size under 4, HID report descriptors that are
+# truncated, too long or describe more axes, hats or buttons than fit
 for P in src/patches/circle-*.diff; do
 	(cd circle-stdlib/libs/circle && \
 		(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))

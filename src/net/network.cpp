@@ -109,7 +109,18 @@ bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMa
 		return false;
 	}
 
+	// (DHCP asserts a hostname of 30 characters at most: config.lua keeps
+	// it so, and this whatever a script passes)
 	m_Hostname = pHostname;
+	if (m_Hostname.GetLength () > MaxHostname)
+	{
+		char Name[MaxHostname + 1];
+		strncpy (Name, pHostname, MaxHostname);
+		Name[MaxHostname] = '\0';
+		LOGWARN ("Hostname cut to %u characters: %s", MaxHostname, Name);
+		m_Hostname = Name;
+	}
+	pHostname = m_Hostname;
 	m_WPAConfig = pWPAConfig;
 	if (nIP == 0)
 	{
@@ -236,8 +247,7 @@ bool CNetwork::StartFTP (const char *pUser, const char *pPassword, u16 nPort)
 	if (!m_pFTPDaemon->Initialize())
 	{
 		LOGERR("Failed to init FTP daemon");
-		delete m_pFTPDaemon;
-		m_pFTPDaemon = nullptr;
+		m_pFTPDaemon = nullptr;		// (a task never started cannot be deleted: Circle asserts. It stays, suspended)
 	}
 	else 
 	{
@@ -259,8 +269,7 @@ bool CNetwork::StartTelnet (unsigned nPort)
 	m_pTelnet = new CTelnetConsole (nPort);
 	if (!m_pTelnet->Initialize ())
 	{
-		delete m_pTelnet;
-		m_pTelnet = nullptr;
+		m_pTelnet = nullptr;		// (a task never started cannot be deleted: Circle asserts. It stays, suspended)
 	}
 	TRACE (TraceNet, "telnet %u %d", nPort, m_pTelnet != nullptr);
 	return m_pTelnet != nullptr;

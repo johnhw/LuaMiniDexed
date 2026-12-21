@@ -82,6 +82,7 @@ private:
 	CTelnetConsole *m_pTelnet;
 	CmDNSPublisher *m_pmDNSPublisher;
 	CString m_Hostname;		// (network.hostname, from Start)
+	static const unsigned MaxHostname = 30;	// (Circle's DHCP client asserts it)
 	CString m_WPAConfig;		// (CFTPDaemon keeps a pointer)
 	bool m_bSyslog;
 	CString m_FTPUser;		// CFTPDaemon keeps the pointers

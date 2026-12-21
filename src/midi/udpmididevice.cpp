@@ -60,8 +60,7 @@ bool CRTPMIDIDevice::Start (const char *pName, u16 nPort)
 	if (!m_pParticipant->Initialize (nPort))
 	{
 		LOGERR ("Failed to init RTP listener");
-		delete m_pParticipant;
-		m_pParticipant = nullptr;
+		m_pParticipant = nullptr;	// (a task never started cannot be deleted: Circle asserts. It stays, suspended)
 		return false;
 	}
 	LOGNOTE ("RTP Listener initialized");
@@ -127,8 +126,7 @@ bool CUDPMIDIDevice::Start (u16 nPort, u32 nSendIP)
 	if (!m_pReceiver->Initialize (nPort))
 	{
 		LOGERR ("Failed to init UDP MIDI receiver");
-		delete m_pReceiver;
-		m_pReceiver = nullptr;
+		m_pReceiver = nullptr;		// (a task never started cannot be deleted: Circle asserts. It stays, suspended)
 		return false;
 	}
 	LOGNOTE ("UDP MIDI receiver initialized");

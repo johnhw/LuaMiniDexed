@@ -172,7 +172,7 @@
 	{"path": "controls.buttons", "kind": "buttons", "default": [], "comment": "GPIO buttons, e.g. { pin = 5, click = \"mute\", long_press = \"tune_reset\" }; hold (with hold_time, ms) fires once when held that long"},
 	{"path": "network.enabled", "kind": "bool", "default": false, "comment": "the master switch: false, no network at all (the device is not started, nor any service below)"},
 	{"path": "network.type", "kind": "choice", "default": "wlan", "comment": "wlan or ethernet", "choices": ["wlan", "ethernet"]},
-	{"path": "network.hostname", "kind": "string", "default": "MiniDexed"},
+	{"path": "network.hostname", "kind": "string", "default": "MiniDexed", "comment": "the name on the network (DHCP, mDNS)", "max_length": 30},
 	{"path": "network.dhcp", "kind": "bool", "default": true, "comment": "false: the addresses below"},
 	{"path": "network.ip_address", "kind": "ip"},
 	{"path": "network.subnet_mask", "kind": "ip"},

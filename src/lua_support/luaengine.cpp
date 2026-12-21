@@ -581,6 +581,10 @@ static void WatchdogHandler (TKernelTimerHandle hTimer, void *pParam, void *pCon
 void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRebootS,
 				unsigned nResetPin, unsigned nResetHoldMs)
 {
+	if (nResetPin >= GPIO_PINS)	// (Circle asserts a pin out of range)
+	{
+		nResetPin = 0;
+	}
 	unsigned nRebootUs = (nRebootS < 4000 ? nRebootS : 4000) * 1000000;	// (32 bits of us)
 	bool bChanged =    !m_bWatchdogStarted || m_nLateUs != nLateMs * 1000
 			|| m_nStopUs != nStopMs * 1000 || m_nRebootUs != nRebootUs

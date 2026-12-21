@@ -1,0 +1,273 @@
+diff --git a/lib/usb/usbdevicefactory.cpp b/lib/usb/usbdevicefactory.cpp
+index 75210581..ea3a4a15 100644
+--- a/lib/usb/usbdevicefactory.cpp
++++ b/lib/usb/usbdevicefactory.cpp
+@@ -251,7 +251,15 @@ CUSBFunction *CUSBDeviceFactory::GetGenericHIDDevice (CUSBFunction *pParent)
+ 		return 0;
+ 	}
+ 
++	// MiniDexed: the descriptor is on the stack: one over 4 KB (real ones
++	// are a few hundred bytes) is refused, not let take half of it
+ 	u16 usReportDescriptorLength = pHIDDesc->wReportDescriptorLength;
++	if (usReportDescriptorLength > 4096)
++	{
++		TempFunction.ConfigurationError ("usbhid");
++
++		return 0;
++	}
+ 	DMA_BUFFER (u8, ReportDescriptor, usReportDescriptorLength);
+ 
+ 	if (   TempFunction.GetHost ()->GetDescriptor (
+@@ -274,6 +282,12 @@ CUSBFunction *CUSBDeviceFactory::GetGenericHIDDevice (CUSBFunction *pParent)
+ 		u8 ucItem = *pDesc++;
+ 		nDescSize--;
+ 
++		// MiniDexed: a truncated descriptor ends the scan (the count would wrap)
++		if ((unsigned) ((ucItem & 0x03) == 3 ? 4 : (ucItem & 0x03)) > nDescSize)
++		{
++			break;
++		}
++
+ 		u32 nArg;
+ 
+ 		switch (ucItem & 0x03)
+diff --git a/lib/usb/usbgamepadstandard.cpp b/lib/usb/usbgamepadstandard.cpp
+index 6ca60f90..7b1aa7f4 100644
+--- a/lib/usb/usbgamepadstandard.cpp
++++ b/lib/usb/usbgamepadstandard.cpp
+@@ -167,6 +167,12 @@ void CUSBGamePadStandardDevice::DecodeReport (const u8 *pReportBuffer)
+ 		item = *pHIDReportDescriptor++;
+ 		usReportDescriptorLength--;
+ 
++		// MiniDexed: a truncated descriptor ends the scan (the count would wrap)
++		if ((unsigned) ((item & 0x03) == 3 ? 4 : (item & 0x03)) > usReportDescriptorLength)
++		{
++			break;
++		}
++
+ 		switch(item & 0x03)
+ 		{
+ 		case 0:
+@@ -258,7 +264,7 @@ void CUSBGamePadStandardDevice::DecodeReport (const u8 *pReportBuffer)
+ 			{
+ 				if (state == GamePadAxis)
+ 				{
+-					for (unsigned i = 0; i < count && i < MAX_AXIS; i++)
++					for (unsigned i = 0; i < count && naxes < MAX_AXIS; i++)	// MiniDexed: naxes
+ 					{
+ 						m_State.axes[naxes].minimum = lmin != UNDEFINED ? lmin : pmin;
+ 						m_State.axes[naxes].maximum = lmax != UNDEFINED ? lmax : pmax;
+@@ -274,7 +280,7 @@ void CUSBGamePadStandardDevice::DecodeReport (const u8 *pReportBuffer)
+ 				}
+ 				else if (state == GamePadHat)
+ 				{
+-					for (unsigned i = 0; i < count && i < MAX_HATS; i++)
++					for (unsigned i = 0; i < count && nhats < MAX_HATS; i++)	// MiniDexed: nhats
+ 					{
+ 						int value = BitGetUnsigned(pReportBuffer, offset + i * size, size);
+ 						m_State.hats[nhats++] = value;
+@@ -283,8 +289,10 @@ void CUSBGamePadStandardDevice::DecodeReport (const u8 *pReportBuffer)
+ 				}
+ 				else if (state == GamePadButton)
+ 				{
+-					m_State.nbuttons = count;
+-					m_State.buttons = BitGetUnsigned(pReportBuffer, offset, size * count);
++					// MiniDexed: 32 buttons at most (BitGetUnsigned asserts it)
++					m_State.nbuttons = size * count <= 32 ? count : (size ? 32 / size : 0);
++					m_State.buttons = BitGetUnsigned(pReportBuffer, offset,
++									 size * count <= 32 ? size * count : 32);
+ 					state = GamePad;
+ 				}
+ 			}
+diff --git a/lib/usb/usbmidihost.cpp b/lib/usb/usbmidihost.cpp
+index 75f7e542..6f8b94a3 100644
+--- a/lib/usb/usbmidihost.cpp
++++ b/lib/usb/usbmidihost.cpp
+@@ -135,6 +135,12 @@ boolean CUSBMIDIHostDevice::Configure (void)
+ 			m_usBufferSize  = pEndpointDesc->wMaxPacketSize;
+ 			m_usBufferSize -=   pEndpointDesc->wMaxPacketSize
+ 					  % CUSBMIDIDevice::EventPacketSize;
++			if (m_usBufferSize == 0)	// MiniDexed: a packet size under 4 is not used, not asserted on
++			{
++				ConfigurationError (FromMIDI);
++
++				return FALSE;
++			}
+ 
+ 			assert (m_pPacketBuffer == 0);
+ 			m_pPacketBuffer = new u8[m_usBufferSize];
+diff --git a/lib/usb/usbmouse.cpp b/lib/usb/usbmouse.cpp
+index 040d60f6..afc007f1 100644
+--- a/lib/usb/usbmouse.cpp
++++ b/lib/usb/usbmouse.cpp
+@@ -240,6 +240,12 @@ void CUSBMouseDevice::DecodeReport (void)
+ 		item = *pHIDReportDescriptor++;
+ 		usReportDescriptorLength--;
+ 
++		// MiniDexed: a truncated descriptor ends the scan (the count would wrap)
++		if ((unsigned) ((item & 0x03) == 3 ? 4 : (item & 0x03)) > usReportDescriptorLength)
++		{
++			break;
++		}
++
+ 		switch(item & 0x03)
+ 		{
+ 		case 0:
+@@ -319,8 +325,11 @@ void CUSBMouseDevice::DecodeReport (void)
+ 			switch(arg)
+ 			{
+ 			case HID_USAGE_PAGE_BUTTONS:
+-				itemIndexes[itemIndex] = MouseItemButtons;
+-				itemIndex++;
++				if (itemIndex < MouseItemCount)	// MiniDexed: bounded
++				{
++					itemIndexes[itemIndex] = MouseItemButtons;
++					itemIndex++;
++				}
+ 				break;
+ 			}
+ 			break;
+@@ -328,16 +337,25 @@ void CUSBMouseDevice::DecodeReport (void)
+ 			switch(arg)
+ 			{
+ 			case HID_USAGE_X:
+-				itemIndexes[itemIndex] = MouseItemXAxis;
+-				itemIndex++;
++				if (itemIndex < MouseItemCount)	// MiniDexed: bounded
++				{
++					itemIndexes[itemIndex] = MouseItemXAxis;
++					itemIndex++;
++				}
+ 				break;
+ 			case HID_USAGE_Y:
+-				itemIndexes[itemIndex] = MouseItemYAxis;
+-				itemIndex++;
++				if (itemIndex < MouseItemCount)	// MiniDexed: bounded
++				{
++					itemIndexes[itemIndex] = MouseItemYAxis;
++					itemIndex++;
++				}
+ 				break;
+ 			case HID_USAGE_WHEEL:
+-				itemIndexes[itemIndex] = MouseItemWheel;
+-				itemIndex++;
++				if (itemIndex < MouseItemCount)	// MiniDexed: bounded
++				{
++					itemIndexes[itemIndex] = MouseItemWheel;
++					itemIndex++;
++				}
+ 				break;
+ 			}
+ 			break;
+diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
+index c8a78d87..82ef1ac5 100644
+--- a/lib/usb/usbstandardhub.cpp
++++ b/lib/usb/usbstandardhub.cpp
+@@ -310,8 +310,10 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+ 			continue;
+ 		}
+ 
+-		assert (m_pStatus[nPort]->wPortStatus & PORT_POWER__MASK);
+-		if (!(m_pStatus[nPort]->wPortStatus & PORT_CONNECTION__MASK))
++		// MiniDexed: a port switched off (an over-current earlier) is passed
++		// over, not asserted on
++		if (   !(m_pStatus[nPort]->wPortStatus & PORT_POWER__MASK)
++		    || !(m_pStatus[nPort]->wPortStatus & PORT_CONNECTION__MASK))
+ 		{
+ 			continue;
+ 		}
+@@ -538,9 +540,17 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+ 	//CLogger::Get ()->Write (FromHub, LogDebug, "Status change (0x%04X)",
+ 	//			(unsigned) usStatusBitmap);
+ 
++	// MiniDexed: a hub-level change (its supply plugged or unplugged, an
++	// over-current) is cleared and logged, not a panic
+ 	if (usStatusBitmap & 1)
+ 	{
+-		CLogger::Get ()->Write (FromHub, LogPanic, "Hub status change not handled");
++		CLogger::Get ()->Write (FromHub, LogWarning, "Hub status change (cleared)");
++		for (unsigned nFeature = 0; nFeature <= 1; nFeature++)	// C_HUB_LOCAL_POWER, C_HUB_OVER_CURRENT
++		{
++			GetHost ()->ControlMessage (GetEndpoint0 (),
++				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_DEVICE,
++				CLEAR_FEATURE, nFeature, 0, 0, 0);
++		}
+ 	}
+ 
+ 	for (unsigned nPort = 0; nPort < m_nPorts; nPort++)
+@@ -554,8 +564,10 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+ 			REQUEST_IN | REQUEST_CLASS | REQUEST_TO_OTHER,
+ 			GET_STATUS, 0, nPort+1, m_pStatus[nPort], 4) != 4)
+ 		{
+-			CLogger::Get ()->Write (FromHub, LogPanic,
++			// MiniDexed: (the hub may have gone) logged, not a panic
++			CLogger::Get ()->Write (FromHub, LogWarning,
+ 						"Cannot get port status (port %u)", nPort+1);
++			continue;
+ 		}
+ 
+ 		u16 usChangeStatus = m_pStatus[nPort]->wChangeStatus;
+@@ -563,8 +575,21 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+ 		//CLogger::Get ()->Write (FromHub, LogDebug, "Change status is 0x%04X (port %u)",
+ 		//			(unsigned) usChangeStatus, nPort+1);
+ 
+-		assert (!(usChangeStatus & C_PORT_SUSPEND__MASK));	// TODO
+-		assert (!(usChangeStatus & C_PORT_OVER_CURRENT__MASK));	// TODO
++		// MiniDexed: a suspend or over-current change (a short, a device
++		// drawing too much) is cleared and logged, not asserted on
++		if (usChangeStatus & C_PORT_SUSPEND__MASK)
++		{
++			GetHost ()->ControlMessage (GetEndpoint0 (),
++				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
++				CLEAR_FEATURE, C_PORT_SUSPEND, nPort+1, 0, 0);
++		}
++		if (usChangeStatus & C_PORT_OVER_CURRENT__MASK)
++		{
++			CLogger::Get ()->Write (FromHub, LogWarning, "Over-current (port %u)", nPort+1);
++			GetHost ()->ControlMessage (GetEndpoint0 (),
++				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
++				CLEAR_FEATURE, C_PORT_OVER_CURRENT, nPort+1, 0, 0);
++		}
+ 
+ 		if (usChangeStatus & C_PORT_ENABLE__MASK)
+ 		{
+@@ -572,7 +597,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+ 				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
+ 				CLEAR_FEATURE, C_PORT_ENABLE, nPort+1, 0, 0) < 0)
+ 			{
+-				CLogger::Get ()->Write (FromHub, LogPanic,
++				CLogger::Get ()->Write (FromHub, LogWarning,	// MiniDexed: not a panic
+ 							"Cannot clear C_PORT_ENABLE (port %u)",
+ 							nPort+1);
+ 			}
+@@ -584,7 +609,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+ 				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
+ 				CLEAR_FEATURE, C_PORT_RESET, nPort+1, 0, 0) < 0)
+ 			{
+-				CLogger::Get ()->Write (FromHub, LogPanic,
++				CLogger::Get ()->Write (FromHub, LogWarning,	// MiniDexed: not a panic
+ 							"Cannot clear C_PORT_RESET (port %u)",
+ 							nPort+1);
+ 			}
+@@ -596,7 +621,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+ 				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
+ 				CLEAR_FEATURE, C_PORT_CONNECTION, nPort+1, 0, 0) < 0)
+ 			{
+-				CLogger::Get ()->Write (FromHub, LogPanic,
++				CLogger::Get ()->Write (FromHub, LogWarning,	// MiniDexed: not a panic
+ 							"Cannot clear C_PORT_CONNECTION (port %u)",
+ 							nPort+1);
+ 			}
+diff --git a/lib/usb/usbstring.cpp b/lib/usb/usbstring.cpp
+index 54e9bd47..d58cea34 100644
+--- a/lib/usb/usbstring.cpp
++++ b/lib/usb/usbstring.cpp
+@@ -84,7 +84,7 @@ boolean CUSBString::GetFromDescriptor (u8 ucID, u16 usLanguageID)
+ 	}
+ 
+ 	u8 ucLength = m_pUSBString->bLength;
+-	if (   ucLength < 2
++	if (   ucLength <= 2			// MiniDexed: an empty string (2) is none
+ 	    || (ucLength & 1) != 0
+ 	    || m_pUSBString->bDescriptorType != DESCRIPTOR_STRING)
+ 	{
