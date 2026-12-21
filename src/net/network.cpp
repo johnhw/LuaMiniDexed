@@ -173,6 +173,11 @@ bool CNetwork::Running (void)
 	return bRunning;
 }
 
+int CNetwork::SSID (char *pBuffer, unsigned nSize)
+{
+	return m_WPASupplicant ? CWPASupplicant::GetSSID (pBuffer, nSize) : -1;
+}
+
 u32 CNetwork::IPAddress (void)
 {
 	return m_pNet ? (u32) *m_pNet->GetConfig()->GetIPAddress() : 0;

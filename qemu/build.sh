@@ -55,6 +55,10 @@ then
 		(cd circle-stdlib/libs/circle && \
 			(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))
 	done
+	for P in src/patches/hostap-*.diff; do
+		(cd circle-stdlib/libs/circle/addon/wlan/hostap && \
+			(git apply -R --check ../../../../../../$P 2>/dev/null || git apply ../../../../../../$P))
+	done
 	# and to circle-stdlib (newlib's optimisation: build.sh)
 	for P in src/patches/stdlib-*.diff; do
 		(cd circle-stdlib && \

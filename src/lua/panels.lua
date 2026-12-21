@@ -106,12 +106,14 @@
 --           numbers). The label takes label_width columns (default: its
 --           length and a space); width: the widget's in a row. every
 --           default 160
---   panels.indicators(items, { columns, column_width, heading, on, off, hold, every })
+--   panels.indicators(items, { columns, column_width, label_width, heading, on, off,
+--           hold, every })
 --           items { { label, fn }, ... }: the label and a square, lit while
 --           fn() is true, or for hold ms (default 200) from when a number
 --           fn() gives changes (a count of events); in columns of
 --           column_width cells, or in one row, the squares of a column
---           lined up after its longest label; heading after them, in the
+--           lined up after its longest label (or label_width columns
+--           from its left, as a value's); heading after them, in the
 --           labels' colour
 --   panels.channels(fn, { heading, on, off, hold, every })
 --           16 squares under 123456789ABCDEFG: fn(ch) for ch 1-16, as an
@@ -169,9 +171,10 @@
 --   panels.console(o)                        a log (as panels.log's o) with
 --           an input row under it: the screen's Lua console
 --           (screenconsole.lua), focused with F12. The panel's last widget
---   panels.log({ heading, level, source, wrap })   the rows left: a log
+--   panels.log({ heading, level, source, wrap, source_width })   the rows left: a log
 --           pane (level "none" by default: only what is printed to it,
---           panel:print(text, fg)); heading a row above it
+--           panel:print(text, fg)); heading a row above it; source_width
+--           as a screen pane's
 --
 -- A panel takes a text pane only if it has a widget that changes, and a
 -- log pane for its log; frames, titles and fixed widgets are drawn on the
@@ -751,6 +754,7 @@ local function unshown(w)
 end
 
 local Indicators = kind("indicators", { columns = whole(1), column_width = whole(1),
+                                        label_width = whole(1),
                                         heading = Text, on = Colour, off = Colour,
                                         hold = { Ms, 200 }, every = { Ms, 0 } })
 function M.indicators(items, o)
@@ -768,7 +772,7 @@ function Indicators.draw(w, s, col, row, width)
   local cell = w.column_width
   if not cell then
     cell = 0
-    for _, it in ipairs(w.items) do cell = max(cell, #screen.cells(it[1]) + 2) end
+    for _, it in ipairs(w.items) do cell = max(cell, (w.label_width or #screen.cells(it[1])) + 2) end
   end
   -- the squares in a column lined up: after its longest label
   local longest = {}
@@ -781,9 +785,9 @@ function Indicators.draw(w, s, col, row, width)
     local k = (i - 1) % w.columns
     local r = row + floor((i - 1) / w.columns)
     local c = col + k * cell
-    local at = min(c + longest[k], col + width - 1)
+    local at = min(c + (w.label_width or longest[k]), col + width - 1)
     if at > c then
-      s:put(c, r, screen.raw(screen.cells(it[1]):sub(1, at - c)), s.label)
+      s:put(c, r, screen.raw(screen.cells(it[1]):sub(1, min(at - c, longest[k]))), s.label)
       w.spots[i] = { at, r }
     end
   end
@@ -1254,7 +1258,7 @@ function Row.update(w, s, ms)
   end
 end
 
-kind("log", { heading = Text, level = Any, source = Any, wrap = Any })
+kind("log", { heading = Text, level = Any, source = Any, wrap = Any, source_width = Any })
 function M.log(o)
   local w = widget("log", o, { rows = 0 })
   w.level = w.level or "none"
@@ -1429,7 +1433,8 @@ local function make(p, i)
     if ih - top - input < 1 then fail("%s: no rows left for its log", what) end
     local lx, lw = ix + pad, max(1, iw - 2 * pad)
     pane("log_pane", "log", { kind = "log", x = lx, y = iy + top, w = lw, h = ih - top - input,
-                       level = logw.level, source = logw.source, wrap = logw.wrap })
+                       level = logw.level, source = logw.source, wrap = logw.wrap,
+                       source_width = logw.source_width })
     if logw.input then
       pane("input_pane", "input", { kind = "text", x = lx, y = iy + ih - 1, w = lw, h = 1 })
     end

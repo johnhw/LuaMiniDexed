@@ -286,15 +286,15 @@ local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", ro
         stat("Chunk", function() local _, us = config.audio_chunk(config.current)
                                  return ("%.1f ms"):format(us / 1000) end, 2000)),
   P.row(stat("Missed", reading("underruns"), 500, { colours = Missed }),
-        P.indicators({ { "Heart", heart } })),
+        P.indicators({ { "Heart", heart } }, { label_width = 8 })),    -- (as stat's)
 } }
 
 local Network = { weight = 30, name = "network", title = "Network", align = "left",
                   role = "network", widgets = {
   P.value("Type", setting("network.type"), { label_width = 6, every = 2000 }),
+  P.value("SSID", function() return net.ssid() or "-" end, { label_width = 6, every = 2000 }),
   P.value("Name", setting("network.hostname"), { label_width = 6, every = 2000 }),
   P.value("IP", ip, { label_width = 6, every = 1000, fg = P.role("highlight", 208) }),
-  P.gap(),
   P.indicators({ { "Telnet", service("network.telnet") }, { "FTP", service("network.ftp") },
                  { "OSC", function() return osc.counts.messages end },
                  { "RTP", service("network.rtp_midi") } }, { columns = 2, column_width = 10 }),

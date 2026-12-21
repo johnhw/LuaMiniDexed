@@ -420,6 +420,7 @@ screen.panes = {
 | `level` | a log pane's severities: `"error"`, `"warning"`, `"notice"`, `"debug"` (default: all), or `"none"` (only what scripts print to it) |
 | `source` | a log pane's sources only: `"lua"`, or a list `{ "lua", "midi" }` (default: all) |
 | `wrap` | `false`: a log pane cuts long lines (default: they wrap) |
+| `source_width` | a log pane's column for each line's source (its `: ` in it; longer cut), so the text lines up; wrapped rows start under the text. `0`: the source as long as it is (default 12) |
 | `border` | `"single"`, `"double"` or `"none"` (default) |
 | `border_fg`, `border_bg` | the frame's colours |
 | `title`, `title_fg`, `align` | the title on the frame's top line, its colour, `"left"` (default), `"centre"` or `"right"` |

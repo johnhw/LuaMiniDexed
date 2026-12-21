@@ -463,6 +463,9 @@ extern "C"
 	/* bit 0: started, 1: services started, 2: ready (it outlives a Lua restart) */ \
 	X (unsigned, md_net_state, (void)) \
 	X (uint32_t, md_net_ip, (void)) \
+	/* the WLAN's SSID while connected, into pBuffer (cut to nSize): */ \
+	/* its length; -1 if not connected (or not WLAN) */ \
+	X (int, md_net_ssid, (char *pBuffer, unsigned nSize)) \
 	/* RTP-MIDI (AppleMIDI, UDP 5004-5005) under session name pName; MIDI */ \
 	/* over UDP received on nPort, sent to nSendIP at nPort (0xFFFFFFFF: */ \
 	/* broadcast, 0: not sent). 1 if it listens. */ \

@@ -68,6 +68,12 @@ for P in src/patches/circle-*.diff; do
 	(cd circle-stdlib/libs/circle && \
 		(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))
 done
+# and to its WLAN's hostap (a submodule of Circle's: src/patches/hostap-*.diff):
+# wpa-ssid: CWPASupplicant::GetSSID, the network connected to (md_net_ssid)
+for P in src/patches/hostap-*.diff; do
+	(cd circle-stdlib/libs/circle/addon/wlan/hostap && \
+		(git apply -R --check ../../../../../../$P 2>/dev/null || git apply ../../../../../../$P))
+done
 
 # MiniDexed's changes to circle-stdlib (src/patches/stdlib-*.diff):
 # newlib-O2: newlib built with -O2 (its CFLAGS gave none: the C library and

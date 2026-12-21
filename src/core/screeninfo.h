@@ -67,6 +67,10 @@
 					/* severity (0 none, 1 errors .. */ \
 					/* 4 debug); printed lines always */ \
 		uint8_t wrap;		/* log: 1 long lines wrap, 0 cut */ \
+		uint8_t source_width;	/* log: the source's column, its */ \
+					/* ": " in it (longer cut; 0: each as */ \
+					/* long as it is); wrapped rows start */ \
+					/* under the text */		\
 		char source[24];	/* log: the sources taken, "a,b" */ \
 					/* ("": every one) */		\
 	} md_pane_spec;

@@ -1,0 +1,67 @@
+diff --git a/wpa_supplicant/main_circle.cpp b/wpa_supplicant/main_circle.cpp
+index 5543370d8..0ba8a2dd6 100644
+--- a/wpa_supplicant/main_circle.cpp
++++ b/wpa_supplicant/main_circle.cpp
+@@ -34,6 +34,23 @@ int wpa_supplicant_is_connected (void)
+ 	return global->ifaces->wpa_state == WPA_COMPLETED;
+ }
+ 
++// The SSID of the network connected to, into pBuffer (nSize > 0) as a C
++// string (cut to fit); its length, or -1 if not connected
++int wpa_supplicant_ssid (char *pBuffer, size_t nSize)
++{
++	if (   !wpa_supplicant_is_connected ()
++	    || global->ifaces->current_ssid == NULL
++	    || pBuffer == NULL || nSize == 0)
++		return -1;
++
++	const struct wpa_ssid *ssid = global->ifaces->current_ssid;
++	size_t n = ssid->ssid_len < nSize - 1 ? ssid->ssid_len : nSize - 1;
++	memcpy (pBuffer, ssid->ssid, n);
++	pBuffer[n] = '\0';
++
++	return (int) n;
++}
++
+ int wpa_supplicant_main (const char *confname)
+ {
+ 	struct wpa_interface iface;
+diff --git a/wpa_supplicant/wpasupplicant.cpp b/wpa_supplicant/wpasupplicant.cpp
+index d6c0b2c1f..3c77c6d77 100644
+--- a/wpa_supplicant/wpasupplicant.cpp
++++ b/wpa_supplicant/wpasupplicant.cpp
+@@ -25,6 +25,7 @@ extern "C"
+ 
+ int wpa_supplicant_main (const char *confname);
+ int wpa_supplicant_is_connected (void);
++int wpa_supplicant_ssid (char *pBuffer, size_t nSize);
+ 
+ CWPASupplicant::CWPASupplicant (const char *pConfigFile)
+ :	m_ConfigFile (pConfigFile)
+@@ -56,6 +57,11 @@ boolean CWPASupplicant::IsConnected (void)
+ 	return !!wpa_supplicant_is_connected ();
+ }
+ 
++int CWPASupplicant::GetSSID (char *pBuffer, size_t nSize)
++{
++	return wpa_supplicant_ssid (pBuffer, nSize);
++}
++
+ void CWPASupplicant::ProcEntry (void *pParam)
+ {
+ 	CWPASupplicant *pThis = (CWPASupplicant *) pParam;
+diff --git a/wpa_supplicant/wpasupplicant.h b/wpa_supplicant/wpasupplicant.h
+index e52538c2e..a8befeb58 100644
+--- a/wpa_supplicant/wpasupplicant.h
++++ b/wpa_supplicant/wpasupplicant.h
+@@ -28,6 +28,10 @@ public:
+ 
+ 	static boolean IsConnected (void);
+ 
++	/// \brief The SSID of the network connected to, cut to fit nSize
++	/// \return its length, or -1 if not connected
++	static int GetSSID (char *pBuffer, size_t nSize);
++
+ private:
+ 	static void ProcEntry (void *pParam);
+ 

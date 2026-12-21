@@ -11,6 +11,7 @@
 
 local native = require "native"
 local bit = require "bit"
+local ffi = require "ffi"
 local display = require "display"
 local config = require "config"
 local fault = require "fault"
@@ -175,6 +176,14 @@ end
 -- For the console: started, services started, up, and the IP address
 function M.status()
   return started, init, ready, started and M.format_ip(native.md_net_ip()) or nil
+end
+
+-- The WLAN's SSID while connected; nil if not (or the network is not WLAN)
+local ssid_buf = ffi.new("char[33]")             -- (an SSID is 32 bytes at most)
+function M.ssid()
+  if not started then return nil end
+  local n = native.md_net_ssid(ssid_buf, 33)
+  return n >= 0 and ffi.string(ssid_buf, n) or nil
 end
 
 return M

@@ -181,6 +181,10 @@
 --   source   log: only lines from these sources: "lua" or { "lua", "midi" }
 --            (default every one)
 --   wrap     log: false cuts long lines (default: they wrap)
+--   source_width  log: the columns of each line's source, its ": " in
+--            them (longer cut), so the text lines up; wrapped rows start
+--            under the text (if 24 columns are left for it). 0: the
+--            source as long as it is, wrapped rows at the left (default 12)
 --   border   "single", "double" or "none" (default)
 --   border_fg, border_bg   the frame's colours (default white on black)
 --   title    on the frame's top line; title_fg its colour (TitleColour),
@@ -797,10 +801,12 @@ local Kinds = { text = 1, log = 2 }
 local Fields = {
   name = "string", kind = "string", x = "number", y = "number", w = "number", h = "number",
   fg = "colour", bg = "colour", level = "any", source = "any", wrap = "boolean",
+  source_width = "number",
   border = "string", border_fg = "colour", border_bg = "colour", title = "string",
   title_fg = "colour", align = "string",
 }
 local MaxSource = ffi.sizeof(ffi.new("md_pane_spec").source) - 1
+M.SourceWidth = 12      -- a log pane's source column (CScreenConsole::DefaultSourceWidth)
 -- Why C++ refused a layout (md_screen_layout's reasons; Lua checks the
 -- others before)
 local Reasons = { [3] = "empty, or off the screen", [4] = "overlaps a pane before it" }
@@ -841,12 +847,16 @@ local function check(i, p, spec)
     fail("source is not a name or a list of them (%d characters at most)", MaxSource)
   end
   if p.align and not Aligns[p.align] then fail("%s is not left, centre or right", p.align) end
+  if p.source_width ~= nil and whole(p.source_width, "source_width") > 255 then
+    fail("source_width %d is over 255", p.source_width)
+  end
   local fg, bg = colour(p.fg, Fg), colour(p.bg, Bg)
   M.attr(p.border_fg, p.border_bg)              -- (checked now: redraw draws them)
   colour(p.title_fg or M.TitleColour)
   spec.x, spec.y, spec.w, spec.h = p.x + inset, p.y + inset, p.w - 2 * inset, p.h - 2 * inset
   spec.kind, spec.attr, spec.level = kind, fg + 256 * bg, level
   spec.wrap = p.wrap == false and 0 or 1
+  spec.source_width = p.source_width == nil and M.SourceWidth or p.source_width
   ffi.copy(spec.source, source)
   return setmetatable({ index = i, name = p.name, kind = p.kind or "log", fg = fg, bg = bg,
                         x = spec.x, y = spec.y, w = spec.w, h = spec.h,

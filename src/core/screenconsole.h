@@ -192,6 +192,10 @@ private:
 	// few ms): its IRQ lost, the channel cancelled
 	static const unsigned CopyTimeoutMicros = 200000;
 	static const unsigned MaxFadeMillis = 10000;
+	static const unsigned DefaultSourceWidth = 12;	// (as screen.lua's)
+	// a log pane's wrapped rows start under the text only if this much
+	// is left for it (else at the left)
+	static const unsigned MinWrapText = 24;
 	static constexpr float MaxEase = 8.0f;
 	// The cells a frame draws at most: the CPU's writes to RAM in a burst
 	// (360 bytes a cell), which the audio cores feel (notes/hdmi.md §9.6);
@@ -224,6 +228,7 @@ private:
 		u16 Attr;			// its normal attribute
 		u8 Level;			// log: the log's lines up to this severity
 		bool Wrap;			// log: long lines wrap (else are cut)
+		u8 SourceWidth;			// log: the source's column (0: as long as it is)
 		char Source[PaneSources];	// log: the sources taken ("a,b"; "": all)
 		unsigned X, Y, W, H;		// its cells
 		// log: the rows waiting to scroll in (at most H: the oldest go),

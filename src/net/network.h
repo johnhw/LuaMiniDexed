@@ -53,6 +53,8 @@ public:
 		return (m_pNet ? 1 : 0) | (m_bNetworkInit ? 2 : 0) | (m_bNetworkReady ? 4 : 0);
 	}
 	u32 IPAddress (void);
+	// The WLAN's SSID, connected (cut to nSize): its length; -1 if none
+	int SSID (char *pBuffer, unsigned nSize);
 	// RTP-MIDI and UDP MIDI (CUDPMIDIDevice::StartRTP, StartUDP)
 	bool StartRTPMIDI (const char *pName);
 	bool StartUDPMIDI (unsigned nPort, u32 nSendIP);

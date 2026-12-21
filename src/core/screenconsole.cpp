@@ -428,6 +428,7 @@ int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 		rPane.Attr = r.attr;
 		rPane.Level = r.level;
 		rPane.Wrap = r.wrap != 0;
+		rPane.SourceWidth = r.source_width;
 		CopyString (rPane.Source, r.source, PaneSources);
 		rPane.X = r.x;
 		rPane.Y = r.y;
@@ -460,6 +461,7 @@ void CScreenConsole::DefaultLayout (void)
 	Spec.attr = NormalAttr;
 	Spec.level = LogDebug;
 	Spec.wrap = 1;
+	Spec.source_width = DefaultSourceWidth;
 	SetLayout (&Spec, 1);
 }
 
@@ -888,6 +890,7 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 {
 	TCell Row[Columns];
 	unsigned x = 0;
+	unsigned nIndent = 0;			// where wrapped rows start
 	bool bCut = false;
 	u16 nBack = rPane.Attr & 0xFF00;
 	auto Append = [&] (const char *s, u16 nAttr)
@@ -902,7 +905,11 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 					return;
 				}
 				Emit (Row);
-				x = 0;
+				for (x = 0; x < nIndent; x++)
+				{
+					Row[x].Char = ' ';
+					Row[x].Attr = rPane.Attr;
+				}
 			}
 			u8 c = (u8) *s;
 			Row[x].Char = c;		// (already cells: CopyCells)
@@ -922,10 +929,38 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 			Append (rLine.Time, nPrefix);
 			Append (" ", nPrefix);
 		}
-		if (rLine.Source[0] != '\0')
+		unsigned nWidth = rPane.SourceWidth;
+		if (nWidth == 0 || rLine.Time[0] == '\0')	// (a raw line: no columns)
 		{
-			Append (rLine.Source, nPrefix);
-			Append (": ", nPrefix);
+			if (rLine.Source[0] != '\0')
+			{
+				Append (rLine.Source, nPrefix);
+				Append (": ", nPrefix);
+			}
+		}
+		else
+		{
+			// the source cut to its column (its ": " kept), then spaces
+			char Field[MaxSource + 2];
+			unsigned n = strlen (rLine.Source);
+			unsigned nRoom = nWidth > 2 ? nWidth - 2 : 0;
+			if (n > nRoom) n = nRoom;
+			memcpy (Field, rLine.Source, n);
+			unsigned nAt = n;
+			if (n > 0)
+			{
+				Field[nAt++] = ':';
+			}
+			while (nAt < nWidth && nAt < sizeof Field - 1)
+			{
+				Field[nAt++] = ' ';
+			}
+			Field[nAt] = '\0';
+			Append (Field, nPrefix);
+		}
+		if (x + MinWrapText <= rPane.W)
+		{
+			nIndent = x;
 		}
 		u16 nFore = m_LogColours[rLine.Severity] & 0xFF;
 		u16 nAttr =   rLine.Severity == LogPanic ? m_LogColours[LogPanic]

@@ -1119,6 +1119,12 @@ uint32_t md_net_ip (void)
 	return s_pSynth != 0 ? s_pSynth->GetNetwork ()->IPAddress () : 0;
 }
 
+int md_net_ssid (char *pBuffer, unsigned nSize)
+{
+	return s_pSynth != 0 && pBuffer != 0 && nSize > 0
+	       ? s_pSynth->GetNetwork ()->SSID (pBuffer, nSize) : -1;
+}
+
 int md_net_rtpmidi (const char *pName)
 {
 	return s_pSynth != 0 && pName != 0 && s_pSynth->GetNetwork ()->StartRTPMIDI (pName) ? 1 : 0;
@@ -1266,6 +1272,7 @@ int md_net_start (const char *, const char *, uint32_t, uint32_t, uint32_t, uint
 		  const char *, const char *)		{ return -1; }
 int md_net_running (void)				{ return 0; }
 uint32_t md_net_ip (void)				{ return 0; }
+int md_net_ssid (char *, unsigned)			{ return -1; }
 unsigned md_net_state (void)				{ return 0; }
 int md_net_rtpmidi (const char *)			{ return 0; }
 int md_net_udpmidi (unsigned, uint32_t)			{ return 0; }
