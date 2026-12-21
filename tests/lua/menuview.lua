@@ -74,18 +74,25 @@ function M.run(log)
     menu.go("/TG1/Cutoff")
     menu.event("back")
     panels.update(1)
-    check(line("menu", 0):sub(1, 4) == "\26TG1", "the path: " .. line("menu", 0))
+    -- the path: Tone, its group if the TGs are in groups, then TG1, a row
+    -- each, one further in each (I: the path's rows, the items' column)
+    local I = 0
+    while line("menu", I):match("^ *\26") do I = I + 1 end
+    check(line("menu", 0):sub(1, 5) == "\26Tone"
+          and line("menu", I - 1):match("^ *\26TG1 ") and I == (N.md_tg_max() > 8 and 3 or 2),
+          "the path: " .. line("menu", 0) .. " .. " .. line("menu", I - 1) .. ", " .. I .. " rows")
     local r = find("menu", " Cutoff")
     check(r ~= nil, "Cutoff listed")
     r = r or 0
-    check(attr("menu", 1, r) == colours(st.highlight_fg, st.highlight_bg), "Cutoff highlighted")
+    check(attr("menu", I, r) == colours(st.highlight_fg, st.highlight_bg), "Cutoff highlighted")
     local bar = line("menu", r + 1)
-    check(bar:sub(1, 3) == "  [" and bar:find("42", 1, true) and bar:sub(35, 35) == "]",
+    check(bar:sub(1, I + 2) == (" "):rep(I + 1) .. "[" and bar:find("42", 1, true)
+          and bar:find("]", I + 3, true),
           "its bar, with its number, under it: " .. bar)
     check(find("menu", " \16Pitch Bend") ~= nil, "a submenu marked")
     local pm = find("menu", "Poly/Mono")
-    check(pm and line("menu", pm + 1):sub(1, 14) == "   Poly   Mono", "Poly/Mono's choices: " .. (pm and line("menu", pm + 1) or "?"))
-    check(pm and attr("menu", 3, pm + 1) == colours(st.highlight_fg, st.choice), "the chosen one reversed")
+    check(pm and line("menu", pm + 1):sub(1, I + 13) == (" "):rep(I + 2) .. "Poly   Mono", "Poly/Mono's choices: " .. (pm and line("menu", pm + 1) or "?"))
+    check(pm and attr("menu", I + 2, pm + 1) == colours(st.highlight_fg, st.choice), "the chosen one reversed")
     local ir = find("inline", "Cutoff")
     check(ir and (pane("inline"):read(1, ir, 58)):find("[", 1, true), "inline: the bar beside its label")
     h:add(T.md_test_screen_hash())
@@ -94,14 +101,14 @@ function M.run(log)
     menu.go("/TG1/Volume")
     panels.update(1)
     r = find("menu", " Volume") or 0
-    check(attr("menu", 1, r) == colours(st.edit_fg, st.edit_bg), "Volume edited: the edit colours")
+    check(attr("menu", I, r) == colours(st.edit_fg, st.edit_bg), "Volume edited: the edit colours")
     menu.set_value(64)
     panels.update(1)
     check(line("menu", r + 1):find("64", 1, true), "set_value: redrawn: " .. line("menu", r + 1))
     menu.event("back")
     menu.event("up")
     panels.update(1)
-    check(attr("menu", 1, r) == colours(st.changed, st.bg), "not its default: the changed colour")
+    check(attr("menu", I, r) == colours(st.changed, st.bg), "not its default: the changed colour")
     h:add(T.md_test_screen_hash())
 
     -- 3. redraws: by the hook at once, else at the rate
@@ -121,8 +128,8 @@ function M.run(log)
     panels.update(1)
     local sr = find("short", "Compressor")
     check(sr ~= nil, "the highlight scrolled into view")
-    check(attr("short", 1, sr or 0) == colours(st.highlight_fg, st.highlight_bg), "and highlighted")
-    check(line("short", 1):sub(-1) == "\30", "more above: " .. line("short", 1):sub(-1):byte())
+    check(attr("short", I, sr or 0) == colours(st.highlight_fg, st.highlight_bg), "and highlighted")
+    check(line("short", I):sub(-1) == "\30", "more above: " .. line("short", I):sub(-1):byte())
     menu.go("/TG1/Voice")
     menu.event("back")
     panels.update(1)

@@ -504,7 +504,10 @@ local function key_of(key)
   if key == nil then return 0 end
   local h = 2166136261
   local s = tostring(key)
-  for i = 1, #s do h = bit.tobit(bit.bxor(h, s:byte(i)) * 16777619) end
+  for i = 1, #s do       -- (h * 16777619 as 2^24 + 403: a double holds it exactly)
+    h = bit.bxor(h, s:byte(i))
+    h = bit.tobit(bit.lshift(h, 24) + h * 403)
+  end
   h = h % 4294967296
   return h ~= 0 and h or 1
 end

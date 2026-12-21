@@ -474,11 +474,15 @@ function M.run(log)
           synth.tg_count()), 1, true) ~= nil, true)
     -- the heart: lit and unlit, beat by beat
     local stats = panels.get("stats") and panels.get("stats").text_pane
-    local at = stats and (stats:read(0, 5, stats.w)):find("Heart", 1, true)
+    local at, row                       -- (its square label_width 8 from the label)
+    for y = 0, stats and stats.h - 1 or -1 do
+      at = (stats:read(0, y, stats.w)):find("Heart", 1, true)
+      if at then row = y break end
+    end
     local seen, kinds = {}, 0
     if at then
       pump(4 * tempo.ms(1), function()      -- (four beats: a slow host skips frames)
-        local _, a = stats:read(at + 4, 5, 1)
+        local _, a = stats:read(at + 7, row, 1)
         if not seen[a[1]] then seen[a[1]], kinds = true, kinds + 1 end
       end)
     end

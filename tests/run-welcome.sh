@@ -20,7 +20,7 @@ export MTOOLS_SKIP_CHECK=1
 mdeltree -i "$OUT/sd.img" ::/performance && mmd -i "$OUT/sd.img" ::/performance
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/welcome.cmd" >/dev/null || STATUS=1
 got=$(sed -n 's/^.*lua: welcome-check //p' "$OUT/welcome.log" | tr -d '\r')
-want="boot: MiniDexed over MiniDexed||TG1
+want="boot: MiniDexed over MiniDexed||Tone
 after a key: none, notes 0"
 if [ "$got" == "$want" ]; then
 	echo "welcome: PASS"

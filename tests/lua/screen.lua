@@ -222,7 +222,9 @@ function M.run(log)
     check(p2:find("a beta warning") and p2:find("a gamma error") and not p2:find("alpha"),
           "pane 2: warnings and errors only")
     check(p4:find("printed to pane 4") and not p4:find("alpha"), "pane 4: what is printed to it only")
-    check(select(2, p1:gsub("beta error", "")) == 5 and select(2, p2:gsub("beta error", "")) == 1,
+    -- (pane 1's wrapped rows start under the text: the spaces aside)
+    check(select(2, p1:gsub("%s", ""):gsub("betaerror", "")) == 5
+          and select(2, p2:gsub("beta error", "")) == 1,
           "pane 1 wraps a long line, pane 2 cuts it")
 
     -- the log's colours: an error's foreground changed, the panes written

@@ -37,6 +37,8 @@ grep -a "trace: synth key\(down\|up\) tg=1 \|lua: demo\|lua: log\|lua: hidden\|l
 	     /keyup/ { split($5, a, "="); note = a[2] }
 	     !stopped && /keydown/ { if (note != scale[n % 14 + 1]) bad++; n++; down++; next }
 	     !stopped && /keyup/ { up++; next }
+	     # (a demo note queued as the note on came: it plays and is released after)
+	     stopped && /keydown/ && note != 64 { down++; next }
 	     stopped && /keyup/ && note != 64 { up++; next }
 	     stopped && /key/ { print; next }
 	     { print }

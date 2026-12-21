@@ -959,10 +959,10 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 			}
 			Field[nAt] = '\0';
 			Append (Field, nPrefix);
-		}
-		if (x + MinWrapText <= rPane.W)
-		{
-			nIndent = x;
+			if (x + MinWrapText <= rPane.W)	// (wrapped rows under the text)
+			{
+				nIndent = x;
+			}
 		}
 		u16 nFore = m_LogColours[rLine.Severity] & 0xFF;
 		u16 nAttr =   rLine.Severity == LogPanic ? m_LogColours[LogPanic]
