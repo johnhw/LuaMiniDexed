@@ -12,6 +12,11 @@
 --                              (System Reset does this: MiniDexed's own,
 --                              the CPU guard's or the network's start, go on)
 --   sched.list()               the pending tasks, soonest first
+--   sched.run()                runs the tasks due (main.tick)
+--   sched.run_task(runner, t, where, ...)  runs task t (sched's or
+--                              tempo.lua's) with hooks.call, counting
+--                              runner.ran and runner.errors
+--   sched.describe(t)          "owner:#seq", for messages
 --
 -- Each returns a task: { due = us, period = us or nil, owner, name }.
 -- Setting task.keep = true keeps it through a System Reset.
@@ -24,7 +29,7 @@
 --
 -- A task that raises an error is logged and cancelled; the others go on.
 -- So is a script's periodic task that is too slow time after time
--- (fault.slow: over 100 ms, 3 times in a row).
+-- (fault.slow: over fault.SlowMs, fault.SlowTimes times in a row).
 -- A task belongs to the script that was loading, or whose hook or task was
 -- running, when it was made (hooks.owner_now): unloading the
 -- script cancels it.
@@ -33,13 +38,9 @@
 -- function returning microseconds.
 
 local hooks = require "hooks"
-local fault = require "fault"
+local native = require "native"
 
 local M = {}
-
-local log = require("util").logger("sched")
-local native = require "native"
-local traceback = debug.traceback  -- (a script may set the global debug to anything)
 
 local Sched = {}
 Sched.__index = Sched
@@ -193,34 +194,18 @@ local function describe(t)
   return ("%s#%d"):format(t.owner and (t.owner .. ":") or "", t.seq)
 end
 
--- Runs task t (sched's or tempo.lua's: { fn, owner, period }) as its
--- owner's (hooks.current): fn(...), timed. An error, or a periodic task
--- too slow time after time (fault.slow), is counted in runner.errors,
--- signalled and logged with log as task name(t): then false. Else true
--- and fn's result.
-function M.run_task(runner, t, log, name, ...)
-  local previous = hooks.current
-  hooks.current = t.owner or false
-  local t0 = fault.clock()
-  local ok, result = xpcall(t.fn, traceback, ...)
-  local us = fault.clock() - t0
-  hooks.current = previous
+-- Runs task t (sched's or tempo.lua's: { fn, owner, period }) through
+-- hooks.call, reported as where: true and fn's result, or false (it
+-- failed, or is too slow time after time: the caller cancels it)
+function M.run_task(runner, t, where, ...)
   runner.ran = runner.ran + 1
-  local why
-  if not ok then
-    why = "failed and is cancelled: " .. tostring(result)
-  elseif t.period and fault.slow(t, us, t.owner) then
-    why = ("is cancelled: too slow (%d ms, %d times in a row)"):format(us / 1000, fault.SlowTimes)
-  else
-    return true, result
-  end
-  runner.errors = runner.errors + 1
-  fault.signal("task " .. name(t), why)
-  log.error("task %s %s", name(t), why)
-  if t.owner then hooks.failed(t.owner, why) end
-  return false
+  local ok, result = hooks.call(t, where, t.fn, ...)
+  if not ok then runner.errors = runner.errors + 1 end
+  return ok, result
 end
 local run_task = M.run_task
+
+local function task_where(t) return "task " .. describe(t) end
 
 -- Runs the tasks that are due (from main.tick)
 function Sched:run()
@@ -234,11 +219,13 @@ function Sched:run()
     remove(heap, 1)
     t.late = now - t.due
     self.running = t
-    local ok, result = run_task(self, t, log, describe, unpack(t.args, 1, t.args.n))
+    local ok, result = run_task(self, t, task_where, unpack(t.args, 1, t.args.n))
     self.running = nil
     if ok and t.period and result ~= false and not t.cancelled then
       local due = t.due + t.period
-      if due <= now then due = now + t.period end       -- fell behind: skip
+      if due <= now then                -- fell behind: on the grid's next after now
+        due = t.due + (math.floor((now - t.due) / t.period) + 1) * t.period
+      end
       t.due = due
       heap[#heap + 1] = t
       up(heap, #heap)

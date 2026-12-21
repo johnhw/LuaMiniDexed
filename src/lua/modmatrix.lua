@@ -227,7 +227,7 @@ local function call_source(src, now)
   local ok, v = pcall(src.fn, now)
   local us = tonumber(native.md_clock_us() - t0)
   if us > src.max_us then src.max_us = us end
-  local slow = ok and fault.slow(src, us, true)
+  local slow = ok and fault.slow(src, us)
   if ok and not slow and type(v) == "number" and v == v and v ~= huge and v ~= -huge then
     return v
   end

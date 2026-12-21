@@ -163,7 +163,7 @@ M.boot = {
     screenui.configure(cfg)     -- (blanked when no one is at it)
   end },
   { "restore", function(cfg)    -- lua.restore_modules (not in safe mode)
-    if cfg.lua.restore_modules and not MINIDEXED_SAFE then
+    if cfg.lua.restore_modules and not native.safe then
       M.restore_modules()
     end
   end },
@@ -283,7 +283,7 @@ M.ProblemWait = 500             -- ms after the start-up performance plays (its 
 M.StartupFile = "SD:/lua/startup.lua"
 
 local function run_startup()
-  if rawget(_G, "MINIDEXED_SAFE") then
+  if native.safe then
     log.warn("Safe mode: %s not run", M.StartupFile)
     return
   end

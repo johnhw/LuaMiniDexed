@@ -78,9 +78,8 @@ M.Sources = { "auto", "internal", "midi" }
 local Clock, Start, Continue, Stop, SongPosition = 0xF8, 0xFA, 0xFB, 0xFC, 0xF2
 local floor, ceil = math.floor, math.ceil
 
-local log = util.logger("tempo")
 local run_task = sched.run_task         -- (as sched's tasks run)
-local function describe(t) return ("%s#%d"):format(t.owner or "", t.seq) end
+local function describe(t) return ("tempo task %s#%d"):format(t.owner or "", t.seq) end
 
 local Tempo = {}
 Tempo.__index = Tempo
@@ -401,7 +400,7 @@ function Tempo:run()
 
   for _, t in ipairs(due) do
     if not t.cancelled then
-      local ok, result = run_task(self, t, log, describe, t.next,
+      local ok, result = run_task(self, t, describe, t.next,
                 unpack(t.args, 1, t.args.n))
       if ok and t.period and result ~= false and not t.cancelled then
         t.next = t.next + t.period

@@ -582,7 +582,7 @@ local function tick(w, s, ms)
   w.since = 0
   if not ok then
     w.broken = true
-  elseif fault.slow(w, fault.clock() - t0, true, M.SlowMs) then
+  elseif fault.slow(w, fault.clock() - t0, M.SlowMs) then
     w.broken = true
     fault.report(w.where, ("stopped: its update took over %d ms, %d times in a row")
                           :format(M.SlowMs, fault.SlowTimes))

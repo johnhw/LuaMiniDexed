@@ -851,7 +851,7 @@ local handlers = {}             -- { paths, fn, owner }
 
 function M.on_change(paths, fn)
   if type(paths) == "string" then paths = { paths } end
-  handlers[#handlers + 1] = { paths, fn, owner = hooks.owner_now() }
+  handlers[#handlers + 1] = { paths, fn, owner = hooks.owner_now(), timed = false }
 end
 
 hooks.on_release("config", function(owner)
@@ -874,14 +874,9 @@ local function changed(path)
   for _, h in ipairs(list) do
     if matches(h, path) then
       applied = applied or h.owner == nil
-      local ok, err = hooks.as(h.owner, h[2], M.current, path)
-      if not ok then
-        require("fault").report("config " .. path, err)
-        if h.owner then
-          for i = #handlers, 1, -1 do
-            if handlers[i] == h then table.remove(handlers, i) end
-          end
-          hooks.failed(h.owner, err)    -- (a script on probation is undone)
+      if not hooks.call(h, "config " .. path, h[2], M.current, path) and h.owner then
+        for i = #handlers, 1, -1 do
+          if handlers[i] == h then table.remove(handlers, i) end
         end
       end
     end

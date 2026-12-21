@@ -16,6 +16,7 @@
 --      does not stop another dashboard replacing it.
 -- The hash covers each check's name and whether it passed.
 
+local native = require "native"
 local config = require "config"
 local scripts = require "scripts"
 local screen = require "screen"
@@ -103,9 +104,9 @@ function M.run(log)
 
   -- 8. quietly not loaded
   count = fault.problem_count
-  rawset(_G, "MINIDEXED_SAFE", true)
+  native.safe = true
   config.set(Slot, "hdmilayout")
-  rawset(_G, "MINIDEXED_SAFE", nil)
+  native.safe = false
   check(not scripts.is_loaded("hdmilayout") and fault.problem_count == count,
         "safe mode: not loaded, no problem")
   config.set(Slot, "")

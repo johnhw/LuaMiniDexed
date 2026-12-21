@@ -178,7 +178,7 @@ function M.run(log)
   local ran, notes = 0, 0
   local saved_action = pckeyboard.Bindings[""][0x52]
   pckeyboard.Bindings[""][0x52] = "test_issues"
-  actions.register("test_issues", function() ran = ran + 1 end)
+  actions.register("test_issues", function() ran = ran + 1 end, "test")
   local kbd = pckeyboard.new(function() notes = notes + 1 end)
   local report = ffi.new("uint8_t[8]")
   report[1] = 0x52
@@ -190,7 +190,7 @@ function M.run(log)
   check("key action", ran, 1)
   check("key note", notes, 1)
   pckeyboard.Bindings[""][0x52] = saved_action
-  actions.register("test_issues", nil)
+  actions.register("test_issues", nil, "test")
 
   -- The MIDI activity mark: the last column of line 1
   local saved_activity = display.Activity
