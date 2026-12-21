@@ -14,6 +14,7 @@
 --                             .replaced the one it replaced) without the
 --                             nodes of owner: the new top, or nil
 --   util.round(v)             to the nearest whole number
+--   util.heap_kb()            the C heap's free KB (nil on the host: no native)
 
 local M = {}
 
@@ -73,6 +74,11 @@ local function write(severity, text)
     md_log = ok and type(native) == "table" and native.md_log or false
   end
   if md_log then md_log(severity, text) else print(text) end
+end
+
+function M.heap_kb()
+  local ok, native = pcall(require, "native")
+  if ok and type(native) == "table" and native.md_heap_free then return native.md_heap_free() end
 end
 
 function M.logger(prefix)

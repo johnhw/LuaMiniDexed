@@ -32,6 +32,7 @@ local performance = require "performance"
 local tempo = require "tempo"
 local channels = require "channels"
 local hardware = require "hardware"
+local util = require "util"
 
 -- The colours: a theme of lua/themes.lua by name (plain, midnight, neon,
 -- ember, or one of your own; "default" is themes.Default)
@@ -64,10 +65,6 @@ local function voices()
   for tg = 1, synth.tg_count() do n = n + synth.voice_count(tg) end
   return n
 end
-
--- A field of the CPU guard's readings (cpuguard.state(): it reads them all,
--- which is fine every second or so, not every frame)
-local function reading(field) return function() return cpuguard.state()[field] end end
 
 -- The audio's load: the longest chunk in the CPU guard's last second, as a
 -- share of a chunk's time (blank while the guard is off: engine.cpu_guard)
@@ -286,19 +283,20 @@ local function stat(label, fn, every, o)
   o.label_width, o.every = 8, every
   return P.value(label, fn, o)
 end
+local function heap_mb() return util.heap_kb() / 1024 end
 local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", role = "status",
                 widgets = {
   P.row(stat("Voices", voices),
         stat("Lua", function() return ("%d KB"):format(collectgarbage("count")) end, 1000)),
   P.row(stat("CPU", load, 1000, { format = "%d%%", colours = Load }),
-        stat("Clock", reading("clock"), 5000, { format = "%d MHz" })),
-  P.row(stat("Temp", reading("temperature"), 2000, { format = "%dC", colours = Heat }),
-        stat("Heap", function() return ("%d MB"):format(cpuguard.state().heap / 1024) end, 2000)),
+        stat("Clock", cpuguard.clock, 5000, { format = "%d MHz" })),
+  P.row(stat("Temp", cpuguard.temperature, 2000, { format = "%dC", colours = Heat }),
+        stat("Heap", heap_mb, 2000, { format = "%d MB" })),
   P.row(stat("Rate", function() return config.get("sound.sample_rate") / 1000 end, 2000,
              { format = "%g kHz" }),
         stat("Chunk", function() local _, us = config.audio_chunk(config.current)
                                  return ("%.1f ms"):format(us / 1000) end, 2000)),
-  P.row(stat("Missed", reading("underruns"), 500, { colours = Missed }),
+  P.row(stat("Missed", synth.underruns, 500, { colours = Missed }),
         P.indicators({ { "Heart", heart } }, { label_width = 8 })),    -- (as stat's)
   P.gap(),
   -- the devices: lit when there (hardware.lua: an encoder once used; the

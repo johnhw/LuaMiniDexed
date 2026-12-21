@@ -812,6 +812,10 @@ end
 function M.mute(on) native.md_mute(on and 1 or 0) end
 function M.muted() return native.md_mute(-1) == 1 end
 
+-- Chunks the sound device filled with silence since the start (each a gap
+-- heard: the audio took longer than its time)
+function M.underruns() return native.md_audio_underruns() end
+
 -- The start-up (main.lua): the master volume and the effects (their route
 -- and the settings' values) from the settings, the defaults above, and
 -- voice 1 of each TG's bank (with that voice's own transpose).
