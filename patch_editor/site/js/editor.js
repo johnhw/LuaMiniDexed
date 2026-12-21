@@ -252,8 +252,9 @@ async function importTG(t) {
 	}
 	const tg = fromJSON(picked, 'tg');
 	if (!tg) return;
-	if (!tg.voice_data) tg.voice_data = structuredClone(state.get(`${root}.voice_data`));	// (none: this TG's kept)
-	kept.keep(state.get(`${root}.voice_data`), state.get(`${root}.voice_data.name`), banks.voices());
+	const voice = `${root}.voice_data`;
+	if (tg.voice_data) kept.keep(state.get(voice), state.get(`${voice}.name`), banks.voices());	// (replaced: kept)
+	else tg.voice_data = structuredClone(state.get(voice));	// (none: this TG's kept)
 	state.begin(`import: TG ${t + 1}, ${tg.voice_data?.name ?? ''}`);
 	setTree(state, root, tg);
 	state.end();
@@ -282,29 +283,34 @@ function copyTG(t) {
 	say(`TG ${t + 1} copied (${copied.voice_data?.name ?? 'its voice'})`);
 	return files.text('tg', copied);
 }
-// a TG file's JSON, read: its value, or null (not one)
-function tgFromText(text) {
-	if (!text || !/^\s*\{/.test(text)) return null;
-	try {
-		const got = files.read(text, 'tg');
-		return got.warnings.length ? null : got.value;
-	} catch { return null; }
+// what a paste pastes: the TG file on the clipboard, if it holds one (what
+// is not valid in it said, as an import says it), else the TG copied here:
+// { tg, warnings }, or null (nothing)
+function pasteFrom(text) {
+	if (text && /^\s*\{/.test(text)) {
+		try {
+			const got = files.read(text, 'tg');
+			return { tg: got.value, warnings: got.warnings };
+		} catch { /* not a TG file */ }
+	}
+	return copied && { tg: copied, warnings: [] };
 }
-function pasteTG(t, tg = copied) {
-	if (!tg) { say('Nothing copied: Copy a TG first'); return; }
+function pasteTG(t, from) {
+	if (!from) { say('Nothing copied: Copy a TG first'); return; }
 	const root = `tg.${t}`;
-	const into = plain(state.get(root));
-	const now = pasteInto(tg, into);
-	kept.keep(state.get(`${root}.voice_data`), state.get(`${root}.voice_data.name`), banks.voices());
+	const now = pasteInto(from.tg, plain(state.get(root)));
+	if (from.tg.voice_data) kept.keep(state.get(`${root}.voice_data`), state.get(`${root}.voice_data.name`), banks.voices());
 	state.begin(`paste: TG ${t + 1}, ${now.voice_data?.name ?? ''}`);
 	setTree(state, root, now);
 	state.end();
+	if (from.warnings.length) say(`Pasted; not valid here, the default used: ${from.warnings.join(', ')}`);
 }
+// the clipboard (copied in another browser tab, say; the browser may ask),
+// as Ctrl+V has it
 async function pasteButton(t) {
-	if (copied) { pasteTG(t); return; }
-	let text = null;		// copied in another tab: the clipboard (the browser may ask)
-	try { text = await navigator.clipboard.readText(); } catch { /* not allowed */ }
-	pasteTG(t, tgFromText(text));
+	let text = null;
+	try { text = await navigator.clipboard.readText(); } catch { /* not allowed: the copy here */ }
+	pasteTG(t, pasteFrom(text));
 }
 function tgBar(t) {
 	const bar = document.createElement('div');
@@ -805,7 +811,7 @@ document.addEventListener('paste', e => {
 	const t = tgShown();
 	if (t === undefined || textFocus(e)) return;
 	e.preventDefault();
-	pasteTG(+t, tgFromText(e.clipboardData.getData('text/plain')) ?? copied);
+	pasteTG(+t, pasteFrom(e.clipboardData.getData('text/plain')));
 });
 
 document.getElementById('reset').addEventListener('click', async () => {

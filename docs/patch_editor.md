@@ -247,8 +247,12 @@ copied. The voice it had is kept in the voice list, as an import's is.
 
 The copy also goes on the clipboard as a TG file, so it can be pasted into
 the editor in another browser tab, or into a text file (it is a TG file's
-text). Ctrl+C and Ctrl+V are the text's own when text is selected or a text
-box has the focus.
+text). Paste and Ctrl+V both paste the TG file on the clipboard, wherever
+it was copied; only when the clipboard holds none (or the browser won't let
+the page read it) do they paste the last TG copied in this tab. What in the
+clipboard's file isn't valid here is said in the status line, and its
+default used. Ctrl+C and Ctrl+V are the text's own when text is selected or
+a text box has the focus.
 
 ## Undo
 
