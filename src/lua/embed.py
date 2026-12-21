@@ -26,13 +26,16 @@
 # rebuild needlessly.
 #
 # usage: embed.py OUT.S OUTDIR [--bytecode LUAJIT MODE] lua/config.lua ...
-#        embed.py --sd DIR lua/config.lua ...
+#        embed.py --sd DIR [lua/config.lua ...]
 #   --sd: the modules for the SD card instead, where require() finds them
+#   (no files: every module, lua/*.lua and lua/*/*.lua, as src/LuaJIT.mk
+#   builds in; run in src/)
 #   (DIR/name.lua, DIR/foo/bar.lua for "foo.bar"), DIR/BUILD, the build
 #   stamp: the kernel warns when it is not its own (other modules), and
 #   DIR/MANIFEST, each file's SHA-1 and path ("sha1  foo/bar.lua"), which
 #   tools/deploy.py uses to tell a release copy from an edited file
 
+import glob
 import hashlib
 import os
 import subprocess
@@ -123,7 +126,7 @@ def bytecode(luajit, mode, out_dir, name, path, data):
 
 def main():
     if sys.argv[1] == "--sd":
-        write_sd(sys.argv[2], sys.argv[3:])
+        write_sd(sys.argv[2], sys.argv[3:] or sorted(glob.glob("lua/*.lua") + glob.glob("lua/*/*.lua")))
         return
     out_s, out_dir, files = sys.argv[1], sys.argv[2], sys.argv[3:]
     luajit = mode = None

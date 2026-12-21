@@ -32,8 +32,7 @@ for a in "$@"; do
 	esac
 done
 
-TC_VER=13.3.rel1
-: "${TOOLCHAIN_DIR:=$HOME/toolchains/arm-gnu-toolchain-$TC_VER-x86_64-aarch64-none-elf}"
+. notes/toolchain.sh
 export TOOLCHAIN_DIR
 die() { echo "test.sh: $*" >&2; exit 1; }
 
@@ -65,17 +64,17 @@ fi
 
 if [ $QEMU = 1 ]; then
 	# The cross compiler
-	if ! command -v aarch64-none-elf-gcc >/dev/null 2>&1 && [ ! -x "$TOOLCHAIN_DIR/bin/aarch64-none-elf-gcc" ]; then
+	if ! (use_toolchain aarch64-none-elf); then
 		if [ $FETCH = 1 ]; then
 			[ "$(uname -m)" = x86_64 ] || die "the toolchain download is for x86_64 hosts; get one for $(uname -m) from developer.arm.com"
-			echo "*** Downloading the Arm GNU toolchain $TC_VER"
-			mkdir -p "$(dirname "$TOOLCHAIN_DIR")"
-			f=arm-gnu-toolchain-$TC_VER-x86_64-aarch64-none-elf.tar.xz
-			(cd "$(dirname "$TOOLCHAIN_DIR")" \
-			 && wget -q --show-progress "https://developer.arm.com/-/media/Files/downloads/gnu/$TC_VER/binrel/$f" \
+			echo "*** Downloading the Arm GNU toolchain $TC_VERSION"
+			mkdir -p "$TOOLCHAIN_DIR"
+			f=$(toolchain_name aarch64-none-elf).tar.xz
+			(cd "$TOOLCHAIN_DIR" \
+			 && wget -q --show-progress "https://developer.arm.com/-/media/Files/downloads/gnu/$TC_VERSION/binrel/$f" \
 			 && tar xf "$f" && rm "$f") || die "the toolchain download failed"
 		else
-			die "aarch64-none-elf-gcc not found: rerun with --fetch-toolchain, put it on PATH, or set TOOLCHAIN_DIR"
+			die "aarch64-none-elf-gcc not found: rerun with --fetch-toolchain, put it in $TOOLCHAIN_DIR, set TOOLCHAIN_DIR, or put it on PATH"
 		fi
 	fi
 fi

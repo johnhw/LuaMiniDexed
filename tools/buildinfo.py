@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #
-# The build's facts, as a Lua module built into the kernel: src/Makefile
+# The build's facts, as a Lua module built into the kernel: src/LuaJIT.mk
 # runs this on every build, and Lua reads them with require "buildinfo":
 #
 #   tag       the nearest tag before the commit ("lua-1.4.1"), or ""
@@ -8,6 +8,10 @@
 #   sha       the commit's full hash
 #   date      the commit's date (ISO 8601, with its time zone)
 #   dirty     true if the tree had uncommitted changes to tracked files
+#   stamp     the version for the boot screen (display.lua), one 16-column
+#             line: the tag if the commit is exactly at it and the tree is
+#             clean (a release), else the commit's date and short hash
+#             ("20261221-c3e6ea8"; "+" for "-": with changes)
 #
 # A field is one line in FIELDS below. Without git (a tarball), each is ""
 # (dirty: false).
@@ -46,6 +50,17 @@ def git(where, *args):
         return ""
 
 
+def stamp(where, dirty):
+    exact = git(where, "describe", "--tags", "--exact-match", "HEAD")
+    if exact and not dirty:
+        return exact[:16]
+    sha = git(where, "rev-parse", "--short=7", "HEAD")
+    if not sha:
+        return ""
+    date = git(where, "show", "-s", "--format=%cd", "--date=format:%Y%m%d", "HEAD")
+    return (date + ("+" if dirty else "-") + sha)[:16]
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("usage: buildinfo.py OUT.lua")
@@ -57,6 +72,7 @@ def main():
         ("sha", git(where, "rev-parse", "HEAD")),
         ("date", git(where, "show", "-s", "--format=%cI", "HEAD")),
         ("dirty", status != ""),
+        ("stamp", stamp(where, status != "")),
     ]
     lines = ["-- buildinfo.lua: made by tools/buildinfo.py at build time; do not edit",
              "return {"]

@@ -61,7 +61,10 @@ local hooks = require "hooks"
 
 local M = {}
 
-M.BootText = "LuaMiniDexed\nLoading..."
+-- (buildinfo is made at build time: tools/buildinfo.py; its stamp is the
+-- version, or the commit's date and hash)
+local built, buildinfo = pcall(require, "buildinfo")
+M.BootText = "LuaMiniDexed\n" .. (built and buildinfo.stamp ~= "" and buildinfo.stamp or "Loading...")
 M.columns = nil
 
 local ESC = "\27"

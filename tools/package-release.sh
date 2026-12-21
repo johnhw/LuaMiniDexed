@@ -39,7 +39,7 @@ while getopts "c:o:kf" opt; do
 	o) OUT=$OPTARG ;;
 	k) KEEP=1 ;;
 	f) FORCE=1 ;;
-	*) sed -n '2,29p' "${BASH_SOURCE[0]}" >&2; exit 1 ;;
+	*) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}" >&2; exit 1 ;;
 	esac
 done
 shift $((OPTIND-1))
@@ -56,13 +56,9 @@ if [ -z "$FORCE" ]; then
 else
 	VERSION=$VERSION-$COMMIT
 fi
-STAMP=$VERSION
-[ ${#STAMP} -le 16 ] || STAMP=${STAMP:0:16}		# one display line
 OUT=${OUT:-$HOME/build/release/$VERSION}
-TC=$HOME/toolchains/arm-gnu-toolchain-13.3.rel1-x86_64
 SOUNDPLANTAGE=${SOUNDPLANTAGE:-$HOME/build/Soundplantage}
 CACHE=${HW_CACHE:-$HOME/build/hw-cache}
-BOOT=$CLONE/circle-stdlib/libs/circle/boot
 NAME=MiniDexed-$VERSION
 export MTOOLS_SKIP_CHECK=1
 for t in python3 mkfs.vfat mcopy sfdisk zip; do
@@ -75,13 +71,11 @@ sync() {
 }
 step() { echo "== $*"; }
 
-# 1-2. The tree, with the version on the boot screen (in the clone only)
+# 1-2. The tree. The version on the boot screen is buildinfo's stamp
+# (tools/buildinfo.py, at build time): the tag, as the tree is clean and at
+# it (checked below)
 step "sync to $CLONE, version $VERSION"
 sync
-trap 'sync' EXIT		# takes the stamp out again
-sed -i "s/^M.BootText = .*/M.BootText = \"LuaMiniDexed\\\\n$STAMP\"/" "$CLONE/src/lua/display.lua"
-sed -i "s/LuaMiniDexed\\\\nLoading\\.\\.\\./LuaMiniDexed\\\\n$STAMP/" "$CLONE/src/core/userinterface.cpp"
-grep -qF "LuaMiniDexed\\n$STAMP\"" "$CLONE/src/lua/display.lua" || { echo "package-release.sh: display.lua not stamped" >&2; exit 1; }
 
 # 3. The kernels
 mkdir -p "$CLONE/sdcard"
@@ -90,73 +84,38 @@ if [ -z "$KEEP" ]; then
 	for RPI in 5 4 3 2 1; do
 		if [ $RPI -gt 2 ]; then T=aarch64-none-elf; else T=arm-none-eabi; fi
 		step "kernel for RPI=$RPI (log: $CLONE/build-rpi$RPI.log)"
-		(cd "$CLONE" && PATH=$TC-$T/bin:$PATH RPI=$RPI bash -ex build.sh > "build-rpi$RPI.log" 2>&1) ||
+		(cd "$CLONE" && . notes/toolchain.sh && use_toolchain $T &&
+		 RPI=$RPI bash -ex build.sh > "build-rpi$RPI.log" 2>&1) ||
 			{ echo "package-release.sh: build failed: $CLONE/build-rpi$RPI.log" >&2; exit 1; }
 		cp "$CLONE"/src/kernel*.img "$CLONE/sdcard/"
 	done
 fi
+if [ -z "$FORCE" ]; then
+	grep -qF "stamp = \"${VERSION:0:16}\"," "$CLONE/src/lua/buildinfo.lua" ||
+		{ echo "package-release.sh: the kernels' version stamp is not $VERSION ($CLONE/src/lua/buildinfo.lua)" >&2; exit 1; }
+fi
 KERNELS=$(cd "$CLONE/sdcard" && ls kernel*.img)
 [ "$(echo "$KERNELS" | wc -l)" -ge 5 ] || { echo "package-release.sh: kernels missing in $CLONE/sdcard: $KERNELS" >&2; exit 1; }
 
-# 4. The card's files, as .github/workflows/build.yml puts them
+# 4. The card's files (tools/stage-card.sh, as CI's), with the release's
+# hardware (the board preset hwconfig/luaminidexed.lua: README.md's
+# pinout) in its minidexed.lua
 step "card files"
 rm -rf "$OUT" && mkdir -p "$OUT"
 STAGE=$OUT/stage
 CARD=$STAGE/sdcard
-mkdir -p "$CARD"
-[ -f "$BOOT/start4.elf" ] || (cd "$BOOT" && make)
-[ -f "$BOOT/armstub8-rpi4.bin" ] || (cd "$BOOT" && PATH=$TC-aarch64-none-elf/bin:$PATH make armstub64)
-cp -r "$BOOT"/* "$CARD/"
-rm -rf "$CARD"/config*.txt "$CARD/README" "$CARD/Makefile" "$CARD/armstub" "$CARD/COPYING.linux"
+HW_CACHE=$CACHE SOUNDPLANTAGE=$SOUNDPLANTAGE CMDLINE_EXTRA= \
+	bash "$CLONE/tools/stage-card.sh" -b luaminidexed "$CLONE" "$CARD"
 cp "$CLONE"/sdcard/kernel*.img "$CARD/"
-cp "$CLONE/src/config.txt" "$CLONE/src/config/minidexed.lua" "$CLONE/src/config/performance.lua" "$CARD/"
-echo "usbspeed=full fast=true socmaxtemp=78" > "$CARD/cmdline.txt"
-mkdir -p "$CARD/tools" "$CARD/lua" "$CARD/boards"
-cp "$CLONE/tools/ini2lua.py" "$CLONE/tools/schema.json" "$CARD/tools/"
-cp "$CLONE/getsysex.sh" "$CARD/"
-cp "$CLONE"/hwconfig/*.lua "$CARD/boards/"
-mkdir -p "$CARD/lua/library"		# for performances' load_scripts
-cp "$CLONE"/examples/scripts/*.lua "$CARD/lua/library/"
-mkdir -p "$CARD/pictures"		# screen.picture (the HDMI screen)
-cp "$CLONE"/examples/pictures/*.lua "$CARD/pictures/"
-[ -d "$SOUNDPLANTAGE/performance" ] ||
-	git clone --depth 1 https://github.com/Banana71/Soundplantage "$SOUNDPLANTAGE"
-cp -r "$SOUNDPLANTAGE/performance" "$SOUNDPLANTAGE"/*.pdf "$CARD/"
-python3 "$CLONE/tools/ini2lua.py" performance "$CARD/performance" >/dev/null
-find "$CARD/performance" -type f -iname '*.ini' -delete
-# Circle's template, never a configured one ($CACHE has a real network's)
-cp "$CLONE/circle-stdlib/libs/circle/addon/wlan/sample/hello_wlan/wpa_supplicant.conf" "$CARD/"
-mkdir -p "$CACHE/firmware"
-[ -f "$CACHE/firmware/brcmfmac43455-sdio.bin" ] ||
-	(cd "$CACHE/firmware" && make -f "$CLONE/circle-stdlib/libs/circle/addon/wlan/firmware/Makefile")
-mkdir -p "$CARD/firmware"
-cp "$CACHE"/firmware/* "$CARD/firmware/"
-# The release's hardware, as the README's pinout: a DAC on I2S, a 16x2 LCD
-# on an I2C backpack at 0x27, two encoders (the menus on GPIO 5, 6, 13; the
-# volume on 12, 16, 26); each line is changed in place, so the file reads as
-# it plays
-release_setting() {	# FROM TO: one line of the card's minidexed.lua
-	[ "$(grep -c -F -- "$1" "$CARD/minidexed.lua")" = 1 ] ||
-		{ echo "package-release.sh: not once in minidexed.lua: $1" >&2; exit 1; }
-	FROM=$1 TO=$2 perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/' "$CARD/minidexed.lua"
-}
-release_setting '  device = "pwm",     ' '  device = "i2s",     '
-release_setting '  type = "none",    ' '  type = "hd44780", '
-release_setting '  i2c_address = nil,        -- nil: on GPIO pins' '  i2c_address = 0x27,       -- nil: on GPIO pins'
-release_setting '    { clock = 10, data = 9, turn = "menu", switch = 11, press_turn' \
-	'    { clock = 5, data = 6, switch = 13, turn = "menu", press_turn'
-release_setting 'hold = "reboot", hold_time = 120000 },' 'hold = "reboot", hold_time = 120000 },
-    { clock = 12, data = 16, switch = 26, turn = "volume:4", click = "mute" },'
-# A Pi 4's TG preset, by name (one image serves every model)
-printf '\n-- A Pi 4 plays 32 TGs at 48 kHz (lua/tgpresets.lua)\nif platform.Model == 4 then engine.preset = "TG32 48kHz" end\n' >> "$CARD/minidexed.lua"
 grep -q '^\s*enabled = false,.*master switch' "$CARD/minidexed.lua" ||
 	{ echo "package-release.sh: the default minidexed.lua has the network on" >&2; exit 1; }
+grep -q '^\s*device = "i2s",' "$CARD/minidexed.lua" &&
 grep -q '^if platform.Model == 4 then engine.preset = "TG32 48kHz" end$' "$CARD/minidexed.lua" ||
-	{ echo "package-release.sh: the default minidexed.lua has no Pi 4 preset" >&2; exit 1; }
+	{ echo "package-release.sh: the card's minidexed.lua lacks the release's hardware (hwconfig/luaminidexed.lua)" >&2; exit 1; }
 
 # 5. The Lua modules as card copies (BUILD matches the stamped kernels)
 step "lua-modules"
-(cd "$CLONE/src" && python3 lua/embed.py --sd "$STAGE/lua-modules" lua/*.lua lua/*/*.lua)
+(cd "$CLONE/src" && python3 lua/embed.py --sd "$STAGE/lua-modules")
 mkdir -p "$STAGE/examples"
 cp -r "$CLONE/examples/scripts" "$STAGE/examples/"
 cp -r "$CLONE/examples/pictures" "$STAGE/examples/"
@@ -182,11 +141,8 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@UNDERLINE@/$(printf '%*s' ${#ETITLE} '' |
 # 6. The SD card image: one bootable FAT32 partition at 1 MiB
 step "image"
 IMG=$STAGE/$NAME.img
-truncate -s 256M "$IMG"
-echo 'start=2048, type=c, bootable' | sfdisk -q "$IMG"
-SECTORS=$(( $(stat -c %s "$IMG") / 512 - 2048 ))
-mkfs.vfat -F 32 -n MINIDEXED --offset 2048 "$IMG" $((SECTORS / 2)) >/dev/null
-mcopy -s -i "$IMG@@1M" "$CARD"/* ::/
+MT=$(bash "$CLONE/tools/make-image.sh" -p "$IMG" 256M)
+mcopy -s -i "$MT" "$CARD"/* ::/
 
 # 7. The readme
 TITLE="MiniDexed $VERSION (Lua edition)"
