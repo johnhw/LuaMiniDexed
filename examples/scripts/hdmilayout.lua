@@ -197,8 +197,8 @@ local Messages = { weight = 30, rows = {
 -- The synth: the performance, the tempo, the TGs in use (with a MIDI
 -- channel) of all, and a row a TG (its MIDI channel, voice, volume, pan
 -- and the notes it sounds); more TGs than fit are shown a page at a time,
--- paged by hand with Alt+Page Up and Down (panels.page), their rows shown
--- at the right of the headings
+-- paged by hand with Ctrl+Page Up and Down (panels.page), their rows shown
+-- at the right of the headings; a TG sounding no notes in grey
 local function pan(v)           -- (0 left, 64 centre, 127 right)
   if v == 64 then return "C" end
   return (v < 64 and "L%d" or "R%d"):format(math.abs(v - 64))
@@ -214,6 +214,7 @@ local function in_use()
   return n
 end
 local Sounding = { { 0, 240 }, { 1e9, "bright_green" } }
+local Idle = P.role("idle", 243)         -- a TG's row while it sounds no notes (a grey)
 local Synth = { weight = 46, name = "synth", title = "Synth", align = "left", role = "synth",
                 widgets = {
   P.value("Performance", function() return performance.name(performance.current()) end,
@@ -232,7 +233,8 @@ local Synth = { weight = 46, name = "synth", title = "Synth", align = "left", ro
     { heading = "Pan", fn = tg_setting("pan"), format = pan, width = 3, align = "right" },
     { heading = "Notes", fn = function(tg) return (synth.voice_count(tg)) end, width = 5,
       align = "right", colours = Sounding },
-  }, { count = synth.tg_count, range = "%d-%d/%d" }),
+  }, { count = synth.tg_count, range = "%d-%d/%d",
+       row_fg = function(tg) if synth.voice_count(tg) == 0 then return Idle end end }),
 } }
 
 -- The Lua console (screenconsole.lua: F12 on a PC keyboard), and what Lua

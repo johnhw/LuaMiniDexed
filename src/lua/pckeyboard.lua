@@ -30,7 +30,7 @@
 -- M.BeforeMenus' keys come before the menus' (after M.focus, below; and
 -- not before an editor of theirs that takes every key: menukeys.modal): Shift+Page Up and Page
 -- Down page the screen's system log, Shift+End has it follow the newest
--- lines again (screenui.lua); Alt+Page Up and Page Down page the screen's
+-- lines again (screenui.lua); Ctrl+Page Up and Page Down page the screen's
 -- tables (panels.page, the dashboard's TGs). An action with nothing to do
 -- (no log or table shown) leaves the key to the menus and M.Bindings, as
 -- if it had none here: Page Up and Down then change the program.
@@ -101,7 +101,7 @@ M.Bindings = {
 -- screen's system log (screenui.lua) and tables (panels.lua)
 M.BeforeMenus = {
   shift = { [K.PageUp] = "log_page_up", [K.PageDown] = "log_page_down", [K.End] = "log_follow" },
-  alt = { [K.PageUp] = "table_page_up", [K.PageDown] = "table_page_down" },
+  ctrl = { [K.PageUp] = "table_page_up", [K.PageDown] = "table_page_down" },
 }
 
 M.RepeatDelay = 400             -- ms before a held key repeats (0: never)

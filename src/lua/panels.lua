@@ -35,7 +35,7 @@
 --                           last to the first; held there for their hold.
 --                           The actions table_page_down and table_page_up
 --                           do it (amount: whole pages, default 1;
---                           pckeyboard.lua: Alt+Page Down, Alt+Page Up).
+--                           pckeyboard.lua: Ctrl+Page Down, Ctrl+Page Up).
 --                           true, or nil and why (pages not a whole number
 --                           or 0, no such table shown: then the action
 --                           gives false, the key not used)
@@ -143,7 +143,7 @@
 --           the label, then under it [█████24%░░░░] (one row with
 --           inline = true): fn() -> a value; format as value's (default:
 --           a percentage of min-max); every default 60
---   panels.table(columns, { count, lines, page, hold, range, every })
+--   panels.table(columns, { count, lines, page, hold, range, row_fg, every })
 --           a row for each of count (a number, or fn() -> it), its cells
 --           from columns { { heading, fn, width, align, format, colours,
 --           fg }, ... }: fn(i) -> row i's value, shown as a value's (format,
@@ -152,8 +152,10 @@
 --           row above, in the labels' colour (if any column has one).
 --           lines: the rows shown (default: the rows left; then it is the
 --           panel's last widget); more than fit are shown a page at a time,
---           the next every page ms (default 4000; 0: none), or as paged
---           (panels.page: then for hold ms, default 30000, it stays). range:
+--           as paged (panels.page), or the next every page ms (default 0:
+--           only as paged; paged by hand, it stays for hold ms, default
+--           30000, before it goes on). row_fg: fn(i) -> a colour for every
+--           cell of row i (but an error's), or nil (each its own). range:
 --           a format of the first row up, the last and count ("%d-%d/%d"),
 --           shown at the right of the headings' row while paged (a table
 --           with no headings, or a format that does not take three
@@ -706,8 +708,8 @@ local Failed = {}               -- (a cell showing its source's error)
 
 -- Cell k of w: v (or err) at (x, y), span cells wide, as o (format,
 -- colours, fg, align) has it, if it changed
-local function cell(w, s, o, k, v, err, x, y, span)
-  local fg = err and s.error or colour_of(o.colours, v, o.fg)
+local function cell(w, s, o, k, v, err, x, y, span, row_fg)
+  local fg = err and s.error or row_fg or colour_of(o.colours, v, o.fg)
   local now = err and Failed or v
   if now == w.shown[k] and fg == w.shown_fg[k] then return end
   w.shown[k], w.shown_fg[k] = now, fg
@@ -1004,8 +1006,9 @@ end
 
 local ColumnSpec = { heading = Text, fn = Fn, width = whole(1), align = Align, format = Format,
                      colours = Levels, fg = Colour }
-local Table = kind("table", { count = Count, lines = whole(1), page = { Ms, 4000 },
-                              hold = { Ms, 30000 }, range = Text, every = { Ms, 250 } })
+local Table = kind("table", { count = Count, lines = whole(1), page = { Ms, 0 },
+                              hold = { Ms, 30000 }, range = Text, row_fg = Fn,
+                              every = { Ms, 250 } })
 function M.table(columns, o)
   if type(columns) ~= "table" or #columns == 0 then bad("table", "columns", columns, "a list") end
   local cols, heading = {}, false
@@ -1084,13 +1087,14 @@ function Table.update(w, s, ms)
   end
   for r = 1, lines do
     local i, base = w.first + r, (r - 1) * ncols
+    local rfg = w.row_fg and not err and i <= n and call(w, w.row_fg, i) or nil
     for k = 1, ncols do
       local c, span = w.cols[k], w.span[k]
       if span > 0 then
         local v, e
         if err then e = r == 1 and k == 1 and err or nil      -- (the count failed)
         elseif i <= n then v, e = call(w, c.fn, i) end
-        cell(w, s, c, base + k, v, e, w.at[k], w.top + r - 1, span)
+        cell(w, s, c, base + k, v, e, w.at[k], w.top + r - 1, span, rfg)
       end
     end
   end

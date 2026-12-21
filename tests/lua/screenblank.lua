@@ -21,8 +21,9 @@
 --   5. A panels log named "log" (as hdmilayout.lua's): its pane "log.log"
 --      paged, the mark on its frame's top line; a background redrawn keeps
 --      the mark; a relayout forgets it.
---   6. The keys' overlaps: with no log or table shown, Shift or Alt+Page
---      Up and Down change the program (as without Shift or Alt); in the
+--   6. The keys' overlaps: with no log shown, Shift+Page Up and Down
+--      change the program (as without Shift), and with no table shown
+--      Ctrl+Page Up and Down do nothing; in the
 --      menus' list to choose from, Shift+Page Down and Shift+End move it,
 --      and in a name typed Shift+End moves the cursor (the log not paged).
 -- The hash covers each check's name and result.
@@ -285,8 +286,8 @@ function M.run(log)
     -- 6. the keys' overlaps
     check("no log: Shift+Page Up is program up", sent(K.PageUp, K.Shift), "program_up")
     check("Shift+Page Down: program down", sent(K.PageDown, K.Shift), "program_down")
-    check("no table: Alt+Page Up is program up", sent(K.PageUp, K.Alt), "program_up")
-    check("Alt+Page Down: program down", sent(K.PageDown, K.Alt), "program_down")
+    check("no table: Ctrl+Page Up does nothing", sent(K.PageUp, K.Ctrl), nil)
+    check("Ctrl+Page Down: nothing", sent(K.PageDown, K.Ctrl), nil)
     shown = panels.show { cols = {
       { size = 40, name = "menu", widgets = { panels.menu() } },
       { name = "log", widgets = { panels.log { level = "notice" } } } } }

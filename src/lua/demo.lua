@@ -8,11 +8,13 @@
 --   demo.stop()
 --   demo.running()
 --
--- The notes go through midi.play: the built-in handling, as if they came
--- in on the channel, without the hooks. So they play in whatever the TGs
--- on that channel have (the start-up performance at boot). A midi.in hook
--- that runs before any other stops the demo at the first note on from any
--- device (the note itself plays as usual); a panic stops it too.
+-- The notes come in through midi.input, from the device M.Device, as if
+-- received on the channel: the MIDI hooks see them (the screen's MIDI log,
+-- a script's filter), then they play in whatever the TGs on that channel
+-- have (the start-up performance at boot). A midi.in hook that runs before
+-- any other stops the demo at the first note on from any other device (the
+-- note itself plays as usual); a panic stops it too. As MIDI coming in,
+-- the demo keeps a blanked screen shown (screenui.lua).
 
 local bit = require "bit"
 local midi = require "midi"
@@ -28,6 +30,7 @@ M.Channel = 1                   -- as if received on it
 M.Step = 500                    -- ms a note lasts
 M.Velocity = 100
 M.Gate = 0.8                    -- the part of a step a note sounds
+M.Device = "demo"               -- the device its notes come in from (midi.input)
 
 local NoteOn, NoteOff = 0x90, 0x80
 local task, gate                -- the sched tasks
@@ -35,7 +38,7 @@ local channel, note, index = 0, nil, 0
 
 local function note_off()
   if note then
-    midi.play(NoteOff + channel, note, 0)
+    midi.input(M.Device, NoteOff + channel, note, 0)
     note = nil
   end
 end
@@ -45,12 +48,12 @@ local function step(ms)
   if performance.busy() then return end -- the performance is loading
   index = index % #M.Scale + 1
   note = M.Scale[index]
-  midi.play(NoteOn + channel, note, M.Velocity)
+  midi.input(M.Device, NoteOn + channel, note, M.Velocity)
   gate = sched.after(ms * M.Gate, note_off)
 end
 
-local function note_in(_, data, n)
-  if n >= 3 and bit.band(data[0], 0xF0) == NoteOn and data[2] > 0 then
+local function note_in(device, data, n)
+  if device ~= M.Device and n >= 3 and bit.band(data[0], 0xF0) == NoteOn and data[2] > 0 then
     log("a note on arrived: stopped")
     M.stop()
   end

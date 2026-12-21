@@ -451,9 +451,9 @@ function M.run(log)
         report[0], report[1] = 0, 0
         midi.keys(report, 8, "ukbd-test")
       end
-      key(keycodes.PageUp, 0x04)                -- (left Alt)
+      key(keycodes.PageUp, 0x01)                -- (left Ctrl)
       panels.update(1)
-      same(up(), "1 2 ", "Alt+Page Up: paged back")
+      same(up(), "1 2 ", "Ctrl+Page Up: paged back")
       local no, why = panels.page(1, "nosuch")
       check(not no and tostring(why):find("no table", 1, true), "no table there: " .. tostring(why))
       check(not panels.page(0.5), "pages not whole: refused")

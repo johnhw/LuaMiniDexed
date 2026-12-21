@@ -964,7 +964,7 @@ handling (notes on two letter rows, the menus on the arrows) altogether, and
 Shift+Tab (the TG before), `Bindings.ctrl` Ctrl+Z `undo` and Ctrl+Y `redo`. A key with
 Shift or Alt and no binding there is looked up in `Bindings[""]`; a key with Ctrl plays
 no note. `pckeyboard.BeforeMenus`, keyed the same, comes before the menus' keys:
-Shift+Page Up, Page Down and End page the screen's log, Alt+Page Up and Page Down its
+Shift+Page Up, Page Down and End page the screen's log, Ctrl+Page Up and Page Down its
 tables (`table_page_up`, `table_page_down`). It waits while the menus' list to choose
 from, number field or a name being typed has the keys (`menukeys.modal()`), and an
 action there with nothing to do (no log or table shown: it returns false) leaves the key

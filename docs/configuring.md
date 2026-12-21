@@ -386,8 +386,8 @@ frame's top line. The log paged is the first log pane that shows every source's 
 the plain screen's, or a panels layout's log with a level (`hdmilayout.lua`'s System
 log); `screenui.LogPane` names another (`modules = { screenui = { LogPane = "syslog.log"
 } }`: a panel's log pane is named after the panel, then `.log`). With no log shown the
-keys do what they do without Shift (Page Up and Down change program), and so do Alt+Page
-Up and Down with no table shown. In the menus' list to choose from, a number being typed
+keys do what they do without Shift (Page Up and Down change program); Ctrl+Page Up and
+Down with no table shown do nothing. In the menus' list to choose from, a number being typed
 or a name, the keys are the menus' (Shift+End goes to the end there). The actions
 `log_page_up`, `log_page_down` and `log_follow` do the same from a button, an encoder or
 a MIDI button. While the Lua console has the keys (F12), Page Up and Down page its output
@@ -535,9 +535,10 @@ time, the next every `page` ms (4000; 0: not by itself). `P.page(1)` pages the t
 shown that have more rows than fit on (`P.page(-1)` back, round from either end;
 `P.page(1, "synth")` only those of a panel),
 and so do the actions `table_page_down` and `table_page_up` (their amount: whole pages),
-which Alt+Page Down and Alt+Page Up run on a PC keyboard (with no table to page, the key
-does what it does without Alt); a table paged by hand stays there for `hold` ms (30000)
-before it pages by itself again. `range = "%d-%d/%d"` shows the rows up (the first, the
+which Ctrl+Page Down and Ctrl+Page Up run on a PC keyboard. A table pages only by hand
+unless `page` (ms) is given; then a table paged by hand stays there for `hold` ms
+(30000) before it pages by itself again. `row_fg = fn(i)` gives every cell of row i a
+colour (nil: each its own). `range = "%d-%d/%d"` shows the rows up (the first, the
 last, of all) at the right of the headings' row while there are more than fit (a table
 with a range needs headings). A cell is drawn only when its value changes (so a `format`
 depends on the value alone), and only the rows shown are read, so a table of 64 rows
@@ -571,8 +572,8 @@ configuration panels, the Lua console, a keyboard and the log. Its Synth panel s
 the performance's name, the tempo, the TGs in use (those with a MIDI channel) of all
 (`TGs 13/64`), and a table of the TGs: each one's MIDI channel, voice, volume, pan and
 the notes it sounds. More TGs than fit are shown a page at a time, the rows up at the
-right of its headings (`21-30/64`); Alt+Page Up and Alt+Page Down page them by hand, and
-the paging by itself waits 30 s after. Its Stats panel's Heart square flashes on each beat: in time with the music
+right of its headings (`21-30/64`); Ctrl+Page Up and Ctrl+Page Down page them. A TG
+sounding no notes is greyed. Its Stats panel's Heart square flashes on each beat: in time with the music
 while the transport runs, and at the tempo set while it is stopped, so it also shows
 that the screen is alive. The Stats panel reads the CPU guard (`cpuguard.state()`): a
 TG's voices as the guard caps them, the temperature, the clock, the C heap left, and

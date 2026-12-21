@@ -58,7 +58,7 @@ M.Pages = {
     { "Keypad +  -", "the master volume" },
     { "Shift+Page Up  Down", "page back through the system log" },
     { "Shift+End", "the system log's newest lines again" },
-    { "Alt+Page Up  Down", "page the TGs' table" },
+    { "Ctrl+Page Up  Down", "page the TGs' table" },
     { "F1", "this help" },
     { "F12", "the Lua console" },
     "",

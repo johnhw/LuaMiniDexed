@@ -96,8 +96,8 @@ With Ctrl held, no key plays a note: Ctrl+Z undoes the last change made through 
 menus (and shows its item), Ctrl+Y makes it again. F12 gives the keys to the screen's
 Lua console, if the layout has one, and F12 again gives them back. Shift+Page Up and
 Shift+Page Down page the screen's log back and forward, and Shift+End shows the newest
-lines again. Alt+Page Up and Alt+Page Down page the dashboard's list of TGs. With no
-log or list of TGs on the screen they change program, as Page Up and Down do.
+lines again. Ctrl+Page Up and Ctrl+Page Down page the dashboard's list of TGs. With no
+log on the screen, Shift+Page Up and Down change program, as Page Up and Down do.
 
 ## 4. More sounds
 
