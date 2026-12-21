@@ -41,9 +41,14 @@ LUAJIT_PATCH = $(abspath patches/luajit-baremetal.diff)
 LUAJIT_TARGET_CFLAGS = $(ARCHCPU) -fsigned-char -g \
 		       -I $(abspath $(NEWLIBDIR))/include
 
+# (The patch is LuaJIT's only change: a tree with another, an older patch's,
+# is put back as LuaJIT has it before the patch is applied.)
 $(LUAJIT_LIB): $(LUAJIT_PATCH)
 	@cd $(LUAJIT_DIR) && (git apply -R --check $(LUAJIT_PATCH) 2>/dev/null \
-		|| (echo "  PATCH LuaJIT" && git apply $(LUAJIT_PATCH)))
+		|| (echo "  PATCH LuaJIT" \
+		    && (git diff --quiet || (echo "  (an older patch's changes taken back first)" \
+					     && git checkout -- .)) \
+		    && git apply $(LUAJIT_PATCH)))
 	@echo "  MAKE  LuaJIT ($(PREFIX), host: $(LUAJIT_HOST_CC))"
 	@$(MAKE) -s -C $(LUAJIT_SRC) libluajit.a \
 		CC=gcc HOST_CC="$(LUAJIT_HOST_CC)" CROSS=$(PREFIX) \
