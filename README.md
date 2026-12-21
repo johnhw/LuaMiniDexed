@@ -60,6 +60,12 @@ LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). T
 - **Changing settings while running**, from the serial or telnet console, a script, MIDI learn or an action. Settings that need a restart say so.
 - See [Quick start](docs/quickstart.md), [Configuring](docs/configuring.md), [Using Lua](docs/using_lua.md), [Live coding](docs/live_coding.md) and the [Lua API](docs/lua_api.md).
 
+## The HDMI screen
+
+![The dashboard on the HDMI screen: audio, MIDI and OSC activity, the configuration, the TGs playing, the menus, a Lua console, the notes on an 88-key strip and the system log](docs/images/dashboard.png)
+
+With a monitor or TV on HDMI, the dashboard comes up at boot (above: a Pi 4 playing the Soundplantage performance *Piano + Pad*). The panels show the audio and MIDI coming in and going out, the configuration, the CPU and the devices found, the TGs and what they play, and the menus, worked from a USB PC keyboard (F1 for help). The Lua console runs code typed at it, and the system log can be paged back. The layout is a Lua script, [`examples/scripts/hdmilayout.lua`](examples/scripts/hdmilayout.lua), built from panels and widgets you can rearrange; see [Configuring](docs/configuring.md#hdmi-screen).
+
 ## The patch editor
 
 ![The patch editor: TG 1 of a performance, with its voice, operators and envelopes](docs/images/patch_editor.png)
