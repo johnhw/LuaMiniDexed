@@ -99,7 +99,15 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 		m_nTGDelayFade[nTG] = 0;
 	}
 
-	// Lua sets the defaults (main.lua: synth.boot)
+	// Every TG parameter's default (tgparam.h) applied, so that the engine
+	// is as its stored parameters say before Lua sets anything
+	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
+	{
+		for (unsigned p = 0; p < TGParamCount; p++)
+		{
+			ApplyTGParam (p, nTG, (float) TGParamInfo[p].nDefault);
+		}
+	}
 }
 
 // A change of a TG's output delay crossfades over this many samples

@@ -40,22 +40,6 @@ local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift,
 
 local Omni, Disabled = channels.Omni, channels.Disabled
 
--- The TG parameters M.boot sets again from the state, in order, after the
--- defaults below: the engine's controllers as the stored parameters say
--- (each modulation source's range and what it moves: perf.Controllers)
-M.BootParams = { "pitch_bend.range", "pitch_bend.step" }
-for _, c in ipairs(perf.Controllers) do
-  for _, part in ipairs { "range", "pitch", "amplitude", "eg_bias" } do
-    M.BootParams[#M.BootParams + 1] = c .. "." .. part
-  end
-end
-for _, name in ipairs { "pan", "reverb_send", "delay_send", "compressor.enabled",
-    "compressor.pre_gain", "compressor.threshold", "compressor.ratio",
-    "compressor.attack", "compressor.release" } do
-  M.BootParams[#M.BootParams + 1] = name
-end
-
-
 -- [tg] = { bank (1-16384), bank_msb (as MIDI bank select sets it), voice
 -- (1-32), channel, prev_channel, note_low, note_high, note_shift,
 -- note_every, note_offset, velocity_low, velocity_high, op_mask, delay
@@ -89,25 +73,19 @@ end
 ---------------------------------------------------------------------------
 -- The state
 
--- Every TG's state before the start-up: what the engine starts with, for
--- the inactive TGs too
-M.Initial = {
-  bank = 1, bank_msb = 0, voice = 1, channel = Disabled, prev_channel = Disabled,
-  note_low = 0, note_high = 127, note_shift = 0,
-  note_every = 1, note_offset = 0,
-  velocity_low = 1, velocity_high = 127,
-  op_mask = 63,
-  -- and the default of each TG parameter that is a setting (below)
+-- The state's keys that are kept here, not by the engine, and the
+-- performance setting each starts at the default of (perffile.lua); the
+-- engine's parameters start at their defaults (M.params: the engine has
+-- applied them, and they are perffile's: checked below)
+local StateKeys = {
+  bank = "bank", voice = "voice", channel = "channel", prev_channel = "channel",
+  note_low = "note_low", note_high = "note_high", note_shift = "note_shift",
+  note_every = "note_filter.every", note_offset = "note_filter.offset",
+  velocity_low = "velocity_low", velocity_high = "velocity_high",
+  op_mask = "ops_on", delay = "delay_ms",
 }
 
-local function init_state()
-  active = native.md_tg_count()
-  for tg = 1, native.md_tg_max() do
-    local s = {}
-    for k, v in pairs(M.Initial) do s[k] = v end
-    tgs[tg] = s
-  end
-end
+local init_state                -- (below: M.params first)
 
 -- The settings synth.lua reads (again when they change: config.set)
 function M.configure(cfg)
@@ -166,7 +144,6 @@ do
     local def = { id = p, min = lo, max = hi, default = info.def, setting = info.setting ~= 0 }
     M.params[name] = def
     if def.setting then
-      M.Initial[name] = def.default
       setters[name] = function(tg, v)
         v = whole(v)
         set(tg, p, v)
@@ -180,6 +157,20 @@ do
       setters[name] = function(tg, v) set(tg, p, whole(v)) end
     end
     id = id + 1
+  end
+end
+
+-- Every TG's state before the start-up, as the engine starts (the
+-- inactive TGs too)
+function init_state()
+  active = native.md_tg_count()
+  for tg = 1, native.md_tg_max() do
+    local s = { bank_msb = 0 }
+    for name, p in pairs(M.params) do
+      if p.setting then s[name] = p.default end
+    end
+    for key, path in pairs(StateKeys) do s[key] = perf.by_path[path][3] end
+    tgs[tg] = s
   end
 end
 
@@ -789,13 +780,6 @@ function M.sysex_bank_add(msg)
   return bank, err
 end
 
--- The start-up state, set by M.boot() before the start-up performance.
--- Change it before main.start() runs, e.g. from a script on the SD card.
-M.Defaults = {
-  -- each active TG (the controllers come from M.initial)
-  volume = 100, expression = 127, voice = 1,
-}
-
 -- The master volume, 0-127 as the settings have it (sound.master_volume;
 -- the engine squares it for loudness): set (kept to the range, fractions
 -- allowed) and read (to the nearest step). M.VolumeStep: the menu's step,
@@ -812,25 +796,18 @@ end
 function M.mute(on) native.md_mute(on and 1 or 0) end
 function M.muted() return native.md_mute(-1) == 1 end
 
--- The start-up (main.lua): the master volume and the effects (their route
--- and the settings' values) from the settings, the defaults above, and
--- voice 1 of each TG's bank (with that voice's own transpose).
+-- The start-up (main.lua), before the start-up performance: the master
+-- volume and the effects (fx.start) from the settings, and each active
+-- TG's voice (its default: the engine has applied every parameter's) and
+-- compressor (as the settings may force it). A start-up performance that
+-- does not load leaves this, which is the empty performance's state.
 function M.boot(cfg)
-  local d = M.Defaults
-  local fx = require "fx"
   M.set_master_volume(cfg.sound.master_volume)
-  local ok, err = fx.route(cfg.sound.effects_route or fx.DefaultRoute)
-  if not ok then
-    fault.warn("minidexed.lua", "sound.effects_route: " .. err .. ": the default route is used")
-    fx.route(fx.DefaultRoute)
-  end
-  fx.configure(cfg)
+  require("fx").start(cfg)
   for tg = 1, active do
     local s = tgs[tg]
-    setters.volume(tg, d.volume)
-    setters.expression(tg, d.expression)
-    M.voice_select(tg, d.voice)
-    for _, name in ipairs(M.BootParams) do setters[name](tg, s[name]) end
+    M.voice_select(tg, s.voice)
+    set_compressor(tg, s["compressor.enabled"])
   end
 end
 
@@ -885,9 +862,10 @@ for _, row in ipairs(perf.tg_schema) do
   local info = M.params[row[1]]
   if info then
     local lo, hi = row.min or 0, row.max or (row.choices and #row.choices - 1) or 1
-    assert(info.min <= lo and hi <= info.max,
-      ("perffile.lua: %s: range %s..%s, outside the engine's %d..%d"):format(row[1],
-      tostring(lo), tostring(hi), info.min, info.max))
+    local def = perf.to_number(row, row[3])
+    assert(info.min == lo and hi == info.max and def == info.default,
+      ("perffile.lua: %s: range %s..%s, default %s; the engine's %d..%d, %d (core/tgparam.h)")
+      :format(row[1], tostring(lo), tostring(hi), tostring(def), info.min, info.max, info.default))
   end
 end
 

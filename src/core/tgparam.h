@@ -23,9 +23,9 @@
 // A name is the setting's path in a performance file (lua/perffile.lua), so
 // Lua (md_tg_param_info) binds each setting to its row by name: a setting
 // with no row of its name is bound by hand in lua/synth.lua. The range is
-// what the engine takes and the default the TG's state until Lua sets it:
-// a setting's own range and default are perffile.lua's, which synth.lua checks
-// are in this range.
+// what the engine takes and the default the TG's state until Lua sets it
+// (CSynthEngine applies every default at its start): a setting's row in
+// perffile.lua has the same range and default (synth.lua checks at boot).
 //
 // X (Id, name, min, max, default, setting)
 //   setting	1: a setting (synth.lua keeps it, the menus show it);
