@@ -166,8 +166,27 @@ void CmDNSPublisher::Run (void)
 	{
 		// Three times when a service is published, then once before
 		// the short TTL runs out
+		// (waited on a second at a time: what comes to the socket is
+		// read and dropped, else it is queued for ever: anyone who sends
+		// to port 5353 from port 5353 filled the heap)
 		m_Event.Clear ();
-		const unsigned nTimes = m_Event.WaitWithTimeout ((TTLShort - 10) * 1000000) ? 1 : 3;
+		bool bTimedOut = true;
+		for (unsigned nSecond = 0; nSecond < TTLShort - 10; nSecond++)
+		{
+			for (unsigned n = 0; n < 64; n++)
+			{
+				if (m_pSocket->Receive (m_Buffer, sizeof m_Buffer, MSG_DONTWAIT) <= 0)
+				{
+					break;
+				}
+			}
+			if (!m_Event.WaitWithTimeout (1000000))
+			{
+				bTimedOut = false;
+				break;
+			}
+		}
+		const unsigned nTimes = bTimedOut ? 1 : 3;
 		for (unsigned i = 1; i <= nTimes; i++)
 		{
 			m_Mutex.Acquire ();

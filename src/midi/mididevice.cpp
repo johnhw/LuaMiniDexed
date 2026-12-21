@@ -137,12 +137,19 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 	}
 
 	// A full reset, F0 7D 4D 44 05 flags F7 (flags: 1 safe mode): taken
-	// here, so that it works even if Lua is stuck
+	// here, so that it works even if Lua is stuck. From network MIDI only
+	// if allowed (s_bNetworkReset), as the other script commands.
 	if (   nLength == 7 && pMessage[0] == 0xF0 && pMessage[1] == 0x7D
 	    && pMessage[2] == 0x4D && pMessage[3] == 0x44 && pMessage[4] == 0x05
 	    && pMessage[6] == 0xF7)
 	{
-		if (CLuaEngine::Get () != 0)
+		bool bNetwork = m_DeviceName.compare ("rtp") == 0 || m_DeviceName.compare ("udp") == 0;
+		if (bNetwork && !s_bNetworkReset)
+		{
+			LOGWARN ("Reset SysEx from %s refused (lua.script_sysex_network)",
+				 m_DeviceName.c_str ());
+		}
+		else if (CLuaEngine::Get () != 0)
 		{
 			CLuaEngine::Get ()->RequestReset (pMessage[5] & 1);
 		}
@@ -226,6 +233,8 @@ bool CMIDIDevice::InjectPacket (const char *pDeviceName, const u8 *pData, size_t
 	       && Iterator->second->HandlePacket (pData, nLength, nCable);
 }
 
+volatile bool CMIDIDevice::s_bNetworkReset = false;
+
 bool CMIDIDevice::SendTo (const char *pDeviceName, const u8 *pMessage,
 			  size_t nLength, unsigned nCable)
 {
@@ -242,6 +251,10 @@ bool CMIDIDevice::SendTo (const char *pDeviceName, const u8 *pMessage,
 		TraceWrite (TraceMIDI, "send %s %u %s", pDeviceName, nCable, Hex);
 	}
 
+	if (nCable > 15)		// (USB MIDI has 16: Circle asserts past them)
+	{
+		return false;
+	}
 	Iterator->second->Send (pMessage, nLength, nCable);
 
 	return true;

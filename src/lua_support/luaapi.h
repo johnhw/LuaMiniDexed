@@ -207,6 +207,8 @@ extern "C"
 	/* The panics (CMiniDexed::Panic): FF, or CC 120, 121 or 123 */	\
 	X (void, md_midi_panic, (const uint8_t *pMessage, unsigned nLength)) \
 	X (void, md_midi_ignore_all_notes_off, (int bIgnore))		\
+	/* The reset SysEx from network MIDI (rtp, udp): taken or not */	\
+	X (void, md_midi_network_reset, (int bAllow))			\
 	X (void, md_tg_reset_controllers, (unsigned nTG))			\
 	X (int, md_midi_send, (const char *pDevice, const uint8_t *pMessage, \
 			       unsigned nLength, unsigned nCable))	\
@@ -676,6 +678,10 @@ public:
 	// when it has started
 	static bool USBRequested (void);
 	static void SetUSBStarted (void);
+
+	// Before a full reset: the old state's UDP sockets (md_udp_open)
+	// closed, as the new one does not know them (synthapi.cpp)
+	static void CloseUDPSockets (void);
 
 	// Event queue producers. RegisterDevice runs at task level; PushMIDI
 	// may be called from IRQ handlers on core 0. PushMIDI returns false

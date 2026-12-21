@@ -43,6 +43,9 @@
 
 LOGMODULE("applemidi");
 
+// A SysEx in segments goes on in the next packet (one session at a time)
+static bool s_bSysExGoing = false;
+
 constexpr u16 AppleMIDISignature = 0xFFFF;
 constexpr u8 AppleMIDIVersion    = 2;
 
@@ -292,12 +295,21 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 			while (q < pEnd && *q != 0xF0 && *q != 0xF7 && *q != 0xF4)
 				++q;
 			const u8 nTail = q < pEnd ? *q : 0;
+			// A segment after the first (F7 ...) whose SysEx did not
+			// begin here (its first segment lost): dropped, as its
+			// bytes alone would be taken as data of the last status
+			// (notes, that never end)
+			const bool bOrphan = nByte == 0xF7 && !s_bSysExGoing;
+			if (bOrphan)
+				LOGDBG("SysEx segment without its start: dropped");
 			if (nByte == 0xF0)
 				pHandler->OnAppleMIDIDataReceived(p, 1);
-			if (nTail != 0xF4 && q > p + 1)
+			if (!bOrphan && nTail != 0xF4 && q > p + 1)
 				pHandler->OnAppleMIDIDataReceived(p + 1, q - (p + 1));
-			if (nTail == 0xF7)
+			if (!bOrphan && nTail == 0xF7)
 				pHandler->OnAppleMIDIDataReceived(q, 1);
+			// (going on: it ends in F0, or the packet ends first)
+			s_bSysExGoing = !bOrphan && (nTail == 0xF0 || nTail == 0);
 			nRunningStatus = 0;
 			p = q < pEnd ? q + 1 : pEnd;
 			continue;
@@ -665,6 +677,7 @@ void CAppleMIDIParticipant::ConnectedState()
 // A connected session has ended: the handler lets go of what it held
 void CAppleMIDIParticipant::EndSession()
 {
+	s_bSysExGoing = false;
 	m_pHandler->OnAppleMIDISessionEnd();
 	Reset();
 }

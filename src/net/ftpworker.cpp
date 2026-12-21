@@ -25,6 +25,7 @@
 
 #include <circle/logger.h>
 #include <circle/net/in.h>
+#include <circle/net/error.h>
 #include <circle/net/netsubsystem.h>
 #include <circle/sched/scheduler.h>
 #include <circle/timer.h>
@@ -49,6 +50,9 @@ constexpr size_t TextBufferSize = 512;
 // for this long (TCP's Send waits for ever otherwise: FTP, one session at a
 // time, was gone until a reboot)
 constexpr unsigned int SocketTimeout = 60;
+// Not logged in this long after connecting: closed (the one session would
+// otherwise be held by anyone who connects and keeps sending)
+constexpr unsigned int LoginTimeout = 30;
 constexpr unsigned int NumRetries = 3;
 // A passive data connection the client does not open in this time is given
 // up (each of the NumRetries tries): else the worker waited for ever
@@ -164,9 +168,16 @@ void CFTPWorker::Run()
 
 	CTimer* const pTimer = CTimer::Get();
 	unsigned int nTimeout = pTimer->GetTicks();
+	const unsigned int nConnected = nTimeout;
 
 	while (m_pControlSocket)
 	{
+		if (!LoggedIn() && pTimer->GetTicks() - nConnected >= LoginTimeout * HZ)
+		{
+			LOGNOTE("Not logged in after %u s: closed", LoginTimeout);
+			break;
+		}
+
 		// (Receive takes up to a frame, and drops what does not fit)
 		const int nReceiveBytes = m_pControlSocket->Receive(m_ControlBuffer, sizeof(m_ControlBuffer), MSG_DONTWAIT);
 
@@ -730,9 +741,18 @@ void CFTPWorker::Store(const char* pArgs)
 			continue;
 		}
 
-		// All done
+		// All done: the client closed the data connection (FIN). Reset
+		// (a client that cancelled, a connection lost): cut short, the
+		// file kept as it was (circle-tcp-fin.diff tells them apart)
 		if (nReceiveResult < 0)
 		{
+			if (nReceiveResult != -NET_ERROR_NOT_CONNECTED)
+			{
+				LOGWARN("Upload cut short (error %d): the file is kept as it was",
+					nReceiveResult);
+				bSuccess = false;
+				break;
+			}
 			LOGNOTE("Receive done, no more data");
 			if (nBuffered > 0 && !WriteBuffered())
 				bSuccess = false;

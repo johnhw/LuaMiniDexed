@@ -1,0 +1,17 @@
+--- a/lib/net/tcpconnection.cpp
++++ b/lib/net/tcpconnection.cpp
+@@ -473,11 +473,13 @@
+ 	{
+ 		switch (m_State)
+ 		{
++		case TCPStateCloseWait:		// the peer ended it (FIN): all came
++			return -NET_ERROR_NOT_CONNECTED;
++
+ 		case TCPStateClosed:
+ 		case TCPStateListen:
+ 		case TCPStateFinWait1:
+ 		case TCPStateFinWait2:
+-		case TCPStateCloseWait:
+ 		case TCPStateClosing:
+ 		case TCPStateLastAck:
+ 		case TCPStateTimeWait:

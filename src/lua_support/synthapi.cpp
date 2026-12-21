@@ -126,6 +126,11 @@ void md_midi_ignore_all_notes_off (int bIgnore)
 	if (s_pSynth != 0) s_pSynth->SetIgnoreAllNotesOff (bIgnore != 0);
 }
 
+void md_midi_network_reset (int bAllow)
+{
+	CMIDIDevice::s_bNetworkReset = bAllow != 0;
+}
+
 void md_tg_reset_controllers (unsigned nTG)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
@@ -1290,6 +1295,14 @@ void md_udp_close (int nHandle)
 	}
 }
 
+void CLuaAPI::CloseUDPSockets (void)
+{
+	for (unsigned i = 0; i < UDPSockets; i++)
+	{
+		md_udp_close (i);
+	}
+}
+
 #else
 
 int md_net_start (const char *, const char *, uint32_t, uint32_t, uint32_t, uint32_t,
@@ -1311,6 +1324,7 @@ int md_udp_open (unsigned)				{ return -1; }
 int md_udp_recv (int, uint8_t *, unsigned, uint32_t *, uint16_t *) { return -1; }
 int md_udp_send (int, uint32_t, unsigned, const uint8_t *, unsigned) { return -1; }
 void md_udp_close (int)					{ }
+void CLuaAPI::CloseUDPSockets (void)			{ }
 
 #endif
 

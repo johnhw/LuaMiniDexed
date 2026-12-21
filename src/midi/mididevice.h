@@ -150,6 +150,11 @@ private:
 	static char s_ThruFrom[ThruRoutes][ThruNameSize];
 	static char s_ThruTo[ThruRoutes][ThruNameSize];
 	static unsigned s_ThruIgnore[ThruRoutes];
+public:
+	// The reset SysEx from network MIDI (rtp, udp: anyone on the network)
+	// is taken only if lua.script_sysex_network allows (scripts.lua)
+	static volatile bool s_bNetworkReset;
+private:
 };
 
 #endif

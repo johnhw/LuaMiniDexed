@@ -99,7 +99,10 @@
 --                                         (from M.Dir and M.LibraryDir)
 --   05 RESET   flags(1)                   a full reset; flags: 1 in safe
 --                                         mode (C++ takes it, not
---                                         answered: see luaengine.h)
+--                                         answered: see luaengine.h; as
+--                                         REBOOT, with lua.script_sysex
+--                                         off too, not from the network
+--                                         unless allowed)
 --   06 REBOOT                             restart the Pi (not answered;
 --                                         works with lua.script_sysex off
 --                                         too, but not from the network
@@ -800,6 +803,7 @@ M.boot_loads = false            -- the boot loaded M.Dir's scripts (scripts.rese
 -- The SysEx settings, live
 function M.configure(cfg)
   M.sysex_enabled, M.sysex_network = cfg.lua.script_sysex, cfg.lua.script_sysex_network
+  native.md_midi_network_reset(M.sysex_network and 1 or 0)    -- (RESET: C++ takes it)
 end
 config.on_change({ "lua.script_sysex", "lua.script_sysex_network" }, M.configure)
 
