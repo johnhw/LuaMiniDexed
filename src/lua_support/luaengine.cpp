@@ -236,7 +236,7 @@ CLuaEngine::CLuaEngine (void)
 	m_bLate (false),
 	m_nStops (0),
 	m_nStoppedTicks (0),
-	m_nResetRequest (0),
+	m_ResetRequest (ResetNone),
 	m_nWatchScale (1)
 {
 	s_pThis = this;
@@ -694,7 +694,7 @@ void CLuaEngine::SetHardwareKick (void (*pKick) (void))
 
 void CLuaEngine::RequestReset (bool bSafe)
 {
-	m_nResetRequest = bSafe ? 2 : 1;
+	m_ResetRequest = bSafe ? ResetSafe : ResetNormal;
 
 	// Lua is stuck: the main loop cannot do it. Stuck means past the
 	// watchdog's stop (lua.watchdog_stop, ten times at the boot: Lua should
@@ -706,12 +706,12 @@ void CLuaEngine::RequestReset (bool bSafe)
 	}
 }
 
-unsigned CLuaEngine::TakeResetRequest (void)
+CLuaEngine::TResetRequest CLuaEngine::TakeResetRequest (void)
 {
-	unsigned nRequest = m_nResetRequest;
-	m_nResetRequest = 0;
+	TResetRequest Request = m_ResetRequest;
+	m_ResetRequest = ResetNone;
 
-	return nRequest;
+	return Request;
 }
 
 // Calls the function below the nArgs arguments on the stack

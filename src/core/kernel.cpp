@@ -32,6 +32,11 @@
 
 LOGMODULE ("kernel");
 
+// (microseconds, as CTimer::GetClockTicks)
+static const unsigned RecentResetMicros = 10000000;	// Lua stopped again within it: safe mode
+static const unsigned USBStartMicros = 2000000;		// USB starts after it if Lua asks not sooner
+static const unsigned KickMicros = 1000000;		// the hardware watchdog's kicks, at most so often
+
 CKernel *CKernel::s_pThis = 0;
 
 CKernel::CKernel (void)
@@ -256,8 +261,15 @@ void CKernel::Reset (bool bSafe)
 	m_pDexed->GetEngine ()->Silence ();
 	mScreen.Reset ();			// the old state's panes and colours go
 
-	if (   !m_Lua.Restart (bSafe)
-	    || (m_Config.Reload (&m_Lua), !m_Lua.Start ()))
+	// (a Reload that fails is not fatal: main.start loads the settings
+	// again, and fails itself if they cannot be)
+	bool bOK = m_Lua.Restart (bSafe);
+	if (bOK)
+	{
+		m_Config.Reload (&m_Lua);
+		bOK = m_Lua.Start ();
+	}
+	if (!bOK)
 	{
 		if (!bSafe)
 		{
@@ -290,7 +302,7 @@ void CKernel::LuaFailed (const char *pWhy)
 void CKernel::LuaStopped (void)
 {
 	unsigned nNow = CTimer::GetClockTicks ();
-	bool bRecent = m_nLastAutoReset != 0 && nNow - m_nLastAutoReset < 10000000;
+	bool bRecent = m_nLastAutoReset != 0 && nNow - m_nLastAutoReset < RecentResetMicros;
 	m_nLastAutoReset = nNow ? nNow : 1;
 
 	if (bRecent && m_Lua.IsSafe ())
@@ -319,7 +331,7 @@ void CKernel::KickHardwareWatchdog (void)
 void CKernel::KickHardwareWatchdogFromLua (void)
 {
 	if (   s_pThis != 0
-	    && CTimer::GetClockTicks () - s_pThis->m_nHardwareKickTicks >= 1000000)
+	    && CTimer::GetClockTicks () - s_pThis->m_nHardwareKickTicks >= KickMicros)
 	{
 		s_pThis->KickHardwareWatchdog ();
 	}
@@ -356,7 +368,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		if (nPass > m_LoopStats.pass_worst) m_LoopStats.pass_worst = nPass;
 
 		if (   m_nHardwareWatchdogS != 0
-		    && CTimer::GetClockTicks () - m_nHardwareKickTicks >= 1000000)
+		    && CTimer::GetClockTicks () - m_nHardwareKickTicks >= KickMicros)
 		{
 			KickHardwareWatchdog ();
 		}
@@ -368,7 +380,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		}
 		else if (   m_USBState == USBNotStarted
 			 && (   CLuaAPI::USBRequested ()
-			     || CTimer::GetClockTicks () - m_nLuaStartTicks >= 2000000))
+			     || CTimer::GetClockTicks () - m_nLuaStartTicks >= USBStartMicros))
 		{
 			bUpdated = StartUSB ();
 		}
@@ -390,10 +402,10 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 			LuaStopped ();
 		}
 
-		unsigned nReset = m_Lua.TakeResetRequest ();
-		if (nReset != 0)
+		CLuaEngine::TResetRequest Request = m_Lua.TakeResetRequest ();
+		if (Request != CLuaEngine::ResetNone)
 		{
-			Reset (nReset == 2);
+			Reset (Request == CLuaEngine::ResetSafe);
 		}
 
 		mScreen.Update ();		// (its own times: md_screen_stats)

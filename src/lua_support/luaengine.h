@@ -88,8 +88,8 @@ public:
 	// main loop after the tick (TakeResetRequest). If Lua is stuck, the
 	// system reboots instead. IRQ safe.
 	void RequestReset (bool bSafe);
-	// 0: none, 1: a reset, 2: a reset in safe mode
-	unsigned TakeResetRequest (void);
+	enum TResetRequest { ResetNone, ResetNormal, ResetSafe };
+	TResetRequest TakeResetRequest (void);
 
 	static CLuaEngine *Get (void)	{ return s_pThis; }
 
@@ -162,7 +162,7 @@ private:
 	volatile bool m_bLate;			// this tick ran past m_nLateUs
 	volatile unsigned m_nStops;		// interruptions during this tick
 	unsigned m_nStoppedTicks;		// ticks in a row the watchdog stopped
-	volatile unsigned m_nResetRequest;
+	volatile TResetRequest m_ResetRequest;
 	static void (*s_pHardwareKick) (void);
 	volatile unsigned m_nWatchScale;
 
