@@ -413,7 +413,11 @@ These changes also apply on real hardware:
   of `notes/make-hw-sd.sh -t`). It was 0.87 s on 2026-12-13, 1.00 s on
   2026-12-17 (twice the Lua source to parse), and 4.37 s before these
   changes. With 64 TG slots (2026-12-19, the development card, three boots
-  each): 32 TGs 0.833 s, 16 TGs 0.821-0.828 s:
+  each): 32 TGs 0.833 s, 16 TGs 0.821-0.828 s. lua-1.5 (2026-12-21, after a watchdog
+  reset, not a power cycle): 0.891 s on the release card (32 TGs, First Light, the DAC and
+  an I2C LCD), 0.965 s on the development card (an HDMI framebuffer, its test banks); the
+  kernel is ready by 0.76-0.83 s and the start-up performance takes 133-140 ms to apply on
+  both. Slower than 12-19's 0.833 s, not yet traced (the HDMI merge came between):
   * The SD card is slow to read: each 512-byte sector takes about 0.23 ms,
     even within a multi-sector read (2.2 MB/s; Circle's driver copies each
     word from the controller, without DMA). FatFs reads directories and
