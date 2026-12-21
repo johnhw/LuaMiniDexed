@@ -56,13 +56,42 @@ ssd1306.rotate = false          -- this one is mounted the other way up
 To add a board, put a file of its settings in `boards/` (and send it to
 `hwconfig/` upstream).
 
+### TG presets
+
+`engine.preset = "NAME"` sets how many TGs there are and how the sound is made for
+them: `engine.tone_generators`, `sound.sample_rate`, `sound.chunk_size` and, for some,
+`engine.polyphony`. Any of these that the file sets itself replaces the preset's:
+
+```lua
+engine.preset = "TG16 96kHz"
+engine.polyphony = 16           -- the preset's TGs and rate, fewer notes each
+```
+
+| Preset | TGs | Sample rate | Chunk | Notes per TG |
+|---|---|---|---|---|
+| `"TG16 48kHz safe"` (`"super-safe"`) | 16 | 48 kHz | 512 (5.3 ms) | 32 |
+| `"TG16 48kHz"` | 16 | 48 kHz | 256 (2.7 ms) | 32 |
+| `"TG16 96kHz"` | 16 | 96 kHz | 256 (1.3 ms) | 32 |
+| `"TG16 192kHz"` | 16 | 192 kHz | 1024 (2.7 ms) | 32 |
+| `"TG32 48kHz"` (`"default"`) | 32 | 48 kHz | 256 (2.7 ms) | 32 |
+| `"TG32 96kHz"` | 32 | 96 kHz | 256 (1.3 ms) | 32 |
+| `"TG64 48kHz"` | 64 | 48 kHz | 256 (2.7 ms) | 24 |
+| `"TG64x32 48kHz"` (`"risky"`) | 64 | 48 kHz | 256 (2.7 ms) | 32 |
+
+Names are matched in any case. `"default"` is what a Pi 4 or 5 does with no preset. A
+higher rate costs as much more CPU (96 kHz twice 48 kHz), so 16 TGs at 192 kHz and 32
+at 96 kHz are near a Pi 4's limit when every note is struck at once, as 64 TGs of 32
+notes are; the CPU guard then sheds notes before the sound can break up. With
+`sound.device = "hdmi"` or `quad_dac_8chan`, the device's own chunk size is kept. The
+presets are a Lua table in `lua/tgpresets.lua`: add a row there for one of your own.
+
 ### Sound
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `sound.device` | `"pwm"` | `"pwm"` (headphone jack), `"i2s"` (DAC), `"hdmi"`, `"null"` |
-| `sound.sample_rate` | `48000` | |
-| `sound.chunk_size` | `256` on a Pi 2 and up (`1024` with `quad_dac_8chan`), `1024` on a Pi 1, `2304` for HDMI | Samples per audio buffer, all channels counted. Smaller means less latency but more CPU (see [Audio latency](#audio-latency)). |
+| `sound.sample_rate` | `48000` (or the [TG preset](#tg-presets)'s) | |
+| `sound.chunk_size` | the [TG preset](#tg-presets)'s, else `256` on a Pi 2 and up (`1024` with `quad_dac_8chan`), `1024` on a Pi 1, `2304` for HDMI | Samples per audio buffer, all channels counted. Smaller means less latency but more CPU (see [Audio latency](#audio-latency)). |
 | `sound.master_volume` | `27` | 0-127. The gain is the square, so 27 is -27 dB, 64 is -12 dB and 127 is full. |
 | `sound.channels_swapped` | `false` | Swap left and right |
 | `sound.compressor` | not set | `true`/`false` forces every TG's compressor; not set: each performance decides |
@@ -98,7 +127,8 @@ at 48 kHz.
 | Setting | Default | Meaning |
 |---|---|---|
 | `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"`. mki and opl play the operator waves W1-W8 only, and the others as a sine (see [Operator waves](#operator-waves)) |
-| `engine.tone_generators` | 32 on a Pi 4/5, 8 on a Pi 2/3, 1 on a Pi 1 | 1 to 64 on any Pi but a Pi 1 (more than 16 is for layers: MIDI has 16 channels) |
+| `engine.preset` | not set | A [TG preset](#tg-presets): TGs, sample rate, chunk size and maybe notes per TG |
+| `engine.tone_generators` | the [TG preset](#tg-presets)'s, else 32 on a Pi 4/5, 8 on a Pi 2/3, 1 on a Pi 1 | 1 to 64 on any Pi but a Pi 1 (more than 16 is for layers: MIDI has 16 channels) |
 | `engine.polyphony` | 32 on a Pi 4/5, 16 on a Pi 2/3, 8 on a Pi 1; fewer for more TGs (below) | Notes per TG, up to 64. A performance can give a TG its own (`polyphony`) |
 | `engine.cpu_guard` | `true` | Fewer notes per TG before the sound can break up: as the Pi nears its heat limit, when the audio is near its time, and half while the CPU is slowed (see Heat) |
 

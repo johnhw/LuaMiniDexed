@@ -17,8 +17,8 @@ board = nil
 sound = {
   compressor = nil,          -- nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)
   device = "pwm",            -- pwm (headphone jack), i2s (DAC), hdmi or null
-  sample_rate = 48000,       -- 8000 to 192000; Hz
-  chunk_size = nil,          -- 64 to 4096; samples per audio buffer; nil: 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1
+  sample_rate = nil,         -- 8000 to 192000; Hz; nil: engine.preset's, else 48000
+  chunk_size = nil,          -- 64 to 4096; samples per audio buffer; nil: engine.preset's, else 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1
   dac_i2c_address = nil,     -- nil: find it
   channels_swapped = false,
   quad_dac_8chan = false,    -- eight channels, one per TG
@@ -30,8 +30,9 @@ sound = {
 -- Synthesizer
 engine = {
   type = "msfa",          -- msfa (modern), mki (Mark I) or opl
-  tone_generators = nil,  -- 1 to 64 (1 on a Pi 1); nil: 32 on a Pi 4 or 5, 8 on a Pi 2 or 3
-  polyphony = nil,        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (1536 / TGs above 48 TGs: 24 for 64), 16 on a Pi 2 or 3 (128 / TGs above 8), 8 on a Pi 1
+  preset = nil,           -- a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony, for each of them this file leaves out: "TG16 192kHz", "TG16 48kHz", "TG16 48kHz safe", "TG16 96kHz", "TG32 48kHz", "TG32 96kHz", "TG64 48kHz", "TG64x32 48kHz", "default", "risky", "super-safe"; nil: none
+  tone_generators = nil,  -- 1 to 64 (1 on a Pi 1); nil: engine.preset's, else 32 on a Pi 4 or 5, 8 on a Pi 2 or 3
+  polyphony = nil,        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: engine.preset's if it has one, else 32 on a Pi 4 or 5 (1536 / TGs above 48 TGs: 24 for 64), 16 on a Pi 2 or 3 (128 / TGs above 8), 8 on a Pi 1
   cpu_guard = true,       -- fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed
 }
 

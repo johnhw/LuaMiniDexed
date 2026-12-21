@@ -100,6 +100,13 @@ name then gets the commit's hash, for test builds. It works in this order:
    - Circle's boot files;
    - `config.txt`, and `cmdline.txt` (`usbspeed=full fast=true socmaxtemp=78`);
    - the default `minidexed.lua` (network off) and `performance.lua`;
+   - **a Pi 4's TG preset: `TG32 48kHz`** (`engine.preset`, `lua/tgpresets.lua`) in
+     default image builds (the user, 2026-12-21). One image serves every model, so the
+     shipped `minidexed.lua` sets it for a Pi 4 only:
+     `if platform.Model == 4 then engine.preset = "TG32 48kHz" end`. Not done yet: the
+     shipped file (made by `tools/export-schema.sh`) leaves `engine.preset` nil, which
+     already gives a Pi 4 32 TGs at 48 kHz (`config.lua`'s `ModelDefaults`), but not by
+     name;
    - the board presets in `boards/`;
    - `tools/ini2lua.py` and `schema.json`, and `getsysex.sh`;
    - the Soundplantage performances, converted to Lua, and their PDFs;
@@ -136,7 +143,8 @@ name then gets the commit's hash, for test builds. It works in this order:
 
 1. **Contents:** unzip the zips in a new directory. The image's partition must hold
    every `kernel*.img` (`mdir -i IMG@@1M ::/`). `minidexed.lua` must have
-   `enabled = false` for the network. `wpa_supplicant.conf` must be the template. In the
+   `enabled = false` for the network, and give a Pi 4 the `TG32 48kHz` preset (step
+   3.4). `wpa_supplicant.conf` must be the template. In the
    editor zip, `python3 patch_editor/serve.py` must open the editor and play.
 2. **Boot:** write the image to a card (or copy the files over FTP) and boot a Pi from it.
    It must show the version, play, and take a module copied from `lua-modules/`.

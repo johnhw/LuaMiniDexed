@@ -40,6 +40,7 @@ the approach, the hardware tests, and what has and has not been tested.
 | `config-defaults.sh` | C++'s fallback defaults agree with the Lua schema |
 | `config-equiv.sh`, `perf-equiv.sh` | the ini converter against the old loader: every setting of every test, shipped and hardware file, and 362 Soundplantage performances |
 | `schema.sh` | `tools/schema.json` is current |
+| `tgpresets.sh` | each TG preset and alias as `config.lua` resolves it, the file's own settings replacing a preset's |
 
 ## Hardware tests (a Pi 4)
 

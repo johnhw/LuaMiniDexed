@@ -30,6 +30,11 @@
 -- source) for what the board fixes: the sound device, the display, the
 -- controls. Each setting this file gives replaces the board's.
 --
+-- engine.preset names a TG preset (lua/tgpresets.lua: "TG16 96kHz",
+-- "default", "super-safe", ...): the TG count, sample rate, chunk size and
+-- maybe polyphony, for each of them the file leaves out. It comes before
+-- the board's (which seldom sets them).
+--
 -- If the file cannot be run (a syntax error, say), the last one that could
 -- is used (M.LastGood, kept by M.keep), so a typo does not cost the
 -- sound device or the display. Without either, every setting has its
@@ -69,6 +74,7 @@ M.ThruRoutes = 32               -- CMIDIDevice::ThruRoutes (midi.thru)
 M.MaxEncoders = 16              -- CControlEncoder::MaxEncoders (controls.encoders)
 M.MaxRouteSteps = 8             -- CEffects::MaxSteps (sound.effects_route)
 M.MaxPanes = 16                 -- CScreenConsole::MaxPanes (screen.panes)
+M.SampleRate = 48000            -- Hz: sound.sample_rate when nothing sets it
 M.BlockFrames = 64              -- Synth_Dexed's _N_: a TG renders whole blocks
 local Limits = { "ThruRoutes", "MaxEncoders", "MaxRouteSteps", "MaxPanes" }
 
@@ -568,7 +574,13 @@ function M.default_polyphony(platform, tgs)
   return math.max(1, math.min(n, platform.MaxNotes))
 end
 
+local from_preset = {}           -- the paths resolve took from engine.preset
+
 M.Derived = {
+  -- the sample rate: the file's, the preset's (resolve), else 48 kHz
+  { "sound.sample_rate", function(c)
+    if c.sound.sample_rate == nil then c.sound.sample_rate = M.SampleRate end
+  end },
   -- any number of TGs from 1 to the platform's most
   { "engine.tone_generators", function(c, platform, warnings)
     local engine = c.engine
@@ -597,6 +609,10 @@ M.Derived = {
   -- HDMI's 384 (Circle's assert stops the kernel)
   { "sound.chunk_size", function(c, platform, warnings)
     local sound = c.sound
+    -- (a preset's is for stereo PWM or I2S: HDMI and the 8 channels keep theirs)
+    if from_preset["sound.chunk_size"] and (sound.device == "hdmi" or sound.quad_dac_8chan) then
+      sound.chunk_size = nil
+    end
     if sound.chunk_size then
       local unit = sound.device == "hdmi" and 384
         or M.BlockFrames * (not platform.MultiCore and 1 or sound.quad_dac_8chan and 8 or 2)
@@ -647,17 +663,40 @@ M.Derived = {
   end },
 }
 
+-- The settings of the TG preset name (tgpresets.lua) by path, or nil
+local function preset_settings(name, warnings)
+  if name == nil then return nil end
+  local found, settings = require("tgpresets").find(name)
+  if not found then
+    warnings[#warnings + 1] = ("engine.preset: %s is not a preset (%s)")
+      :format(describe(name), table.concat(require("tgpresets").names(), ", "))
+    return nil
+  end
+  return settings, found
+end
+
 local function resolve(root, platform, warnings)
   root = root or {}
   platform = platform or Pi1
   for _, k in ipairs(Limits) do M[k] = platform[k] or M[k] end
   local board = board_settings(root.board, platform, warnings)
+  from_preset = {}
+  local preset, preset_name = preset_settings(lookup(root, "engine.preset")
+                                              or board and lookup(board, "engine.preset"), warnings)
   local c = {}
   for _, s in ipairs(M.schema) do
     local path, kind, default = s[1], s[2], s[3]
     local v = lookup(root, path)
     -- (a table default the file left as it was: not given)
     if type(default) == "table" and same(v, default) then v = nil end
+    if preset and preset[path] ~= nil then
+      if v == nil then
+        v = preset[path]
+        from_preset[path] = true
+      elseif v ~= preset[path] then             -- (the file's own: noted, not a problem)
+        log("%s = %s, not engine.preset %s's %s", path, describe(v), preset_name, describe(preset[path]))
+      end
+    end
     if v == nil and board and path ~= "board" then v = lookup(board, path) end
     local value, kept = nil, false
     if v ~= nil then

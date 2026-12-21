@@ -1,0 +1,63 @@
+-- See tgpresets.sh. Argument: the repository
+local repo = arg[1]
+package.path = repo .. "/src/lua/?.lua"
+local config = require "config"
+local tgpresets = require "tgpresets"
+
+local Pi4 = { Model = 4, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true }
+local failed, n = 0, 0
+local function check(name, got, want)
+  n = n + 1
+  if got ~= want then
+    failed = failed + 1
+    print(("FAILED: %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
+  end
+end
+
+-- resolved settings of root: TGs, rate, chunk, polyphony, and the warnings
+local function resolve(root)
+  local c, warnings = config.resolve(root, Pi4)
+  return c.engine.tone_generators, c.sound.sample_rate, c.sound.chunk_size, c.engine.polyphony, warnings
+end
+local function expect(name, root, tgs, rate, chunk, poly)
+  local t, r, ch, p, w = resolve(root)
+  check(name .. ": TGs", t, tgs)
+  check(name .. ": sample rate", r, rate)
+  check(name .. ": chunk size", ch, chunk)
+  check(name .. ": polyphony", p, poly)
+  check(name .. ": no warnings", #w == 0 and "none" or table.concat(w, "; "), "none")
+end
+
+expect("no preset", {}, 32, 48000, 256, 32)
+expect("TG16 48kHz safe", { engine = { preset = "TG16 48kHz safe" } }, 16, 48000, 512, 32)
+expect("TG16 48kHz", { engine = { preset = "TG16 48kHz" } }, 16, 48000, 256, 32)
+expect("TG16 96kHz", { engine = { preset = "TG16 96kHz" } }, 16, 96000, 256, 32)
+expect("TG16 192kHz", { engine = { preset = "TG16 192kHz" } }, 16, 192000, 1024, 32)
+expect("TG32 48kHz", { engine = { preset = "TG32 48kHz" } }, 32, 48000, 256, 32)
+expect("TG32 96kHz", { engine = { preset = "TG32 96kHz" } }, 32, 96000, 256, 32)
+expect("TG64 48kHz", { engine = { preset = "TG64 48kHz" } }, 64, 48000, 256, 24)
+expect("TG64x32 48kHz", { engine = { preset = "TG64x32 48kHz" } }, 64, 48000, 256, 32)
+expect("alias default", { engine = { preset = "default" } }, 32, 48000, 256, 32)
+expect("alias super-safe", { engine = { preset = "super-safe" } }, 16, 48000, 512, 32)
+expect("alias risky", { engine = { preset = "risky" } }, 64, 48000, 256, 32)
+expect("any case", { engine = { preset = "tg16 96KHZ" } }, 16, 96000, 256, 32)
+expect("the file's own replace it", { engine = { preset = "TG16 96kHz", polyphony = 8 },
+                                      sound = { sample_rate = 44100 } }, 16, 44100, 256, 8)
+expect("HDMI keeps its chunk", { engine = { preset = "TG16 192kHz" }, sound = { device = "hdmi" } },
+       16, 192000, 2304, 32)
+expect("8 channels keep theirs", { engine = { preset = "TG16 48kHz safe" }, sound = { quad_dac_8chan = true } },
+       16, 48000, 1024, 32)
+-- (an unknown name: warned of, the defaults)
+local t, r, ch, p, w = resolve({ engine = { preset = "TG99" } })
+check("unknown: defaults", ("%d %d %d %d"):format(t, r, ch, p), "32 48000 256 32")
+check("unknown: warned", #w == 1 and w[1]:find("not a preset", 1, true) ~= nil, true)
+-- every name found, each alias to a preset
+for _, name in ipairs(tgpresets.names()) do
+  check("found: " .. name, tgpresets.find(name) ~= nil, true)
+end
+for alias, target in pairs(tgpresets.Aliases) do
+  check("alias " .. alias .. " to a preset", tgpresets.Presets[target] ~= nil, true)
+end
+
+print(("tgpresets: %d checks, %d failed"):format(n, failed))
+os.exit(failed == 0 and 0 or 1)

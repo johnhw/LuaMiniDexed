@@ -13,6 +13,7 @@
 -- added in C++'s table; export-schema.sh regenerates fxparams.lua.
 
 local fxparams = require "fxparams"
+local tgpresets = require "tgpresets"
 
 local M = {}
 
@@ -145,8 +146,8 @@ M.schema = {
 
   { "sound.compressor",                 "bool",   nil,          "nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
   { "sound.device",                     "choice", "pwm",        "pwm (headphone jack), i2s (DAC), hdmi or null", choices = { "pwm", "i2s", "hdmi", "null" } },
-  { "sound.sample_rate",                        "number", 48000,        "Hz", min = 8000, max = 192000 },
-  { "sound.chunk_size",                 "number", nil,          "samples per audio buffer; nil: 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1", min = 64, max = 4096 },
+  { "sound.sample_rate",                        "number", nil,          "Hz; nil: engine.preset's, else 48000", min = 8000, max = 192000 },
+  { "sound.chunk_size",                 "number", nil,          "samples per audio buffer; nil: engine.preset's, else 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1", min = 64, max = 4096 },
   { "sound.dac_i2c_address",            "i2c",    nil,          "nil: find it" },
   { "sound.channels_swapped",           "bool",   false },
   { "sound.quad_dac_8chan",             "bool",   false,        "eight channels, one per TG" },
@@ -155,8 +156,9 @@ M.schema = {
   { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, eq, stereo, then compressor" },
 
   { "engine.type",                      "choice", "msfa",       "msfa (modern), mki (Mark I) or opl", choices = { "msfa", "mki", "opl" } },
-  { "engine.tone_generators",           "number", nil,          "1 to 64 (1 on a Pi 1); nil: 32 on a Pi 4 or 5, 8 on a Pi 2 or 3", min = 1 },
-  { "engine.polyphony",                 "number", nil,          "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: 32 on a Pi 4 or 5 (1536 / TGs above 48 TGs: 24 for 64), 16 on a Pi 2 or 3 (128 / TGs above 8), 8 on a Pi 1", min = 1 },
+  { "engine.preset",                    "string", nil,          "a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony, for each of them this file leaves out: \"" .. table.concat(tgpresets.names(), "\", \"") .. "\"; nil: none" },
+  { "engine.tone_generators",           "number", nil,          "1 to 64 (1 on a Pi 1); nil: engine.preset's, else 32 on a Pi 4 or 5, 8 on a Pi 2 or 3", min = 1 },
+  { "engine.polyphony",                 "number", nil,          "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: engine.preset's if it has one, else 32 on a Pi 4 or 5 (1536 / TGs above 48 TGs: 24 for 64), 16 on a Pi 2 or 3 (128 / TGs above 8), 8 on a Pi 1", min = 1 },
   { "engine.cpu_guard",                 "bool",   true,         "fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed" },
 
   -- (the effects' rows: below, from fxparams.lua)
