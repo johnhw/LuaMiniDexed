@@ -96,7 +96,7 @@ public:
 	N  (ChunkSize,                    "sound.chunk_size",                 CONFIG_DEF_CHUNKSIZE) \
 	N  (DACI2CAddress,                "sound.dac_i2c_address",            0)	/* 0: probe */ \
 	B  (ChannelsSwapped,              "sound.channels_swapped",           false) \
-	S  (EngineType,                   "engine.type",                      "msfa") \
+	N  (EngineTypeId,                 "engine.type_id",                   0)	/* engine.type: 0 msfa, 1 mki, 2 opl */ \
 	B  (QuadDAC8Chan,                 "sound.quad_dac_8chan",             false) \
 	B  (AlsoHDMI,                     "sound.also_hdmi",                  true)	/* as config.lua: the screen is on */ \
 	N  (MIDIBaudRate,                 "midi.baud_rate",                   31250) \
@@ -159,9 +159,6 @@ public:
 #undef CONFIG_GET_N
 #undef CONFIG_GET_B
 #undef CONFIG_GET_S
-
-	// engine.type as Synth_Dexed's engine number: 0 msfa, 1 mki, 2 opl
-	unsigned GetEngineTypeId (void) const;
 
 	// spi.mode (0-3) as the clock's polarity and phase
 	unsigned GetSPICPOL (void) const { return (m_nSPIMode & 2) ? 1 : 0; }

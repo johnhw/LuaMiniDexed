@@ -55,20 +55,6 @@ CConfig::~CConfig (void)
 {
 }
 
-unsigned CConfig::GetEngineTypeId (void) const
-{
-	static const char *Engines[] = {"msfa", "mki", "opl"};	// lua/config.lua's
-	for (unsigned i = 0; i < sizeof Engines / sizeof Engines[0]; i++)
-	{
-		if (m_EngineType == Engines[i])
-		{
-			return i;
-		}
-	}
-
-	return 0;
-}
-
 // Pushes the value at a path ("sound.device") of the table on top of the
 // Lua stack: nil if a part of it is not there
 static void LuaGetPath (lua_State *L, const char *pPath)

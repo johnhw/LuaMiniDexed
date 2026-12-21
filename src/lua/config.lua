@@ -674,6 +674,12 @@ M.Derived = {
   { "spi.bus", function(c)
     if c.display.type == "st7789" and c.spi.bus == nil then c.spi.bus = 0 end
   end },
+  -- engine.type as C++ takes it: its place in the schema's choices, from 0
+  { "engine.type_id", function(c)
+    for i, name in ipairs(M.row("engine.type").choices) do
+      if name == c.engine.type then c.engine.type_id = i - 1 end
+    end
+  end },
 }
 
 -- The settings of the TG preset name (tgpresets.lua) by path, or nil

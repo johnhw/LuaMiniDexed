@@ -101,6 +101,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_PCKeyboard (this, pConfig),
 	m_SerialMIDI (this, pInterrupt, pConfig),
 	m_bUseSerial (false),
+	m_Device (DevicePWM),
 	m_bQuadDAC8Chan (false),
 	m_nDAC (-1),
 	m_pSoundDevice (0),
@@ -140,8 +141,12 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	}
 
 	// select the sound device
+	// sound.device (config.lua checks it: anything else is pwm)
 	const char *pDeviceName = pConfig->GetSoundDevice ();
-	if (strcmp (pDeviceName, "i2s") == 0)
+	m_Device =   strcmp (pDeviceName, "i2s") == 0 ? DeviceI2S
+		   : strcmp (pDeviceName, "hdmi") == 0 ? DeviceHDMI
+		   : strcmp (pDeviceName, "null") == 0 ? DeviceNull : DevicePWM;
+	if (m_Device == DeviceI2S)
 	{
 		LOGNOTE ("I2S mode");
 #if RASPPI==5
@@ -168,7 +173,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 								  2);  // 2 channels - L+R
 		}
 	}
-	else if (strcmp (pDeviceName, "hdmi") == 0)
+	else if (m_Device == DeviceHDMI)
 	{
 #if RASPPI==5
 		LOGWARN ("HDMI mode NOT supported on RPI 5: no audio output");
@@ -186,7 +191,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		m_bChannelsSwapped = !m_bChannelsSwapped;
 #endif
 	}
-	else if (strcmp (pDeviceName, "null") == 0)
+	else if (m_Device == DeviceNull)
 	{
 		LOGNOTE ("Null sound device (no audio output)");
 
@@ -206,8 +211,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	// the #if) only keep a second HDMI device, or one with no sound, from
 	// being made whatever the setting says
 #if defined (ARM_ALLOW_MULTI_CORE) && RASPPI != 5
-	if (pConfig->GetAlsoHDMI () && strcmp (pDeviceName, "hdmi") != 0
-	    && strcmp (pDeviceName, "null") != 0 && !m_bQuadDAC8Chan)
+	if (pConfig->GetAlsoHDMI () && (m_Device == DevicePWM || m_Device == DeviceI2S)
+	    && !m_bQuadDAC8Chan)
 	{
 		LOGNOTE ("HDMI as well (resampled to its clock)");
 		m_pHDMISound = new CHDMIOutput (pInterrupt, pConfig->GetSampleRate (), HDMIChunkSize);
@@ -275,7 +280,7 @@ bool CMiniDexed::Initialize (void)
 
 	m_pSoundDevice->Start ();
 	BootMark ("sound start");
-	if (strcmp (m_pConfig->GetSoundDevice (), "i2s") == 0)
+	if (m_Device == DeviceI2S)
 	{
 		m_nDAC = m_pSoundDevice->GetController () != nullptr ? 1 : 0;
 	}
