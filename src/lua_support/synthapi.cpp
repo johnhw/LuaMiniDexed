@@ -169,7 +169,7 @@ void CLuaAPI::SetConstants (lua_State *L)
 		{"MaxSysEx", CMIDIParser::MaxSysEx},
 		{"ChannelOmni", CMIDIDevice::OmniMode}, {"ChannelDisabled", CMIDIDevice::Disabled},
 		{"CurveStep", CCurves::InterpStep}, {"CurveLinear", CCurves::InterpLinear},
-		{"CurveCubic", CCurves::InterpCubic},
+		{"CurveCubic", CCurves::InterpCubic}, {"CurveMaxPoints", CCurves::MaxPoints},
 		{"FXFlagHidden", TEffectParameter::FlagHidden}, {"FXFlagLog", TEffectParameter::FlagLog},
 	};
 	for (const auto &C : Constants)
