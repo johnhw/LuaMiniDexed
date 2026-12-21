@@ -77,3 +77,13 @@ test('the DX7 frequency nearest a TX81Z\'s', () => {
 	assert.deepEqual([...r.bytes.subarray(5 * 21 + 17, 5 * 21 + 20)], [0, 1, 0]);
 	assert.equal(r.ext, true);
 });
+
+test('the extension\'s bytes: kept to the schema\'s ranges, never throwing', () => {
+	const x = schema.ext.at, op = schema.sections.op;
+	const b = D.extBytes({ amount_velocity: 9, tx81z: { mode: 'fixed', coarse: 999, fine: -3, range: 99 } }).bytes;
+	assert.equal(b[x.amount_velocity], op.get('amount_velocity').max);
+	assert.deepEqual([b[x['tx81z.coarse']], b[x['tx81z.fine']], b[x['tx81z.range']]],
+		[op.get('tx81z.coarse').max, 0, op.get('tx81z.range').max]);
+	assert.equal(b[x['tx81z.mode']], op.get('tx81z.mode').choices.indexOf('fixed'));
+	assert.deepEqual([...D.initVoice.subarray(145, 155)].map(c => String.fromCharCode(c)).join(''), 'INIT VOICE');
+});
