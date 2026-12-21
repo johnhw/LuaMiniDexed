@@ -533,8 +533,12 @@ void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsig
 	pitch = ApplyNoteLimits (pitch, nTG);
 	if (nKey >= 0 && nKey <= 127)
 	{
+		// Down again (no note off between: two controllers, or a DAW's
+		// overlapping notes): the first voice is released, as the key's
+		// one note off will find only the new one. (Kept, it sounded
+		// until a panic: on, on, off, off left it held.)
 		int nOld = m_nKeyPitch[nTG][nKey];
-		if (nOld >= 0 && nOld != pitch)		// down again, the shift changed
+		if (nOld >= 0)
 		{
 			TGKeyUp (nTG, nOld, nDelayUs);
 		}
