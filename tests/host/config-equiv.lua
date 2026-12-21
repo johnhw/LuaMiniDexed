@@ -242,7 +242,9 @@ for _, pf in ipairs(platforms) do
     for _, w in ipairs(new.warnings) do
       -- (a chunk size not of whole blocks is rounded, with a warning:
       -- intended, counted below)
-      if not w:match("^engine%.") and not w:match("^sound%.chunk_size: %d+ is not a multiple") then
+      -- (and quad_dac_8chan is only a Pi 5's: dropped with a warning, below)
+      if not w:match("^engine%.") and not w:match("^sound%.chunk_size: %d+ is not a multiple")
+         and not (pf.Model ~= 5 and w:match("^sound%.quad_dac_8chan: only a Pi 5 has it")) then
         warnings[#warnings + 1] = w
       end
     end
@@ -308,6 +310,9 @@ for _, pf in ipairs(platforms) do
       elseif text(want) ~= text(got) then
         if why and (k == "Polyphony" or k == "ChunkSize") then
           allowed = allowed + 1
+        elseif pf.Model ~= 5 and o.QuadDAC8Chan == true and n.QuadDAC8Chan == false
+               and (k == "QuadDAC8Chan" or k == "ChunkSize") then
+          allowed = allowed + 1         -- only a Pi 5 has the 8 channels (config.lua)
         elseif k == "ChunkSize" and tonumber(want) and tonumber(got) and got % 64 == 0
                and math.abs(got - want) <= 384 then
           allowed = allowed + 1         -- rounded to whole blocks (config.lua)

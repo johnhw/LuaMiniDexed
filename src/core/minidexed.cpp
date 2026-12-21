@@ -142,15 +142,12 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	{
 		LOGNOTE ("I2S mode");
 #if RASPPI==5
-		// Quad DAC 8-channel mono only an option for RPI 5
+		// 8 lanes of I2S: a Pi 5's only (config.lua's rule also asks
+		// for 8 TGs, and says why when it is not used)
 		m_bQuadDAC8Chan = pConfig->GetQuadDAC8Chan ();
 #endif
-		if (m_bQuadDAC8Chan && (m_nToneGenerators != 8))
+		if (m_bQuadDAC8Chan)
 		{
-			LOGNOTE("ERROR: Quad DAC Mode is only valid when number of TGs = 8.  Defaulting to non-Quad DAC mode,");
-			m_bQuadDAC8Chan = false;
-		}
-		if (m_bQuadDAC8Chan) {
 			LOGNOTE ("Configured for Quad DAC 8-channel Mono audio");
 			LOGWARN ("The 8-channel output has no effects: each TG goes out as it is");
 			m_pSoundDevice = new CI2SSoundBaseDevice (pInterrupt, pConfig->GetSampleRate (),
