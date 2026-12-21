@@ -405,6 +405,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 // Lua asked for it (md_usb_start), or 2 s have gone since Lua started
 bool CKernel::StartUSB (void)
 {
+	mScreen.Flush ();		// (the USB's start holds the main loop up to 2 s)
 	if (!m_pUSB->Initialize ())
 	{
 		LOGERR ("USB did not start: no USB MIDI, keyboard or (Pi 3) Ethernet");

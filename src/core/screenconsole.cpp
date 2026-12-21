@@ -764,6 +764,18 @@ void CScreenConsole::Blank (bool bBlank)
 	m_nDrawFrom = 0;
 }
 
+void CScreenConsole::Flush (void)
+{
+	if (!m_bRunning || m_Blank != BlankNone || m_Freeze != FreezeNone)
+	{
+		return;
+	}
+	Settle ();
+	StartCopy ();
+	WaitDMA ();
+	m_nDrawFrom = 0;
+}
+
 // A copy whose completion IRQ never came: the channel stopped, and every
 // cell drawn again and sent out (the pixels may be half moved)
 void CScreenConsole::LostCopy (void)

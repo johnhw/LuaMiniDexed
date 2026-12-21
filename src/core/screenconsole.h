@@ -118,6 +118,12 @@ public:
 	// In a panic: everything drawn at once and copied by the CPU
 	void Panic (void);
 
+	// Everything waiting drawn and sent out now, past the frame's budget,
+	// before the main loop stops for a while (the boot's USB start), so
+	// the screen is not left half drawn meanwhile; nothing while blanked
+	// or a freeze is drawn or held (they go out whole as they are)
+	void Flush (void);
+
 	// Raw text (stdio): its lines go to the log as notices
 	int Write (const void *pBuffer, size_t nCount) override;
 
