@@ -36,8 +36,9 @@
 --   menuview.style(o)   colours by name or number, over M.Theme's
 --   menuview.poke()     the views redraw (M.writes changes; the menu.shown
 --           hook pokes too)
---   menuview.views      menu views on the screen (panels.lua counts them;
---           menukeys.lua works the menus only while there is one)
+--   menuview.views      menu views on the screen (panels.lua counts them:
+--           menuview.set_views(n); menukeys.lua works the menus only while
+--           there is one)
 --   menuview.field, menuview.picker   the number field and the list to
 --           choose from (menukeys.lua's, the only writer; drawn here), below
 --   menuview.owner(l)   what a picker belongs to (l: menu.list()): one whose
@@ -69,6 +70,7 @@ function M.poke() M.writes = M.writes + 1 end
 hooks.on("menu.shown", M.poke, { name = "menuview" })
 
 M.views = 0             -- menu views on the screen (panels.lua counts them)
+function M.set_views(n) M.views = n end
 
 -- The number field open on the value edited (menukeys.lua): { item, ed
 -- (a lineedit: what is typed, its cursor), error }, or nil

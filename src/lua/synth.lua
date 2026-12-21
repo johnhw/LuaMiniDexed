@@ -805,6 +805,10 @@ end
 function M.mute(on) native.md_mute(on and 1 or 0) end
 function M.muted() return native.md_mute(-1) == 1 end
 
+-- Chunks the sound device filled with silence since the start (each a gap
+-- heard: the audio took longer than its time)
+function M.underruns() return native.md_audio_underruns() end
+
 -- The start-up (main.lua), before the start-up performance: the master
 -- volume and the effects (fx.start) from the settings, and each active
 -- TG's voice (its default: the engine has applied every parameter's) and

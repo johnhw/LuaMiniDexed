@@ -610,10 +610,10 @@ the notes it sounds. More TGs than fit are shown a page at a time, the rows up a
 right of its headings (`21-30/64`); Ctrl+Page Up and Ctrl+Page Down page them. A TG
 sounding no notes is greyed. Its Stats panel's Heart square flashes on each beat: in time with the music
 while the transport runs, and at the tempo set while it is stopped, so it also shows
-that the screen is alive. The Stats panel reads the CPU guard (`cpuguard.state()`): a
-TG's voices as the guard caps them, the temperature, the clock, the C heap left, and
-missed audio buffers, chunks the sound device had
-to fill with silence because the audio was late (`md_audio_underruns`). That count turns
+that the screen is alive. The Stats panel shows the voices sounding, the temperature
+and the clock (`cpuguard.temperature()`, `cpuguard.clock()`), the C heap left
+(`util.heap_kb()`), and missed audio buffers, chunks the sound device had to fill with
+silence because the audio was late (`synth.underruns()`). That count turns
 red if it is ever above 0. (In QEMU it climbs quickly: the emulator does not keep up
 with the audio in real time.) Its CPU figure is the longest audio chunk in the guard's
 last second, as a share of a chunk's time (`cpuguard.longest_us`); it is blank while

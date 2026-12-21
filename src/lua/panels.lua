@@ -64,9 +64,11 @@
 --                           and why: a theme not known or not valid, or
 --                           whose colours cannot all be defined (the
 --                           palette full), leaves the one before
---   panels.role(role, default)   the colour the theme gives a role (its
---                           names: a layout's own, "title" say), else
---                           default
+--   panels.named(name, default)   a colour the theme names (its names:
+--                           a layout's own, "title" say), else default: a
+--                           colour for any widget's or panel's option (and
+--                           a table's row_fg), looked up again at each
+--                           layout, so a theme set later recolours it
 --   panels.SlowMs           a widget whose update takes longer than this,
 --                           fault.SlowTimes times in a row, is stopped (the
 --                           main loop runs it: MIDI waits)
@@ -88,17 +90,18 @@
 -- panel), else from these defaults (a script may change them):
 -- panels.Theme (every panel's, as above), panels.KeyColours (the keys'),
 -- panels.VuColours ({ colours, dim }: the meters'), menuview.Theme (the
--- menu's). They are looked up as a layout is shown.
+-- menu's). They, and panels.named's, are looked up as a layout is shown.
 --
 -- Widgets. Each draws only when what it shows changes (a value or a
 -- table's cell: its value or colour, so a format is of the value alone);
 -- fn is a function, called at the widget's rate (every, in ms; 0: every
 -- frame). A source that fails shows "err" in the error colour (reported:
--- the menu's Problems). A widget whose drawing fails, or that is too slow (SlowMs),
--- is stopped until the next layout, the others go on (its script is not
--- unloaded for it). Options are checked as a widget is made: one that is
--- not known, or of the wrong kind, raises; a number out of range is
--- clamped. A widget goes in one place in a layout. Times are in ms.
+-- the menu's Problems). A widget whose drawing fails, or that is too slow
+-- (SlowMs), is stopped until the next layout, the others go on (its
+-- script is told, hooks.failed, but not unloaded for it). Options are
+-- checked as a widget is made: one that is not known, or of the wrong
+-- kind, raises; a number out of range is clamped. A widget goes in one
+-- place in a layout. Times are in ms.
 --   panels.label(text, { fg, align, width })   a row of text; width: the
 --           widget's in a row
 --   panels.gap(rows)                         blank rows (default 1)
@@ -155,7 +158,8 @@
 --           as paged (panels.page), or the next every page ms (default 0:
 --           only as paged; paged by hand, it stays for hold ms, default
 --           30000, before it goes on). row_fg: fn(i) -> a colour for every
---           cell of row i (but an error's), or nil (each its own). range:
+--           cell of row i (but an error's; a panels.named too), or nil (each
+--           its own). range:
 --           a format of the first row up, the last and count ("%d-%d/%d"),
 --           shown at the right of the headings' row while paged (a table
 --           with no headings, or a format that does not take three
@@ -169,7 +173,7 @@
 --           note's state: not playing (white, black), its key down (down),
 --           held by a pedal (held), sounding after its key came up
 --           (release: a list of { level up to (0-255), colour }). Its notes
---           from source (default panels.notes(o))
+--           from source, or else panels.notes{ tgs, channel } (not both)
 --   panels.notes({ tgs, channel })           a keys widget's source: the
 --           TGs in the list tgs (or a function giving it), or those on MIDI
 --           channel channel (or in omni), or every TG (md_tg_notes)
@@ -183,10 +187,10 @@
 --   panels.console(o)                        a log (as panels.log's o) with
 --           an input row under it: the screen's Lua console
 --           (screenconsole.lua), focused with F12. The panel's last widget
---   panels.log({ heading, level, source, wrap, source_width })   the rows left: a log
---           pane (level "none" by default: only what is printed to it,
---           panel:print(text, fg, key): key as pane:print's); heading a row above it; source_width
---           as a screen pane's
+--   panels.log({ heading, level, source, wrap, source_width })   the rows
+--           left: a log pane (level "none" by default: only what is
+--           printed to it, panel:print(text, fg, key): key as pane:print's);
+--           heading a row above it; source_width as a screen pane's
 --
 -- A panel takes a text pane only if it has a widget that changes, and a
 -- log pane for its log; frames, titles and fixed widgets are drawn on the
@@ -204,9 +208,10 @@ local native = require "native"
 local synth = require "synth"
 local channels = require "channels"
 local themes = require "themes"
-local view = require "menuview"
-local console = require "screenconsole"
+local menuview = require "menuview"
+local screenconsole = require "screenconsole"
 local actions = require "actions"
+require "menukeys"              -- (the PC keyboard's keys on the menus a view shows)
 
 local floor, max, min = math.floor, math.max, math.min
 
@@ -274,8 +279,12 @@ end
 local function whole(lo, hi) return number(lo, hi, true) end
 local Ms = number(0)
 
+-- A colour the theme names (panels.named): kept as it is, its place looked
+-- up at each layout (resolve)
+local Named = {}
+
 local function Colour(v, what, key)
-  if v == nil then return nil end
+  if v == nil or getmetatable(v) == Named then return v end
   local ok, n = pcall(screen.colour, v)
   if not ok then bad(what, key, v, "a colour") end
   return n
@@ -337,7 +346,7 @@ local function Recolour(v, what, key)        -- { [place] = colour }
   if type(v) ~= "table" then bad(what, key, v, "a table of palette places") end
   local out = {}
   for k, c in pairs(v) do
-    if type(k) ~= "number" or k % 1 ~= 0 or k < 0 or k > 255 then
+    if type(k) ~= "number" or k % 1 ~= 0 or k < 0 or k >= screen.PaletteSize then
       bad(what, key, k, "a palette place")
     end
     out[k] = Colour(c, what, key)
@@ -449,6 +458,35 @@ local function themed(section, key)
   return v
 end
 
+function M.named(name, default)
+  Text(name, "named", "name")
+  Colour(default, "named " .. name, "default")          -- (checked now)
+  return setmetatable({ name = name, default = default }, Named)
+end
+
+local function has_named(v)
+  if getmetatable(v) == Named then return true end
+  if type(v) == "table" and getmetatable(v) == nil then
+    for _, x in pairs(v) do if has_named(x) then return true end end
+  end
+  return false
+end
+
+-- v with each panels.named in it as the theme's colour now, a palette place
+-- (tables with one copied)
+local function resolve(v)
+  if getmetatable(v) == Named then
+    local names = theme and theme.names
+    local c = names and names[v.name]
+    if c == nil then c = v.default end
+    return c ~= nil and screen.colour(c) or nil         -- (the theme's names are checked)
+  end
+  if not has_named(v) then return v end
+  local out = {}
+  for k, x in pairs(v) do out[k] = resolve(x) end
+  return out
+end
+
 -- A theme's sections, and the checks of their keys that are not colours
 local PanelChecks = { border = Border }
 local Sections = { panel = PanelChecks, keys = { release = Levels },
@@ -474,9 +512,14 @@ local function validate(t)
 end
 
 -- The theme t (nil: none) in use, its colours defined, the last's given back
+-- (a name both define keeps its palette place, recoloured: screen.define)
 local function apply_theme(t, name, owner)
-  for _, n in ipairs(theme_defined) do screen.undefine(n) end
-  theme_defined = {}
+  local next_names = t and type(t.define) == "table" and t.define or {}
+  local kept = {}
+  for _, n in ipairs(theme_defined) do
+    if next_names[n] ~= nil then kept[#kept + 1], kept[n] = n, true else screen.undefine(n) end
+  end
+  theme_defined = kept
   theme, theme_name, theme_owner = t, name, owner
   if not (t and t.define) then return true end
   if type(t.define) ~= "table" then
@@ -493,7 +536,7 @@ local function apply_theme(t, name, owner)
       apply_theme(nil)
       return nil, ("panels: theme %s: %s"):format(name, tostring(ok and why or place_or_err))
     end
-    theme_defined[#theme_defined + 1] = n
+    if not kept[n] then theme_defined[#theme_defined + 1] = n end
   end
   return true
 end
@@ -525,12 +568,6 @@ function M.set_theme(name)
   return ok, err
 end
 
-function M.role(role, default)
-  local v = theme and theme.names and theme.names[role]
-  if v == nil then return default end
-  return v
-end
-
 ---------------------------------------------------------------------------
 -- Widgets. Each kind (Kinds) has its options and functions: draw(w, s,
 -- col, row, width) (s the surface: s:put(col, row, text, fg, bg) in the
@@ -553,6 +590,9 @@ end
 local function widget(name, o, fields, what)
   local k = Kinds[name]
   local w = options(k.options, o, what or name)
+  local given = {}              -- (the options with a panels.named: resolved at each layout)
+  for key, v in pairs(w) do if has_named(v) then given[key] = v end end
+  w.given = next(given) and given
   for key, v in pairs(fields) do w[key] = v end
   w.kind, w.since = name, 0
   w.draw, w.update, w.prepare = k.draw, k.update, k.prepare
@@ -566,10 +606,12 @@ end
 
 -- A widget that throws (an option or a value its drawing cannot take), or
 -- that is too slow, is stopped until the panels are laid out again: the
--- others go on
+-- others go on. Its drawing runs as the layout's owner's (w.owner), its
+-- script told of a failure (w.timed false: hooks.call does not time it;
+-- tick times its updates)
 local function draw(w, s, col, row, width)
-  w.row, w.broken, w.slow = row, nil, nil
-  if not fault.call(w.where, draw_now, w, s, col, row, width) then w.broken = true end
+  w.row, w.broken, w.slow, w.timed = row, nil, nil, false
+  if not hooks.call(w, w.where, draw_now, w, s, col, row, width) then w.broken = true end
 end
 
 -- w's update, if every ms have passed
@@ -578,14 +620,21 @@ local function tick(w, s, ms)
   w.since = w.since + ms
   if w.since < w.every then return end
   local t0 = fault.clock()
+  -- (fault.call, not hooks.call: no garbage each frame; the task runs as
+  -- the layout's owner's already)
   local ok = fault.call(w.where, w.update, w, s, w.since)
   w.since = 0
+  local why
   if not ok then
-    w.broken = true
+    why = "its update failed"
   elseif fault.slow(w, fault.clock() - t0, M.SlowMs) then
+    why = ("stopped: its update took over %d ms, %d times in a row"):format(M.SlowMs,
+                                                                            fault.SlowTimes)
+    fault.report(w.where, why)
+  end
+  if why then
     w.broken = true
-    fault.report(w.where, ("stopped: its update took over %d ms, %d times in a row")
-                          :format(M.SlowMs, fault.SlowTimes))
+    if w.owner then hooks.failed(w.owner, ("%s: %s"):format(w.where, why)) end
   end
 end
 
@@ -646,7 +695,9 @@ function M.picture(art, o)
   return w
 end
 -- (its cells as screen.blit takes them, recoloured, made again only when
--- the panel's background or the width changes)
+-- the panel's background or the width changes, or at a layout: the
+-- theme's colours)
+function Picture.prepare(w) w.art = nil end
 function Picture.draw(w, s, col, row, width)
   local at = indent(w.cols, width, w.align)
   local n = width - at
@@ -786,7 +837,9 @@ function Indicators.draw(w, s, col, row, width)
   local cell = w.column_width
   if not cell then
     cell = 0
-    for _, it in ipairs(w.items) do cell = max(cell, (w.label_width or #screen.cells(it[1])) + 2) end
+    for _, it in ipairs(w.items) do
+      cell = max(cell, (w.label_width or #screen.cells(it[1])) + 2)
+    end
   end
   -- the squares in a column lined up: after its longest label
   local longest = {}
@@ -920,8 +973,8 @@ function Vu.update(w, s, ms)
   local v, err = call(w, w.fn)
   local floor_db = -w.range
   -- (0 dB at most: inf, a sound gone wrong, would hold it at the top for good)
-  local now = (not err and type(v) == "number" and v > 0) and min(0, max(floor_db, 20 * math.log10(v)))
-              or floor_db
+  local now = (not err and type(v) == "number" and v > 0)
+              and min(0, max(floor_db, 20 * math.log10(v))) or floor_db
   if dt > 0 then
     if now > w.db then
       w.db = w.attack > 0 and w.db + (now - w.db) * (1 - math.exp(-ms / w.attack)) or now
@@ -1019,6 +1072,10 @@ function M.table(columns, o)
     heading = heading or cols[i].heading ~= nil
   end
   local w = widget("table", o, { cols = cols, heading = heading })
+  if has_named(cols) then
+    w.given = w.given or {}
+    w.given.cols = cols
+  end
   if w.count == nil then bad("table", "count", nil, "a number or a function") end
   if w.range and not (heading and pcall(string.format, w.range, 1, 1, 1)) then
     bad("table", "range", w.range, "a format of three numbers, with headings")
@@ -1088,6 +1145,7 @@ function Table.update(w, s, ms)
   for r = 1, lines do
     local i, base = w.first + r, (r - 1) * ncols
     local rfg = w.row_fg and not err and i <= n and call(w, w.row_fg, i) or nil
+    if getmetatable(rfg) == Named then rfg = resolve(rfg) end
     for k = 1, ncols do
       local c, span = w.cols[k], w.span[k]
       if span > 0 then
@@ -1140,6 +1198,7 @@ local Keys = kind("keys", KeyOptions)
 function M.keys(o)
   local w = widget("keys", o, {})
   if w.first > w.last then fail("keys: first %d is above last %d", w.first, w.last) end
+  if w.source and (w.tgs or w.channel) then fail("keys: source or tgs/channel, not both") end
   w.source = w.source or M.notes { tgs = w.tgs, channel = w.channel }
   if Native[w.source] then w.state, w.level = ffi.new("uint8_t[128]"), ffi.new("uint8_t[128]")
   else w.state, w.level = {}, {} end    -- (a note out of range written there harms nothing)
@@ -1245,7 +1304,7 @@ function M.row(...)
   local rows, changes = 1, false
   for i, w in ipairs(list) do
     if getmetatable(w) ~= Widget or w.kind == "log" or w.fill then
-      fail("row: part %d is not a widget for a row (a menu or a log is not)", i)
+      fail("row: part %d is not a widget for a row (a menu, a log or a table that fills is not)", i)
     end
     rows = max(rows, w.rows)
     changes = changes or w.update ~= nil
@@ -1294,19 +1353,18 @@ end
 -- every refresh ms for values changed from elsewhere (MIDI). Its colours
 -- are options by menuview.Theme's names
 local Menu = kind("menu", setmetatable({ inline = Bool, refresh = { Ms, 330 } }, {
-  __index = function(_, k) if view.Theme[k] ~= nil then return Colour end end }))
+  __index = function(_, k) if menuview.Theme[k] ~= nil then return Colour end end }))
 function M.menu(o)
-  require "menukeys"            -- (the PC keyboard's keys on the menus a view shows)
   return widget("menu", o, { rows = 1, fill = true, every = 0 })
 end
 -- (its colours: its own over the theme's over menuview.Theme)
 function Menu.prepare(w)
   local o = util.copy(theme and theme.menu or {})
-  for k in pairs(view.Theme) do
+  for k in pairs(menuview.Theme) do
     if w[k] ~= nil then o[k] = w[k] end
   end
   o.inline = w.inline
-  w.style = view.style(o)
+  w.style = menuview.style(o)
 end
 function Menu.draw(w, s, col, row, width)
   w.at, w.span, w.cache, w.state = col, width, {}, w.state or {}
@@ -1315,9 +1373,9 @@ end
 function Menu.update(w, s, ms)
   if w.span < MenuLeast then return end
   w.since_draw = w.since_draw + ms
-  if w.seen == view.writes and w.since_draw < w.refresh then return end
-  w.seen, w.since_draw = view.writes, 0
-  local rows, err = call(w, view.rows, w.span, w.rows, w.style, w.state)
+  if w.seen == menuview.writes and w.since_draw < w.refresh then return end
+  w.seen, w.since_draw = menuview.writes, 0
+  local rows, err = call(w, menuview.rows, w.span, w.rows, w.style, w.state)
   if err then return end
   for r = 1, w.rows do
     local x = rows[r]
@@ -1369,6 +1427,8 @@ end
 -- A widget's colours taken, and where it is (for its reports)
 local function prepare(w, panel)
   w.where = ("panels %s %s"):format(panel.called, w.kind)
+  w.owner = hooks.owner_now()   -- (the layout's: hooks.call runs it as theirs)
+  for k, v in pairs(w.given or {}) do w[k] = resolve(v) end
   if w.prepare then w.prepare(w, panel) end
   for _, p in ipairs(w.parts or {}) do prepare(p, panel) end
 end
@@ -1379,22 +1439,23 @@ local function make(p, i)
   local spec = p.panel
   local called = spec.name or spec.title or tostring(i)
   local what = "panel " .. called
-  -- its colours: its own, the theme's for its name, for its role, for every
-  -- panel, else the defaults; each with accent for border_fg and title_fg
+  -- its colours: its own, the theme's for its name, for its role, else for
+  -- every panel (themed); each with accent for border_fg and title_fg
   local from = { spec, theme and theme.panels and spec.name and theme.panels[spec.name],
                  theme and theme.roles and spec.role and theme.roles[spec.role],
-                 theme and theme.panel, M.Theme }
+                 theme and theme.panel }
   local function value(key)
-    for k = 1, 5 do
+    for k = 1, 4 do
       local t = from[k]
       local v = t and t[key]
       if v == nil and t and (key == "border_fg" or key == "title_fg") then v = t.accent end
       if v ~= nil then return v end
     end
+    return themed("panel", key)
   end
   local panel = setmetatable({ name = spec.name, spec = spec, called = called, x = p.x, y = p.y,
                                w = p.w, h = p.h }, Panel)
-  for _, key in ipairs(PanelColours) do panel[key] = Colour(value(key), what, key) end
+  for _, key in ipairs(PanelColours) do panel[key] = resolve(Colour(value(key), what, key)) end
   panel.border = Border(value("border"), what, "border")
   if spec.align ~= nil then Align(spec.align, what, "align") end
   if spec.title ~= nil then Text(spec.title, what, "title") end
@@ -1485,20 +1546,16 @@ end
 
 -- Frames, titles and (on a panel with no text pane) the widgets, on the
 -- background
+-- (panels share no frame line: each drawn over what is there)
 local function draw_background()
   for _, panel in ipairs(shown.list) do
-    screen.box(panel.x, panel.y, panel.w, panel.h,
-               { style = panel.border, fg = panel.border_fg, bg = panel.border_bg, join = false })
-  end
-  for _, panel in ipairs(shown.list) do
     local s = panel.spec
+    screen.box(panel.x, panel.y, panel.w, panel.h,
+               { style = panel.border, fg = panel.border_fg, bg = panel.border_bg, join = false,
+                 title = s.title and (panel.disabled and (s.title .. " (off)") or s.title),
+                 align = s.align or "centre", title_fg = panel.title_fg })
     local blank = (" "):rep(panel.iw)
     for r = 0, panel.ih - 1 do screen.text(panel.ix, panel.iy + r, blank, panel.fg, panel.bg) end
-    if s.title then
-      screen.box(panel.x, panel.y, panel.w, panel.h,
-                 { style = "none", title = panel.disabled and (s.title .. " (off)") or s.title,
-                   align = s.align or "centre", title_fg = panel.title_fg, bg = panel.border_bg })
-    end
     if panel.background then draw_widgets(panel, panel.background) end
   end
 end
@@ -1507,8 +1564,8 @@ end
 -- views no longer theirs
 local function forget()
   if task then task:cancel(); task = nil end
-  console.attach(nil)
-  view.views = 0
+  screenconsole.attach(nil)
+  menuview.set_views(0)
   if shown then
     for _, panel in ipairs(shown.list) do panel.gone = true end
   end
@@ -1577,8 +1634,8 @@ local function lay_out(tree, owner)
     end
     first = first or (panel.input_pane and panel)
   end
-  view.views = views
-  if first then console.attach(first) end
+  menuview.set_views(views)
+  if first then screenconsole.attach(first) end
   return true
 end
 
@@ -1647,7 +1704,10 @@ function M.set_enabled(name, on)
   if on then off[name] = nil else off[name] = hooks.owner_now() or false end
   if was == (on and true or false) or not shown then return true end
   local ok, err = show(shown.tree, shown.owner)
-  if not ok then off[name] = before end         -- (as it was: the layout as it was)
+  if not ok then                                -- (as it was)
+    off[name] = before
+    relayout("the panel's switch put back")
+  end
   return ok, err
 end
 
@@ -1687,15 +1747,13 @@ end
 actions.register("table_page_up", paging(-1), false)
 actions.register("table_page_down", paging(1), false)
 
--- (MiniDexed's own, though a script's require may load this module first:
--- scripts.lua's require makes what a module makes as it loads MiniDexed's)
 -- The background drawn again (screen.redraw), or a layout not ours: the
 -- panels gone
 hooks.on("screen.layout", function(panes)
   if showing or not shown then return end
   if panes ~= shown.panes then covered = nil forget() return end
   fault.call("panels frames", draw_background)
-end, { name = "panels" })
+end, { name = "panels", owner = false })
 config.on_change({ "screen.margin_x", "screen.margin_y" }, function()
   if shown then relayout("the margins changed") end
 end)

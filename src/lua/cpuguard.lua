@@ -28,17 +28,19 @@
 --   cpuguard.configure(cfg)   starts or stops it, as engine.cpu_guard
 --                             says (main.lua's boot; again when it changes)
 --   cpuguard.start(cfg), cpuguard.stop()
+--   cpuguard.begin(cfg)   as start, without the timer: tests then call step
+--   cpuguard.clock()  -> the CPU's clock now and the most it can be, in MHz
+--                     (0, 0: none to read, as in QEMU)
+--   cpuguard.temperature()   -> the SoC's degrees C now, and socmaxtemp (0:
+--                     none to read). Each reading asks the firmware (a
+--                     mailbox call, about 1 ms): a screen reads them every
+--                     second or so, not every frame
 --   cpuguard.state()  -> { on, slowed, hot, busy, voices, clock, most,
---                          temperature, limit, heap (the C heap's untouched
---                          KB), underruns (chunks the sound device filled
---                          with silence since the first) }
+--                          temperature, limit }
 --   cpuguard.step(s)  one look, at s = { clock, most, temperature, limit,
 --                     longest } (cpuguard.sense()); tests give their own
 --   cpuguard.longest_us   the longest chunk (us) in the last look's second
 --                     (nil while it is off): the audio's load, for a screen
---   cpuguard.last     the last look's readings (cpuguard.step's s; {}
---                     before the first): a screen reads these, once a
---                     second new, rather than calling state() each frame
 
 local native = require "native"
 local sched = require "sched"
@@ -65,7 +67,7 @@ local heat = 0          -- the temperature the heat cap goes by (0: none)
 local heatcap, loadcap, slowcap -- nil: no cap of that kind
 local easy = 0          -- ms that every chunk has been easy
 local cap               -- the cap applied (nil: none)
-M.last = {}
+local last = {}         -- the last look's readings (step's s), for the log
 
 local function maxnotes()
   return config.platform.MaxNotes
@@ -93,22 +95,29 @@ end
 
 M.longest_us = nil
 
+function M.clock()
+  return native.md_cpu_clock(0), native.md_cpu_clock(1)
+end
+
+function M.temperature()
+  return native.md_cpu_temperature(0), native.md_cpu_temperature(1)
+end
+
 function M.sense()
   -- (the window is this module's: md_audio_chunk_max(2) starts it again)
   M.longest_us = native.md_audio_chunk_max(2)
-  return { clock = native.md_cpu_clock(0), most = native.md_cpu_clock(1),
-     temperature = native.md_cpu_temperature(0),
-     limit = native.md_cpu_temperature(1),
-     longest = M.longest_us }
+  local s = { longest = M.longest_us }
+  s.clock, s.most = M.clock()
+  s.temperature, s.limit = M.temperature()
+  return s
 end
 
 function M.state()
-  return { on = task ~= nil, slowed = slowcap ~= nil, hot = heatcap ~= nil,
-     busy = loadcap ~= nil, voices = largest(),
-     clock = native.md_cpu_clock(0), most = native.md_cpu_clock(1),
-     temperature = native.md_cpu_temperature(0),
-     limit = native.md_cpu_temperature(1),
-     heap = native.md_heap_free(), underruns = native.md_audio_underruns() }
+  local s = { on = task ~= nil, slowed = slowcap ~= nil, hot = heatcap ~= nil,
+              busy = loadcap ~= nil, voices = largest() }
+  s.clock, s.most = M.clock()
+  s.temperature, s.limit = M.temperature()
+  return s
 end
 
 -- The heat cap at temperature t (nil: none), with socmaxtemp limit
@@ -123,7 +132,7 @@ end
 local function apply(why)
   local want = least(heatcap, loadcap, slowcap)
   if want == cap then return end
-  local s = M.last
+  local s = last
   if want then
     native.md_voices(want)
     log.warn("%s (%d C, %d MHz): at most %d notes per TG, not %d",
@@ -137,7 +146,7 @@ local function apply(why)
 end
 
 function M.step(s)
-  M.last = s
+  last = s
   if not cap then full = largest() end  -- uncapped: what it plays now
   local over = budget > 0 and s.longest > budget * M.Busy
 
@@ -196,7 +205,6 @@ function M.step(s)
   end
 end
 
--- Sets it going without the timer (start; tests then call step)
 function M.begin(cfg)
   M.stop()
   local _, us = config.audio_chunk(cfg)

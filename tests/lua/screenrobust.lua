@@ -89,7 +89,7 @@ function M.run(log)
     for _, n in ipairs { 2^40, -2^40, 2^31, -2^31 - 1, 0 / 0, 1 / 0, -1 / 0, 0.5, "1" } do
       odd("page " .. tostring(n), l.page, l, n)
     end
-    check(l:page(-2^40) == 0, "paged forward past the end: following the log")
+    check(l:page(2^40) == 0, "paged forward past the end: following the log")
     odd("print to a text pane", t.print, t, "x")
     odd("a colour out of range", t.put, t, 0, 0, { "a", { 300 } })
     odd("a colour of a table", t.put, t, 0, 0, "a", {})

@@ -1,15 +1,17 @@
--- Test of the panels' colour themes (panels.theme, set_theme, role,
+-- Test of the panels' colour themes (panels.theme, set_theme, named,
 -- themes.lua). Run with the console command "test themes".
 --
 -- A theme by name gives the panels its colours (a panel's by its role, or
 -- by its name over that, its accent on the frame and title; a panel's
 -- spec still wins, its accent too), the menu,
--- the keys and the meters theirs, and colours by role, looked up as a
--- layout is shown (widgets made before it follow it); the defaults
+-- the keys and the meters theirs, and colours by name (panels.named),
+-- looked up as a layout is shown (widgets made before it follow it, and a
+-- theme set while shown recolours them); the defaults
 -- (panels.Theme and the like) are not changed. "default" is
 -- themes.Default; an unknown one, or one with a colour that is not
 -- (anywhere in it), is refused and leaves the one before; none puts
--- every default back and gives its colours' palette places back. Each
+-- every default back and gives its colours' palette places back; the dark
+-- themes share their colours' names, so a switch keeps the places. Each
 -- theme in themes.lua shows a layout of every role it colours.
 -- The hash covers each check's name and result.
 
@@ -43,26 +45,29 @@ function M.run(log)
         widgets = { panels.keys { rows = 1 }, panels.vu("L", function() return 0 end) } },
       { name = "configuration", title = "Configuration", role = "settings",
         widgets = { panels.menu() } },
-      { name = "other", title = "Other", border_fg = 9 } } }     -- (made before the theme)
+      { name = "other", title = "Other", border_fg = 9, widgets = {
+        panels.label("T", { fg = panels.named("title", "red") }),
+        panels.label("N", { fg = panels.named("nosuch", "red") }) } } } }  -- (before the theme)
+    local titled, unnamed = tree.cols[3].widgets[1], tree.cols[3].widgets[2]
 
     check("by name", panels.set_theme("ember"), true)
     check("its name", panels.theme(), "ember")
     check("the defaults kept", panels.Theme.bg .. " " .. view.Theme.highlight_bg,
           plain_bg .. " " .. plain_menu)
-    check("a role's colour", panels.role("title", "red"), 208)
-    check("a role it does not name: the default", panels.role("nosuch", "red"), "red")
     local ok = panels.show(tree)
     check("shown", ok, true)
     local audio, conf, other = panels.get("audio"), panels.get("configuration"), panels.get("other")
     check("an accent: the frame", audio.border_fg, 214)
     check("and the title", audio.title_fg, 214)
-    check("the theme's background", audio.bg, screen.colour("em_bg"))
-    check("a panel's own background", conf.bg, screen.colour("em_raised"))
+    check("the theme's background", audio.bg, screen.colour("theme_bg"))
+    check("a panel's own background", conf.bg, screen.colour("theme_raised"))
     check("a panel with none of its own: the theme's", other.title_fg,
           screen.colour(panels.Theme.title_fg))
     check("the spec wins", other.border_fg, 9)
+    check("a named colour", titled.fg, 208)
+    check("a name it does not name: the default", unnamed.fg, screen.colour("red"))
     local _, a = screen.background:read(audio.x, audio.y, 1)
-    check("the frame drawn so", a[1], 214 + 256 * screen.colour("em_edge"))
+    check("the frame drawn so", a[1], 214 + 256 * screen.colour("theme_edge"))
     local keys, meter = tree.cols[1].widgets[1], tree.cols[1].widgets[2]
     local menu = tree.cols[2].widgets[1]
     check("the keys'", keys.c.down, 220)
@@ -70,10 +75,12 @@ function M.run(log)
           screen.colour(panels.VuColours.dim[1]))
     check("the menu's", menu.style.highlight_bg, 214)
 
+    local place = screen.colour("theme_bg")
     check("another, shown at once", panels.set_theme("neon"), true)
-    check("its background", panels.get("audio").bg, screen.colour("nn_bg"))
-    check("ember's colours given back", screen.colours.em_bg, nil)
+    check("its background", panels.get("audio").bg, screen.colour("theme_bg"))
+    check("the same place, recoloured", screen.colour("theme_bg"), place)
     check("the keys' made before it", keys.c.down, 51)
+    check("a named colour made before it", titled.fg, 205)
     panels.stop()
 
     check("default", panels.set_theme("default") and panels.theme(), themes.Default)
@@ -100,11 +107,11 @@ function M.run(log)
     check("not a name refused", panels.set_theme(42), nil)
     check("none", panels.set_theme(nil), true)
     check("none: no name", panels.theme(), nil)
-    check("its colours given back", screen.colours.em_bg, nil)
-    check("no roles", panels.role("title", "red"), "red")
+    check("its colours given back", screen.colours.theme_bg, nil)
     check("shown again: the defaults", panels.show(tree) and panels.get("audio").bg,
           screen.colour(plain_bg))
     check("the keys'", keys.c.down, screen.colour(panels.KeyColours.down))
+    check("no names: the default", titled.fg, screen.colour("red"))
     panels.stop()
 
     local names = {}

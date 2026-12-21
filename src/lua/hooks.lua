@@ -377,7 +377,8 @@ local function finish(entry, where, t0, previous, ok, ...)
   M.current = previous
   local why
   if not ok then
-    why = tostring((...))
+    local shown, text = pcall(tostring, (...))  -- (its __tostring may fail too)
+    why = shown and text or "(an error that cannot be shown)"
   elseif entry.timed ~= false and fault.slow(entry, us, entry.slow_ms) then
     why = ("too slow: %d ms, %d times in a row"):format(us / 1000, fault.SlowTimes)
     if not (entry.owner or entry.slow_stops) then

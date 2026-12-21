@@ -27,10 +27,22 @@
 --   vu       the meters' (panels.VuColours): colours ({ up to (0-1),
 --            colour }, ...), dim (their unlit colours)
 --   names    colours a layout's widgets ask for by name:
---            panels.role(name, default) (hdmilayout.lua: title,
---            title_shade, subtitle, highlight)
+--            panels.named(name, default). hdmilayout.lua asks for title,
+--            title_shade (its title picture), subtitle, hint (the "F1 for
+--            help" line), highlight (the IP address) and idle (a TG's row
+--            while it sounds no notes); a name a theme does not set is the
+--            layout's default (these set no hint or idle)
 -- panels.set_theme checks every colour, and refuses a theme with one that
 -- is not.
+--
+-- The dark themes below are made by dark(colours, t): seven colours of
+-- their own by RGB (bg, edge, raised, text, label, dim, white), defined as
+-- theme_bg, theme_edge, ..., and wired to the panels, the menu and the
+-- keys alike (Dark); t gives the accents and what it changes. A new dark
+-- theme is seven RGBs and its accents. (The same names in each: a switch
+-- between them recolours the same palette places.)
+
+local util = require "util"
 
 local M = {}
 
@@ -42,61 +54,72 @@ M.plain = {
   names = { title = "bright_red", title_shade = "red", subtitle = 32 },
 }
 
+-- How a dark theme's own colours are used: under what the theme gives
+local Dark = {
+  panel = { bg = "theme_bg", border_bg = "theme_edge", fg = "theme_text",
+            label = "theme_label", off = "theme_dim" },
+  menu = { bg = "theme_bg", path = "theme_label", bar_bg = "theme_edge",
+           bar_empty = "theme_dim", choice = "theme_label", off = "theme_dim" },
+  keys = { white = "theme_white", black = "theme_dim" },
+  roles = { settings = { bg = "theme_raised" } },
+}
+
+-- t's tables with base's keys where t has none (copied)
+local function under(t, base)
+  for k, v in pairs(base) do
+    if t[k] == nil then t[k] = util.copy(v)
+    elseif type(v) == "table" and type(t[k]) == "table" then under(t[k], v) end
+  end
+  return t
+end
+
+-- A dark theme: colours { bg, edge, raised, text, label, dim, white } (0xRRGGBB
+-- each), then t's own
+local function dark(colours, t)
+  t.define = {}
+  for k, rgb in pairs(colours) do t.define["theme_" .. k] = rgb end
+  return under(t, Dark)
+end
+
 -- navy, an accent a role
-M.midnight = {
-  define = { mn_bg = 0x101830, mn_edge = 0x0A0F1E, mn_raised = 0x17223F, mn_text = 0xE6ECFF,
-             mn_label = 0x8494BC, mn_dim = 0x2C375A, mn_white = 0xD8DEEA },
-  panel = { bg = "mn_bg", border_bg = "mn_edge", fg = "mn_text", label = "mn_label",
-            off = "mn_dim", on = 84 },
+M.midnight = dark({ bg = 0x101830, edge = 0x0A0F1E, raised = 0x17223F, text = 0xE6ECFF,
+                    label = 0x8494BC, dim = 0x2C375A, white = 0xD8DEEA }, {
+  panel = { on = 84 },
   roles = { audio = { accent = 84 }, messages = { accent = 80 }, console = { accent = 221 },
             title = { accent = 75 }, menu = { accent = 75 }, status = { accent = 215 },
-            synth = { accent = 117 },
-            network = { accent = 141 }, settings = { accent = 141, bg = "mn_raised" },
-            log = { accent = 103 } },
-  menu = { bg = "mn_bg", path = "mn_label", submenu = 117, highlight_bg = 75, bar = 39,
-           bar_bg = "mn_edge", bar_empty = "mn_dim", choice = "mn_label", off = "mn_dim",
-           on = 84, field_bg = 24 },
-  keys = { white = "mn_white", black = "mn_dim", down = 84, black_down = 35, held = 75,
-           black_held = 32 },
-  names = { title = 203, title_shade = 131, subtitle = 75 },
-}
+            synth = { accent = 117 }, network = { accent = 141 },
+            settings = { accent = 141 }, log = { accent = 103 } },
+  menu = { submenu = 117, highlight_bg = 75, bar = 39, on = 84, field_bg = 24 },
+  keys = { down = 84, black_down = 35, held = 75, black_held = 32 },
+  names = { title = 203, title_shade = 131, subtitle = 75, highlight = 215 },
+})
 
 -- deep purple, pink and cyan
-M.neon = {
-  define = { nn_bg = 0x1A0F2E, nn_edge = 0x0D0718, nn_raised = 0x24143F, nn_text = 0xF3E8FF,
-             nn_label = 0x9C84C9, nn_dim = 0x3A2758, nn_white = 0xE8DDF5 },
-  panel = { bg = "nn_bg", border_bg = "nn_edge", fg = "nn_text", label = "nn_label",
-            off = "nn_dim", on = 51 },
+M.neon = dark({ bg = 0x1A0F2E, edge = 0x0D0718, raised = 0x24143F, text = 0xF3E8FF,
+                label = 0x9C84C9, dim = 0x3A2758, white = 0xE8DDF5 }, {
+  panel = { on = 51 },
   roles = { audio = { accent = 205 }, messages = { accent = 51 }, console = { accent = 228 },
             title = { accent = 205 }, menu = { accent = 51 }, status = { accent = 213 },
-            synth = { accent = 219 },
-            network = { accent = 51 }, settings = { accent = 213, bg = "nn_raised" },
-            log = { accent = 141 } },
-  menu = { bg = "nn_bg", path = "nn_label", submenu = 51, highlight_bg = 205, changed = 228,
-           bar = 205, bar_bg = "nn_edge", bar_empty = "nn_dim", choice = "nn_label",
-           off = "nn_dim", on = 51, field_bg = 54 },
-  keys = { white = "nn_white", black = "nn_dim", down = 51, black_down = 37, held = 205,
-           black_held = 162, release = { { 60, 53 }, { 100, 90 }, { 140, 134 }, { 255, 177 } } },
-  names = { title = 205, title_shade = 162, subtitle = 51 },
-}
+            synth = { accent = 219 }, network = { accent = 51 },
+            settings = { accent = 213 }, log = { accent = 141 } },
+  menu = { submenu = 51, highlight_bg = 205, changed = 228, bar = 205, on = 51, field_bg = 54 },
+  keys = { down = 51, black_down = 37, held = 205, black_held = 162,
+           release = { { 60, 53 }, { 100, 90 }, { 140, 134 }, { 255, 177 } } },
+  names = { title = 205, title_shade = 162, subtitle = 51, highlight = 228 },
+})
 
 -- warm charcoal, amber and teal
-M.ember = {
-  define = { em_bg = 0x1C1714, em_edge = 0x0E0B09, em_raised = 0x2A211B, em_text = 0xF5E9DA,
-             em_label = 0xA08C76, em_dim = 0x40342A, em_white = 0xEDE3D3 },
-  panel = { bg = "em_bg", border_bg = "em_edge", fg = "em_text", label = "em_label",
-            off = "em_dim", on = 214 },
+M.ember = dark({ bg = 0x1C1714, edge = 0x0E0B09, raised = 0x2A211B, text = 0xF5E9DA,
+                 label = 0xA08C76, dim = 0x40342A, white = 0xEDE3D3 }, {
+  panel = { on = 214 },
   roles = { audio = { accent = 214 }, messages = { accent = 73 }, console = { accent = 186 },
             title = { accent = 208 }, menu = { accent = 214 }, status = { accent = 208 },
-            synth = { accent = 173 },
-            network = { accent = 73 }, settings = { accent = 179, bg = "em_raised" },
-            log = { accent = 137 } },
-  menu = { bg = "em_bg", path = "em_label", submenu = 222, highlight_bg = 214, bar = 208,
-           bar_bg = "em_edge", bar_empty = "em_dim", choice = "em_label", off = "em_dim",
-           on = 214, field_bg = 94 },
-  keys = { white = "em_white", black = "em_dim", down = 220, black_down = 178, held = 73,
-           black_held = 30, release = { { 60, 52 }, { 100, 88 }, { 140, 130 }, { 255, 166 } } },
-  names = { title = 208, title_shade = 130, subtitle = 73 },
-}
+            synth = { accent = 173 }, network = { accent = 73 },
+            settings = { accent = 179 }, log = { accent = 137 } },
+  menu = { submenu = 222, highlight_bg = 214, bar = 208, on = 214, field_bg = 94 },
+  keys = { down = 220, black_down = 178, held = 73, black_held = 30,
+           release = { { 60, 52 }, { 100, 88 }, { 140, 130 }, { 255, 166 } } },
+  names = { title = 208, title_shade = 130, subtitle = 73, highlight = 208 },
+})
 
 return M

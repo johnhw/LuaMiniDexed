@@ -400,12 +400,16 @@ Plain C, as the others:
 
 ### 4.1 Panes, text and colours
 
-- `screen.lua`: `screen.layout{ ... }`, pane objects (`pane:print(text, fg, bg)`,
-  `pane:put(col, row, text, fg, bg)`, `pane:clear()`), status helpers
-  (`pane:field(row, label, value)`, a toggle, a bar).
-- **Colours.** They are given by name (`"red"`, `"bright_cyan"`, also `"dim"` and the
-  like as aliases a script can add) or by number 0 to 15. `screen.attr(fg, bg)` packs them
-  into the attribute byte, and `screen.palette(name_or_index, 0xRRGGBB)` changes one.
+- `screen.lua`: `screen.layout{ ... }`, pane objects (`pane:print(text, fg, bg, key)`,
+  `pane:put(col, row, text, fg, bg)`, `pane:clear()`, a log pane's `pane:page(pages)` and
+  `pane:back()`), status helpers (`pane:field(row, label, value)`, a toggle, a bar).
+  `screen.lua`'s header is the full API.
+- **Colours.** They are given by name (`"red"`, `"bright_cyan"`, also `"grey"` and
+  `"dim"`) or by the palette's place, 0 to 255 (`screen.PaletteSize`, C++'s
+  `CScreenConsole::Colours`): the 16 named, then xterm's 256-colour set. A script can
+  name colours of its own by RGB (`screen.define(name, 0xRRGGBB)`: a place taken from 255
+  down). `screen.attr(fg, bg)` packs two into a cell's attribute, `fg + 256 * bg` (two
+  bytes), and `screen.palette(name_or_place, 0xRRGGBB)` changes a place's RGB.
   - Runs of different colours on one line go as a list:
     `pane:put(1, 3, { "Vol ", "dim", "100", "bright_white" })`, which becomes one
     `md_pane_put` per run.
@@ -426,7 +430,9 @@ Plain C, as the others:
   naming them.
   - Code page 437 has no glyph for some mixes of single and double on one cell; those
     take the nearest.
-  - The arms table lives in Lua (40 entries), since boxes are drawn seldom.
+  - The arms of each box-drawing character are `cp437.arms` (written by
+    `tools/cp437.py`, with the font's table); `screen.lua` builds the reverse table,
+    the nearest for each mix code page 437 lacks, once at load. Boxes are drawn seldom.
 - **Frames around panes.** A pane in a layout can have `border` (a style) and `title`.
   `screen.layout` then:
   - takes the pane's rectangle as the outside of the frame and gives C++ the inside as
@@ -474,7 +480,7 @@ There is no ANSI interpreter on the Pi (decided). ANSI art is converted off the 
       { name = "log",    kind = "log",  x = 0,  y = 0,  w = 100, h = 49,
         border = "double", title = "Log" },
       { name = "lua",    kind = "log",  x = 99, y = 0,  w = 61,  h = 30,
-        border = "double", title = "Lua", source = "lua" },
+        border = "double", title = "Lua", source = "lua", wrap = true, source_width = 0 },
       { name = "status", kind = "text", x = 99, y = 29, w = 61,  h = 20,
         border = "single", title = "Status", fg = "bright_white", bg = "blue" },
     },
@@ -482,10 +488,14 @@ There is no ANSI interpreter on the Pi (decided). ANSI art is converted off the 
   ```
 
   with its rows in `configschema.lua`, `tools/schema.json` and `docs/configuring.md`, as
-  every setting has.
+  every setting has. A log pane also takes `level` and `source` (its filter), `wrap`
+  (false cuts long lines; default true) and `source_width` (the columns of each line's
+  source, so the text lines up and wrapped rows start under it; 0: the source as long as
+  it is; default `screen.SourceWidth`, 12). `screen.lua`'s header lists every field.
 - A script's layout (`screen.layout(panes)`) is the script's: it goes when the script
   does. `screen.layout()` (or nil) puts the setting's back, as the setting's; panels use
-  it when they stop.
+  it when they stop. A change to `screen.panes` (or the margins) while a script's layout
+  is shown waits: the setting's layout comes back, as it is then, when the script goes.
 - Hooks: a script gets its panes by name (`screen.pane("status")`); the menu could mirror
   the LCD into a pane later (§7).
   (The three frames share their lines: x = 99 and y = 29 are the shared columns and row.)
@@ -1043,5 +1053,5 @@ Lua tick over 20 s: 1.4 ms without it, 2.2-3.9 ms with it (2-3 ms with the GC st
 the rest is the collector; the layout makes about 100 KB of garbage a second). Once,
 just after its first load after a boot, 36 ms (the JIT warming up and the load's
 garbage collected; a full collection of the 3-5 MB heap takes 31-35 ms). Reading the
-measured CPU clock (`md_cpu_clock(0)`, the firmware) takes 1 ms: `cpuguard.state()` calls
-it, so a widget reads the clock itself, rarely.
+measured CPU clock (`md_cpu_clock(0)`, the firmware) takes 1 ms: a widget reads it
+(`cpuguard.clock()`, each reading its own getter) rarely.

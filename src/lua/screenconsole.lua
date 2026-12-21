@@ -129,7 +129,7 @@ local Handler = {
     if not place then return false end
     if code == keycodes.F12 then M.focus(false) return true end
     if code == keycodes.PageUp or code == keycodes.PageDown then
-      place.log_pane:page_by(code == keycodes.PageUp and -1 or 1)
+      place.log_pane:page(code == keycodes.PageUp and -1 or 1)
       return true
     end
     local r = ed:key(code, mods)
@@ -149,7 +149,7 @@ local Handler = {
 
 function M.focus(on)
   is_focused = (on and place ~= nil) or false
-  pckeyboard.focus = is_focused and Handler or nil
+  pckeyboard.set_focus(is_focused and Handler or nil)
   draw()
 end
 
