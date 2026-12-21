@@ -124,9 +124,9 @@ function M.run(log)
     midi.keys(report, 7, "umidi1")
     events.drain()
   end
-  local Z = 0x1D                        -- C3, note 60 (pckeyboard.Keys)
+  local Z = 0x1D                        -- C2, note 48 (pckeyboard.Keys, Octave)
   keys(0, Z); keys(0, 0)
-  check("keys play", table.concat(notes, " "), "1:60")
+  check("keys play", table.concat(notes, " "), "1:48")
   local seen = nil
   local function used(r, n, device)
     seen = ("%02X %02X %d %s"):format(r[0], r[1], n, device)
@@ -143,7 +143,21 @@ function M.run(log)
   check("keys disabled", #notes, 0)
   pckeyboard.Enabled = true
   keys(0, Z); keys(0, 0)
-  check("keys enabled again", table.concat(notes, " "), "1:60")
+  check("keys enabled again", table.concat(notes, " "), "1:48")
+  -- the keypad's * and /: the octave up and down; Q an octave above Z
+  local Star, Slash, Q = 0x55, 0x54, 0x14
+  notes = {}
+  keys(0, Star); keys(0, 0)
+  keys(0, Z); keys(0, 0)
+  keys(0, Q); keys(0, 0)
+  keys(0, Slash); keys(0, 0)
+  keys(0, Z); keys(0, 0)
+  check("octave keys", table.concat(notes, " "), "1:60 1:72 1:48")
+  check("octave back", pckeyboard.octave, pckeyboard.Octave)
+  for _ = 1, 20 do keys(0, Slash); keys(0, 0) end
+  check("octave: held to its least", pckeyboard.octave, pckeyboard.OctaveMin)
+  pckeyboard.octave = pckeyboard.Octave
+  menu.event("back")                    -- (the octave's message goes)
   hooks.off("midi.note_on", note_on)
 
   -- The buses: argument checks (the same everywhere)

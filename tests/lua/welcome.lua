@@ -205,7 +205,7 @@ function M.run(log)
     midi.keys(report, 7, "umidi1")
     events.drain()
   end
-  local Z = 0x1D                        -- C3, note 60 (pckeyboard.Keys)
+  local Z = 0x1D                        -- C2, note 48 (pckeyboard.Keys, Octave)
   notes = {}
   hooks.on("midi.note_on", note_on)
   menu.welcome("MiniDexed")
@@ -214,7 +214,7 @@ function M.run(log)
   check("key: used up", #notes, 0)
   wait(menu.WelcomeQuiet + 10)
   keys(Z); keys(0)
-  check("key: after a quiet time, plays", table.concat(notes, " "), "1:60")
+  check("key: after a quiet time, plays", table.concat(notes, " "), "1:48")
 
   -- Nobody sees it (no display, no view of the menus): the first input
   -- ends it and acts; with a view of the menus, it is used up
@@ -223,7 +223,7 @@ function M.run(log)
   menu.welcome("MiniDexed")
   keys(Z); keys(0)
   check("unseen: ended", display.welcome_lines(), nil)
-  check("unseen: plays", table.concat(notes, " "), "1:60")
+  check("unseen: plays", table.concat(notes, " "), "1:48")
   wait(menu.WelcomeQuiet + 10)
   view.views = 1
   notes = {}
@@ -239,7 +239,7 @@ function M.run(log)
   keys(Z); keys(0)                      -- (the hook goes, the key plays)
   hooks.off("midi.note_on", note_on)
   check("hook gone at last", hooked(), false)
-  check("hook gone: the key plays", table.concat(notes, " "), "1:60")
+  check("hook gone: the key plays", table.concat(notes, " "), "1:48")
 
   -- The boot's problems message matters more: it ends the welcome (and
   -- the first input then acts)

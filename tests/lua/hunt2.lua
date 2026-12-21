@@ -195,14 +195,15 @@ function M.run(log)
     local sent = {}
     local parse = pk.new(function(msg) sent[#sent + 1] = ("%02X %d"):format(msg[0], msg[1]) end)
     local report = ffi.new("uint8_t[7]")
+    local played = pk.note(code)
     report[1] = code
     parse(report, 7)
     pk.Keys[code] = note + 1    -- (remapped while held)
     report[1] = 0
     parse(report, 7)
     pk.Keys[code] = note
-    check(#sent == 2 and sent[2]:sub(-#tostring(note)) == tostring(note) and sent[2]:sub(1, 1) == "8",
-          "PC keyboard: a note off where its note on went")
+    check(#sent == 2 and sent[2]:sub(-#tostring(played)) == tostring(played)
+          and sent[2]:sub(1, 1) == "8", "PC keyboard: a note off where its note on went")
   end)
 
   N.md_tg_control(1, require("targets").Control.panic, 0)
