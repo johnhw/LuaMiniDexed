@@ -66,6 +66,7 @@ M.MaxSubDirs = 3
 M.Dir = "SD:/sysex/voice"
 M.SidecarSuffix = ".ops.lua"
 M.DefaultName = "NO NAME"
+M.BuiltInName = "ROM"           -- bank 1 when it has no file (voices_rom.lua)
 M.DefaultVoiceName = "INIT VOICE"
 
 -- The voice used for banks and voices that do not exist (unpacked)
@@ -528,17 +529,15 @@ function M.load_all(banks)
   return banks
 end
 
-function M.is_valid(banks, index)
-  return banks.data[index] ~= nil
-end
-
 -- The name after "NNN_" in the file name, without ".syx", spaces and all
--- (cut to 30 characters)
+-- (cut to 30 characters); M.BuiltInName for bank 1 without a file
 function M.bank_name(banks, index)
   local file = banks.file[index]
   if file and #file > 4 then
     local rest = file:sub(1, -5):match("^%s*[+-]?%d+_%s*(.-)%s*$")
     if rest and rest ~= "" then return rest:sub(1, 30) end
+  elseif index == 1 and not file then
+    return M.BuiltInName
   end
   return M.DefaultName
 end
@@ -691,13 +690,15 @@ function M.add(banks, data, name)
   return bank
 end
 
+-- Whether a bank can be selected: one with a file that holds a bank, or
+-- bank 1 without a file (the built-in bank: get_voice)
+local function exists(banks, i)
+  return (banks.file[i] and banks.data[i]) and true or (i == 1 and not banks.file[1])
+end
+M.is_valid = exists
+
 -- The next bank up or down from bank, wrapping around; bank itself if
 -- there is no other
--- (bank 1 without a file is the built-in bank: get_voice)
-local function exists(banks, i)
-  return (banks.file[i] and banks.data[i]) or (i == 1 and not banks.file[1])
-end
-
 function M.next_up(banks, bank)
   for i = bank + 1, banks.highest do
     if exists(banks, i) then return i end
