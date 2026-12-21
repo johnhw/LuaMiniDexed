@@ -28,10 +28,14 @@ static bool IsRealTime (u8 uchByte)
 	return uchByte != 0xF9 && uchByte != 0xFD;	// F8..FF, defined ones
 }
 
-// Data bytes of system common messages (-1: dropped)
-static int CommonLength (u8 uchByte)
+int CMIDIParser::DataBytes (u8 uchStatus)
 {
-	switch (uchByte)
+	if (uchStatus >= 0x80 && uchStatus < 0xF0)
+	{
+		return ChannelLength[(uchStatus >> 4) - 8];
+	}
+
+	switch (uchStatus)
 	{
 	case 0xF1:	return 1;
 	case 0xF2:	return 2;
@@ -41,13 +45,17 @@ static int CommonLength (u8 uchByte)
 	}
 }
 
-CMIDIParser::CMIDIParser (TMessageHandler *pHandler, void *pParam)
+CMIDIParser::CMIDIParser (TMessageHandler *pHandler, void *pParam, bool bRunningStatus)
 :	m_pHandler (pHandler),
 	m_pParam (pParam),
-	m_nTooLong (0)
+	m_bRunningStatus (bRunningStatus),
+	m_uchRunning (0),
+	m_nNeed (0),
+	m_nHave (0),
+	m_nSysEx (0),
+	m_bOverflow (false)
 {
 	assert (m_pHandler != 0);
-	Reset ();
 }
 
 void CMIDIParser::Reset (void)
@@ -75,8 +83,8 @@ void CMIDIParser::Status (u8 uchByte)
 	else if (uchByte < 0xF0)
 	{
 		m_Message[0] = uchByte;
-		m_uchRunning = uchByte;
-		m_nNeed = ChannelLength[(uchByte >> 4) - 8];
+		m_uchRunning = m_bRunningStatus ? uchByte : 0;
+		m_nNeed = DataBytes (uchByte);
 		m_nHave = 0;
 	}
 	else
@@ -84,7 +92,7 @@ void CMIDIParser::Status (u8 uchByte)
 		m_uchRunning = 0;
 		m_nNeed = 0;
 
-		int nLength = CommonLength (uchByte);
+		int nLength = DataBytes (uchByte);
 		if (nLength == 0)
 		{
 			(*m_pHandler) (&uchByte, 1, m_pParam);
@@ -129,11 +137,7 @@ void CMIDIParser::Parse (const u8 *pData, size_t nLength)
 				size_t nSysEx = m_nSysEx;
 				m_nSysEx = 0;	// before the call: the handler may parse
 
-				if (m_bOverflow)
-				{
-					m_nTooLong++;
-				}
-				else
+				if (!m_bOverflow)
 				{
 					m_SysEx[nSysEx] = uchByte;
 					(*m_pHandler) (m_SysEx, nSysEx + 1, m_pParam);

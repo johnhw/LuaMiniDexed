@@ -44,9 +44,9 @@ public:
 
 	void Process (void);
 
-	void Send (const u8 *pMessage, size_t nLength, unsigned nCable = 0) override;
-
 protected:
+	void Transmit (const u8 *pMessage, size_t nLength, unsigned nCable) override;
+
 	// The bytes go to CMIDIParser (MIDI 1.0), then MIDIMessageHandler
 	void ParseRaw (const u8 *pData, size_t nLength) override;
 	unsigned GetRawKind (void) const override { return MD_EV_BYTES; }

@@ -32,6 +32,8 @@
 #define RR_TYPE_SRV		33
 #define RR_CLASS_IN		1
 #define RR_CACHE_FLUSH		0x8000
+#define DNS_MAX_LABEL		63	// (a longer hostname is cut)
+#define DNS_MAX_TEXT		255
 LOGMODULE ("mdnspub");
 CmDNSPublisher::CmDNSPublisher (CNetSubSystem *pNet)
 :	m_pNet (pNet),
@@ -117,9 +119,11 @@ boolean CmDNSPublisher::UnpublishService (const char *pServiceName)
 		return FALSE;
 	}
 	LOGDBG ("Unpublish service %s", (const char *) pService->ServiceName);
+	m_Mutex.Acquire ();			// (m_Buffer is the task's too)
 	SendResponse (pService, TRUE);		// a goodbye (TTL 0): the service goes
 						// from caches at once (failing quietly
 						// when the network is already down)
+	m_Mutex.Release ();
 	for (unsigned i = 0; i < pService->nTextRecords; i++)
 	{
 		delete pService->ppText[i];
@@ -160,9 +164,11 @@ void CmDNSPublisher::Run (void)
 	m_bRunning = TRUE;
 	while (1)
 	{
+		// Three times when a service is published, then once before
+		// the short TTL runs out
 		m_Event.Clear ();
-		m_Event.WaitWithTimeout ((TTLShort - 10) * 1000000);
-		for (unsigned i = 1; i <= 3; i++)
+		const unsigned nTimes = m_Event.WaitWithTimeout ((TTLShort - 10) * 1000000) ? 1 : 3;
+		for (unsigned i = 1; i <= nTimes; i++)
 		{
 			m_Mutex.Acquire ();
 			TPtrListElement *pElement = m_ServiceList.GetFirst ();
@@ -172,16 +178,13 @@ void CmDNSPublisher::Run (void)
 					static_cast<TService *> (CPtrList::GetPtr (pElement));
 				assert (pService);
 				SendResponse (pService, FALSE);
-				/*
-				if (!SendResponse (pService, FALSE))
-				{
-					LOGWARN ("Send failed");
-				}
-				*/
 				pElement = m_ServiceList.GetNext (pElement);
 			}
 			m_Mutex.Release ();
-			CScheduler::Get ()->Sleep (1);
+			if (i < nTimes)
+			{
+				CScheduler::Get ()->Sleep (1);
+			}
 		}
 	}
 }
@@ -256,7 +259,7 @@ boolean CmDNSPublisher::SendResponse (TService *pService, boolean bDelete)
 	for (int i = pService->nTextRecords-1; i >= 0; i--)	// In reverse order
 	{
 		assert (pService->ppText[i]);
-		PutString (*pService->ppText[i]);
+		PutString (*pService->ppText[i], DNS_MAX_TEXT);
 	}
 	SetDataLength ();
 	unsigned nMsgSize = m_pWritePtr - m_Buffer;
@@ -286,15 +289,18 @@ void CmDNSPublisher::PutDWord (u32 nValue)
 	PutWord (nValue >> 16);
 	PutWord (nValue & 0xFFFF);
 }
-void CmDNSPublisher::PutString (const char *pValue)
+void CmDNSPublisher::PutString (const char *pValue, size_t nMax)
 {
 	assert (pValue);
 	size_t nLen = strlen (pValue);
-	assert (nLen <= 255);
-	PutByte (nLen);
-	while (*pValue)
+	if (nLen > nMax)
 	{
-		PutByte (static_cast<u8> (*pValue++));
+		nLen = nMax;
+	}
+	PutByte (nLen);
+	for (size_t i = 0; i < nLen; i++)
+	{
+		PutByte (static_cast<u8> (pValue[i]));
 	}
 }
 void CmDNSPublisher::PutCompressedString (const u8 *pWritePtr)
@@ -316,7 +322,7 @@ void CmDNSPublisher::PutDNSName (const char *pValue)
 	char *pToken = strtok_r (Buffer, ".", &pSavePtr);
 	while (pToken)
 	{
-		PutString (pToken);
+		PutString (pToken, DNS_MAX_LABEL);
 		pToken = strtok_r (nullptr, ".", &pSavePtr);
 	}
 	PutByte (0);

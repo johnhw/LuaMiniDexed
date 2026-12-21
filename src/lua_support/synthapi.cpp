@@ -158,7 +158,7 @@ void CLuaAPI::SetConstants (lua_State *L)
 	static const struct { const char *pName; unsigned nValue; } Constants[] =
 	{
 		{"MaxSysEx", CMIDIParser::MaxSysEx},
-		{"ChannelOmni", CMIDIDevice::OmniMode}, {"ChannelDisabled", CMIDIDevice::Disabled},
+		{"ChannelOmni", CMiniDexed::OmniMode}, {"ChannelDisabled", CMiniDexed::Disabled},
 		{"CurveStep", CCurves::InterpStep}, {"CurveLinear", CCurves::InterpLinear},
 		{"CurveCubic", CCurves::InterpCubic},
 		{"FXFlagHidden", TEffectParameter::FlagHidden}, {"FXFlagLog", TEffectParameter::FlagLog},
@@ -332,7 +332,7 @@ void md_tg_midi_channel (unsigned nTG, int nValue)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (   s_pSynth != 0 && nTG < CConfig::AllToneGenerators
-	    && 0 <= nValue && nValue < CMIDIDevice::ChannelUnknown)	// 0-15, omni, off
+	    && 0 <= nValue && nValue < CMiniDexed::ChannelUnknown)	// 0-15, omni, off
 	{
 		s_pSynth->SetMIDIChannel ((uint8_t) nValue, nTG);
 	}
@@ -1135,9 +1135,10 @@ int md_net_ssid (char *pBuffer, unsigned nSize)
 	       ? s_pSynth->GetNetwork ()->SSID (pBuffer, nSize) : -1;
 }
 
-int md_net_rtpmidi (const char *pName)
+int md_net_rtpmidi (const char *pName, unsigned nPort)
 {
-	return s_pSynth != 0 && pName != 0 && s_pSynth->GetNetwork ()->StartRTPMIDI (pName) ? 1 : 0;
+	if (pName == 0 || nPort == 0 || nPort > 65534) return 0;	// (and nPort + 1)
+	return s_pSynth != 0 && s_pSynth->GetNetwork ()->StartRTPMIDI (pName, nPort) ? 1 : 0;
 }
 
 int md_net_udpmidi (unsigned nPort, uint32_t nSendIP)
@@ -1146,15 +1147,15 @@ int md_net_udpmidi (unsigned nPort, uint32_t nSendIP)
 	return s_pSynth != 0 && s_pSynth->GetNetwork ()->StartUDPMIDI (nPort, nSendIP) ? 1 : 0;
 }
 
-int md_net_ftp (const char *pUser, const char *pPassword)
+int md_net_ftp (const char *pUser, const char *pPassword, unsigned nPort)
 {
-	if (pUser == 0 || pPassword == 0) return 0;
-	return s_pSynth != 0 && s_pSynth->GetNetwork ()->StartFTP (pUser, pPassword) ? 1 : 0;
+	if (pUser == 0 || pPassword == 0 || nPort == 0 || nPort > 65535) return 0;
+	return s_pSynth != 0 && s_pSynth->GetNetwork ()->StartFTP (pUser, pPassword, nPort) ? 1 : 0;
 }
 
 int md_net_publish (const char *pName, const char *pType, unsigned nPort, const char *pText)
 {
-	if (pName == 0 || pType == 0) return 0;
+	if (pName == 0 || pType == 0 || nPort == 0 || nPort > 65535) return 0;
 	return s_pSynth != 0 && s_pSynth->GetNetwork ()->Publish (pName, pType, nPort, pText) ? 1 : 0;
 }
 
@@ -1170,6 +1171,7 @@ void md_net_syslog (uint32_t nServer, unsigned nPort)
 
 int md_net_telnet (unsigned nPort)
 {
+	if (nPort == 0 || nPort > 65535) return 0;
 	return s_pSynth != 0 && s_pSynth->GetNetwork ()->StartTelnet (nPort) ? 1 : 0;
 }
 
@@ -1284,9 +1286,9 @@ int md_net_running (void)				{ return 0; }
 uint32_t md_net_ip (void)				{ return 0; }
 int md_net_ssid (char *, unsigned)			{ return -1; }
 unsigned md_net_state (void)				{ return 0; }
-int md_net_rtpmidi (const char *)			{ return 0; }
+int md_net_rtpmidi (const char *, unsigned)		{ return 0; }
 int md_net_udpmidi (unsigned, uint32_t)			{ return 0; }
-int md_net_ftp (const char *, const char *)		{ return 0; }
+int md_net_ftp (const char *, const char *, unsigned)	{ return 0; }
 int md_net_publish (const char *, const char *, unsigned, const char *) { return 0; }
 void md_net_unpublish (const char *)			{ }
 void md_net_syslog (uint32_t, unsigned)			{ }

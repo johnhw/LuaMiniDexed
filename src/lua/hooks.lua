@@ -113,6 +113,9 @@
 --   file.changed (path, op)
 --       a file was written (op "write") or deleted ("delete") from
 --       outside: over FTP (live.lua). path: "SD:/lua/x.lua", say
+--   net.up (ip, hostname)
+--       the network came up, or came back after going down (net.lua): ip
+--       the address as text ("192.168.1.20"), hostname network.hostname's
 --   screen.layout (panes)
 --       the HDMI screen's background was cleared and its frames drawn
 --       (screen.lua): draw what a script keeps there (headers, pictures).
@@ -183,6 +186,7 @@ M.Points = {}
 for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_aftertouch",
         "midi.cc", "midi.program", "midi.aftertouch", "midi.pitch_bend",
         "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
+        "net.up",
         "ui.event", "ui.input", "keys", "display.draw", "menu.build", "menu.shown", "performance.load",
         "performance.applied", "performance.save", "tempo.start", "tempo.stop",
         "tempo.continue", "tick", "file.changed", "screen.layout", "print" } do

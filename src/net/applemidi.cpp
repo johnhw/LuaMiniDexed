@@ -29,17 +29,19 @@
 #include <circle/util.h>
 
 #include "applemidi.h"
-#include "byteorder.h"
+#include "midiparser.h"
 
-#define MAX_DX7_SYSEX_LENGTH 4104
-#define MAX_MIDI_MESSAGE MAX_DX7_SYSEX_LENGTH
+// MiniDexed: a peer that comes back is let in at once; long SysEx sent in
+// segments; input from outside logged at debug level.
 
-// #define APPLEMIDI_DEBUG
+#define htons(VALUE)  le2be16(VALUE)
+#define htonl(VALUE)  le2be32(VALUE)
+#define htonll(VALUE) __builtin_bswap64(VALUE)
+#define ntohs(VALUE)  be2le16(VALUE)
+#define ntohl(VALUE)  be2le32(VALUE)
+#define ntohll(VALUE) __builtin_bswap64(VALUE)
 
 LOGMODULE("applemidi");
-
-constexpr u16 ControlPort = 5004;
-constexpr u16 MIDIPort    = ControlPort + 1;
 
 constexpr u16 AppleMIDISignature = 0xFFFF;
 constexpr u8 AppleMIDIVersion    = 2;
@@ -58,6 +60,10 @@ constexpr unsigned int SyncTimeout = 60 * 10000;
 
 // Receiver feedback packet frequency (1 second in 100 microsecond units)
 constexpr unsigned int ReceiverFeedbackPeriod = 1 * 10000;
+
+// A SysEx longer than this is sent in segments, one a packet (RFC 6295
+// 3.2): a UDP packet over a frame (about 1.5 KB) is not sent at all
+constexpr size_t SegmentSize = 1000;
 
 constexpr u16 CommandWord(const char Command[2]) { return Command[0] << 8 | Command[1]; }
 
@@ -216,23 +222,6 @@ bool ParseSyncPacket(const u8* pBuffer, size_t nSize, TAppleMIDISync* pOutPacket
 	return true;
 }
 
-// The data bytes a status byte takes (channel and system common messages)
-static size_t DataBytes(u8 nStatus)
-{
-	switch (nStatus & 0xF0)
-	{
-	case 0xC0:				// Program change
-	case 0xD0:				// Channel pressure
-		return 1;
-
-	case 0xF0:
-		return nStatus == 0xF2 ? 2 : (nStatus == 0xF1 || nStatus == 0xF3) ? 1 : 0;
-
-	default:				// Note off/on, key pressure, CC, pitch bend
-		return 2;
-	}
-}
-
 // The MIDI command list of an RTP-MIDI packet (RFC 6295), given on as the
 // MIDI byte stream it stands for: the handler's parser (CMIDIParser) joins
 // it into messages, a SysEx sent in segments too. Every length is checked
@@ -259,7 +248,7 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 
 	if (nMIDICommandLength > nBytesRemaining)
 	{
-		LOGERR("Invalid MIDI command length");
+		LOGDBG("Invalid MIDI command length");
 		return false;
 	}
 
@@ -328,14 +317,15 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 		else
 		{
 			// a data byte without a status: not a command
-			LOGERR("MIDI command without a status");
+			LOGDBG("MIDI command without a status");
 			return false;
 		}
 
-		const size_t nData = DataBytes(nStatus);
+		const int nDataBytes = CMIDIParser::DataBytes(nStatus);
+		const size_t nData = nDataBytes > 0 ? nDataBytes : 0;	// (F4, F5: the parser drops them)
 		if ((size_t) (pEnd - p) < nData)
 		{
-			LOGERR("MIDI command cut short");
+			LOGDBG("MIDI command cut short");
 			return false;
 		}
 
@@ -344,7 +334,7 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 		{
 			if (p[i] & 0x80)
 			{
-				LOGERR("MIDI command with a status byte for data");
+				LOGDBG("MIDI command with a status byte for data");
 				return false;
 			}
 			Message[1 + i] = p[i];
@@ -360,12 +350,12 @@ bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CApp
 {
 	assert(pHandler != nullptr);
 
-	const TRTPMIDI* const pInPacket = reinterpret_cast<const TRTPMIDI*>(pBuffer);
-	const u16 nRTPFlags = ntohs(pInPacket->nFlags);
-
 	// Check size (RTP-MIDI header plus MIDI command section header)
 	if (nSize < sizeof(TRTPMIDI) + 1)
 		return false;
+
+	const TRTPMIDI* const pInPacket = reinterpret_cast<const TRTPMIDI*>(pBuffer);
+	const u16 nRTPFlags = ntohs(pInPacket->nFlags);
 
 	// Check version
 	if (((nRTPFlags >> 14) & 0x03) != RTPMIDIVersion)
@@ -381,8 +371,7 @@ bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CApp
 
 	pOutPacket->nFlags = nRTPFlags;
 	pOutPacket->nSequence = ntohs(pInPacket->nSequence);
-	pOutPacket->nTimestamp = ntohl(pInPacket->nTimestamp);
-	pOutPacket->nSSRC = ntohl(pInPacket->nSSRC);
+	pOutPacket->nSSRC = ntohl(pInPacket->nSSRC);	// (the time stamp is not used)
 
 	// RTP-MIDI variable-length header
 	const u8* const pMIDICommandSection = pBuffer + sizeof(TRTPMIDI);
@@ -415,9 +404,7 @@ CAppleMIDIParticipant::CAppleMIDIParticipant(CBcmRandomNumberGenerator* pRandom,
 	  m_nInitiatorToken(0),
 	  m_nInitiatorSSRC(0),
 	  m_nSSRC(0),
-	  m_nLastMIDISequenceNumber(0),
 
-	  m_nOffsetEstimate(0),
 	  m_nLastSyncTime(0),
 
 	  m_nSequence(0),
@@ -437,7 +424,7 @@ CAppleMIDIParticipant::~CAppleMIDIParticipant()
 		delete m_pMIDISocket;
 }
 
-bool CAppleMIDIParticipant::Initialize()
+bool CAppleMIDIParticipant::Initialize(u16 nPort)
 {
 	assert(m_pControlSocket == nullptr);
 	assert(m_pMIDISocket == nullptr);
@@ -450,15 +437,15 @@ bool CAppleMIDIParticipant::Initialize()
 	if ((m_pMIDISocket = new CSocket(pNet, IPPROTO_UDP)) == nullptr)
 		return false;
 
-	if (m_pControlSocket->Bind(ControlPort) != 0)
+	if (m_pControlSocket->Bind(nPort) != 0)
 	{
-		LOGERR("Couldn't bind to port %d", ControlPort);
+		LOGERR("Couldn't bind to port %u", nPort);
 		return false;
 	}
 
-	if (m_pMIDISocket->Bind(MIDIPort) != 0)
+	if (m_pMIDISocket->Bind(nPort + 1) != 0)
 	{
-		LOGERR("Couldn't bind to port %d", MIDIPort);
+		LOGERR("Couldn't bind to port %u", nPort + 1);
 		return false;
 	}
 
@@ -477,11 +464,12 @@ void CAppleMIDIParticipant::Run()
 
 	while (true)
 	{
+		// (an error is an ICMP answer to a packet of ours: the peer's)
 		if ((m_nControlResult = m_pControlSocket->ReceiveFrom(m_ControlBuffer, sizeof(m_ControlBuffer), MSG_DONTWAIT, &m_ForeignControlIPAddress, &m_nForeignControlPort)) < 0)
-			LOGERR("Control socket receive error: %d", m_nControlResult);
+			LOGDBG("Control socket receive error: %d", m_nControlResult);
 
 		if ((m_nMIDIResult = m_pMIDISocket->ReceiveFrom(m_MIDIBuffer, sizeof(m_MIDIBuffer), MSG_DONTWAIT, &m_ForeignMIDIIPAddress, &m_nForeignMIDIPort)) < 0)
-			LOGERR("MIDI socket receive error: %d", m_nMIDIResult);
+			LOGDBG("MIDI socket receive error: %d", m_nMIDIResult);
 
 		switch (m_State)
 		{
@@ -498,6 +486,8 @@ void CAppleMIDIParticipant::Run()
 			break;
 		}
 
+		m_pHandler->OnAppleMIDIPoll();
+
 		// Allow other tasks to run
 		pScheduler->Yield();
 	}
@@ -507,18 +497,15 @@ void CAppleMIDIParticipant::ControlInvitationState()
 {
 	TAppleMIDISession SessionPacket;
 
-	if (m_nControlResult == 0)
+	if (m_nControlResult <= 0)
 		return;
 
 	if (!ParseInvitationPacket(m_ControlBuffer, m_nControlResult, &SessionPacket))
 	{
-		LOGERR("Unexpected packet");
+		// (a peer that still thinks it is connected: after a reboot, say)
+		LOGDBG("Unexpected packet");
 		return;
 	}
-
-#ifdef APPLEMIDI_DEBUG
-	LOGNOTE("<-- Control invitation");
-#endif
 
 	// Store initiator details
 	m_InitiatorIPAddress.Set(m_ForeignControlIPAddress);
@@ -530,7 +517,7 @@ void CAppleMIDIParticipant::ControlInvitationState()
 	m_nSSRC = m_pRandom->GetNumber();
 	if (!SendAcceptInvitationPacket(m_pControlSocket, &m_InitiatorIPAddress, m_nInitiatorControlPort))
 	{
-		LOGERR("Couldn't accept control invitation");
+		LOGDBG("Couldn't accept control invitation");
 		return;
 	}
 
@@ -546,11 +533,15 @@ void CAppleMIDIParticipant::MIDIInvitationState()
 	{
 		if (ParseInvitationPacket(m_ControlBuffer, m_nControlResult, &SessionPacket))
 		{
-			// Unexpected peer; reject invitation
-			if (m_ForeignControlIPAddress != m_InitiatorIPAddress || m_nForeignControlPort != m_nInitiatorControlPort)
-				SendRejectInvitationPacket(m_pControlSocket, &m_ForeignControlIPAddress, m_nForeignControlPort, SessionPacket.nInitiatorToken);
-			else
-				LOGERR("Unexpected packet");
+			// The initiator again (it restarted): a new session. Another
+			// peer: rejected.
+			if (m_ForeignControlIPAddress == m_InitiatorIPAddress)
+			{
+				Reset();
+				ControlInvitationState();
+				return;
+			}
+			SendRejectInvitationPacket(m_pControlSocket, &m_ForeignControlIPAddress, m_nForeignControlPort, SessionPacket.nInitiatorToken);
 		}
 	}
 
@@ -558,7 +549,7 @@ void CAppleMIDIParticipant::MIDIInvitationState()
 	{
 		if (!ParseInvitationPacket(m_MIDIBuffer, m_nMIDIResult, &SessionPacket))
 		{
-			LOGERR("Unexpected packet");
+			LOGDBG("Unexpected packet");
 			return;
 		}
 
@@ -569,10 +560,6 @@ void CAppleMIDIParticipant::MIDIInvitationState()
 			return;
 		}
 
-#ifdef APPLEMIDI_DEBUG
-		LOGNOTE("<-- MIDI invitation");
-#endif
-
 		m_nInitiatorMIDIPort = m_nForeignMIDIPort;
 
 		if (SendAcceptInvitationPacket(m_pMIDISocket, &m_InitiatorIPAddress, m_nInitiatorMIDIPort))
@@ -582,11 +569,10 @@ void CAppleMIDIParticipant::MIDIInvitationState()
 			LOGNOTE("Connection to %s (%s) established", SessionPacket.Name, static_cast<const char*>(IPAddressString));
 			m_nLastSyncTime = GetSyncClock();
 			m_State = TState::Connected;
-			m_pHandler->OnAppleMIDIConnect(&m_InitiatorIPAddress, SessionPacket.Name);
 		}
 		else
 		{
-			LOGERR("Couldn't accept MIDI invitation");
+			LOGDBG("Couldn't accept MIDI invitation");
 			Reset();
 		}
 	}
@@ -594,7 +580,7 @@ void CAppleMIDIParticipant::MIDIInvitationState()
 	// Timeout
 	else if ((GetSyncClock() - m_nLastSyncTime) > InvitationTimeout)
 	{
-		LOGERR("MIDI port invitation timed out");
+		LOGNOTE("MIDI port invitation timed out");
 		Reset();
 	}
 }
@@ -609,59 +595,50 @@ void CAppleMIDIParticipant::ConnectedState()
 	{
 		if (ParseEndSessionPacket(m_ControlBuffer, m_nControlResult, &SessionPacket))
 		{
-#ifdef APPLEMIDI_DEBUG
-			LOGNOTE("<-- End session");
-#endif
-
 			if (m_ForeignControlIPAddress == m_InitiatorIPAddress &&
 				m_nForeignControlPort == m_nInitiatorControlPort &&
 				SessionPacket.nSSRC == m_nInitiatorSSRC)
 			{
 				LOGNOTE("Initiator ended session");
-				m_pHandler->OnAppleMIDIDisconnect(&m_InitiatorIPAddress, SessionPacket.Name);
-				Reset();
+				EndSession();
 				return;
 			}
 		}
 		else if (ParseInvitationPacket(m_ControlBuffer, m_nControlResult, &SessionPacket))
 		{
-			// Unexpected peer; reject invitation
-			if (m_ForeignControlIPAddress != m_InitiatorIPAddress || m_nForeignControlPort != m_nInitiatorControlPort)
-				SendRejectInvitationPacket(m_pControlSocket, &m_ForeignControlIPAddress, m_nForeignControlPort, SessionPacket.nInitiatorToken);
-			else
-				LOGERR("Unexpected packet");
+			// The initiator, on any port, inviting again: its session
+			// ended without BY (it slept, restarted, lost the Wi-Fi), so
+			// a new one starts at once (else it waited for SyncTimeout).
+			// Another peer: rejected.
+			if (m_ForeignControlIPAddress == m_InitiatorIPAddress)
+			{
+				LOGNOTE("Initiator started a new session");
+				EndSession();
+				ControlInvitationState();
+				return;
+			}
+			SendRejectInvitationPacket(m_pControlSocket, &m_ForeignControlIPAddress, m_nForeignControlPort, SessionPacket.nInitiatorToken);
 		}
 	}
 
 	if (m_nMIDIResult > 0)
 	{
 		if (m_ForeignMIDIIPAddress != m_InitiatorIPAddress || m_nForeignMIDIPort != m_nInitiatorMIDIPort)
-			LOGERR("Unexpected packet");
+			LOGDBG("Unexpected packet");
 		else if (ParseMIDIPacket(m_MIDIBuffer, m_nMIDIResult, &MIDIPacket, m_pHandler))
 			m_nSequence = MIDIPacket.nSequence;
 		else if (ParseSyncPacket(m_MIDIBuffer, m_nMIDIResult, &SyncPacket))
 		{
-#ifdef APPLEMIDI_DEBUG
-			LOGNOTE("<-- Sync %d", SyncPacket.nCount);
-#endif
-
 			if (SyncPacket.nSSRC == m_nInitiatorSSRC && (SyncPacket.nCount == 0 || SyncPacket.nCount == 2))
 			{
 				if (SyncPacket.nCount == 0)
 					SendSyncPacket(SyncPacket.Timestamps[0], GetSyncClock());
-				else if (SyncPacket.nCount == 2)
-				{
-					m_nOffsetEstimate = ((SyncPacket.Timestamps[2] + SyncPacket.Timestamps[0]) / 2) - SyncPacket.Timestamps[1];
-#ifdef APPLEMIDI_DEBUG
-					LOGNOTE("Offset estimate: %llu", m_nOffsetEstimate);
-#endif
-				}
 
 				m_nLastSyncTime = GetSyncClock();
 			}
 			else
 			{
-				LOGERR("Unexpected sync packet");
+				LOGDBG("Unexpected sync packet");
 			}
 		}
 	}
@@ -680,9 +657,16 @@ void CAppleMIDIParticipant::ConnectedState()
 
 	if ((nTicks - m_nLastSyncTime) > SyncTimeout)
 	{
-		LOGERR("Initiator timed out");
-		Reset();
+		LOGNOTE("Initiator timed out");
+		EndSession();
 	}
+}
+
+// A connected session has ended: the handler lets go of what it held
+void CAppleMIDIParticipant::EndSession()
+{
+	m_pHandler->OnAppleMIDISessionEnd();
+	Reset();
 }
 
 void CAppleMIDIParticipant::Reset()
@@ -692,9 +676,7 @@ void CAppleMIDIParticipant::Reset()
 	m_nInitiatorToken = 0;
 	m_nInitiatorSSRC = 0;
 	m_nSSRC = 0;
-	m_nLastMIDISequenceNumber = 0;
 
-	m_nOffsetEstimate = 0;
 	m_nLastSyncTime = 0;
 
 	m_nSequence = 0;
@@ -703,25 +685,22 @@ void CAppleMIDIParticipant::Reset()
 	m_nLastFeedbackTime = 0;
 }
 
+// (a failure is the peer's absence, or a full queue: logged at debug level)
 bool CAppleMIDIParticipant::SendPacket(CSocket* pSocket, CIPAddress* pIPAddress, u16 nPort, const void* pData, size_t nSize)
 {
 	const int nResult = pSocket->SendTo(pData, nSize, MSG_DONTWAIT, *pIPAddress, nPort);
 
 	if (nResult < 0)
 	{
-		LOGERR("Send failure, error code: %d", nResult);
+		LOGDBG("Send failure, error code: %d", nResult);
 		return false;
 	}
 
 	if (static_cast<size_t>(nResult) != nSize)
 	{
-		LOGERR("Send failure, only %d/%d bytes sent", nResult, nSize);
+		LOGDBG("Send failure, only %d/%u bytes sent", nResult, (unsigned) nSize);
 		return false;
 	}
-
-#ifdef APPLEMIDI_DEBUG
-	LOGNOTE("Sent %d bytes to port %d", nResult, nPort);
-#endif
 
 	return true;
 }
@@ -746,10 +725,6 @@ bool CAppleMIDIParticipant::SendAcceptInvitationPacket(CSocket* pSocket, CIPAddr
 
 	AcceptPacket.Name[sizeof(AcceptPacket.Name) - 1] = 0;
 
-#ifdef APPLEMIDI_DEBUG
-	LOGNOTE("--> Accept invitation");
-#endif
-
 	const size_t nSendSize = NamelessSessionPacketSize + strlen(AcceptPacket.Name) + 1;
 	return SendPacket(pSocket, pIPAddress, nPort, &AcceptPacket, nSendSize);
 }
@@ -765,10 +740,6 @@ bool CAppleMIDIParticipant::SendRejectInvitationPacket(CSocket* pSocket, CIPAddr
 		htonl(m_nSSRC),
 		{'\0'}
 	};
-
-#ifdef APPLEMIDI_DEBUG
-	LOGNOTE("--> Reject invitation");
-#endif
 
 	// Send without name
 	return SendPacket(pSocket, pIPAddress, nPort, &RejectPacket, NamelessSessionPacketSize);
@@ -790,10 +761,6 @@ bool CAppleMIDIParticipant::SendSyncPacket(u64 nTimestamp1, u64 nTimestamp2)
 		}
 	};
 
-#ifdef APPLEMIDI_DEBUG
-	LOGNOTE("--> Sync 1");
-#endif
-
 	return SendPacket(m_pMIDISocket, &m_InitiatorIPAddress, m_nInitiatorMIDIPort, &SyncPacket, sizeof(SyncPacket));
 }
 
@@ -807,62 +774,69 @@ bool CAppleMIDIParticipant::SendFeedbackPacket()
 		htonl(m_nSequence << 16)
 	};
 
-#ifdef APPLEMIDI_DEBUG
-	LOGNOTE("--> Feedback");
-#endif
-
 	return SendPacket(m_pControlSocket, &m_InitiatorIPAddress, m_nInitiatorControlPort, &FeedbackPacket, sizeof(FeedbackPacket));
+}
+
+// One packet with one command list: nSize bytes (up to SegmentSize + 2)
+bool CAppleMIDIParticipant::SendCommands(const u8* pData, size_t nSize)
+{
+	assert(nSize <= SegmentSize + 2);
+
+	TRTPMIDI Header;
+	Header.nFlags = htons((RTPMIDIVersion << 14) | RTPMIDIPayloadType);
+	Header.nSequence = htons(++m_nSendSequence);	// (ours: m_nSequence is the initiator's)
+	Header.nTimestamp = htonl(0);			// (no time stamps)
+	Header.nSSRC = htonl(m_nSSRC);
+
+	// The command section's header: the length in 4 bits, or in 12 with
+	// the B flag
+	u8 Buffer[sizeof(TRTPMIDI) + 2 + SegmentSize + 2];
+	size_t nOffset = 0;
+	memcpy(Buffer, &Header, sizeof(TRTPMIDI));
+	nOffset += sizeof(TRTPMIDI);
+	if (nSize < 0x0F)
+		Buffer[nOffset++] = nSize;
+	else
+	{
+		Buffer[nOffset++] = 0x80 | ((nSize >> 8) & 0x0F);
+		Buffer[nOffset++] = nSize & 0xFF;
+	}
+	memcpy(Buffer + nOffset, pData, nSize);
+	nOffset += nSize;
+
+	return SendPacket(m_pMIDISocket, &m_InitiatorIPAddress, m_nInitiatorMIDIPort, Buffer, nOffset);
 }
 
 bool CAppleMIDIParticipant::SendMIDIToHost(const u8* pData, size_t nSize)
 {
-	if (m_State != TState::Connected)
+	if (m_State != TState::Connected || nSize == 0)
 		return false;
 
-	// The command section's length has 12 bits, and the buffer holds
-	// MAX_MIDI_MESSAGE (a longer SysEx, from USB thru or midi.send, is not
-	// sent)
-	if (nSize > 0xFFF || nSize > MAX_MIDI_MESSAGE)
+	if (nSize <= SegmentSize)
+		return SendCommands(pData, nSize);
+
+	// Only a SysEx is this long: in segments, F0 ... F0 (the first),
+	// F7 ... F0 (the middle ones), F7 ... F7 (the last), as received
+	// (ParseMIDICommandSection)
+	if (pData[0] != 0xF0 || pData[nSize - 1] != 0xF7)
+		return false;
+
+	u8 Segment[SegmentSize + 2];
+	const u8* p = pData + 1;			// the data bytes
+	size_t nLeft = nSize - 2;
+	bool bFirst = true;
+	while (nLeft > 0)
 	{
-		LOGWARN("%u bytes: too long for RTP-MIDI", (unsigned) nSize);
-		return false;
+		const size_t nData = nLeft > SegmentSize ? SegmentSize : nLeft;
+		Segment[0] = bFirst ? 0xF0 : 0xF7;
+		memcpy(Segment + 1, p, nData);
+		p += nData;
+		nLeft -= nData;
+		Segment[1 + nData] = nLeft > 0 ? 0xF0 : 0xF7;
+		if (!SendCommands(Segment, nData + 2))
+			return false;
+		bFirst = false;
 	}
 
-	// Build RTP-MIDI packet
-	TRTPMIDI packet;
-	packet.nFlags = htons((RTPMIDIVersion << 14) | RTPMIDIPayloadType);
-	packet.nSequence = htons(++m_nSendSequence);	// (ours: m_nSequence is the initiator's)
-	packet.nTimestamp = htonl(0); // No timestamping for now
-	packet.nSSRC = htonl(m_nSSRC);
-
-	// RTP-MIDI command section: header + MIDI data
-	// Header: 0x80 | length (if length < 0x0F)
-	u8 midiHeader = 0x00;
-	size_t midiLen = nSize;
-	if (midiLen < 0x0F) {
-		midiHeader = midiLen & 0x0F;
-	} else {
-		midiHeader = 0x80 | ((midiLen >> 8) & 0x0F);
-	}
-
-	u8 buffer[sizeof(TRTPMIDI) + 2 + MAX_MIDI_MESSAGE];
-	size_t offset = 0;
-	memcpy(buffer + offset, &packet, sizeof(TRTPMIDI));
-	offset += sizeof(TRTPMIDI);
-	buffer[offset++] = midiHeader;
-	if (midiLen >= 0x0F) {
-		buffer[offset++] = midiLen & 0xFF;
-	}
-	memcpy(buffer + offset, pData, midiLen);
-	offset += midiLen;
-
-	if (SendPacket(m_pMIDISocket, &m_InitiatorIPAddress, m_nInitiatorMIDIPort, buffer, offset) <= 0) {
-		LOGNOTE("Failed to send MIDI data to host");
-		return false;
-	}
-	
-#ifdef APPLEMIDI_DEBUG
-	LOGDBG("Successfully sent %u bytes of MIDI data", nSize);
-#endif
 	return true;
 }

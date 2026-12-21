@@ -27,8 +27,8 @@
 
 CPCKeyboard *CPCKeyboard::s_pThis = 0;
 
-CPCKeyboard::CPCKeyboard (CMiniDexed *pSynthesizer, CConfig *pConfig)
-:	CMIDIDevice (pSynthesizer, pConfig),
+CPCKeyboard::CPCKeyboard (CMiniDexed *pSynthesizer)
+:	CMIDIDevice (pSynthesizer),
 	m_pKeyboard (0)
 {
 	s_pThis = this;

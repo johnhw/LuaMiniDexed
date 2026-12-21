@@ -766,7 +766,8 @@ The device names are:
 
 - `umidi1`: the first USB MIDI device;
 - `ttyS1`: the serial (DIN) port;
-- `udp`: network MIDI;
+- `rtp`: RTP-MIDI (AppleMIDI) over the network;
+- `udp`: MIDI over UDP;
 - `ukbd1`: a USB PC keyboard.
 
 The MIDI menu can also set the thru route, and so can each performance.

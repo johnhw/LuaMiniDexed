@@ -21,21 +21,91 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 
-#include <circle/logger.h>
-#include <cstring>
 #include "udpmididevice.h"
-#include <assert.h>
+#include <circle/logger.h>
 #include <circle/net/netsubsystem.h>
 #include <circle/net/in.h>
+#include <assert.h>
 
-#define VIRTUALCABLE 0
+LOGMODULE ("udpmididevice");
 
-LOGMODULE("udpmididevice");
+// Sending from the device's task: at most this long a turn
+static const unsigned SendPassUs = 2000;
 
-CUDPMIDIDevice::CUDPMIDIDevice (CMiniDexed *pSynthesizer,
-				      CConfig *pConfig)
-:	CMIDIDevice (pSynthesizer, pConfig),
-	m_pSynthesizer (pSynthesizer),
+// A UDP datagram over a frame (about 1.5 KB) is not sent: a longer message
+// goes in parts this size (the receiver's parser joins them)
+static const size_t DatagramSize = 1000;
+
+CRTPMIDIDevice::CRTPMIDIDevice (CMiniDexed *pSynthesizer)
+:	CMIDIDevice (pSynthesizer, SendQueued | TrackHeld),
+	m_pParticipant (nullptr),
+	m_Parser (MessageHandler, this)
+{
+	AddDevice ("rtp");
+}
+
+CRTPMIDIDevice::~CRTPMIDIDevice (void)
+{
+	delete m_pParticipant;
+}
+
+bool CRTPMIDIDevice::Start (const char *pName, u16 nPort)
+{
+	if (m_pParticipant != nullptr)
+	{
+		return true;
+	}
+	m_SessionName = pName;
+	m_pParticipant = new CAppleMIDIParticipant (&m_Random, this, m_SessionName);
+	if (!m_pParticipant->Initialize (nPort))
+	{
+		LOGERR ("Failed to init RTP listener");
+		delete m_pParticipant;
+		m_pParticipant = nullptr;
+		return false;
+	}
+	LOGNOTE ("RTP Listener initialized");
+	return true;
+}
+
+void CRTPMIDIDevice::OnAppleMIDIDataReceived (const u8 *pData, size_t nSize)
+{
+	HandleRaw (MD_EV_BYTES, pData, nSize);
+}
+
+void CRTPMIDIDevice::OnAppleMIDISessionEnd (void)
+{
+	m_Parser.Reset ();
+	ReleaseHeld ();
+}
+
+void CRTPMIDIDevice::OnAppleMIDIPoll (void)
+{
+	ProcessSend (SendPassUs);
+}
+
+void CRTPMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
+{
+	m_Parser.Parse (pData, nLength);
+}
+
+void CRTPMIDIDevice::MessageHandler (const u8 *pMessage, size_t nLength, void *pParam)
+{
+	static_cast<CRTPMIDIDevice *> (pParam)->MIDIMessageHandler (pMessage, nLength);
+}
+
+// (no session: not sent, silently)
+void CRTPMIDIDevice::Transmit (const u8 *pMessage, size_t nLength, unsigned nCable)
+{
+	assert (m_pParticipant != nullptr);
+	m_pParticipant->SendMIDIToHost (pMessage, nLength);
+}
+
+CUDPMIDIDevice::CUDPMIDIDevice (CMiniDexed *pSynthesizer)
+:	CMIDIDevice (pSynthesizer, SendQueued),
+	m_pReceiver (nullptr),
+	m_pSendSocket (nullptr),
+	m_nDestPort (0),
 	m_Parser (MessageHandler, this)
 {
 	AddDevice ("udp");
@@ -43,91 +113,58 @@ CUDPMIDIDevice::CUDPMIDIDevice (CMiniDexed *pSynthesizer,
 
 CUDPMIDIDevice::~CUDPMIDIDevice (void)
 {
-	//m_pSynthesizer = 0;
+	delete m_pReceiver;
+	delete m_pSendSocket;
 }
 
-bool CUDPMIDIDevice::StartRTP (const char *pName)
+bool CUDPMIDIDevice::Start (u16 nPort, u32 nSendIP)
 {
-	if (m_pAppleMIDIParticipant != nullptr)
+	if (m_pReceiver != nullptr)
 	{
 		return true;
 	}
-	m_SessionName = pName;
-	m_pAppleMIDIParticipant = new CAppleMIDIParticipant(&m_Random, this, m_SessionName);
-	if (!m_pAppleMIDIParticipant->Initialize())
+	m_pReceiver = new CUDPMIDIReceiver (this);
+	if (!m_pReceiver->Initialize (nPort))
 	{
-		LOGERR("Failed to init RTP listener");
-		delete m_pAppleMIDIParticipant;
-		m_pAppleMIDIParticipant = nullptr;
+		LOGERR ("Failed to init UDP MIDI receiver");
+		delete m_pReceiver;
+		m_pReceiver = nullptr;
 		return false;
 	}
-	LOGNOTE("RTP Listener initialized");
-	return true;
-}
+	LOGNOTE ("UDP MIDI receiver initialized");
 
-bool CUDPMIDIDevice::StartUDP (unsigned nPort, u32 nSendIP)
-{
-	if (m_pUDPMIDIReceiver != nullptr)
-	{
-		return true;
-	}
-	m_pUDPMIDIReceiver = new CUDPMIDIReceiver(this);
-	if (!m_pUDPMIDIReceiver->Initialize(nPort))
-	{
-		LOGERR("Failed to init UDP MIDI receiver");
-		delete m_pUDPMIDIReceiver;
-		m_pUDPMIDIReceiver = nullptr;
-		return false;
-	}
-	LOGNOTE("UDP MIDI receiver initialized");
-
-	m_UDPDestAddress.Set(nSendIP);
-	m_UDPDestPort = nPort;
+	m_DestAddress.Set (nSendIP);
+	m_nDestPort = nPort;
 	CString IPAddressString;
-	m_UDPDestAddress.Format(&IPAddressString);
+	m_DestAddress.Format (&IPAddressString);
 
 	// address 0.0.0.0 disables transmit
-	if (!m_UDPDestAddress.IsNull())
+	if (!m_DestAddress.IsNull ())
 	{
-		CNetSubSystem* pNet = CNetSubSystem::Get();
-		m_pUDPSendSocket = new CSocket(pNet, IPPROTO_UDP);
-		m_pUDPSendSocket->Connect(m_UDPDestAddress, m_UDPDestPort);
-		m_pUDPSendSocket->SetOptionBroadcast(TRUE);
+		m_pSendSocket = new CSocket (CNetSubSystem::Get (), IPPROTO_UDP);
+		m_pSendSocket->Connect (m_DestAddress, m_nDestPort);
+		m_pSendSocket->SetOptionBroadcast (TRUE);
 
-		LOGNOTE("UDP MIDI sender initialized. target is %s",
-				(const char*)IPAddressString);
+		LOGNOTE ("UDP MIDI sender initialized. target is %s",
+			 (const char *) IPAddressString);
 	}
 	else
-		LOGNOTE("UDP MIDI sender disabled. target was %s",
-				(const char*)IPAddressString);
+	{
+		LOGNOTE ("UDP MIDI sender disabled. target was %s",
+			 (const char *) IPAddressString);
+	}
 
 	return true;
 }
 
-// Methods to handle MIDI events
-
-// RTP-MIDI gives the MIDI byte stream (applemidi.cpp): parsed as UDP
-// MIDI's is, which joins a SysEx sent in segments
-void CUDPMIDIDevice::OnAppleMIDIDataReceived(const u8* pData, size_t nSize)
+void CUDPMIDIDevice::OnUDPMIDIDataReceived (const u8 *pData, size_t nSize)
 {
 	HandleRaw (MD_EV_BYTES, pData, nSize);
 }
 
-void CUDPMIDIDevice::OnAppleMIDIConnect(const CIPAddress* pIPAddress, const char* pName)
+void CUDPMIDIDevice::OnUDPMIDIPoll (void)
 {
-	m_bIsAppleMIDIConnected = true;
-	LOGNOTE("RTP Device connected");
-}
-
-void CUDPMIDIDevice::OnAppleMIDIDisconnect(const CIPAddress* pIPAddress, const char* pName)
-{
-	m_bIsAppleMIDIConnected = false;
-	LOGNOTE("RTP Device disconnected");
-}
-
-void CUDPMIDIDevice::OnUDPMIDIDataReceived(const u8* pData, size_t nSize)
-{
-	HandleRaw (MD_EV_BYTES, pData, nSize);
+	ProcessSend (SendPassUs);
 }
 
 void CUDPMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
@@ -137,26 +174,26 @@ void CUDPMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
 
 void CUDPMIDIDevice::MessageHandler (const u8 *pMessage, size_t nLength, void *pParam)
 {
-	static_cast<CUDPMIDIDevice *> (pParam)->MIDIMessageHandler (pMessage, nLength, VIRTUALCABLE);
+	static_cast<CUDPMIDIDevice *> (pParam)->MIDIMessageHandler (pMessage, nLength);
 }
 
-void CUDPMIDIDevice::Send(const u8 *pMessage, size_t nLength, unsigned nCable)
+// (a failure is the network's or the peer's: debug level)
+void CUDPMIDIDevice::Transmit (const u8 *pMessage, size_t nLength, unsigned nCable)
 {
-    if (m_pAppleMIDIParticipant && m_bIsAppleMIDIConnected) {
-	bool res = m_pAppleMIDIParticipant->SendMIDIToHost(pMessage, nLength);
-        if (!res) {
-            LOGERR("Failed to send %u bytes to RTP-MIDI host", (unsigned long) nLength);
-	} else {
-//		LOGDBG("Sent %u bytes to RTP-MIDI host", (unsigned long) nLength);
+	if (m_pSendSocket == nullptr)
+	{
+		return;
 	}
-    }
 
-    if (m_pUDPSendSocket) {
-        int res = m_pUDPSendSocket->SendTo(pMessage, nLength, 0, m_UDPDestAddress, m_UDPDestPort);
-        if (res < 0) {
-            LOGERR("Failed to send %u bytes to UDP MIDI host", (unsigned long) nLength);
-        } else {
-//            LOGDBG("Sent %u bytes to UDP MIDI host", (unsigned long) nLength);
-        }
-    }
+	while (nLength > 0)
+	{
+		size_t nPart = nLength > DatagramSize ? DatagramSize : nLength;
+		if (m_pSendSocket->SendTo (pMessage, nPart, MSG_DONTWAIT, m_DestAddress, m_nDestPort) < 0)
+		{
+			LOGDBG ("Failed to send %u bytes to UDP MIDI host", (unsigned) nPart);
+			return;
+		}
+		pMessage += nPart;
+		nLength -= nPart;
+	}
 }

@@ -35,7 +35,7 @@ LOGMODULE("serialmididevice");
 
 CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem *pInterrupt,
 				      CConfig *pConfig)
-:	CMIDIDevice (pSynthesizer, pConfig),
+:	CMIDIDevice (pSynthesizer),
 	m_pConfig (pConfig),
 	m_pSerial (0),
 	m_Parser (MessageHandler, this),
@@ -96,7 +96,8 @@ void CSerialMIDIDevice::Receive (void)
 	{
 		if (nResult < 0)
 		{
-			LOGERR ("Serial.Read() error: %d", nResult);
+			// (a framing or overrun error: the line's, not ours)
+			LOGDBG ("Serial.Read() error: %d", nResult);
 			continue;	// the error is cleared; read on
 		}
 
@@ -114,7 +115,8 @@ void CSerialMIDIDevice::MessageHandler (const u8 *pMessage, size_t nLength, void
 	static_cast<CSerialMIDIDevice *> (pParam)->MIDIMessageHandler (pMessage, nLength);
 }
 
-void CSerialMIDIDevice::Send (const u8 *pMessage, size_t nLength, unsigned nCable)
+// (in any context: the write buffer takes its lock at IRQ level)
+void CSerialMIDIDevice::Transmit (const u8 *pMessage, size_t nLength, unsigned nCable)
 {
 	if (m_pSendBuffer != 0)
 	{

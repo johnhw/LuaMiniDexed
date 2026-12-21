@@ -21,10 +21,11 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 
-#include <circle/logger.h>
 #include "mididevice.h"
+#include "midiparser.h"
 #include "minidexed.h"
-#include "config.h"
+#include <circle/logger.h>
+#include <circle/timer.h>
 #include <stdio.h>
 #include <string.h>
 #include <circle/synchronize.h>
@@ -36,10 +37,10 @@
 
 LOGMODULE ("mididevice");
 
-#define MIDI_SYSTEM_EXCLUSIVE_BEGIN	0xF0
-#define MIDI_SYSTEM_EXCLUSIVE_END	0xF7
 #define MIDI_TIMING_CLOCK	0xF8
 #define MIDI_ACTIVE_SENSING	0xFE
+
+const u8 CMIDIDevice::Pedals[4] = { 64, 66, 67, 69 };
 
 CMIDIDevice::TDeviceMap CMIDIDevice::s_DeviceMap;
 char CMIDIDevice::s_ThruFrom[ThruRoutes][ThruNameSize];
@@ -64,16 +65,35 @@ void CMIDIDevice::SetThru (unsigned nRoute, const char *pFrom, const char *pTo, 
 	LeaveCritical ();
 }
 
-CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig)
+CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags)
 :	m_pSynthesizer (pSynthesizer),
-	m_pConfig (pConfig),
-	m_nEventDevice (0)
+	m_nEventDevice (0),
+	m_pSendRing (nullptr),
+	m_nSendIn (0),
+	m_nSendOut (0),
+	m_nSendDropped (0),
+	m_pSendBuffer (nullptr),
+	m_SendLock (IRQ_LEVEL),
+	m_pHeld (nullptr)
 {
+	if (nFlags & SendQueued)
+	{
+		m_pSendRing = new u8[SendRingSize];
+		m_pSendBuffer = new u8[CMIDIParser::MaxSysEx];
+	}
+
+	if (nFlags & TrackHeld)
+	{
+		m_pHeld = new THeld;
+		memset (m_pHeld, 0, sizeof *m_pHeld);
+	}
 }
 
 CMIDIDevice::~CMIDIDevice (void)
 {
-	m_pSynthesizer = 0;
+	delete [] m_pSendRing;
+	delete [] m_pSendBuffer;
+	delete m_pHeld;
 }
 
 
@@ -87,6 +107,11 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		char Hex[100];
 		TraceHex (pMessage, nLength, Hex, sizeof Hex);
 		TraceWrite (TraceMIDI, "%s %u %s", m_DeviceName.c_str (), nCable, Hex);
+	}
+
+	if (m_pHeld)
+	{
+		NoteHeld (pMessage, nLength, nCable);
 	}
 
 	// The MIDI LED: not for the clock or active sensing
@@ -142,7 +167,11 @@ void CMIDIDevice::AddDevice (const char *pDeviceName)
 	m_DeviceName = pDeviceName;
 	assert (!m_DeviceName.empty ());
 
+	// (a thru route looks the map up in the USB IRQ: network devices are
+	// added at run time)
+	EnterCritical (IRQ_LEVEL);
 	s_DeviceMap.insert (std::pair<std::string, CMIDIDevice *> (pDeviceName, this));
+	LeaveCritical ();
 
 	m_nEventDevice = CLuaAPI::RegisterDevice (pDeviceName);
 }
@@ -216,6 +245,157 @@ bool CMIDIDevice::SendTo (const char *pDeviceName, const u8 *pMessage,
 	Iterator->second->Send (pMessage, nLength, nCable);
 
 	return true;
+}
+
+void CMIDIDevice::Send (const u8 *pMessage, size_t nLength, unsigned nCable)
+{
+	if (m_pSendRing == nullptr)
+	{
+		Transmit (pMessage, nLength, nCable);
+
+		return;
+	}
+
+	if (nLength == 0 || nLength > CMIDIParser::MaxSysEx)
+	{
+		return;
+	}
+
+	m_SendLock.Acquire ();
+	unsigned nUsed = (m_nSendIn + SendRingSize - m_nSendOut) % SendRingSize;
+	if (nUsed + 3 + nLength >= SendRingSize)	// (full: one byte stays free)
+	{
+		m_nSendDropped++;
+		m_SendLock.Release ();
+		return;
+	}
+	m_pSendRing[m_nSendIn] = (u8) nCable;
+	m_pSendRing[(m_nSendIn + 1) % SendRingSize] = nLength & 0xFF;
+	m_pSendRing[(m_nSendIn + 2) % SendRingSize] = nLength >> 8;
+	for (unsigned i = 0; i < nLength; i++)
+	{
+		m_pSendRing[(m_nSendIn + 3 + i) % SendRingSize] = pMessage[i];
+	}
+	m_nSendIn = (m_nSendIn + 3 + nLength) % SendRingSize;
+	m_SendLock.Release ();
+}
+
+void CMIDIDevice::ProcessSend (unsigned nMaxUs)
+{
+	if (m_pSendRing == nullptr)
+	{
+		return;
+	}
+
+	unsigned nPassStart = CTimer::GetClockTicks ();
+	while (CTimer::GetClockTicks () - nPassStart < nMaxUs)
+	{
+		m_SendLock.Acquire ();
+		if (m_nSendOut == m_nSendIn)
+		{
+			m_SendLock.Release ();
+			break;
+		}
+		unsigned nCable = m_pSendRing[m_nSendOut];
+		unsigned nLength =   m_pSendRing[(m_nSendOut + 1) % SendRingSize]
+				   | m_pSendRing[(m_nSendOut + 2) % SendRingSize] << 8;
+		for (unsigned i = 0; i < nLength; i++)
+		{
+			m_pSendBuffer[i] = m_pSendRing[(m_nSendOut + 3 + i) % SendRingSize];
+		}
+		m_nSendOut = (m_nSendOut + 3 + nLength) % SendRingSize;
+		unsigned nDropped = m_nSendDropped;
+		m_nSendDropped = 0;
+		m_SendLock.Release ();
+
+		if (nDropped != 0)
+		{
+			LOGWARN ("%s: %u messages not sent (sent faster than the device takes them)",
+				 m_DeviceName.c_str (), nDropped);
+		}
+
+		Transmit (m_pSendBuffer, nLength, nCable);
+	}
+}
+
+void CMIDIDevice::NoteHeld (const u8 *pMessage, size_t nLength, unsigned nCable)
+{
+	if (nLength != 3 || pMessage[1] >= 0x80 || nCable >= MaxCables)
+	{
+		return;
+	}
+
+	unsigned nChannel = pMessage[0] & 0x0F;
+	u8 uchData = pMessage[1];
+	u32 *pWord = &m_pHeld->Notes[nCable][nChannel][uchData / 32];
+	u32 nBit = 1U << (uchData % 32);
+	switch (pMessage[0] & 0xF0)
+	{
+	case 0x80:
+		*pWord &= ~nBit;
+		break;
+
+	case 0x90:		// (velocity 0: a note off)
+		if (pMessage[2] != 0)
+		{
+			*pWord |= nBit;
+		}
+		else
+		{
+			*pWord &= ~nBit;
+		}
+		break;
+
+	case 0xB0:
+		for (unsigned i = 0; i < sizeof Pedals; i++)
+		{
+			if (uchData == Pedals[i])
+			{
+				if (pMessage[2] >= 64)
+				{
+					m_pHeld->Pedals[nCable][nChannel] |= 1 << i;
+				}
+				else
+				{
+					m_pHeld->Pedals[nCable][nChannel] &= ~(1 << i);
+				}
+			}
+		}
+		break;
+	}
+}
+
+void CMIDIDevice::ReleaseHeld (void)
+{
+	if (m_pHeld == nullptr)
+	{
+		return;
+	}
+
+	for (unsigned nCable = 0; nCable < MaxCables; nCable++)
+	{
+		for (unsigned nChannel = 0; nChannel < Channels; nChannel++)
+		{
+			for (unsigned nNote = 0; nNote < 128; nNote++)
+			{
+				if (m_pHeld->Notes[nCable][nChannel][nNote / 32] & (1U << (nNote % 32)))
+				{
+					u8 Message[3] = { (u8) (0x80 | nChannel), (u8) nNote, 0 };
+					MIDIMessageHandler (Message, sizeof Message, nCable);
+				}
+			}
+			for (unsigned i = 0; i < sizeof Pedals; i++)
+			{
+				if (m_pHeld->Pedals[nCable][nChannel] & (1 << i))
+				{
+					u8 Message[3] = { (u8) (0xB0 | nChannel), Pedals[i], 0 };
+					MIDIMessageHandler (Message, sizeof Message, nCable);
+				}
+			}
+		}
+	}
+
+	memset (m_pHeld, 0, sizeof *m_pHeld);
 }
 
 // Formats a message as hex bytes ("90 3C 64") into pBuffer, for trace lines.

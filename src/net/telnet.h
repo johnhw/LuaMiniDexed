@@ -18,8 +18,9 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 // The console over the network (network.telnet): one telnet client at a
-// time gets the log, as the serial console does (another is told the
-// console is busy, and closed), and its lines go to lua/console.lua as the
+// time gets the log, as the serial console does (a new client takes it
+// from the one before, which is told so and closed: a session left open,
+// by a laptop gone to sleep, say, keeps no one out), and its lines go to lua/console.lua as the
 // serial console's do (md_con_read). The server echoes what is typed and
 // takes Backspace, so any telnet client works (it asks the client not to
 // echo, and to send each key: IAC WILL ECHO, IAC WILL SUPPRESS-GO-AHEAD).
@@ -48,8 +49,6 @@ public:
 	// none, or there is no telnet console
 	static int Read (u8 *pBuffer, unsigned nSize);
 
-	bool Connected (void) const { return m_pConnection != nullptr; }
-
 private:
 	// The logger writes through this, to its own device and to the client
 	class CTee : public CDevice
@@ -63,7 +62,6 @@ private:
 
 	void Output (const void *pBuffer, size_t nCount);	// any context
 	void Session (void);
-	void TurnAway (void);
 	bool SendPending (void);
 	void Input (const u8 *pData, int nLength);
 	bool Send (const char *pText, unsigned nLength);
@@ -91,7 +89,8 @@ private:
 	char m_Line[1024];
 	unsigned m_nLine;
 	bool m_bLong;			// the line being typed went past m_Line
-	unsigned m_nIAC;		// bytes of a command still to skip
+	enum TState { StateData, StateIAC, StateOption, StateSB, StateSBIAC };
+	TState m_State;			// in a telnet command, or not
 	bool m_bCR;			// the last byte was \r (skip a \n or \0 after it)
 
 	static CTelnetConsole *s_pThis;
