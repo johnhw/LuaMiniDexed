@@ -21,7 +21,7 @@
 // (a bank just loaded).
 
 import { setTree } from '../library.js';
-import { leafCache, leaves, sameLeaves } from '../util.js';
+import { coalesce, leafCache, leaves, sameLeaves } from '../util.js';
 
 export { setTree };
 
@@ -106,12 +106,7 @@ export function patchSelector(banks, kept, state, root) {
 	});
 
 	fill(0);
-	let queued = false;
-	const later = () => {
-		if (queued) return;
-		queued = true;
-		requestAnimationFrame(() => { queued = false; sync(); });
-	};
+	const later = coalesce(sync, requestAnimationFrame);
 	state.watch('*', (v, path) => {
 		if (path === root || path.startsWith(`${root}.`)) later();
 	});

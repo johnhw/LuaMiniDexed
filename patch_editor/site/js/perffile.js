@@ -56,9 +56,9 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 		case 'response': return typeof v === 'string' || isTable(v) ? [v, false] : null;
 		case 'ops': {
 			if (!isObject(v) && !Array.isArray(v)) return null;
-			const ok = Array.isArray(v) ? v.length <= 6 : Object.keys(v).every(k => /^[1-6]$/.test(k));
+			if (Array.isArray(v) ? v.length > 6 : !Object.keys(v).every(k => /^[1-6]$/.test(k))) return null;
 			try { DX7.normalize({ ops: opsList(v) }); } catch { return null; }
-			return ok ? [v, false] : null;
+			return [v, false];
 		}
 		}
 		return null;
