@@ -8,8 +8,9 @@
 //    S D   G H J   L ;              C# D#   F# G# A#   C# D#
 //   Z X C V B N M , . /            C  D  E  F  G  A  B  C  D  E
 //
-// Left and Right: an octave down and up; Down and Up: the velocity (not
-// while a slider or a menu has the focus: they are its). Space, held: the
+// Left and Right (or the keypad's / and *): an octave down and up; Down
+// and Up: the velocity (not while a slider or a menu has the focus: they
+// are its). Space, held: the
 // sustain pedal. Shift+Left and Shift+Right, held: the pitch bend, all the
 // way down or up; Shift+Down and Shift+Up: the mod wheel a step. Esc: the
 // panic (every note off, the controllers at rest). Keys typed
@@ -19,10 +20,13 @@
 //   const k = pcKeyboard({ down(note, velocity), up(note), changed(),
 //                          sustain(on), bend(-1, 0 or 1), mod(-1 or 1),
 //                          panic() })
-//   k.octave, k.velocity       the Z key's octave (C4, middle C, is MIDI 60)
+//   k.octave, k.velocity       the Z key's octave (MIDI 12 * (octave + 1);
+//                              named as the Pi's menus name notes: C3 is 60)
 //   k.sustain                  the pedal held
 //   k.releaseAll()             the notes, the pedal and the bend let go
-//   k.label()                  "C3–G5, velocity 100"
+//   k.label()                  "C2–G4, velocity 100"
+
+import { Formats } from './ui/formats.js';
 
 const Lower = { KeyZ: 0, KeyS: 1, KeyX: 2, KeyD: 3, KeyC: 4, KeyV: 5, KeyG: 6, KeyB: 7, KeyH: 8, KeyN: 9,
 	KeyJ: 10, KeyM: 11, Comma: 12, KeyL: 13, Period: 14, Semicolon: 15, Slash: 16 };
@@ -32,8 +36,8 @@ const Upper = { KeyQ: 12, Digit2: 13, KeyW: 14, Digit3: 15, KeyE: 16, KeyR: 17, 
 const Offsets = new Map(Object.entries({ ...Lower, ...Upper }));
 const Top = 31;				// (the highest offset)
 const Velocities = [1, 20, 40, 60, 80, 100, 127];
-const Names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-export const noteName = n => `${Names[n % 12]}${Math.floor(n / 12) - 1}`;
+// the octave keys: Left and Right, and the keypad's / and *
+const Octave = { ArrowLeft: -1, ArrowRight: 1, NumpadDivide: -1, NumpadMultiply: 1 };
 
 export function pcKeyboard({ down, up, changed = () => {}, sustain = () => {}, bend = () => {}, mod = () => {}, panic = () => {} }) {
 	const k = { octave: 3, velocity: 100, sustain: false };
@@ -83,13 +87,13 @@ export function pcKeyboard({ down, up, changed = () => {}, sustain = () => {}, b
 				return;
 			}
 		}
-		const step = { ArrowLeft: ['octave', -1], ArrowRight: ['octave', 1], ArrowDown: ['velocity', -1], ArrowUp: ['velocity', 1] }[e.key];
-		if (!step || control(e.target) || e.shiftKey) return;
+		const octave = Octave[e.code] ?? Octave[e.key], velocity = { ArrowDown: -1, ArrowUp: 1 }[e.key];
+		if ((!octave && !velocity) || control(e.target) || e.shiftKey) return;
 		e.preventDefault();
-		if (step[0] === 'octave') k.octave = Math.max(0, Math.min(7, k.octave + step[1]));
+		if (octave) k.octave = Math.max(0, Math.min(7, k.octave + octave));
 		else {
 			const i = Velocities.findIndex(v => v >= k.velocity);
-			k.velocity = Velocities[Math.max(0, Math.min(Velocities.length - 1, i + step[1]))];
+			k.velocity = Velocities[Math.max(0, Math.min(Velocities.length - 1, i + velocity))];
 		}
 		changed();
 	});
@@ -105,7 +109,7 @@ export function pcKeyboard({ down, up, changed = () => {}, sustain = () => {}, b
 	k.releaseAll = releaseAll;
 	k.label = () => {
 		const low = 12 * (k.octave + 1);
-		return `${noteName(low)}–${noteName(Math.min(127, low + Top))}, velocity ${k.velocity}${k.sustain ? ', sustain' : ''}`;
+		return `${Formats.note(low)}–${Formats.note(Math.min(127, low + Top))}, velocity ${k.velocity}${k.sustain ? ', sustain' : ''}`;
 	};
 	return k;
 }

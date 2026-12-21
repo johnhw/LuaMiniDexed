@@ -75,14 +75,14 @@ Q W E R T Y U I O P [ ]        its white keys, from C
  S D   G H J   L ;             the lower octave's black keys
 Z X C V B N M , . /            its white keys, from C</code></pre>
 <table><thead><tr><th>Key</th><th>Does</th></tr></thead><tbody>
-<tr><td>Left, Right</td><td>An octave down or up</td></tr>
+<tr><td>Left, Right, or the keypad's / and *</td><td>An octave down or up</td></tr>
 <tr><td>Down, Up</td><td>Velocity down or up</td></tr>
 <tr><td>Space (held)</td><td>The sustain pedal</td></tr>
 <tr><td>Shift+Left, Shift+Right (held)</td><td>Pitch bend down or up</td></tr>
 <tr><td>Shift+Down, Shift+Up</td><td>Mod wheel down or up</td></tr>
 <tr><td>Esc</td><td>Every note off, and the wheels at rest (as <strong>All notes off</strong>)</td></tr>
 </tbody></table>
-<p>The header shows the range and the velocity. The notes play on the MIDI channel of the TG whose tab is open, so every TG on that channel plays, as on the Pi. A TG whose channel is off plays alone.</p>
+<p>The header shows the range and the velocity. Notes are named as the Pi's menus name them, middle C (MIDI note 60) being C3: at first the Z key plays C2. The notes play on the MIDI channel of the TG whose tab is open, so every TG on that channel plays, as on the Pi. A TG whose channel is off plays alone.</p>
 <p>The header's <strong>Volume</strong> is the master volume (as the Pi's, 64 is -12 dB); <strong>Mod</strong> is the mod wheel, and <strong>Bend</strong> the pitch bend, which springs back when you let go.</p>
 <h2 id="midi-in-and-midi-files">MIDI in and MIDI files</h2>
 <p><strong>MIDI in</strong> plays the editor from a MIDI keyboard or controller connected to the computer. Click it; the browser asks whether the page may use MIDI devices. It then listens to every MIDI input, including ones plugged in later, and shows how many there are. Click it again to stop. Chrome, Edge and Firefox have MIDI; Safari doesn't. The editor remembers whether it was on.</p>

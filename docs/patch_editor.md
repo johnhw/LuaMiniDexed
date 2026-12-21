@@ -149,14 +149,16 @@ Z X C V B N M , . /            its white keys, from C
 
 | Key | Does |
 |---|---|
-| Left, Right | An octave down or up |
+| Left, Right, or the keypad's / and * | An octave down or up |
 | Down, Up | Velocity down or up |
 | Space (held) | The sustain pedal |
 | Shift+Left, Shift+Right (held) | Pitch bend down or up |
 | Shift+Down, Shift+Up | Mod wheel down or up |
 | Esc | Every note off, and the wheels at rest (as **All notes off**) |
 
-The header shows the range and the velocity. The notes play on the MIDI
+The header shows the range and the velocity. Notes are named as the Pi's
+menus name them, middle C (MIDI note 60) being C3: at first the Z key
+plays C2. The notes play on the MIDI
 channel of the TG whose tab is open, so every TG on that channel plays, as
 on the Pi. A TG whose channel is off plays alone.
 
