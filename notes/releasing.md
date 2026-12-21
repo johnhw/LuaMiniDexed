@@ -110,8 +110,9 @@ name then gets the commit's hash, for test builds. It works in this order:
    - the default `minidexed.lua` (network off) and `performance.lua` (First Light, as
      bank 1, performance 1); in the card's `minidexed.lua` the script sets the release's
      hardware (the user, 2026-12-21): `sound.device = "i2s"` (a DAC), `display.type =
-     "hd44780"` with `hd44780.i2c_address = 0x27` (a 16x2 LCD on an I2C backpack), the
-     encoder on its default pins (10, 9, 11); the screen is on, and with it the sound to
+     "hd44780"` with `hd44780.i2c_address = 0x27` (a 16x2 LCD on an I2C backpack), two
+     encoders as README's pinout (the menus on 5, 6, 13; the volume on 12, 16, 26, a press
+     mutes); the screen is on, and with it the sound to
      HDMI (`sound.also_hdmi`). `config.txt` has `disable_overscan=1` (a whole 1080p
      screen), and no `hdmi_force_hotplug` (no framebuffer without a monitor);
    - **a Pi 4's TG preset: `TG32 48kHz`** (`engine.preset`, `lua/tgpresets.lua`) in

@@ -23,9 +23,10 @@ what every TG plays: its voice, its MIDI channel, its volume and so on.
   have no headphone socket.
 - **A MIDI keyboard with USB.** No MIDI keyboard? A USB computer keyboard
   plays notes too.
-- Optional: a 16x2 LCD on an I2C backpack (address 0x27) and a rotary knob
-  (KY-040 encoder on GPIO 10, 9 and 11), for the menus: the card is set up
-  for both. Another display needs a setting changed. An HDMI monitor shows
+- Optional: a 16x2 LCD on an I2C backpack (address 0x27) and two rotary
+  knobs (KY-040 encoders): one for the menus (GPIO 5, 6, switch 13), one for
+  the volume (GPIO 12, 16, switch 26), wired as the README's pinout shows.
+  The card is set up for them. Another display needs a setting changed. An HDMI monitor shows
   the dashboard.
 
 ## 1. Make the SD card

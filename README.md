@@ -199,7 +199,7 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 - Alternatively, attach a HDMI display with sound and select HDMI sound output using `sound.device = "hdmi"` in `minidexed.lua` (this may introduce slight latency). With a DAC or the headphone jack, the sound goes to an HDMI monitor as well, by default
 - Optionally, plug in an HDMI monitor or TV: it shows the dashboard, the menus (worked from a USB PC keyboard), a Lua console and the log
 - Attach a MIDI keyboard via USB (alternatively you can build a circuit that allows you to attach a "traditional" MIDI keyboard using a DIN connector, or use a DIN-MIDI-to-USB adapter)
-- The release's card expects a LCDC1602 on an i2c "backpack" board at address 0x27 (`display.type = "hd44780"`, `hd44780.i2c_address = 0x27` in `minidexed.lua`; change the address to the one your backpack is set to), and the rotary encoder on GPIO 10, 9 and 11. For an LCD wired to the GPIO pins set `hd44780.i2c_address = nil`; for another display, change `display.type`
+- The release's card expects a LCDC1602 on an i2c "backpack" board at address 0x27 (`display.type = "hd44780"`, `hd44780.i2c_address = 0x27` in `minidexed.lua`; change the address to the one your backpack is set to), and two rotary encoders as the [Pinout](#pinout) below has them (the menus on GPIO 5, 6, 13; the volume on 12, 16, 26). For an LCD wired to the GPIO pins set `hd44780.i2c_address = nil`; for another display, change `display.type`
 - Boot
 - Start playing
 - If the system seems to become unresponsive after a few seconds, remove `usbspeed=full` from `cmdline.txt` and repeat ([details](https://github.com/probonopd/MiniDexed/issues/39))
@@ -214,7 +214,7 @@ All devices on Raspberry Pi GPIOs are **optional**. This map shows one full setu
 
 ![The GPIO header: a DAC on I2S, MIDI on the UART, two encoders, I2C, SPI, and the free pins](docs/images/gpio-pinmap.svg)
 
-The settings for this wiring are below. The menu encoder's default pins are GPIO 10, 9 and 11, as upstream MiniDexed has them. Those are SPI's pins, so they can stay there only without an SPI display.
+The settings for this wiring are below; the release's card has them already (the I2C LCD among the displays), all but the free pins' LEDs and button. Without them (a card of your own), the menu encoder's default pins are GPIO 10, 9 and 11, as upstream MiniDexed has them. Those are SPI's pins, so they can stay there only without an SPI display.
 
 ```lua
 sound.device = "i2s"

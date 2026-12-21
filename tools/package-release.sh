@@ -131,9 +131,10 @@ mkdir -p "$CACHE/firmware"
 	(cd "$CACHE/firmware" && make -f "$CLONE/circle-stdlib/libs/circle/addon/wlan/firmware/Makefile")
 mkdir -p "$CARD/firmware"
 cp "$CACHE"/firmware/* "$CARD/firmware/"
-# The release's hardware: a DAC on I2S, a 16x2 LCD on an I2C backpack at
-# 0x27 and the encoder on its default pins (as the README's pinout); each
-# line is changed in place, so the file reads as it plays
+# The release's hardware, as the README's pinout: a DAC on I2S, a 16x2 LCD
+# on an I2C backpack at 0x27, two encoders (the menus on GPIO 5, 6, 13; the
+# volume on 12, 16, 26); each line is changed in place, so the file reads as
+# it plays
 release_setting() {	# FROM TO: one line of the card's minidexed.lua
 	[ "$(grep -c -F -- "$1" "$CARD/minidexed.lua")" = 1 ] ||
 		{ echo "package-release.sh: not once in minidexed.lua: $1" >&2; exit 1; }
@@ -142,6 +143,10 @@ release_setting() {	# FROM TO: one line of the card's minidexed.lua
 release_setting '  device = "pwm",     ' '  device = "i2s",     '
 release_setting '  type = "none",    ' '  type = "hd44780", '
 release_setting '  i2c_address = nil,        -- nil: on GPIO pins' '  i2c_address = 0x27,       -- nil: on GPIO pins'
+release_setting '    { clock = 10, data = 9, turn = "menu", switch = 11, press_turn' \
+	'    { clock = 5, data = 6, switch = 13, turn = "menu", press_turn'
+release_setting 'hold = "reboot", hold_time = 120000 },' 'hold = "reboot", hold_time = 120000 },
+    { clock = 12, data = 16, switch = 26, turn = "volume:4", click = "mute" },'
 # A Pi 4's TG preset, by name (one image serves every model)
 printf '\n-- A Pi 4 plays 32 TGs at 48 kHz (lua/tgpresets.lua)\nif platform.Model == 4 then engine.preset = "TG32 48kHz" end\n' >> "$CARD/minidexed.lua"
 grep -q '^\s*enabled = false,.*master switch' "$CARD/minidexed.lua" ||
