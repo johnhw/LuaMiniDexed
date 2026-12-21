@@ -286,7 +286,7 @@ builtin = {
   end,
   learn_mode = function()
     learn.set_mode(not learn.mode())
-    require("menu").message("MIDI", "Learn Mode", learn.mode() and "On" or "Off")
+    require("menu").message("MIDI", "Learn CC", learn.mode() and "On" or "Off")
   end,
   undo = function() require("menu").undo() end,
   redo = function() require("menu").redo() end,

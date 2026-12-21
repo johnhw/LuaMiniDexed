@@ -78,7 +78,6 @@ M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }        
 -- (CControlEncoder)
 M.EncoderResolutions = { full = 4, half = 2, quarter = 1 }
 M.SampleRate = 48000            -- Hz: sound.sample_rate when nothing sets it
-M.BlockFrames = 64              -- Synth_Dexed's _N_: a TG renders whole blocks
 M.HdmiChunkUnit = 384           -- frames: HDMI's chunk is a multiple (Circle's assert)
 M.HdmiChunks = 6                -- HDMI's default chunk, in those units
 M.I2CAddresses = { 0x03, 0x77 } -- the 7-bit addresses a device may have (i2c.lua too)
@@ -86,7 +85,8 @@ M.I2CAddresses = { 0x03, 0x77 } -- the 7-bit addresses a device may have (i2c.lu
 -- The platform when none was given (tests on the host): a Pi 1's, and C++'s
 -- limits (above) as they are
 local Pi1 = { Model = 1, AllToneGenerators = 1, MaxNotes = 64, MultiCore = false,
-              ThruRoutes = 32, MaxEncoders = 16, MaxRouteSteps = 8, MaxPanes = 16 }
+              ThruRoutes = 32, MaxEncoders = 16, MaxRouteSteps = 8, MaxPanes = 16,
+              BlockFrames = 64 }
 
 -- The platform the checks go by: the one resolved last
 local platform_now = Pi1
@@ -629,7 +629,7 @@ M.Derived = {
     end
     if sound.chunk_size then
       local unit = sound.device == "hdmi" and M.HdmiChunkUnit
-        or M.BlockFrames * (not platform.MultiCore and 1 or sound.quad_dac_8chan and 8 or 2)
+        or (platform.BlockFrames or Pi1.BlockFrames) * (not platform.MultiCore and 1 or sound.quad_dac_8chan and 8 or 2)
       local size = math.floor(sound.chunk_size / unit + 0.5) * unit
       size = math.min(math.max(size, unit), math.floor(M.row("sound.chunk_size").max / unit) * unit)
       if size ~= sound.chunk_size then

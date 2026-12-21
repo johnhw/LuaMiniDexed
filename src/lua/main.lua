@@ -104,14 +104,14 @@ function M.set_constants(modules)
       if not ok and not tostring(mod):find("not found", 1, true) then
         why = tostring(mod):match("^[^\n]*")     -- (one that fails as it loads)
       end
-      fault.warn("minidexed.lua", ("modules.%s: %s"):format(tostring(name), why))
+      fault.warn(config.File:match("[^/]*$"), ("modules.%s: %s"):format(tostring(name), why))
     else
       for k, v in pairs(fields) do
         if type(k) == "string" and k:match("^%u") and type(mod[k]) == type(v)
            and type(v) ~= "function" then
           mod[k] = v
         else
-          fault.warn("minidexed.lua", ("modules.%s.%s: not a constant of that module, or not "
+          fault.warn(config.File:match("[^/]*$"), ("modules.%s.%s: not a constant of that module, or not "
                      .. "its type"):format(name, tostring(k)))
         end
       end

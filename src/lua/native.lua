@@ -11,7 +11,7 @@
 -- test = { ... }, constants = { ... } }. native.test holds the functions
 -- only tests and the console's debug commands use (md_test_*,
 -- md_net_test_link); native.constants the numbers Lua must agree with C++
--- on, by C++'s names (TraceSynth, MaxSysEx, ChannelOmni, ...).
+-- on, by C++'s names (MaxSysEx, ChannelOmni, trace = { synth = 1, ... }, ...).
 -- native.safe is true in safe mode (Lua started again after failing:
 -- no user scripts, no startup.lua); read it here, not the kernel's global.
 

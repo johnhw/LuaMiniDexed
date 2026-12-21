@@ -62,6 +62,8 @@ M.DefaultMIDIDevice = "umidi1"  -- inject's device when none is named
 
 local readbuf = ffi.new("uint8_t[256]")
 local partial = ""              -- received text without a line end yet
+local partial_from = 0          -- its console (md_con_source: 0 serial, 1 telnet)
+local held = ""                 -- the other console's, kept while this one's read
 local pending = {}              -- lines waiting to run
 local depths = {}               -- [line] = how deep in run files it is (nil: typed)
 local depth = 0                 -- the running command's
@@ -721,7 +723,7 @@ end
 -- C++, for the new Lua state's console
 function M.before_reset()
   local text = table.concat(pending, "\n") .. (pending[1] and "\n" or "") .. partial
-  pending, depths, partial = {}, {}, ""
+  pending, depths, partial, held = {}, {}, "", ""
   native.md_con_unread(text, #text)
 end
 
@@ -729,6 +731,9 @@ end
 function M.poll()
   local n = native.md_con_read(readbuf, 256)
   if n > 0 then
+    -- (a line begun on one console is not finished by the other's)
+    local from = native.md_con_source()
+    if from ~= partial_from then partial, held, partial_from = held, partial, from end
     local text = partial .. ffi.string(readbuf, n)
     local lines, done = {}, 1
     for line, after in text:gmatch("([^\r\n]*)[\r\n]()") do

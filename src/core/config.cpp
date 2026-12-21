@@ -26,6 +26,7 @@
 #include "encoder.h"
 #include "mididevice.h"
 #include "screenconsole.h"
+#include <synth.h>			// (Synth_Dexed: _N_)
 #include <circle/logger.h>
 #include <assert.h>
 #include <string.h>
@@ -183,7 +184,7 @@ bool CConfig::CallLoad (CLuaEngine *pLua)
 	std::string Path = "SD:/" + m_FileName;
 	lua_pushstring (L, Path.c_str ());
 
-	lua_createtable (L, 0, 8);
+	lua_createtable (L, 0, 9);
 	lua_pushnumber (L, RASPPI);		lua_setfield (L, -2, "Model");
 	lua_pushnumber (L, AllToneGenerators);	lua_setfield (L, -2, "AllToneGenerators");
 	lua_pushnumber (L, MaxNotes);		lua_setfield (L, -2, "MaxNotes");
@@ -198,6 +199,7 @@ bool CConfig::CallLoad (CLuaEngine *pLua)
 	lua_pushnumber (L, CControlEncoder::MaxEncoders); lua_setfield (L, -2, "MaxEncoders");
 	lua_pushnumber (L, CEffects::MaxSteps);		lua_setfield (L, -2, "MaxRouteSteps");
 	lua_pushnumber (L, CScreenConsole::MaxPanes);	lua_setfield (L, -2, "MaxPanes");
+	lua_pushnumber (L, _N_);			lua_setfield (L, -2, "BlockFrames");
 
 	if (!pLua->CallFunction ("config", "load", 2, 2))
 	{

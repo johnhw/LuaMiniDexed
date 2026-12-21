@@ -166,6 +166,8 @@ extern "C"
 									\
 	/* Serial console (luaapi.cpp) */				\
 	X (int, md_con_read, (uint8_t *pBuffer, unsigned nSize))	\
+	/* Where md_con_read's last bytes came from: 1 telnet, 0 serial */ \
+	X (int, md_con_source, (void))					\
 	/* Input given back before a full reset: the new Lua state */	\
 	/* reads it first (up to 4 KB) */				\
 	X (void, md_con_unread, (const char *pText, unsigned nLength))	\

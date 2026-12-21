@@ -1021,7 +1021,7 @@ function M.boot_splash()
   local ok = art ~= nil
   if ok then ok, err = pcall(show_alone, art, s.splash_row) end
   if not ok then
-    fault.warn("minidexed.lua", ("screen.splash: %s"):format(tostring(err)))
+    fault.warn(config.File:match("[^/]*$"), ("screen.splash: %s"):format(tostring(err)))
     return
   end
   native.md_screen_fade(s.splash_fade_ms, s.splash_ms, floor(s.splash_ease * 1000 + 0.5),
@@ -1052,7 +1052,7 @@ local function apply_layout(cfg)
   local ok, err = set_layout(cfg.screen.panes, true)
   if not ok then
     local kept = #M.panes > 0   -- (at the start: the default, which the panes match)
-    fault.warn("minidexed.lua", ("screen.panes: %s (%s)"):format(err,
+    fault.warn(config.File:match("[^/]*$"), ("screen.panes: %s (%s)"):format(err,
                kept and "the layout kept" or "the default layout"))
     if not kept then set_layout(nil, true) end
   end
@@ -1070,7 +1070,7 @@ end
 function M.configure(cfg)
   rate(cfg)
   local ok, err = pcall(log_colours)
-  if not ok then fault.warn("minidexed.lua", "modules.screen.LogColours: " .. tostring(err)) end
+  if not ok then fault.warn(config.File:match("[^/]*$"), "modules.screen.LogColours: " .. tostring(err)) end
   apply_layout(cfg)
 end
 

@@ -421,7 +421,7 @@ local function hook(on)
     if on then
       hooks.on(h[1], h[2], { name = M.Owner, owner = M.Owner, order = -100 })
     else
-      hooks.off(h[1], M.Owner)
+      hooks.off(h[1], M.Owner, M.Owner)
     end
   end
 end

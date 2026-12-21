@@ -426,8 +426,16 @@ void md_con_unread (const char *pText, unsigned nLength)
 	s_nUnreadPos = 0;
 }
 
+static int s_nConSource = 0;		// where md_con_read's last bytes came from
+
+int md_con_source (void)
+{
+	return s_nConSource;
+}
+
 int md_con_read (uint8_t *pBuffer, unsigned nSize)
 {
+	s_nConSource = 0;
 	if (pBuffer == 0)
 	{
 		return 0;
@@ -451,6 +459,7 @@ int md_con_read (uint8_t *pBuffer, unsigned nSize)
 	int nResult = CTelnetConsole::Read (pBuffer, nSize);
 	if (nResult > 0 || s_pConsole == 0)
 	{
+		s_nConSource = nResult > 0 ? 1 : 0;
 		return nResult;
 	}
 
