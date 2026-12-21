@@ -37,6 +37,7 @@ local menu = require "menu"
 local actions = require "actions"
 local synth = require "synth"
 local voices = require "voices"
+local util = require "util"
 
 local VoiceSize, ExtSize = voices.VoiceSize, voices.ExtSize
 local OpSize, OpsOn = voices.OpSize, voices.OpsOn
@@ -45,24 +46,27 @@ local cfg = { tg = 1, morph = 0, vary = 0, seed = 1, cc = 0 }
 local A, B = nil, nil           -- { v = 156-byte string, ext = 54-byte string }
 
 ---------------------------------------------------------------------------
--- What each byte is. "switch": not blended, A's below 50, B's from 50;
--- "vary": blended, and nudged by Vary; else blended only.
+-- What each voice field is (voices.lua's fields, by name and kind):
+-- "switch", not blended: A's below 50, B's from 50; "vary": blended, and
+-- nudged by Vary; else blended only.
+local Switch = { curve = true, mode = true, bool = true, wave = true, plus1 = true,
+         transpose = true }                 -- (by kind)
+local Vary = {}                                 -- (by name)
+for _, name in ipairs { "rate1", "rate2", "rate3", "rate4", "level1", "level2", "level3",
+    "breakpoint", "left_depth", "right_depth", "rate_scaling", "velocity_sens", "level",
+    "detune", "feedback", "lfo.speed", "lfo.delay", "lfo.pitch_depth", "lfo.amp_depth" } do
+  Vary[name] = true
+end
+local function kind_of(f) return Switch[f.kind] and "switch" or Vary[f[1]] and "vary" or nil end
 
+-- by byte (an operator's at its place in each operator; "on" is not a byte)
 local Kind = {}
 for op = 0, 5 do
-  local base = op * OpSize
   for _, f in ipairs(voices.OpFields) do
-    local o = f[2]
-    if o < OpSize then
-      local k = nil
-      if f.kind == "curve" or f.kind == "mode" then k = "switch"
-      elseif (o <= 10 and o ~= 7) or o == 13 or o == 15 or o == 16 or o == 20 then k = "vary" end
-      Kind[base + o] = k
-    end
+    if f[2] < OpSize then Kind[op * OpSize + f[2]] = kind_of(f) end
   end
 end
-for _, o in ipairs { voices.Algorithm, 136, 141, 142, 144 } do Kind[o] = "switch" end
-for _, o in ipairs { voices.Feedback, 137, 138, 139, 140 } do Kind[o] = "vary" end
+for _, f in ipairs(voices.VoiceFields) do Kind[f[2]] = kind_of(f) end
 for i = voices.NameOffset, voices.NameOffset + voices.NameSize - 1 do Kind[i] = "switch" end
 Kind[OpsOn] = "switch"
 
@@ -84,7 +88,7 @@ local function tg_ok() return cfg.tg <= synth.tg_count() end
 -- The TG's voice now, as a snapshot
 local function snapshot(tg)
   synth.voice_bytes(tg, tg_buf)
-  tg_buf[OpsOn] = synth.get(tg, "ops_on") or 63
+  tg_buf[OpsOn] = synth.get(tg, "ops_on") or voices.AllOps
   local ext = synth.voice_ext(tg)
   return { v = ffi.string(tg_buf, VoiceSize), ext = ffi.string(ext, 6 * ExtSize) }
 end
@@ -108,7 +112,7 @@ local function rng(seed)
   end
 end
 
-local function clamp(v, lo, hi) return v < lo and lo or (v > hi and hi or v) end
+local clamp = util.clamp
 
 -- The voice to play: A and B blended, then varied, into out and ext_out
 local function render()
@@ -252,9 +256,11 @@ end)
 ---------------------------------------------------------------------------
 -- Saved with the performance
 
-local function hex(s) return (s:gsub(".", function(c) return ("%02X"):format(c:byte()) end)) end
-local function unhex(h, n)
-  if type(h) ~= "string" or #h ~= 2 * n or h:find("[^%x]") then return nil end
+local function hex(s) return util.hex(ffi.cast("const uint8_t *", s), #s) end
+local function unhex(h, n)                      -- (spaces or none)
+  if type(h) ~= "string" then return nil end
+  h = h:gsub("%s+", "")
+  if #h ~= 2 * n or h:find("[^%x]") then return nil end
   return (h:gsub("%x%x", function(x) return string.char(tonumber(x, 16)) end))
 end
 local function unsnap(t)

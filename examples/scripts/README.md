@@ -35,7 +35,7 @@ local hooks = require "hooks"
 
 -- Drop every note below middle C
 hooks.on("midi.note_on", function(channel, note, velocity, msg)
-	if note < 60 then return true end	-- true: used up, nothing plays it
+  if note < 60 then return true end  -- true: used up, nothing plays it
 end)
 ```
 
