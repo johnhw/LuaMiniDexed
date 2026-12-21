@@ -203,12 +203,9 @@ do
   local require_ = require
   local scripts = require "scripts"
   _G.require = require_
-  -- (until scripts.lua has these as fields, as it has them in its code)
-  local commands = scripts.Commands or { begin = 1, data = 2, ["end"] = 3, unload = 4, reboot = 6,
-    perf = 7, get = 8, read = 9, send = 0x7E, reply = 0x7F }
-  sysex = { header = scripts.Header or { 0xF0, 0x7D, 0x4D, 0x44 }, commands = commands,
+  sysex = { header = scripts.Header, commands = scripts.Commands,
     status = scripts.Status, max_script = scripts.MaxSize, max_performance = scripts.MaxPerfSize,
-    max_name = scripts.MaxNameLength or 40, max_script_name = scripts.NameMax or 32 }
+    max_name = scripts.MaxNameLength, max_script_name = scripts.NameMax }
 end
 
 -- ROM voice n as a voice table

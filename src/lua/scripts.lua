@@ -65,6 +65,11 @@
 --   scripts.put_header(buf)       writes it into buf[0..3]
 --   scripts.is_ours(data, n)      true if data begins with it (and has a
 --                                 command and F7)
+--   scripts.Commands, Status      the commands' and the answers' numbers
+--                                 by name (the patch editor's schema and
+--                                 tools/lua-sysex.py take them from here)
+--   scripts.MaxSize, MaxPerfSize  the largest script, performance (bytes)
+--   scripts.NameMax, MaxNameLength  the longest script name, performance name
 --
 -- Scripts a performance needs (its load_scripts, performance.lua), or a
 -- setting chooses (screen.dashboard), are kept in M.LibraryDir, which the
@@ -155,6 +160,8 @@ end
 
 M.Dir = "SD:/lua/scripts"               -- (a directory: no "/" at the end, as every Dir)
 M.MaxSize = 65536               -- the largest script accepted over SysEx
+M.NameMax = 32                  -- a script's name: 1 to this many bytes
+M.MaxNameLength = 40            -- a performance's name sent over SysEx
 M.MaxPerfSize = 262144          -- the largest performance file
 M.LibraryDir = "SD:/lua/library"        -- scripts loaded only when a performance needs them
 M.SendChunk = 256               -- bytes of a READ's answer
@@ -196,7 +203,7 @@ do
 end
 
 local function valid_name(name)
-  return type(name) == "string" and #name > 0 and #name <= 32
+  return type(name) == "string" and #name > 0 and #name <= M.NameMax
          and name:match("^[%w_%-]+$") ~= nil
 end
 M.valid_name = valid_name
@@ -543,8 +550,14 @@ M.Status = {
   bad_file = 10, busy = 11,
 }
 local St = M.Status
-local Begin, Data, End, Unload, Reboot, Perf, Get, Read = 1, 2, 3, 4, 6, 7, 8, 9
-local Send, Reply = 0x7E, 0x7F
+-- The commands (the byte after the header), by name; the patch editor's
+-- schema and tools/lua-sysex.py take them from here
+M.Commands = { begin = 1, data = 2, ["end"] = 3, unload = 4, reboot = 6, perf = 7, get = 8,
+  read = 9, send = 0x7E, reply = 0x7F }
+local C = M.Commands
+local Begin, Data, End, Unload, Reboot, Perf, Get, Read = C.begin, C.data, C["end"], C.unload,
+  C.reboot, C.perf, C.get, C.read
+local Send, Reply = C.send, C.reply
 
 M.sysex_enabled = true
 M.sysex_network = false         -- from M.NetworkDevices too
@@ -589,7 +602,7 @@ local function begin(data, n, performance)
   local flags, size = data[5], number(data, 6, 3)
   local name = text(data, 9, n - 2)
   if performance then
-    if #name > 40 or name:find("[^\32-\126]") then return St.bad_name end
+    if #name > M.MaxNameLength or name:find("[^\32-\126]") then return St.bad_name end
     if size > M.MaxPerfSize then return St.too_big end
   else
     if not valid_name(name) then return St.bad_name end
