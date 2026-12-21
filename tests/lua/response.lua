@@ -11,6 +11,7 @@ local ffi = require "ffi"
 local N = require "native"
 local synth = require "synth"
 local midi = require "midi"
+local targets = require "targets"
 local response = require "response"
 local hash = require "tests.hash"
 
@@ -92,7 +93,7 @@ function M.run(log)
   if ch == "omni" then ch = 1 end
   if type(ch) == "number" then
     ch = ch - 1                 -- (in the status byte)
-    N.md_tg_control(1, midi.Control.panic, 0)
+    N.md_tg_control(1, targets.Control.panic, 0)
     check(response.set(1, "velocity", { { 0, 0 }, { 127, 64 } }), "velocity set")
     check(response.get(1, "velocity")[2][2] == 64, "velocity get")
     midi.play(0x90 + ch, 60, 100)
@@ -115,8 +116,8 @@ function M.run(log)
   for i, path in ipairs(Switches) do switches[i] = synth.get(1, path) end
   synth.set(1, "mod_wheel.range", 99)
   for i, path in ipairs(Switches) do synth.set(1, path, i == 1) end     -- to pitch only
-  N.md_tg_control(1, midi.Control.mod_wheel, 127)
-  N.md_tg_control(1, midi.Control.refresh, 0)
+  N.md_tg_control(1, targets.Control.mod_wheel, 127)
+  N.md_tg_control(1, targets.Control.refresh, 0)
   wait_ms(10)
   local function pitch_mod() return bit.rshift(N.test.md_test_tg_modulation(1), 16) end
   local full = pitch_mod()
@@ -127,12 +128,12 @@ function M.run(log)
   response.set(1, "mod_wheel", "linear")
   wait_ms(10)
   check(pitch_mod() == full, "linear again")
-  N.md_tg_control(1, midi.Control.mod_wheel, 0)
-  N.md_tg_control(1, midi.Control.refresh, 0)
+  N.md_tg_control(1, targets.Control.mod_wheel, 0)
+  N.md_tg_control(1, targets.Control.refresh, 0)
   synth.set(1, "mod_wheel.range", range)
   for i, path in ipairs(Switches) do synth.set(1, path, switches[i]) end
 
-  N.md_tg_control(1, midi.Control.panic, 0)
+  N.md_tg_control(1, targets.Control.panic, 0)
   log(("%d failed checks"):format(failed))
   log("hash " .. h:hex())
   return failed == 0

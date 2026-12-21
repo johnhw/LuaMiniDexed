@@ -101,18 +101,21 @@ hooks.on("menu.build", function(menus)
   })
 end)
 
+-- Saved with the performance: { chord = "Major", hold = true }
 hooks.on("performance.save", function(_, extra)
-  if chord > 1 then extra.autochord = Chords[chord][1] end
-  if hold then extra.autochord_hold = true end
+  if chord > 1 or hold then
+    extra.autochord = { chord = chord > 1 and Chords[chord][1] or nil, hold = hold or nil }
+  end
 end)
 
 hooks.on("performance.applied", function(perf)
   local saved = perf.scripts and perf.scripts.autochord
+  saved = type(saved) == "table" and saved or {}
   chord = 1
-  if hold and not (perf.scripts and perf.scripts.autochord_hold) then release_kept() end
-  hold = perf.scripts ~= nil and perf.scripts.autochord_hold == true
+  if hold and saved.hold ~= true then release_kept() end
+  hold = saved.hold == true
   for i, c in ipairs(Chords) do
-    if c[1] == saved then chord = i end
+    if c[1] == saved.chord then chord = i end
   end
 end)
 

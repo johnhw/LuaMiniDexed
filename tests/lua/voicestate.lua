@@ -8,7 +8,7 @@
 local N = require "native"
 local synth = require "synth"
 local channels = require "channels"
-local midi = require "midi"
+local targets = require "targets"
 local hash = require "tests.hash"
 
 local M = {}
@@ -58,7 +58,7 @@ function M.run(log)
         and not C.matches(C.Disabled, 1), "channels.matches")
   check(#C.All == 18 and C.All[1] == 1 and C.All[17] == "omni", "channels.All")
 
-  N.md_tg_control(1, midi.Control.panic, 0)
+  N.md_tg_control(1, targets.Control.panic, 0)
   wait_ms(20)
   local _, n = voices()
   check(n == N.md_tg_voices(1), "a voice for each of md_tg_voices(1)")
@@ -89,7 +89,7 @@ function M.run(log)
   N.md_tg_keyup(1, 62)
 
   -- sustain: released keys stay sustained
-  N.md_tg_control(1, midi.Control.sustain, 1)
+  N.md_tg_control(1, targets.Control.sustain, 1)
   N.md_tg_keydown(1, 64, 100)
   wait_ms(10)
   local i64 = voice_of(64)
@@ -97,10 +97,10 @@ function M.run(log)
   wait_ms(10)
   local v64 = synth.voice_info(1, i64 or 1)
   check(i64 ~= nil and v64.sustained and not v64.down and v64.note == 64, "sustained")
-  N.md_tg_control(1, midi.Control.sustain, 0)
+  N.md_tg_control(1, targets.Control.sustain, 0)
 
   -- every key down: one more note takes the oldest note's voice
-  N.md_tg_control(1, midi.Control.panic, 0)
+  N.md_tg_control(1, targets.Control.panic, 0)
   wait_ms(20)
   for k = 0, n - 1 do
     N.md_tg_keydown(1, 40 + k, 100)
@@ -115,7 +115,7 @@ function M.run(log)
   check(voice_of(40) == nil and voice_of(41) ~= nil, "the oldest note is stolen")
   check(voice_of(100) == oldest, "on the oldest note's voice")
 
-  N.md_tg_control(1, midi.Control.panic, 0)
+  N.md_tg_control(1, targets.Control.panic, 0)
   wait_ms(20)
   sounding, down = synth.voice_count(1)
   check(down == 0, "panic: no key down")

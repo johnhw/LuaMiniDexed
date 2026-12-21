@@ -196,11 +196,11 @@ function M.run(log)
   check("get", answers[1], ("1234:9001 /tg/1/cutoff %s"):format(tostring(saved_cutoff)))
   osc.handle(osc.message("/ping"), 1234, 9001)
   check("ping", answers[2], "1234:9001 /pong nil")
-  osc.ReplyPort = 9000
+  osc.reply_port = 9000
   osc.handle(osc.message("/get/tg/1/cutoff/norm"), 1234, 9001)
   check("get 0-1, to the reply port", answers[3], ("1234:9000 /tg/1/cutoff/norm %s"):format(
     tostring(saved_cutoff / 99)))
-  osc.ReplyPort = 0
+  osc.reply_port = 0
   osc.send = send_
 
   -- 5. Actions and the tempo

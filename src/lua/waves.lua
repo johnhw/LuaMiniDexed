@@ -211,13 +211,13 @@ end
 -- ext): its wave's, if that is a table wave; else none. synth.lua calls
 -- this whenever it sets an extension.
 function M.assign(tg, op, ext)
-  local native = natives()
-  local w = M.ById[ext[0]]
+  local native, voices = natives(), require "voices"
+  local w = M.ById[ext[voices.ExtWave]]
   if not (w and w.harmonics) then
     native.md_tg_op_table_set(tg, op, 0)
     return
   end
-  local slot, err = M.table_slot(w, ext[1], ext[2], tg, op)
+  local slot, err = M.table_slot(w, ext[voices.ExtP1], ext[voices.ExtP2], tg, op)
   native.md_tg_op_table_set(tg, op, slot or 0)
   if not slot and not warned[err] then
     warned[err] = true
@@ -228,12 +228,12 @@ end
 -- Assigns again every operator on a wave in ids ([id] = true): after a
 -- wave is defined again or released
 local function reassign(ids)
-  local ffi, native = require "ffi", natives()
-  local ext = ffi.new("uint8_t[?]", require("voices").ExtSize)
+  local ffi, native, voices = require "ffi", natives(), require "voices"
+  local ext = ffi.new("uint8_t[?]", voices.ExtSize)
   for t = 1, native.md_tg_count() do
     for o = 1, 6 do
       native.md_tg_op_ext_get(t, o, ext)
-      if ids[ext[0]] then M.assign(t, o, ext) end
+      if ids[ext[voices.ExtWave]] then M.assign(t, o, ext) end
     end
   end
 end

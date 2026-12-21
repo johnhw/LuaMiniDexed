@@ -94,8 +94,8 @@ assert(E.r_init(tgs, notes, Rate, engine) == 1, "the engine cannot start")
 
 -- The performance
 local perffile = require "perffile"
-local perf, _, warnings = perffile.load(perf_path, tgs)
-if not perf then error(perf_path .. ": " .. tostring(warnings)) end
+local perf, why, warnings = perffile.load(perf_path, tgs)
+if not perf then error(perf_path .. ": " .. tostring(why)) end
 for _, w in ipairs(warnings or {}) do warn("%s: %s", perf_path, w) end
 
 -- Each TG: its voice, then its settings

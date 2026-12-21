@@ -27,12 +27,16 @@
 --   learn.count()          how many are learnt
 --   learn.mapped(ch, cc)   what the CC does now (learnt, or in the midi.cc
 --                          map), as a name to show, or nil
---   learn.on_learnt        fn(ch, cc, t, previous, mode), if set (the menus
---                          show it): previous is what the CC did before
---   learn.on_several       fn(), if set: several controls moved, each
---                          already doing something; nothing was learnt
 --
--- Learning waits M.Window seconds from the first CC that comes in, so a
+-- The hook points it runs (hooks.lua):
+--   learn.learnt (ch, cc, t, previous, mode)   a CC was learnt (the menus
+--                          show it): t the target learnt, previous what
+--                          the CC did before (a name, or nil), mode
+--                          "absolute", "relative" or "offset"
+--   learn.several ()       several controls moved, each already doing
+--                          something; nothing was learnt
+--
+-- Learning waits M.WindowMs from the first CC that comes in, so a
 -- control that sends more than one CC (or a hand that brushes another) is
 -- seen whole. If one CC moved, it is learnt, even one already mapped. If
 -- several moved, the one that moved most of those that do nothing yet is
@@ -56,12 +60,14 @@ local fault = require "fault"
 local native = require "native"
 local config = require "config"
 local synth = require "synth"
+local hooks = require "hooks"
+local sched = require "sched"
 local log = require("util").logger("learn")
 
 local M = {}
 
 M.File = "SD:/midi-learn.lua"
-M.Window = 0.4                  -- s, from the first CC, that learning watches
+M.WindowMs = 400                -- from the first CC, that learning watches
 M.pickup = false                -- midi.learn_pickup
 
 local floor, abs = math.floor, math.abs
@@ -72,7 +78,7 @@ local armed = false             -- once
 local mode_on = false           -- learn mode
 local capture = nil             -- { due = us, target, seen = { [key] = { n, values } }, order }
 
-local function now() return require("sched").now() end
+local now = sched.now            -- (us)
 
 -- A target with its mover (targets.cc), or nil and why
 local function bind(path, name, mode)
@@ -175,8 +181,16 @@ local function detect(values)
   return twos and "relative" or offset and "offset" or "absolute"
 end
 
--- The pedals that hold notes, by CC: their control (md_tg_control)
-local PedalControl = { [64] = "sustain", [66] = "sostenuto", [69] = "hold" }
+-- The pedal (one of targets.Pedals: it holds notes) that cc is in the
+-- midi.cc map, or nil
+local function pedal(cc)
+  local name = (config.get("midi.cc") or {})[cc]
+  if type(name) ~= "string" then return nil end
+  name = name:match("^tg%d+%.(.+)$") or name:match("^all%.(.+)$") or name
+  for _, p in ipairs(targets.Pedals) do
+    if p == name then return p end
+  end
+end
 
 -- Ends a learning: learns the CC (above), or goes on waiting
 function M.settle()
@@ -195,7 +209,7 @@ function M.settle()
     end
   end
   if not chosen then                    -- several moved: still listening
-    if M.on_several then M.on_several() end
+    hooks.run("learn.several")
     return
   end
   armed = false
@@ -209,13 +223,13 @@ function M.settle()
   local previous = M.mapped(ch, cc)
   map[chosen] = e
   save()
-  if PedalControl[cc] then
+  local p = pedal(cc)
+  if p then
     -- a pedal learnt: from now on it moves the parameter, so the TGs
     -- would never see it let go (their notes would hang): let go now
-    local C = targets.Control
-    for tg = 1, native.md_tg_count() do native.md_tg_control(tg, C[PedalControl[cc]], 0) end
+    for tg = 1, native.md_tg_count() do native.md_tg_control(tg, targets.Control[p], 0) end
   end
-  if M.on_learnt then M.on_learnt(ch, cc, c.target, previous, mode) end
+  hooks.run("learn.learnt", ch, cc, c.target, previous, mode)
 end
 
 function M.tick()
@@ -253,17 +267,13 @@ local function move(e, v)
   synth.parameter_changed()   -- (synth requires this module)
 end
 
--- The pedals that hold notes (sustain, sostenuto, hold): seen while
--- listening, and the TGs get them too
-local Pedals = { [64] = true, [66] = true, [69] = true }
-
 function M.cc(ch, cc, value)
   if cc >= 120 then return false end    -- (the channel mode messages)
   local key = ch * 128 + cc
   if capture and now() >= capture.due then M.settle() end
   if M.listening() and (armed or not menu_control(cc)) then
     if not capture then
-      capture = { due = now() + M.Window * 1e6, target = target, seen = {}, order = {} }
+      capture = { due = now() + M.WindowMs * 1000, target = target, seen = {}, order = {} }
     end
     local s = capture.seen[key]
     if not s then
@@ -273,7 +283,9 @@ function M.cc(ch, cc, value)
     end
     s.n = s.n + 1
     if #s.values < 16 then s.values[#s.values + 1] = value end
-    return not Pedals[cc]       -- (a pedal let go while listening: its notes end)
+    -- (a pedal seen while listening: the TGs get it too, so a pedal let go
+    -- then ends its notes)
+    return not pedal(cc)
   end
   local e = map[key]
   if not e then return false end

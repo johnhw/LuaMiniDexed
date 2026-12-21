@@ -153,6 +153,20 @@
 --       print writes them), also when the log level is off: the screen's
 --       Lua console shows them. Return quickly; what a handler prints
 --       runs no handler
+--   voice.edited (tg, offset, value)
+--       a TG's voice byte was changed by a DX7 parameter change over
+--       SysEx (synth.lua): offset 0..155, the value the engine kept
+--   target.moved (t, tg)
+--       a CC (the midi.cc map, MIDI learn) moved a target (targets.lua:
+--       t as targets.find gives it; tg the TG, "all" or nil), but not a
+--       playing control (the wheel, a pedal) or the pitch bend
+--   learn.learnt (ch, cc, t, previous, mode)
+--       MIDI learn learnt a CC (learn.lua): t the target, previous what
+--       the CC did before (a name, or nil), mode "absolute", "relative"
+--       or "offset"
+--   learn.several ()
+--       several controls moved while learning, each already doing
+--       something: nothing was learnt
 --
 -- hooks.on warns of a point that is none of these and was not declared
 -- (hooks.point) or run before: a misspelt name would otherwise do nothing.
@@ -214,7 +228,7 @@ M.Points = {}
 for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_aftertouch",
         "midi.cc", "midi.program", "midi.aftertouch", "midi.pitch_bend",
         "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
-        "net.up",
+        "net.up", "voice.edited", "target.moved", "learn.learnt", "learn.several",
         "ui.event", "ui.input", "keys", "display.draw", "menu.build", "menu.shown", "performance.load",
         "performance.applied", "performance.save", "tempo.start", "tempo.stop",
         "tempo.continue", "tick", "file.changed", "screen.layout", "osc.message",

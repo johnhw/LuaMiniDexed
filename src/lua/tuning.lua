@@ -6,8 +6,8 @@
 --   tuning.scala(scl [, kbm])        a scale (and mapping) as text -> a
 --                                    table of Hz, or nil, error
 --   tuning.load(scl_path [, kbm_path])   the same, from files
---   tuning.set(tg, hz)               plays it on a TG ("all": every active
---                                    TG); hz nil: equal temperament. true,
+--   tuning.set(tg, hz)               plays it on a TG ("all": every TG,
+--                                    active or not); hz nil: equal temperament. true,
 --                                    or nil and why
 --   tuning.get(tg)                   a TG's table (Hz)
 --   tuning.set_offset(cents)         moves every TG, -2400..2400 (a master
@@ -197,8 +197,8 @@ function M.set(tg, hz)
       end
     end
   end
-  if tg == "all" then
-    for t = 1, native.md_tg_count() do M.set(t, hz) end
+  if tg == "all" then                   -- (every TG: one made active later too)
+    for t = 1, native.md_tg_max() do M.set(t, hz) end
     return true
   end
   if type(tg) ~= "number" or tg < 1 or tg > native.md_tg_max() then
@@ -242,7 +242,8 @@ end
 
 function M.set_offset(c)
   if type(c) ~= "number" or c ~= c then return nil, "the tune offset is a number of cents" end
-  c = util.clamp(c, -2400, 2400)
+  local row = config.row("tuning.offset")
+  c = util.clamp(c, row.min, row.max)
   cents_offset = c
   native.md_tune_offset(c)
   return true
@@ -257,9 +258,10 @@ local function mts_hz(xx, yy, zz)
   return 440 * 2 ^ ((semis - 69) / 12)
 end
 
--- Every active TG gets the changed table (nil entries: unchanged)
+-- Every TG gets the changed table (nil entries: unchanged), one made
+-- active later too
 local function apply_changes(changes)
-  for tg = 1, native.md_tg_count() do
+  for tg = 1, native.md_tg_max() do
     local t = M.get(tg)
     for n, hz in pairs(changes) do t[n] = hz end
     for n = 1, 127 do           -- kept ascending

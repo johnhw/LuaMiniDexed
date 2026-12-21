@@ -12,6 +12,7 @@ local ffi = require "ffi"
 local N = require "native"
 local events = require "events"
 local midi = require "midi"
+local targets = require "targets"
 local synth = require "synth"
 local hash = require "tests.hash"
 
@@ -53,7 +54,7 @@ function M.run(log)
   check(N.md_audio_peak(3, 0) == -1, "channel 3: none (stereo)")
   check(N.md_audio_peak(2, 0) >= 0, "channel 2: read")
 
-  N.md_tg_control(1, midi.Control.panic, 0)
+  N.md_tg_control(1, targets.Control.panic, 0)
   local quiet, limit = false, N.md_clock_us() + 3000000
   while not quiet and N.md_clock_us() < limit do   -- (the effects' tails)
     N.md_watchdog_kick()
@@ -72,7 +73,7 @@ function M.run(log)
   local after = N.md_audio_peak(1, 0)
   check(after <= l, "a read with reset: from then on")
   N.md_tg_keyup(1, 60)
-  N.md_tg_control(1, midi.Control.panic, 0)
+  N.md_tg_control(1, targets.Control.panic, 0)
   quiet, limit = false, N.md_clock_us() + 3000000
   while not quiet and N.md_clock_us() < limit do
     N.md_watchdog_kick()

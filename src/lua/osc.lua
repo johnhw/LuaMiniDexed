@@ -74,7 +74,8 @@
 --                                 whole (else a float), osc.float(v) a
 --                                 float always, a string a string, a
 --                                 boolean T or F
---   osc.send(ip, port, address, ...)   sends one (ip as md_net_ip)
+--   osc.send(ip, port, address, ...)   sends one (ip as md_net_ip): true,
+--                                 or nil and why
 --   osc.handle(packet, ip, port)  what poll does with a datagram
 --   osc.poll()                    the main loop
 
@@ -95,8 +96,10 @@ local traceback = debug.traceback  -- (a script may set the global debug to anyt
 local M = {}
 
 M.enabled = false
-M.Port = 8000
-M.ReplyPort = 0                 -- 0: the sender's port
+-- (mirrors of network.osc_port and network.osc_reply_port: M.configure;
+-- reply_port 0: the sender's port)
+M.port = config.default("network.osc_port")
+M.reply_port = config.default("network.osc_reply_port")
 M.MaxPackets = 32               -- a main-loop pass reads at most these
 M.MaxUnknown = 64               -- the unknown addresses logged (each once)
 M.LogRate = 5                   -- lines a second, at most, of the sender's errors
@@ -314,13 +317,14 @@ function M.send(ip, port, address, ...)
   local m = M.message(address, ...)
   if #m > MaxSize then return nil, "too long" end
   ffi.copy(send_buf, m, #m)
-  return native.md_udp_send(M.handle_, ip, port, send_buf, #m) >= 0
+  if native.md_udp_send(M.handle_, ip, port, send_buf, #m) < 0 then return nil, "send failed" end
+  return true
 end
 
 -- To the sender of msg
 local function reply(msg, address, ...)
   if not msg.ip then return end
-  local port = M.ReplyPort ~= 0 and M.ReplyPort or msg.port
+  local port = M.reply_port ~= 0 and M.reply_port or msg.port
   return M.send(msg.ip, port, address, ...)
 end
 M.reply = reply
@@ -416,7 +420,7 @@ local Midi = {
     local st = bytes[1]
     if not st or st < 0x80 then return false end
     -- a channel message's length (an m argument has 3 bytes always)
-    local n = st >= 0xF0 and #bytes or (st >= 0xC0 and st < 0xE0) and 2 or 3
+    local n = st >= 0xF0 and #bytes or midi.length(st)
     if #bytes < n then return false end
     midi_in(char(unpack(bytes, 1, n)))
   end,
@@ -638,14 +642,14 @@ local function open()
   if now < next_try then return end
   next_try = now + 1e6                  -- (once a second until it opens)
   if native.md_net_running() == 0 then return end
-  local h = native.md_udp_open(M.Port)
+  local h = native.md_udp_open(M.port)
   if h < 0 then
-    log("UDP port %d cannot be opened", M.Port)
+    log("UDP port %d cannot be opened", M.port)
     next_try = now + 10e6
     return
   end
   M.handle_ = h
-  log("listening on UDP port %d", M.Port)
+  log("listening on UDP port %d", M.port)
 end
 
 function M.poll()
@@ -665,12 +669,12 @@ end
 -- it is off is not played when it is on again)
 function M.configure(cfg)
   local n = cfg.network
-  local enabled, port = n.osc == true, n.osc_port or M.Port
-  if M.handle_ and (not enabled or port ~= M.Port) then
+  local enabled, port = n.osc == true, n.osc_port
+  if M.handle_ and (not enabled or port ~= M.port) then
     native.md_udp_close(M.handle_)
     M.handle_ = nil
   end
-  M.enabled, M.Port, M.ReplyPort = enabled, port, n.osc_reply_port or 0
+  M.enabled, M.port, M.reply_port = enabled, port, n.osc_reply_port
   next_try = 0
 end
 config.on_change({ "network.osc", "network.osc_port", "network.osc_reply_port" },

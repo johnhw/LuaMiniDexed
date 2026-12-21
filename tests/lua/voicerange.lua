@@ -15,6 +15,7 @@ local bit = require "bit"
 local N = require "native"
 local synth = require "synth"
 local voices = require "voices"
+local hooks = require "hooks"
 local hash = require "tests.hash"
 
 local M = {}
@@ -58,8 +59,8 @@ function M.run(log)
 
   -- voice parameter changes (midi.lua's voice SysEx calls this)
   local edits = {}
-  local old_edit = synth.on_voice_edit
-  synth.on_voice_edit = function(tg, offset, value) edits[offset] = value end
+  local function on_edit(tg, offset, value) edits[offset] = value return true end
+  hooks.on("voice.edited", on_edit, { owner = false, order = -1000 })
   local cases = {
     { 134, 99, 31, "algorithm 100" }, { 135, 99, 7, "feedback 99" },
     { 136, 5, 1, "osc sync 5" }, { 142, 9, 5, "LFO wave 9" },
@@ -77,7 +78,7 @@ function M.run(log)
     check(got == want, ("%s: kept %d (want %d)"):format(what, got, want))
     check(edits[offset] == want, what .. ": the edit shown")
   end
-  synth.on_voice_edit = old_edit
+  hooks.off("voice.edited", on_edit)
   synth.sysex_voice_data(1, 134, 99)
   synth.sysex_voice_data(1, 135, 99)
   plays("algorithm 100, feedback 99")

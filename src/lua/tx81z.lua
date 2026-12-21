@@ -23,22 +23,20 @@
 -- through md_tx81z_freq.
 
 local ffi = require "ffi"
--- Native and voices are required where used: the host tools load this
--- module.
+local native = require "native"
+local voices = require "voices"
 
 local M = {}
 
 M.System = { dx7 = 0, ratio = 1, fixed = 2 }
 M.SystemName = { [0] = "dx7", "ratio", "fixed" }
 
-local ext, voices
+local ext = ffi.new("uint8_t[?]", voices.ExtSize)
 function M.frequency(system, coarse, fine, range)
   if system ~= M.System.ratio and system ~= M.System.fixed then return nil end
-  voices = voices or require "voices"
-  ext = ext or ffi.new("uint8_t[?]", voices.ExtSize)
   ext[voices.ExtFreqSystem], ext[voices.ExtCoarse] = system, coarse
   ext[voices.ExtFine], ext[voices.ExtRange] = fine, range or 0
-  return require("native").md_tx81z_freq(ext)   -- (not at the top: the host tools load this)
+  return native.md_tx81z_freq(ext)
 end
 
 function M.nearest_dx7(mode, x)
@@ -62,7 +60,6 @@ function M.nearest_dx7(mode, x)
 end
 
 function M.dx7_of(p)
-  voices = voices or require "voices"
   local system = p[voices.ExtFreqSystem]
   local x = M.frequency(system, p[voices.ExtCoarse], p[voices.ExtFine], p[voices.ExtRange])
   if not x then return nil end

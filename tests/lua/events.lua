@@ -14,11 +14,12 @@ local ffi = require "ffi"
 local N = require "native"
 local config = require "config"
 local midi = require "midi"
+local targets = require "targets"
 local hash = require "tests.hash"
 
 local M = {}
 
-local C = midi.Control
+local C = targets.Control
 local Block = 64
 local Names = { [0] = "down", "up", "ctl" }
 

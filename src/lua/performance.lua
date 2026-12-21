@@ -20,7 +20,6 @@ local hooks = require "hooks"
 local datafile = require "datafile"
 
 local fault = require "fault"
-local log = require("util").logger("performance")
 local S = require "synth"
 local sched = require "sched"
 local scripts = require "scripts"
@@ -28,11 +27,13 @@ local tempo = require "tempo"
 local util = require "util"
 local config = require "config"
 local fx = require "fx"
+local channels = require "channels"
+local log = util.logger("performance")
 -- Midi and modmatrix are required where used, as they require this module;
 -- perfjson too, as the boot does not load it.
 local M = {}
 
-local Omni, Disabled = require("channels").Omni, require("channels").Disabled
+local Omni, Disabled = channels.Omni, channels.Disabled
 
 -- Bytes read or written per main-loop pass (one SD card sector)
 M.ReadChunk = 512
@@ -42,8 +43,9 @@ M.WriteChunk = 512
 M.MaxFileSize = 1024 * 1024
 
 -- ms the output fades out before a performance is applied, and in after
--- (config's performance.fade_ms); 0: no fade, and the notes go on
-M.fade_ms = 20
+-- (a mirror of performance.fade_ms: M.configure); 0: no fade, and the
+-- notes go on
+M.fade_ms = config.default("performance.fade_ms")
 
 
 ---------------------------------------------------------------------------
@@ -52,12 +54,13 @@ M.fade_ms = 20
 local st = {
   banks = nil,          -- perf.list_banks(); nil: no performance directory
   bank = 1,             -- the bank listed in perfs (from 1)
-  actual_bank = 1,      -- the bank of the current performance
+  loaded_bank = 1,      -- the bank of the performance loaded last
   perfs = { names = {}, files = {}, last = 0 }, -- the bank's performances
   actual = 1,           -- the current performance (from 1)
   path = nil,           -- its file, set when selected
   new_name = "",                -- name for the next "save as new"
-  select_channel = Disabled,    -- program changes on it select performances
+  -- program changes on it select performances (performance.select_channel)
+  select_channel = config.default("performance.select_channel"),
   bank_msb = 0,         -- its bank MSB
   chosen_bank = 1,      -- the bank chosen with it, or in the menus
 }
@@ -117,7 +120,7 @@ end
 -- may be another: the menus list a bank before one of its performances is
 -- chosen, with performance.select_to_load)
 function M.loaded_bank()
-  return st.loaded_bank or 1
+  return st.loaded_bank
 end
 
 function M.last_bank()
@@ -280,7 +283,7 @@ end
 -- Selects a bank: only a valid bank is listed
 local function set_bank(b)
   if bank_valid(b) then
-    st.bank, st.actual_bank = b, b
+    st.bank = b
     st.perfs = perf.list_performances(st.banks, b)
     yield("list bank")
   end
@@ -306,7 +309,7 @@ local function quiet()
     midi.panic()
     native.md_fx_clear()
   else
-    for t = 1, native.md_tg_count() do midi.reset_controllers(t) end
+    for t = 1, native.md_tg_count() do native.md_tg_reset_controllers(t) end
   end
 end
 
@@ -456,25 +459,31 @@ local function read_file(path)
   return table.concat(parts)
 end
 
--- perf.load, in steps. Values that are not valid are logged (their
--- defaults are used).
+-- A performance file's table parsed (in steps), what was not as given
+-- said (where: the file's name), its scripts loaded and the
+-- performance.load hook run: perf.parse's form, ready to apply
+local function prepare(root, where)
+  local p, _, warnings = perf.parse(root, native.md_tg_max(), function() yield("parse TG") end)
+  if #warnings > 0 then             -- (perffile: one named alone was not valid: its default)
+    fault.warn(where, ("not as given: %s (one named alone: not valid, its default used)")
+      :format(table.concat(warnings, ", ")))
+  end
+  need_scripts(p, root)
+  yield("scripts")
+  hooks.run("performance.load", p, root)
+  return p
+end
+
+-- perf.load, in steps
 local function load_file(path)
   local text, why = read_file(path)
   if not text then return nil, why end
   local root, err = perf.run(text, path)
   yield("run")
   if not root then return nil, err end
-  local p, has_channels, warnings = perf.parse(root, native.md_tg_max(),
-                 function() yield("parse TG") end)
-  if #warnings > 0 then
-    fault.warn(path:match("[^/]*$"), ("%s: not valid, the default used")
-      :format(table.concat(warnings, ", ")))
-  end
-  need_scripts(p, root)
-  yield("scripts")
-  hooks.run("performance.load", p, root)
+  local p = prepare(root, path:match("[^/]*$"))
   yield("settings")
-  return p, has_channels
+  return p
 end
 
 -- If no active TG has a MIDI channel, TG 1 goes to omni
@@ -561,13 +570,21 @@ function M.write_file(path, text, done)
   w[#w + 1] = { path, text, done }
 end
 
+-- A performance (gather's) as the patch editor's JSON (perfjson.lua)
+local function json_text(p, extra)
+  local perfjson = require "perfjson"
+  return perfjson.text("performance", perfjson.performance(p, extra, native.md_tg_count(), M.name(st.actual)))
+end
+
 -- The performance, or TG tg, as the patch editor's JSON (perfjson.lua),
 -- each voice a voice table: the text
 function M.export_text(tg)
-  local perfjson = require "perfjson"
   local p, extra = gather()
-  if tg then return perfjson.text("tg", perfjson.tg(p.tg[tg])) end
-  return perfjson.text("performance", perfjson.performance(p, extra, native.md_tg_count(), M.name(st.actual)))
+  if tg then
+    local perfjson = require "perfjson"
+    return perfjson.text("tg", perfjson.tg(p.tg[tg]))
+  end
+  return json_text(p, extra)
 end
 
 -- Writes M.export_text(tg) to path (as M.write_file)
@@ -630,8 +647,7 @@ local function do_save(default)
   if not path then return nil, "no file to save it to" end
   local text
   if path:lower():match("%.json$") then -- (a file of the editor's: kept so)
-    local perfjson = require "perfjson"
-    text = perfjson.text("performance", perfjson.performance(p, extra, tg_count, M.name(st.actual)))
+    text = json_text(p, extra)
   else
     text = perf.serialize(p, tg_count, extra, function() yield("serialize TG") end)
   end
@@ -741,15 +757,7 @@ local function do_write(w)
 end
 
 local function do_apply(root)
-  local p, _, warnings = perf.parse(root, native.md_tg_max(), function() yield("parse TG") end)
-  if #warnings > 0 then
-    fault.warn("performance", ("%s: not valid, the default used")
-      :format(table.concat(warnings, ", ")))
-  end
-  need_scripts(p, root)
-  yield("scripts")
-  hooks.run("performance.load", p, root)
-  apply(p)
+  apply(prepare(root, "performance"))
   ensure_playable()
 end
 
@@ -827,20 +835,19 @@ function M.start(cfg)
     fault.warn("performance.ini", "is not read any more: convert it with tools/ini2lua.py")
   end
   st.banks = perf.list_banks()
-  st.bank, st.actual_bank = 1, 1
+  st.bank = 1
   if bank_valid(1) then
     st.perfs = perf.list_performances(st.banks, 1)
   end
   set_performance(1)
+  M.configure(cfg)
+end
+
+-- The settings this module reads (again when they change: config.set)
+function M.configure(cfg)
   M.fade_ms = cfg.performance.fade_ms
   st.select_channel = cfg.performance.select_channel
 end
-
--- The settings this module applies at once when they change (config.set)
-local on_change = config.on_change
-on_change("performance.select_channel", function(cfg)
-  st.select_channel = cfg.performance.select_channel
-end)
-on_change("performance.fade_ms", function(cfg) M.fade_ms = cfg.performance.fade_ms end)
+config.on_change({ "performance.select_channel", "performance.fade_ms" }, M.configure)
 
 return M

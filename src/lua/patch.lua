@@ -73,7 +73,8 @@
 local ffi = require "ffi"
 local bit = require "bit"
 local voices = require "voices"
-local log = require("util").logger("patch")
+local util = require "util"
+local log = util.logger("patch")
 local datafile = require "datafile"
 -- Native, synth and waves are required where used, as the host tools load
 -- this module; tx81z too, as the boot does not load it.
@@ -158,6 +159,8 @@ local EgShiftDB = { [0] = 96, 48, 24, 12 }
 M.EgShift = EgShiftDB
 M.Tx81zFields = { { "coarse", voices.ExtCoarse, 63 }, { "fine", voices.ExtFine, 15 },
       { "range", voices.ExtRange, 7 } }
+local Tx81zField = {}
+for _, f in ipairs(M.Tx81zFields) do Tx81zField[f[1]] = f end
 M.AmountVelocityMax = 7         -- (amount_velocity: 0 to this)
 local ExtKeys = { wave = true, amount_velocity = true, tx81z = true, eg_shift = true }
 
@@ -174,7 +177,7 @@ function M.op_ext_to_table(p)
     any = true
   end
   for _, prm in ipairs(w and w.params or {}) do
-    local v = p[prm.slot == 1 and voices.ExtP1 or voices.ExtP2]
+    local v = p[voices.ExtParam[prm.slot]]
     o[prm.name] = math.max(prm.min or 0, math.min(prm.max, v))
   end
   if p[voices.ExtAmountVelocity] ~= 0 then o.amount_velocity = p[voices.ExtAmountVelocity]; any = true end
@@ -189,7 +192,7 @@ function M.op_ext_to_table(p)
   return any and o or nil
 end
 
-local function whole(v, lo, hi)
+local function whole_in(v, lo, hi)          -- (a whole number, lo to hi)
   return type(v) == "number" and v == math.floor(v) and v >= lo and v <= hi
 end
 
@@ -222,10 +225,10 @@ function M.op_ext_from_table(o, p, what, strict)
   for _, prm in ipairs(w and w.params or {}) do
     local v = o[prm.name]
     if v == nil then v = prm.default end
-    if not whole(v, prm.min or 0, prm.max) then
+    if not whole_in(v, prm.min or 0, prm.max) then
       return nil, ("%s%s: %s is not valid"):format(what, prm.name, tostring(v))
     end
-    p[prm.slot == 1 and voices.ExtP1 or voices.ExtP2] = v
+    p[voices.ExtParam[prm.slot]] = v
     params[prm.name] = true
   end
   local names = waves.param_names()
@@ -238,7 +241,7 @@ function M.op_ext_from_table(o, p, what, strict)
     end
   end
   if o.amount_velocity ~= nil then
-    if not whole(o.amount_velocity, 0, M.AmountVelocityMax) then
+    if not whole_in(o.amount_velocity, 0, M.AmountVelocityMax) then
       return nil, ("%samount_velocity: %s is not valid"):format(what, tostring(o.amount_velocity))
     end
     p[voices.ExtAmountVelocity] = o.amount_velocity
@@ -253,14 +256,14 @@ function M.op_ext_from_table(o, p, what, strict)
     for _, f in ipairs(M.Tx81zFields) do
       local v = tx[f[1]]
       if v ~= nil then
-        if not whole(v, 0, f[3]) then
+        if not whole_in(v, 0, f[3]) then
           return nil, ("%stx81z.%s: %s is not valid"):format(what, f[1], tostring(v))
         end
-        if system ~= 0 then p[f[2]] = v end     -- (dx7: checked, not kept)
+        if system ~= require("tx81z").System.dx7 then p[f[2]] = v end  -- (dx7: checked, not kept)
       end
     end
     for k in pairs(tx) do
-      if k ~= "mode" and k ~= "coarse" and k ~= "fine" and k ~= "range" then
+      if k ~= "mode" and not Tx81zField[k] then
         return nil, ("%stx81z.%s: not a field"):format(what, tostring(k))
       end
     end
@@ -286,7 +289,7 @@ function M.ops_to_ext(ops)
   if type(ops) ~= "table" then return nil, "a table of operators" end
   local ext = ffi.new("uint8_t[?]", 6 * ExtSize)
   for k, o in pairs(ops) do
-    if not whole(k, 1, 6) then return nil, ("[%s]: not an operator (1-6)"):format(tostring(k)) end
+    if not whole_in(k, 1, 6) then return nil, ("[%s]: not an operator (1-6)"):format(tostring(k)) end
     if type(o) ~= "table" then return nil, ("[%d]: a table"):format(k) end
     local ok, err = M.op_ext_from_table(o, ext + (k - 1) * ExtSize, ("[%d]."):format(k), true)
     if not ok then return nil, err end
@@ -335,10 +338,10 @@ end
 
 function M.from_table(t)
   if type(t) ~= "table" then return nil, "a voice table" end
-  local v = ffi.new("uint8_t[156]")
+  local v = ffi.new("uint8_t[?]", voices.VoiceSize)
   local ext, has_ext = ffi.new("uint8_t[?]", 6 * ExtSize), false
   ffi.copy(v, voices.InitVoice, OpsOn)
-  v[OpsOn] = 0x3F
+  v[OpsOn] = voices.AllOps
   local function set(at, value, kind, what)
     if value == nil then return true end
     local b = to_byte(value, voices.Max[at], kind)
@@ -414,20 +417,21 @@ local checksum = voices.checksum
 function M.to_sysex(voice, ch)
   local v = assert(bytes_of(voice), "a voice is 156 bytes")
   local data = ffi.string(v, OpsOn)
-  return string.char(0xF0, 0x43, band((ch or 1) - 1, 15), 0x00, 0x01, 0x1B) .. data
+  return string.char(voices.voice_header(band((ch or 1) - 1, 15))) .. data
          .. string.char(checksum(data, 0, OpsOn), 0xF7)
 end
 
 function M.from_sysex(data)
-  if type(data) ~= "string" or #data ~= 163 then return nil, "not 163 bytes" end
-  local b1, b2, b3, b4, b5, b6 = data:byte(1, 6)
-  if b1 ~= 0xF0 or b2 ~= 0x43 or b3 > 15 or b4 ~= 0 or b5 ~= 1 or b6 ~= 0x1B then
-    return nil, "not a DX7 single voice dump"
+  if type(data) ~= "string" or #data ~= voices.VoiceDumpSize then
+    return nil, ("not %d bytes"):format(voices.VoiceDumpSize)
   end
-  if data:byte(162) ~= checksum(data, 6, OpsOn) then return nil, "checksum error" end
-  local v = ffi.new("uint8_t[156]")
-  ffi.copy(v, data:sub(7, 161), OpsOn)
-  v[OpsOn] = 0x3F
+  local p = ffi.cast("const uint8_t *", data)
+  if p[2] > 15 then return nil, "not a single voice dump" end
+  local ok, why = voices.check_voice_dump(p, #data)
+  if not ok then return nil, why end
+  local v = ffi.new("uint8_t[?]", voices.VoiceSize)
+  ffi.copy(v, p + 6, OpsOn)
+  v[OpsOn] = voices.AllOps
   for k = 0, OpsOn - 1 do
     if v[k] > voices.Max[k] then return nil, ("byte %d is out of range"):format(k) end
   end
@@ -436,17 +440,15 @@ end
 
 function M.bank(data)
   if type(data) ~= "string" then return nil, "not a bank" end
-  local offset
-  if #data == voices.BankSize then
-    offset = 0
-  else
-    offset = data:find("\xF0\x43[%z\1-\15]\x09\x20\x00")
-    if not offset or #data < offset + 6 + voices.BankSize then return nil, "not a 32-voice dump" end
-    offset = offset + 5
+  -- (as the bank loader takes it: voices.find_bank; a wrong checksum is
+  -- taken all the same)
+  if #data ~= voices.BankSize then
+    data = voices.find_bank(data)
+    if not data then return nil, "not a 32-voice dump" end
   end
   local list = {}
   for i = 0, voices.PerBank - 1 do
-    local v = voices.unpack(data, offset + i * voices.PackedSize)
+    local v = voices.unpack(data, i * voices.PackedSize)
     list[i + 1] = M.to_table(v)
   end
   return list
@@ -458,7 +460,7 @@ function M.to_bank(list, ch)
     local item = list[i]
     local v
     if item == nil then
-      v = ffi.cast("const uint8_t *", voices.InitVoice .. "\x3F")
+      v = ffi.cast("const uint8_t *", voices.InitVoice .. string.char(voices.AllOps))
     elseif type(item) == "table" then
       local err
       v, err = M.from_table(item)
@@ -469,7 +471,7 @@ function M.to_bank(list, ch)
     packed[i] = voices.pack(v)
   end
   local data = table.concat(packed)
-  return string.char(0xF0, 0x43, band((ch or 1) - 1, 15), 0x09, 0x20, 0x00) .. data
+  return string.char(voices.bank_header(band((ch or 1) - 1, 15))) .. data
          .. string.char(checksum(data, 0, #data), 0xF7)
 end
 
@@ -524,12 +526,7 @@ local function inline(v, order)
   return "{ " .. table.concat(parts, ", ") .. " }"
 end
 
-local function same(a, b)
-  if type(a) ~= "table" or type(b) ~= "table" then return a == b end
-  for k, x in pairs(a) do if not same(x, b[k]) then return false end end
-  for k in pairs(b) do if a[k] == nil then return false end end
-  return true
-end
+local same = util.same
 
 -- The fields of t that differ from init's
 local function changed(t, init)
@@ -540,16 +537,7 @@ local function changed(t, init)
   return out
 end
 
-local function from_hex(text)
-  local v, i = ffi.new("uint8_t[156]"), 0
-  for byte in text:gmatch("%S+") do
-    if i >= 156 or not byte:match("^%x%x$") then return nil end
-    v[i] = tonumber(byte, 16)
-    i = i + 1
-  end
-  return i == 156 and v or nil
-end
-M.from_hex = from_hex           -- (156 hex bytes, as a performance has them)
+local from_hex = voices.from_hex
 
 local Init                      -- INIT VOICE as a table
 
@@ -630,10 +618,10 @@ function text_of(v, ext, indent)
   return source
 end
 
-local buf = ffi.new("uint8_t[156]")
+local buf = ffi.new("uint8_t[?]", voices.VoiceSize)
 function M.get(tg)
   require("native").md_tg_voice_get(tg, buf)
-  buf[OpsOn] = require("synth").get(tg, "ops_on") or 63 -- (the engine's byte is 0)
+  buf[OpsOn] = require("synth").get(tg, "ops_on") or voices.AllOps     -- (the engine's byte is 0)
   local ext, any = require("synth").voice_ext(tg)
   return M.to_table(buf, any and ext or nil)
 end
@@ -649,7 +637,7 @@ function M.set(tg, t)
     if not v then return nil, "a voice is 156 bytes" end
   end
   S.voice_load(tg, v, ext)
-  if v[OpsOn] ~= 0x3F then S.op_mask(tg, v[OpsOn]) end
+  if v[OpsOn] ~= voices.AllOps then S.op_mask(tg, v[OpsOn]) end
   return true
 end
 

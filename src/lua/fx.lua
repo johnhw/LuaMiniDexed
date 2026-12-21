@@ -27,7 +27,8 @@
 --   effects = { reverb = { size = 0.8, dattorro = { predelay = 20 } },
 --               delay = { level = 0.3 } }
 --
---   fx.configure(cfg)       the settings, applied (main.lua)
+--   fx.start(cfg)           the route and the settings, applied (the boot)
+--   fx.configure(cfg)       the settings, applied
 --   fx.apply(over)          the settings with a performance's overrides
 --   fx.overrides()          what differs from the settings, for saving
 --
@@ -320,7 +321,9 @@ function M.route(steps)
     local effect = ok and M.by_name[s.effect]
     local from, to = ok and M.buses[s.from], ok and M.buses[s.to]
     if not effect or not from or not to then
-      return nil, ("step %d: { effect = , from = , to = } (buses: main, reverb, delay)"):format(i)
+      local names = {}
+      for b = 0, #M.bus_names do names[#names + 1] = M.bus_names[b] end
+      return nil, ("step %d: { effect = , from = , to = } (buses: %s)"):format(i, table.concat(names, ", "))
     end
     route_buf[3 * (i - 1)], route_buf[3 * (i - 1) + 1], route_buf[3 * (i - 1) + 2] =
       effect.id, from, to
@@ -331,6 +334,22 @@ function M.route(steps)
   return true
 end
 
+-- The route the settings give (sound.effects_route, else M.DefaultRoute).
+-- One that is not valid is said; at the start the default is used, later
+-- the route stays as it was.
+local function apply_route(cfg, start)
+  local ok, err = M.route(cfg.sound.effects_route or M.DefaultRoute)
+  if ok then return end
+  fault.warn("sound.effects_route", err .. (start and ": the default route is used" or ": not changed"))
+  if start then M.route(M.DefaultRoute) end
+end
+
+-- The boot's (synth.boot): the route and the effects' settings
+function M.start(cfg)
+  apply_route(cfg, true)
+  M.configure(cfg)
+end
+
 -- The settings this module applies at once when they change (config.set)
 local on_change = config.on_change
 on_change({ "reverb", "delay", "chorus", "eq", "stereo", "compressor" }, function(cfg)
@@ -338,9 +357,6 @@ on_change({ "reverb", "delay", "chorus", "eq", "stereo", "compressor" }, functio
   M.configure(cfg)
   M.apply(over)
 end)
-on_change("sound.effects_route", function(cfg)
-  local ok, err = M.route(cfg.sound.effects_route or M.DefaultRoute)
-  if not ok then fault.warn("sound.effects_route", err) end
-end)
+on_change("sound.effects_route", function(cfg) apply_route(cfg) end)
 
 return M

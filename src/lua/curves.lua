@@ -13,6 +13,12 @@
 --   curves.setting(target, tg)   the target's setting
 --   curves.applied(target, tg)   the value applied now (nil if unknown)
 --   curves.eval(points, interp, loop, ms)   a curve's value at a time
+--                                (nil and why: an unknown interp, or no
+--                                points)
+--   curves.value(id, tg, arg, scale, applied)   a target's setting (or the
+--                                value applied now) by its curve form
+--                                (targets.curve's), in its own units; nil
+--                                if unknown
 --   curves.release(name), curves.stop_all()
 --   curves.claim(owner)           a free slot, marked as the owner's until
 --                                 stopped (nil if none)
@@ -52,7 +58,7 @@ local native = require "native"
 local M = {}
 
 M.Slots = native.md_curve_slots()       -- (CCurves::MaxCurves)
-M.MaxPoints = 64
+M.MaxPoints = native.constants.CurveMaxPoints   -- (CCurves::MaxPoints)
 
 -- The engine's targets (CCurves::TTarget), in the engine's units (0 to
 -- 1 for master_volume): M.Targets[name] = id, and M.TargetInfo[id] = {
@@ -182,21 +188,26 @@ local function number(v)
   return v == v and v or nil            -- NAN: nil
 end
 
-local function read(target, tg, applied)
-  local id, ctg, arg, scale = resolve(target, tg)
-  if not id then return nil end
-  local v = number(native.md_curve_target(id, ctg, arg, applied))
+function M.value(id, tg, arg, scale, applied)
+  local v = number(native.md_curve_target(id, tg, arg, applied and 1 or 0))
   return v and v * scale
 end
 
-function M.setting(target, tg) return read(target, tg, 0) end
-function M.applied(target, tg) return read(target, tg, 1) end
+local function read(target, tg, applied)
+  local id, ctg, arg, scale = resolve(target, tg)
+  if not id then return nil end
+  return M.value(id, ctg, arg, scale, applied)
+end
+
+function M.setting(target, tg) return read(target, tg, false) end
+function M.applied(target, tg) return read(target, tg, true) end
 
 function M.eval(points, interp, loop, ms)
+  local i = M.Interp[interp or "linear"]
+  if not i then return nil, "unknown interpolation: " .. tostring(interp) end
   local n, times, values = arrays(points)
-  if not n then return nil end
-  return native.md_curve_eval(M.Interp[interp or "linear"] or 1, loop and 1 or 0,
-            n, times, values, ms)
+  if not n then return nil, ("1 to %d points"):format(M.MaxPoints) end
+  return native.md_curve_eval(i, loop and 1 or 0, n, times, values, ms)
 end
 
 -- A script's curves go when it is unloaded; System Reset stops every one

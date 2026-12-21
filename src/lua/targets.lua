@@ -46,14 +46,17 @@
 --                         (a control: the engine keeps it); TG 1's for
 --                         "all."
 --   targets.moved(t, tg)  a CC (the CC map, MIDI learn) moved t, on TG tg
---                         (nil: not a TG's; "all"): targets.on_moved(t,
---                         tg), if set, is told (the menus show it), unless
+--                         (nil: not a TG's; "all"): runs the hook point
+--                         target.moved (t, tg) (the menus show it), unless
 --                         t is a playing control (the mod wheel, a pedal:
 --                         t.control) or the pitch bend
 --   targets.Control       the engine's performance control ids
 --                         (md_tg_control), by name: sustain, sostenuto,
 --                         hold, panic, notes_off, mod_wheel,
 --                         breath_control, foot_control, aftertouch, refresh
+--   targets.Pedals        the controls that hold notes: { "sustain",
+--                         "sostenuto", "hold" } (released when a TG's
+--                         notes must end, or a CC that was one is learnt)
 
 local ffi = require "ffi"
 local native = require "native"
@@ -61,6 +64,7 @@ local channels = require "channels"
 local config = require "config"
 local curves = require "curves"
 local fault = require "fault"
+local hooks = require "hooks"
 local perffile = require "perffile"
 local util = require "util"
 local voices = require "voices"
@@ -84,6 +88,8 @@ do
 end
 local C = M.Control
 local md_tg_control = native.md_tg_control
+
+M.Pedals = { "sustain", "sostenuto", "hold" }
 
 local function S() return require "synth" end   -- (synth.lua requires midi.lua, which requires this)
 
@@ -192,8 +198,7 @@ end
 -- moved from the voice's own, -99 to 99: synth.amount_offset) and
 -- master_volume (0-127, as synth.master_volume)
 local function curve_value(c, tg, applied)
-  local v = tonumber(native.md_curve_target(c.id, tg, c.param or 0, applied and 1 or 0))
-  return v == v and v * c.scale or nil
+  return curves.value(c.id, tg, c.param or 0, c.scale, applied)
 end
 function Kinds.engine(name)
   local clamp = util.clamp
@@ -216,18 +221,21 @@ function Kinds.engine(name)
   if op then
     op = tonumber(op)
     local c = curve_of(name, 1)
-    return { kind = "engine", per_tg = true, min = -99, max = 99, whole = true, curve = c,
-       from_cc = function(v) return spread(v, 0, 127, -99, 99) end,
+    local lo, hi = curves.TargetInfo[c.id].min, curves.TargetInfo[c.id].max     -- (C++'s)
+    return { kind = "engine", per_tg = true, min = lo, max = hi, whole = true, curve = c,
+       from_cc = function(v) return spread(v, 0, 127, lo, hi) end,
        get = function(tg) return curve_value(c, tg, true) end,
        set = function(tg, v)
         if type(v) ~= "number" then return nil, name .. ": a number" end
-        S().amount_offset(tg, op, clamp(floor(v + 0.5), -99, 99))
+        S().amount_offset(tg, op, clamp(floor(v + 0.5), lo, hi))
         return true
        end }
   end
-  if name == "master_volume" then
-    return { kind = "engine", min = 0, max = 127, whole = true, curve = curve_of(name, 127),
-       from_cc = function(v) return v end,
+  if name == "master_volume" then               -- (sound.master_volume's range)
+    local row = config.row("sound.master_volume")
+    return { kind = "engine", min = row.min, max = row.max, whole = true,
+       curve = curve_of(name, row.max),
+       from_cc = function(v) return spread(v, 0, 127, row.min, row.max) end,
        get = function() return S().master_volume() end,
        set = function(_, v)
         if type(v) ~= "number" then return nil, name .. ": a number" end
@@ -390,8 +398,7 @@ function M.position(t)
 end
 
 function M.moved(t, tg)
-  local f = M.on_moved
-  if f and not t.control and t.name ~= "pitch_bend" then f(t, tg) end
+  if not t.control and t.name ~= "pitch_bend" then hooks.run("target.moved", t, tg) end
 end
 
 function M.cc(t)

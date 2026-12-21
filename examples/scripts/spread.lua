@@ -16,14 +16,14 @@ local hooks = require "hooks"
 local menu = require "menu"
 local patch = require "patch"
 local synth = require "synth"
+local perffile = require "perffile"
 
 local cfg = { ref = 1, copies = 0, detune = 10, width = 80 }
 
--- The settings copied with the voice
-local Copied = { "volume", "cutoff", "resonance", "channel", "reverb_send",
-     "pitch_bend.range", "portamento.time", "mono", "delay_send", "compressor.enabled",
-     "compressor.pre_gain", "compressor.threshold", "compressor.ratio",
-     "compressor.attack", "compressor.release" }
+-- The TG settings each copy keeps its own of: the voice (patch.set copies
+-- it), and the spread itself. Every other setting is copied.
+local Own = { bank = true, voice = true, voice_data = true, ops = true, ops_on = true,
+        detune = true, pan = true }
 
 local function apply()
   local ref = math.max(1, cfg.ref)
@@ -34,8 +34,8 @@ local function apply()
   for i = 1, n do
     local tg = ref + i
     patch.set(tg, voice)
-    for _, p in ipairs(Copied) do
-      synth.set(tg, p, synth.get(ref, p))
+    for _, row in ipairs(perffile.tg_schema) do
+      if not Own[row[1]] then synth.set(tg, row[1], synth.get(ref, row[1])) end
     end
   end
 
@@ -43,8 +43,7 @@ local function apply()
   for i = 0, n do
     local x = 2 * i / n - 1
     synth.set(ref + i, "detune", math.floor(cfg.detune * x + 0.5))
-    local pan = 64 + math.floor(cfg.width * x / 2 + 0.5)
-    synth.set(ref + i, "pan", math.max(0, math.min(127, pan)))
+    synth.set(ref + i, "pan", 64 + math.floor(cfg.width * x / 2 + 0.5))  -- (held to its range)
   end
 end
 

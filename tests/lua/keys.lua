@@ -23,7 +23,7 @@ local N = require "native"
 local T = N.test
 local screen = require "screen"
 local panels = require "panels"
-local midi = require "midi"
+local targets = require "targets"
 local S = require "synth"
 local hash = require "tests.hash"
 local screentest = require "tests.screentest"
@@ -171,8 +171,8 @@ function M.run(log)
     return table.concat(t, " ")
   end
   local function quiet(tg)
-    N.md_tg_control(tg, midi.Control.sustain, 0)
-    N.md_tg_control(tg, midi.Control.panic, 0)
+    N.md_tg_control(tg, targets.Control.sustain, 0)
+    N.md_tg_control(tg, targets.Control.panic, 0)
     screentest.until_(function() return read { tg } == "" end, 3000)
   end
   -- the audio core applies the keys: what read gives when it has
@@ -184,13 +184,13 @@ function M.run(log)
   screentest.until_(function() return read { 1 } == "60:3" and lv[60] > 0 end, 3000)
   same(read { 1 }, "60:3", "a key down")
   check(lv[60] > 0, "its level: " .. lv[60])
-  N.md_tg_control(1, midi.Control.sustain, 127)
+  N.md_tg_control(1, targets.Control.sustain, 127)
   N.md_tg_keydown(1, 64, 100)
   soon({ 1 }, "60:3 64:3")
   N.md_tg_keyup(1, 64)
   soon({ 1 }, "60:3 64:2")
   same(read { 1 }, "60:3 64:2", "a key up, the pedal down: held")
-  N.md_tg_control(1, midi.Control.sustain, 0)
+  N.md_tg_control(1, targets.Control.sustain, 0)
   N.md_tg_keyup(1, 60)
   screentest.until_(function() return not read({ 1 }):find(":[23]") end, 3000)
   local list = read { 1 }

@@ -37,9 +37,10 @@ local ffi = require "ffi"
 local bit = require "bit"
 local lfs = require "lfs"
 local datafile = require "datafile"
-local log = require("util").logger()
--- Native, patch, voices_rom and waves are required where used: the host
--- tools load this module (and the boot does not load patch or voices_rom).
+local log = require("util").logger("voices")
+-- Patch, voices_rom and waves are required where used: the boot does not
+-- load patch or voices_rom, and waves requires this module where used.
+-- (Native too, for the host tools, which load this module with a stub.)
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 
@@ -59,13 +60,16 @@ M.Algorithm = 134
 M.Feedback = 135
 M.NameOffset, M.NameSize = 145, 10
 M.OpsOn = 155
+M.AllOps = 0x3F                 -- the operators on: all six
 M.BankSize = 4096               -- voice data of a bank
 M.FileSize = 4104               -- with header and footer
+M.VoiceDumpSize = 163           -- a single voice dump: header, 155 bytes, checksum, F7
 M.MaxFileSize = 65536           -- the most read of a file (to find the bank in)
 M.MaxSubDirs = 3
 M.Dir = "SD:/sysex/voice"
 M.SidecarSuffix = ".ops.lua"
 M.DefaultName = "NO NAME"
+M.BuiltInName = "ROM"           -- bank 1 when it has no file (voices_rom.lua)
 M.DefaultVoiceName = "INIT VOICE"
 
 -- The voice used for banks and voices that do not exist (unpacked)
@@ -171,9 +175,11 @@ M.ExtFields = {
   { "tx81z.range", 7, "TX Range", format = "tx81z_range" },
   { "eg_shift", 8, "EG Shift", format = "eg_shift" },
 }
--- The extension's fields by offset
+-- The extension's fields by offset; M.ExtParam[slot]: a wave's parameter
+-- slot's (waves.lua: 1 or 2)
 M.ExtWave, M.ExtP1, M.ExtP2, M.ExtAmountVelocity = 0, 1, 2, 3
 M.ExtFreqSystem, M.ExtCoarse, M.ExtFine, M.ExtRange, M.ExtEgShift = 4, 5, 6, 7, 8
+M.ExtParam = { M.ExtP1, M.ExtP2 }
 local ext_maxes = {}
 do
   local native = require "native"
@@ -202,6 +208,35 @@ function M.checksum(data, first, n)
 end
 local checksum = M.checksum
 
+-- The headers of a DX7 single voice dump and a 32-voice bank dump, as
+-- bytes: F0 43 0n 00 01 1B and F0 43 0n 09 20 00 (n: the channel, 0-15)
+function M.voice_header(n) return 0xF0, 0x43, n, 0x00, 0x01, 0x1B end
+function M.bank_header(n) return 0xF0, 0x43, n, 0x09, 0x20, 0x00 end
+
+-- Whether msg (a uint8_t pointer, n bytes, from F0 to F7) is a DX7 single
+-- voice dump with a right checksum: true, or nil and why not
+function M.check_voice_dump(msg, n)
+  if n ~= M.VoiceDumpSize or msg[0] ~= 0xF0 or msg[n - 1] ~= 0xF7 then return nil, "not a single voice dump" end
+  if msg[1] ~= 0x43 then return nil, "vendor not Yamaha" end
+  if band(msg[3], 0x7F) ~= 0 then return nil, "not a voice bulk upload" end
+  if bor(lshift(msg[4], 7), msg[5]) ~= 0x9B then return nil, "wrong voice bulk upload length" end
+  if checksum(msg, 6, M.OpsOn) ~= msg[n - 2] then return nil, "voice checksum error" end
+  return true
+end
+
+-- An unpacked voice from text, "AB 01 ..." (M.VoiceSize bytes as hex, as a
+-- performance's voice_data has them), into out (new if nil); nil if the
+-- text is not that
+function M.from_hex(text, out)
+  local v, i = out or ffi.new("uint8_t[?]", M.VoiceSize), 0
+  for byte in text:gmatch("%S+") do
+    if i >= M.VoiceSize or not byte:match("^%x%x$") then return nil end
+    v[i] = tonumber(byte, 16)
+    i = i + 1
+  end
+  return i == M.VoiceSize and v or nil
+end
+
 -- A field's largest value (the operator mask's bit: 1)
 function M.field_max(f)
   if f.kind == "on" then return 1 end
@@ -212,15 +247,15 @@ function M.field_max(f)
   return maxes[f[2]]            -- (an operator's: OP6's byte, as every operator's)
 end
 
-local voice_buffer = ffi.new("uint8_t[156]")
+local voice_buffer = ffi.new("uint8_t[?]", M.VoiceSize)
 
 -- Unpacks the 128-byte voice at offset (0-based) of the string packed into
--- out (uint8_t[156], new if nil). A packed field is masked to its width
+-- out (M.VoiceSize bytes, new if nil). A packed field is masked to its width
 -- (as a DX7 and Dexed read it: some banks have junk in the spare bits),
 -- then each value is limited to its maximum.
 -- See https://github.com/bwhitman/learnfm/blob/master/dx7db.py
 function M.unpack(packed, offset, out)
-  out = out or ffi.new("uint8_t[156]")
+  out = out or ffi.new("uint8_t[?]", M.VoiceSize)
   local p = ffi.cast("const uint8_t *", packed) + (offset or 0)
   local o = out
   for op = 0, 5 do
@@ -251,14 +286,14 @@ function M.unpack(packed, offset, out)
   o[142] = band(rshift(lfo, 1), 7)
   o[143] = rshift(lfo, 4)
   for k = 0, 10 do o[144 + k] = p[117 + k] end
-  o[155] = 0x3f
-  for k = 0, 155 do
+  o[M.OpsOn] = M.AllOps
+  for k = 0, M.VoiceSize - 1 do
     if o[k] > maxes[k] then o[k] = maxes[k] end
   end
   return out
 end
 
--- Packs the unpacked voice (uint8_t[156]) into 128 bytes (a string): the
+-- Packs the unpacked voice (M.VoiceSize bytes) into 128 bytes (a string): the
 -- inverse of M.unpack (the operators-on byte is not packed)
 function M.pack(v)
   local p = {}
@@ -295,12 +330,13 @@ end
 -- The voice data of the first bank bulk dump in data (a string): the
 -- 4096 bytes and the checksum byte, or nil. A dump starts at the file's
 -- start or after another message's F7.
-local function find_bank(data)
+local BankHeader = { M.bank_header(0) }
+function M.find_bank(data)
   local at = 1
   while at + M.FileSize - 1 <= #data do
     local b1, b2, b3, b4, b5, b6 = data:byte(at, at + 5)
-    if b1 == 0xF0 and b2 == 0x43 and b3 < 0x10 and b4 == 0x09 and b5 == 0x20
-       and b6 == 0x00 and data:byte(at + M.FileSize - 1) == 0xF7 then
+    if b1 == BankHeader[1] and b2 == BankHeader[2] and b3 < 0x10 and b4 == BankHeader[4]
+       and b5 == BankHeader[5] and b6 == BankHeader[6] and data:byte(at + M.FileSize - 1) == 0xF7 then
       return data:sub(at + 6, at + 5 + M.BankSize), data:byte(at + M.FileSize - 2)
     end
     if b1 ~= 0xF0 then return nil end
@@ -318,7 +354,7 @@ local function read_bank(path, headerless, warn)
   if not f then return nil end
   local data = f:read(M.MaxFileSize) or ""
   f:close()
-  local voices, sum = find_bank(data)
+  local voices, sum = M.find_bank(data)
   if voices then
     if checksum(voices) ~= sum then
       warn("%s: checksum error (loaded all the same)", path)
@@ -375,24 +411,24 @@ function M.load(dir, headerless)
     if not bank then
       if attrs.mode == "directory" then
         if depth >= M.MaxSubDirs then
-          warn("Too many nested subdirectories: %s", name)
+          warn("%s: too many nested subdirectories (%d at most)", name, M.MaxSubDirs)
           return
         end
         for entry, a in lfs.entries(path .. "/" .. name) do
           load_entry(path .. "/" .. name, entry, a, depth + 1)
         end
       else
-        warn("%s: Invalid filename format", name)
+        warn("%s: not a bank's file name (NNN_name.syx)", name)
       end
       return
     end
 
     if bank < 1 or bank > M.MaxBank then
-      warn("Bank #%d is not supported", bank)
+      warn("bank %d: not a bank number (1-%d)", bank, M.MaxBank)
       return
     end
     if banks.data[bank] then
-      warn("Bank #%d already loaded", bank)
+      warn("bank %d: already loaded", bank)
       return
     end
 
@@ -402,7 +438,7 @@ function M.load(dir, headerless)
       if bank > banks.highest then banks.highest = bank end
       banks.count = banks.count + 1
     elseif attrs.mode == "file" then
-      warn("%s/%s: Invalid size or format", path, name)
+      warn("%s/%s: not a bank (size or format)", path, name)
     end
   end
 
@@ -417,7 +453,7 @@ function M.load(dir, headerless)
       rawset(data, index, voices)
       return voices
     end
-    warn("%s: Invalid size or format", path)
+    warn("%s: not a bank (size or format)", path)
     banks.file[index], banks.dir[index] = nil, nil
     banks.count = banks.count - 1
     if index == banks.highest then
@@ -430,7 +466,7 @@ function M.load(dir, headerless)
   end })
 
   if lfs.attributes(dir, "mode") ~= "directory" then
-    warn("Directory %s not found", dir)
+    warn("%s: no such directory", dir)
     return banks
   end
   for name, attrs in lfs.entries(dir) do
@@ -528,17 +564,15 @@ function M.load_all(banks)
   return banks
 end
 
-function M.is_valid(banks, index)
-  return banks.data[index] ~= nil
-end
-
 -- The name after "NNN_" in the file name, without ".syx", spaces and all
--- (cut to 30 characters)
+-- (cut to 30 characters); M.BuiltInName for bank 1 without a file
 function M.bank_name(banks, index)
   local file = banks.file[index]
   if file and #file > 4 then
     local rest = file:sub(1, -5):match("^%s*[+-]?%d+_%s*(.-)%s*$")
     if rest and rest ~= "" then return rest:sub(1, 30) end
+  elseif index == 1 and not file then
+    return M.BuiltInName
   end
   return M.DefaultName
 end
@@ -574,7 +608,7 @@ local function rom_voice(voice, out)
   return out
 end
 
--- The unpacked voice (uint8_t[156], into out or a shared buffer).
+-- The unpacked voice (M.VoiceSize bytes, into out or a shared buffer).
 -- Bank 1 without a file is the built-in bank; anything else that does
 -- not exist is the init voice.
 function M.get_voice(banks, bank, voice, out)
@@ -594,14 +628,14 @@ end
 -- Writes a bank's voice data as a bulk dump file; true, or nil and an error
 local function write_bank(path, data)
   return datafile.write(path,
-    "\240\67\0\9\32\0" .. data .. string.char(checksum(data)) .. "\247")
+    string.char(M.bank_header(0)) .. data .. string.char(checksum(data)) .. "\247")
 end
 
 -- The voice data of a bank as it is now: its file's, the built-in bank's
 -- (bank 1 without a file) or init voices
 local function bank_data(banks, bank)
   if banks.data[bank] then return banks.data[bank] end
-  local out, parts = ffi.new("uint8_t[156]"), {}
+  local out, parts = ffi.new("uint8_t[?]", M.VoiceSize), {}
   for v = 1, M.PerBank do
     parts[v] = M.pack(M.get_voice(banks, bank, v, out))
   end
@@ -629,7 +663,7 @@ local function write_sidecar(banks, bank, ops)
   return true
 end
 
--- Stores an unpacked voice (uint8_t[156]) as voice n (1-32) of a bank,
+-- Stores an unpacked voice (M.VoiceSize bytes) as voice n (1-32) of a bank,
 -- and writes the bank's file (a bank without a file gets a new one in
 -- M.Dir, "NNNNNN_user.syx"), and its sidecar with the voice's operators'
 -- extension, ops (as patch.ops_from_ext: nil or {} if none). Returns
@@ -691,13 +725,15 @@ function M.add(banks, data, name)
   return bank
 end
 
+-- Whether a bank can be selected: one with a file that holds a bank, or
+-- bank 1 without a file (the built-in bank: get_voice)
+local function exists(banks, i)
+  return (banks.file[i] and banks.data[i]) and true or (i == 1 and not banks.file[1])
+end
+M.is_valid = exists
+
 -- The next bank up or down from bank, wrapping around; bank itself if
 -- there is no other
--- (bank 1 without a file is the built-in bank: get_voice)
-local function exists(banks, i)
-  return (banks.file[i] and banks.data[i]) or (i == 1 and not banks.file[1])
-end
-
 function M.next_up(banks, bank)
   for i = bank + 1, banks.highest do
     if exists(banks, i) then return i end

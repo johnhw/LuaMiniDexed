@@ -222,13 +222,15 @@ end
 -- The settings a TG's table has that are not settings
 local function unknown(file, warnings, where)
   for k, v in pairs(file) do
-    if type(v) == "table" and k ~= "voice_data" and k ~= "ops" then
+    if M.by_path[k] then
+      -- a setting, whatever its value (voice_data, ops: tables)
+    elseif type(v) == "table" then
       for k2 in pairs(v) do
         if not M.by_path[tostring(k) .. "." .. tostring(k2)] then
           warnings[#warnings + 1] = ("%s%s.%s (not a setting)"):format(where, tostring(k), tostring(k2))
         end
       end
-    elseif not M.by_path[k] then
+    else
       warnings[#warnings + 1] = ("%s%s (not a setting)"):format(where, tostring(k))
     end
   end
@@ -239,9 +241,9 @@ end
 -- and valid: { tg = { { bank = 1, voice = 1, channel = 1, ...,
 -- pitch_bend = { range = 2, step = 0 }, ... }, ... }, effects = the
 -- effects table or nil, mod = the modulation (modmatrix.lua) or nil,
--- midi_thru = { from, to }, scripts = the file's
--- scripts table or nil }. TGs 1..tg_count are read. has_channels is true if any TG has a MIDI channel. step, if
--- given, is called after each TG (to yield).
+-- midi_thru = { from, to }, scripts = the file's scripts table or nil }.
+-- TGs 1..tg_count are read. has_channels is true if any TG has a MIDI
+-- channel. step, if given, is called after each TG (to yield).
 function M.parse(root, tg_count, step)
   local perf = { tg = {} }
   local has_channels = false
@@ -252,15 +254,15 @@ function M.parse(root, tg_count, step)
     local where = ("tg[%d]."):format(t)
     local file = type(tgs[t]) == "table" and tgs[t] or {}
     if type(file.voice_data) == "table" then    -- a voice table: as hex,
-      local patch = require "patch"             -- its extension as ops, its
-                -- operators on as ops_on
+      -- its extension as ops, its operators on as ops_on
+      local patch, voices = require "patch", require "voices"
       local v, ext = patch.from_table(file.voice_data)
       local copy = {}
       for k, x in pairs(file) do copy[k] = x end
       copy.voice_data = nil
       if v then
-        copy.voice_data = util.hex(v, 156)
-        if v[155] ~= 63 and file.ops_on == nil then copy.ops_on = v[155] end
+        copy.voice_data = util.hex(v, voices.VoiceSize)
+        if v[voices.OpsOn] ~= voices.AllOps and file.ops_on == nil then copy.ops_on = v[voices.OpsOn] end
         if ext then
           if type(file.ops) == "table" and next(file.ops) ~= nil then
             warnings[#warnings + 1] = ("%svoice_data: its operators' extension is ignored (ops has one)"):format(where)
@@ -308,16 +310,15 @@ function M.run(text, name)
   return datafile.run(text, name or "performance", {})  -- (stopped if it loops)
 end
 
--- Loads a performance file: perf, has_channels; or nil and an error (the
--- settings of the previous performance then stay).
+-- Loads a performance file: perf, has_channels, warnings (as M.parse);
+-- or nil and an error.
 function M.load(path, tg_count)
   local text, err = datafile.read(path)
   if not text then return nil, err end
   local root
   root, err = M.run(text, path)
   if not root then return nil, err end
-  local p, has_channels = M.parse(root, tg_count)
-  return p, has_channels
+  return M.parse(root, tg_count)
 end
 
 -- [(key, value or { (key, value) })] in schema order, a group's settings
@@ -371,14 +372,14 @@ local function voice_table(list, indent)
     elseif item[1] == "ops_on" then on = item end
   end
   if not voice or type(voice[2]) ~= "string" then return end
-  local patch = require "patch"
+  local patch, voices = require "patch", require "voices"
   local ext = nil
   if ops then
     ext = patch.ops_to_ext(ops[2])
     if not ext then return end
   end
   -- (byte 155, the operators on: ops_on's, not the hex's)
-  local hex = voice[2]:gsub("%s*%x%x%s*$", "") .. (" %02X"):format(on and on[2] or 63)
+  local hex = voice[2]:gsub("%s*%x%x%s*$", "") .. (" %02X"):format(on and on[2] or voices.AllOps)
   local source = patch.text(hex, ext, indent)
   if not source then return end
   voice.source = source
@@ -425,10 +426,6 @@ function M.serialize(perf, tg_count, extra, step, hex)
   return table.concat(out, "\n") .. "\n"
 end
 
-function M.save(path, perf, tg_count, extra)
-  return datafile.write(path, M.serialize(perf, tg_count, extra))
-end
-
 -- Lists the bank directories in SD:/performance: "001_Bank Name", the
 -- number (1 to M.Banks), "_", the name. Returns { names = { [bank] =
 -- name }, dirs = { [bank] = directory name }, last = highest bank, count =
@@ -461,10 +458,10 @@ function M.list_banks(log)
           banks.count = banks.count + 1
           if n > banks.last then banks.last = n end
         else
-          log("Duplicate Performance Bank: " .. name)
+          log("a second performance bank " .. tostring(n) .. ": " .. name .. " (ignored)")
         end
       else
-        log(("Performance Bank number out of range: %s (1 to %d)"):format(name, M.Banks))
+        log(("%s: not a performance bank number (1-%d)"):format(name, M.Banks))
       end
     end
   end
@@ -524,13 +521,13 @@ function M.list_performances(banks, bank, log)
     if not hidden and attrs.mode ~= "directory" and number then
       local n = tonumber(number)
       if n < 1 or n > M.PerBank then
-        log(("Performance number out of range: %s (1 to %d)"):format(name, M.PerBank))
+        log(("%s: not a performance number (1-%d)"):format(name, M.PerBank))
       else
         if not perfs.names[n] then
           if n > perfs.last then perfs.last = n end
           perfs.names[n], perfs.files[n] = title, name
         else
-          log("Duplicate performance " .. name)
+          log("a second performance " .. tostring(n) .. ": " .. name .. " (ignored)")
         end
       end
     end
@@ -547,7 +544,7 @@ function M.list_performances(banks, bank, log)
     if seen[o[1]:lower()] then
       os.remove(dir .. "/" .. o[1] .. datafile.Old)
     elseif datafile.recover(dir .. "/" .. o[1], true) then
-      log("Put back " .. o[1] .. " (a save was cut short)")
+      log(o[1] .. ": put back (a save was cut short)")
       entry(o[1], o[2])
     end
   end

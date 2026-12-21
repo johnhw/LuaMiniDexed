@@ -30,6 +30,7 @@ local perf = require "perffile"
 local config = require "config"
 local targets = require "targets"
 local scripts = require "scripts"       -- (MiniDexed's SysEx header)
+local hooks = require "hooks"
 -- Fx, and midi through midi(), are required where used, as they require
 -- this module; patch and tx81z too, as the boot does not load them.
 local log = util.logger("synth")
@@ -40,22 +41,6 @@ local M = {}
 local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift, bit.rshift
 
 local Omni, Disabled = channels.Omni, channels.Disabled
-
--- The TG parameters M.boot sets again from the state, in order, after the
--- defaults below: the engine's controllers as the stored parameters say
--- (each modulation source's range and what it moves: perf.Controllers)
-M.BootParams = { "pitch_bend.range", "pitch_bend.step" }
-for _, c in ipairs(perf.Controllers) do
-  for _, part in ipairs { "range", "pitch", "amplitude", "eg_bias" } do
-    M.BootParams[#M.BootParams + 1] = c .. "." .. part
-  end
-end
-for _, name in ipairs { "pan", "reverb_send", "delay_send", "compressor.enabled",
-    "compressor.pre_gain", "compressor.threshold", "compressor.ratio",
-    "compressor.attack", "compressor.release" } do
-  M.BootParams[#M.BootParams + 1] = name
-end
-
 
 -- [tg] = { bank (1-16384), bank_msb (as MIDI bank select sets it), voice
 -- (1-32), channel, prev_channel, note_low, note_high, note_shift,
@@ -72,11 +57,11 @@ local dump_device = "ttyS1"             -- midi.voice_dump_device
 local headerless = false                -- midi.headerless_sysex_voices
 local banks = nil                       -- voices.load()
 local compressor = nil                  -- sound.compressor: nil, or forced on or off
-local voice_buf = ffi.new("uint8_t[156]")
+local voice_buf = ffi.new("uint8_t[?]", voices.VoiceSize)
 local op_buf = ffi.new("uint8_t[?]", voices.ExtSize)            -- an operator's extension
 local ext_buf = ffi.new("uint8_t[?]", 6 * voices.ExtSize)       -- a voice's (a sidecar's, SysEx's)
 local engine_buf = ffi.new("char[512]")
-local dump_buf = ffi.new("uint8_t[163]")
+local dump_buf = ffi.new("uint8_t[?]", voices.VoiceDumpSize)
 
 local clamp = util.clamp
 local set_compressor            -- (below)
@@ -90,25 +75,19 @@ end
 ---------------------------------------------------------------------------
 -- The state
 
--- Every TG's state before the start-up: what the engine starts with, for
--- the inactive TGs too
-M.Initial = {
-  bank = 1, bank_msb = 0, voice = 1, channel = Disabled, prev_channel = Disabled,
-  note_low = 0, note_high = 127, note_shift = 0,
-  note_every = 1, note_offset = 0,
-  velocity_low = 1, velocity_high = 127,
-  op_mask = 63,
-  -- and the default of each TG parameter that is a setting (below)
+-- The state's keys that are kept here, not by the engine, and the
+-- performance setting each starts at the default of (perffile.lua); the
+-- engine's parameters start at their defaults (M.params: the engine has
+-- applied them, and they are perffile's: checked below)
+local StateKeys = {
+  bank = "bank", voice = "voice", channel = "channel", prev_channel = "channel",
+  note_low = "note_low", note_high = "note_high", note_shift = "note_shift",
+  note_every = "note_filter.every", note_offset = "note_filter.offset",
+  velocity_low = "velocity_low", velocity_high = "velocity_high",
+  op_mask = "ops_on", delay = "delay_ms",
 }
 
-local function init_state()
-  active = native.md_tg_count()
-  for tg = 1, native.md_tg_max() do
-    local s = {}
-    for k, v in pairs(M.Initial) do s[k] = v end
-    tgs[tg] = s
-  end
-end
+local init_state                -- (below: M.params first)
 
 -- The settings synth.lua reads (again when they change: config.set)
 function M.configure(cfg)
@@ -139,6 +118,11 @@ local function state(tg)
   return tgs[tg]
 end
 
+-- Why a TG or an operator is refused: nil and a sentence
+local function no_tg(tg) return nil, ("TG%s: not an active TG"):format(tostring(tg)) end
+local function no_op(op) return nil, ("OP%s: not an operator (1-6)"):format(tostring(op)) end
+local function is_op(op) return type(op) == "number" and op >= 1 and op <= 6 end
+
 -- The redraws asked for, taken by menu.lua: M.Redraw (the screen) and
 -- M.RedrawParameter (a parameter shown may have changed)
 M.Redraw, M.RedrawParameter = 1, 2
@@ -167,7 +151,6 @@ do
     local def = { id = p, min = lo, max = hi, default = info.def, setting = info.setting ~= 0 }
     M.params[name] = def
     if def.setting then
-      M.Initial[name] = def.default
       setters[name] = function(tg, v)
         v = whole(v)
         set(tg, p, v)
@@ -181,6 +164,20 @@ do
       setters[name] = function(tg, v) set(tg, p, whole(v)) end
     end
     id = id + 1
+  end
+end
+
+-- Every TG's state before the start-up, as the engine starts (the
+-- inactive TGs too)
+function init_state()
+  active = native.md_tg_count()
+  for tg = 1, native.md_tg_max() do
+    local s = { bank_msb = 0 }
+    for name, p in pairs(M.params) do
+      if p.setting then s[name] = p.default end
+    end
+    for key, path in pairs(StateKeys) do s[key] = perf.by_path[path][3] end
+    tgs[tg] = s
   end
 end
 
@@ -199,7 +196,8 @@ end
 local set_delay
 do
   local d = M.params.delay
-  M.DelayMax = d.max / 100
+  M.DelayMax = perf.by_path.delay_ms.max
+  assert(M.DelayMax * 100 == d.max, "perffile.lua: delay_ms: its max is not the engine's (core/tgparam.h)")
   function set_delay(tg, ms)
     local v = clamp(math.floor((tonumber(ms) or 0) * 100 + 0.5), d.min, d.max)
     native.md_tg_param(tg, d.id, v)
@@ -249,9 +247,7 @@ end
 local function release_notes(tg)
   if not holding(tg) then return end
   local C = targets.Control
-  for _, name in ipairs { "sustain", "sostenuto", "hold" } do
-    if C[name] then native.md_tg_control(tg, C[name], 0) end
-  end
+  for _, name in ipairs(targets.Pedals) do native.md_tg_control(tg, C[name], 0) end
   native.md_tg_control(tg, C.notes_off, 0)
 end
 
@@ -275,8 +271,8 @@ end
 
 local NameOffset, NameSize = voices.NameOffset, voices.NameSize
 local OpSize, OpsOn, OpEnable = voices.OpSize, voices.OpsOn, voices.OpEnable
-local read_buf = ffi.new("uint8_t[156]")
-local write_buf = ffi.new("uint8_t[156]")
+local read_buf = ffi.new("uint8_t[?]", voices.VoiceSize)
+local write_buf = ffi.new("uint8_t[?]", voices.VoiceSize)
 
 -- The voice of an active TG (in a buffer the next call reuses), else nil
 local function voice_of(tg)
@@ -292,10 +288,12 @@ end
 
 -- The operator mask (bit 5: OP1 ... bit 0: OP6, as the DX7's)
 function M.op_mask(tg, mask)
-  mask = clamp(whole(mask), 0, 63)
-  native.md_tg_op_mask(tg, mask)
   local s = state(tg)
-  if s then s.op_mask = mask end
+  if not s then return no_tg(tg) end
+  mask = clamp(whole(mask), 0, voices.AllOps)
+  native.md_tg_op_mask(tg, mask)
+  s.op_mask = mask
+  return true
 end
 
 -- An operator's extension (voices.ExtFields: ExtSize bytes) set in the
@@ -325,7 +323,7 @@ function M.voice_load(tg, voice, ext)
     for op = 1, 6 do op_ext_set(tg, op, ext + (op - 1) * ExtSize) end
   end
   local s = state(tg)
-  if s then s.op_mask = 63 end
+  if s then s.op_mask = voices.AllOps end
 end
 
 -- A TG's operators' extension into out (6 * voices.ExtSize bytes, OP1
@@ -366,14 +364,18 @@ end
 -- 99, added to every note's; never saved, and 0 again at a voice load.
 -- The "opN.amount" curve targets (modmatrix) set it too.
 function M.amount_offset(tg, op, x)
-  if not state(tg) or op < 1 or op > 6 then return end
+  if not state(tg) then return no_tg(tg) end
+  if not is_op(op) then return no_op(op) end
   native.md_tg_op_amount_offset(tg, op, math.floor(x))
+  return true
 end
 
 -- One operator's extension (ExtSize bytes; all 0: none)
 function M.op_ext(tg, op, bytes)
-  if not state(tg) or op < 1 or op > 6 then return end
+  if not state(tg) then return no_tg(tg) end
+  if not is_op(op) then return no_op(op) end
   op_ext_set(tg, op, bytes)
+  return true
 end
 
 -- An operator's wave (waves.lua: a name or an id) and its parameters by
@@ -382,13 +384,14 @@ end
 function M.set_wave(tg, op, wave, params)
   local w = waves.find(wave)
   if not w then return nil, "no wave " .. tostring(wave) end
-  if not state(tg) or op < 1 or op > 6 then return nil, "no such TG or operator" end
+  if not state(tg) then return no_tg(tg) end
+  if not is_op(op) then return no_op(op) end
   params = params or {}
   native.md_tg_op_ext_get(tg, op, op_buf)
   op_buf[voices.ExtWave] = w.id
   for _, p in ipairs(w.params) do
     local v = tonumber(params[p.name]) or p.default
-    op_buf[p.slot == 1 and voices.ExtP1 or voices.ExtP2] = clamp(whole(v), p.min or 0, p.max)
+    op_buf[voices.ExtParam[p.slot]] = clamp(whole(v), p.min or 0, p.max)
   end
   op_ext_set(tg, op, op_buf)
   return true
@@ -403,7 +406,7 @@ function M.wave(tg, op)
   if not w then return op_buf[voices.ExtWave], {} end
   local params = {}
   for _, p in ipairs(w.params) do
-    params[p.name] = op_buf[p.slot == 1 and voices.ExtP1 or voices.ExtP2]
+    params[p.name] = op_buf[voices.ExtParam[p.slot]]
   end
   return w.name, params
 end
@@ -489,11 +492,13 @@ function M.voice_name(tg)
 end
 
 function M.set_voice_name(tg, name)
-  if not state(tg) then return end
+  if not state(tg) then return no_tg(tg) end
+  name = tostring(name)
   trace.write("synth", "voice_name tg=%d name=%s", tg, name)
   ffi.fill(write_buf, NameSize)
   ffi.copy(write_buf, name, math.min(#name, NameSize))
   native.md_tg_voice_write(tg, NameOffset, write_buf, NameSize)
+  return true
 end
 
 local checksum = voices.checksum
@@ -514,10 +519,9 @@ function M.sysex_kind(tg, msg, n)
       return "function", msg[4]
     end
     return nil, "unknown parameter change"
-  elseif n == 163 then                  -- one voice
-    if band(msg[3], 0x7F) ~= 0 then return nil, "not a voice bulk upload" end
-    if bor(lshift(msg[4], 7), msg[5]) ~= 0x9B then return nil, "wrong voice bulk upload length" end
-    if checksum(msg, 6, OpsOn) ~= msg[n - 2] then return nil, "voice checksum error" end
+  elseif n == voices.VoiceDumpSize then         -- one voice
+    local ok, why = voices.check_voice_dump(msg, n)
+    if not ok then return nil, why end
     return "voice"
   elseif n == 4104 then                 -- a bank
     if band(msg[3], 0x7F) ~= 9 then return nil, "not a bank bulk upload" end
@@ -528,7 +532,7 @@ function M.sysex_kind(tg, msg, n)
   return nil, "unknown message"
 end
 
--- A single voice dump (163 bytes, checked) loaded into a TG; name
+-- A single voice dump (voices.VoiceDumpSize bytes, checked) loaded into a TG; name
 -- characters above 126 become spaces
 function M.sysex_voice_load(tg, msg)
   if not state(tg) then return end
@@ -545,33 +549,32 @@ end
 
 -- A voice parameter change: the byte at offset (0..155). The engine holds
 -- each byte to its range (CMiniDexed::WriteVoice: an algorithm to 31, a
--- feedback to 7, a name character to 127); M.on_voice_edit(tg, offset,
--- value), if set, is told the value kept (the menus show it).
+-- feedback to 7, a name character to 127); the hook point voice.edited
+-- (tg, offset, value) is told the value kept (the menus show it).
 function M.sysex_voice_data(tg, offset, value)
   if not state(tg) then return end
   offset, value = whole(offset), band(whole(value), 0x7F)       -- (a SysEx byte)
   trace.write("synth", "voice_data tg=%d n=%d v=%d", tg, offset, value)
   if offset >= 0 and offset <= OpsOn then
     write_byte(tg, offset, value)
-    if M.on_voice_edit then M.on_voice_edit(tg, offset, voice_of(tg)[offset]) end
+    hooks.run("voice.edited", tg, offset, voice_of(tg)[offset])
   end
   changed()
 end
 
--- A single voice dump (163 bytes) of a TG's voice: INIT VOICE for an
--- inactive TG
+-- A single voice dump (voices.VoiceDumpSize bytes) of a TG's voice: INIT
+-- VOICE for an inactive TG
 function M.voice_dump(tg, out)
   local s = tgs[tg]
   if not s then return end
   ffi.copy(out + 6, voice_of(tg) or voices.InitVoice, OpsOn)
-  out[0], out[1], out[2] = 0xF0, 0x43, channels.sysex(s.channel)
-  out[3], out[4], out[5] = 0x00, 0x01, 0x1B
-  out[161], out[162] = checksum(out, 6, OpsOn), 0xF7
+  out[0], out[1], out[2], out[3], out[4], out[5] = voices.voice_header(channels.sysex(s.channel))
+  out[6 + OpsOn], out[7 + OpsOn] = checksum(out, 6, OpsOn), 0xF7
 end
 
 -- The operators' extension over SysEx (notes/waves.md §7): our
--- own messages, F0 7D 4D 44 cmd 0n ... F7, after the script upload's
--- header (scripts.lua). n is the channel, as in a DX7 voice dump; vv the
+-- own messages, F0 7D 4D 44 cmd 0n ... F7 (scripts.Header: as the
+-- script upload's). n is the channel, as in a DX7 voice dump; vv the
 -- format (voices.ExtVersion); cs a DX7 checksum of the data before it.
 --   10 0n vv <6 x ExtSize bytes, OP1 first> cs   a voice's (63 bytes)
 --   11 0n op ff xx                               an operator's byte: op
@@ -582,8 +585,7 @@ end
 -- A DX7 voice dump resets a TG's extension, so the DX7 dump goes first,
 -- then the extension. A newer format's message (more bytes an operator)
 -- is read for the bytes this one knows.
-M.ExtSysEx = { header = scripts.Header,
-         dump = 0x10, param = 0x11, request = 0x12, bank = 0x13 }
+M.ExtSysEx = { dump = 0x10, param = 0x11, request = 0x12, bank = 0x13 }
 M.ExtDumpSize = 9 + 6 * ExtSize
 local ExtVoiceSize = 6 * ExtSize
 
@@ -721,13 +723,9 @@ local function voice_select(tg, voice, offset)
          voices.get_ext(banks, bank, voice, ext_buf))   -- (its sidecar's)
   -- the voice back out (midi.voice_dump_device), if the TG has a channel
   if auto_dump and type(s.channel) == "number" then
-    M.voice_dump(tg, dump_buf)
-    -- (midi.send: midi.lua requires this module)
-    local _, why = midi().send(dump_device, dump_buf, 163, 0)
+    local _, why = midi().send_voice(tg, dump_device, 0)
     if why == "no device" then
       log.warn("no MIDI device %s (midi.voice_dump_device)", dump_device)
-    elseif M.ext_dump(tg, dump_buf) then        -- (its extension after it)
-      midi().send(dump_device, dump_buf, M.ExtDumpSize, 0)
     end
   end
   changed()
@@ -790,20 +788,14 @@ function M.sysex_bank_add(msg)
   return bank, err
 end
 
--- The start-up state, set by M.boot() before the start-up performance.
--- Change it before main.start() runs, e.g. from a script on the SD card.
-M.Defaults = {
-  -- each active TG (the controllers come from M.initial)
-  volume = 100, expression = 127, voice = 1,
-}
-
 -- The master volume, 0-127 as the settings have it (sound.master_volume;
 -- the engine squares it for loudness): set (kept to the range, fractions
 -- allowed) and read (to the nearest step). M.VolumeStep: the menu's step,
 -- and volume_up's and volume_down's (actions.lua).
 M.VolumeStep = 8
+local MasterVolume = config.row("sound.master_volume")      -- (its range: 0 to 1 for C++)
 function M.set_master_volume(v)
-  native.md_master_volume(clamp(v, 0, 127) / 127)
+  native.md_master_volume(clamp(v, MasterVolume.min, MasterVolume.max) / MasterVolume.max)
 end
 function M.master_volume()
   return math.floor((curves.setting("master_volume") or 0) + 0.5)
@@ -813,37 +805,37 @@ end
 function M.mute(on) native.md_mute(on and 1 or 0) end
 function M.muted() return native.md_mute(-1) == 1 end
 
--- The start-up (main.lua): the master volume and the effects (their route
--- and the settings' values) from the settings, the defaults above, and
--- voice 1 of each TG's bank (with that voice's own transpose).
+-- The start-up (main.lua), before the start-up performance: the master
+-- volume and the effects (fx.start) from the settings, and each active
+-- TG's voice (its default: the engine has applied every parameter's) and
+-- compressor (as the settings may force it). A start-up performance that
+-- does not load leaves this, which is the empty performance's state.
 function M.boot(cfg)
-  local d = M.Defaults
-  local fx = require "fx"
   M.set_master_volume(cfg.sound.master_volume)
-  local ok, err = fx.route(cfg.sound.effects_route or fx.DefaultRoute)
-  if not ok then
-    fault.warn("minidexed.lua", "sound.effects_route: " .. err .. ": the default route is used")
-    fx.route(fx.DefaultRoute)
-  end
-  fx.configure(cfg)
+  require("fx").start(cfg)
   for tg = 1, active do
     local s = tgs[tg]
-    setters.volume(tg, d.volume)
-    setters.expression(tg, d.expression)
-    M.voice_select(tg, d.voice)
-    for _, name in ipairs(M.BootParams) do setters[name](tg, s[name]) end
+    M.voice_select(tg, s.voice)
+    set_compressor(tg, s["compressor.enabled"])
   end
 end
 
+-- (each held to its performance setting's range: synth.set has done so,
+-- but MIDI, the menus and scripts call these too)
+local Row = perf.by_path
+local function held(v, path) return clamp(whole(v), Row[path].min, Row[path].max) end
+
+-- (these three are kept for inactive TGs too: true, or nil and why for
+-- a TG past md_tg_max)
+local function no_such_tg(tg) return nil, ("TG%s: not a TG"):format(tostring(tg)) end
+
 function M.note_limits(tg, low, high, shift)
-  low, high = clamp(whole(low), 0, 127), clamp(whole(high), 0, 127)
-  shift = clamp(whole(shift), -24, 24)
-  native.md_tg_note_limits(tg, low, high, shift)
-  -- SetNoteLimits stores for inactive TGs too
   local s = tgs[tg]
-  if s then
-    s.note_low, s.note_high, s.note_shift = low, high, shift
-  end
+  if not s then return no_such_tg(tg) end
+  low, high, shift = held(low, "note_low"), held(high, "note_high"), held(shift, "note_shift")
+  native.md_tg_note_limits(tg, low, high, shift)        -- (stored for inactive TGs too)
+  s.note_low, s.note_high, s.note_shift = low, high, shift
+  return true
 end
 
 -- The note filter (as the DX7II's odd/even notes, to share the notes of a
@@ -852,13 +844,14 @@ end
 -- too (as the note limits).
 function M.note_filter(tg, every, offset)
   local s = tgs[tg]
-  if not s then return end
-  every = clamp(whole(every), 1, 12)
+  if not s then return no_such_tg(tg) end
+  every = held(every, "note_filter.every")
   offset = clamp(whole(offset), 0, every - 1)
   if s.note_every ~= every or s.note_offset ~= offset then
     trace.write("synth", "note_filter tg=%d every=%d offset=%d", tg, every, offset)
   end
   s.note_every, s.note_offset = every, offset
+  return true
 end
 
 -- The velocity range: the TG plays only the note ons whose velocity (as
@@ -866,8 +859,9 @@ end
 -- layers and splits; every note off. Kept for inactive TGs too.
 function M.velocity_range(tg, low, high)
   local s = tgs[tg]
-  if not s then return end
-  s.velocity_low, s.velocity_high = clamp(whole(low), 1, 127), clamp(whole(high), 1, 127)
+  if not s then return no_such_tg(tg) end
+  s.velocity_low, s.velocity_high = held(low, "velocity_low"), held(high, "velocity_high")
+  return true
 end
 
 ---------------------------------------------------------------------------
@@ -886,15 +880,17 @@ for _, row in ipairs(perf.tg_schema) do
   local info = M.params[row[1]]
   if info then
     local lo, hi = row.min or 0, row.max or (row.choices and #row.choices - 1) or 1
-    assert(info.min <= lo and hi <= info.max,
-      ("perffile.lua: %s: range %s..%s, outside the engine's %d..%d"):format(row[1],
-      tostring(lo), tostring(hi), info.min, info.max))
+    local def = perf.to_number(row, row[3])
+    assert(info.min == lo and hi == info.max and def == info.default,
+      ("perffile.lua: %s: range %s..%s, default %s; the engine's %d..%d, %d (core/tgparam.h)")
+      :format(row[1], tostring(lo), tostring(hi), tostring(def), info.min, info.max, info.default))
   end
 end
 
--- get: the state's values as they are
-local function kept(...)
-  local keys = { ... }
+-- get: the state's values as they are (one key, the most used: no garbage)
+local function kept(a, ...)
+  if select("#", ...) == 0 then return function(_, s) return s[a] end end
+  local keys = { a, ... }
   return function(_, s)
     local out = {}
     for i, key in ipairs(keys) do out[i] = s[key] end
@@ -910,24 +906,13 @@ local function engine(name)
      get = function(_, s) return perf.from_number(row, s[name]) end }
 end
 
--- A voice as text, "AB 01 ..." (156 bytes as hex), and back (nil if the
--- text is not that)
-local text_buf = ffi.new("uint8_t[156]")
-local function voice_from_text(text)
-  local i = 0
-  for byte in text:gmatch("%S+") do
-    if i >= 156 or not byte:match("^%x%x$") then return nil end
-    text_buf[i] = tonumber(byte, 16)
-    i = i + 1
-  end
-  if i ~= 156 then return nil end
-  return text_buf
-end
-
+-- A voice as text, "AB 01 ..." (its bytes as hex), and back
+-- (voices.from_hex)
+local text_buf = ffi.new("uint8_t[?]", voices.VoiceSize)
 local function voice_text(tg)
   local v = voice_of(tg)
   if not v then return "" end
-  return util.hex(v, 156)
+  return util.hex(v, voices.VoiceSize)
 end
 
 local Special = {
@@ -941,14 +926,14 @@ local Special = {
   { "velocity_low", "velocity_high", set = call "velocity_range",
     get = kept("velocity_low", "velocity_high") },
   { "delay_ms", set = set_delay, get = kept "delay" },
-  { "compressor.enabled", set = function(tg, on) set_compressor(tg, on) end,
+  { "compressor.enabled", set = set_compressor,
     get = function(_, s) return s["compressor.enabled"] ~= 0 end },
   { "device", set = function(tg, v) midi().tg_device(tg, v) end,
     get = function(tg) return midi().tg_device_text(tg) end },
   { "voice_data",               -- (its byte 155 not used: ops_on is the operators on)
     set = function(tg, text)
     if text == "" or not state(tg) then return end
-    local v = voice_from_text(text)
+    local v = voices.from_hex(text, text_buf)
     if v then
       M.voice_load(tg, v)
     else
@@ -963,7 +948,7 @@ local Special = {
     set = function(tg, ops)
     if not state(tg) or ops == nil or next(ops) == nil then return end
     local patch = require "patch"
-    local ext, err = patch.ops_to_ext(ops or {})
+    local ext, err = patch.ops_to_ext(ops)
     if not ext then
       fault.warn("performance", ("TG%d ops: %s: ignored"):format(tg, err))
       return
@@ -1035,6 +1020,10 @@ function M.set(tg, path, v)
   trace.write("synth", "tg_set tg=%d %s=%s", tg, path,
         type(value) == "table" and "{...}" or tostring(value))
   local b, i = e[1], e[2]
+  if #b == 1 then                       -- (no garbage: CCs and modulation come here)
+    b.set(tg, value)
+    return true
+  end
   local values = { b.get(tg, s) }
   values[i] = value
   b.set(tg, unpack(values, 1, #b))
@@ -1081,7 +1070,7 @@ function M.dump()
     for _, name in ipairs(M.Names) do v[#v + 1] = tostring(M.get(tg, name)) end
     M.voice_dump(tg, dump_buf)
     local h = 0                 -- exact in a double: h * 31 < 2^37
-    for i = 0, 162 do h = (h * 31 + dump_buf[i]) % 4294967296 end
+    for i = 0, voices.VoiceDumpSize - 1 do h = (h * 31 + dump_buf[i]) % 4294967296 end
     lines[#lines + 1] = string.format("tg%d %s limits %d %d %d msb %d prev %s voice %08x",
       tg, table.concat(v, " "), s.note_low, s.note_high,
       s.note_shift, s.bank_msb, s.prev_channel, h)
@@ -1096,10 +1085,8 @@ function M.dump()
   return lines
 end
 
--- The state of a TG, for saving a performance
-function M.tg_state(tg)
-  return tgs[tg]
-end
+-- The state of a TG, for saving a performance (as M.tgs[tg])
+function M.tg_state(tg) return tgs[tg] end
 
 -- A TG's voices: how many sound (not yet silent), and how many have their
 -- key down
