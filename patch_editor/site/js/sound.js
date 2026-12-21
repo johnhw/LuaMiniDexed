@@ -62,11 +62,10 @@ import { fxNumber } from './schema.js';
 import { at, clamp, isObject, whole } from './util.js';
 
 const LoadOver = 8;			// more bytes changed than this: the voice is loaded
-const Interp = { step: 0, linear: 1, cubic: 2 };	// (curves.h)
 // the controllers, at rest (those ed_panic resets: CSynthEngine::ResetControllers)
 const Rest = { sustain: 0, sostenuto: 0, hold: 0, mod_wheel: 0, breath_control: 0, foot_control: 0,
 	aftertouch: 0, expression: 127, pitch_bend: 0 };
-const Switches = new Set(['sustain', 'sostenuto', 'hold']);
+export const Switches = new Set(['sustain', 'sostenuto', 'hold']);	// (on or off: midi.js's too)
 const Params = new Set(['pitch_bend', 'expression']);		// (engine parameters, not controls)
 
 export function createSound({ schema, DX7, engine: M, call, tgs }) {
@@ -109,7 +108,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 		for (let i = 0; i < 128; i++) {
 			if (i <= pts[0][0]) t[i] = round(pts[0][1]);
 			else if (i >= pts[n - 1][0]) t[i] = round(pts[n - 1][1]);
-			else t[i] = round(M._ed_curve_eval(Interp[shape.interp] ?? Interp.linear, n, mem, mem + 4 * n, i));
+			else t[i] = round(M._ed_curve_eval(shape.interp_id, n, mem, mem + 4 * n, i));
 		}
 		M._free(mem);
 		responseCache.set(name, t);
@@ -187,11 +186,12 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 			}
 		});
 		const r = routes[t];
+		const lim = path => clamp(whole(value(path)), S.tg.get(path).min, S.tg.get(path).max);
 		r.channel = value('channel');		// (1-16, 'omni' or 'off': which no note's channel is)
-		r.every = clamp(whole(value('note_filter.every')), 1, 12);
-		r.offset = clamp(whole(value('note_filter.offset')), 0, r.every - 1);
-		r.low = clamp(whole(value('velocity_low')), 1, 127);
-		r.high = clamp(whole(value('velocity_high')), 1, 127);
+		r.every = lim('note_filter.every');
+		r.offset = Math.min(lim('note_filter.offset'), r.every - 1);
+		r.low = lim('velocity_low');
+		r.high = lim('velocity_high');
 		if (isObject(tg.voice_data)) syncVoice(t, tg.voice_data);
 	}
 

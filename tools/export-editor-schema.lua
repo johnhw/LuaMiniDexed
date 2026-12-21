@@ -8,8 +8,9 @@
 --   waves         the operators' waves and their parameters (waves.lua;
 --                 slot: the extension byte, p1 or p2, a parameter is kept in)
 --   responses     the named responses (response.lua): their points and
---                 interpolation, which the editor makes into 128 values
---                 with the engine's curves (as response.lua does)
+--                 interpolation (interp, and interp_id: the engine's number
+--                 for it), which the editor makes into 128 values with the
+--                 engine's curves (as response.lua does)
 --   tg            a TG's settings (perffile.lua's tg_schema)
 --   performance   the performance's own (perffile.lua's extra_schema)
 --   init_voice    INIT VOICE's 156 bytes in hex (voices.lua's, its
@@ -45,12 +46,24 @@ package.preload.lfs = function() return {} end          -- (unused here)
 package.preload.native = function()
   return setmetatable({}, { __index = function() return function() return 0 end end })
 end
+-- The curves' interpolations by name, numbered as the engine numbers them
+-- (curves.h's TInterp, which native.constants gives curves.lua on the Pi)
+local Interp = {}
+do
+  local f = assert(io.open(repo .. "/src/audio/curves.h"))
+  local body = f:read("*a"):match("enum%s+TInterp%s*{(.-)}")
+  f:close()
+  local n = 0
+  for name in body:gmatch("Interp(%a+)") do
+    if name ~= "Unknown" then Interp[name:lower()] = n end
+    n = n + 1
+  end
+end
 -- response.lua is read for its shapes (names and points) only: what it
 -- builds from them (through curves.lua and hooks.lua, which need the
 -- engine) is not used
 package.preload.curves = function()
-  return { Interp = { step = true, linear = true, cubic = true }, MaxPoints = 64,
-     eval = function() return 0 end }
+  return { Interp = Interp, MaxPoints = 64, eval = function() return 0 end }
 end
 package.preload.hooks = function()
   return { owner_now = function() end, on_release = function() end }
@@ -152,7 +165,8 @@ for _, name in ipairs(response.Shapes) do
   if n then
     local points = {}
     for i, p in ipairs(n) do points[i] = { p[1], p[2] } end
-    responses[#responses + 1] = { name = name, interp = n.interp, points = points }
+    responses[#responses + 1] = { name = name, interp = n.interp,
+        interp_id = Interp[n.interp or "linear"], points = points }
   end
 end
 
