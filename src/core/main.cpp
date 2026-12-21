@@ -23,7 +23,10 @@ int main (void)
 	BootMark ("main");
 	// cannot return here because some destructors used in CKernel are not implemented
 
-	CKernel Kernel;
+	// On the heap: CKernel is far bigger (the screen's cells) than the
+	// 128 KB boot stack, and as a local it pushed the stack below
+	// MEM_KERNEL_END, where xHCI refuses DMA buffers (a USB keyboard's LEDs)
+	CKernel &Kernel = *new CKernel;
 	if (!Kernel.Initialize ())
 	{
 		halt ();
