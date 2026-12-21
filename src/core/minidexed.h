@@ -84,6 +84,10 @@ public:
 	// arrives (so that they work even if Lua is stuck), and by Lua for
 	// the messages it plays (md_midi_panic). All Notes Off is ignored by a
 	// TG in omni mode (MIDI 1.0), and if SetIgnoreAllNotesOff says so.
+	// From a USB MIDI IRQ it may race the main loop's TG parameters:
+	// Reset All Controllers' expression, say, overwritten by a volume Lua
+	// is applying with the old one. Lua takes the panic afterwards too and
+	// applies it again, which heals that; the panic's job is to silence.
 	void Panic (const u8 *pMessage, size_t nLength);
 	void SetIgnoreAllNotesOff (bool bIgnore) { m_bIgnoreAllNotesOff = bIgnore; }
 	// The longest audio chunk so far, in microseconds; the time it may take

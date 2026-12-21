@@ -141,25 +141,19 @@ int md_midi_send (const char *pDevice, const uint8_t *pMessage,
 	return CMIDIDevice::SendTo (pDevice, pMessage, nLength, nCable) ? 1 : 0;
 }
 
-// Notes are played with IRQs off: Lua calls these from the main loop, and
-// a panic (CMIDIDevice::HandlePanic, from a MIDI IRQ) may silence the same
-// TG meanwhile.
+// The keys need no guard against a panic from a MIDI IRQ (CMiniDexed::
+// Panic): the TG's event queue masks IRQs itself (CDexedAdapter::Event),
+// and the keys' pitches (CSynthEngine::m_nKeyPitch) are the main loop's.
 void md_tg_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (!ValidTG (nTG)) return;
-	EnterCritical ();
-	s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
-	LeaveCritical ();
+	if (ValidTG (nTG)) s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
 }
 
 void md_tg_keyup (unsigned nTG, int nNote)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (!ValidTG (nTG)) return;
-	EnterCritical ();
-	s_pEngine->KeyUp ((int16_t) nNote, nTG);
-	LeaveCritical ();
+	if (ValidTG (nTG)) s_pEngine->KeyUp ((int16_t) nNote, nTG);
 }
 
 void CLuaAPI::SetConstants (lua_State *L)
@@ -193,27 +187,18 @@ void md_tg_control (unsigned nTG, unsigned nControl, unsigned nValue)
 void md_tg_keydown_at (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (!ValidTG (nTG)) return;
-	EnterCritical ();
-	s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG, nDelayUs);
-	LeaveCritical ();
+	if (ValidTG (nTG)) s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG, nDelayUs);
 }
 
 void md_tg_keyup_at (unsigned nTG, int nNote, unsigned nDelayUs)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (!ValidTG (nTG)) return;
-	EnterCritical ();
-	s_pEngine->KeyUp ((int16_t) nNote, nTG, nDelayUs);
-	LeaveCritical ();
+	if (ValidTG (nTG)) s_pEngine->KeyUp ((int16_t) nNote, nTG, nDelayUs);
 }
 
 void md_tg_keys (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)
 {
-	if (pKeys == 0) return;
-	EnterCritical ();
-	s_pEngine->KeysTogether (pKeys, nCount, nDelayUs);
-	LeaveCritical ();
+	if (pKeys != 0) s_pEngine->KeysTogether (pKeys, nCount, nDelayUs);
 }
 
 void md_tg_control_at (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)
