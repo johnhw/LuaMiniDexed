@@ -29,13 +29,15 @@
 -- character, and the notes wait while the main loop writes it), so
 -- M.write sends only the characters that changed since the last write,
 -- and C++ sends the display at most md_lcd_chunk() bytes per main-loop
--- pass (8 for the HD44780). While the display is still behind, a new write
+-- pass (M.Chunk). While the display is still behind, a new write
 -- waits: only the latest one is sent (M.flush, every main-loop pass).
 --   M.Diff = false             always send the whole screen
 --   M.Coalesce = false         send every write, even if the display is
 --                              behind (the tests: then what is sent does
 --                              not depend on timing)
 --   display.chunk(n)           bytes per pass (returns the previous value)
+--   M.Chunk = { hd44780 = 8 }  the bytes per pass set at the boot, by
+--                              display.type; M.ChunkOther for the rest
 -- Anything else written to the display (M.raw, md_lcd_write, C++) makes
 -- the next write send the whole screen.
 --
@@ -96,6 +98,9 @@ local fit                       -- (below)
 function M.chunk(n)
   return native.md_lcd_chunk(n or 0)
 end
+
+M.Chunk = { hd44780 = 8 }       -- (about 2 ms a character on I2C)
+M.ChunkOther = 100
 
 -- The two lines of a write on a display of COLUMNS columns, and what
 -- follows them. Each line is cut to the width, the first padded: PARAM is
@@ -308,6 +313,8 @@ function M.welcome_lines() return welcome end
 -- The boot screen, drawn from C++ (CUserInterface::Initialize) as soon as
 -- the display exists, before main.start()
 function M.boot()
+  local cfg = config.current
+  M.chunk(M.Chunk[cfg and cfg.display.type] or M.ChunkOther)
   M.raw(ESC .. "[H" .. ESC .. "[J")             -- cursor home, clear the screen
   M.raw(ESC .. "[?25l" .. ESC .. "d+")          -- cursor off, autopage mode
   M.raw(M.BootText)

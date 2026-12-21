@@ -159,11 +159,6 @@ bool CUserInterface::Initialize (void)
 
 		m_pLCDBuffered = new CWriteBufferDevice (m_pLCD);
 		assert (m_pLCDBuffered);
-		if (m_pLCD == m_pHD44780)
-		{
-			m_nLCDChunk = 8;
-		}
-
 		LOGDBG ("LCD initialized");
 	}
 	while (0);
