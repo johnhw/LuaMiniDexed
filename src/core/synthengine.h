@@ -36,8 +36,12 @@
 // compiles it for the browser (patch_editor/wasm). Nothing here may use
 // Circle but its spin lock and barriers (dexedadapter.h, curves.h).
 //
-// A chunk: BeginChunk, then RenderTG for each TG (on any core, a TG on one
-// only), then one of MixStereo, Mix8 or MixMono (after every TG is done).
+// A chunk, BeginChunk then either:
+// - on the Pi's cores, RenderShare (the TGs shared out; one core mixes
+//   them as they are ready: BeginMix, MixReady, FinishStereo), or Mix8
+//   after it for the quad DAC;
+// - in one place (the patch editor, a single-core Pi): RenderTG for each
+//   TG, then MixStereo, or MixMono, which renders its one TG itself.
 class CSynthEngine
 {
 public:
@@ -196,7 +200,6 @@ public:
 	// A chunk of nFrames (at most the nChunkFrames given)
 	void BeginChunk (unsigned nFrames);		// the curves
 	void RenderTG (unsigned nTG, unsigned nFrames);	// a TG's samples, delayed
-	void RenderTGs (unsigned nFirst, unsigned nCount, unsigned nFrames); // those of TGs nFirst.. (up to m_nToneGenerators)
 	// Or shared out (the cores, after BeginChunk): RenderShare on each
 	// renders the next TG none has taken until none is left, so the cores
 	// end together however the TGs' costs differ. The core that mixes

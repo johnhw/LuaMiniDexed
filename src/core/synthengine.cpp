@@ -212,55 +212,13 @@ bool CSynthEngine::MixReady (bool bWait)
 	return true;
 }
 
+// One TG (MixMono's, and the patch editor's own loop)
 void CSynthEngine::RenderTG (unsigned nTG, unsigned nFrames)
 {
-	RenderTGs (nTG, 1, nFrames);
-}
-
-// The compressors of the TGs rendered here run four at a time
-// (CDexedAdapter::Compress4: a filter that waits on each last sample does
-// four as fast as one), after the TGs' renders, before their delays
-void CSynthEngine::RenderTGs (unsigned nFirst, unsigned nCount, unsigned nFrames)
-{
-	assert (nFirst < m_nToneGenerators);
-	unsigned nEnd = nFirst + nCount;
-	if (nEnd > m_nToneGenerators)
-	{
-		nEnd = m_nToneGenerators;
-	}
-
-	unsigned nTGs[CConfig::AllToneGenerators];	// those with a compressor due
-	unsigned nDue = 0;
-	for (unsigned nTG = nFirst; nTG < nEnd; nTG++)
-	{
-		assert (m_pTG[nTG]);
-		if (m_pTG[nTG]->getSamples (m_OutputLevel[nTG], nFrames, true))
-		{
-			nTGs[nDue++] = nTG;
-		}
-	}
-
-	unsigned i = 0;
-	for (; i + 4 <= nDue; i += 4)
-	{
-		CDexedAdapter *pTG[4];
-		float32_t *pBuffer[4];
-		for (unsigned k = 0; k < 4; k++)
-		{
-			pTG[k] = m_pTG[nTGs[i + k]];
-			pBuffer[k] = m_OutputLevel[nTGs[i + k]];
-		}
-		CDexedAdapter::Compress4 (pTG, pBuffer, nFrames);
-	}
-	for (; i < nDue; i++)
-	{
-		m_pTG[nTGs[i]]->Compress (m_OutputLevel[nTGs[i]], nFrames);
-	}
-
-	for (unsigned nTG = nFirst; nTG < nEnd; nTG++)
-	{
-		DelayTG (nTG, m_OutputLevel[nTG], nFrames);
-	}
+	assert (nTG < m_nToneGenerators);
+	assert (m_pTG[nTG]);
+	bool bDue = m_pTG[nTG]->getSamples (m_OutputLevel[nTG], nFrames, true);
+	FinishTGs (&nTG, 1, nFrames, bDue);
 }
 
 void CSynthEngine::MixStereo (float32_t *pOut, unsigned nFrames, bool bSwap)
