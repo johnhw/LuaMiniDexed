@@ -7,14 +7,16 @@
 -- C++ whoever calls it.
 --
 -- The services (M.Services) are a list: a script may add one, or change
--- one's port, before the network comes up.
+-- one's port, before the network comes up. When the network comes up, and
+-- each time it comes back, the hook point "net.up" runs (ip, hostname):
+-- the menus show the address (hooks.lua).
 
 local native = require "native"
 local bit = require "bit"
 local ffi = require "ffi"
-local display = require "display"
 local config = require "config"
 local fault = require "fault"
+local hooks = require "hooks"
 local log = require("util").logger("net")
 
 local M = {}
@@ -121,10 +123,10 @@ local function start_services()
       end
     end
   end
-  display.write(cfg.network.hostname, M.format_ip(native.md_net_ip()), "", false, false)
   publish_all()
   ready = true
   native.md_net_ready(1, 1)
+  hooks.run("net.up", M.format_ip(native.md_net_ip()), cfg.network.hostname)
 end
 
 -- Starts the network device, if the settings say so. Returns true if it is
@@ -180,6 +182,7 @@ function M.tick()
     ready = true
     native.md_net_ready(1, 1)
     publish_all()
+    hooks.run("net.up", M.format_ip(native.md_net_ip()), cfg.network.hostname)
   end
 end
 

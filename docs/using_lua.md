@@ -101,6 +101,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `tempo.start`, `tempo.stop`, `tempo.continue` | none: the transport (MIDI or `tempo.start()`) | |
 | `osc.message` | `address, args, msg`: an OSC message, before `osc.map` and the built-in addresses | Used up |
 | `file.changed` | `path, op`: a file written (`"write"`) or deleted (`"delete"`) over FTP | |
+| `net.up` | `ip, hostname`: the network came up, or came back (`ip` as text) | |
 | `screen.layout` | `panes`: the HDMI screen was laid out and its frames drawn; draw what you keep on its background | |
 | `print` | `text`: a line printed (the screen's Lua console shows them). Keep it short | |
 
