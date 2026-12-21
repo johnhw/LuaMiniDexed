@@ -443,6 +443,12 @@ These changes also apply on real hardware:
     (First Light: 140 ms) is work, not waiting between main-loop passes: its steps took
     up to 0.87 ms a 512-byte read (32 of them), 4.4 ms a TG parsed and 2.8 ms a TG applied
     (`performance.step_us`); taking several steps a pass at boot gained nothing.
+    config.txt can't shorten that wait (2026-12-21, timing restarts on .233). The card
+    already has boot_delay=0, disable_splash=1 and gpu_mem=16 (start4cd.elf). Against
+    5.62 s as it is: without the hdmi_* lines 5.66 s, with initial_turbo=60 5.66 s.
+    An empty device_tree= (no .dtb loaded) does not boot at all. What is left is the
+    EEPROM bootloader's own time (its BOOT_ORDER and HDMI diagnostics are EEPROM
+    settings, not config.txt's).
   * The screen, logger, SD card and mount take 0.05 s. Two changes to Circle
     made that 0.81 s shorter:
     * Circle's delay loop calibration took 0.27 s and only logs a
