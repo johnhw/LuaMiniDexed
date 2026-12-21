@@ -204,9 +204,9 @@ function M.run(log)
     N.md_pane_put(3, 0, 1, "abc", 3, ffi.new("uint16_t[3]", 0x010C, 0x010D, 0x010E), 0)
     local _, a = cell(3, 1, 1)
     check(a == 0x010D, "attributes a cell each")
-    check(N.md_pane_print(3, "no", 0x07) == 0, "a text pane is not printed to")
-    check(N.md_pane_print(9, "no", 0x07) == 0, "no pane 9")
-    check(N.md_pane_print(4, "printed to pane 4", 0x0A) == 1, "printed to a log pane")
+    check(N.md_pane_print(3, "no", 0x07, 0) == 0, "a text pane is not printed to")
+    check(N.md_pane_print(9, "no", 0x07, 0) == 0, "no pane 9")
+    check(N.md_pane_print(4, "printed to pane 4", 0x0A, 0) == 1, "printed to a log pane")
 
     -- the filters
     T.md_test_screen_line(3, "00:00:08.00", "alpha", "an alpha notice")

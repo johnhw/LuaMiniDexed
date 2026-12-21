@@ -543,14 +543,15 @@ extern "C"
 	/* palette place | the background's << 8) or, if NULL, */ \
 	/* nAttr. md_pane_read: what is there (into pChars and pAttrs, */ \
 	/* either NULL), the cells read. md_pane_print: a line into a log */ \
-	/* pane in nAttr (in order with the log's), 0 if not a log pane. */ \
+	/* pane in nAttr (in order with the log's), 0 if not a log pane; */ \
+	/* nKey (not 0) the same as the pane's last line's: in its place */ \
 	/* md_pane_clear: its cells to nAttr, which becomes its own (a log */ \
 	/* pane forgets its lines). md_pane_scroll: a log pane paged back */ \
 	/* nRows (< 0: forward), returns the rows it is back (0: */ \
 	/* following the log) */ \
 	X (void, md_pane_put, (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars, unsigned nLength, const uint16_t *pAttrs, unsigned nAttr)) \
 	X (unsigned, md_pane_read, (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars, uint16_t *pAttrs, unsigned nLength)) \
-	X (int, md_pane_print, (unsigned nPane, const char *pText, unsigned nAttr)) \
+	X (int, md_pane_print, (unsigned nPane, const char *pText, unsigned nAttr, uint32_t nKey)) \
 	X (void, md_pane_clear, (unsigned nPane, unsigned nAttr)) \
 	X (int, md_pane_scroll, (unsigned nPane, int nRows))
 

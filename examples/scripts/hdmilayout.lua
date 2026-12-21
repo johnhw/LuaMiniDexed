@@ -93,7 +93,10 @@ local Missed = { { 0, "bright_green" }, { 1e9, "bright_red" } }    -- (any at al
 -- The MIDI and OSC logs: the newest Keep messages kept in a ring as they
 -- come (MIDI's bytes, OSC's address and first arguments, made into text
 -- only when shown: nothing made per message), and printed a few times a
--- second, so a flood costs little.
+-- second, so a flood costs little. A control's changes (a CC, bend or
+-- aftertouch; an OSC address with the same arguments but its value) come
+-- one after another in place, on one line, while nothing else comes
+-- between (the line's key: panel:print).
 
 local Keep = 24
 
@@ -117,19 +120,20 @@ hooks.on("midi.after", function(dev, data, n)
   push(midi_log, status, n > 1 and data[1] or 0, n > 2 and data[2] or 0, n)
 end, { order = 100 })
 
--- A MIDI message as a line of the log, and its colour
+-- A MIDI message as a line of the log, its colour, and its key (a
+-- control's: its changes on one line)
 local function midi_line(status, d1, d2, n)
   local kind, ch = status - status % 16, status % 16 + 1
   if status == 0xF0 then return ("SysX     %d bytes"):format(n), "bright_magenta"
   elseif kind == 0x90 and d2 > 0 then
     return ("NtOn %2d  %-4s %3d"):format(ch, note(d1), d2), "bright_green"
   elseif kind == 0x80 or kind == 0x90 then return ("NtOf %2d  %-4s"):format(ch, note(d1)), 214
-  elseif kind == 0xB0 then return ("CC%-3d%2d  %d"):format(d1, ch, d2), "white"
-  elseif kind == 0xE0 then return ("Bend %2d  %+d"):format(ch, d1 + d2 * 128 - 8192), 75
+  elseif kind == 0xB0 then return ("CC%-3d%2d  %d"):format(d1, ch, d2), "white", status * 256 + d1
+  elseif kind == 0xE0 then return ("Bend %2d  %+d"):format(ch, d1 + d2 * 128 - 8192), 75, status
   elseif kind == 0xC0 then return ("Prog %2d  %d"):format(ch, d1 + 1), "bright_cyan"
-  elseif kind == 0xD0 then return ("ChAT %2d  %d"):format(ch, d1), "cyan"
+  elseif kind == 0xD0 then return ("ChAT %2d  %d"):format(ch, d1), "cyan", status
   end
-  return ("PoAT %2d  %-4s %3d"):format(ch, note(d1), d2), "cyan"        -- (0xA0)
+  return ("PoAT %2d  %-4s %3d"):format(ch, note(d1), d2), "cyan", status * 256 + d1  -- (0xA0)
 end
 
 local function osc_value(v)
@@ -141,8 +145,13 @@ hooks.on("osc.message", function(address, args)
   if not P.enabled("osc") then return end
   push(osc_log, address, args[1], args[2], args[3])
 end, { order = 100 })
+-- An OSC message's line, colour and key: its address and arguments but
+-- the last (the value: "/tg/1/cutoff", "/midi/cc 1 74")
 local function osc_line(address, a, b, c)
-  return ("%-16s %s %s %s"):format(address, osc_value(a), osc_value(b), osc_value(c)), "bright_white"
+  local key = c ~= nil and ("%s %s %s"):format(address, osc_value(a), osc_value(b))
+              or b ~= nil and ("%s %s"):format(address, osc_value(a)) or address
+  return ("%-16s %s %s %s"):format(address, osc_value(a), osc_value(b), osc_value(c)),
+         "bright_white", key
 end
 
 -- A log's ring printed to its panel (if shown and on), oldest first
@@ -152,7 +161,7 @@ local function flush(name, r, line)
     if r.dropped > 0 then panel:print(("(%d more)"):format(r.dropped), panel.label) end
     local i = (r.next - r.count - 1) % Keep + 1
     for _ = 1, r.count do
-      panel:print(line(r.a[i], r.b[i], r.c[i], r.d[i]))
+      panel:print(line(r.a[i], r.b[i], r.c[i], r.d[i]))     -- (text, colour, key)
       i = i % Keep + 1
     end
   end

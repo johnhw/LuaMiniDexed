@@ -298,12 +298,13 @@ void CScreenConsole::LineHandler (TLogSeverity Severity, const char *pSource,
 // A line into the ring, made outside the lock (the UTF-8 to cells takes
 // a while); a printed line (nPane > 0) belongs to its pane's place
 void CScreenConsole::PushLine (unsigned nSeverity, unsigned nPane, unsigned nAttr,
-			       const char *pTime, const char *pSource, const char *pText)
+			       const char *pTime, const char *pSource, const char *pText, u32 nKey)
 {
 	TLine Line;
 	Line.Severity = (u8) (nSeverity <= LogDebug ? nSeverity : LogNotice);
 	Line.Pane = (u8) nPane;
 	Line.Attr = (u16) nAttr;
+	Line.Key = nPane != 0 ? nKey : 0;
 	Line.Place = nPane != 0 ? m_PlaceId[nPane] : 0;
 	CopyString (Line.Time, pTime, MaxTime);
 	CopyCells (Line.Source, pSource, MaxSource);
@@ -539,13 +540,13 @@ unsigned CScreenConsole::ReadCells (unsigned nPane, unsigned nCol, unsigned nRow
 }
 
 // A line into a log pane, as the log's come (in order with them)
-bool CScreenConsole::Print (unsigned nPane, const char *pText, unsigned nAttr)
+bool CScreenConsole::Print (unsigned nPane, const char *pText, unsigned nAttr, u32 nKey)
 {
 	if (nPane == 0 || nPane > m_nPanes || m_Pane[nPane].Kind != KindLog)
 	{
 		return false;
 	}
-	PushLine (LogNotice, nPane, nAttr, "", "", pText);
+	PushLine (LogNotice, nPane, nAttr, "", "", pText, nKey);
 	return true;
 }
 
@@ -566,6 +567,7 @@ void CScreenConsole::ClearPane (unsigned nPane, unsigned nAttr)
 		rPane.Back = 0;
 		rPane.Redraw = false;
 		rPane.Since = m_nHistoryIn;
+		rPane.LastKey = 0;
 	}
 	ClearCells (nPane, (u16) nAttr);
 }
@@ -1008,13 +1010,14 @@ void CScreenConsole::DrainLog (void)
 	m_LogLock.Acquire ();
 	unsigned nEnd = m_nLogIn;
 	m_LogLock.Release ();
+	TLine Line;
 	while (true)
 	{
 		m_LogLock.Acquire ();
 		bool bAny = (int) (nEnd - m_nLogOut) > 0;	// (m_nLogOut may pass nEnd: PushLine)
 		if (bAny)
 		{
-			m_History[m_nHistoryIn % HistoryLines] = m_Log[m_nLogOut % LogLines];
+			Line = m_Log[m_nLogOut % LogLines];
 			m_nLogOut++;
 		}
 		m_LogLock.Release ();
@@ -1022,20 +1025,52 @@ void CScreenConsole::DrainLog (void)
 		{
 			return;
 		}
-		const TLine &rLine = m_History[m_nHistoryIn % HistoryLines];
-		m_nHistoryIn++;
 		m_Stats.lines++;
+		if (Replaces (Line))
+		{
+			continue;
+		}
+		unsigned nLine = m_nHistoryIn;
+		m_History[nLine % HistoryLines] = Line;
+		m_nHistoryIn++;
+		const TLine &rLine = m_History[nLine % HistoryLines];
 
 		for (unsigned i = 1; i <= m_nPanes; i++)
 		{
 			TPane &rPane = m_Pane[i];
-			if (   rPane.Kind == KindLog && rPane.Back == 0 && !rPane.Redraw
-			    && Takes (rPane, i, rLine))
+			if (rPane.Kind != KindLog || !Takes (rPane, i, rLine))
+			{
+				continue;
+			}
+			rPane.LastLine = nLine;
+			rPane.LastKey = rLine.Key;
+			if (rPane.Back == 0 && !rPane.Redraw)
 			{
 				WrapLine (rPane, rLine, [&] (const TCell *pRow) { AddRow (rPane, pRow); });
 			}
 		}
 	}
+}
+
+// A printed line with a key, its pane's last line's: in that line's place
+// in the history, the pane written again from it (only its changed cells
+// are drawn); true if so
+bool CScreenConsole::Replaces (const TLine &rLine)
+{
+	if (rLine.Key == 0 || rLine.Pane == 0 || rLine.Pane > m_nPanes)
+	{
+		return false;
+	}
+	TPane &rPane = m_Pane[rLine.Pane];
+	if (   rPane.Kind != KindLog || rPane.LastKey != rLine.Key
+	    || m_nHistoryIn - rPane.LastLine > m_nHistoryIn - Oldest (rPane)	// (gone from the history)
+	    || !Takes (rPane, rLine.Pane, rLine))
+	{
+		return false;
+	}
+	m_History[rPane.LastLine % HistoryLines] = rLine;
+	rPane.Redraw = true;
+	return true;
 }
 
 // A row to scroll into a log pane at the next frame. More rows than the

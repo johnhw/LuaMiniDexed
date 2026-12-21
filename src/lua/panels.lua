@@ -26,7 +26,7 @@
 --   panels.stop()           the panels forgotten: no longer updated or laid
 --                           out again (what they drew stays until the next
 --                           layout)
---   panels.get(name)        a panel shown, or nil: panel:print(text, fg)
+--   panels.get(name)        a panel shown, or nil: panel:print(text, fg, key)
 --                           into its log; panel.fg, bg, label, on, off,
 --                           error its colours
 --   panels.page(pages [, name])   the tables shown (panels.table; in the
@@ -185,7 +185,7 @@
 --           (screenconsole.lua), focused with F12. The panel's last widget
 --   panels.log({ heading, level, source, wrap, source_width })   the rows left: a log
 --           pane (level "none" by default: only what is printed to it,
---           panel:print(text, fg)); heading a row above it; source_width
+--           panel:print(text, fg, key): key as pane:print's); heading a row above it; source_width
 --           as a screen pane's
 --
 -- A panel takes a text pane only if it has a widget that changes, and a
@@ -1335,7 +1335,7 @@ local Panel = {}
 Panel.__index = Panel
 
 -- (a panel of a layout since gone: the panel of its name now, if any)
-function Panel:print(text, fg)
+function Panel:print(text, fg, key)
   local p = self
   if p.gone then
     p = shown and p.name and shown.by_name[p.name]
@@ -1343,7 +1343,7 @@ function Panel:print(text, fg)
   end
   if p.disabled then return end
   if not p.log_pane then fail("panel %s has no log", p.name or "?") end
-  p.log_pane:print(text, fg)
+  p.log_pane:print(text, fg, nil, key)
 end
 
 -- A surface: a pane, the panel's inside at (ox, oy) in it, its colours

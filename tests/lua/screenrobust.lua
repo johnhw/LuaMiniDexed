@@ -130,8 +130,8 @@ function M.run(log)
     check(N.md_pane_read(17, 0, 0, cbuf, nil, 1) == 0, "read pane 17: nothing")
     check(N.md_pane_read(1, 0xFFFFFFFF, 0, cbuf, nil, 8) == 0, "read far right: nothing")
     check(N.md_pane_read(1, 0, 0, nil, nil, 8) == 8, "read into nothing: counted")
-    check(N.md_pane_print(0, "x", 7) == 0 and N.md_pane_print(1, "x", 7) == 0
-          and N.md_pane_print(17, "x", 7) == 0 and N.md_pane_print(2, nil, 7) == 0,
+    check(N.md_pane_print(0, "x", 7, 0) == 0 and N.md_pane_print(1, "x", 7, 0) == 0
+          and N.md_pane_print(17, "x", 7, 0) == 0 and N.md_pane_print(2, nil, 7, 0) == 0,
           "print to the background, a text pane, no pane, nothing: refused")
     check(N.md_pane_scroll(2, 0x7FFFFFFF) >= 0 and N.md_pane_scroll(2, -0x80000000) == 0,
           "scroll the most either way")

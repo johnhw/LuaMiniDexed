@@ -57,7 +57,12 @@
 --                           text may be a list of runs, each text then its
 --                           colour (a colour or { fg, bg }):
 --                             pane:put(0, 3, { "Vol ", "dim", "100", "bright_white" })
---   pane:print(text, fg, bg)          a line (or lines) into a log pane
+--   pane:print(text, fg, bg, key)     a line (or lines) into a log pane;
+--                           key (any value, for one line): the same as
+--                           the pane's last line's, and it takes that
+--                           line's place (a value changing, in place, as
+--                           a sweep of one control), if no other line
+--                           came to the pane since
 --   pane:clear(fg, bg)      every cell blank; fg and bg become the pane's
 --                           (a log pane forgets its lines)
 --   pane:page(rows)         a log pane paged back (< 0: forward; nil:
@@ -205,6 +210,7 @@
 -- cut there.
 
 local ffi = require "ffi"
+local bit = require "bit"
 local native = require "native"
 local config = require "config"
 local hooks = require "hooks"
@@ -492,15 +498,28 @@ function Pane:put(col, row, text, fg, bg)
              colour(fg, self.fg), colour(bg, self.bg))
 end
 
-function Pane:print(text, fg, bg)
+-- A key as md_pane_print's: a number from 1 (0 is none), FNV-1a of its
+-- text (two keys alike are as rare as a 32-bit hash's clash)
+local function key_of(key)
+  if key == nil then return 0 end
+  local h = 2166136261
+  local s = tostring(key)
+  for i = 1, #s do h = bit.tobit(bit.bxor(h, s:byte(i)) * 16777619) end
+  h = h % 4294967296
+  return h ~= 0 and h or 1
+end
+
+function Pane:print(text, fg, bg, key)
   if self.kind ~= "log" then fail("pane %s is not a log pane", self.name or self.index) end
   local a = colour(fg, self.fg) + 256 * colour(bg, self.bg)
   if getmetatable(text) == Raw then
-    native.md_pane_print(self.index, text[1], a)
+    native.md_pane_print(self.index, text[1], a, key_of(key))
     return
   end
-  for line in (tostring(text) .. "\n"):gmatch("([^\n]*)\n") do
-    native.md_pane_print(self.index, M.cells(line), a)
+  text = tostring(text)
+  local k = key ~= nil and not text:find("\n", 1, true) and key_of(key) or 0
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    native.md_pane_print(self.index, M.cells(line), a, k)
   end
 end
 

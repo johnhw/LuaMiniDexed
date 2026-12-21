@@ -1402,10 +1402,10 @@ unsigned md_pane_read (unsigned nPane, unsigned nCol, unsigned nRow, char *pChar
 	       ? s_pScreenConsole->ReadCells (nPane, nCol, nRow, pChars, pAttrs, nLength) : 0;
 }
 
-int md_pane_print (unsigned nPane, const char *pText, unsigned nAttr)
+int md_pane_print (unsigned nPane, const char *pText, unsigned nAttr, uint32_t nKey)
 {
 	return s_pScreenConsole != 0 && pText != 0
-	       && s_pScreenConsole->Print (nPane, pText, nAttr) ? 1 : 0;
+	       && s_pScreenConsole->Print (nPane, pText, nAttr, nKey) ? 1 : 0;
 }
 
 void md_pane_clear (unsigned nPane, unsigned nAttr)

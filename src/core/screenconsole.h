@@ -135,7 +135,10 @@ public:
 		  unsigned nLength, const u16 *pAttrs, unsigned nAttr);
 	unsigned ReadCells (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars,
 			    u16 *pAttrs, unsigned nLength) const;
-	bool Print (unsigned nPane, const char *pText, unsigned nAttr);
+	// A line into log pane nPane; with nKey (not 0) the same as its last
+	// line's, it takes that line's place (a value changing: in place, not
+	// a line each), if no other line came to the pane between
+	bool Print (unsigned nPane, const char *pText, unsigned nAttr, u32 nKey = 0);
 	void ClearPane (unsigned nPane, unsigned nAttr);
 	int ScrollBack (unsigned nPane, int nRows);
 	void SetPalette (unsigned nIndex, u32 nRGB);
@@ -213,6 +216,7 @@ private:
 		u8 Pane;			// 0: a log line; else printed to that pane
 		u16 Attr;			// a printed line's
 		u16 Place;			// a printed line's: its pane's m_PlaceId then
+		u32 Key;			// a printed line's (Print): 0, or as its pane's last
 		char Time[MaxTime];
 		char Source[MaxSource];
 		char Text[MaxText];
@@ -237,6 +241,10 @@ private:
 		unsigned Back;			// rows paged back (0: following)
 		bool Redraw;			// written again from the history
 		unsigned Since;			// the history before this is cleared
+		// log: the last line it took (a history number) and its key (0:
+		// none, or none since: a line in its place, Print)
+		unsigned LastLine;
+		u32 LastKey;
 	};
 	struct TJob				// a 2D pixel copy: nCount blocks of nBytes,
 	{					// each stride skipped after each block
@@ -253,7 +261,8 @@ private:
 	static void LineHandler (TLogSeverity Severity, const char *pSource,
 				 const char *pMessage, const char *pTime, void *pParam);
 	void PushLine (unsigned nSeverity, unsigned nPane, unsigned nAttr, const char *pTime,
-		       const char *pSource, const char *pText);
+		       const char *pSource, const char *pText, u32 nKey = 0);
+	bool Replaces (const TLine &rLine);
 	void DrainLog (void);
 	bool Takes (const TPane &rPane, unsigned nPane, const TLine &rLine) const;
 	template <typename TEmit> void WrapLine (const TPane &rPane, const TLine &rLine,
