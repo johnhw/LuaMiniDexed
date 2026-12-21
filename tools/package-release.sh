@@ -131,6 +131,17 @@ mkdir -p "$CACHE/firmware"
 	(cd "$CACHE/firmware" && make -f "$CLONE/circle-stdlib/libs/circle/addon/wlan/firmware/Makefile")
 mkdir -p "$CARD/firmware"
 cp "$CACHE"/firmware/* "$CARD/firmware/"
+# The release's hardware: a DAC on I2S, a 16x2 LCD on an I2C backpack at
+# 0x27 and the encoder on its default pins (as the README's pinout); each
+# line is changed in place, so the file reads as it plays
+release_setting() {	# FROM TO: one line of the card's minidexed.lua
+	[ "$(grep -c -F -- "$1" "$CARD/minidexed.lua")" = 1 ] ||
+		{ echo "package-release.sh: not once in minidexed.lua: $1" >&2; exit 1; }
+	FROM=$1 TO=$2 perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/' "$CARD/minidexed.lua"
+}
+release_setting '  device = "pwm",     ' '  device = "i2s",     '
+release_setting '  type = "none",    ' '  type = "hd44780", '
+release_setting '  i2c_address = nil,        -- nil: on GPIO pins' '  i2c_address = 0x27,       -- nil: on GPIO pins'
 # A Pi 4's TG preset, by name (one image serves every model)
 printf '\n-- A Pi 4 plays 32 TGs at 48 kHz (lua/tgpresets.lua)\nif platform.Model == 4 then engine.preset = "TG32 48kHz" end\n' >> "$CARD/minidexed.lua"
 grep -q '^\s*enabled = false,.*master switch' "$CARD/minidexed.lua" ||

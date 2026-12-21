@@ -62,9 +62,11 @@ B. From the files (for tinkering: to update a card, or to use the whole card)
 
 Then, on the card:
 
-   - Choose your hardware in minidexed.lua, a text file: the sound output
-     (sound.device = "pwm" for the headphone jack, "i2s" for a DAC, "hdmi"),
-     the display, the buttons and encoder. If your board has a preset in
+   - Choose your hardware in minidexed.lua, a text file. The card is set up
+     for a DAC (sound.device = "i2s"; "pwm" for the headphone jack, "hdmi"),
+     a 16x2 LCD on an I2C backpack at 0x27 (display.type = "hd44780",
+     hd44780.i2c_address = 0x27) and the encoder on GPIO 10, 9 and 11; change
+     the display, the buttons and encoder to match yours. If your board has a preset in
      boards/, the line board = "NAME" sets all of that.
    - For more voices, run getsysex.sh on a computer, and copy the sysex/voice
      folder it makes onto the card.

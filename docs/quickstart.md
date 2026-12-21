@@ -15,15 +15,18 @@ what every TG plays: its voice, its MIDI channel, its volume and so on.
   plays 8 TGs, and a Pi 1 or the first Zero plays one.
 - **A microSD card,** any size. Everything on it is erased.
 - **The Pi's power supply.**
-- **Headphones or speakers.** The headphone socket works straight away
-  (clean on a Pi 4, noisy on older ones). For better sound, use an I2S DAC
-  board (a PCM5102A or PCM5122), or HDMI: see
+- **Headphones or speakers,** on an I2S DAC board (a PCM5102A or
+  PCM5122): the card is set up for one. The sound also goes to an HDMI
+  monitor's speakers. For the Pi's own headphone socket (clean on a Pi 4,
+  noisy on older ones), change one setting: see
   [Other sound outputs](#other-sound-outputs). The Pi 5, Pi 400 and Zero
   have no headphone socket.
 - **A MIDI keyboard with USB.** No MIDI keyboard? A USB computer keyboard
   plays notes too.
-- Optional: a small display (16x2 LCD or OLED) and a rotary knob (KY-040
-  encoder), for the menus.
+- Optional: a 16x2 LCD on an I2C backpack (address 0x27) and a rotary knob
+  (KY-040 encoder on GPIO 10, 9 and 11), for the menus: the card is set up
+  for both. Another display needs a setting changed. An HDMI monitor shows
+  the dashboard.
 
 ## 1. Make the SD card
 
@@ -44,8 +47,8 @@ That's it: the card is complete. (balenaEtcher works too.)
 ## 2. Plug in and play
 
 1. Put the card in the Pi.
-2. Plug the keyboard into a USB socket and the headphones into the
-   headphone socket.
+2. Plug the keyboard into a USB socket and the headphones or speakers into
+   the DAC.
 3. Plug in the power. A second or two later, MiniDexed is ready.
 4. Play. The start-up performance answers on any MIDI channel. Try the mod
    wheel, the sustain pedal and aftertouch.
@@ -134,17 +137,20 @@ knobs that jump.
 
 ## Other sound outputs
 
-For a DAC, HDMI or a display, change a setting or two on the card:
+The card is set up for a DAC and a 16x2 LCD on an I2C backpack at 0x27. For
+the headphone socket, HDMI alone or another display, change a setting or two
+on the card:
 
 1. Put the card in your computer. It shows as a drive.
 2. Open `minidexed.lua` in a text editor (Notepad, TextEdit). Lines starting
    with `--` are notes; everything else is a setting.
-3. Under `-- Sound output`, change `device = "pwm"` to `device = "i2s"` for a
-   DAC, or `device = "hdmi"` for HDMI. Keep the quotes and the comma.
-4. For a display, under `display = {`, change `type = "none"` to
-   `type = "hd44780"` (a 16x2 LCD), `"ssd1306"` (a small OLED) or
-   `"st7789"`. A 16x2 LCD on an I2C backpack also needs its address: under
-   `hd44780 = {`, set `i2c_address = 0x27`.
+3. Under `-- Sound output`, change `device = "i2s"` to `device = "pwm"` for
+   the headphone socket, or `device = "hdmi"` for HDMI alone. Keep the quotes
+   and the comma.
+4. For another display, under `display = {`, change `type = "hd44780"` to
+   `"ssd1306"` (a small OLED), `"st7789"`, or `"none"`. A 16x2 LCD at another
+   I2C address: under `hd44780 = {`, change `i2c_address = 0x27`; one wired
+   to the pins, not I2C: `i2c_address = nil`.
 5. Save, put the card back in the Pi and power it on.
 
 Some ready-made boards have a preset in `boards/` on the card that sets all

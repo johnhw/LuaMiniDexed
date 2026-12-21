@@ -194,12 +194,12 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 - In the case of Raspberry Pi 4, Update the firmware and bootloader to the latest version (not doing this may cause USB reliability issues)
 - Download `MiniDexed-VERSION-image.zip` from [GitHub Releases](../../releases), unzip it, and write the `.img` file to an SD/microSD card with Raspberry Pi Imager ("Use custom") or balenaEtcher. That card is complete. (The `-files.zip` holds the same card's files, for updating a card without erasing it or for tinkering, and the `-editor.zip` the patch editor; see the [Quick start](docs/quickstart.md).)
 - Put SD/microSD card into Raspberry Pi 1, 2, 3 or 4, or 400 (Zero and Zero 2 can be used but need HDMI or a supported i2c DAC for audio out)
-- Attach headphones to the headphone jack using `sound.device = "pwm"` in `minidexed.lua` (default) (poor audio quality)
-- Alternatively, attach a  PCM5102A or PCM5122 based DAC and select I2S sound output using `sound.device = "i2s"` in `minidexed.lua` (best audio quality)
+- Attach a PCM5102A or PCM5122 based DAC (best audio quality): the release's card selects I2S sound output (`sound.device = "i2s"` in `minidexed.lua`)
+- Alternatively, attach headphones to the headphone jack using `sound.device = "pwm"` in `minidexed.lua` (poor audio quality except on a Pi 4)
 - Alternatively, attach a HDMI display with sound and select HDMI sound output using `sound.device = "hdmi"` in `minidexed.lua` (this may introduce slight latency). With a DAC or the headphone jack, the sound goes to an HDMI monitor as well, by default
 - Optionally, plug in an HDMI monitor or TV: it shows the dashboard, the menus (worked from a USB PC keyboard), a Lua console and the log
 - Attach a MIDI keyboard via USB (alternatively you can build a circuit that allows you to attach a "traditional" MIDI keyboard using a DIN connector, or use a DIN-MIDI-to-USB adapter)
-- If you are using a LCDC1602 with an i2c "backpack" board, then you need to set `display.type = "hd44780"` and `hd44780.i2c_address = 0x27` (or another address your i2c "backpack" board is set to) in `minidexed.lua`
+- The release's card expects a LCDC1602 on an i2c "backpack" board at address 0x27 (`display.type = "hd44780"`, `hd44780.i2c_address = 0x27` in `minidexed.lua`; change the address to the one your backpack is set to), and the rotary encoder on GPIO 10, 9 and 11. For an LCD wired to the GPIO pins set `hd44780.i2c_address = nil`; for another display, change `display.type`
 - Boot
 - Start playing
 - If the system seems to become unresponsive after a few seconds, remove `usbspeed=full` from `cmdline.txt` and repeat ([details](https://github.com/probonopd/MiniDexed/issues/39))

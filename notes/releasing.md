@@ -107,7 +107,13 @@ name then gets the commit's hash, for test builds. It works in this order:
 4. **Card files:** stages the SD card's files as CI does:
    - Circle's boot files;
    - `config.txt`, and `cmdline.txt` (`usbspeed=full fast=true socmaxtemp=78`);
-   - the default `minidexed.lua` (network off) and `performance.lua`;
+   - the default `minidexed.lua` (network off) and `performance.lua` (First Light, as
+     bank 1, performance 1); in the card's `minidexed.lua` the script sets the release's
+     hardware (the user, 2026-12-21): `sound.device = "i2s"` (a DAC), `display.type =
+     "hd44780"` with `hd44780.i2c_address = 0x27` (a 16x2 LCD on an I2C backpack), the
+     encoder on its default pins (10, 9, 11); the screen is on, and with it the sound to
+     HDMI (`sound.also_hdmi`). `config.txt` has `disable_overscan=1` (a whole 1080p
+     screen), and no `hdmi_force_hotplug` (no framebuffer without a monitor);
    - **a Pi 4's TG preset: `TG32 48kHz`** (`engine.preset`, `lua/tgpresets.lua`) in
      default image builds (the user, 2026-12-21). One image serves every model, so the
      shipped `minidexed.lua` sets it for a Pi 4 only:
@@ -151,8 +157,8 @@ name then gets the commit's hash, for test builds. It works in this order:
 
 1. **Contents:** unzip the zips in a new directory. The image's partition must hold
    every `kernel*.img` (`mdir -i IMG@@1M ::/`). `minidexed.lua` must have
-   `enabled = false` for the network, and give a Pi 4 the `TG32 48kHz` preset (step
-   3.4). `wpa_supplicant.conf` must be the template. In the
+   `enabled = false` for the network, give a Pi 4 the `TG32 48kHz` preset (step
+   3.4), and have `device = "i2s"`, `type = "hd44780"` and `i2c_address = 0x27`. `wpa_supplicant.conf` must be the template. In the
    editor zip, `python3 patch_editor/serve.py` must open the editor and play.
 2. **Boot:** write the image to a card (or copy the files over FTP) and boot a Pi from it.
    It must show the version, play, and take a module copied from `lua-modules/`.
