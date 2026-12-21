@@ -1,4 +1,5 @@
-wait 1500
+wait until 10000 require("main").settled
+wait 50
 trace synth on
 lua menu = require "menu"; cut = require("targets").find("tg1.cutoff")
 lua function show(what) local it, e = menu.current(); print(("-- %s: %s %s, cutoff %d"):format(what, it and it.name or "-", e and "(editing)" or "(highlighted)", cut.get(1))) end

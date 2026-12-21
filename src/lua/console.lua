@@ -72,6 +72,7 @@ M.MaxCount = 1000               -- menu EVENT COUNT's largest count
 M.MaxLine = 4096                -- the longest line kept
 M.MaxWait = 86400000    -- wait's longest, ms (a day)
 local resume_at = 0             -- clock (us) before which nothing runs ("wait")
+local until_fn = nil            -- "wait until": true once the commands go on
 
 local clock_us = sched.now
 
@@ -225,13 +226,24 @@ commands.sysex = { function(args)
   log("sysex: %d messages from %s", count, path)
 end, "FILE [DEVICE]", "inject the SysEx messages of a .syx file (relative to console.ScriptDir, SD:/test)" }
 
-commands.wait = { function(args)
-  local ms = tonumber(args[1])
-  if not ms or ms ~= ms or ms < 0 or ms > M.MaxWait then
-    return nil, ("usage: wait MS (0 to %d)"):format(M.MaxWait)
+commands.wait = { function(args, rest)
+  local cond = args[1] == "until" and rest:match("^%s*until%s+%S+%s+(.+)$")
+  local ms = tonumber(args[cond and 2 or 1])
+  if not ms or ms ~= ms or ms < 0 or ms > M.MaxWait or (args[1] == "until" and not cond) then
+    return nil, ("usage: wait MS, or wait until MS CODE (MS: 0 to %d)"):format(M.MaxWait)
   end
   resume_at = clock_us() + ms * 1000
-end, "MS", "wait before running the next command" }
+  if cond then
+    local chunk, err = loadstring("return " .. cond, "=wait until")
+    if not chunk then return nil, err end
+    jit.off(chunk, true)        -- (interpreted: the watchdog can stop it)
+    -- (an error counts as false: the time limit still ends the wait)
+    until_fn = function()
+      local ok, v = pcall(chunk)
+      return ok and v
+    end
+  end
+end, "MS | until MS CODE", "wait before running the next command; until: until the Lua expression CODE is true, MS at most" }
 
 commands.trace = { function(args)
   if not args[1] then
@@ -723,7 +735,7 @@ end
 -- C++, for the new Lua state's console
 function M.before_reset()
   local text = table.concat(pending, "\n") .. (pending[1] and "\n" or "") .. partial
-  pending, depths, partial, held = {}, {}, "", ""
+  pending, depths, partial, held, until_fn = {}, {}, "", "", nil
   native.md_con_unread(text, #text)
 end
 
@@ -748,7 +760,17 @@ function M.poll()
     queue(lines)
   end
 
-  while pending[1] and clock_us() >= resume_at do
+  if until_fn then
+    if until_fn() then
+      until_fn, resume_at = nil, 0
+    elseif clock_us() >= resume_at then
+      log("wait until: still false after its time: going on")
+      until_fn = nil
+    else
+      return
+    end
+  end
+  while pending[1] and clock_us() >= resume_at and not until_fn do
     native.md_watchdog_kick()   -- each command is timed on its own
     depth = table.remove(depths, 1) or 0
     M.execute(table.remove(pending, 1))

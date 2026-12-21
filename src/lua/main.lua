@@ -232,6 +232,7 @@ M.boot = {
     -- after M.PlayingDelay ms), the log is written to the card
     -- (logging.File) and the display says how many, and the first
     once_playing(function()
+      M.settled = true
       if fault.problem_count == 0 then return end
       logging.save()
       menu.show_problems()
@@ -253,6 +254,8 @@ M.boot = {
 
 M.NetworkDelay = 3000           -- ms: the network started, at the latest
 M.PlayingDelay = 5000           -- ms: the boot's problems shown, and its settings kept, at the latest
+M.settled = false               -- true once the boot's problems are shown (if any): the
+                                -- start-up done (tests: "wait until MS require('main').settled")
 M.ProblemWait = 500             -- ms after the start-up performance plays (its redraw first)
 
 -- SD:/lua/startup.lua, if it exists, runs before the boot steps: it may

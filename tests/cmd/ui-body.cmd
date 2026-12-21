@@ -2,7 +2,10 @@
 # the menu encoder's switch (pin 11) released: QEMU's pins read low
 pin 11 1
 wait 30
-# the boot's problems message (the test card's bad banks) taken away first
+# the boot's problems message (the test card's bad banks) taken away first,
+# once it shows
+wait until 10000 require("main").settled
+wait 50
 menu back
 wait 30
 trace menu on
