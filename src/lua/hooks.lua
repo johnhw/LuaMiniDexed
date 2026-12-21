@@ -185,7 +185,8 @@ for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_afte
         "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
         "ui.event", "ui.input", "keys", "display.draw", "menu.build", "menu.shown", "performance.load",
         "performance.applied", "performance.save", "tempo.start", "tempo.stop",
-        "tempo.continue", "tick", "file.changed", "screen.layout", "print" } do
+        "tempo.continue", "tick", "file.changed", "screen.layout", "print",
+        "net.up", "voice.edited", "target.moved", "learn.learnt", "learn.several" } do
   M.Points[p] = true
 end
 

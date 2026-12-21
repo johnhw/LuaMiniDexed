@@ -12,7 +12,7 @@
 local native = require "native"
 local bit = require "bit"
 local ffi = require "ffi"
-local display = require "display"
+local hooks = require "hooks"
 local config = require "config"
 local fault = require "fault"
 local log = require("util").logger("net")
@@ -111,7 +111,7 @@ local function start_services()
       end
     end
   end
-  display.write(cfg.network.hostname, M.format_ip(native.md_net_ip()), "", false, false)
+  hooks.run("net.up", M.format_ip(native.md_net_ip()), cfg.network.hostname)
   publish_all()
   ready = true
   native.md_net_ready(1, 1)
