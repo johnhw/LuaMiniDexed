@@ -15,6 +15,10 @@
 //   schema.sections.op.get('rates.0')             a field, by its path
 //   schema.sections.effects.get('delay.level')    an effect's parameter
 //   schema.waves.get('W5')                        a wave and its params
+//   schema.responses.get('soft')                  a named response: points, interp
+//   schema.initVoice                              INIT VOICE, 156 bytes (its operators on)
+//   schema.ext                                    an operator's extension: size, at[name]
+//   schema.sysex                                  the Pi's upload protocol (topi.js)
 //   fxNumber(f, v)     an effect's value v as its number (fx.lua's
 //                      to_number: a switch true, false, "on", "off" or a
 //                      number; a choice its name, any case, or its index,
@@ -38,8 +42,13 @@ export function completeSchema(raw, engine) {
 		sections[name] = map;
 	}
 	sections.effects = new Map(effectFields(engine).map(f => [f.path, f]));
-	const waves = new Map(raw.waves.map(w => [w.name, w]));
-	return { sections, waves, raw };
+	return {
+		sections,
+		waves: new Map(raw.waves.map(w => [w.name, w])),
+		responses: new Map((raw.responses ?? []).map(r => [r.name, r])),
+		initVoice: Uint8Array.from(raw.init_voice.match(/../g), h => parseInt(h, 16)),
+		ext: raw.ext, sysex: raw.sysex,
+	};
 }
 
 const FlagLog = 2;			// (audio/effect_param.h: steps multiply)

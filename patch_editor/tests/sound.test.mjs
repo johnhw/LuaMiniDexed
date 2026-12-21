@@ -160,7 +160,7 @@ test('responses through the engine\'s curves', async () => {
 	assert.equal(r.sound.response('linear'), null);
 	// as the Pi makes them (vectors/responses.json: from the real Pi)
 	const pi = JSON.parse(readFileSync(new URL('vectors/responses.json', import.meta.url), 'utf8')).responses;
-	assert.deepEqual(Object.keys(pi).sort(), schema.raw.responses.map(x => x.name).sort());
+	assert.deepEqual(Object.keys(pi).sort(), [...schema.responses.keys()].sort());
 	for (const [name, t] of Object.entries(pi)) assert.deepEqual([...r.sound.response(name)], t, name);
 	for (const t of [soft, hard, r.sound.response('s-curve')]) {
 		assert.equal(t[0], 0);

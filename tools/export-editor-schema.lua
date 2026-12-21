@@ -12,6 +12,10 @@
 --                 with the engine's curves (as response.lua does)
 --   tg            a TG's settings (perffile.lua's tg_schema)
 --   performance   the performance's own (perffile.lua's extra_schema)
+--   init_voice    INIT VOICE's 156 bytes in hex (voices.lua's, its
+--                 operators on): what a voice table leaves out
+--   ext           an operator's extension's bytes (voices.lua's ExtFields):
+--                 size, and at: each field's offset by its name
 --   sysex         the Pi's upload protocol (scripts.lua): the header, the
 --                 command numbers, the answers' statuses by name, and the
 --                 largest script, performance and names it takes
@@ -159,6 +163,12 @@ local tg, performance = {}, {}
 for _, row in ipairs(perf.tg_schema) do tg[#tg + 1] = setting(row) end
 for _, row in ipairs(perf.extra_schema) do performance[#performance + 1] = setting(row) end
 
+local init_voice = (voices.InitVoice .. string.char(63)):gsub(".", function(c)
+  return ("%02X"):format(c:byte())
+end)
+local ext = { size = voices.ExtSize, at = {} }
+for _, f in ipairs(voices.ExtFields) do ext.at[f[1]] = f[2] end
+
 -- scripts.lua (loaded last: it puts its own require in place of the
 -- global one, put back here)
 local sysex
@@ -197,5 +207,7 @@ section("waves", wave_list)
 section("responses", responses)
 section("tg", tg)
 section("performance", performance)
+io.write('  "init_voice": ', json(init_voice), ",\n")
+io.write('  "ext": ', json(ext), ",\n")
 io.write('  "sysex": ', json(sysex), "\n")
 io.write("}\n")

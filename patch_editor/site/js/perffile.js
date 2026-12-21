@@ -20,7 +20,6 @@
 //                           it (perfjson.tg: what is not the default, the
 //                           voice a table), warnings }
 
-import { InitVoice } from './dx7.js';
 import { fxNumber, fxValue } from './schema.js';
 import { at, given, isObject, isTable, plain, put } from './util.js';
 
@@ -41,7 +40,10 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 	const S = schema.sections;
 	const known = new Set([...S.tg.keys(), ...S.performance.keys()]);	// (perffile's by_path)
 	const waveNames = new Set([...schema.waves.values()].flatMap(w => w.params.map(p => p.path)));
-	const ExtKeys = new Set(['wave', 'amount_velocity', 'tx81z', 'eg_shift', ...waveNames]);
+	// an operator's extension's keys (the fields with no DX7 byte but on;
+	// tx81z.mode: tx81z), and its waves' parameters
+	const ExtKeys = new Set([...[...S.op.values()].filter(f => f.byte === undefined && f.path !== 'on')
+		.map(f => f.path.split('.')[0]), ...waveNames]);
 
 	// perffile.lua's check (kinds.lua's): [value, kept to its range], or
 	// null if it is not one
@@ -278,7 +280,7 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 			warnings.push(...c.warnings);
 			if (!c.tg.voice_data) {		// (the Pi would play the bank's)
 				if (isObject(list[t])) warnings.push(`tg[${t + 1}].voice_data: none: INIT VOICE`);
-				c.tg.voice_data = DX7.toTable(InitVoice);
+				c.tg.voice_data = DX7.toTable(DX7.initVoice);
 			}
 			tg.push(c.tg);
 		}

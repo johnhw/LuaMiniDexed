@@ -57,12 +57,10 @@
 // channel changed).
 
 import { tableSlots, MaxHarmonics } from './waves.js';
-import { Ext } from './dx7.js';
+import { NameOffset, NameSize, OpsOn } from './dx7.js';
 import { fxNumber } from './schema.js';
 import { at, clamp, isObject, whole } from './util.js';
 
-const NameBytes = [145, 155];		// (the name: no reload for it)
-const OpsOn = 155;
 const LoadOver = 8;			// more bytes changed than this: the voice is loaded
 const Interp = { step: 0, linear: 1, cubic: 2 };	// (curves.h)
 // the controllers, at rest (those ed_panic resets: CSynthEngine::ResetControllers)
@@ -74,7 +72,8 @@ const Params = new Set(['pitch_bend', 'expression']);		// (engine parameters, no
 export function createSound({ schema, DX7, engine: M, call, tgs }) {
 	const S = schema.sections;
 	const str = p => (p ? M.UTF8ToString(p) : null);
-	if (M._ed_ext_size() !== Ext.size || M._ed_max_harmonics() < MaxHarmonics)
+	const ExtSize = schema.ext.size;
+	if (M._ed_ext_size() !== ExtSize || M._ed_max_harmonics() < MaxHarmonics)
 		throw new Error('the engine is not the one dx7.js and waves.js were written for (its extension size, its harmonics)');
 	// the engine's TG controls by name (CSynthEngine::GetTGControlName)
 	const controlId = new Map();
@@ -95,7 +94,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 	// the responses: velocity here, the controllers in the engine (its
 	// sources in the file's order after velocity)
 	const sources = [...S.tg.values()].filter(f => f.type === 'response').map(f => f.path);
-	const shapes = new Map((schema.raw.responses ?? []).map(r => [r.name, r]));
+	const shapes = schema.responses;
 	const responseCache = new Map();
 	// a response's 128 values (response.lua's interpolate), or null: linear
 	function response(name) {
@@ -129,7 +128,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 
 	// what the engine was last sent, each TG's
 	const sent = Array.from({ length: tgs }, () => ({
-		params: new Map(), voice: null, ext: Array.from({ length: 6 }, () => new Uint8Array(Ext.size)),
+		params: new Map(), voice: null, ext: Array.from({ length: 6 }, () => new Uint8Array(ExtSize)),
 		mask: 63, limits: '', responses: new Map(),
 	}));
 	const fxSent = new Map();
@@ -143,7 +142,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 		try { built = DX7.fromTable(voice).bytes; } catch { return; }	// (not a voice: as it was)
 		const changed = [];
 		for (let i = 0; i < OpsOn; i++) if (!s.voice || s.voice[i] !== built[i]) changed.push(i);
-		const outsideName = changed.filter(i => i < NameBytes[0] || i >= NameBytes[1]).length;
+		const outsideName = changed.filter(i => i < NameOffset || i >= NameOffset + NameSize).length;	// (the name: no reload for it)
 		if (!s.voice || outsideName > LoadOver) {
 			call('ed_load_voice', t, built);		// (every operator on, no extension)
 			s.ext.forEach(e => e.fill(0));

@@ -141,5 +141,7 @@
     {"default": 0, "doc": "beats a minute for this performance (tempo.lua); 0: as the settings have it", "max": 300, "min": 0, "path": "tempo", "step": 0.1, "type": "number"},
     {"default": "", "doc": "the scripts this performance needs, by name, apart by spaces (\"arpeggio autochord\"): each is loaded with it, from SD:/lua/library/ (else SD:/lua/scripts/), and unloaded when the next performance does not need it", "path": "load_scripts", "type": "string"}
   ],
+  "init_voice": "63636363636363000000000000000000000001000763636363636363000000000000000000000001000763636363636363000000000000000000000001000763636363636363000000000000000000000001000763636363636363000000000000000000000001000763636363636363000000000000000000630001000763636363323232320000012300000001000318494E495420564F4943453F",
+  "ext": {"at": {"amount_velocity": 3, "eg_shift": 8, "p1": 1, "p2": 2, "tx81z.coarse": 5, "tx81z.fine": 6, "tx81z.mode": 4, "tx81z.range": 7, "wave": 0}, "size": 9},
   "sysex": {"commands": {"begin": 1, "data": 2, "end": 3, "get": 8, "perf": 7, "read": 9, "reboot": 6, "reply": 127, "send": 126, "unload": 4}, "header": [240, 125, 77, 68], "max_name": 40, "max_performance": 262144, "max_script": 65536, "max_script_name": 32, "status": {"bad_data": 4, "bad_file": 10, "bad_message": 1, "bad_name": 8, "busy": 11, "disabled": 7, "lua_error": 5, "no_transfer": 2, "not_loaded": 9, "ok": 0, "store_failed": 6, "too_big": 3}}
 }
