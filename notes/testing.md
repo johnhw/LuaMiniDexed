@@ -170,6 +170,9 @@ QEMU suite passed with it. Anything that could stop the boot is tried in QEMU fi
 ## Not tested
 
 - Any Pi but the Pi 4 on real hardware (`design.md`, open problem 1).
+- The HDMI screen on the Pi with a PC keyboard (the menus, console and paging on the
+  screen) and HDMI sound through a monitor's speakers: QEMU only so far. The
+  dashboard, splash and indicators were seen on a real monitor (December 2026).
 - USB MIDI input (not in the recorded passes: they used serial MIDI and the console),
   network MIDI input (RTP-MIDI and UDP), the I2C and
   SPI displays, the SSD1306's timing, the reset button.

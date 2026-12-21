@@ -1,15 +1,18 @@
 # HDMI work: where it stands (to resume from)
 
-Branch `hdmi`. Written 2026-12-19, after step 8b. The plan is in `hdmi.md` (stages 1-8,
+**Merged into `main` (2026-12-21, 077736c); the `hdmi` branch is done with.** First written
+on `hdmi` on 2026-12-19, after step 8b. The plan is in `hdmi.md` (stages 1-8,
 the measurements in §9) and `hdmi-menu.md` (the on-screen menu and the status widgets:
 the design, the user's decisions in §5, §10 and §10a, and the steps in §11).
 
-**Now (2026-12-20):** steps 8a to 8e and the wishlist (the console, the keys strip, the
-splash) are done, then a review and bug hunt, then a second review (below, before "Open
-problems"), on the branch `hdmi-review2`. What is left: stage 7, a real monitor (waits
-for the user's HDMI cable), the open problems at the end, and "Later". The sections in
-between are the history, kept for the reasons behind things; names they give may have
-changed since (the reviews say what to).
+**Now (2026-12-21):** steps 8a to 8e and the wishlist (the console, the keys strip, the
+splash) are done, then two reviews and a bug hunt, then stage 7 on a real monitor ("On the
+real monitor", below): the splash, the dashboard and the indicators were seen working
+there. Not yet checked on the Pi: what needs a PC keyboard (the menus, console and paging
+on the screen) and HDMI sound heard through a monitor. What is left: those checks, the
+open problems at the end, and "Later". The sections in between are the history, kept for
+the reasons behind things; names they give (branches, the Pi's state) may have changed
+since.
 
 ## Done
 
@@ -26,7 +29,7 @@ changed since (the reviews say what to).
 | 90737b7 | panels in frames of their own, tiling exactly; `screen.box{ join = false }` (test panels 0AE0B3FD) |
 | ed3607a | the user's design notes: margins for TV overscan (`screen.margin_x` 4, `margin_y` 2; C++'s default the same; `screen.area()`; an empty layout is now no panes, nil the default); the VU meter's dynamics in dB and seconds (instant rise, 20 dB/s fall, 1 s peak hold), `panels.output(ch)`; tests panels, screen (C5F6DC97), screenrobust (ED7C538F) |
 
-Stage 7 (a real monitor) waits for the user's HDMI cable.
+Stage 7 (a real monitor): begun 2026-12-21, below.
 
 ## Parked (2026-12-19)
 
@@ -480,7 +483,7 @@ use the screen: nothing of the menus' structure or the Lua API, which will chang
   runs (the host is busy; these are notes, not failures). The screen's frame-rate check
   now allows for frame times a busy host made it skip.
 - **Floods:** they hit the console's cell limit.
-- **Real monitor:** stage 7 is under way (above); the look is the user's to judge.
+- **Real monitor:** stage 7 done but for a PC keyboard and the monitor's sound (above); the look is the user's to judge.
 - **Log lines:** the file and line are not shown; this is unplanned.
 - **Slow redraw in QEMU:** `screen.box`'s joins take about 48 ms of a panels redraw
   there (2.2 ms on the Pi): slow only in QEMU, so left.

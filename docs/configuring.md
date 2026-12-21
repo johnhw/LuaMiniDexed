@@ -96,6 +96,7 @@ presets are a Lua table in `lua/tgpresets.lua`: add a row there for one of your 
 | `sound.channels_swapped` | `false` | Swap left and right |
 | `sound.compressor` | not set | `true`/`false` forces every TG's compressor; not set: each performance decides |
 | `sound.also_hdmi` | not set | The sound goes to HDMI as well as to the device. Not set: on when the screen is on and the device is `"pwm"` or `"i2s"`. Not on a Pi 5, nor on a single-core Pi (1, Zero), nor with `quad_dac_8chan`. |
+| `sound.dac_i2c_address` | not set | The I2C address of a DAC that needs setting up over I2C (a PCM5122, say). Not set: it is looked for. |
 
 With `sound.also_hdmi`, the device (the DAC or the headphone jack) keeps its sound
 exactly as before. HDMI gets the same mix, resampled very slightly to follow HDMI's own
@@ -766,6 +767,18 @@ The device names are:
 
 The MIDI menu can also set the thru route, and so can each performance.
 
+| Setting | Default | Meaning |
+|---|---|---|
+| `midi.thru_ignore_clock` | `false` | `true`: the thru routes leave out the MIDI clock |
+| `midi.thru_ignore_active_sensing` | `false` | `true`: the thru routes leave out active sensing |
+| `midi.expand_pc_across_banks` | `true` | Program changes 0-127 select from four banks in a row (`false`: 0-31 only, in the bank selected) |
+| `midi.ignore_all_notes_off` | `false` | `true`: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not |
+| `midi.headerless_sysex_voices` | `false` | `true`: a bank file of exactly 4096 bytes (the voice data with no SysEx header) is loaded too |
+| `midi.auto_voice_dump_on_pc` | `false` | `true`: a voice selected (by program change or the menus) is sent out as a voice dump on the TG's channel |
+| `midi.voice_dump_device` | `"ttyS1"` | Where those voice dumps go |
+| `usb.gadget` | `false` | `true`: the Pi is a USB MIDI device for a computer (on its USB OTG port: a Pi 4's USB-C), instead of a host for USB keyboards. Not on a Pi 5 |
+| `usb.gadget_pin` | not set | With `usb.gadget`, a pin read at boot: low (grounded) gives gadget mode, high (left open) host mode |
+
 **MIDI learn** maps a knob, fader or encoder to anything the menus edit: a TG setting, a
 voice or operator parameter, an effect's parameter. The MIDI menu has:
 
@@ -808,6 +821,20 @@ network.telnet = true            -- the console over the network: telnet MiniDex
 Wi-Fi also needs `wpa_supplicant.conf` (your network name and password) and the
 `firmware/` folder on the card. With FTP on, you can copy files to the card without
 taking it out.
+
+The Pi takes its address by DHCP and announces itself as `network.hostname`
+(`"MiniDexed"`, so `MiniDexed.local`). For a fixed address:
+
+```lua
+network.dhcp = false
+network.ip_address = "192.168.1.50"
+network.subnet_mask = "255.255.255.0"
+network.default_gateway = "192.168.1.1"
+network.dns_server = "192.168.1.1"
+```
+
+MIDI over UDP is sent to `network.udp_midi_address` (not set: broadcast to the
+network; `"0.0.0.0"`: nothing sent).
 
 `network.enabled` is the master switch: off (the default), the network device is not
 started and nothing listens, whatever the other settings say. With it on, each service has
@@ -912,6 +939,10 @@ These settings set how the system recovers when something goes wrong:
 | `lua.watchdog_reboot` | Reboots if Lua is stuck this long (s); 0: never |
 | `lua.watchdog_hardware` | The chip's watchdog restarts the Pi if the main loop stops this long (s), for a hang outside Lua (in C++, a driver); 0: off; at most 15. Read at boot; off in QEMU |
 | `lua.memory_limit` | The most memory Lua may use (MB); 0: all but 64 MB of the heap. Past it a script gets "not enough memory" and, if Lua stops, it is reset; one block (a table's values, a string) may be up to 16 MB |
+| `lua.late_note` | The most a note on may wait (ms) while Lua is busy; later, it is dropped rather than played late; 0: never dropped |
+| `lua.restore_modules` | `true`: at boot, write the built-in modules missing from `SD:/lua/` there, as copies to edit (files already there are kept) |
+| `fault_led.active_low`, `midi_led.active_low` | `true`: the LED lights when its pin is low (wired to 3.3 V) |
+| `debug.demo` | `true`: at boot, play a C major scale until the first note comes in, to check the sound with nothing plugged in (its scale, channel and step: `modules.demo`) |
 | `lua.scripts` | `false`: don't load user scripts at boot |
 | `lua.script_sysex` | `false`: refuse scripts and performances sent over MIDI, and the performance asked for (`tools/lua-sysex.py`, the patch editor's Pi over MIDI) |
 | `lua.script_sysex_network` | `true`: accept them from network MIDI and OSC's `/midi/raw` too (off: only USB and serial) |

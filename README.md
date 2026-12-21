@@ -50,6 +50,7 @@ LuaMiniDexed is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed). T
 - **Controls:** several rotary encoders, GPIO buttons and MIDI buttons, each mapped to any action. Actions include menu navigation, `set:cutoff+5` or `set:tg2.volume=100` (any TG or effect setting), `perf:3`, checkpoints and script actions. A USB PC keyboard can play notes and run actions.
 - **Board presets:** `board = "pirate_audio"` sets up a known board (sound, display, buttons, encoders) from a short preset file, and anything you set yourself replaces the board's, so a preset can be updated without losing your changes.
 - **Displays:** HD44780 (GPIO or I2C), SSD1306 and ST7789, chosen with `display.type`; the size in characters follows from the display.
+- **An HDMI screen:** a monitor or TV shows a dashboard of the synth (performance, tempo, the TGs in use, levels, the notes playing, the CPU and the devices found), the menus in full with the PC keyboard (search, undo and redo), a Lua console and the system log, all drawn in the background without holding up the sound. A splash picture at boot, colour themes, margins for a TV's overscan and blanking when idle. The layout is a script (`examples/scripts/hdmilayout.lua`) built from panels and widgets you can rearrange or replace ([Configuring](docs/configuring.md#hdmi-screen)).
 - **Robustness:** a failing script falls back to the built-in handling, watchdogs stop runaway Lua code (and restart a hung Pi), and MIDI panic or System Reset restores a known good state. A reset button gives a safe mode without user scripts. Optional LEDs can show faults and MIDI activity.
 - **Problems shown without a console:** a setting, performance or script that could not be used is reported on the display at boot. A Problems menu lists each one, and the log is written to `minidexed.log` on the card (also by the `save_log` action), so you don't need a serial cable to find out what went wrong.
 - **Your own hardware:** scripts can read and drive GPIO pins, I2C and SPI devices (extra buttons, LEDs, sensors, displays), and add display rows of their own.
@@ -77,6 +78,16 @@ A browser-based editor for whole performances, not just single voices. It runs t
 It is a static web page in [`patch_editor/site`](patch_editor/site). A performance goes to the Pi when you send it over MIDI, or as a file over FTP or on the card. Each release has it as `MiniDexed-VERSION-editor.zip` (and in the files zip). To open it, run `python3 patch_editor/serve.py`, which serves it on this computer and opens the browser; any web server serving `patch_editor/site` works too. Its [help](docs/patch_editor.md) is also its Help tab. The file format is in [docs/editor_format.md](docs/editor_format.md).
 
 ## What's new in this version
+
+**Since lua-1.4.1**
+
+- **The HDMI screen** (above): plug in a monitor or TV and it shows the dashboard at boot: the performance and tempo, a table of the TGs (idle ones greyed), the output levels, the notes playing on an 88-key strip, the CPU's load and temperature, and whether the encoders, the LCD and the DAC have been found. The menus appear as an outline worked from the PC keyboard, with search, typed values and undo; F1 shows the keys. A Lua console and the system log (paged with Shift+Page Up/Down) share the screen. `screen.dashboard` chooses the layout script, `screen.blank_after_ms` blanks it when idle, and `screen.enabled = false` turns it off at no cost.
+- **Sound to HDMI as well:** with the screen on, the sound goes to the monitor's speakers as well as to the DAC or headphone jack (`sound.also_hdmi`), resampled to follow HDMI's own clock.
+- **TG presets** (`engine.preset`): one name sets the number of TGs, the sample rate and the chunk size (and, for some, the notes per TG): `"TG16 48kHz"`, `"TG32 96kHz"`, `"TG64 48kHz"` and so on, with the aliases `default`, `super-safe` and `risky`. Anything set in the file itself wins ([Configuring](docs/configuring.md#tg-presets)).
+- **Up to 64 TGs, experimentally, on a Pi 4**, and a Pi 4 or 5 now starts with 32. The engine is faster again: the TGs are shared out among the cores, a note's blocks are worked on together, and the compressors run four TGs at once.
+- **A welcome message** on the LCD (`display.welcome`) until the first input.
+- **The chorus** takes stereo in, with a delay line for each channel.
+- **Scripts** can read the build (`require "buildinfo"`), tell when someone is at the controls (the `ui.input` hook) and check the devices found (`require "hardware"`).
 
 **Since lua-1.4**
 
@@ -156,6 +167,7 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 
 ## System Requirements
 
+- **This Lua version has been run on real hardware only on a Raspberry Pi 4**, which is the one to use (32 TGs by default, the HDMI screen). The Pi 3 runs in an emulator for the tests; the kernels for the other models are built but have not yet been run on one.
 - Raspberry Pi 1, 2, 3, 4, or 400. Raspberry Pi Zero and Zero 2 can be used but need HDMI or a supported i2s DAC for audio out. On Raspberry Pi 1 and on Raspberry Pi Zero there will be severely limited functionality (only one tone generator instead of 8)
 - Raspberry Pi 5 can be used but currently support is experimental: HDMI sound and USB Gadget mode are not available yet, and it is not clear if there are implications for cooling from running MiniDexed. *Hence, you may consider using one of the less expensive, older Raspberry Pi boards for your first build.*
 - A [PCM5102A or PCM5122 based DAC](https://github.com/probonopd/MiniDexed/wiki/Hardware#i2s-dac), HDMI display or [audio extractor](https://github.com/probonopd/MiniDexed/wiki/Hardware#hdmi-to-audio) for good sound quality. If you don't have this, you can use the headphone jack on the Raspberry Pi but on anything but the Raspberry 4 the sound quality will be seriously limited
@@ -178,7 +190,8 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 - Put SD/microSD card into Raspberry Pi 1, 2, 3 or 4, or 400 (Zero and Zero 2 can be used but need HDMI or a supported i2c DAC for audio out)
 - Attach headphones to the headphone jack using `sound.device = "pwm"` in `minidexed.lua` (default) (poor audio quality)
 - Alternatively, attach a  PCM5102A or PCM5122 based DAC and select I2S sound output using `sound.device = "i2s"` in `minidexed.lua` (best audio quality)
-- Alternatively, attach a HDMI display with sound and select HDMI sound output using `sound.device = "hdmi"` in `minidexed.lua` (this may introduce slight latency)
+- Alternatively, attach a HDMI display with sound and select HDMI sound output using `sound.device = "hdmi"` in `minidexed.lua` (this may introduce slight latency). With a DAC or the headphone jack, the sound goes to an HDMI monitor as well, by default
+- Optionally, plug in an HDMI monitor or TV: it shows the dashboard, the menus (worked from a USB PC keyboard), a Lua console and the log
 - Attach a MIDI keyboard via USB (alternatively you can build a circuit that allows you to attach a "traditional" MIDI keyboard using a DIN connector, or use a DIN-MIDI-to-USB adapter)
 - If you are using a LCDC1602 with an i2c "backpack" board, then you need to set `display.type = "hd44780"` and `hd44780.i2c_address = 0x27` (or another address your i2c "backpack" board is set to) in `minidexed.lua`
 - Boot

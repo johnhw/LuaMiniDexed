@@ -43,7 +43,15 @@ All of these must pass on the commit to be released (the head of the branch bein
       - panic and reset;
       - every performance loaded;
       - the CPU load test (`tests/hw/load.sh`);
-      - FTP and telnet.
+      - FTP and telnet;
+      - **the HDMI screen** (a monitor on HDMI0, the card's `config.txt` as released):
+        the splash, then the dashboard at boot; its Stats indicators (a DAC, an
+        encoder once turned, an LCD); the menus from a PC keyboard (a value changed,
+        undone, F1's help); the console and Shift+Page Up/Down on the log;
+        `screen_off`/`screen_on`; the sound from the monitor (`sound.also_hdmi`) and the
+        DAC together, with no dropouts. (lua-1.5: what needs a PC keyboard, the
+        menus, the console and the paging, and the monitor's sound were not checked,
+        for want of a keyboard and speakers there.)
 4. **Every Pi model builds:** `notes/build-hw-all.sh ~/build/MiniDexed` (after syncing the
    clone). The QEMU suite builds only the Pi 3's kernel and the hardware pass the Pi 4's;
    the Pi 5's has its own drivers (lua-1.1's I2C did not compile there until fixed).
@@ -113,7 +121,8 @@ name then gets the commit's hash, for test builds. It works in this order:
    - the Wi-Fi firmware;
    - Circle's **template** `wpa_supplicant.conf`. Never use the one in `~/build/hw-cache`,
      which holds a real network's password.
-   - an empty `lua/`.
+   - `lua/library/` with the example scripts (the dashboard `hdmilayout` among them,
+     for `screen.dashboard`), and `pictures/` (the splash).
 
    Voice banks are left out, as in CI: `getsysex.sh` fetches them. This is decided, for
    licensing: they are Yamaha's factory cartridges, not licensed for redistribution. It
