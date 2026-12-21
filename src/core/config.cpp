@@ -40,8 +40,7 @@ LOGMODULE ("config");
 
 CConfig::CConfig (FATFS *pFileSystem, const char *pFileName)
 :	m_pFileSystem (pFileSystem),
-	m_FileName (pFileName),
-	m_bUSBGadgetMode (false)
+	m_FileName (pFileName)
 {
 #define DEF_VALUE(name, path, def)	m_##name = def;
 #define DEF_N(name, path, def)	m_n##name = def;

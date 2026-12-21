@@ -163,9 +163,9 @@ public:
 	// engine.type as Synth_Dexed's engine number: 0 msfa, 1 mki, 2 opl
 	unsigned GetEngineTypeId (void) const;
 
-	// USB gadget mode, as decided from USBGadget and USBGadgetPin
-	bool GetUSBGadgetMode (void) const { return m_bUSBGadgetMode; }
-	void SetUSBGadgetMode (bool bUSBGadgetMode) { m_bUSBGadgetMode = bUSBGadgetMode; }
+	// spi.mode (0-3) as the clock's polarity and phase
+	unsigned GetSPICPOL (void) const { return (m_nSPIMode & 2) ? 1 : 0; }
+	unsigned GetSPICPHA (void) const { return (m_nSPIMode & 1) ? 1 : 0; }
 
 private:
 	bool CallLoad (CLuaEngine *pLua);	// leaves config.load's table
@@ -175,7 +175,6 @@ private:
 private:
 	FATFS *m_pFileSystem;
 	std::string m_FileName;
-	bool m_bUSBGadgetMode;
 
 #define CONFIG_MEMBER_N(name, path, def)	unsigned m_n##name;
 #define CONFIG_MEMBER_B(name, path, def)	bool m_b##name;

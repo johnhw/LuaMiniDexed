@@ -30,8 +30,6 @@
 #include <circle/usb/usbhcidevice.h>
 #include "usbminidexedmidigadget.h"
 
-#define NET_DEVICE_TYPE		NetDeviceTypeWLAN		// or: NetDeviceTypeWLAN
-
 LOGMODULE ("kernel");
 
 CKernel *CKernel::s_pThis = 0;
@@ -138,7 +136,6 @@ bool CKernel::Initialize (void)
 	BootMark ("hdmi");
 	
 	unsigned nSPIMaster = m_Config.GetSPIBus();
-	unsigned nSPIMode = m_Config.GetSPIMode();
 	unsigned long nSPIClock = 1000 * m_Config.GetSPIClockKHz();
 #if RASPPI<4
 	// By default older RPI versions use SPI 0.
@@ -153,9 +150,8 @@ bool CKernel::Initialize (void)
 	if (nSPIMaster == 0 || nSPIMaster == 3 || nSPIMaster == 4 || nSPIMaster == 5 || nSPIMaster == 6)
 #endif
 	{
-		unsigned nCPHA = (nSPIMode & 1) ? 1 : 0;
-		unsigned nCPOL = (nSPIMode & 2) ? 1 : 0;
-		m_pSPIMaster = new CSPIMaster (nSPIClock, nCPOL, nCPHA, nSPIMaster);
+		m_pSPIMaster = new CSPIMaster (nSPIClock, m_Config.GetSPICPOL (), m_Config.GetSPICPHA (),
+					       nSPIMaster);
 		if (!m_pSPIMaster->Initialize())
 		{
 			delete (m_pSPIMaster);
@@ -200,7 +196,6 @@ bool CKernel::Initialize (void)
 		// Run the USB stack in USB Host (default) mode
 		m_pUSB = new CUSBHCIDevice (&mInterrupt, &mTimer, TRUE);
 	}
-	m_Config.SetUSBGadgetMode(bUSBGadgetMode);
 
 	// USB is started from the main loop (StartUSB), once the boot's
 	// performance plays: its second or so does not hold up the first notes
