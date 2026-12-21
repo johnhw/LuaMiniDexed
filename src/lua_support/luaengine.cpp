@@ -788,6 +788,14 @@ static uint32_t Hash (const char *pData, size_t nSize)
 	return nHash;
 }
 
+// nSize bytes inflated from [pStart, pEnd) into pDest, with FNV-1a nHash
+static bool InflateChecked (char *pDest, size_t nSize, const char *pStart, const char *pEnd,
+			    uintptr_t nHash)
+{
+	return    Inflate (pDest, nSize, pStart, pEnd - pStart) == (long) nSize
+	       && Hash (pDest, nSize) == (uint32_t) nHash;
+}
+
 // package.loaders entry: finds a module on the SD card (package.path, empty
 // in safe mode). One that does not load is logged and left to the built-in
 // searcher.
@@ -1052,10 +1060,7 @@ int md_lua_builtin_source (unsigned nIndex, char *pBuffer, unsigned nSize)
 		return (int) pModule->nSize;
 	}
 
-	long nInflated = Inflate (pBuffer, pModule->nSize, pModule->pStart,
-				  pModule->pEnd - pModule->pStart);
-	if (   nInflated != (long) pModule->nSize
-	    || Hash (pBuffer, pModule->nSize) != (uint32_t) pModule->nHash)
+	if (!InflateChecked (pBuffer, pModule->nSize, pModule->pStart, pModule->pEnd, pModule->nHash))
 	{
 		return -1;
 	}
@@ -1068,7 +1073,6 @@ const char *md_lua_build (void)
 	return LuaEmbeddedBuild;
 }
 
-// package.loaders entry: finds a module among the built-in ones
 // A built-in module's bytecode (lua/embed.py --bytecode), loaded: the
 // chunk pushed, true. False (nothing pushed) if it has none, or it does not
 // load (a LuaJIT that is not the one that made it): its source is then
@@ -1083,10 +1087,8 @@ bool CLuaEngine::LoadBytecode (lua_State *L, const TLuaModule *pModule)
 	}
 
 	char *pCode = (char *) lua_newuserdata (L, pModule->nBytecodeSize + 1);
-	long nSize = Inflate (pCode, pModule->nBytecodeSize, pModule->pBytecode,
-			      pModule->pBytecodeEnd - pModule->pBytecode);
-	if (   nSize == (long) pModule->nBytecodeSize
-	    && Hash (pCode, pModule->nBytecodeSize) == (uint32_t) pModule->nBytecodeHash
+	if (   InflateChecked (pCode, pModule->nBytecodeSize, pModule->pBytecode,
+			       pModule->pBytecodeEnd, pModule->nBytecodeHash)
 	    && luaL_loadbuffer (L, pCode, pModule->nBytecodeSize, pModule->pName) == 0)
 	{
 		lua_remove (L, -2);	// (the userdata: collected later)
@@ -1104,6 +1106,7 @@ bool CLuaEngine::LoadBytecode (lua_State *L, const TLuaModule *pModule)
 	return false;
 }
 
+// package.loaders entry: finds a module among the built-in ones
 int CLuaEngine::EmbeddedSearcher (lua_State *L)
 {
 	const char *pName = luaL_checkstring (L, 1);
@@ -1119,13 +1122,10 @@ int CLuaEngine::EmbeddedSearcher (lua_State *L)
 
 			// The source lives only as long as it is being loaded
 			char *pSource = (char *) lua_newuserdata (L, pModule->nSize + 1);
-			long nSize = Inflate (pSource, pModule->nSize, pModule->pStart,
-					      pModule->pEnd - pModule->pStart);
-			if (   nSize != (long) pModule->nSize
-			    || Hash (pSource, pModule->nSize) != (uint32_t) pModule->nHash)
+			if (!InflateChecked (pSource, pModule->nSize, pModule->pStart, pModule->pEnd,
+					     pModule->nHash))
 			{
-				return luaL_error (L, "built-in module '%s' is corrupt (inflate: %d)",
-						   pName, (int) nSize);
+				return luaL_error (L, "built-in module '%s' is corrupt", pName);
 			}
 
 			lua_pushfstring (L, "@lua/%s.lua", pName);
