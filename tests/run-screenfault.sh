@@ -16,10 +16,7 @@
 #
 # Usage: tests/run-screenfault.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
-TESTS=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$TESTS/.." && pwd)
-OUT=$REPO/qemu/out
-. "$TESTS/expected.sh"
+. "$(dirname "$0")/lib.sh"
 
 F="lua require('tests.screenfault')"
 {
@@ -63,8 +60,7 @@ F="lua require('tests.screenfault')"
 } > "$OUT/screenfault.cmd"
 
 STATUS=0
-export MTOOLS_SKIP_CHECK=1
-"$REPO/qemu/make-sd.sh" >/dev/null
+card
 mcopy -o -i "$OUT/sd.img" "$TESTS/screenfault.lua" ::/lua/tests/screenfault.lua || exit 1
 LUA_ERRORS_OK=1 LUA_STOP_OK=1 "$TESTS/run-qemu.sh" -t 120 "$OUT/screenfault.cmd" >/dev/null || STATUS=1
 {

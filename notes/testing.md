@@ -40,8 +40,9 @@ The tools reach the Pi over the network: set `network.ftp = true` and
 - `tools/serialmidi.py -p PORT`: MIDI from the host to the serial MIDI input through a
   USB serial adapter.
 - `tests/hw/run-hw.sh`: smoke, queue and every in-kernel test on the Pi, with 8 TGs as
-  in QEMU, compared with QEMU's expected outputs. Copy the tests first:
-  `tools/deploy.py put-dir tests/lua lua/tests`. On a card refreshed from
+  in QEMU, compared with QEMU's expected outputs. It puts the current tests, the example
+  scripts and the tests' start-up performance on the card first (`--no-upload`: not), and
+  the card's settings and performance back after. On a card refreshed from
   `notes/make-hw-sd.sh -t`'s image (its files over FTP, not its firmware, `config.txt`,
   `cmdline.txt`, `wpa_supplicant.conf` or `minidexed.lua`), eleven differ from QEMU and each
   passes its own checks. Every value each one hashes was compared with QEMU's (December
@@ -134,7 +135,9 @@ QEMU suite passed with it. Anything that could stop the boot is tried in QEMU fi
 - Boot: the start-up performance plays about 1 s after power on (0.87 s before the
   operator waves); the network is up at about 10 s.
 - Note latency through Lua: mean 23–62 µs, max about 1 ms; 108,418 serial MIDI messages
-  in 131 s, none lost.
+  in 131 s, none lost. (Measured with the console's `run cmd/latency.cmd`,
+  `tests/cmd/latency.cmd`: on the test card; idle, and during performance loads and
+  saves.)
 - Audio load (16 TGs × 32 notes, every effect): the longest chunk 47–52% of its time
   (plate reverb), Dattorro's a little less. Operator waves: 60–87% at the worst (every
   operator on one wave); the mki and opl engines 84–91%.

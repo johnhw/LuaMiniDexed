@@ -20,11 +20,8 @@
 #
 # Usage: tests/run-sdlua.sh   (after qemu/build.sh)
 #
-TESTS=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$TESTS/.." && pwd)
-OUT=$REPO/qemu/out
+. "$(dirname "$0")/lib.sh"
 IMG=$OUT/sd.img
-export MTOOLS_SKIP_CHECK=1
 
 STATUS=0
 # check CASE PATTERN...: each pattern is in the log (a leading ! : is not)
@@ -42,6 +39,14 @@ check() {
 }
 mksd() {
 	SD_LUA=copies "$REPO/qemu/make-sd.sh" "$@" >/dev/null || { echo "sdlua: qemu/make-sd.sh failed"; exit 1; }
+}
+# no_modules: SD:/lua/ without the module copies (their folders too)
+no_modules() {
+	local d
+	mdel -i "$IMG" ::/lua/*.lua ::/lua/BUILD
+	for d in "$OUT"/sdlua/*/; do
+		[ -d "$d" ] && mdeltree -i "$IMG" "::/lua/$(basename "$d")"
+	done
 }
 run() {
 	LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/sdlua.cmd" >/dev/null || STATUS=1
@@ -79,8 +84,7 @@ check stale-nomanifest "SD:/lua/ has the modules of another build (00000000" "if
 	"src	@SD:/lua/midi.lua	@SD:/lua/main.lua" "!unedited" "safe	0"
 
 mksd
-mdel -i "$IMG" ::/lua/*.lua ::/lua/BUILD
-mdeltree -i "$IMG" ::/lua/menu
+no_modules
 run
 check none "src	@lua/midi.lua	@lua/main.lua" "safe	0" "!another build" "!restored"
 
@@ -98,8 +102,7 @@ done
 cmp -s "$OUT/sdlua-main.lua" "$OUT/sdlua-back/main.lua" || { echo "sdlua restore: main.lua not kept"; STATUS=1; }
 
 mksd LuaRestoreModules=1
-mdel -i "$IMG" ::/lua/*.lua ::/lua/BUILD
-mdeltree -i "$IMG" ::/lua/menu
+no_modules
 run
 check restore-all "restored SD:/lua/synth.lua" "src	@lua/midi.lua	@lua/main.lua" "safe	0"
 rm -rf "$OUT/sdlua-back" && mkdir -p "$OUT/sdlua-back"
@@ -107,5 +110,5 @@ mcopy -s -i "$IMG" ::/lua "$OUT/sdlua-back/"
 rm -rf "$OUT/sdlua-back/lua/tests" "$OUT/sdlua-back/lua/library"	# (the card's, not modules)
 diff -r "$OUT/sdlua" "$OUT/sdlua-back/lua" > /dev/null || { echo "sdlua restore-all: SD:/lua/ is not as shipped"; STATUS=1; }
 
-"$REPO/qemu/make-sd.sh" >/dev/null	# back to the default (no copies)
+card	# back to the default (no copies)
 exit $STATUS

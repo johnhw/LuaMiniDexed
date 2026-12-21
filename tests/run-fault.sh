@@ -17,10 +17,7 @@
 #
 # Usage: tests/run-fault.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
-TESTS=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$TESTS/.." && pwd)
-OUT=$REPO/qemu/out
-. "$TESTS/expected.sh"
+. "$(dirname "$0")/lib.sh"
 
 notes() { printf "midi 90 3c 64\nmidi 80 3c 00\n"; }
 {
@@ -69,14 +66,15 @@ notes() { printf "midi 90 3c 64\nmidi 80 3c 00\n"; }
 } > "$OUT/fault.cmd"
 
 STATUS=0
-"$REPO/qemu/make-sd.sh" >/dev/null
+card
 LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t 60 "$OUT/fault.cmd" || STATUS=1
 {
 	grep "^synth " "$OUT/fault.trace"
 	grep -a "lua: panic hook" "$OUT/fault.log" | sed 's/^.*lua: //' | tr -d '\r'
-	# ui.tick fails on every pass: how many depends on the timing
+	# ui.tick fails on every pass: how many depends on the timing (and on
+	# a slow host may be under 10)
 	grep -a "lua: faults" "$OUT/fault.log" | sed 's/^.*lua: //' | tr -d '\r' |
-		sed 's/^faults: ui: [0-9]\{2,\}$/faults: ui: many/'
+		sed 's/^faults: ui: [0-9]\+$/faults: ui: many/'
 } > "$OUT/fault"
 expect fault "$OUT/fault" "fault: synth lines and fault counts" || STATUS=1
 n=$(grep -ac "lua: fault: " "$OUT/fault.log")

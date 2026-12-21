@@ -67,6 +67,8 @@ tests that run Lua find the host LuaJIT through `tests/host/luajit.sh`
 | `config-equiv`, `perf-equiv` | the ini converter against the old loader: every setting of every test, shipped and hardware file, and the Soundplantage performances (if in `~/build/Soundplantage`) |
 | `schema`, `editor-schema` | `tools/schema.json`, `src/config/minidexed.lua` and the patch editor's schema are current (`tools/export-schema.sh` remakes them) |
 | `tgpresets` | each TG preset and alias as `config.lua` resolves it, the file's own settings replacing a preset's |
+| `hooks` | `docs/using_lua.md`'s table of hook points is the code's: `hooks.Points` and the points the modules declare or run |
+| `sysex` | the script and performance SysEx's command numbers and statuses agree in `scripts.lua`, `tools/lua-sysex.py` and the patch editor's `topi.js` |
 
 `tests/run-all.sh` runs the QEMU part: it makes the test SD card
 (`qemu/make-sd.sh`), then each test in turn. Each QEMU run is killed if it
@@ -101,8 +103,9 @@ gzip -9n < qemu/out/test-NAME.hash > tests/expected/test-NAME.gz
 After a build (`qemu/build.sh`) and an SD card (`qemu/make-sd.sh`):
 
 ```
+tests/run-all.sh eq menu smoke          # some tests or suites, compared as the suite does
 tests/run-menu.sh                       # one suite
-printf 'test eq\nquit 0\n' > /tmp/t.cmd && tests/run-qemu.sh /tmp/t.cmd   # one in-kernel test
+printf 'test eq\nquit 0\n' > /tmp/t.cmd && tests/run-qemu.sh /tmp/t.cmd   # one in-kernel test, by hand
 qemu/run.sh -t 30                       # boot for 30 s, log on the terminal
 qemu/run.sh                             # interactive console: Ctrl-A X quits
 ```
@@ -114,7 +117,9 @@ The console takes the commands in `src/lua/console.lua` (`help` lists them):
 
 - **In-kernel:** add `tests/lua/NAME.lua` with `M.run(log)` returning true on
   success (copy `tests/lua/eq.lua`). The suite finds it. Run it once, check
-  it passes, and freeze its hash. A test of the HDMI screen uses
+  it passes, and freeze its hash. If it makes Lua errors on purpose, or
+  needs a longer time limit, say so in `tests/lib.sh` (`inkernel_errors_ok`,
+  `inkernel_limit`): `tests/run-all.sh` and `tests/hw/run-hw.sh` both read it. A test of the HDMI screen uses
   `tests/lua/screentest.lua` (the no-screen guard, `settled`, `held`: the screen put
   back after it even if it fails, the key that types a character).
 - **Host:** a `tests/host/NAME/NAME-test.sh` (or `tests/host/NAME.sh`);

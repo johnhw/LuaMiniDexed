@@ -5,7 +5,7 @@
 # parameter, the note limits, a hash of each TG's voice, the globals and the
 # engine's own state) is compared with the expected one
 # (tests/expected/boot-*.gz, frozen from the C++ start-up; see
-# tests/expected.sh).
+# tests/lib.sh).
 #
 #   default   tests/data/performance.lua (the start-up performance the tests know)
 #   varied    each TG on its own bank (some not loaded) and program, one
@@ -17,11 +17,7 @@
 #
 # Usage: tests/run-boot.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
-TESTS=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$TESTS/.." && pwd)
-OUT=$REPO/qemu/out
-export MTOOLS_SKIP_CHECK=1
-. "$TESTS/expected.sh"
+. "$(dirname "$0")/lib.sh"
 
 # Writes the performance.lua of case $1 to $2 (the cases were written as
 # ini files: converted by tools/ini2lua.py)
@@ -65,8 +61,7 @@ EOF
 STATUS=0
 for perf in default varied nochannel; do
 	make_perf $perf "$OUT/boot-$perf.lua"
-	# shellcheck disable=SC2086
-	"$REPO/qemu/make-sd.sh" >/dev/null
+	card
 	mcopy -o -i "$OUT/sd.img" "$OUT/boot-$perf.lua" ::/performance.lua
 	"$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/boot-dump.cmd" >/dev/null || STATUS=1
 	sed -n 's/^.*lua: dump //p' "$OUT/boot-dump.log" | tr -d '\r' > "$OUT/boot-$perf.dump"
@@ -77,7 +72,7 @@ done
 # The release's start-up performance (src/config/performance.lua, 16 TGs)
 # on the test card's 8: it must log nothing the tests' own does not (no
 # warning, no voice, wave, route or effect left out, no fault)
-"$REPO/qemu/make-sd.sh" >/dev/null
+card
 mcopy -o -i "$OUT/sd.img" "$REPO/src/config/performance.lua" ::/performance.lua
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/boot-dump.cmd" >/dev/null || STATUS=1
 cp "$OUT/boot-dump.log" "$OUT/boot-release.log"
@@ -90,5 +85,5 @@ if [ -n "$NEW" ] || ! grep -q 'lua: dump' "$OUT/boot-release.log"; then
 else
 	echo "boot release: passed"
 fi
-"$REPO/qemu/make-sd.sh" >/dev/null	# back to the default settings
+card	# back to the default settings
 exit $STATUS

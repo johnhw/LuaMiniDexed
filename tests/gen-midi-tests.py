@@ -2,9 +2,9 @@
 #
 # Writes the MIDI dispatch test cases (phase D1): a console command file that
 # injects MIDI messages of every kind handled by CMIDIDevice and lua/midi.lua.
-# tests/cmd/midi-cpp.cmd runs it with C++ handling the messages and
-# tests/cmd/midi-lua.cmd with Lua; their trace lines must be the same.
-# tests/run-midi.sh runs both under several settings (minidexed.lua).
+# tests/cmd/midi.cmd runs it; tests/run-midi.sh runs that under several
+# settings (minidexed.lua) and compares the trace lines with those frozen
+# from the C++ dispatch the Lua replaced.
 #
 # Usage: tests/gen-midi-tests.py OUTFILE
 #

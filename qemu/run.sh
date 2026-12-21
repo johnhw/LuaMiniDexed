@@ -51,7 +51,7 @@ while getopts "t:l:gdm:L:i:a:n:" opt; do
 	a) APPEND="$APPEND $OPTARG" ;;
 	n) FWD=",$OPTARG"; [ "$OPTARG" == none ] && FWD=""
 	   EXTRA+=(-device usb-net,netdev=n0 -netdev "user,id=n0$FWD") ;;
-	*) sed -n '2,30p' "$0" >&2; exit 1 ;;
+	*) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0" >&2; exit 1 ;;
 	esac
 done
 shift $((OPTIND-1))

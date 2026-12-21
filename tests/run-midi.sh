@@ -3,7 +3,7 @@
 # MIDI dispatch test: runs the MIDI dispatch cases (tests/gen-midi-tests.py,
 # tests/cmd/midi.cmd) in QEMU under several settings (minidexed.lua), and
 # compares the trace with the expected one (tests/expected/midi-N-*.gz,
-# frozen from the C++ dispatch it replaced; see tests/expected.sh).
+# frozen from the C++ dispatch it replaced; see tests/lib.sh).
 #
 # The menu lines are compared on their own, and "menu event back" only
 # by its count: QEMU's GPIO inputs read low, and button pin 11 (Back on a
@@ -12,10 +12,7 @@
 #
 # Usage: tests/run-midi.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
-TESTS=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$TESTS/.." && pwd)
-OUT=$REPO/qemu/out
-. "$TESTS/expected.sh"
+. "$(dirname "$0")/lib.sh"
 
 CONFIGS=(
 	"MIDIThru=umidi1,umidi2 MIDIThru2=umidi1,ukbd1 MIDIThruIgnoreClock=1"
@@ -28,7 +25,7 @@ for i in "${!CONFIGS[@]}"; do
 	n=$((i + 1))
 	echo "== settings $n: ${CONFIGS[$i]}"
 	# shellcheck disable=SC2086
-	"$REPO/qemu/make-sd.sh" ${CONFIGS[$i]} >/dev/null
+	card ${CONFIGS[$i]}
 	"$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/midi.cmd" || STATUS=1
 	T=$OUT/midi.trace
 	grep -v "^menu " "$T" > "$OUT/midi-$n-other"
@@ -38,5 +35,5 @@ for i in "${!CONFIGS[@]}"; do
 		expect "midi-$n-$part" "$OUT/midi-$n-$part" "midi $n: $part lines" || STATUS=1
 	done
 done
-"$REPO/qemu/make-sd.sh" >/dev/null	# back to the default settings
+card	# back to the default settings
 exit $STATUS

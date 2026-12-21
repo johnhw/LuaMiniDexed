@@ -1,10 +1,10 @@
 #!/bin/bash
 #
 # Network bring-up test (lua/net.lua): for several network settings, the
-# steps taken ("net" trace lines, traced from boot with trace=64 on the
-# kernel command line, by the C++ steps) and the last screen (the last
+# steps taken ("net" trace lines, traced from boot with trace=68 on the
+# kernel command line: net and lcd, by the C++ steps) and the last screen (the last
 # "lcd" line) are compared with the expected ones (tests/expected/net-*.gz,
-# frozen from the C++ bring-up; see tests/expected.sh).
+# frozen from the C++ bring-up; see tests/lib.sh).
 #
 #   static     static address, FTP, syslog, UDP MIDI; the link goes down,
 #              up, down and back (tests/cmd/net-link.cmd)
@@ -24,10 +24,7 @@
 # Usage: tests/run-net.sh   (after qemu/build.sh; CASES="..." for some;
 #        FREEZE=1 to accept)
 #
-TESTS=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$TESTS/.." && pwd)
-OUT=$REPO/qemu/out
-. "$TESTS/expected.sh"
+. "$(dirname "$0")/lib.sh"
 
 STATIC="NetworkIPAddress=10.0.2.15 NetworkSubnetMask=255.255.255.0 NetworkDefaultGateway=10.0.2.2 NetworkDNSServer=10.0.2.3"
 
@@ -50,7 +47,7 @@ for case in ${CASES:-static dhcp noaddr minimal nodevice disabled}; do
 	case $case in dhcp|noaddr) CMD=$TESTS/cmd/net-wait.cmd ;; esac
 	NAME=$(basename "$CMD" .cmd)
 	# shellcheck disable=SC2046,SC2086
-	"$REPO/qemu/make-sd.sh" $(settings $case) >/dev/null
+	card $(settings $case)
 	RUN_OPTS="$OPTS" "$TESTS/run-qemu.sh" -t 60 "$CMD" >/dev/null || STATUS=1
 	{
 		grep '^net ' "$OUT/$NAME.trace"
@@ -58,5 +55,5 @@ for case in ${CASES:-static dhcp noaddr minimal nodevice disabled}; do
 	} > "$OUT/net-$case"
 	expect "net-$case" "$OUT/net-$case" "net $case" || STATUS=1
 done
-"$REPO/qemu/make-sd.sh" >/dev/null	# back to the default settings
+card	# back to the default settings
 exit $STATUS

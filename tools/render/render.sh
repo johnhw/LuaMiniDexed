@@ -27,7 +27,7 @@ DEXED=$REPO/Synth_Dexed
 OUT=${TMPDIR:-/tmp}/minidexed-render
 LIB=$OUT/librender.so
 
-[ $# -ge 3 ] || { sed -n '2,/^set -e/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 2; }
+[ $# -ge 3 ] || { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 2; }
 [ -f "$DEXED/src/fm_op_kernel.cpp" ] || { echo "render.sh: the Synth_Dexed submodule is not checked out" >&2; exit 1; }
 
 # MiniDexed's patches, as the build applies them (src/Synth_Dexed.mk)

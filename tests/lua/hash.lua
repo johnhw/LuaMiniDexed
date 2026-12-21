@@ -1,6 +1,6 @@
 -- FNV-1a hashes for the in-kernel tests (not a test itself). A test hashes
 -- what the code under test returns and logs "hash XXXXXXXX"; tests/run-all.sh
--- compares that line with tests/expected/test-NAME.gz (see tests/expected.sh).
+-- compares that line with tests/expected/test-NAME.gz (see tests/lib.sh).
 
 local bit = require "bit"
 
