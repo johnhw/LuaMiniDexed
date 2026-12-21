@@ -191,7 +191,7 @@
 -- A panel takes a text pane only if it has a widget that changes, and a
 -- log pane for its log; frames, titles and fixed widgets are drawn on the
 -- background (screen.layout's hook), so they cost no pane. A screen has
--- config.MaxPanes panes at most.
+-- config.platform.MaxPanes panes at most.
 
 local ffi = require "ffi"
 local screen = require "screen"
@@ -1549,9 +1549,9 @@ local function lay_out(tree, owner)
   if screen.size() == 0 then return nil, "panels: no screen" end
   local ok, list, panes, by_name = pcall(build, tree)
   if not ok then return nil, list end
-  if #panes > config.MaxPanes then
+  if #panes > config.platform.MaxPanes then
     return nil, ("panels: %d panes (a text pane for each panel whose widgets change, and one "
-                 .. "for each log), %d at most"):format(#panes, config.MaxPanes)
+                 .. "for each log), %d at most"):format(#panes, config.platform.MaxPanes)
   end
   local done, err = screen.layout(panes)
   if not done then return nil, err end          -- (the screen and the panels as they were)

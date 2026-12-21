@@ -8,7 +8,7 @@
 -- and in the hooks (channels.lua).
 --
 -- MIDI thru stays in C++ (it runs as the message arrives, in the IRQ for
--- USB); its routes (M.ThruRoutes) are set here (midi.set_thru: from the settings, the
+-- USB); its routes (config.platform.ThruRoutes) are set here (midi.set_thru: from the settings, the
 -- menu or a performance). The PC keyboard's notes go back through C++
 -- (md_midi_inject), for its trace and thru, and so come back here.
 --   midi.configure(cfg)            settings from minidexed.lua (config.lua)
@@ -111,9 +111,8 @@ M.settings = settings
 -- MIDI thru: { from, to } device names per route ("": off); what the
 -- routes do not pass on (1: the clock, 2: active sensing; md_midi_thru)
 M.thru_ignore = 0
-M.ThruRoutes = config.ThruRoutes     -- (CMIDIDevice::ThruRoutes, from C++)
 M.thru, M.thru_settings = {}, {}
-for route = 1, M.ThruRoutes do M.thru[route], M.thru_settings[route] = { "", "" }, { "", "" } end
+for route = 1, config.platform.ThruRoutes do M.thru[route], M.thru_settings[route] = { "", "" }, { "", "" } end
 
 function M.set_thru(route, from, to)
   if not M.thru[route] then return end
@@ -127,7 +126,7 @@ end
 function M.configure(cfg)
   M.thru_ignore = (cfg.midi.thru_ignore_clock and 1 or 0)
           + (cfg.midi.thru_ignore_active_sensing and 2 or 0)
-  for route = 1, M.ThruRoutes do
+  for route = 1, config.platform.ThruRoutes do
     local t = cfg.midi.thru[route]
     M.thru_settings[route] = { t and t.from or "", t and t.to or "" }
     M.set_thru(route, M.thru_settings[route][1], M.thru_settings[route][2])
@@ -332,10 +331,7 @@ end
 -- Script upload over SysEx (scripts.lua): F0 7D 4D 44 ..., all but the
 -- operators' extension's commands (0x10-0x13: synth.ExtSysEx), which go to the
 -- TGs as a DX7 voice dump does (tg_sysex), even with lua.script_sysex off
-local function is_ours(data, n)
-  return n >= 6 and data[0] == SysEx and data[1] == 0x7D and data[2] == 0x4D
-         and data[3] == 0x44
-end
+local is_ours = scripts.is_ours
 local ExtCommand = {}                   -- [cmd] = true
 for k, cmd in pairs(S.ExtSysEx) do if k ~= "header" then ExtCommand[cmd] = true end end
 local function is_ext_sysex(data, n)

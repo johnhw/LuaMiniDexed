@@ -32,7 +32,7 @@
 --                    multiple of beats (default 4: a bar of 4/4); bpm, if
 --                    given, sets the internal tempo, and the internal
 --                    transport starts (beat 0: now). live.sync(0): at once
---   live.Sync        beats a reload waits for (0: at once)
+--   live.sync_beats  beats a reload waits for (0: at once)
 --   live.Lead        beats before the bar line it loads (1/32)
 --   live.pending     name -> { beat = the bar line, task } waiting
 --   live.enabled     lua.live_reload
@@ -48,18 +48,17 @@ local tempo = require "tempo"
 local datafile = require "datafile"
 local menu = require "menu"
 local fault = require "fault"
+local config = require "config"
+local log = require("util").logger("live")
 
 local M = {}
 
 M.enabled = true
 M.Show = true
 M.last = nil
-M.Sync = 0
+M.sync_beats = 0
 M.Lead = 1 / 32
 M.pending = {}
-
-local log = require("util").logger("live")
-local config = require "config"
 
 local Ops = { [string.byte("w")] = "write", [string.byte("d")] = "delete" }
 local PathSize = 256
@@ -69,7 +68,6 @@ local path = ffi.new("char[?]", PathSize)
 local function normal(p)
   return (p:gsub("^(%w+):/*", "%1:/"))
 end
-M.normal = normal
 
 local function show(name, text)
   if not M.Show then return end
@@ -117,7 +115,7 @@ local function wait(name, path)
     if chunk then
       cancel(name)
       local beat = tempo.beat()
-      local bar = math.ceil((beat + M.Lead) / M.Sync + 1e-9) * M.Sync
+      local bar = math.ceil((beat + M.Lead) / M.sync_beats + 1e-9) * M.sync_beats
       -- (after, not at: a DAW that loops back before the bar line would
       -- leave it waiting for ever)
       local task = tempo.after(bar - M.Lead - beat, function()
@@ -147,22 +145,21 @@ local function changed(p, op)
     end
     return
   end
-  if M.Sync > 0 and beat_moves() then
+  if M.sync_beats > 0 and beat_moves() then
     wait(name, p)
   else
     cancel(name)
     reload(name)
   end
 end
-M.changed = changed
 
 function M.sync(beats, bpm)
-  M.Sync = beats or 4
+  M.sync_beats = beats or 4
   if bpm then
     tempo.set_bpm(bpm)
     tempo.start()
   end
-  return M.Sync
+  return M.sync_beats
 end
 
 function M.poll()
@@ -183,7 +180,6 @@ function M.poll()
       reload(name, w.source)
     end
   end
-  scripts.poll()
 end
 
 -- A MIDI System Reset: the reloads waiting go (the scripts are loaded
@@ -195,7 +191,7 @@ hooks.on_release("live", function() end, reset)
 
 function M.configure(cfg)
   M.enabled = cfg.lua.live_reload
-  M.Sync = cfg.lua.live_sync
+  M.sync_beats = cfg.lua.live_sync
 end
 config.on_change({ "lua.live_reload", "lua.live_sync" }, M.configure)
 

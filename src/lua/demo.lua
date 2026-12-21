@@ -77,7 +77,7 @@ function M.start(ch, ms)
   M.stop()
   ch, ms = ch or M.Channel, ms or M.Step
   if ch < 1 or ch > 16 or ms <= 0 then
-    return nil, "demo: channel 1..16 and a step above 0 ms"
+    return nil, "channel 1..16 and a step above 0 ms"
   end
   channel, index = ch - 1, 0
   -- (MiniDexed's, even if a script starts it: its unloading leaves them)

@@ -169,13 +169,14 @@ end, "TEXT", "write TEXT to the log" }
 commands.log = { function(args)
   if args[1] == "save" then
     local path = args[2] or logging.File
-    local ok, err = logging.save(path)
-    if not ok then return nil, err end
-    return log("log: written to %s", path)
+    logging.save(path, function(ok)
+      if ok then log("log: written to %s", path) end    -- (else: a problem, fault.warn)
+    end)
+    return
   end
   if args[1] then
     local ok, err = logging.set_level(args[1])
-    if not ok then return log("%s", err) end
+    if not ok then return nil, err end
   end
   log("log: %s", logging.level())
 end, "[off|error|warning|notice|debug] | save [PATH]",
@@ -187,7 +188,7 @@ commands.demo = { function(args)
     demo.stop()
   elseif args[1] == "on" or args[1] == nil then
     local ok, err = demo.start(tonumber(args[2]), tonumber(args[3]))
-    if not ok then return log("%s", err) end
+    if not ok then return nil, err end
   else
     return nil, Usage
   end

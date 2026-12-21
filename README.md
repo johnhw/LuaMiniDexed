@@ -138,7 +138,7 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 
   System Reset now also cancels scripts' tasks and reloads the performance's scripts. Saves are atomic: a reset or power cut during one leaves the old file.
 - **A pin map** of the GPIO header ([Pinout](#pinout)): where two encoders, MIDI, an I2C or SPI display and an I2S DAC go, and which pins are left for LEDs and buttons.
-- **For script writers:** the natives count slots, voices, encoders, curves and MIDI thru routes from 1, and the console's `encoder` command too. Functions that fail return nil and the reason, not false. `md_safe_mode` is gone: use the `MINIDEXED_SAFE` global. Upstream's `updater.py` and `miditest.py` are removed, and `syslogserver.py` is now in `tools/`.
+- **For script writers:** the natives count slots, voices, encoders, curves and MIDI thru routes from 1, and the console's `encoder` command too. Functions that fail return nil and the reason, not false. `md_safe_mode` is gone: use `require("native").safe`. Upstream's `updater.py` and `miditest.py` are removed, and `syslogserver.py` is now in `tools/`.
 
 **Since lua-1.2**
 

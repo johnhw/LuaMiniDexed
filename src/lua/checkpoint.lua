@@ -89,7 +89,8 @@ function M.restore(cp)
   if type(cp.tune_offset) == "number" then tuning.set_offset(cp.tune_offset) end
   local tunings = type(cp.tunings) == "table" and cp.tunings or {}
   for tg = 1, native.md_tg_count() do
-    tuning.set(tg, type(tunings[tg]) == "table" and tunings[tg] or nil)
+    local ok, why = tuning.set(tg, type(tunings[tg]) == "table" and tunings[tg] or nil)
+    if not ok then fault.warn("checkpoint", ("TG%d's tuning: %s"):format(tg, tostring(why))) end
   end
   performance.apply_table(cp.performance)
   synth.display_changed()
@@ -113,7 +114,7 @@ function M.save(slot)
   if not slot then return nil, file end
   local cp = M.take()
   slots[slot] = cp
-  if not lfs.attributes(M.Dir) then lfs.mkdir(M.Dir) end
+  lfs.mkdirs(M.Dir)
   -- a sector per main-loop pass (a card write can stall: performance.lua)
   performance.write_file(file, M.text(cp), function(ok)
     if not ok then fault.warn("checkpoint", file .. ": not written (kept until the next reset)") end

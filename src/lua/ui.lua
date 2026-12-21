@@ -102,8 +102,8 @@ function M.configure(cfg)
     return b
   end
 
-  -- The encoders, in slots 1 to config.MaxEncoders (the rest are freed)
-  for i = 1, config.MaxEncoders do
+  -- The encoders, in slots 1 to config.platform.MaxEncoders (the rest are freed)
+  for i = 1, config.platform.MaxEncoders do
     local e = controls.encoders[i]
     if e then
       local t = config.EncoderResolutions[(e.resolution or "full"):lower()]

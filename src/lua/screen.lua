@@ -2,7 +2,7 @@
 --
 -- The screen is a grid of cells (192 x 60 at 1080p), counted from 0, each a
 -- character of code page 437 in a colour. A layout splits it into panes, up
--- to config.MaxPanes (the setting screen.panes; nil: one log pane named
+-- to config.platform.MaxPanes (the setting screen.panes; nil: one log pane named
 -- "log", the whole screen within the margins screen.margin_x and margin_y:
 -- screen.area()):
 --   log panes   the log's lines, filtered by severity and source, and lines
@@ -913,8 +913,8 @@ local function set_layout(list, from_setting)
     list = { { name = "log", x = x, y = y, w = w, h = h } }
   end                           -- (an empty list: no panes, all background)
   if type(list) ~= "table" then return nil, "a layout is a list of panes" end
-  if #list > config.MaxPanes then
-    return nil, ("%d panes, %d at most"):format(#list, config.MaxPanes)
+  if #list > config.platform.MaxPanes then
+    return nil, ("%d panes, %d at most"):format(#list, config.platform.MaxPanes)
   end
   local specs = ffi.new("md_pane_spec[?]", #list)
   local panes, names = {}, {}

@@ -586,7 +586,7 @@ M.ExportDir = "SD:/export"
 -- Exports the performance to M.ExportDir, as its name .json (the menu's
 -- Export). Returns the file's path; done(ok) is called once written.
 function M.export_current(done)
-  if not lfs.attributes(M.ExportDir) then lfs.mkdir(M.ExportDir) end
+  lfs.mkdirs(M.ExportDir)
   local name = safe_name(M.name(st.actual))
   local path = ("%s/%s.json"):format(M.ExportDir, name ~= "" and name or "performance")
   M.export(path, nil, done)

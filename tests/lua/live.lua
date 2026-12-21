@@ -77,13 +77,13 @@ function M.run(log)
   check("load error: one handler", #hooks.lists["t.live"], 1)
   check("load error: kept", (scripts.errors.t_live or ""):find("v3 fails", 1, true) ~= nil, true)
 
-  -- 4. One whose handler fails soon after: undone at the next poll
+  -- 4. One whose handler fails soon after: undone at the next poll (main.tasks)
   test_log = {}
   send(version("v4", "error('v4 handler')"))
   check("loads", scripts.is_loaded("t_live"), true)
   check("no error kept once loaded", scripts.errors.t_live, nil)
   check("handler fails", hooks.run("t.live"), nil)
-  live.poll()
+  scripts.poll()
   check("undone", hooks.run("t.live"), "v2")
   check("undone: ran again", table.concat(test_log, " "), "load v4 load v2")
   check("undone: kept", (scripts.errors.t_live or ""):find("v4 handler", 1, true) ~= nil, true)

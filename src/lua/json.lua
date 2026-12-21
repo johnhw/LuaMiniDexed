@@ -16,18 +16,15 @@
 -- is a table of string keys, a list a table from 1; null is nil, so a
 -- list with null in it has a gap.
 
+local util = require "util"
+
 local M = {}
 
 local Object = {}
 function M.object(t) return setmetatable(t, Object) end
 
 local function is_list(t)
-  if getmetatable(t) == Object then return false end
-  local n = #t
-  for k in pairs(t) do
-    if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then return false end
-  end
-  return true
+  return getmetatable(t) ~= Object and util.is_list(t)
 end
 
 local Escape = { ['"'] = '\\"', ["\\"] = "\\\\", ["\n"] = "\\n", ["\t"] = "\\t" }
@@ -38,10 +35,7 @@ local function scalar(v)
   if t == "boolean" then return tostring(v) end
   if t == "number" then
     if v ~= v or v == math.huge or v == -math.huge then return "null" end
-    if v % 1 == 0 and math.abs(v) < 2^53 then return ("%d"):format(v) end
-    local text = ("%.14g"):format(v)    -- (short, if it reads back the same)
-    if tonumber(text) ~= v then text = ("%.17g"):format(v) end
-    return text
+    return util.number_text(v)
   end
   if t == "string" then
     return '"' .. v:gsub('[%c"\\]', function(c)

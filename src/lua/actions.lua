@@ -291,7 +291,7 @@ builtin = {
   undo = function() require("menu").undo() end,
   redo = function() require("menu").redo() end,
   save_log = function()         -- (a sector a main-loop pass: a card write can be slow)
-    performance.write_file(logging.File, logging.recent(), function(ok)
+    logging.save(nil, function(ok)
       require("menu").message("Log", ok and "Saved" or "Not saved", logging.File:match("[^/]*$"))
     end)
   end,

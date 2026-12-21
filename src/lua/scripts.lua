@@ -60,6 +60,11 @@
 --   scripts.configure(cfg)        the SysEx settings (live)
 --   scripts.sysex(device, data, n, cable)  a script SysEx message (midi.lua):
 --                                 the status sent back
+--   scripts.Header                F0 7D 4D 44, MiniDexed's SysEx (below;
+--                                 the operators' extension's too)
+--   scripts.put_header(buf)       writes it into buf[0..3]
+--   scripts.is_ours(data, n)      true if data begins with it (and has a
+--                                 command and F7)
 --
 -- Scripts a performance needs (its load_scripts, performance.lua), or a
 -- setting chooses (screen.dashboard), are kept in M.LibraryDir, which the
@@ -135,6 +140,18 @@ local util = require "util"
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 
 local M = {}
+
+M.Header = { 0xF0, 0x7D, 0x4D, 0x44 }   -- (7D: non-commercial; 4D 44: "MD")
+
+function M.put_header(buf)
+  local h = M.Header
+  buf[0], buf[1], buf[2], buf[3] = h[1], h[2], h[3], h[4]
+end
+
+function M.is_ours(data, n)
+  local h = M.Header
+  return n >= 6 and data[0] == h[1] and data[1] == h[2] and data[2] == h[3] and data[3] == h[4]
+end
 
 M.Dir = "SD:/lua/scripts"               -- (a directory: no "/" at the end, as every Dir)
 M.MaxSize = 65536               -- the largest script accepted over SysEx
@@ -393,22 +410,12 @@ function M.load_all()
   return count
 end
 
-local function mkdirs(path)
-  local dir = ""
-  for part in path:gmatch("[^/]+/") do
-    dir = dir .. part
-    if dir:sub(-2) ~= ":/" and not lfs.attributes(dir:sub(1, -2)) then
-      lfs.mkdir(dir:sub(1, -2))
-    end
-  end
-end
-
 -- Writes a script to M.Dir (library: to M.LibraryDir)
 function M.store(name, source, library)
   if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
   local dir = library and M.LibraryDir or M.Dir
   local path = dir .. "/" .. name .. ".lua"
-  mkdirs(dir .. "/")
+  lfs.mkdirs(dir)
   local ok, err = datafile.write(path, source)
   if not ok then return nil, err end
   log("stored %s", path)
@@ -566,10 +573,12 @@ local function text(data, i, j)
   return table.concat(t)
 end
 
-local reply = ffi.new("uint8_t[10]", 0xF0, 0x7D, 0x4D, 0x44, Reply, 0, 0, 0, 0, 0xF7)
+local reply = ffi.new("uint8_t[10]")
+M.put_header(reply)
+reply[4], reply[9] = Reply, 0xF7
 local function answer(device, cable, command, status, seq)
   seq = seq or 0
-  reply[5], reply[6] = band(command, 0x7F), status      -- (F0 7D 4D 44 F7 has 0xF7 here)
+  reply[5], reply[6] = band(command, 0x7F), status
   reply[7], reply[8] = band(seq, 0x7F), band(rshift(seq, 7), 0x7F)
   require("midi").send(device, reply, 10, cable)
   return status
@@ -626,7 +635,7 @@ local function performance_received(t, text)
   local performance = require "performance"
   performance.apply_table(root)
   log("performance %s received (%d bytes)%s", t.name, t.size, t.store and ", saved" or "")
-  if t.store and not performance.save_new((t.name:gsub('[%c\\/:*?"<>|]', "_"))) then
+  if t.store and not performance.save_new(t.name) then
     return St.store_failed
   end
   return St.ok
@@ -679,7 +688,7 @@ local function put_number(buf, i, v, k)
 end
 
 local function send_head(command)
-  send_buf[0], send_buf[1], send_buf[2], send_buf[3] = 0xF0, 0x7D, 0x4D, 0x44
+  M.put_header(send_buf)
   send_buf[4], send_buf[5] = Send, command
   return 6
 end

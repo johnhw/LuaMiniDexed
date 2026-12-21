@@ -8,36 +8,21 @@
 --
 -- Each part of tick() and each boot step runs through fault.call: an error
 -- is logged and the rest goes on, so Lua never stops.
+--
+--   main.start()               the boot: SD:/lua/startup.lua, then M.boot
+--   main.tick()                one pass of the main loop: M.tasks
+--   main.boot                  the boot steps, { name, fn(cfg) } (below)
+--   main.tasks                 the main loop's parts, { name, fn [, wait] }
+--   main.restore_modules()     lua.restore_modules (below)
+--   main.set_constants(modules)  the modules setting: { module = {
+--                              Constant = value } }, each checked
+--   main.loop                  the main loop's timing (below);
+--                              main.reset_loop() starts it again
 
--- A card can stall a write for a second: that is not Lua stuck. After each
--- file operation the watchdog's time starts again (lua.watchdog_stop is
--- for code that computes too long), so a slow card does not stop the code
--- that writes, or code after it (so before the other modules load).
 local traceback = debug.traceback  -- (a script may set the global debug to anything)
+local ffi = require "ffi"
 local native = require "native"
-do
-  local kick = native.md_watchdog_kick
-  local function after(...) kick() return ... end
-  for _, name in ipairs { "remove", "rename" } do
-    local fn = os[name]
-    os[name] = function(...) return after(fn(...)) end
-  end
-  local open = io.open
-  local file
-  io.open = function(...)
-    local f, err, code = open(...)
-    kick()
-    if f and not file then
-      file = getmetatable(f).__index
-      for _, name in ipairs { "write", "read", "close", "flush", "seek" } do
-        local fn = file[name]
-        file[name] = function(...) return after(fn(...)) end
-      end
-    end
-    return f, err, code
-  end
-end
-
+local lfs = require "lfs"               -- (first: it makes io and os kick the watchdog)
 local events = require "events"
 local console = require "console"
 local midi = require "midi"
@@ -59,7 +44,6 @@ local live = require "live"
 local osc = require "osc"
 local cpuguard = require "cpuguard"
 local datafile = require "datafile"
-local lfs = require "lfs"
 local logging = require "logging"
 local screen = require "screen"
 local screenui = require "screenui"
@@ -77,9 +61,7 @@ local M = {}
 -- be edited; files that are there, changed or not, are left alone. If none
 -- was there, SD:/lua/BUILD is written too. Returns how many were written.
 function M.restore_modules()
-  local ffi = require "ffi"
   local root = "SD:/lua"
-  lfs.mkdir(root)
   local written, count = 0, 0
   local i = 0
   while true do
@@ -89,11 +71,7 @@ function M.restore_modules()
     local path = root .. "/" .. name:gsub("%.", "/") .. ".lua"
     count = count + 1
     if not lfs.attributes(path) then
-      local dir = root
-      for part in name:gmatch("([^.]+)%.") do   -- foo.bar: SD:/lua/foo/
-        dir = dir .. "/" .. part
-        lfs.mkdir(dir)
-      end
+      lfs.mkdirs(path:match("^(.*)/"))          -- (foo.bar: SD:/lua/foo/bar.lua)
       local size = native.md_lua_builtin_source(i, nil, 0)
       local buf = size >= 0 and ffi.new("char[?]", size)
       local ok, err = false, "built-in module is corrupt"
@@ -116,7 +94,8 @@ function M.restore_modules()
 end
 
 -- modules = { name = { Constant = value, ... } }: each module's constant
--- (an M.Name field of the same type) set, others warned of
+-- (an M.Name field of the same type) set, others warned of. Live: a
+-- constant taken out of the setting keeps its value until the next boot.
 function M.set_constants(modules)
   for name, fields in pairs(modules or {}) do
     local ok, mod = pcall(require, name)       -- (a name in the settings: may be wrong)
@@ -140,6 +119,22 @@ function M.set_constants(modules)
   end
 end
 
+-- fn() once: wait ms (default 0) after the start-up performance plays,
+-- or latest ms after this boot step, whichever is first. (Each task is
+-- MiniDexed's own, kept through a System Reset.)
+local function once_playing(fn, latest, wait)
+  local done, applied = false, nil
+  local function go()
+    if done then return end
+    done = true
+    hooks.off("performance.applied", applied)
+    fn()
+  end
+  applied = function() sched.after(wait or 0, go).keep = true end
+  hooks.on("performance.applied", applied, { owner = false })
+  sched.after(latest, go).keep = true
+end
+
 -- The start-up sequence. C++ has read the settings (config.lua) and made
 -- the hardware objects: the sound device, the display, the MIDI devices;
 -- it set none of the state. Each step is { name, function(cfg) }, run in
@@ -155,6 +150,7 @@ M.boot = {
   end },
   { "constants", function(cfg)  -- modules: module constants (before the steps that use them)
     M.set_constants(cfg.modules)
+    config.on_change("modules", function(c) M.set_constants(c.modules) end)
   end },
   -- HDMI: the rate, the log's colours, the layout (the splash came before:
   -- screen.boot_splash)
@@ -208,20 +204,16 @@ M.boot = {
     -- and Wi-Fi take a second each to start, which would hold up the
     -- first notes. USB first (the Pi 3's Ethernet is on USB). Without
     -- a performance applied, after M.NetworkDelay ms.
-    local started = false
     osc.configure(cfg)          -- (it opens its port once the network is up)
     local function start()
-      if started then return end
       if native.md_usb_started() == 0 then
         native.md_usb_start()           -- after this tick
-        sched.after(1, start).keep = true       -- (each of MiniDexed's own tasks
-        return                                  -- is kept through a System Reset)
+        sched.after(1, start).keep = true
+        return
       end
-      started = true
       net.start(cfg)
     end
-    hooks.on("performance.applied", start)
-    sched.after(M.NetworkDelay, start).keep = true
+    once_playing(start, M.NetworkDelay)
   end },
   { "console", function()
     console.start()
@@ -236,34 +228,19 @@ M.boot = {
   end },
   { "problems", function()      -- what went wrong, without a serial console
     -- (fault.problems: a setting, a performance or a script not
-    -- valid): once the start-up performance plays (or after
-    -- M.ProblemDelay ms), the log is written to the card
+    -- valid): M.ProblemWait ms after the start-up performance plays (or
+    -- after M.PlayingDelay ms), the log is written to the card
     -- (logging.File) and the display says how many, and the first
-    local shown, show = false, nil
-    local function applied() sched.after(M.ProblemWait, show).keep = true end
-    show = function()
-      if shown then return end
-      shown = true
-      hooks.off("performance.applied", applied)
+    once_playing(function()
       if fault.problem_count == 0 then return end
       logging.save()
       menu.show_problems()
-    end
-    hooks.on("performance.applied", applied)
-    sched.after(M.ProblemDelay, show).keep = true
+    end, M.PlayingDelay, M.ProblemWait)
   end },
   { "last-good", function()     -- the settings file that ran kept (config.keep),
-    -- once the start-up performance plays (or after M.ProblemDelay ms):
+    -- once the start-up performance plays (or after M.PlayingDelay ms):
     -- reading the copy would hold up the boot
-    local kept = false
-    local function keep()
-      if kept then return end
-      kept = true
-      hooks.off("performance.applied", keep)
-      config.keep()
-    end
-    hooks.on("performance.applied", keep)
-    sched.after(M.ProblemDelay, keep).keep = true
+    once_playing(function() config.keep() end, M.PlayingDelay)
   end },
   { "profile", function(cfg)    -- debug.profile: the longest audio chunk
     if cfg.debug.profile then
@@ -274,8 +251,8 @@ M.boot = {
   end },
 }
 
-M.NetworkDelay = 3000           -- ms
-M.ProblemDelay = 5000           -- ms: the boot's problems shown, at the latest
+M.NetworkDelay = 3000           -- ms: the network started, at the latest
+M.PlayingDelay = 5000           -- ms: the boot's problems shown, and its settings kept, at the latest
 M.ProblemWait = 500             -- ms after the start-up performance plays (its redraw first)
 
 -- SD:/lua/startup.lua, if it exists, runs before the boot steps: it may
@@ -351,6 +328,7 @@ M.tasks = {
   { "menu", function() menu.tick() end, wait = true },
   { "net", function() net.tick() end, wait = true },
   { "live", function() live.poll() end, wait = true },  -- scripts sent over FTP (live.lua)
+  { "scripts", function() scripts.poll() end, wait = true },    -- failed replacements undone
   { "osc", function() osc.poll() end, wait = true },    -- OSC over UDP (osc.lua)
   { "console", function() console.poll() end, wait = true },
   { "display", function() display.flush() end },        -- a write that waited for the display

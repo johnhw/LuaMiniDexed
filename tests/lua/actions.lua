@@ -212,7 +212,7 @@ function M.run(log)
   check("encoders bad resolution", encoders { { clock = 17, data = 27, turn = "volume",
     resolution = "eighth" } }, nil)
   local many = {}               -- (one more than the C++ code has slots for)
-  for i = 1, config.MaxEncoders + 1 do many[i] = { clock = 2 * i + 12, data = 2 * i + 13, turn = "volume" } end
+  for i = 1, config.platform.MaxEncoders + 1 do many[i] = { clock = 2 * i + 12, data = 2 * i + 13, turn = "volume" } end
   check("encoders too many", encoders(many), nil)
   check("encoders press_turn", encoders { { clock = 17, data = 27, switch = 22, turn = "menu",
     press_turn = "menu_press", hold = "reboot", hold_time = 120000 } }, 1)
