@@ -581,18 +581,25 @@ static void WatchdogHandler (TKernelTimerHandle hTimer, void *pParam, void *pCon
 void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRebootS,
 				unsigned nResetPin, unsigned nResetHoldMs)
 {
+	unsigned nRebootUs = (nRebootS < 4000 ? nRebootS : 4000) * 1000000;	// (32 bits of us)
+	bool bChanged =    !m_bWatchdogStarted || m_nLateUs != nLateMs * 1000
+			|| m_nStopUs != nStopMs * 1000 || m_nRebootUs != nRebootUs
+			|| (nResetPin != 0 && m_pResetPin == 0);
 	m_nLateUs = nLateMs * 1000;
 	m_nStopUs = nStopMs * 1000;
-	m_nRebootUs = (nRebootS < 4000 ? nRebootS : 4000) * 1000000;	// (32 bits of us)
+	m_nRebootUs = nRebootUs;
 	m_nResetHoldMs = nResetHoldMs;
 	if (nResetPin != 0 && m_pResetPin == 0)
 	{
 		m_pResetPin = new CGPIOPin (nResetPin, GPIOModeInputPullUp);
 	}
 
-	LOGNOTE ("Watchdog: Lua is stopped after %u ms, reboot after %u s (0: never); "
-		 "late note ons after %u ms; reset button: GPIO %u",
-		 nStopMs, nRebootS, nLateMs, nResetPin);
+	if (bChanged)		// (the boot's second call, with the settings: if they differ)
+	{
+		LOGNOTE ("Watchdog: Lua is stopped after %u ms, reboot after %u s (0: never); "
+			 "late note ons after %u ms; reset button: GPIO %u",
+			 nStopMs, nRebootS, nLateMs, nResetPin);
+	}
 
 	if (!m_bWatchdogStarted)
 	{
