@@ -17,9 +17,9 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
-// The parameters of a tone generator (TG): one row each. CMiniDexed::
+// The parameters of a tone generator (TG): one row each. CSynthEngine::
 // SetTGParam clamps a value to the row's range, traces it ("<name> tg=N
-// v=V"), stores it and applies it to the engine (CMiniDexed::ApplyTGParam).
+// v=V"), stores it and applies it to the engine (CSynthEngine::ApplyTGParam).
 // A name is the setting's path in a performance file (lua/perffile.lua), so
 // Lua (md_tg_param_info) binds each setting to its row by name: a setting
 // with no row of its name is bound by hand in lua/synth.lua. The range is
@@ -31,8 +31,9 @@
 //   setting	1: a setting (synth.lua keeps it, the menus show it);
 //		0: a controller that MIDI moves (not kept)
 //
-// A curve moves any of them (CCurves::TargetTGParam), in the row's units:
-// ApplyTGParam takes a value between the steps.
+// A curve moves any of them but mono and polyphony, which end the notes at
+// each change (CCurves::TargetTGParam), in the row's units: ApplyTGParam
+// takes a value between the steps.
 //
 #ifndef _tgparam_h
 #define _tgparam_h

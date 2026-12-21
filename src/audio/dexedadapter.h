@@ -86,6 +86,16 @@ public:
 		m_SpinLock.Release ();
 	}
 
+	// Mono or poly (Dexed::setMonoMode), under the lock: a change ends
+	// every note (notesOff writes all the voices), which keydown and the
+	// render read under it
+	void setMonoMode (bool bMono)
+	{
+		m_SpinLock.Acquire ();
+		Dexed::setMonoMode (bMono);
+		m_SpinLock.Release ();
+	}
+
 	// The operators' extension (Dexed::setOpExt), under the lock, so that
 	// a block sees an operator's bytes all old or all new
 	void setOpExt (uint8_t op, const uint8_t *ext)

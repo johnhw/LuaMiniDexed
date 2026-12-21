@@ -1215,7 +1215,9 @@ void CSynthEngine::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
 	case CCurves::TargetTGParam: {
 		unsigned nParam = ArgParam (nTG);
 		nTG = ArgTG (nTG);
-		if (nParam < TGParamCount && nTG < m_nToneGenerators)
+		// (mono and polyphony end the notes at each change: not moved)
+		if (   nParam < TGParamCount && nTG < m_nToneGenerators
+		    && nParam != TGParamMono && nParam != TGParamPolyphony)
 		{
 			const TTGParamInfo &Info = TGParamInfo[nParam];
 			ApplyTGParam (nParam, nTG, Clamp (fValue, (float) Info.nMin, (float) Info.nMax));
