@@ -10,7 +10,8 @@
 -- time) rises
 -- while it runs, ends at its last value (applied to the TG), and stopping
 -- it applies the setting again; bad curves are refused. A curve on another
--- TG parameter (pitch_bend.range); none on a switch (mono).
+-- TG parameter (pitch_bend.range); none on a switch (mono). The natives
+-- refuse a target's TG where it has none, and no TG where it has one.
 
 local curves = require "curves"
 local native = require "native"
@@ -129,6 +130,21 @@ function M.run(log)
     check(curves.applied("pitch_bend.range", 1) == range, "pitch_bend.range: the setting again")
   end
   check(curves.play { target = "tg1.mono", points = { { 0, 1 } } } == nil, "a switch: no curve")
+
+  -- The natives take a TG exactly where the target is a TG's, and no
+  -- argument for an operator's (else the number names another target)
+  local t1, v1 = require("ffi").new("float[1]", 0), require("ffi").new("float[1]", 0)
+  local function start(target, tg, arg)
+    return native.md_curve_start(1, target, tg, arg, 1, 0, 1, t1, v1) ~= 0
+  end
+  check(not start(curves.TargetTGParam, 0, 5), "a TG parameter: no TG refused")
+  check(not start(curves.TargetFX, 1, 0), "an effect parameter: a TG refused")
+  check(not start(curves.Targets.master_volume, 1, 0), "master_volume: a TG refused")
+  check(not start(curves.Targets["op1.amount"], 0, 1), "an operator: no TG refused")
+  check(not start(curves.Targets["op1.amount"], 1, 1), "an operator: an argument refused")
+  check(native.md_curve_target(curves.TargetTGParam, 0, 5, 0) ~= native.md_curve_target(curves.TargetTGParam, 0, 5, 0),
+        "md_curve_target: no TG is NaN")
+  check(curves.state(1) == nil, "none started")
 
   -- System Reset (FF) stops every curve and applies the settings again
   local ffi = require "ffi"

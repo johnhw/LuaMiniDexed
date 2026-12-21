@@ -738,9 +738,20 @@ void md_watchdog_kick (void)
 // Curves: slots count from 1, and TGs (0: none, a target that is not a
 // TG's). The engine has a target's argument as one number (CCurves::
 // TTarget): the TG from 0 in its low byte, a TG parameter above it; an
-// effect parameter's as Lua gives it.
-static bool CurveArg (unsigned nTG, unsigned nArg, unsigned *pArg)
+// effect parameter's as Lua gives it. A TG is given exactly when the
+// target is a TG's (md_curve_target_info's per_tg), and an operator's
+// target has no argument: else the number would name another target's.
+static bool CurveArg (unsigned nTarget, unsigned nTG, unsigned nArg, unsigned *pArg)
 {
+	const char *pName;
+	float fMin, fMax;
+	bool bPerTG;
+	if (   !CSynthEngine::GetCurveTargetInfo (nTarget, &pName, &fMin, &fMax, &bPerTG)
+	    || bPerTG != (nTG != 0)
+	    || (bPerTG && nTarget != CCurves::TargetTGParam && nArg != 0))
+	{
+		return false;
+	}
 	if (nTG == 0)
 	{
 		*pArg = nArg;
@@ -758,7 +769,7 @@ int md_curve_start (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nAr
 		    int bLoop, unsigned nPoints, const float *pTimes, const float *pValues)
 {
 	unsigned nEngineArg;
-	return    s_pSynth != 0 && CurveArg (nTG, nArg, &nEngineArg)
+	return    s_pSynth != 0 && CurveArg (nTarget, nTG, nArg, &nEngineArg)
 	       && s_pEngine->GetCurves ()->Start (nSlot - 1, nTarget, nEngineArg, nInterp,
 						  bLoop != 0, nPoints, pTimes, pValues);
 }
@@ -802,7 +813,7 @@ float md_curve_eval (unsigned nInterp, int bLoop, unsigned nPoints,
 float md_curve_target (unsigned nTarget, unsigned nTG, unsigned nArg, int bApplied)
 {
 	unsigned nEngineArg;
-	if (s_pSynth == 0 || !CurveArg (nTG, nArg, &nEngineArg)) return NAN;
+	if (s_pSynth == 0 || !CurveArg (nTarget, nTG, nArg, &nEngineArg)) return NAN;
 	return s_pEngine->GetCurveTarget (nTarget, nEngineArg, bApplied != 0);
 }
 
