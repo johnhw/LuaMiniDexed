@@ -401,10 +401,10 @@ public:
 unsigned md_test_synth_bench (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine,
 			      unsigned nBlocks, unsigned nRate, uint32_t *pHash)
 {
-	if (pVoice == 0 || nNotes == 0 || nNotes > 64 || nEngine > 2 || nRate == 0) return 0;
+	if (pVoice == 0 || nNotes == 0 || nNotes > CConfig::MaxNotes || nEngine > 2 || nRate == 0) return 0;
 	CBenchDexed *pDexed = new CBenchDexed ((uint8_t) nNotes, nRate);
 	if (pDexed == 0) return 0;
-	uint8_t Voice[156];
+	uint8_t Voice[NUM_VOICE_PARAMETERS];
 	memcpy (Voice, pVoice, sizeof Voice);
 	pDexed->setEngineType ((uint8_t) nEngine);
 	pDexed->seedPhase (1);

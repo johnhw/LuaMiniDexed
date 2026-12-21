@@ -287,7 +287,9 @@ void r_run (unsigned nFrames)
 		s_pMixer->getBuffers (pMix);
 		s_pMixer->zeroFill ();
 		for (unsigned t = 0; t < s_nTGs; t++) s_pMixer->doAddMix (t, s_Buffer[t]);
-		s_pEffects->Process (pMix[0], pMix[1], s_Buffer, s_nTGs, Chunk);
+		s_pEffects->BeginSends (Chunk);
+		for (unsigned t = 0; t < s_nTGs; t++) s_pEffects->AddSends (t, s_Buffer[t]);
+		s_pEffects->ProcessSteps (pMix[0], pMix[1], Chunk);
 		for (unsigned i = 0; i < Chunk; i++)
 		{
 			for (unsigned c = 0; c < 2; c++)

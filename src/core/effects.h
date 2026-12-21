@@ -45,7 +45,7 @@
 #include <arm_math.h>
 #include <circle/spinlock.h>
 #include "config.h"
-#include "common.h"		// effect_mixer.hpp needs it first
+#include "common.h"
 #include "effect_param.h"
 #include "effect_mixer.hpp"
 #include "effect_platervbstereo.h"

@@ -317,7 +317,7 @@ void CSynthEngine::SetTGParam (unsigned nParam, int nValue, unsigned nTG)
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	nValue = constrain (nValue, Info.nMin, Info.nMax);
+	nValue = Clamp (nValue, Info.nMin, Info.nMax);
 	m_nTGParam[nTG][nParam] = nValue;
 	ApplyTGParam (nParam, nTG, (float) nValue);
 }
@@ -769,11 +769,11 @@ void CSynthEngine::SetMasterVolume (float32_t fVolume)
 {
 	if (isnan (fVolume))
 	{
-		return;			// (it would silence the output)
+		return;			// (Clamp would make it 0: silence)
 	}
 	TRACE (TraceSynth, "master_volume v=%d", (int) (fVolume * 1000000.0f + 0.5f));
 
-	fVolume = constrain (fVolume, 0.0f, 1.0f);
+	fVolume = Clamp (fVolume, 0.0f, 1.0f);
 	fVolume *= fVolume;		// to match perceived loudness
 
 	m_fMasterVolumeSetting = fVolume;
@@ -889,11 +889,6 @@ int32_t CSynthEngine::GetNoteLogFreq (unsigned nTG, unsigned nNote) const
 		return EqualLogFreq (nNote);
 	}
 	return m_Tuning[nTG][nNote];
-}
-
-static int Micro (float32_t fValue)
-{
-	return (int) (fValue * 1000000.0f + (fValue < 0 ? -0.5f : 0.5f));
 }
 
 void CSynthEngine::DumpEngine (int nTG, char *pBuffer, unsigned nSize)
@@ -1122,12 +1117,6 @@ unsigned CSynthEngine::GetVoices (unsigned nTG) const
 void CSynthEngine::ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue, void *pParam)
 {
 	static_cast<CSynthEngine *> (pParam)->ApplyCurve (nTarget, nTG, fValue);
-}
-
-// (NaN, as a cubic curve between huge values may give: fMin)
-static float Clamp (float fValue, float fMin, float fMax)
-{
-	return !(fValue >= fMin) ? fMin : (fValue > fMax ? fMax : fValue);
 }
 
 // The curve targets' names (lua/curves.lua), as CCurves::TTarget

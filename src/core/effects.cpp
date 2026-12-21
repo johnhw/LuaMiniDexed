@@ -672,11 +672,6 @@ void CEffects::ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFra
 	}
 }
 
-static int Micro (float32_t fValue)
-{
-	return (int) (fValue * 1000000.0f + (fValue < 0 ? -0.5f : 0.5f));
-}
-
 static int Milli (float fValue)
 {
 	return (int) lrintf (fValue * 1000.0f);
