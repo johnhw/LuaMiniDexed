@@ -117,9 +117,7 @@ at 48 kHz.
   the nearest multiple and logged as a warning. It is at most 4096.
 - `chunk_size = 128` (64 frames, 1.3 ms) halves the delay. Each frame then costs 3-10%
   more, because the engine works a block at a time instead of two at a time. On a Pi
-  4, with every effect on and every note struck at once, 32 TGs of 24 notes took at
-  most 40% of a chunk's time, so it is safe up to about 32 TGs. 64 TGs of 24 notes
-  took up to 94%, which is too close to the limit.
+  4 it is safe up to about 32 TGs; 64 TGs come too close to the limit.
 - A bigger chunk gives more room for CPU spikes, at the cost of a longer delay.
 - To measure your own setup on a Pi, run `tests/hw/load.sh -x 'sound.chunk_size = 128'
   TGS POLYPHONY`. The CPU guard (`engine.cpu_guard`) also sheds notes if chunks come
