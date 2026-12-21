@@ -102,9 +102,9 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `osc.message` | `address, args, msg`: an OSC message, before `osc.map` and the built-in addresses | Used up |
 | `file.changed` | `path, op`: a file written (`"write"`) or deleted (`"delete"`) over FTP | |
 | `net.up` | `ip, hostname`: the network came up, or came back (`ip` as text) | |
+| `system.stable` | none: the boot has run 60 s without a halt or Lua failing (the boot-loop guard counts it a good boot; the settings are kept as the last good ones) | |
 | `screen.layout` | `panes`: the HDMI screen was laid out and its frames drawn; draw what you keep on its background | |
 | `print` | `text`: a line printed (the screen's Lua console shows them). Keep it short | |
-| `net.up` | `ip, hostname`: the network came up, or came back (`ip` as text) | |
 | `learn.learnt` | `channel, cc, target, previous, mode`: MIDI learn bound a CC (`previous`: what it did before) | |
 | `learn.several` | none: several controls moved while learning, each already doing something; nothing was learnt | |
 | `voice.edited` | `tg, offset, value`: a voice parameter changed by SysEx (the byte at `offset`, 0-155, as kept) | |

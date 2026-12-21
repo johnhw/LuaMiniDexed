@@ -1,0 +1,68 @@
+-- See safeboot.sh. Argument: the repository; a scratch folder
+local repo, dir = arg[1], arg[2]
+package.path = repo .. "/src/lua/?.lua"
+local warned = {}
+package.preload.fault = function()     -- (the device's: native; here the warnings kept)
+  return { warn = function(file, text) warned[#warned + 1] = file .. ": " .. text end }
+end
+print = function() end                  -- the loader's log lines
+local config = require "config"
+
+local failed = 0
+local function check(label, ok)
+  if not ok then
+    failed = failed + 1
+    io.stderr:write("safeboot: " .. label .. ": FAILED\n")
+  end
+end
+
+local function write(path, text)
+  local f = assert(io.open(path, "wb"))
+  f:write(text)
+  f:close()
+end
+
+config.File = dir .. "/minidexed.lua"
+config.LastGood = dir .. "/minidexed.last-good.lua"
+write(config.File, 'return { sound = { device = "i2s" }, network = { enabled = true, hostname = "Mine" }, screen = { enabled = true } }')
+local function load(level, last_good)
+  os.remove(config.LastGood)
+  if last_good then write(config.LastGood, last_good) end
+  warned = {}
+  local pf = { Model = 4, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true, SafeLevel = level }
+  return assert(config.load(config.File, pf))
+end
+local function said(pattern)
+  for _, w in ipairs(warned) do if w:find(pattern) then return true end end
+  return false
+end
+local Good = 'return { sound = { device = "pwm" }, network = { enabled = true, hostname = "Good" }, screen = { enabled = true } }'
+
+-- 0: the file's
+local c = load(0, Good)
+check("level 0: the file's", c.sound.device == "i2s" and c.network.enabled and c.network.hostname == "Mine")
+check("level 0: no warning", not said("safe boot"))
+-- 1: the last good settings, as they are; else the file's
+c = load(1, Good)
+check("level 1: the last good ones", c.sound.device == "pwm" and c.network.hostname == "Good" and c.network.enabled)
+check("level 1: said", said("a safe boot %(level 1%): the last good settings"))
+c = load(1, nil)
+check("level 1, none kept: the file's", c.sound.device == "i2s" and said("no last good settings"))
+-- 2: the last good ones without the network and the screen (nor HDMI sound)
+c = load(2, Good)
+check("level 2: the last good ones", c.sound.device == "pwm" and c.network.hostname == "Good")
+check("level 2: no network, no screen", c.network.enabled == false and c.screen.enabled == false)
+check("level 2: no HDMI sound", c.sound.also_hdmi == false)
+-- 3: the defaults, without them too
+c = load(3, Good)
+check("level 3: the defaults", c.sound.device == config.default("sound.device") and c.network.hostname == "MiniDexed")
+check("level 3: no network, no screen", c.network.enabled == false and c.screen.enabled == false)
+check("level 3: said", said("a safe boot %(level 3%): every setting's default"))
+-- A safe boot does not keep its settings as the last good ones
+load(1, nil)
+config.keep()
+check("a safe boot keeps nothing", io.open(config.LastGood, "rb") == nil)
+
+print = io.write
+io.write(("safeboot: %s\n"):format(failed == 0 and "levels 0-3 as they should be" or failed .. " failed"))
+os.exit(failed == 0 and 0 or 1)

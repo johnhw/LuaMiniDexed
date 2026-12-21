@@ -1,0 +1,58 @@
+#!/bin/bash
+#
+# Boot-loop guard test (src/support/bootguard.h): on one card, boots that
+# halt (a data abort from Lua, through the FFI) are counted, and the next
+# boots are safe ones, level 1 then 2, each told why the last boot ended (the
+# exception, written to the boot record at the halt). Then a boot that runs
+# 60 s clears the count and keeps the settings as the last good ones, and
+# the boot after it is a normal one.
+#
+# (Level 3 is every setting's default: the PWM sound device, which QEMU does
+# not have; tests/host/safeboot.sh checks its settings.)
+#
+# Usage: tests/run-bootguard.sh   (after qemu/build.sh)
+#
+. "$(dirname "$0")/lib.sh"
+export RUN_OPTS="-a bootguard=1"	# (QEMU counts the boots, but is safe only so)
+
+STATE='lua local n=require("native"); local ffi=require("ffi"); print(("BOOTSTATE %d %d %s"):format(n.md_boot_level(), n.md_boot_unfinished(), ffi.string(n.md_boot_reason())))'
+printf '%s\nwait 200\nlua local ffi=require("ffi"); ffi.cast("volatile int *", 0xFFFFFFF000)[0] = 1\nwait 3000\nquit 0\n' "$STATE" > "$OUT/bootguard-crash.cmd"
+printf '%s\nwait 63000\nlua print("KEPT", io.open("SD:/minidexed.last-good.lua","rb") ~= nil)\nquit 0\n' "$STATE" > "$OUT/bootguard-stable.cmd"
+printf '%s\nquit 0\n' "$STATE" > "$OUT/bootguard-state.cmd"
+
+STATUS=0
+# check LABEL LOG PATTERN: the log has a line matching PATTERN (grep -E)
+check() {
+	if grep -Eq "$3" "$2"; then
+		echo "bootguard: $1: as expected"
+	else
+		echo "bootguard: $1: FAILED (no line matching: $3)"
+		STATUS=1
+	fi
+}
+
+card
+for want in "0 0 $" "0 1 except: Synchronous exception" "1 2 except: Synchronous exception" \
+	     "2 3 except: Synchronous exception"; do
+	level=${want%% *}
+	# (a halt ends the run before its quit: not a failure here)
+	"$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-crash.cmd" >/dev/null 2>&1 || true
+	log="$OUT/bootguard-crash.log"
+	check "boot at level $level" "$log" "BOOTSTATE $want"
+	if [ "$level" != 0 ]; then
+		check "level $level: the settings say so" "$log" "a safe boot \(level $level\)"
+		check "level $level: the reason a problem" "$log" "boot: the last boot ended: except:"
+	fi
+done
+
+# Counted down: the boot that halted before this one is cleared after 60 s
+card
+"$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-crash.cmd" >/dev/null 2>&1 || true
+"$TESTS/run-qemu.sh" -t 120 "$OUT/bootguard-stable.cmd" >/dev/null 2>&1 || STATUS=1
+check "a boot after one that halted" "$OUT/bootguard-stable.log" "BOOTSTATE 0 1 except:"
+check "60 s: the settings kept" "$OUT/bootguard-stable.log" "KEPT	true"
+"$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-state.cmd" >/dev/null 2>&1 || STATUS=1
+check "after a stable boot: normal" "$OUT/bootguard-state.log" "BOOTSTATE 0 0 $"
+
+card	# (a fresh boot record for the tests after)
+exit $STATUS

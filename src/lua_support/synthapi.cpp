@@ -22,6 +22,7 @@
 //
 #include "luaapi.h"
 #include "bootmark.h"
+#include "bootguard.h"
 #include "minidexed.h"
 #include "fm_op_kernel.h"
 #include "mididevice.h"
@@ -574,8 +575,29 @@ void md_midi_led (unsigned nPin, unsigned nFlashMs, int bActiveLow)
 // The other tasks run for a moment first, so the network sends what is
 // queued: the console's last lines over telnet (a reboot does not close the
 // connection: they would be lost). The main loop stops meanwhile.
+unsigned md_boot_level (void)
+{
+	return CBootGuard::GetLevel ();
+}
+
+unsigned md_boot_unfinished (void)
+{
+	return CBootGuard::GetUnfinished ();
+}
+
+const char *md_boot_reason (void)
+{
+	return CBootGuard::GetLastReason ();
+}
+
+int md_boot_button (void)
+{
+	return CBootGuard::ButtonHeld () ? 1 : 0;
+}
+
 void md_reboot (void)
 {
+	CBootGuard::Clean ();		// (on purpose: not a boot that failed)
 	if (CScheduler::IsActive ())
 	{
 		CTimer *pTimer = CTimer::Get ();

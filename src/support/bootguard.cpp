@@ -1,0 +1,300 @@
+//
+// bootguard.cpp
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+#include "bootguard.h"
+#include <circle/startup.h>
+#include <circle/bcm2835.h>
+#include <circle/memio.h>
+#include <circle/synchronize.h>
+#include <circle/logger.h>
+#include <circle/gpiopin.h>
+#include <circle/timer.h>
+#ifdef ARM_ALLOW_MULTI_CORE
+#include <circle/multicore.h>
+#endif
+#include <fatfs/ff.h>
+#include <fatfs/diskio.h>
+#include <string.h>
+#include <exception>
+
+LOGMODULE ("bootguard");
+
+static const char RecordDir[] = "SD:/data";
+static const char RecordFile[] = "SD:/data/boot.dat";	// (never in the root: see bootguard.h)
+
+static const u32 Magic = 0x5242444D;		// "MDBR"
+static const u32 Version = 1;
+
+// One sector, rewritten in place
+struct TBootRecord
+{
+	u32 nMagic;
+	u32 nVersion;
+	u32 nUnfinished;		// boots that did not run StableSeconds
+	u32 nBoots;
+	u32 nResetPin;			// the reset button's (0: none), from the last stable boot
+	char Reason[160];		// why the last boot ended ("" if it went well)
+	u8 Unused[512 - 5 * 4 - 160 - 4];
+	u32 nCheck;
+}
+PACKED;
+
+static_assert (sizeof (TBootRecord) == 512, "a boot record is one sector");
+
+static TBootRecord s_Record;
+static bool s_bRecord = false;			// read (Begin), so it may be written
+static LBA_t s_nSector = 0;			// its sector (0: not known: no raw write)
+static BYTE s_nDrive = 0;
+static char s_LastReason[sizeof s_Record.Reason] = "";
+
+unsigned CBootGuard::s_nLevel = 0;
+unsigned CBootGuard::s_nUnfinished = 0;
+bool CBootGuard::s_bButton = false;
+
+static u32 Check (const TBootRecord &R)
+{
+	const u8 *p = (const u8 *) &R;
+	u32 h = 2166136261u;				// FNV-1a
+	for (unsigned i = 0; i < sizeof R - sizeof R.nCheck; i++)
+	{
+		h = (h ^ p[i]) * 16777619u;
+	}
+	return h;
+}
+
+// The watchdog's registers directly: no object (main() runs it before
+// anything is made), and usable in a halt
+static void WatchdogStart (unsigned nSeconds)
+{
+#ifndef LEAVE_QEMU_ON_HALT			// (QEMU would restart at once)
+	PeripheralEntry ();
+	write32 (ARM_PM_WDOG, ARM_PM_PASSWD | ((nSeconds << 16) & ARM_PM_WDOG_TIME));
+	write32 (ARM_PM_RSTC,   ARM_PM_PASSWD | ARM_PM_RSTC_REBOOT
+			      | (read32 (ARM_PM_RSTC) & ARM_PM_RSTC_CLEAR));
+	PeripheralExit ();
+#else
+	(void) nSeconds;
+#endif
+}
+
+static volatile bool s_bWatching = false;	// the boot's watchdog runs (till Run takes it)
+
+static void Terminate (void)
+{
+	// (std::bad_alloc and the like: logged, then the halt reboots)
+	CLogger::Get ()->Write ("main", LogPanic, "C++ terminate (out of memory?)");
+	halt ();
+}
+
+void CBootGuard::Install (void)
+{
+	g_pHaltHook = HaltHook;
+	std::set_terminate (Terminate);
+	s_bWatching = true;
+	WatchdogStart (WatchdogSeconds);
+}
+
+void CBootGuard::Kick (void)
+{
+	if (s_bWatching)
+	{
+		WatchdogStart (WatchdogSeconds);
+	}
+}
+
+void CBootGuard::Handover (bool bStop)
+{
+	s_bWatching = false;
+	if (!bStop)
+	{
+		return;
+	}
+#ifndef LEAVE_QEMU_ON_HALT
+	PeripheralEntry ();
+	write32 (ARM_PM_RSTC, ARM_PM_PASSWD | ARM_PM_RSTC_RESET);
+	PeripheralExit ();
+#endif
+}
+
+// A halt, on each core that halts: the Pi restarts HaltRebootSeconds later,
+// whatever the cores do meanwhile; core 0 writes why to the boot record
+void CBootGuard::HaltHook (void)
+{
+	static volatile bool s_bArmed = false;
+	if (!s_bArmed)
+	{
+		s_bArmed = true;
+		WatchdogStart (HaltRebootSeconds);
+	}
+
+#ifdef ARM_ALLOW_MULTI_CORE
+	if (CMultiCoreSupport::ThisCore () != 0)
+	{
+		return;
+	}
+#endif
+	static volatile bool s_bWritten = false;
+	if (s_bWritten || !s_bRecord || s_nSector == 0)
+	{
+		return;
+	}
+	s_bWritten = true;
+
+	// (the sector directly: no FatFs, whose state a panic may have left
+	// half done; the watchdog is armed if the card hangs)
+	const char *pReason = g_LastPanic[0] != '\0' ? g_LastPanic
+				: "halted (abort, out of memory or a failed start)";
+	strncpy (s_Record.Reason, pReason, sizeof s_Record.Reason - 1);
+	s_Record.Reason[sizeof s_Record.Reason - 1] = '\0';
+	s_Record.nCheck = Check (s_Record);
+	static TBootRecord Sector ALIGN (64);
+	Sector = s_Record;
+	disk_write (s_nDrive, (const BYTE *) &Sector, s_nSector, 1);
+}
+
+// s_Record to the file, in place (its sectors stay where they are)
+bool CBootGuard::Write (void)
+{
+	if (!s_bRecord)
+	{
+		return false;
+	}
+	s_Record.nCheck = Check (s_Record);
+
+	FIL File;
+	if (f_open (&File, RecordFile, FA_WRITE | FA_OPEN_EXISTING) != FR_OK)
+	{
+		return false;
+	}
+	UINT nWritten = 0;
+	bool bOK =    f_write (&File, &s_Record, sizeof s_Record, &nWritten) == FR_OK
+		   && nWritten == sizeof s_Record;
+	f_close (&File);
+
+	return bOK;
+}
+
+unsigned CBootGuard::Begin (bool bLevels)
+{
+	memset (&s_Record, 0, sizeof s_Record);
+
+	f_mkdir (RecordDir);				// (there already: an error, ignored)
+	FIL File;
+	if (f_open (&File, RecordFile, FA_READ | FA_WRITE | FA_OPEN_ALWAYS) != FR_OK)
+	{
+		LOGWARN ("%s cannot be opened: no boot-loop guard", RecordFile);
+
+		return 0;
+	}
+
+	TBootRecord Read;
+	UINT nRead = 0;
+	if (   f_read (&File, &Read, sizeof Read, &nRead) == FR_OK
+	    && nRead == sizeof Read
+	    && Read.nMagic == Magic && Read.nVersion == Version
+	    && Read.nCheck == Check (Read))
+	{
+		s_Record = Read;
+		s_Record.Reason[sizeof s_Record.Reason - 1] = '\0';
+	}
+	else
+	{
+		s_Record.nMagic = Magic;		// (new, or not one: a fresh start)
+		s_Record.nVersion = Version;
+	}
+
+	strcpy (s_LastReason, s_Record.Reason);
+	s_nUnfinished = s_Record.nUnfinished;
+
+	// The reset button held at power-on (its pin as the last stable boot
+	// had it: the settings are not read yet)
+	unsigned nPin = s_Record.nResetPin;
+	if (nPin != 0 && nPin < GPIO_PINS)
+	{
+		CGPIOPin Pin (nPin, GPIOModeInputPullUp);
+		CTimer::SimpleMsDelay (10);
+		s_bButton = Pin.Read () == LOW;
+	}
+
+	s_nLevel =   s_nUnfinished >= 4 ? 3
+		   : s_nUnfinished >= 3 ? 2
+		   : s_nUnfinished >= 2 ? 1 : 0;
+	if (s_bButton && s_nLevel < 2)
+	{
+		s_nLevel = 2;
+	}
+	if (!bLevels)
+	{
+		s_nLevel = 0;
+	}
+
+	// This boot counts as unfinished until it runs StableSeconds
+	s_Record.nUnfinished++;
+	s_Record.nBoots++;
+	s_Record.Reason[0] = '\0';
+	s_Record.nCheck = Check (s_Record);
+	f_lseek (&File, 0);
+	UINT nWritten = 0;
+	bool bOK =    f_write (&File, &s_Record, sizeof s_Record, &nWritten) == FR_OK
+		   && nWritten == sizeof s_Record
+		   && f_sync (&File) == FR_OK;
+
+	// Its sector, for the halt's direct write (one cluster holds it)
+	FATFS *pFS = File.obj.fs;
+	if (bOK && pFS != 0 && File.obj.sclust >= 2)
+	{
+		s_nSector = pFS->database + (LBA_t) pFS->csize * (File.obj.sclust - 2);
+		s_nDrive = pFS->pdrv;
+	}
+	f_close (&File);
+	s_bRecord = bOK;
+
+	if (s_nLevel != 0)
+	{
+		LOGWARN ("Safe boot, level %u: %u boots did not finish%s; the last: %s", s_nLevel,
+			 s_nUnfinished, s_bButton ? ", the reset button held" : "",
+			 s_LastReason[0] ? s_LastReason : "(no message)");
+	}
+	else if (s_LastReason[0] != '\0')
+	{
+		LOGWARN ("The last boot ended: %s", s_LastReason);
+	}
+
+	return s_nLevel;
+}
+
+void CBootGuard::Stable (unsigned nResetPin)
+{
+	s_Record.nUnfinished = 0;
+	s_Record.nResetPin = nResetPin;
+	s_Record.Reason[0] = '\0';
+	Write ();
+}
+
+void CBootGuard::Clean (void)
+{
+	s_Record.nUnfinished = 0;
+	s_Record.Reason[0] = '\0';
+	Write ();
+}
+
+const char *CBootGuard::GetLastReason (void)
+{
+	return s_LastReason;
+}

@@ -54,6 +54,7 @@ public:
 	// and Start() again). bSafe: in safe mode.
 	bool Restart (bool bSafe);
 	bool IsSafe (void) const	{ return m_bSafe; }
+	void SetSafe (bool bSafe)	{ m_bSafe = bSafe; }	// (before Initialize: a safe boot)
 
 	// The most memory Lua may use, in MB (0: all but 64 MB of the C heap);
 	// past it, Lua gets "not enough memory" instead of C++ running out.

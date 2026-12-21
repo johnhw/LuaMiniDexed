@@ -430,6 +430,13 @@ extern "C"
 	\
 	/* System (synthapi.cpp) */ \
 	X (void, md_reboot, (void)) \
+	/* The boot-loop guard (bootguard.h): this boot's safe level (0: */ \
+	/* normal), the boots before that did not finish, why the last */ \
+	/* ended ("" if it went well), 1 if the reset button was held */ \
+	X (unsigned, md_boot_level, (void)) \
+	X (unsigned, md_boot_unfinished, (void)) \
+	X (const char *, md_boot_reason, (void)) \
+	X (int, md_boot_button, (void)) \
 	/* The log. md_log: a line at nSeverity (1 error, 2 warning, 3 */ \
 	/* notice, 4 debug: Circle's TLogSeverity), written if the level */ \
 	/* allows it (Lua's print is a notice). md_log_level: 0 off (nothing */ \

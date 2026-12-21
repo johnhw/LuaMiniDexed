@@ -45,10 +45,19 @@
 -- ThruRoutes (CMIDIDevice::ThruRoutes, midi.thru), MaxEncoders
 -- (CControlEncoder::MaxEncoders, controls.encoders), MaxRouteSteps
 -- (CEffects::MaxSteps, sound.effects_route), MaxPanes
--- (CScreenConsole::MaxPanes, screen.panes). config.platform is the one
+-- (CScreenConsole::MaxPanes, screen.panes), BlockFrames (a TG's block),
+-- SafeLevel (the boot-loop guard's, below). config.platform is the one
 -- the settings were loaded with: other modules read these there
 -- (config.platform.MaxEncoders). How many TGs and notes to use by default,
 -- for each model, is decided here (M.ModelDefaults).
+--
+-- A safe boot (platform.SafeLevel: C++'s boot-loop guard, bootguard.h,
+-- after boots that did not finish; the reset button held at power-on is
+-- level 2): 1, the last good settings (M.LastGood) instead of the file's,
+-- if there are any; 2, those too, with M.SafeOff turned off (what could
+-- have taken the boot down: the network, the HDMI screen); 3, every
+-- setting's default, M.SafeOff off too. Nothing is kept as the last good
+-- settings then.
 --
 -- The settings themselves are data, in lua/configschema.lua (which says
 -- how to add one). tools/ini2lua.py converts the minidexed.ini of older
@@ -68,6 +77,7 @@ local M = {}
 
 M.File = "SD:/minidexed.lua"
 M.LastGood = "SD:/minidexed.last-good.lua"
+M.SafeOff = { "network.enabled", "screen.enabled" }     -- a safe boot's (level 2) off
 M.current = nil                 -- set when M.File is loaded
 
 -- The sections and settings (lua/configschema.lua)
@@ -788,7 +798,26 @@ function M.load(path, platform)
     end
   end
 
-  local root, err, text = run(path, platform)
+  local level = system and platform.SafeLevel or 0
+  local root, err, text
+  if level >= 3 then
+    root, text = {}, nil        -- (every default)
+  elseif level >= 1 then
+    root = run(M.LastGood, platform)
+    if root then
+      path = M.LastGood
+    else
+      root, err, text = run(path, platform)
+    end
+  else
+    root, err, text = run(path, platform)
+  end
+  if level >= 1 then
+    text = nil                  -- (not kept as the last good settings)
+    warn(path:match("[^/]*$"), ("a safe boot (level %d): %s"):format(level,
+      level >= 3 and "every setting's default" or path == M.LastGood
+        and "the last good settings" or "no last good settings: these"))
+  end
   if system and text == "" then
     -- 0 bytes is what a write cut short (a card pulled, the power cut)
     -- leaves on FAT: not kept as the last good one, which is used instead
@@ -819,6 +848,14 @@ function M.load(path, platform)
     if booted then M.keep() end
   end
 
+  if level >= 2 and root then  -- (before resolve: what derives from them follows)
+    root = copy(root)
+    for _, p in ipairs(M.SafeOff) do
+      local section, name = p:match("^(%w+)%.(%w+)$")
+      root[section] = type(root[section]) == "table" and root[section] or {}
+      root[section][name] = false
+    end
+  end
   local warnings = {}
   local c = resolve(root, platform, warnings)
   for _, w in ipairs(warnings) do warn(used, w) end

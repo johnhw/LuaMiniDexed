@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "kernel.h"
+#include "bootguard.h"
 #include "bootmark.h"
 #include "luaapi.h"
 #include "gpio.h"
@@ -35,6 +36,7 @@ LOGMODULE ("kernel");
 // (microseconds, as CTimer::GetClockTicks)
 static const unsigned RecentResetMicros = 10000000;	// Lua stopped again within it: safe mode
 static const unsigned USBStartMicros = 2000000;		// USB starts after it if Lua asks not sooner
+static const unsigned SafeUSBStartMicros = 30000000;	// a safe boot's (level 2), whatever Lua asks
 static const unsigned KickMicros = 1000000;		// the hardware watchdog's kicks, at most so often
 
 CKernel *CKernel::s_pThis = 0;
@@ -71,6 +73,22 @@ bool CKernel::Initialize (void)
 	if (!CStdlibAppStdio::Initialize ())
 	{
 		return FALSE;
+	}
+
+	// The boot-loop guard: this boot counted; after boots that did not
+	// finish, a safe one (Lua's built-in modules only; config.lua and
+	// Run take the level's other measures)
+	// (QEMU: only with "bootguard=1" on the command line, as
+	// tests/run-bootguard.sh gives it: every other test run ends with a
+	// quit or a kill, which would count)
+#ifdef LEAVE_QEMU_ON_HALT
+	bool bLevels = mOptions.GetAppOptionDecimal ("bootguard", 0) == 1;
+#else
+	bool bLevels = mOptions.GetAppOptionDecimal ("bootguard", 1) != 0;
+#endif
+	if (CBootGuard::Begin (bLevels) != 0)
+	{
+		m_Lua.SetSafe (true);
 	}
 
 	mLogger.RegisterPanicHandler (PanicHandler);
@@ -350,6 +368,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 	{
 		m_nHardwareWatchdogS = CBcmWatchdog::MaxTimeoutSeconds;
 	}
+	CBootGuard::Handover (m_nHardwareWatchdogS == 0);	// (the boot's, from main())
 	if (m_nHardwareWatchdogS != 0)
 	{
 		LOGNOTE ("Hardware watchdog: the Pi restarts if the main loop stops for %u s",
@@ -358,7 +377,18 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		CLuaEngine::SetHardwareKick (KickHardwareWatchdogFromLua);
 	}
 
-	unsigned nPassStart = CTimer::GetClockTicks ();
+	// A safe boot's USB: level 2 starts it late, level 3 not at all
+	unsigned nLevel = CBootGuard::GetLevel ();
+	unsigned nUSBStartMicros = nLevel >= 2 ? SafeUSBStartMicros : USBStartMicros;
+	if (nLevel >= 3)
+	{
+		LOGWARN ("Safe boot: USB is not started");
+		m_USBState = USBFailed;
+	}
+
+	unsigned nRunStart = CTimer::GetClockTicks ();
+	bool bStable = false;
+	unsigned nPassStart = nRunStart;
 	while (42 == 42)
 	{
 		unsigned nNow = CTimer::GetClockTicks ();
@@ -379,8 +409,8 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 			bUpdated = m_pUSB->UpdatePlugAndPlay ();
 		}
 		else if (   m_USBState == USBNotStarted
-			 && (   CLuaAPI::USBRequested ()
-			     || CTimer::GetClockTicks () - m_nLuaStartTicks >= USBStartMicros))
+			 && (   (CLuaAPI::USBRequested () && nLevel < 2)
+			     || CTimer::GetClockTicks () - m_nLuaStartTicks >= nUSBStartMicros))
 		{
 			bUpdated = StartUSB ();
 		}
@@ -409,6 +439,16 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		}
 
 		mScreen.Update ();		// (its own times: md_screen_stats)
+
+		// Running CBootGuard::StableSeconds: this boot worked (the count of
+		// failed ones cleared; Lua keeps the settings as the last good ones)
+		if (   !bStable && !m_bLuaFailed
+		    && nNow - nRunStart >= CBootGuard::StableSeconds * 1000000)
+		{
+			bStable = true;
+			CBootGuard::Stable (m_Config.GetResetButtonPin ());
+			CLuaAPI::CallHook ("main", "stable");
+		}
 
 		m_CPUThrottle.Update ();
 	}

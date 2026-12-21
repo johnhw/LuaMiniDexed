@@ -238,10 +238,15 @@ M.boot = {
       menu.show_problems()
     end, M.PlayingDelay, M.ProblemWait)
   end },
-  { "last-good", function()     -- the settings file that ran kept (config.keep),
-    -- once the start-up performance plays (or after M.PlayingDelay ms):
-    -- reading the copy would hold up the boot
-    once_playing(function() config.keep() end, M.PlayingDelay)
+  { "last-boot", function()     -- why the boot before ended, if it did not end well
+    -- (the boot-loop guard's record: a panic's message; a problem, shown)
+    local why = ffi.string(native.md_boot_reason())
+    if why ~= "" then
+      fault.warn("boot", "the last boot ended: " .. why)
+    end
+    if native.md_boot_button() == 1 then
+      fault.warn("boot", "a safe boot: the reset button was held")
+    end
   end },
   { "profile", function(cfg)    -- debug.profile: the longest audio chunk
     if cfg.debug.profile then
@@ -253,10 +258,19 @@ M.boot = {
 }
 
 M.NetworkDelay = 3000           -- ms: the network started, at the latest
-M.PlayingDelay = 5000           -- ms: the boot's problems shown, and its settings kept, at the latest
+M.PlayingDelay = 5000           -- ms: the boot's problems shown, at the latest
 M.settled = false               -- true once the boot's problems are shown (if any): the
                                 -- start-up done (tests: "wait until MS require('main').settled")
 M.ProblemWait = 500             -- ms after the start-up performance plays (its redraw first)
+
+-- C++ calls it once the boot has run CBootGuard::StableSeconds (60 s)
+-- without a halt or Lua failing: the settings file that ran is kept as the
+-- last good one (config.keep; not in a safe boot, which did not run it),
+-- and the hook point "system.stable" runs
+function M.stable()
+  if native.md_boot_level() == 0 then config.keep() end
+  hooks.run("system.stable")
+end
 
 -- SD:/lua/startup.lua, if it exists, runs before the boot steps: it may
 -- change them (M.boot). An error in it is logged and the boot goes on.

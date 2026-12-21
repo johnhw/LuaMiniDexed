@@ -35,7 +35,9 @@ Rules:
   to `minidexed.log` on the card, and the Problems menu shows each one (see
   [Safety](#safety)).
 - **A syntax error** makes MiniDexed use the last file that worked
-  (`minidexed.last-good.lua`), so a typo doesn't cost you the sound or the display.
+  (`minidexed.last-good.lua`, kept once a boot has run a minute), so a typo doesn't
+  cost you the sound or the display. A setting that crashes the system is caught
+  too, after two boots (see [Safety](#safety)).
 - **Conditions work** because the file is Lua:
   `if platform.MultiCore then engine.tone_generators = 16 end`.
 
@@ -934,11 +936,28 @@ without a serial console:
   first: turn to go through them, Select writes the log to the card again (as the
   `save_log` action does).
 
+**MiniDexed never stays down.** The chip's watchdog runs from the first moment of the
+boot, and anything that stops the system (a crash in C++ or a driver, a hang) restarts
+the Pi 2 seconds later, the panic shown on the screen meanwhile. If a setting, a device
+or a script crashes it at every boot, the next boots are safe ones:
+
+| After | The boot |
+|---|---|
+| 2 boots that did not run a minute | Safe mode (no user scripts or Lua files from the card), with the last good settings |
+| 3, or the reset button held while powering on | That, with the network and the HDMI screen off, and USB started 30 s later |
+| 4 or more | Every setting's default (network and screen off too), and no USB |
+
+The display says it is a safe boot and why the last boot ended (also in the log and the
+Problems menu). A boot that runs a minute is a good one: the count starts again, and
+its settings are kept as `minidexed.last-good.lua`. Fix the cause (the setting, the
+device, the script), then power the Pi off and on. A restart on purpose (FTP, the
+`reboot` action) is not counted. The count is kept in `data/boot.dat` on the card.
+
 These settings set how the system recovers when something goes wrong:
 
 | Setting | Meaning |
 |---|---|
-| `reset_button.pin` | A button to ground. Held 3 s, it resets in safe mode (no user scripts). |
+| `reset_button.pin` | A button to ground. Held 3 s, it resets in safe mode (no user scripts). Held while powering on, the boot is a safe one (level 2 above; the pin as a boot that ran a minute had it) |
 | `fault_led.pin` | Lights after a Lua error, and blinks in safe mode |
 | `midi_led.pin` | Flashes on MIDI input |
 | `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms) |

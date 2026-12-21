@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "bootmark.h"
+#include "bootguard.h"
 #include <circle/timer.h>
 #include <stdio.h>
 #include <string.h>
@@ -30,6 +31,8 @@ static volatile unsigned s_nMarks = 0;
 
 void BootMark (const char *pName, u64 nTicks)
 {
+	CBootGuard::Kick ();		// each step may take the watchdog's time again
+
 	unsigned n = s_nMarks;
 	if (n < MaxMarks)
 	{

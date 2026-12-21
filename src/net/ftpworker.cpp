@@ -31,6 +31,7 @@
 #include <circle/startup.h>
 #include <circle/util.h>
 #include <fatfs/ff.h>
+#include "bootguard.h"
 
 #include <cstdio>
 #include <cstring>
@@ -1044,6 +1045,7 @@ void CFTPWorker::Bye(const char* pArgs)
 	}
 
 	// Reboot the system if the user disconnects in order to apply any changes made
+	CBootGuard::Clean ();		// (on purpose: not a boot that failed)
 	reboot();
 }
 
