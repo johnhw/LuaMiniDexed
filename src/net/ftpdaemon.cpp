@@ -31,14 +31,16 @@
 
 LOGMODULE("ftpd");
 
-constexpr u16 ListenPort = 21;
 constexpr u8 MaxConnections = 1;
 
-CFTPDaemon::CFTPDaemon(const char* pUser, const char* pPassword, CmDNSPublisher* pMDNSPublisher, const char* pHostname)
+CFTPDaemon::CFTPDaemon(const char* pUser, const char* pPassword, const char* pProtected, u16 nPort,
+		       CmDNSPublisher* pMDNSPublisher, const char* pHostname)
 	: CTask(TASK_STACK_SIZE, true),
 	  m_pListenSocket(nullptr),
 	  m_pUser(pUser),
 	  m_pPassword(pPassword),
+	  m_pProtected(pProtected),
+	  m_nPort(nPort),
 	  m_pmDNSPublisher(pMDNSPublisher),
 	  m_pHostname(pHostname)
 {
@@ -57,9 +59,9 @@ bool CFTPDaemon::Initialize()
 	if ((m_pListenSocket = new CSocket(pNet, IPPROTO_TCP)) == nullptr)
 		return false;
 
-	if (m_pListenSocket->Bind(ListenPort) != 0)
+	if (m_pListenSocket->Bind(m_nPort) != 0)
 	{
-		LOGERR("Couldn't bind to port %d", ListenPort);
+		LOGERR("Couldn't bind to port %u", m_nPort);
 		return false;
 	}
 
@@ -101,13 +103,14 @@ void CFTPDaemon::Run()
 
 		if (CFTPWorker::GetInstanceCount() >= MaxConnections)
 		{
-			pConnection->Send("421 Maximum number of connections reached.\r\n", 45, 0);
+			static const char Busy[] = "421 Maximum number of connections reached.\r\n";
+			pConnection->Send(Busy, sizeof Busy - 1, 0);
 			delete pConnection;
 			LOGWARN("Maximum number of connections reached");
 			continue;
 		}
 
 		// Spawn new worker
-		new CFTPWorker(pConnection, m_pUser, m_pPassword, m_pmDNSPublisher, m_pHostname);
+		new CFTPWorker(pConnection, m_pUser, m_pPassword, m_pProtected, m_pmDNSPublisher, m_pHostname);
 	}
 }

@@ -469,12 +469,13 @@ extern "C"
 	/* the WLAN's SSID while connected, into pBuffer (cut to nSize): */ \
 	/* its length; -1 if not connected (or not WLAN) */ \
 	X (int, md_net_ssid, (char *pBuffer, unsigned nSize)) \
-	/* RTP-MIDI (AppleMIDI, UDP 5004-5005) under session name pName; MIDI */ \
-	/* over UDP received on nPort, sent to nSendIP at nPort (0xFFFFFFFF: */ \
-	/* broadcast, 0: not sent). 1 if it listens. */ \
-	X (int, md_net_rtpmidi, (const char *pName)) \
+	/* RTP-MIDI (AppleMIDI, UDP nPort and nPort + 1) under session name */ \
+	/* pName, the device "rtp"; MIDI over UDP received on nPort, sent to */ \
+	/* nSendIP at nPort (0xFFFFFFFF: broadcast, 0: not sent), the device */ \
+	/* "udp"; FTP on TCP nPort. 1 if it listens. */ \
+	X (int, md_net_rtpmidi, (const char *pName, unsigned nPort)) \
 	X (int, md_net_udpmidi, (unsigned nPort, uint32_t nSendIP)) \
-	X (int, md_net_ftp, (const char *pUser, const char *pPassword)) \
+	X (int, md_net_ftp, (const char *pUser, const char *pPassword, unsigned nPort)) \
 	X (int, md_net_publish, (const char *pName, const char *pType, unsigned nPort, const char *pText)) \
 	X (void, md_net_unpublish, (const char *pName)) \
 	X (void, md_net_syslog, (uint32_t nServer, unsigned nPort)) \

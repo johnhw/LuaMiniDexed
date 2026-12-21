@@ -47,8 +47,9 @@ public:
 class CUSBMiniDexedMIDIGadget : public CUSBMIDIGadget
 {
 private:
-#define MDSTRINGDESCRIPTORS 3
-	const char *const s_MiniDexedStringDescriptor[MDSTRINGDESCRIPTORS] =
+	static const unsigned StringDescriptors = 3;
+	// (the manufacturer is upstream's: a host may know the device by it)
+	const char *const s_MiniDexedStringDescriptor[StringDescriptors] =
 	{
 		"\x04\x03\x09\x04",		// Language ID
 		"probonopd",
@@ -67,9 +68,9 @@ public:
 	}
 
 protected:
-	// Override GetDescriptor frmo CUSBMIDIGadget.
+	// Override GetDescriptor from CUSBMIDIGadget.
 	// See CUSBMIDIGadget for details.
-	// This will only act on the DESCRIPOR_STRING.
+	// This will only act on the DESCRIPTOR_STRING.
 	// All other descriptors are returned from USBMIDIGadget.
 	//
 	const void *GetDescriptor (u16 wValue, u16 wIndex, size_t *pLength) override
@@ -86,7 +87,7 @@ protected:
 				*pLength = (u8) s_MiniDexedStringDescriptor[0][0];
 				return s_MiniDexedStringDescriptor[0];
 			}
-			else if (uchDescIndex < MDSTRINGDESCRIPTORS)
+			else if (uchDescIndex < StringDescriptors)
 			{
 				return CUSBMIDIGadget::ToStringDescriptor (s_MiniDexedStringDescriptor[uchDescIndex], pLength);
 			}

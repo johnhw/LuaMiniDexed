@@ -38,7 +38,8 @@ public:
 	/// \param pServiceName Name of the service to be published
 	/// \param pServiceType Type of the service to be published (e.g. "_apple-midi._udp")
 	/// \param usServicePort Port number of the service to be published (in host byte order)
-	/// \param ppText Descriptions of the service (terminated with a nullptr, or nullptr itself)
+	/// \param ppText Descriptions of the service (terminated with a nullptr, or nullptr itself;
+	///	   MaxTextRecords at most, each cut to 255 bytes)
 	/// \return Operation successful?
 	boolean PublishService (const char *pServiceName,
 				const char *pServiceType,
@@ -49,8 +50,8 @@ public:
 	/// \return Operation successful?
 	boolean UnpublishService (const char *pServiceName);
 	void Run (void) override;
-private:
 	static const unsigned MaxTextRecords = 10;
+private:
 	static const unsigned MaxMessageSize = 1400;	// safe UDP payload in an Ethernet frame
 	static const unsigned TTLShort = 15;		// seconds
 	static const unsigned TTLLong = 4500;
@@ -68,7 +69,7 @@ private:
 	void PutByte (u8 uchValue);
 	void PutWord (u16 usValue);
 	void PutDWord (u32 nValue);
-	void PutString (const char *pValue);
+	void PutString (const char *pValue, size_t nMax);	// cut to nMax bytes
 	void PutCompressedString (const u8 *pWritePtr);
 	void PutDNSName (const char *pValue);
 	void PutIPAddress (const CIPAddress &rValue);

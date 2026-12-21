@@ -30,19 +30,20 @@
 
 LOGMODULE ("network");
 
-CNetwork::CNetwork (CMiniDexed *pSynth, CConfig *pConfig)
+CNetwork::CNetwork (CMiniDexed *pSynth)
 :	m_pSynth (pSynth),
-	m_pConfig (pConfig),
 	m_pNet (nullptr),
 	m_pNetDevice (nullptr),
 	m_WLAN (nullptr),
 	m_WPASupplicant (nullptr),
 	m_bNetworkReady (false),
 	m_bNetworkInit (false),
-	m_UDPMIDI (nullptr),
+	m_pRTPMIDI (nullptr),
+	m_pUDPMIDI (nullptr),
 	m_pFTPDaemon (nullptr),
 	m_pTelnet (nullptr),
 	m_pmDNSPublisher (nullptr),
+	m_bSyslog (false),
 	m_nTestLink (-1)
 {
 }
@@ -51,7 +52,8 @@ CNetwork::~CNetwork (void)
 {
 	delete m_WLAN;
 	delete m_WPASupplicant;
-	delete m_UDPMIDI;
+	delete m_pRTPMIDI;
+	delete m_pUDPMIDI;
 	delete m_pFTPDaemon;
 	delete m_pmDNSPublisher;
 }
@@ -108,6 +110,7 @@ bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMa
 	}
 
 	m_Hostname = pHostname;
+	m_WPAConfig = pWPAConfig;
 	if (nIP == 0)
 	{
 		LOGNOTE ("Creating CNetSubSystem with DHCP (Hostname: %s)", pHostname);
@@ -147,8 +150,6 @@ bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMa
 	}
 	m_pNetDevice = CNetDevice::GetNetDevice (NetDeviceType);
 
-	m_UDPMIDI = new CUDPMIDIDevice (m_pSynth, m_pConfig);
-
 	TRACE (TraceNet, "started");
 	return true;
 }
@@ -183,19 +184,37 @@ u32 CNetwork::IPAddress (void)
 	return m_pNet ? (u32) *m_pNet->GetConfig()->GetIPAddress() : 0;
 }
 
-bool CNetwork::StartRTPMIDI (const char *pName)
+// (a device is made when its service starts: a "udp" or "rtp" route goes
+// nowhere until then)
+bool CNetwork::StartRTPMIDI (const char *pName, u16 nPort)
 {
 	TRACE (TraceNet, "rtpmidi %s", pName);
-	return m_UDPMIDI && m_UDPMIDI->StartRTP (pName);
+	if (!m_pNet)
+	{
+		return false;
+	}
+	if (!m_pRTPMIDI)
+	{
+		m_pRTPMIDI = new CRTPMIDIDevice (m_pSynth);
+	}
+	return m_pRTPMIDI->Start (pName, nPort);
 }
 
-bool CNetwork::StartUDPMIDI (unsigned nPort, u32 nSendIP)
+bool CNetwork::StartUDPMIDI (u16 nPort, u32 nSendIP)
 {
 	TRACE (TraceNet, "udpmidi port=%u to=%s", nPort, (const char *) FormatIP (nSendIP));
-	return m_UDPMIDI && m_UDPMIDI->StartUDP (nPort, nSendIP);
+	if (!m_pNet)
+	{
+		return false;
+	}
+	if (!m_pUDPMIDI)
+	{
+		m_pUDPMIDI = new CUDPMIDIDevice (m_pSynth);
+	}
+	return m_pUDPMIDI->Start (nPort, nSendIP);
 }
 
-bool CNetwork::StartFTP (const char *pUser, const char *pPassword)
+bool CNetwork::StartFTP (const char *pUser, const char *pPassword, u16 nPort)
 {
 	assert (pUser && pPassword);
 	if (!m_pNet || m_pFTPDaemon)
@@ -212,7 +231,8 @@ bool CNetwork::StartFTP (const char *pUser, const char *pPassword)
 
 	m_FTPUser = pUser;
 	m_FTPPassword = pPassword;
-	m_pFTPDaemon = new CFTPDaemon (m_FTPUser, m_FTPPassword, m_pmDNSPublisher, m_Hostname);
+	m_pFTPDaemon = new CFTPDaemon (m_FTPUser, m_FTPPassword, m_WPAConfig, nPort,
+				       m_pmDNSPublisher, m_Hostname);
 	if (!m_pFTPDaemon->Initialize())
 	{
 		LOGERR("Failed to init FTP daemon");
@@ -261,8 +281,9 @@ bool CNetwork::Publish (const char *pName, const char *pType, unsigned nPort,
 		m_pmDNSPublisher = new CmDNSPublisher (m_pNet);
 	}
 
-	// The TXT records, separated by '\n'
-	static const unsigned MaxText = 8;
+	// The TXT records, separated by '\n' (more than the publisher takes:
+	// left out)
+	static const unsigned MaxText = CmDNSPublisher::MaxTextRecords;
 	CString Text[MaxText];
 	const char *ppText[MaxText + 1] = {nullptr};
 	unsigned nText = 0;
@@ -300,10 +321,11 @@ void CNetwork::StartSyslog (u32 nServer, unsigned nPort)
 {
 	CString IPString = FormatIP (nServer);
 	TRACE (TraceNet, "syslog %s:%u", (const char *) IPString, nPort);
-	if (!m_pNet)
+	if (!m_pNet || m_bSyslog)
 	{
 		return;
 	}
+	m_bSyslog = true;
 
 	LOGNOTE ("Sending log messages to syslog server %s:%u", (const char *) IPString, nPort);
 	new CSysLogDaemon (m_pNet, CIPAddress (nServer), nPort);

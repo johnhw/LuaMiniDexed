@@ -20,7 +20,8 @@
 // mt32-pi. If not, see <http://www.gnu.org/licenses/>.
 //
 
-//#define FTPDAEMON_DEBUG
+// MiniDexed: one path for every command (Resolve), commands taken as lines,
+// folders listed as they are read, a protected file named by lua/net.lua.
 
 #include <circle/logger.h>
 #include <circle/net/in.h>
@@ -28,13 +29,13 @@
 #include <circle/sched/scheduler.h>
 #include <circle/timer.h>
 #include <circle/startup.h>
+#include <circle/util.h>
 #include <fatfs/ff.h>
 
 #include <cstdio>
 #include <cstring>
 
 #include "ftpworker.h"
-#include "utility.h"
 #include "luaapi.h"
 
 // Use a per-instance name for the log macros
@@ -43,35 +44,18 @@
 constexpr u16 PassivePortBase = 9000;
 constexpr u8 PassivePorts = 16;		// PASV uses 9000 to 9015 in turn
 constexpr size_t TextBufferSize = 512;
+// A client silent for this long is dropped; so is one that takes no data
+// for this long (TCP's Send waits for ever otherwise: FTP, one session at a
+// time, was gone until a reboot)
 constexpr unsigned int SocketTimeout = 60;
 constexpr unsigned int NumRetries = 3;
 // A passive data connection the client does not open in this time is given
 // up (each of the NumRetries tries): else the worker waited for ever
 constexpr unsigned int AcceptTimeout = 10;
 
-#ifndef MT32_PI_VERSION
-#define MT32_PI_VERSION "(version unknown)"
-#endif
+const char MOTDBanner[] = "Welcome to the MiniDexed FTP server.";
 
-const char MOTDBanner[] = "Welcome to the MiniDexed " MT32_PI_VERSION " embedded FTP server!";
-const char* exclude_filename = "wpa_supplicant.conf";
-
-enum class TDirectoryListEntryType
-{
-	File,
-	Directory,
-};
-
-struct TDirectoryListEntry
-{
-	char Name[FF_LFN_BUF + 1];
-	TDirectoryListEntryType Type;
-	u32 nSize;
-	u16 nLastModifedDate;
-	u16 nLastModifedTime;
-};
-
-using TCommandHandler = bool (CFTPWorker::*)(const char* pArgs);
+using TCommandHandler = void (CFTPWorker::*)(const char* pArgs);
 
 struct TFTPCommand
 {
@@ -108,47 +92,41 @@ u8 CFTPWorker::s_nInstanceCount = 0;
 u8 CFTPWorker::s_nNextPassivePort = 0;
 
 // Volume names from ffconf.h
-// TODO: Share with soundfontmanager.cpp
 const char* const VolumeNames[] = { FF_VOLUME_STRS };
 
-bool ValidateVolumeName(const char* pVolumeName)
+static const char* VolumeName(const char* pName, size_t nLength)
 {
-	for (const auto pName : VolumeNames)
+	for (const auto pVolume : VolumeNames)
 	{
-		if (strcasecmp(pName, pVolumeName) == 0)
-			return true;
+		if (strlen(pVolume) == nLength && strncasecmp(pVolume, pName, nLength) == 0)
+			return pVolume;
 	}
 
-	return false;
+	return nullptr;
 }
 
-// Comparator for sorting directory listings
-inline bool DirectoryCaseInsensitiveAscending(const TDirectoryListEntry& EntryA, const TDirectoryListEntry& EntryB)
+static bool IsSeparator(char c)
 {
-	// Directories first in ascending order
-	if (EntryA.Type != EntryB.Type)
-		return EntryA.Type == TDirectoryListEntryType::Directory;
-
-	return strncasecmp(EntryA.Name, EntryB.Name, sizeof(TDirectoryListEntry::Name)) < 0;
+	return c == '/' || c == '\\';		// (FatFs takes both)
 }
 
-
-CFTPWorker::CFTPWorker(CSocket* pControlSocket, const char* pExpectedUser, const char* pExpectedPassword, CmDNSPublisher* pMDNSPublisher, const char* pHostname)
+CFTPWorker::CFTPWorker(CSocket* pControlSocket, const char* pExpectedUser, const char* pExpectedPassword,
+		       const char* pProtected, CmDNSPublisher* pMDNSPublisher, const char* pHostname)
 	: CTask(TASK_STACK_SIZE),
 	  m_LogName(),
 	  m_pExpectedUser(pExpectedUser),
 	  m_pExpectedPassword(pExpectedPassword),
+	  m_pProtected(pProtected),
 	  m_pControlSocket(pControlSocket),
 	  m_pDataSocket(nullptr),
 	  m_nDataSocketPort(0),
 	  m_DataSocketIPAddress(),
-	  m_CommandBuffer{'\0'},
-	  m_DataBuffer{0},
+	  m_nLine(0),
+	  m_bLineTooLong(false),
 	  m_User(),
 	  m_Password(),
-	  m_DataType(TDataType::ASCII),
 	  m_TransferMode(TTransferMode::Active),
-	  m_CurrentPath(),
+	  m_Folder(),
 	  m_RenameFrom(),
 	  m_pmDNSPublisher(pMDNSPublisher),
 	  m_pHostname(pHostname)
@@ -179,6 +157,7 @@ void CFTPWorker::Run()
 
 	LOGNOTE("Worker task %d spawned", nWorkerNumber);
 
+	m_pControlSocket->SetOptionSendTimeout(SocketTimeout * 1000000);
 	if (!SendStatus(TFTPStatus::ReadyForNewUser, MOTDBanner))
 		return;
 
@@ -187,17 +166,14 @@ void CFTPWorker::Run()
 
 	while (m_pControlSocket)
 	{
-		// Block while waiting to receive
-#ifdef FTPDAEMON_DEBUG
-		LOGDBG("Waiting for command");
-#endif
-		const int nReceiveBytes = m_pControlSocket->Receive(m_CommandBuffer, sizeof(m_CommandBuffer), MSG_DONTWAIT);
+		// (Receive takes up to a frame, and drops what does not fit)
+		const int nReceiveBytes = m_pControlSocket->Receive(m_ControlBuffer, sizeof(m_ControlBuffer), MSG_DONTWAIT);
 
 		if (nReceiveBytes == 0)
 		{
 			if (pTimer->GetTicks() - nTimeout >= SocketTimeout * HZ)
 			{
-				LOGERR("Socket timed out");
+				LOGNOTE("Socket timed out");
 				break;
 			}
 
@@ -211,57 +187,29 @@ void CFTPWorker::Run()
 			break;
 		}
 
-		// The command without its line end. (It was cut 2 bytes short
-		// whatever came: a 1-byte packet wrote before the buffer.)
-		size_t nCommand = static_cast<size_t>(nReceiveBytes);
-		if (nCommand >= sizeof m_CommandBuffer)
-			nCommand = sizeof m_CommandBuffer - 1;
-		while (nCommand > 0 && (m_CommandBuffer[nCommand - 1] == '\r'
-					|| m_CommandBuffer[nCommand - 1] == '\n'))
-			nCommand--;
-		m_CommandBuffer[nCommand] = '\0';
-
-#ifdef FTPDAEMON_DEBUG
-		const u8* pIPAddress = m_pControlSocket->GetForeignIP();
-		LOGDBG("<-- Received %d bytes from %d.%d.%d.%d: '%s'", nReceiveBytes, pIPAddress[0], pIPAddress[1], pIPAddress[2], pIPAddress[3], m_CommandBuffer);
-#endif
-
-		char* pSavePtr;
-		char* pToken = strtok_r(m_CommandBuffer, " \r\n", &pSavePtr);
-
-		if (!pToken)
+		// Each whole line is a command; part of one waits for the rest
+		for (int i = 0; i < nReceiveBytes && m_pControlSocket; i++)
 		{
-			LOGERR("String tokenization error (received: '%s')", m_CommandBuffer);
-			continue;
-		}
-
-		TCommandHandler pHandler = nullptr;
-		for (size_t i = 0; i < Utility::ArraySize(Commands); ++i)
-		{
-			if (strcasecmp(pToken, Commands[i].pCmdStr) == 0)
+			const char c = m_ControlBuffer[i];
+			if (c != '\n')
 			{
-				pHandler = Commands[i].pHandler;
-				break;
+				if (m_nLine < sizeof m_Line - 1)
+					m_Line[m_nLine++] = c;
+				else
+					m_bLineTooLong = true;
+				continue;
 			}
-		}
 
-		if (pHandler)
-		{
-			// (strtok_r leaves no rest after a command at the very end:
-			// its argument is then empty, not a null pointer)
-			static char Empty[1] = "";
-			(this->*pHandler)(pSavePtr ? pSavePtr : Empty);
-
-			// A passive listener serves one transfer, whether it was used
-			// or not: a client connects to it before it sends the command,
-			// so one left open after a failed RETR (a missing file) keeps
-			// that connection queued, and a few of them fill its backlog
-			if (pHandler == &CFTPWorker::Retrieve || pHandler == &CFTPWorker::Store
-			    || pHandler == &CFTPWorker::List || pHandler == &CFTPWorker::ListFileNames)
-				CloseDataListener();
+			if (m_nLine > 0 && m_Line[m_nLine - 1] == '\r')
+				--m_nLine;
+			m_Line[m_nLine] = '\0';
+			if (m_bLineTooLong)
+				SendStatus(TFTPStatus::CommandUnrecognized, "Line too long.");
+			else
+				Command(m_Line);
+			m_nLine = 0;
+			m_bLineTooLong = false;
 		}
-		else
-			SendStatus(TFTPStatus::CommandNotImplemented, "Command not implemented.");
 
 		nTimeout = pTimer->GetTicks();
 	}
@@ -270,6 +218,48 @@ void CFTPWorker::Run()
 
 	delete m_pControlSocket;
 	m_pControlSocket = nullptr;
+}
+
+// One command line, without its line end
+void CFTPWorker::Command(char* pLine)
+{
+	char* pArgs = pLine;
+	while (*pArgs && *pArgs != ' ')
+		++pArgs;
+	if (*pArgs == ' ')
+		*pArgs++ = '\0';
+
+	if (*pLine == '\0')
+	{
+		LOGDBG("Empty command");
+		return;
+	}
+
+	TCommandHandler pHandler = nullptr;
+	for (const TFTPCommand& Entry : Commands)
+	{
+		if (strcasecmp(pLine, Entry.pCmdStr) == 0)
+		{
+			pHandler = Entry.pHandler;
+			break;
+		}
+	}
+
+	if (!pHandler)
+	{
+		SendStatus(TFTPStatus::CommandNotImplemented, "Command not implemented.");
+		return;
+	}
+
+	(this->*pHandler)(pArgs);
+
+	// A passive listener serves one transfer, whether it was used or not:
+	// a client connects to it before it sends the command, so one left
+	// open after a failed RETR (a missing file) keeps that connection
+	// queued, and a few of them fill its backlog
+	if (pHandler == &CFTPWorker::Retrieve || pHandler == &CFTPWorker::Store
+	    || pHandler == &CFTPWorker::List || pHandler == &CFTPWorker::ListFileNames)
+		CloseDataListener();
 }
 
 void CFTPWorker::CloseDataListener()
@@ -294,12 +284,6 @@ CSocket* CFTPWorker::OpenDataConnection()
 			CNetSubSystem* const pNet = CNetSubSystem::Get();
 			pDataSocket = new CSocket(pNet, IPPROTO_TCP);
 
-			if (pDataSocket == nullptr)
-			{
-				SendStatus(TFTPStatus::DataConnectionFailed, "Could not open socket.");
-				return nullptr;
-			}
-
 			if (pDataSocket->Connect(m_DataSocketIPAddress, m_nDataSocketPort) < 0)
 			{
 				// (one reply to the command, after the last try: below)
@@ -321,10 +305,12 @@ CSocket* CFTPWorker::OpenDataConnection()
 
 	if (pDataSocket == nullptr)
 	{
-		LOGERR("Unable to open data socket after %d attempts", NumRetries);
+		LOGNOTE("Unable to open data socket after %d attempts", NumRetries);
 		SendStatus(TFTPStatus::DataConnectionFailed, "Couldn't open data connection.");
+		return nullptr;
 	}
 
+	pDataSocket->SetOptionSendTimeout(SocketTimeout * 1000000);
 	return pDataSocket;
 }
 
@@ -332,220 +318,159 @@ bool CFTPWorker::SendStatus(TFTPStatus StatusCode, const char* pMessage)
 {
 	assert(m_pControlSocket != nullptr);
 
-	const int nLength = snprintf(m_CommandBuffer, sizeof(m_CommandBuffer), "%d %s\r\n", StatusCode, pMessage);
-	if (m_pControlSocket->Send(m_CommandBuffer, nLength, 0) < 0)
+	int nLength = snprintf(m_Reply, sizeof(m_Reply), "%d %s\r\n", StatusCode, pMessage);
+	if (nLength >= static_cast<int>(sizeof m_Reply))
 	{
-		LOGERR("Failed to send status");
+		nLength = sizeof m_Reply - 1;		// (cut: its line end too)
+		m_Reply[nLength - 2] = '\r';
+		m_Reply[nLength - 1] = '\n';
+	}
+	if (m_pControlSocket->Send(m_Reply, nLength, 0) < 0)
+	{
+		LOGNOTE("Failed to send status");
 		return false;
 	}
-#ifdef FTPDAEMON_DEBUG
-	else
-	{
-		m_CommandBuffer[nLength - 2] = '\0';
-		LOGDBG("--> Sent: '%s'", m_CommandBuffer);
-	}
-#endif
 
 	return true;
 }
 
+// The current folder as "/SD/a" (quoted), in a reply
+void CFTPWorker::ReplyPath(TFTPStatus StatusCode)
+{
+	char Buffer[TextBufferSize];
+	snprintf(Buffer, sizeof(Buffer), "\"/%s\"", static_cast<const char*>(m_Folder));
+	SendStatus(StatusCode, Buffer);
+}
+
+bool CFTPWorker::LoggedIn() const
+{
+	return m_User.Compare(m_pExpectedUser) == 0 && m_Password.Compare(m_pExpectedPassword) == 0;
+}
+
 bool CFTPWorker::CheckLoggedIn()
 {
-#ifdef FTPDAEMON_DEBUG
-	LOGDBG("Username compare: expected '%s', actual '%s'", static_cast<const char*>(m_pExpectedUser), static_cast<const char*>(m_User));
-	LOGDBG("Password compare: expected '%s', actual '%s'", static_cast<const char*>(m_pExpectedPassword),  static_cast<const char*>(m_Password));
-#endif
-
-	if (m_User.Compare(m_pExpectedUser) == 0 && m_Password.Compare(m_pExpectedPassword) == 0)
+	if (LoggedIn())
 		return true;
 
 	SendStatus(TFTPStatus::NotLoggedIn, "Not logged in.");
 	return false;
 }
 
-CString CFTPWorker::RealPath(const char* pInBuffer) const
+// pArgs from the current folder, into pOut as "SD/a/b" ("" for the root).
+// False if it does not fit, or a name has a ':' (FatFs would take it for a
+// volume).
+bool CFTPWorker::Join(const char* pArgs, char* pOut, size_t nSize) const
 {
-	assert(pInBuffer != nullptr);
+	assert(pArgs != nullptr && nSize > 0);
 
-	CString Path;
-	const bool bAbsolute = pInBuffer[0] == '/';
-
-	if (bAbsolute)
+	size_t nOut = 0;
+	if (!IsSeparator(*pArgs))
 	{
-		char Buffer[TextBufferSize];
-		FTPPathToFatFsPath(pInBuffer, Buffer, sizeof(Buffer));
-		Path = Buffer;
-	}
-	else
-		Path.Format("%s/%s", static_cast<const char*>(m_CurrentPath), pInBuffer);
-
-	return Path;
-}
-
-// The FatFs path LIST or NLST lists: their argument (a folder), after any
-// options ("-la"), or the current folder; "" for the volumes
-CString CFTPWorker::ListPath(const char* pArgs) const
-{
-	while (*pArgs == '-')			// options: skipped
-	{
-		while (*pArgs && *pArgs != ' ')
-			++pArgs;
-		while (*pArgs == ' ')
-			++pArgs;
+		nOut = m_Folder.GetLength();
+		if (nOut >= nSize)
+			return false;
+		memcpy(pOut, static_cast<const char*>(m_Folder), nOut);
 	}
 
-	if (*pArgs == '\0')
-		return m_CurrentPath;
-
-	if (strcmp(pArgs, "/") == 0)
-		return CString("");
-
-	if (pArgs[0] != '/' && m_CurrentPath.GetLength() == 0)
+	const char* p = pArgs;
+	while (*p)
 	{
-		CString Absolute;		// (in the volume list: a volume)
-		Absolute.Format("/%s", pArgs);
-		return RealPath(Absolute);
-	}
+		while (IsSeparator(*p))
+			++p;
+		const char* pName = p;
+		while (*p && !IsSeparator(*p))
+			++p;
+		const size_t nName = p - pName;
 
-	return RealPath(pArgs);
-}
+		if (nName == 0 || (nName == 1 && pName[0] == '.'))
+			continue;
 
-// pPath: a FatFs path, or "" for the volumes
-const TDirectoryListEntry* CFTPWorker::BuildDirectoryList(const char* pPath, size_t& nOutEntries) const
-{
-	DIR Dir;
-	FILINFO FileInfo;
-	FRESULT Result;
-
-	TDirectoryListEntry* pEntries = nullptr;
-	nOutEntries = 0;
-
-	// Volume list
-	if (*pPath == '\0')
-	{
-		constexpr size_t nVolumes = Utility::ArraySize(VolumeNames);
-		bool VolumesAvailable[nVolumes] = { false };
-
-		for (size_t i = 0; i < nVolumes; ++i)
+		if (nName == 2 && pName[0] == '.' && pName[1] == '.')
 		{
-			char VolumeName[6];
-			strncpy(VolumeName, VolumeNames[i], sizeof(VolumeName) - 1);
-			strcat(VolumeName, ":");
-
-			// Returns FR_
-			if ((Result = f_opendir(&Dir, VolumeName)) == FR_OK)
-			{
-				f_closedir(&Dir);
-				VolumesAvailable[i] = true;
-				++nOutEntries;
-			}
+			while (nOut > 0 && pOut[nOut - 1] != '/')
+				--nOut;
+			if (nOut > 0)
+				--nOut;			// (its '/')
+			continue;
 		}
 
-		pEntries = new TDirectoryListEntry[nOutEntries];
+		if (memchr(pName, ':', nName))
+			return false;
 
-		size_t nCurrentEntry = 0;
-		for (size_t i = 0; i < nVolumes && nCurrentEntry < nOutEntries; ++i)
-		{
-			if (VolumesAvailable[i])
-			{
-				TDirectoryListEntry& Entry = pEntries[nCurrentEntry++];
-				strncpy(Entry.Name, VolumeNames[i], sizeof(Entry.Name));
-				Entry.Type = TDirectoryListEntryType::Directory;
-				Entry.nSize = 0;
-				Entry.nLastModifedDate = 0;
-				Entry.nLastModifedTime = 0;
-			}
-		}
-
-		return pEntries;
+		if (nOut + 1 + nName >= nSize)
+			return false;
+		if (nOut > 0)
+			pOut[nOut++] = '/';
+		memcpy(pOut + nOut, pName, nName);
+		nOut += nName;
 	}
 
-	// Directory list
-	Result = f_findfirst(&Dir, &FileInfo, pPath, "*");
-	if (Result == FR_OK && *FileInfo.fname)
-	{
-		// Count how many entries we need
-		do
-		{
-			++nOutEntries;
-			Result = f_findnext(&Dir, &FileInfo);
-		} while (Result == FR_OK && *FileInfo.fname);
-
-		f_closedir(&Dir);
-
-		if (nOutEntries && (pEntries = new TDirectoryListEntry[nOutEntries]))
-		{
-			size_t nCurrentEntry = 0;
-			// (the folder may have changed since it was counted: Lua
-			// writes to the card while FTP runs)
-			Result = f_findfirst(&Dir, &FileInfo, pPath, "*");
-			while (Result == FR_OK && *FileInfo.fname && nCurrentEntry < nOutEntries)
-			{
-				TDirectoryListEntry& Entry = pEntries[nCurrentEntry++];
-				strncpy(Entry.Name, FileInfo.fname, sizeof(Entry.Name));
-
-				if (FileInfo.fattrib & AM_DIR)
-				{
-					Entry.Type = TDirectoryListEntryType::Directory;
-					Entry.nSize = 0;
-				}
-				else
-				{
-					Entry.Type = TDirectoryListEntryType::File;
-					Entry.nSize = FileInfo.fsize;
-				}
-
-				Entry.nLastModifedDate = FileInfo.fdate;
-				Entry.nLastModifedTime = FileInfo.ftime;
-
-				Result = f_findnext(&Dir, &FileInfo);
-			}
-
-			f_closedir(&Dir);
-
-			nOutEntries = nCurrentEntry;
-			if (nOutEntries > 1)
-				Utility::QSort(pEntries, DirectoryCaseInsensitiveAscending, 0, nOutEntries - 1);
-		}
-	}
-
-	return pEntries;
-}
-
-bool CFTPWorker::System(const char* pArgs)
-{
-	// Some FTP clients (e.g. Directory Opus) will only attempt to parse LIST responses as IIS/DOS-style if we pretend to be Windows NT
-	SendStatus(TFTPStatus::SystemType, "Windows_NT");
+	pOut[nOut] = '\0';
 	return true;
 }
 
-bool CFTPWorker::Username(const char* pArgs)
+// A folder as Join gives it, as FatFs's path: the first name is the volume
+// ("SD/a" is "SD:/a", "SD" is "SD:/", "" is ""). False if it is no volume.
+bool CFTPWorker::FatFsPath(const char* pFolder, CString& rPath)
+{
+	if (*pFolder == '\0')
+	{
+		rPath = "";
+		return true;
+	}
+
+	const char* pSlash = strchr(pFolder, '/');
+	const size_t nVolume = pSlash ? static_cast<size_t>(pSlash - pFolder) : strlen(pFolder);
+	const char* pVolume = VolumeName(pFolder, nVolume);
+	if (!pVolume)
+		return false;
+
+	rPath.Format("%s:/%s", pVolume, pSlash ? pSlash + 1 : "");
+	return true;
+}
+
+bool CFTPWorker::Resolve(const char* pArgs, CString& rPath) const
+{
+	char Folder[TextBufferSize];
+	return Join(pArgs, Folder, sizeof Folder) && FatFsPath(Folder, rPath);
+}
+
+// A file's (or folder's) path in a volume: replies 550 if it is not one
+bool CFTPWorker::ResolveFile(const char* pArgs, CString& rPath)
+{
+	if (Resolve(pArgs, rPath) && rPath.GetLength() > 0
+	    && static_cast<const char*>(rPath)[rPath.GetLength() - 1] != '/')
+		return true;
+
+	SendStatus(TFTPStatus::FileNotFound, "No such file.");
+	return false;
+}
+
+void CFTPWorker::System(const char* pArgs)
+{
+	// Some FTP clients (e.g. Directory Opus) will only attempt to parse LIST responses as IIS/DOS-style if we pretend to be Windows NT
+	SendStatus(TFTPStatus::SystemType, "Windows_NT");
+}
+
+void CFTPWorker::Username(const char* pArgs)
 {
 	m_User = pArgs;
 	char Buffer[TextBufferSize];
 	snprintf(Buffer, sizeof(Buffer), "Password required for '%s'.", static_cast<const char*>(m_User));
 	SendStatus(TFTPStatus::PasswordRequired, Buffer);
-	return true;
 }
 
-bool CFTPWorker::Port(const char* pArgs)
+void CFTPWorker::Port(const char* pArgs)
 {
 	if (!CheckLoggedIn())
-		return false;
+		return;
 
 	char Buffer[TextBufferSize];
 	strncpy(Buffer, pArgs, sizeof(Buffer) - 1);
 	Buffer[sizeof(Buffer) - 1] = '\0';
 
-	if (m_pDataSocket != nullptr)
-	{
-		delete m_pDataSocket;
-		m_pDataSocket = nullptr;
-	}
-
+	CloseDataListener();
 	m_TransferMode = TTransferMode::Active;
-
-	// TODO: PORT IP Address should match original IP address
 
 	u8 PortBytes[6];
 	char* pSavePtr;
@@ -572,63 +497,54 @@ bool CFTPWorker::Port(const char* pArgs)
 	if (bParseError)
 	{
 		SendStatus(TFTPStatus::SyntaxError, "Syntax error.");
-		return false;
+		return;
+	}
+
+	// Only to the client itself (else a logged-in client could have the
+	// synth connect anywhere: FTP bounce)
+	if (memcmp(PortBytes, m_pControlSocket->GetForeignIP(), IP_ADDRESS_SIZE) != 0)
+	{
+		SendStatus(TFTPStatus::SyntaxError, "Address not the client's.");
+		return;
 	}
 
 	m_DataSocketIPAddress.Set(PortBytes);
 	m_nDataSocketPort = (PortBytes[4] << 8) + PortBytes[5];
 
-#ifdef FTPDAEMON_DEBUG
-	CString IPAddressString;
-	m_DataSocketIPAddress.Format(&IPAddressString);
-	LOGDBG("PORT set to: %s:%d", static_cast<const char*>(IPAddressString), m_nDataSocketPort);
-#endif
-
 	SendStatus(TFTPStatus::Success, "Command OK.");
-	return true;
 }
 
-bool CFTPWorker::Passive(const char* pArgs)
+void CFTPWorker::Passive(const char* pArgs)
 {
 	if (!CheckLoggedIn())
-		return false;
+		return;
 
 	// A new listener for each PASV (on the next port, so it is not bound
 	// again at once), which drops any connection queued on the last one
 	CloseDataListener();
+	m_TransferMode = TTransferMode::Passive;
+	m_nDataSocketPort = PassivePortBase + s_nNextPassivePort;
+	s_nNextPassivePort = (s_nNextPassivePort + 1) % PassivePorts;
+
+	CNetSubSystem* const pNet = CNetSubSystem::Get();
+	m_pDataSocket = new CSocket(pNet, IPPROTO_TCP);
+
+	if (m_pDataSocket->Bind(m_nDataSocketPort) < 0)
 	{
-		m_TransferMode = TTransferMode::Passive;
-		m_nDataSocketPort = PassivePortBase + s_nNextPassivePort;
-		s_nNextPassivePort = (s_nNextPassivePort + 1) % PassivePorts;
+		SendStatus(TFTPStatus::DataConnectionFailed, "Could not bind to data port.");
+		CloseDataListener();
+		return;
+	}
 
-		CNetSubSystem* const pNet = CNetSubSystem::Get();
-		m_pDataSocket = new CSocket(pNet, IPPROTO_TCP);
-
-		if (m_pDataSocket == nullptr)
-		{
-			SendStatus(TFTPStatus::ServiceNotAvailable, "Failed to open port for passive mode.");
-			return false;
-		}
-
-		if (m_pDataSocket->Bind(m_nDataSocketPort) < 0)
-		{
-			SendStatus(TFTPStatus::DataConnectionFailed, "Could not bind to data port.");
-			delete m_pDataSocket;
-			m_pDataSocket = nullptr;
-			return false;
-		}
-
-		if (m_pDataSocket->Listen() < 0)
-		{
-			SendStatus(TFTPStatus::DataConnectionFailed, "Could not listen on data port.");
-			delete m_pDataSocket;
-			m_pDataSocket = nullptr;
-			return false;
-		}
+	if (m_pDataSocket->Listen() < 0)
+	{
+		SendStatus(TFTPStatus::DataConnectionFailed, "Could not listen on data port.");
+		CloseDataListener();
+		return;
 	}
 
 	u8 IPAddress[IP_ADDRESS_SIZE];
-	CNetSubSystem::Get()->GetConfig()->GetIPAddress()->CopyTo(IPAddress);
+	pNet->GetConfig()->GetIPAddress()->CopyTo(IPAddress);
 
 	char Buffer[TextBufferSize];
 	snprintf(Buffer, sizeof(Buffer), "Entering passive mode (%d,%d,%d,%d,%d,%d).",
@@ -641,121 +557,108 @@ bool CFTPWorker::Passive(const char* pArgs)
 	);
 
 	SendStatus(TFTPStatus::EnteringPassiveMode, Buffer);
-	return true;
 }
 
-bool CFTPWorker::Password(const char* pArgs)
+void CFTPWorker::Password(const char* pArgs)
 {
 	if (m_User.GetLength() == 0)
 	{
 		SendStatus(TFTPStatus::AccountRequired, "Need account for login.");
-		return false;
+		return;
 	}
 
 	m_Password = pArgs;
 
-	if (!CheckLoggedIn())
-		return false;
-
-	SendStatus(TFTPStatus::UserLoggedIn, "User logged in.");
-	return true;
+	if (CheckLoggedIn())
+		SendStatus(TFTPStatus::UserLoggedIn, "User logged in.");
 }
 
-bool CFTPWorker::Type(const char* pArgs)
+// ASCII and binary are the same here: files go as they are
+void CFTPWorker::Type(const char* pArgs)
 {
 	if (!CheckLoggedIn())
-		return false;
+		return;
 
 	if (strcasecmp(pArgs, "A") == 0)
-	{
-		m_DataType = TDataType::ASCII;
 		SendStatus(TFTPStatus::Success, "Type set to ASCII.");
-		return true;
-	}
-
-	if (strcasecmp(pArgs, "I") == 0)
-	{
-		m_DataType = TDataType::Binary;
+	else if (strcasecmp(pArgs, "I") == 0)
 		SendStatus(TFTPStatus::Success, "Type set to binary.");
-		return true;
-	}
-
-	SendStatus(TFTPStatus::SyntaxError, "Syntax error.");
-	return false;
+	else
+		SendStatus(TFTPStatus::SyntaxError, "Syntax error.");
 }
 
-bool CFTPWorker::Retrieve(const char* pArgs)
+void CFTPWorker::Retrieve(const char* pArgs)
 {
-	if (!CheckLoggedIn())
-		return false;
-
-	FIL File;
-	CString Path = RealPath(pArgs);
+	CString Path;
+	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path))
+		return;
 
 	if (IsProtected(Path))
 	{
 		SendStatus(TFTPStatus::FileNameNotAllowed, "Reading this file is not allowed");
-		return false;
+		return;
 	}
 
+	FIL File;
 	if (f_open(&File, Path, FA_READ) != FR_OK)
 	{
 		SendStatus(TFTPStatus::FileActionNotTaken, "Could not open file for reading.");
-		return false;
+		return;
 	}
 
 	if (!SendStatus(TFTPStatus::FileStatusOk, "Command OK."))
 	{
 		f_close(&File);
-		return false;
+		return;
 	}
 
 	CSocket* pDataSocket = OpenDataConnection();
 	if (pDataSocket == nullptr)
 	{
 		f_close(&File);
-		return false;
+		return;
 	}
 
-	size_t nSize = f_size(&File);
-	size_t nSent = 0;
-
-	while (nSent < nSize)
+	bool bSuccess = true;
+	while (true)
 	{
 		UINT nBytesRead;
-#ifdef FTPDAEMON_DEBUG
-		LOGDBG("Sending data");
-#endif
-		if (f_read(&File, m_DataBuffer, sizeof(m_DataBuffer), &nBytesRead) != FR_OK || pDataSocket->Send(m_DataBuffer, nBytesRead, 0) < 0)
+		if (f_read(&File, m_DataBuffer, sizeof(m_DataBuffer), &nBytesRead) != FR_OK)
 		{
-			delete pDataSocket;
-			f_close(&File);
-			SendStatus(TFTPStatus::ActionAborted, "File action aborted, local error.");
-			return false;
+			bSuccess = false;
+			break;
 		}
 
-		nSent += nBytesRead;
-		assert(nSent <= nSize);
+		// (to the file's end, as it is now: Lua may have shortened it)
+		if (nBytesRead == 0)
+			break;
+
+		if (pDataSocket->Send(m_DataBuffer, nBytesRead, 0) < 0)
+		{
+			bSuccess = false;
+			break;
+		}
 	}
 
 	delete pDataSocket;
 	f_close(&File);
-	SendStatus(TFTPStatus::TransferComplete, "Transfer complete.");
-
-	return false;
+	if (bSuccess)
+		SendStatus(TFTPStatus::TransferComplete, "Transfer complete.");
+	else
+		SendStatus(TFTPStatus::ActionAborted, "File action aborted, local error.");
 }
 
-bool CFTPWorker::Store(const char* pArgs)
+void CFTPWorker::Store(const char* pArgs)
 {
-	if (!CheckLoggedIn())
-		return false;
+	CString Path;
+	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path))
+		return;
 
 	// The upload goes to NAME.part, which takes the file's place only when
 	// all of it has come (as NAME.old meanwhile, which lua/datafile.lua
 	// puts back if a power cut leaves only it): a transfer that fails or is
 	// never opened leaves the file as it was
 	FIL File;
-	CString Path = RealPath(pArgs);
 	CString PartPath, OldPath;
 	PartPath.Format("%s.part", static_cast<const char*>(Path));
 	OldPath.Format("%s.old", static_cast<const char*>(Path));
@@ -766,20 +669,20 @@ bool CFTPWorker::Store(const char* pArgs)
 	if (f_stat(Path, &Info) == FR_OK && (Info.fattrib & AM_DIR))
 	{
 		SendStatus(TFTPStatus::FileNameNotAllowed, "A folder of that name exists.");
-		return false;
+		return;
 	}
 
 	if (f_open(&File, PartPath, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK)
 	{
 		SendStatus(TFTPStatus::FileActionNotTaken, "Could not open file for writing.");
-		return false;
+		return;
 	}
 
 	if (!SendStatus(TFTPStatus::FileStatusOk, "Command OK."))
 	{
 		f_close(&File);
 		f_unlink(PartPath);
-		return false;
+		return;
 	}
 
 	CSocket* pDataSocket = OpenDataConnection();
@@ -787,7 +690,7 @@ bool CFTPWorker::Store(const char* pArgs)
 	{
 		f_close(&File);
 		f_unlink(PartPath);
-		return false;
+		return;
 	}
 
 	bool bSuccess = true;
@@ -812,16 +715,13 @@ bool CFTPWorker::Store(const char* pArgs)
 
 	while (true)
 	{
-#ifdef FTPDAEMON_DEBUG
-		LOGDBG("Waiting to receive");
-#endif
 		int nReceiveResult = pDataSocket->Receive(m_DataBuffer, sizeof(m_DataBuffer), MSG_DONTWAIT);
 
 		if (nReceiveResult == 0)
 		{
 			if (pTimer->GetTicks() - nTimeout >= SocketTimeout * HZ)
 			{
-				LOGERR("Socket timed out");
+				LOGNOTE("Socket timed out");
 				bSuccess = false;
 				break;
 			}
@@ -862,9 +762,6 @@ bool CFTPWorker::Store(const char* pArgs)
 		nTimeout = pTimer->GetTicks();
 	}
 
-#ifdef FTPDAEMON_DEBUG
-	LOGDBG("Closing socket/file");
-#endif
 	delete pDataSocket;
 	if (f_close(&File) != FR_OK)
 	{
@@ -897,16 +794,13 @@ bool CFTPWorker::Store(const char* pArgs)
 	}
 	else
 		SendStatus(TFTPStatus::ActionAborted, "File action aborted, local error.");
-
-	return true;
 }
 
-bool CFTPWorker::Delete(const char* pArgs)
+void CFTPWorker::Delete(const char* pArgs)
 {
-	if (!CheckLoggedIn())
-		return false;
-
-	CString Path = RealPath(pArgs);
+	CString Path;
+	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path))
+		return;
 
 	if (f_unlink(Path) != FR_OK)
 		SendStatus(TFTPStatus::FileActionNotTaken, "File was not deleted.");
@@ -915,315 +809,218 @@ bool CFTPWorker::Delete(const char* pArgs)
 		md_fs_note('d', Path);
 		SendStatus(TFTPStatus::FileActionOk, "File deleted.");
 	}
-
-	return true;
 }
 
-bool CFTPWorker::MakeDirectory(const char* pArgs)
+void CFTPWorker::MakeDirectory(const char* pArgs)
 {
-	if (!CheckLoggedIn())
-		return false;
-
-	CString Path = RealPath(pArgs);
+	CString Path;
+	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path))
+		return;
 
 	if (f_mkdir(Path) != FR_OK)
 		SendStatus(TFTPStatus::FileActionNotTaken, "Directory creation failed.");
 	else
 	{
-		char Buffer[TextBufferSize];
-		FatFsPathToFTPPath(Path, Buffer, sizeof(Buffer));
-		CString Message;
-		Message.Format("%s directory created.", Buffer);
-		SendStatus(TFTPStatus::PathCreated, Message);
+		char Folder[TextBufferSize];
+		Join(pArgs, Folder, sizeof Folder);
+		char Buffer[TextBufferSize + 32];
+		snprintf(Buffer, sizeof(Buffer), "\"/%s\" directory created.", Folder);
+		SendStatus(TFTPStatus::PathCreated, Buffer);
 	}
-
-	return true;
 }
 
-bool CFTPWorker::ChangeWorkingDirectory(const char* pArgs)
+// To a folder, or the root, or a volume's root (f_stat fails on those)
+void CFTPWorker::ChangeWorkingDirectory(const char* pArgs)
 {
 	if (!CheckLoggedIn())
-		return false;
+		return;
 
-	char Buffer[TextBufferSize];
-	bool bSuccess = false;
-
-	const bool bAbsolute = pArgs[0] == '/';
-	if (bAbsolute)
+	char Folder[TextBufferSize];
+	CString Path;
+	DIR Dir;
+	bool bSuccess = Join(pArgs, Folder, sizeof Folder) && FatFsPath(Folder, Path);
+	if (bSuccess && Path.GetLength() > 0)
 	{
-		// Root
-		if (pArgs[1] == '\0')
-		{
-			m_CurrentPath = "";
-			bSuccess = true;
-		}
-		else
-		{
-			DIR Dir;
-			FTPPathToFatFsPath(pArgs, Buffer, sizeof(Buffer));
-
-			// f_stat() will fail if we're trying to CWD to the root of a volume, so use f_opendir()
-			if (f_opendir(&Dir, Buffer) == FR_OK)
-			{
-				f_closedir(&Dir);
-				m_CurrentPath = Buffer;
-				bSuccess = true;
-			}
-		}
-	}
-	else
-	{
-		const bool bAtRoot = m_CurrentPath.GetLength() == 0;
-		if (bAtRoot)
-		{
-			if (ValidateVolumeName(pArgs))
-			{
-				m_CurrentPath.Format("%s:", pArgs);
-				bSuccess = true;
-			}
-		}
-		else
-		{
-			CString NewPath;
-			NewPath.Format("%s/%s", static_cast<const char*>(m_CurrentPath), pArgs);
-
-			// (the current path must fit the text buffers it is copied to)
-			if (NewPath.GetLength() < TextBufferSize - 4 && f_stat(NewPath, nullptr) == FR_OK)
-			{
-				m_CurrentPath = NewPath;
-				bSuccess = true;
-			}
-		}
-	}
-
-	if (bSuccess)
-	{
-		const bool bAtRoot = m_CurrentPath.GetLength() == 0;
-		if (bAtRoot)
-			strncpy(Buffer, "\"/\"", sizeof(Buffer));
-		else
-			FatFsPathToFTPPath(m_CurrentPath, Buffer, sizeof(Buffer));
-		SendStatus(TFTPStatus::FileActionOk, Buffer);
-	}
-	else
-		SendStatus(TFTPStatus::FileNotFound, "Directory unavailable.");
-
-	return bSuccess;
-}
-
-bool CFTPWorker::ChangeToParentDirectory(const char* pArgs)
-{
-	if (!CheckLoggedIn())
-		return false;
-
-	char Buffer[TextBufferSize];
-	bool bSuccess = false;
-	bool bAtRoot = m_CurrentPath.GetLength() == 0;
-
-	if (!bAtRoot)
-	{
-		DIR Dir;
-		FatFsParentPath(m_CurrentPath, Buffer, sizeof(Buffer));
-
-		bAtRoot = Buffer[0] == '\0';
-		if (bAtRoot)
-		{
-			m_CurrentPath = Buffer;
-			bSuccess = true;
-		}
-		else if (f_opendir(&Dir, Buffer) == FR_OK)
-		{
+		bSuccess = f_opendir(&Dir, Path) == FR_OK;
+		if (bSuccess)
 			f_closedir(&Dir);
-			m_CurrentPath = Buffer;
-			bSuccess = true;
-		}
 	}
 
 	if (bSuccess)
 	{
-		bAtRoot = m_CurrentPath.GetLength() == 0;
-		if (bAtRoot)
-			strncpy(Buffer, "\"/\"", sizeof(Buffer));
-		else
-			FatFsPathToFTPPath(m_CurrentPath, Buffer, sizeof(Buffer));
-		SendStatus(TFTPStatus::FileActionOk, Buffer);
+		m_Folder = Folder;
+		ReplyPath(TFTPStatus::FileActionOk);
 	}
 	else
 		SendStatus(TFTPStatus::FileNotFound, "Directory unavailable.");
-
-	return false;
 }
 
-bool CFTPWorker::PrintWorkingDirectory(const char* pArgs)
+void CFTPWorker::ChangeToParentDirectory(const char* pArgs)
 {
-	if (!CheckLoggedIn())
-		return false;
-
-	char Buffer[TextBufferSize];
-
-	const bool bAtRoot = m_CurrentPath.GetLength() == 0;
-	if (bAtRoot)
-		strncpy(Buffer, "\"/\"", sizeof(Buffer));
-	else
-		FatFsPathToFTPPath(m_CurrentPath, Buffer, sizeof(Buffer));
-
-	SendStatus(TFTPStatus::PathCreated, Buffer);
-
-	return true;
+	ChangeWorkingDirectory("..");
 }
 
-bool CFTPWorker::List(const char* pArgs)
+void CFTPWorker::PrintWorkingDirectory(const char* pArgs)
+{
+	if (CheckLoggedIn())
+		ReplyPath(TFTPStatus::PathCreated);
+}
+
+void CFTPWorker::List(const char* pArgs)
+{
+	ListFolder(pArgs, false);
+}
+
+void CFTPWorker::ListFileNames(const char* pArgs)
+{
+	ListFolder(pArgs, true);
+}
+
+// LIST (in Microsoft IIS's format) or NLST (the files' names) of the folder
+// named after any options ("-la"), or of the current one. Each entry is
+// sent as it is read, unsorted (clients sort): a big folder neither takes
+// memory nor holds up the main loop (a yield after each).
+void CFTPWorker::ListFolder(const char* pArgs, bool bNamesOnly)
 {
 	if (!CheckLoggedIn())
-		return false;
+		return;
 
-	// (before any reply: pArgs is in m_CommandBuffer, which SendStatus reuses)
-	const CString Path = ListPath(pArgs);
+	while (*pArgs == '-')			// options: skipped
+	{
+		while (*pArgs && *pArgs != ' ')
+			++pArgs;
+		while (*pArgs == ' ')
+			++pArgs;
+	}
+
+	CString Path;
+	if (!Resolve(pArgs, Path))
+	{
+		SendStatus(TFTPStatus::FileNotFound, "No such folder.");
+		return;
+	}
 
 	if (!SendStatus(TFTPStatus::FileStatusOk, "Command OK."))
-		return false;
+		return;
 
 	CSocket* pDataSocket = OpenDataConnection();
 	if (pDataSocket == nullptr)
-		return false;
+		return;
 
 	char Buffer[TextBufferSize];
 	char Date[9];
 	char Time[8];
+	bool bSuccess = true;
 
-	size_t nEntries;
-	const TDirectoryListEntry* pDirEntries = BuildDirectoryList(Path, nEntries);
-
-	if (pDirEntries)
+	auto SendEntry = [&](const char* pName, bool bFolder, u32 nSize, u16 nDate, u16 nTime) -> bool
 	{
-		for (size_t i = 0; i < nEntries; ++i)
+		int nLength;
+		if (bNamesOnly)
 		{
-			const TDirectoryListEntry& Entry = pDirEntries[i];
-			int nLength;
-
-			// Mimic the Microsoft IIS LIST format
-			FormatLastModifiedDate(Entry.nLastModifedDate, Date, sizeof(Date));
-			FormatLastModifiedTime(Entry.nLastModifedTime, Time, sizeof(Time));
-
-			if (Entry.Type == TDirectoryListEntryType::Directory)
-				nLength = snprintf(Buffer, sizeof(Buffer), "%-9s %-13s %-14s %s\r\n", Date, Time, "<DIR>", Entry.Name);
+			if (bFolder)
+				return true;
+			nLength = snprintf(Buffer, sizeof(Buffer), "%s\r\n", pName);
+		}
+		else
+		{
+			FormatLastModifiedDate(nDate, Date, sizeof(Date));
+			FormatLastModifiedTime(nTime, Time, sizeof(Time));
+			if (bFolder)
+				nLength = snprintf(Buffer, sizeof(Buffer), "%-9s %-13s %-14s %s\r\n", Date, Time, "<DIR>", pName);
 			else
-				nLength = snprintf(Buffer, sizeof(Buffer), "%-9s %-13s %14d %s\r\n", Date, Time, Entry.nSize, Entry.Name);
-
-			if (pDataSocket->Send(Buffer, nLength, 0) < 0)
-			{
-				delete[] pDirEntries;
-				delete pDataSocket;
-				SendStatus(TFTPStatus::DataConnectionFailed, "Transfer error.");
-				return false;
-			}
+				nLength = snprintf(Buffer, sizeof(Buffer), "%-9s %-13s %14u %s\r\n", Date, Time, (unsigned) nSize, pName);
 		}
 
-		delete[] pDirEntries;
-	}
+		CScheduler::Get()->Yield();
+		return pDataSocket->Send(Buffer, nLength, 0) >= 0;
+	};
 
-	delete pDataSocket;
-	SendStatus(TFTPStatus::TransferComplete, "Transfer complete.");
-	return true;
-}
-
-bool CFTPWorker::ListFileNames(const char* pArgs)
-{
-	if (!CheckLoggedIn())
-		return false;
-
-	// (before any reply: pArgs is in m_CommandBuffer, which SendStatus reuses)
-	const CString Path = ListPath(pArgs);
-
-	if (!SendStatus(TFTPStatus::FileStatusOk, "Command OK."))
-		return false;
-
-	CSocket* pDataSocket = OpenDataConnection();
-	if (pDataSocket == nullptr)
-		return false;
-
-	char Buffer[TextBufferSize];
-	size_t nEntries;
-	const TDirectoryListEntry* pDirEntries = BuildDirectoryList(Path, nEntries);
-
-	if (pDirEntries)
+	DIR Dir;
+	if (Path.GetLength() == 0)		// the root: the volumes there are
 	{
-		for (size_t i = 0; i < nEntries; ++i)
+		for (const auto pVolume : VolumeNames)
 		{
-			const TDirectoryListEntry& Entry = pDirEntries[i];
-			if (Entry.Type == TDirectoryListEntryType::Directory)
+			char Volume[TextBufferSize];
+			snprintf(Volume, sizeof(Volume), "%s:", pVolume);
+			if (f_opendir(&Dir, Volume) != FR_OK)
 				continue;
-			const int nLength = snprintf(Buffer, sizeof(Buffer), "%s\r\n", Entry.Name);
-			if (pDataSocket->Send(Buffer, nLength, 0) < 0)
-			{
-				delete[] pDirEntries;
-				delete pDataSocket;
-				SendStatus(TFTPStatus::DataConnectionFailed, "Transfer error.");
-				return false;
-			}
+			f_closedir(&Dir);
+			if (!(bSuccess = SendEntry(pVolume, true, 0, 0, 0)))
+				break;
 		}
-
-		delete[] pDirEntries;
+	}
+	else
+	{
+		FILINFO FileInfo;
+		FRESULT Result = f_findfirst(&Dir, &FileInfo, Path, "*");
+		while (Result == FR_OK && *FileInfo.fname)
+		{
+			if (!(bSuccess = SendEntry(FileInfo.fname, FileInfo.fattrib & AM_DIR, FileInfo.fsize,
+						   FileInfo.fdate, FileInfo.ftime)))
+				break;
+			Result = f_findnext(&Dir, &FileInfo);
+		}
+		f_closedir(&Dir);
 	}
 
 	delete pDataSocket;
-	SendStatus(TFTPStatus::TransferComplete, "Transfer complete.");
-	return true;
+	if (bSuccess)
+		SendStatus(TFTPStatus::TransferComplete, "Transfer complete.");
+	else
+		SendStatus(TFTPStatus::DataConnectionFailed, "Transfer error.");
 }
 
-bool CFTPWorker::RenameFrom(const char* pArgs)
+void CFTPWorker::RenameFrom(const char* pArgs)
 {
-	if (!CheckLoggedIn())
-		return false;
+	CString Path;
+	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path))
+		return;
 
-	if (IsProtected(RealPath(pArgs)))
+	if (IsProtected(Path))
 	{
 		SendStatus(TFTPStatus::FileNameNotAllowed, "Renaming this file is not allowed");
-		return false;
+		return;
 	}
 
-	m_RenameFrom = pArgs;
+	m_RenameFrom = Path;
 	SendStatus(TFTPStatus::PendingFurtherInfo, "Requested file action pending further information.");
-
-	return false;
 }
 
-bool CFTPWorker::RenameTo(const char* pArgs)
+void CFTPWorker::RenameTo(const char* pArgs)
 {
 	if (!CheckLoggedIn())
-		return false;
+		return;
 
 	if (m_RenameFrom.GetLength() == 0)
 	{
 		SendStatus(TFTPStatus::BadCommandSequence, "Bad sequence of commands.");
-		return false;
+		return;
 	}
 
-	CString SourcePath = RealPath(m_RenameFrom);
-	CString DestPath = RealPath(pArgs);
-
-	if (f_rename(SourcePath, DestPath) != FR_OK)
-		SendStatus(TFTPStatus::FileNameNotAllowed, "File name not allowed.");
-	else
+	CString DestPath;
+	if (ResolveFile(pArgs, DestPath))
 	{
-		md_fs_note('d', SourcePath);
-		md_fs_note('w', DestPath);
-		SendStatus(TFTPStatus::FileActionOk, "File renamed.");
+		if (f_rename(m_RenameFrom, DestPath) != FR_OK)
+			SendStatus(TFTPStatus::FileNameNotAllowed, "File name not allowed.");
+		else
+		{
+			md_fs_note('d', m_RenameFrom);
+			md_fs_note('w', DestPath);
+			SendStatus(TFTPStatus::FileActionOk, "File renamed.");
+		}
 	}
 
 	m_RenameFrom = "";
-
-	return false;
 }
 
-bool CFTPWorker::Bye(const char* pArgs)
+void CFTPWorker::Bye(const char* pArgs)
 {
-	if (!CheckLoggedIn())
+	if (!LoggedIn())
 	{
 		SendStatus(TFTPStatus::ClosingControl, "Goodbye.");
 		delete m_pControlSocket;
 		m_pControlSocket = nullptr;
-		return true;
+		return;
 	}
 
 	SendStatus(TFTPStatus::ClosingControl, "Goodbye. Rebooting");
@@ -1248,35 +1045,40 @@ bool CFTPWorker::Bye(const char* pArgs)
 
 	// Reboot the system if the user disconnects in order to apply any changes made
 	reboot();
-	return true;
 }
 
-bool CFTPWorker::NoOp(const char* pArgs)
+void CFTPWorker::NoOp(const char* pArgs)
 {
 	SendStatus(TFTPStatus::Success, "Command OK.");
-	return true;
 }
 
-// wpa_supplicant.conf (the Wi-Fi password), in any directory, is never
-// read nor renamed, by any name FatFs takes for it: its short name
-// (WPA_SU~1.CON), or with dots or spaces after it. So the file a path names
-// is compared with that directory's wpa_supplicant.conf by their short
-// names (unique in a directory).
-bool CFTPWorker::IsProtected(const char* pPath)
+// The protected file (m_pProtected's name: wpa_supplicant.conf, with the
+// Wi-Fi password), in any folder, is never read nor renamed, by any name
+// FatFs takes for it: its short name (WPA_SU~1.CON), or with dots or spaces
+// after it. So the file a path names is compared with that folder's
+// protected file by their short names (unique in a folder). pPath is as
+// Resolve gives it: its last name is the file's.
+bool CFTPWorker::IsProtected(const char* pPath) const
 {
-	static const char Protected[] = "wpa_supplicant.conf";
+	const char* pProtected = m_pProtected;
+	for (const char* p = m_pProtected; *p; ++p)
+		if (*p == '/' || *p == '\\' || *p == ':')
+			pProtected = p + 1;
+	const size_t nProtected = strlen(pProtected);
+	if (nProtected == 0)
+		return false;
 
-	const char* pName = pPath;
-	for (const char* p = pPath; *p; ++p)
-		if (*p == '/' || *p == ':')
-			pName = p + 1;
+	const char* pName = strrchr(pPath, '/');
+	if (!pName)
+		return false;
+	++pName;
 
 	char Sibling[FF_LFN_BUF + 1];		// (Circle's Format has no %.*s)
-	size_t nDir = pName - pPath;
-	if (nDir + sizeof Protected > sizeof Sibling)
+	const size_t nDir = pName - pPath;
+	if (nDir + nProtected + 1 > sizeof Sibling)
 		return true;			// (no such path)
 	memcpy(Sibling, pPath, nDir);
-	memcpy(Sibling + nDir, Protected, sizeof Protected);
+	memcpy(Sibling + nDir, pProtected, nProtected + 1);
 
 	FILINFO Info, ProtectedInfo;
 	if (   f_stat(pPath, &Info) == FR_OK
@@ -1292,135 +1094,7 @@ bool CFTPWorker::IsProtected(const char* pPath)
 	while (nLength > 0 && (pName[nLength - 1] == '.' || pName[nLength - 1] == ' '))
 		--nLength;
 
-	return nLength == sizeof Protected - 1 && strncasecmp(pName, Protected, nLength) == 0;
-}
-
-void CFTPWorker::FatFsPathToFTPPath(const char* pInBuffer, char* pOutBuffer, size_t nSize)
-{
-	assert(pOutBuffer && nSize > 2);
-	const char* pEnd = pOutBuffer + nSize;
-	const char* pInChar = pInBuffer;
-	char* pOutChar = pOutBuffer;
-
-	*pOutChar++ = '"';
-	*pOutChar++ = '/';
-
-	// (room left for the closing quote and the NUL: a longer path is cut)
-	while (*pInChar != '\0' && pOutChar < pEnd - 2)
-	{
-		// Kill the volume colon
-		if (*pInChar == ':')
-		{
-			*pOutChar++ = '/';
-			++pInChar;
-
-			// Kill any slashes after the colon
-			while (*pInChar == '/') ++pInChar;
-			continue;
-		}
-
-		// Kill duplicate slashes
-		if (*pInChar == '/')
-		{
-			*pOutChar++ = *pInChar++;
-			while (*pInChar == '/') ++pInChar;
-			continue;
-		}
-
-		*pOutChar++ = *pInChar++;
-	}
-
-	// Kill trailing slash
-	if (*(pOutChar - 1) == '/')
-		--pOutChar;
-
-	*pOutChar++ = '"';
-	*pOutChar++ = '\0';
-}
-
-void CFTPWorker::FTPPathToFatFsPath(const char* pInBuffer, char* pOutBuffer, size_t nSize)
-{
-	assert(pInBuffer && pOutBuffer);
-	const char* pEnd = pOutBuffer + nSize;
-	const char* pInChar = pInBuffer;
-	char* pOutChar = pOutBuffer;
-
-	// Kill leading slashes
-	while (*pInChar == '/') ++pInChar;
-
-	// (room left for the volume colon and the NUL: a longer path is cut,
-	// and then names no file)
-	bool bGotVolume = false;
-	while (*pInChar != '\0' && pOutChar < pEnd - 2)
-	{
-		// Kill the volume colon
-		if (!bGotVolume && *pInChar == '/')
-		{
-			bGotVolume = true;
-			*pOutChar++ = ':';
-			++pInChar;
-
-			// Kill any slashes after the colon
-			while (*pInChar == '/') ++pInChar;
-			continue;
-		}
-
-		// Kill duplicate slashes
-		if (*pInChar == '/')
-		{
-			*pOutChar++ = *pInChar++;
-			while (*pInChar == '/') ++pInChar;
-			continue;
-		}
-
-		*pOutChar++ = *pInChar++;
-	}
-
-	// Kill trailing slash
-	if (pOutChar > pOutBuffer && *(pOutChar - 1) == '/')
-		--pOutChar;
-
-	// Add volume colon
-	if (!bGotVolume)
-		*pOutChar++ = ':';
-
-	*pOutChar++ = '\0';
-}
-
-void CFTPWorker::FatFsParentPath(const char* pInBuffer, char* pOutBuffer, size_t nSize)
-{
-	assert(pInBuffer != nullptr && pOutBuffer != nullptr);
-
-	size_t nLength = strlen(pInBuffer);
-	if (nLength == 0 || nLength >= nSize)		// (no parent that fits: none)
-	{
-		*pOutBuffer = '\0';
-		return;
-	}
-
-	const char* pLastChar = pInBuffer + nLength - 1;
-	const char* pInChar = pLastChar;
-
-	// Kill trailing slashes
-	while (*pInChar == '/' && pInChar > pInBuffer) --pInChar;
-
-	// Kill subdirectory name
-	while (*pInChar != '/' && *pInChar != ':' && pInChar > pInBuffer) --pInChar;
-
-	// Kill trailing slashes
-	while (*pInChar == '/' && pInChar > pInBuffer) --pInChar;
-
-	// Pointer didn't move (we're already at a volume root), or we reached the start of the string (path invalid)
-	if (pInChar == pLastChar || pInChar == pInBuffer)
-	{
-		*pOutBuffer = '\0';
-		return;
-	}
-
-	// Truncate string
-	nLength = pInChar - pInBuffer + 1;
-	memcpy(pOutBuffer, pInBuffer, nLength);
-	pOutBuffer[nLength] = '\0';
+	return nLength == nProtected && strncasecmp(pName, pProtected, nLength) == 0;
 }
 
 void CFTPWorker::FormatLastModifiedDate(u16 nDate, char* pOutBuffer, size_t nSize)

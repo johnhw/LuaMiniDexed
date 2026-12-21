@@ -98,7 +98,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		  pConfig->GetEngineTypeId ()),
 	m_bIgnoreAllNotesOff (false),
 	m_UI (this, pGPIOManager, pI2CMaster, pSPIMaster, pConfig),
-	m_PCKeyboard (this, pConfig),
+	m_PCKeyboard (this),
 	m_SerialMIDI (this, pInterrupt, pConfig),
 	m_bUseSerial (false),
 	m_bQuadDAC8Chan (false),
@@ -118,7 +118,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nChunkWindowMicros (0),
 	m_nUnderrunBase (0),
 	m_bWritten (false),
-	m_Network (this, pConfig)
+	m_Network (this)
 {
 	assert (m_pConfig);
 
@@ -127,12 +127,12 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
 	{
-		m_uchMIDIChannel[i] = CMIDIDevice::Disabled;
+		m_uchMIDIChannel[i] = Disabled;
 	}
 
 	for (unsigned i = 0; i < CConfig::MaxUSBMIDIDevices; i++)
 	{
-		m_pMIDIKeyboard[i] = new CMIDIKeyboard (this, pConfig, i);
+		m_pMIDIKeyboard[i] = new CMIDIKeyboard (this, i);
 		assert (m_pMIDIKeyboard[i]);
 	}
 
@@ -406,13 +406,13 @@ void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 	char ch[8];			// the channel as Lua has it: 1-16, omni or off
 	snprintf (ch, sizeof ch, "%u", (unsigned) uchChannel + 1);
 	TRACE (TraceSynth, "midi_channel tg=%u ch=%s", nTG + 1,
-	       uchChannel == CMIDIDevice::OmniMode ? "omni"
-	       : uchChannel == CMIDIDevice::Disabled ? "off" : ch);
+	       uchChannel == OmniMode ? "omni"
+	       : uchChannel == Disabled ? "off" : ch);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	assert (uchChannel < CMIDIDevice::ChannelUnknown);
+	assert (uchChannel < ChannelUnknown);
 
 	m_uchMIDIChannel[nTG] = uchChannel;
 }
@@ -439,8 +439,8 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 
 		// a TG whose channel is off (scripts play it) on any channel
 		u8 ucTGChannel = m_uchMIDIChannel[nTG];
-		if (   ucTGChannel != ucChannel && ucTGChannel != CMIDIDevice::OmniMode
-		    && ucTGChannel != CMIDIDevice::Disabled)
+		if (   ucTGChannel != ucChannel && ucTGChannel != OmniMode
+		    && ucTGChannel != Disabled)
 		{
 			continue;
 		}
@@ -456,7 +456,7 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 			break;
 
 		case 123:	// All Notes Off
-			if (ucTGChannel != CMIDIDevice::OmniMode && !m_bIgnoreAllNotesOff)
+			if (ucTGChannel != OmniMode && !m_bIgnoreAllNotesOff)
 			{
 				m_Engine.SetTGControl (nTG, CSynthEngine::TGControlNotesOff, pMessage[2]);
 			}

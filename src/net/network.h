@@ -25,7 +25,6 @@
 #ifndef _network_h
 #define _network_h
 
-#include "config.h"
 #include <circle/types.h>
 #include <circle/string.h>
 #include <circle/net/netsubsystem.h>
@@ -41,7 +40,7 @@ class CMiniDexed;
 class CNetwork
 {
 public:
-	CNetwork (CMiniDexed *pSynth, CConfig *pConfig);
+	CNetwork (CMiniDexed *pSynth);
 	~CNetwork (void);
 
 	bool Start (const char *pType, const char *pHostname, u32 nIP, u32 nMask,
@@ -55,10 +54,11 @@ public:
 	u32 IPAddress (void);
 	// The WLAN's SSID, connected (cut to nSize): its length; -1 if none
 	int SSID (char *pBuffer, unsigned nSize);
-	// RTP-MIDI and UDP MIDI (CUDPMIDIDevice::StartRTP, StartUDP)
-	bool StartRTPMIDI (const char *pName);
-	bool StartUDPMIDI (unsigned nPort, u32 nSendIP);
-	bool StartFTP (const char *pUser, const char *pPassword);
+	// RTP-MIDI and UDP MIDI (the devices "rtp" and "udp": udpmididevice.h)
+	bool StartRTPMIDI (const char *pName, u16 nPort);
+	bool StartUDPMIDI (u16 nPort, u32 nSendIP);
+	// FTP: the Wi-Fi settings (Start's pWPAConfig) are never read
+	bool StartFTP (const char *pUser, const char *pPassword, u16 nPort);
 	bool Publish (const char *pName, const char *pType, unsigned nPort,
 		      const char *pText);	// TXT records separated by '\n'
 	void Unpublish (const char *pName);
@@ -67,11 +67,8 @@ public:
 	void SetReady (bool bInit, bool bReady);	// net.lua's state, kept over a Lua reset
 	void TestLink (int nState) { m_nTestLink = nState; }	// tests: 0 down, 1 up, -1 real
 
-	// A TG's MIDI channel, for the UDP MIDI device (also before it exists)
-
 private:
 	CMiniDexed *m_pSynth;
-	CConfig *m_pConfig;
 
 	CNetSubSystem *m_pNet;
 	CNetDevice *m_pNetDevice;
@@ -79,11 +76,14 @@ private:
 	CWPASupplicant *m_WPASupplicant;
 	bool m_bNetworkReady;
 	bool m_bNetworkInit;
-	CUDPMIDIDevice *m_UDPMIDI;
+	CRTPMIDIDevice *m_pRTPMIDI;
+	CUDPMIDIDevice *m_pUDPMIDI;
 	CFTPDaemon *m_pFTPDaemon;
 	CTelnetConsole *m_pTelnet;
 	CmDNSPublisher *m_pmDNSPublisher;
 	CString m_Hostname;		// (network.hostname, from Start)
+	CString m_WPAConfig;		// (CFTPDaemon keeps a pointer)
+	bool m_bSyslog;
 	CString m_FTPUser;		// CFTPDaemon keeps the pointers
 	CString m_FTPPassword;
 	int m_nTestLink;		// Running() forced by a test, -1 if not

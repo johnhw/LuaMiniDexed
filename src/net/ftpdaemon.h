@@ -30,8 +30,11 @@
 class CFTPDaemon : protected CTask
 {
 public:
-	// pHostname: the mDNS services' name, withdrawn before a reboot (kept as a pointer)
-	CFTPDaemon(const char* pUser, const char* pPassword, CmDNSPublisher* pMDNSPublisher, const char* pHostname);
+	// On TCP port nPort. pProtected: a file never read (CFTPWorker).
+	// pHostname: the mDNS services' name, withdrawn before a reboot. The
+	// strings are kept as pointers.
+	CFTPDaemon(const char* pUser, const char* pPassword, const char* pProtected, u16 nPort,
+		   CmDNSPublisher* pMDNSPublisher, const char* pHostname);
 	virtual ~CFTPDaemon() override;
 
 	bool Initialize();
@@ -44,6 +47,8 @@ private:
 
 	const char* m_pUser;
 	const char* m_pPassword;
+	const char* m_pProtected;
+	u16 m_nPort;
 	CmDNSPublisher* m_pmDNSPublisher;
 	const char* m_pHostname;
 };

@@ -56,6 +56,15 @@ class CMiniDexed
 #endif
 {
 public:
+	// A TG's MIDI channel: 0-15, or these
+	enum TChannel
+	{
+		Channels = 16,
+		OmniMode = Channels,
+		Disabled,
+		ChannelUnknown
+	};
+
 	CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		    CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, FATFS *pFileSystem);
 	~CMiniDexed (void) {}

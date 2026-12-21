@@ -23,34 +23,32 @@
 #ifndef _mididevice_h
 #define _mididevice_h
 
-#include "config.h"
 #include <string>
 #include <unordered_map>
 #include <circle/types.h>
 #include <circle/spinlock.h>
-
-#define MAX_DX7_SYSEX_LENGTH 4104
-#define MAX_MIDI_MESSAGE MAX_DX7_SYSEX_LENGTH
 
 class CMiniDexed;
 
 class CMIDIDevice
 {
 public:
-	enum TChannel
-	{
-		Channels = 16,
-		OmniMode = Channels,
-		Disabled,
-		ChannelUnknown
-	};
+	// nFlags, what the device needs:
+	//   SendQueued  Send only queues; the device sends at task level
+	//               (ProcessSend). For a transport that must not be
+	//               called from the USB IRQ, where a thru route from a
+	//               USB device sends from (USB, the network).
+	//   TrackHeld   the notes and pedals held down are noted, so that
+	//               ReleaseHeld can let go of them when the device goes
+	//               (USB unplugged, an RTP-MIDI session ended)
+	static const unsigned SendQueued = 1, TrackHeld = 2;
 
-public:
-	CMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig);
+	CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags = 0);
 	virtual ~CMIDIDevice (void);
 
-	virtual void Send (const u8 *pMessage, size_t nLength, unsigned nCable = 0) {}
-	const std::string& GetDeviceName() const { return m_DeviceName; }
+	// Sends a message (MIDI thru, Lua's midi.send): queued (SendQueued),
+	// or at once through Transmit, which must then be safe in any context
+	void Send (const u8 *pMessage, size_t nLength, unsigned nCable = 0);
 
 	// Passes a message to the handler of the device with this name, as if
 	// the device had received it (for the serial console and tests)
@@ -86,6 +84,7 @@ public:
 protected:
 	void MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsigned nCable = 0);
 	void AddDevice (const char *pDeviceName);
+	const char *GetDeviceName (void) const { return m_DeviceName.c_str (); }
 
 	// Raw input of the transport (nKind: MD_EV_BYTES or MD_EV_KEYS). MIDI
 	// bytes go to ParseRaw, which passes the messages to
@@ -95,17 +94,54 @@ protected:
 	virtual unsigned GetRawKind (void) const { return 0; }
 	virtual bool HandlePacket (const u8 *pData, size_t nLength, unsigned nCable) { return false; }
 
+	// Sends one message on the transport: at task level with SendQueued,
+	// else from Send in its caller's context
+	virtual void Transmit (const u8 *pMessage, size_t nLength, unsigned nCable) {}
+
+	// SendQueued: sends what is queued, for nMaxUs at most (the rest next
+	// time). Task level only.
+	void ProcessSend (unsigned nMaxUs);
+
+	// TrackHeld: a note off and a pedal up for each held down, as if the
+	// device had sent them
+	void ReleaseHeld (void);
+
 private:
+	void NoteHeld (const u8 *pMessage, size_t nLength, unsigned nCable);
+
 	static void TraceHex (const u8 *pMessage, size_t nLength,
 			      char *pBuffer, size_t nSize);
 
-
 private:
 	CMiniDexed *m_pSynthesizer;
-	CConfig *m_pConfig;
 
 	std::string m_DeviceName;
 	unsigned m_nEventDevice;	// device id in the Lua event queue
+
+	// Messages waiting to be sent (SendQueued): a ring of [cable, length
+	// low, length high, bytes...]. Send may be called from the USB IRQ as
+	// well as from tasks: hence a ring of fixed size, and the lock at IRQ
+	// level. ProcessSend takes them out (task level).
+	static const unsigned SendRingSize = 32768;
+	u8 *m_pSendRing;		// null without SendQueued
+	unsigned m_nSendIn;		// where Send writes next
+	unsigned m_nSendOut;		// where ProcessSend reads next
+	unsigned m_nSendDropped;	// messages that did not fit
+	u8 *m_pSendBuffer;		// the message being sent (ProcessSend)
+	CSpinLock m_SendLock;
+
+	// What the device holds down (TrackHeld), by cable and channel: the
+	// notes (a bit each) and the pedals (Pedals' bits). Written by the
+	// handler (USB: in the IRQ) and ReleaseHeld (when the device has gone,
+	// so nothing comes from it meanwhile).
+	static const unsigned MaxCables = 16, Channels = 16;
+	static const u8 Pedals[4];		// CC 64, 66, 67, 69
+	struct THeld
+	{
+		u32 Notes[MaxCables][Channels][128 / 32];
+		u8 Pedals[MaxCables][Channels];
+	};
+	THeld *m_pHeld;			// null without TrackHeld
 
 	typedef std::unordered_map<std::string, CMIDIDevice *> TDeviceMap;
 	static TDeviceMap s_DeviceMap;

@@ -38,9 +38,10 @@ CDevice *LogInsertDevice (CDevice *pDevice);
 static const u8 IAC = 255, DONT = 254, DO = 253, WONT = 252, WILL = 251, SB = 250, SE = 240;
 static const u8 OptEcho = 1, OptSuppressGoAhead = 3;
 
-enum TState { StateData, StateIAC, StateOption, StateSB, StateSBIAC };
-
 static const unsigned PollMs = 5;		// between two looks at the socket
+// A client that takes nothing for this long is dropped (TCP's Send waits
+// for ever otherwise, and the console with it)
+static const unsigned SendTimeoutUs = 10000000;
 
 CTelnetConsole *CTelnetConsole::s_pThis = nullptr;
 
@@ -55,7 +56,7 @@ CTelnetConsole::CTelnetConsole (unsigned nPort)
 	m_nInLength (0),
 	m_nLine (0),
 	m_bLong (false),
-	m_nIAC (StateData),
+	m_State (StateData),
 	m_bCR (false)
 {
 }
@@ -175,21 +176,21 @@ void CTelnetConsole::Input (const u8 *pData, int nLength)
 	for (int i = 0; i < nLength; i++)
 	{
 		u8 c = pData[i];
-		switch (m_nIAC)
+		switch (m_State)
 		{
 		case StateIAC:
-			m_nIAC =   c == SB ? StateSB
+			m_State =   c == SB ? StateSB
 				 : (c >= WILL && c <= DONT) ? StateOption
 				 : StateData;		// a two-byte command, or IAC IAC
 			continue;
 		case StateOption:
-			m_nIAC = StateData;
+			m_State = StateData;
 			continue;
 		case StateSB:
-			if (c == IAC) m_nIAC = StateSBIAC;
+			if (c == IAC) m_State = StateSBIAC;
 			continue;
 		case StateSBIAC:
-			m_nIAC = c == SE ? StateData : StateSB;
+			m_State = c == SE ? StateData : StateSB;
 			continue;
 		default:
 			break;
@@ -197,7 +198,7 @@ void CTelnetConsole::Input (const u8 *pData, int nLength)
 
 		if (c == IAC)
 		{
-			m_nIAC = StateIAC;
+			m_State = StateIAC;
 			continue;
 		}
 		bool bAfterCR = m_bCR;
@@ -253,7 +254,7 @@ void CTelnetConsole::Input (const u8 *pData, int nLength)
 			m_pConnection->Send ("bye\r\n", 5, 0);
 			m_nLine = 0;
 			m_bCR = false;
-			m_nIAC = StateData;
+			m_State = StateData;
 			CSocket *p = m_pConnection;
 			m_pConnection = nullptr;
 			delete p;
@@ -289,28 +290,6 @@ int CTelnetConsole::Read (u8 *pBuffer, unsigned nSize)
 	return (int) n;
 }
 
-// A second client while one has the console: told so and closed (it would
-// otherwise wait, connected, seeing nothing)
-void CTelnetConsole::TurnAway (void)
-{
-	if (!m_pListen->GetStatus ().bRxReady)
-	{
-		return;				// (Accept would wait for one)
-	}
-	CIPAddress IP;
-	u16 nPort;
-	CSocket *pOther = m_pListen->Accept (&IP, &nPort);
-	if (pOther != nullptr)
-	{
-		static const char Busy[] = "MiniDexed console: busy (another client has it)\r\n";
-		pOther->Send (Busy, sizeof Busy - 1, 0);
-		delete pOther;
-		CString Address;
-		IP.Format (&Address);
-		LOGNOTE ("Client %s turned away: the console is busy", (const char *) Address);
-	}
-}
-
 void CTelnetConsole::Session (void)
 {
 	static const u8 Hello[] = { IAC, WILL, OptEcho, IAC, WILL, OptSuppressGoAhead };
@@ -342,7 +321,13 @@ void CTelnetConsole::Session (void)
 		{
 			break;
 		}
-		TurnAway ();
+		if (m_pListen->GetStatus ().bRxReady)	// a new client: it takes the console
+		{
+			static const char Taken[] = "MiniDexed console: taken by another client\r\n";
+			Send (Taken, sizeof Taken - 1);
+			LOGNOTE ("Another client takes the console");
+			break;
+		}
 		if (n == 0)
 		{
 			CScheduler::Get ()->MsSleep (PollMs);
@@ -372,8 +357,9 @@ void CTelnetConsole::Run (void)
 		m_OutLock.Release ();
 		m_nLine = 0;
 		m_bLong = false;
-		m_nIAC = StateData;
+		m_State = StateData;
 		m_bCR = false;
+		pConnection->SetOptionSendTimeout (SendTimeoutUs);
 		m_pConnection = pConnection;
 
 		Session ();

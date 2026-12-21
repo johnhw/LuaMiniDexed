@@ -27,10 +27,13 @@
 #include <circle/net/socket.h>
 #include <circle/sched/task.h>
 
+// Called in the receiver's task
 class CUDPMIDIHandler
 {
 public:
 	virtual void OnUDPMIDIDataReceived(const u8* pData, size_t nSize) = 0;
+	// Each turn of the task: the time to send
+	virtual void OnUDPMIDIPoll() = 0;
 };
 
 class CUDPMIDIReceiver : protected CTask

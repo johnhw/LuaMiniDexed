@@ -1,7 +1,7 @@
 //
 // udpmididevice.h
 //
-// Virtual midi device for data recieved on network 
+// The network MIDI devices: RTP-MIDI ("rtp") and MIDI over UDP ("udp")
 //
 // MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
 // Copyright (C) 2022  The MiniDexed Team
@@ -27,51 +27,81 @@
 
 #include "mididevice.h"
 #include "midiparser.h"
+#include <circle/bcmrandom.h>
+#include <circle/net/ipaddress.h>
+#include <circle/net/socket.h>
 #include <circle/string.h>
 #include "luaapi.h"
-#include "config.h"
 #include "net/applemidi.h"
 #include "net/udpmidi.h"
 
 class CMiniDexed;
 
-class CUDPMIDIDevice : CAppleMIDIHandler, CUDPMIDIHandler, public CMIDIDevice
+// Each device has its own parser (running status and a SysEx in progress
+// are one transport's) and sends from its own task: Send only queues, so
+// that a thru route from USB (in the IRQ) never calls the network stack.
+
+// RTP-MIDI (AppleMIDI), the device "rtp". A session that ends (BY, a
+// time-out, the peer starting again) lets go of the notes it held.
+class CRTPMIDIDevice : CAppleMIDIHandler, public CMIDIDevice
 {
 public:
-	CUDPMIDIDevice (CMiniDexed *pSynthesizer, CConfig *pConfig);
-	~CUDPMIDIDevice (void);
+	CRTPMIDIDevice (CMiniDexed *pSynthesizer);
+	~CRTPMIDIDevice (void);
 
-	// RTP-MIDI (AppleMIDI) under session name pName; MIDI over UDP,
-	// received on nPort and sent to nSendIP (0xFFFFFFFF: broadcast; 0:
-	// not sent) at nPort. Lua decides (lua/net.lua): false if it cannot
-	// listen. Started once; again: true.
-	bool StartRTP (const char *pName);
-	bool StartUDP (unsigned nPort, u32 nSendIP);
-	virtual void OnAppleMIDIDataReceived(const u8* pData, size_t nSize) override;
-	virtual void OnAppleMIDIConnect(const CIPAddress* pIPAddress, const char* pName) override;
-	virtual void OnAppleMIDIDisconnect(const CIPAddress* pIPAddress, const char* pName) override;
-	virtual void OnUDPMIDIDataReceived(const u8* pData, size_t nSize) override;
-	virtual void Send(const u8 *pMessage, size_t nLength, unsigned nCable = 0) override;
-
-protected:
-	// UDP MIDI datagrams are a byte stream for CMIDIParser: a datagram may
-	// hold several messages, or part of one (RTP-MIDI is parsed already)
-	void ParseRaw (const u8 *pData, size_t nLength) override;
-	unsigned GetRawKind (void) const override { return MD_EV_BYTES; }
+	// Under session name pName, on UDP ports nPort (control) and nPort + 1
+	// (MIDI). False if it cannot listen. Started once; again: true.
+	bool Start (const char *pName, u16 nPort);
 
 private:
+	void OnAppleMIDIDataReceived (const u8 *pData, size_t nSize) override;
+	void OnAppleMIDISessionEnd (void) override;
+	void OnAppleMIDIPoll (void) override;
+
+	// The command lists' bytes are a stream for CMIDIParser: it joins a
+	// SysEx sent in segments
+	void ParseRaw (const u8 *pData, size_t nLength) override;
+	unsigned GetRawKind (void) const override { return MD_EV_BYTES; }
+	void Transmit (const u8 *pMessage, size_t nLength, unsigned nCable) override;
+
 	static void MessageHandler (const u8 *pMessage, size_t nLength, void *pParam);
 
 private:
-	CMiniDexed *m_pSynthesizer;
 	CBcmRandomNumberGenerator m_Random;
 	CString m_SessionName;		// (the participant keeps a pointer to it)
-	CAppleMIDIParticipant* m_pAppleMIDIParticipant = nullptr;
-	bool m_bIsAppleMIDIConnected = false;
-	CUDPMIDIReceiver* m_pUDPMIDIReceiver = nullptr;
-	CSocket* m_pUDPSendSocket = nullptr;
-	CIPAddress m_UDPDestAddress;
-	unsigned m_UDPDestPort = 0;
+	CAppleMIDIParticipant *m_pParticipant;
+	CMIDIParser m_Parser;		// last: it needs only this
+};
+
+// MIDI over UDP, the device "udp": received on a port, sent to an address
+// at the same port
+class CUDPMIDIDevice : CUDPMIDIHandler, public CMIDIDevice
+{
+public:
+	CUDPMIDIDevice (CMiniDexed *pSynthesizer);
+	~CUDPMIDIDevice (void);
+
+	// Received on nPort and sent to nSendIP (0xFFFFFFFF: broadcast; 0: not
+	// sent) at nPort. False if it cannot listen. Started once; again: true.
+	bool Start (u16 nPort, u32 nSendIP);
+
+private:
+	void OnUDPMIDIDataReceived (const u8 *pData, size_t nSize) override;
+	void OnUDPMIDIPoll (void) override;
+
+	// Datagrams are a byte stream for CMIDIParser: a datagram may hold
+	// several messages, or part of one
+	void ParseRaw (const u8 *pData, size_t nLength) override;
+	unsigned GetRawKind (void) const override { return MD_EV_BYTES; }
+	void Transmit (const u8 *pMessage, size_t nLength, unsigned nCable) override;
+
+	static void MessageHandler (const u8 *pMessage, size_t nLength, void *pParam);
+
+private:
+	CUDPMIDIReceiver *m_pReceiver;
+	CSocket *m_pSendSocket;
+	CIPAddress m_DestAddress;
+	u16 m_nDestPort;
 	CMIDIParser m_Parser;		// last: it needs only this
 };
 

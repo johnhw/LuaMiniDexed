@@ -6,8 +6,8 @@
 -- console's bytes) stay in C++: each step is a native, traced as "net" by
 -- C++ whoever calls it.
 --
--- The services (M.Services) are a list: a script may add one before the
--- network comes up.
+-- The services (M.Services) are a list: a script may add one, or change
+-- one's port, before the network comes up.
 
 local native = require "native"
 local bit = require "bit"
@@ -31,15 +31,20 @@ end
 -- The services, started in order once the network is up. Each:
 --   name      for the log
 --   setting   network.<setting> switches it on (none: always on)
---   start     fn(network settings): starts it; may return nil, why not
---   mdns      { type, port or port_setting, text }: published while the
---             network is up (network.mdns), under the hostname
+--   port      its port, if it is not a setting
+--   start     fn(network settings, service): starts it; may return nil,
+--             why not
+--   mdns      { type, port_setting, text }: published while the network
+--             is up (network.mdns), under the hostname, at the service's
+--             port or the setting's
 M.Services = {
-  { name = "RTP-MIDI", setting = "rtp_midi",
-    start = function(n)
-    if native.md_net_rtpmidi(n.hostname) == 0 then return nil, "UDP ports 5004-5005 not free" end
+  { name = "RTP-MIDI", setting = "rtp_midi", port = 5004,      -- (and 5005: MIDI)
+    start = function(n, s)
+    if native.md_net_rtpmidi(n.hostname, s.port) == 0 then
+      return nil, ("UDP ports %d-%d not free"):format(s.port, s.port + 1)
+    end
     end,
-    mdns = { type = "_apple-midi._udp", port = 5004 } },
+    mdns = { type = "_apple-midi._udp" } },
   { name = "UDP MIDI", setting = "udp_midi",
     start = function(n)
     -- sent to network.udp_midi_address: none set, broadcast; 0.0.0.0, not sent
@@ -48,16 +53,22 @@ M.Services = {
       return nil, ("UDP port %d not free (network.udp_midi_port)"):format(n.udp_midi_port)
     end
     end },
-  { name = "FTP", setting = "ftp",
-    start = function(n)
+  { name = "FTP", setting = "ftp", port = 21,
+    start = function(n, s)
     if n.ftp_password == config.default("network.ftp_password") then
       log.warn("FTP's password is the default (network.ftp_password): anyone on the network can change the card")
     end
-    native.md_net_ftp(n.ftp_user, n.ftp_password)
+    if native.md_net_ftp(n.ftp_user, n.ftp_password, s.port) == 0 then
+      return nil, ("TCP port %d not free"):format(s.port)
+    end
     end,
-    mdns = { type = "_ftp._tcp", port = 21, text = "app=MiniDexed" } },
+    mdns = { type = "_ftp._tcp", text = "app=MiniDexed" } },
   { name = "telnet", setting = "telnet",
-    start = function(n) native.md_net_telnet(n.telnet_port) end,     -- the console (console.lua)
+    start = function(n)                                 -- the console (console.lua)
+    if native.md_net_telnet(n.telnet_port) == 0 then
+      return nil, ("TCP port %d not free (network.telnet_port)"):format(n.telnet_port)
+    end
+    end,
     mdns = { type = "_telnet._tcp", port_setting = "telnet_port", text = "app=MiniDexed" } },
   -- OSC: osc.lua opens its port itself (again after a Lua restart)
   { name = "OSC", setting = "osc", mdns = { type = "_osc._udp", port_setting = "osc_port" } },
@@ -89,8 +100,7 @@ local function publish_all()
   for _, s in ipairs(M.Services) do
     local m = s.mdns
     if m and on(s) and native.md_net_publish(n.hostname, m.type,
-          m.port or n[m.port_setting], m.text) == 0 then
-      -- C++ stopped here (LOGPANIC); a performance instrument goes on
+          s.port or n[m.port_setting], m.text) == 0 then
       log.warn("cannot publish the mDNS service %s", m.type)
     end
   end
@@ -105,7 +115,7 @@ local function start_services()
     if not on(s) then
       log("%s off (network.%s = false)", s.name, s.setting)
     elseif s.start then
-      local ok, r, why = fault.call("net " .. s.name, s.start, cfg.network)
+      local ok, r, why = fault.call("net " .. s.name, s.start, cfg.network, s)
       if ok and r == nil and why then
         fault.warn("net", ("%s not started: %s"):format(s.name, tostring(why)))
       end
