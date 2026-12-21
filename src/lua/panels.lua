@@ -266,7 +266,10 @@ end
 local function called(entry, where, ok, ...)
   if ok then return ok, ... end
   fault.report(where, (...))
-  if entry.owner then hooks.failed(entry.owner, tostring((...))) end
+  if entry.owner then
+    local shown, text = pcall(tostring, (...))  -- (its __tostring may fail too)
+    hooks.failed(entry.owner, shown and text or "an error that cannot be shown")
+  end
   return false, ...
 end
 local call_as = hooks.call or function(entry, where, fn, ...)
