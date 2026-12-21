@@ -12,13 +12,9 @@ local native = require "native"
 
 local M = {}
 
--- The categories, from C++ (TTraceCategory in src/support/trace.h:
--- TraceSynth is "synth"): [name] = bit
-M.categories = {}
-for name, bit in pairs(native.constants) do
-  local category = name:match("^Trace(%u%w*)$")
-  if category then M.categories[category:lower()] = bit end
-end
+-- The categories, from C++ (luaapi.cpp's, the bits of TTraceCategory in
+-- src/support/trace.h): [name] = bit
+M.categories = native.constants.trace or {}
 
 function M.enable(name, on)
   local mask = native.md_trace_get_mask()

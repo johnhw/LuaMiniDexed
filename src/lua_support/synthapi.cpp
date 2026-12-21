@@ -170,6 +170,9 @@ void CLuaAPI::SetConstants (lua_State *L)
 		{"CurveStep", CCurves::InterpStep}, {"CurveLinear", CCurves::InterpLinear},
 		{"CurveCubic", CCurves::InterpCubic},
 		{"FXFlagHidden", TEffectParameter::FlagHidden}, {"FXFlagLog", TEffectParameter::FlagLog},
+		{"CurveMaxPoints", CCurves::MaxPoints},
+		{"BlockFrames", _N_},		// (Synth_Dexed's: a TG renders whole blocks)
+		{"PaletteSize", CScreenConsole::Colours},
 	};
 	for (const auto &C : Constants)
 	{
