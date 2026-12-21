@@ -10,10 +10,11 @@
 #   - All Sound Off at 100 ms while Lua is busy: C++ silences the TGs at
 #     once, and Lua does too when it is back (two synth lines per TG);
 #   - an endless loop is stopped after lua.watchdog_stop (1000 ms) and Lua
-#     goes on;
+#     goes on; so is a pattern match backtracking for ever (in C);
 #   - main.tick() fails: an automatic full reset; again within 10 s: one
 #     in safe mode;
-#   - "reset": a new Lua state boots, the console goes on, notes play;
+#   - "reset": a new Lua state boots, the console goes on, notes play; the
+#     watchdog, turned off before it, is on again;
 #   - the reset SysEx (F0 7D 4D 44 05 01 F7): the same in safe mode, without
 #     startup.lua or the scripts (the settings are read).
 # The synth note lines and the marked log lines are compared with
@@ -49,6 +50,9 @@ helper="lua _G.B=function(ms,ev) local N,ffi=require'native',require'ffi'; local
 	echo "echo -- an endless loop is stopped"
 	echo "lua while true do end"
 	echo "wait 50"
+	echo "echo -- a pattern match that backtracks for ever (in C) is stopped too"
+	echo "lua string.rep('a',3000):find(string.rep('a-',12)..'b')"
+	echo "wait 50"
 	echo "midi 90 3d 64"
 	echo "midi 80 3d 00"
 	echo "echo -- main.tick() fails: an automatic reset"
@@ -61,10 +65,14 @@ helper="lua _G.B=function(ms,ev) local N,ffi=require'native',require'ffi'; local
 	echo "lua print('safe mode', MINIDEXED_SAFE and 1 or 0)"
 	echo "midi 90 3f 64"
 	echo "midi 80 3f 00"
-	echo "echo -- full reset"
+	echo "echo -- full reset (the watchdog off before it)"
+	echo "watchdog off"
 	echo "reset"
 	echo "wait 100"
 	echo "lua print('safe mode', MINIDEXED_SAFE and 1 or 0)"
+	echo "echo -- the watchdog is on again after the reset"
+	echo "lua while true do end"
+	echo "wait 50"
 	echo "midi 90 40 64"
 	echo "midi 80 40 00"
 	echo "echo -- full reset in safe mode, by SysEx"

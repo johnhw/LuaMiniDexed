@@ -160,6 +160,8 @@ private:
 	volatile unsigned m_nTickStart;		// clock ticks (us), from the last kick
 	volatile unsigned m_nTickBegin;		// the tick's start (the log, the hard stop)
 	bool PastHardStop (unsigned nNow) const;
+	static bool Stopped (lua_State *L);
+	static void StopFromC (lua_State *L);
 	volatile unsigned m_nStopStart;		// the same, or the last stop: the stop limit counts from it
 	volatile bool m_bLate;			// this tick ran past m_nLateUs
 	volatile unsigned m_nStops;		// interruptions during this tick

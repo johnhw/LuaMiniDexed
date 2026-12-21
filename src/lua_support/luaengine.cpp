@@ -203,7 +203,14 @@ void CLuaEngine::SetMemoryLimit (unsigned nMB)
 {
 	if (nMB != 0)
 	{
+		// (less would not even start Lua: out of memory at every boot)
 		s_nMemoryLimit = (size_t) nMB * 1024 * 1024;
+		if (s_nMemoryLimit < MinMemoryLimit)
+		{
+			LOGWARN ("lua.memory_limit: %u MB is too little: %u MB", nMB,
+				 (unsigned) (MinMemoryLimit / (1024 * 1024)));
+			s_nMemoryLimit = MinMemoryLimit;
+		}
 	}
 	else
 	{
@@ -264,12 +271,17 @@ CLuaEngine::~CLuaEngine (void)
 // below, which nothing guards. CStackReserve is left for the error's
 // unwinding and the C a last call runs.
 extern "C" uintptr_t lj_cstack_floor;
+// LuaJIT's stop for its pattern matcher (luajit-baremetal.diff): set with
+// the stop hook, as a match runs in C where the hook does not
+extern "C" volatile int lj_stop_c;
+extern "C" void (*lj_stop_c_fn) (lua_State *L);
 static const uintptr_t CStackReserve = 32 * 1024;
 
 bool CLuaEngine::Initialize (void)
 {
 	assert (m_pState == 0);
 	lj_cstack_floor = MEM_KERNEL_END + CStackReserve;
+	lj_stop_c_fn = StopFromC;
 
 	m_pState = luaL_newstate ();
 	if (m_pState == 0)
@@ -545,6 +557,7 @@ void CLuaEngine::EndWatch (void)
 {
 	m_bInTick = false;
 	lua_sethook (m_pState, 0, 0, 0);
+	lj_stop_c = 0;
 
 	unsigned nNow = CTimer::GetClockTicks ();
 	unsigned nUs = nNow - m_nTickStart;
@@ -581,6 +594,9 @@ bool CLuaEngine::Restart (bool bSafe)
 	m_bTickFailed = false;
 	m_nStoppedTicks = 0;
 	m_bSafe = bSafe;
+	// The watchdog on again: the old state's "watchdog off" (the console's,
+	// for a long test) must not outlive it, nor the loop it let run
+	m_bWatchdogEnabled = true;
 
 	return Initialize ();
 }
@@ -668,6 +684,7 @@ void CLuaEngine::Watchdog (void)
 	{
 		// set again every period: the code may catch the error and go on
 		lua_sethook (m_pState, StopHook, LUA_MASKCOUNT, 100);
+		lj_stop_c = 1;
 	}
 
 	if (m_nRebootUs != 0 && nElapsed >= m_nRebootUs)
@@ -678,9 +695,12 @@ void CLuaEngine::Watchdog (void)
 
 // Runs in the stuck Lua code: an error stops it (a pcall around it catches
 // it: a hook handler is removed, a failed event is reported)
-void CLuaEngine::StopHook (lua_State *L, lua_Debug *pDebug)
+// The stop's bookkeeping, from the hook or from LuaJIT's pattern matcher
+// (lj_stop_c_fn, which then raises its own error): true past the hard stop
+bool CLuaEngine::Stopped (lua_State *L)
 {
 	lua_sethook (L, 0, 0, 0);
+	lj_stop_c = 0;
 	s_pThis->m_nStops++;
 	unsigned nNow = CTimer::GetClockTicks ();
 	s_pThis->m_nStopStart = nNow;
@@ -689,6 +709,21 @@ void CLuaEngine::StopHook (lua_State *L, lua_Debug *pDebug)
 		// (armed again at once: code that catches it and goes on is
 		// stopped too, until the pass ends)
 		lua_sethook (L, StopHook, LUA_MASKCOUNT, 100);
+		return true;
+	}
+	return false;
+}
+
+void CLuaEngine::StopFromC (lua_State *L)
+{
+	Stopped (L);
+}
+
+void CLuaEngine::StopHook (lua_State *L, lua_Debug *pDebug)
+{
+	unsigned nNow = CTimer::GetClockTicks ();
+	if (Stopped (L))
+	{
 		luaL_error (L, "watchdog: one pass of Lua ran for over %d s, stopped",
 			    (int) ((nNow - s_pThis->m_nTickBegin) / 1000000));
 	}
@@ -716,6 +751,7 @@ void CLuaEngine::KickWatchdog (void)
 	}
 	m_nTickStart = CTimer::GetClockTicks ();
 	m_nStopStart = m_nTickStart;
+	lj_stop_c = 0;
 	if (m_pState != 0)
 	{
 		lua_sethook (m_pState, 0, 0, 0);
