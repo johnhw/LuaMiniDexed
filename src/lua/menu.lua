@@ -120,7 +120,6 @@ local MaxVoiceBank, VoicesPerBank = D.MaxVoiceBank, D.VoicesPerBank
 M.Format = D.Format
 M.SettingParameters, M.TGParameters = D.SettingParameters, D.TGParameters
 M.VoiceParameters, M.OPParameters = D.VoiceParameters, D.OPParameters
-local columns = 16                      -- display.columns (M.reset)
 
 
 -- get(name), for an operator's: its other parameters (menu/layout.lua's formats)
@@ -812,6 +811,7 @@ function H.program(event)
   local left = pad3(bank) .. ":" .. pad3(value)
   local label = "TG" .. tg
   local pad = 0
+  local columns = display.columns()
   if columns > #left + #label then pad = columns - (#left + #label) end
   screen(left .. string.rep(" ", pad) .. label, "", S.voice_name(tg),
     value > 1, value <= VoicesPerBank)  -- (as before: up crosses into the next bank)
@@ -850,72 +850,24 @@ Values[H.tg] = TGSetting
 ---------------------------------------------------------------------------
 -- The effects (fx.lua): an item per parameter, made from C++'s tables
 
--- "high_damp" as a menu shows it: "High damp"; "eq" and "q" in capitals
--- (menus.FXLabels: those that would not fit)
-local function fx_label(name)
-  if D.FXLabels[name] then return D.FXLabels[name] end
-  name = name:gsub("_", " "):gsub("^eq$", "EQ"):gsub(" q$", " Q")
-  return name:sub(1, 1):upper() .. name:sub(2)
-end
-M.fx_label = fx_label
-
--- A value as the display shows it: a choice's name, else the number (as
--- many places as the step has; log steps: 3 figures) and the unit
-function M.fx_text(param, v)
-  if param.switch then return v >= 0.5 and "On" or "Off" end
-  if param.choices then return fx_label(param.choices[v + 1] or tostring(v)) end
-  local text
-  if param.log then
-    local a = math.abs(v)
-    text = a >= 100 and ("%d"):format(math.floor(v + 0.5))
-      or a >= 10 and ("%.1f"):format(v) or ("%.2f"):format(v)
-  else
-    local places = 0
-    local st = param.step
-    while places < 4 and math.abs(st - math.floor(st + 0.5)) > 1e-6 do
-      st = st * 10
-      places = places + 1
-    end
-    text = ("%." .. places .. "f"):format(v)
-  end
-  if text:match("%.") then text = text:gsub("0+$", ""):gsub("%.$", "") end
-  return param.unit ~= "" and text .. " " .. param.unit or text
-end
-
--- The next value up or down: on the step's grid (a value between steps
--- goes to the next one), or (log) times or over the step's ratio, to 3
--- figures
-function M.fx_step(param, v, up)
-  local n
-  if param.log then
-    n = up and v * param.step or v / param.step
-    local r = tonumber(("%.3g"):format(n))
-    if (up and r > v) or (not up and r < v) then n = r end
-  else
-    local q = v / param.step
-    n = (up and math.floor(q + 1e-6) + 1 or math.ceil(q - 1e-6) - 1) * param.step
-  end
-  return math.max(param.min, math.min(param.max, n))
-end
-
 local function fx_item(effect, param)
   local e, pn = effect.name, param.name
   -- (a log step is a ratio, not a step of the grid)
   local p = { min = param.min, max = param.max, step = not param.log and param.step or nil,
               default = param.default,
-              next = function(v, up) return M.fx_step(param, v, up) end,
-              format = function(v) return M.fx_text(param, v) end }
+              next = function(v, up) return fx.step(param, v, up) end,
+              format = function(v) return fx.text(param, v) end }
   local function set(v) fx.set(e, pn, v); flush() end
   local source = {
     get = function(r)
       local v = fx.get(e, pn)
-      r.p, r.value, r.text = p, v, M.fx_text(param, v)
+      r.p, r.value, r.text = p, v, fx.text(param, v)
       return r
     end,
     set = function() return set end,
   }
-  return { name = fx_label(pn), source = source, handler = function(event)
-    learn.target { path = e .. "." .. pn, name = fx_label(e) .. " " .. fx_label(pn) }
+  return { name = fx.label(pn), source = source, handler = function(event)
+    learn.target { path = e .. "." .. pn, name = fx.label(e) .. " " .. fx.label(pn) }
     value_screen(event, source, parent_name())
   end }
 end
@@ -927,7 +879,7 @@ local function fx_menu(effect)
   for _, param in ipairs(effect.params) do menu[#menu + 1] = fx_item(effect, param) end
   for _, other in ipairs(fx.effects) do
     if other.section:match("^(.*)%.[%w_]+$") == effect.section then
-      menu[#menu + 1] = { name = fx_label(other.name), handler = H.menu,
+      menu[#menu + 1] = { name = fx.label(other.name), handler = H.menu,
               menu = fx_menu(other), param = 0 }
     end
   end
@@ -1041,7 +993,7 @@ function H.save(event)
 end
 
 local function select_to_load()
-  return M.config ~= nil and M.config.performance.select_to_load
+  return config.get("performance.select_to_load")
 end
 
 -- The next valid performance (or bank) up or down, wrapping around (both
@@ -1243,7 +1195,7 @@ local quiet_until = 0           -- (sched.now's time)
 -- menus do not load the screen's code)
 local function welcome_seen()
   local view = package.loaded.menuview
-  return M.config.display.type ~= "none" or (type(view) == "table" and view.views > 0)
+  return config.get("display.type") ~= "none" or (type(view) == "table" and view.views > 0)
 end
 
 -- The views (the menu.shown hook) redraw: the welcome came or went
@@ -1325,17 +1277,9 @@ end
 -- A voice parameter that SysEx (an editor) changed, shown for a moment
 -- (display.show_midi_edits) unless that parameter is on the screen
 local function show_voice_edit(tg, offset, value)
-  local op, f, params
-  if offset < voices.Common then
-    op = 6 - math.floor(offset / voices.OpSize) -- OP6 first
-    for _, x in ipairs(voices.OpFields) do
-      if x[2] == offset % voices.OpSize then f = x end
-    end
-    params = M.OPParameters
-  else
-    op, f, params = 0, voices.FieldAt[offset], M.VoiceParameters
-  end
+  local op, f = voices.field_at(offset)
   if not f then return end              -- the name, the operators on
+  local params = op ~= 0 and M.OPParameters or M.VoiceParameters
   local param = f[1]
   local it = at(s.parent, s.item)
   if not s.current and it and s.parameter == param
@@ -1391,8 +1335,8 @@ local function show_cc_edit()
   elseif t.kind == "effect" then
     local _, param = fx.find(t.effect, t.param)
     local v = t.get()
-    M.message(fx_label(t.effect), fx_label(t.param),
-        param and type(v) == "number" and M.fx_text(param, v) or tostring(v))
+    M.message(fx.label(t.effect), fx.label(t.param),
+        param and type(v) == "number" and fx.text(param, v) or tostring(v))
   elseif t.name == "master_volume" then
     M.message("Master Volume", "", F.volume(S.master_volume()))
   else
@@ -1484,40 +1428,6 @@ local Response = names_source(function() return response.Shapes end, response.ge
   function(i, text) return i > 0 and (D.ShapeNames[text] or text) or "Custom" end)
 function H.response(event) list_edit(event, Response) end
 Values[H.response] = Response
-
--- The TG's output delay, ms (a layered TG a little behind another). Steps
--- of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms; a value between steps
--- (from a file or a script) goes to the next step. The steps are counted
--- in hundredths of a ms, so that they are exact.
-local function hundredths(ms) return util.round(ms * 100) end
-local function delay_next(ms, up)
-  local h, step = hundredths(ms), nil
-  if up then
-    step = h < 100 and 10 or h < 2000 and 100 or 500
-    return (math.floor(h / step) + 1) * step / 100
-  end
-  step = h <= 100 and 10 or h <= 2000 and 100 or 500
-  return (math.ceil(h / step) - 1) * step / 100
-end
-
-local function delay_text(ms)
-  local h = hundredths(ms)
-  if h % 100 == 0 then return ("%d ms"):format(h / 100) end
-  return (("%.2f"):format(h / 100):gsub("0$", "")) .. " ms"
-end
-
-local DelayP = { min = 0, max = S.DelayMax, next = delay_next, format = delay_text }
-local Delay = {
-  tg = true,
-  get = function(r, _, _, tg)
-    local ms = hundredths(S.tg_state(tg).delay) / 100
-    r.p, r.value, r.text = DelayP, ms, delay_text(ms)
-    return r
-  end,
-  set = function(_, _, tg) return function(ms) tg_set(tg, "delay_ms", ms) end end,
-}
-function H.tg_delay(event) value_screen(event, Delay, "TG" .. this_tg(), tg_shortcut) end
-Values[H.tg_delay] = Delay
 
 -- All TGs at once: the value shown is TG1's. Undone as a whole state: each
 -- TG's value before is its own.
@@ -1613,31 +1523,9 @@ function H.store(event)
     s.store_voice > 1, s.store_voice < VoicesPerBank)
 end
 
--- Randomize: Select makes it (a random voice for the TG, parameter 0; a
--- random voice for every TG, 1): each field as its random says
--- (voices.lua), kept to the engine's range
-local random_voice = ffi.new("uint8_t[156]")
-local function random_value(f, r)
-  local x = f.random
-  if type(x) == "table" then x = r(x[1], x[2])
-  elseif type(x) == "function" then x = x(r)
-  elseif x == nil then x = r(0, voices.field_max(f)) end
-  return math.min(x, voices.field_max(f))
-end
-local function randomize_voice(tg)
-  local r = math.random
-  for op = 0, 5 do
-    for _, f in ipairs(voices.OpFields) do
-      if f[2] < voices.OpSize then random_voice[op * voices.OpSize + f[2]] = random_value(f, r) end
-    end
-  end
-  for _, f in ipairs(voices.VoiceFields) do random_voice[f[2]] = random_value(f, r) end
-  local name = "RANDOM " .. ("%03d"):format(r(0, 999))
-  for i = 0, voices.NameSize - 1 do random_voice[voices.NameOffset + i] = name:byte(i + 1) end
-  random_voice[voices.OpsOn] = 63
-  S.voice_load(tg, random_voice)
-end
-
+-- Randomize: Select makes it (a random voice for the TG, "voice"; for
+-- every TG, "every_tg": voices.random)
+local random_voice = ffi.new("uint8_t[?]", voices.VoiceSize)
 function H.randomize(event)
   local all = s.parameter == "every_tg"
   local label = all and "Every TG" or "TG" .. this_tg()
@@ -1647,7 +1535,7 @@ function H.randomize(event)
     local first, last = 1, s.tgs
     if not all then first, last = this_tg(), this_tg() end
     note_whole(voices_undo(first, last))
-    for t = first, last do randomize_voice(t) end
+    for t = first, last do S.voice_load(t, voices.random(random_voice)) end
     flush()                     -- the redraw it asks for, before the message
     screen(label, item_name(), all and "Done" or S.voice_name(this_tg()), false, false)
     start_timer(function() handle(Back) end)
@@ -1806,7 +1694,7 @@ function H.problems(event)
     screen(parent_name(), item_name(), "None", false, false)
     return
   end
-  local width = math.max(display.get_columns() - 2, 1)       -- (the arrows)
+  local width = math.max(display.columns() - 2, 1)       -- (the arrows)
   local all = {}
   for i, p in ipairs(list) do
     for _, text in ipairs(pages(p.text, width)) do all[#all + 1] = { i, p.where, text } end
@@ -1898,7 +1786,7 @@ end
 ---------------------------------------------------------------------------
 
 local function build()
-  local m = D.build { H = H, fx_label = fx_label, fx_menu = fx_menu }
+  local m = D.build { H = H, fx_menu = fx_menu }
   for k in pairs(menus) do menus[k] = nil end
   for k, v in pairs(m) do menus[k] = v end
 
@@ -2338,10 +2226,7 @@ function M.choices()
 end
 
 -- Sets up the menus at the start
-function M.reset(cfg)
-  M.config = cfg
-  columns = cfg.display.columns
-  D.columns = columns
+function M.reset()
   s.tgs = native.md_tg_count()
   build()
   s.parent, s.current = menus.root, menus.main
@@ -2365,22 +2250,32 @@ function M.tick()
   flush()
 end
 
--- The display settings the menus read (again when they change: config.set)
-function M.configure(cfg)
-  display.Activity = cfg.display.midi_activity
-  S.on_voice_edit = cfg.display.show_midi_edits and show_voice_edit or nil
-  targets.on_moved = cfg.display.show_cc_edits and function(t, tg)
+do
+  local function cc_moved(t, tg)
     if not cc_edit or cc_edit[1] ~= t then cc_edit = { t, tg } end
-  end or nil
-end
+  end
 
-function M.start(cfg)
-  M.config = cfg
-  M.configure(cfg)
-  -- what was learnt, and what the CC did before (if anything)
-  -- line 1: the CC and "Learnt" (or what it did before), line 2: what
-  -- it moves now
-  learn.on_learnt = function(ch, cc, t, previous, mode)
+  -- Subscribes fn to hook point (on), or not (off). (field: the module's
+  -- single callback field the point replaces, set too while a branch still
+  -- calls it: module[field] = fn or nil)
+  local function subscribe(on, point, fn, module, field)
+    if on then
+      hooks.on(point, fn, { name = "menu.shown_edits", owner = false })
+    else
+      hooks.off(point, fn)
+    end
+    if module then module[field] = on and fn or nil end
+  end
+
+  -- The display settings the menus read (again when they change: config.set)
+  function M.configure(cfg)
+    subscribe(cfg.display.show_midi_edits, "voice.edited", show_voice_edit, S, "on_voice_edit")
+    subscribe(cfg.display.show_cc_edits, "target.moved", cc_moved, targets, "on_moved")
+  end
+
+  -- What was learnt, and what the CC did before (if anything). Line 1: the
+  -- CC and "Learnt" (or what it did before), line 2: what it moves now
+  local function learnt(ch, cc, t, previous, mode)
     local rel = (mode == "relative" or mode == "offset") and " rel" or ""
     if previous and previous ~= t.name then
       M.message("CC" .. cc, "was " .. previous, t.name .. rel)
@@ -2388,38 +2283,42 @@ function M.start(cfg)
       M.message(("CC%d ch%d"):format(cc, ch), "Learnt", t.name .. rel)
     end
   end
-  learn.on_several = function()
-    M.message("", "Several moved", "Move just one")
-  end
-  M.reset(cfg)
-  ui.set_menus(M)
-  welcome_setting(cfg.display.welcome)
-  handle(Update)
-  hooks.on("net.up", net_up, { name = "menu.welcome", owner = false })
-  -- a performance loaded otherwise than by the menus (MIDI, the console):
-  -- what could be undone is gone
-  hooks.on("performance.applied", function()
-    if loading() then loads = loads - 1 else M.undo_clear() end
-  end, { name = "menu.undo", owner = false })
-  -- a load the menus asked for: the performance it replaces, for undo
-  -- (note_load), taken in the load job before it applies (first of the
-  -- hooks: they may change it)
-  hooks.on("performance.load", function()
-    if awaiting and loading() then
-      awaiting.performance = perfs.capture()
-      awaiting = nil
-    end
-  end, { name = "menu.undo", owner = false, order = -1000 })
-  -- A script added or removed a menu.build hook: build the menus again
-  -- (back at the main menu)
-  hooks.watch("menu.build", function()
-    M.reset(M.config)
+  local function several() M.message("", "Several moved", "Move just one") end
+
+  function M.start(cfg)
+    display.configure(cfg)
+    M.configure(cfg)
+    subscribe(true, "learn.learnt", learnt, learn, "on_learnt")
+    subscribe(true, "learn.several", several, learn, "on_several")
+    M.reset()
+    ui.set_menus(M)
+    welcome_setting(cfg.display.welcome)
     handle(Update)
-  end)
+    hooks.on("net.up", net_up, { name = "menu.welcome", owner = false })
+    -- a performance loaded otherwise than by the menus (MIDI, the console):
+    -- what could be undone is gone
+    hooks.on("performance.applied", function()
+      if loading() then loads = loads - 1 else M.undo_clear() end
+    end, { name = "menu.undo", owner = false })
+    -- a load the menus asked for: the performance it replaces, for undo
+    -- (note_load), taken in the load job before it applies (first of the
+    -- hooks: they may change it)
+    hooks.on("performance.load", function()
+      if awaiting and loading() then
+        awaiting.performance = perfs.capture()
+        awaiting = nil
+      end
+    end, { name = "menu.undo", owner = false, order = -1000 })
+    -- A script added or removed a menu.build hook: build the menus again
+    -- (back at the main menu)
+    hooks.watch("menu.build", function()
+      M.reset()
+      handle(Update)
+    end)
+  end
 end
 
 -- The settings this module applies at once when they change (config.set)
-config.on_change({ "display.midi_activity", "display.show_midi_edits", "display.show_cc_edits" },
-  M.configure)
+config.on_change({ "display.show_midi_edits", "display.show_cc_edits" }, M.configure)
 
 return M

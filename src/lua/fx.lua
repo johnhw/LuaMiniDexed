@@ -19,6 +19,10 @@
 --                                      by = { [name] = param } }; a param:
 --                                      { name, min, max, default, step, unit,
 --                                      choices, log, switch }
+--   fx.label(name)                     a name as the menus show it
+--                                      ("high_damp": "High damp"; M.Labels)
+--   fx.text(param, v)                  a value as the menus show it
+--   fx.step(param, v, up)              the next value up or down
 --
 -- The settings (config's reverb, reverb.dattorro, delay, chorus, eq,
 -- stereo and compressor
@@ -342,5 +346,63 @@ on_change("sound.effects_route", function(cfg)
   local ok, err = M.route(cfg.sound.effects_route or M.DefaultRoute)
   if not ok then fault.warn("sound.effects_route", err) end
 end)
+
+
+---------------------------------------------------------------------------
+-- How the menus show and step the parameters
+
+-- Labels that would not fit a menu line (14 characters on a 16-column
+-- display): [name] = label; others are the name in words
+M.Labels = {
+  input_diffusion_1 = "In diffusion 1", input_diffusion_2 = "In diffusion 2",
+  modulation_rate = "Mod rate", modulation = "Mod depth",
+  tank_modulation = "Tank mod",
+}
+
+-- "high_damp" as a menu shows it: "High damp"; "eq" and "q" in capitals
+function M.label(name)
+  if M.Labels[name] then return M.Labels[name] end
+  name = name:gsub("_", " "):gsub("^eq$", "EQ"):gsub(" q$", " Q")
+  return (name:gsub("%a", string.upper, 1))
+end
+
+-- A value as the display shows it: a choice's name, else the number (as
+-- many places as the step has; log steps: 3 figures) and the unit
+function M.text(param, v)
+  if param.switch then return v >= 0.5 and "On" or "Off" end
+  if param.choices then return M.label(param.choices[v + 1] or tostring(v)) end
+  local text
+  if param.log then
+    local a = math.abs(v)
+    text = a >= 100 and ("%d"):format(math.floor(v + 0.5))
+      or a >= 10 and ("%.1f"):format(v) or ("%.2f"):format(v)
+  else
+    local places = 0
+    local st = param.step
+    while places < 4 and math.abs(st - math.floor(st + 0.5)) > 1e-6 do
+      st = st * 10
+      places = places + 1
+    end
+    text = ("%." .. places .. "f"):format(v)
+  end
+  if text:match("%.") then text = text:gsub("0+$", ""):gsub("%.$", "") end
+  return param.unit ~= "" and text .. " " .. param.unit or text
+end
+
+-- The next value up or down: on the step's grid (a value between steps
+-- goes to the next one), or (log) times or over the step's ratio, to 3
+-- figures; held to the range
+function M.step(param, v, up)
+  local n
+  if param.log then
+    n = up and v * param.step or v / param.step
+    local r = tonumber(("%.3g"):format(n))
+    if (up and r > v) or (not up and r < v) then n = r end
+  else
+    local q = v / param.step
+    n = (up and math.floor(q + 1e-6) + 1 or math.ceil(q - 1e-6) - 1) * param.step
+  end
+  return util.clamp(n, param.min, param.max)
+end
 
 return M

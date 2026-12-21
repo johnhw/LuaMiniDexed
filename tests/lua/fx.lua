@@ -160,27 +160,27 @@ function M.run(log)
 
   -- The menus' steps and text
   local _, gain = fx.find("eq", "low_gain")
-  check("text dB", menu.fx_text(gain, -3), "-3 dB")
-  check("text half dB", menu.fx_text(gain, 2.5), "2.5 dB")
-  check("step dB", menu.fx_step(gain, 2.5, true), 3)
-  check("step dB off grid", menu.fx_step(gain, 2.3, false), 2)
-  check("step clamped", menu.fx_step(gain, 24, true), 24)
+  check("text dB", fx.text(gain, -3), "-3 dB")
+  check("text half dB", fx.text(gain, 2.5), "2.5 dB")
+  check("step dB", fx.step(gain, 2.5, true), 3)
+  check("step dB off grid", fx.step(gain, 2.3, false), 2)
+  check("step clamped", fx.step(gain, 24, true), 24)
   local _, freq = fx.find("eq", "low_freq")
-  check("log step up", menu.fx_step(freq, 100, true), 106)
-  check("log step down", menu.fx_step(freq, 100, false), 94.3)
-  check("log text", menu.fx_text(freq, 5040), "5040 Hz")
-  check("log text small", menu.fx_text(rate, 0.6), "0.6 Hz")
-  check("choice text", menu.fx_text(rtype, 1), "Dattorro")
-  check("switch text", menu.fx_text(enabled, 1), "On")
+  check("log step up", fx.step(freq, 100, true), 106)
+  check("log step down", fx.step(freq, 100, false), 94.3)
+  check("log text", fx.text(freq, 5040), "5040 Hz")
+  check("log text small", fx.text(rate, 0.6), "0.6 Hz")
+  check("choice text", fx.text(rtype, 1), "Dattorro")
+  check("switch text", fx.text(enabled, 1), "On")
   local _, level = fx.find("delay", "level")
-  check("level text", menu.fx_text(level, 0.35), "0.35")
-  check("label", menu.fx_label("mid1_q") .. "/" .. menu.fx_label("eq"), "Mid1 Q/EQ")
+  check("level text", fx.text(level, 0.35), "0.35")
+  check("label", fx.label("mid1_q") .. "/" .. fx.label("eq"), "Mid1 Q/EQ")
 
   -- Every label fits a menu line (14 characters)
   local long = {}
   for _, e in ipairs(fx.effects) do
     for _, p in ipairs(e.params) do
-      if #menu.fx_label(p.name) > 14 then long[#long + 1] = menu.fx_label(p.name) end
+      if #fx.label(p.name) > 14 then long[#long + 1] = fx.label(p.name) end
     end
   end
   check("labels fit", table.concat(long, ", "), "")

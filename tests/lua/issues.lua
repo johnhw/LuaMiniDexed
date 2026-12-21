@@ -193,8 +193,8 @@ function M.run(log)
   actions.register("test_issues", nil)
 
   -- The MIDI activity mark: the last column of line 1
-  local saved_activity = display.Activity
-  display.Activity = true
+  local saved_activity = display.midi_activity
+  display.midi_activity = true
   local before = display.lines(16, "MENU", "PARAM", "VALUE")
   display.activity("note")
   local after = display.lines(16, "MENU", "PARAM", "VALUE")
@@ -203,7 +203,7 @@ function M.run(log)
   check("mark off", before:sub(-1), " ")
   check("mark note", after:sub(-1), "*")
   check("mark cc", cc:sub(-1), "~")
-  display.Activity = saved_activity
+  display.midi_activity = saved_activity
 
   -- The pins of the hardware: a control on one is left out
   local c, w = config.resolve({ display = { type = "hd44780" }, controls = { buttons = { { pin = 17, click = "mute" } } } })

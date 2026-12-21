@@ -15,12 +15,13 @@ local N = require "native"
 local voices = require "voices"
 local channels = require "channels"
 local perfs = require "performance"
+local display = require "display"
+local fx = require "fx"
 
 local M = {}
 
 M.MaxVoiceBank, M.VoicesPerBank = voices.MaxBank, voices.PerBank
 local MaxVoiceBank, VoicesPerBank = M.MaxVoiceBank, M.VoicesPerBank
-M.columns = 16                          -- the display's (menu.reset sets it)
 local Handlers                          -- build's
 
 ---------------------------------------------------------------------------
@@ -30,7 +31,7 @@ local Block = "\255"                    -- the block character
 
 -- A bar of columns - 2 characters (14 on a 16-column display)
 local function to_volume(v)
-  local length = math.max(M.columns - 2, 1)
+  local length = math.max(display.columns() - 2, 1)
   local filled = math.floor((v * length + 63) / 127)
   local t = {}
   for i = 0, length - 1 do t[#t + 1] = i < filled and Block or "." end
@@ -39,7 +40,7 @@ end
 
 -- A marker on a line of columns - 3 characters, ":" at the centre
 local function to_pan(v)
-  local length = math.max(M.columns - 3, 3)
+  local length = math.max(display.columns() - 3, 3)
   local half = math.floor(length / 2)
   local marker = ("."):rep(half) .. ":" .. ("."):rep(length - half - 1)
   local i = math.floor(v * length / 127)
@@ -165,6 +166,26 @@ local function channel_range()
   return p
 end
 
+-- The TG's output delay, ms (a layered TG a little behind another). Steps
+-- of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms; a value between steps
+-- (from a file or a script) goes to the next step. The steps are counted
+-- in hundredths of a ms, so that they are exact.
+local function hundredths(ms) return math.floor(ms * 100 + 0.5) end
+local function delay_next(ms, up)
+  local h, step = hundredths(ms), nil
+  if up then
+    step = h < 100 and 10 or h < 2000 and 100 or 500
+    return (math.floor(h / step) + 1) * step / 100
+  end
+  step = h <= 100 and 10 or h <= 2000 and 100 or 500
+  return (math.ceil(h / step) - 1) * step / 100
+end
+function F.ms_fine(ms)
+  local h = hundredths(ms)
+  if h % 100 == 0 then return ("%d ms"):format(h / 100) end
+  return (("%.2f"):format(h / 100):gsub("0$", "")) .. " ms"
+end
+
 -- Tone's TG menus are in groups of this many (TG1-8, TG9-16, ...)
 M.TGGroup = 8
 
@@ -182,6 +203,8 @@ M.TGParameters = {
   ["bank"] = range(1, MaxVoiceBank),
   ["voice"] = range(1, VoicesPerBank),
   ["channel"] = channel_range(),                -- then omni, off
+  ["delay_ms"] = { min = perf.by_path.delay_ms.min, max = perf.by_path.delay_ms.max,
+                   next = delay_next, format = F.ms_fine, default = perf.by_path.delay_ms[3] },
 }
 local TGLook = {
   volume = { 8, F.volume }, pan = { 8, F.pan },
@@ -304,9 +327,9 @@ end
 
 -- The menus: { root = , main = , tg = , ... } (menu.lua keeps them as
 -- menu.menus; root is the one it starts at). E: the engine's
--- { H = the handlers, fx_label, fx_menu }.
+-- { H = the handlers, fx_menu }.
 function M.build(E)
-  local H, fx_label, fx_menu = E.H, E.fx_label, E.fx_menu
+  local H, fx_menu = E.H, E.fx_menu
   Handlers = H
   local Root, Main, TGMenu, Effects, Reverb, EditVoice, Operator, Save
   local PitchBend, Portamento, Compressor, Performance, Modulation, ModulationParameters
@@ -379,7 +402,7 @@ function M.build(E)
     submenu("Edit Voice", EditVoice),
     submenu("Note Limits", NoteLimits),
     { name = "Unison", handler = H.menu, menu = Unison, param = 0, when = multi },
-    item("Delay", H.tg_delay),
+    item("Delay", H.tg, "delay_ms"),
     submenu("Compressor", Compressor),
     submenu("Response", Response),
   }
@@ -387,9 +410,9 @@ function M.build(E)
   -- each effect in the route (those in another's section are in its
   -- menu: Dattorro's in the reverb's)
   Effects = {}
-  for _, effect in ipairs(require("fx").effects) do
+  for _, effect in ipairs(fx.effects) do
     if not effect.section:match("%.") then
-      Effects[#Effects + 1] = { name = fx_label(effect.name), handler = H.menu,
+      Effects[#Effects + 1] = { name = fx.label(effect.name), handler = H.menu,
               menu = fx_menu(effect), param = 0 }
     end
   end

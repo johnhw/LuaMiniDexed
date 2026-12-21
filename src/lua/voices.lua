@@ -718,4 +718,52 @@ function M.next_down(banks, bank)
   return bank
 end
 
+
+---------------------------------------------------------------------------
+-- The fields' names and values (the menus', patch tables', Randomize)
+
+-- The LFO waves and the key scaling curves, by their number (from 0)
+M.Waves = { [0] = "triangle", "saw_down", "saw_up", "square", "sine", "sample_hold" }
+M.Curves = { [0] = "-lin", "-exp", "+exp", "+lin" }
+M.AllOpsOn = 63                 -- the operators on byte: all six
+
+-- The field at byte offset of an unpacked voice: op (1-6; 0 for the
+-- voice's own) and its row; nil for a byte with no row (the name, the
+-- operators on)
+function M.field_at(offset)
+  if offset >= M.Common then
+    local f = M.FieldAt[offset]
+    if f then return 0, f end
+    return nil
+  end
+  local within = offset % M.OpSize
+  for _, f in ipairs(M.OpFields) do
+    if f[2] == within then return 6 - math.floor(offset / M.OpSize), f end     -- (OP6 first)
+  end
+end
+
+-- A random voice into out (uint8_t[M.VoiceSize]): each field as its
+-- random says (the rows above), kept to its range; named "RANDOM nnn",
+-- all operators on. Returns out.
+local function random_value(f, r)
+  local x = f.random
+  if type(x) == "table" then x = r(x[1], x[2])
+  elseif type(x) == "function" then x = x(r)
+  elseif x == nil then x = r(0, M.field_max(f)) end
+  return math.min(x, M.field_max(f))
+end
+function M.random(out)
+  local r = math.random
+  for op = 0, 5 do
+    for _, f in ipairs(M.OpFields) do
+      if f[2] < M.OpSize then out[op * M.OpSize + f[2]] = random_value(f, r) end
+    end
+  end
+  for _, f in ipairs(M.VoiceFields) do out[f[2]] = random_value(f, r) end
+  local name = ("RANDOM %03d"):format(r(0, 999))
+  for i = 0, M.NameSize - 1 do out[M.NameOffset + i] = name:byte(i + 1) end
+  out[M.OpsOn] = M.AllOpsOn
+  return out
+end
+
 return M

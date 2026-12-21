@@ -71,21 +71,19 @@ function M.run(log)
 
   -- The display: rows past two, and the display.draw hook
   local sent = {}
-  local raw, coalesce, diff, columns = display.raw, display.Coalesce, display.Diff, display.columns
-  local cfg = config.current.display
-  local rows0 = cfg.rows
+  local raw, coalesce, diff = display.raw, display.Coalesce, display.Diff
   display.raw = function(bytes) sent[#sent + 1] = bytes end
-  display.Coalesce, display.Diff, display.columns = false, false, 16    -- whole writes
+  display.Coalesce, display.Diff = false, false    -- whole writes
+  display.set_size(16, 2)
   local function write()
     sent = {}
     display.write("TG1", "Cutoff", "50", true, true)
     return table.concat(sent)
   end
-  cfg.rows = nil
   check("two rows as before", write(), display.format(16, "TG1", "Cutoff", "50", true, true))
   check("format_rows", display.format_rows(16, display.lines(16, "TG1", "Cutoff", "50", true, true)),
         display.format(16, "TG1", "Cutoff", "50", true, true))
-  cfg.rows = 4
+  display.set_size(16, 4)
   local blank = (" "):rep(16)
   local full = write()
   check("four rows blank", full:find(ESC .. "[3;1H" .. blank .. ESC .. "[4;1H" .. blank, 1, true) ~= nil, true)
@@ -112,8 +110,8 @@ function M.run(log)
   hooks.on("display.draw", status)
   check("hook row 1", write():find("Status          ", 1, true) ~= nil, true)
   hooks.off("display.draw", status)
-  cfg.rows = rows0
-  display.raw, display.Coalesce, display.Diff, display.columns = raw, coalesce, diff, columns
+  display.set_size(nil)
+  display.raw, display.Coalesce, display.Diff = raw, coalesce, diff
   display.redraw()
 
   -- Key reports: the keys hook, then pckeyboard.lua
