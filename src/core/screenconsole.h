@@ -150,12 +150,14 @@ public:
 	// from the history, every cell drawn, and sent out once all are
 	void Blank (bool bBlank);
 	// At boot only (until the kernel has run the boot's splash:
-	// SetBooting (false); false if not): the cells
+	// SetBooting (false); false if not): the screen held white for
+	// nWhiteMillis (a monitor may take seconds to show a new signal), the cells
 	// faded in from white over nFadeMillis (each colour white + (it -
 	// white) * t^ease, ease nEaseMilli / 1000, 0.1 to MaxEase), then held
 	// for nHoldMillis; returns when done, before the sound starts. Every
 	// frame is drawn and copied out in full, as fast as it can be
-	bool FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli);
+	bool FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli,
+		     unsigned nWhiteMillis = 0);
 	// As at the start: one log pane, the palette's and the log's colours,
 	// the log let in (a full reset, before Lua starts again)
 	void Reset (void);

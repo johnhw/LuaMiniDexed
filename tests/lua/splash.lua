@@ -18,6 +18,8 @@
 --      boot's window again (md_test_screen_boot), 300 ms held 100, ease 2,
 --      it takes that long, and the colours are as they were after it (the
 --      same pixels as before; the framebuffer matches the cells).
+--      With 500 ms white first (screen.splash_white_ms): that much longer,
+--      the colours as they were after it too.
 -- The hash covers the cells after each part.
 
 local N = require "native"
@@ -117,14 +119,21 @@ function M.run(log)
     -- 6. the fade: only at boot
     local px = T.md_test_screen_pixels()
     local f0 = N.md_clock_us()
-    check(N.md_screen_fade(300, 100, 2000) == 0 and N.md_clock_us() - f0 < 100000, "no fade after the boot")
+    check(N.md_screen_fade(300, 100, 2000, 0) == 0 and N.md_clock_us() - f0 < 100000, "no fade after the boot")
     T.md_test_screen_boot(1)
     f0 = N.md_clock_us()
-    check(N.md_screen_fade(300, 100, 2000) == 1, "the fade, in the boot's window")
+    check(N.md_screen_fade(300, 100, 2000, 0) == 1, "the fade, in the boot's window")
     local took = N.md_clock_us() - f0
     T.md_test_screen_boot(0)
     check(took >= 400000 and took < 10e6, ("the fade took %d ms"):format(math.floor(took / 1000)))
     check(T.md_test_screen_pixels() == px, "the colours are as they were after the fade")
+    T.md_test_screen_boot(1)        -- with white first (screen.splash_white_ms)
+    f0 = N.md_clock_us()
+    check(N.md_screen_fade(300, 100, 2000, 500) == 1, "the fade with white first")
+    took = N.md_clock_us() - f0
+    T.md_test_screen_boot(0)
+    check(took >= 900000 and took < 10e6, ("white, then the fade, took %d ms"):format(math.floor(took / 1000)))
+    check(T.md_test_screen_pixels() == px, "the colours are as they were after white and the fade")
     settled("after the fade")
     check(T.md_test_screen_hash() == now, "the cells after the fade")
     h:add(T.md_test_screen_hash())

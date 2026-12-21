@@ -982,7 +982,7 @@ function M.boot_splash()
     fault.warn("minidexed.lua", ("screen.splash: %s"):format(tostring(err)))
     return
   end
-  native.md_screen_fade(s.splash_fade_ms, s.splash_ms, floor(s.splash_ease * 1000 + 0.5))
+  native.md_screen_fade(s.splash_fade_ms, s.splash_ms, floor(s.splash_ease * 1000 + 0.5), s.splash_white_ms)
 end
 
 ---------------------------------------------------------------------------

@@ -1373,10 +1373,10 @@ void md_screen_blank (int bBlank)
 	if (s_pScreenConsole != 0) s_pScreenConsole->Blank (bBlank != 0);
 }
 
-int md_screen_fade (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli)
+int md_screen_fade (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli, unsigned nWhiteMillis)
 {
 	return    s_pScreenConsole != 0
-	       && s_pScreenConsole->FadeIn (nFadeMillis, nHoldMillis, nEaseMilli) ? 1 : 0;
+	       && s_pScreenConsole->FadeIn (nFadeMillis, nHoldMillis, nEaseMilli, nWhiteMillis) ? 1 : 0;
 }
 
 void md_pane_put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars,

@@ -656,7 +656,8 @@ static u16 FromWhite (u32 nRGB, unsigned e)
 	return RGB565 (r << 16 | g << 8 | b);
 }
 
-bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli)
+bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli,
+			     unsigned nWhiteMillis)
 {
 	if (!m_bBooting)
 	{
@@ -664,6 +665,7 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 	}
 	if (nFadeMillis > MaxFadeMillis) nFadeMillis = MaxFadeMillis;
 	if (nHoldMillis > MaxFadeMillis) nHoldMillis = MaxFadeMillis;
+	if (nWhiteMillis > MaxFadeMillis) nWhiteMillis = MaxFadeMillis;
 	float fEase = nEaseMilli / 1000.0f;
 	if (fEase < 0.1f) fEase = 0.1f;
 	if (fEase > MaxEase) fEase = MaxEase;
@@ -671,6 +673,23 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 	Settle ();				// (what is waiting, before the colours change)
 	u16 Saved[Colours];
 	memcpy (Saved, m_Palette, sizeof Saved);
+	if (nWhiteMillis > 0)			// all white, drawn once, then waited on
+	{
+		for (unsigned i = 0; i < Colours; i++)
+		{
+			m_Palette[i] = RGB565 (0xFFFFFF);
+		}
+		MarkAllDirty ();
+		DrawDirty (0, true);
+		m_bNeedCopy = true;
+		StartCopy ();
+		WaitDMA ();
+		m_Stats.frames++;
+		unsigned nWhite = CTimer::GetClockTicks ();
+		while (CTimer::GetClockTicks () - nWhite < nWhiteMillis * 1000)
+		{
+		}
+	}
 	unsigned nStart = CTimer::GetClockTicks ();
 	unsigned nFade = nFadeMillis * 1000;
 	for (;;)

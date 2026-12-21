@@ -131,6 +131,7 @@
 	{"path": "screen.margin_x", "kind": "number", "default": 4, "comment": "columns kept clear at the left and the right (a TV may not show the picture's edges: overscan); the default layout and panels keep inside", "min": 0, "max": 40},
 	{"path": "screen.margin_y", "kind": "number", "default": 2, "comment": "rows kept clear at the top and the bottom, as margin_x", "min": 0, "max": 20},
 	{"path": "screen.splash", "kind": "string", "default": "SD:/pictures/logo.lua", "comment": "a picture (screen.picture: tools/ansi2lua.py) shown alone at power on, centred, faded in from white; the sound starts after it; \"\": none (at the next boot)"},
+	{"path": "screen.splash_white_ms", "kind": "number", "default": 0, "comment": "ms the screen is held white before the splash fades in (a monitor may take seconds to show a new signal); the sound starts later by as much", "min": 0, "max": 10000},
 	{"path": "screen.splash_fade_ms", "kind": "number", "default": 1000, "comment": "ms the splash takes to fade in from white", "min": 0, "max": 10000},
 	{"path": "screen.splash_ease", "kind": "number", "default": 2, "comment": "the fade's ease-in: the picture's share is the time's share to this power (1: even; 2, 3: slower at first)", "min": 0.1, "max": 8},
 	{"path": "screen.splash_ms", "kind": "number", "default": 500, "comment": "ms the splash is held after the fade", "min": 0, "max": 10000},

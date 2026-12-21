@@ -320,6 +320,7 @@ screen.budget_us = 4000    -- the most a frame may spend drawing; the rest waits
 screen.margin_x = 4        -- columns kept clear at the left and right
 screen.margin_y = 2        -- rows kept clear at the top and bottom
 screen.splash = "SD:/pictures/logo.lua"   -- the picture shown at power on ("": none)
+screen.splash_white_ms = 0     -- how long the screen stays white before the fade
 screen.splash_fade_ms = 1000   -- how long it takes to fade in from white
 screen.splash_ease = 2     -- the fade's curve: 1 even, 2 or 3 slow at first
 screen.splash_ms = 500     -- how long it is held after the fade
@@ -329,7 +330,9 @@ screen.blank_after_ms = 0  -- black after this long with no input (0: never)
 ```
 
 At power on the screen shows the splash picture by itself, centred across the screen,
-fading in from pure white. The fade eases in: after a fraction t of `splash_fade_ms`,
+fading in from pure white. Many monitors take a few seconds to show a picture after the
+Pi starts sending one, and can miss the splash: `splash_white_ms` holds the screen white
+for that long first (5000 is plenty for most), and delays the sound by as much. The fade eases in: after a fraction t of `splash_fade_ms`,
 the picture has t to the power `splash_ease` of its own colour. The picture is then held
 for `splash_ms`. The boot waits for the splash, and the sound starts only after it,
 so with the defaults the synth is ready about 1.5 s later than without one. A full

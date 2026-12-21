@@ -532,7 +532,7 @@ extern "C"
 	/* nHoldMillis (each at most 10000); returns when done. For the */ \
 	/* boot's splash, before the sound starts: nothing else runs */ \
 	/* meanwhile */ \
-	X (int, md_screen_fade, (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli)) \
+	X (int, md_screen_fade, (unsigned nFadeMillis, unsigned nHoldMillis, unsigned nEaseMilli, unsigned nWhiteMillis)) \
 	/* Panes: 0 is the background (every cell no pane has; its */ \
 	/* places are the screen's), 1 on the layout's. md_pane_put: */ \
 	/* nLength bytes as cells from (nCol, nRow) of the pane, cut at */ \

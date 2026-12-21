@@ -197,6 +197,7 @@ M.schema = {
   { "screen.margin_x",                  "number", 4,            "columns kept clear at the left and the right (a TV may not show the picture's edges: overscan); the default layout and panels keep inside", min = 0, max = 40 },
   { "screen.margin_y",                  "number", 2,            "rows kept clear at the top and the bottom, as margin_x", min = 0, max = 20 },
   { "screen.splash",                    "string", "SD:/pictures/logo.lua", "a picture (screen.picture: tools/ansi2lua.py) shown alone at power on, centred, faded in from white; the sound starts after it; \"\": none (at the next boot)" },
+  { "screen.splash_white_ms",           "number", 0,            "ms the screen is held white before the splash fades in (a monitor may take seconds to show a new signal); the sound starts later by as much", min = 0, max = 10000 },
   { "screen.splash_fade_ms",            "number", 1000,         "ms the splash takes to fade in from white", min = 0, max = 10000 },
   { "screen.splash_ease",               "number", 2,            "the fade's ease-in: the picture's share is the time's share to this power (1: even; 2, 3: slower at first)", min = 0.1, max = 8 },
   { "screen.splash_ms",                 "number", 500,          "ms the splash is held after the fade", min = 0, max = 10000 },

@@ -195,6 +195,7 @@ screen = {
   margin_x = 4,                      -- 0 to 40; columns kept clear at the left and the right (a TV may not show the picture's edges: overscan); the default layout and panels keep inside
   margin_y = 2,                      -- 0 to 20; rows kept clear at the top and the bottom, as margin_x
   splash = "SD:/pictures/logo.lua",  -- a picture (screen.picture: tools/ansi2lua.py) shown alone at power on, centred, faded in from white; the sound starts after it; "": none (at the next boot)
+  splash_white_ms = 0,               -- 0 to 10000; ms the screen is held white before the splash fades in (a monitor may take seconds to show a new signal); the sound starts later by as much
   splash_fade_ms = 1000,             -- 0 to 10000; ms the splash takes to fade in from white
   splash_ease = 2,                   -- 0.1 to 8; the fade's ease-in: the picture's share is the time's share to this power (1: even; 2, 3: slower at first)
   splash_ms = 500,                   -- 0 to 10000; ms the splash is held after the fade

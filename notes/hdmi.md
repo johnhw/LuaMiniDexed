@@ -360,7 +360,8 @@ Plain C, as the others:
 - `md_screen_freeze (ms)`: hold what the framebuffer shows for that long, once the
   frames have drawn all of it within their budget; what changes behind it shows when it
   ends (`screen.splash`).
-- `md_screen_fade (fade_ms, hold_ms, ease)`: the boot splash's fade in from white, at
+- `md_screen_fade (fade_ms, hold_ms, ease, white_ms)`: the boot splash's fade in from white
+  (after white_ms all white, for a monitor slow to show the signal), at
   boot only, before the console's first frame (it returns 0 after that;
   `md_test_screen_boot` opens the window again for a test).
 
