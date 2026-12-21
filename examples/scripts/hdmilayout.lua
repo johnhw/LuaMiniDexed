@@ -18,7 +18,7 @@
 -- panels cannot be shown (too many for the screen), loading it fails with
 -- why (the menu's Problems).
 
-local P = require "panels"
+local P = require "panels"     -- (P: short, as it is on nearly every line)
 local config = require "config"
 local hooks = require "hooks"
 local sched = require "sched"
@@ -119,7 +119,8 @@ hooks.on("midi.after", function(dev, data, n)
 end, { order = 100 })
 
 -- A MIDI message as a line of the log, its colour, and its key (a
--- control's: its changes on one line)
+-- control's: its changes on one line). The logs' colours are the layout's
+-- own: a theme does not change them
 local function midi_line(status, d1, d2, n)
   local kind, ch = status - status % 16, status % 16 + 1
   if status == 0xF0 then return ("SysX     %d bytes"):format(n), "bright_magenta"
@@ -221,7 +222,7 @@ local function in_use()
   return n
 end
 local Sounding = { { 0, 240 }, { 1e9, "bright_green" } }
-local Idle = P.role("idle", 243)         -- a TG's row while it sounds no notes (a grey)
+local Idle = P.named("idle", 243)        -- a TG's row while it sounds no notes (a grey)
 local Synth = { weight = 46, name = "synth", title = "Synth", align = "left", role = "synth",
                 widgets = {
   P.value("Performance", function() return performance.name(performance.current()) end,
@@ -254,10 +255,10 @@ local Lua = { weight = 70, name = "lua", title = "Lua console", align = "left", 
 -- picture is not on the card
 local Title = { size = 7, name = "title", border = "double", role = "title", widgets = {
   P.picture("SD:/pictures/title.lua", { align = "centre", recolour = {
-    [15] = P.role("title", "bright_red"), [7] = P.role("title_shade", "red") } })
-  or P.label("LuaMiniDexed", { fg = P.role("title", "bright_red"), align = "centre" }),
-  P.label("F1 for help", { fg = P.role("hint", 244), align = "centre" }),     -- (a muted grey)
-  P.label("FM Synthesis", { fg = P.role("subtitle", 32), align = "centre" }),
+    [15] = P.named("title", "bright_red"), [7] = P.named("title_shade", "red") } })
+  or P.label("LuaMiniDexed", { fg = P.named("title", "bright_red"), align = "centre" }),
+  P.label("F1 for help", { fg = P.named("hint", 244), align = "centre" }),    -- (a muted grey)
+  P.label("FM Synthesis", { fg = P.named("subtitle", 32), align = "centre" }),
 } }
 
 local Menu = { weight = 27, name = "menu", title = "Menu", align = "left", role = "menu",
@@ -278,9 +279,10 @@ end
 local function found(fn, arg) return function() return (fn(arg)) == true end end
 
 -- A value in the stats' columns, read every ms
+local StatLabel = 8             -- the stats' labels' columns
 local function stat(label, fn, every, o)
   o = o or {}
-  o.label_width, o.every = 8, every
+  o.label_width, o.every = StatLabel, every
   return P.value(label, fn, o)
 end
 local function heap_mb() return util.heap_kb() / 1024 end
@@ -297,21 +299,26 @@ local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", ro
         stat("Chunk", function() local _, us = config.audio_chunk(config.current)
                                  return ("%.1f ms"):format(us / 1000) end, 2000)),
   P.row(stat("Missed", synth.underruns, 500, { colours = Missed }),
-        P.indicators({ { "Heart", heart } }, { label_width = 8 })),    -- (as stat's)
+        P.indicators({ { "Heart", heart } }, { label_width = StatLabel })),
   P.gap(),
   -- the devices: lit when there (hardware.lua: an encoder once used; the
   -- display and DAC if they answer on I2C), in the stats' columns
-  P.indicators({ { "Rotary1", found(hardware.encoder, 1) }, { "Rotary2", found(hardware.encoder, 2) },
+  P.indicators({ { "Rotary1", found(hardware.encoder, 1) },
+                 { "Rotary2", found(hardware.encoder, 2) },
                  { "LCD", found(hardware.display) }, { "DAC", found(hardware.dac) } },
-               { columns = 2, column_width = 17, label_width = 8, every = 500 }),
+               { columns = 2, column_width = 17, label_width = StatLabel, every = 500 }),
 } }
 
+-- A value in the network's column, read every ms
+local function net_value(label, fn, every, fg)
+  return P.value(label, fn, { label_width = 6, every = every, fg = fg })
+end
 local Network = { weight = 30, name = "network", title = "Network", align = "left",
                   role = "network", widgets = {
-  P.value("Type", setting("network.type"), { label_width = 6, every = 2000 }),
-  P.value("SSID", function() return net.ssid() or "-" end, { label_width = 6, every = 2000 }),
-  P.value("Name", setting("network.hostname"), { label_width = 6, every = 2000 }),
-  P.value("IP", ip, { label_width = 6, every = 1000, fg = P.role("highlight", 208) }),
+  net_value("Type", setting("network.type"), 2000),
+  net_value("SSID", function() return net.ssid() or "-" end, 2000),
+  net_value("Name", setting("network.hostname"), 2000),
+  net_value("IP", ip, 1000, P.named("highlight", 208)),
   P.indicators({ { "Telnet", service("network.telnet") }, { "FTP", service("network.ftp") },
                  { "OSC", function() return osc.counts.messages end },
                  { "RTP", service("network.rtp_midi") } }, { columns = 2, column_width = 10 }),
