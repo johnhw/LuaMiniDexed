@@ -293,6 +293,13 @@ for _, pf in ipairs(platforms) do
       local r = tonumber(raw[k])
       if r and type(added_want) == "boolean" then added_want = r ~= 0
       elseif r and type(added_want) == "number" then added_want = r end -- else: the default
+      -- (sound.also_hdmi unset: on with the screen, beside a stereo pwm or
+      -- i2s device, on a Pi with more than one core that is not a Pi 5)
+      if k == "sound.also_hdmi" and r == nil then
+        local device = n.SoundDevice
+        added_want = n["screen.enabled"] == true and device ~= "hdmi" and device ~= "null"
+          and not n.QuadDAC8Chan and pf.MultiCore == true and pf.Model ~= 5
+      end
       if o[k] == nil and added_want ~= nil and text(got) == text(added_want) then
         new_count = new_count + 1
       elseif text(want) ~= text(got) and dropped[f] and dropped[f][k] then
