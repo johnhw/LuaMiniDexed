@@ -58,9 +58,10 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   in QEMU, compared with QEMU's expected outputs. Copy the tests first:
   `tools/deploy.py put-dir tests/lua lua/tests`. On a card refreshed from
   `notes/make-hw-sd.sh -t`'s image (its files over FTP, not its firmware, `config.txt`,
-  `cmdline.txt`, `wpa_supplicant.conf` or `minidexed.lua`), six differ from QEMU and each
+  `cmdline.txt`, `wpa_supplicant.conf` or `minidexed.lua`), eleven differ from QEMU and each
   passes its own checks. Every value each one hashes was compared with QEMU's (December
   2026), and each difference has one of these causes:
+  - **the hardware:** a DAC on I2S answers (`hardware`; QEMU has no I2S);
   - **the model:** a Pi 4's defaults are 32 TGs of 32 notes (16 before 2026-12-19), QEMU's Pi 3's 8 of 16
     (`config`, `configlua`, `cpuguard`);
   - **the card's `minidexed.lua`:** the network, FTP and telnet on, the sound device,
@@ -71,7 +72,10 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   - **directory order:** the test data has banks with the same number (`0001_Normal.syx`
     and `0001_dup.syx`, `005_Edge` and `005_Edge2`), and the first found wins; FTP writes
     the files in another order (`patch`, `voices`, `perffile`; the file order also changes
-    `perffile`'s hash, though every file's values match);
+    `perffile`'s hash, though every file's values match). TG 1's bank voice differs with it,
+    and with it what the menu tests hash: the voice names on the screen (`menuview`), an
+    edited voice (`menuundo`), an operator's level (`menuvalue`), a note's level (`keys`)
+    (lua-1.5, compared value by value with `HASH_TRACE=1`);
   - **empty folders:** an upload of files only leaves out `performance/006_Empty`
     (`perffile`).
 

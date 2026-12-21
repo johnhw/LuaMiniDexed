@@ -16,10 +16,22 @@ end
 local Hash = {}
 Hash.__index = Hash
 
+-- true: each value added is logged ("hash N: value", cut to 200 bytes, as
+-- hex if it is not text), to find which differ between QEMU and a Pi:
+-- lua require("tests.hash").Trace = true, then test NAME
+M.Trace = false
+local trace_log = require("util").logger("hash")
+
 function Hash:add(v)
   local h = self.h
   if type(v) == "number" then
     v = tostring(v)
+  end
+  if M.Trace then
+    self.n = (self.n or 0) + 1
+    local shown = v:find("[%z\1-\8\11-\31\127-\255]") and
+      (v:sub(1, 100):gsub(".", function(c) return ("%02x"):format(c:byte()) end)) or v:sub(1, 200)
+    trace_log("%d: %s%s", self.n, shown, #v > 200 and ("... (%d bytes)"):format(#v) or "")
   end
   for i = 1, #v do h = step(h, v:byte(i)) end
   self.h = step(h, 10)          -- a separator

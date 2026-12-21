@@ -13,6 +13,7 @@
 # card's other settings should be the defaults.
 #
 # Usage: tests/hw/run-hw.sh [NAME...]   (default: all; e.g. smoke jit)
+#   HASH_TRACE=1 logs each value a test hashes (to compare with QEMU's)
 #   needs $MINIDEXED_IP (tools/deploy.py) and the console
 #   (tools/hwconsole.py: $MINIDEXED_SERIAL, default /dev/ttyUSB0; or
 #   tcp:IP for the console over telnet, network.telnet = true)
@@ -95,8 +96,11 @@ for name in "${NAMES[@]}"; do
 		run "$name" "$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/$name.cmd"
 		;;
 	*)
-		printf "test %s\nquit 0\n" "$name" > "$OUT/test-$name.cmd"
-		errors_ok=; case $name in hooks|live|configlua|modmatrix|tempo|sidecar|settings) errors_ok=1 ;; esac
+		# (HASH_TRACE=1: each value a test hashes is logged, tests/lua/hash.lua)
+		trace=; [ -n "$HASH_TRACE" ] && trace='lua require("tests.hash").Trace = true\n'
+		printf "${trace}test %s\nquit 0\n" "$name" > "$OUT/test-$name.cmd"
+		# as tests/run-all.sh: these make scripts, handlers, settings files, sources and tasks fail on purpose
+		errors_ok=; case $name in hooks|live|configlua|modmatrix|tempo|sidecar|settings|hunt2|hunt3|hunt4|sched|panels|keys) errors_ok=1 ;; esac
 		run "test $name" env LUA_ERRORS_OK=$errors_ok "$TESTS/run-qemu.sh" -t 120 "$OUT/test-$name.cmd"
 		;;
 	esac
