@@ -168,6 +168,11 @@ HID pads, wired Xbox 360 and Xbox One, PS3, PS4 and Switch Pro.
   0.8% (1876 against 1861 ns a note a block) still to find.
 - **Unextended voices:** the target is no cost at all from the extra filters, the extra
   algorithms and the waveshaping when a TG doesn't use them; under 5% is the limit.
+- **The tight presets still fit:** after each feature, run the load test of the
+  presets that sat close to 100% of the Pi 4's budget: 16 TGs x 32 notes at 192 kHz,
+  32 x 32 at 96 kHz and 64 x 32 at 48 kHz. They should still fit at the same polyphony.
+  Lowering polyphony a little to make room is possible, but the aim is that these
+  basic, already optimised modes keep their speed.
 - **Extended mode, if needed:** if a feature can't be kept that cheap otherwise, it goes
   behind an extended mode set for each TG, chosen once a block, not tested per sample.
   Prefer not to need it. Extended modes may cost more CPU, within reason.
@@ -186,6 +191,8 @@ solver, one square root a sample, no other transcendental functions per sample.
   above `k = 4`.
   - A new patch option for SSL's output tap: -6, -12, -18 or -24 dB/octave.
   - Consider partial bass gain compensation as resonance rises.
+- **Per TG, as the existing filter** (decided 2026-12-22): one filter state for each
+  TG, never one for each voice (that would cost about 16 times as much per TG).
 - **Common controls:** cutoff, resonance, drive. Cutoff and resonance should roughly
   match the existing TG filter's, so a patch sounds similar when its mode changes.
   Zero drive gives the linear TPT filter.
