@@ -1,6 +1,7 @@
 # Synth engine: wishlist
 
-These extensions keep to pure FM and the DX7's heritage. **Sections 1-4 are built**
+These extensions keep to pure FM and the DX7's heritage (the filters of §6 apart).
+**Sections 1-4 are built; 5-8 are wanted next (added 2026-12-22)**
 (December 2026: the plan's Phases B and D, notes/plan-2026-12.md); each says what was
 built and what was left, and the rest of the text is the wish as written. The
 rule for each is the one the engine already follows: **with the feature unused, the
@@ -158,6 +159,60 @@ HID pads, wired Xbox 360 and Xbox One, PS3, PS4 and Switch Pro.
 - **Tests:** a host test of the mapping from recorded states. A QEMU test can't
   plug in a pad, so a native would push a state into the snapshot, as
   `md_fs_note` does for FTP.
+
+## 5. Performance rule for everything from here (decided 2026-12-22)
+
+- **The reference:** the basic 32 algorithms must run as fast as at lua-1.4.1 and
+  lua-1.5 (tests/hw/synthbench.lua on the Pi, alternating kernels built from those tags
+  and from the current tree, every hash the same). Check this first: Phase D left about
+  0.8% (1876 against 1861 ns a note a block) still to find.
+- **Unextended voices:** the target is no cost at all from the extra filters, the extra
+  algorithms and the waveshaping when a TG doesn't use them; under 5% is the limit.
+- **Extended mode, if needed:** if a feature can't be kept that cheap otherwise, it goes
+  behind an extended mode set for each TG, chosen once a block, not tested per sample.
+  Prefer not to need it. Extended modes may cost more CPU, within reason.
+
+## 6. Two new TG filter modes (medium)
+
+The brief: `notes-local/NL-SVF-and-SSL.md` (local, not in git). Both are TPT
+(trapezoidal) filters with zero-delay feedback solved in closed form: no iterative
+solver, one square root a sample, no other transcendental functions per sample.
+
+- **NL-SVF:** a two-pole state-variable filter whose damping grows with amplitude
+  (`D(b) = k*b + alpha*b*|b|`). Negative `k` self-oscillates, held by the nonlinear term.
+  Lowpass, bandpass, highpass and notch all at once.
+- **SSL (single-saturator ladder):** four TPT one-pole lowpasses with one softsign
+  saturator, `v / (1 + D*|v|)`, at the input inside the resonance loop. Self-oscillates
+  above `k = 4`.
+  - A new patch option for SSL's output tap: -6, -12, -18 or -24 dB/octave.
+  - Consider partial bass gain compensation as resonance rises.
+- **Common controls:** cutoff, resonance, drive. Cutoff and resonance should roughly
+  match the existing TG filter's, so a patch sounds similar when its mode changes.
+  Zero drive gives the linear TPT filter.
+- **Safety:** cutoff held below Nyquist, parameters smoothed, resonance bounded when the
+  nonlinear limit is off; `alpha >= 0`, `A > 0` (NL-SVF); `D >= 0`, `k >= 0` (SSL).
+  Native sample rate first; 2x oversampling only if the aliasing is objectionable.
+- **Bench them**, and **the existing filter must not get slower** for adding them (the
+  mode chosen once a block, a separate loop for each).
+- **Test:** frequency response, modulation, self-oscillation, numerical stability, and
+  by ear, before the parameter mappings are final.
+
+## 7. Waveshaping: morphing between two tables (medium)
+
+- Custom operator waves from Lua already exist (table waves, `notes/waves.md`).
+- **Wanted:** an operator that interpolates between a pair of tables, with the mix set
+  by the mod matrix or a controller, at audio rate where needed (an interpolated curve,
+  as the curves system does). The aim: something like the CZ-101's sounds.
+- Same rules: unused, bit for bit as now and no slower.
+
+## 8. Lua demos (small)
+
+- **DX7 envelopes in Lua:** show that a script can reproduce the DX7's EG pretty much
+  exactly (rates, levels, the curve shapes and timing) driving a level through the
+  curves system. Mostly a demo script, but check that it's possible, and measure how
+  close it comes to the engine's own EG.
+- **Several LFOs:** a demo script that uses several LFOs at once, effectively (the
+  matrix LFOs, key sync, op gains and so on).
 
 ## Not wanted
 
