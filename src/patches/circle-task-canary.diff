@@ -1,0 +1,74 @@
+--- a/include/circle/sched/task.h
++++ b/include/circle/sched/task.h
+@@ -100,8 +100,14 @@
+ 
+ 	friend class CScheduler;
+ 
++	/// \brief MiniDexed: false if the task's stack ran into its last bytes
++	///	   (the canary there overwritten: memory below it may be too)
++	boolean IsStackIntact (void) const;
++
+ private:
+ 	void InitializeRegs (void);
++	static const unsigned StackCanaryWords = 4;
++	static const u64 StackCanary = 0x5354414B43414E59ULL;
+ 
+ 	static void TaskEntry (void *pParam);
+ 
+--- a/lib/sched/task.cpp
++++ b/lib/sched/task.cpp
+@@ -45,6 +45,13 @@
+ 		m_pStack = new u8[m_nStackSize];
+ 		assert (m_pStack != 0);
+ 
++		// MiniDexed: a canary in the stack's last bytes (the stack grows
++		// down to them), checked at each task switch (G2)
++		for (unsigned i = 0; i < StackCanaryWords; i++)
++		{
++			((u64 *) m_pStack)[i] = StackCanary;
++		}
++
+ 		InitializeRegs ();
+ 	}
+ 
+@@ -53,6 +60,22 @@
+ 	CScheduler::Get ()->AddTask (this);
+ }
+ 
++boolean CTask::IsStackIntact (void) const
++{
++	if (m_pStack == 0)
++	{
++		return TRUE;		// (the main task: the kernel's own stack)
++	}
++	for (unsigned i = 0; i < StackCanaryWords; i++)
++	{
++		if (((const u64 *) m_pStack)[i] != StackCanary)
++		{
++			return FALSE;
++		}
++	}
++	return TRUE;
++}
++
+ CTask::~CTask (void)
+ {
+ 	assert (m_State == TaskStateTerminated);
+--- a/lib/sched/scheduler.cpp
++++ b/lib/sched/scheduler.cpp
+@@ -67,6 +67,15 @@
+ 		return;
+ 	}
+ 	
++	// MiniDexed: a task that ran its stack out has written over what is
++	// below it (another's stack, the heap): stopped here, as a panic that
++	// names it, not left to fail somewhere else later (G2)
++	if (!m_pCurrent->IsStackIntact ())
++	{
++		CLogger::Get ()->Write (FromScheduler, LogPanic, "Task %s ran out of stack",
++					m_pCurrent->GetName ());
++	}
++
+ 	TTaskRegisters *pOldRegs = m_pCurrent->GetRegs ();
+ 	m_pCurrent = pNext;
+ 	TTaskRegisters *pNewRegs = m_pCurrent->GetRegs ();

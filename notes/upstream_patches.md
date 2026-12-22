@@ -36,6 +36,23 @@ applies and still does what it says.
 | `synth-dexed-controls.diff` | Synth_Dexed | 137 | the pitch bend's steps up to its range; portamento's fingered and full-time modes, and its switch | with a step set, the bend ignored its range (always an octave, in 12 / step pieces, the top one only at the wheel's very end); "fingered" turned portamento off (upstream #916, #917) |
 | `synth-dexed-speed.diff` | Synth_Dexed | 403 | the same output, bit for bit, about a third less time a note at 32 notes on a Pi 4 | the amplitude modulation's `expf` called for every operator of every note each block; the sine kernel waited on its own chains (notes/testing.md) |
 | `stdlib-newlib-O2.diff` | circle-stdlib | 13 | newlib built with `-O2 -ffp-contract=off` | circle-stdlib's `configure` gave newlib no `-O`, so libc and libm were built unoptimised (`expf` about 150 cycles); no fused multiply-adds, so libm's results are the same bit for bit |
+| `circle-clock-overflow.diff` | Circle | 24 | the microsecond clock from the counter without a 64-bit overflow | the clock jumped back to 0 after 95 hours at the Pi 4's 54 MHz |
+| `circle-panic-reboot.diff` | Circle | 77 | a halt hook (`g_pHaltHook`) and the last panic's text (`g_LastPanic`) | a halt restarts the Pi (the watchdog), and the boot record and the panic screen say why |
+| `circle-string-compare.diff` | Circle | 13 | `CString::Compare` of an empty string equal to "" only | it gave "equal" for every string: an FTP login of nothing matched any user |
+| `circle-fatfs-cache.diff` | Circle | 153 | a cache of the single sectors FatFs reads one at a time | listing folders of banks and performances read the same sectors again and again |
+| `circle-fatfs-lock.diff` | Circle | 15 | FatFs's file lock (`FF_FS_LOCK`) | FTP and Lua could remove, rename or write a file the other had open |
+| `circle-accept-timeout.diff` | Circle | 156 | `CSocket::AcceptWithTimeout` | a listener could not be given up; the telnet console checks a new client without waiting for ever (NET-16) |
+| `circle-tcp-fin.diff` | Circle | 30 | a connection the peer closed (FIN) told apart from one reset | a transfer the peer ended was taken as failed, and one reset as done |
+| `circle-tcp-window.diff` | Circle | 145 | the receive window: 60000 bytes less what is queued, and a window update when it opens | the window was always full: a slow reader (an upload to the card) let the queue grow without limit (NET-3) |
+| `circle-usb-robust.diff` | Circle | 273 | USB descriptors checked before use (sizes, counts, strings) | a device with a bad descriptor halted the Pi or overran the stack |
+| `circle-usb-robust2.diff` | Circle | 206 | a HID device's and a hub's request made again after a transfer error | one error left a keyboard or a hub dead until replugged (DEV-D4, D5) |
+| `circle-usb-robust3.diff` | Circle | 187 | a USB MIDI IN endpoint that halts is reset and started again (xHCI) | one stall left a Pi 4's USB MIDI input dead (DEV-D6) |
+| `circle-usb-robust4.diff` | Circle | 54 | configuration descriptors up to 4096 bytes; HDMI sound refused, not asserted, at 4K60 | a synth with USB audio and MIDI was refused (DEV-D8); a 4K60 display halted the boot with HDMI sound (DEV-D12) |
+| `circle-i2c-timeout2.diff` | Circle | 112 | the I2C hold after a timeout kept per bus and address | one timeout failed every I2C transfer for a second, the DAC's probe at boot too (DEV-D13) |
+| `hostap-wpa-ssid.diff` | hostap | 67 | the SSID of the network connected to | the status shows the Wi-Fi network |
+| `synth-dexed-fixes.diff` | Synth_Dexed | 129 | small fixes: mono mode set at the start, a key transposed below 0 silent, and others | mono at random; a thump or a high note where a low note was asked |
+| `synth-dexed-keys.diff` | Synth_Dexed | 72 | each note keeps the key it went down as | a transpose changed while a key was down left the note hanging |
+| `synth-dexed-perf.diff` | Synth_Dexed | 322 | the feedback operator done ahead; the notes summed as integers | speed, with the output the same bit for bit |
 | `WM8960.diff` | Circle | 182 | (not applied) | upstream MiniDexed's, left over: see the last section |
 
 ## How they are applied
