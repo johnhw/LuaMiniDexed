@@ -77,6 +77,9 @@ end
 
 function M.report(where, err)
   M.signal()
+  -- one key per place: a task's sequence number ("task owner:#12") left
+  -- out, or each failing one-shot task added a key for ever
+  where = tostring(where):gsub("#%d+", "#")
   local shown, text = pcall(tostring, err)       -- (an error object's __tostring may fail too)
   err = shown and text or "(an error that cannot be shown)"
   M.counts[where] = (M.counts[where] or 0) + 1
