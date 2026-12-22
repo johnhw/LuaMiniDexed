@@ -8,7 +8,10 @@
 -- algorithm 33 defined as a copy of 5 renders as 5, sample for sample, on
 -- every engine, and undefined as 1; a packed bank keeps the fallback; a
 -- shape no DX7 algorithm has (three pairs, one modulator on two pairs)
--- plays. Leaves 33-64 undefined.
+-- plays. The extended mode: the DX7's 32 played by it render as
+-- themselves; a loop through three operators plays, on every engine, its
+-- level its own; shapes only it plays; its refusals. Leaves 33-64
+-- undefined.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -129,6 +132,54 @@ function M.run(log)
   local t = patch.to_table(voice)
   check(t.algorithm == 34 and patch.from_table(t)[voices.Algorithm] == 33, "a voice table: 34")
   check(voices.field_max(voices.VoiceField.algorithm) == 63, "the voice byte: up to 63")
+
+  -- the extended mode: the DX7's 32 played by it render as themselves
+  -- (msfa), sample for sample
+  local ext_same = 0
+  for n, flags in ipairs(Classic) do
+    local d = alg.decompile(flags)
+    d.extended = true
+    if alg.define(35, d) and alg.defined[35].extended and render(35, 0) == render(n, 0) then
+      ext_same = ext_same + 1
+    else
+      log(("extended %d: not as itself"):format(n))
+    end
+  end
+  check(ext_same == 32, ("the DX7's 32 in the extended mode, as themselves (%d)"):format(ext_same))
+
+  -- a loop through OP6, OP5, OP4 (algorithm 4's shape): plays, on every
+  -- engine; not as 4's one-operator feedback; its level its own
+  local loop = { name = "loop 4-6", mod = { [1] = { 2 }, [2] = { 3 }, [4] = { 5 }, [5] = { 6 } },
+                 out = { 1, 4 }, feedback = { from = 4, to = 6 }, dx7 = 4 }
+  check(alg.define(36, loop) and alg.defined[36].extended, "36: a loop through three operators")
+  local l36 = render(36, 0)
+  check(l36 ~= render(4, 0) and l36 ~= render(1, 0), "36 plays, as itself")
+  loop.feedback.level = 0
+  check(alg.define(36, loop) and render(36, 0) ~= l36, "36 at level 0: another sound")
+  for engine = 1, 2 do
+    check(render(36, engine) ~= render(1, engine), ("engine %d: 36 plays"):format(engine))
+  end
+  -- shapes only the extended mode plays: an operator heard and modulating,
+  -- modulators numbered below their carriers, three sums
+  check(alg.define(37, { mod = { [1] = { 4 }, [2] = { 5, 1 }, [3] = { 6 } }, out = { 1, 2, 3 }, feedback = 6 })
+        and alg.defined[37].extended, "37: OP1 heard and modulating OP2, three pairs")
+  check(alg.define(38, { mod = { [6] = { 1 }, [5] = { 2 } }, out = { 3, 4, 5, 6 } }) and alg.defined[38].extended,
+        "38: OP1 on OP6, OP2 on OP5")
+  check(render(37, 0) ~= render(38, 0) and render(37, 0) ~= render(1, 0), "37 and 38 play")
+  check(not alg.defined[33].extended, "a definition that fits stays as it was (33)")
+  local ExtBad = {
+    { { mod = { [1] = { 2 }, [2] = { 1 } }, out = { 1, 3, 4, 5, 6 } }, "the operators modulate each other in a ring" },
+    { { mod = { [1] = { 2 } }, out = { 1, 3, 4, 5, 6 }, feedback = { from = 2, to = 1 } }, "feedback from OP2 to OP1: OP1 does not lead" },
+    { { mod = { [1] = { 2 }, [3] = { 2 } }, out = { 1, 3, 4, 5, 6 }, feedback = { from = 1, to = 2 } }, "feedback from OP1 to OP2: OP2 must modulate one" },
+  }
+  for _, b in ipairs(ExtBad) do
+    local ok, err = alg.define(39, b[1])
+    check(not ok and err and err:find(b[2], 1, true) ~= nil, "extended refused: " .. b[2])
+    if ok or not err then log("  got: " .. tostring(err)) end
+  end
+  check(N.md_algorithm_set_ext(39, ffi.new("uint8_t[3]", { 0, 8, 8 }), 3) == 0
+        and N.md_algorithm_set_ext(32, ffi.new("uint8_t[19]", { 1, 8, 8, 1, 0, 1, 0, 0, 1, 2, 3, 4, 5 }), 19) == 0,
+        "the engine refuses programs that are not valid, and 1-32")
 
   for n = alg.First, alg.Last do alg.clear(n) end
   check(next(alg.defined) == nil, "cleared")

@@ -300,6 +300,13 @@ extern "C"
 	/* first (lua/algorithms.lua compiles them); NULL: as algorithm 1 */ \
 	/* again. 1, or 0 if n or a flag is not valid (nothing changed). */ \
 	X (int, md_algorithm_set, (unsigned n, const uint8_t *pFlags)) \
+	/* Algorithm n (33-64) as an extended program (FmCore::set_extended, */ \
+	/* lua/algorithms.lua): nBytes = 3 + 16 * steps: steps, the loop's */ \
+	/* level (0-7; 8: the voice's feedback), its trim + 8, then each step's */ \
+	/* n, loop, out, fresh, ops[6] (0: OP6), in[6]. 1, or 0 if n or the */ \
+	/* program is not valid (nothing changed). md_algorithm_set takes the */ \
+	/* slot back. */ \
+	X (int, md_algorithm_set_ext, (unsigned n, const uint8_t *pProgram, unsigned nBytes)) \
 	/* The frequency an extension's TX81Z system gives (the engine's tables): */ \
 	/* the ratio (system 1), Hz (2), 0 for the DX7's own (lua/tx81z.lua) */ \
 	X (double, md_tx81z_freq, (const uint8_t *pExt)) \

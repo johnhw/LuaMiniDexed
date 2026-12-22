@@ -64,7 +64,13 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #   morph:  morph waves (notes/waves.md §2.6): a table wave with a second
 #           table (Dexed::setOpTable2) plays the two mixed by its amount,
 #           the mix moving in a line across each block (FmOpTables)
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed dx7ii gain algorithms filters morph,$(abspath patches/synth-dexed-$(p).diff))
+#   extalg: extended algorithms (FmCore::set_extended, render_ext): a
+#           program of steps with up to six sums, an operator heard and
+#           modulating, any order, and a feedback loop through several
+#           operators a sample at a time (FmOpKernel::compute_loop); a
+#           mark in the table's OP6 flags picks it, so the DX7's and the
+#           others' algorithms pay nothing (tests/host/extalg)
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed dx7ii gain algorithms filters morph extalg,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

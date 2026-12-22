@@ -1,7 +1,7 @@
 # Synth engine: wishlist
 
 These extensions keep to pure FM and the DX7's heritage (the filters of §6 apart).
-**Sections 1-4 are built; 5-8 are wanted next (added 2026-12-22)**
+**All are built** (1-4 before; 5-8 and §2's extended mode added and built 2026-12-22)
 (December 2026: the plan's Phases B and D, notes/plan-2026-12.md); each says what was
 built and what was left, and the rest of the text is the wish as written. The
 rule for each is the one the engine already follows: **with the feature unused, the
@@ -67,6 +67,47 @@ follows was the state before.
 - **A cheaper first step:** routings without multi-operator feedback, as on the SY77,
   whose 45 algorithms are mostly new routings. That needs only the flag table, built
   from Lua, and perhaps the third buffer.
+
+**Built, the extended mode** (2026-12-22; docs/using_lua.md, "Algorithms of your own";
+patch `synth-dexed-extalg.diff`; tests/host/extalg, tests/lua/algorithms.lua):
+- A definition that doesn't fit the flag table (or says `extended = true`) compiles to
+  a program (`compile_ext`, `md_algorithm_set_ext`, `FmCore::set_extended`): steps in
+  any operator order, up to six sums held, an operator heard and modulating at once,
+  and one feedback loop through 1-6 operators (`feedback = { from, to, level, trim }`).
+- The loop runs a sample at a time (`FmOpKernel::compute_loop`), each operator on its
+  own wave; a loop of one operator with no input uses the classic feedback kernel.
+- A mark in the table's OP6 flags (0x08, which `set_algorithm` refuses) sends a voice
+  to `FmCore::render_ext`, checked once a block in each engine's render; the mki and
+  opl engines play extended algorithms with the msfa engine's operators.
+- **Checked:** the DX7's 32, compiled in extended mode, render sample for sample as the
+  classic engine; a loop of three against a reference; a loop with its feedback off as
+  algorithm 4 at feedback 0; 12 refusals (host). On QEMU, the extended algorithms play
+  on all three engines.
+- **Pi 4 (.233), unused:** synthbench 1865-1872 ns against the §6 kernel's 1870-1886
+  (same session), hash 350aa0e4. Tight presets: 16x32 at 192 kHz 97%, passed; 32x32 at
+  96 kHz 95%, passed; 64x32 at 48 kHz "all notes on" 92%, 100% and 103% in three runs (two over), at the
+  edge as before: the baseline's 86-102%, one run of four over; §6 and §7 the same.
+- **Pi 4, used** (16 x 32 at 48 kHz, every voice on it; the TGs' time a block, all
+  notes on): classic algorithm 1 about 500-560 us (26% of the budget); algorithm 1 in
+  extended mode 580-670 us (29%: about 1.2x, the sums in buffers of their own); a loop
+  through three operators 1220-1430 us (58%: about 2.5x).
+
+**Next, if wanted (noted 2026-12-22): make the loop cheaper, then more loops.**
+- Why the loop costs 2.5x: the classic kernels do a block per operator in four
+  interleaved chains; a loop is one chain of dependent steps a sample at a time, and
+  `compute_loop` picks each operator's wave every sample.
+- **First, optimise `compute_loop`:** the wave chosen once a block (an all-sine loop
+  of its own, the common case), and four notes' loops interleaved, as the perf patch
+  did for the feedback operators (about a fifth faster then); the state in registers.
+  A guess, to be measured: about 1.5x a classic voice.
+- **Then several loops.** Self-feedback on several operators (each a loop of one with
+  no input) is cheap: the classic kernel, about extended mode's 1.2x. Several loops of
+  more than one operator each add about the cost above. Keep the extra loops' state out
+  of `Dx7Note`'s hot fields (an array only the extended path reads), so the classic
+  path stays as it is; levels for the extra loops from the definition (the voice has
+  one feedback setting). Musical value: two detuned self-feedback carriers (thick,
+  saw-like) or two different loops in one voice; no DX7, TX81Z or FM-X algorithm has
+  more than one feedback operator.
 
 **Decided (2026-12-22): wanted next, in an "extended mode".**
 - Feedback loops through several operators, the third scratch buffer, and the means

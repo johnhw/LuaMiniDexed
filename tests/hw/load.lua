@@ -9,6 +9,8 @@
 -- second (held with LOAD_SOAK_HOLD), the longest chunk of each minute.
 -- With LOAD_WAVE set (load.sh -w), every operator of every TG plays that
 -- wave (1-8: W1-W8, or a name of waves.lua's: a blend at amount 70).
+-- With LOAD_ALGORITHM set (load.sh -c 'LOAD_ALGORITHM = { mod = ..., out
+-- = ... }'), every TG's voice plays that definition, as algorithm 33.
 -- With LOAD_SCREEN_FLOOD set (load.sh -F), a log line every 10 ms all the
 -- while, to scroll the HDMI screen flat out (notes/hdmi.md); with
 -- LOAD_LOG_OFF (load.sh -L), the log off from the start (nothing scrolls).
@@ -138,6 +140,14 @@ sched.after(Start, function()
       for op = 1, 6 do synth.op_ext(t, op, ext) end     -- (and a table wave's table)
     end
     rec("every operator on %s%s", w.name, #w.params > 0 and (w.harmonics and " (defaults)" or " at 70") or "")
+  end
+  local algdef = rawget(_G, "LOAD_ALGORITHM")   -- (load.sh -c 'LOAD_ALGORITHM = { ... }')
+  if algdef then                        -- every TG's voice on it, as algorithm 33
+    local algorithms = require "algorithms"
+    assert(algorithms.define(33, algdef))
+    for t = 1, tgs do assert(synth.voice_set(t, "algorithm", 32)) end   -- (0-based)
+    assert(synth.voice_get(tgs, "algorithm") == 32, "LOAD_ALGORITHM: not set")
+    rec("every voice on algorithm 33%s", algorithms.defined[33].extended and " (extended)" or "")
   end
   if rawget(_G, "LOAD_TABLES") then     -- every slot's table in play (load.sh -T)
     local slots, k = N.md_wave_table_slots(), 0

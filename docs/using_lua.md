@@ -551,21 +551,60 @@ assert(algorithms.define(33, {
 }))
 ```
 
-`define` returns true, or nil and why. What fits is what the engine plays, OP6 first,
-with two sums held between operators (all the DX7's 32 fit):
+`define` returns true, or nil and why. A definition that fits the DX7's own way of
+playing is played that way. All 32 DX7 algorithms fit. To fit, a definition must keep
+these rules:
 
-- a modulator has a higher number than what it modulates;
+- a modulator has a higher number than what it modulates (the engine plays OP6 first);
 - each operator is heard or modulates, not both;
 - the operators one modulator modulates all have the same modulators;
-- no more than two such sums at once (three separate pairs need three: refused);
+- no more than two such sums at once (three separate pairs need three);
 - feedback on one operator, one that nothing modulates.
+
+A definition that breaks any of these rules plays in the **extended mode**. That mode
+takes any shape of the six operators, as long as no operators modulate each other in a
+ring:
+- the operators can be numbered in any order;
+- an operator can be heard and modulate at once;
+- up to six sums can be held at a time;
+- one feedback loop can run through several operators.
+
+```lua
+assert(algorithms.define(34, {
+  name = "loop 4-6",
+  mod = { [1] = { 2 }, [2] = { 3 }, [4] = { 5 }, [5] = { 6 } },
+  out = { 1, 4 },
+  feedback = { from = 4, to = 6, level = 6, trim = 2 },  -- OP4 back into OP6
+  dx7 = 4,
+}))
+```
+
+`feedback = { from, to }` sends `from`'s output back into `to`. The operator `to` must
+lead to `from` through `mod`, each operator on the way modulating only the next. Here
+OP6 modulates OP5, which modulates OP4. Only `from` may also be heard or modulate
+anything else. The loop's operators are played together, one sample at a time, as the
+DX7 plays algorithms 4 and 6. `from = to` is one operator feeding back onto itself, even
+one that something modulates.
+
+`level` is the loop's feedback, 0-7. Leave it out to use the voice's feedback setting. A
+longer loop feeds back harder, so `trim` turns it down by that many steps, each halving
+it. Its default is one step for each operator past the first, the same as the Mark I
+engine's loops for algorithms 4 and 6.
+
+`extended = true` plays a definition in the extended mode even when it fits. Through
+this mode the DX7's 32 render sample for sample as they do normally.
+
+The extended mode costs nothing for voices on other algorithms. A voice on an extended
+algorithm costs about the same as on a DX7 algorithm, except for its loop, which is
+computed one sample at a time. On the mki and opl engines, extended algorithms play
+with the msfa engine's operators.
 
 Definitions are not saved with voices: keep them in a script in `SD:/lua/scripts/`, so
 they are there at boot. An algorithm no script has defined plays as algorithm 1. A
 single voice dump and a performance keep 33-64; a 32-voice bank holds 1-32, so saving a
 voice to a bank keeps its `dx7` algorithm instead. `algorithms.clear(n)`,
-`algorithms.name(n)` and `algorithms.compile(def)` (the engine's flag bytes) are there
-too.
+`algorithms.name(n)`, `algorithms.compile(def)` (the engine's flag bytes) and
+`algorithms.compile_ext(def)` (the extended mode's program) are there too.
 
 ### Response curves
 

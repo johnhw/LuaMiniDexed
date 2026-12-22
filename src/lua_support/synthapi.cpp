@@ -574,6 +574,26 @@ int md_algorithm_set (unsigned n, const uint8_t *pFlags)
 	return n >= 33 && n <= FmCore::Algorithms && FmCore::set_algorithm ((int) n - 1, pFlags) ? 1 : 0;
 }
 
+int md_algorithm_set_ext (unsigned n, const uint8_t *pProgram, unsigned nBytes)
+{
+	if (n < 33 || n > FmCore::Algorithms || pProgram == 0 || nBytes < 3) return 0;
+	FmCore::ExtAlgorithm a;
+	memset (&a, 0, sizeof a);
+	a.steps = pProgram[0];
+	a.level = pProgram[1];
+	a.trim = (int8_t) ((int) pProgram[2] - 8);
+	if (a.steps < 1 || a.steps > 6 || nBytes != 3 + 16u * a.steps) return 0;
+	for (unsigned i = 0; i < a.steps; i++)
+	{
+		const uint8_t *p = pProgram + 3 + 16 * i;
+		FmCore::ExtStep &st = a.step[i];
+		st.n = p[0], st.loop = p[1], st.out = p[2], st.fresh = p[3];
+		memcpy (st.ops, p + 4, 6);
+		memcpy (st.in, p + 10, 6);
+	}
+	return FmCore::set_extended ((int) n - 1, &a) ? 1 : 0;
+}
+
 void md_key_curve_set (unsigned nCurve, const int8_t *pCurve)
 {
 	// (read at note on, on the audio cores: a curve half set plays a
