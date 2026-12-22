@@ -70,6 +70,10 @@ public:
 	static const unsigned Height = 1080;
 	static const unsigned CellWidth = ConsoleFontWidth;
 	static const unsigned CellHeight = ConsoleFontHeight;
+	// (a row of pixels is whole cache lines: the DMA's copies clean and
+	// invalidate rows, which then share no line with another's: G5)
+	static_assert (Width * sizeof (u16) % 64 == 0, "a pixel row is not whole cache lines");
+	static_assert (Width % CellWidth == 0, "whole cells across the width");
 	static const unsigned Columns = Width / CellWidth;
 	static const unsigned Rows = Height / CellHeight;
 	static const unsigned MaxPanes = 16;		// pane 1 to 16; 0 is the background
@@ -246,6 +250,11 @@ private:
 		unsigned LastLine;
 		u32 LastKey;
 	};
+	struct TKept				// a log pane's state, for its place again
+	{
+		unsigned Since, Back, LastLine;
+		u32 LastKey;
+	};
 	struct TJob				// a 2D pixel copy: nCount blocks of nBytes,
 	{					// each stride skipped after each block
 		void *pTo;
@@ -287,6 +296,8 @@ private:
 	void CleanChanged (void);
 	bool FrameDue (unsigned nNow);
 	bool StartScrolls (void);
+	bool HasWork (void) const;
+	static const unsigned MaxFlushFrames = 40, FlushGapUs = 2000;	// (Flush)
 	void DrawFrame (void);
 	void StartJob (const TJob &rJob);
 	void StartChain (unsigned nJobs);
@@ -344,6 +355,7 @@ private:
 	// printed to a pane is shown by the pane in its place, not by another
 	// (m_PlaceId: a new one for each new place)
 	u64 m_PlaceKey[MaxPanes + 1];
+	TKept m_Kept[MaxPanes + 1];		// (SetLayout: SC4)
 	u16 m_PlaceId[MaxPanes + 1];
 	u16 m_nPlaces;
 

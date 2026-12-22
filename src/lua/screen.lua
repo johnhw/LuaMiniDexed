@@ -391,7 +391,8 @@ function M.cells(s)
       if not d or d < 0x80 or d > 0xBF then u, len = nil, k; break end
       u = u * 64 + d - 0x80
     end
-    if u and (u < 0x20 or u == 0x7F) then out[#out + 1] = " "   -- (a tab, say)
+    if u and len > 1 and u < 0x80 then out[#out + 1] = M.Missing   -- (overlong: as C++, SC11)
+    elseif u and (u < 0x20 or u == 0x7F) then out[#out + 1] = " "   -- (a tab, say)
     elseif u and u < 0x80 then out[#out + 1] = char(u)
     elseif u and ToByte[u] then out[#out + 1] = char(ToByte[u])
     else out[#out + 1] = M.Missing end
@@ -518,6 +519,8 @@ local function key_of(key)
   return h ~= 0 and h or 1
 end
 
+M.MaxLineBytes = 4 * 224        -- (screenconsole.h MaxText)
+
 function Pane:print(text, fg, bg, key)
   if self.kind ~= "log" then fail("pane %s is not a log pane", self.name or self.index) end
   local a = colour(fg, self.fg) + 256 * colour(bg, self.bg)
@@ -528,6 +531,9 @@ function Pane:print(text, fg, bg, key)
   text = tostring(text)
   local k = key ~= nil and not text:find("\n", 1, true) and key_of(key) or 0
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    -- (C++ keeps MaxText - 1 cells, of 4 bytes at most each: the rest is
+    -- not made into cells, SC8)
+    if #line > M.MaxLineBytes then line = line:sub(1, M.MaxLineBytes) end
     native.md_pane_print(self.index, M.cells(line), a, k)
   end
 end
@@ -745,10 +751,11 @@ function M.box(x, y, w, h, opts)
     local n = min(w, columns - x)
     if n > 0 then
       local h1, v1 = char(ByArms[s * 3 + s]), char(ByArms[s * 27 + s * 9])
-      local top = char(ByArms[s * 9 + s]) .. h1:rep(w - 2) .. char(ByArms[s * 9 + s * 3])
+      local m = min(w - 2, n)                   -- (cut at the edge first: SC9)
+      local top = char(ByArms[s * 9 + s]) .. h1:rep(m) .. char(ByArms[s * 9 + s * 3])
       if y < rows then native.md_pane_put(0, x, y, top, n, nil, a) end
       if y + h - 1 < rows then
-        local bottom = char(ByArms[s * 27 + s]) .. h1:rep(w - 2) .. char(ByArms[s * 27 + s * 3])
+        local bottom = char(ByArms[s * 27 + s]) .. h1:rep(m) .. char(ByArms[s * 27 + s * 3])
         native.md_pane_put(0, x, y + h - 1, bottom, n, nil, a)
       end
       for i = 1, min(h - 2, rows - y - 1) do
@@ -1085,11 +1092,19 @@ function M.blanked() return blanked end
 
 -- As at the start: the palette's own colours, the background's, the
 -- setting's layout, rate and log colours
+-- Run after screen.reset has forgotten the colours defined, before the
+-- layout comes back (panels.lua defines its theme's again: SC3)
+M.after_reset = {}
+
 function M.reset()
   native.md_screen_reset()
   blanked = false               -- (C++ shows it again)
   forget_defined()
   M.background.fg, M.background.bg = Fg, Bg
+  for _, f in ipairs(M.after_reset) do
+    local ok, err = pcall(f)
+    if not ok then fault.warn("screen", "after reset: " .. tostring(err)) end
+  end
   M.configure(config.current)
 end
 

@@ -178,6 +178,15 @@ local function mark(pane, back)
   screen.text(x, y, screen.raw(text), M.PagedColour, math.floor((attrs[1] or 0) / 256))
 end
 
+-- The mark drawn again (panels.lua, once its frames are drawn over it)
+function M.remark()
+  if paged and not paged.pane.gone then
+    local pane, back = paged.pane, paged.back
+    paged = nil                 -- (what it covered is drawn again)
+    mark(pane, back)
+  end
+end
+
 function M.page_log(n)
   local pane = log_pane()
   if not pane then return nil, "screen: no system log shown (screenui.LogPane)" end
@@ -195,13 +204,19 @@ function M.page_log(n)
   return back
 end
 
--- The background drawn again: the mark again; a new layout: none (its
--- panes follow the log)
+-- The background drawn again: the mark again; a new layout: the mark on
+-- its pane of the same name if C++ kept that paged (a log pane in the
+-- same place keeps its paging, SC4), else none (its panes follow the log)
 hooks.on("screen.layout", function()
   if not paged then return end
   local pane, back = paged.pane, paged.back
   paged = nil                   -- (what it covered is drawn again)
   if pane.gone then
+    local now = pane.name and screen.pane(pane.name)
+    if now and not now.gone and now:back() > 0 then
+      mark(now, now:back())     -- (the follow, if any, goes on)
+      return
+    end
     if follow then follow:cancel() end
     follow = nil
   else

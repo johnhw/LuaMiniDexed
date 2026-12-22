@@ -52,7 +52,8 @@
 --   panels.update(frames)   the widgets' work for this many frames at the
 --                           screen's frame rate (screen.fps), for tests (a
 --                           task runs it at that rate, by the time that
---                           really passed; not while the screen is blank)
+--                           really passed, within panels.StepMs; not while the screen
+--                           is blank). update: every widget, whatever it takes
 --   panels.places(tree, x, y, w, h)   where each panel goes: a list of
 --                           { panel, x, y, w, h } (the frame's outside)
 --   panels.theme()          the colour theme's name (nil: none)
@@ -69,6 +70,8 @@
 --                           colour for any widget's or panel's option (and
 --                           a table's row_fg), looked up again at each
 --                           layout, so a theme set later recolours it
+--   panels.StepMs           all widgets' updates in a frame stop after this
+--                           (those left go first in the next frame)
 --   panels.SlowMs           a widget whose update takes longer than this,
 --                           fault.SlowTimes times in a row, is stopped (the
 --                           main loop runs it: MIDI waits)
@@ -218,6 +221,8 @@ local floor, max, min = math.floor, math.max, math.min
 local M = {}
 
 M.SlowMs = 20
+M.StepMs = 25                   -- the widgets' updates of a frame, together; those
+                                -- left over go first in the next (SC6)
 
 M.Theme = {
   fg = "bright_white", bg = 234, label = 243, on = "bright_green", off = 237,
@@ -539,6 +544,13 @@ local function apply_theme(t, name, owner)
     if not kept[n] then theme_defined[#theme_defined + 1] = n end
   end
   return true
+end
+
+-- screen.reset forgot every colour defined: the theme's again (SC3: the
+-- panels could not be shown after it, "fg theme_text is not a colour")
+screen.after_reset[#screen.after_reset + 1] = function()
+  theme_defined = {}
+  if theme then apply_theme(theme, theme_name, theme_owner) end
 end
 
 local show, relayout            -- (below: the panels laid out)
@@ -1574,20 +1586,47 @@ end
 M.stop = forget
 
 -- The widgets' work for ms
-local function step(ms)
+-- Each widget's update, from where the last frame's stopped: a frame's
+-- take StepMs at most together (many slow ones held up MIDI and the menus
+-- a frame at a time, none slow enough alone to be stopped: SC6). A widget
+-- passed over is given the time it missed when it runs.
+local next_at, over_logged = 1, 0
+local function step(ms, all_now)
   if not shown then return end
+  local all = {}
   for _, panel in ipairs(shown.list) do
     local s = panel.surface
     if s then
       for _, pl in ipairs(panel.placed) do
-        if pl.w.update then tick(pl.w, s, ms) end
+        if pl.w.update then all[#all + 1] = { pl, s } end
       end
     end
   end
+  local n = #all
+  if n == 0 then return end
+  for _, e in ipairs(all) do e[1].owed = (e[1].owed or 0) + ms end
+  if next_at > n then next_at = 1 end
+  local t0, done = fault.clock(), 0
+  while done < n do
+    local e = all[(next_at - 1 + done) % n + 1]
+    done = done + 1
+    tick(e[1].w, e[2], e[1].owed)
+    e[1].owed = 0
+    if not all_now and fault.clock() - t0 > M.StepMs * 1000 and done < n then
+      local now = sched.now()
+      if now - over_logged > 10e6 then
+        over_logged = now
+        fault.warn("panels", ("widgets' updates took over %d ms in a frame: the rest wait for the next")
+          :format(M.StepMs))
+      end
+      break
+    end
+  end
+  next_at = (next_at - 1 + done) % n + 1
 end
 
 function M.update(frames)
-  step((frames or 1) * 1000 / config.get("screen.fps"))
+  step((frames or 1) * 1000 / config.get("screen.fps"), true)   -- (every widget: no StepMs)
 end
 
 -- The task, at the frame rate: the time that passed since it last ran
@@ -1624,6 +1663,9 @@ local function lay_out(tree, owner)
   shown = { list = list, by_name = by_name, panes = screen.panes, tree = tree, owner = owner }
   arm()
   draw_background()
+  -- (the paged log's mark, drawn at the layout: again over the frames)
+  local sui = package.loaded.screenui
+  if sui and sui.remark then sui.remark() end
   -- the menu views (the keys work the menus as a view shows them:
   -- menukeys.lua; one too narrow to show any is none), the first console
   local views, first = 0, nil

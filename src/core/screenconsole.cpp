@@ -183,6 +183,7 @@ CScreenConsole::CScreenConsole (void)
 	ResetColours ();
 	memset (m_Pane, 0, sizeof m_Pane);
 	memset (m_PlaceKey, 0, sizeof m_PlaceKey);	// (no pane's: its w is 0)
+	memset (m_Kept, 0, sizeof m_Kept);
 	memset (m_PlaceId, 0, sizeof m_PlaceId);
 	memset (&m_Stats, 0, sizeof m_Stats);
 	m_Stats.columns = Columns;
@@ -425,6 +426,10 @@ int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 	for (unsigned i = 1; i <= MaxPanes; i++)
 	{
 		TPane &rPane = m_Pane[i];
+		if (rPane.Kind == KindLog)	// (kept for the same place again: SC4)
+		{
+			m_Kept[i] = { rPane.Since, rPane.Back, rPane.LastLine, rPane.LastKey };
+		}
 		memset (&rPane, 0, sizeof rPane);
 		if (i > nCount)
 		{
@@ -437,6 +442,14 @@ int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 		{
 			m_PlaceKey[i] = nPlace;
 			m_PlaceId[i] = ++m_nPlaces;
+			m_Kept[i] = { 0, 0, 0, 0 };
+		}
+		else if (r.kind == KindLog)	// the same log pane: its clear, paging
+		{				// and last line stay (SC4)
+			rPane.Since = m_Kept[i].Since;
+			rPane.Back = m_Kept[i].Back;
+			rPane.LastLine = m_Kept[i].LastLine;
+			rPane.LastKey = m_Kept[i].LastKey;
 		}
 		rPane.Kind = r.kind;
 		rPane.Attr = r.attr;
@@ -790,10 +803,42 @@ void CScreenConsole::Flush (void)
 	{
 		return;
 	}
-	Settle ();
-	StartCopy ();
+	// As frames, each within the budget and sent out by the DMA, a little
+	// apart: not every cell drawn and every pane scrolled by the CPU at once,
+	// which made the audio late (SC7: ~8 MB of RAM traffic, notes/hdmi.md 9.6)
+	for (unsigned n = 0; n < MaxFlushFrames && HasWork (); n++)
+	{
+		WaitDMA ();
+		m_nNextFrame = CTimer::GetClockTicks ();
+		Update ();
+		WaitDMA ();
+		CTimer::SimpleusDelay (FlushGapUs);
+	}
 	WaitDMA ();
-	m_nDrawFrom = 0;
+}
+
+// Rows to draw, or to scroll in, or the log to take
+bool CScreenConsole::HasWork (void) const
+{
+	if (m_bScrolled)		// (drawn by the next frame)
+	{
+		return true;
+	}
+	for (unsigned y = 0; y < Rows; y++)
+	{
+		if (m_DirtyX1[y] <= m_DirtyX2[y])
+		{
+			return true;
+		}
+	}
+	for (unsigned i = 1; i <= m_nPanes; i++)
+	{
+		if (m_Pane[i].PendingCount > 0 || m_Pane[i].Redraw)
+		{
+			return true;
+		}
+	}
+	return m_nLogIn != m_nLogOut;
 }
 
 // A copy whose completion IRQ never came: the channel stopped, and every
