@@ -104,6 +104,8 @@ local log = util.logger("menu")
 local M = {}
 
 M.MessageTime = 1500                    -- ms a "Completed" message stays
+M.EditQuiet = 2000                      -- ms after a key that a CC's or a SysEx
+                                        -- edit is not shown (the menu stays)
 M.ProblemTime = 6000                    -- ms the boot's problems message stays (M.show_problems)
 M.WelcomeQuiet = 300                    -- ms with no input after which input acts again (M.welcome)
 
@@ -1279,6 +1281,19 @@ function M.message(menu, param, value, ms)
   start_timer(after or function() handle(Update) end, ms)
 end
 
+-- A value an edit from outside moved (a CC, SysEx), shown as M.message
+-- does, but not while the user is at the keys (M.EditQuiet ms after one),
+-- and a key does not end only it: it acts as well. (A stream of CCs, a
+-- DAW's automation, made every key end the message and do no more: the
+-- menus could not be moved while it ran.)
+local keys_until = 0
+local function edit_message(menu, param, value)
+  if sched.now() < keys_until then return end
+  local passive = not s.timer or s.timer.passive
+  M.message(menu, param, value)
+  if s.timer then s.timer.passive = passive end
+end
+
 -- The welcome (M.welcome). The input hook stays until an input comes
 -- M.WelcomeQuiet ms after the last one it used up.
 local quiet_until = 0           -- (sched.now's time)
@@ -1380,7 +1395,7 @@ local function show_voice_edit(tg, offset, value)
     or (op ~= 0 and it.handler == H.op and s.stack[s.depth - 1].parameter == op)) then
     return                      -- on the screen: redrawn
   end
-  M.message("TG" .. tg .. (op ~= 0 and " OP" .. op or ""), f[3],
+  edit_message("TG" .. tg .. (op ~= 0 and " OP" .. op or ""), f[3],
       format_value(params, param, value, op ~= 0 and op_getter(tg, op) or nil))
 end
 
@@ -1401,29 +1416,29 @@ local function show_cc_edit()
   if t.kind == "setting" then
     local p = M.TGParameters[t.name]
     local v = S.get(tg, t.name)
-    M.message(where, tg_labels[t.name] or t.name,
+    edit_message(where, tg_labels[t.name] or t.name,
         p and format_value(M.TGParameters, t.name, D.to_number(p, v)) or tostring(v))
   elseif t.kind == "voice" then
     local name = t.name:match("^voice%.(.+)$") or t.name
     local op, f = S.voice_field(name)
     if not op then return end
     local params = op ~= 0 and M.OPParameters or M.VoiceParameters
-    M.message(where .. (op ~= 0 and " OP" .. op or ""), f[3],
+    edit_message(where .. (op ~= 0 and " OP" .. op or ""), f[3],
         format_value(params, f[1], S.voice_get(tg, name), op ~= 0 and op_getter(tg, op) or nil))
   elseif t.kind == "effect" then
     local _, param = fx.find(t.effect, t.param)
     local v = t.get()
-    M.message(fx.label(t.effect), fx.label(t.param),
+    edit_message(fx.label(t.effect), fx.label(t.param),
         param and type(v) == "number" and fx.text(param, v) or tostring(v))
   elseif t.name == "master_volume" then
     local name = "master_volume"
     for _, it in ipairs(menus.main) do
       if it.handler == H.master_volume then name = it.name end
     end
-    M.message(name, "", F.volume(S.master_volume()))
+    edit_message(name, "", F.volume(S.master_volume()))
   else
     local ok, v = pcall(t.get, tg)
-    M.message(where, t.name, ok and tostring(v) or "?")
+    edit_message(where, t.name, ok and tostring(v) or "?")
   end
 end
 
@@ -1939,9 +1954,11 @@ local function dismiss()
 end
 
 function M.event(event)
+  if not Redraw[event] then keys_until = sched.now() + M.EditQuiet * 1000 end
   if s.timer then
     if Redraw[event] then return end
-    if dismiss() and Dismiss[event] then
+    local passive = s.timer.passive
+    if dismiss() and Dismiss[event] and not passive then
       flush()
       return
     end
