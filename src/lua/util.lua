@@ -53,7 +53,6 @@ function M.put(t, path, v)
 end
 
 function M.clamp(v, lo, hi)
-  if v ~= v then return lo end          -- NaN (passed through, to C++)
   return v < lo and lo or v > hi and hi or v
 end
 
